@@ -3,6 +3,7 @@ package phone
 import (
 	"cmp"
 	"encoding/json"
+	"maps"
 	"path"
 	"reflect"
 	"slices"
@@ -584,6 +585,7 @@ func (a *App) keepFormNow() {
 type startLog struct {
 	place
 	started  appui.StartedAgent
+	daemon   string
 	agent    string
 	message  string
 	pictures int
@@ -630,7 +632,7 @@ func (a *App) startNew() {
 				a.startFailed(machine, n, err)
 				return
 			}
-			log.started, log.ran = got, a.now()
+			log.started, log.daemon, log.ran = got, st.Daemon, a.now()
 			a.started(log, n, images)
 		})
 	}()
@@ -697,7 +699,8 @@ func (a *App) standing() string {
 
 func (a *App) undoStart(r Route, log *startLog, n appui.NewAgent, id string) error {
 	held := id != "" && a.out.hold(id)
-	kept, err := log.started.Undo(a.caller(log.Machine), n.Card)
+	t := Target{Machine: log.Machine, Daemon: log.daemon}
+	kept, err := log.started.Undo(func(verb string, params map[string]any, out any) error { return a.B.CallAs(t, verb, params, out) }, n.Card)
 	if err == nil && held {
 		a.out.take(id)
 	}
@@ -710,7 +713,7 @@ func (a *App) undoStart(r Route, log *startLog, n appui.NewAgent, id string) err
 		a.reread(log.Machine, n.Card.Key())
 	}
 	a.later(func() {
-		delete(a.form.logs, r.key())
+		maps.DeleteFunc(a.form.logs, func(_ string, l *startLog) bool { return l == log })
 		if now, over := a.peekTop(); over && now.key() == r.key() {
 			a.back()
 		}

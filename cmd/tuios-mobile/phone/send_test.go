@@ -37,6 +37,10 @@ func (b *sendBack) Queue(_ string, q dc.QueuedPrompt) (string, error) {
 	return b.queue(q)
 }
 
+func (b *sendBack) CallAs(t Target, verb string, params map[string]any, out any) error {
+	return b.Call(t.Machine, verb, params, out)
+}
+
 func (b *sendBack) Call(_, verb string, _ map[string]any, out any) error { return b.call(verb, out) }
 
 func (b *sendBack) Refresh() {}

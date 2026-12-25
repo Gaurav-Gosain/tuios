@@ -15,13 +15,16 @@ func (a *App) renamePane(r Route) {
 	if !a.may(r.Machine, "write") {
 		return
 	}
+	t := a.stageTarget(a.stageOf(r), r.Window)
 	a.askName("Rename the pane", "Rename", a.paneName(r), func(v string) {
-		if _, ok := a.do(r.Machine, "set-window", map[string]any{"session": r.Session, "window": r.Window, "name": v}, "The pane name did not change"); ok {
-			a.later(func() {
-				a.stageOf(r).titles[r.Window] = v
-				a.known.rev++
-			})
+		if _, err := a.actOn(t, "set-window", map[string]any{"window": r.Window, "name": v}); err != nil {
+			a.fail(r.Machine, "The pane name did not change", err)
+			return
 		}
+		a.later(func() {
+			a.stageOf(r).titles[r.Window] = v
+			a.known.rev++
+		})
 	})
 }
 
@@ -29,17 +32,20 @@ func (a *App) renameSpace(st *stage, n int, was string) {
 	if !a.may(st.at.Machine, "write") {
 		return
 	}
+	t := a.stageTarget(st, "")
 	a.askName("Rename the workspace", "Rename", was, func(v string) {
-		if _, ok := a.do(st.at.Machine, "set-workspace-name", map[string]any{"session": st.at.Session, "workspace": n, "name": v}, "The workspace name did not change"); ok {
-			a.later(func() {
-				st.names = maps.Clone(st.names)
-				if st.names == nil {
-					st.names = map[int]string{}
-				}
-				st.names[n] = v
-				a.known.rev++
-			})
+		if _, err := a.actOn(t, "set-workspace-name", map[string]any{"workspace": n, "name": v}); err != nil {
+			a.fail(t.Machine, "The workspace name did not change", err)
+			return
 		}
+		a.later(func() {
+			st.names = maps.Clone(st.names)
+			if st.names == nil {
+				st.names = map[int]string{}
+			}
+			st.names[n] = v
+			a.known.rev++
+		})
 	})
 }
 

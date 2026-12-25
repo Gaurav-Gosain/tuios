@@ -289,7 +289,7 @@ func (a *App) boardFilterButton() {
 func (a *App) writeCard() {
 	t := &a.tasks
 	a.change(func() {
-		t.addTo = place{}
+		t.addTo = Target{}
 		if list := a.sessionPlaces(); len(list) > 0 {
 			t.addTo = list[0]
 		}
@@ -755,15 +755,18 @@ func (a *App) addParts() (stays, rest func()) {
 		column().Children(func() {
 			ui.DynamicOn(func() string { a.on(); return t.addTo.Machine }, a.cardsLookOnly)
 			section("Project", "").Style(s.PaddingTop(4))
-			places := ui.NewMemoFunc(func() []place { a.on(); return a.sessionPlaces() }, slices.Equal)
+			ui.Show(func() bool { return a.noPlaceWhy() != "" }, func() {
+				txt(a.noPlaceWhy, font.Line, tone.Text2).Style(s.PaddingBottom(8))
+			})
+			places := ui.NewMemoFunc(func() []Target { a.on(); return a.sessionPlaces() }, slices.Equal)
 			ui.Watch(func() bool { return len(places.Get()) > 0 }, func(some, _ bool) {
-				if some && t.addTo == (place{}) {
+				if some && t.addTo == (Target{}) {
 					a.change(func() { t.addTo = places.Peek()[0] })
 				}
 			})
 			ui.Show(func() bool { return len(places.Get()) == 0 }, a.noProjects)
-			ui.For(places, func(p place) place { return p }, func(p place) {
-				choiceRow("folder", fixed(p.Folder), fixed(p.Machine), func() bool { a.on(); return t.addTo == p }, func() { a.change(func() { t.addTo = p }) })
+			ui.For(places, func(p Target) Target { return p }, func(p Target) {
+				choiceRow("folder", fixed(p.Session), fixed(p.Machine), func() bool { a.on(); return t.addTo.same(p) }, func() { a.change(func() { t.addTo = p }) })
 			})
 		})
 	}

@@ -78,3 +78,40 @@ func TestAnIDDecidesBeforeAName(t *testing.T) {
 		}
 	}
 }
+
+// TestQueuedTextsFollowTheProject: the machine has a message of two lines, and
+// the project gets another name. The app still has the whole text, also when the
+// machine says only then that it took the message.
+func TestQueuedTextsFollowTheProject(t *testing.T) {
+	const words = "first line\nsecond line"
+	rename := func(r *sendRig) {
+		r.a.stageOf(sendTo).id = "s1"
+		r.b.m.State.Up = true
+		r.b.m.State.Sessions = []dc.SessionRow{{Name: "web", ID: "s2"}, {Name: "renamed", ID: "s1"}}
+		r.b.m.State.Agents = []dc.Agent{{Session: "renamed", Window: sendTo.Window, Harness: "codex"}}
+		r.a.snap.Machines = []Machine{r.b.m}
+		r.a.followNames()
+	}
+	to := sendTo
+	to.Session = "renamed"
+	queued := Queued{Daemon: "one", ID: "q1", Preview: "first line"}
+	t.Run("in the queue", func(t *testing.T) {
+		r := newSendRig(t, nil)
+		r.a.keepText(sendTo, "one", "q1", words)
+		rename(r)
+		if got := r.a.textOf(to, queued); got != words {
+			t.Errorf("the app has %q", got)
+		}
+	})
+	t.Run("on its way", func(t *testing.T) {
+		r := newSendRig(t, nil)
+		r.add(words)
+		u := r.a.out.all()[0]
+		u.Daemon = "one"
+		rename(r)
+		r.a.sendDone(u, false, true, "q1", nil)
+		if got := r.a.textOf(to, queued); got != words {
+			t.Errorf("the app has %q", got)
+		}
+	})
+}

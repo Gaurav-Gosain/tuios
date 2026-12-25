@@ -169,21 +169,25 @@ func TestUndoStart(t *testing.T) {
 		trees string
 		panes string
 		dirty bool
+		held  string
 		want  []string
 		kept  bool
 	}{
-		"old session":      {s: StartedAgent{Session: "web", Window: "w9"}, want: []string{"close-window session=web window=w9"}},
-		"card":             {s: StartedAgent{Session: "web", Window: "w9"}, card: card, want: []string{"release-task id=t3 session=api", "set-task-stage id=t3 session=api stage=todo", "close-window session=web window=w9"}},
-		"clean copy":       {s: tree, trees: `{"changes":0,"commits":0}`, panes: `{"window_id":"w9"}`, want: []string{look, stop, panes, remove}},
-		"copy with a pane": {s: tree, trees: `{"changes":0,"commits":0}`, panes: `{"window_id":"w9"},{"window_id":"w10"}`, want: []string{look, stop, panes}, kept: true},
-		"changed copy":     {s: tree, trees: `{"changes":2,"commits":0}`, want: []string{look, stop}, kept: true},
-		"copy with commit": {s: tree, trees: `{"changes":0,"commits":1}`, want: []string{look, stop}, kept: true},
-		"unknown copy":     {s: tree, trees: `{"changes":-1}`, want: []string{look, stop}, kept: true},
-		"changed just now": {s: tree, trees: `{"changes":0,"commits":0}`, dirty: true, want: []string{look, stop, panes, remove}, kept: true},
+		"old session":            {s: StartedAgent{Session: "web", Window: "w9"}, want: []string{"close-window session=web window=w9"}},
+		"card another pane took": {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"doing","holder":{"window":"w7"}}`, want: []string{"get-task id=t3 session=api", "close-window session=web window=w9"}, kept: true},
+		"card nobody holds":      {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"doing"}`, want: []string{"get-task id=t3 session=api", "close-window session=web window=w9"}, kept: true},
+		"card that moved on":     {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"review","holder":{"window":"w9"}}`, want: []string{"get-task id=t3 session=api", "close-window session=web window=w9"}, kept: true},
+		"card":                   {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"doing","holder":{"window":"w9"}}`, want: []string{"get-task id=t3 session=api", "release-task id=t3 session=api", "set-task-stage id=t3 session=api stage=todo", "close-window session=web window=w9"}},
+		"clean copy":             {s: tree, trees: `{"changes":0,"commits":0}`, panes: `{"window_id":"w9"}`, want: []string{look, stop, panes, remove}},
+		"copy with a pane":       {s: tree, trees: `{"changes":0,"commits":0}`, panes: `{"window_id":"w9"},{"window_id":"w10"}`, want: []string{look, stop, panes}, kept: true},
+		"changed copy":           {s: tree, trees: `{"changes":2,"commits":0}`, want: []string{look, stop}, kept: true},
+		"copy with commit":       {s: tree, trees: `{"changes":0,"commits":1}`, want: []string{look, stop}, kept: true},
+		"unknown copy":           {s: tree, trees: `{"changes":-1}`, want: []string{look, stop}, kept: true},
+		"changed just now":       {s: tree, trees: `{"changes":0,"commits":0}`, dirty: true, want: []string{look, stop, panes, remove}, kept: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeDaemon{
-				reply: map[string]string{"list-windows": `{"windows":[` + tc.panes + `]}`, "list-worktrees": `{"worktrees":[` + tc.trees + `]}`},
+				reply: map[string]string{"get-task": tc.held, "list-windows": `{"windows":[` + tc.panes + `]}`, "list-worktrees": `{"worktrees":[` + tc.trees + `]}`},
 				fail: func(verb string, _ map[string]any) error {
 					if tc.dirty && verb == "remove-worktree" {
 						return &dc.VerbCallError{Code: "worktree_dirty"}

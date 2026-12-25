@@ -15,8 +15,9 @@ func (a *App) closePane(r Route) {
 		a.say(r.Machine+" does not answer. The pane did not close.", nil)
 		return
 	}
+	t := a.stageTarget(a.stageOf(r), r.Window)
 	if words := stillWorks(a.paneRow(r), dc.WindowRow{}); words != "" {
-		a.askClose(r, words)
+		a.askClose(r, t, words)
 		return
 	}
 	row, name, dir := a.paneRow(r), a.paneName(r), a.dirOf(r)
@@ -31,11 +32,11 @@ func (a *App) closePane(r Route) {
 			w = ws[i]
 		}
 		if words := stillWorks(row, w); words != "" {
-			a.later(func() { a.askClose(r, words) })
+			a.later(func() { a.askClose(r, t, words) })
 			return
 		}
 		a.later(func() { a.hidePane(r) })
-		a.shutPane(r, name, dir)
+		a.shutPane(r, t, name, dir)
 	}()
 }
 
@@ -52,11 +53,11 @@ func stillWorks(row Row, w dc.WindowRow) string {
 	return ""
 }
 
-func (a *App) askClose(r Route, words string) {
+func (a *App) askClose(r Route, t Target, words string) {
 	name, dir := a.paneName(r), a.dirOf(r)
 	a.askSure(words+". Close it?", "The program in the pane stops.", "Close pane", func() {
 		a.later(func() { a.hidePane(r) })
-		a.shutPane(r, name, dir)
+		a.shutPane(r, t, name, dir)
 	})
 }
 
@@ -79,9 +80,11 @@ func (a *App) hidePane(r Route) {
 	a.look()
 }
 
-func (a *App) shutPane(r Route, name, dir string) {
-	_, err := a.B.Do(r.Machine, "close-window", map[string]any{"session": r.Session, "window": r.Window})
-	if err != nil && dc.VerbErrCode(err) != "window_not_found" {
+func (a *App) shutPane(r Route, t Target, name, dir string) {
+	_, err := a.actOn(t, "close-window", map[string]any{"window": r.Window})
+	if dc.VerbErrCode(err) == "window_not_found" {
+		a.B.Refresh()
+	} else if err != nil {
 		a.later(func() { delete(a.known.gone, r.key()) })
 		a.fail(r.Machine, "The pane did not close", err)
 		return
@@ -93,7 +96,6 @@ func (a *App) shutPane(r Route, name, dir string) {
 			return undone("")
 		})
 	})
-	a.B.Refresh()
 }
 
 func (a *App) openAgain(r Route, dir string) {

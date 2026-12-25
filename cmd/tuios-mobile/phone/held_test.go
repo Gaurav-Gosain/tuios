@@ -10,6 +10,11 @@ type closingPanes struct {
 	closed chan string
 }
 
+func (b *closingPanes) CallAs(t Target, verb string, params map[string]any, _ any) error {
+	_, err := b.Do(t.Machine, verb, params)
+	return err
+}
+
 func (b *closingPanes) Do(_ string, v string, p map[string]any) (map[string]any, error) {
 	if v == "close-window" {
 		b.closed <- p["window"].(string)

@@ -187,6 +187,7 @@ func (a *App) sendDone(u Unsent, unsure, tried bool, id string, err error) {
 	code := dc.VerbErrCode(err)
 	switch {
 	case err == nil:
+		u.Session = a.routeNow(u.route()).Session
 		delete(a.sends.after, u.ID)
 		a.sends.gen++
 		if log := a.form.logs[u.key()]; log != nil && u.Starts {

@@ -117,11 +117,13 @@ func (a *App) connect() {
 
 // connectUnder is connect under the title of a page.
 func (a *App) connectUnder() {
-	column(s.Gap(4), s.PaddingTop(8), s.PaddingBottom(16)).Children(func() {
-		txt("Connect a machine", font.Header, tone.Text).Role(ui.RoleHeading)
-		txt("Your projects and terminals are on it.", font.Body, tone.Text2)
+	column(s.Width(s.Fill), s.MaxWidth(600), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(0))).Children(func() {
+		column(s.Gap(4), s.PaddingTop(8), s.PaddingBottom(16)).Children(func() {
+			txt("Connect a machine", font.Header, tone.Text).Role(ui.RoleHeading)
+			txt("Your projects and terminals are on it.", font.Body, tone.Text2)
+		})
+		a.connectSteps()
 	})
-	a.connectSteps()
 }
 
 func (a *App) connectSteps() {

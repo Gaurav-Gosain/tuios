@@ -37,7 +37,7 @@ type tasks struct {
 	card   *ui.Signal[string]
 	adding *ui.Signal[bool]
 	text   *ui.Signal[string]
-	addTo  place
+	addTo  Target
 	// words are the whole texts of cards, by their key.
 	words map[string]string
 	// saving are new cards that their machine did not take yet.
@@ -357,33 +357,32 @@ func (a *App) moveCard(key string, to appui.Column) {
 		return
 	}
 	a.change(func() { a.tasks.moved[key] = to })
-	a.runCards(c.Machine, key, m.Do, func() {
+	t := a.target(Route{Machine: c.Machine, Session: c.Session})
+	go func() {
+		err := a.onCard(t, &c, m.Do)
+		if err != nil {
+			a.fail(c.Machine, "Not done", err)
+		}
+		cards := a.reread(c.Machine, key)
+		if err != nil {
+			return
+		}
+		i := slices.IndexFunc(cards, func(x appui.Card) bool { return x.ID == c.ID && x.Session == c.Session })
+		if i < 0 {
+			a.Toast("Moved to " + to.String())
+			return
+		}
 		a.offer("Moved to "+to.String(), func() error {
-			err := appui.Run(a.caller(c.Machine), m.Undo)
+			err := a.onCard(t, &cards[i], m.Undo)
 			a.reread(c.Machine, "")
 			return err
 		})
-	})
-}
-
-// runCards runs steps on the cards of a machine and reads the cards again. done
-// runs when they worked.
-func (a *App) runCards(machine, key string, steps []appui.VerbCall, done func()) {
-	go func() {
-		err := appui.Run(a.caller(machine), steps)
-		if err != nil {
-			a.fail(machine, "Not done", err)
-		}
-		a.reread(machine, key)
-		if err == nil {
-			done()
-		}
 	}()
 }
 
 // reread reads the cards of a machine now. The card key is then where the
 // machine has it. Call it on a goroutine.
-func (a *App) reread(machine, key string) {
+func (a *App) reread(machine, key string) []appui.Card {
 	cards, err := appui.ReadCards(machine, a.caller(machine))
 	a.later(func() {
 		a.settled(key)
@@ -395,6 +394,7 @@ func (a *App) reread(machine, key string) {
 			t.cards, t.got, t.why, t.failed = cards, true, "", 0
 		}
 	})
+	return cards
 }
 
 // settled ends the wait for a card.
@@ -446,7 +446,7 @@ func (a *App) startCard(c appui.Card) {
 		}
 		g, _ := choices.Agent(n.Harness)
 		a.later(func() {
-			log := &startLog{place: place{c.Machine, dir}, started: got, agent: g.Label(), message: n.Text, begun: begun, ran: a.now(), aside: true}
+			log := &startLog{place: place{c.Machine, dir}, started: got, daemon: st.Daemon, agent: g.Label(), message: n.Text, begun: begun, ran: a.now(), aside: true}
 			a.started(log, n, nil)
 		})
 		a.reread(c.Machine, key)
@@ -498,9 +498,10 @@ func (a *App) deleteCard(c appui.Card) {
 	if !a.may(c.Machine, "write") {
 		return
 	}
+	t := a.target(Route{Machine: c.Machine, Session: c.Session})
 	go func() {
 		text := a.cardText(c)
-		if err := appui.Run(a.caller(c.Machine), []appui.VerbCall{{Verb: "remove-task", Params: map[string]any{"session": c.Session, "id": c.ID}}}); err != nil {
+		if err := a.onCard(t, &c, []appui.VerbCall{{Verb: "remove-task", Params: map[string]any{"session": c.Session, "id": c.ID}}}); err != nil {
 			a.fail(c.Machine, "Not deleted", err)
 			return
 		}
@@ -513,7 +514,7 @@ func (a *App) deleteCard(c appui.Card) {
 			if c.Project != "" {
 				p["project"] = c.Project
 			}
-			err := a.B.Call(c.Machine, "add-task", p, nil)
+			err := a.onCard(t, nil, []appui.VerbCall{{Verb: "add-task", Params: p}})
 			a.reread(c.Machine, "")
 			return err
 		})
@@ -522,23 +523,23 @@ func (a *App) deleteCard(c appui.Card) {
 
 // sessionPlaces are the sessions that can get a new card. The one of the filter
 // is first, and the ones that this device may not change are last.
-func (a *App) sessionPlaces() []place {
+func (a *App) sessionPlaces() []Target {
 	want := a.tasks.filter.Get().Project
-	var out []place
+	var out []Target
 	for _, m := range a.snap.Machines {
-		if !m.Up() {
+		if !m.Up() || !m.State.Fresh() {
 			continue
 		}
 		for _, ss := range m.State.Sessions {
-			out = append(out, place{m.Name, ss.Name})
+			out = append(out, Target{Machine: m.Name, Daemon: m.State.Daemon, Session: ss.Name, SessionID: ss.ID})
 		}
 	}
-	slices.SortStableFunc(out, func(x, y place) int {
-		first := func(p place) int {
+	slices.SortStableFunc(out, func(x, y Target) int {
+		first := func(p Target) int {
 			switch {
 			case a.cardsLocked(p.Machine):
 				return 2
-			case p.Folder == want:
+			case p.Session == want:
 				return 0
 			}
 			return 1
@@ -551,20 +552,43 @@ func (a *App) sessionPlaces() []place {
 // canAdd reports whether the project of the new card is there.
 func (a *App) canAdd() bool {
 	a.on()
-	to := a.tasks.addTo
-	return to != (place{}) && !a.cardsLocked(to.Machine) && slices.Contains(a.sessionPlaces(), to)
+	_, ok := a.cardGoesTo()
+	return ok
+}
+
+func (a *App) cardGoesTo() (Target, bool) {
+	all := a.sessionPlaces()
+	i := slices.IndexFunc(all, a.tasks.addTo.same)
+	if i < 0 || a.cardsLocked(all[i].Machine) {
+		return Target{}, false
+	}
+	return all[i], true
+}
+
+func (a *App) noPlaceWhy() string {
+	a.on()
+	t := a.tasks.addTo
+	if t == (Target{}) {
+		return ""
+	}
+	t.Daemon = ""
+	if _, err := a.check(t); err != nil {
+		return t.Session + ": " + err.Error()
+	}
+	return ""
 }
 
 func (a *App) addCard() {
 	t := &a.tasks
-	text, to := t.text.Peek(), t.addTo
-	if strings.TrimSpace(text) == "" || !ui.Untrack(a.canAdd) || !a.may(to.Machine, "write") {
+	text := t.text.Peek()
+	to, ok := a.cardGoesTo()
+	if strings.TrimSpace(text) == "" || !ok || !a.may(to.Machine, "write") {
 		return
 	}
-	step := appui.AddCard(to.Folder, text)
+	step := appui.AddCard(to.Session, text)
 	title, _ := step.Params["title"].(string)
 	t.saved++
-	c := appui.Card{Machine: to.Machine, Task: dc.Task{ID: savingID + strconv.Itoa(t.saved), Session: to.Folder, Title: title, Stage: dc.StageTodo, StageAt: a.now().UnixNano()}}
+	c := appui.Card{Machine: to.Machine, Task: dc.Task{ID: savingID + strconv.Itoa(t.saved), Session: to.Session, Title: title, Stage: dc.StageTodo, StageAt: a.now().UnixNano()}}
 	a.change(func() {
 		t.saving = append(t.saving, c)
 		t.moved[c.Key()] = appui.ColToDo
@@ -572,7 +596,7 @@ func (a *App) addCard() {
 	t.adding.Set(false)
 	t.text.Set("")
 	go func() {
-		if err := appui.Run(a.caller(to.Machine), []appui.VerbCall{step}); err != nil {
+		if err := a.onCard(to, nil, []appui.VerbCall{step}); err != nil {
 			a.fail(to.Machine, "Not added", err)
 			a.later(func() {
 				a.settled(c.Key())

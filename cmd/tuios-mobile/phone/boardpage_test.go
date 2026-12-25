@@ -344,3 +344,51 @@ func TestCardWithoutItsAgent(t *testing.T) {
 	r.in("At work", "Split the billing service")
 	r.sees("No news from this agent")
 }
+
+// TestAddStaysWithItsProject: the sheet of a new card is open, and another
+// project takes the name of the chosen one. The card goes to the project that
+// the person chose, and to none when that one ended.
+func TestAddStaysWithItsProject(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			var added asked
+			r := theBoard(t, d, func(b *phonetest.Backend) {
+				b.Machines = b.Machines[:1]
+				b.Machines[0].State.Sessions = []dc.SessionRow{{Name: "web", ID: "s1"}}
+				b.Tasks = map[string][]dc.Task{}
+				add := b.On["add-task"]
+				added = ask(b, "add-task", nil)
+				seen := b.On["add-task"]
+				b.On["add-task"] = func(m string, p map[string]any) (any, error) {
+					_, _ = seen(m, p)
+					return add(m, p)
+				}
+			})
+			r.tap("Add a card")
+			r.write("What do you want done?", "Work for the first project")
+			r.sessions(dc.SessionRow{Name: "web", ID: "s2"})
+			r.sees("web: The project ended before.")
+			r.tap("Add")
+			added.none(t)
+			r.sees("Work for the first project")
+			r.sessions(dc.SessionRow{Name: "web", ID: "s2"}, dc.SessionRow{Name: "renamed", ID: "s1"})
+			r.tap("Add")
+			if p := added.next(t); p["session"] != "renamed" {
+				t.Errorf("the card went to %v", p["session"])
+			}
+		})
+	}
+}
+
+// TestDeleteLeavesAnotherCard: the card behind the open sheet is another one
+// now, under the same number. Delete leaves it.
+func TestDeleteLeavesAnotherCard(t *testing.T) {
+	var gone asked
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) { gone = ask(b, "remove-task", nil) })
+	r.b.Change(func() { r.b.Tasks["devbox"][0].Title = "Another card" })
+	r.in("To do", "Add a dark mode to the settings page")
+	r.tap("More for Add a dark mode to the settings page")
+	r.tap("Delete the card")
+	r.until("the app says so", func() bool { return r.HasText("Not deleted: The card changed before.") })
+	gone.none(t)
+}

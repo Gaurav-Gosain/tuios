@@ -387,6 +387,14 @@ func (b *backend) Call(machine, verb string, params map[string]any, out any) err
 	return r.Call(verb, params, out)
 }
 
+func (b *backend) CallAs(t phone.Target, verb string, params map[string]any, out any) error {
+	r, _, err := b.remoteSoon(t.Machine)
+	if err != nil {
+		return err
+	}
+	return r.CallAs(t.Daemon, verb, params, out)
+}
+
 func (b *backend) Windows(machine, session string) ([]dc.WindowRow, error) {
 	r, _, err := b.remote(machine)
 	if err != nil {

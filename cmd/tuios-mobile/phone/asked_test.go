@@ -100,6 +100,10 @@ func (b *askBack) Approval(_, id string) (dc.Approval, error) {
 	return ap, nil
 }
 
+func (b *askBack) CallAs(t Target, verb string, params map[string]any, out any) error {
+	return b.Call(t.Machine, verb, params, out)
+}
+
 func (b *askBack) Call(_, verb string, params map[string]any, out any) error {
 	if b.call == nil {
 		return nil

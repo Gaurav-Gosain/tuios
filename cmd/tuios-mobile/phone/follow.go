@@ -118,7 +118,12 @@ func (a *App) moveSessions(machine string, now func(session, window string) stri
 			a.talks[to] = t
 		}
 	}
-	a.attach, a.asks = moved(a.attach, key), moved(a.asks, key)
+	a.attach, a.asks, a.form.logs = moved(a.attach, key), moved(a.asks, key), moved(a.form.logs, key)
+	texts := make(map[queuedKey]queuedText, len(a.sends.texts))
+	for k, t := range a.sends.texts {
+		texts[queuedKey{key(k.talk), k.id}] = t
+	}
+	a.sends.texts = texts
 	saved := false
 	for i := range a.savedTalks {
 		if s := &a.savedTalks[i]; s.Machine == machine {
@@ -130,6 +135,17 @@ func (a *App) moveSessions(machine string, now func(session, window string) stri
 	if saved {
 		a.writeTalks()
 	}
+}
+
+func (a *App) routeNow(r Route) Route {
+	if m := a.machineOf(r.Machine); m != nil && r.Window != "" {
+		for _, ag := range m.State.Agents {
+			if ag.Host == "" && ag.Window == r.Window {
+				r.Session = ag.Session
+			}
+		}
+	}
+	return r
 }
 
 func (a *App) moveDrafts(key func(string) string) {

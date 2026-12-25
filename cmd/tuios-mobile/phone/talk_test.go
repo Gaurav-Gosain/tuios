@@ -99,6 +99,11 @@ func (b *talkBack) Prompt(string, string, string) (dc.Prompt, error) {
 	return dc.Prompt{Found: b.asks}, nil
 }
 
+func (b *talkBack) CallAs(t Target, verb string, params map[string]any, _ any) error {
+	_, err := b.Do(t.Machine, verb, params)
+	return err
+}
+
 func (b *talkBack) Do(_, verb string, params map[string]any) (map[string]any, error) {
 	keys, _ := params["keys"].(string)
 	b.note(verb, keys)

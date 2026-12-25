@@ -219,12 +219,23 @@ func (b *Backend) Thread(m, session string) ([]dc.Message, error) {
 
 func (b *Backend) Call(m, verb string, params map[string]any, out any) error {
 	b.act(verb, m, params)
-	if err := b.note(verb, m); err != nil || b.On[verb] == nil {
+	if err := b.note(verb, m); err != nil {
 		return err
 	}
-	got, err := b.On[verb](m, params)
-	if err != nil || out == nil {
-		return err
+	var got any
+	switch on := b.On[verb]; {
+	case on != nil:
+		var err error
+		if got, err = on(m, params); err != nil {
+			return err
+		}
+	case verb == "list-sessions":
+		got = b.sessions(m)
+	default:
+		return nil
+	}
+	if out == nil {
+		return nil
 	}
 	data, err := json.Marshal(got)
 	if err != nil {
@@ -234,6 +245,29 @@ func (b *Backend) Call(m, verb string, params map[string]any, out any) error {
 }
 
 var folders = map[string]string{"web": "/home/me/src/web", "api": "/home/me/src/api", "tuios": "/home/me/dev/tuios", "infra": "/srv/infra"}
+
+func (b *Backend) sessions(m string) any {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, x := range b.Machines {
+		if x.Name == m {
+			return map[string]any{"sessions": x.State.Sessions}
+		}
+	}
+	return nil
+}
+
+func (b *Backend) CallAs(t phone.Target, verb string, params map[string]any, out any) error {
+	b.mu.Lock()
+	for _, m := range b.Machines {
+		if m.Name == t.Machine && t.Daemon != "" && m.State.Daemon != t.Daemon {
+			b.mu.Unlock()
+			return dc.ErrOtherDaemon
+		}
+	}
+	b.mu.Unlock()
+	return b.Call(t.Machine, verb, params, out)
+}
 
 func (b *Backend) Windows(m, session string) ([]dc.WindowRow, error) {
 	if b.OnRead != nil {

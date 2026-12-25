@@ -261,3 +261,84 @@ func TestDraftFollowsTheProject(t *testing.T) {
 		})
 	}
 }
+
+// TestTheOpenMenuStaysWithItsProject: the menu of a project is open, and the
+// machine gives the name to another one. Each line of the menu is still for the
+// project that it was opened for, and the menu closes when that one ends.
+func TestTheOpenMenuStaysWithItsProject(t *testing.T) {
+	menu := func(t *testing.T, d device) (*rig, asked, asked) {
+		var ended, named asked
+		r := projects(t, d, withIDs, func(b *phonetest.Backend) {
+			ended, named = ask(b, "kill-session", nil), ask(b, "rename-session", nil)
+		})
+		r.tap(r.starts("Menu of web").Name)
+		r.sessions(dc.SessionRow{Name: "site", ID: "s1"}, dc.SessionRow{Name: "web", ID: "new"})
+		return r, ended, named
+	}
+	for _, d := range devices {
+		t.Run(d.name+" end", func(t *testing.T) {
+			r, ended, _ := menu(t, d)
+			r.tap(r.starts("End the project").Name)
+			r.until("the question names the project", func() bool { return r.HasText("End site?") })
+			r.tap("End the project")
+			if p := ended.next(t); p["session"] != "site" {
+				t.Errorf("the app ended %v", p["session"])
+			}
+		})
+		t.Run(d.name+" rename", func(t *testing.T) {
+			r, _, named := menu(t, d)
+			r.tap("Rename the project")
+			r.write("Name", "x")
+			r.tap("Rename")
+			if p := named.next(t); p["session"] != "site" {
+				t.Errorf("the app renamed %v", p["session"])
+			}
+		})
+		t.Run(d.name+" ended", func(t *testing.T) {
+			r, _, _ := menu(t, d)
+			r.sessions(dc.SessionRow{Name: "web", ID: "new"})
+			r.sees("The project web ended.")
+			if r.named("Rename the project") {
+				t.Error("the menu of the ended project is still open")
+			}
+		})
+	}
+}
+
+// TestTuiosStartsAgainBeforeTheAnswer: a question is open while tuios starts
+// again on the machine. The answer sends nothing, and says why. A new name that
+// the person typed stays in the box.
+func TestTuiosStartsAgainBeforeTheAnswer(t *testing.T) {
+	again := func(r *rig) {
+		r.b.Change(func() { r.b.Machines[0].State.Daemon = "two" })
+		r.a.Redraw()
+		r.settle()
+	}
+	first := func(b *phonetest.Backend) { b.Machines[0].State.Daemon = "one" }
+	t.Run("end", func(t *testing.T) {
+		var ended asked
+		r := projects(t, aPhone, withIDs, first, func(b *phonetest.Backend) { ended = ask(b, "kill-session", nil) })
+		r.tap(r.starts("Menu of web").Name)
+		r.tap(r.starts("End the project").Name)
+		r.until("the question shows", func() bool { return r.HasText("End web?") })
+		again(r)
+		r.tap("End the project")
+		r.until("the app says so", func() bool { return r.HasText("The project did not end: tuios on devbox started again.") })
+		ended.none(t)
+	})
+	t.Run("rename", func(t *testing.T) {
+		var named asked
+		r := projects(t, aPhone, withIDs, first, func(b *phonetest.Backend) { named = ask(b, "rename-session", nil) })
+		r.tap(r.starts("Menu of web").Name)
+		r.tap("Rename the project")
+		r.write("Name", "x")
+		again(r)
+		r.tap("Rename")
+		r.until("the app says so", func() bool { return r.HasText("The name did not change: tuios on devbox started again.") })
+		named.none(t)
+		r.tap("Rename")
+		if p := named.next(t); !strings.HasSuffix(p["name"].(string), "x") {
+			t.Errorf("the new name is %q", p["name"])
+		}
+	})
+}

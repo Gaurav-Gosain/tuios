@@ -53,7 +53,7 @@ func (p *stagePart) bar(root bool) {
 		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(12)).Children(func() {
 			opens(tap(func() string { return "Other terminals, " + name() }, nil), p.sessionsMenu).Style(s.MinWidth(0), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.PaddingX(8)).Children(func() {
 				row(s.Gap(5), s.MinWidth(0)).Children(func() {
-					line(name, font.Header, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+					line(name, font.Header, tone.Text).Style(s.SingleLine(true), s.MaxLines(1), s.Shrink(1), s.MinWidth(0))
 					Icon("chevron-down", 16, tone.Text3)
 				})
 				line(func() string {
@@ -163,7 +163,7 @@ func (a *App) mayOpen(machine string) bool { return len(a.lastGrantOf(machine, "
 
 func (p *stagePart) projectItems(m *ui.Menu) {
 	a, r := p.a, p.st.at
-	look, start := a.viewOnly(r.Machine), a.mayOpen(r.Machine)
+	look, start, t := a.viewOnly(r.Machine), a.mayOpen(r.Machine), a.stageTarget(p.st, "")
 	open := func(kind routeKind) func() {
 		return func() { a.Open(Route{Kind: kind, Machine: r.Machine, Session: r.Session, Title: r.Session}, false) }
 	}
@@ -172,8 +172,8 @@ func (p *stagePart) projectItems(m *ui.Menu) {
 	m.Item("Start an agent").Disabled(!start).OnClick(func() { a.startIn(r) })
 	m.Item("Files").OnClick(open(routeFiles))
 	m.Separator()
-	m.Item("Rename the project").Disabled(look).OnClick(func() { a.renameSession(r) })
-	m.Item("End the project").Danger().Disabled(look).OnClick(func() { a.endSession(r) })
+	m.Item("Rename the project").Disabled(look).OnClick(func() { a.renameSession(t) })
+	m.Item("End the project").Danger().Disabled(look).OnClick(func() { a.endSession(t) })
 }
 
 func (p *stagePart) splitItems(m *ui.Menu, id string) {
@@ -588,7 +588,7 @@ func (p *stagePart) title(id string, at func() arrange.Rect) {
 				}
 				return f
 			}, func(f face) { tile(f.harness, 20, f.lamp, tone.Pane) })
-			line(name, font.Name, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+			line(name, font.Name, tone.Text).Style(s.SingleLine(true), s.MaxLines(1), s.Shrink(1), s.MinWidth(0))
 			Icon("chevron-down", 16, tone.Text3)
 			ui.Show(func() bool { return roomy(titleRoom) }, func() {
 				line(func() string {

@@ -63,7 +63,10 @@ func (b *Backend) AnswerTasks() {
 		if err != nil {
 			return nil, err
 		}
-		return fields{"prompt": t.Preview}, nil
+		return struct {
+			dc.Task
+			Prompt string `json:"prompt"`
+		}{*t, t.Preview}, nil
 	}
 	b.On["set-task-stage"] = change(func(t *dc.Task, p map[string]any) { t.Stage, t.StageAt = p["stage"].(string), Now.UnixNano() })
 	b.On["finish-task"] = change(func(t *dc.Task, _ map[string]any) { t.Stage, t.StageAt = dc.StageDone, Now.UnixNano() })

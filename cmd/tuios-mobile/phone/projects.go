@@ -17,8 +17,15 @@ const cardRows = 4
 
 type project struct {
 	machine, name, dir string
-	away               bool
+	id, daemon         string
+	away, tells        bool
 }
+
+func (p project) target() Target {
+	return Target{Machine: p.machine, Daemon: p.daemon, Session: p.name, SessionID: p.id}
+}
+
+func (p project) key() string { return p.machine + "\x00" + cmp.Or(p.id, p.name) }
 
 func (p project) where() string { return meta(p.machine, p.dir) }
 
@@ -33,7 +40,7 @@ func projectsOf(ms []Machine, only string) []project {
 			continue
 		}
 		for _, ss := range m.State.Sessions {
-			out = append(out, project{machine: m.Name, name: ss.Name, dir: shortPath(cmp.Or(ss.Folder(), ss.Dir)), away: !m.Up()})
+			out = append(out, project{machine: m.Name, name: ss.Name, id: ss.ID, daemon: m.State.Daemon, dir: shortPath(cmp.Or(ss.Folder(), ss.Dir)), away: !m.Up()})
 		}
 	}
 	return out
@@ -79,7 +86,7 @@ func (a *App) projects() {
 			}, func() { iconButton("folder-plus", "New project", fresh) })
 		})
 	}}, func() {
-		ui.Show(func() bool { return !known() }, func() { column(s.MaxWidth(440)).Children(a.connectUnder) })
+		ui.Show(func() bool { return !known() }, a.connectUnder)
 		a.awayBut(func(m Machine) bool { return len(m.State.Sessions) > 0 })
 		a.projectList(func() bool { return a.lay.Get().Width >= appui.Expanded }, only, func(to Route) { a.Open(to, false) })
 	})
@@ -105,6 +112,11 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 		slices.SortStableFunc(out, func(x, y project) int {
 			return after(waits[x.machine+"\x00"+x.name]) - after(waits[y.machine+"\x00"+y.name])
 		})
+		told := map[string]bool{}
+		for i := range out {
+			out[i].tells = out[i].away && !told[out[i].machine]
+			told[out[i].machine] = true
+		}
 		return out
 	}, slices.Equal)
 	known := func() bool {
@@ -128,7 +140,7 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 				return out
 			}, slices.Equal)
 			column(s.PaddingTop(14), s.Gap(14)).Children(func() {
-				list(part, func(p project) string { return p.machine + "\x00" + p.name }, func(_ string, _ func() project, content func(func(project))) {
+				list(part, project.key, func(_ string, _ func() project, content func(func(project))) {
 					content(func(p project) { a.projectCard(p, open, to) })
 				})
 			})
@@ -142,6 +154,11 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 			txt("No projects yet", font.Sheet, tone.Text)
 			txt("A project is a place on a machine where your agents and terminals work.", font.Body, tone.Text2)
 		})
+		if !foot {
+			ui.Show(func() bool { return len(a.upMachines(only.Get())) > 0 }, func() {
+				row(s.PaddingTop(20)).Children(func() { button("New project", lookMain, func() { a.newProject(only.Peek()) }) })
+			})
+		}
 	})
 	if foot {
 		ui.Show(func() bool { return known() && len(a.upMachines(only.Get())) > 0 }, func() {
@@ -219,7 +236,10 @@ func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 				line(p.name, font.Sheet, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
 				firstLine(font.Sheet, func() { Icon("chevron-down", 18, tone.Text3) })
 			})
-			row().Children(func() {
+			row(s.Align(s.Center)).Children(func() {
+				if p.away && !p.tells {
+					ui.Box().Style(s.PaddingRight(6), s.NoShrink(true)).Children(func() { Icon("wifi-off", 14, tone.Err) })
+				}
 				txt(p.machine, font.Small, tone.Text3).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 				if p.dir == "" {
 					return
@@ -249,11 +269,11 @@ func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 			act("plus", "Start an agent in "+p.name, func() { a.startIn(p.route(routeSession)) })
 		})
 		a.onHold(head, p.name, func() { column(s.Gap(1), s.Padding(16, 20)).Children(title) }, func() []act { return a.projectActs(p) })
-		if p.away {
+		if p.tells {
 			a.awayLine(p.machine)
 		}
 		a.workRows(shown, func(e entry) { a.projectAgent(e, 1, to) }, to, nil)
-		ui.Show(func() bool { return len(shown.Get()) > 0 }, func() { ui.Box().Style(s.Height(8), s.NoShrink(true)) })
+		ui.Box().Style(s.Height(8), s.NoShrink(true))
 		ui.Show(func() bool { return len(agents.Get()) > len(shown.Get()) }, func() {
 			more := func() string { return "Show all " + strconv.Itoa(len(agents.Get())) + " agents" }
 			tap(more, func() { all.Set(true) }).Style(s.Padding(12, 20), s.Justify(s.Center)).Children(func() { txt(more, font.Line, tone.Text2) })
@@ -275,8 +295,8 @@ func (a *App) projectActs(p project) []act {
 		return out
 	}
 	return append(out,
-		act{icon: "pencil", name: "Rename the project", run: func() { a.renameSession(at) }},
-		act{icon: "trash-2", name: "End the project", danger: true, run: func() { a.endSession(at) }})
+		act{icon: "pencil", name: "Rename the project", run: func() { a.renameSession(p.target()) }},
+		act{icon: "trash-2", name: "End the project", danger: true, run: func() { a.endSession(p.target()) }})
 }
 
 func (e entry) asPast() entry {
@@ -391,11 +411,27 @@ func (a *App) projectMenu(p project, open *ui.Signal[bool]) {
 			fn()
 		}
 	}
-	to := func(kind routeKind) func() { return then(func() { a.Open(p.route(kind), false) }) }
+	to := func(kind routeKind) func() {
+		return then(func() {
+			p.name = a.nameOf(p.target())
+			a.Open(p.route(kind), false)
+		})
+	}
 	look := func() bool {
 		a.on()
 		return a.viewOnly(p.machine)
 	}
+	still := func() bool {
+		a.on()
+		m := a.machineOf(p.machine)
+		return look() || m == nil || !m.Up() || !m.State.Fresh()
+	}
+	ui.Watch(func() bool { return a.ended(p.target()) }, func(over, _ bool) {
+		if over && open.Peek() {
+			open.Set(false)
+			a.say("The project "+p.name+" ended.", nil)
+		}
+	})
 	ui.Show(look, func() {
 		card(func() {
 			item{Icon: "circle-alert", Name: fixed(onlyLook), Value: fixed("Allow"), First: true, Tap: then(func() { a.offerAccess(p.machine, a.lastGrantOf(p.machine, "write")) })}.show()
@@ -406,8 +442,8 @@ func (a *App) projectMenu(p project, open *ui.Signal[bool]) {
 		item{Icon: "folder", Name: fixed("Files"), NoChevron: true, Tap: to(routeFiles)}.show()
 	})
 	card(func() {
-		item{Icon: "pencil", Name: fixed("Rename the project"), First: true, NoChevron: true, Tap: then(func() { a.renameSession(p.route(routeSession)) })}.show().Disabled(look)
-		item{Icon: "trash-2", Name: fixed("End the project"), Line: fixed("Its terminals close, and the programs in them stop"), NoChevron: true, Tap: then(func() { a.endSession(p.route(routeSession)) })}.show().Disabled(look)
+		item{Icon: "pencil", Name: fixed("Rename the project"), First: true, NoChevron: true, Tap: then(func() { a.renameSession(p.target()) })}.show().Disabled(still)
+		item{Icon: "trash-2", Name: fixed("End the project"), Line: fixed("Its terminals close, and the programs in them stop"), NoChevron: true, Tap: then(func() { a.endSession(p.target()) })}.show().Disabled(still)
 	})
 }
 

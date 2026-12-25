@@ -23,13 +23,14 @@ func (b *artBackend) Prompt(string, string, string) (dc.Prompt, error)        { 
 func (b *artBackend) Answer(string, string, string, dc.PromptAnswer) (dc.PromptResult, error) {
 	return dc.PromptResult{}, nil
 }
-func (b *artBackend) Mail(string, string, string, string) error      { return nil }
-func (b *artBackend) Thread(string, string) ([]dc.Message, error)    { return nil, nil }
-func (b *artBackend) Call(string, string, map[string]any, any) error { return nil }
-func (b *artBackend) Windows(string, string) ([]dc.WindowRow, error) { return nil, errors.New("none") }
-func (b *artBackend) Layout(string, string) (*Tree, error)           { return nil, errors.New("none") }
-func (b *artBackend) SetLayout(string, string, *Tree) error          { return nil }
-func (b *artBackend) OpenPane(string, string, string, func()) Pane   { return artPane{b.t} }
+func (b *artBackend) Mail(string, string, string, string) error        { return nil }
+func (b *artBackend) Thread(string, string) ([]dc.Message, error)      { return nil, nil }
+func (b *artBackend) Call(string, string, map[string]any, any) error   { return nil }
+func (b *artBackend) CallAs(Target, string, map[string]any, any) error { return nil }
+func (b *artBackend) Windows(string, string) ([]dc.WindowRow, error)   { return nil, errors.New("none") }
+func (b *artBackend) Layout(string, string) (*Tree, error)             { return nil, errors.New("none") }
+func (b *artBackend) SetLayout(string, string, *Tree) error            { return nil }
+func (b *artBackend) OpenPane(string, string, string, func()) Pane     { return artPane{b.t} }
 func (b *artBackend) Pair(context.Context, string, string, func(PairStep)) (Paired, error) {
 	return Paired{}, nil
 }

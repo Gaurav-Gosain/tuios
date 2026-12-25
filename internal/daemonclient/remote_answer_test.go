@@ -166,3 +166,25 @@ func TestQueuePictureOrder(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+// TestACallForOneRunOfTheDaemon: a call that names a run of the daemon goes to
+// no other run, on the shared connection and on the one of the person.
+func TestACallForOneRunOfTheDaemon(t *testing.T) {
+	d := &fakeDaemon{t: t, instance: "second", reply: func(*fakeDaemon, string, map[string]any) (any, *VerbCallError, bool) {
+		return map[string]any{}, nil, false
+	}}
+	r := NewRemote(d, "test")
+	params := map[string]any{"session": "s"}
+	for name, call := range map[string]func(run string) error{
+		"shared": func(run string) error { return r.CallAs(run, "kill-session", params, nil) },
+		"person": func(run string) error { return r.CallHumanAs(run, "cancel-queued", params, nil) },
+	} {
+		before := d.sent()
+		if err := call("first"); !errors.Is(err, ErrOtherDaemon) || d.sent() != before {
+			t.Errorf("%s: %d sends and %v", name, d.sent()-before, err)
+		}
+		if err := call("second"); err != nil || d.sent() != before+1 {
+			t.Errorf("%s: %d sends and %v", name, d.sent()-before, err)
+		}
+	}
+}

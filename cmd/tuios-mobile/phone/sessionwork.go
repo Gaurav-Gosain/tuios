@@ -1,13 +1,12 @@
 package phone
 
 import (
-	"errors"
 	"slices"
 	"strconv"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
-	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 func (a *App) do(machine, verb string, params map[string]any, fail string) (map[string]any, bool) {
@@ -68,19 +67,39 @@ func (a *App) newSession(machine string) {
 	})
 }
 
-func (a *App) renameSession(r Route) {
-	if !a.may(r.Machine, "write") {
+func (a *App) renameSession(t Target) {
+	if !a.may(t.Machine, "write") {
 		return
 	}
-	id := a.idOf(r)
-	a.askName("Rename the project", "Rename", r.Session, func(v string) {
-		if v == r.Session {
+	now, err := a.check(t)
+	if err != nil {
+		a.fail(t.Machine, "The name of the project did not change", err)
+		return
+	}
+	a.askRename(now, now.Session, "")
+}
+
+func (a *App) askRename(t Target, value, note string) {
+	a.dialog.Set(&dialog{title: "Rename the project", note: note, ok: "Rename", value: value, input: true, run: func(v string) {
+		if v == t.Session {
 			return
 		}
-		if a.doIn(r, id, "rename-session", map[string]any{"name": v}, "The name of the project did not change") {
-			a.later(func() { a.sessionRenamed(r.Machine, r.Session, v) })
+		was, err := a.actOn(t, "rename-session", map[string]any{"name": v})
+		if err == nil {
+			a.later(func() { a.sessionRenamed(t.Machine, was.Session, v) })
+			return
 		}
-	})
+		a.later(func() {
+			now := t
+			now.Daemon = ""
+			now, gone := a.check(now)
+			if gone != nil || len(appui.MissingGrant(err).Missing) > 0 {
+				a.fail(t.Machine, "The name of the project did not change", err)
+				return
+			}
+			a.askRename(now, v, "The name did not change: "+refusedWords(t.Machine, "write", err))
+		})
+	}})
 }
 
 func (a *App) sessionRenamed(machine, was, now string) {
@@ -90,46 +109,6 @@ func (a *App) sessionRenamed(machine, was, now string) {
 		}
 		return session
 	})
-}
-
-var errEnded = errors.New("The project ended before.")
-
-func (a *App) idOf(r Route) string {
-	if m := a.machineOf(r.Machine); m != nil {
-		for _, ss := range m.State.Sessions {
-			if ss.Name == r.Session {
-				return ss.ID
-			}
-		}
-	}
-	return ""
-}
-
-func (a *App) nameNow(machine, id, name string) (string, error) {
-	if id == "" {
-		return name, nil
-	}
-	var out struct{ Sessions []dc.SessionRow }
-	if err := a.B.Call(machine, "list-sessions", nil, &out); err != nil {
-		return "", err
-	}
-	for _, ss := range out.Sessions {
-		if ss.ID == id {
-			return ss.Name, nil
-		}
-	}
-	return "", errEnded
-}
-
-func (a *App) doIn(r Route, id, verb string, params map[string]any, fail string) bool {
-	name, err := a.nameNow(r.Machine, id, r.Session)
-	if err != nil {
-		a.fail(r.Machine, fail, err)
-		return false
-	}
-	params["session"] = name
-	_, ok := a.do(r.Machine, verb, params, fail)
-	return ok
 }
 
 func endNote(panes int) string {
@@ -142,22 +121,33 @@ func endNote(panes int) string {
 	return "Its " + itoa(panes) + " terminals close, and the programs in them stop."
 }
 
-func (a *App) endSession(r Route) {
-	if !a.may(r.Machine, "write") {
+func (a *App) endSession(t Target) {
+	const fail = "The project did not end"
+	if !a.may(t.Machine, "write") {
 		return
 	}
-	id := a.idOf(r)
+	now, err := a.check(t)
+	if err != nil {
+		a.fail(t.Machine, fail, err)
+		return
+	}
 	go func() {
-		ws, err := a.windowsOf(r.Machine, r.Session)
-		if err != nil {
-			a.fail(r.Machine, "The project did not end", err)
-			return
-		}
+		ws, err := a.windowsOf(now.Machine, now.Session)
 		a.later(func() {
-			a.askSure("End "+r.Session+"?", endNote(len(ws)), "End the project", func() {
-				if a.doIn(r, id, "kill-session", map[string]any{}, "The project did not end") {
-					a.later(func() { a.leaveSession(r.Machine, r.Session) })
+			if err == nil {
+				now, err = a.check(now)
+			}
+			if err != nil {
+				a.fail(t.Machine, fail, err)
+				return
+			}
+			a.askSure("End "+now.Session+"?", endNote(len(ws)), "End the project", func() {
+				was, err := a.actOn(now, "kill-session", map[string]any{})
+				if err != nil {
+					a.fail(t.Machine, fail, err)
+					return
 				}
+				a.later(func() { a.leaveSession(was.Machine, was.Session) })
 			})
 		})
 	}()

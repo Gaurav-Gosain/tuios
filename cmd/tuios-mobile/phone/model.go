@@ -170,6 +170,9 @@ type Backend interface {
 	Thread(machine, session string) ([]dc.Message, error)
 	// Call runs a daemon verb on a computer and decodes its reply into out.
 	Call(machine, verb string, params map[string]any, out any) error
+	// CallAs is Call for the run of the daemon that t names. Another run gives
+	// dc.ErrOtherDaemon, and nothing is sent.
+	CallAs(t Target, verb string, params map[string]any, out any) error
 	// Windows lists the panes of a session.
 	Windows(machine, session string) ([]dc.WindowRow, error)
 	// Layout reads the tiled layout of a session's workspace.

@@ -25,6 +25,9 @@ type State struct {
 	Up bool
 	// Read is the Opened that the lists were last read after. See Fresh.
 	Read uint64
+	// Daemon names the run of the daemon that gave Sessions, or is empty when
+	// it is not known.
+	Daemon string
 	// Refreshed is the time of the last successful list refresh.
 	Refreshed time.Time
 	// Err is the last error of a refresh, empty after one that worked.
@@ -148,6 +151,7 @@ func (m *Model) Read(what Lists) error {
 	}
 	if err == nil && what&ListSessions != 0 {
 		next.Sessions, err = m.r.Sessions()
+		next.Daemon = m.r.Instance()
 	}
 	if err == nil && what&ListHosts != 0 {
 		next.Hosts, next.Local, err = m.r.Hosts()
@@ -167,7 +171,7 @@ func (m *Model) Read(what Lists) error {
 			}
 		}
 		if what&ListSessions != 0 {
-			m.st.Sessions = next.Sessions
+			m.st.Sessions, m.st.Daemon = next.Sessions, next.Daemon
 		}
 		if what&ListHosts != 0 {
 			m.st.Hosts, m.st.Local = next.Hosts, next.Local

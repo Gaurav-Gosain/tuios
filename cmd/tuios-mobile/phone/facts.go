@@ -744,6 +744,9 @@ func refusedWords(machine, grant string, err error) string {
 	if errors.Is(err, dc.ErrNotPerson) || dc.VerbErrCode(err) == dc.ErrVerbNotHuman {
 		return machine + " cannot tell that this device is yours. Update tuios on " + machine + " and start its daemon again."
 	}
+	if errors.Is(err, dc.ErrOtherDaemon) {
+		return "tuios on " + machine + " started again."
+	}
 	switch dc.VerbErrCode(err) {
 	case "window_not_found", "session_not_found", "pty_not_found":
 		return "The pane is closed."

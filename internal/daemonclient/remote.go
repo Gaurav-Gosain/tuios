@@ -76,14 +76,27 @@ var ErrNoHello = errors.New("the connection closed before tuios answered")
 // out, when out is not nil. A connection that broke is dropped, and the
 // call goes again on a new one only when the daemon never got it.
 func (r *Remote) Call(verb string, params, out any) error {
-	raw, err := r.callRaw(verb, params)
+	return r.CallAs("", verb, params, out)
+}
+
+// CallAs is Call for one run of the daemon. When instance is not empty and
+// another run answers, it gives ErrOtherDaemon and sends nothing.
+func (r *Remote) CallAs(instance, verb string, params, out any) error {
+	raw, err := r.callRaw(instance, verb, params)
 	if err != nil || out == nil {
 		return err
 	}
 	return jsonx.Unmarshal(raw, out)
 }
 
-func (r *Remote) callRaw(verb string, params any) (json.RawMessage, error) {
+func otherRun(instance string, d *DaemonHandshake) error {
+	if instance == "" || d != nil && d.Instance == instance {
+		return nil
+	}
+	return ErrOtherDaemon
+}
+
+func (r *Remote) callRaw(instance, verb string, params any) (json.RawMessage, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for attempt := 0; ; attempt++ {
@@ -95,6 +108,9 @@ func (r *Remote) callRaw(verb string, params any) (json.RawMessage, error) {
 				return nil, err
 			}
 			r.vc = vc
+		}
+		if err := otherRun(instance, r.vc.Daemon()); err != nil {
+			return nil, err
 		}
 		raw, err := r.vc.Call(verb, params)
 		if err == nil {
@@ -119,6 +135,11 @@ func (r *Remote) callRaw(verb string, params any) (json.RawMessage, error) {
 // or when the link that carried it ends.
 func (r *Remote) CallHuman(verb string, params map[string]any, out any) error {
 	return r.callHuman(verb, params, out, nil)
+}
+
+// CallHumanAs is CallHuman for one run of the daemon, as CallAs is Call.
+func (r *Remote) CallHumanAs(instance, verb string, params map[string]any, out any) error {
+	return r.callHuman(verb, params, out, func(d *DaemonHandshake) error { return otherRun(instance, d) })
 }
 
 func (r *Remote) callHuman(verb string, params map[string]any, out any, before func(d *DaemonHandshake) error) error {
@@ -249,9 +270,9 @@ func (r *Remote) Answer(sess, window string, a PromptAnswer) (PromptResult, erro
 	return res, err
 }
 
-// ErrOtherDaemon says that the daemon is not the run that a message went to
-// before, so it cannot tell whether it has the message.
-var ErrOtherDaemon = errors.New("the daemon started again since the message was sent")
+// ErrOtherDaemon says that the daemon is not the run that a call is for: it
+// started again since then.
+var ErrOtherDaemon = errors.New("the daemon started again")
 
 // QueuedPrompt is a message for an agent's queue. The daemon takes a second
 // message of the same ID as the first one, while the same run of the daemon
@@ -290,17 +311,13 @@ func (r *Remote) QueuePrompt(q QueuedPrompt) (string, error) {
 		ID string `json:"id"`
 	}
 	err := r.callHuman("queue-prompt", params, &out, func(d *DaemonHandshake) error {
-		instance := ""
-		if d != nil {
-			instance = d.Instance
+		if err := otherRun(q.Instance, d); err != nil || q.Sending == nil {
+			return err
 		}
-		if q.Instance != "" && q.Instance != instance {
-			return ErrOtherDaemon
+		if d == nil {
+			return q.Sending("")
 		}
-		if q.Sending != nil {
-			return q.Sending(instance)
-		}
-		return nil
+		return q.Sending(d.Instance)
 	})
 	return out.ID, err
 }

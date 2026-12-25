@@ -342,40 +342,70 @@ type StartedAgent struct {
 }
 
 // Undo closes the terminal of an agent that was just started and puts its card
-// back. It never ends a session with a terminal in it. A new worktree goes only
-// when nothing in it changed and no other terminal is open there, and kept says
-// why it stays. The branch always stays.
+// back, while the agent still holds the card as the start left it. It never
+// ends a session with a terminal in it. A new worktree goes only when nothing in
+// it changed and no other terminal is open there, and kept says what stays and
+// why. The branch always stays.
 func (s StartedAgent) Undo(call Caller, card *Card) (kept string, err error) {
+	var stays string
 	if card != nil {
-		if s.Note == "" {
-			_ = call("release-task", map[string]any{"session": card.Session, "id": card.ID}, nil)
-		}
-		back := []VerbCall{card.stage(card.Stage)}
-		if card.Blocked != nil {
-			back = append(back, card.step("block-task", map[string]any{"reason": card.Blocked.Reason}))
-		}
-		err = Run(call, back)
+		stays, err = s.putBack(call, card)
 	}
 	clean := s.Branch != "" && s.unchanged(call)
 	if stop := call("close-window", map[string]any{"session": s.Session, "window": s.Window}, nil); stop != nil {
 		return "", errors.Join(err, stop)
 	}
+	copied := " Its copy " + s.Branch + " stays, because it can hold changes."
 	switch {
 	case s.Branch == "":
-		return "", err
+		copied = ""
 	case !clean:
-		return "The agent stopped. Its copy " + s.Branch + " stays, because it can hold changes.", err
 	case !s.empty(call):
-		return "The agent stopped. Its copy " + s.Branch + " stays, because another terminal can use it.", err
+		copied = " Its copy " + s.Branch + " stays, because another terminal can use it."
+	default:
+		gone := call("remove-worktree", map[string]any{"session": s.Session}, nil)
+		if dc.VerbReplyLost(gone) {
+			return "", errors.Join(err, gone)
+		}
+		if gone == nil {
+			copied = ""
+		}
 	}
-	gone := call("remove-worktree", map[string]any{"session": s.Session}, nil)
-	switch {
-	case gone == nil:
+	if stays += copied; stays != "" {
+		stays = "The agent stopped." + stays
+	}
+	return stays, err
+}
+
+func (s StartedAgent) putBack(call Caller, card *Card) (stays string, err error) {
+	var now dc.Task
+	if err := call("get-task", map[string]any{"session": card.Session, "id": card.ID}, &now); err != nil {
 		return "", err
-	case dc.VerbReplyLost(gone):
-		return "", errors.Join(err, gone)
 	}
-	return "The agent stopped. Its copy " + s.Branch + " stays, because it can hold changes.", err
+	was := card.Stage
+	if s.Note == "" && (was == dc.StageTodo || was == dc.StagePlan || was == "") {
+		was = dc.StageDoing
+	}
+	mine := now.Holder != nil && now.Holder.Window == s.Window
+	if s.Note != "" {
+		mine = now.Holder == nil
+	}
+	if !mine || now.Stage != was || now.Blocked != nil || now.Title != card.Title {
+		if s.Note != "" {
+			return "", nil
+		}
+		return " Its card stays, because it changed.", nil
+	}
+	if s.Note == "" {
+		if err := call("release-task", map[string]any{"session": card.Session, "id": card.ID}, nil); err != nil {
+			return "", err
+		}
+	}
+	back := []VerbCall{card.stage(card.Stage)}
+	if card.Blocked != nil {
+		back = append(back, card.step("block-task", map[string]any{"reason": card.Blocked.Reason}))
+	}
+	return "", Run(call, back)
 }
 
 func (s StartedAgent) unchanged(call Caller) bool {
