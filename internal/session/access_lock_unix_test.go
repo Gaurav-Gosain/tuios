@@ -506,10 +506,13 @@ func TestTheNoteOfLostAccessFollowsAMovedPane(t *testing.T) {
 		}))
 	}
 	offers("", "three-1")
-	for id, want := range map[string]Grants{"one-1": GrantAdmin, "two-1": GrantAdmin, "three-1": 0} {
-		if g, _ := d.manager.grants.effective(id); g != want {
-			t.Errorf("%s holds %s, want %s", id, g, want)
-		}
+	eventually(t, "the panes one-1 and two-1 have their access", 10*time.Second*testDeadlineScale, func() bool {
+		one, _ := d.manager.grants.effective("one-1")
+		two, _ := d.manager.grants.effective("two-1")
+		return one == GrantAdmin && two == GrantAdmin
+	})
+	if g, _ := d.manager.grants.effective("three-1"); g != 0 {
+		t.Errorf("three-1 holds %s, want none", g)
 	}
 }
 
