@@ -1,9 +1,11 @@
 package session
 
 import (
+	"bytes"
 	"os"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -27,7 +29,8 @@ func TestAStructuralChangeReachesDiskWithoutWaitingForTheBlindTick(t *testing.T)
 	defer useResurrectionDir(tmpDir)()
 
 	state := &SessionState{Name: "young", Windows: []WindowState{{ID: "w1"}}}
-	var dirty, stale wakeLatch
+	var dirty wakeLatch
+	var stale staleSave
 	dirty.Set()
 	stop := StartPeriodicSave(func() *SessionState { return state }, &dirty, &stale, nil)
 	defer stop()
@@ -55,7 +58,8 @@ func TestAnIdleSessionDoesNotWakeTheSaver(t *testing.T) {
 	defer useResurrectionDir(tmpDir)()
 
 	state := &SessionState{Name: "idle", Windows: []WindowState{{ID: "w1"}}}
-	var dirty, stale wakeLatch
+	var dirty wakeLatch
+	var stale staleSave
 	var wakes atomic.Int64
 	stop := StartPeriodicSave(func() *SessionState { return state }, &dirty, &stale, &wakes)
 	defer stop()
@@ -105,4 +109,56 @@ func TestSessionMutationsMarkTheStateDirty(t *testing.T) {
 	if take() {
 		t.Error("the dirty mark was not consumed by reading it, so every poll would write")
 	}
+}
+
+func TestSessionSaveKeepsThePaneHistoryDeadline(t *testing.T) {
+	defer useResurrectionDir(t.TempDir())()
+	synctest.Test(t, func(t *testing.T) {
+		s, state := historyTestSession(t, "idle", ResolveHistoryPolicy(nil, 0, 0), map[string]string{"win": "one\r\n"})
+		s.stateDirty.init()
+		s.saveStale.init()
+		var wakes atomic.Int64
+		stop := startPeriodicSaveWith(resurrectionInterval, func() *SessionState { return state }, &s.stateDirty, &s.saveStale, &wakes, func(st *SessionState) error {
+			s.saveHistory(st, false)
+			return nil
+		})
+		defer stop()
+		start := time.Now()
+		advanceTo := func(at time.Duration) {
+			time.Sleep(at - time.Since(start))
+			synctest.Wait()
+		}
+		read := func() []byte {
+			t.Helper()
+			data, err := os.ReadFile(testHistoryPath("idle", "win"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return data
+		}
+		s.stateDirty.Set()
+		advanceTo(2 * time.Second)
+		first := read()
+		advanceTo(3 * time.Second)
+		writePane(s.ptys["pty-win"], "two\r\n")
+		s.saveStale.Set()
+		advanceTo(28 * time.Second)
+		s.stateDirty.Set()
+		advanceTo(30 * time.Second)
+		if wakes.Load() != 2 || !bytes.Equal(first, read()) {
+			t.Fatal("the session must save at 30s without rewriting the pane")
+		}
+		advanceTo(32*time.Second - time.Nanosecond)
+		if !bytes.Equal(first, read()) {
+			t.Fatal("the pane was written before its 30s interval ended")
+		}
+		advanceTo(32 * time.Second)
+		if bytes.Equal(first, read()) {
+			t.Fatal("the pane missed its retry at 32s")
+		}
+		advanceTo(90 * time.Second)
+		if n := wakes.Load(); n != 3 {
+			t.Fatalf("the saver woke %d times, want 3", n)
+		}
+	})
 }

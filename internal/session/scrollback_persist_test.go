@@ -362,11 +362,11 @@ func TestHistoryHeldBackIsSavedLater(t *testing.T) {
 	}
 
 	m, _ := s.history.mark("win")
-	m.at = time.Now().Add(-scrollbackSaveInterval + 100*time.Millisecond)
+	m.at = time.Now().Add(-scrollbackSaveInterval)
 	s.history.setMark("win", m)
 	s.saveHistory(state, false)
 	if now, _ := os.ReadFile(path); bytes.Equal(now, first) {
-		t.Fatal("a save a moment before the interval ended held the output back for one more interval")
+		t.Fatal("the pane was not saved when the interval ended")
 	}
 	s.saveHistory(state, false)
 	if s.saveStale.Up() {

@@ -23,7 +23,7 @@ func (s *Session) applyAgentDetection(
 	return s.scanAgentDetection(resolve, identify, nil)
 }
 
-func StartPeriodicSave(getState func() *SessionState, dirty, stale *wakeLatch, wakes *atomic.Int64) func() {
+func StartPeriodicSave(getState func() *SessionState, dirty *wakeLatch, stale *staleSave, wakes *atomic.Int64) func() {
 	dirty.init()
 	stale.init()
 	return startPeriodicSaveWith(resurrectionInterval, getState, dirty, stale, wakes, SaveSessionForResurrection)

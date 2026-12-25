@@ -1460,7 +1460,7 @@ type Session struct {
 	didSave       atomic.Uint64
 	savedWindows  atomic.Pointer[[]string]
 	stateDirty    wakeLatch
-	saveStale     wakeLatch
+	saveStale     staleSave
 	saverWakes    atomic.Int64
 	wakes         atomic.Pointer[idleWakes]
 	protocolPanes atomic.Pointer[sync.Map]

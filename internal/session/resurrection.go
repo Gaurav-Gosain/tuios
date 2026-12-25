@@ -374,7 +374,12 @@ func RemoveResurrectionState(sessionName string) {
 	framecache.Remove(federation.LocalHostName, sessionName)
 }
 
-func startPeriodicSaveWith(every time.Duration, getState func() *SessionState, dirty, stale *wakeLatch, wakes *atomic.Int64, save func(*SessionState) error) func() {
+type staleSave struct {
+	wakeLatch
+	retry atomic.Pointer[time.Time]
+}
+
+func startPeriodicSaveWith(every time.Duration, getState func() *SessionState, dirty *wakeLatch, stale *staleSave, wakes *atomic.Int64, save func(*SessionState) error) func() {
 	stopCh := make(chan struct{})
 	done := make(chan struct{})
 
@@ -396,7 +401,10 @@ func startPeriodicSaveWith(every time.Duration, getState func() *SessionState, d
 		staleDue := func(now time.Time) time.Time {
 			at := lastSave.Add(every)
 			if soon := now.Add(resurrectionDirtyInterval); at.Before(soon) {
-				return soon
+				at = soon
+			}
+			if retry := stale.retry.Load(); retry != nil && retry.Before(at) {
+				return *retry
 			}
 			return at
 		}
@@ -417,13 +425,16 @@ func startPeriodicSaveWith(every time.Duration, getState func() *SessionState, d
 					wakes.Add(1)
 				}
 				isDirty := dirty.Take()
-				if !isDirty && !(stale.Up() && now.Sub(lastSave) >= every) {
+				retry := stale.retry.Load()
+				retryDue := retry != nil && !now.Before(*retry)
+				if !isDirty && !(stale.Up() && (retryDue || now.Sub(lastSave) >= every)) {
 					if stale.Up() {
 						arm(staleDue(now))
 					}
 					continue
 				}
 				stale.Take()
+				stale.retry.Store(nil)
 				lastSave = now
 				state := getState()
 				if state == nil {

@@ -37,8 +37,6 @@ const (
 
 	maxHistoryDim   = hostedPaneMaxDim
 	maxHistoryCells = 1 << 20
-
-	scrollbackSaveSlack = time.Second
 )
 
 var historySessionBytes int64 = 16 << 20
@@ -184,6 +182,7 @@ func (s *Session) saveHistory(state *SessionState, force bool) {
 	name := state.Name
 	keep := make(map[string]bool, len(state.Windows))
 	now := time.Now()
+	var retry time.Time
 	for _, w := range state.Windows {
 		if !validHistoryWindowID(w.ID) || !historyWanted(w) {
 			continue
@@ -198,8 +197,10 @@ func (s *Session) saveHistory(state *SessionState, force bool) {
 			if pty.consumedSeq() == mark.seq {
 				continue
 			}
-			if !force && now.Sub(mark.at) < scrollbackSaveInterval-scrollbackSaveSlack {
-				s.saveStale.Set()
+			if due := mark.at.Add(scrollbackSaveInterval); !force && now.Before(due) {
+				if retry.IsZero() || due.Before(retry) {
+					retry = due
+				}
 				continue
 			}
 		}
@@ -213,6 +214,10 @@ func (s *Session) saveHistory(state *SessionState, force bool) {
 			continue
 		}
 		s.history.setMark(w.ID, historyMark{ptyID: pty.ID, seq: seq, at: now})
+	}
+	if !retry.IsZero() {
+		s.saveStale.retry.Store(&retry)
+		s.saveStale.Set()
 	}
 	pruneHistory(name, keep)
 	s.history.prune(keep)
