@@ -4,33 +4,68 @@ name: mobile-ios
 # against a tuios daemon of the test, drives it with qa/simapp and keeps
 # pictures of each. Each device has a Mac of its own: a simulator that starts for
 # the first time keeps a Mac busy for minutes. iOS builds need Xcode, which only the macOS runners have, so
-# this runs on request: a push to the branch mobile-ios, or a manual start on
-# that branch. GitHub offers the manual start only while this file is on the
-# default branch too.
+# this runs on request: a push to the branch mobile-ios, or a manual start.
+# GitHub offers the manual start only while this file is on the default branch
+# too. A push to ios/DEVICE/TEST runs one part, as ios/iPhone/ShowsWork: TEST is
+# a pattern for the names of the tests.
 on:
   workflow_dispatch:
+    inputs:
+      device:
+        description: iPhone, iPad or both
+        default: both
+      test:
+        description: A pattern for the names of the tests
+        default: Tuios
   push:
-    branches: [mobile-ios]
+    branches: [mobile-ios, "ios/**"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: mobile-ios
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
   GOWORK: "off"
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      devices: ${{ steps.pick.outputs.devices }}
+      test: ${{ steps.pick.outputs.test }}
+    steps:
+      - id: pick
+        env:
+          BRANCH: ${{ github.ref_name }}
+          DEVICE: ${{ inputs.device }}
+          TEST: ${{ inputs.test }}
+        run: |
+          case $BRANCH in
+          ios/*/*) IFS=/ read -r _ DEVICE TEST <<<"$BRANCH" ;;
+          esac
+          case $DEVICE in
+          iPhone | iPad) devices="[\"$DEVICE\"]" ;;
+          *) devices='["iPhone", "iPad"]' ;;
+          esac
+          if [[ ! ${TEST:=Tuios} =~ ^[A-Za-z0-9/|._-]+$ ]]; then
+            echo "no test has a name like $TEST" >&2
+            exit 1
+          fi
+          {
+            echo "devices=$devices"
+            echo "test=$TEST"
+          } >>"$GITHUB_OUTPUT"
   simulator:
-    if: github.ref == 'refs/heads/mobile-ios'
+    needs: plan
     runs-on: macos-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        device: [iPhone, iPad]
+        device: ${{ fromJSON(needs.plan.outputs.devices) }}
     env:
       TUIOS_SIM: ${{ matrix.device }}
     steps:
@@ -39,6 +74,16 @@ jobs:
         with:
           go-version-file: cmd/tuios-mobile/go.mod
           cache: false
+      - name: Find the builds of the last run
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/Library/Caches/go-build
+            ~/go/pkg/mod
+          key: mobile-ios-${{ hashFiles('cmd/tuios-mobile/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            mobile-ios-${{ hashFiles('cmd/tuios-mobile/go.sum') }}-
+            mobile-ios-
       - name: Show the tools
         run: |
           xcodebuild -version
@@ -68,11 +113,20 @@ jobs:
         run: |
           GOFLAGS="$(scripts/goflags.sh)" go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios
           echo "TUIOS_BIN=$RUNNER_TEMP/tuios" >> "$GITHUB_ENV"
+      - name: Keep the builds for the next run
+        if: matrix.device == fromJSON(needs.plan.outputs.devices)[0]
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/Library/Caches/go-build
+            ~/go/pkg/mod
+          key: mobile-ios-${{ hashFiles('cmd/tuios-mobile/go.sum') }}-${{ github.sha }}
       - name: Run it
         working-directory: cmd/tuios-mobile
         env:
           TUIOS_SHOTS: ${{ runner.temp }}/shots
-        run: go test -count=1 -timeout 35m -v ./qa/simapp
+          TUIOS_TEST: ${{ needs.plan.outputs.test }}
+        run: go test -count=1 -timeout 35m -run "$TUIOS_TEST" -v ./qa/simapp
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v7

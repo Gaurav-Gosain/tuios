@@ -3,10 +3,11 @@
 // protocol of MyGo's automation plugin, which the app must import.
 //
 // TUIOS_APP names the app. A bundle (.app) runs in the iOS simulator that
-// TUIOS_SIM names, "iPhone" or "iPad" or the start of a longer name. Any other
-// file runs as a program: a build on MyGo's fake desktop (apptest.Install),
-// which shows no window and needs no Xcode. Pictures go to the folder in
-// TUIOS_SHOTS. Without TUIOS_APP the tests skip.
+// TUIOS_SIM names, "iPhone" or "iPad" or the start of a longer name, or in the one
+// with the identifier TUIOS_SIM_ID. Any other file runs as a program: a build on
+// MyGo's fake desktop (apptest.Install), which shows no window and needs no
+// Xcode. Pictures go to the folder in TUIOS_SHOTS. Without TUIOS_APP the tests
+// skip.
 package simapp
 
 import (
@@ -118,7 +119,7 @@ func (a *App) simulator() {
 			continue
 		}
 		for _, d := range devices {
-			if strings.HasPrefix(d.Name, want) {
+			if id := os.Getenv("TUIOS_SIM_ID"); id == d.UDID || id == "" && strings.HasPrefix(d.Name, want) {
 				a.device, newest = d.UDID, numbers(version)
 				name = d.Name + ", iOS " + strings.ReplaceAll(version, "-", ".")
 				break
@@ -135,7 +136,9 @@ func (a *App) simulator() {
 	}
 	a.id = strings.TrimSpace(string(id))
 	a.simctl("bootstatus", a.device, "-b")
-	calmed.Do(a.calm)
+	if os.Getenv("CI") != "" {
+		calmed.Do(a.calm)
+	}
 	_ = exec.Command("xcrun", "simctl", "status_bar", a.device, "override", "--time", "9:41", "--batteryState", "charged", "--batteryLevel", "100",
 		"--cellularMode", "active", "--cellularBars", "4").Run()
 	_ = exec.Command("xcrun", "simctl", "spawn", a.device, "defaults", "write", "com.apple.keyboard.preferences", "DidShowContinuousPathIntroduction", "-bool", "true").Run()

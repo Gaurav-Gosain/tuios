@@ -45,6 +45,13 @@ requests. What belongs to iOS and not to the app, such as the lock button, the
 Dynamic Island and the questions of iOS, needs the UI test in `qa/simapp/robot`.
 The workflow builds it, and `TUIOS_XCTESTRUN` names it.
 
+A push to `ios/DEVICE/TEST`, as `ios/iPhone/ShowsWork`, runs one test on one
+device. A Mac with Xcode runs the same without a window:
+
+```sh
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer cmd/tuios-mobile/qa/simapp/run.sh iPhone ShowsWork
+```
+
 Without Xcode, `qa/simapp` drives a build that shows no window:
 
 ```sh
@@ -124,9 +131,22 @@ Without push, an iPhone shows notifications only while the app runs.
 - It [cannot use the network](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities).
   The app updates it while the app runs. After that, only push does.
 
-iOS starts no card for an app that left the screen, and a Lock Screen that wakes
-puts the app on the screen for a moment. So tuios starts the card while the
-person looks at an agent at work, and it stays until the work ends.
+`keepcard.go` owns the card on iOS, and nothing else starts, changes or ends it. It
+ends for two reasons: each agent on it ended its turn and its machine said so, or
+the person took the card away or turned it off.
+
+| What happens | On the screen | Lock Screen wakes | In the background | After a new start |
+|---|---|---|---|---|
+| The person looks at an agent at work | the card starts | - | - | the card starts |
+| The agent has a new step | the card changes | the card changes | the card changes for about 30 seconds | the card changes |
+| The link is lost, or no state is there yet | the card stays, and says "Offline" | stays | stays, and says "As of 9:41" after a minute | tuios takes the card over |
+| The machine says that the turn ended | the card ends | the card says so | the card says so, and ends after 2 minutes without a next turn | the card ends |
+| The person takes it away, or turns it off | ends | ends | ends | ends |
+
+iOS starts no card for an app that left the screen, so the card starts while the
+person looks at the agent. `presence.go` says when the app is on the screen: a
+Lock Screen that wakes makes the app active for less than a second, and that is
+no return.
 
 So without push, the card of a closed app shows old data. tuios keeps its link
 for about 30 seconds after it leaves the screen, and updates the card in this

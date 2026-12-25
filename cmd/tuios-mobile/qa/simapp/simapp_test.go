@@ -528,6 +528,10 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	m := startMachine(t, paired)
 	m.busy("billing-split")
 	m.prompt("billing-split", "Move the payments out of the billing package.")
+	a.System("lock", "")
+	a.System("lock", "")
+	a.System("clean", "Apple Intelligence")
+	a.System("home", "")
 	connect(a, m)
 	open(a, "billing-split", "Move the payments out")
 	says := func(mood string) {
@@ -546,6 +550,7 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	a.System("lock", "")
 	says("works")
 	a.System("find", "billing-split is at work")
+	time.Sleep(2 * time.Second)
 	a.Snap(device + "-live-works")
 	m.finish("billing-split", "All 42 tests pass.")
 	says("ended")

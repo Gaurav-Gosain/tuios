@@ -64,7 +64,8 @@ func (a *App) Robot() bool {
 // "island" with "tap" or "hold" touches the Dynamic Island, "tap" touches what
 // says arg on the Home Screen, the Lock Screen or in a question of iOS, and
 // "open" does the same and waits for the app. "find" waits until iOS says arg
-// there, and "hides" fails when it does. "see" and "touch" find what says
+// there, "hides" fails when it does, and "clean" clears a notification that says
+// it. "see" and "touch" find what says
 // arg in the app, also when iOS started it and not the test.
 func (a *App) System(verb, arg string) {
 	a.t.Helper()
