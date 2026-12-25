@@ -1073,12 +1073,18 @@ func (a *App) openPlaces() {
 }
 
 // folderPage finds a folder: the last ones of each machine, a path that the
-// person types, or a look into the folders of a machine.
+// person types, or a look into the folders of a machine. The choices of New keep the
+// focus in its text, so the search takes it by itself.
 func (a *App) folderPage() {
 	f := a.form
 	browsing := ui.NewMemo(func() bool { a.on(); return f.browse.Machine != "" })
 	ui.Show(browsing, a.browsePage, func() {
-		field(f.query, "Find a folder or type a path", "search")
+		in := field(f.query, "Find a folder or type a path", "search")
+		in.OnPress(func(down bool) {
+			if !down {
+				in.Focus()
+			}
+		})
 		machines := ui.NewMemoFunc(func() []string {
 			a.on()
 			var out []string

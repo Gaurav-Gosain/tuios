@@ -348,8 +348,15 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 	why := ui.NewSignal(a.saysWhy == askID(asks))
 	var head, in ui.Element
 	below := ui.NewSignal(float32(0))
+	// bare says that the keyboard leaves room for the box of the answer alone.
+	bare := func() bool { return false }
 	answers := func() {
-		in = column(s.Padding(0, 18, 16, 18), s.Gap(10), s.NoShrink(true))
+		in = column(s.Padding(func() s.Edges {
+			if bare() {
+				return s.Edges{Right: 18, Left: 18}
+			}
+			return s.Edges{Right: 18, Bottom: 16, Left: 18}
+		}), s.Gap(10), s.NoShrink(true))
 		foot := in.Size()
 		ui.Watch(func() float32 { return foot.Get().Height }, func(h, _ float32) { below.Set(h) })
 		in.Children(func() {
@@ -374,7 +381,7 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		tall := ui.NewSignal(float32(touch))
 		tallOf(head, tall)
 		writes := textSize(font.Body)
-		bare := func() bool {
+		bare = func() bool {
 			return q.writes.Get() && a.keyboardUp() && room()-tall.Get()-askEdges < max(askText, writes()*font.Body.Line/font.Body.Size+32)
 		}
 		head.Hidden(bare)
