@@ -117,6 +117,35 @@ func shots() []shot {
 		tt.Scroll(ui.Point{X: 200, Y: 500}, 0, 2000)
 		settle(tt)
 	}
+	reach := func(names ...string) func(*ui.Tester) {
+		return func(tt *ui.Tester) {
+			for _, name := range names {
+				err := tt.Click(name)
+				for i := 0; err != nil && i < 12; i++ {
+					tt.Scroll(ui.Point{X: 200, Y: 500}, 0, 160)
+					settle(tt)
+					err = tt.Click(name)
+				}
+				if err != nil {
+					log.Print(err)
+				}
+				settle(tt)
+			}
+		}
+	}
+	press := func(tt *ui.Tester, name string) {
+		settle(tt)
+		for _, i := range tt.AccessAll() {
+			if strings.HasPrefix(i.Name, name) && i.Bounds.W > 0 {
+				p := ui.Point{X: i.Bounds.X + i.Bounds.W/2, Y: i.Bounds.Y + i.Bounds.H/2}
+				tt.FingerDown(p)
+				tt.Advance(700 * time.Millisecond)
+				tt.FingerUp(p)
+				settle(tt)
+				return
+			}
+		}
+	}
 	write := func(open, in, text string, then ...string) func(*ui.Tester) {
 		return func(tt *ui.Tester) {
 			steps(open)(tt)
@@ -280,6 +309,22 @@ func shots() []shot {
 			b.Machines[2] = phonetest.Down(b.Machines[2])
 			b.Machines[2].Seen = phonetest.Now.Add(-40 * time.Minute)
 		}},
+		{name: "quiet-settings", asked: true, act: reach("More", "Settings", "Notifications")},
+		{name: "quiet-muted", asked: true, act: func(tt *ui.Tester) {
+			more(tt)
+			press(tt, "dark-mode, ")
+			reach("Mute this agent", "More", "Settings", "Notifications")(tt)
+		}},
+		{name: "quiet-menu", act: func(tt *ui.Tester) {
+			more(tt)
+			press(tt, "dark-mode, ")
+		}},
+		{name: "quiet-waiting", prep: func(_ *phone.App, b *phonetest.Backend) {
+			m := &b.Machines[0]
+			m.State.Agents[0].State, m.State.Agents[1].State = dc.AgentIdle, dc.AgentIdle
+			m.State.Items = []dc.AttentionItem{{ID: "q1", Kind: dc.AttentionQuestion, Session: "api", Window: "w6", Name: "rate-limits", Harness: "claude-code", Summary: "your draft is in the prompt box", Since: phonetest.Ago(time.Minute)}}
+			m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
+		}, act: more},
 		{name: "home-notice", act: func(tt *ui.Tester) { notice() }},
 		{name: "new", prep: starts, act: steps("New")},
 		{name: "new-text", prep: starts, act: func(tt *ui.Tester) {

@@ -135,7 +135,7 @@ func (a *App) more() {
 func (a *App) notifyWord() string {
 	a.on()
 	switch {
-	case !a.Settings().Notifications, a.unasked(a.Settings()):
+	case !a.Settings().Notifies(), a.unasked(a.Settings()):
 		return "Off"
 	case a.Settings().NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked():
 		return "Blocked"

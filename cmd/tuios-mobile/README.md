@@ -51,7 +51,10 @@ It shows what your agents need from you and lets you answer:
   asks before it sends a message again if it cannot tell that the first
   one arrived. An answer goes only to the question that it was for.
 - **Notifications** for each request while the app is not in front: approvals,
-  plans and questions. A request that is open already makes no sound. A tap opens that request. A short approval that
+  plans and questions. A finished turn that you asked for and problems have
+  their own switches, which are off. Mail and notices never notify. When you
+  turn a switch on, a request that is open already sends nothing. Hold an agent,
+  or use the button of its notification, to mute it on this device. A tap opens that request. A short approval that
   matches no risk rule has Allow once, Reject and Reject with reason. A
   risky or long one has no Allow once. A question has its answers when the
   machine can take them. The notification goes when another device answers.

@@ -15,6 +15,7 @@ type cardCalls struct {
 	told  map[string]bool
 	shows atomic.Pointer[[]phone.AgentKey]
 	moved func()
+	hush  func(phone.AgentKey) bool
 }
 
 func (k *cardCalls) holds(key phone.AgentKey) bool {
@@ -50,6 +51,8 @@ func (k *cardCalls) call(c phone.LiveCard, next livecard.Card, saw func(machine,
 		open[item] = true
 		switch key := c.Keys[i]; {
 		case k.told[item]:
+		case k.hush != nil && k.hush(key):
+			k.told[item] = true
 		case saw != nil:
 			k.told[item] = saw(key.Machine, key.Session, key.Window)
 		default:

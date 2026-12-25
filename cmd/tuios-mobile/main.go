@@ -35,6 +35,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/viewer"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/pairclient"
 )
 
@@ -262,7 +263,16 @@ func start(shared *incoming, first *touches) {
 		shared.ready(fileDevice{Store: store, private: dir}, app.Incoming, app.IncomingText)
 		mygo.App.OnDidBecomeActive(store.Wake)
 	}
-	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
+	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifies() && allowed.Load() })
+	note.wants = func(machine string, it *dc.AttentionItem) bool { return app.Settings().AlertsFor(machine, it) }
+	note.muted = app.Mute
+	if runtime.GOOS == "ios" {
+		note.most = alertRoom + 1
+	}
+	hush := func(k phone.AgentKey) bool {
+		set := app.Settings()
+		return !set.Notifications || set.Mutes(k.Machine, k.Window)
+	}
 	note.known, note.lock = known.Load, func() phone.LockRule { return app.Settings().Lock }
 	wants := func() bool { return livecard.Here() && !app.Settings().NoLiveCard }
 	face := cardFace{ask: note.askOf, look: func() (livecard.Look, bool) { s := app.Settings(); return s.LiveCardLook, s.Grey }}
@@ -282,14 +292,14 @@ func start(shared *incoming, first *touches) {
 				log.Printf("live card: %v", err)
 			}
 		})
-		k.face, k.moved = face, note.sync
+		k.face, k.moved, k.hush = face, note.sync, hush
 		kept, _ := os.ReadFile(filepath.Join(dir, "livecard.json"))
 		follow = k
 		begin = func() { k.begin(kept) }
 	} else {
 		cards = func() bool { return wants() && allowed.Load() }
 		f := newFollower(b, app, systemCard{}, cards, note.lock, b.Hold)
-		f.face, f.moved = face, note.sync
+		f.face, f.moved, f.hush = face, note.sync, hush
 		follow = f
 	}
 	note.answered, note.moved = follow.answered, follow.sync

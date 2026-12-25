@@ -115,6 +115,8 @@ type keptAlerts struct {
 	Alerts map[string]*alert `json:"alerts"`
 	Quiet  map[string]bool   `json:"quiet,omitempty"`
 	Own    []ownRequest      `json:"own,omitempty"`
+
+	Past map[string]dc.AttentionItem `json:"past,omitempty"`
 }
 
 type ownRequest struct {
@@ -136,8 +138,12 @@ type notifier struct {
 	on    func() bool
 	known func() bool
 	lock  func() phone.LockRule
-	off   bool
 	path  string
+
+	wants func(machine string, it *dc.AttentionItem) bool
+	muted func(r phone.Row)
+	most  int
+	own   map[string]bool
 
 	mu     sync.Mutex
 	front  bool
@@ -164,7 +170,7 @@ type notifier struct {
 }
 
 func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool) *notifier {
-	n := &notifier{b: b, ui: ui, tray: tr, on: on, path: filepath.Join(dir, "alerts.json"), front: true, retry: time.Second,
+	n := &notifier{b: b, ui: ui, tray: tr, on: on, path: filepath.Join(dir, "alerts.json"), front: true, retry: time.Second, most: alertRoom, own: map[string]bool{},
 		lock: func() phone.LockRule { return phone.LockRule{} }, due: map[string]*note{}, busy: map[string]bool{}, asks: map[string]int{}, opened: map[string]bool{}, asked: map[string]phone.AgentKey{}, replies: map[phone.AgentKey]cardReply{}}
 	if data, err := os.ReadFile(n.path); err == nil {
 		_ = json.Unmarshal(data, &n.kept)
@@ -174,6 +180,9 @@ func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool
 	}
 	if n.kept.Quiet == nil {
 		n.kept.Quiet = map[string]bool{}
+	}
+	if n.kept.Past == nil {
+		n.kept.Past = map[string]dc.AttentionItem{}
 	}
 	maps.DeleteFunc(n.kept.Alerts, func(_ string, a *alert) bool { return a == nil })
 	for _, a := range n.kept.Alerts {
@@ -328,6 +337,7 @@ func sameRequest(a, b dc.AttentionItem, cut bool) bool {
 }
 
 type liveItem struct {
+	rings   bool
 	machine string
 	daemon  string
 	item    dc.AttentionItem
@@ -335,6 +345,65 @@ type liveItem struct {
 }
 
 func (n *notifier) tracks() bool { return n.on() || n.cards != nil && n.cards() }
+
+func (n *notifier) rings(machine string, it *dc.AttentionItem) bool {
+	if n.wants == nil {
+		return n.on() && phone.Alerts(it)
+	}
+	return n.on() && n.wants(machine, it)
+}
+
+func (n *notifier) counts(machine string) bool {
+	return n.rings(machine, &dc.AttentionItem{Kind: dc.AttentionApproval})
+}
+
+func itemKey(it *dc.AttentionItem) string {
+	id := it.ID
+	if it.Host != "" {
+		id = strings.TrimPrefix(id, it.Host+":")
+	}
+	return id + "\x00" + it.Session + "\x00" + it.Window
+}
+
+func (n *notifier) onceLocked(live map[string]liveItem) {
+	keys := map[string]bool{}
+	for _, l := range live {
+		keys[itemKey(&l.item)] = true
+		if l.item.Host == "" {
+			n.own[itemKey(&l.item)] = true
+		}
+	}
+	maps.DeleteFunc(n.own, func(k string, _ bool) bool { return !keys[k] })
+	maps.DeleteFunc(live, func(_ string, l liveItem) bool { return l.item.Host != "" && n.own[itemKey(&l.item)] })
+}
+
+func (n *notifier) pastLocked(live map[string]liveItem, known, fresh map[string]bool) {
+	for id, l := range live {
+		was, past := n.kept.Past[id]
+		if past {
+			ended := was.RequestID != "" && l.item.RequestID == "" && was.Kind == l.item.Kind
+			past = ended || sameRequest(was, l.item, false)
+		}
+		if past || !l.rings {
+			n.kept.Past[id] = dc.AttentionItem{Kind: l.item.Kind, RequestID: l.item.RequestID, PlanSHA: l.item.PlanSHA, Summary: l.item.Summary}
+			l.rings = false
+			live[id] = l
+			continue
+		}
+		delete(n.kept.Past, id)
+	}
+	maps.DeleteFunc(n.kept.Past, func(id string, _ dc.AttentionItem) bool {
+		if _, open := live[id]; open {
+			return false
+		}
+		for machine := range known {
+			if strings.HasPrefix(id, noteID(machine, "")) {
+				return fresh[machine]
+			}
+		}
+		return true
+	})
+}
 
 func (n *notifier) onCard(a *alert) bool {
 	return n.holds != nil && !n.inFront() && a.Item.Window != "" && n.holds(phone.AgentKey{Machine: a.Machine, Session: a.Item.Session, Window: a.Item.Window})
@@ -348,18 +417,16 @@ func (n *notifier) sync() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	defer n.saveLocked()
-	on, tracks := n.on(), n.tracks()
-	old := on && n.off
-	n.off = !on
+	tracks := n.tracks()
 	live := map[string]liveItem{}
 	known, fresh := map[string]bool{}, map[string]bool{}
 	for _, m := range n.b.Snapshot().Machines {
 		known[m.Name], fresh[m.Name] = true, m.State.Fresh()
 		for _, it := range m.State.Items {
-			if !fresh[m.Name] || !phone.Alerts(&it) {
+			if !fresh[m.Name] || phone.GroupOfAlert(&it) == phone.AlertNever {
 				continue
 			}
-			l := liveItem{machine: m.Name, daemon: m.State.Daemon, item: it}
+			l := liveItem{rings: n.rings(m.Name, &it), machine: m.Name, daemon: m.State.Daemon, item: it}
 			for i := range m.State.Agents {
 				if ag := m.State.Agents[i]; it.Window != "" && ag.Session == it.Session && ag.Window == it.Window {
 					l.agent = &ag
@@ -369,10 +436,15 @@ func (n *notifier) sync() {
 		}
 	}
 
-	front := n.inFront()
+	n.onceLocked(live)
+	n.pastLocked(live, known, fresh)
+	front, moved := n.inFront(), map[string]bool{}
 	for id, a := range n.kept.Alerts {
+		if a.Count == 0 && (a.Shown || a.Seen) {
+			moved[itemKey(&a.Item)] = true
+		}
 		if a.Count > 0 {
-			if !on || !known[a.Machine] {
+			if !n.counts(a.Machine) || !known[a.Machine] {
 				n.dropLocked(id)
 			}
 			continue
@@ -382,7 +454,8 @@ func (n *notifier) sync() {
 		case !tracks || !known[a.Machine]:
 			n.dropLocked(id)
 		case !fresh[a.Machine]:
-			if on && !front && a.Seen && !a.Shown && !a.Answered && !n.kept.Quiet[a.Machine] && !n.onCard(a) && !n.opened[id] {
+			_, past := n.kept.Past[id]
+			if n.rings(a.Machine, &a.Item) && !past && !front && a.Seen && !a.Shown && !a.Answered && !n.kept.Quiet[a.Machine] && !n.onCard(a) && !n.opened[id] {
 				n.showLocked(id, a, true)
 			}
 		case !open:
@@ -419,12 +492,16 @@ func (n *notifier) sync() {
 		if n.asks[l.machine] > 0 && l.item.Access != nil && l.item.Access.Kind == accessMachine {
 			continue
 		}
+		if !l.rings && !phone.Alerts(&l.item) {
+			n.dropLocked(id)
+			continue
+		}
 		a := n.kept.Alerts[id]
 		if a == nil {
 			if !n.seen {
 				continue
 			}
-			a = &alert{Machine: l.machine, Item: l.item, Daemon: l.daemon}
+			a = &alert{Machine: l.machine, Item: l.item, Daemon: l.daemon, Seen: moved[itemKey(&l.item)]}
 			n.kept.Alerts[id] = a
 		}
 		a.agent = l.agent
@@ -441,7 +518,7 @@ func (n *notifier) sync() {
 			}
 			continue
 		}
-		a.Seen = a.Seen || front || old
+		a.Seen = a.Seen || front
 		if front {
 			if a.Shown {
 				n.hideLocked(id)
@@ -454,18 +531,20 @@ func (n *notifier) sync() {
 				n.hideLocked(id)
 				a.Shown = false
 			}
-			waiting[l.machine]++
-			news[l.machine] = news[l.machine] || !a.Seen
+			if l.rings && phone.Alerts(&l.item) {
+				waiting[l.machine]++
+				news[l.machine] = news[l.machine] || !a.Seen
+			}
 			continue
 		}
 		held := n.onCard(a)
-		if a.asking || a.Shown && a.Rule == n.lock() && on && !held {
+		if a.asking || a.Shown && a.Rule == n.lock() && l.rings && !held {
 			continue
 		}
 		if a.Shown {
 			a.Seen = true
 		}
-		if a.Shown && (held || !on) {
+		if a.Shown && (held || !l.rings) {
 			n.hideLocked(id)
 			a.Shown = false
 		}
@@ -478,12 +557,12 @@ func (n *notifier) sync() {
 			a.Seen = true
 			continue
 		}
-		if on {
+		if l.rings {
 			n.showLocked(id, a, a.Seen)
 		}
 	}
 	for machine := range n.kept.Quiet {
-		if on && fresh[machine] && (front || n.seen) {
+		if n.counts(machine) && fresh[machine] && (front || n.seen) {
 			n.waitingLocked(machine, waiting[machine], news[machine])
 		}
 	}
@@ -549,6 +628,7 @@ func (n *notifier) showLocked(id string, a *alert, silent bool) {
 	}
 	a.Rule = n.lock()
 	next := &note{NotificationOptions: noteOf(id, al, silent), full: a.Rule.Show == phone.LockFull}
+	n.offerMute(&next.NotificationOptions, a)
 	where := r.Session() + " on " + r.Machine
 	next.Subtitle = where
 	if short, ok := al.Locked(r, a.Rule); ok {
@@ -556,13 +636,41 @@ func (n *notifier) showLocked(id string, a *alert, silent bool) {
 		if a.Rule.Show == phone.LockFull {
 			o.Subtitle = where
 		}
+		n.offerMute(&o, a)
 		next.lock = &o
 	}
 	n.due[id], a.Shown = next, true
 }
 
+const alertRoom = 3
+
+func (n *notifier) offerMute(o *mygo.NotificationOptions, a *alert) {
+	if n.muted != nil && a.Item.Window != "" && len(o.Actions) < n.most {
+		o.Actions = append(o.Actions, mygo.NotificationAction{ID: phone.AlertMute, Title: "Mute this agent", Authenticate: true})
+	}
+}
+
+func (n *notifier) mute(id string) {
+	n.mu.Lock()
+	a := n.kept.Alerts[id]
+	if a == nil || a.Count > 0 || n.muted == nil {
+		n.mu.Unlock()
+		return
+	}
+	n.hideLocked(id)
+	a.Shown, a.Seen = false, true
+	r := a.row()
+	n.saveLocked()
+	n.mu.Unlock()
+	n.flush()
+	n.muted(r)
+}
+
 func noteOf(id string, al phone.Alert, silent bool) mygo.NotificationOptions {
 	o := mygo.NotificationOptions{ID: id, Title: al.Title, Body: al.Body, Silent: silent, Level: mygo.NotificationTimeSensitive}
+	if al.News {
+		o.Level = mygo.NotificationActive
+	}
 	for _, x := range al.Actions {
 		act := mygo.NotificationAction{ID: x.ID, Title: x.Label, Destructive: x.Refuses, Authenticate: !x.Unlocked, Foreground: x.ID == phone.AlertOpen}
 		if x.Hint != "" {
@@ -598,7 +706,7 @@ func (n *notifier) fromPush(machine string, p pushPayload) {
 				a.Shown = false
 			}
 		}
-		if p.Count == 0 || on && !(n.inFront() && fresh) {
+		if p.Count == 0 || n.counts(machine) && !(n.inFront() && fresh) {
 			n.waitingLocked(machine, p.Count, p.Type == "open")
 		}
 		return
@@ -618,8 +726,16 @@ func (n *notifier) fromPush(machine string, p pushPayload) {
 	}
 	it := dc.AttentionItem{ID: p.ID, Kind: p.Kind, Host: p.Host, Session: p.Session, Window: p.Window, Harness: p.Harness, Name: p.Name,
 		Summary: p.Summary, Risk: p.Risk, RequestID: p.RequestID, HeldEdit: p.HeldEdit, Options: p.Options, Since: time.Now().UnixNano()}
-	if !phone.Alerts(&it) {
+	if !n.rings(machine, &it) {
 		return
+	}
+	if was, past := n.kept.Past[id]; past && sameRequest(was, it, p.Truncated || p.PlanHead != "") {
+		return
+	}
+	for other, a := range n.kept.Alerts {
+		if other != id && a.Count == 0 && a.Shown && itemKey(&a.Item) == itemKey(&it) {
+			return
+		}
 	}
 	if n.asks[machine] > 0 && it.Kind == dc.AttentionAsk && it.Window == "" {
 		n.held = append(n.held, heldPush{machine, p})
@@ -708,8 +824,12 @@ func (n *notifier) action(id, action, text string) {
 		n.live(action == livecard.Hide)
 		return
 	}
-	if action == phone.AlertOpen {
+	switch action {
+	case phone.AlertOpen:
 		n.tapped(id)
+		return
+	case phone.AlertMute:
+		n.mute(id)
 		return
 	}
 	text = strings.TrimSpace(text)

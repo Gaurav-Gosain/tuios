@@ -5,10 +5,10 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-func (a *App) lockCards(on *ui.Signal[bool]) {
+func (a *App) lockCards(on func() bool) {
 	show := setting(a, func(x Settings) int { return int(x.Lock.Show) }, func(x *Settings, v int) { x.Lock.Show = LockShow(v) })
 	allow := setting(a, func(x Settings) bool { return x.Lock.Allow }, func(x *Settings, v bool) { x.Lock.Allow = v })
-	ui.Show(on.Get, func() {
+	ui.Show(on, func() {
 		name, words := "On the lock screen", "What it shows"
 		if a.Hooks.OneForm {
 			name, words = "In messages", "What they show"

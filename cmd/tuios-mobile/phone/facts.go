@@ -83,6 +83,8 @@ type Alert struct {
 	Actions     []AlertAction
 	// Denied says that the machine does not let this device answer.
 	Denied string
+	// News says that nothing waits for the person.
+	News bool
 }
 
 // AlertAction is a button of an Alert.
@@ -132,6 +134,9 @@ func AlertFor(r Row, p *dc.Prompt, cut bool) Alert {
 	refuse := func() {
 		add(alertDeny, "Reject", "", true)
 		add(alertReason, "Reject with reason", "Reject and say why", true)
+	}
+	if al.news(r) {
+		return al
 	}
 	look := cut || reviewFirst(it)
 	switch {
@@ -342,8 +347,16 @@ type Settings struct {
 	KeyBar KeyBarMode
 	// FitPanes gives each pane on the screen the size of its room there,
 	// while the person uses this device.
-	FitPanes      bool
+	FitPanes bool
+	// Notifications is the switch for an agent that needs an answer.
 	Notifications bool
+	// NotifyFinished is the switch for a finished turn that the person asked
+	// for, and NotifyProblems the one for an agent that stopped.
+	NotifyFinished bool `json:",omitempty"`
+	NotifyProblems bool `json:",omitempty"`
+	// Muted are the agents without notifications on this device: their names by
+	// machine and pane. Read it with Mutes.
+	Muted map[string]string `json:",omitempty"`
 	// NotifyAsked is set once the app asked the system to let it show
 	// notifications. It asks only once.
 	NotifyAsked bool

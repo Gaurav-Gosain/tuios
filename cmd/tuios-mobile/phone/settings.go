@@ -86,9 +86,15 @@ func (a *App) settings() {
 
 func (a *App) notifications() {
 	c := ui.Current()
-	on := setting(a, func(x Settings) bool { return x.Notifications && !a.unasked(x) }, func(x *Settings, v bool) { x.Notifications = v })
+	group := func(at func(*Settings) *bool) *ui.Signal[bool] {
+		return setting(a, func(x Settings) bool { return *at(&x) && !a.unasked(x) }, func(x *Settings, v bool) { *at(x) = v })
+	}
+	answer := group(func(x *Settings) *bool { return &x.Notifications })
+	finished := group(func(x *Settings) *bool { return &x.NotifyFinished })
+	problems := group(func(x *Settings) *bool { return &x.NotifyProblems })
+	on := func() bool { return answer.Get() || finished.Get() || problems.Get() }
 	closed := setting(a, func(x Settings) bool { return x.PushClosed }, func(x *Settings, v bool) { x.PushClosed = v })
-	ui.Watch(func() bool { return on.Get() || closed.Get() }, func(now, _ bool) {
+	ui.Watch(func() bool { return on() || closed.Get() }, func(now, _ bool) {
 		if now {
 			c.Post(a.askNotify)
 		}
@@ -96,7 +102,7 @@ func (a *App) notifications() {
 	blocked := func() bool {
 		a.on()
 		set := a.Settings()
-		return set.Notifications && set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked()
+		return set.Notifies() && set.NotifyAsked && a.Hooks.NotifyBlocked != nil && a.Hooks.NotifyBlocked()
 	}
 	a.sub(fixed("Notifications"), func() {
 		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center)).Children(func() {
@@ -112,15 +118,19 @@ func (a *App) notifications() {
 				})
 			})
 			column(cardStyle, s.MarginTop(16)).Children(func() {
-				toggle("Agents that need you", "A notification for each question while tuios is not open.", on)
+				toggle("An agent needs your answer", "It stands still until you answer: a request, a plan or a question.", answer)
+				hairline(18)
+				toggle("An agent you talk to finished", "Only when its last message came from you.", finished)
+				hairline(18)
+				toggle("Problems", "An agent stopped with an error, or a machine has trouble.", problems)
 				if a.Hooks.PushStatus == nil {
 					return
 				}
 				hairline(18)
-				toggle("Also while the app is closed", "Each machine sends the notification through a UnifiedPush app, such as ntfy. Only this device can read it.", closed).Disabled(func() bool { return !on.Get() })
+				toggle("Also while the app is closed", "Each machine sends the questions through a UnifiedPush app, such as ntfy. Only this device can read them.", closed).Disabled(func() bool { return !answer.Get() })
 				status := func() string {
 					a.on()
-					if !on.Get() || !closed.Get() || blocked() {
+					if !answer.Get() || !closed.Get() || blocked() {
 						return ""
 					}
 					return a.Hooks.PushStatus()
@@ -129,6 +139,8 @@ func (a *App) notifications() {
 					txt(status, font.Line, tone.Text2).Role(ui.RoleStatus).Style(s.Padding(0, 18, 16, 18))
 				})
 			})
+			txt("Mail between agents and notices never send a notification.", font.Line, tone.Text2).Style(s.Padding(10, 18, 0, 18))
+			a.mutedList()
 			a.lockCards(on)
 		})
 	})

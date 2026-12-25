@@ -378,10 +378,15 @@ func (a *App) talkHead(t *talk) {
 // agentChoices are more choices of the menu of an agent. A screen that adds
 // something to do with an agent puts it here.
 func (a *App) agentChoices(r Route) []choice {
-	if !a.canPreview() {
-		return nil
+	var out []choice
+	if a.canPreview() {
+		out = append(out, choice{icon: "monitor", label: "Preview", run: a.over(r, routePreview)})
 	}
-	return []choice{{icon: "monitor", label: "Preview", run: a.over(r, routePreview)}}
+	if r.Window != "" {
+		m := a.muteAct(r, a.nameAt(r))
+		out = append(out, choice{icon: m.icon, label: m.name, run: m.run})
+	}
+	return out
 }
 
 // over opens another page about the agent at r.

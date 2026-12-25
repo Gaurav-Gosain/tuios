@@ -191,6 +191,9 @@ func (a *App) workRows(rows *ui.Memo[[]entry], face func(entry), open func(Route
 				act{icon: "terminal", name: "Open the terminal", run: pane.run},
 				act{icon: "folder", name: "Files", run: to(routeFiles)},
 				act{icon: "copy", name: "Copy the name", run: func() { a.copy(now().name) }})
+			if e.harness != "" && e.to.Window != "" {
+				out = append(out, a.muteAct(e.to, e.name))
+			}
 			if e.timer {
 				r := e.to
 				r.Kind = routeTalk

@@ -177,7 +177,8 @@ func (a *App) itemHead(to Route, q *asked) {
 				if r.Harness() != "" {
 					out = append(out, choice{icon: "message-square", label: "Open the conversation", run: func() { a.Open(pageOf(routeTalk, r), a.isWide()) }})
 				}
-				return append(out, choice{icon: "terminal", label: "Open the terminal", run: func() { a.Open(pageOf(routePane, r), a.isWide()) }})
+				out = append(out, choice{icon: "terminal", label: "Open the terminal", run: func() { a.Open(pageOf(routePane, r), a.isWide()) }})
+				return append(out, a.agentChoices(pageOf(routeTalk, r))...)
 			})
 		})
 	})

@@ -145,15 +145,15 @@ func TestNotificationsAskOnce(t *testing.T) {
 	r := openSet(t, aPhone, h, phone.Settings{})
 	r.settings("Notifications")
 	r.hides("Notifications come through ntfy from devbox.")
-	r.flip("Agents that need you")
+	r.flip("An agent needs your answer")
 	if asked != 1 {
 		t.Fatalf("asked %d times", asked)
 	}
 	r.flip("Also while the app is closed")
 	r.sees("Notifications come through ntfy from devbox.")
-	r.flip("Agents that need you")
+	r.flip("An agent needs your answer")
 	r.hides("Notifications come through ntfy from devbox.")
-	r.flip("Agents that need you")
+	r.flip("An agent needs your answer")
 	if asked != 1 {
 		t.Fatalf("asked %d times", asked)
 	}
@@ -200,7 +200,7 @@ func TestNotificationsWaitForAUse(t *testing.T) {
 			r = openSet(t, d, h, saved)
 			r.hides(line)
 			r.settings("Notifications")
-			r.flip("Agents that need you")
+			r.flip("An agent needs your answer")
 			if asked != 1 || !saved.Notifications || !saved.NotifyAsked {
 				t.Fatalf("%s: the setting asked %d times and saved %+v", d.name, asked, saved)
 			}
@@ -235,7 +235,7 @@ func TestBlockedNotificationsHaveAWayOut(t *testing.T) {
 		t.Fatalf("opened %d times", opened)
 	}
 	r.hides("They come from devbox.")
-	r.flip("Agents that need you")
+	r.flip("An agent needs your answer")
 	r.hides("Open the device settings")
 }
 

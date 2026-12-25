@@ -240,7 +240,7 @@ func TestNoNotificationWithTheAppInFront(t *testing.T) {
 }
 
 // TestTurningOnIsQuiet: iOS puts the app behind its own question about
-// notifications. After Allow the questions that are open already make no sound, and
+// notifications. After Allow the questions that are open already send nothing, and
 // the next one does.
 func TestTurningOnIsQuiet(t *testing.T) {
 	r := alerts(t)
@@ -252,12 +252,10 @@ func TestTurningOnIsQuiet(t *testing.T) {
 	r.want("notifications are off")
 	on.Store(true)
 	r.n.sync()
-	r.want("turned on", "1|a1: Run this command?|ls|Allow once"+reject)
-	if r.loud != 0 {
-		t.Fatal("an old question makes a sound")
-	}
+	time.Sleep(20 * time.Millisecond)
+	r.want("turned on")
 	r.items(approvalItem("1", "ls"), approvalItem("2", "pwd"))
-	r.want("a new one", "1|a1: Run this command?|ls|Allow once"+reject, "2|a2: Run this command?|pwd|Allow once"+reject)
+	r.want("a new one", "2|a2: Run this command?|pwd|Allow once"+reject)
 	if r.loud != 1 {
 		t.Fatalf("%d sounds for a new question", r.loud)
 	}

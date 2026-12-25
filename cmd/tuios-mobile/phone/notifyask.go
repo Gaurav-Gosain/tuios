@@ -26,7 +26,7 @@ func (a *App) notifyOffer() {
 	ui.Show(func() bool {
 		a.on()
 		set, b := a.Settings(), a.inbox.Get()
-		return set.Notifications && !set.NotifyLater && a.unasked(set) && len(b.Working)+len(questions(b)) > 0
+		return set.Notifies() && !set.NotifyLater && a.unasked(set) && len(b.Working)+len(questions(b)) > 0
 	}, func() {
 		column(cardStyle, s.MarginTop(8), s.Padding(18), s.Gap(14), s.NoShrink(true)).Children(func() {
 			txt("Get a message when an agent needs you?", font.Name, tone.Text)
