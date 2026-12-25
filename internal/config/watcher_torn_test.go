@@ -6,8 +6,9 @@ import (
 	"time"
 )
 
-func writeInPlaceStalled(t *testing.T, path, head, rest string, stall time.Duration) {
+func writeInPlaceStalled(t *testing.T, path, head, rest string, stall time.Duration) time.Duration {
 	t.Helper()
+	start := time.Now()
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0o600) //nolint:gosec // a test file
 	if err != nil {
 		t.Fatalf("open config: %v", err)
@@ -20,6 +21,20 @@ func writeInPlaceStalled(t *testing.T, path, head, rest string, stall time.Durat
 	if _, err := f.WriteString(rest); err != nil {
 		t.Fatalf("write rest: %v", err)
 	}
+	return time.Since(start)
+}
+
+func stalledReport(t *testing.T, head, rest string, stall, window time.Duration, why string) watcherReport {
+	t.Helper()
+	const tries = 10
+	for range tries {
+		path, reports := startWatcher(t, watcherBase)
+		if writeInPlaceStalled(t, path, head, rest, stall) < window {
+			return nextReport(t, reports, why)
+		}
+	}
+	t.Fatalf("%s: this machine held the writer up for more than %v, %d times", why, window, tries)
+	return watcherReport{}
 }
 
 const tornTail = "\n[debug]\nshow_key_events = true\n"
@@ -39,20 +54,16 @@ func wantWholeFile(t *testing.T, got watcherReport, why string) {
 // host the missing lines held, and the full file that follows would bring them
 // back as changed, waiting for tuios config apply.
 func TestWatcherWaitsForAFileCutAtALineEnd(t *testing.T) {
-	path, reports := startWatcher(t, watcherBase)
-
-	writeInPlaceStalled(t, path, "[appearance]\ntheme = \"nord\"\n", tornTail, configDebounce*3/2)
-
-	wantWholeFile(t, nextReport(t, reports, "a write in place cut at a line end"), "a cut file")
+	got := stalledReport(t, "[appearance]\ntheme = \"nord\"\n", tornTail,
+		configDebounce*3/2, configDebounce+configSettle, "a write in place cut at a line end")
+	wantWholeFile(t, got, "a cut file")
 }
 
 // TestWatcherWaitsForAnEmptyFileToFill. The read can also land between the
 // truncate and the first write, and an empty file is a valid config with no
 // hosts in it.
 func TestWatcherWaitsForAnEmptyFileToFill(t *testing.T) {
-	path, reports := startWatcher(t, watcherBase)
-
-	writeInPlaceStalled(t, path, "", watcherBase+tornTail, configDebounce*3)
-
-	wantWholeFile(t, nextReport(t, reports, "a write in place that starts empty"), "an empty file")
+	got := stalledReport(t, "", watcherBase+tornTail,
+		configDebounce*3, configDebounce+emptySettle, "a write in place that starts empty")
+	wantWholeFile(t, got, "an empty file")
 }
