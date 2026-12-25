@@ -1693,6 +1693,8 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.applySpawnInfo(msg)
 	case spawnPlacedMsg:
 		return m, m.applySpawnPlaced(msg)
+	case spawnPromptMsg:
+		return m, m.applySpawnPrompt(msg)
 	case spawnStartedMsg:
 		m.applySpawnStarted(msg)
 		return m, nil

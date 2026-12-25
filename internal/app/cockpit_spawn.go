@@ -108,6 +108,7 @@ type spawnSheet struct {
 	hits                       []ckHit
 	gen                        uint64
 	card                       *spawnCard
+	reading                    *spawnPrompt
 	place                      *session.PlaceAnswer
 	placeErr                   string
 	placing, placed            bool
@@ -191,7 +192,10 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 			}
 		}
 	}
-	s.field, s.list, s.notice, s.card = spTask, false, "", nil
+	if s.reading != nil && s.task.Text() == s.reading.title {
+		s.task.SetText("")
+	}
+	s.field, s.list, s.notice, s.card, s.reading = spTask, false, "", nil, nil
 	ck.spawnGen++
 	s.gen = ck.spawnGen
 	s.folder = m.spawnFolder()
@@ -1278,6 +1282,10 @@ func (m *OS) spawnStart() tea.Cmd {
 		}
 		s.startWhenRead = true
 		return cmd
+	}
+	if r := s.reading; r != nil && s.task.Text() == r.title {
+		r.start = true
+		return fail(spStart, spawnReadsPrompt)
 	}
 	if _, ok := s.task.Submit(); !ok {
 		return fail(spTask, "")

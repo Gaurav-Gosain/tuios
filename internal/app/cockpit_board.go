@@ -379,8 +379,9 @@ func (m *OS) applyTake(msg ckTakeMsg) {
 	m.inboxChanged()
 }
 
-// CockpitNewAgentFor is n on a card: the spawn sheet with the card's prompt,
-// or its title while the prompt is not read, as the task. Start in this
+// CockpitNewAgentFor is n on a card: the spawn sheet with the card's prompt as
+// the task, or its title when the card has no prompt. While the prompt is not
+// read the title stands in for it, and Start waits. Start in this
 // folder claims the card for the new pane. A draft kept from esc keeps its
 // own task, and the card is not tied to it.
 func (m *OS) CockpitNewAgentFor(c session.TaskRow) tea.Cmd {
@@ -396,11 +397,15 @@ func (m *OS) CockpitNewAgentFor(c session.TaskRow) tea.Cmd {
 		s.notice = "The sheet keeps the task you were writing. Clear it to use " + c.ID + "'s."
 		return cmd
 	}
-	text := c.Title
+	text, read := c.Title, c.Preview == "" || m.LearnMode
 	if d := m.Inbox.ck.card; d != nil && d.key == ckTaskKey(c) && d.prompt != "" {
-		text = d.prompt
+		text, read = d.prompt, true
 	}
 	s.task.SetText(text)
+	if !read {
+		s.reading = &spawnPrompt{title: s.task.Text(), id: c.ID}
+		cmd = batchCmds(cmd, m.spawnPromptCmd(s.reading, c))
+	}
 	m.spawnFollowTask(s)
 	s.card = &spawnCard{session: c.Session, id: c.ID, host: m.AttachedHost}
 	machine := c.Machine
@@ -418,6 +423,60 @@ func (m *OS) CockpitNewAgentFor(c session.TaskRow) tea.Cmd {
 }
 
 type spawnCard struct{ session, id, host string }
+
+const spawnReadsPrompt = "Reading the card's prompt."
+
+type spawnPrompt struct {
+	title, id string
+	start     bool
+}
+
+type spawnPromptMsg struct {
+	of     *spawnPrompt
+	prompt string
+	err    error
+}
+
+func (m *OS) spawnPromptCmd(of *spawnPrompt, c session.TaskRow) tea.Cmd {
+	call := m.inboxActCaller()
+	return func() tea.Msg {
+		raw, err := call("get-task", map[string]any{"session": c.Session, "id": c.ID}, threadReadTimeout)
+		var res struct {
+			Prompt string `json:"prompt"`
+		}
+		if err == nil {
+			err = jsonx.Unmarshal(raw, &res)
+		}
+		return spawnPromptMsg{of: of, prompt: res.Prompt, err: err}
+	}
+}
+
+func (m *OS) applySpawnPrompt(msg spawnPromptMsg) tea.Cmd {
+	s := m.Inbox.ck.spawn
+	if s == nil || s.reading != msg.of {
+		return nil
+	}
+	s.reading = nil
+	m.cockpitTouch()
+	if s.notice == spawnReadsPrompt {
+		s.notice = ""
+	}
+	if s.task.Text() != msg.of.title {
+		return nil
+	}
+	if msg.err != nil {
+		s.notice = "tuios cannot read the prompt of " + msg.of.id + ". The task here is only its title."
+		return nil
+	}
+	if msg.prompt != "" {
+		s.task.SetText(msg.prompt)
+		m.spawnFollowTask(s)
+	}
+	if msg.of.start {
+		return m.spawnStart()
+	}
+	return nil
+}
 
 func spawnClaim(call inboxVerbCall, nonce string, card *spawnCard, sess, win string) string {
 	if card == nil || win == "" || sess != card.session {
