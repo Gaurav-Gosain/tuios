@@ -29,7 +29,7 @@ func (e *Emulator) canStreamLines() bool {
 	if s.cur.Y != h-1 || s.cur.X != 0 || e.atPhantom {
 		return false
 	}
-	if g.ext[h-1] != 0 || len(g.rowTail(h-1)) != 0 || g.hasProtected() {
+	if g.ext[h-1] != 0 || g.wrap[h-1] != 0 || len(g.rowTail(h-1)) != 0 || g.hasProtected() {
 		return false
 	}
 	if !e.autoWrapMode() || e.insertMode() || e.originMode() || e.cachedLineFeedNewLine.Load() {
@@ -97,11 +97,11 @@ func validSimpleSGR(p []byte) (int, bool) {
 		for i := 0; i < n; i++ {
 			v := vals[i]
 			if v == 38 || v == 58 {
-				if i+1 < n && vals[i+1] == 5 {
+				if i+2 < n && vals[i+1] == 5 {
 					i += 2
 					continue
 				}
-				if i+1 < n && vals[i+1] == 2 {
+				if i+4 < n && vals[i+1] == 2 {
 					i += 4
 					continue
 				}
@@ -232,12 +232,16 @@ func (e *Emulator) streamSimpleLines(p []byte) int {
 	g.epoch = gridEpochs.Add(1)
 
 	curStyle := sb.packStyle(&s.cur.Pen)
+	var lastByte byte
 	for pos := 0; pos < split; {
 		nl := bytes.IndexByte(p[pos:split], '\n')
 		line := p[pos : pos+nl-1]
 		pos += nl + 1
 
 		if curStyle == (packedStyle{}) && asciiRunLen(line) == len(line) {
+			if len(line) > 0 {
+				lastByte = line[len(line)-1]
+			}
 			end := len(line)
 			for end > 0 && line[end-1] == ' ' {
 				end--
@@ -248,7 +252,11 @@ func (e *Emulator) streamSimpleLines(p []byte) int {
 			sb.finishPush(c, 0)
 			continue
 		}
-		curStyle = e.streamStyledLine(sb, line, w, curStyle)
+		var ch byte
+		curStyle, ch = e.streamStyledLine(sb, line, w, curStyle)
+		if ch != 0 {
+			lastByte = ch
+		}
 	}
 
 	if batchTrim {
@@ -260,6 +268,11 @@ func (e *Emulator) streamSimpleLines(p []byte) int {
 		}
 	}
 
+	if lastByte != 0 {
+		e.lastRune = rune(lastByte)
+		e.lastCluster = ""
+		e.lastClusterWidth = 1
+	}
 	s.cur.X, s.cur.Y = 0, 0
 	s.wideCol = false
 	e.atPhantom = false
@@ -268,16 +281,18 @@ func (e *Emulator) streamSimpleLines(p []byte) int {
 	return split
 }
 
-func (e *Emulator) streamStyledLine(sb *Scrollback, line []byte, width int, curStyle packedStyle) packedStyle {
+func (e *Emulator) streamStyledLine(sb *Scrollback, line []byte, width int, curStyle packedStyle) (packedStyle, byte) {
 	c := sb.tailChunk()
 	data := appendWidth(c.data, width)
 	emitted := packedStyle{}
 	pending := 0
 	col := 0
+	var lastByte byte
 
 	for k := 0; k < len(line); {
 		if n := asciiRunLen(line[k:]); n > 0 {
 			seg := line[k : k+n]
+			lastByte = seg[n-1]
 			if curStyle == (packedStyle{}) {
 				end := n
 				for end > 0 && seg[end-1] == ' ' {
@@ -341,5 +356,5 @@ func (e *Emulator) streamStyledLine(sb *Scrollback, line []byte, width int, curS
 
 	c.data = data
 	sb.finishPush(c, 0)
-	return curStyle
+	return curStyle, lastByte
 }
