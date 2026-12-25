@@ -39,7 +39,51 @@ type keptForm struct {
 	Text    string
 	Machine string
 	By      map[string]lastStart
+	Last    []startOn
 	Voice   bool
+}
+
+// startOn is one of the last starts, the newest first.
+type startOn struct {
+	Machine string
+	lastStart
+}
+
+const lastLong = 3
+
+func (k *keptForm) started(at startOn) {
+	k.Machine, k.By[at.Machine] = at.Machine, at.lastStart
+	if at.Harness == "" || !path.IsAbs(at.Folder) {
+		return
+	}
+	k.Last = slices.DeleteFunc(k.Last, func(o startOn) bool {
+		return o.Machine == at.Machine && o.Folder == at.Folder && o.Harness == at.Harness
+	})
+	k.Last = append([]startOn{at}, k.Last[:min(len(k.Last), lastLong-1)]...)
+}
+
+// lastActs offers the last starts again. Each opens New with that agent and
+// that folder.
+func (a *App) lastActs() []act {
+	var out []act
+	for _, at := range a.form.kept.Last {
+		if m := a.machineOf(at.Machine); m == nil || !m.Up() {
+			continue
+		}
+		where := path.Base(at.Folder)
+		if at.Copy {
+			where = "a copy of " + where
+		}
+		out = append(out, act{icon: "plus", name: programName(at.Harness) + " in " + where, line: at.Machine + " · " + tilde(at.Folder), run: func() {
+			a.change(func() {
+				a.form.aside()
+				a.form.at, a.form.pick = place{at.Machine, at.Folder}, at.Harness
+				a.form.copy.Set(at.Copy)
+			})
+			a.newOpen.Set(true)
+		}})
+	}
+	return out
 }
 
 // offer is what a machine offers for a new agent.
@@ -656,8 +700,7 @@ func (a *App) started(log *startLog, n appui.NewAgent, images [][]byte) {
 	r := Route{Kind: routeTalk, Machine: log.Machine, Session: got.Session, Window: got.Window, Title: got.Name, Harness: got.Harness}
 	f.logs[r.key()] = log
 	if !log.aside {
-		f.kept.Machine = log.Machine
-		f.kept.By[log.Machine] = lastStart{Harness: n.Harness, Folder: n.Folder, Copy: n.Worktree}
+		f.kept.started(startOn{log.Machine, lastStart{Harness: n.Harness, Folder: n.Folder, Copy: n.Worktree}})
 	}
 	id := ""
 	if n.Text != "" || len(images) > 0 {

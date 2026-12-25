@@ -97,6 +97,16 @@ func holding(name string) func(*ui.Tester, *phonetest.Backend, *phone.App, func(
 	}
 }
 
+func lastStarts(name string) []byte {
+	if name != "new" {
+		return nil
+	}
+	return []byte(`{"Machine":"devbox","By":{},"Last":[
+		{"Machine":"devbox","Harness":"claude","Folder":"/home/me/src/web","Copy":true},
+		{"Machine":"devbox","Harness":"codex","Folder":"/home/me/src/api"},
+		{"Machine":"laptop","Harness":"claude","Folder":"/home/me/dev/tuios"}]}`)
+}
+
 func films() []film {
 	times := []int{16, 48, 96, 160, 240, 400}
 	return []film{
@@ -137,6 +147,7 @@ func films() []film {
 			tt.Key(0, ui.KeyEscape)
 			run(tt, shoot, 48, 240)
 		}},
+		{name: "hold-new", play: holding("New")},
 		{name: "hold-project", prep: at(phone.TabProjects), play: holding("Menu of web")},
 		{name: "hold-pane", prep: at(phone.TabTerminal), play: holding("shell")},
 		{name: "show-all", prep: func(a *phone.App, b *phonetest.Backend) { long(b); a.SetTab(phone.TabProjects) }, ready: func(tt *ui.Tester) {
@@ -201,7 +212,7 @@ func shootFilms(out, only string) error {
 			if !strings.Contains(name, only) {
 				continue
 			}
-			b, h := phonetest.New(), phone.Hooks{Files: phonetest.NewFiles()}
+			b, h := phonetest.New(), phone.Hooks{Files: phonetest.NewFiles(), Kept: lastStarts}
 			a := phone.New(b, h, phone.Settings{Notifications: true, FitPanes: true})
 			a.Now = func() time.Time { return phonetest.Now }
 			if f.prep != nil {

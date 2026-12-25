@@ -1,6 +1,7 @@
 package phone_test
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -184,6 +185,52 @@ func TestNewSurvivesARestart(t *testing.T) {
 	r.shows("9% left. Full again on Friday.")
 	r.sees("Limit the login route")
 	r.sees("Your files in tuios stay as they are")
+}
+
+// TestALongPressOnNewOffersTheLastStarts: three starts that differ, the newest
+// first, and a touch opens New with that agent and that folder.
+func TestALongPressOnNewOffersTheLastStarts(t *testing.T) {
+	kept := map[string][]byte{"new": []byte(`{"Machine":"devbox","By":{},"Last":[
+		{"Machine":"devbox","Harness":"codex","Folder":"/srv/shop","Copy":true},
+		{"Machine":"devbox","Harness":"claude","Folder":"/home/me/src/api"},
+		{"Machine":"gone","Harness":"claude","Folder":"/home/me/src/web"}]}`)}
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			b := phonetest.New()
+			b.AnswerStarts()
+			var saved []byte
+			a := phone.New(b, phone.Hooks{Kept: func(n string) []byte { return kept[n] }, Keep: func(n string, data []byte) error {
+				if n == "new" {
+					saved = data
+				}
+				return nil
+			}}, phone.Settings{})
+			a.Now = func() time.Time { return phonetest.Now }
+			tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{})
+			defer tt.Close()
+			r := &rig{Tester: tt, t: t, a: a, b: b}
+			r.settle()
+			r.hold(mid(r.starts("New").Bounds))
+			r.hides(newField)
+			r.sees("Codex in a copy of shop")
+			r.sees("devbox · /srv/shop")
+			r.sees("Claude in api")
+			r.hides("Claude in web")
+			r.tap("Codex in a copy of shop")
+			r.shows("devbox · /srv/shop")
+			r.sees("Your files in shop stay as they are")
+			r.tap("Close")
+			r.hold(mid(r.starts("New").Bounds))
+			r.tap("Claude in api")
+			r.write(newField, "Sort the orders")
+			r.tap("Start")
+			r.until("the newest start is first", func() bool {
+				var got struct{ Last []struct{ Folder string } }
+				_ = json.Unmarshal(saved, &got)
+				return len(got.Last) == 3 && got.Last[0].Folder == "/home/me/src/api" && got.Last[1].Folder == "/srv/shop"
+			})
+		})
+	}
 }
 
 func TestNewChoosesAgentAndFolder(t *testing.T) {

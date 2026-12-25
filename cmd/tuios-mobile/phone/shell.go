@@ -252,7 +252,7 @@ func (a *App) tabBar() {
 			})
 		})
 		ui.Show(a.canStart, func() {
-			tap("New", func() { a.newOpen.Set(true) }).Style(s.Direction(s.Horizontal), s.MinHeight(60), s.PaddingX(20), s.Gap(8), s.Radius(24), s.Align(s.Center), raisedStyle, s.Pressed(s.Background(tone.Raised))).Children(func() {
+			a.newButton().Style(s.Direction(s.Horizontal), s.MinHeight(60), s.PaddingX(20), s.Gap(8), s.Radius(24), s.Align(s.Center), raisedStyle, s.Pressed(s.Background(tone.Raised))).Children(func() {
 				Icon("plus", 20, tone.Text)
 				ui.Show(func() bool { return a.scale() < largeText }, func() { txt("New", font.Button, tone.Text) })
 			})
@@ -267,6 +267,19 @@ func barEdge(inset float32) float32 {
 		return 28
 	}
 	return inset + 12
+}
+
+// newButton opens New. A long press offers the last starts.
+func (a *App) newButton() ui.Element {
+	face := func() {
+		row(s.MinHeight(60), s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			Icon("plus", 20, tone.Text)
+			if !a.isWide() && a.scale() < largeText {
+				txt("New", font.Button, tone.Text).Style(s.NoWrap(true))
+			}
+		})
+	}
+	return a.onHold(tap("New", func() { a.newOpen.Set(true) }), "New", face, a.lastActs)
 }
 
 func (a *App) tabButton(t Tab) ui.Element {
@@ -291,7 +304,7 @@ func (a *App) tabButton(t Tab) ui.Element {
 func (a *App) rail() {
 	column(s.Width(railWidth), s.NoShrink(true), s.PaddingTop(20), s.Gap(4), s.Align(s.Center)).Children(func() {
 		ui.Show(a.canStart, func() {
-			tap("New", func() { a.newOpen.Set(true) }).Style(s.Direction(s.Vertical), s.Gap(6), s.Width(72), s.Align(s.Center), s.Radius(20), s.Padding(4, 0, 6, 0)).Children(func() {
+			a.newButton().Style(s.Direction(s.Vertical), s.Gap(6), s.Width(72), s.Align(s.Center), s.Radius(20), s.Padding(4, 0, 6, 0)).Children(func() {
 				ui.Box().Style(s.Size(s.Px(54)), s.Radius(19), raisedStyle, s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					Icon("plus", 24, tone.Text)
 				})
