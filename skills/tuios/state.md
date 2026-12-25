@@ -291,8 +291,10 @@ tuios resume-agent -s work -w build             # type it into that pane's shell
 answers `not_resumable` for a pane with no id, a harness with no `[resume]`
 block, or a pane on another machine. The command comes from the manifest, the
 stored id, and the options the agent was started with that the manifest keeps
-(`--model`, `--add-dir` and `--permission-mode` for Claude Code, for example). An
-option it leaves out is named in `left_out`, and then only the person can resume.
+(`--model`, `--add-dir`, `--permission-mode` and the tool lists for Claude Code,
+for example). An option it leaves out is named in `left_out`, and then only the
+person can resume. A Codex agent over its app-server resumes the same thread
+after its first prompt.
 While memory is low the resume waits (`waits_for`), and several run one after
 another. A kept flag
 that turns approvals off is named on the Resume row, and `auto` leaves that

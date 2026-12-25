@@ -1605,6 +1605,7 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 	}
 	if applied && p.AgentSessionID != "" && report.State != AgentStateNone {
 		d.attention.closeResumesOf(p.Harness, p.AgentSessionID)
+		d.confirmTypedLaunch(sess, windowID, p.HarnessPID)
 	}
 	transcriptRefused, joined := "", false
 	switch {
@@ -1824,6 +1825,7 @@ func (d *Daemon) verbSetAgentSession(cs *connState, params json.RawMessage) (any
 	}
 	if applied {
 		d.attention.closeResumesOf(harnessID, stored)
+		d.confirmTypedLaunch(sess, target, p.HarnessPID)
 	}
 	out := map[string]any{
 		"type":             "agent_session_set",

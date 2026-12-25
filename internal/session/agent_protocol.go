@@ -9,6 +9,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 )
 
+const codexServerCommand = "app-server"
+
 func (s *Session) protocolPane(id string) bool {
 	panes := s.protocolPanes.Load()
 	if panes == nil {
@@ -24,6 +26,12 @@ func (d *Daemon) markProtocolPane(windowID, protocol string) {
 
 func (d *Daemon) unmarkProtocolPane(windowID string) {
 	d.protocolPanes.Delete(windowID)
+}
+
+func (d *Daemon) protocolPTYExited(sess *Session, windowID, ptyID string) {
+	if w, ok := findWindowState(sess.GetState(), windowID); !ok || w.PTYID == ptyID {
+		d.unmarkProtocolPane(windowID)
+	}
 }
 
 func (d *Daemon) paneProtocol(windowID string) string {
@@ -50,13 +58,13 @@ func checkProtocol(protocol string) *verbError {
 
 func protocolAgentArgv(protocol string, base, extra []string) []string {
 	argv := slices.Clone(base)
-	if protocol == agentproto.ProtocolCodex && !slices.Contains(argv[1:], "app-server") && !slices.Contains(extra, "app-server") {
-		argv = append(argv, "app-server")
+	if protocol == agentproto.ProtocolCodex && !slices.Contains(argv[1:], codexServerCommand) && !slices.Contains(extra, codexServerCommand) {
+		argv = append(argv, codexServerCommand)
 	}
 	return append(argv, extra...)
 }
 
-func (d *Daemon) protocolArgv(protocol, harness string, agentArgv []string) ([]string, *verbError) {
+func (d *Daemon) protocolArgv(protocol, harness, resume string, agentArgv []string) ([]string, *verbError) {
 	if verr := checkProtocol(protocol); verr != nil {
 		return nil, verr
 	}
@@ -71,6 +79,9 @@ func (d *Daemon) protocolArgv(protocol, harness string, agentArgv []string) ([]s
 	}
 	if v := d.acpVersion.Load(); protocol == agentproto.ProtocolACP && v > 0 {
 		out = append(out, "--acp-version", strconv.Itoa(int(v)))
+	}
+	if resume != "" {
+		out = append(out, "--resume", resume)
 	}
 	out = append(out, "--")
 	return append(out, argv...), nil

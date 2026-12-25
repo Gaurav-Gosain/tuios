@@ -473,7 +473,16 @@ func TestProtocolLaunchKeepsResumeOptions(t *testing.T) {
 		t.Fatal("protocol launch lost the original options")
 	}
 	k := w.AgentLaunch
-	if !slices.Equal(k.Options, []string{"-c", "model_reasoning_effort=high"}) || !slices.Contains(k.Left, "--other-policy") || !slices.Contains(k.Left, "--protocol") {
+	if !slices.Equal(k.Options, []string{"-c", "model_reasoning_effort=high"}) || !slices.Equal(k.Left, []string{"--other-policy"}) || k.Protocol != "codex" {
 		t.Fatalf("resume options %+v", k)
+	}
+	none := jsonParams(c.call(t, `{"id":2,"verb":"resume-agent","params":{"session":"proto","window":"`+w.ID+`"}}`))
+	if !strings.Contains(none, "first prompt") || strings.Contains(none, "claude") {
+		t.Errorf("a pane with no recorded conversation answers %s", none)
+	}
+	result(t, callP(c, t, "set-agent-session", map[string]any{"session": "proto", "window": w.ID, "harness": "codex", "agent_session_id": "th-1"}))
+	dry := result(t, callP(c, t, "resume-agent", map[string]any{"session": "proto", "window": w.ID, "dry_run": true}))
+	if got, _ := dry["command"].(string); !strings.Contains(got, "agent-proto --protocol codex") || !strings.Contains(got, "--resume th-1 -- codex app-server -c model_reasoning_effort=high") {
+		t.Errorf("the resume runs %q", got)
 	}
 }

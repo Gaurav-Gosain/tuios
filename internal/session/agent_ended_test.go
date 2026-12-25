@@ -261,7 +261,8 @@ func TestAgentsThatEndTogetherAreOneMessage(t *testing.T) {
 func TestAResumeGivesTheOptionsOfTheFirstStart(t *testing.T) {
 	e := newEndedCrew(t)
 	agy := e.start("neon", "agy", true, "--add-dir", "/tmp/notes dir", "--settings", `{"a":"; touch pwned"}`, "--mode", "auto")
-	cl := e.start("cl", "claude", true, "--disallowedTools", "Agent", "Task", "--permission-mode", "plan", "--session-id", "x", "--", "do the work")
+	e.d.replyMarkers.Store(true)
+	cl := e.start("cl", "claude", true, "--disallowedTools", "Agent", "Task", "--allowedTools", "Read,Bash(git log *)", "--permission-mode", "plan", "--session-id", "x", "--", "do the work")
 	first := map[string][]string{"neon": e.argv("neon"), "cl": e.argv("cl")}
 	e.end("neon", "kill")
 	e.end("cl", "kill")
@@ -270,7 +271,7 @@ func TestAResumeGivesTheOptionsOfTheFirstStart(t *testing.T) {
 	e.resume(cl)
 	for name, want := range map[string][]string{
 		"neon": {"--conversation conv-neon", "--add-dir /tmp/notes dir", "--mode auto"},
-		"cl":   {"--resume conv-cl", "--permission-mode plan"},
+		"cl":   {"--resume conv-cl", "--disallowedTools Agent Task --allowedTools Read,Bash(git log *) --permission-mode plan", "--append-system-prompt " + replyMarkerGuidance},
 	} {
 		eventually(t, name+" runs again", 10*time.Second, func() bool { return e.starts(name) == 2 })
 		got := strings.Join(e.argv(name), " ")
@@ -279,7 +280,7 @@ func TestAResumeGivesTheOptionsOfTheFirstStart(t *testing.T) {
 				t.Errorf("%s: the resume left out %q\nfirst  %q\nresume %q", name, w, first[name], e.argv(name))
 			}
 		}
-		if strings.Contains(got, "touch pwned") || strings.Contains(got, "--disallowedTools") || strings.Contains(got, "do the work") || strings.Contains(got, "--session-id") {
+		if strings.Contains(got, "touch pwned") || strings.Contains(got, "do the work") || strings.Contains(got, "--session-id") {
 			t.Errorf("%s: the resume repeats the first run: %q", name, got)
 		}
 		mail := "read-agent-messages -s crew -w " + shortWindowID(map[string]string{"neon": agy, "cl": cl}[name])
@@ -290,6 +291,48 @@ func TestAResumeGivesTheOptionsOfTheFirstStart(t *testing.T) {
 		if name == "neon" && (hasMail || strings.Contains(got, "--settings")) {
 			t.Errorf("%s: the resume adds settings or mail rules to agy: %q", name, got)
 		}
+	}
+}
+
+// TestASecondResumeKeepsTheTools: a resume that tuios typed into a shell can
+// have run something else, so its options are not proven. Until the agent
+// reports from a process with exactly that command line, the resume names what
+// it leaves out, and a lead cannot run it.
+func TestASecondResumeKeepsTheTools(t *testing.T) {
+	needsFreeMemory(t)
+	e := newEndedCrew(t)
+	id := e.start("ui", "claude", true, "--disallowedTools", "Agent", "Task")
+	e.end("ui", "kill")
+	e.waitMail(1)
+	e.resume(id)
+	eventually(t, "the agent runs again", 5*time.Second, func() bool { return e.starts("ui") == 2 })
+	first, _ := findWindowState(e.sess.GetState(), id)
+	plan := func() resumePlan {
+		w, _ := findWindowState(e.sess.GetState(), id)
+		p, err := e.d.planOf("crew", w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	report := func(pid int) {
+		result(t, callP(e.c, t, "set-agent-session", map[string]any{"session": "crew", "window": id, "harness": "claude-code", "agent_session_id": "conv-ui", "harness_pid": pid}))
+	}
+	report(first.ShellPID)
+	if p := plan(); len(p.left) != 0 || !slices.Contains(p.argv, "--disallowedTools") {
+		t.Fatalf("after one resume in the pane, the next gives %q and names %q", p.argv, p.left)
+	}
+	e.sess.noteLaunchTyped(first)
+	if p := plan(); !slices.Equal(p.left, []string{"--disallowedTools"}) || slices.Contains(p.argv, "--disallowedTools") {
+		t.Fatalf("an unproven resume gives %q and names %q", p.argv, p.left)
+	}
+	report(os.Getpid())
+	if p := plan(); len(p.left) == 0 {
+		t.Fatalf("another process proved the options: %q", p.argv)
+	}
+	report(first.ShellPID)
+	if p := plan(); len(p.left) != 0 || !strings.Contains(strings.Join(p.argv, " "), "--disallowedTools Agent Task") {
+		t.Fatalf("a proven resume gives %q and names %q", p.argv, p.left)
 	}
 }
 
@@ -622,8 +665,12 @@ func TestResumeOptionsBelongToOneConversation(t *testing.T) {
 		} else {
 			other.setConversation("claude-code", "another", false)
 		}
-		if other.AgentLaunch != nil || len(resumeFlagsOf(other, "claude-code")) != 0 {
+		if resumeLaunchOf(other) != nil || len(resumeFlagsOf(other, "claude-code")) != 0 {
 			t.Fatal("replacement kept old options")
+		}
+		got, err := e.d.resumeArgsOf("crew", other)
+		if err != nil || len(got.argv) != 3 || !slices.Contains(got.left, "--add-dir") {
+			t.Fatalf("a replacement got %q and names %q, %v", got.argv, got.left, err)
 		}
 	}
 }

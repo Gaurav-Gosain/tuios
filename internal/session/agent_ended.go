@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
@@ -35,6 +36,13 @@ type AgentLaunch struct {
 	// Typed says that a resume typed the command into a shell since, so the
 	// pane can run another agent by now.
 	Typed bool `json:"typed,omitempty"`
+	// Markers says that tuios gave the agent its own system prompt for reply
+	// markers. The text is not saved.
+	Markers bool `json:"markers,omitempty"`
+	// Protocol is set for an agent that agent-proto ran and can reopen. The
+	// first ServerAt of Options stood before the app-server subcommand.
+	Protocol string `json:"protocol,omitempty"`
+	ServerAt int    `json:"server_at,omitempty"`
 }
 
 func (d *Daemon) launchOf(hid string, argv []string, led bool) *AgentLaunch {
@@ -44,11 +52,32 @@ func (d *Daemon) launchOf(hid string, argv []string, led bool) *AgentLaunch {
 	if len(argv) == 0 || hid == "" || d.agentMatcher.registry == nil {
 		return nil
 	}
-	kept, left, ok := d.agentMatcher.registry.LaunchOptions(hid, argv[modeArgsAt(argv):])
+	args, markers := withoutReplyMarkers(hid, argv[modeArgsAt(argv):])
+	kept, left, ok := d.agentMatcher.registry.LaunchOptions(hid, args)
 	if !ok {
 		return nil
 	}
-	return &AgentLaunch{Harness: hid, Options: kept, Left: left, Led: led}
+	return &AgentLaunch{Harness: hid, Options: kept, Left: left, Led: led, Markers: markers}
+}
+
+func (d *Daemon) protocolLaunchOf(protocol, hid string, argv []string, led bool) *AgentLaunch {
+	l := d.launchOf(hid, argv, led)
+	if l == nil {
+		return nil
+	}
+	at := slices.Index(argv, codexServerCommand)
+	if protocol != agentproto.ProtocolCodex || l.Harness != protocol || at < 1 {
+		l.Left = optionNames(l.Left, []string{"--protocol"})
+		return l
+	}
+	before, _, _ := d.agentMatcher.registry.LaunchOptions(hid, argv[modeArgsAt(argv):at])
+	l.Protocol, l.ServerAt = protocol, len(before)
+	return l
+}
+
+func (l *AgentLaunch) agentArgv(program string) []string {
+	at := min(max(l.ServerAt, 0), len(l.Options))
+	return slices.Concat([]string{program}, l.Options[:at], []string{codexServerCommand}, l.Options[at:])
 }
 
 type agentEnd struct {
@@ -646,11 +675,15 @@ func (d *Daemon) agentMayResume(cs *connState, plan resumePlan, env []string) *v
 	if len(plan.left) > 0 {
 		return resumeForPerson("tuios omits " + strings.Join(plan.left, ", "))
 	}
-	argv, verr := d.clampChildMode(cs, "resume-agent", plan.harness, plan.argv, env, false)
+	started := plan.argv
+	if plan.protocol != "" {
+		started = plan.agent
+	}
+	argv, verr := d.clampChildMode(cs, "resume-agent", plan.harness, started, env, plan.protocol != "")
 	if verr != nil {
 		return verr
 	}
-	if !slices.Equal(argv, plan.argv) {
+	if !slices.Equal(argv, started) {
 		return resumeForPerson("the agent starts in a wider permission mode than yours")
 	}
 	return nil

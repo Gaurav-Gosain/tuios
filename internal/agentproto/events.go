@@ -227,6 +227,8 @@ type Info struct {
 	Agent string
 	// Session is the protocol's id for the conversation.
 	Session string
+	// Keeps says that the agent can open Session again after it ends.
+	Keeps bool
 	// Model is the model, when the agent said.
 	Model string
 	// Protocol is the protocol version the connection speaks, when the

@@ -31,7 +31,11 @@ func cleanLaunch(l *AgentLaunch) *AgentLaunch {
 	next := *l
 	var omitted []string
 	if m := savedHarnesses().Lookup(l.Harness); m != nil {
-		next.Options, omitted = m.LaunchOptions(l.Options)
+		at := min(max(l.ServerAt, 0), len(l.Options))
+		before, left := m.LaunchOptions(l.Options[:at])
+		next.Options, omitted = m.LaunchOptions(l.Options[at:])
+		next.Options, omitted = slices.Concat(before, next.Options), append(left, omitted...)
+		next.ServerAt = len(before)
 	} else {
 		next.Options = nil
 	}

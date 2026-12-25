@@ -44,7 +44,9 @@ func NewAgent(protocol string, t acp.Transport, o ACPOptions, emit func(Event)) 
 		if err != nil {
 			return nil, err
 		}
-		return NewCodex(rw, rw, o.Version, emit), nil
+		c := NewCodex(rw, rw, o.Version, emit)
+		c.Resume = o.Resume
+		return c, nil
 	}
 	return nil, CheckProtocol(protocol)
 }

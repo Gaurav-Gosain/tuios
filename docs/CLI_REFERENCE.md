@@ -1487,6 +1487,11 @@ kind `approval` for a permission, which it also holds for the Inbox with
 reports nothing and works the same. When the agent exits, the pane shows the
 end of its stderr and waits for Enter.
 
+`--resume` opens a conversation that the agent kept: an ACP session or a Codex
+thread. At the first prompt of a Codex agent, it records the thread with
+`set-agent-session`. `tuios resume-agent` then starts the pane again on that
+thread.
+
 It also writes what the agent says about itself to the pane's agent metadata,
 under the source `protocol`, each key only when its value changes: `model`
 (the model the conversation opened with, from Codex's `thread/start` or ACP's
@@ -4309,7 +4314,7 @@ While memory is low, the resume waits, and it runs when memory is free. Several
 resumes run one after another. The command returns at once and says what the
 resume waits for. When an option of the first start is left out, the command
 names it. An agent cannot resume an agent whose options were left out, or one in
-a wider permission mode than its own. See [An agent that ended with no
+a wider permission mode than its own. The refusal names the options. See [An agent that ended with no
 request](AGENT_STATE.md#an-agent-that-ended-with-no-request).
 
 **Flags:**

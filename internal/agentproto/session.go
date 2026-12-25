@@ -24,6 +24,16 @@ type Reporter interface {
 	Hold(ctx context.Context, line string, options []string) (decision, by string, err error)
 }
 
+// AgentExited is the message a Session reports with errored when its agent is
+// gone. The pane then shows the end of the transcript until somebody closes it.
+const AgentExited = "the agent exited"
+
+// ConversationReporter is a Reporter that also records the id of the agent's
+// conversation, so tuios can open it again after the agent ends.
+type ConversationReporter interface {
+	SetConversation(ctx context.Context, id string) error
+}
+
 // Session runs one agent in a pane.
 type Session struct {
 	Agent Agent
@@ -60,6 +70,7 @@ type Session struct {
 	turn    TurnRecord
 
 	conversation string
+	unrecorded   bool
 	perms        []*Permission
 	shownAt      time.Time
 	hold         context.CancelFunc
@@ -184,7 +195,7 @@ func (s *Session) Run(ctx context.Context) int {
 			}
 			s.ready = true
 			s.write(s.r.line(oneLine(startedLine(st.info))))
-			s.conversation = oneLine(st.info.Session)
+			s.conversation, s.unrecorded = oneLine(st.info.Session), st.info.Keeps
 			s.report("idle", "", "", "")
 			if st.info.Model != "" {
 				s.setMeta(map[string]string{MetaModel: oneLine(st.info.Model)})
@@ -220,13 +231,12 @@ func (s *Session) Run(ctx context.Context) int {
 		case <-gone:
 			s.drain()
 			s.cancelAll()
-			msg := "the agent exited"
 			if s.Stderr != nil {
 				if tail := strings.TrimSpace(s.Stderr()); tail != "" {
 					s.write(s.r.line(indentLines(clean(tail))))
 				}
 			}
-			s.fail(msg)
+			s.fail(AgentExited)
 			return s.waitToClose(keys)
 		}
 	}
@@ -491,6 +501,7 @@ func (s *Session) startTurn(ctx context.Context, text string, turns chan turnRes
 	s.reply.Reset()
 	s.write(s.r.prompt(text))
 	s.report("working", "", "", "")
+	s.recordConversation()
 	if s.feed != nil && len(s.meta) > 0 {
 		s.feed.resync()
 	}
@@ -674,6 +685,16 @@ func (s *Session) report(state, kind, message, ifState string) {
 	ctx, cancel := context.WithTimeout(context.Background(), reportTimeout)
 	defer cancel()
 	_ = s.Reporter.Report(ctx, state, kind, message, ifState)
+}
+
+func (s *Session) recordConversation() {
+	r, ok := s.Reporter.(ConversationReporter)
+	if !ok || !s.unrecorded || s.conversation == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), reportTimeout)
+	defer cancel()
+	s.unrecorded = r.SetConversation(ctx, s.conversation) != nil
 }
 
 func (s *Session) write(text string) {

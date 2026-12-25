@@ -1,5 +1,7 @@
 package session
 
+import "slices"
+
 const replyMarkerGuidance = "Mark the state of your work with a reply marker in double square brackets, beside the thing it marks. " +
 	"Use these words. A problem: [[Failed]], [[Blocked]], [[Broken]]. For the person: [[Needs you]], [[Unverified]], [[Skipped]], [[Pending]]. " +
 	"Settled: [[Done]], [[Passed]], [[Observed]], [[Recommended]]. A consequence: [[Destructive]], [[Irreversible]], [[Costs money]]. " +
@@ -11,6 +13,19 @@ const replyMarkerGuidance = "Mark the state of your work with a reply marker in 
 
 var replyMarkerFlags = map[string]string{
 	"claude-code": "--append-system-prompt",
+}
+
+func withoutReplyMarkers(harness string, args []string) ([]string, bool) {
+	flag, ok := replyMarkerFlags[harness]
+	if !ok {
+		return args, false
+	}
+	for i := 0; i+1 < len(args) && args[i] != "--"; i++ {
+		if args[i] == flag && args[i+1] == replyMarkerGuidance {
+			return slices.Concat(args[:i], args[i+2:]), true
+		}
+	}
+	return args, false
 }
 
 func (d *Daemon) replyMarkerArgs(harness, protocol string) []string {

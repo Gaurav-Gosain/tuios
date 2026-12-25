@@ -148,8 +148,8 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	started := d.launchOf(launch.harness, argv, led)
-	if p.Protocol != "" && started != nil {
-		started.Left = optionNames(started.Left, []string{"--protocol"})
+	if p.Protocol != "" {
+		started = d.protocolLaunchOf(p.Protocol, launch.harness, argv, led)
 	}
 	sess := d.findTargetSession(cs, name)
 	var trust *trustUse
@@ -163,7 +163,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	command := argv
 	if p.Protocol != "" {
 		var verr *verbError
-		if command, verr = d.protocolArgv(p.Protocol, launch.harness, argv); verr != nil {
+		if command, verr = d.protocolArgv(p.Protocol, launch.harness, "", argv); verr != nil {
 			return nil, verr
 		}
 	}
@@ -222,7 +222,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		markMu.Lock()
 		exited = true
 		if markedID != "" {
-			d.unmarkProtocolPane(markedID)
+			d.protocolPTYExited(sess, markedID, ptyID)
 		}
 		markMu.Unlock()
 	}
@@ -341,7 +341,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		"outcome":         string(outcome),
 		"path_from":       launch.pathFrom(pathList != ""),
 	}
-	if started != nil && len(started.Left) > 0 {
+	if started != nil && (len(started.Left) > 0 || started.Markers) {
 		out["command"] = strings.Join(append(slices.Clip(argv[:modeArgsAt(argv)]), started.Options...), " ")
 	}
 	if cloned {

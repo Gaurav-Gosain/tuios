@@ -23694,6 +23694,16 @@ Run on 2026-12-23 on Linux, real backend:
 | The options of the start are not used | `resumeArgsOf` always takes the flags read from the process | "docs starts when memory is free" and "docs starts again": the folder with a space is gone | **caught** |
 | A live agent is resumed twice | the check for an agent that tuios started is cut from `resumeNow` | `TestResumeKilledAgentInPlace`: "resumed a live agent twice" | **caught** |
 
+`TestACodexThreadComesBack` kills a stand-in for the Codex app-server two times
+and resumes it. Run on 2026-12-25 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The resume opens a new thread | `Codex.Start` ignores `Resume` | "the same thread" | **caught** |
+| The thread is not recorded | the call of `recordConversation` is cut | the resume is refused: "no conversation is recorded for this pane" | **caught** |
+| A new process drops the options with no word | `setConversation` forgets the launch, and `restartAgent` keeps the old process id | `TestASecondResumeKeepsTheTools`: "another process proved the options: [claude --resume conv-ui]" | **caught** |
+| An unproven resume names nothing | `typedOptionsLost` is not used | `TestASecondResumeKeepsTheTools`: "an unproven resume gives [claude --resume conv-ui] and names []" | **caught** |
+
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadHearsThat|^TestALiveUpgradeKeeps|^TestResumeKilled' .`.
 

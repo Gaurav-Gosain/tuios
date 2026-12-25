@@ -10,9 +10,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -127,6 +130,8 @@ type resumeArgs struct {
 	harness     string
 	argv, shown []string
 	risky, left []string
+	protocol    string
+	agent       []string
 }
 
 func (d *Daemon) resumeArgsOf(sessionName string, w WindowState) (resumeArgs, error) {
@@ -138,7 +143,8 @@ func (d *Daemon) resumeArgsOf(sessionName string, w WindowState) (resumeArgs, er
 		if err != nil {
 			return a, err
 		}
-		a.argv, a.shown, a.left = argv, argv, resumeLeftOf(w)
+		a.argv, a.shown = argv, argv
+		a.left = optionNames(resumeLeftOf(w), typedOptionsLost(w, argv))
 		a.risky = d.riskyResume(a.harness, argv)
 		return a, nil
 	}
@@ -148,13 +154,64 @@ func (d *Daemon) resumeArgsOf(sessionName string, w WindowState) (resumeArgs, er
 	}
 	a.argv, a.shown, a.left = argv, argv, l.Left
 	a.risky = d.riskyResume(a.harness, argv)
+	if l.Protocol != "" {
+		a.protocol, a.agent = l.Protocol, l.agentArgv(argv[0])
+		run, verr := d.protocolArgv(l.Protocol, a.harness, w.AgentSessionID, a.agent)
+		if verr != nil {
+			return a, errors.New(verr.Message)
+		}
+		a.argv, a.shown = run, append([]string{"tuios"}, run[1:]...)
+		return a, nil
+	}
 	if w.ID != "" {
+		if l.Markers {
+			a.argv = append(slices.Clip(a.argv), replyMarkerFlags[a.harness], replyMarkerGuidance)
+		}
 		a.argv, _ = d.withFolderTrust(a.harness, a.argv, w.Cwd)
 		if d.mailCommands.Load() {
 			a.argv = withMailCommands(a.harness, a.argv, sessionName, w.ID)
 		}
 	}
 	return a, nil
+}
+
+func typedOptionsLost(w WindowState, argv []string) []string {
+	l := w.AgentLaunch
+	if l == nil || !l.Typed || l.Harness != resumeHarnessOf(w) || l.SessionID != w.AgentSessionID {
+		return nil
+	}
+	back := optionNames(argv)
+	return sortx.DeleteFunc(optionNames(l.Options, l.Left), func(name string) bool { return slices.Contains(back, name) })
+}
+
+func (d *Daemon) confirmTypedLaunch(sess *Session, window string, pid int) {
+	w, ok := findWindowState(sess.GetState(), window)
+	typed := w.AgentLaunch
+	if !ok || typed == nil || !typed.Typed || pid <= 1 {
+		return
+	}
+	argv := readProcessInfo(pid).argv
+	if len(argv) == 0 {
+		return
+	}
+	runs := *typed
+	runs.Typed = false
+	w.AgentLaunch = &runs
+	a, err := d.resumeArgsOf(sess.Name(), w)
+	if err != nil || resumeLaunchOf(w) == nil || !slices.Equal(argv[modeArgsAt(argv):], a.argv[1:]) {
+		return
+	}
+	_ = sess.mutateState(func(st *SessionState) error {
+		idx, err := findWindowStateIndex(st.Windows, w.ID)
+		if err != nil {
+			return err
+		}
+		if st.Windows[idx].AgentLaunch != typed {
+			return errResumeChanged
+		}
+		st.Windows[idx].AgentLaunch = &runs
+		return nil
+	})
 }
 
 func resumeLaunchOf(w WindowState) *AgentLaunch {
@@ -167,9 +224,18 @@ func resumeLaunchOf(w WindowState) *AgentLaunch {
 
 func (w *WindowState) setConversation(hid, id string, replaced bool) {
 	if replaced || w.AgentSessionID != "" && (w.AgentSessionID != id || w.AgentSessionHarness != hid) {
-		w.AgentLaunch = nil
+		if l := w.AgentLaunch; l != nil && l.Harness == hid {
+			unproven := *l
+			unproven.SessionID, unproven.Typed = id, true
+			w.AgentLaunch = &unproven
+		} else {
+			w.AgentLaunch = nil
+		}
 		if k := w.AgentFlags; k != nil {
 			w.AgentFlags = &KeptFlags{Harness: hid, SessionID: id, PID: k.PID, Start: k.Start}
+			if k.Harness == hid {
+				w.AgentFlags.Left = optionNames(k.Flags, k.Left)
+			}
 		}
 	}
 	if l := w.AgentLaunch; l != nil && l.SessionID == "" && l.Harness == hid {
@@ -360,6 +426,8 @@ type resumePlan struct {
 	risky     []string
 	left      []string
 	program   *SavedProgram
+	protocol  string
+	agent     []string
 }
 
 func (p resumePlan) command() string {
@@ -404,10 +472,14 @@ func (d *Daemon) planResume(sess *Session, target string) (resumePlan, error) {
 
 func (d *Daemon) planOf(sessionName string, w WindowState) (resumePlan, error) {
 	a, err := d.resumeArgsOf(sessionName, w)
-	return resumePlan{window: w, harness: a.harness, sessionID: w.AgentSessionID, argv: a.argv, shown: a.shown, risky: a.risky, left: a.left}, err
+	return resumePlan{window: w, harness: a.harness, sessionID: w.AgentSessionID, argv: a.argv, shown: a.shown, risky: a.risky, left: a.left, protocol: a.protocol, agent: a.agent}, err
 }
 
 var errResumeChanged = errors.New("the resume command changed while it waited")
+
+func protocolAgentGone(w WindowState) bool {
+	return w.AgentState == AgentStateErrored && w.AgentMessage == agentproto.AgentExited
+}
 
 func shellHoldsForeground(pty *PTY, w WindowState) bool {
 	pid := pty.ShellPID()
@@ -448,11 +520,20 @@ func (d *Daemon) typeResumeAs(sess *Session, target string, want []string) (resu
 	if pty.keepOpen != nil && pty.keepOpen.direct != nil {
 		return plan, errResumeBusy
 	}
+	if d.paneProtocol(plan.window.ID) != "" {
+		if plan.protocol == "" || !protocolAgentGone(plan.window) {
+			return plan, errResumeBusy
+		}
+		return plan, d.restartAgent(sess, pty, plan)
+	}
 	if !shellHoldsForeground(pty, plan.window) {
 		return plan, errResumeBusy
 	}
 	if why, _ := d.agentInput(sess, plan.window.ID, inputResume); why != "" {
 		return plan, inputHeld(why)
+	}
+	if plan.protocol != "" {
+		return plan, d.restartAgent(sess, pty, plan)
 	}
 	if plan.program != nil {
 		if err := d.typeProgramResume(sess, pty, plan); err != nil {
@@ -488,7 +569,9 @@ func (s *Session) noteLaunchTyped(window WindowState) {
 		}
 		w.AgentFlags = nil
 		if l := w.AgentLaunch; l != nil {
-			w.AgentLaunch = &AgentLaunch{Harness: l.Harness, SessionID: l.SessionID, Led: l.Led, Typed: true}
+			typed := *l
+			typed.Typed = true
+			w.AgentLaunch = &typed
 		}
 		return nil
 	})
@@ -573,7 +656,13 @@ func (d *Daemon) resumeNow(cs *connState, sess *Session, target string) (resumeP
 	if verr := d.agentMayResume(cs, plan, env); verr != nil {
 		return plan, "", verr
 	}
-	if !pty.IsExited() && (direct || !shellHoldsForeground(pty, plan.window)) {
+	switch {
+	case pty.IsExited():
+	case d.paneProtocol(plan.window.ID) != "":
+		if plan.protocol == "" || !protocolAgentGone(plan.window) {
+			return plan, "", errResumeBusy
+		}
+	case direct || !shellHoldsForeground(pty, plan.window):
 		return plan, "", errResumeBusy
 	}
 	job := resumeJob{session: sess.Name(), window: plan.window.ID, argv: plan.argv}
@@ -634,7 +723,9 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 		w.AgentSessionID, w.AgentSessionHarness = c.ID, c.Harness
 		w.AgentFlags = ended.AgentFlags
 		if l := resumeLaunchOf(ended); l != nil {
-			w.AgentLaunch = &AgentLaunch{Harness: l.Harness, SessionID: l.SessionID, Options: l.Options, Left: l.Left}
+			own := *l
+			own.Led = false
+			w.AgentLaunch = &own
 		}
 		return nil
 	})
@@ -673,11 +764,7 @@ func (d *Daemon) resumeError(sess *Session, plan resumePlan, err error) *verbErr
 			Detail: "The conversation belongs to the machine the pane runs on.",
 		})
 	case errors.Is(err, errResumeNothing):
-		return hintedVerbError(ErrVerbNotResumable, "no conversation is recorded for this pane", &VerbHint{
-			Verb:    "set-agent-session",
-			Command: "tuios integration install claude-code",
-			Detail:  "A pane has a conversation to resume once its harness's hook reported one (agent_session_id). tuios integration install sets that up for the harnesses that support it.",
-		})
+		return hintedVerbError(ErrVerbNotResumable, "no conversation is recorded for this pane", d.noConversationHint(plan.window))
 	case errors.Is(err, harness.ErrNoResume):
 		return hintedVerbError(ErrVerbNotResumable, "harness "+echoName(plan.harness)+" has no resume command", &VerbHint{
 			Command: "tuios explain-agent-detect",
@@ -689,6 +776,32 @@ func (d *Daemon) resumeError(sess *Session, plan resumePlan, err error) *verbErr
 		})
 	}
 	return mapResolveErr(err, sess)
+}
+
+func (d *Daemon) noConversationHint(w WindowState) *VerbHint {
+	hid := resumeHarnessOf(w)
+	if hid == "" && w.AgentLaunch != nil {
+		hid = w.AgentLaunch.Harness
+	}
+	launched := w.AgentLaunch != nil && w.AgentLaunch.Protocol != ""
+	switch {
+	case launched || d.paneProtocol(w.ID) == agentproto.ProtocolCodex:
+		return &VerbHint{
+			Command: "tuios call list-conversations",
+			Detail:  "This pane runs Codex over its app-server. tuios records the conversation at the first prompt. A pane that an older tuios started has no record. Start a new agent there.",
+		}
+	case d.paneProtocol(w.ID) != "":
+		return &VerbHint{Detail: "This pane runs its agent over ACP. tuios does not resume such an agent. Start a new one."}
+	}
+	hint := &VerbHint{
+		Verb:    "set-agent-session",
+		Command: "tuios integration status",
+		Detail:  "A pane has a conversation to resume after the hook of its agent reports one (agent_session_id). tuios integration install sets up the hook.",
+	}
+	if t, ok := integration.LookupTarget(hid); ok {
+		hint.Command = "tuios integration install " + t.ID
+	}
+	return hint
 }
 
 type directAgent struct {
@@ -713,7 +826,9 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {
 	}
 	argv := append([]string(nil), plan.argv...)
 	direct := &directAgent{Program: argv[0]}
-	if note := old.keepOpen; note != nil && note.direct != nil {
+	if plan.protocol != "" {
+		direct = nil
+	} else if note := old.keepOpen; note != nil && note.direct != nil {
 		direct = note.direct
 		if filepath.Base(direct.Program) == argv[0] {
 			argv[0] = direct.Program
@@ -722,12 +837,27 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {
 	cols, rows := old.Size()
 	added := make(chan struct{})
 	defer close(added)
-	fresh, err := sess.createPTY(cols, rows, ptySpawn{
+	spawn := ptySpawn{
 		windowID: w.ID, workspace: w.Workspace, cwd: firstNonEmpty(w.Cwd, sess.windowStartDir(w.ID)),
-		command: argv, env: direct.Env, direct: direct, grants: savedGrants(w.Grants), noStartDir: true,
+		command: argv, direct: direct, grants: savedGrants(w.Grants), noStartDir: true,
 		onExit: func(id string) { <-added; d.notifyPTYClosed(sess.ID, id) },
-	})
+	}
+	if direct != nil {
+		spawn.env = direct.Env
+	} else {
+		d.markProtocolPane(w.ID, plan.protocol)
+		exit := spawn.onExit
+		spawn.onExit = func(id string) {
+			<-added
+			d.protocolPTYExited(sess, w.ID, id)
+			exit(id)
+		}
+	}
+	fresh, err := sess.createPTY(cols, rows, spawn)
 	if err != nil {
+		if direct == nil {
+			d.unmarkProtocolPane(w.ID)
+		}
 		return err
 	}
 	err = sess.mutateState(func(st *SessionState) error {
@@ -738,6 +868,7 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan resumePlan) error {
 			}
 			clearLiveAgent(pane)
 			pane.AgentFlags = nil
+			delete(sess.agentHarnessPIDs, w.ID)
 			pane.PTYID = fresh.ID
 			pane.ShellPID = fresh.ShellPID()
 			return nil

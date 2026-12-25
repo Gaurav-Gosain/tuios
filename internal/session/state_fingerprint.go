@@ -147,6 +147,9 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.num(len(l.Left))
 			h.flag(l.Led)
 			h.flag(l.Typed)
+			h.flag(l.Markers)
+			h.str(l.Protocol)
+			h.num(l.ServerAt)
 		}
 		h.num(len(w.AgentMeta))
 		for _, t := range w.AgentMeta {

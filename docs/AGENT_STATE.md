@@ -4084,14 +4084,26 @@ At an unknown option, tuios stops reading the command.
 It omits a list if it cannot separate the values from the prompt.
 For `--settings`, use a file path. tuios omits inline settings.
 Folder trust and mail rules use your current settings.
-A resume opens a regular pane. Review the omitted `--protocol` option before you resume a protocol pane.
+The system prompt that tuios adds for reply markers comes back with the text of the tuios that resumes.
+Claude Code tool lists come back as they were. This includes `--allowedTools` and `--disallowedTools`.
+tuios omits the whole list if one entry is not a plain tool rule.
+
+A Codex agent that tuios runs over its app-server (`--protocol codex`) comes back in a protocol pane, on the same thread.
+tuios saves the thread at the first prompt, because Codex keeps no thread before that.
+When Codex ends and its pane still shows the transcript, `tuios resume-agent` starts it again there.
+tuios omits `--protocol` for an ACP agent, so a lead cannot resume one.
+
+When tuios types a resume into a shell, the shell can run something else.
+tuios uses the saved options again only after the agent reports from a process with that exact command.
+Until then, the next resume names the options that it omits.
+It also names them after the agent starts a new conversation, such as with `/clear`.
 
 On Linux and macOS, tuios also reads the command of an agent you start in a shell.
 It omits values that need shell quotes.
 
 | Harness | Kept options (take a value) | Kept flags | Source |
 | --- | --- | --- | --- |
-| Claude Code | `--model`, `--permission-mode`, `--effort`, `--settings`, `--add-dir` | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--chrome`, `--no-chrome`, `--ide`, `--strict-mcp-config`, `--disable-slash-commands`, `--restricted`, `--safe-mode`, `--bare`, `--brief`, `--verbose`, `--ax-screen-reader` | `claude --help`, 2.1.356 |
+| Claude Code | `--model`, `--permission-mode`, `--effort`, `--settings`, `--add-dir`, `--allowedTools`, `--disallowedTools` | `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `--chrome`, `--no-chrome`, `--ide`, `--strict-mcp-config`, `--disable-slash-commands`, `--restricted`, `--safe-mode`, `--bare`, `--brief`, `--verbose`, `--ax-screen-reader` | `claude --help`, 2.1.356 |
 | Antigravity | `--add-dir`, `--effort`, `--mode`, `--model`, `--settings` | `--dangerously-skip-permissions`, `--sandbox`, `--no-server`, `--server`, `--remote-agent`, `--remote-control` | `agy --help`, 1.6.2 |
 | Codex | `--model`, `-m`, `--sandbox`, `-s`, `--ask-for-approval`, `-a`, `--add-dir` | `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `--approve-for-me`, `--oss`, `--search`, `--strict-config`, `--no-alt-screen`, `--no-daemon`, `--dangerously-bypass-hook-trust` | `codex resume --help`, 0.179.0 |
 | Copilot | `--model`, `--reasoning-effort`, `--mode` | `--allow-all-tools`, `--allow-all-paths`, `--allow-all-urls`, `--allow-all`, `--yolo`, `--autopilot`, `--plan`, `--experimental` | `copilot --help`, 1.0.98 |

@@ -43,6 +43,37 @@ func startCodex(t *testing.T) (*Codex, *peer, *events) {
 	return c, p, ev
 }
 
+// TestCodexReopensAThread: a resume asks for the thread by its id and takes no
+// other thread for it.
+func TestCodexReopensAThread(t *testing.T) {
+	for _, answered := range []string{"th-1", "th-2"} {
+		r, w, p := newPeer(t)
+		c := NewCodex(r, w, "1.2.3", newEvents().emit)
+		c.Resume = "th-1"
+		done := make(chan error, 1)
+		var info Info
+		go func() {
+			var err error
+			info, err = c.Start(context.Background(), "/src/api")
+			done <- err
+		}()
+		p.respond(p.expect("initialize"), map[string]any{"userAgent": "codex/0.99"})
+		p.expect("initialized")
+		resume := p.expect("thread/resume")
+		if sp := resume["params"].(map[string]any); sp["threadId"] != "th-1" || sp["cwd"] != "/src/api" {
+			t.Errorf("thread/resume params = %v", sp)
+		}
+		p.respond(resume, map[string]any{"thread": map[string]any{"id": answered}})
+		err := <-done
+		if answered == "th-1" && (err != nil || info.Session != "th-1" || !info.Keeps) {
+			t.Errorf("resume gave %+v, %v", info, err)
+		}
+		if answered != "th-1" && err == nil {
+			t.Error("another thread was taken for the asked one")
+		}
+	}
+}
+
 func notify(p *peer, method string, params map[string]any) {
 	p.send(map[string]any{"method": method, "params": params})
 }

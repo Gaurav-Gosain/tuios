@@ -56,7 +56,7 @@ func newAgentProtoCommand() *cobra.Command {
 	cmd.Flags().StringVar(&o.harness, "harness", "", "The harness id to report the pane's state under (default: acp or codex)")
 	cmd.Flags().StringVar(&o.cwd, "cwd", "", "The directory the conversation opens in (default: the current directory)")
 	cmd.Flags().IntVar(&o.acpVersion, "acp-version", 0, "The ACP version to ask for: 1, or 2, a draft of the spec (default 1)")
-	cmd.Flags().StringVar(&o.resume, "resume", "", "Reattach to the ACP session with this id instead of opening a new one")
+	cmd.Flags().StringVar(&o.resume, "resume", "", "Open the conversation with this id again: an ACP session or a Codex thread")
 	_ = cmd.MarkFlagRequired("protocol")
 	return cmd
 }
@@ -89,10 +89,6 @@ func runAgentProto(o agentProtoOptions, argv []string) int {
 
 	if o.acpVersion != 0 && o.acpVersion != 1 && o.acpVersion != 2 {
 		fmt.Fprintf(os.Stderr, "--acp-version %d: use 1 or 2\n", o.acpVersion)
-		return 2
-	}
-	if o.resume != "" && o.protocol != agentproto.ProtocolACP {
-		fmt.Fprintln(os.Stderr, "--resume is for --protocol acp")
 		return 2
 	}
 	placed := panescope.Await(ctx)
@@ -201,6 +197,22 @@ func (r *paneReporter) Report(ctx context.Context, state, kind, message, ifState
 		return err
 	}
 	return nil
+}
+
+func (r *paneReporter) SetConversation(ctx context.Context, id string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.client == nil {
+		c, err := r.dial()
+		if err != nil {
+			return err
+		}
+		r.client = c
+	}
+	_, err := r.client.CallWithTimeout("set-agent-session", map[string]any{
+		"session": r.session, "window": r.window, "harness": r.harness, "agent_session_id": id,
+	}, time.Until(deadlineOr(ctx, 2*time.Second)))
+	return err
 }
 
 func (r *paneReporter) feedCall(ctx context.Context, verb string, params map[string]any) (json.RawMessage, error) {

@@ -16,6 +16,8 @@ import (
 
 // Codex is a Codex app-server.
 type Codex struct {
+	// Resume is the id of the thread to open again. Empty starts a new one.
+	Resume  string
 	conn    *acp.Conn
 	emit    func(Event)
 	version string
@@ -44,7 +46,8 @@ func NewCodex(r io.Reader, w io.Writer, version string, emit func(Event)) *Codex
 // Done is closed when the connection ends.
 func (c *Codex) Done() <-chan struct{} { return c.conn.Done() }
 
-// Start sends initialize, initialized and thread/start.
+// Start sends initialize, initialized and thread/start, or thread/resume when
+// Resume is set.
 func (c *Codex) Start(ctx context.Context, cwd string) (Info, error) {
 	var init struct {
 		UserAgent string `json:"userAgent"`
@@ -70,16 +73,24 @@ func (c *Codex) Start(ctx context.Context, cwd string) (Info, error) {
 	if cwd != "" {
 		params["cwd"] = cwd
 	}
-	if err := c.conn.Call(ctx, "thread/start", params, &started); err != nil {
-		return info, errfmt.Errorf("thread/start: %w", err)
+	method := "thread/start"
+	if c.Resume != "" {
+		method = "thread/resume"
+		params["threadId"] = c.Resume
+	}
+	if err := c.conn.Call(ctx, method, params, &started); err != nil {
+		return info, errfmt.Errorf("%s: %w", method, err)
 	}
 	if started.Thread.ID == "" {
-		return info, errfmt.Errorf("thread/start: codex returned no thread id")
+		return info, errfmt.Errorf("%s: codex returned no thread id", method)
+	}
+	if c.Resume != "" && started.Thread.ID != c.Resume {
+		return info, errfmt.Errorf("%s: codex opened the thread %s, not %s", method, started.Thread.ID, c.Resume)
 	}
 	c.mu.Lock()
 	c.thread = started.Thread.ID
 	c.mu.Unlock()
-	info.Session, info.Model = started.Thread.ID, started.Model
+	info.Session, info.Keeps, info.Model = started.Thread.ID, true, started.Model
 	return info, nil
 }
 

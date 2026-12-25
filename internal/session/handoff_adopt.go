@@ -403,7 +403,7 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 		if d.paneProtocol(w.ID) != "" {
 			exit, window := onExit, w.ID
 			onExit = func(ptyID string) {
-				d.unmarkProtocolPane(window)
+				d.protocolPTYExited(sess, window, ptyID)
 				if exit != nil {
 					exit(ptyID)
 				}

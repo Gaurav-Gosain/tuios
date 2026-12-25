@@ -268,7 +268,13 @@ func (r *Resume) readOptions(argv, options []string, shell bool) (kept, left []s
 					}
 				}
 			}
-			if !resumeValue(r.harness, name, value) || list && i-start > 2 {
+			known := resumeValue(r.harness, name, value)
+			if list && !inline {
+				for _, more := range argv[start+1 : i][1:] {
+					known = known && isToolList(name) && resumeValue(r.harness, name, more)
+				}
+			}
+			if !known {
 				left = append(left, name)
 				continue
 			}

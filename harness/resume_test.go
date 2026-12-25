@@ -153,6 +153,13 @@ func TestResumeKeepsOnlyKnownValues(t *testing.T) {
 		id, option, value string
 	}{
 		{"claude-code", "--permission-mode", "private"},
+		{"claude-code", "--append-system-prompt", "private"},
+		{"claude-code", "--allowedTools", "Bash(curl -H 'auth: private')"},
+		{"claude-code", "--allowedTools", "Bash(deploy ghp0123456789abcdefghij)"},
+		{"claude-code", "--disallowedTools", "WebFetch(https://private)"},
+		{"claude-code", "--disallowedTools", "delete old backups"},
+		{"claude-code", "--disallowedTools", "Bash(rm"},
+		{"codex", "--disallowedTools", "Agent"},
 		{"codex", "--sandbox", "private"},
 		{"pi", "--thinking", "private"},
 		{"claude-code", "--system-prompt", "auth=private"},
@@ -173,5 +180,28 @@ func TestResumeKeepsOnlyKnownValues(t *testing.T) {
 				t.Errorf("%s %s kept %q, left %q", tc.id, tc.option, got, left)
 			}
 		}
+	}
+}
+
+// TestAResumeKeepsToolLists: a list of tool rules comes back as it was
+// written, however it was written. One value that is not a rule leaves the
+// whole list out, and its name says so, since a part of a deny list would
+// allow more than the agent was started with.
+func TestAResumeKeepsToolLists(t *testing.T) {
+	m := testRegistry(t).Lookup("claude-code")
+	for _, args := range [][]string{
+		{"--disallowedTools", "Agent", "Task"},
+		{"--disallowedTools", "Agent,Task", "--model", "opus"},
+		{"--disallowed-tools=Bash(git push:*),Bash(gh pr merge:*)"},
+		{"--allowedTools", "Bash(git log:*) Edit", "Read(/home/me/src/**)", "--permission-mode", "plan"},
+		{"--allowed-tools", "mcp__files__*", "WebFetch(domain:example.com)"},
+	} {
+		if kept, left := m.LaunchOptions(args); !slices.Equal(kept, args) || len(left) != 0 {
+			t.Errorf("%q kept %q, left %q", args, kept, left)
+		}
+	}
+	args := []string{"--disallowedTools", "Agent", "fix the bug", "--model", "opus"}
+	if kept, left := m.LaunchOptions(args); !slices.Equal(kept, []string{"--model", "opus"}) || !slices.Equal(left, []string{"--disallowedTools"}) {
+		t.Errorf("%q kept %q, left %q", args, kept, left)
 	}
 }
