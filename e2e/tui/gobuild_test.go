@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -32,7 +33,16 @@ const variantsEnv = "TUIOS_E2E_VARIANTS"
 var variantBuilds, variantVersions sync.Map
 
 func stampedVariant(v string) (string, error) {
-	bin, err := buildVariant("version "+v, "-ldflags", "-X main.version="+v)
+	bin, err := makeVariant("version "+v, func(out string) error {
+		if runtime.GOOS != "linux" {
+			return buildTuios(out, "-ldflags", "-X main.version="+v)
+		}
+		slot, err := buildVariant("version slot", "-ldflags", "-X main.version="+versionSlot)
+		if err != nil {
+			return err
+		}
+		return stampVersion(slot, out, v)
+	})
 	if err == nil {
 		variantVersions.Store(bin, v)
 	}
@@ -40,6 +50,19 @@ func stampedVariant(v string) (string, error) {
 }
 
 func buildVariant(key string, flags ...string) (string, error) {
+	return makeVariant(key, func(out string) error { return buildTuios(out, flags...) })
+}
+
+func buildTuios(out string, flags ...string) error {
+	build := goBuild(append(flags, "-o", out, "./cmd/tuios")...)
+	build.Dir = "../.."
+	if text, err := build.CombinedOutput(); err != nil {
+		return fmt.Errorf("go build %s: %w\n%s", strings.Join(flags, " "), err, text)
+	}
+	return nil
+}
+
+func makeVariant(key string, write func(out string) error) (string, error) {
 	once, _ := variantBuilds.LoadOrStore(key, sync.OnceValues(func() (string, error) {
 		sum := sha256.Sum256([]byte(key))
 		name := "tuios-e2e-variant-" + hex.EncodeToString(sum[:6])
@@ -52,7 +75,7 @@ func buildVariant(key string, flags ...string) (string, error) {
 		} else {
 			dir = filepath.Join(dir, name)
 		}
-		return buildOnce(dir, flags...)
+		return makeOnce(dir, write)
 	}))
 	return once.(func() (string, error))()
 }
@@ -68,7 +91,7 @@ func sharedVariant(bin string) bool {
 	return strings.HasPrefix(bin, dir+string(filepath.Separator))
 }
 
-func buildOnce(dir string, flags ...string) (string, error) {
+func makeOnce(dir string, write func(out string) error) (string, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return "", err
@@ -91,10 +114,8 @@ func buildOnce(dir string, flags ...string) (string, error) {
 	if _, err := os.Stat(bin); err == nil {
 		return bin, nil
 	}
-	build := goBuild(append(flags, "-o", bin+".new", "./cmd/tuios")...)
-	build.Dir = "../.."
-	if out, err := build.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("go build %s: %w\n%s", strings.Join(flags, " "), err, out)
+	if err := write(bin + ".new"); err != nil {
+		return "", err
 	}
 	if err := os.Chmod(bin+".new", 0o755); err != nil {
 		return "", err
