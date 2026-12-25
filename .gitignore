@@ -18,6 +18,9 @@ mem.prof
 # Packaged demo output from web/package.sh: a copy of tracked files plus the built guest, regenerable.
 /artifacts/
 
+# The list of App Intents of the iOS app, which livecard/widget/build.sh makes.
+/cmd/tuios-mobile/resources/Metadata.appintents/
+
 # Netlify CLI local link state, per-machine.
 .netlify/
 

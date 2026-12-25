@@ -17,7 +17,12 @@ final class LiveCardPlugin: MyGoPlugin {
         switch method {
         case "adopt":
             adopt()
+            MainActor.assumeIsolated { LiveCardDesk.shared.listen { PluginHost.emit("tuioslive", "answer", ["id": $0, "action": $1]) } }
             reply(.success(["running": activity != nil]))
+        case "answered":
+            let id = args["id"] as? String ?? ""
+            MainActor.assumeIsolated { LiveCardDesk.shared.done(id) }
+            reply(.success(nil))
         case "start":
             start(args, reply)
         case "update":
@@ -100,13 +105,7 @@ final class LiveCardPlugin: MyGoPlugin {
     }
 
     private static func content(_ args: [String: Any], stays: Bool = false) -> ActivityContent<LiveCardState> {
-        var s = LiveCardState()
-        s.title = args["title"] as? String ?? ""
-        s.body = args["body"] as? String ?? ""
-        s.short = args["short"] as? String ?? ""
-        s.chip = args["chip"] as? String ?? ""
-        s.mood = LiveCardState.Mood(rawValue: args["mood"] as? String ?? "") ?? .works
-        if let ms = args["since"] as? Double, ms > 0 { s.since = Date(timeIntervalSince1970: ms / 1000) }
+        let s = LiveCardState(args)
         return ActivityContent(state: s, staleDate: stays ? nil : s.at.addingTimeInterval(fresh))
     }
 }

@@ -1,5 +1,4 @@
-import SwiftUI
-
+import Foundation
 #if os(iOS)
 import ActivityKit
 
@@ -10,96 +9,119 @@ struct LiveCardAttributes: ActivityAttributes {
 }
 #endif
 
-/// What the card says, as livecard.Card in Go.
+/// What the card says, as livecard.Card in Go. Go decides every word and the look,
+/// and the widget draws. A field that is missing takes its zero value, so an older
+/// state still reads.
 struct LiveCardState: Codable, Hashable {
     enum Mood: String, Codable {
         case works, needs, ended, stopped, lost
     }
 
-    var title = ""
-    var body = ""
-    var short = ""
+    enum Look: String, Codable {
+        case task, list, tilly
+    }
+
+    struct Agent: Codable, Hashable {
+        var name = "", place = ""
+        var state = Mood.works
+        /// When this state began.
+        var since: Date?
+        /// How long an agent that ended worked.
+        var took: TimeInterval?
+        var step: Step?
+        var plan: Plan?
+        var changes: Changes?
+        var say = ""
+        var ask: Ask?
+    }
+
+    struct Step: Codable, Hashable {
+        var kind = "", word = "", text = ""
+
+        var line: String { text.isEmpty ? word : word + " " + text }
+    }
+
+    struct Plan: Codable, Hashable {
+        var done = 0, total = 0
+        /// The step in work, from 1, or 0 when none is.
+        var at = 0
+        var now = ""
+    }
+
+    struct Changes: Codable, Hashable {
+        var files = 0, added = 0, removed = 0
+    }
+
+    struct Ask: Codable, Hashable {
+        var id = "", kind = "", words = "", command = ""
+        var risky = false
+        /// The answers that a press may give, of allow and deny.
+        var may: [String] = []
+        /// What happened to the answer. It takes the place of the buttons.
+        var note = ""
+    }
+
+    var look = Look.task
+    /// The Lock Screen shows what the agent does and says.
+    var full = false
+    /// The colours without a hue.
+    var grey = false
+    var title = "", side = ""
+    /// What the card says without agents. iOS takes 4 KB for the whole state, so with
+    /// agents these two stay out.
+    var body = "", short = ""
     var chip = ""
     var mood = Mood.works
-    /// The start of a timer, for one agent at work.
-    var since: Date?
+    var agents: [Agent] = []
+    /// How many agents the card leaves out.
+    var more = 0
     /// When the app last heard from the machines.
     var at = Date()
 }
 
-/// Light and Dark of internal/appui/tokens.go.
-struct LiveCardColors {
-    let ground, text, soft: Color
-    private let need, work, fault, good: Color
-
-    init(_ scheme: ColorScheme) {
-        let dark = scheme == .dark
-        func pick(_ light: UInt32, _ night: UInt32) -> Color {
-            let v = dark ? night : light
-            return Color(red: Double(v >> 16 & 0xff) / 255, green: Double(v >> 8 & 0xff) / 255, blue: Double(v & 0xff) / 255)
+extension LiveCardState {
+    /// Reads the arguments of a call from Go. A word that this version does not know
+    /// reads as the zero value.
+    init(_ args: [String: Any]) {
+        func text(_ from: [String: Any], _ key: String) -> String { from[key] as? String ?? "" }
+        func count(_ from: [String: Any], _ key: String) -> Int { max(0, (from[key] as? NSNumber)?.intValue ?? 0) }
+        func date(_ from: [String: Any], _ key: String) -> Date? {
+            guard let ms = (from[key] as? NSNumber)?.doubleValue, ms > 0 else { return nil }
+            return Date(timeIntervalSince1970: ms / 1000)
         }
-        ground = pick(0xffffff, 0x242433)
-        text = pick(0x191924, 0xeeeef2)
-        soft = pick(0x50505c, 0xb8b8c5)
-        need = pick(0xa04d12, 0xf5ab71)
-        work = pick(0x795bce, 0xb8a1f5)
-        fault = pick(0xb82a36, 0xf78a91)
-        good = pick(0x226a3d, 0x78d694)
-    }
-
-    func of(_ mood: LiveCardState.Mood) -> Color {
-        switch mood {
-        case .works: work
-        case .needs: need
-        case .ended: good
-        case .stopped: fault
-        case .lost: soft
-        }
-    }
-}
-
-/// How long the agent works, or when the card was last right. iOS stops the app
-/// soon after it leaves the screen, and the card stays. A timer has no width of its
-/// own: without one, the Lock Screen draws an empty card. On a dimmed screen iOS
-/// rounds a timer, and says "5 minutes" after 25 seconds, so the card says there
-/// when the work started.
-struct LiveCardTime: View {
-    @Environment(\.isLuminanceReduced) private var dimmed
-    let card: LiveCardState
-    let old: Bool
-
-    var body: some View {
-        if old {
-            Text("As of \(card.at.formatted(date: .omitted, time: .shortened))").fixedSize()
-        } else if let since = card.since, dimmed {
-            Text("Since \(since.formatted(date: .omitted, time: .shortened))").fixedSize()
-        } else if let since = card.since {
-            Text(since, style: .timer).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 72, alignment: .trailing)
-        }
-    }
-}
-
-/// The card on the Lock Screen. It has the short words only, because a person
-/// who has not unlocked the device can read it.
-struct LiveCardView: View {
-    @Environment(\.colorScheme) private var scheme
-    let card: LiveCardState
-    let old: Bool
-
-    var body: some View {
-        let colors = LiveCardColors(scheme)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Circle().fill(colors.of(old ? .lost : card.mood)).frame(width: 9, height: 9).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-                Text(card.title).font(.headline).foregroundStyle(colors.text).lineLimit(2)
-                Spacer(minLength: 8)
-                LiveCardTime(card: card, old: old).font(.subheadline).foregroundStyle(colors.soft).lineLimit(1)
+        look = Look(rawValue: text(args, "look")) ?? .task
+        full = args["full"] as? Bool ?? false
+        grey = args["grey"] as? Bool ?? false
+        title = text(args, "title")
+        side = text(args, "side")
+        chip = text(args, "chip")
+        mood = Mood(rawValue: text(args, "mood")) ?? .works
+        more = count(args, "more")
+        agents = (args["agents"] as? [[String: Any]] ?? []).prefix(3).map { from in
+            var a = Agent(name: text(from, "name"), place: text(from, "where"))
+            a.state = Mood(rawValue: text(from, "state")) ?? .lost
+            a.since = date(from, "since")
+            let took = count(from, "took")
+            a.took = took > 0 ? Double(took) / 1000 : nil
+            a.say = text(from, "say")
+            if let s = from["step"] as? [String: Any], !text(s, "word").isEmpty {
+                a.step = Step(kind: text(s, "kind"), word: text(s, "word"), text: text(s, "text"))
             }
-            if !card.short.isEmpty {
-                Text(card.short).font(.subheadline).foregroundStyle(colors.soft).lineLimit(4).padding(.leading, 19)
+            if let p = from["plan"] as? [String: Any], count(p, "total") > 0 {
+                a.plan = Plan(done: min(count(p, "done"), count(p, "total")), total: count(p, "total"), at: min(count(p, "at"), count(p, "total")), now: text(p, "now"))
             }
+            if let c = from["changes"] as? [String: Any] {
+                a.changes = Changes(files: count(c, "files"), added: count(c, "added"), removed: count(c, "removed"))
+            }
+            if let q = from["ask"] as? [String: Any] {
+                a.ask = Ask(id: text(q, "id"), kind: text(q, "kind"), words: text(q, "words"), command: text(q, "command"),
+                            risky: q["risky"] as? Bool ?? false, may: q["may"] as? [String] ?? [], note: text(q, "note"))
+            }
+            return a
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        if agents.isEmpty {
+            body = text(args, "body")
+            short = text(args, "short")
+        }
     }
 }
