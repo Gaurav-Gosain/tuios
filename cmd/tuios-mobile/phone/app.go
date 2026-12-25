@@ -59,6 +59,8 @@ type Hooks struct {
 	NotifySettings func()
 	// LiveCard is set where the system can show the card of working agents.
 	LiveCard bool
+	// CardInWords says that the system draws the card itself, from its words.
+	CardInWords bool
 	// OneForm says that a notification has the same text on a locked and on
 	// an open screen, so the rule for the locked screen is for both.
 	OneForm bool

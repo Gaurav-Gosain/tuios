@@ -124,10 +124,16 @@ type Ask struct {
 	// answer and does not read it.
 	ID string `json:"id"`
 	// Kind is approval, plan, ask or question.
-	Kind  string `json:"kind"`
+	Kind string `json:"kind"`
+	// Short says only what kind of question it is, for a locked screen that
+	// shows no more: "asks to run a command".
+	Short string `json:"short"`
 	Words string `json:"words"`
-	// Command is the whole command, or empty.
+	// Command is all of the command, file or address that the question is
+	// about, or empty when it is not known or does not fit. Shell says that it
+	// is a command.
 	Command string `json:"command,omitempty"`
+	Shell   bool   `json:"shell,omitempty"`
 	Risky   bool   `json:"risky,omitempty"`
 	// May are the buttons: Allow, Deny. It is empty when only the app answers.
 	May []string `json:"may,omitempty"`
@@ -216,22 +222,26 @@ const (
 	// charMost is the most bytes of one character. Longer ones only stack
 	// marks on a letter.
 	charMost = 64
+	// charRoom is how many bytes a character of a cut text may have on average.
+	// Every common script fits. A row of joined emoji is cut earlier.
+	charRoom = 4
 )
 
-// Cut is s with at most most characters, as a person counts them. An ellipsis
-// takes the place of what is left out.
+// Cut is s with at most most characters, as a person counts them, and with
+// room for charRoom bytes for each. An ellipsis takes the place of what is left out.
 func Cut(s string, most int) string {
 	if most <= 0 {
 		return ""
 	}
 	it := graphemes.FromString(s)
+	room := most*charRoom + charMost
 	n, end := 0, 0
 	for it.Next() {
 		n++
-		if n <= most {
+		if n <= most && it.Start() <= room-len(ellipsis) {
 			end = it.Start()
 		}
-		if n > most || it.End()-it.Start() > charMost {
+		if n > most || it.End() > room || it.End()-it.Start() > charMost {
 			return strings.TrimRight(s[:end], " ") + ellipsis
 		}
 	}
@@ -306,6 +316,12 @@ func (c Card) Fit() Card {
 			}
 		},
 		func(a *Agent) { a.Say = "" },
+		func(a *Agent) {
+			a.Where = Cut(a.Where, whereMost/3)
+			if a.Ask != nil {
+				a.Ask.Words, a.Ask.Note = Cut(a.Ask.Words, wordsMost/3), Cut(a.Ask.Note, noteMost/3)
+			}
+		},
 	} {
 		for i := len(agents) - 1; i >= 0; i-- {
 			if c.size() <= stateMost {
@@ -344,9 +360,9 @@ func (a Agent) fit() Agent {
 	}
 	if a.Ask != nil {
 		x := *a.Ask
-		x.Words, x.Note = short(x.Words, wordsMost), short(x.Note, noteMost)
+		x.Words, x.Short, x.Note = short(x.Words, wordsMost), short(x.Short, nameMost), short(x.Note, noteMost)
 		cmd, whole := WholeCommand(x.Command)
-		if x.Risky || x.Command != "" && !whole {
+		if x.Risky || !whole {
 			x.May = slices.DeleteFunc(slices.Clone(x.May), func(b string) bool { return b == Allow })
 		}
 		x.Command = cmd
@@ -360,7 +376,7 @@ func short(s string, most int) string { return Cut(Clean(s), most) }
 func lines(s string) string {
 	var out []string
 	for l := range strings.SplitSeq(s, "\n") {
-		out = append(out, short(l, stepMost+nameMost))
+		out = append(out, short(l, stepMost+nameMost+2))
 	}
 	return Cut(strings.Join(out, "\n"), linesMost)
 }

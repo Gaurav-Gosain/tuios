@@ -8,6 +8,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -256,8 +257,41 @@ func TestLockScreenSettings(t *testing.T) {
 	r.tap("Nothing")
 	r.hides("Answer without an unlock")
 	r.sees("Questions show after you unlock this device.")
+	r.tap("Live card")
+	r.hides("One line for each agent.")
 	r.flip("Agents at work")
 	if saved.NoLiveCard || asked != 1 {
 		t.Fatalf("the card is off %v, asked %d times", saved.NoLiveCard, asked)
+	}
+}
+
+// TestTheLookOfTheLiveCard: each look shows its picture, and a touch on it
+// picks it.
+func TestTheLookOfTheLiveCard(t *testing.T) {
+	for _, d := range []device{aPhone, aTablet} {
+		var saved phone.Settings
+		h := keeps(&saved)
+		h.LiveCard, h.AskNotify = true, func() {}
+		r := openSet(t, d, h, phone.Settings{NotifyAsked: true})
+		r.settings("Live card")
+		r.sees("git push origin billing-split")
+		for _, x := range []struct {
+			tap  string
+			look livecard.Look
+		}{
+			{"One task, One agent, with its step and its plan.", livecard.Task},
+			{"All agents, One line for each agent.", livecard.List},
+			{"Tilly, Tilly tells you what the agent says.", livecard.Tilly},
+			{"Automatic, The card shows what fits: a question, one task, or all agents.", livecard.Automatic},
+		} {
+			if x.look == livecard.Automatic {
+				r.Scroll(ui.Point{X: d.w / 2, Y: 400}, 0, -5000)
+				r.settle()
+			}
+			r.tap(x.tap)
+			if saved.LiveCardLook != x.look {
+				t.Fatalf("a touch on %q saved %q", x.tap, saved.LiveCardLook)
+			}
+		}
 	}
 }

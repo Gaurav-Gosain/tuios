@@ -35,6 +35,7 @@ const (
 	routeItem
 	routeSettings
 	routeNotifications
+	routeLiveCard
 	routeBoard
 	routeFiles
 	routeTransfers
@@ -190,6 +191,8 @@ func (a *App) page(r Route) {
 		a.settings()
 	case routeNotifications:
 		a.notifications()
+	case routeLiveCard:
+		a.liveCardPage()
 	case routeShortcuts:
 		a.shortcutsPage()
 	case routeBoard:

@@ -61,6 +61,9 @@ func (a *App) settings() {
 			section("This device", "")
 			card(func() {
 				item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
+				if a.Hooks.LiveCard {
+					item{Icon: "bot", Name: fixed("Live card"), Value: a.cardLookName, Tap: a.goTo(routeLiveCard, "Live card")}.show()
+				}
 				if a.Hooks.Feel != nil {
 					hairline(18)
 					toggle("Haptics", "The device taps your hand when you change a tab or a switch, and when an action ends.",

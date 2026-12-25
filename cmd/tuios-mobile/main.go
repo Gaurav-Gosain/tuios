@@ -51,6 +51,9 @@ func main() {
 	mygo.App.OnOpenURL(first.links.take)
 	mygo.App.OnNotificationClick(first.notes.take)
 	mygo.App.OnNotificationAction(func(id, action, text string) { first.actions.take(picked{id, action, text}) })
+	if runtime.GOOS == "ios" {
+		livecard.OnAnswer(func(ask, answer string) { first.answers.take(picked{id: ask, action: answer}) })
+	}
 	mygo.App.WhenReady(func() { start(shared, first) })
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
@@ -159,11 +162,12 @@ func start(shared *incoming, first *touches) {
 				go follow.sync()
 			}
 		},
-		LiveCard: livecard.Here(),
-		OneForm:  !lockcard.Here(),
-		Version:  appVersion,
-		Copy:     func(s string) { mygo.Clipboard.WriteText(s) },
-		Feel:     playFeel,
+		LiveCard:    livecard.Here(),
+		CardInWords: runtime.GOOS == "android",
+		OneForm:     !lockcard.Here(),
+		Version:     appVersion,
+		Copy:        func(s string) { mygo.Clipboard.WriteText(s) },
+		Feel:        playFeel,
 		SaveSettings: func(s phone.Settings) {
 			saveSettings(dir, s)
 			mygo.Haptics.SetEnabled(!s.NoHaptics)
@@ -246,19 +250,32 @@ func start(shared *incoming, first *touches) {
 	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
 	note.lock = func() phone.LockRule { return app.Settings().Lock }
 	wants := func() bool { return livecard.Here() && !app.Settings().NoLiveCard }
+	face := cardFace{ask: note.askOf, look: func() (livecard.Look, bool) { s := app.Settings(); return s.LiveCardLook, s.Grey }}
+	face.work = newCardWork(b, func() { follow.sync() })
 	if runtime.GOOS == "ios" {
+		note.awake = func() func() { return mygo.Power.KeepRunning("Sending your answer") }
+		note.handled = func(ask string) {
+			go func() {
+				if err := livecard.Answered(ask); err != nil {
+					log.Printf("live card: %v", err)
+				}
+			}()
+		}
 		k := newKeeper(b, app, systemActivity{}, wants, note.lock, b.Hold, func(keys []byte) {
 			if err := writeKept(dir, "livecard", keys); err != nil {
 				log.Printf("live card: %v", err)
 			}
 		})
+		k.face = face
 		kept, _ := os.ReadFile(filepath.Join(dir, "livecard.json"))
-		go k.begin(kept)
 		follow = k
+		go k.begin(kept)
 	} else {
-		follow = newFollower(b, app, systemCard{}, func() bool { return wants() && allowed.Load() }, note.lock, b.Hold)
+		f := newFollower(b, app, systemCard{}, func() bool { return wants() && allowed.Load() }, note.lock, b.Hold)
+		f.face = face
+		follow = f
 	}
-	note.answered = follow.answered
+	note.answered, note.moved = follow.answered, follow.sync
 	note.live = func(hide bool) {
 		if hide {
 			go follow.hide()
@@ -281,6 +298,7 @@ func start(shared *incoming, first *touches) {
 	note.watch()
 	first.notes.ready(note.tapped)
 	first.actions.ready(func(p picked) { note.action(p.id, p.action, p.text) })
+	first.answers.ready(func(p picked) { note.cardAnswer(p.id, p.action) })
 	if runtime.GOOS != "ios" {
 		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
 		go push.sync()

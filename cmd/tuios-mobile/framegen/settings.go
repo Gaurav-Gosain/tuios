@@ -41,12 +41,30 @@ func settingShots() []shot {
 			h.LiveCard = true
 		}
 	}
+	inWords := func(h *phone.Hooks) {
+		device(false)(h)
+		h.CardInWords = true
+	}
+	ended := func(act func(*ui.Tester)) func(*ui.Tester) {
+		return func(tt *ui.Tester) {
+			act(tt)
+			for range 30 {
+				tt.Scroll(ui.Point{X: 200, Y: 400}, 0, 120)
+				tt.Advance(100 * time.Millisecond)
+			}
+			tt.Advance(time.Second)
+		}
+	}
 	return []shot{
 		{name: "settings", prep: more, act: open(), hooks: device(false)},
 		{name: "key-order", prep: func(a *phone.App, b *phonetest.Backend) { more(a, b) }, act: open("Key order", "Move Ctrl up"), hooks: device(false)},
 		{name: "shortcuts", prep: more, act: open("Keyboard shortcuts"), hooks: device(false)},
 		{name: "notify", prep: more, act: open("Notifications", "Also while the app is closed, Each machine sends the notification through a UnifiedPush app, such as ntfy. Only this device can read it."), hooks: device(false)},
 		{name: "notify-lock", prep: more, act: open("Notifications", "Everything"), hooks: device(false)},
+		{name: "live-card", prep: more, act: open("Live card"), hooks: device(false)},
+		{name: "live-card-end", prep: more, act: ended(open("Live card")), hooks: device(false)},
+		{name: "live-card-words", prep: more, act: open("Live card"), hooks: inWords},
+		{name: "live-card-words-end", prep: more, act: ended(open("Live card")), hooks: inWords},
 		{name: "notify-blocked", prep: func(a *phone.App, b *phonetest.Backend) { more(a, b) }, act: open("Notifications", "Also while the app is closed, Each machine sends the notification through a UnifiedPush app, such as ntfy. Only this device can read it."), hooks: device(true), asked: true},
 		{name: "notify-offer", hooks: device(true)},
 		{name: "notify-offer-idle", hooks: device(true), prep: func(_ *phone.App, b *phonetest.Backend) {

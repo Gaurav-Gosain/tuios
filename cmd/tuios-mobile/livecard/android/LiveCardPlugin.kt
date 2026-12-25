@@ -11,10 +11,15 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
+import android.util.Base64
+import androidx.annotation.RequiresApi
 import org.json.JSONObject
 
 /** Starts, changes and ends the card of the agents at work. */
@@ -45,6 +50,8 @@ class LiveCardPlugin : MyGoPlugin {
 object LiveCard {
     const val ID = "tuios:live"
     const val HIDE = "hide"
+    const val ASK = "tuios.live.ask"
+    const val ANSWER = "tuios.live.answer"
     const val NOTE = 0x71f5
     private const val CHANNEL = "tuios.live"
 
@@ -52,12 +59,18 @@ object LiveCard {
     private const val PROMOTE = "android.requestPromotedOngoing"
 
     private var card: JSONObject? = null
+    private var tilly: Icon? = null
     private var waits = false
     private var service: LiveCardService? = null
 
     @Synchronized
     fun start(ctx: Context, c: JSONObject) {
         card = c
+        if (tilly == null) c.optString("face").takeIf { it.isNotEmpty() }?.let {
+            val png = Base64.decode(it, Base64.DEFAULT)
+            tilly = Icon.createWithData(png, 0, png.size)
+        }
+        c.remove("face")
         manager(ctx).cancel(ID, NOTE)
         ctx.startForegroundService(Intent(ctx, LiveCardService::class.java))
     }
@@ -130,6 +143,11 @@ object LiveCard {
             nm.createNotificationChannel(ch)
         }
         val body = c.optString(if (locked) "short" else "body")
+        val shows = !locked || c.optBoolean("full")
+        val first = c.optJSONArray("agents")?.optJSONObject(0)
+        val ask = first?.optJSONObject("ask")
+        val one = c.optString("look") != "list"
+        val single = one || c.optJSONArray("agents")?.optJSONObject(1)?.optString("state") != "needs"
         val b = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(NotificationActions.smallIcon(ctx))
             .setContentTitle(c.optString("title"))
@@ -140,19 +158,66 @@ object LiveCard {
             .setOngoing(live)
             .setAutoCancel(!live)
             .setCategory(if (live) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
-            .setVisibility(if (c.optBoolean("hidden")) Notification.VISIBILITY_SECRET else Notification.VISIBILITY_PUBLIC)
-        val since = c.optLong("since")
+        when {
+            c.optBoolean("hidden") -> b.setVisibility(Notification.VISIBILITY_SECRET)
+            shows && !c.optBoolean("full") -> b.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(build(ctx, c, live, true))
+            else -> b.setVisibility(Notification.VISIBILITY_PUBLIC)
+        }
+        if (shows && c.optString("look") == "tilly") tilly?.let { b.setLargeIcon(it) }
+        val asks = first?.optString("state") == "needs"
+        val since = if (one && asks) first!!.optLong("since") else c.optLong("since")
         b.setShowWhen(since > 0)
         if (since > 0) b.setWhen(since).setUsesChronometer(live)
         if (!live) return b.build()
         b.setDeleteIntent(hide(ctx))
+        if (shows && single && ask != null && ask.optString("note").isEmpty()) answers(ctx, ask, locked, body).forEach { b.addAction(it) }
         b.addAction(Notification.Action.Builder(Icon.createWithResource(ctx, ctx.applicationInfo.icon), "Hide", hide(ctx)).build())
         if (Build.VERSION.SDK_INT >= 31) b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         if (Build.VERSION.SDK_INT >= 36) {
-            b.setShortCriticalText(c.optString("chip"))
+            if (shows && one && !asks) progress(ctx, c, first)?.let {
+                b.setContentText(body.lineSequence().take(2).joinToString("\n")).setSubText(first?.optString("where")).setStyle(it)
+            }
+            if (shows) b.setShortCriticalText(c.optString("chip"))
             b.extras.putBoolean(PROMOTE, true)
         }
         return b.build()
+    }
+
+    /** The plan as one segment for each step. Android draws more than its limit as one bar. */
+    @RequiresApi(36)
+    private fun progress(ctx: Context, c: JSONObject, first: JSONObject?): Notification.ProgressStyle? {
+        val plan = first?.optJSONObject("plan") ?: return null
+        val total = plan.optInt("total")
+        if (c.optString("look") != "task" || total <= 0) return null
+        val dark = ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val color = when {
+            c.optBoolean("grey") -> if (dark) 0xff7aa5ff else 0xff2f63e6
+            else -> if (dark) 0xffb8a1f5 else 0xff795bce
+        }.toInt()
+        val style = Notification.ProgressStyle().setStyledByProgress(true).setProgress(plan.optInt("done"))
+        repeat(total) { style.addProgressSegment(Notification.ProgressStyle.Segment(1).setColor(color)) }
+        return style
+    }
+
+    /**
+     * Before Android 12 no button can ask for an unlock, so a locked screen does not get one that needs it.
+     * Allow is there only while the text shows all of the command.
+     */
+    private fun answers(ctx: Context, ask: JSONObject, locked: Boolean, body: String): List<Notification.Action> {
+        val may = ask.optJSONArray("may") ?: return emptyList()
+        val command = ask.optString("command")
+        val whole = command.isNotEmpty() && body.contains(command)
+        val given = (0 until may.length()).map { may.getString(it) }.filter { it != "allow" || whole }
+        val unlock = !ask.optBoolean("unlocked")
+        if (locked && unlock && Build.VERSION.SDK_INT < 31) return emptyList()
+        return listOf("deny" to "Reject", "allow" to "Allow once").filter { it.first in given }.map { (answer, title) ->
+            val id = ask.getString("id")
+            val i = Intent(ctx, LiveCardReceiver::class.java).setAction("$answer|$id").putExtra(ASK, id).putExtra(ANSWER, answer)
+            val pi = PendingIntent.getBroadcast(ctx, NOTE, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val b = Notification.Action.Builder(Icon.createWithResource(ctx, ctx.applicationInfo.icon), title, pi)
+            if (unlock && Build.VERSION.SDK_INT >= 31) b.setAuthenticationRequired(true)
+            b.build()
+        }
     }
 
     private fun open(ctx: Context): PendingIntent {
@@ -197,5 +262,16 @@ class LiveCardService : Service() {
 }
 
 class LiveCardReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, i: Intent) = NotificationActions.deliver(ctx, LiveCard.ID, LiveCard.HIDE, "")
+    override fun onReceive(ctx: Context, i: Intent) {
+        val ask = i.getStringExtra(LiveCard.ASK)
+        val answer = i.getStringExtra(LiveCard.ANSWER)
+        if (ask == null || answer == null) {
+            NotificationActions.deliver(ctx, LiveCard.ID, LiveCard.HIDE, "")
+            return
+        }
+        val held = goAsync()
+        Handler(Looper.getMainLooper()).postDelayed({ held.finish() }, 9000)
+        NotificationActions.deliver(ctx, LiveCard.ID, answer, ask)
+        if (!NotificationActions.goStarted) HostImpl.startHeadless(ctx.applicationContext)
+    }
 }

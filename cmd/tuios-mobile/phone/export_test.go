@@ -45,6 +45,6 @@ func Pages() map[string]func(*App) {
 		"step": at(routeStep, ""), "pair": at(routePair, ""), "add": at(routeAdd, ""), "machine": at(routeMachine, ""), "session": at(routeSession, ""),
 		"pane": at(routePane, ""), "files": at(routeFiles, "/home/me/src/web"), "transfers": at(routeTransfers, ""), "messages": at(routeThread, ""),
 		"checkpoints": at(routeCheckpoints, ""), "helpers": at(routeWorkers, ""), "tailscale": at(routeTailscale, ""), "settings": at(routeSettings, ""),
-		"notifications": at(routeNotifications, ""), "shortcuts": at(routeShortcuts, ""), "board": at(routeBoard, ""),
+		"notifications": at(routeNotifications, ""), "live-card": at(routeLiveCard, ""), "shortcuts": at(routeShortcuts, ""), "board": at(routeBoard, ""),
 	}
 }

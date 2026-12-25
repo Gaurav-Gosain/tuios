@@ -1,10 +1,12 @@
 package phone
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
@@ -33,7 +35,20 @@ type LiveCard struct {
 
 	// Mood is the state that matters most of all: needs, lost, works, stopped
 	// or ended.
-	Mood string
+	Mood livecard.State
+
+	// Agents are the first of them, as the looks of the card draw them, and
+	// More is how many are left out. Side is the text beside Title when there
+	// are several agents.
+	Agents []livecard.Agent
+	More   int
+	Side   string
+	// Known is false while the app has not read yet what an agent did.
+	Known bool
+
+	first *LiveCard
+	// step and tail are the parts of Body when it is about one agent.
+	step, tail string
 
 	Working, Needs, Ended int
 	// Quiet is when the agents at work said something last, unix nanoseconds,
@@ -70,6 +85,14 @@ type followed struct {
 	stale bool
 }
 
+// CardFacts are what the lists of the machines do not say. Each may be nil.
+type CardFacts struct {
+	// Work is what the conversation of an agent says.
+	Work func(AgentKey) Work
+	// Ask is the question of an agent, or what came of its answer.
+	Ask func(Row) *livecard.Ask
+}
+
 // Follows reports whether an agent works, or waits for the person in the
 // middle of its work.
 func Follows(ag dc.Agent) bool {
@@ -79,60 +102,53 @@ func Follows(ag dc.Agent) bool {
 // LiveCardOf says what the agents in keys do. An agent that is not in the
 // lists of its machine any more is left out. The card has a line for each of the
 // first lines agents.
-func LiveCardOf(ms []Machine, keys []AgentKey, lines int, loc *time.Location) LiveCard {
+func LiveCardOf(ms []Machine, keys []AgentKey, lines int, loc *time.Location, facts CardFacts) LiveCard {
 	var list []followed
 	for _, m := range ms {
 		for i := range m.State.Agents {
 			ag := m.State.Agents[i]
 			if ag.Host == "" && slices.Contains(keys, AgentKey{m.Name, ag.Session, ag.Window}) {
-				r := Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt, Item: itemOf(m.State.Items, ag)}
-				list = append(list, followed{r, !m.State.Up})
+				f := followed{Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt, Item: itemOf(m.State.Items, ag), Daemon: m.State.Daemon}, !m.State.Up}
+				if f.needs() && f.r.Item != nil && f.r.Item.Since > 0 {
+					f.r.Since = f.r.Item.Since
+				}
+				list = append(list, f)
 			}
 		}
-	}
-	rank := func(f followed) int {
-		switch {
-		case f.needs():
-			return 0
-		case f.r.State == dc.AgentWorking:
-			return 1
-		case f.r.State == dc.AgentErrored:
-			return 2
-		case f.r.State == dc.AgentUnknown:
-			return 3
-		}
-		return 4
 	}
 	slices.SortStableFunc(list, func(x, y followed) int {
-		if d := rank(x) - rank(y); d != 0 {
-			return d
-		}
-		return cmp64(x.r.Since, y.r.Since)
+		return cmp.Or(slices.Index(cardOrder, x.is())-slices.Index(cardOrder, y.is()), cmp.Compare(x.r.Since, y.r.Since))
 	})
-	var c LiveCard
-	lost, failed, unknown, quiet := 0, 0, 0, 0
-	var full, short []string
+	c := LiveCard{Known: true, Mood: livecard.Ended}
+	n := map[livecard.State]int{}
+	quiet := 0
+	var full, short, places []string
 	for i, f := range list {
-		switch rank(f) {
-		case 0:
+		is := f.is()
+		n[is]++
+		if i == 0 {
+			c.Mood = is
+		}
+		switch {
+		case is == livecard.Needs:
 			c.Needs++
-		case 1:
+		case f.r.State == dc.AgentWorking:
 			c.Working++
-			if f.stale {
-				lost++
-			}
 			if at := f.r.Agent.QuietSince; at != 0 {
 				quiet++
 				c.Quiet = max(c.Quiet, at)
 			}
 		default:
 			c.Ended++
-			if f.r.State == dc.AgentErrored {
-				failed++
-			}
-			if f.r.State == dc.AgentUnknown {
-				unknown++
-			}
+		}
+		if !slices.Contains(places, f.r.Machine) {
+			places = append(places, f.r.Machine)
+		}
+		if i < livecard.MostAgents {
+			a, known := f.agent(facts, loc)
+			c.Agents, c.Known = append(c.Agents, a), c.Known && known
+		} else {
+			c.More++
 		}
 		if i < lines {
 			state := f.state(loc)
@@ -151,41 +167,214 @@ func LiveCardOf(ms []Machine, keys []AgentKey, lines int, loc *time.Location) Li
 		c.Quiet = 0
 	}
 	c.Body, c.Short = strings.Join(full, "\n"), strings.Join(short, "\n")
-	switch {
-	case c.Needs > 0:
-		c.Chip, c.Mood = "Asks", "needs"
-	case c.Working > 0 && c.Working == lost:
-		c.Chip, c.Mood = "Offline", "lost"
-	case c.Working > 0:
-		c.Chip, c.Mood = "At work", "works"
-		switch {
-		case c.Quiet != 0:
-			c.Chip = "Quiet"
-		case c.Working > 1:
-			c.Chip = itoa(c.Working) + " work"
-		}
-	case failed > 0:
-		c.Chip, c.Mood = "Stopped", "stopped"
-	case unknown > 0:
-		c.Chip, c.Mood = "Quiet", "lost"
-	default:
-		c.Chip, c.Mood = "Done", "ended"
+	c.Chip = chips[c.Mood]
+	if c.Quiet != 0 && c.Mood == livecard.Works || c.Mood == livecard.Lost && c.Working == 0 {
+		c.Chip = "Quiet"
+	}
+	if len(list) == 0 {
+		return c
 	}
 	if len(list) == 1 {
 		c.one(list[0], loc)
 		return c
 	}
-	c.Title = c.counts(lost, unknown)
+	c.first = &LiveCard{}
+	c.first.one(list[0], loc)
+	c.Title, c.Side = heads(n, len(list), places)
 	if c.Needs == 1 {
 		c.Open = list[0].key()
 	}
 	return c
 }
 
+var cardOrder = []livecard.State{livecard.Needs, livecard.Works, livecard.Lost, livecard.Stopped, livecard.Ended}
+
+var chips = map[livecard.State]string{livecard.Needs: "Asks", livecard.Works: "At work", livecard.Lost: "Offline", livecard.Stopped: "Stopped", livecard.Ended: "Done"}
+
+var restWords = map[livecard.State]string{livecard.Needs: "asking", livecard.Works: "at work", livecard.Lost: "without news", livecard.Stopped: "stopped", livecard.Ended: "done"}
+
+// heads are the two texts over a list of all agents: what needs the person, and
+// the rest beside it. When nobody asks, the machines are beside it.
+func heads(n map[livecard.State]int, all int, places []string) (title, side string) {
+	count := func(order ...livecard.State) string {
+		var parts []string
+		for _, s := range order {
+			switch n[s] {
+			case 0:
+			case all:
+				return itoa(all) + " agents " + restWords[s]
+			default:
+				parts = append(parts, itoa(n[s])+" "+restWords[s])
+			}
+		}
+		return strings.Join(parts, ", ")
+	}
+	where := strings.Join(places, ", ")
+	switch asks := n[livecard.Needs]; {
+	case asks == all:
+		return itoa(asks) + " need you", where
+	case asks > 0:
+		return plural(asks, "needs you", "need you"), count(livecard.Works, livecard.Lost, livecard.Stopped, livecard.Ended)
+	}
+	return count(livecard.Stopped, livecard.Ended, livecard.Works, livecard.Lost), where
+}
+
+func (f followed) is() livecard.State {
+	switch {
+	case f.needs():
+		return livecard.Needs
+	case f.r.State == dc.AgentWorking && !f.stale:
+		return livecard.Works
+	case f.r.State == dc.AgentWorking, f.r.State == dc.AgentUnknown:
+		return livecard.Lost
+	case f.r.State == dc.AgentErrored:
+		return livecard.Stopped
+	}
+	return livecard.Ended
+}
+
+func (f followed) agent(facts CardFacts, loc *time.Location) (a livecard.Agent, known bool) {
+	w := Work{Known: true}
+	if facts.Work != nil {
+		w = facts.Work(f.key())
+	}
+	a = livecard.Agent{Name: f.r.Name(), Where: onWord(f.r.Session(), f.r.Machine), State: f.is(), Since: f.r.Since / int64(time.Millisecond),
+		Step: stepOf(f, w), Plan: w.Plan, Changes: w.Changes, Say: w.Say}
+	if at := f.r.Agent.QuietSince; at != 0 && a.State == livecard.Works {
+		a.Step = &livecard.Step{Kind: livecard.Other, Text: quietWords(at, loc)}
+	}
+	if (a.State == livecard.Ended || a.State == livecard.Stopped) && w.Start > 0 && a.Since > w.Start {
+		a.Took = a.Since - w.Start
+	}
+	if a.State == livecard.Lost {
+		a.Since = 0
+	}
+	if facts.Ask != nil {
+		a.Ask = facts.Ask(f.r)
+	}
+	if f.stale && a.Ask != nil {
+		a.Ask.May = nil
+	}
+	return a, w.Known
+}
+
+// Card is c in a look, for a system that lets the lock screen show what rule
+// says.
+func (c LiveCard) Card(look livecard.Look, rule LockRule, grey bool) livecard.Card {
+	full := rule.Show == LockFull
+	if c.first != nil && look != livecard.List {
+		others := c.others()
+		c.Title, c.Since, c.Side = c.first.Title, c.first.Since, others
+		c.Body, c.Short = c.first.words(look, c.Agents[0])+"\n"+others, c.first.shortWords(c.Agents[0])+"\n"+others
+	} else if len(c.Agents) == 1 && c.More == 0 {
+		c.Body, c.Short = c.words(look, c.Agents[0]), c.shortWords(c.Agents[0])
+	}
+	if look == livecard.List && c.Needs == 1 && len(c.Agents) > 1 && c.Agents[0].Ask != nil {
+		a := c.Agents[0]
+		_, rest, _ := strings.Cut(c.Body, "\n")
+		c.Body = a.Name + ": " + cmp.Or(a.Ask.Note, a.Ask.Command, a.Ask.Words) + "\n" + rest
+	}
+	out := livecard.Card{Look: look, Agents: c.Agents, More: c.More, Full: full, Grey: grey, Hidden: rule.Show == LockNothing,
+		Title: c.Title, Side: c.Side, Body: c.Body, Short: c.Short, Chip: c.chip(look, full), Mood: c.Mood, Since: c.Since / int64(time.Millisecond)}
+	if full {
+		out.Short = c.Body
+	}
+	return out.Fit()
+}
+
+// words is the text about one agent, for a system that draws no look: what it
+// asks, says or does first, then the facts.
+func (c LiveCard) words(look livecard.Look, a livecard.Agent) string {
+	var out []string
+	add := func(s string) {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	over := a.State == livecard.Ended || a.State == livecard.Stopped
+	switch {
+	case a.Ask != nil:
+		add(a.Ask.Words)
+		if a.Ask.Shell && a.Ask.Command != "" {
+			add("$ " + a.Ask.Command)
+		} else {
+			add(a.Ask.Command)
+		}
+		add(a.Ask.Note)
+	case over || look == livecard.Tilly:
+		add(a.Say)
+	}
+	if a.Ask == nil || a.State == livecard.Works {
+		step := c.step
+		if a.Step != nil && a.Step.Word != "" {
+			step = strings.TrimSpace(a.Step.Word + " " + a.Step.Text)
+		}
+		if !over {
+			add(step)
+		}
+		if p := a.Plan; p != nil && look != livecard.Tilly {
+			add(planWords(p, over))
+		}
+		if d := a.Changes; d != nil {
+			add(plural(d.Files, "file", "files") + ", +" + itoa(d.Added) + " −" + itoa(d.Removed))
+		}
+	}
+	add(c.tail)
+	return strings.Join(out, "\n")
+}
+
+func (c LiveCard) shortWords(a livecard.Agent) string {
+	if a.Ask == nil || a.Ask.Short == "" || a.State != livecard.Needs {
+		return c.tail
+	}
+	return strings.ToUpper(a.Ask.Short[:1]) + a.Ask.Short[1:] + "\n" + c.tail
+}
+
+func planWords(p *livecard.Plan, over bool) string {
+	if p.At == 0 || over {
+		return itoa(p.Done) + " of " + itoa(p.Total) + " steps done"
+	}
+	out := "Step " + itoa(p.At) + " of " + itoa(p.Total)
+	if p.Now != "" {
+		out += ", " + p.Now
+	}
+	return out
+}
+
+func (c LiveCard) others() string {
+	n := len(c.Agents) + c.More - 1
+	if n == c.Working && c.Mood != livecard.Works || n == c.Working-1 && c.Mood == livecard.Works {
+		return itoa(n) + " more at work"
+	}
+	return "And " + itoa(n) + " more"
+}
+
+const chipName = 10
+
+func (c LiveCard) chip(look livecard.Look, full bool) string {
+	n := len(c.Agents) + c.More
+	switch {
+	case n == 0:
+	case look == livecard.List && c.Mood == livecard.Needs && n > 1:
+		return plural(c.Needs, "asks", "ask")
+	case look == livecard.List && c.Mood == livecard.Works && n > 1:
+		return itoa(c.Working)
+	case c.Mood != livecard.Works || c.Chip != chips[livecard.Works]:
+	case look == livecard.Task && c.Agents[0].Plan != nil:
+		p := c.Agents[0].Plan
+		return itoa(max(p.At, p.Done)) + "/" + itoa(p.Total)
+	case look == livecard.Tilly && full && c.Agents[0].Step != nil:
+		if s := c.Agents[0].Step; s.Kind == livecard.Edit && s.Text != "" && len(s.Text) <= chipName {
+			return s.Text
+		}
+	}
+	return c.Chip
+}
+
 func (c *LiveCard) one(f followed, loc *time.Location) {
 	name := f.r.Name()
 	where := onWord(f.r.Session(), f.r.Machine)
-	c.Open, c.Body, c.Short = f.key(), where, where
+	c.Open, c.step, c.tail = f.key(), f.step(), where
 	switch {
 	case f.needs():
 		c.Title = name + " needs you"
@@ -200,50 +389,20 @@ func (c *LiveCard) one(f followed, loc *time.Location) {
 	default:
 		c.Title = name + " finished"
 	}
-	if step := f.step(); step != "" {
-		c.Body = step + "\n" + where
-	}
 	if at := f.r.Agent.QuietSince; at != 0 && !f.needs() && !f.stale {
-		words := quietWords(at, loc)
-		c.Body, c.Short = c.Body+"\n"+words, c.Short+"\n"+words
+		c.tail += "\n" + quietWords(at, loc)
 	}
 	if f.stale && (f.needs() || f.r.State == dc.AgentWorking) {
-		lost := f.r.Machine + " is not connected. This is what it said last."
-		c.Body, c.Short = c.Body+"\n"+lost, c.Short+"\n"+lost
+		c.tail += "\n" + f.r.Machine + " is not connected. This is what it said last."
+	}
+	c.Body, c.Short = c.tail, c.tail
+	if c.step != "" {
+		c.Body = c.step + "\n" + c.tail
 	}
 }
 
 func quietWords(at int64, loc *time.Location) string {
 	return "Quiet since " + time.Unix(0, at).In(loc).Format("15:04")
-}
-
-func (c *LiveCard) counts(lost, unknown int) string {
-	var parts []string
-	say := func(n int, one, many string) {
-		if n == 0 {
-			return
-		}
-		words := itoa(n) + " " + many
-		if n == 1 {
-			words = "1 " + one
-		}
-		if len(parts) == 0 {
-			noun := " agents "
-			if n == 1 {
-				noun = " agent "
-			}
-			words = strings.Replace(words, " ", noun, 1)
-		}
-		parts = append(parts, words)
-	}
-	say(c.Needs, "needs you", "need you")
-	say(c.Working-lost, "is at work", "are at work")
-	say(lost, "was at work", "were at work")
-	if len(parts) == 0 {
-		say(c.Ended-unknown, "stopped", "stopped")
-		say(unknown, "is quiet", "are quiet")
-	}
-	return strings.Join(parts, ", ")
 }
 
 func (f followed) key() AgentKey {
