@@ -13,13 +13,17 @@ import (
 )
 
 // hardDevices are the sizes that break a layout first: a small phone, a phone on
-// its side and an upright tablet.
+// its side, an upright tablet and a half-folded phone.
 var hardDevices = []device{
 	{"small", 360, 740, ui.Insets{Top: 24, Bottom: 16}},
 	{"mini", 360, 640, ui.Insets{Top: 24, Bottom: 16}},
 	{"land", 874, 402, ui.Insets{Left: 62, Right: 62, Bottom: 21}},
 	{"tall", 834, 1194, ui.Insets{Top: 32, Bottom: 20}},
+	{halfFolded, 701, 841, ui.Insets{Top: 24, Bottom: 20}},
 }
+
+// halfFolded is a device that stands like a laptop, with the fold across.
+const halfFolded = "folded"
 
 // hardShots are the states that people forget: long names, many agents, no agent,
 // no answer from any machine. Add the hard cases of your screen here.

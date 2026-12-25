@@ -693,6 +693,9 @@ func draw(path string, d device, sh shot, dark bool) error {
 	if sh.hooks != nil {
 		sh.hooks(&h)
 	}
+	if d.name == halfFolded {
+		b.Fold = phone.Fold{Posture: appui.Tabletop, Hinge: appui.Rect{Y: d.h / 2, W: d.w}, Separating: true}
+	}
 	a := phone.New(b, h, phone.Settings{Notifications: true, FitPanes: true, NotifyAsked: sh.asked, KeyBar: sh.keys})
 	a.Now = func() time.Time { return phonetest.Now }
 	store.Moved = a.FilesChanged
