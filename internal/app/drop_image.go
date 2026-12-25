@@ -12,8 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
-// A path can come from any pasted text. Only send a snapshot of the file
-// we checked, never the path for the daemon to reopen.
 func temporaryPicture(path string, before os.FileInfo) []byte {
 	if !before.Mode().IsRegular() || before.Size() <= 0 || before.Size() > session.PasteImageMaxBytes || !singleOwnedFile(before) {
 		return nil
