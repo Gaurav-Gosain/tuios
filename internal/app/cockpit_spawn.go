@@ -152,7 +152,9 @@ type spawnStartedMsg struct {
 func (m *OS) CockpitSpawnOpen() bool { return m.ShowInbox && m.Inbox.ck.spawn != nil }
 
 // CockpitNewAgent is n and the New agent button: it opens the spawn sheet,
-// with the draft of the last sheet when one was kept.
+// with the draft of the last sheet when one was kept. The draft of a sheet
+// that still starts its agents stays put: the result clears it, and a start
+// that fails gives it back.
 func (m *OS) CockpitNewAgent() tea.Cmd {
 	ck := &m.Inbox.ck
 	if ck.spawn != nil {
@@ -163,7 +165,11 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 		m.InboxReplyCancel()
 	}
 	s := ck.spawnDraft
-	ck.spawnDraft = nil
+	if s != nil && s.starting {
+		s = nil
+	} else {
+		ck.spawnDraft = nil
+	}
 	if s == nil {
 		s = &spawnSheet{
 			task:     composer.New(composer.Options{MaxRows: m.composerRows(spawnTaskRows), Placeholder: "What should the agent do?", Images: true, ListKey: m.composerListKey, ListKeyHint: m.composerListKeyHint}),
@@ -1228,7 +1234,10 @@ func (s *spawnSheet) attemptAgent(i int) int {
 func (m *OS) spawnClose() {
 	ck := &m.Inbox.ck
 	if ck.spawn != nil {
-		ck.spawnDraft, ck.spawn = ck.spawn, nil
+		if d := ck.spawnDraft; d == nil || !d.starting || !ck.spawn.task.Empty() {
+			ck.spawnDraft = ck.spawn
+		}
+		ck.spawn = nil
 		m.cockpitTouch()
 	}
 }
