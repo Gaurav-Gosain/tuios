@@ -124,7 +124,7 @@ func shots() []shot {
 		}
 	}
 	more := func(tt *ui.Tester) {
-		tt.Scroll(ui.Point{X: 200, Y: 500}, 0, 2000)
+		tt.Scroll(ui.Point{X: 200, Y: 300}, 0, 2000)
 		settle(tt)
 	}
 	reach := func(names ...string) func(*ui.Tester) {
@@ -132,7 +132,7 @@ func shots() []shot {
 			for _, name := range names {
 				err := tt.Click(name)
 				for i := 0; err != nil && i < 12; i++ {
-					tt.Scroll(ui.Point{X: 200, Y: 500}, 0, 160)
+					tt.Scroll(ui.Point{X: 200, Y: 300}, 0, 160)
 					settle(tt)
 					err = tt.Click(name)
 				}
@@ -211,8 +211,9 @@ func shots() []shot {
 	lost := func(b *phonetest.Backend) { b.PaneErr, b.PaneWaiting = phone.Offline, 12 }
 	files := func(names ...string) func(*ui.Tester) {
 		return func(tt *ui.Tester) {
-			more(tt)
-			for _, n := range append([]string{"Files"}, names...) {
+			reach("Files")(tt)
+			settle(tt)
+			for _, n := range names {
 				click(n)(tt)
 				settle(tt)
 			}
@@ -256,11 +257,7 @@ func shots() []shot {
 					row = i.Name
 				}
 			}
-			if tt.Click(row) != nil {
-				tt.Scroll(ui.Point{X: 180, Y: 300}, 0, 760)
-				settle(tt)
-				click(row)(tt)
-			}
+			reach(row)(tt)
 			settle(tt)
 			for _, n := range then {
 				if _, ok := tt.AccessNamed(n); ok {
@@ -415,7 +412,7 @@ func shots() []shot {
 		{name: "more-many", prep: hosts(12, true), act: steps("More")},
 		{name: "new-path", prep: starts, act: func(tt *ui.Tester) {
 			steps("New", "Another folder")(tt)
-			_ = tt.Focus("Find a folder or type a path")
+			_ = tt.Focus("Find a folder or a path")
 			tt.Type("~/work/shop")
 		}},
 		{name: "new-started", prep: starts, act: write("New", "What do you need done?", "Limit the login route to 5 tries a minute.", "Work on a copy", "Start")},

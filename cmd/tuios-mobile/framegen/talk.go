@@ -180,6 +180,20 @@ func held(text string) func(*ui.Tester) {
 	}
 }
 
+// heldTab holds a finger on the first tab of a pane.
+func heldTab(tt *ui.Tester) {
+	for _, n := range tt.AccessAll() {
+		if n.Role == ui.RoleTab && n.Bounds.Y > 60 && n.Bounds.Y < 200 {
+			p := ui.Point{X: n.Bounds.X + 40, Y: n.Bounds.Y + n.Bounds.H/2}
+			tt.FingerDown(p)
+			tt.Advance(900 * time.Millisecond)
+			tt.FingerUp(p)
+			return
+		}
+	}
+	log.Print("no tab shows")
+}
+
 // startsWith touches the first part whose name starts with name.
 func startsWith(name string) func(*ui.Tester) {
 	return func(tt *ui.Tester) {

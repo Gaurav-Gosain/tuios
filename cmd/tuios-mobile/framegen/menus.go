@@ -32,7 +32,6 @@ func menuShots() []shot {
 			a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh", Harness: "claude-code"}, false)
 		}
 	}
-	late := func(b *phonetest.Backend) { b.PaneLate = 4 }
 	lost := func(b *phonetest.Backend) { b.PaneErr, b.PaneWaiting = phone.Offline, 12 }
 	question := func(a *phone.App, b *phonetest.Backend) {
 		it := dc.AttentionItem{ID: "a1", Kind: dc.AttentionApproval, Session: "web", Window: "w1", Harness: "claude-code", Name: "auth-refresh", Summary: "approve Bash: go vet ./...", RequestID: "r1", Options: []string{"once", "always", "deny"}, Since: phonetest.Ago(0)}
@@ -68,11 +67,10 @@ func menuShots() []shot {
 		{name: "hold-project", prep: on(phone.TabProjects), act: loaded(wait, held("web"))},
 		{name: "hold-new", kept: last, act: loaded(wait, held("New"))},
 		{name: "hold-tab", prep: pane(), act: loaded(wait, held("shell"))},
-		{name: "hold-tab-agent", prep: pane(), act: loaded(wait, held("auth-refresh"))},
+		{name: "hold-tab-agent", prep: pane(), act: loaded(wait, heldTab)},
 		{name: "hold-space", prep: pane(many), act: loaded(wait, held("Workspace 1"))},
 		{name: "ask-more", prep: question, act: loaded(wait, click("More for auth-refresh"))},
-		{name: "ask-more-answers", prep: question, act: loaded(wait, click("More answers"))},
-		{name: "pane-unsent-menu", prep: pane(late), act: loaded(wait, click("Some of your typing possibly did not reach the pane."))},
+		{name: "ask-more-answers", act: loaded(wait, click("More answers"))},
 		{name: "pane-works", keys: phone.KeyBarAlways, prep: pane(works), act: loaded(wait)},
 		{name: "pane-works-keys", keys: phone.KeyBarAlways, prep: pane(works), act: loaded(wait, turned)},
 		{name: "pane-works-menu", prep: pane(works), act: loaded(wait, paneMenu)},
