@@ -7,6 +7,10 @@ inputs:
   cache-id:
     description: The job kind. Compatible jobs share the native build cache.
     required: true
+outputs:
+  build-hit:
+    description: The build cache matches this Go version and week.
+    value: ${{ steps.build.outputs.cache-hit }}
 runs:
   using: composite
   steps:

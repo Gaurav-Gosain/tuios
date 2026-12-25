@@ -158,6 +158,17 @@ for k in "${!splitpkgs[@]}"; do
 	diff -u "$work/names$k" "$work/plan"
 done
 
+# Record per-lane wall time without enabling verbose test output. Waiting
+# for the children in launch order would overstate the later durations.
+run_binary() {
+	local rc=0 start=$SECONDS
+	(cd "${dirs[k]}" && exec "$work/$k.test" "${args[@]}" -test.run "$run") || rc=$?
+	if [[ -n $profile ]]; then
+		echo "CI lane $profile $pkg $i $((SECONDS - start)) seconds"
+	fi
+	return "$rc"
+}
+
 procs=()
 n=0
 for k in "${!splitpkgs[@]}"; do
@@ -171,7 +182,7 @@ for k in "${!splitpkgs[@]}"; do
 		n=$((n + 1))
 		run="^($(paste -sd'|' "$lane"))\$"
 		if $binary; then
-			(cd "${dirs[k]}" && exec "$work/$k.test" "${args[@]}" -test.run "$run") >"$work/out$n" 2>&1 &
+			run_binary >"$work/out$n" 2>&1 &
 		else
 			go test "${flags[@]}" -run "$run" "$pkg" >"$work/out$n" 2>&1 &
 		fi

@@ -16,7 +16,7 @@ export LOG="$RUNNER_TEMP/ghostty.log"
 case $1 in
 app | session)
 	export ONLY=split
-	if [[ $1 == session ]]; then export LANES=6; fi
+	if [[ $1 == session ]]; then export LANES=8; fi
 	SPLIT="./internal/$1"
 	;;
 rest) export ONLY=rest ;;
