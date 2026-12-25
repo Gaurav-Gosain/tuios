@@ -178,8 +178,10 @@ func (c Card) Faults(tt *ui.Tester, step func(name string)) []string {
 		n, ok := named(tt, name)
 		return ok && n.Bounds.H >= 43.5 && n.Bounds.Y+n.Bounds.H <= c.H
 	}
+	was := shownLines{}
 	look := func(read bool) bool {
-		out = append(out, c.unseen(tt, read)...)
+		was.add(tt, c.Risk)
+		out = append(out, c.unseen(tt, read, was)...)
 		return in("Allow once")
 	}
 	seen := func(name string) {
@@ -217,10 +219,10 @@ func (c Card) Faults(tt *ui.Tester, step func(name string)) []string {
 			break
 		}
 		if in("Read more") {
-			was := c.places(tt)
+			before := c.places(tt)
 			read = true
 			touch(tt, "Read more")
-			if in("Read more") && slices.Equal(was, c.places(tt)) {
+			if in("Read more") && slices.Equal(before, c.places(tt)) {
 				out = append(out, "Read more does not move")
 			}
 		} else {
@@ -282,7 +284,35 @@ func (c Card) places(tt *ui.Tester) []ui.Rect {
 	return out
 }
 
-func (c Card) unseen(tt *ui.Tester, read bool) (out []string) {
+// shownLines are the points of each line about the risk that were on the screen.
+type shownLines map[string][]bool
+
+func (w shownLines) add(tt *ui.Tester, rules []string) {
+	for _, rule := range rules {
+		n, ok := named(tt, riskLine(rule))
+		if !ok || n.Bounds.H == 0 {
+			continue
+		}
+		if w[rule] == nil {
+			w[rule] = make([]bool, int(n.UnclippedBounds.H))
+		}
+		from := int(n.Bounds.Y - n.UnclippedBounds.Y + 0.5)
+		for i := max(0, from); i < min(len(w[rule]), from+int(n.Bounds.H+0.5)); i++ {
+			w[rule][i] = true
+		}
+	}
+}
+
+// all reports whether each point of the line was on the screen.
+func (w shownLines) all(rule string) bool {
+	return len(w[rule]) > 0 && !slices.Contains(w[rule], false)
+}
+
+// scrollsRisk reports whether the text is so large, or the screen so low, that the
+// lines about the risk can scroll with the command.
+func (c Card) scrollsRisk() bool { return c.Text >= 1.8 || c.H < 600 }
+
+func (c Card) unseen(tt *ui.Tester, read bool, was shownLines) (out []string) {
 	allow, ok := named(tt, "Allow once")
 	if !ok || allow.Bounds.H == 0 {
 		return nil
@@ -308,7 +338,9 @@ func (c Card) unseen(tt *ui.Tester, read bool) (out []string) {
 		within("the command", c.Command)
 	}
 	for _, rule := range c.Risk {
-		within("a line about the risk", riskLine(rule))
+		if !c.scrollsRisk() || !was.all(rule) {
+			within("a line about the risk", riskLine(rule))
+		}
 	}
 	if allow.Bounds.Y+allow.Bounds.H > c.H {
 		out = append(out, fmt.Sprintf("Allow once is under the edge at %v", allow.Bounds))

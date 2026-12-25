@@ -76,7 +76,7 @@ func (a *App) itemPage(to Route) {
 	near := a.steady(q.writes.Get, func() bool { return tiny() || !q.long() && (a.wide() || isChoice(q.row().Item)) })
 	nearTail := a.steady(q.writes.Get, func() bool { return short() || a.wide() && near() })
 	roomy := func() bool { return near() || !a.keyboardUp() || !short() }
-	list, title, risk := ui.NewSignal(float32(0)), ui.NewSignal(float32(0)), ui.NewSignal(float32(0))
+	list, title, risk := ui.NewSignal(ui.Size{}), ui.NewSignal(float32(0)), ui.NewSignal(float32(0))
 	words, crowded := textSize(font.Command), ui.NewSignal(false)
 	least := func() float32 { return title.Get() + 40 + leastLines*words()*font.Command.Line/font.Command.Size }
 	harms := func() bool {
@@ -86,14 +86,14 @@ func (a *App) itemPage(to Route) {
 	}
 	ui.Watch(func() bool {
 		switch {
-		case q.writes.Get() || a.keyboardUp() || list.Get() == 0:
+		case q.writes.Get() || a.keyboardUp() || list.Get().Width == 0:
 			return crowded.Get()
 		case near() || !harms() || risk.Get() == 0:
 			return false
 		case crowded.Get():
-			return list.Get()-risk.Get()-12 < least()
+			return list.Get().Height-risk.Get()-12 < least()
 		}
-		return list.Get() < least()
+		return list.Get().Height < least()
 	}, func(v, _ bool) { crowded.Set(v) })
 	risks := func() { tallOf(column().Children(q.risks), risk) }
 	ui.Watch(func() string {
@@ -149,7 +149,7 @@ func (a *App) itemPage(to Route) {
 			})
 		})
 	}).Style(s.Grow(1), s.Basis(0))
-	tallOf(page, list)
+	ui.Watch(page.Size().Get, func(v, _ ui.Size) { list.Set(v) })
 	foot := column(s.NoShrink(true), s.Align(s.Center))
 	foot.Children(func() {
 		ui.Show(func() bool { return !near() || !nearTail() }, func() {
