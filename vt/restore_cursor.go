@@ -33,12 +33,13 @@ func (e *Emulator) RestoreProtectedCells(main bool, runs []CellRun) {
 
 // LastPrinted is the cluster REP repeats.
 func (e *Emulator) LastPrinted() string {
-	return e.lastCluster
+	return e.lastPrintedCluster()
 }
 
 // RestoreLastPrinted puts back the cluster REP repeats. Its width is not
 // needed: REP prints the cluster again, which measures it.
 func (e *Emulator) RestoreLastPrinted(cluster string) {
+	e.lastRune = 0
 	e.lastCluster = cluster
 	e.lastClusterWidth = 0
 }

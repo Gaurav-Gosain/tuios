@@ -105,6 +105,7 @@ func (e *Emulator) fullReset() {
 	e.parkedX = -1
 	e.grapheme = e.grapheme[:0]
 	e.openGrapheme = openGrapheme{}
+	e.lastRune = 0
 	e.lastCluster, e.lastClusterWidth = "", 0
 	e.lastState = parser.GroundState
 

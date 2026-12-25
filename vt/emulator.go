@@ -68,6 +68,7 @@ type Emulator struct {
 	kkpUnavailable        atomic.Bool
 
 	lastCluster                 string
+	lastRune                    rune
 	lastClusterWidth            int
 	grapheme                    []byte
 	rgbCache                    *[256]rgbSlot
@@ -1353,7 +1354,10 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 	}
 
 	for i := 0; i < len(p); i++ {
-		if b := p[i]; b >= ansi.SP && b < ansi.DEL && e.parser.State() == parser.GroundState && len(e.grapheme) == 0 {
+		if b := p[i]; b >= ansi.SP && b < ansi.DEL && e.parser.state == parser.GroundState {
+			if len(e.grapheme) > 0 {
+				e.flushGrapheme()
+			}
 			j := i + 1
 			for j < len(p) && p[j] >= ansi.SP && p[j] < ansi.DEL {
 				j++
@@ -1363,7 +1367,7 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 			i = j - 1
 			continue
 		}
-		if b := p[i]; (b == ansi.LF || b == ansi.CR) && e.parser.State() == parser.GroundState &&
+		if b := p[i]; (b == ansi.LF || b == ansi.CR) && e.parser.state == parser.GroundState &&
 			len(e.grapheme) == 0 && len(e.ccHandlers[b]) == 1 {
 			e.parser.cmd = int(b)
 			e.flushGrapheme()
@@ -1374,6 +1378,27 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 			}
 			e.lastState = parser.GroundState
 			continue
+		}
+		if b := p[i]; b >= 0xc2 && b <= 0xf4 && e.parser.state == parser.GroundState {
+			if len(e.grapheme) == 0 {
+				if k := e.printUTF8Run(p[i:]); k > 0 {
+					e.lastState = parser.GroundState
+					i += k - 1
+					continue
+				}
+			}
+			if utf8.FullRune(p[i:]) {
+				r, sz := utf8.DecodeRune(p[i:])
+				if r != utf8.RuneError || sz > 1 {
+					e.handlePrint(r)
+					if len(e.grapheme) > 0 && i+sz == len(p) {
+						e.flushGraphemeAtWriteEnd()
+					}
+					e.lastState = parser.GroundState
+					i += sz - 1
+					continue
+				}
+			}
 		}
 		if st := e.parser.State(); (st == parser.ApcStringState || st == parser.DcsStringState) &&
 			isStringPayload(p[i]) && len(e.grapheme) == 0 && !e.parser.dcsLeadEsc {

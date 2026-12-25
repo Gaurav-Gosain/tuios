@@ -108,13 +108,13 @@ func (e *Emulator) carriageReturn() {
 }
 
 func (e *Emulator) repeatPreviousCharacter(n int) {
-	if e.lastCluster == "" {
+	cluster := e.lastPrintedCluster()
+	if cluster == "" {
 		return
 	}
 	if maxN := e.Width() * e.Height(); maxN > 0 && n > maxN {
 		n = maxN
 	}
-	cluster := e.lastCluster
 	for range n {
 		for _, r := range cluster {
 			e.handlePrint(r)

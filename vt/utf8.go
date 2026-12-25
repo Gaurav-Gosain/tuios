@@ -32,37 +32,240 @@ func init() {
 
 type openGrapheme struct {
 	active      bool
+	noJoin      bool
 	x, y        int
 	width       int
 	left, right int
 	base        string
-	baseASCII   byte
+	baseRune    rune
 }
 
 func (o *openGrapheme) baseCluster() string {
-	if o.baseASCII != 0 {
-		return asciiStr[o.baseASCII]
+	if o.baseRune != 0 {
+		if o.baseRune < utf8.RuneSelf {
+			return asciiStr[o.baseRune]
+		}
+		if o.baseRune >= symbolFirst && o.baseRune < symbolEnd {
+			i := int(o.baseRune-symbolFirst) * 3
+			return symbolStr[i : i+3]
+		}
+		return string(o.baseRune)
 	}
 	return o.base
 }
 
 func (o *openGrapheme) arm(x, y, width, left, right int, ascii byte, base string) {
 	o.active = true
+	o.noJoin = ascii != 0
 	o.x, o.y = x, y
 	o.width = width
 	o.left, o.right = left, right
-	o.baseASCII = ascii
+	o.baseRune = rune(ascii)
 	if o.base != "" || base != "" {
 		o.base = base
 	}
 }
 
-func (o *openGrapheme) disarm() {
-	o.active = false
-	o.baseASCII = 0
+func (o *openGrapheme) armRune(x, y, width, left, right int, r rune, noJoin bool) {
+	o.active = true
+	o.noJoin = noJoin
+	o.x, o.y = x, y
+	o.width = width
+	o.left, o.right = left, right
+	o.baseRune = r
 	if o.base != "" {
 		o.base = ""
 	}
+}
+
+func (o *openGrapheme) disarm() {
+	o.active = false
+	o.noJoin = false
+	o.baseRune = 0
+	if o.base != "" {
+		o.base = ""
+	}
+}
+
+func (e *Emulator) lastPrintedCluster() string {
+	if e.lastRune != 0 {
+		if e.lastRune < utf8.RuneSelf {
+			return asciiStr[e.lastRune]
+		}
+		if e.lastRune >= symbolFirst && e.lastRune < symbolEnd {
+			i := int(e.lastRune-symbolFirst) * 3
+			return symbolStr[i : i+3]
+		}
+		return string(e.lastRune)
+	}
+	return e.lastCluster
+}
+
+func fastStandaloneWidth(r rune) int {
+	switch {
+	case r >= 0x4E00 && r <= 0x9FFF:
+		return 2
+	case r >= 0xAC00 && r <= 0xD7A3:
+		return 2
+	case r >= 0x2500 && r <= 0x259F:
+		return 1
+	case r >= 0x2800 && r <= 0x28FF:
+		return 1
+	case r >= 0x3041 && r <= 0x3096, r >= 0x30A1 && r <= 0x30FA, r == 0x30FC:
+		return 2
+	case r >= 0x00C0 && r <= 0x024F:
+		return 1
+	}
+	return 0
+}
+
+func cannotExtendPrevious(r rune) bool {
+	if fastStandaloneWidth(r) > 0 {
+		return true
+	}
+	if r >= 0x2600 && r <= 0x27BF {
+		return true
+	}
+	if r >= 0x1F300 && r <= 0x1FAFF && (r < 0x1F3FB || r > 0x1F3FF) {
+		return true
+	}
+	return false
+}
+
+func decodeFastUTF8(p []byte) (rune, int) {
+	b0 := p[0]
+	if b0 < 0xe0 {
+		if len(p) < 2 || p[1]&0xc0 != 0x80 {
+			return utf8.RuneError, 0
+		}
+		return rune(b0&0x1f)<<6 | rune(p[1]&0x3f), 2
+	}
+	if b0 < 0xf0 {
+		if len(p) < 3 || p[1]&0xc0 != 0x80 || p[2]&0xc0 != 0x80 {
+			return utf8.RuneError, 0
+		}
+		r := rune(b0&0x0f)<<12 | rune(p[1]&0x3f)<<6 | rune(p[2]&0x3f)
+		if r < 0x800 || (r >= 0xd800 && r <= 0xdfff) {
+			return utf8.RuneError, 0
+		}
+		return r, 3
+	}
+	return utf8.RuneError, 0
+}
+
+func (e *Emulator) printUTF8Run(p []byte) int {
+	if e.insertMode() || e.gsingle != 0 || e.cb.CursorPosition != nil {
+		return 0
+	}
+	if e.openGrapheme.active && !e.openGrapheme.noJoin {
+		return 0
+	}
+	g := e.scr.buf
+	if g.width < 2 {
+		return 0
+	}
+	styleID, ok := g.penStyleID(&e.scr.cur.Pen, &e.scr.cur.Link)
+	if !ok {
+		return 0
+	}
+	awm := e.autoWrapMode()
+	x, y := e.scr.cur.X, e.scr.cur.Y
+	left, right := e.wrapMargins(x)
+	if right-left < 2 {
+		return 0
+	}
+	off := 0
+	var lastR rune
+	var lastW, lastX, lastY int
+	for off < len(p) {
+		b0 := p[off]
+		if b0 < 0xc2 || b0 >= 0xf0 {
+			break
+		}
+		r, sz := decodeFastUTF8(p[off:])
+		if sz == 0 {
+			break
+		}
+		w := fastStandaloneWidth(r)
+		if w == 0 {
+			break
+		}
+		if w == 2 && x+2 > right {
+			if !awm || right < g.width {
+				break
+			}
+			if e.atPhantom {
+				e.noteSoftWrap(left, right)
+				e.index()
+				y = e.scr.cur.Y
+				x = left
+				right = min(right, e.scr.scroll.Max.X)
+			} else {
+				e.scr.SetCell(x, y, nil)
+				e.noteSoftWrap(left, right)
+				if g.SoftWrapped(y) {
+					g.setPadded(y)
+				}
+				e.index()
+				y = e.scr.cur.Y
+				x = left
+				right = min(right, e.scr.scroll.Max.X)
+			}
+		} else if e.atPhantom && awm {
+			e.noteSoftWrap(left, right)
+			e.index()
+			y = e.scr.cur.Y
+			x = left
+			right = min(right, e.scr.scroll.Max.X)
+		}
+		if x < 0 || x+w > g.width || y < 0 || y >= len(g.rows) {
+			break
+		}
+		gr := &g.rows[y]
+		if !gr.live {
+			g.makeLive(y)
+		}
+		row := gr.cells
+		cc := cell{r: uint32(r) ^ runeBias, style: styleID, w: uint8(w) ^ 1}
+		if row[x].w != 0 || (w == 2 && row[x+1].w != 0) {
+			e.scr.setRuneCell(x, y, cc, w)
+		} else {
+			row[x] = cc
+			if w == 2 {
+				row[x+1] = zeroWidthCell
+			}
+			gr.touch(x, x+w)
+			g.raiseExt(y, x+w)
+			g.dropTail(y)
+			if g.prot != nil {
+				g.clearProtected(y, x, x+w)
+			}
+		}
+		e.markPrinted(x, y, w)
+		lastR, lastW, lastX, lastY = r, w, x, y
+		if x+w >= right {
+			e.parkedX, e.parkedY = x, y
+			e.atPhantom = awm
+			x = right - 1
+		} else {
+			e.parkedX = -1
+			e.atPhantom = false
+			x += w
+		}
+		e.scr.cur.X, e.scr.cur.Y = x, y
+		off += sz
+	}
+	if off == 0 {
+		return 0
+	}
+	e.scr.wideCol = false
+	e.lastRune = lastR
+	e.lastCluster = ""
+	e.lastClusterWidth = lastW
+	e.lastCellX, e.lastCellY = lastX, lastY
+	e.lastCellLeft, e.lastCellRight = left, right
+	e.openGrapheme.armRune(lastX, lastY, lastW, left, right, lastR, true)
+	return off
 }
 
 func (e *Emulator) handlePrint(r rune) {
@@ -79,6 +282,9 @@ func (e *Emulator) handlePrint(r rune) {
 			e.openGrapheme.disarm()
 		}
 	} else {
+		if e.openGrapheme.active && e.openGrapheme.noJoin && cannotExtendPrevious(r) {
+			e.openGrapheme.disarm()
+		}
 		if e.openGrapheme.active && len(e.grapheme) == 0 {
 			e.grapheme = append(e.grapheme[:0], e.openGrapheme.baseCluster()...)
 		}
@@ -277,8 +483,10 @@ func (e *Emulator) extendOpenGrapheme() {
 	}
 	e.scr.SetCell(e.openGrapheme.x, e.openGrapheme.y, &cell)
 	e.markPrinted(e.openGrapheme.x, e.openGrapheme.y, width)
-	e.openGrapheme.baseASCII = 0
+	e.openGrapheme.baseRune = 0
+	e.openGrapheme.noJoin = false
 	e.openGrapheme.base = cluster
+	e.lastRune = 0
 	e.lastCluster, e.lastClusterWidth = cluster, width
 
 	if width != e.openGrapheme.width {
@@ -385,6 +593,7 @@ func (e *Emulator) printASCIIRun(run []byte) {
 		e.markPrinted(x, y, n)
 
 		last := run[n-1]
+		e.lastRune = 0
 		e.lastCluster, e.lastClusterWidth = asciiStr[last], 1
 		e.lastCellX, e.lastCellY = x+n-1, y
 		e.lastCellLeft, e.lastCellRight = left, right
@@ -523,6 +732,7 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 		right = min(right, e.scr.ScrollRegion().Max.X)
 	}
 
+	e.lastRune = 0
 	e.lastCluster, e.lastClusterWidth = content, width
 
 	if e.insertMode() {

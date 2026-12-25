@@ -88,6 +88,43 @@ func (s *screen) SetCell(x, y int, c *uv.Cell) {
 	}
 }
 
+func (s *screen) setRuneCell(x, y int, cc cell, w int) {
+	s.wideCol = false
+	pre, ok := s.buf.at(x, y)
+	wasPaired := ok && (pre.width() > 1 || pre.spacer())
+	if x == 0 && wasPaired && w == 1 {
+		if s.buf.padded(y - 1) {
+			s.buf.wrap[y-1] &^= rowPadded
+		} else if sb := s.scrollback; y == 0 && sb != nil && sb.lineFlags(sb.Len()-1)&rowPadded != 0 {
+			sb.setWrapped(sb.Len()-1, true)
+		}
+	}
+	g := s.buf
+	g.dropTail(y)
+	if !g.rows[y].live {
+		g.makeLive(y)
+	}
+	r := &g.rows[y]
+	lo, hi := lineSet(r.cells, x, cc)
+	r.touch(lo, hi)
+	if g.prot != nil {
+		g.clearProtected(y, x, x+w)
+	}
+	g.raiseExt(y, x+w)
+	for _, nx := range [2]int{x - 1, x + w} {
+		if nx < 0 {
+			continue
+		}
+		if nc, ok := g.at(nx, y); !ok || !nc.spacer() {
+			continue
+		}
+		if lead, ok := g.at(nx-1, y); nx > 0 && ok && lead.width() == 2 {
+			continue
+		}
+		g.SetCell(nx, y, nil)
+	}
+}
+
 func (s *screen) Height() int {
 	return s.buf.Height()
 }

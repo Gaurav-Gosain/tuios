@@ -481,6 +481,15 @@ func (g *grid) styleID(st *uv.Style, l *uv.Link) (uint16, bool) {
 	return id, ok
 }
 
+func (g *grid) penStyleID(st *uv.Style, l *uv.Link) (uint16, bool) {
+	id, ok := g.styleID(st, l)
+	if ok && len(g.tab.styles) <= g.styleCap {
+		return id, true
+	}
+	g.compactTables()
+	return g.styleID(st, l)
+}
+
 func (g *grid) compactTables() {
 	rows := make([][]cell, 0, len(g.rows))
 	for y := range g.rows {
