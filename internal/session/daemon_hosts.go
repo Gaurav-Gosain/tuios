@@ -155,7 +155,6 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	d.pluginsWaiting.Store(pluginsWait)
 	if byPerson {
 		d.SetLinkPolicies(cfg.Hosts)
-		d.hostsEmptied.Store(false)
 		d.ApplyHosts(HostsFromConfig(cfg))
 		d.hostsWaiting.Store(false)
 		d.noteConfigWaiting()
@@ -168,10 +167,6 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 }
 
 func (d *Daemon) noteConfigWaiting() {
-	if d.hostsEmptied.Load() {
-		d.attention.noteConfigNotice(configWaitsNotice, hostsEmptiedNote)
-		return
-	}
 	if d.configWaiting() {
 		d.attention.noteConfigNotice(configWaitsNotice, configWaitsNote)
 		return
@@ -224,17 +219,11 @@ func (d *Daemon) linkPoliciesInForce() linkPolicyTable {
 }
 
 func (d *Daemon) reloadLinkPolicies(next map[string]config.HostConfig) (waits bool) {
-	if len(next) == 0 && d.hostsGiven.Load() {
-		d.hostsEmptied.Store(true)
-		logPrintf("[FEDERATION] %s", hostsEmptiedNote)
-		return true
-	}
 	return len(d.narrowLinkPolicies(d.linkPoliciesInForce(), next)) > 0
 }
 
 func (d *Daemon) narrowLinkPolicies(cur linkPolicyTable, next map[string]config.HostConfig) (waiting map[string]bool) {
 	merged, waiting := narrowedLinkPolicies(cur, next)
-	d.hostsEmptied.Store(false)
 	d.storeLinkPolicies(merged, next)
 	if d.transfers != nil {
 		d.transfers.failRevoked()

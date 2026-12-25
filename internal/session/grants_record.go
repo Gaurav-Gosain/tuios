@@ -91,8 +91,6 @@ const (
 	configWaitsNotice   = "config.toml change waits"
 )
 
-const hostsEmptiedNote = "config.toml names no machines now, so what they may do here did not change. To apply this, run tuios config apply in a terminal outside tuios."
-
 const configWaitsNote = "Run tuios config apply in a terminal outside tuios. The change gives panes, other machines or a notification address more, or adds a command to run. So it waits for you."
 
 func (a *attentionStore) closeConfigNotice(name string) {

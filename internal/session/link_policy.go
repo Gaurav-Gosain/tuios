@@ -139,7 +139,6 @@ func (d *Daemon) storeLinkPolicies(policies, file map[string]config.HostConfig) 
 			names[strings.ToLower(k)] = h.Pair
 		}
 	}
-	d.hostsGiven.Store(len(file) > 0)
 	d.putLinkPolicies(&t, &names)
 }
 

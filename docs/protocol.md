@@ -2667,9 +2667,9 @@ come from the link. The answer of the command and the log name the panes that
 lost grants. If the person allows the link more later, those panes get nothing
 back. `set-pane-grants` gives a pane more.
 
-When `[hosts]` becomes empty in config.toml, or the file does not load, the
-links keep their policies and no pane loses grants. tuios warns, and `tuios config apply`
-applies the empty table.
+When `[hosts]` becomes empty in config.toml, each link loses at once what the
+default policy does not give. When the file does not load, the links keep their
+policies and no pane loses grants.
 
 From a pane without `admin`, `start-agent`, `new-worktree` and `fan` take
 only a repository in the folder of that pane, or the repository of its

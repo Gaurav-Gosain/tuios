@@ -305,8 +305,6 @@ type Daemon struct {
 	closedFile     fileSaver
 	cuts           cutSessions
 	linkCuts       []rightsCut
-	hostsEmptied   atomic.Bool
-	hostsGiven     atomic.Bool
 	ports          portsCache
 	portWatch      portWatch
 	usage          usageCache

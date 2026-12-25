@@ -1041,8 +1041,7 @@ func TestTheSmallerOfTheSavedAndTheRunningGrantsCounts(t *testing.T) {
 
 // TestALinkTakesOnlyWhatItLost: the person gave a pane rights that did not come
 // from its link. A narrower link takes only what the link gave and lost, and
-// the person reads which pane that was. Hosts that go from the file for a
-// moment take nothing.
+// the person reads which pane that was.
 func TestALinkTakesOnlyWhatItLost(t *testing.T) {
 	d, _, _, _, _ := rightsFixture(t)
 	all := []string{config.LinkAllowList, config.LinkAllowOpen, config.LinkAllowMail, config.LinkAllowFiles}
@@ -1055,30 +1054,9 @@ func TestALinkTakesOnlyWhatItLost(t *testing.T) {
 	setGrantsAsPerson(t, d, id, "read", "write", "task", "mail", "files")
 	kid := opens(t, d, id, "far")
 	_ = d.takeLinkCuts()
-	none := NewDaemon(&DaemonConfig{})
-	none.SetLinkPolicies(nil)
-	for i := range 3 {
-		if none.reloadLinkPolicies(nil); none.hostsEmptied.Load() {
-			t.Fatalf("reload %d: tuios says that hosts are gone, and there were none", i)
-		}
-	}
-	none.SetLinkPolicies(map[string]config.HostConfig{"*": {Allow: all}})
-	if none.reloadLinkPolicies(nil); !none.hostsEmptied.Load() {
-		t.Error("the policy for all machines went from the file, and tuios does not say it")
-	}
-	if !d.reloadLinkPolicies(nil) || !d.hostsEmptied.Load() {
-		t.Error("tuios does not say that the hosts are gone from the file")
-	}
-	if shown := attentionText(hostsEmptiedNote, attentionMaxSummary); shown != hostsEmptiedNote {
-		t.Errorf("the Inbox cuts the note at %q", shown)
-	}
-	wantHeld(t, d, "the hosts were gone for a moment", id, GrantRead|GrantWrite|GrantTask|GrantMail|GrantFiles)
 	d.reloadLinkPolicies(hub(all[:3]...))
 	wantHeld(t, d, "the link lost files", id, GrantRead|GrantWrite|GrantTask|GrantMail)
 	wantHeld(t, d, "the child of that pane", kid, GrantRead|GrantWrite|GrantTask|GrantMail)
-	if d.hostsEmptied.Load() {
-		t.Error("the hosts are back, and tuios still says that they are gone")
-	}
 	line := d.takeLinkCuts()
 	for _, want := range []string{"2 panes", shortWindowID(id) + " in far (files)", shortWindowID(kid) + " in far (files)"} {
 		if !strings.Contains(line, want) {
@@ -1088,4 +1066,28 @@ func TestALinkTakesOnlyWhatItLost(t *testing.T) {
 	setGrantsAsPerson(t, d, id, "admin")
 	d.reloadLinkPolicies(hub(all[:2]...))
 	wantHeld(t, d, "the person gave admin, and the link lost mail", id, GrantRead|GrantWrite|GrantTask|GrantFan|GrantFiles)
+}
+
+// TestAConfigWithNoMachinesTakesRightsAtOnce: the last machine goes from
+// config.toml. What the default does not give ends with the reload, and a link
+// that had less than the default gets no more until tuios config apply.
+func TestAConfigWithNoMachinesTakesRightsAtOnce(t *testing.T) {
+	d := NewDaemon(&DaemonConfig{})
+	d.SetLinkPolicies(map[string]config.HostConfig{
+		"wide":   {Allow: config.LinkCapabilities},
+		"narrow": {Allow: []string{config.LinkAllowList}, Pair: "PAIRING"},
+	})
+	if !d.reloadLinkPolicies(nil) {
+		t.Error("the link that had less gets more, and nothing says that it waits")
+	}
+	wide := config.LinkPolicyFor(d.linkPoliciesInForce(), "wide")
+	if wide.Allows(config.LinkAllowRespond) || !wide.Allows(config.LinkAllowList) {
+		t.Errorf("a machine that is not in the file any more may %v", wide.Allow)
+	}
+	if narrow := config.LinkPolicyFor(d.linkPoliciesInForce(), "narrow"); !slices.Equal(narrow.Allow, []string{config.LinkAllowList}) {
+		t.Errorf("a machine that had only list may %v", narrow.Allow)
+	}
+	if names := *d.linkTableNames.Load(); len(names) != 0 {
+		t.Errorf("the daemon still knows the pairings %v", names)
+	}
 }
