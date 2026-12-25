@@ -219,8 +219,9 @@ type Backend interface {
 	// Queued lists the messages waiting in a pane's queue. It, Unqueue and
 	// SendNow give dc.ErrOtherDaemon, as CallAs does.
 	Queued(t Target) ([]Queued, error)
-	// Unqueue drops a message from a pane's queue.
-	Unqueue(t Target, id string) error
+	// Unqueue drops a message from a pane's queue. With quiet it stays, with
+	// dc.ErrVerbConditionFailed, when the agent asks a question.
+	Unqueue(t Target, id string, quiet bool) error
 	// SendNow types text into the pane at once and submits it.
 	SendNow(t Target, text string) error
 }

@@ -80,7 +80,9 @@ func (r *Remote) Call(verb string, params, out any) error {
 }
 
 // CallAs is Call for one run of the daemon. When instance is not empty and
-// another run answers, it gives ErrOtherDaemon and sends nothing.
+// another run answers, it gives ErrOtherDaemon and sends nothing. The daemon
+// compares the if_ parameters when it makes the change. An older daemon that
+// refuses one gets the call without them, so look before the call too.
 func (r *Remote) CallAs(instance, verb string, params, out any) error {
 	_, err := r.CallRun(instance, verb, params, out)
 	return err
@@ -94,6 +96,17 @@ func (r *Remote) CallRun(instance, verb string, params, out any) (string, error)
 		return run, err
 	}
 	return run, jsonx.Unmarshal(raw, out)
+}
+
+func withoutConditions(params any, err error) (map[string]any, bool) {
+	p, ok := params.(map[string]any)
+	ce, refused := errors.AsType[*VerbCallError](err)
+	if !ok || !refused || ce.Code != "invalid_params" || ce.Hint == nil || !strings.HasPrefix(ce.Hint.Param, "if_") || slices.Contains(ce.Hint.Accepted, ce.Hint.Param) || len(ce.Hint.Accepted) == 0 {
+		return nil, false
+	}
+	p = maps.Clone(p)
+	maps.DeleteFunc(p, func(name string, _ any) bool { return strings.HasPrefix(name, "if_") })
+	return p, true
 }
 
 func otherRun(instance string, d *DaemonHandshake) error {
@@ -120,6 +133,9 @@ func (r *Remote) callRaw(instance, verb string, params any) (json.RawMessage, st
 			return nil, "", err
 		}
 		raw, err := r.vc.Call(verb, params)
+		if old, ok := withoutConditions(params, err); ok {
+			raw, err = r.vc.Call(verb, old)
+		}
 		if err == nil {
 			run := ""
 			if d := r.vc.Daemon(); d != nil {
@@ -172,6 +188,9 @@ func (r *Remote) callHuman(verb string, params map[string]any, out any, before f
 			}
 		}
 		raw, err := r.human.Call(verb, p)
+		if old, ok := withoutConditions(p, err); ok {
+			raw, err = r.human.Call(verb, old)
+		}
 		if err == nil {
 			if out == nil {
 				return nil

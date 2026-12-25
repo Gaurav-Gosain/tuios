@@ -55,7 +55,7 @@ func (b *artBackend) Do(string, string, map[string]any) (map[string]any, error) 
 }
 func (b *artBackend) Queue(string, dc.QueuedPrompt) (string, error) { return "", nil }
 func (b *artBackend) Queued(Target) ([]Queued, error)               { return nil, nil }
-func (b *artBackend) Unqueue(Target, string) error                  { return nil }
+func (b *artBackend) Unqueue(Target, string, bool) error            { return nil }
 func (b *artBackend) SendNow(Target, string) error                  { return nil }
 
 type artPane struct{ t *termview.Term }

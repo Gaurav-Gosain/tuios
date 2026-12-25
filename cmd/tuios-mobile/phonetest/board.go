@@ -44,11 +44,21 @@ func (b *Backend) AnswerTasks() {
 			b.mu.Lock()
 			defer b.mu.Unlock()
 			t, err := find(m, p)
-			if err == nil {
-				fn(t, p)
-				b.bump(m)
+			if err != nil {
+				return nil, err
 			}
-			return nil, err
+			holder := ""
+			if t.Holder != nil {
+				holder = t.Holder.Window
+			}
+			for name, is := range map[string]any{"if_holder": holder, "if_stage_at": t.StageAt} {
+				if want, ok := p[name]; ok && want != is {
+					return nil, &dc.VerbCallError{Code: dc.ErrVerbConditionFailed, Message: name + " does not hold", Hint: &dc.VerbHint{Param: name}}
+				}
+			}
+			fn(t, p)
+			b.bump(m)
+			return *t, nil
 		}
 	}
 	b.On["list-tasks"] = func(m string, _ map[string]any) (any, error) {

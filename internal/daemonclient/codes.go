@@ -16,6 +16,9 @@ const (
 	// ErrVerbNotHuman refuses a verb of the person's to a caller whose nonce
 	// proves no person attached now. The daemon did nothing.
 	ErrVerbNotHuman = "not_human"
+	// ErrVerbConditionFailed refuses a call whose if_ condition does not hold
+	// now. The daemon did nothing, and the hint names the parameter.
+	ErrVerbConditionFailed = "condition_failed"
 	// ErrVerbUpgradeTryAgain refuses a call that came while a live upgrade
 	// was under way. The daemon did not run it.
 	ErrVerbUpgradeTryAgain = "upgrade_try_again"

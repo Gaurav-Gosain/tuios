@@ -43,6 +43,10 @@ func (t Target) same(o Target) bool {
 	return t.Machine == o.Machine && t.is(dc.SessionRow{ID: o.SessionID, Name: o.Session})
 }
 
+func (t Target) sameRun(o Target) bool {
+	return t.same(o) && (t.Daemon == "" || o.Daemon == "" || t.Daemon == o.Daemon)
+}
+
 func (t Target) at(all []dc.SessionRow) (Target, error) {
 	i := slices.IndexFunc(all, t.is)
 	if i < 0 {
@@ -99,12 +103,39 @@ func (a *App) confirm(t Target) (Target, error) {
 	return t.at(out.Sessions)
 }
 
-func (a *App) actOn(t Target, verb string, params map[string]any) (Target, error) {
-	now, err := a.confirm(t)
-	if err == nil {
-		params["session"] = now.Session
-		err = a.B.CallAs(now, verb, params, nil)
+func (a *App) onProject(t Target, act func(now Target) error) (Target, error) {
+	for try := 0; ; try++ {
+		now, err := a.confirm(t)
+		if err != nil {
+			return now, err
+		}
+		err = act(now)
+		if t.SessionID == "" || try > 1 || !nameMoved(err) {
+			return now, err
+		}
 	}
+}
+
+func nameMoved(err error) bool {
+	ce, ok := errors.AsType[*dc.VerbCallError](err)
+	return ok && (ce.Code == "session_not_found" || ce.Code == dc.ErrVerbConditionFailed && ce.Hint != nil && ce.Hint.Param == ifSession)
+}
+
+const ifSession = "if_session_id"
+
+var namesTheProject = []string{"kill-session", "rename-session", "add-task", "remove-task", "release-task", "finish-task", "set-task-stage", "block-task"}
+
+func (a *App) callOn(now Target, verb string, params map[string]any, out any) error {
+	params = maps.Clone(params)
+	params["session"] = now.Session
+	if now.SessionID != "" && slices.Contains(namesTheProject, verb) {
+		params[ifSession] = now.SessionID
+	}
+	return a.B.CallAs(now, verb, params, out)
+}
+
+func (a *App) actOn(t Target, verb string, params map[string]any) (Target, error) {
+	now, err := a.onProject(t, func(now Target) error { return a.callOn(now, verb, params, nil) })
 	if err == nil {
 		a.B.Refresh()
 		a.redraw()
@@ -113,24 +144,28 @@ func (a *App) actOn(t Target, verb string, params map[string]any) (Target, error
 }
 
 func (a *App) onCard(t Target, c *appui.Card, steps []appui.VerbCall) error {
-	now, err := a.confirm(t)
-	if err != nil {
-		return err
-	}
+	var card dc.Task
 	if c != nil {
+		card = c.Task
+	}
+	_, err := a.onProject(t, func(now Target) error {
+		call := func(verb string, params map[string]any, out any) error { return a.callOn(now, verb, params, out) }
+		if c == nil {
+			return appui.Run(call, steps)
+		}
 		var is dc.Task
-		if err := a.B.CallAs(now, "get-task", map[string]any{"session": now.Session, "id": c.ID}, &is); err != nil {
+		if err := call("get-task", map[string]any{"id": c.ID}, &is); err != nil {
 			return err
 		}
-		if is.Title != c.Title || is.StageAt != c.StageAt || holderOf(is) != holderOf(c.Task) {
+		if is.Title != card.Title || is.StageAt != card.StageAt || holderOf(is) != holderOf(card) {
 			return errCard
 		}
+		return appui.RunOn(call, &card, &steps)
+	})
+	if dc.VerbErrCode(err) == dc.ErrVerbConditionFailed && !nameMoved(err) {
+		return errCard
 	}
-	return appui.Run(func(verb string, params map[string]any, out any) error {
-		params = maps.Clone(params)
-		params["session"] = now.Session
-		return a.B.CallAs(now, verb, params, out)
-	}, steps)
+	return err
 }
 
 func holderOf(t dc.Task) string {

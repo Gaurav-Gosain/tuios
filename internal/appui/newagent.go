@@ -390,22 +390,25 @@ func (s StartedAgent) putBack(call Caller, card *Card) (stays string, err error)
 	if s.Note != "" {
 		mine = now.Holder == nil
 	}
-	if !mine || now.Stage != was || now.Blocked != nil || now.Title != card.Title {
-		if s.Note != "" {
-			return "", nil
-		}
-		return " Its card stays, because it changed.", nil
+	changed := " Its card stays, because it changed."
+	if s.Note != "" {
+		changed = ""
 	}
-	if s.Note == "" {
-		if err := call("release-task", map[string]any{"session": card.Session, "id": card.ID}, nil); err != nil {
-			return "", err
-		}
+	if !mine || now.Stage != was || now.Blocked != nil || now.Title != card.Title {
+		return changed, nil
 	}
 	back := []VerbCall{card.stage(card.Stage)}
+	if s.Note == "" {
+		back = append([]VerbCall{card.step("release-task", nil)}, back...)
+	}
 	if card.Blocked != nil {
 		back = append(back, card.step("block-task", map[string]any{"reason": card.Blocked.Reason}))
 	}
-	return "", Run(call, back)
+	err = RunOn(call, &now, &back)
+	if dc.VerbErrCode(err) == dc.ErrVerbConditionFailed {
+		return changed, nil
+	}
+	return "", err
 }
 
 func (s StartedAgent) unchanged(call Caller) bool {

@@ -338,12 +338,16 @@ func (b *backend) Queued(t phone.Target) ([]phone.Queued, error) {
 	return out.Entries, err
 }
 
-func (b *backend) Unqueue(t phone.Target, id string) error {
+func (b *backend) Unqueue(t phone.Target, id string, quiet bool) error {
 	r, _, err := b.remoteSoon(t.Machine)
 	if err != nil {
 		return err
 	}
-	return r.CallHumanAs(t.Daemon, "cancel-queued", map[string]any{"session": t.Session, "window": t.Window, "id": id}, nil)
+	p := map[string]any{"session": t.Session, "window": t.Window, "id": id}
+	if quiet {
+		p["if_no_question"] = true
+	}
+	return r.CallHumanAs(t.Daemon, "cancel-queued", p, nil)
 }
 
 func (b *backend) SendNow(t phone.Target, text string) error {

@@ -390,7 +390,7 @@ func (b *Backend) Queued(t phone.Target) ([]phone.Queued, error) {
 	return b.Waiting, b.note("queued", t.Machine, t.Session, t.Window)
 }
 
-func (b *Backend) Unqueue(t phone.Target, id string) error {
+func (b *Backend) Unqueue(t phone.Target, id string, _ bool) error {
 	b.act("unqueue", t.Machine, t.Session, t.Window, id)
 	return b.note("unqueue", t.Machine, t.Session, t.Window, id)
 }

@@ -830,7 +830,7 @@ func (a *App) addParts() (stays, rest func()) {
 			})
 			ui.Show(func() bool { return len(places.Get()) == 0 }, a.noProjects)
 			ui.For(places, func(p Target) Target { return p }, func(p Target) {
-				choiceRow("folder", fixed(p.Session), fixed(p.Machine), func() bool { a.on(); return t.addTo.same(p) }, func() { a.change(func() { t.addTo = p }) })
+				choiceRow("folder", fixed(p.Session), fixed(p.Machine), func() bool { a.on(); return t.addTo.sameRun(p) }, func() { a.change(func() { t.addTo = p }) })
 			})
 		})
 	}

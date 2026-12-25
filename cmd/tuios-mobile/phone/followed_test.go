@@ -158,6 +158,33 @@ func TestEndTheRightProject(t *testing.T) {
 	}
 }
 
+// TestEndWhileTheNameMoves: another project takes the name between the last look
+// and the action. The machine refuses, and the app ends the project that the
+// question is about, under its new name.
+func TestEndWhileTheNameMoves(t *testing.T) {
+	var asked []string
+	r := projects(t, aPhone, withIDs, func(b *phonetest.Backend) {
+		b.On["kill-session"] = func(_ string, p map[string]any) (any, error) {
+			asked = append(asked, p["session"].(string)+" "+p["if_session_id"].(string))
+			if len(asked) > 1 {
+				return nil, nil
+			}
+			b.Change(func() {
+				b.Machines[0].State.Sessions = []dc.SessionRow{{Name: "web", ID: "s2"}, {Name: "site", ID: "s1"}}
+			})
+			return nil, &dc.VerbCallError{Code: dc.ErrVerbConditionFailed, Message: "no", Hint: &dc.VerbHint{Param: "if_session_id"}}
+		}
+	})
+	r.tap(r.starts("Menu of web").Name)
+	r.tap(r.starts("End the project").Name)
+	r.until("the question shows", func() bool { return r.HasText("End web?") })
+	r.tap("End the project")
+	r.until("the project ends", func() bool { return len(r.called("kill-session")) > 1 })
+	if want := []string{"web s1", "site s1"}; !slices.Equal(asked, want) {
+		t.Errorf("the app asked for %q, want %q", asked, want)
+	}
+}
+
 // TestCloseWhileThePaneEnds: the finger is on the x of a pane, and the pane
 // ends on the machine. The pane that takes its place stays.
 func TestCloseWhileThePaneEnds(t *testing.T) {

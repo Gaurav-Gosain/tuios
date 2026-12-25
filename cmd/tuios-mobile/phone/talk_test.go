@@ -86,7 +86,7 @@ func (b *talkBack) Queued(t Target) ([]Queued, error) {
 	return slices.Clone(b.queue), nil
 }
 
-func (b *talkBack) Unqueue(_ Target, id string) error {
+func (b *talkBack) Unqueue(_ Target, id string, _ bool) error {
 	b.note("unqueue", id)
 	b.mu.Lock()
 	defer b.mu.Unlock()

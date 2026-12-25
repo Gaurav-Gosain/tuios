@@ -63,7 +63,7 @@ func (d *fakeDaemon) serve(c net.Conn) {
 		}
 		out := map[string]any{"id": req.ID, "result": res}
 		if fault != nil {
-			out = map[string]any{"id": req.ID, "error": map[string]any{"code": fault.Code, "message": fault.Message}}
+			out = map[string]any{"id": req.ID, "error": map[string]any{"code": fault.Code, "message": fault.Message, "hint": fault.Hint}}
 		}
 		data, _ := json.Marshal(out)
 		if _, err := c.Write(append(data, '\n')); err != nil {
@@ -130,6 +130,34 @@ func TestAnotherDaemonRunGetsNoUnsureMessage(t *testing.T) {
 	id, err := r.QueuePrompt(QueuedPrompt{Session: "s", Window: "w", Text: "x", ID: "c1", Instance: "second", Sending: func(i string) error { saw = i; return nil }})
 	if id != "q1" || err != nil || saw != "second" || d.calls[0]["client_id"] != "c1" {
 		t.Fatalf("id %q, run %q, sent %v: %v", id, saw, d.calls, err)
+	}
+}
+
+// TestConditionsGoToADaemonThatKnowsThem: a daemon that compares gets the
+// conditions and its refusal stands. An older one gets the call without them.
+func TestConditionsGoToADaemonThatKnowsThem(t *testing.T) {
+	params := map[string]any{"session": "s", "if_session_id": "s1", "if_no_question": true}
+	older := func(_ *fakeDaemon, _ string, p map[string]any) (any, *VerbCallError, bool) {
+		if p["if_session_id"] != nil {
+			return nil, &VerbCallError{Code: "invalid_params", Message: "no", Hint: &VerbHint{Param: "if_session_id", Accepted: []string{"session"}}}, false
+		}
+		return map[string]any{}, nil, false
+	}
+	newer := func(*fakeDaemon, string, map[string]any) (any, *VerbCallError, bool) {
+		return nil, &VerbCallError{Code: ErrVerbConditionFailed, Message: "no", Hint: &VerbHint{Param: "if_session_id"}}, false
+	}
+	for _, call := range []func(*Remote) error{
+		func(r *Remote) error { return r.CallAs("", "kill-session", params, nil) },
+		func(r *Remote) error { return r.CallHumanAs("", "cancel-queued", params, nil) },
+	} {
+		d := &fakeDaemon{t: t, reply: older}
+		if err := call(NewRemote(d, "test")); err != nil || d.sent() != 2 || d.calls[1]["session"] != "s" || d.calls[1]["if_no_question"] != nil {
+			t.Errorf("an older daemon got %v and gave %v", d.calls, err)
+		}
+		d = &fakeDaemon{t: t, reply: newer}
+		if err := call(NewRemote(d, "test")); VerbErrCode(err) != ErrVerbConditionFailed || d.sent() != 1 {
+			t.Errorf("a refusal gave %d sends and %v", d.sent(), err)
+		}
 	}
 }
 

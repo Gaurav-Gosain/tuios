@@ -24,7 +24,7 @@ func (f *fixture) Answer(string, string, string, dc.PromptAnswer) (dc.PromptResu
 func (f *fixture) Mail(string, string, string, string) error     { return nil }
 func (f *fixture) Queue(string, dc.QueuedPrompt) (string, error) { return "", nil }
 func (f *fixture) Queued(phone.Target) ([]phone.Queued, error)   { return f.queued, nil }
-func (f *fixture) Unqueue(phone.Target, string) error            { return nil }
+func (f *fixture) Unqueue(phone.Target, string, bool) error      { return nil }
 func (f *fixture) SendNow(phone.Target, string) error            { return nil }
 
 func (f *fixture) item(i int, fn func(it *dc.AttentionItem)) {

@@ -92,7 +92,10 @@ const (
 	askedFirst = "The agent asks a question. Answer it first."
 )
 
-var errMoved = errors.New(queueMoved)
+var (
+	errMoved = errors.New(queueMoved)
+	errAsks  = errors.New(askedFirst)
+)
 
 func (a *App) queueTarget(r Route, q Queued) Target {
 	t := a.target(r)
@@ -122,7 +125,7 @@ func (a *App) unqueue(t *talk, q Queued, now bool) {
 	a.flying[key] = text
 	a.keepDrafts()
 	go func() {
-		out, err := a.cancelQueued(to, q)
+		out, err := a.cancelQueued(to, q, now)
 		asked := out == queueLeft && now && asksAt(a.B.Snapshot().machine(r.Machine), r)
 		if out == queueLeft && now && !asked {
 			err = a.B.SendNow(to, text)
@@ -135,6 +138,8 @@ func (a *App) unqueue(t *talk, q Queued, now bool) {
 			switch {
 			case errors.Is(err, errMoved):
 				words = queueMoved
+			case errors.Is(err, errAsks):
+				words = askedFirst
 			case errors.Is(err, dc.ErrOtherDaemon):
 				words, back = refusedWords(r.Machine, "write", err)+" Your text is in the message box. Look at the terminal before you send it again.", true
 			case out == queueStays:
@@ -165,7 +170,7 @@ func (a *App) deleteQueued(t *talk, q Queued) {
 	}
 	to := a.queueTarget(t.r, q)
 	a.askSure("Delete this message?", "The app has only the start of it, so it cannot give the message back.", "Delete", func() {
-		out, err := a.cancelQueued(to, q)
+		out, err := a.cancelQueued(to, q, false)
 		a.later(func() {
 			a.unqueued(t, q, out)
 			switch out {
@@ -206,8 +211,9 @@ const (
 
 // cancelQueued takes q out of the queue of the agent at t, after a look that
 // the machine still has it under this number. When the answer is lost it looks
-// again. Call it on a goroutine.
-func (a *App) cancelQueued(t Target, q Queued) (queueOut, error) {
+// again. With quiet the message stays when the agent asks a question. Call it on
+// a goroutine.
+func (a *App) cancelQueued(t Target, q Queued, quiet bool) (queueOut, error) {
 	list, err := a.B.Queued(t)
 	if err != nil {
 		return queueStays, err
@@ -215,10 +221,15 @@ func (a *App) cancelQueued(t Target, q Queued) (queueOut, error) {
 	if !slices.ContainsFunc(list, q.same) {
 		return queueStays, errMoved
 	}
-	err = a.B.Unqueue(t, q.ID)
+	if quiet && asksAt(a.B.Snapshot().machine(t.Machine), Route{Machine: t.Machine, Session: t.Session, Window: t.Window}) {
+		return queueStays, errAsks
+	}
+	err = a.B.Unqueue(t, q.ID, quiet)
 	switch {
 	case err == nil:
 		return queueLeft, nil
+	case dc.VerbErrCode(err) == dc.ErrVerbConditionFailed:
+		return queueStays, errAsks
 	case dc.VerbNotSent(err), dc.VerbErrCode(err) != "", errors.Is(err, dc.ErrNotPerson), errors.Is(err, dc.ErrOtherDaemon):
 		return queueStays, err
 	}

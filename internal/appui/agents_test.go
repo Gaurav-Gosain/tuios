@@ -163,6 +163,7 @@ func TestUndoStart(t *testing.T) {
 	card := &Card{Task: dc.Task{ID: "t3", Session: "api", Stage: dc.StageTodo}}
 	look, remove, stop := "list-worktrees changes=true session=web-fix", "remove-worktree session=web-fix", "close-window session=web-fix window=w9"
 	panes := "list-windows session=web-fix"
+	release, reset := "release-task id=t3 if_holder=w9 if_stage_at=5 session=api", "set-task-stage id=t3 if_holder= if_stage_at=5 session=api stage=todo"
 	for name, tc := range map[string]struct {
 		s     StartedAgent
 		card  *Card
@@ -170,6 +171,7 @@ func TestUndoStart(t *testing.T) {
 		panes string
 		dirty bool
 		held  string
+		taken string
 		want  []string
 		kept  bool
 	}{
@@ -177,7 +179,9 @@ func TestUndoStart(t *testing.T) {
 		"card another pane took": {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"doing","holder":{"window":"w7"}}`, want: []string{"get-task id=t3 session=api", "close-window session=web window=w9"}, kept: true},
 		"card nobody holds":      {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"doing"}`, want: []string{"get-task id=t3 session=api", "close-window session=web window=w9"}, kept: true},
 		"card that moved on":     {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"review","holder":{"window":"w9"}}`, want: []string{"get-task id=t3 session=api", "close-window session=web window=w9"}, kept: true},
-		"card":                   {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"doing","holder":{"window":"w9"}}`, want: []string{"get-task id=t3 session=api", "release-task id=t3 session=api", "set-task-stage id=t3 session=api stage=todo", "close-window session=web window=w9"}},
+		"card":                   {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"doing","stage_at":5,"holder":{"window":"w9"}}`, want: []string{"get-task id=t3 session=api", release, reset, "close-window session=web window=w9"}},
+		"card taken just now":    {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"doing","stage_at":5,"holder":{"window":"w9"}}`, taken: "release-task", want: []string{"get-task id=t3 session=api", release, "close-window session=web window=w9"}, kept: true},
+		"card taken after":       {s: StartedAgent{Session: "web", Window: "w9"}, card: card, held: `{"stage":"doing","stage_at":5,"holder":{"window":"w9"}}`, taken: "set-task-stage", want: []string{"get-task id=t3 session=api", release, reset, "close-window session=web window=w9"}, kept: true},
 		"clean copy":             {s: tree, trees: `{"changes":0,"commits":0}`, panes: `{"window_id":"w9"}`, want: []string{look, stop, panes, remove}},
 		"copy with a pane":       {s: tree, trees: `{"changes":0,"commits":0}`, panes: `{"window_id":"w9"},{"window_id":"w10"}`, want: []string{look, stop, panes}, kept: true},
 		"changed copy":           {s: tree, trees: `{"changes":2,"commits":0}`, want: []string{look, stop}, kept: true},
@@ -187,10 +191,13 @@ func TestUndoStart(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeDaemon{
-				reply: map[string]string{"get-task": tc.held, "list-windows": `{"windows":[` + tc.panes + `]}`, "list-worktrees": `{"worktrees":[` + tc.trees + `]}`},
+				reply: map[string]string{"get-task": tc.held, "release-task": `{"stage":"doing","stage_at":5}`, "list-windows": `{"windows":[` + tc.panes + `]}`, "list-worktrees": `{"worktrees":[` + tc.trees + `]}`},
 				fail: func(verb string, _ map[string]any) error {
 					if tc.dirty && verb == "remove-worktree" {
 						return &dc.VerbCallError{Code: "worktree_dirty"}
+					}
+					if tc.taken == verb {
+						return &dc.VerbCallError{Code: dc.ErrVerbConditionFailed}
 					}
 					return nil
 				},

@@ -3,6 +3,7 @@ package phone_test
 import (
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -383,6 +384,63 @@ func TestAddStaysWithItsProject(t *testing.T) {
 				t.Errorf("the card went to %v", p["session"])
 			}
 		})
+	}
+}
+
+// TestAddAfterTheMachineStartsAgain: the machine starts again while the sheet of
+// a new card is open. The text stays, and the person chooses the project again.
+func TestAddAfterTheMachineStartsAgain(t *testing.T) {
+	var added asked
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) {
+		b.Machines = b.Machines[:1]
+		b.Machines[0].State.Daemon = "one"
+		b.Machines[0].State.Sessions = []dc.SessionRow{{Name: "web", ID: "s1"}}
+		b.Tasks = map[string][]dc.Task{}
+		added = ask(b, "add-task", nil)
+	})
+	r.tap("Add a card")
+	r.write("What do you want done?", "Work on one")
+	r.b.Change(func() {
+		st := &r.b.Machines[0].State
+		st.Daemon = "two"
+		st.Opened++
+		st.Read = st.Opened
+	})
+	r.a.Redraw()
+	r.settle()
+	r.sees("tuios on devbox started again. Choose the project again.")
+	r.tap("Add")
+	added.none(t)
+	r.sees("Work on one")
+	r.tap("web")
+	r.hides("tuios on devbox started again. Choose the project again.")
+	r.tap("Add")
+	if p := added.next(t); p["session"] != "web" || p["if_session_id"] != "s1" {
+		t.Errorf("the card went to %v", p)
+	}
+}
+
+// TestAnotherPaneTakesTheCard: another pane takes the card between the last look
+// and the change. The card stays as that pane has it.
+func TestAnotherPaneTakesTheCard(t *testing.T) {
+	var taken atomic.Bool
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) {
+		get := b.On["get-task"]
+		b.On["get-task"] = func(m string, p map[string]any) (any, error) {
+			was, err := get(m, p)
+			if taken.Load() {
+				b.ChangeTask(m, p["id"].(string), func(c *dc.Task) { c.Holder = &dc.TaskHolder{Window: "w9"} })
+			}
+			return was, err
+		}
+	})
+	r.in("Review", "Keep the theme after a reload")
+	r.tap("More for Keep the theme after a reload")
+	taken.Store(true)
+	r.tap("Finished")
+	r.until("the app says so", func() bool { return r.HasText("Not done: The card changed before.") })
+	if c := r.b.Tasks["devbox"][5]; c.Stage != dc.StageReview || c.Holder.Window != "w9" {
+		t.Errorf("the card is %+v", c)
 	}
 }
 

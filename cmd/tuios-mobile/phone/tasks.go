@@ -2,6 +2,7 @@ package phone
 
 import (
 	"cmp"
+	"errors"
 	"path"
 	"slices"
 	"strconv"
@@ -563,7 +564,7 @@ func (a *App) canAdd() bool {
 
 func (a *App) cardGoesTo() (Target, bool) {
 	all := a.sessionPlaces()
-	i := slices.IndexFunc(all, a.tasks.addTo.same)
+	i := slices.IndexFunc(all, a.tasks.addTo.sameRun)
 	if i < 0 || a.cardsLocked(all[i].Machine) {
 		return Target{}, false
 	}
@@ -576,8 +577,11 @@ func (a *App) noPlaceWhy() string {
 	if t == (Target{}) {
 		return ""
 	}
-	t.Daemon = ""
-	if _, err := a.check(t); err != nil {
+	_, err := a.check(t)
+	switch {
+	case errors.Is(err, dc.ErrOtherDaemon):
+		return refusedWords(t.Machine, "write", err) + " Choose the project again."
+	case err != nil:
 		return t.Session + ": " + err.Error()
 	}
 	return ""

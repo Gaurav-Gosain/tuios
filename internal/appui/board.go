@@ -2,6 +2,7 @@ package appui
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"strings"
 
@@ -226,6 +227,31 @@ func Run(call Caller, steps []VerbCall) error {
 	for _, s := range steps {
 		if err := call(s.Verb, s.Params, nil); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// RunOn runs steps on card as it was read, and stops at the first error. The
+// machine compares the holder and the stage of the card when it makes each
+// change, and refuses with dc.ErrVerbConditionFailed when they are others. Each
+// step that ran leaves steps, and card is then as the machine gave it back.
+func RunOn(call Caller, card *dc.Task, steps *[]VerbCall) error {
+	for len(*steps) > 0 {
+		v := (*steps)[0]
+		params := maps.Clone(v.Params)
+		if v.Verb != "claim-task" {
+			params["if_stage_at"], params["if_holder"] = card.StageAt, ""
+			if card.Holder != nil {
+				params["if_holder"] = card.Holder.Window
+			}
+		}
+		var now dc.Task
+		if err := call(v.Verb, params, &now); err != nil {
+			return err
+		}
+		if *steps = (*steps)[1:]; now.StageAt != 0 {
+			*card = now
 		}
 	}
 	return nil

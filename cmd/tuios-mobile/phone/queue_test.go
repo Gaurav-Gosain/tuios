@@ -73,9 +73,9 @@ type lostCancel struct {
 	did bool
 }
 
-func (b *lostCancel) Unqueue(t Target, id string) error {
+func (b *lostCancel) Unqueue(t Target, id string, quiet bool) error {
 	if b.did {
-		_ = b.talkBack.Unqueue(t, id)
+		_ = b.talkBack.Unqueue(t, id, quiet)
 	}
 	return errors.New("connection reset")
 }
@@ -372,13 +372,59 @@ func TestSendNowWaitsForTheAnswer(t *testing.T) {
 	}
 }
 
+// TestSendNowLeavesTheQueueToAQuestion: a question that comes while the app
+// looks at the queue, or that only the machine knows, keeps the message there.
+func TestSendNowLeavesTheQueueToAQuestion(t *testing.T) {
+	q := Queued{Daemon: "one", ID: "q1", Preview: "plan"}
+	for _, seen := range []bool{true, false} {
+		r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{q}; b.m.State.Read = b.m.State.Opened })
+		r.a.change(func() { r.a.keepText(readerAt, "one", "q1", "plan") })
+		r.until("ready", func() bool { _, ok := r.AccessNamed("Send now: plan"); return ok })
+		r.a.B = &askingQueue{r.b, seen, func() {
+			if seen {
+				r.b.set(func(m *Machine) {
+					m.State.Items = []dc.AttentionItem{heldBash("r1", "pwd")}
+					m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
+				})
+			}
+		}}
+		r.a.unqueue(r.talk(), q, true)
+		r.until("the end", func() bool { return r.talk().queue.busy == "" })
+		r.settle()
+		if r.b.called("unqueue q1") || r.b.called("send-now plan") || !r.HasText(askedFirst) {
+			t.Errorf("Send now ran under a question: %q, %q", r.b.calls, r.Texts())
+		}
+		if got := r.a.draft(talkDraft + readerAt.key()).Peek(); got != "" {
+			t.Errorf("the box has %q, and the message is in the queue too", got)
+		}
+	}
+}
+
+type askingQueue struct {
+	*talkBack
+	older bool
+	ask   func()
+}
+
+func (b *askingQueue) Queued(t Target) ([]Queued, error) {
+	b.ask()
+	return b.talkBack.Queued(t)
+}
+
+func (b *askingQueue) Unqueue(t Target, id string, quiet bool) error {
+	if quiet && !b.older {
+		return &dc.VerbCallError{Code: dc.ErrVerbConditionFailed, Message: "no", Hint: &dc.VerbHint{Param: "if_no_question"}}
+	}
+	return b.talkBack.Unqueue(t, id, quiet)
+}
+
 type askingCancel struct {
 	*talkBack
 	ask func()
 }
 
-func (b *askingCancel) Unqueue(t Target, id string) error {
-	err := b.talkBack.Unqueue(t, id)
+func (b *askingCancel) Unqueue(t Target, id string, quiet bool) error {
+	err := b.talkBack.Unqueue(t, id, quiet)
 	b.ask()
 	return err
 }
