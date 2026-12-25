@@ -472,6 +472,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		msg.Origin = AgentOriginLink
 		msg.OriginHost = printableClaim(p.FromHost, agentMsgMaxHostName)
 		msg.OriginLink = cs.linkPeer
+		msg.DeliveryID = p.DeliveryID
 		if p.From == AgentInboxHuman {
 			msg.From, msg.FromLabel = AgentInboxHuman, AgentInboxHuman
 		} else {

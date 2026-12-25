@@ -35,6 +35,7 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 	removeCopies(filepath.Dir(path), ".messages.log.", ".tmp")
 	if _, mail := d.log.state(); !mail {
 		s.bus = newAgentBus()
+		s.deliveries = nil
 		clear(s.wakes)
 		clear(s.mailing)
 	}
@@ -164,6 +165,7 @@ func (d *Daemon) dropInherited() {
 	if _, mail := d.log.state(); mail {
 		d.agents.mu.Lock()
 		clear(d.agents.boxes)
+		d.agents.deliveries.clearIndex()
 		d.agents.mu.Unlock()
 	}
 	d.holds.mu.Lock()
@@ -201,6 +203,11 @@ func (d *Daemon) takeSaved(s *savedMessages, names map[string]string) {
 	for sid, mb := range s.bus.boxes {
 		name := names[sid]
 		if name == "" {
+			for _, m := range mb.msgs {
+				if rec, ok := deliveryRecordOf(m); ok {
+					s.deliveries = appendDeliveryRecord(s.deliveries, rec)
+				}
+			}
 			continue
 		}
 		mb.name = name
@@ -209,6 +216,7 @@ func (d *Daemon) takeSaved(s *savedMessages, names map[string]string) {
 		}
 		d.agents.boxes[sid] = mb
 	}
+	d.agents.deliveries.rebuildFromBoxes(d.agents.boxes, s.deliveries, false)
 	d.agents.noticed = map[string]noticeMark{}
 	for window, n := range s.bus.noticed {
 		if names[n.sid] != "" {
@@ -283,7 +291,10 @@ func (b *agentBus) openBox(sid, name string, live func(sid string) bool) {
 }
 
 func (b *agentBus) dropBoxLocked(sid string) {
-	if b.boxes[sid] != nil {
+	if mb := b.boxes[sid]; mb != nil {
+		if archived := collectDeliveryRecords(mb.msgs); len(archived) > 0 {
+			b.log.add(&logRow{Op: rowDelivered, Deliveries: archived})
+		}
 		delete(b.boxes, sid)
 		b.log.add(&logRow{Op: rowForget, Session: sid})
 	}

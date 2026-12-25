@@ -31,7 +31,7 @@ func TestUpgradeWaitsForASaveThatStartsMeanwhile(t *testing.T) {
 	var again atomic.Bool
 	again.Store(true)
 	first := &d.access.file
-	last := &d.agents.deliveries.file
+	last := &d.dispatch.file
 	first.write = func(string, []byte) error { time.Sleep(20 * time.Millisecond); return nil }
 	last.write = func(string, []byte) error {
 		if again.CompareAndSwap(true, false) {

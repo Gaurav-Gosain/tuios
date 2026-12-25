@@ -200,6 +200,7 @@ type AgentMessage struct {
 	HeldForLabel string `json:"held_for_label,omitempty"`
 	Released     bool   `json:"released,omitempty"`
 	ReleasedFrom uint64 `json:"released_from,omitempty"`
+	DeliveryID   string `json:"delivery_id,omitempty"`
 }
 
 func (b *agentBus) takeHeld(sid string, id uint64) (AgentMessage, bool) {
@@ -455,7 +456,14 @@ func (b *agentBus) send(sid string, m AgentMessage) (AgentMessage, bool) {
 	m.SentAt = time.Now().UnixNano()
 	m.ThreadID, m.ReplyToMissing = mb.threadFor(m.ID, m.ReplyTo)
 	stored, saved := &m, m
-	b.archive.add(mb.name, mb.append(stored))
+	evicted := mb.append(stored)
+	b.archive.add(mb.name, evicted)
+	if stored.DeliveryID != "" {
+		b.deliveries.recordLive(stored)
+	}
+	if archived := collectDeliveryRecords(evicted); len(archived) > 0 {
+		b.log.add(&logRow{Op: rowDelivered, Deliveries: archived})
+	}
 	b.log.add(&logRow{Op: rowMail, Session: sid, Msg: &saved})
 	return *stored, true
 }

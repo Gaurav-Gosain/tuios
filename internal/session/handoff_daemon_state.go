@@ -42,10 +42,11 @@ type handoffNotice struct {
 }
 
 type handoffMail struct {
-	NextID   uint64                    `json:"next_id"`
-	Boxes    map[string]handoffMailbox `json:"boxes,omitempty"`
-	Noticed  map[string]handoffNotice  `json:"noticed,omitempty"`
-	LeaseSeq uint64                    `json:"lease_seq,omitempty"`
+	NextID     uint64                    `json:"next_id"`
+	Boxes      map[string]handoffMailbox `json:"boxes,omitempty"`
+	Noticed    map[string]handoffNotice  `json:"noticed,omitempty"`
+	Deliveries []deliveryRecord          `json:"deliveries,omitempty"`
+	LeaseSeq   uint64                    `json:"lease_seq,omitempty"`
 }
 
 func (h *eventHub) handoffState() handoffEvents {
@@ -114,6 +115,7 @@ func (b *agentBus) handoffState() handoffMail {
 			m.Noticed[inbox] = handoffNotice{ID: n.id, Session: b.box(n.sid).name, SID: n.sid, Lease: n.lease, LeaseTo: n.leaseTo, LeaseUntil: n.leaseUntil}
 		}
 	}
+	m.Deliveries = b.deliveries.archivedNotIn(b.boxes)
 	return m
 }
 
@@ -137,4 +139,5 @@ func (b *agentBus) restore(m handoffMail, ids map[string]string) {
 		}
 		b.noticed[inbox] = noticeMark{id: n.ID, sid: cmp.Or(n.SID, ids[n.Session]), lease: n.Lease, leaseTo: n.LeaseTo, leaseUntil: n.LeaseUntil}
 	}
+	b.deliveries.rebuildFromBoxes(b.boxes, m.Deliveries, true)
 }

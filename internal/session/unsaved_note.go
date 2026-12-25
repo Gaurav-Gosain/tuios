@@ -20,7 +20,6 @@ func (d *Daemon) storeFiles() []storeFile {
 		{&d.access.allowed, accessPath() + ".allowed", "the saved access"},
 		{&d.attention.file, attentionPath(), "the Inbox"},
 		{&d.outbox.file, outboxPath(), "the mail for other machines"},
-		{&d.agents.deliveries.file, deliveriesPath(), "the mail receipts"},
 		{&d.dispatch.file, dispatchPath(), "the task queue"},
 		{&d.conversations.file, conversationsPath(), "the ended conversations"},
 		{&d.reviewNotes.file, reviewNotesPath(), "the review notes"},

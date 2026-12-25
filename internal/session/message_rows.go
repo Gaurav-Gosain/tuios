@@ -7,40 +7,42 @@ import (
 )
 
 const (
-	rowMail     = "mail"
-	rowRead     = "read"
-	rowSeen     = "seen"
-	rowReleased = "released"
-	rowBox      = "box"
-	rowNext     = "next"
-	rowNotice   = "notice"
-	rowWake     = "wake"
-	rowForget   = "forget"
-	rowQueue    = "queue"
-	rowTyping   = "typing"
-	rowUntyped  = "untyped"
-	rowEnd      = "end"
-	rowClient   = "client"
-	rowHold     = "hold"
-	rowUnhold   = "unhold"
-	rowHandOver = "handover"
+	rowMail      = "mail"
+	rowRead      = "read"
+	rowSeen      = "seen"
+	rowReleased  = "released"
+	rowDelivered = "delivered"
+	rowBox       = "box"
+	rowNext      = "next"
+	rowNotice    = "notice"
+	rowWake      = "wake"
+	rowForget    = "forget"
+	rowQueue     = "queue"
+	rowTyping    = "typing"
+	rowUntyped   = "untyped"
+	rowEnd       = "end"
+	rowClient    = "client"
+	rowHold      = "hold"
+	rowUnhold    = "unhold"
+	rowHandOver  = "handover"
 )
 
 type logRow struct {
-	Op      string             `json:"op"`
-	Session string             `json:"sid,omitempty"`
-	Window  string             `json:"window,omitempty"`
-	Name    string             `json:"name,omitempty"`
-	N       uint64             `json:"n,omitempty"`
-	IDs     []uint64           `json:"ids,omitempty"`
-	At      int64              `json:"at,omitempty"`
-	Mail    bool               `json:"mail,omitempty"`
-	Msg     *AgentMessage      `json:"msg,omitempty"`
-	Box     *handoffMailbox    `json:"box,omitempty"`
-	Sender  *handoffWakeSender `json:"sender,omitempty"`
-	Entry   *handoffQueueEntry `json:"entry,omitempty"`
-	Client  *logClient         `json:"client,omitempty"`
-	Hold    *handoffHold       `json:"hold,omitempty"`
+	Op         string             `json:"op"`
+	Session    string             `json:"sid,omitempty"`
+	Window     string             `json:"window,omitempty"`
+	Name       string             `json:"name,omitempty"`
+	N          uint64             `json:"n,omitempty"`
+	IDs        []uint64           `json:"ids,omitempty"`
+	At         int64              `json:"at,omitempty"`
+	Mail       bool               `json:"mail,omitempty"`
+	Msg        *AgentMessage      `json:"msg,omitempty"`
+	Box        *handoffMailbox    `json:"box,omitempty"`
+	Sender     *handoffWakeSender `json:"sender,omitempty"`
+	Entry      *handoffQueueEntry `json:"entry,omitempty"`
+	Client     *logClient         `json:"client,omitempty"`
+	Hold       *handoffHold       `json:"hold,omitempty"`
+	Deliveries []deliveryRecord   `json:"deliveries,omitempty"`
 }
 
 type logClient struct {
@@ -56,7 +58,7 @@ type logClient struct {
 
 func (r *logRow) isMail() bool {
 	switch r.Op {
-	case rowMail, rowRead, rowSeen, rowReleased, rowBox, rowNotice, rowWake:
+	case rowMail, rowRead, rowSeen, rowReleased, rowDelivered, rowBox, rowNotice, rowWake:
 		return true
 	}
 	return r.Mail
@@ -71,13 +73,14 @@ func (r *logRow) frees() bool {
 }
 
 type savedMessages struct {
-	bus     *agentBus
-	wakes   map[string]*handoffWake
-	panes   map[string]*handoffQueuePane
-	mailing map[string]string
-	clients []*logClient
-	holds   map[string]handoffHold
-	last    string
+	bus        *agentBus
+	deliveries []deliveryRecord
+	wakes      map[string]*handoffWake
+	panes      map[string]*handoffQueuePane
+	mailing    map[string]string
+	clients    []*logClient
+	holds      map[string]handoffHold
+	last       string
 }
 
 func newSavedMessages() *savedMessages {
@@ -106,7 +109,11 @@ func (s *savedMessages) apply(r *logRow) {
 			break
 		}
 		if mb := s.box(r.Session); mb.find(r.Msg.ID) == nil {
-			mb.append(r.Msg)
+			for _, gone := range mb.append(r.Msg) {
+				if rec, ok := deliveryRecordOf(gone); ok {
+					s.deliveries = appendDeliveryRecord(s.deliveries, rec)
+				}
+			}
 			s.bus.nextID = max(s.bus.nextID, r.Msg.ID)
 		}
 	case rowRead, rowSeen, rowReleased:
@@ -146,7 +153,19 @@ func (s *savedMessages) apply(r *logRow) {
 			w.Senders = append(w.Senders, *r.Sender)
 			w.Senders = w.Senders[max(0, len(w.Senders)-mailWakeMaxSenders):]
 		}
+	case rowDelivered:
+		for _, rec := range r.Deliveries {
+			s.deliveries = appendDeliveryRecord(s.deliveries, rec)
+			s.bus.nextID = max(s.bus.nextID, rec.Message)
+		}
 	case rowForget:
+		if mb := s.bus.boxes[r.Session]; mb != nil {
+			for _, m := range mb.msgs {
+				if rec, ok := deliveryRecordOf(m); ok {
+					s.deliveries = appendDeliveryRecord(s.deliveries, rec)
+				}
+			}
+		}
 		delete(s.bus.boxes, r.Session)
 	case rowQueue:
 		s.queue(r)
@@ -215,12 +234,34 @@ func (s *savedMessages) entry(id string, f func(p *handoffQueuePane, i int)) {
 	}
 }
 
+//go:noinline
+func appendDeliveryRecord(list []deliveryRecord, r deliveryRecord) []deliveryRecord {
+	for i := range list {
+		if list[i].deliveryKey == r.deliveryKey {
+			list = append(list[:i], list[i+1:]...)
+			break
+		}
+	}
+	list = append(list, r)
+	if len(list) > deliveryHistory {
+		list = list[len(list)-deliveryHistory:]
+	}
+	return list
+}
+
 func mailRows(mail *handoffMail, wakes []handoffWake, now time.Time) (rows []*logRow, oldest int64) {
+	var archived []deliveryRecord
+	for _, rec := range mail.Deliveries {
+		archived = appendDeliveryRecord(archived, rec)
+	}
 	for _, box := range mail.Boxes {
 		for _, m := range box.Msgs {
 			if !waitsToBeRead(m) {
 				at := cmp.Or(m.ReadAt, m.SentAt)
 				if now.Sub(time.Unix(0, at)) > mailKeptRead {
+					if rec, ok := deliveryRecordOf(m); ok {
+						archived = appendDeliveryRecord(archived, rec)
+					}
 					continue
 				}
 				if oldest == 0 || at < oldest {
@@ -233,6 +274,9 @@ func mailRows(mail *handoffMail, wakes []handoffWake, now time.Time) (rows []*lo
 			box.Msgs = nil
 			rows = append(rows, &logRow{Op: rowBox, Session: box.SID, Box: &box})
 		}
+	}
+	if len(archived) > 0 {
+		rows = append(rows, &logRow{Op: rowDelivered, Deliveries: archived})
 	}
 	for window, n := range mail.Noticed {
 		if n.SID != "" {

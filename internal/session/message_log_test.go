@@ -915,3 +915,55 @@ func mustMail(t *testing.T, b *agentBus, session string, m AgentMessage) AgentMe
 	}
 	return stored
 }
+
+// TestMessageLogGroupCommitsConcurrentWaiters verifies that concurrent writers
+// arriving during an in-flight sync share a single subsequent fsync and every
+// syncedBy waiter returns only after its row is synced.
+func TestMessageLogGroupCommitsConcurrentWaiters(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "messages", "messages.log")
+	l := &messageLog{}
+	l.open(path, 0, func(bool) ([]*logRow, int64) { return nil, 0 })
+	soon := func() time.Time { return time.Now().Add(5 * time.Second) }
+	if !l.savedBy(soon()) {
+		t.Fatal("initial log not saved")
+	}
+	var syncs int
+	var mu sync.Mutex
+	gate := make(chan struct{})
+	firstEntered := make(chan struct{}, 1)
+	undo := atomicfile.BeforeSync(func() {
+		mu.Lock()
+		syncs++
+		n := syncs
+		mu.Unlock()
+		if n == 1 {
+			firstEntered <- struct{}{}
+			<-gate
+		}
+	})
+	defer undo()
+
+	l.add(&logRow{Op: rowUnhold, Name: "first"})
+	<-firstEntered
+
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			l.add(&logRow{Op: rowUnhold, Name: fmt.Sprint(i)})
+			if !l.syncedBy(soon()) {
+				t.Errorf("row %d not synced", i)
+			}
+		})
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(gate)
+	wg.Wait()
+
+	mu.Lock()
+	got := syncs
+	mu.Unlock()
+	if got > 3 {
+		t.Fatalf("20 concurrent waiters triggered %d fsyncs, want <= 3 via group commit", got)
+	}
+	l.freeze(soon())
+}

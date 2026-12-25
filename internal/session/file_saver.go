@@ -203,7 +203,7 @@ func (d *Daemon) waitSaves() bool {
 
 func (d *Daemon) waitForSaves(deadline time.Time, extra ...*fileSaver) bool {
 	ok := d.conversations.addedBy(deadline)
-	files := []*fileSaver{&d.access.file, &d.access.allowed, &d.dispatch.file, &d.conversations.file, &d.outbox.file, &d.agents.deliveries.file}
+	files := []*fileSaver{&d.access.file, &d.access.allowed, &d.dispatch.file, &d.conversations.file, &d.outbox.file}
 	files = append(files, extra...)
 	for _, f := range files {
 		f.retry()
