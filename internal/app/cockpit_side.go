@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -241,7 +240,8 @@ func (m *OS) cockpitLastTurn(e sidebarAgentEntry) []ckTurnFile {
 	var out []ckTurnFile
 	at := map[string]int{}
 	root := m.ckAgentRoot(e)
-	for _, en := range slices.Backward(t.entries) {
+	for _i := len(t.entries) - 1; _i >= 0; _i-- {
+		en := t.entries[_i]
 		if en.Kind == "text" && en.Role == "user" {
 			break
 		}

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"net"
 	"os"
 	"path/filepath"
@@ -506,7 +507,7 @@ func (d *Daemon) verbRequestApproval(cs *connState, params json.RawMessage) (any
 		}
 	}
 	if slices.Contains(options, ApprovalAlways) && (p.Edit != nil || !approvalScopeShown(p.Scope)) {
-		options = slices.DeleteFunc(slices.Clone(options), func(o string) bool { return o == ApprovalAlways })
+		options = sortx.DeleteFunc(slices.Clone(options), func(o string) bool { return o == ApprovalAlways })
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
 	if verr != nil {

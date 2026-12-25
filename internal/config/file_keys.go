@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"reflect"
 	"slices"
 	"strconv"
@@ -65,7 +66,7 @@ func dockLookKey(path string) FileKey {
 	if typ == LookList {
 		typ = FileKeyList
 	}
-	return FileKey{Path: path, Type: typ, Section: "dock", Description: desc, Default: k.Default, Accepted: slices.DeleteFunc(slices.Clone(k.Accepted), func(s string) bool { return s == "" })}
+	return FileKey{Path: path, Type: typ, Section: "dock", Description: desc, Default: k.Default, Accepted: sortx.DeleteFunc(slices.Clone(k.Accepted), func(s string) bool { return s == "" })}
 }
 
 var fileKeys = []FileKey{

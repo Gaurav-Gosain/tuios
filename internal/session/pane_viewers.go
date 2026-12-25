@@ -2,7 +2,6 @@ package session
 
 import (
 	"encoding/json"
-	"slices"
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -95,7 +94,8 @@ func (s *Session) applyViewers() {
 		return
 	}
 	newest := s.viewers.by[s.viewers.order[len(s.viewers.order)-1]]
-	for _, h := range slices.Backward(s.viewers.order) {
+	for _i := len(s.viewers.order) - 1; _i >= 0; _i-- {
+		h := s.viewers.order[_i]
 		if r := s.viewers.by[h]; r.Bg != "" || r.Fg != "" || r.Palette != "" {
 			newest = r
 			break

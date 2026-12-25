@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strings"
 
@@ -45,7 +46,7 @@ func (m *OS) LeaveKeyMode(i int) {
 // PruneKeyModes drops the modes a reloaded config no longer declares.
 func (m *OS) PruneKeyModes() {
 	n := len(m.keyModes)
-	m.keyModes = slices.DeleteFunc(m.keyModes, func(name string) bool {
+	m.keyModes = sortx.DeleteFunc(m.keyModes, func(name string) bool {
 		_, ok := m.UserConfig.Keybindings.Mode(name)
 		return !ok
 	})

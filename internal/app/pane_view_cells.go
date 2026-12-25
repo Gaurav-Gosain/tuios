@@ -137,7 +137,7 @@ func (m *OS) viewPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st r
 		if bare != nil {
 			spans = bare[y]
 		}
-		pd.bare.apply(canvas.Row(r.Min.Y + y)[r.Min.X : r.Min.X+cols], spans)
+		pd.bare.apply(canvas.Row(r.Min.Y + y)[r.Min.X:r.Min.X+cols], spans)
 	}
 	var deco []bool
 	if w.InCopyMode() || m.copyFlash != nil || m.linkHoverOn {

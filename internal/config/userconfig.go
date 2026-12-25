@@ -2918,7 +2918,7 @@ func migrateLegacyKeybinds(cfg *UserConfig) {
 	if !slices.Contains(detach, "esc") {
 		return
 	}
-	remaining := slices.DeleteFunc(slices.Clone(detach), func(key string) bool {
+	remaining := sortx.DeleteFunc(slices.Clone(detach), func(key string) bool {
 		return key == "esc"
 	})
 	cfg.Keybindings.PrefixMode["prefix_detach"] = remaining
@@ -3102,7 +3102,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	inboxYield := yieldTakenDefaults("inbox", cfg.Keybindings.Inbox, defaultCfg.Keybindings.Inbox)
 	fillMapDefaults(cfg.Keybindings.Inbox, defaultCfg.Keybindings.Inbox)
 	for _, y := range inboxYield {
-		keys := slices.DeleteFunc(slices.Clone(cfg.Keybindings.Inbox[y.Action]), func(k string) bool { return sameKeyPress(k, y.Key) })
+		keys := sortx.DeleteFunc(slices.Clone(cfg.Keybindings.Inbox[y.Action]), func(k string) bool { return sameKeyPress(k, y.Key) })
 		if len(keys) == 0 {
 			delete(cfg.Keybindings.Inbox, y.Action)
 		} else {
@@ -3368,7 +3368,7 @@ func dropStaleDuplicateKeys(section, defaults map[string][]string) []droppedKey 
 			if action == owner || len(section[action]) < 2 {
 				continue
 			}
-			section[action] = slices.DeleteFunc(slices.Clone(section[action]), func(k string) bool {
+			section[action] = sortx.DeleteFunc(slices.Clone(section[action]), func(k string) bool {
 				return k == key
 			})
 			dropped = append(dropped, droppedKey{action: action, key: key, owner: owner})

@@ -422,7 +422,8 @@ func (p *Prompt) readSelector(id string, lines, rows []string) {
 		start--
 	}
 	if id == "pi" {
-		for i, line := range slices.Backward(rows) {
+		for i := len(rows) - 1; i >= 0; i-- {
+			line := rows[i]
 			if !strings.HasPrefix(strings.TrimSpace(line), footer) {
 				continue
 			}

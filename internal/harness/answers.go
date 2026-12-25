@@ -486,7 +486,8 @@ const maxOptionGap = 3
 func parseOptions(lines []string) ([]Option, int) {
 	var out []Option
 	want, gap, first := 0, 0, -1
-	for i, line := range slices.Backward(lines) {
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := lines[i]
 		n, label, ok := parseOptionLine(line)
 		if !ok {
 			if len(out) > 0 {

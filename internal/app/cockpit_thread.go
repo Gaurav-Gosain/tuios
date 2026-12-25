@@ -428,7 +428,8 @@ func ckAddItem(items []ckItem, it ckItem, blank string) []ckItem {
 }
 
 func (m *OS) ckLastTodos(entries []threadEntry) int {
-	for i, en := range slices.Backward(entries) {
+	for i := len(entries) - 1; i >= 0; i-- {
+		en := entries[i]
 		if en.Kind == "todos" {
 			return i
 		}

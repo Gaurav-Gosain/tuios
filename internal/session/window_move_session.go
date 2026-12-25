@@ -92,7 +92,8 @@ func (state *SessionState) LastWindowMove(windowID string) (WindowMove, bool) {
 	if state == nil {
 		return WindowMove{}, false
 	}
-	for _, v := range slices.Backward(state.WindowMoves) {
+	for _i := len(state.WindowMoves) - 1; _i >= 0; _i-- {
+		v := state.WindowMoves[_i]
 		if v.Window == windowID {
 			return v, true
 		}

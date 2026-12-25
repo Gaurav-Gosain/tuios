@@ -3,7 +3,6 @@
 package scrollback
 
 import (
-	"slices"
 	"strings"
 	"unicode"
 
@@ -480,7 +479,8 @@ func cellsToStyledText(cells []uv.Cell, whole bool) string {
 	lastContent := len(cells) - 1
 	if !whole {
 		lastContent = -1
-		for i, cell := range slices.Backward(cells) {
+		for i := len(cells) - 1; i >= 0; i-- {
+			cell := cells[i]
 			c := string(cell.Content)
 			if c != "" && strings.TrimSpace(c) != "" {
 				lastContent = i

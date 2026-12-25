@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"slices"
@@ -278,7 +279,7 @@ func (d *Daemon) writePlugins(edit func(path string) error, change func(*config.
 }
 
 func setPluginEnabled(cfg *config.PluginsConfig, id string, on bool) {
-	cfg.Enabled = slices.DeleteFunc(cfg.Enabled, func(s string) bool { return s == id })
+	cfg.Enabled = sortx.DeleteFunc(cfg.Enabled, func(s string) bool { return s == id })
 	if on {
 		cfg.Enabled = append(cfg.Enabled, id)
 	}
@@ -362,7 +363,7 @@ func (d *Daemon) herdrPluginUnlink(cs *connState, params json.RawMessage) (any, 
 		removed = removed || ok
 		return err
 	}, func(cfg *config.PluginsConfig) {
-		cfg.Dirs = slices.DeleteFunc(cfg.Dirs, func(dir string) bool { return slices.Contains(dropped, dir) })
+		cfg.Dirs = sortx.DeleteFunc(cfg.Dirs, func(dir string) bool { return slices.Contains(dropped, dir) })
 		setPluginEnabled(cfg, id, false)
 	}); herr != nil {
 		return nil, herr

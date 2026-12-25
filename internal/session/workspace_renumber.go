@@ -1,6 +1,7 @@
 package session
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"maps"
 	"slices"
 	"time"
@@ -306,7 +307,7 @@ func (s *Session) noteWorkspacesLocked() bool {
 	if !person {
 		return false
 	}
-	closing := slices.DeleteFunc(gone, func(ws int) bool { return s.gaps[ws] })
+	closing := sortx.DeleteFunc(gone, func(ws int) bool { return s.gaps[ws] })
 	for ws := range s.gaps {
 		if !exists[ws] && ws <= st.workspaceBound() {
 			closing = append(closing, ws)

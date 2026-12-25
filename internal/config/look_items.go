@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"reflect"
 	"slices"
 	"strconv"
@@ -104,7 +105,7 @@ func IsLookFileKey(path string) bool {
 }
 
 func lookSectionItems() []string {
-	return slices.DeleteFunc(SidebarLayoutNames(), func(s string) bool { return s == SidebarSectionCustom || s == SidebarSectionPane })
+	return sortx.DeleteFunc(SidebarLayoutNames(), func(s string) bool { return s == SidebarSectionCustom || s == SidebarSectionPane })
 }
 
 func lookItemKeys(path string) ([]string, bool) {

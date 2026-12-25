@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -97,7 +98,7 @@ func (s *Session) keepConversationLocked(j *transcriptJoin) {
 		return
 	}
 	c := conversationFile{path: j.reader.Path(), harness: j.harness, format: j.format}
-	kept := slices.DeleteFunc(s.transcripts.past[j.windowID], func(o conversationFile) bool { return o == c })
+	kept := sortx.DeleteFunc(s.transcripts.past[j.windowID], func(o conversationFile) bool { return o == c })
 	if s.transcripts.past == nil {
 		s.transcripts.past = make(map[string][]conversationFile)
 	}
@@ -583,7 +584,7 @@ func (d *Daemon) conversationTurns(sess *Session, w WindowState, key string, old
 			}
 		}
 		if !older && key == "" {
-			turns = slices.DeleteFunc(turns, func(t ReadAgentTurn) bool { return t.Conversation != now })
+			turns = sortx.DeleteFunc(turns, func(t ReadAgentTurn) bool { return t.Conversation != now })
 		}
 		return turns, true, nil
 	}
@@ -637,7 +638,7 @@ func (s *Session) olderConversations(w WindowState, wrote func(conversationFile)
 	if !ok {
 		return past
 	}
-	past = slices.DeleteFunc(past, func(c conversationFile) bool { return c.path == now.path })
+	past = sortx.DeleteFunc(past, func(c conversationFile) bool { return c.path == now.path })
 	if !isCurrent(w, now) || !wrote(now) {
 		past = append([]conversationFile{now}, past...)
 	}
@@ -654,7 +655,7 @@ func (d *Daemon) conversationFiles(sess *Session, w WindowState, older bool) ([]
 	if older {
 		files = append(files, past...)
 	}
-	files = slices.DeleteFunc(files, func(f conversationFile) bool { return !slices.Contains(questionHarnesses, f.harness) })
+	files = sortx.DeleteFunc(files, func(f conversationFile) bool { return !slices.Contains(questionHarnesses, f.harness) })
 	if len(files) > 0 || len(past) > 0 {
 		return files, nil
 	}

@@ -292,7 +292,8 @@ func (v *viewerPicture) skip(why string) {
 func (h *viewerPictures) read(batch []*viewerPicture) {
 	var kept []*viewerPicture
 	total, start := int64(0), time.Now()
-	for _, v := range slices.Backward(batch) {
+	for _i := len(batch) - 1; _i >= 0; _i-- {
+		v := batch[_i]
 		if total >= maxViewerPictures || time.Since(start) > viewerPictureTime {
 			v.skip(daemonclient.PictureTooMuch)
 			continue
@@ -310,7 +311,8 @@ func (h *viewerPictures) read(batch []*viewerPicture) {
 	}
 	kept = heldPictures.hold(h, kept)
 	for _, files := range []bool{false, true} {
-		for _, v := range slices.Backward(kept) {
+		for _i := len(kept) - 1; _i >= 0; _i-- {
+			v := kept[_i]
 			if (v.cmd.Medium == vt.KittyMediumFile) != files {
 				continue
 			}
@@ -370,7 +372,8 @@ func (s *pictureShelf) hold(h *viewerPictures, add []*viewerPicture) []*viewerPi
 		s.bytes -= v.held()
 		v.skip(daemonclient.PictureTooMuch)
 	}
-	for _, v := range slices.Backward(add) {
+	for _i := len(add) - 1; _i >= 0; _i-- {
+		v := add[_i]
 		s.live = append(s.live, v)
 	}
 	return add

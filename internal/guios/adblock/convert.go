@@ -4,6 +4,7 @@
 package adblock
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"sort"
 	"strings"
@@ -300,7 +301,7 @@ func (c *converter) finish() {
 			add(Trigger{URLFilter: ".*", UnlessDomain: slices.Compact(unless)}, sel)
 		}
 		for _, domains := range h.on {
-			domains = slices.DeleteFunc(slices.Clone(domains), func(d string) bool { return slices.Contains(h.excepted, d) })
+			domains = sortx.DeleteFunc(slices.Clone(domains), func(d string) bool { return slices.Contains(h.excepted, d) })
 			if len(domains) == 0 {
 				continue
 			}
@@ -387,7 +388,7 @@ func (c *converter) network(line string) bool {
 		if len(types) == 0 {
 			types = slices.Clone(subresources)
 		}
-		types = slices.DeleteFunc(types, func(s string) bool { return slices.Contains(notTypes, s) })
+		types = sortx.DeleteFunc(types, func(s string) bool { return slices.Contains(notTypes, s) })
 		if len(types) == 0 {
 			return false
 		}

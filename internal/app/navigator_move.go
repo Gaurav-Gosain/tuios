@@ -197,7 +197,8 @@ func (c navVerbMover) moveOne(mv navMove, w string, across bool) (id, note strin
 }
 
 func (c navVerbMover) putBack(mv navMove, moved []string) (left []string, first error) {
-	for _, id := range slices.Backward(moved) {
+	for _i := len(moved) - 1; _i >= 0; _i-- {
+		id := moved[_i]
 		_, err := c.call("move-window", map[string]any{"session": mv.ToSession, "window": id, "to_session": mv.FromSession, "workspace": mv.Return})
 		if err != nil {
 			left = append([]string{id}, left...)

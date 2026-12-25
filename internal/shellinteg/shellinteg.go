@@ -33,6 +33,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -223,13 +224,13 @@ func Login(cmd *exec.Cmd) {
 	name := strings.TrimPrefix(filepath.Base(cmd.Path), "-")
 	switch name {
 	case "zsh", "fish", "nu":
-		cmd.Args = slices.Insert(cmd.Args, 1, "-l")
+		cmd.Args = sortx.Insert(cmd.Args, 1, "-l")
 	case "bash":
 		if slices.Contains(cmd.Args[1:], "--rcfile") {
 			cmd.Env = append(slices.Clone(cmd.Env), BashLoginEnv+"=1")
 			return
 		}
-		cmd.Args = slices.Insert(cmd.Args, 1, "-l")
+		cmd.Args = sortx.Insert(cmd.Args, 1, "-l")
 	default:
 		cmd.Args[0] = "-" + name
 	}

@@ -50,11 +50,13 @@ var dialogHeadings = map[string][]string{
 }
 
 func gooseDialogStart(rows []string) (int, bool) {
-	for end, line := range slices.Backward(rows) {
+	for end := len(rows) - 1; end >= 0; end-- {
+		line := rows[end]
 		if !strings.HasPrefix(strings.TrimSpace(line), "◆") {
 			continue
 		}
-		for i, row := range slices.Backward(rows[:end]) {
+		for i := len(rows[:end]) - 1; i >= 0; i-- {
+			row := rows[:end][i]
 			s := strings.TrimSpace(row)
 			if strings.HasPrefix(s, "◆") || strings.HasPrefix(s, "◇") || s == "└" {
 				break
@@ -130,7 +132,8 @@ const barDialogRows = 14
 func barDialog(rows, screen []string) dialogEdge {
 	barred := func(line string) bool { return strings.HasPrefix(strings.TrimSpace(line), "┃") }
 	last := func(lines []string) int {
-		for i, line := range slices.Backward(lines) {
+		for i := len(lines) - 1; i >= 0; i-- {
+			line := lines[i]
 			if barred(line) {
 				return i
 			}
@@ -218,7 +221,8 @@ func findDialog(id string, rows []string, first int, screen []string) dialogEdge
 	case "claude-code", "pi", "letta":
 		above := end
 		if id == "pi" {
-			for i, line := range slices.Backward(rows) {
+			for i := len(rows) - 1; i >= 0; i-- {
+				line := rows[i]
 				if strings.HasPrefix(line, " → ") {
 					above = i
 					break
@@ -253,7 +257,8 @@ func findDialog(id string, rows []string, first int, screen []string) dialogEdge
 		}
 	}
 	if id == "pi" || id == "cline" {
-		for i, line := range slices.Backward(rows) {
+		for i := len(rows) - 1; i >= 0; i-- {
+			line := rows[i]
 			if strings.HasPrefix(line, " → ") || strings.HasPrefix(line, "  ❯ ") {
 				for i > 0 && strings.HasPrefix(rows[i-1], "   ") {
 					i--

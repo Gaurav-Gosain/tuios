@@ -324,7 +324,8 @@ func (w *layerWriter) target(path []string, note *WriteNote) (int, error) {
 		}
 	} else {
 		for n := len(path) - 1; n >= 1 && owner < 0; n-- {
-			for i, layer := range slices.Backward(w.lc.Layers) {
+			for i := len(w.lc.Layers) - 1; i >= 0; i-- {
+				layer := w.lc.Layers[i]
 				v, ok := lookupPath(layer.Values, path[:n])
 				if !ok || !isEntryCollection(v) || layer.isLook() {
 					continue

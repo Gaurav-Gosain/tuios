@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io"
 	"os"
 	"os/exec"
@@ -18,7 +19,7 @@ func takeRex(args []string) ([]string, bool) {
 	if !slices.Contains(args, integration.RexID) {
 		return args, false
 	}
-	return slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == integration.RexID }), true
+	return sortx.DeleteFunc(slices.Clone(args), func(a string) bool { return a == integration.RexID }), true
 }
 
 func rexRunner() (integration.RexRunner, error) {

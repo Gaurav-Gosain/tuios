@@ -658,7 +658,8 @@ func agentActivityRecap(entries []AgentActivityEntry, since int64, state AgentSt
 		}
 	}
 	var latest int64
-	for _, e := range slices.Backward(entries) {
+	for _i := len(entries) - 1; _i >= 0; _i-- {
+		e := entries[_i]
 		if (e.Kind == ActivityTurnEnd || e.Kind == ActivitySaid) && e.Text != "" && (rc.LastSaid == "" || e.At > latest) {
 			rc.LastSaid, latest = e.Text, e.At
 		}
@@ -668,7 +669,8 @@ func agentActivityRecap(entries []AgentActivityEntry, since int64, state AgentSt
 }
 
 func newestTestRun(entries []AgentActivityEntry, patterns []string) *AgentActivityTest {
-	for _, e := range slices.Backward(entries) {
+	for _i := len(entries) - 1; _i >= 0; _i-- {
+		e := entries[_i]
 		isShell := e.Kind == ActivityCommand ||
 			(slices.Contains(shellTools, e.Tool) && (e.Kind == ActivityTool || e.Kind == ActivityToolDone || e.Kind == ActivityToolFailed))
 		if !isShell || !matchesTestPattern(e.Target, patterns) {

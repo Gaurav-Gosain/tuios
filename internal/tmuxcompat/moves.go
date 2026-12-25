@@ -133,7 +133,8 @@ func (s *Shim) stepWindow(name string, args []string, step int) (string, []strin
 		}
 	case i < 0:
 		ws = used[len(used)-1]
-		for _, n := range slices.Backward(used) {
+		for _i := len(used) - 1; _i >= 0; _i-- {
+			n := used[_i]
 			if n < sv.current {
 				ws = n
 				break

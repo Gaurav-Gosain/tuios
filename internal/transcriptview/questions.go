@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io"
 	"os"
 	"slices"
@@ -110,7 +111,7 @@ func ReadQuestions(path string, opts Options, enough func([]Question) bool) (que
 	}
 	opts.Limit, opts.MaxBytes, opts.LongText, opts.marks = tailMax, scanMax, true, true
 	opts.Enough = func(entries []Entry) bool {
-		return enough(slices.DeleteFunc(questionsOf(entries, opts.Format), func(q Question) bool {
+		return enough(sortx.DeleteFunc(questionsOf(entries, opts.Format), func(q Question) bool {
 			return q.front || q.Unsure || q.Started != "" && q.Text == ""
 		}))
 	}
@@ -374,7 +375,7 @@ func (q *Question) join(e *Entry, key, text string, again bool, one Ask) {
 		return
 	case q.Started != "" || q.Key == "":
 		q.Key, q.Text, q.Started, q.local = key, text, "", false
-		q.Keys = slices.Insert(q.Keys, 0, key)
+		q.Keys = sortx.Insert(q.Keys, 0, key)
 	case !slices.Contains(q.Keys, key):
 		q.Keys = append(q.Keys, key)
 		if !again {

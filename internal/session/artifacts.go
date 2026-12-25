@@ -147,7 +147,8 @@ func (d *Daemon) verbArtifactList(cs *connState, params json.RawMessage) (any, *
 	}
 	d.artifacts.mu.Lock()
 	recs := make([]artifactRec, 0, len(d.artifacts.byWindow[p.Window]))
-	for _, r := range slices.Backward(d.artifacts.byWindow[p.Window]) {
+	for _i := len(d.artifacts.byWindow[p.Window]) - 1; _i >= 0; _i-- {
+		r := d.artifacts.byWindow[p.Window][_i]
 		recs = append(recs, *r)
 	}
 	d.artifacts.mu.Unlock()

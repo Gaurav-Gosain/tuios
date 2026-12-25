@@ -1,8 +1,6 @@
 package app
 
 import (
-	"slices"
-
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
 
@@ -11,7 +9,8 @@ func (m *OS) putFilesHits(z int) {
 	s := m.hits.put(hitFiles)
 	t := m.filesTabCur()
 	w := m.GetRenderWidth()
-	for i, sd := range slices.Backward(t.sides[:]) {
+	for i := len(t.sides[:]) - 1; i >= 0; i-- {
+		sd := t.sides[:][i]
 		if sd == nil || sd.box.w <= 0 || !t.shown() && i != t.focus {
 			continue
 		}
@@ -24,7 +23,8 @@ func (m *OS) putFilesHits(z int) {
 			s.addPart(band(sd.crumbsY-1, sd.crumbsY), z, i, -1, partFilesMachine)
 		}
 		s.addPart(band(sd.crumbsY, sd.crumbsY+1), z, i, -1, partFilesCrumbs)
-		for j, c := range slices.Backward(sd.crumbs) {
+		for j := len(sd.crumbs) - 1; j >= 0; j-- {
+			c := sd.crumbs[j]
 			s.addPart(clipX(band(sd.crumbsY, sd.crumbsY+1), c.x0, c.x1), z, i, j, partFilesCrumb)
 		}
 		s.addPart(band(sd.rowsTop, sd.rowsTop+sd.rowsN), z, i, -1, partFilesRows)
@@ -33,25 +33,30 @@ func (m *OS) putFilesHits(z int) {
 		s.addPart(overlay.Rect{X0: e.divX - 1, Y0: e.tabsY + 2, X1: e.divX + 2, Y1: m.GetRenderHeight()}, z, -1, -1, partFilesDivider)
 	}
 	s.addPart(overlay.Rect{X0: 0, Y0: e.tabsY, X1: w, Y1: e.tabsY + 1}, z, -1, -1, partFilesBar)
-	for i, h := range slices.Backward(e.tabHits) {
+	for i := len(e.tabHits) - 1; i >= 0; i-- {
+		h := e.tabHits[i]
 		s.addPart(overlay.Rect{X0: h.x0, Y0: e.tabsY, X1: h.x1, Y1: e.tabsY + 1}, z, -1, i, partFilesTab)
 	}
-	for i, h := range slices.Backward(e.segHits[:]) {
+	for i := len(e.segHits[:]) - 1; i >= 0; i-- {
+		h := e.segHits[:][i]
 		if h.x1 > h.x0 {
 			s.addPart(overlay.Rect{X0: h.x0, Y0: e.tabsY, X1: h.x1, Y1: e.tabsY + 1}, z, -1, i, partFilesSeg)
 		}
 	}
-	for i, h := range slices.Backward(e.copyHits) {
+	for i := len(e.copyHits) - 1; i >= 0; i-- {
+		h := e.copyHits[i]
 		s.addPart(overlay.Rect{X0: h.x0, Y0: h.y, X1: h.x1, Y1: h.y + 1}, z, -1, i, partFilesCopy)
 	}
 	s.addPart(overlay.Rect{X0: 0, Y0: e.hintsY, X1: w, Y1: e.hintsY + 1}, z, -1, -1, partFilesBar)
 	if e.drag.dragging {
-		for i, h := range slices.Backward(e.shelf) {
+		for i := len(e.shelf) - 1; i >= 0; i-- {
+			h := e.shelf[i]
 			s.addPart(overlay.Rect{X0: h.x0, Y0: e.hintsY, X1: h.x1, Y1: e.hintsY + 1}, z, -1, i, partFilesShelf)
 		}
 		return
 	}
-	for i, h := range slices.Backward(e.hints) {
+	for i := len(e.hints) - 1; i >= 0; i-- {
+		h := e.hints[i]
 		s.addPart(overlay.Rect{X0: h.x0, Y0: e.hintsY, X1: h.x1, Y1: e.hintsY + 1}, z, -1, i, partFilesHint)
 	}
 }

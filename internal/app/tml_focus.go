@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -13,7 +12,8 @@ const tmlFocusSettle = 400 * time.Millisecond
 const tmlRanWindow = 2 * time.Second
 
 func (m *OS) focusOpenedSurfaces(created []*terminal.Window) bool {
-	for _, w := range slices.Backward(created) {
+	for _i := len(created) - 1; _i >= 0; _i-- {
+		w := created[_i]
 		if w == nil || w.Kind != session.WindowKindTML || w.Minimized || w.Workspace != m.CurrentWorkspace || !m.DrawsTML(w) {
 			continue
 		}

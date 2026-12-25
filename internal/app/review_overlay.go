@@ -794,7 +794,8 @@ func (m *OS) ReviewHunk(dir int) {
 		r.file, r.scroll = r.file-1, 0
 		prev := m.reviewRows(m.reviewRowsWidth())
 		r.cursor = 0
-		for i, p := range slices.Backward(prev) {
+		for i := len(prev) - 1; i >= 0; i-- {
+			p := prev[i]
 			if p.kind == reviewRowHunk {
 				r.cursor = i
 				break

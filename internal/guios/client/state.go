@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -638,7 +639,7 @@ func subscribeKnown(vc *session.VerbClient, types []string) error {
 		if m == nil || !slices.Contains(types, m[1]) {
 			return err
 		}
-		types = slices.DeleteFunc(slices.Clone(types), func(t string) bool { return t == m[1] })
+		types = sortx.DeleteFunc(slices.Clone(types), func(t string) bool { return t == m[1] })
 	}
 	return errors.New("subscribe: no event type the daemon knows")
 }

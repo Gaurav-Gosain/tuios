@@ -3,6 +3,7 @@ package quota
 import (
 	"context"
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"regexp"
 	"slices"
@@ -122,7 +123,7 @@ func (c *Cache) Plans(ctx context.Context) ([]Reading, time.Time) {
 		active[h] = true
 	}
 	rows, next := c.collect(ctx, active, true)
-	return slices.DeleteFunc(rows, func(r Reading) bool { return r.Harness != "codex" && r.Top() == nil }), next
+	return sortx.DeleteFunc(rows, func(r Reading) bool { return r.Harness != "codex" && r.Top() == nil }), next
 }
 
 // Read returns the active readings and the first time any entry can refresh.

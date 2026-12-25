@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"time"
 
@@ -333,7 +334,7 @@ func (m *OS) applyNavigatorClosed(msg navigatorClosedMsg) tea.Cmd {
 	m.ShowNotification(msg.Done, "success", m.Settings.NotificationDuration)
 	if msg.Session != "" {
 		m.editFederationSessions(msg.Host, func(l []FederationSession) []FederationSession {
-			return slices.DeleteFunc(l, func(s FederationSession) bool { return s.Name == msg.Session })
+			return sortx.DeleteFunc(l, func(s FederationSession) bool { return s.Name == msg.Session })
 		})
 	}
 	return m.navigatorReload()

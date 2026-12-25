@@ -2,6 +2,7 @@ package settings
 
 import (
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"slices"
@@ -473,7 +474,7 @@ func parse(data string) (Settings, []string) {
 		values[l.key] = append(values[l.key], l.value)
 	}
 	if v := values[legacyBackground]; len(v) > 0 {
-		order = slices.DeleteFunc(order, func(k string) bool { return k == legacyBackground })
+		order = sortx.DeleteFunc(order, func(k string) bool { return k == legacyBackground })
 		if bg := keroThemeName(v[len(v)-1]); bg != "" {
 			s.LightTheme, s.DarkTheme = bg, bg
 		} else if v[len(v)-1] != "" {

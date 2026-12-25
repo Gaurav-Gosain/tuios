@@ -1542,7 +1542,8 @@ func (m *OS) spawnClickAt(s *spawnSheet, x, y int) tea.Cmd {
 		}
 		return nil
 	}
-	for _, h := range slices.Backward(s.hits) {
+	for _i := len(s.hits) - 1; _i >= 0; _i-- {
+		h := s.hits[_i]
 		if x < h.x0 || x >= h.x1 || y < h.y0 || y >= h.y1 {
 			continue
 		}

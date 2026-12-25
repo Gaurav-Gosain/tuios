@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"slices"
 	"strings"
@@ -64,7 +65,7 @@ func SetPluginEnabledInFile(path, id string, on bool) (bool, error) {
 	case on:
 		list = append(list, id)
 	default:
-		list = slices.DeleteFunc(list, func(s string) bool { return s == id })
+		list = sortx.DeleteFunc(list, func(s string) bool { return s == id })
 	}
 	return true, setPluginsKey(path, "enabled", list)
 }
@@ -102,7 +103,7 @@ func RemovePluginDirInFile(path, dir string) (bool, error) {
 	if !slices.Contains(cur.Dirs, dir) {
 		return false, nil
 	}
-	return true, setPluginsKey(path, "dirs", slices.DeleteFunc(slices.Clone(cur.Dirs), func(s string) bool { return s == dir }))
+	return true, setPluginsKey(path, "dirs", sortx.DeleteFunc(slices.Clone(cur.Dirs), func(s string) bool { return s == dir }))
 }
 
 func setPluginsKey(path, key string, values []string) error {

@@ -435,7 +435,8 @@ func (m *OS) cockpitAdoptFloating() {
 		}
 	}
 	consider(m.GetFocusedWindow())
-	for _, w := range slices.Backward(m.Windows) {
+	for _i := len(m.Windows) - 1; _i >= 0; _i-- {
+		w := m.Windows[_i]
 		consider(w)
 	}
 	if pick == nil {

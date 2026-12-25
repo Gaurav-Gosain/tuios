@@ -3,6 +3,7 @@ package herdrplugin
 import (
 	"bytes"
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -252,7 +253,7 @@ func parseNative(data []byte, root string) (*Plugin, *Error) {
 		}
 		p.Spawn = spawn
 		p.MinHerdrVersion = ""
-		p.Warnings = slices.DeleteFunc(p.Warnings, func(w string) bool { return w == noPlatformsWarning })
+		p.Warnings = sortx.DeleteFunc(p.Warnings, func(w string) bool { return w == noPlatformsWarning })
 	}
 	p.Format, p.Grants, p.Network = FormatTuios, grants, n.Permissions.Network
 	cells, warn, perr := parseCells(n.Cell, grants)

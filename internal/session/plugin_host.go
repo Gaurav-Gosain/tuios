@@ -1,6 +1,7 @@
 package session
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"slices"
@@ -164,7 +165,7 @@ func (h *pluginHost) apply(cfg config.PluginsConfig, byPerson bool) (waits bool)
 				waits = true
 			}
 		}
-		next = slices.DeleteFunc(next, func(id string) bool { return !slices.Contains(old, id) })
+		next = sortx.DeleteFunc(next, func(id string) bool { return !slices.Contains(old, id) })
 	}
 	dirs := slices.Clone(cfg.Dirs)
 	if !byPerson {
@@ -173,7 +174,7 @@ func (h *pluginHost) apply(cfg config.PluginsConfig, byPerson bool) (waits bool)
 				waits = true
 			}
 		}
-		dirs = slices.DeleteFunc(dirs, func(dir string) bool { return !slices.Contains(h.dirs, dir) })
+		dirs = sortx.DeleteFunc(dirs, func(dir string) bool { return !slices.Contains(h.dirs, dir) })
 	}
 	h.enabled = next
 	h.dirs = dirs

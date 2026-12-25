@@ -1,6 +1,7 @@
 package config
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"sort"
 	"strings"
@@ -32,7 +33,7 @@ func (k *KeybindingsConfig) UnbindKey(section, action, key string) (Removal, boo
 		return Removal{}, false
 	}
 	want := lookupForm(key)
-	kept := slices.DeleteFunc(slices.Clone(keys), func(k string) bool {
+	kept := sortx.DeleteFunc(slices.Clone(keys), func(k string) bool {
 		return lookupForm(k) == want
 	})
 	if len(kept) == len(keys) {

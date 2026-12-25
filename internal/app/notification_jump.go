@@ -16,7 +16,8 @@ type notifHitZones struct {
 }
 
 func (m *OS) notifTargetedIndex() int {
-	for i, v := range slices.Backward(m.Notifications) {
+	for i := len(m.Notifications) - 1; i >= 0; i-- {
+		v := m.Notifications[i]
 		if t := v.Target; t != nil && t.ClipboardAsk == 0 {
 			return i
 		}

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"strconv"
 
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
@@ -9,7 +8,8 @@ import (
 
 func threadLayout(t *agentThread, lines, room int) transcriptview.Layout {
 	l := transcriptview.Layout{Lines: lines, Room: room, Taken: t.taken, PromptAt: -1}
-	for _, en := range slices.Backward(t.entries) {
+	for _i := len(t.entries) - 1; _i >= 0; _i-- {
+		en := t.entries[_i]
 		if en.Kind == "text" && en.Role == "user" && en.Image == nil && !transcriptview.InterruptText(en.Text) {
 			l.Prompt = en.ID
 			break

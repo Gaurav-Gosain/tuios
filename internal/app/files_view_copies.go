@@ -3,7 +3,6 @@ package app
 import (
 	"image/color"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -178,7 +177,8 @@ type filesCopyJob struct {
 func (m *OS) filesCopyJobs() []filesCopyJob {
 	var out []filesCopyJob
 	taken := map[string]bool{}
-	for _, job := range slices.Backward(m.explorer.jobs) {
+	for _i := len(m.explorer.jobs) - 1; _i >= 0; _i-- {
+		job := m.explorer.jobs[_i]
 		rows, _ := m.filesJobRows(job)
 		if len(rows) == 0 {
 			continue

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io"
 	"slices"
 	"strconv"
@@ -365,7 +366,7 @@ func (l *kittyReplayLog) dropFirst() {
 
 func (l *kittyReplayLog) drop(match func(*kittyReplayEntry) bool) {
 	freed := 0
-	l.entries = slices.DeleteFunc(l.entries, func(e kittyReplayEntry) bool {
+	l.entries = sortx.DeleteFunc(l.entries, func(e kittyReplayEntry) bool {
 		if match(&e) {
 			freed += len(e.body)
 			if e.sixel != 0 {

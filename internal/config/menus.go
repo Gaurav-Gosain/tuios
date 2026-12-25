@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"sort"
 	"strings"
@@ -176,7 +177,7 @@ func MenuKeybindingGroups(kb *KeybindingsConfig, name string) []KeybindingGroup 
 	var rows []Keybinding
 	escBound := false
 	for action, keys := range menu.Keys {
-		keys = slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return strings.TrimSpace(k) == "" })
+		keys = sortx.DeleteFunc(slices.Clone(keys), func(k string) bool { return strings.TrimSpace(k) == "" })
 		if len(keys) == 0 {
 			continue
 		}

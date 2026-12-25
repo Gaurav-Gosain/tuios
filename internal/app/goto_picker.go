@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	"cmp"
 	"errors"
@@ -272,8 +273,8 @@ func (m *OS) noteGotoPlace() {
 	if prev.window == "" {
 		return
 	}
-	g.recent = slices.DeleteFunc(g.recent, func(p gotoPlace) bool { return p == prev || p == here })
-	g.recent = slices.Insert(g.recent, 0, prev)
+	g.recent = sortx.DeleteFunc(g.recent, func(p gotoPlace) bool { return p == prev || p == here })
+	g.recent = sortx.Insert(g.recent, 0, prev)
 	if len(g.recent) > gotoRecentMax {
 		g.recent = g.recent[:gotoRecentMax]
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io"
 	"maps"
 	"math/rand/v2"
@@ -358,7 +359,7 @@ func (b *bridge) readPane(st transport.Stream) {
 			if len(data) > 0 {
 				p.refsAtRecv = 0
 				p.marksAtRecv = 0
-				p.early = slices.DeleteFunc(p.early, func(seq uint64) bool { return seq < p.recv })
+				p.early = sortx.DeleteFunc(p.early, func(seq uint64) bool { return seq < p.recv })
 			}
 			b.cond.Broadcast()
 			for len(p.buf) > maxPaneBuf && p.gen == gen && !b.ended {

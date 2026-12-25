@@ -1,8 +1,6 @@
 package app
 
 import (
-	"slices"
-
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/tape"
 )
@@ -130,7 +128,8 @@ func (m *OS) takeLease(owner modeOwner) (modeLease, bool) {
 }
 
 func (m *OS) settleMode() {
-	for _, lease := range slices.Backward(m.mode.leases) {
+	for _i := len(m.mode.leases) - 1; _i >= 0; _i-- {
+		lease := m.mode.leases[_i]
 		if !lease.spent && lease.want != modeAny {
 			m.Mode = lease.want
 			return

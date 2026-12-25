@@ -114,7 +114,8 @@ func fitHints(hints []Hint, width, sep int) fittedHints {
 		}
 	}
 	if fits {
-		for _, i := range slices.Backward(dropped) {
+		for _i := len(dropped) - 1; _i >= 0; _i-- {
+			i := dropped[_i]
 			kept[i] = true
 			if hintsWidth(pick().Hints, sep, false) > width {
 				kept[i] = false

@@ -154,7 +154,8 @@ func (p *PTY) scanLines(deadline time.Time, fn func(row int, line string) bool) 
 			return true
 		})
 		p.terminalMu.RUnlock()
-		for i, c := range slices.Backward(chunk) {
+		for i := len(chunk) - 1; i >= 0; i-- {
+			c := chunk[i]
 			if !fn(lo+dropped+i, c) {
 				return bottom, true
 			}
@@ -333,7 +334,8 @@ func (d *Daemon) verbCommandHistory(cs *connState, params json.RawMessage) (any,
 			origin = pane.pty.marks.Trimmed()
 		}
 		seen := map[string]bool{}
-		for _, r := range slices.Backward(records) {
+		for _i := len(records) - 1; _i >= 0; _i-- {
+			r := records[_i]
 			if seen[r.Cmdline] {
 				continue
 			}

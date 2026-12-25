@@ -1,7 +1,6 @@
 package app
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -487,7 +486,8 @@ func (m *OS) ckCardBody(l ckLook, r ckRow, card session.TaskRow, width int, now 
 	if len(d.history) > 0 {
 		gap()
 		line(ckSeg{t: "History", fg: pal.FgDim, attrs: ckBold})
-		for _, ev := range slices.Backward(d.history) {
+		for _i := len(d.history) - 1; _i >= 0; _i-- {
+			ev := d.history[_i]
 			words := ev.Action
 			switch {
 			case ev.Stage != "" && ev.Action == session.TaskActionStaged:

@@ -6,11 +6,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -167,7 +167,7 @@ func RunPreviewer(ctx context.Context, p Previewer, path string, dir bool, size 
 		cmd.Dir = path
 	}
 	w, h := strconv.Itoa(size.Width), strconv.Itoa(size.Height)
-	env := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "TUIOS_") })
+	env := sortx.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "TUIOS_") })
 	cmd.Env = append(env, "COLUMNS="+w, "LINES="+h, "TUIOS_PREVIEW_PATH="+path)
 	if output == previewspec.OutputANSI {
 		cmd.Env = append(cmd.Env, "CLICOLOR_FORCE=1", "FORCE_COLOR=1")

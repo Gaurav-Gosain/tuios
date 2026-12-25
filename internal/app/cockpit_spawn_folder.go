@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"slices"
@@ -105,7 +106,7 @@ func (m *OS) spawnRememberFolder(dir string) {
 		return
 	}
 	ck := &m.Inbox.ck
-	kept := append([]string{dir}, slices.DeleteFunc(slices.Clone(ck.spawnFolders), func(d string) bool { return d == dir })...)
+	kept := append([]string{dir}, sortx.DeleteFunc(slices.Clone(ck.spawnFolders), func(d string) bool { return d == dir })...)
 	ck.spawnFolders = kept[:min(len(kept), spawnFoldersKept)]
 	m.saveSidebarState()
 }

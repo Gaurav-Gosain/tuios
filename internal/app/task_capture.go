@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"slices"
@@ -445,7 +446,7 @@ func (m *OS) taskCaptureFile(start bool) tea.Cmd {
 	if m.DaemonClient != nil {
 		build = m.DaemonClient.ClientVersion()
 	}
-	others := slices.DeleteFunc(slices.Clone(s.machines), func(v string) bool { return v == "" || v == session.TaskMachineAny || v == machine })
+	others := sortx.DeleteFunc(slices.Clone(s.machines), func(v string) bool { return v == "" || v == session.TaskMachineAny || v == machine })
 	m.closeTaskCapture(false)
 	m.tcFiling = s
 	return func() tea.Msg {

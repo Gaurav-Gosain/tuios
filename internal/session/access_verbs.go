@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strings"
 	"time"
@@ -15,7 +16,7 @@ import (
 // AccessNames is what request-access takes from a pane: the pane grants a
 // person may give on request, and the two kinds of prompt a lead answers.
 // admin is not one of them, because it lets a pane give access to others.
-var AccessNames = append(slices.DeleteFunc(slices.Clone(config.PaneGrantNames), func(n string) bool {
+var AccessNames = append(sortx.DeleteFunc(slices.Clone(config.PaneGrantNames), func(n string) bool {
 	return n == config.PaneGrantAdmin
 }), LeadAnswerNames...)
 

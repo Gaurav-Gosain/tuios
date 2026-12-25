@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"image/color"
 	"reflect"
 	"slices"
@@ -580,7 +581,7 @@ func (m *OS) renderDockString() (string, int) {
 	dockItems := dockItemsStr.String()
 	if centerShown < centerWidth {
 		dockItems, centerWidth = cellstr.Cut(dockItems, centerShown, ""), centerShown
-		itemSpans = slices.DeleteFunc(itemSpans, func(s itemSpan) bool { return s.x1 > centerShown })
+		itemSpans = sortx.DeleteFunc(itemSpans, func(s itemSpan) bool { return s.x1 > centerShown })
 		if overflowX1 > centerShown {
 			overflowX0, overflowX1 = 0, 0
 		}

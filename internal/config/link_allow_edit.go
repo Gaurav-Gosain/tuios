@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io/fs"
 	"slices"
 	"strings"
@@ -58,7 +59,7 @@ func SetLinkAllowInFile(path, name, word string, on, withKey bool) (map[string]H
 	if have == nil && !withKey {
 		have = LinkPolicyFor(hosts, peer).Allow
 	}
-	allow := slices.DeleteFunc(slices.Clone(have), func(s string) bool { return strings.TrimSpace(s) == word })
+	allow := sortx.DeleteFunc(slices.Clone(have), func(s string) bool { return strings.TrimSpace(s) == word })
 	if on {
 		allow = append(allow, word)
 	}

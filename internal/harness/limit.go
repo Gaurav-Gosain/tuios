@@ -2,7 +2,6 @@ package harness
 
 import (
 	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -53,7 +52,8 @@ func (r *Registry) RuleLimitReset(id string, rule int, tail []string) string {
 		return ""
 	}
 	lines := r.RuleLines(id, rule, tail)
-	for _, line := range slices.Backward(lines) {
+	for _i := len(lines) - 1; _i >= 0; _i-- {
+		line := lines[_i]
 		if at := LimitReset(line); at != "" {
 			return at
 		}

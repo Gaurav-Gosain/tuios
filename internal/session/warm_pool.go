@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"image/color"
 	"os"
 	"os/exec"
@@ -273,7 +274,7 @@ func (p *warmPool) want(key string, tpl warmTemplate, delay time.Duration) {
 		p.mu.Unlock()
 		return
 	}
-	p.recent = append(slices.DeleteFunc(p.recent, func(k string) bool { return k == key }), key)
+	p.recent = append(sortx.DeleteFunc(p.recent, func(k string) bool { return k == key }), key)
 	var drop []*warmShell
 	for len(p.recent) > warmMaxKeys {
 		old := p.recent[0]
@@ -345,7 +346,7 @@ func (p *warmPool) fill(key string, tpl warmTemplate) {
 func startWarmShell(key string, tpl warmTemplate, dir string) (*warmShell, error) {
 	envFile := filepath.Join(dir, randomWarmName())
 	base := cloneCmd(tpl.cmd)
-	base.Env = slices.DeleteFunc(slices.Clone(base.Env), func(kv string) bool {
+	base.Env = sortx.DeleteFunc(slices.Clone(base.Env), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
 		return warmIdentityVar(k) || k == envvars.PaneTTY
 	})

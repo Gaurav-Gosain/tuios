@@ -303,7 +303,7 @@ func (m *OS) renderPluginApproval() (string, overlay.Geometry, []overlayRowHit) 
 		hints = answerHints("later")
 		if page > 0 {
 			hints[0].Priority = overlay.HintOptional
-			hints = slices.Insert(hints, 1, overlay.Hint{Key: "pgdn", Label: "more"})
+			hints = sortx.Insert(hints, 1, overlay.Hint{Key: "pgdn", Label: "more"})
 		}
 	}
 	text := append(append([]string{title}, shown...), tail...)

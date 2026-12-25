@@ -13,7 +13,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -234,7 +233,7 @@ func (s *pasteStore) pastedEntries(dir string) []os.DirEntry {
 	if err != nil {
 		return nil
 	}
-	return slices.DeleteFunc(entries, func(e os.DirEntry) bool {
+	return sortx.DeleteFunc(entries, func(e os.DirEntry) bool {
 		return !strings.HasPrefix(e.Name(), pasteFilePrefix) || !e.Type().IsRegular()
 	})
 }

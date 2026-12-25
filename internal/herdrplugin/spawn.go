@@ -3,6 +3,7 @@ package herdrplugin
 import (
 	"bytes"
 	"context"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io"
 	"os/exec"
 	"slices"
@@ -55,7 +56,7 @@ func (c *SpawnChange) Apply(next SpawnChange) {
 			c.Env = map[string]string{}
 		}
 		c.Env[k] = v
-		c.Unset = slices.DeleteFunc(c.Unset, func(u string) bool { return u == k })
+		c.Unset = sortx.DeleteFunc(c.Unset, func(u string) bool { return u == k })
 	}
 	for _, k := range next.Unset {
 		delete(c.Env, k)

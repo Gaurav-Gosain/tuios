@@ -1,6 +1,7 @@
 package session
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strconv"
 )
@@ -20,7 +21,7 @@ func (s *Session) noteWorkspaceLocked() {
 	if n := len(s.workspaceTrail); n > 0 && s.workspaceTrail[n-1] == ws {
 		return
 	}
-	s.workspaceTrail = slices.DeleteFunc(s.workspaceTrail, func(w int) bool { return w == ws })
+	s.workspaceTrail = sortx.DeleteFunc(s.workspaceTrail, func(w int) bool { return w == ws })
 	s.workspaceTrail = append(s.workspaceTrail, ws)
 	if over := len(s.workspaceTrail) - workspaceTrailMax; over > 0 {
 		s.workspaceTrail = slices.Delete(s.workspaceTrail, 0, over)
@@ -70,7 +71,7 @@ func (s *Session) returnFromEmptyLocked(state *SessionState, emptied int) {
 	}
 	origin := s.returnTo[emptied]
 	delete(s.returnTo, emptied)
-	s.workspaceTrail = slices.DeleteFunc(s.workspaceTrail, func(w int) bool { return w == emptied })
+	s.workspaceTrail = sortx.DeleteFunc(s.workspaceTrail, func(w int) bool { return w == emptied })
 	if emptied != state.CurrentWorkspace || !s.returnsWhenEmptyLocked(state) {
 		return
 	}

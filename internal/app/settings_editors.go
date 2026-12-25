@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"reflect"
 	"slices"
 	"strconv"
@@ -196,7 +197,7 @@ func (m *OS) listRows(k config.FileKey, path string, accepted []string) []settin
 	items := m.effectiveItems(k, path)
 	var rows []settingItem
 	if len(accepted) > 0 {
-		shown := append(slices.Clone(accepted), slices.DeleteFunc(slices.Clone(items), func(s string) bool { return slices.Contains(accepted, s) })...)
+		shown := append(slices.Clone(accepted), sortx.DeleteFunc(slices.Clone(items), func(s string) bool { return slices.Contains(accepted, s) })...)
 		for _, v := range shown {
 			rows = append(rows, settingItem{
 				Label:   v,

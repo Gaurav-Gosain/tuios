@@ -1,7 +1,5 @@
 package transcriptview
 
-import "slices"
-
 // Follow is where a person reads one agent's thread, kept per agent so a
 // switch away and back keeps the place. It knows lines, not cards: the
 // client lays the thread out, and tells Follow how many lines it drew, how
@@ -112,7 +110,8 @@ func (f *Follow) Jump(prompts []int, dir int) bool {
 			}
 		}
 	} else {
-		for _, p := range slices.Backward(prompts) {
+		for _i := len(prompts) - 1; _i >= 0; _i-- {
+			p := prompts[_i]
 			if p < start {
 				at = p
 				break

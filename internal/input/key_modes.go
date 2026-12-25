@@ -1,8 +1,6 @@
 package input
 
 import (
-	"slices"
-
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -34,7 +32,9 @@ func routeKeyMode(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, bool) {
 		return o, nil, true
 	}
 	kb := &o.UserConfig.Keybindings
-	for i, name := range slices.Backward(o.KeyModes()) {
+	_rev := o.KeyModes()
+	for i := len(_rev) - 1; i >= 0; i-- {
+		name := _rev[i]
 		mode, _ := kb.Mode(name)
 		action := lookupAction(o, msg, func(key string) string { return o.KeybindRegistry.GetModeAction(name, key) })
 		if action == "" && !mode.Exclusive {

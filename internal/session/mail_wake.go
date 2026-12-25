@@ -1,6 +1,7 @@
 package session
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strconv"
 	"strings"
@@ -306,7 +307,7 @@ func (d *Daemon) mailWakeLook(window string) {
 	p.answers = answers
 	p.covered = covered
 	p.was = was
-	p.senders = slices.DeleteFunc(p.senders, func(s mailWakeSender) bool {
+	p.senders = sortx.DeleteFunc(p.senders, func(s mailWakeSender) bool {
 		return slices.ContainsFunc(senders, func(x mailWakeSender) bool { return x.id == s.id })
 	})
 	w.mu.Unlock()

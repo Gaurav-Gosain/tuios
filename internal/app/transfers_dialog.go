@@ -813,7 +813,7 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 				all = "[x] Same answer for all files"
 			}
 			labels = append(slices.Clone(labels), all)
-			hints = slices.Insert(hints, 1, overlay.Hint{Key: "space", Label: "all files"})
+			hints = sortx.Insert(hints, 1, overlay.Hint{Key: "space", Label: "all files"})
 		}
 	}
 	if d.sent {

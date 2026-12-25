@@ -1,6 +1,7 @@
 package client
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"log"
 	"slices"
 	"strconv"
@@ -55,7 +56,7 @@ func (k *stateKeeper) forgetExits(live map[string]string) {
 
 func (k *stateKeeper) reap(jobs []reap) {
 	k.mu.Lock()
-	jobs = slices.DeleteFunc(jobs, func(j reap) bool {
+	jobs = sortx.DeleteFunc(jobs, func(j reap) bool {
 		fresh := false
 		for _, w := range j.windows {
 			if !k.closing[w.id] {

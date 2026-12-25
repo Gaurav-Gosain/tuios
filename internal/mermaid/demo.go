@@ -1,7 +1,6 @@
 package mermaid
 
 import (
-	"slices"
 	"strings"
 	"time"
 )
@@ -219,7 +218,8 @@ func Balanced(src string) string {
 	if quote {
 		out.WriteString(`"`)
 	}
-	for _, s := range slices.Backward(stack) {
+	for _i := len(stack) - 1; _i >= 0; _i-- {
+		s := stack[_i]
 		out.WriteString(string(s))
 	}
 	return out.String()

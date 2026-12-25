@@ -759,7 +759,8 @@ func (s *gfxScanner) spanEnd(from int64) (end int64, closed bool) {
 	if s.spanOpen && s.spanFrom == from {
 		return 0, false
 	}
-	for _, v := range slices.Backward(s.spans) {
+	for _i := len(s.spans) - 1; _i >= 0; _i-- {
+		v := s.spans[_i]
 		if v[0] == from {
 			return v[1], true
 		}

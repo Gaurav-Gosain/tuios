@@ -450,7 +450,7 @@ func (l *rexDirLink) event(ev rexclient.Event) {
 			SessionID string `json:"session_id"`
 		}
 		if jsonx.Unmarshal(ev.Payload, &p) == nil {
-			l.order = slices.DeleteFunc(l.order, func(id string) bool { return id == p.SessionID })
+			l.order = sortx.DeleteFunc(l.order, func(id string) bool { return id == p.SessionID })
 			delete(l.rows, p.SessionID)
 			delete(l.dirty, p.SessionID)
 			l.publish()

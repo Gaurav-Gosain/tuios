@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"slices"
 	"strings"
@@ -130,7 +131,7 @@ var commandLinePaneVars = []string{
 }
 
 func commandLineEnv(base []string, sessionName, socket string) []string {
-	env := slices.DeleteFunc(slices.Clone(base), func(kv string) bool {
+	env := sortx.DeleteFunc(slices.Clone(base), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
 		return slices.Contains(commandLinePaneVars, name)
 	})
@@ -142,7 +143,7 @@ func commandLineEnv(base []string, sessionName, socket string) []string {
 }
 
 func (m *OS) rememberCommandLine(line string) {
-	m.commandLineHistory = slices.DeleteFunc(m.commandLineHistory, func(s string) bool { return s == line })
+	m.commandLineHistory = sortx.DeleteFunc(m.commandLineHistory, func(s string) bool { return s == line })
 	m.commandLineHistory = append(m.commandLineHistory, line)
 	if n := len(m.commandLineHistory); n > commandLineHistoryMax {
 		m.commandLineHistory = slices.Delete(m.commandLineHistory, 0, n-commandLineHistoryMax)

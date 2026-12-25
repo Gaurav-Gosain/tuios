@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -162,7 +161,8 @@ func (v *paneView) olderHistory(before int64) []byte {
 		}
 	}
 	var b []byte
-	for _, p := range slices.Backward(pages) {
+	for _i := len(pages) - 1; _i >= 0; _i-- {
+		p := pages[_i]
 		b = append(b, p...)
 	}
 	return b

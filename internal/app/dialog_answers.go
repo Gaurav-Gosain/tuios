@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"image/color"
 	"slices"
 	"strings"
@@ -31,7 +32,7 @@ func answerRows(labels []string, cursor, destructive, width int, pal chromekit.P
 const answerDialogFrame = 3
 
 func withoutEmptyLines(text []string) []string {
-	return slices.DeleteFunc(slices.Clone(text), func(l string) bool { return strings.TrimSpace(ansi.Strip(l)) == "" })
+	return sortx.DeleteFunc(slices.Clone(text), func(l string) bool { return strings.TrimSpace(ansi.Strip(l)) == "" })
 }
 
 func fitDialogText(text []string, room, width int, pal chromekit.Palette) []string {

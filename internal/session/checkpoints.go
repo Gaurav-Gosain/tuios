@@ -2,7 +2,6 @@ package session
 
 import (
 	"context"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -189,7 +188,8 @@ func (d *Daemon) forWindowState(s *Session, window string, fn func(WindowState))
 func (d *Daemon) checkpointLabel(s *Session, window, fallback string) string {
 	entries, _, _ := d.activity.read(s.ID, window)
 	var ended string
-	for _, e := range slices.Backward(entries) {
+	for _i := len(entries) - 1; _i >= 0; _i-- {
+		e := entries[_i]
 		switch e.Kind {
 		case ActivityPrompt:
 			if e.Text != "" {

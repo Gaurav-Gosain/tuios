@@ -829,7 +829,8 @@ func (m *OS) navigatorSearchRows() []navRow {
 			if r, ok := mt.Find(q, fields); ok {
 				best, found = 2*r.Score+1, true
 			}
-			for i, line := range slices.Backward(p.lower) {
+			for i := len(p.lower) - 1; i >= 0; i-- {
+				line := p.lower[i]
 				if !strings.Contains(line, lq) {
 					continue
 				}

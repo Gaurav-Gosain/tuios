@@ -433,7 +433,8 @@ func (lc *LayeredConfig) mainLayer() *ConfigLayer {
 // that sets it. key is a dotted path such as appearance.theme. ok is false when
 // no file sets it, which means the value is the built-in default.
 func (lc *LayeredConfig) Origin(key []string) (string, bool) {
-	for _, v := range slices.Backward(lc.Layers) {
+	for _i := len(lc.Layers) - 1; _i >= 0; _i-- {
+		v := lc.Layers[_i]
 		if _, ok := lookupPath(v.Values, key); ok {
 			return v.Path, true
 		}
@@ -461,7 +462,8 @@ func (lc *LayeredConfig) Origins() []KeyOrigin {
 	out := make([]KeyOrigin, 0, len(leaves))
 	for _, p := range leaves {
 		ko := KeyOrigin{Key: displayKey(p)}
-		for _, v := range slices.Backward(lc.Layers) {
+		for _i := len(lc.Layers) - 1; _i >= 0; _i-- {
+			v := lc.Layers[_i]
 			if _, ok := lookupPath(v.Values, p); !ok {
 				continue
 			}
@@ -664,7 +666,7 @@ func stripTombstones(m map[string]any) {
 			if !isTableArray(v) {
 				continue
 			}
-			m[k] = slices.DeleteFunc(slices.Clone(v), func(e any) bool { return isTombstone(e.(map[string]any)) })
+			m[k] = sortx.DeleteFunc(slices.Clone(v), func(e any) bool { return isTombstone(e.(map[string]any)) })
 		}
 	}
 }

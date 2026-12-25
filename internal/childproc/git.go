@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -188,7 +189,7 @@ func fixedSettings() [][2]string {
 }
 
 func appendConfig(env []string, n int, kvs [][2]string) []string {
-	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "GIT_CONFIG_COUNT=") })
+	env = sortx.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "GIT_CONFIG_COUNT=") })
 	for i, kv := range kvs {
 		idx := strconv.Itoa(n + i)
 		env = append(env, "GIT_CONFIG_KEY_"+idx+"="+kv[0], "GIT_CONFIG_VALUE_"+idx+"="+kv[1])

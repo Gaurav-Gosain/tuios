@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io"
 	"io/fs"
 	"os"
@@ -1235,7 +1236,8 @@ func removeMoved(ctx context.Context, src fileEnd, root string, entries []WalkEn
 		}
 	}
 	left := false
-	for _, e := range slices.Backward(entries) {
+	for _i := len(entries) - 1; _i >= 0; _i-- {
+		e := entries[_i]
 		if !e.Dir {
 			continue
 		}
@@ -2043,7 +2045,7 @@ func (j *transferJob) answer(rels []string, choice string, all bool) {
 	for _, rel := range rels {
 		j.answers[rel] = choice
 	}
-	j.pending = slices.DeleteFunc(slices.Clone(j.pending), func(it ConflictItem) bool { return all || j.answers[it.Rel] != "" })
+	j.pending = sortx.DeleteFunc(slices.Clone(j.pending), func(it ConflictItem) bool { return all || j.answers[it.Rel] != "" })
 	j.mu.Unlock()
 	select {
 	case j.answered <- struct{}{}:

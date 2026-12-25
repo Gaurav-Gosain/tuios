@@ -2,7 +2,6 @@ package app
 
 import (
 	"hash/fnv"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -194,7 +193,8 @@ func (m *OS) ckOpenablePills(e sidebarAgentEntry, t *agentThread) []string {
 		peers = m.ckThreadPeers(e, t)
 	}
 	var out []string
-	for _, en := range slices.Backward(t.entries) {
+	for _i := len(t.entries) - 1; _i >= 0; _i-- {
+		en := t.entries[_i]
 		for _, p := range peers[en.ID] {
 			out = append(out, p.id)
 		}
@@ -237,7 +237,8 @@ func (m *OS) CockpitNextChild() bool {
 	}
 	t.pill = next
 	if next != "" {
-		for j, hit := range slices.Backward(t.hits) {
+		for j := len(t.hits) - 1; j >= 0; j-- {
+			hit := t.hits[j]
 			if h, ok := strings.CutPrefix(hit, "kid:"); ok && ckHasID(h, next) || hit == "peer:"+next {
 				t.follow.Scroll(max(len(t.hits)-1-j-3, 0) - t.follow.Up)
 				break

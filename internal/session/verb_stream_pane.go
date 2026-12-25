@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"image/color"
 	"io"
-	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -998,7 +997,8 @@ func (p *PTY) subscribeAt(clientID string, fromSeq int64, fromSnapshot bool) (*p
 func (p *PTY) sizeAt(seq int64) (int, int) {
 	p.outputMu.RLock()
 	defer p.outputMu.RUnlock()
-	for _, m := range slices.Backward(p.resizeMarks) {
+	for _i := len(p.resizeMarks) - 1; _i >= 0; _i-- {
+		m := p.resizeMarks[_i]
 		if m.seq <= seq {
 			return m.width, m.height
 		}

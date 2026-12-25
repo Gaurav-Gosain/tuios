@@ -230,9 +230,9 @@ func (m *OS) sidebarSignature() uint64 {
 	h = fnv.MixS(h, m.sidebarAgentsSort())
 	h = fnv.MixB(h, m.sidebarAgentsUnfolded)
 	h = fnv.MixU(h, uint64(m.Settings.SidebarDoneHold))
-	h = fnv.MixI(h, int(m.Settings.SidebarAgentRestFold / time.Second))
+	h = fnv.MixI(h, int(m.Settings.SidebarAgentRestFold/time.Second))
 	if m.Settings.SidebarAgentRestFold > 0 && m.SidebarAgentsSeen {
-		h = fnv.MixI(h, int(sidebarFoldClock().Unix() / 60))
+		h = fnv.MixI(h, int(sidebarFoldClock().Unix()/60))
 	}
 	sv := m.Settings.SidebarSubagents
 	h = fnv.MixB(h, sv.Rows)
@@ -245,7 +245,7 @@ func (m *OS) sidebarSignature() uint64 {
 	h = fnv.MixB(h, sv.Fields.Note)
 	h = fnv.MixI(h, sv.MaxRows)
 	h = fnv.MixB(h, sv.Hide)
-	h = fnv.MixI(h, int(sv.HideAfter / time.Millisecond))
+	h = fnv.MixI(h, int(sv.HideAfter/time.Millisecond))
 	h = fnv.MixI(h, m.sidebarSubagentFoldGen)
 	var hideNow time.Time
 	if sv.Hide {
@@ -474,7 +474,7 @@ func (m *OS) sidebarSignature() uint64 {
 				if sa.EndedAt == 0 {
 					h = fnv.MixI(h, int(agentElapsedBucket(sa.StartedAt)))
 				} else {
-					h = fnv.MixI(h, int((sa.EndedAt - sa.StartedAt) / int64(time.Minute)))
+					h = fnv.MixI(h, int((sa.EndedAt-sa.StartedAt)/int64(time.Minute)))
 				}
 			}
 		}

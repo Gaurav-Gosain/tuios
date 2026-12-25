@@ -99,7 +99,8 @@ func (m *OS) ckResolvePeer(e sidebarAgentEntry, sess, to string) ckPeer {
 			return ckPeer{name: s.name, harness: s.harness, closed: true}
 		}
 	}
-	for _, msg := range slices.Backward(m.AgentMail.Messages) {
+	for _i := len(m.AgentMail.Messages) - 1; _i >= 0; _i-- {
+		msg := m.AgentMail.Messages[_i]
 		if msg.Session != sess || host != "" {
 			continue
 		}
@@ -121,7 +122,8 @@ func (m *OS) ckMailOf(sess string, id uint64) (session.AgentMessage, bool) {
 	if id == 0 {
 		return session.AgentMessage{}, false
 	}
-	for _, msg := range slices.Backward(m.AgentMail.Messages) {
+	for _i := len(m.AgentMail.Messages) - 1; _i >= 0; _i-- {
+		msg := m.AgentMail.Messages[_i]
 		if msg.ID == id && msg.Session == sess {
 			return msg, true
 		}
@@ -257,7 +259,8 @@ func ckAnswerText(out string) string {
 
 func (m *OS) ckAskRecord(e sidebarAgentEntry, en threadEntry, peer string, question string) (session.AgentMessage, bool) {
 	q := strings.TrimSpace(question)
-	for _, msg := range slices.Backward(m.AgentMail.Messages) {
+	for _i := len(m.AgentMail.Messages) - 1; _i >= 0; _i-- {
+		msg := m.AgentMail.Messages[_i]
 		if msg.Kind != "ask" || msg.Session != e.SessionID || msg.From != e.WindowID {
 			continue
 		}

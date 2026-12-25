@@ -147,7 +147,7 @@ var (
 // Validate checks spec and returns it in canonical form: grants and streams
 // in documented order, without repeats.
 func Validate(spec Spec) (Spec, error) {
-	named := slices.DeleteFunc(slices.Clone(spec.Grants), func(g string) bool { return strings.EqualFold(strings.TrimSpace(g), "none") })
+	named := sortx.DeleteFunc(slices.Clone(spec.Grants), func(g string) bool { return strings.EqualFold(strings.TrimSpace(g), "none") })
 	grants, unknown := config.CanonicalPaneGrants(named)
 	if len(unknown) > 0 {
 		return spec, errfmt.Errorf("unknown grant %q (allowed: %s)", unknown[0], strings.Join(config.PaneGrantNames, ", "))

@@ -5,7 +5,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -197,7 +196,8 @@ func (s *Store) Resolve(dir, home string, lookup func(string) (string, bool)) Re
 		return res
 	}
 	set := map[string]int{}
-	for _, p := range slices.Backward(paths) {
+	for _i := len(paths) - 1; _i >= 0; _i-- {
+		p := paths[_i]
 		f := Read(p)
 		if f.Reason != "" {
 			continue

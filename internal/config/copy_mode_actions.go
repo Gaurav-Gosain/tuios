@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"maps"
 	"slices"
 )
@@ -213,7 +214,7 @@ func fillCopyModeDefaults(user, defaults map[string][]string) []YieldedDefault {
 		if set[action] || len(keys) == 0 || !copyModeCommandDefault(action, CanonicalKey(keys[0])) {
 			continue
 		}
-		user[action] = slices.DeleteFunc(slices.Clone(keys), func(key string) bool {
+		user[action] = sortx.DeleteFunc(slices.Clone(keys), func(key string) bool {
 			by, ok := taken[CanonicalKey(key)]
 			if ok {
 				out = append(out, YieldedDefault{Section: SectionCopyMode, Action: action, Key: key, TakenBy: by})

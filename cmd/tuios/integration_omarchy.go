@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io"
 	"os/exec"
 	"slices"
@@ -16,7 +17,7 @@ func takeOmarchy(args []string) ([]string, bool) {
 	if !slices.Contains(args, integration.OmarchyID) {
 		return args, false
 	}
-	return slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == integration.OmarchyID }), true
+	return sortx.DeleteFunc(slices.Clone(args), func(a string) bool { return a == integration.OmarchyID }), true
 }
 
 func omarchyRunner() integration.OmarchyRunner {

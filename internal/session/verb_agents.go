@@ -1379,7 +1379,8 @@ func contentLines(s string) int {
 }
 
 func countContent(lines []string) int {
-	for i, line := range slices.Backward(lines) {
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := lines[i]
 		if strings.TrimSpace(line) != "" {
 			return i + 1
 		}

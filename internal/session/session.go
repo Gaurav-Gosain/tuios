@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"image/color"
 	"io"
 
@@ -2349,7 +2350,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 			}
 			cmd.Env = append(s.buildEnvFor(sp.windowID, sp.workspace, sp.restored != nil, underEnv(dirVars, sp.env), sp.command), resume.env()...)
 			if len(hookUnset) > 0 {
-				cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool {
+				cmd.Env = sortx.DeleteFunc(cmd.Env, func(kv string) bool {
 					k, _, _ := strings.Cut(kv, "=")
 					return slices.Contains(hookUnset, k)
 				})
@@ -3844,7 +3845,7 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 		return strings.HasPrefix(kv, "SSH_AUTH_SOCK=")
 	}) {
 		if agent := s.config.AgentEnv(s.ID); len(agent) > 0 {
-			env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SSH_AUTH_SOCK=") })
+			env = sortx.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, "SSH_AUTH_SOCK=") })
 			env = append(env, agent...)
 		}
 	}
@@ -3853,7 +3854,7 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 		return slices.Contains(displayVarNames, k)
 	}) {
 		if disp := s.config.DisplayEnv(s.ID); len(disp) > 0 {
-			env = slices.DeleteFunc(env, func(kv string) bool {
+			env = sortx.DeleteFunc(env, func(kv string) bool {
 				k, _, _ := strings.Cut(kv, "=")
 				return slices.Contains(displayVarNames, k)
 			})
@@ -3898,7 +3899,7 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 			env = append(env, envvars.UISocket+"="+ui)
 		}
 	}
-	env = slices.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, serverscope.Env+"=") })
+	env = sortx.DeleteFunc(env, func(kv string) bool { return strings.HasPrefix(kv, serverscope.Env+"=") })
 	if name := serverscope.Name(); name != "" {
 		env = append(env, serverscope.Env+"="+name)
 	}
@@ -3910,7 +3911,7 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 		return (k == "SSH_ASKPASS" || k == "SSH_ASKPASS_REQUIRE") && v != ""
 	}) {
 		if ask := s.config.AskpassEnv(); len(ask) > 0 {
-			env = slices.DeleteFunc(env, func(kv string) bool {
+			env = sortx.DeleteFunc(env, func(kv string) bool {
 				return strings.HasPrefix(kv, "SSH_ASKPASS=") || strings.HasPrefix(kv, "SSH_ASKPASS_REQUIRE=")
 			})
 			env = append(env, ask...)
@@ -4086,7 +4087,8 @@ func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool)
 			}
 		}
 		startSeq := bufStart + int64(start)
-		for _, m := range slices.Backward(p.resizeMarks) {
+		for _i := len(p.resizeMarks) - 1; _i >= 0; _i-- {
+			m := p.resizeMarks[_i]
 			if m.seq <= startSeq {
 				send(ptyChunk{width: m.width, height: m.height})
 				break
@@ -4142,7 +4144,8 @@ func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool)
 func (p *PTY) streamSizeAt(seq int64) (width, height int, ok bool) {
 	p.outputMu.RLock()
 	defer p.outputMu.RUnlock()
-	for _, m := range slices.Backward(p.resizeMarks) {
+	for _i := len(p.resizeMarks) - 1; _i >= 0; _i-- {
+		m := p.resizeMarks[_i]
 		if m.seq <= seq {
 			return m.width, m.height, true
 		}
