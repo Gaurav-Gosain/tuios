@@ -348,7 +348,12 @@ func (a *App) projectAgent(e entry, lines int, to func(Route)) {
 		return ok && a.wide() && a.path(r) == a.path(e.to)
 	}
 	face := tap(strings.TrimSuffix(e.name+", "+strings.TrimSpace(e.asks+" "+e.words), ", "), func() { to(e.to) }).AccessSelected(open).
-		Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(14), s.Padding(10, 20), s.MinHeight(64), s.Background(func() s.Color {
+		Style(s.Direction(s.Horizontal), s.Align(func() s.Alignment {
+			if e.asks+e.words+e.why == "" && a.scale() < largeText {
+				return s.Center
+			}
+			return s.Start
+		}), s.Gap(14), s.Padding(10, 20), s.MinHeight(64), s.Background(func() s.Color {
 			if open() {
 				return tone.Sel
 			}
