@@ -19,6 +19,7 @@ concurrency:
 
 env:
   GOWORK: "off"
+  QA_API: "36.1"
 
 jobs:
   build:
@@ -92,11 +93,8 @@ jobs:
         run: cmd/tuios-mobile/qa/droid/emulator.sh "$TUIOS_DEVICE"
       - name: Walk through the app
         run: |
-          chmod +x build/tuios build/devhost build/walk
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          export TUIOS_APK="$PWD/build/tuios.apk" TUIOS_BIN="$PWD/build/tuios" TUIOS_DEVHOST="$PWD/build/devhost"
-          cd cmd/tuios-mobile/qa/droid
-          "$GITHUB_WORKSPACE/build/walk" -test.v -test.timeout 45m
+          export PATH="$ANDROID_HOME/platform-tools:$PATH" TUIOS_APK="$PWD/build/tuios.apk"
+          bash cmd/tuios-mobile/qa/droid/cards.sh
       - name: Show the report
         if: always()
         run: |

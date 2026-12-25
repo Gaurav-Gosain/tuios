@@ -54,7 +54,7 @@ func main() {
 	if runtime.GOOS == "ios" {
 		livecard.OnAnswer(func(ask, answer string) { first.answers.take(picked{id: ask, action: answer}) })
 	}
-	mygo.App.WhenReady(func() { start(shared, first) })
+	mygo.App.WhenReady(func() { start(shared, first); go demoCards() })
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
