@@ -153,7 +153,7 @@ func TestTheLeadOverAnUnpinnedLinkIsOnlyNews(t *testing.T) {
 	r.startWorker(t, r.lead)
 	result(t, r.fromPane(t, r.lead, "send-agent-message", r.mail("assignment")))
 	r.wantMark(t, "assignment", LeadLinkUnpinned)
-	msgs := r.far.agents.unreadFor("crew", r.worker)
+	msgs := r.far.agents.unreadFor(sidOf(r.far, "crew"), r.worker)
 	text, _ := composeTypedMail(msgs, len(msgs), "crew", r.worker, "", "", "fixed")
 	if strings.Contains(text, "from your lead") || !strings.Contains(text, LeadLinkNote) || !strings.Contains(text, "on laptop") {
 		t.Errorf("ASSERTION: the typed mail does not say what the mark is worth:\n%s", text)
@@ -341,6 +341,31 @@ func TestTheLeadOverALinkSurvivesARestart(t *testing.T) {
 		if mark := d.leadLinkOf(got(), tc.from); mark != tc.want {
 			t.Errorf("ASSERTION: %+v is marked %q, want %q", tc.from, mark, tc.want)
 		}
+	}
+}
+
+// TestANamedLeadGetsNewsOnly: a caller on another machine names the pane that
+// starts an agent. That pane gets the news. Its mail has no mark, and it does
+// not replace the pane that the other daemon found.
+func TestANamedLeadGetsNewsOnly(t *testing.T) {
+	d := NewDaemon(&DaemonConfig{})
+	stated := LinkLead{Stated: true, Machine: "laptop", Window: "found", Pinned: true, Pair: "p"}
+	named := &LinkLead{Machine: "laptop", Window: "named", Pinned: true, Pair: "p", Session: "leads", As: "box"}
+	byName := &paneOpener{}
+	byName.toldBy(named, false)
+	from := stated
+	from.Window = "named"
+	if l := byName.linkLead; l != named || !byName.agent || byName.depth != 1 || d.leadLinkOf(l, from) != "" {
+		t.Errorf("a named lead gives %+v at depth %d, and the mark %q", l, byName.depth, d.leadLinkOf(l, from))
+	}
+	found := &paneOpener{linkLead: &stated, depth: 1, agent: true}
+	found.toldBy(named, false)
+	if l := found.linkLead; l.Window != "found" || !l.Stated || l.Session != "leads" || l.As != "box" || d.leadLinkOf(l, stated) != LeadLinkPinned {
+		t.Errorf("a named pane changed the lead that the daemon found: %+v", l)
+	}
+	person := &paneOpener{person: true}
+	if person.toldBy(named, true); person.linkLead != nil || person.agent {
+		t.Errorf("a start by the person has the lead %+v", person.linkLead)
 	}
 }
 

@@ -134,7 +134,7 @@ func TestALimitedAgentMailsItsLead(t *testing.T) {
 	for _, p := range []map[string]any{{"session": "a", "to": lead}, {"to": lead[:8]}, {"session": "a", "to": lead, "from": worker}} {
 		result(t, send(p))
 	}
-	got := d.agents.unreadFor("a", lead)
+	got := d.agents.unreadFor(sidOf(d, "a"), lead)
 	if len(got) != 3 || slices.ContainsFunc(got, func(m AgentMessage) bool { return m.From != worker || !m.FromProven }) {
 		t.Errorf("ASSERTION: the lead got %+v", got)
 	}

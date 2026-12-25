@@ -143,12 +143,12 @@ func TestTheLeadsMailIsThePromptOfAProtocolPane(t *testing.T) {
 		t.Fatal(err)
 	}
 	send := func(from string, proven bool, text string) uint64 {
-		m, _ := d.agents.send("crew", AgentMessage{Kind: agentMsgDirect, From: from, FromProven: proven, To: worker, Text: text})
-		d.noteMailSent("crew", worker, m.ID, queueOrigin{kind: queueByShell})
+		m, _ := d.agents.send(sess.ID, AgentMessage{Kind: agentMsgDirect, From: from, FromProven: proven, To: worker, Text: text})
+		d.noteMailSent(sess.ID, worker, m.ID, queueOrigin{kind: queueByShell})
 		return m.ID
 	}
 	typed := func() (string, []uint64) {
-		sum, _ := d.agents.unannounced("crew", worker)
+		sum, _ := d.agents.unannounced(sess.ID, worker)
 		return d.typedMail(sess, worker, sum, "")
 	}
 	d.protocolPanes.Store(worker, "codex")
@@ -189,7 +189,7 @@ func TestTheLeadsMailIsThePromptOfAProtocolPane(t *testing.T) {
 	if strings.Contains(text, "NOT-FROM-THE-LEAD") || strings.Contains(text, "ONLY-CLAIMS-THE-LEAD") || !strings.Contains(text, "Read the other messages with: ") {
 		t.Errorf("ASSERTION: mail of another sender is in the prompt: %.300q", text)
 	}
-	d.agents.markRead("crew", worker, whole)
+	d.agents.markRead(sess.ID, worker, whole)
 	if text, whole := typed(); whole != nil || strings.Contains(text, "THE-LEAD") || !strings.Contains(text, "You have 2 unread tuios messages.") {
 		t.Errorf("ASSERTION: without mail of the lead the pane gets %q", text)
 	}

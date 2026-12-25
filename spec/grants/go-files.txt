@@ -31,6 +31,7 @@ internal/session/child_waits.go
 internal/session/conn_scope.go
 internal/session/daemon.go
 internal/session/daemon_command.go
+internal/session/daemon_events.go
 internal/session/daemon_native.go
 internal/session/dir_env.go
 internal/session/drop_files.go
@@ -48,6 +49,8 @@ internal/session/mail_proof.go
 internal/session/mail_typed.go
 internal/session/mail_wake.go
 internal/session/manager.go
+internal/session/message_log.go
+internal/session/message_restore.go
 internal/session/own_tree.go
 internal/session/pane_grants.go
 internal/session/pane_limits.go
@@ -61,6 +64,7 @@ internal/session/prompt_gate.go
 internal/session/queue_handoff.go
 internal/session/remote_pane.go
 internal/session/rights_settle.go
+internal/session/sent_prompts.go
 internal/session/session.go
 internal/session/session_ops.go
 internal/session/session_place.go
