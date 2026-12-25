@@ -68,6 +68,24 @@ final class Robot: XCTestCase {
             note.swipeLeft()
             let clear = system.buttons["Clear"].firstMatch
             if clear.waitForExistence(timeout: 3) { clear.tap() }
+        case "turn":
+            XCUIDevice.shared.orientation = arg == "left" ? .landscapeLeft : arg == "right" ? .landscapeRight : .portrait
+        case "point":
+            let at = arg.split(separator: ",").compactMap { Double($0) }
+            guard at.count == 2 else { return "no point \(arg)" }
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: at[0], dy: at[1])).tap()
+        case "order":
+            do {
+                var lines: [String] = []
+                func read(_ e: XCUIElementSnapshot) {
+                    if !e.label.isEmpty || e.value != nil {
+                        lines.append("\(e.elementType.rawValue)|\(e.label)|\(e.value ?? "")|\(Int(e.frame.minX)),\(Int(e.frame.minY)),\(Int(e.frame.width)),\(Int(e.frame.height))")
+                    }
+                    e.children.forEach(read)
+                }
+                read(try app.snapshot())
+                try lines.joined(separator: "\n").write(to: URL(fileURLWithPath: arg), atomically: true, encoding: .utf8)
+            } catch { return "no elements: \(error)" }
         case "hides":
             if saying(arg, in: system).exists { return "the screen says \(arg):\n\(system.debugDescription)" }
         case "see", "touch":
