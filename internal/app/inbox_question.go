@@ -108,6 +108,7 @@ func (m *OS) applyInboxQuestionRetry(msg inboxQuestionRetryMsg) tea.Cmd {
 	return m.InboxQuestionFetch()
 }
 
+//go:noinline
 func (m *OS) inboxPanePrompt(it session.AttentionItem) *session.PromptPeek {
 	qv := &m.Inbox.approvals.question
 	if !inboxAsksInPane(it) || qv.itemID != it.ID || qv.summary != it.Summary || qv.peek == nil {

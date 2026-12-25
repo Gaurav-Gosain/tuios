@@ -14,7 +14,7 @@ import (
 
 const peekAgentScript = `#!/bin/sh
 stty raw -echo
-printf '\033[2J\033[H Bash command\r\n   rm -rf build\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. Yes, and don'\''t ask again for rm commands\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
+printf '\033[2J\033[H────────────────────────────────────────\r\n Bash command\r\n   rm -rf build\r\n Do you want to proceed?\r\n \342\235\257 1. Yes\r\n   2. Yes, and don'\''t ask again for rm commands\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
 k=$(dd bs=1 count=1 2>/dev/null)
 printf '%s' "$k" > "$1"
 stty sane

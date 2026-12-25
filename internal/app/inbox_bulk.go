@@ -3,7 +3,6 @@ package app
 import (
 	"cmp"
 	"image/color"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -260,8 +259,8 @@ func (m *OS) InboxAgentsBulkAllow() {
 	}
 	sheet := &bulkSheet{}
 	for _, it := range m.bulkHeld() {
-		if it.Kind != session.AttentionApproval || inboxRisky(it) || !inboxShowsWhole(it) ||
-			!slices.Contains(inboxOptions(it), session.ApprovalOnce) {
+		if it.Kind != session.AttentionApproval || inboxRisky(it) || !inboxPrintable(&it) ||
+			!inboxOffers(&it, session.ApprovalOnce) {
 			sheet.held = append(sheet.held, inboxWho(it))
 			continue
 		}
@@ -344,7 +343,7 @@ func (m *OS) bulkSheetLines(width, rows int) []string {
 	used := 0
 	for i, b := range sheet.allow {
 		lines := []string{chromekit.Fill(st.Foreground(fg).Render("  "+ansi.Truncate(inboxWho(b.item)+":", width-2, "…")), width, bg)}
-		for _, l := range wrapPlain(printableTitle(b.item.Summary), max(width-4, 8)) {
+		for _, l := range wrapPlain(b.item.Summary, max(width-4, 8)) {
 			lines = append(lines, chromekit.Fill(st.Foreground(dim).Render("    "+l), width, bg))
 		}
 		left := room

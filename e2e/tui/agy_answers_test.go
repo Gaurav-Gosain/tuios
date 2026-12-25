@@ -29,7 +29,7 @@ func TestCockpitAntigravityAnswers(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, dialog, _ := strings.Cut(string(b), "\n---\n")
-		fmt.Fprintf(&body, "printf '\\033[2J\\033[H'\nsed 's/$/\\r/' <<'END'\n%sEND\n", dialog)
+		fmt.Fprintf(&body, "printf '\\033[2J\\033[2;1H'\nsed 's/$/\\r/' <<'END'\n%sEND\n", dialog)
 		if name == "write-in" {
 			body.WriteString("IFS= read -r -d '' -n6 k\n")
 		} else {
@@ -44,8 +44,8 @@ func TestCockpitAntigravityAnswers(t *testing.T) {
 	mustCLI(t, base, "new-window", "-s", "e2e-agent", "colors", "--", agy, script, got)
 	waitForCapture(t, base, nil, []string{"-s", "e2e-agent", "-w", "colors"}, "Run this command?")
 	waitUntil(t, "the command offers approval", uiTimeout, func() (bool, string) {
-		out, _ := tuiosCLI(t, base, "peek-prompt", "-s", "e2e-agent", "-w", "colors")
-		return strings.Contains(out, "approve_always"), out
+		out, _ := tuiosCLI(t, base, "peek-prompt", "--json", "-s", "e2e-agent", "-w", "colors")
+		return strings.Contains(out, "approve_always") && strings.Contains(out, `"partial": false`), out
 	})
 	sendKeys(t, term, tuitest.Ctrl('b'), "i")
 	waitText(t, term, "command choices", "Allow once")

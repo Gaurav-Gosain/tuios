@@ -670,8 +670,6 @@ func ckFoldMark(l ckLook, ln ckLine, more, open bool) ckLine {
 	return ln
 }
 
-// Scan before expanding tabs and wrapping. Match the displayed rows to
-// their spans in order, skipping the newlines between them.
 type ckCommand struct {
 	text  string
 	spans []diffview.Span

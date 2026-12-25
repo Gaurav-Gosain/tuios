@@ -107,7 +107,6 @@ func byShebang(s string) Lang {
 	return byProgram(prog)
 }
 
-// Shebangs and shell redirections share the same interpreter names.
 var interpreters = [...]struct {
 	names string
 	lang  Lang

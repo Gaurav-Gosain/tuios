@@ -36,6 +36,7 @@ func (m *OS) answerReason(r *inboxReasonLine) {
 	m.setAnswer(inboxAnswer{step: answerReason, reason: r}, "reason line")
 }
 
+//go:noinline
 func (m *OS) answerEnd(s answerStep, cause string) {
 	if m.Inbox.approvals.answer.step == s {
 		m.setAnswer(inboxAnswer{}, cause)

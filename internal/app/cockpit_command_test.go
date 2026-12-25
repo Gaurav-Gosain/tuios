@@ -48,7 +48,6 @@ func TestCockpitCommandWrap(t *testing.T) {
 		if len(lines) < 3 {
 			t.Fatalf("missing command rows for %q", s)
 		}
-		// Skip the header and the last row ("No output.").
 		for _, ln := range lines[1 : len(lines)-1] {
 			got.WriteString(ckSegsText(ln.segs)[2:])
 		}

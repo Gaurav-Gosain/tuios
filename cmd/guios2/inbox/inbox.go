@@ -414,8 +414,6 @@ func Ask(it daemonclient.AttentionItem, pk *Prompt) (question, target string, sh
 	if tool, t, ok := toolAsk(it.Summary); ok && !strings.EqualFold(tool, it.Kind) {
 		shell := transcriptview.ShellTool(tool)
 		if shell && !Held(it) && diffview.HasHeredoc(t) {
-			// The bar has one row. Show the opener from the pane and
-			// leave the body on its original lines in the terminal.
 			if pk != nil {
 				for _, line := range pk.Lines {
 					if diffview.HasHeredoc(line) {

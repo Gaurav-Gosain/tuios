@@ -574,8 +574,6 @@ func (x *shx) heredocOpen(i int) int {
 	return e
 }
 
-// Only inspect the command when a heredoc or a quoted script needs it.
-// A redirect can occur on either side of <<, up to the next pipe.
 func shellLanguage(s string, flag byte) Lang {
 	var prog, wrapper string
 	var lang Lang
@@ -710,13 +708,9 @@ const (
 	shBodyBits      = (1<<20 - 1) << 44
 	shTabs          = 1 << 4
 	shLiteral       = 1 << 5
-	shUnknown  Lang = 255 // Only the first body line can supply a shebang.
+	shUnknown  Lang = 255
 )
 
-// One document uses the regular mode and 24-bit marker hash. For a queue,
-// the four low bits count down from shTriple to shLast. Each document takes
-// 20 bits: two flags, a language byte and ten bits of the hash. With two
-// documents the last slot holds the active scanner mode instead.
 func compactDoc(st State) uint64 {
 	return st.v>>4&1023 | uint64(st.aux()&1023)<<10
 }
@@ -792,8 +786,6 @@ func (x *shx) heredocLine(st State) State {
 	return State{st.v&^shBodyBits | uint64(inner.mode())<<44}
 }
 
-// Scan the full body line first so a substitution inside a string doesn't
-// change its closing quote. Merge the shell tokens in the caller's buffer.
 func (x *shx) expand() {
 	body := x.toks
 	x.toks = append(x.toks, tok(0, 255))

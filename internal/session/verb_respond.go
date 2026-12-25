@@ -170,8 +170,6 @@ func printableLine(s string) string {
 	return promptLine(s, nil)
 }
 
-// Count printable runes only. A full row is intact until the next visible
-// rune arrives. Reserve the last column for the ellipsis on a cut row.
 func promptLine(s string, partial *bool) string {
 	var b strings.Builder
 	n, last := 0, 0
@@ -264,7 +262,6 @@ type PromptPeek struct {
 }
 
 // Offers reports whether the peek lists action among the answers.
-// Share the action search across prompt buttons and their key handlers.
 //
 //go:noinline
 func (p *PromptPeek) Offers(action string) bool {

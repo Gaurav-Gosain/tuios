@@ -74,6 +74,7 @@ func (m *OS) answerPressName(decision string) string {
 }
 
 type inboxPeekAsk struct {
+	shown         time.Time
 	action, value string
 }
 
@@ -85,7 +86,10 @@ func (m *OS) InboxPeekAsk(action, value string) {
 	if p == nil {
 		return
 	}
-	m.answerPeekAsk(&inboxPeekAsk{action: action, value: value})
+	if m.inboxApprovalHidden(p, action) {
+		return
+	}
+	m.answerPeekAsk(&inboxPeekAsk{action: action, value: value, shown: m.Inbox.shown.since})
 	what := "Answer the prompt"
 	switch action {
 	case harness.ActionApprove:
@@ -116,13 +120,16 @@ func (m *OS) InboxPeekAskKey(key string) tea.Cmd {
 	if a == nil || key != "enter" {
 		return nil
 	}
+	if p := m.Inbox.Peek; p != nil && p.Item.Kind == session.AttentionApproval && inboxPeekApproves(a.action) && a.shown != m.Inbox.shown.since {
+		return nil
+	}
 	return m.inboxAnswer(a.action, a.value, true)
 }
 
 type inboxConfirm struct {
 	decision string
 	itemID   string
-	shown    string
+	shown    time.Time
 }
 
 // InboxConfirmOpen reports whether an answer waits for enter. It goes when
@@ -132,7 +139,7 @@ func (m *OS) InboxConfirmOpen() bool {
 	if c == nil {
 		return false
 	}
-	if it, ok := m.inboxSelected(); !ok || it.ID != c.itemID {
+	if it, ok := m.inboxSelected(); !ok || it.ID != c.itemID || m.Inbox.shown.since != c.shown {
 		m.answerEnd(answerConfirm, "its item left the cursor")
 		return false
 	}
@@ -151,7 +158,7 @@ func (m *OS) InboxConfirmKey(key string) tea.Cmd {
 		return nil
 	}
 	it, ok := m.inboxSelected()
-	if !ok || it.ID != c.itemID || inboxShownKey(it) != c.shown {
+	if !ok || it.ID != c.itemID || !m.inboxOnScreen(&it) || m.Inbox.shown.since != c.shown {
 		if ok {
 			m.refuseAnswer(it, "Not answered: this prompt changed after the key. Read it, then answer", "warning")
 		} else {
@@ -167,7 +174,7 @@ func (m *OS) inboxConfirmLine(it session.AttentionItem) (string, bool) {
 	if c == nil || c.itemID != it.ID {
 		return "", false
 	}
-	target := printableTitle(inboxRiskTarget(it))
+	target := inboxRiskTarget(it)
 	if r := []rune(target); len(r) > 60 {
 		target = string(r[:59]) + "…"
 	}
@@ -241,14 +248,9 @@ func inboxIsEdit(it session.AttentionItem) bool {
 	return it.Kind == session.AttentionApproval && it.HeldEdit
 }
 
-func inboxOptions(it session.AttentionItem) []string {
-	if !inboxIsEdit(it) {
-		return it.Options
-	}
-	if slices.Contains(it.Options, session.ApprovalDeny) {
-		return []string{session.ApprovalDeny}
-	}
-	return nil
+//go:noinline
+func inboxOffers(it *session.AttentionItem, decision string) bool {
+	return (decision == session.ApprovalDeny || !inboxIsEdit(*it)) && slices.Contains(it.Options, decision)
 }
 
 func inboxHeld(it session.AttentionItem) bool {
@@ -333,7 +335,7 @@ func (m *OS) InboxDenyReason() (tea.Cmd, bool) {
 			return cmd, true
 		}
 	}
-	if !ok || !inboxHeld(it) || !slices.Contains(inboxOptions(it), session.ApprovalDeny) {
+	if !ok || !inboxHeld(it) || !inboxOffers(&it, session.ApprovalDeny) {
 		return nil, false
 	}
 	if !it.DenyMessage {
@@ -410,7 +412,7 @@ func (m *OS) InboxReasonSend() tea.Cmd {
 		return nil
 	}
 	it, _ := m.inboxSelected()
-	if !inboxShowsWhole(it) || !m.inboxAnswerSettled(it, time.Now()) {
+	if !inboxPrintable(&it) || !m.inboxAnswerSettled(it, time.Now()) {
 		m.ShowNotification("This prompt just changed. Read it, then answer", "warning", m.Settings.NotificationDuration)
 		return nil
 	}
@@ -759,7 +761,7 @@ func (m *OS) inboxDetailExtra(it session.AttentionItem) (detail func(width int) 
 		now := time.Now()
 		return func(width int) []string {
 			lines := inboxApprovalDetail(it, width)
-			if !inboxShowsWhole(it) {
+			if !inboxPrintable(&it) {
 				return lines
 			}
 			lines = append(lines, inboxRiskLines(it, max(width-2, 8))...)
@@ -796,6 +798,7 @@ func inboxRiskTarget(it session.AttentionItem) string {
 	return it.Summary
 }
 
+//go:noinline
 func inboxPeekApproves(action string) bool {
 	switch action {
 	case harness.ActionApprove, harness.ActionApproveAlways, harness.ActionChoose:

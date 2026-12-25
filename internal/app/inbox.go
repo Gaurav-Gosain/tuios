@@ -1454,7 +1454,7 @@ func (m *OS) InboxAnswerAsk(n int) tea.Cmd {
 		m.ShowNotification("This question takes 1 to "+strconv.Itoa(len(it.Options)), "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	if !inboxShowsWhole(it) {
+	if !inboxPrintable(&it) {
 		m.ShowNotification("This question has characters this terminal cannot show, so it is not answered here", "warning", m.Settings.NotificationDuration)
 		return nil
 	}
@@ -1583,25 +1583,25 @@ func (m *OS) InboxReplyApproval(decision string) tea.Cmd {
 		m.ShowNotification(inboxEditWords, "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	if !slices.Contains(inboxOptions(it), decision) {
+	if !inboxOffers(&it, decision) {
 		m.refuseAnswer(it, "Not answered: this prompt does not offer "+inboxDecisionWords(decision), "warning")
-		return nil
-	}
-	if !inboxShowsWhole(it) || m.inboxCut(it) {
-		m.refuseAnswer(it, "This prompt cannot be shown whole here. Enter answers it in the pane", "warning")
 		return nil
 	}
 	if m.inboxTypingRefused(it) {
 		return nil
 	}
 	if !m.inboxAnswerSettled(it, time.Now()) {
+		if m.inboxCut(it) || !inboxPrintable(&it) {
+			m.refuseAnswer(it, "This prompt cannot be shown whole here. Enter answers it in the pane", "warning")
+			return nil
+		}
 		m.refuseAnswer(it, "Not answered: "+m.inboxUnsettledWhy(it)+". Read it, then press "+m.answerPressName(decision)+" again", "warning")
 		return nil
 	}
 	if m.inboxApprovalGate(it, decision) {
 		return nil
 	}
-	m.answerAsk(&inboxConfirm{decision: decision, itemID: it.ID, shown: inboxShownKey(it)})
+	m.answerAsk(&inboxConfirm{decision: decision, itemID: it.ID, shown: m.Inbox.shown.since})
 	return nil
 }
 
@@ -1619,8 +1619,12 @@ func (m *OS) refuseRemoteAnswer(what string) bool {
 const inboxAnswerSettle = 400 * time.Millisecond
 
 type inboxShown struct {
-	key   string
-	since time.Time
+	key                 string
+	since               time.Time
+	width, height       int
+	view                string
+	prompt              *session.PromptPeek
+	visible, zoom, open bool
 }
 
 func inboxShownKey(it session.AttentionItem) string {
@@ -1631,15 +1635,32 @@ func inboxShownKey(it session.AttentionItem) string {
 	}, "\x00")
 }
 
-func (m *OS) noteInboxShown(it session.AttentionItem, held bool, now time.Time) {
+func (m *OS) noteInboxShown(it *session.AttentionItem, view string, pk *session.PromptPeek, now time.Time) {
 	st := &m.Inbox
-	if !held {
-		st.shown = inboxShown{}
-		return
+	key := inboxShownKey(*it)
+	w, h := m.GetRenderWidth(), m.GetRenderHeight()
+	s := &st.shown
+	if s.key != key || s.width != w || s.height != h || s.view != view || s.prompt != pk {
+		*s = inboxShown{key: key, since: now, width: w, height: h, view: view, prompt: pk}
 	}
-	if key := inboxShownKey(it); st.shown.key != key {
-		st.shown = inboxShown{key: key, since: now}
+	s.visible, s.zoom, s.open = true, st.ck.zoom, st.threads.open
+}
+
+func (m *OS) inboxSameLayout() bool {
+	s := &m.Inbox.shown
+	return s.zoom == m.Inbox.ck.zoom && s.open == m.Inbox.threads.open &&
+		s.width == m.GetRenderWidth() && s.height == m.GetRenderHeight()
+}
+
+func (m *OS) inboxOnScreen(it *session.AttentionItem) bool {
+	s := &m.Inbox.shown
+	if !s.visible || !m.ShowInbox || !m.inboxSameLayout() || s.key != inboxShownKey(*it) {
+		return false
 	}
+	if p := m.Inbox.Peek; p != nil {
+		return p.Peek != nil && s.prompt == p.Peek && (s.view == "peek" || directMenu(p.Peek))
+	}
+	return s.view != "peek" && s.prompt == m.inboxPanePrompt(*it)
 }
 
 func (m *OS) inboxCut(it session.AttentionItem) bool {
@@ -1651,7 +1672,7 @@ func (m *OS) inboxAnswerSettled(it session.AttentionItem, now time.Time) bool {
 	if held, _ := m.inboxTypingHeld(it, now); held {
 		return false
 	}
-	return st.shown.key != "" && st.shown.key == inboxShownKey(it) && now.Sub(st.shown.since) >= inboxAnswerSettle
+	return m.inboxOnScreen(&it) && now.Sub(st.shown.since) >= inboxAnswerSettle
 }
 
 func (m *OS) inboxUnsettledWhy(it session.AttentionItem) string {

@@ -236,6 +236,10 @@ func (m *OS) InboxAnswer(action, value string) tea.Cmd {
 	return m.inboxAnswer(action, value, false)
 }
 
+func (m *OS) inboxApprovalHidden(p *inboxPeek, action string) bool {
+	return p.Item.Kind == session.AttentionApproval && inboxPeekApproves(action) && !m.inboxOnScreen(&p.Item)
+}
+
 func (m *OS) inboxAnswer(action, value string, confirmed bool) tea.Cmd {
 	p := m.Inbox.Peek
 	if p == nil || p.Sending || p.Loading {
@@ -256,6 +260,10 @@ func (m *OS) inboxAnswer(action, value string, confirmed bool) tea.Cmd {
 	}
 	if action == harness.ActionChoose && !inboxHasOption(pk, value) {
 		p.Err = "No option " + value + " is on the screen."
+		return nil
+	}
+	if m.inboxApprovalHidden(p, action) {
+		p.Err = partialPromptWords
 		return nil
 	}
 	nonce := m.inboxNonce()

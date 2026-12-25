@@ -76,6 +76,7 @@ func run(t *testing.T, m *OS, cmd tea.Cmd) {
 		switch msg := cmd().(type) {
 		case InboxPeekMsg:
 			m.applyInboxPeek(msg)
+			m.renderInbox()
 			cmd = nil
 		case InboxRespondedMsg:
 			cmd = m.applyInboxResponded(msg)
@@ -224,7 +225,7 @@ func TestInboxUnanswerablePromptOpensPane(t *testing.T) {
 	pk.Answerable = false
 	m := peekOS(t, &fakeDaemon{peeks: []session.PromptPeek{pk}})
 	run(t, m, m.InboxPeek())
-	panel, _, _ := m.renderInboxPeek(m.Inbox.Peek, time.Now(), 64)
+	panel, _, _ := m.renderInboxPeek(m.Inbox.Peek, time.Now(), 64, m.Height)
 	if !strings.Contains(ansi.Strip(panel), "Open the pane to answer") || len(m.inboxPeekHints(&pk)) != 0 {
 		t.Fatalf("unanswerable prompt: %s", panel)
 	}

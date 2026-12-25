@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -256,7 +257,12 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 	res := m.viewReserve()
 	w, top := m.GetRenderWidth(), res.Top
 	h := m.GetRenderHeight() - res.Top - res.Bottom
+	if st.shown.visible && !m.inboxSameLayout() {
+		m.clearInboxShown()
+	}
 	if w <= 0 || h <= 0 {
+		m.clearInboxShown()
+		ck.frame = ""
 		return "", 0, 0, 0
 	}
 	l := m.cockpitLook()
@@ -286,6 +292,8 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 	if !transient && ck.frame != "" && ck.frameAt == key {
 		return ck.frame, top, w, h
 	}
+	st.shown.visible = false
+	ck.cutKey = ""
 	m.tickStats.Cockpit++
 	ck.canvas = ck.canvas.reset(w, h, l.canvas)
 	ck.canvasTop = top
@@ -301,11 +309,24 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 		m.drawCockpitMenu(c, l, top)
 		m.drawCockpitLinkHover(c, top)
 	}
+	if !st.shown.visible {
+		m.clearInboxShown()
+	}
 	ck.frame, ck.frameAt = c.render(), key
 	if transient {
 		ck.frameAt = ckFrameKey{}
 	}
 	return ck.frame, top, w, h
+}
+
+func (m *OS) clearInboxShown() {
+	st := &m.Inbox
+	st.shown = inboxShown{}
+	m.answerEnd(answerConfirm, "prompt left the screen")
+	if p := st.Peek; p != nil && p.Item.Kind == session.AttentionApproval && m.InboxPeekAskOpen() && inboxPeekApproves(st.approvals.answer.peekAsk.action) {
+		m.answerEnd(answerPeekAsk, "prompt left the screen")
+		p.Note = ""
+	}
 }
 
 func (m *OS) drawCockpitUnderSheet(c *ckCanvas, l ckLook, top int, now time.Time, key ckFrameKey) {
@@ -1145,6 +1166,11 @@ func (m *OS) drawRowLine2(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, x
 			cut = ckTruncPath(rest, rx2-lx)
 		}
 		c.text(lx, y, rx2, ckSeg{t: cut, fg: ink(pal.FgDim)})
+		ck := &m.Inbox.ck
+		if ck.fleetW == c.w && r.key == ck.key && r.hasItem && r.item.RequestID != "" && r.item.Kind == session.AttentionApproval &&
+			m.Inbox.Peek == nil && len(r.item.AlwaysScope) == 0 && !inboxRisky(r.item) && cut == inboxRiskTarget(r.item) && inboxPrintable(&r.item) {
+			m.noteInboxShown(&r.item, "list", nil, time.Now())
+		}
 	}
 }
 
@@ -1548,6 +1574,9 @@ func ckItemVerb(it session.AttentionItem) (verb, rest string) {
 		if tool, text := risk.ParseSummary(it.Summary); tool != "" {
 			if inboxIsEdit(it) {
 				return "Review " + printableTitle(tool), printableTitle(ckToolTarget(tool, text))
+			}
+			if it.RequestID != "" && invisible.Printable(text) {
+				return "Allow " + printableTitle(tool), text
 			}
 			return "Allow " + printableTitle(tool), printableTitle(ckToolTarget(tool, text))
 		}
@@ -1987,6 +2016,9 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		}
 		return hints
 	case CockpitLayerConfirm:
+		if it, ok := m.cockpitHeldItem(); !ok || !m.inboxOnScreen(&it) {
+			return nil
+		}
 		return inboxConfirmHints(st.approvals.answer.confirm.decision)
 	case CockpitLayerPeek:
 		return nil
@@ -2031,18 +2063,18 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 	} else if ok && r.kind == ckRowCard {
 		hints = m.ckCardHints(st.ck.cards[r.card])
 	} else if ok {
-		if it, held := m.cockpitHeldItem(); held && !m.inboxCut(it) {
+		if it, held := m.cockpitHeldItem(); held && m.inboxOnScreen(&it) {
 			words := [4]string{"allow", "always", "reject", "say why"}
 			if it.Kind == session.AttentionPlan {
 				words = [4]string{"approve", "accept edits", "keep planning", "say why"}
 			}
-			if slices.Contains(inboxOptions(it), session.ApprovalOnce) {
+			if inboxOffers(&it, session.ApprovalOnce) {
 				hints = append(hints, m.keyHints(config.ActionInboxAllow, words[0])...)
 			}
-			if slices.Contains(inboxOptions(it), session.ApprovalAlways) {
+			if inboxOffers(&it, session.ApprovalAlways) {
 				hints = append(hints, m.keyHints(config.ActionInboxAllowAlways, words[1])...)
 			}
-			if slices.Contains(inboxOptions(it), session.ApprovalDeny) {
+			if inboxOffers(&it, session.ApprovalDeny) {
 				hints = append(hints, m.keyHints(config.ActionInboxReject, words[2])...)
 			}
 			if it.DenyMessage {
@@ -2350,7 +2382,7 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 
 	switch {
 	case st.Peek != nil:
-		content, _, _ := m.renderInboxPeek(st.Peek, now, w)
+		content, _, _ := m.renderInboxPeek(st.Peek, now, w, bodyBot-bodyTop)
 		for i, s := range strings.Split(content, "\n") {
 			if bodyTop+i >= bodyBot {
 				break
@@ -2524,7 +2556,7 @@ func (m *OS) ckApprovalDetail(it session.AttentionItem, where string, width int,
 	detail = append(detail, "  in "+where)
 	if slices.Contains(it.Options, session.ApprovalAlways) && len(it.AlwaysScope) > 0 {
 		for _, rule := range it.AlwaysScope {
-			for _, l := range wrapPlain("Always also allows "+printableTitle(rule), max(width-2, 8)) {
+			for _, l := range wrapPlain("Always also allows "+rule, max(width-2, 8)) {
 				detail = append(detail, "  "+l)
 			}
 		}
@@ -2592,8 +2624,6 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 	return x
 }
 
-// cardPreview limits the rows made for this frame, leaving the source
-// prompt intact for the full view.
 func cardPreview(rows []string, room int, indent string) []string {
 	if len(rows) <= room {
 		return rows
@@ -2618,7 +2648,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	st.ck.cardRoom = max(y1-y0-base-2, 0)
 	var detail, inset []string
 	var planDetail func(int) []string
-	plain := it.Kind == session.AttentionApproval && st.approvals.answer.reason == nil && inboxShowsWhole(it)
+	plain := it.Kind == session.AttentionApproval && st.approvals.answer.reason == nil && inboxPrintable(&it)
 	cut, asked := false, false
 	var colors ckCommand
 	tool, text := risk.ParseSummary(it.Summary)
@@ -2638,8 +2668,6 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			}
 		}
 		detail = m.ckApprovalDetail(it, where, inner, now)
-		// The hook flattens commands it cannot hold. Use the pane's
-		// lines instead of guessing which spaces used to be newlines.
 		asked = !held && transcriptview.ShellTool(tool) && (diffview.HasHeredoc(text) || pk != nil && len(pk.Lines) > 1)
 		if asked {
 			if pk != nil && pk.Found && !pk.Partial && len(pk.Lines) > 0 {
@@ -2698,13 +2726,23 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	menu := directMenu(pk)
 	if menu {
 		inset, detail, plain, cut = nil, nil, false, false
-		for _, line := range pk.Detail {
-			for _, s := range cellstr.Wrap(peekBodyLine(line), inner, cellstr.WrapOptions{Hard: true}) {
+		lines := pk.Detail
+		if len(lines) == 0 && it.Kind == session.AttentionApproval {
+			lines = pk.Lines
+		}
+		if len(lines) == 0 {
+			lines = []string{pk.Message}
+		}
+		for _, line := range lines {
+			if it.Kind != session.AttentionApproval {
+				line = peekBodyLine(line)
+			} else if !invisible.Printable(line) {
+				cut = true
+				break
+			}
+			for _, s := range cellstr.Wrap(line, inner, cellstr.WrapOptions{Hard: true}) {
 				detail = append(detail, "  "+s)
 			}
-		}
-		if len(detail) == 0 {
-			detail = append(detail, "  "+printableTitle(pk.Message))
 		}
 	}
 	one := ""
@@ -2754,7 +2792,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		}
 	case held && inboxIsEdit(it):
 		btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxGo, "enter"), "Open the pane", "go"})
-		if slices.Contains(inboxOptions(it), session.ApprovalDeny) {
+		if inboxOffers(&it, session.ApprovalDeny) {
 			btns = append(btns, btn{m.inboxKeyOr(config.ActionInboxReply, "r"), "Reject", "r"})
 		}
 		if it.DenyMessage {
@@ -2768,7 +2806,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			labels[1] = "Always for " + ckTrunc(ckRuleWords(it.AlwaysScope[0]), min(20, buttonRoom-16))
 		}
 		for i, d := range [3]string{session.ApprovalOnce, session.ApprovalAlways, session.ApprovalDeny} {
-			if !slices.Contains(inboxOptions(it), d) {
+			if !inboxOffers(&it, d) {
 				continue
 			}
 			action := [3]string{"a", "A", "X"}[i]
@@ -2832,13 +2870,11 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		st.ck.cardRoom = max(y1-y0-base-buttonHeight, 0)
 		detail = planDetail(inner + 2)
 	}
-	// A menu's choices and the handoff act on the live prompt. Reserve
-	// their rows first. A held approval still requires the whole card.
 	if len(btns) == 0 {
 		buttonHeight = 0
 	}
 	room := max(y1-y0-base-buttonHeight, 0)
-	if !held && (len(qopts) > 0 || one != "" || asked) {
+	if !held && !(menu && it.Kind == session.AttentionApproval) && (len(qopts) > 0 || one != "" || asked) {
 		detail = cardPreview(detail, room, "  ")
 		inset = cardPreview(inset, room-len(detail), "")
 		cut = false
@@ -2872,13 +2908,17 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	if h < y1-y0 && (base == 3 || len(btns) > 0) {
 		h++
 	}
-	st.ck.cutKey = ""
 	if cut && answerable {
 		st.ck.cutKey = inboxShownKey(it)
 	}
 	typing, _ := m.inboxTypingHeld(it, now)
 	typing = typing && answerable && !cut
-	m.noteInboxShown(it, (held || trusts) && inboxShowsWhole(it) && !(cut && answerable) && !typing, now)
+	if !cut && !typing && ((held || trusts) && inboxPrintable(&it) || menu && !pk.Partial) {
+		m.noteInboxShown(&it, "card", pk, now)
+	}
+	if (held || menu && it.Kind == session.AttentionApproval) && !typing && !m.inboxOnScreen(&it) {
+		btns = nil
+	}
 	cy := max(y1-h, y0)
 	c.fill(x, cy, w, y1-cy, l.panel)
 	barInk := pal.Attention
@@ -2964,7 +3004,6 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			if tool == "Bash" {
 				lead.t = "$ "
 			} else if colors.text != "" {
-				// Keep the tool name outside the shell command.
 				cmd := strings.TrimLeft(s[min(len(tool), len(s)):], " ")
 				lead.t, lead.fg = s[:len(s)-len(cmd)], pal.Fg
 				s = cmd

@@ -48,8 +48,6 @@ func (a *App) ckAskFor(what askWhat) {
 		if tool, t, ok := ckAsk(command); ok && t != "" {
 			q.shell = transcriptview.ShellTool(tool)
 			command = t
-			// The approval card shows the actual pane lines. The one-line
-			// confirmation cannot represent an unheld heredoc faithfully.
 			if q.shell && !ckHeld(*r.item) && diffview.HasHeredoc(t) {
 				command, q.shell = tool, false
 			}

@@ -36,7 +36,7 @@ func TestTheCardSaysThatAPromptIsNotComplete(t *testing.T) {
 			if got := strings.Contains(ansi.Strip(frame), words); got != partial {
 				t.Errorf("%s, partial %v: the card says so: %v\n%s", name, partial, got, ansi.Strip(frame))
 			}
-			body, _, _ := m.renderInboxPeek(&inboxPeek{Item: it, Peek: &pk}, time.Now(), 100)
+			body, _, _ := m.renderInboxPeek(&inboxPeek{Item: it, Peek: &pk}, time.Now(), 100, m.Height)
 			if got := strings.Contains(ansi.Strip(body), words); got != partial {
 				t.Errorf("%s, partial %v: the peek says so: %v\n%s", name, partial, got, ansi.Strip(body))
 			}

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cellstr"
@@ -15,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -46,8 +46,6 @@ func (m *OS) inboxKey(action string) string {
 	return ""
 }
 
-// Keep one copy of the fallback logic for all the Inbox buttons.
-//
 //go:noinline
 func (m *OS) inboxKeyOr(action, fallback string) string {
 	if k := m.inboxKey(action); k != "" {
@@ -84,7 +82,7 @@ func (m *OS) keyHints(pairs ...string) []overlay.Hint {
 
 const inboxPeekMaxLines = 14
 
-func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room, height int) (string, overlay.Geometry, []overlayRowHit) {
 	pal := m.overlayUI()
 	bg := pal.Surface
 	width := min(m.panelWidth(inboxWidth), max(room-4, 1))
@@ -108,6 +106,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, ove
 		what = "is " + sidebarStateWords(pk.State) + " now, not waiting on a prompt"
 	}
 	add(pal.Fg, inboxWho(it)+" in "+m.inboxWhere(it)+" "+what+sepWord()+"waited "+units.Waited(since, now))
+	header := len(body)
 	if it.Host == "" && !directMenu(pk) && (pk == nil || len(pk.Actions) > 0) {
 		if facts := m.agentFactsLine(it.Session, it.Window, it.Harness); facts != "" {
 			add(pal.FgDim, facts)
@@ -140,24 +139,39 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, ove
 		add(pal.FgDim, "Open the pane to answer")
 	default:
 		body = append(body, "")
+		approval := it.Kind == session.AttentionApproval
 		lines := pk.Lines
-		if directMenu(pk) && len(pk.Detail) > 0 {
-			lines = nil
-			for _, line := range pk.Detail {
-				lines = append(lines, cellstr.Wrap(peekBodyLine(line), textW-2, cellstr.WrapOptions{Hard: true})...)
-			}
+		detail := directMenu(pk) && len(pk.Detail) > 0
+		if detail {
+			lines = pk.Detail
 		}
 		if len(pk.Actions) == 0 && p.Err != "" {
 			lines = nil
 		}
 		partial := pk.Partial && !slices.Contains(pk.Detail, partialPromptWords)
+		complete := !pk.Partial && len(lines) > 0 && !p.Loading && !p.Composing
+		if approval || detail {
+			var wrapped []string
+			for _, line := range lines {
+				if !invisible.Printable(line) {
+					complete = false
+					line = peekBodyLine(line)
+				}
+				wrapped = append(wrapped, cellstr.Wrap(line, max(textW-2, 1), cellstr.WrapOptions{Hard: true})...)
+			}
+			lines = wrapped
+		}
 		if len(lines) > inboxPeekMaxLines {
 			lines = lines[len(lines)-inboxPeekMaxLines:]
 			partial = true
+			complete = false
 		}
 		for _, l := range lines {
+			if !approval {
+				l = peekBodyLine(l)
+			}
 			body = append(body, overlay.Text(bg, pal.FgMute, "  "+bar)+
-				overlay.Text(bg, pal.FgDim, overlay.Truncate(peekBodyLine(l), max(textW-2, 1))))
+				overlay.Text(bg, pal.FgDim, overlay.Truncate(l, max(textW-2, 1))))
 		}
 		if partial && len(lines) > 0 {
 			add(pal.Warning, partialPromptWords)
@@ -174,7 +188,20 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, ove
 			body = append(body, "")
 			add(pal.FgDim, "Open the pane to answer")
 		}
-		hints = m.inboxPeekHints(pk)
+		if approval && complete {
+			boxed := kitpanel.Boxed(pal)
+			if len(body)+kitpanel.Chrome(true, false, false, true, boxed) > height {
+				body = body[header:]
+			}
+			if len(body)+kitpanel.BodyY(true, false, false, boxed) <= height {
+				m.noteInboxShown(&it, "peek", pk, now)
+			}
+		}
+		if !approval || m.inboxOnScreen(&it) {
+			hints = m.inboxPeekHints(pk)
+		} else if pk.Offers(harness.ActionDeny) {
+			hints = m.keyHints(config.ActionPeekDeny, "reject")
+		}
 	}
 
 	if p.Composing {
@@ -314,7 +341,7 @@ func inboxAnswerKeys(it session.AttentionItem) string {
 	}
 	var keys []string
 	for _, a := range inboxAnswerOrder {
-		if slices.Contains(inboxOptions(it), a.decision) {
+		if inboxOffers(&it, a.decision) {
 			keys = append(keys, a.key)
 		}
 	}
@@ -323,11 +350,11 @@ func inboxAnswerKeys(it session.AttentionItem) string {
 
 func inboxApprovalDetail(it session.AttentionItem, width int) []string {
 	width = max(width-2, 8)
-	if !inboxShowsWhole(it) {
+	if !inboxPrintable(&it) {
 		return wrapPlain("  This prompt has characters this terminal cannot show, so it is not answered here. Enter answers it in the pane.", width)
 	}
 	var lines []string
-	for _, l := range wrapPlain(printableTitle(it.Summary), width) {
+	for _, l := range wrapPlain(it.Summary, width) {
 		lines = append(lines, "  "+l)
 	}
 	if inboxIsEdit(it) {
@@ -345,7 +372,7 @@ func inboxApprovalDetail(it session.AttentionItem, width int) []string {
 			lines = append(lines, "  "+l)
 		}
 		for _, rule := range it.AlwaysScope {
-			for _, l := range wrapPlain(printableTitle(rule), width-2) {
+			for _, l := range wrapPlain(rule, width-2) {
 				lines = append(lines, "    "+l)
 			}
 		}
@@ -353,13 +380,13 @@ func inboxApprovalDetail(it session.AttentionItem, width int) []string {
 	return lines
 }
 
-func inboxShowsWhole(it session.AttentionItem) bool {
+func inboxPrintable(it *session.AttentionItem) bool {
 	lines := append([]string{it.Summary}, it.AlwaysScope...)
 	if it.Kind == session.AttentionAsk {
 		lines = append(lines, it.Options...)
 	}
 	for _, line := range lines {
-		if printableTitle(line) != line || strings.IndexFunc(line, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		if !invisible.Printable(line) || strings.TrimSpace(line) != line || (it.Kind != session.AttentionApproval && printableTitle(line) != line) {
 			return false
 		}
 	}
@@ -379,11 +406,11 @@ func inboxAskKeys(it session.AttentionItem) string {
 
 func inboxAskDetail(it session.AttentionItem, width int) []string {
 	width = max(width-2, 8)
-	if !inboxShowsWhole(it) {
+	if !inboxPrintable(&it) {
 		return wrapPlain("  This question has characters this terminal cannot show, so it is not answered here.", width)
 	}
 	var lines []string
-	for _, l := range wrapPlain(printableTitle(it.Summary), width) {
+	for _, l := range wrapPlain(it.Summary, width) {
 		lines = append(lines, "  "+l)
 	}
 	if it.Access != nil {
