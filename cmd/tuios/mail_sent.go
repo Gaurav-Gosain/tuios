@@ -32,6 +32,7 @@ type sentReceipts struct {
 		Session  string `json:"session"`
 		To       string `json:"to"`
 		QueuedAt int64  `json:"queued_at"`
+		Reason   string `json:"reason"`
 	} `json:"waiting"`
 	Unreachable []struct {
 		Host   string `json:"host"`
@@ -94,8 +95,11 @@ func printSentReceipts(w io.Writer, res sentReceipts) {
 		}
 	}
 	for _, q := range res.Waiting {
-		fmt.Fprintf(w, "queued  to %s in %s:%s  waiting for the link since %s\n",
+		fmt.Fprintf(w, "queued  to %s in %s:%s  waits since %s\n",
 			shortWindowID(q.To), plainLine(q.Host), plainLine(q.Session), agoOf(q.QueuedAt))
+		if q.Reason != "" {
+			fmt.Fprintf(w, "    %s\n", plainLine(q.Reason))
+		}
 	}
 	if len(res.Unreachable) > 0 {
 		names := make([]string, 0, len(res.Unreachable))

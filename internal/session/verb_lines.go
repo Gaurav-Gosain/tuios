@@ -2,6 +2,7 @@ package session
 
 import (
 	"bufio"
+	"bytes"
 	"errors"
 	"io"
 	"time"
@@ -12,6 +13,7 @@ const (
 	largeVerbLine     = 64 << 10
 	lineBudgetWait    = readBudgetWait
 	largeLineDeadline = 30 * time.Second
+	largeLineMinRate  = 32 << 10
 	lineCopies        = 3
 )
 
@@ -34,12 +36,38 @@ func (r *verbLineReader) done() {
 	}
 }
 
+func largeLineTime(n int) time.Duration {
+	return largeLineDeadline + time.Duration(n)*time.Second/largeLineMinRate
+}
+
+func (r *verbLineReader) fragment(large bool, start time.Time, got int) ([]byte, error) {
+	if !large {
+		return r.br.ReadSlice('\n')
+	}
+	by := time.Now().Add(largeLineDeadline)
+	if end := start.Add(largeLineTime(got)); end.Before(by) {
+		by = end
+	}
+	_ = r.cs.conn.SetReadDeadline(by)
+	if _, err := r.br.Peek(1); err != nil {
+		return nil, err
+	}
+	frag, _ := r.br.Peek(r.br.Buffered())
+	err := bufio.ErrBufferFull
+	if i := bytes.IndexByte(frag, '\n'); i >= 0 {
+		frag, err = frag[:i+1], nil
+	}
+	_, _ = r.br.Discard(len(frag))
+	return frag, err
+}
+
 func (r *verbLineReader) next() ([]byte, error) {
 	r.done()
 	var line []byte
 	large := false
+	var start time.Time
 	for {
-		frag, err := r.br.ReadSlice('\n')
+		frag, err := r.fragment(large, start, len(line))
 		if len(line)+len(frag) > maxVerbLine {
 			return nil, errVerbLineTooLong
 		}
@@ -50,7 +78,7 @@ func (r *verbLineReader) next() ([]byte, error) {
 				return nil, errVerbLineBusy
 			}
 			r.release = release
-			_ = r.cs.conn.SetReadDeadline(time.Now().Add(largeLineDeadline))
+			start = time.Now()
 		}
 		line = append(line, frag...)
 		switch {

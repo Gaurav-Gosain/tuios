@@ -18,7 +18,7 @@
       },
       {
         "name": "waiting",
-        "description": "Mail this window sent to a machine whose link is down, kept here until it is back: queue_id, host, session, to, queued_at."
+        "description": "Mail this window sent to another machine that waits here, because the link is down or a file did not arrive yet: queue_id, host, session, to, queued_at, and reason when tuios knows why."
       },
       {
         "name": "unreachable",

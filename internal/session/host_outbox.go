@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,9 +33,13 @@ type outboxEntry struct {
 	Session       string          `json:"session"`
 	To            string          `json:"to,omitempty"`
 	Params        json.RawMessage `json:"params"`
-	QueuedAt      int64           `json:"queued_at"`
-	Sender        string          `json:"sender,omitempty"`
-	Copies        []string        `json:"copies,omitempty"`
+	Fails         int             `json:"fails,omitempty"`
+	Reason        string          `json:"reason,omitempty"`
+	tries         int
+	retryAt       time.Time
+	QueuedAt      int64    `json:"queued_at"`
+	Sender        string   `json:"sender,omitempty"`
+	Copies        []string `json:"copies,omitempty"`
 }
 
 type outboxFailure struct {
@@ -67,10 +72,13 @@ type hostOutbox struct {
 	backoff  map[string]time.Duration
 	failCall func(params json.RawMessage) error
 	upCall   func(host string) bool
+
+	uploads     context.Context
+	stopUploads context.CancelFunc
 }
 
 func newHostOutbox(d *Daemon) *hostOutbox {
-	return &hostOutbox{
+	o := &hostOutbox{
 		d:        d,
 		files:    newStashStore(func() string { return "" }),
 		failures: map[string][]outboxFailure{},
@@ -78,6 +86,8 @@ func newHostOutbox(d *Daemon) *hostOutbox {
 		retry:    map[string]*time.Timer{},
 		backoff:  map[string]time.Duration{},
 	}
+	o.uploads, o.stopUploads = context.WithCancel(d.ctx)
+	return o
 }
 
 func (o *hostOutbox) call(host string, params json.RawMessage) (json.RawMessage, error) {
@@ -94,7 +104,7 @@ func (o *hostOutbox) call(host string, params json.RawMessage) (json.RawMessage,
 	raw, err := o.d.federation.Call(ctx, host, "send-agent-message", params)
 	var remote *federation.RemoteError
 	if errors.As(err, &remote) {
-		if remote.Code == ErrVerbBusy && remote.Message == deliveryPending {
+		if tryLater(remote.Code) {
 			return nil, errors.New(remote.Message)
 		}
 		if remote.Code == ErrVerbInvalidParams && remote.Message == "verb send-agent-message has no parameter delivery_id" {
@@ -261,8 +271,8 @@ func (o *hostOutbox) discard(host string) int {
 	delete(o.backoff, host)
 	o.saveLocked()
 	o.mu.Unlock()
-	if len(copies) > 0 && o.file.savedBy(time.Now().Add(saveReplyWait)) {
-		o.dropCopies(copies)
+	if len(copies) > 0 {
+		o.dropSaved(copies, outboxRetryMin)
 	}
 	if dropped > 0 {
 		LogBasic("Discarded %s waiting for %s", plural.Count(dropped, "message"), host)
@@ -305,22 +315,25 @@ func (o *hostOutbox) flush(host string) {
 	}()
 	for {
 		o.mu.Lock()
-		var next *outboxEntry
-		for i := range o.entries {
-			if o.entries[i].Host == host {
-				e := o.entries[i]
-				next = &e
-				break
-			}
-		}
-		if next == nil || o.d.federation == nil || o.d.ctx.Err() != nil {
+		next, wait := o.nextLocked(host)
+		if next == nil || o.paused || o.d.federation == nil || o.d.ctx.Err() != nil {
 			delete(o.flushing, host)
 			delete(o.backoff, host)
+			if wait > 0 && o.retry[host] == nil {
+				o.retry[host] = time.AfterFunc(wait, func() { o.kick(host) })
+			}
 			o.mu.Unlock()
 			return
 		}
+		uploads := o.uploads
 		o.mu.Unlock()
-		_, err := o.send(*next)
+		drops := o.linkDrops(host)
+		_, err := o.send(uploads, *next)
+		if up, ok := errors.AsType[*uploadError](err); ok && o.hostUp(host) && uploads.Err() == nil {
+			if err = o.setAside(*next, up, drops == o.linkDrops(host)); err == nil {
+				continue
+			}
+		}
 		var remote *federation.RemoteError
 		switch {
 		case err == nil:
@@ -374,9 +387,10 @@ func (o *hostOutbox) remove(id uint64, failed *outboxFailure) (found bool) {
 	o.mu.Unlock()
 	if !requested || !o.file.savedBy(time.Now().Add(saveReplyWait)) {
 		LogError("The outbox still has an unsaved removal for message %d. Check the disk.", id)
-		return found
 	}
-	o.dropCopies(copies)
+	if len(copies) > 0 {
+		o.dropSaved(copies, outboxRetryMin)
+	}
 	return found
 }
 
@@ -398,9 +412,11 @@ func (o *hostOutbox) noteAttention(host string) {
 	o.mu.Lock()
 	waiting := 0
 	var since int64
+	reason := ""
 	for _, e := range o.entries {
 		if e.Host == host {
 			waiting++
+			reason = cmp.Or(reason, e.Reason)
 			if since == 0 {
 				since = e.QueuedAt
 			}
@@ -408,7 +424,7 @@ func (o *hostOutbox) noteAttention(host string) {
 	}
 	fails := append([]outboxFailure(nil), o.failures[host]...)
 	o.mu.Unlock()
-	o.d.attention.noteOutbox(host, waiting, fails, since, o.waitReason(host))
+	o.d.attention.noteOutbox(host, waiting, fails, since, cmp.Or(o.waitReason(host), reason))
 }
 
 func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, from string, params json.RawMessage) (any, *verbError) {
@@ -464,7 +480,7 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 		return d.queueForHost(e, "earlier mail waits")
 	}
 
-	raw, err := d.outbox.send(e)
+	raw, err := d.outbox.sendNow(e)
 	var remote *federation.RemoteError
 	switch {
 	case err == nil:
@@ -521,9 +537,9 @@ func outboxSummary(host string, waiting int, fails []outboxFailure, why string) 
 	var s string
 	switch {
 	case waiting == 1:
-		s = "1 message waits for the link to " + host
+		s = "1 message waits for " + host
 	case waiting > 1:
-		s = strconv.Itoa(waiting) + " messages wait for the link to " + host
+		s = strconv.Itoa(waiting) + " messages wait for " + host
 	}
 	if s != "" && why != "" {
 		s += ". " + why
@@ -542,17 +558,27 @@ func outboxSummary(host string, waiting int, fails []outboxFailure, why string) 
 
 func (o *hostOutbox) pause() bool {
 	o.mu.Lock()
-	defer o.mu.Unlock()
-	if len(o.flushing) != 0 {
-		return false
-	}
 	o.paused = true
-	return true
+	o.stopUploads()
+	o.mu.Unlock()
+	for by := time.Now().Add(outboxPauseWait); ; time.Sleep(10 * time.Millisecond) {
+		o.mu.Lock()
+		idle := len(o.flushing) == 0
+		o.mu.Unlock()
+		if idle {
+			return true
+		}
+		if time.Now().After(by) {
+			o.resume()
+			return false
+		}
+	}
 }
 
 func (o *hostOutbox) resume() {
 	o.mu.Lock()
 	o.paused = false
+	o.uploads, o.stopUploads = context.WithCancel(o.d.ctx)
 	hosts := o.hostsLocked()
 	o.mu.Unlock()
 	for _, h := range hosts {

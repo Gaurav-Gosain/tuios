@@ -7,6 +7,7 @@ import (
 	"net"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -107,5 +108,55 @@ func TestVerbLinesHoldBoundedMemory(t *testing.T) {
 	}
 	if !budgetWhole(budget) {
 		t.Fatal("after six lines the budget is not whole")
+	}
+}
+
+// TestALargeLineMayBeSlowButNotStuck: a file of 8 MB arrives over a link of
+// 100 KB/s. A line that stops, or that comes one byte at a time, ends after
+// about 30 seconds, so it cannot hold the budget.
+func TestALargeLineMayBeSlowButNotStuck(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		size  int
+		chunk int
+		every time.Duration
+		limit time.Duration
+	}{
+		{"slow", 11200 << 10, 10 << 10, 100 * time.Millisecond, 0},
+		{"stopped", 2*largeVerbLine + 1, 1, 0, largeLineDeadline + time.Second},
+		{"one byte at a time", 1 << 20, 1, time.Second, largeLineDeadline + 5*time.Second},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client, server := net.Pipe()
+				r := &verbLineReader{d: &Daemon{}, cs: &connState{conn: server}, br: bufio.NewReaderSize(server, connReadBuffer)}
+				var sender sync.WaitGroup
+				sender.Go(func() {
+					_, _ = client.Write(bytes.Repeat([]byte("x"), min(c.size, 2*largeVerbLine)))
+					for sent := 2 * largeVerbLine; sent < c.size; sent += c.chunk {
+						time.Sleep(c.every)
+						if _, err := client.Write(bytes.Repeat([]byte("x"), c.chunk)); err != nil {
+							return
+						}
+					}
+					if c.limit == 0 {
+						_, _ = client.Write([]byte("\n"))
+					}
+				})
+				start := time.Now()
+				line, err := r.next()
+				r.done()
+				took := time.Since(start)
+				_ = client.Close()
+				_ = server.Close()
+				sender.Wait()
+				if c.limit == 0 && (err != nil || len(line) < c.size) {
+					t.Errorf("ASSERTION: read %d of %d bytes in %v: %v", len(line), c.size, took, err)
+				}
+				if c.limit > 0 && (err == nil || took > c.limit) {
+					t.Errorf("ASSERTION: the line held the budget for %v: %v", took, err)
+				}
+			})
+		})
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -25,6 +26,8 @@ import (
 const (
 	outboxUploadBudget = 60 * time.Second
 	outboxMaxReason    = 1000
+	outboxMaxUploads   = 3
+	outboxPauseWait    = 2 * time.Second
 )
 
 var (
@@ -144,6 +147,19 @@ func (o *hostOutbox) dropCopies(copies []string) {
 	}
 }
 
+func (o *hostOutbox) dropSaved(copies []string, wait time.Duration) {
+	if o.path == "" || o.file.savedBy(time.Now().Add(saveReplyWait)) {
+		o.dropCopies(copies)
+		return
+	}
+	time.AfterFunc(wait, func() {
+		if o.d.ctx.Err() == nil {
+			o.file.retry()
+			o.dropSaved(copies, min(2*wait, outboxRetryMax))
+		}
+	})
+}
+
 func (o *hostOutbox) openFiles(path string) {
 	keep := map[string]bool{}
 	for _, e := range o.entries {
@@ -155,7 +171,89 @@ func (o *hostOutbox) openFiles(path string) {
 	o.files.sweep(keep)
 }
 
-func (o *hostOutbox) send(e outboxEntry) (json.RawMessage, error) {
+type uploadError struct {
+	file, host, why string
+	later           bool
+}
+
+func (e *uploadError) Error() string {
+	return "The file " + e.file + " did not reach " + e.host + ": " + e.why
+}
+
+func tryLater(code string) bool {
+	switch code {
+	case ErrVerbHostUnreachable, ErrVerbHostRefused, ErrVerbBusy, ErrVerbTooManyConnections, ErrVerbDaemonUpgrading, ErrVerbUpgradeTryAgain:
+		return true
+	}
+	return false
+}
+
+func refusedForGood(code string) bool {
+	switch code {
+	case ErrVerbForbidden, ErrVerbInvalidParams, ErrVerbInvalidRequest, ErrVerbSessionNotFound, ErrVerbUnknownVerb, ErrVerbUnknownHost:
+		return true
+	}
+	return false
+}
+
+func (o *hostOutbox) nextLocked(host string) (*outboxEntry, time.Duration) {
+	var wait time.Duration
+	for _, e := range o.entries {
+		if e.Host != host {
+			continue
+		}
+		left := time.Until(e.retryAt)
+		if left <= 0 {
+			return &e, 0
+		}
+		if wait == 0 || left < wait {
+			wait = left
+		}
+	}
+	return nil, wait
+}
+
+func (o *hostOutbox) linkDrops(host string) int {
+	if o.d.federation == nil {
+		return 0
+	}
+	r, _ := o.d.federation.Report(host)
+	return r.Drops
+}
+
+func (o *hostOutbox) setAside(sent outboxEntry, up *uploadError, linkHeld bool) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for i := range o.entries {
+		e := &o.entries[i]
+		if e.ID != sent.ID {
+			continue
+		}
+		if linkHeld && !up.later {
+			e.Fails++
+		}
+		if e.Fails >= outboxMaxUploads {
+			return &federation.RemoteError{Message: "The file " + up.file + " did not reach " + up.host + " in " + strconv.Itoa(e.Fails) + " tries. Copy it with tuios cp, then send a message that names its path there. Last error: " + up.why}
+		}
+		wait := min(outboxRetryMin<<min(e.tries, 5), outboxRetryMax)
+		e.tries++
+		e.retryAt, e.Reason = time.Now().Add(wait), up.Error()
+		LogBasic("Queued message %d to %s waits aside for %s: %s", e.ID, e.Host, wait, e.Reason)
+		o.saveLocked()
+	}
+	return nil
+}
+
+func (o *hostOutbox) sendNow(e outboxEntry) (json.RawMessage, error) {
+	o.mu.Lock()
+	uploads := o.uploads
+	o.mu.Unlock()
+	ctx, cancel := context.WithTimeout(uploads, outboxUploadBudget)
+	defer cancel()
+	return o.send(ctx, e)
+}
+
+func (o *hostOutbox) send(ctx context.Context, e outboxEntry) (json.RawMessage, error) {
 	params := e.Params
 	if strings.Join(e.Copies, "") != "" {
 		var fields map[string]json.RawMessage
@@ -164,8 +262,6 @@ func (o *hostOutbox) send(e outboxEntry) (json.RawMessage, error) {
 		if err := jsonx.Unmarshal(fields["attachments"], &attachments); err != nil {
 			return nil, err
 		}
-		ctx, cancel := context.WithTimeout(o.d.ctx, outboxUploadBudget)
-		defer cancel()
 		for i, path := range attachments {
 			if i >= len(e.Copies) || e.Copies[i] == "" {
 				continue
@@ -187,22 +283,28 @@ func (o *hostOutbox) upload(ctx context.Context, e outboxEntry, source, path str
 		return "", &federation.RemoteError{Code: ErrVerbCommandFailed, Message: "the saved copy of " + echoName(source) + " is missing on this machine"}
 	}
 	if err != nil {
-		return "", err
+		return "", &uploadError{file: echoName(filepath.Base(source)), host: e.Host, why: err.Error()}
 	}
+	content := base64.StdEncoding.EncodeToString(data)
+	start := time.Now()
 	var res stashEntry
 	err = fileEnd{d: o.d, host: e.Host}.callTimeout(ctx, "stash-put", map[string]string{
 		"session": e.Session,
 		"path":    config.ThisMachine() + ":" + source,
-		"content": base64.StdEncoding.EncodeToString(data),
-	}, &res, outboxUploadBudget)
-	if far, ok := errors.AsType[*VerbCallError](err); ok {
-		switch far.Code {
-		case ErrVerbHostUnreachable, ErrVerbBusy, ErrVerbTooManyConnections:
-		default:
-			err = &federation.RemoteError{Code: far.Code, Message: far.Message}
-		}
+		"content": content,
+	}, &res, largeLineTime(len(content))+largeLineDeadline)
+	if err == nil {
+		return res.Path, nil
 	}
-	return res.Path, err
+	far, answered := errors.AsType[*VerbCallError](err)
+	if answered && refusedForGood(far.Code) {
+		return "", &federation.RemoteError{Code: far.Code, Message: far.Message}
+	}
+	return "", &uploadError{
+		file: echoName(filepath.Base(source)), host: e.Host,
+		why:   "the upload ended after " + time.Since(start).Round(time.Second).String() + " (" + err.Error() + ")",
+		later: answered && tryLater(far.Code),
+	}
 }
 
 func (d *Daemon) mailRefused(e outboxEntry, reason string) {
@@ -224,8 +326,8 @@ func (d *Daemon) mailRefused(e outboxEntry, reason string) {
 	if e.To != "" {
 		to = e.To + " in " + to
 	}
-	text := "Your message to " + to + " on " + e.Host + " was not delivered. It waited here, and " + e.Host + " refused it.\n\n" +
+	text := "Your message to " + to + " on " + e.Host + " was not delivered, and it does not wait any more.\n\n" +
 		"Reason: " + printableClaim(reason, outboxMaxReason) + "\n\n" +
-		"It does not wait any more. Correct the cause, then send it again. The message was:\n\n" + p.Text
+		"Correct the cause, then send it again. The message was:\n\n" + p.Text
 	d.mailFromDaemon(sess, e.Sender, windowLabelOf(w), "Not delivered to "+e.Host+": "+cmp.Or(p.Subject, to), text)
 }

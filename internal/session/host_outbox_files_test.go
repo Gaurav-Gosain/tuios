@@ -1,14 +1,21 @@
 package session
 
 import (
+	"bufio"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
 func outboxCopies(t *testing.T, o *hostOutbox) []string {
@@ -322,4 +329,143 @@ func TestAHeldCallerCopiesOnlyWhatItMayRead(t *testing.T) {
 	if there, gone := answer(secret), answer(missing); there != gone {
 		t.Errorf("ASSERTION: a linked machine learns which files exist: %q and %q", there, gone)
 	}
+}
+
+type blockedUpload struct {
+	closed chan struct{}
+	once   *sync.Once
+}
+
+func (b blockedUpload) Read([]byte) (int, error)    { <-b.closed; return 0, io.EOF }
+func (b blockedUpload) Write(p []byte) (int, error) { return len(p), nil }
+func (b blockedUpload) Close() error                { b.once.Do(func() { close(b.closed) }); return nil }
+
+func answerUploads(hub *Daemon, answers ...string) *atomic.Int64 {
+	var dials atomic.Int64
+	hub.dialFiles = func(ctx context.Context, host string, bulk bool) (*hostFiles, error) {
+		if n := int(dials.Add(1)); n <= len(answers) {
+			rw := struct {
+				io.Reader
+				io.Writer
+				io.Closer
+			}{strings.NewReader(answers[n-1]), io.Discard, io.NopCloser(nil)}
+			return &hostFiles{rw: rw, br: bufio.NewReader(rw)}, nil
+		}
+		rw, err := hub.federation.OpenConnectionAs(ctx, host, federation.StreamOpen{Bulk: bulk})
+		if err != nil {
+			return nil, &VerbCallError{Code: ErrVerbHostUnreachable, Message: err.Error()}
+		}
+		return &hostFiles{rw: rw, br: bufio.NewReader(rw)}, nil
+	}
+	return &dials
+}
+
+func queueWithFile(t *testing.T) (hub *Daemon, far *farSide, down *atomic.Bool, window string) {
+	t.Helper()
+	hub, far, down = startHubAndGatedFar(t)
+	makeSessionWithWindow(t, far.daemon, "far")
+	window = makeSessionWithWindow(t, hub, "here").GetState().Windows[0].ID
+	cutTheLink(t, hub, far, down)
+	src := filepath.Join(t.TempDir(), "big.bin")
+	if err := os.WriteFile(src, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sp, _ := GetSocketPath()
+	hub.setApprovalPeer(func(*connState) (bool, string) { return true, window })
+	send := func(text string, files ...string) {
+		result(t, callVerb(t, dialVerb(t, sp), "send-agent-message", map[string]any{"host": "build", "session": "far", "from": window, "text": text, "attachments": files}))
+	}
+	send("with file", src)
+	send("plain")
+	hub.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
+	return hub, far, down, window
+}
+
+// TestAFailedUploadLetsTheNextMailPass: a file that does not arrive holds back
+// only its own mail. The queue says why it waits. After three uploads that
+// fail with the link up, the sender gets the reason and the way out.
+func TestAFailedUploadLetsTheNextMailPass(t *testing.T) {
+	hub, far, down, window := queueWithFile(t)
+	dials := answerUploads(hub, "", "", "", "", "")
+	down.Store(false)
+	waitForFarTexts(t, far, "plain")
+	eventually(t, "the delivered mail to leave the queue", 5*time.Second, func() bool { return hub.outbox.count("build") == 1 })
+	if waiting := hub.outbox.waitingFrom(window); len(waiting) != 1 || !strings.Contains(waiting[0].Reason, "big.bin") {
+		t.Errorf("ASSERTION: the queue does not say why the mail waits: %+v", waiting)
+	}
+	sp, _ := GetSocketPath()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		if messages := readAll(t, dialVerb(t, sp), "here"); len(messages) > 0 {
+			if text := messages[0]["text"].(string); !strings.Contains(text, "tuios cp") || !strings.Contains(text, "3 tries") {
+				t.Errorf("ASSERTION: the sender got %q", text)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("ASSERTION: the mail was never refused")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := dials.Load(); n != outboxMaxUploads {
+		t.Errorf("ASSERTION: %d uploads, want %d", n, outboxMaxUploads)
+	}
+	waitForNoCopies(t, hub.outbox, "after the refusal")
+}
+
+// TestAnUploadTriesAgainAfterAnUpgrade: only a refusal of this caller or this
+// file is final. An answer that the far daemon is upgrading or busy is not, and
+// it does not use up a try.
+func TestAnUploadTriesAgainAfterAnUpgrade(t *testing.T) {
+	hub, far, down, _ := queueWithFile(t)
+	code := func(c string) string { return `{"id":1,"error":{"code":"` + c + `","message":"x"}}` + "\n" }
+	answerUploads(hub, code(ErrVerbDaemonUpgrading), code(ErrVerbUpgradeTryAgain), code(ErrVerbBusy))
+	down.Store(false)
+	waitForFarTexts(t, far, "plain|with file")
+	hub.outbox.mu.Lock()
+	defer hub.outbox.mu.Unlock()
+	if fails := hub.outbox.failures["build"]; len(fails) != 0 {
+		t.Errorf("ASSERTION: the mail was refused: %+v", fails)
+	}
+}
+
+// TestAnUploadStopsForAnUpgradeHere: an upgrade of this daemon does not wait
+// for a slow upload. The mail stays and goes after it.
+func TestAnUploadStopsForAnUpgradeHere(t *testing.T) {
+	hub, far, down, _ := queueWithFile(t)
+	started := make(chan struct{}, 1)
+	hub.dialFiles = func(context.Context, string, bool) (*hostFiles, error) {
+		rw := blockedUpload{make(chan struct{}), new(sync.Once)}
+		started <- struct{}{}
+		return &hostFiles{rw: rw, br: bufio.NewReader(rw)}, nil
+	}
+	down.Store(false)
+	<-started
+	if !hub.outbox.pause() {
+		t.Fatal("ASSERTION: the upload held back the upgrade")
+	}
+	if n := hub.outbox.count("build"); n != 2 {
+		t.Fatalf("ASSERTION: %d messages wait, want 2", n)
+	}
+	answerUploads(hub)
+	hub.outbox.resume()
+	waitForFarTexts(t, far, "with file|plain")
+}
+
+// TestACopyGoesAfterALateSave: the copy stays while the saved queue still names
+// its mail. It goes when a later save works, without a restart.
+func TestACopyGoesAfterALateSave(t *testing.T) {
+	hub, _, _, _ := queueWithFile(t)
+	setWrite := func(write func(string, []byte) error) {
+		hub.outbox.file.mu.Lock()
+		defer hub.outbox.file.mu.Unlock()
+		hub.outbox.file.write = write
+	}
+	setWrite(func(string, []byte) error { return errors.New("the disk is full") })
+	hub.outbox.discard("build")
+	if len(outboxCopies(t, hub.outbox)) != 1 {
+		t.Error("ASSERTION: the copy went before the queue was saved")
+	}
+	setWrite(nil)
+	waitForNoCopies(t, hub.outbox, "after the save")
 }

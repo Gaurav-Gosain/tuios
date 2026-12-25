@@ -223,6 +223,9 @@ func stashPutError(path string, err error) *verbError {
 			Detail: "The daemon opens the file as the user that started it. Give it read permission, or copy the file somewhere it can read.",
 		})
 	}
+	if _, ok := errors.AsType[*os.PathError](err); ok {
+		return fileError("stash put", path, err)
+	}
 	return hintedVerbError(ErrVerbInvalidParams, "stash put "+echoName(path)+": "+err.Error(), &VerbHint{
 		Param: "path",
 		Detail: "One file is capped at " + units.Bytes(int64(stashMaxFileBytes)) + " and a session at " +

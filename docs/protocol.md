@@ -19,7 +19,9 @@ with jq, no client library required.
   client's first byte is `{` (or leading whitespace); a binary client's first
   byte is the high byte of a length prefix, which is always `0x00` or `0x01` for
   frames under the 16MB cap, so the two never collide.
-- A single request line is capped at 12 MiB. Requests are processed in order on a
+- A single request line is capped at 12 MiB. A line over 64 KiB ends the
+  connection after 30 seconds with no new byte, or when its average falls below
+  32 KiB a second after the first 30 seconds. Requests are processed in order on a
   connection; issue one request, read one response, then send the next. Run
   independent requests concurrently by opening more than one connection.
 - The socket is protected by filesystem permissions (mode 0700). There is no
@@ -786,7 +788,12 @@ back. At most 64 wait per machine and 256 in all; past that the send is
 from the far machine while the link stays up (a timeout, no room for another
 stream), and when earlier mail for that machine still waits or is being
 delivered, so it cannot arrive ahead of it. With the link up the queue is
-tried again at once, then after 1 second, doubling to 30 seconds. An error
+tried again at once, then after 1 second, doubling to 30 seconds. A message
+whose file does not arrive waits aside, and the messages after it go first.
+After 3 uploads that fail with the link up it is refused. An upload that the far
+machine answers with `busy`, `too_many_connections`, `daemon_upgrading` or
+`upgrade_try_again` does not count. The `waiting` rows of
+`agent-message-receipts` carry the `reason`. An error
 the far machine answers is returned as before and is not queued. What changes
 for existing callers:
 

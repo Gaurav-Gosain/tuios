@@ -45,6 +45,7 @@ type receiptWaiting struct {
 	Session  string `json:"session"`
 	To       string `json:"to,omitempty"`
 	QueuedAt int64  `json:"queued_at"`
+	Reason   string `json:"reason,omitempty"`
 }
 
 type receiptUnreachable struct {
@@ -93,6 +94,10 @@ func (d *Daemon) verbAgentMessageReceipts(cs *connState, params json.RawMessage)
 		return m.Origin == "" && m.From == p.Window
 	}, live, limit, true)}
 	res.Waiting = d.outbox.waitingFrom(p.Window)
+	for i := range res.Waiting {
+		w := &res.Waiting[i]
+		w.Reason = cmp.Or(d.outbox.waitReason(w.Host), w.Reason)
+	}
 
 	if d.federation != nil && len(d.federation.Table().Names()) > 0 {
 		ctx, cancel := context.WithTimeout(d.ctx, receiptsHostBudget)
@@ -170,7 +175,7 @@ func (o *hostOutbox) waitingFrom(window string) []receiptWaiting {
 		if jsonx.Unmarshal(e.Params, &f) != nil || f.From != window {
 			continue
 		}
-		out = append(out, receiptWaiting{QueueID: e.ID, Host: e.Host, Session: e.Session, To: e.To, QueuedAt: e.QueuedAt})
+		out = append(out, receiptWaiting{QueueID: e.ID, Host: e.Host, Session: e.Session, To: e.To, QueuedAt: e.QueuedAt, Reason: e.Reason})
 	}
 	return out
 }

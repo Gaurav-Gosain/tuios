@@ -157,7 +157,9 @@ label there. A reply comes back as a notice in that ring, so read the thread wit
 `read-agent-messages -s HOST:SESSION --thread ID`.
 
 A send to a host whose link is down is kept here and sent when the link is back
-(`queued` in `--json`), in order. Do not send it again. The Inbox here (kind
+(`queued` in `--json`), in order. Do not send it again. A message whose file does
+not arrive lets the next ones pass. After 3 failed uploads you get a mail with
+the reason: copy the file with `tuios cp` and send its path. The Inbox here (kind
 `outbox`) says how many wait and why the link is down, for example that it
 waits for a Tailscale sign-in, and its key opens that sign-in. When the host's
 own link to this machine is up, its Inbox says too (kind `held_mail`): how many

@@ -6157,7 +6157,7 @@ message names its session: `fan-3: claude needs approval · approve Bash: go tes
 Mail to a session on a machine whose link is down (`tuios send-agent-message
 -s build:api ...`) waits on this machine and goes when the link is back, in
 the order it was sent. The Inbox has one row per machine under **Waiting to
-send**, `for build` on the right: `2 messages wait for the link to build`.
+send**, `for build` on the right: `2 messages wait for build`.
 The rail's header for that machine says `2 queued` beside `seen 3m ago`, and
 `tuios hosts` says so below its table. The row closes when everything went.
 
@@ -6166,6 +6166,13 @@ time (10 seconds), or had no room for another stream, and when earlier mail for
 that machine still waits, so it cannot overtake it. With the link up the daemon
 tries again at once, then after 1 second, doubling to 30 seconds between tries,
 rather than waiting for the link to drop and come back.
+
+A message whose file does not arrive waits aside, and the messages after it go
+first. The row and `tuios read-agent-messages --sent` show the reason. After 3
+uploads that fail with the link up, the message is dropped and its sender gets a
+mail with the reason. Copy that file with `tuios cp`, then send a message that
+names its path on the other machine. A try does not count when the link drops
+during it, or when the other machine is busy or upgrades.
 
 A message that waits keeps a copy of each attached file. You can change or
 delete the file after you send. The copy goes away with the message.
