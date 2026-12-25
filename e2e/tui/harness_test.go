@@ -209,6 +209,10 @@ func runE2E(m *testing.M) (code int) {
 			fmt.Fprintf(os.Stderr, "e2e: build tuios: %v\n", err)
 			return 1
 		}
+		if err := os.Setenv("TUIOS_E2E_BIN", tuiosBin); err != nil {
+			fmt.Fprintf(os.Stderr, "e2e: %v\n", err)
+			return 1
+		}
 	}
 
 	if simOn {
