@@ -23,6 +23,11 @@ inputs:
       The job kind. Jobs that build different things (another GOOS, a build
       tag, another module) need different ids, or the first one to save wins.
     required: true
+  save:
+    description: >
+      "false" restores and saves nothing, for a branch whose entries only push
+      out the ones of main.
+    default: "true"
 
 runs:
   using: composite
@@ -44,7 +49,7 @@ runs:
         echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
 
     # Restore and save: every event except a pull request.
-    - if: github.event_name != 'pull_request'
+    - if: github.event_name != 'pull_request' && inputs.save == 'true'
       uses: actions/cache@v6
       with:
         path: |
@@ -55,8 +60,8 @@ runs:
           go-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.goversion }}-${{ inputs.cache-id }}-${{ hashFiles('**/go.sum') }}-
           go-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.goversion }}-${{ inputs.cache-id }}-
 
-    # Restore only: a pull request.
-    - if: github.event_name == 'pull_request'
+    # Restore only: a pull request, and a job that asks for it.
+    - if: github.event_name == 'pull_request' || inputs.save != 'true'
       uses: actions/cache/restore@v6
       with:
         path: |
