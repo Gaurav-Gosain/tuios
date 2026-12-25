@@ -16,9 +16,11 @@ import (
 // comments on what the agent did. The device keeps it as a draft, so that it is
 // there when the app starts again.
 type attached struct {
-	id         string
-	pics       []picture
-	comments   []replyComment
+	id       string
+	pics     []picture
+	comments []replyComment
+	// waits are the comments that came while the box was busy.
+	waits      []replyComment
 	busy, note string
 	asksVoice  bool
 	// harness is the agent that why is about: why it takes no pictures.
@@ -38,14 +40,14 @@ func (a *App) attachedAt(r Route) *attached {
 	a.attach[k] = x
 	for _, u := range a.out.records() {
 		if u.State == sendDraft && u.key() == k {
-			a.loadAttached(x, u)
+			a.loadAttached(r, x, u)
 			break
 		}
 	}
 	return x
 }
 
-func (a *App) loadAttached(x *attached, u Unsent) {
+func (a *App) loadAttached(r Route, x *attached, u Unsent) {
 	x.id, x.comments = u.ID, u.Comments
 	if len(u.Images) == 0 {
 		return
@@ -57,7 +59,10 @@ func (a *App) loadAttached(x *attached, u Unsent) {
 			thumb, _ := ui.DecodeBitmapScaled(data, thumbSide*3)
 			pics[i] = picture{i, data, thumb}
 		}
-		a.later(func() { x.pics, x.busy, x.checked = pics, "", false })
+		a.later(func() {
+			x.pics, x.busy, x.checked = pics, "", false
+			a.addWaits(r, x)
+		})
 	}()
 }
 
@@ -77,6 +82,7 @@ func (a *App) setAttached(r Route, pics []picture, comments []replyComment) {
 		err := a.storeDraft(&u)
 		a.later(func() {
 			x.busy = ""
+			defer a.addWaits(r, x)
 			if err != nil {
 				x.note = "The device cannot save this change. Free some space and try again."
 				return
@@ -102,7 +108,18 @@ func (a *App) storeDraft(u *Unsent) error {
 // addComment puts a comment in the next message to the agent at r.
 func (a *App) addComment(r Route, c replyComment) {
 	x := a.attachedAt(r)
-	a.setAttached(r, x.pics, append(slices.Clone(x.comments), c))
+	x.waits = append(x.waits, c)
+	a.addWaits(r, x)
+}
+
+// addWaits adds the comments that came while x was busy.
+func (a *App) addWaits(r Route, x *attached) {
+	if x.busy != "" || len(x.waits) == 0 {
+		return
+	}
+	list := append(slices.Clone(x.comments), x.waits...)
+	x.waits = nil
+	a.setAttached(r, x.pics, list)
 }
 
 func (a *App) addPicturesTo(r Route) {
@@ -116,6 +133,7 @@ func (a *App) addPicturesTo(r Route) {
 		if len(list) != len(x.pics) {
 			a.setAttached(r, list, x.comments)
 		}
+		a.addWaits(r, x)
 	})
 }
 
@@ -146,6 +164,7 @@ func (a *App) speakTo(r Route) {
 			draft.Set(text + words)
 			a.keepDrafts()
 		})
+		a.addWaits(r, x)
 	})
 }
 

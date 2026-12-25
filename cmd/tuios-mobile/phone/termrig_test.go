@@ -53,10 +53,10 @@ func (b *artBackend) Transcript(string, string, string, string, string) (appui.P
 func (b *artBackend) Do(string, string, map[string]any) (map[string]any, error) {
 	return nil, nil
 }
-func (b *artBackend) Queue(string, dc.QueuedPrompt) (string, error)   { return "", nil }
-func (b *artBackend) Queued(string, string, string) ([]Queued, error) { return nil, nil }
-func (b *artBackend) Unqueue(string, string, string, string) error    { return nil }
-func (b *artBackend) SendNow(string, string, string, string) error    { return nil }
+func (b *artBackend) Queue(string, dc.QueuedPrompt) (string, error) { return "", nil }
+func (b *artBackend) Queued(Target) ([]Queued, error)               { return nil, nil }
+func (b *artBackend) Unqueue(Target, string) error                  { return nil }
+func (b *artBackend) SendNow(Target, string) error                  { return nil }
 
 type artPane struct{ t *termview.Term }
 

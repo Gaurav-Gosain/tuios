@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -72,9 +73,9 @@ type lostCancel struct {
 	did bool
 }
 
-func (b *lostCancel) Unqueue(m, s, w, id string) error {
+func (b *lostCancel) Unqueue(t Target, id string) error {
 	if b.did {
-		_ = b.talkBack.Unqueue(m, s, w, id)
+		_ = b.talkBack.Unqueue(t, id)
 	}
 	return errors.New("connection reset")
 }
@@ -127,9 +128,9 @@ type countedReads struct {
 	calls chan string
 }
 
-func (b *countedReads) Queued(m, s, w string) ([]Queued, error) {
+func (b *countedReads) Queued(t Target) ([]Queued, error) {
 	b.calls <- "queue"
-	return b.talkBack.Queued(m, s, w)
+	return b.talkBack.Queued(t)
 }
 
 func (b *countedReads) Thread(string, string) ([]dc.Message, error) {
@@ -245,4 +246,188 @@ func TestHeadNamesTheMachine(t *testing.T) {
 	r.a.B = twoMachines{r.b}
 	r.a.Redraw()
 	r.until("the machine", func() bool { return r.HasText("Ready · web · devbox") })
+}
+
+type heldReads struct {
+	*talkBack
+	begin, finish chan bool
+}
+
+func (b *heldReads) Queued(t Target) ([]Queued, error) {
+	b.begin <- true
+	<-b.finish
+	return b.talkBack.Queued(t)
+}
+
+func (r *talkRig) link(up bool, opened uint64) {
+	r.b.set(func(m *Machine) {
+		m.State.Up, m.Status.State = up, dc.TransportDown
+		if up {
+			m.Status.State, m.State.Opened, m.State.Read = dc.TransportUp, opened, opened
+		}
+	})
+	r.a.Redraw()
+	r.settle()
+}
+
+func (r *talkRig) queueIs(list ...Queued) {
+	r.b.mu.Lock()
+	defer r.b.mu.Unlock()
+	r.b.queue = list
+}
+
+func (r *talkRig) lacks(names ...string) {
+	r.t.Helper()
+	for _, name := range names {
+		if _, ok := r.AccessNamed(name); ok {
+			r.t.Errorf("%s shows", name)
+		}
+	}
+}
+
+// TestOldQueueTakesNoAction: after a new link, the rows of the old queue show
+// and do nothing until the machine gives its list again.
+func TestOldQueueTakesNoAction(t *testing.T) {
+	r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{Daemon: "old", ID: "q1", Preview: "old words"}} })
+	r.a.change(func() { r.a.keepText(readerAt, "old", "q1", "old words") })
+	r.until("the queue", func() bool { _, ok := r.AccessNamed("Send now: old words"); return ok })
+	r.link(false, 0)
+	b := &heldReads{r.b, make(chan bool, 10), make(chan bool)}
+	r.a.B = b
+	r.queueIs(Queued{Daemon: "new", ID: "q1", Preview: "new words"})
+	r.link(true, 2)
+	r.until("the read", func() bool { return len(b.begin) > 0 })
+	r.settle()
+	if !r.HasText("old words") || !r.HasText("Checking the queue") {
+		t.Errorf("the old row is gone: %q", r.Texts())
+	}
+	r.lacks("Send now: old words", "Take back: old words")
+	r.a.change(func() { r.a.unqueue(r.talk(), Queued{Daemon: "old", ID: "q1", Preview: "old words"}, true) })
+	close(b.finish)
+	r.until("the new queue", func() bool { return r.HasText("new words") && !r.HasText("old words") })
+	r.lacks("Send now: new words", "Take back: new words")
+	if r.b.called("unqueue q1") || r.b.called("send-now old words") {
+		t.Errorf("an old row acted: %q", r.b.calls)
+	}
+}
+
+// TestDeleteOfAnotherMessage: the question to delete a message is open while
+// another one gets its number. The other one stays.
+func TestDeleteOfAnotherMessage(t *testing.T) {
+	for says, next := range map[string]Queued{
+		"tuios on devbox started again.": {Daemon: "new", ID: "q1", Preview: "old words"},
+		queueMoved:                       {Daemon: "old", ID: "q1", Preview: "new words"},
+	} {
+		t.Run(says, func(t *testing.T) {
+			r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{Daemon: "old", ID: "q1", Preview: "old words"}} })
+			r.until("the queue", func() bool { return len(r.talk().queue.list) > 0 })
+			r.settle()
+			r.tap("Delete from queue: old words")
+			r.queueIs(next)
+			r.Advance(4 * time.Second)
+			r.until("the other message", func() bool { l := r.talk().queue.list; return len(l) > 0 && l[0] == next })
+			r.tap("Delete")
+			r.until("the words", func() bool { return strings.Contains(strings.Join(r.Texts(), "\n"), says) })
+			if r.b.called("unqueue q1") {
+				t.Error("the other message is gone")
+			}
+		})
+	}
+}
+
+// TestSendNowWaitsForTheAnswer: an open question of the pane stops Send now,
+// also behind mail, and when it comes while the app takes the message back.
+func TestSendNowWaitsForTheAnswer(t *testing.T) {
+	mail, ask := heldBash("", ""), heldBash("r1", "pwd")
+	mail.ID, mail.Kind, mail.Summary = "m1", dc.AttentionMail, "status"
+	asks := func(b *talkBack, items ...dc.AttentionItem) {
+		b.m.State.Items = items
+		b.m.State.Read = b.m.State.Opened
+		b.m.State.Inbox = appui.BuildInbox(b.m.State.Agents, items)
+	}
+	plan := func(b *talkBack) { b.queue = []Queued{{ID: "q1", Preview: "plan"}} }
+	r := openTalk(t, 2, 852, 393, plan, func(b *talkBack) { asks(b, mail, ask) })
+	r.a.change(func() { r.a.keepText(readerAt, "", "q1", "plan") })
+	r.until("the queue", func() bool { return len(r.talk().queue.list) > 0 })
+	r.settle()
+	r.lacks("Send now: plan")
+	r.a.change(func() { r.a.unqueue(r.talk(), Queued{ID: "q1", Preview: "plan"}, true) })
+	r.settle()
+	if r.b.called("unqueue q1") || !r.HasText(askedFirst) {
+		t.Errorf("Send now ran under a question: %q", r.b.calls)
+	}
+
+	r = openTalk(t, 2, 393, 852, plan)
+	r.a.change(func() { r.a.keepText(readerAt, "", "q1", "plan") })
+	r.until("Send now", func() bool { _, ok := r.AccessNamed("Send now: plan"); return ok })
+	r.a.B = &askingCancel{r.b, func() { r.b.set(func(*Machine) { asks(r.b, ask) }) }}
+	r.tap("Send now: plan")
+	r.until("the end", func() bool { return r.b.called("unqueue q1") && r.talk().queue.busy == "" })
+	if r.b.called("send-now plan") {
+		t.Error("the text went to the question")
+	}
+	if got := r.a.draft(talkDraft + readerAt.key()).Peek(); got != "plan" {
+		t.Errorf("the box has %q", got)
+	}
+}
+
+type askingCancel struct {
+	*talkBack
+	ask func()
+}
+
+func (b *askingCancel) Unqueue(t Target, id string) error {
+	err := b.talkBack.Unqueue(t, id)
+	b.ask()
+	return err
+}
+
+// TestClosedStaysClosedOffline: a lost link does not open the message box of an
+// agent that ended. A new list with the agent does.
+func TestClosedStaysClosedOffline(t *testing.T) {
+	r := openTalk(t, 2, 393, 852)
+	was := r.b.m.State.Agents
+	r.b.set(func(m *Machine) {
+		m.State.Agents, m.State.Read = nil, m.State.Opened
+		m.State.Gone = map[string]bool{"w1": true}
+		m.State.Ended = m.State.Gone
+	})
+	r.a.Redraw()
+	r.until("the note", func() bool { return r.HasText("This agent is closed.") })
+	r.link(false, 0)
+	r.lacks("Message reader", "Send", "Terminal")
+	if !r.HasText("This agent is closed.") {
+		t.Errorf("the note is gone: %q", r.Texts())
+	}
+	r.b.set(func(m *Machine) { m.State.Gone, m.State.Ended = nil, nil })
+	r.link(true, 2)
+	r.lacks("Message reader")
+	r.b.set(func(m *Machine) { m.State.Agents = was })
+	r.a.Redraw()
+	r.until("the message box", func() bool {
+		_, ok := r.AccessNamed("Message reader")
+		return ok && !r.HasText("This agent is closed.")
+	})
+}
+
+// TestTakeBackFromAnotherRun: the daemon starts again after the app read the
+// queue and before the person takes the message back. The new queue stays, and
+// the text is in the message box.
+func TestTakeBackFromAnotherRun(t *testing.T) {
+	for _, press := range []string{"Send now", "Take back"} {
+		t.Run(press, func(t *testing.T) {
+			r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{Daemon: "old", ID: "q1", Preview: "old words"}} })
+			r.a.change(func() { r.a.keepText(readerAt, "old", "q1", "old words") })
+			r.until("the button", func() bool { _, ok := r.AccessNamed(press + ": old words"); return ok })
+			r.queueIs(Queued{Daemon: "new", ID: "q1", Preview: "new words"})
+			r.tap(press + ": old words")
+			r.until("the end", func() bool { return r.talk().queue.busy == "" })
+			if r.b.called("unqueue q1") || r.b.called("send-now old words") {
+				t.Errorf("the app acted on the new run: %q", r.b.calls)
+			}
+			if got := r.a.draft(talkDraft + readerAt.key()).Peek(); got != "old words" {
+				t.Errorf("the box has %q", got)
+			}
+		})
+	}
 }

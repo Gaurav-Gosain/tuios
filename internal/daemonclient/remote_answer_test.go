@@ -133,6 +133,20 @@ func TestAnotherDaemonRunGetsNoUnsureMessage(t *testing.T) {
 	}
 }
 
+// TestAListNamesItsRun: a list says which run of the daemon gave it.
+func TestAListNamesItsRun(t *testing.T) {
+	d := &fakeDaemon{t: t, instance: "second", reply: func(*fakeDaemon, string, map[string]any) (any, *VerbCallError, bool) {
+		return map[string]any{}, nil, false
+	}}
+	r := NewRemote(d, "test")
+	if run, err := r.CallRun("", "list-queued", nil, nil); run != "second" || err != nil {
+		t.Fatalf("run %q and %v", run, err)
+	}
+	if _, err := r.CallRun("first", "list-queued", nil, nil); !errors.Is(err, ErrOtherDaemon) || d.sent() != 1 {
+		t.Fatalf("%d sends and %v", d.sent(), err)
+	}
+}
+
 // TestTheFirstAnswerStands: an answer that comes second is reported as such,
 // the same answer twice is no error, and a changed request is named.
 func TestTheFirstAnswerStands(t *testing.T) {

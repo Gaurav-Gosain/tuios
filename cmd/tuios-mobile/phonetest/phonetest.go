@@ -379,18 +379,18 @@ func (b *Backend) Queue(m string, q dc.QueuedPrompt) (string, error) {
 	return "q1", nil
 }
 
-func (b *Backend) Queued(m, session, window string) ([]phone.Queued, error) {
-	return b.Waiting, b.note("queued", m, session, window)
+func (b *Backend) Queued(t phone.Target) ([]phone.Queued, error) {
+	return b.Waiting, b.note("queued", t.Machine, t.Session, t.Window)
 }
 
-func (b *Backend) Unqueue(m, session, window, id string) error {
-	b.act("unqueue", m, session, window, id)
-	return b.note("unqueue", m, session, window, id)
+func (b *Backend) Unqueue(t phone.Target, id string) error {
+	b.act("unqueue", t.Machine, t.Session, t.Window, id)
+	return b.note("unqueue", t.Machine, t.Session, t.Window, id)
 }
 
-func (b *Backend) SendNow(m, session, window, text string) error {
-	b.act("send-now", m, session, window, text)
-	return b.note("send-now", m, session, window, text)
+func (b *Backend) SendNow(t phone.Target, text string) error {
+	b.act("send-now", t.Machine, t.Session, t.Window, text)
+	return b.note("send-now", t.Machine, t.Session, t.Window, text)
 }
 
 // ErrOffline is a Fail for a machine that is away.

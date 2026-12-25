@@ -20,6 +20,9 @@ const queueEvery = 3 * time.Second
 type talkQueue struct {
 	list []Queued
 	busy string
+	// opened is the link that the list came over. A list of an older link
+	// shows, and takes no action.
+	opened uint64
 	// round makes a read that is late give its place to a newer one.
 	round int
 }
@@ -27,13 +30,14 @@ type talkQueue struct {
 // followQueue reads the queue of the agent while its page shows.
 func (a *App) followQueue(t *talk) {
 	type need struct {
-		on  bool
-		gen int
+		on     bool
+		gen    int
+		opened uint64
 	}
 	ui.Watch(func() need {
 		a.on()
 		ag := a.rowAt(t.r).Agent
-		return need{ag != nil && ag.Harness != "" && a.isUp(t.r.Machine) && a.onTop(t.r) && !a.away.Get(), a.sends.gen}
+		return need{ag != nil && ag.Harness != "" && a.isUp(t.r.Machine) && a.onTop(t.r) && !a.away.Get(), a.sends.gen, a.linkOf(t.r.Machine)}
 	}, func(n, _ need) {
 		t.queue.round++
 		if n.on {
@@ -44,9 +48,9 @@ func (a *App) followQueue(t *talk) {
 }
 
 func (a *App) readQueue(t *talk, round int) {
-	r, gen := t.r, a.sends.gen
+	r, gen, link := t.r, a.sends.gen, a.linkOf(t.r.Machine)
 	go func() {
-		list, err := a.B.Queued(r.Machine, r.Session, r.Window)
+		list, err := a.B.Queued(Target{Machine: r.Machine, Session: r.Session, Window: r.Window})
 		a.soon(func() {
 			if t.queue.round != round {
 				return
@@ -55,8 +59,8 @@ func (a *App) readQueue(t *talk, round int) {
 				if gen == a.sends.gen {
 					a.dropTexts(r, list)
 				}
-				if !slices.Equal(list, t.queue.list) {
-					a.change(func() { t.queue.list = list })
+				if link != t.queue.opened || !slices.Equal(list, t.queue.list) {
+					a.change(func() { t.queue.list, t.queue.opened = list, link })
 				}
 			}
 			a.after(queueEvery, func() {
@@ -68,41 +72,79 @@ func (a *App) readQueue(t *talk, round int) {
 	}()
 }
 
+// linkOf names the link to a machine that is up now.
+func (a *App) linkOf(machine string) uint64 {
+	if m := a.machineOf(machine); m != nil && m.Up() {
+		return m.State.Opened + 1
+	}
+	return 0
+}
+
+// queueHas reports whether q, as it showed when the person chose it, is still
+// what waits for the agent. A number alone can name another message: each run
+// of a daemon counts from one.
+func (a *App) queueHas(t *talk, q Queued) bool {
+	return t.queue.opened == a.linkOf(t.r.Machine) && slices.ContainsFunc(t.queue.list, func(x Queued) bool { return x.same(q) })
+}
+
+const (
+	queueMoved = "The queue changed. Nothing is sent or deleted."
+	askedFirst = "The agent asks a question. Answer it first."
+)
+
+var errMoved = errors.New(queueMoved)
+
+func (a *App) queueTarget(r Route, q Queued) Target {
+	t := a.target(r)
+	t.Daemon = cmp.Or(q.Daemon, t.Daemon)
+	return t
+}
+
 // unqueue takes a message out of the queue of the machine and gives its text
 // back. With now the text goes to the agent at once. The app does it only with
 // the whole text in hand, and never drops the last copy of it.
-func (a *App) unqueue(t *talk, id string, now bool) {
+func (a *App) unqueue(t *talk, q Queued, now bool) {
 	r := t.r
-	i := slices.IndexFunc(t.queue.list, func(q Queued) bool { return q.ID == id })
-	if t.queue.busy != "" || i < 0 {
+	text := a.textOf(r, q)
+	switch {
+	case t.queue.busy != "":
+		return
+	case text == "" || !a.queueHas(t, q):
+		a.say(queueMoved, nil)
+		return
+	case now && asksAt(a.machineOf(r.Machine), r):
+		a.say(askedFirst, nil)
 		return
 	}
-	text := a.textOf(r, t.queue.list[i])
-	if text == "" {
-		return
-	}
-	a.change(func() { t.queue.busy = id })
-	key := talkDraft + r.key()
+	a.change(func() { t.queue.busy = q.ID })
+	key, to := talkDraft+r.key(), a.queueTarget(r, q)
 	draft := a.draft(key)
 	a.flying[key] = text
 	a.keepDrafts()
 	go func() {
-		out, err := a.cancelQueued(r, id)
-		if out == queueLeft && now {
-			err = a.B.SendNow(r.Machine, r.Session, r.Window, text)
+		out, err := a.cancelQueued(to, q)
+		asked := out == queueLeft && now && asksAt(a.B.Snapshot().machine(r.Machine), r)
+		if out == queueLeft && now && !asked {
+			err = a.B.SendNow(to, text)
 		}
 		a.later(func() {
-			a.unqueued(t, id, out)
+			a.unqueued(t, q, out)
 			delete(a.flying, key)
 			words := "Not sent. Your text is in the message box."
 			back := out != queueStays
 			switch {
+			case errors.Is(err, errMoved):
+				words = queueMoved
+			case errors.Is(err, dc.ErrOtherDaemon):
+				words, back = refusedWords(r.Machine, "write", err)+" Your text is in the message box. Look at the terminal before you send it again.", true
 			case out == queueStays:
 				words = "The queue did not change: " + refusedWords(r.Machine, "write", err)
 			case out == queueUnsure, err != nil && dc.VerbReplyLost(err):
 				words = r.Machine + " did not confirm. Your text is in the message box. Look at the terminal before you send it again."
 			case err != nil:
 				words = "Not sent: " + refusedWords(r.Machine, "write", err) + " Your text is in the message box."
+			case asked:
+				words = "Not sent: the agent asks a question. Your text is in the message box."
 			case now:
 				words, back = "Sent to "+a.nameAt(r), false
 			}
@@ -116,30 +158,39 @@ func (a *App) unqueue(t *talk, id string, now bool) {
 }
 
 // deleteQueued drops a message whose whole text the app does not have.
-func (a *App) deleteQueued(t *talk, id string) {
+func (a *App) deleteQueued(t *talk, q Queued) {
+	if !a.queueHas(t, q) {
+		a.say(queueMoved, nil)
+		return
+	}
+	to := a.queueTarget(t.r, q)
 	a.askSure("Delete this message?", "The app has only the start of it, so it cannot give the message back.", "Delete", func() {
-		out, err := a.cancelQueued(t.r, id)
+		out, err := a.cancelQueued(to, q)
 		a.later(func() {
-			a.unqueued(t, id, out)
+			a.unqueued(t, q, out)
 			switch out {
 			case queueLeft:
 				a.say("Message deleted", nil)
 			case queueUnsure:
 				a.say(t.r.Machine+" did not confirm. Look at the terminal: the agent can have the message.", nil)
 			default:
+				if errors.Is(err, errMoved) {
+					a.say(queueMoved, nil)
+					return
+				}
 				a.say("The queue did not change: "+refusedWords(t.r.Machine, "write", err), nil)
 			}
 		})
 	})
 }
 
-func (a *App) unqueued(t *talk, id string, out queueOut) {
+func (a *App) unqueued(t *talk, q Queued, out queueOut) {
 	t.queue.busy = ""
 	if out != queueLeft {
 		return
 	}
-	t.queue.list = slices.DeleteFunc(slices.Clone(t.queue.list), func(q Queued) bool { return q.ID == id })
-	delete(a.sends.texts, queuedKey{t.r.key(), id})
+	t.queue.list = slices.DeleteFunc(slices.Clone(t.queue.list), q.same)
+	delete(a.sends.texts, queuedKey{t.r.key(), q.ID})
 }
 
 // queueOut is what became of a message that the app took out of a queue.
@@ -153,19 +204,26 @@ const (
 	queueUnsure
 )
 
-// cancelQueued takes a message out of the queue of the agent at r. When the
-// answer is lost it looks whether the message is still there. Call it on a
-// goroutine.
-func (a *App) cancelQueued(r Route, id string) (queueOut, error) {
-	err := a.B.Unqueue(r.Machine, r.Session, r.Window, id)
+// cancelQueued takes q out of the queue of the agent at t, after a look that
+// the machine still has it under this number. When the answer is lost it looks
+// again. Call it on a goroutine.
+func (a *App) cancelQueued(t Target, q Queued) (queueOut, error) {
+	list, err := a.B.Queued(t)
+	if err != nil {
+		return queueStays, err
+	}
+	if !slices.ContainsFunc(list, q.same) {
+		return queueStays, errMoved
+	}
+	err = a.B.Unqueue(t, q.ID)
 	switch {
 	case err == nil:
 		return queueLeft, nil
-	case dc.VerbNotSent(err), dc.VerbErrCode(err) != "", errors.Is(err, dc.ErrNotPerson):
+	case dc.VerbNotSent(err), dc.VerbErrCode(err) != "", errors.Is(err, dc.ErrNotPerson), errors.Is(err, dc.ErrOtherDaemon):
 		return queueStays, err
 	}
-	list, lost := a.B.Queued(r.Machine, r.Session, r.Window)
-	if lost == nil && slices.ContainsFunc(list, func(q Queued) bool { return q.ID == id }) {
+	list, lost := a.B.Queued(t)
+	if lost == nil && slices.ContainsFunc(list, q.same) {
 		return queueStays, err
 	}
 	return queueUnsure, err
@@ -175,10 +233,14 @@ func (a *App) cancelQueued(r Route, id string) (queueOut, error) {
 // machine, or still on this device.
 type waiting struct {
 	id, text, why string
-	pictures      int
-	here          bool
-	first, asks   bool
-	still         bool
+	// q is the message in the queue of the machine, when it is there.
+	q           Queued
+	pictures    int
+	here        bool
+	first, asks bool
+	still       bool
+	// old is a row from before the link broke.
+	old bool
 	// whole says that the app has the whole text, and now that it can go to
 	// the agent at once.
 	whole, now bool
@@ -198,12 +260,15 @@ func queuedWhy(state string, asks bool) string {
 
 func (a *App) waitingFor(t *talk) []waiting {
 	var out []waiting
-	row := a.rowAt(t.r)
-	asks := waitsForAnswer(row.Item)
-	if a.isUp(t.r.Machine) {
+	asks := asksAt(a.machineOf(t.r.Machine), t.r)
+	if link := a.linkOf(t.r.Machine); link != 0 {
 		for _, q := range t.queue.list {
+			if t.queue.opened != link {
+				out = append(out, waiting{id: q.key(), text: cmp.Or(a.textOf(t.r, q), strings.TrimSpace(q.Preview)), why: "Checking the queue", still: true, old: true})
+				continue
+			}
 			whole := a.textOf(t.r, q)
-			out = append(out, waiting{id: q.ID, text: cmp.Or(whole, strings.TrimSpace(q.Preview)), why: queuedWhy(q.State, asks), still: q.State == "delivering" || t.queue.busy == q.ID, whole: whole != "", now: whole != "" && !asks})
+			out = append(out, waiting{id: q.key(), q: q, text: cmp.Or(whole, strings.TrimSpace(q.Preview)), why: queuedWhy(q.State, asks), still: q.State == "delivering" || t.queue.busy == q.ID, whole: whole != "", now: whole != "" && !asks})
 		}
 	}
 	first := true
@@ -238,7 +303,11 @@ func (a *App) waitingRow(t *talk, w waiting) {
 			txt(plural(w.pictures, "picture", "pictures"), font.Small, tone.Text2)
 		}
 		if w.text != "" {
-			txt(w.text, font.Line, tone.Text).Style(s.MaxLines(3), s.PaddingRight(4))
+			fg := tone.Text
+			if w.old {
+				fg = tone.Text2
+			}
+			txt(w.text, font.Line, fg).Style(s.MaxLines(3), s.PaddingRight(4))
 		}
 		why := func() {
 			row(s.Gap(8), s.Align(s.Start), s.Grow(1), s.Basis(0), s.MinWidth(150)).Children(func() {
@@ -260,12 +329,12 @@ func (a *App) waitingRow(t *talk, w waiting) {
 				}
 				if !w.here {
 					if !w.whole {
-						do("Delete from queue", lookQuiet, func() { a.deleteQueued(t, w.id) })
+						do("Delete from queue", lookQuiet, func() { a.deleteQueued(t, w.q) })
 						return
 					}
-					do("Take back", lookQuiet, func() { a.unqueue(t, w.id, false) })
+					do("Take back", lookQuiet, func() { a.unqueue(t, w.q, false) })
 					if w.now {
-						do("Send now", lookPlain, func() { a.unqueue(t, w.id, true) })
+						do("Send now", lookPlain, func() { a.unqueue(t, w.q, true) })
 					}
 					return
 				}

@@ -61,7 +61,7 @@ func TestPairedDeviceOverTRP(t *testing.T) {
 			t.Cleanup(p.Close)
 			say := func(text string) {
 				t.Helper()
-				if !waitFor(20*time.Second, func() bool { return b.SendNow("devbox", "qa", id, text) == nil }) {
+				if !waitFor(20*time.Second, func() bool { return b.SendNow(phone.Target{Machine: "devbox", Session: "qa", Window: id}, text) == nil }) {
 					t.Fatalf("the app cannot type %q", text)
 				}
 				if !waitFor(20*time.Second, func() bool { return shows(p, text) }) {

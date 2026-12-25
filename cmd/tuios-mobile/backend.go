@@ -323,36 +323,35 @@ func (b *backend) Queue(machine string, q dc.QueuedPrompt) (string, error) {
 	return r.QueuePrompt(q)
 }
 
-func (b *backend) Queued(machine, session, window string) ([]phone.Queued, error) {
-	r, _, err := b.remote(machine)
+func (b *backend) Queued(t phone.Target) ([]phone.Queued, error) {
+	r, _, err := b.remote(t.Machine)
 	if err != nil {
 		return nil, err
 	}
 	var out struct {
 		Entries []phone.Queued `json:"entries"`
 	}
-	err = r.Call("list-queued", map[string]any{"session": session, "window": window}, &out)
-	run := r.Instance()
+	run, err := r.CallRun(t.Daemon, "list-queued", map[string]any{"session": t.Session, "window": t.Window}, &out)
 	for i := range out.Entries {
 		out.Entries[i].Daemon = run
 	}
 	return out.Entries, err
 }
 
-func (b *backend) Unqueue(machine, session, window, id string) error {
-	r, _, err := b.remoteSoon(machine)
+func (b *backend) Unqueue(t phone.Target, id string) error {
+	r, _, err := b.remoteSoon(t.Machine)
 	if err != nil {
 		return err
 	}
-	return r.CallHuman("cancel-queued", map[string]any{"session": session, "window": window, "id": id}, nil)
+	return r.CallHumanAs(t.Daemon, "cancel-queued", map[string]any{"session": t.Session, "window": t.Window, "id": id}, nil)
 }
 
-func (b *backend) SendNow(machine, session, window, text string) error {
-	r, _, err := b.remoteSoon(machine)
+func (b *backend) SendNow(t phone.Target, text string) error {
+	r, _, err := b.remoteSoon(t.Machine)
 	if err != nil {
 		return err
 	}
-	return r.Call("send-text", map[string]any{"session": session, "window": window, "text": text, "submit": true}, nil)
+	return r.CallAs(t.Daemon, "send-text", map[string]any{"session": t.Session, "window": t.Window, "text": text, "submit": true}, nil)
 }
 
 func (b *backend) Transcript(machine, session, window, after, before string) (appui.Page, error) {

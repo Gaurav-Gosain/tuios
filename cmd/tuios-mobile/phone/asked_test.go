@@ -49,7 +49,7 @@ func (b *askBack) OpenPane(string, string, string, func()) Pane { return artPane
 func (b *askBack) Transcript(string, string, string, string, string) (appui.Page, error) {
 	return b.talk, nil
 }
-func (b *askBack) Queued(string, string, string) ([]Queued, error) { return nil, nil }
+func (b *askBack) Queued(Target) ([]Queued, error) { return nil, nil }
 func (b *askBack) Windows(string, string) ([]dc.WindowRow, error) {
 	return []dc.WindowRow{{ID: "w1", Title: "reader"}, {ID: "w2", Title: "writer"}}, nil
 }

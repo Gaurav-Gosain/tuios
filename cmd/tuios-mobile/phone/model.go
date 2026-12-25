@@ -216,12 +216,13 @@ type Backend interface {
 	// Queue queues a message, typed as a prompt when the agent comes to
 	// rest. It never answers a prompt. It returns the queue entry's id.
 	Queue(machine string, q dc.QueuedPrompt) (string, error)
-	// Queued lists the messages waiting in a pane's queue.
-	Queued(machine, session, window string) ([]Queued, error)
+	// Queued lists the messages waiting in a pane's queue. It, Unqueue and
+	// SendNow give dc.ErrOtherDaemon, as CallAs does.
+	Queued(t Target) ([]Queued, error)
 	// Unqueue drops a message from a pane's queue.
-	Unqueue(machine, session, window, id string) error
+	Unqueue(t Target, id string) error
 	// SendNow types text into the pane at once and submits it.
-	SendNow(machine, session, window, text string) error
+	SendNow(t Target, text string) error
 }
 
 // Queued is a message that waits in a pane's queue.
@@ -233,6 +234,15 @@ type Queued struct {
 	// Daemon names the run of the daemon that gave ID, or is empty when it is
 	// not known. Each run counts its messages from one.
 	Daemon string `json:"-"`
+}
+
+// key names the message, also after the daemon counted from one again.
+func (q Queued) key() string { return q.Daemon + "/" + q.ID }
+
+// same reports whether x is the same message as q, and not another one that
+// got its number.
+func (q Queued) same(x Queued) bool {
+	return q.ID == x.ID && q.Daemon == x.Daemon && q.Preview == x.Preview
 }
 
 // Pane is a pane the phone shows.

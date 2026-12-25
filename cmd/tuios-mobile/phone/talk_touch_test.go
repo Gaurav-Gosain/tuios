@@ -335,13 +335,62 @@ func TestHoldAMessage(t *testing.T) {
 	}
 	hold()
 	r.tap("Quote")
-	if x := r.a.attachedAt(readerAt); len(x.comments) != 1 || x.comments[0].Quote != text {
+	quotes := func(n int) func() bool {
+		return func() bool { return len(r.a.attachedAt(readerAt).comments) == n }
+	}
+	r.until("the quote", quotes(1))
+	if x := r.a.attachedAt(readerAt); x.comments[0].Quote != text {
 		t.Fatalf("the quotes are %+v, want %q", x.comments, text)
 	}
 	hold()
 	r.tap("Select")
 	r.tap("Quote")
-	if x := r.a.attachedAt(readerAt); len(x.comments) != 2 {
-		t.Fatalf("the sheet gave no quote: %+v", x.comments)
+	r.until("the quote of the sheet", quotes(2))
+}
+
+type picturesBack struct{ *talkBack }
+
+func (picturesBack) Call(string, string, map[string]any, any) error { return nil }
+
+// TestQuotesWhileBusy: a quote that comes while the message box saves, listens
+// or adds pictures waits for the end of it.
+func TestQuotesWhileBusy(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		start func(r *talkRig)
+		want  []string
+	}{
+		{"saves", func(r *talkRig) { r.a.quoteHere("first") }, []string{"first", "second", "third"}},
+		{"listens", func(r *talkRig) { r.a.form.kept.Voice = true; r.a.speakTo(readerAt) }, []string{"second", "third"}},
+		{"adds pictures", func(r *talkRig) { r.a.addPicturesTo(readerAt) }, []string{"second", "third"}},
+		{"adds no pictures", func(r *talkRig) { r.a.addPicturesTo(readerAt) }, []string{"second", "third"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := openTalk(t, 1, 393, 852)
+			r.a.B = picturesBack{r.b}
+			end := make(chan struct{})
+			r.a.Hooks.Dictate = func() (string, error) { <-end; return "words", nil }
+			r.a.Hooks.Pick = func(int) ([][]byte, error) {
+				<-end
+				if c.name == "adds pictures" {
+					return [][]byte{{1}}, nil
+				}
+				return nil, nil
+			}
+			c.start(r)
+			r.a.quoteHere("second")
+			r.a.quoteHere("third")
+			close(end)
+			x := r.a.attachedAt(readerAt)
+			r.until("the quotes", func() bool { return x.busy == "" && len(x.comments) >= len(c.want) })
+			for i, q := range x.comments {
+				if q.Quote != c.want[i] {
+					t.Errorf("quote %d is %q, want %q", i, q.Quote, c.want[i])
+				}
+			}
+			if c.name == "adds pictures" && len(x.pics) != 1 {
+				t.Errorf("%d pictures, want 1", len(x.pics))
+			}
+		})
 	}
 }

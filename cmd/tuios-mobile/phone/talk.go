@@ -57,6 +57,9 @@ type talk struct {
 	failedOn int
 	why      *whyNot
 	stopping int64
+	// shut is the end that the app saw for the agent, on a list of its
+	// machine that was new then. It stays without a link.
+	shut shutKind
 
 	shape turnShape
 	rows  []turn
@@ -122,6 +125,14 @@ func (a *App) rowAt(r Route) Row {
 		row.Since = row.Item.Since
 	}
 	return row
+}
+
+// asksAt reports whether the agent at r has an open question, also behind mail
+// or another item of its pane.
+func asksAt(m *Machine, r Route) bool {
+	return m != nil && r.Window != "" && slices.ContainsFunc(m.State.Items, func(it dc.AttentionItem) bool {
+		return it.Host == "" && it.Window == r.Window && (r.Session == "" || it.Session == r.Session) && waitsForAnswer(&it)
+	})
 }
 
 func (a *App) nameAt(r Route) string {

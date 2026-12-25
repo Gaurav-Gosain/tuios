@@ -75,13 +75,18 @@ func (b *talkBack) Queue(_ string, q dc.QueuedPrompt) (string, error) {
 	return "q1", q.Sending("run1")
 }
 
-func (b *talkBack) Queued(string, string, string) ([]Queued, error) {
+func (b *talkBack) Queued(t Target) ([]Queued, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	for _, q := range b.queue {
+		if t.Daemon != "" && q.Daemon != "" && q.Daemon != t.Daemon {
+			return nil, dc.ErrOtherDaemon
+		}
+	}
 	return slices.Clone(b.queue), nil
 }
 
-func (b *talkBack) Unqueue(_, _, _, id string) error {
+func (b *talkBack) Unqueue(_ Target, id string) error {
 	b.note("unqueue", id)
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -89,7 +94,7 @@ func (b *talkBack) Unqueue(_, _, _, id string) error {
 	return nil
 }
 
-func (b *talkBack) SendNow(_, _, _, text string) error {
+func (b *talkBack) SendNow(_ Target, text string) error {
 	b.note("send-now", text)
 	return nil
 }
@@ -97,6 +102,10 @@ func (b *talkBack) SendNow(_, _, _, text string) error {
 func (b *talkBack) Prompt(string, string, string) (dc.Prompt, error) {
 	b.note("prompt")
 	return dc.Prompt{Found: b.asks}, nil
+}
+
+func (b *talkBack) Approval(_, id string) (dc.Approval, error) {
+	return dc.Approval{}, errors.New("no approval " + id)
 }
 
 func (b *talkBack) CallAs(t Target, verb string, params map[string]any, _ any) error {

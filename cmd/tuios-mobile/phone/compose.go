@@ -47,22 +47,49 @@ func (a *App) compose(t *talk) {
 	})
 }
 
-// gone reports whether the pane at r is not on its machine any more. A list
-// from before the link broke says nothing.
-func (a *App) gone(r Route) bool {
-	m := a.machineOf(r.Machine)
-	return r.Window != "" && m != nil && m.Up() && m.State.Fresh() && a.rowAt(r).Agent == nil && m.State.Gone[r.Window]
+// shutKind is how an agent ended.
+type shutKind int
+
+const (
+	shutNot shutKind = iota
+	// shutProgram is an agent whose program ended, in a pane that stays.
+	shutProgram
+	// shutPane is an agent whose pane is gone.
+	shutPane
+)
+
+// followClosed notes which agents of the open conversations ended. Only a new
+// list of the machine can say so, or take it back.
+func (a *App) followClosed() {
+	for _, t := range a.talks {
+		m := a.machineOf(t.r.Machine)
+		if t.r.Window == "" || m == nil || !m.Up() || !m.State.Fresh() {
+			continue
+		}
+		switch {
+		case a.rowAt(t.r).Agent != nil:
+			t.shut = shutNot
+		case m.State.Gone[t.r.Window]:
+			t.shut = shutPane
+		case m.State.Ended[t.r.Window]:
+			t.shut = max(t.shut, shutProgram)
+		}
+	}
 }
+
+func (a *App) shutAt(r Route) shutKind {
+	if t := a.talks[r.key()]; t != nil {
+		return t.shut
+	}
+	return shutNot
+}
+
+// gone reports whether the pane at r is not on its machine any more.
+func (a *App) gone(r Route) bool { return a.shutAt(r) == shutPane }
 
 // closed reports whether no agent can get a message at r: its pane is gone, or
 // its program ended.
-func (a *App) closed(r Route) bool {
-	if a.gone(r) {
-		return true
-	}
-	m := a.machineOf(r.Machine)
-	return r.Window != "" && m != nil && m.Up() && m.State.Fresh() && a.rowAt(r).Agent == nil && m.State.Ended[r.Window]
-}
+func (a *App) closed(r Route) bool { return a.shutAt(r) != shutNot }
 
 // closedNote stands in place of the message box when the agent is closed. The
 // words that were in the box stay on the screen.

@@ -82,11 +82,18 @@ func (r *Remote) Call(verb string, params, out any) error {
 // CallAs is Call for one run of the daemon. When instance is not empty and
 // another run answers, it gives ErrOtherDaemon and sends nothing.
 func (r *Remote) CallAs(instance, verb string, params, out any) error {
-	raw, err := r.callRaw(instance, verb, params)
+	_, err := r.CallRun(instance, verb, params, out)
+	return err
+}
+
+// CallRun is CallAs that also gives the run of the daemon that answered, for a
+// list whose numbers mean nothing in another run.
+func (r *Remote) CallRun(instance, verb string, params, out any) (string, error) {
+	raw, run, err := r.callRaw(instance, verb, params)
 	if err != nil || out == nil {
-		return err
+		return run, err
 	}
-	return jsonx.Unmarshal(raw, out)
+	return run, jsonx.Unmarshal(raw, out)
 }
 
 func otherRun(instance string, d *DaemonHandshake) error {
@@ -96,7 +103,7 @@ func otherRun(instance string, d *DaemonHandshake) error {
 	return ErrOtherDaemon
 }
 
-func (r *Remote) callRaw(instance, verb string, params any) (json.RawMessage, error) {
+func (r *Remote) callRaw(instance, verb string, params any) (json.RawMessage, string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for attempt := 0; ; attempt++ {
@@ -105,24 +112,28 @@ func (r *Remote) callRaw(instance, verb string, params any) (json.RawMessage, er
 			vc, err := r.dial(ctx, false)
 			cancel()
 			if err != nil {
-				return nil, err
+				return nil, "", err
 			}
 			r.vc = vc
 		}
 		if err := otherRun(instance, r.vc.Daemon()); err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		raw, err := r.vc.Call(verb, params)
 		if err == nil {
-			return raw, nil
+			run := ""
+			if d := r.vc.Daemon(); d != nil {
+				run = d.Instance
+			}
+			return raw, run, nil
 		}
 		if _, ok := errors.AsType[*VerbCallError](err); ok && !VerbNotSent(err) {
-			return nil, err
+			return nil, "", err
 		}
 		_ = r.vc.Close()
 		r.vc = nil
 		if attempt > 0 || !VerbNotSent(err) {
-			return nil, err
+			return nil, "", err
 		}
 	}
 }
