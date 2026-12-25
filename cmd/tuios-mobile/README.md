@@ -50,8 +50,8 @@ It shows what your agents need from you and lets you answer:
   the app starts again, and goes one time when the link is back. The app
   asks before it sends a message again if it cannot tell that the first
   one arrived. An answer goes only to the question that it was for.
-- **Notifications** for each request that is not on the screen: approvals,
-  plans and questions. A tap opens that request. A short approval that
+- **Notifications** for each request while the app is not in front: approvals,
+  plans and questions. A request that is open already makes no sound. A tap opens that request. A short approval that
   matches no risk rule has Allow once, Reject and Reject with reason. A
   risky or long one has no Allow once. A question has its answers when the
   machine can take them. The notification goes when another device answers.

@@ -849,7 +849,8 @@ func TestTuiosAnswersOnTheCard(t *testing.T) {
 }
 
 // TestTuiosAsksForNotifications: iOS asks for notifications only after the person
-// turns them on, also when an agent waits for an answer at the start. After a refusal the app says that they are blocked. When iOS
+// turns them on, also when an agent waits for an answer at the start, and that
+// question gets no banner then. After a refusal the app says that they are blocked. When iOS
 // allows them, a request comes to the Lock Screen, and a touch opens it.
 func TestTuiosAsksForNotifications(t *testing.T) {
 	device := pictures()
@@ -863,10 +864,9 @@ func TestTuiosAsksForNotifications(t *testing.T) {
 			m.busy("billing-split")
 			m.run("new-window", "-s", "web", "--no-focus", "auth-tests", "--", "cat")
 			m.prompt("billing-split", "Move the payments out of the billing package.")
-			if answer != "Allow" {
-				m.prompt("auth-tests", "Run the tests of the auth package.")
-				m.holds(m.ask("auth-tests", "go vet ./internal/auth/..."))
-			}
+			m.prompt("auth-tests", "Run the tests of the auth package.")
+			old := m.ask("auth-tests", "go vet ./internal/auth/...")
+			m.holds(old)
 			join(a, m)
 			a.Launch()
 			a.See("Get a message when an agent needs you?", time.Minute)
@@ -883,7 +883,16 @@ func TestTuiosAsksForNotifications(t *testing.T) {
 				return
 			}
 			a.See("Notifications, On", 20*time.Second)
+			for range 5 {
+				a.System("hides", "auth-tests asks")
+				time.Sleep(time.Second)
+			}
+			if strings.Contains(a.Log(), "silent false") {
+				t.Fatal("a question that was open already goes out as a new message")
+			}
 			a.Press("Home")
+			a.Press("Reject")
+			gets(t, old, "\"behavior\":\"deny\"")
 			open(a, "billing-split", "Move the payments out")
 			a.System("lock", "")
 			got := m.ask("auth-tests", "go test ./internal/auth/... -count=1")

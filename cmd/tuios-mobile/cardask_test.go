@@ -169,7 +169,9 @@ func TestAQuestionHasOnePlace(t *testing.T) {
 // card on. The card has its buttons, no notification comes, and the answer goes.
 func TestTheCardAnswersWithoutNotifications(t *testing.T) {
 	r := cardAsks(t, everything)
+	r.n.mu.Lock()
 	r.n.on, r.n.cards = func() bool { return false }, func() bool { return true }
+	r.n.mu.Unlock()
 	r.items(approvalItem("1", "git push"))
 	a := r.ask()
 	if !slices.Equal(a.May, []string{livecard.Allow, livecard.Deny}) {
@@ -181,7 +183,9 @@ func TestTheCardAnswersWithoutNotifications(t *testing.T) {
 	if !slices.Equal(r.sent, []string{"r1 deny "}) {
 		t.Fatalf("sent %q", r.sent)
 	}
+	r.n.mu.Lock()
 	r.n.cards = func() bool { return false }
+	r.n.mu.Unlock()
 	r.items(approvalItem("2", "ls"))
 	if a := r.ask(); a.May != nil {
 		t.Fatalf("both are off, and the card answers: %+v", a)

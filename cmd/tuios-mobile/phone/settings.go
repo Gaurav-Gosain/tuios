@@ -112,7 +112,7 @@ func (a *App) notifications() {
 				})
 			})
 			column(cardStyle, s.MarginTop(16)).Children(func() {
-				toggle("Agents that need you", "A notification for each question that is not on the screen.", on)
+				toggle("Agents that need you", "A notification for each question while tuios is not open.", on)
 				if a.Hooks.PushStatus == nil {
 					return
 				}

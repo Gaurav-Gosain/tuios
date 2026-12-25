@@ -202,19 +202,27 @@ func questionItem(id string) dc.AttentionItem {
 
 const reject = "|Reject|Reject with reason"
 
-// TestOnlyTheRequestOnTheScreenIsQuiet: the person reads agent 1 while agent 2
-// asks a question. Agent 2 gets one notification and agent 1 none. A tap opens
-// agent 2. An answer from another place removes the notification.
-func TestOnlyTheRequestOnTheScreenIsQuiet(t *testing.T) {
+// TestNoNotificationWithTheAppInFront: the app itself shows the questions while the
+// person uses it. When the person goes away they are in the list without a sound. A
+// question that comes then makes one. A tap opens it, and an answer from another place
+// removes it.
+func TestNoNotificationWithTheAppInFront(t *testing.T) {
 	r := alerts(t)
 	r.prompt = dc.Prompt{Found: true, PromptID: "p2", Message: "Which port?", Actions: []string{"choose", "text"},
 		Options: []dc.PromptOption{{N: 1, Label: "80"}, {N: 2, Label: "443"}, {N: 3, Label: "Write-in"}}}
 	one, two := approvalItem("1", "ls"), questionItem("2")
+	const first, second = "1|a1: Run this command?|ls|Allow once" + reject, "2|a2 asks|Which port?|80|443|Answer"
+	r.on = map[string]bool{"1": false}
+	r.items(one)
+	time.Sleep(20 * time.Millisecond)
+	r.want("the app is in front")
+	r.n.setFront(false)
+	r.want("the person goes away", first)
+	if r.loud != 0 {
+		t.Fatal("a question from the time in front makes a sound")
+	}
 	r.items(one, two)
-	r.want("before a frame shows the requests")
-	r.on = map[string]bool{"1": true, "2": false}
-	r.n.sync()
-	r.want("agent 2 asks", "2|a2 asks|Which port?|80|443|Answer")
+	r.want("agent 2 asks", first, second)
 	for range 3 {
 		r.n.sync()
 	}
@@ -226,7 +234,33 @@ func TestOnlyTheRequestOnTheScreenIsQuiet(t *testing.T) {
 		t.Fatalf("the tap opens %+v", r.opened)
 	}
 	r.items(one)
-	r.want("answered from another place")
+	r.want("answered from another place", first)
+	r.n.setFront(true)
+	r.want("the person is back")
+}
+
+// TestTurningOnIsQuiet: iOS puts the app behind its own question about
+// notifications. After Allow the questions that are open already make no sound, and
+// the next one does.
+func TestTurningOnIsQuiet(t *testing.T) {
+	r := alerts(t)
+	var on atomic.Bool
+	r.n.on = on.Load
+	r.items(approvalItem("1", "ls"))
+	r.n.setFront(false)
+	r.n.sync()
+	r.want("notifications are off")
+	on.Store(true)
+	r.n.sync()
+	r.want("turned on", "1|a1: Run this command?|ls|Allow once"+reject)
+	if r.loud != 0 {
+		t.Fatal("an old question makes a sound")
+	}
+	r.items(approvalItem("1", "ls"), approvalItem("2", "pwd"))
+	r.want("a new one", "1|a1: Run this command?|ls|Allow once"+reject, "2|a2: Run this command?|pwd|Allow once"+reject)
+	if r.loud != 1 {
+		t.Fatalf("%d sounds for a new question", r.loud)
+	}
 }
 
 // TestTheAppGoesAway: a request that the person saw and left open stays in the
@@ -313,7 +347,7 @@ func TestCountOnly(t *testing.T) {
 // stays on the device.
 func TestAnAnswerGoesOnce(t *testing.T) {
 	r := alerts(t)
-	r.on = map[string]bool{"1": false}
+	r.n.front = false
 	r.items(approvalItem("1", "ls"))
 	r.want("shown", "1|a1: Run this command?|ls|Allow once"+reject)
 	r.n.action("tuios:studio:1", "reason", " use make ")
@@ -334,7 +368,7 @@ func TestAnAnswerGoesOnce(t *testing.T) {
 // Inbox, and the notification says why.
 func TestAFailedReplyKeepsItsText(t *testing.T) {
 	r := alerts(t)
-	r.on = map[string]bool{"1": false}
+	r.n.front = false
 	r.items(approvalItem("1", "ls"))
 	r.fail = &dc.AnsweredError{Answer: dc.DecideOnce}
 	r.n.action("tuios:studio:1", "reason", "use make")
@@ -349,7 +383,7 @@ func TestAFailedReplyKeepsItsText(t *testing.T) {
 // answer that it could not finish.
 func TestARestartKeepsTheNotifications(t *testing.T) {
 	r := alerts(t)
-	r.on = map[string]bool{"1": false, "2": false}
+	r.n.front = false
 	r.items(approvalItem("1", "ls"), approvalItem("2", "pwd"))
 	r.want("two", "1|a1: Run this command?|ls|Allow once"+reject, "2|a2: Run this command?|pwd|Allow once"+reject)
 	r.n.mu.Lock()
@@ -495,7 +529,7 @@ func TestTheLockScreen(t *testing.T) {
 		{"nothing", secret, hidden, false, ""},
 	} {
 		r := alerts(t)
-		r.on = map[string]bool{"1": false}
+		r.n.front = false
 		r.n.lock = func() phone.LockRule { return tc.rule }
 		if tc.denied {
 			r.m.Rights.May = map[string]bool{"respond": false}
@@ -514,7 +548,7 @@ func TestTheLockScreen(t *testing.T) {
 // setting, without a second sound.
 func TestTheLockSettingCountsAtOnce(t *testing.T) {
 	r := alerts(t)
-	r.on = map[string]bool{"1": false}
+	r.n.front = false
 	rule := phone.LockRule{Show: phone.LockFull}
 	r.n.lock = func() phone.LockRule { return rule }
 	r.items(approvalItem("1", "secret"))
@@ -536,7 +570,7 @@ func TestTheLockSettingCountsAtOnce(t *testing.T) {
 // that the person wrote.
 func TestALateAnswer(t *testing.T) {
 	r := alerts(t)
-	r.on = map[string]bool{"1": false}
+	r.n.front = false
 	r.n.action("tuios:studio:gone", "allow", "")
 	r.want("closed before", "gone|Your answer came too late|The request is closed. Nothing was sent.")
 	r.n.action("tuios:studio:gone", "reason", "my secret")
@@ -561,7 +595,7 @@ func TestALateAnswer(t *testing.T) {
 // TestOpenOnTheLockScreen: Open does what a tap does, and answers nothing.
 func TestOpenOnTheLockScreen(t *testing.T) {
 	r := alerts(t)
-	r.on = map[string]bool{"1": false}
+	r.n.front = false
 	r.items(approvalItem("1", "ls"))
 	r.n.action("tuios:studio:1", phone.AlertOpen, "")
 	if len(r.opened) != 1 || r.opened[0].Item == nil || r.opened[0].Item.ID != "1" || len(r.sent) != 0 {
@@ -583,7 +617,7 @@ func TestOneTextForBothScreens(t *testing.T) {
 		{"nothing", phone.LockRule{Show: phone.LockNothing}, ""},
 	} {
 		r := alerts(t)
-		r.on = map[string]bool{"1": false}
+		r.n.front = false
 		r.n.lock = func() phone.LockRule { return tc.rule }
 		r.items(approvalItem("1", "deploy --token hunter2"))
 		if got := r.single[id]; got != tc.want {
