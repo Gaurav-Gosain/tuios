@@ -5,6 +5,8 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
 // TestOnlyWhatNeedsThePersonNotifies: a notice, a question that its lead holds
@@ -37,5 +39,31 @@ func TestOnlyWhatNeedsThePersonNotifies(t *testing.T) {
 		if _, got := noteFor(tc.it, every); got != tc.every {
 			t.Errorf("%s with finished on and mail off in the config: notifies %v, want %v", tc.name, got, tc.every)
 		}
+	}
+}
+
+// TestAQuietItemMarksNoAgentAsWaiting: a notice leaves an agent as it is, and a
+// child that asks its lead is at work. The count of the agents that need the
+// person has neither.
+//
+// Negative control: without the first switch of ckStatus, both wait.
+func TestAQuietItemMarksNoAgentAsWaiting(t *testing.T) {
+	idle := client.Agent{Session: "web", Window: "w1", State: "idle"}
+	child := client.Agent{Session: "web", Window: "w2", State: "needs_input"}
+	notice := daemonclient.AttentionItem{ID: "1", Kind: daemonclient.AttentionNotice, Session: "web", Window: "w1"}
+	held := daemonclient.AttentionItem{ID: "2", Kind: daemonclient.AttentionQuestion, Session: "web", Window: "w2", WithParentUntil: 1}
+	if st, unread := ckStatus(idle, &notice); st != proto.Idle || unread {
+		t.Errorf("a notice makes the agent %v", st)
+	}
+	if st, _ := ckStatus(child, &held); st != proto.Working {
+		t.Errorf("a child that asks its lead is %v", st)
+	}
+	ck := cockpit{agents: []client.Agent{idle, child}, items: []daemonclient.AttentionItem{notice, held}}
+	if n := len(ck.needs()); n != 0 {
+		t.Errorf("%d agents need the person", n)
+	}
+	ck.items[1].WithParentUntil = 0
+	if n := len(ck.needs()); n != 1 {
+		t.Errorf("%d agents need the person after the lead gave no answer", n)
 	}
 }

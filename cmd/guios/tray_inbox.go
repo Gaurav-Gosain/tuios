@@ -83,7 +83,7 @@ func (a *App) popEntries() []popEntry {
 			continue
 		}
 		switch {
-		case noteNeeds(it.Kind):
+		case noteNeeds(it.Kind) && it.WithParentUntil == 0:
 			out = append(out, popEntry{key: "i" + it.ID, group: popNeeds, item: it, agent: a.noteAgent(*it), since: it.Since})
 		case it.Kind == daemonclient.AttentionErrored:
 			failed[it.Session+"\x00"+it.Window] = true

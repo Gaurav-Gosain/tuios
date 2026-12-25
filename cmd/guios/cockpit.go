@@ -402,7 +402,9 @@ func (a *App) buildCockpitRows(c *ui.Context) []ckRow {
 		switch {
 		case it.SnoozedUntil != 0:
 			g = ckSnoozed
-		case it.Kind == daemonclient.AttentionFinished:
+		case it.WithParentUntil != 0:
+			g = ckWorking
+		case it.Kind == daemonclient.AttentionFinished, it.Kind == daemonclient.AttentionNotice:
 			g = ckReview
 		case it.Kind == daemonclient.AttentionOutbox:
 			continue
@@ -416,7 +418,7 @@ func (a *App) buildCockpitRows(c *ui.Context) []ckRow {
 		if g == ckReview && idx >= 0 && needing[idx] {
 			continue
 		}
-		if g == ckReview && idx >= 0 {
+		if g == ckReview && idx >= 0 && it.Kind != daemonclient.AttentionNotice {
 			if st, unread := ckStatus(ck.agents[idx], it); !unread || st != proto.Idle {
 				continue
 			}
@@ -791,7 +793,11 @@ func (a *App) ckOpenMore(g int) {
 }
 
 func ckStatus(ag client.Agent, it *daemonclient.AttentionItem) (proto.Status, bool) {
-	if it != nil && it.Kind == daemonclient.AttentionFinished && (ag.State == "working" || ag.State == "needs_input") {
+	switch {
+	case it == nil:
+	case it.WithParentUntil != 0:
+		return proto.Working, false
+	case it.Kind == daemonclient.AttentionNotice, it.Kind == daemonclient.AttentionFinished && (ag.State == "working" || ag.State == "needs_input"):
 		it = nil
 	}
 	switch {
