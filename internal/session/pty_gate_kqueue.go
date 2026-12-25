@@ -8,6 +8,16 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+type epollSlot struct{}
+
+func newLinuxGateWaiter(int) (func(master, wake int) (bool, error), func(), *epollSlot, error) {
+	return nil, nil, nil, nil
+}
+
+func (g *readGate) runLoop(paneIO, func(func(<-chan struct{}) (bool, error), func([]byte) (int, error))) bool {
+	return false
+}
+
 func newGateWaiter(master, wake int) (func(master, wake int) (bool, error), func(), error) {
 	syscall.ForkLock.RLock()
 	kq, err := unix.Kqueue()

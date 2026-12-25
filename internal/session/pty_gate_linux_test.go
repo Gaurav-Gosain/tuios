@@ -225,3 +225,71 @@ func TestLinuxGateReleaseWakesBlockedWaiter(t *testing.T) {
 		t.Fatal("release left the reader blocked on a quiet master")
 	}
 }
+
+func TestLinuxGateRunLoopReusesWatch(t *testing.T) {
+	pty, cmd, err := ptyspawn.Spawn(80, 24, func() *exec.Cmd {
+		//tuios:allow-exec a test pane that prints several lines and waits
+		return exec.Command("/bin/sh", "-c", "for i in 1 2 3 4 5; do echo line-$i; sleep 0.02; done; exec sleep 30")
+	}, func(string, ...any) {})
+	if err != nil {
+		t.Fatalf("spawn: %v", err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = pty.Close()
+		_ = cmd.Wait()
+	})
+	g := newReadGate(pty)
+	if g == nil {
+		t.Fatal("newReadGate returned nil")
+	}
+	t.Cleanup(g.close)
+
+	mux := sharedEpollMux()
+	got := make(chan string, 16)
+	done := make(chan bool, 1)
+	stop := make(chan struct{})
+	go func() {
+		ran := g.runLoop(pty, func(wait func(<-chan struct{}) (bool, error), read func([]byte) (int, error)) {
+			var buf [1024]byte
+			for {
+				ready, werr := wait(stop)
+				if werr != nil || !ready {
+					return
+				}
+				n, rerr := read(buf[:])
+				if rerr != nil {
+					return
+				}
+				got <- string(buf[:n])
+			}
+		})
+		done <- ran
+	}()
+
+	var all string
+	deadline := time.After(5 * time.Second)
+	for len(all) < 35 {
+		select {
+		case s := <-got:
+			all += s
+		case ran := <-done:
+			t.Fatalf("runLoop exited early (ran=%v), got %q", ran, all)
+		case <-deadline:
+			t.Fatalf("timed out waiting for output, got %q", all)
+		}
+	}
+	watchedBefore := mux.watched.Load()
+	close(stop)
+	select {
+	case ran := <-done:
+		if !ran {
+			t.Fatal("runLoop returned false on Linux PTY")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("runLoop did not exit after stop")
+	}
+	if mux.watched.Load() >= watchedBefore {
+		t.Fatalf("watched count did not drop after exit: before=%d after=%d", watchedBefore, mux.watched.Load())
+	}
+}

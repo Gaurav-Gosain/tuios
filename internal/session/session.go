@@ -4699,6 +4699,18 @@ func (p *PTY) readOutput() {
 		}
 	}()
 
+	if p.gate != nil && p.gate.runLoop(p.pty, p.readOutputLoop) {
+		return
+	}
+	var wait func(<-chan struct{}) (bool, error)
+	if p.gate != nil {
+		wait = func(<-chan struct{}) (bool, error) { return p.gate.wait(p.pty) }
+	}
+	p.readOutputLoop(wait, p.pty.Read)
+}
+
+//go:noinline
+func (p *PTY) readOutputLoop(wait func(<-chan struct{}) (bool, error), read func([]byte) (int, error)) {
 	gateFailed := false
 	for {
 		select {
@@ -4706,11 +4718,9 @@ func (p *PTY) readOutput() {
 			return
 		default:
 		}
-
 		p.holdForSlowSubscribers()
-
-		if p.gate != nil {
-			ready, err := p.gate.wait(p.pty)
+		if wait != nil {
+			ready, err := wait(p.ctx.Done())
 			if err != nil {
 				if !gateFailed {
 					LogError("Pane %s: %v. Retrying", shortID(p.ID), err)
@@ -4738,9 +4748,8 @@ func (p *PTY) readOutput() {
 			}
 			continue
 		}
-
 		rb := ptyReadBufs.Get().(*ptyReadBuf)
-		n, err := p.pty.Read(rb[:])
+		n, err := read(rb[:])
 		if err != nil {
 			ptyReadBufs.Put(rb)
 			p.readMu.Unlock()
@@ -4749,63 +4758,63 @@ func (p *PTY) readOutput() {
 			}
 			return
 		}
-
-		if n > 0 {
-			data := rb[:n:n]
-			if p.readsHeld() {
-				data = bytes.Clone(data)
-				ptyReadBufs.Put(rb)
-				rb = nil
-			}
-
-			reportGroup := p.readerReportGroup(data)
-			if portHintIn(data) {
-				p.portHint.Store(true)
-			}
-
-			p.rawLog.Write(data)
-
-			p.scanNestProbes(data)
-
-			p.streamMu.Lock()
-			p.readMu.Unlock()
-
-			p.outputMu.Lock()
-			seq := p.appendToBuffer(data)
-			for _, tap := range p.outputTaps {
-				tap.add(data)
-			}
-			p.outputMu.Unlock()
-
-			held, pics := p.broadcast(ptyChunk{data: data}, seq)
-			if held {
-				rb = nil
-			}
-
-			select {
-			case p.vtWriteChan <- vtChunk{data: data, seq: seq, group: reportGroup, buf: rb, pics: pics}:
-			case <-p.ctx.Done():
-				p.streamMu.Unlock()
-				return
-			}
-			p.streamMu.Unlock()
-			p.reportPacing()
-
-			p.keepWinsize()
-
-			outputAt := time.Now()
-			p.outputTick.Store(quietTick(outputAt))
-			p.lastOutput.Store(outputAt.UnixNano())
-			if f := p.draftWatch.Load(); f != nil {
-				(*f)()
-			}
-
-			if p.emit != nil {
-				p.emit(SessionEvent{Type: EventOutput, Bytes: n})
-			}
-		} else {
+		if n <= 0 {
 			ptyReadBufs.Put(rb)
 			p.readMu.Unlock()
+			continue
+		}
+
+		data := rb[:n:n]
+		if p.readsHeld() {
+			data = bytes.Clone(data)
+			ptyReadBufs.Put(rb)
+			rb = nil
+		}
+
+		reportGroup := p.readerReportGroup(data)
+		if portHintIn(data) {
+			p.portHint.Store(true)
+		}
+
+		p.rawLog.Write(data)
+
+		p.scanNestProbes(data)
+
+		p.streamMu.Lock()
+		p.readMu.Unlock()
+
+		p.outputMu.Lock()
+		seq := p.appendToBuffer(data)
+		for _, tap := range p.outputTaps {
+			tap.add(data)
+		}
+		p.outputMu.Unlock()
+
+		held, pics := p.broadcast(ptyChunk{data: data}, seq)
+		if held {
+			rb = nil
+		}
+
+		select {
+		case p.vtWriteChan <- vtChunk{data: data, seq: seq, group: reportGroup, buf: rb, pics: pics}:
+		case <-p.ctx.Done():
+			p.streamMu.Unlock()
+			return
+		}
+		p.streamMu.Unlock()
+		p.reportPacing()
+
+		p.keepWinsize()
+
+		outputAt := time.Now()
+		p.outputTick.Store(quietTick(outputAt))
+		p.lastOutput.Store(outputAt.UnixNano())
+		if f := p.draftWatch.Load(); f != nil {
+			(*f)()
+		}
+
+		if p.emit != nil {
+			p.emit(SessionEvent{Type: EventOutput, Bytes: n})
 		}
 	}
 }

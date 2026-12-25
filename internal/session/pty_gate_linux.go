@@ -4,9 +4,11 @@ package session
 
 import (
 	"errors"
+	"io"
 	"sync"
 	"sync/atomic"
 
+	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
 	"golang.org/x/sys/unix"
 )
 
@@ -61,6 +63,7 @@ func sharedEpollMux() *epollMux {
 
 func (m *epollMux) loop() {
 	var events [64]unix.EpollEvent
+	fired := make([]*epollSlot, 0, 64)
 	for {
 		n, err := unix.EpollWait(m.epfd, events[:], -1)
 		if err != nil {
@@ -70,7 +73,7 @@ func (m *epollMux) loop() {
 			return
 		}
 		m.mu.Lock()
-		fired := make([]*epollSlot, 0, n)
+		fired = fired[:0]
 		for _, ev := range events[:n] {
 			watch := m.slots[ev.Fd]
 			slot := watch.slot
@@ -138,14 +141,19 @@ func pollGateFallback(master, wake int) (bool, error) {
 }
 
 func newGateWaiter(_, wake int) (func(master, wake int) (bool, error), func(), error) {
+	waiter, release, _, err := newLinuxGateWaiter(wake)
+	return waiter, release, err
+}
+
+func newLinuxGateWaiter(wake int) (func(master, wake int) (bool, error), func(), *epollSlot, error) {
 	mux := sharedEpollMux()
 	if mux == nil {
-		return pollGateFallback, func() {}, nil
+		return pollGateFallback, func() {}, nil, nil
 	}
 	slot := &epollSlot{wake: wake, ch: make(chan struct{}, 1)}
 	wakeKey, err := mux.add(wake, slot, unix.EPOLLIN|unix.EPOLLONESHOT)
 	if err != nil {
-		return pollGateFallback, func() {}, nil
+		return pollGateFallback, func() {}, nil, nil
 	}
 	waiter := func(mfd, wfd int) (bool, error) {
 		if slot.woken.Load() {
@@ -174,5 +182,70 @@ func newGateWaiter(_, wake int) (func(master, wake int) (bool, error), func(), e
 		mux.remove(wakeKey)
 		slot.notify()
 	}
-	return waiter, release, nil
+	return waiter, release, slot, nil
+}
+
+//go:noinline
+func (g *readGate) runLoop(pty paneIO, fn func(wait func(<-chan struct{}) (bool, error), read func([]byte) (int, error))) bool {
+	mux := sharedEpollMux()
+	if mux == nil || g.slot == nil {
+		return false
+	}
+	slot := g.slot
+	ok := false
+	ptyspawn.ControlMaster(pty, func(master int) {
+		key, err := mux.add(master, slot, unix.EPOLLIN|unix.EPOLLRDHUP|unix.EPOLLONESHOT)
+		if err != nil {
+			return
+		}
+		defer mux.remove(key)
+		ok = true
+		ev := unix.EpollEvent{Events: unix.EPOLLIN | unix.EPOLLRDHUP | unix.EPOLLONESHOT, Fd: key}
+		armed := true
+		wait := func(done <-chan struct{}) (bool, error) {
+			if slot.woken.Load() {
+				return false, nil
+			}
+			if !armed {
+				select {
+				case <-slot.ch:
+				default:
+				}
+				if slot.woken.Load() {
+					return false, nil
+				}
+				for {
+					if err := unix.EpollCtl(mux.epfd, unix.EPOLL_CTL_MOD, master, &ev); err != nil {
+						if errors.Is(err, unix.EINTR) {
+							continue
+						}
+						return false, err
+					}
+					break
+				}
+				armed = true
+			}
+			select {
+			case <-slot.ch:
+				armed = false
+				return !slot.woken.Load(), nil
+			case <-done:
+				return false, nil
+			}
+		}
+		read := func(buf []byte) (int, error) {
+			for {
+				n, rerr := unix.Read(master, buf)
+				if rerr == unix.EINTR {
+					continue
+				}
+				if rerr == nil && n == 0 && len(buf) > 0 {
+					return 0, io.EOF
+				}
+				return n, rerr
+			}
+		}
+		fn(wait, read)
+	})
+	return ok
 }

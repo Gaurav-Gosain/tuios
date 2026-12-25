@@ -15,6 +15,7 @@ type readGate struct {
 	wakeR, wakeW *os.File
 	waiter       func(master, wake int) (woken bool, err error)
 	release      func()
+	slot         *epollSlot
 }
 
 func newReadGate(pty paneIO) *readGate {
@@ -25,7 +26,10 @@ func newReadGate(pty paneIO) *readGate {
 	g := &readGate{wakeR: r, wakeW: w}
 	ptyspawn.ControlMaster(pty, func(master int) {
 		g.control(func(wake int) {
-			g.waiter, g.release, err = newGateWaiter(master, wake)
+			g.waiter, g.release, g.slot, err = newLinuxGateWaiter(wake)
+			if g.slot == nil && g.waiter == nil && err == nil {
+				g.waiter, g.release, err = newGateWaiter(master, wake)
+			}
 		})
 	})
 	if g.waiter == nil || err != nil {
