@@ -59,16 +59,17 @@ struct LiveCardColors {
 }
 
 /// How long the agent works, or when the card was last right. iOS stops the app
-/// soon after it leaves the screen, and the card stays.
+/// soon after it leaves the screen, and the card stays. A timer has no width of its
+/// own: without one, the Lock Screen draws an empty card.
 struct LiveCardTime: View {
     let card: LiveCardState
     let old: Bool
 
     var body: some View {
         if old {
-            Text("As of \(card.at.formatted(date: .omitted, time: .shortened))")
+            Text("As of \(card.at.formatted(date: .omitted, time: .shortened))").fixedSize()
         } else if let since = card.since {
-            Text(since, style: .timer).monospacedDigit().multilineTextAlignment(.trailing)
+            Text(since, style: .timer).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 72, alignment: .trailing)
         }
     }
 }
@@ -87,7 +88,7 @@ struct LiveCardView: View {
                 Circle().fill(colors.of(old ? .lost : card.mood)).frame(width: 9, height: 9).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
                 Text(card.title).font(.headline).foregroundStyle(colors.text).lineLimit(2)
                 Spacer(minLength: 8)
-                LiveCardTime(card: card, old: old).font(.subheadline).foregroundStyle(colors.soft).lineLimit(1).fixedSize()
+                LiveCardTime(card: card, old: old).font(.subheadline).foregroundStyle(colors.soft).lineLimit(1)
             }
             if !card.short.isEmpty {
                 Text(card.short).font(.subheadline).foregroundStyle(colors.soft).lineLimit(4).padding(.leading, 19)
