@@ -49,7 +49,7 @@ func (a *App) shell() {
 			})
 			ui.Show(a.showsTabs, a.tabBar)
 			ui.Show(back.Get, func() {
-				ui.Box().Style(s.Position(s.Absolute), s.Insets(-backEdge), s.BorderWidth(backEdge), s.BorderColor(s.RGB(0, 0, 0)), s.Radius(backRadius+backEdge))
+				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Insets(-backEdge), s.BorderWidth(backEdge), s.BorderColor(s.RGB(0, 0, 0)), s.Radius(backRadius+backEdge))
 			})
 		})
 	})
