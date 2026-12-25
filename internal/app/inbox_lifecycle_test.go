@@ -124,7 +124,9 @@ func TestAnUnreadMarkedInPlaceSilencesNothingLater(t *testing.T) {
 	m.applyInboxMarked(msg)
 
 	m.Notifications = nil
-	m.applyInboxEvents(opened(item("8", session.AttentionErrored, "other", "w-2", "tests failed", 10)))
+	failed := item("8", session.AttentionErrored, "other", "w-2", "tests failed", 10)
+	failed.Talked = true
+	m.applyInboxEvents(opened(failed))
 	if len(m.Notifications) == 0 {
 		t.Error("an error on the pane just marked unread raised no alert")
 	}

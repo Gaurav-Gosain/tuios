@@ -1757,6 +1757,7 @@ func copyAgentWire(w *terminal.Window, ws *session.WindowState) {
 	w.AgentDraftHeld = ws.AgentDraftHeld
 	w.AgentSettled = ws.AgentSettled
 	w.AgentQuiet = ws.AgentQuiet
+	w.AgentTalked = ws.AgentTalked
 	w.AgentSubagents = ws.AgentSubagents
 	w.AgentSubagentList = subagentsFromWire(w.AgentSubagentList, ws.AgentSubagentList)
 	w.ProgramStatus = programStatusFromWire(w.ProgramStatus, ws.ProgramStatus)

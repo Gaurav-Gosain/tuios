@@ -177,6 +177,7 @@ func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use in
 	if use != inputAsk && d.mayActAsHuman(cs) {
 		if pty, err := d.resolvePTYForTarget(sess, window); err == nil {
 			pty.ownText.Store(0)
+			sess.talked.Store(pty.windowID, true)
 		}
 		return mailProof{}, nil
 	}
@@ -189,6 +190,7 @@ func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use in
 	}
 	if why == "" && use != inputKeys {
 		proof.pty.noteOwnText(proof.keyAt)
+		sess.talked.Store(proof.pty.windowID, false)
 	}
 	return proof, inputHeld(why)
 }

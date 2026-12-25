@@ -41,6 +41,9 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 			continue
 		}
 		prev := before.windows[idx]
+		if by, ok := s.talked.Load(w.ID); ok && w.AgentState != prev.agentState {
+			w.AgentTalked, _ = by.(bool)
+		}
 		if w.AgentState == AgentStateWorking && (prev.agentState != w.AgentState || prev.agentStateAt != w.AgentStateAt) {
 			c := s.agentClaims[w.ID]
 			c.quietAt = quietTick(time.Now())

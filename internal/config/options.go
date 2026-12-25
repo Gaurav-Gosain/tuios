@@ -1749,12 +1749,12 @@ var optionSpecs = []Option{
 	},
 	{
 		Path: "notifications.agent.states.errored", Type: OptionBool, Section: "notifications",
-		Description: "Alert when an agent stops on an error",
+		Description: "Alert when an agent stops on an error. While you do not set this, only for an agent whose last prompt you typed.",
 		Default:     "true",
 	},
 	{
 		Path: "notifications.agent.states.done", Type: OptionBool, Section: "notifications",
-		Description: "Alert when an agent reports it finished",
+		Description: "Alert when an agent reports it finished. While you do not set this, only for an agent whose last prompt you typed.",
 		Default:     "true",
 	},
 	{

@@ -23,7 +23,7 @@ func clearLiveAgent(w *WindowState) {
 	w.AgentWaitsOn = ""
 	w.AgentDraftHeld = false
 	w.AgentSettled = false
-	w.AgentQuiet = false
+	w.AgentQuiet, w.AgentTalked = false, false
 	w.AgentSubagents = 0
 	w.AgentSubagentList = nil
 	w.ForegroundCmd = ""

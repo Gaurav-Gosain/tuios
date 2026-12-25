@@ -171,6 +171,7 @@ func StateFingerprint(s *SessionState) uint64 {
 			num(0)
 		}
 		flag(w.AgentSettled)
+		flag(w.AgentTalked)
 		num(w.AgentSubagents)
 		num(len(w.AgentSubagentList))
 		for _, sa := range w.AgentSubagentList {

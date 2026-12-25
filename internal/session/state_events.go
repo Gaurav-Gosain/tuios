@@ -18,6 +18,7 @@ type lifecycleWindow struct {
 	waitsOn                string
 	agentReason            string
 	agentQuiet             bool
+	agentTalked            bool
 	agentHarness           string
 	agentMessage           string
 	agentStateAt           int64
@@ -88,6 +89,7 @@ func snapshotLifecycle(state *SessionState) lifecycleSnapshot {
 			waitsOn:       w.ShownWaitsOn(),
 			agentReason:   w.AgentReason,
 			agentQuiet:    w.AgentQuiet,
+			agentTalked:   w.AgentTalked,
 			agentHarness:  w.AgentHarness,
 			agentMessage:  w.AgentMessage,
 			agentStateAt:  w.AgentStateAt,
@@ -211,6 +213,7 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 				link:              w.link,
 				hookProgram:       w.program,
 				agentQuiet:        w.agentQuiet,
+				agentTalked:       w.agentTalked,
 				completionSeq:     w.completionSeq,
 				prevCompletionSeq: prev.completionSeq,
 			})
@@ -232,6 +235,7 @@ func diffLifecycle(before, after lifecycleSnapshot) []SessionEvent {
 				link:              w.link,
 				hookProgram:       w.program,
 				agentQuiet:        w.agentQuiet,
+				agentTalked:       w.agentTalked,
 				completionSeq:     w.completionSeq,
 				prevCompletionSeq: w.completionSeq,
 			})

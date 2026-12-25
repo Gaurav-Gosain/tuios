@@ -3520,7 +3520,11 @@ These options are in the [option reference](config-options.md): [`notify.enabled
 kinds that wait for you are on by default: `approval`, `plan`, `question` and
 `ask` (a question from `tuios ask-human`). The kinds that only report are off:
 `mail`, `errored`, `finished` and `command` (a [slow command](#slow-commands)
-that ended).
+that ended). An Inbox item of the kind `notice` never sends one.
+
+The desktop app reads the same keys, with other defaults. It also notifies for
+`mail` to you, and for `errored` and `finished` when you typed the last prompt
+of the agent. `finished = true` or `errored = true` notifies for every agent.
 
 Each item sends one notification at most. A repeated state report, or a new
 line on the same item, sends nothing. An item from a linked host sends
@@ -5333,6 +5337,8 @@ A message that `level` hides still goes to the log viewer (<kbd>Ctrl</kbd>+<kbd>
 These options are in the [option reference](config-options.md): [`notifications.agent.enabled`](config-options.md#notifications.agent.enabled), [`notifications.agent.notify`](config-options.md#notifications.agent.notify), [`notifications.agent.dock`](config-options.md#notifications.agent.dock), [`notifications.agent.sound`](config-options.md#notifications.agent.sound), [`notifications.agent.sound_mode`](config-options.md#notifications.agent.sound_mode), [`notifications.agent.sound_cooldown_seconds`](config-options.md#notifications.agent.sound_cooldown_seconds), [`notifications.agent.command`](config-options.md#notifications.agent.command), [`notifications.agent.settle_seconds`](config-options.md#notifications.agent.settle_seconds), [`notifications.agent.suppress_focused`](config-options.md#notifications.agent.suppress_focused), [`notifications.agent.quiet_hours`](config-options.md#notifications.agent.quiet_hours).
 
 `[notifications.agent.states]` turns alerts on per state: `needs_input`, `errored` and `done` default to `true`. `idle` and `working` default to `false`.
+
+While you do not set `done` and `errored`, they alert only for an agent that you talk to: you typed its last prompt. An agent that another agent started or woke with mail finishes in silence. Set `done = true` or `errored = true` to hear about every agent. The hook runs for every agent in each case.
 
 To hear an alert, set `sound = true`. `sound_mode` then decides how:
 

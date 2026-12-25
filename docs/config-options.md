@@ -413,8 +413,8 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="notifications.agent.sound"></a>`notifications.agent.sound` | bool | `false` | Make an alert audible |
 | <a id="notifications.agent.sound_cooldown_seconds"></a>`notifications.agent.sound_cooldown_seconds` | int | `3` | Shortest gap between two sounds, in seconds. 0 uses 3. Range: 0 to 3600. |
 | <a id="notifications.agent.sound_mode"></a>`notifications.agent.sound_mode` | string | empty | How an alert sounds: a cue, a BEL, or both Values: `audio`, `bell`, `both`. |
-| <a id="notifications.agent.states.done"></a>`notifications.agent.states.done` | bool | `true` | Alert when an agent reports it finished |
-| <a id="notifications.agent.states.errored"></a>`notifications.agent.states.errored` | bool | `true` | Alert when an agent stops on an error |
+| <a id="notifications.agent.states.done"></a>`notifications.agent.states.done` | bool | `true` | Alert when an agent reports it finished. While you do not set this, only for an agent whose last prompt you typed. |
+| <a id="notifications.agent.states.errored"></a>`notifications.agent.states.errored` | bool | `true` | Alert when an agent stops on an error. While you do not set this, only for an agent whose last prompt you typed. |
 | <a id="notifications.agent.states.idle"></a>`notifications.agent.states.idle` | bool | `false` | Alert when an agent goes quiet |
 | <a id="notifications.agent.states.needs_input"></a>`notifications.agent.states.needs_input` | bool | `true` | Alert when an agent waits for you |
 | <a id="notifications.agent.states.working"></a>`notifications.agent.states.working` | bool | `false` | Alert when an agent starts work |

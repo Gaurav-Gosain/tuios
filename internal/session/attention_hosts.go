@@ -44,6 +44,7 @@ func sanitizeHostItem(host string, in AttentionItem, now time.Time) (AttentionIt
 		Thread:        in.Thread,
 		Count:         min(max(in.Count, 0), 1<<20),
 		CompletionSeq: in.CompletionSeq,
+		Talked:        in.Talked,
 		remoteSeq:     in.Seq,
 	}
 	if out.Session == "" {

@@ -323,6 +323,11 @@ type WindowState struct {
 	// AgentQueued and never set by a client. Additive: false, which is what an
 	// older daemon sends, means not quiet.
 	AgentQuiet bool `json:"agent_quiet,omitempty"`
+	// AgentTalked is true when the person typed the last prompt of the agent,
+	// and not another agent or its mail. A client raises an alert for a turn
+	// that finished or failed only then. Daemon-owned like AgentQueued.
+	// Additive: false, which is what an older daemon sends, raises none.
+	AgentTalked bool `json:"agent_talked,omitempty"`
 	// AgentSubagents is how many subagents the pane's agent is running, as its
 	// hooks reported them (see agent_subagents.go). Daemon-owned like
 	// AgentQueued and never set by a client. Additive: zero, which is what an
@@ -1265,12 +1270,12 @@ type PTY struct {
 	humanKeyAt   atomic.Int64
 	humanDraftAt atomic.Int64
 	ownText      atomic.Int64
+	ownTextAt    atomic.Int64
 	draftWatch   atomic.Pointer[func()]
 	boxSeen      atomic.Pointer[string]
 
 	lastAgentProbe atomic.Int64
 
-	ownTextAt    atomic.Int64
 	lastScreenScan atomic.Int64
 
 	lastDetectScan atomic.Int64
@@ -1386,6 +1391,7 @@ type Session struct {
 	agentDirsMu    sync.Mutex
 	agentDirs      map[string]map[string]string
 	places         sync.Map
+	talked         sync.Map
 	attachMu       sync.Mutex
 	exclusiveSeq   atomic.Uint64
 	optionApplyMu  sync.Mutex
@@ -2604,6 +2610,7 @@ func (s *Session) closePTYHeld(id string) error {
 
 	delete(s.ptys, id)
 	s.places.Delete(id)
+	s.talked.Delete(pty.windowID)
 	return pty.Close()
 }
 

@@ -63,6 +63,31 @@ func TestInboxMirrorFollowsEvents(t *testing.T) {
 	}
 }
 
+// TestAnApprovalAlertsOnceAndANoticeNever: an approval in another session
+// alerts once, also when the item changes. A notice and a finish that the
+// person did not ask for alert nobody.
+//
+// Negative control: with "needs_input" for a notice in inboxAlertState, the
+// notice alerts.
+func TestAnApprovalAlertsOnceAndANoticeNever(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	host := captureHost(t, m)
+	m.applyInboxEvents(opened(
+		item("1", session.AttentionNotice, "other", "w1", session.DraftHeldSummary, 1),
+		item("2", session.AttentionFinished, "other", "w2", "", 2),
+	))
+	if host.b.Len() != 0 || len(m.Notifications) != 0 {
+		t.Fatalf("a quiet item alerts: %q", host.b.String())
+	}
+	ask := item("3", session.AttentionApproval, "other", "w3", "Bash", 3)
+	m.applyInboxEvents(opened(ask))
+	ask.Summary = "Bash: go test"
+	m.applyInboxEvents(InboxEventsMsg{Events: []InboxEvent{{Action: session.AttentionUpdated, Item: &ask}}})
+	if n := strings.Count(host.b.String(), "\x1b]9;"); n != 1 {
+		t.Errorf("the approval alerts %d times, want 1: %q", n, host.b.String())
+	}
+}
+
 // TestInboxAlertWaitsOutTheSettleWindow: an item that closes inside the window
 // raises nothing, one that stays raises its alert when the window ends.
 func TestInboxAlertWaitsOutTheSettleWindow(t *testing.T) {

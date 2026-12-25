@@ -52,7 +52,7 @@ func TestATurnBetweenTwoSyncsRaisesTheDoneAlert(t *testing.T) {
 	sync := func(seq uint64) {
 		m.updateWindowFromState(w, &session.WindowState{
 			ID: w.ID, CustomName: w.ID, Workspace: 1,
-			AgentState: session.AgentStateDone, CompletionSeq: seq,
+			AgentState: session.AgentStateDone, CompletionSeq: seq, AgentTalked: true,
 		})
 	}
 	sync(0)

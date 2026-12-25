@@ -359,6 +359,10 @@ type AttentionItem struct {
 	// Queued is set on the question about a prompt that waited in the queue
 	// when tuios stopped: the prompt's id, or "mail" for the mail of an agent.
 	Queued string `json:"queued,omitempty"`
+	// Talked is set on a finished or errored item when the person typed the last
+	// prompt of the agent, and not another agent or its mail. A client raises an
+	// alert for such an item only then.
+	Talked bool `json:"talked,omitempty"`
 	// Rex names the Rex block of a rex_run item.
 	Rex *RexRunRef `json:"rex,omitempty"`
 }

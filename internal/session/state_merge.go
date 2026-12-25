@@ -187,7 +187,7 @@ func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
 		w.AgentMeta = cw.AgentMeta
 	}
 	w.AgentQueued, w.AgentDraftHeld, w.AgentSettled, w.AgentQuiet = cw.AgentQueued, cw.AgentDraftHeld, cw.AgentSettled, cw.AgentQuiet
-	w.AgentSubagents = cw.AgentSubagents
+	w.AgentTalked, w.AgentSubagents = cw.AgentTalked, cw.AgentSubagents
 	w.AgentSubagentList = nil
 	if len(cw.AgentSubagentList) != 0 {
 		w.AgentSubagentList = cw.AgentSubagentList

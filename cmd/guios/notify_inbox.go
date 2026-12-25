@@ -81,7 +81,17 @@ func (p notePolicy) on(kind string) bool {
 	case daemonclient.AttentionErrored:
 		return p.failed
 	case daemonclient.AttentionMail:
-		return explicit != nil && *explicit
+		return true
+	}
+	return false
+}
+
+func (p notePolicy) talkOnly(kind string) bool {
+	switch kind {
+	case daemonclient.AttentionFinished:
+		return p.cfg.Triggers.Finished == nil
+	case daemonclient.AttentionErrored:
+		return p.cfg.Triggers.Errored == nil
 	}
 	return false
 }
@@ -100,7 +110,7 @@ func noteReplyAction(placeholder string) mygo.NotificationAction {
 }
 
 func noteFor(it daemonclient.AttentionItem, p notePolicy) (noteSpec, bool) {
-	if !p.on(it.Kind) {
+	if it.WithParentUntil != 0 || !p.on(it.Kind) || !it.Talked && p.talkOnly(it.Kind) {
 		return noteSpec{}, false
 	}
 	name := it.Name

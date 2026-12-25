@@ -242,7 +242,10 @@ is an answer, and each entry says which.
 
 **The Inbox has the kind `notice`.** A queued message that waits, or that an
 agent did not take, was a `question` before. A client that does not know the
-kind shows the item and raises no alert.
+kind shows the item and raises no alert. An item of the kind `finished` or
+`errored` gains `talked`, and the synced window state gains `agent_talked`.
+Both are true when the person typed the last prompt of the agent. They are
+omitted when false.
 
 **list-windows and get-window report an exited pane.** An entry has
 `exited`, `exit_code` and `signal` once its process exited, and `keep_open`
@@ -7045,7 +7048,8 @@ for this machine, the host's name for an item of a linked host), `session`,
 (unix nanoseconds, when the item started waiting; an update keeps it), `seq`
 (the Inbox revision of the item's last change), `thread` and `count` (mail),
 `seen` (mail: how many of `count` were seen with a peek and not read),
-`completion_seq` (finished), `snoozed_until` (a snoozed item listed with
+`completion_seq` (finished), `talked` (finished and errored: the person typed
+the last prompt of the agent, so a client may alert), `snoozed_until` (a snoozed item listed with
 `include_snoozed`: when it opens again, in unix nanoseconds, or -1 for when
 its fact changes), `marked_unread` (a finished item the person reopened with
 `mark-attention` `unread`), `stale` and `seen_at` (an item of a host whose

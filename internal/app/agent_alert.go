@@ -142,7 +142,7 @@ func (m *OS) fireAgentAlert(w *terminal.Window, from, to string, policy config.A
 		text += agentAlertSep() + note
 	}
 
-	if policy.Dock {
+	if policy.Dock && policy.Loud(to, w.AgentTalked) {
 		m.showAgentNotification(text, sev, to, m.Settings.NotificationDuration,
 			NotifTarget{SessionID: m.sidebarCurrentSessionID(), WindowID: w.ID})
 	}
@@ -157,16 +157,17 @@ func (m *OS) fireAgentAlert(w *terminal.Window, from, to string, policy config.A
 }
 
 func (m *OS) fireAgentAlertOutside(w *terminal.Window, from, to, name, text string, policy config.AgentAlertPolicy) {
+	loud := policy.Loud(to, w.AgentTalked)
 	var seq []byte
-	if policy.Notify && !m.BrowserClient {
+	if loud && policy.Notify && !m.BrowserClient {
 		seq = hostNotifySequence(text, m.detectOuterMultiplexer())
 	}
-	if policy.PlaysBell() {
+	if loud && policy.PlaysBell() {
 		seq = append(seq, 0x07)
 	}
 	m.writeHostSequence(seq)
 
-	if policy.PlaysAudio() {
+	if loud && policy.PlaysAudio() {
 		cue := sound.CueDone
 		if policy.AttentionCue(to) {
 			cue = sound.CueAttention

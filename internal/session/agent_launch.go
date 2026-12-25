@@ -363,7 +363,10 @@ func (d *Daemon) typeFirstPrompt(sess *Session, windowID, harnessID, text string
 			return PromptNotSent, "Could not write to the agent's pane: " + err.Error(), 0
 		}
 	}
-	status, note, at, _ := d.typePromptWhile(sess, windowID, []string{text}, nil, inputLaunch)
+	status, note, at, _ := d.typePromptWhile(sess, windowID, []string{text}, func() {
+		w, ok := findWindowState(sess.GetState(), windowID)
+		sess.talked.Store(windowID, ok && w.StartedBy == nil)
+	}, inputLaunch)
 	return status, note, at
 }
 

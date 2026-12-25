@@ -94,3 +94,39 @@ func TestTextThatTuiosTypedIsSentOn(t *testing.T) {
 		})
 	}
 }
+
+// TestAFinishSaysWhoAskedForIt: a finished turn carries talked only when the
+// person sent the last prompt.
+//
+// Negative control: with the talked line cut from noteAgentTurnsLocked, no
+// finish carries it.
+func TestAFinishSaysWhoAskedForIt(t *testing.T) {
+	p := newMailPane(t, "claude", "claude-code", "stty raw -echo\n"+proofClaudeBox+"cat > \"$out\"\n")
+	turn := func() AttentionItem {
+		t.Helper()
+		for _, state := range []AgentState{AgentStateWorking, AgentStateDone} {
+			if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: state, Source: AgentSourceReport, Harness: "claude-code"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var it AttentionItem
+		eventually(t, "the finish is in the Inbox", 5*time.Second, func() bool {
+			for _, it = range attentionOf(p.d, p.window) {
+				if it.Kind == AttentionFinished {
+					return true
+				}
+			}
+			return false
+		})
+		return it
+	}
+	p.typed("\r")
+	if !turn().Talked {
+		t.Error("the person sent the prompt and the finish does not say so")
+	}
+	p.mail("look at the build")
+	eventually(t, "the mail arrives", 10*time.Second, func() bool { return strings.HasSuffix(p.received(), "\r") })
+	if turn().Talked {
+		t.Error("mail woke the agent and the finish says that the person asked")
+	}
+}

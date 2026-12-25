@@ -289,6 +289,10 @@ type AttentionItem struct {
 	// Queued is set on the question about a prompt that waited in the queue
 	// when tuios stopped: the prompt's id, or "mail" for the mail of an agent.
 	Queued string `json:"queued,omitempty"`
+	// Talked is set on a finished or errored item when the person typed the last
+	// prompt of the agent, and not another agent or its mail. A client raises an
+	// alert for such an item only then.
+	Talked bool `json:"talked,omitempty"`
 	// Rex names the Rex block of a rex_run item.
 	Rex *RexRunRef `json:"rex,omitempty"`
 
@@ -507,7 +511,7 @@ func attentionSame(a, b AttentionItem) bool {
 		a.HeldEdit == b.HeldEdit && a.EditLines == b.EditLines &&
 		samePaneRef(a.Parent, b.Parent) && samePaneRef(a.Root, b.Root) &&
 		a.WithParentUntil == b.WithParentUntil && a.AgentSessionID == b.AgentSessionID &&
-		a.Ended == b.Ended && a.Batch == b.Batch && a.WaitsFor == b.WaitsFor &&
+		a.Talked == b.Talked && a.Ended == b.Ended && a.Batch == b.Batch && a.WaitsFor == b.WaitsFor &&
 		(a.Rex == nil) == (b.Rex == nil) && (a.Rex == nil || *a.Rex == *b.Rex)
 }
 
@@ -634,11 +638,11 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 		base.Parent, base.Root = &parent, &root
 	}
 
+	a.closeKeyLocked(attentionKey(AttentionNotice, sessionName, ev.Window, 0), AttentionClosedResolved)
 	if state != AgentStateNeedsInput.Name() {
 		a.closeKeyLocked(attentionKey(AttentionApproval, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
 	if state != AgentStateErrored.Name() {
-	a.closeKeyLocked(attentionKey(AttentionNotice, sessionName, ev.Window, 0), AttentionClosedResolved)
 		a.closeKeyLocked(attentionKey(AttentionErrored, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
 	switch state {
@@ -692,14 +696,14 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 			break
 		}
 		it := base
-		it.Kind = AttentionErrored
+		it.Kind, it.Talked = AttentionErrored, ev.agentTalked
 		it.Summary = attentionText(ev.hookMessage, attentionMaxSummary)
 		a.upsertLocked(it)
 	}
 
 	if !ev.agentQuiet && ev.completionSeq > ev.prevCompletionSeq && agentStateFinishes(AgentState(state)) {
 		it := base
-		it.Kind = AttentionFinished
+		it.Kind, it.Talked = AttentionFinished, ev.agentTalked
 		it.Summary = attentionText(ev.hookMessage, attentionMaxSummary)
 		it.CompletionSeq = ev.completionSeq
 		it.Count = 1

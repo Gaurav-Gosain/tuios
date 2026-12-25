@@ -78,6 +78,10 @@ type queueEntry struct {
 	box       *PTY
 }
 
+func (e *queueEntry) byPerson() bool {
+	return !e.mailWake && (e.origin.kind == queueByHuman || e.origin.kind == queueByShell)
+}
+
 type paneQueue struct {
 	session    string
 	sid        string
@@ -713,7 +717,10 @@ func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (s
 	if verr := d.refuseBlockedAgent(sess, target.ID); verr != nil {
 		return PromptNotSent, verr.Message, 0, nil
 	}
-	submitted := func() { d.queue.submitted(e) }
+	submitted := func() {
+		sess.talked.Store(target.ID, e.byPerson())
+		d.queue.submitted(e)
+	}
 	if e.recheck != nil {
 		text, undo, ok := e.recheck()
 		if !ok {

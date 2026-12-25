@@ -55,6 +55,8 @@ func (p *PTY) noteHumanKeyAt(data []byte, asked bool) {
 	now := time.Now().UnixNano()
 	if asked || !submitsDraft(data) {
 		p.humanDraftAt.Store(now)
+	} else if s := p.home.Load(); s != nil {
+		s.talked.Store(p.windowID, true)
 	}
 	p.humanKeyAt.Store(now)
 	if f := p.draftWatch.Load(); f != nil {
@@ -144,7 +146,9 @@ func (q *agentQueues) ownTextLocked(d *Daemon, sess *Session, target WindowState
 
 func (d *Daemon) sendOwnText(sess *Session, target WindowState, pq *paneQueue, e *queueEntry) {
 	q, window := &d.queue, target.ID
-	status, note, at, _ := d.typePromptWhile(sess, window, nil, nil, inputOwn)
+	status, note, at, _ := d.typePromptWhile(sess, window, nil, func() {
+		sess.talked.Store(window, e.box != nil && e.byPerson())
+	}, inputOwn)
 	LogBasic("The prompt box of window %s holds text that tuios typed. Enter: %s %s", shortWindowID(window), status, note)
 	var done func(string)
 	q.mu.Lock()

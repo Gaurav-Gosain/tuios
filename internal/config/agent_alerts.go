@@ -163,7 +163,8 @@ type AgentAlertPolicy struct {
 	SuppressFocused bool
 	Settle          time.Duration
 
-	states map[string]bool
+	states   map[string]bool
+	talkOnly map[string]bool
 
 	quietFrom, quietTo int
 }
@@ -188,6 +189,7 @@ func ResolveAgentAlerts(c *AgentAlertsConfig) AgentAlertPolicy {
 			"idle":        false,
 			"working":     false,
 		},
+		talkOnly: map[string]bool{"done": c == nil || c.States.Done == nil, "errored": c == nil || c.States.Errored == nil},
 	}
 	if c == nil {
 		return p
@@ -229,6 +231,13 @@ func ResolveAgentAlerts(c *AgentAlertsConfig) AgentAlertPolicy {
 // about. It is the only place the state toggles are read.
 func (p AgentAlertPolicy) Alerts(state string) bool {
 	return p.Enabled && p.states[state]
+}
+
+// Loud reports whether a transition into state alerts the person. While the
+// config does not name done or errored, those two alert only for an agent whose
+// last prompt the person typed.
+func (p AgentAlertPolicy) Loud(state string, talked bool) bool {
+	return p.Alerts(state) && (talked || !p.talkOnly[state])
 }
 
 // PlaysAudio reports whether an alert should play a cue through an audio

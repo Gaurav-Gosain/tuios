@@ -64,7 +64,7 @@ func TestAgentAlertFiresOnConfiguredTransitionsOnly(t *testing.T) {
 	for _, state := range []string{"needs_input", "errored", "done"} {
 		m.Notifications = nil
 		host.b.Reset()
-		m.Windows[0].AgentState = "working"
+		m.Windows[0].AgentState, m.Windows[0].AgentTalked = "working", true
 		m.noteAgentState(m.Windows[0], state)
 		if len(m.Notifications) != 1 {
 			t.Errorf("%s raised %d dock messages, want 1", state, len(m.Notifications))
@@ -84,6 +84,39 @@ func TestAgentAlertFiresOnConfiguredTransitionsOnly(t *testing.T) {
 		}
 		if host.b.Len() != 0 {
 			t.Errorf("%s wrote %q to the terminal, want nothing", state, host.b.String())
+		}
+	}
+}
+
+// TestAFinishNobodyAskedForIsQuiet: an agent that another agent woke finishes
+// and fails with no alert. A person who set the state in the config still
+// hears it, and the hook runs in each case.
+//
+// Negative control: with Loud returning Alerts(state), the finish alerts.
+func TestAFinishNobodyAskedForIsQuiet(t *testing.T) {
+	on := true
+	for _, set := range []bool{false, true} {
+		cfg := zeroSettle()
+		if set {
+			cfg.States.Done, cfg.States.Errored = &on, &on
+		}
+		m := alertOS(t, cfg)
+		host := captureHost(t, m)
+		r := recordHook(m)
+		want := 0
+		for _, state := range []string{"done", "errored"} {
+			m.Windows[0].AgentState = "working"
+			m.noteAgentState(m.Windows[0], state)
+			if set {
+				want++
+			}
+			if len(m.Notifications) != want || (host.b.Len() > 0) != set {
+				t.Errorf("%s with the state set %v: %d dock messages, want %d, terminal got %q", state, set, len(m.Notifications), want, host.b.String())
+			}
+		}
+		m.HookManager.Wait()
+		if len(r.fired) != 2 {
+			t.Errorf("the hook ran %d times, want 2", len(r.fired))
 		}
 	}
 }
@@ -115,7 +148,7 @@ func TestAgentAlertPerStateToggleSilencesOneState(t *testing.T) {
 	if len(m.Notifications) != 0 {
 		t.Fatalf("needs_input=false still raised %v", m.Notifications)
 	}
-	m.Windows[1].AgentState = "working"
+	m.Windows[1].AgentState, m.Windows[1].AgentTalked = "working", true
 	m.noteAgentState(m.Windows[1], "errored")
 	if len(m.Notifications) != 1 {
 		t.Fatal("turning one state off silenced the others too")

@@ -392,6 +392,9 @@ type Window struct {
 	// AgentQuiet marks a pane that raises no alert unless it asks for an
 	// approval. The rail marks the row.
 	AgentQuiet bool
+	// AgentTalked is true when the person typed the last prompt of the agent,
+	// as the daemon synced it.
+	AgentTalked bool
 	// AgentSubagents is how many subagents the pane's agent is running, as the
 	// daemon synced it. Zero for none, and from a daemon that counts none.
 	AgentSubagents int
