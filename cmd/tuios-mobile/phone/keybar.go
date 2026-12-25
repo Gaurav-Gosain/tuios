@@ -183,6 +183,13 @@ func (b *barView) ground() s.Color {
 
 func (b *barView) middle() bool { return b.size.Get().Width >= barMiddle }
 
+func (b *barView) wordRoom() float32 {
+	if b.middle() {
+		return 9
+	}
+	return 5
+}
+
 func (b *barView) keyWidth() float32 {
 	room := b.size.Get().Width - barPad - b.end() - boardWidth
 	return min(max((room-keysInRow*keyGap)/keysInRow, keyLeast), keyMost)
@@ -286,7 +293,7 @@ func (b *barView) face(label string, wide func() float32, on func() bool, fn, bo
 
 func (b *barView) look(key ui.Element, wide func() float32, on func() bool, body func()) ui.Element {
 	return key.KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Stretch), s.PaddingX(keyGap/2), s.Pressed(s.Background(tone.Fill.Alpha(0))), s.MinWidth(func() float32 { return wide() + keyGap })).Children(func() {
-		row(s.Grow(1), s.MinHeight(touch), s.PaddingX(5), s.Gap(7), s.Radius(keyCorner), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+		row(s.Grow(1), s.MinHeight(touch), s.PaddingX(b.wordRoom), s.Gap(7), s.Radius(keyCorner), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 			if on() {
 				return tone.PrimBg
 			}
