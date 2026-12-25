@@ -70,8 +70,9 @@ func (a *App) itemPage(to Route) {
 	under := func(h float32) bool { return size.Get().Height-safe.Get().Bottom < h*a.scale() }
 	short := func() bool { return under(askShort) }
 	tiny := func() bool { return under(askTiny) }
-	near := func() bool { return tiny() || !q.long() && (a.wide() || isChoice(q.row().Item)) }
-	nearTail := func() bool { return short() || a.wide() && near() }
+	near := a.steady(q.writes.Get, func() bool { return tiny() || !q.long() && (a.wide() || isChoice(q.row().Item)) })
+	nearTail := a.steady(q.writes.Get, func() bool { return short() || a.wide() && near() })
+	roomy := func() bool { return near() || !a.keyboardUp() || !short() }
 	ui.Watch(func() string {
 		a.on()
 		if !near() {
@@ -85,12 +86,12 @@ func (a *App) itemPage(to Route) {
 		in.Children(func() {
 			ui.DynamicOn(func() bool { return waitsForAnswer(q.row().Item) }, func(waits bool) {
 				if waits {
-					q.risks()
+					ui.Show(roomy, q.risks)
 					q.says()
-					q.show(func() float32 { return in.Size().Get().Width })
+					ui.Show(roomy, func() { q.show(func() float32 { return in.Size().Get().Width }) })
 					return
 				}
-				a.itemFoot(ui.Untrack(q.row).Row, leave)
+				ui.Show(roomy, func() { a.itemFoot(ui.Untrack(q.row).Row, leave) })
 			})
 		})
 	}
@@ -111,7 +112,7 @@ func (a *App) itemPage(to Route) {
 				})
 				q.detail(16)
 				ui.Show(near, answers)
-				ui.Show(nearTail, func() { a.itemTail(q, leave) })
+				ui.Show(nearTail, func() { a.itemTail(q, func() bool { return true }, leave) })
 				a.beforeThis(q)
 			})
 		})
@@ -121,15 +122,22 @@ func (a *App) itemPage(to Route) {
 		ui.Show(func() bool { return !near() || !nearTail() }, func() {
 			column(s.Padding(12, margin, 12, margin), s.Gap(12), s.Width(s.Fill), s.MaxWidth(askWidth)).Children(func() {
 				ui.Show(func() bool { return !near() }, answers)
-				ui.Show(func() bool { return !nearTail() }, func() { a.itemTail(q, leave) })
+				ui.Show(func() bool { return !nearTail() }, func() { a.itemTail(q, roomy, leave) })
 			})
 		})
 	})
 	a.footed(foot)
 }
 
-func (a *App) itemTail(q *asked, leave func()) {
-	q.reply(leave)
+// itemTail is the box for an answer and what else the person can do. The box stays
+// while roomy goes false. The rest makes room for it.
+func (a *App) itemTail(q *asked, roomy func() bool, leave func()) {
+	box := column(s.Gap(16)).Children(func() { q.reply(leave) })
+	a.overKeys(box)
+	ui.Show(roomy, func() { a.itemDeeds(q, leave) })
+}
+
+func (a *App) itemDeeds(q *asked, leave func()) {
 	ui.DynamicOn(func() string {
 		r := q.row()
 		if r.Item == nil || !r.ok {

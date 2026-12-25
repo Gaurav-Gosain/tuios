@@ -35,6 +35,8 @@ type asked struct {
 	// pane is set for a question over the terminals. Its pane can lose its
 	// connection before the machine does.
 	pane bool
+	// writes is set while the box for the answer has the focus.
+	writes *ui.Signal[bool]
 }
 
 // up reports whether an answer to r can arrive now.
@@ -63,7 +65,7 @@ func (q *asked) hold() int {
 }
 
 func (a *App) asked(row func() rowNow) *asked {
-	q := &asked{a: a, armed: ui.NewSignal(false), fresh: ui.NewSignal(false), all: ui.NewSignal(false), read: newAskRead()}
+	q := &asked{a: a, armed: ui.NewSignal(false), fresh: ui.NewSignal(false), all: ui.NewSignal(false), read: newAskRead(), writes: ui.NewSignal(false)}
 	q.follows()
 	q.row = ui.NewMemoFunc(row, func(x, y rowNow) bool { return reflect.DeepEqual(x, y) }).Get
 	a.after(askSettle, func() {
@@ -677,10 +679,12 @@ func (q *asked) reply(leave func()) {
 			face = s.Background(tone.Fill)
 		}
 		sendBox(d, hint, face, shown, can, func() bool { return voice.Get() == voiceOn }, speak, func(on bool) {
+			q.writes.Set(on)
 			if on {
 				a.replying.Set(true)
 			}
 		}, func() { q.send(to, d, leave) })
+		ui.OnCleanup(func() { q.writes.Set(false) })
 	})
 }
 

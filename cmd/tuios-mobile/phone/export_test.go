@@ -1,6 +1,10 @@
 package phone
 
 import (
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
@@ -65,3 +69,19 @@ func Pages() map[string]func(*App) {
 
 // ChatHeight is the height that the conversation which shows has.
 func (a *App) ChatHeight() float32 { return a.talkHere().list.Size().Peek().Height }
+
+// KeyboardMoves changes the inset at the bottom to that of a keyboard in the
+// steps of a real one. step runs after each frame.
+func KeyboardMoves(tt *ui.Tester, from ui.Insets, to float32, step func(high float32)) {
+	const steps = 15
+	for i := range steps {
+		high := from.Bottom + (to-from.Bottom)*float32(i+1)/steps
+		tt.SetInsets(from.Top, from.Right, high, from.Left)
+		tt.Advance(17 * time.Millisecond)
+		step(high)
+	}
+	for range 24 {
+		tt.Advance(50 * time.Millisecond)
+		step(to)
+	}
+}

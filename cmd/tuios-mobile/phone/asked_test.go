@@ -1023,45 +1023,78 @@ func TestAQuestionTakesNoText(t *testing.T) {
 }
 
 // TestTheReasonStaysOpen: the field for a reason stays with its text while the
-// keyboard leaves little room, and when the card of the question is built again.
+// keyboard comes and leaves little room, on each page that has it, and when the
+// card of the question is built again.
 func TestTheReasonStaysOpen(t *testing.T) {
-	for _, scale := range []float32{1, 1.3, 1.8} {
-		it := heldBash("r1", "rm -rf build")
-		it.Risk = []string{"recursive delete", "outside the worktree"}
-		r := askApp(t, 393, 852, it)
-		r.SetPreferences(ui.Preferences{TextScale: scale})
-		r.a.Open(Route{Kind: routePane, Machine: "devbox", Session: "web", Window: "w1"}, false)
+	windows := []struct{ h, top, bottom, keyboard float32 }{{852, 59, 34, 380}, {852, 59, 34, 336}, {480, 20, 0, 216}}
+	for _, kind := range []routeKind{routePane, routeItem, routeTalk} {
+		for _, w := range windows {
+			for _, scale := range []float32{1, 1.3, 1.8} {
+				t.Run(fmt.Sprint(kind, w.h, w.keyboard, scale), func(t *testing.T) {
+					if w.h < 852 && scale > 1.3 {
+						t.Skip("no phone is this low with text this large")
+					}
+					reasonStays(t, kind, w.h, ui.Insets{Top: w.top, Bottom: w.bottom}, w.keyboard, scale)
+				})
+			}
+		}
+	}
+}
+
+func reasonStays(t *testing.T, kind routeKind, high float32, safe ui.Insets, keyboard, scale float32) {
+	const field = "Reject and say why"
+	it := heldBash("r1", "rm -rf build")
+	it.Risk = []string{"recursive delete", "outside the worktree"}
+	r := askApp(t, 393, high, it)
+	r.SetPreferences(ui.Preferences{TextScale: scale})
+	r.SetInsets(safe.Top, 0, safe.Bottom, 0)
+	r.a.Open(Route{Kind: kind, Machine: "devbox", Session: "web", Window: "w1", Label: map[bool]string{true: "a1"}[kind == routeItem]}, false)
+	r.settle()
+	for i := 0; i < 40 && r.at(field).Bounds.H < 40; i++ {
+		r.Scroll(ui.Point{X: 200, Y: high * 0.6}, 0, 40)
 		r.settle()
-		r.tap("Reject and say why")
-		if err := r.Focus("Reject and say why"); err != nil {
+	}
+	r.tap(field)
+	if kind != routeItem {
+		if err := r.Focus(field); err != nil {
 			t.Fatal(err)
 		}
-		r.Type("use a copy")
-		r.settle()
-		r.SetInsets(59, 0, 380, 0)
-		r.pass(time.Second)
-		r.sees("use a copy")
-		if on, _ := r.TextInputActive(); !on {
-			t.Fatalf("scale %v: the keyboard closed: %q", scale, r.Texts())
-		}
-		r.at("This writes outside the pane's worktree.")
-		if _, ok := r.AccessNamed("Allow once"); ok {
-			t.Errorf("scale %v: Allow once stands beside the reason not to", scale)
-		}
-		if b := r.at("Send").Bounds; b.Y < 59 || b.Y+b.H > 852-380 {
-			t.Fatalf("scale %v: Send is at %v", scale, b)
-		}
-		r.SetInsets(59, 0, 34, 0)
-		r.items()
-		r.settle()
-		r.items(it)
-		r.pass(time.Second)
-		r.sees("use a copy")
-		if !r.shows("Allow once") {
-			r.at("Read more")
-		}
-		r.at("Send")
 	}
+	typed := ""
+	on := func(step float32) {
+		t.Helper()
+		if is, _ := r.TextInputActive(); !is {
+			t.Fatalf("the keyboard closes at %.0f: %q", step, r.Texts())
+		}
+		if n, ok := r.AccessByRole(ui.RoleTextField, field); !ok || n.Value != typed {
+			t.Fatalf("the field has %q at %.0f: %q", n.Value, step, r.Texts())
+		}
+	}
+	on(0)
+	KeyboardMoves(r.Tester, safe, keyboard, on)
+	r.Type("use a copy")
+	typed = "use a copy"
+	r.pass(time.Second)
+	on(keyboard)
+	risk, there := r.AccessNamed("This writes outside the pane's worktree.")
+	if _, ok := r.AccessNamed("Allow once"); ok && kind != routeItem {
+		t.Error("Allow once stands beside the reason not to")
+	}
+	if allow, ok := r.AccessNamed("Allow once"); ok && (!there || risk.Offscreen) && !allow.Offscreen {
+		t.Errorf("the risk is hidden at %v while Allow once is in reach at %v", risk.Bounds, allow.Bounds)
+	}
+	if b := r.at("Send").Bounds; b.Y < safe.Top || b.Y+b.H > high-keyboard+0.5 || b.H < 44 {
+		t.Fatalf("Send is at %v", b)
+	}
+	KeyboardMoves(r.Tester, ui.Insets{Top: safe.Top, Bottom: keyboard}, safe.Bottom, func(float32) {})
+	r.pass(time.Second)
+	r.sees("use a copy")
+	r.items()
+	r.settle()
+	r.items(it)
+	r.pass(time.Second)
+	r.sees("use a copy")
+	r.at("Send")
 }
 
 // TestATapOpensTheRequest: a notification opens its live request. It waits for

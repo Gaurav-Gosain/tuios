@@ -162,6 +162,7 @@ var screens = []screen{
 		r.column("To do")
 		r.tap("Add a card")
 	}},
+	{"messages", func(r *rig) { phone.Pages()["messages"](r.a) }},
 	{"projects", func(r *rig) { r.a.SetTab(phone.TabProjects) }},
 	{"terminal", func(r *rig) { r.a.SetTab(phone.TabTerminal) }},
 	{"more", func(r *rig) { r.a.SetTab(phone.TabMore) }},

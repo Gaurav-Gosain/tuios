@@ -51,7 +51,7 @@ const (
 // tabs.
 func (r Route) full() bool {
 	switch r.Kind {
-	case routePane, routeSession, routeTalk, routeFile, routeStep, routeReview, routeCheckpoint, routePreviewPage:
+	case routePane, routeSession, routeTalk, routeThread, routeFile, routeStep, routeReview, routeCheckpoint, routePreviewPage:
 		return true
 	case routeFiles:
 		return r.Machine != ""

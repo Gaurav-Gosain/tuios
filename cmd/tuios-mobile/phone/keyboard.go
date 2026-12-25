@@ -17,6 +17,30 @@ const (
 
 func (a *App) keyboardUp() bool { return ui.Current().SafeArea().Get().Bottom >= keyboardRoom }
 
+// steady is a rule on the room of a page that says where a text box stands. It
+// changes only while nobody writes and the keyboard is away, so a box with the
+// focus stays the same element. A box that moves in the tree loses the focus, and
+// the keyboard closes.
+func (a *App) steady(writes, rule func() bool) func() bool {
+	now := ui.NewSignal(ui.Untrack(rule))
+	ui.Watch(func() [2]bool { return [2]bool{writes() || a.keyboardUp(), rule()} }, func(v, _ [2]bool) {
+		if !v[0] {
+			now.Set(v[1])
+		}
+	})
+	return now.Get
+}
+
+// overKeys scrolls el into sight when the keyboard comes.
+func (a *App) overKeys(el ui.Element) {
+	c := ui.Current()
+	ui.Watch(a.keyboardUp, func(up, _ bool) {
+		if up {
+			c.After(keyboardGone, func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) })
+		}
+	})
+}
+
 func (a *App) watchKeyboard() {
 	c := ui.Current()
 	stop := func() {
