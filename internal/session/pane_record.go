@@ -397,21 +397,6 @@ func (r *paneRecorder) publish() {
 	}
 }
 
-func (s *Session) recordedPanes() map[string]bool {
-	s.ptysMu.RLock()
-	defer s.ptysMu.RUnlock()
-	var out map[string]bool
-	for id, p := range s.ptys {
-		if p.recording.Load() {
-			if out == nil {
-				out = make(map[string]bool)
-			}
-			out[id] = true
-		}
-	}
-	return out
-}
-
 func (r *paneRecorder) loop(duration time.Duration) string {
 	tick := time.NewTicker(recordFlushEvery)
 	defer tick.Stop()

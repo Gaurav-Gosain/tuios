@@ -154,18 +154,3 @@ func (p *PTY) injectStream(data []byte) {
 	case <-p.ctx.Done():
 	}
 }
-
-func (s *Session) stoppedScreens() map[string]bool {
-	s.ptysMu.RLock()
-	defer s.ptysMu.RUnlock()
-	var out map[string]bool
-	for id, p := range s.ptys {
-		if p.screenStopped.Load() {
-			if out == nil {
-				out = make(map[string]bool)
-			}
-			out[id] = true
-		}
-	}
-	return out
-}

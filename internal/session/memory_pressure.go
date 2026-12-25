@@ -60,11 +60,11 @@ func (d *Daemon) memoryPanes() (map[string]string, bool) {
 }
 
 func (d *Daemon) memorySummary() string {
-	labels, active := d.memoryPanes()
-	if !active {
+	if _, pct, ok := readMachineLoad(); ok && pct > 0 && pct < memoryNearlyFull {
 		return ""
 	}
-	if _, pct, ok := readMachineLoad(); ok && pct > 0 && pct < memoryNearlyFull {
+	labels, active := d.memoryPanes()
+	if !active {
 		return ""
 	}
 	return memoryMessage(d.readUsage(), labels)

@@ -451,21 +451,6 @@ func (d *Daemon) stopPipes(reason string) {
 	}
 }
 
-func (s *Session) loggedPanes() map[string]bool {
-	s.ptysMu.RLock()
-	defer s.ptysMu.RUnlock()
-	var out map[string]bool
-	for id, p := range s.ptys {
-		if p.logging.Load() {
-			if out == nil {
-				out = make(map[string]bool)
-			}
-			out[id] = true
-		}
-	}
-	return out
-}
-
 func (pp *panePipe) end(reason string) {
 	select {
 	case pp.stop <- reason:

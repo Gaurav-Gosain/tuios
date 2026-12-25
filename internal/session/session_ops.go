@@ -27,6 +27,10 @@ func (s *SessionState) workspaceBound() int {
 }
 
 func findWindowStateIndex(windows []WindowState, target string) (int, error) {
+	return findWindowIndex(windows, target, true)
+}
+
+func findWindowIndex(windows []WindowState, target string, allowTitle bool) (int, error) {
 	if target == "" {
 		return -1, errfmt.Errorf("empty window target")
 	}
@@ -41,14 +45,17 @@ func findWindowStateIndex(windows []WindowState, target string) (int, error) {
 		return idx, nil
 	}
 
-	for _, byName := range []func(w WindowState) bool{
+	for i, byName := range []func(w WindowState) bool{
 		func(w WindowState) bool { return w.CustomName == target },
 		func(w WindowState) bool { return w.Title == target },
 	} {
+		if i > 0 && !allowTitle {
+			return -1, errNoWindowFast
+		}
 		nameIdx, nameCount := -1, 0
-		for i := range windows {
-			if byName(windows[i]) {
-				nameIdx = i
+		for j := range windows {
+			if byName(windows[j]) {
+				nameIdx = j
 				nameCount++
 			}
 		}
@@ -78,6 +85,8 @@ func findWindowStateIndex(windows []WindowState, target string) (int, error) {
 
 	return -1, errfmt.Errorf("no window found matching %q", target)
 }
+
+var errNoWindowFast = errfmt.Errorf("window lookup needs live state")
 
 // WindowIndexTarget reports whether a window target is an all-digit position
 // into a window list of the given length, and which position. Both resolvers

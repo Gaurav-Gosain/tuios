@@ -161,15 +161,11 @@ func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector, pa *paneAuth) ma
 
 func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now int64, sel *Selector) []map[string]any {
 	seen := d.agents.seenCounts(sess.ID)
-	state := sess.GetState()
-	group := ""
-	if state.Worktree != nil {
-		group = state.Worktree.Group
-	}
-	agents := make([]map[string]any, 0, len(state.Windows))
-	held := heldTasks(state.Tasks)
-	for i := range state.Windows {
-		w := state.Windows[i]
+	windows, focusedID, group, tasks := sess.agentListSnapshot(all)
+	agents := make([]map[string]any, 0, len(windows))
+	held := heldTasks(tasks)
+	for i := range windows {
+		w := windows[i]
 		ended := false
 		if w.AgentSessionID != "" {
 			p := sess.GetPTY(w.PTYID)
@@ -219,7 +215,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"foreground":       w.ForegroundCmd,
 			"cwd":              w.Cwd,
 			"workspace":        w.Workspace,
-			"focused":          w.ID == state.FocusedWindowID,
+			"focused":          w.ID == focusedID,
 			"unread":           unread[w.ID],
 			"seen":             seen[w.ID],
 			"ready":            !ended && d.agentReady(w, agentRestStates),
@@ -270,8 +266,8 @@ func resolveMailParty(state *SessionState, target string) (id, label string, err
 	return state.Windows[idx].ID, windowLabelOf(state.Windows[idx]), nil
 }
 
-func (d *Daemon) resolveSender(cs *connState, state *SessionState, from string, anySession bool) (string, string, error) {
-	id, label, err := resolveMailParty(state, from)
+func (d *Daemon) resolveSender(cs *connState, targetSess *Session, from string, anySession bool) (string, string, error) {
+	id, label, err := targetSess.resolveMailParty(from)
 	if err == nil || !anySession {
 		return id, label, err
 	}
@@ -282,7 +278,7 @@ func (d *Daemon) resolveSender(cs *connState, state *SessionState, from string, 
 	}
 	if ref := d.callerPaneRef(cs); ref != nil {
 		if own := d.sessionHoldingWindow(ref.Window); own != nil {
-			if id, label, oerr := resolveMailParty(own.GetState(), from); oerr == nil && id != AgentInboxHuman {
+			if id, label, oerr := own.resolveMailParty(from); oerr == nil && id != AgentInboxHuman {
 				return id, label + " in " + own.Name(), nil
 			}
 		}
@@ -467,7 +463,6 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	if verr != nil {
 		return nil, verr
 	}
-	state := sess.GetState()
 
 	msg := AgentMessage{Kind: agentMsgNotice, Text: p.Text, Subject: p.Subject, ReplyTo: p.ReplyTo}
 
@@ -484,7 +479,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	case p.From != "" && tokenSender(cs) == p.From:
 		msg.FromLabel = p.From
 	case p.From != "":
-		id, label, err := d.resolveSender(cs, state, p.From, fromAnySession)
+		id, label, err := d.resolveSender(cs, sess, p.From, fromAnySession)
 		if err != nil {
 			return nil, senderNotFound(err, sess)
 		}
@@ -504,7 +499,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	}
 
 	if p.To != "" {
-		id, label, err := resolveMailParty(state, p.To)
+		id, label, err := sess.resolveMailParty(p.To)
 		if err != nil {
 			if at := d.agents.closedInboxAt(sess.ID, p.To); !at.IsZero() && !strings.Contains(err.Error(), "ambiguous") {
 				return nil, hintedVerbError(ErrVerbWindowNotFound, "Pane "+echoName(p.To)+" closed at "+at.UTC().Format(time.RFC3339)+". The message was not sent", &VerbHint{
@@ -682,7 +677,7 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 		})
 	}
 	if held.HeldFor != "" {
-		if _, _, err := resolveMailParty(sess.GetState(), held.HeldFor); err != nil {
+		if _, _, err := sess.resolveMailParty(held.HeldFor); err != nil {
 			return nil, mapResolveErr(err, sess)
 		}
 	}
@@ -721,10 +716,10 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 	}, nil
 }
 
-func (d *Daemon) readMailArchive(sess *Session, state *SessionState, to string, thread uint64, limit int) (any, *verbError) {
+func (d *Daemon) readMailArchive(sess *Session, to string, thread uint64, limit int) (any, *verbError) {
 	inbox := ""
 	if to != "" {
-		id, _, err := resolveMailParty(state, to)
+		id, _, err := sess.resolveMailParty(to)
 		if err != nil {
 			return nil, mapResolveErr(err, sess)
 		}
@@ -773,18 +768,17 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 	if verr != nil {
 		return nil, verr
 	}
-	state := sess.GetState()
 	if p.Archive {
 		if p.Unread {
 			return nil, invalidParam("unread", "the archive holds mail the ring dropped, and marks nothing, so it takes no unread")
 		}
-		return d.readMailArchive(sess, state, p.To, p.Thread, p.Limit)
+		return d.readMailArchive(sess, p.To, p.Thread, p.Limit)
 	}
 
 	q := readQuery{unreadOnly: p.Unread, notices: p.Notices, peek: p.Peek, limit: p.Limit}
 	q.thread = d.agents.resolveThread(sess.ID, p.Thread)
 	if p.To != "" {
-		id, _, err := resolveMailParty(state, p.To)
+		id, _, err := sess.resolveMailParty(p.To)
 		if err != nil {
 			return nil, mapResolveErr(err, sess)
 		}
@@ -795,10 +789,7 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 		q.peek, peekForced = true, true
 	}
 	q.markSeen = q.peek && !peekForced && d.callerReadsInbox(cs, q.inbox)
-	live := map[string]bool{AgentInboxHuman: true}
-	for i := range state.Windows {
-		live[state.Windows[i].ID] = true
-	}
+	live := sess.liveWindowIDs()
 	q.live = func(id string) bool { return live[id] }
 
 	res := d.agents.read(sess.ID, q)
@@ -1013,7 +1004,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 	case viaLink:
 		fromLabel = printableClaim(p.From, agentMsgMaxSubject)
 	case p.From != "":
-		fid, flabel, ferr := d.resolveSender(cs, state, p.From, fromAnySession)
+		fid, flabel, ferr := d.resolveSender(cs, sess, p.From, fromAnySession)
 		if ferr != nil {
 			return nil, senderNotFound(ferr, sess)
 		}

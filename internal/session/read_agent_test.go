@@ -444,3 +444,37 @@ func TestReadAgentRemembersAnOpenFile(t *testing.T) {
 	eventually(t, "the agent closes the file", 5*time.Second, func() bool { return !hasConversationOpen(pid, path) })
 	read()
 }
+
+// TestConversationFileReadCacheAndInvalidation verifies that unchanged
+// transcripts serve cached turns and appending to the file invalidates the entry.
+func TestConversationFileReadCacheAndInvalidation(t *testing.T) {
+	path := writeTranscript(t, filepath.Join(t.TempDir(), "p"), convA+".jsonl", ccRecord(t, "k1", "Q1", "A1"))
+	cf := conversationFile{path: path, harness: "claude-code", format: "claude-code-jsonl"}
+	enoughAll := func(ts []ReadAgentTurn) bool { return false }
+
+	turns1, whole1, err := cf.read(enoughAll)
+	if err != nil || !whole1 || len(turns1) != 1 || turns1[0].Answer != "A1" {
+		t.Fatalf("first read: turns=%v whole=%v err=%v", turns1, whole1, err)
+	}
+	turns2, whole2, err := cf.read(enoughAll)
+	if err != nil || !whole2 || len(turns2) != 1 || turns2[0].Answer != "A1" {
+		t.Fatalf("cached read: turns=%v whole=%v err=%v", turns2, whole2, err)
+	}
+
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(ccRecord(t, "k2", "Q2", "A2")); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	turns3, whole3, err := cf.read(enoughAll)
+	if err != nil || !whole3 || len(turns3) != 2 || turns3[1].Answer != "A2" {
+		t.Fatalf("post-append read: turns=%v whole=%v err=%v", turns3, whole3, err)
+	}
+}

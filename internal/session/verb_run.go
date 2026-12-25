@@ -28,22 +28,12 @@ func shellStarting(f ShellFacts) bool {
 }
 
 func (d *Daemon) resolveWindowPTY(sess *Session, target string) (WindowState, *PTY, *verbError) {
-	state := sess.GetState()
-	if target == "" {
-		id, err := focusedWindowID(state)
-		if err != nil {
-			return WindowState{}, nil, mapResolveErr(err, sess)
-		}
-		target = id
-	}
-	idx, err := findWindowStateIndex(state.Windows, target)
+	w, pty, resolved, err := sess.resolveWindow(target)
 	if err != nil {
 		return WindowState{}, nil, mapResolveErr(err, sess)
 	}
-	w := state.Windows[idx]
-	pty := sess.GetPTY(w.PTYID)
 	if pty == nil {
-		return WindowState{}, nil, mapResolveErr(errfmt.Errorf("PTY for window %q is gone", target), sess)
+		return WindowState{}, nil, mapResolveErr(errfmt.Errorf("PTY for window %q is gone", resolved), sess)
 	}
 	return w, pty, nil
 }

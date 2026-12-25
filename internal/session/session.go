@@ -2665,131 +2665,173 @@ func (s *Session) fillLiveFacts(state *SessionState) {
 	if state == nil {
 		return
 	}
-	live := s.livePaneFacts()
-	state.IconNames = nil
-	for i := range state.Windows {
-		fact := live[state.Windows[i].PTYID]
-		if fact.title != "" {
-			state.Windows[i].Title = ClampDisplayText(fact.title)
-		}
-		if fact.iconName != "" {
-			if state.IconNames == nil {
-				state.IconNames = make(map[string]string)
-			}
-			state.IconNames[state.Windows[i].ID] = fact.iconName
-		}
-	}
-
 	cwds := s.liveCwds()
+	state.IconNames = nil
+	s.ptysMu.RLock()
 	for i := range state.Windows {
 		w := &state.Windows[i]
-		place := live[w.PTYID].place
-		w.CwdHost = place.elsewhere
-		w.Branch = place.branch
-		dnd := live[w.PTYID].dnd
-		w.DnDAccepts, w.DnDOffers, w.DnDID, w.DnDOwner = dnd.accepts, dnd.offers, dnd.id, dnd.owner
-		switch {
-		case place.cwd != "":
-			w.Cwd = place.cwd
-		case cwds[w.PTYID] != "":
-			w.Cwd = cwds[w.PTYID]
-		case w.Cwd == "" && place.seed != "":
-			w.Cwd = place.seed
-		}
+		s.fillWindowLiveFactsLocked(w, s.ptys[w.PTYID], cwds[w.PTYID], &state.IconNames)
 	}
+	s.ptysMu.RUnlock()
+}
 
-	for i := range state.Windows {
-		state.Windows[i].HostLink, state.Windows[i].HostLinkUntil, state.Windows[i].HostEnded = "", 0, ""
-		state.Windows[i].HostKeysLost = 0
+//go:noinline
+func (s *Session) fillWindowLiveFactsLocked(w *WindowState, pty *PTY, cwd string, iconNames *map[string]string) {
+	w.HostLink, w.HostLinkUntil, w.HostEnded = "", 0, ""
+	w.HostKeysLost = 0
+	w.ScreenStopped = false
+	w.Recording = false
+	w.Logging = false
+	w.CwdHost = ""
+	w.Branch = ""
+	w.DnDAccepts, w.DnDOffers, w.DnDID, w.DnDOwner = false, false, 0, 0
+	if pty == nil {
+		if cwd != "" {
+			w.Cwd = cwd
+		}
+		return
 	}
-	for id, link := range s.liveHostLinks() {
-		for i := range state.Windows {
-			if state.Windows[i].PTYID == id {
-				state.Windows[i].HostLink = link.state
-				state.Windows[i].HostLinkUntil = link.until
-				state.Windows[i].HostEnded = link.ended
-				state.Windows[i].HostKeysLost = link.keysLost
+	if title := pty.Title(); title != "" {
+		w.Title = ClampDisplayText(title)
+	}
+	if iconNames != nil {
+		if iconName := pty.IconName(); iconName != "" {
+			if *iconNames == nil {
+				*iconNames = make(map[string]string)
 			}
+			(*iconNames)[w.ID] = iconName
 		}
 	}
-	stopped := s.stoppedScreens()
-	recorded := s.recordedPanes()
-	logged := s.loggedPanes()
-	for i := range state.Windows {
-		state.Windows[i].ScreenStopped = stopped[state.Windows[i].PTYID]
-		state.Windows[i].Recording = recorded[state.Windows[i].PTYID]
-		state.Windows[i].Logging = logged[state.Windows[i].PTYID]
-	}
-}
-
-type hostLinkFact struct {
-	state    string
-	until    int64
-	ended    string
-	keysLost int
-}
-
-func (s *Session) liveHostLinks() map[string]hostLinkFact {
-	s.ptysMu.RLock()
-	defer s.ptysMu.RUnlock()
-	var out map[string]hostLinkFact
-	for id, pty := range s.ptys {
-		rp, ok := pty.pty.(*remotePane)
-		if !ok {
-			continue
-		}
+	dnd := pty.dnd.fact()
+	w.DnDAccepts, w.DnDOffers, w.DnDID, w.DnDOwner = dnd.accepts, dnd.offers, dnd.id, dnd.owner
+	if rp, remote := pty.pty.(*remotePane); remote {
 		state, until := rp.linkState()
 		lost := rp.lostKeys()
-		if state == "" && lost == 0 {
+		if state != "" || lost != 0 {
+			w.HostLink = state
+			if !until.IsZero() {
+				w.HostLinkUntil = until.Unix()
+			}
+			w.HostEnded = rp.endedWhy()
+			w.HostKeysLost = lost
+		}
+		if cwd != "" {
+			w.Cwd = cwd
+		}
+	} else {
+		announced := pty.place.announcedCwd()
+		w.CwdHost = pty.place.Elsewhere()
+		w.Branch = pty.place.Branch()
+		switch {
+		case announced != "":
+			w.Cwd = announced
+		case cwd != "":
+			w.Cwd = cwd
+		case w.Cwd == "" && pty.place.Cwd() != "":
+			w.Cwd = pty.place.Cwd()
+		}
+	}
+	w.ScreenStopped = pty.screenStopped.Load()
+	w.Recording = pty.recording.Load()
+	w.Logging = pty.logging.Load()
+}
+
+func (s *Session) resolveWindow(target string) (WindowState, *PTY, string, error) {
+	s.stateMu.RLock()
+	resolved := target
+	if resolved == "" {
+		id, err := focusedWindowID(s.state)
+		if err != nil {
+			s.stateMu.RUnlock()
+			return WindowState{}, nil, "", err
+		}
+		resolved = id
+	}
+	if idx, err := findWindowIndex(s.state.Windows, resolved, false); err == nil {
+		w := s.state.Windows[idx]
+		if len(s.paneWaits) > 0 {
+			s.showPaneWaitLocked(&w)
+		}
+		s.stateMu.RUnlock()
+		pty := s.GetPTY(w.PTYID)
+		s.fillWindowLiveFactsLocked(&w, pty, s.liveCwds()[w.PTYID], nil)
+		return w, pty, resolved, nil
+	}
+	s.stateMu.RUnlock()
+
+	state := s.GetState()
+	idx, err := findWindowStateIndex(state.Windows, resolved)
+	if err != nil {
+		return WindowState{}, nil, resolved, err
+	}
+	w := state.Windows[idx]
+	return w, s.GetPTY(w.PTYID), resolved, nil
+}
+
+func (s *Session) resolveMailParty(target string) (id, label string, err error) {
+	if target == AgentInboxHuman {
+		return AgentInboxHuman, AgentInboxHuman, nil
+	}
+	s.stateMu.RLock()
+	if idx, ferr := findWindowIndex(s.state.Windows, target, false); ferr == nil {
+		w := &s.state.Windows[idx]
+		id, custom, title, ptyID := w.ID, w.CustomName, w.Title, w.PTYID
+		s.stateMu.RUnlock()
+		if custom != "" {
+			return id, custom, nil
+		}
+		if pty := s.GetPTY(ptyID); pty != nil {
+			if t := pty.Title(); t != "" {
+				title = ClampDisplayText(t)
+			}
+		}
+		return id, title, nil
+	}
+	s.stateMu.RUnlock()
+	return resolveMailParty(s.GetState(), target)
+}
+
+func (s *Session) liveWindowIDs() map[string]bool {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	live := make(map[string]bool, len(s.state.Windows)+1)
+	live[AgentInboxHuman] = true
+	for i := range s.state.Windows {
+		live[s.state.Windows[i].ID] = true
+	}
+	return live
+}
+
+func (s *Session) agentListSnapshot(all bool) (windows []WindowState, focusedID, group string, tasks []TaskState) {
+	s.stateMu.RLock()
+	focusedID = s.state.FocusedWindowID
+	if s.state.Worktree != nil {
+		group = s.state.Worktree.Group
+	}
+	if len(s.state.Tasks) > 0 {
+		tasks = slices.Clone(s.state.Tasks)
+	}
+	windows = make([]WindowState, 0, len(s.state.Windows))
+	for i := range s.state.Windows {
+		w := s.state.Windows[i]
+		if !all && !isAgentWindow(w) && w.AgentSessionID == "" {
 			continue
 		}
-		if out == nil {
-			out = make(map[string]hostLinkFact)
+		if len(s.paneWaits) > 0 {
+			s.showPaneWaitLocked(&w)
 		}
-		fact := hostLinkFact{state: state, ended: rp.endedWhy(), keysLost: lost}
-		if !until.IsZero() {
-			fact.until = until.Unix()
-		}
-		out[id] = fact
+		windows = append(windows, w)
 	}
-	return out
-}
+	s.stateMu.RUnlock()
 
-type placeFact struct {
-	cwd       string
-	elsewhere string
-	seed      string
-	branch    string
-}
-
-type paneFact struct {
-	title    string
-	iconName string
-	place    placeFact
-	dnd      dndRegistrationFact
-}
-
-func (s *Session) livePaneFacts() map[string]paneFact {
+	cwds := s.liveCwds()
 	s.ptysMu.RLock()
-	defer s.ptysMu.RUnlock()
-	out := make(map[string]paneFact, len(s.ptys))
-	for id, pty := range s.ptys {
-		var fact paneFact
-		fact.title = pty.Title()
-		fact.iconName = pty.IconName()
-		fact.dnd = pty.dnd.fact()
-		if _, remote := pty.pty.(*remotePane); !remote {
-			fact.place = placeFact{cwd: pty.place.announcedCwd(), elsewhere: pty.place.Elsewhere()}
-			if fact.place.cwd == "" {
-				fact.place.seed = pty.place.Cwd()
-			}
-			fact.place.branch = pty.place.Branch()
-		}
-		if fact.title != "" || fact.iconName != "" || fact.place != (placeFact{}) || fact.dnd.accepts || fact.dnd.offers {
-			out[id] = fact
-		}
+	for i := range windows {
+		w := &windows[i]
+		s.fillWindowLiveFactsLocked(w, s.ptys[w.PTYID], cwds[w.PTYID], nil)
 	}
-	return out
+	s.ptysMu.RUnlock()
+	return windows, focusedID, group, tasks
 }
 
 func (s *Session) forgetCwdCache() {
