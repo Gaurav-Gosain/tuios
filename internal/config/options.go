@@ -369,6 +369,7 @@ func OptionFlags() []Option {
 
 // OptionPaths returns every path, sorted, for a did-you-mean hint on a typo.
 func OptionPaths() []string {
+	optionIndex()
 	specs := optionSpecsLoaded()
 	paths := make([]string, 0, len(specs))
 	for _, opt := range specs {

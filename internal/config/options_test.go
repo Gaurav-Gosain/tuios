@@ -117,8 +117,9 @@ func TestOptionRegistryCoversEveryScalarField(t *testing.T) {
 		}
 	}
 	gotFlags := OptionFlags()
-	if len(gotFlags) != len(wantFlags) {
-		t.Errorf("OptionFlags returned %d entries, want %d", len(gotFlags), len(wantFlags))
+	slices.SortFunc(wantFlags, func(a, b Option) int { return strings.Compare(a.Flag, b.Flag) })
+	if !reflect.DeepEqual(gotFlags, wantFlags) {
+		t.Errorf("OptionFlags returned %v, want %v", gotFlags, wantFlags)
 	}
 	if len(optionEnvList) != len(wantEnvs) {
 		t.Errorf("optionEnvList has %d entries, want %d", len(optionEnvList), len(wantEnvs))
