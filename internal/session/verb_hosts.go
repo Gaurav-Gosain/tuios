@@ -67,17 +67,18 @@ type remoteSessionRow struct {
 }
 
 type remoteAgentPane struct {
-	ID        string           `json:"id"`
-	Title     string           `json:"title,omitempty"`
-	State     string           `json:"state"`
-	StateAt   int64            `json:"state_at,omitempty"`
-	Harness   string           `json:"harness,omitempty"`
-	Message   string           `json:"message,omitempty"`
-	Kind      string           `json:"kind,omitempty"`
-	Meta      []AgentMetaToken `json:"meta,omitempty"`
-	Subagents int              `json:"subagents,omitempty"`
-	Settled   bool             `json:"settled,omitempty"`
-	WaitsOn   string           `json:"waits_on,omitempty"`
+	ID            string           `json:"id"`
+	Title         string           `json:"title,omitempty"`
+	State         string           `json:"state"`
+	StateAt       int64            `json:"state_at,omitempty"`
+	CompletionSeq uint64           `json:"completion_seq,omitempty"`
+	Harness       string           `json:"harness,omitempty"`
+	Message       string           `json:"message,omitempty"`
+	Kind          string           `json:"kind,omitempty"`
+	Meta          []AgentMetaToken `json:"meta,omitempty"`
+	Subagents     int              `json:"subagents,omitempty"`
+	Settled       bool             `json:"settled,omitempty"`
+	WaitsOn       string           `json:"waits_on,omitempty"`
 }
 
 const (
@@ -118,7 +119,7 @@ func agentPanes(windows []WindowSummary) []remoteAgentPane {
 			break
 		}
 		p := remoteAgentPane{ID: w.ID, Title: clip(w.Title), State: clip(w.AgentState), StateAt: w.AgentStateAt,
-			Harness: clip(w.AgentHarness), Message: clip(w.AgentMessage), Kind: clip(w.AgentKind), Subagents: max(w.Subagents, 0),
+			CompletionSeq: w.CompletionSeq, Harness: clip(w.AgentHarness), Message: clip(w.AgentMessage), Kind: clip(w.AgentKind), Subagents: max(w.Subagents, 0),
 			Settled: w.AgentSettled, WaitsOn: clip(w.AgentWaitsOn)}
 		for _, t := range w.AgentMeta {
 			if len(p.Meta) == remoteAgentMetaMax {
@@ -608,7 +609,13 @@ func federationErrorText(err error) (string, string) {
 
 func localSessionRows(infos []SessionInfo) []remoteSessionRow {
 	out := make([]remoteSessionRow, 0, len(infos))
+	left := remoteAgentHostMax
 	for _, s := range infos {
+		agents := agentPanes(s.Windows)
+		if len(agents) > left {
+			agents = agents[:left]
+		}
+		left -= len(agents)
 		out = append(out, remoteSessionRow{
 			Name:         s.Name,
 			DisplayName:  s.DisplayName,
@@ -622,6 +629,7 @@ func localSessionRows(infos []SessionInfo) []remoteSessionRow {
 			LastActive:   s.LastActive,
 			Created:      s.Created,
 			AgentState:   rollUpAgentState(s.Windows),
+			Agents:       agents,
 			Dir:          s.Dir,
 			Branch:       s.Branch,
 			AgentTitle:   SessionAgentTitle(s.Windows),

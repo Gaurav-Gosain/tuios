@@ -102,18 +102,19 @@ type FederationSession struct {
 // FederationAgent is one agent pane of a session on another machine, as the
 // daemon passed it on.
 type FederationAgent struct {
-	ID        string                  `json:"id"`
-	Title     string                  `json:"title"`
-	State     string                  `json:"state"`
-	StateAt   int64                   `json:"state_at"`
-	Harness   string                  `json:"harness"`
-	Message   string                  `json:"message"`
-	Kind      string                  `json:"kind"`
-	Meta      []sessiontree.MetaToken `json:"meta"`
-	Subagents int                     `json:"subagents"`
-	Settled   bool                    `json:"settled"`
-	Quiet     bool                    `json:"quiet"`
-	WaitsOn   string                  `json:"waits_on"`
+	ID            string                  `json:"id"`
+	Title         string                  `json:"title"`
+	State         string                  `json:"state"`
+	StateAt       int64                   `json:"state_at"`
+	CompletionSeq uint64                  `json:"completion_seq"`
+	Harness       string                  `json:"harness"`
+	Message       string                  `json:"message"`
+	Kind          string                  `json:"kind"`
+	Meta          []sessiontree.MetaToken `json:"meta"`
+	Subagents     int                     `json:"subagents"`
+	Settled       bool                    `json:"settled"`
+	Quiet         bool                    `json:"quiet"`
+	WaitsOn       string                  `json:"waits_on"`
 }
 
 // FederationHostsMsg carries a fresh snapshot back to the Update goroutine.
@@ -311,6 +312,7 @@ func (m *OS) hostGroupNodes() []sessiontree.Node {
 		if h.Name == m.attachedMachine() {
 			continue
 		}
+		hostState, hostSeen := m.hostWorstAgentState(h.Sessions)
 		out = append(out, sessiontree.Node{
 			Kind:        sessiontree.KindHost,
 			ID:          hostNodeID(h.Name),
@@ -321,11 +323,13 @@ func (m *OS) hostGroupNodes() []sessiontree.Node {
 			HostLastOK:  h.LastOK,
 			HostQueued:  h.Queued,
 			WindowCount: len(h.Sessions),
-			AgentState:  hostWorstAgentState(h.Sessions),
+			AgentState:  hostState,
+			DoneSeen:    hostSeen,
 		})
 		sessions := orderByKey(h.Sessions, func(s FederationSession) string { return s.Name },
 			m.sidebarSessionOrderFor(h.Name))
 		for _, s := range sessions {
+			state, seen, subagents := m.remoteSessionRollUp(s)
 			out = append(out, sessiontree.Node{
 				Kind:        sessiontree.KindSession,
 				ID:          hostNodeID(h.Name) + ":" + s.Name,
@@ -334,7 +338,9 @@ func (m *OS) hostGroupNodes() []sessiontree.Node {
 				Host:        h.Name,
 				WindowCount: s.WindowCount,
 				Attached:    s.Attached,
-				AgentState:  s.AgentState,
+				AgentState:  state,
+				DoneSeen:    seen,
+				Subagents:   subagents,
 			})
 		}
 	}
@@ -381,14 +387,42 @@ func (m *OS) hostAttention(host string) (blocked int, worst string) {
 	return blocked, worst
 }
 
-func hostWorstAgentState(sessions []FederationSession) string {
-	best, state := 0, ""
-	for _, s := range sessions {
-		if r := sessiontree.AgentRank(s.AgentState, false); r > best {
-			best, state = r, s.AgentState
+func (m *OS) remoteAgentState(a FederationAgent) (string, bool) {
+	if a.ID == "" {
+		return a.State, false
+	}
+	if m.agentFinishedUnread(a.ID, a.State, a.CompletionSeq) {
+		return "done", false
+	}
+	return a.State, m.agentSeen(a.ID)
+}
+
+func (m *OS) remoteSessionRollUp(s FederationSession) (string, bool, int) {
+	if len(s.Agents) == 0 {
+		return s.AgentState, false, 0
+	}
+	bestRank, state, seen, subagents := 0, "", false, 0
+	for _, a := range s.Agents {
+		st, ds := m.remoteAgentState(a)
+		if r := sessiontree.AgentRank(st, ds); r > bestRank {
+			bestRank, state, seen, subagents = r, st, ds, a.Subagents
 		}
 	}
-	return state
+	if sidebarAttention(s.AgentState) && sessiontree.AgentRank(s.AgentState, false) > bestRank {
+		return s.AgentState, false, 0
+	}
+	return state, seen, subagents
+}
+
+func (m *OS) hostWorstAgentState(sessions []FederationSession) (string, bool) {
+	best, state, seen := 0, "", false
+	for _, s := range sessions {
+		st, ds, _ := m.remoteSessionRollUp(s)
+		if r := sessiontree.AgentRank(st, ds); r > best {
+			best, state, seen = r, st, ds
+		}
+	}
+	return state, seen
 }
 
 func hostNodeID(host string) string { return "\x00host/" + host }
@@ -450,6 +484,7 @@ func isGlobalSessionRow(n sessiontree.Node) bool {
 }
 
 func (m *OS) globalGroupHeader(rows []sessiontree.Node) sessiontree.Node {
+	state, seen := worstNodeAgentState(rows)
 	return sessiontree.Node{
 		Kind:        sessiontree.KindHost,
 		Global:      true,
@@ -458,18 +493,19 @@ func (m *OS) globalGroupHeader(rows []sessiontree.Node) sessiontree.Node {
 		Host:        GlobalSessionName,
 		HostStatus:  string(federation.StatusUp),
 		WindowCount: len(rows),
-		AgentState:  worstNodeAgentState(rows),
+		AgentState:  state,
+		DoneSeen:    seen,
 	}
 }
 
-func worstNodeAgentState(rows []sessiontree.Node) string {
-	best, state := 0, ""
+func worstNodeAgentState(rows []sessiontree.Node) (string, bool) {
+	best, state, seen := 0, "", false
 	for _, n := range rows {
 		if r := sessiontree.AgentRank(n.AgentState, n.DoneSeen); r > best {
-			best, state = r, n.AgentState
+			best, state, seen = r, n.AgentState, n.DoneSeen
 		}
 	}
-	return state
+	return state, seen
 }
 
 func (m *OS) sidebarMachineRows(here, remote []sessiontree.Node) []sessiontree.Node {

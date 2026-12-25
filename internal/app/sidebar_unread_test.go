@@ -119,3 +119,75 @@ func TestATurnBetweenTwoSyncsInFrontOfTheUserStaysSeen(t *testing.T) {
 		t.Fatalf("seen seq = %d, want 1", got)
 	}
 }
+
+// TestUnattachedDonePaneBecomesUnreadOnHigherCompletionSeq verifies that a
+// pane seen at one CompletionSeq becomes unread again when another turn
+// finishes while the pane is not attached (no noteAgentState ran).
+//
+// Negative control: omitting "done" from agentFinishedUnread leaves seq=3
+// reported as seen.
+func TestUnattachedDonePaneBecomesUnreadOnHigherCompletionSeq(t *testing.T) {
+	m := alertOS(t, zeroSettle())
+	m.markAgentSeen("w-far")
+	m.markAgentSeenSeq("w-far", 2)
+
+	if state, seen := m.railAgentState("w-far", "done", 2); state != "done" || !seen {
+		t.Fatalf("at seen seq 2: got (%q, seen=%v), want (done, true)", state, seen)
+	}
+	if state, seen := m.railAgentState("w-far", "done", 3); state != "done" || seen {
+		t.Fatalf("at newer seq 3: got (%q, seen=%v), want (done, false)", state, seen)
+	}
+}
+
+// TestAdoptClientMarksFocusedRemoteAgentSeen verifies that switching onto a
+// session on another machine marks its focused finished pane seen once
+// markSwitchSeen runs at the end of Update, matching local SwitchToSession.
+//
+// Negative control: removing switchSeenPending = true from adoptClient leaves
+// the single-pane remote session unseen after switching to it.
+func TestAdoptClientMarksFocusedRemoteAgentSeen(t *testing.T) {
+	m := sidebarTestOS(t, 120, 40, "left")
+	m.SessionName = "home"
+	closeWindowsAtEnd(t, m)
+
+	remoteState := &session.SessionState{
+		Name:             "dev",
+		CurrentWorkspace: 1,
+		FocusedWindowID:  "w-remote-1",
+		Windows: []session.WindowState{
+			{
+				ID:            "w-remote-1",
+				CustomName:    "dev",
+				Workspace:     1,
+				Width:         80,
+				Height:        24,
+				AgentState:    session.AgentStateDone,
+				CompletionSeq: 14,
+			},
+			{
+				ID:            "w-remote-2",
+				CustomName:    "other",
+				Workspace:     1,
+				Width:         80,
+				Height:        24,
+				AgentState:    session.AgentStateDone,
+				CompletionSeq: 5,
+			},
+		},
+	}
+
+	m.adoptClient(session.NewTUIClient(), remoteState, "build")
+	if !m.switchSeenPending {
+		t.Fatal("adoptClient did not arm switchSeenPending")
+	}
+	m.markSwitchSeen()
+
+	if !m.agentSeen("w-remote-1") || m.SidebarAgentSeenSeq["w-remote-1"] != 14 {
+		t.Fatalf("focused remote pane not marked seen: seen=%v seq=%d",
+			m.agentSeen("w-remote-1"), m.SidebarAgentSeenSeq["w-remote-1"])
+	}
+	if m.agentSeen("w-remote-2") || m.SidebarAgentSeenSeq["w-remote-2"] != 0 {
+		t.Fatalf("unfocused remote pane was marked seen: seen=%v seq=%d",
+			m.agentSeen("w-remote-2"), m.SidebarAgentSeenSeq["w-remote-2"])
+	}
+}

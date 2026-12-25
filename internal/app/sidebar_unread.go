@@ -158,7 +158,7 @@ func (m *OS) markAgentSeenSeq(windowID string, seq uint64) {
 }
 
 func (m *OS) agentFinishedUnread(windowID, state string, seq uint64) bool {
-	if seq == 0 || (state != "idle" && state != "unknown") {
+	if seq == 0 || (state != "idle" && state != "unknown" && state != "done") {
 		return false
 	}
 	return seq > m.SidebarAgentSeenSeq[windowID]
