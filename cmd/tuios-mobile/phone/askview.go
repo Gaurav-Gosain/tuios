@@ -30,6 +30,8 @@ type asked struct {
 	all          *ui.Signal[bool]
 	holds        int
 	queue        *AskQueue
+	read         *askRead
+	sizes        *askSizes
 	// pane is set for a question over the terminals. Its pane can lose its
 	// connection before the machine does.
 	pane bool
@@ -54,17 +56,20 @@ func (q *asked) hold() int {
 	q.a.after(askSettle, func() {
 		if mine == q.holds {
 			q.armed.Set(true)
+			q.glance()
 		}
 	})
 	return mine
 }
 
 func (a *App) asked(row func() rowNow) *asked {
-	q := &asked{a: a, armed: ui.NewSignal(false), fresh: ui.NewSignal(false), all: ui.NewSignal(false)}
+	q := &asked{a: a, armed: ui.NewSignal(false), fresh: ui.NewSignal(false), all: ui.NewSignal(false), read: newAskRead()}
+	q.follows()
 	q.row = ui.NewMemoFunc(row, func(x, y rowNow) bool { return reflect.DeepEqual(x, y) }).Get
 	a.after(askSettle, func() {
 		if q.holds == 0 {
 			q.armed.Set(true)
+			q.glance()
 		}
 	})
 	ui.Watch(func() string {
@@ -122,8 +127,11 @@ func (q *asked) reads() {
 }
 
 func (q *asked) whole(r Row, v *askView) bool {
-	if !q.worker || !appui.Answerable(r.Item) {
+	if !appui.Answerable(r.Item) {
 		return true
+	}
+	if _, cmd := Decision(r.Item); !q.worker {
+		return v.held != nil || !strings.HasSuffix(cmd, "…")
 	}
 	return v.held != nil && v.held.RequestID == r.Item.RequestID && strings.TrimSpace(v.held.Target) != ""
 }
@@ -138,6 +146,7 @@ type answers struct {
 	mode  int
 	faces []askFace
 	stack bool
+	part  bool
 	more  bool
 	scope string
 }
@@ -172,7 +181,7 @@ func (q *asked) answers(width func() float32) answers {
 	case len(btns) == 0:
 		return out
 	}
-	out.mode = answerButtons
+	out.mode, out.part = answerButtons, q.partly(r.Row)
 	need := func() float32 {
 		w := float32(-10)
 		for _, b := range out.faces {
@@ -218,6 +227,10 @@ func (q *asked) press(id, mark string) {
 	}
 	v := a.askOf(r.Row)
 	if v.mark() != mark || v.flying != "" || v.done != "" || v.cool || !q.whole(r.Row, v) {
+		return
+	}
+	if allows(r.Row, id) && q.read.sees.Peek() != sightWhole {
+		q.read.more()
 		return
 	}
 	if m := a.machineOf(r.Machine); q.worker && (!m.State.Fresh() || m.State.Err != "") {
@@ -274,7 +287,7 @@ func (q *asked) faces(p answers, r Row, width func() float32) {
 	if p.faces[0].n != "" {
 		column(s.Gap(10)).Children(func() {
 			for _, b := range p.faces {
-				q.button(b, p.mark)
+				q.button(b, p, r)
 			}
 		})
 		return
@@ -288,7 +301,7 @@ func (q *asked) faces(p answers, r Row, width func() float32) {
 				}).Style(s.Size(s.Px(52)), s.Radius(controlRadius), s.Background(tone.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("ellipsis", 21, tone.Text2) })
 			}
 			for _, b := range slices.Backward(faces) {
-				q.button(b, p.mark).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Basis(func() s.Length { return s.Px(min(a.room(r, b.id, b.label), max(width(), touch))) }))
+				q.button(b, p, r).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Basis(func() s.Length { return s.Px(min(a.room(r, b.id, b.label), max(width(), touch))) }))
 			}
 		})
 	}
@@ -297,15 +310,17 @@ func (q *asked) faces(p answers, r Row, width func() float32) {
 		return
 	}
 	column(s.Gap(10)).Children(func() {
-		q.button(p.faces[0], p.mark)
+		q.button(p.faces[0], p, r)
 		if len(p.faces) > 1 || p.more {
 			side(p.faces[1:])
 		}
 	})
 }
 
-func (q *asked) button(b askFace, mark string) ui.Element {
-	a := q.a
+func (q *asked) button(b askFace, p answers, r Row) ui.Element {
+	a, mark := q.a, p.mark
+	gated := allows(r, b.id)
+	part := gated && p.part
 	view := func() *askView {
 		a.on()
 		return a.askOf(q.row().Row)
@@ -314,6 +329,8 @@ func (q *asked) button(b askFace, mark string) ui.Element {
 		switch v := view(); {
 		case v.flying == b.id:
 			return "Sending"
+		case part && b.n == "" && b.id != "always":
+			return readMore
 		case a.risk == mark+"\x00"+b.id:
 			return pressAgain
 		}
@@ -324,7 +341,17 @@ func (q *asked) button(b askFace, mark string) ui.Element {
 	if b.n != "" {
 		el = option(b.n, label, press)
 	} else {
-		el = button(label, b.kind.look(), press)
+		k := b.kind.look()
+		if part {
+			k = lookPlain
+		}
+		el = button(label, k, press)
+	}
+	if part && (b.n != "" || b.id == "always") {
+		el.Style(s.Opacity(0.5))
+	}
+	if gated && (b.id != "always" || !q.read.allow.Valid()) {
+		q.read.allow = el
 	}
 	return el.Disabled(func() bool {
 		v := view()
@@ -381,7 +408,7 @@ type askSeen struct {
 	mail    itemMail
 }
 
-func (q *asked) detail() {
+func (q *asked) detail(gap float32) {
 	a := q.a
 	seen := ui.NewMemoFunc(func() *askSeen {
 		a.on()
@@ -389,7 +416,11 @@ func (q *asked) detail() {
 		v := a.askOf(r.Row)
 		return &askSeen{row: r.Row, loaded: v.loaded, reading: v.busy && !v.loaded, prompt: v.prompt, held: v.held, mail: v.mail}
 	}, func(x, y *askSeen) bool { return reflect.DeepEqual(x, y) })
-	ui.DynamicOn(seen.Get, func(d *askSeen) { q.text(d) })
+	ui.DynamicOn(seen.Get, func(d *askSeen) {
+		el := column(s.Gap(gap))
+		el.Children(func() { q.text(d) })
+		q.read.must(el)
+	})
 }
 
 func (q *asked) text(d *askSeen) {
@@ -429,9 +460,6 @@ func (q *asked) text(d *askSeen) {
 	if place := placeLine(r); place != "" && !isHeldEdit(it) && place != "In "+placeOf(r)+"." {
 		txt(place, font.Line, tone.Text2)
 	}
-	if risky(it) && !q.small {
-		riskBox(riskWords(it, d.held))
-	}
 	if d.reading {
 		slow := ui.NewSignal(false)
 		a.after(askSlow, func() { slow.Set(true) })
@@ -444,8 +472,8 @@ func (q *asked) text(d *askSeen) {
 	}
 }
 
-func riskBox(lines []string) {
-	column(s.Padding(12, 16), s.Gap(6), s.Radius(controlRadius), s.Background(tone.Err.Alpha(0.12))).Children(func() {
+func riskBox(lines []string) ui.Element {
+	return column(s.Padding(12, 16), s.Gap(6), s.Radius(controlRadius), s.Background(tone.Err.Alpha(0.12))).Children(func() {
 		for i, words := range lines {
 			row(s.Gap(10), s.Align(s.Start)).Children(func() {
 				ui.Box().Style(s.Size(s.Px(20)), s.NoShrink(true), s.MarginTop(1)).Children(func() {
@@ -472,7 +500,7 @@ func (q *asked) risks() {
 	}
 	ui.DynamicOn(lines, func(text string) {
 		if text != "" {
-			riskBox(strings.Split(text, "\n"))
+			q.read.must(riskBox(strings.Split(text, "\n")))
 		}
 	})
 }

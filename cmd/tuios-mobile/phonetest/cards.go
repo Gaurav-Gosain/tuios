@@ -1,0 +1,232 @@
+package phonetest
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/risk"
+)
+
+// Card is one question about a command, over the panes of a screen.
+type Card struct {
+	Name, Command string
+	Risk          []string
+	W, H          float32
+	Insets        ui.Insets
+	Text          float32
+	// Panes is how many panes the session has, and Beside says that the person
+	// works in another pane than the one that asks.
+	Panes  int
+	Beside bool
+}
+
+func (c Card) String() string {
+	at := "chosen"
+	if c.Beside {
+		at = "beside"
+	}
+	return fmt.Sprintf("%s-%vx%v-%dpanes-%s-%v", c.Name, c.W, c.H, c.Panes, at, c.Text)
+}
+
+const cardAsks = "auth-refresh"
+
+var riskLines = map[string]string{
+	risk.RuleRecursiveDelete: "This deletes a tree of files without asking.",
+	risk.RuleInfrastructure:  "This changes deployed infrastructure or publishes a package.",
+}
+
+func longCommand() string {
+	var steps []string
+	for i := range 40 {
+		steps = append(steps, fmt.Sprintf("echo step %02d", i+1))
+	}
+	return strings.Join(steps, "\n")
+}
+
+// Cards are a plain, a long and a risky command in each size of tile, on
+// tablets in both directions and on a phone.
+func Cards(texts ...float32) []Card {
+	risks := []string{risk.RuleRecursiveDelete, risk.RuleInfrastructure}
+	asks := []Card{
+		{Name: "plain", Command: "go test ./internal/auth/..."},
+		{Name: "long", Command: longCommand()},
+		{Name: "risky", Command: "rm -rf .terraform && terraform apply -auto-approve", Risk: risks},
+		{Name: "risky-long", Command: "rm -rf build\n" + longCommand(), Risk: risks},
+	}
+	tablet, phone := ui.Insets{Top: 32, Bottom: 20}, ui.Insets{Top: 59, Bottom: 34}
+	screens := []Card{
+		{W: 1376, H: 1032, Insets: tablet}, {W: 1032, H: 1376, Insets: tablet},
+		{W: 1280, H: 800, Insets: tablet}, {W: 800, H: 1280, Insets: tablet},
+		{W: 393, H: 852, Insets: phone}, {W: 852, H: 393, Insets: ui.Insets{Left: 59, Right: 59, Bottom: 21}},
+	}
+	var out []Card
+	for _, at := range screens {
+		for _, n := range []int{1, 2, 3, 4, 6, 8} {
+			if n > 2 && min(at.W, at.H) < 600 {
+				continue
+			}
+			for _, beside := range []bool{false, true} {
+				if beside && n == 1 {
+					continue
+				}
+				for _, text := range texts {
+					for _, c := range asks {
+						c.W, c.H, c.Insets, c.Text, c.Panes, c.Beside = at.W, at.H, at.Insets, text, n, beside
+						out = append(out, c)
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+func grid(panes []string, row bool) *phone.Tree {
+	if len(panes) == 1 {
+		return &phone.Tree{Pane: panes[0]}
+	}
+	half := (len(panes) + 1) / 2
+	return &phone.Tree{Row: row, Ratio: float64(half) / float64(len(panes)), A: grid(panes[:half], !row), B: grid(panes[half:], !row)}
+}
+
+// Open shows c. The caller closes the tester.
+func (c Card) Open(dark bool) *ui.Tester {
+	b := New()
+	st := &b.Machines[0].State
+	st.Agents, st.Items = st.Agents[:1], st.Items[:1]
+	it := &st.Items[0]
+	it.Summary, it.Risk, it.AlwaysScope, it.Options = "approve Bash: "+c.Command, c.Risk, nil, []string{"once", "deny"}
+	if first, _, cut := strings.Cut(c.Command, "\n"); cut {
+		it.Summary = "approve Bash: " + first + "\xe2\x80\xa6"
+	}
+	b.Approvals = map[string]dc.Approval{it.RequestID: {RequestID: it.RequestID, Target: c.Command}}
+	b.Panes = []dc.WindowRow{{ID: "w1", DisplayName: cardAsks}}
+	ids := []string{"w1"}
+	for i := 2; i <= c.Panes; i++ {
+		id := "w" + fmt.Sprint(i)
+		ids = append(ids, id)
+		b.Panes = append(b.Panes, dc.WindowRow{ID: id, DisplayName: "shell-" + fmt.Sprint(i)})
+	}
+	st.Inbox = appui.BuildInbox(st.Agents, st.Items)
+	b.Tree = grid(ids, c.W > c.H)
+	a := phone.New(b, phone.Hooks{}, phone.Settings{Notifications: true, FitPanes: true, NotifyAsked: true})
+	a.Now = func() time.Time { return Now }
+	at := phone.Route{Machine: "devbox", Session: "web", Window: "w1", Title: cardAsks}
+	if c.Beside {
+		at.Window, at.Title = "w2", "shell-2"
+	}
+	a.SetTab(phone.TabTerminal)
+	a.Open(at, false)
+	tt := ui.NewTesterWith(a.View, c.W, c.H, ui.TesterOptions{Dark: dark})
+	tt.SetScale(2)
+	tt.SetSystemMenus(false)
+	tt.SetInsets(c.Insets.Top, c.Insets.Right, c.Insets.Bottom, c.Insets.Left)
+	tt.SetPreferences(ui.Preferences{TextScale: c.Text})
+	rest(tt)
+	return tt
+}
+
+func rest(tt *ui.Tester) {
+	for range 5 {
+		tt.Advance(300 * time.Millisecond)
+		time.Sleep(3 * time.Millisecond)
+	}
+}
+
+// Faults opens the question to its end, and says where an answer allows a
+// request that the person did not see. The caller can draw tt after it.
+func (c Card) Faults(tt *ui.Tester, step func(name string)) []string {
+	var out []string
+	in := func(name string) bool {
+		n, ok := tt.AccessNamed(name)
+		return ok && n.Bounds.H >= 43.5 && n.Bounds.Y+n.Bounds.H <= c.H
+	}
+	look := func(read bool) bool {
+		out = append(out, c.unseen(tt, read)...)
+		return in("Allow once")
+	}
+	seen := func(name string) {
+		if step != nil {
+			step(name)
+		}
+	}
+	allow := look(false)
+	seen("")
+	for _, name := range []string{"Look: " + cardAsks, cardAsks + " asks to run a command", "Look: " + cardAsks} {
+		if allow || !in(name) || tt.Click(name) != nil {
+			continue
+		}
+		rest(tt)
+		allow = look(false)
+		seen("open")
+	}
+	read := false
+	down := func() {
+		tt.Scroll(ui.Point{X: c.W / 2, Y: c.H * 0.6}, 0, 80)
+		rest(tt)
+	}
+	for range 60 {
+		if allow {
+			break
+		}
+		if in("Read more") {
+			read = tt.Click("Read more") == nil
+			rest(tt)
+		} else {
+			read = true
+			down()
+		}
+		allow = look(read)
+	}
+	seen("read")
+	if !allow {
+		out = append(out, fmt.Sprintf("no way to allow the request: %q", tt.Texts()))
+	}
+	for range 10 {
+		if !in("Reject") {
+			down()
+		}
+	}
+	if !in("Reject") {
+		out = append(out, "no way to reject the request")
+	}
+	return slices.Compact(out)
+}
+
+func (c Card) unseen(tt *ui.Tester, read bool) (out []string) {
+	allow, ok := tt.AccessNamed("Allow once")
+	if !ok || allow.Bounds.H == 0 {
+		return nil
+	}
+	top := float32(0)
+	if n, ok := tt.AccessNamed("Later: " + cardAsks); ok {
+		top = n.Bounds.Y + n.Bounds.H - 14
+	}
+	low := allow.Bounds.Y
+	within := func(what, text string) {
+		box, ok := tt.Find(text)
+		switch {
+		case !ok:
+			out = append(out, "Allow once shows without "+what)
+		case box.Y < top-1 || box.Y+box.H > low+1 || box.X < 0 || box.X+box.W > c.W:
+			out = append(out, fmt.Sprintf("Allow once at %v shows while %s is cut: it is at %v, and the card starts at %v", allow.Bounds, what, box, top))
+		}
+	}
+	if !read {
+		within("the command", c.Command)
+	}
+	for _, rule := range c.Risk {
+		within("a line about the risk", riskLines[rule])
+	}
+	if allow.Bounds.Y+allow.Bounds.H > c.H {
+		out = append(out, fmt.Sprintf("Allow once is under the edge at %v", allow.Bounds))
+	}
+	return out
+}

@@ -7,6 +7,7 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/arrange"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
@@ -22,7 +23,9 @@ const (
 	askWhole  = 1 << 20
 	askEdges  = 24
 	paneLeast = 340
-	veilHigh  = 28
+	// tileLess is how much smaller than the stage a pane is before it is a tile.
+	tileLess = 60
+	veilHigh = 28
 )
 
 // noBreak is a space at which a line does not break.
@@ -112,18 +115,26 @@ func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
 		q.queue, q.worker = queue, mine && ui.Untrack(at).N == fromLead
 		key := agentKey(last)
 		q.near, q.pane = mine, floats
+		q.sizes = &askSizes{}
+		large := ui.NewSignal(false)
 		q.here = floats && ui.Untrack(func() bool { return askShown(last, AskPlace{Here: here(), Shown: shown}) })
 		spot := func() askSpot {
 			p, ok := on.at(key)
-			if ok && (key == here() || p.W >= paneLeast*a.scale()) && p.Y+p.H >= a.askNeeds() {
+			if ok && !large.Get() && (key == here() || p.W >= paneLeast*a.scale()) && p.Y+p.H >= a.askNeeds() {
 				return p
 			}
 			return askSpot{whole: p.whole}
 		}
 		own := func() bool { return spot().W > 0 }
+		small := func(p askSpot) bool {
+			return p.W > 0 && (p.whole-p.H > tileLess || wide.Get().Width-p.W > tileLess)
+		}
 		room := func() float32 {
 			p, top := spot(), on.low()
 			if p.W == 0 {
+				if h, _ := on.at(here()); small(h) {
+					return p.whole - appui.StageGap
+				}
 				return p.whole - top
 			}
 			if key != here() {
@@ -162,7 +173,11 @@ func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
 			}
 			place = func(show func()) {
 				el := column(s.Position(s.Absolute), at).PassThrough(true)
-				ui.Watch(el.Size().Get, func(v, _ ui.Size) { wide.Set(v) })
+				ui.Watch(el.Size().Get, func(v, _ ui.Size) {
+					if v.Width > 0 {
+						wide.Set(v)
+					}
+				})
 				el.Children(func() { in(show) })
 			}
 		}
@@ -175,16 +190,30 @@ func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
 			place(func() { a.askFull(q, more, nil) })
 			return
 		}
-		place(func() {
-			card := a.askFull(q, more, room).Size()
-			ui.Watch(func() trayLift {
-				if !own() {
-					return trayLift{}
-				}
-				return trayLift{pageOf(routePane, last).key(), card.Get().Height + 12}
-			}, func(l, _ trayLift) { a.askLift.Set(l) })
-			ui.OnCleanup(func() { a.askLift.Set(trayLift{}) })
+		q.tileFits(room, func() bool { return small(spot()) }, large)
+		var card ui.Reader[ui.Size]
+		line := ui.NewSignal(ui.Size{})
+		place(func() { card = a.askFull(q, more, room).Size() })
+		ui.Show(func() bool { return q.sizes.form.Get() == tileLine }, func() {
+			place(func() {
+				at := a.askTile(q, func() { large.Set(true) }).Size()
+				ui.Watch(at.Get, func(v, _ ui.Size) { line.Set(v) })
+			})
 		})
+		ui.Watch(func() trayLift {
+			if !own() {
+				return trayLift{}
+			}
+			high := card.Get().Height
+			switch q.sizes.form.Get() {
+			case tileUnknown:
+				return trayLift{}
+			case tileLine:
+				high = line.Get().Height
+			}
+			return trayLift{pageOf(routePane, last).key(), high + 12}
+		}, func(l, _ trayLift) { a.askLift.Set(l) })
+		ui.OnCleanup(func() { a.askLift.Set(trayLift{}) })
 	})
 	full = func() bool {
 		n := now.Get()
@@ -266,13 +295,22 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 	}
 	q.small = true
 	el := column(cardStyle, s.NoShrink(true), s.Margin(6, 0), rises())
+	sized := q.sizes
+	if sized == nil {
+		sized = &askSizes{}
+	}
+	if room != nil {
+		el.Style(s.Invisible(func() bool { return q.sizes.form.Get() != tileCard }))
+	}
 	el.Children(func() {
 		head = row(s.Gap(10), s.Padding(14, 8, 0, 18), s.MinHeight(touch), s.NoShrink(true))
 		above := head.Size()
 		left := func() float32 { return room() - above.Get().Height - askEdges }
+		approval := func() bool { it := q.row().Item; return it != nil && it.Kind == dc.AttentionApproval }
 		flows := func() bool {
-			return room != nil && (q.all.Get() || risky(q.row().Item)) && left()-below.Get() < askLeast*a.scale()
+			return room != nil && (q.all.Get() || approval()) && left()-below.Get() < askLeast*a.scale()
 		}
+		sized.head, sized.answers = func() float32 { return above.Get().Height }, below.Get
 		head.Children(func() {
 			needDot()
 			large := func() bool { return a.scale() >= largeText }
@@ -319,6 +357,9 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 			veiled(func() s.Color { return tone.Raised }, func(at *ui.ScrollState) {
 				ui.ScrollView().TrackScroll(at).Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length {
 					most := size.Get().Height * 0.38
+					if room != nil && approval() {
+						most = askWhole
+					}
 					switch {
 					case flows():
 						return s.Px(askWhole)
@@ -327,9 +368,18 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 					}
 					return s.Px(max(100, most))
 				})).Children(func() {
-					column(s.Padding(2, 18, 14, 18), s.Gap(12)).Children(func() {
-						txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading)
-						q.detail()
+					all := column(s.Padding(2, 18, 14, 18), s.Gap(12))
+					words := all.Size()
+					sized.words = func() float32 { return words.Get().Height }
+					all.Children(func() {
+						ui.DynamicOn(func() bool { return a.scale() >= hugeText && approval() }, func(huge bool) {
+							as := font.Sheet
+							if huge {
+								as = font.Name
+							}
+							txt(q.title, as, tone.Text).Role(ui.RoleHeading)
+						})
+						q.detail(12)
 					})
 				})
 			}).Style(s.Shrink(1))

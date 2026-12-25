@@ -652,9 +652,16 @@ func main() {
 	hard := flag.Bool("hard", false, "draw also the sizes and the states of hard.go")
 	flag.Float64Var(&textScale, "text", 1, "how many times larger the device shows text")
 	moves := flag.Bool("film", false, "draw the moves of the app, each as pictures at fixed times beside each other")
+	cards := flag.String("cards", "", "check the question about a command in each size of tile: check, or draw to make pictures too")
 	flag.Parse()
 	if err := os.MkdirAll(*out, 0o755); err != nil {
 		log.Fatal(err)
+	}
+	if *cards != "" {
+		if n := checkCards(*out, *only, *cards == "draw"); n > 0 {
+			log.Fatalf("%d faults", n)
+		}
+		return
 	}
 	if *moves {
 		if err := shootFilms(*out, *only); err != nil {

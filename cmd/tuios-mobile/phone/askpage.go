@@ -85,6 +85,7 @@ func (a *App) itemPage(to Route) {
 		in.Children(func() {
 			ui.DynamicOn(func() bool { return waitsForAnswer(q.row().Item) }, func(waits bool) {
 				if waits {
+					q.risks()
 					q.says()
 					q.show(func() float32 { return in.Size().Get().Width })
 					return
@@ -108,7 +109,7 @@ func (a *App) itemPage(to Route) {
 				ui.Show(func() bool { a.on(); return a.noteAt(q.row().Row) != "" }, func() {
 					txt(func() string { a.on(); return a.noteAt(q.row().Row) }, font.Line, tone.Text2)
 				})
-				q.detail()
+				q.detail(16)
 				ui.Show(near, answers)
 				ui.Show(nearTail, func() { a.itemTail(q, leave) })
 				a.beforeThis(q)
@@ -403,13 +404,18 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 				a.age(func() int64 { return q.row().Since })
 			})
 			ui.Show(func() bool { asks, _, _ := askWords(q.row().Row, ""); return asks != "" }, func() {
-				txt(q.title, font.Card, tone.Text)
+				q.read.must(txt(q.title, font.Card, tone.Text))
 			}, func() {
-				txt(q.title, font.Header, tone.Text).Style(s.MaxLines(6))
+				q.read.must(txt(q.title, font.Header, tone.Text).Style(s.MaxLines(6)))
 			})
 			ui.Show(func() bool { return command() != "" }, func() {
 				column(s.Padding(12, 16), s.Radius(controlRadius), s.Background(tone.Ground)).Children(func() {
-					mono(command, font.Command, tone.Text).Style(s.MaxLines(cardLines))
+					q.read.must(mono(command, font.Command, tone.Text).Style(s.MaxLines(func() int {
+						if quickly(q.row().Row) {
+							return 0
+						}
+						return cardLines
+					})))
 				})
 			})
 			ui.Show(func() bool { return plan() != "" }, func() {
@@ -473,7 +479,7 @@ func (a *App) cardAnswers(q *asked, main func() bool, still ui.Reader[bool], ope
 		}
 		p.allow = a.connected(r.Machine) && len(a.grantOf(r.Machine, "respond").Missing) > 0
 		p.both = appui.Answerable(r.Item)
-		if quickly(r.Row) && !p.allow {
+		if quickly(r.Row) && !p.allow && !q.partly(r.Row) {
 			p.first = "Allow once"
 			for _, b := range a.askButtons(r.Row, a.askOf(r.Row)) {
 				if b.id == "always" && a.scale() < hugeText {
@@ -514,7 +520,7 @@ func (a *App) cardAnswers(q *asked, main func() bool, still ui.Reader[bool], ope
 		}
 		first := func(k look) {
 			if p.first == "Allow once" {
-				button(label("once", p.first), k, answer("once", p.mark)).Disabled(off).Style(wide(p.first))
+				q.read.allow = button(label("once", p.first), k, answer("once", p.mark)).Disabled(off).Style(wide(p.first))
 				return
 			}
 			button(p.first, k, open).Style(wide(p.first))
