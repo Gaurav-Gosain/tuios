@@ -200,6 +200,43 @@ func TestUnheldApprovalIsMarkedFromItsLine(t *testing.T) {
 	}
 }
 
+// TestAnotherRequestOfThePaneStartsAgain: after a request runs out, the next one
+// of the same pane waits from its own start and has the risk of its own call. The
+// line of the pane about the same prompt changes neither.
+//
+// Negative control: with asksAgain always false, the item keeps the first time
+// and the mark that its line was cut short.
+func TestAnotherRequestOfThePaneStartsAgain(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	enableRiskyApprovals(t, d, 150*time.Millisecond, nil)
+	_, a, _ := riskSession(t, d)
+	c := dialVerb(t, sp)
+	ask := func(command string) (line string, item map[string]any) {
+		t.Helper()
+		line = oneline.Clip("approve Bash: " + command)
+		setAgentState(t, c, "work", a, "needs_input", "approval", line)
+		pending, _ := requestApprovalWith(t, sp, map[string]any{"session": "work", "window": a, "harness": "claude", "summary": line, "tool": "Bash", "target": command})
+		if got := awaitResult(t, pending); got["reason"] != approvalEndTimeout {
+			t.Fatalf("the hook got %v", got)
+		}
+		items := waitAttention(t, c, "the request running out", func(items []map[string]any) bool {
+			return len(items) == 1 && items[0]["request_id"] == nil && items[0]["summary"] == line
+		})
+		return line, items[0]
+	}
+	line, first := ask("rm -rf " + strings.Repeat("build/", oneline.MaxMessage))
+	if got := itemRisk(first); !slices.Contains(got, risk.RuleCutShort) || !slices.Contains(got, risk.RuleRecursiveDelete) {
+		t.Fatalf("the first request is marked %v", got)
+	}
+	setAgentState(t, c, "work", a, "needs_input", "approval", line)
+	if items, _ := listAttention(t, c, ""); items[0]["since"] != first["since"] {
+		t.Errorf("the line of the same prompt moved the time from %v to %v", first["since"], items[0]["since"])
+	}
+	if _, second := ask("go test ./..."); second["since"] == first["since"] || itemRisk(second) != nil {
+		t.Errorf("the second request waits since %v, as the first, or has the mark %v", second["since"], itemRisk(second))
+	}
+}
+
 const testPlanText = "# Refactor the retry loop\n1. Move backoff into api/retry.go.\n2. Add table tests.\n"
 
 func holdPlan(t *testing.T, c *verbConn, sp, window string, options ...string) (<-chan map[string]any, map[string]any) {

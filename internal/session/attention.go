@@ -183,8 +183,11 @@ type AttentionItem struct {
 	Answer     string `json:"answer,omitempty"`
 	AnsweredBy string `json:"answered_by,omitempty"`
 	// Since is when the item started waiting, in unix nanoseconds. An update
-	// keeps it, so the wait time an Inbox row shows is the whole wait.
+	// keeps it, so the wait time an Inbox row shows is the whole wait. Another
+	// request of the same pane starts it again.
 	Since int64 `json:"since"`
+	// held is set once a hook held a request of the item.
+	held bool
 	// LeadOffer is set on a child agent's start-up prompt that the agent which
 	// started it may not answer yet: the name of that agent, which Parent
 	// addresses. A client offers to let it, with set-lead-answers.
@@ -430,7 +433,11 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 	key := attentionItemKey(&next)
 	if id, ok := a.byKey[key]; ok {
 		cur := a.items[id]
-		next.ID, next.Since = cur.ID, cur.Since
+		another := cur.asksAgain(&next)
+		next.ID, next.Since, next.held = cur.ID, cur.Since, cur.held || next.RequestID != ""
+		if another {
+			next.Since = time.Now().UnixNano()
+		}
 		next.Seq = cur.Seq
 		if cur.RequestID != "" && next.RequestID == "" {
 			if next.Kind == AttentionApproval {
@@ -446,7 +453,9 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 				a.endHoldLocked(cur.RequestID, approvalOutcome{Reason: approvalEndResolved}, false)
 			}
 		}
-		next.Risk = stickyRisk(cur.Risk, next.Risk)
+		if !another {
+			next.Risk = stickyRisk(cur.Risk, next.Risk)
+		}
 		if next.LeadOffer == "" && next.Kind == cur.Kind && next.Summary == cur.Summary {
 			next.LeadOffer = cur.LeadOffer
 		}
@@ -479,11 +488,18 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 	if next.Since == 0 {
 		next.Since = time.Now().UnixNano()
 	}
+	next.held = next.RequestID != ""
 	it := next
 	a.items[it.ID] = &it
 	a.byKey[key] = it.ID
 	a.publish(attentionEvent(AttentionOpened, it))
 	a.changedLocked()
+}
+
+// asksAgain reports whether next is another request of the pane than cur. The
+// time it waits and the risk of its call start again then.
+func (cur *AttentionItem) asksAgain(next *AttentionItem) bool {
+	return next.RequestID != "" && next.RequestID != cur.RequestID && (cur.held || next.Summary != cur.Summary)
 }
 
 func attentionSame(a, b AttentionItem) bool {
