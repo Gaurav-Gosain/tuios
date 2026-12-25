@@ -73,6 +73,7 @@ struct LiveCardPlace {
     }
 
     func does(_ a: LiveCardState.Agent) -> String {
+        if let note = note(a) { return note }
         switch a.state {
         case .needs: return asks(a)
         case .ended:
@@ -86,19 +87,26 @@ struct LiveCardPlace {
 
     func asks(_ a: LiveCardState.Agent) -> String {
         if full, let words = a.ask?.words, !words.isEmpty { return words }
-        return kind(a)
+        let short = kind(a)
+        return short.prefix(1).uppercased() + short.dropFirst()
     }
 
+    /// What kind of question it is, to follow the name of the agent.
     func kind(_ a: LiveCardState.Agent) -> String {
-        switch a.ask?.kind {
-        case "approval": return "Wants permission"
-        case "plan": return "Has a plan for you"
-        case "question", "ask": return "Has a question"
-        default: return "Needs you"
-        }
+        guard let short = a.ask?.short, !short.isEmpty else { return "needs you" }
+        return short
     }
 
-    func rest(_ a: LiveCardState.Agent) -> String { a.state == .lost ? "not connected" : others > 0 ? "and \(others) more" : a.place }
+    /// What came of an answer, while the agent works on.
+    func note(_ a: LiveCardState.Agent) -> String? {
+        guard a.state != .needs, let note = a.ask?.note, !note.isEmpty else { return nil }
+        return note
+    }
+
+    func rest(_ a: LiveCardState.Agent) -> String { a.state == .lost ? "not connected" : others > 0 ? also : a.place }
+
+    /// The agents that the card does not draw.
+    var also: String { card.side.isEmpty ? "and \(others) more" : card.side.prefix(1).lowercased() + card.side.dropFirst() }
 
     func files(_ c: LiveCardState.Changes) -> String { c.files == 1 ? "1 file changed" : "\(c.files) files changed" }
 }
@@ -230,11 +238,11 @@ struct LiveCardChanges: View {
 /// answer for the whole of it.
 struct LiveCardCommand: View {
     let place: LiveCardPlace
-    let command: String
+    let ask: LiveCardState.Ask
 
     var body: some View {
-        let first = command.prefix { !$0.isWhitespace }
-        (Text("$ ").foregroundStyle(place.colors.faint) + Text(first).foregroundStyle(place.colors.code) + Text(command.dropFirst(first.count)))
+        let first = ask.command.prefix { !$0.isWhitespace }
+        (ask.shell ? Text("$ ").foregroundStyle(place.colors.faint) + Text(first).foregroundStyle(place.colors.code) + Text(ask.command.dropFirst(first.count)) : Text(ask.command))
             .font(.footnote.monospaced()).foregroundStyle(place.colors.text)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 10).padding(.vertical, place.island ? 4 : 6).frame(maxWidth: .infinity, alignment: .leading)
@@ -390,7 +398,7 @@ struct LiveCardBody: View {
             VStack(alignment: .leading, spacing: 1) {
                 if head {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        (Text(a.name).foregroundStyle(place.colors.soft) + Text(" " + place.rest(a)).foregroundStyle(place.colors.faint))
+                        (Text(a.name).foregroundStyle(place.colors.soft) + Text((place.others > 0 || a.state == .lost ? ", " : " ") + place.rest(a)).foregroundStyle(place.colors.faint))
                             .font(.footnote).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                         LiveCardTime(place: place, agent: a).font(.footnote)
                     }
@@ -415,11 +423,11 @@ struct LiveCardBody: View {
         if a.state == .lost { return a.place + ", not connected" }
         var out = a.place
         if let took = a.took { out += ", after " + length(took) }
-        return out + (place.others > 0 ? ", and \(place.others) more" : "")
+        return out + (place.others > 0 ? ", " + place.also : "")
     }
 
     private func words(_ a: LiveCardState.Agent) -> String {
-        if a.state != .needs, place.full, !a.say.isEmpty { return a.say }
+        if a.state != .needs, place.note(a) == nil, place.full, !a.say.isEmpty { return a.say }
         return place.does(a)
     }
 
@@ -429,7 +437,11 @@ struct LiveCardBody: View {
     }
 
     @ViewBuilder private func middle(_ a: LiveCardState.Agent, _ lines: Int) -> some View {
-        if place.card.look != .tilly, place.full {
+        if place.card.look != .tilly, let note = place.note(a) {
+            Text(note).font(.callout.weight(.semibold)).foregroundStyle(place.colors.text).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.opacity)
+        } else if place.card.look != .tilly, !place.full, a.state == .works, a.plan == nil {
+            Text(place.does(a)).font(.callout).foregroundStyle(place.colors.text)
+        } else if place.card.look != .tilly, place.full {
             if a.state == .works || a.state == .lost {
                 if let step = a.step {
                 line(step).font(.callout).foregroundStyle(place.colors.text).lineLimit(1).contentTransition(.opacity)
@@ -441,7 +453,7 @@ struct LiveCardBody: View {
     }
 
     private func line(_ step: LiveCardState.Step) -> Text {
-        step.text.isEmpty ? Text(step.word) : Text(step.word).fontWeight(.semibold) + Text(" " + step.text)
+        step.word.isEmpty || step.text.isEmpty ? Text(step.line) : Text(step.word).fontWeight(.semibold) + Text(" " + step.text)
     }
 
     @ViewBuilder private func bar(_ a: LiveCardState.Agent) -> some View {
@@ -450,7 +462,7 @@ struct LiveCardBody: View {
 
     @ViewBuilder private func foot(_ a: LiveCardState.Agent) -> some View {
         let changes = place.full ? a.changes : nil
-        let pill = place.card.look == .tilly && place.full && a.state == .works && !a.say.isEmpty ? a.step.map { $0.text.isEmpty ? $0.word : $0.text } : nil
+        let pill = place.card.look == .tilly && place.full && a.state == .works && !a.say.isEmpty ? a.step.map { $0.kind == "other" || $0.text.isEmpty ? $0.line : $0.text } : nil
         let left = place.card.look == .tilly ? (a.state == .ended ? changes.map(place.files) : nil) : plan(a) ?? (a.state == .ended ? changes.map(place.files) : nil)
         if changes != nil || pill != nil || left != nil {
             HStack(spacing: 10) {
@@ -473,7 +485,7 @@ struct LiveCardBody: View {
     }
 
     @ViewBuilder private func command(_ a: LiveCardState.Agent) -> some View {
-        if place.full, let words = a.ask?.command, !words.isEmpty { LiveCardCommand(place: place, command: words) }
+        if place.full, let ask = a.ask, !ask.command.isEmpty { LiveCardCommand(place: place, ask: ask) }
     }
 
     @ViewBuilder private func buttons(_ a: LiveCardState.Agent, _ shown: Bool) -> some View {
@@ -486,7 +498,7 @@ struct LiveCardBody: View {
         ViewThatFits(in: .vertical) {
             if asks.count == 1, let a = asks.first, a.ask != nil {
                 stack(9) { title; asked(a); buttons(a, true); mini(agents.filter { $0 != a }) }
-                stack(6) { title; asked(a); buttons(a, true) }
+                stack(5) { title.padding(.bottom, 4); asked(a); buttons(a, true) }
                 stack(place.island ? 4 : 6) { asked(a); buttons(a, true) }
                 stack(6) { title; row(a); buttons(a, false) }
                 stack(6) { row(a); buttons(a, false) }
@@ -516,9 +528,9 @@ struct LiveCardBody: View {
     private func asked(_ a: LiveCardState.Agent) -> some View {
         ViewThatFits(in: .horizontal) {
             row(a, place.full ? a.ask?.command : nil, whole: true)
-            VStack(alignment: .leading, spacing: place.island ? 4 : 6) {
+            VStack(alignment: .leading, spacing: place.island ? 4 : 5) {
                 if place.island {
-                    (Text(a.name).fontWeight(.semibold) + Text(" " + place.kind(a).prefix(1).lowercased() + place.kind(a).dropFirst()).foregroundStyle(place.colors.soft))
+                    (Text(a.name).fontWeight(.semibold) + Text(" " + place.kind(a)).foregroundStyle(place.colors.soft))
                         .font(.subheadline).foregroundStyle(place.colors.text).lineLimit(1)
                 } else {
                     row(a)
