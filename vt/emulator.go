@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+	"unsafe"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -202,7 +203,7 @@ func NewEmulator(w, h int) *Emulator {
 	}
 
 	if sb := t.scrs[0].Scrollback(); sb != nil {
-		sb.SetOnTrim(func(n int) {
+		sb.setDefaultOnTrim(func(n int) {
 			t.historyDropped.Add(int64(n))
 			t.semanticMarkers.AdjustForScrollbackTrim(n)
 		})
@@ -1359,6 +1360,13 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 	}
 
 	for i := 0; i < len(p); i++ {
+		if len(p)-i >= 512 && e.parser.state == parser.GroundState && len(e.grapheme) == 0 && e.scr.cur.X == 0 && e.scr.cur.Y == len(e.scr.buf.rows)-1 {
+			if k := e.streamSimpleLines(p[i:]); k > 0 {
+				e.lastState = parser.GroundState
+				i += k - 1
+				continue
+			}
+		}
 		if b := p[i]; b >= ansi.SP && b < ansi.DEL && e.parser.state == parser.GroundState {
 			if len(e.grapheme) > 0 {
 				e.flushGrapheme()
@@ -1484,7 +1492,13 @@ func stringPayloadRun(p []byte) int {
 
 // WriteString writes a string to the terminal output buffer.
 func (e *Emulator) WriteString(s string) (n int, err error) {
-	return e.Write([]byte(s)) //nolint:wrapcheck
+	if len(s) == 0 {
+		if e.closed.Load() {
+			return 0, io.ErrClosedPipe
+		}
+		return 0, nil
+	}
+	return e.Write(unsafe.Slice(unsafe.StringData(s), len(s)))
 }
 
 // InputPipe returns the terminal's input pipe.

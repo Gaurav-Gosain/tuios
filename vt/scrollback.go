@@ -42,8 +42,9 @@ type Scrollback struct {
 	headOff   int
 	length    int
 	maxLines  int
-	onTrim    func(int)
-	holdTrims bool
+	onTrim     func(int)
+	customTrim bool
+	holdTrims  bool
 	heldTrims int
 	discard   bool
 	base      int64
@@ -131,6 +132,12 @@ func NewScrollback(maxLines int) *Scrollback {
 // SetOnTrim sets a callback that fires when the ring overwrites oldest lines.
 func (sb *Scrollback) SetOnTrim(fn func(int)) {
 	sb.onTrim = fn
+	sb.customTrim = true
+}
+
+func (sb *Scrollback) setDefaultOnTrim(fn func(int)) {
+	sb.onTrim = fn
+	sb.customTrim = false
 }
 
 // PushLine stores a copy of line as the newest scrollback line. The caller
