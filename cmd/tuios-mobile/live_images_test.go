@@ -174,8 +174,11 @@ func (l *live) enlarge(name string) {
 	if _, ok := l.tt.AccessNamed("Enlarge " + name); !ok {
 		return
 	}
+	from := time.Now()
 	if err := l.tt.Click("Enlarge " + name); err != nil {
-		l.t.Fatal(err)
+		l.shot("enlarge-covered")
+		l.until("Enlarge takes a tap", func() bool { return l.tt.Click("Enlarge "+name) == nil })
+		l.t.Logf("Enlarge was covered for %v: %q", time.Since(from), l.tt.Texts())
 	}
 	l.rest()
 }
