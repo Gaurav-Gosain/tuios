@@ -798,7 +798,9 @@ func sendBox(d *ui.Signal[string], hint string, look s.Attr, shown func() string
 	size := textSize(font.Body)
 	side := func() s.Length { return s.Px(max(48, size()*font.Body.Line/font.Body.Size+24)) }
 	square := s.Of(s.Width(side), s.Height(side))
-	ui.Row().Style(s.MinHeight(56), s.NoShrink(true), s.Radius(controlRadius+4), look, s.Padding(4, 4, 4, 18), s.Gap(4), s.Align(s.End)).Children(func() {
+	box := ui.Row()
+	overKeys(box)
+	box.Style(s.MinHeight(56), s.NoShrink(true), s.Radius(controlRadius+4), look, s.Padding(4, 4, 4, 18), s.Gap(4), s.Align(s.End)).Children(func() {
 		in = ui.TextAreaBase(d).Placeholder(shown).Lines(1, 6).Autocorrect(true).ReturnKey(ui.ReturnSend).OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEnter || k.Mods != 0 {
 				return false

@@ -51,7 +51,9 @@ type askSpot struct {
 	under, whole float32
 }
 
-func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
+// askOver shows the first question over the terminals of on, or under a
+// conversation that leaves the height of page for it.
+func (a *App) askOver(at func() Route, page func() float32, on *askStage) (full, shows func() bool) {
 	floats := on != nil
 	keys := a.keyboardUp
 	typing := func() bool {
@@ -219,7 +221,7 @@ func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
 		}
 		q.reads()
 		if !floats {
-			place(func() { a.askFull(q, more, nil) })
+			place(func() { a.askFull(q, more, page) })
 			return
 		}
 		q.tileFits(room, func() bool { return small(spot()) }, large)
@@ -364,7 +366,7 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 	if sized == nil {
 		sized = &askSizes{}
 	}
-	if room != nil {
+	if q.pane {
 		el.Style(s.Invisible(func() bool { return q.sizes.form.Get() != tileCard }))
 	}
 	el.Children(func() {
@@ -372,8 +374,15 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		above := head.Size()
 		left := func() float32 { return room() - above.Get().Height - askEdges }
 		approval := func() bool { it := q.row().Item; return it != nil && it.Kind == dc.AttentionApproval }
+		title, mono := ui.NewSignal(float32(0)), textSize(font.Command)
+		least := func() float32 {
+			if _, cmd := Decision(q.row().Item); cmd == "" {
+				return askLeast * a.scale()
+			}
+			return title.Get() + askLeast + leastLines*mono()*font.Command.Line/font.Command.Size
+		}
 		flows := func() bool {
-			return room != nil && (q.all.Get() || approval()) && left()-below.Get() < askLeast*a.scale()
+			return (q.all.Get() || approval()) && left()-below.Get() < least()
 		}
 		sized.head, sized.answers = func() float32 { return above.Get().Height }, below.Get
 		head.Children(func() {
@@ -424,37 +433,31 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 			veiled(func() s.Color { return tone.Raised }, func(at *ui.ScrollState) {
 				ui.ScrollView().TrackScroll(at).Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length {
 					most := size.Get().Height * 0.38
-					if room != nil && approval() {
+					if q.pane && approval() {
 						most = askWhole
 					}
-					switch {
-					case flows():
+					if flows() {
 						return s.Px(askWhole)
-					case room != nil:
-						return s.Px(max(askText, min(most, left()-below.Get())))
 					}
-					return s.Px(max(100, most))
+					return s.Px(max(askText, min(most, left()-below.Get())))
 				})).Children(func() {
 					all := column(s.Padding(2, 18, 14, 18), s.Gap(12))
 					words := all.Size()
 					sized.words = func() float32 { return words.Get().Height }
 					all.Children(func() {
-						ui.DynamicOn(func() bool { return a.scale() >= hugeText && approval() }, func(huge bool) {
-							as := font.Sheet
-							if huge {
-								as = font.Name
-							}
-							txt(q.title, as, tone.Text).Role(ui.RoleHeading)
-						})
+						tallOf(column().Children(func() {
+							ui.DynamicOn(func() bool { return a.scale() >= hugeText && approval() }, func(huge bool) {
+								as := font.Sheet
+								if huge {
+									as = font.Name
+								}
+								txt(q.title, as, tone.Text).Role(ui.RoleHeading)
+							})
+						}), title)
 						q.detail(12)
 					})
 				})
 			}).Style(s.Shrink(1))
-		}
-		if room == nil {
-			text()
-			answers()
-			return
 		}
 		veiled(func() s.Color { return tone.Raised }, func(at *ui.ScrollState) {
 			ui.ScrollView().TrackScroll(at).Style(s.Shrink(1), columnStyle, s.MaxHeight(func() s.Length { return s.Px(max(askText, left())) })).Children(func() {

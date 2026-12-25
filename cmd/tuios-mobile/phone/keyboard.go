@@ -31,12 +31,24 @@ func (a *App) steady(writes, rule func() bool) func() bool {
 	return now.Get
 }
 
-// overKeys scrolls el into sight when the keyboard comes.
-func (a *App) overKeys(el ui.Element) {
-	c := ui.Current()
-	ui.Watch(a.keyboardUp, func(up, _ bool) {
-		if up {
-			c.After(keyboardGone, func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) })
+// overKeys scrolls el into sight when the keyboard is up and a text box in el
+// has the focus. It waits until the keyboard has its full height.
+func overKeys(el ui.Element) {
+	c, turn := ui.Current(), 0
+	safe := c.SafeArea()
+	ui.Watch(func() float32 {
+		if in := safe.Get().Bottom; in >= keyboardRoom && el.FocusWithin() {
+			return in
+		}
+		return 0
+	}, func(in, _ float32) {
+		turn++
+		if mine := turn; in > 0 {
+			c.After(keyboardGone, func() {
+				if mine == turn {
+					el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true})
+				}
+			})
 		}
 	})
 }

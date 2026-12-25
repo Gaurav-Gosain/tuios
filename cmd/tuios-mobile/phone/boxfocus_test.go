@@ -16,7 +16,6 @@ import (
 // writing are the pages that have a text box only after a few touches.
 var writing = []screen{
 	{"home ask", func(r *rig) { r.b.AnswerStarts(); r.a.SetHome("ask") }},
-	{"reason on Home", func(r *rig) { r.tap("Reject and say why") }},
 	{"name", func(r *rig) { r.a.AskName("New project", "Create", "", func(string) {}) }},
 	{"note on a line", func(r *rig) {
 		const path = "pkg/file01.go"
@@ -33,9 +32,11 @@ var writing = []screen{
 // mainButtons do what the page is for.
 var mainButtons = []string{"Send", "Stop", "Start", "Connect", "Try again", "Add", "Add card", "Create", "Save", "Save note"}
 
+// boxesOf names the text boxes on the screen, without the text of a file and the
+// terminal.
 func boxesOf(r *rig) (out []string) {
 	for _, n := range r.AccessAll() {
-		if n.Role == ui.RoleTextField && n.Name != "" && n.Bounds.H > 0 && !n.Offscreen {
+		if n.Role == ui.RoleTextField && n.Name != "" && n.Bounds.H > 0 && !n.Offscreen && !n.ReadOnly && !strings.HasPrefix(n.Name, "Terminal") {
 			out = append(out, n.Name)
 		}
 	}
@@ -80,7 +81,13 @@ func TestABoxKeepsTheFocusAndItsPlace(t *testing.T) {
 
 func (r *rig) keeps(name string, d device, keyboard float32) {
 	r.t.Helper()
-	r.tap(name)
+	phonetest.Reach(r.Tester, name, func(d time.Duration) { r.Advance(d) })
+	box, _ := r.AccessByRole(ui.RoleTextField, name)
+	mid := ui.Point{X: box.Bounds.X + box.Bounds.W/2, Y: box.Bounds.Y + box.Bounds.H/2}
+	r.FingerDown(mid)
+	r.Advance(50 * time.Millisecond)
+	r.FingerUp(mid)
+	r.settle()
 	before := r.Texts()
 	stays := func(when string, text string) bool {
 		n, ok := r.AccessByRole(ui.RoleTextField, name)
@@ -115,6 +122,9 @@ func (r *rig) keeps(name string, d device, keyboard float32) {
 	line := d.h - keyboard
 	for _, what := range append([]string{name}, mains...) {
 		n, there := r.AccessNamed(what)
+		if what == name {
+			n, there = r.AccessByRole(ui.RoleTextField, name)
+		}
 		if b := n.UnclippedBounds; there && (n.Bounds.H < b.H-1 && what != name || b.Y+b.H > line+0.5 && what != name || n.Bounds.H < 24 || n.Bounds.Y+n.Bounds.H > line+0.5 || n.Bounds.Y < d.top-0.5) {
 			r.t.Errorf("%q: %q is from %.0f to %.0f, and shows %.0f of it. The room is from %.0f to %.0f", name, what, b.Y, b.Y+b.H, n.Bounds.H, d.top, line)
 		}

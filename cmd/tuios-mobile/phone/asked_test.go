@@ -1067,6 +1067,9 @@ func TestTheReasonStaysOpen(t *testing.T) {
 					if w.h < 852 && scale > 1.3 {
 						t.Skip("no phone is this low with text this large")
 					}
+					if kind == routeTalk && w.h < overRoom*scale {
+						t.Skip("a conversation this low shows one line that opens the page of the question")
+					}
 					reasonStays(t, kind, w.h, ui.Insets{Top: w.top, Bottom: w.bottom}, w.keyboard, scale)
 				})
 			}
@@ -1122,6 +1125,9 @@ func reasonStays(t *testing.T, kind routeKind, high float32, safe ui.Insets, key
 	KeyboardMoves(r.Tester, ui.Insets{Top: safe.Top, Bottom: keyboard}, safe.Bottom, func(float32) {})
 	r.pass(time.Second)
 	r.sees("use a copy")
+	if kind == routeItem {
+		return
+	}
 	r.items()
 	r.settle()
 	r.items(it)

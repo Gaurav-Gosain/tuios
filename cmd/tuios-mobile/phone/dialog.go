@@ -124,7 +124,9 @@ func (a *App) copy(text string) {
 // pill is a text field of one line for a name, an address or a link.
 func pill(label, hint string, value *ui.Signal[string]) *ui.TextInputElement {
 	var in *ui.TextInputElement
-	row(s.MinHeight(52), s.NoShrink(true), s.Radius(26), s.Background(tone.Fill)).Children(func() {
+	box := row(s.MinHeight(52), s.NoShrink(true), s.Radius(26), s.Background(tone.Fill))
+	overKeys(box)
+	box.Children(func() {
 		in = pillText(label, hint, value)
 		in.Style(s.PaddingX(20))
 	})

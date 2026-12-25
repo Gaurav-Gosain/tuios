@@ -63,14 +63,18 @@ func (a *App) talkPage(r Route) {
 // alone.
 func (a *App) talkColumn(t *talk) {
 	r := t.r
-	a.talkHead(t)
-	ui.Show(func() bool {
-		room := a.roomOf(t)
-		return !t.reading.Get() && room != roomLeast && (room != roomShort || !a.keyboardUp())
-	}, func() {
-		a.planLine(t)
-	})
-	a.talkNotes(t)
+	head := ui.NewSignal(float32(0))
+	tallOf(column(s.NoShrink(true)).Children(func() {
+		a.talkHead(t)
+		ui.Show(func() bool {
+			room := a.roomOf(t)
+			return !t.reading.Get() && room != roomLeast && (room != roomShort || !a.keyboardUp())
+		}, func() {
+			a.planLine(t)
+		})
+		a.talkNotes(t)
+	}), head)
+	askRoom := func() float32 { return t.page().Height - head.Get() }
 	bodyReady := ui.NewSignal(false)
 	dead := false
 	ui.OnCleanup(func() { dead = true })
@@ -97,7 +101,7 @@ func (a *App) talkColumn(t *talk) {
 			return s.Clip
 		}
 		return s.Visible
-	})).AccessHidden(aside).IgnoreInput(aside).Children(func() { asks, shows = a.askOver(func() Route { return r }, nil) })
+	})).AccessHidden(aside).IgnoreInput(aside).Children(func() { asks, shows = a.askOver(func() Route { return r }, askRoom, nil) })
 	ui.Watch(func() bool { return shows() && !aside() }, func(on, _ bool) { t.asking.Set(on) })
 	ui.Show(func() bool { return !asks() }, func() { a.compose(t) }, func() { a.underAsk() })
 	a.pickSheet(t)

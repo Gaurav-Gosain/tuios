@@ -175,8 +175,7 @@ func tallOf(el ui.Element, to *ui.Signal[float32]) {
 // itemTail is the box for an answer and what else the person can do. The box stays
 // while roomy goes false. The rest makes room for it.
 func (a *App) itemTail(q *asked, roomy func() bool, leave func()) {
-	box := column(s.Gap(16)).Children(func() { q.reply(leave) })
-	a.overKeys(box)
+	column(s.Gap(16)).Children(func() { q.reply(leave) })
 	ui.Show(roomy, func() { a.itemDeeds(q, leave) })
 }
 

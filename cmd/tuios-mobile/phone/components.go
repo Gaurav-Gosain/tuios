@@ -190,7 +190,9 @@ func (it item) show() ui.Element {
 // field is a one line text field in a pill, with a button that clears it.
 func field(value *ui.Signal[string], hint, icon string) *ui.TextInputElement {
 	var in *ui.TextInputElement
-	row(s.MinHeight(48), s.NoShrink(true), s.Radius(24), s.Background(tone.Fill), s.PaddingLeft(16), s.Gap(10)).Children(func() {
+	box := row(s.MinHeight(48), s.NoShrink(true), s.Radius(24), s.Background(tone.Fill), s.PaddingLeft(16), s.Gap(10))
+	overKeys(box)
+	box.Children(func() {
 		if icon != "" {
 			Icon(icon, 19, tone.Text3)
 		}

@@ -275,7 +275,7 @@ func (a *App) stagePage(st *stage, root bool) {
 				p.body = body
 				body.Children(p.stage)
 				ui.Watch(body.Size().Get, func(v, _ ui.Size) { size.Set(v) })
-				a.askOver(func() Route { return st.route(view.Get().pane) }, &askStage{low: p.underStrips, bare: func() bool {
+				a.askOver(func() Route { return st.route(view.Get().pane) }, nil, &askStage{low: p.underStrips, bare: func() bool {
 					a.on()
 					return !st.loaded && view.Get().pane == "" && (st.err != "" || !a.isUp(st.at.Machine))
 				}, waits: func() bool {

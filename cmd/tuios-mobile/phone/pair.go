@@ -314,7 +314,9 @@ func (a *App) pairOther(cam CameraState) {
 		if cam == CameraOn || cam == CameraAsk {
 			txt("Or paste the link that tuios pair shows.", font.Line, tone.Text2)
 		}
-		row(s.MinHeight(56), s.NoShrink(true), s.Radius(28), s.Background(tone.Fill), s.PaddingRight(4), s.Gap(8)).Children(func() {
+		box := row(s.MinHeight(56), s.NoShrink(true), s.Radius(28), s.Background(tone.Fill), s.PaddingRight(4), s.Gap(8))
+		overKeys(box)
+		box.Children(func() {
 			in := pillText("Link from tuios pair", "tuios://pair", p.typed).Keyboard(ui.KeyboardURL).ReturnKey(ui.ReturnGo).OnSubmit(a.pairTyped)
 			exact(in)
 			in.Style(s.PaddingLeft(20), monoFace(font.Line))
