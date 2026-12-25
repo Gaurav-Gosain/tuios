@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 	"github.com/charmbracelet/x/ansi/kitty"
@@ -98,17 +97,36 @@ type pictureRig struct {
 	report     strings.Builder
 }
 
+func waitLateAnswers(t *testing.T, hostLog string) {
+	t.Helper()
+	waitUntil(t, "the host to send its late answers to the startup probe", uiTimeout, func() (bool, string) {
+		b, _ := os.ReadFile(hostLog)
+		asked, sent, kitty := 0, 0, false
+		for line := range strings.Lines(string(b)) {
+			switch {
+			case strings.HasPrefix(line, "answer ") && strings.Contains(line, " after "):
+				asked++
+			case strings.HasPrefix(line, "sent "):
+				sent++
+				kitty = kitty || strings.Contains(line, ";OK")
+			}
+		}
+		return kitty && sent == asked, string(b)
+	})
+}
+
 func startPictureRig(t *testing.T, daemon bool) *pictureRig {
 	t.Helper()
 	hostterm := buildHostTerm(t)
 	host := newKittyHost()
+	hostLog := filepath.Join(t.TempDir(), "host.log")
 	term, base := start(t, startOpts{
 		cols: 120, rows: 40,
 		out:           host,
 		daemonDefault: daemon,
 		env:           []string{"TUIOS_SIXEL_GRAPHICS=0", "TUIOS_CELL_SIZE=10x20"},
 		wrap: []string{hostterm, "run", "-xtversion", "ghostty 1.4.0", "-xtversion-delay", "800ms",
-			"-kitty-delay", "800ms", "-da1", "?62;22c", "-da1-delay", "800ms", "--"},
+			"-kitty-delay", "800ms", "-da1", "?62;22c", "-da1-delay", "800ms", "-log", hostLog, "--"},
 	})
 	if daemon {
 		t.Cleanup(func() { killDaemon(t, base) })
@@ -117,7 +135,7 @@ func startPictureRig(t *testing.T, daemon bool) *pictureRig {
 	newWindow(t, term)
 	enterTerminalMode(t, term)
 	runInShell(t, term, "echo RE''ADY", "READY", shellTimeout)
-	pause(t, "the host answers the startup probe 800 ms late, and the fixture must come after that", 1500*time.Millisecond)
+	waitLateAnswers(t, hostLog)
 	cols, rows := term.Screen().Size()
 	return &pictureRig{t: t, term: term, host: host, dir: t.TempDir(), cols: cols, rows: rows}
 }

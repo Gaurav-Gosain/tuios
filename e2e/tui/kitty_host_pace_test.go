@@ -457,13 +457,14 @@ func TestKittyLateProbeAnswerKeepsGraphics(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			host := newModelHost(0, 8, 8)
+			hostLog := filepath.Join(t.TempDir(), "host.log")
 			term, base := start(t, startOpts{
 				cols: 120, rows: 40,
 				out:           host,
 				daemonDefault: daemon,
 				env:           []string{"TUIOS_SIXEL_GRAPHICS=0", "TUIOS_CELL_SIZE=10x20"},
 				wrap: []string{hostterm, "run", "-kitty-delay", "800ms",
-					"-da1", "?62;22c", "-da1-delay", "800ms", "--"},
+					"-da1", "?62;22c", "-da1-delay", "800ms", "-log", hostLog, "--"},
 			})
 			if daemon {
 				t.Cleanup(func() { killDaemon(t, base) })
@@ -472,6 +473,7 @@ func TestKittyLateProbeAnswerKeepsGraphics(t *testing.T) {
 			newWindow(t, term)
 			enterTerminalMode(t, term)
 			runInShell(t, term, "echo RE''ADY", "READY", shellTimeout)
+			waitLateAnswers(t, hostLog)
 			count := filepath.Join(t.TempDir(), "count")
 			runToExit(t, term, fmt.Sprintf("%s %d %d 8x8 %s 3", buildKittyStream(t), kittyStreamW, kittyStreamH, count))
 			var transmits int

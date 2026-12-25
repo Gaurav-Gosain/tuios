@@ -8,7 +8,8 @@
 // it answers DA1 itself. -xtversion-delay and -da1-delay hold those answers
 // back, to play a terminal that answers after tuios's startup probe gives up.
 // -kitty-delay answers each kitty graphics query OK itself, that long after it
-// was asked, for a kitty terminal that answers late.
+// was asked, for a kitty terminal that answers late. The log says "answer" for
+// a held answer when it is asked for and "sent" when it goes out.
 //
 // It has two modes.
 //
@@ -244,6 +245,7 @@ func run(args []string) int {
 		for a := range lateQ {
 			time.Sleep(time.Until(a.at))
 			_, _ = ptmx.Write([]byte(a.text))
+			h.note("sent %q", a.text)
 		}
 	}()
 	f := &filter{h: h, answer: func(b string) { _, _ = ptmx.Write([]byte(b)) }, answerAfter: func(d time.Duration, b string) {
