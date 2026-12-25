@@ -320,7 +320,7 @@ func (a *App) commandItems() []paletteItem {
 		ta := tuiosOf[id]
 		cmds = append(cmds, paletteItem{title: title, danger: paletteDanger[id],
 			keys:  [2]string{glyphs(a.actionKeys(act.id)), a.prefixKeys(ta)},
-			words: guiAction(id) + " " + actionWords[id] + " " + ta + " " + config.ActionDescriptions[ta],
+			words: guiAction(id) + " " + actionWords[id] + " " + ta + " " + config.ActionDescriptions()[ta],
 			run:   func() { a.run(id, nil) }})
 	}
 	s := a.session(a.selected)
@@ -333,7 +333,7 @@ func (a *App) commandItems() []paletteItem {
 			detail = locales.PaletteViaTui()
 		}
 		cmds = append(cmds, paletteItem{title: r.title(), detail: detail, keys: [2]string{"", a.prefixKeys(action)},
-			words: action + " " + config.ActionDescriptions[action],
+			words: action + " " + config.ActionDescriptions()[action],
 			run:   func() { a.runKeyAction(action) }})
 	}
 	if s != nil {
@@ -859,7 +859,7 @@ func (a *App) allKeymapItems(s *proto.Session, tuiosOf map[string]string, shown 
 	}
 	tui := s != nil && s.TUI
 	var out []paletteItem
-	for _, action := range slices.Sorted(maps.Keys(config.ActionDescriptions)) {
+	for _, action := range slices.Sorted(maps.Keys(config.ActionDescriptions())) {
 		if listed[action] || notInGuios[action] || subMenus[action] != "" || strings.HasPrefix(action, config.OpenMenuPrefix) {
 			continue
 		}
@@ -868,7 +868,7 @@ func (a *App) allKeymapItems(s *proto.Session, tuiosOf map[string]string, shown 
 		} else {
 			listed[to] = true
 		}
-		desc := config.ActionDescriptions[action]
+		desc := config.ActionDescriptions()[action]
 		runs := guiosRunsAction(action)
 		if desc == "" || !runs && !tui {
 			continue

@@ -284,8 +284,8 @@ func LauncherApps() []applist.Entry {
 // Actions maps every registry action to its description, so the page can
 // explain a key that did something other than the step wanted.
 func Actions() map[string]string {
-	out := make(map[string]string, len(config.ActionDescriptions))
-	maps.Copy(out, config.ActionDescriptions)
+	out := make(map[string]string, len(config.ActionDescriptions()))
+	maps.Copy(out, config.ActionDescriptions())
 	return out
 }
 

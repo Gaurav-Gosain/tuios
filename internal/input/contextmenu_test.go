@@ -62,7 +62,7 @@ func TestContextMenuActionsAreRegistered(t *testing.T) {
 				t.Errorf("%s: row %q names action %q, which the dispatcher does not have; "+
 					"clicking it would do nothing", a.name, it.Label, it.Action)
 			}
-			if _, ok := config.ActionDescriptions[it.Action]; !ok {
+			if _, ok := config.ActionDescriptions()[it.Action]; !ok {
 				t.Errorf("%s: row %q names action %q, which has no description in the registry",
 					a.name, it.Label, it.Action)
 			}

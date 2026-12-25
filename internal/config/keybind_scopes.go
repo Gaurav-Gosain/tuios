@@ -534,7 +534,7 @@ func describeAction(action string) string {
 	if name, ok := ModeNameOf(action); ok {
 		return "Turn on the " + name + " key mode"
 	}
-	if desc := ActionDescriptions[action]; desc != "" {
+	if desc := ActionDescriptions()[action]; desc != "" {
 		return desc
 	}
 	if desc := GUIActionDescriptions[action]; desc != "" {

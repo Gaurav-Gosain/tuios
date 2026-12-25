@@ -55,7 +55,7 @@ func TestKeybindsListCoversEveryActionAndDefault(t *testing.T) {
 				jsonCells[k] = append(jsonCells[k], strings.Join(r.Keys, ", "))
 			}
 
-			for action := range config.ActionDescriptions {
+			for action := range config.ActionDescriptions() {
 				if !hasAction(textCells, action) {
 					t.Errorf("text list has no row for action %q", action)
 				}

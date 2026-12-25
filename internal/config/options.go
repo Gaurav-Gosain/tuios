@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"io"
 	"reflect"
@@ -15,6 +14,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
@@ -227,62 +227,78 @@ var optionEnvList = [...]struct{ path, env string }{
 	{"daemon.dispatch_ready_seconds", "TUIOS_DISPATCH_READY_SECONDS"},
 }
 
-var optionSpecsLoaded = sync.OnceValue(func() []Option {
-	optionSpecsDecoded.Store(true)
-	zr, err := gzip.NewReader(bytes.NewReader(optionSpecsArchive))
-	if err != nil {
-		panic("config: open option specs: " + err.Error())
-	}
-	defer zr.Close()
-	raw, err := io.ReadAll(zr)
-	if err != nil {
-		panic("config: read option specs: " + err.Error())
-	}
-	var packed []packedOption
-	if err := json.Unmarshal(raw, &packed); err != nil {
-		panic("config: decode option specs: " + err.Error())
-	}
-	out := make([]Option, len(packed))
-	for idx, p := range packed {
-		o := p.Option
-		o.Zero = p.Zero
-		o.Flag = p.Flag
-		o.Fallback = p.Fallback
-		switch o.Path {
-		case "appearance.drop_preview_delay":
-			o.Check = checkDropPreviewDelay
-		case "appearance.sidebar.agent_rest_fold":
-			o.Check = checkAgentRestFold
-		case "appearance.sidebar.done_hold":
-			o.Check = checkDoneHold
-		case "appearance.sidebar.subagent_fields":
-			o.Check = CheckSubagentFields
-		case "appearance.sidebar.subagent_hide_finished":
-			o.Check = CheckSubagentHide
-		case "daemon.pane_log_dir":
-			o.Check = CheckPaneLogDir
-		case "worktree.path":
-			o.Check = worktree.ValidatePathTemplate
-		case "agents.view_list", "agents.mermaid", "agents.askpass", "agents.name_hint",
-			"agents.card_preview", "panes.navigator_layout", "review.focus", "review.scope":
-			o.Normalize = trimLower
-		case "notifications.agent.sound_mode":
-			o.Normalize = strings.TrimSpace
-		}
-		out[idx] = o
-	}
-	return out
-})
+var (
+	optionSpecsOnce sync.Once
+	optionSpecsList []Option
+)
 
-var optionIndex = sync.OnceValue(func() map[string]Option {
-	specs := optionSpecsLoaded()
-	deriveOptionDefaults(specs, DefaultConfig())
-	byPath := make(map[string]Option, len(specs))
-	for _, opt := range specs {
-		byPath[opt.Path] = opt
-	}
-	return byPath
-})
+func optionSpecsLoaded() []Option {
+	optionSpecsOnce.Do(func() {
+		optionSpecsDecoded.Store(true)
+		zr, err := gzip.NewReader(bytes.NewReader(optionSpecsArchive))
+		if err != nil {
+			panic("config: open option specs: " + err.Error())
+		}
+		defer zr.Close()
+		raw, err := io.ReadAll(zr)
+		if err != nil {
+			panic("config: read option specs: " + err.Error())
+		}
+		var packed []packedOption
+		if err := jsonx.Unmarshal(raw, &packed); err != nil {
+			panic("config: decode option specs: " + err.Error())
+		}
+		out := make([]Option, len(packed))
+		for idx, p := range packed {
+			o := p.Option
+			o.Zero = p.Zero
+			o.Flag = p.Flag
+			o.Fallback = p.Fallback
+			switch o.Path {
+			case "appearance.drop_preview_delay":
+				o.Check = checkDropPreviewDelay
+			case "appearance.sidebar.agent_rest_fold":
+				o.Check = checkAgentRestFold
+			case "appearance.sidebar.done_hold":
+				o.Check = checkDoneHold
+			case "appearance.sidebar.subagent_fields":
+				o.Check = CheckSubagentFields
+			case "appearance.sidebar.subagent_hide_finished":
+				o.Check = CheckSubagentHide
+			case "daemon.pane_log_dir":
+				o.Check = CheckPaneLogDir
+			case "worktree.path":
+				o.Check = worktree.ValidatePathTemplate
+			case "agents.view_list", "agents.mermaid", "agents.askpass", "agents.name_hint",
+				"agents.card_preview", "panes.navigator_layout", "review.focus", "review.scope":
+				o.Normalize = trimLower
+			case "notifications.agent.sound_mode":
+				o.Normalize = strings.TrimSpace
+			}
+			out[idx] = o
+		}
+		optionSpecsList = out
+	})
+	return optionSpecsList
+}
+
+var (
+	optionIndexOnce sync.Once
+	optionIndexMap  map[string]Option
+)
+
+func optionIndex() map[string]Option {
+	optionIndexOnce.Do(func() {
+		specs := optionSpecsLoaded()
+		deriveOptionDefaults(specs, DefaultConfig())
+		byPath := make(map[string]Option, len(specs))
+		for _, opt := range specs {
+			byPath[opt.Path] = opt
+		}
+		optionIndexMap = byPath
+	})
+	return optionIndexMap
+}
 
 func deriveOptionDefaults(specs []Option, defaults *UserConfig) {
 	for i := range specs {

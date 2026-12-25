@@ -278,7 +278,7 @@ func (m *OS) helpKeys(actions ...string) []helpKey {
 		if len(p) == 0 {
 			continue
 		}
-		desc := config.ActionDescriptions[action]
+		desc := config.ActionDescriptions()[action]
 		if desc == "" {
 			desc = action
 		}

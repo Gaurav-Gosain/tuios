@@ -191,7 +191,7 @@ func TitleOf(id string) string {
 	if d := config.GUIActionDescriptions[action]; d != "" {
 		return d
 	}
-	if d := config.ActionDescriptions[action]; d != "" {
+	if d := config.ActionDescriptions()[action]; d != "" {
 		return d
 	}
 	return strings.ReplaceAll(action, "_", " ")
@@ -218,7 +218,7 @@ func Catalog() []Entry {
 			e.Area = Shell
 		}
 		e.Danger = e.Danger || danger[e.ID]
-		e.Words = strings.TrimSpace(e.Action + " " + strings.ReplaceAll(e.Action, "_", " ") + " " + config.ActionDescriptions[e.Action] + " " + e.Words)
+		e.Words = strings.TrimSpace(e.Action + " " + strings.ReplaceAll(e.Action, "_", " ") + " " + config.ActionDescriptions()[e.Action] + " " + e.Words)
 		out = append(out, e)
 	}
 	for _, m := range menuIDs {
@@ -236,11 +236,11 @@ func Catalog() []Entry {
 		add(Entry{ID: a, Action: a})
 	}
 	for _, a := range GotoActions {
-		add(Entry{ID: a, Action: a, Area: Shell, Title: config.ActionDescriptions[a]})
+		add(Entry{ID: a, Action: a, Area: Shell, Title: config.ActionDescriptions()[a]})
 	}
 	for n := 1; n <= 9; n++ {
 		add(Entry{ID: "switch_session_" + itoa(n), Action: "switch_session_" + itoa(n), Area: Shell,
-			Title: strings.Replace(config.ActionDescriptions["switch_session_"+itoa(n)], "%d", itoa(n), 1)})
+			Title: strings.Replace(config.ActionDescriptions()["switch_session_"+itoa(n)], "%d", itoa(n), 1)})
 	}
 	return out
 }

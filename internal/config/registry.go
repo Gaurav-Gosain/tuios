@@ -334,7 +334,17 @@ func (r *KeybindRegistry) GetConfig() *UserConfig {
 	return r.config
 }
 
+var (
+	actionDescriptionsOnce sync.Once
+	actionDescriptionsMap  map[string]string
+)
+
 // ActionDescriptions maps each action name to its description, for the help,
 // the keybinds list and the readers that look a name up. It is derived from
-// actionTable; change the table, not this map.
-var ActionDescriptions = actionDescriptions()
+// actions.bin.gz; change actions_data.json, not this map.
+func ActionDescriptions() map[string]string {
+	actionDescriptionsOnce.Do(func() {
+		actionDescriptionsMap = actionDescriptions()
+	})
+	return actionDescriptionsMap
+}

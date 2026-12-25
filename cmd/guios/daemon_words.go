@@ -20,7 +20,7 @@ var (
 		new func() string
 	}{
 		{"Mark a pane with mark_pane first", func() string {
-			return "Mark a pane first, with \"" + tuiDesc("mark_pane", config.ActionDescriptions["mark_pane"]) + "\" in the command palette"
+			return "Mark a pane first, with \"" + tuiDesc("mark_pane", config.ActionDescriptions()["mark_pane"]) + "\" in the command palette"
 		}},
 		{"Save one with layout-template save", func() string {
 			return "Save one first, with \"" + strings.TrimSuffix(locales.ActionLayoutSave(), "…") + "\" in the command palette"

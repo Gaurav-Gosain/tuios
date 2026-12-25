@@ -111,7 +111,7 @@ func KeybindRows(cfg *config.UserConfig) []KeybindRow {
 				keys = append(keys, strings.Replace(k, leader+", ", leader+" ", 1))
 			}
 			action := h.Action
-			if config.ActionDescriptions[action] == "" {
+			if config.ActionDescriptions()[action] == "" {
 				action = ""
 			}
 			rows = append(rows, KeybindRow{
@@ -138,7 +138,7 @@ func KeybindRows(cfg *config.UserConfig) []KeybindRow {
 	}
 
 	var unbound []string
-	for action := range config.ActionDescriptions {
+	for action := range config.ActionDescriptions() {
 		if !seen[action] {
 			unbound = append(unbound, action)
 		}
@@ -150,7 +150,7 @@ func KeybindRows(cfg *config.UserConfig) []KeybindRow {
 			ScopeName:   "No key",
 			Action:      action,
 			Keys:        []string{},
-			Description: config.ActionDescriptions[action],
+			Description: config.ActionDescriptions()[action],
 			Unbound:     true,
 			Also:        config.ActionAliases(action),
 		})

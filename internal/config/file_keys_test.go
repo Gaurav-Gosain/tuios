@@ -115,7 +115,7 @@ func fileKeyType(path string) (reflect.Type, bool) {
 // UserConfig, is in the option registry too, or names the wrong type.
 func TestFileKeysMatchTheConfig(t *testing.T) {
 	seen := map[string]bool{}
-	for _, k := range fileKeys {
+	for _, k := range loadFileKeys() {
 		if seen[k.Path] {
 			t.Errorf("%s: two rows", k.Path)
 		}
@@ -165,7 +165,7 @@ func TestFileKeysMatchTheConfig(t *testing.T) {
 // so the two cannot say different things.
 func TestFileKeyDefaultsComeFromTheCode(t *testing.T) {
 	def := DefaultConfig()
-	for _, k := range fileKeys {
+	for _, k := range loadFileKeys() {
 		if v, ok := fileKeyDefault(def, k.Path); ok && k.Default != "" && k.Default != v {
 			t.Errorf("%s: Default %q, but DefaultConfig sets %q. Remove the Default", k.Path, k.Default, v)
 		}
@@ -185,7 +185,7 @@ func fileKeySample(k FileKey) string {
 // is checked in internal/app (TestSettingsPageSetsNoFileKey). A look may set
 // the dock keys of lookFileKeys, which only change how the bar looks.
 func TestFileKeysCannotBeSetAtRunTime(t *testing.T) {
-	for _, k := range fileKeys {
+	for _, k := range loadFileKeys() {
 		for _, p := range []string{k.Path, fileKeySample(k)} {
 			if _, ok := LookupOption(p); ok {
 				t.Errorf("%s: the option registry carries it, so set-option can set it", p)
@@ -201,5 +201,24 @@ func TestFileKeysCannotBeSetAtRunTime(t *testing.T) {
 				t.Errorf("%s: look apply accepted it", p)
 			}
 		}
+	}
+}
+
+func TestDefaultPrefixRepeatMatchesTable(t *testing.T) {
+	want := prefixRepeatActions()
+	if !slices.Equal(DefaultPrefixRepeat, want) {
+		t.Fatalf("DefaultPrefixRepeat drifted from actions.bin.gz:\ngot:  %v\nwant: %v", DefaultPrefixRepeat, want)
+	}
+}
+
+func TestConfigTablesDecodedLazily(t *testing.T) {
+	if len(actionsList) > 0 || len(fileKeysList) > 0 {
+		t.Skip("tables already decoded by an earlier test")
+	}
+	if len(OptionFlags()) == 0 || len(DefaultPrefixRepeat) == 0 {
+		t.Fatal("startup tables empty")
+	}
+	if len(actionsList) > 0 || len(fileKeysList) > 0 {
+		t.Fatal("startup paths decoded actions.bin.gz or file_keys.bin.gz")
 	}
 }

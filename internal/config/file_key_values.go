@@ -173,7 +173,7 @@ func editableEntries(path string) error {
 		return err
 	}
 	parts := append(SplitFileKey(path), "NAME")
-	for _, k := range fileKeys {
+	for _, k := range loadFileKeys() {
 		kp := strings.Split(k.Path, ".")
 		if len(kp) < len(parts) || !slices.EqualFunc(kp[:len(parts)], parts, func(a, b string) bool { return a == "NAME" || a == b }) {
 			continue

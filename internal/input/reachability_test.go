@@ -836,12 +836,12 @@ func TestEveryDescribedActionIsHandled(t *testing.T) {
 			return true
 		})
 	}
-	for action := range config.ActionDescriptions {
+	for action := range config.ActionDescriptions() {
 		if spec, _ := config.LookupAction(action); spec.Run == config.RunDispatch {
 			continue
 		}
 		if !handled[action] {
-			t.Errorf("ActionDescriptions names %q, which nothing in this package handles; the row describes an action no key can run", action)
+			t.Errorf("ActionDescriptions() names %q, which nothing in this package handles; the row describes an action no key can run", action)
 		}
 	}
 }

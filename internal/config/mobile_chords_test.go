@@ -15,7 +15,7 @@ func TestMobileChordsFollowGUIKeys(t *testing.T) {
 	defer ForceMacOSHost(false)()
 	gui := getDefaultGUIKeybinds()
 	for id, chords := range appui.DefaultChords {
-		_, inRegistry := ActionDescriptions[id]
+		_, inRegistry := ActionDescriptions()[id]
 		_, inGUI := GUIActionDescriptions[id]
 		_, phoneOnly := appui.ChordDescriptions[id]
 		if !inRegistry && !inGUI && !phoneOnly {

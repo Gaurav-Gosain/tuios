@@ -92,7 +92,7 @@ func TestFileMenuRowsAreRegistered(t *testing.T) {
 				t.Errorf("row %q on %q names action %q, which the dispatcher does not have",
 					it.Label, row, it.Action)
 			}
-			if _, ok := config.ActionDescriptions[it.Action]; !ok {
+			if _, ok := config.ActionDescriptions()[it.Action]; !ok {
 				t.Errorf("row %q on %q names action %q, which has no description",
 					it.Label, row, it.Action)
 			}

@@ -49,7 +49,7 @@ func commandKey(reg *config.KeybindRegistry, label, action, leader string) (sip.
 		if !ok {
 			continue
 		}
-		title := config.ActionDescriptions[action]
+		title := config.ActionDescriptions()[action]
 		if title == "" {
 			title = label
 		}

@@ -234,7 +234,7 @@ func TestLessonContractListsAreWhole(t *testing.T) {
 }
 
 func knownActions() map[string]string {
-	out := maps.Clone(config.ActionDescriptions)
+	out := maps.Clone(config.ActionDescriptions())
 	var walk func(v reflect.Value)
 	walk = func(v reflect.Value) {
 		switch v.Kind() {

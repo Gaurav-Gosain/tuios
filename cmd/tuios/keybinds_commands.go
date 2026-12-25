@@ -387,7 +387,7 @@ func findCustomizations(userCfg, defaultCfg *config.UserConfig) []Customization 
 }
 
 func formatActionName(action string) string {
-	if desc, ok := config.ActionDescriptions[action]; ok {
+	if desc, ok := config.ActionDescriptions()[action]; ok {
 		return desc
 	}
 	return strings.ReplaceAll(action, "_", " ")

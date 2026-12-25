@@ -12,7 +12,7 @@ import (
 var windowWord = regexp.MustCompile(`(?i)\bwindows?\b`)
 
 var appWindowRows = map[string]bool{
-	config.ActionDescriptions["screenshot_window"]: true,
+	config.ActionDescriptions()["screenshot_window"]: true,
 }
 
 // TestPaneRowsSayPane is a regression test. The palette read "New
@@ -41,7 +41,7 @@ func TestPaneRowsSayPane(t *testing.T) {
 			t.Errorf("ASSERTION: the palette has no %q row", want)
 		}
 	}
-	for action, desc := range config.ActionDescriptions {
+	for action, desc := range config.ActionDescriptions() {
 		what := paneWords(config.Keybinding{Action: action, Description: desc})
 		if windowWord.MatchString(what) && !appWindowRows[what] && !strings.Contains(what, "window mode") && !strings.Contains(what, "window management") {
 			t.Errorf("ASSERTION: the help row of %s reads %q", action, what)

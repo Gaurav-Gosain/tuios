@@ -39,7 +39,7 @@ func TestCopyEntryConfig(t *testing.T) {
 func TestCopyModeSearchActionsRegistered(t *testing.T) {
 	r := NewKeybindRegistry(DefaultConfig())
 	for _, a := range []string{ActionCopyModeSearchForward, ActionCopyModeSearchBackward} {
-		if ActionDescriptions[a] == "" {
+		if ActionDescriptions()[a] == "" {
 			t.Errorf("%s has no description", a)
 		}
 		if keys := r.GetKeys(a); len(keys) != 0 {

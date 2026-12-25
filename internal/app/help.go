@@ -146,7 +146,7 @@ func (m *OS) HelpCategories() []HelpCategory {
 		for i := range cats {
 			if cats[i].Name == HelpCategoryAgents {
 				cats[i].Bindings = sortx.DeleteFunc(slices.Clone(cats[i].Bindings), func(b HelpBinding) bool {
-					return b.Description == config.ActionDescriptions["prefix_agents_settings"]
+					return b.Description == config.ActionDescriptions()["prefix_agents_settings"]
 				})
 			}
 		}
@@ -186,7 +186,7 @@ func generateAgentBindings(registry *config.KeybindRegistry, s *config.Settings)
 	var bindings []HelpBinding
 	add := func(keys []string, desc string) { appendHelpBinding(&bindings, keys, desc, cat) }
 	for _, action := range []string{"prefix_inbox", "prefix_next_attention", "prefix_next_finished", "prefix_review", "prefix_mail", "prefix_jump_notif", "prefix_agents_settings"} {
-		desc := config.ActionDescriptions[action]
+		desc := config.ActionDescriptions()[action]
 		add(presses[action], desc)
 	}
 	if keys := presses["command_palette"]; len(keys) > 0 {
@@ -235,7 +235,7 @@ func generateAgentBindings(registry *config.KeybindRegistry, s *config.Settings)
 		config.ActionInboxRegionNext, config.ActionInboxRegionPrev, config.ActionInboxEscape, config.ActionInboxNextNeeds,
 		config.ActionInboxListNarrower, config.ActionInboxListWider, config.ActionInboxSide, config.ActionInboxZoom,
 	} {
-		inbox(action, config.ActionDescriptions[action])
+		inbox(action, config.ActionDescriptions()[action])
 	}
 	inbox(config.ActionPeekApprove, "Prompt: approve")
 	inbox(config.ActionPeekApproveAlways, "Prompt: approve and do not ask again")
@@ -251,7 +251,7 @@ func generateAgentBindings(registry *config.KeybindRegistry, s *config.Settings)
 	review(config.ActionReviewPrevFile, "Review: previous file")
 	for _, action := range []string{config.ActionReviewStageHunk, config.ActionReviewUnstageHunk,
 		config.ActionReviewStageFile, config.ActionReviewUnstageFile, config.ActionReviewUndoStage} {
-		review(action, config.ActionDescriptions[action])
+		review(action, config.ActionDescriptions()[action])
 	}
 	add([]string{"c", "C"}, "Review: a note on the line, or on the whole hunk")
 	add([]string{"e", "x"}, "Review: edit or resolve the note under the cursor")
@@ -301,7 +301,7 @@ func generateCategoryBindings(registry *config.KeybindRegistry, categoryName str
 			continue
 		}
 
-		desc := config.ActionDescriptions[action]
+		desc := config.ActionDescriptions()[action]
 		if desc == "" {
 			desc = formatActionName(action)
 		}
@@ -403,7 +403,7 @@ func generateSidebarBindings(registry *config.KeybindRegistry, s *config.Setting
 	bindings := generateCategoryBindings(registry, cat, []string{"focus_sidebar"})
 	for _, action := range [...]string{"prefix_explore", "prefix_toggle_sidebar", "prefix_toggle_other_rail"} {
 		for _, key := range registry.GetKeys(action) {
-			desc := config.ActionDescriptions[action]
+			desc := config.ActionDescriptions()[action]
 			if desc == "" {
 				desc = formatActionName(action)
 			}
@@ -797,7 +797,7 @@ func generatePrefixBindings(registry *config.KeybindRegistry, s *config.Settings
 			continue
 		}
 
-		desc := config.ActionDescriptions[action]
+		desc := config.ActionDescriptions()[action]
 		if desc == "" {
 			desc = formatActionName(action)
 		}

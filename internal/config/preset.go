@@ -204,7 +204,7 @@ func PresetCheatSheet(name string) (CheatSheet, error) {
 	kb := DefaultKeybindingsFor(name)
 	leader := kb.LeaderKey
 	describe := func(action string) string {
-		if d := ActionDescriptions[action]; d != "" {
+		if d := ActionDescriptions()[action]; d != "" {
 			return d
 		}
 		return action

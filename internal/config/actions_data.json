@@ -1,0 +1,2920 @@
+[
+  {
+    "n": "file_search",
+    "d": "Search files below the folder the sidebar shows",
+    "r": 1
+  },
+  {
+    "n": "file_create",
+    "d": "Files: new file, or a folder with a trailing /"
+  },
+  {
+    "n": "file_rename",
+    "d": "Files: rename this file"
+  },
+  {
+    "n": "file_delete",
+    "d": "Files: delete this file"
+  },
+  {
+    "n": "file_delete_forever",
+    "d": "Files: delete for good, with no trash"
+  },
+  {
+    "n": "file_copy",
+    "d": "Files: copy this file"
+  },
+  {
+    "n": "file_cut",
+    "d": "Files: cut this file"
+  },
+  {
+    "n": "file_paste",
+    "d": "Files: paste into this folder"
+  },
+  {
+    "n": "file_open",
+    "d": "Files: open this folder, or copy this file's path"
+  },
+  {
+    "n": "file_edit",
+    "d": "Files: edit this text file in a new pane"
+  },
+  {
+    "n": "file_copy_path",
+    "d": "Files: copy the path of this file or folder"
+  },
+  {
+    "n": "file_quick_look",
+    "d": "Files: show a preview of this file or folder"
+  },
+  {
+    "n": "file_open_system",
+    "d": "Files: open this file or folder with the system opener"
+  },
+  {
+    "n": "path_preview",
+    "d": "Path: show a preview of the path under the pointer"
+  },
+  {
+    "n": "path_edit",
+    "d": "Path: open the file in the editor, in a new pane on its machine"
+  },
+  {
+    "n": "path_open_system",
+    "d": "Path: open the file with the system app of this machine"
+  },
+  {
+    "n": "path_copy_here",
+    "d": "Path: copy the file of another machine to a folder here"
+  },
+  {
+    "n": "path_reveal",
+    "d": "Path: show the file in the Files view of its machine"
+  },
+  {
+    "n": "path_copy",
+    "d": "Path: copy the path"
+  },
+  {
+    "n": "path_copy_far",
+    "d": "Path: copy the host and the path, as host:path"
+  },
+  {
+    "n": "url_open",
+    "d": "Link: open the web link under the pointer, through a forward for a pane on another machine"
+  },
+  {
+    "n": "url_forward",
+    "d": "Link: forward the port of the link under the pointer from the machine of its pane"
+  },
+  {
+    "n": "url_copy",
+    "d": "Link: copy the web link under the pointer"
+  },
+  {
+    "n": "seek_down",
+    "d": "Preview: move forward in the file",
+    "r": 1
+  },
+  {
+    "n": "seek_up",
+    "d": "Preview: move back in the file",
+    "r": 1
+  },
+  {
+    "n": "half_down",
+    "d": "Preview: move half a page forward",
+    "r": 1
+  },
+  {
+    "n": "half_up",
+    "d": "Preview: move half a page back",
+    "r": 1
+  },
+  {
+    "n": "go_inside",
+    "d": "Preview: move the keyboard inside the file",
+    "r": 1
+  },
+  {
+    "n": "go_back",
+    "d": "Preview: move the keyboard back to the list",
+    "r": 1
+  },
+  {
+    "n": "full_size",
+    "d": "Preview: fill the area of the panes, or go back",
+    "r": 1
+  },
+  {
+    "n": "line_down",
+    "d": "Preview: move one line forward",
+    "r": 1
+  },
+  {
+    "n": "line_up",
+    "d": "Preview: move one line back",
+    "r": 1
+  },
+  {
+    "n": "start",
+    "d": "Preview: go to the start of the file",
+    "r": 1
+  },
+  {
+    "n": "find",
+    "d": "Preview: search in the file",
+    "r": 1
+  },
+  {
+    "n": "find_next",
+    "d": "Preview: go to the next match",
+    "r": 1
+  },
+  {
+    "n": "find_prev",
+    "d": "Preview: go to the match before",
+    "r": 1
+  },
+  {
+    "n": "filmstrip",
+    "d": "Preview: show the filmstrip of a film, or hide it",
+    "r": 1
+  },
+  {
+    "n": "play_pause",
+    "d": "Preview: play a GIF or a film, or pause it",
+    "r": 1
+  },
+  {
+    "n": "copy_mode",
+    "d": "Preview: copy mode on the text, to select and copy it",
+    "r": 1
+  },
+  {
+    "n": "next_view",
+    "d": "Preview: show the next view of the file",
+    "r": 1
+  },
+  {
+    "n": "select_text",
+    "d": "Preview: start copy mode at the cursor and select text",
+    "r": 1
+  },
+  {
+    "n": "select_lines",
+    "d": "Preview: start copy mode at the cursor and select whole lines",
+    "r": 1
+  },
+  {
+    "n": "open_details",
+    "d": "Preview: open the closed sections of a Markdown file, or the selected row of a folder",
+    "r": 1
+  },
+  {
+    "n": "column_left",
+    "d": "Preview: move a column left, 1 second back in a film, or up from a folder",
+    "r": 1
+  },
+  {
+    "n": "column_right",
+    "d": "Preview: move a column right, 1 second on in a film, or into a folder row",
+    "r": 1
+  },
+  {
+    "n": "go_to",
+    "d": "Preview: go to a line",
+    "r": 1
+  },
+  {
+    "n": "zoom_in",
+    "d": "Preview: zoom in on the picture",
+    "r": 1
+  },
+  {
+    "n": "zoom_out",
+    "d": "Preview: zoom out of the picture",
+    "r": 1
+  },
+  {
+    "n": "zoom_fit",
+    "d": "Preview: fit the picture in the panel",
+    "r": 1
+  },
+  {
+    "n": "zoom_actual",
+    "d": "Preview: show the picture at 100%",
+    "r": 1
+  },
+  {
+    "n": "wrap",
+    "d": "Preview: wrap long lines, or cut them",
+    "r": 1
+  },
+  {
+    "n": "open_editor",
+    "d": "Preview: open the file in your editor, in a new pane",
+    "r": 1
+  },
+  {
+    "n": "parent",
+    "d": "Preview: show the folder above, or the folder of the file",
+    "r": 1
+  },
+  {
+    "n": "reveal_in_rail",
+    "d": "Preview: show this folder in the rail's files section",
+    "r": 1
+  },
+  {
+    "n": "selection_copy",
+    "d": "Agents view: copy the selected text"
+  },
+  {
+    "n": "selection_copy_markdown",
+    "d": "Agents view: copy the selected entries as Markdown"
+  },
+  {
+    "n": "selection_search",
+    "d": "Agents view: search the thread for the selected text"
+  },
+  {
+    "n": "end",
+    "d": "Preview: go to the end of the file",
+    "r": 1
+  },
+  {
+    "n": "file_send",
+    "d": "Files: send this file or folder to a host"
+  },
+  {
+    "n": "file_insert_path",
+    "d": "Files: paste the path into the focused pane"
+  },
+  {
+    "n": "transfers_down",
+    "d": "Copies: next copy",
+    "r": 1
+  },
+  {
+    "n": "transfers_up",
+    "d": "Copies: previous copy",
+    "r": 1
+  },
+  {
+    "n": "transfers_pause",
+    "d": "Copies: pause or go on with the copy",
+    "r": 1
+  },
+  {
+    "n": "transfers_cancel",
+    "d": "Copies: cancel the copy, after a question",
+    "r": 1
+  },
+  {
+    "n": "transfers_retry",
+    "d": "Copies: try a failed copy again",
+    "r": 1
+  },
+  {
+    "n": "transfers_clear",
+    "d": "Copies: remove the copies that ended",
+    "r": 1
+  },
+  {
+    "n": "transfers_answer",
+    "d": "Copies: answer a copy that waits for an answer",
+    "r": 1
+  },
+  {
+    "n": "transfers_close",
+    "d": "Copies: close the panel",
+    "r": 1
+  },
+  {
+    "n": "files_down",
+    "d": "Files: next row",
+    "r": 1
+  },
+  {
+    "n": "files_up",
+    "d": "Files: previous row",
+    "r": 1
+  },
+  {
+    "n": "files_page_down",
+    "d": "Files: down a page",
+    "r": 1
+  },
+  {
+    "n": "files_page_up",
+    "d": "Files: up a page",
+    "r": 1
+  },
+  {
+    "n": "files_top",
+    "d": "Files: first row",
+    "r": 1
+  },
+  {
+    "n": "files_bottom",
+    "d": "Files: last row",
+    "r": 1
+  },
+  {
+    "n": "files_open",
+    "d": "Files: go into the folder, or show the file",
+    "r": 1
+  },
+  {
+    "n": "files_parent",
+    "d": "Files: go to the folder above",
+    "r": 1
+  },
+  {
+    "n": "files_home",
+    "d": "Files: go to the home folder",
+    "r": 1
+  },
+  {
+    "n": "files_go_to",
+    "d": "Files: go to a folder on any machine",
+    "r": 1
+  },
+  {
+    "n": "files_find",
+    "d": "Files: find a file below this folder",
+    "r": 1
+  },
+  {
+    "n": "files_filter",
+    "d": "Files: filter this folder as you type",
+    "r": 1
+  },
+  {
+    "n": "files_quick_look",
+    "d": "Files: show or hide quick look beside the list",
+    "r": 1
+  },
+  {
+    "n": "files_fill",
+    "d": "Files: quick look fills the view, or gives the room back",
+    "r": 1
+  },
+  {
+    "n": "files_hidden",
+    "d": "Files: show or hide hidden files",
+    "r": 1
+  },
+  {
+    "n": "files_sort",
+    "d": "Files: sort by name, size or time",
+    "r": 1
+  },
+  {
+    "n": "files_sort_reverse",
+    "d": "Files: reverse the sort",
+    "r": 1
+  },
+  {
+    "n": "files_edit",
+    "d": "Files: edit the file in a new pane on its machine",
+    "r": 1
+  },
+  {
+    "n": "files_open_system",
+    "d": "Files: open with the system",
+    "r": 1
+  },
+  {
+    "n": "files_insert_path",
+    "d": "Files: type the path into the pane the view came from",
+    "r": 1
+  },
+  {
+    "n": "files_copy_path",
+    "d": "Files: copy the path",
+    "r": 1
+  },
+  {
+    "n": "files_close",
+    "d": "Files: close the view",
+    "r": 1
+  },
+  {
+    "n": "files_mark",
+    "d": "Files: mark the row and go to the next",
+    "r": 1
+  },
+  {
+    "n": "files_mark_all",
+    "d": "Files: mark every row, or none",
+    "r": 1
+  },
+  {
+    "n": "files_copy",
+    "d": "Files: copy the marked rows to the other side",
+    "r": 1
+  },
+  {
+    "n": "files_move",
+    "d": "Files: move the marked rows to the other side",
+    "r": 1
+  },
+  {
+    "n": "files_yank",
+    "d": "Files: take the marked rows for a paste",
+    "r": 1
+  },
+  {
+    "n": "files_paste",
+    "d": "Files: paste a copy here",
+    "r": 1
+  },
+  {
+    "n": "files_paste_move",
+    "d": "Files: move what was taken to here",
+    "r": 1
+  },
+  {
+    "n": "files_rename",
+    "d": "Files: rename the row",
+    "r": 1
+  },
+  {
+    "n": "files_new",
+    "d": "Files: new file, or a folder with a name that ends in /",
+    "r": 1
+  },
+  {
+    "n": "files_trash",
+    "d": "Files: move to the trash",
+    "r": 1
+  },
+  {
+    "n": "files_undo",
+    "d": "Files: undo the last rename, move, trash or new folder",
+    "r": 1
+  },
+  {
+    "n": "files_two_sides",
+    "d": "Files: one side or two",
+    "r": 1
+  },
+  {
+    "n": "files_other_side",
+    "d": "Files: the keys go to the other side",
+    "r": 1
+  },
+  {
+    "n": "files_prev_tab",
+    "d": "Files: previous tab",
+    "r": 1
+  },
+  {
+    "n": "files_next_tab",
+    "d": "Files: next tab",
+    "r": 1
+  },
+  {
+    "n": "files_new_tab",
+    "d": "Files: open a tab on this folder",
+    "r": 1
+  },
+  {
+    "n": "files_close_tab",
+    "d": "Files: close the tab",
+    "r": 1
+  },
+  {
+    "n": "files_narrow",
+    "d": "Files: move the divider left",
+    "r": 1
+  },
+  {
+    "n": "files_widen",
+    "d": "Files: move the divider right",
+    "r": 1
+  },
+  {
+    "n": "files_zoom",
+    "d": "Files: show the side with the keys alone, or both",
+    "r": 1
+  },
+  {
+    "n": "files_machine",
+    "d": "Files: show this side on another machine",
+    "r": 1
+  },
+  {
+    "n": "files_review",
+    "d": "Files: review the changed file under the cursor",
+    "r": 1
+  },
+  {
+    "n": "files_tab_1",
+    "d": "Files: go to tab 1",
+    "r": 1
+  },
+  {
+    "n": "files_tab_2",
+    "d": "Files: go to tab 2",
+    "r": 1
+  },
+  {
+    "n": "files_tab_3",
+    "d": "Files: go to tab 3",
+    "r": 1
+  },
+  {
+    "n": "files_tab_4",
+    "d": "Files: go to tab 4",
+    "r": 1
+  },
+  {
+    "n": "files_tab_5",
+    "d": "Files: go to tab 5",
+    "r": 1
+  },
+  {
+    "n": "files_tab_6",
+    "d": "Files: go to tab 6",
+    "r": 1
+  },
+  {
+    "n": "files_tab_7",
+    "d": "Files: go to tab 7",
+    "r": 1
+  },
+  {
+    "n": "files_tab_8",
+    "d": "Files: go to tab 8",
+    "r": 1
+  },
+  {
+    "n": "files_tab_9",
+    "d": "Files: go to tab 9",
+    "r": 1
+  },
+  {
+    "n": "help_next",
+    "d": "Hover help: explain the next component",
+    "r": 1
+  },
+  {
+    "n": "help_prev",
+    "d": "Hover help: explain the previous component",
+    "r": 1
+  },
+  {
+    "n": "help_deeper",
+    "d": "Hover help: explain the next part of the component",
+    "r": 1
+  },
+  {
+    "n": "help_shallower",
+    "d": "Hover help: explain the previous part, or the whole component",
+    "r": 1
+  },
+  {
+    "n": "help_scroll_up",
+    "d": "Hover help: scroll the explanation up",
+    "r": 1
+  },
+  {
+    "n": "help_scroll_down",
+    "d": "Hover help: scroll the explanation down",
+    "r": 1
+  },
+  {
+    "n": "help_keys",
+    "d": "Hover help: show every key of the target, or its main keys",
+    "r": 1
+  },
+  {
+    "n": "list_up",
+    "d": "Lists: up one row",
+    "r": 1
+  },
+  {
+    "n": "list_down",
+    "d": "Lists: down one row",
+    "r": 1
+  },
+  {
+    "n": "list_page_up",
+    "d": "Lists: up a page",
+    "r": 1
+  },
+  {
+    "n": "list_page_down",
+    "d": "Lists: down a page",
+    "r": 1
+  },
+  {
+    "n": "list_first",
+    "d": "Lists: first row",
+    "r": 1
+  },
+  {
+    "n": "list_last",
+    "d": "Lists: last row",
+    "r": 1
+  },
+  {
+    "n": "inbox_down",
+    "d": "Agents view: next row",
+    "r": 1
+  },
+  {
+    "n": "inbox_up",
+    "d": "Agents view: previous row",
+    "r": 1
+  },
+  {
+    "n": "inbox_page_down",
+    "d": "Agents view: ten rows down",
+    "r": 1
+  },
+  {
+    "n": "inbox_page_up",
+    "d": "Agents view: ten rows up",
+    "r": 1
+  },
+  {
+    "n": "inbox_first",
+    "d": "Agents view: first row",
+    "r": 1
+  },
+  {
+    "n": "inbox_last",
+    "d": "Agents view: last row",
+    "r": 1
+  },
+  {
+    "n": "inbox_go",
+    "d": "Agents view: go to the agent's pane and close the view, or open the mail",
+    "r": 1
+  },
+  {
+    "n": "inbox_peek",
+    "d": "Agents view: read the prompt here and answer it",
+    "r": 1
+  },
+  {
+    "n": "inbox_dismiss",
+    "d": "Agents view: dismiss what needs you on the row",
+    "r": 1
+  },
+  {
+    "n": "inbox_reply",
+    "d": "Agents view: reply to the agent or the mail",
+    "r": 1
+  },
+  {
+    "n": "inbox_resume",
+    "d": "Agents view: resume the conversation in its pane, or every marked one",
+    "r": 1
+  },
+  {
+    "n": "inbox_pass_on",
+    "d": "Agents view: pass held mail on to the agent it was for",
+    "r": 1
+  },
+  {
+    "n": "inbox_let_lead",
+    "d": "Agents view: let the lead agent answer the prompt of an agent that it started",
+    "r": 1
+  },
+  {
+    "n": "inbox_trust_repo",
+    "d": "Agents view: trust every work folder of the repository an agent asks about",
+    "r": 1
+  },
+  {
+    "n": "inbox_filter",
+    "d": "Agents view: show only what needs you, then each kind, then every agent",
+    "r": 1
+  },
+  {
+    "n": "inbox_select",
+    "d": "Agents view: search the agents, with selector terms such as harness:codex",
+    "r": 1
+  },
+  {
+    "n": "inbox_mailbox",
+    "d": "Agents view: open the whole mailbox",
+    "r": 1
+  },
+  {
+    "n": "inbox_close",
+    "d": "Agents view: close",
+    "r": 1
+  },
+  {
+    "n": "inbox_escape",
+    "d": "Agents view: go back one step: out of the region, then the search, then the view",
+    "r": 1
+  },
+  {
+    "n": "inbox_region_next",
+    "d": "Agents view: focus the next region: list, focus, reply, side column",
+    "r": 1
+  },
+  {
+    "n": "inbox_region_prev",
+    "d": "Agents view: focus the region before",
+    "r": 1
+  },
+  {
+    "n": "inbox_next_needs",
+    "d": "Agents view: go to the next agent that needs you",
+    "r": 1
+  },
+  {
+    "n": "inbox_list_narrower",
+    "d": "Agents view: make the list narrower",
+    "r": 1
+  },
+  {
+    "n": "inbox_list_wider",
+    "d": "Agents view: make the list wider",
+    "r": 1
+  },
+  {
+    "n": "inbox_side",
+    "d": "Agents view: hide the side column, or show it again",
+    "r": 1
+  },
+  {
+    "n": "inbox_zoom",
+    "d": "Agents view: show the focused region alone, or the whole view again",
+    "r": 1
+  },
+  {
+    "n": "inbox_write",
+    "d": "Agents view: write a reply to the selected agent",
+    "r": 1
+  },
+  {
+    "n": "inbox_sort",
+    "d": "Agents view: group by state, session, machine or project, or step the sort",
+    "r": 1
+  },
+  {
+    "n": "inbox_view_pane",
+    "d": "Agents view: zoom the selected agent's pane, and come back with the same key",
+    "r": 1
+  },
+  {
+    "n": "inbox_review",
+    "d": "Agents view: review the changes in the agent's pane",
+    "r": 1
+  },
+  {
+    "n": "inbox_snooze",
+    "d": "Agents view: snooze what needs you on the row, then 1 to 4 for how long",
+    "r": 1
+  },
+  {
+    "n": "inbox_undo",
+    "d": "Agents view: undo the last dismiss, snooze or settle",
+    "r": 1
+  },
+  {
+    "n": "inbox_settle",
+    "d": "Agents view: settle the agent, or every marked one. Put away until it needs you",
+    "r": 1
+  },
+  {
+    "n": "inbox_show_snoozed",
+    "d": "Agents view: show or hide the snoozed rows",
+    "r": 1
+  },
+  {
+    "n": "inbox_deny_reason",
+    "d": "Agents view: reject the approval or plan and say why",
+    "r": 1
+  },
+  {
+    "n": "inbox_new_agent",
+    "d": "Agents view: start a new agent",
+    "r": 1
+  },
+  {
+    "n": "inbox_detail_down",
+    "d": "Agents view: scroll the card down",
+    "r": 1
+  },
+  {
+    "n": "inbox_detail_up",
+    "d": "Agents view: scroll the card up",
+    "r": 1
+  },
+  {
+    "n": "inbox_reject",
+    "d": "Agents view: reject the held approval, or keep the plan planning",
+    "r": 1
+  },
+  {
+    "n": "inbox_allow",
+    "d": "Agents view: allow the held approval once, or approve the plan",
+    "r": 1
+  },
+  {
+    "n": "inbox_allow_always",
+    "d": "Agents view: always allow the held approval",
+    "r": 1
+  },
+  {
+    "n": "inbox_open",
+    "d": "Agents view: open the focus on a narrow screen, or show every row of a long group",
+    "r": 1
+  },
+  {
+    "n": "inbox_back",
+    "d": "Agents view: go back from the focus on a narrow screen",
+    "r": 1
+  },
+  {
+    "n": "inbox_help",
+    "d": "Agents view: show every key",
+    "r": 1
+  },
+  {
+    "n": "inbox_mark",
+    "d": "Agents view: mark the agent or Resume row for a bulk answer",
+    "r": 1
+  },
+  {
+    "n": "inbox_mark_all",
+    "d": "Agents view: mark every agent shown, or clear the marks",
+    "r": 1
+  },
+  {
+    "n": "inbox_tab_prev",
+    "d": "Agents view: the focus's tab to the left",
+    "r": 1
+  },
+  {
+    "n": "inbox_tab_next",
+    "d": "Agents view: the focus's tab to the right",
+    "r": 1
+  },
+  {
+    "n": "inbox_expand",
+    "d": "Agents view: show every line of every card in the thread, or fold them again",
+    "r": 1
+  },
+  {
+    "n": "inbox_code_wrap",
+    "d": "Agents view: wrap the long lines of the thread's code blocks, or cut them again",
+    "r": 1
+  },
+  {
+    "n": "inbox_code_left",
+    "d": "Agents view: scroll the lowest wide code block on screen to the left",
+    "r": 1
+  },
+  {
+    "n": "inbox_code_right",
+    "d": "Agents view: scroll the lowest wide code block on screen to the right",
+    "r": 1
+  },
+  {
+    "n": "inbox_code_copy",
+    "d": "Agents view: copy the code of the lowest code block on screen",
+    "r": 1
+  },
+  {
+    "n": "inbox_block_source",
+    "d": "Agents view: show the lowest diagram on screen as its source, or as the diagram again",
+    "r": 1
+  },
+  {
+    "n": "inbox_block_picture",
+    "d": "Agents view: draw the lowest Mermaid diagram on screen as a picture, or as text",
+    "r": 1
+  },
+  {
+    "n": "inbox_fold",
+    "d": "Agents view: fold or open the group of the row under the cursor",
+    "r": 1
+  },
+  {
+    "n": "inbox_pin",
+    "d": "Agents view: pin the agent under the cursor to the top of its group, or unpin it",
+    "r": 1
+  },
+  {
+    "n": "inbox_prompt_prev",
+    "d": "Agents view: show the thread's previous prompt at the top",
+    "r": 1
+  },
+  {
+    "n": "inbox_prompt_next",
+    "d": "Agents view: show the thread's next prompt at the top",
+    "r": 1
+  },
+  {
+    "n": "inbox_child",
+    "d": "Agents view: select the next agent a card in the thread started or sent mail to. Enter opens its thread",
+    "r": 1
+  },
+  {
+    "n": "inbox_jump_back",
+    "d": "Agents view: go back to the thread you opened another agent from",
+    "r": 1
+  },
+  {
+    "n": "inbox_compare",
+    "d": "Agents view: compare the attempts of the fan under the cursor, ask a judge, keep one",
+    "r": 1
+  },
+  {
+    "n": "inbox_board",
+    "d": "Agents view: show the task board, or the agents again",
+    "r": 1
+  },
+  {
+    "n": "inbox_take",
+    "d": "Agents view: take the card for the focused pane",
+    "r": 1
+  },
+  {
+    "n": "inbox_ship",
+    "d": "Agents view: Ready to merge: commit, push or open a pull request for the card in review",
+    "r": 1
+  },
+  {
+    "n": "inbox_stage_prev",
+    "d": "Agents view: move the card to the stage before",
+    "r": 1
+  },
+  {
+    "n": "inbox_stage_next",
+    "d": "Agents view: move the card to the stage after",
+    "r": 1
+  },
+  {
+    "n": "inbox_board_layout",
+    "d": "Agents view: show the board as columns or as a list",
+    "r": 1
+  },
+  {
+    "n": "inbox_dispatch_mode",
+    "d": "Agents view: on the board, turn task dispatch from manual to pull to auto",
+    "r": 1
+  },
+  {
+    "n": "inbox_dispatch_pause",
+    "d": "Agents view: pause all task dispatch, or start it again",
+    "r": 1
+  },
+  {
+    "n": "inbox_view_list",
+    "d": "Agents view: show the agents as a column or as a strip above the focus",
+    "r": 1
+  },
+  {
+    "n": "inbox_artifact",
+    "d": "Agents view: open what the agent has shown, such as a TML form, and use it",
+    "r": 1
+  },
+  {
+    "n": "agent_unread",
+    "d": "Agents: mark the pane's finished turn unread",
+    "r": 1
+  },
+  {
+    "n": "agent_snooze",
+    "d": "Agents: snooze what needs you in the pane",
+    "r": 1
+  },
+  {
+    "n": "agent_reply",
+    "d": "Agents: reply to the agent",
+    "r": 1
+  },
+  {
+    "n": "agent_review",
+    "d": "Agents: review the pane's changes",
+    "r": 1
+  },
+  {
+    "n": "agent_subagents",
+    "d": "Agents: open or close the subagent rows",
+    "r": 1
+  },
+  {
+    "n": "agent_cancel_queued",
+    "d": "Agents: drop the newest queued message",
+    "r": 1
+  },
+  {
+    "n": "peek_approve",
+    "d": "Prompt: approve",
+    "r": 1
+  },
+  {
+    "n": "peek_approve_always",
+    "d": "Prompt: approve and do not ask again",
+    "r": 1
+  },
+  {
+    "n": "peek_deny",
+    "d": "Prompt: reject",
+    "r": 1
+  },
+  {
+    "n": "peek_type",
+    "d": "Prompt: type an answer",
+    "r": 1
+  },
+  {
+    "n": "peek_read_again",
+    "d": "Prompt: read the prompt again",
+    "r": 1
+  },
+  {
+    "n": "peek_go",
+    "d": "Prompt: go to the pane",
+    "r": 1
+  },
+  {
+    "n": "peek_back",
+    "d": "Prompt: back to the agents view",
+    "r": 1
+  },
+  {
+    "n": "mail_down",
+    "d": "Mailbox: next thread",
+    "r": 1
+  },
+  {
+    "n": "mail_up",
+    "d": "Mailbox: previous thread",
+    "r": 1
+  },
+  {
+    "n": "mail_page_down",
+    "d": "Mailbox: ten threads down, or a page of the open thread",
+    "r": 1
+  },
+  {
+    "n": "mail_page_up",
+    "d": "Mailbox: ten threads up, or a page of the open thread",
+    "r": 1
+  },
+  {
+    "n": "mail_open",
+    "d": "Mailbox: open the thread, or reply in an open one",
+    "r": 1
+  },
+  {
+    "n": "mail_reply",
+    "d": "Mailbox: reply in the open thread",
+    "r": 1
+  },
+  {
+    "n": "mail_focus_pane",
+    "d": "Mailbox: go to the pane that last wrote",
+    "r": 1
+  },
+  {
+    "n": "mail_copy",
+    "d": "Mailbox: copy the message in view, as it was sent",
+    "r": 1
+  },
+  {
+    "n": "mail_new",
+    "d": "Mailbox: write a new message to an agent",
+    "r": 1
+  },
+  {
+    "n": "mail_back",
+    "d": "Mailbox: back, or close",
+    "r": 1
+  },
+  {
+    "n": "reorder_up",
+    "d": "Rail: move this session or machine up"
+  },
+  {
+    "n": "reorder_down",
+    "d": "Rail: move this session or machine down"
+  },
+  {
+    "n": "host_disconnect",
+    "d": "Close the link to a machine until you connect it again"
+  },
+  {
+    "n": "host_connect",
+    "d": "Open the link to a machine that you disconnected"
+  },
+  {
+    "n": "host_mute",
+    "d": "Keep a machine's finished and errored agents out of the Inbox"
+  },
+  {
+    "n": "host_unmute",
+    "d": "Show all of a machine's rows in the Inbox again"
+  },
+  {
+    "n": "new_window",
+    "d": "New window",
+    "a": [
+      "prefix_new_window",
+      "window_prefix_new"
+    ],
+    "g": true,
+    "ml": "new",
+    "mo": 1
+  },
+  {
+    "n": "new_window_ssh",
+    "d": "New window that runs the focused pane's ssh"
+  },
+  {
+    "n": "close_window",
+    "d": "Close window",
+    "a": [
+      "prefix_close_window",
+      "window_prefix_close"
+    ],
+    "g": true,
+    "ml": "close",
+    "mo": 2
+  },
+  {
+    "n": "rename_window",
+    "d": "Rename window"
+  },
+  {
+    "n": "set_accent",
+    "d": "Accent color"
+  },
+  {
+    "n": "set_session_accent",
+    "d": "Session color"
+  },
+  {
+    "n": "set_note",
+    "d": "Write a note for the session: what it is for or what comes next"
+  },
+  {
+    "n": "minimize_window",
+    "d": "Minimize window",
+    "g": true
+  },
+  {
+    "n": "restore_all",
+    "d": "Restore all minimized",
+    "a": [
+      "minimize_prefix_restore_all"
+    ],
+    "g": true
+  },
+  {
+    "n": "toggle_zoom",
+    "d": "Toggle zoom (fullscreen)",
+    "g": true
+  },
+  {
+    "n": "toggle_pip",
+    "d": "Pin or unpin the picture-in-picture view"
+  },
+  {
+    "n": "focus_rail_pane",
+    "d": "Type into the pane in the rail"
+  },
+  {
+    "n": "start_screensaver",
+    "d": "Start the screen saver now"
+  },
+  {
+    "n": "open_pane_menu",
+    "d": "Open the menu of the focused pane"
+  },
+  {
+    "n": "nudge_window_left",
+    "d": "Move the floating window left",
+    "p": true
+  },
+  {
+    "n": "nudge_window_right",
+    "d": "Move the floating window right",
+    "p": true
+  },
+  {
+    "n": "nudge_window_up",
+    "d": "Move the floating window up",
+    "p": true
+  },
+  {
+    "n": "nudge_window_down",
+    "d": "Move the floating window down",
+    "p": true
+  },
+  {
+    "n": "screenshot",
+    "d": "Pick what to screenshot"
+  },
+  {
+    "n": "screenshot_window",
+    "d": "Screenshot this window"
+  },
+  {
+    "n": "screenshot_screen",
+    "d": "Screenshot the whole screen"
+  },
+  {
+    "n": "record_screen",
+    "d": "Start or stop a recording of the screen"
+  },
+  {
+    "n": "record_mark",
+    "d": "Name the current frame of the screen recording"
+  },
+  {
+    "n": "next_window",
+    "d": "Next window",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "prev_window",
+    "d": "Previous window",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "last_pane",
+    "d": "Back to the previous pane",
+    "g": true
+  },
+  {
+    "n": "select_window_",
+    "d": "Select window %d",
+    "c": 9,
+    "g": true
+  },
+  {
+    "n": "toggle_multifocus_active",
+    "d": "Add or remove the focused pane from multifocus",
+    "g": true
+  },
+  {
+    "n": "toggle_multifocus_all",
+    "d": "Add all panes on the workspace to multifocus, or clear it",
+    "g": true
+  },
+  {
+    "n": "close_workspace",
+    "d": "Close every pane on a workspace, after a confirmation"
+  },
+  {
+    "n": "next_workspace",
+    "d": "Switch to the next workspace that has panes",
+    "p": true
+  },
+  {
+    "n": "prev_workspace",
+    "d": "Switch to the previous workspace that has panes",
+    "p": true
+  },
+  {
+    "n": "switch_workspace_",
+    "d": "Switch to workspace %d",
+    "c": 9,
+    "g": true
+  },
+  {
+    "n": "move_and_follow_",
+    "d": "Move to workspace %d and follow",
+    "c": 9,
+    "g": true
+  },
+  {
+    "n": "workspace_prefix_rename",
+    "d": "Rename workspace"
+  },
+  {
+    "n": "workspace_pill_switch",
+    "d": "Switch to workspace"
+  },
+  {
+    "n": "snap_left",
+    "d": "Snap or focus left",
+    "g": true
+  },
+  {
+    "n": "snap_right",
+    "d": "Snap or focus right",
+    "g": true
+  },
+  {
+    "n": "focus_up",
+    "d": "Focus the pane above",
+    "a": [
+      "terminal_focus_up"
+    ],
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "focus_down",
+    "d": "Focus the pane below",
+    "a": [
+      "terminal_focus_down"
+    ],
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "snap_fullscreen",
+    "d": "Fullscreen",
+    "g": true
+  },
+  {
+    "n": "unsnap",
+    "d": "Unsnap",
+    "g": true
+  },
+  {
+    "n": "snap_corner_1",
+    "d": "Snap to top-left",
+    "g": true
+  },
+  {
+    "n": "snap_corner_2",
+    "d": "Snap to top-right",
+    "g": true
+  },
+  {
+    "n": "snap_corner_3",
+    "d": "Snap to bottom-left",
+    "g": true
+  },
+  {
+    "n": "snap_corner_4",
+    "d": "Snap to bottom-right",
+    "g": true
+  },
+  {
+    "n": "toggle_tiling",
+    "d": "Toggle tiling mode",
+    "a": [
+      "window_prefix_tiling"
+    ],
+    "g": true
+  },
+  {
+    "n": "swap_left",
+    "d": "Swap left",
+    "g": true
+  },
+  {
+    "n": "swap_right",
+    "d": "Swap right",
+    "g": true
+  },
+  {
+    "n": "swap_up",
+    "d": "Swap up",
+    "g": true
+  },
+  {
+    "n": "swap_down",
+    "d": "Swap down",
+    "g": true
+  },
+  {
+    "n": "resize_master_shrink",
+    "d": "Decrease pane width",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "resize_master_grow",
+    "d": "Increase pane width",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "resize_height_shrink",
+    "d": "Decrease focused window height",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "resize_height_grow",
+    "d": "Increase focused window height",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "resize_master_shrink_left",
+    "d": "Decrease pane width from left edge",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "resize_master_grow_left",
+    "d": "Increase pane width from left edge",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "resize_height_shrink_top",
+    "d": "Decrease focused window height from top edge",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "resize_height_grow_top",
+    "d": "Increase focused window height from top edge",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "resize_width_10",
+    "d": "Set focused window width to 10%",
+    "g": true
+  },
+  {
+    "n": "resize_width_20",
+    "d": "Set focused window width to 20%",
+    "g": true
+  },
+  {
+    "n": "resize_width_30",
+    "d": "Set focused window width to 30%",
+    "g": true
+  },
+  {
+    "n": "resize_width_40",
+    "d": "Set focused window width to 40%",
+    "g": true
+  },
+  {
+    "n": "resize_width_50",
+    "d": "Set focused window width to 50%",
+    "g": true
+  },
+  {
+    "n": "resize_width_60",
+    "d": "Set focused window width to 60%",
+    "g": true
+  },
+  {
+    "n": "resize_width_70",
+    "d": "Set focused window width to 70%",
+    "g": true
+  },
+  {
+    "n": "resize_width_80",
+    "d": "Set focused window width to 80%",
+    "g": true
+  },
+  {
+    "n": "resize_width_90",
+    "d": "Set focused window width to 90%",
+    "g": true
+  },
+  {
+    "n": "resize_height_10",
+    "d": "Set focused window height to 10%",
+    "g": true
+  },
+  {
+    "n": "resize_height_20",
+    "d": "Set focused window height to 20%",
+    "g": true
+  },
+  {
+    "n": "resize_height_30",
+    "d": "Set focused window height to 30%",
+    "g": true
+  },
+  {
+    "n": "resize_height_40",
+    "d": "Set focused window height to 40%",
+    "g": true
+  },
+  {
+    "n": "resize_height_50",
+    "d": "Set focused window height to 50%",
+    "g": true
+  },
+  {
+    "n": "resize_height_60",
+    "d": "Set focused window height to 60%",
+    "g": true
+  },
+  {
+    "n": "resize_height_70",
+    "d": "Set focused window height to 70%",
+    "g": true
+  },
+  {
+    "n": "resize_height_80",
+    "d": "Set focused window height to 80%",
+    "g": true
+  },
+  {
+    "n": "resize_height_90",
+    "d": "Set focused window height to 90%",
+    "g": true
+  },
+  {
+    "n": "split_horizontal",
+    "d": "Split the window horizontally (top/bottom)",
+    "a": [
+      "prefix_split_horizontal"
+    ],
+    "g": true,
+    "ml": "hsplit",
+    "mo": 9
+  },
+  {
+    "n": "split_vertical",
+    "d": "Split the window vertically (left/right)",
+    "a": [
+      "prefix_split_vertical"
+    ],
+    "g": true,
+    "ml": "vsplit",
+    "mo": 8
+  },
+  {
+    "n": "split_ssh_horizontal",
+    "d": "Split top/bottom, and run the focused pane's ssh in the new pane"
+  },
+  {
+    "n": "split_ssh_vertical",
+    "d": "Split left/right, and run the focused pane's ssh in the new pane"
+  },
+  {
+    "n": "rotate_split",
+    "d": "Rotate split",
+    "a": [
+      "prefix_rotate_split"
+    ],
+    "g": true
+  },
+  {
+    "n": "equalize_splits",
+    "d": "Equalize all split ratios",
+    "a": [
+      "prefix_equalize_splits"
+    ],
+    "g": true
+  },
+  {
+    "n": "preselect_left",
+    "d": "Preselect left for next window",
+    "g": true
+  },
+  {
+    "n": "preselect_right",
+    "d": "Preselect right for next window",
+    "g": true
+  },
+  {
+    "n": "preselect_up",
+    "d": "Preselect up for next window",
+    "g": true
+  },
+  {
+    "n": "preselect_down",
+    "d": "Preselect down for next window",
+    "g": true
+  },
+  {
+    "n": "cycle_tiling_scheme",
+    "d": "Cycle the workspace's tiling scheme: spiral, longest side, alternate, smart split, columns",
+    "g": true
+  },
+  {
+    "n": "set_tiling_scheme_spiral",
+    "d": "Set the workspace's tiling scheme to spiral",
+    "g": true
+  },
+  {
+    "n": "set_tiling_scheme_longest_side",
+    "d": "Set the workspace's tiling scheme to longest side",
+    "g": true
+  },
+  {
+    "n": "set_tiling_scheme_alternate",
+    "d": "Set the workspace's tiling scheme to alternate",
+    "g": true
+  },
+  {
+    "n": "set_tiling_scheme_smart_split",
+    "d": "Set the workspace's tiling scheme to smart split",
+    "g": true
+  },
+  {
+    "n": "set_tiling_scheme_columns",
+    "d": "Set the workspace's tiling scheme to columns",
+    "g": true
+  },
+  {
+    "n": "cycle_master_position",
+    "d": "Move the master panes to the next side: left, right, top, bottom, center",
+    "g": true
+  },
+  {
+    "n": "set_master_position_left",
+    "d": "Put the master panes on the left",
+    "g": true
+  },
+  {
+    "n": "set_master_position_right",
+    "d": "Put the master panes on the right",
+    "g": true
+  },
+  {
+    "n": "set_master_position_top",
+    "d": "Put the master panes at the top",
+    "g": true
+  },
+  {
+    "n": "set_master_position_bottom",
+    "d": "Put the master panes at the bottom",
+    "g": true
+  },
+  {
+    "n": "set_master_position_center",
+    "d": "Put the master panes in the center, with the stack on both sides",
+    "g": true
+  },
+  {
+    "n": "add_master",
+    "d": "Make one more pane a master pane",
+    "g": true
+  },
+  {
+    "n": "remove_master",
+    "d": "Make one pane fewer a master pane",
+    "g": true
+  },
+  {
+    "n": "swap_with_master",
+    "d": "Swap the focused pane with the master pane",
+    "g": true
+  },
+  {
+    "n": "focus_master",
+    "d": "Focus the master pane",
+    "g": true
+  },
+  {
+    "n": "enter_terminal_mode",
+    "d": "Enter terminal mode"
+  },
+  {
+    "n": "enter_window_mode",
+    "d": "Enter window management mode"
+  },
+  {
+    "n": "hold_window_mode",
+    "d": "Hold for window management mode",
+    "r": 1
+  },
+  {
+    "n": "toggle_help",
+    "d": "Toggle help",
+    "a": [
+      "prefix_help"
+    ],
+    "ml": "help",
+    "mo": 11
+  },
+  {
+    "n": "toggle_hover_help",
+    "d": "Explain the part of the screen under the pointer, or stop"
+  },
+  {
+    "n": "toggle_keep_awake",
+    "d": "Keep this computer awake while a pane is busy, or let it sleep"
+  },
+  {
+    "n": "open_settings",
+    "d": "Open settings",
+    "a": [
+      "prefix_settings"
+    ],
+    "ml": "config",
+    "mo": 10
+  },
+  {
+    "n": "quit",
+    "d": "Quit"
+  },
+  {
+    "n": "focus_sidebar",
+    "d": "Focus sidebar"
+  },
+  {
+    "n": "next_session",
+    "d": "Next session",
+    "g": true
+  },
+  {
+    "n": "prev_session",
+    "d": "Previous session",
+    "g": true
+  },
+  {
+    "n": "next_host",
+    "d": "Go to the next machine"
+  },
+  {
+    "n": "prev_host",
+    "d": "Go to the previous machine"
+  },
+  {
+    "n": "next_agent",
+    "d": "Next agent pane, in the rail's order",
+    "g": true
+  },
+  {
+    "n": "prev_agent",
+    "d": "Previous agent pane, in the rail's order",
+    "g": true
+  },
+  {
+    "n": "switch_session_",
+    "d": "Switch to session %d",
+    "c": 9,
+    "g": true
+  },
+  {
+    "n": "copy_selection",
+    "d": "Copy selection to clipboard"
+  },
+  {
+    "n": "paste_clipboard",
+    "d": "Paste from clipboard"
+  },
+  {
+    "n": "paste_image",
+    "d": "Paste the clipboard image as a file path"
+  },
+  {
+    "n": "paste_buffer",
+    "d": "Paste the newest paste buffer"
+  },
+  {
+    "n": "choose_buffer",
+    "d": "Choose a paste buffer to paste"
+  },
+  {
+    "n": "clear_selection",
+    "d": "Clear the text selection"
+  },
+  {
+    "n": "hints",
+    "d": "Label the text on the pane to copy it"
+  },
+  {
+    "n": "display_panes",
+    "d": "Label the panes and focus one by its label"
+  },
+  {
+    "n": "pick_path",
+    "d": "Pick a file or folder and type its path at the cursor"
+  },
+  {
+    "n": "toggle_scratch",
+    "d": "Show or hide the scratch terminal",
+    "g": true
+  },
+  {
+    "n": "toggle_calm",
+    "d": "Calm mode"
+  },
+  {
+    "n": "leave_mode",
+    "d": "Turn off the key mode on top"
+  },
+  {
+    "n": "hints_all_panes",
+    "d": "Label the text on all panes to copy it"
+  },
+  {
+    "n": "open_path_here",
+    "d": "Label the paths on the pane and open one with the system app here, as a read-only copy when it is on another machine"
+  },
+  {
+    "n": "edit_scrollback",
+    "d": "Open the scrollback in the editor"
+  },
+  {
+    "n": "copy_last_output",
+    "d": "Copy the output of the last command"
+  },
+  {
+    "n": "clear_scrollback",
+    "d": "Clear the scrollback and the screen above the prompt"
+  },
+  {
+    "n": "toggle_pane_log",
+    "d": "Log the focused pane to a file, or stop its log"
+  },
+  {
+    "n": "toggle_time_marks",
+    "d": "Show or hide when commands and agent turns ran"
+  },
+  {
+    "n": "copy_mode_search_forward",
+    "d": "Enter copy mode and search forward"
+  },
+  {
+    "n": "copy_mode_search_backward",
+    "d": "Enter copy mode and search backward"
+  },
+  {
+    "n": "copy_mode_select",
+    "d": "Copy mode: select by character",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_select_line",
+    "d": "Copy mode: select by line",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_select_block",
+    "d": "Copy mode: select a block",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_swap_ends",
+    "d": "Copy mode: go to the other end of the selection",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_yank",
+    "d": "Copy mode: copy the selection",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_cancel",
+    "d": "Copy mode: end the selection, or leave copy mode",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_terminal",
+    "d": "Copy mode: leave copy mode and go to terminal mode",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_search_next",
+    "d": "Copy mode: go to the next match",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_search_previous",
+    "d": "Copy mode: go to the previous match",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_clear_search",
+    "d": "Copy mode: clear the search",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_find_char",
+    "d": "Copy mode: go to the next character that you type",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_find_char_back",
+    "d": "Copy mode: go to the previous character that you type",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_till_char",
+    "d": "Copy mode: go to the cell before the next character that you type",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_till_char_back",
+    "d": "Copy mode: go to the cell after the previous character that you type",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_top",
+    "d": "Copy mode: go to the first line",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_prompt_previous",
+    "d": "Copy mode: go to the previous prompt",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_prompt_next",
+    "d": "Copy mode: go to the next prompt",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_set_mark",
+    "d": "Copy mode: set a mark at the cursor",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_jump_mark",
+    "d": "Copy mode: go to a mark",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_append",
+    "d": "Copy mode: add the selection to the newest paste buffer",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_left",
+    "d": "Copy mode: move left",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_right",
+    "d": "Copy mode: move right",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_up",
+    "d": "Copy mode: move up",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_down",
+    "d": "Copy mode: move down",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_line_start",
+    "d": "Copy mode: go to the start of the line",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_first_nonblank",
+    "d": "Copy mode: go to the first nonblank character of the line",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_line_end",
+    "d": "Copy mode: go to the last nonblank character of the line",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_exit",
+    "d": "Copy mode: leave copy mode. With a selection, copy it first",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_single_pane",
+    "d": "Multi copy mode: keep copy mode on the focused pane only",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_all_panes",
+    "d": "Copy mode: go to multi copy mode on the multifocus set",
+    "r": 1
+  },
+  {
+    "n": "copy_mode_word_forward",
+    "d": "Copy mode: move forward a word",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_word_backward",
+    "d": "Copy mode: move backward a word",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_word_end",
+    "d": "Copy mode: move to the end of the word",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_big_word_forward",
+    "d": "Copy mode: move forward a word, words split only at spaces",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_big_word_backward",
+    "d": "Copy mode: move backward a word, words split only at spaces",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_big_word_end",
+    "d": "Copy mode: move to the end of the word, words split only at spaces",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_half_page_up",
+    "d": "Copy mode: move up half a page",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_half_page_down",
+    "d": "Copy mode: move down half a page",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_page_up",
+    "d": "Copy mode: move up a page",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_page_down",
+    "d": "Copy mode: move down a page",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_bottom",
+    "d": "Copy mode: go to the last line, or to line N after a count",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_screen_top",
+    "d": "Copy mode: go to the top row of the view",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_screen_middle",
+    "d": "Copy mode: go to the middle row of the view",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_screen_bottom",
+    "d": "Copy mode: go to the last row of the view",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_paragraph_up",
+    "d": "Copy mode: go to the blank line above the paragraph",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_paragraph_down",
+    "d": "Copy mode: go to the blank line below the paragraph",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_matching_bracket",
+    "d": "Copy mode: go to the matching bracket",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_repeat_char_search",
+    "d": "Copy mode: repeat the last f, F, t or T",
+    "r": 2
+  },
+  {
+    "n": "copy_mode_repeat_char_search_back",
+    "d": "Copy mode: repeat the last f, F, t or T the other way",
+    "r": 2
+  },
+  {
+    "n": "review_next_hunk",
+    "d": "Review: next hunk, going on into the next file",
+    "r": 1
+  },
+  {
+    "n": "review_prev_hunk",
+    "d": "Review: previous hunk, going back into the previous file",
+    "r": 1
+  },
+  {
+    "n": "review_next_file",
+    "d": "Review: next file",
+    "r": 1
+  },
+  {
+    "n": "review_prev_file",
+    "d": "Review: previous file",
+    "r": 1
+  },
+  {
+    "n": "review_stage_hunk",
+    "d": "Review: stage the hunk under the cursor",
+    "r": 1
+  },
+  {
+    "n": "review_unstage_hunk",
+    "d": "Review: unstage the hunk under the cursor",
+    "r": 1
+  },
+  {
+    "n": "review_stage_file",
+    "d": "Review: stage the whole file",
+    "r": 1
+  },
+  {
+    "n": "review_unstage_file",
+    "d": "Review: unstage the whole file",
+    "r": 1
+  },
+  {
+    "n": "review_undo_stage",
+    "d": "Review: undo the last stage or unstage",
+    "r": 1
+  },
+  {
+    "n": "settings_sidebar",
+    "d": "Sidebar settings"
+  },
+  {
+    "n": "rename_session",
+    "d": "Rename the session the menu was opened on"
+  },
+  {
+    "n": "rename_workspace",
+    "d": "Rename the workspace the session is showing"
+  },
+  {
+    "n": "kill_session",
+    "d": "Kill the session the menu was opened on"
+  },
+  {
+    "n": "kill_session_next",
+    "d": "Kill session, go to next"
+  },
+  {
+    "n": "kill_session_quit",
+    "d": "Kill session and quit"
+  },
+  {
+    "n": "restart_daemon",
+    "d": "Restart the daemon with the newest tuios installed"
+  },
+  {
+    "n": "toggle_logs",
+    "d": "Toggle log viewer"
+  },
+  {
+    "n": "toggle_cache_stats",
+    "d": "Toggle cache statistics"
+  },
+  {
+    "n": "toggle_spotlight",
+    "d": "Toggle spotlight",
+    "a": [
+      "prefix_toggle_spotlight"
+    ]
+  },
+  {
+    "n": "prefix_rename_window",
+    "d": "Rename window"
+  },
+  {
+    "n": "prefix_keybinds",
+    "d": "Open the keybind manager"
+  },
+  {
+    "n": "prefix_next_window",
+    "d": "Next window",
+    "a": [
+      "window_prefix_next"
+    ],
+    "g": true,
+    "ml": "next",
+    "mo": 3
+  },
+  {
+    "n": "prefix_prev_window",
+    "d": "Previous window",
+    "a": [
+      "window_prefix_prev"
+    ],
+    "g": true,
+    "ml": "prev",
+    "mo": 4
+  },
+  {
+    "n": "prefix_select_0",
+    "d": "Jump to window 0",
+    "g": true
+  },
+  {
+    "n": "prefix_select_1",
+    "d": "Jump to window 1",
+    "g": true
+  },
+  {
+    "n": "prefix_select_2",
+    "d": "Jump to window 2",
+    "g": true
+  },
+  {
+    "n": "prefix_select_3",
+    "d": "Jump to window 3",
+    "g": true
+  },
+  {
+    "n": "prefix_select_4",
+    "d": "Jump to window 4",
+    "g": true
+  },
+  {
+    "n": "prefix_select_5",
+    "d": "Jump to window 5",
+    "g": true
+  },
+  {
+    "n": "prefix_select_6",
+    "d": "Jump to window 6",
+    "g": true
+  },
+  {
+    "n": "prefix_select_7",
+    "d": "Jump to window 7",
+    "g": true
+  },
+  {
+    "n": "prefix_select_8",
+    "d": "Jump to window 8",
+    "g": true
+  },
+  {
+    "n": "prefix_select_9",
+    "d": "Jump to window 9",
+    "g": true
+  },
+  {
+    "n": "prefix_toggle_tiling",
+    "d": "Toggle tiling mode",
+    "g": true,
+    "ml": "tile",
+    "mo": 7
+  },
+  {
+    "n": "prefix_workspace",
+    "d": "Enter workspace prefix"
+  },
+  {
+    "n": "prefix_minimize",
+    "d": "Enter minimize prefix"
+  },
+  {
+    "n": "prefix_window",
+    "d": "Enter window prefix"
+  },
+  {
+    "n": "prefix_detach",
+    "d": "Detach, leave running"
+  },
+  {
+    "n": "prefix_close_session",
+    "d": "Close session and panes"
+  },
+  {
+    "n": "prefix_exit_mode",
+    "d": "Leave terminal mode"
+  },
+  {
+    "n": "prefix_selection",
+    "d": "Enter copy/scrollback mode"
+  },
+  {
+    "n": "prefix_debug",
+    "d": "Enter debug prefix"
+  },
+  {
+    "n": "prefix_tape",
+    "d": "Enter tape manager prefix"
+  },
+  {
+    "n": "prefix_quit",
+    "d": "Quit (daemon: kills session)"
+  },
+  {
+    "n": "prefix_fullscreen",
+    "d": "Fullscreen current window",
+    "g": true,
+    "ml": "zoom",
+    "mo": 5
+  },
+  {
+    "n": "mark_pane",
+    "d": "Mark the focused pane, or clear the mark"
+  },
+  {
+    "n": "join_marked_left",
+    "d": "Join the marked pane left of this one"
+  },
+  {
+    "n": "join_marked_right",
+    "d": "Join the marked pane right of this one"
+  },
+  {
+    "n": "join_marked_up",
+    "d": "Join the marked pane above this one"
+  },
+  {
+    "n": "join_marked_down",
+    "d": "Join the marked pane below this one"
+  },
+  {
+    "n": "resize_pane_left_5",
+    "d": "Narrow the focused pane by 5",
+    "p": true
+  },
+  {
+    "n": "resize_pane_right_5",
+    "d": "Widen the focused pane by 5",
+    "p": true
+  },
+  {
+    "n": "resize_pane_up_5",
+    "d": "Shorten the focused pane by 5",
+    "p": true
+  },
+  {
+    "n": "resize_pane_down_5",
+    "d": "Heighten the focused pane by 5",
+    "p": true
+  },
+  {
+    "n": "resize_pane_left_20",
+    "d": "Narrow the focused pane by 20",
+    "p": true
+  },
+  {
+    "n": "resize_pane_right_20",
+    "d": "Widen the focused pane by 20",
+    "p": true
+  },
+  {
+    "n": "resize_pane_up_20",
+    "d": "Shorten the focused pane by 20",
+    "p": true
+  },
+  {
+    "n": "resize_pane_down_20",
+    "d": "Heighten the focused pane by 20",
+    "p": true
+  },
+  {
+    "n": "move_divider_left_5",
+    "d": "Move the pane divider left by 5",
+    "p": true
+  },
+  {
+    "n": "move_divider_right_5",
+    "d": "Move the pane divider right by 5",
+    "p": true
+  },
+  {
+    "n": "move_divider_up_5",
+    "d": "Move the pane divider up by 5",
+    "p": true
+  },
+  {
+    "n": "move_divider_down_5",
+    "d": "Move the pane divider down by 5",
+    "p": true
+  },
+  {
+    "n": "move_divider_left_20",
+    "d": "Move the pane divider left by 20",
+    "p": true
+  },
+  {
+    "n": "move_divider_right_20",
+    "d": "Move the pane divider right by 20",
+    "p": true
+  },
+  {
+    "n": "move_divider_up_20",
+    "d": "Move the pane divider up by 20",
+    "p": true
+  },
+  {
+    "n": "move_divider_down_20",
+    "d": "Move the pane divider down by 20",
+    "p": true
+  },
+  {
+    "n": "new_workspace",
+    "d": "Go to the first empty workspace"
+  },
+  {
+    "n": "last_workspace",
+    "d": "Go back to the last workspace"
+  },
+  {
+    "n": "break_pane",
+    "d": "Move the focused pane to the first empty workspace, and follow it"
+  },
+  {
+    "n": "last_session",
+    "d": "Go back to the last session"
+  },
+  {
+    "n": "send_prefix",
+    "d": "Send the leader key to the focused pane"
+  },
+  {
+    "n": "nest",
+    "d": "Send every key to the pane, the leader too, until nest_exit_key"
+  },
+  {
+    "n": "rex_detach",
+    "d": "Rex: detach the pane and keep its shell running on the Rex server"
+  },
+  {
+    "n": "move_workspace_left",
+    "d": "Swap this workspace with the one before it"
+  },
+  {
+    "n": "move_workspace_right",
+    "d": "Swap this workspace with the one after it"
+  },
+  {
+    "n": "send_to_workspace_",
+    "d": "Send the focused pane to workspace %d",
+    "c": 9,
+    "g": true
+  },
+  {
+    "n": "reload_config",
+    "d": "Reload the config file"
+  },
+  {
+    "n": "toggle_mouse",
+    "d": "Turn mouse capture off or on (off: the terminal selects text)"
+  },
+  {
+    "n": "cycle_layout",
+    "d": "Cycle the layout: BSP, master-stack, scrolling"
+  },
+  {
+    "n": "prefix_scrollback",
+    "d": "Open the scrollback browser"
+  },
+  {
+    "n": "prefix_screenshot",
+    "d": "Take a screenshot"
+  },
+  {
+    "n": "prefix_file_search",
+    "d": "Open the Files view at the focused pane's folder"
+  },
+  {
+    "n": "prefix_toggle_sidebar",
+    "d": "Toggle the session sidebar"
+  },
+  {
+    "n": "prefix_toggle_other_rail",
+    "d": "Toggle the opposite sidebar"
+  },
+  {
+    "n": "prefix_explore",
+    "d": "Focus/leave sidebar"
+  },
+  {
+    "n": "prefix_jump_notif",
+    "d": "Jump to newest message"
+  },
+  {
+    "n": "prefix_last_message",
+    "d": "Show the last message in full"
+  },
+  {
+    "n": "prefix_mail",
+    "d": "Open the agents view on the mail for you"
+  },
+  {
+    "n": "prefix_inbox",
+    "d": "Open the agents view"
+  },
+  {
+    "n": "prefix_transfers",
+    "d": "Show the copies between machines"
+  },
+  {
+    "n": "prefix_next_attention",
+    "d": "Jump to the oldest item needing you",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "prefix_review",
+    "d": "Review the focused pane's changes"
+  },
+  {
+    "n": "prefix_next_finished",
+    "d": "Jump to the newest unseen finished turn",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "prefix_agents_settings",
+    "d": "Open the Agents settings"
+  },
+  {
+    "n": "prefix_session_switcher",
+    "d": "Go to a session"
+  },
+  {
+    "n": "prefix_new_task",
+    "d": "Write a new task card"
+  },
+  {
+    "n": "new_agent",
+    "d": "Start an agent: open the New agent sheet of the agents view"
+  },
+  {
+    "n": "prefix_workspace_switcher",
+    "d": "Go to a workspace of this session"
+  },
+  {
+    "n": "choose_tree",
+    "d": "Find a pane in every session and go to it"
+  },
+  {
+    "n": "goto_picker",
+    "d": "Go to an agent, session, workspace or pane"
+  },
+  {
+    "n": "new_worktree",
+    "d": "Make a worktree session in the focused pane's repository"
+  },
+  {
+    "n": "prefix_layout",
+    "d": "Enter layout prefix"
+  },
+  {
+    "n": "prefix_cancel",
+    "d": "Leave the prefix menu",
+    "a": [
+      "debug_prefix_cancel",
+      "layout_prefix_cancel",
+      "minimize_prefix_cancel",
+      "tape_prefix_cancel",
+      "window_prefix_cancel",
+      "workspace_prefix_cancel"
+    ]
+  },
+  {
+    "n": "tape_prefix_review",
+    "d": "Review project tape"
+  },
+  {
+    "n": "tape_prefix_record",
+    "d": "Start recording"
+  },
+  {
+    "n": "tape_prefix_stop",
+    "d": "Stop recording"
+  },
+  {
+    "n": "toggle_tape_manager",
+    "d": "Toggle tape manager",
+    "a": [
+      "tape_prefix_manager"
+    ]
+  },
+  {
+    "n": "stop_recording",
+    "d": "Stop tape recording"
+  },
+  {
+    "n": "debug_prefix_logs",
+    "d": "Toggle log viewer"
+  },
+  {
+    "n": "debug_prefix_cache",
+    "d": "Toggle cache statistics"
+  },
+  {
+    "n": "debug_prefix_animations",
+    "d": "Toggle animations"
+  },
+  {
+    "n": "debug_prefix_showkeys",
+    "d": "Toggle showkeys overlay"
+  },
+  {
+    "n": "terminal_next_window",
+    "d": "Next window (terminal mode)",
+    "p": true
+  },
+  {
+    "n": "terminal_prev_window",
+    "d": "Previous window (terminal mode)",
+    "p": true
+  },
+  {
+    "n": "terminal_exit_mode",
+    "d": "Exit terminal mode (to window mode)"
+  },
+  {
+    "n": "terminal_focus_left",
+    "d": "Focus the pane to the left",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "terminal_focus_right",
+    "d": "Focus the pane to the right",
+    "g": true,
+    "p": true
+  },
+  {
+    "n": "terminal_scroll_up",
+    "d": "Scroll into the pane's scrollback",
+    "r": 1
+  },
+  {
+    "n": "terminal_scroll_down",
+    "d": "Scroll back down toward live output",
+    "r": 1
+  },
+  {
+    "n": "terminal_scroll_page_up",
+    "d": "Scroll up one page",
+    "r": 1
+  },
+  {
+    "n": "terminal_scroll_page_down",
+    "d": "Scroll down one page",
+    "r": 1
+  },
+  {
+    "n": "terminal_paste_host",
+    "d": "Paste from the host clipboard",
+    "r": 1
+  },
+  {
+    "n": "command_palette",
+    "d": "Open the command palette",
+    "a": [
+      "prefix_command_palette"
+    ],
+    "ml": "cmds",
+    "mo": 6
+  },
+  {
+    "n": "launcher",
+    "d": "Open the app launcher"
+  },
+  {
+    "n": "command_line",
+    "d": "Run a tuios command in this session"
+  },
+  {
+    "n": "new_session",
+    "d": "Make a session, asking which machine"
+  },
+  {
+    "n": "script_pause",
+    "d": "Pause or resume the playing tape",
+    "r": 1
+  },
+  {
+    "n": "layout_prefix_load",
+    "d": "Open the layout picker"
+  },
+  {
+    "n": "layout_prefix_save",
+    "d": "Save the current layout"
+  },
+  {
+    "n": "window_prefix_rename",
+    "d": "Rename the window"
+  },
+  {
+    "n": "window_prefix_float",
+    "d": "Float the pane or tile it. A TML popup becomes a pane, and a TML pane a popup",
+    "g": true
+  },
+  {
+    "n": "prefix_tuios",
+    "d": "Open the tuios menu: the tuios keys a preset moved"
+  },
+  {
+    "n": "open_keybind_presets",
+    "d": "Choose the keys: tuios, tmux, screen or zellij"
+  },
+  {
+    "n": "use_simple_controls",
+    "d": "Use simple controls: buttons on the dock, no window mode"
+  },
+  {
+    "n": "use_keyboard_controls",
+    "d": "Use keyboard controls: the leader key and window mode"
+  },
+  {
+    "n": "new_window_on_host",
+    "d": "Open a new window on another machine"
+  },
+  {
+    "n": "toggle_shared_borders",
+    "d": "Toggle shared borders between neighbouring panes"
+  },
+  {
+    "n": "next_saved_layout",
+    "d": "Load the next saved layout"
+  },
+  {
+    "n": "prev_saved_layout",
+    "d": "Load the previous saved layout"
+  },
+  {
+    "n": "clear_multifocus",
+    "d": "Take every pane out of multifocus"
+  },
+  {
+    "n": "layout_bsp",
+    "d": "Tile the workspace as a BSP tree"
+  },
+  {
+    "n": "layout_master_stack",
+    "d": "Tile the workspace as master and stack"
+  },
+  {
+    "n": "layout_scrolling",
+    "d": "Tile the workspace as scrolling columns"
+  },
+  {
+    "n": "layout_off",
+    "d": "Turn tiling off on the workspace"
+  },
+  {
+    "n": "all_windows",
+    "d": "Go to a pane of this session"
+  },
+  {
+    "n": "theme_picker",
+    "d": "Choose a theme"
+  },
+  {
+    "n": "look_picker",
+    "d": "Choose a look: a theme with its borders and dock"
+  },
+  {
+    "n": "share_look",
+    "d": "Share my look"
+  },
+  {
+    "n": "edit_theme",
+    "d": "Edit the current theme"
+  },
+  {
+    "n": "toggle_focus_follows_mouse",
+    "d": "Toggle focus follows mouse"
+  },
+  {
+    "n": "add_machine",
+    "d": "Add a machine"
+  },
+  {
+    "n": "ports_picker",
+    "d": "Show the port forwards: open, stop or add one"
+  },
+  {
+    "n": "slow_commands",
+    "d": "Show the last slow shell commands and go to their panes"
+  },
+  {
+    "n": "open_mailbox",
+    "d": "Open the agents' mailbox"
+  },
+  {
+    "n": "dispatch_pause",
+    "d": "Pause all task dispatch"
+  },
+  {
+    "n": "dispatch_resume",
+    "d": "Start task dispatch again"
+  },
+  {
+    "n": "release_notes",
+    "d": "Show the release notes"
+  },
+  {
+    "n": "multi_copy_mode",
+    "d": "Copy mode in every pane of the multifocus set"
+  },
+  {
+    "n": "minimize_prefix_focus_only",
+    "h": true,
+    "g": true
+  },
+  {
+    "n": "minimize_prefix_focused",
+    "h": true,
+    "g": true
+  },
+  {
+    "n": "minimize_prefix_restore_",
+    "c": 9,
+    "h": true,
+    "g": true
+  },
+  {
+    "n": "repo_new_worktree",
+    "h": true
+  },
+  {
+    "n": "repo_toggle_fold",
+    "h": true
+  },
+  {
+    "n": "restore_minimized_",
+    "c": 9,
+    "h": true,
+    "g": true
+  },
+  {
+    "n": "scroll_consume",
+    "h": true
+  },
+  {
+    "n": "scroll_cycle_width",
+    "h": true,
+    "p": true
+  },
+  {
+    "n": "scroll_expel",
+    "h": true
+  },
+  {
+    "n": "scroll_focus_left",
+    "h": true,
+    "p": true
+  },
+  {
+    "n": "scroll_focus_right",
+    "h": true,
+    "p": true
+  },
+  {
+    "n": "scroll_maximize",
+    "h": true
+  },
+  {
+    "n": "scroll_move_left",
+    "h": true,
+    "p": true
+  },
+  {
+    "n": "scroll_move_right",
+    "h": true,
+    "p": true
+  },
+  {
+    "n": "session_new_worktree",
+    "h": true
+  },
+  {
+    "n": "session_unlock_worktree",
+    "h": true
+  },
+  {
+    "n": "smart_split",
+    "h": true
+  },
+  {
+    "n": "workspace_prefix_move_",
+    "c": 9,
+    "h": true,
+    "g": true
+  },
+  {
+    "n": "workspace_prefix_switch_",
+    "c": 9,
+    "h": true,
+    "g": true
+  }
+]

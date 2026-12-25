@@ -21,7 +21,7 @@ func checkAction(name string) error {
 	if _, gui := config.GUIActionDescriptions[name]; gui {
 		return errfmt.Errorf("%s is a GUI action: the GUI runs it itself", name)
 	}
-	if _, known := config.ActionDescriptions[name]; known {
+	if _, known := config.ActionDescriptions()[name]; known {
 		return errfmt.Errorf("%s shows something only a screen can show, so the bridge does not run it", name)
 	}
 	return errfmt.Errorf("%q is not an action the bridge runs", name)
