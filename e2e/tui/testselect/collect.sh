@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# collect.sh BIN OUT [JOBS]
+# collect.sh BIN OUT [JOBS [COVERED_TEST_BINARY]]
 #
 # Runs each end-to-end test named on stdin in its own process against BIN, a
 # tuios built with -cover -tags coverflush, and writes OUT/<Test>.funcs: the
@@ -26,11 +26,15 @@ mkdir -p "$out"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-go test -c -cover -coverpkg=github.com/Gaurav-Gosain/tuios/...,tuios.dev/... -o "$work/e2e.test" .
+suite=${4:-}
+if [ -z "$suite" ]; then
+	suite="$work/e2e.test"
+	go test -c -cover -coverpkg=github.com/Gaurav-Gosain/tuios/...,tuios.dev/... -o "$suite" .
+fi
 
 mkdir -p "$work/base"
 GOCOVERDIR="$work/base" "$bin" --version >/dev/null
-GOCOVERDIR="$work/base" TUIOS_E2E_BIN="$bin" "$work/e2e.test" \
+GOCOVERDIR="$work/base" TUIOS_E2E_BIN="$bin" "$suite" \
 	-test.count=1 -test.run '^$' -test.gocoverdir="$work/base" >/dev/null
 go tool covdata textfmt -i "$work/base" -o "$work/base.txt"
 awk 'NR > 1 && $NF > 0 { print $1 }' "$work/base.txt" >"$work/base.keys"
@@ -45,11 +49,11 @@ awk 'NR > 1 && $NF > 0 { print $1 }' "$work/base.txt" >"$work/base.keys"
 
 one() {
 	local name=$1 dir="$work/cov/$1" status=0
-	for attempt in 1 2; do
+	for _ in 1 2; do
 		rm -rf "$dir"
 		mkdir -p "$dir"
 		status=0
-		GOCOVERDIR="$dir" TUIOS_E2E_BIN="$bin" timeout 15m "$work/e2e.test" \
+		GOCOVERDIR="$dir" TUIOS_E2E_BIN="$bin" timeout 15m "$suite" \
 			-test.count=1 -test.timeout 14m -test.run "^${name}\$" -test.gocoverdir="$dir" >"$dir.log" 2>&1 || status=$?
 		[ "$status" -eq 0 ] && break
 	done
@@ -74,5 +78,5 @@ one() {
 	echo "$name $status $(wc -l <"$out/$name.funcs")"
 }
 export -f one
-export work out bin
+export work out bin suite
 xargs -P "$jobs" -I{} bash -c 'one {}'
