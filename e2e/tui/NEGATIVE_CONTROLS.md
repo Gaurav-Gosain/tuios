@@ -23571,6 +23571,7 @@ Run on 2026-12-22 on Linux, real backend, with v0.13.3 as the older version:
 | The far items are not used | `mergePersonItems` returns at once | no attach: "the call the far agent waits on never showed" | **caught** |
 | The hub vouches for every caller | `verbOpenHostConnection` sends `Human: true` | verbs: "a program in a pane of the hub acted as the person on the host" | **caught** |
 | Keys of `send-keys` are not checked first | the nonce check in `InboxThreadFetch` is cut | refusals: "a client that send-keys drove does not say why it shows no conversation" | **caught** |
+| The agent comes after the view opens | the list of the other machines comes 1.5 s late, and `threadFetchOnNews` is not called for it | no attach: "the thread of the far agent did not show with no attach". Run on 2026-12-25 | **caught** |
 | The view does not know that the link is down | `ckLinkDown` is cut from `threadBodyLines`, and the unreachable case from `threadReadError` | offline: "the view of an offline host never settled" | **caught** |
 
 Repeat from `e2e/tui`:
