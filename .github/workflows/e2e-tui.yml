@@ -636,7 +636,7 @@ jobs:
                 if [ -z "$next" ] || [ "$next" = "$left" ]; then break; fi
                 left=$next
               done
-              if [ "$s" -eq 0 ]; then
+              if [ "$s" -eq 0 ] && [ "$left" = "$1" ]; then
                 printf 'ok  \t%s\t%ds\n' "$pkg" "$((SECONDS - t))"
               else
                 printf 'FAIL\t%s\t%ds\n' "$pkg" "$((SECONDS - t))"
