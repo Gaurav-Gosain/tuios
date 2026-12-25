@@ -87,6 +87,14 @@ func click(name string) func(*ui.Tester) {
 	}
 }
 
+func paneMenu(tt *ui.Tester) {
+	name := "Menu of auth-refresh"
+	if _, ok := tt.AccessNamed(name); !ok {
+		name = "Project menu"
+	}
+	click(name)(tt)
+}
+
 func shots() []shot {
 	tab := func(t phone.Tab) func(*phone.App, *phonetest.Backend) {
 		return func(a *phone.App, _ *phonetest.Backend) { a.SetTab(t) }
@@ -414,20 +422,14 @@ func shots() []shot {
 			a.SetTab(phone.TabTerminal)
 		}},
 		{name: "terminal-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabTerminal) }, act: click("Project menu")},
-		{name: "terminal-look-pane", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabTerminal) }, act: click("Menu of auth-refresh")},
+		{name: "terminal-look-pane", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabTerminal) }, act: paneMenu},
 		{name: "projects-look", prep: func(a *phone.App, b *phonetest.Backend) { looks(b); a.SetTab(phone.TabProjects) }, act: click("Menu of web, devbox · ~/src/web")},
 		{name: "terminal-many", prep: func(a *phone.App, b *phonetest.Backend) { many(b); a.SetTab(phone.TabTerminal) }},
 		{name: "terminal-menu", prep: tab(phone.TabTerminal), act: click("Project menu")},
 		{name: "terminal-pane-menu", prep: func(a *phone.App, b *phonetest.Backend) {
 			b.Tree = &phone.Tree{Ratio: 0.5, A: &phone.Tree{Pane: "w2"}, B: &phone.Tree{Pane: "w1"}}
 			a.SetTab(phone.TabTerminal)
-		}, act: func(tt *ui.Tester) {
-			name := "Menu of auth-refresh"
-			if _, ok := tt.AccessNamed(name); !ok {
-				name = "Project menu"
-			}
-			click(name)(tt)
-		}},
+		}, act: paneMenu},
 		{name: "terminal-sessions", prep: func(a *phone.App, b *phonetest.Backend) {
 			b.Machines[2] = phonetest.Down(b.Machines[2])
 			a.SetTab(phone.TabTerminal)
