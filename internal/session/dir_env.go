@@ -139,10 +139,10 @@ func dirEnvPath(raw string) (string, *verbError) {
 
 func dirEnvVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "env-list", scope: scopeDeny, link: needRelay, returns: "files:array;warning", handler: (*Daemon).verbEnvList},
-		{name: "env-show", scope: scopeDeny, link: needRelay, params: "*path", returns: "file:object", handler: (*Daemon).verbEnvShow},
-		{name: "env-approve", scope: scopeDeny, link: needRelay, params: "*path;*hash", returns: "file:object", handler: (*Daemon).verbEnvApprove},
-		{name: "env-revoke", scope: scopeDeny, link: needRelay, params: "*path", returns: "revoked:bool", handler: (*Daemon).verbEnvRevoke},
+		{name: "env-list", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbEnvList},
+		{name: "env-show", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbEnvShow},
+		{name: "env-approve", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbEnvApprove},
+		{name: "env-revoke", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbEnvRevoke},
 	})
 }
 

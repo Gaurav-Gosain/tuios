@@ -915,6 +915,6 @@ func describeBinary(f *os.File, out map[string]any, note string) {
 
 func previewVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "file-preview", scope: scopeDeny, link: needFiles, params: "*path;max_px:int=1600;page:int=1;pages_known:bool=false;words:bool=false;at_ms:int;duration_known:bool=false;no_frame:bool=false;format:bool=false;details:bool=false;frames:int;frame_from:int;fps:int;offset:int;limit:int=262144;find;from:int;back:bool;line:int", returns: "kind{image|svg|pdf|video|text|dir|binary};image;mime;width:int;height:int;text;truncated:bool;offset:int;reached:int;counted:int;next_offset:int;pdf;pages:int;words;no_tool;at_ms:int;formatted:bool;entries:array;capped:bool;head;details:bool;mode;owner;group;git;diff;video_codec;audio_codec;fps:number;duration_ms:int;note;size:int;mtime:int;previewers:[]string;frames:[]string;delays:[]int;frame_from:int;ended:bool", handler: (*Daemon).verbFilePreview},
+		{name: "file-preview", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFilePreview},
 	})
 }

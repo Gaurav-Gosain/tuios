@@ -1402,19 +1402,19 @@ func (d *Daemon) verbFileWalk(cs *connState, params json.RawMessage) (any, *verb
 
 func fileVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "file-stat", scope: scopeDeny, link: needList, params: "*path;part:bool;part_id;relation_to;names:[]string", returns: "path;exists:bool;size:int;info:object;relation;infos:[]object", handler: (*Daemon).verbFileStat},
-		{name: "file-list", scope: scopeDeny, link: needList, params: "dir;offset:int=0;limit:int=500;hidden:bool=true", returns: "dir;entries:[]object;total:int;next:int;parent;home;capped:bool;access:object;denied:int", handler: (*Daemon).verbFileList},
-		{name: "file-read", scope: scopeDeny, link: needFiles, params: "*path;offset:int=0;length:int=4194304", returns: "content;size:int;eof:bool", handler: (*Daemon).verbFileRead},
-		{name: "file-mkdir", scope: scopeDeny, link: needFiles, params: "*path;receive:bool", returns: "path", handler: (*Daemon).verbFileMkdir},
-		{name: "file-rename", scope: scopeDeny, link: needFiles, params: "*from;*to;replace:bool", returns: "from;to", handler: (*Daemon).verbFileRename},
-		{name: "file-trash", scope: scopeDeny, link: needFiles, params: "*paths:[]string", returns: "trashed:[]object;error", handler: (*Daemon).verbFileTrash},
-		{name: "file-untrash", scope: scopeDeny, link: needFiles, params: "*file;*to", returns: "path", handler: (*Daemon).verbFileUntrash},
-		{name: "file-remove", scope: scopeDeny, link: needFiles, params: "*path;recursive:bool", returns: "path", handler: (*Daemon).verbFileRemove},
-		{name: "file-hash", scope: scopeDeny, link: needFiles, params: "*path;offset:int=0;length:int;part:bool;part_id", returns: "sha256;bytes:int", handler: (*Daemon).verbFileHash},
-		{name: "file-walk", scope: scopeDeny, link: needFiles, params: "*path;stream:bool", returns: "entries:[]object;bytes:int;skipped:[]object;skipped_count:int;denied:int", stream: "stream=true", handler: (*Daemon).verbFileWalk},
-		{name: "file-find", scope: scopeDeny, link: needFiles, params: "dir;query;what=name{name|recent|changed};limit:int=200;hidden:bool", returns: "dir;entries:[]object;capped:bool;git:bool", handler: (*Daemon).verbFileFind},
-		{name: "open-file-stream", scope: scopeDeny, link: needFiles, params: "*path;mode=read{read|write|range};offset:int=0;length:int;part_id;sum:bool;progress:bool;compress:any", returns: "size:int;mtime:int;compressed:bool;sum:bool;part_size:int;length:int", stream: "*", handler: (*Daemon).verbOpenFileStream},
-		{name: "file-commit", scope: scopeDeny, link: needFiles, params: "*path;sha256;conflict=fail{replace|keep-both|skip|fail};label;perm:int;mtime:int;part_id", returns: "path;sha256;skipped:bool", handler: (*Daemon).verbFileCommit},
-		{name: "file-abort", scope: scopeDeny, link: needFiles, params: "*path;part_id", returns: "path", handler: (*Daemon).verbFileAbort},
+		{name: "file-stat", scope: scopeDeny, link: needList, handler: (*Daemon).verbFileStat},
+		{name: "file-list", scope: scopeDeny, link: needList, handler: (*Daemon).verbFileList},
+		{name: "file-read", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileRead},
+		{name: "file-mkdir", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileMkdir},
+		{name: "file-rename", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileRename},
+		{name: "file-trash", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileTrash},
+		{name: "file-untrash", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileUntrash},
+		{name: "file-remove", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileRemove},
+		{name: "file-hash", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileHash},
+		{name: "file-walk", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileWalk},
+		{name: "file-find", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileFind},
+		{name: "open-file-stream", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbOpenFileStream},
+		{name: "file-commit", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileCommit},
+		{name: "file-abort", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileAbort},
 	})
 }

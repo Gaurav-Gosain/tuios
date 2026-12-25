@@ -256,7 +256,7 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 
 func taskDispatchVerbs(humanNonce verbParam) map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "get-task-dispatch", scope: scopeRead, link: needList, params: "session;project;window", returns: "paused:bool;paused_by;stopped;quiet;quiet_now:bool;boards:[]object;cap:int;machine_cap:int;running:int;board:object", handler: (*Daemon).verbGetTaskDispatch},
-		{name: "set-task-dispatch", scope: scopeTask, link: needWrite, params: "session;project;*action{mode|pause|resume|quiet|preset|cap|verify};mode{manual|pull|auto};quiet;agent;model;effort;permission_mode;machine;cap:int;machine_cap:int;verify;verify_timeout:int;human_nonce", returns: "paused:bool;paused_by;stopped;quiet;quiet_now:bool;boards:[]object;cap:int;machine_cap:int;running:int;board:object", handler: (*Daemon).verbSetTaskDispatch},
+		{name: "get-task-dispatch", scope: scopeRead, link: needList, handler: (*Daemon).verbGetTaskDispatch},
+		{name: "set-task-dispatch", scope: scopeTask, link: needWrite, handler: (*Daemon).verbSetTaskDispatch},
 	})
 }

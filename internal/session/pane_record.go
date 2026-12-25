@@ -616,9 +616,9 @@ func (r *paneRecorder) finish(reason string) {
 
 func recordVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "record-pane", scope: scopeDeny, link: needList | needFiles, params: "session;window;*out;overwrite:bool=false;duration_ms:int=0;max_bytes:int=67108864;title", returns: "path;window;width:int;height:int;started_at", handler: (*Daemon).verbRecordPane},
-		{name: "stop-recording", scope: scopeDeny, link: needList | needFiles, params: "session;window", returns: "path;window;events:int;bytes:int;seconds:float;reason;started_at", handler: (*Daemon).verbStopRecording},
-		{name: "mark-recording", scope: scopeSelf, link: needFiles, params: "session;window;label", returns: "path;window;label", handler: (*Daemon).verbMarkRecording},
-		{name: "list-recordings", scope: scopeGlobal, link: needList, params: "-", returns: "recordings:[]object", handler: (*Daemon).verbListRecordings},
+		{name: "record-pane", scope: scopeDeny, link: needList | needFiles, handler: (*Daemon).verbRecordPane},
+		{name: "stop-recording", scope: scopeDeny, link: needList | needFiles, handler: (*Daemon).verbStopRecording},
+		{name: "mark-recording", scope: scopeSelf, link: needFiles, handler: (*Daemon).verbMarkRecording},
+		{name: "list-recordings", scope: scopeGlobal, link: needList, handler: (*Daemon).verbListRecordings},
 	})
 }

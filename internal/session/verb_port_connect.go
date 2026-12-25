@@ -26,7 +26,7 @@ const portConnectDialTimeout = 5 * time.Second
 
 func portVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "port-connect", scope: scopeDeny, link: needPreview, params: "*port:int", returns: "port:int;address", stream: "*", handler: (*Daemon).verbPortConnect},
+		{name: "port-connect", scope: scopeDeny, link: needPreview, handler: (*Daemon).verbPortConnect},
 	})
 }
 

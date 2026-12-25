@@ -465,6 +465,6 @@ func (d *Daemon) verbRunTaskVerify(cs *connState, params json.RawMessage) (any, 
 
 func taskVerifyVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "run-task-verify", scope: scopeLaunch, link: needOpen, params: "*window;command;probe:bool=false;timeout_ms:int=600000", returns: "here:bool;exit:int;note;tail", handler: (*Daemon).verbRunTaskVerify},
+		{name: "run-task-verify", scope: scopeLaunch, link: needOpen, handler: (*Daemon).verbRunTaskVerify},
 	})
 }

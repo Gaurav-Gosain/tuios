@@ -14,10 +14,10 @@ import (
 
 func trpTokenVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "trp-token-create", scope: scopeDeny, link: needRelay, params: "label;grants:[]string@grant_accepted;streams:[]string{attach|transfer|forward};session;panes:[]string;ports:[]int;expires=1h", returns: "token;scopes:[]string;running:bool;pin;port:int;id;label;grants:[]string;streams:[]string;session;session_id;panes:[]string;ports:[]int;created;expires", handler: (*Daemon).verbTRPTokenCreate},
-		{name: "trp-token-list", scope: scopeDeny, link: needRelay, returns: "tokens:[]object", handler: (*Daemon).verbTRPTokenList},
-		{name: "restrict-to-grants", scope: scopeOpen, link: needNothing, params: "*grants:[]string@grant_accepted;session;panes:[]string;label", returns: "grants:[]string;session;panes:[]string", handler: (*Daemon).verbRestrictToGrants},
-		{name: "trp-token-revoke", scope: scopeDeny, link: needRelay, params: "*id", returns: "id;revoked:bool", handler: (*Daemon).verbTRPTokenRevoke},
+		{name: "trp-token-create", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbTRPTokenCreate},
+		{name: "trp-token-list", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbTRPTokenList},
+		{name: "restrict-to-grants", scope: scopeOpen, link: needNothing, handler: (*Daemon).verbRestrictToGrants},
+		{name: "trp-token-revoke", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbTRPTokenRevoke},
 	})
 }
 

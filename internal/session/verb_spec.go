@@ -1,37 +1,108 @@
 package session
 
 import (
+	"bytes"
+	"compress/gzip"
+	_ "embed"
+	"io"
 	"strings"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
+
+//go:generate go run gen_verb_schemas.go
+
+//go:embed verb_schemas.bin.gz
+var verbSchemasBinGZ []byte
+
+type verbSchemaSpec struct {
+	params  string
+	returns string
+	stream  string
+	render  string
+}
+
+var (
+	verbSchemasOnce sync.Once
+	verbSchemasMap  map[string]verbSchemaSpec
+)
+
+func loadVerbSchemas() map[string]verbSchemaSpec {
+	verbSchemasOnce.Do(func() {
+		gz, err := gzip.NewReader(bytes.NewReader(verbSchemasBinGZ))
+		if err != nil {
+			panic(err)
+		}
+		raw, err := io.ReadAll(gz)
+		_ = gz.Close()
+		if err != nil {
+			panic(err)
+		}
+		s := string(raw)
+		i := 0
+		uvarint := func() int {
+			var v uint64
+			var sh uint
+			for {
+				b := s[i]
+				i++
+				if b < 0x80 {
+					return int(v | uint64(b)<<sh)
+				}
+				v |= uint64(b&0x7f) << sh
+				sh += 7
+			}
+		}
+		str := func() string {
+			n := uvarint()
+			if n == 0 {
+				return ""
+			}
+			v := s[i : i+n]
+			i += n
+			return v
+		}
+		count := uvarint()
+		out := make(map[string]verbSchemaSpec, count)
+		for range count {
+			name := str()
+			out[name] = verbSchemaSpec{
+				params:  str(),
+				returns: str(),
+				stream:  str(),
+				render:  str(),
+			}
+		}
+		verbSchemasMap = out
+	})
+	return verbSchemasMap
+}
 
 type verbDef struct {
 	name    string
 	scope   scopeKind
 	link    linkNeed
-	params  string
-	returns string
-	stream  string
-	render  string
 	handler verbHandler
 }
 
 func buildVerbMap(defs []verbDef) map[string]verbEntry {
+	schemas := loadVerbSchemas()
 	out := make(map[string]verbEntry, len(defs))
 	for _, d := range defs {
+		sc := schemas[d.name]
 		e := verbEntry{
-			params:  parseVerbParams(d.params),
-			returns: parseVerbParams(d.returns),
+			params:  parseVerbParams(sc.params),
+			returns: parseVerbParams(sc.returns),
 			handler: d.handler,
 			scope:   d.scope,
 			link:    d.link,
-			render:  d.render,
+			render:  sc.render,
 		}
-		if d.stream != "" {
-			if d.stream == "*" {
+		if sc.stream != "" {
+			if sc.stream == "*" {
 				e.stream = &verbStream{}
-			} else if p, vals, ok := strings.Cut(d.stream, "="); ok {
+			} else if p, vals, ok := strings.Cut(sc.stream, "="); ok {
 				e.stream = &verbStream{Param: p, Values: strings.Split(vals, "|")}
 			}
 		}

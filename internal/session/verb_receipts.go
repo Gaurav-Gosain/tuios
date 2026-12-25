@@ -21,7 +21,7 @@ const (
 
 func receiptVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "agent-message-receipts", scope: scopeRead, link: needMail, params: "*window;limit:int=20", returns: "receipts:[]object;waiting:[]object;unreachable:[]object", handler: (*Daemon).verbAgentMessageReceipts},
+		{name: "agent-message-receipts", scope: scopeRead, link: needMail, handler: (*Daemon).verbAgentMessageReceipts},
 	})
 }
 

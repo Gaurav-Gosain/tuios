@@ -9,10 +9,10 @@ import (
 
 func rexVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "list-rex", scope: scopeGlobal, link: needList, params: "all:bool=false", returns: "servers:[]object", handler: (*Daemon).verbListRex},
-		{name: "rex-pane", scope: scopeOpen, link: needNothing, params: "target;*endpoint;*session_id;*block_id", returns: "window_id", handler: (*Daemon).verbRexPane},
-		{name: "rex-show", scope: scopeDeny, link: needOpen, params: "*server;*block_id", returns: "shown:bool", handler: (*Daemon).verbRexShow},
-		{name: "rex-close", scope: scopeDeny, link: needOpen, params: "*server;*block_id", returns: "closed:bool", handler: (*Daemon).verbRexClose},
+		{name: "list-rex", scope: scopeGlobal, link: needList, handler: (*Daemon).verbListRex},
+		{name: "rex-pane", scope: scopeOpen, link: needNothing, handler: (*Daemon).verbRexPane},
+		{name: "rex-show", scope: scopeDeny, link: needOpen, handler: (*Daemon).verbRexShow},
+		{name: "rex-close", scope: scopeDeny, link: needOpen, handler: (*Daemon).verbRexClose},
 	})
 }
 

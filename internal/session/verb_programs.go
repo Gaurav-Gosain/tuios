@@ -16,7 +16,7 @@ const maxPrograms = 10000
 
 func programVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "list-programs", scope: scopeRead, link: needList, params: "session", returns: "programs:[]object;truncated:bool", handler: (*Daemon).verbListPrograms},
+		{name: "list-programs", scope: scopeRead, link: needList, handler: (*Daemon).verbListPrograms},
 	})
 }
 

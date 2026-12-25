@@ -198,7 +198,7 @@ func dropName(base string, used map[string]bool) string {
 
 func dropVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "file-drop-dir", scope: scopeDeny, link: needFiles, params: "bytes:int", returns: "dir;keep_bytes:int;keep_hours:int", handler: (*Daemon).verbFileDropDir},
-		{name: "drop-files", scope: scopeDeny, link: needRelay | needFiles, params: "host;*paths:[]string;dir", returns: "paths:[]string;dir;transfers:[]object", handler: (*Daemon).verbDropFiles},
+		{name: "file-drop-dir", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileDropDir},
+		{name: "drop-files", scope: scopeDeny, link: needRelay | needFiles, handler: (*Daemon).verbDropFiles},
 	})
 }

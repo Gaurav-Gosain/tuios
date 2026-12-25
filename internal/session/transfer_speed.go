@@ -194,7 +194,7 @@ func (d *Daemon) speedDown(ctx context.Context, host string, n int64) (time.Dura
 
 func speedVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "speed-test", scope: scopeDeny, link: needFiles, params: "*mode{ping|sink|source};bytes:int", returns: "mode", stream: "mode=sink|source", handler: (*Daemon).verbSpeedTest},
-		{name: "host-speed-test", scope: scopeDeny, link: needRelay | needFiles, params: "*host;bytes:int=67108864", returns: "rtt_ms:float;up:float;down:float;up_ms:int;down_ms:int", handler: (*Daemon).verbHostSpeedTest},
+		{name: "speed-test", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbSpeedTest},
+		{name: "host-speed-test", scope: scopeDeny, link: needRelay | needFiles, handler: (*Daemon).verbHostSpeedTest},
 	})
 }

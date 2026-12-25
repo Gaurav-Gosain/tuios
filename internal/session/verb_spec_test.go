@@ -32,3 +32,18 @@ func TestParseVerbParams(t *testing.T) {
 		}
 	}
 }
+
+func TestVerbSchemasMatchRegistry(t *testing.T) {
+	schemas := loadVerbSchemas()
+	reg := verbRegistry()
+	for name := range reg {
+		if _, ok := schemas[name]; !ok {
+			t.Errorf("verb %q is in verbRegistry() but missing from verb_schemas.bin.gz", name)
+		}
+	}
+	for name := range schemas {
+		if _, ok := reg[name]; !ok {
+			t.Errorf("verb %q is in verb_schemas.bin.gz but not registered in verbRegistry()", name)
+		}
+	}
+}

@@ -401,10 +401,10 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 
 func bufferVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "list-buffers", scope: scopeBufferRead, link: needList, params: "sample_width:int=60", returns: "buffers:[]object;total:int;bytes:int;limit:int;max_bytes:int", handler: (*Daemon).verbListBuffers},
-		{name: "show-buffer", scope: scopeBufferRead, link: needList, params: "name;version:int;encoding{base64}", returns: "name;bytes:int;created:int;version:int;automatic:bool;sample;pane;data;data_b64", handler: (*Daemon).verbShowBuffer},
-		{name: "set-buffer", scope: scopeBufferWrite, link: needWrite, params: "data;data_b64;upload;more:bool=false;name;append:bool=false", returns: "name;bytes:int;created:int;version:int;automatic:bool;sample;pane;stored:bool", handler: (*Daemon).verbSetBuffer},
-		{name: "delete-buffer", scope: scopeBufferWrite, link: needWrite, params: "name;version:int", returns: "name", handler: (*Daemon).verbDeleteBuffer},
-		{name: "paste-buffer", scope: scopeWrite, link: needWrite, params: "session;window;name;delete:bool=false;raw:bool=false;version:int;allow_blocked:bool=false", returns: "name;bytes:int;bracketed:bool;deleted:bool", handler: (*Daemon).verbPasteBuffer},
+		{name: "list-buffers", scope: scopeBufferRead, link: needList, handler: (*Daemon).verbListBuffers},
+		{name: "show-buffer", scope: scopeBufferRead, link: needList, handler: (*Daemon).verbShowBuffer},
+		{name: "set-buffer", scope: scopeBufferWrite, link: needWrite, handler: (*Daemon).verbSetBuffer},
+		{name: "delete-buffer", scope: scopeBufferWrite, link: needWrite, handler: (*Daemon).verbDeleteBuffer},
+		{name: "paste-buffer", scope: scopeWrite, link: needWrite, handler: (*Daemon).verbPasteBuffer},
 	})
 }

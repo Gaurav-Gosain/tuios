@@ -26,7 +26,7 @@ const (
 
 func execVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "exec", scope: scopeDeny, link: needOpen, params: "*line;cwd;timeout_ms:int", returns: "stdout:bytes;stderr:bytes;stdout_dropped:int;stderr_dropped:int;exit:int;signal;signal_number:int;timed_out:bool;duration_ms:int", handler: (*Daemon).verbExec},
+		{name: "exec", scope: scopeDeny, link: needOpen, handler: (*Daemon).verbExec},
 	})
 }
 

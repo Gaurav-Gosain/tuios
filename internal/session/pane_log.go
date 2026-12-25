@@ -691,9 +691,9 @@ func (pp *panePipe) finish(reason string) {
 
 func pipeVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "pipe-pane", scope: scopeDeny, link: needFiles, params: "session;window;out;log:bool=false;command;input:bool=false;output:bool=false;toggle:bool=false;max_bytes:int=0;keep:int=0", returns: "window;kind;path;max_bytes:int;keep:int;command;input:bool;output:bool;started_at;bytes:int;reason", handler: (*Daemon).verbPipePane},
-		{name: "stop-pipe-pane", scope: scopeDeny, link: needFiles, params: "session;window", returns: "window;kind;path;max_bytes:int;keep:int;command;input:bool;output:bool;started_at;bytes:int;reason", handler: (*Daemon).verbStopPipePane},
-		{name: "list-pipe-panes", scope: scopeGlobal, link: needList, params: "-", returns: "pipes:[]object", handler: (*Daemon).verbListPipePanes},
+		{name: "pipe-pane", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbPipePane},
+		{name: "stop-pipe-pane", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbStopPipePane},
+		{name: "list-pipe-panes", scope: scopeGlobal, link: needList, handler: (*Daemon).verbListPipePanes},
 	})
 }
 

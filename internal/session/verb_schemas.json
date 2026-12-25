@@ -1,0 +1,1389 @@
+[
+  {
+    "n": "access-question",
+    "p": "*id;here",
+    "r": "request_id;question;here;item:object"
+  },
+  {
+    "n": "add-reply-history",
+    "p": "*target;*parts:[]object;human_nonce",
+    "r": "dropped:[]string"
+  },
+  {
+    "n": "add-task",
+    "p": "session;*title;prompt;stage=todo{todo|plan|doing|verify|review|shipped|done};project;harness;ask_first:bool=false;machine;human_nonce;if_session_id",
+    "r": "id;session;title;preview;stage{todo|plan|doing|verify|review|shipped|done};stage_at:int;holder:object;by;at:int;blocked:object;fan:object;attachment_count:int"
+  },
+  {
+    "n": "agent-activity",
+    "p": "session;window;since:int;since_seq:int;limit:int=64;recap:bool=false",
+    "r": "entries:[]object;window;last_seq:int;recap:object;untrusted:bool"
+  },
+  {
+    "n": "agent-hook-event",
+    "p": "*harness;event;payload;payload_json:object;env:object;explain:bool;forwarder:bool",
+    "r": "stdout;?explain:object"
+  },
+  {
+    "n": "agent-mail-notice",
+    "p": "session;window;reset:bool=false;lease:bool=false;commit:int;harness;agent_session_id;harness_pid:int",
+    "r": "window_id;unread:int;notice;lease:int;committed:bool;reason{foreign_session|foreign_harness|foreign_pane}"
+  },
+  {
+    "n": "agent-message-receipts",
+    "p": "*window;limit:int=20",
+    "r": "receipts:[]object;waiting:[]object;unreachable:[]object"
+  },
+  {
+    "n": "agent-preset",
+    "p": "preset;params:object",
+    "r": "params:object"
+  },
+  {
+    "n": "agent-readiness",
+    "p": "harnesses:[]string;env:object;repo_url;repos_root;peer_instance",
+    "r": "agents:[]object;repo;load:object;cap:int;back"
+  },
+  {
+    "n": "agent-statusline-event",
+    "p": "*harness;payload;payload_json:object;env:object;turn_end:bool;explain:bool;forwarder:bool",
+    "r": "sent:bool;skip;error;?explain:object"
+  },
+  {
+    "n": "agent-transcript",
+    "p": "session;*window;*human_nonce;after;before;limit:int=200;image",
+    "r": "session;window;harness;cursor;reset:bool;more:bool;older;entries:[]object;media_type;data;untrusted:bool",
+    "d": "highlight"
+  },
+  {
+    "n": "answer-ask",
+    "p": "request_id;answer;human_nonce;question;upgrade_dialog:bool;prompts:[]string;secret;cancel:bool",
+    "r": "request_id;answer;applied:bool;reason;answered_by"
+  },
+  {
+    "n": "answer-prompt",
+    "p": "request_id;human_nonce;cancel:bool;value;ids:[]string;other",
+    "r": "request_id;applied:bool;status"
+  },
+  {
+    "n": "apply-config",
+    "p": "host",
+    "r": "mode;default_grants:[]string;changes:[]string;still_waiting:bool"
+  },
+  {
+    "n": "apply-pairing",
+    "p": "*device;*pair;*allow:[]string;check:bool=false;replaces:[]string",
+    "r": "device;allow:[]string;waits:bool;still_waiting:bool"
+  },
+  {
+    "n": "arrange",
+    "p": "session;workspace:int;op;mode;pane;target;rect:object;at:object;ratio:float;delta:int;asked:bool;slot:object;cols:int;rows:int",
+    "r": "workspace:int;focus"
+  },
+  {
+    "n": "artifact-list",
+    "p": "window",
+    "r": "artifacts:[]object"
+  },
+  {
+    "n": "ask-agent",
+    "p": "session;window;from;from_host;text;ready_timeout:int=30000;settle:int=2000;timeout:int=300000;lines:int=200;force:bool=false;allow_blocked:bool=false;stall_timeout:int=5000;select;confirm",
+    "r": "replies:[]object;answered:int;failed:int;id;window;waited_for;queued_behind:int;waited_turn_ms:int;settled_by{agent-state|idle|timeout|window-closed|session-closed|shutdown};state;untrusted:bool;reply;lines:int;truncated:bool"
+  },
+  {
+    "n": "ask-human",
+    "p": "session;window;question;options:[]string;timeout:int=120000;wait:bool=true;request_id",
+    "r": "request_id;status;answer;answer_index:int;answered_by;verified_human:bool"
+  },
+  {
+    "n": "askpass",
+    "p": "prompt;timeout:int=300000;terminal:bool;no_inbox:bool",
+    "r": "request_id;status;secret"
+  },
+  {
+    "n": "attach-presence",
+    "p": "session;dialogs:bool;draws_popups:bool",
+    "r": "human_nonce;client_id;session"
+  },
+  {
+    "n": "attach-task",
+    "p": "session;*id;name;content;files:[]object;link;note;replace:bool=false;screenshot:object;capture:object;host;human_nonce;remote_window;remote_name;remote_harness",
+    "r": "attachment:object;attachments:[]object;unchanged:[]string;task:object"
+  },
+  {
+    "n": "block-task",
+    "p": "session;*id;reason;clear:bool=false;human_nonce;if_session_id;if_holder;if_stage_at:int",
+    "r": "id;session;title;preview;stage{todo|plan|doing|verify|review|shipped|done};stage_at:int;holder:object;by;at:int;blocked:object;fan:object;attachment_count:int"
+  },
+  {
+    "n": "bundle-worktree",
+    "p": "session;full:bool=false;token;offset:int=0;release:bool=false",
+    "r": "token;content;offset:int;next:int;done:bool;repo;origin_url;branch;base;base_commit;head;full:bool;bundle_bytes:int;patch_bytes:int;changes:int;size:int;sha256"
+  },
+  {
+    "n": "cancel-queued",
+    "p": "session;window;id;all:bool=false;human_nonce;host;if_no_question:bool=false",
+    "r": "cancelled:[]string;queued:int"
+  },
+  {
+    "n": "capture-pane",
+    "p": "session;window;source=visible{visible|recent|last-command-output};styled:bool=false;scrollback:bool=false;ansi:bool=false;resolved:bool=false;palette:[]string=xterm defaults;lines:int;commands:int;start:int;end:int;unwrap:bool=false;trim:bool=false",
+    "r": "content;unwrapped:bool;trimmed:bool;lines_omitted:int;command_marks:bool;commands:[]object;commands_available:int;source{visible|recent|last-command-output};styled:bool;resolved:bool;history_rows:int;revision:int;boot_id",
+    "d": "tml_pane"
+  },
+  {
+    "n": "check-hold",
+    "p": "*name",
+    "r": "name;held:bool"
+  },
+  {
+    "n": "checkpoint-diff",
+    "p": "session;window;n:int;paths:[]string;context:int=3",
+    "r": "session;window;worktree;checkpoint:object;base;base_tree;files:[]object;totals:object;truncated:bool;untrusted:bool"
+  },
+  {
+    "n": "claim-task",
+    "p": "session;id;next:bool=false;window;human_nonce;host;remote_window;remote_name;remote_harness",
+    "r": "id;session;title;preview;stage{todo|plan|doing|verify|review|shipped|done};stage_at:int;holder:object;by;at:int;blocked:object;fan:object;attachment_count:int"
+  },
+  {
+    "n": "clear-history",
+    "p": "session;window;screen:bool=false",
+    "r": "window;screen:bool"
+  },
+  {
+    "n": "close-pane",
+    "p": "pane",
+    "r": "pane;closed:bool"
+  },
+  {
+    "n": "close-window",
+    "p": "session;window"
+  },
+  {
+    "n": "close-workspace",
+    "p": "session;workspace:int",
+    "r": "workspace:int;closed:[]string"
+  },
+  {
+    "n": "command-history",
+    "p": "session;window;limit:int=200;query",
+    "r": "commands:[]object"
+  },
+  {
+    "n": "compare-fan",
+    "p": "session;changes:bool=true;detail:bool=false",
+    "r": "group;repo;repo_root;base;rows:[]object;prompt;verdict:object;total:int"
+  },
+  {
+    "n": "connect-host",
+    "p": "*host",
+    "r": "host;status;muted:bool"
+  },
+  {
+    "n": "daemon-upgrade",
+    "p": "binary",
+    "r": "pid:int;instance;from;to;binary;handoff:int;panes:int;manifest_bytes:int;clients:int;preflight_ms:int"
+  },
+  {
+    "n": "daemon-upgrade-check",
+    "r": "live:bool;reason;blocked:[]string;close_exited:[]string;panes:int;from;handoff:int"
+  },
+  {
+    "n": "delegate",
+    "p": "*prompt;agent;args:[]string;role=general{implementation|research|review|design|test|general};isolation=shared{shared|worktree};name;session;cwd;parent;wait:int;ready_timeout:int=120000;env:object;low_memory:bool=false;grants:[]string@grant_accepted",
+    "r": "delegated:bool;window_id;role;isolation;mode;next;worktree;outcome{done|errored|question|approval|closed|timeout};answer;question:object;wait_note"
+  },
+  {
+    "n": "delete-buffer",
+    "p": "name;version:int",
+    "r": "name"
+  },
+  {
+    "n": "detach-client",
+    "p": "client;session;all_other:bool=false",
+    "r": "detached:array"
+  },
+  {
+    "n": "detach-task",
+    "p": "session;*id;*name;human_nonce;remote_window;remote_name;remote_harness",
+    "r": "id;session;title;preview;stage{todo|plan|doing|verify|review|shipped|done};stage_at:int;holder:object;by;at:int;blocked:object;fan:object;attachment_count:int"
+  },
+  {
+    "n": "disconnect-host",
+    "p": "*host",
+    "r": "host;status;muted:bool"
+  },
+  {
+    "n": "dismiss-attention",
+    "p": "id;human_nonce",
+    "r": "id;kind@attention_kinds;session;host;dismissed:bool"
+  },
+  {
+    "n": "display-env",
+    "p": "session",
+    "r": "session;follow:bool;own:bool;link;target;env:object"
+  },
+  {
+    "n": "drop-files",
+    "p": "host;*paths:[]string;dir",
+    "r": "paths:[]string;dir;transfers:[]object"
+  },
+  {
+    "n": "env-approve",
+    "p": "*path;*hash",
+    "r": "file:object"
+  },
+  {
+    "n": "env-list",
+    "r": "files:array;warning"
+  },
+  {
+    "n": "env-revoke",
+    "p": "*path",
+    "r": "revoked:bool"
+  },
+  {
+    "n": "env-show",
+    "p": "*path",
+    "r": "file:object"
+  },
+  {
+    "n": "exec",
+    "p": "*line;cwd;timeout_ms:int",
+    "r": "stdout:bytes;stderr:bytes;stdout_dropped:int;stderr_dropped:int;exit:int;signal;signal_number:int;timed_out:bool;duration_ms:int"
+  },
+  {
+    "n": "explain-agent-detect",
+    "p": "session;window",
+    "r": "window_id;verdict;evidence:[]string;state@agent_states;source;harness_id;auto_detected:bool;identity{report|manifest|list|hint|};confidence{certain|strong|none};?evidence_age_ms:int;running:bool;matched:bool;matched_rule;matched_harness;matched_via:[]string;name_list;note;reason;group:[]object;process:object;manifests:[]object;ignored:[]string"
+  },
+  {
+    "n": "explain-agent-screen",
+    "p": "session;window;harness;lines:int"
+  },
+  {
+    "n": "fan",
+    "p": "count:int;agent;agents:[]string;prompt;prompts:[]string;repo;base;name;join;ready_timeout:int=600000;env:object;task;task_session;human_nonce;model;effort;permission_mode;low_memory:bool=false;grants:[]string@grant_accepted;setup;setup_async:bool;repo_url;repos_root;clone:bool=false",
+    "r": "group;repo;repo_root;cloned:bool;agent;command;prompt;sessions:[]object;total:int;task:object;task_note"
+  },
+  {
+    "n": "file-abort",
+    "p": "*path;part_id",
+    "r": "path"
+  },
+  {
+    "n": "file-check",
+    "p": "*root;*rels:[]string;hash:bool",
+    "r": "entries:[]object"
+  },
+  {
+    "n": "file-commit",
+    "p": "*path;sha256;conflict=fail{replace|keep-both|skip|fail};label;perm:int;mtime:int;part_id",
+    "r": "path;sha256;skipped:bool"
+  },
+  {
+    "n": "file-drop-dir",
+    "p": "bytes:int",
+    "r": "dir;keep_bytes:int;keep_hours:int"
+  },
+  {
+    "n": "file-find",
+    "p": "dir;query;what=name{name|recent|changed};limit:int=200;hidden:bool",
+    "r": "dir;entries:[]object;capped:bool;git:bool"
+  },
+  {
+    "n": "file-hash",
+    "p": "*path;offset:int=0;length:int;part:bool;part_id",
+    "r": "sha256;bytes:int"
+  },
+  {
+    "n": "file-list",
+    "p": "dir;offset:int=0;limit:int=500;hidden:bool=true",
+    "r": "dir;entries:[]object;total:int;next:int;parent;home;capped:bool;access:object;denied:int"
+  },
+  {
+    "n": "file-mkdir",
+    "p": "*path;receive:bool",
+    "r": "path"
+  },
+  {
+    "n": "file-preview",
+    "p": "*path;max_px:int=1600;page:int=1;pages_known:bool=false;words:bool=false;at_ms:int;duration_known:bool=false;no_frame:bool=false;format:bool=false;details:bool=false;frames:int;frame_from:int;fps:int;offset:int;limit:int=262144;find;from:int;back:bool;line:int",
+    "r": "kind{image|svg|pdf|video|text|dir|binary};image;mime;width:int;height:int;text;truncated:bool;offset:int;reached:int;counted:int;next_offset:int;pdf;pages:int;words;no_tool;at_ms:int;formatted:bool;entries:array;capped:bool;head;details:bool;mode;owner;group;git;diff;video_codec;audio_codec;fps:number;duration_ms:int;note;size:int;mtime:int;previewers:[]string;frames:[]string;delays:[]int;frame_from:int;ended:bool"
+  },
+  {
+    "n": "file-preview-run",
+    "p": "*path;name;width:int=80;height:int=24;line:int=1",
+    "r": "path;previewers:[]string;run:object;size:int;mtime:int"
+  },
+  {
+    "n": "file-read",
+    "p": "*path;offset:int=0;length:int=4194304",
+    "r": "content;size:int;eof:bool"
+  },
+  {
+    "n": "file-remove",
+    "p": "*path;recursive:bool",
+    "r": "path"
+  },
+  {
+    "n": "file-rename",
+    "p": "*from;*to;replace:bool",
+    "r": "from;to"
+  },
+  {
+    "n": "file-stat",
+    "p": "*path;part:bool;part_id;relation_to;names:[]string",
+    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object"
+  },
+  {
+    "n": "file-trash",
+    "p": "*paths:[]string",
+    "r": "trashed:[]object;error"
+  },
+  {
+    "n": "file-untrash",
+    "p": "*file;*to",
+    "r": "path"
+  },
+  {
+    "n": "file-walk",
+    "p": "*path;stream:bool",
+    "r": "entries:[]object;bytes:int;skipped:[]object;skipped_count:int;denied:int",
+    "s": "stream=true"
+  },
+  {
+    "n": "finish-task",
+    "p": "session;*id;human_nonce;host;remote_window;remote_name;remote_harness;if_session_id;if_holder;if_stage_at:int",
+    "r": "id;session;title;preview;stage{todo|plan|doing|verify|review|shipped|done};stage_at:int;holder:object;by;at:int;blocked:object;fan:object;attachment_count:int"
+  },
+  {
+    "n": "focus-window",
+    "p": "session;window;relative{next|prev};direction{left|right|up|down}",
+    "r": "focused_window_id;current_workspace:int;window:object"
+  },
+  {
+    "n": "forget-conversation",
+    "p": "id;harness",
+    "r": "forgotten:bool"
+  },
+  {
+    "n": "get-agent-state",
+    "p": "session;window",
+    "r": "window_id;state@agent_states;reason;message;agent_state_at:int;source;harness_id;identity{report|manifest|list|hint|};confidence{certain|strong|none};?evidence_age_ms:int;needs_you:bool;activity;ready:bool;blocked_by;waits_on;agent_session_id;meta:object;queued:int;settled:bool;subagents:int;subagent_list:[]object"
+  },
+  {
+    "n": "get-approval",
+    "p": "*request_id;session",
+    "r": "request_id;kind{approval|plan};session;window;summary;tool;target;options:[]string;always_scope:[]string;plan;plan_sha;edit:object;edit_sha;risk:[]object;deny_message:bool;untrusted:bool"
+  },
+  {
+    "n": "get-keep-awake",
+    "r": "mode{off|busy|agents|on};held:bool;working:int;busy:int;method;error;power;since"
+  },
+  {
+    "n": "get-note",
+    "p": "session;window",
+    "r": "type;session;window;note"
+  },
+  {
+    "n": "get-option",
+    "p": "session;key",
+    "r": "key;value;source{session|config|default};default;option_type"
+  },
+  {
+    "n": "get-task",
+    "p": "session;*id",
+    "r": "id;session;title;preview;stage{todo|plan|doing|verify|review|shipped|done};stage_at:int;holder:object;by;at:int;blocked:object;fan:object;attachment_count:int;prompt;attachments:[]object;history:[]object"
+  },
+  {
+    "n": "get-task-attachment",
+    "p": "session;*id;*name",
+    "r": "attachment:object;content;pr:object;pr_error"
+  },
+  {
+    "n": "get-task-dispatch",
+    "p": "session;project;window",
+    "r": "paused:bool;paused_by;stopped;quiet;quiet_now:bool;boards:[]object;cap:int;machine_cap:int;running:int;board:object"
+  },
+  {
+    "n": "get-window",
+    "p": "session;window",
+    "r": "window_id;display_name;agent_state"
+  },
+  {
+    "n": "hello",
+    "p": "client;version;protocol:int;term;color_term"
+  },
+  {
+    "n": "host-speed-test",
+    "p": "*host;bytes:int=67108864",
+    "r": "rtt_ms:float;up:float;down:float;up_ms:int;down_ms:int"
+  },
+  {
+    "n": "judge-fan",
+    "p": "*session;agent;env:object;ready_timeout:int=120000",
+    "r": "judge_session;group;window_id"
+  },
+  {
+    "n": "keep-fan",
+    "p": "*session;stash:bool=false;force:bool=false;merge:bool=false;merge_mode=merge{merge|squash|ff-only};into;group;repo_root;fan_id;siblings:[]string;ignored:object",
+    "r": "kept;branch;group;removed:[]object;left:int;merge:object"
+  },
+  {
+    "n": "kill-session",
+    "p": "session;if_session_id"
+  },
+  {
+    "n": "layout-template",
+    "p": "*action{list|save|load|delete};session;name;workspace:int",
+    "r": "layouts:[]object;dir;name;panes:int;mode;workspace:int;path;focus;opened:int;reused:int;minimized:int;deleted:bool"
+  },
+  {
+    "n": "layout-tree",
+    "p": "session;workspace:int",
+    "r": "workspace:int;version:int;tree:object;leaves:object;workspaces:object;mode;tiling:bool;box:object;gap:int;master:object;scroll:object;z:object;unplaced:[]string"
+  },
+  {
+    "n": "let-lead-answer",
+    "p": "session;*window;*prompt_id;human_nonce",
+    "r": "session;window;lead;lead_name;prompt_id"
+  },
+  {
+    "n": "link-peer",
+    "p": "peer;pinned:bool;pair;link;ssh_auth_sock;closes;x11_display;x11_authority;x11_hold:bool",
+    "r": "peer;close_token;x11:bool;x11_number:int",
+    "s": "*"
+  },
+  {
+    "n": "list-access",
+    "p": "session;human_nonce",
+    "r": "entries:[]object"
+  },
+  {
+    "n": "list-agents",
+    "p": "session;all:bool=false;all_sessions:bool=false;select",
+    "r": "agents:[]object;total:int;select;confirm;holds:[]object;memory"
+  },
+  {
+    "n": "list-attention",
+    "p": "session;kinds:[]string@attention_kinds;host;select;include_snoozed:bool=false",
+    "r": "items:[]object;counts:object;total:int;seq:int;boot_id;human_input_at:int"
+  },
+  {
+    "n": "list-buffers",
+    "p": "sample_width:int=60",
+    "r": "buffers:[]object;total:int;bytes:int;limit:int;max_bytes:int"
+  },
+  {
+    "n": "list-checkpoints",
+    "p": "session;window",
+    "r": "session;window;worktree;enabled:bool;keep:int;checkpoints:[]object;untrusted:bool"
+  },
+  {
+    "n": "list-clients",
+    "r": "clients:[]object"
+  },
+  {
+    "n": "list-conversations",
+    "p": "harness",
+    "r": "conversations:[]object"
+  },
+  {
+    "n": "list-dock-components",
+    "p": "session",
+    "r": "components:[]string"
+  },
+  {
+    "n": "list-glyphs",
+    "p": "session;glyphs",
+    "r": "sets:[]string;roles:[]string;total:int;glyphs_dir;active;problems:[]string;set:object"
+  },
+  {
+    "n": "list-holds",
+    "r": "holds:[]object;total:int"
+  },
+  {
+    "n": "list-hooks",
+    "p": "session;event",
+    "r": "hooks:[]object;total:int;events:[]string;client_attached:bool"
+  },
+  {
+    "n": "list-host-agents",
+    "p": "host;all:bool;select",
+    "r": "hosts:[]string;select"
+  },
+  {
+    "n": "list-host-sessions",
+    "p": "host",
+    "r": "hosts:[]string"
+  },
+  {
+    "n": "list-hosts",
+    "p": "route:bool",
+    "r": "hosts:[]string;total:int;events_push:bool;config_problems:[]string"
+  },
+  {
+    "n": "list-keys",
+    "r": "keys:[]object;modifiers:[]object;ctrl_characters:[]string;escape_prefixes:[]string;prefix_token;separators:[]string;max_repeat:int;leader;prefix_keys:object"
+  },
+  {
+    "n": "list-options",
+    "p": "session;section;prefix",
+    "r": "options:[]object;sections:[]string;total:int"
+  },
+  {
+    "n": "list-pipe-panes",
+    "p": "-",
+    "r": "pipes:[]object"
+  },
+  {
+    "n": "list-ports",
+    "p": "session",
+    "r": "supported:bool;ports:[]object"
+  },
+  {
+    "n": "list-programs",
+    "p": "session",
+    "r": "programs:[]object;truncated:bool"
+  },
+  {
+    "n": "list-push",
+    "p": "human_nonce",
+    "r": "devices:object[];vapid_public_key;machine"
+  },
+  {
+    "n": "list-queued",
+    "p": "session;window;host",
+    "r": "session;entries:[]object"
+  },
+  {
+    "n": "list-recordings",
+    "p": "-",
+    "r": "recordings:[]object"
+  },
+  {
+    "n": "list-rex",
+    "p": "all:bool=false",
+    "r": "servers:[]object"
+  },
+  {
+    "n": "list-routes",
+    "r": "routes:[]object"
+  },
+  {
+    "n": "list-sessions"
+  },
+  {
+    "n": "list-slow-commands",
+    "p": "session",
+    "r": "commands:[]object;after_seconds:int"
+  },
+  {
+    "n": "list-tasks",
+    "p": "session;stage{todo|plan|doing|verify|review|shipped|done};holder;open:bool=false;project;hosts:bool=false;all_sessions:bool=false",
+    "r": "session;all_sessions:bool;tasks:[]object"
+  },
+  {
+    "n": "list-themes",
+    "p": "session;theme;filter",
+    "r": "themes:[]string;total:int;matched:int;active;active_source{session|config|default};themes_dir;problems:[]string;palette:object"
+  },
+  {
+    "n": "list-verbs",
+    "p": "verb"
+  },
+  {
+    "n": "list-windows",
+    "p": "session;rail:bool=false;foreground:bool=false"
+  },
+  {
+    "n": "list-workspaces",
+    "p": "session",
+    "r": "workspaces:[]object;current_workspace:int;order:[]int"
+  },
+  {
+    "n": "list-worktrees",
+    "p": "repo;group;session;changes:bool=false",
+    "r": "worktrees:[]object;total:int"
+  },
+  {
+    "n": "mark-attention",
+    "p": "id;session;window;kind@attention_kinds;*action{snooze|wake|unread|restore|settle|unsettle};until:int;for_ms:int;until_change:bool=false;*human_nonce",
+    "r": "id;action;window;snoozed_until:int"
+  },
+  {
+    "n": "mark-recording",
+    "p": "session;window;label",
+    "r": "path;window;label"
+  },
+  {
+    "n": "move-window",
+    "p": "session;window;workspace:int;follow:bool=false;to_session;beside;side=right{left|right|up|down};ratio:int",
+    "r": "window_id;session;from_session;from_workspace:int;workspace:int;current_workspace:int"
+  },
+  {
+    "n": "mute-host",
+    "p": "*host;muted:bool=true",
+    "r": "host;status;muted:bool"
+  },
+  {
+    "n": "new-session",
+    "p": "name;width:int=80;height:int=24;window:bool=true;window_name;cwd;command:[]string;space;env:object",
+    "r": "session;space;session_id;width:int;height:int;windows:int;window_id;window_name;pty_id"
+  },
+  {
+    "n": "new-window",
+    "p": "session;name;workspace:int;cwd;focus:bool=true;command:[]string;host;grants:[]string@grant_accepted;close_on_exit:bool=false;keep_open:bool=false;wait:bool=false;timeout:int=0;kind=terminal{terminal|view|web|app};uri;env:object;cols:int=0;rows:int=0;shell_integration{auto|off}",
+    "r": "window_id;host;name;workspace:int;pty_id;focused:bool;unplaced:bool;keep_open:bool;exit_code:int;signal:int"
+  },
+  {
+    "n": "new-worktree",
+    "p": "repo;branch;base;name;command:[]string;new_branch:bool;prompt;setup;setup_async:bool;repo_url;repos_root;clone:bool=false",
+    "r": "session;session_id;repo;repo_root;branch;created_branch:bool;path;window_id;pty_id;cloned:bool;hook_error;prompt_status;prompt_note;setup:object;setup_window_id;setup_error;agent_pending:bool"
+  },
+  {
+    "n": "open-file-stream",
+    "p": "*path;mode=read{read|write|range};offset:int=0;length:int;part_id;sum:bool;progress:bool;compress:any",
+    "r": "size:int;mtime:int;compressed:bool;sum:bool;part_size:int;length:int",
+    "s": "*"
+  },
+  {
+    "n": "open-host-connection",
+    "p": "host;ssh_auth_sock;half_close:bool;attach:bool",
+    "r": "host;daemon_version;protocol:int",
+    "s": "*"
+  },
+  {
+    "n": "open-pane",
+    "p": "width:int;height:int;cwd;command:[]string;term;color_term;shell;session;window;resumable:bool;resume:object;kitty_media:bool",
+    "r": "pane;calls_token;resume_token;grace:int;resumed:bool;pixels:bool;kitty_media_token;gap:bool",
+    "s": "*"
+  },
+  {
+    "n": "open-tree-stream",
+    "p": "*root;*mode{read|write};part_id;compress:bool",
+    "r": "root",
+    "s": "*"
+  },
+  {
+    "n": "pane-agent",
+    "p": "pane",
+    "r": "pane;running:bool;comm;argv:array;exe;pid:int;shell_pid:int"
+  },
+  {
+    "n": "pane-calls",
+    "p": "pane;token",
+    "r": "pane",
+    "s": "*"
+  },
+  {
+    "n": "pane-cwd",
+    "p": "pane",
+    "r": "pane;cwd"
+  },
+  {
+    "n": "pane-grants",
+    "p": "pane_id;pane_token;peer_pid:int;peer_start:int;plugin_id;plugin_token",
+    "r": "pane:bool;restart_needed:bool;window;session;via{pid|env|token};grants:[]string@pane_grants;explicit:bool;mode@pane_modes;default_grants:[]string;lead_answers:[]string@lead_answers"
+  },
+  {
+    "n": "pane-history",
+    "p": "session;window;before:int;count:int=500",
+    "r": "rows;first:int;count:int;oldest:int"
+  },
+  {
+    "n": "pane-kitty-medium",
+    "p": "pane;token;id",
+    "r": "pane;size:int;compressed:bool",
+    "s": "*"
+  },
+  {
+    "n": "pane-ports",
+    "p": "pane",
+    "r": "pane;ports:array"
+  },
+  {
+    "n": "pane-usage",
+    "p": "plans:bool;quota:bool;session",
+    "r": "quota:[]object;supported:bool;panes:[]object;machine:object"
+  },
+  {
+    "n": "paste-buffer",
+    "p": "session;window;name;delete:bool=false;raw:bool=false;version:int;allow_blocked:bool=false",
+    "r": "name;bytes:int;bracketed:bool;deleted:bool"
+  },
+  {
+    "n": "paste-image",
+    "p": "session;window;content;human_nonce",
+    "r": "path;host;window;bytes:int"
+  },
+  {
+    "n": "paste-pane-image",
+    "p": "pane;token;content",
+    "r": "pane;path;bytes:int"
+  },
+  {
+    "n": "peek-prompt",
+    "p": "session;window",
+    "r": "window;name;harness;state;state_at:int;waiting_ms:int;blocked:bool;found:bool;answerable:bool;partial:bool;reason;source{screen|title};kind;message;prompt_id;lines:[]string;options:[]object;actions:[]string{approve|approve_always|deny|choose|text|skip};lead;untrusted:bool"
+  },
+  {
+    "n": "pip",
+    "p": "session;window;off:bool=false",
+    "r": "pinned:bool;window_id"
+  },
+  {
+    "n": "pipe-pane",
+    "p": "session;window;out;log:bool=false;command;input:bool=false;output:bool=false;toggle:bool=false;max_bytes:int=0;keep:int=0",
+    "r": "window;kind;path;max_bytes:int;keep:int;command;input:bool;output:bool;started_at;bytes:int;reason"
+  },
+  {
+    "n": "place-agent",
+    "p": "agent;repo_url;repos_root;clone:bool=false;local_origin;task;task_session;reserve:bool=true;exclude:[]string;env:object",
+    "r": "host;name;why;task_host;clone:bool;machines:[]object"
+  },
+  {
+    "n": "plugin-cell",
+    "p": "*id;text;action;pane;clear:bool",
+    "r": "id"
+  },
+  {
+    "n": "plugin-confirm",
+    "p": "*change;plugin_id;path;source",
+    "r": "needed:bool;token;plugin_id"
+  },
+  {
+    "n": "plugin-notify",
+    "p": "*text;level{info|warning|error}",
+    "r": "type"
+  },
+  {
+    "n": "popup",
+    "p": "session;*command:[]string;width=80%;height=60%;dim:int;name;cwd;cwd_from;workspace:int;wait:bool=false;capture_stdout:bool=false;timeout:int=0;scratch_name;scratch:bool=false",
+    "r": "exit_code:int;stdout;stdout_truncated:bool;window_id;name;workspace:int;pty_id;width;height"
+  },
+  {
+    "n": "port-connect",
+    "p": "*port:int",
+    "r": "port:int;address",
+    "s": "*"
+  },
+  {
+    "n": "prompt",
+    "p": "kind;title;placeholder;default;items:[]object;multiple:bool=false;allow_other:bool=false;timeout:int=120000",
+    "r": "status;request_id;value;ids:[]string;other;answered_by"
+  },
+  {
+    "n": "queue-prompt",
+    "p": "session;window;text;parts:[]object;check_images:bool;human_nonce;from;client_id;host",
+    "r": "images:bool;id;position:int;queued:int;delivering:bool;parts:int;duplicate:bool;saved:bool;warning"
+  },
+  {
+    "n": "rail-pane",
+    "p": "session;key;command:string[];cwd;width:int;height:int;off:bool=false",
+    "r": "window_id;created:bool"
+  },
+  {
+    "n": "read-agent",
+    "p": "session;window;list:int=0;turn;answer_to;wait{answer|taken};timeout:int=300000",
+    "r": "session;window;name;state;prompt:object;open_turn:object;later_turn:object;note;turns:[]object;untrusted:bool"
+  },
+  {
+    "n": "read-agent-messages",
+    "p": "session;to;unread:bool=false;notices:bool=false;peek:bool=false;thread:int;limit:int=20;archive:bool=false",
+    "r": "messages:[]object;thread:int;untrusted:bool;unread:int;seen:int;marked_read:int;marked_seen:int;total:int;evicted:int;evicted_unread:int;peek_forced:bool;archive:bool"
+  },
+  {
+    "n": "read-dir",
+    "p": "dir;max:int",
+    "r": "dir;entries:[]string;capped:bool;err"
+  },
+  {
+    "n": "record-pane",
+    "p": "session;window;*out;overwrite:bool=false;duration_ms:int=0;max_bytes:int=67108864;title",
+    "r": "path;window;width:int;height:int;started_at"
+  },
+  {
+    "n": "refresh-dock",
+    "p": "session;component",
+    "r": "component"
+  },
+  {
+    "n": "register-push",
+    "p": "endpoint;p256dh;auth;device;kinds:string[];human_nonce",
+    "r": "device;kinds:string[];replaced:bool;vapid_public_key;machine"
+  },
+  {
+    "n": "release-agent-message",
+    "p": "session;*id:int;human_nonce",
+    "r": "held_id:int;message_id:int;to;to_name;thread_id:int"
+  },
+  {
+    "n": "release-hold",
+    "p": "*name;force:bool=false",
+    "r": "released:bool;hold:object"
+  },
+  {
+    "n": "release-task",
+    "p": "session;*id;human_nonce;host;remote_window;remote_name;remote_harness;if_session_id;if_holder;if_stage_at:int",
+    "r": "id;session;title;preview;stage{todo|plan|doing|verify|review|shipped|done};stage_at:int;holder:object;by;at:int;blocked:object;fan:object;attachment_count:int"
+  },
+  {
+    "n": "remove-access",
+    "p": "*id;session;human_nonce",
+    "r": "removed:object;entries:[]object;warning"
+  },
+  {
+    "n": "remove-push",
+    "p": "device;human_nonce",
+    "r": "device;removed:bool"
+  },
+  {
+    "n": "remove-task",
+    "p": "session;*id;human_nonce;if_session_id;if_holder;if_stage_at:int",
+    "r": "id"
+  },
+  {
+    "n": "remove-worktree",
+    "p": "session;stash:bool=false;force:bool=false;keep_session:bool=false",
+    "r": "session;branch;path;changes:int;stashed:bool;discarded:bool;session_killed:bool;clients_switched:int;branch_kept:bool"
+  },
+  {
+    "n": "rename-session",
+    "p": "session;name;if_session_id",
+    "r": "type;session;old_name"
+  },
+  {
+    "n": "reply-approval",
+    "p": "request_id;session;window;decision{once|always|deny|ask};message;human_nonce;summary;risk_ack:[]string;plan_sha;edit_sha",
+    "r": "request_id;decision;applied:bool;reason;summary;answered_by;session;window"
+  },
+  {
+    "n": "reply-history",
+    "p": "*target;human_nonce",
+    "r": "target;entries:[]object"
+  },
+  {
+    "n": "report-agent-activity",
+    "p": "session;window;*activity:object@report_activity;harness;agent_session_id;harness_pid:int",
+    "r": "window_id;state@agent_states;recorded:bool;reason{foreign_session|foreign_harness|foreign_pane};subagents:int"
+  },
+  {
+    "n": "report-program-status",
+    "p": "session;window;*report",
+    "r": "window_id;program_status:[]object"
+  },
+  {
+    "n": "report-viewer",
+    "p": "session;window;viewer:object",
+    "r": "session;window"
+  },
+  {
+    "n": "request-access",
+    "p": "*access@request_access;reason;wait:bool=true;timeout:int=120000;human_nonce;instance",
+    "r": "access;status{open|allowed|refused};request_id;question_id;note"
+  },
+  {
+    "n": "request-approval",
+    "p": "session;window;harness;options:[]string{once|always|deny};summary;always_scope:[]string;kind=approval{approval|plan};plan;tool;target;deny_message:bool=false;cwd;edit:object",
+    "r": "request_id;decision{once|always|deny};message;reason;answered_by"
+  },
+  {
+    "n": "resize",
+    "p": "session;window;*width:int;*height:int"
+  },
+  {
+    "n": "resize-pane",
+    "p": "pane;width:int;height:int;xpixel:int;ypixel:int",
+    "r": "pane;width:int;height:int"
+  },
+  {
+    "n": "resize-window",
+    "p": "session;window;*direction{left|right|up|down};amount:int=5",
+    "r": "window_id;changed:bool"
+  },
+  {
+    "n": "resolve-pane",
+    "p": "sid:int;pids:[]int",
+    "r": "session;window_id;by{tty|pid};pid:int"
+  },
+  {
+    "n": "respond",
+    "p": "session;window;action{approve|approve_always|deny|choose|text|skip};value;prompt_id;human_nonce;timeout:int=5000;risk_ack:[]string",
+    "r": "window;action;sent;prompt_id;settled_by{state|prompt|gone|timeout};state;message;by_pane"
+  },
+  {
+    "n": "restore-checkpoint",
+    "p": "session;window;*n:int;force:bool=false",
+    "r": "session;window;worktree;restored:object;safety:object;written:[]string;removed:[]string;skipped:[]string"
+  },
+  {
+    "n": "restrict-connection",
+    "p": "scope=own@scope_names;read_only:bool=false;pane_id;pane_token",
+    "r": "scope@scope_names;read_only:bool;window;session;via{pid|token};sessions:[]string"
+  },
+  {
+    "n": "restrict-to-grants",
+    "p": "*grants:[]string@grant_accepted;session;panes:[]string;label",
+    "r": "grants:[]string;session;panes:[]string"
+  },
+  {
+    "n": "resume-agent",
+    "p": "session;window;dry_run:bool;conversation;harness;workspace:int;all:bool",
+    "r": "window_id;harness;agent_session_id;argv:[]string;command;typed:bool;left_out:[]string;new_pane:bool;waits_for{memory|turn};memory;scope{all|session|children};agents:[]object"
+  },
+  {
+    "n": "retry-host",
+    "p": "host",
+    "r": "host;status;approval_url;approval_refused:bool"
+  },
+  {
+    "n": "review-diff",
+    "p": "session;window;base;against;uncommitted:bool=false;paths:[]string;context:int=3;index{unstaged|staged};highlight:bool=false;origins:bool=false;dir;paged:bool=false;page:object",
+    "r": "session;window;repo_root;worktree;base;base_sha;index;classes:[]string;uncommitted:bool;tree_sha;against;against_tree;files:[]object;totals:object;truncated:bool;notes:[]object;authors:[]object;page:object;untrusted:bool",
+    "d": "highlight"
+  },
+  {
+    "n": "review-note",
+    "p": "*action{add|edit|remove|list|clear};session;window;path;line:int;side=new{new|old};quote;hunk;text;id;to;human_nonce",
+    "r": "session;window;worktree;id;removed:int;kept:int;notes:[]object"
+  },
+  {
+    "n": "review-revert",
+    "p": "*action{revert|undo};session;window;path;hunk;sum;base;uncommitted:bool;context:int=3;id;human_nonce",
+    "r": "session;window;worktree;path;action;id;lines:int"
+  },
+  {
+    "n": "review-stage",
+    "p": "*action{stage|unstage|undo};session;window;path;hunk;lines:[]int;context:int=3;undo:object;human_nonce",
+    "r": "session;window;worktree;path;action;undo:object"
+  },
+  {
+    "n": "rex-close",
+    "p": "*server;*block_id",
+    "r": "closed:bool"
+  },
+  {
+    "n": "rex-pane",
+    "p": "target;*endpoint;*session_id;*block_id",
+    "r": "window_id"
+  },
+  {
+    "n": "rex-show",
+    "p": "*server;*block_id",
+    "r": "shown:bool"
+  },
+  {
+    "n": "run",
+    "p": "session;window;command;args:[]string;timeout:int=30000;lines:int",
+    "r": "exit_code:int;output;truncated:bool;cmdline;duration_ms:int;command_seq:int;window;session"
+  },
+  {
+    "n": "run-command",
+    "p": "session;command;args:[]string",
+    "r": "command;routed:bool"
+  },
+  {
+    "n": "run-task-verify",
+    "p": "*window;command;probe:bool=false;timeout_ms:int=600000",
+    "r": "here:bool;exit:int;note;tail"
+  },
+  {
+    "n": "screenshot",
+    "p": "session;window;format=png{png|svg|ansi|html|txt};frame=window{window|plain|none};theme;scrollback:bool=false;lines:int;cursor:bool=false;out",
+    "r": "path;host;format;cols:int;rows:int;bytes:int;warnings:[]string"
+  },
+  {
+    "n": "search-panes",
+    "p": "*query;regex:bool=false;case=smart{smart|sensitive|insensitive};sessions:[]string;max:int=200;per_pane:int=20",
+    "r": "matches:[]object;panes_searched:int;truncated:bool"
+  },
+  {
+    "n": "select-workspace",
+    "p": "session;*workspace:int;return_to:int=0",
+    "r": "current_workspace:int;focused_window_id;window_count:int"
+  },
+  {
+    "n": "send-agent-message",
+    "p": "session;to;from;from_host;delivery_id;subject;text;parts:[]object;reply_to:int;attachments:[]string;human_nonce;host;select;confirm",
+    "r": "results:[]object;sent:int;failed:int;message_id:int;queued:bool;saved:bool;warning;queue_id:int;waiting:int;kind{message|notice};to;to_name;from;sent_at:int;reply_to:int;thread_id:int;reply_to_missing:bool;origin;origin_host;verified_human:bool;claimed_human:bool;held:bool;held_for"
+  },
+  {
+    "n": "send-keys",
+    "p": "session;window;keys;literal:bool=false;raw:bool=false;repeat:int=1;allow_blocked:bool=false",
+    "r": "sent_to;window_id;window;keys:int"
+  },
+  {
+    "n": "send-review",
+    "p": "session;window;ids:[]string;to;now:bool=false;human_nonce",
+    "r": "notes:int;ids:[]string;queued_id;position:int;queued:int;delivering:bool;withheld:[]string;withheld_reason;messages:[]object"
+  },
+  {
+    "n": "send-text",
+    "p": "session;window;text;paste:bool=false;submit:bool=false;allow_blocked:bool=false",
+    "r": "id;window"
+  },
+  {
+    "n": "session-info",
+    "p": "session",
+    "r": "start_dir"
+  },
+  {
+    "n": "set-agent-meta",
+    "p": "session;window;tokens:object;source;ttl_ms:int=0;clear:bool=false",
+    "r": "window_id;meta:object;truncated:[]string"
+  },
+  {
+    "n": "set-agent-quiet",
+    "p": "session;window;quiet:bool=true",
+    "r": "session;window_id;quiet:bool;closed:int"
+  },
+  {
+    "n": "set-agent-session",
+    "p": "session;window;harness;agent_session_id;transcript_path;transcript_leaf;harness_pid:int",
+    "r": "agent_session_id;transcript_refused;applied:bool;reason{foreign_session|foreign_harness|foreign_pane}"
+  },
+  {
+    "n": "set-agent-state",
+    "p": "session;window;state@agent_states;message;source=report{report|osc|screen|stall};harness;kind{approval|question|auth|usage_limit};agent_session_id;transcript_path;transcript_leaf;if_state@agent_states;subagent_id;if_subagent_id;notification:bool;harness_pid:int;session_start:bool;agent_cwd;activity:object",
+    "r": "state;applied:bool;reason{outranked|if_state|foreign_session|foreign_harness|foreign_pane};activity_recorded:bool;transcript_refused;session;window"
+  },
+  {
+    "n": "set-buffer",
+    "p": "data;data_b64;upload;more:bool=false;name;append:bool=false",
+    "r": "name;bytes:int;created:int;version:int;automatic:bool;sample;pane;stored:bool"
+  },
+  {
+    "n": "set-fan-verdict",
+    "p": "*session;*pick;*summary;reasons:[]string;notes:object",
+    "r": "group;pick;by;attempts:[]string"
+  },
+  {
+    "n": "set-keep-awake",
+    "p": "*mode{off|busy|agents|on}",
+    "r": "mode;held:bool;working:int;busy:int;method;error;power;since;saved:bool;save_error"
+  },
+  {
+    "n": "set-layout",
+    "p": "session;tiling:bool;equalize:bool=false;rotate:bool=false;master_position;master_count:int",
+    "r": "tiling_mode;layout_mode;master_ratio:float;master_position;master_count:int"
+  },
+  {
+    "n": "set-layout-state",
+    "p": "session;workspace:int;mode;tiling:bool;master_ratio:float;stack_ratio:float;master_splits:object;master_position;master_count:int;scroll_columns:array;viewport_x:int;order:[]string;windows:array",
+    "r": "workspace:int;changed:bool"
+  },
+  {
+    "n": "set-layout-tree",
+    "p": "session;workspace:int;tree:object;leaves:object",
+    "r": "workspace:int;changed:bool"
+  },
+  {
+    "n": "set-lead-answers",
+    "p": "session;window;*allow:[]string@lead_answer_accepted;add:bool=false;human_nonce",
+    "r": "session;panes:[]object;warning"
+  },
+  {
+    "n": "set-note",
+    "p": "session;window;note",
+    "r": "type;session;window;note"
+  },
+  {
+    "n": "set-option",
+    "p": "session;key;value;no_save:bool",
+    "r": "key;value;applied:bool;no_save:bool;reason;deprecated"
+  },
+  {
+    "n": "set-pane-grants",
+    "p": "session;window;grants:[]string@grant_accepted;reset:bool=false",
+    "r": "session;window;grants:[]string;explicit:bool;previous:[]string;previous_explicit:bool;warning"
+  },
+  {
+    "n": "set-session-accent",
+    "p": "session;accent"
+  },
+  {
+    "n": "set-session-name",
+    "p": "session;name"
+  },
+  {
+    "n": "set-session-order",
+    "p": "*order:[]string;skip_missing:bool",
+    "r": "type;order:[]string;missing:[]string"
+  },
+  {
+    "n": "set-session-space",
+    "p": "session;space;global:bool",
+    "r": "type;session;space;global:bool"
+  },
+  {
+    "n": "set-task-dispatch",
+    "p": "session;project;*action{mode|pause|resume|quiet|preset|cap|verify};mode{manual|pull|auto};quiet;agent;model;effort;permission_mode;machine;cap:int;machine_cap:int;verify;verify_timeout:int;human_nonce",
+    "r": "paused:bool;paused_by;stopped;quiet;quiet_now:bool;boards:[]object;cap:int;machine_cap:int;running:int;board:object"
+  },
+  {
+    "n": "set-task-stage",
+    "p": "session;*id;*stage{todo|plan|doing|verify|review|shipped|done};human_nonce;if_session_id;if_holder;if_stage_at:int",
+    "r": "id;session;title;preview;stage{todo|plan|doing|verify|review|shipped|done};stage_at:int;holder:object;by;at:int;blocked:object;fan:object;attachment_count:int"
+  },
+  {
+    "n": "set-window",
+    "p": "session;window;name;minimized:bool;uri",
+    "r": "window_id;display_name;minimized:bool"
+  },
+  {
+    "n": "set-workspace-accent",
+    "p": "session;*workspace:int;accent",
+    "r": "type;workspace:int;accent"
+  },
+  {
+    "n": "set-workspace-name",
+    "p": "session;*workspace:int;name"
+  },
+  {
+    "n": "set-workspace-order",
+    "p": "session;*order:[]int"
+  },
+  {
+    "n": "ship-commit",
+    "p": "session;window;message;force:bool=false",
+    "r": "session;window;worktree;branch;commit;message"
+  },
+  {
+    "n": "ship-merge",
+    "p": "session;window;into;mode=merge{merge|squash|ff-only};message",
+    "r": "session;worktree;repo_root;branch;into;mode;before;after;commits:int;fast_forward:bool;up_to_date:bool;uncommitted:int"
+  },
+  {
+    "n": "ship-pr",
+    "p": "session;window;remote;confirm;request_id;wait:int=120000;base;title;body;draft:bool=false",
+    "r": "session;window;worktree;branch;commit;remote;created:bool;?pr:object;approved_by"
+  },
+  {
+    "n": "ship-push",
+    "p": "session;window;remote;confirm;request_id;wait:int=120000",
+    "r": "session;window;worktree;branch;commit;remote;url;approved_by"
+  },
+  {
+    "n": "ship-status",
+    "p": "session;window;refresh:bool=false",
+    "r": "session;window;worktree;branch;gh:bool;?pr:object"
+  },
+  {
+    "n": "show-buffer",
+    "p": "name;version:int;encoding{base64}",
+    "r": "name;bytes:int;created:int;version:int;automatic:bool;sample;pane;data;data_b64"
+  },
+  {
+    "n": "speed-test",
+    "p": "*mode{ping|sink|source};bytes:int",
+    "r": "mode",
+    "s": "mode=sink|source"
+  },
+  {
+    "n": "split-window",
+    "p": "session;window;direction{horizontal|vertical};side{left|right|up|down};ratio:int;name;command:[]string;cwd;focus:bool=true;keep_open:bool=false;close_on_exit:bool=false;env:object;host;shell_integration{auto|off};grants:[]string@grant_accepted",
+    "r": "window_id;direction;side;name;workspace:int;unplaced:bool"
+  },
+  {
+    "n": "ssh-agent-path",
+    "p": "session",
+    "r": "session;path;follow:bool;target"
+  },
+  {
+    "n": "start-agent",
+    "p": "session;agent;args:[]string;name;cwd;repo;workspace:int;focus:bool=false;prompt;ready_timeout:int=120000;force:bool=false;no_wait:bool=false;env:object;protocol{acp|codex};task;task_host;task_session;task_mail:bool;human_nonce;parent;model;effort;permission_mode;preset;add_dirs:[]string;after_ready:[]string;low_memory:bool=false;news{parent|root|off};link_lead:object;grants:[]string@grant_accepted;repo_url;repos_root;clone:bool=false",
+    "r": "session;session_id;created_session:bool;pty_id;workspace:int;cwd;cloned:bool;parent:object;root:object;news_note;window_id;name;agent;command;protocol;ready:bool;ready_by;state;outcome{ready|blocked|timeout|window_closed|session_closed|shutdown|started|exited};path_from{caller|daemon};blocked_by;reason;prompt_status;prompt_note;after_ready_status;after_ready_note;task:object;task_note"
+  },
+  {
+    "n": "stash-get",
+    "p": "session;path",
+    "r": "path;name;hash;bytes:int;media_type;kind{image|file};content"
+  },
+  {
+    "n": "stash-list",
+    "p": "session",
+    "r": "dir;entries:[]object;total:int;bytes:int;evicted:int;max_file_bytes:int;max_bytes:int"
+  },
+  {
+    "n": "stash-put",
+    "p": "session;path;content",
+    "r": "path;hash;bytes:int;media_type;kind{image|file};stored_at:int;deduped:bool;evicted:int;evictions:int;session_bytes:int;session_entries:int;max_file_bytes:int;max_bytes:int"
+  },
+  {
+    "n": "stop-pipe-pane",
+    "p": "session;window",
+    "r": "window;kind;path;max_bytes:int;keep:int;command;input:bool;output:bool;started_at;bytes:int;reason"
+  },
+  {
+    "n": "stop-recording",
+    "p": "session;window",
+    "r": "path;window;events:int;bytes:int;seconds:float;reason;started_at"
+  },
+  {
+    "n": "stream-pane",
+    "p": "session;window;from_seq:int;boot_id;lease_cols:int;lease_rows:int;session_id;fit:bool;yield:bool;repaint_on_resize:bool=false;row_ids:bool=false;images:bool=false;cell_width:int;cell_height:int;viewer:object",
+    "r": "mode{resume|snapshot};seq:int;cols:int;rows:int;boot_id;session;session_id;window;title",
+    "s": "*"
+  },
+  {
+    "n": "subscribe",
+    "p": "session;window;types:[]string@events;queue:int=256;after_seq:int;boot_id;hosts:bool=false",
+    "r": "seq:int;boot_id;replayed:int",
+    "s": "*"
+  },
+  {
+    "n": "swap-window",
+    "p": "session;window;*with",
+    "r": "window_id;with"
+  },
+  {
+    "n": "switch-session",
+    "p": "name;host;create:bool=false;cwd;session;client;window",
+    "r": "session;host;client_id;created:bool;already:bool;asked:bool"
+  },
+  {
+    "n": "take-hold",
+    "p": "*name;*reason;ttl:int",
+    "r": "renewed:bool;hold:object;saved:bool;warning"
+  },
+  {
+    "n": "time-marks",
+    "p": "session;window",
+    "r": "marks:[]object;scrollback:int;alt_screen:bool"
+  },
+  {
+    "n": "tml-close",
+    "p": "surface;value:any",
+    "r": "surface"
+  },
+  {
+    "n": "tml-get",
+    "p": "surface",
+    "r": "doc:object;state:object;version:int;window_id;title;owner"
+  },
+  {
+    "n": "tml-input",
+    "p": "surface;human_nonce;ops:[]object;close:bool=false;value:any;events:[]object;actions:[]object;view:object",
+    "r": "version:int;actions:[]object"
+  },
+  {
+    "n": "tml-list",
+    "p": "session",
+    "r": "surfaces:[]object"
+  },
+  {
+    "n": "tml-open",
+    "p": "session;doc;target=popup{popup|pane};name;width=80%;height=60%;workspace:int;wait:bool=false;timeout:int=0;events:bool=false",
+    "r": "surface;seq:int;boot_id;window_id;target;workspace:int;value:any;reason",
+    "s": "events=true"
+  },
+  {
+    "n": "tml-patch",
+    "p": "surface;*ops:[]object",
+    "r": "version:int;changed:[]string"
+  },
+  {
+    "n": "tml-place",
+    "p": "surface;target{popup|pane};human_nonce",
+    "r": "window_id;target"
+  },
+  {
+    "n": "tml-replace",
+    "p": "surface;doc;keep_state:bool=false",
+    "r": "version:int"
+  },
+  {
+    "n": "tml-validate",
+    "p": "doc",
+    "r": "warnings:[]object"
+  },
+  {
+    "n": "transfer-answer",
+    "p": "*id;*choice{replace|keep-both|skip};rel;rels:[]string;all:bool",
+    "r": "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error"
+  },
+  {
+    "n": "transfer-cancel",
+    "p": "*id",
+    "r": "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error"
+  },
+  {
+    "n": "transfer-clear",
+    "p": "ids:[]string",
+    "r": "cleared:int"
+  },
+  {
+    "n": "transfer-list",
+    "p": "id",
+    "r": "transfers:[]object;active:int"
+  },
+  {
+    "n": "transfer-pause",
+    "p": "*id",
+    "r": "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error"
+  },
+  {
+    "n": "transfer-resume",
+    "p": "*id",
+    "r": "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error"
+  },
+  {
+    "n": "transfer-start",
+    "p": "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true",
+    "r": "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error"
+  },
+  {
+    "n": "trp-pin",
+    "r": "running:bool;pin;addr;port:int"
+  },
+  {
+    "n": "trp-token-create",
+    "p": "label;grants:[]string@grant_accepted;streams:[]string{attach|transfer|forward};session;panes:[]string;ports:[]int;expires=1h",
+    "r": "token;scopes:[]string;running:bool;pin;port:int;id;label;grants:[]string;streams:[]string;session;session_id;panes:[]string;ports:[]int;created;expires"
+  },
+  {
+    "n": "trp-token-list",
+    "r": "tokens:[]object"
+  },
+  {
+    "n": "trp-token-revoke",
+    "p": "*id",
+    "r": "id;revoked:bool"
+  },
+  {
+    "n": "trusted-repos",
+    "p": "action=list{list|add|remove};repo;session;window;human_nonce",
+    "r": "repos:[]object;repo;answered:bool"
+  },
+  {
+    "n": "unlock-worktree",
+    "p": "session;force:bool=false",
+    "r": "session;branch;path;reason;stale:bool"
+  },
+  {
+    "n": "unsubscribe"
+  },
+  {
+    "n": "verify-fan",
+    "p": "session;*command;timeout_ms:int;env:object",
+    "r": "group;command;sessions:[]string;skipped:[]object"
+  },
+  {
+    "n": "wait-dir",
+    "p": "dir;timeout:int;after",
+    "r": "dir;changed:bool;names"
+  },
+  {
+    "n": "wait-for",
+    "p": "condition@wait_conditions;session;window;any_session:bool=false;pattern;source=recent{visible|recent};new:bool=false;idle:int=500;until@agent_states;thread:int;command_seq:int;timeout:int=30000;select;under;every:bool=false;name;pid:int;path;conditions:object[];after",
+    "r": "condition;window;exit_code:int;signal:int;new:bool;index:int;name"
+  },
+  {
+    "n": "zoom-window",
+    "p": "session;window;zoom:bool",
+    "r": "window_id;zoomed:bool;changed:bool"
+  }
+]

@@ -8,7 +8,7 @@ import (
 
 func trpVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "trp-pin", scope: scopeOpen, link: needList, returns: "running:bool;pin;addr;port:int", handler: (*Daemon).verbTRPPin},
+		{name: "trp-pin", scope: scopeOpen, link: needList, handler: (*Daemon).verbTRPPin},
 	})
 }
 

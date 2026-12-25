@@ -72,9 +72,9 @@ func (d *Daemon) saveHostSwitches() {
 
 func hostSwitchVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "disconnect-host", scope: scopeDeny, link: needRelay, params: "*host", returns: "host;status;muted:bool", handler: (*Daemon).verbDisconnectHost},
-		{name: "connect-host", scope: scopeDeny, link: needRelay, params: "*host", returns: "host;status;muted:bool", handler: (*Daemon).verbConnectHost},
-		{name: "mute-host", scope: scopeDeny, link: needRelay, params: "*host;muted:bool=true", returns: "host;status;muted:bool", handler: (*Daemon).verbMuteHost},
+		{name: "disconnect-host", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbDisconnectHost},
+		{name: "connect-host", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbConnectHost},
+		{name: "mute-host", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbMuteHost},
 	})
 }
 

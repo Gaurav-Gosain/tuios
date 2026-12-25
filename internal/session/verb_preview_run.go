@@ -313,6 +313,6 @@ func previewRunIn(ctx context.Context, path string, fi os.FileInfo, f *os.File, 
 
 func previewRunVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "file-preview-run", scope: scopeDeny, link: needFiles | needOpenBit, params: "*path;name;width:int=80;height:int=24;line:int=1", returns: "path;previewers:[]string;run:object;size:int;mtime:int", handler: (*Daemon).verbFilePreviewRun},
+		{name: "file-preview-run", scope: scopeDeny, link: needFiles | needOpenBit, handler: (*Daemon).verbFilePreviewRun},
 	})
 }

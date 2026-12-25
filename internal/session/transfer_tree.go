@@ -967,7 +967,7 @@ func (m *transferManager) relayTreeFile(ctx context.Context, j *transferJob, in 
 
 func treeVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
-		{name: "file-check", scope: scopeDeny, link: needFiles, params: "*root;*rels:[]string;hash:bool", returns: "entries:[]object", handler: (*Daemon).verbFileCheck},
-		{name: "open-tree-stream", scope: scopeDeny, link: needFiles, params: "*root;*mode{read|write};part_id;compress:bool", returns: "root", stream: "*", handler: (*Daemon).verbOpenTreeStream},
+		{name: "file-check", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbFileCheck},
+		{name: "open-tree-stream", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbOpenTreeStream},
 	})
 }
