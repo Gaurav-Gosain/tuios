@@ -213,9 +213,17 @@ func (a *App) Close() {
 	a.simctl("terminate", a.device, a.id)
 }
 
-// Snap saves a picture as Shot does, and does not wait until nothing moves.
+// Snap saves a picture as Shot does, and does not wait until nothing moves. The
+// robot takes it when it runs: simctl leaves out the Dynamic Island of iOS 27.
 func (a *App) Snap(name string) {
 	a.t.Helper()
+	if dir := os.Getenv("TUIOS_SHOTS"); a.robot != "" && dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			a.t.Fatal(err)
+		}
+		a.System("shot", filepath.Join(dir, name+".png"))
+		return
+	}
 	if err := a.shot(name); err != nil {
 		a.t.Fatalf("picture %s: %v", name, err)
 	}
