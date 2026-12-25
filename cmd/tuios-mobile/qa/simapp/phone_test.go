@@ -53,6 +53,20 @@ func (p *phone) launch() {
 	})
 }
 
+func (p *phone) opens() {
+	p.t.Helper()
+	for end := time.Now().Add(5 * time.Minute); time.Now().Before(end); {
+		p.launch()
+		for range 10 {
+			time.Sleep(time.Second)
+			if strings.Contains(p.says(), "ready after") {
+				return
+			}
+		}
+	}
+	p.t.Fatalf("the app does not start, the phone stayed locked or does not trust it:\n%s", p.says())
+}
+
 func (p *phone) says() string {
 	log, _ := os.ReadFile(p.log)
 	return string(log)
@@ -79,33 +93,83 @@ func (p *phone) put(name string, data []byte) {
 		"--source", file, "--destination", "Library/Application Support/"+os.Getenv("TUIOS_PHONE_FILES")+"/"+name)
 }
 
+func testPhone(t *testing.T, config string) (*phone, *machine) {
+	t.Helper()
+	p := &phone{t: t, udid: os.Getenv("TUIOS_PHONE"), app: os.Getenv("TUIOS_PHONE_APP"), log: filepath.Join(t.TempDir(), "log")}
+	if p.udid == "" || p.app == "" || net.ParseIP(os.Getenv("TUIOS_PHONE_HOST")) == nil {
+		t.Skip("run-phone.sh runs this")
+	}
+	m := startMachine(t, config)
+	m.busy("billing-split")
+	return p, m
+}
+
+func (p *phone) tell(words string) {
+	p.t.Helper()
+	p.t.Logf("\n\n    ON THE IPHONE: %s\n", words)
+}
+
+func (p *phone) joins(m *machine, settings string) {
+	p.t.Helper()
+	p.tell("unlock it. tuios-test opens by itself.")
+	p.opens()
+	m.allow(p.waits("the app names its key", time.Minute, publicKey)[1])
+	saved, err := json.Marshal([]map[string]string{{"name": "devbox", "addr": m.listenOn(os.Getenv("TUIOS_PHONE_HOST")), "user": "qa", "command": "tuios", "device": "phone"}})
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.put("machines.json", saved)
+	p.put("settings.json", []byte(settings))
+	p.opens()
+}
+
+func (p *phone) decides(answer chan string, want string) {
+	p.t.Helper()
+	select {
+	case got := <-answer:
+		if !strings.Contains(got, want) {
+			p.t.Fatalf("the agent gets %s, want %s. The log of the app:\n%s", got, want, p.says())
+		}
+	case <-time.After(3 * time.Minute):
+		p.t.Fatalf("the agent gets no answer. The log of the app:\n%s", p.says())
+	}
+}
+
+// TestPhoneAnswersOnTheCard: on an iPhone with a passcode, Reject on the card of the
+// locked phone comes to the agent after the unlock. So does Allow when the app is
+// closed. The app may list, read the conversation and answer, and no more.
+func TestPhoneAnswersOnTheCard(t *testing.T) {
+	p, m := testPhone(t, "[hosts.phone]\npair = \""+pairID+"\"\nallow = [\"list\", \"transcripts\", \"respond\"]\n"+holds)
+	m.splits("billing-split")
+	p.joins(m, `{"FitPanes": true, "Lock": {"show": 1}}`)
+	p.tell("touch Turn on, and Allow in the question of iOS. Then touch billing-split.")
+	p.waits("the card starts", 5*time.Minute, regexp.MustCompile("live card: works"))
+	p.tell("press the side button one time.")
+	p.waits("the app leaves the screen", 5*time.Minute, regexp.MustCompile("presence: away"))
+	time.Sleep(3 * time.Second)
+	first := m.ask("billing-split", "git push origin billing-split")
+	p.waits("the card asks", 30*time.Second, regexp.MustCompile("live card: needs"))
+	p.tell("wake it and do not unlock it. Touch Reject on the card. iOS asks for your face or the passcode.")
+	p.decides(first, "\"behavior\":\"deny\"")
+	second := m.ask("billing-split", "go test ./internal/billing/... -count=1")
+	p.waits("the card asks again", 30*time.Second, regexp.MustCompile("(?s)live card: needs.*live card: needs"))
+	p.put("quit", []byte("now"))
+	p.waits("the app ends", 30*time.Second, regexp.MustCompile("the test ends the app"))
+	p.tell("touch Allow once on the card. The app is closed now.")
+	p.decides(second, "\"behavior\":\"allow\"")
+}
+
 // TestPhoneAfterTheLock: on an iPhone of a person, how long the app runs after the
 // side button locks it, and whether the Live Activity hears the end of the work.
 // The person does two things, and the test says when. It takes no picture and
 // reads nothing but the log of the app.
 func TestPhoneAfterTheLock(t *testing.T) {
-	p := &phone{t: t, udid: os.Getenv("TUIOS_PHONE"), app: os.Getenv("TUIOS_PHONE_APP"), log: filepath.Join(t.TempDir(), "log")}
-	host := os.Getenv("TUIOS_PHONE_HOST")
-	if p.udid == "" || p.app == "" || net.ParseIP(host) == nil {
-		t.Skip("run-phone.sh runs this")
-	}
-	m := startMachine(t, looks)
-	m.busy("billing-split")
+	p, m := testPhone(t, looks)
 	m.prompt("billing-split", "Move the payments out of the billing package.")
-	p.launch()
-	m.allow(p.waits("the app names its key", time.Minute, publicKey)[1])
-	saved, err := json.Marshal([]map[string]string{{"name": "devbox", "addr": m.listenOn(host), "user": "qa", "command": "tuios", "device": "phone"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.put("machines.json", saved)
-	p.put("settings.json", []byte(`{"Notifications": true, "FitPanes": true, "NotifyAsked": true}`))
-	p.launch()
-
-	tell := func(words string) { t.Logf("\n\n    ON THE IPHONE: %s\n", words) }
-	tell("allow the local network when iOS asks. Then touch billing-split.")
+	p.joins(m, `{"Notifications": true, "FitPanes": true, "NotifyAsked": true}`)
+	p.tell("allow the local network when iOS asks. Then touch billing-split.")
 	p.waits("the card starts", 5*time.Minute, regexp.MustCompile("live card: works"))
-	tell("press the side button one time. Then leave the iPhone alone for a minute.")
+	p.tell("press the side button one time. Then leave the iPhone alone for a minute.")
 	p.waits("the app leaves the screen", 5*time.Minute, regexp.MustCompile("presence: away"))
 	left := time.Now()
 	time.Sleep(8 * time.Second)

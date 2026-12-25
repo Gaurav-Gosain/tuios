@@ -3,7 +3,7 @@
 # on this Mac, as run.sh iPhone ShowsWork. DEVICE is iPhone or iPad, and TEST is a
 # pattern for the names of the tests. DEVELOPER_DIR names the Xcode, so
 # xcode-select stays as it is. The simulator has a device of its own, "tuios
-# iPhone" or "tuios iPad", and no window. OUT gets the pictures and the log, and
+# iPhone" or "tuios iPad", no window and no sound. OUT gets the pictures and the log, and
 # BUILD=no uses the last build.
 set -euo pipefail
 device=${1:?run.sh iPhone or iPad, and a pattern for the tests}
@@ -55,4 +55,13 @@ export TUIOS_APP TUIOS_XCTESTRUN TUIOS_BIN="$out/tuios" TUIOS_SIM="$device" TUIO
 
 trap 'xcrun simctl shutdown "$id" 2>/dev/null || true' EXIT
 xcrun simctl boot "$id" 2>/dev/null || true
+xcrun simctl bootstatus "$id" >/dev/null
+for verb in disable bootout; do
+	xcrun simctl spawn "$id" launchctl "$verb" system/com.apple.audio.systemsoundserver-simd 2>/dev/null || true
+done
+if xcrun simctl spawn "$id" launchctl print system/com.apple.audio.systemsoundserver-simd 2>/dev/null | grep -q 'state = running' ||
+	pmset -g assertions | grep -q iOSSimulatorAudioDevice; then
+	echo "run.sh: the simulator can still make a sound, so nothing runs" >&2
+	exit 1
+fi
 nice -n 10 go test -p 4 -count=1 -timeout 35m -run "$test" -v ./qa/simapp 2>&1 | tee "$out/log.txt"

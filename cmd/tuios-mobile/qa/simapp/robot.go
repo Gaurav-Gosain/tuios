@@ -66,7 +66,8 @@ func (a *App) Robot() bool {
 // "open" does the same and waits for the app, with a swipe to the right when a
 // touch does nothing. "shot" saves a picture in the file arg. "find" waits until iOS says arg
 // there, "hides" fails when it does, and "clean" clears a notification that says
-// it. "see" and "touch" find what says
+// it. "answer" touches Allow in the question of iOS that says arg, when it is there.
+// "see" and "touch" find what says
 // arg in the app, also when iOS started it and not the test.
 func (a *App) System(verb, arg string) {
 	a.t.Helper()
