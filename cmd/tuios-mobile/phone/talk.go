@@ -47,6 +47,8 @@ type talk struct {
 	// waits, helpers, plans and comments are set while the sheet of that list
 	// shows. The page itself has one line for each.
 	waits, helpers, plans, comments *ui.Signal[bool]
+	// asking is set while a question shows over the message box.
+	asking *ui.Signal[bool]
 	// page is the size of the page.
 	page func() ui.Size
 
@@ -82,7 +84,7 @@ func (a *App) talkOf(r Route) *talk {
 	k := r.key()
 	t := a.talks[k]
 	if t == nil {
-		t = &talk{r: r, open: map[string]bool{}, opens: map[string]bool{}, reading: ui.NewSignal(false), focus: ui.NewSignal(0), pick: ui.NewSignal(picked{}), picks: ui.NewSignal(false), waits: ui.NewSignal(false), helpers: ui.NewSignal(false), plans: ui.NewSignal(false), comments: ui.NewSignal(false), page: func() ui.Size { return ui.Size{} }}
+		t = &talk{r: r, open: map[string]bool{}, opens: map[string]bool{}, reading: ui.NewSignal(false), focus: ui.NewSignal(0), pick: ui.NewSignal(picked{}), picks: ui.NewSignal(false), waits: ui.NewSignal(false), helpers: ui.NewSignal(false), plans: ui.NewSignal(false), comments: ui.NewSignal(false), asking: ui.NewSignal(false), page: func() ui.Size { return ui.Size{} }}
 		a.restoreTalk(t)
 		a.talks[k] = t
 	}

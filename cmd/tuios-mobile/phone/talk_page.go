@@ -72,7 +72,7 @@ func (a *App) talkColumn(t *talk) {
 	})
 	a.talkNotes(t)
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { a.talkBody(t) })
-	var asks func() bool
+	var asks, shows func() bool
 	aside := func() bool {
 		a.on()
 		return a.roomOf(t) == roomLeast && a.keyboardUp() && !asksAt(a.machineOf(r.Machine), r)
@@ -87,7 +87,8 @@ func (a *App) talkColumn(t *talk) {
 			return s.Clip
 		}
 		return s.Visible
-	})).AccessHidden(aside).IgnoreInput(aside).Children(func() { asks = a.askOver(func() Route { return r }, nil) })
+	})).AccessHidden(aside).IgnoreInput(aside).Children(func() { asks, shows = a.askOver(func() Route { return r }, nil) })
+	ui.Watch(func() bool { return shows() && !aside() }, func(on, _ bool) { t.asking.Set(on) })
 	ui.Show(func() bool { return !asks() }, func() { a.compose(t) }, func() { a.underAsk() })
 	a.pickSheet(t)
 	a.waitsSheet(t)

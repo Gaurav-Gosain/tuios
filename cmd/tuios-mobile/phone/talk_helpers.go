@@ -23,6 +23,8 @@ type helper struct {
 	to    Route
 	pane  bool
 	stops bool
+	// asks is set for a question that shows over the message box in its turn.
+	asks bool
 }
 
 // helpersOf are the helpers of the agent at r that work or that need the person,
@@ -31,7 +33,7 @@ func (a *App) helpersOf(r Route) []helper {
 	var out []helper
 	for _, h := range a.helpers(r) {
 		to := pageOf(routeTalk, h)
-		x := helper{key: to.key(), harness: h.Agent.Harness, name: h.Name(), since: h.Since, lamp: lampOf(h), to: to, pane: true, stops: h.State == dc.AgentWorking && steers(h.Agent)}
+		x := helper{key: to.key(), harness: h.Agent.Harness, name: h.Name(), since: h.Since, lamp: lampOf(h), to: to, pane: true, stops: h.State == dc.AgentWorking && steers(h.Agent), asks: waitsForAnswer(h.Item)}
 		x.words = oneLine(cmp.Or(h.Agent.Message, h.Agent.Reason), 160)
 		if x.lamp == lampNeed {
 			x.words = "Waiting for you"
@@ -72,13 +74,23 @@ func (h helper) busy() bool { return h.order() < 2 }
 // crew counts the helpers of an agent by what they do.
 type crew struct {
 	needs, stopped, works, done int
-	// one is the only helper that works or needs the person.
+	// held are the ones whose question the line leaves to the bar over the
+	// message box.
+	held int
+	// one is the only helper that is not done.
 	one helper
 }
 
-func crewOf(all []helper) crew {
+// crewOf counts helpers. bar says that a question shows over the message box.
+func crewOf(all []helper, bar bool) crew {
 	var c crew
 	for _, h := range all {
+		if bar && h.asks {
+			c.held++
+			h.words, h.lamp = "Waits for your answer", lampOff
+			c.one = h
+			continue
+		}
 		switch h.lamp {
 		case lampNeed:
 			c.needs++
@@ -92,7 +104,7 @@ func crewOf(all []helper) crew {
 		}
 		c.one = h
 	}
-	if c.busy() != 1 {
+	if c.busy()+c.held != 1 {
 		c.one = helper{}
 	}
 	return c
@@ -117,8 +129,14 @@ func (c crew) String() string {
 	switch {
 	case c.one.key != "":
 		return strings.TrimSuffix("Helper "+c.one.name+", "+c.one.words, ", ")
-	case c.busy() == 0:
+	case c.busy()+c.held == 0:
 		return plural(c.done, "helper", "helpers") + " finished"
+	case first == "" && c.held > 0:
+		all := plural(c.held+c.works+c.done, "helper", "helpers")
+		if c.works > 0 {
+			all += ", " + itoa(c.works) + " at work"
+		}
+		return all
 	case first == "":
 		return works
 	case c.works == 0:
@@ -130,7 +148,7 @@ func (c crew) String() string {
 // helpersRow is one line at the end of the conversation for all who work for
 // the agent, whatever their number. A press shows them.
 func (a *App) helpersRow(t *talk) {
-	now := ui.NewMemo(func() crew { a.on(); return crewOf(a.helpersOf(t.r)) })
+	now := ui.NewMemo(func() crew { a.on(); return crewOf(a.helpersOf(t.r), t.asking.Get()) })
 	opensLine(func() string { return now.Get().String() }, t.helpers, func() {
 		ui.DynamicOn(now.Get, func(c crew) {
 			part := func(words string, clr s.Color, weight s.Weight) ui.Element {
@@ -168,7 +186,7 @@ func (a *App) helpersRow(t *talk) {
 // opensLine is one quiet line that stands for a list of any length. A press
 // shows the list in a sheet.
 func opensLine(label func() string, open *ui.Signal[bool], content func()) ui.Element {
-	return tap(label, func() { open.Set(true) }).Style(foldStyle, s.MarginX(0), s.NoShrink(true)).Children(func() {
+	return tap(label, func() { open.Set(true) }).Expanded(open.Get).Style(foldStyle, s.MarginX(0), s.NoShrink(true)).Children(func() {
 		row(s.Gap(12), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(content)
 		Icon("chevron-up", 18, tone.Text3)
 	})

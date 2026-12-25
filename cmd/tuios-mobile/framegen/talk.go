@@ -61,6 +61,11 @@ func talkShots() []shot {
 		}
 	}
 	crew := func(n int) func(b *phonetest.Backend) { return func(b *phonetest.Backend) { b.AddCrew(n) } }
+	onlyCrew := func(b *phonetest.Backend) {
+		st := &b.Machines[0].State
+		st.Items = slices.DeleteFunc(st.Items, func(it dc.AttentionItem) bool { return !strings.HasPrefix(it.ID, "crew") })
+		st.Inbox = appui.BuildInbox(st.Agents, st.Items)
+	}
 	kinds := func(entries func() []appui.Entry, state string, more ...func(b *phonetest.Backend)) func(*phone.App, *phonetest.Backend) {
 		return talkOf(2, append(more, func(b *phonetest.Backend) {
 			b.Talks["w4"] = appui.Page{Entries: entries(), Cursor: "c1"}
@@ -100,9 +105,10 @@ func talkShots() []shot {
 		{name: "talk-crew-1", prep: talkOf(2, crew(1)), act: loaded()},
 		{name: "talk-crew-15", prep: talkOf(2, crew(15)), act: loaded()},
 		{name: "talk-crew-60", prep: talkOf(2, crew(60)), act: loaded()},
+		{name: "talk-crew-later", prep: talkOf(2, crew(15), onlyCrew), act: loaded(startsWith("invoice-schema-2 asks"), click("Later: invoice-schema-2"), startsWith("invoice-schema asks"), click("Later: invoice-schema"))},
 		{name: "talk-crew-sheet-1", prep: talkOf(2, crew(1)), act: loaded(startsWith("Helper parser-tests"))},
-		{name: "talk-crew-sheet-15", prep: talkOf(2, crew(15)), act: loaded(startsWith("2 need you, "))},
-		{name: "talk-crew-sheet-60", prep: talkOf(2, crew(60)), act: loaded(startsWith("9 need you, "))},
+		{name: "talk-crew-sheet-15", prep: talkOf(2, crew(15)), act: loaded(startsWith("15 helpers, "))},
+		{name: "talk-crew-sheet-60", prep: talkOf(2, crew(60)), act: loaded(startsWith("60 helpers, "))},
 		{name: "talk-queue-sheet", prep: talkOf(2, queue), act: loaded(click("2 messages wait"))},
 		{name: "talk-work-plan", prep: talkOf(2), act: loaded(click("Plan, 3 of 4, Move payments to their own package"))},
 		{name: "talk-work-typed", prep: talkOf(2), act: loaded(typed("Add a message", "Keep the old name as an alias, and say so in the changelog. Do not touch the API of the payments package before I looked at it."))},

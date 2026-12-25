@@ -2,26 +2,32 @@ package phone_test
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 var thePhone = device{"phone", 393, 852, 59, 0, 34, 0}
 
-func crewLine(n int) string {
-	switch n {
-	case 1:
-		return "Helper parser-tests, Running go test ./internal/parse"
-	case 2:
-		return "1 needs you, 1 at work"
-	case 15:
-		return "2 need you, 11 at work"
+// crewLine is the line of n helpers, with a question over the message box or
+// without one.
+func crewLine(n int, asks bool) string {
+	lines := map[int][2]string{
+		1:  {"Helper parser-tests, Running go test ./internal/parse", "Helper parser-tests, Running go test ./internal/parse"},
+		2:  {"1 needs you, 1 at work", "2 helpers, 1 at work"},
+		15: {"2 need you, 11 at work", "15 helpers, 11 at work"},
+		60: {"9 need you, 43 at work", "60 helpers, 43 at work"},
+	}[n]
+	if asks {
+		return lines[1]
 	}
-	return "9 need you, 43 at work"
+	return lines[0]
 }
 
 // chat is the height of the conversation, which has the line of the helpers as
@@ -56,7 +62,7 @@ func TestHelpersLeaveTheChatItsRoom(t *testing.T) {
 					if n == 0 {
 						return
 					}
-					line, ok := r.AccessNamed(crewLine(n))
+					line, ok := r.AccessNamed(crewLine(n, asks))
 					if !ok {
 						t.Fatalf("no line for the helpers: %q", r.Texts())
 					}
@@ -73,14 +79,14 @@ func TestHelpersLeaveTheChatItsRoom(t *testing.T) {
 // one opens its conversation.
 func TestTheHelpersSheet(t *testing.T) {
 	r := openBilling(t, thePhone, 1, func(b *phonetest.Backend) { b.AddCrew(15) })
-	r.tap(crewLine(15))
+	r.tap(crewLine(15, true))
 	for _, want := range []string{"Need you", "At work", "Finished", "Asks: Keep the old column?", "Stop parser-tests", "Stop all"} {
 		if !r.HasText(want) && !r.named(want) {
 			t.Errorf("%q does not show: %q", want, r.Texts())
 		}
 	}
 	r.tap("invoice-schema, Asks: Keep the old column?")
-	if r.named("Stop all") || r.named(crewLine(15)) || !r.HasText("invoice-schema") {
+	if r.named("Stop all") || r.named(crewLine(15, true)) || !r.HasText("invoice-schema") {
 		t.Errorf("the conversation of the helper does not show: %q", r.Texts())
 	}
 }
@@ -120,5 +126,27 @@ func TestMailWithHelpersIsOneLine(t *testing.T) {
 	r.tap(line)
 	if !r.HasText("Parsers moved. Update flags.md.") {
 		t.Errorf("the mail does not show: %q", r.Texts())
+	}
+}
+
+// TestAQuestionHasOnePlace: the line of the helpers says that they need the
+// person only while no question shows over the message box.
+func TestAQuestionHasOnePlace(t *testing.T) {
+	r := openBilling(t, thePhone, 1, func(b *phonetest.Backend) {
+		b.AddCrew(15)
+		st := &b.Machines[0].State
+		st.Items = slices.DeleteFunc(st.Items, func(it dc.AttentionItem) bool { return !strings.HasPrefix(it.ID, "crew") })
+		st.Inbox = appui.BuildInbox(st.Agents, st.Items)
+	})
+	for _, bar := range []string{"invoice-schema-2 asks a question. 1\xc2\xa0more", "invoice-schema asks a question"} {
+		if !r.named(crewLine(15, true)) || r.HasText("2 need you") {
+			t.Errorf("two places say that a helper asks: %q", r.Texts())
+		}
+		r.tap(bar)
+		name, _, _ := strings.Cut(bar, " ")
+		r.tap("Later: " + name)
+	}
+	if !r.named(crewLine(15, false)) || !r.HasText("2 need you") {
+		t.Errorf("no place says that two helpers ask: %q", r.Texts())
 	}
 }

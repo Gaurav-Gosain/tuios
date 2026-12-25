@@ -45,7 +45,7 @@ type askSpot struct {
 	under, whole float32
 }
 
-func (a *App) askOver(at func() Route, on *askStage) func() bool {
+func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
 	floats := on != nil
 	keys := a.keyboardUp
 	typing := func() bool {
@@ -186,10 +186,11 @@ func (a *App) askOver(at func() Route, on *askStage) func() bool {
 			ui.OnCleanup(func() { a.askLift.Set(trayLift{}) })
 		})
 	})
-	return func() bool {
+	full = func() bool {
 		n := now.Get()
 		return n.ok && n.Full && askHere(n.Row, AskPlace{Here: here()})
 	}
+	return full, func() bool { return now.Get().ok }
 }
 
 func (a *App) askNeeds() float32 { return askRest + askGrows*a.scale() }
