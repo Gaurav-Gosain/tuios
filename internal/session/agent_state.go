@@ -260,9 +260,30 @@ func (s *Session) activityReportGuard(target string, r AgentReport) (string, Age
 	return s.guardReport(target, r, true)
 }
 
+//go:noinline
+func (s *Session) repeatedLookState(target string, r AgentReport) (AgentState, bool) {
+	if r.foreignPane || (r.Source != AgentSourceOSC && r.Source != AgentSourceScreen) {
+		return AgentStateNone, false
+	}
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	if idx, err := findWindowStateIndex(s.state.Windows, target); err == nil {
+		w := &s.state.Windows[idx]
+		if _, asking := s.askShowLocked(w); !asking {
+			if claim, held := s.agentClaims[w.ID]; lookRepeatsClaim(claim, held, w, r) {
+				return w.AgentState, true
+			}
+		}
+	}
+	return AgentStateNone, false
+}
+
 func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bool, string, error) {
 	if r.Source == "" {
 		r.Source = AgentSourceReport
+	}
+	if eff, ok := s.repeatedLookState(target, r); ok {
+		return eff, false, "", nil
 	}
 	var effective AgentState
 	applied := false
@@ -548,6 +569,9 @@ func hookPromptHolds(claim agentClaim, held bool, w *WindowState, r AgentReport)
 }
 
 func (s *Session) releaseAgentBlockerOverride(windowID string) bool {
+	if claim, held := s.agentClaimHeld(windowID); !held || !claim.blocker {
+		return false
+	}
 	released := false
 	_ = s.mutateState(func(st *SessionState) error {
 		idx, err := findWindowStateIndex(st.Windows, windowID)

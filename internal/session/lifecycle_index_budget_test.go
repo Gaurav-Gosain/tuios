@@ -95,6 +95,19 @@ func TestAStateChangeLooksAWindowUpAtItsOwnPlace(t *testing.T) {
 		return sess
 	}
 
+	t.Run("release blocker no-op allocates nothing", func(t *testing.T) {
+		sess := session(t, "blocker-noop")
+		id := sess.state.Windows[0].ID
+		allocs := least(func() {
+			if sess.releaseAgentBlockerOverride(id) {
+				t.Fatal("unexpected release")
+			}
+		})
+		if allocs != 0 {
+			t.Errorf("releaseAgentBlockerOverride no-op allocated %.0f times, want 0", allocs)
+		}
+	})
+
 	t.Run("the snapshot, 100 windows", func(t *testing.T) {
 		st := benchState(100)
 		var snap lifecycleSnapshot

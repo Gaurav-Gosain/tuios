@@ -731,93 +731,114 @@ func (s *Session) detectionPass(st *SessionState, readings map[string]detectRead
 	return out
 }
 
+type reconcileSnap struct {
+	windowID string
+	stateAt  int64
+	state    AgentState
+	source   AgentSource
+	harness  string
+	quiet    bool
+}
+
+//go:noinline
+func (s *Session) reconcileTargetLocked(st *SessionState, ptyID string, snap reconcileSnap, running, stillAgent bool, textAt int64, det detection) (*WindowState, agentClaim, bool) {
+	for i := range st.Windows {
+		w := &st.Windows[i]
+		if w.PTYID != ptyID {
+			continue
+		}
+		claim := s.agentClaims[w.ID]
+		if !claim.auto || w.ID != snap.windowID || w.AgentStateAt != snap.stateAt || w.AgentState != snap.state || claim.source != snap.source || claim.harness != snap.harness {
+			return nil, agentClaim{}, false
+		}
+		if running && stillAgent {
+			quiet := w.AgentState == AgentStateIdle || w.AgentState == AgentStateUnknown
+			if !quiet || claim.source.Rank() > AgentSourceDetect.Rank() || textAt <= w.AgentStateAt || foregroundAgentChild(w, det) {
+				return nil, agentClaim{}, false
+			}
+		}
+		return w, claim, true
+	}
+	return nil, agentClaim{}, false
+}
+
 func (s *Session) reconcileAgentOnOutput(
 	ptyID string,
 	resolve func(ptyID string) (foregroundInfo, bool),
 	identify func(foregroundInfo) (detection, bool),
 ) bool {
-	if !s.ownsAutoAgent(ptyID) {
+	var snap reconcileSnap
+	s.stateMu.RLock()
+	for i := range s.state.Windows {
+		w := &s.state.Windows[i]
+		if w.PTYID != ptyID {
+			continue
+		}
+		if c := s.agentClaims[w.ID]; c.auto {
+			snap = reconcileSnap{
+				windowID: w.ID,
+				stateAt:  w.AgentStateAt,
+				state:    w.AgentState,
+				source:   c.source,
+				harness:  c.harness,
+				quiet:    w.AgentState == AgentStateIdle || w.AgentState == AgentStateUnknown,
+			}
+		}
+		break
+	}
+	s.stateMu.RUnlock()
+	if snap.windowID == "" {
 		return false
 	}
 
 	var textAt int64
-	if s.paneQuiet(ptyID) {
+	if snap.quiet {
 		textAt = s.textChangedAt(ptyID)
+	}
+
+	info, running := resolve(ptyID)
+	det, stillAgent := identify(info)
+	if running && !stillAgent && !info.atShell() {
+		return false
+	}
+	s.stateMu.RLock()
+	_, _, need := s.reconcileTargetLocked(s.state, ptyID, snap, running, stillAgent, textAt, det)
+	s.stateMu.RUnlock()
+	if !need {
+		return false
 	}
 
 	changed := false
 	_ = s.mutateState(func(st *SessionState) error {
-		for i := range st.Windows {
-			w := &st.Windows[i]
-			if w.PTYID != ptyID {
-				continue
-			}
-			claim := s.agentClaims[w.ID]
-			if !claim.auto {
-				return errNoAgentDetectChange
-			}
-			info, running := resolve(ptyID)
-			det, stillAgent := identify(info)
-			if running && stillAgent {
-				quiet := w.AgentState == AgentStateIdle || w.AgentState == AgentStateUnknown
-				if !quiet || claim.source.Rank() > AgentSourceDetect.Rank() {
-					return errNoAgentDetectChange
-				}
-				if textAt <= w.AgentStateAt || foregroundAgentChild(w, det) {
-					return errNoAgentDetectChange
-				}
-				w.AgentState = AgentStateWorking
-				clearAgentNote(w)
-				w.AgentHarness = det.harness
-				w.AgentStateAt = time.Now().UnixNano()
-				claim.harness = det.harness
-				claim.identity = det.tier
-				claim.source = AgentSourceDetect
-				claim.misses = 0
-				s.setAgentClaim(w.ID, claim)
-				changed = true
-				return nil
-			}
-			if running && !info.atShell() {
-				return errNoAgentDetectChange
-			}
-			delete(s.agentClaims, w.ID)
-			delete(s.agentHarnessPIDs, w.ID)
-			delete(s.agentSharedGuards, w.ID)
-			w.AgentState = AgentStateNone
+		w, claim, ok := s.reconcileTargetLocked(st, ptyID, snap, running, stillAgent, textAt, det)
+		if !ok {
+			return errNoAgentDetectChange
+		}
+		if running && stillAgent {
+			w.AgentState = AgentStateWorking
 			clearAgentNote(w)
-			w.AgentHarness = ""
-			w.AgentMeta = nil
+			w.AgentHarness = det.harness
 			w.AgentStateAt = time.Now().UnixNano()
+			claim.harness = det.harness
+			claim.identity = det.tier
+			claim.source = AgentSourceDetect
+			claim.misses = 0
+			s.setAgentClaim(w.ID, claim)
 			changed = true
 			return nil
 		}
-		return errNoAgentDetectChange
+		delete(s.agentClaims, w.ID)
+		delete(s.agentHarnessPIDs, w.ID)
+		delete(s.agentSharedGuards, w.ID)
+		w.AgentState = AgentStateNone
+		clearAgentNote(w)
+		w.AgentHarness = ""
+		w.AgentMeta = nil
+		w.AgentStateAt = time.Now().UnixNano()
+		changed = true
+		return nil
 	})
 	return changed
-}
-
-func (s *Session) ownsAutoAgent(ptyID string) bool {
-	s.stateMu.RLock()
-	defer s.stateMu.RUnlock()
-	for i := range s.state.Windows {
-		if s.state.Windows[i].PTYID == ptyID {
-			return s.agentClaims[s.state.Windows[i].ID].auto
-		}
-	}
-	return false
-}
-
-func (s *Session) paneQuiet(ptyID string) bool {
-	s.stateMu.RLock()
-	defer s.stateMu.RUnlock()
-	for i := range s.state.Windows {
-		w := &s.state.Windows[i]
-		if w.PTYID == ptyID {
-			return w.AgentState == AgentStateIdle || w.AgentState == AgentStateUnknown
-		}
-	}
-	return false
 }
 
 var errNoAgentDetectChange = agentDetectNoChange{}
