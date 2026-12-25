@@ -28,7 +28,7 @@ func TestAHeldStartKeepsItsMachine(t *testing.T) {
 					return nil, errors.New("test stopped here")
 				}
 			})
-			r.shows("Claude has 62% left. It is full again at 18:00.")
+			r.shows("62% left. Full again at 18:00.")
 			r.write(newField, "Fix devbox")
 			for range 5 {
 				time.Sleep(time.Millisecond)
