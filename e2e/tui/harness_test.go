@@ -230,7 +230,9 @@ func runE2E(m *testing.M) (code int) {
 	defer unown()
 
 	before := snapshotUserServices()
+	wall := startWallClock()
 	code = m.Run()
+	wall.report(os.Stderr)
 	if diff := before.changes(); diff != "" {
 		fmt.Fprintf(os.Stderr, "e2e: the run changed the user services of the person who ran it. Restore them by hand:\n%s", diff)
 		code = 1
