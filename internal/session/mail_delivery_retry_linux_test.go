@@ -38,7 +38,7 @@ func TestReviewARetriedDeliveryIsShownOnce(t *testing.T) {
 			if !d.log.savedBy(time.Now().Add(5 * time.Second)) {
 				t.Fatal("setup")
 			}
-			undo := func() {}
+			var undo func()
 			if strings.HasPrefix(why, "an upgrade") {
 				d.stopSyncing(d.manager.AllSessions(), time.Now().Add(5*time.Second))
 				undo = d.syncAgain

@@ -1,7 +1,6 @@
 package app
 
 import (
-
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 )
 
