@@ -293,7 +293,11 @@ func (v *paneView) handStep(now time.Time) {
 			h.pinched, h.spread, ratio = true, apart, 1
 		}
 		scale := min(max(h.scale*ratio, 0.5), 2.5)
-		v.a.setScale(float32(math.Round(float64(scale*26))) / 26)
+		was := v.a.term.scale.Peek()
+		v.a.setScale(float32(math.Round(float64(scale*2*termSize))) / (2 * termSize))
+		if v.a.term.scale.Peek() != was {
+			v.a.feel(FeelStep)
+		}
 	}
 }
 

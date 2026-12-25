@@ -220,6 +220,29 @@ func TestLongPressAndDragChoosesText(t *testing.T) {
 	}
 }
 
+// TestLatestShowsWithAHiddenSelection: chosen text that scrolled away does not
+// hide the way back to the end.
+func TestLatestShowsWithAHiddenSelection(t *testing.T) {
+	f := shell(t, 20, 500)
+	f.x = 40
+	f.down()
+	f.tt.Advance(700 * time.Millisecond)
+	frames(f.tt)
+	f.up()
+	f.x = 340
+	for range 4 {
+		f.y = 380
+		f.down()
+		f.drag(0, 220, 12)
+		f.rest()
+		f.up()
+	}
+	frames(f.tt)
+	if !f.p.Term().HasSelection() || !f.tt.HasText("Latest") {
+		t.Fatalf("selection %v, the screen shows %q", f.p.Term().HasSelection(), f.tt.Texts())
+	}
+}
+
 type roomsBackend struct {
 	artBackend
 }
@@ -393,6 +416,8 @@ func TestTwoFingersScroll(t *testing.T) {
 // also when one finger lifts before the other.
 func TestPinchSizesText(t *testing.T) {
 	f, p := pager(t, 20, 3, mouseModes)
+	ticks, sizes := 0, 0
+	f.a.Hooks.Feel = func(Feel) { ticks++ }
 	one, two := finger{f.tt, 1}, finger{f.tt, 2}
 	one.down(150, 300)
 	f.tt.Frame()
@@ -407,7 +432,13 @@ func TestPinchSizesText(t *testing.T) {
 		if s := f.size(); s < last || s > last*1.15 {
 			t.Fatalf("step %d took the text from %v to %v", i, last, s)
 		}
+		if f.size() != last {
+			sizes++
+		}
 		last = f.size()
+	}
+	if ticks == 0 || ticks > sizes {
+		t.Fatalf("%d ticks for %d sizes", ticks, sizes)
 	}
 	two.up(250, 300)
 	f.tt.Frame()
