@@ -54,6 +54,7 @@ object LiveCard {
     const val ANSWER = "tuios.live.answer"
     const val NOTE = 0x71f5
     private const val CHANNEL = "tuios.live"
+    private const val ASKS = "tuios.live.asks"
 
     /** NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING: the platform has the setter only from API 36.1. */
     private const val PROMOTE = "android.requestPromotedOngoing"
@@ -81,7 +82,7 @@ object LiveCard {
         if (card == null) return
         card = c
         if (service == null) return
-        waits = !c.optBoolean("urgent") && !power(ctx).isInteractive
+        waits = !c.optBoolean("urgent") && !c.has("alert") && !power(ctx).isInteractive
         if (!waits) post(ctx, keyguard(ctx).isDeviceLocked)
     }
 
@@ -112,6 +113,7 @@ object LiveCard {
         val c = card
         val n = build(s, c ?: JSONObject().put("title", "tuios"), true, keyguard(s).isDeviceLocked)
         if (Build.VERSION.SDK_INT >= 29) s.startForeground(NOTE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE) else s.startForeground(NOTE, n)
+        c?.remove("alert")
         if (c != null) return
         s.stopForeground(Service.STOP_FOREGROUND_REMOVE)
         s.stopSelf()
@@ -132,15 +134,19 @@ object LiveCard {
     }
 
     private fun post(ctx: Context, locked: Boolean) {
-        card?.let { manager(ctx).notify(NOTE, build(ctx, it, true, locked)) }
+        card?.let {
+            manager(ctx).notify(NOTE, build(ctx, it, true, locked))
+            it.remove("alert")
+        }
     }
 
     private fun build(ctx: Context, c: JSONObject, live: Boolean, locked: Boolean): Notification {
         val nm = manager(ctx)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
+        if (nm.getNotificationChannel(ASKS) == null) {
             val ch = NotificationChannel(CHANNEL, "Agents at work", NotificationManager.IMPORTANCE_LOW)
             ch.setShowBadge(false)
             nm.createNotificationChannel(ch)
+            nm.createNotificationChannel(NotificationChannel(ASKS, "Questions on the live card", NotificationManager.IMPORTANCE_HIGH))
         }
         val body = c.optString(if (locked) "short" else "body")
         val shows = !locked || c.optBoolean("full")
@@ -148,13 +154,14 @@ object LiveCard {
         val ask = first?.optJSONObject("ask")
         val one = c.optString("look") != "list"
         val single = one || c.optJSONArray("agents")?.optJSONObject(1)?.optString("state") != "needs"
-        val b = Notification.Builder(ctx, CHANNEL)
+        val asks = first?.optString("state") == "needs"
+        val b = Notification.Builder(ctx, if (asks && live) ASKS else CHANNEL)
             .setSmallIcon(NotificationActions.smallIcon(ctx))
             .setContentTitle(c.optString("title"))
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setContentIntent(open(ctx))
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(!c.has("alert"))
             .setOngoing(live)
             .setAutoCancel(!live)
             .setCategory(if (live) Notification.CATEGORY_PROGRESS else Notification.CATEGORY_STATUS)
@@ -164,7 +171,6 @@ object LiveCard {
             else -> b.setVisibility(Notification.VISIBILITY_PUBLIC)
         }
         if (shows && c.optString("look") == "tilly") tilly?.let { b.setLargeIcon(it) }
-        val asks = first?.optString("state") == "needs"
         val since = if (one && asks) first!!.optLong("since") else c.optLong("since")
         b.setShowWhen(since > 0)
         if (since > 0) b.setWhen(since).setUsesChronometer(live)

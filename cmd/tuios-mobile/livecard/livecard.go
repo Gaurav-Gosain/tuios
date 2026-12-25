@@ -65,8 +65,8 @@ type Card struct {
 	Since int64 `json:"since,omitempty"`
 	// Urgent shows the change also while the screen is off.
 	Urgent bool `json:"urgent,omitempty"`
-	// Alert makes this change of the card on iOS call the person, with light and
-	// sound, as a notification does.
+	// Alert makes this change of the card call the person, with light and sound,
+	// as a notification does.
 	Alert *Alert `json:"alert,omitempty"`
 }
 

@@ -58,12 +58,13 @@ type follower struct {
 	timer   *time.Timer
 	due     time.Time
 	face    cardFace
+	cardCalls
 }
 
 func newFollower(b phone.Backend, ui interface {
 	LooksAt(machine, session, window string) bool
 }, card cardTray, on func() bool, rule func() phone.LockRule, hold func(bool)) *follower {
-	return &follower{b: b, ui: ui, card: card, on: on, rule: rule, hold: hold, away: true, grace: followGrace, gap: cardGap, lost: followLost, keys: map[phone.AgentKey]bool{}}
+	return &follower{b: b, ui: ui, card: card, on: on, rule: rule, hold: hold, away: true, grace: followGrace, gap: cardGap, lost: followLost, keys: map[phone.AgentKey]bool{}, cardCalls: cardCalls{told: map[string]bool{}}}
 }
 
 func (f *follower) setAway(away bool) {
@@ -90,9 +91,8 @@ func (f *follower) hide() {
 	defer f.mu.Unlock()
 	clear(f.keys)
 	f.endLocked(nil)
+	f.publish(false, nil, nil)
 }
-
-func (f *follower) holds(phone.AgentKey) bool { return false }
 
 func (f *follower) opens() phone.AgentKey {
 	f.mu.Lock()
@@ -104,6 +104,8 @@ func (f *follower) sync() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	ms := f.b.Snapshot().Machines
+	var c phone.LiveCard
+	defer func() { f.publish(f.running, f.keys, c.Keys) }()
 	if !f.away {
 		f.lookLocked(ms)
 		f.endLocked(nil)
@@ -113,7 +115,8 @@ func (f *follower) sync() {
 		f.endLocked(nil)
 		return
 	}
-	c, next := f.face.card(ms, slices.Collect(maps.Keys(f.keys)), f.rule())
+	var next livecard.Card
+	c, next = f.face.card(ms, slices.Collect(maps.Keys(f.keys)), f.rule())
 	empty := c.Working+c.Needs+c.Ended == 0
 	if f.running && f.lostLocked(ms) {
 		if empty {
@@ -143,11 +146,15 @@ func (f *follower) sync() {
 		if !works || f.refused {
 			return
 		}
+		call, items := f.call(c, next, nil)
+		next.Alert = call
 		if err := f.card.Start(next); err != nil {
 			log.Printf("live card: %v", err)
 			f.refused = true
 			return
 		}
+		next.Alert = nil
+		f.called(items)
 		log.Printf("live card: %s", next.Mood)
 		f.running = true
 		f.hold(true)
@@ -168,15 +175,18 @@ func (f *follower) sync() {
 		}
 	}
 	next.Urgent = next.Title != f.shown.Title
-	if sameCard(next, f.shown) {
+	call, items := f.call(c, next, nil)
+	if call == nil && sameCard(next, f.shown) {
 		return
 	}
-	if left := f.gap - time.Since(f.shownAt); left > 0 && !atOnce(f.shown, next) {
+	if left := f.gap - time.Since(f.shownAt); left > 0 && call == nil && !atOnce(f.shown, next) {
 		f.againLocked(left)
 		return
 	}
+	next.Alert = call
+	f.called(items)
 	err := f.card.Update(next)
-	f.shownAt = time.Now()
+	f.shownAt, next.Alert = time.Now(), nil
 	if err != nil {
 		log.Printf("live card: %v", err)
 		if f.missed++; f.missed < updateTries {
@@ -193,6 +203,11 @@ func (f *follower) lookLocked(ms []phone.Machine) {
 	for _, m := range ms {
 		if !m.State.Fresh() {
 			continue
+		}
+		for i := range m.State.Items {
+			if it := &m.State.Items[i]; phone.Alerts(it) && f.ui.LooksAt(m.Name, it.Session, it.Window) {
+				f.told[askItem(m.Name, it)] = true
+			}
 		}
 		works := map[phone.AgentKey]bool{}
 		for _, ag := range m.State.Agents {
