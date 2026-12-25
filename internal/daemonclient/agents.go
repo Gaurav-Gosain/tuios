@@ -312,6 +312,9 @@ type ApprovalReply struct {
 	// PlanSHA and EditSHA are the digests of the plan or the edit the
 	// person read, as Approval gave them. An allow of either needs its own.
 	PlanSHA, EditSHA string
+	// Instance, when set, is the only run of the daemon the answer may go to.
+	// Another run gives ErrOtherDaemon, and nothing is sent.
+	Instance string
 }
 
 // ReplyApproval answers a held approval as the person. An allow names the
@@ -343,7 +346,7 @@ func (r *Remote) Decide(it AttentionItem, a ApprovalReply) error {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
 	}
-	if err := r.CallHuman("reply-approval", p, &out); err != nil {
+	if err := r.CallHumanAs(a.Instance, "reply-approval", p, &out); err != nil {
 		return err
 	}
 	if out.Applied != nil && !*out.Applied && out.Decision == a.Decision && a.Message != "" {

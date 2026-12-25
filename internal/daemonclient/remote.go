@@ -250,6 +250,9 @@ type PromptAnswer struct {
 	PromptID string
 	// Risk are the risk rules the person saw and accepted.
 	Risk []string
+	// Instance, when set, is the only run of the daemon the answer may go to.
+	// Another run gives ErrOtherDaemon, and nothing is sent.
+	Instance string
 }
 
 // PromptResult is what came of an answer.
@@ -277,7 +280,7 @@ func (r *Remote) Answer(sess, window string, a PromptAnswer) (PromptResult, erro
 		params["risk_ack"] = a.Risk
 	}
 	var res PromptResult
-	err := r.CallHuman("respond", params, &res)
+	err := r.CallHumanAs(a.Instance, "respond", params, &res)
 	return res, err
 }
 
