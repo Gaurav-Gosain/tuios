@@ -57,7 +57,7 @@ func (m *OS) listOverlayLayout(cfg listOverlay) (width, rows int, hints []overla
 		extra = kitSubtitleRows
 	}
 	if cfg.DetailFor != nil {
-		if n := len(cfg.DetailFor(width)); n > 0 {
+		if n := len(cfg.DetailFor(max(width-2, 1))); n > 0 {
 			extra += n + 1
 		}
 	}
@@ -100,7 +100,7 @@ func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []ove
 	}
 	var detail []string
 	if cfg.DetailFor != nil {
-		detail = cfg.DetailFor(cfg.Width)
+		detail = cfg.DetailFor(max(cfg.Width-2, 1))
 	}
 	lead := 0
 	if cfg.Subtitle != "" {
