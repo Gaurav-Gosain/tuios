@@ -49,11 +49,7 @@ jobs:
           push: false
           load: true
           tags: tuios:ci
-          cache-from: type=gha
-          # Only main writes the layer cache. Pull requests wrote layers that
-          # only they could read, 1.7 GB of them on 2026-10-22, and those pushed
-          # main's Go caches out of the repository's 10 GB.
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}
+
 
       # The build succeeding is not the assertion. The bug this file exists for
       # was a binary that was never built rather than a build that failed, so

@@ -39,7 +39,7 @@ jobs:
       # spec/grants names the same one.
       - name: Cache the Lean toolchain
         id: elan-cache
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ~/.elan
           key: elan-4.2.4-${{ runner.os }}-${{ hashFiles('spec/tasks/lean-toolchain') }}
@@ -66,13 +66,13 @@ jobs:
         run: cmp spec/tasks/lean-toolchain spec/grants/lean-toolchain
 
       - name: Cache the model builds
-        uses: actions/cache@v6
+        id: models
+        uses: actions/cache/restore@v6
         with:
           path: |
             spec/tasks/.lake
             spec/grants/.lake
-          key: lake-${{ runner.os }}-${{ hashFiles('spec/*/lean-toolchain', 'spec/*/lakefile.toml', 'spec/**/*.lean') }}
-          restore-keys: lake-${{ runner.os }}-
+          key: lake-${{ runner.os }}-${{ hashFiles('spec/*/lean-toolchain') }}
 
       - name: Build the task model and check the proofs
         working-directory: spec/tasks
@@ -89,3 +89,18 @@ jobs:
       # list, so the list must name every file the grant checks reach.
       - name: The Go files of the grants model are listed
         run: spec/grants/go-files.sh check
+
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && steps.models.outputs.cache-hit != 'true'
+        with:
+          path: |
+            spec/tasks/.lake
+            spec/grants/.lake
+          key: ${{ steps.models.outputs.cache-primary-key }}
+
+
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && steps.elan-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.elan
+          key: ${{ steps.elan-cache.outputs.cache-primary-key }}

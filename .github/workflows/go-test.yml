@@ -228,6 +228,11 @@ jobs:
           TUIOS_ISOLATION_VERIFY: ${{ runner.temp }}/home
         run: go test -count=1 -run '^TestTheSuiteWritesNothingOutsideItsOwnTree$' ./internal/testutil/
 
+      - uses: ./.github/actions/save-go
+        if: github.ref == 'refs/heads/main'
+        with:
+          kind: native
+
   app-session:
     name: go test (internal/app and internal/session)
     if: github.event_name != 'schedule' && inputs.app_session != 'false'

@@ -138,10 +138,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            vt/go.sum
-            .github/workflows/fuzz.yml
+          cache: false
 
       - name: Locate the fuzz cache
         id: gocache
@@ -150,7 +147,8 @@ jobs:
       # A new key every run, restored from the newest earlier one, so the
       # corpus grows night over night. An entry is a few megabytes.
       - name: Restore the corpus
-        uses: actions/cache@v6
+        id: corpus
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.gocache.outputs.dir }}
           key: fuzz-corpus-${{ matrix.corpus || matrix.pkg }}-${{ github.run_id }}
@@ -200,6 +198,13 @@ jobs:
           path: ${{ matrix.pkg }}/testdata/fuzz/
           if-no-files-found: ignore
 
+
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && steps.corpus.outputs.cache-hit != 'true'
+        with:
+          path: ${{ steps.gocache.outputs.dir }}
+          key: ${{ steps.corpus.outputs.cache-primary-key }}
+
   # The cgo boundary of the libghostty-vt backend. The two differential
   # targets are not run: they skip unless TUIOS_DIFF_FUZZ is set, and with it
   # set they report the divergences already pinned in
@@ -215,10 +220,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            vt/go.sum
-            .github/workflows/ghostty-vt.yml
+          cache: false
 
       # Only a build of libghostty-vt needs zig, so a cache hit skips the
       # zig download.
@@ -245,7 +247,7 @@ jobs:
       # Saved now, not at the end of the job, so a failed test later in the
       # job still keeps the library for the next run.
       - name: Save libghostty-vt
-        if: steps.libghostty.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.libghostty.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: .ghostty-vt
@@ -256,7 +258,8 @@ jobs:
         run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
 
       - name: Restore the corpus
-        uses: actions/cache@v6
+        id: corpus
+        uses: actions/cache/restore@v6
         with:
           path: ${{ steps.gocache.outputs.dir }}
           key: fuzz-corpus-ghostty-${{ github.run_id }}
@@ -296,3 +299,9 @@ jobs:
           name: fuzz-findings-ghostty
           path: vt/testdata/fuzz/
           if-no-files-found: ignore
+
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && steps.corpus.outputs.cache-hit != 'true'
+        with:
+          path: ${{ steps.gocache.outputs.dir }}
+          key: ${{ steps.corpus.outputs.cache-primary-key }}

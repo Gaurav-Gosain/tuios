@@ -55,6 +55,7 @@ jobs:
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           # Pinned in scripts/tool-versions.env.
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           args: --timeout 20m
 
@@ -64,6 +65,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' progstatus ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: progstatus
           args: --timeout 10m
@@ -72,6 +74,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' vt ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: vt
           args: --timeout 10m
@@ -80,6 +83,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' swatch ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: swatch
           args: --timeout 10m
@@ -88,6 +92,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' shot ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: shot
           args: --timeout 10m
@@ -96,6 +101,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' tml ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: tml
           args: --timeout 10m
@@ -104,6 +110,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' plot ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: plot
           args: --timeout 10m
@@ -112,6 +119,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' loom ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: loom
           args: --timeout 10m
@@ -120,6 +128,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' sketch ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: sketch
           args: --timeout 10m
@@ -128,6 +137,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' acp ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: acp
           args: --timeout 10m
@@ -136,6 +146,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' harness ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: harness
           args: --timeout 10m
@@ -144,6 +155,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' progresume ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: progresume
           args: --timeout 10m
@@ -152,6 +164,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' trp ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: trp
           args: --timeout 10m
@@ -160,6 +173,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' glint ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: glint
           args: --timeout 10m
@@ -168,6 +182,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' cell ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: cell
           args: --timeout 10m
@@ -176,6 +191,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' cellstr ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: cellstr
           args: --timeout 10m
@@ -184,6 +200,7 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' ui ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: ui
           args: --timeout 10m
@@ -192,9 +209,15 @@ jobs:
         if: inputs.lint_libs == '' || inputs.lint_libs == 'all' || contains(format(' {0} ', inputs.lint_libs), ' nitpick ')
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
+          skip-cache: true
           version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
           working-directory: nitpick
           args: --timeout 10m
+
+      - uses: ./.github/actions/save-go
+        if: github.ref == 'refs/heads/main'
+        with:
+          kind: lint
 
   sanity:
     name: govulncheck, BOM, goimports, gopls and modernizers
@@ -317,3 +340,8 @@ jobs:
             fi
           done
           exit $status
+
+      - uses: ./.github/actions/save-go
+        if: github.ref == 'refs/heads/main'
+        with:
+          kind: vet-cross

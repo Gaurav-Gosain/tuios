@@ -35,7 +35,7 @@ jobs:
 
       - name: Cache the old release
         id: old
-        uses: actions/cache@v6
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/old
           key: tuios-${{ env.OLD_VERSION }}-linux-amd64-${{ env.OLD_SHA256 }}
@@ -75,3 +75,9 @@ jobs:
           name: mixed-versions-logs
           path: ${{ runner.temp }}/mixed-logs
           retention-days: 7
+
+      - uses: actions/cache/save@v6
+        if: github.ref == 'refs/heads/main' && steps.old.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/old
+          key: ${{ steps.old.outputs.cache-primary-key }}

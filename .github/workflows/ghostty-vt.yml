@@ -66,7 +66,7 @@ jobs:
       # Saved now, not at the end of the job, so a failed test later in the
       # job still keeps the library for the next run.
       - name: Save libghostty-vt
-        if: steps.libghostty.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/main' && steps.libghostty.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: .ghostty-vt
@@ -113,3 +113,8 @@ jobs:
 
           - name: Pure build unaffected
             run: CGO_ENABLED=0 go build ./... ./vt/...
+
+      - uses: ./.github/actions/save-go
+        if: github.ref == 'refs/heads/main'
+        with:
+          kind: ghostty

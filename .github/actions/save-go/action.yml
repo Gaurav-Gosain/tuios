@@ -1,0 +1,51 @@
+name: Save one Go snapshot
+description: Publish a bounded cache on a successful run of main.
+inputs:
+  kind:
+    description: The snapshot owned by this job.
+    required: true
+runs:
+  using: composite
+  steps:
+    # Cache keys are immutable. Never add a date, run ID or go.sum hash.
+    # An exact hit needs no upload. A miss seeds this kind until eviction.
+    - id: pack
+      if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && runner.arch == 'X64'
+      shell: bash
+      env:
+        KIND: ${{ inputs.kind }}
+      run: |
+        cd "$RUNNER_TEMP/ci-go"
+        archive=$RUNNER_TEMP/$KIND.tar.zst
+        if [ -f "$archive" ]; then exit 0; fi
+        paths=(build)
+        case "$KIND" in
+          modules) limit=900; paths=(modules/cache/download) ;;
+          native) limit=1000 ;;
+          lint) limit=950; paths+=(lint) ;;
+          vet-cross) limit=1500 ;;
+          ghostty) limit=1050 ;;
+          e2e) limit=850 ;;
+          *) exit 2 ;;
+        esac
+        # Do not mutate the working cache. Exclude unused restored objects
+        # when creating the snapshot. Go can recreate any missing object.
+        if [ "$KIND" = modules ]; then
+          tar -cf - "${paths[@]}" | zstd -1 -T2 -o "$archive"
+        else
+          find "${paths[@]}" -type f -newer start -print0 |
+            tar --null -T - -cf - | zstd -1 -T2 -o "$archive"
+        fi
+        bytes=$(stat -c %s "$archive")
+        echo "Go snapshot $KIND uses $bytes bytes. Limit $limit MB." | tee -a "$GITHUB_STEP_SUMMARY"
+        if ((bytes > limit * 1000000)); then
+          echo "::warning title=Go cache::The $KIND snapshot exceeds $limit MB. Review its contents before increasing its budget."
+          exit 0
+        fi
+        echo "save=true" >> "$GITHUB_OUTPUT"
+
+    - if: steps.pack.outputs.save == 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ runner.temp }}/${{ inputs.kind }}.tar.zst
+        key: ci-v1-${{ inputs.kind }}

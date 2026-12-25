@@ -1,29 +1,12 @@
-name: Set up Go with a shared build cache
-description: >
-  actions/setup-go, with the module and build cache restored from main and
-  saved only outside pull requests.
-
-# Why not setup-go's own cache: it saves from every run whose exact key is
-# missing, pull requests included, and a pull request's cache is usable only by
-# that pull request. Pull requests that bump a library pin change go.sum, so
-# they missed and saved about 200 MB each. That filled the repository's 10 GB
-# cache, evicted main's entries, and made the next pull requests miss too.
-#
-# Here a pull request only restores. Main (and the nightly and manual runs)
-# saves one entry per job kind, go.sum and day, so the cache follows main
-# within a day. A pull request whose go.sum differs restores the newest entry
-# of its job kind through the key prefix instead of starting cold.
-
+name: Set up Go with shared caches
+description: Restore the module downloads and a build cache seeded by main.
 inputs:
   go-version-file:
-    description: The go.mod whose go line names the Go version to install.
+    description: The go.mod that selects the Go version.
     required: true
   cache-id:
-    description: >
-      The job kind. Jobs that build different things (another GOOS, a build
-      tag, another module) need different ids, or the first one to save wins.
+    description: The job kind. Compatible jobs share the native build cache.
     required: true
-
 runs:
   using: composite
   steps:
@@ -32,50 +15,68 @@ runs:
         go-version-file: ${{ inputs.go-version-file }}
         cache: false
 
-    # Outside the checkout, so no go.mod asks for another toolchain. The
-    # library jobs set GOTOOLCHAIN=local with an older Go than the root needs.
-    - id: paths
+    # Only Linux x64 jobs publish snapshots. Do not restore their object
+    # files on other platforms or on workers using a different toolchain.
+    - id: kind
+      if: runner.os == 'Linux' && runner.arch == 'X64'
       shell: bash
-      working-directory: ${{ runner.temp }}
+      env:
+        JOB_KIND: ${{ inputs.cache-id }}
       run: |
-        echo "gocache=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
-        echo "gomodcache=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
-        echo "goversion=$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
-        echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+        case "$JOB_KIND" in
+          lint|vet-cross|ghostty|e2e) kind=$JOB_KIND ;;
+          unit|changes|pins|size|mixed-versions|trp-*|web|sanity|spec|e2e-plan) kind=native ;;
+          *) kind= ;;
+        esac
+        echo "name=$kind" >> "$GITHUB_OUTPUT"
 
-    # Restore and save: every event except a pull request.
-    - if: github.event_name != 'pull_request'
-      uses: actions/cache@v6
-      with:
-        path: |
-          ${{ steps.paths.outputs.gocache }}
-          ${{ steps.paths.outputs.gomodcache }}
-        key: go-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.goversion }}-${{ inputs.cache-id }}-${{ hashFiles('**/go.sum') }}-${{ steps.paths.outputs.day }}
-        restore-keys: |
-          go-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.goversion }}-${{ inputs.cache-id }}-${{ hashFiles('**/go.sum') }}-
-          go-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.goversion }}-${{ inputs.cache-id }}-
-
-    # Restore only: a pull request.
-    - if: github.event_name == 'pull_request'
+    - id: modules
+      if: runner.os == 'Linux' && runner.arch == 'X64'
       uses: actions/cache/restore@v6
       with:
-        path: |
-          ${{ steps.paths.outputs.gocache }}
-          ${{ steps.paths.outputs.gomodcache }}
-        key: go-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.goversion }}-${{ inputs.cache-id }}-${{ hashFiles('**/go.sum') }}-${{ steps.paths.outputs.day }}
-        restore-keys: |
-          go-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.goversion }}-${{ inputs.cache-id }}-${{ hashFiles('**/go.sum') }}-
-          go-${{ runner.os }}-${{ runner.arch }}-${{ steps.paths.outputs.goversion }}-${{ inputs.cache-id }}-
+        path: ${{ runner.temp }}/modules.tar.zst
+        key: ci-v1-modules
 
-    # The module proxy sometimes drops a stream (HTTP/2 INTERNAL). go test then
-    # fails in setup with no test run. Fetch the modules first and retry, so
-    # a dropped stream costs a few seconds instead of the job.
-    - shell: bash
+    - id: build
+      if: steps.kind.outputs.name != ''
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ runner.temp }}/${{ steps.kind.outputs.name }}.tar.zst
+        key: ci-v1-${{ steps.kind.outputs.name }}
+
+    - if: runner.os == 'Linux' && runner.arch == 'X64'
+      shell: bash
+      env:
+        KIND: ${{ steps.kind.outputs.name }}
       run: |
-        cd "$(dirname "${{ inputs.go-version-file }}")"
+        root=$RUNNER_TEMP/ci-go
+        mkdir -p "$root"/{modules,build,lint}
+        for name in modules $KIND; do
+          archive=$RUNNER_TEMP/$name.tar.zst
+          if [ -f "$archive" ]; then
+            tar --zstd -xf "$archive" -C "$root"
+          else
+            echo "::notice title=Go cache::No snapshot for $name."
+          fi
+        done
+        {
+          echo "GOMODCACHE=$root/modules"
+          echo "GOCACHE=$root/build"
+          echo "GOLANGCI_LINT_CACHE=$root/lint"
+        } >> "$GITHUB_ENV"
+        # Go refreshes mtimes on use only after an hour. Mark restored
+        # objects old enough to distinguish hits from untouched entries.
+        find "$root/build" "$root/lint" -type f -exec touch -d '2 hours ago' {} +
+        touch "$root/start"
+
+    - shell: bash
+      env:
+        MOD_FILE: ${{ inputs.go-version-file }}
+      run: |
+        cd "$(dirname "$MOD_FILE")"
         for i in 1 2 3 4; do
           go mod download && exit 0
-          echo "go mod download failed (try $i), trying again in $((i * 5)) s"
+          echo "Go could not download the modules. Retrying in $((i * 5)) seconds."
           sleep $((i * 5))
         done
         go mod download
