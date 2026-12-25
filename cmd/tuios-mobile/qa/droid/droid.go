@@ -60,6 +60,8 @@ type Device struct {
 	home string
 	// left says why the walk on a lent device must end.
 	left string
+	// touch is how long the last touch took.
+	touch time.Duration
 	// may says that the test itself took the app from the front.
 	may bool
 }
@@ -107,6 +109,9 @@ func Connect(t testing.TB) *Device {
 	if lent {
 		logcat = append(logcat, d.borrow(apk)...)
 	} else {
+		if serial := strings.TrimSpace(d.adb("get-serialno")); !strings.HasPrefix(serial, "emulator-") {
+			t.Fatalf("%s is no emulator. This walk removes the app and its data. For the device of a person, use device.sh", serial)
+		}
 		_, _ = d.try("uninstall", pkg)
 		d.adb("install", "-r", apk)
 		d.adb("logcat", "-G", "16M")
@@ -365,6 +370,7 @@ func (d *Device) TapNode(n Node) {
 func (d *Device) TapAt(x, y int) {
 	d.t.Helper()
 	d.mine()
+	d.touch = 0
 	d.shell("input", "tap", strconv.Itoa(x), strconv.Itoa(y))
 }
 
@@ -379,6 +385,7 @@ func (d *Device) Hold(label string) {
 func (d *Device) Drag(x1, y1, x2, y2 int, took time.Duration) {
 	d.t.Helper()
 	d.mine()
+	d.touch = took
 	d.shell("input", "touchscreen", "swipe", strconv.Itoa(x1), strconv.Itoa(y1), strconv.Itoa(x2), strconv.Itoa(y2), strconv.FormatInt(took.Milliseconds(), 10))
 }
 
@@ -406,6 +413,14 @@ func (d *Device) Fill(label, text string) {
 	}))
 	time.Sleep(700 * time.Millisecond)
 	d.Type(text)
+}
+
+// Holds returns the text in the field with the label.
+func (d *Device) Holds(label string) string {
+	d.t.Helper()
+	return d.Find("the field "+strconv.Quote(label), 10*time.Second, func(n Node) bool {
+		return strings.HasSuffix(n.Class, "EditText") && n.says(label)
+	}).Text
 }
 
 // KeyboardShows reports whether the keyboard is on the screen.
@@ -615,15 +630,26 @@ func (d *Device) Log() string {
 	return string(out)
 }
 
-var crash = regexp.MustCompile(`FATAL EXCEPTION: [^U]|Fatal signal|ANR in ` + regexp.QuoteMeta(pkg) + `|panic: |fatal error: `)
+var crash = regexp.MustCompile(`FATAL EXCEPTION|Fatal signal|ANR in |panic: |fatal error: `)
 
-// crashes returns the lines of the log that say that the app fell over.
+// crashes returns the lines of the log that say that the app fell over. The log
+// has the crashes of other apps too. Android names the app in the lines after a
+// crash, and the end of its name in the line of a signal.
 func crashes(log string) []string {
 	var out []string
-	for line := range strings.Lines(log) {
-		if crash.MatchString(line) {
-			out = append(out, strings.TrimSpace(line))
+	lines := strings.Split(log, "\n")
+	for i, line := range lines {
+		found := crash.FindString(line)
+		after := strings.Join(lines[i:min(i+6, len(lines))], "\n") + "\n"
+		switch {
+		case found == "":
+			continue
+		case found == "FATAL EXCEPTION" && !strings.Contains(after, "Process: "+pkg+","),
+			found == "ANR in " && !strings.Contains(line+" ", "ANR in "+pkg+" "),
+			found == "Fatal signal" && !strings.Contains(line, pkg[len(pkg)-12:]+")"):
+			continue
 		}
+		out = append(out, strings.TrimSpace(line))
 	}
 	return out
 }

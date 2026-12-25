@@ -21,9 +21,20 @@ func TestReadsTheScreen(t *testing.T) {
 }
 
 func TestFindsCrashes(t *testing.T) {
-	log := "I MyGo: ready\nE AndroidRuntime: FATAL EXCEPTION: main\nE ActivityManager: ANR in dev.tuios.mobile\nE ActivityManager: ANR in com.other\nE AndroidRuntime: FATAL EXCEPTION: UiAutomation\n"
-	if got := crashes(log); len(got) != 2 {
-		t.Fatalf("found %q", got)
+	for log, want := range map[string]int{
+		"I MyGo: ready\n": 0,
+		"E AndroidRuntime: FATAL EXCEPTION: main\nE AndroidRuntime: Process: dev.tuios.mobile, PID: 1\n":       1,
+		"E AndroidRuntime: FATAL EXCEPTION: main\nE AndroidRuntime: Process: com.google.android.gms, PID: 1\n": 0,
+		"E AndroidRuntime: FATAL EXCEPTION: UiAutomation\nE AndroidRuntime: java.lang.Error\n":                 0,
+		"E ActivityManager: ANR in dev.tuios.mobile (dev.tuios.mobile/dev.mygo.MyGoActivity)\n":                1,
+		"E ActivityManager: ANR in com.other\n":                                                                0,
+		"F libc: Fatal signal 11 (SIGSEGV), code 1 in tid 5 (main), pid 5 (v.tuios.mobile)\n":                  1,
+		"F libc: Fatal signal 11 (SIGSEGV), code 1 in tid 5 (main), pid 5 (com.other)\n":                       0,
+		"E GoLog: panic: runtime error\n":                                                                      1,
+	} {
+		if got := crashes(log); len(got) != want {
+			t.Errorf("%q: found %q", log, got)
+		}
 	}
 }
 
