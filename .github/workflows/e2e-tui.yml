@@ -57,8 +57,8 @@ concurrency:
 env:
   E2E_SHARDS: "12"
   E2E_ISOLATED: "2"
-  E2E_LANES: "4"
-  E2E_LANE_LIMIT: 4m
+  E2E_LANES: "5"
+  E2E_LANE_LIMIT: 210s
   # A partial selection fills lanes to about this much each and leaves the
   # rest empty, so a small change does not start every runner.
   E2E_LANE_FILL: 3m
@@ -392,8 +392,8 @@ jobs:
     # pseudo-terminal, and tests in one process share its environment and
     # globals. Each shard runs E2E_LANES go test processes side by side
     # instead, each with a list of its own. The tests mostly wait on a pty or
-    # a daemon: a serial run used about one CPU second in five of its wall
-    # time, so four lanes fit a four-core runner. The tests that check a time
+    # a daemon: four lanes left a four-core runner about two thirds idle, so
+    # five fit. The tests that check a time
     # or a load run alone (e2e/tui/shardplan/alone.txt). Tests that must not
     # overlap share a lane through e2e/tui/shardplan/together.txt.
     #
@@ -689,7 +689,7 @@ jobs:
             END { if (n) printf "runner while the lanes ran: %d%% idle, %d%% io wait, run queue up to %d\n", idle / n, wa / n, r }' "$RUNNER_TEMP/vmstat.log"
           # A failed test fails the shard. No test runs twice.
           status=0
-          limit=$(( ${E2E_LANE_LIMIT%m} * 60 ))
+          limit=${E2E_LANE_LIMIT%s}
           for lane in $(seq 0 "$E2E_LANES"); do
             [ -s "$RUNNER_TEMP/names-$lane.txt" ] || continue
             took=$(cat "$RUNNER_TEMP/took-$lane")
