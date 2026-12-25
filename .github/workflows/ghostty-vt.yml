@@ -27,7 +27,7 @@ permissions:
 # would be shared with the caller's other jobs.
 
 jobs:
-  differential:
+  library:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -40,13 +40,15 @@ jobs:
         id: libghostty
         uses: actions/cache/restore@v6
         with:
-          path: .ghostty-vt
+          path: .ghostty-vt/native
           key: ghostty-vt-${{ hashFiles('scripts/ghostty-lib.sh') }}-native
 
+      # The signature verifier needs Go only on a miss.
       - uses: ./.github/actions/setup-go
+        if: steps.libghostty.outputs.cache-hit != 'true'
         with:
           go-version-file: go.mod
-          cache-id: ghostty
+          cache-id: changes
 
       # setup-zig has no release on the Node 24 runtime yet, so the runner
       # warns that it forces it onto Node 24. It works there.
@@ -69,52 +71,62 @@ jobs:
         if: github.ref == 'refs/heads/main' && steps.libghostty.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
-          path: .ghostty-vt
+          path: .ghostty-vt/native
           key: ${{ steps.libghostty.outputs.cache-primary-key }}
 
-      # The two builds run in the slack of the test step, which spends most of
-      # its time in a few long packages. A failure in any of the three fails
-      # the job at the end of the group.
+      # Keep the hidden stamp, headers, archive and pkg-config file together.
+      # A branch cannot publish cache entries, even after a cold library build.
+      - name: Pack libghostty-vt
+        run: tar -cf "$RUNNER_TEMP/native.tar" -C .ghostty-vt/native .commit include lib pkgconfig
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: libghostty-vt
+          path: ${{ runner.temp }}/native.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  differential:
+    needs: library
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [session, app, rest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version-file: go.mod
+          cache-id: ghostty
+      - uses: actions/download-artifact@v8
+        with:
+          name: libghostty-vt
+          path: ${{ runner.temp }}
+      - name: Unpack libghostty-vt
+        run: |
+          mkdir -p .ghostty-vt/native
+          tar -xf "$RUNNER_TEMP/native.tar" -C .ghostty-vt/native
+          sed -i "s|^prefix=.*|prefix=$PWD/.ghostty-vt/native|" .ghostty-vt/native/pkgconfig/*.pc
+
       - parallel:
           - name: Tagged build compiles everywhere
+            if: matrix.group == 'rest'
             run: PKG_CONFIG_PATH="$PWD/.ghostty-vt/native/pkgconfig" go build -tags ghostty ./... ./vt/...
 
-          # Every package whose tests link the emulator, found from the import
-          # graph so a new one is covered without editing this list: the
-          # differential and wire fidelity tests in vt and
-          # internal/session, and the renderer, input and CLI tests above them.
           - name: Tests on the ghostty backend
             env:
               PKGS: ${{ inputs.pkgs }}
-            run: |
-              pkgs=$(go list -tags ghostty -test -f '{{.ForTest}} {{join .Deps " "}}' ./... ./vt/... |
-                awk '$1 ~ /^(github.com\/Gaurav-Gosain\/tuios\/|tuios.dev\/vt)/ &&
-                     / tuios.dev\/vt( |$)/ {print $1}' |
-                sort -u)
-              # A pull request tests only the ones its change can affect, as
-              # the changes job of ci.yml chose them.
-              case ${PKGS:-all} in
-              all) ;;
-              *) pkgs=$(comm -12 <(echo "$pkgs") <(tr ' ' '\n' <<<"$PKGS" | grep . | sort -u)) ;;
-              esac
-              echo "$pkgs"
-              if [ -z "$pkgs" ]; then
-                echo "The change affects no package that links the emulator."
-                exit 0
-              fi
-              # internal/session and internal/app take over three minutes each
-              # one test after another. scripts/go-test-lanes.sh splits their
-              # tests across four processes that share one binary per package.
-              # $pkgs is split on purpose: one argument per package.
-              # shellcheck disable=SC2086
-              PKG_CONFIG_PATH="$PWD/.ghostty-vt/native/pkgconfig" GOFLAGS=-tags=ghostty \
-                SPLIT="./internal/app ./internal/session" LOG="$RUNNER_TEMP/ghostty.log" \
-                scripts/go-test-lanes.sh -count=1 -short -- $pkgs
+              GROUP: ${{ matrix.group }}
+            run: scripts/ghostty-tests.sh "$GROUP"
 
+          # Only this job builds the complete root and vt with cgo disabled.
           - name: Pure build unaffected
+            if: matrix.group == 'rest'
             run: CGO_ENABLED=0 go build ./... ./vt/...
 
       - uses: ./.github/actions/save-go
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && matrix.group == 'rest'
         with:
           kind: ghostty
