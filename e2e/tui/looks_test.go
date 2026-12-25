@@ -136,9 +136,6 @@ type firstRun struct {
 	data []byte
 }
 
-// firstRunConfigs holds the config file the tuios under test writes on its
-// first run, by binary. The file names its own path, and nothing else in it
-// depends on the machine.
 var firstRunConfigs sync.Map
 
 func withPreV080Pins(src string, replace bool) string {

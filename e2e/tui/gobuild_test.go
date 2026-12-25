@@ -27,16 +27,10 @@ func goBuild(args ...string) *exec.Cmd {
 	return cmd
 }
 
-// variantsEnv names a folder where the lanes of one runner share the tuios
-// builds that a test needs beside the one under test, such as a build with
-// another version. Each is built once, by the first lane that asks, and the
-// others wait for it. The folder must be new for each source tree: a build in
-// it is never made again. Without it each process builds its own.
 const variantsEnv = "TUIOS_E2E_VARIANTS"
 
 var variantBuilds, variantVersions sync.Map
 
-// stampedVariant is the path of a tuios whose version is v.
 func stampedVariant(v string) (string, error) {
 	bin, err := buildVariant("version "+v, "-ldflags", "-X main.version="+v)
 	if err == nil {
@@ -45,11 +39,6 @@ func stampedVariant(v string) (string, error) {
 	return bin, err
 }
 
-// buildVariant is the path of a tuios built with the flags, resolved through
-// symlinks. The key says what makes the build differ, and two builds that
-// differ have two keys. A test must not write to the file: other tests run it.
-// Its mode is 0755 whatever the umask, because a daemon refuses to run a file
-// that its group can write.
 func buildVariant(key string, flags ...string) (string, error) {
 	once, _ := variantBuilds.LoadOrStore(key, sync.OnceValues(func() (string, error) {
 		sum := sha256.Sum256([]byte(key))

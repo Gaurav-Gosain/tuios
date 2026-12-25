@@ -155,9 +155,6 @@ func daemonJSON[T any](base string, args ...string) (T, error) {
 	return v, nil
 }
 
-// daemonVerb asks the daemon under base over its socket, from the test
-// process. It gets what the command of the same name prints with --json, and
-// starts no program for it, so a poll can ask often.
 func daemonVerb[T any](base, verb string, params map[string]any) (T, error) {
 	var v T
 	client, err := session.DialVerbClientAt(frameSocket(base), "e2e")

@@ -14,11 +14,6 @@ import (
 
 const wallTick = 20 * time.Millisecond
 
-// wallClock says where the wall time of a run goes. It samples the stack of
-// the goroutine that runs the current test, and charges the time since the
-// last sample to that stack. With TUIOS_E2E_WALL set, the run ends with one
-// WALL line for each stack: milliseconds, test, state, and the calls from the
-// outermost to the innermost.
 type wallClock struct {
 	spent map[wallKey]time.Duration
 	test  string

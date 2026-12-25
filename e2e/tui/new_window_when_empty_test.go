@@ -71,9 +71,6 @@ func clientMode(t *testing.T, base string) string {
 	return mode
 }
 
-// daemonClientMode is the mode the attached client says it is in, or "" when
-// no client answers. The daemon passes the question on to the client, as it
-// does for tuios run-command GetSessionInfo.
 func daemonClientMode(base string) string {
 	res, err := clientQuery(base, "GetSessionInfo")
 	if err != nil {

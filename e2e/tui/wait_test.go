@@ -160,12 +160,6 @@ func sendSettledBeat(t *testing.T, term *tuitest.Terminal, beat time.Duration, k
 	}
 }
 
-// settleGap stands between two reads that must agree, in place of a fixed
-// pause of d. It returns an eighth of d after every client started under base
-// has taken all the input it was sent, pushed its state to the daemon and
-// drawn its frame, so what one client's push starts in another client shows in
-// the next read. With no client that answers a settle probe there is nothing
-// to ask, and it waits d.
 func settleGap(base string, d time.Duration) {
 	if clientsSettle(base) {
 		d /= 8

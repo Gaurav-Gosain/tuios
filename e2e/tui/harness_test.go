@@ -963,8 +963,6 @@ func killDaemon(t *testing.T, base string) {
 	})
 }
 
-// daemonLeft reports whether the runtime folder under base holds a trace of a
-// daemon: a socket that answers, or a pid file.
 func daemonLeft(base string) bool {
 	if daemonAnswers(base) {
 		return true
@@ -973,8 +971,6 @@ func daemonLeft(base string) bool {
 	return len(pids) > 0
 }
 
-// daemonAnswers reports whether a program takes a connection on a daemon
-// socket under base, of any server name.
 func daemonAnswers(base string) bool {
 	socks, _ := filepath.Glob(filepath.Join(filepath.Dir(frameSocket(base)), "*.sock"))
 	for _, s := range socks {
