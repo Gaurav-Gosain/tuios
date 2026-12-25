@@ -85,6 +85,7 @@ type Daemon struct {
 	readBudgetOnce sync.Once
 	personBudget   *memBudget
 	peerBudget     *memBudget
+	slowLine       *memBudget
 	openConns      atomic.Int64
 	openLinkConns  atomic.Int64
 	openHerdrConns atomic.Int64

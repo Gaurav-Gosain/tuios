@@ -499,6 +499,7 @@ func (d *Daemon) handleJSONConnection(cs *connState, br *bufio.Reader) {
 			case errors.Is(err, errVerbLineTooLong):
 				_ = d.writeVerbError(cs, nil, "", newVerbError(ErrVerbInvalidRequest, err.Error()+". Nothing was done"))
 			}
+			lr.skipRest()
 			return
 		}
 		select {

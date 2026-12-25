@@ -28,6 +28,7 @@ const (
 	outboxMaxReason    = 1000
 	outboxMaxUploads   = 3
 	outboxPauseWait    = 2 * time.Second
+	outboxDropSettle   = 500 * time.Millisecond
 )
 
 var (
@@ -197,6 +198,7 @@ func refusedForGood(code string) bool {
 }
 
 func (o *hostOutbox) nextLocked(host string) (*outboxEntry, time.Duration) {
+	var next *outboxEntry
 	var wait time.Duration
 	for _, e := range o.entries {
 		if e.Host != host {
@@ -204,13 +206,26 @@ func (o *hostOutbox) nextLocked(host string) (*outboxEntry, time.Duration) {
 		}
 		left := time.Until(e.retryAt)
 		if left <= 0 {
-			return &e, 0
+			if next == nil || e.tries < next.tries {
+				next = &e
+			}
+			continue
 		}
 		if wait == 0 || left < wait {
 			wait = left
 		}
 	}
+	if next != nil {
+		return next, 0
+	}
 	return nil, wait
+}
+
+func (o *hostOutbox) linkHeld(host string, drops int, up *uploadError) bool {
+	if !up.later {
+		time.Sleep(outboxDropSettle)
+	}
+	return o.hostUp(host) && drops == o.linkDrops(host)
 }
 
 func (o *hostOutbox) linkDrops(host string) int {

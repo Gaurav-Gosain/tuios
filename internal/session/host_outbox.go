@@ -329,10 +329,12 @@ func (o *hostOutbox) flush(host string) {
 		o.mu.Unlock()
 		drops := o.linkDrops(host)
 		_, err := o.send(uploads, *next)
-		if up, ok := errors.AsType[*uploadError](err); ok && o.hostUp(host) && uploads.Err() == nil {
-			if err = o.setAside(*next, up, drops == o.linkDrops(host)); err == nil {
+		if up, ok := errors.AsType[*uploadError](err); ok && uploads.Err() == nil {
+			refused := o.setAside(*next, up, o.linkHeld(host, drops, up))
+			if refused == nil && o.hostUp(host) {
 				continue
 			}
+			err = cmp.Or(refused, err)
 		}
 		var remote *federation.RemoteError
 		switch {

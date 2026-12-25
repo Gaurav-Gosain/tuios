@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -468,4 +469,155 @@ func TestACopyGoesAfterALateSave(t *testing.T) {
 	}
 	setWrite(nil)
 	waitForNoCopies(t, hub.outbox, "after the save")
+}
+
+type droppingUpload struct {
+	blockedUpload
+	drop func()
+}
+
+func (u droppingUpload) Write([]byte) (int, error) {
+	u.drop()
+	return 0, federation.ErrLinkClosed
+}
+
+// TestMailPassesAFileWhoseLinkDrops: the link drops at every upload. The mail
+// behind the file goes, and no such try counts against the file.
+func TestMailPassesAFileWhoseLinkDrops(t *testing.T) {
+	hub, far, down, _ := queueWithFile(t)
+	var dials atomic.Int64
+	hub.dialFiles = func(context.Context, string, bool) (*hostFiles, error) {
+		dials.Add(1)
+		rw := droppingUpload{blockedUpload{make(chan struct{}), new(sync.Once)}, far.breakLink}
+		go func() {
+			time.Sleep(100 * time.Millisecond)
+			_ = rw.Close()
+		}()
+		return &hostFiles{rw: rw, br: bufio.NewReader(rw)}, nil
+	}
+	down.Store(false)
+	waitForFarTexts(t, far, "plain")
+	eventually(t, "more uploads than a file may fail", 30*time.Second, func() bool { return dials.Load() > outboxMaxUploads })
+	hub.outbox.mu.Lock()
+	defer hub.outbox.mu.Unlock()
+	if len(hub.outbox.entries) != 1 || hub.outbox.entries[0].Fails != 0 {
+		t.Errorf("ASSERTION: a dropped link counts: %+v, refused %+v", hub.outbox.entries, hub.outbox.failures)
+	}
+}
+
+// TestABusyAnswerReachesALargeUpload: the far daemon has no room and answers
+// before the file is there. The sender reads that answer, so the try does not
+// count, and the file goes when there is room.
+func TestABusyAnswerReachesALargeUpload(t *testing.T) {
+	hub, far, down := startHubAndGatedFar(t)
+	makeSessionWithWindow(t, far.daemon, "far")
+	cutTheLink(t, hub, far, down)
+	src := filepath.Join(t.TempDir(), "two.bin")
+	if err := os.WriteFile(src, make([]byte, 2<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sp, _ := GetSocketPath()
+	result(t, callVerb(t, dialVerb(t, sp), "send-agent-message", map[string]any{"host": "build", "session": "far", "text": "with file", "attachments": []string{src}}))
+	far.daemon.readBudgetFor(nil)
+	var free []func()
+	for _, b := range []*memBudget{far.daemon.peerBudget, far.daemon.personBudget} {
+		release, ok := b.acquire(b.size, time.Second)
+		if !ok {
+			t.Fatal("could not take the far budget")
+		}
+		free = append(free, release)
+	}
+	entry := func() (e outboxEntry) {
+		hub.outbox.mu.Lock()
+		defer hub.outbox.mu.Unlock()
+		if len(hub.outbox.entries) == 1 {
+			e = hub.outbox.entries[0]
+		}
+		return e
+	}
+	down.Store(false)
+	eventually(t, "two tries", 30*time.Second, func() bool { return entry().tries >= 2 })
+	if e := entry(); e.Fails != 0 || !strings.Contains(e.Reason, "busy") {
+		t.Errorf("ASSERTION: a busy answer counts: %d fails, %q", e.Fails, e.Reason)
+	}
+	for _, release := range free {
+		release()
+	}
+	waitForFarTexts(t, far, "with file")
+}
+
+// TestTheMailTriedLeastGoesFirst: when the link takes longer to come back than
+// a file waits, both are ready at once. The mail that was not tried goes first.
+func TestTheMailTriedLeastGoesFirst(t *testing.T) {
+	o := &hostOutbox{entries: []outboxEntry{
+		{ID: 1, Host: "build", tries: 2},
+		{ID: 2, Host: "build", tries: 1},
+		{ID: 3, Host: "build", tries: 1},
+		{ID: 4, Host: "other"},
+	}}
+	if next, _ := o.nextLocked("build"); next == nil || next.ID != 2 {
+		t.Errorf("ASSERTION: %+v goes first, want message 2", next)
+	}
+}
+
+// TestALinkDropSeenLateDoesNotCount: the upload can fail a moment before the
+// link reports the drop.
+func TestALinkDropSeenLateDoesNotCount(t *testing.T) {
+	var asked atomic.Bool
+	failed := time.Now()
+	o := &hostOutbox{d: &Daemon{}, upCall: func(string) bool {
+		asked.Store(true)
+		return time.Since(failed) < 100*time.Millisecond
+	}}
+	if o.linkHeld("build", 0, &uploadError{}) || !asked.Load() {
+		t.Error("ASSERTION: a drop that the link reports late counts as a failed upload")
+	}
+}
+
+type refusedWrite struct {
+	io.Reader
+	io.Closer
+}
+
+func (refusedWrite) Write([]byte) (int, error) { return 0, federation.ErrStreamClosed }
+
+// TestAnAnswerWinsOverAWriteError: the far daemon answers and closes before the
+// whole request is there. The caller gets the answer.
+func TestAnAnswerWinsOverAWriteError(t *testing.T) {
+	r, w := io.Pipe()
+	go func() {
+		time.Sleep(100 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"id":1,"error":{"code":"busy","message":"x"}}` + "\n"))
+	}()
+	c := &hostFiles{rw: refusedWrite{r, r}, br: bufio.NewReader(r)}
+	_, err := c.call(t.Context(), "stash-put", nil, 10*time.Second)
+	if far, ok := errors.AsType[*VerbCallError](err); !ok || far.Code != ErrVerbBusy {
+		t.Errorf("ASSERTION: the call ended with %v, want busy", err)
+	}
+}
+
+// TestARefusedLineIsReadToItsEnd: a client that writes its whole request before
+// it reads still gets the refusal.
+func TestARefusedLineIsReadToItsEnd(t *testing.T) {
+	d, socket := startTestDaemon(t)
+	d.readBudgetFor(nil)
+	for _, b := range []*memBudget{d.peerBudget, d.personBudget} {
+		release, ok := b.acquire(b.size, time.Second)
+		if !ok {
+			t.Fatal("could not take the budget")
+		}
+		defer release()
+	}
+	conn, err := net.Dial("unix", LinkSocketPath(socket))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(20 * time.Second))
+	if _, err := conn.Write([]byte(`{"id":1,"verb":"x","params":"` + strings.Repeat("A", 4<<20) + "\"}\n")); err != nil {
+		t.Fatalf("ASSERTION: the daemon closed before the end of the line: %v", err)
+	}
+	if line, err := bufio.NewReader(conn).ReadString('\n'); err != nil || !strings.Contains(line, ErrVerbBusy) {
+		t.Errorf("ASSERTION: the client read %q, %v", line, err)
+	}
 }

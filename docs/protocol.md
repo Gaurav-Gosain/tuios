@@ -21,7 +21,10 @@ with jq, no client library required.
   frames under the 16MB cap, so the two never collide.
 - A single request line is capped at 12 MiB. A line over 64 KiB ends the
   connection after 30 seconds with no new byte, or when its average falls below
-  32 KiB a second after the first 30 seconds. Requests are processed in order on a
+  32 KiB a second after the first 30 seconds. A line that needs more than 30
+  seconds moves to one separate memory place for slow lines. When another line
+  has that place, the daemon answers `busy`. Read the answer while you write a
+  large request: a refusal can come before the line ends. Requests are processed in order on a
   connection; issue one request, read one response, then send the next. Run
   independent requests concurrently by opening more than one connection.
 - The socket is protected by filesystem permissions (mode 0700). There is no
@@ -59,7 +62,7 @@ The daemon limits the connections and the memory that clients can use.
 | Connections from panes, hooks and plugins, together | 896: 128 of the 1024 are kept for you | The daemon refuses the connection and says why. A program in a pane cannot take the connections that your own client and commands need. |
 | Connections from the programs of one pane | 64 | The daemon refuses the connection and says why. One pane cannot take the connections of the others. |
 | Connections on the link sockets, together | 256 | The same. Other machines cannot take the connections that your own clients need. |
-| Memory for requests over 64 KiB | One budget for your own clients, and a smaller one for links and panes without the `admin` grant | The request waits up to 2 seconds. Then the daemon refuses it with `busy` and closes the connection. |
+| Memory for requests over 64 KiB | One budget for your own clients, and a smaller one for links and panes without the `admin` grant | The request waits up to 2 seconds. Then the daemon refuses it with `busy`, skips the rest of the line for up to 30 seconds, and closes the connection. |
 | Length of one request line | 12 MiB | The daemon refuses the request with `invalid_request` and closes the connection. |
 | Large writes to one pane | One at a time | A queued write waits for the write ahead of it. When the write ahead has held the pane for 5 seconds and the pane still does not read, the daemon refuses the queued write with `busy`. |
 

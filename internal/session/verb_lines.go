@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"os"
 	"time"
 )
 
@@ -27,6 +28,9 @@ type verbLineReader struct {
 	cs      *connState
 	br      *bufio.Reader
 	release func()
+
+	start, last time.Time
+	moved, cut  bool
 }
 
 func (r *verbLineReader) done() {
@@ -40,16 +44,48 @@ func largeLineTime(n int) time.Duration {
 	return largeLineDeadline + time.Duration(n)*time.Second/largeLineMinRate
 }
 
-func (r *verbLineReader) fragment(large bool, start time.Time, got int) ([]byte, error) {
+func (r *verbLineReader) moveToSlow() bool {
+	if !r.d.slowLine.sem.TryAcquire(r.d.slowLine.size) {
+		return false
+	}
+	r.done()
+	r.release = func() { r.d.slowLine.sem.Release(r.d.slowLine.size) }
+	r.moved = true
+	return true
+}
+
+func (r *verbLineReader) awaitBytes(got int) error {
+	for {
+		shared := r.start.Add(largeLineDeadline)
+		if !r.moved && !time.Now().Before(shared) && !r.moveToSlow() {
+			r.cut = true
+			return errVerbLineBusy
+		}
+		by := r.last.Add(largeLineDeadline)
+		if end := r.start.Add(largeLineTime(got)); end.Before(by) {
+			by = end
+		}
+		early := !r.moved && shared.Before(by)
+		if early {
+			by = shared
+		}
+		_ = r.cs.conn.SetReadDeadline(by)
+		_, err := r.br.Peek(1)
+		if err == nil {
+			r.last = time.Now()
+			return nil
+		}
+		if !early || !errors.Is(err, os.ErrDeadlineExceeded) {
+			return err
+		}
+	}
+}
+
+func (r *verbLineReader) fragment(large bool, got int) ([]byte, error) {
 	if !large {
 		return r.br.ReadSlice('\n')
 	}
-	by := time.Now().Add(largeLineDeadline)
-	if end := start.Add(largeLineTime(got)); end.Before(by) {
-		by = end
-	}
-	_ = r.cs.conn.SetReadDeadline(by)
-	if _, err := r.br.Peek(1); err != nil {
+	if err := r.awaitBytes(got); err != nil {
 		return nil, err
 	}
 	frag, _ := r.br.Peek(r.br.Buffered())
@@ -61,24 +97,42 @@ func (r *verbLineReader) fragment(large bool, start time.Time, got int) ([]byte,
 	return frag, err
 }
 
+func (r *verbLineReader) skipRest() {
+	if !r.cut {
+		return
+	}
+	r.done()
+	_ = r.cs.conn.SetReadDeadline(time.Now().Add(largeLineDeadline))
+	for n := 0; n < maxVerbLine; {
+		frag, err := r.br.ReadSlice('\n')
+		n += len(frag)
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return
+		}
+	}
+}
+
 func (r *verbLineReader) next() ([]byte, error) {
 	r.done()
+	r.moved, r.cut = false, false
 	var line []byte
 	large := false
-	var start time.Time
 	for {
-		frag, err := r.fragment(large, start, len(line))
+		frag, err := r.fragment(large, len(line))
 		if len(line)+len(frag) > maxVerbLine {
+			r.cut = err != nil
 			return nil, errVerbLineTooLong
 		}
 		if !large && len(line)+len(frag) > largeVerbLine {
 			large = true
 			release, ok := r.d.readBudgetFor(r.cs).acquire(maxVerbLine*lineCopies, lineBudgetWait)
 			if !ok {
+				r.cut = err != nil
 				return nil, errVerbLineBusy
 			}
 			r.release = release
-			start = time.Now()
+			r.start = time.Now()
+			r.last = r.start
 		}
 		line = append(line, frag...)
 		switch {

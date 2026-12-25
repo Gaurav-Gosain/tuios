@@ -71,6 +71,7 @@ func (d *Daemon) readBudgetFor(cs *connState) *memBudget {
 	d.readBudgetOnce.Do(func() {
 		d.personBudget = newMemBudget(personBudgetBytes)
 		d.peerBudget = newMemBudget(peerBudgetBytes)
+		d.slowLine = newMemBudget(maxVerbLine * lineCopies)
 	})
 	if cs == nil || cs.paneOnly {
 		return d.peerBudget

@@ -160,3 +160,54 @@ func TestALargeLineMayBeSlowButNotStuck(t *testing.T) {
 		})
 	}
 }
+
+// TestASlowLineLeavesTheSharedBudget: a slow line holds the budget of the other
+// machines for 30 seconds at most. Then it has the one place for slow lines, and
+// a second slow line is told to try again. Every share comes back at the end.
+func TestASlowLineLeavesTheSharedBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &Daemon{}
+		peer := &connState{viaLink: true}
+		budget := d.readBudgetFor(peer)
+		read := func() chan error {
+			client, server := net.Pipe()
+			r := &verbLineReader{d: d, cs: &connState{conn: server, viaLink: true}, br: bufio.NewReaderSize(server, connReadBuffer)}
+			ended := make(chan error, 1)
+			go func() {
+				_, _ = client.Write(bytes.Repeat([]byte("x"), 2*largeVerbLine))
+				for range 1000 {
+					time.Sleep(100 * time.Millisecond)
+					if _, err := client.Write(bytes.Repeat([]byte("x"), 10<<10)); err != nil {
+						return
+					}
+				}
+				_, _ = client.Write([]byte("\n"))
+			}()
+			go func() {
+				_, err := r.next()
+				r.done()
+				_ = server.Close()
+				ended <- err
+			}()
+			return ended
+		}
+		first := read()
+		time.Sleep(largeLineDeadline - time.Second)
+		if budgetWhole(budget) {
+			t.Fatal("the slow line does not hold the shared budget at first")
+		}
+		time.Sleep(2 * time.Second)
+		if !budgetWhole(budget) {
+			t.Fatal("ASSERTION: the slow line holds the shared budget after 30 seconds")
+		}
+		if err := <-read(); !errors.Is(err, errVerbLineBusy) {
+			t.Errorf("ASSERTION: a second slow line ended with %v, want busy", err)
+		}
+		if err := <-first; err != nil {
+			t.Errorf("ASSERTION: the first slow line ended with %v", err)
+		}
+		if !budgetWhole(budget) || !budgetWhole(d.slowLine) {
+			t.Error("ASSERTION: a share did not come back")
+		}
+	})
+}

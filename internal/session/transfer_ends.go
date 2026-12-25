@@ -2,6 +2,7 @@ package session
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -811,6 +812,11 @@ func (d *Daemon) dialHostLane(ctx context.Context, host string, lane int) (*host
 	return &hostFiles{rw: rw, br: bufio.NewReaderSize(rw, 256<<10)}, nil
 }
 
+const (
+	answerAfterCut   = 5 * time.Second
+	writeAfterAnswer = time.Second
+)
+
 func (c *hostFiles) call(ctx context.Context, verb string, params any, timeout time.Duration) (json.RawMessage, error) {
 	c.id++
 	req := map[string]any{"id": c.id, "verb": verb, "params": params}
@@ -822,29 +828,49 @@ func (c *hostFiles) call(ctx context.Context, verb string, params any, timeout t
 		line []byte
 		err  error
 	}
-	got := make(chan res, 1)
+	got, wrote := make(chan res, 1), make(chan error, 1)
 	go func() {
-		if _, err := c.Write(append(line, '\n')); err != nil {
-			got <- res{err: err}
-			return
-		}
+		_, err := c.Write(append(line, '\n'))
+		wrote <- err
+	}()
+	go func() {
 		l, err := readBoundedLine(c.br, 16<<20)
 		got <- res{l, err}
 	}()
 	var r res
+	var writeErr error
+	var late <-chan time.Time
 	t := time.NewTimer(timeout)
 	defer t.Stop()
-	select {
-	case r = <-got:
-	case <-t.C:
-		_ = c.rw.Close()
-		return nil, errfmt.Errorf("%s did not answer in %v", verb, timeout)
-	case <-ctx.Done():
-		_ = c.rw.Close()
-		return nil, ctx.Err()
+	for answered := false; !answered; {
+		select {
+		case r = <-got:
+			answered = true
+		case writeErr = <-wrote:
+			wrote = nil
+			if writeErr != nil {
+				late = time.After(answerAfterCut)
+			}
+		case <-late:
+			_ = c.rw.Close()
+			return nil, writeErr
+		case <-t.C:
+			_ = c.rw.Close()
+			return nil, errfmt.Errorf("%s did not answer in %v", verb, timeout)
+		case <-ctx.Done():
+			_ = c.rw.Close()
+			return nil, ctx.Err()
+		}
 	}
 	if r.err != nil {
-		return nil, r.err
+		return nil, cmp.Or(writeErr, r.err)
+	}
+	if wrote != nil {
+		select {
+		case <-wrote:
+		case <-time.After(writeAfterAnswer):
+			_ = c.rw.Close()
+		}
 	}
 	var resp struct {
 		Result json.RawMessage `json:"result"`
