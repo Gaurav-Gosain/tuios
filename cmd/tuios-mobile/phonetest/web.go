@@ -27,6 +27,8 @@ type Web struct {
 	mu    sync.Mutex
 	in    WebState
 	calls []string
+	// page and button are on the screen while the page is.
+	page, button ui.Element
 }
 
 // WebState is what a Web answers, and what the page is.
@@ -152,6 +154,10 @@ func (w *Web) AnswerFile(open bool) {
 func (w *Web) Pick(x, y float64, found func(phone.PageElement, bool)) {
 	w.note("pick " + fraction(x) + " " + fraction(y))
 	el := w.Now().Part
+	if page, button := w.page.Bounds(), w.button.Bounds(); page.W > 0 && page.H > 0 && button.W > 0 {
+		left, top := float64((button.X-page.X)/page.W), float64((button.Y-page.Y)/page.H)
+		el.Box = [4]float64{left, top, left + float64(button.W/page.W), top + float64(button.H/page.H)}
+	}
 	go found(el, el.Role != "")
 }
 
@@ -160,7 +166,7 @@ func (w *Web) View() ui.Element {
 	text := func(words string, size float32, weight s.Weight, c s.Color) {
 		ui.Text(words).Style(s.FontSize(size), s.FontWeight(weight), s.TextColor(c))
 	}
-	return ui.Column().Style(s.Background(paper), s.Padding(24), s.Gap(20)).Children(func() {
+	w.page = ui.Column().Style(s.Background(paper), s.Padding(24), s.Gap(20)).Children(func() {
 		ui.Row().Style(s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
 			text("Harbor Coffee", 17, 600, ink)
 			text("Cart 2", 14, 500, soft)
@@ -181,9 +187,10 @@ func (w *Web) View() ui.Element {
 			text("Total", 18, 600, ink)
 			text("$52.00", 18, 600, ink)
 		})
-		ui.Row().Style(s.Height(44), s.Radius(10), s.Background(s.Hex("#b4552d")), s.Align(s.Center), s.Justify(s.Center)).Children(func() { text("Pay now", 15, 600, paper) })
+		w.button = ui.Row().Style(s.Height(44), s.Radius(10), s.Background(s.Hex("#b4552d")), s.Align(s.Center), s.Justify(s.Center)).Children(func() { text("Pay now", 15, 600, paper) })
 		text("You get an email when your order leaves the roastery.", 14, 400, soft)
 	})
+	return w.page
 }
 
 func fraction(f float64) string { return strconv.FormatFloat(f, 'f', 2, 64) }

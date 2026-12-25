@@ -382,7 +382,7 @@ func (a *App) pageAsks(p *webView, state *ui.Memo[PageState]) {
 
 func (a *App) pageBar(p *webView, state *ui.Memo[PageState]) {
 	safe := ui.Current().SafeArea()
-	row(s.NoShrink(true), s.Gap(8), s.Padding(8, 12, 0, 12), s.PaddingBottom(func() float32 {
+	row(s.NoShrink(true), s.Gap(8), s.Justify(s.Center), s.Padding(8, 12, 0, 12), s.PaddingBottom(func() float32 {
 		if safe.Get().Bottom > 0 {
 			return 8
 		}
