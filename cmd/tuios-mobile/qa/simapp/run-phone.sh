@@ -39,7 +39,8 @@ jq --arg id "$TUIOS_APP_ID" --arg team "$TUIOS_TEAM" '
 	| .ios.team = $team | .ios.distribution = "development" | .ios.darkIcon = "../../" + .ios.darkIcon
 	| .ios.extensions[0].path = "../TuiosCard.appex" | del(.urlSchemes, .fileAssociations)' mygo.json >"$out/mygo.json"
 GOFLAGS=-tags=devicetest nice -n 10 go tool mygo build -platform ios "$out"
-app=$(ls "$out"/ios-arm64/*.ipa)
+ditto -x -k "$out"/ios-arm64/*.ipa "$out/ipa"
+app=$(ls -d "$out"/ipa/Payload/*.app)
 (cd ../.. && GOFLAGS="$(scripts/goflags.sh)" nice -n 10 go build -p 4 -o "$out/tuios" ./cmd/tuios)
 
 clean() {

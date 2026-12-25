@@ -114,7 +114,7 @@ jobs:
           GOFLAGS="$(scripts/goflags.sh)" go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios
           echo "TUIOS_BIN=$RUNNER_TEMP/tuios" >> "$GITHUB_ENV"
       - name: Keep the builds for the next run
-        if: matrix.device == fromJSON(needs.plan.outputs.devices)[0]
+        if: github.ref == 'refs/heads/mobile-ios' && matrix.device == 'iPhone'
         uses: actions/cache/save@v6
         with:
           path: |

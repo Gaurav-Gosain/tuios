@@ -164,7 +164,7 @@ func (m *machine) hook(window string, event map[string]any) *exec.Cmd {
 	if err != nil {
 		m.t.Fatal(err)
 	}
-	cmd := m.command("agent-hook", "claude-code", "--session", "web", "--window", window)
+	cmd := m.command("agent-hook", "claude-code", "--timeout", "20s", "--session", "web", "--window", window)
 	cmd.Stdin = strings.NewReader(string(data))
 	return cmd
 }
@@ -574,6 +574,9 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	a.System("island", "hold")
 	time.Sleep(time.Second)
 	a.Snap(device + "-island-large")
+	if dir := os.Getenv("TUIOS_SHOTS"); dir != "" {
+		a.System("shot", filepath.Join(dir, device+"-island-large-robot.png"))
+	}
 	a.System("home", "")
 	time.Sleep(time.Second)
 	a.System("island", "tap")
@@ -601,8 +604,12 @@ func TestTuiosAsksForNotifications(t *testing.T) {
 			a.Launch()
 			a.See("Get a message when an agent needs you?", time.Minute)
 			a.Shot(device + "-notify-offer")
-			a.Press("Turn on")
-			a.System("tap", answer)
+			if nodes, err := a.Screen(); err == nil && answer == "Allow" && !slices.ContainsFunc(nodes, func(n Node) bool { return n.Label == "Turn on" }) {
+				t.Log("iOS still allows the messages of the app that the last run removed")
+			} else {
+				a.Press("Turn on")
+				a.System("tap", answer)
+			}
 			a.Press("More")
 			if answer != "Allow" {
 				a.See("Notifications, Blocked", 20*time.Second)
