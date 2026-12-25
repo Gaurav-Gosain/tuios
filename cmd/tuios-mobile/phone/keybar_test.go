@@ -364,6 +364,9 @@ func TestKeyBarOrder(t *testing.T) {
 	}
 }
 
+// touchKey is less than the width of the keys that stay beside each page.
+const touchKey = 28
+
 // TestTheKeysOfAnAgent: the first keys are those of a shell, so that no key
 // moves. Stop is there only while the agent works, and it sends Escape.
 func TestTheKeysOfAnAgent(t *testing.T) {
@@ -375,10 +378,15 @@ func TestTheKeysOfAnAgent(t *testing.T) {
 	}{
 		{"a shell", "w2", false, []string{"Alt"}},
 		{"an agent that waits", "w1", false, []string{"Mode", "Alt"}},
-		{"an agent that works", "w1", true, []string{"Mode", "Stop", "Alt"}},
+		{"an agent that works", "w1", true, []string{"Stop", "Mode", "Alt"}},
+		{"an agent that works, on a small phone", "w1", true, []string{"Stop", "Mode", "Alt"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			r := openPane(t, aPhone, c.window, func(b *phonetest.Backend) {
+			d := aPhone
+			if strings.HasSuffix(c.name, "small phone") {
+				d = device{name: "small", w: 320, h: 568, top: 20}
+			}
+			r := openPane(t, d, c.window, func(b *phonetest.Backend) {
 				for i := range b.Machines[0].State.Agents {
 					b.Machines[0].State.Agents[i].State = dc.AgentIdle
 					if c.works {
@@ -400,6 +408,9 @@ func TestTheKeysOfAnAgent(t *testing.T) {
 				}
 			}
 			if c.works {
+				if at, _ := r.AccessNamed("Stop"); at.UnclippedBounds.X < 0 || at.UnclippedBounds.X+at.UnclippedBounds.W > r.d.w-2*touchKey {
+					t.Errorf("Stop is not on the first page: %v", at.UnclippedBounds)
+				}
 				r.press("Stop")
 				if got := r.got(); got != "\x1b" {
 					t.Errorf("Stop sent %q", got)

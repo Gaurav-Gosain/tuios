@@ -23,9 +23,11 @@ const (
 	panelUnder  = 6
 	panelCorner = 22
 	keysInRow   = 7
-	keyLeast    = 32
+	keyLeast    = 29
 	keyNamed    = 48
 	keyRoomy    = 56
+	keySide     = 3
+	keySmall    = 10.5
 	keyCorner   = 16
 	keyGrows    = 1.25
 	pageDot     = 5
@@ -218,7 +220,8 @@ func (b *barView) steers() bool {
 }
 
 // barKeys are the keys in order. The keys of an agent go after the first page of
-// a shell, so that no other key moves. Stop is there while the agent works.
+// a shell, so that no other key moves. While the agent works, Stop has the last
+// place of that page, one touch away, and Mode is the first key of the next.
 func (b *barView) barKeys() []termview.BarKey {
 	b.a.on()
 	keys := b.a.barOrder()
@@ -227,7 +230,7 @@ func (b *barView) barKeys() []termview.BarKey {
 	}
 	own := []termview.BarKey{{Entry: modeEntry}}
 	if ag := b.agent(); ag != nil && ag.State == dc.AgentWorking {
-		own = append(own, termview.BarKey{Entry: stopEntry})
+		own = slices.Insert(own, 0, termview.BarKey{Entry: stopEntry})
 	}
 	return slices.Insert(keys, min(keysInRow, len(keys)), own...)
 }
@@ -298,10 +301,11 @@ func (b *barView) parts() {
 			}
 			keys := ui.Untrack(b.barKeys)
 			page := func(i int) {
+				size := b.fits(keys[i*n.per : min((i+1)*n.per, len(keys))])
 				row(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					for j := i * n.per; j < (i+1)*n.per; j++ {
 						if j < len(keys) {
-							b.key(keys[j])
+							b.key(keys[j], size)
 							continue
 						}
 						ui.Box().Style(s.Grow(1), s.MinWidth(b.keyLeast))
@@ -353,7 +357,7 @@ const (
 )
 
 var keyNames = map[string]string{
-	actionInbox: "Inbox", "send:ctrl+c": "^C", "send:esc": "Esc", "send:tab": "Tab", "modifier:ctrl": "Ctrl", "modifier:alt": "Alt",
+	modeEntry: "Mode", stopEntry: "Stop", actionInbox: "Inbox", "send:ctrl+c": "^C", "send:esc": "Esc", "send:tab": "Tab", "modifier:ctrl": "Ctrl", "modifier:alt": "Alt",
 	"send:left": "Left", "send:up": "Up", "send:down": "Down", "send:right": "Right",
 	"send:home": "Home", "send:end": "End", "send:pgup": "PgUp", "send:pgdown": "PgDn",
 }
@@ -410,7 +414,7 @@ func (b *barView) face(label string, on func() bool, fn, body func()) ui.Element
 }
 
 func (b *barView) look(key ui.Element, on func() bool, body func()) ui.Element {
-	return key.KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(7), s.Grow(1), s.Basis(s.Auto), s.NoShrink(true), s.MinWidth(b.keyLeast), s.PaddingX(3), s.MinHeight(touch), s.Radius(keyCorner), pressStyle, s.Background(func() s.Color {
+	return key.KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(7), s.Grow(1), s.Basis(s.Auto), s.NoShrink(true), s.MinWidth(b.keyLeast), s.PaddingX(keySide), s.MinHeight(touch), s.Radius(keyCorner), pressStyle, s.Background(func() s.Color {
 		if on() {
 			return tone.Fill2
 		}
@@ -433,40 +437,71 @@ func (b *barView) keySize() float32 {
 	return min(keyFont.Size*min(b.scale(), keyGrows), b.keyWidth()*0.41)
 }
 
-func (b *barView) word(label string, on func() bool) ui.Element {
-	return txt(label, keyFont, tone.Text).Style(s.SingleLine(true), s.NoWrap(true), s.TextColor(keyInk(on)), s.FontSize(b.keySize))
+// signs are the keys that show an icon.
+var signs = map[string]string{
+	stopEntry: "circle-stop", actionInbox: "inbox",
+	"send:left": "arrow-left", "send:up": "arrow-up", "send:down": "arrow-down", "send:right": "arrow-right",
+}
+
+// fits is the size of the names on the page with keys, so that each name and
+// each key is whole.
+func (b *barView) fits(keys []termview.BarKey) func() float32 {
+	return ui.NewMemo(func() float32 {
+		size, room := b.keySize(), b.keyWidth()*float32(b.pages.Get().per)
+		for ; size > keySmall; size -= 0.5 {
+			need := float32(0)
+			for _, k := range keys {
+				wide := b.signSize()
+				if signs[k.Entry] == "" {
+					wide = ui.ShapeText(barLabel(k), s.Of(s.Font(UIFont), s.FontSize(size), s.FontWeight(keyFont.Weight)), 0).Width
+				}
+				need += max(b.keyLeast(), wide+2*keySide)
+			}
+			if need <= room {
+				break
+			}
+		}
+		return size
+	}).Get
+}
+
+func (b *barView) signSize() float32 {
+	return min(20*min(max(b.scale(), 1), keyGrows), b.keyWidth()*0.6)
+}
+
+func (b *barView) word(label string, on func() bool, size func() float32) ui.Element {
+	return txt(label, keyFont, tone.Text).Style(s.SingleLine(true), s.NoWrap(true), s.TextColor(keyInk(on)), s.FontSize(size))
 }
 
 func (b *barView) sign(name string, on func() bool) {
 	if svg := icon(name); svg != nil {
-		ui.Icon(svg).Style(s.Size(func() s.Length { return s.Px(min(20*min(max(b.scale(), 1), keyGrows), b.keyWidth()*0.6)) }), s.NoShrink(true), s.TextColor(keyInk(on)))
+		ui.Icon(svg).Style(s.Size(func() s.Length { return s.Px(b.signSize()) }), s.NoShrink(true), s.TextColor(keyInk(on)))
 	}
 }
 
 func never() bool { return false }
 
-func (b *barView) key(k termview.BarKey) {
+func (b *barView) key(k termview.BarKey, size func() float32) {
 	press := func() { b.a.pressKey(b.route(), k) }
 	switch k.Entry {
 	case stopEntry:
 		b.stopKey()
 		return
 	case modeEntry:
-		b.face("Mode", never, func() { b.a.pressNamed(b.route(), "send:shift+tab") }, func() { b.word("Mode", never) })
+		b.face("Mode", never, func() { b.a.pressNamed(b.route(), "send:shift+tab") }, func() { b.word("Mode", never, size) })
 		return
 	case actionInbox:
-		b.face(barLabel(k), never, press, func() { b.sign("inbox", never) })
+		b.face(barLabel(k), never, press, func() { b.sign(signs[k.Entry], never) })
 		return
 	case "send:left", "send:up", "send:down", "send:right":
-		way := strings.TrimPrefix(k.Entry, "send:")
-		b.look(repeats(barLabel(k), arrowStep, press), never, func() { b.sign("arrow-"+way, never) })
+		b.look(repeats(barLabel(k), arrowStep, press), never, func() { b.sign(signs[k.Entry], never) })
 		return
 	}
 	on := func() bool { return k.Kind == termview.LatchMod && b.health().held&k.Mod != 0 }
 	locked := func() bool { return k.Kind == termview.LatchMod && b.health().locked&k.Mod != 0 }
 	label := barLabel(k)
 	el := b.face(label, on, press, func() {
-		b.word(label, on)
+		b.word(label, on, size)
 		ui.Show(locked, func() {
 			ui.Box().Style(s.Position(s.Absolute), s.Left(12), s.Right(12), s.Bottom(7), s.Height(2), s.Radius(1), s.Background(tone.Accent))
 		})
@@ -484,8 +519,8 @@ func (b *barView) key(k termview.BarKey) {
 
 func (b *barView) stopKey() {
 	b.face("Stop", never, func() { b.a.pressNamed(b.route(), "send:esc") }, func() {
-		b.sign("circle-stop", never)
-		ui.Show(b.roomy, func() { b.word("Stop", never) })
+		b.sign(signs[stopEntry], never)
+		ui.Show(b.roomy, func() { b.word("Stop", never, b.keySize) })
 	})
 }
 
@@ -533,7 +568,7 @@ func (b *barView) actionsKey() {
 		b.open(trayActions)
 	}, func() {
 		b.sign("layout-grid", on)
-		ui.Show(b.roomy, func() { b.word("Actions", on).Style(s.NoShrink(true)) })
+		ui.Show(b.roomy, func() { b.word("Actions", on, b.keySize).Style(s.NoShrink(true)) })
 	}).Style(s.Grow(0), s.NoShrink(true), s.MinWidth(b.keyWidth), s.PaddingLeft(b.wordSide), s.PaddingRight(b.wordSide))
 }
 
@@ -542,7 +577,7 @@ func (b *barView) wordSide() float32 {
 	if b.roomy() {
 		return 12
 	}
-	return 3
+	return keySide
 }
 
 func (b *barView) keyboardKey() {
