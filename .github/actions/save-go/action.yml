@@ -7,8 +7,8 @@ inputs:
 runs:
   using: composite
   steps:
-    # Cache keys are immutable. Never add a date, run ID or go.sum hash.
-    # An exact hit needs no upload. A miss seeds this kind until eviction.
+    # One writer per kind on main. An exact hit needs no upload. A miss
+    # seeds the current toolchain and ISO week, even across midnight UTC.
     - id: pack
       if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && runner.arch == 'X64'
       shell: bash
@@ -48,4 +48,4 @@ runs:
       uses: actions/cache/save@v6
       with:
         path: ${{ runner.temp }}/${{ inputs.kind }}.tar.zst
-        key: ci-v1-${{ inputs.kind }}
+        key: ci-v1-${{ inputs.kind }}-${{ env.CI_GO_EPOCH }}

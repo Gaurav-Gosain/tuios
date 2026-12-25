@@ -29,25 +29,33 @@ runs:
           *) kind= ;;
         esac
         echo "name=$kind" >> "$GITHUB_OUTPUT"
+        # Capture the epoch once. A job can finish in a different ISO week.
+        version=$(go env GOVERSION)
+        epoch=$version-$(date -u +%G-W%V)
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+        echo "epoch=$epoch" >> "$GITHUB_OUTPUT"
+        echo "CI_GO_EPOCH=$epoch" >> "$GITHUB_ENV"
 
     - id: modules
       if: runner.os == 'Linux' && runner.arch == 'X64'
       uses: actions/cache/restore@v6
       with:
         path: ${{ runner.temp }}/modules.tar.zst
-        key: ci-v1-modules
+        key: ci-v1-modules-${{ steps.kind.outputs.epoch }}
 
     - id: build
       if: steps.kind.outputs.name != ''
       uses: actions/cache/restore@v6
       with:
         path: ${{ runner.temp }}/${{ steps.kind.outputs.name }}.tar.zst
-        key: ci-v1-${{ steps.kind.outputs.name }}
+        key: ci-v1-${{ steps.kind.outputs.name }}-${{ steps.kind.outputs.epoch }}
+        restore-keys: ci-v1-${{ steps.kind.outputs.name }}-${{ steps.kind.outputs.version }}-
 
     - if: runner.os == 'Linux' && runner.arch == 'X64'
       shell: bash
       env:
         KIND: ${{ steps.kind.outputs.name }}
+        CURRENT: ${{ steps.build.outputs.cache-hit }}
       run: |
         root=$RUNNER_TEMP/ci-go
         mkdir -p "$root"/{modules,build,lint}
@@ -55,6 +63,8 @@ runs:
           archive=$RUNNER_TEMP/$name.tar.zst
           if [ -f "$archive" ]; then
             tar --zstd -xf "$archive" -C "$root"
+            # Repack only this run's hits after a previous-week fallback.
+            if [[ $name == "$KIND" && $CURRENT != true ]]; then rm "$archive"; fi
           else
             echo "::notice title=Go cache::No snapshot for $name."
           fi
