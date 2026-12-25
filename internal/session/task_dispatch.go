@@ -628,17 +628,18 @@ func (d *Daemon) mailDispatched(sess *Session, window, label string, row TaskRow
 		text += prompt + "\n\n"
 	}
 	text += "When it is done, run: tuios task done " + row.ID + where + " (ending your turn does not finish it)\nIf you cannot do it, run: tuios task release " + row.ID + where
-	if limit := agentMsgMaxText; len(text) > limit {
-		text = cutUTF8(text, limit)
-	}
+	d.mailFromDaemon(sess, window, label, "Next task: "+row.Title, text)
+}
+
+func (d *Daemon) mailFromDaemon(sess *Session, window, label, subject, text string) {
 	stored, sent := d.sendMail(sess, AgentMessage{
 		Kind:      agentMsgDirect,
 		From:      taskByDaemon,
 		FromLabel: taskByDaemon,
 		To:        window,
 		ToLabel:   label,
-		Subject:   cutUTF8("Next task: "+row.Title, agentMsgMaxSubject),
-		Text:      text,
+		Subject:   cutUTF8(subject, agentMsgMaxSubject),
+		Text:      cutUTF8(text, agentMsgMaxText),
 	})
 	if !sent {
 		return

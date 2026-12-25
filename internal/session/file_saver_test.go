@@ -246,7 +246,7 @@ func TestASlowDiskDoesNotHoldConversationsOrMail(t *testing.T) {
 	talks, _, _ := holdWrites(t, &d.conversations.file)
 	mail, _, _ := holdWrites(t, &d.outbox.file)
 	go d.conversations.add(Conversation{Harness: "claude-code", ID: "s1"})
-	go func() { _, _, _ = d.outbox.enqueue("build", "far", "", []byte("{}")) }()
+	go func() { _, _, _ = d.outbox.enqueue(outboxEntry{Host: "build", Session: "far", Params: []byte("{}")}) }()
 	done := make(chan bool, 1)
 	go func() {
 		<-talks
@@ -393,7 +393,7 @@ func TestFailedSavesDoNotConfirmPauseForgetOrDiscard(t *testing.T) {
 	makeSessionWithWindow(t, d, "crew")
 	client := dialVerb(t, sp)
 	d.conversations.add(Conversation{ID: "old", Harness: "example"})
-	if _, _, err := d.outbox.enqueue("build", "far", "", []byte("{}")); err != nil {
+	if _, _, err := d.outbox.enqueue(outboxEntry{Host: "build", Session: "far", Params: []byte("{}")}); err != nil {
 		t.Fatal(err)
 	}
 	if !d.waitSaves() {

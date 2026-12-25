@@ -69,6 +69,9 @@ func selfLinkName(t *testing.T) string {
 // Both daemons run on this machine, so each names the other by this
 // machine's hostname, which is the name each gives itself on a link.
 //
+// The mail carries a file that is deleted after the send. It must reach
+// build as it was.
+//
 // Negative control: on origin/main the outbox item has no sign-in words and
 // build has no item, so the first two assertions fail.
 func TestMailHeldForASignInIsToldOnBothMachines(t *testing.T) {
@@ -116,12 +119,19 @@ func TestMailHeldForASignInIsToldOnBothMachines(t *testing.T) {
 
 	here := windowIDs(t, base, "home")[0]
 	far := windowIDs(t, remote, "far")[0]
+	attached := filepath.Join(base, "report.txt")
+	if err := os.WriteFile(attached, []byte("as it was at the send"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	out, err := tuiosCLIEnv(t, base, envHere, "send-agent-message", "-s", name+":far", "-w", far,
-		"--from", here, "--subject", "SECRET-SUBJECT", "SECRET-BODY deploy is done")
+		"--from", here, "--subject", "SECRET-SUBJECT", "--attach", attached, "SECRET-BODY deploy is done")
 	saveSyncArtifact(t, "outbox-send.txt", out)
 	if err != nil || !strings.Contains(out, "waits here") {
 		dumpLinkLogs(t, base, remote)
 		t.Fatalf("the send did not wait here for the link: %v\n%s", err, out)
+	}
+	if err := os.Remove(attached); err != nil {
+		t.Fatal(err)
 	}
 
 	var hereText string
@@ -214,5 +224,15 @@ func TestMailHeldForASignInIsToldOnBothMachines(t *testing.T) {
 				strings.Contains(ring, "SECRET-BODY"), openHere, openFar)
 		}
 		pace.wait()
+	}
+
+	raw, err := tuiosCLI(t, remote, "stash", "list", "-s", "far", "--json")
+	saveSyncArtifact(t, "outbox-far-stash.txt", raw)
+	stored := regexp.MustCompile(`"path": *"([^"]+)"`).FindStringSubmatch(raw)
+	if err != nil || stored == nil {
+		t.Fatalf("ASSERTION: the attachment did not reach build's stash: %v\n%s", err, raw)
+	}
+	if got, err := os.ReadFile(stored[1]); err != nil || string(got) != "as it was at the send" {
+		t.Fatalf("ASSERTION: the attachment on build holds %q: %v", got, err)
 	}
 }

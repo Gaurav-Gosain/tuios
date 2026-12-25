@@ -6167,9 +6167,13 @@ that machine still waits, so it cannot overtake it. With the link up the daemon
 tries again at once, then after 1 second, doubling to 30 seconds between tries,
 rather than waiting for the link to drop and come back.
 
+A message that waits keeps a copy of each attached file. You can change or
+delete the file after you send. The copy goes away with the message.
+
 If the other machine refuses a message when it arrives (its session is gone,
 or its link policy does not let this machine mail), the message is dropped and
-the row says so, with the reason, until you dismiss it. `d` on the row also
+the row says so, with the reason, until you dismiss it. The pane that sent the
+message also gets a mail with the reason. `d` on the row also
 discards what still waits. Enter says what will happen; the row is not a pane
 and goes nowhere. It raises no alert and `o` skips it: it waits on a network,
 not on you. The queue is on disk, so a restart of this daemon keeps it, and it

@@ -631,7 +631,7 @@ moment later, the next daemon has it.
 | Mail between agents and to you | In the same inbox, read or unread as before. Unread mail to you is in the Inbox again. |
 | Queued prompts | They wait for the agent in the same pane. tuios types them when it is back and at rest. |
 | A prompt that tuios was typing | The Inbox says "Maybe typed already" and asks you. tuios does not type it again by itself. |
-| Files in mail | A stashed file stays as long as its message. Other stashed files go when the daemon ends. |
+| Files in mail | A stashed file stays as long as its message. So does the copy of a file in mail that waits for another machine. Other stashed files go when the daemon ends. |
 | Holds | The same holder has them, with the same end time. A hold of a pane that did not come back ends. |
 | Task cards | As they were, with no holder. |
 

@@ -796,6 +796,14 @@ for existing callers:
 - `dismiss-attention` on an `outbox` item discards the mail still waiting for
   that machine, and answers `for_host` and `discarded`.
 - `list-hosts` rows carry `queued`.
+- With `host`, the daemon copies each attachment when you send, and a file it
+  cannot read is refused then. A caller without the admin grant sends only files
+  in its own folder or its session's stash. A file is capped at 8 MB, and the
+  copies that wait at 256 MB. At the delivery the daemon puts each copy in the
+  far session's stash with `stash-put` and attaches the stored path. The copy goes
+  away when the mail is delivered, refused or discarded.
+- A message that is refused after it waited is mailed back to the pane that
+  sent it, from `tuios`, with the reason.
 - `tuios send-agent-message -s HOST:SESSION` falls back to this when the host
   is unreachable, instead of failing with `host_unreachable`.
 - A message queued from `human` arrives on the far machine as `claimed_human`:
@@ -831,7 +839,7 @@ the rules below are the CLI's. The verbs on the wire do not change.
   stash."). A file over 8 MB is refused before it is sent. The far daemon
   checks its link policy (`mail`) on `stash-list` and each `stash-put`, so a
   link without it refuses the message before it is sent. A message queued for
-  a host whose link is down keeps its paths as written.
+  a host whose link is down keeps a copy of each file, see below.
 
 **An agent on `needs_input` or `unknown` is not ready to be asked.** The
 states that count as ready are now `idle`, `done`, `errored` and `none`. They

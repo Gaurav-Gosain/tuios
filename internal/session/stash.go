@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -118,16 +119,30 @@ func (s *stashStore) put(sessionID, src string, referenced func() map[string]boo
 	if !info.Mode().IsRegular() {
 		return stashResult{}, errStashNotRegular
 	}
-	if info.Size() > stashMaxFileBytes {
-		return stashResult{}, errfmt.Errorf("file is %d bytes and the cap is %d bytes", info.Size(), stashMaxFileBytes)
-	}
 
-	f, err := os.Open(src)
+	f, err := os.OpenFile(src, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return stashResult{}, err
 	}
 	defer func() { _ = f.Close() }()
 
+	return s.putFile(sessionID, src, f, referenced)
+}
+
+func (s *stashStore) putFile(sessionID, src string, f *os.File, referenced func() map[string]bool) (stashResult, error) {
+	info, err := f.Stat()
+	if err != nil {
+		return stashResult{}, err
+	}
+	if info.IsDir() {
+		return stashResult{}, errStashIsDirectory
+	}
+	if !info.Mode().IsRegular() {
+		return stashResult{}, errStashNotRegular
+	}
+	if info.Size() > stashMaxFileBytes {
+		return stashResult{}, errfmt.Errorf("file is %d bytes and the cap is %d bytes", info.Size(), stashMaxFileBytes)
+	}
 	return s.putFrom(sessionID, src, f, referenced)
 }
 

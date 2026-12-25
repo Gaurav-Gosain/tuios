@@ -33,6 +33,8 @@ type outboxEntry struct {
 	To            string          `json:"to,omitempty"`
 	Params        json.RawMessage `json:"params"`
 	QueuedAt      int64           `json:"queued_at"`
+	Sender        string          `json:"sender,omitempty"`
+	Copies        []string        `json:"copies,omitempty"`
 }
 
 type outboxFailure struct {
@@ -55,6 +57,7 @@ type hostOutbox struct {
 	mu       sync.Mutex
 	path     string
 	file     fileSaver
+	files    *stashStore
 	nextID   uint64
 	entries  []outboxEntry
 	failures map[string][]outboxFailure
@@ -69,6 +72,7 @@ type hostOutbox struct {
 func newHostOutbox(d *Daemon) *hostOutbox {
 	return &hostOutbox{
 		d:        d,
+		files:    newStashStore(func() string { return "" }),
 		failures: map[string][]outboxFailure{},
 		flushing: map[string]bool{},
 		retry:    map[string]*time.Timer{},
@@ -148,6 +152,7 @@ func (o *hostOutbox) load(path string) {
 	for host, fails := range f.Failures {
 		o.failures[host] = append(o.failures[host], fails...)
 	}
+	o.openFiles(path)
 	hosts := o.hostsLocked()
 	o.mu.Unlock()
 	for _, h := range hosts {
@@ -186,11 +191,12 @@ func (o *hostOutbox) saveLocked() bool {
 	return true
 }
 
-func (o *hostOutbox) enqueue(host, sessionName, to string, params json.RawMessage) (outboxEntry, int, *verbError) {
+func (o *hostOutbox) enqueue(e outboxEntry) (outboxEntry, int, *verbError) {
+	host := e.Host
 	o.mu.Lock()
 	waiting := 0
-	for _, e := range o.entries {
-		if e.Host == host {
+	for _, queued := range o.entries {
+		if queued.Host == host {
 			waiting++
 		}
 	}
@@ -202,7 +208,7 @@ func (o *hostOutbox) enqueue(host, sessionName, to string, params json.RawMessag
 		})
 	}
 	o.nextID++
-	e := outboxEntry{ID: o.nextID, Host: host, Session: sessionName, To: to, Params: params, QueuedAt: time.Now().UnixNano()}
+	e.ID, e.QueuedAt = o.nextID, time.Now().UnixNano()
 	e = e.withDeliveryID()
 	o.entries = append(o.entries, e)
 	e.saveRequested = o.saveLocked()
@@ -237,9 +243,11 @@ func (o *hostOutbox) discard(host string) int {
 	o.mu.Lock()
 	kept := o.entries[:0]
 	dropped := 0
+	var copies []string
 	for _, e := range o.entries {
 		if e.Host == host {
 			dropped++
+			copies = append(copies, e.Copies...)
 			continue
 		}
 		kept = append(kept, e)
@@ -253,6 +261,9 @@ func (o *hostOutbox) discard(host string) int {
 	delete(o.backoff, host)
 	o.saveLocked()
 	o.mu.Unlock()
+	if len(copies) > 0 && o.file.savedBy(time.Now().Add(saveReplyWait)) {
+		o.dropCopies(copies)
+	}
 	if dropped > 0 {
 		LogBasic("Discarded %s waiting for %s", plural.Count(dropped, "message"), host)
 	}
@@ -309,7 +320,7 @@ func (o *hostOutbox) flush(host string) {
 			return
 		}
 		o.mu.Unlock()
-		_, err := o.call(host, next.Params)
+		_, err := o.send(*next)
 		var remote *federation.RemoteError
 		switch {
 		case err == nil:
@@ -317,7 +328,9 @@ func (o *hostOutbox) flush(host string) {
 			o.remove(next.ID, nil)
 		case errors.As(err, &remote), errors.Is(err, federation.ErrUnknownHost):
 			LogBasic("Queued message %d to %s was refused there: %v", next.ID, host, err)
-			o.remove(next.ID, &outboxFailure{Session: next.Session, To: next.To, Reason: err.Error(), At: time.Now().UnixNano()})
+			if o.remove(next.ID, &outboxFailure{Session: next.Session, To: next.To, Reason: err.Error(), At: time.Now().UnixNano()}) {
+				o.d.mailRefused(*next, err.Error())
+			}
 		default:
 			o.mu.Lock()
 			delete(o.flushing, host)
@@ -339,12 +352,14 @@ func (o *hostOutbox) flush(host string) {
 	}
 }
 
-func (o *hostOutbox) remove(id uint64, failed *outboxFailure) {
+func (o *hostOutbox) remove(id uint64, failed *outboxFailure) (found bool) {
 	o.mu.Lock()
+	var copies []string
 	for i, e := range o.entries {
 		if e.ID != id {
 			continue
 		}
+		found, copies = true, e.Copies
 		o.entries = append(o.entries[:i], o.entries[i+1:]...)
 		if failed != nil {
 			fails := append(o.failures[e.Host], *failed)
@@ -359,7 +374,10 @@ func (o *hostOutbox) remove(id uint64, failed *outboxFailure) {
 	o.mu.Unlock()
 	if !requested || !o.file.savedBy(time.Now().Add(saveReplyWait)) {
 		LogError("The outbox still has an unsaved removal for message %d. Check the disk.", id)
+		return found
 	}
+	o.dropCopies(copies)
+	return found
 }
 
 func (o *hostOutbox) waitReason(host string) string {
@@ -427,14 +445,30 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 		return nil, newVerbError(ErrVerbInternal, "could not encode the message")
 	}
 
-	if d.outbox.busy(host) {
-		return d.queueForHost(host, sessionName, to, out, "earlier mail waits")
+	var attachments []string
+	if raw := fields["attachments"]; raw != nil {
+		if err := jsonx.Unmarshal(raw, &attachments); err != nil {
+			return nil, newVerbError(ErrVerbInvalidParams, "params: "+err.Error())
+		}
+	}
+	copies, verr := d.copyAttachments(cs, attachments)
+	if verr != nil {
+		return nil, verr
+	}
+	e := outboxEntry{Host: host, Session: sessionName, To: to, Params: out, Copies: copies}
+	if ref := d.callerPaneRef(cs); ref != nil {
+		e.Sender = ref.Window
 	}
 
-	raw, err := d.outbox.call(host, json.RawMessage(out))
+	if d.outbox.busy(host) {
+		return d.queueForHost(e, "earlier mail waits")
+	}
+
+	raw, err := d.outbox.send(e)
 	var remote *federation.RemoteError
 	switch {
 	case err == nil:
+		d.outbox.dropCopies(copies)
 		var res map[string]any
 		if jsonx.Unmarshal(raw, &res) != nil {
 			res = map[string]any{"type": "agent_message_sent"}
@@ -443,17 +477,23 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 		res["queued"] = false
 		return res, nil
 	case errors.As(err, &remote):
+		d.outbox.dropCopies(copies)
 		return nil, newVerbError(remote.Code, remote.Message)
 	case errors.Is(err, federation.ErrUnknownHost):
+		d.outbox.dropCopies(copies)
 		message, code := federationErrorText(err)
 		return nil, newVerbError(code, message)
 	}
-	return d.queueForHost(host, sessionName, to, out, err.Error())
+	return d.queueForHost(e, err.Error())
 }
 
-func (d *Daemon) queueForHost(host, sessionName, to string, params []byte, why string) (any, *verbError) {
-	e, waiting, verr := d.outbox.enqueue(host, sessionName, to, params)
+func (d *Daemon) queueForHost(e outboxEntry, why string) (any, *verbError) {
+	host := e.Host
+	syncCopies(e.Copies)
+	copies := e.Copies
+	e, waiting, verr := d.outbox.enqueue(e)
 	if verr != nil {
+		d.outbox.dropCopies(copies)
 		return nil, verr
 	}
 	LogBasic("Queued message %d for %s: %s", e.ID, host, why)
@@ -465,8 +505,8 @@ func (d *Daemon) queueForHost(host, sessionName, to string, params []byte, why s
 		"saved":    saved,
 		"type":     "agent_message_queued",
 		"host":     host,
-		"session":  sessionName,
-		"to":       to,
+		"session":  e.Session,
+		"to":       e.To,
 		"queued":   true,
 		"queue_id": e.ID,
 		"waiting":  waiting,

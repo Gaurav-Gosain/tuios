@@ -5148,7 +5148,7 @@
       },
       {
         "name": "attachments",
-        "description": "Absolute paths to existing files on the daemon's host. The ring stores the reference, never the bytes, so the producer keeps the file."
+        "description": "Absolute paths to existing files on the daemon's host. The ring stores the reference, never the bytes, so the producer keeps the file. With host, the daemon copies each file at the send, at most 8 MB each, and puts it in the far session's stash at the delivery."
       },
       {
         "name": "human_nonce",

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -382,7 +383,13 @@ func queueAgentMessage(host, sess, window, from, subject, text string, replyTo u
 		params["reply_to"] = replyTo
 	}
 	if len(attachments) > 0 {
-		params["attachments"] = attachments
+		paths := make([]string, len(attachments))
+		for i, path := range attachments {
+			if paths[i] = path; !strings.HasPrefix(path, "/") {
+				paths[i], _ = filepath.Abs(path)
+			}
+		}
+		params["attachments"] = paths
 	}
 	raw, err := client.Call("send-agent-message", params)
 	if err != nil {

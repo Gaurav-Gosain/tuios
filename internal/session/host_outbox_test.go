@@ -153,11 +153,11 @@ func TestTheOutboxSurvivesARestartAndIsBounded(t *testing.T) {
 	o := newHostOutbox(d)
 	o.load(path)
 	for i := range outboxMaxPerHost {
-		if _, _, verr := o.enqueue("build", "far", "", json.RawMessage(`{"session":"far","text":"m`+string(rune('a'+i%26))+`"}`)); verr != nil {
+		if _, _, verr := o.enqueue(outboxEntry{Host: "build", Session: "far", Params: json.RawMessage(`{"session":"far","text":"m` + string(rune('a'+i%26)) + `"}`)}); verr != nil {
 			t.Fatalf("message %d was refused: %v", i, verr)
 		}
 	}
-	if _, _, verr := o.enqueue("build", "far", "", json.RawMessage(`{"session":"far","text":"one too many"}`)); verr == nil || verr.Code != ErrVerbRateLimited {
+	if _, _, verr := o.enqueue(outboxEntry{Host: "build", Session: "far", Params: json.RawMessage(`{"session":"far","text":"one too many"}`)}); verr == nil || verr.Code != ErrVerbRateLimited {
 		t.Fatalf("ASSERTION: the queue took more than its cap: %v", verr)
 	}
 	o.file.wait()
@@ -302,7 +302,7 @@ func TestQueuedMailReportsSaveResult(t *testing.T) {
 	o := d.outbox
 	send := func(want bool) {
 		t.Helper()
-		reply, verr := d.queueForHost("build", "far", "", []byte(`{"text":"hi"}`), "offline")
+		reply, verr := d.queueForHost(outboxEntry{Host: "build", Session: "far", Params: []byte(`{"text":"hi"}`)}, "offline")
 		if verr != nil {
 			t.Fatal(verr)
 		}
@@ -359,7 +359,7 @@ func TestOutboxReplayWhileRemovalIsBlocked(t *testing.T) {
 	waitForHostUp(t, hub, "build")
 	o := newHostOutbox(hub)
 	o.load(filepath.Join(t.TempDir(), "mail.json"))
-	if _, _, err := o.enqueue("build", "far", "", []byte(`{"session":"far","text":"once"}`)); err != nil {
+	if _, _, err := o.enqueue(outboxEntry{Host: "build", Session: "far", Params: []byte(`{"session":"far","text":"once"}`)}); err != nil {
 		t.Fatal(err)
 	}
 	started, release, _ := holdWrites(t, &o.file)

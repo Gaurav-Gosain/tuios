@@ -177,8 +177,9 @@ path=$(tuios stash put -s build:api /tmp/flame.png)   # the same, in two steps
 tuios stash get -s build:api "$path" flame.png
 ```
 
-A message queued for a host whose link is down keeps its paths as written, so
-attach only stashed paths to it.
+A message queued for a host whose link is down keeps a copy of each file as it
+was when you sent it. If the host refuses the message later, you get a mail from
+`tuios` with the reason.
 
 For a file over 8 MB, or a folder, copy it with `tuios cp`. The daemon runs
 the copy, goes on after a dropped link, and checks each file with sha256

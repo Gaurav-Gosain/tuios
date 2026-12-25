@@ -33,7 +33,7 @@ func TestBrokenReceiptsDoNotBlockSavedMail(t *testing.T) {
 	if data, err := os.ReadFile(files[0]); err != nil || string(data) != "{" {
 		t.Fatalf("lost damaged file: %q %v", data, err)
 	}
-	reply, verr := hub.queueForHost("build", "far", "", []byte(`{"session":"far","text":"sent"}`), "offline")
+	reply, verr := hub.queueForHost(outboxEntry{Host: "build", Session: "far", Params: []byte(`{"session":"far","text":"sent"}`)}, "offline")
 	if verr != nil || reply.(map[string]any)["saved"] != true {
 		t.Fatal(reply, verr)
 	}

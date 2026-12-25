@@ -517,7 +517,7 @@ func (d *Daemon) mailFarLead(lead newsLead, subject, body string, last bool) {
 	params := map[string]string{"session": lead.ref.Session, "to": lead.ref.Window, "from": taskByDaemon, "subject": cutUTF8(subject, agentMsgMaxSubject), "text": cutUTF8(body, agentMsgMaxText)}
 	if last {
 		params["from_host"] = linkSelfName(d.hostedPaneHostName())
-		_, _ = d.queueForHost(lead.host, lead.ref.Session, lead.ref.Window, mustJSON(params), "an upgrade starts")
+		_, _ = d.queueForHost(outboxEntry{Host: lead.host, Session: lead.ref.Session, To: lead.ref.Window, Params: mustJSON(params)}, "an upgrade starts")
 		return
 	}
 	d.goTracked(func() {
