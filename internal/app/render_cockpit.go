@@ -506,11 +506,6 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	st := &m.Inbox
 	ck := &st.ck
 	pal := l.pal
-	x := c.text(2, y, 0, ckSeg{t: "Agents", fg: pal.Fg, attrs: ckBold})
-	if m.AttachedHost != "" {
-		x = c.text(x, y, 0, ckSeg{t: " on " + ckHostLabel(m.AttachedHost), fg: pal.Fg, attrs: ckBold})
-	}
-	x += 3
 	clear(ck.anchors)
 	if ck.anchors == nil {
 		ck.anchors = map[string]ckAnchor{}
@@ -534,9 +529,27 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		{l.ckStateMark("done", ckGlyphReview), pal.Success, counts[ckReview], "to review", ckReview},
 		{l.ckStateMark("idle", ckGlyphIdle), pal.FgMute, counts[ckIdle] + counts[ckSettled], "idle", ckIdle},
 	}
-	btnW := ckWidth(ckSeg{t: " + New agent "})
-	sw := min(38, max(18, (c.w-2-btnW)/3))
-	sx := c.w - 2 - btnW - 2 - sw
+	left, right, gap := 2, c.w-2, 3
+	btn := " + New agent "
+	sw := min(38, max(18, (right-len(btn))/3))
+	need := cnts[0]
+	needs := ckWidth(ckSeg{t: need.g + " " + strconv.Itoa(need.n) + " " + need.words})
+	room := right - left - len("Agents") - needs - 2*gap - 2
+	if sw+len(btn) > room {
+		sw = 3
+	}
+	if sw+len(btn) > room {
+		btn = " + "
+	}
+	if sw+len(btn) > room {
+		left, gap, sw, btn = 1, 1, 1, "+"
+	}
+	sx := right - len(btn) - 2 - sw
+	x := c.text(left, y, 0, ckSeg{t: "Agents", fg: pal.Fg, attrs: ckBold})
+	if room := sx - x - needs - 2*gap - len(" on "); m.AttachedHost != "" && room >= 3 {
+		x = c.text(x, y, 0, ckSeg{t: " on " + ckTruncMid(ckHostLabel(m.AttachedHost), room), fg: pal.Fg, attrs: ckBold})
+	}
+	x += gap
 	fits := func(segs ...ckSeg) bool { return x+ckWidth(segs...) <= sx-3 }
 	full := x
 	for i, k := range cnts {
@@ -556,6 +569,9 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		segs := []ckSeg{{t: k.g + " ", fg: k.ink}, {t: strconv.Itoa(k.n), fg: pal.Fg, attrs: ckBold}}
 		if !compact || i == 0 {
 			segs = append(segs, ckSeg{t: " " + k.words, fg: pal.FgDim})
+		}
+		if i > 0 && !fits(segs...) {
+			continue
 		}
 		x0 := x
 		if on {
@@ -585,27 +601,26 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		if l.ascii {
 			segs[1].t = " - esc shows all"
 		}
-		q := strings.TrimSpace(st.Select + " " + st.agents.query)
-		rest := ckWidth(ckSeg{t: "Board  "}) + 3 + ckWidth(ckSeg{t: " + New agent "}) + 2 + min(38, ckWidth(ckSeg{t: q})+5)
-		if !ck.board {
-			rest += ckWidth(ckSeg{t: "Group: " + m.ckGroupingName() + "  "}) + 3
-		}
-		if x+ckWidth(segs...)+3+rest > c.w-2 {
+		if !fits(segs...) {
 			segs = segs[:1]
 		}
-		x0 := x
-		w := ckWidth(segs...) + 2
-		c.fill(x0-1, y, w, 1, l.attnTint)
-		c.mark(pal, x0-1, y, w, 1, ckOn)
-		x = c.text(x, y, 0, segs...) + 3
-		ck.hits = append(ck.hits, ckHit{x0: x0 - 1, y0: top + y, x1: x0 - 1 + w, y1: top + y + 1, kind: ckHitAction, action: "show-all"})
+		if fits(segs...) {
+			x0 := x
+			w := ckWidth(segs...) + 2
+			c.fill(x0-1, y, w, 1, l.attnTint)
+			c.mark(pal, x0-1, y, w, 1, ckOn)
+			x = c.text(x, y, 0, segs...) + 3
+			ck.hits = append(ck.hits, ckHit{x0: x0 - 1, y0: top + y, x1: x0 - 1 + w, y1: top + y + 1, kind: ckHitAction, action: "show-all"})
+		}
 	}
 	if ck.needsOnly || st.Filter != "" {
 		what := "items only"
 		if st.Filter != "" {
 			what = strings.ToLower(inboxGroupTitle(st.Filter)) + " only"
 		}
-		x = c.text(x, y, sx-3, ckSeg{t: what, fg: pal.FgDim}) + 3
+		if fits(ckSeg{t: what}) {
+			x = c.text(x, y, sx-3, ckSeg{t: what, fg: pal.FgDim}) + 3
+		}
 	}
 	if n := m.markedShown(); n > 0 && fits(ckSeg{t: strconv.Itoa(n) + " marked"}) {
 		x = c.text(x, y, 0, ckSeg{t: strconv.Itoa(n) + " marked", fg: pal.AccentBright, attrs: ckBold}) + 3
@@ -639,43 +654,36 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		mx0 := x
 		x = c.text(x, y, 0, ckSeg{t: "Dispatch ", fg: pal.FgMute}, ckSeg{t: mode, fg: ink, attrs: ckBold})
 		ck.hits = append(ck.hits, ckHit{x0: mx0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "dispatch-mode"})
-		if counts := dispatchCounts(ck.dispatch.Board); counts != "" {
+		if counts := dispatchCounts(ck.dispatch.Board); counts != "" && fits(ckSeg{t: "  " + counts}) {
 			x = c.text(x+2, y, 0, ckSeg{t: counts, fg: pal.FgDim})
 		}
-		if held := dispatchHeld(ck.dispatch); held != "" {
+		if held := ckTrunc(printableTitle(dispatchHeld(ck.dispatch)), 28); held != "" && fits(ckSeg{t: "  " + held}) {
 			x += 2
 			hx0 := x
-			x = c.text(x, y, 0, ckSeg{t: ckTrunc(printableTitle(held), 28), fg: pal.Warning, attrs: ckBold})
+			x = c.text(x, y, 0, ckSeg{t: held, fg: pal.Warning, attrs: ckBold})
 			ck.hits = append(ck.hits, ckHit{x0: hx0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "dispatch-pause"})
 		}
 		x += 3
 	}
-	if !st.Live && st.down && m.UpgradeExec == nil && (m.daemonReconnect == nil || !m.droppedByUpgrade()) {
-		x = c.text(min(x, sx-3-ckWidth(ckSeg{t: "not connected"})), y, sx-3, ckSeg{t: "not connected", fg: pal.Warning}) + 3
-	}
-	right := c.w - 2
-	btn := " + New agent "
-	if l.ascii {
-		btn = " + New agent "
+	if !st.Live && st.down && m.UpgradeExec == nil && (m.daemonReconnect == nil || !m.droppedByUpgrade()) && fits(ckSeg{t: "not connected"}) {
+		x = c.text(x, y, sx-3, ckSeg{t: "not connected", fg: pal.Warning}) + 3
 	}
 	bx := c.textR(right, y, ckSeg{t: btn, fg: pal.PillFg, bg: pal.Accent, attrs: ckBold})
 	c.mark(pal, bx, y, right-bx, 1, ckOn)
 	ck.hits = append(ck.hits, ckHit{x0: bx, y0: top + y, x1: right, y1: top + y + 1, kind: ckHitAction, action: "new"})
+	ck.anchors["search"] = ckAnchor{x: sx, y: y, w: sw}
 	c.fill(sx, y, sw, 1, l.panel)
 	switch {
-	case st.selectErr != "":
-		c.text(sx+1, y, sx+sw, ckSeg{t: ckTrunc(printableTitle(st.selectErr), sw-2), fg: pal.Warning})
+	case sw <= 3:
+		c.text(sx+sw/2, y, sx+sw, ckSeg{t: "/", fg: pal.Fg, attrs: ckBold})
 	case st.selectEditing:
-		c.draw(sx+1, y, sw-1, m.selectLine(sw-1))
+		m.drawSearchInput(c, sx+1, y, sw-1, pal)
 	case st.Select != "" || st.agents.query != "":
 		q := strings.TrimSpace(st.Select + " " + st.agents.query)
 		c.text(sx+1, y, sx+sw, ckSeg{t: "/  ", fg: pal.FgMute}, ckSeg{t: ckTrunc(q, sw-5), fg: pal.Fg})
 	default:
 		words := "Search agents, sessions, machines"
-		switch {
-		case sw < 18:
-			words = "Search"
-		case sw < 36:
+		if sw < 36 {
 			words = "Search agents"
 		}
 		c.text(sx+1, y, sx+sw, ckSeg{t: "/  ", fg: pal.FgMute}, ckSeg{t: words, fg: pal.FgMute})
@@ -698,6 +706,14 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		ck.hits = append(ck.hits, ckHit{x0: mx, y0: top + y, x1: sx - 3, y1: top + y + 1, kind: ckHitAction, action: "scope"})
 		ck.anchors["scope"] = ckAnchor{x: mx, y: y, w: sx - 3 - mx}
 	}
+}
+
+func (m *OS) drawSearchInput(c *ckCanvas, x, y, w int, pal chromekit.Palette) {
+	if msg := m.Inbox.selectErr; msg != "" {
+		c.text(x, y, x+w, ckSeg{t: ckTrunc(printableTitle(msg), w-1), fg: pal.Warning})
+		return
+	}
+	c.draw(x, y, w, m.selectLine(w))
 }
 
 func (m *OS) drawFleet(c *ckCanvas, l ckLook, w, y0, y1, top int) {
@@ -1921,6 +1937,10 @@ func (m *OS) drawCockpitEmpty(c *ckCanvas, l ckLook, y0, y1, top int, lines []st
 
 func (m *OS) drawCockpitHints(c *ckCanvas, l ckLook, y int, now time.Time) {
 	pal := l.pal
+	if st := &m.Inbox; st.selectEditing && st.ck.anchors["search"].w <= 3 {
+		m.drawSearchInput(c, 2, y, c.w-4, pal)
+		return
+	}
 	hints := m.cockpitLayoutHints()
 	if m.CockpitTop() == CockpitBase {
 		if note := m.cockpitLayoutNote(); note.Label != "" {
