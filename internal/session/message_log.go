@@ -441,6 +441,12 @@ func (l *messageLog) state() (on, mail bool) {
 	return l.path != "", !l.noMail
 }
 
+func (l *messageLog) syncingPaused() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.noSync
+}
+
 func (l *messageLog) setMail(on bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

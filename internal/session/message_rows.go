@@ -111,8 +111,11 @@ func (s *savedMessages) apply(r *logRow) {
 		if mb := s.box(r.Session); mb.find(r.Msg.ID) == nil {
 			for _, gone := range mb.append(r.Msg) {
 				if rec, ok := deliveryRecordOf(gone); ok {
-					s.deliveries = appendDeliveryRecord(s.deliveries, rec)
+					s.deliveries = append(s.deliveries, rec)
 				}
+			}
+			if len(s.deliveries) > 2*deliveryHistory {
+				s.deliveries = mergeDeliveryRecords(s.deliveries)
 			}
 			s.bus.nextID = max(s.bus.nextID, r.Msg.ID)
 		}
@@ -155,8 +158,11 @@ func (s *savedMessages) apply(r *logRow) {
 		}
 	case rowDelivered:
 		for _, rec := range r.Deliveries {
-			s.deliveries = appendDeliveryRecord(s.deliveries, rec)
+			s.deliveries = append(s.deliveries, rec)
 			s.bus.nextID = max(s.bus.nextID, rec.Message)
+		}
+		if len(s.deliveries) > 2*deliveryHistory {
+			s.deliveries = mergeDeliveryRecords(s.deliveries)
 		}
 	case rowForget:
 		if mb := s.bus.boxes[r.Session]; mb != nil {
@@ -250,17 +256,16 @@ func appendDeliveryRecord(list []deliveryRecord, r deliveryRecord) []deliveryRec
 }
 
 func mailRows(mail *handoffMail, wakes []handoffWake, now time.Time) (rows []*logRow, oldest int64) {
-	var archived []deliveryRecord
-	for _, rec := range mail.Deliveries {
-		archived = appendDeliveryRecord(archived, rec)
-	}
+	archived := append([]deliveryRecord(nil), mail.Deliveries...)
+	addedOld := false
 	for _, box := range mail.Boxes {
 		for _, m := range box.Msgs {
 			if !waitsToBeRead(m) {
 				at := cmp.Or(m.ReadAt, m.SentAt)
 				if now.Sub(time.Unix(0, at)) > mailKeptRead {
 					if rec, ok := deliveryRecordOf(m); ok {
-						archived = appendDeliveryRecord(archived, rec)
+						archived = append(archived, rec)
+						addedOld = true
 					}
 					continue
 				}
@@ -274,6 +279,9 @@ func mailRows(mail *handoffMail, wakes []handoffWake, now time.Time) (rows []*lo
 			box.Msgs = nil
 			rows = append(rows, &logRow{Op: rowBox, Session: box.SID, Box: &box})
 		}
+	}
+	if addedOld {
+		archived = mergeDeliveryRecords(archived)
 	}
 	if len(archived) > 0 {
 		rows = append(rows, &logRow{Op: rowDelivered, Deliveries: archived})

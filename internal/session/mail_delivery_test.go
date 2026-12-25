@@ -87,7 +87,7 @@ func TestReceiptsRecoverWithoutRestart(t *testing.T) {
 func TestDeliveryUsesOneSyncAndCompatFileIsNotTruth(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	makeSessionWithWindow(t, d, "far")
-	if !d.log.savedBy(time.Now().Add(5 * time.Second)) {
+	if !d.waitSaves() {
 		t.Fatal("setup")
 	}
 	link := dialLink(t, sp)

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 
@@ -89,9 +90,15 @@ func (b *agentBus) recoverDeliveries() bool {
 	}
 	s.mu.Lock()
 	if err == nil {
-		for _, r := range records {
-			if _, ok := s.findLocked(r.deliveryKey); !ok {
-				s.records = appendDeliveryRecord(s.records, r)
+		if len(records) > 0 {
+			extra := make([]deliveryRecord, 0, len(records))
+			for _, r := range records {
+				if _, ok := s.findLocked(r.deliveryKey); !ok {
+					extra = append(extra, r)
+				}
+			}
+			if len(extra) > 0 {
+				s.records = mergeDeliveryRecords(append(s.records, extra...))
 			}
 		}
 		s.unreadable = false
@@ -157,29 +164,55 @@ func collectDeliveryRecords(msgs []*AgentMessage) []deliveryRecord {
 	return out
 }
 
-func (s *deliveryStore) clearIndex() {
-	s.mu.Lock()
-	s.records = nil
-	s.mu.Unlock()
+//go:noinline
+func mergeDeliveryRecords(records []deliveryRecord) []deliveryRecord {
+	if len(records) == 0 {
+		return nil
+	}
+	sort.Slice(records, func(i, j int) bool {
+		a, b := records[i], records[j]
+		if a.Message != b.Message {
+			return a.Message < b.Message
+		}
+		if a.Peer != b.Peer {
+			return a.Peer < b.Peer
+		}
+		return a.ID < b.ID
+	})
+	capN := min(len(records), deliveryHistory)
+	seen := make(map[deliveryKey]bool, capN)
+	keep := make([]deliveryRecord, 0, capN)
+	for i := len(records) - 1; i >= 0 && len(keep) < deliveryHistory; i-- {
+		r := records[i]
+		if seen[r.deliveryKey] {
+			continue
+		}
+		seen[r.deliveryKey] = true
+		keep = append(keep, r)
+	}
+	for i, j := 0, len(keep)-1; i < j; i, j = i+1, j-1 {
+		keep[i], keep[j] = keep[j], keep[i]
+	}
+	return keep
 }
 
 //go:noinline
 func (s *deliveryStore) rebuildFromBoxes(boxes map[string]*agentMailbox, archived []deliveryRecord, reset bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if reset {
-		s.records = nil
+	var merged []deliveryRecord
+	if !reset {
+		merged = append(merged, s.records...)
 	}
-	for _, r := range archived {
-		s.records = appendDeliveryRecord(s.records, r)
-	}
+	merged = append(merged, archived...)
 	for _, mb := range boxes {
 		for _, m := range mb.msgs {
 			if r, ok := deliveryRecordOf(m); ok {
-				s.records = appendDeliveryRecord(s.records, r)
+				merged = append(merged, r)
 			}
 		}
 	}
+	s.records = mergeDeliveryRecords(merged)
 }
 
 //go:noinline
@@ -189,21 +222,27 @@ func (s *deliveryStore) archivedNotIn(boxes map[string]*agentMailbox) []delivery
 	if len(s.records) == 0 {
 		return nil
 	}
-	var out []deliveryRecord
+	want := make(map[deliveryKey]bool, len(s.records))
 	for _, r := range s.records {
-		live := false
-		for _, mb := range boxes {
-			for _, m := range mb.msgs {
-				if m.DeliveryID == r.ID && m.OriginLink == r.Peer {
-					live = true
-					break
+		want[r.deliveryKey] = true
+	}
+	for _, mb := range boxes {
+		for _, m := range mb.msgs {
+			if m.DeliveryID == "" {
+				continue
+			}
+			key := deliveryKey{Peer: m.OriginLink, ID: m.DeliveryID}
+			if want[key] {
+				delete(want, key)
+				if len(want) == 0 {
+					return nil
 				}
 			}
-			if live {
-				break
-			}
 		}
-		if !live {
+	}
+	out := make([]deliveryRecord, 0, len(want))
+	for _, r := range s.records {
+		if want[r.deliveryKey] {
 			out = append(out, r)
 		}
 	}
@@ -270,6 +309,9 @@ func (d *Daemon) receiveDelivery(cs *connState, p sendAgentMessageParams) (any, 
 		}
 	}
 	if on, mail := d.log.state(); on && mail && !d.log.syncedBy(time.Now().Add(saveReplyWait)) {
+		if d.log.syncingPaused() && d.log.writtenBy(time.Now().Add(saveReplyWait)) {
+			s.writeCompat()
+		}
 		return nil, newVerbError(ErrVerbBusy, deliveryPending)
 	}
 	s.writeCompat()

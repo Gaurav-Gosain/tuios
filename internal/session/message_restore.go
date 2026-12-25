@@ -165,7 +165,6 @@ func (d *Daemon) dropInherited() {
 	if _, mail := d.log.state(); mail {
 		d.agents.mu.Lock()
 		clear(d.agents.boxes)
-		d.agents.deliveries.clearIndex()
 		d.agents.mu.Unlock()
 	}
 	d.holds.mu.Lock()
