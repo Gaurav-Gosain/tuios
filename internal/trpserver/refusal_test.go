@@ -3,6 +3,7 @@ package trpserver_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/trpserver"
 )
 
-func refusalRig(t *testing.T, options string, lim trpserver.Limits) func() (*trpclient.Client, error) {
+func refusalRig(t *testing.T, options string, lim trpserver.Limits) (dial func() (*trpclient.Client, error), counted <-chan struct{}) {
 	t.Helper()
 	d := startFakeDaemon(t)
 	d.silent.Store(true)
@@ -25,7 +26,16 @@ func refusalRig(t *testing.T, options string, lim trpserver.Limits) func() (*trp
 	if err := os.WriteFile(keys, []byte(keyLine(options, k)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	srv, err := trpserver.New(trpserver.Config{Listen: "127.0.0.1:0", AuthorizedKeys: keys, SocketPath: d.sock, Limits: lim})
+	started := make(chan struct{}, 1)
+	logf := func(format string, args ...any) {
+		if strings.HasPrefix(fmt.Sprintf(format, args...), "trp: new session from ") {
+			select {
+			case started <- struct{}{}:
+			default:
+			}
+		}
+	}
+	srv, err := trpserver.New(trpserver.Config{Listen: "127.0.0.1:0", AuthorizedKeys: keys, SocketPath: d.sock, Limits: lim, Logf: logf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +50,7 @@ func refusalRig(t *testing.T, options string, lim trpserver.Limits) func() (*trp
 			t.Cleanup(func() { _ = c.Close() })
 		}
 		return c, err
-	}
+	}, started
 }
 
 func attachReason(t *testing.T, c *trpclient.Client) error {
@@ -64,7 +74,8 @@ func wantReason(t *testing.T, what string, err error, want string) {
 // TestTheReasonOfTheServerReachesTheCaller: a key that opens host links only
 // gets that reason from an attach, a verb and an upload.
 func TestTheReasonOfTheServerReachesTheCaller(t *testing.T) {
-	c, err := refusalRig(t, `command="tuios stdio-proxy --as laptop",restrict`, trpserver.Limits{})()
+	dial, _ := refusalRig(t, `command="tuios stdio-proxy --as laptop",restrict`, trpserver.Limits{})
+	c, err := dial()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,11 +94,19 @@ func TestTheReasonOfTheServerReachesTheCaller(t *testing.T) {
 
 // TestASessionOverTheLimitEnds: the server closes a session over the limit of
 // the key. The client gives that reason, and does not connect again and again.
+//
+// A dial returns before the server counts its session, so a second session can
+// take the place of the first. The test waits until the first one is counted.
 func TestASessionOverTheLimitEnds(t *testing.T) {
-	dial := refusalRig(t, "", trpserver.Limits{MaxSessions: 1})
+	dial, counted := refusalRig(t, "", trpserver.Limits{MaxSessions: 1})
 	first, err := dial()
 	if err != nil {
 		t.Fatal(err)
+	}
+	select {
+	case <-counted:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the server never started the first session")
 	}
 	for range 10 {
 		c, err := dial()
