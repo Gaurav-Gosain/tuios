@@ -6453,7 +6453,7 @@ prompt whose rule does not say stays the person's.
 
 The lead hears of each prompt of its agents at once, in one message. For a
 prompt that it may answer, the message has the text, the choices and the exact
-command. The Inbox shows the item as "With the parent agent" for 10 minutes, and
+command. The Inbox shows the item as "With the parent agent" for 5 minutes, and
 does not count it or alert on it. The time is 60 seconds when the lead works.
 When the lead cannot hear, the item is yours at once. That is so when it has
 ended, waits on a prompt of its own, or gets no typed mail. After that time the

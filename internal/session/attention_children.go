@@ -7,7 +7,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
-const childQuestionHold = 10 * time.Minute
+const childQuestionHold = 5 * time.Minute
 
 const leadBusyHold = 60 * time.Second
 
