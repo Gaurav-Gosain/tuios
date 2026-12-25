@@ -29,7 +29,8 @@
 // A test missing from durations.txt is estimated at the mean of the known
 // tests. The tests on one line of together.txt always land in one lane, in
 // the order the lane runs them, so they never run at the same time as each
-// other. Every lane computes the same plan from the same list and files, so
+// other. The tests of builds.txt all run on the first shard, in any of its
+// lanes, so the tuios builds they share are made once. Every lane computes the same plan from the same list and files, so
 // the lanes together run each test exactly once.
 package main
 
@@ -52,6 +53,7 @@ import (
 func main() {
 	durations := flag.String("durations", "shardplan/durations.txt", "file of measured test durations")
 	togetherFile := flag.String("together", "shardplan/together.txt", "file of test groups that share a lane")
+	buildsFile := flag.String("builds", "shardplan/builds.txt", "file of tests that share one runner, because they share the tuios builds they make")
 	aloneFile := flag.String("alone", "shardplan/alone.txt", "file of tests that run with no other test beside them")
 	shards := flag.Int("shards", 0, "number of shards")
 	isolated := flag.Int("isolated", 1, "number of extra runners for tests that run alone")
@@ -88,6 +90,10 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
+	builds, err := readAlone(*buildsFile)
+	if err != nil {
+		fail(err)
+	}
 	names, err := readNames(os.Stdin)
 	if err != nil {
 		fail(err)
@@ -97,9 +103,9 @@ func main() {
 	}
 	used := *shards
 	if *fill > 0 && *shard > 0 {
-		used = shardsNeeded(names, known, groups, alone, *fill, *shards, *lanes)
+		used = shardsNeeded(names, known, groups, builds, alone, *fill, *shards, *lanes)
 	}
-	plan := pack(names, known, groups, alone, used, *lanes, *isolated)
+	plan := pack(names, known, groups, builds, alone, used, *lanes, *isolated)
 
 	if *shard > 0 {
 		if *shard > *shards {
@@ -165,8 +171,8 @@ func main() {
 	}
 }
 
-func shardsNeeded(names []string, known map[string]float64, groups [][]string, alone map[string]bool, fill time.Duration, shards, lanes int) int {
-	s := pack(names, known, groups, alone, 1, 1, 1)[0]
+func shardsNeeded(names []string, known map[string]float64, groups [][]string, builds, alone map[string]bool, fill time.Duration, shards, lanes int) int {
+	s := pack(names, known, groups, builds, alone, 1, 1, 1)[0]
 	total := s.lanes[0].load / float64(lanes)
 	n := int(math.Ceil(total / fill.Seconds()))
 	return max(1, min(n, shards))
@@ -190,7 +196,7 @@ func (s shardLoad) load() float64 {
 	return longest + s.alone.load
 }
 
-func pack(names []string, known map[string]float64, groups [][]string, alone map[string]bool, shards, lanes, isolated int) []shardLoad {
+func pack(names []string, known map[string]float64, groups [][]string, builds, alone map[string]bool, shards, lanes, isolated int) []shardLoad {
 	fallback := 1.0
 	if len(known) > 0 {
 		sum := 0.0
@@ -207,9 +213,16 @@ func pack(names []string, known map[string]float64, groups [][]string, alone map
 	}
 
 	type unit struct {
-		names []string
-		load  float64
-		alone bool
+		names  []string
+		load   float64
+		builds int
+		alone  bool
+	}
+	building := func(name string) int {
+		if builds[name] {
+			return 1
+		}
+		return 0
 	}
 	selected := map[string]bool{}
 	for _, name := range names {
@@ -225,6 +238,7 @@ func pack(names []string, known map[string]float64, groups [][]string, alone map
 				u.names = append(u.names, name)
 				u.load += estimate(name)
 				u.alone = u.alone || alone[name]
+				u.builds = max(u.builds, building(name))
 			}
 		}
 		if len(u.names) > 0 {
@@ -233,11 +247,11 @@ func pack(names []string, known map[string]float64, groups [][]string, alone map
 	}
 	for _, name := range names {
 		if !grouped[name] {
-			units = append(units, unit{names: []string{name}, load: estimate(name), alone: alone[name]})
+			units = append(units, unit{names: []string{name}, load: estimate(name), builds: building(name), alone: alone[name]})
 		}
 	}
 	slices.SortFunc(units, func(a, b unit) int {
-		return cmp.Or(cmp.Compare(b.load, a.load), cmp.Compare(a.names[0], b.names[0]))
+		return cmp.Or(cmp.Compare(b.builds, a.builds), cmp.Compare(b.load, a.load), cmp.Compare(a.names[0], b.names[0]))
 	})
 
 	plan := make([]shardLoad, shards+isolated)
@@ -256,8 +270,11 @@ func pack(names []string, known map[string]float64, groups [][]string, alone map
 			apart.load += u.load
 			continue
 		}
-		fs, fl := 0, 0
-		for i := range shards {
+		fs, fl, among := 0, 0, shards
+		if u.builds > 0 {
+			among = 1
+		}
+		for i := range among {
 			for j := range plan[i].lanes {
 				if plan[i].lanes[j].load < plan[fs].lanes[fl].load {
 					fs, fl = i, j

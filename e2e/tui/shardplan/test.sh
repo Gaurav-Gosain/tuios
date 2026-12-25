@@ -27,6 +27,13 @@ diff <(sort names) <(sort list-*)
 grep -qx TestLong list-4-0
 grep -qx TestShort list-5-0
 diff <(sort list-1-1 list-1-2) <(printf '%s\n' TestOne TestTwo)
+# The tests of builds.txt share the first shard, whatever its load.
+printf '%s\n' TestLong TestShort TestOne >shardplan/builds.txt
+printf '%s\n' TestLong TestOne TestShort TestTwo >all
+"$plan" -alone none -shards 2 -lanes 2 -shard 1 -lane 1 <all >b1
+"$plan" -alone none -shards 2 -lanes 2 -shard 1 -lane 2 <all >b2
+diff <(sort b1 b2) <(printf '%s\n' TestLong TestOne TestShort)
+rm shardplan/builds.txt
 
 # The mean is 102 seconds. An unknown test at 132 seconds is on the
 # boundary. Ignore it, known names, subtests and removed tests.
