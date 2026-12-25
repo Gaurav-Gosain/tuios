@@ -9,6 +9,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 // TestKeyboardOnlyWhenAsked: a screen opens without the keyboard. The new agent
@@ -207,6 +208,33 @@ func TestAPhoneOnItsSideShowsTheTerminal(t *testing.T) {
 	r.pass(time.Second)
 	if f := r.b.Pane("w2").Term().Frame(); !r.typing() || f.Rows < 4 || f.Cols < 70 {
 		t.Fatalf("typing %v in %d columns and %d rows: %q", r.typing(), f.Cols, f.Rows, r.Texts())
+	}
+}
+
+// TestHalfFoldedDevice: on a device that stands like a laptop the terminal ends
+// at the fold, and the keys and the actions are under it. The keyboard comes
+// into the lower part and does not change the terminal.
+func TestHalfFoldedDevice(t *testing.T) {
+	const fold = 421
+	d := device{name: "fold", w: 701, h: 841, top: 24, bottom: 20}
+	r := openPane(t, d, "w2", func(b *phonetest.Backend) {
+		b.Screen = "$ "
+		b.Fold = phone.Fold{Posture: appui.Tabletop, Hinge: appui.Rect{Y: fold, W: d.w}, Separating: true}
+	})
+	r.a.Set(func(s *phone.Settings) { s.KeyBar, s.FitPanes = phone.KeyBarAuto, true })
+	r.pass(time.Second)
+	end := func() float32 { b := r.box(rightPane); return b.Y + b.H }
+	rows := r.b.Pane("w2").Term().Frame().Rows
+	if y := end(); y > fold || y < fold-40 || r.box("Esc").Y < fold || r.box("Split right").Y < fold {
+		t.Fatalf("the terminal ends at %v, Esc is at %v, the actions at %v", y, r.box("Esc"), r.box("Split right"))
+	}
+	r.press(rightPane)
+	r.keyboard(true)
+	if y := end(); !r.typing() || y > fold || y < fold-40 || r.b.Pane("w2").Term().Frame().Rows != rows {
+		t.Fatalf("typing %v, the terminal ends at %v with %d rows, before %d", r.typing(), y, r.b.Pane("w2").Term().Frame().Rows, rows)
+	}
+	if _, ok := r.AccessNamed("Split right"); ok {
+		t.Fatal("the actions cover the terminal while the person types")
 	}
 }
 

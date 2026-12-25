@@ -263,10 +263,11 @@ func (a *App) stagePage(st *stage, root bool) {
 			})
 			column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() {
 				body := ui.Box().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Margin(func() s.Edges {
+					fold := a.underFold(p.slide)
 					if a.lay.Get().Panes == 1 || a.tightTyping() {
-						return s.Edges{}
+						return s.Edges{Bottom: fold}
 					}
-					return s.Edges{Left: appui.StageGap, Right: appui.StageGap, Bottom: appui.StageGap}
+					return s.Edges{Left: appui.StageGap, Right: appui.StageGap, Bottom: appui.StageGap + fold}
 				}))
 				p.body = body
 				body.Children(p.stage)

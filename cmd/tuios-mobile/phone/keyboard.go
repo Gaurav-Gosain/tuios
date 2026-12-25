@@ -5,6 +5,8 @@ import (
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 const (
@@ -48,6 +50,7 @@ type slide struct {
 	on   *ui.Signal[bool]
 	tall *ui.Animated
 	size ui.Reader[ui.Size]
+	page ui.Element
 }
 
 func newSlide() *slide {
@@ -61,6 +64,21 @@ func (l *slide) height(part float32) float32 {
 		return part
 	}
 	return max(0, l.tall.Get()-l.size.Peek().Height+part)
+}
+
+// halfFolded says that the device stands like a laptop, with the fold across.
+func (a *App) halfFolded() bool {
+	a.on()
+	return a.snap.Fold.Posture == appui.Tabletop && !a.lay.Get().First.Empty()
+}
+
+// underFold is the room to leave free under the panes, so that they end at the
+// fold. The keys and the actions are on the part that lies on the table.
+func (a *App) underFold(l *slide) float32 {
+	if !a.halfFolded() {
+		return 0
+	}
+	return max(0, l.page.LayoutBounds().Y+l.size.Get().Height-a.term.bar.room.Get().keys-a.lay.Get().First.H)
 }
 
 func (l *slide) draw(page func()) {
@@ -104,7 +122,7 @@ func (l *slide) draw(page func()) {
 			}
 			return s.Percent(100)
 		}))
-		l.size = el.Size()
+		l.page, l.size = el, el.Size()
 		el.Children(page)
 	})
 }

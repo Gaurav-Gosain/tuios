@@ -95,7 +95,7 @@ func (a *App) keyBarShown() bool {
 	if pick := a.term.bar.pick.Get(); pick != barByNeed {
 		return pick == barShown
 	}
-	return a.Settings().KeyBar == KeyBarAlways || a.lay.Get().KeyBar && (!a.wide() || a.keyboardUp())
+	return a.Settings().KeyBar == KeyBarAlways || a.lay.Get().KeyBar && (!a.wide() || a.keyboardUp() || a.halfFolded())
 }
 
 func (a *App) barFor(r Route) bool { return a.keyBarShown() && !a.viewOnly(r.Machine) }
@@ -126,6 +126,14 @@ func (a *App) paneKeys(of func() (Route, bool)) {
 		}
 	})
 	ui.Show(func() bool { return at.Get().on }, func() { a.keyBar(at) })
+	ui.Watch(func() bool { return at.Get().on && a.halfFolded() && !a.keyboardUp() }, func(now, was bool) {
+		switch {
+		case now:
+			a.term.bar.tray.Set(trayActions)
+		case was:
+			a.shutTray()
+		}
+	})
 }
 
 func (a *App) keyBar(at *ui.Memo[barAt]) {
