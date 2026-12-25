@@ -14,6 +14,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/composer"
+	"github.com/Gaurav-Gosain/tuios/internal/imagekind"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -212,5 +214,15 @@ func TestPicturePasteRequiresLocalInput(t *testing.T) {
 	m.ProcessingRemoteKeys = true
 	if m.DropPaste(path) != nil {
 		t.Fatal("probed a path from send-keys")
+	}
+}
+
+func TestTheComposerAndTheDaemonKnowTheSamePictures(t *testing.T) {
+	pad := strings.Repeat("\x00", 40)
+	for _, head := range []string{"\x89PNG\r\n\x1a\n", "\xff\xd8\xff", "GIF87a", "GIF89a", "RIFF0000WEBP", "BM", "II*\x00", "MM\x00*", "0000ftypheic", "0000ftypheix", "0000ftyphevc", "0000ftyphevx", "0000ftypmp42", "text", ""} {
+		data := []byte(head + pad)
+		if a, b := composer.SniffImage(data), imagekind.Sniff(data); a != b {
+			t.Errorf("%q: the composer says %q, the daemon says %q", head, a, b)
+		}
 	}
 }
