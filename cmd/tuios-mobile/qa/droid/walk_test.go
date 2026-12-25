@@ -373,10 +373,14 @@ func (w *walk) tabs() {
 }
 
 func (w *walk) pane() {
+	before := w.memory("before the first pane")
 	w.m.open("alpha")
 	w.m.open("beta")
 	w.shop("alpha")
 	w.page("pane", false)
+	if after := w.memory("with the first panes"); before > 0 && after-before > paneMemory {
+		w.t.Errorf("the first panes cost %d MB, more than %d", after-before, paneMemory)
+	}
 	x, y := w.terminal("alpha").At.center()
 	w.TapAt(x, y)
 	time.Sleep(1500 * time.Millisecond)
@@ -686,16 +690,24 @@ func (w *walk) settle() {
 	}
 }
 
-// memory notes what the app holds.
-func (w *walk) memory(when string) {
+// paneMemory is the most that the first panes may cost, in MB. They cost 77 when
+// each kept a picture of its round corners, and 5 without.
+const paneMemory = 35
+
+// memory notes and returns what the app holds, in MB.
+func (w *walk) memory(when string) int {
 	out := w.shell("dumpsys", "meminfo", pkg)
 	name := "memory-" + strings.Join(strings.FieldsFunc(when, func(r rune) bool { return r == ' ' || r == ',' }), "-") + ".txt"
 	if err := os.WriteFile(filepath.Join(w.shots, name), []byte(out), 0o644); err != nil {
 		w.t.Log(err)
 	}
-	if found := regexp.MustCompile(`TOTAL PSS:\s+(\d+)`).FindStringSubmatch(out); found != nil {
-		w.note("Memory %s: %d MB (%s)", when, megabytes(found[1]), strings.Join(memoryParts(out), ", "))
+	found := regexp.MustCompile(`TOTAL PSS:\s+(\d+)`).FindStringSubmatch(out)
+	if found == nil {
+		return 0
 	}
+	total := megabytes(found[1])
+	w.note("Memory %s: %d MB (%s)", when, total, strings.Join(memoryParts(out), ", "))
+	return total
 }
 
 func megabytes(kb string) int {
