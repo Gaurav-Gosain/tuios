@@ -14,7 +14,7 @@ import (
 )
 
 func (e *Emulator) handleOsc(cmd int, data []byte) {
-	if e.handlers.handleOsc(cmd, data) {
+	if e.handlers.handleOsc(cmd, data) || e.handleDefaultOsc(cmd, data) {
 		return
 	}
 	if e.cb.PrivateOSC != nil && privateOSCNumber(cmd, data) {

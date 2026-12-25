@@ -10,8 +10,9 @@ import (
 
 const modifyOtherKeysResource = 4
 
-func (e *Emulator) registerModifyOtherKeysHandlers() {
-	e.RegisterCsiHandler(ansi.Command('>', 0, 'm'), func(params ansi.Params) bool {
+func (e *Emulator) handleModifyOtherKeysCsi(cmd ansi.Cmd, params ansi.Params) bool {
+	switch int(cmd) {
+	case ansi.Command('>', 0, 'm'):
 		if len(params) == 0 {
 			e.modifyOtherKeys.Store(0)
 			return true
@@ -25,23 +26,20 @@ func (e *Emulator) registerModifyOtherKeysHandlers() {
 		}
 		e.modifyOtherKeys.Store(int32(level))
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('>', 0, 'n'), func(params ansi.Params) bool {
+	case ansi.Command('>', 0, 'n'):
 		if res, _, _ := params.Param(0, -1); res != modifyOtherKeysResource {
 			return false
 		}
 		e.modifyOtherKeys.Store(0)
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('?', 0, 'm'), func(params ansi.Params) bool {
+	case ansi.Command('?', 0, 'm'):
 		if res, _, _ := params.Param(0, -1); res != modifyOtherKeysResource {
 			return false
 		}
 		_, _ = io.WriteString(e.pipe, fmt.Sprintf("\x1b[>4;%dm", e.modifyOtherKeys.Load()))
 		return true
-	})
+	}
+	return false
 }
 
 // ModifyOtherKeys returns the modifyOtherKeys level the guest set with

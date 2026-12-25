@@ -199,7 +199,7 @@ func (e *Emulator) handleCsi(cmd ansi.Cmd, params ansi.Params) {
 		}
 	}
 
-	if !e.handlers.handleCsi(cmd, params) {
+	if !e.handlers.handleCsi(cmd, params) && !e.handleDefaultCsi(cmd, params) {
 		e.logf("unhandled sequence: CSI %q", paramsString(cmd, params))
 	}
 }

@@ -4,14 +4,14 @@ import "github.com/charmbracelet/x/ansi"
 
 func (e *Emulator) handleDcs(cmd ansi.Cmd, params ansi.Params, data []byte) {
 	e.flushGrapheme()
-	if !e.handlers.handleDcs(cmd, params, data) {
+	if !e.handlers.handleDcs(cmd, params, data) && !e.handleDefaultDcs(cmd, params, data) {
 		e.logf("unhandled sequence: DCS %q %q", paramsString(cmd, params), data)
 	}
 }
 
 func (e *Emulator) handleApc(data []byte) {
 	e.flushGrapheme()
-	if !e.handlers.handleApc(data) {
+	if !e.handlers.handleApc(data) && !e.handleDefaultApc(data) {
 		e.logf("unhandled sequence: APC %q", data)
 	}
 }

@@ -168,27 +168,14 @@ func NewEmulator(w, h int) *Emulator {
 	t.defaultTabs = true
 	t.cursorStyle, t.cursorSteady = defaultCursorStyle, defaultCursorSteady
 
-	t.dcsHandlers = make(map[int][]DcsHandler)
-	t.csiHandlers = make(map[int][]CsiHandler)
-	t.oscHandlers = make(map[int][]OscHandler)
-	t.escHandler = make(map[int][]EscHandler)
-
-	t.registerDefaultHandlers()
-
 	t.defaultFg = color.White
 	t.defaultBg = color.Black
 	t.defaultCur = color.White
 
 	t.kittyMain = NewKittyState()
 	t.kittyAlt = NewKittyState()
-	t.registerKittyGraphicsHandler()
-
-	t.registerSixelGraphicsHandler()
 
 	t.kittyKbd = newKittyKeyboardState()
-	t.registerKittyKeyboardHandlers()
-	t.registerModifyOtherKeysHandlers()
-	t.csiCustom = 0
 
 	t.semanticMarkers = NewSemanticMarkerList(10000)
 	t.scrs[0].lineShift = func(y, n int, area uv.Rectangle) {
@@ -1757,40 +1744,38 @@ func (e *Emulator) WriteResponse(data []byte) {
 	_, _ = e.pipe.Write(data)
 }
 
-func (e *Emulator) registerKittyGraphicsHandler() {
-	e.RegisterApcHandler(func(data []byte) bool {
-		if len(data) < 1 || data[0] != 'G' {
-			return false
-		}
+func (e *Emulator) handleKittyApc(data []byte) bool {
+	if len(data) < 1 || data[0] != 'G' {
+		return false
+	}
 
-		cmd, rawData, err := parseKittyAPC(data, e.kittyHeaderOnly)
-		if err != nil || cmd == nil {
-			return false
-		}
+	cmd, rawData, err := parseKittyAPC(data, e.kittyHeaderOnly)
+	if err != nil || cmd == nil {
+		return false
+	}
 
-		if cmd.PayloadErr != nil {
-			if resp := KittyPayloadErrorResponse(cmd); resp != nil {
-				_, _ = e.pipe.Write(resp)
-			}
-			if cmd.Action == KittyActionQuery {
-				return true
-			}
+	if cmd.PayloadErr != nil {
+		if resp := KittyPayloadErrorResponse(cmd); resp != nil {
+			_, _ = e.pipe.Write(resp)
 		}
-
-		if !e.kittyImages.Handle(cmd, func(b []byte) { _, _ = e.pipe.Write(b) }) {
-			return true
-		}
-
-		if e.kittyPassthroughFunc != nil {
-			e.kittyPassthroughFunc(cmd, rawData)
-			return true
-		}
-
 		if cmd.Action == KittyActionQuery {
-			_, _ = e.pipe.Write(BuildKittyResponse(true, cmd.ImageID, ""))
+			return true
 		}
+	}
+
+	if !e.kittyImages.Handle(cmd, func(b []byte) { _, _ = e.pipe.Write(b) }) {
 		return true
-	})
+	}
+
+	if e.kittyPassthroughFunc != nil {
+		e.kittyPassthroughFunc(cmd, rawData)
+		return true
+	}
+
+	if cmd.Action == KittyActionQuery {
+		_, _ = e.pipe.Write(BuildKittyResponse(true, cmd.ImageID, ""))
+	}
+	return true
 }
 
 func (e *Emulator) logf(format string, v ...any) {
@@ -1870,48 +1855,46 @@ func (e *Emulator) KittyAltState() *KittyState {
 	return e.kittyAlt
 }
 
-func (e *Emulator) registerSixelGraphicsHandler() {
-	e.RegisterDcsHandler(int('q'), func(params ansi.Params, data []byte) bool {
-		var fullData []byte
+func (e *Emulator) handleSixelDcs(params ansi.Params, data []byte) bool {
+	var fullData []byte
 
-		for i, p := range params {
-			if i > 0 {
-				fullData = append(fullData, ';')
+	for i, p := range params {
+		if i > 0 {
+			fullData = append(fullData, ';')
+		}
+		val := p.Param(0)
+		if val == 0 {
+			fullData = append(fullData, '0')
+		} else {
+			digits := make([]byte, 0, 10)
+			for val > 0 {
+				digits = append(digits, byte('0'+val%10))
+				val /= 10
 			}
-			val := p.Param(0)
-			if val == 0 {
-				fullData = append(fullData, '0')
-			} else {
-				digits := make([]byte, 0, 10)
-				for val > 0 {
-					digits = append(digits, byte('0'+val%10))
-					val /= 10
-				}
-				for _, digit := range slices.Backward(digits) {
-					fullData = append(fullData, digit)
-				}
+			for _, digit := range slices.Backward(digits) {
+				fullData = append(fullData, digit)
 			}
 		}
+	}
 
-		fullData = append(fullData, 'q')
-		fullData = append(fullData, data...)
+	fullData = append(fullData, 'q')
+	fullData = append(fullData, data...)
 
-		cmd := ParseSixelCommand(fullData)
-		if cmd == nil {
-			return false
-		}
+	cmd := ParseSixelCommand(fullData)
+	if cmd == nil {
+		return false
+	}
 
-		cellWidth, cellHeight := e.CellSize()
-		cmd.CellWidth, cmd.CellHeight = cellWidth, cellHeight
-		rows, cols := SixelCells(cmd, cellWidth, cellHeight)
-		cursorX, cursorY := e.scr.CursorPosition()
-		var id uint32
-		if e.sixelPassthroughFunc != nil {
-			id = e.sixelPassthroughFunc(cmd, cursorX, cursorY)
-		}
-		e.placeSixel(rows, cols, id)
-		return true
-	})
+	cellWidth, cellHeight := e.CellSize()
+	cmd.CellWidth, cmd.CellHeight = cellWidth, cellHeight
+	rows, cols := SixelCells(cmd, cellWidth, cellHeight)
+	cursorX, cursorY := e.scr.CursorPosition()
+	var id uint32
+	if e.sixelPassthroughFunc != nil {
+		id = e.sixelPassthroughFunc(cmd, cursorX, cursorY)
+	}
+	e.placeSixel(rows, cols, id)
+	return true
 }
 
 func (e *Emulator) placeSixel(rows, cols int, id uint32) {

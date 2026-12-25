@@ -10,7 +10,7 @@ import (
 
 func (e *Emulator) handleEsc(cmd ansi.Cmd) {
 	e.flushGrapheme()
-	if !e.handlers.handleEsc(int(cmd)) {
+	if !e.handlers.handleEsc(int(cmd)) && !e.handleDefaultEsc(int(cmd)) {
 		var str string
 		if inter := cmd.Intermediate(); inter != 0 {
 			str += string(inter) + " "

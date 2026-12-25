@@ -46,6 +46,9 @@ type handlers struct {
 
 //go:noinline
 func (h *handlers) RegisterDcsHandler(cmd int, handler DcsHandler) {
+	if h.dcsHandlers == nil {
+		h.dcsHandlers = make(map[int][]DcsHandler)
+	}
 	h.dcsHandlers[cmd] = append(h.dcsHandlers[cmd], handler)
 }
 
@@ -54,11 +57,17 @@ func (h *handlers) RegisterCsiHandler(cmd int, handler CsiHandler) {
 	if cmd >= 0x40 && cmd <= 0x7e {
 		h.csiCustom |= 1 << (cmd - 0x40)
 	}
+	if h.csiHandlers == nil {
+		h.csiHandlers = make(map[int][]CsiHandler)
+	}
 	h.csiHandlers[cmd] = append(h.csiHandlers[cmd], handler)
 }
 
 //go:noinline
 func (h *handlers) RegisterOscHandler(cmd int, handler OscHandler) {
+	if h.oscHandlers == nil {
+		h.oscHandlers = make(map[int][]OscHandler)
+	}
 	h.oscHandlers[cmd] = append(h.oscHandlers[cmd], handler)
 }
 
@@ -76,6 +85,9 @@ func (h *handlers) RegisterPmHandler(handler PmHandler) {
 
 //go:noinline
 func (h *handlers) RegisterEscHandler(cmd int, handler EscHandler) {
+	if h.escHandler == nil {
+		h.escHandler = make(map[int][]EscHandler)
+	}
 	h.escHandler[cmd] = append(h.escHandler[cmd], handler)
 }
 
@@ -126,6 +138,9 @@ func (e *Emulator) handleCc(r byte) bool {
 }
 
 func (h *handlers) handleDcs(cmd ansi.Cmd, params ansi.Params, data []byte) bool {
+	if h.dcsHandlers == nil {
+		return false
+	}
 	if handlers, ok := h.dcsHandlers[int(cmd)]; ok {
 		for _, handler := range slices.Backward(handlers) {
 			if handler(params, data) {
@@ -137,6 +152,9 @@ func (h *handlers) handleDcs(cmd ansi.Cmd, params ansi.Params, data []byte) bool
 }
 
 func (h *handlers) handleCsi(cmd ansi.Cmd, params ansi.Params) bool {
+	if h.csiHandlers == nil {
+		return false
+	}
 	if handlers, ok := h.csiHandlers[int(cmd)]; ok {
 		for _, handler := range slices.Backward(handlers) {
 			if handler(params) {
@@ -148,6 +166,9 @@ func (h *handlers) handleCsi(cmd ansi.Cmd, params ansi.Params) bool {
 }
 
 func (h *handlers) handleOsc(cmd int, data []byte) bool {
+	if h.oscHandlers == nil {
+		return false
+	}
 	if handlers, ok := h.oscHandlers[cmd]; ok {
 		for _, handler := range slices.Backward(handlers) {
 			if handler(data) {
@@ -186,6 +207,9 @@ func (h *handlers) handlePm(data []byte) bool {
 }
 
 func (h *handlers) handleEsc(cmd int) bool {
+	if h.escHandler == nil {
+		return false
+	}
 	if handlers, ok := h.escHandler[cmd]; ok {
 		for _, handler := range slices.Backward(handlers) {
 			if handler() {
@@ -196,217 +220,149 @@ func (h *handlers) handleEsc(cmd int) bool {
 	return false
 }
 
-func (e *Emulator) registerDefaultHandlers() {
-	e.registerDefaultCsiHandlers()
-	e.registerDefaultEscHandlers()
-	e.registerDefaultOscHandlers()
-	e.registerReportHandlers()
+var defaultOSCCmds = [...]int{
+	0, 1, 2, 4, 7, 8, 9, 10, 11, 12,
+	52, 66, 99, 104, 110, 111, 112, 133, 777, progstatus.Command,
 }
 
-func (e *Emulator) registerDefaultOscHandlers() {
-	for _, cmd := range []int{
-		0,
-		1,
-		2,
-	} {
-		e.RegisterOscHandler(cmd, func(data []byte) bool {
-			e.handleTitle(cmd, data)
-			return true
-		})
-	}
-
-	e.RegisterOscHandler(7, func(data []byte) bool {
+func (e *Emulator) handleDefaultOsc(cmd int, data []byte) bool {
+	switch cmd {
+	case 0, 1, 2:
+		e.handleTitle(cmd, data)
+		return true
+	case 7:
 		e.handleWorkingDirectory(7, data)
 		return true
-	})
-
-	e.RegisterOscHandler(8, func(data []byte) bool {
+	case 8:
 		e.handleHyperlink(8, data)
 		return true
-	})
-
-	for _, cmd := range []int{
-		10,
-		11,
-		12,
-		110,
-		111,
-		112,
-	} {
-		e.RegisterOscHandler(cmd, func(data []byte) bool {
-			e.handleDefaultColor(cmd, data)
-			return true
-		})
-	}
-
-	e.RegisterOscHandler(4, func(data []byte) bool {
+	case 10, 11, 12, 110, 111, 112:
+		e.handleDefaultColor(cmd, data)
+		return true
+	case 4:
 		e.handlePaletteColor(data)
 		return true
-	})
-
-	e.RegisterOscHandler(104, func(data []byte) bool {
+	case 104:
 		e.handleResetPaletteColor(data)
 		return true
-	})
-
-	e.RegisterOscHandler(52, func(data []byte) bool {
+	case 52:
 		e.handleClipboard(data)
 		return true
-	})
-
-	e.RegisterOscHandler(66, func(data []byte) bool {
+	case 66:
 		e.handleTextSizing(data)
 		return true
-	})
-
-	e.RegisterOscHandler(133, func(data []byte) bool {
+	case 133:
 		e.handleSemanticZone(data)
 		return true
-	})
-
-	e.RegisterOscHandler(9, func(data []byte) bool {
+	case 9:
 		return e.handleNotify9(data)
-	})
-
-	e.RegisterOscHandler(777, func(data []byte) bool {
+	case 777:
 		return e.handleNotify777(data)
-	})
-
-	e.RegisterOscHandler(progstatus.Command, func(data []byte) bool {
+	case progstatus.Command:
 		e.handleProgramStatus(data)
 		return true
-	})
-
-	e.RegisterOscHandler(99, func(data []byte) bool {
+	case 99:
 		return e.handleNotify99(data)
-	})
+	}
+	return false
 }
 
-func (e *Emulator) registerDefaultEscHandlers() {
-	e.RegisterEscHandler('=', func() bool {
+func (e *Emulator) handleDefaultEsc(cmd int) bool {
+	switch cmd {
+	case '=':
 		e.setMode(ansi.ModeNumericKeypad, ansi.ModeSet)
 		return true
-	})
-
-	e.RegisterEscHandler('>', func() bool {
+	case '>':
 		e.setMode(ansi.ModeNumericKeypad, ansi.ModeReset)
 		return true
-	})
-
-	e.RegisterEscHandler('7', func() bool {
+	case '7':
 		e.saveCursor()
 		return true
-	})
-
-	e.RegisterEscHandler('8', func() bool {
+	case '8':
 		e.restoreCursor()
 		return true
-	})
-
-	for _, cmd := range []int{
-		ansi.Command(0, '(', 'A'),
-		ansi.Command(0, ')', 'A'),
-		ansi.Command(0, '*', 'A'),
-		ansi.Command(0, '+', 'A'),
-		ansi.Command(0, '(', 'B'),
-		ansi.Command(0, ')', 'B'),
-		ansi.Command(0, '*', 'B'),
-		ansi.Command(0, '+', 'B'),
-		ansi.Command(0, '(', '0'),
-		ansi.Command(0, ')', '0'),
-		ansi.Command(0, '*', '0'),
-		ansi.Command(0, '+', '0'),
-	} {
-		e.RegisterEscHandler(cmd, func() bool {
-			c := ansi.Cmd(cmd)
-			set := c.Intermediate() - '('
-			switch c.Final() {
-			case 'A':
-				e.charsets[set] = charsetUK
-			case 'B':
-				e.charsets[set] = nil
-			case '0':
-				e.charsets[set] = charsetSpecialDrawing
-			default:
-				return false
-			}
-			e.charsetIDs[set] = byte(c.Final())
-			return true
-		})
-	}
-
-	e.RegisterEscHandler('D', func() bool {
+	case ansi.Command(0, '(', 'A'), ansi.Command(0, ')', 'A'), ansi.Command(0, '*', 'A'), ansi.Command(0, '+', 'A'),
+		ansi.Command(0, '(', 'B'), ansi.Command(0, ')', 'B'), ansi.Command(0, '*', 'B'), ansi.Command(0, '+', 'B'),
+		ansi.Command(0, '(', '0'), ansi.Command(0, ')', '0'), ansi.Command(0, '*', '0'), ansi.Command(0, '+', '0'):
+		c := ansi.Cmd(cmd)
+		set := c.Intermediate() - '('
+		switch c.Final() {
+		case 'A':
+			e.charsets[set] = charsetUK
+		case 'B':
+			e.charsets[set] = nil
+		case '0':
+			e.charsets[set] = charsetSpecialDrawing
+		default:
+			return false
+		}
+		e.charsetIDs[set] = byte(c.Final())
+		return true
+	case 'D':
 		e.index()
 		return true
-	})
-
-	e.RegisterEscHandler('E', func() bool {
+	case 'E':
 		e.index()
 		e.carriageReturn()
 		return true
-	})
-
-	e.RegisterEscHandler('H', func() bool {
+	case 'H':
 		e.horizontalTabSet()
 		return true
-	})
-
-	e.RegisterEscHandler('M', func() bool {
+	case 'M':
 		e.reverseIndex()
 		return true
-	})
-
-	e.RegisterEscHandler(ansi.Command(0, '#', '8'), func() bool {
+	case ansi.Command(0, '#', '8'):
 		e.screenAlignmentPattern()
 		return true
-	})
-
-	e.RegisterEscHandler('\\', func() bool {
+	case '\\':
 		return true
-	})
-
-	e.RegisterEscHandler('c', func() bool {
+	case 'c':
 		e.fullReset()
 		if e.cb.ProgramStatus != nil {
 			e.cb.ProgramStatus(progstatus.Event{Reset: true})
 		}
 		return true
-	})
-
-	e.RegisterEscHandler('N', func() bool {
+	case 'N':
 		e.gsingle = 2
 		return true
-	})
-
-	e.RegisterEscHandler('O', func() bool {
+	case 'O':
 		e.gsingle = 3
 		return true
-	})
-
-	e.RegisterEscHandler('n', func() bool {
+	case 'n':
 		e.gl = 2
 		return true
-	})
-
-	e.RegisterEscHandler('o', func() bool {
+	case 'o':
 		e.gl = 3
 		return true
-	})
-
-	e.RegisterEscHandler('|', func() bool {
+	case '|':
 		e.gr = 3
 		return true
-	})
-
-	e.RegisterEscHandler('}', func() bool {
+	case '}':
 		e.gr = 2
 		return true
-	})
-
-	e.RegisterEscHandler('~', func() bool {
+	case '~':
 		e.gr = 1
 		return true
-	})
+	}
+	return false
+}
+
+func (e *Emulator) handleDefaultDcs(cmd ansi.Cmd, params ansi.Params, data []byte) bool {
+	switch int(cmd) {
+	case int('q'):
+		return e.handleSixelDcs(params, data)
+	case ansi.Command(0, '$', 'q'):
+		e.reportSetting(string(data))
+		return true
+	case ansi.Command(0, '+', 'q'):
+		_, _ = io.WriteString(e.pipe, termcapReply(string(data)))
+		return true
+	}
+	return false
+}
+
+func (e *Emulator) handleDefaultApc(data []byte) bool {
+	return e.handleKittyApc(data)
 }
 
 func csiCount(params ansi.Params, i int) int {
@@ -417,84 +373,50 @@ func csiCount(params ansi.Params, i int) int {
 	return n
 }
 
-func (e *Emulator) registerDefaultCsiHandlers() {
-	e.RegisterCsiHandler('@', func(params ansi.Params) bool {
+func (e *Emulator) handleDefaultCsi(cmd ansi.Cmd, params ansi.Params) bool {
+	switch int(cmd) {
+	case '@':
 		n := csiCount(params, 0)
 		e.atPhantom = false
 		e.scr.InsertCell(n)
 		return true
-	})
-
-	e.RegisterCsiHandler('A', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.moveCursor(0, -n)
+	case 'A':
+		e.moveCursor(0, -csiCount(params, 0))
 		return true
-	})
-
-	e.RegisterCsiHandler('B', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.moveCursor(0, n)
+	case 'B':
+		e.moveCursor(0, csiCount(params, 0))
 		return true
-	})
-
-	e.RegisterCsiHandler('C', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.moveCursor(n, 0)
+	case 'C':
+		e.moveCursor(csiCount(params, 0), 0)
 		return true
-	})
-
-	e.RegisterCsiHandler('D', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.moveCursor(-n, 0)
+	case 'D':
+		e.moveCursor(-csiCount(params, 0), 0)
 		return true
-	})
-
-	e.RegisterCsiHandler('E', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.moveCursor(0, n)
+	case 'E':
+		e.moveCursor(0, csiCount(params, 0))
 		e.carriageReturn()
 		return true
-	})
-
-	e.RegisterCsiHandler('F', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.moveCursor(0, -n)
+	case 'F':
+		e.moveCursor(0, -csiCount(params, 0))
 		e.carriageReturn()
 		return true
-	})
-
-	e.RegisterCsiHandler('G', func(params ansi.Params) bool {
+	case 'G':
 		e.setCursorColumn(csiCount(params, 0) - 1)
 		return true
-	})
-
-	e.RegisterCsiHandler('H', e.cursorAddress)
-
-	e.RegisterCsiHandler('I', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.nextTab(n)
+	case 'H', 'f':
+		return e.cursorAddress(params)
+	case 'I':
+		e.nextTab(csiCount(params, 0))
 		return true
-	})
-
-	eraseDisplay := func(selective bool) func(ansi.Params) bool {
-		fill := e.eraseFill(selective)
-		return func(params ansi.Params) bool {
-			return e.eraseDisplay(params, selective, fill)
-		}
-	}
-	e.RegisterCsiHandler('J', eraseDisplay(false))
-	e.RegisterCsiHandler(ansi.Command('?', 0, 'J'), eraseDisplay(true))
-
-	eraseLine := func(selective bool) func(ansi.Params) bool {
-		fill := e.eraseFill(selective)
-		return func(params ansi.Params) bool {
-			return e.eraseLine(params, selective, fill)
-		}
-	}
-	e.RegisterCsiHandler('K', eraseLine(false))
-	e.RegisterCsiHandler(ansi.Command('?', 0, 'K'), eraseLine(true))
-
-	e.RegisterCsiHandler(ansi.Command(0, '"', 'q'), func(params ansi.Params) bool {
+	case 'J':
+		return e.eraseDisplay(params, false, e.eraseFill(false))
+	case ansi.Command('?', 0, 'J'):
+		return e.eraseDisplay(params, true, e.eraseFill(true))
+	case 'K':
+		return e.eraseLine(params, false, e.eraseFill(false))
+	case ansi.Command('?', 0, 'K'):
+		return e.eraseLine(params, true, e.eraseFill(true))
+	case ansi.Command(0, '"', 'q'):
 		n, _, _ := params.Param(0, 0)
 		switch n {
 		case 1:
@@ -503,144 +425,100 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 			e.scr.cur.Protected = false
 		}
 		return true
-	})
-
-	e.RegisterCsiHandler('L', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		if e.scr.InsertLine(n) {
+	case 'L':
+		if e.scr.InsertLine(csiCount(params, 0)) {
 			scroll := e.scr.ScrollRegion()
 			_, y := e.scr.CursorPosition()
 			e.scr.setCursor(scroll.Min.X, y, false)
 			e.atPhantom = false
 		}
 		return true
-	})
-
-	e.RegisterCsiHandler('M', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		if e.scr.DeleteLine(n) {
+	case 'M':
+		if e.scr.DeleteLine(csiCount(params, 0)) {
 			scroll := e.scr.ScrollRegion()
 			_, y := e.scr.CursorPosition()
 			e.scr.setCursor(scroll.Min.X, y, false)
 			e.atPhantom = false
 		}
 		return true
-	})
-
-	e.RegisterCsiHandler('P', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
+	case 'P':
 		e.atPhantom = false
-		e.scr.DeleteCell(n)
+		e.scr.DeleteCell(csiCount(params, 0))
 		return true
-	})
-
-	e.RegisterCsiHandler('S', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.scr.ScrollUp(n)
+	case 'S':
+		e.scr.ScrollUp(csiCount(params, 0))
 		return true
-	})
-
-	e.RegisterCsiHandler('T', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.scr.ScrollDown(n)
+	case 'T':
+		e.scr.ScrollDown(csiCount(params, 0))
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('?', 0, 'W'), func(params ansi.Params) bool {
+	case ansi.Command('?', 0, 'W'):
 		if len(params) == 1 && params[0] == 5 {
 			e.resetTabStops()
 			return true
 		}
 		return false
-	})
-
-	e.RegisterCsiHandler('X', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.eraseCharacter(n)
+	case 'X':
+		e.eraseCharacter(csiCount(params, 0))
 		return true
-	})
-
-	e.RegisterCsiHandler('Z', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.prevTab(n)
+	case 'Z':
+		e.prevTab(csiCount(params, 0))
 		return true
-	})
-
-	e.RegisterCsiHandler('`', func(params ansi.Params) bool {
+	case '`':
 		e.setCursorColumn(csiCount(params, 0) - 1)
 		return true
-	})
-
-	e.RegisterCsiHandler('a', func(params ansi.Params) bool {
+	case 'a':
 		_, col := e.reportedCursorPosition()
 		e.setCursorColumn(col - 1 + min(csiCount(params, 0), e.Width()))
 		return true
-	})
-
-	e.RegisterCsiHandler('j', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.moveCursor(-n, 0)
+	case 'j':
+		e.moveCursor(-csiCount(params, 0), 0)
 		return true
-	})
-
-	e.RegisterCsiHandler('k', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.moveCursor(0, -n)
+	case 'k':
+		e.moveCursor(0, -csiCount(params, 0))
 		return true
-	})
-
-	e.RegisterCsiHandler('b', func(params ansi.Params) bool {
-		n := csiCount(params, 0)
-		e.repeatPreviousCharacter(n)
+	case 'b':
+		e.repeatPreviousCharacter(csiCount(params, 0))
 		return true
-	})
-
-	e.RegisterCsiHandler('c', func(params ansi.Params) bool {
+	case 'c':
 		n, _, _ := params.Param(0, 0)
 		if n != 0 {
 			return false
 		}
-
 		_, _ = io.WriteString(e.pipe, ansi.PrimaryDeviceAttributes(DeviceAttributes(e.sixelOn())...))
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('?', 0, 'S'), func(params ansi.Params) bool {
+	case ansi.Command('?', 0, 'S'):
 		item, _, _ := params.Param(0, 0)
 		action, _, _ := params.Param(1, 0)
 		cw, ch := e.CellSize()
 		_, _ = io.WriteString(e.pipe, sixelGraphicsReply(item, action, e.sixelOn(), e.Width()*cw, e.Height()*ch))
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('>', 0, 'c'), func(params ansi.Params) bool {
+	case ansi.Command('>', 0, 'c'):
 		n, _, _ := params.Param(0, 0)
 		if n != 0 {
 			return false
 		}
-
-		_, _ = io.WriteString(e.pipe, ansi.SecondaryDeviceAttributes(
-			1,
-			10,
-			0,
-		))
+		_, _ = io.WriteString(e.pipe, ansi.SecondaryDeviceAttributes(1, 10, 0))
 		return true
-	})
-
-	e.RegisterCsiHandler('d', func(params ansi.Params) bool {
+	case ansi.Command('>', 0, 'q'):
+		if n, _, _ := params.Param(0, 0); n != 0 {
+			return false
+		}
+		_, _ = io.WriteString(e.pipe, "\x1bP>|"+XTVersionName()+"\x1b\\")
+		return true
+	case ansi.Command('=', 0, 'c'):
+		if n, _, _ := params.Param(0, 0); n != 0 {
+			return false
+		}
+		_, _ = io.WriteString(e.pipe, "\x1bP!|"+unitID+"\x1b\\")
+		return true
+	case 'd':
 		e.setCursorRow(csiCount(params, 0) - 1)
 		return true
-	})
-
-	e.RegisterCsiHandler('e', func(params ansi.Params) bool {
+	case 'e':
 		line, _ := e.reportedCursorPosition()
 		e.setCursorRow(line - 1 + min(csiCount(params, 0), e.Height()))
 		return true
-	})
-
-	e.RegisterCsiHandler('f', e.cursorAddress)
-
-	e.RegisterCsiHandler('g', func(params ansi.Params) bool {
+	case 'g':
 		value, _, _ := params.Param(0, 0)
 		switch value {
 		case 0:
@@ -653,41 +531,27 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		default:
 			return false
 		}
-
 		return true
-	})
-
-	e.RegisterCsiHandler('h', func(params ansi.Params) bool {
+	case 'h':
 		e.handleMode(params, true, true)
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('?', 0, 'h'), func(params ansi.Params) bool {
+	case ansi.Command('?', 0, 'h'):
 		e.handleMode(params, true, false)
 		return true
-	})
-
-	e.RegisterCsiHandler('l', func(params ansi.Params) bool {
+	case 'l':
 		e.handleMode(params, false, true)
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('?', 0, 'l'), func(params ansi.Params) bool {
+	case ansi.Command('?', 0, 'l'):
 		e.handleMode(params, false, false)
 		return true
-	})
-
-	e.RegisterCsiHandler('m', func(params ansi.Params) bool {
+	case 'm':
 		e.handleSgr(params)
 		return true
-	})
-
-	e.RegisterCsiHandler('n', func(params ansi.Params) bool {
+	case 'n':
 		n, _, ok := params.Param(0, 1)
 		if !ok || n == 0 {
 			return false
 		}
-
 		switch n {
 		case 5:
 			_, _ = io.WriteString(e.pipe, ansi.DeviceStatusReport(ansi.ANSIStatusReport(0)))
@@ -697,16 +561,12 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		default:
 			return false
 		}
-
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('?', 0, 'n'), func(params ansi.Params) bool {
+	case ansi.Command('?', 0, 'n'):
 		n, _, ok := params.Param(0, 1)
 		if !ok || n == 0 {
 			return false
 		}
-
 		switch n {
 		case 5:
 			_, _ = io.WriteString(e.pipe, ansi.DeviceStatusReport(ansi.DECStatusReport(0)))
@@ -718,28 +578,19 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		default:
 			return false
 		}
-
 		return true
-	})
-
-	e.RegisterCsiHandler('u', func(ansi.Params) bool {
+	case 'u':
 		e.restoreCursor()
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command(0, '!', 'p'), func(ansi.Params) bool {
+	case ansi.Command('>', 0, 'u'), ansi.Command('<', 0, 'u'), ansi.Command('?', 0, 'u'), ansi.Command('=', 0, 'u'):
+		return e.handleKittyKeyboardCsi(cmd, params)
+	case ansi.Command('>', 0, 'm'), ansi.Command('>', 0, 'n'), ansi.Command('?', 0, 'm'):
+		return e.handleModifyOtherKeysCsi(cmd, params)
+	case ansi.Command(0, '!', 'p'):
 		e.softReset()
 		return true
-	})
-
-	e.RegisterDcsHandler(ansi.Command(0, '$', 'q'), func(_ ansi.Params, data []byte) bool {
-		e.reportSetting(string(data))
-		return true
-	})
-
-	e.RegisterCsiHandler('t', func(params ansi.Params) bool {
+	case 't':
 		n, _, ok := params.Param(0, 0)
-
 		debugLog := func(msg string) {
 			if l := debugLogger(); l != nil {
 				l.Printf("VT-XTWINOPS: %s", msg)
@@ -748,16 +599,13 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 				e.logger.Printf("XTWINOPS: %s", msg)
 			}
 		}
-
 		if !ok || n == 0 {
 			debugLog(fmt.Sprintf("invalid params ok=%v n=%d", ok, n))
 			return false
 		}
-
 		cellWidth, cellHeight := e.CellSize()
 		debugLog(fmt.Sprintf("handling CSI %d t (cellSize=%dx%d, termSize=%dx%d)",
 			n, cellWidth, cellHeight, e.Width(), e.Height()))
-
 		switch n {
 		case 14:
 			pixelHeight := e.Height() * cellHeight
@@ -783,21 +631,14 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 			debugLog(fmt.Sprintf("unsupported command CSI %d t", n))
 			return false
 		}
-
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command(0, '$', 'p'), func(params ansi.Params) bool {
+	case ansi.Command(0, '$', 'p'):
 		e.handleRequestMode(params, true)
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('?', '$', 'p'), func(params ansi.Params) bool {
+	case ansi.Command('?', '$', 'p'):
 		e.handleRequestMode(params, false)
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command(0, ' ', 'q'), func(params ansi.Params) bool {
+	case ansi.Command(0, ' ', 'q'):
 		n := 1
 		if param, _, ok := params.Param(0, 0); ok && param > n {
 			n = param
@@ -810,70 +651,54 @@ func (e *Emulator) registerDefaultCsiHandlers() {
 		e.cursorStyle, e.cursorSteady = CursorStyle(style), !blink
 		e.cursorStyled = true
 		return true
-	})
-
-	e.RegisterCsiHandler('r', func(params ansi.Params) bool {
+	case 'r':
 		height := e.Height()
-
 		top, _, _ := params.Param(0, 1)
 		if top < 1 {
 			top = 1
 		}
-
 		bottom, _, _ := params.Param(1, height)
 		if bottom < 1 {
 			bottom = height
 		}
-
 		if bottom > height {
 			bottom = height
 		}
 		if top > height {
 			top = height
 		}
-
 		if top >= bottom {
 			return false
 		}
-
 		e.scr.setVerticalMargins(top-1, bottom)
-
 		e.setCursorPosition(0, 0)
 		return true
-	})
-
-	e.RegisterCsiHandler('s', func(params ansi.Params) bool {
-
+	case 's':
 		if e.isModeSet(ansi.ModeLeftRightMargin) {
 			left, _, _ := params.Param(0, 1)
 			if left < 1 {
 				left = 1
 			}
-
 			width := e.Width()
 			right, _, _ := params.Param(1, width)
 			if right < 1 {
 				right = width
 			}
-
 			if right > width {
 				right = width
 			}
 			if left > width {
 				left = width
 			}
-
 			if left >= right {
 				return false
 			}
-
 			e.scr.setHorizontalMargins(left-1, right)
-
 			e.setCursorPosition(0, 0)
 		} else {
 			e.saveCursor()
 		}
-
 		return true
-	})
+	}
+	return false
 }

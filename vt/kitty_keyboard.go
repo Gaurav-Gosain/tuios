@@ -170,11 +170,12 @@ func (e *Emulator) DisableKittyKeyboardProtocol() {
 // called.
 func (e *Emulator) KittyKeyboardUnavailable() bool { return e.kkpUnavailable.Load() }
 
-func (e *Emulator) registerKittyKeyboardHandlers() {
-	e.RegisterCsiHandler(ansi.Command('>', 0, 'u'), func(params ansi.Params) bool {
-		if e.kkpUnavailable.Load() {
-			return true
-		}
+func (e *Emulator) handleKittyKeyboardCsi(cmd ansi.Cmd, params ansi.Params) bool {
+	if e.kkpUnavailable.Load() {
+		return true
+	}
+	switch int(cmd) {
+	case ansi.Command('>', 0, 'u'):
 		flags := 0
 		if len(params) > 0 {
 			flags = params[0].Param(0)
@@ -182,12 +183,7 @@ func (e *Emulator) registerKittyKeyboardHandlers() {
 		e.kittyKbd.Push(flags)
 		e.updateKittyKeyboardCache()
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('<', 0, 'u'), func(params ansi.Params) bool {
-		if e.kkpUnavailable.Load() {
-			return true
-		}
+	case ansi.Command('<', 0, 'u'):
 		count := 1
 		if len(params) > 0 {
 			count = params[0].Param(1)
@@ -195,22 +191,12 @@ func (e *Emulator) registerKittyKeyboardHandlers() {
 		e.kittyKbd.Pop(count)
 		e.updateKittyKeyboardCache()
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('?', 0, 'u'), func(_ ansi.Params) bool {
-		if e.kkpUnavailable.Load() {
-			return true
-		}
+	case ansi.Command('?', 0, 'u'):
 		flags := e.kittyKbd.CurrentFlags()
 		response := fmt.Sprintf("\x1b[?%du", flags)
 		_, _ = io.WriteString(e.pipe, response)
 		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('=', 0, 'u'), func(params ansi.Params) bool {
-		if e.kkpUnavailable.Load() {
-			return true
-		}
+	case ansi.Command('=', 0, 'u'):
 		flags := 0
 		mode := 1
 		if len(params) > 0 {
@@ -222,7 +208,8 @@ func (e *Emulator) registerKittyKeyboardHandlers() {
 		e.kittyKbd.Set(flags, mode)
 		e.updateKittyKeyboardCache()
 		return true
-	})
+	}
+	return false
 }
 
 // KittyKeyboardFlags returns the current kitty keyboard protocol flags.

@@ -3,7 +3,6 @@ package vt
 import (
 	"encoding/hex"
 	"image/color"
-	"io"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -52,29 +51,6 @@ func XTVersionName() string {
 }
 
 const unitID = "00000000"
-
-func (e *Emulator) registerReportHandlers() {
-	e.RegisterCsiHandler(ansi.Command('>', 0, 'q'), func(params ansi.Params) bool {
-		if n, _, _ := params.Param(0, 0); n != 0 {
-			return false
-		}
-		_, _ = io.WriteString(e.pipe, "\x1bP>|"+XTVersionName()+"\x1b\\")
-		return true
-	})
-
-	e.RegisterCsiHandler(ansi.Command('=', 0, 'c'), func(params ansi.Params) bool {
-		if n, _, _ := params.Param(0, 0); n != 0 {
-			return false
-		}
-		_, _ = io.WriteString(e.pipe, "\x1bP!|"+unitID+"\x1b\\")
-		return true
-	})
-
-	e.RegisterDcsHandler(ansi.Command(0, '+', 'q'), func(_ ansi.Params, data []byte) bool {
-		_, _ = io.WriteString(e.pipe, termcapReply(string(data)))
-		return true
-	})
-}
 
 type termcapValue struct {
 	value   string

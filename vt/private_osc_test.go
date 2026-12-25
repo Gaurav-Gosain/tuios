@@ -56,15 +56,17 @@ func TestPrivateOSC(t *testing.T) {
 // the ghostty backend, which reads the list, calls the hook for the numbers
 // the pure one does.
 func TestInterpretedOSCMatchesTheHandlers(t *testing.T) {
-	e := NewEmulator(1, 1)
-	var registered []int
-	for n := range e.oscHandlers {
-		registered = append(registered, n)
-	}
+	registered := slices.Clone(defaultOSCCmds[:])
 	slices.Sort(registered)
 	listed := slices.Clone(interpretedOSC[:])
 	slices.Sort(listed)
 	if !slices.Equal(registered, listed) {
 		t.Fatalf("handlers %v, interpretedOSC %v", registered, listed)
+	}
+	e := NewEmulator(1, 1)
+	for _, n := range registered {
+		if !e.handleDefaultOsc(n, nil) {
+			t.Fatalf("defaultOSCCmds lists OSC %d but handleDefaultOsc returned false", n)
+		}
 	}
 }
