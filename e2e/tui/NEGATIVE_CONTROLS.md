@@ -7,6 +7,29 @@ below. Two of them are **not** caught here; that is written down rather than
 papered over, because a suite whose real coverage is unknown is worse than no
 suite.
 
+## Cross-host finished agent seen state
+
+A finished (`done`) agent pane on another machine renders as unread (`■`) in
+the sessions rail until this client switches to it, stays seen (`○`) across
+host switches in both directions and across detach/re-attach (including after
+a local session change triggers pruning), and returns to unread (`■`) when the
+remote pane finishes a newer turn (#3221).
+`TestCrossHostDonePaneStaysSeenAcrossSwitchAndReattach` (`host_agent_seen_test.go`)
+drives two real daemons over the fake SSH stand-in.
+
+Run on 2026-12-25 on Linux:
+
+| Change | Test | Failure | Verdict |
+| --- | --- | --- | --- |
+| `hostGroupNodes` uses raw `s.AgentState` instead of `remoteSessionRollUp` | `TestCrossHostDonePaneStaysSeenAcrossSwitchAndReattach` | `the rail row for "local-done" never showed ○ (seen local session viewed from remote host)` | caught |
+| `adoptClient` does not set `m.switchSeenPending = true` | `TestCrossHostDonePaneStaysSeenAcrossSwitchAndReattach` | `the rail row for "far-done" never showed ○ (focused single-pane remote session marked seen on switch)` | caught |
+| `localSessionRows` omits `Agents` | `TestCrossHostDonePaneStaysSeenAcrossSwitchAndReattach` | `the rail row for "local-done" never showed ○ (seen local session viewed from remote host)` | caught |
+| `agentPanes` omits `CompletionSeq` | `TestCrossHostDonePaneStaysSeenAcrossSwitchAndReattach` | `the rail row for "far-done" never showed ■ (remote session unread again after new finished turn)` | caught |
+| `knownWindowIDs` drops remote agent IDs and startup guard | `TestCrossHostDonePaneStaysSeenAcrossSwitchAndReattach` | `the rail row for "far-done" never showed ○ (seen remote session after switching back to local)` | caught |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestCrossHostDonePaneStaysSeenAcrossSwitchAndReattach$' .`.
+
 ## Temporary pictures in a remote pane
 
 Run `TestTemporaryPicturePasteOnAHost` with `probeDrop` returning no picture.
