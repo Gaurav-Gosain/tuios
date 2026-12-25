@@ -624,18 +624,21 @@ Apply config.toml now, including the changes that give panes or linked machines 
 
 ### `apply-pairing`
 
-Apply the [hosts] table that tuios pair wrote for one device, and nothing else in config.toml. tuios pair sends it after the person accepts the key in a terminal outside tuios. The table must hold this pairing id and this allow list, and no other key. Only the person may call it: it is refused from inside a pane and over every link.
+Apply the [hosts] table that tuios pair wrote for one device, and nothing else in config.toml. tuios pair sends it after the person accepts the key in a terminal outside tuios. The table must hold this pairing id and this allow list. The call gives the device that allow list. Every other limit of the device stays in force, and a key that gives more waits for apply-config. Only the person may call it: it is refused from inside a pane and over every link.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `device` | string | yes |  | Name of the paired device, as in [hosts.DEVICE]. |
 | `pair` | string | yes |  | Pairing id in the table. |
 | `allow` | []string | yes |  | Capabilities the person accepted. |
+| `check` | bool |  | `false` | Change nothing. Say only if a part of the table waits. A pane may ask this. |
+| `replaces` | []string |  |  | Earlier names of the same device. Their limits in force stay in force for it. |
 
 | Result field | Type | Description |
 |---|---|---|
 | `device` | string | Name of the device. |
-| `allow` | []string | Capabilities of the device now in force. |
+| `allow` | []string | Capabilities of the device in force. |
+| `waits` | bool | True when a part of the table of this device waits for apply-config. |
 | `still_waiting` | bool | True when config.toml still holds another change that waits. |
 
 ```json

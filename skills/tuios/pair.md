@@ -37,10 +37,11 @@ What it changes, in this order:
 2. One line in `~/.ssh/authorized_keys`, which ends in `tuios-pair:DEVICE`.
    Its forced command runs `tuios stdio-proxy --as DEVICE`.
 
-The daemon applies the new table at once only when the person accepts the key
-in a terminal outside tuios. From a pane it is refused. A table that gives more
-than the default, such as `respond`, then waits until the person runs
-`tuios config apply` outside tuios.
+The daemon applies the allow list at once only when the person accepts the key
+in a terminal outside tuios. From a pane it is refused. A table that gives the
+device more than it has now then waits until the person runs
+`tuios config apply` outside tuios. When a device pairs again, the other keys of
+its table, such as `hold_mail` and `files_roots`, stay as they are.
 
 When the table cannot be written, tuios does not add the key. A device name
 that a `[hosts]` table has, that another paired key uses, or that is this

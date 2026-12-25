@@ -2,9 +2,13 @@ package session
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -138,12 +142,10 @@ func TestAPairingAppliesOnlyWhatThePersonAccepted(t *testing.T) {
 		body string
 		call map[string]any
 	}{
-		"another pairing":   {pairedPhone, map[string]any{"device": "phone", "pair": "PAIR2", "allow": []string{"list", "respond"}}},
-		"no pairing id":     {strings.Replace(pairedPhone, "pair = \"PAIR1\"\n", "", 1), map[string]any{"device": "phone", "pair": "", "allow": []string{"list", "respond"}}},
-		"more in the file":  {pairedPhone, map[string]any{"device": "phone", "pair": "PAIR1", "allow": []string{"list"}}},
-		"a key was added":   {pairedPhone + "files_roots = [\"/\"]\n", pairedCall()},
-		"an address to run": {pairedPhone + "addr = \"evil.invalid\"\n", pairedCall()},
-		"no such table":     {"[hosts.tablet]\nallow = [\"respond\"]\n", pairedCall()},
+		"another pairing":  {pairedPhone, map[string]any{"device": "phone", "pair": "PAIR2", "allow": []string{"list", "respond"}}},
+		"no pairing id":    {strings.Replace(pairedPhone, "pair = \"PAIR1\"\n", "", 1), map[string]any{"device": "phone", "pair": "", "allow": []string{"list", "respond"}}},
+		"more in the file": {pairedPhone, map[string]any{"device": "phone", "pair": "PAIR1", "allow": []string{"list"}}},
+		"no such table":    {"[hosts.tablet]\nallow = [\"respond\"]\n", pairedCall()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("TUIOS_SSH", "/bin/false")
@@ -198,5 +200,196 @@ func TestOnlyThePersonAppliesAPairing(t *testing.T) {
 	}
 	if pairedPolicy(d, "phone", "PAIR1").Allows(config.LinkAllowRespond) {
 		t.Error("the phone may answer prompts with no yes of the person")
+	}
+}
+
+// TestAPairingAppliesNoAddedKey: a program adds a key to the table between the
+// question and the call. The device gets the allow list of the question. The
+// added key waits for tuios config apply, and the answer says so.
+//
+// Negative control: with the table of the file stored as it is, the phone may
+// write in every folder.
+func TestAPairingAppliesNoAddedKey(t *testing.T) {
+	for _, added := range []string{"files_roots = [\"/\"]", "files_min_free = \"0\"", "files_max_entries = 0", "hosted_grace = \"200h\"", "addr = \"evil.invalid\""} {
+		t.Run(added, func(t *testing.T) {
+			t.Setenv("TUIOS_SSH", "/bin/false")
+			d, sp := startTestDaemon(t)
+			d.configPath = filepath.Join(t.TempDir(), "config.toml")
+			before := config.LinkPolicyFor(d.linkPoliciesInForce(), "phone")
+			reloadConfig(t, d, pairedPhone+added+"\n")
+			got := result(t, callP(dialVerb(t, sp), t, "apply-pairing", pairedCall()))
+			after := pairedPolicy(d, "phone", "PAIR1")
+			if !after.Allows(config.LinkAllowRespond) {
+				t.Error("the phone did not get the allow list of the question")
+			}
+			if slices.Contains(after.FilesRoots, "/") || after.FilesMinFree < before.FilesMinFree || after.HostedGrace > before.HostedGrace || after.FilesMaxEntries == 0 {
+				t.Errorf("the added key applied: %+v", after)
+			}
+			if _, err := d.federation.Table().Lookup("phone"); err == nil {
+				t.Error("the added address is a host to dial")
+			}
+			if got["waits"] != true || got["still_waiting"] != true || !d.configWaiting() {
+				t.Errorf("the answer does not say the key waits: %v", got)
+			}
+		})
+	}
+}
+
+// TestAPairingKeepsEveryLimitInForce: the question shows the allow list only,
+// so the yes changes nothing else of the device. The file lost every limit.
+// The test goes over all fields of LinkPolicy, so a later key is covered: it
+// fails until the key has a value here.
+//
+// Negative control: with an empty table in place of the one in force in
+// withPairing, the limits are gone.
+func TestAPairingKeepsEveryLimitInForce(t *testing.T) {
+	hold, entries := true, int64(5)
+	limits := config.HostConfig{
+		Allow: []string{"list"}, Pair: "OLD", HoldMail: &hold, HostedGrace: "7s", FilesRoots: []string{"/srv/shared"},
+		FilesReadRoots: []string{"/srv/shared"}, FilesMinFree: "50GiB", FilesMaxEntries: &entries,
+	}
+	for _, name := range []string{"phone", "Phone", "tablet"} {
+		for _, reload := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s reload %v", name, reload), func(t *testing.T) {
+				d, sp := startTestDaemon(t)
+				d.configPath = filepath.Join(t.TempDir(), "config.toml")
+				d.SetLinkPolicies(map[string]config.HostConfig{name: limits})
+				before := pairedPolicy(d, name, "OLD")
+				if reload {
+					reloadConfig(t, d, pairedPhone)
+				} else if err := os.WriteFile(d.configPath, []byte(pairedPhone), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				call := pairedCall()
+				call["replaces"] = []string{name}
+				got := result(t, callP(dialVerb(t, sp), t, "apply-pairing", call))
+				after := pairedPolicy(d, "phone", "PAIR1")
+				if !after.Allows(config.LinkAllowRespond) || got["waits"] != true || got["still_waiting"] != true {
+					t.Errorf("allow %v, answer %v", after.Allow, got)
+				}
+				was, is, def := reflect.ValueOf(before), reflect.ValueOf(after), reflect.ValueOf(config.DefaultLinkPolicy())
+				for i := range was.NumField() {
+					field := was.Type().Field(i).Name
+					switch field {
+					case "Peer", "Allow", "Source", "AllowSource":
+						continue
+					}
+					if reflect.DeepEqual(was.Field(i).Interface(), def.Field(i).Interface()) {
+						t.Errorf("%s has no limit in this test. Add one", field)
+					}
+					if field == "FilesRoots" && len(after.FilesRoots) == 0 && after.FilesRoots != nil {
+						continue
+					}
+					if !reflect.DeepEqual(was.Field(i).Interface(), is.Field(i).Interface()) {
+						t.Errorf("%s was %v and is %v after the yes", field, was.Field(i), is.Field(i))
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestAnOldPairingNeverHasTheNewRights: a link of the pairing that is replaced
+// has no rights of the new one at any moment of the call.
+//
+// Negative control: with the policies stored before the pairing ids, or with
+// an extra store of the policies alone, a poll sees the new rights.
+func TestAnOldPairingNeverHasTheNewRights(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	d.configPath = filepath.Join(t.TempDir(), "config.toml")
+	c := dialVerb(t, sp)
+	if err := os.WriteFile(d.configPath, []byte(pairedPhone), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stop atomic.Bool
+	var seen, round, polls atomic.Int64
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for !stop.Load() {
+			at := round.Load()
+			allowed := pairedPolicy(d, "phone", "OLD").Allows(config.LinkAllowRespond)
+			if at%2 == 0 || round.Load() != at {
+				continue
+			}
+			polls.Add(1)
+			if allowed {
+				seen.Add(1)
+			}
+		}
+	}()
+	for range 1000 {
+		d.SetLinkPolicies(map[string]config.HostConfig{"phone": {Allow: []string{"list"}, Pair: "OLD"}})
+		round.Add(1)
+		result(t, callP(c, t, "apply-pairing", pairedCall()))
+		round.Add(1)
+	}
+	stop.Store(true)
+	<-done
+	if n := seen.Load(); n > 0 {
+		t.Errorf("a link of the old pairing had the new rights %d times", n)
+	}
+	if polls.Load() == 0 {
+		t.Error("no poll ran during a call")
+	}
+}
+
+// TestAPairingInAnotherCaseLeavesNothingWaiting: the device was Phone and is
+// phone now. Nothing waits after the yes, also after the next reload.
+//
+// Negative control: with the entry of the old name kept in withPairing, a
+// change that nobody can see waits.
+func TestAPairingInAnotherCaseLeavesNothingWaiting(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	d.configPath = filepath.Join(t.TempDir(), "config.toml")
+	d.SetLinkPolicies(map[string]config.HostConfig{"Phone": {Allow: []string{"list"}, Pair: "OLD"}})
+	reloadConfig(t, d, "")
+	reloadConfig(t, d, pairedPhone)
+	got := result(t, callP(dialVerb(t, sp), t, "apply-pairing", pairedCall()))
+	if got["waits"] != false || got["still_waiting"] != false || d.configWaiting() {
+		t.Errorf("something waits: %v", got)
+	}
+	reloadConfig(t, d, pairedPhone)
+	if d.configWaiting() || !pairedPolicy(d, "phone", "PAIR1").Allows(config.LinkAllowRespond) {
+		t.Error("the next reload changed the pairing")
+	}
+}
+
+// TestACheckOfAPairingChangesNothing: check says if a part of the table waits
+// against the rights in force, and applies none of it. A device whose name was
+// removed has less in force than the default, so its table waits.
+//
+// Negative control: with check ignored, the phone may answer prompts.
+func TestACheckOfAPairingChangesNothing(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	d.configPath = filepath.Join(t.TempDir(), "config.toml")
+	d.SetLinkPolicies(map[string]config.HostConfig{"phone": {Allow: []string{"list"}, Pair: "OLD"}})
+	reloadConfig(t, d, "")
+	call := map[string]any{"device": "phone", "pair": "PAIR1", "allow": []string{"list", "mail"}, "check": true}
+	if err := os.WriteFile(d.configPath, []byte("[hosts.phone]\nallow = [\"list\", \"mail\"]\npair = \"PAIR1\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := dialVerb(t, sp)
+	if got := result(t, callP(c, t, "apply-pairing", call)); got["waits"] != true {
+		t.Errorf("mail is more than the phone has, and the check says %v", got)
+	}
+	if pol := d.linkPoliciesInForce()["phone"]; slices.Contains(pol.Allow, "mail") || pol.Pair == "PAIR1" {
+		t.Errorf("the check applied the table: %+v", pol)
+	}
+	call["allow"] = []string{"list"}
+	if err := os.WriteFile(d.configPath, []byte("[hosts.phone]\nallow = [\"list\"]\npair = \"PAIR1\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := result(t, callP(c, t, "apply-pairing", call)); got["waits"] != false {
+		t.Errorf("the phone gets no more than it has, and the check says %v", got)
+	}
+	for name, cs := range map[string]*connState{"a link": {viaLink: true}, "a link of the person": {viaLink: true, linkHuman: true}} {
+		params, err := json.Marshal(call)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, verr := d.verbApplyPairing(cs, params); verr == nil || verr.Code != ErrVerbForbidden {
+			t.Errorf("%s checked a pairing: %v", name, verr)
+		}
 	}
 }

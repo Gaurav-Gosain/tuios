@@ -4,11 +4,11 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
 func (d *Daemon) verbApplyPairing(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -16,11 +16,14 @@ func (d *Daemon) verbApplyPairing(cs *connState, params json.RawMessage) (any, *
 		Device string   `json:"device"`
 		Pair   string   `json:"pair"`
 		Allow  []string `json:"allow"`
+		Check  bool     `json:"check"`
+		Old    []string `json:"replaces"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
-	if !d.mayActAsHuman(cs) || (cs != nil && cs.viaLink) {
+	link := cs != nil && (cs.viaLink || cs.pluginBound.Load() != nil || cs.tokenBound.Load() != nil)
+	if link || (!p.Check && !d.mayActAsHuman(cs)) {
 		return nil, hintedVerbError(ErrVerbForbidden, "apply-pairing is for the person: the caller runs inside a pane of this daemon or over a link", &VerbHint{
 			Detail: "Nothing was applied. Run tuios config apply from a terminal outside tuios, or restart the daemon.",
 		})
@@ -37,38 +40,84 @@ func (d *Daemon) verbApplyPairing(cs *connState, params json.RawMessage) (any, *
 	if verr != nil {
 		return nil, verr
 	}
-	if !pairedTable(cfg.Hosts[p.Device], p.Pair, p.Allow) {
+	if !pairedTable(cfg.Hosts, p.Device, p.Pair, p.Allow) {
 		return nil, hintedVerbError(ErrVerbCommandFailed, "[hosts."+p.Device+"] in config.toml is not the table of this pairing, so nothing was applied", &VerbHint{
 			Detail: "Look at the table. Then run tuios config apply from a terminal outside tuios.",
 		})
 	}
 
-	table := linkPolicyTable{}
-	if t := d.linkPolicies.Load(); t != nil {
-		maps.Copy(table, *t)
+	cur, hosts := d.linkPoliciesInForce(), HostsFromConfig(cfg)
+	if p.Check {
+		inForce, waiting := narrowedLinkPolicies(cur, cfg.Hosts)
+		waits := waiting[p.Device] || d.hostWaits(p.Device, hosts)
+		return pairingReply(p.Device, inForce, waits, waits || len(waiting) > 0 || d.configWaiting()), nil
 	}
-	table[p.Device] = config.HostConfig{Allow: slices.Clone(p.Allow), Pair: p.Pair}
-	d.linkPolicies.Store(&table)
-	policyWaits := d.reloadLinkPolicies(cfg.Hosts)
-	hostsWait := d.reloadHosts(HostsFromConfig(cfg))
-	d.hostsWaiting.Store(policyWaits || hostsWait)
+	waiting := d.narrowLinkPolicies(withPairing(cur, p.Device, p.Pair, p.Allow, p.Old), cfg.Hosts)
+	hostsWait := d.reloadHosts(hosts)
+	d.hostsWaiting.Store(len(waiting) > 0 || hostsWait)
 	d.noteConfigWaiting()
 	logPrintf("[FEDERATION] The pairing of %s was applied by the person", p.Device)
-
-	return map[string]any{
-		"type":          "pairing_applied",
-		"device":        p.Device,
-		"allow":         config.LinkPolicyFor(*d.linkPolicies.Load(), p.Device).Allow,
-		"still_waiting": d.configWaiting(),
-	}, nil
+	return pairingReply(p.Device, d.linkPoliciesInForce(), waiting[p.Device] || d.hostWaits(p.Device, hosts), d.configWaiting()), nil
 }
 
-func pairedTable(h config.HostConfig, pair string, allow []string) bool {
-	if subtle.ConstantTimeCompare([]byte(h.Pair), []byte(pair)) != 1 || !sameWords(h.Allow, allow) {
+func pairingReply(device string, inForce linkPolicyTable, waits, stillWaiting bool) map[string]any {
+	return map[string]any{
+		"type":          "pairing_applied",
+		"device":        device,
+		"allow":         config.LinkPolicyFor(inForce, device).Allow,
+		"waits":         waits,
+		"still_waiting": stillWaiting,
+	}
+}
+
+func (d *Daemon) hostWaits(name string, hosts []federation.Host) bool {
+	if d.federation == nil {
 		return false
 	}
-	h.Pair, h.Allow = "", nil
-	return reflect.DeepEqual(h, config.HostConfig{})
+	return slices.ContainsFunc(hosts, func(h federation.Host) bool {
+		if !strings.EqualFold(strings.TrimSpace(h.Name), name) {
+			return false
+		}
+		now, err := d.federation.Table().Lookup(strings.TrimSpace(h.Name))
+		return err != nil || !federation.SameHost(now, h)
+	})
+}
+
+func withPairing(cur linkPolicyTable, device, pair string, allow, replaces []string) linkPolicyTable {
+	out := make(linkPolicyTable, len(cur)+1)
+	var before []config.HostConfig
+	for _, key := range slices.Sorted(maps.Keys(cur)) {
+		same := func(name string) bool { return strings.EqualFold(name, key) }
+		if same(device) || (key != config.LinkPolicyDefaultName && slices.ContainsFunc(replaces, same)) {
+			before = append(before, cur[key])
+		}
+		if !same(device) {
+			out[key] = cur[key]
+		}
+	}
+	var h config.HostConfig
+	for i, was := range before {
+		if i == 0 {
+			h = was
+			continue
+		}
+		all := cur[config.LinkPolicyDefaultName]
+		both, _ := narrowedLinkPolicies(linkPolicyTable{config.LinkPolicyDefaultName: all, device: h}, linkPolicyTable{config.LinkPolicyDefaultName: all, device: was})
+		h = both[device]
+	}
+	h.Allow, h.Pair = append([]string{}, allow...), pair
+	out[device] = h
+	return out
+}
+
+func pairedTable(hosts map[string]config.HostConfig, device, pair string, allow []string) bool {
+	for key := range hosts {
+		if key != device && strings.EqualFold(key, device) {
+			return false
+		}
+	}
+	h := hosts[device]
+	return subtle.ConstantTimeCompare([]byte(h.Pair), []byte(pair)) == 1 && sameWords(h.Allow, allow)
 }
 
 func sameWords(a, b []string) bool {

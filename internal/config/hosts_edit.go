@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/pelletier/go-toml/v2"
+
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
@@ -454,22 +456,27 @@ func trimTrailingBlank(lines []string) []string {
 // [hosts.NAME] table already. The caller leaves it alone and tells the person.
 var ErrHostTableExists = errors.New("the config has this host table already")
 
-// AddLinkPolicyInFile writes a new [hosts.NAME] table that holds only allow,
-// what the machine of that name may do here when it links in, and the pair
-// id of the key tuios pair adds for it. It never edits
-// a table that is there: it returns ErrHostTableExists, matched without
-// regard to case as the link policy matches names. tuios pair uses it for a
-// device it has just let in.
-func AddLinkPolicyInFile(path, name string, allow []string, pair string) (WriteNote, error) {
+// AddLinkPolicyInFile writes a new [hosts.NAME] table with allow, what the
+// machine of that name may do here when it links in, and the pair id of the key
+// tuios pair adds for it.
+//
+// The new table takes the place of the tables in old, the earlier pairings of
+// the same device, in one write of the file. It keeps every other key of them,
+// so a pairing changes only allow and pair. The first table of old that has a
+// key gives its value.
+//
+// It never edits a table that is not in old: it returns ErrHostTableExists,
+// matched without regard to case as the link policy matches names.
+func AddLinkPolicyInFile(path, name string, old, allow []string, pair string) (WriteNote, error) {
 	unlock, lockErr := lockConfig(path)
 	if lockErr != nil {
 		return WriteNote{}, lockErr
 	}
 	defer unlock()
-	return addLinkPolicyLocked(path, name, allow, pair)
+	return addLinkPolicyLocked(path, name, old, allow, pair)
 }
 
-func addLinkPolicyLocked(path, name string, allow []string, pair string) (WriteNote, error) {
+func addLinkPolicyLocked(path, name string, old, allow []string, pair string) (WriteNote, error) {
 	if err := federation.ValidHostName(name); err != nil {
 		return WriteNote{}, err
 	}
@@ -478,12 +485,19 @@ func addLinkPolicyLocked(path, name string, allow []string, pair string) (WriteN
 		return WriteNote{}, err
 	}
 	for key := range existing {
-		if strings.EqualFold(key, name) {
+		if strings.EqualFold(key, name) && !slices.Contains(old, key) {
 			return WriteNote{}, ErrHostTableExists
 		}
 	}
+	kept, err := otherHostKeys(path, old)
+	if err != nil {
+		return WriteNote{}, err
+	}
 	target, note, err := writeTargetFor(path, []string{"hosts", name})
 	if err != nil {
+		return note, err
+	}
+	if err := dropHostsElsewhere(path, target, old); err != nil {
 		return note, err
 	}
 	data, err := readConfigForEdit(target)
@@ -491,6 +505,11 @@ func addLinkPolicyLocked(path, name string, allow []string, pair string) (WriteN
 		return note, err
 	}
 	lines := splitLines(string(data))
+	for _, was := range old {
+		if start, end, found := findTableBlock(lines, []string{"hosts", was}); found {
+			lines = slices.Delete(lines, start, end)
+		}
+	}
 	if _, _, found := findTableBlock(lines, []string{"hosts", name}); found {
 		return note, ErrHostTableExists
 	}
@@ -510,10 +529,85 @@ func addLinkPolicyLocked(path, name string, allow []string, pair string) (WriteN
 		b.WriteString(tomlString(pair))
 		b.WriteString("\n")
 	}
+	b.Write(kept)
 	out := trimTrailingBlank(lines)
 	if len(out) > 0 {
 		out = append(out, "")
 	}
 	out = append(out, splitLines(b.String())...)
-	return note, writeConfigBytes([]byte(joinLines(out)), target)
+	next := []byte(joinLines(out))
+	if err := oldHostsGone(next, name, old); err != nil {
+		return note, err
+	}
+	return note, writeConfigBytes(next, target)
+}
+
+func oldHostsGone(data []byte, name string, old []string) error {
+	var file struct {
+		Hosts map[string]map[string]any `toml:"hosts"`
+	}
+	err := toml.Unmarshal(data, &file)
+	for _, was := range old {
+		if _, has := file.Hosts[was]; err != nil || (has && was != name) {
+			return errfmt.Errorf("the config sets [hosts.%s] in a way that tuios cannot change. Remove it from the file", was)
+		}
+	}
+	return nil
+}
+
+func otherHostKeys(path string, names []string) ([]byte, error) {
+	if len(names) == 0 {
+		return nil, nil
+	}
+	data, err := readConfigMerged(path)
+	if err != nil {
+		return nil, err
+	}
+	var file struct {
+		Hosts map[string]map[string]any `toml:"hosts"`
+	}
+	if err := toml.Unmarshal(data, &file); err != nil {
+		return nil, errfmt.Errorf("the config files have an error, so tuios did not save: %w", err)
+	}
+	kept := map[string]any{}
+	for _, name := range names {
+		for k, v := range file.Hosts[name] {
+			if _, has := kept[k]; !has && k != "allow" && k != "pair" {
+				kept[k] = v
+			}
+		}
+	}
+	if len(kept) == 0 {
+		return nil, nil
+	}
+	return toml.Marshal(kept)
+}
+
+func dropHostsElsewhere(path, target string, names []string) error {
+	if len(names) == 0 {
+		return nil
+	}
+	lc, err := loadLayered(path, true)
+	if err != nil {
+		return errfmt.Errorf("the config files have an error, so tuios did not save: %w", err)
+	}
+	if !lc.Layered {
+		return nil
+	}
+	for _, write := range []bool{false, true} {
+		for _, name := range names {
+			for _, h := range lc.Holders([]string{"hosts", name}) {
+				if !h.Writable() {
+					return errfmt.Errorf("host %q is set in %s, and tuios cannot write that file. Remove the host there", name, lc.DisplayPath(h.Path))
+				}
+				if !write || h.Path == target {
+					continue
+				}
+				if _, err := removeHostFromOneFile(h.Path, name); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }

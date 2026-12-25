@@ -1414,7 +1414,8 @@ phone may do. By default it allows `list` and `mail`:
 
 The phone cannot start programs, type into panes or answer prompts. To allow
 more, give `--allow`, for example `--allow list,mail,open,write`. The running
-daemon applies the table when you accept the key in a terminal outside tuios.
+daemon applies the list when you accept the key in a terminal outside tuios.
+When you pair the phone again, the other keys of its table stay as they are.
 In a tuios pane, run `tuios config apply` outside tuios after you pair. See
 [`tuios pair`](CLI_REFERENCE.md#tuios-pair) for each flag and the protocol.
 

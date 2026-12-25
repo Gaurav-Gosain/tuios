@@ -316,7 +316,7 @@
     ]
   },
   "apply-pairing": {
-    "description": "Apply the [hosts] table that tuios pair wrote for one device, and nothing else in config.toml. tuios pair sends it after the person accepts the key in a terminal outside tuios. The table must hold this pairing id and this allow list, and no other key. Only the person may call it: it is refused from inside a pane and over every link.",
+    "description": "Apply the [hosts] table that tuios pair wrote for one device, and nothing else in config.toml. tuios pair sends it after the person accepts the key in a terminal outside tuios. The table must hold this pairing id and this allow list. The call gives the device that allow list. Every other limit of the device stays in force, and a key that gives more waits for apply-config. Only the person may call it: it is refused from inside a pane and over every link.",
     "params": [
       {
         "name": "device",
@@ -329,6 +329,14 @@
       {
         "name": "allow",
         "description": "Capabilities the person accepted."
+      },
+      {
+        "name": "check",
+        "description": "Change nothing. Say only if a part of the table waits. A pane may ask this."
+      },
+      {
+        "name": "replaces",
+        "description": "Earlier names of the same device. Their limits in force stay in force for it."
       }
     ],
     "returns": [
@@ -338,7 +346,11 @@
       },
       {
         "name": "allow",
-        "description": "Capabilities of the device now in force."
+        "description": "Capabilities of the device in force."
+      },
+      {
+        "name": "waits",
+        "description": "True when a part of the table of this device waits for apply-config."
       },
       {
         "name": "still_waiting",

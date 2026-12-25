@@ -6612,10 +6612,14 @@ command="/usr/bin/tuios stdio-proxy --as phone",restrict ecdsa-sha2-nistp256 AAA
 ```
 
 When you accept the key in a terminal outside tuios, the running daemon
-applies the `[hosts.DEVICE]` table at once. It applies no other change that
+gives the device the allow list at once. It applies no other change that
 waits in `config.toml`. In a tuios pane, or with `--yes`, a table that gives
-the device more than the default waits. tuios and the phone then show the
+the device more than it has now waits. tuios and the phone then show the
 command to run, `tuios config apply`.
+
+When you pair a device again, tuios changes only `allow` and `pair` in its
+table. The other keys, such as `hold_mail` and `files_roots`, stay as they
+are. A key that gives the device more waits for `tuios config apply`.
 
 The key can only run `tuios stdio-proxy --as phone`. `restrict` stops port
 forwards, agent forwards and a terminal. The `[hosts.phone]` table sets what

@@ -108,9 +108,10 @@ tuios asks if the new key replaces the old pairing. It keeps the old allow
 list when you do not give --allow.
 
 When you accept the key in a terminal outside tuios, the running daemon
-applies the table of that device at once. It applies no other change that
+gives the device the allow list at once. It applies no other change that
 waits in config.toml. In a tuios pane, or with --yes, a table that gives the
-device more waits for tuios config apply.
+device more waits for tuios config apply. When you pair a device again, its
+other keys in the table stay as they are.
 
 The code works one time. It stops when one phone pairs, when the time runs
 out, or after three wrong requests. The phone must reach this machine on the
@@ -1110,7 +1111,7 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 	}
 
 	pairID := rand.Text()
-	note, waits, err := s.writePolicy(device, pairID)
+	note, err := s.writePolicy(device, pairID, old)
 	if err != nil {
 		s.finish(nil, err)
 		return http.StatusInternalServerError, pairReply{Error: "The computer cannot save the policy for this device. It did not add the key."}, nil
@@ -1123,9 +1124,7 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 		return http.StatusInternalServerError, pairReply{Error: "The computer cannot save the key."}, nil
 	}
 
-	if byPerson {
-		waits = applyPairing(device, pairID, s.allow, waits)
-	}
+	waits := applyPairing(device, pairID, old, s.allow, byPerson)
 	if waits {
 		note += " " + configWaitsNote
 	}
@@ -1148,15 +1147,30 @@ func (s *pairServer) atTerminal() bool {
 	return ok && term.IsTerminal(int(f.Fd()))
 }
 
-func applyPairing(device, pairID string, allow []string, wouldWait bool) (waits bool) {
+func applyPairing(device, pairID string, old, allow []string, byPerson bool) (waits bool) {
 	client, err := dialVerb()
 	if err != nil {
 		diag, ok := errors.AsType[*diagnosticError](err)
-		return wouldWait && (!ok || diag.Status != noDaemonStatus)
+		return !ok || diag.Status != noDaemonStatus
 	}
 	defer func() { _ = client.Close() }()
-	_, err = client.CallWithTimeout("apply-pairing", map[string]any{"device": device, "pair": pairID, "allow": allow}, 5*time.Second)
-	return err != nil && wouldWait
+	checks := []bool{true}
+	if byPerson {
+		checks = []bool{false, true}
+	}
+	for _, check := range checks {
+		raw, err := client.CallWithTimeout("apply-pairing", map[string]any{"device": device, "pair": pairID, "allow": allow, "check": check, "replaces": old}, 5*time.Second)
+		if err != nil {
+			continue
+		}
+		var got struct {
+			Waits bool `json:"waits"`
+		}
+		if jsonx.Unmarshal(raw, &got) == nil {
+			return got.Waits
+		}
+	}
+	return true
 }
 
 func (s *pairServer) sourceRefusal(remote string) string {
@@ -1227,9 +1241,6 @@ func (s *pairServer) dropOld(names []string) error {
 		if _, err := hostsetup.RemoveAuthorizedKeys(s.keysPath, name); err != nil {
 			return errfmt.Errorf("cannot remove the old key of %s from %s: %w. tuios did not add the new key", name, s.keysPath, err)
 		}
-		if _, err := config.RemoveHostFromFile(s.config, name); err != nil {
-			return errfmt.Errorf("the old key of %s is removed, but tuios cannot remove [hosts.%s] from %s: %w. tuios did not add the new key", name, name, s.config, err)
-		}
 	}
 	return nil
 }
@@ -1267,29 +1278,27 @@ func (s *pairServer) confirm(device, keyType, fp, check, from string, old []stri
 	}
 }
 
-func (s *pairServer) writePolicy(device, pairID string) (note string, waits bool, err error) {
-	written, err := config.AddLinkPolicyInFile(s.config, device, s.allow, pairID)
+func (s *pairServer) writePolicy(device, pairID string, old []string) (string, error) {
+	written, err := config.AddLinkPolicyInFile(s.config, device, old, s.allow, pairID)
 	if errors.Is(err, config.ErrHostTableExists) {
-		return "", false, errfmt.Errorf("config.toml got a [hosts.%s] table while tuios waited. tuios did not change it and did not add the key. Run tuios pair again with another name", device)
+		return "", errfmt.Errorf("config.toml got a [hosts.%s] table while tuios waited. tuios did not change it and did not add the key. Run tuios pair again with another name", device)
 	}
 	if err != nil {
-		return "", false, errfmt.Errorf("cannot write [hosts.%s] to %s: %w. tuios did not add the key", device, s.config, err)
+		return "", errfmt.Errorf("cannot write [hosts.%s] to %s: %w. tuios did not add the key", device, s.config, err)
 	}
 	printWriteNote(written)
 	hosts, err := config.HostsInFile(s.config)
 	if err != nil {
-		return "", false, errfmt.Errorf("config.toml does not read after tuios wrote [hosts.%s]: %w. tuios did not add the key. Correct the file", device, err)
+		return "", errfmt.Errorf("config.toml does not read after tuios wrote [hosts.%s]: %w. tuios did not add the key. Correct the file", device, err)
 	}
 	if hosts[device].Pair != pairID {
-		return "", false, errfmt.Errorf("after the write, [hosts.%s] does not hold the pair id of this pairing. tuios did not add the key. Correct the file", device)
+		return "", errfmt.Errorf("after the write, [hosts.%s] does not hold the pair id of this pairing. tuios did not add the key. Correct the file", device)
 	}
 	got := config.LinkPolicyFor(hosts, device)
 	if got.Source != "hosts."+device || !sameCapabilities(got.Allow, s.allow) {
-		return "", false, errfmt.Errorf("after the write, the policy of %s comes from %s with allow = %s, not from [hosts.%s] with allow = %s. tuios did not add the key", device, got.Source, strings.Join(got.Allow, ", "), device, strings.Join(s.allow, ", "))
+		return "", errfmt.Errorf("after the write, the policy of %s comes from %s with allow = %s, not from [hosts.%s] with allow = %s. tuios did not add the key", device, got.Source, strings.Join(got.Allow, ", "), device, strings.Join(s.allow, ", "))
 	}
-	other := config.LinkPolicyFor(hosts, "")
-	waits = slices.ContainsFunc(s.allow, func(c string) bool { return c == config.LinkAllowRespond || !other.Allows(c) })
-	return fmt.Sprintf("config.toml now has [hosts.%s] with allow = %s.", tomlHostKey(device), strings.Join(s.allow, ", ")), waits, nil
+	return fmt.Sprintf("config.toml now has [hosts.%s] with allow = %s.", tomlHostKey(device), strings.Join(s.allow, ", ")), nil
 }
 
 func sameCapabilities(a, b []string) bool {

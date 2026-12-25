@@ -213,13 +213,31 @@ func (d *Daemon) reloadHosts(hosts []federation.Host) (waits bool) {
 	return true
 }
 
-func (d *Daemon) reloadLinkPolicies(next map[string]config.HostConfig) (waits bool) {
-	var cur linkPolicyTable
+func (d *Daemon) linkPoliciesInForce() linkPolicyTable {
 	if t := d.linkPolicies.Load(); t != nil {
-		cur = *t
+		return *t
 	}
-	merged := make(map[string]config.HostConfig, len(cur)+len(next)+1)
-	widened := false
+	return nil
+}
+
+func (d *Daemon) reloadLinkPolicies(next map[string]config.HostConfig) (waits bool) {
+	return len(d.narrowLinkPolicies(d.linkPoliciesInForce(), next)) > 0
+}
+
+func (d *Daemon) narrowLinkPolicies(cur linkPolicyTable, next map[string]config.HostConfig) (waiting map[string]bool) {
+	merged, waiting := narrowedLinkPolicies(cur, next)
+	d.storeLinkPolicies(merged, next)
+	if d.transfers != nil {
+		d.transfers.failRevoked()
+	}
+	if len(waiting) > 0 {
+		logPrintf("[FEDERATION] A link policy in config.toml gives another machine more than before. That part applies after tuios config apply from outside tuios, or a daemon restart.")
+	}
+	return waiting
+}
+
+func narrowedLinkPolicies(cur linkPolicyTable, next map[string]config.HostConfig) (merged linkPolicyTable, waiting map[string]bool) {
+	merged, waiting = make(linkPolicyTable, len(cur)+len(next)+1), map[string]bool{}
 	peers := map[string]bool{config.LinkPolicyDefaultName: true}
 	for k := range cur {
 		peers[k] = true
@@ -238,28 +256,28 @@ func (d *Daemon) reloadLinkPolicies(next map[string]config.HostConfig) (waits bo
 			if was.Allows(c) {
 				allow = append(allow, c)
 			} else {
-				widened = true
+				waiting[key] = true
 			}
 		}
 		hold := was.HoldMail || now.HoldMail
 		if was.HoldMail && !now.HoldMail {
-			widened = true
+			waiting[key] = true
 		}
 		grace := min(was.HostedGrace, now.HostedGrace)
 		if now.HostedGrace > was.HostedGrace {
-			widened = true
+			waiting[key] = true
 		}
 		roots, rootsWiden := narrowFilesRoots(was, now)
 		if rootsWiden {
-			widened = true
+			waiting[key] = true
 		}
 		readRoots, readWiden := narrowReadRoots(was, now)
 		if readWiden {
-			widened = true
+			waiting[key] = true
 		}
 		minFree := max(was.FilesMinFree, now.FilesMinFree)
 		if now.FilesMinFree < was.FilesMinFree {
-			widened = true
+			waiting[key] = true
 		}
 		bound := func(n int64) int64 {
 			if n <= 0 {
@@ -270,21 +288,14 @@ func (d *Daemon) reloadLinkPolicies(next map[string]config.HostConfig) (waits bo
 		maxEntries := now.FilesMaxEntries
 		if bound(now.FilesMaxEntries) > bound(was.FilesMaxEntries) {
 			maxEntries = was.FilesMaxEntries
-			widened = true
+			waiting[key] = true
 		}
 		h := next[key]
 		h.Allow, h.HoldMail, h.HostedGrace, h.FilesRoots = allow, &hold, grace.String(), roots
 		h.FilesReadRoots, h.FilesMinFree, h.FilesMaxEntries = readRoots, strconv.FormatInt(minFree, 10), &maxEntries
 		merged[key] = h
 	}
-	d.storeLinkPolicies(merged, next)
-	if d.transfers != nil {
-		d.transfers.failRevoked()
-	}
-	if widened {
-		logPrintf("[FEDERATION] A link policy in config.toml gives another machine more than before. That part applies after tuios config apply from outside tuios, or a daemon restart.")
-	}
-	return widened
+	return merged, waiting
 }
 
 func narrowFilesRoots(was, now config.LinkPolicy) (roots []string, widens bool) {
