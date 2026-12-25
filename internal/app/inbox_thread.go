@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentchart"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -43,6 +44,7 @@ type threadEntry struct {
 	Diff      *threadDiff                `json:"diff"`
 	Image     *transcriptview.Image      `json:"image"`
 	Calls     []transcriptview.AgentCall `json:"calls"`
+	Chart     *agentchart.Chart          `json:"chart"`
 	Truncated bool                       `json:"truncated"`
 	sum       uint64
 }
@@ -348,6 +350,9 @@ func (m *OS) applyThreadPage(msg threadPageMsg) tea.Cmd {
 	}
 	for _, e := range msg.entries {
 		e.sum = threadSum(&e)
+		if e.Chart != nil && !e.Chart.OK() {
+			e.Chart = nil
+		}
 		if i, ok := at[e.ID]; ok {
 			t.entries[i] = e
 			continue

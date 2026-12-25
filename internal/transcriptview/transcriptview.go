@@ -51,6 +51,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentchart"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/oneline"
 	"github.com/Gaurav-Gosain/tuios/internal/transcript"
@@ -178,6 +179,10 @@ type Entry struct {
 	// made through tuios, such as a send-agent-message in a shell command.
 	// See agentcall.go.
 	Calls []AgentCall `json:"calls,omitempty"`
+	// Chart is set on a call that asked for a chart, read from the table of
+	// the call, and on its result, read from the words that say what was
+	// drawn. agentchart.Pick says which of the two to show.
+	Chart *agentchart.Chart `json:"chart,omitempty"`
 
 	// Message names the harness message that a text is part of. Texts of one
 	// message share it. Stage says whether the harness marked the message as
@@ -208,6 +213,8 @@ type rawEntry struct {
 	todos   []Todo
 	diff    *diffSrc
 	calls   []AgentCall
+	ask     []byte
+	drew    string
 }
 
 type diffSrc struct {
@@ -792,6 +799,11 @@ func (r *reader) finish(e *Entry) {
 	}
 	if raw.diff != nil {
 		e.Diff = r.buildDiff(raw.diff)
+	}
+	if raw.ask != nil {
+		e.Chart = agentchart.FromCall(raw.ask, r.opts.Clean)
+	} else if raw.drew != "" {
+		e.Chart = agentchart.FromResult(raw.drew, r.opts.Clean)
 	}
 	for _, c := range raw.calls {
 		e.Calls = append(e.Calls, r.cleanCall(c))

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentchart"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/linediff"
 )
@@ -350,6 +351,9 @@ func (r *reader) toolResult(rec *ccRecord, b *ccBlock) Entry {
 	text, cutLines := headLines(content, ResultLines)
 	text, cutBytes := cutString(text, rawTextMax)
 	e.raw = &rawEntry{text: text, textCut: cutLines || cutBytes}
+	if e.Status == StatusOK && agentchart.IsResult(content) {
+		e.raw.drew = content
+	}
 	if p := rec.ToolUseResult.StructuredPatch; len(p) > 0 {
 		e.raw.diff = &diffSrc{file: rec.ToolUseResult.FilePath, patch: p}
 	}
@@ -393,6 +397,9 @@ func (r *reader) toolCall(b *ccBlock) Entry {
 		args, _ = parseObj(b.Input)
 	}
 	raw.calls = AgentCallsOf(b.Name, in.Command, args)
+	if agentchart.IsCall(b.Name) {
+		raw.ask = b.Input
+	}
 	switch b.Name {
 	case "TodoWrite":
 		e.Kind = KindTodos

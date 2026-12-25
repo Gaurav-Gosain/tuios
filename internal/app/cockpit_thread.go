@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cellstr"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentchart"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
@@ -150,7 +151,7 @@ func (m *OS) threadCardLines(e sidebarAgentEntry, t *agentThread, width int, cha
 	var turns []transcriptview.Turn
 	var turnOf []int
 	if !changes {
-		steps, turns, turnOf = ckTurns(e, entries)
+		steps, turns, turnOf = ckTurns(e, entries, results)
 	}
 	from := 0
 	t.older = false
@@ -264,6 +265,18 @@ func (m *OS) threadCardLines(e sidebarAgentEntry, t *agentThread, width int, cha
 				ls = append(ls, ckLine{indent: 4, segs: []ckSeg{{t: s, fg: pal.FgDim}}})
 			}
 			add(ls...)
+		case turnOf != nil && steps[i].Chart:
+			key := en
+			key.sum = en.sum*1099511628211 ^ results[en.ToolID].sum
+			cached(key, 0, func() []ckLine {
+				res := results[en.ToolID]
+				c, code := ckChartOf(&en, &res), en.ID+"/0"
+				if t.code == nil {
+					t.code = make(map[string]ckCode)
+				}
+				t.code[code] = ckCode{text: c.Table()}
+				return ckChartLines(l, c, code, width, t.expandAll)
+			})
 		case en.Kind == "tool_call" && len(en.Calls) > 0:
 			res := results[en.ToolID]
 			open := t.expandAll || t.folded[en.ID]
@@ -320,11 +333,15 @@ func ckPrompt(en threadEntry) bool {
 	return en.Image == nil && en.Kind == "text" && en.Role == "user" && !transcriptview.Interrupt(en.Role, en.Kind, en.Text)
 }
 
-func ckTurns(e sidebarAgentEntry, entries []threadEntry) ([]transcriptview.Step, []transcriptview.Turn, []int) {
+func ckTurns(e sidebarAgentEntry, entries []threadEntry, results map[string]threadEntry) ([]transcriptview.Step, []transcriptview.Turn, []int) {
 	steps := make([]transcriptview.Step, len(entries))
 	for i := range entries {
-		en := &entries[i]
-		steps[i] = transcriptview.Step{Role: en.Role, Kind: en.Kind, Tool: en.Tool, Status: en.Status, Text: en.Text, Edit: en.Diff != nil, Image: en.Image != nil, At: en.At}
+		en, chart := &entries[i], false
+		if agentchart.IsCall(en.Tool) {
+			res := results[en.ToolID]
+			chart = ckChartOf(en, &res) != nil
+		}
+		steps[i] = transcriptview.Step{Role: en.Role, Kind: en.Kind, Tool: en.Tool, Status: en.Status, Text: en.Text, Edit: en.Diff != nil, Image: en.Image != nil, Chart: chart, At: en.At}
 	}
 	turns := transcriptview.Turns(steps, e.State != string(session.AgentStateWorking))
 	turnOf := make([]int, len(entries))

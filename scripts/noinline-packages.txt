@@ -86,6 +86,7 @@ github.com/Gaurav-Gosain/tuios/internal/pairing
 tuios.dev/shot
 github.com/pelletier/go-toml/v2/...
 github.com/Gaurav-Gosain/tuios/internal/transcriptview
+github.com/Gaurav-Gosain/tuios/internal/agentchart
 # The PROXY protocol header of a connection to the ssh server, read once
 # when the connection opens.
 github.com/pires/go-proxyproto

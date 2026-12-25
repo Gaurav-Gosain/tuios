@@ -23739,3 +23739,15 @@ and while it types a queued prompt. Run on 2026-12-24 on macOS, real backend:
 
 Repeat from `e2e/tui`, with `TUIOS_E2E_CRASH_ROUNDS=50` for a long run:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestWhatTheDaemonAnswered|^TestAPromptIsNever|^TestADamagedMessage|^TestASlowDiskDoesNot|^TestAFolderThatCannot|^TestMailKeepsIts|^TestAnOlderTuios' .`. `TUIOS_E2E_OLD_BIN` names a tuios from before the message log.
+
+## A chart that an agent asked for
+
+`cockpit_thread_chart_test.go` opens a finished turn with a chart, and a chart
+that the tool refused. Run on 2026-12-25 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The chart folds with the steps | `Turn.Hidden` does not ask `Step.Chart` | "the thread does not draw the chart of a finished turn" | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestCockpitThreadShowsAChart$' .`.

@@ -57,6 +57,9 @@ type Step struct {
 	// Image says the entry is an image. An image the person pasted is part
 	// of the prompt it came with, not a prompt of its own.
 	Image bool
+	// Chart says the step is a chart that the client draws. It is a result
+	// and not a step of the work, so it is not counted and never hides.
+	Chart bool
 	At    int64
 }
 
@@ -117,7 +120,7 @@ func (t *Turn) Work() int {
 // answer and a plan stay, every other step hides.
 func (t *Turn) Hidden(steps []Step, i int) bool {
 	s := &steps[i]
-	return i != t.Answer && !(i == t.Start && s.prompt()) && s.Kind != KindPlan && !(s.Role == RoleUser && s.Image)
+	return i != t.Answer && !(i == t.Start && s.prompt()) && s.Kind != KindPlan && !s.Chart && !(s.Role == RoleUser && s.Image)
 }
 
 // Turns splits steps into turns. resting says the agent is not working, so
@@ -142,6 +145,7 @@ func Turns(steps []Step, resting bool) []Turn {
 				t.Failed++
 			case s.Kind == KindThinking:
 				t.Thoughts++
+			case s.Chart:
 			case s.Kind == KindToolCall:
 				t.Counts[ToolAction(s.Tool, s.Edit)]++
 				switch s.Status {

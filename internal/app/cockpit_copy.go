@@ -275,7 +275,9 @@ func (m *OS) CockpitCopyMarkdown(y0, y1 int) string {
 			continue
 		}
 		seen[id] = true
-		if md := ckEntryMarkdown(en); md != "" {
+		if table, ok := t.code[id+"/0"]; ok && en.Kind == "tool_call" {
+			out = append(out, "```\n"+table.text+"\n```")
+		} else if md := ckEntryMarkdown(en); md != "" {
 			out = append(out, md)
 		}
 	}
