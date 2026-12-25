@@ -41,6 +41,9 @@ type askStage struct {
 	at  func(AgentKey) (askSpot, bool)
 	// bare says that no pane shows because the machine does not answer.
 	bare func() bool
+	// waits says that the panes are still on their way. A question waits for its
+	// pane then, so it does not show as a line first and as a card a moment later.
+	waits func() bool
 }
 
 type askSpot struct {
@@ -81,7 +84,7 @@ func (a *App) askOver(at func() Route, on *askStage) (full, shows func() bool) {
 	tab := a.tab.Peek()
 	now := ui.NewMemoFunc(func() askNow {
 		a.on()
-		if a.tab.Get() != tab {
+		if a.tab.Get() != tab || floats && on.waits() {
 			return askNow{}
 		}
 		ask, ok := queue.Next(questions(a.inbox.Get()), AskPlace{Here: here(), Shown: shown, Typing: typing()})

@@ -278,6 +278,9 @@ func (a *App) stagePage(st *stage, root bool) {
 				a.askOver(func() Route { return st.route(view.Get().pane) }, &askStage{low: p.underStrips, bare: func() bool {
 					a.on()
 					return !st.loaded && view.Get().pane == "" && (st.err != "" || !a.isUp(st.at.Machine))
+				}, waits: func() bool {
+					a.on()
+					return !st.loaded && view.Get().pane == "" && st.err == "" && a.isUp(st.at.Machine)
 				}, at: func(k AgentKey) (askSpot, bool) {
 					v := view.Get()
 					gap := float32(0)

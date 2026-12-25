@@ -340,12 +340,36 @@ func TestADialogCanBePulledAway(t *testing.T) {
 	}
 }
 
+// TestAQuestionWaitsForItsPane: while the panes are on their way no question
+// shows, and it comes as a card with its pane.
+func TestAQuestionWaitsForItsPane(t *testing.T) {
+	for _, d := range devices {
+		held := make(chan struct{})
+		r := open(t, d, func(b *phonetest.Backend) { b.OnRead = func(string) { <-held } })
+		r.a.SetTab(phone.TabTerminal)
+		r.settle()
+		r.sees("Loading the panes")
+		for _, s := range r.Texts() {
+			if strings.Contains(s, "needs you") || strings.Contains(s, "Run this command?") {
+				t.Errorf("%s: %q shows before the panes", d.name, s)
+			}
+		}
+		close(held)
+		r.until("the question does not show", func() bool { return r.onScreen("Allow once") })
+	}
+}
+
 // TestATabChangeIsNeverEmpty: the page before stays until the next one is over
 // it, so no picture of the change shows bare ground, and each tab keeps its
 // icon.
 func TestATabChangeIsNeverEmpty(t *testing.T) {
 	for _, d := range devices {
 		r := open(t, d)
+		r.a.SetTab(phone.TabTerminal)
+		r.settle()
+		r.until("the panes do not show", func() bool { return r.onScreen("Allow once") })
+		r.a.SetTab(phone.TabHome)
+		r.settle()
 		ink := func(b ui.Rect) int {
 			img := r.Image()
 			k := float32(img.Rect.Dx()) / d.w
