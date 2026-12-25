@@ -130,9 +130,9 @@ func (a *App) itemPage(to Route) {
 				return s.Edges{Top: top, Right: margin, Bottom: 24, Left: margin}
 			}), s.Gap(16), s.Width(s.Fill), s.MaxWidth(askWidth), s.AlignSelf(s.Center)).Children(func() {
 				tallOf(column().Children(func() {
-					ui.DynamicOn(func() bool { return a.scale() >= hugeText }, func(huge bool) {
+					ui.DynamicOn(func() bool { return a.scale() >= hugeText || size.Get().Height < overRoom }, func(small bool) {
 						as := askType
-						if huge {
+						if small {
 							as = font.Name
 						}
 						txt(q.title, as, tone.Text).Role(ui.RoleHeading)
