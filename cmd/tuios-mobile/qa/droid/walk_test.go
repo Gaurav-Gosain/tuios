@@ -722,10 +722,18 @@ func (w *walk) gestures() {
 	}))
 	end()
 	if w.Has("Rename the project", 0) {
-		if w.width < w.high {
-			w.t.Error("a sheet that a finger pulls down stays open")
-		}
+		w.t.Error("a sheet that a finger pulls down stays open")
 		w.Key("BACK")
+	}
+
+	for _, name := range []string{"Terminal", "More", "Home", "Projects"} {
+		at := w.Find("the tab "+name, 5*time.Second, func(n Node) bool { return n.is(name) && n.Press })
+		end := w.film("gesture-tab-"+strings.ToLower(name), false)
+		w.note("Change to the tab %s: %s", name, w.Drawn(func() {
+			w.TapNode(at)
+			time.Sleep(900 * time.Millisecond)
+		}))
+		end()
 	}
 }
 
@@ -859,7 +867,6 @@ func (w *walk) longPress() {
 		on        string
 	}{
 		{"agent", "Home", nil, "builder"},
-		{"new", "Home", nil, "New"},
 		{"project", "Projects", nil, "Menu of shop"},
 		{"pane-tab", "Projects", []string{"Open the terminal of shop"}, "builder"},
 		{"file", "More", []string{"Files", "shop", "main.go"}, ""},
@@ -890,7 +897,7 @@ func (w *walk) longPress() {
 				w.t.Log(strings.TrimSpace(line))
 			}
 		}
-		if same(nodes, w.page("hold-"+c.name, c.name == "new")) {
+		if same(nodes, w.page("hold-"+c.name, false)) {
 			w.t.Errorf("a long press on a %s does nothing", c.name)
 		}
 	}
@@ -915,6 +922,14 @@ func (w *walk) newAgent() {
 	w.until("the machine starts the agent", 30*time.Second, func() bool { return len(w.m.run("list-agents", "--all-sessions", "--json")) > had })
 	time.Sleep(3 * time.Second)
 	w.page("new-running", false)
+
+	w.root("Home")
+	w.Hold("New")
+	w.page("hold-new", false)
+	if !w.Has(" in ", 0) {
+		w.t.Error("a long press on New does not offer the last start")
+	}
+	w.Key("BACK")
 }
 
 // folder opens the folder kinds of the project.
