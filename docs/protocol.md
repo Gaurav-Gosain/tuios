@@ -2647,8 +2647,8 @@ tuios reads what the caller holds when the new pane starts, not when the call
 arrives. A caller that lost a grant in between gives only what is left. When a pane
 loses grants, the panes that it opened, the agents that report to it, and the
 ones that they opened, lose them too. This also goes past a pane that closed:
-what it opened holds no more than that pane held last. tuios keeps this over a restart,
-as long as a saved session has a pane that it opened. A task card follows the
+what it opened holds no more than that pane held last. tuios keeps this over a
+restart and a crash, as long as a saved session has a pane that it opened. A task card follows the
 pane that added it in the same way. When the pane gets grants back, or the
 default gets wider, the panes below it get no more than before.
 
@@ -2814,6 +2814,10 @@ widen itself. Refused over a link and for a window on another machine. The
 change applies to the pane's next call; `TUIOS_PANE_GRANTS` in the running
 process is not rewritten. The grants are saved with the window and hold again
 after a restore.
+
+A limit is on the disk before the result comes, for this pane and for each pane
+below it. When tuios cannot save it, the result carries `warning`. It names the
+sessions that are saved and the ones that are not.
 
 Result:
 

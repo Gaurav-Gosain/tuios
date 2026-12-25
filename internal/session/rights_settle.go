@@ -280,6 +280,7 @@ func (d *Daemon) settleOnce() (cuts []rightsCut, stale bool) {
 		}
 	}
 	d.standings = now
+	d.cuts.keep(func(sess *Session) bool { return running[sess.ID] })
 	changed := map[*Session][]*standing{}
 	for _, n := range now {
 		if n.cut && n.window != "" {
@@ -296,6 +297,7 @@ func (d *Daemon) settleOnce() (cuts []rightsCut, stale bool) {
 			}
 		}
 		stale = sess.saveStandings(ns) || stale
+		d.cuts.note(sess)
 	}
 	d.saveClosedLocked()
 	slices.SortFunc(cuts, func(a, b rightsCut) int { return strings.Compare(a.session+a.window, b.session+b.window) })

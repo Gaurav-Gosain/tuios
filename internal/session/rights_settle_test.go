@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -346,6 +347,14 @@ func opens(t *testing.T, d *Daemon, by, in string) string {
 		t.Fatal(verr)
 	}
 	return out.(map[string]any)["window_id"].(string)
+}
+
+func processEnds(t *testing.T, d *Daemon, window string) {
+	t.Helper()
+	eventually(t, "the process of the pane ends", 10*time.Second*testDeadlineScale, func() bool {
+		_, runs := d.manager.grants.lookup(window)
+		return !runs
+	})
 }
 
 func forgetStandings(d *Daemon) {
@@ -777,7 +786,7 @@ func TestAnOldReadIsNotSaved(t *testing.T) {
 // while the session of its child did not run. The child comes back later, after
 // a restart of the daemon, and after a restart that read the saved sessions.
 func TestAClosedOpenerCountsForAChildThatSleeps(t *testing.T) {
-	for _, how := range []string{"later", "after a restart", "after a restart that read the saved sessions"} {
+	for _, how := range []string{"later", "after a restart", "after a restart that read the saved sessions", "after a crash at the close"} {
 		t.Run(how, func(t *testing.T) {
 			d, top, _, _, _ := rightsFixture(t)
 			d.manager.grants.set(top, nil)
@@ -790,10 +799,21 @@ func TestAClosedOpenerCountsForAChildThatSleeps(t *testing.T) {
 			if err := SaveSessionForResurrection(saved); err != nil {
 				t.Fatal(err)
 			}
+			if how == "after a crash at the close" {
+				d.readSleepingSessions()
+			}
 			setGrantsAsPerson(t, d, middle, "read")
+			d.closedFile.wait()
+			answered, _ := os.ReadFile(closedStandingsPath())
 			closePane(t, d, middle)
 			d.settle()
 			d.closedFile.wait()
+			if how == "after a crash at the close" {
+				processEnds(t, d, middle)
+				if err := os.WriteFile(closedStandingsPath(), answered, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if how == "later" {
 				d.birthMu.Lock()
 				for _, n := range d.standings {
@@ -841,10 +861,7 @@ func closedPaneGoes(t *testing.T, stillEnds bool) {
 			t.Fatal(err)
 		}
 	}
-	eventually(t, "the process of the opener ends", 10*time.Second*testDeadlineScale, func() bool {
-		_, runs := d.manager.grants.lookup(middle)
-		return !runs
-	})
+	processEnds(t, d, middle)
 	if stillEnds {
 		d.manager.grants.add(middle, "old", "mid", bornRights{})
 	}
@@ -874,8 +891,151 @@ func closedPaneGoes(t *testing.T, stillEnds bool) {
 	RemoveResurrectionState("mid")
 	again()
 	d.closedFile.wait()
+	if data, err := os.ReadFile(closedStandingsPath()); err != nil || !strings.Contains(string(data), middle) {
+		t.Errorf("the pane closed a moment ago and its child runs, and the file holds %s, %v", data, err)
+	}
+	d.birthMu.Lock()
+	long := time.Now().Add(-2 * closedStands)
+	for id, n := range d.standings {
+		if !n.closed.IsZero() {
+			n.closed, d.asleep[id] = long, long
+		}
+	}
+	d.birthMu.Unlock()
+	d.settle()
+	d.closedFile.wait()
 	if data, err := os.ReadFile(closedStandingsPath()); err != nil || string(data) != "{}" {
 		t.Errorf("the file still holds %s, %v", data, err)
+	}
+}
+
+// TestALimitIsOnTheDiskBeforeTheAnswer: the person takes grants from a pane.
+// When the answer comes, the saved sessions of all panes below it hold the
+// limit too. When one cannot be saved, the answer names it, and the next change
+// saves it.
+func TestALimitIsOnTheDiskBeforeTheAnswer(t *testing.T) {
+	d, top, _, _, _ := rightsFixture(t)
+	d.manager.grants.set(top, nil)
+	middle := opens(t, d, top, "a")
+	child := opens(t, d, middle, "kids")
+	below := opens(t, d, child, "far")
+	limit := func(grants ...string) string {
+		t.Helper()
+		person(d)
+		out, verr := callHandler(d, "set-pane-grants", map[string]any{"session": "a", "window": middle, "grants": grants})
+		if verr != nil {
+			t.Fatal(verr)
+		}
+		warning, _ := out.(map[string]any)["warning"].(string)
+		return warning
+	}
+	wantSaved := func(session, window string, want ...string) {
+		t.Helper()
+		st, err := LoadResurrectionState(session)
+		locked := func() bool {
+			if errors.Is(err, errSavedLocked) {
+				return true
+			}
+			w, _ := findWindowState(st, window)
+			return err == nil && slices.Equal(w.Grants, []string{grantNone})
+		}
+		for late := time.Now().Add(20 * time.Second * testDeadlineScale); locked() && time.Now().Before(late); st, err = LoadResurrectionState(session) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w, ok := findWindowState(st, window); !ok || !slices.Equal(w.Grants, want) {
+			t.Errorf("the file of %s gives the pane %v, want %v", session, w.Grants, want)
+		}
+	}
+	says := func(want string, grants ...string) {
+		t.Helper()
+		var got string
+		for late := time.Now().Add(20 * time.Second * testDeadlineScale); ; {
+			if got = limit(grants...); got == want || time.Now().After(late) {
+				break
+			}
+		}
+		if got != want {
+			t.Errorf("the answer says %q, want %q", got, want)
+		}
+	}
+	says("", "read", "write", "mail")
+	wantSaved("a", middle, "read", "write", "mail")
+	wantSaved("kids", child, "read", "write", "mail")
+	wantSaved("far", below, "read", "write", "mail")
+
+	kids := d.manager.GetSession("kids")
+	kids.persistMu.Lock()
+	says(takenAwayUnsafe+" Saved: session a, session far. Not saved: session kids.", "read", "write")
+	kids.persistMu.Unlock()
+	says("", "read")
+	wantSaved("kids", child, "read")
+	wantSaved("far", below, "read")
+}
+
+// TestACrashAfterTheCloseBringsNothingBack: the opener lost grants and closed.
+// The daemon dies, and the saved session of the child is still the old one.
+func TestACrashAfterTheCloseBringsNothingBack(t *testing.T) {
+	d, top, _, _, _ := rightsFixture(t)
+	d.manager.grants.set(top, nil)
+	middle := opens(t, d, top, "a")
+	child := opens(t, d, middle, "kids")
+	old := d.manager.GetSession("kids").ResurrectionState()
+	setGrantsAsPerson(t, d, middle, "read")
+	closePane(t, d, middle)
+	processEnds(t, d, middle)
+	d.closedFile.wait()
+	atTheCrash, err := os.ReadFile(closedStandingsPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.manager.DeleteSession("kids"); err != nil {
+		t.Fatal(err)
+	}
+	processEnds(t, d, child)
+	d.settle()
+	d.closedFile.wait()
+	if err := os.WriteFile(closedStandingsPath(), atTheCrash, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	forgetStandings(d)
+	d.asleep, d.closedData = nil, nil
+	if _, err := d.restoreSession(old); err != nil {
+		t.Fatal(err)
+	}
+	wantHeld(t, d, "the saved session is old", child, GrantRead)
+	if w, _ := d.windowOf(child); w.Under == nil || !slices.Contains(w.Under.Panes, top) {
+		t.Errorf("the child does not know the pane above the closed one: %+v", w.Under)
+	}
+}
+
+// TestTheSmallerOfTheSavedAndTheRunningGrantsCounts: a session comes back while
+// the old process of its pane still ends. Each of the two can hold less.
+func TestTheSmallerOfTheSavedAndTheRunningGrantsCounts(t *testing.T) {
+	for _, c := range []struct {
+		saved []string
+		runs  *Grants
+	}{{[]string{"read"}, nil}, {[]string{"read"}, new(GrantRead | GrantWrite)}, {[]string{"read", "write"}, new(GrantRead)}} {
+		d, top, _, _, _ := rightsFixture(t)
+		d.manager.grants.set(top, nil)
+		child := opens(t, d, top, "kids")
+		saved := d.manager.GetSession("kids").ResurrectionState()
+		for i := range saved.Windows {
+			if saved.Windows[i].ID == child {
+				saved.Windows[i].Grants = c.saved
+			}
+		}
+		if err := d.manager.DeleteSession("kids"); err != nil {
+			t.Fatal(err)
+		}
+		processEnds(t, d, child)
+		d.manager.grants.add(child, "old", "kids", bornRights{c.runs})
+		if _, err := d.restoreSession(saved); err != nil {
+			t.Fatal(err)
+		}
+		wantHeld(t, d, "the session is back", child, GrantRead)
 	}
 }
 
@@ -908,6 +1068,9 @@ func TestALinkTakesOnlyWhatItLost(t *testing.T) {
 	}
 	if !d.reloadLinkPolicies(nil) || !d.hostsEmptied.Load() {
 		t.Error("tuios does not say that the hosts are gone from the file")
+	}
+	if shown := attentionText(hostsEmptiedNote, attentionMaxSummary); shown != hostsEmptiedNote {
+		t.Errorf("the Inbox cuts the note at %q", shown)
 	}
 	wantHeld(t, d, "the hosts were gone for a moment", id, GrantRead|GrantWrite|GrantTask|GrantMail|GrantFiles)
 	d.reloadLinkPolicies(hub(all[:3]...))

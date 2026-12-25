@@ -1,7 +1,9 @@
 package session
 
 import (
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -234,46 +236,119 @@ func (f *fileSaver) isLocked() bool {
 	return f.locked
 }
 
-func (d *Daemon) takenAwayWarning(sess *Session) string {
-	deadline := time.Now().Add(saveReplyWait)
-	type outcome struct{ saved, locked bool }
-	state := make(chan outcome, 1)
-	locked := make(chan bool, 1)
-	if sess == nil {
-		state <- outcome{true, true}
-	} else {
+type cutSessions struct {
+	mu sync.Mutex
+	n  uint64
+	at map[*Session]uint64
+}
+
+func (c *cutSessions) note(sess *Session) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.at == nil {
+		c.at = map[*Session]uint64{}
+	}
+	c.n++
+	c.at[sess] = c.n
+}
+
+func (c *cutSessions) keep(running func(*Session) bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	maps.DeleteFunc(c.at, func(sess *Session, _ uint64) bool { return !running(sess) })
+}
+
+func (c *cutSessions) with(sess *Session) map[*Session]uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	all := map[*Session]uint64{}
+	maps.Copy(all, c.at)
+	if _, ok := all[sess]; !ok && sess != nil {
+		all[sess] = 0
+	}
+	return all
+}
+
+func (c *cutSessions) saved(sess *Session, at uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.at[sess] == at {
+		delete(c.at, sess)
+	}
+}
+
+type takenSave struct {
+	name   string
+	locked chan bool
+	saved  chan bool
+}
+
+func (d *Daemon) saveTaken(sess *Session) (saves []takenSave) {
+	for s, at := range d.cuts.with(sess) {
+		one := takenSave{s.Name(), make(chan bool, 1), make(chan bool, 1)}
+		saves = append(saves, one)
 		save := func() {
-			var o outcome
-			o.saved, o.locked = sess.persistTaken(func(ok bool) { locked <- ok })
-			state <- o
+			ok, _ := s.persistTaken(func(ok bool) { one.locked <- ok })
+			if ok = ok || s.discardHistory.Load(); ok {
+				d.cuts.saved(s, at)
+			}
+			one.saved <- ok
 		}
 		if !d.goTracked(save) {
 			go save()
 		}
 	}
-	file := &d.access.file
-	saved := file.savedBy(deadline)
-	safe := saved || file.isLocked()
-	if !d.closedFile.savedBy(deadline) {
-		saved, safe = false, false
-	}
+	slices.SortFunc(saves, func(a, b takenSave) int { return strings.Compare(a.name, b.name) })
+	return saves
+}
+
+func (s takenSave) by(deadline time.Time) (saved, locked bool) {
+	late := time.NewTimer(time.Until(deadline))
+	defer late.Stop()
 	select {
-	case o := <-state:
-		saved, safe = saved && o.saved, safe && (o.saved || o.locked)
-	case <-time.After(time.Until(deadline)):
-		saved = false
+	case saved = <-s.saved:
+	case <-late.C:
 		select {
-		case ok := <-locked:
-			safe = safe && ok
+		case saved = <-s.saved:
 		default:
-			safe = false
 		}
 	}
-	switch {
-	case saved:
-		return ""
-	case safe:
-		return takenAwayLocked
+	select {
+	case locked = <-s.locked:
+	default:
 	}
-	return takenAwayUnsafe
+	return saved, locked
+}
+
+func (d *Daemon) takenAwayWarning(sess *Session) string {
+	deadline := time.Now().Add(saveReplyWait)
+	saves := d.saveTaken(sess)
+	var held, lost []string
+	safe := true
+	file := &d.access.file
+	if !file.savedBy(deadline) {
+		lost, safe = append(lost, "the access list"), file.isLocked()
+	}
+	if !d.closedFile.savedBy(deadline) {
+		lost, safe = append(lost, "the grants of closed panes"), false
+	}
+	for _, s := range saves {
+		saved, locked := s.by(deadline)
+		if saved {
+			held = append(held, "session "+s.name)
+			continue
+		}
+		lost, safe = append(lost, "session "+s.name), safe && locked
+	}
+	if len(lost) == 0 {
+		return ""
+	}
+	warning := takenAwayUnsafe
+	if safe {
+		warning = takenAwayLocked
+	}
+	if len(held) > 0 {
+		warning += " Saved: " + strings.Join(held, ", ") + "."
+	}
+	return warning + " Not saved: " + strings.Join(lost, ", ") + "."
 }

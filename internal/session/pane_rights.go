@@ -81,12 +81,12 @@ func (d *Daemon) bearAgain(sess *Session, w WindowState) func(ptyID, dir string)
 			w = now
 		}
 		sess.stateMu.RUnlock()
-		ask := birthAsk{asked: savedGrants(w.Grants)}
-		if e, ok := table.lookup(w.ID); ok {
-			ask.asked = e.grants
+		n, ask := d.asleepStanding(sess, &w), birthAsk{}
+		if n.explicit {
+			ask.asked = &n.held
 		}
 		if w.GrantsBy != grantsByPerson {
-			ask.caps = d.capsOver(d.windowStanding(sess, &w))
+			ask.caps = d.capsOver(n)
 		}
 		table.add(w.ID, ptyID, sess.Name(), table.rules().rights(ask))
 		if live {

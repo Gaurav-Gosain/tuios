@@ -303,6 +303,7 @@ type Daemon struct {
 	asleep         map[string]time.Time
 	closedData     []byte
 	closedFile     fileSaver
+	cuts           cutSessions
 	linkCuts       []rightsCut
 	hostsEmptied   atomic.Bool
 	hostsGiven     atomic.Bool

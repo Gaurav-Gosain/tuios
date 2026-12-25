@@ -137,7 +137,7 @@ func (d *Daemon) agentLinkRef(ref PaneRef) map[string]any {
 
 func (d *Daemon) addAgentLink(row map[string]any, w *WindowState) {
 	if l := w.LinkLead; l != nil {
-		row["link_lead"] = LinkLead{Machine: l.Machine, Window: l.Window, Pinned: l.Pinned || l.Stated && d.linkMayLead(l.Machine, l.Key)}
+		row["link_lead"] = LinkLead{Machine: l.Machine, Window: l.Window, Pinned: l.Stated && (l.Pinned || d.linkMayLead(l.Machine, l.Key))}
 	}
 	l := w.AgentLink
 	if l == nil || w.StartedBy == nil {

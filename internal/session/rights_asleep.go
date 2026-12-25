@@ -14,7 +14,7 @@ type savedStanding struct {
 	Person  bool       `json:"person,omitempty"`
 	Parents []string   `json:"parents,omitempty"`
 	Under   *HeldUnder `json:"under,omitempty"`
-	Closed  int64      `json:"closed"`
+	Closed  int64      `json:"closed,omitempty"`
 	Until   int64      `json:"until,omitempty"`
 }
 
@@ -39,7 +39,10 @@ func (d *Daemon) knownLocked() map[string]*standing {
 	d.closedData = data
 	for id, s := range saved {
 		held := savedGrants(append([]string{}, s.Held...))
-		d.standings[id] = &standing{window: id, parents: s.Parents, under: s.Under.value(), held: *held, before: *held, explicit: true, person: s.Person, closed: time.Unix(0, s.Closed)}
+		d.standings[id] = &standing{window: id, parents: s.Parents, under: s.Under.value(), held: *held, before: *held, explicit: true, person: s.Person}
+		if s.Closed != 0 {
+			d.standings[id].closed = time.Unix(0, s.Closed)
+		}
 		until := time.Time{}
 		if s.Until != 0 {
 			until = time.Unix(0, s.Until)
@@ -74,14 +77,25 @@ func (d *Daemon) mayComeBack(id string) bool {
 }
 
 func (d *Daemon) saveClosedLocked() {
-	saved := map[string]savedStanding{}
-	for id := range d.asleep {
-		n := d.standings[id]
-		if n == nil || n.closed.IsZero() {
+	saved, opener := map[string]savedStanding{}, map[string]bool{}
+	for _, n := range d.standings {
+		for _, id := range n.above() {
+			opener[id] = true
+		}
+	}
+	for id, n := range d.standings {
+		until, asleep := d.asleep[id]
+		if n.window == "" || !asleep && (n.closed.IsZero() || !opener[id]) {
 			continue
 		}
-		s := savedStanding{Held: n.held.Names(), Person: n.person, Parents: n.parents, Under: n.under.saved(), Closed: n.closed.UnixNano()}
-		if until := d.asleep[id]; !until.IsZero() {
+		s := savedStanding{Held: n.held.Names(), Person: n.person, Parents: n.parents, Under: n.under.saved()}
+		if !n.closed.IsZero() {
+			s.Closed = n.closed.UnixNano()
+		}
+		if !asleep {
+			until = n.closed.Add(closedStands)
+		}
+		if !until.IsZero() {
 			s.Until = until.UnixNano()
 		}
 		saved[id] = s
