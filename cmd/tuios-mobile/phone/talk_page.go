@@ -71,7 +71,17 @@ func (a *App) talkColumn(t *talk) {
 		a.planLine(t)
 	})
 	a.talkNotes(t)
-	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() { a.talkBody(t) })
+	bodyReady := ui.NewSignal(false)
+	dead := false
+	ui.OnCleanup(func() { dead = true })
+	ui.AfterFrame(func() {
+		if !dead {
+			bodyReady.Set(true)
+		}
+	})
+	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() {
+		ui.Show(bodyReady.Get, func() { a.talkBody(t) })
+	})
 	var asks, shows func() bool
 	aside := func() bool {
 		a.on()
