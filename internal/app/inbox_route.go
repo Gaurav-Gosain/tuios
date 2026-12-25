@@ -33,6 +33,7 @@ func (m *OS) restartInboxWatch() tea.Cmd {
 	m.closePersonLinks()
 	ck := &m.Inbox.ck
 	ck.farCards, ck.dispatch, ck.dispatchBoard, ck.dispatchBusy, ck.card = nil, nil, "", false, nil
+	ck.dispatchSteps, ck.dispatchThen = 0, ""
 	ck.cardsGen++
 	var board tea.Cmd
 	if ck.board {

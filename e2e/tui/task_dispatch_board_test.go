@@ -93,7 +93,8 @@ func TestTheBoardTurnsDispatchOnAndPausesIt(t *testing.T) {
 // The daemon then starts Claude Code for the oldest open card, in a new
 // worktree, and holds the next one back at the cap of 1; the header says
 // Dispatch Auto, 1 running, 1 waiting for a free machine. The ask-first card
-// waits for a person. ctrl+t once more turns the board back to manual.
+// waits for a person. ctrl+t once more turns the board back to manual. Two
+// presses at once count as two, and turn it to auto again.
 //
 // How this could pass wrongly: the header could change with no change on the
 // daemon, so each step reads tuios task dispatch back; the running count
@@ -156,6 +157,11 @@ func TestTheBoardTurnsOnAuto(t *testing.T) {
 	if got := mustCLI(t, base, "task", "dispatch"); strings.Contains(got, "auto   ") {
 		t.Fatalf("ASSERTION: the third ctrl+t left the board in auto:\n%s", got)
 	}
+
+	if err := term.SendKeys(tuitest.Ctrl('t'), tuitest.Ctrl('t')); err != nil {
+		t.Fatal(err)
+	}
+	waitText(t, term, "the board in auto mode after two presses at once", "Dispatch Auto")
 }
 
 // TestTheBoardCountsWhatAutoStarts turns a board to auto with room for every

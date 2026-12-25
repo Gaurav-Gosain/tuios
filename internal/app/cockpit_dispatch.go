@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"slices"
 	"strconv"
 	"time"
 
@@ -148,7 +149,7 @@ func (m *OS) setDispatch(params map[string]any, nonce string) tea.Cmd {
 
 func (m *OS) dispatchReady() bool {
 	ck := &m.Inbox.ck
-	if !ck.board || ck.dispatchBusy {
+	if !ck.board {
 		return false
 	}
 	if ck.dispatch == nil || ck.dispatch.Board == nil {
@@ -162,7 +163,8 @@ func (m *OS) dispatchReady() bool {
 // pull, to auto, and back to manual. Auto starts the board's preset agent for
 // each open card; a board with no preset yet takes the New agent sheet's
 // saved preset (ctrl+s there), else Claude Code on this machine, with the
-// agent's own permission mode.
+// agent's own permission mode. A press before the daemon has answered the
+// last change counts too: it moves the board on once the answer is here.
 func (m *OS) CockpitDispatchMode() tea.Cmd {
 	if !m.dispatchReady() {
 		return nil
@@ -171,13 +173,36 @@ func (m *OS) CockpitDispatchMode() tea.Cmd {
 	if !ok {
 		return nil
 	}
+	if m.Inbox.ck.dispatchBusy {
+		m.Inbox.ck.dispatchSteps++
+		return nil
+	}
+	return m.stepDispatchMode(1, nonce)
+}
+
+func (m *OS) dispatchNext() tea.Cmd {
+	ck := &m.Inbox.ck
+	if ck.dispatchBusy {
+		return nil
+	}
+	if action := ck.dispatchThen; action != "" {
+		ck.dispatchThen = ""
+		return m.setDispatch(map[string]any{"action": action}, m.inboxNonce())
+	}
+	steps := ck.dispatchSteps
+	ck.dispatchSteps = 0
+	if steps == 0 || ck.dispatch == nil || ck.dispatch.Board == nil {
+		return nil
+	}
+	return m.stepDispatchMode(steps, m.inboxNonce())
+}
+
+func (m *OS) stepDispatchMode(steps int, nonce string) tea.Cmd {
 	b := m.Inbox.ck.dispatch.Board
-	mode := session.DispatchPull
-	switch b.Mode {
-	case session.DispatchPull:
-		mode = session.DispatchAuto
-	case session.DispatchAuto:
-		mode = session.DispatchManual
+	modes := []string{session.DispatchManual, session.DispatchPull, session.DispatchAuto}
+	mode := modes[(max(slices.Index(modes, b.Mode), 0)+steps)%len(modes)]
+	if mode == b.Mode {
+		return nil
 	}
 	params := map[string]any{"action": "mode", "mode": mode}
 	if mode == session.DispatchAuto && b.Preset == nil {
@@ -198,12 +223,10 @@ func (m *OS) CockpitDispatchMode() tea.Cmd {
 }
 
 // CockpitDispatchPause is ctrl+x on the board, and the palette's row: pause
-// all dispatch, or start it again when a pause or a stop holds it.
+// all dispatch, or start it again when a pause or a stop holds it. Before the
+// daemon has answered the last change, it waits for that answer.
 func (m *OS) CockpitDispatchPause() tea.Cmd {
 	ck := &m.Inbox.ck
-	if ck.dispatchBusy {
-		return nil
-	}
 	resume := dispatchHeld(ck.dispatch) != "" && dispatchHeld(ck.dispatch) != "Quiet hours"
 	var nonce string
 	var ok bool
@@ -218,6 +241,10 @@ func (m *OS) CockpitDispatchPause() tea.Cmd {
 	action := "pause"
 	if resume {
 		action = "resume"
+	}
+	if ck.dispatchBusy {
+		ck.dispatchThen = action
+		return nil
 	}
 	return m.setDispatch(map[string]any{"action": action}, nonce)
 }

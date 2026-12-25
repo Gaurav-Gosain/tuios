@@ -203,6 +203,8 @@ type cockpitState struct {
 	dispatch                     *session.DispatchStatus
 	dispatchBoard                string
 	dispatchBusy                 bool
+	dispatchSteps                int
+	dispatchThen                 string
 	listMode                     string
 	stripShown                   bool
 	sideRoom, focusShown         bool

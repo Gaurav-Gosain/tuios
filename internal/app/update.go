@@ -1269,7 +1269,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 	case ckDispatchMsg:
 		m.applyDispatch(msg)
-		return m, nil
+		return m, m.dispatchNext()
 	case ckCardMsg:
 		m.applyCardReply(msg)
 		return m, nil
