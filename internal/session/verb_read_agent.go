@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/oneline"
+	"github.com/Gaurav-Gosain/tuios/internal/transcript"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -120,10 +121,9 @@ func (c conversationFile) id() string {
 	return strings.TrimSuffix(name, ".jsonl")
 }
 
-const (
-	conversationCacheMaxBytes = 20 << 20
-	conversationCacheTTL      = time.Minute
-)
+const conversationCacheMaxBytes = 20 << 20
+
+var conversationCacheTTL = time.Minute
 
 type conversationStamp struct {
 	info     os.FileInfo
@@ -139,16 +139,17 @@ func (a conversationStamp) same(b conversationStamp) bool {
 		a.tailHash == b.tailHash && os.SameFile(a.info, b.info)
 }
 
+//go:noinline
 func statConversation(path string) (conversationStamp, bool) {
-	fi, err := os.Stat(path)
-	if err != nil {
-		return conversationStamp{}, false
-	}
-	f, err := os.Open(path)
+	f, err := transcript.OpenRegular(path)
 	if err != nil {
 		return conversationStamp{}, false
 	}
 	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return conversationStamp{}, false
+	}
 	var buf [4096]byte
 	size := fi.Size()
 	off := max(int64(0), size-int64(len(buf)))
@@ -202,12 +203,45 @@ var conversationReadCache struct {
 	entries    map[string]*conversationCacheEntry
 	totalBytes int64
 	seq        uint64
+	timer      *time.Timer
 }
 
+//go:noinline
+func armConversationCacheTimerLocked(now int64) {
+	if len(conversationReadCache.entries) == 0 {
+		if conversationReadCache.timer != nil {
+			conversationReadCache.timer.Stop()
+			conversationReadCache.timer = nil
+		}
+		return
+	}
+	if conversationReadCache.timer != nil {
+		return
+	}
+	var oldest int64
+	for _, e := range conversationReadCache.entries {
+		if oldest == 0 || e.usedAt < oldest {
+			oldest = e.usedAt
+		}
+	}
+	wait := max(time.Duration(oldest+int64(conversationCacheTTL)-now), time.Millisecond)
+	conversationReadCache.timer = time.AfterFunc(wait, sweepConversationCache)
+}
+
+func sweepConversationCache() {
+	now := time.Now().UnixNano()
+	conversationReadCache.mu.Lock()
+	conversationReadCache.timer = nil
+	evictConversationCacheLocked(now, 0)
+	armConversationCacheTimerLocked(now)
+	conversationReadCache.mu.Unlock()
+}
+
+//go:noinline
 func evictConversationCacheLocked(now, need int64) {
 	cutoff := now - int64(conversationCacheTTL)
 	for path, e := range conversationReadCache.entries {
-		if e.usedAt < cutoff {
+		if e.usedAt <= cutoff {
 			conversationReadCache.totalBytes -= e.bytes
 			delete(conversationReadCache.entries, path)
 		}
@@ -234,6 +268,7 @@ func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTu
 		if e != nil && now-e.usedAt > int64(conversationCacheTTL) {
 			conversationReadCache.totalBytes -= e.bytes
 			delete(conversationReadCache.entries, c.path)
+			armConversationCacheTimerLocked(now)
 			e = nil
 		}
 		if e != nil && e.harness == c.harness && e.format == c.format && e.stamp.same(stamp) && (e.whole || enough(e.turns)) {
@@ -299,6 +334,7 @@ func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTu
 						usedSeq: conversationReadCache.seq,
 					}
 					conversationReadCache.totalBytes += size
+					armConversationCacheTimerLocked(now)
 				}
 				conversationReadCache.mu.Unlock()
 			}
