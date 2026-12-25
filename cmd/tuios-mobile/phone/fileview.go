@@ -302,15 +302,15 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 			if blind {
 				button("Save to this device", lookMain, save)
 			} else {
-				a.arrowButton("Send to an agent", lookMain, send)
+				a.arrowButton("Send to an agent", lookMain, send).Style(s.MinHeight(52), s.Radius(controlRadius))
 			}
 			row(s.Gap(8)).Children(func() {
 				if blind {
-					a.arrowButton("Send to an agent", lookPlain, send).Style(s.Grow(1))
+					a.arrowButton("Send to an agent", lookPlain, send).Style(s.Grow(1), s.PaddingX(12), s.MinHeight(52), s.Radius(controlRadius))
 				} else {
-					button("Save to this device", lookPlain, save).Style(s.Grow(1))
+					button("Save to this device", lookPlain, save).Style(s.Grow(1), s.PaddingX(12))
 				}
-				button("Share", lookPlain, share)
+				button("Share", lookPlain, share).Style(s.PaddingX(16))
 			})
 		})
 	})
