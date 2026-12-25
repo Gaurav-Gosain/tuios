@@ -248,6 +248,48 @@ func (a *App) Files() string {
 	return found[0]
 }
 
+// Hears listens to the log of iOS from now on, in this category, and to what says
+// words about the app. The answer waits until iOS said it, and reports the time
+// that took, and false when the limit passes.
+func (a *App) Hears(category, words string) func(limit time.Duration) (time.Duration, bool) {
+	a.t.Helper()
+	cmd := exec.Command("xcrun", "simctl", "spawn", a.device, "log", "stream", "--style", "compact", "--predicate",
+		"category == \""+category+"\" AND eventMessage CONTAINS \""+a.id+"\" AND eventMessage CONTAINS \""+words+"\"")
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		a.t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		a.t.Fatal(err)
+	}
+	listens, heard := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer func() { _ = cmd.Wait() }()
+		var starts, says sync.Once
+		for lines := bufio.NewScanner(out); lines.Scan(); {
+			starts.Do(func() { close(listens) })
+			if strings.Contains(lines.Text(), a.id) {
+				says.Do(func() { close(heard) })
+			}
+		}
+	}()
+	a.t.Cleanup(func() { _ = cmd.Process.Kill() })
+	select {
+	case <-listens:
+	case <-time.After(30 * time.Second):
+		a.t.Fatal("the log of the simulator does not start")
+	}
+	return func(limit time.Duration) (time.Duration, bool) {
+		start := time.Now()
+		select {
+		case <-heard:
+			return time.Since(start), true
+		case <-time.After(limit):
+			return limit, false
+		}
+	}
+}
+
 // Log returns what the app wrote since its last start. When the simulator gives
 // nothing, it is what the log of the simulator has of the app.
 func (a *App) Log() string {
@@ -502,6 +544,7 @@ func (a *App) failed() {
 	if err := a.shot("failed-" + strings.ReplaceAll(a.t.Name(), "/", "-")); err != nil {
 		a.t.Logf("no picture of the failure: %v", err)
 	}
+	a.t.Logf("the picture of the failure is from %s, later than the failure", time.Now().UTC().Format("15:04:05.000"))
 	if a.device != "" {
 		a.stuck()
 	}
