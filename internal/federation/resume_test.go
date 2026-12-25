@@ -3,6 +3,7 @@ package federation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"sync"
@@ -17,6 +18,7 @@ type fakeResumer struct {
 	once sync.Once
 
 	down       atomic.Int64
+	refuse     atomic.Bool
 	reconnects atomic.Int32
 
 	mu    sync.Mutex
@@ -24,6 +26,9 @@ type fakeResumer struct {
 }
 
 func (f *fakeResumer) OpenStream(ctx context.Context, _ StreamOpen) (io.ReadWriteCloser, error) {
+	if f.refuse.Load() {
+		return nil, errors.New("no connection")
+	}
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "unix", f.sock)
 	if err == nil {
@@ -124,5 +129,37 @@ func TestAResumingLinkIsDialedAgainAfterTheGrace(t *testing.T) {
 			t.Fatalf("ASSERTION: a link down past the grace was not dialed again (status %s)", report(t, m).Status)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestCallsWorkAgainAfterTheControlStreamCouldNotBeReplaced is the mail of
+// 2026-12-25 that waited on a laptop for ten minutes: the control stream broke
+// while the link had no connection, so no new one could be opened. The link
+// resumed, but it kept the broken stream, and each later call failed at once
+// with "stream is closed" while the host read as up.
+func TestCallsWorkAgainAfterTheControlStreamCouldNotBeReplaced(t *testing.T) {
+	m, f, hang, dials := resumerRig(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	hang.Store(true)
+	f.refuse.Store(true)
+	short, leave := context.WithTimeout(ctx, 200*time.Millisecond)
+	_, err := m.Call(short, "mac", "hello", nil)
+	leave()
+	if err == nil {
+		t.Fatal("the call that breaks the control stream was answered")
+	}
+	if _, err := m.Call(ctx, "mac", "hello", nil); !errors.Is(err, ErrStreamClosed) {
+		t.Fatalf("a call with no connection returned %v, want %v", err, ErrStreamClosed)
+	}
+
+	hang.Store(false)
+	f.refuse.Store(false)
+	if _, err := m.Call(ctx, "mac", "hello", nil); err != nil {
+		t.Fatalf("ASSERTION: a call after the link resumed failed: %v", err)
+	}
+	if dials.Load() != 1 {
+		t.Fatalf("ASSERTION: the link was dialed %d times, want 1", dials.Load())
 	}
 }

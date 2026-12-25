@@ -907,7 +907,11 @@ func (l *link) call(ctx context.Context, verb string, params any) (json.RawMessa
 			return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason}
 		}
 		if c == last {
-			return nil, ErrStreamClosed
+			if !l.replaceControlStream(c) {
+				return nil, ErrStreamClosed
+			}
+			last = nil
+			continue
 		}
 		raw, err := c.call(callCtx, verb, params, func(err error) {
 			if errors.Is(err, context.Canceled) {
