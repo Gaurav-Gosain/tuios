@@ -70,7 +70,7 @@ func (r *liveTray) mood() string {
 	if r.card == nil {
 		return ""
 	}
-	return r.card.Mood
+	return string(r.card.Mood)
 }
 
 // TestLiveNotices: while the app is away, each question of an agent on a real

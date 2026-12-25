@@ -32,16 +32,33 @@ const (
 	Link = "tuios://live"
 )
 
-// Card is what the notification says.
+// Card is what the notification says. Go decides all of it, and the system
+// parts draw it.
 type Card struct {
+	// Look is Task, List or Tilly.
+	Look Look `json:"look"`
+	// Agents are at most MostAgents, the one that needs the person most first.
+	// More is how many are left out.
+	Agents []Agent `json:"agents"`
+	More   int     `json:"more,omitempty"`
+	// Full lets a locked screen show the work: step, say, plan, command and
+	// changes. Without it, it shows only who and what kind.
+	Full bool `json:"full,omitempty"`
+	// Grey picks the set of colours without a hue.
+	Grey bool `json:"grey,omitempty"`
+
+	// Title and Side are the two texts over the list: "1 needs you" and
+	// "2 at work".
 	Title string `json:"title"`
-	Body  string `json:"body"`
+	Side  string `json:"side,omitempty"`
+	// Body is all of it in lines, for a system that draws no look.
+	Body string `json:"body"`
 	// Short is the body on a locked screen. Hidden keeps the card off it.
 	Short  string `json:"short"`
 	Hidden bool   `json:"hidden,omitempty"`
 	Chip   string `json:"chip"`
-	// Mood is works, needs, ended, stopped or lost.
-	Mood string `json:"mood,omitempty"`
+	// Mood is the state that matters most of all.
+	Mood State `json:"mood,omitempty"`
 	// Since is the start of a timer, unix milliseconds, or 0.
 	Since int64 `json:"since,omitempty"`
 	// Urgent shows the change also while the screen is off.
