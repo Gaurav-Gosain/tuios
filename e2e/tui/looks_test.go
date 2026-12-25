@@ -3,6 +3,7 @@ package tuie2e
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -69,14 +70,14 @@ func pinPreV080LooksIn(t *testing.T, base, configHome string) {
 	}
 	replace := false
 	if errors.Is(err, fs.ErrNotExist) {
-		data, err = firstRunConfig(t, base, configHome, path)
+		data, err = firstRunConfig(path)
 		replace = true
 	}
 	if err != nil {
 		t.Fatalf("pin looks: read %s: %v", path, err)
 	}
 	out := withPreV080Pins(string(data), replace)
-	if out != string(data) {
+	if replace || out != string(data) {
 		writeConfigAtomically(t, path, []byte(out))
 	}
 	pinnedConfigs.Store(path, true)
@@ -104,39 +105,40 @@ func writeConfigAtomically(t *testing.T, path string, data []byte) {
 	}
 }
 
-func firstRunConfig(t *testing.T, base, configHome, path string) ([]byte, error) {
-	t.Helper()
-	if prev, ok := firstRunConfigs.Load(tuiosBin); ok {
-		c := prev.(firstRun)
-		out := bytes.ReplaceAll(c.data, []byte(c.path), []byte(path))
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return nil, err
-		}
-		return out, nil
-	}
-	cmd := exec.Command(tuiosBin, "keybinds", "list")
-	cmd.Dir = workDirIn(t, base)
-	cmd.Env = append(os.Environ(), "SHELL=/bin/sh")
-	for _, key := range xdgKeys {
-		cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))
-	}
-	cmd.Env = append(cmd.Env, "XDG_CONFIG_HOME="+configHome)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("pin looks: first-run config: %v\n%s", err, out)
-	}
-	data, err := os.ReadFile(path)
-	if err == nil {
-		firstRunConfigs.Store(tuiosBin, firstRun{path: path, data: data})
-	}
-	return data, err
-}
-
 type firstRun struct {
 	path string
 	data []byte
 }
 
 var firstRunConfigs sync.Map
+
+func firstRunConfig(path string) ([]byte, error) {
+	made, _ := firstRunConfigs.LoadOrStore(tuiosBin, sync.OnceValues(makeFirstRunConfig))
+	first, err := made.(func() (firstRun, error))()
+	if err != nil {
+		return nil, err
+	}
+	return bytes.ReplaceAll(first.data, []byte(first.path), []byte(path)), nil
+}
+
+func makeFirstRunConfig() (firstRun, error) {
+	base, err := runScratchDir("first-run")
+	if err != nil {
+		return firstRun{}, err
+	}
+	cmd := exec.Command(tuiosBin, "keybinds", "list")
+	cmd.Dir = base
+	cmd.Env = append(os.Environ(), "SHELL=/bin/sh")
+	for _, key := range xdgKeys {
+		cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))
+	}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return firstRun{}, fmt.Errorf("tuios keybinds list: %w\n%s", err, out)
+	}
+	path := filepath.Join(xdgDir(base, "XDG_CONFIG_HOME"), "tuios", "config.toml")
+	data, err := os.ReadFile(path)
+	return firstRun{path: path, data: data}, err
+}
 
 func withPreV080Pins(src string, replace bool) string {
 	lines := strings.Split(src, "\n")
@@ -310,5 +312,41 @@ func TestPinsKeepWhatTheTestWrote(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestPinsReachEveryClient pins the looks for clients that start at once in
+// one new folder, then for a client in a second new folder. Each folder must
+// hold a config with the pins.
+//
+// NEGATIVE CONTROL: with the first-run config made in the folder of the client
+// that asks, two of the clients that start at once both make it. The later one
+// keeps a copy that already holds the pins, so the second folder gets no file.
+func TestPinsReachEveryClient(t *testing.T) {
+	prev, had := firstRunConfigs.LoadAndDelete(tuiosBin)
+	t.Cleanup(func() {
+		if had {
+			firstRunConfigs.Store(tuiosBin, prev)
+		}
+	})
+	together, after := t.TempDir(), t.TempDir()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() { pinPreV080Looks(t, together) })
+	}
+	wg.Wait()
+	pinPreV080Looks(t, after)
+	for _, base := range []string{together, after} {
+		path := filepath.Join(xdgDir(base, "XDG_CONFIG_HOME"), "tuios", "config.toml")
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("ASSERTION: a client starts without the pinned config: %v", err)
+			continue
+		}
+		for _, want := range []string{path, "enabled = false", "preset = \"classic\""} {
+			if !strings.Contains(string(data), want) {
+				t.Errorf("ASSERTION: %s lacks %s:\n%s", path, want, data)
+			}
+		}
 	}
 }
