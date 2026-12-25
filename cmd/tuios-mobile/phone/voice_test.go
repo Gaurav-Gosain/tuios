@@ -98,8 +98,13 @@ func TestABlockOfAConversationReadsAsOne(t *testing.T) {
 			}
 		}
 	}
-	reads(ui.RoleText, "Changing pay.go, 1 line added, 1 line removed, for 20 minutes", "docs, Changing flags.md, for 1 minute")
+	reads(ui.RoleText, "Changing pay.go, 1 line added, 1 line removed, for 20 minutes")
+	r.ClickAt(mid(r.starts("1 needs you, ").Bounds))
+	r.settle()
+	r.readOnce("helpers", ui.RoleListItem, ui.RoleText, ui.RoleHeading)
+	reads(ui.RoleText, "docs, Changing flags.md, for 1 minute")
 	reads(ui.RoleButton, "tests, Running parser tests, for less than a minute", "Stop tests", "review, Waiting for you", "Answer review")
+	r.tap("Close")
 	r.Scroll(ui.Point{X: 200, Y: 400}, 0, -5000)
 	r.settle()
 	r.tap("Changed pay.go, +1 -1")
