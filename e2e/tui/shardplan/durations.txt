@@ -1100,7 +1100,9 @@ TestHoveringALinkUnderlinesItOnScreen 0.4
 TestIcatPlaceholdersNameTheHostImage 2.8
 TestIcatStyleStreamReachesHost 2.7
 TestIdleClientFreesItsFrameBuffers 6.3
-TestIdleCostStaysLow 293.5
+TestIdleCostOfDrawnPanesStaysLow 113.0
+TestIdleCostOfWatchedFilesStaysLow 68.0
+TestIdleCostStaysLow 112.5
 TestIdleDaemonEventRingIsSmall 0.2
 TestIdleGivesHeapBack 39.5
 TestIdleProgramStatusIsNotAnAgent 5.4

@@ -5183,7 +5183,7 @@ equal to the last, same harness, 2 runs each:
 | before | 0.14 to 0.18% | 113 to 115 | 17.1 |
 | after | 0.08 to 0.10% | 21.7 to 25.4 | 0.8 |
 
-`TestIdleCostStaysLow/git_section` holds it: 260 to 300 context switches in
+`TestIdleCostOfWatchedFilesStaysLow/git_section` holds it: 260 to 300 context switches in
 10 s, and 1186 with an equal frame waking the ticker.
 ## 2026-10 the clock draws minutes by default
 
@@ -6764,7 +6764,7 @@ every pane, by a program the rail does not see, shows at the next of those
 events. Where no watch can be made, the section reads every interval as
 before.
 
-`TestIdleCostStaysLow/git_section`, a pane in a new repository, 10 s windows:
+`TestIdleCostOfWatchedFilesStaysLow/git_section`, a pane in a new repository, 10 s windows:
 
 | | Maintenance ticks | Voluntary switches | tuios goroutine wakeups (trace) |
 |---|---|---|---|

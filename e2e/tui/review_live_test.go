@@ -23,7 +23,7 @@ import (
 // How it could pass wrongly, written down first:
 //   - The diff could be read again on a timer. The header must say "live",
 //     and an idle client with the review open is held to the idle budget in
-//     TestIdleCostStaysLow ("live review").
+//     TestIdleCostOfWatchedFilesStaysLow ("live review").
 //   - The cursor could be kept by its index while the rows above it grew, so
 //     it lands on another line. The line under it is found by its text, on
 //     the same screen row as before. The diff is taller than the pane, so
@@ -152,7 +152,7 @@ func TestReviewIsLive(t *testing.T) {
 // How it could pass wrongly, written down first:
 //   - The diff could be read again on a timer. The header must say "live",
 //     and an idle client with the review open is held to the idle budget in
-//     TestIdleCostStaysLow ("live review").
+//     TestIdleCostOfWatchedFilesStaysLow ("live review").
 //   - The deep edit could show only because something else woke the watcher.
 //     Nothing at the top of the worktree changes after the open, and each
 //     step waits for its own file.

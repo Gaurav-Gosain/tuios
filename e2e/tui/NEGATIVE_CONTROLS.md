@@ -7843,9 +7843,9 @@ Run on 2026-11-24 on Linux at load 22 to 24.
 
 | Control | How | Tests that fail | Verdict |
 | --- | --- | --- | --- |
-| The git section reads every 2 s again | `GitSyncCmd`: `false &&` before `!m.gitView.stale && !m.gitSectionPolls()`, and `railReadsDue` arms the reading always | `TestIdleCostStaysLow/git_section`: "handled 5 maintenance ticks (budget 0)" | **caught** |
-| The same, with the tick and switch budgets lifted | as above, the subtest's `ticks` at 100 and `ctxsw` at 5000 | `TestIdleCostStaysLow/git_section`: "goroutines of tuios code woke 43 times in an idle window", with the wait sites: Bubble Tea's command goroutine and event loop, and `gitstate.ReadDirty` | **caught** |
-| No watch on the git folders | `gitWatcher.retarget` returns before it makes the set | `TestIdleCostStaysLow/git_section`: "the git section never showed a branch checked out outside the panes" | **caught** |
+| The git section reads every 2 s again | `GitSyncCmd`: `false &&` before `!m.gitView.stale && !m.gitSectionPolls()`, and `railReadsDue` arms the reading always | `TestIdleCostOfWatchedFilesStaysLow/git_section`: "handled 5 maintenance ticks (budget 0)" | **caught** |
+| The same, with the tick and switch budgets lifted | as above, the subtest's `ticks` at 100 and `ctxsw` at 5000 | `TestIdleCostOfWatchedFilesStaysLow/git_section`: "goroutines of tuios code woke 43 times in an idle window", with the wait sites: Bubble Tea's command goroutine and event loop, and `gitstate.ReadDirty` | **caught** |
+| No watch on the git folders | `gitWatcher.retarget` returns before it makes the set | `TestIdleCostOfWatchedFilesStaysLow/git_section`: "the git section never showed a branch checked out outside the panes" | **caught** |
 | The positive half | this branch | none: every window 0 ticks and 0 ticker wakes but the late output's 1 and 1, the traces 0 wakeups, and the outside branch shown | **guard** |
 
 A marmot build has no runtime trace: its trace endpoint answers "tracing is
@@ -7946,14 +7946,14 @@ Two fixes on the branch perf/deadline-tick after #762 landed. A frame equal
 to the last one no longer wakes the frame ticker. And #762's release of the
 panes' spare emulator buffers, which ran from the idle tick this branch
 removes, runs once after a frame changed and is then not armed again until
-the next one. A new `TestIdleCostStaysLow/git_section` runs a daemon client
+the next one. A new `TestIdleCostOfWatchedFilesStaysLow/git_section` runs a daemon client
 with the rail's git section, whose reading every 2 s composes a frame equal
 to the last. On the branch it saw 5 ticks, 0 frame ticker wakes and 260 to
 300 context switches in 10 s. Run on 2026-10-16 on Linux.
 
 | Control | How | Tests that fail | Verdict |
 | --- | --- | --- | --- |
-| An equal frame wakes the frame ticker | `View`: `if composed && !m.quietFrame` back to `if !m.quietFrame` | `TestIdleCostStaysLow/git_section`: "handled 10 maintenance ticks (budget 8)", "woke the frame ticker 5 times (budget 1)", "made 1186 context switches (budget 600)" | **caught** |
+| An equal frame wakes the frame ticker | `View`: `if composed && !m.quietFrame` back to `if !m.quietFrame` | `TestIdleCostOfWatchedFilesStaysLow/git_section`: "handled 10 maintenance ticks (budget 8)", "woke the frame ticker 5 times (budget 1)", "made 1186 context switches (budget 600)" | **caught** |
 | The release is never armed | `nextWake`: the `emulatorReleaseDue` deadline never added | `TestClientReleasesEmulatorScratch`: "the client released 96 KiB of reflow scratch across 4 panes, want at least 945 KiB". With the deadline it released 15824 KiB, then 1184 KiB of alternate screen | **caught** |
 | The positive half | this branch | none: the other `TestIdleCostStaysLow` windows still see 0 ticks, so the release does not keep an idle client awake | **guard** |
 ## One colour parser: names and roles in the dock
@@ -9411,7 +9411,7 @@ The fixed tests pass 3 of 3 runs on the delayed build, and 25 of 25 runs on main
 
 ## TML surfaces in popups and panes
 
-The tests are `TestTMLShowPopup` and `TestTMLShowPaneAndClose` in `tml_test.go`, and the `tml surface` case of `TestIdleCostStaysLow`. Each control is a text replacement in the branch's checkout, built and put back before the next. Run on 2026-10-20 on Linux.
+The tests are `TestTMLShowPopup` and `TestTMLShowPaneAndClose` in `tml_test.go`, and the `tml surface` case of `TestIdleCostOfDrawnPanesStaysLow`. Each control is a text replacement in the branch's checkout, built and put back before the next. Run on 2026-10-20 on Linux.
 
 | Control: what was cut | Tests that fail | Verdict |
 | --- | --- | --- |
@@ -9420,7 +9420,7 @@ The tests are `TestTMLShowPopup` and `TestTMLShowPaneAndClose` in `tml_test.go`,
 | The mouse routing: `sendMouseToWindow` sends a TML window's clicks to its PTY | `TestTMLShowPopup` ("a click on the Log tab never showed the log") | **caught** |
 | The attach push: the daemon sends no open surface after the attach reply | `TestTMLShowPopup` ("the reattached client did not draw the surface with its state") | **caught** |
 | The early-push backlog: a push that arrives before the client wires its handler is dropped | `TestTMLShowPopup`, the same reattach step | **caught** |
-| Idle: the client draws every surface again every 100 ms | `TestIdleCostStaysLow/tml_surface` (25 ticks, budget 2; 4182 context switches, budget 400) | **caught** |
+| Idle: the client draws every surface again every 100 ms | `TestIdleCostOfDrawnPanesStaysLow/tml_surface` (25 ticks, budget 2; 4182 context switches, budget 400) | **caught** |
 
 A control that sets a TML window's output flag on each render does not fail the idle case: the flag is read only on a pass that something else woke, so it starts no loop. It is not kept.
 
@@ -11623,7 +11623,7 @@ Run on 2026-10-25 on Linux, based on `f527c102e`.
 | --- | --- | --- | --- |
 | A TML popup did not minimize: leader m m did nothing | the binary from `f527c102e`, before the fix | `TestTMLShowPopup` ("leader m m did not minimize the popup to the dock") | **caught** |
 | A document taller than its pane was cut, with no sign of more and no way to scroll | the same binary | `TestTMLShowPaneAndClose` ("the long pane shows no scroll bar") | **caught** |
-| A patch to a minimized TML pane composed a whole frame | injected: `markTMLDirty` treats every window as on the screen, and `handleTMLWake` skips the frame only when nothing changed | `TestIdleCostStaysLow/minimized_tml_surface` (ticks=20, tickerWakes=20, ctxsw=3975, against 0, 0 and about 400 with the fix) | **caught** |
+| A patch to a minimized TML pane composed a whole frame | injected: `markTMLDirty` treats every window as on the screen, and `handleTMLWake` skips the frame only when nothing changed | `TestIdleCostOfDrawnPanesStaysLow/minimized_tml_surface` (ticks=20, tickerWakes=20, ctxsw=3975, against 0, 0 and about 400 with the fix) | **caught** |
 | The page ended short of the document's end, so G never showed the last box | injected in loom: no fallback to the natural height, and no gap for a dropped box | loom `TestPageScroll` ("the screen has no \"END\"") | **caught in `loom`** |
 | A pane showed "esc close", which esc does not do in a pane | the binary from the first round of this branch, before view.placement | `TestTMLShowPaneAndClose` ("the pane shows a hint that does not hold"), `TestTMLShowPopup` ("the popup does not show its esc close hint") | **caught** |
 | Opening a TML surface showed "Window created (2 total)" | injected: the `newMade == oldMade` branch in the state sync notice made unreachable | `TestTMLShowPaneAndClose` (the frame holds "Window created") | **caught** |
@@ -13465,7 +13465,7 @@ leave the rail first, so a title the client never read cannot pass.
 `TestRailRepeatedLabelStaysWithItsPane` opens six agents that show only the
 program, and requires each row to carry the start of its own window id, before
 and after the first pane closes. Two agents with one name and two bare shells
-must keep their positions. `TestIdleCostStaysLow/agent_spinner_in_a_watched_pane` holds
+must keep their positions. `TestIdleCostOfDrawnPanesStaysLow/agent_spinner_in_a_watched_pane` holds
 a spinner in the title of the focused pane to the idle budget.
 
 Run on 2026-10-30 on Linux. The tests pass on the fixed build, and each control
@@ -13474,7 +13474,7 @@ below fails at the step named:
 ```bash
 go build -o /tmp/tuios ./cmd/tuios
 cd e2e/tui && TUIOS_E2E=1 TUIOS_E2E_BIN=/tmp/tuios go test -count=1 \
-  -run 'TestRailNamesAnAgentByItsTitle|TestRailRepeatedLabelStaysWithItsPane|TestIdleCostStaysLow/agent' .
+  -run 'TestRailNamesAnAgentByItsTitle|TestRailRepeatedLabelStaysWithItsPane|TestIdleCostOfDrawnPanesStaysLow/agent' .
 ```
 
 | Control: what was cut | Where it fails | Verdict |
@@ -13501,7 +13501,7 @@ cd e2e/tui && TUIOS_E2E=1 TUIOS_E2E_BIN=/tmp/tuios go test -count=1 \
 
 One claim did not need code. A hidden agent's frozen local title differs from
 the row, so `tickPolledWork` sees drift. A guard against that drift changed
-nothing in `TestIdleCostStaysLow/agent_title_on_a_hidden_workspace`, with or
+nothing in `TestIdleCostOfDrawnPanesStaysLow/agent_title_on_a_hidden_workspace`, with or
 without a clock: 2 ticks, 0 renders. The idle gate is not asked while no tick
 is due, so the guard was left out.
 
@@ -14118,7 +14118,7 @@ under `TUIOS_E2E_FRAMES`. Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestKittyStreamHoldsOnlyItsPane$' -v .`.
 ## TML motion
 
-`TestIdleCostStaysLow/tml_surface_after_motion` opens a surface whose cards
+`TestIdleCostOfDrawnPanesStaysLow/tml_surface_after_motion` opens a surface whose cards
 enter one after the other and whose toast has a ttl of 1 s, with
 `appearance.motion = "full"`. It waits for the toast to go, then holds the idle
 budget of a still surface. Only the client's frame timer draws the surface at
@@ -14407,7 +14407,7 @@ under the test's artifact folder.
 
 ## A spinner frame sends no listing push
 
-`TestIdleCostStaysLow/agent_spinner_in_a_watched_pane` runs an agent whose
+`TestIdleCostOfDrawnPanesStaysLow/agent_spinner_in_a_watched_pane` runs an agent whose
 title spinner moves every 0.3 s. The daemon looks at the listing every 3 s.
 The old spinner took 1 s for its four frames, so each look saw the same frame,
 and the test could not see a push for each frame. Run on 2026-11-05 on Linux

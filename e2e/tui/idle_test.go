@@ -122,6 +122,12 @@ func TestIdleCostStaysLow(t *testing.T) {
 			traced: true,
 		}, nil, nil)
 	})
+}
+
+// TestIdleCostOfDrawnPanesStaysLow is TestIdleCostStaysLow over panes that a
+// program draws or titles: TML surfaces, and agents at rest and at work.
+func TestIdleCostOfDrawnPanesStaysLow(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	t.Run("tml surface", func(t *testing.T) {
 		runIdleWindowOpts(t, "", startOpts{daemonDefault: true}, idleBudget{
 			wire:  idleWireBudget,
@@ -152,6 +158,13 @@ func TestIdleCostStaysLow(t *testing.T) {
 			ctxsw: 2000,
 		}, watchedAgentSpinning, nil)
 	})
+}
+
+// TestIdleCostOfWatchedFilesStaysLow is TestIdleCostStaysLow with a watch on
+// files: an open live review, the git section and the marks of the files
+// section.
+func TestIdleCostOfWatchedFilesStaysLow(t *testing.T) {
+	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
 	t.Run("live review", func(t *testing.T) {
 		var repo string
 		runIdleWindowOpts(t, "[startup]\ndaemon = true\n", startOpts{daemonDefault: true}, idleBudget{
