@@ -654,7 +654,7 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		mx0 := x
 		x = c.text(x, y, 0, ckSeg{t: "Dispatch ", fg: pal.FgMute}, ckSeg{t: mode, fg: ink, attrs: ckBold})
 		ck.hits = append(ck.hits, ckHit{x0: mx0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "dispatch-mode"})
-		if counts := dispatchCounts(ck.dispatch.Board); counts != "" && fits(ckSeg{t: "  " + counts}) {
+		if counts := dispatchCounts(ck.dispatch.Board); counts != "" && x+2+ansi.StringWidth(counts) < sx {
 			x = c.text(x+2, y, 0, ckSeg{t: counts, fg: pal.FgDim})
 		}
 		if held := ckTrunc(printableTitle(dispatchHeld(ck.dispatch)), 28); held != "" && fits(ckSeg{t: "  " + held}) {

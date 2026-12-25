@@ -1648,7 +1648,8 @@ func (m *OS) noteInboxShown(it *session.AttentionItem, view string, pk *session.
 
 func (m *OS) inboxSameLayout() bool {
 	s := &m.Inbox.shown
-	return s.zoom == m.Inbox.ck.zoom && s.open == m.Inbox.threads.open &&
+	sameZoom := s.zoom == m.Inbox.ck.zoom || s.view == "card" && m.inboxPlanSelected()
+	return sameZoom && s.open == m.Inbox.threads.open &&
 		s.width == m.GetRenderWidth() && s.height == m.GetRenderHeight()
 }
 
