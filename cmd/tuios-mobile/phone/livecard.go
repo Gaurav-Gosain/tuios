@@ -243,6 +243,9 @@ func (f followed) agent(facts CardFacts, loc *time.Location) (a livecard.Agent, 
 	if at := f.r.Agent.QuietSince; at != 0 && a.State == livecard.Works {
 		a.Step = &livecard.Step{Kind: livecard.Other, Text: quietWords(at, loc)}
 	}
+	if a.State == livecard.Works && w.Start > 0 && w.Start < a.Since {
+		a.Since = w.Start
+	}
 	if (a.State == livecard.Ended || a.State == livecard.Stopped) && w.Start > 0 && a.Since > w.Start {
 		a.Took = a.Since - w.Start
 	}
@@ -273,6 +276,9 @@ func (c LiveCard) Card(look livecard.Look, rule LockRule, grey bool) livecard.Ca
 		a := c.Agents[0]
 		_, rest, _ := strings.Cut(c.Body, "\n")
 		c.Body = a.Name + ": " + cmp.Or(a.Ask.Note, a.Ask.Command, a.Ask.Words) + "\n" + rest
+	}
+	if c.Since > 0 && len(c.Agents) > 0 && c.Agents[0].State == livecard.Works {
+		c.Since = c.Agents[0].Since * int64(time.Millisecond)
 	}
 	out := livecard.Card{Look: look, Agents: c.Agents, More: c.More, Full: full, Grey: grey, Hidden: rule.Show == LockNothing,
 		Title: c.Title, Side: c.Side, Body: c.Body, Short: c.Short, Chip: c.chip(look, full), Mood: c.Mood, Since: c.Since / int64(time.Millisecond)}

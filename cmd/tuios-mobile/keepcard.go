@@ -58,6 +58,7 @@ type keeper struct {
 	open    phone.AgentKey
 	shown   livecard.Card
 	shownAt time.Time
+	missed  int
 	doneAt  time.Time
 	timer   *time.Timer
 	face    cardFace
@@ -234,12 +235,18 @@ func (k *keeper) showLocked(next livecard.Card) {
 		k.againLocked(left)
 		return
 	}
-	if err := k.act.Update(next); err != nil {
+	err := k.act.Update(next)
+	k.shownAt = time.Now()
+	if err != nil {
 		log.Printf("live card: %v", err)
+		if k.missed++; k.missed < updateTries {
+			k.againLocked(k.gap)
+			return
+		}
 	} else if next.Mood != k.shown.Mood {
 		log.Printf("live card: %s", next.Mood)
 	}
-	k.shown, k.shownAt = next, time.Now()
+	k.shown, k.missed = next, 0
 }
 
 func (k *keeper) endLocked(why string, last *livecard.Card) {

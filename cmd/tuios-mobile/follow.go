@@ -17,6 +17,7 @@ const (
 	followGrace = 2 * time.Minute
 	followLost  = 15 * time.Minute
 	cardGap     = 10 * time.Second
+	updateTries = 3
 )
 
 type cardTray interface {
@@ -51,6 +52,7 @@ type follower struct {
 	refused bool
 	shown   livecard.Card
 	shownAt time.Time
+	missed  int
 	idle    time.Time
 	heard   time.Time
 	timer   *time.Timer
@@ -171,12 +173,18 @@ func (f *follower) sync() {
 		f.againLocked(left)
 		return
 	}
-	if err := f.card.Update(next); err != nil {
+	err := f.card.Update(next)
+	f.shownAt = time.Now()
+	if err != nil {
 		log.Printf("live card: %v", err)
+		if f.missed++; f.missed < updateTries {
+			f.againLocked(f.gap)
+			return
+		}
 	} else if next.Mood != f.shown.Mood {
 		log.Printf("live card: %s", next.Mood)
 	}
-	f.shown, f.shownAt = next, time.Now()
+	f.shown, f.missed = next, 0
 }
 
 func (f *follower) lookLocked(ms []phone.Machine) {
