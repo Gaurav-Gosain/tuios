@@ -5,6 +5,9 @@ internal/session/access_life.go
 internal/session/access_recovery.go
 internal/session/access_verbs.go
 internal/session/agent_depth.go
+internal/session/agent_ended.go
+internal/session/agent_name.go
+internal/session/agent_news.go
 internal/session/agent_parent.go
 internal/session/agent_state.go
 internal/session/agents_switch.go
@@ -57,6 +60,7 @@ internal/session/verb_protocol.go
 internal/session/verb_protocol_agents.go
 internal/session/verb_protocol_task.go
 internal/session/verb_receipts.go
+internal/session/verb_respond.go
 internal/session/verb_rex.go
 internal/session/verb_ship.go
 internal/session/verb_spec.go
