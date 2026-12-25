@@ -358,7 +358,7 @@ func DrawShape(shape string, w, h float64, a, line string) string {
 		x, y := w/2, h/2
 		r := float64(y * 0.55)
 		return path(Fmt("M%,%A%,% 0 0 1 %,%A%,% 0 0 1 %,%A%,% 0 0 1 %,%A%,% 0 0 1 %,%Z",
-			-x+r, y, r, r, -x+r*0.6, -y*0.1, x*0.42, y*0.7, -x*0.1, -y*0.72, x*0.4, y*0.62, x*0.62, -y*0.42, r*1.05, r*1.05, x-r, y), a)
+			-x+r, y, r, r, -x+float64(r*0.6), -y*0.1, x*0.42, y*0.7, -x*0.1, -y*0.72, x*0.4, y*0.62, x*0.62, -y*0.42, r*1.05, r*1.05, x-r, y), a)
 	case "brace":
 		return rect(w, h, ` fill="none" stroke="none"`, "") + brace(-w/2+12, h, -1, line)
 	case "brace-r":
@@ -374,7 +374,7 @@ func DrawShape(shape string, w, h float64, a, line string) string {
 		return path(Fmt("M%,%A%,% 0 0 1 %,%V%A%,% 0 0 1 %,%Z", -rx, top, rx, ry, rx, top, bottom, rx, ry, -rx, bottom), a) +
 			linePath(Fmt("M%,%A%,% 0 0 0 %,%M%,%A%,% 0 0 0 %,%", -rx, top, rx, ry, rx, top, -rx, top+8, rx, ry, rx, top+8), line)
 	case "curv-trap":
-		x, y, k := w/2, h/2, h*0.3
+		x, y, k := w/2, h/2, float64(h*0.3)
 		return path(Fmt("M%,%H%A%,% 0 0 1 %,%H%L%,0Z", -x+k, -y, x-k, k, y, x-k, y, -x+k, -x), a)
 	case "docs":
 		wv := wave(w-8, h-8, a)
@@ -386,7 +386,7 @@ func DrawShape(shape string, w, h float64, a, line string) string {
 		}
 		return out.String()
 	case "bow-rect":
-		x, y, k := w/2, h/2, h*0.2
+		x, y, k := w/2, h/2, float64(h*0.2)
 		return path(Fmt("M%,%H%A%,% 0 0 0 %,%H%A%,% 0 0 1 %,%Z", -x+k, -y, x, k, y, x, y, -x+k, k, y, -x+k, -y), a)
 	case "tag-rect":
 		return rect(w, h, Rounded(a), "") + linePath(Fmt("M%,%L%,%", w/2-12, h/2, w/2, h/2-12), line)
