@@ -98,7 +98,7 @@ func assertPlainOnTTY(t *testing.T, base string, args ...string) {
 func TestHelpExplorer(t *testing.T) {
 	base := t.TempDir()
 	term := startExplorer(t, base, "help", "-i")
-	if err := term.WaitFor(explorerShows("tuios commands", "checkpoint", "Press / to search"), uiTimeout); err != nil {
+	if err := term.WaitFor(explorerShows("tuios commands", "Terminal UI Operating System", "Press / to search"), uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: help -i did not open the explorer: %v\n%s", err, term.Snapshot())
 	}
 	explorerShot(t, term, "help-open")
@@ -198,7 +198,7 @@ func TestExplorerEscLeaves(t *testing.T) {
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatal(err)
 	}
-	if err := term.WaitFor(explorerShows("Press / to search", "checkpoint"), uiTimeout); err != nil {
+	if err := term.WaitFor(explorerShows("Press / to search", "Terminal UI Operating System"), uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: esc in the search did not clear it: %v\n%s", err, term.Snapshot())
 	}
 	if _, done := term.ExitCode(); done {
