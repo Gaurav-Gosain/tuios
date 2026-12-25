@@ -166,6 +166,7 @@ func humanForbiddenError(verb string) *verbError {
 	})
 }
 
+//go:noinline
 func (d *Daemon) mayActAsHuman(cs *connState) bool {
 	if cs == nil {
 		return true

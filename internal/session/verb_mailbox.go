@@ -820,6 +820,7 @@ func (b *agentBus) openAskEdges() []string {
 	return out
 }
 
+//go:noinline
 func shortWindowID(id string) string {
 	if len(id) > 8 {
 		return id[:8]

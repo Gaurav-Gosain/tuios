@@ -208,6 +208,7 @@ func validateCaptureSource(source string) *verbError {
 
 const maxEchoedName = 128
 
+//go:noinline
 func echoName(name string) string {
 	if name == "" {
 		return `""`
@@ -356,6 +357,7 @@ func sessionArg(sess *Session) string {
 	return "-s " + shquote.Word(sess.Name())
 }
 
+//go:noinline
 func paneArgs(sess *Session, windowID string) string {
 	window := shortWindowID(windowID)
 	if sess != nil {

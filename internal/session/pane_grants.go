@@ -453,6 +453,7 @@ func (d *Daemon) paneWriteReach(pa *paneAuth, target string) string {
 	return "session " + echoName(target) + " is not the pane's own session or in its fan group, and reaching it needs the admin grant"
 }
 
+//go:noinline
 func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 	if cs == nil {
 		return nil

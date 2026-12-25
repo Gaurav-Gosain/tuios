@@ -1262,6 +1262,7 @@ func attentionMaySecret(s string) bool {
 	return false
 }
 
+//go:noinline
 func attentionText(s string, limit int) string {
 	var b strings.Builder
 	b.Grow(min(len(s), limit+8))

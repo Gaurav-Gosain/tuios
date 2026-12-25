@@ -1721,6 +1721,7 @@ func listenLinkSocket(path, lost string) net.Listener {
 	return ll
 }
 
+//go:noinline
 func shortID(s string) string {
 	if len(s) < 8 {
 		return s

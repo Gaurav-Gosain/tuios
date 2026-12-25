@@ -29,6 +29,7 @@ import (
 
 const routedVerbTimeout = 10 * time.Second
 
+//go:noinline
 func decodeParams(params json.RawMessage, v any) *verbError {
 	if len(params) == 0 {
 		return nil

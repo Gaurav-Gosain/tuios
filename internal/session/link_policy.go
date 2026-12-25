@@ -175,6 +175,7 @@ func (d *Daemon) pinnedRefusal(cs *connState) (string, pinRefusal) {
 	return peer, pinOK
 }
 
+//go:noinline
 func (d *Daemon) linkPolicy(cs *connState) config.LinkPolicy {
 	var hosts linkPolicyTable
 	if t := d.linkPolicies.Load(); t != nil {

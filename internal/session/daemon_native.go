@@ -15,6 +15,7 @@ func (e errNeedsClient) Error() string {
 	return fmt.Sprintf("command %q requires an attached client (the headless daemon has no renderer)", e.verb)
 }
 
+//go:noinline
 func focusedWindowID(state *SessionState) (string, error) {
 	if state.FocusedWindowID != "" {
 		return state.FocusedWindowID, nil

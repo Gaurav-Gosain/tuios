@@ -299,6 +299,7 @@ func senderNotFound(err error, sess *Session) *verbError {
 	return verr
 }
 
+//go:noinline
 func firstNonEmpty(vals ...string) string {
 	for _, v := range vals {
 		if v != "" {
@@ -1201,6 +1202,7 @@ type askOrigin struct {
 	host   string
 }
 
+//go:noinline
 func printableClaim(s string, limit int) string {
 	var b strings.Builder
 	for _, r := range s {

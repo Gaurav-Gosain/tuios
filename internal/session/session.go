@@ -2588,6 +2588,8 @@ func (s *Session) holdPaneLife() func() {
 }
 
 // GetPTY returns a PTY by ID.
+//
+//go:noinline
 func (s *Session) GetPTY(id string) *PTY {
 	s.ptysMu.RLock()
 	defer s.ptysMu.RUnlock()
