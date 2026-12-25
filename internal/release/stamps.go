@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -13,7 +14,9 @@ type Stamps struct {
 	Version, Commit, Date, BuiltBy string
 }
 
-var pseudoVersion = regexp.MustCompile(`[-.](\d{14})-([0-9a-f]{12})$`)
+var pseudoVersion = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`[-.](\d{14})-([0-9a-f]{12})$`)
+})
 
 // WithModuleVersion fills the placeholder stamps from the module version the
 // go command records for `go install github.com/Gaurav-Gosain/tuios/cmd/...@v`.
@@ -22,6 +25,9 @@ var pseudoVersion = regexp.MustCompile(`[-.](\d{14})-([0-9a-f]{12})$`)
 // It only applies when the main module was downloaded (Main.Sum is set): a
 // build in a checkout keeps "dev" or whatever scripts/install.sh passed.
 func (s Stamps) WithModuleVersion() Stamps {
+	if s.Version != "dev" {
+		return s
+	}
 	info, ok := debug.ReadBuildInfo()
 	if !ok || info.Main.Sum == "" {
 		return s
@@ -34,7 +40,7 @@ func (s Stamps) fromModule(mv string) Stamps {
 		return s
 	}
 	s.Version = strings.TrimPrefix(mv, "v")
-	if m := pseudoVersion.FindStringSubmatch(mv); m != nil {
+	if m := pseudoVersion().FindStringSubmatch(mv); m != nil {
 		if s.Commit == "none" {
 			s.Commit = m[2]
 		}

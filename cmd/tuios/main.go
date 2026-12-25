@@ -77,16 +77,21 @@ func main() {
 
 	deferLongRun = true
 	pendingLongRun = nil
+	_, fast := fastPathTarget(os.Args[1:])
 	rootCmd := selectRootCommand(os.Args[1:])
 	rootCmd.SetArgs(skillArgs(rootCmd, os.Args[1:]))
 
 	var cmdErr error
 	interceptErrors(rootCmd, &cmdErr)
 
+	ver := version
+	if !fast {
+		ver = versionReport()
+	}
 	if err := fang.Execute(
 		context.Background(),
 		rootCmd,
-		fang.WithVersion(versionReport()),
+		fang.WithVersion(ver),
 		fang.WithErrorHandler(diagnosticErrorHandler),
 		fang.WithBeforeHelp(applyCmdDoc),
 	); err != nil {
@@ -123,6 +128,71 @@ func scheduleLongRun(fn func() error) error {
 	return nil
 }
 
+func fastPathSimpleCommand(target string) *cobra.Command {
+	switch target {
+	case "ls":
+		return newLsCommand()
+	case "list-windows":
+		return newListWindowsCommand()
+	case "list-clients":
+		return newListClientsCommand()
+	case "list-workspaces":
+		return newListWorkspacesCommand()
+	case "list-agents":
+		return newListAgentsCommand()
+	case "capture-pane":
+		return newCapturePaneCommand()
+	case "send-text":
+		return newSendTextCommand()
+	case "send-keys":
+		return newSendKeysCommand()
+	case "new-window":
+		return newNewWindowCommand()
+	case "close-window":
+		return newCloseWindowCommand()
+	case "focus-window":
+		return newFocusWindowCommand()
+	case "move-window":
+		return newMoveWindowCommand()
+	case "set-window":
+		return newSetWindowCommand()
+	case "select-workspace":
+		return newSelectWorkspaceCommand()
+	case "set-layout":
+		return newSetLayoutCommand()
+	case "get-window":
+		return newGetWindowCommand()
+	case "session-info":
+		return newSessionInfoCommand()
+	case "kill-session":
+		return newKillSessionCommand()
+	case "kill-server":
+		return newKillDaemonCommand()
+	case "start-server":
+		return newStartDaemonCommand()
+	case "send-agent-message":
+		return newSendAgentMessageCommand()
+	case "read-agent-messages":
+		return newReadAgentMessagesCommand()
+	case "set-agent-state":
+		return newSetAgentStateCommand()
+	case "get-agent-state":
+		return newGetAgentStateCommand()
+	case "wait-for":
+		return newWaitForCommand()
+	case "agent-hook":
+		return newAgentHookCommand()
+	case "agent-statusline":
+		return newAgentStatusLineCommand()
+	case "whoami":
+		return newWhoamiCommand()
+	case "status":
+		return newStatusCommand()
+	default:
+		return nil
+	}
+}
+
 func selectRootCommand(args []string) *cobra.Command {
 	target, ok := fastPathTarget(args)
 	if !ok {
@@ -145,7 +215,11 @@ func selectRootCommand(args []string) *cobra.Command {
 		attachCmd := newAttachCommand()
 		registerInterfaceFlags(rootCmd, attachCmd)
 	default:
-		return newRootCommand()
+		sub := fastPathSimpleCommand(target)
+		if sub == nil {
+			return newRootCommand()
+		}
+		rootCmd.AddCommand(sub)
 	}
 	rejectUnknownSubcommands(rootCmd)
 	refuseUnreadArgs(rootCmd)
@@ -175,6 +249,15 @@ func fastPathTarget(args []string) (string, bool) {
 				return "attach", true
 			case "new", "n":
 				return "new", true
+			case "ls", "list-sessions":
+				return "ls", true
+			case "list-windows", "list-clients", "list-workspaces", "list-agents",
+				"capture-pane", "send-text", "send-keys", "new-window", "close-window",
+				"focus-window", "move-window", "set-window", "select-workspace", "set-layout",
+				"get-window", "session-info", "kill-session", "kill-server", "start-server",
+				"send-agent-message", "read-agent-messages", "set-agent-state", "get-agent-state",
+				"wait-for", "agent-hook", "agent-statusline", "whoami", "status":
+				return a, true
 			default:
 				return "", false
 			}
@@ -288,35 +371,7 @@ func newRootCommand() *cobra.Command {
 
 	killDaemonCmd := newKillDaemonCommand()
 
-	var sendKeysSession string
-	var sendKeysLiteral bool
-	var sendKeysRaw bool
-	var sendKeysWindow string
-	var sendKeysRepeat int
-	var sendKeysJSON bool
-	var sendKeysAllowBlocked bool
-	sendKeysCmd := &cobra.Command{
-		Use:   "send-keys <keys>",
-		Short: "Send keys (arrows, page keys, ctrl+c) to a pane",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			return runSendKeys(sendKeysSession, args[0], sendKeysLiteral, sendKeysRaw, sendKeysWindow, sendKeysRepeat, sendKeysAllowBlocked, sendKeysJSON)
-		},
-	}
-	addSessionFlag(sendKeysCmd, &sendKeysSession)
-	sendKeysCmd.Flags().BoolVarP(&sendKeysLiteral, "literal", "l", false, "Write the argument to the window's terminal unchanged, with no key names")
-	sendKeysCmd.Flags().BoolVarP(&sendKeysRaw, "raw", "r", false, "Treat each character as a separate key (no splitting on space/comma)")
-	addWindowFlag(sendKeysCmd, &sendKeysWindow, "Target window: id, index, name or id prefix (default: the attached client, else the focused window)")
-	sendKeysCmd.Flags().IntVarP(&sendKeysRepeat, "repeat", "N", 1, "Send the whole sequence this many times (1 to 1000)")
-	addJSONFlag(sendKeysCmd, &sendKeysJSON)
-	sendKeysCmd.Flags().BoolVar(&sendKeysAllowBlocked, "allow-blocked", false, "From a pane, send keys into a pane that waits on a prompt. Read the prompt first")
-
-	sendKeysCmd.ValidArgsFunction = func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		if len(args) == 0 {
-			return getSendKeysCompletions(toComplete), cobra.ShellCompDirectiveNoFileComp
-		}
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
+	sendKeysCmd := newSendKeysCommand()
 
 	capturePaneCmd := newCapturePaneCommand()
 
@@ -926,4 +981,37 @@ func newDaemonCommand() *cobra.Command {
 	daemonCmd.AddCommand(handoffAcceptsCommand(), handoffKeeperCommand(), daemonUpgradeCommand(),
 		newDaemonInstallServiceCommand(), newDaemonUninstallServiceCommand(), newDaemonServiceStatusCommand())
 	return daemonCmd
+}
+
+func newSendKeysCommand() *cobra.Command {
+	var sendKeysSession string
+	var sendKeysLiteral bool
+	var sendKeysRaw bool
+	var sendKeysWindow string
+	var sendKeysRepeat int
+	var sendKeysJSON bool
+	var sendKeysAllowBlocked bool
+	sendKeysCmd := &cobra.Command{
+		Use:   "send-keys <keys>",
+		Short: "Send keys (arrows, page keys, ctrl+c) to a pane",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return runSendKeys(sendKeysSession, args[0], sendKeysLiteral, sendKeysRaw, sendKeysWindow, sendKeysRepeat, sendKeysAllowBlocked, sendKeysJSON)
+		},
+	}
+	addSessionFlag(sendKeysCmd, &sendKeysSession)
+	sendKeysCmd.Flags().BoolVarP(&sendKeysLiteral, "literal", "l", false, "Write the argument to the window's terminal unchanged, with no key names")
+	sendKeysCmd.Flags().BoolVarP(&sendKeysRaw, "raw", "r", false, "Treat each character as a separate key (no splitting on space/comma)")
+	addWindowFlag(sendKeysCmd, &sendKeysWindow, "Target window: id, index, name or id prefix (default: the attached client, else the focused window)")
+	sendKeysCmd.Flags().IntVarP(&sendKeysRepeat, "repeat", "N", 1, "Send the whole sequence this many times (1 to 1000)")
+	addJSONFlag(sendKeysCmd, &sendKeysJSON)
+	sendKeysCmd.Flags().BoolVar(&sendKeysAllowBlocked, "allow-blocked", false, "From a pane, send keys into a pane that waits on a prompt. Read the prompt first")
+
+	sendKeysCmd.ValidArgsFunction = func(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		if len(args) == 0 {
+			return getSendKeysCompletions(toComplete), cobra.ShellCompDirectiveNoFileComp
+		}
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	return sendKeysCmd
 }
