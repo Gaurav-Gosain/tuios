@@ -161,11 +161,11 @@ jobs:
     if: needs.changes.outputs.docker == 'true'
     uses: ./.github/workflows/docker-build.yml
 
-  # Nothing waits for the size, so the job leaves the first wave to the others.
+  # The job takes three minutes or more. Behind another job it ended last.
   binary-size:
     name: binary-size
-    needs: [changes, suite]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.binary_size == 'true' }}
+    needs: changes
+    if: needs.changes.outputs.binary_size == 'true'
     permissions:
       contents: read
       # Read main's size artifacts.
