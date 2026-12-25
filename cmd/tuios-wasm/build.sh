@@ -26,8 +26,12 @@ cd "$root"
 
 GOOS=js GOARCH=wasm go build -modfile "$modfile" -trimpath -ldflags "-s -w" \
 	-o "$out/tuios.wasm" ./cmd/tuios-wasm
-gzip -9 -n -c "$out/tuios.wasm" >"$out/tuios.wasm.gz"
-brotli -q 11 -f -o "$out/tuios.wasm.br" "$out/tuios.wasm"
+# brotli takes two minutes on one core, so both run beside the steps below.
+gzip -9 -n -c "$out/tuios.wasm" >"$out/tuios.wasm.gz" &
+gzip_pid=$!
+brotli -q 11 -f -o "$out/tuios.wasm.br" "$out/tuios.wasm" &
+brotli_pid=$!
+trap 'kill "$gzip_pid" "$brotli_pid" 2>/dev/null || true' EXIT
 
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" "$out/"
 
@@ -85,6 +89,9 @@ go run -modfile "$modfile" ./cmd/tuios-wasm/lessonsjson >"$out/lessons.json"
 if [ -d "$here/web" ]; then
 	cp -R "$here/web/." "$out/"
 fi
+wait "$gzip_pid"
+wait "$brotli_pid"
+trap - EXIT
 chmod -R u+w "$out"
 
 # manifest.json: what was built, from which commit, and how big.
