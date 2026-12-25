@@ -19,9 +19,6 @@ const (
 	workPages = 5
 )
 
-// cardWork reads the conversations of the agents on the live card, for their
-// plan, their words and their changes. It reads one again only when the machine
-// told of news, and not more often than each workGap.
 type cardWork struct {
 	b       phone.Backend
 	changed func()
@@ -53,8 +50,6 @@ func newCardWork(b phone.Backend, changed func()) *cardWork {
 	return &cardWork{b: b, changed: changed, gap: workGap, by: map[phone.AgentKey]*workRead{}}
 }
 
-// of gives what the app knows of the agent at key, and reads it in the
-// background when there is news.
 func (w *cardWork) of(ms []phone.Machine, key phone.AgentKey) phone.Work {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -144,7 +139,6 @@ func (w *cardWork) pages(key phone.AgentKey, c *appui.Conversation, resting bool
 	return nil
 }
 
-// forget drops what is known of the agents that are not in keys.
 func (w *cardWork) forget(keep func(phone.AgentKey) bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -158,7 +152,6 @@ func (w *cardWork) forget(keep func(phone.AgentKey) bool) {
 	}
 }
 
-// cardFace is what both owners of the card need to draw it.
 type cardFace struct {
 	work *cardWork
 	ask  func(phone.Row) *livecard.Ask
@@ -193,8 +186,6 @@ func sameCard(x, y livecard.Card) bool {
 	return reflect.DeepEqual(x, y)
 }
 
-// atOnce reports whether the change from was to next must not wait: another
-// agent matters now, or the person changed a setting or gave an answer.
 func atOnce(was, next livecard.Card) bool {
 	note := func(c livecard.Card) (id, words string) {
 		if len(c.Agents) > 0 && c.Agents[0].Ask != nil {

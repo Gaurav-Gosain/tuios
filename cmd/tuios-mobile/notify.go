@@ -96,8 +96,6 @@ type alert struct {
 	Count    int              `json:"count,omitempty"`
 	Rule     phone.LockRule   `json:"rule,omitzero"`
 
-	// Daemon names the run of the daemon that asked, or is empty when it is not
-	// known.
 	Daemon string `json:"daemon,omitempty"`
 
 	agent  *dc.Agent
@@ -152,14 +150,12 @@ type notifier struct {
 	live     func(hide bool)
 	cards    func() bool
 	holds    func(phone.AgentKey) bool
-	// moved runs after a change of what askOf says, and news is set until then.
-	moved func()
-	news  bool
-	awake func() func()
-	// handled hears that nothing more happens for a press on the live card.
-	handled func(ask string)
-	asked   map[string]phone.AgentKey
-	replies map[phone.AgentKey]cardReply
+	moved    func()
+	news     bool
+	awake    func() func()
+	handled  func(ask string)
+	asked    map[string]phone.AgentKey
+	replies  map[phone.AgentKey]cardReply
 }
 
 func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool) *notifier {

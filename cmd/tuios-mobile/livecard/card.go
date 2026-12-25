@@ -70,8 +70,6 @@ const (
 	chipMost    = 16
 	linesMost   = 400
 
-	// stateMost is the room for a card in the state of a Live Activity. iOS
-	// takes 4096 bytes. The rest is for the time that Swift adds.
 	stateMost = 3800
 )
 
@@ -222,11 +220,7 @@ func unsafe(r rune) bool {
 
 const (
 	ellipsis = "…"
-	// charMost is the most bytes of one character. Longer ones only stack
-	// marks on a letter.
 	charMost = 64
-	// charRoom is how many bytes a character of a cut text may have on average.
-	// Every common script fits. A row of joined emoji is cut earlier.
 	charRoom = 4
 )
 

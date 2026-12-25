@@ -620,11 +620,10 @@ func (u Unsent) route() Route {
 var errNotKept = errors.New("the message is not in the list any more")
 
 type outbox struct {
-	mu   sync.Mutex
-	view sync.Mutex
-	list []Unsent
-	keep func([]byte) error
-	// stopped are the messages that wait while an undo runs, by their id.
+	mu      sync.Mutex
+	view    sync.Mutex
+	list    []Unsent
+	keep    func([]byte) error
 	stopped map[string]bool
 }
 
@@ -702,8 +701,6 @@ func (o *outbox) take(id string) (Unsent, bool) {
 	return u, o.store(slices.Delete(slices.Clone(o.list), i, i+1)) == nil
 }
 
-// hold keeps a message from its machine until letGo. It reports false for a
-// message that is gone or on its way.
 func (o *outbox) hold(id string) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()

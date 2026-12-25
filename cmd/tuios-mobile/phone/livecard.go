@@ -47,8 +47,7 @@ type LiveCard struct {
 	// Known is false while the app has not read yet what an agent did.
 	Known bool
 
-	first *LiveCard
-	// step and tail are the parts of Body when it is about one agent.
+	first      *LiveCard
 	step, tail string
 
 	Working, Needs, Ended int
@@ -155,7 +154,7 @@ func LiveCardOf(ms []Machine, keys []AgentKey, lines int, loc *time.Location, fa
 			state := f.state(loc)
 			short = append(short, f.r.Name()+": "+state)
 			if step := f.step(); step != "" {
-				state = step + ", " + strings.ToLower(state[:1]) + state[1:]
+				state = step + ", " + strings.TrimPrefix(strings.ToLower(state[:1])+state[1:], "at work ")
 			}
 			full = append(full, f.r.Name()+": "+state)
 		}
@@ -194,8 +193,6 @@ var chips = map[livecard.State]string{livecard.Needs: "Asks", livecard.Works: "A
 
 var restWords = map[livecard.State]string{livecard.Needs: "asking", livecard.Works: "at work", livecard.Lost: "without news", livecard.Stopped: "stopped", livecard.Ended: "done"}
 
-// heads are the two texts over a list of all agents: what needs the person, and
-// the rest beside it. When nobody asks, the machines are beside it.
 func heads(n map[livecard.State]int, all int, places []string) (title, side string) {
 	count := func(order ...livecard.State) string {
 		var parts []string
@@ -267,9 +264,8 @@ func (f followed) agent(facts CardFacts, loc *time.Location) (a livecard.Agent, 
 func (c LiveCard) Card(look livecard.Look, rule LockRule, grey bool) livecard.Card {
 	full := rule.Show == LockFull
 	if c.first != nil && look != livecard.List {
-		others := c.others()
-		c.Title, c.Since, c.Side = c.first.Title, c.first.Since, others
-		c.Body, c.Short = c.first.words(look, c.Agents[0])+"\n"+others, c.first.shortWords(c.Agents[0])+"\n"+others
+		c.Title, c.Since, c.Side = c.first.Title, c.first.Since, c.others()
+		c.Body, c.Short = c.first.words(look, c.Agents[0]), c.first.shortWords(c.Agents[0])
 	} else if len(c.Agents) == 1 && c.More == 0 {
 		c.Body, c.Short = c.words(look, c.Agents[0]), c.shortWords(c.Agents[0])
 	}
@@ -289,8 +285,6 @@ func (c LiveCard) Card(look livecard.Look, rule LockRule, grey bool) livecard.Ca
 	return out.Fit()
 }
 
-// words is the text about one agent, for a system that draws no look: what it
-// asks, says or does first, then the facts.
 func (c LiveCard) words(look livecard.Look, a livecard.Agent) string {
 	var out []string
 	add := func(s string) {
@@ -327,14 +321,18 @@ func (c LiveCard) words(look livecard.Look, a livecard.Agent) string {
 		}
 	}
 	add(c.tail)
-	return strings.Join(out, "\n")
+	return joinLines(out...)
 }
 
 func (c LiveCard) shortWords(a livecard.Agent) string {
 	if a.Ask == nil || a.Ask.Short == "" || a.State != livecard.Needs {
 		return c.tail
 	}
-	return strings.ToUpper(a.Ask.Short[:1]) + a.Ask.Short[1:] + "\n" + c.tail
+	return joinLines(strings.ToUpper(a.Ask.Short[:1])+a.Ask.Short[1:], c.tail)
+}
+
+func joinLines(list ...string) string {
+	return strings.Join(slices.DeleteFunc(list, func(s string) bool { return s == "" }), "\n")
 }
 
 func planWords(p *livecard.Plan, over bool) string {
@@ -380,8 +378,7 @@ func (c LiveCard) chip(look livecard.Look, full bool) string {
 
 func (c *LiveCard) one(f followed, loc *time.Location) {
 	name := f.r.Name()
-	where := onWord(f.r.Session(), f.r.Machine)
-	c.Open, c.step, c.tail = f.key(), f.step(), where
+	c.Open, c.step = f.key(), f.step()
 	switch {
 	case f.needs():
 		c.Title = name + " needs you"
@@ -396,16 +393,15 @@ func (c *LiveCard) one(f followed, loc *time.Location) {
 	default:
 		c.Title = name + " finished"
 	}
+	var tail []string
 	if at := f.r.Agent.QuietSince; at != 0 && !f.needs() && !f.stale {
-		c.tail += "\n" + quietWords(at, loc)
+		tail = append(tail, quietWords(at, loc))
 	}
 	if f.stale && (f.needs() || f.r.State == dc.AgentWorking) {
-		c.tail += "\n" + f.r.Machine + " is not connected. This is what it said last."
+		tail = append(tail, f.r.Machine+" is not connected. This is what it said last.")
 	}
-	c.Body, c.Short = c.tail, c.tail
-	if c.step != "" {
-		c.Body = c.step + "\n" + c.tail
-	}
+	c.tail = joinLines(tail...)
+	c.Body, c.Short = joinLines(c.step, c.tail), c.tail
 }
 
 func quietWords(at int64, loc *time.Location) string {
