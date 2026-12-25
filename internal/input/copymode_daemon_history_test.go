@@ -271,6 +271,39 @@ func TestCopyDoesNotWaitForTheDaemon(t *testing.T) {
 	}
 }
 
+func TestAppendStopsAnOlderCopy(t *testing.T) {
+	d := newDaemonPane(t, 5000, 3000)
+	o, w := paneOnDaemon(t, d, 100, pagesOf(d))
+	o.UserConfig = config.DefaultConfig()
+	o.KeybindRegistry = config.NewKeybindRegistry(o.UserConfig)
+	o.SaveToPasteBuffers("first")
+	selectLines(w, 0, 1)
+	_, cmd := HandleCopyModeKey(key("y"), o, w)
+	old := readMsg(t, cmd)
+
+	selectLines(w, 2950, 2950)
+	_, cmd = HandleCopyModeKey(key("a"), o, w)
+	if got := clipboardOf(t, cmd); got != "first\nline 2950" {
+		t.Fatalf("the append put %q on the clipboard", got)
+	}
+	if got, set := clipboardAfter(o, old); set {
+		t.Fatalf("the older copy replaced the append with %q", got)
+	}
+}
+
+func TestFirstEscStopsAMouseCopy(t *testing.T) {
+	d := newDaemonPane(t, 5000, 3000)
+	o, w := paneOnDaemon(t, d, 100, pagesOf(d))
+	o.Settings.CopyOnSelect, o.SelectionDragged = true, true
+	selectLines(w, 0, 1)
+	old := readMsg(t, finishMouseSelection(o, w))
+
+	HandleCopyModeKey(multiKey("esc"), o, w)
+	if got, set := clipboardAfter(o, old); set {
+		t.Fatalf("the mouse copy wrote %q after Esc", got)
+	}
+}
+
 // TestACopyReadEndsWithItsLimit: a reply that never comes ends the whole copy
 // at its limit.
 func TestACopyReadEndsWithItsLimit(t *testing.T) {

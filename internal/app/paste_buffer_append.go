@@ -28,6 +28,7 @@ func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
 	if text == "" {
 		return nil
 	}
+	m.CancelPendingCopy()
 	if !m.buffersInDaemon() {
 		store := m.localBuffers()
 		var b pastebuf.Buffer

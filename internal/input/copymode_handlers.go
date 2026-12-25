@@ -58,7 +58,7 @@ func HandleCopyModeKey(msg tea.KeyPressMsg, o *app.OS, window *terminal.Window) 
 }
 
 func stopsCopyRead(msg tea.KeyPressMsg, o *app.OS, cm *terminal.CopyMode) bool {
-	if cm.State != terminal.CopyModeNormal || waitingForChar(cm) || o.MultiCopy != nil && o.MultiCopy.Save != nil {
+	if cm.State != terminal.CopyModeNormal && !cm.State.InVisual() || waitingForChar(cm) || o.MultiCopy != nil && o.MultiCopy.Save != nil {
 		return false
 	}
 	return commandKey(msg) == "esc"
