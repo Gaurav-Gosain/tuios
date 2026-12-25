@@ -63,7 +63,8 @@ func (a *App) Robot() bool {
 // System touches iOS and not the app: "home" and "lock" press these buttons,
 // "island" with "tap" or "hold" touches the Dynamic Island, "tap" touches what
 // says arg on the Home Screen, the Lock Screen or in a question of iOS, and
-// "open" does the same and waits for the app. "find" waits until iOS says arg
+// "open" does the same and waits for the app, with a swipe to the right when a
+// touch does nothing. "shot" saves a picture in the file arg. "find" waits until iOS says arg
 // there, "hides" fails when it does, and "clean" clears a notification that says
 // it. "see" and "touch" find what says
 // arg in the app, also when iOS started it and not the test.

@@ -45,14 +45,19 @@ final class Robot: XCTestCase {
         case "open":
             let found = saying(arg, in: system)
             guard found.waitForExistence(timeout: 10) else { return "nothing says \(arg):\n\(system.debugDescription)" }
-            for n in 1 ... 3 {
-                found.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                if app.wait(for: .runningForeground, timeout: 8) { return n == 1 ? "ok" : "ok after \(n) touches" }
-                if !found.exists { break }
-            }
+            found.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            if app.wait(for: .runningForeground, timeout: 8) { return "ok" }
+            if found.exists { found.swipeRight() }
+            let button = system.buttons["Open"].firstMatch
+            if !app.wait(for: .runningForeground, timeout: 2), button.exists { button.tap() }
+            if app.wait(for: .runningForeground, timeout: 8) { return "ok with a swipe to the right, a touch did nothing" }
             return "the app does not come after a touch on \(arg):\n\(found.debugDescription)\n\(system.debugDescription)"
         case "find":
             guard saying(arg, in: system).waitForExistence(timeout: 10) else { return "nothing says \(arg):\n\(system.debugDescription)" }
+        case "shot":
+            do {
+                try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: arg))
+            } catch { return "no picture: \(error)" }
         case "clean":
             let note = saying(arg, in: system)
             guard note.waitForExistence(timeout: 2) else { break }
