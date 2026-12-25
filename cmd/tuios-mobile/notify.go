@@ -149,6 +149,8 @@ type notifier struct {
 	retry    time.Duration
 	answered func(phone.Row)
 	live     func(hide bool)
+	cards    func() bool
+	holds    func(phone.AgentKey) bool
 	// moved runs after a change of what askOf says, and news is set until then.
 	moved func()
 	news  bool
@@ -327,12 +329,18 @@ type liveItem struct {
 	agent   *dc.Agent
 }
 
+func (n *notifier) tracks() bool { return n.on() || n.cards != nil && n.cards() }
+
+func (n *notifier) onCard(a *alert) bool {
+	return n.holds != nil && !n.inFront() && a.Item.Window != "" && n.holds(phone.AgentKey{Machine: a.Machine, Session: a.Item.Session, Window: a.Item.Window})
+}
+
 func (n *notifier) sync() {
 	defer n.flush()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	defer n.saveLocked()
-	on := n.on()
+	on, tracks := n.on(), n.tracks()
 	live := map[string]liveItem{}
 	known, fresh := map[string]bool{}, map[string]bool{}
 	for _, m := range n.b.Snapshot().Machines {
@@ -361,10 +369,10 @@ func (n *notifier) sync() {
 		}
 		l, open := live[id]
 		switch {
-		case !on || !known[a.Machine]:
+		case !tracks || !known[a.Machine]:
 			n.dropLocked(id)
 		case !fresh[a.Machine]:
-			if on && !front && a.Seen && !a.Shown && !a.Answered && !n.kept.Quiet[a.Machine] {
+			if on && !front && a.Seen && !a.Shown && !a.Answered && !n.kept.Quiet[a.Machine] && !n.onCard(a) {
 				n.showLocked(id, a, true)
 			}
 		case !open:
@@ -388,7 +396,7 @@ func (n *notifier) sync() {
 		}
 	}
 	n.forgetOwnLocked(live, known, fresh)
-	if !on {
+	if !tracks {
 		return
 	}
 	waiting := map[string]int{}
@@ -434,21 +442,32 @@ func (n *notifier) sync() {
 			waiting[l.machine]++
 			continue
 		}
-		if a.asking || a.Shown && a.Rule == n.lock() {
+		held := n.onCard(a)
+		if a.asking || a.Shown && a.Rule == n.lock() && on && !held {
 			continue
 		}
 		if a.Shown {
 			a.Seen = true
+		}
+		if a.Shown && (held || !on) {
+			n.hideLocked(id)
+			a.Shown = false
 		}
 		if a.Prompt == nil && phone.AlertReads(&a.Item) {
 			a.asking = true
 			go n.read(id, a)
 			continue
 		}
-		n.showLocked(id, a, a.Seen)
+		if held {
+			a.Seen = true
+			continue
+		}
+		if on {
+			n.showLocked(id, a, a.Seen)
+		}
 	}
 	for machine := range n.kept.Quiet {
-		if fresh[machine] && (front || n.seen) {
+		if on && fresh[machine] && (front || n.seen) {
 			n.waitingLocked(machine, waiting[machine], false)
 		}
 	}

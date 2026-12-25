@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
@@ -31,6 +32,7 @@ type cardOwner interface {
 	answered(r phone.Row)
 	hide()
 	opens() phone.AgentKey
+	holds(key phone.AgentKey) bool
 }
 
 type keeper struct {
@@ -62,12 +64,60 @@ type keeper struct {
 	doneAt  time.Time
 	timer   *time.Timer
 	face    cardFace
+	told    map[string]bool
+
+	shows atomic.Pointer[[]phone.AgentKey]
+	moved func()
 }
 
 func newKeeper(b phone.Backend, ui interface {
 	LooksAt(machine, session, window string) bool
 }, act liveActivity, on func() bool, rule func() phone.LockRule, hold func(bool), save func([]byte)) *keeper {
-	return &keeper{b: b, ui: ui, act: act, on: on, rule: rule, hold: hold, save: save, grace: followGrace, gap: cardGap, ended: map[phone.AgentKey]bool{}, dropped: map[phone.AgentKey]bool{}}
+	return &keeper{b: b, ui: ui, act: act, on: on, rule: rule, hold: hold, save: save, grace: followGrace, gap: cardGap, ended: map[phone.AgentKey]bool{}, dropped: map[phone.AgentKey]bool{}, told: map[string]bool{}}
+}
+
+func (k *keeper) holds(key phone.AgentKey) bool {
+	now := k.shows.Load()
+	return now != nil && slices.Contains(*now, key)
+}
+
+func (k *keeper) publishLocked(keys []phone.AgentKey) {
+	if !k.running {
+		keys = nil
+	} else if len(k.ended) <= livecard.MostAgents {
+		keys = slices.Collect(maps.Keys(k.ended))
+	}
+	was := k.shows.Swap(&keys)
+	same := was == nil && len(keys) == 0 || was != nil && len(*was) == len(keys) && !slices.ContainsFunc(keys, func(key phone.AgentKey) bool { return !slices.Contains(*was, key) })
+	if !same && k.moved != nil {
+		go k.moved()
+	}
+}
+
+func (k *keeper) callLocked(c phone.LiveCard, next livecard.Card) (call *livecard.Alert, items []string) {
+	open := map[string]bool{}
+	for i, a := range next.Agents {
+		if a.State != livecard.Needs || a.Ask == nil || a.Ask.Item == "" || a.Ask.Note != "" {
+			continue
+		}
+		item := a.Ask.Item
+		open[item] = true
+		switch key := c.Keys[i]; {
+		case k.told[item]:
+		case !k.away:
+			k.told[item] = k.ui.LooksAt(key.Machine, key.Session, key.Window)
+		default:
+			items = append(items, item)
+			if call == nil {
+				call = &livecard.Alert{Title: a.Name, Body: a.Ask.Short}
+				if next.Full {
+					call.Body = a.Ask.Words
+				}
+			}
+		}
+	}
+	maps.DeleteFunc(k.told, func(item string, _ bool) bool { return !open[item] })
+	return call, items
 }
 
 func (k *keeper) begin(kept []byte) {
@@ -88,6 +138,7 @@ func (k *keeper) begin(kept []byte) {
 		}
 	}
 	k.begun, k.running, k.lone = true, running, running && len(keys) == 0
+	k.publishLocked(nil)
 	log.Printf("live card: after the start, running %v with %d agents", running, len(keys))
 	k.mu.Unlock()
 	k.sync()
@@ -122,6 +173,7 @@ func (k *keeper) hide() {
 	}
 	k.running = false
 	k.forgetLocked()
+	k.publishLocked(nil)
 }
 
 func (k *keeper) opens() phone.AgentKey {
@@ -143,12 +195,14 @@ func (k *keeper) sync() {
 	}
 	if !k.on() || k.rule().Show == phone.LockNothing {
 		k.endLocked("the person turned it off", nil)
+		k.publishLocked(nil)
 		return
 	}
 	if len(ms) == 0 {
 		return
 	}
 	c, next := k.face.card(ms, slices.Collect(maps.Keys(k.ended)), k.rule())
+	defer func() { k.publishLocked(c.Keys) }()
 	atWork := slices.Contains(slices.Collect(maps.Values(k.ended)), false)
 	switch {
 	case !k.running:
@@ -159,7 +213,7 @@ func (k *keeper) sync() {
 		k.doneAt = time.Time{}
 		if c.Working+c.Needs+c.Ended > 0 {
 			k.open = c.Open
-			k.showLocked(next)
+			k.showLocked(c, next)
 		}
 	case k.lone:
 	case !k.away || len(k.ended) == 0:
@@ -169,7 +223,7 @@ func (k *keeper) sync() {
 			k.doneAt = time.Now()
 		}
 		k.open = c.Open
-		k.showLocked(next)
+		k.showLocked(c, next)
 		if left := k.grace - time.Since(k.doneAt); left > 0 {
 			k.againLocked(left)
 		} else {
@@ -226,17 +280,25 @@ func (k *keeper) startLocked(c phone.LiveCard, next livecard.Card) {
 	k.running, k.shown, k.shownAt, k.open = true, next, time.Now(), c.Open
 }
 
-func (k *keeper) showLocked(next livecard.Card) {
+func (k *keeper) showLocked(c phone.LiveCard, next livecard.Card) {
 	next.Urgent = next.Title != k.shown.Title
-	if sameCard(next, k.shown) {
+	call, items := k.callLocked(c, next)
+	if call == nil && sameCard(next, k.shown) {
 		return
 	}
-	if left := k.gap - time.Since(k.shownAt); left > 0 && !atOnce(k.shown, next) {
+	if left := k.gap - time.Since(k.shownAt); left > 0 && call == nil && !atOnce(k.shown, next) {
 		k.againLocked(left)
 		return
 	}
+	next.Alert = call
+	for _, item := range items {
+		k.told[item] = true
+	}
+	if call != nil {
+		log.Printf("live card: calls the person")
+	}
 	err := k.act.Update(next)
-	k.shownAt = time.Now()
+	k.shownAt, next.Alert = time.Now(), nil
 	if err != nil {
 		log.Printf("live card: %v", err)
 		if k.missed++; k.missed < updateTries {

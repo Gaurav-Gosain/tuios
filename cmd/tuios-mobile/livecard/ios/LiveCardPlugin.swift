@@ -76,10 +76,10 @@ final class LiveCardPlugin: MyGoPlugin {
             reply(.success(nil))
             return
         }
-        let content = Self.content(args), before = sent
+        let content = Self.content(args), before = sent, call = Self.alert(args)
         sent = Task {
             await before?.value
-            await activity.update(content)
+            await activity.update(content, alertConfiguration: call)
         }
         reply(.success(nil))
     }
@@ -102,6 +102,14 @@ final class LiveCardPlugin: MyGoPlugin {
         guard activity?.id == id else { return }
         activity = nil
         PluginHost.emit("tuioslive", "hide")
+    }
+
+    /// A question on the card calls the person with light and sound. Only a watch shows
+    /// the words.
+    private static func alert(_ args: [String: Any]) -> AlertConfiguration? {
+        guard let call = args["alert"] as? [String: Any] else { return nil }
+        let title = call["title"] as? String ?? "", body = call["body"] as? String ?? ""
+        return AlertConfiguration(title: "\(title)", body: "\(body)", sound: .default)
     }
 
     private static func content(_ args: [String: Any], stays: Bool = false) -> ActivityContent<LiveCardState> {
