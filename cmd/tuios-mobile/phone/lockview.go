@@ -6,7 +6,6 @@ import (
 )
 
 func (a *App) lockCards(on *ui.Signal[bool]) {
-	c := ui.Current()
 	show := setting(a, func(x Settings) int { return int(x.Lock.Show) }, func(x *Settings, v int) { x.Lock.Show = LockShow(v) })
 	allow := setting(a, func(x Settings) bool { return x.Lock.Allow }, func(x *Settings, v bool) { x.Lock.Allow = v })
 	ui.Show(on.Get, func() {
@@ -38,15 +37,9 @@ func (a *App) lockCards(on *ui.Signal[bool]) {
 	if !a.Hooks.LiveCard {
 		return
 	}
-	work := setting(a, func(x Settings) bool { return !x.NoLiveCard && !a.unasked(x) }, func(x *Settings, v bool) { x.NoLiveCard = !v })
-	ui.Watch(work.Get, func(now, was bool) {
-		if now && !was {
-			c.Post(a.askNotify)
-		}
-	})
 	section("While you do something else", "")
 	column(cardStyle, s.MarginBottom(24)).Children(func() {
-		toggle("Agents at work", "One card shows the agents that you started or looked at, until their work ends.", work)
+		item{Icon: "bot", Name: fixed("Live card"), Value: a.cardLookName, First: true, Tap: a.goTo(routeLiveCard, "Live card")}.show()
 	})
 }
 

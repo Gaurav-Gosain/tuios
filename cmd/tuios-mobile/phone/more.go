@@ -54,6 +54,9 @@ func (a *App) settingActions() []action {
 	if a.Hooks.Feel != nil {
 		out = append(out, action{"Settings", "settings-2", "Haptics", "", "vibration vibrate touch feedback", page})
 	}
+	if a.Hooks.LiveCard {
+		out = append(out, action{"Settings", "bot", "Live card", "", "agents at work lock screen dynamic island tilly look", a.goTo(routeLiveCard, "Live card")})
+	}
 	if a.Hooks.PushStatus != nil {
 		out = append(out, action{"Settings", "bell", "Notifications while the app is closed", "", "push unifiedpush ntfy background", a.goTo(routeNotifications, "Notifications")})
 	}

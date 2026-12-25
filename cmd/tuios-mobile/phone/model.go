@@ -285,6 +285,9 @@ type Row struct {
 	State   string
 	// Since is when the row's state began, unix nanoseconds.
 	Since int64
+	// Daemon names the run of the daemon that an answer from a notification or
+	// the live card is for. It is empty when it is not known.
+	Daemon string
 }
 
 // Name is what to call the row.

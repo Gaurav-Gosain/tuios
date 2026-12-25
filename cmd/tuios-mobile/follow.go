@@ -55,6 +55,7 @@ type follower struct {
 	heard   time.Time
 	timer   *time.Timer
 	due     time.Time
+	face    cardFace
 }
 
 func newFollower(b phone.Backend, ui interface {
@@ -108,8 +109,7 @@ func (f *follower) sync() {
 		f.endLocked(nil)
 		return
 	}
-	c := phone.LiveCardOf(ms, slices.Collect(maps.Keys(f.keys)), livecard.Lines(), time.Local)
-	next := cardOf(c, f.rule())
+	c, next := f.face.card(ms, slices.Collect(maps.Keys(f.keys)), f.rule())
 	empty := c.Working+c.Needs+c.Ended == 0
 	if f.running && f.lostLocked(ms) {
 		if empty {
@@ -164,10 +164,10 @@ func (f *follower) sync() {
 		}
 	}
 	next.Urgent = next.Title != f.shown.Title
-	if was := f.shown; next.Title == was.Title && next.Body == was.Body && next.Short == was.Short && next.Hidden == was.Hidden {
+	if sameCard(next, f.shown) {
 		return
 	}
-	if left := f.gap - time.Since(f.shownAt); left > 0 && !next.Urgent {
+	if left := f.gap - time.Since(f.shownAt); left > 0 && !atOnce(f.shown, next) {
 		f.againLocked(left)
 		return
 	}
@@ -239,6 +239,7 @@ func (f *follower) endLocked(last *livecard.Card) {
 		f.timer = nil
 	}
 	f.idle = time.Time{}
+	f.face.over()
 	if !f.running {
 		return
 	}
@@ -249,15 +250,4 @@ func (f *follower) endLocked(last *livecard.Card) {
 		log.Printf("live card: off")
 	}
 	f.hold(false)
-}
-
-func cardOf(c phone.LiveCard, rule phone.LockRule) livecard.Card {
-	out := livecard.Card{Title: c.Title, Body: c.Body, Short: c.Short, Chip: c.Chip, Mood: livecard.State(c.Mood), Since: c.Since / int64(time.Millisecond)}
-	switch rule.Show {
-	case phone.LockFull:
-		out.Short = c.Body
-	case phone.LockNothing:
-		out.Hidden = true
-	}
-	return out
 }

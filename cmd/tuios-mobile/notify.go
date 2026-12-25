@@ -96,13 +96,17 @@ type alert struct {
 	Count    int              `json:"count,omitempty"`
 	Rule     phone.LockRule   `json:"rule,omitzero"`
 
+	// Daemon names the run of the daemon that asked, or is empty when it is not
+	// known.
+	Daemon string `json:"daemon,omitempty"`
+
 	agent  *dc.Agent
 	asking bool
 }
 
 func (a *alert) row() phone.Row {
 	it := a.Item
-	r := phone.Row{Machine: a.Machine, Agent: a.agent, Item: &it, Since: it.Since}
+	r := phone.Row{Machine: a.Machine, Agent: a.agent, Item: &it, Since: it.Since, Daemon: a.Daemon}
 	return r
 }
 
@@ -148,11 +152,19 @@ type notifier struct {
 	retry    time.Duration
 	answered func(phone.Row)
 	live     func(hide bool)
+	// moved runs after a change of what askOf says, and news is set until then.
+	moved func()
+	news  bool
+	awake func() func()
+	// handled hears that nothing more happens for a press on the live card.
+	handled func(ask string)
+	asked   map[string]phone.AgentKey
+	replies map[phone.AgentKey]cardReply
 }
 
 func newNotifier(b phone.Backend, ui screen, tr tray, dir string, on func() bool) *notifier {
 	n := &notifier{b: b, ui: ui, tray: tr, on: on, path: filepath.Join(dir, "alerts.json"), front: true, retry: time.Second,
-		lock: func() phone.LockRule { return phone.LockRule{} }, due: map[string]*note{}, busy: map[string]bool{}, asks: map[string]int{}, opened: map[string]bool{}}
+		lock: func() phone.LockRule { return phone.LockRule{} }, due: map[string]*note{}, busy: map[string]bool{}, asks: map[string]int{}, opened: map[string]bool{}, asked: map[string]phone.AgentKey{}, replies: map[phone.AgentKey]cardReply{}}
 	if data, err := os.ReadFile(n.path); err == nil {
 		_ = json.Unmarshal(data, &n.kept)
 	}
@@ -188,7 +200,7 @@ func (n *notifier) saveLocked() {
 		log.Printf("notify: save: %v", err)
 		return
 	}
-	n.saved = data
+	n.saved, n.news = data, true
 }
 
 func (n *notifier) setFront(front bool) {
@@ -209,6 +221,13 @@ func (n *notifier) setFront(front bool) {
 }
 
 func (n *notifier) flush() {
+	n.mu.Lock()
+	news := n.news
+	n.news = false
+	n.mu.Unlock()
+	if news && n.moved != nil {
+		go n.moved()
+	}
 	for {
 		n.mu.Lock()
 		id, found := "", false
@@ -309,6 +328,7 @@ func sameRequest(a, b dc.AttentionItem, cut bool) bool {
 
 type liveItem struct {
 	machine string
+	daemon  string
 	item    dc.AttentionItem
 	agent   *dc.Agent
 }
@@ -327,7 +347,7 @@ func (n *notifier) sync() {
 			if !fresh[m.Name] || !phone.Alerts(&it) {
 				continue
 			}
-			l := liveItem{machine: m.Name, item: it}
+			l := liveItem{machine: m.Name, daemon: m.State.Daemon, item: it}
 			for i := range m.State.Agents {
 				if ag := m.State.Agents[i]; it.Window != "" && ag.Session == it.Session && ag.Window == it.Window {
 					l.agent = &ag
@@ -360,12 +380,12 @@ func (n *notifier) sync() {
 			if a.Shown {
 				n.hideLocked(id)
 			}
-			n.kept.Alerts[id] = &alert{Machine: a.Machine, Item: l.item, Seen: ended}
+			n.kept.Alerts[id] = &alert{Machine: a.Machine, Item: l.item, Daemon: l.daemon, Seen: ended}
 		default:
 			if a.Cut {
 				a.Cut, a.Prompt = false, nil
 			}
-			a.Item = l.item
+			a.Item, a.Daemon = l.item, l.daemon
 		}
 	}
 	for machine := range n.kept.Quiet {
@@ -392,7 +412,7 @@ func (n *notifier) sync() {
 			if !n.seen {
 				continue
 			}
-			a = &alert{Machine: l.machine, Item: l.item}
+			a = &alert{Machine: l.machine, Item: l.item, Daemon: l.daemon}
 			n.kept.Alerts[id] = a
 		}
 		a.agent = l.agent
@@ -662,6 +682,10 @@ func (n *notifier) tapped(id string) {
 
 func (n *notifier) action(id, action, text string) {
 	if id == livecard.ID {
+		if action == livecard.Allow || action == livecard.Deny {
+			n.cardAnswer(text, action)
+			return
+		}
 		n.live(action == livecard.Hide)
 		return
 	}
@@ -685,17 +709,10 @@ func (n *notifier) action(id, action, text string) {
 	}
 	a.Answered, a.Shown, a.Text = true, true, text
 	n.saveLocked()
-	r, p, cut := a.row(), a.Prompt, a.Cut
 	n.mu.Unlock()
 	go func() {
-		n.say(id, r.Name(), "Sending your answer", "")
-		var err error
-		for try := 0; try < 20; try++ {
-			if err = phone.AnswerAlert(n.b, r, p, cut, action, text); err == nil || !phone.CanRetry(err) {
-				break
-			}
-			time.Sleep(n.retry)
-		}
+		n.say(id, a.row().Name(), "Sending your answer", "")
+		r, err := n.send(a, action, text)
 		if err == nil {
 			log.Printf("notify: %s on %s sent", action, id)
 			if n.answered != nil {
@@ -724,6 +741,19 @@ func (n *notifier) action(id, action, text string) {
 		}
 		n.say(id, title, body, "")
 	}()
+}
+
+func (n *notifier) send(a *alert, action, text string) (r phone.Row, err error) {
+	n.mu.Lock()
+	r, p, cut := a.row(), a.Prompt, a.Cut
+	n.mu.Unlock()
+	for range 20 {
+		if err = phone.AnswerAlert(n.b, r, p, cut, action, text); err == nil || !phone.CanRetry(err) {
+			break
+		}
+		time.Sleep(n.retry)
+	}
+	return r, err
 }
 
 const tooLate = "Your answer came too late"

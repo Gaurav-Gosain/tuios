@@ -13,6 +13,8 @@ package livecard
 
 import (
 	"context"
+	_ "embed"
+	"encoding/json"
 	"runtime"
 	"time"
 
@@ -94,10 +96,44 @@ func OnHide(fn func()) (off func()) {
 	return mygo.Native(pluginID).On(Hide, func([]byte) { fn() })
 }
 
+// OnAnswer calls fn on the main thread when the person answers a question on the
+// card on iOS: with the ID of the Ask, and Allow or Deny. On Android this is an
+// action of the notification ID.
+func OnAnswer(fn func(ask, answer string)) (off func()) {
+	return mygo.Native(pluginID).On("answer", func(data []byte) {
+		var in struct {
+			ID     string `json:"id"`
+			Action string `json:"action"`
+		}
+		if json.Unmarshal(data, &in) == nil && in.ID != "" && (in.Action == Allow || in.Action == Deny) {
+			fn(in.ID, in.Action)
+		}
+	})
+}
+
+// Answered ends the time that iOS gives the app for an answer of OnAnswer. ask
+// is its ID. Call it also when nothing was sent.
+func Answered(ask string) error {
+	return call("answered", struct {
+		ID string `json:"id"`
+	}{ask})
+}
+
 // Start shows c, and keeps the app awake on Android. An app can do that only
 // while it is on the screen or as it leaves it, on Android also after a touch on
 // one of its notifications.
-func Start(c Card) error { return call("start", c) }
+func Start(c Card) error {
+	if runtime.GOOS != "android" {
+		return call("start", c)
+	}
+	return call("start", struct {
+		Card
+		Face []byte `json:"face"`
+	}{c, tillyPNG})
+}
+
+//go:embed tilly.png
+var tillyPNG []byte
 
 // Update changes the card.
 func Update(c Card) error { return call("update", c) }

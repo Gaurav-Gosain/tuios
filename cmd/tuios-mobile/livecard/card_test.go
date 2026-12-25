@@ -137,13 +137,13 @@ func TestACommandIsWholeOrHasNoAllow(t *testing.T) {
 // TestTheCardFitsTheRoomOfiOS: seven agents with the longest texts fit, the
 // first keeps its question, and the card that came in stays as it is.
 func TestTheCardFitsTheRoomOfiOS(t *testing.T) {
-	for _, char := range []string{"a", "/", "\"", "\U0001f916", "界"} {
+	for _, char := range []string{"a", "/", "\"", "\U0001f916", "界", "\U0001f468\U0000200d\U0001f469\U0000200d\U0001f467\U0000200d\U0001f466"} {
 		long := strings.Repeat(char, 2000)
 		c := Card{Look: List, Title: long, Side: long, Body: long + "\n" + long, Short: long, Chip: long}
 		for range 7 {
 			c.Agents = append(c.Agents, Agent{Name: long, Where: long, State: Needs, Since: 1766645000000, Took: 1766645000000,
 				Step: &Step{Kind: Edit, Word: "Edit", Text: long}, Plan: &Plan{Done: 4, At: 5, Total: 7, Now: long}, Changes: &Changes{6, 164, 51}, Say: long,
-				Ask: &Ask{ID: strings.Repeat("x", 80), Kind: "approval", Words: long, Command: "git push", May: []string{Deny, Allow}}})
+				Ask: &Ask{ID: strings.Repeat("x", 80), Kind: "approval", Words: long, Note: long, Command: "git push", May: []string{Deny, Allow}}})
 		}
 		got := c.Fit()
 		if got.size() > stateMost {

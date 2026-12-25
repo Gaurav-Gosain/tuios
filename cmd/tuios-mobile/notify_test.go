@@ -35,6 +35,10 @@ type alertRig struct {
 	opened []phone.Row
 	kept   []string
 	dir    string
+	// run is the run of the daemon that the last answer was for.
+	run string
+	// hold keeps an answer on its way until it is closed.
+	hold chan struct{}
 }
 
 func (r *alertRig) Snapshot() phone.Snapshot {
@@ -53,6 +57,13 @@ func (r *alertRig) send(s string) error {
 }
 
 func (r *alertRig) Decide(_ string, it dc.AttentionItem, d dc.ApprovalReply) error {
+	r.mu.Lock()
+	r.run = d.Instance
+	hold := r.hold
+	r.mu.Unlock()
+	if hold != nil {
+		<-hold
+	}
 	return r.send(it.RequestID + " " + d.Decision + " " + d.Message)
 }
 

@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
@@ -259,7 +260,7 @@ func AnswerAlert(b Backend, r Row, p *dc.Prompt, cut bool, id, text string) erro
 	case heldItem(&it) && isAsk(&it):
 		return b.AnswerAsk(r.Machine, it, al.Actions[i].Label)
 	case heldItem(&it):
-		d := dc.ApprovalReply{Decision: dc.DecideDeny}
+		d := dc.ApprovalReply{Decision: dc.DecideDeny, Instance: r.Daemon}
 		switch id {
 		case alertAllow:
 			d.Decision = dc.DecideOnce
@@ -268,7 +269,7 @@ func AnswerAlert(b Backend, r Row, p *dc.Prompt, cut bool, id, text string) erro
 		}
 		return b.Decide(r.Machine, it, d)
 	}
-	ans := dc.PromptAnswer{PromptID: p.PromptID, Risk: it.Risk}
+	ans := dc.PromptAnswer{PromptID: p.PromptID, Risk: it.Risk, Instance: r.Daemon}
 	switch {
 	case id == alertAllow:
 		ans.Action = answerApprove
@@ -361,6 +362,8 @@ type Settings struct {
 	// NoLiveCard turns off the card about the agents that work while the app
 	// is not on the screen.
 	NoLiveCard bool `json:",omitempty"`
+	// LiveCardLook is how that card looks. Empty lets the app choose.
+	LiveCardLook livecard.Look `json:"live_card_look,omitempty"`
 	// NoHaptics turns off what the hand feels.
 	NoHaptics bool `json:",omitempty"`
 	// Lock is what a locked screen shows of a request and lets a person do.
@@ -408,7 +411,7 @@ var ErrOpenPane = errors.New("Open the terminal to answer.")
 // CanRetry reports whether an answer that gave err certainly did not reach its
 // machine, so that the same answer may go again.
 func CanRetry(err error) bool {
-	if err == nil || dc.VerbReplyLost(err) || errors.Is(err, dc.ErrAnswerChanged) || errors.Is(err, dc.ErrNotPerson) || errors.Is(err, ErrOpenPane) || errors.Is(err, errStuck) {
+	if err == nil || dc.VerbReplyLost(err) || errors.Is(err, dc.ErrAnswerChanged) || errors.Is(err, dc.ErrOtherDaemon) || errors.Is(err, dc.ErrNotPerson) || errors.Is(err, ErrOpenPane) || errors.Is(err, errStuck) {
 		return false
 	}
 	if _, ok := errors.AsType[*dc.AnsweredError](err); ok {
@@ -425,7 +428,7 @@ func TooLate(err error) bool {
 	}
 	ve, _ := errors.AsType[*dc.VerbCallError](err)
 	code := dc.VerbErrCode(err)
-	return code == "prompt_changed" || errors.Is(err, dc.ErrAnswerChanged) ||
+	return code == "prompt_changed" || errors.Is(err, dc.ErrAnswerChanged) || errors.Is(err, dc.ErrOtherDaemon) ||
 		code == "invalid_params" && ve != nil && ve.Hint != nil && ve.Hint.Param == "request_id"
 }
 
@@ -442,6 +445,8 @@ func answerWords(machine string, err error) string {
 		return errStuck.Error()
 	case dc.VerbErrCode(err) == "prompt_changed", errors.Is(err, dc.ErrAnswerChanged):
 		return "The question changed. Read it again. Nothing was sent."
+	case errors.Is(err, dc.ErrOtherDaemon):
+		return "tuios on " + machine + " started again. Nothing was sent."
 	case dc.VerbReplyLost(err):
 		return machine + " did not confirm the answer. Look at the terminal before you answer again."
 	case dc.VerbErrCode(err) == "risk_unacknowledged":

@@ -121,8 +121,9 @@ func (t *talk) todos() []transcriptview.Todo {
 	return nil
 }
 
-func (t *talk) plan() planNow {
-	todos := t.todos()
+func (t *talk) plan() planNow { return planOf(t.todos()) }
+
+func planOf(todos []transcriptview.Todo) planNow {
 	p := planNow{all: len(todos), now: -1}
 	h := fnv.New64a()
 	next := ""

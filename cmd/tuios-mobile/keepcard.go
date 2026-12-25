@@ -60,6 +60,7 @@ type keeper struct {
 	shownAt time.Time
 	doneAt  time.Time
 	timer   *time.Timer
+	face    cardFace
 }
 
 func newKeeper(b phone.Backend, ui interface {
@@ -146,8 +147,7 @@ func (k *keeper) sync() {
 	if len(ms) == 0 {
 		return
 	}
-	c := phone.LiveCardOf(ms, slices.Collect(maps.Keys(k.ended)), livecard.Lines(), time.Local)
-	next := cardOf(c, k.rule())
+	c, next := k.face.card(ms, slices.Collect(maps.Keys(k.ended)), k.rule())
 	atWork := slices.Contains(slices.Collect(maps.Values(k.ended)), false)
 	switch {
 	case !k.running:
@@ -227,10 +227,10 @@ func (k *keeper) startLocked(c phone.LiveCard, next livecard.Card) {
 
 func (k *keeper) showLocked(next livecard.Card) {
 	next.Urgent = next.Title != k.shown.Title
-	if was := k.shown; next.Title == was.Title && next.Body == was.Body && next.Short == was.Short && next.Mood == was.Mood {
+	if sameCard(next, k.shown) {
 		return
 	}
-	if left := k.gap - time.Since(k.shownAt); left > 0 && !next.Urgent {
+	if left := k.gap - time.Since(k.shownAt); left > 0 && !atOnce(k.shown, next) {
 		k.againLocked(left)
 		return
 	}
@@ -259,6 +259,7 @@ func (k *keeper) forgetLocked() {
 		k.timer.Stop()
 	}
 	clear(k.ended)
+	k.face.over()
 	k.lone, k.doneAt, k.shown = false, time.Time{}, livecard.Card{}
 	k.keepLocked()
 	k.hold(false)

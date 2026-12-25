@@ -35,4 +35,5 @@ type picked struct{ id, action, text string }
 type touches struct {
 	links, notes early[string]
 	actions      early[picked]
+	answers      early[picked]
 }

@@ -285,7 +285,7 @@ func TestWhenNoCardShows(t *testing.T) {
 func TestTheCardOnALockedScreen(t *testing.T) {
 	c := phone.LiveCard{Title: "api is at work", Body: "Runs make deploy", Short: "web on studio"}
 	for show, want := range map[phone.LockShow][2]string{phone.LockKind: {"web on studio", ""}, phone.LockFull: {"Runs make deploy", ""}, phone.LockNothing: {"web on studio", "hidden"}} {
-		got := cardOf(c, phone.LockRule{Show: show})
+		got := c.Card(livecard.Task, phone.LockRule{Show: show}, false)
 		if got.Short != want[0] || got.Hidden != (want[1] != "") {
 			t.Errorf("rule %d gives %+v", show, got)
 		}
