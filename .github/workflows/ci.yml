@@ -105,6 +105,38 @@ jobs:
         with:
           kind: modules
 
+  # Queue the longest work immediately. YAML order alone cannot reserve a
+  # runner. The smaller checks below wait for the shared build to finish.
+  ghostty-vt:
+    name: ghostty-vt
+    needs: changes
+    if: needs.changes.outputs.ghostty == 'true'
+    uses: ./.github/workflows/ghostty-vt.yml
+    with:
+      pkgs: ${{ needs.changes.outputs.ghostty_pkgs }}
+
+  lint:
+    name: lint
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
+    uses: ./.github/workflows/lint.yml
+    with:
+      vet: ${{ needs.changes.outputs.vet }}
+      lint_libs: ${{ needs.changes.outputs.lint_libs }}
+
+  go-test:
+    name: go-test
+    needs: changes
+    if: needs.changes.outputs.unit == 'true' || needs.changes.outputs.app_session == 'true' || needs.changes.outputs.windows == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.sketch_fma == 'true'
+    uses: ./.github/workflows/go-test.yml
+    with:
+      pkgs: ${{ needs.changes.outputs.pkgs }}
+      unit: ${{ needs.changes.outputs.unit }}
+      app_session: ${{ needs.changes.outputs.app_session }}
+      windows: ${{ needs.changes.outputs.windows }}
+      macos: ${{ needs.changes.outputs.macos }}
+      sketch_fma: ${{ needs.changes.outputs.sketch_fma }}
+
   suite:
     name: Build the CLI and the end-to-end test binary
     needs: changes
@@ -126,36 +158,17 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  go-test:
-    name: go-test
+  learn-web:
+    name: learn-web
     needs: changes
-    if: needs.changes.outputs.unit == 'true' || needs.changes.outputs.app_session == 'true' || needs.changes.outputs.windows == 'true' || needs.changes.outputs.macos == 'true' || needs.changes.outputs.sketch_fma == 'true'
-    uses: ./.github/workflows/go-test.yml
-    with:
-      pkgs: ${{ needs.changes.outputs.pkgs }}
-      unit: ${{ needs.changes.outputs.unit }}
-      app_session: ${{ needs.changes.outputs.app_session }}
-      windows: ${{ needs.changes.outputs.windows }}
-      macos: ${{ needs.changes.outputs.macos }}
-      sketch_fma: ${{ needs.changes.outputs.sketch_fma }}
+    if: needs.changes.outputs.learn_web == 'true'
+    uses: ./.github/workflows/learn-web.yml
 
-  lint:
-    name: lint
+  docker-build:
+    name: docker-build
     needs: changes
-    if: needs.changes.outputs.go == 'true'
-    uses: ./.github/workflows/lint.yml
-    with:
-      vet: ${{ needs.changes.outputs.vet }}
-      lint_libs: ${{ needs.changes.outputs.lint_libs }}
-
-  libraries:
-    name: libraries
-    needs: changes
-    if: needs.changes.outputs.pins == 'true' || needs.changes.outputs.lib_alone != '[]'
-    uses: ./.github/workflows/libraries.yml
-    with:
-      pins: ${{ needs.changes.outputs.pins }}
-      lib_alone: ${{ needs.changes.outputs.lib_alone }}
+    if: needs.changes.outputs.docker == 'true'
+    uses: ./.github/workflows/docker-build.yml
 
   binary-size:
     name: binary-size
@@ -169,31 +182,11 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/binary-size.yml
 
-  ghostty-vt:
-    name: ghostty-vt
-    needs: changes
-    if: needs.changes.outputs.ghostty == 'true'
-    uses: ./.github/workflows/ghostty-vt.yml
-    with:
-      pkgs: ${{ needs.changes.outputs.ghostty_pkgs }}
-
-  learn-web:
-    name: learn-web
-    needs: changes
-    if: needs.changes.outputs.learn_web == 'true'
-    uses: ./.github/workflows/learn-web.yml
-
   clienttests:
     name: clienttests
     needs: changes
     if: needs.changes.outputs.clienttests == 'true'
     uses: ./.github/workflows/clienttests.yml
-
-  docker-build:
-    name: docker-build
-    needs: changes
-    if: needs.changes.outputs.docker == 'true'
-    uses: ./.github/workflows/docker-build.yml
 
   mixed-versions:
     name: mixed-versions
@@ -203,18 +196,6 @@ jobs:
     with:
       shared: true
 
-  nix-vendor-hash:
-    name: nix-vendor-hash
-    needs: changes
-    if: needs.changes.outputs.nix == 'true'
-    uses: ./.github/workflows/nix-vendor-hash.yml
-
-  spec:
-    name: spec
-    needs: changes
-    if: needs.changes.outputs.spec == 'true'
-    uses: ./.github/workflows/spec.yml
-
   trp-python:
     name: trp-python
     needs: [changes, suite]
@@ -222,6 +203,7 @@ jobs:
     uses: ./.github/workflows/trp-python.yml
     with:
       shared: true
+
   trp-typescript:
     name: trp-typescript
     needs: [changes, suite]
@@ -229,6 +211,27 @@ jobs:
     uses: ./.github/workflows/trp-typescript.yml
     with:
       shared: true
+
+  libraries:
+    name: libraries
+    needs: [changes, suite]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.pins == 'true' || needs.changes.outputs.lib_alone != '[]') }}
+    uses: ./.github/workflows/libraries.yml
+    with:
+      pins: ${{ needs.changes.outputs.pins }}
+      lib_alone: ${{ needs.changes.outputs.lib_alone }}
+
+  spec:
+    name: spec
+    needs: [changes, suite]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.spec == 'true') }}
+    uses: ./.github/workflows/spec.yml
+
+  nix-vendor-hash:
+    name: nix-vendor-hash
+    needs: [changes, suite]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.nix == 'true') }}
+    uses: ./.github/workflows/nix-vendor-hash.yml
 
   # The one check of this workflow that the main ruleset and the merge queue
   # require. A job the change did not need is skipped and counts as passed. A

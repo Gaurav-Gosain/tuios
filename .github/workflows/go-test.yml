@@ -532,7 +532,9 @@ jobs:
 
   sketch-fma:
     name: sketch goldens (${{ matrix.name }})
-    if: github.event_name != 'schedule' && inputs.sketch_fma != 'false'
+    # Start the shorter goldens after the build, even when it failed or skipped.
+    needs: build
+    if: ${{ !cancelled() && github.event_name != 'schedule' && inputs.sketch_fma != 'false' }}
     # tuios.dev/sketch promises pele's SVG byte for byte. The Go spec lets the
     # compiler fuse x*y+z into one FMA, which rounds once where JavaScript
     # rounds twice. arm64 fuses, and so does amd64 at GOAMD64=v3. The sketch
