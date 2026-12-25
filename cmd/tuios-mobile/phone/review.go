@@ -179,6 +179,17 @@ func (a *App) followReview(st *reviewState) {
 			a.loadReview(st)
 		}
 	})
+	a.eachLink(st.r.Machine, func() {
+		a.change(func() {
+			st.waits = false
+			for name, got := range st.asked {
+				if got == reviewFileFail {
+					st.asked[name] = 0
+					a.loadReviewFile(st, name)
+				}
+			}
+		})
+	})
 	ui.OnCleanup(func() {
 		if k := reviewKey(st.r); a.reviews[k] == st {
 			delete(a.reviews, k)
@@ -189,26 +200,23 @@ func (a *App) followReview(st *reviewState) {
 func (a *App) loadReview(st *reviewState) {
 	r := st.r
 	st.busy = true
-	go func() {
-		out, err := a.readReview(r, nil)
-		a.later(func() {
-			st.busy = false
-			if err != nil {
-				st.why, st.failed = whyNoReview(r, err), err.Error()
-				if st.loaded = st.why != nil; !st.loaded {
-					st.waits = true
-					a.after(reviewRetry, func() { a.change(func() { st.waits = false }) })
-				}
-				return
+	fetch(a, r.Machine, func() (reviewReply, error) { return a.readReview(r, nil) }, func(out reviewReply, err error) {
+		st.busy = false
+		if err != nil {
+			st.why, st.failed = whyNoReview(r, err), err.Error()
+			if st.loaded = st.why != nil; !st.loaded {
+				st.waits = true
+				a.after(reviewRetry, func() { a.change(func() { st.waits = false }) })
 			}
-			st.loaded, st.why, st.failed, st.notice = true, nil, "", ""
-			st.files, st.base, st.truncated = out.Files, out.Base, out.Truncated
-			clear(st.asked)
-			st.rev++
-			a.anchorNotes(st)
-			a.settleReview(st)
-		})
-	}()
+			return
+		}
+		st.loaded, st.why, st.failed, st.notice = true, nil, "", ""
+		st.files, st.base, st.truncated = out.Files, out.Base, out.Truncated
+		clear(st.asked)
+		st.rev++
+		a.anchorNotes(st)
+		a.settleReview(st)
+	})
 }
 
 func (a *App) reloadReview(st *reviewState) {
@@ -223,26 +231,23 @@ func (a *App) loadReviewFile(st *reviewState, name string) {
 	}
 	st.asked[name] = reviewFileLoad
 	r := st.r
-	go func() {
-		out, err := a.readReview(r, []string{name})
-		a.later(func() {
-			if st.asked[name] != reviewFileLoad {
-				return
-			}
-			st.asked[name] = reviewFileDone
-			i := slices.IndexFunc(out.Files, func(f review.File) bool { return f.Path == name })
-			j := slices.IndexFunc(st.files, func(f review.File) bool { return f.Path == name })
-			switch {
-			case err != nil:
-				st.asked[name] = reviewFileFail
-			case i >= 0 && j >= 0:
-				st.files[j] = out.Files[i]
-				a.anchorNotes(st)
-			}
-			st.rev++
-			a.settleReview(st)
-		})
-	}()
+	fetch(a, r.Machine, func() (reviewReply, error) { return a.readReview(r, []string{name}) }, func(out reviewReply, err error) {
+		if st.asked[name] != reviewFileLoad {
+			return
+		}
+		st.asked[name] = reviewFileDone
+		i := slices.IndexFunc(out.Files, func(f review.File) bool { return f.Path == name })
+		j := slices.IndexFunc(st.files, func(f review.File) bool { return f.Path == name })
+		switch {
+		case err != nil:
+			st.asked[name] = reviewFileFail
+		case i >= 0 && j >= 0:
+			st.files[j] = out.Files[i]
+			a.anchorNotes(st)
+		}
+		st.rev++
+		a.settleReview(st)
+	})
 }
 
 func whyNoReview(r Route, err error) *whyNot {

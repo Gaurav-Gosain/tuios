@@ -198,9 +198,9 @@ func (a *App) webBody(p *webView, state *ui.Memo[PageState], f previewFace) {
 	case previewUnopened:
 		a.sayWhy(whyNot{title: "The page did not open.", body: p.refused.Error()}, again)
 	case previewShows:
-		box := column(s.Grow(1), s.Basis(0), s.MinHeight(0))
+		box := column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Overflow(s.Clip))
 		box.Children(func() {
-			p.page.View().Style(s.Grow(1), s.Basis(0))
+			p.page.View().Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
 			a.pickLayer(p)
 		})
 		ui.Show(func() bool { return state.Get().CanBack }, func() {

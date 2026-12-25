@@ -92,37 +92,38 @@ func (a *App) followServers(p *servers, titles bool, then func()) {
 func (a *App) readServers(p *servers, titles bool, then, next func()) {
 	known, r, ask := p.probes, p.r, a.Hooks.AskWeb
 	p.busy = true
-	go func() {
-		var out struct {
-			Supported bool        `json:"supported"`
-			Ports     []webServer `json:"ports"`
-		}
+	type found struct {
+		Supported bool        `json:"supported"`
+		Ports     []webServer `json:"ports"`
+		list      []webServer
+		probes    map[webProbe]WebAnswer
+	}
+	fetch(a, r.Machine, func() (found, error) {
+		out := found{probes: map[webProbe]WebAnswer{}}
 		err := a.B.Call(r.Machine, "list-ports", nil, &out)
-		var list []webServer
-		probes := map[webProbe]WebAnswer{}
 		if err == nil && titles {
-			list, probes, err = askServers(out.Ports, known, func(port int) (WebAnswer, error) { return ask(r.Machine, port) })
+			out.list, out.probes, err = askServers(out.Ports, known, func(port int) (WebAnswer, error) { return ask(r.Machine, port) })
 		}
-		a.later(func() {
-			defer next()
-			p.busy, p.loaded = false, true
-			if err != nil {
-				p.why, p.failed = whyNoPreview(r.Machine, err), err.Error()
-				return
-			}
-			p.why, p.failed = nil, ""
-			if p.broke != nil {
-				p.why = whyNoPreview(r.Machine, p.broke())
-			}
-			if p.why == nil {
-				p.asked, p.askErr = "", nil
-			}
-			p.list, p.probes, p.unsupported, p.all = list, probes, !out.Supported, out.Ports
-			if then != nil {
-				then()
-			}
-		})
-	}()
+		return out, err
+	}, func(out found, err error) {
+		defer next()
+		p.busy, p.loaded = false, true
+		if err != nil {
+			p.why, p.failed = whyNoPreview(r.Machine, err), err.Error()
+			return
+		}
+		p.why, p.failed = nil, ""
+		if p.broke != nil {
+			p.why = whyNoPreview(r.Machine, p.broke())
+		}
+		if p.why == nil {
+			p.asked, p.askErr = "", nil
+		}
+		p.list, p.probes, p.unsupported, p.all = out.list, out.probes, !out.Supported, out.Ports
+		if then != nil {
+			then()
+		}
+	})
 }
 
 func askServers(ports []webServer, known map[webProbe]WebAnswer, ask func(port int) (WebAnswer, error)) ([]webServer, map[webProbe]WebAnswer, error) {

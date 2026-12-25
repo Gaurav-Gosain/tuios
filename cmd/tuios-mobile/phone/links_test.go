@@ -91,6 +91,7 @@ func TestAReadOfAnOldLinkRunsAgain(t *testing.T) {
 		"conversation": {"transcript", to("talk")},
 		"messages":     {"thread", to("messages")},
 		"checkpoints":  {"list-checkpoints", to("checkpoints")},
+		"changes":      {"review-diff", to("changes")},
 		"board":        {"list-tasks", openBoard},
 		"new agent":    {"agent-readiness", func(r *rig) { r.tap("New") }},
 	} {

@@ -166,8 +166,9 @@ func (a *App) region(t Tab) {
 			return s.Of()
 		})).PressKey(func() string { return a.aim(t) }).Children(func() {
 			rt.View(func(p *ui.Route) {
-				if _, ok := a.routeAt(p.Path()); ok {
+				if r, ok := a.routeAt(p.Path()); ok {
 					p.Title(func() string { return a.pageName(p.Path()) })
+					p.KeepAlive(r.Kind != routePreview && r.Kind != routePreviewPage)
 					ui.DynamicOn(func() string {
 						a.on()
 						now, _ := a.routeAt(p.Path())
