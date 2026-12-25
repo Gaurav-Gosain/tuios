@@ -360,6 +360,7 @@ func TestSendNowWaitsForTheAnswer(t *testing.T) {
 	r = openTalk(t, 2, 393, 852, plan)
 	r.a.change(func() { r.a.keepText(readerAt, "", "q1", "plan") })
 	r.until("Send now", func() bool { _, ok := r.AccessNamed("Send now: plan"); return ok })
+	r.settle()
 	r.a.B = &askingCancel{r.b, func() { r.b.set(func(*Machine) { asks(r.b, ask) }) }}
 	r.tap("Send now: plan")
 	r.until("the end", func() bool { return r.b.called("unqueue q1") && r.talk().queue.busy == "" })
@@ -419,6 +420,7 @@ func TestTakeBackFromAnotherRun(t *testing.T) {
 			r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{Daemon: "old", ID: "q1", Preview: "old words"}} })
 			r.a.change(func() { r.a.keepText(readerAt, "old", "q1", "old words") })
 			r.until("the button", func() bool { _, ok := r.AccessNamed(press + ": old words"); return ok })
+			r.settle()
 			r.queueIs(Queued{Daemon: "new", ID: "q1", Preview: "new words"})
 			r.tap(press + ": old words")
 			r.until("the end", func() bool { return r.talk().queue.busy == "" })
