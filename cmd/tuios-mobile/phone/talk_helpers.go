@@ -125,7 +125,23 @@ func (a *App) helperRow(h helper) {
 		txt(func() string { a.clock.Get(); return Age(a.now(), h.since, h.lamp == lampWork) }, fontResult, tone.Text3).Style(s.NoShrink(true), tabular)
 	}
 	large := func() bool { return a.scale() >= hugeText }
-	row(s.Gap(10), s.MinHeight(58), s.Wrap(large), s.Justify(s.End)).Children(func() {
+	// With large text the button goes below the words, so a card shows whose
+	// button it is.
+	at := func(big float32) func() float32 {
+		return func() float32 {
+			if large() {
+				return big
+			}
+			return 0
+		}
+	}
+	card := func() s.Color {
+		if large() {
+			return tone.Well
+		}
+		return s.Transparent
+	}
+	row(s.Gap(10), s.MinHeight(58), s.Wrap(large), s.Justify(s.End), s.MarginTop(at(10)), s.PaddingX(at(14)), s.PaddingY(at(12)), s.Radius(18), s.Background(card)).Children(func() {
 		look := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(12), s.Grow(1), s.Basis(func() s.Length {
 			if large() {
 				return s.Percent(100)
