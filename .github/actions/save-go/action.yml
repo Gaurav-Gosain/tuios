@@ -78,4 +78,4 @@ runs:
       uses: actions/cache/save@v6
       with:
         path: ${{ runner.temp }}/${{ inputs.kind }}.tar.zst
-        key: ci-v1-${{ inputs.kind }}-${{ env.CI_GO_EPOCH }}
+        key: ci-v1-${{ inputs.kind }}-${{ inputs.kind == 'modules' && env.CI_GO_EPOCH || env.CI_GO_BUILD_EPOCH }}

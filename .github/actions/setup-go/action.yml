@@ -9,7 +9,7 @@ inputs:
     required: true
 outputs:
   build-hit:
-    description: The build cache matches this Go version and week.
+    description: The build cache matches this Go version and its week, or its day for e2e.
     value: ${{ steps.build.outputs.cache-hit }}
 runs:
   using: composite
@@ -36,9 +36,15 @@ runs:
         # Capture the epoch once. A job can finish in a different ISO week.
         version=$(go env GOVERSION)
         epoch=$version-$(date -u +%G-W%V)
+        # Every shard of the end-to-end suite waits for the e2e build, so its
+        # cache is of the same day. The other build caches are of the week.
+        build_epoch=$epoch
+        if [ "$kind" = e2e ]; then build_epoch=$version-$(date -u +%F); fi
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "epoch=$epoch" >> "$GITHUB_OUTPUT"
+        echo "build_epoch=$build_epoch" >> "$GITHUB_OUTPUT"
         echo "CI_GO_EPOCH=$epoch" >> "$GITHUB_ENV"
+        echo "CI_GO_BUILD_EPOCH=$build_epoch" >> "$GITHUB_ENV"
 
     - id: modules
       if: runner.os == 'Linux' && runner.arch == 'X64'
@@ -53,7 +59,7 @@ runs:
       uses: actions/cache/restore@v6
       with:
         path: ${{ runner.temp }}/${{ steps.kind.outputs.name }}.tar.zst
-        key: ci-v1-${{ steps.kind.outputs.name }}-${{ steps.kind.outputs.epoch }}
+        key: ci-v1-${{ steps.kind.outputs.name }}-${{ steps.kind.outputs.build_epoch }}
         restore-keys: ci-v1-${{ steps.kind.outputs.name }}-${{ steps.kind.outputs.version }}-
 
     - if: runner.os == 'Linux' && runner.arch == 'X64'

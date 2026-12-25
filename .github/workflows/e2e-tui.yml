@@ -373,8 +373,9 @@ jobs:
           retention-days: 3
           overwrite: true
 
+      # A run that starts no shard builds nothing, so it has nothing to save.
       - uses: ./.github/actions/save-go
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.shards.outputs.shards != '[]'
         with:
           kind: e2e
 
