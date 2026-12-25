@@ -324,6 +324,11 @@ func liveStart(t *testing.T, home bool) {
 	box := "What do you need done?"
 	if home {
 		box = "Describe the work"
+		at := l.state().Agents[0]
+		if err := l.call("set-agent-state", map[string]any{"session": at.Session, "window": at.Window, "state": "idle", "harness": "aider"}, nil); err != nil {
+			t.Fatal(err)
+		}
+		l.until("Home has an agent", func() bool { return !l.tt.HasText("No agents yet") })
 		l.app.SetHome("ask")
 		l.tt.Advance(time.Second)
 	} else {
