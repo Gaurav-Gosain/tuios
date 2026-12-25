@@ -78,6 +78,17 @@ type Encoder struct {
 	newHash []uint64
 	oldnum  []int
 	hashtab []hashEntry
+
+	penMemo [256]penEntry
+	penBuf  []byte
+	penCaps Caps
+}
+
+type penEntry struct {
+	key uint32
+	off uint32
+	n   uint16
+	ok  bool
 }
 
 // NewEncoder returns an encoder for a terminal with caps. Its first frame
@@ -123,6 +134,11 @@ func (e *Encoder) Encode(dst []byte, next *Buffer, cur Cursor) []byte {
 	e.newHash = e.newHash[:0]
 	if full {
 		e.full = false
+		if e.tab != next.Tab || e.gen != next.Tab.gen || e.penCaps != e.Caps {
+			clear(e.penMemo[:])
+			e.penBuf = e.penBuf[:0]
+			e.penCaps = e.Caps
+		}
 		e.tab, e.gen = next.Tab, next.Tab.gen
 		if e.front == nil || e.front.W != next.W || e.front.H != next.H {
 			e.front = NewBuffer(next.W, next.H, next.Tab)
@@ -287,38 +303,62 @@ func (e *Encoder) line(dst []byte, next *Buffer, y int) []byte {
 			x += r
 			continue
 		}
-		if e.Caps&CapECH != 0 && c.IsBlank() && e.canErase(c.Style) {
-			r := 1
-			for x+r <= end && nwd[x+r] == nwd[x] {
-				r++
+		if x+1 <= end && nwd[x+1] == nwd[x] {
+			if e.Caps&CapECH != 0 && c.IsBlank() && e.canErase(c.Style) {
+				r := 2
+				for x+r <= end && nwd[x+r] == nwd[x] {
+					r++
+				}
+				if r >= 8 {
+					dst = e.move(dst, x, y)
+					dst = e.setPen(dst, c.Style)
+					dst = append(dst, "\x1b["...)
+					dst = strconv.AppendInt(dst, int64(r), 10)
+					dst = append(dst, 'X')
+					x += r
+					continue
+				}
 			}
-			if r >= 8 {
-				dst = e.move(dst, x, y)
-				dst = e.setPen(dst, c.Style)
-				dst = append(dst, "\x1b["...)
-				dst = strconv.AppendInt(dst, int64(r), 10)
-				dst = append(dst, 'X')
-				x += r
-				continue
+			if e.Caps&CapREP != 0 && c.Flags == 0 && c.Width == 1 && c.Rune >= 0x20 {
+				r := 2
+				for x+r <= end && nwd[x+r] == nwd[x] {
+					r++
+				}
+				n := runeLen(c.Rune)
+				if (r-1)*n > 4+digits(r-1) {
+					dst = e.move(dst, x, y)
+					dst = e.setPen(dst, c.Style)
+					dst = appendRune(dst, rune(c.Rune))
+					dst = append(dst, "\x1b["...)
+					dst = strconv.AppendInt(dst, int64(r-1), 10)
+					dst = append(dst, 'b')
+					e.advance(r, w)
+					x += r
+					continue
+				}
 			}
 		}
-		if e.Caps&CapREP != 0 && c.Flags == 0 && c.Width == 1 && c.Rune >= 0x20 {
-			r := 1
-			for x+r <= end && nwd[x+r] == nwd[x] {
-				r++
+		if c.Flags == 0 && c.Width == 1 && c.Rune >= 0x20 && c.Rune < 0x80 {
+			dst = e.move(dst, x, y)
+			dst = e.setPen(dst, c.Style)
+			st := c.Style
+			startX := x
+			for x <= end {
+				cc := nw[x]
+				if cc.Style != st || cc.Flags != 0 || cc.Width != 1 || cc.Rune < 0x20 || cc.Rune >= 0x80 || nwd[x] == ow[x] {
+					break
+				}
+				if x > startX && x+1 <= end && nwd[x+1] == nwd[x] {
+					if (e.Caps&CapREP != 0 && x+5 <= end && nwd[x+2] == nwd[x] && nwd[x+3] == nwd[x] && nwd[x+4] == nwd[x] && nwd[x+5] == nwd[x]) ||
+						(e.Caps&CapECH != 0 && cc.IsBlank() && e.canErase(st) && x+7 <= end) {
+						break
+					}
+				}
+				dst = append(dst, byte(cc.Rune))
+				x++
 			}
-			n := runeLen(c.Rune)
-			if (r-1)*n > 4+digits(r-1) {
-				dst = e.move(dst, x, y)
-				dst = e.setPen(dst, c.Style)
-				dst = appendRune(dst, rune(c.Rune))
-				dst = append(dst, "\x1b["...)
-				dst = strconv.AppendInt(dst, int64(r-1), 10)
-				dst = append(dst, 'b')
-				e.advance(r, w)
-				x += r
-				continue
-			}
+			e.advance(x-startX, w)
+			continue
 		}
 		dst = e.move(dst, x, y)
 		dst = e.setPen(dst, c.Style)
@@ -390,6 +430,24 @@ func (e *Encoder) setPen(dst []byte, id uint16) []byte {
 	if e.penOK && e.pen == id {
 		return dst
 	}
+	if e.penCaps != e.Caps {
+		clear(e.penMemo[:])
+		e.penBuf = e.penBuf[:0]
+		e.penCaps = e.Caps
+	}
+	var key uint32
+	var slot uint32
+	canMemo := e.penOK && e.penLink == 0
+	if canMemo {
+		key = uint32(e.pen)<<16 | uint32(id)
+		slot = (key * 2654435761) >> 24
+		if m := &e.penMemo[slot]; m.ok && m.key == key {
+			dst = append(dst, e.penBuf[m.off:m.off+uint32(m.n)]...)
+			e.pen = id
+			return dst
+		}
+	}
+	before := len(dst)
 	to := e.tab.style(id)
 	styled := e.Caps&CapUnderlineStyles != 0
 	full := fullParams(e.alt[:0], to, styled)
@@ -434,6 +492,13 @@ link:
 			dst = append(dst, "\x1b\\"...)
 		}
 		e.penLink = link
+	} else if canMemo && link == 0 {
+		n := len(dst) - before
+		if len(e.penBuf)+n <= 16384 && n <= 0xffff {
+			off := uint32(len(e.penBuf))
+			e.penBuf = append(e.penBuf, dst[before:]...)
+			e.penMemo[slot] = penEntry{key: key, off: off, n: uint16(n), ok: true}
+		}
 	}
 	e.pen, e.penOK = id, true
 	return dst

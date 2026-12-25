@@ -101,12 +101,22 @@ func (g *grid) rowInto(dst []kcell.Cell, y int, tab *kcell.Table, m *RowMap) boo
 		return false
 	}
 	m.on(tab, g)
-	for x, c := range r.cells[:len(dst)] {
+	ext := min(g.ext[y], len(dst))
+	var lastSrc, lastDst uint16
+	for x, c := range r.cells[:ext] {
 		if c.plainASCII() {
 			dst[x] = kcell.Cell{Rune: c.r ^ runeBias, Width: 1}
 			continue
 		}
-		st := m.style(&g.tab, c.style)
+		var st uint16
+		if c.style != 0 {
+			if c.style == lastSrc {
+				st = lastDst
+			} else {
+				st = m.style(&g.tab, c.style)
+				lastSrc, lastDst = c.style, st
+			}
+		}
 		w := c.width()
 		switch {
 		case c.flags&cellNoText != 0:
@@ -120,6 +130,9 @@ func (g *grid) rowInto(dst []kcell.Cell, y int, tab *kcell.Table, m *RowMap) boo
 		default:
 			dst[x] = kcell.Cell{Rune: c.r ^ runeBias, Style: st, Width: uint8(max(w, 1))}
 		}
+	}
+	for x := ext; x < len(dst); x++ {
+		dst[x] = kcell.Blank
 	}
 	return true
 }

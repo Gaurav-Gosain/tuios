@@ -1,30 +1,38 @@
 package cell
 
-import "strconv"
+func appendU8(p []byte, v uint8) []byte {
+	if v >= 100 {
+		return append(p, '0'+v/100, '0'+(v/10)%10, '0'+v%10)
+	}
+	if v >= 10 {
+		return append(p, '0'+v/10, '0'+v%10)
+	}
+	return append(p, '0'+v)
+}
 
 func appendColor(p []byte, c Color, base int) []byte {
 	kind := uint32(c) & kindMask
 	v := uint32(c) &^ kindMask
 	switch {
 	case kind == kindDefault:
-		return strconv.AppendInt(p, int64(base+9), 10)
+		return appendU8(p, uint8(base+9))
 	case kind == kindANSI && base != 50:
 		if v < 8 {
-			return strconv.AppendInt(p, int64(base+int(v)), 10)
+			return appendU8(p, uint8(base+int(v)))
 		}
-		return strconv.AppendInt(p, int64(base+60+int(v)-8), 10)
+		return appendU8(p, uint8(base+60+int(v)-8))
 	case kind == kindANSI || kind == kindIndex:
-		p = strconv.AppendInt(p, int64(base+8), 10)
-		p = append(p, ";5;"...)
-		return strconv.AppendUint(p, uint64(v&0xff), 10)
+		p = appendU8(p, uint8(base+8))
+		p = append(p, ';', '5', ';')
+		return appendU8(p, uint8(v))
 	}
-	p = strconv.AppendInt(p, int64(base+8), 10)
-	p = append(p, ";2;"...)
-	p = strconv.AppendUint(p, uint64(v>>16&0xff), 10)
+	p = appendU8(p, uint8(base+8))
+	p = append(p, ';', '2', ';')
+	p = appendU8(p, uint8(v>>16))
 	p = append(p, ';')
-	p = strconv.AppendUint(p, uint64(v>>8&0xff), 10)
+	p = appendU8(p, uint8(v>>8))
 	p = append(p, ';')
-	return strconv.AppendUint(p, uint64(v&0xff), 10)
+	return appendU8(p, uint8(v))
 }
 
 var attrOn = [...]struct {
