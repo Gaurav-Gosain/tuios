@@ -110,6 +110,19 @@ const maxCUP = 16
 const maxFileCmd = 4096
 
 func (s *gfxScanner) scan(data []byte, end int64) (segs []gfxSeg, saw bool) {
+	if s.state == gfxGround && len(s.carry) == 0 && len(s.mode) == 0 && bytes.IndexByte(data, 0x1b) < 0 {
+		s.keepTail(data)
+		if len(data) == 0 {
+			return s.segs[:0], false
+		}
+		segs = append(s.segs[:0], gfxSeg{b: data, end: end})
+		s.segs = segs[:0]
+		return segs, false
+	}
+	return s.scanSlow(data, end)
+}
+
+func (s *gfxScanner) scanSlow(data []byte, end int64) (segs []gfxSeg, saw bool) {
 	buf := data
 	base := end - int64(len(data))
 	segs = s.segs[:0]

@@ -84,6 +84,13 @@ func (p *PTY) scanNestProbes(data []byte) {
 	if sessionID == "" {
 		return
 	}
+	if len(p.probeTail) == 0 && bytes.IndexByte(data, 0x1b) < 0 {
+		return
+	}
+	p.scanNestProbesSlow(data, sessionID)
+}
+
+func (p *PTY) scanNestProbesSlow(data []byte, sessionID string) {
 	if len(p.probeTail) > 0 {
 		n := copy(p.probeJoin[:], p.probeTail)
 		n += copy(p.probeJoin[n:], data[:min(len(data), nestProbeMax)])
