@@ -222,6 +222,18 @@ func TestMovesCostLittle(t *testing.T) {
 	r.FingerMove(ui.Point{X: 200, Y: 300})
 	r.FingerUp(ui.Point{X: 200, Y: 300})
 	r.settle()
+	row := mid(r.starts("dark-mode, ").Bounds)
+	r.drag(ui.Point{X: 330, Y: row.Y}, ui.Point{X: 290, Y: row.Y}, 4)
+	r.Advance(3 * frame)
+	spent("finger on a row", func() {
+		for i := range 10 {
+			r.FingerMove(ui.Point{X: 290 - float32(i)*8, Y: row.Y})
+			r.Advance(frame)
+		}
+	})
+	r.FingerMove(ui.Point{X: 330, Y: row.Y})
+	r.FingerUp(ui.Point{X: 330, Y: row.Y})
+	r.settle()
 	if err := r.Click("New"); err != nil {
 		t.Fatal(err)
 	}
@@ -274,5 +286,88 @@ func TestARowBecomesTheHead(t *testing.T) {
 	r.settle()
 	if b := r.starts("docs-sync, ").Bounds; b != row {
 		t.Errorf("the row came back at %v, not %v", b, row)
+	}
+}
+
+// TestADialogCanBePulledAway: on a tablet a sheet stands in the middle, and
+// goes down with the finger all the same. A short pull springs back.
+func TestADialogCanBePulledAway(t *testing.T) {
+	for _, from := range []string{"New agent", "Work on a copy"} {
+		r := open(t, aTablet)
+		r.tap("New")
+		x, ok := r.Find(from)
+		if !ok {
+			t.Fatalf("no %s: %q", from, r.Texts())
+		}
+		p := mid(x)
+		r.drag(p, ui.Point{X: p.X, Y: p.Y + 40}, 6)
+		if now, _ := r.Find(from); now.Y < x.Y+25 {
+			t.Errorf("%s: 40 of the finger moved the dialog %v", from, now.Y-x.Y)
+		}
+		r.Advance(200 * time.Millisecond)
+		r.FingerUp(ui.Point{X: p.X, Y: p.Y + 40})
+		r.settle()
+		if now, ok := r.Find(from); !ok || now != x {
+			t.Fatalf("%s: a short pull left the dialog at %v, not %v", from, now, x)
+		}
+		r.drag(p, ui.Point{X: p.X, Y: p.Y + 260}, 8)
+		r.FingerUp(ui.Point{X: p.X, Y: p.Y + 260})
+		r.settle()
+		if r.named(newField) {
+			t.Errorf("%s: the dialog stays after a long pull", from)
+		}
+	}
+}
+
+// TestATabChangeIsNeverEmpty: the page before stays until the next one is over
+// it, so no picture of the change shows bare ground, and each tab keeps its
+// icon.
+func TestATabChangeIsNeverEmpty(t *testing.T) {
+	for _, d := range devices {
+		r := open(t, d)
+		ink := func(b ui.Rect) int {
+			img := r.Image()
+			k := float32(img.Rect.Dx()) / d.w
+			ground, n := img.RGBAAt(int((b.X+1)*k), int((b.Y+1)*k)), 0
+			for y := b.Y; y < b.Y+b.H; y++ {
+				for x := b.X; x < b.X+b.W; x++ {
+					if c := img.RGBAAt(int(x*k), int(y*k)); max(c.R, ground.R)-min(c.R, ground.R) > 24 || max(c.B, ground.B)-min(c.B, ground.B) > 24 {
+						n++
+					}
+				}
+			}
+			return n
+		}
+		page := ui.Rect{X: 10, Y: 66, W: 380, H: 660}
+		if d == aTablet {
+			page = ui.Rect{X: 100, Y: 40, W: 1200, H: 900}
+		}
+		for _, name := range []string{"Projects", "More", "Terminal", "Home"} {
+			was := ink(page)
+			if was < 5000 {
+				t.Fatalf("%s: the page before %s shows nothing", d.name, name)
+			}
+			tab, _ := r.AccessByRole(ui.RoleTab, name)
+			b := tab.Bounds
+			if b.W == 0 {
+				continue
+			}
+			icon := ui.Rect{X: b.X + b.W/2 - 13, Y: b.Y + 6, W: 26, H: b.H/2 - 4}
+			r.FingerDown(mid(b))
+			r.FingerUp(mid(b))
+			var inks, icons []int
+			for range 10 {
+				r.Advance(frame)
+				inks, icons = append(inks, ink(page)), append(icons, ink(icon))
+			}
+			r.settle()
+			least := min(was, ink(page)) / 4
+			for i := range inks {
+				if inks[i] < least || icons[i] < 10 {
+					t.Errorf("%s, %s: picture %d is empty: %v of %d, icon %v", d.name, name, i, inks, least, icons)
+					break
+				}
+			}
+		}
 	}
 }

@@ -142,6 +142,16 @@ func films() []film {
 		{name: "show-all", prep: func(a *phone.App, b *phonetest.Backend) { long(b); a.SetTab(phone.TabProjects) }, ready: func(tt *ui.Tester) {
 			tt.Scroll(ui.Point{X: 200, Y: 500}, 0, 300)
 		}, play: after(finger("Show all"), times...)},
+		{name: "pull", ready: click("New"), play: func(tt *ui.Tester, _ *phonetest.Backend, _ *phone.App, shoot func()) {
+			p, _ := tt.Find("Work on a copy")
+			from := ui.Point{X: p.X + 40, Y: p.Y + 10}
+			to := ui.Point{X: from.X, Y: from.Y + 300}
+			shoot()
+			tt.FingerDown(from)
+			follow(tt, from, to, 12, 6, shoot)
+			tt.FingerUp(to)
+			run(tt, shoot, 16, 48, 96, 160)
+		}},
 		{name: "swipe", prep: quiet, play: func(tt *ui.Tester, _ *phonetest.Backend, _ *phone.App, shoot func()) {
 			p := named(tt, "billing-split")
 			from, to := ui.Point{X: 350, Y: p.Y}, ui.Point{X: 200, Y: p.Y}
@@ -165,7 +175,7 @@ func films() []film {
 			a.Toast("Allowed once for auth-refresh")
 			run(tt, shoot, times...)
 		}},
-		{name: "tab", play: after(finger("More"), times...)},
+		{name: "tab", play: after(finger("Projects"), times...)},
 		{name: "rows", prep: quiet, play: func(tt *ui.Tester, b *phonetest.Backend, a *phone.App, shoot func()) {
 			shoot()
 			m := &b.Machines[0].State

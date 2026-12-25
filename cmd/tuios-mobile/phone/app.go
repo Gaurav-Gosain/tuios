@@ -122,6 +122,7 @@ type App struct {
 	ver         *ui.Signal[uint64]
 	clock       *ui.Signal[int64]
 	tab         *ui.Signal[Tab]
+	leaving     *ui.Signal[Tab]
 	visited     [tabCount]*ui.Signal[bool]
 	routers     [tabCount]*ui.Router
 	places      []Route
@@ -193,7 +194,7 @@ type App struct {
 func New(b Backend, h Hooks, set Settings) *App {
 	_ = RegisterFonts()
 	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), snap: b.Snapshot(), lit: map[string]int{}, term: newTerminals(),
-		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), newOpen: ui.NewSignal(false), homeOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{}), raised: ui.NewSignal[*lift](nil), swiped: ui.NewSignal(""), flight: ui.NewSignal(head{}), behind: ui.NewSignal(float32(0))}
+		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), leaving: ui.NewSignal(noTab), newOpen: ui.NewSignal(false), homeOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{}), raised: ui.NewSignal[*lift](nil), swiped: ui.NewSignal(""), flight: ui.NewSignal(head{}), behind: ui.NewSignal(float32(0))}
 	a.set.Store(&set)
 	a.pair.typed, a.pair.name = ui.NewSignal(""), ui.NewSignal("")
 	a.add.addr, a.add.user = ui.NewSignal(""), ui.NewSignal("")

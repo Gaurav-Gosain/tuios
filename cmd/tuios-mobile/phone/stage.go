@@ -124,7 +124,7 @@ func (a *App) session(r Route, t Tab, root bool) {
 		}
 		a.choose(st, r.Window)
 	}
-	ui.Show(func() bool { return a.tab.Get() == t }, func() {
+	ui.Show(func() bool { return a.draws(t) }, func() {
 		if st.over && !root {
 			ui.AfterFrame(func() { a.stageEnded(st) })
 		}

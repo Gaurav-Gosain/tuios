@@ -47,19 +47,7 @@ func (a *App) shell() {
 		page.Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Stretch), s.Background(tone.Ground)).Children(func() {
 				ui.Show(a.wide, a.rail)
-				for t := range tabCount {
-					away := func() bool { return a.tab.Get() != t }
-					light := ui.NewAnimated(1, quick)
-					ui.Watch(away, func(gone, was bool) {
-						if was && !gone {
-							light.Jump(0.3)
-							light.Set(1)
-						}
-					})
-					column(s.Grow(1), s.Basis(0), s.MinWidth(0), ui.LiveOpacity(light)).Hidden(away).IgnoreInput(away).AccessHidden(away).Children(func() {
-						ui.Show(a.visited[t], func() { a.region(t) })
-					})
-				}
+				ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(a.pages)
 			})
 			ui.Show(a.showsTabs, a.tabBar)
 		})
@@ -84,6 +72,49 @@ func (a *App) shell() {
 	a.notices()
 	a.watchKeyboard()
 }
+
+// pages are the four main screens, one over the other. The one that goes stays
+// whole until the next one is over it, so a change never shows bare ground.
+func (a *App) pages() {
+	var light [tabCount]*ui.Animated
+	for t := range light {
+		light[t] = ui.NewAnimated(1, quick)
+	}
+	turn := 0
+	ui.Watch(a.tab.Get, func(now, was Tab) {
+		if now == was {
+			return
+		}
+		a.leaving.Set(was)
+		for t := range light {
+			light[t].Jump(1)
+		}
+		if now > was {
+			light[now].Jump(0)
+			light[now].Set(1)
+		} else {
+			light[was].Set(0)
+		}
+		turn++
+		mine := turn
+		a.after(quick.Duration, func() {
+			if mine == turn {
+				a.leaving.Set(noTab)
+			}
+		})
+	})
+	for t := range tabCount {
+		away := func() bool { return a.tab.Get() != t }
+		column(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(tone.Ground), ui.LiveOpacity(light[t])).
+			Hidden(func() bool { return !a.draws(t) }).IgnoreInput(away).AccessHidden(away).Children(func() {
+			ui.Show(a.visited[t], func() { a.region(t) })
+		})
+	}
+}
+
+// draws reports whether a main screen is on the screen: the one in use, and for
+// a moment the one before it.
+func (a *App) draws(t Tab) bool { return a.tab.Get() == t || a.leaving.Get() == t }
 
 func (a *App) showsTabs() bool {
 	r, over := a.top()

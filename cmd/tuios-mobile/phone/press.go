@@ -146,6 +146,7 @@ func (a *App) actRow(x act, first bool, away func()) {
 
 const (
 	swipeTile = 84
+	swipeFade = 36
 	// swipeAll is the part of a row after which a swipe does the first act.
 	swipeAll = 0.55
 )
@@ -191,13 +192,16 @@ func (a *App) swipes(key string, first, second act, row func()) ui.Element {
 	}
 	box.Children(func() {
 		ui.Show(off, func() {
-			ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Right(0), s.Align(s.Stretch), s.Overflow(s.Clip), s.Radius(16),
-				s.Width(func() s.Length { return s.Px(max(0, -shown.Get().X)) })).Children(func() {
-				ui.Show(func() bool { return !armed.Get() }, func() { swipeFace(second, tone.Fill2, tone.Text, do(second)) })
-				bg, fg := tone.PrimBg, tone.PrimFg
-				if first.danger {
-					bg = tone.Err
-				}
+			bg, fg := tone.PrimBg, tone.PrimFg
+			if first.danger {
+				bg = tone.Err
+			}
+			ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(s.Percent(100)), s.Width(s.Fill), s.Align(s.Stretch), s.Overflow(s.Clip), s.Radius(16),
+				ui.LivePose(func() s.Transform { return s.Transform{X: shown.Get().X} })).Children(func() {
+				under := s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Background(bg))
+				ui.Box().Style(under, s.Left(swipeTile), s.Right(0))
+				ui.Box().Style(under, s.Left(0), s.Width(swipeTile), lit(armed.Get))
+				swipeFace(second, tone.Fill2, tone.Text, do(second)).Style(lit(func() bool { return !armed.Get() }))
 				swipeFace(first, bg, fg, do(first))
 			})
 		})
@@ -221,12 +225,26 @@ func (a *App) swipes(key string, first, second act, row func()) ui.Element {
 				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).AccessHidden(true).OnClick(close)
 			})
 		})
+		ui.Show(off, func() {
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(swipeFade),
+				ui.GradientFill(ui.LinearGradient{From: tone.Ground, To: tone.Ground.Alpha(0), Angle: 90, Start: 0.35, End: 1}),
+				ui.LiveOpacity(func() float32 { return min(1, -shown.Get().X/swipeFade) }))
+		})
 	})
 	return box
 }
 
-func swipeFace(x act, bg, fg s.Color, do func()) {
-	ui.ButtonBase().Style(s.Direction(s.Vertical), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Center), s.Justify(s.Center), s.Background(bg), s.Overflow(s.Clip),
+func lit(on func() bool) s.Attr {
+	return ui.LiveOpacity(func() float32 {
+		if on() {
+			return 1
+		}
+		return 0
+	})
+}
+
+func swipeFace(x act, bg, fg s.Color, do func()) ui.Element {
+	return ui.ButtonBase().Style(s.Direction(s.Vertical), s.Width(swipeTile), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Background(bg), s.Overflow(s.Clip),
 		s.Pressed(s.Opacity(pressLight))).Label(x.name).OnClick(do).Children(func() {
 		column(s.Width(swipeTile), s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
 			Icon(x.icon, 20, fg)

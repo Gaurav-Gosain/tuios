@@ -14,6 +14,9 @@ const (
 	// tightRoom is the room over the keyboard under which a sheet or a dialog
 	// leaves out what is not the text box and its button.
 	tightRoom = 260
+	// pullAway is the part of its height after which a dialog that is pulled
+	// down goes.
+	pullAway = 0.3
 )
 
 // sheet shows content over the screen while open is true: a panel from the
@@ -99,6 +102,28 @@ func (a *App) sheetFrame(open *ui.Signal[bool], label string, tall float32, full
 			}
 			return 12
 		}), s.PaddingBottom(0), s.Gap(0), s.BorderWidth(0), s.Radius(28), s.Background(tone.Sheet), overKeyboard(0.86), a.comesFrom(ui.Untrack(size.Get))).Children(func() { body(s.Shrink(1), height) })
+		pullsAway(panel, func() { open.Set(false) })
+	})
+}
+
+// pullsAway lets a finger pull a dialog down and throw it away, as a sheet of a
+// phone. One that is let go near its place springs back.
+func pullsAway(panel ui.Element, close func()) {
+	size, tall, gone := ui.Current().Size(), panel.Size(), false
+	panel.Draggable(nil, ui.DraggableOptions{
+		Axis: s.Vertical, Bounds: &ui.Rect{H: 4000}, Animation: sheetSpring,
+		Snap: func(p ui.Point) ui.Point {
+			most := size.Peek().Height
+			if gone = p.Y > min(most, tall.Peek().Height)*pullAway; gone {
+				return ui.Point{Y: min(p.Y, most)}
+			}
+			return ui.Point{}
+		},
+		OnDragEnd: func(ui.Point) {
+			if gone {
+				close()
+			}
+		},
 	})
 }
 

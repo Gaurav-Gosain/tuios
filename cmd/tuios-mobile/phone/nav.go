@@ -17,6 +17,7 @@ const (
 	TabTerminal
 	TabMore
 	tabCount
+	noTab Tab = -1
 )
 
 var tabs = [tabCount]struct{ icon, label string }{
