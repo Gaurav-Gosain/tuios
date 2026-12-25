@@ -2,7 +2,6 @@ package app
 
 import (
 	"image/color"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -259,160 +259,461 @@ func boolItem(label, desc string, get func() bool, set func(m *OS, v bool)) sett
 	}
 }
 
+var (
+	settingsAppearancePaths = []string{
+		"agents.enabled",
+		"@theme",
+		"@themeEdit",
+		"appearance.theme_light",
+		"@glyph",
+		"@shareLook",
+		"appearance.border_style",
+		"appearance.frame_panels",
+		"appearance.pane_overlays",
+		"appearance.overlay_border_color",
+		"appearance.window_title_position",
+		"appearance.window_title_style",
+		"appearance.window_title_align",
+		"appearance.window_title_format",
+		"appearance.host_title",
+		"@sharedBorders",
+		"appearance.hide_window_buttons",
+		"appearance.window_button_style",
+		"appearance.window_button_position",
+		"appearance.hide_scrollbar",
+		"appearance.scrollbar.style",
+		"appearance.scrollbar.tint",
+		"appearance.scrollbar.thumb",
+		"appearance.scrollbar.track",
+		"appearance.time_marks",
+		"appearance.border_focused_color",
+		"appearance.border_focused_color_window",
+		"appearance.border_focused_color_terminal",
+		"appearance.border_unfocused_color",
+		"appearance.border_focused_gradient",
+		"appearance.border_gradient_angle",
+		"appearance.chrome.accent",
+		"appearance.chrome.accent_bright",
+		"appearance.chrome.success",
+		"appearance.chrome.warning",
+		"appearance.chrome.error",
+		"appearance.chrome.info",
+		"appearance.chrome.surface",
+		"appearance.chrome.canvas",
+		"appearance.chrome.panel",
+		"appearance.chrome.card",
+		"@paneGap",
+		"appearance.tiling_scheme",
+		"appearance.drop_preview",
+		"appearance.drop_preview_delay",
+		"@masterRatio",
+		"appearance.master_position",
+		"appearance.master_count",
+		"appearance.master_grid",
+		"@scrollColumnWidth",
+		"appearance.scroll_column_max",
+		"appearance.dim_unfocused",
+		"appearance.multi_copy_dim",
+		"appearance.copy_search_max_matches",
+		"appearance.dim_foreground",
+		"appearance.dim_multifocus",
+		"appearance.modal_dim",
+		"appearance.popup_dim",
+		"appearance.panel_padding",
+		"appearance.zen_mode",
+		"appearance.zen_reveal_ms",
+		"appearance.links",
+		"appearance.link_click",
+		"appearance.link_hover",
+		"appearance.link_label",
+		"appearance.link_opener",
+		"appearance.link_forward",
+		"appearance.link_forward_ask",
+		"appearance.port_detect",
+		"appearance.session_colors",
+		"appearance.session_border",
+		"appearance.session_agent_title",
+	}
+	settingsBackgroundPaths = []string{
+		"appearance.background",
+		"appearance.pane_background",
+		"appearance.desktop_background",
+		"appearance.window_chrome_background",
+		"appearance.dock_background",
+		"appearance.sidebar.background",
+	}
+	settingsSidebarPaths = []string{
+		"appearance.sidebar.enabled",
+		"appearance.sidebar.per_session",
+		"appearance.sidebar.position",
+		"appearance.sidebar.width",
+		"@sectionLayout",
+		"appearance.sidebar.header_case",
+		"appearance.sidebar.row_style",
+		"appearance.sidebar.header_style",
+		"appearance.sidebar.cursor_background",
+		"appearance.sidebar.density",
+		"appearance.sidebar.show_glyphs",
+		"appearance.sidebar.show_counts",
+		"appearance.sidebar.files_button",
+		"appearance.sidebar.show_numbers",
+		"appearance.sidebar.file_icons",
+		"appearance.sidebar.file_icon_colors",
+		"appearance.sidebar.files_git_status",
+		"appearance.sidebar.folder_click",
+		"appearance.sidebar.file_drag",
+		"appearance.sidebar.files_style",
+		"appearance.sidebar.editor",
+		"appearance.sidebar.file_actions",
+		"appearance.sidebar.file_delete",
+		"files.open_copy_ask_mb",
+		"files.open_copy_max_mb",
+		"files.open_copy_keep_days",
+		"files.remote.enabled",
+		"files.remote.preview",
+		"files.remote.menu",
+		"files.remote.open_system",
+		"files.remote.read_only",
+		"files.remote.copy_here",
+		"files.remote.preview_ask_mb",
+		"files.remote.cache_mb",
+		"files.drop_keep_hours",
+		"files.drop_keep_mb",
+		"appearance.sidebar.group_main",
+		"appearance.sidebar.marquee",
+		"appearance.sidebar.marquee_pause_ms",
+		"appearance.sidebar.marquee_step_ms",
+		"appearance.sidebar.peek",
+		"appearance.sidebar.tooltips",
+		"appearance.sidebar.git_refresh_ms",
+		"appearance.git_dirty",
+		"appearance.global_session",
+	}
+	settingsAgentSidebarPaths = []string{
+		"appearance.sidebar.agent_rest_fold",
+		"appearance.sidebar.done_hold",
+		"appearance.sidebar.subagent_rows",
+		"appearance.sidebar.subagent_collapse",
+		"appearance.sidebar.subagent_fields",
+		"appearance.sidebar.subagent_max_rows",
+		"appearance.sidebar.subagent_hide_finished",
+	}
+	settingsSelectionPaths = []string{
+		"appearance.selection.bg",
+		"appearance.selection.fg",
+		"appearance.selection.bold",
+		"appearance.selection.search_bg",
+		"appearance.selection.search_fg",
+		"appearance.selection.match_bg",
+		"appearance.selection.match_fg",
+		"appearance.selection.cursor_bg",
+		"appearance.selection.cursor_fg",
+		"appearance.selection.flash",
+		"appearance.selection.flash_ms",
+		"appearance.selection.flash_style",
+		"appearance.selection.flash_color",
+		"appearance.selection.multi_format",
+		"appearance.selection.copy_entry",
+		"appearance.selection.osc52_write",
+		"paste_buffers.limit",
+		"paste_buffers.max_kb",
+		"hints.builtins",
+		"hints.alphabet",
+		"hints.open",
+		"hints.dim",
+		"hints.all_panes",
+		"panes.label_keys",
+		"panes.navigator_layout",
+		"panes.navigator_search",
+		"panes.drag_and_drop",
+		"panes.drag_and_drop_desktop",
+		"path_picker.show_hidden",
+	}
+	settingsDockPaths = []string{
+		"appearance.dockbar_position",
+		"@dockComponents",
+		"appearance.show_clock",
+		"appearance.clock_format",
+		"dock.clock.format",
+		"appearance.show_cpu",
+		"appearance.show_ram",
+		"dock.meter_interval_ms",
+		"appearance.dock_workspace_tabs",
+		"appearance.dock_workspace_tab_format",
+		"appearance.dock_workspace_tooltip",
+		"appearance.tooltip_delay_ms",
+		"appearance.dock_workspace_label_max",
+		"appearance.dock_pill_caps",
+		"appearance.dock_prefix_indicator",
+		"appearance.dock_mode_icon_window",
+		"appearance.dock_mode_icon_terminal",
+		"appearance.dock_mode_icon_tiling",
+		"appearance.dock_mode_pill",
+		"appearance.window_mode_indicator",
+		"appearance.dock_mode_split_letter",
+		"appearance.dock_compact",
+	}
+	settingsBehaviorPaths = []string{
+		"@profile",
+		"@calm",
+		"appearance.motion",
+		"appearance.animation_speed",
+		"appearance.theme_transition",
+		"appearance.theme_transition_duration",
+		"appearance.confirm_close",
+		"appearance.confirm_quit",
+		"appearance.whichkey_enabled",
+		"appearance.whichkey_position",
+		"appearance.whichkey_delay_ms",
+		"appearance.wrap_lists",
+		"appearance.focus_follows_mouse",
+		"appearance.focus_follows_mouse_pause",
+		"appearance.paste_preview",
+		"appearance.paste_preview_ms",
+		"keybindings.window_mode",
+		"appearance.click_to_type",
+		"appearance.auto_enter_terminal_on_focus",
+		"appearance.nvim_navigation",
+		"appearance.focus_wrap",
+		"appearance.alt_drag",
+		"appearance.right_click_opens_menu",
+		"mouse.double_click_ms",
+		"mouse.drag_threshold",
+		"appearance.new_window_inherit_cwd",
+		"appearance.new_window_follow_ssh",
+		"appearance.niri_reverse_scroll",
+		"appearance.niri_scroll_cells",
+		"appearance.niri_scroll_snap",
+		"appearance.niri_click_reveals",
+		"appearance.niri_hover_reveals",
+		"appearance.prefix_repeat_time",
+		"appearance.chord_timeout_ms",
+		"@maxFPS",
+		"appearance.cell_frames",
+		"appearance.idle_fps",
+		"appearance.preferred_shell",
+		"shell.integration",
+		"shell.login",
+		"agents.fold_working",
+		"agents.answer_advance",
+		"agents.view_list",
+		"agents.mermaid",
+		"agents.askpass",
+		"agents.name_hint",
+		"agents.reply_markers",
+		"agents.acp_version",
+		"agents.list_width",
+		"agents.card_preview",
+		"agents.card_preview_width",
+		"agents.reply_rows",
+		"agents.ask_wait_seconds",
+		"agents.undo_window_seconds",
+		"agents.max_depth",
+		"review.focus",
+		"review.scope",
+		"pip.width",
+		"pip.height",
+		"pip.corner",
+	}
+	settingsAlertPaths = []string{
+		"notifications.duration",
+		"notifications.warning_duration",
+		"notifications.error_duration",
+		"notifications.error_sticky",
+		"notifications.rate_limit_ms",
+		"notifications.bell_rate_limit_ms",
+		"notifications.bell",
+		"notifications.style",
+		"notifications.level",
+		"notifications.log_hidden",
+		"notifications.machine_offer",
+	}
+	settingsMotionNames = []string{
+		"workspace", "workspace_ms", "layout", "layout_ms", "zoom", "zoom_ms", "overlays", "overlays_ms",
+		"sidebar", "scroll", "scroll_ms", "copy", "confetti",
+	}
+	settingsStartupPaths = []string{
+		"startup.open_default_window",
+		"startup.tiled",
+		"startup.layout",
+		"startup.start_in_terminal_mode",
+		"startup.release_notes",
+		"startup.daemon",
+		"startup.session",
+		"startup.window",
+	}
+	settingsAdvancedPaths = []string{
+		"appearance.scrollback_lines",
+		"appearance.scrollback_keep_on_clear",
+		"appearance.scroll_lines",
+		"appearance.copy_on_select",
+		"appearance.word_characters",
+		"appearance.zoom_size",
+		"appearance.zoom_peek_columns",
+		"appearance.zoom_borderless",
+		"appearance.zoom_follows_focus",
+		"appearance.window_button_zoom",
+		"appearance.zoom_max_width",
+		"appearance.kitty_placeholders",
+		"appearance.image_symbols",
+		"@showKeys",
+		"debug.show_key_count",
+	}
+	settingsSpotlightPaths = []string{
+		"@spotlight",
+		"spotlight.follow",
+		"spotlight.radius",
+		"spotlight.dim",
+		"spotlight.edge",
+		"spotlight.shake",
+	}
+	settingsDaemonPaths = []string{
+		"daemon.log_level",
+		"daemon.window_size",
+		"daemon.keep_awake",
+		"awake.animation",
+		"daemon.client_follows_upgrade",
+		"daemon.persist_scrollback",
+		"daemon.persist_scrollback_lines",
+		"daemon.persist_scrollback_kb",
+		"daemon.pane_log_dir",
+		"daemon.pane_log_max_mb",
+		"daemon.pane_log_keep",
+		"daemon.cleanup_seconds",
+		"daemon.pr_poll_seconds",
+		"daemon.transfer_keep_seconds",
+		"daemon.save_seconds",
+		"daemon.exec_timeout_seconds",
+		"daemon.reconnect_seconds",
+		"daemon.host_heartbeat_seconds",
+		"daemon.host_heartbeat_timeout_seconds",
+		"daemon.host_call_timeout_seconds",
+		"daemon.trp_max_sessions",
+		"daemon.trp_max_verbs",
+		"daemon.trp_max_daemon_conns",
+		"daemon.trp_max_attaches",
+		"daemon.trp_attach_memory_mb",
+		"daemon.trp_hold_minutes",
+		"rex.list",
+		"rex.bridge",
+		"rex.server",
+		"scratch.width",
+		"scratch.height",
+		"launcher.gui_command",
+		"launcher.keep_open",
+		"workspaces.return_when_empty",
+		"workspaces.new_window_when_empty",
+		"worktree.path",
+		"worktree.setup",
+		"worktree.setup_async",
+	}
+	settingsDaemonAgentPaths = []string{
+		"daemon.agent_autodetect",
+		"daemon.agent_detect_seconds",
+		"daemon.agent_stall_seconds",
+		"daemon.subagent_fade_seconds",
+		"daemon.dispatch_ready_seconds",
+		"daemon.resume_agents",
+		"daemon.resume_programs",
+		"tasks.auto_stage",
+		"tasks.machine_cap",
+		"tasks.attachment_max_mib",
+		"tasks.attachments_per_card",
+		"tasks.attachment_session_mib",
+	}
+	settingsTapePaths = []string{
+		"tape.autorun",
+		"tape.auto_review",
+		"tape.show_status",
+		"tape.banner_ms",
+		"tape.done_linger_ms",
+	}
+	settingsScreenshotPaths = []string{
+		"screenshot.format",
+		"screenshot.frame",
+		"screenshot.background",
+		"screenshot.controls",
+		"screenshot.title_format",
+		"screenshot.padding",
+		"screenshot.radius",
+		"screenshot.shadow",
+		"screenshot.scale",
+		"screenshot.font_family",
+		"screenshot.cursor",
+		"screenshot.copy",
+		"screenshot.preview",
+	}
+	settingsRecordingPaths = []string{
+		"recording.fps",
+		"recording.directory",
+		"recording.frames",
+		"recording.badge",
+	}
+	settingsSaverPaths = []string{
+		"screensaver.enabled",
+		"screensaver.idle_minutes",
+		"@screensaverEffect",
+		"screensaver.while_busy",
+	}
+)
+
+func (m *OS) settingRowsFromPaths(paths []string) []settingsRow {
+	rows := make([]settingsRow, len(paths))
+	for i, p := range paths {
+		switch p {
+		case "@theme":
+			rows[i] = custom("appearance.theme", m.themeItem())
+		case "@themeEdit":
+			rows[i] = custom("", m.themeEditItem())
+		case "@glyph":
+			rows[i] = custom("appearance.glyphs", m.glyphItem())
+		case "@shareLook":
+			rows[i] = custom("", m.shareLookItem())
+		case "@sharedBorders":
+			rows[i] = custom("appearance.shared_borders", m.sharedBordersItem())
+		case "@paneGap":
+			rows[i] = custom("appearance.gap", m.paneGapItem())
+		case "@masterRatio":
+			rows[i] = custom("appearance.master_ratio", m.masterRatioItem())
+		case "@scrollColumnWidth":
+			rows[i] = custom("appearance.scroll_column_width", m.scrollColumnWidthItem())
+		case "@sectionLayout":
+			rows[i] = custom("appearance.sidebar.sections", m.sectionLayoutItem())
+		case "@dockComponents":
+			rows[i] = custom("", m.dockComponentsItem())
+		case "@profile":
+			rows[i] = custom("", m.profileItem())
+		case "@calm":
+			rows[i] = custom("appearance.calm", m.calmItem())
+		case "@maxFPS":
+			rows[i] = custom("appearance.max_fps", m.maxFPSItem())
+		case "@showKeys":
+			rows[i] = custom("debug.show_key_events", m.showKeysItem())
+		case "@spotlight":
+			rows[i] = custom("spotlight.enabled", m.spotlightItem())
+		case "@screensaverEffect":
+			rows[i] = custom("screensaver.effect", m.screensaverEffectItem())
+		default:
+			rows[i] = opt(p)
+		}
+	}
+	return rows
+}
+
+func (m *OS) settingsCat(name string, paths []string) settingsCategory {
+	return settingsCategory{Name: name, Items: m.resolveRows(m.settingRowsFromPaths(paths))}
+}
+
 func (m *OS) settingsCategories() []settingsCategory {
-	appearance := settingsCategory{
-		Name: "Appearance",
-		Items: m.resolveRows([]settingsRow{
-			opt("agents.enabled"),
-			custom("appearance.theme", m.themeItem()),
-			custom("", m.themeEditItem()),
-			opt("appearance.theme_light"),
-			custom("appearance.glyphs", m.glyphItem()),
-			custom("", m.shareLookItem()),
-			opt("appearance.border_style"),
-			opt("appearance.frame_panels"),
-			opt("appearance.pane_overlays"),
-			opt("appearance.overlay_border_color"),
-			opt("appearance.window_title_position"),
-			opt("appearance.window_title_style"),
-			opt("appearance.window_title_align"),
-			opt("appearance.window_title_format"),
-			opt("appearance.host_title"),
-			custom("appearance.shared_borders", m.sharedBordersItem()),
-			opt("appearance.hide_window_buttons"),
-			opt("appearance.window_button_style"),
-			opt("appearance.window_button_position"),
-			opt("appearance.hide_scrollbar"),
-			opt("appearance.scrollbar.style"),
-			opt("appearance.scrollbar.tint"),
-			opt("appearance.scrollbar.thumb"),
-			opt("appearance.scrollbar.track"),
-			opt("appearance.time_marks"),
-			opt("appearance.border_focused_color"),
-			opt("appearance.border_focused_color_window"),
-			opt("appearance.border_focused_color_terminal"),
-			opt("appearance.border_unfocused_color"),
-			opt("appearance.border_focused_gradient"),
-			opt("appearance.border_gradient_angle"),
-			opt("appearance.chrome.accent"),
-			opt("appearance.chrome.accent_bright"),
-			opt("appearance.chrome.success"),
-			opt("appearance.chrome.warning"),
-			opt("appearance.chrome.error"),
-			opt("appearance.chrome.info"),
-			opt("appearance.chrome.surface"),
-			opt("appearance.chrome.canvas"),
-			opt("appearance.chrome.panel"),
-			opt("appearance.chrome.card"),
-			custom("appearance.gap", m.paneGapItem()),
-			opt("appearance.tiling_scheme"),
-			opt("appearance.drop_preview"),
-			opt("appearance.drop_preview_delay"),
-			custom("appearance.master_ratio", m.masterRatioItem()),
-			opt("appearance.master_position"),
-			opt("appearance.master_count"),
-			opt("appearance.master_grid"),
-			custom("appearance.scroll_column_width", m.scrollColumnWidthItem()),
-			opt("appearance.scroll_column_max"),
-			opt("appearance.dim_unfocused"),
-			opt("appearance.multi_copy_dim"),
-			opt("appearance.copy_search_max_matches"),
-			opt("appearance.dim_foreground"),
-			opt("appearance.dim_multifocus"),
-			opt("appearance.modal_dim"),
-			opt("appearance.popup_dim"),
-			opt("appearance.panel_padding"),
-			opt("appearance.zen_mode"),
-			opt("appearance.zen_reveal_ms"),
-			opt("appearance.links"),
-			opt("appearance.link_click"),
-			opt("appearance.link_hover"),
-			opt("appearance.link_label"),
-			opt("appearance.link_opener"),
-			opt("appearance.link_forward"),
-			opt("appearance.link_forward_ask"),
-			opt("appearance.port_detect"),
-			opt("appearance.session_colors"),
-			opt("appearance.session_border"),
-			opt("appearance.session_agent_title"),
-		}),
-	}
-
-	backgrounds := settingsCategory{
-		Name: "Backgrounds",
-		Items: m.resolveRows([]settingsRow{
-			opt("appearance.background"),
-			opt("appearance.pane_background"),
-			opt("appearance.desktop_background"),
-			opt("appearance.window_chrome_background"),
-			opt("appearance.dock_background"),
-			opt("appearance.sidebar.background"),
-		}),
-	}
-
-	sidebar := settingsCategory{
-		Name: "Sidebar",
-		Items: m.resolveRows([]settingsRow{
-			opt("appearance.sidebar.enabled"),
-			opt("appearance.sidebar.per_session"),
-			opt("appearance.sidebar.position"),
-			opt("appearance.sidebar.width"),
-			custom("appearance.sidebar.sections", m.sectionLayoutItem()),
-			opt("appearance.sidebar.header_case"),
-			opt("appearance.sidebar.row_style"),
-			opt("appearance.sidebar.header_style"),
-			opt("appearance.sidebar.cursor_background"),
-			opt("appearance.sidebar.density"),
-			opt("appearance.sidebar.show_glyphs"),
-			opt("appearance.sidebar.show_counts"),
-			opt("appearance.sidebar.files_button"),
-			opt("appearance.sidebar.show_numbers"),
-			opt("appearance.sidebar.file_icons"),
-			opt("appearance.sidebar.file_icon_colors"),
-			opt("appearance.sidebar.files_git_status"),
-			opt("appearance.sidebar.folder_click"),
-			opt("appearance.sidebar.file_drag"),
-			opt("appearance.sidebar.files_style"),
-			opt("appearance.sidebar.editor"),
-			opt("appearance.sidebar.file_actions"),
-			opt("appearance.sidebar.file_delete"),
-			opt("files.open_copy_ask_mb"),
-			opt("files.open_copy_max_mb"),
-			opt("files.open_copy_keep_days"),
-			opt("files.remote.enabled"),
-			opt("files.remote.preview"),
-			opt("files.remote.menu"),
-			opt("files.remote.open_system"),
-			opt("files.remote.read_only"),
-			opt("files.remote.copy_here"),
-			opt("files.remote.preview_ask_mb"),
-			opt("files.remote.cache_mb"),
-			opt("files.drop_keep_hours"),
-			opt("files.drop_keep_mb"),
-			opt("appearance.sidebar.group_main"),
-			opt("appearance.sidebar.marquee"),
-			opt("appearance.sidebar.marquee_pause_ms"),
-			opt("appearance.sidebar.marquee_step_ms"),
-			opt("appearance.sidebar.peek"),
-			opt("appearance.sidebar.tooltips"),
-			opt("appearance.sidebar.git_refresh_ms"),
-			opt("appearance.git_dirty"),
-			opt("appearance.global_session"),
-		}),
-	}
+	appearance := m.settingsCat("Appearance", settingsAppearancePaths)
+	backgrounds := m.settingsCat("Backgrounds", settingsBackgroundPaths)
+	sidebar := m.settingsCat("Sidebar", settingsSidebarPaths)
 	if m.agentsOn() {
-		sidebar.Items = slices.Insert(sidebar.Items, 4, m.resolveRows([]settingsRow{custom("", m.agentRowItem())})...)
+		agentItem := m.resolveRows([]settingsRow{custom("", m.agentRowItem())})
+		sidebar.Items = append(sidebar.Items[:4:4], append(agentItem, sidebar.Items[4:]...)...)
 	}
 	var folded []settingsRow
-	agentSidebarRows := []settingsRow{
-		opt("appearance.sidebar.agent_rest_fold"),
-		opt("appearance.sidebar.done_hold"),
-		opt("appearance.sidebar.subagent_rows"),
-		opt("appearance.sidebar.subagent_collapse"),
-		opt("appearance.sidebar.subagent_fields"),
-		opt("appearance.sidebar.subagent_max_rows"),
-		opt("appearance.sidebar.subagent_hide_finished"),
-	}
+	agentSidebarRows := m.settingRowsFromPaths(settingsAgentSidebarPaths)
 	if m.agentsSeen() {
 		sidebar.Items = append(sidebar.Items, m.resolveRows(agentSidebarRows)...)
 	} else {
@@ -422,154 +723,17 @@ func (m *OS) settingsCategories() []settingsCategory {
 	if left != nil && right != nil && left.Session != "" && right.Session != "" {
 		sidebar.Items = nil
 	} else if cfg := m.sidebarSessionConfig(m.legacySidebarEdge()); cfg != nil && cfg.Session != "" {
-		sidebar.Items = slices.DeleteFunc(sidebar.Items, func(item settingItem) bool {
+		sidebar.Items = sortx.DeleteFunc(sidebar.Items, func(item settingItem) bool {
 			return item.Path == "appearance.sidebar.sections"
 		})
 	}
-	sidebar.Items = slices.Insert(sidebar.Items, 0, m.sidebarSessionSettingItems()...)
+	sidebar.Items = append(m.sidebarSessionSettingItems(), sidebar.Items...)
 
-	selection := settingsCategory{
-		Name: "Selection",
-		Items: m.resolveRows([]settingsRow{
-			opt("appearance.selection.bg"),
-			opt("appearance.selection.fg"),
-			opt("appearance.selection.bold"),
-			opt("appearance.selection.search_bg"),
-			opt("appearance.selection.search_fg"),
-			opt("appearance.selection.match_bg"),
-			opt("appearance.selection.match_fg"),
-			opt("appearance.selection.cursor_bg"),
-			opt("appearance.selection.cursor_fg"),
-			opt("appearance.selection.flash"),
-			opt("appearance.selection.flash_ms"),
-			opt("appearance.selection.flash_style"),
-			opt("appearance.selection.flash_color"),
-			opt("appearance.selection.multi_format"),
-			opt("appearance.selection.copy_entry"),
-			opt("appearance.selection.osc52_write"),
-			opt("paste_buffers.limit"),
-			opt("paste_buffers.max_kb"),
-			opt("hints.builtins"),
-			opt("hints.alphabet"),
-			opt("hints.open"),
-			opt("hints.dim"),
-			opt("hints.all_panes"),
-			opt("panes.label_keys"),
-			opt("panes.navigator_layout"),
-			opt("panes.navigator_search"),
-			opt("panes.drag_and_drop"),
-			opt("panes.drag_and_drop_desktop"),
-			opt("path_picker.show_hidden"),
-		}),
-	}
+	selection := m.settingsCat("Selection", settingsSelectionPaths)
+	dock := m.settingsCat("Dock", settingsDockPaths)
+	behavior := m.settingsCat("Behavior", settingsBehaviorPaths)
 
-	dock := settingsCategory{
-		Name: "Dock",
-		Items: m.resolveRows([]settingsRow{
-			opt("appearance.dockbar_position"),
-			custom("", m.dockComponentsItem()),
-			opt("appearance.show_clock"),
-			opt("appearance.clock_format"),
-			opt("dock.clock.format"),
-			opt("appearance.show_cpu"),
-			opt("appearance.show_ram"),
-			opt("dock.meter_interval_ms"),
-			opt("appearance.dock_workspace_tabs"),
-			opt("appearance.dock_workspace_tab_format"),
-			opt("appearance.dock_workspace_tooltip"),
-			opt("appearance.tooltip_delay_ms"),
-			opt("appearance.dock_workspace_label_max"),
-			opt("appearance.dock_pill_caps"),
-			opt("appearance.dock_prefix_indicator"),
-			opt("appearance.dock_mode_icon_window"),
-			opt("appearance.dock_mode_icon_terminal"),
-			opt("appearance.dock_mode_icon_tiling"),
-			opt("appearance.dock_mode_pill"),
-			opt("appearance.window_mode_indicator"),
-			opt("appearance.dock_mode_split_letter"),
-			opt("appearance.dock_compact"),
-		}),
-	}
-
-	behavior := settingsCategory{
-		Name: "Behavior",
-		Items: m.resolveRows([]settingsRow{
-			custom("", m.profileItem()),
-			custom("appearance.calm", m.calmItem()),
-			opt("appearance.motion"),
-			opt("appearance.animation_speed"),
-			opt("appearance.theme_transition"),
-			opt("appearance.theme_transition_duration"),
-			opt("appearance.confirm_close"),
-			opt("appearance.confirm_quit"),
-			opt("appearance.whichkey_enabled"),
-			opt("appearance.whichkey_position"),
-			opt("appearance.whichkey_delay_ms"),
-			opt("appearance.wrap_lists"),
-			opt("appearance.focus_follows_mouse"),
-			opt("appearance.focus_follows_mouse_pause"),
-			opt("appearance.paste_preview"),
-			opt("appearance.paste_preview_ms"),
-			opt("keybindings.window_mode"),
-			opt("appearance.click_to_type"),
-			opt("appearance.auto_enter_terminal_on_focus"),
-			opt("appearance.nvim_navigation"),
-			opt("appearance.focus_wrap"),
-			opt("appearance.alt_drag"),
-			opt("appearance.right_click_opens_menu"),
-			opt("mouse.double_click_ms"),
-			opt("mouse.drag_threshold"),
-			opt("appearance.new_window_inherit_cwd"),
-			opt("appearance.new_window_follow_ssh"),
-			opt("appearance.niri_reverse_scroll"),
-			opt("appearance.niri_scroll_cells"),
-			opt("appearance.niri_scroll_snap"),
-			opt("appearance.niri_click_reveals"),
-			opt("appearance.niri_hover_reveals"),
-			opt("appearance.prefix_repeat_time"),
-			opt("appearance.chord_timeout_ms"),
-			custom("appearance.max_fps", m.maxFPSItem()),
-			opt("appearance.cell_frames"),
-			opt("appearance.idle_fps"),
-			opt("appearance.preferred_shell"),
-			opt("shell.integration"),
-			opt("shell.login"),
-			opt("agents.fold_working"),
-			opt("agents.answer_advance"),
-			opt("agents.view_list"),
-			opt("agents.mermaid"),
-			opt("agents.askpass"),
-			opt("agents.name_hint"),
-			opt("agents.reply_markers"),
-			opt("agents.acp_version"),
-			opt("agents.list_width"),
-			opt("agents.card_preview"),
-			opt("agents.card_preview_width"),
-			opt("agents.reply_rows"),
-			opt("agents.ask_wait_seconds"),
-			opt("agents.undo_window_seconds"),
-			opt("agents.max_depth"),
-			opt("review.focus"),
-			opt("review.scope"),
-			opt("pip.width"),
-			opt("pip.height"),
-			opt("pip.corner"),
-		}),
-	}
-
-	alertRows := []settingsRow{
-		opt("notifications.duration"),
-		opt("notifications.warning_duration"),
-		opt("notifications.error_duration"),
-		opt("notifications.error_sticky"),
-		opt("notifications.rate_limit_ms"),
-		opt("notifications.bell_rate_limit_ms"),
-		opt("notifications.bell"),
-		opt("notifications.style"),
-		opt("notifications.level"),
-		opt("notifications.log_hidden"),
-		opt("notifications.machine_offer"),
-	}
+	alertRows := m.settingRowsFromPaths(settingsAlertPaths)
 	alertRows = append(alertRows, m.machineOfferNeverItems()...)
 	if m.agentsOn() {
 		alertRows = append(alertRows, custom("", m.agentAlertsGroupItem()))
@@ -580,125 +744,20 @@ func (m *OS) settingsCategories() []settingsCategory {
 	} else {
 		folded = append(append(folded, agentAlertRows...), m.mailAlertRows()...)
 	}
-	notifications := settingsCategory{
-		Name:  "Alerts",
-		Items: m.resolveRows(alertRows),
-	}
+	notifications := settingsCategory{Name: "Alerts", Items: m.resolveRows(alertRows)}
 
-	var motionRows []settingsRow
-	for _, path := range []string{
-		"workspace", "workspace_ms", "layout", "layout_ms", "zoom", "zoom_ms", "overlays", "overlays_ms",
-		"sidebar", "scroll", "scroll_ms", "copy", "confetti",
-	} {
-		motionRows = append(motionRows, opt("motion."+path))
+	motionRows := make([]settingsRow, len(settingsMotionNames))
+	for i, path := range settingsMotionNames {
+		motionRows[i] = opt("motion." + path)
 	}
 	motion := settingsCategory{Name: "Motion", Items: m.resolveRows(motionRows)}
 
-	startup := settingsCategory{
-		Name: "Startup",
-		Items: m.resolveRows([]settingsRow{
-			opt("startup.open_default_window"),
-			opt("startup.tiled"),
-			opt("startup.layout"),
-			opt("startup.start_in_terminal_mode"),
-			opt("startup.release_notes"),
-			opt("startup.daemon"),
-			opt("startup.session"),
-			opt("startup.window"),
-		}),
-	}
+	startup := m.settingsCat("Startup", settingsStartupPaths)
+	advanced := m.settingsCat("Advanced", settingsAdvancedPaths)
+	spotlight := m.settingsCat("Spotlight", settingsSpotlightPaths)
+	daemon := m.settingsCat("Daemon", settingsDaemonPaths)
 
-	advanced := settingsCategory{
-		Name: "Advanced",
-		Items: m.resolveRows([]settingsRow{
-			opt("appearance.scrollback_lines"),
-			opt("appearance.scrollback_keep_on_clear"),
-			opt("appearance.scroll_lines"),
-			opt("appearance.copy_on_select"),
-			opt("appearance.word_characters"),
-			opt("appearance.zoom_size"),
-			opt("appearance.zoom_peek_columns"),
-			opt("appearance.zoom_borderless"),
-			opt("appearance.zoom_follows_focus"),
-			opt("appearance.window_button_zoom"),
-			opt("appearance.zoom_max_width"),
-			opt("appearance.kitty_placeholders"),
-			opt("appearance.image_symbols"),
-			custom("debug.show_key_events", m.showKeysItem()),
-			opt("debug.show_key_count"),
-		}),
-	}
-
-	spotlight := settingsCategory{
-		Name: "Spotlight",
-		Items: m.resolveRows([]settingsRow{
-			custom("spotlight.enabled", m.spotlightItem()),
-			opt("spotlight.follow"),
-			opt("spotlight.radius"),
-			opt("spotlight.dim"),
-			opt("spotlight.edge"),
-			opt("spotlight.shake"),
-		}),
-	}
-
-	daemon := settingsCategory{
-		Name: "Daemon",
-		Items: m.resolveRows([]settingsRow{
-			opt("daemon.log_level"),
-			opt("daemon.window_size"),
-			opt("daemon.keep_awake"),
-			opt("awake.animation"),
-			opt("daemon.client_follows_upgrade"),
-			opt("daemon.persist_scrollback"),
-			opt("daemon.persist_scrollback_lines"),
-			opt("daemon.persist_scrollback_kb"),
-			opt("daemon.pane_log_dir"),
-			opt("daemon.pane_log_max_mb"),
-			opt("daemon.pane_log_keep"),
-			opt("daemon.cleanup_seconds"),
-			opt("daemon.pr_poll_seconds"),
-			opt("daemon.transfer_keep_seconds"),
-			opt("daemon.save_seconds"),
-			opt("daemon.exec_timeout_seconds"),
-			opt("daemon.reconnect_seconds"),
-			opt("daemon.host_heartbeat_seconds"),
-			opt("daemon.host_heartbeat_timeout_seconds"),
-			opt("daemon.host_call_timeout_seconds"),
-			opt("daemon.trp_max_sessions"),
-			opt("daemon.trp_max_verbs"),
-			opt("daemon.trp_max_daemon_conns"),
-			opt("daemon.trp_max_attaches"),
-			opt("daemon.trp_attach_memory_mb"),
-			opt("daemon.trp_hold_minutes"),
-			opt("rex.list"),
-			opt("rex.bridge"),
-			opt("rex.server"),
-			opt("scratch.width"),
-			opt("scratch.height"),
-			opt("launcher.gui_command"),
-			opt("launcher.keep_open"),
-			opt("workspaces.return_when_empty"),
-			opt("workspaces.new_window_when_empty"),
-			opt("worktree.path"),
-			opt("worktree.setup"),
-			opt("worktree.setup_async"),
-		}),
-	}
-
-	daemonAgentRows := []settingsRow{
-		opt("daemon.agent_autodetect"),
-		opt("daemon.agent_detect_seconds"),
-		opt("daemon.agent_stall_seconds"),
-		opt("daemon.subagent_fade_seconds"),
-		opt("daemon.dispatch_ready_seconds"),
-		opt("daemon.resume_agents"),
-		opt("daemon.resume_programs"),
-		opt("tasks.auto_stage"),
-		opt("tasks.machine_cap"),
-		opt("tasks.attachment_max_mib"),
-		opt("tasks.attachments_per_card"),
-		opt("tasks.attachment_session_mib"),
-	}
+	daemonAgentRows := m.settingRowsFromPaths(settingsDaemonAgentPaths)
 	if m.agentsOn() {
 		daemon.Items = append(daemon.Items[:2:2], append(m.resolveRows(daemonAgentRows), daemon.Items[2:]...)...)
 	} else {
@@ -714,55 +773,10 @@ func (m *OS) settingsCategories() []settingsCategory {
 		daemon.Items = append(daemon.Items, m.trustedReposItem(), m.accessItem())
 	}
 
-	tape := settingsCategory{
-		Name: "Tape",
-		Items: m.resolveRows([]settingsRow{
-			opt("tape.autorun"),
-			opt("tape.auto_review"),
-			opt("tape.show_status"),
-			opt("tape.banner_ms"),
-			opt("tape.done_linger_ms"),
-		}),
-	}
-
-	screenshot := settingsCategory{
-		Name: "Screenshot",
-		Items: m.resolveRows([]settingsRow{
-			opt("screenshot.format"),
-			opt("screenshot.frame"),
-			opt("screenshot.background"),
-			opt("screenshot.controls"),
-			opt("screenshot.title_format"),
-			opt("screenshot.padding"),
-			opt("screenshot.radius"),
-			opt("screenshot.shadow"),
-			opt("screenshot.scale"),
-			opt("screenshot.font_family"),
-			opt("screenshot.cursor"),
-			opt("screenshot.copy"),
-			opt("screenshot.preview"),
-		}),
-	}
-
-	recording := settingsCategory{
-		Name: "Record",
-		Items: m.resolveRows([]settingsRow{
-			opt("recording.fps"),
-			opt("recording.directory"),
-			opt("recording.frames"),
-			opt("recording.badge"),
-		}),
-	}
-
-	screensaver := settingsCategory{
-		Name: "Saver",
-		Items: m.resolveRows([]settingsRow{
-			opt("screensaver.enabled"),
-			opt("screensaver.idle_minutes"),
-			custom("screensaver.effect", m.screensaverEffectItem()),
-			opt("screensaver.while_busy"),
-		}),
-	}
+	tape := m.settingsCat("Tape", settingsTapePaths)
+	screenshot := m.settingsCat("Screenshot", settingsScreenshotPaths)
+	recording := m.settingsCat("Record", settingsRecordingPaths)
+	screensaver := m.settingsCat("Saver", settingsSaverPaths)
 
 	cats := []settingsCategory{
 		appearance, m.styleCategory(), backgrounds, sidebar, selection, dock, behavior, motion,
