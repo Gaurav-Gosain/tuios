@@ -130,6 +130,7 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 	a.machineFilter(only)
 	cards := func(keep func(i int) bool) func() {
 		return func() {
+			const firstCards = 2
 			part := ui.NewMemoFunc(func() []project {
 				var out []project
 				for i, p := range every.Get() {
@@ -139,9 +140,38 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 				}
 				return out
 			}, slices.Equal)
+			head := ui.NewMemoFunc(func() []project {
+				ps := part.Get()
+				if len(ps) > firstCards {
+					return ps[:firstCards]
+				}
+				return ps
+			}, slices.Equal)
+			tail := ui.NewMemoFunc(func() []project {
+				ps := part.Get()
+				if len(ps) <= firstCards {
+					return nil
+				}
+				return ps[firstCards:]
+			}, slices.Equal)
+			tailReady := ui.NewSignal(false)
+			dead := false
+			ui.OnCleanup(func() { dead = true })
+			ui.AfterFrame(func() {
+				if !dead {
+					tailReady.Set(true)
+				}
+			})
 			column(s.PaddingTop(14), s.Gap(14)).Children(func() {
-				list(part, project.key, func(_ string, _ func() project, content func(func(project))) {
+				list(head, project.key, func(_ string, _ func() project, content func(func(project))) {
 					content(func(p project) { a.projectCard(p, open, to) })
+				})
+				ui.Show(func() bool { return tailReady.Get() && len(tail.Get()) > 0 }, func() {
+					column(s.Gap(14)).Children(func() {
+						list(tail, project.key, func(_ string, _ func() project, content func(func(project))) {
+							content(func(p project) { a.projectCard(p, open, to) })
+						})
+					})
 				})
 			})
 		}
