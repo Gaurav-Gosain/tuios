@@ -109,6 +109,9 @@ func LiveCardOf(ms []Machine, keys []AgentKey, lines int, loc *time.Location, fa
 			ag := m.State.Agents[i]
 			if ag.Host == "" && slices.Contains(keys, AgentKey{m.Name, ag.Session, ag.Window}) {
 				f := followed{Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt, Item: itemOf(m.State.Items, ag), Daemon: m.State.Daemon}, !m.State.Up}
+				if ag.State == dc.AgentNeedsInput && appui.WithParent(ag, m.State.Items) {
+					f.r.State = dc.AgentWorking
+				}
 				if f.needs() && f.r.Item != nil && f.r.Item.Since > 0 {
 					f.r.Since = f.r.Item.Since
 				}

@@ -560,9 +560,10 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 		}
 		for _, i := range in.Working {
 			ag := st.Agents[i]
-			b.Working = append(b.Working, Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt})
+			b.Working = append(b.Working, Row{Machine: m.Name, Agent: &ag, State: dc.AgentWorking, Since: ag.StateAt})
 		}
 		b.Done = append(b.Done, doneRows(m)...)
+		b.Notices = append(b.Notices, noticeRows(m)...)
 		for i := range st.Items {
 			it := st.Items[i]
 			if it.SnoozedUntil == 0 || it.Kind == dc.AttentionFinished || it.Kind == dc.AttentionOutbox {
@@ -623,7 +624,7 @@ func isAgent(ag dc.Agent) bool {
 func doneRows(m Machine) []Row {
 	open := map[string]bool{}
 	for _, it := range m.State.Items {
-		if it.Kind != dc.AttentionFinished && it.Window != "" && it.Host == "" {
+		if it.Kind != dc.AttentionFinished && !appui.IsNotice(&it) && it.Window != "" && it.Host == "" {
 			open[it.Session+"\x00"+it.Window] = true
 		}
 	}
@@ -631,6 +632,16 @@ func doneRows(m Machine) []Row {
 	for _, ag := range m.State.Agents {
 		if ag.Host == "" && !open[ag.Session+"\x00"+ag.Window] && appui.GroupOf(ag, nil) == appui.GroupDone {
 			out = append(out, Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt})
+		}
+	}
+	return out
+}
+
+func noticeRows(m Machine) []Row {
+	var out []Row
+	for i := range m.State.Items {
+		if it := m.State.Items[i]; appui.IsNotice(&it) && it.SnoozedUntil == 0 && it.Host == "" {
+			out = append(out, Row{Machine: m.Name, Item: &it, Since: it.Since})
 		}
 	}
 	return out

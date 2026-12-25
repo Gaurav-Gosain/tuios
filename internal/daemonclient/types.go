@@ -141,6 +141,9 @@ const (
 	// why, and nothing of the mail. That machine says so in the hello this
 	// machine's link to it sends. See held_mail.go.
 	AttentionHeldMail = "held_mail"
+	// AttentionNotice is something about a pane that the person can look at and
+	// that no agent waits for. It raises no alert and counts nowhere.
+	AttentionNotice = "notice"
 )
 
 // AttentionKindNames lists the kinds in the order the Inbox groups them: what
@@ -149,7 +152,7 @@ const (
 // waiting to leave. list-attention sorts by it. A plan follows the approvals
 // it is a larger kind of, and an ask sits with them: something is waiting on
 // the answer.
-var AttentionKindNames = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion, AttentionMail, AttentionErrored, AttentionResume, AttentionFinished, AttentionOutbox, AttentionHeldMail}
+var AttentionKindNames = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion, AttentionMail, AttentionErrored, AttentionResume, AttentionFinished, AttentionNotice, AttentionOutbox, AttentionHeldMail}
 
 // Close reasons an attention event carries on its closing action.
 const (
@@ -353,6 +356,13 @@ type AttentionItem struct {
 	// counted and raises no alert until then. Zero for every other item.
 	// See attention_children.go.
 	WithParentUntil int64 `json:"with_parent_until,omitempty"`
+	// Queued is set on the question about a prompt that waited in the queue
+	// when tuios stopped: the prompt's id, or "mail" for the mail of an agent.
+	Queued string `json:"queued,omitempty"`
+	// Talked is set on a finished or errored item when the person typed the last
+	// prompt of the agent, and not another agent or its mail. A client raises an
+	// alert for such an item only then.
+	Talked bool `json:"talked,omitempty"`
 	// Rex names the Rex block of a rex_run item.
 	Rex *RexRunRef `json:"rex,omitempty"`
 }

@@ -37,7 +37,7 @@ func TouchOf(ag *dc.Agent, it *dc.AttentionItem) Touch {
 		return TouchSheet
 	}
 	switch it.Kind {
-	case dc.AttentionApproval, dc.AttentionQuestion, dc.AttentionFinished:
+	case dc.AttentionApproval, dc.AttentionQuestion, dc.AttentionFinished, dc.AttentionNotice:
 		return inPane
 	case dc.AttentionMail, dc.AttentionErrored, dc.AttentionResume, dc.AttentionPlan, dc.AttentionAsk, dc.AttentionHeldMail, dc.AttentionOutbox:
 		return TouchSheet

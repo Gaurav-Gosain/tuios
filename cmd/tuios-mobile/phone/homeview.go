@@ -7,6 +7,8 @@ import (
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 // Home has three views, and the person picks one. A view only arranges parts:
@@ -171,7 +173,7 @@ func (a *App) homeGroup(label string, most int, pick func(Inbox) []Row) {
 // homeNotices is what the machines say about themselves. No agent waits for an
 // answer, so they are quiet and no title counts them.
 func (a *App) homeNotices() {
-	rows := ui.NewMemoFunc(func() []entry { return a.entries(a.inbox.Get().Notices) }, equalEntries)
+	rows := ui.NewMemoFunc(func() []entry { return a.noticeEntries(a.inbox.Get().Notices) }, equalEntries)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		section("Notices", "")
 		column(s.MarginX(-12)).Children(func() {
@@ -184,6 +186,16 @@ func (a *App) homeNotices() {
 			})
 		})
 	})
+}
+
+func (a *App) noticeEntries(rows []Row) []entry {
+	out := a.entries(rows)
+	for i, r := range rows {
+		if r.Item.Summary == appui.DraftHeld {
+			out[i].words = "Your message waits, because the prompt box holds text."
+		}
+	}
+	return out
 }
 
 // questionWords is how many agents wait, as the title of Home says it.

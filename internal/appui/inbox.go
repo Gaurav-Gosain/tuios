@@ -1,7 +1,9 @@
 package appui
 
 import (
+	"slices"
 	"sort"
+	"strings"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
@@ -30,9 +32,35 @@ type Need struct {
 }
 
 // NeedsItem reports whether an Inbox item waits for the person: it is not
-// snoozed, a finished turn or mail waiting for its machine.
+// snoozed, a finished turn, a notice, mail waiting for its machine, or a
+// question that the agent which started this one may still answer.
 func NeedsItem(it *dc.AttentionItem) bool {
-	return it.SnoozedUntil == 0 && it.Kind != dc.AttentionFinished && it.Kind != dc.AttentionOutbox
+	return it.SnoozedUntil == 0 && it.WithParentUntil == 0 && !IsNotice(it) &&
+		it.Kind != dc.AttentionFinished && it.Kind != dc.AttentionOutbox
+}
+
+// DraftHeld is what tuios says of a queued message that waits because the
+// person has text in the prompt box.
+const DraftHeld = "your draft is in the prompt box"
+
+// IsNotice reports whether the item is about something that no agent waits
+// for. A tuios from before the kind AttentionNotice sent a queued message that
+// waits as a question, so those are known by their words.
+func IsNotice(it *dc.AttentionItem) bool {
+	if it.Kind != dc.AttentionQuestion || it.Queued != "" || it.RequestID != "" {
+		return it.Kind == dc.AttentionNotice
+	}
+	return it.Summary == DraftHeld ||
+		strings.HasPrefix(it.Summary, "Your queued message waits: ") ||
+		strings.HasPrefix(it.Summary, "Your queued message was typed, but ")
+}
+
+// WithParent reports whether the agent that started ag may still answer its
+// question. The person hears of the question only when that time ends.
+func WithParent(ag dc.Agent, items []dc.AttentionItem) bool {
+	return slices.ContainsFunc(items, func(it dc.AttentionItem) bool {
+		return it.WithParentUntil != 0 && it.Host == ag.Host && it.Session == ag.Session && it.Window == ag.Window
+	})
 }
 
 // Needs merges the agents that wait or failed with the open Inbox items. The
@@ -49,7 +77,7 @@ func Needs(agents []dc.Agent, items []dc.AttentionItem) []Need {
 	at := map[int]int{}
 	var out []Need
 	for i, ag := range agents {
-		if ag.State == dc.AgentNeedsInput || ag.State == dc.AgentErrored {
+		if ag.State == dc.AgentNeedsInput && !WithParent(ag, items) || ag.State == dc.AgentErrored {
 			at[i] = len(out)
 			out = append(out, Need{Agent: i, Tier: TierState, Since: ag.StateAt})
 		}
@@ -214,7 +242,7 @@ func BuildInbox(agents []dc.Agent, items []dc.AttentionItem) Inbox {
 		}
 	}
 	for i, ag := range agents {
-		if ag.State == dc.AgentWorking && !in[i] {
+		if (ag.State == dc.AgentWorking || ag.State == dc.AgentNeedsInput && WithParent(ag, items)) && !in[i] {
 			b.Working = append(b.Working, i)
 		}
 	}
