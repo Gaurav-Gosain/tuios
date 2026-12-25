@@ -50,16 +50,19 @@ func (e *Emulator) setAltScreenMode(on bool) {
 	}
 	if on {
 		e.scr = e.altScreen()
-		e.scrs[1].cur = e.scrs[0].cur
+		e.scrs[1].setCursorState(e.scrs[0].cur)
 		e.scrs[1].scroll = e.scrs[0].scroll
 		e.scr.Clear()
 	} else {
 		pos := e.scrs[0].cur.Position
-		e.scrs[0].cur = e.scrs[1].cur
-		e.scrs[0].cur.Position = pos
+		c := e.scrs[1].cur
+		c.Position = pos
+		e.scrs[0].setCursorState(c)
 		e.scrs[0].scroll = e.scrs[1].scroll
 		e.scr = &e.scrs[0]
 	}
+	e.scrs[0].invalidatePen()
+	e.scrs[1].invalidatePen()
 	e.cachedSyncOutput.Store(false)
 	if e.kittyKbd != nil {
 		e.kittyKbd.SetAltScreen(on)

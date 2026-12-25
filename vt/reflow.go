@@ -401,21 +401,25 @@ func (s *screen) fitsWithoutReflow(width, height int) bool {
 	return true
 }
 
-func historyRows(sb *Scrollback, from, end, extra int, tab *cellTables, sc *reflowScratch) []reflowRow {
+func historyRows(sb *Scrollback, from, end, extra int, tab *cellTables, sc *reflowScratch) ([]reflowRow, bool) {
 	var rows []reflowRow
 	var lines [][]cell
+	var ok bool
 	if sc != nil {
 		rows = slices.Grow(sc.rows[:0], end-from+extra)
-		lines, sc.hist = sb.decodeCellRows(from, end, tab, sc.hist, sc.histRows)
+		lines, sc.hist, ok = sb.decodeCellRows(from, end, tab, sc.hist, sc.histRows)
 		sc.histRows = lines
 	} else {
 		rows = make([]reflowRow, 0, end-from+extra)
-		lines, _ = sb.decodeCellRows(from, end, tab, nil, nil)
+		lines, _, ok = sb.decodeCellRows(from, end, tab, nil, nil)
+	}
+	if !ok {
+		return nil, false
 	}
 	for i, cells := range lines {
 		rows = append(rows, reflowRow{cells: cells, flags: sb.lineFlags(from + i)})
 	}
-	return rows
+	return rows, true
 }
 
 const reflowHistoryCap = 4
@@ -432,8 +436,15 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	sc := reflowScratchPool.Get().(*reflowScratch)
 	defer putReflowScratch(sc)
 
-	take := func(from int) ([]reflowRow, reflowSource) {
-		rows := s.buf.appendReflowRows(historyRows(sb, from, n0, h0, tab, sc), sc)
+	take := func(from int) ([]reflowRow, reflowSource, bool) {
+		hr, ok := historyRows(sb, from, n0, h0, tab, sc)
+		if !ok {
+			return nil, reflowSource{}, false
+		}
+		rows, ok := s.buf.appendReflowRows(hr, sc)
+		if !ok {
+			return nil, reflowSource{}, false
+		}
 		sc.rows = rows
 		curRow := n0 - from + s.cur.Y
 		if prompt >= 0 {
@@ -452,7 +463,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 			last--
 		}
 		src.lines = src.lines[:last+1]
-		return rows, src
+		return rows, src, true
 	}
 	countRows := func(src *reflowSource) int {
 		n := 0
@@ -466,7 +477,11 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	for from > 0 && n0-from < limit && sb.lineFlags(from-1)&rowWrapped != 0 {
 		from--
 	}
-	rows, src := take(from)
+	rows, src, ok := take(from)
+	if !ok {
+		s.buf.compactTables()
+		return s.reflowUV(width, height, bottom, phantom, prompt, marks, wantRemap)
+	}
 	total := countRows(&src)
 
 	if bottom && total < height {
@@ -482,7 +497,11 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 			for lf > 0 && end-lf < limit && sb.lineFlags(lf-1)&rowWrapped != 0 {
 				lf--
 			}
-			r := historyRows(sb, lf, end, 0, tab, cnt)
+			r, ok := historyRows(sb, lf, end, 0, tab, cnt)
+			if !ok {
+				s.buf.compactTables()
+				return s.reflowUV(width, height, bottom, phantom, prompt, marks, wantRemap)
+			}
 			cnt.rows = r
 			csrc := joinRows(r, cnt)
 			need -= countRows(&csrc)
@@ -490,7 +509,11 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 		}
 		if back < from {
 			from = back
-			rows, src = take(from)
+			rows, src, ok = take(from)
+			if !ok {
+				s.buf.compactTables()
+				return s.reflowUV(width, height, bottom, phantom, prompt, marks, wantRemap)
+			}
 			total = countRows(&src)
 		}
 	}

@@ -164,10 +164,6 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 	if g.width < 2 {
 		return 0
 	}
-	styleID, ok := e.scr.curPenID()
-	if !ok {
-		return 0
-	}
 	awm := e.autoWrapMode()
 	x, y := e.scr.cur.X, e.scr.cur.Y
 	left, right := e.wrapMargins(x)
@@ -219,6 +215,10 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 			right = min(right, e.scr.scroll.Max.X)
 		}
 		if x < 0 || x+w > g.width || y < 0 || y >= len(g.rows) {
+			break
+		}
+		styleID, ok := e.scr.curPenID()
+		if !ok {
 			break
 		}
 		gr := &g.rows[y]

@@ -38,17 +38,17 @@ const DefaultScrollbackSize = 10000
 // cache so a render of a scrolled pane, which asks for the same line once
 // per column, decodes each line once.
 type Scrollback struct {
-	chunks    []sbChunk
-	headOff   int
-	length    int
-	maxLines  int
+	chunks     []sbChunk
+	headOff    int
+	length     int
+	maxLines   int
 	onTrim     func(int)
 	customTrim bool
 	holdTrims  bool
-	heldTrims int
-	discard   bool
-	base      int64
-	epoch     uint64
+	heldTrims  int
+	discard    bool
+	base       int64
+	epoch      uint64
 
 	colors   []color.Color
 	colorIdx map[color.Color]uint32
@@ -803,10 +803,10 @@ type decodeStyleCache struct {
 	used bool
 }
 
-func (sb *Scrollback) decodeCellRows(from, end int, tab *cellTables, block []cell, out [][]cell) ([][]cell, []cell) {
+func (sb *Scrollback) decodeCellRows(from, end int, tab *cellTables, block []cell, out [][]cell) ([][]cell, []cell, bool) {
 	from, end = max(from, 0), min(end, sb.length)
 	if from >= end {
-		return out[:0], block
+		return out[:0], block, true
 	}
 	var decBuf []byte
 	decChunk := -1
@@ -838,31 +838,36 @@ func (sb *Scrollback) decodeCellRows(from, end int, tab *cellTables, block []cel
 		row := block[at : at+w : at+w]
 		at += w
 		if n > 0 {
-			sb.decodeCellsInto(row, data[n:], tab, &sc)
+			if !sb.decodeCellsInto(row, data[n:], tab, &sc) {
+				return out[:0], block, false
+			}
 		}
 		out = append(out, row)
 	}
-	return out, block
+	return out, block, true
 }
 
-func (sb *Scrollback) decodeCellsInto(dst []cell, data []byte, tab *cellTables, cache *[8]decodeStyleCache) {
+func (sb *Scrollback) decodeCellsInto(dst []cell, data []byte, tab *cellTables, cache *[8]decodeStyleCache) bool {
 	x := 0
 	var style packedStyle
 	var link uv.Link
 	var links []uv.Link
 	styleID := uint16(0)
-	lookupStyle := func() uint16 {
+	lookupStyle := func() (uint16, bool) {
 		if style == (packedStyle{}) && link == (uv.Link{}) {
-			return 0
+			return 0, true
 		}
 		slot := (style.fg ^ style.bg*3 ^ style.ul*7 ^ uint32(style.attrs)*13 ^ uint32(style.underline)*29) & 7
 		if e := &cache[slot]; e.used && e.st == style && e.link == link {
-			return e.id
+			return e.id, true
 		}
 		uvs := sb.unpackStyle(style)
-		id, _ := tab.styleID(&uvs, &link)
+		id, ok := tab.styleID(&uvs, &link)
+		if !ok {
+			return 0, false
+		}
 		cache[slot] = decodeStyleCache{st: style, link: link, id: id, used: true}
-		return id
+		return id, true
 	}
 	for i := 0; i < len(data) && x < len(dst); {
 		b := data[i]
@@ -882,24 +887,31 @@ func (sb *Scrollback) decodeCellsInto(dst []cell, data []byte, tab *cellTables, 
 			var ok bool
 			style, i, ok = readStyle(data, i+1)
 			if !ok {
-				return
+				return true
 			}
-			styleID = lookupStyle()
+			if styleID, ok = lookupStyle(); !ok {
+				return false
+			}
 		case sbLink:
 			var ok bool
 			link, links, i, ok = readLink(data, i+1, links)
 			if !ok {
-				return
+				return true
 			}
-			styleID = lookupStyle()
+			if styleID, ok = lookupStyle(); !ok {
+				return false
+			}
 		case sbCell:
 			if i+1 >= len(data) {
-				return
+				return true
 			}
 			w := data[i+1]
-			c, next, ok := sb.readCellContent(data, i+2, tab)
+			c, next, ok, overflow := sb.readCellContent(data, i+2, tab)
+			if overflow {
+				return false
+			}
 			if !ok {
-				return
+				return true
 			}
 			i = next
 			c.w = w ^ 1
@@ -907,9 +919,12 @@ func (sb *Scrollback) decodeCellsInto(dst []cell, data []byte, tab *cellTables, 
 			dst[x] = c
 			x++
 		default:
-			c, next, ok := sb.readCellContent(data, i, tab)
+			c, next, ok, overflow := sb.readCellContent(data, i, tab)
+			if overflow {
+				return false
+			}
 			if !ok {
-				return
+				return true
 			}
 			i = next
 			c.style = styleID
@@ -917,33 +932,37 @@ func (sb *Scrollback) decodeCellsInto(dst []cell, data []byte, tab *cellTables, 
 			x++
 		}
 	}
+	return true
 }
 
-func (sb *Scrollback) readCellContent(data []byte, i int, tab *cellTables) (cell, int, bool) {
+func (sb *Scrollback) readCellContent(data []byte, i int, tab *cellTables) (cell, int, bool, bool) {
 	if i >= len(data) {
-		return cell{}, i, false
+		return cell{}, i, false, false
 	}
 	switch data[i] {
 	case sbEmpty:
-		return cell{flags: cellNoText}, i + 1, true
+		return cell{flags: cellNoText}, i + 1, true, false
 	case sbGrapheme:
 		s, next, ok := readString(data, i+1)
 		if !ok {
-			return cell{}, i, false
+			return cell{}, i, false, false
 		}
-		id, _ := tab.clusterID(string(s))
-		return cell{r: id, flags: cellGrapheme}, next, true
+		id, ok := tab.clusterID(string(s))
+		if !ok {
+			return cell{}, i, false, true
+		}
+		return cell{r: id, flags: cellGrapheme}, next, true, false
 	case sbStyle, sbLink, sbCell:
-		return cell{}, i, false
+		return cell{}, i, false, false
 	}
 	if b := data[i]; b < utf8.RuneSelf {
-		return cell{r: uint32(b) ^ runeBias}, i + 1, true
+		return cell{r: uint32(b) ^ runeBias}, i + 1, true, false
 	}
 	r, size := utf8.DecodeRune(data[i:])
 	if r == utf8.RuneError && size <= 1 {
-		return cell{}, i, false
+		return cell{}, i, false, false
 	}
-	return cell{r: uint32(r) ^ runeBias}, i + size, true
+	return cell{r: uint32(r) ^ runeBias}, i + size, true, false
 }
 
 func (sb *Scrollback) decodeInto(line uv.Line, data []byte) uv.Line {

@@ -35,6 +35,12 @@ func lz4Compress(src []byte) []byte {
 	} else {
 		dst = dst[:need]
 	}
+	defer func() {
+		if cap(dst) <= 1<<20 {
+			*sp = dst[:0]
+			lz4ScratchPool.Put(sp)
+		}
+	}()
 	var table [lz4HashSize]uint32
 	mfLimit := srcLen - lz4MFLimit
 	matchLimit := srcLen - lz4LastLit
@@ -84,10 +90,6 @@ func lz4Compress(src []byte) []byte {
 		}
 		matchLen := ip - mStart - lz4MinMatch
 		if dp+1+litLen+litLen/255+3+matchLen/255+1 >= maxOut {
-			if cap(dst) <= 1<<20 {
-				*sp = dst[:0]
-				lz4ScratchPool.Put(sp)
-			}
 			return nil
 		}
 		var tok byte
@@ -132,10 +134,6 @@ func lz4Compress(src []byte) []byte {
 			}
 		}
 		if dp >= maxOut {
-			if cap(dst) <= 1<<20 {
-				*sp = dst[:0]
-				lz4ScratchPool.Put(sp)
-			}
 			return nil
 		}
 		anchor = ip
@@ -146,10 +144,6 @@ func lz4Compress(src []byte) []byte {
 	}
 	lastLit := srcLen - anchor
 	if dp+1+lastLit+lastLit/255+1 >= maxOut {
-		if cap(dst) <= 1<<20 {
-			*sp = dst[:0]
-			lz4ScratchPool.Put(sp)
-		}
 		return nil
 	}
 	var tok byte
@@ -174,18 +168,10 @@ func lz4Compress(src []byte) []byte {
 	}
 	dp += copy(dst[dp:], src[anchor:])
 	if dp >= maxOut {
-		if cap(dst) <= 1<<20 {
-			*sp = dst[:0]
-			lz4ScratchPool.Put(sp)
-		}
 		return nil
 	}
 	out := make([]byte, dp)
 	copy(out, dst[:dp])
-	if cap(dst) <= 1<<20 {
-		*sp = dst[:0]
-		lz4ScratchPool.Put(sp)
-	}
 	return out
 }
 

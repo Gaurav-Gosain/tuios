@@ -24,6 +24,11 @@ func (s *screen) invalidatePen() {
 	s.penValid = false
 }
 
+func (s *screen) setCursorState(c Cursor) {
+	s.cur = c
+	s.penValid = false
+}
+
 func (s *screen) setResetPen() {
 	if s.cur.Link.URL == "" && s.cur.Link.Params == "" {
 		s.penID = 0
@@ -71,11 +76,10 @@ func newAltScreen() *screen {
 
 func (s *screen) Reset() {
 	s.buf.Clear()
-	s.cur = Cursor{}
+	s.setCursorState(Cursor{})
 	s.saved = Cursor{}
 	s.savedExtra = savedExtras{}
 	s.scroll = s.buf.Bounds()
-	s.penValid = false
 }
 
 func (s *screen) Bounds() uv.Rectangle {
@@ -315,9 +319,9 @@ type savedExtras struct {
 func (s *screen) RestoreCursor() {
 	old := s.cur.Position
 	hidden := s.cur.Hidden
-	s.cur = s.saved
-	s.cur.Hidden = hidden
-	s.penValid = false
+	c := s.saved
+	c.Hidden = hidden
+	s.setCursorState(c)
 	s.cur.X = clamp(s.cur.X, 0, max(s.buf.Width()-1, 0))
 	s.cur.Y = clamp(s.cur.Y, 0, max(s.buf.Height()-1, 0))
 

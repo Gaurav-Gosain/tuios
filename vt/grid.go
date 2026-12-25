@@ -1142,7 +1142,7 @@ func (g *grid) pushRows(sb *Scrollback, y, n int) {
 	}
 }
 
-func (g *grid) appendReflowRows(rows []reflowRow, sc *reflowScratch) []reflowRow {
+func (g *grid) appendReflowRows(rows []reflowRow, sc *reflowScratch) ([]reflowRow, bool) {
 	w := g.width
 	sc.grid = sc.grid[:0]
 	for y := range g.rows {
@@ -1161,14 +1161,17 @@ func (g *grid) appendReflowRows(rows []reflowRow, sc *reflowScratch) []reflowRow
 			start := len(sc.grid)
 			sc.grid = append(sc.grid, cells...)
 			for i := range t {
-				c, _ := g.tab.encode(&t[i])
+				c, ok := g.tab.encode(&t[i])
+				if !ok {
+					return nil, false
+				}
 				sc.grid = append(sc.grid, c)
 			}
 			cells = sc.grid[start:len(sc.grid):len(sc.grid)]
 		}
 		rows = append(rows, reflowRow{cells: cells, flags: g.wrap[y]})
 	}
-	return rows
+	return rows, true
 }
 
 func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
