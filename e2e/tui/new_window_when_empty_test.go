@@ -1,7 +1,10 @@
 package tuie2e
 
 import (
+	"bufio"
 	"encoding/json"
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -9,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -67,12 +71,68 @@ func clientMode(t *testing.T, base string) string {
 	return mode
 }
 
+// daemonClientMode is the mode the attached client says it is in, or "" when
+// no client answers. The daemon passes the question on to the client, as it
+// does for tuios run-command GetSessionInfo.
 func daemonClientMode(base string) string {
-	info, err := daemonVerb[struct{ Mode string }](base, "run-command", map[string]any{"command": "GetSessionInfo"})
-	if err != nil || info.Mode == "unknown" {
+	res, err := clientQuery(base, "GetSessionInfo")
+	if err != nil {
 		return ""
 	}
-	return info.Mode
+	mode, _ := res["mode"].(string)
+	if mode == "unknown" {
+		return ""
+	}
+	return mode
+}
+
+func clientQuery(base, command string) (map[string]any, error) {
+	conn, err := net.DialTimeout("unix", frameSocket(base), uiTimeout)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(uiTimeout))
+	const id = "e2e-query"
+	for _, m := range []struct {
+		t session.MessageType
+		p any
+	}{
+		{session.MsgHello, &session.HelloPayload{Version: "e2e", Protocol: session.ProtocolVersion, Width: 100, Height: 30}},
+		{session.MsgExecuteCommand, &session.ExecuteCommandPayload{CommandType: command, RequestID: id}},
+	} {
+		msg, err := session.NewMessage(m.t, m.p)
+		if err != nil {
+			return nil, err
+		}
+		if err := session.WriteMessage(conn, msg); err != nil {
+			return nil, err
+		}
+	}
+	for r := bufio.NewReader(conn); ; {
+		msg, err := session.ReadMessage(r)
+		if err != nil {
+			return nil, err
+		}
+		switch msg.Type {
+		case session.MsgError:
+			var e session.ErrorPayload
+			_ = msg.ParsePayload(&e)
+			return nil, fmt.Errorf("%s: %s", command, e.Message)
+		case session.MsgCommandResult:
+			var res session.CommandResultPayload
+			if err := msg.ParsePayload(&res); err != nil {
+				return nil, err
+			}
+			if res.RequestID != id {
+				continue
+			}
+			if !res.Success {
+				return nil, fmt.Errorf("%s: %s", command, res.Message)
+			}
+			return res.Data, nil
+		}
+	}
 }
 
 func sessionInfoMode(out string) (string, error) {
