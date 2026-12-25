@@ -434,6 +434,8 @@ func TestAnOlderDaemonKeepsTheQueue(t *testing.T) {
 			b.m.State.Read = b.m.State.Opened
 		})
 		r.a.change(func() { r.a.keepText(readerAt, "one", "q1", "plan") })
+		r.until("the queue", func() bool { return r.HasText("1 message waits") })
+		r.openQueue()
 		r.until("ready", func() bool { _, ok := r.AccessNamed("Send now: plan"); return ok })
 		r.a.unqueue(r.talk(), q, now)
 		r.until("the words", func() bool { return r.HasText("Update tuios on devbox to do this from here.") })
