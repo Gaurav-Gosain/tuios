@@ -60,14 +60,19 @@ struct LiveCardColors {
 
 /// How long the agent works, or when the card was last right. iOS stops the app
 /// soon after it leaves the screen, and the card stays. A timer has no width of its
-/// own: without one, the Lock Screen draws an empty card.
+/// own: without one, the Lock Screen draws an empty card. On a dimmed screen iOS
+/// rounds a timer, and says "5 minutes" after 25 seconds, so the card says there
+/// when the work started.
 struct LiveCardTime: View {
+    @Environment(\.isLuminanceReduced) private var dimmed
     let card: LiveCardState
     let old: Bool
 
     var body: some View {
         if old {
             Text("As of \(card.at.formatted(date: .omitted, time: .shortened))").fixedSize()
+        } else if let since = card.since, dimmed {
+            Text("Since \(since.formatted(date: .omitted, time: .shortened))").fixedSize()
         } else if let since = card.since {
             Text(since, style: .timer).monospacedDigit().multilineTextAlignment(.trailing).frame(width: 72, alignment: .trailing)
         }
