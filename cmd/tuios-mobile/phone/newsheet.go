@@ -649,8 +649,11 @@ func (a *App) nothingAnswers() {
 func (a *App) homeRoom() func() float32 {
 	size := ui.Current().Size()
 	return func() float32 {
-		if a.wide() {
+		switch {
+		case a.hasList():
 			return a.listWidth()
+		case a.wide():
+			return size.Get().Width - railWidth
 		}
 		return size.Get().Width
 	}

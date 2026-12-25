@@ -207,7 +207,7 @@ func (a *App) workRows(rows *ui.Memo[[]entry], face func(entry), open func(Route
 func (a *App) homeRow(e entry) {
 	open := func() bool {
 		r, ok := a.top()
-		return a.wide() && (ok && a.path(r) == a.path(e.to) || !ok && a.first.Get() == e.key)
+		return a.hasList() && (ok && a.path(r) == a.path(e.to) || !ok && a.first.Get() == e.key)
 	}
 	across := func() s.Alignment {
 		if e.asks+e.words+e.why == "" && a.scale() < largeText {

@@ -154,7 +154,7 @@ func (a *App) itemHead(to Route, q *asked) {
 		return strings.Join(parts, " · ")
 	}
 	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(6, 8, 6, 8)).Children(func() {
-		ui.Show(func() bool { return !a.wide() }, func() {
+		ui.Show(func() bool { return !a.hasList() }, func() {
 			tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				Icon("chevron-left", 22, tone.Text)
 			})
@@ -299,7 +299,7 @@ func (a *App) leaveItem(to Route) {
 	if top, ok := a.peekTop(); !ok || a.path(top) != a.path(to) {
 		return
 	}
-	if a.isWide() && a.tab.Peek() == TabHome {
+	if ui.Untrack(a.hasList) && a.tab.Peek() == TabHome {
 		for _, r := range questions(a.inbox.Peek()) {
 			if waitsForAnswer(r.Item) && (r.Machine != to.Machine || r.Item.ID != to.Label) {
 				a.Open(routeOf(r), true)

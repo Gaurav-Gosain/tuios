@@ -102,7 +102,7 @@ func (a *App) homeSheet() {
 
 // homeQuestions are the questions that wait, in the order of every view.
 func (a *App) homeQuestions(label string) {
-	card := func(r Row) bool { return !a.wide() && waitsForAnswer(r.Item) }
+	card := func(r Row) bool { return !a.hasList() && waitsForAnswer(r.Item) }
 	cards := ui.NewMemoFunc(func() []string {
 		var out []string
 		for _, r := range questions(a.inbox.Get()) {

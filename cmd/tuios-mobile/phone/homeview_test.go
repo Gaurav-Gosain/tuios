@@ -201,3 +201,22 @@ func TestTheListOfATablet(t *testing.T) {
 		t.Errorf("the notice is at %v, over the list", note)
 	}
 }
+
+// TestOneColumnOnItsSide: a phone on its side with large text has no room for a
+// list beside a page. Home is the list, and Back leaves a page.
+func TestOneColumnOnItsSide(t *testing.T) {
+	r := open(t, device{name: "side", w: 874, h: 402, right: 44, bottom: 21, left: 44})
+	r.SetPreferences(ui.Preferences{TextScale: 1.8})
+	r.settle()
+	r.sees("2 need you")
+	r.hides("Open an agent to read its conversation.")
+	r.tap("billing-split")
+	r.settle()
+	r.sees("Add a message")
+	r.tap("Back")
+	r.settle()
+	r.sees("2 need you")
+	r.walk("More", "Files", "web")
+	r.sees("README.md")
+	r.hides("Choose a file to read it here.")
+}

@@ -188,9 +188,13 @@ func (a *App) region(t Tab) {
 	})
 }
 
+// hasList reports whether the window has room for a list beside a page. A phone
+// on its side with large text has the rail, but one column beside it.
+func (a *App) hasList() bool { return a.wide() && a.listWidth() > 0 }
+
 // homeSplit reports whether Home keeps its list beside the page.
 func (a *App) homeSplit() bool {
-	return a.wide() && !a.alone() && !a.besideTalk() && !a.paneAlone()
+	return a.hasList() && !a.alone() && !a.besideTalk() && !a.paneAlone()
 }
 
 // pageLeft is where the page starts that a notice belongs to: after the rail,

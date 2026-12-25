@@ -330,7 +330,7 @@ func (a *App) showTerminal(r Route) { a.over(r, routePane)() }
 // of Home stays beside its first page.
 func (a *App) goesBack() bool {
 	t := a.tab.Get()
-	return !a.wide() || t != TabHome || a.alone() || len(a.routers[t].History()) > 2
+	return !a.hasList() || t != TabHome || a.alone() || len(a.routers[t].History()) > 2
 }
 
 func (a *App) talkRefused(t *talk, w whyNot, up bool) {

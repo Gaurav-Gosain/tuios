@@ -379,7 +379,7 @@ func (p *folderPage) view() {
 		p.arrive(l)
 		return l, nil
 	})
-	ui.Watch(func() bool { return a.wide() || p.sel.Get().Path == "" }, func(ok, _ bool) {
+	ui.Watch(func() bool { return a.hasList() || p.sel.Get().Path == "" }, func(ok, _ bool) {
 		if ok {
 			return
 		}
@@ -389,12 +389,12 @@ func (p *folderPage) view() {
 	})
 	row(s.Grow(1), s.Basis(0), s.Align(s.Stretch)).Children(func() {
 		column(s.MinWidth(0), s.Dynamic(func() s.Attr {
-			if a.wide() {
+			if a.hasList() {
 				return s.Of(s.Width(a.listWidth()), s.NoShrink(true))
 			}
 			return s.Of(s.Grow(1), s.Basis(0))
 		})).Children(p.left)
-		ui.Show(a.wide, func() {
+		ui.Show(a.hasList, func() {
 			ui.Box().Style(s.Width(1), s.NoShrink(true), s.Background(tone.Line))
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 				ui.DynamicOn(p.sel.Get, func(r fileRow) {
@@ -429,7 +429,7 @@ func (p *folderPage) open(r fileRow) {
 	switch a := p.a; {
 	case r.Folder:
 		a.openFiles(p.r.Machine, r.Path)
-	case a.isWide():
+	case ui.Untrack(a.hasList):
 		p.sel.Set(r)
 	default:
 		to := Route{Kind: routeFile, Machine: p.r.Machine, Label: r.Path, Title: r.Name}
@@ -547,7 +547,7 @@ func (p *folderPage) locked() bool {
 func (p *folderPage) row(r fileRow) {
 	a := p.a
 	shut := func() bool { return !r.Folder && p.locked() }
-	open := func() bool { return a.wide() && p.sel.Get().Path == r.Path }
+	open := func() bool { return a.hasList() && p.sel.Get().Path == r.Path }
 	word, color := gitWord(r.Git)
 	label := func() string {
 		w := r.Name + ", " + r.Line
