@@ -271,6 +271,34 @@ func TestAMissedChangeGoesAgain(t *testing.T) {
 	}
 }
 
+// TestAQuestionThatChangesItsNameCallsOnce: the machine lists a question first
+// without its request, and the app can miss it for a moment. It is the same question
+// all the time. Another request of the same agent is a new one.
+func TestAQuestionThatChangesItsNameCallsOnce(t *testing.T) {
+	name := func(request string) string {
+		return askItem("studio", &dc.AttentionItem{ID: "1", RequestID: request})
+	}
+	r := working(t)
+	r.do("background")
+	for _, item := range []string{name(""), name("r1"), "", name("r1"), name(""), name("r1")} {
+		r.asks(item)
+		r.wait(2 * time.Second)
+	}
+	if len(r.act.calls) != 1 {
+		t.Fatalf("one question calls %d times", len(r.act.calls))
+	}
+	r.asks(name("r2"))
+	if len(r.act.calls) != 2 {
+		t.Fatalf("after the next question the card called %d times", len(r.act.calls))
+	}
+	r.m.State.Items, r.ask = nil, nil
+	r.say(dc.AgentWorking)
+	r.asks(name(""))
+	if len(r.act.calls) != 3 {
+		t.Fatalf("a question after more work: %d calls", len(r.act.calls))
+	}
+}
+
 // TestTheCardCallsOncePerQuestion: a question on the card calls the person one
 // time, also after more news of the agent. The next question calls again. A
 // question that the person looks at does not call.

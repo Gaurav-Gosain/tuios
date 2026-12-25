@@ -16,7 +16,7 @@ func cardAsks(t *testing.T, rule phone.LockRule, it ...dc.AttentionItem) *alertR
 	r := alerts(t)
 	r.n.lock = func() phone.LockRule { return rule }
 	r.m.State.Daemon = "run1"
-	r.n.setFront(false)
+	r.n.front = false
 	r.items(it...)
 	return r
 }

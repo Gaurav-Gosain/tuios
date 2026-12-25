@@ -4,6 +4,7 @@ import (
 	"log"
 	"maps"
 	"slices"
+	"strings"
 	"sync/atomic"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
@@ -36,12 +37,16 @@ func (k *cardCalls) publish(running bool, followed map[phone.AgentKey]bool, show
 }
 
 func (k *cardCalls) call(c phone.LiveCard, next livecard.Card, saw func(machine, session, window string) bool) (call *livecard.Alert, items []string) {
-	open := map[string]bool{}
+	open, missed := map[string]bool{}, false
 	for i, a := range next.Agents {
-		if a.State != livecard.Needs || a.Ask == nil || a.Ask.Item == "" || a.Ask.Note != "" {
+		if a.State != livecard.Needs || a.Ask == nil {
 			continue
 		}
-		item := a.Ask.Item
+		if a.Ask.Item == "" || a.Ask.Note != "" {
+			missed = true
+			continue
+		}
+		item := k.heard(a.Ask.Item)
 		open[item] = true
 		switch key := c.Keys[i]; {
 		case k.told[item]:
@@ -57,8 +62,28 @@ func (k *cardCalls) call(c phone.LiveCard, next livecard.Card, saw func(machine,
 			}
 		}
 	}
-	maps.DeleteFunc(k.told, func(item string, _ bool) bool { return !open[item] })
+	maps.DeleteFunc(k.told, func(item string, _ bool) bool { return !missed && !open[item] })
 	return call, items
+}
+
+func (k *cardCalls) heard(item string) string {
+	name, request := cutRequest(item)
+	for old, yes := range k.told {
+		if was, asked := cutRequest(old); !yes || was != name || asked == request || asked != "" && request != "" {
+			continue
+		} else if asked != "" {
+			return old
+		}
+		k.told[item] = true
+	}
+	return item
+}
+
+func cutRequest(item string) (name, request string) {
+	if i := strings.LastIndexByte(item, ' '); i >= 0 {
+		return item[:i], item[i+1:]
+	}
+	return item, ""
 }
 
 func (k *cardCalls) called(items []string) {
