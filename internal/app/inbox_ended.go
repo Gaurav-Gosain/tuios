@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"tuios.dev/cellstr"
 )
 
@@ -37,7 +38,7 @@ func foldEnded(rows []ckRow) []ckRow {
 			r.batch = nil
 			continue
 		}
-		slices.SortFunc(r.batch, func(a, b session.AttentionItem) int { return strings.Compare(inboxWho(a), inboxWho(b)) })
+		sortx.SortFunc(r.batch, func(a, b session.AttentionItem) int { return strings.Compare(inboxWho(a), inboxWho(b)) })
 		r.kind, r.agent, r.key = ckRowItem, -1, "b:"+r.batch[0].Batch
 	}
 	return out
@@ -153,7 +154,7 @@ func (m *OS) endedOneDetail(it session.AttentionItem, width int) []string {
 }
 
 func (m *OS) resumable(items []session.AttentionItem) []session.AttentionItem {
-	return slices.DeleteFunc(slices.Clone(items), func(it session.AttentionItem) bool { return m.resumeRowWords(it) != "" })
+	return sortx.DeleteFunc(slices.Clone(items), func(it session.AttentionItem) bool { return m.resumeRowWords(it) != "" })
 }
 
 func (m *OS) resumeBatch(items []session.AttentionItem) tea.Cmd {
