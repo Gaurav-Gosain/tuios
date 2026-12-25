@@ -10,7 +10,8 @@ import (
 )
 
 // homeAsk is the view with the text box for new work. The box is the one of
-// New, with the same text, so a change of the view keeps it.
+// New, with the same text, so a change of the view keeps it. It stands alone
+// where the keyboard leaves no room for a whole question.
 func (a *App) homeAsk() {
 	v := a.newViewMemo()
 	f := a.form

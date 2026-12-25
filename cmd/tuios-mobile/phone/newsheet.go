@@ -227,6 +227,7 @@ func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall fun
 		if ui.Untrack(f.text.Get) == "" {
 			in.AutoFocus()
 		}
+		keepCaret(in)
 		in.OnSubmit(func() { a.startWork(v) })
 		a.newExtras(v)
 		busy := func() bool { return v.Get().busy != "" }
@@ -562,6 +563,7 @@ func (a *App) homeBox(v *ui.Memo[newView]) {
 				a.readOffers()
 			}
 		})
+		keepCaret(in)
 		in.OnSubmit(func() { a.startWork(v) })
 		a.newExtras(v)
 		pills := func() {
