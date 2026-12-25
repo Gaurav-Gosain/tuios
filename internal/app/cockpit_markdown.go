@@ -406,6 +406,9 @@ func ckRuneWidth(r rune) int {
 	return ansi.StringWidth(string(b[:utf8.EncodeRune(b[:], r)]))
 }
 
+// Keep one copy of the width loop across the card renderers.
+//
+//go:noinline
 func ckTextWidth(s string) int {
 	n := 0
 	for _, r := range s {
@@ -414,6 +417,9 @@ func ckTextWidth(s string) int {
 	return n
 }
 
+// Keep this loop out of each caller when ckTextWidth is a single call.
+//
+//go:noinline
 func ckSegsWidth(segs []ckSeg) int {
 	n := 0
 	for _, s := range segs {

@@ -8,7 +8,7 @@ import (
 )
 
 func TestCommandSpans(t *testing.T) {
-	for _, sep := range []string{"\n", "␊", " "} {
+	for _, sep := range []string{"\n", "␊"} {
 		s := strings.Join([]string{"cat > out.json <<'END'", `{"id": 42}`, "END"}, sep)
 		var number bool
 		for _, sp := range CommandSpans(s) {

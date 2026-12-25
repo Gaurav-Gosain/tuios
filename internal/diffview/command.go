@@ -1,27 +1,20 @@
 package diffview
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+)
 
 // CommandSpans covers the exact bytes on screen, including plain text and
-// line separators. The thread shows newlines as control pictures. Approval
-// summaries can have spaces in their place. In that case only infer a body
-// when a matching delimiter ends the summary.
+// line separators. The thread shows newlines as control pictures.
+// A one-line summary cannot recover the original indentation.
 func CommandSpans(text string) []Span {
 	sep := "\n"
 	if !strings.Contains(text, sep) && strings.Contains(text, "␊") {
 		sep = "␊"
 	}
 	lines := strings.Split(text, sep)
-	if len(lines) == 1 {
-		if _, tail, ok := strings.Cut(text, "<<"); ok {
-			tail = strings.TrimLeft(tail, "- \t")
-			word, body, _ := strings.Cut(tail, " ")
-			end := strings.Trim(word, "'\"\\")
-			if content, ok := strings.CutSuffix(body, " "+end); ok && end != "" {
-				lines = []string{text[:len(text)-len(body)-1], content, end}
-			}
-		}
-	}
 	var out []Span
 	at, base := 0, 0
 	for i, row := range HighlightLang("bash", lines) {
@@ -40,4 +33,36 @@ func CommandSpans(text string) []Span {
 		out = append(out, Span{at, len(text), Plain})
 	}
 	return out
+}
+
+// ExpandTabs draws tabs at eight-column stops and moves the command spans
+// in place. Scan first because <<- strips leading tabs but not spaces.
+func ExpandTabs(text string, spans []Span) string {
+	if !strings.Contains(text, "\t") {
+		return text
+	}
+	var b strings.Builder
+	col, start, last := 0, 0, 0
+	for i, r := range text {
+		if len(spans) > 0 && spans[0].End == i {
+			end := b.Len() + i - last
+			spans[0].Start, spans[0].End = start, end
+			start, spans = end, spans[1:]
+		}
+		if r == '\t' {
+			b.WriteString(text[last:i])
+			n := 8 - col%8
+			b.WriteString("        "[:n])
+			last, col = i+1, col+n
+		} else if r == '\n' {
+			col = 0
+		} else {
+			col += ansi.StringWidth(string(r))
+		}
+	}
+	b.WriteString(text[last:])
+	if len(spans) > 0 {
+		spans[0].Start, spans[0].End = start, b.Len()
+	}
+	return b.String()
 }

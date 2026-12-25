@@ -124,3 +124,12 @@ func TestDecisionBarCommandText(t *testing.T) {
 		t.Fatalf("the bar shows %q", k.tt.Texts())
 	}
 }
+
+func TestDecisionBarLeavesHeredocInPane(t *testing.T) {
+	it := held()
+	it.RequestID = ""
+	it.Summary = "approve Bash: python3 - <<'PY' if files: for path in files: print(path) PY"
+	if q, target, _ := inbox.Ask(it, nil); q == "" || target != "" {
+		t.Fatalf("the bar shows %q %q", q, target)
+	}
+}

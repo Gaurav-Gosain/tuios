@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -140,7 +141,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room int) (string, ove
 		if directMenu(pk) && len(pk.Detail) > 0 {
 			lines = nil
 			for _, line := range pk.Detail {
-				lines = append(lines, wrapPlain(printableTitle(line), textW-2)...)
+				lines = append(lines, cellstr.Wrap(peekBodyLine(line), textW-2, cellstr.WrapOptions{Hard: true})...)
 			}
 		}
 		if len(pk.Actions) == 0 && p.Err != "" {

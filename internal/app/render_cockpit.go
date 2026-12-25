@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -20,6 +21,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -2516,14 +2518,8 @@ func (m *OS) cockpitTabs(e sidebarAgentEntry, r ckRow) []string {
 	return append([]string{"Thread", changes}, side...)
 }
 
-func (m *OS) ckApprovalLines(it session.AttentionItem, where string, width int, now time.Time) (inset, detail []string) {
-	tool, text := risk.ParseSummary(it.Summary)
-	if tool == "" {
-		text = it.Summary
-	} else if tool != "Bash" {
-		text = tool + "  " + text
-	}
-	inset = wrapPlain(printableTitle(text), max(width-6, 8))
+func (m *OS) ckApprovalDetail(it session.AttentionItem, where string, width int, now time.Time) []string {
+	var detail []string
 	detail = append(detail, "  in "+where)
 	if slices.Contains(it.Options, session.ApprovalAlways) && len(it.AlwaysScope) > 0 {
 		for _, rule := range it.AlwaysScope {
@@ -2548,7 +2544,7 @@ func (m *OS) ckApprovalLines(it session.AttentionItem, where string, width int, 
 			detail = append(detail, "  "+l)
 		}
 	}
-	return inset, detail
+	return detail
 }
 
 func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, right, y int) int {
@@ -2609,7 +2605,10 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	var detail, inset []string
 	var planDetail func(int) []string
 	plain := it.Kind == session.AttentionApproval && st.approvals.answer.reason == nil && inboxShowsWhole(it)
-	cut := false
+	cut, asked := false, false
+	var colors ckCommand
+	tool, text := risk.ParseSummary(it.Summary)
+	pk := m.inboxPanePrompt(it)
 	if plain {
 		where := m.inboxWhere(it)
 		if r.agent >= 0 {
@@ -2624,8 +2623,26 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 				where = ckHomePath(p)
 			}
 		}
-		inset, detail = m.ckApprovalLines(it, where, inner, now)
-		cut = len(inset) > 4
+		detail = m.ckApprovalDetail(it, where, inner, now)
+		// The hook flattens commands it cannot hold. Use the pane's
+		// lines instead of guessing which spaces used to be newlines.
+		asked = !held && transcriptview.ShellTool(tool) && (strings.Contains(text, "<<") || pk != nil && len(pk.Lines) > 1)
+		if asked {
+			if pk != nil && pk.Found && !pk.Partial && len(pk.Lines) > 0 {
+				text = strings.Join(pk.Lines, "\n")
+			} else {
+				tool, text = "", partialPromptWords
+			}
+		}
+		colors = commandColors(tool, text)
+		if colors.text != "" {
+			text = colors.text
+		}
+		if !asked && tool != "" && tool != "Bash" {
+			text = tool + "  " + text
+		}
+		inset = cellstr.Wrap(text, max(inner-6, 8), cellstr.WrapOptions{Hard: true})
+		cut = !asked && len(inset) > 4
 		if cut {
 			inset = append(inset[:3], chromekit.Ellipsis())
 		}
@@ -2664,11 +2681,10 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		return btn{key, prefix + session.AgentName(name, min(room, 24)) + suffix, action}
 	}
 	qopts := m.inboxQuestionOptions(it)
-	pk := m.inboxPanePrompt(it)
 	if directMenu(pk) {
 		inset, detail, plain, cut = nil, nil, false, false
 		for _, line := range pk.Detail {
-			for _, s := range wrapPlain(printableTitle(line), inner) {
+			for _, s := range cellstr.Wrap(peekBodyLine(line), inner, cellstr.WrapOptions{Hard: true}) {
 				detail = append(detail, "  "+s)
 			}
 		}
@@ -2680,8 +2696,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	if st.approvals.answer.reason == nil {
 		one = m.inboxHandsLead(it)
 	}
-	asked := false
-	if lines := inboxPromptLines(pk, inner); one != "" && !directMenu(pk) && len(lines) > 0 {
+	if lines := inboxPromptLines(pk, inner); !asked && one != "" && !directMenu(pk) && len(lines) > 0 {
 		if !plain {
 			detail = nil
 		}
@@ -2822,7 +2837,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	cut = cut || h > y1-y0
 	answerable := held || directMenu(pk)
-	if cut && answerable {
+	if cut && (answerable || asked) {
 		inset, btns = nil, nil
 		key := m.inboxKeyOr(config.ActionInboxGo, "enter")
 		if key == overlay.EnterGlyph {
@@ -2920,11 +2935,6 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		c.text(tx+3, ty, headerEnd-1, ckSeg{t: who, fg: pal.FgMute})
 	}
 	yy := by
-	var colors ckCommand
-	tool, text := risk.ParseSummary(it.Summary)
-	if plain {
-		colors = commandColors(tool, text)
-	}
 	for i, s := range inset {
 		if yy >= y1 {
 			break

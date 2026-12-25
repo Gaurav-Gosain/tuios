@@ -12,6 +12,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/roles"
@@ -438,32 +439,40 @@ func (a *App) approvalCard(c *ui.Context, pal *palette, ag client.Agent, it daem
 				}
 			}
 		})
-		target := it.Summary
-		if _, t, ok := ckAsk(target); ok {
-			target = t
+		tool, target, ok := ckAsk(it.Summary)
+		if !ok {
+			target = it.Summary
 		}
+		shell := transcriptview.ShellTool(tool)
 		mono := a.termFamily()
 		if ckIsEdit(it) {
 			a.ckEditBlock(c, pal, it)
 		} else if a.ckEndedEdit(c, pal, it) {
 		} else if !held && pk != nil && len(pk.lines) > 0 && (!question || len(pk.actions) > 0) {
-			ui.Column(c).Radius(rControl).Background(ckCodeBg(pal)).Padding(12, 16).Gap(1).Clip().Children(func() {
-				for _, l := range pk.lines {
-					ui.Text(c, l).Font(mono).FontSize(fsCode).TextColor(pal.text).SingleLine()
+			ui.ScrollHorizontal(c).Radius(rControl).Background(ckCodeBg(pal)).Padding(12, 16).Children(func() {
+				text := strings.Join(pk.lines, "\n")
+				var prompt ui.Element
+				if shell {
+					prompt = ui.RichText(c, a.commandRuns(c, pal, text, pal.text)...)
+				} else {
+					prompt = ui.Text(c, diffview.ExpandTabs(text, nil))
 				}
+				prompt.Font(mono).FontSize(fsCode).TextColor(pal.text).NoWrap()
 			})
+		} else if !held && shell && strings.Contains(target, "<<") {
+			ui.Text(c, locales.CockpitAnswerInPane()).FontSize(fsBody).TextColor(pal.text)
 		} else if target != "" && question {
 			ui.Text(c, target).FontSize(fsProse).LineHeight(22.0 / fsProse).TextColor(pal.text).MaxLines(6).Selectable()
-		} else if tool, _, _ := ckAsk(it.Summary); target != "" && !ckEditTool(tool) {
+		} else if target != "" && !ckEditTool(tool) {
 			ui.Row(c).Radius(rControl).Background(ckCodeBg(pal)).Padding(commandPad, 16).Gap(8).Children(func() {
 				ui.Text(c, "$").Font(mono).FontSize(fsCode).TextColor(pal.textFaint).Shrink(0)
 				var command ui.Element
-				if transcriptview.ShellTool(tool) {
+				if shell {
 					command = ui.RichText(c, a.commandRuns(c, pal, target, pal.text)...)
 				} else {
-					command = ui.Text(c, target)
+					command = ui.Text(c, target).MaxLines(6)
 				}
-				command.Font(mono).FontSize(fsCode).LineHeight(1.5).TextColor(pal.text).Grow(1).MinWidth(0).MaxLines(6).Selectable()
+				command.Font(mono).FontSize(fsCode).LineHeight(1.5).TextColor(pal.text).Grow(1).MinWidth(0).Selectable()
 			})
 		}
 		rules := it.Risk

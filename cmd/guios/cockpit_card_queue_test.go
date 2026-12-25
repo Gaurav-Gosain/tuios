@@ -100,7 +100,8 @@ func checkApprovalAction(t *testing.T, tab string) {
 }
 
 func TestCommandRunsPreserveText(t *testing.T) {
-	const cmd = "python3 - <<'PY'\nprint(42)\nPY"
+	const cmd = "python3 - <<'PY'\nif files:\n\tfor path in files:\n\t\tprint(path)\nPY"
+	const want = "python3 - <<'PY'\nif files:\n        for path in files:\n                print(path)\nPY"
 	a := &App{}
 	var runs []ui.Span
 	tester := ui.NewTester(func(c *ui.Context) {
@@ -113,7 +114,7 @@ func TestCommandRunsPreserveText(t *testing.T) {
 	for _, r := range runs {
 		got += r.Text
 	}
-	if got != cmd {
-		t.Fatalf("got %q, want %q", got, cmd)
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

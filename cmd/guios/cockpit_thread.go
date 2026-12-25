@@ -677,6 +677,11 @@ func (a *App) toolItem(c *ui.Context, pal *palette, th *ckThread, it *ckItem, mo
 			statusMark(c, pal, status)
 		}
 	}, func() {
+		if transcriptview.ShellTool(tool) && strings.ContainsAny(it.e.Target, "\n\t") {
+			ui.ScrollHorizontal(c).Children(func() {
+				ui.RichText(c, a.commandRuns(c, pal, it.e.Target, pal.text)...).Font(mono).FontSize(fsCode).LineHeight(1.5).NoWrap().Selectable()
+			})
+		}
 		out := it.e.Text
 		if it.res != nil {
 			out = it.res.Text
@@ -1005,6 +1010,7 @@ func (a *App) commandRuns(c *ui.Context, pal *palette, text string, plain ui.Col
 	syn := a.syntaxColors(c, pal)
 	syn[diffview.Plain] = plain
 	spans := diffview.CommandSpans(text)
+	text = diffview.ExpandTabs(text, spans)
 	runs := make([]ui.Span, len(spans))
 	for i, sp := range spans {
 		runs[i] = ui.Span{Text: text[sp.Start:sp.End], Color: syn[sp.Class]}

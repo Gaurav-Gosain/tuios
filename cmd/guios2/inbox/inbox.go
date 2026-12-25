@@ -411,7 +411,13 @@ func Key(it daemonclient.AttentionItem) string {
 // command or path it asks about. Shell is true for a shell command.
 func Ask(it daemonclient.AttentionItem, pk *Prompt) (question, target string, shell bool) {
 	if tool, t, ok := toolAsk(it.Summary); ok && !strings.EqualFold(tool, it.Kind) {
-		return locales.CockpitAllowTool(tool) + "?", t, transcriptview.ShellTool(tool)
+		shell := transcriptview.ShellTool(tool)
+		if shell && !Held(it) && strings.Contains(t, "<<") {
+			// The pane above the bar has the original lines. The summary
+			// collapses newlines and indentation into single spaces.
+			return locales.CockpitAllowTool(tool) + "?", "", false
+		}
+		return locales.CockpitAllowTool(tool) + "?", t, shell
 	}
 	if pk != nil {
 		if q, t, shell := askLines(pk.Lines); q != "" {

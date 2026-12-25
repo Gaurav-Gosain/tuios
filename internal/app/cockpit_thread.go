@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -669,8 +670,8 @@ func ckFoldMark(l ckLook, ln ckLine, more, open bool) ckLine {
 	return ln
 }
 
-// Scan before wrapping. Match each displayed row back to the original
-// command so folding, whitespace cleanup and truncation stay unchanged.
+// Scan before expanding tabs and wrapping. Match the displayed rows to
+// their spans in order, skipping the newlines between them.
 type ckCommand struct {
 	text  string
 	spans []diffview.Span
@@ -681,7 +682,8 @@ func commandColors(tool, text string) ckCommand {
 	if !transcriptview.ShellTool(tool) {
 		return ckCommand{}
 	}
-	return ckCommand{text: text, spans: diffview.CommandSpans(text)}
+	spans := diffview.CommandSpans(text)
+	return ckCommand{text: diffview.ExpandTabs(text, spans), spans: spans}
 }
 
 func (cmd *ckCommand) row(l *ckLook, line string, fg color.Color) []ckSeg {
@@ -724,8 +726,8 @@ func (m *OS) ckToolCard(l ckLook, en threadEntry, out string, width int, open, a
 	label := printableTitle(ckToolTarget(en.Tool, en.Target))
 	head := m.ckToolLine(l, printableTitle(en.Tool), label, en.Status, width)
 	hit := "fold:" + en.ID
-	cmd := strings.TrimSpace(en.Target)
-	cmdMore := cmd != "" && (head.segs[2].t != "  "+label || strings.ContainsRune(cmd, '\n') || printableTitle(cmd) != label)
+	cmd := en.Target
+	cmdMore := cmd != "" && (cmd != label || head.segs[2].t != "  "+label)
 	target := head.segs[2]
 	if colors := commandColors(en.Tool, target.t); colors.text != "" {
 		head.segs = append(head.segs[:2], colors.row(&l, target.t, target.fg)...)
@@ -761,10 +763,14 @@ func (m *OS) ckToolCard(l ckLook, en threadEntry, out string, width int, open, a
 	if cmdMore {
 		colors := commandColors(en.Tool, cmd)
 		prompt := ""
+		var rows []string
 		if colors.text != "" {
 			prompt = "$ "
+			rows = cellstr.Wrap(colors.text, wrapW-len(prompt), cellstr.WrapOptions{Hard: true})
+		} else {
+			rows = threadWrap(cmd, wrapW)
 		}
-		for _, s := range threadWrap(cmd, wrapW-len(prompt)) {
+		for _, s := range rows {
 			segs := colors.row(&l, s, pal.FgDim)
 			segs[0].t = prompt + segs[0].t
 			ls = append(ls, ckLine{indent: 4, hit: hit, segs: segs})
@@ -802,7 +808,7 @@ func (m *OS) ckToolCard(l ckLook, en threadEntry, out string, width int, open, a
 func ckOutputLines(text string, width int, ascii bool) []string {
 	var out []string
 	for line := range strings.SplitSeq(strings.TrimRight(text, " \t\r\n"), "\n") {
-		line = strings.TrimRight(ckCodeText(ckExpandTabs(line), ascii), " ")
+		line = strings.TrimRight(ckCodeText(diffview.ExpandTabs(line, nil), ascii), " ")
 		body := strings.TrimLeft(line, " ")
 		lead := min(len(line)-len(body), width/2)
 		if body == "" {
@@ -817,25 +823,6 @@ func ckOutputLines(text string, width int, ascii bool) []string {
 		return nil
 	}
 	return out
-}
-
-func ckExpandTabs(line string) string {
-	if !strings.Contains(line, "\t") {
-		return line
-	}
-	var b strings.Builder
-	col := 0
-	for _, r := range line {
-		if r == '\t' {
-			n := 8 - col%8
-			b.WriteString(strings.Repeat(" ", n))
-			col += n
-			continue
-		}
-		b.WriteRune(r)
-		col += ansi.StringWidth(string(r))
-	}
-	return b.String()
 }
 
 //go:noinline
