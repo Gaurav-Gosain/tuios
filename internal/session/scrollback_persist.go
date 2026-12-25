@@ -382,6 +382,7 @@ func encodeHistory(h *savedHistory) ([]byte, error) {
 		zw.Reset(io.Discard)
 		historyGzipPool.Put(zw)
 	}()
+	registerGobTypes()
 	if err := gob.NewEncoder(zw).Encode(h); err != nil {
 		return nil, err
 	}
@@ -407,6 +408,7 @@ func decodeHistory(r io.Reader) (*savedHistory, error) {
 	defer zr.Close()
 	var h savedHistory
 	lr := io.LimitReader(zr, maxHistoryFile)
+	registerGobTypes()
 	if err := gob.NewDecoder(lr).Decode(&h); err != nil {
 		return nil, err
 	}

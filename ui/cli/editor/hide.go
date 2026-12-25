@@ -25,7 +25,7 @@ type hidden struct {
 }
 
 var (
-	noteIn = regexp.MustCompile(`(?s)<!--.*?-->`)
+	noteIn = lazyRE(`(?s)<!--.*?-->`)
 )
 
 func outside(a tml.Attr) bool {
@@ -88,7 +88,7 @@ func hide(base edit.Doc) (edit.Doc, hidden, error) {
 			return stand
 		}
 	}
-	src := noteIn.ReplaceAllStringFunc(string(d.Source()), func(s string) string { return "<!-- " + word("_note")(s) + " -->" })
+	src := noteIn().ReplaceAllStringFunc(string(d.Source()), func(s string) string { return "<!-- " + word("_note")(s) + " -->" })
 	src = hideFiles(src, word("_file"))
 	if src == string(d.Source()) {
 		return d, k, nil
@@ -260,10 +260,10 @@ func sameJSON(a, b any) bool {
 	return bytes.Equal(p, q) || json.Unmarshal(p, &x) == nil && json.Unmarshal(q, &y) == nil && reflect.DeepEqual(x, y)
 }
 
-var quotedWords = regexp.MustCompile(`'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"`)
+var quotedWords = lazyRE(`'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"`)
 
 func changes(expr string) bool {
-	return strings.ContainsFunc(quotedWords.ReplaceAllString(expr, ""), func(r rune) bool { return r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' })
+	return strings.ContainsFunc(quotedWords().ReplaceAllString(expr, ""), func(r rune) bool { return r == '_' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' })
 }
 
 func sameReach(was, now *tml.Node) error {

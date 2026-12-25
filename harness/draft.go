@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
@@ -254,15 +255,23 @@ type Box struct {
 	Form bool
 }
 
-var formChoice = regexp.MustCompile(`^\s*[❯›»>]\s*[0-9]+[.)]`)
-var formOptionRow = regexp.MustCompile(`^\s*(?:[❯›»>→●]\s+\S|[0-9]+[.)]\s+\S|\S+\s+[❯›]\s+\S)`)
-var formFooterStart = regexp.MustCompile(`(?i)^[\s─]*(?:press|enter|esc|tab|space|shift\+tab|ctrl|arrows?|\^|↑|↓|←|→)`)
-var formFooter = regexp.MustCompile(`(?i)(?:enter\s+(?:to\s+)?(?:confirm|select|submit)|space\s+to\s+toggle|arrows?\s+to\s+navigate|arrow\s+keys\s+to\s+navigate|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|←/→\s+(?:to\s+)?(?:switch|navigate|filter)|tab\s+(?:to\s+)?(?:amend|add\s+notes|complete)|esc\s+(?:to\s+)?(?:cancel|exit|close)|navigate)[^\n.]*(?:·|•|\||,|\bor\b)[^\n.]*(?:enter\s+(?:to\s+)?(?:confirm|select|submit)|space\s+to\s+toggle|arrows?\s+to\s+navigate|arrow\s+keys\s+to\s+navigate|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|←/→\s+(?:to\s+)?(?:switch|navigate|filter)|tab\s+(?:to\s+)?(?:amend|add\s+notes|complete)|esc\s+(?:to\s+)?(?:cancel|exit|close|go\s+back|interrupt)|ctrl\+[a-z]\s+to\s+\S+)`)
-var formActionHint = regexp.MustCompile(`(?i)^\s*(?:press\s+)?(?:enter\s+(?:to\s+)?(?:confirm|select|submit)|space\s+to\s+toggle|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|arrows?\s+to\s+navigate|arrow\s+keys\s+to\s+navigate|esc\s+(?:to\s+)?(?:cancel|exit|close))\s*$`)
+func lazyRE(pattern string) func() *regexp.Regexp {
+	return sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(pattern)
+	})
+}
 
-var dialogBoxFooter = regexp.MustCompile(`(?i)\b(?:enter\s+submit|esc\s+back|enter\s+confirm|esc\s+skip)\b`)
-var belowBoxFooter = regexp.MustCompile(`(?i)\b(?:enter\s+(?:to\s+)?(?:submit|confirm|select)|esc\s+(?:to\s+)?(?:back|skip|exit|close)|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|arrows?\s+to\s+navigate|space to toggle)\b`)
-var bareCancelFooter = regexp.MustCompile(`(?i)^\s*esc\s+(?:to\s+)?cancel\s*$`)
+var (
+	formChoice      = lazyRE(`^\s*[❯›»>]\s*[0-9]+[.)]`)
+	formOptionRow   = lazyRE(`^\s*(?:[❯›»>→●]\s+\S|[0-9]+[.)]\s+\S|\S+\s+[❯›]\s+\S)`)
+	formFooterStart = lazyRE(`(?i)^[\s─]*(?:press|enter|esc|tab|space|shift\+tab|ctrl|arrows?|\^|↑|↓|←|→)`)
+	formFooter      = lazyRE(`(?i)(?:enter\s+(?:to\s+)?(?:confirm|select|submit)|space\s+to\s+toggle|arrows?\s+to\s+navigate|arrow\s+keys\s+to\s+navigate|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|←/→\s+(?:to\s+)?(?:switch|navigate|filter)|tab\s+(?:to\s+)?(?:amend|add\s+notes|complete)|esc\s+(?:to\s+)?(?:cancel|exit|close)|navigate)[^\n.]*(?:·|•|\||,|\bor\b)[^\n.]*(?:enter\s+(?:to\s+)?(?:confirm|select|submit)|space\s+to\s+toggle|arrows?\s+to\s+navigate|arrow\s+keys\s+to\s+navigate|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|←/→\s+(?:to\s+)?(?:switch|navigate|filter)|tab\s+(?:to\s+)?(?:amend|add\s+notes|complete)|esc\s+(?:to\s+)?(?:cancel|exit|close|go\s+back|interrupt)|ctrl\+[a-z]\s+to\s+\S+)`)
+	formActionHint  = lazyRE(`(?i)^\s*(?:press\s+)?(?:enter\s+(?:to\s+)?(?:confirm|select|submit)|space\s+to\s+toggle|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|arrows?\s+to\s+navigate|arrow\s+keys\s+to\s+navigate|esc\s+(?:to\s+)?(?:cancel|exit|close))\s*$`)
+
+	dialogBoxFooter  = lazyRE(`(?i)\b(?:enter\s+submit|esc\s+back|enter\s+confirm|esc\s+skip)\b`)
+	belowBoxFooter   = lazyRE(`(?i)\b(?:enter\s+(?:to\s+)?(?:submit|confirm|select)|esc\s+(?:to\s+)?(?:back|skip|exit|close)|(?:↑/↓|↑↓)\s+(?:to\s+)?(?:navigate|select|choose)|arrows?\s+to\s+navigate|space to toggle)\b`)
+	bareCancelFooter = lazyRE(`(?i)^\s*esc\s+(?:to\s+)?cancel\s*$`)
+)
 
 const formFooterRows = 4
 
@@ -272,8 +281,9 @@ func footerEndsSentence(s string) bool {
 }
 
 func hasMenuOptionRow(rows []string) bool {
+	re := formOptionRow()
 	for _, row := range rows {
-		if formOptionRow.MatchString(row) {
+		if re.MatchString(row) {
 			return true
 		}
 	}
@@ -287,7 +297,7 @@ func menuFooterAbove(rows []string) bool {
 	start := max(0, len(rows)-formFooterRows)
 	for i := start; i < len(rows); i++ {
 		line := rows[i]
-		if !formFooterStart.MatchString(line) && (i > 0 || !strings.ContainsAny(line, "·|") || startsWithSpinner(line)) {
+		if !formFooterStart().MatchString(line) && (i > 0 || !strings.ContainsAny(line, "·|") || startsWithSpinner(line)) {
 			continue
 		}
 		chunk := make([]string, 0, len(rows)-i)
@@ -299,11 +309,13 @@ func menuFooterAbove(rows []string) bool {
 			continue
 		}
 		compact := strings.Join(chunk, "")
-		if formFooter.MatchString(compact) || formFooter.MatchString(joined) {
+		if ff := formFooter(); ff.MatchString(compact) || ff.MatchString(joined) {
 			return true
 		}
-		if hasMenuOptionRow(rows[max(0, i-formFooterRows):i]) && (formActionHint.MatchString(compact) || formActionHint.MatchString(joined)) {
-			return true
+		if hasMenuOptionRow(rows[max(0, i-formFooterRows):i]) {
+			if fh := formActionHint(); fh.MatchString(compact) || fh.MatchString(joined) {
+				return true
+			}
 		}
 	}
 	return false
@@ -318,18 +330,19 @@ func startsWithSpinner(line string) bool {
 }
 
 func formAbove(tail []string, top int, sent []string) bool {
+	fc := formChoice()
 	for i, line := range tail[:top] {
-		if formChoice.MatchString(line) && !sentPrompt(line, sent) && !(i > 0 && cutArrow(tail[i-1], line)) {
+		if fc.MatchString(line) && !sentPrompt(line, sent) && !(i > 0 && cutArrow(tail[i-1], line)) {
 			return true
 		}
 	}
 	return menuFooterAbove(tail[:top])
 }
 
-var arrowStem = regexp.MustCompile(`[^\s─-][^\n]*[^=-][=-]\s*$`)
+var arrowStem = lazyRE(`[^\s─-][^\n]*[^=-][=-]\s*$`)
 
 func cutArrow(above, line string) bool {
-	return strings.HasPrefix(strings.TrimSpace(line), ">") && arrowStem.MatchString(above)
+	return strings.HasPrefix(strings.TrimSpace(line), ">") && arrowStem().MatchString(above)
 }
 
 const sentPromptMin = 12
@@ -349,7 +362,7 @@ func sentPrompt(line string, sent []string) bool {
 }
 
 func dialogFooterBelow(tail []string) bool {
-	return dialogBoxFooter.MatchString(strings.Join(tail, "\n"))
+	return dialogBoxFooter().MatchString(strings.Join(tail, "\n"))
 }
 
 func formBelow(tail []string) bool {
@@ -361,11 +374,11 @@ func formBelow(tail []string) bool {
 		return false
 	}
 	for _, line := range tail {
-		if bareCancelFooter.MatchString(line) {
+		if bareCancelFooter().MatchString(line) {
 			return true
 		}
 	}
-	return belowBoxFooter.MatchString(joined) || formFooter.MatchString(joined)
+	return belowBoxFooter().MatchString(joined) || formFooter().MatchString(joined)
 }
 
 func isPureRule(line string) bool {
@@ -639,7 +652,7 @@ func (m *Manifest) readMailBox(tail, shown []string, below, start int, sent []st
 		return box
 	}
 	top := mailBoxTop(m, tail)
-	if formAbove(tail, top, sent) || top < len(tail) && formChoice.MatchString(tail[top]) {
+	if formAbove(tail, top, sent) || top < len(tail) && formChoice().MatchString(tail[top]) {
 		return Box{Form: true}
 	}
 	if m.Box.RuleBorders {

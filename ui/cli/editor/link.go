@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"tuios.dev/tml"
@@ -14,10 +15,10 @@ import (
 	"tuios.dev/tml/rows"
 )
 
-var statePath = regexp.MustCompile(`^state\.([A-Za-z_]\w*)$`)
+var statePath = lazyRE(`^state\.([A-Za-z_]\w*)$`)
 
 func stateKey(v string) string {
-	if m := statePath.FindStringSubmatch(v); m != nil {
+	if m := statePath().FindStringSubmatch(v); m != nil {
 		return m[1]
 	}
 	return ""
@@ -68,19 +69,23 @@ var ops = []struct{ op, name string }{
 	{"sum", "All added up"}, {"last", "The last one"}, {"max", "The biggest"}, {"count", "How many rows"},
 }
 
-var linkForms = []struct {
+type linkFormEntry struct {
 	op   string
 	form *regexp.Regexp
-}{
-	{"sum", regexp.MustCompile(`\{round\(sum\(state\.(\w+), '([^'}]*)'\), 2\)\}`)},
-	{"sum", regexp.MustCompile(`\{sum\(state\.(\w+), '([^'}]*)'\)\}`)},
-	{"max", regexp.MustCompile(`\{max\(state\.(\w+), '([^'}]*)'\)\}`)},
-	{"last", regexp.MustCompile(`\{state\.(\w+)\[len\(state\.\w+\)-1\]\.(\w+)\}`)},
-	{"count", regexp.MustCompile(`\{len\(state\.(\w+)()\)\}`)},
 }
 
+var linkForms = sync.OnceValue(func() []linkFormEntry {
+	return []linkFormEntry{
+		{"sum", regexp.MustCompile(`\{round\(sum\(state\.(\w+), '([^'}]*)'\), 2\)\}`)},
+		{"sum", regexp.MustCompile(`\{sum\(state\.(\w+), '([^'}]*)'\)\}`)},
+		{"max", regexp.MustCompile(`\{max\(state\.(\w+), '([^'}]*)'\)\}`)},
+		{"last", regexp.MustCompile(`\{state\.(\w+)\[len\(state\.\w+\)-1\]\.(\w+)\}`)},
+		{"count", regexp.MustCompile(`\{len\(state\.(\w+)()\)\}`)},
+	}
+})
+
 func linkIn(v string) (l link, before, after string, ok bool) {
-	for _, f := range linkForms {
+	for _, f := range linkForms() {
 		if m := f.form.FindStringSubmatchIndex(v); m != nil {
 			return link{v[m[2]:m[3]], f.op, v[m[4]:m[5]]}, v[:m[0]], v[m[1]:], true
 		}
@@ -188,7 +193,7 @@ func (e *Editor) sources() []source {
 				break
 			}
 		}
-		if s.field != "" && !fieldName.MatchString(s.field) {
+		if s.field != "" && !fieldName().MatchString(s.field) {
 			s.field = ""
 		}
 		out = append(out, s)
@@ -197,7 +202,7 @@ func (e *Editor) sources() []source {
 	return append(out, e.feeds()...)
 }
 
-var fieldName = regexp.MustCompile(`^[A-Za-z_]\w*$`)
+var fieldName = lazyRE(`^[A-Za-z_]\w*$`)
 
 func (s *source) ops() []string {
 	if s.field == "" {

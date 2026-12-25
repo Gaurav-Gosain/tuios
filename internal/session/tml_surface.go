@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -312,7 +311,18 @@ func (d *Daemon) tmlOwnerLabel(cs *connState) string {
 	return "tuios tml show"
 }
 
-var tmlIDLabel = regexp.MustCompile(`^pane [0-9a-f]{8}$`)
+func isTMLIDLabel(s string) bool {
+	if len(s) != 13 || s[:5] != "pane " {
+		return false
+	}
+	for i := 5; i < 13; i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
 
 func (d *Daemon) tmlPaneLabels(windowID string) []string {
 	sess := d.sessionHoldingWindow(windowID)
@@ -355,7 +365,7 @@ func (d *Daemon) tmlAgentName(harnessID string) string {
 }
 
 func (d *Daemon) tmlLabelIsOwnersAlone(windowID, label string) bool {
-	if label == "" || tmlIDLabel.MatchString(label) {
+	if label == "" || isTMLIDLabel(label) {
 		return false
 	}
 	for _, sess := range d.manager.AllSessions() {

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -161,7 +162,9 @@ type presetSuggestion struct {
 	preset, leader, label string
 }
 
-var tmuxPrefixLine = regexp.MustCompile(`(?m)^[ \t]*set(?:-option)?[ \t]+(?:-\w+[ \t]+)*prefix[ \t]+['"]?(?:C-|\^)([A-Za-z]|[Ss]pace)['"]?(?:[ \t]|$)`)
+var tmuxPrefixLine = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^[ \t]*set(?:-option)?[ \t]+(?:-\w+[ \t]+)*prefix[ \t]+['"]?(?:C-|\^)([A-Za-z]|[Ss]pace)['"]?(?:[ \t]|$)`)
+})
 
 const tmuxConfLimit = 64 << 10
 
@@ -178,7 +181,7 @@ func tmuxPrefix(path string) string {
 	if err != nil {
 		return ""
 	}
-	all := tmuxPrefixLine.FindAllSubmatch(data, -1)
+	all := tmuxPrefixLine().FindAllSubmatch(data, -1)
 	if len(all) == 0 {
 		return ""
 	}

@@ -38,7 +38,9 @@ const (
 	holdMaxTTL    = 7 * 24 * time.Hour
 )
 
-var holdNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
+var holdNameRE = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
+})
 
 type holdOwner struct {
 	window  string
@@ -102,7 +104,7 @@ func holdName(raw string) (string, *verbError) {
 	if name == "" {
 		return "", invalidParam("name", "name is required")
 	}
-	if !holdNameRE.MatchString(name) {
+	if !holdNameRE().MatchString(name) {
 		return "", invalidParam("name", "a hold name is 1 to 64 letters, digits and . _ : -, and starts with a letter or a digit, not "+echoName(raw))
 	}
 	return name, nil

@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
@@ -272,11 +273,13 @@ func a11yWords(s string) string {
 	return strings.Join(f, " ")
 }
 
-var a11yGap = regexp.MustCompile(`\s{2,}`)
+var a11yGap = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`\s{2,}`)
+})
 
 func a11yRowParts(raw string) (name, key string) {
 	var parts []string
-	for _, p := range a11yGap.Split(strings.TrimSpace(raw), -1) {
+	for _, p := range a11yGap().Split(strings.TrimSpace(raw), -1) {
 		if p != "" {
 			parts = append(parts, p)
 		}

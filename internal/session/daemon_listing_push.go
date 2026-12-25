@@ -57,6 +57,7 @@ func (d *Daemon) listingNotifier() {
 				continue
 			}
 			buf.Reset()
+			registerGobTypes()
 			if err := gob.NewEncoder(&buf).Encode(listingForPush(d.listSessions())); err != nil {
 				continue
 			}

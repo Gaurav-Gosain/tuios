@@ -180,6 +180,7 @@ func (mw *manifestWriter) json(kind byte, v any) error {
 }
 
 func encodeGob(v any) ([]byte, error) {
+	registerGobTypes()
 	var buf bytes.Buffer
 	if err := gob.NewEncoder(&buf).Encode(v); err != nil {
 		return nil, err
@@ -237,6 +238,7 @@ func readHandoffManifest(r io.Reader) (*handoffManifest, error) {
 				m.Sessions = append(m.Sessions, s)
 			}
 		case handoffRecPane:
+			registerGobTypes()
 			var p handoffPane
 			if err = gob.NewDecoder(bytes.NewReader(payload)).Decode(&p); err == nil {
 				m.Panes = append(m.Panes, p)

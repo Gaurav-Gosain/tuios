@@ -702,10 +702,12 @@ type Status struct {
 	Skill *SkillStatus `json:"skill,omitempty"`
 }
 
-var versionRe = regexp.MustCompile(`TUIOS_INTEGRATION_VERSION=(\d+)|` + managedMarker + ` (\d+)`)
+var versionRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`TUIOS_INTEGRATION_VERSION=(\d+)|` + managedMarker + ` (\d+)`)
+})
 
 func parseVersion(s string) int {
-	m := versionRe.FindStringSubmatch(s)
+	m := versionRe().FindStringSubmatch(s)
 	if m == nil {
 		return 0
 	}
@@ -826,7 +828,7 @@ func installedPrograms(t *Target, files [][]byte) []string {
 		}
 	}
 	for _, data := range files {
-		for _, m := range pluginProgramRe.FindAllSubmatch(data, -1) {
+		for _, m := range pluginProgramRe().FindAllSubmatch(data, -1) {
 			var p string
 			if jsonx.Unmarshal(m[1], &p) == nil {
 				add(p)
@@ -859,7 +861,9 @@ func hookProgram(cmd, id string) string {
 	return ""
 }
 
-var pluginProgramRe = regexp.MustCompile(`(?:const TUIOS|_TUIOS) = ("(?:[^"\\]|\\.)*")`)
+var pluginProgramRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`(?:const TUIOS|_TUIOS) = ("(?:[^"\\]|\\.)*")`)
+})
 
 func unshellWord(s string) string {
 	switch {

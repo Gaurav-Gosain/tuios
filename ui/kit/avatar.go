@@ -2,6 +2,7 @@ package kit
 
 import (
 	"strconv"
+	"sync"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -79,17 +80,18 @@ func AvatarGroup(f *ui.Frame, x, y int, names []string, most int) int {
 	return x - x0
 }
 
-var plusSmall = func() [100]string {
+var plusSmall = sync.OnceValue(func() *[100]string {
 	var a [100]string
 	for i := range a {
 		a[i] = "+" + strconv.Itoa(i)
 	}
-	return a
-}()
+	return &a
+})
 
 func plusText(n int) string {
-	if n >= 0 && n < len(plusSmall) {
-		return plusSmall[n]
+	table := plusSmall()
+	if n >= 0 && n < len(table) {
+		return table[n]
 	}
 	return "+" + strconv.Itoa(n)
 }

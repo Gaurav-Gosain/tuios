@@ -189,10 +189,12 @@ func (sc *StyleCache) ResetStats() {
 	sc.evicts.Store(0)
 }
 
-var globalStyleCache = NewStyleCache(1024)
+var getGlobalStyleCache = sync.OnceValue(func() *StyleCache {
+	return NewStyleCache(1024)
+})
 
 // GetGlobalStyleCache returns the global style cache instance.
 // This is used by the rendering functions to cache styles across all windows.
 func GetGlobalStyleCache() *StyleCache {
-	return globalStyleCache
+	return getGlobalStyleCache()
 }

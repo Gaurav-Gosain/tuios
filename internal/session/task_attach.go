@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,10 +105,21 @@ func attachmentDir() string {
 	return filepath.Join(filepath.Dir(getResurrectionDir()), "attachments")
 }
 
-var attachHashRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+func isAttachHash(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
 
 func attachmentPath(hash string) (string, error) {
-	if !attachHashRE.MatchString(hash) {
+	if !isAttachHash(hash) {
 		return "", errors.New("not an attachment hash")
 	}
 	return filepath.Join(attachmentDir(), hash[:2], hash), nil
@@ -749,7 +759,7 @@ func (d *Daemon) sweepAttachmentsNow(hashes []string) {
 func storedAttachments() []string {
 	var out []string
 	_ = filepath.WalkDir(attachmentDir(), func(_ string, e fs.DirEntry, err error) error {
-		if err == nil && !e.IsDir() && attachHashRE.MatchString(e.Name()) {
+		if err == nil && !e.IsDir() && isAttachHash(e.Name()) {
 			out = append(out, e.Name())
 		}
 		return nil

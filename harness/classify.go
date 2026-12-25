@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // Classify matches a harness's screen rules against the bottom of a pane and
@@ -45,7 +46,9 @@ func (m *Manifest) matchScreen(tail []string, only string) (state string, rule i
 	})
 }
 
-var runningLine = regexp.MustCompile(`^\s*(?:[*·✢\x{2733}✶✻✽•]|[\x{2801}-\x{28FF}]+)\s+\S.*\((?:[^()]*[\s,])?\d+[hms]\b`)
+var runningLine = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^\s*(?:[*·✢\x{2733}✶✻✽•]|[\x{2801}-\x{28FF}]+)\s+\S.*\((?:[^()]*[\s,])?\d+[hms]\b`)
+})
 
 func (b *BoxRule) emptyLast(tail []string) bool {
 	i := b.markerRow(tail)
@@ -72,7 +75,7 @@ func (m *Manifest) wentOn(rl *ScreenRule, tail []string) bool {
 	}
 	from := 0
 	for i, line := range slices.Backward(tail) {
-		if runningLine.MatchString(line) && !strings.Contains(line, "aiting for") {
+		if runningLine().MatchString(line) && !strings.Contains(line, "aiting for") {
 			from = i + 1
 			break
 		}

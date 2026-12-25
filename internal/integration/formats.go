@@ -20,7 +20,7 @@ type fileFormat interface {
 
 func maxVersion(data []byte) int {
 	best := 0
-	for _, m := range versionRe.FindAllStringSubmatch(string(data), -1) {
+	for _, m := range versionRe().FindAllStringSubmatch(string(data), -1) {
 		var v int
 		_, _ = fmt.Sscanf(m[1]+m[2], "%d", &v)
 		if v > best {

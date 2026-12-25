@@ -5,27 +5,34 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
 	"tuios.dev/tml"
 )
 
+func lazyRE(pattern string) func() *regexp.Regexp {
+	return sync.OnceValue(func() *regexp.Regexp {
+		return regexp.MustCompile(pattern)
+	})
+}
+
 var (
-	pathStart = regexp.MustCompile(`(?i)(^|[^\p{L}\p{N}/\\<.~#?&])((?:file:/+|~[\p{L}\p{N}_-]*/|\.{1,2}/|/)[\p{L}\p{N}_.@%+$-]|[a-z]:[\\/]{1,2}[^\s/]|\\\\[^\s\\])`)
-	homePath  = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}.])/(?:home|users|volumes|mnt|media|root)/[^\s'"]|\b[a-z]:\\|(?:^|\W)~/\w`)
-	fileWord  = regexp.MustCompile(`(?i)(^|[\s"'(>;=,:])([\p{L}\p{N}_.@%+-][\p{L}\p{N}_.@%+/-]*\.(?:csv|tsv|xlsx?|pdf|json|docx?|txt|md|png|jpe?g|gif|svg|webp|heic|zip|gz|tar|7z|db|sqlite3?|key|pem|p12|env|ya?ml|toml|ini|conf|cfg|xml|html?|log|sql|pptx?|numbers|pages|ods|odt|rtf|mp[34]|mov|wav|sh|bash|py|js|ts|rb|go|ps1|bat|exe|tml|eml|vcf|ics|bak|kdbx))\b`)
-	pathFile  = regexp.MustCompile(`(?i)\.(?:csv|tsv|xlsx?|pdf|json|docx?|txt|md|png|jpe?g|gif|svg|webp|heic|zip|gz|tar|7z|db|sqlite3?|key|pem|p12|env|ya?ml|toml|ini|conf|cfg|xml|html?|log|sql|pptx?|numbers|pages|ods|odt|rtf|mp[34]|mov|wav|sh|bash|py|js|ts|rb|go|ps1|bat|exe|tml|eml|vcf|ics|bak|kdbx)\b`)
-	perTime   = regexp.MustCompile(`(?i)^/(s|sec|second|min|minute|h|hour|day|night|week|month|year|person|piece|cup|kg|g|l|km|mi)$`)
-	names     = regexp.MustCompile(`^(state|item|event|form|row|value)\.`)
-	jsonWords = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
-	nameWords = regexp.MustCompile(`[\p{L}_][\p{L}\p{N}_]*`)
+	pathStart = lazyRE(`(?i)(^|[^\p{L}\p{N}/\\<.~#?&])((?:file:/+|~[\p{L}\p{N}_-]*/|\.{1,2}/|/)[\p{L}\p{N}_.@%+$-]|[a-z]:[\\/]{1,2}[^\s/]|\\\\[^\s\\])`)
+	homePath  = lazyRE(`(?i)(?:^|[^\p{L}\p{N}.])/(?:home|users|volumes|mnt|media|root)/[^\s'"]|\b[a-z]:\\|(?:^|\W)~/\w`)
+	fileWord  = lazyRE(`(?i)(^|[\s"'(>;=,:])([\p{L}\p{N}_.@%+-][\p{L}\p{N}_.@%+/-]*\.(?:csv|tsv|xlsx?|pdf|json|docx?|txt|md|png|jpe?g|gif|svg|webp|heic|zip|gz|tar|7z|db|sqlite3?|key|pem|p12|env|ya?ml|toml|ini|conf|cfg|xml|html?|log|sql|pptx?|numbers|pages|ods|odt|rtf|mp[34]|mov|wav|sh|bash|py|js|ts|rb|go|ps1|bat|exe|tml|eml|vcf|ics|bak|kdbx))\b`)
+	pathFile  = lazyRE(`(?i)\.(?:csv|tsv|xlsx?|pdf|json|docx?|txt|md|png|jpe?g|gif|svg|webp|heic|zip|gz|tar|7z|db|sqlite3?|key|pem|p12|env|ya?ml|toml|ini|conf|cfg|xml|html?|log|sql|pptx?|numbers|pages|ods|odt|rtf|mp[34]|mov|wav|sh|bash|py|js|ts|rb|go|ps1|bat|exe|tml|eml|vcf|ics|bak|kdbx)\b`)
+	perTime   = lazyRE(`(?i)^/(s|sec|second|min|minute|h|hour|day|night|week|month|year|person|piece|cup|kg|g|l|km|mi)$`)
+	names     = lazyRE(`^(state|item|event|form|row|value)\.`)
+	jsonWords = lazyRE(`"(?:[^"\\]|\\.)*"`)
+	nameWords = lazyRE(`[\p{L}_][\p{L}\p{N}_]*`)
 )
 
 func findPath(s string) (from, to int, ok bool) {
 	at := 0
 	for {
-		m := pathStart.FindStringSubmatchIndex(s[at:])
+		m := pathStart().FindStringSubmatchIndex(s[at:])
 		if m == nil {
 			return 0, 0, false
 		}
@@ -34,7 +41,7 @@ func findPath(s string) (from, to int, ok bool) {
 		if i := strings.IndexFunc(word, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune(",;!?)\"'<", r) }); i >= 0 {
 			word = word[:i]
 		}
-		if !perTime.MatchString(strings.TrimRight(word, ".")) {
+		if !perTime().MatchString(strings.TrimRight(word, ".")) {
 			return from, from + pathEnd(s[from:]), true
 		}
 		at = from + 1
@@ -45,7 +52,7 @@ func pathEnd(s string) int {
 	if i := strings.IndexAny(s, "\n\"<>{}|"); i >= 0 {
 		s = s[:i]
 	}
-	if m := pathFile.FindStringIndex(s); m != nil {
+	if m := pathFile().FindStringIndex(s); m != nil {
 		return m[1]
 	}
 	last := 0
@@ -81,9 +88,10 @@ func hideFiles(s string, stand func(string) string) string {
 }
 
 func hideNames(s string, stand func(string) string) string {
-	return fileWord.ReplaceAllStringFunc(s, func(m string) string {
-		parts := fileWord.FindStringSubmatch(m)
-		if names.MatchString(parts[2]) {
+	fw := fileWord()
+	return fw.ReplaceAllStringFunc(s, func(m string) string {
+		parts := fw.FindStringSubmatch(m)
+		if names().MatchString(parts[2]) {
 			return m
 		}
 		return parts[1] + stand(parts[2])
@@ -119,7 +127,7 @@ func (c cleaner) words(s string) string {
 }
 
 func (c cleaner) json(raw string) string {
-	return jsonWords.ReplaceAllStringFunc(raw, func(q string) string {
+	return jsonWords().ReplaceAllStringFunc(raw, func(q string) string {
 		var s string
 		if json.Unmarshal([]byte(q), &s) != nil {
 			return q
@@ -143,7 +151,7 @@ func (c cleaner) live(s string, expr bool) string {
 		if !expr {
 			end = braceEnd(s)
 		}
-		b.WriteString(quotedWords.ReplaceAllStringFunc(s[:end], func(q string) string {
+		b.WriteString(quotedWords().ReplaceAllStringFunc(s[:end], func(q string) string {
 			was := unquote(q[1 : len(q)-1])
 			if now := c.words(was); now != was {
 				return inQuotes(now)
@@ -229,7 +237,7 @@ func (c cleaner) left(root *tml.Node) string {
 		}
 		if at, to, ok := findPath(s); ok && words {
 			found = s[at:to]
-		} else if m := homePath.FindStringIndex(s); m != nil {
+		} else if m := homePath().FindStringIndex(s); m != nil {
 			found = s[m[0]:]
 		}
 		for _, k := range c.known {
@@ -245,7 +253,7 @@ func (c cleaner) left(root *tml.Node) string {
 			switch {
 			case strings.HasPrefix(v, "data:"):
 			case isJSON(v):
-				for _, q := range jsonWords.FindAllString(v, -1) {
+				for _, q := range jsonWords().FindAllString(v, -1) {
 					var s string
 					_ = json.Unmarshal([]byte(q), &s)
 					look(s, true)

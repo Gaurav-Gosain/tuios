@@ -344,7 +344,7 @@ func TestRecordedFootersStartAHint(t *testing.T) {
 			continue
 		}
 		for _, row := range fx.screen {
-			if strings.Contains(row, "•") || strings.Contains(row, "⏵⏵") || !formFooter.MatchString(row) {
+			if strings.Contains(row, "•") || strings.Contains(row, "⏵⏵") || !formFooter().MatchString(row) {
 				continue
 			}
 			seen++

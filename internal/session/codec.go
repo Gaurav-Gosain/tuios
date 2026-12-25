@@ -5,6 +5,7 @@ import (
 	"encoding/gob"
 	"errors"
 	"reflect"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -16,6 +17,7 @@ const wireCodecGobTagged byte = 2
 const reqIDLen = 8
 
 func encodePayload(v any) ([]byte, error) {
+	registerGobTypes()
 	if gp := gobPrefixFor(reflect.TypeOf(v)); gp != nil {
 		data, err := gp.encode(v)
 		if err != nil {
@@ -62,6 +64,7 @@ func decodePayload(data []byte, v any) error {
 	if len(data) == 0 {
 		return nil
 	}
+	registerGobTypes()
 	gp := gobPrefixFor(reflect.TypeOf(v))
 	if gp == nil || !gp.boundedDefs(data) {
 		if err := checkGobNesting(data); err != nil {
@@ -82,49 +85,53 @@ func decodePayload(data []byte, v any) error {
 	return nil
 }
 
-func init() {
-	gob.Register(HelloPayload{})
-	gob.Register(WelcomePayload{})
-	gob.Register(AttachPayload{})
-	gob.Register(AttachedPayload{})
-	gob.Register(NewPayload{})
-	gob.Register(SessionInfo{})
-	gob.Register(SessionListPayload{})
-	gob.Register(KillPayload{})
-	gob.Register(SessionEndedPayload{})
-	gob.Register(ResizePayload{})
-	gob.Register(ErrorPayload{})
-	gob.Register(CreatePTYPayload{})
-	gob.Register(PTYCreatedPayload{})
-	gob.Register(ClosePTYPayload{})
-	gob.Register(ResizePTYPayload{})
-	gob.Register(PTYResizedPayload{})
-	gob.Register(SubscribePTYPayload{})
-	gob.Register(GetTerminalStatePayload{})
-	gob.Register(TerminalStatePayload{})
-	gob.Register(ReadHistoryPayload{})
-	gob.Register(HistoryPagePayload{})
-	gob.Register(PTYFramePayload{})
-	gob.Register(PTYLagPayload{})
-	gob.Register(PTYFrameDrawnPayload{})
+var gobRegisterOnce sync.Once
 
-	gob.Register(SessionState{})
-	gob.Register(WindowState{})
-	gob.RegisterName("github.com/Gaurav-Gosain/tuios/internal/session.TerminalState", TerminalState{})
-	gob.Register(SerializedBSPTree{})
-	gob.Register(SerializedBSPNode{})
+func registerGobTypes() {
+	gobRegisterOnce.Do(func() {
+		gob.Register(HelloPayload{})
+		gob.Register(WelcomePayload{})
+		gob.Register(AttachPayload{})
+		gob.Register(AttachedPayload{})
+		gob.Register(NewPayload{})
+		gob.Register(SessionInfo{})
+		gob.Register(SessionListPayload{})
+		gob.Register(KillPayload{})
+		gob.Register(SessionEndedPayload{})
+		gob.Register(ResizePayload{})
+		gob.Register(ErrorPayload{})
+		gob.Register(CreatePTYPayload{})
+		gob.Register(PTYCreatedPayload{})
+		gob.Register(ClosePTYPayload{})
+		gob.Register(ResizePTYPayload{})
+		gob.Register(PTYResizedPayload{})
+		gob.Register(SubscribePTYPayload{})
+		gob.Register(GetTerminalStatePayload{})
+		gob.Register(TerminalStatePayload{})
+		gob.Register(ReadHistoryPayload{})
+		gob.Register(HistoryPagePayload{})
+		gob.Register(PTYFramePayload{})
+		gob.Register(PTYLagPayload{})
+		gob.Register(PTYFrameDrawnPayload{})
 
-	gob.Register(map[int]string{})
-	gob.Register(map[string]int{})
-	gob.Register(map[int]*SerializedBSPTree{})
-	gob.Register(map[string]any{})
-	gob.Register([]map[string]any{})
-	gob.Register([]int{})
-	gob.Register([]string{})
+		gob.Register(SessionState{})
+		gob.Register(WindowState{})
+		gob.RegisterName("github.com/Gaurav-Gosain/tuios/internal/session.TerminalState", TerminalState{})
+		gob.Register(SerializedBSPTree{})
+		gob.Register(SerializedBSPNode{})
 
-	gob.Register(ExecuteCommandPayload{})
-	gob.Register(RemoteCommandPayload{})
-	gob.Register(CommandResultPayload{})
-	gob.Register(GetLogsPayload{})
-	gob.Register(LogsDataPayload{})
+		gob.Register(map[int]string{})
+		gob.Register(map[string]int{})
+		gob.Register(map[int]*SerializedBSPTree{})
+		gob.Register(map[string]any{})
+		gob.Register([]map[string]any{})
+		gob.Register([]int{})
+		gob.Register([]string{})
+
+		gob.Register(ExecuteCommandPayload{})
+		gob.Register(RemoteCommandPayload{})
+		gob.Register(CommandResultPayload{})
+		gob.Register(GetLogsPayload{})
+		gob.Register(LogsDataPayload{})
+	})
 }

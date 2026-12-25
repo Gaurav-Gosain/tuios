@@ -3,6 +3,7 @@ package harness
 import (
 	"regexp"
 	"strings"
+	"sync"
 )
 
 // LimitReset is the reset a harness's usage-limit text names, in the
@@ -14,7 +15,7 @@ import (
 // a date with no year or a zone by name, and a wrong absolute time is worse
 // than the harness's words shown as they are.
 func LimitReset(text string) string {
-	m := limitResetRe.FindStringSubmatch(text)
+	m := limitResetRe().FindStringSubmatch(text)
 	if m == nil {
 		return ""
 	}
@@ -39,7 +40,9 @@ func LimitMessage(line, reset string) string {
 
 const limitResetMax = 48
 
-var limitResetRe = regexp.MustCompile(`(?i)(?:\bresets\s+(?:at\s+)?|\bwill reset at\s+|\bcontinuing automatically at\s+|\btry again (?:at\s+)?)([^·\n]+?)(?:\s*·|\.\s|\.$|$)`)
+var limitResetRe = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(?:\bresets\s+(?:at\s+)?|\bwill reset at\s+|\bcontinuing automatically at\s+|\btry again (?:at\s+)?)([^·\n]+?)(?:\s*·|\.\s|\.$|$)`)
+})
 
 // RuleLimitReset is the reset a limit_reached rule's screen names, read from
 // the lines of the rule's region as they are on the screen. The message a

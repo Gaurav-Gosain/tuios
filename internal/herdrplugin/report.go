@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // ReportLine is one line of the trust report: a short label and its text.
@@ -182,7 +183,9 @@ func licencesIn(root, dir string) []Licence {
 	return out
 }
 
-var spdxLine = regexp.MustCompile(`SPDX-License-Identifier:\s*([A-Za-z0-9.+\- ()]{1,64})`)
+var spdxLine = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`SPDX-License-Identifier:\s*([A-Za-z0-9.+\- ()]{1,64})`)
+})
 
 func licenceKind(path string) string {
 	f, err := os.Open(path) //nolint:gosec // a licence file of the plugin, only read
@@ -191,7 +194,7 @@ func licenceKind(path string) string {
 	}
 	defer f.Close()
 	data, _ := io.ReadAll(io.LimitReader(f, maxLicenceRead))
-	if m := spdxLine.FindSubmatch(data); m != nil {
+	if m := spdxLine().FindSubmatch(data); m != nil {
 		return strings.TrimSpace(string(m[1]))
 	}
 	text := strings.Join(strings.Fields(strings.ToUpper(string(data))), " ")

@@ -4,7 +4,6 @@ import (
 	"context"
 	_ "embed"
 	"errors"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -245,15 +244,16 @@ func firstWords(s string) string {
 	return ""
 }
 
-var numbersIn = regexp.MustCompile(`\d+(?:[.,]\d+)*`)
+var numbersIn = lazyRE(`\d+(?:[.,]\d+)*`)
 
 func markMadeUp(d *edit.Doc, base edit.Doc, words string) error {
 	known := map[string]bool{}
-	for _, s := range numbersIn.FindAllString(string(base.Source())+" "+words, -1) {
+	re := numbersIn()
+	for _, s := range re.FindAllString(string(base.Source())+" "+words, -1) {
 		known[strings.ReplaceAll(s, ",", "")] = true
 	}
 	fresh := func(s string) bool {
-		for _, n := range numbersIn.FindAllString(s, -1) {
+		for _, n := range re.FindAllString(s, -1) {
 			if !known[strings.ReplaceAll(n, ",", "")] {
 				return true
 			}

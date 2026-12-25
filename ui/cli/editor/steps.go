@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"tuios.dev/tml"
@@ -24,31 +25,35 @@ type step struct {
 
 const quotedText = `'((?:[^'\\]|\\.)*)'`
 
-var stepForms = []struct {
+type stepFormEntry struct {
 	kind string
 	form *regexp.Regexp
-}{
-	{"add", regexp.MustCompile(`^tally\('state\.(\w+)', ` + quotedText + `, ` + quotedText + `, (-?\d+(?:\.\d+)?)(?:, ` + quotedText + `)?\)$`)},
-	{"count", regexp.MustCompile(`^set\('state\.(\w+)', state\.(\w+) ([+-]) (\d+(?:\.\d+)?)\)$`)},
-	{"put", regexp.MustCompile(`^set\('state\.(\w+)', ` + quotedText + `\)$`)},
-	{"say", regexp.MustCompile(`^say\(` + quotedText + `\)$`)},
-	{"fresh", regexp.MustCompile(`^refresh\('state\.(\w+)'\)$`)},
-	{"web", regexp.MustCompile(`^open\('(https://[^'\\]+)'\)$`)},
-	{"take", regexp.MustCompile(`^remove\('state\.(\w+)', ` + quotedText + `\)$`)},
-	{"run", regexp.MustCompile(`^run\('state\.(\w+)', ` + quotedText + `\)$`)},
-	{"close", regexp.MustCompile(`^close\(\)$`)},
 }
 
-var escaped = regexp.MustCompile(`\\(.)`)
+var stepForms = sync.OnceValue(func() []stepFormEntry {
+	return []stepFormEntry{
+		{"add", regexp.MustCompile(`^tally\('state\.(\w+)', ` + quotedText + `, ` + quotedText + `, (-?\d+(?:\.\d+)?)(?:, ` + quotedText + `)?\)$`)},
+		{"count", regexp.MustCompile(`^set\('state\.(\w+)', state\.(\w+) ([+-]) (\d+(?:\.\d+)?)\)$`)},
+		{"put", regexp.MustCompile(`^set\('state\.(\w+)', ` + quotedText + `\)$`)},
+		{"say", regexp.MustCompile(`^say\(` + quotedText + `\)$`)},
+		{"fresh", regexp.MustCompile(`^refresh\('state\.(\w+)'\)$`)},
+		{"web", regexp.MustCompile(`^open\('(https://[^'\\]+)'\)$`)},
+		{"take", regexp.MustCompile(`^remove\('state\.(\w+)', ` + quotedText + `\)$`)},
+		{"run", regexp.MustCompile(`^run\('state\.(\w+)', ` + quotedText + `\)$`)},
+		{"close", regexp.MustCompile(`^close\(\)$`)},
+	}
+})
 
-func unquote(s string) string { return escaped.ReplaceAllString(s, "$1") }
+var escaped = lazyRE(`\\(.)`)
+
+func unquote(s string) string { return escaped().ReplaceAllString(s, "$1") }
 
 func inQuotes(s string) string {
 	return "'" + strings.NewReplacer("\\", "\\\\", "'", "\\'").Replace(s) + "'"
 }
 
 func stepOf(src string) step {
-	for _, f := range stepForms {
+	for _, f := range stepForms() {
 		m := f.form.FindStringSubmatch(src)
 		if m == nil {
 			continue
@@ -146,12 +151,12 @@ type goal struct {
 }
 
 var (
-	counterForm = regexp.MustCompile(`^([^{}]*)\{state\.([A-Za-z_]\w*)\}([^{}]*)$`)
-	numberForm  = regexp.MustCompile(`^(\D*?)(-?\d[\d,]*(?:\.\d+)?)(\D*)$`)
+	counterForm = lazyRE(`^([^{}]*)\{state\.([A-Za-z_]\w*)\}([^{}]*)$`)
+	numberForm  = lazyRE(`^(\D*?)(-?\d[\d,]*(?:\.\d+)?)(\D*)$`)
 )
 
 func counterIn(v string) (key, before, after string, ok bool) {
-	m := counterForm.FindStringSubmatch(v)
+	m := counterForm().FindStringSubmatch(v)
 	if m == nil {
 		return "", "", "", false
 	}
@@ -159,7 +164,7 @@ func counterIn(v string) (key, before, after string, ok bool) {
 }
 
 func numberIn(v string) (before string, n json.RawMessage, after string, ok bool) {
-	m := numberForm.FindStringSubmatch(v)
+	m := numberForm().FindStringSubmatch(v)
 	if m == nil {
 		return "", nil, "", false
 	}

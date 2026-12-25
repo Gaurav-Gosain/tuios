@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -131,14 +132,18 @@ func (a UserAction) AsCommand() CommandBinding {
 	return c
 }
 
-var userActionNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+var userActionNameRE = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+})
 
-var placeholderRE = regexp.MustCompile(`\{([a-z][a-z0-9._]*)\}`)
+var placeholderRE = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`\{([a-z][a-z0-9._]*)\}`)
+})
 
 var shells = []string{"sh", "bash", "zsh", "dash", "ksh", "fish", "nu", "pwsh", "powershell", "cmd", "cmd.exe"}
 
 func userActionProblem(a UserAction, normalizer *KeyNormalizer, builtin func(string) bool) string {
-	if !userActionNameRE.MatchString(a.Name) {
+	if !userActionNameRE().MatchString(a.Name) {
 		return fmt.Sprintf("The name %q is not valid. Use lowercase letters, digits, dash and underscore, for example name = \"open-in-editor\".", a.Name)
 	}
 	bodies := 0
@@ -165,7 +170,7 @@ func userActionProblem(a UserAction, normalizer *KeyNormalizer, builtin func(str
 		if strings.TrimSpace(a.Run[0]) == "" {
 			return "The first item of run is empty. Put the program first, for example run = [\"code\", \"{pane.cwd}\"]."
 		}
-		if strings.Contains(a.Run[0], "=") || placeholderRE.MatchString(a.Run[0]) {
+		if strings.Contains(a.Run[0], "=") || placeholderRE().MatchString(a.Run[0]) {
 			return "The first item of run is the program. It cannot hold = or a placeholder."
 		}
 		if !slices.Contains(UserActionIns, a.ResolvedIn()) {
@@ -198,7 +203,7 @@ func userActionProblem(a UserAction, normalizer *KeyNormalizer, builtin func(str
 func runPlaceholderProblem(run, args []string) string {
 	shell := slices.Contains(shells, strings.ToLower(filepath.Base(run[0])))
 	for i, arg := range run {
-		for _, m := range placeholderRE.FindAllStringSubmatch(arg, -1) {
+		for _, m := range placeholderRE().FindAllStringSubmatch(arg, -1) {
 			if !slices.Contains(UserActionPlaceholders, m[1]) && !slices.Contains(args, m[1]) {
 				return fmt.Sprintf("The placeholder {%s} is not known. Use one of {%s}.", m[1], strings.Join(UserActionPlaceholders, "}, {"))
 			}
@@ -218,7 +223,7 @@ func ExpandRun(run []string, facts map[string]string) ([]string, error) {
 	out := make([]string, len(run))
 	for i, arg := range run {
 		var missing string
-		out[i] = placeholderRE.ReplaceAllStringFunc(arg, func(m string) string {
+		out[i] = placeholderRE().ReplaceAllStringFunc(arg, func(m string) string {
 			key := m[1 : len(m)-1]
 			v, ok := facts[key]
 			if !ok || v == "" {

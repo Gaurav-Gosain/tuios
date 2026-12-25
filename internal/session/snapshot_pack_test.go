@@ -259,6 +259,7 @@ func TestOlderPeerReadsTheWire(t *testing.T) {
 // type while it was declared in this package. A build that sends another
 // name cannot exchange such a value with an older peer.
 func TestTerminalStateKeepsItsGobName(t *testing.T) {
+	registerGobTypes()
 	var b bytes.Buffer
 	if err := gob.NewEncoder(&b).Encode(struct{ V any }{TerminalState{Width: 1}}); err != nil {
 		t.Fatal(err)

@@ -146,7 +146,7 @@ func forgetFeeds(d *edit.Doc, keys []string) error {
 func usedWords(root *tml.Node) map[string]bool {
 	out := map[string]bool{"": true}
 	take := func(s string) {
-		for _, q := range quotedWords.FindAllString(s, -1) {
+		for _, q := range quotedWords().FindAllString(s, -1) {
 			out[unquote(q[1:len(q)-1])] = true
 		}
 	}
@@ -199,7 +199,7 @@ func namesIn(root *tml.Node) map[string]bool {
 				all += " " + a.Value.Text()
 			}
 		}
-		for _, w := range nameWords.FindAllString(all, -1) {
+		for _, w := range nameWords().FindAllString(all, -1) {
 			out[w] = true
 		}
 		return true

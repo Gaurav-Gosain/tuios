@@ -257,12 +257,14 @@ func read(ctx context.Context, h string) []Reading {
 	if err != nil {
 		return nil
 	}
-	return parse(h, ansi.ReplaceAllString(string(data), ""))
+	return parse(h, ansiRE().ReplaceAllString(string(data), ""))
 }
 
-var ansi = regexp.MustCompile("\x1b\\[[0-9;]*m")
-var modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 .()+/-]{0,63}$`)
-var claudeLine = regexp.MustCompile(`(?i)^Current (session|week \(all models\)):\s*([0-9.]+)%`)
+var ansiRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile("\x1b\\[[0-9;]*m") })
+var modelNameRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 .()+/-]{0,63}$`) })
+var claudeLineRE = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`(?i)^Current (session|week \(all models\)):\s*([0-9.]+)%`)
+})
 
 func parse(h, output string) []Reading {
 	var rows []Reading
@@ -275,7 +277,7 @@ func parse(h, output string) []Reading {
 		var model, pct, reset string
 		var week bool
 		if h == "claude-code" {
-			m := claudeLine.FindStringSubmatch(line)
+			m := claudeLineRE().FindStringSubmatch(line)
 			if m == nil {
 				continue
 			}
@@ -295,7 +297,7 @@ func parse(h, output string) []Reading {
 				continue
 			}
 			model = strings.TrimSpace(f[0])
-			if !modelName.MatchString(model) || !strings.ContainsAny(f[1], "0123456789") && !strings.Contains(strings.ToLower(f[1]), "week") {
+			if !modelNameRE().MatchString(model) || !strings.ContainsAny(f[1], "0123456789") && !strings.Contains(strings.ToLower(f[1]), "week") {
 				continue
 			}
 			week = strings.Contains(strings.ToLower(f[1]), "week")

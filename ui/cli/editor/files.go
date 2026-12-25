@@ -467,7 +467,7 @@ func (e *Editor) fileSource(name string) (source, bool) {
 		s.rows = append(s.rows, r)
 	}
 	s.fields = numberFields(s.rows)
-	if t.Y >= 0 && fieldName.MatchString(t.Columns[t.Y].Key) {
+	if t.Y >= 0 && fieldName().MatchString(t.Columns[t.Y].Key) {
 		s.field = t.Columns[t.Y].Key
 	} else if len(s.fields) > 0 {
 		s.field = s.fields[0]
@@ -481,7 +481,7 @@ func numberFields(list []record) []string {
 		return nil
 	}
 	for _, k := range list[0].keys {
-		if k != sampleKey && fieldName.MatchString(k) && allNumbers(list, k) {
+		if k != sampleKey && fieldName().MatchString(k) && allNumbers(list, k) {
 			out = append(out, k)
 		}
 	}

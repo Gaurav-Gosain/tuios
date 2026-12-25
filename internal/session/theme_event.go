@@ -1,8 +1,6 @@
 package session
 
 import (
-	"regexp"
-
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
@@ -35,7 +33,18 @@ const maxClientThemeFrame = 1024
 
 const maxThemeIDBytes = 128
 
-var hexColour = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+func isHexColour(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for i := 1; i < 7; i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
+}
 
 func (d *Daemon) handleClientTheme(cs *connState, msg *Message) error {
 	var p ClientThemePayload
@@ -45,7 +54,7 @@ func (d *Daemon) handleClientTheme(cs *connState, msg *Message) error {
 	if p.Theme == "" || len(p.Theme) > maxThemeIDBytes {
 		return errfmt.Errorf("client theme id must have 1 to %d bytes", maxThemeIDBytes)
 	}
-	if p.Background != "" && !hexColour.MatchString(p.Background) {
+	if p.Background != "" && !isHexColour(p.Background) {
 		return errfmt.Errorf("client theme background %q is not #rrggbb", p.Background)
 	}
 	cs.mu.Lock()

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -33,7 +34,9 @@ type ActionAsk struct {
 	AllowOther  bool     `toml:"allow_other,omitempty"`
 }
 
-var argNameRE = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+var argNameRE = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+})
 
 // ArgType is the type of the value name: its argument's type, else string.
 func (a UserAction) ArgType(name string) string {
@@ -125,7 +128,7 @@ func argsProblem(a UserAction) string {
 }
 
 func argNameOK(name string, seen []string) bool {
-	return argNameRE.MatchString(name) && !slices.Contains(UserActionPlaceholders, name) && !slices.Contains(seen, name)
+	return argNameRE().MatchString(name) && !slices.Contains(UserActionPlaceholders, name) && !slices.Contains(seen, name)
 }
 
 // ArgDefault is the default of g as text, "" when it has none.

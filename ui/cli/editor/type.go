@@ -3,7 +3,6 @@ package editor
 import (
 	"encoding/json"
 	"image"
-	"regexp"
 	"slices"
 	stdsort "sort"
 	"strconv"
@@ -206,12 +205,12 @@ func (e *Editor) setAttr(ptr, name, v string) error {
 	})
 }
 
-var itemField = regexp.MustCompile(`\{item\.(\w+)\}`)
+var itemField = lazyRE(`\{item\.(\w+)\}`)
 
 func itemFields(n *tml.Node) []string {
 	var out []string
 	n.Walk(func(c *tml.Node, _ string) bool {
-		for _, m := range itemField.FindAllStringSubmatch(c.Text+c.AttrString("label"), -1) {
+		for _, m := range itemField().FindAllStringSubmatch(c.Text+c.AttrString("label"), -1) {
 			out = append(out, m[1])
 		}
 		return true

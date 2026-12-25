@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -27,9 +28,13 @@ const rexBackendLine = `require("tuios").setup{ backend = true } ` + rexMarker
 
 const rexHeader = "-- tuios for Rex:"
 
-var rexRequireRE = regexp.MustCompile(`(?m)^[ \t]*[^-\n]*require[ \t]*\(?[ \t]*["']tuios["']`)
+var rexRequireRE = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^[ \t]*[^-\n]*require[ \t]*\(?[ \t]*["']tuios["']`)
+})
 
-var rexVersionRE = regexp.MustCompile(`(?m)^M\.version[ \t]*=[ \t]*([0-9]+)`)
+var rexVersionRE = sync.OnceValue(func() *regexp.Regexp {
+	return regexp.MustCompile(`(?m)^M\.version[ \t]*=[ \t]*([0-9]+)`)
+})
 
 // RexRunner runs the rex CLI with args and returns what it printed on
 // stdout. An error carries what it printed on stderr.
@@ -42,7 +47,7 @@ func rexLuaVersion(data []byte) int {
 	if !bytes.HasPrefix(data, []byte(rexHeader)) {
 		return -1
 	}
-	m := rexVersionRE.FindSubmatch(data)
+	m := rexVersionRE().FindSubmatch(data)
 	if m == nil {
 		return 0
 	}
@@ -156,7 +161,7 @@ func rexLine(init []byte) string {
 			return "marked"
 		}
 	}
-	if rexRequireRE.Match(init) {
+	if rexRequireRE().Match(init) {
 		return "by_hand"
 	}
 	return "missing"

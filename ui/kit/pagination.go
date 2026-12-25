@@ -2,6 +2,7 @@ package kit
 
 import (
 	"strconv"
+	"sync"
 
 	"tuios.dev/cell"
 	"tuios.dev/ui"
@@ -79,17 +80,18 @@ func (p *Pagination) Update(ev ui.Event) ui.Action {
 	return ui.Action{Kind: ui.Change, Index: to}
 }
 
-var smallInts = func() [1000]string {
+var smallInts = sync.OnceValue(func() *[1000]string {
 	var a [1000]string
 	for i := range a {
 		a[i] = strconv.Itoa(i)
 	}
-	return a
-}()
+	return &a
+})
 
 func intText(n int) string {
-	if n >= 0 && n < len(smallInts) {
-		return smallInts[n]
+	table := smallInts()
+	if n >= 0 && n < len(table) {
+		return table[n]
 	}
 	return strconv.Itoa(n)
 }

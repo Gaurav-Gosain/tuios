@@ -2,7 +2,6 @@ package editor
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +16,7 @@ var looksOnly = map[string]bool{"version": true, "role": true, "h": true, "w": t
 	"align": true, "justify": true, "kind": true, "cols": true, "grow": true, "wrap": true, "enter": true, "exit": true, "stagger": true, "dir": true, "donut": true,
 	"state": true, "bind": true, "bold": true, "fg": true, "graphics": true, "collapse": true, "sort": true, "submit": true}
 
-var ownNames = regexp.MustCompile(`^(todo(_?\d+)?|text|done)$`)
+var ownNames = lazyRE(`^(todo(_?\d+)?|text|done)$`)
 
 func insideOf(src []byte) ([]string, error) {
 	limits := tml.PersonLimits()
@@ -27,12 +26,12 @@ func insideOf(src []byte) ([]string, error) {
 	}
 	var out []string
 	add := func(s string) {
-		if s = strings.Join(strings.Fields(tml.Sanitize(s)), " "); s != "" && !ownNames.MatchString(s) && !slices.Contains(out, s) {
+		if s = strings.Join(strings.Fields(tml.Sanitize(s)), " "); s != "" && !ownNames().MatchString(s) && !slices.Contains(out, s) {
 			out = append(out, s)
 		}
 	}
 	quoted := func(s string) {
-		for _, q := range quotedWords.FindAllString(s, -1) {
+		for _, q := range quotedWords().FindAllString(s, -1) {
 			if w := unquote(q[1 : len(q)-1]); stateKey(w) == "" {
 				add(w)
 			}
