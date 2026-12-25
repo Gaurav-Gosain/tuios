@@ -247,7 +247,7 @@ func (a *App) listWidth() float32 {
 }
 
 func (a *App) tabBar() {
-	safe := ui.Current().SafeArea()
+	safe, named := ui.Current().SafeArea(), a.newNamed()
 	fade := s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Padding(24, margin, 0, margin))
 	row(fade, s.Gap(10), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180, End: 0.3}),
 		s.PaddingBottom(func() float32 { return barEdge(safe.Get().Bottom) })).Children(func() {
@@ -264,7 +264,7 @@ func (a *App) tabBar() {
 		ui.Show(a.canStart, func() {
 			a.newButton().Style(s.Direction(s.Horizontal), s.MinHeight(60), s.PaddingX(20), s.Gap(8), s.Radius(24), s.Align(s.Center), raisedStyle, s.Pressed(s.Background(tone.Raised))).Children(func() {
 				Icon("plus", 20, tone.Text)
-				ui.Show(func() bool { return a.scale() < largeText }, func() { txt("New", font.Button, tone.Text) })
+				ui.Show(named, func() { txt("New", font.Button, tone.Text) })
 			})
 		})
 	})
@@ -378,18 +378,31 @@ func (a *App) warmFonts() {
 	})
 }
 
+// newRoom is the width of a phone that has room for the word New beside the names
+// of the tabs.
+const newRoom = 380
+
+func (a *App) newNamed() func() bool {
+	size := ui.Current().Size()
+	return func() bool { return a.scale() < largeText && size.Get().Width >= newRoom*a.scale() }
+}
+
 // newButton opens New. A long press offers the last starts.
 func (a *App) newButton() ui.Element {
+	named := a.newNamed()
 	face := func() {
 		row(s.MinHeight(60), s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			Icon("plus", 20, tone.Text)
-			if !a.isWide() && a.scale() < largeText {
+			if !a.isWide() && ui.Untrack(named) {
 				txt("New", font.Button, tone.Text).Style(s.NoWrap(true))
 			}
 		})
 	}
 	return a.onHold(tap("New", func() { a.newOpen.Set(true) }), "New", face, a.lastActs)
 }
+
+// tabWords is the width of the longest name of a tab for each point of its size.
+const tabWords = 3.9
 
 func (a *App) tabButton(t Tab) ui.Element {
 	color := func() s.Color {
@@ -398,15 +411,22 @@ func (a *App) tabButton(t Tab) ui.Element {
 		}
 		return tone.Text3
 	}
-	return tap(tabs[t].label, func() {
+	el := tap(tabs[t].label, func() {
 		if a.tab.Peek() != t {
 			a.feel(FeelStep)
 		}
 		a.SetTab(t)
 	}).Role(ui.RoleTab).AccessSelected(func() bool { return a.tab.Get() == t }).
-		Style(s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center), s.Gap(2), s.MinWidth(0), s.Shrink(1)).Children(func() {
+		Style(s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center), s.Gap(2), s.MinWidth(0), s.Shrink(1))
+	wide, size := el.Size(), textSize(font.Tab)
+	return el.Children(func() {
 		ui.Icon(icon(tabs[t].icon)).Style(s.Size(s.Px(21)), s.TextColor(color))
-		ui.Text(tabs[t].label).Style(face(font.Tab), s.TextColor(color), s.NoWrap(true))
+		ui.Text(tabs[t].label).Style(face(font.Tab), s.TextColor(color), s.NoWrap(true), s.FontSize(func() float32 {
+			if w := wide.Get().Width; w > 0 {
+				return min(size(), (w-4)/tabWords)
+			}
+			return size()
+		}))
 	})
 }
 
