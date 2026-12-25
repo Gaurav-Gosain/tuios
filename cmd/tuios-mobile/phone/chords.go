@@ -43,14 +43,25 @@ func (a *App) chordAction(ev ui.KeyEvent) string {
 	return appui.ChordAction(appui.DefaultChords, k)
 }
 
-func (a *App) chords(r func() Route) {
+func (a *App) chords(r func() Route) { a.listen(false, r) }
+
+func (a *App) chordsAnywhere() { a.listen(true, func() Route { return Route{} }) }
+
+func (a *App) listen(anywhere bool, r func() Route) {
 	for id, keys := range appui.DefaultChords {
+		if anywhere != (id == actionInbox || id == actionSettings || id == actionAttention) {
+			continue
+		}
 		for _, k := range keys {
 			mods, key, ok := parseChord(k)
-			if !ok || a.Settings().DisabledShortcuts[k] {
+			if !ok {
 				continue
 			}
-			ui.Shortcut(mods, key, func() { a.runAction(r(), id) })
+			ui.Shortcut(mods, key, func() {
+				if !a.Settings().DisabledShortcuts[k] {
+					a.runAction(r(), id)
+				}
+			})
 		}
 	}
 }

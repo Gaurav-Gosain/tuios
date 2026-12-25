@@ -68,6 +68,9 @@ func (a *App) addPage() {
 						txt("tuios pair does this for you. To do it by hand, add this line to ~/.ssh/authorized_keys on the machine.", font.Line, tone.Text2)
 						line := keyLine(a.B.DeviceName(), a.B.PublicKey())
 						a.codeBox(line, line)
+						txt("Then add this to ~/.config/tuios/config.toml there. Run tuios config apply in a terminal outside tuios.", font.Line, tone.Text2)
+						table := "[hosts." + a.B.DeviceName() + "]\nallow = [\"list\", \"mail\", \"transcripts\", \"respond\"]"
+						a.codeBox(table, table)
 					})
 				})
 				txt("For a machine that runs tuios server --listen, type tuios://HOST:PORT?pin=PIN. Run tuios server pin on the machine to see the pin.", font.Small, tone.Text2).Style(s.Padding(16, 4, 0, 4))

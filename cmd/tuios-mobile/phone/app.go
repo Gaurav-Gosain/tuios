@@ -267,6 +267,7 @@ func (a *App) View() {
 	a.reach = ui.NewMemo(a.reachNow)
 	a.fs.start()
 	a.first = a.firstAsk()
+	a.chordsAnywhere()
 	a.shell()
 	a.beat(c)
 	c.Post(a.step)

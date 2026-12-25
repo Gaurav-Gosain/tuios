@@ -100,6 +100,9 @@ func (m saved) advice(f dial.Fault) string {
 	case dial.FaultHostKey:
 		return "Another machine answers at this address, or " + m.Name + " has a new host key. Join its network, or pair it again."
 	case dial.FaultAuth:
+		if m.HostKey == "" && m.TRPPin == "" {
+			return m.Name + " does not know the key of this device. Run tuios pair there, or add the key by hand."
+		}
 		return m.Name + " does not accept the key of this device. Pair the machine again."
 	case dial.FaultVersion:
 		return m.Name + " runs a version of tuios that this app cannot use. Update tuios on " + m.Name + ", then update this app."

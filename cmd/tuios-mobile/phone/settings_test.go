@@ -310,3 +310,27 @@ func TestTheLookOfTheLiveCard(t *testing.T) {
 		}
 	}
 }
+
+// TestShortcutsWorkOnEachPage: the keys for Settings, Home and the next question
+// work while no terminal is on the screen. A shortcut that is off does nothing,
+// and it works again at once when it is on.
+func TestShortcutsWorkOnEachPage(t *testing.T) {
+	r := openSet(t, aTablet, phone.Hooks{}, phone.Settings{DisabledShortcuts: map[string]bool{"ctrl+,": true}})
+	press := func(mods ui.Modifiers, k ui.Key) {
+		r.Key(mods, k)
+		r.settle()
+	}
+	press(ui.Ctrl, ui.KeyComma)
+	r.hides("Keyboard shortcuts")
+	r.settings("Keyboard shortcuts")
+	r.flip("Settings")
+	press(ui.Ctrl|ui.Shift, ui.KeyA)
+	r.sees("2 need you")
+	press(ui.Ctrl, ui.KeyComma)
+	r.sees("Keyboard shortcuts")
+	press(ui.Ctrl, ui.KeyComma)
+	if !r.back() {
+		t.Fatal("Back does nothing")
+	}
+	r.sees("2 need you")
+}
