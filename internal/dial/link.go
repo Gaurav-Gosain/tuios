@@ -36,13 +36,17 @@ func (t *hostLink) open(ctx context.Context, opts daemonclient.OpenOptions) (net
 }
 
 func (t *hostLink) status() daemonclient.TransportStatus {
-	st := daemonclient.TransportStatus{Name: t.addr, State: daemonclient.TransportConnecting, Text: "Connecting"}
 	r, ok := t.mgr.Report(linkHostName)
 	if !ok {
-		st.State, st.Text = daemonclient.TransportClosed, "Closed"
-		return st
+		return daemonclient.TransportStatus{Name: t.addr, State: daemonclient.TransportClosed, Text: "Closed"}
 	}
-	st.Detail = r.Detail
+	return statusOf(t.addr, r)
+}
+
+// statusOf is the state of the link to addr. A link that dropped is connecting
+// until its next attempt fails.
+func statusOf(addr string, r federation.HostReport) daemonclient.TransportStatus {
+	st := daemonclient.TransportStatus{Name: addr, State: daemonclient.TransportConnecting, Text: "Connecting", Detail: r.Detail}
 	switch {
 	case r.Up():
 		st.State = daemonclient.TransportUp
@@ -53,10 +57,7 @@ func (t *hostLink) status() daemonclient.TransportStatus {
 		st.Text = cmp.Or(r.Reason, st.Text)
 	default:
 		st.State = daemonclient.TransportDown
-		st.Text = string(r.Status)
-		if r.Reason != "" {
-			st.Text = r.Reason
-		}
+		st.Text = cmp.Or(r.Reason, string(r.Status))
 	}
 	return st
 }
