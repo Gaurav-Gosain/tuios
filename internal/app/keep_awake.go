@@ -180,11 +180,11 @@ func (m *OS) dockAwakeCell() string {
 		return lipgloss.NewStyle().Background(pal.Accent).Foreground(theme.Readable(pal.PillFg, pal.Accent)).
 			Bold(true).Render(" " + glyph + " ")
 	case awakeCellArmed:
-		return coloredText(theme.Readable(pal.AccentBright, pal.Canvas), " "+glyph+" ")
+		return sgrFg(theme.Readable(pal.AccentBright, pal.Canvas), " "+glyph+" ")
 	case awakeCellFailed:
-		return coloredText(theme.Readable(pal.Warning, pal.Canvas), " "+glyph+" ")
+		return sgrFg(theme.Readable(pal.Warning, pal.Canvas), " "+glyph+" ")
 	}
-	return coloredText(theme.Readable(pal.FgDim, pal.Canvas), " "+glyph+" ")
+	return sgrFg(theme.Readable(pal.FgDim, pal.Canvas), " "+glyph+" ")
 }
 
 func (m *OS) keepAwakeLines() []string {

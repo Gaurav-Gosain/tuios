@@ -325,7 +325,7 @@ func drawDockWorkspaceStrip(k *dockStripKey) dockStripDrawn {
 
 func (m *OS) renderDock() *lipgloss.Layer {
 	fullDock, dockbarYPos := m.renderDockString()
-	return lipgloss.NewLayer(fullDock).X(0).Y(dockbarYPos).Z(config.ZIndexDock).ID("dock")
+	return m.dockLayer.layer("dock", fullDock, 0, dockbarYPos, config.ZIndexDock)
 }
 
 func (m *OS) renderDockString() (string, int) {
@@ -338,14 +338,13 @@ func (m *OS) renderDockString() (string, int) {
 	modeColor := layout.ModeInfo.Color
 	styledModeText := ""
 	if layout.ModeLabel != "" {
-		fill := lipgloss.NewStyle().Background(modeColor).Foreground(theme.ContrastText(modeColor)).Bold(true)
 		if theme.Depth() == chromekit.Depth16 {
-			fill = foregroundStyle(modeColor).Reverse(true).Bold(true)
+			styledModeText = foregroundStyle(modeColor).Reverse(true).Bold(true).Render(layout.ModeLabel)
+		} else {
+			styledModeText = sgrRun(sgrStyle{fg: theme.ContrastText(modeColor), bg: modeColor, bold: true}, layout.ModeLabel, "", 0, "")
 		}
-		styledModeText = fill.Render(layout.ModeLabel)
 		if lc, rc := m.Settings.GetDockModeCapLeft(), m.Settings.GetDockModeCapRight(); lc != "" && rc != "" {
-			caps := foregroundStyle(modeColor)
-			styledModeText = caps.Render(lc) + fill.Render(layout.ModeLabel) + caps.Render(rc)
+			styledModeText = sgrFg(modeColor, lc) + styledModeText + sgrFg(modeColor, rc)
 		}
 	}
 

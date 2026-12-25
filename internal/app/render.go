@@ -262,9 +262,9 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 
 		switch {
 		case direct != nil && direct.lone:
-			window.CachedLayer = m.directBoxLayer(window.ID, clippedContent, finalX, finalY, zIndex)
+			window.CachedLayer = m.directHold.box.layer(window.ID, clippedContent, finalX, finalY, zIndex)
 		case direct != nil:
-			window.CachedLayer = m.paneBoxLayer(window.ID, clippedContent, finalX, finalY, zIndex)
+			window.CachedLayer = m.paneDrawFor(window.ID).box.layer(window.ID, clippedContent, finalX, finalY, zIndex)
 		default:
 			window.CachedLayer = lipgloss.NewLayer(clippedContent).X(finalX).Y(finalY).Z(zIndex).ID(window.ID)
 		}

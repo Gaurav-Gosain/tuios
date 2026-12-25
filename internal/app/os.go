@@ -388,6 +388,9 @@ type OS struct {
 	dockWorkspaceHits      []dockWorkspaceHit
 	dockWorkspaceArrowHits []dockWorkspaceArrowHit
 	dockStrip              dockStripMemo
+	dockLayer              heldLayer
+	railLayer              heldLayer
+	secondaryRailLayer     heldLayer
 	dockWorkspaceScroll    int
 	dockWorkspaceScrollFor int
 	dockWorkspaceScrollAt  int

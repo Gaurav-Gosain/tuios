@@ -6,8 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
@@ -64,8 +62,7 @@ type paneDraw struct {
 	deco    []bool
 	marks   markCells
 
-	box      string
-	boxLayer *lipgloss.Layer
+	box heldLayer
 }
 
 type rowStamper interface {
@@ -105,21 +102,11 @@ func (m *OS) isBlankBox(w *terminal.Window) bool {
 	if w.CachedLayer == nil {
 		return false
 	}
-	if m.directHold.boxLayer == w.CachedLayer {
+	if m.directHold.box.last == w.CachedLayer {
 		return true
 	}
 	pd := m.direct.draws[w.ID]
-	return pd != nil && pd.boxLayer == w.CachedLayer
-}
-
-func (m *OS) paneBoxLayer(id, box string, x, y, z int) *lipgloss.Layer {
-	pd := m.paneDrawFor(id)
-	if l := pd.boxLayer; l != nil && pd.box == box && l.GetX() == x && l.GetY() == y && l.GetZ() == z {
-		return l
-	}
-	pd.box = box
-	pd.boxLayer = lipgloss.NewLayer(box).X(x).Y(y).Z(z).ID(id)
-	return pd.boxLayer
+	return pd != nil && pd.box.last == w.CachedLayer
 }
 
 func (d *paneDirect) of(w *terminal.Window) *directPane {
@@ -213,20 +200,9 @@ type paneHold struct {
 	pure  bool
 	saved *kcell.Buffer
 
-	box      string
-	boxLayer *lipgloss.Layer
+	box heldLayer
 
 	fresh time.Time
-}
-
-func (m *OS) directBoxLayer(id, box string, x, y, z int) *lipgloss.Layer {
-	h := &m.directHold
-	if l := h.boxLayer; l != nil && h.box == box && l.GetID() == id && l.GetX() == x && l.GetY() == y && l.GetZ() == z {
-		return l
-	}
-	h.box = box
-	h.boxLayer = lipgloss.NewLayer(box).X(x).Y(y).Z(z).ID(id)
-	return h.boxLayer
 }
 
 func (m *OS) chooseDirectPane() directPane {

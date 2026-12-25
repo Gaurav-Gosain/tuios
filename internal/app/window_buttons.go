@@ -218,7 +218,7 @@ func windowPillPieces(col color.Color, isTiling bool, s *config.Settings) []wind
 
 func (m *OS) windowDotPieces(col color.Color, window *terminal.Window, isTiling bool) []windowButtonPiece {
 	ground := m.terminalBg()
-	gap := coloredText(col, " ")
+	gap := sgrFg(col, " ")
 	hovered := m.windowButtonHover == window.ID
 
 	actions := []WindowButtonAction{WindowButtonClose, WindowButtonMinimize, WindowButtonZoom}
@@ -233,7 +233,7 @@ func (m *OS) windowDotPieces(col color.Color, window *terminal.Window, isTiling 
 		if hovered {
 			glyph = windowDotSymbol(a, &m.Settings)
 		}
-		cell := coloredText(dot, glyph)
+		cell := sgrFg(dot, glyph)
 		pieces = append(pieces, windowButtonPiece{a, cell + gap})
 	}
 	return pieces

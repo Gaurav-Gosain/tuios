@@ -853,7 +853,7 @@ func (m *OS) renderSidebar() *lipgloss.Layer {
 		return nil
 	}
 	sidebarX := sidebarEdgeX(m.legacySidebarEdge(), w, m.GetRenderWidth())
-	return lipgloss.NewLayer(panel).X(sidebarX).Y(m.viewReserve().Top).Z(config.ZIndexDock).ID(sidebarLayerID)
+	return m.railLayer.layer(sidebarLayerID, panel, sidebarX, m.viewReserve().Top, config.ZIndexDock)
 }
 
 func (m *OS) renderSecondarySidebar() *lipgloss.Layer {
@@ -901,7 +901,7 @@ func (m *OS) renderSecondarySidebar() *lipgloss.Layer {
 	if panel == "" {
 		return nil
 	}
-	return lipgloss.NewLayer(panel).X(sidebarEdgeX(edge, w, m.GetRenderWidth())).Y(m.viewReserve().Top).Z(config.ZIndexDock).ID("sidebar-secondary")
+	return m.secondaryRailLayer.layer("sidebar-secondary", panel, sidebarEdgeX(edge, w, m.GetRenderWidth()), m.viewReserve().Top, config.ZIndexDock)
 }
 
 func sidebarWindowSection(scroll, rows, lines int) (start, shown, hidden int) {

@@ -113,7 +113,7 @@ type pipState struct {
 	boxKey     string
 	rect       image.Rectangle
 	occluder   []cellRect
-	layer      *lipgloss.Layer
+	layer      heldLayer
 	splice     pipSplicer
 	closedNote string
 }
@@ -362,10 +362,7 @@ func (m *OS) renderPiP() *lipgloss.Layer {
 		m.pip.boxKey = key
 	}
 	m.pip.rect = box
-	if l := m.pip.layer; l == nil || l.GetContent() != m.pip.box || l.GetX() != box.Min.X || l.GetY() != box.Min.Y {
-		m.pip.layer = lipgloss.NewLayer(m.pip.box).X(box.Min.X).Y(box.Min.Y).Z(config.ZIndexPiP).ID(pipLayerID)
-	}
-	return m.pip.layer
+	return m.pip.layer.layer(pipLayerID, m.pip.box, box.Min.X, box.Min.Y, config.ZIndexPiP)
 }
 
 func (m *OS) pipReadBody(src *terminal.Window, cols, rows int) {
