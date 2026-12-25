@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -26,6 +27,7 @@ func newDialogKeysOS(t *testing.T) *dialogKeysOS {
 	t.Helper()
 	m, wait := jumpAskTestOS(t)
 	m.DaemonClient = nil
+	m.Settings.Motion = config.MotionNone
 	d := &dialogKeysOS{OS: m, t: t, wait: wait}
 	m.transfers.call = func(verb string, p map[string]any, _ time.Duration) (json.RawMessage, error) {
 		if c, ok := p["choice"].(string); ok {
