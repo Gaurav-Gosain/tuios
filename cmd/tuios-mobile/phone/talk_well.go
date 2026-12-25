@@ -63,10 +63,9 @@ func (a *App) liveWell(st *appui.Step, w said) {
 }
 
 func commandLines(cmd string, most int) {
-	sign := "$ "
-	for _, l := range firstLines(cmd, most) {
-		codeLine(sign+l, tone.Text)
-		sign = "  "
+	lines := commandSpans(cmd)
+	for i, l := range lines[:min(most, len(lines))] {
+		coded(prompted(i, l), fontCode).Style(s.NoWrap(true), s.PaddingX(16), s.MinHeight(fontCode.Line))
 	}
 }
 

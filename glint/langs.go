@@ -359,7 +359,7 @@ var rustSpec = codeSpec{
 const pyPrefixes = "r u f b t br rb fr rf R U F B T BR RB FR RF Rb bR rB Br fR Fr rF Rf"
 
 var pythonSpec = codeSpec{
-	flags:    fCall | fDecorator | fCapsConst | fProp,
+	flags:    fCall | fDecorator | fCapsConst | fCapsType | fProp,
 	line:     []string{"#"},
 	prefixes: pyPrefixes,
 	strs: []strKind{
@@ -381,7 +381,7 @@ var pythonSpec = codeSpec{
 	},
 }
 
-const jsFlags = fCall | fRegex | fCapsConst | fCapsType | fCapsCall | fProp | fKeyBrace
+const jsFlags = fJS | fCall | fRegex | fCapsConst | fCapsType | fCapsCall | fProp | fKeyBrace
 
 var jsSpec = codeSpec{flags: jsFlags, line: []string{"//"}, block: []blockPair{{open: "/*", close: "*/"}}, strs: []strKind{
 	{open: "\"", close: "\"", cls: StringDouble},

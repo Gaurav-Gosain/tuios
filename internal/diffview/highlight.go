@@ -13,10 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/diffview/lexers"
 )
 
-const (
-	maxHighlightBytes = 512 << 10
-	maxHighlightLine  = 4096
-)
+const maxHighlightBytes = 512 << 10
 
 // Enabled reports whether this build highlights at all. The browser build
 // does not: it never shows a review, and the lexers would add megabytes to

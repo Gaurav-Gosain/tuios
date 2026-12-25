@@ -62,6 +62,16 @@ The design takes ideas from crayon, the highlighter in
 - Keep each language as data on a shared scanner.
 - Score the output against tree-sitter highlights.
 
+[Standalone crayon](https://github.com/sam0uly/crayon) also inspired these changes.
+
+- Find quotes and backslashes eight bytes at a time. Classify each JSON key before emitting its token.
+- Filter keywords by the first byte and length together.
+- Recognize Python constants with a leading underscore and class names with an initial capital.
+- Save the enclosing JSX tag or child text when an expression spans lines.
+- Use a byte table to skip plain Markdown text.
+- Scan quoted TOML values eight bytes at a time.
+- Use the fast token writer for common YAML keys, spaces and values.
+
 ## License
 
 MIT

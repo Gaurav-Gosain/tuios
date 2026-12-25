@@ -59,6 +59,15 @@ func Decision(it *dc.AttentionItem) (title, command string) {
 	return "Use " + toolName(tool) + "?", rest
 }
 
+// runs reports whether a request is for a shell command.
+func runs(it *dc.AttentionItem) bool {
+	if it == nil {
+		return false
+	}
+	tool, _ := toolOf(it)
+	return toolKinds[strings.ToLower(tool)] == toolCommand
+}
+
 func toolName(tool string) string {
 	rest, ok := strings.CutPrefix(tool, "mcp__")
 	server, name, found := strings.Cut(rest, "__")

@@ -445,17 +445,21 @@ func (q *asked) text(d *askSeen) {
 		if d.held != nil && (len(d.held.Target) > len(cmd) || q.worker) {
 			cmd = d.held.Target
 		}
-		code(cmd)
+		codeOf(it, cmd)
 	case asksInPane(it) && d.prompt != nil && d.prompt.Found:
 		text := promptText(d.prompt, it.Kind == dc.AttentionQuestion)
 		if text == "" && it.Kind == dc.AttentionApproval {
 			text = cmd
 		}
-		if strings.TrimSpace(text) != strings.TrimSpace(askTitle(r, &askView{prompt: d.prompt})) {
+		switch {
+		case strings.TrimSpace(text) == strings.TrimSpace(askTitle(r, &askView{prompt: d.prompt})):
+		case text == cmd:
+			codeOf(it, cmd)
+		default:
 			code(text)
 		}
 	case it.Kind == dc.AttentionApproval:
-		code(cmd)
+		codeOf(it, cmd)
 	}
 	if place := placeLine(r); place != "" && !isHeldEdit(it) && place != "In "+placeOf(r)+"." {
 		txt(place, font.Line, tone.Text2)
@@ -514,6 +518,15 @@ func code(text string) {
 		return
 	}
 	well(func() { mono(strings.ReplaceAll(text, "\t", "    "), font.Command, tone.Text).Selectable() })
+}
+
+// codeOf shows what a request asks for, a shell command in colors.
+func codeOf(it *dc.AttentionItem, text string) {
+	if !runs(it) || strings.TrimSpace(text) == "" {
+		code(text)
+		return
+	}
+	well(func() { coded(commandText(text), font.Command).Selectable() })
 }
 
 func change(e *dc.HeldEdit) {

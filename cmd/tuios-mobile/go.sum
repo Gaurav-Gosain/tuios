@@ -363,8 +363,8 @@ tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e h1:fiUtw8Ku9jP4cLxkSE1pdtmmyuC
 tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e/go.mod h1:Z+lQT92QwWET03XqmcnbOkTyg9GIZ8TIof820IBtQ8U=
 tuios.dev/cellstr v0.0.0-20261223124445-0041a8868fd7 h1:sgVVR04qwaT/+PADESXlCweqsYJnJm5AVLMU/DPKirg=
 tuios.dev/cellstr v0.0.0-20261223124445-0041a8868fd7/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
-tuios.dev/glint v0.0.0-20261218134205-1310751152f9 h1:/bv76u+bkL3S0a0i4szixObAwbwZNiVdTi2n9L6jmqA=
-tuios.dev/glint v0.0.0-20261218134205-1310751152f9/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
+tuios.dev/glint v0.0.0-20261225071551-6f7a33052927 h1:uf1drfJYjVTb2KfDLe/dvV5BpEW8ELtzF7ZXMipWFeA=
+tuios.dev/glint v0.0.0-20261225071551-6f7a33052927/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
 tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a h1:Qge2KlXdSTjf3k1XuYBOlvl7K0tVnEVu1Am+BCEzqrc=
 tuios.dev/harness v0.0.0-20261224004647-911ab6cb827a/go.mod h1:nZuENAPHqs5deMf/IX00Gyp1+fwsnJ1RzhlAcaE/Eg8=
 tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 h1:m+WPWnFcRPcQ6Xii7wK+8EMP0XfqOSzQ17EoYKzIu6k=

@@ -17,8 +17,8 @@ import "iter"
 // the first token starts at 0, so the tokens of a line cover it with no gaps.
 type Token uint32
 
-// MaxLine is the longest line glint scans. A longer line is one Text token
-// up to MaxLine.
+// MaxLine is the longest line glint scans. Glint scans only the first
+// MaxLine bytes of longer lines. The remaining bytes do not affect state.
 const MaxLine = 1<<24 - 1
 
 func tok(end int, c Class) Token { return Token(uint32(end)<<8 | uint32(c)) }

@@ -130,7 +130,14 @@ func (q *asked) partly(r Row) bool {
 // command shows what a request on a card of a list is about. It is whole where
 // the card can allow it.
 func (q *asked) command(words func() string) {
-	q.read.must(mono(words, font.Command, tone.Text).Style(s.MaxLines(func() int {
+	spans := func() []ui.Span {
+		if text := words(); !runs(q.row().Item) {
+			return []ui.Span{{Text: text}}
+		} else {
+			return commandText(text)
+		}
+	}
+	q.read.must(coded(spans, font.Command).Style(s.MaxLines(func() int {
 		if quickly(q.row().Row) {
 			return 0
 		}

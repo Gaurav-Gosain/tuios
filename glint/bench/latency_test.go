@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/alecthomas/chroma/v2"
-	"samouly.fun/twig/crayon"
+	"samouly.fun/crayon"
 	"tuios.dev/glint"
 )
 

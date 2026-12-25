@@ -23,6 +23,8 @@
 // it never shows a review, and the lexers would add megabytes to the page.
 package diffview
 
+const maxHighlightLine = 4096
+
 // Class is what a run of code is, as far as its colour goes. It is a small
 // set on purpose: a theme has sixteen colours to say it with, and a class
 // that has no colour of its own is drawn as Plain.

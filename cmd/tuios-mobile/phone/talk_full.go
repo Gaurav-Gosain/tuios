@@ -112,13 +112,12 @@ func (a *App) fullHead(title, result string, clr s.Color, copied string, leave f
 // outputFull is all that a command wrote. After a failure it starts at the first
 // error, and the start and the end are one touch away.
 func (a *App) outputFull(t *talk, st *appui.Step, all, from string) {
-	lines := []string{}
+	var command [][]ui.Span
 	if stepAction(st) == transcriptview.ActionCommand {
-		for i, l := range textLines(st.ExactCommand()) {
-			lines = append(lines, map[bool]string{true: "$ ", false: "  "}[i == 0]+l)
-		}
+		command = commandSpans(st.ExactCommand())
 	}
-	cmd := len(lines)
+	cmd := len(command)
+	lines := make([]string, cmd)
 	if all != "" {
 		lines = append(lines, textLines(all)...)
 	}
@@ -160,7 +159,7 @@ func (a *App) outputFull(t *talk, st *appui.Step, all, from string) {
 	box.Children(func() {
 		list = ui.List(rows, func(x numbered) int { return x.n }, func(x numbered, _ ui.ListRow) {
 			if x.n < cmd {
-				mono(x.text, fontCode, tone.Text).Style(s.PaddingX(margin), s.PaddingBottom(4))
+				coded(prompted(x.n, command[x.n]), fontCode).Style(s.PaddingX(margin), s.PaddingBottom(4))
 				return
 			}
 			fullLine(x.text, failed)
