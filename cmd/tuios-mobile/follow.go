@@ -164,7 +164,7 @@ func (f *follower) sync() {
 		}
 	}
 	next.Urgent = next.Title != f.shown.Title
-	if was := f.shown; next == was || next.Title == was.Title && next.Body == was.Body && next.Short == was.Short && next.Hidden == was.Hidden {
+	if was := f.shown; next.Title == was.Title && next.Body == was.Body && next.Short == was.Short && next.Hidden == was.Hidden {
 		return
 	}
 	if left := f.gap - time.Since(f.shownAt); left > 0 && !next.Urgent {
@@ -252,7 +252,7 @@ func (f *follower) endLocked(last *livecard.Card) {
 }
 
 func cardOf(c phone.LiveCard, rule phone.LockRule) livecard.Card {
-	out := livecard.Card{Title: c.Title, Body: c.Body, Short: c.Short, Chip: c.Chip, Mood: c.Mood, Since: c.Since / int64(time.Millisecond)}
+	out := livecard.Card{Title: c.Title, Body: c.Body, Short: c.Short, Chip: c.Chip, Mood: livecard.State(c.Mood), Since: c.Since / int64(time.Millisecond)}
 	switch rule.Show {
 	case phone.LockFull:
 		out.Short = c.Body
