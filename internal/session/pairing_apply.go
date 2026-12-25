@@ -52,7 +52,7 @@ func (d *Daemon) verbApplyPairing(cs *connState, params json.RawMessage) (any, *
 		waits := waiting[p.Device] || d.hostWaits(p.Device, hosts)
 		return pairingReply(p.Device, inForce, waits, waits || len(waiting) > 0 || d.configWaiting()), nil
 	}
-	waiting := d.narrowLinkPolicies(withPairing(cur, p.Device, p.Pair, p.Allow, p.Old), cfg.Hosts)
+	waiting := d.narrowLinkPolicies(withPairing(cur, cfg.Hosts, p.Device, p.Pair, p.Allow, p.Old), cfg.Hosts)
 	hostsWait := d.reloadHosts(hosts)
 	d.hostsWaiting.Store(len(waiting) > 0 || hostsWait)
 	d.noteConfigWaiting()
@@ -83,15 +83,17 @@ func (d *Daemon) hostWaits(name string, hosts []federation.Host) bool {
 	})
 }
 
-func withPairing(cur linkPolicyTable, device, pair string, allow, replaces []string) linkPolicyTable {
+func withPairing(cur linkPolicyTable, file map[string]config.HostConfig, device, pair string, allow, replaces []string) linkPolicyTable {
 	out := make(linkPolicyTable, len(cur)+1)
 	var before []config.HostConfig
 	for _, key := range slices.Sorted(maps.Keys(cur)) {
 		same := func(name string) bool { return strings.EqualFold(name, key) }
-		if same(device) || (key != config.LinkPolicyDefaultName && slices.ContainsFunc(replaces, same)) {
+		replaced := key != config.LinkPolicyDefaultName && slices.ContainsFunc(replaces, same)
+		if same(device) || replaced {
 			before = append(before, cur[key])
 		}
-		if !same(device) {
+		gone := replaced && !slices.ContainsFunc(slices.Collect(maps.Keys(file)), same)
+		if !same(device) && !gone {
 			out[key] = cur[key]
 		}
 	}

@@ -33,6 +33,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsetup"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/pairing"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/crypto/ssh"
@@ -284,7 +285,8 @@ func runPair(ctx context.Context, o pairOptions, stdout, stderr io.Writer, stdin
 		ownNames = append(ownNames, h, short)
 	}
 	if o.name != "" {
-		if why := pairNameInUse(o.name, hosts, keysPath, ownNames); why != "" {
+		name, old := pairing.Earlier(o.name, "", hosts, keysPath, o.yes)
+		if why := pairNameInUse(o.name, hosts, keysPath, ownNames); why != "" && !slices.Contains(old, name) {
 			return errfmt.Errorf("--name %s: %s. Give the device another name", o.name, why)
 		}
 	}
@@ -1063,11 +1065,8 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 		return http.StatusBadRequest, pairReply{Error: refusal}, nil
 	}
 	fp := ssh.FingerprintSHA256(pub)
-	var old []string
-	if !s.yes {
-		old = pairedBefore(device, fp, hosts, s.keysPath)
-	}
-	if !slices.ContainsFunc(old, func(name string) bool { return strings.EqualFold(name, device) }) {
+	device, old := pairing.Earlier(device, fp, hosts, s.keysPath, s.yes)
+	if !slices.Contains(old, device) {
 		if why := pairNameInUse(device, hosts, s.keysPath, s.ownNames); why != "" {
 			return http.StatusConflict, pairReply{Error: "The name " + device + " is in use on this computer. Give the phone another name."}, nil
 		}
@@ -1077,12 +1076,14 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 		return http.StatusInternalServerError, pairReply{Error: "The computer cannot read its authorized keys file."}, nil
 	}
 	if present && !slices.ContainsFunc(hostsetup.PinnedKeys(s.keysPath), func(k hostsetup.PinnedKey) bool {
-		return k.Fingerprint == fp && slices.Contains(old, k.Name)
+		return k.Fingerprint == fp && slices.ContainsFunc(old, func(name string) bool { return strings.EqualFold(name, k.Name) })
 	}) {
 		return http.StatusConflict, pairReply{Error: "This key is in the authorized keys file already."}, nil
 	}
-	if len(old) > 0 && s.keepAllow && hosts[old[0]].Allow != nil {
-		s.allow = slices.Clone(hosts[old[0]].Allow)
+	if s.keepAllow {
+		if i := slices.IndexFunc(old, func(name string) bool { return hosts[name].Allow != nil }); i >= 0 {
+			s.allow = slices.Clone(hosts[old[i]].Allow)
+		}
 	}
 
 	s.used = true
@@ -1105,23 +1106,20 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 	default:
 	}
 
-	if err := s.dropOld(old); err != nil {
-		s.finish(nil, err)
-		return http.StatusInternalServerError, pairReply{Error: "The computer cannot remove the old key of this device. It did not add the new key."}, nil
-	}
-
 	pairID := rand.Text()
-	note, err := s.writePolicy(device, pairID, old)
+	command := s.tuiosPath + " stdio-proxy --as " + device + " --pair " + pairID
+	wrote, err := pairing.Do(pairing.Request{
+		ConfigPath: s.config, KeysPath: s.keysPath, Device: device, Old: old, Allow: s.allow, Pair: pairID,
+		Line: `command="` + command + `",restrict ` + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " " + hostsetup.PairTag(device),
+	})
 	if err != nil {
 		s.finish(nil, err)
-		return http.StatusInternalServerError, pairReply{Error: "The computer cannot save the policy for this device. It did not add the key."}, nil
+		return http.StatusInternalServerError, pairReply{Error: "The computer cannot save the pairing. Look at the computer, then pair again."}, nil
 	}
-
-	command := s.tuiosPath + " stdio-proxy --as " + device + " --pair " + pairID
-	line := `command="` + command + `",restrict ` + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " tuios-pair:" + device
-	if err := hostsetup.AppendAuthorizedKey(s.keysPath, line); err != nil {
-		s.finish(nil, errfmt.Errorf("cannot add the key to %s: %w. config.toml has a new [hosts.%s] table. Remove it before you pair this device again", s.keysPath, err, device))
-		return http.StatusInternalServerError, pairReply{Error: "The computer cannot save the key."}, nil
+	printWriteNote(wrote.Note)
+	note := fmt.Sprintf("config.toml now has [hosts.%s] with allow = %s.", tomlHostKey(device), strings.Join(s.allow, ", "))
+	if len(wrote.Warnings) > 0 {
+		note += " " + strings.Join(wrote.Warnings, " ")
 	}
 
 	waits := applyPairing(device, pairID, old, s.allow, byPerson)
@@ -1208,43 +1206,6 @@ func pairOwnAddr(a netip.Addr) bool {
 	return false
 }
 
-func pairedBefore(device, fp string, hosts map[string]config.HostConfig, keysPath string) []string {
-	keys := hostsetup.PinnedKeys(keysPath)
-	mine := func(name string) bool {
-		h, ok := hosts[name]
-		if !ok || h.Pair == "" || strings.TrimSpace(h.Addr) != "" {
-			return false
-		}
-		for _, k := range keys {
-			if strings.EqualFold(k.Name, name) && k.Pair != h.Pair {
-				return false
-			}
-		}
-		return true
-	}
-	var out []string
-	for name := range hosts {
-		if strings.EqualFold(name, device) && mine(name) {
-			out = append(out, name)
-		}
-	}
-	for _, k := range keys {
-		if k.Fingerprint == fp && mine(k.Name) && !slices.Contains(out, k.Name) {
-			out = append(out, k.Name)
-		}
-	}
-	return out
-}
-
-func (s *pairServer) dropOld(names []string) error {
-	for _, name := range names {
-		if _, err := hostsetup.RemoveAuthorizedKeys(s.keysPath, name); err != nil {
-			return errfmt.Errorf("cannot remove the old key of %s from %s: %w. tuios did not add the new key", name, s.keysPath, err)
-		}
-	}
-	return nil
-}
-
 func (s *pairServer) confirm(device, keyType, fp, check, from string, old []string) (bool, string) {
 	was, ask := "", "Add this key?"
 	if len(old) > 0 {
@@ -1276,36 +1237,6 @@ func (s *pairServer) confirm(device, keyType, fp, check, from string, old []stri
 		fmt.Fprintln(s.prompt)
 		return false, "pairing is stopped. Nothing is changed"
 	}
-}
-
-func (s *pairServer) writePolicy(device, pairID string, old []string) (string, error) {
-	written, err := config.AddLinkPolicyInFile(s.config, device, old, s.allow, pairID)
-	if errors.Is(err, config.ErrHostTableExists) {
-		return "", errfmt.Errorf("config.toml got a [hosts.%s] table while tuios waited. tuios did not change it and did not add the key. Run tuios pair again with another name", device)
-	}
-	if err != nil {
-		return "", errfmt.Errorf("cannot write [hosts.%s] to %s: %w. tuios did not add the key", device, s.config, err)
-	}
-	printWriteNote(written)
-	hosts, err := config.HostsInFile(s.config)
-	if err != nil {
-		return "", errfmt.Errorf("config.toml does not read after tuios wrote [hosts.%s]: %w. tuios did not add the key. Correct the file", device, err)
-	}
-	if hosts[device].Pair != pairID {
-		return "", errfmt.Errorf("after the write, [hosts.%s] does not hold the pair id of this pairing. tuios did not add the key. Correct the file", device)
-	}
-	got := config.LinkPolicyFor(hosts, device)
-	if got.Source != "hosts."+device || !sameCapabilities(got.Allow, s.allow) {
-		return "", errfmt.Errorf("after the write, the policy of %s comes from %s with allow = %s, not from [hosts.%s] with allow = %s. tuios did not add the key", device, got.Source, strings.Join(got.Allow, ", "), device, strings.Join(s.allow, ", "))
-	}
-	return fmt.Sprintf("config.toml now has [hosts.%s] with allow = %s.", tomlHostKey(device), strings.Join(s.allow, ", ")), nil
-}
-
-func sameCapabilities(a, b []string) bool {
-	a, b = slices.Clone(a), slices.Clone(b)
-	slices.Sort(a)
-	slices.Sort(b)
-	return slices.Equal(slices.Compact(a), slices.Compact(b))
 }
 
 func tomlHostKey(name string) string {

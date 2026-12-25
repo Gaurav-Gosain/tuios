@@ -355,6 +355,41 @@ func TestAPairingInAnotherCaseLeavesNothingWaiting(t *testing.T) {
 	}
 }
 
+// TestAPairingUnderANewNameLeavesNothingWaiting: the phone pairs again as
+// tablet. Its limits stay, the old name is gone, and nothing waits. The old
+// name stays while config.toml still has a table for it.
+//
+// Negative control: with the entry of the old name kept in withPairing, a
+// change of a machine that is gone waits.
+func TestAPairingUnderANewNameLeavesNothingWaiting(t *testing.T) {
+	const tablet = "[hosts.tablet]\nallow = [\"list\", \"respond\"]\nhold_mail = true\npair = \"NEW\"\n"
+	for name, tc := range map[string]struct {
+		more  string
+		stays bool
+	}{
+		"the old table is gone": {"", false},
+		"the old table stays":   {"\n[hosts.phone]\nallow = [\"list\", \"mail\"]\nhold_mail = true\npair = \"OLD\"\n", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, sp := startTestDaemon(t)
+			d.configPath = filepath.Join(t.TempDir(), "config.toml")
+			hold := true
+			d.SetLinkPolicies(map[string]config.HostConfig{"phone": {Allow: []string{"list"}, Pair: "OLD", HoldMail: &hold}})
+			reloadConfig(t, d, tablet+tc.more)
+			got := result(t, callP(dialVerb(t, sp), t, "apply-pairing", map[string]any{"device": "tablet", "pair": "NEW", "allow": []string{"list", "respond"}, "replaces": []string{"phone"}}))
+			if pol := pairedPolicy(d, "tablet", "NEW"); !pol.HoldMail || !pol.Allows(config.LinkAllowRespond) {
+				t.Errorf("the tablet has %+v", pol)
+			}
+			if got["waits"] != false || got["still_waiting"] != tc.stays || d.configWaiting() != tc.stays {
+				t.Errorf("want still_waiting %v: %v", tc.stays, got)
+			}
+			if pol := pairedPolicy(d, "phone", "OLD"); pol.Allows(config.LinkAllowMail) || (!tc.stays && len(pol.Allow) > 0) {
+				t.Errorf("a link of the old name may do %v", pol.Allow)
+			}
+		})
+	}
+}
+
 // TestACheckOfAPairingChangesNothing: check says if a part of the table waits
 // against the rights in force, and applies none of it. A device whose name was
 // removed has less in force than the default, so its table waits.

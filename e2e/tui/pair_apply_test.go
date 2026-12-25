@@ -137,6 +137,110 @@ func TestPairSaysWhenTheTableWaits(t *testing.T) {
 	}
 }
 
+// TestARefusedPairAgainChangesNoFile: config.toml has the table of the phone in
+// a form that tuios cannot change. The pairing stops, and the old key and
+// config.toml stay, so the old pairing still works.
+//
+// Negative control: with the keys file written before the config, the old key is
+// gone.
+func TestARefusedPairAgainChangesNoFile(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
+	base, hostPub, phoneLine, cfg := pairDaemon(t, "")
+	keysPath := filepath.Join(base, "authorized_keys")
+	pairAnswered(t, base, hostPub, phoneLine, "list", "terminal")
+	body, err := os.ReadFile(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, id, ok := strings.Cut(string(body), "pair = ")
+	if !ok {
+		t.Fatalf("setup: no pair id:\n%s", body)
+	}
+	id, _, _ = strings.Cut(id, "\n")
+	inline := "hosts = { phone = { allow = [\"list\"], pair = " + id + " } }\n"
+	if err := os.WriteFile(cfg, []byte(inline), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := os.ReadFile(keysPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := startPairStdin(t, base, strings.NewReader("y\n"), nil, "--authorized-keys", keysPath, "--listen", "127.0.0.1:0", "--host-key", hostPub,
+		"--advertise-ssh", "127.0.0.1:2222", "--timeout", "1m")
+	ph := run.phone(t)
+	_, reply, err := post(ph.addr, http.MethodPost, "/v1/pair", pairBody(ph.token, "phone", phoneLine))
+	_, _ = run.wait(t, 15*time.Second)
+	if err != nil || reply.OK || !strings.Contains(run.stderr.String(), "Remove it from the file") {
+		t.Errorf("ASSERTION: the pairing did not stop with a reason: %+v %v\n%s", reply, err, run.stderr)
+	}
+	if after, _ := os.ReadFile(keysPath); string(after) != string(keys) {
+		t.Errorf("ASSERTION: authorized_keys changed:\n%s", after)
+	}
+	if after, _ := os.ReadFile(cfg); string(after) != inline {
+		t.Errorf("ASSERTION: config.toml changed:\n%s", after)
+	}
+}
+
+// TestPairStopsAfterEachWrite: tuios pair ends after each of its writes, with
+// the limits of the phone in config.toml or in config.d. The person runs tuios
+// config apply there. The old key and the new key get no more than the phone
+// had, and the phone pairs again.
+//
+// Negative control: with a pair id that differs from the key line not taken
+// over, the pairing after write 1 is refused.
+func TestPairStopsAfterEachWrite(t *testing.T) {
+	requireReal(t, "real ssh or sshd")
+	const limits = "hold_mail = true\nfiles_roots = [\"/srv/shared\"]\nfiles_read_roots = [\"/srv/shared\"]\n"
+	for _, layout := range []string{"config.toml", "config.d"} {
+		for _, name := range []string{"phone", "tablet"} {
+			t.Run(layout+" "+name, func(t *testing.T) {
+				base, hostPub, phoneLine, cfg := pairDaemon(t, "")
+				keysPath := filepath.Join(base, "authorized_keys")
+				pairAnswered(t, base, hostPub, phoneLine, "list,mail", "terminal")
+				if layout == "config.toml" {
+					appendFile(t, cfg, limits)
+				} else {
+					dropIn := filepath.Join(filepath.Dir(cfg), "config.d", "limits.toml")
+					mustMkdir(filepath.Dir(dropIn))
+					appendFile(t, dropIn, "[hosts.phone]\n"+limits)
+				}
+				if out, err := tuiosCLI(t, base, "config", "apply"); err != nil {
+					t.Fatalf("set the limits: %v\n%s", err, out)
+				}
+				args := []string{"--authorized-keys", keysPath, "--listen", "127.0.0.1:0", "--host-key", hostPub,
+					"--advertise-ssh", "127.0.0.1:2222", "--timeout", "1m", "--name", name}
+				for stop := 1; stop <= 4; stop++ {
+					run := startPairStdin(t, base, strings.NewReader("y\n"), []string{fmt.Sprintf("TUIOS_TEST_KNOBS=pair_stop=%d", stop)}, args...)
+					ph := run.phone(t)
+					_, _, _ = post(ph.addr, http.MethodPost, "/v1/pair", pairBody(ph.token, "phone", phoneLine))
+					_, _ = run.wait(t, 15*time.Second)
+					applied, err := tuiosCLI(t, base, "config", "apply")
+					if err != nil {
+						t.Fatalf("after write %d: tuios config apply: %v\n%s", stop, err, applied)
+					}
+					if strings.Contains(applied, "Machine phone may now") || (strings.Contains(applied, "Machine tablet") && !strings.Contains(applied, "Machine tablet may now write files in /srv/shared here")) {
+						t.Errorf("ASSERTION: after write %d a machine got more:\n%s", stop, applied)
+					}
+				}
+				last := startPairStdin(t, base, strings.NewReader("y\n"), nil, args...)
+				ph := last.phone(t)
+				_, reply, err := post(ph.addr, http.MethodPost, "/v1/pair", pairBody(ph.token, "phone", phoneLine))
+				_, exitErr := last.wait(t, 15*time.Second)
+				shown, _ := tuiosCLI(t, base, "config", "show")
+				keys, _ := os.ReadFile(keysPath)
+				_ = os.WriteFile(filepath.Join(artifactDir(t), "pair-stops.txt"),
+					fmt.Appendf(nil, "reply %+v\nstderr:\n%s\nconfig:\n%s\nkeys:\n%s", reply, last.stderr, shown, keys), 0o644)
+				if err != nil || exitErr != nil || !reply.OK || reply.Device != name {
+					t.Fatalf("ASSERTION: the phone cannot pair again: %+v %v %v\n%s", reply, err, exitErr, last.stderr)
+				}
+				if n := strings.Count(string(keys), "stdio-proxy"); n != 1 {
+					t.Errorf("ASSERTION: the keys file has %d lines of tuios:\n%s", n, keys)
+				}
+			})
+		}
+	}
+}
+
 func pairDaemon(t *testing.T, table string) (base, hostPub, phoneLine, cfg string) {
 	t.Helper()
 	base, hostPub, phoneLine = pairSetup(t)

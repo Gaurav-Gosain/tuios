@@ -82,6 +82,7 @@ rsc.io/qr/...
 # agent transcript decoded into the entries the thread keeps.
 github.com/Gaurav-Gosain/tuios/internal/tape
 github.com/Gaurav-Gosain/tuios/internal/hostsetup
+github.com/Gaurav-Gosain/tuios/internal/pairing
 tuios.dev/shot
 github.com/pelletier/go-toml/v2/...
 github.com/Gaurav-Gosain/tuios/internal/transcriptview

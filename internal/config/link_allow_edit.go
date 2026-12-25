@@ -81,7 +81,7 @@ func addAllowTable(path, key string, allow []string) (WriteNote, func() error, e
 		return note, nil, err
 	}
 	if key != LinkPolicyDefaultName {
-		note, err = addLinkPolicyLocked(path, key, nil, allow, "")
+		note, err = addLinkPolicyLocked(path, key, allow, "")
 		return note, func() error { return writeConfigBytes(old, target) }, err
 	}
 	lines := trimTrailingBlank(splitLines(string(old)))

@@ -4,14 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"charm.land/ssh"
 	gossh "golang.org/x/crypto/ssh"
 
+	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
@@ -117,26 +120,110 @@ func PinnedKeys(path string) []PinnedKey {
 	}
 	var keys []PinnedKey
 	for line := range strings.SplitSeq(string(data), "\n") {
-		pub, _, opts, _, err := ssh.ParseAuthorizedKey([]byte(line))
-		if err != nil {
-			continue
-		}
-		for _, opt := range opts {
-			if !strings.HasPrefix(strings.ToLower(opt), "command=") {
-				continue
-			}
-			m := pinnedNamePattern().FindStringSubmatch(opt)
-			if m == nil {
-				continue
-			}
-			k := PinnedKey{Name: m[1], Fingerprint: gossh.FingerprintSHA256(pub)}
-			if p := pinnedPairPattern().FindStringSubmatch(opt); p != nil {
-				k.Pair = p[1]
-			}
+		if k, ok := pinnedLine(line); ok {
 			keys = append(keys, k)
 		}
 	}
 	return keys
+}
+
+func pinnedLine(line string) (PinnedKey, bool) {
+	pub, _, opts, _, err := ssh.ParseAuthorizedKey([]byte(line))
+	if err != nil {
+		return PinnedKey{}, false
+	}
+	for _, opt := range opts {
+		if !strings.HasPrefix(strings.ToLower(opt), "command=") {
+			continue
+		}
+		m := pinnedNamePattern().FindStringSubmatch(opt)
+		if m == nil {
+			continue
+		}
+		k := PinnedKey{Name: m[1], Fingerprint: gossh.FingerprintSHA256(pub)}
+		if p := pinnedPairPattern().FindStringSubmatch(opt); p != nil {
+			k.Pair = p[1]
+		}
+		return k, true
+	}
+	return PinnedKey{}, false
+}
+
+// ReplacePairedKeys takes the key lines of the devices called names out of the
+// authorized keys file at path and adds line, in one write. An empty line adds
+// none. Only a line whose forced command carries a pair id goes: tuios pair
+// wrote it, whatever its comment says now. A symlinked file is written through
+// to its target. The file keeps its mode, and every other line stays.
+func ReplacePairedKeys(path string, names []string, line string) error {
+	real, data, mode, err := readKeysFile(path)
+	if err != nil {
+		return err
+	}
+	var keep []string
+	dropped := false
+	for l := range strings.SplitSeq(string(data), "\n") {
+		k, ok := pinnedLine(l)
+		if ok && k.Pair != "" && slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, k.Name) }) {
+			dropped = true
+			continue
+		}
+		keep = append(keep, l)
+	}
+	if !dropped && line == "" {
+		return nil
+	}
+	out := strings.Join(keep, "\n")
+	if line != "" {
+		if out != "" && !strings.HasSuffix(out, "\n") {
+			out += "\n"
+		}
+		out += line + "\n"
+	}
+	if err := os.MkdirAll(filepath.Dir(real), 0o700); err != nil {
+		return err
+	}
+	return atomicfile.Write(real, []byte(out), mode, true)
+}
+
+// CheckKeysWritable reports why ReplacePairedKeys cannot write the file at
+// path, before a caller changes anything. It makes a missing folder (0700).
+func CheckKeysWritable(path string) error {
+	real, _, _, err := readKeysFile(path)
+	if err != nil {
+		return err
+	}
+	if f, err := os.OpenFile(real, os.O_WRONLY, 0); err == nil { //nolint:gosec // the file the person names
+		_ = f.Close()
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(real), 0o700); err != nil {
+		return err
+	}
+	probe, err := os.CreateTemp(filepath.Dir(real), ".tuios-check-*")
+	if err != nil {
+		return err
+	}
+	return errors.Join(probe.Close(), os.Remove(probe.Name()))
+}
+
+func readKeysFile(path string) (real string, data []byte, mode fs.FileMode, err error) {
+	real, err = filepath.EvalSymlinks(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if to, lerr := os.Readlink(path); lerr == nil {
+			return "", nil, 0, errfmt.Errorf("%s is a link to %s, which is not there", path, to)
+		}
+		return path, nil, 0o600, nil
+	}
+	if err != nil {
+		return "", nil, 0, err
+	}
+	info, err := os.Stat(real)
+	if err != nil {
+		return "", nil, 0, err
+	}
+	data, err = os.ReadFile(real) //nolint:gosec // the file the person names
+	return real, data, info.Mode().Perm(), err
 }
 
 // UnpairedPin returns the file of a key line that pins name and carries no
