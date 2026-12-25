@@ -224,6 +224,16 @@ func TestHalfFoldedDevice(t *testing.T) {
 	r.a.Set(func(s *phone.Settings) { s.KeyBar, s.FitPanes = phone.KeyBarAuto, true })
 	r.pass(time.Second)
 	end := func() float32 { b := r.box(rightPane); return b.Y + b.H }
+	half := r.b.Fold
+	r.b.Change(func() { r.b.Fold = phone.Fold{} })
+	r.a.Redraw()
+	r.pass(time.Second)
+	if _, ok := r.AccessNamed("Esc"); ok || end() < d.h-60 {
+		t.Fatalf("open flat, the terminal ends at %v: %q", end(), r.Texts())
+	}
+	r.b.Change(func() { r.b.Fold = half })
+	r.a.Redraw()
+	r.pass(time.Second)
 	rows := r.b.Pane("w2").Term().Frame().Rows
 	if y := end(); y > fold || y < fold-40 || r.box("Esc").Y < fold || r.box("Split right").Y < fold {
 		t.Fatalf("the terminal ends at %v, Esc is at %v, the actions at %v", y, r.box("Esc"), r.box("Split right"))

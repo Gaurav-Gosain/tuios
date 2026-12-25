@@ -145,12 +145,12 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 		}
 	})
 	column(s.NoShrink(true), s.Position(s.Relative)).KeepFocus().Children(func() {
-		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut }, b.openTray)
 		b.row = row(s.MinHeight(appui.KeyBarHeight), s.PaddingY(4), s.NoShrink(true), s.Background(b.ground), s.PaddingLeft(barPad-keyGap/2), s.PaddingRight(func() float32 { return b.end() - keyGap/2 }))
 		b.size = b.row.Size()
 		ui.Watch(func() float32 { return b.size.Get().Height }, func(h, _ float32) { b.takes(func(n *barSize) { n.keys = h }) })
 		ui.OnCleanup(func() { b.takes(func(n *barSize) { n.keys = 0 }) })
 		b.row.Children(b.parts)
+		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut }, b.openTray)
 		ui.Show(func() bool { return !a.wide() }, func() {
 			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(func() s.Length { return s.Px(safe.Get().Bottom) }), s.Background(b.ground))
 		})
