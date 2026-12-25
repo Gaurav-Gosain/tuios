@@ -1361,72 +1361,80 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 	}
 
 	streamSkip := 0
+	streamMiss := 0
 	for i := 0; i < len(p); i++ {
 		if !e.refMode {
-			if i >= streamSkip && len(p)-i >= 512 && e.parser.state == parser.GroundState && len(e.grapheme) == 0 && e.scr.cur.X == 0 && e.scr.cur.Y == len(e.scr.buf.rows)-1 {
-				if k, skip := e.streamSimpleLines(p[i:]); k > 0 {
-					e.lastState = parser.GroundState
-					i += k - 1
-					continue
-				} else if skip > 0 {
-					streamSkip = i + skip
-				}
-			}
-			if b := p[i]; b >= ansi.SP && b < ansi.DEL && e.parser.state == parser.GroundState {
-				if len(e.grapheme) > 0 {
-					e.flushGrapheme()
-				}
-				j := i + 1 + asciiRunLen(p[i+1:])
-				e.printASCIIRun(p[i:j])
-				e.lastState = parser.GroundState
-				i = j - 1
-				continue
-			}
-			if b := p[i]; b == ansi.ESC && i+2 < len(p) && p[i+1] == '[' &&
-				e.parser.state == parser.GroundState && len(e.grapheme) == 0 {
-				if k := e.fastCSI(p[i:]); k > 0 {
-					e.lastState = parser.GroundState
-					i += k - 1
-					continue
-				}
-			}
-			if b := p[i]; (b == ansi.LF || b == ansi.CR || b == ansi.HT) && e.parser.state == parser.GroundState &&
-				len(e.grapheme) == 0 && len(e.ccHandlers[b]) == 1 {
-				e.parser.cmd = int(b)
-				e.flushGrapheme()
-				switch b {
-				case ansi.LF:
-					e.linefeed()
-				case ansi.CR:
-					e.carriageReturn()
-				default:
-					e.nextTab(1)
-				}
-				e.lastState = parser.GroundState
-				continue
-			}
-			if b := p[i]; b >= 0xc2 && b <= 0xf4 && e.parser.state == parser.GroundState {
-				if len(e.grapheme) == 0 {
-					if k := e.printUTF8Run(p[i:]); k > 0 {
+			if e.parser.state == parser.GroundState {
+				if i >= streamSkip && len(p)-i >= 512 && len(e.grapheme) == 0 && e.scr.cur.X == 0 && e.scr.cur.Y == len(e.scr.buf.rows)-1 {
+					if k, skip := e.streamSimpleLines(p[i:]); k > 0 {
+						streamMiss = 0
 						e.lastState = parser.GroundState
 						i += k - 1
 						continue
+					} else if skip > 0 {
+						step := skip
+						if streamMiss > 0 {
+							step = max(step, 512<<min(streamMiss-1, 4))
+						}
+						streamMiss++
+						streamSkip = i + step
 					}
 				}
-				if utf8.FullRune(p[i:]) {
-					r, sz := utf8.DecodeRune(p[i:])
-					if r != utf8.RuneError || sz > 1 {
-						e.handlePrint(r)
-						if len(e.grapheme) > 0 && i+sz == len(p) {
-							e.flushGraphemeAtWriteEnd()
+				b := p[i]
+				if b >= ansi.SP && b < ansi.DEL {
+					if len(e.grapheme) > 0 {
+						e.flushGrapheme()
+					}
+					j := i + 1 + asciiRunLen(p[i+1:])
+					e.printASCIIRun(p[i:j])
+					e.lastState = parser.GroundState
+					i = j - 1
+					continue
+				} else if b == ansi.ESC {
+					if i+2 < len(p) && p[i+1] == '[' && len(e.grapheme) == 0 {
+						if k := e.fastCSI(p[i:]); k > 0 {
+							e.lastState = parser.GroundState
+							i += k - 1
+							continue
+						}
+					}
+				} else if b == ansi.LF || b == ansi.CR || b == ansi.HT {
+					if len(e.grapheme) == 0 && len(e.ccHandlers[b]) == 1 {
+						e.parser.cmd = int(b)
+						e.flushGrapheme()
+						switch b {
+						case ansi.LF:
+							e.linefeed()
+						case ansi.CR:
+							e.carriageReturn()
+						default:
+							e.nextTab(1)
 						}
 						e.lastState = parser.GroundState
-						i += sz - 1
 						continue
 					}
+				} else if b >= 0xc2 && b <= 0xf4 {
+					if len(e.grapheme) == 0 {
+						if k := e.printUTF8Run(p[i:]); k > 0 {
+							e.lastState = parser.GroundState
+							i += k - 1
+							continue
+						}
+					}
+					if utf8.FullRune(p[i:]) {
+						r, sz := utf8.DecodeRune(p[i:])
+						if r != utf8.RuneError || sz > 1 {
+							e.handlePrint(r)
+							if len(e.grapheme) > 0 && i+sz == len(p) {
+								e.flushGraphemeAtWriteEnd()
+							}
+							e.lastState = parser.GroundState
+							i += sz - 1
+							continue
+						}
+					}
 				}
-			}
-			if st := e.parser.State(); (st == parser.ApcStringState || st == parser.DcsStringState) &&
+			} else if st := e.parser.State(); (st == parser.ApcStringState || st == parser.DcsStringState) &&
 				isStringPayload(p[i]) && len(e.grapheme) == 0 && !e.parser.dcsLeadEsc {
 				j := i + 1 + stringPayloadRun(p[i+1:])
 				e.parser.putRun(p[i:j])

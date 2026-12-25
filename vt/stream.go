@@ -153,10 +153,22 @@ func validSimpleLine(line []byte, width int) bool {
 	return col <= width
 }
 
-func scanSimpleLines(p []byte, width, height int) (int, int, int) {
+func firstSimpleLineEnd(p []byte, width int) (int, bool) {
+	nl := bytes.IndexByte(p, '\n')
+	if nl < 0 {
+		return len(p), false
+	}
+	if nl == 0 || p[nl-1] != '\r' || !validSimpleLine(p[:nl-1], width) {
+		return nl + 1, false
+	}
+	return nl + 1, true
+}
+
+func scanSimpleLines(p []byte, width, height, firstEnd int) (int, int, int) {
 	var ring [256]int
-	count := 0
-	pos := 0
+	ring[0] = 0
+	count := 1
+	pos := firstEnd
 	for pos < len(p) {
 		nl := bytes.IndexByte(p[pos:], '\n')
 		if nl < 0 {
@@ -217,7 +229,11 @@ func (e *Emulator) streamSimpleLines(p []byte) (int, int) {
 	h := len(g.rows)
 	w := g.width
 
-	count, split, failEnd := scanSimpleLines(p, w, h)
+	firstEnd, ok := firstSimpleLineEnd(p, w)
+	if !ok {
+		return 0, firstEnd
+	}
+	count, split, failEnd := scanSimpleLines(p, w, h, firstEnd)
 	if count < h || split == 0 {
 		return 0, failEnd
 	}

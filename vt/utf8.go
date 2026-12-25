@@ -133,24 +133,27 @@ func cannotExtendPrevious(r rune) bool {
 }
 
 func decodeFastUTF8(p []byte) (rune, int) {
+	if len(p) == 0 {
+		return utf8.RuneError, 0
+	}
 	b0 := p[0]
+	if b0 < 0xc2 || b0 >= 0xf0 {
+		return utf8.RuneError, 0
+	}
 	if b0 < 0xe0 {
 		if len(p) < 2 || p[1]&0xc0 != 0x80 {
 			return utf8.RuneError, 0
 		}
 		return rune(b0&0x1f)<<6 | rune(p[1]&0x3f), 2
 	}
-	if b0 < 0xf0 {
-		if len(p) < 3 || p[1]&0xc0 != 0x80 || p[2]&0xc0 != 0x80 {
-			return utf8.RuneError, 0
-		}
-		r := rune(b0&0x0f)<<12 | rune(p[1]&0x3f)<<6 | rune(p[2]&0x3f)
-		if r < 0x800 || (r >= 0xd800 && r <= 0xdfff) {
-			return utf8.RuneError, 0
-		}
-		return r, 3
+	if len(p) < 3 || p[1]&0xc0 != 0x80 || p[2]&0xc0 != 0x80 {
+		return utf8.RuneError, 0
 	}
-	return utf8.RuneError, 0
+	r := rune(b0&0x0f)<<12 | rune(p[1]&0x3f)<<6 | rune(p[2]&0x3f)
+	if r < 0x800 || (r >= 0xd800 && r <= 0xdfff) {
+		return utf8.RuneError, 0
+	}
+	return r, 3
 }
 
 func (e *Emulator) printUTF8Run(p []byte) int {
@@ -164,6 +167,14 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 	if g.width < 2 {
 		return 0
 	}
+	r, sz := decodeFastUTF8(p)
+	if sz == 0 {
+		return 0
+	}
+	w := fastStandaloneWidth(r)
+	if w == 0 {
+		return 0
+	}
 	awm := e.autoWrapMode()
 	x, y := e.scr.cur.X, e.scr.cur.Y
 	left, right := e.wrapMargins(x)
@@ -173,18 +184,16 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 	off := 0
 	var lastR rune
 	var lastW, lastX, lastY int
-	for off < len(p) {
-		b0 := p[off]
-		if b0 < 0xc2 || b0 >= 0xf0 {
-			break
-		}
-		r, sz := decodeFastUTF8(p[off:])
-		if sz == 0 {
-			break
-		}
-		w := fastStandaloneWidth(r)
-		if w == 0 {
-			break
+	for {
+		nextOff := off + sz
+		var nr rune
+		var nsz, nw int
+		if nextOff < len(p) && p[nextOff] >= utf8.RuneSelf {
+			nr, nsz = decodeFastUTF8(p[nextOff:])
+			if nsz == 0 || !cannotExtendPrevious(nr) {
+				break
+			}
+			nw = fastStandaloneWidth(nr)
 		}
 		if w == 2 && x+2 > right {
 			if !awm || right < g.width {
@@ -253,7 +262,11 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 			x += w
 		}
 		e.scr.cur.X, e.scr.cur.Y = x, y
-		off += sz
+		off = nextOff
+		if nw == 0 {
+			break
+		}
+		r, sz, w = nr, nsz, nw
 	}
 	if off == 0 {
 		return 0

@@ -204,3 +204,46 @@ func TestStreamSimpleLinesMixedNonASCII(t *testing.T) {
 		}
 	}
 }
+
+func TestWrapCutBoxWithVS16(t *testing.T) {
+	pre := "〽〽〽〽〽〽〽〽〽〽〽〽〽〽〽〽\x1b[G"
+	cases := []struct {
+		name   string
+		chunks []string
+		w, h   int
+		rw, rh int
+	}{
+		{name: "one-write", chunks: []string{pre, "─\uFE0F"}, w: 21, h: 1, rw: 40, rh: 5},
+		{name: "cut-after-box", chunks: []string{pre, "─", "\uFE0F"}, w: 21, h: 1, rw: 40, rh: 5},
+		{name: "sun", chunks: []string{pre, "\u2600\uFE0F"}, w: 21, h: 1, rw: 40, rh: 5},
+		{name: "no-autowrap-last-col-vs16", chunks: []string{"\x1b[?7l\x1b[1;21H─\uFE0F"}, w: 21, h: 2, rw: 40, rh: 5},
+		{name: "no-autowrap-last-col-combining", chunks: []string{"\x1b[?7l\x1b[1;21H─\u0301"}, w: 21, h: 2, rw: 40, rh: 5},
+		{name: "wide-plus-zwj", chunks: []string{"世\u200D界"}, w: 20, h: 2, rw: 40, rh: 5},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fast := vt.NewEmulator(tc.w, tc.h)
+			fast.SetScrollbackMaxLines(40)
+			ref := vt.NewReferenceEmulatorForTest(tc.w, tc.h)
+			ref.SetScrollbackMaxLines(40)
+			for _, s := range tc.chunks {
+				_, _ = fast.Write([]byte(s))
+				_, _ = ref.Write([]byte(s))
+			}
+			fast.Resize(tc.rw, tc.rh)
+			ref.Resize(tc.rw, tc.rh)
+			if fast.ScrollbackLen() != ref.ScrollbackLen() {
+				t.Fatalf("scrollback len = %d, want %d", fast.ScrollbackLen(), ref.ScrollbackLen())
+			}
+			for y := range tc.rh {
+				for x := range tc.rw {
+					fc := fast.CellAt(x, y)
+					rc := ref.CellAt(x, y)
+					if *fc != *rc {
+						t.Fatalf("cell %d,%d: got %+v, want %+v", x, y, *fc, *rc)
+					}
+				}
+			}
+		})
+	}
+}
