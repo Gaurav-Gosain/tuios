@@ -687,12 +687,72 @@ func (t *GhosttyTerminal) placeImageLocked(rows, cols int, id uint32, move bool)
 	if rows <= 0 || cols <= 0 || t.closed.Load() {
 		return
 	}
+	x, y := t.cursorLocked()
+	scroll := 0
+	if move {
+		scroll = min(max(y+rows+1-t.height, 0), t.height)
+		x, y = 0, min(y+rows-scroll, t.height-1)
+	}
+	t.layOutImageLocked(imageLayout{rows: rows, cols: cols, id: id, mark: true, scroll: scroll, x: x, y: y})
+}
+
+// ReserveKittyPlacement lays out a kitty placement in the grid, as the pure
+// emulator does: the cells it covers become reserved image cells, and the
+// cursor moves past it as a kitty terminal moves it.
+func (t *GhosttyTerminal) ReserveKittyPlacement(cmd *KittyCommand) {
+	if !cmd.movesPastImage() {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	rows, cols := KittyPlacementCells(cmd, t.cellW, t.cellH)
+	t.layOutKittyLocked(rows, cols, true)
+}
+
+// ReserveKittyImageSpace moves the cursor past an image rows by cols cells at
+// the cursor, as ReserveKittyPlacement does, without marking the cells.
+func (t *GhosttyTerminal) ReserveKittyImageSpace(rows, cols int) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.layOutKittyLocked(rows, cols, false)
+}
+
+func (t *GhosttyTerminal) layOutKittyLocked(rows, cols int, mark bool) {
+	if rows <= 0 || cols <= 0 || t.closed.Load() {
+		return
+	}
+	startX, startY := t.cursorLocked()
+	l := imageLayout{rows: min(rows, SixelMaxCells), cols: min(cols, SixelMaxCells), mark: mark}
+	l.scroll = min(max(startY+rows-t.height, 0), maxReserveScroll)
+	l.x, l.y = startX+cols, min(max(startY-l.scroll+rows-1, 0), t.height-1)
+	if l.x >= t.width {
+		l.x = 0
+		if l.y == t.height-1 {
+			l.after = 1
+		} else {
+			l.y++
+		}
+	}
+	t.layOutImageLocked(l)
+}
+
+type imageLayout struct {
+	rows, cols    int
+	id            uint32
+	mark          bool
+	scroll, after int
+	x, y          int
+}
+
+func (t *GhosttyTerminal) appendScrollLocked(seq *strings.Builder, n int) {
+	for ; n > 0; n -= t.height {
+		fmt.Fprintf(seq, "\x1b[%dS", min(n, t.height))
+	}
+}
+
+func (t *GhosttyTerminal) layOutImageLocked(l imageLayout) {
 	startX, startY := t.cursorLocked()
 	height, width := t.height, t.width
-	scroll := 0
-	if move && startY+rows+1 > height {
-		scroll = min(startY+rows+1-height, height)
-	}
 	pen, err := t.term.CursorSGRStyle()
 	penSeq := ""
 	if err == nil && pen != nil {
@@ -710,9 +770,8 @@ func (t *GhosttyTerminal) placeImageLocked(rows, cols int, id uint32, move bool)
 	if origin {
 		seq.WriteString("\x1b[?6l")
 	}
-	if scroll > 0 {
-		fmt.Fprintf(&seq, "\x1b[%dS", scroll)
-	}
+	t.accountScrollLocked(l.scroll + l.after)
+	t.appendScrollLocked(&seq, l.scroll)
 	t.term.VTWrite([]byte(seq.String()))
 	seq.Reset()
 
@@ -723,9 +782,12 @@ func (t *GhosttyTerminal) placeImageLocked(rows, cols int, id uint32, move bool)
 		buf = t.bufs[t.active]
 	}
 
-	top := startY - scroll
-	n := min(cols, width-startX)
-	for r := range rows {
+	top := startY - l.scroll
+	n := min(l.cols, width-startX)
+	if !l.mark {
+		n = 0
+	}
+	for r := range l.rows {
 		y := top + r
 		if y < 0 || y >= height || n <= 0 {
 			continue
@@ -747,18 +809,15 @@ func (t *GhosttyTerminal) placeImageLocked(rows, cols int, id uint32, move bool)
 				}
 				last = bg
 			}
-			seq.WriteString(SixelMarker(id, r, c))
+			seq.WriteString(SixelMarker(l.id, r, c))
 		}
 	}
 	seq.WriteString("\x1b[0m")
+	t.appendScrollLocked(&seq, l.after)
 	if insert {
 		seq.WriteString("\x1b[4h")
 	}
-	finalX, finalY := 0, min(startY+rows-scroll, height-1)
-	if !move {
-		finalX, finalY = startX, startY
-	}
-	t.restoreCursorLocked(&seq, finalX, finalY, origin, penSeq)
+	t.restoreCursorLocked(&seq, l.x, l.y, origin, penSeq)
 	t.term.VTWrite([]byte(seq.String()))
 	t.gridStale = true
 	t.scrollGeneration++

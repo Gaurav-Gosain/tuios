@@ -43,6 +43,11 @@ func KittyPlacementCells(cmd *KittyCommand, cellW, cellH int) (rows, cols int) {
 	return (h + yo + cellH - 1) / cellH, (w + xo + cellW - 1) / cellW
 }
 
+func (cmd *KittyCommand) movesPastImage() bool {
+	return cmd != nil && cmd.CursorMove != 1 && !cmd.Virtual &&
+		(cmd.Action == KittyActionTransmitPlace || cmd.Action == KittyActionPlace)
+}
+
 // ReserveKittyPlacement lays out a kitty placement in the grid: the cells it
 // covers become reserved image cells, and the cursor moves past it as a kitty
 // terminal moves it. It does nothing for a command that places nothing at the
@@ -50,8 +55,7 @@ func KittyPlacementCells(cmd *KittyCommand, cellW, cellH int) (rows, cols int) {
 // size it cannot work out. A chunked upload is laid out at its first chunk,
 // which carries the keys; the cursor does not move between chunks.
 func (e *Emulator) ReserveKittyPlacement(cmd *KittyCommand) {
-	if cmd == nil || cmd.CursorMove == 1 || cmd.Virtual ||
-		(cmd.Action != KittyActionTransmitPlace && cmd.Action != KittyActionPlace) {
+	if !cmd.movesPastImage() {
 		return
 	}
 	cellW, cellH := e.CellSize()
