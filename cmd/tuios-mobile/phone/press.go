@@ -66,6 +66,7 @@ type act struct {
 
 // lift is a thing that a long press holds up: a copy of it, and its menu.
 type lift struct {
+	of   ui.Element
 	from ui.Rect
 	name string
 	face func()
@@ -74,7 +75,8 @@ type lift struct {
 
 // onHold gives el the menu of a long press, of the right button of a mouse, and
 // of the menu key. The menu shows face, a copy of the thing, over what acts
-// returns then. A thing with no acts has no menu.
+// returns then. The thing itself is away while its copy shows. A thing with no
+// acts has no menu.
 func (a *App) onHold(el ui.Element, name string, face func(), acts func() []act) ui.Element {
 	return a.onHoldNow(el, fixed(name), face, acts)
 }
@@ -83,10 +85,15 @@ func (a *App) onHoldNow(el ui.Element, name func() string, face func(), acts fun
 	post := ui.Current().Post
 	up := func() {
 		if list := ui.Untrack(acts); len(list) > 0 {
-			a.raised.Set(&lift{from: el.Bounds(), name: ui.Untrack(name), face: face, acts: list})
+			a.raised.Set(&lift{of: el, from: el.Bounds(), name: ui.Untrack(name), face: face, acts: list})
 		}
 	}
-	return el.ContextMenu(func(*ui.Menu) { post(up) })
+	return el.Style(s.Opacity(func() float32 {
+		if l := a.raised.Get(); l != nil && l.of == el {
+			return 0
+		}
+		return 1
+	})).ContextMenu(func(*ui.Menu) { post(up) })
 }
 
 const (
@@ -105,7 +112,7 @@ func (a *App) liftOver() {
 		}
 		away := func() { a.raised.Set(nil) }
 		win, in := ui.Untrack(size.Get), ui.Untrack(safe.Get)
-		wide := min(l.from.W, liftWide, win.Width-2*liftEdge)
+		wide := min(l.from.W, liftWide*max(1, a.scale()), win.Width-2*liftEdge)
 		left := max(liftEdge, min(l.from.X, win.Width-wide-liftEdge))
 		end := left+min(menuWide*a.scale(), win.Width-2*liftEdge) > win.Width-liftEdge
 		ui.Overlay(func() {

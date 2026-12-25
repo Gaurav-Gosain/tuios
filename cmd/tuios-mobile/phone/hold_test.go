@@ -54,3 +54,29 @@ func TestHoldAWorkspace(t *testing.T) {
 	r.tap("Rename")
 	r.until("the name goes to the machine", func() bool { return r.did("set-workspace-name") })
 }
+
+// TestTheHeldRowIsThereOnce: where the menu needs the room below, the copy of
+// the row moves up, and nothing stays in the place of the row.
+func TestTheHeldRowIsThereOnce(t *testing.T) {
+	r := open(t, aTablet)
+	row := r.starts("dark-mode, ").Bounds
+	r.hold(mid(row))
+	menu := r.box("Menu of dark-mode")
+	left, top := menu.X+menu.W+20, menu.Y+4
+	if top > row.Y+row.H-14 {
+		t.Fatalf("the menu at %v does not move the row at %v up", menu, row)
+	}
+	img := r.Image()
+	k := float32(img.Rect.Dx()) / aTablet.w
+	ground, ink := img.RGBAAt(int(left*k), int(top*k)), 0
+	for y := top; y < row.Y+row.H; y++ {
+		for x := left; x < row.X+row.W; x++ {
+			if c := img.RGBAAt(int(x*k), int(y*k)); max(c.R, ground.R)-min(c.R, ground.R) > 24 {
+				ink++
+			}
+		}
+	}
+	if ink > 0 {
+		t.Errorf("%d points of the row stay behind its copy", ink)
+	}
+}
