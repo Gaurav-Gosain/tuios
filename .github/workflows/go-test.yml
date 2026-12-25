@@ -330,7 +330,10 @@ jobs:
     name: go test (windows)
     # The changes job of ci.yml runs it when a package below can be affected
     # on Windows (GOOS=windows).
-    if: github.event_name != 'schedule' && inputs.windows != 'false'
+    # Reserve the first wave for the long Linux jobs. This is only an
+    # ordering dependency. A skipped or failed build still allows the test.
+    needs: build
+    if: ${{ !cancelled() && github.event_name != 'schedule' && inputs.windows != 'false' }}
     runs-on: windows-latest
     # The packages whose Windows code runs only on Windows: the herdr link
     # (hardlink, copy and a running link), the PATHEXT lookup and the job
@@ -500,7 +503,10 @@ jobs:
     name: go test (macos)
     # The changes job of ci.yml runs it when a package below can be affected
     # on macOS (GOOS=darwin).
-    if: github.event_name != 'schedule' && inputs.macos != 'false'
+    # Reserve the first wave for the long Linux jobs. This is only an
+    # ordering dependency. A skipped or failed build still allows the test.
+    needs: build
+    if: ${{ !cancelled() && github.event_name != 'schedule' && inputs.macos != 'false' }}
     runs-on: macos-latest
     # The opencode reader proves that a socket belongs to this user from the
     # sysctl net.inet.tcp.pcblist_n, which only a real macOS kernel fills.
@@ -538,8 +544,8 @@ jobs:
 
   sketch-fma:
     name: sketch goldens (${{ matrix.name }})
-    # Start the shorter goldens after the build, even when it failed or skipped.
-    needs: build
+    # Let the shard plan release its work before the shorter goldens.
+    needs: unit
     if: ${{ !cancelled() && github.event_name != 'schedule' && inputs.sketch_fma != 'false' }}
     # tuios.dev/sketch promises pele's SVG byte for byte. The Go spec lets the
     # compiler fuse x*y+z into one FMA, which rounds once where JavaScript

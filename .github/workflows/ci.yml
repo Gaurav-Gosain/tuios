@@ -105,8 +105,10 @@ jobs:
         with:
           kind: modules
 
-  # Queue the longest work immediately. YAML order alone cannot reserve a
-  # runner. The smaller checks below wait for the shared build to finish.
+  # On a full push the first wave has 16 jobs, including the native library.
+  # When that finishes, four Ghostty jobs can join the 15 other jobs plus
+  # the end-to-end plan on a 20-runner account. Use needs for ordering,
+  # since declaration order alone cannot reserve a runner.
   ghostty-vt:
     name: ghostty-vt
     needs: changes

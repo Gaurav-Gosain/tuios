@@ -74,6 +74,9 @@ jobs:
           kind: lint
 
   sanity:
+    # Run the short analysis after lint, including when lint failed or skipped.
+    needs: golangci
+    if: ${{ !cancelled() }}
     name: govulncheck, BOM, goimports, gopls and modernizers
     # Small checks that each took longer to set up than to run, in one job:
     #
