@@ -104,9 +104,10 @@ func start(shared *incoming, first *touches) {
 	b.watchRoute()
 	log.Printf("public key: %s", b.PublicKey())
 
-	var allowed, known atomic.Bool
+	var allowed, known, lowered atomic.Bool
 	allowed.Store(true)
 	checkNotify := func() {
+		lowered.Store(livecard.Lowered())
 		st, err := permissionflow.Check(permissionflow.Notifications)
 		allowed.Store(st == permissionflow.Granted || errors.Is(err, errors.ErrUnsupported))
 		known.Store(true)
@@ -169,10 +170,16 @@ func start(shared *incoming, first *touches) {
 		},
 		LiveCard:    livecard.Here(),
 		CardInWords: runtime.GOOS == "android",
-		OneForm:     !lockcard.Here(),
-		Version:     appVersion,
-		Copy:        func(s string) { mygo.Clipboard.WriteText(s) },
-		Feel:        playFeel,
+		CardLowered: lowered.Load,
+		RaiseCard: func() {
+			if err := livecard.Raise(); err != nil {
+				log.Printf("live card: settings: %v", err)
+			}
+		},
+		OneForm: !lockcard.Here(),
+		Version: appVersion,
+		Copy:    func(s string) { mygo.Clipboard.WriteText(s) },
+		Feel:    playFeel,
 		SaveSettings: func(s phone.Settings) {
 			saveSettings(dir, s)
 			mygo.Haptics.SetEnabled(!s.NoHaptics)

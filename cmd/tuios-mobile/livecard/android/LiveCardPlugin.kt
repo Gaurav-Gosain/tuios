@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -18,6 +19,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.Settings
 import android.util.Base64
 import androidx.annotation.RequiresApi
 import org.json.JSONObject
@@ -31,6 +33,11 @@ class LiveCardPlugin : MyGoPlugin {
                 "start" -> LiveCard.start(ctx, args)
                 "update" -> LiveCard.update(ctx, args)
                 "end" -> LiveCard.end(ctx, args.optJSONObject("last"))
+                "lowered" -> {
+                    reply.success(JSONObject().put("lowered", LiveCard.lowered(ctx)))
+                    return
+                }
+                "raise" -> LiveCard.raise(PluginHost.activity ?: ctx)
                 else -> {
                     reply.failure(PluginFailure("NoMethod", method))
                     return
@@ -62,6 +69,7 @@ object LiveCard {
 
     /** NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING: the platform has the setter only from API 36.1. */
     private const val PROMOTE = "android.requestPromotedOngoing"
+    private const val PROMOTION_SETTINGS = "android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS"
 
     /** Android draws a plan of more segments as one bar in a color of its own. */
     private const val SEGMENTS = 10
@@ -103,6 +111,19 @@ object LiveCard {
         }
         val nm = manager(ctx)
         if (last == null) nm.cancel(ID, NOTE) else nm.notify(ID, NOTE, build(ctx, last, false, keyguard(ctx).isDeviceLocked))
+    }
+
+    /** The person, or the maker of the device, turned the live notifications of the app off. */
+    fun lowered(ctx: Context): Boolean = Build.VERSION.SDK_INT >= 36 && !manager(ctx).canPostPromotedNotifications()
+
+    /** Opens the switch for live notifications, or the page of all notifications where a device lacks it. */
+    fun raise(from: Context) {
+        val page = { action: String -> Intent(action).putExtra(Settings.EXTRA_APP_PACKAGE, from.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        try {
+            from.startActivity(page(PROMOTION_SETTINGS))
+        } catch (e: ActivityNotFoundException) {
+            from.startActivity(page(Settings.ACTION_APP_NOTIFICATION_SETTINGS))
+        }
     }
 
     @Synchronized

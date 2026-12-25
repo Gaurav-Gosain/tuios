@@ -60,6 +60,19 @@ func (a *App) liveCardPage() {
 			column(cardStyle, s.MarginTop(16)).Children(func() {
 				toggle("Agents at work", "One card shows the agents that you started or looked at, until their work ends. It is on the lock screen and at the top of the screen.", work)
 			})
+			lowered := func() bool {
+				a.on()
+				return work.Get() && a.Hooks.CardLowered != nil && a.Hooks.CardLowered()
+			}
+			ui.Show(lowered, func() {
+				column(cardStyle, s.MarginTop(16), s.Padding(18), s.Gap(14)).Role(ui.RoleStatus).Children(func() {
+					column(s.Gap(4)).Children(func() {
+						txt("Live notifications are off for tuios", font.Name, tone.Text)
+						txt("Android shows the card as an ordinary notification. Turn on live notifications in the settings of the device.", font.Line, tone.Text2)
+					})
+					button("Open the device settings", lookMain, a.Hooks.RaiseCard)
+				})
+			})
 			ui.Show(work.Get, func() {
 				section("Look", "")
 				column(s.Gap(24)).Children(func() {
