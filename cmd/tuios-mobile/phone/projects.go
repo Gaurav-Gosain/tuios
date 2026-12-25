@@ -440,6 +440,9 @@ func (a *App) projectMenu(p project, open *ui.Signal[bool]) {
 	card(func() {
 		item{Icon: "terminal", Name: fixed("Open the terminal"), First: true, NoChevron: true, Tap: to(routeSession)}.show()
 		item{Icon: "folder", Name: fixed("Files"), NoChevron: true, Tap: to(routeFiles)}.show()
+		if a.canPreview() {
+			item{Icon: "monitor", Name: fixed("Preview"), Line: fixed("The web pages that run here"), NoChevron: true, Tap: to(routePreview)}.show()
+		}
 	})
 	card(func() {
 		item{Icon: "pencil", Name: fixed("Rename the project"), First: true, NoChevron: true, Tap: then(func() { a.renameSession(p.target()) })}.show().Disabled(still)

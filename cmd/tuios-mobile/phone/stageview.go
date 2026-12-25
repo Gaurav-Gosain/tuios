@@ -171,6 +171,9 @@ func (p *stagePart) projectItems(m *ui.Menu) {
 	m.Item("New workspace").Disabled(!start).OnClick(func() { a.newSpace(p.st) })
 	m.Item("Start an agent").Disabled(!start).OnClick(func() { a.startIn(r) })
 	m.Item("Files").OnClick(open(routeFiles))
+	if a.canPreview() {
+		m.Item("Preview").OnClick(open(routePreview))
+	}
 	m.Separator()
 	m.Item("Rename the project").Disabled(look).OnClick(func() { a.renameSession(t) })
 	m.Item("End the project").Danger().Disabled(look).OnClick(func() { a.endSession(t) })

@@ -230,7 +230,7 @@ func shots() []shot {
 			}
 		}
 	}
-	return append(slices.Concat(talkShots(), machineShots(), tailShots(), settingShots(), reviewShots()), []shot{
+	return append(slices.Concat(talkShots(), machineShots(), tailShots(), settingShots(), reviewShots(), previewShots()), []shot{
 		{name: "home"},
 		{name: "home-ask", prep: ask()},
 		{name: "home-ask-text", prep: ask(), act: write("Home", "Describe the work", "Limit the login route to 5 tries a minute. Show the wait time on the page.")},

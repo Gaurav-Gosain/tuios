@@ -51,7 +51,7 @@ const (
 // tabs.
 func (r Route) full() bool {
 	switch r.Kind {
-	case routePane, routeSession, routeTalk, routeFile, routeStep, routeReview, routeCheckpoint:
+	case routePane, routeSession, routeTalk, routeFile, routeStep, routeReview, routeCheckpoint, routePreviewPage:
 		return true
 	case routeFiles:
 		return r.Machine != ""
@@ -185,6 +185,10 @@ func (a *App) page(r Route) {
 		a.checkpointsPage(r)
 	case routeReview, routeCheckpoint:
 		a.changesPage(r)
+	case routePreview:
+		a.previewPage(r)
+	case routePreviewPage:
+		a.webPage(r)
 	case routeWorkers:
 		a.helpersPage(r)
 	case routeTailscale:

@@ -629,19 +629,7 @@ func (q *asked) reply(leave func()) {
 		var speak func()
 		if a.Hooks.Dictate != nil {
 			speak = func() { a.speakIn(d, voice) }
-			ui.Show(func() bool { return voice.Get() == voiceAsks }, func() {
-				column(s.Gap(8)).Children(func() {
-					txt("The speech service of this device can send your voice to its maker.", font.Small, tone.Text2)
-					row(s.Gap(8), s.Justify(s.End)).Children(func() {
-						button("Cancel", lookQuiet, func() { voice.Set(voiceOff) })
-						button("Speak", lookPlain, func() {
-							a.form.kept.Voice = true
-							a.keepForm()
-							a.speakIn(d, voice)
-						})
-					})
-				})
-			})
+			a.voiceAsk(d, voice)
 		}
 		face := raisedStyle
 		if q.small {
@@ -714,6 +702,22 @@ const (
 	voiceNone
 )
 
+func (a *App) voiceAsk(d *ui.Signal[string], voice *ui.Signal[voiceState]) {
+	ui.Show(func() bool { return voice.Get() == voiceAsks }, func() {
+		column(s.Gap(8)).Children(func() {
+			txt("The speech service of this device can send your voice to its maker.", font.Small, tone.Text2)
+			row(s.Gap(8), s.Justify(s.End)).Children(func() {
+				button("Cancel", lookQuiet, func() { voice.Set(voiceOff) })
+				button("Speak", lookPlain, func() {
+					a.form.kept.Voice = true
+					a.keepForm()
+					a.speakIn(d, voice)
+				})
+			})
+		})
+	})
+}
+
 func (a *App) speakIn(d *ui.Signal[string], voice *ui.Signal[voiceState]) {
 	if voice.Peek() == voiceOn {
 		return
@@ -739,7 +743,7 @@ func (a *App) speakIn(d *ui.Signal[string], voice *ui.Signal[voiceState]) {
 	})
 }
 
-func sendBox(d *ui.Signal[string], hint string, look s.Attr, shown func() string, can, hears func() bool, speak func(), focus func(bool), send func()) {
+func sendBox(d *ui.Signal[string], hint string, look s.Attr, shown func() string, can, hears func() bool, speak func(), focus func(bool), send func()) (in *ui.TextAreaElement) {
 	ready := func() bool { return can() && !hears() && strings.TrimSpace(d.Get()) != "" }
 	submit := func() {
 		if ui.Untrack(ready) {
@@ -750,7 +754,7 @@ func sendBox(d *ui.Signal[string], hint string, look s.Attr, shown func() string
 	side := func() s.Length { return s.Px(max(48, size()*font.Body.Line/font.Body.Size+24)) }
 	square := s.Of(s.Width(side), s.Height(side))
 	ui.Row().Style(s.MinHeight(56), s.NoShrink(true), s.Radius(controlRadius+4), look, s.Padding(4, 4, 4, 18), s.Gap(4), s.Align(s.End)).Children(func() {
-		in := ui.TextAreaBase(d).Placeholder(shown).Lines(1, 6).Autocorrect(true).ReturnKey(ui.ReturnSend).OnTextKey(func(k ui.TextKey) bool {
+		in = ui.TextAreaBase(d).Placeholder(shown).Lines(1, 6).Autocorrect(true).ReturnKey(ui.ReturnSend).OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyEnter || k.Mods != 0 {
 				return false
 			}
@@ -776,6 +780,7 @@ func sendBox(d *ui.Signal[string], hint string, look s.Attr, shown func() string
 			}))
 		})
 	})
+	return in
 }
 
 func isChoice(it *dc.AttentionItem) bool {

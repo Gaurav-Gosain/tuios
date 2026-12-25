@@ -668,7 +668,7 @@ func (a *App) pairFault(err error) {
 // machine now. Texts have the machine first in their key, after their kind.
 func renamedKey(was, now string) func(string) string {
 	return func(k string) string {
-		for _, kind := range []string{"", "thread-", "sheet-"} {
+		for _, kind := range []string{"", "thread-", "sheet-", pageDraft} {
 			if rest, ok := strings.CutPrefix(k, kind+was+"\x00"); ok {
 				return kind + now + "\x00" + rest
 			}

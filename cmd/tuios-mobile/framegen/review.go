@@ -39,6 +39,7 @@ func reviewShots() []shot {
 		for _, i := range tt.AccessAll() {
 			if strings.HasPrefix(i.Name, "Added line 41") {
 				tt.ClickAt(ui.Point{X: i.Bounds.X + i.Bounds.W/2, Y: i.Bounds.Y + 4})
+				break
 			}
 		}
 		settle(tt)
@@ -54,7 +55,7 @@ func reviewShots() []shot {
 		click("Save note")(tt)
 		settle(tt)
 	}
-	return []shot{
+	shots := []shot{
 		{name: "changes", prep: agent(nil), act: steps("Changes")},
 		{name: "changes-files", prep: agent(nil), act: steps("Changes", "Jump to file. This is internal/auth/token.go")},
 		{name: "changes-write", prep: agent(nil), act: func(tt *ui.Tester) { note(tt); keyboard() }},
@@ -82,4 +83,8 @@ func reviewShots() []shot {
 		{name: "changes-checkpoint", prep: agent(nil), act: steps("Checkpoints", "Refresh tokens inside the skew, Checkpoint 2, 12m")},
 		{name: "changes-step", prep: agent(nil), act: steps("Changes", "Jump to file. This is internal/auth/token.go", "internal/auth/client/refresh.go")},
 	}
+	for i := range shots {
+		shots[i].hooks = func(h *phone.Hooks) { h.Keep = func(string, []byte) error { return nil } }
+	}
+	return shots
 }

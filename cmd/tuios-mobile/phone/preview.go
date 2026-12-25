@@ -1,46 +1,19 @@
-//go:build mygo0
-
 package phone
 
 import (
 	"bytes"
 	"cmp"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
-	"unicode"
-	"unicode/utf8"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
-
-// PreviewPage is a page of a machine's web server, shown in the app. Close
-// ends the page and the forward under it.
-type PreviewPage interface {
-	View(c *ui.Context) ui.Element
-	State() PageState
-	Reload()
-	Back()
-	// Pick finds the part of the page at x and y, which are parts of the
-	// width and the height of the view, 0 to 1. It calls found on any
-	// goroutine, with false when nothing is there. The page gets no tap.
-	Pick(x, y float64, found func(PageElement, bool))
-	// Sites are the addresses that the page tried to load from and did not
-	// get.
-	Sites() []PageSite
-	// Allow lets the page load from host until Close, and loads it again.
-	Allow(host string)
-	// AnswerFile opens the file picker of the system for the file input of
-	// WantsFile, or leaves the input as it is.
-	AnswerFile(open bool)
-	Close()
-}
 
 type webServer struct {
 	Session string `json:"session"`
@@ -61,121 +34,64 @@ type webProbe struct {
 	port, pid int
 }
 
-type previewState struct {
+const (
+	previewProbes = 16
+	accessBusy    = "busy"
+	accessWaits   = "open"
+)
+
+// servers are the web servers in the panes of a machine, as a page follows
+// them.
+type servers struct {
 	r    Route
 	list []webServer
 	why  *whyNot
 
 	loaded, busy, unsupported bool
 	failed                    string
-	at                        time.Time
 	probes                    map[webProbe]WebAnswer
+	// all are the ports of the panes, also those that are no web server.
+	all []webServer
+	now func()
+	// broke is why the page of one server did not load, and again loads it
+	// once more. Both are nil for the list.
+	broke func() error
+	again func()
 
 	asked  string
 	askErr error
-
-	page    PreviewPage
-	open    webServer
-	gone    bool
-	picking bool
-	finding bool
-	drift   ui.Point
-	el      *PageElement
-	to      string
-	text    string
-	speech  promptMedia
-	offer   string
-	hidden  map[string]bool
-
-	question pageQuestion
 }
-
-const (
-	offerSites    = 3
-	previewEvery  = 3 * time.Second
-	previewProbes = 16
-)
 
 // OpenPreview lists the web servers of a machine, those of session first.
 func (a *App) OpenPreview(machine, session, window string) {
 	r := Route{Kind: routePreview, Machine: machine, Session: session, Window: window, Title: session}
-	for _, m := range a.B.Snapshot().Machines {
-		for _, ag := range m.State.Agents {
-			if m.Name == machine && ag.Session == session && ag.Window == window {
-				r.Title, r.Harness = cmp.Or(ag.Name, session), ag.Harness
-			}
-		}
+	if ag := a.rowAt(r).Agent; ag != nil {
+		r.Title, r.Harness = a.nameAt(r), ag.Harness
 	}
 	a.Open(r, false)
 }
 
-func (a *App) previewOf(r Route) *previewState {
-	if a.preview == nil || a.preview.r.key() != r.key() {
-		a.endPreview()
-		a.preview = &previewState{r: r, probes: map[webProbe]WebAnswer{}}
-	}
-	return a.preview
+func (a *App) canPreview() bool { return a.Hooks.AskWeb != nil && a.Hooks.OpenPage != nil }
+
+// followServers reads the web servers now and again while the page shows. The
+// page of one server asks no other server for its title.
+func (a *App) followServers(p *servers, titles bool, then func()) {
+	a.repeat(p.r.Machine, func(next func()) {
+		p.now = func() {
+			if !p.busy {
+				a.readServers(p, titles, then, func() {})
+			}
+		}
+		if p.asked == accessWaits {
+			a.askForPages(p)
+		}
+		a.readServers(p, titles, then, next)
+	})
 }
 
-func (a *App) endPreview() {
-	if p := a.preview; p != nil {
-		p.closePage()
-	}
-	a.preview = nil
-}
-
-func (p *previewState) closePage() {
-	if p.page != nil {
-		p.page.Close()
-	}
-	p.page, p.el, p.picking, p.finding, p.gone, p.text, p.to = nil, nil, false, false, false, "", ""
-	p.speech = promptMedia{}
-	p.offer, p.hidden, p.question = "", nil, pageQuestion{}
-	p.open = webServer{}
-}
-
-func (a *App) dropPreview() {
-	p := a.preview
-	if p == nil {
-		return
-	}
-	has := func(k routeKind) bool {
-		return slices.ContainsFunc(a.stack, func(r Route) bool { return r.Kind == k && r.key() == p.r.key() })
-	}
-	switch {
-	case !has(routePreview):
-		a.endPreview()
-	case !has(routePreviewPage) && (p.page != nil || p.open.Port != 0):
-		p.closePage()
-	}
-}
-
-func (a *App) closePreview() {
-	if top := a.top(); top != nil && top.Kind == routePreviewPage {
-		a.preview.closePage()
-		a.stack = a.stack[:len(a.stack)-1]
-	}
-}
-
-func (a *App) canPreview() bool { return a.Hooks.OpenPage != nil && a.Hooks.AskWeb != nil }
-
-func (a *App) followPreview(c *ui.Context, r Route, p *previewState) {
-	if !a.connected(r.Machine) || p.busy {
-		return
-	}
-	if left := previewEvery - a.now().Sub(p.at); p.loaded && left > 0 {
-		c.After(left)
-		return
-	}
-	p.busy, p.at = true, a.now()
-	if p.asked == accessWaits {
-		a.askAccess(r, p)
-	}
-	known := make(map[webProbe]WebAnswer, len(p.probes))
-	for k, v := range p.probes {
-		known[k] = v
-	}
-	ask := a.Hooks.AskWeb
+func (a *App) readServers(p *servers, titles bool, then, next func()) {
+	known, r, ask := p.probes, p.r, a.Hooks.AskWeb
+	p.busy = true
 	go func() {
 		var out struct {
 			Supported bool        `json:"supported"`
@@ -184,29 +100,28 @@ func (a *App) followPreview(c *ui.Context, r Route, p *previewState) {
 		err := a.B.Call(r.Machine, "list-ports", nil, &out)
 		var list []webServer
 		probes := map[webProbe]WebAnswer{}
-		if err == nil {
+		if err == nil && titles {
 			list, probes, err = askServers(out.Ports, known, func(port int) (WebAnswer, error) { return ask(r.Machine, port) })
 		}
-		a.pending <- func() {
+		a.later(func() {
+			defer next()
 			p.busy, p.loaded = false, true
 			if err != nil {
 				p.why, p.failed = whyNoPreview(r.Machine, err), err.Error()
 				return
 			}
-			p.why, p.failed, p.asked, p.askErr = nil, "", "", nil
-			p.list, p.probes, p.unsupported = list, probes, !out.Supported
-			if p.open.Port == 0 {
-				return
+			p.why, p.failed = nil, ""
+			if p.broke != nil {
+				p.why = whyNoPreview(r.Machine, p.broke())
 			}
-			gone := !slices.ContainsFunc(out.Ports, func(w webServer) bool { return w.Port == p.open.Port })
-			if !gone && p.page != nil {
-				if st := p.page.State(); p.gone || st.Stopped || st.Err != nil {
-					p.page.Reload()
-				}
+			if p.why == nil {
+				p.asked, p.askErr = "", nil
 			}
-			p.gone = gone
-		}
-		a.redraw()
+			p.list, p.probes, p.unsupported, p.all = list, probes, !out.Supported, out.Ports
+			if then != nil {
+				then()
+			}
+		})
 	}()
 }
 
@@ -261,59 +176,26 @@ func whyNoPreview(machine string, err error) *whyNot {
 	return nil
 }
 
-func (a *App) previewScreen(c *ui.Context, s *Style, r Route, alone bool) {
-	p := a.previewOf(r)
-	a.followPreview(c, r, p)
-	a.header(c, s, "Preview", meta(cmp.Or(r.Title, r.Session), r.Machine), alone, nil)
-	up := a.connected(r.Machine)
-	switch {
-	case !up:
-		a.previewNote(c, s, whyNot{title: r.Machine + " is not connected.", body: "Its web servers show here when it connects again."}, nil)
-	case p.why != nil && len(p.why.missing) > 0:
-		a.refusedNote(c, s, r, p, *p.why)
-	case p.why != nil:
-		a.previewNote(c, s, *p.why, func() { p.at = time.Time{} })
-	case !p.loaded:
-		ui.Row(c).Grow(1).Center().Gap(10).Children(func() {
-			ui.Spinner(c).Size(16, 16)
-			s.Txt(c, "Looking for web servers", s.Type.RowLine, s.Text2)
-		})
-	case p.failed != "":
-		a.previewNote(c, s, whyNot{title: "The list did not load.", body: p.failed}, func() { p.at = time.Time{} })
-	case p.unsupported:
-		a.previewNote(c, s, whyNot{title: "tuios cannot list web servers on " + r.Machine + ".", body: "It can on Linux and macOS."}, nil)
-	case len(p.list) == 0:
-		a.previewNote(c, s, whyNot{title: "No web server runs in a pane on " + r.Machine + ".", body: "Start one in a pane, or ask the agent to start it. It shows here in a few seconds."}, nil)
-	default:
-		a.serverList(c, s, r, p)
-	}
-}
-
-const (
-	accessBusy    = "busy"
-	accessWaits   = "open"
-	accessRefused = "refused"
-)
-
-func (a *App) askAccess(r Route, p *previewState) {
+// askForPages asks the person at the machine for the right to open its pages.
+func (a *App) askForPages(p *servers) {
 	if p.why == nil || len(p.why.missing) == 0 || a.Hooks.AskAccess == nil || p.asked == accessBusy {
 		return
 	}
-	before, missing, ask := p.asked, p.why.missing, a.Hooks.AskAccess
+	before, missing, ask, machine := p.asked, p.why.missing, a.Hooks.AskAccess, p.r.Machine
 	p.asked, p.askErr = accessBusy, nil
 	go func() {
 		said := ""
 		var err error
 		for _, access := range missing {
 			var st string
-			if st, err = ask(r.Machine, access); err != nil {
+			if st, err = ask(machine, access); err != nil {
 				break
 			}
 			if said != accessRefused && st != "allowed" {
 				said = st
 			}
 		}
-		a.pending <- func() {
+		a.later(func() {
 			switch {
 			case p.asked != accessBusy:
 			case err != nil && before == accessWaits:
@@ -321,120 +203,186 @@ func (a *App) askAccess(r Route, p *previewState) {
 			default:
 				p.asked, p.askErr = said, err
 				if said == "" && err == nil {
-					p.at = time.Time{}
+					if p.again != nil {
+						p.again()
+					}
+					p.now()
 				}
 			}
-		}
-		a.redraw()
+		})
 	}()
 }
 
-func (a *App) refusedNote(c *ui.Context, s *Style, r Route, p *previewState, w whyNot) {
-	m := r.Machine
+type previewFace int
+
+const (
+	previewLooks previewFace = iota
+	previewShows
+	previewAway
+	previewRefused
+	previewWhy
+	previewFailed
+	previewUnsupported
+	previewNone
+	previewStopped
+	previewUnopened
+)
+
+func (a *App) serversFace(p *servers) previewFace {
+	switch {
+	case !a.isUp(p.r.Machine):
+		return previewAway
+	case p.why != nil && len(p.why.missing) > 0:
+		return previewRefused
+	case p.why != nil:
+		return previewWhy
+	case !p.loaded:
+		return previewLooks
+	case p.failed != "":
+		return previewFailed
+	case p.unsupported:
+		return previewUnsupported
+	case len(p.list) == 0:
+		return previewNone
+	}
+	return previewShows
+}
+
+// previewPage lists the web servers of the machine at r.
+func (a *App) previewPage(r Route) {
+	p := &servers{r: r, probes: map[webProbe]WebAnswer{}, now: func() {}}
+	a.followServers(p, true, nil)
+	a.smallHead(fixed("Preview"), func() string { return meta(cmp.Or(r.Title, r.Session), r.Machine) }, nil)
+	again := func() { a.change(func() { p.why, p.failed, p.loaded = nil, "", false; p.now() }) }
+	ui.DynamicOn(func() previewFace { a.on(); return a.serversFace(p) }, func(f previewFace) {
+		m := r.Machine
+		switch f {
+		case previewLooks:
+			column(s.PaddingX(margin)).Children(a.loadingLine)
+		case previewAway:
+			a.sayWhy(whyNot{title: m + " is not connected.", body: "Its web servers show here when it connects again."}, nil)
+		case previewRefused:
+			a.refusedPages(p)
+		case previewWhy:
+			a.sayWhy(*p.why, again)
+		case previewFailed:
+			a.sayWhy(whyNot{title: "The list did not load.", body: p.failed}, again)
+		case previewUnsupported:
+			a.sayWhy(whyNot{title: "tuios cannot list web servers on " + m + ".", body: "It can on Linux and macOS."}, nil)
+		case previewNone:
+			a.sayWhy(whyNot{title: "No web server runs in a pane on " + m + ".", body: "Start one in a pane, or ask the agent to start it. It shows here in a few seconds."}, nil)
+		case previewShows:
+			a.scroll(false, func() { column(s.MaxWidth(talkWidth)).Children(func() { a.serverList(p) }) })
+		}
+	})
+}
+
+// sayWhy takes the place of a page that has nothing to show.
+func (a *App) sayWhy(w whyNot, again func(), more ...func()) {
+	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
+		column(s.MaxWidth(talkWidth), s.Padding(32, margin), s.Gap(12)).Children(func() {
+			txt(w.title, font.Card, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.3))
+			if w.body != "" {
+				txt(w.body, font.Body, tone.Text2)
+			}
+			if len(w.setting) > 0 {
+				a.settingBox(w)
+			}
+			if w.after != "" {
+				txt(w.after, font.Body, tone.Text2)
+			}
+			for _, fn := range more {
+				fn()
+			}
+			if again != nil {
+				row(s.PaddingTop(12)).Children(func() { button("Try again", lookMain, again) })
+			}
+		})
+	})
+}
+
+// refusedPages is for a machine that lets this device open no page: the button
+// that asks the person at the machine, and what the answer was.
+func (a *App) refusedPages(p *servers) {
+	w, m := *p.why, p.r.Machine
 	quoted := make([]string, 0, len(w.missing))
 	for _, name := range w.missing {
 		quoted = append(quoted, strconv.Quote(name))
 	}
-	words := "Ask " + m + ". tuios shows a question on its screen. Choose Yes there, and the page opens here."
-	if slices.Contains(w.missing, "open") {
-		words += " This device can then also start programs on " + m + "."
-	}
-	button := "Ask " + m
-	switch {
-	case a.Hooks.AskAccess == nil || dc.VerbErrCode(p.askErr) == dc.ErrVerbUnknownVerb:
-		words, button = "This tuios cannot ask for access.", ""
-	case p.askErr != nil:
-		words, button = "The question did not reach "+m+": "+p.askErr.Error(), "Try again"
-	case p.asked == accessWaits, p.asked == accessBusy:
-		words, button = "tuios shows the question on "+m+". Choose Yes there. The page then opens here.", ""
-	case p.asked == accessRefused:
-		words, button = "The answer on "+m+" was No. To change it, open Settings, Daemon, Access in tuios on "+m+".", ""
-	}
-	ui.Scroll(c.Key("refused")).Grow(1).Basis(0).Children(func() {
-		ui.Row(c).Justify(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Basis(0).MaxWidth(520).Padding(40, appui.PhoneMargin, 32, appui.PhoneMargin).Gap(12).Children(func() {
-				s.Txt(c, w.title, fontCardT, s.Text).LetterSpacing(-0.3).Wrap()
-				s.Txt(c, words, s.Type.RowLine, s.Text2).Wrap()
-				if p.asked == accessWaits || p.asked == accessBusy {
-					ui.Row(c.Key("waits")).Height(48).Gap(10).AlignItems(ui.Center).Children(func() {
-						ui.Spinner(c).Size(16, 16)
-						s.Txt(c, "Waiting for the answer on "+m, s.Type.RowLine, s.Text)
-					})
-				}
-				if button != "" {
-					ui.Row(c.Key("ask-row")).Padding(8, 0, 4, 0).Children(func() {
-						if s.Pill(c.Key("ask"), button, btnPrimary, 48).Clicked() {
-							a.askAccess(r, p)
-							c.Invalidate()
-						}
-					})
-				}
-				s.Txt(c, "Or add "+strings.Join(quoted, " and ")+" to allow in "+w.setting[0]+" in the config of tuios on "+m+". Then run tuios config apply.", s.Type.Meta, s.Text3).Wrap()
-			})
-		})
-	})
-}
-
-func (a *App) previewNote(c *ui.Context, s *Style, w whyNot, again func()) {
-	ui.Scroll(c.Key("why")).Grow(1).Basis(0).Children(func() {
-		ui.Row(c).Justify(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Basis(0).MaxWidth(520).Padding(40, appui.PhoneMargin, 32, appui.PhoneMargin).Gap(12).Children(func() {
-				s.Txt(c, w.title, fontCardT, s.Text).LetterSpacing(-0.3).Wrap()
-				if w.body != "" {
-					s.Txt(c, w.body, s.Type.RowLine, s.Text2).Wrap()
-				}
-				if len(w.setting) > 0 {
-					a.settingBox(c, s, w)
-				}
-				if w.after != "" {
-					s.Txt(c, w.after, s.Type.RowLine, s.Text2).Wrap()
-				}
-				if again == nil {
-					return
-				}
-				ui.Row(c).Padding(12, 0, 0, 0).Children(func() {
-					if s.Pill(c.Key("again"), "Try again", btnSecondary, 48).Clicked() {
-						again()
-						c.Invalidate()
-					}
-				})
-			})
-		})
-	})
-}
-
-func (a *App) serverList(c *ui.Context, s *Style, r Route, p *previewState) {
-	var own, other []webServer
-	for _, w := range p.list {
-		if w.Session == r.Session {
-			own = append(own, w)
-		} else {
-			other = append(other, w)
+	type stage struct{ words, button string }
+	now := func() stage {
+		a.on()
+		switch {
+		case a.Hooks.AskAccess == nil || dc.VerbErrCode(p.askErr) == dc.ErrVerbUnknownVerb:
+			return stage{"This tuios cannot ask for access.", ""}
+		case p.askErr != nil:
+			return stage{"The question did not reach " + m + ": " + p.askErr.Error(), "Try again"}
+		case p.asked == accessWaits, p.asked == accessBusy:
+			return stage{"tuios shows the question on " + m + ". Choose Yes there. The page then opens here.", ""}
+		case p.asked == accessRefused:
+			return stage{"The answer on " + m + " was No. To change it, open Settings, Daemon, Access in tuios on " + m + ".", ""}
 		}
+		words := "Ask " + m + ". tuios shows a question on its screen. Choose Yes there, and the page opens here."
+		if slices.Contains(w.missing, "open") {
+			words += " This device can then also start programs on " + m + "."
+		}
+		return stage{words, "Ask " + m}
 	}
-	slices.SortStableFunc(own, func(x, y webServer) int {
-		return cmp.Compare(b2i(y.Window == r.Window), b2i(x.Window == r.Window))
-	})
-	ui.Scroll(c.Key("servers")).Grow(1).Basis(0).Children(func() {
-		ui.Row(c).Justify(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Basis(0).MaxWidth(talkWidth).Padding(0, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
-				s.Section(c, "This session", len(own))
-				if len(own) == 0 {
-					s.Txt(c, "No web server runs in this session.", s.Type.RowLine, s.Text2).Wrap()
-				}
-				for i, w := range own {
-					a.serverRow(c, s, r, p, w, i == len(own)-1)
-				}
-				if len(other) == 0 {
-					return
-				}
-				s.Section(c, "Other sessions", len(other))
-				for i, w := range other {
-					a.serverRow(c, s, r, p, w, i == len(other)-1)
-				}
+	a.sayWhy(whyNot{title: w.title}, nil, func() {
+		txt(func() string { return now().words }, font.Body, tone.Text2)
+		ui.Show(func() bool { a.on(); return p.asked == accessWaits || p.asked == accessBusy }, func() {
+			row(s.MinHeight(48), s.Gap(10)).Children(func() {
+				ui.Spinner().Style(s.Size(s.Px(18)))
+				txt("Waiting for the answer on "+m, font.Line, tone.Text)
 			})
 		})
+		ui.Show(func() bool { return now().button != "" }, func() {
+			row(s.Padding(8, 0)).Children(func() {
+				button(func() string { return now().button }, lookMain, func() { a.change(func() { a.askForPages(p) }) })
+			})
+		})
+		txt("Or add "+strings.Join(quoted, " and ")+" to allow in "+w.setting[0]+" in the config of tuios on "+m+". Then run tuios config apply.", font.Small, tone.Text2)
 	})
+}
+
+func (a *App) serverList(p *servers) {
+	rows := func(own bool) *ui.Memo[[]webServer] {
+		return ui.NewMemoFunc(func() []webServer {
+			a.on()
+			var out []webServer
+			for _, w := range p.list {
+				if (w.Session == p.r.Session) == own {
+					out = append(out, w)
+				}
+			}
+			if own {
+				slices.SortStableFunc(out, func(x, y webServer) int {
+					return cmp.Compare(b2i(y.Window == p.r.Window), b2i(x.Window == p.r.Window))
+				})
+			}
+			return out
+		}, slices.Equal)
+	}
+	group := func(name string, list *ui.Memo[[]webServer]) {
+		section(name, func() string { return itoa(len(list.Get())) })
+		card(func() {
+			ui.For(list, func(w webServer) int { return w.Port }, func(w webServer) {
+				about := "Port " + itoa(w.Port)
+				if w.Comm != "" && w.title != "" {
+					about += ", " + w.Comm
+				}
+				if w.Session != p.r.Session {
+					about += ", " + w.Session
+				}
+				item{Icon: "monitor", Name: fixed(w.name()), Line: fixed(about), First: ui.Untrack(list.Get)[0].Port == w.Port, Tap: func() { a.openServer(p.r, w) }}.show()
+			})
+		})
+	}
+	own, other := rows(true), rows(false)
+	ui.Show(func() bool { return len(own.Get()) > 0 }, func() { group("This project", own) }, func() {
+		txt("No web server runs in this project.", font.Line, tone.Text2).Style(s.PaddingTop(16))
+	})
+	ui.Show(func() bool { return len(other.Get()) > 0 }, func() { group("Other projects", other) })
 }
 
 func b2i(b bool) int {
@@ -444,379 +392,9 @@ func b2i(b bool) int {
 	return 0
 }
 
-func (a *App) serverRow(c *ui.Context, s *Style, r Route, p *previewState, w webServer, last bool) {
-	about := "Port " + itoa(w.Port)
-	if w.Comm != "" && w.title != "" {
-		about += " · " + w.Comm
-	}
-	if w.Session != r.Session {
-		about += " · " + w.Session
-	}
-	row := ui.ButtonBase(c.Key("port-" + itoa(w.Port))).Label("Open " + w.name() + ", port " + itoa(w.Port))
-	el := s.listRow(c, row, false, last, func(under ui.Color) { s.iconTile(c, "monitor", nil, under) }, func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-				s.Txt(c, w.name(), s.Type.RowName, s.Text).SingleLine().Ellipsis("...")
-				s.Txt(c, about, s.Type.RowLine, s.Text2).SingleLine().Ellipsis("...").FontFeatures("tnum")
-			})
-			Icon(c, "chevron-right", 18, s.Text3).Shrink(0)
-		})
-	})
-	if el.Clicked() {
-		p.closePage()
-		p.open = w
-		a.Open(Route{Kind: routePreviewPage, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness, N: w.Port, Label: w.name()}, false)
-	}
-}
-
-func (a *App) startPage(r Route, p *previewState) {
-	if p.page != nil || p.open.Port == 0 {
-		return
-	}
-	page, err := a.Hooks.OpenPage(r.Machine, p.open.Port)
-	if err != nil {
-		p.why, p.failed = whyNoPreview(r.Machine, err), err.Error()
-		return
-	}
-	p.page = page
-}
-
-func (a *App) pageScreen(c *ui.Context, s *Style, r Route, alone bool) {
-	p := a.previewOf(r)
-	a.followPreview(c, r, p)
-	a.startPage(r, p)
-	var st PageState
-	if p.page != nil {
-		st = p.page.State()
-	}
-	stopped := p.gone || st.Stopped
-	if stopped || !a.connected(r.Machine) {
-		p.picking = false
-	}
-	ui.Row(c.Key("page-header")).Padding(8, 12, 8, 4).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-		if s.IconButton(c.Key("close"), "x", "Close the page", 48, false).Clicked() {
-			a.closePreview()
-		}
-		ui.Column(c).Grow(1).Basis(0).Children(func() {
-			s.Txt(c, cmp.Or(oneLine(st.Title, 80), r.Label), fontHeader, s.Text).SingleLine().Ellipsis("...")
-			s.Txt(c, "localhost:"+itoa(r.N)+oneLine(st.Path, 120)+" · "+r.Machine, fontSubhead, s.Text2).SingleLine().Ellipsis("...").FontFeatures("tnum")
-		})
-		if p.page == nil || stopped {
-			return
-		}
-		if st.Loading {
-			ui.Box(c.Key("loading")).Size(48, 48).Center().Label("Loading").Children(func() { ui.Spinner(c).Size(18, 18) })
-			return
-		}
-		if s.IconButton(c.Key("reload"), "refresh-cw", "Reload", 48, true).Clicked() {
-			p.page.Reload()
-		}
-	})
-	port := "port " + itoa(r.N)
-	why := p.why
-	if st.Err != nil {
-		why = cmp.Or(whyNoPreview(r.Machine, st.Err), &whyNot{title: "The page did not load.", body: st.Err.Error()})
-	}
-	again := func() {
-		p.why, p.failed, p.at = nil, "", time.Time{}
-		if p.page != nil {
-			p.page.Reload()
-		}
-	}
-	switch {
-	case !a.connected(r.Machine):
-		a.previewNote(c, s, whyNot{title: r.Machine + " is not connected.", body: "The page opens again when it connects."}, nil)
-	case why != nil && len(why.missing) > 0:
-		p.why = why
-		a.refusedNote(c, s, r, p, *why)
-	case why != nil:
-		a.previewNote(c, s, *why, again)
-	case stopped:
-		a.previewNote(c, s, whyNot{title: "The server on " + port + " stopped.", body: "Start it again on " + r.Machine + ". The page opens again when the server answers."}, again)
-	case p.page == nil:
-		a.previewNote(c, s, whyNot{title: "The page did not open.", body: p.failed}, again)
-	default:
-		s.Hairline(c, 0)
-		ui.Column(c.Key("page-box")).Grow(1).Basis(0).Children(func() {
-			p.page.View(c.Key("page")).Grow(1).Basis(0)
-			a.pickLayer(c, s, p)
-		})
-		a.pageBar(c, s, p, st)
-		if p.el != nil {
-			a.pageCommentSheet(c, s, r, p)
-		}
-	}
-}
-
-func (a *App) pickLayer(c *ui.Context, s *Style, p *previewState) {
-	if p.el != nil {
-		at := func(i int) float32 { return float32(min(max(p.el.Box[i], 0), 1)) * 100 }
-		if x0, y0, x1, y1 := at(0), at(1), at(2), at(3); x1 > x0 && y1 > y0 {
-			ui.Box(c.Key("picked")).Absolute().LeftPercent(x0).TopPercent(y0).WidthPercent(x1-x0).HeightPercent(y1-y0).Border(2, s.Accent).Radius(4)
-		}
-		return
-	}
-	if !p.picking {
-		return
-	}
-	layer := ui.Box(c.Key("pick")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Label("Tap the part that you mean")
-	x, y, _ := layer.PointerPosition()
-	size := layer.Bounds()
-	if dx, dy, held := layer.Dragged(); held {
-		p.drift.X += dx
-		p.drift.Y += dy
-	}
-	moved := abs(p.drift.X)+abs(p.drift.Y) >= fingerSlop
-	if !layer.Pressed() {
-		p.drift = ui.Point{}
-	}
-	if !layer.Clicked() || moved || p.finding || size.W <= 0 || size.H <= 0 {
-		return
-	}
-	p.finding = true
-	page := p.page
-	page.Pick(float64(x/size.W), float64(y/size.H), func(el PageElement, ok bool) {
-		go func() {
-			a.pending <- func() {
-				if p.page != page {
-					return
-				}
-				p.finding = false
-				if ok && p.picking {
-					p.picking, p.el = false, &el
-				}
-			}
-			a.redraw()
-		}()
-	})
-}
-
-func (p *previewState) hide(host string) {
-	if p.hidden == nil {
-		p.hidden = map[string]bool{}
-	}
-	p.hidden[host] = true
-	p.offer = ""
-}
-
-type pageQuestion struct {
-	sig          string
-	since, drawn time.Time
-	frame        uint64
-	ready, early bool
-}
-
-func (q pageQuestion) next(now time.Time, frame uint64, sig string, pressed bool) pageQuestion {
-	hidden := sig == "" || q.frame+1 < frame || !q.ready && now.Sub(q.drawn) > askSettle+300*time.Millisecond
-	early := pressed && (q.early || !q.ready)
-	if hidden || early || sig != q.sig {
-		q.since, q.ready = now, false
-	}
-	q.sig, q.drawn, q.frame = sig, now, frame
-	q.ready = !early && !q.early && sig != "" && now.Sub(q.since) >= askSettle
-	q.early = early
-	return q
-}
-
-func (a *App) pageAsk(c *ui.Context, s *Style, p *previewState, was pageQuestion, words, yes string, on func(), no string, off func()) {
-	a.onBack("page-question", off)
-	ui.Column(c.Key("asks")).Padding(12, 20, 0, 20).Gap(10).Shrink(0).Children(func() {
-		s.Txt(c, words, s.Type.RowLine, s.Text).Wrap()
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			var buttons []ui.Element
-			var runs []func()
-			if yes != "" {
-				buttons, runs = append(buttons, s.Pill(c.Key("yes"), yes, btnPrimary, 48)), append(runs, on)
-			}
-			buttons, runs = append(buttons, s.Pill(c.Key("no"), no, btnSecondary, 48)), append(runs, off)
-			w, h := c.Size()
-			sig, pressed, clicked := fmt.Sprint(words, w, h), false, -1
-			for i, b := range buttons {
-				box := b.Bounds()
-				sig += fmt.Sprint(" ", box)
-				pressed = pressed || b.Pressed()
-				if box.W <= 0 || box.H <= 0 || p.el != nil {
-					sig = ""
-					break
-				}
-				if b.Clicked() {
-					clicked = i
-				}
-			}
-			q := was.next(a.now(), a.frame, sig, pressed || clicked >= 0 && !was.ready)
-			p.question = q
-			if !q.ready {
-				for _, b := range buttons {
-					b.Opacity(0.4)
-				}
-				c.After(askSettle - a.now().Sub(q.since))
-				return
-			}
-			if clicked >= 0 {
-				p.question = pageQuestion{}
-				runs[clicked]()
-				c.Invalidate()
-			}
-		})
-	})
-}
-
-func (a *App) pageAsks(c *ui.Context, s *Style, p *previewState, st PageState) {
-	was := p.question
-	p.question = pageQuestion{}
-	var closed, open string
-	for _, site := range p.page.Sites() {
-		switch {
-		case p.hidden[site.Host]:
-		case site.Can:
-			open = cmp.Or(open, site.Host)
-		default:
-			closed = cmp.Or(closed, site.Host)
-		}
-	}
-	if p.offer == "" && !st.Loading {
-		p.offer = open
-	}
-	switch host := p.offer; {
-	case p.picking:
-	case st.WantsFile:
-		a.pageAsk(c, s, p, was, "This page asks for a file. It can read each file that you choose.", "Choose a file", func() { p.page.AnswerFile(true) }, "Cancel", func() { p.page.AnswerFile(false) })
-	case host != "":
-		a.pageAsk(c, s, p, was, "This page loads from "+host+". The preview blocks that site.", "Allow", func() {
-			p.offer = ""
-			p.page.Allow(host)
-		}, "Not now", func() { p.hide(host) })
-	case st.Away != "":
-		s.Txt(c, "This page tried to open "+oneLine(st.Away, 80)+". A preview stays on its own server.", s.Type.RowLine, s.Text2).Wrap().Padding(10, 20, 0, 20)
-	case closed != "":
-		a.pageAsk(c, s, p, was, "This page tried to load from "+oneLine(closed, 100)+". A preview cannot open that address.", "", nil, "Hide", func() { p.hide(closed) })
-	}
-}
-
-func (a *App) pageBar(c *ui.Context, s *Style, p *previewState, st PageState) {
-	s.Hairline(c, 0)
-	if st.CanBack {
-		a.onBack("page", p.page.Back)
-	}
-	a.pageAsks(c, s, p, st)
-	ui.Row(c.Key("bar")).Padding(8, 12, 12, 12).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
-		if p.picking {
-			a.onBack("pick", func() { p.picking = false })
-			ui.Box(c).Size(8, 8).Radius(4).Background(s.Accent).Margin(0, 0, 0, 8).Shrink(0)
-			s.Txt(c, "Tap the part that you mean.", s.Type.RowLine, s.Text).Wrap().Grow(1).Basis(0)
-			if s.Pill(c.Key("cancel"), "Cancel", btnSecondary, 48).Clicked() {
-				p.picking = false
-			}
-			return
-		}
-		if st.CanBack && s.IconButton(c.Key("back"), "arrow-left", "Previous page", 48, true).Clicked() {
-			p.page.Back()
-		}
-		b := ui.ButtonBase(c.Key("comment")).Row().Grow(1).Basis(0).MaxWidth(360).Height(48).Radius(24).Gap(8).Center().Background(s.Fill2).Label("Comment on the page").Children(func() {
-			Icon(c, "message-square", 18, s.Text)
-			s.Txt(c, "Comment", s.Type.Button, s.Text).SingleLine()
-		})
-		s.press(b)
-		if b.Clicked() {
-			p.picking = true
-		}
-	})
-}
-
-func (a *App) commentAgents(r Route, p *previewState) []*dc.Agent {
-	m := a.machineOf(r.Machine)
-	if m == nil {
-		return nil
-	}
-	rank := func(ag *dc.Agent) int {
-		switch {
-		case ag.Window == p.to:
-			return 0
-		case ag.Window == r.Window && p.open.Session == r.Session:
-			return 1
-		case ag.Window == p.open.Window:
-			return 2
-		case ag.Session == p.open.Session:
-			return 3
-		case ag.Window == r.Window:
-			return 4
-		}
-		return 5
-	}
-	var out []*dc.Agent
-	for i := range m.State.Agents {
-		if ag := &m.State.Agents[i]; ag.Harness != "" && rank(ag) < 5 {
-			out = append(out, ag)
-		}
-	}
-	slices.SortStableFunc(out, func(x, y *dc.Agent) int { return cmp.Compare(rank(x), rank(y)) })
-	return out
-}
-
-func (a *App) pageCommentSheet(c *ui.Context, s *Style, r Route, p *previewState) {
-	agents := a.commentAgents(r, p)
-	el := p.el
-	a.sheetFrame(c, s, sheetSpec{key: "page-comment", width: sheetWidth, close: func() { p.el = nil }}, func(float32) {
-		s.sheetTitle(c, el.label(), oneLine(el.Selector, 200), func() { p.el = nil })
-		ui.Column(c).Gap(12).Padding(0, 20).Shrink(0).Children(func() {
-			if len(agents) == 0 {
-				s.Txt(c, "No agent runs in this session. Start one, then comment again.", s.Type.RowLine, s.Text2).Wrap().Padding(0, 4, 8, 4)
-				return
-			}
-			if len(agents) > 1 {
-				a.commentTo(c, s, p, agents)
-			}
-			a.commentBox(c, s, r, p, agents[0])
-		})
-	})
-}
-
-func (a *App) commentTo(c *ui.Context, s *Style, p *previewState, agents []*dc.Agent) {
-	ui.ScrollHorizontal(c.Key("to")).Height(48).Shrink(0).Gap(4).AlignItems(ui.Center).PaddingX(12).Children(func() {
-		s.Txt(c, "To", s.Type.Meta, s.Text2).SingleLine().Shrink(0).PaddingRight(4)
-		byName := slices.SortedStableFunc(slices.Values(agents), func(x, y *dc.Agent) int { return strings.Compare(x.Name+x.Window, y.Name+y.Window) })
-		for _, ag := range byName {
-			name := cmp.Or(ag.Name, ag.Window)
-			kind := btnGhost
-			if ag == agents[0] {
-				kind = btnSecondary
-			}
-			if s.Pill(c.Key(ag.Window), name, kind, 40).Shrink(0).Label("Send to " + name).Clicked() {
-				p.to = ag.Window
-			}
-		}
-	})
-}
-
-func (a *App) commentBox(c *ui.Context, s *Style, r Route, p *previewState, ag *dc.Agent) {
-	name := cmp.Or(ag.Name, ag.Window)
-	to := Route{Kind: routeTalk, Machine: r.Machine, Session: ag.Session, Window: ag.Window, Title: name, Harness: ag.Harness}
-	m := &p.speech
-	can := a.mediaRows(c, s, to, ag, m, &p.text)
-	ready := can && strings.TrimSpace(p.text) != ""
-	hint := "Tell " + name + " what to change"
-	ui.Row(c.Key("box")).MinHeight(56).Radius(28).Background(s.Well).Padding(4, 4, 4, 20).AlignItems(ui.End).Gap(4).Shrink(0).Children(func() {
-		field := ui.TextAreaBase(c.Key("msg"), &p.text).Label(hint).Placeholder(hint).PlaceholderColor(s.Text3).Padding(13, 0).Font(UIFont).FontSize(16).FixedLineHeight(22).
-			TextColor(s.Text).Lines(1, 6).Autocorrect(true).Grow(1).Basis(0)
-		if p.speech.busy == "" && !p.speech.consent {
-			field.AutoFocus()
-		}
-		if a.Hooks.Dictate != nil && s.IconButton(c.Key("mic"), "mic", "Dictate", 48, false).Clicked() && m.busy == "" {
-			m.consent, m.notice = !m.consent, ""
-		}
-		bg, fg := s.Fill2, s.Text3
-		if ready {
-			bg, fg = s.PrimBg, s.PrimFg
-		}
-		send := ui.ButtonBase(c.Key("send")).Size(48, 48).Radius(24).Background(bg).Center().Label("Send").Children(func() {
-			Icon(c, "arrow-up", 20, fg)
-		})
-		s.press(send)
-		if send.Clicked() && ready && a.sendText(to, ag, pageCommentMessage(p.text, p.open.Port, *p.el)) {
-			p.el, p.text = nil, ""
-			a.toast, a.toastAt = "Comment sent to "+name, a.now()
-		}
-	})
+func (a *App) openServer(r Route, w webServer) {
+	r.Kind, r.N, r.Label = routePreviewPage, w.Port, w.name()
+	a.Open(r, false)
 }
 
 func pageCommentMessage(text string, port int, el PageElement) string {

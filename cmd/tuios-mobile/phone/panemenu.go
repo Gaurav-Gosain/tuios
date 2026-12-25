@@ -56,6 +56,9 @@ func (a *App) agentItems(m *ui.Menu, r Route) {
 	} else {
 		m.Item("Messages").OnClick(to(routeThread))
 	}
+	if a.canPreview() {
+		m.Item("Preview").OnClick(to(routePreview))
+	}
 	if l := a.term.last; l != nil && l.key() != r.key() {
 		m.Item("Last pane: " + a.paneName(*l)).OnClick(func() { a.goToLastPane(r) })
 	}

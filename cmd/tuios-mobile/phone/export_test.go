@@ -34,9 +34,14 @@ const (
 	RoutePane       = routePane
 	RouteReview     = routeReview
 	RouteCheckpoint = routeCheckpoint
+	AskSettle       = askSettle
 )
 
 func (a *App) OpenChange(r Route, d *transcriptview.Diff, name string) { a.openChange(r, d, name) }
+
+func PageComment(text string, port int, el PageElement) string {
+	return pageCommentMessage(text, port, el)
+}
 
 func (a *App) Set(fn func(*Settings)) { a.setSettings(fn) }
 

@@ -1,0 +1,538 @@
+package phone
+
+import (
+	"cmp"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+)
+
+const pageDraft = "page-"
+
+// webView is a page of a web server that the app shows.
+type webView struct {
+	servers
+	page PreviewPage
+	// refused is why the page did not open.
+	refused error
+	server  webServer
+	gone    bool
+
+	picking, finding bool
+	el               *PageElement
+	comments         *ui.Signal[bool]
+	to               string
+	offer            string
+	hidden           map[string]bool
+}
+
+func (p *webView) port() string { return "port " + itoa(p.r.N) }
+
+// ask is what a page asks of the person, over the bar of the preview.
+type pageAsk struct {
+	words, yes, no string
+	host           string
+	file           bool
+}
+
+// webPage shows a page of the web server at port r.N of the machine. The way
+// to the server ends when the page closes, and when the person goes to another
+// tab.
+func (a *App) webPage(r Route) {
+	p := &webView{servers: servers{r: r, now: func() {}}, server: webServer{Session: r.Session, Window: r.Window, Port: r.N}, hidden: map[string]bool{}, comments: ui.NewSignal(false)}
+	shut := func() {
+		if p.page != nil {
+			p.page.Close()
+		}
+		p.page, p.refused, p.el, p.picking, p.finding, p.offer = nil, nil, nil, false, false, ""
+	}
+	tab := a.tab.Peek()
+	ui.OnCleanup(shut)
+	a.followServers(&p.servers, false, func() {
+		i := slices.IndexFunc(p.all, func(w webServer) bool { return w.Port == r.N })
+		if i >= 0 {
+			p.server = p.all[i]
+			if p.page != nil {
+				if p.gone || p.page.State().Stopped {
+					p.page.Reload()
+				}
+			}
+		}
+		p.gone = i < 0
+	})
+	open := func() {
+		page, err := a.Hooks.OpenPage(r.Machine, r.N)
+		if p.refused = err; err != nil {
+			p.why, p.failed = whyNoPreview(r.Machine, err), err.Error()
+			return
+		}
+		p.page = page
+	}
+	p.broke = func() error {
+		if p.page == nil {
+			return p.refused
+		}
+		return p.page.State().Err
+	}
+	p.again = func() {
+		p.why, p.failed, p.refused = nil, "", nil
+		if p.page != nil {
+			p.page.Reload()
+		}
+	}
+	ui.Watch(func() bool {
+		a.on()
+		return a.tab.Get() == tab && a.isUp(r.Machine) && p.page == nil && p.refused == nil
+	}, func(want, _ bool) {
+		if want {
+			a.soon(func() {
+				if p.page == nil {
+					a.change(open)
+				}
+			})
+		}
+	})
+	ui.Watch(func() bool { return a.tab.Get() == tab }, func(here, was bool) {
+		if was && !here {
+			a.change(shut)
+		}
+	})
+	ui.Watch(func() bool { a.on(); return p.page != nil && !p.gone && a.isUp(r.Machine) }, func(ok, was bool) {
+		if was && !ok {
+			p.picking = false
+		}
+	})
+	state := ui.NewMemo(func() PageState {
+		a.on()
+		if p.page == nil {
+			return PageState{Loading: true, Path: "/"}
+		}
+		return p.page.State()
+	})
+	a.webHead(p, state)
+	ui.DynamicOn(func() previewFace { a.on(); return a.webFace(p, state.Get()) }, func(f previewFace) { a.webBody(p, state, f) })
+	a.pageCommentSheet(p)
+}
+
+func (a *App) webFace(p *webView, st PageState) previewFace {
+	why := p.why
+	if st.Err != nil {
+		why = whyNoPreview(p.r.Machine, st.Err)
+	}
+	switch {
+	case !a.isUp(p.r.Machine):
+		return previewAway
+	case why != nil && len(why.missing) > 0:
+		return previewRefused
+	case why != nil:
+		return previewWhy
+	case st.Err != nil:
+		return previewFailed
+	case p.gone || st.Stopped:
+		return previewStopped
+	case p.refused != nil:
+		return previewUnopened
+	case p.page == nil:
+		return previewLooks
+	}
+	return previewShows
+}
+
+func (a *App) webHead(p *webView, state *ui.Memo[PageState]) {
+	r := p.r
+	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(4, 12, 4, 8)).Children(func() {
+		iconButton("x", "Close the page", func() { a.back() })
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+			line(func() string { return cmp.Or(oneLine(state.Get().Title, 80), r.Label) }, font.Header, tone.Text).Role(ui.RoleHeading)
+			line(func() string { return "localhost:" + itoa(r.N) + oneLine(state.Get().Path, 120) + ", " + r.Machine }, font.Line, tone.Text2).Style(tabular)
+		})
+		ui.Show(func() bool { a.on(); return a.webFace(p, state.Get()) == previewShows }, func() {
+			ui.Show(func() bool { return state.Get().Loading }, func() {
+				row(s.Size(s.Px(48)), s.Justify(s.Center)).Label("Loading").Children(func() { ui.Spinner().Style(s.Size(s.Px(18))) })
+			}, func() {
+				iconButton("refresh-cw", "Reload", func() {
+					if p.page != nil {
+						p.page.Reload()
+					}
+				})
+			})
+		})
+	})
+}
+
+func (a *App) webBody(p *webView, state *ui.Memo[PageState], f previewFace) {
+	m := p.r.Machine
+	again := func() {
+		a.change(func() {
+			p.again()
+			p.now()
+		})
+	}
+	st := ui.Untrack(state.Get)
+	switch f {
+	case previewLooks:
+		column(s.PaddingX(margin)).Children(a.loadingLine)
+	case previewAway:
+		a.sayWhy(whyNot{title: m + " is not connected.", body: "The page opens again when it connects."}, nil)
+	case previewRefused:
+		if p.why == nil {
+			p.why = whyNoPreview(m, st.Err)
+		}
+		a.refusedPages(&p.servers)
+	case previewWhy:
+		why := p.why
+		if why == nil {
+			why = whyNoPreview(m, st.Err)
+		}
+		a.sayWhy(*why, again)
+	case previewFailed:
+		a.sayWhy(whyNot{title: "The page did not load.", body: st.Err.Error()}, again)
+	case previewStopped:
+		a.sayWhy(whyNot{title: "The server on " + p.port() + " stopped.", body: "Start it again on " + m + ". The page opens again when the server answers."}, again)
+	case previewUnopened:
+		a.sayWhy(whyNot{title: "The page did not open.", body: p.refused.Error()}, again)
+	case previewShows:
+		box := column(s.Grow(1), s.Basis(0), s.MinHeight(0))
+		box.Children(func() {
+			p.page.View().Style(s.Grow(1), s.Basis(0))
+			a.pickLayer(p)
+		})
+		ui.Show(func() bool { return state.Get().CanBack }, func() {
+			ui.Shortcut(0, ui.KeyBack, func() { p.page.Back() })
+		})
+		a.pageAsks(p, state)
+		a.pageBar(p, state)
+	}
+}
+
+// pickLayer lies over the page while the person shows a part of it, so that
+// the page gets no touch. Then it shows the part.
+func (a *App) pickLayer(p *webView) {
+	ui.Show(func() bool { a.on(); return p.picking }, func() {
+		var down ui.Point
+		moved := false
+		layer := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Role(ui.RoleButton).Label("Tap the part that you mean")
+		layer.OnPointer(func(ev ui.PointerEvent) {
+			switch ev.Kind {
+			case ui.PointerPress:
+				down, moved = ev.Window, false
+			case ui.PointerMove:
+				moved = moved || math.Hypot(float64(ev.Window.X-down.X), float64(ev.Window.Y-down.Y)) >= fingerSlop
+			case ui.PointerRelease:
+				if box := layer.Bounds(); !moved && box.W > 0 && box.H > 0 {
+					a.pick(p, float64(ev.X/box.W), float64(ev.Y/box.H))
+				}
+			}
+		})
+	})
+	ui.DynamicOn(func() *PageElement { a.on(); return p.el }, func(el *PageElement) {
+		if el == nil {
+			return
+		}
+		at := func(i int) float32 { return float32(min(max(el.Box[i], 0), 1)) * 100 }
+		if x0, y0, x1, y1 := at(0), at(1), at(2), at(3); x1 > x0 && y1 > y0 {
+			ui.Box().Style(s.Position(s.Absolute), s.Left(s.Percent(x0)), s.Top(s.Percent(y0)), s.Width(s.Percent(x1-x0)), s.Height(s.Percent(y1-y0)), s.BorderWidth(2), s.BorderColor(tone.Accent), s.Radius(4))
+		}
+	})
+}
+
+func (a *App) pick(p *webView, x, y float64) {
+	page := p.page
+	if p.finding || page == nil {
+		return
+	}
+	p.finding = true
+	page.Pick(x, y, func(el PageElement, ok bool) {
+		a.soon(func() {
+			if p.page != page {
+				return
+			}
+			p.finding = false
+			if ok && p.picking {
+				a.change(func() { p.picking, p.el = false, &el })
+				p.comments.Set(true)
+			}
+		})
+	})
+}
+
+func (a *App) askOfPage(p *webView, st PageState) pageAsk {
+	if p.page == nil || p.picking {
+		return pageAsk{}
+	}
+	var closed, open string
+	still := false
+	for _, site := range p.page.Sites() {
+		still = still || site.Host == p.offer
+		switch {
+		case p.hidden[site.Host]:
+		case site.Can:
+			open = cmp.Or(open, site.Host)
+		default:
+			closed = cmp.Or(closed, site.Host)
+		}
+	}
+	if !still {
+		p.offer = ""
+	}
+	if p.offer == "" && !st.Loading {
+		p.offer = open
+	}
+	switch host := p.offer; {
+	case st.WantsFile:
+		return pageAsk{words: "This page asks for a file. It can read each file that you choose.", yes: "Choose a file", no: "Cancel", file: true}
+	case host != "":
+		return pageAsk{words: "This page loads from " + host + ". The preview blocks that site.", yes: "Allow", no: "Not now", host: host}
+	case st.Away != "":
+		return pageAsk{words: "This page tried to open " + oneLine(st.Away, 80) + ". A preview stays on its own server."}
+	case closed != "":
+		return pageAsk{words: "This page tried to load from " + oneLine(closed, 100) + ". A preview cannot open that address.", no: "Hide", host: closed}
+	}
+	return pageAsk{}
+}
+
+func (a *App) answerPage(p *webView, q pageAsk, yes bool) {
+	if p.page == nil {
+		return
+	}
+	switch {
+	case q.file:
+		p.page.AnswerFile(yes)
+	case yes:
+		p.offer = ""
+		p.page.Allow(q.host)
+	default:
+		p.hidden[q.host], p.offer = true, ""
+	}
+	a.change(func() {})
+}
+
+// pageAsks shows what the page asks. The page decides when a question comes, so
+// it must not catch a touch that was for something else: the buttons take one
+// only after they stood still in sight for a while, with no finger on them.
+func (a *App) pageAsks(p *webView, state *ui.Memo[PageState]) {
+	size, safe := ui.Current().Size(), ui.Current().SafeArea()
+	ui.DynamicOn(func() pageAsk { a.on(); return a.askOfPage(p, state.Get()) }, func(q pageAsk) {
+		if q.words == "" {
+			return
+		}
+		armed, holds := ui.NewSignal(false), 0
+		hold := func() {
+			holds++
+			mine := holds
+			armed.Set(false)
+			a.after(askSettle, func() {
+				if mine == holds {
+					armed.Set(true)
+				}
+			})
+		}
+		box := column(s.NoShrink(true), s.Gap(10), s.Padding(12, margin, 4, margin))
+		tall := box.Size()
+		early := false
+		box.Children(func() {
+			txt(q.words, font.Line, tone.Text)
+			if q.no == "" {
+				return
+			}
+			row(s.Gap(8), s.Wrap(true)).Children(func() {
+				answer := func(label string, k look, yes bool) {
+					button(label, k, func() {
+						if early || !armed.Peek() {
+							early = false
+							hold()
+							return
+						}
+						a.answerPage(p, q, yes)
+					}).OnPress(func(down bool) {
+						if !down {
+							return
+						}
+						if early = !armed.Peek(); early {
+							hold()
+						}
+					}).Style(s.Opacity(func() float32 {
+						if armed.Get() {
+							return 1
+						}
+						return 0.45
+					}))
+				}
+				if q.yes != "" {
+					answer(q.yes, lookMain, true)
+				}
+				answer(q.no, lookPlain, false)
+			})
+		})
+		ui.Watch(func() string {
+			a.on()
+			return fmt.Sprint(size.Get(), safe.Get(), tall.Get(), p.comments.Get(), a.away.Get())
+		}, func(string, string) { hold() })
+		if q.no != "" {
+			ui.Shortcut(0, ui.KeyBack, func() { a.answerPage(p, q, false) })
+		}
+	})
+}
+
+func (a *App) pageBar(p *webView, state *ui.Memo[PageState]) {
+	safe := ui.Current().SafeArea()
+	row(s.NoShrink(true), s.Gap(8), s.Padding(8, 12, 0, 12), s.PaddingBottom(func() float32 {
+		if safe.Get().Bottom > 0 {
+			return 8
+		}
+		return 14
+	})).Children(func() {
+		ui.Show(func() bool { a.on(); return p.picking }, func() {
+			stop := func() { a.change(func() { p.picking = false }) }
+			ui.Shortcut(0, ui.KeyBack, stop)
+			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.Background(tone.Accent), s.NoShrink(true), s.MarginLeft(8))
+			txt("Tap the part that you mean.", font.Line, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+			button("Cancel", lookPlain, stop)
+		}, func() {
+			ui.Show(func() bool { return state.Get().CanBack }, func() {
+				iconButton("arrow-left", "Previous page", func() { p.page.Back() })
+			})
+			button("Comment", lookPlain, func() { a.change(func() { p.picking = true }) }).Label("Comment on the page").Style(s.Grow(1), s.MaxWidth(420))
+		})
+	})
+}
+
+// commentAgents are the agents that a comment on the page can go to, the most
+// likely one first.
+func (a *App) commentAgents(p *webView) []dc.Agent {
+	m, r := a.machineOf(p.r.Machine), p.r
+	if m == nil {
+		return nil
+	}
+	rank := func(ag dc.Agent) int {
+		switch {
+		case ag.Window == p.to:
+			return 0
+		case ag.Window == r.Window && p.server.Session == r.Session:
+			return 1
+		case ag.Window == p.server.Window:
+			return 2
+		case ag.Session == p.server.Session:
+			return 3
+		case ag.Window == r.Window:
+			return 4
+		}
+		return 5
+	}
+	var out []dc.Agent
+	for _, ag := range m.State.Agents {
+		if ag.Host == "" && ag.Harness != "" && rank(ag) < 5 {
+			out = append(out, ag)
+		}
+	}
+	slices.SortStableFunc(out, func(x, y dc.Agent) int { return cmp.Compare(rank(x), rank(y)) })
+	return out
+}
+
+func (a *App) pageCommentSheet(p *webView) {
+	ui.Watch(p.comments.Get, func(on, was bool) {
+		if was && !on {
+			a.change(func() { p.el = nil })
+		}
+	})
+	a.sheetOver(p.comments, "Comment on the page", func() string {
+		a.on()
+		if p.el == nil {
+			return "Comment"
+		}
+		return p.el.label()
+	}, 0.9, func() (func(), func()) {
+		return func() { a.pageComment(p) }, func() {}
+	})
+}
+
+type commentTo struct{ window, session, name, harness string }
+
+func (a *App) pageComment(p *webView) {
+	agents := ui.NewMemoFunc(func() []commentTo {
+		a.on()
+		var out []commentTo
+		for _, ag := range a.commentAgents(p) {
+			out = append(out, commentTo{ag.Window, ag.Session, cmp.Or(ag.Name, ag.Window), ag.Harness})
+		}
+		return out
+	}, slices.Equal)
+	ui.Show(func() bool { return len(agents.Get()) == 0 }, func() {
+		txt("No agent runs in this project. Start one, then comment again.", font.Body, tone.Text2)
+	})
+	ui.Show(func() bool { return len(agents.Get()) > 1 }, func() {
+		ui.Row().Style(s.Overflow(s.ScrollX), s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			txt("To", font.Line, tone.Text2).Style(s.NoShrink(true))
+			byName := func() []commentTo {
+				return slices.SortedStableFunc(slices.Values(agents.Get()), func(x, y commentTo) int { return strings.Compare(x.name+x.window, y.name+y.window) })
+			}
+			ui.For(byName, func(t commentTo) string { return t.window }, func(t commentTo) {
+				on := func() bool { l := agents.Get(); return len(l) > 0 && l[0].window == t.window }
+				tap("Send to "+t.name, func() { a.change(func() { p.to = t.window }) }).KeepFocus().AccessSelected(on).Style(s.PaddingX(16), s.Radius(22), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+					if on() {
+						return tone.Fill2
+					}
+					return tone.Fill
+				})).Children(func() { txt(t.name, font.Section, tone.Text).Style(s.NoWrap(true)) })
+			})
+		})
+	})
+	d := a.draft(pageDraft + p.r.key())
+	ui.Watch(d.Get, func(now, was string) {
+		if now != was {
+			a.keepDrafts()
+		}
+	})
+	voice := ui.NewSignal(voiceOff)
+	ui.DynamicOn(func() commentTo {
+		if l := agents.Get(); len(l) > 0 {
+			return l[0]
+		}
+		return commentTo{}
+	}, func(t commentTo) {
+		if t.window == "" {
+			return
+		}
+		hint := "Tell " + t.name + " what to change"
+		shown := func() string {
+			switch voice.Get() {
+			case voiceOn:
+				return "Listening"
+			case voiceNone:
+				return "No speech recorded. Type instead."
+			}
+			if a.scale() >= largeText || len([]rune(hint)) > 28 {
+				return "What to change"
+			}
+			return hint
+		}
+		var speak func()
+		if a.Hooks.Dictate != nil {
+			speak = func() { a.speakIn(d, voice) }
+			a.voiceAsk(d, voice)
+		}
+		sendBox(d, hint, s.Background(tone.Fill), shown, func() bool { return true }, func() bool { return voice.Get() == voiceOn }, speak, func(bool) {}, func() { a.sendComment(p, t, d) }).Focus()
+	})
+}
+
+func (a *App) sendComment(p *webView, t commentTo, d *ui.Signal[string]) {
+	r := Route{Kind: routeTalk, Machine: p.r.Machine, Session: t.session, Window: t.window, Title: t.name, Harness: t.harness}
+	if p.el == nil || !a.may(r.Machine, messageRight(r.Harness)) {
+		return
+	}
+	if _, err := a.send(r, message{Text: pageCommentMessage(d.Peek(), p.r.N, *p.el)}); err != nil {
+		a.say(err.Error(), nil)
+		a.feel(FeelWrong)
+		return
+	}
+	d.Set("")
+	p.comments.Set(false)
+	a.feel(FeelDone)
+	a.say("Sending your comment to "+t.name, nil)
+}

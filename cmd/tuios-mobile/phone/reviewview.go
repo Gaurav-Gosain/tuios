@@ -113,12 +113,7 @@ func (a *App) changesHead(st *reviewState) {
 	if r.N > 0 {
 		title, sub = "Checkpoint "+itoa(r.N), fixed(r.Label)
 	}
-	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(4, 12, 4, 8)).Children(func() {
-		iconButton("chevron-left", "Back", func() { a.back() })
-		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-			txt(title, font.Header, tone.Text).Role(ui.RoleHeading)
-			ui.Show(func() bool { return sub() != "" }, func() { line(sub, font.Line, tone.Text2) })
-		})
+	a.smallHead(fixed(title), sub, func() {
 		if r.N == 0 {
 			ui.Show(func() bool { a.on(); return a.isUp(r.Machine) && a.reviewGate(r) == nil }, func() {
 				iconButton("refresh-cw", "Refresh", func() { a.reloadReview(st) }).Disabled(func() bool { a.on(); return st.busy })
@@ -128,6 +123,20 @@ func (a *App) changesHead(st *reviewState) {
 		iconButton("rotate-ccw", "Restore this checkpoint", func() {
 			a.askRestore(r, checkpoint{N: r.N, Label: r.Label}, func() { a.change(func() { st.loaded = false }) })
 		})
+	})
+}
+
+// smallHead is the head of a page with a line under its name.
+func (a *App) smallHead(title, sub func() string, buttons func()) {
+	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(4, 12, 4, 8)).Children(func() {
+		iconButton("chevron-left", "Back", func() { a.back() })
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+			txt(title, font.Header, tone.Text).Role(ui.RoleHeading)
+			ui.Show(func() bool { return sub() != "" }, func() { line(sub, font.Line, tone.Text2) })
+		})
+		if buttons != nil {
+			buttons()
+		}
 	})
 }
 
@@ -149,29 +158,16 @@ func (st *reviewState) total() string {
 }
 
 func (a *App) reviewSays(st *reviewState, w whyNot, again bool) {
-	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
-		column(s.MaxWidth(talkWidth), s.Padding(32, margin), s.Gap(12)).Children(func() {
-			txt(w.title, font.Card, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.3))
-			if w.body != "" {
-				txt(w.body, font.Body, tone.Text2)
-			}
-			if len(w.setting) > 0 {
-				a.settingBox(w)
-			}
-			if w.after != "" {
-				txt(w.after, font.Body, tone.Text2)
-			}
-			row(s.Gap(12), s.Wrap(true), s.PaddingTop(12)).Children(func() {
-				if w.grant && len(w.missing) > 0 && a.Hooks.AskAccess != nil {
-					button("Ask "+st.r.Machine, lookMain, func() { go a.requestAccess(st.r.Machine, w.missing) })
-				}
-				if again && !w.grant {
-					button("Try again", lookMain, func() {
-						a.change(func() { st.why, st.failed, st.loaded, st.waits = nil, "", false, false })
-					})
-				}
+	var try func()
+	if again && !w.grant {
+		try = func() { a.change(func() { st.why, st.failed, st.loaded, st.waits = nil, "", false, false }) }
+	}
+	a.sayWhy(w, try, func() {
+		if w.grant && len(w.missing) > 0 && a.Hooks.AskAccess != nil {
+			row(s.PaddingTop(12)).Children(func() {
+				button("Ask "+st.r.Machine, lookMain, func() { go a.requestAccess(st.r.Machine, w.missing) })
 			})
-		})
+		}
 	})
 }
 
@@ -664,7 +660,7 @@ type noteSpace struct {
 
 // noteRoom shares the room over the keyboard between the line of a note and its
 // text. The buttons always have their place.
-func noteRoom() noteSpace {
+func noteRoom(buttons func() float32) noteSpace {
 	size, safe, tight, scale := ui.Current().Size(), ui.Current().SafeArea(), tightOver(), textScale()
 	rest := func() float32 {
 		in, k := safe.Get(), scale()
@@ -672,7 +668,7 @@ func noteRoom() noteSpace {
 		if !tight() {
 			h -= max(48, font.Sheet.Line*k) + 16
 		}
-		return h - max(52, font.Button.Line*k+24) - 16
+		return h - max(52, font.Button.Line*k+24, buttons()) - 16
 	}
 	quote := ui.NewMemo(func() quoteForm {
 		k := scale()
@@ -698,7 +694,8 @@ func noteRoom() noteSpace {
 
 func (a *App) noteEditor(st *reviewState, id string) {
 	d := a.draft(draftNote + id)
-	room := noteRoom()
+	buttons := ui.NewSignal(float32(0))
+	room := noteRoom(buttons.Get)
 	type spot struct {
 		line, at int
 		side     string
@@ -789,7 +786,10 @@ func (a *App) noteEditor(st *reviewState, id string) {
 			return "This note is too long. Remove " + count(max(1, size()-review.TextMax), "character") + "."
 		}, font.Small, tone.Err)
 	})
-	row(s.Gap(10), s.Justify(s.End), s.Wrap(func() bool { return a.scale() >= hugeText })).Children(func() {
+	foot := row(s.Gap(10), s.NoShrink(true), s.Justify(s.End), s.Wrap(func() bool { return a.scale() >= hugeText }))
+	tall := foot.Size()
+	ui.Watch(func() float32 { return tall.Get().Height }, func(h, _ float32) { buttons.Set(h) })
+	foot.Children(func() {
 		changed := func() bool {
 			a.on()
 			n, _ := a.reviewNoteAt(st, id)
