@@ -30,6 +30,7 @@ type newsLead struct {
 	ref      PaneRef
 	host, as string
 	asks     bool
+	keyed    bool
 }
 
 //go:noinline
@@ -91,7 +92,7 @@ func (d *Daemon) newsLeads(l childLink) []newsLead {
 		}
 		return out
 	case l.far != nil:
-		return []newsLead{{ref: PaneRef{Session: l.far.Session, Window: l.far.Window}, host: l.far.Machine, as: l.far.As, asks: true}}
+		return []newsLead{{ref: PaneRef{Session: l.far.Session, Window: l.far.Window}, host: l.far.Machine, as: l.far.As, asks: true, keyed: l.far.Pinned}}
 	}
 	return nil
 }
@@ -313,11 +314,7 @@ func (d *Daemon) deleteSessionFor(cs *connState, name, id string) error {
 
 func (d *Daemon) leadMayRead(l newsLead, session string) bool {
 	if l.host != "" {
-		var hosts linkPolicyTable
-		if t := d.linkPolicies.Load(); t != nil {
-			hosts = *t
-		}
-		return config.LinkPolicyFor(hosts, l.host).Allows(config.LinkAllowList)
+		return d.linkPolicyOf(l.host, l.keyed).Allows(config.LinkAllowList)
 	}
 	g, _ := d.manager.grants.effective(l.ref.Window)
 	return g.Has(GrantAdmin) || g.Has(GrantRead) && (d.sessionInScope(d.sessionOfWindow(l.ref.Window), session) ||

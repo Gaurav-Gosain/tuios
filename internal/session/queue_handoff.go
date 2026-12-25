@@ -58,6 +58,7 @@ type handoffQueueOrigin struct {
 	Hosted  bool   `json:"hosted,omitempty"`
 	Outside bool   `json:"outside,omitempty"`
 	Peer    string `json:"peer,omitempty"`
+	Keyed   bool   `json:"keyed,omitempty"`
 	Conn    string `json:"conn,omitempty"`
 }
 
@@ -159,7 +160,7 @@ func (e *queueEntry) handoffRecord() handoffQueueEntry {
 		Stalled: e.state != queueWaiting, Asks: e.asks, Restored: e.restored, Conv: e.conv, Sender: e.sender,
 		Origin: handoffQueueOrigin{
 			Kind: o.kind, Window: o.window, Session: o.session, Hosted: o.hosted,
-			Outside: o.outside, Peer: o.peer, Conn: o.conn,
+			Outside: o.outside, Peer: o.peer, Keyed: o.keyed, Conn: o.conn,
 		},
 	}
 	for _, p := range e.parts {
@@ -195,7 +196,7 @@ func (q *agentQueues) restorePaneLocked(rec *handoffQueuePane) {
 			id: r.ID, text: string(r.Text), by: r.By, from: r.From, at: r.At, size: r.Size, state: queueWaiting,
 			origin: queueOrigin{
 				kind: o.Kind, window: o.Window, session: o.Session, hosted: o.Hosted,
-				outside: o.Outside, peer: o.Peer, conn: o.Conn,
+				outside: o.Outside, peer: o.Peer, keyed: o.Keyed, conn: o.Conn,
 			},
 			asks: r.Asks, restored: r.Restored, conv: r.Conv, sender: r.Sender,
 		}

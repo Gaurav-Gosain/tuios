@@ -28,12 +28,13 @@ const (
 	ckSettled
 	ckSnoozed
 	ckThere
+	ckAccess
 	ckGroups
 )
 
-var ckGroupTitles = [ckGroups]string{"Needs you", "Ready for review", "Working", "Idle", "Settled", "Snoozed", "Answer on"}
+var ckGroupTitles = [ckGroups]string{"Needs you", "Ready for review", "Working", "Idle", "Settled", "Snoozed", "Answer on", "Access you gave"}
 
-var ckGroupOrder = [ckGroups]int{ckNeeds, ckThere, ckReview, ckWorking, ckIdle, ckSettled, ckSnoozed}
+var ckGroupOrder = [ckGroups]int{ckNeeds, ckThere, ckAccess, ckReview, ckWorking, ckIdle, ckSettled, ckSnoozed}
 
 const ckSettleAfter = session.AgentSettleAfter
 
@@ -377,6 +378,8 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		switch {
 		case it.SnoozedUntil != 0:
 			g = ckSnoozed
+		case it.Given != nil:
+			g = ckAccess
 		case it.Kind == session.AttentionFinished, it.Kind == session.AttentionCommand, it.Kind == session.AttentionNotice:
 			g = ckReview
 		case it.Kind == session.AttentionRexRun, inboxWithParent(it):
@@ -481,7 +484,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 	ck.groupN = [ckGroups]int{}
 	for _, g := range ckGroupOrder {
 		items := ck.ckPinFirst(m.ckGatherFans(groups[g], list), list)
-		if len(items) == 0 || itemsOnly && g != ckNeeds && g != ckThere && g != ckSnoozed && g != ckReview {
+		if len(items) == 0 || itemsOnly && g != ckNeeds && g != ckThere && g != ckAccess && g != ckSnoozed && g != ckReview {
 			continue
 		}
 		n := 0
@@ -494,7 +497,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		if n == 0 || !ck.chipKeeps(g) {
 			continue
 		}
-		if by != "" && g != ckNeeds && g != ckThere {
+		if by != "" && g != ckNeeds && g != ckThere && g != ckAccess {
 			bands = m.ckBandAdd(bands, by, g, items, itemsOnly, list)
 			continue
 		}
@@ -936,7 +939,7 @@ func (m *OS) ckGroupTitle(g int) string {
 	return ckGroupTitles[g]
 }
 
-var ckGroupIDs = [ckGroups]string{"needs", "review", "working", "idle", "earlier", "snoozed", "there"}
+var ckGroupIDs = [ckGroups]string{"needs", "review", "working", "idle", "earlier", "snoozed", "there", "access"}
 
 func (ck *cockpitState) ckFoldsToFile() map[string]bool {
 	var out map[string]bool

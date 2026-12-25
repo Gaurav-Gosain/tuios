@@ -4,6 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
 type ckRegion uint8
@@ -260,7 +261,19 @@ func (m *OS) cockpitEscHints() []overlay.Hint {
 	return m.keyHints(config.ActionInboxClose, "close")
 }
 
+func (m *OS) ckGivenHints(it session.AttentionItem) []overlay.Hint {
+	hints := append([]overlay.Hint{{Key: "1", Label: "undo"}}, m.keyHints(config.ActionInboxDismiss, "dismiss")...)
+	snooze := "snooze"
+	if it.SnoozedUntil != 0 {
+		snooze = "wake"
+	}
+	return append(hints, m.keyHints(config.ActionInboxSnooze, snooze)...)
+}
+
 func (m *OS) cockpitFocusHints() []overlay.Hint {
+	if r, ok := m.cockpitSelected(); ok && r.item.Given != nil {
+		return append(append(m.ckGivenHints(r.item), m.keyHints(config.ActionInboxRegionNext, "next region")...), m.cockpitEscHints()...)
+	}
 	pair := func(a, b, label string) []overlay.Hint {
 		ka, kb := m.inboxKey(a), m.inboxKey(b)
 		if ka == "" || kb == "" {

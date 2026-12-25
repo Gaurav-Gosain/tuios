@@ -224,6 +224,21 @@ func TestTheAccessPageRemovesAnEntry(t *testing.T) {
 	}
 }
 
+// TestTheAccessListSaysWhatNeedsTheKey: the entry of a paired machine says that
+// it counts only with the paired key. The entry of a name says nothing of it.
+//
+// Negative control: without WithKey in accessEntryDesc, both read the same.
+func TestTheAccessListSaysWhatNeedsTheKey(t *testing.T) {
+	e := session.AccessEntry{State: session.AccessAllowed, Kind: session.AccessMachine, Who: "laptop"}
+	if got := accessEntryDesc(e); got != "Allowed." {
+		t.Errorf("the entry of a name says %q", got)
+	}
+	e.WithKey = true
+	if got := accessEntryDesc(e); got != "Allowed. Only with its paired key." {
+		t.Errorf("the entry of a paired machine says %q", got)
+	}
+}
+
 // TestARefusedMachineAsksForWhatItLacks: an answer that another machine
 // refuses for a missing access asks that machine once and says so in plain
 // words. A verb that is not an act of the person asks for nothing.

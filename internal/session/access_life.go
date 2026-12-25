@@ -9,7 +9,6 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
@@ -220,7 +219,8 @@ func (r *accessRecord) endsWithAgent() bool {
 
 func (d *Daemon) accessStands(r *accessRecord) bool {
 	if r.Window == "" {
-		return true
+		names := d.linkTableNames.Load()
+		return r.Pair == "" || r.State == AccessRefused || names == nil || (*names)[strings.ToLower(r.Machine)] == r.Pair
 	}
 	w, ok := d.windowOf(r.Window)
 	if !ok {
@@ -357,9 +357,9 @@ func (d *Daemon) answerAccess(request, answer, shown, by string, prompts []strin
 	s.mu.Lock()
 	r := s.requestLocked(request)
 	if r != nil && r.Kind == AccessMachine {
-		machine, access := r.Machine, r.Access
+		asked := *r
 		s.mu.Unlock()
-		return d.answerMachine(request, answer, shown, by, machine, access)
+		return d.answerMachine(request, answer, shown, by, asked.Machine, asked.Access, !asked.Unsure)
 	}
 	defer s.mu.Unlock()
 	if r == nil {
@@ -368,7 +368,7 @@ func (d *Daemon) answerAccess(request, answer, shown, by string, prompts []strin
 	return d.answerAccessLocked(r, answer, shown, by, prompts), nil
 }
 
-func (d *Daemon) answerMachine(request, answer, shown, by, machine, access string) (*askAnswer, *verbError) {
+func (d *Daemon) answerMachine(request, answer, shown, by, machine, access string, withKey bool) (*askAnswer, *verbError) {
 	d.configMu.Lock()
 	defer d.configMu.Unlock()
 	question, options, open := d.attention.askQuestion(request)
@@ -390,18 +390,18 @@ func (d *Daemon) answerMachine(request, answer, shown, by, machine, access strin
 			a.savingMachine = ""
 			a.mu.Unlock()
 		}()
-		added = !d.machineAllows(machine, access)
+		added = !d.machineAllows(machine, access, withKey)
 		var err error
-		if policies, err = d.writeMachineAllow(machine, access, true); err != nil {
+		if policies, err = d.writeMachineAllow(machine, access, true, withKey); err != nil {
 			return nil, configNotChanged(err)
 		}
 	}
 	a := d.confirmMachine(request, answer, shown, by, yes, policies)
 	if yes && a != nil && a.applied {
-		d.noteMachineAnswers(machine, access)
+		d.noteMachineAnswers(machine, access, withKey)
 		d.access.mu.Lock()
 		d.endAccessLocked(func(r *accessRecord) bool {
-			return r.State == AccessOpen && r.Kind == AccessMachine && r.Access == access && strings.EqualFold(r.Machine, machine)
+			return r.State == AccessOpen && r.Kind == AccessMachine && r.Access == access && strings.EqualFold(r.Machine, machine) && !(withKey && r.Unsure)
 		})
 		d.access.mu.Unlock()
 	}
@@ -409,9 +409,13 @@ func (d *Daemon) answerMachine(request, answer, shown, by, machine, access strin
 		return a, nil
 	}
 	d.stopRevokedTransfers()
-	if _, err := d.writeMachineAllow(machine, access, false); err != nil {
+	if _, err := d.writeMachineAllow(machine, access, false, withKey); err != nil {
+		list := "allow"
+		if withKey {
+			list = "allow_with_key"
+		}
 		return nil, hintedVerbError(ErrVerbCommandFailed, "the request had ended, but config.toml still allows it: "+err.Error(), &VerbHint{
-			Detail: "Remove " + access + " from the allow list of " + echoName(machine) + " in config.toml. If you do not, that machine gets the access when tuios restarts.",
+			Detail: "Remove " + access + " from " + list + " of " + echoName(machine) + " in config.toml. If you do not, that machine gets the access when tuios restarts.",
 		})
 	}
 	return a, nil
@@ -490,12 +494,12 @@ func (d *Daemon) answerAccessLocked(r *accessRecord, answer, shown, by string, p
 	return a
 }
 
-func (d *Daemon) machineAllows(machine, word string) bool {
-	var t linkPolicyTable
-	if p := d.linkPolicies.Load(); p != nil {
-		t = *p
+func (d *Daemon) machineAllows(machine, word string, withKey bool) bool {
+	p := d.linkPolicyOf(machine, false)
+	if withKey {
+		return slices.Contains(p.AllowWithKey, word)
 	}
-	return config.LinkPolicyFor(t, machine).Allows(word)
+	return p.Allows(word)
 }
 
 func (d *Daemon) loadAccess(adopted bool) {

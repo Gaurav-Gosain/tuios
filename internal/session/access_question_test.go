@@ -238,22 +238,22 @@ func TestTheLineStaysAsLongAsTheRight(t *testing.T) {
 
 // TestARequestBelongsToItsConnection: a machine with no checked key never gets
 // the request of a paired one, nor the one of another connection that is open.
-// Its question has the warning, and theirs does not. A Yes closes them all,
-// because the name has the right.
+// Its question has the warning, and theirs does not. A Yes to the paired one
+// closes only that one. A Yes to the name closes them all.
 //
 // Negative control: with findLocked for a machine in askAccess, the second
 // press shows the first request. With one limit for all that use the name, the
 // three machines keep the paired one out.
 func TestARequestBelongsToItsConnection(t *testing.T) {
 	f := newQuestionFixture(t)
-	f.d.linkTableNames.Store(&map[string]string{"laptop": "pair"})
+	f.pairs()
 	open := map[string]bool{}
 	ask := func(id string, pinned bool) string {
 		t.Helper()
 		f.link = &connState{clientID: id, viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: "laptop", linkPinned: pinned, linkPair: "pair"}
 		request, _ := f.press(config.LinkAllowRespond)
 		access := f.item(request).Access
-		warns := slices.Contains(access.NameWarnings, "Each machine that calls itself laptop gets this.") && access.Warning == "Say Yes only if you just pressed an answer on laptop."
+		warns := slices.Contains(access.NameWarnings, "Each machine that calls itself laptop gets this.") && access.Warning == "Say Yes only if you just pressed an answer on that machine."
 		if warns == pinned {
 			t.Errorf("the request of %s has the warnings %q and %q", id, access.NameWarnings, access.Warning)
 		}
@@ -279,8 +279,203 @@ func TestARequestBelongsToItsConnection(t *testing.T) {
 	}
 	result(t, f.say(paired, "Yes"))
 	for request := range open {
+		if (f.item(request) == nil) != (request == paired) {
+			t.Errorf("after the Yes to the paired machine, the request %s of %s is not as it was", request, paired)
+		}
+	}
+	result(t, f.say(first, "Yes"))
+	for request := range open {
 		if f.item(request) != nil {
-			t.Errorf("the request %s is open after the Yes", request)
+			t.Errorf("the request %s is open after the Yes to the name", request)
+		}
+	}
+}
+
+func (f *questionFixture) pairs() (paired, unchecked *connState) {
+	f.t.Helper()
+	if err := os.WriteFile(f.d.configPath, []byte("[hosts.laptop]\nallow = [\"list\"]\npair = \"pair\"\n"), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
+	f.d.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: []string{"list"}, Pair: "pair"}})
+	conn := func(id string, pinned bool) *connState {
+		return &connState{clientID: id, viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: "laptop", linkPinned: pinned, linkPair: "pair"}
+	}
+	return conn("paired", true), conn("unchecked", false)
+}
+
+func (f *questionFixture) lines() (out []string) {
+	items, _, _ := f.d.attention.list(attentionQuery{})
+	for _, it := range items {
+		if it.Given != nil {
+			out = append(out, it.Given.ID)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// TestAYesToAPairedMachineCountsOnlyWithItsKey: after Yes to a paired machine,
+// a connection that gives only its name gets nothing and asks for itself. The
+// config, the list of accesses and the Inbox line say that the key is needed.
+// A Yes to the name gives both, and each of the two is taken back alone.
+//
+// Negative control: with linkPolicy calling WithKey for every connection, the
+// unchecked one gets respond. With writeMachineAllow writing allow, it does too.
+func TestAYesToAPairedMachineCountsOnlyWithItsKey(t *testing.T) {
+	f := newQuestionFixture(t)
+	paired, unchecked := f.pairs()
+	may := func(cs *connState) bool { return f.d.linkPolicy(cs).Allows(config.LinkAllowRespond) }
+	rights := func(when string, key, name bool) {
+		t.Helper()
+		if may(paired) != key || may(unchecked) != name {
+			t.Errorf("%s: the paired machine may answer: %v, the unchecked one: %v", when, may(paired), may(unchecked))
+		}
+	}
+	f.link = paired
+	request, _ := f.press(config.LinkAllowRespond)
+	result(t, f.say(request, "Yes"))
+	rights("after the Yes to the paired machine", true, false)
+	data, _ := os.ReadFile(f.d.configPath)
+	if !strings.Contains(string(data), "allow_with_key = [\"respond\"]\nallow = [\"list\"]\n") {
+		t.Errorf("the config is\n%s", data)
+	}
+	verr := f.d.checkLinkCaps(unchecked, "answer-ask", []string{config.LinkAllowRespond})
+	if verr == nil || verr.Hint == nil || !strings.Contains(verr.Hint.Detail, "laptop has this only with its paired key") {
+		t.Errorf("the refusal of the unchecked machine is %+v", verr)
+	}
+	entries := f.d.accessEntries()
+	if len(entries) != 1 || !entries[0].WithKey || entries[0].ID != "machine+key:respond:laptop" || entries[0].Since == 0 {
+		t.Errorf("the list of accesses has %+v", entries)
+	}
+	if it := f.line(); it == nil || !strings.HasSuffix(it.Summary, ". Only with its paired key.") || it.Given.ID != "machine+key:respond:laptop" {
+		t.Errorf("the line is %+v", it)
+	}
+
+	f.link = unchecked
+	own, id := f.press(config.LinkAllowRespond)
+	if own == request || own == "" || id == "" {
+		t.Fatalf("the unchecked machine asked and got the request %q with the question %q", own, id)
+	}
+	result(t, f.say(own, "Yes"))
+	rights("after the Yes to the name", true, true)
+	if got := f.lines(); !slices.Equal(got, []string{"machine+key:respond:laptop", "machine:respond:laptop"}) {
+		t.Errorf("the lines are %q", got)
+	}
+	result(t, f.accessFixture.person("remove-access", map[string]any{"id": "machine:respond:laptop"}))
+	rights("after Undo for the name", true, false)
+	if got := f.lines(); !slices.Equal(got, []string{"machine+key:respond:laptop"}) {
+		t.Errorf("after Undo for the name the lines are %q", got)
+	}
+	result(t, f.accessFixture.person("remove-access", map[string]any{"id": "machine+key:respond:laptop"}))
+	rights("after Undo for the key", false, false)
+	if len(f.lines()) != 0 || len(f.d.accessEntries()) != 0 {
+		t.Errorf("after both Undo the lines are %q and the list is %+v", f.lines(), f.d.accessEntries())
+	}
+}
+
+// TestAYesDoesNotGoToANewKey: a paired machine asks, and then the name is
+// paired again with another key. The old request ends, and the new key asks for
+// itself.
+//
+// Negative control: without Pair in accessStands, the Yes to the old request
+// gives respond to the new key.
+func TestAYesDoesNotGoToANewKey(t *testing.T) {
+	f := newQuestionFixture(t)
+	paired, _ := f.pairs()
+	f.link = paired
+	old, _ := f.press(config.LinkAllowRespond)
+	const table = "[hosts.laptop]\nallow = [\"list\"]\npair = \"new\"\n"
+	if err := os.WriteFile(f.d.configPath, []byte(table), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f.d.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: []string{"list"}, Pair: "new"}})
+	fresh := &connState{clientID: "new", viaLink: true, linkHuman: true, linkPeerSet: true, linkPeer: "laptop", linkPinned: true, linkPair: "new"}
+	f.link = fresh
+	own, _ := f.press(config.LinkAllowRespond)
+	if own == old {
+		t.Error("the new key got the request of the old one")
+	}
+	f.say(old, "Yes")
+	if f.d.linkPolicy(fresh).Allows(config.LinkAllowRespond) || f.item(old) != nil {
+		t.Error("the Yes to the old key counts for the new one, or its request is still open")
+	}
+	if data, _ := os.ReadFile(f.d.configPath); strings.Contains(string(data), "respond") {
+		t.Errorf("the config is\n%s", data)
+	}
+	result(t, f.say(own, "Yes"))
+	if !f.d.linkPolicy(fresh).Allows(config.LinkAllowRespond) {
+		t.Error("the Yes to the new key gives it nothing")
+	}
+}
+
+// TestAnEntryWithNoKeyFieldKeepsItsMeaning: allow counts for a paired machine
+// and for an unchecked one of the same name, as before allow_with_key. A
+// hand edit that adds allow_with_key waits for the person, one that moves a
+// right from allow to it applies at once, and one that moves it back waits.
+//
+// Negative control: without allow_with_key in narrowedLinkPolicies, the hand
+// edit gives files at once.
+func TestAnEntryWithNoKeyFieldKeepsItsMeaning(t *testing.T) {
+	f := newQuestionFixture(t)
+	paired, unchecked := f.pairs()
+	table := func(allow, withKey []string) map[string]config.HostConfig {
+		return map[string]config.HostConfig{"laptop": {Allow: allow, AllowWithKey: withKey, Pair: "pair"}}
+	}
+	f.d.SetLinkPolicies(table([]string{"list", "respond"}, nil))
+	for _, c := range []struct {
+		when           string
+		allow, withKey []string
+		word           string
+		key, name      bool
+		waits          bool
+	}{
+		{"an old entry", []string{"list", "respond"}, nil, "respond", true, true, false},
+		{"files by hand", []string{"list", "respond"}, []string{"files"}, "files", false, false, true},
+		{"respond moved to the key", []string{"list"}, []string{"respond"}, "respond", true, false, false},
+		{"respond moved back", []string{"list", "respond"}, nil, "respond", true, false, true},
+		{"respond taken out", []string{"list"}, nil, "respond", false, false, false},
+	} {
+		waits := f.d.reloadLinkPolicies(table(c.allow, c.withKey))
+		if key, name := f.d.linkPolicy(paired).Allows(c.word), f.d.linkPolicy(unchecked).Allows(c.word); key != c.key || name != c.name || waits != c.waits {
+			t.Errorf("%s: with the key %v, with the name %v, waits %v", c.when, key, name, waits)
+		}
+	}
+}
+
+// TestTheKeyCountsAfterTheConnection: a queued message, a review note, a copy
+// and the news of an agent are checked again when the connection is not there.
+// What a paired machine may do with its key counts for its own, and not for
+// those of an unchecked machine of the same name.
+//
+// Negative control: with keyed always false in linkPolicyOf, the message of
+// the paired machine is refused. With keyed always true, the other one goes.
+func TestTheKeyCountsAfterTheConnection(t *testing.T) {
+	f := newQuestionFixture(t)
+	paired, unchecked := f.pairs()
+	f.d.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: []string{}, AllowWithKey: slices.Clone(config.LinkCapabilities), Pair: "pair"}})
+	sess := f.d.manager.GetSession("crew")
+	w := sess.GetState().Windows[0]
+	for _, cs := range []*connState{paired, unchecked} {
+		origin, _ := f.d.mailOriginOf(cs, false)
+		author, verr := f.d.reviewAuthorOf(cs, "", "", "review-note")
+		if verr != nil {
+			t.Fatal(verr)
+		}
+		job := &transferJob{id: "copy", opts: transferOptions{Link: f.d.transferLinkOf(cs)}}
+		for what, may := range map[string]bool{
+			"queued message": f.d.queueOriginRefusal(&queueEntry{origin: origin}, sess, w) == "",
+			"queued message after an upgrade": func() bool {
+				var q agentQueues
+				q.restorePaneLocked(&handoffQueuePane{Window: "w", Entries: []handoffQueueEntry{(&queueEntry{origin: origin}).handoffRecord()}})
+				return f.d.queueOriginRefusal(q.panes["w"].entries[0], sess, w) == ""
+			}(),
+			"review note": f.d.reviewNoteAuthorRefusal(author.by, author.keyed, sess, w) == "",
+			"copy":        f.d.checkLinkCaps(job.gate(), "transfer-start", []string{config.LinkAllowFiles}) == nil,
+			"news":        f.d.leadMayRead(newsLead{host: "laptop", keyed: cs.linkPinned}, "crew"),
+		} {
+			if may != cs.linkPinned {
+				t.Errorf("%s of the %s machine is allowed: %v", what, cs.clientID, may)
+			}
 		}
 	}
 }

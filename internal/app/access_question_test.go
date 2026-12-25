@@ -16,8 +16,8 @@ func questionScreen(t *testing.T, w, h int) *AccessQuestion {
 	it := session.AttentionItem{
 		Summary: "Let laptop answer agents on alpha?", Options: []string{"No", "Yes"},
 		Access: &session.AccessAsk{
-			Kind: session.AccessMachine, Access: config.LinkAllowRespond, Machine: "laptop", Wants: "answer agents on alpha",
-			Meaning: []string{"You can then do this on alpha:", "- Approve commands."}, Warning: "Say Yes only if you just pressed an answer on laptop.",
+			Kind: session.AccessMachine, Access: config.LinkAllowRespond, Machine: "laptop", Listed: "macbook", Wants: "answer agents on alpha",
+			Meaning: []string{"You can then do this on alpha:", "- Approve commands."}, Warning: "Say Yes only if you just pressed an answer on that machine.",
 		},
 	}
 	known := cachedCapabilities.Swap(nil)
@@ -81,8 +81,8 @@ func TestTheAccessQuestionIsTheAccessDialog(t *testing.T) {
 	text := screenWords(q)
 	at := 0
 	for _, want := range []string{
-		"This question is from alpha.", "Let laptop answer agents on alpha?", "You can then do this on alpha:", "- Approve commands.",
-		"Say Yes only if you just pressed an answer on laptop.", "n No", "y Yes", "answer later",
+		"This question is from alpha.", "Let laptop answer agents on alpha?", "Machine laptop (macbook in your list)", "You can then do this on alpha:", "- Approve commands.",
+		"Say Yes only if you just pressed an answer on that machine.", "n No", "y Yes", "answer later",
 	} {
 		i := strings.Index(text[at:], want)
 		if i < 0 {

@@ -703,11 +703,7 @@ func (d *Daemon) pipeCommandLinkRefusal(cs *connState, command string, input boo
 	if command == "" || cs == nil || !cs.viaLink {
 		return nil
 	}
-	var hosts linkPolicyTable
-	if t := d.linkPolicies.Load(); t != nil {
-		hosts = *t
-	}
-	policy := config.LinkPolicyFor(hosts, cs.linkPeer)
+	policy := d.linkPolicy(cs)
 	need := []string{config.LinkAllowOpen}
 	if input {
 		need = append(need, config.LinkAllowWrite)

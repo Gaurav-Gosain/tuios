@@ -393,7 +393,8 @@ func TestTheAccessListHoldsWhatThePersonSet(t *testing.T) {
 
 // TestAMachineAsksOnlyThroughItsPerson: a machine asks for access with the
 // nonce of the person's client there, nothing over the link answers it, and
-// Yes adds one word to the config file and applies it.
+// Yes adds one word to the config file and applies it. The machine proved its
+// key, so the word goes to allow_with_key, and allow stays.
 //
 // Negative control: with the nonce check removed from requestMachineAccess, the
 // request without one opens and this fails.
@@ -404,7 +405,7 @@ func TestAMachineAsksOnlyThroughItsPerson(t *testing.T) {
 	twoWindowSession(t, d, "far")
 	d.configPath = filepath.Join(t.TempDir(), "config.toml")
 	had := []string{"list", "mail", "open", "write"}
-	before := "# my machines\n[hosts.laptop]\nallow = [\"list\", \"mail\", \"open\", \"write\"]\n"
+	before := "# my machines\n[hosts.laptop]\nallow_with_key = []\nallow = [\"list\", \"mail\", \"open\", \"write\"]\n"
 	d.SetLinkPolicies(map[string]config.HostConfig{"laptop": {Allow: had}})
 	if err := os.WriteFile(d.configPath, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
@@ -453,9 +454,12 @@ func TestAMachineAsksOnlyThroughItsPerson(t *testing.T) {
 		t.Errorf("the config after Yes is:\n%s", after)
 	}
 	peer := entries[0].Who
-	allow := config.LinkPolicyFor(*d.linkPolicies.Load(), peer).Allow
-	if !slices.Equal(slices.Sorted(slices.Values(allow)), slices.Sorted(slices.Values(append(had, config.LinkAllowRespond)))) {
-		t.Errorf("%s may now do %v, want its old access and respond", peer, allow)
+	p := config.LinkPolicyFor(*d.linkPolicies.Load(), peer)
+	if !slices.Equal(p.Allow, had) || !slices.Equal(p.AllowWithKey, []string{config.LinkAllowRespond}) {
+		t.Errorf("%s may now do %v, and with its key %v, want its old access and respond with the key", peer, p.Allow, p.AllowWithKey)
+	}
+	if _, err := vc.Call("request-access", map[string]any{"access": "respond", "human_nonce": person.HumanNonce()}); err != nil || len(d.accessEntries()) == 0 || d.accessEntries()[0].State != AccessAllowed {
+		t.Errorf("the machine over its link does not have respond after the Yes: %v", err)
 	}
 }
 
@@ -536,7 +540,7 @@ func TestAMachineIsHeldToItsKey(t *testing.T) {
 	if verr != nil {
 		t.Fatal(verr)
 	}
-	if it := f.item(claimed); !slices.Equal(it.Access.NameWarnings, []string{"Each machine that calls itself desk gets this."}) || it.Access.Warning != "Say Yes only if you just pressed an answer on desk." {
+	if it := f.item(claimed); !slices.Equal(it.Access.NameWarnings, []string{"Each machine that calls itself desk gets this."}) || it.Access.Warning != "Say Yes only if you just pressed an answer on that machine." {
 		t.Errorf("a machine with no checked key shows %q", it.Access.Warning)
 	}
 }
@@ -621,24 +625,22 @@ func TestAMachineWithAnotherNameInTheConfigSaysSo(t *testing.T) {
 		items, _, _ := hub.attention.list(attentionQuery{})
 		for _, it := range items {
 			if it.RequestID == id && id != "" {
-				return id, strings.Join(append(it.Access.Meaning, it.Access.NameWarnings...), " ")
+				return id, strings.Join(append(it.Access.NameWarnings, "listed "+it.Access.Listed), " ")
 			}
 		}
 		t.Fatalf("the request of %s is not open", peer)
 		return "", ""
 	}
 	id, words := ask("laptop", far.daemon.instance)
-	for _, want := range []string{"It says that it is your machine build. Check that you pressed the answer on build.", "Each machine that calls itself laptop gets this."} {
-		if !strings.Contains(words, want) {
-			t.Errorf("the dialog does not say %q: %s", want, words)
-		}
+	if words != "Each machine that calls itself laptop gets this. listed build" {
+		t.Errorf("the dialog says %q", words)
 	}
 	for peer, instance := range map[string]string{"desk": "another id", "tablet": "", "build": far.daemon.instance} {
-		if _, words := ask(peer, instance); strings.Contains(words, "your machine") {
+		if _, words := ask(peer, instance); !strings.HasSuffix(words, "listed ") {
 			t.Errorf("the request of %s with the id %q says %s", peer, instance, words)
 		}
 	}
-	if again, words := ask("laptop", ""); again != id || strings.Contains(words, "your machine") {
+	if again, words := ask("laptop", ""); again != id || !strings.HasSuffix(words, "listed ") {
 		t.Errorf("the next press with no id shows the request %s with %s", again, words)
 	}
 	if may("laptop", config.LinkAllowRespond) || may("build", config.LinkAllowRespond) {

@@ -2641,7 +2641,7 @@ List what the person allowed or refused, and the requests that wait. It holds ac
 
 | Result field | Type | Description |
 |---|---|---|
-| `entries` | []object | One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who (the program and the pane, or the machine), name (what the pane calls itself), what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window and reason. |
+| `entries` | []object | One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who (the program and the pane, or the machine), name (what the pane calls itself), what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window, reason, and with_key when a machine has the access only with its paired key. |
 
 ```json
 {"id":1,"verb":"list-access"}
@@ -4510,7 +4510,7 @@ Let a task card go without finishing it. It keeps its stage, and another pane ca
 
 ### `remove-access`
 
-Remove one entry of list-access. An allowed access ends now, and a refused one can be asked for again. For a machine, the word goes from its allow list in config.toml. Only the person may call it, and never over a link.
+Remove one entry of list-access. An allowed access ends now, and a refused one can be asked for again. For a machine, the word goes from its allow or allow_with_key list in config.toml. Only the person may call it, and never over a link.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -5103,7 +5103,7 @@ Keep the review notes on a pane's changes: add one on a line or a hunk, edit, re
 | `id` | string | The note added or edited. |
 | `removed` | int | How many notes remove or clear dropped. |
 | `kept` | int | clear only: how many of the pane's notes were left because this caller may not change them (the person's, or another pane's or machine's). |
-| `notes` | []object | The pane's notes after the call, by path then line: id, path, side, line, quote, hunk_header, text, by, at, sent_at, to and outdated. to is empty for the pane the notes are for. |
+| `notes` | []object | The pane's notes after the call, by path then line: id, path, side, line, quote, hunk_header, text, by, with_key, at, sent_at, to and outdated. to is empty for the pane the notes are for. with_key is true when another machine wrote the note and proved its paired key. |
 
 ```json
 {"id":1,"verb":"review-note","params":{"action":"add","session":"work","window":"build","path":"api/retry.go","line":42,"quote":"if err == nil {","text":"log the attempt number here too"}}

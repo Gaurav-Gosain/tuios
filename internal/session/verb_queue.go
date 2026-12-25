@@ -171,9 +171,9 @@ func (d *Daemon) newQueueEntry(cs *connState, sess *Session, state *SessionState
 	switch {
 	case cs != nil && cs.viaLink:
 		cs.mu.Lock()
-		peer := cs.linkPeer
+		peer, keyed := cs.linkPeer, cs.linkPinned
 		cs.mu.Unlock()
-		e.origin = queueOrigin{kind: "link", peer: peer, conn: cs.clientID}
+		e.origin = queueOrigin{kind: "link", peer: peer, keyed: keyed, conn: cs.clientID}
 		e.by = queueByLinkPrefix + firstNonEmpty(peer, "*")
 		if human {
 			e.by = queueByHuman

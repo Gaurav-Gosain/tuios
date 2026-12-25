@@ -128,7 +128,7 @@ type Daemon struct {
 	hostsWatcher         *config.Watcher
 	configPath           string
 	configMu             sync.Mutex
-	setLinkAllow         func(path, name, word string, on bool) (map[string]config.HostConfig, config.WriteNote, error)
+	setLinkAllow         func(path, name, word string, on, withKey bool) (map[string]config.HostConfig, config.WriteNote, error)
 	plugins              *pluginHost
 	pluginsWaiting       atomic.Bool
 	pluginAsksMu         sync.Mutex
@@ -424,6 +424,7 @@ type connState struct {
 	linkPeer            string
 	linkPeerSet         bool
 	linkPinned          bool
+	linkKeyed           bool
 	linkPair            string
 	linkID              string
 	linkAgentSock       string

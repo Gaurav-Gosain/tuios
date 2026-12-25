@@ -465,6 +465,7 @@ func (d *Daemon) reanchorReviewNotes(ctx context.Context, repo reviewRepo, windo
 
 type reviewAuthor struct {
 	by    string
+	keyed bool
 	human bool
 	pane  string
 }
@@ -482,9 +483,9 @@ func (d *Daemon) reviewAuthorOf(cs *connState, nonce, sessionID, verb string) (r
 	}
 	if cs != nil && cs.viaLink {
 		cs.mu.Lock()
-		peer := cs.linkPeer
+		peer, keyed := cs.linkPeer, cs.linkPinned
 		cs.mu.Unlock()
-		return reviewAuthor{by: queueByLinkPrefix + firstNonEmpty(peer, "*")}, nil
+		return reviewAuthor{by: queueByLinkPrefix + firstNonEmpty(peer, "*"), keyed: keyed}, nil
 	}
 	if pa := d.paneAuthority(cs); pa != nil {
 		return reviewAuthor{by: pa.window, pane: pa.window}, nil
@@ -595,7 +596,7 @@ func (d *Daemon) verbReviewNote(cs *connState, params json.RawMessage) (any, *ve
 		if p.To != "" {
 			newTo = &to
 		}
-		switch d.reviewNotes.edit(repo.root, target.ID, p.ID, text, author.by, newTo, author.mayTouch) {
+		switch d.reviewNotes.edit(repo.root, target.ID, p.ID, text, author, newTo) {
 		case reviewNoteMissing:
 			return nil, reviewNoteMissingError(p.ID)
 		case reviewNoteRefused:
@@ -655,7 +656,7 @@ func (d *Daemon) newReviewNote(repo reviewRepo, p reviewNoteParams, text string,
 	if side == "" {
 		side = review.SideNew
 	}
-	n := review.Note{Path: filepath.ToSlash(filepath.Clean(p.Path)), Side: side, Text: text, By: author.by, At: time.Now().UnixNano()}
+	n := review.Note{Path: filepath.ToSlash(filepath.Clean(p.Path)), Side: side, Text: text, By: author.by, WithKey: author.keyed, At: time.Now().UnixNano()}
 	if p.Hunk != "" {
 		if len(p.Hunk) > 512 {
 			return review.Note{}, invalidParam("hunk", "hunk is a hunk header, at most 512 bytes")
@@ -806,7 +807,7 @@ func (d *Daemon) verbSendReview(cs *connState, params json.RawMessage) (any, *ve
 		}
 		allowed := notes[:0:0]
 		for _, n := range notes {
-			if why := d.reviewNoteAuthorRefusal(n.By, sess, recv); why != "" {
+			if why := d.reviewNoteAuthorRefusal(n.By, n.WithKey, sess, recv); why != "" {
 				withhold([]review.Note{n}, why)
 				continue
 			}
@@ -927,7 +928,7 @@ func (d *Daemon) reviewNoteTargetRefusal(cs *connState, target WindowState) *ver
 	return nil
 }
 
-func (d *Daemon) reviewNoteAuthorRefusal(by string, sess *Session, target WindowState) string {
+func (d *Daemon) reviewNoteAuthorRefusal(by string, keyed bool, sess *Session, target WindowState) string {
 	switch {
 	case by == queueByHuman || by == queueByShell:
 		return ""
@@ -936,11 +937,7 @@ func (d *Daemon) reviewNoteAuthorRefusal(by string, sess *Session, target Window
 		if peer == "*" {
 			peer = ""
 		}
-		var hosts linkPolicyTable
-		if t := d.linkPolicies.Load(); t != nil {
-			hosts = *t
-		}
-		if !config.LinkPolicyFor(hosts, peer).Allows(config.LinkAllowWrite) {
+		if !d.linkPolicyOf(peer, keyed).Allows(config.LinkAllowWrite) {
 			return "the link from " + firstNonEmpty(printableClaim(peer, 40), "a machine that gave no name") + " that wrote a note may no longer write here"
 		}
 		return ""

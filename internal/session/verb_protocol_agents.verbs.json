@@ -1066,7 +1066,7 @@
       },
       {
         "name": "notes",
-        "description": "The pane's notes after the call, by path then line: id, path, side, line, quote, hunk_header, text, by, at, sent_at, to and outdated. to is empty for the pane the notes are for."
+        "description": "The pane's notes after the call, by path then line: id, path, side, line, quote, hunk_header, text, by, with_key, at, sent_at, to and outdated. to is empty for the pane the notes are for. with_key is true when another machine wrote the note and proved its paired key."
       }
     ],
     "examples": [

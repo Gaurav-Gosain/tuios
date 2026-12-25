@@ -115,7 +115,7 @@ const (
 	reviewNoteRefused
 )
 
-func (s *reviewNoteStore) edit(root, window, id, text, by string, to *string, may func(review.Note) bool) int {
+func (s *reviewNoteStore) edit(root, window, id, text string, by reviewAuthor, to *string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.panes[reviewKey(root, window)]
@@ -126,11 +126,11 @@ func (s *reviewNoteStore) edit(root, window, id, text, by string, to *string, ma
 		if p.Notes[i].ID != id {
 			continue
 		}
-		if !may(p.Notes[i]) {
+		if !by.mayTouch(p.Notes[i]) {
 			return reviewNoteRefused
 		}
 		p.Notes[i].Text = text
-		p.Notes[i].By = by
+		p.Notes[i].By, p.Notes[i].WithKey = by.by, by.keyed
 		if to != nil {
 			p.Notes[i].To = *to
 		}

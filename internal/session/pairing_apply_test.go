@@ -95,6 +95,28 @@ func TestAPairingAppliesOnlyItsOwnTable(t *testing.T) {
 	}
 }
 
+// TestAPairingEndsWhatTheOldKeyHad: a Yes gave the phone respond with its key.
+// After a new pairing without respond, the new key does not have it.
+//
+// Negative control: with AllowWithKey kept in withPairing, the new key has
+// respond when the file still holds it.
+func TestAPairingEndsWhatTheOldKeyHad(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	d.configPath = filepath.Join(t.TempDir(), "config.toml")
+	d.SetLinkPolicies(map[string]config.HostConfig{"phone": {Allow: []string{"list"}, AllowWithKey: []string{"respond"}, Pair: "OLD"}})
+	if !pairedPolicy(d, "phone", "OLD").Allows(config.LinkAllowRespond) {
+		t.Fatal("the old key has no respond")
+	}
+	table := "[hosts.phone]\nallow = [\"list\"]\npair = \"PAIR1\"\nallow_with_key = [\"respond\"]\n"
+	if err := os.WriteFile(d.configPath, []byte(table), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := result(t, callP(dialVerb(t, sp), t, "apply-pairing", map[string]any{"device": "phone", "pair": "PAIR1", "allow": []string{"list"}}))
+	if p := pairedPolicy(d, "phone", "PAIR1"); p.Allows(config.LinkAllowRespond) || !p.Allows(config.LinkAllowList) || got["waits"] != true {
+		t.Errorf("after the new pairing the phone may do %v, and the answer is %v", p.Allow, got)
+	}
+}
+
 // TestAPairingWithNothingElseLeavesNothingWaiting: when the table of the
 // device is the only change, nothing waits after the yes.
 //

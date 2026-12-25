@@ -220,13 +220,13 @@ func TestAMachineAsksForAccess(t *testing.T) {
 	}
 	windowManagementMode(t, there)
 	sendKeys(t, there, tuitest.Ctrl('b'), "i")
-	waitText(t, there, "the line that says who may answer", "may answer agents here since")
+	waitText(t, there, "the line that says who may answer", "Access you gave", "may answer agents here")
 	stayTrue(t, "no notice that the config waits", 5*time.Second, func() (bool, string) {
 		has, out := alphaInboxHas(t, f, "config apply")
 		return !has, out
 	})
 	sendKeys(t, there, keyUp, keyUp, keyUp)
-	waitText(t, there, "the button that takes it back", "1  Undo")
+	waitText(t, there, "the button that takes it back", "may answer agents here since", "1  Undo")
 	savePNG(t, there.Screen(), hostPalette(t, ""), artifactDir(t), "line")
 	sendKeys(t, there, "1")
 	waitForFileText(t, path, func(s string) bool { return !strings.Contains(s, "\"respond\"") && strings.Contains(s, "\"mail\"") }, "Undo never took respond away")

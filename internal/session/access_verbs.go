@@ -195,7 +195,10 @@ func (d *Daemon) requestMachineAccess(cs *connState, access, nonce, instance str
 		return refuse("the ssh key of " + peer + " is not the one that this machine let in. Pair the machine again with tuios pair")
 	}
 	cs.mu.Lock()
-	peer, pinned := cs.linkPeer, cs.linkPinned
+	peer, pinned, pair := cs.linkPeer, cs.linkPinned, ""
+	if pinned {
+		pair = cs.linkPair
+	}
 	cs.mu.Unlock()
 	if peer == "" {
 		return refuse("the machine that asks gave no name")
@@ -204,7 +207,7 @@ func (d *Daemon) requestMachineAccess(cs *connState, access, nonce, instance str
 		return accessResult(access, AccessAllowed, "", "This machine has the access already."), nil
 	}
 	listed := d.listedAs(peer, instance)
-	r, verr := d.askAccess(accessRecord{Kind: AccessMachine, Access: access, Machine: peer, Listed: listed, Unsure: !pinned, link: cs.clientID})
+	r, verr := d.askAccess(accessRecord{Kind: AccessMachine, Access: access, Machine: peer, Listed: listed, Unsure: !pinned, Pair: pair, link: cs.clientID})
 	if verr != nil {
 		return nil, verr
 	}

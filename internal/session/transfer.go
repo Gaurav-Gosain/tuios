@@ -140,14 +140,15 @@ type transferJob struct {
 }
 
 type transferLink struct {
-	Peer string `json:"peer,omitempty"`
+	Peer  string `json:"peer,omitempty"`
+	Keyed bool   `json:"keyed,omitempty"`
 }
 
 func (j *transferJob) gate() *connState {
 	if j.opts.Link == nil {
 		return nil
 	}
-	return &connState{viaLink: true, linkPeer: j.opts.Link.Peer, clientID: "transfer " + j.id}
+	return &connState{viaLink: true, linkPeer: j.opts.Link.Peer, linkKeyed: j.opts.Link.Keyed, clientID: "transfer " + j.id}
 }
 
 func (m *transferManager) linkAllowed(j *transferJob) error {
@@ -1803,7 +1804,9 @@ func (d *Daemon) transferLinkOf(cs *connState) *transferLink {
 	if cs == nil || !cs.viaLink {
 		return nil
 	}
-	return &transferLink{Peer: d.linkPolicy(cs).Peer}
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	return &transferLink{Peer: cs.linkPeer, Keyed: cs.linkPinned || cs.linkKeyed}
 }
 
 func (d *Daemon) checkTransferEnds(cs *connState, src, dst Endpoint, move bool) *verbError {

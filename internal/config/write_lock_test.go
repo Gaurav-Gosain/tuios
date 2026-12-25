@@ -15,7 +15,7 @@ func TestSettingsSaveKeepsMachineRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := SetLinkAllowInFile(path, "laptop", LinkAllowRespond, false); err != nil {
+	if _, _, err := SetLinkAllowInFile(path, "laptop", LinkAllowRespond, false, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := applyChanges(layers, []configChange{{path: []string{"appearance", "theme"}, value: "light"}}); err != nil {

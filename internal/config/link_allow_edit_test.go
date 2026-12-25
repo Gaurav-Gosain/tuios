@@ -15,8 +15,23 @@ func TestSetLinkAllowKeepsTheRestOfTheFile(t *testing.T) {
 	defaults := `"list", "mail", "open", "write", "files", "transcripts", "x11"`
 	for name, tc := range map[string]struct {
 		before, after, word, host string
-		off                       bool
+		off, withKey              bool
 	}{
+		"with the key only, and allow stays": {
+			withKey: true,
+			before:  "[hosts.mac]\nallow = [\"list\"]\npair = \"P\"\n",
+			after:   "[hosts.mac]\nallow_with_key = [\"respond\"]\nallow = [\"list\"]\npair = \"P\"\n",
+		},
+		"one more with the key only": {
+			withKey: true,
+			before:  "[hosts.mac]\nallow = [\"list\"]\nallow_with_key = [\n  \"files\", # copies ]\n]\n",
+			after:   "[hosts.mac]\nallow = [\"list\"]\nallow_with_key = [\"files\", \"respond\"]\n",
+		},
+		"with the key only, taken away": {
+			withKey: true, off: true,
+			before: "[hosts.mac]\nallow = [\"list\", \"respond\"]\nallow_with_key = [\"respond\"]\n",
+			after:  "[hosts.mac]\nallow = [\"list\", \"respond\"]\nallow_with_key = []\n",
+		},
 		"a list on one line": {
 			before: others + "[hosts.mac]\naddr = \"mac\" # home\nallow = [\"list\", \"mail\"] # few\ncolor = \"red\"\n",
 			after:  others + "[hosts.mac]\naddr = \"mac\" # home\nallow = [\"list\", \"mail\", \"respond\"] # few\ncolor = \"red\"\n",
@@ -57,7 +72,7 @@ func TestSetLinkAllowKeepsTheRestOfTheFile(t *testing.T) {
 			if host == "" {
 				host = "mac"
 			}
-			hosts, _, err := SetLinkAllowInFile(path, host, LinkAllowRespond, !tc.off)
+			hosts, _, err := SetLinkAllowInFile(path, host, LinkAllowRespond, !tc.off, tc.withKey)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,10 +80,44 @@ func TestSetLinkAllowKeepsTheRestOfTheFile(t *testing.T) {
 			if string(got) != tc.after {
 				t.Errorf("ASSERTION: the file is\n%s\nwant\n%s", got, tc.after)
 			}
-			if has := slices.Contains(LinkPolicyFor(hosts, "mac").Allow, LinkAllowRespond); has == tc.off {
+			list := LinkPolicyFor(hosts, "mac").Allow
+			if tc.withKey {
+				list = LinkPolicyFor(hosts, "mac").AllowWithKey
+			}
+			if has := slices.Contains(list, LinkAllowRespond); has == tc.off {
 				t.Errorf("ASSERTION: respond allowed is %v after the edit", has)
 			}
 		})
+	}
+}
+
+// TestAllowWithKeyNeedsTheKey: allow_with_key counts for a connection with the
+// key only, and allow counts for both. In the table of every machine it gives
+// nothing. A machine with no table has no key, so nothing is written for it.
+//
+// Negative control: with Allows reading AllowWithKey, the name alone gets
+// respond.
+func TestAllowWithKeyNeedsTheKey(t *testing.T) {
+	for name, tc := range map[string]struct {
+		hosts            map[string]HostConfig
+		byName, byKeyToo bool
+	}{
+		"allow":                       {map[string]HostConfig{"mac": {Allow: []string{"respond"}}}, true, true},
+		"allow_with_key":              {map[string]HostConfig{"mac": {Allow: []string{"list"}, AllowWithKey: []string{"respond"}}}, false, true},
+		"allow_with_key and no allow": {map[string]HostConfig{"mac": {AllowWithKey: []string{"respond"}}}, false, true},
+		"allow_with_key of everyone":  {map[string]HostConfig{"*": {AllowWithKey: []string{"respond"}}, "mac": {Allow: []string{"list"}}}, false, false},
+	} {
+		p := LinkPolicyFor(tc.hosts, "MAC")
+		if p.Allows(LinkAllowRespond) != tc.byName || p.WithKey().Allows(LinkAllowRespond) != tc.byKeyToo || !p.WithKey().Allows(LinkAllowList) && name != "allow" {
+			t.Errorf("%s: by name %v, with the key %v", name, p.Allow, p.WithKey().Allow)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if _, _, err := SetLinkAllowInFile(path, "mac", LinkAllowRespond, true, true); err == nil {
+		t.Error("a machine with no table got an entry for its key")
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Error("the refused change wrote the config")
 	}
 }
 
@@ -80,7 +129,7 @@ func TestSetLinkAllowLeavesATableItCannotRead(t *testing.T) {
 	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := SetLinkAllowInFile(path, "mac", LinkAllowRespond, true); err == nil {
+	if _, _, err := SetLinkAllowInFile(path, "mac", LinkAllowRespond, true, false); err == nil {
 		t.Error("ASSERTION: an inline table was reported as changed")
 	}
 	if got, _ := os.ReadFile(path); string(got) != before {

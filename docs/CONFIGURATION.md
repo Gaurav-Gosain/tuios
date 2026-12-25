@@ -4450,7 +4450,8 @@ allow = ["list", "mail"]
 
 With no table, a machine may `list`, `mail`, `open`, `write`, `files`,
 `transcripts` and `x11`. `respond` is opt-in. When you act on another machine
-and it refuses, tuios asks there, and Yes in that dialog adds the word to `allow`
+and it refuses, tuios asks there, and Yes in that dialog adds the word to
+`allow_with_key` when the machine proves its paired key, and else to `allow`
 (see [An agent asks you for access](AGENT_STATE.md#an-agent-asks-you-for-access)).
 A table that sets `allow`
 without `x11` refuses X11 forwarding to that machine. Relaying on to this machine's own hosts needs the five capabilities a
@@ -4460,6 +4461,21 @@ older tuios that allows those five still relays. A copy this machine runs for
 another one also needs `files`. A table that sets `allow` without `files` keeps
 that machine from the file verbs. An `allow` that is set replaces the inherited
 list; `allow = []` allows nothing but `hello`.
+
+**Only with the paired key: `allow_with_key`.** `allow` counts for each machine
+that gives this name. `allow_with_key` holds more capabilities, and they count
+only for a connection that proves the key of the pairing:
+
+```toml
+[hosts.laptop]
+allow = ["list", "mail"]
+allow_with_key = ["respond"]     # the paired laptop, and no other "laptop"
+pair = "..."                     # tuios pair writes this
+```
+
+A table without `allow_with_key` works as before. In `[hosts."*"]` it has no
+effect, because a key belongs to one name. A new pairing of the machine removes
+it. An older tuios ignores it, so the machine then has less.
 
 **Where a link may write: `files_roots`.** A machine with `files` writes only
 under the folders `files_roots` names, plus the drop folder. Unset, it is one

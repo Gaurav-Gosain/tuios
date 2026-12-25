@@ -91,6 +91,9 @@ type AccessEntry struct {
 	Session string `json:"session,omitempty"`
 	Window  string `json:"window,omitempty"`
 	Reason  string `json:"reason,omitempty"`
+	// WithKey says that a machine has the access only when it proves its
+	// paired key. Another machine of the same name does not have it.
+	WithKey bool `json:"with_key,omitempty"`
 }
 
 type accessRecord struct {
@@ -111,6 +114,7 @@ type accessRecord struct {
 	Tasks   []string          `json:"tasks,omitempty"`
 	Offer   bool              `json:"offer,omitempty"`
 	Unsure  bool              `json:"unsure,omitempty"`
+	Pair    string            `json:"pair,omitempty"`
 	Set     bool              `json:"set,omitempty"`
 	Hand    bool              `json:"hand,omitempty"`
 	Count   int               `json:"count,omitempty"`
@@ -350,19 +354,16 @@ func (d *Daemon) accessItemAt(r *accessRecord, here, at string) AttentionItem {
 		Name:    r.Machine,
 		Access: &AccessAsk{
 			Kind: r.Kind, Access: r.Access, Wants: w.wants, Machine: r.Machine,
-			Reason: r.Reason, Meaning: slices.Clone(w.meaning), Warning: w.warning,
+			Reason: r.Reason, Meaning: slices.Clone(w.meaning), Warning: w.warning, Listed: r.Listed,
 		},
 	}
-	check, used := "Check that before you say Yes.", "used "
-	if r.Access == config.LinkAllowRespond {
-		check, used = "Check that you pressed the answer on "+r.Listed+".", "pressed an answer on "
-	}
-	if r.Listed != "" {
-		item.Access.Meaning = append(item.Access.Meaning, "It says that it is your machine "+r.Listed+". "+check)
-	}
 	if r.Unsure {
+		used := "used "
+		if r.Access == config.LinkAllowRespond {
+			used = "pressed an answer on "
+		}
 		item.Access.NameWarnings = []string{"Each machine that calls itself " + r.Machine + " gets this."}
-		item.Access.Warning = "Say Yes only if you just " + used + r.Machine + "."
+		item.Access.Warning = "Say Yes only if you just " + used + "that machine."
 	}
 	if r.Window == "" {
 		return item
@@ -661,7 +662,7 @@ type machinePolicies struct {
 	file  map[string]config.HostConfig
 }
 
-func (d *Daemon) writeMachineAllow(machine, word string, on bool) (machinePolicies, error) {
+func (d *Daemon) writeMachineAllow(machine, word string, on, withKey bool) (machinePolicies, error) {
 	if d.configPath == "" {
 		return machinePolicies{}, errors.New("this daemon reads no config file")
 	}
@@ -669,7 +670,7 @@ func (d *Daemon) writeMachineAllow(machine, word string, on bool) (machinePolici
 	if write == nil {
 		write = config.SetLinkAllowInFile
 	}
-	file, _, err := write(d.configPath, machine, word, on)
+	file, _, err := write(d.configPath, machine, word, on, withKey)
 	if err != nil {
 		return machinePolicies{}, err
 	}
@@ -691,12 +692,15 @@ func (d *Daemon) writeMachineAllow(machine, word string, on bool) (machinePolici
 	if key == config.LinkPolicyDefaultName {
 		peer = ""
 	}
-	allow := sortx.DeleteFunc(slices.Clone(config.LinkPolicyFor(cur, peer).Allow), func(c string) bool { return c == word })
-	if on {
-		allow = append(allow, word)
+	policy, h := config.LinkPolicyFor(cur, peer), next[key]
+	list, have := &h.Allow, policy.Allow
+	if withKey {
+		list, have = &h.AllowWithKey, policy.AllowWithKey
 	}
-	h := next[key]
-	h.Allow = allow
+	*list = sortx.DeleteFunc(slices.Clone(have), func(c string) bool { return c == word })
+	if on {
+		*list = append(*list, word)
+	}
 	next[key] = h
 	return machinePolicies{table: next, file: file}, nil
 }
@@ -797,6 +801,7 @@ func (d *Daemon) accessEntries() []AccessEntry {
 		e := AccessEntry{
 			ID: id, State: r.State, Kind: r.Kind, Access: r.Access, Who: who, What: r.words(here, "here").wants,
 			Scope: r.Scope, Since: r.At, Window: r.Window, Reason: r.Reason,
+			WithKey: r.Kind == AccessMachine && r.State == AccessAllowed && !r.Unsure,
 		}
 		if w, ok := d.windowOf(r.Window); ok {
 			e.Name = shownAccessName(windowLabelOf(w))
@@ -811,7 +816,7 @@ func (d *Daemon) accessEntries() []AccessEntry {
 			continue
 		}
 		if r.Kind == AccessMachine {
-			known[key(r.Kind, r.Access, r.Machine)] = r.At
+			known[key(machineKind(!r.Unsure), r.Access, r.Machine)] = r.At
 			if r.State != AccessAllowed {
 				add(r.ID, *r, nil, r.Machine)
 			}
@@ -846,12 +851,20 @@ func (d *Daemon) accessEntries() []AccessEntry {
 			if name == config.LinkPolicyDefaultName {
 				who = "every other machine"
 			}
-			for _, access := range (*t)[name].Allow {
-				at, asked := known[key(AccessMachine, access, name)]
-				if !slices.Contains(config.LinkCapabilities, access) || (!asked && slices.Contains(config.DefaultLinkAllow, access)) {
+			h := (*t)[name]
+			if name == config.LinkPolicyDefaultName {
+				h.AllowWithKey = nil
+			}
+			for i, access := range slices.Concat(h.Allow, h.AllowWithKey) {
+				withKey := i >= len(h.Allow)
+				at, asked := known[key(machineKind(withKey), access, name)]
+				if !asked && !slices.Contains(h.AllowWithKey, access) {
+					at, asked = known[key(machineKind(true), access, name)]
+				}
+				if !slices.Contains(config.LinkCapabilities, access) || (!asked && !withKey && slices.Contains(config.DefaultLinkAllow, access)) {
 					continue
 				}
-				add(AccessMachine+":"+access+":"+name, accessRecord{State: AccessAllowed, Kind: AccessMachine, Access: access, Scope: AccessAlways, Machine: who, At: at}, nil, who)
+				add(machineAccessID(access, name, withKey), accessRecord{State: AccessAllowed, Kind: AccessMachine, Access: access, Scope: AccessAlways, Machine: who, At: at, Unsure: !withKey}, nil, who)
 			}
 		}
 	}
@@ -859,6 +872,17 @@ func (d *Daemon) accessEntries() []AccessEntry {
 		return cmp.Or(cmp.Compare(accessStateRank(a.State), accessStateRank(b.State)), cmp.Compare(b.Since, a.Since))
 	})
 	return out
+}
+
+func machineKind(withKey bool) string {
+	if withKey {
+		return AccessMachine + "+key"
+	}
+	return AccessMachine
+}
+
+func machineAccessID(access, machine string, withKey bool) string {
+	return machineKind(withKey) + ":" + access + ":" + machine
 }
 
 func accessStateRank(state string) int {
@@ -877,11 +901,11 @@ func (d *Daemon) removeAccess(id string) (AccessEntry, *verbError) {
 	var machine string
 	var policies machinePolicies
 	if e.State == AccessAllowed && e.Scope == AccessAlways && e.Kind == AccessMachine {
-		_, machine, _ = strings.Cut(strings.TrimPrefix(id, AccessMachine+":"), ":")
+		machine = strings.SplitN(id, ":", 3)[2]
 		d.configMu.Lock()
 		defer d.configMu.Unlock()
 		var err error
-		if policies, err = d.writeMachineAllow(machine, e.Access, false); err != nil {
+		if policies, err = d.writeMachineAllow(machine, e.Access, false, e.WithKey); err != nil {
 			return e, configNotChanged(err)
 		}
 		defer d.stopRevokedTransfers()
@@ -897,7 +921,7 @@ func (d *Daemon) removeAccess(id string) (AccessEntry, *verbError) {
 		case AccessMachine:
 			d.storeLinkPolicies(policies.table, policies.file)
 			s.dropLocked(func(r *accessRecord) bool {
-				return r.Kind == AccessMachine && r.Access == e.Access && strings.EqualFold(r.Machine, machine)
+				return r.Kind == AccessMachine && r.Access == e.Access && strings.EqualFold(r.Machine, machine) && r.Unsure == !e.WithKey
 			})
 		case AccessLead:
 			if verr := d.keepLeadKind(e.Window, e.Access, false); verr != nil {

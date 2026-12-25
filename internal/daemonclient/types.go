@@ -376,6 +376,8 @@ type AccessGiven struct {
 	ID      string `json:"id"`
 	Machine string `json:"machine"`
 	Access  string `json:"access"`
+	// WithKey says that the machine has it only when it proves its paired key.
+	WithKey bool `json:"with_key,omitempty"`
 }
 
 // RexRunRef names the Rex block of a rex_run item: the server by the name
@@ -413,6 +415,9 @@ type AccessAsk struct {
 	Wants string `json:"wants"`
 	// Machine is the machine that asks, for the kind machine.
 	Machine string `json:"machine,omitempty"`
+	// Listed is the name that this machine has in the list of the person,
+	// when the machine says so and the name is not Machine.
+	Listed string `json:"listed,omitempty"`
 	// Who is the program and the pane that ask, as tuios knows them. The
 	// item's Name is what the pane calls itself.
 	Who string `json:"who,omitempty"`

@@ -399,7 +399,7 @@ func attentionItemKey(it *AttentionItem) string {
 		return "ask\x00" + it.Session + "\x00" + it.RequestID
 	case AttentionFinished:
 		if it.Given != nil {
-			return machineAllowedKey(it.Given.Machine)
+			return machineAllowedKey(it.Given)
 		}
 	case AttentionErrored, AttentionNotice:
 		if it.Session == "" && it.Window == "" {

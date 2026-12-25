@@ -53,6 +53,11 @@ type HostConfig struct {
 	// inherits [hosts."*"] and then DefaultLinkAllow; an empty list allows
 	// nothing.
 	Allow []string `toml:"allow,omitzero"`
+	// AllowWithKey is more capabilities, which only a connection that proves
+	// the ssh key pinned to this name gets. Another machine that gives the
+	// same name does not get them. A Yes to a paired machine writes here. It
+	// has no meaning in [hosts."*"], because a key belongs to one name.
+	AllowWithKey []string `toml:"allow_with_key,omitzero"`
 	// HoldMail, when true, holds mail from the machine in the Inbox until the
 	// person passes it on. Nil inherits.
 	HoldMail *bool `toml:"hold_mail,omitempty"`
@@ -92,6 +97,6 @@ type HostConfig struct {
 // HasLinkPolicy reports whether the entry says anything about what the
 // machine of its name may do here.
 func (h HostConfig) HasLinkPolicy() bool {
-	return h.Allow != nil || h.HoldMail != nil || h.HostedGrace != "" || h.FilesRoots != nil ||
+	return h.Allow != nil || h.AllowWithKey != nil || h.HoldMail != nil || h.HostedGrace != "" || h.FilesRoots != nil ||
 		h.FilesReadRoots != nil || h.FilesMinFree != "" || h.FilesMaxEntries != nil
 }

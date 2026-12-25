@@ -1187,14 +1187,16 @@ What changes for an existing caller:
   means. Such an item is answered as a live upgrade is, only with
   `upgrade_dialog` from a client attached on this machine.
 - In `access`, `who` is the program and the pane as tuios knows them. The item's
-  `name` is what the pane calls itself. `name_warnings` holds plain warnings
+  `name` is what the pane calls itself. For a machine, `listed` is its name in
+  `config.toml`, when that is another name. `name_warnings` holds plain warnings
   about it. `agents` lists the agents whose prompts the answer covers.
 - `answer-ask` gains `prompts`, each as `WINDOW:PROMPT` from `agents`. An
   answer whose `prompts` are not the agents that wait gives `applied` false with
   reason `changed`.
 - A `forbidden` refusal for a missing grant names `request-access` in its hint.
 - A `finished` item gains `given`: the `id`, `machine` and `access` that the
-  person gave to another machine. Such an item has no pane. Pass `id` to
+  person gave to another machine, and `with_key` when the access counts only
+  with the paired key of that machine. Such an item has no pane. Pass `id` to
   [remove-access](#remove-access) to take the access back. No other machine can
   dismiss or snooze the item.
 
@@ -2812,9 +2814,10 @@ Result:
 {"result": {"type": "access_question", "request_id": "8cb1056fa8d7955f",
  "question": "Let laptop answer agents here?", "here": "alpha",
  "item": {"summary": "Let laptop answer agents on alpha?", "options": ["No", "Yes"],
-  "access": {"kind": "machine", "access": "respond", "machine": "laptop", "wants": "answer agents on alpha",
-   "meaning": ["You, and the agents on laptop, can then do this on alpha:", "..."],
-   "warning": "What runs on alpha runs with your rights."}}}}
+  "access": {"kind": "machine", "access": "respond", "machine": "laptop", "listed": "macbook",
+   "wants": "answer agents on alpha", "meaning": ["You, and the agents on laptop, can then do this on alpha:", "..."],
+   "name_warnings": ["Each machine that calls itself laptop gets this."],
+   "warning": "Say Yes only if you just pressed an answer on that machine."}}}}
 ```
 
 ### list-access
@@ -2833,6 +2836,9 @@ Result:
 ```
 
 `kind` is `pane`, `lead` or `machine`. `scope` is `once`, `agent` or `always`.
+`with_key` is true for a machine that has the access only with its paired key.
+Yes to a machine with a checked key gives that kind. See
+[`allow_with_key`](CONFIGURATION.md#the-hosts-table).
 
 ### remove-access
 

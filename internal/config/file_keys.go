@@ -126,6 +126,8 @@ var fileKeys = []FileKey{
 		Description: "The X display that forward_x11 uses, such as :0. Empty uses the display of the tuios daemon."},
 	{Path: "hosts.NAME.allow", Type: FileKeyList, Section: "hosts", Default: tomlList(DefaultLinkAllow), Accepted: LinkCapabilities,
 		Description: "What the machine may do here over the link. An empty list allows nothing. Unset takes the value of [hosts.\"*\"], then the default."},
+	{Path: "hosts.NAME.allow_with_key", Type: FileKeyList, Section: "hosts", Default: "not set", Accepted: LinkCapabilities,
+		Description: "What the machine may also do here when it proves its paired key. Another machine that uses the same name does not get this. Yes to a paired machine writes it."},
 	{Path: "hosts.NAME.hold_mail", Type: OptionBool, Section: "hosts", Default: "false",
 		Description: "Hold mail from the machine in the Inbox until you pass it on. Unset takes the value of [hosts.\"*\"]."},
 	{Path: "hosts.NAME.hosted_grace", Type: OptionString, Section: "hosts", Default: goDuration(DefaultHostedGrace),

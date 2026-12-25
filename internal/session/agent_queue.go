@@ -39,6 +39,7 @@ type queueOrigin struct {
 	hosted  bool
 	outside bool
 	peer    string
+	keyed   bool
 	conn    string
 }
 
@@ -747,18 +748,15 @@ func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target WindowS
 	case queueByHuman, queueByShell:
 		return ""
 	case "link":
-		var hosts linkPolicyTable
-		if t := d.linkPolicies.Load(); t != nil {
-			hosts = *t
-		}
-		if !config.LinkPolicyFor(hosts, o.peer).Allows(config.LinkAllowWrite) {
+		policy := d.linkPolicyOf(o.peer, o.keyed)
+		if !policy.Allows(config.LinkAllowWrite) {
 			from := "a machine that gave no name"
 			if o.peer != "" {
 				from = o.peer
 			}
 			return "the link from " + from + " may no longer write here"
 		}
-		if hasFileParts(e.parts) && !d.linkAllowsFiles(o.peer) {
+		if hasFileParts(e.parts) && !policy.Allows(config.LinkAllowFiles) {
 			return "the link from " + firstNonEmpty(o.peer, "a machine that gave no name") + " may no longer put files here"
 		}
 		return ""

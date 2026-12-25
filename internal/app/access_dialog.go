@@ -373,7 +373,11 @@ func (m *OS) renderAccess() (string, overlay.Geometry, []overlayRowHit) {
 		}
 	}
 	if it.Access.Machine != "" {
-		row("Machine", accessWho(it))
+		machine := accessWho(it)
+		if listed := printableTitle(it.Access.Listed); listed != "" {
+			machine += " (" + listed + " in your list)"
+		}
+		row("Machine", machine)
 	} else {
 		label := "Agent"
 		if it.Access.Kind == session.AccessRestore {

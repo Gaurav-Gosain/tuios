@@ -140,6 +140,9 @@ func printAccessList(out io.Writer, raw json.RawMessage) error {
 		if e.State == session.AccessAllowed && e.Scope == session.AccessAgent {
 			scope = ", until the agent ends"
 		}
+		if e.WithKey {
+			scope = ", only with its paired key"
+		}
 		name := ""
 		if e.Name != "" {
 			name = fmt.Sprintf("  name %q", plainLine(e.Name))

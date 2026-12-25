@@ -22,10 +22,10 @@ func newHeldConfig(t *testing.T) *heldConfig {
 	h := &heldConfig{path: filepath.Join(t.TempDir(), "config.toml"), started: make(chan string, 8), goOn: make(chan struct{}, 8)}
 	h.accessFixture = newAccessFixture(t, func(d *Daemon) {
 		d.configPath = h.path
-		d.setLinkAllow = func(path, name, word string, on bool) (map[string]config.HostConfig, config.WriteNote, error) {
+		d.setLinkAllow = func(path, name, word string, on, withKey bool) (map[string]config.HostConfig, config.WriteNote, error) {
 			h.started <- name
 			<-h.goOn
-			return config.SetLinkAllowInFile(path, name, word, on)
+			return config.SetLinkAllowInFile(path, name, word, on, withKey)
 		}
 	})
 	t.Cleanup(func() { close(h.goOn) })
@@ -81,7 +81,7 @@ func (h *heldConfig) may(machine string) (live, saved bool) {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	return h.d.machineAllows(machine, config.LinkAllowRespond), config.LinkPolicyFor(hosts, machine).Allows(config.LinkAllowRespond)
+	return h.d.machineAllows(machine, config.LinkAllowRespond, false), config.LinkPolicyFor(hosts, machine).Allows(config.LinkAllowRespond)
 }
 
 func (h *heldConfig) want(machine string, allowed bool) {

@@ -250,7 +250,7 @@ func describeConfigChanges(before, after configSnapshot) []string {
 		}
 		was, now := config.LinkPolicyFor(before.links, peer), config.LinkPolicyFor(after.links, peer)
 		sameRoots := slices.Equal(linkRootPaths(was), linkRootPaths(now))
-		if slices.Equal(was.Allow, now.Allow) && was.HoldMail == now.HoldMail && was.HostedGrace == now.HostedGrace && sameRoots {
+		if slices.Equal(was.Allow, now.Allow) && was.HoldMail == now.HoldMail && was.HostedGrace == now.HostedGrace && sameRoots && slices.Equal(was.AllowWithKey, now.AllowWithKey) {
 			continue
 		}
 		who := "Machine " + k
@@ -259,6 +259,9 @@ func describeConfigChanges(before, after configSnapshot) []string {
 		}
 		if !slices.Equal(was.Allow, now.Allow) || was.HoldMail != now.HoldMail || was.HostedGrace != now.HostedGrace {
 			out = append(out, fmt.Sprintf("%s may now do %s here. Before: %s.", who, grantWords(now.Allow), grantWords(was.Allow)))
+		}
+		if !slices.Equal(was.AllowWithKey, now.AllowWithKey) {
+			out = append(out, fmt.Sprintf("%s may now do %s here only with its paired key. Before: %s.", who, grantWords(now.AllowWithKey), grantWords(was.AllowWithKey)))
 		}
 		if !sameRoots {
 			out = append(out, fmt.Sprintf("%s may now write files in %s here. Before: %s.", who, grantWords(linkRootPaths(now)), grantWords(linkRootPaths(was))))

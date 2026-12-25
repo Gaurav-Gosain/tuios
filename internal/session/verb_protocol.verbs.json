@@ -6030,7 +6030,7 @@
     "returns": [
       {
         "name": "entries",
-        "description": "One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who (the program and the pane, or the machine), name (what the pane calls itself), what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window and reason."
+        "description": "One object per access: id, state (open, allowed or refused), kind (lead, pane or machine), access, who (the program and the pane, or the machine), name (what the pane calls itself), what (in words), scope (once, agent or always), since (unix nanoseconds, 0 when not known), session, window, reason, and with_key when a machine has the access only with its paired key."
       }
     ],
     "examples": [
@@ -6038,7 +6038,7 @@
     ]
   },
   "remove-access": {
-    "description": "Remove one entry of list-access. An allowed access ends now, and a refused one can be asked for again. For a machine, the word goes from its allow list in config.toml. Only the person may call it, and never over a link.",
+    "description": "Remove one entry of list-access. An allowed access ends now, and a refused one can be asked for again. For a machine, the word goes from its allow or allow_with_key list in config.toml. Only the person may call it, and never over a link.",
     "params": [
       {
         "name": "id",

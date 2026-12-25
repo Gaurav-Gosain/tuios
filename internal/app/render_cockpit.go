@@ -949,7 +949,7 @@ func (m *OS) ckRowMark(l ckLook, r ckRow, e sidebarAgentEntry) (string, color.Co
 	if m.ckArtFormRow(r, e) != "" {
 		return l.g(ckGlyphNeeds), l.pal.Attention
 	}
-	if r.hasItem && r.group == ckThere {
+	if r.hasItem && (r.group == ckThere || r.group == ckAccess) {
 		g, _ := l.ckItemMark(r.item)
 		return g, l.pal.FgDim
 	}
@@ -1492,7 +1492,7 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 		if r.item.Kind == session.AttentionResume && len(r.item.RiskyFlags) > 0 {
 			ink = pal.Warn
 		}
-		if r.item.Kind == session.AttentionRexRun || r.item.Kind == session.AttentionNotice || r.group == ckThere {
+		if r.item.Kind == session.AttentionRexRun || r.item.Kind == session.AttentionNotice || r.group == ckThere || r.group == ckAccess {
 			ink = pal.FgDim
 		}
 		if w := m.resumeRowWords(r.item); r.item.Kind == session.AttentionResume && w != "" {
@@ -2097,6 +2097,8 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		hints = append(hints, m.keyHints(config.ActionInboxFold, "open group")...)
 	} else if ok && r.kind == ckRowCard {
 		hints = m.ckCardHints(st.ck.cards[r.card])
+	} else if ok && r.item.Given != nil {
+		hints = m.ckGivenHints(r.item)
 	} else if ok {
 		there := r.hasItem && m.inboxThere(&r.item)
 		if it, held := m.cockpitHeldItem(); held && !there && m.inboxOnScreen(&it) {
@@ -2116,9 +2118,6 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 			if it.DenyMessage {
 				hints = append(hints, m.keyHints(config.ActionInboxDenyReason, words[3])...)
 			}
-		}
-		if r.hasItem && r.item.Given != nil {
-			hints = append(hints, overlay.Hint{Key: "1", Label: "undo"})
 		}
 		if r.hasItem && m.inboxRight(&r.item) != rightRefused {
 			hints = append(hints, m.keyHints(config.ActionInboxDismiss, "dismiss")...)

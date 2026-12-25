@@ -112,6 +112,8 @@ const DefaultHostedGrace = 10 * time.Minute
 // process nobody can reach running for a week.
 const MaxHostedGrace = 24 * time.Hour
 
+const allowWithKey = "allow_with_key"
+
 // LinkPolicyDefaultName is the [hosts] key whose policy applies to every
 // machine without a table of its own.
 const LinkPolicyDefaultName = "*"
@@ -122,6 +124,9 @@ type LinkPolicy struct {
 	Peer string
 	// Allow is the capabilities it has, a subset of LinkCapabilities.
 	Allow []string
+	// AllowWithKey is what it also has on a connection that proved the key
+	// pinned to its name. Allows does not count it: see WithKey.
+	AllowWithKey []string
 	// HoldMail holds its mail in the Inbox until the person passes it on.
 	HoldMail bool
 	// HostedGrace is how long a pane run for it outlives a dropped link.
@@ -158,6 +163,15 @@ func (p LinkPolicy) Allows(caps ...string) bool {
 		}
 	}
 	return true
+}
+
+// WithKey is the policy of a connection that proved the key pinned to the
+// name: it allows AllowWithKey too.
+func (p LinkPolicy) WithKey() LinkPolicy {
+	if len(p.AllowWithKey) > 0 {
+		p.Allow = cleanLinkAllow(slices.Concat(p.Allow, p.AllowWithKey))
+	}
+	return p
 }
 
 // DefaultLinkPolicy is the policy with nothing configured.
@@ -223,6 +237,9 @@ func LinkPolicyFor(hosts map[string]HostConfig, peer string) LinkPolicy {
 		if h.Allow != nil {
 			p.Allow = cleanLinkAllow(h.Allow)
 			p.AllowSource = "[hosts." + key + "]"
+		}
+		if key != `"*"` {
+			p.AllowWithKey = cleanLinkAllow(h.AllowWithKey)
 		}
 		if h.HoldMail != nil {
 			p.HoldMail = *h.HoldMail
@@ -366,14 +383,25 @@ func ParseHostedGrace(s string) (time.Duration, error) {
 
 func validateLinkPolicies(cfg *UserConfig, result *ValidationResult) {
 	for name, h := range cfg.Hosts {
-		for _, c := range h.Allow {
+		for i, c := range slices.Concat(h.Allow, h.AllowWithKey) {
 			if !slices.Contains(LinkCapabilities, strings.TrimSpace(c)) {
+				key := "allow"
+				if i >= len(h.Allow) {
+					key = allowWithKey
+				}
 				result.Warnings = append(result.Warnings, ValidationError{
 					Field:   "hosts." + name,
-					Key:     "allow",
+					Key:     key,
 					Message: fmt.Sprintf("'%s' is not a capability (allowed: %s); it is ignored", c, strings.Join(LinkCapabilities, ", ")),
 				})
 			}
+		}
+		if name == LinkPolicyDefaultName && h.AllowWithKey != nil {
+			result.Warnings = append(result.Warnings, ValidationError{
+				Field:   "hosts." + name,
+				Key:     allowWithKey,
+				Message: "a key belongs to one machine. tuios ignores this. Put it in the table of that machine",
+			})
 		}
 		for _, r := range h.FilesRoots {
 			if !validFilesRoot(strings.TrimSpace(r)) {

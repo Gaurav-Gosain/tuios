@@ -107,7 +107,7 @@ func withPairing(cur linkPolicyTable, file map[string]config.HostConfig, device,
 		both, _ := narrowedLinkPolicies(linkPolicyTable{config.LinkPolicyDefaultName: all, device: h}, linkPolicyTable{config.LinkPolicyDefaultName: all, device: was})
 		h = both[device]
 	}
-	h.Allow, h.Pair = append([]string{}, allow...), pair
+	h.Allow, h.AllowWithKey, h.Pair = append([]string{}, allow...), nil, pair
 	out[device] = h
 	return out
 }

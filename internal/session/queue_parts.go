@@ -6,7 +6,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -160,14 +159,6 @@ func linkFilesRefusal(peer string) *verbError {
 	return hintedVerbError(ErrVerbForbidden, "queue-prompt with pasted blocks from "+from+" is refused: a block can be written to a file here, and the link does not allow files", &VerbHint{
 		Detail: "Nothing was queued. Add files to allow in [hosts." + firstNonEmpty(peer, "<peer>") + "] on this machine, or send the message as text.",
 	})
-}
-
-func (d *Daemon) linkAllowsFiles(peer string) bool {
-	var hosts linkPolicyTable
-	if t := d.linkPolicies.Load(); t != nil {
-		hosts = *t
-	}
-	return config.LinkPolicyFor(hosts, peer).Allows(config.LinkAllowFiles)
 }
 
 func (d *Daemon) composeQueued(sess *Session, target WindowState, e *queueEntry) ([]string, error) {

@@ -40,7 +40,8 @@ func (e FileEdit) Write() error {
 // PairingEdit is what a pairing changes in the config files. PlanPairing makes
 // it and writes nothing.
 type PairingEdit struct {
-	// Grant sets allow and pair of the device, in one write of one file. From
+	// Grant sets allow and pair of the device, in one write of one file, and
+	// takes out allow_with_key, which belongs to the earlier key. From
 	// then on no key with an earlier pair id of the device works. No limit
 	// moves or goes: the other keys of its table stay where they are.
 	Grant FileEdit
@@ -99,6 +100,7 @@ func PlanPairing(path, device string, old, limited, allow []string, pair string)
 		}
 		these := maps.Clone(table)
 		delete(these, "allow")
+		delete(these, allowWithKey)
 		delete(these, "pair")
 		if first != "" && !reflect.DeepEqual(these, limits) {
 			return PairingEdit{}, errfmt.Errorf("[hosts.%s] and [hosts.%s] in the config have different limits. Make them the same, or remove one of them", first, key)
@@ -142,6 +144,9 @@ func (p *pairingPlan) grant(limits map[string]any, device string, allow []string
 	have := map[string]any{"allow": words, "pair": pair}
 	now, _ := lookupPath(p.lc.Merged(), []string{"hosts", device})
 	table, _ := now.(map[string]any)
+	if table[allowWithKey] != nil {
+		changes = append(changes, configChange{path: at(allowWithKey), deleted: true})
+	}
 	for _, key := range slices.Sorted(maps.Keys(limits)) {
 		have[key] = limits[key]
 		if !reflect.DeepEqual(table[key], limits[key]) {

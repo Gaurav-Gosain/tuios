@@ -271,8 +271,27 @@ func TestUndoTakesBackWhatTheLineNames(t *testing.T) {
 	m.SetInboxVerbCaller(f.call, func() string { return "nonce-1" })
 	m.applyInboxSnapshot(InboxSnapshotMsg{Items: []session.AttentionItem{line}})
 	m.OpenInbox("")
-	if text := inboxText(m); !strings.Contains(text, "Undo") {
+	text := inboxText(m)
+	if !strings.Contains(text, "Undo") {
 		t.Errorf("the line has no Undo:\n%s", text)
+	}
+	if !strings.Contains(text, "Access you gave") || strings.Contains(text, "Ready for review") {
+		t.Errorf("the line is not in a group of its own:\n%s", text)
+	}
+	for _, region := range []ckRegion{ckRegionList, ckRegionFocus} {
+		m.Inbox.ck.region = region
+		var words []string
+		for _, h := range m.cockpitHints(time.Now()) {
+			words = append(words, h.Label)
+		}
+		if !slices.Contains(words, "undo") || !slices.Contains(words, "dismiss") || slices.Contains(words, "open pane") || slices.Contains(words, "reply") {
+			t.Errorf("the keys of the line in %s are %q", ckRegionNames[region], words)
+		}
+	}
+	m.InboxActivate()
+	m.InboxReply()
+	if !m.ShowInbox || m.InboxReplyOpen() {
+		t.Error("enter or r on the line closes the view or opens a reply")
 	}
 	m.ProcessingRemoteKeys = true
 	settleThere(t, m, m.InboxNumber(1))

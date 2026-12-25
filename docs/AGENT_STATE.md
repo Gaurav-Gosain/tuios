@@ -6569,13 +6569,17 @@ The question of `alpha`:
   <kbd>Esc</kbd> closes the question and changes nothing.
 - Yes lets you, and the agents on `laptop`, answer questions, approve commands
   and read what the agents on `alpha` wrote. This stays until you take it back.
-- The access belongs to the name `laptop`. When the ssh key was not checked, each
-  machine that calls itself `laptop` gets the access. The question says so, and
-  tells you to say Yes only if you just pressed an answer.
+- When `laptop` proves its paired key, the access counts only with that key.
+  Another machine that uses the name `laptop` gets nothing from your Yes. It has
+  to ask for itself.
+- When the ssh key was not checked, each machine that calls itself `laptop` gets
+  the access. The question says so, and tells you to say Yes only if you just
+  pressed an answer on that machine.
 - Each connection with no checked key has a request of its own. It never shows
   the request of a machine whose key was checked.
-- When `alpha` has the machine under another name in `config.toml`, the question
-  gives that name too. Check it before you say Yes.
+- When `alpha` has the machine under another name in `config.toml`, such as
+  `macbook`, the question says "laptop (macbook in your list)". The machine gives
+  this name itself.
 - It works one time, for two minutes. It shows only the request that your press
   made.
 - tuios does not open it in a pane, on `laptop` or on `alpha`.
@@ -6589,7 +6593,8 @@ press the answer again, then <kbd>Esc</kbd>. If the agent
 asks something else before that, tuios does not send your answer.
 
 The Inbox on `alpha` then has a line such as "laptop may answer agents here since
-25 Dec 15:04." Press <kbd>1</kbd> on it for **Undo**, which takes the access
+25 Dec 15:04." It stands in a group of its own, "Access you gave". For a paired machine it also says "Only with its paired key."
+Press <kbd>1</kbd> on it for **Undo**, which takes the access
 back. The line stays after a restart and an upgrade. It goes when the access
 goes, also when you remove the access in `config.toml`.
 
@@ -6598,7 +6603,7 @@ agents view puts it in a group of its own, apart from the questions that you can
 answer.
 
 **The access list.** The settings page lists all of it under **Daemon**,
-**Access**: who, what, and since when. <kbd>Enter</kbd> removes an entry, after
+**Access**: who, what, since when, and if a machine needs its paired key. <kbd>Enter</kbd> removes an entry, after
 one confirmation. The list also holds what you gave with `tuios set-pane-grants`,
 `tuios set-lead-answers` and `config.toml`. `tuios access` prints the same list.
 

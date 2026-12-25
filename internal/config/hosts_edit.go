@@ -343,6 +343,7 @@ func renderHostBlock(name string, h HostConfig) string {
 		b.WriteString(strings.Join(parts, ", "))
 		b.WriteString("]\n")
 	}
+	writeTOMLList(&b, "allow_with_key", h.AllowWithKey)
 	if h.HoldMail != nil {
 		b.WriteString("hold_mail = ")
 		b.WriteString(strconv.FormatBool(*h.HoldMail))

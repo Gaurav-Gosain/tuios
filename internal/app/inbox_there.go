@@ -411,6 +411,14 @@ func (m *OS) requestYes(it *session.AttentionItem, after bool) tea.Cmd {
 	}
 }
 
+func (m *OS) onlyUndo(it session.AttentionItem) bool {
+	if it.Given == nil {
+		return false
+	}
+	m.ShowNotification("This line has no pane. Press 1 to take the access back.", "info", m.Settings.NotificationDuration)
+	return true
+}
+
 func (m *OS) inboxUndoGiven(given *session.AccessGiven) tea.Cmd {
 	if m.refuseRemoteAnswer("Undo") || !m.inboxCanAct("Undo") {
 		return nil

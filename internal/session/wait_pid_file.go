@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/pidwait"
 )
@@ -59,7 +60,7 @@ func (d *Daemon) fileWaitRefusal(cs *connState, path string) *verbError {
 		return nil
 	}
 	if cs.viaLink {
-		if !d.linkAllowsFiles(cs.linkPeer) {
+		if !d.linkPolicy(cs).Allows(config.LinkAllowFiles) {
 			return hintedVerbError(ErrVerbForbidden, "wait-for file reads a file, and the link's policy on this machine does not allow files", &VerbHint{
 				Detail:  "Nothing was read. Add \"files\" to allow in the [hosts] table for this machine.",
 				Missing: []string{"files"},

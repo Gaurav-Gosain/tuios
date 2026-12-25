@@ -503,6 +503,35 @@ func TestEarlierLeavesWhatTuiosPairDidNotWrite(t *testing.T) {
 	}
 }
 
+// TestANewPairingDropsWhatTheOldKeyHad: allow_with_key belongs to the key that
+// the person said Yes to. A new pairing under the same name or another one
+// takes it out, and the limits stay.
+//
+// Negative control: with allow_with_key left in the limits, the new key gets
+// respond, which the person did not allow for it.
+func TestANewPairingDropsWhatTheOldKeyHad(t *testing.T) {
+	for _, device := range []string{"phone", "tablet"} {
+		r := newRig(t, map[string]string{"config.toml": "[hosts.phone]\n" + pairLines + "allow_with_key = [\"respond\"]\nhold_mail = true\n" + laptopTable})
+		req, err := r.request(device, "list")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := makePlan(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range p.steps {
+			if err := s.write(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h, now := r.hosts()[device], r.open()[device+" "+req.Pair]
+		if h.AllowWithKey != nil || now.WithKey().Allows(config.LinkAllowRespond) || !now.Allows(config.LinkAllowList) || !now.HoldMail {
+			t.Errorf("after the new pairing %s has %+v", device, h)
+		}
+	}
+}
+
 // TestAnOldAllowListBelongsToItsKey: a table that no key opens has a long
 // allow list. With nobody to see the list, another key gets the default, and
 // the same key gets no word that its table left out. A person who sees the

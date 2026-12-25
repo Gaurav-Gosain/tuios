@@ -259,6 +259,16 @@ func narrowedLinkPolicies(cur linkPolicyTable, next map[string]config.HostConfig
 				waiting[key] = true
 			}
 		}
+		keyed, withKey := was.WithKey(), []string{}
+		for _, c := range now.WithKey().Allow {
+			switch {
+			case slices.Contains(allow, c):
+			case keyed.Allows(c):
+				withKey = append(withKey, c)
+			default:
+				waiting[key] = true
+			}
+		}
 		hold := was.HoldMail || now.HoldMail
 		if was.HoldMail && !now.HoldMail {
 			waiting[key] = true
@@ -292,6 +302,7 @@ func narrowedLinkPolicies(cur linkPolicyTable, next map[string]config.HostConfig
 		}
 		h := next[key]
 		h.Allow, h.HoldMail, h.HostedGrace, h.FilesRoots = allow, &hold, grace.String(), roots
+		h.AllowWithKey = withKey
 		h.FilesReadRoots, h.FilesMinFree, h.FilesMaxEntries = readRoots, strconv.FormatInt(minFree, 10), &maxEntries
 		merged[key] = h
 	}

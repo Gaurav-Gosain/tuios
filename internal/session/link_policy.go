@@ -178,20 +178,29 @@ func (d *Daemon) pinnedRefusal(cs *connState) (string, pinRefusal) {
 
 //go:noinline
 func (d *Daemon) linkPolicy(cs *connState) config.LinkPolicy {
-	var hosts linkPolicyTable
-	if t := d.linkPolicies.Load(); t != nil {
-		hosts = *t
-	}
-	peer := ""
+	hosts := d.linkPoliciesInForce()
+	peer, keyed := "", false
 	if cs != nil {
 		cs.mu.Lock()
-		peer = cs.linkPeer
+		peer, keyed = cs.linkPeer, cs.linkPinned || cs.linkKeyed
 		cs.mu.Unlock()
 	}
 	if p, refused := d.pinnedRefusal(cs); refused != pinOK {
 		return config.LinkPolicy{Peer: p, Allow: []string{}, FilesRoots: []string{}}
 	}
-	return config.LinkPolicyFor(hosts, peer)
+	return keyedPolicy(hosts, peer, keyed)
+}
+
+func (d *Daemon) linkPolicyOf(peer string, keyed bool) config.LinkPolicy {
+	return keyedPolicy(d.linkPoliciesInForce(), peer, keyed)
+}
+
+func keyedPolicy(hosts linkPolicyTable, peer string, keyed bool) config.LinkPolicy {
+	p := config.LinkPolicyFor(hosts, peer)
+	if keyed {
+		p = p.WithKey()
+	}
+	return p
 }
 
 type linkPolicyPointer = atomic.Pointer[linkPolicyTable]
@@ -333,6 +342,9 @@ func linkForbidden(d *Daemon, cs *connState, what string, missing []string, reas
 			quoted = append(quoted, `"`+m+`"`)
 		}
 		detail = "Nothing was done. To allow it, add " + strings.Join(quoted, ", ") + " to allow in " + table + " in the config on " + here + "."
+		if slices.ContainsFunc(missing, func(m string) bool { return slices.Contains(policy.AllowWithKey, m) }) {
+			detail += " " + peer + " has this only with its paired key, and this connection did not use that key."
+		}
 	}
 	hint := &VerbHint{Detail: detail}
 	if len(missing) > 0 {

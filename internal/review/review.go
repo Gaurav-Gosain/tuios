@@ -212,6 +212,9 @@ type Note struct {
 	Text       string `json:"text"`
 	// By is who wrote it: human, a pane's window id, shell, or link:HOST.
 	By string `json:"by"`
+	// WithKey says that a machine wrote it over a link that proved its paired
+	// key, so what the machine may do only with that key counts for the note.
+	WithKey bool `json:"with_key,omitempty"`
 	// At is when it was written or last edited, Unix nanoseconds.
 	At int64 `json:"at"`
 	// SentAt is when send-review last handed it to the agent, zero for never.

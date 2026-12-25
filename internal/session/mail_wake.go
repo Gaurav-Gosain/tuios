@@ -406,9 +406,9 @@ func (d *Daemon) mailOriginOf(cs *connState, verifiedHuman bool) (queueOrigin, b
 	switch {
 	case cs != nil && cs.viaLink:
 		cs.mu.Lock()
-		peer := cs.linkPeer
+		peer, keyed := cs.linkPeer, cs.linkPinned
 		cs.mu.Unlock()
-		return queueOrigin{kind: "link", peer: peer, conn: cs.clientID}, true
+		return queueOrigin{kind: "link", peer: peer, keyed: keyed, conn: cs.clientID}, true
 	case verifiedHuman:
 		return queueOrigin{kind: queueByHuman}, true
 	}

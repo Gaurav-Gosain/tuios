@@ -1374,6 +1374,9 @@ func (m *OS) InboxActivate() tea.Cmd {
 		m.inboxOpenAccess(it)
 		return nil
 	}
+	if m.onlyUndo(it) {
+		return nil
+	}
 	if it.Window == "" && m.refuseThere(&it) {
 		return nil
 	}
@@ -1880,6 +1883,9 @@ func (m *OS) InboxReply() tea.Cmd {
 	}
 	if len(m.selectedBatch()) > 0 {
 		m.ShowNotification("These agents ended. "+m.inboxKeyOr(config.ActionInboxResume, "y")+" resumes them.", "info", m.Settings.NotificationDuration)
+		return nil
+	}
+	if m.onlyUndo(it) {
 		return nil
 	}
 	if it.Kind != session.AttentionMail {

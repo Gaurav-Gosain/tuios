@@ -89,7 +89,7 @@ func (s *accessStore) machineAskLocked(want *accessRecord) *accessRecord {
 		if r.State == AccessRefused {
 			return r
 		}
-		if r.State == AccessAllowed || r.Unsure == want.Unsure && (!r.Unsure || r.link == "" || r.link == want.link) {
+		if r.Unsure == want.Unsure && r.Pair == want.Pair && (r.State == AccessAllowed || !r.Unsure || r.link == "" || r.link == want.link) {
 			found = r
 		}
 	}
@@ -116,19 +116,22 @@ func givenLineForbidden(does string) *verbError {
 	})
 }
 
-func machineAllowedKey(machine string) string { return "given\x00" + strings.ToLower(machine) }
+func machineAllowedKey(g *AccessGiven) string { return "given\x00" + strings.ToLower(g.ID) }
 
-func (d *Daemon) noteMachineAnswers(machine, access string) {
+func (d *Daemon) noteMachineAnswers(machine, access string, withKey bool) {
 	if access != config.LinkAllowRespond {
 		return
+	}
+	summary := machine + " may answer agents here since " + time.Now().Format("2 Jan 15:04") + "."
+	if withKey {
+		summary += " Only with its paired key."
 	}
 	a := d.attention
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.upsertLocked(AttentionItem{
-		Kind: AttentionFinished, Name: machine,
-		Summary: machine + " may answer agents here since " + time.Now().Format("2 Jan 15:04") + ".",
-		Given:   &AccessGiven{ID: AccessMachine + ":" + access + ":" + machine, Machine: machine, Access: access},
+		Kind: AttentionFinished, Name: machine, Summary: summary,
+		Given: &AccessGiven{ID: machineAccessID(access, machine, withKey), Machine: machine, Access: access, WithKey: withKey},
 	})
 }
 
@@ -141,8 +144,8 @@ func (d *Daemon) dropGivenLines() {
 	defer a.mu.Unlock()
 	for _, items := range []map[string]*AttentionItem{a.items, a.snoozed} {
 		for _, it := range items {
-			if it.Given != nil && !d.machineAllows(it.Given.Machine, it.Given.Access) {
-				a.closeKeyLocked(machineAllowedKey(it.Given.Machine), AttentionClosedResolved)
+			if it.Given != nil && !d.machineAllows(it.Given.Machine, it.Given.Access, it.Given.WithKey) {
+				a.closeKeyLocked(machineAllowedKey(it.Given), AttentionClosedResolved)
 			}
 		}
 	}
