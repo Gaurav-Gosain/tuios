@@ -38,6 +38,12 @@ func (vr *ValidationResult) HasErrors() bool {
 
 // ValidateConfig validates the user configuration
 func ValidateConfig(cfg *UserConfig) *ValidationResult {
+	return ValidateConfigWithRegistry(cfg, nil)
+}
+
+// ValidateConfigWithRegistry validates cfg reusing an already-built keybind
+// registry when provided so startup does not rebuild the mappings twice.
+func ValidateConfigWithRegistry(cfg *UserConfig, registry *KeybindRegistry) *ValidationResult {
 	result := &ValidationResult{
 		Errors:   []ValidationError{},
 		Warnings: []ValidationError{},
@@ -138,7 +144,9 @@ func ValidateConfig(cfg *UserConfig) *ValidationResult {
 	validateNotificationsConfig(cfg, result)
 	validateNotify(cfg, result)
 
-	registry := NewKeybindRegistry(cfg)
+	if registry == nil {
+		registry = NewKeybindRegistry(cfg)
+	}
 	bindings := registry.Bindings()
 	for _, c := range registry.collisionsFrom(bindings) {
 		key := c.Press

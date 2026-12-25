@@ -486,31 +486,34 @@ func (kn *KeyNormalizer) NormalizeKey(key string) []string {
 
 	keyLower := strings.ToLower(key)
 
-	result := []string{normalized}
+	unique := make([]string, 0, 4)
+	add := func(k string) {
+		if !slices.Contains(unique, k) {
+			unique = append(unique, k)
+		}
+	}
+	add(normalized)
 
 	canonical := CanonicalKey(key)
-	result = append(result, canonical)
+	add(canonical)
 
-	result = append(result, letterShiftAliases(key, keyLower)...)
-	result = append(result, letterShiftAliases(canonical, strings.ToLower(canonical))...)
-
-	if kn.isMacOS {
-		if strings.HasPrefix(keyLower, "opt+") || strings.HasPrefix(keyLower, "option+") {
-			result = append(result, optionToAltReplacer.Replace(keyLower))
-		}
-
-		if strings.HasPrefix(keyLower, "alt+") {
-			result = append(result, altToOptReplacer.Replace(keyLower))
-			result = append(result, altToOptionReplacer.Replace(keyLower))
+	for _, k := range letterShiftAliases(key, keyLower) {
+		add(k)
+	}
+	if canonical != key {
+		for _, k := range letterShiftAliases(canonical, strings.ToLower(canonical)) {
+			add(k)
 		}
 	}
 
-	seen := make(map[string]bool)
-	unique := []string{}
-	for _, k := range result {
-		if !seen[k] {
-			seen[k] = true
-			unique = append(unique, k)
+	if kn.isMacOS {
+		if strings.HasPrefix(keyLower, "opt+") || strings.HasPrefix(keyLower, "option+") {
+			add(optionToAltReplacer.Replace(keyLower))
+		}
+
+		if strings.HasPrefix(keyLower, "alt+") {
+			add(altToOptReplacer.Replace(keyLower))
+			add(altToOptionReplacer.Replace(keyLower))
 		}
 	}
 
@@ -523,11 +526,16 @@ func (kn *KeyNormalizer) NormalizeKey(key string) []string {
 // USLayoutKey names.
 func (kn *KeyNormalizer) USAliasKeys(key string) []string {
 	key = strings.TrimSpace(key)
-	canonical := CanonicalKey(key)
+	cands := usShiftAliases(key, strings.ToLower(key))
+	if canonical := CanonicalKey(key); canonical != key {
+		cands = append(cands, usShiftAliases(canonical, strings.ToLower(canonical))...)
+	}
+	if len(cands) == 0 {
+		return nil
+	}
 	plain := kn.NormalizeKey(key)
 	var out []string
-	for _, k := range append(usShiftAliases(key, strings.ToLower(key)),
-		usShiftAliases(canonical, strings.ToLower(canonical))...) {
+	for _, k := range cands {
 		k = strings.ToLower(k)
 		if !slices.Contains(out, k) && !slices.Contains(plain, k) {
 			out = append(out, k)
@@ -538,21 +546,20 @@ func (kn *KeyNormalizer) USAliasKeys(key string) []string {
 
 // ExpandKeys takes a slice of user-provided keys and expands them to all platform-specific variants
 func (kn *KeyNormalizer) ExpandKeys(keys []string) []string {
-	var expanded []string
-	for _, key := range keys {
-		normalized := kn.NormalizeKey(key)
-		expanded = append(expanded, normalized...)
+	if len(keys) == 0 {
+		return nil
 	}
-
-	seen := make(map[string]bool)
-	unique := []string{}
-	for _, k := range expanded {
-		if !seen[k] {
-			seen[k] = true
-			unique = append(unique, k)
+	if len(keys) == 1 {
+		return kn.NormalizeKey(keys[0])
+	}
+	unique := make([]string, 0, len(keys)*2)
+	for _, key := range keys {
+		for _, k := range kn.NormalizeKey(key) {
+			if !slices.Contains(unique, k) {
+				unique = append(unique, k)
+			}
 		}
 	}
-
 	return unique
 }
 

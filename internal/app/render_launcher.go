@@ -53,7 +53,7 @@ func (m *OS) launcherIconWidth() int {
 func (m *OS) renderLauncher() (string, overlay.Geometry, []overlayRowHit) {
 	items := m.launcherItems()
 	filter, _ := m.launcherQuery()
-	filtered := FilterLauncherItems(items, filter, m.launchHistory)
+	filtered := FilterLauncherItems(items, filter, m.ensureLaunchHistory())
 	_, visible, _ := m.launcherLayout()
 	iconW := m.launcherIconWidth()
 	m.launcherList.Fit(len(filtered), visible)

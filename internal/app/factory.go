@@ -282,10 +282,8 @@ func NewOS(opts OSOptions) *OS {
 
 	os.loadSidebarState()
 
-	os.pathApps = applist.NewCache()
-	os.desktopApps = newDesktopCache()
+	os.launcherLazy = true
 	os.guestApps = opts.GuestApps
-	os.launchHistory = applist.LoadFrecency(applist.DefaultPath())
 
 	os.KittyPassthrough = NewKittyPassthroughWithOptions(KittyPassthroughOptions{
 		ForceEnable:  opts.ForceGraphicsEnabled,
@@ -322,7 +320,7 @@ func NewOS(opts OSOptions) *OS {
 			os.projectNoticeOnStart(opts.Client == ClientLocal)
 		}
 		os.ListKeys = config.ListKeymap(cfg)
-		os.ConfigWarnings = config.ConfigWarnings(cfg)
+		os.ConfigWarnings = config.ConfigWarningsWithRegistry(cfg, opts.KeybindRegistry)
 		if opts.BrowserClient {
 			os.ConfigNotices = append(os.ConfigNotices, browserAlertNotices(cfg)...)
 			os.ConfigNotices = append(os.ConfigNotices,

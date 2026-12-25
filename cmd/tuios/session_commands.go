@@ -51,17 +51,19 @@ func runAttach(sessionName string, createIfMissing bool) error {
 		return err
 	}
 
-	if running, err := session.DaemonAvailable(); err != nil {
-		return err
-	} else if !running {
-		session.ReportBeforeStart(os.Stdout, sessionName)
-		if err := ensureDaemon(); err != nil {
+	if sessionName != "" && !createIfMissing {
+		if err := ensureAttachTargetOrStart(sessionName); err != nil {
 			return err
 		}
-	}
-
-	if err := ensureAttachTarget(sessionName, createIfMissing); err != nil {
-		return err
+	} else {
+		if running, err := session.DaemonAvailable(); err != nil {
+			return err
+		} else if !running {
+			session.ReportBeforeStart(os.Stdout, sessionName)
+			if err := ensureDaemon(); err != nil {
+				return err
+			}
+		}
 	}
 
 	if attachFocusWindow != "" && sessionName != "" {
@@ -87,6 +89,28 @@ func focusBeforeAttach(sessionName, window string) {
 
 var attachNotices []string
 
+func ensureAttachTargetOrStart(sessionName string) error {
+	if err := session.CheckSocketEnv(); err != nil {
+		return err
+	}
+	client, err := dialVerb()
+	if err == nil {
+		defer func() { _ = client.Close() }()
+		return ensureAttachTargetWith(client, sessionName)
+	}
+	if !daemonsock.Absent(err) {
+		if _, availErr := session.DaemonAvailable(); availErr != nil {
+			return availErr
+		}
+		return err
+	}
+	session.ReportBeforeStart(os.Stdout, sessionName)
+	if err := ensureDaemon(); err != nil {
+		return err
+	}
+	return ensureAttachTarget(sessionName, false)
+}
+
 func ensureAttachTarget(sessionName string, createIfMissing bool) error {
 	if sessionName == "" || createIfMissing {
 		return nil
@@ -97,7 +121,10 @@ func ensureAttachTarget(sessionName string, createIfMissing bool) error {
 		return err
 	}
 	defer func() { _ = client.Close() }()
+	return ensureAttachTargetWith(client, sessionName)
+}
 
+func ensureAttachTargetWith(client *session.VerbClient, sessionName string) error {
 	sessions, err := listSessionInfos(client)
 	if err != nil {
 		return nil
@@ -363,7 +390,7 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 		client.StartDir, _ = os.Getwd()
 	}
 	width, height := hostTerminalSize()
-	if host == "" && connectedRemote != "" {
+	if host == "" {
 		client.EarlyAttach = &session.EarlyAttach{Name: sessionName, CreateNew: createNew}
 	}
 

@@ -140,7 +140,7 @@ func (m *OS) BridgeLauncherEntries() []applist.Entry {
 	for _, e := range m.knownPathApps() {
 		items = append(items, LauncherItem{Entry: e})
 	}
-	items = orderByHistory(items, m.launchHistory)
+	items = orderByHistory(items, m.ensureLaunchHistory())
 	out := make([]applist.Entry, 0, len(items))
 	for _, it := range items {
 		out = append(out, it.Entry)

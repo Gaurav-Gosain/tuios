@@ -3389,10 +3389,15 @@ type droppedKey struct{ action, key, owner string }
 // a typo in a keybinding looks like a broken feature rather than a broken
 // config.
 func ConfigWarnings(cfg *UserConfig) []string {
+	return ConfigWarningsWithRegistry(cfg, nil)
+}
+
+// ConfigWarningsWithRegistry is ConfigWarnings reusing an existing registry.
+func ConfigWarningsWithRegistry(cfg *UserConfig, registry *KeybindRegistry) []string {
 	if cfg == nil {
 		return nil
 	}
-	validation := ValidateConfig(cfg)
+	validation := ValidateConfigWithRegistry(cfg, registry)
 	lines := make([]string, 0, len(cfg.LoadWarnings)+len(validation.Errors)+len(validation.Warnings))
 	lines = append(lines, cfg.LoadWarnings...)
 	for _, issue := range validation.Errors {

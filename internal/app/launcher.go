@@ -66,7 +66,7 @@ func (m *OS) rebuildLauncherItems() {
 	for _, e := range entries {
 		items = append(items, LauncherItem{Entry: e})
 	}
-	m.LauncherItems = orderByHistory(items, m.launchHistory)
+	m.LauncherItems = orderByHistory(items, m.ensureLaunchHistory())
 }
 
 func (m *OS) launcherItems() []LauncherItem {
@@ -164,7 +164,7 @@ func orderByHistory(items []LauncherItem, hist *applist.Frecency) []LauncherItem
 
 func (m *OS) filteredLauncherItems() []LauncherItem {
 	filter, _ := m.launcherQuery()
-	return FilterLauncherItems(m.launcherItems(), filter, m.launchHistory)
+	return FilterLauncherItems(m.launcherItems(), filter, m.ensureLaunchHistory())
 }
 
 func (m *OS) launcherQuery() (filter, args string) {

@@ -33,6 +33,7 @@ func (m *OS) ScanPathApps() tea.Cmd {
 	if guest := m.guestApps; guest != nil {
 		return func() tea.Msg { return PathAppsMsg{Entries: guest} }
 	}
+	m.ensureLauncherCaches()
 	cache := m.pathApps
 	if cache == nil {
 		return nil
@@ -42,6 +43,25 @@ func (m *OS) ScanPathApps() tea.Cmd {
 		holdScanForTest()
 		return PathAppsMsg{Entries: scanLauncherSources(cache, desktop)}
 	}
+}
+
+func (m *OS) ensureLauncherCaches() {
+	if !m.launcherLazy {
+		return
+	}
+	if m.pathApps == nil {
+		m.pathApps = applist.NewCache()
+	}
+	if m.desktopApps == nil {
+		m.desktopApps = newDesktopCache()
+	}
+}
+
+func (m *OS) ensureLaunchHistory() *applist.Frecency {
+	if m.launchHistory == nil && m.launcherLazy {
+		m.launchHistory = applist.LoadFrecency(applist.DefaultPath())
+	}
+	return m.launchHistory
 }
 
 func holdScanForTest() {
@@ -167,11 +187,12 @@ func (m *OS) typeCommandLine(name, line string) tea.Cmd {
 }
 
 func (m *OS) noteLaunch(name string) tea.Cmd {
-	if m.launchHistory == nil {
+	hist := m.ensureLaunchHistory()
+	if hist == nil {
 		return nil
 	}
-	m.launchHistory.Note(name)
-	return saveLaunchHistory(m.launchHistory)
+	hist.Note(name)
+	return saveLaunchHistory(hist)
 }
 
 type pendingSeed struct {

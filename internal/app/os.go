@@ -1086,6 +1086,7 @@ type OS struct {
 	guestApps           []applist.Entry
 	launcherSource      []applist.Entry
 	launchHistory       *applist.Frecency
+	launcherLazy        bool
 	pendingSeeds        []pendingSeed
 	// The agent mailbox overlay and the mirror behind it. See agent_mail.go.
 	ShowAgentMail bool
