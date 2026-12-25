@@ -439,7 +439,7 @@ func TestResumeEndedCommand(t *testing.T) {
 				if hold := d.pipes.shut(); hold != "" {
 					t.Fatal(hold)
 				}
-				plan, err := d.typeResume(sess, id)
+				plan, err := d.typeResume(sess, id, false)
 				d.pipes.open()
 				if err == nil {
 					t.Fatal("resumed during an upgrade")

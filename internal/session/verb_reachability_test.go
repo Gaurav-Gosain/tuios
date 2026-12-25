@@ -97,8 +97,8 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"set-layout#0":           {errCode: ErrVerbNeedsClient, why: "tiling is the client's arithmetic"},
 	"set-layout#1":           {errCode: ErrVerbNeedsClient, why: "the master-stack shape is laid out by a client"},
 
-	"resume-agent#0": {errCode: ErrVerbNotResumable, why: "no conversation is recorded in the fixture"},
 	"resume-agent#1": {errCode: ErrVerbNotResumable, why: "no conversation is recorded in the fixture"},
+	"resume-agent#2": {errCode: ErrVerbNotResumable, why: "no conversation is recorded in the fixture"},
 
 	"open-host-connection#0": {errCode: ErrVerbUnknownHost, why: "no hosts are configured in the fixture"},
 	"retry-host#0":           {errCode: ErrVerbUnknownHost, why: "no hosts are configured in the fixture"},

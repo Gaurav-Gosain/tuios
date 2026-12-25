@@ -12715,11 +12715,14 @@ The positive half is in the same run: the copy pipe key `p` is still warned abou
 
 `TestRestartOffersToResumeTheConversation` restores five agents, each with a Resume row, and the footer must name `* y resume all`. `x` marks two rows, the footer must offer only the keys that act on Resume rows, and `y` has to resume both. Their hooks then report them working, and their rows must show it in the same open view. `y` alone resumes the row under the cursor, and `*` then `y` resumes the last two. The view stays open through all three. Each control was built into its own binary. Run on 2026-10-29 on Linux.
 
+Since 2026-12-25 the offers of one restart are one row. `2` resumes the second agent of the row, `x` marks the row and moves the cursor to the next one, and `y` resumes the marked agents. The table has the results of the flow of today.
+
 | Control: what was cut | Where it fails | Verdict |
 | --- | --- | --- |
-| `y` with marks routed to `InboxResume` instead of `InboxAgentsBulkResume` (`internal/input/inbox_input.go`) | "y with two marks: resumed [e2e-resume-d], want 2 in all" | **caught** |
-| `InboxResume` closes the view and jumps to the pane, as before this change (`internal/app/inbox.go`) | "after y on one row: the view did not stay open on "2 needs you"" | **caught** |
-| `bulkHints` lists every bulk key when only Resume rows are marked (`internal/app/inbox_bulk.go`) | "x did not mark two Resume rows, or the footer offers keys that do nothing for them" | **caught** |
+| `y` with marks routed to `InboxResume` instead of `InboxAgentsBulkResume` (`internal/input/inbox_input.go`) | "y with a mark on the row above the cursor: resumed [e2e-resume], want 5 in all" | **caught** |
+| `InboxResume` closes the view and jumps to the pane, as before this change (`internal/app/inbox.go`) | "after 2 on the row: the view did not stay open on "4 agents ended"" (the close put in `resumeOffers`, `internal/app/inbox_bulk.go`) | **caught** |
+| `bulkHints` lists every bulk key when only Resume rows are marked (`internal/app/inbox_bulk.go`) | "x did not mark the row, or the footer offers keys that do nothing for it" | **caught** |
+| The agents with approvals off are not first in the row (`foldEnded`, `internal/app/inbox_ended.go`) | "2 resumed the agent with approvals off, which is the first of the row" | **caught** |
 ## A dragged file is quoted for the shell in the pane
 
 `TestRailFileDragIntoPane` drags `it's a file.txt`, `$(touch pwned)`, `back\slash.txt` and the folder `a b/` from the rail's files section onto a pane. It runs the round in sh, then bash, zsh, fish and nu when they are installed. Each drop must put the exact quoted text for that shell on the command line, the shell must print each name back as it is on disk, and no file `pwned` may appear. In each shell the path picker must then type `back\slash.txt` in that shell's form, since it uses the same quoting function. The control was built into its own binary. Run twice on 2026-10-29 on Linux with all five shells installed, the second time after the path picker moved to the same quoting; the unmodified binary passed both times.
@@ -23703,6 +23706,21 @@ and resumes it. Run on 2026-12-25 on Linux, real backend:
 | The thread is not recorded | the call of `recordConversation` is cut | the resume is refused: "no conversation is recorded for this pane" | **caught** |
 | A new process drops the options with no word | `setConversation` forgets the launch, and `restartAgent` keeps the old process id | `TestASecondResumeKeepsTheTools`: "another process proved the options: [claude --resume conv-ui]" | **caught** |
 | An unproven resume names nothing | `typedOptionsLost` is not used | `TestASecondResumeKeepsTheTools`: "an unproven resume gives [claude --resume conv-ui] and names []" | **caught** |
+
+`TestACrashedDaemonBringsTheCrewBack` kills the daemon with SIGKILL, looks at
+the row of the agents that ended, and brings them back with one command. The
+unit tests are `TestResumeAllKeepsTheRightsOfTheCaller`,
+`TestARestartIsOneBatch` and `TestAResumeReadsNoOldScreen` in
+`internal/session/agent_ended_test.go`. Run on 2026-12-25 on Linux, real
+backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A lead gets the agents of others | `resumeCandidates` does not look at the lead | `TestResumeAllKeepsTheRightsOfTheCaller`: "the lead got", with the agent of another | **caught** |
+| A lead reads as the person | `resumeAll` does not ask `agentAsks` | the same test: "the scope is all, want children" | **caught** |
+| The dry run hides a refusal | `checkResume` does not call `agentMayResume` for the caller | the same test: "bypass got ... want a refusal" and the same for the unknown option | **caught** |
+| A restart gives one row for each agent | `applyResumeOffers` sets no batch | `TestARestartIsOneBatch`: "the agents have batch \"\" and \"\"", and `TestACrashedDaemonBringsTheCrewBack` waits in vain for the one row ("3 agents ended") | **caught** |
+| The old screen stops a resume | `typeResumeAs` always reads the screen | `TestAResumeReadsNoOldScreen`: "Input held because the input box contains a draft", and `TestACrashedDaemonBringsTheCrewBack` ("cx starts", after 30 s) | **caught** |
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestALeadHearsThat|^TestALiveUpgradeKeeps|^TestResumeKilled' .`.

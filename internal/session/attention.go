@@ -159,7 +159,7 @@ type AttentionItem struct {
 	// resumes. A pane that reports this conversation closes the item.
 	AgentSessionID string `json:"agent_session_id,omitempty"`
 	// Ended is, on a resume item, why the agent ended with no request, in
-	// words. Empty for an agent that a daemon restart ended.
+	// words. An item that an older daemon made after a restart has none.
 	Ended string `json:"ended,omitempty"`
 	// Batch is the same on the resume items of agents that ended together. A
 	// client can show them as one.

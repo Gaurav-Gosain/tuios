@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -473,11 +474,14 @@ func (m *OS) bulkSnoozeCmd(params func() map[string]any, words string) tea.Cmd {
 
 func (m *OS) bulkHints() []overlay.Hint {
 	var hints []overlay.Hint
-	resumes := len(m.markedResumes())
-	if resumes > 0 {
+	resumes := len(m.markedResumes()) > 0
+	if resumes {
 		hints = m.keyHints(config.ActionInboxResume, "resume marked")
 	}
-	if resumes > 0 && resumes == m.markedShown() {
+	if resumes && !slices.ContainsFunc(m.cockpitRows(), func(r ckRow) bool {
+		k, ok := m.ckMarkKey(r)
+		return ok && r.selectable() && m.Inbox.agents.marks[k] && (!r.hasItem || r.item.Kind != session.AttentionResume)
+	}) {
 		hints = append(hints, m.keyHints(config.ActionInboxDismiss, "dismiss",
 			config.ActionInboxMark, "mark", config.ActionInboxMarkAll, "all or none")...)
 		return append(hints, m.cockpitEscHints()...)

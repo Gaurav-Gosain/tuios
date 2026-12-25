@@ -1276,6 +1276,7 @@ func (m *OS) ckRowFacts(r ckRow, e sidebarAgentEntry) (name, harness, place, wai
 		}
 		if len(r.batch) > 0 {
 			name = strconv.Itoa(len(r.batch)) + " ended"
+			harness, place = m.endedWhere(r.batch, harness, place)
 		}
 		wait = units.Waited(it.Since, now)
 		switch {

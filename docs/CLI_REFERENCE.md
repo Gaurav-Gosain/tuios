@@ -4317,14 +4317,29 @@ names it. An agent cannot resume an agent whose options were left out, or one in
 a wider permission mode than its own. The refusal names the options. See [An agent that ended with no
 request](AGENT_STATE.md#an-agent-that-ended-with-no-request).
 
+`--all` resumes every agent that has a Resume row in the Inbox, and prints one
+line for each. Without `-s` it takes every session. tuios starts one agent after
+another. An agent that runs the command resumes only the agents it started, with
+the same limits. An agent that cannot resume does not stop the others. Its line
+says why, and the command ends with exit status 1. `--all` does not resume
+programs. With `daemon.resume_agents = "off"` a daemon restart makes no Resume
+rows, so `--all` has nothing to resume after one.
+
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
 - `-w, --window <id-or-name>`: Target window (default: focused)
+- `--all`: Resume every agent that waits for a resume in the Inbox, one after another
 - `--dry-run`: Print the command without typing it
 - `--json`: Output result as JSON
 
 **Example:**
 ```bash
+tuios resume-agent --all
+# work: api is resumed.
+# work: docs waits for its turn.
+# work: tests waits for its turn.
+# The agents that wait resume one after another. You do not need to run this again.
+
 tuios resume-agent -w build --dry-run
 # claude --resume 5f1c2b7e-9a3d-4c1e-8f00-1234567890ab
 
@@ -5757,6 +5772,7 @@ These agent commands have a section of their own elsewhere in this file:
 | `tuios set-agent-meta [key=value ...]` | Record display metadata about a pane's agent (model, context, a summary) for the rail |
 | `tuios set-agent-session <id> --harness <h>` | Record which conversation a pane's agent runs, for a later resume, without changing its state |
 | `tuios resume-agent [-w pane] [--dry-run]` | Type the pane's recorded conversation's resume command into its shell, after a daemon restart |
+| `tuios resume-agent --all` | Resume every agent that ended, one after another |
 | `tuios queue <text>` | Leave a message for an agent that is typed as a prompt when it comes to rest, never over a prompt it waits on and never twice. `queue ls` lists what waits, `queue rm ID` or `queue rm --all -w PANE` drops it. See [`tuios queue`](#tuios-queue) |
 | `tuios tell-agent PANE <text>` | Send a text to an agent and prove that it took it. See [`tuios tell-agent`](#tuios-tell-agent) |
 | `tuios review [SESSION]` | Show what the agent in a pane changed against its base, with the notes left on it. `review note FILE:LINE TEXT` leaves one, `review notes` lists them, `review send` sends the unsent ones to the agent as one queued message. See [`tuios review`](#tuios-review) |

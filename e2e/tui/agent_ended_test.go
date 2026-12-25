@@ -182,3 +182,88 @@ func TestALeadHearsThatItsAgentsDied(t *testing.T) {
 		return !strings.Contains(out, "resume-agent") && !strings.Contains(out, "conv-"), out
 	})
 }
+
+// TestACrashedDaemonBringsTheCrewBack: SIGKILL ends the daemon with three
+// agents in it, one of them Codex over its app-server. The next daemon starts
+// none by itself. The Inbox has one row for the three. One command says that
+// all wait while memory is low, and then they start one after another, each with
+// its own conversation and options.
+//
+// How this could pass wrongly, written down first:
+//   - The agents could have lived through the crash. The record of starts is
+//     empty after the crash, and each start must be in it.
+//   - The command could print the plan only. The stand-ins write what they got.
+//
+// Negative controls (NEGATIVE_CONTROLS.md, An agent that died).
+func TestACrashedDaemonBringsTheCrewBack(t *testing.T) {
+	requireReal(t, "kills a daemon process")
+	c := newEndedCrew(t, "", "docs", "parser")
+	if err := os.WriteFile(filepath.Join(c.bin, "codex"), []byte(crashingCodex), 0o755); err != nil { //nolint:gosec // a pane runs it
+		t.Fatal(err)
+	}
+	mustCLI(t, c.base, "start-agent", "codex", "--protocol", "codex", "-s", c.sess, "--name", "cx", "--parent", c.lead, "--cwd", c.base, "--prompt", "hello there", "--", "-c", "model_reasoning_effort=high")
+	waitCapture(t, c.base, c.sess, "cx", "you  hello there", "turn finished")
+	waitUntil(t, "both sessions and the three conversations are saved", 30*time.Second, func() (bool, string) {
+		files, _ := filepath.Glob(filepath.Join(xdgDir(c.base, "XDG_STATE_HOME"), "tuios", "sessions", "*.json"))
+		saved := ""
+		for _, f := range files {
+			b, _ := os.ReadFile(f)
+			saved += string(b)
+		}
+		for _, want := range []string{"e2e-home", "conv-docs", "conv-parser", "th-77"} {
+			if !strings.Contains(saved, want) {
+				return false, "no " + want + " in " + strings.Join(files, " ")
+			}
+		}
+		return true, ""
+	})
+	pid := helloImage(t, c.base).PID
+	killNine(t, c.base, pid)
+	if err := os.WriteFile(filepath.Join(c.bin, "starts"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	startHandoffDaemon(t, c.base)
+
+	term := attachHome(t, c.base, 160, 45)
+	sendKeys(t, term, tuitest.Ctrl('b'), "i")
+	waitText(t, term, "one row for the three", "3 agents ended")
+	waitText(t, term, "the key for all of them", "Resume all")
+	savePNG(t, term.Screen(), hostPalette(t, ""), artifactDir(t), "crashed")
+
+	want := map[string]string{
+		"cx":     "codex app-server -c model_reasoning_effort=high",
+		"docs":   "--resume conv-docs " + c.options("docs"),
+		"parser": "--resume conv-parser " + c.options("parser"),
+	}
+	dry := mustCLI(t, c.base, "resume-agent", "--all", "--dry-run")
+	if n := strings.Count(dry, " resumes with: "); n != len(want) || !strings.Contains(dry, "crew: docs resumes with: claude --resume conv-docs") {
+		t.Fatalf("ASSERTION: the dry run names %d agents:\n%s", n, dry)
+	}
+	c.memory(t, 1)
+	out := mustCLI(t, c.base, "resume-agent", "--all")
+	if n := strings.Count(out, " waits for memory.\n"); n != len(want) || !strings.Contains(out, "Memory is low") {
+		t.Fatalf("ASSERTION: %d agents wait for memory:\n%s", n, out)
+	}
+	if err := os.WriteFile(filepath.Join(artifactDir(t), "resume-all.txt"), []byte(dry+out), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pause(t, "a resume that does not wait would start in this time", 3*time.Second)
+	if got := c.started(); got != "" {
+		t.Fatalf("ASSERTION: an agent started by itself or while memory was low:\n%s", got)
+	}
+	c.memory(t, 32)
+	at := -1
+	for _, name := range []string{"cx", "docs", "parser"} {
+		c.starts(t, name+" starts", want[name])
+		if i := strings.Index(c.started(), want[name]); i < at {
+			t.Fatalf("ASSERTION: %s started before the one ahead of it:\n%s", name, c.started())
+		} else {
+			at = i
+		}
+	}
+	c.starts(t, "the same thread", `"threadId":"th-77"`)
+	waitUntil(t, "no agent waits", 15*time.Second, func() (bool, string) {
+		out := mustCLI(t, c.base, "resume-agent", "--all")
+		return strings.Contains(out, "No agent waits for a resume."), out
+	})
+}

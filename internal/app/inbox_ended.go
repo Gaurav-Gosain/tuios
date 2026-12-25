@@ -38,7 +38,15 @@ func foldEnded(rows []ckRow) []ckRow {
 			r.batch = nil
 			continue
 		}
-		sortx.SortFunc(r.batch, func(a, b session.AttentionItem) int { return strings.Compare(inboxWho(a), inboxWho(b)) })
+		sortx.SortFunc(r.batch, func(a, b session.AttentionItem) int {
+			if risky := len(a.RiskyFlags) > 0; risky != (len(b.RiskyFlags) > 0) {
+				if risky {
+					return -1
+				}
+				return 1
+			}
+			return strings.Compare(inboxWho(a), inboxWho(b))
+		})
 		r.kind, r.agent, r.key = ckRowItem, -1, "b:"+r.batch[0].Batch
 	}
 	return out
@@ -53,6 +61,20 @@ func (m *OS) selectedBatch() []session.AttentionItem {
 
 func endedTitle(batch []session.AttentionItem) string {
 	return strconv.Itoa(len(batch)) + " agents ended"
+}
+
+func (m *OS) endedWhere(batch []session.AttentionItem, harness, place string) (string, string) {
+	places := map[string]bool{}
+	for _, it := range batch {
+		if ckHarness(it.Harness) != harness {
+			harness = ""
+		}
+		places[m.inboxWhere(it)] = true
+	}
+	if len(places) > 1 {
+		place = strconv.Itoa(len(places)) + " sessions"
+	}
+	return harness, place
 }
 
 func (m *OS) batchVerb(batch []session.AttentionItem) string {
@@ -113,7 +135,10 @@ func (m *OS) endedDetail(batch []session.AttentionItem, width int) []string {
 	for i, it := range shown {
 		words := m.resumeRowWords(it)
 		if words == "" {
-			words = endedShort(it.Ended)
+			words = "The daemon stopped"
+			if it.Ended != "" {
+				words = endedShort(it.Ended)
+			}
 			if len(it.RiskyFlags) > 0 {
 				words += ". Approvals off"
 			}

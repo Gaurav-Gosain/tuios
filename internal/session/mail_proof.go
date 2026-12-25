@@ -67,6 +67,7 @@ const (
 	inputKeys
 	inputResume
 	inputOwn
+	inputResumeEnded
 )
 
 type mailProof struct {
@@ -94,6 +95,9 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	p := mailProof{pty: pty, keyAt: pty.humanKeyAt.Load(), harness: hid}
 	if p.keyAt > 0 && time.Since(time.Unix(0, p.keyAt)) < queueTypingQuiet {
 		return mailHeldTyping, p
+	}
+	if use == inputResumeEnded {
+		return "", p
 	}
 	if use == inputResume {
 		if hid == "" && target.AgentLaunch != nil {

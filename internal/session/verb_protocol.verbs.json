@@ -4827,6 +4827,10 @@
       {
         "name": "workspace",
         "description": "The new window's workspace."
+      },
+      {
+        "name": "all",
+        "description": "Resume each agent that has a Resume item in the Inbox, one after another, in place of window. With session, only the agents there. An agent that calls gets only the agents it started. A caller over a link or with a token must give session."
       }
     ],
     "returns": [
@@ -4865,9 +4869,18 @@
       {
         "name": "memory",
         "description": "How much memory is free, when waits_for is memory."
+      },
+      {
+        "name": "scope",
+        "description": "With all, which agents the call looked at: all, those of one session, or the children of the calling agent."
+      },
+      {
+        "name": "agents",
+        "description": "With all, one object for each agent: session, window_id, name, harness, agent_session_id, command, typed, and, when they apply, warning, left_out, waits_for and error. An error says why that agent did not resume. The other agents still resume."
       }
     ],
     "examples": [
+      "{\"id\":1,\"verb\":\"resume-agent\",\"params\":{\"all\":true}}",
       "{\"id\":1,\"verb\":\"resume-agent\",\"params\":{\"session\":\"work\",\"window\":\"build\"}}",
       "{\"id\":1,\"verb\":\"resume-agent\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"dry_run\":true}}"
     ]

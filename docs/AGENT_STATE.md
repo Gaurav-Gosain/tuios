@@ -3982,7 +3982,7 @@ command that reopens the conversation: `claude --resume <id>`, `codex resume
 
 | Value | What a restore does |
 | --- | --- |
-| `ask` (default) | A Resume row in the Inbox per pane, its summary the exact command. Your client says once, in the dock, that there are conversations to resume. `y` on the row types the command into its pane, and the agents view stays open; `d` dismisses it. `*` then `y` resumes every row, and `x` marks the rows to resume. |
+| `ask` (default) | A Resume row in the Inbox, its summary the exact command. The agents that one restart ended are one row, such as `12 agents ended`. Your client says once, in the dock, that there are conversations to resume. `y` on the row types the command into its pane, and the agents view stays open; `d` dismisses it. `*` then `y` resumes every row, and `x` marks the rows to resume. |
 | `auto` | Waits for each new shell's prompt signal before typing. Per-pane waits are staggered by 100 ms. A pane whose shell is not at its prompt after 10 seconds gets the Resume row instead. An agent that resumes with approvals off also gets the Resume row (see [Kept flags](#kept-flags)). |
 | `off` | Nothing. The id stays on the pane. |
 
@@ -4004,6 +4004,9 @@ state, since its shell is new, so the next save records no live agent there
 and a later restart does not offer the same conversation again. An offer is
 made once, for the restart that ended the agent, whether you answer it,
 dismiss it or leave it.
+
+`tuios resume-agent --all` resumes every agent that has a Resume row, one after
+another. See [`tuios resume-agent`](CLI_REFERENCE.md#tuios-resume-agent).
 
 `tuios resume-agent -w <pane>` types the same command at any time, on any
 pane with a recorded id, and
@@ -4068,8 +4071,12 @@ While memory is low, `tuios list-agents` says so, and tuios refuses an agent
 that starts more agents. `--low-memory` starts them all the same. You are never
 refused.
 
+While a Resume row is open, tuios does not read the old screen of the agent. So a
+half-written prompt or an open question there does not stop the resume.
+
 A lead cannot resume an agent whose options tuios left out, or one in a wider
-permission mode than its own. You can, from the Inbox.
+permission mode than its own. You can, from the Inbox. `tuios resume-agent --all`
+from a lead resumes only the agents that it started, with the same limits.
 
 #### Kept flags
 

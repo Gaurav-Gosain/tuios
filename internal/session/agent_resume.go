@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -53,6 +54,7 @@ type resumeOffer struct {
 	risky     []string
 	left      []string
 	program   *SavedProgram
+	batch     string
 }
 
 func (o resumeOffer) what() string {
@@ -279,6 +281,12 @@ func plainResume(argv []string) bool {
 }
 
 func (d *Daemon) applyResumeOffers(offers []resumeOffer) {
+	batch := "restart-" + strconv.FormatInt(time.Now().UnixMilli(), 36)
+	for i := range offers {
+		if offers[i].program == nil {
+			offers[i].batch = batch
+		}
+	}
 	switch d.resumeAgents {
 	case resumeModeOff:
 		return
@@ -314,6 +322,7 @@ func (d *Daemon) resumeItem(o resumeOffer) AttentionItem {
 	}
 	return AttentionItem{
 		Kind:       AttentionResume,
+		Batch:      o.batch,
 		Session:    o.session,
 		Window:     o.window,
 		Workspace:  o.workspace,
@@ -367,7 +376,7 @@ func (d *Daemon) typeResumeWhenReady(sess *Session, pty *PTY, window string) err
 		if d.ctx.Err() != nil || pty.IsExited() {
 			return errResumeGone
 		}
-		if _, err = d.typeResume(sess, window); err == nil {
+		if _, err = d.typeResume(sess, window, true); err == nil {
 			return nil
 		}
 		if !errors.Is(err, errResumeBusy) || !time.Now().Before(deadline) {
@@ -492,11 +501,11 @@ func shellHoldsForeground(pty *PTY, w WindowState) bool {
 	return w.ForegroundCmd == "" && w.AgentState == AgentStateNone
 }
 
-func (d *Daemon) typeResume(sess *Session, target string) (resumePlan, error) {
-	return d.typeResumeAs(sess, target, nil)
+func (d *Daemon) typeResume(sess *Session, target string, newShell bool) (resumePlan, error) {
+	return d.typeResumeAs(sess, target, nil, newShell)
 }
 
-func (d *Daemon) typeResumeAs(sess *Session, target string, want []string) (resumePlan, error) {
+func (d *Daemon) typeResumeAs(sess *Session, target string, want []string, newShell bool) (resumePlan, error) {
 	plan, err := d.planResume(sess, target)
 	if err != nil {
 		return plan, err
@@ -529,7 +538,11 @@ func (d *Daemon) typeResumeAs(sess *Session, target string, want []string) (resu
 	if !shellHoldsForeground(pty, plan.window) {
 		return plan, errResumeBusy
 	}
-	if why, _ := d.agentInput(sess, plan.window.ID, inputResume); why != "" {
+	use := inputResume
+	if newShell || d.attention.resumeOpen(sess.Name(), plan.window.ID) {
+		use = inputResumeEnded
+	}
+	if why, _ := d.agentInput(sess, plan.window.ID, use); why != "" {
 		return plan, inputHeld(why)
 	}
 	if plan.protocol != "" {
@@ -585,13 +598,25 @@ func (d *Daemon) verbResumeAgent(cs *connState, params json.RawMessage) (any, *v
 		Conversation string `json:"conversation"`
 		Harness      string `json:"harness"`
 		Workspace    int    `json:"workspace"`
+		All          bool   `json:"all"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
+	if p.All {
+		if p.Window != "" || p.Conversation != "" {
+			return nil, invalidParam("all", "give all, or one window or conversation")
+		}
+		if p.Session == "" {
+			return d.resumeAll(cs, "", p.DryRun)
+		}
+	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
 	if verr != nil {
 		return nil, verr
+	}
+	if p.All {
+		return d.resumeAll(cs, sess.Name(), p.DryRun)
 	}
 	var plan resumePlan
 	var err error
@@ -641,19 +666,15 @@ func (d *Daemon) resumeNow(cs *connState, sess *Session, target string) (resumeP
 		return plan, "", err
 	}
 	if plan.program != nil {
-		plan, err = d.typeResume(sess, target)
+		plan, err = d.typeResume(sess, target, false)
 		return plan, "", err
 	}
 	pty, err := d.resolvePTYForTarget(sess, plan.window.ID)
 	if err != nil {
 		return plan, "", err
 	}
-	var env []string
 	direct := pty.keepOpen != nil && pty.keepOpen.direct != nil
-	if direct {
-		env = pty.keepOpen.direct.Env
-	}
-	if verr := d.agentMayResume(cs, plan, env); verr != nil {
+	if verr := d.agentMayResume(cs, plan, directEnv(pty)); verr != nil {
 		return plan, "", verr
 	}
 	switch {
@@ -669,7 +690,7 @@ func (d *Daemon) resumeNow(cs *connState, sess *Session, target string) (resumeP
 	if waits := d.queueResume(job); waits != "" {
 		return plan, waits, nil
 	}
-	if plan, err = d.typeResumeAs(sess, plan.window.ID, plan.argv); err == nil {
+	if plan, err = d.typeResumeAs(sess, plan.window.ID, plan.argv, false); err == nil {
 		d.resumeStarted(sess.Name(), plan.window.ID)
 	}
 	return plan, "", err

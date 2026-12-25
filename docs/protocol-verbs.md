@@ -4982,6 +4982,7 @@ Resume the agent conversation recorded for a window's pane: type the harness's r
 | `conversation` | string |  |  | An id from list-conversations, in place of window: resume it in a new window. The caller needs what new-window needs. |
 | `harness` | string |  |  | The harness of conversation. |
 | `workspace` | int |  |  | The new window's workspace. |
+| `all` | bool |  |  | Resume each agent that has a Resume item in the Inbox, one after another, in place of window. With session, only the agents there. An agent that calls gets only the agents it started. A caller over a link or with a token must give session. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4994,6 +4995,12 @@ Resume the agent conversation recorded for a window's pane: type the harness's r
 | `left_out` | []string | Options of the first start that the resume does not pass, because tuios does not know if they can go to a resume. |
 | `waits_for` | string | Why the resume runs later: memory (memory is low) or turn (another agent resumes first). Absent when it ran. One of `memory` or `turn`. |
 | `memory` | string | How much memory is free, when waits_for is memory. |
+| `scope` | string | With all, which agents the call looked at: all, those of one session, or the children of the calling agent. One of `all`, `session` or `children`. |
+| `agents` | []object | With all, one object for each agent: session, window_id, name, harness, agent_session_id, command, typed, and, when they apply, warning, left_out, waits_for and error. An error says why that agent did not resume. The other agents still resume. |
+
+```json
+{"id":1,"verb":"resume-agent","params":{"all":true}}
+```
 
 ```json
 {"id":1,"verb":"resume-agent","params":{"session":"work","window":"build"}}

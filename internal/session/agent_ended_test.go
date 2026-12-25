@@ -596,6 +596,148 @@ func TestAnAgentResumesNothingWiderThanItself(t *testing.T) {
 	}
 }
 
+// TestResumeAllKeepsTheRightsOfTheCaller: a lead resumes the agents it started
+// and no other, and none with an unknown option or in a wider mode. The refusal
+// names the reason, and the rest still resumes. The person resumes what is left.
+func TestResumeAllKeepsTheRightsOfTheCaller(t *testing.T) {
+	if _, err := os.Stat("/proc/self/stat"); err != nil {
+		t.Skip("no procfs: the caller agent is read from the process table")
+	}
+	e := newEndedCrew(t)
+	all := GrantAdmin | GrantRespond
+	e.d.manager.grants.set(e.lead, &all)
+	e.start("bypass", "claude", true, "--permission-mode", "bypassPermissions")
+	e.start("plan", "claude", true, "--permission-mode", "plan")
+	e.start("unknown", "claude", true, "--permission-mode", "plan", "--deny-net")
+	e.start("other", "claude", false, "--permission-mode", "plan")
+	names := []string{"bypass", "other", "plan", "unknown"}
+	for _, n := range names {
+		e.end(n, "kill")
+	}
+	eventually(t, "four offers", 5*time.Second, func() bool { return len(e.d.resumeCandidates("", "")) == 4 })
+	rows := func(raw map[string]any, scope string) map[string]map[string]any {
+		t.Helper()
+		res := result(t, raw)
+		if res["scope"] != scope {
+			t.Fatalf("the scope is %v, want %s", res["scope"], scope)
+		}
+		out := map[string]map[string]any{}
+		for _, a := range res["agents"].([]any) {
+			row := a.(map[string]any)
+			out[row["name"].(string)] = row
+		}
+		return out
+	}
+	outside := func(*connState) (bool, string) { return false, "" }
+	e.d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), e.lead })
+	lead := "claude --permission-mode plan"
+	for _, dry := range []bool{true, false} {
+		call := map[string]any{"verb": "resume-agent", "params": map[string]any{"all": true, "dry_run": dry}}
+		got := rows(callAsChildProcess(t, e.sock, lead, call)[0], resumeScopeChildren)
+		if len(got) != 3 || got["other"] != nil {
+			t.Fatalf("the lead got %v, want its three agents", got)
+		}
+		for n, why := range map[string]string{"bypass": "wider than the agent", "unknown": "--deny-net"} {
+			if msg, _ := got[n]["error"].(string); !strings.Contains(msg, why) || got[n]["typed"] != false {
+				t.Errorf("%s got %v, want a refusal with %q", n, got[n], why)
+			}
+		}
+		if got["plan"]["error"] != nil || got["plan"]["typed"] != !dry {
+			t.Errorf("the agent in the mode of the lead got %v", got["plan"])
+		}
+	}
+	eventually(t, "the agent in the same mode runs", 5*time.Second, func() bool { return e.starts("plan") == 2 })
+	eventually(t, "three offers are left", 10*time.Second, func() bool { return len(e.d.resumeCandidates("", "")) == 3 })
+	for _, n := range []string{"bypass", "other", "unknown"} {
+		if e.starts(n) != 1 {
+			t.Errorf("%s started for the lead", n)
+		}
+	}
+	e.d.setApprovalPeer(outside)
+	setMemory(t, 1<<30, 64<<30)
+	res := callP(e.c, t, "resume-agent", map[string]any{"all": true})
+	for n, a := range rows(res, resumeScopeAll) {
+		if a["waits_for"] != resumeWaitsMemory || n == "plan" {
+			t.Errorf("%s got %v while memory is low", n, a)
+		}
+	}
+	setMemory(t, 60<<30, 64<<30)
+	for _, n := range []string{"bypass", "other", "unknown"} {
+		eventually(t, n+" runs for the person", 40*time.Second, func() bool { return e.starts(n) == 2 })
+	}
+	eventually(t, "no offer is left", 10*time.Second, func() bool { return len(e.d.resumeCandidates("", "")) == 0 })
+	if got := rows(callP(e.c, t, "resume-agent", map[string]any{"all": true, "session": "crew"}), resumeScopeSession); len(got) != 0 {
+		t.Errorf("after the resume the offers are %v", got)
+	}
+}
+
+// TestAResumeReadsNoOldScreen: an agent that ended with half a sentence in its
+// box leaves the box on the screen. It holds the resume only while no Resume
+// item says that the agent ended.
+func TestAResumeReadsNoOldScreen(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	e := newEndedCrew(t)
+	e.d.mailCommands.Store(false)
+	cwd := filepath.Join(e.dir, "old")
+	if err := os.MkdirAll(cwd, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	id := result(t, callP(e.c, t, "new-window", map[string]any{"session": "crew", "name": "old", "cwd": cwd}))["window_id"].(string)
+	result(t, callP(e.c, t, "set-agent-session", map[string]any{"session": "crew", "window": id, "harness": "claude-code", "agent_session_id": "conv-old"}))
+	if err := e.sess.mutateState(func(st *SessionState) error {
+		i, err := findWindowStateIndex(st.Windows, id)
+		if err == nil {
+			st.Windows[i].AgentLaunch = &AgentLaunch{Harness: "claude-code", SessionID: "conv-old"}
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w, _ := findWindowState(e.sess.GetState(), id)
+	pty := e.sess.GetPTY(w.PTYID)
+	if !waitShellPrompt(t.Context(), pty, time.Now().Add(10*time.Second), resumeShellQuiet) {
+		t.Fatal("the shell shows no prompt")
+	}
+	paintPane(t, pty, proofBox+"\r\n❯ half a sentence\r\n"+proofBox)
+	params := map[string]any{"session": "crew", "window": id}
+	if resp := callP(e.c, t, "resume-agent", params); errCode(t, resp) != ErrVerbAgentBlocked {
+		t.Fatalf("with no item the box got %v", resp)
+	}
+	e.d.attention.openResume(AttentionItem{Session: "crew", Window: id, AgentSessionID: "conv-old", Batch: "restart-1"})
+	result(t, callP(e.c, t, "resume-agent", params))
+	eventually(t, "the agent runs", 5*time.Second, func() bool { return e.starts("old") == 1 })
+}
+
+// TestResumeAllNeedsASessionFromAfar: a link sees one session at a time.
+func TestResumeAllNeedsASessionFromAfar(t *testing.T) {
+	e := newEndedCrew(t)
+	if _, verr := e.d.resumeAll(&connState{viaLink: true}, "", true); verr == nil || verr.Code != ErrVerbInvalidParams {
+		t.Fatalf("a link without a session got %v", verr)
+	}
+	if code := errCode(t, callP(e.c, t, "resume-agent", map[string]any{"all": true, "window": "x"})); code != ErrVerbInvalidParams {
+		t.Fatalf("all with a window got %s", code)
+	}
+}
+
+// TestARestartIsOneBatch: the agents that one restart ended are one row, and a
+// program is not one of them.
+func TestARestartIsOneBatch(t *testing.T) {
+	e := newEndedCrew(t)
+	offer := func(id string) resumeOffer {
+		return resumeOffer{session: "crew", window: id, name: id, harness: "claude-code", sessionID: "conv-" + id, argv: []string{"claude", "--resume", "conv-" + id}}
+	}
+	e.d.applyResumeOffers([]resumeOffer{offer("a"), offer("b"), {session: "crew", window: "p", name: "p", argv: []string{"vi"}, program: &SavedProgram{Argv: []string{"vi"}}}})
+	a, _ := e.offer("a")
+	b, _ := e.offer("b")
+	p, ok := e.offer("p")
+	if a.Batch == "" || a.Batch != b.Batch {
+		t.Errorf("the agents have batch %q and %q", a.Batch, b.Batch)
+	}
+	if !ok || p.Batch != "" {
+		t.Errorf("the program is %+v", p)
+	}
+}
+
 // TestAnAgentReadsAboutMemoryBeforeItStartsMore: an agent gets a refusal with
 // the way past it, and the person gets none.
 func TestAnAgentReadsAboutMemoryBeforeItStartsMore(t *testing.T) {

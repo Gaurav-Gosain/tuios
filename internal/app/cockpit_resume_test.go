@@ -47,6 +47,9 @@ func TestAgentCardWidths(t *testing.T) {
 					it.Name = "worker-service-" + string(rune('a'+i))
 					it.Ended = "the system killed it because memory ran out"
 					it.Batch = "batch-1"
+					if i > 2 {
+						it.Harness, it.Session = "codex", "other"
+					}
 					items[i] = it
 				}
 				m.applyInboxSnapshot(InboxSnapshotMsg{Items: items})
@@ -75,6 +78,9 @@ func TestAgentCardWidths(t *testing.T) {
 			case "ended":
 				if strings.Count(plain, "Memory ran out") != 5 || !strings.Contains(plain, "Resume all") {
 					t.Errorf("missing reason at %d:\n%s", m.Width, plain)
+				}
+				if m.Width == 160 && !strings.Contains(plain, "2 sessions") {
+					t.Errorf("the row names one session for two:\n%s", plain)
 				}
 				for i := range 5 {
 					if !strings.Contains(plain, string(rune('1'+i))+"  worker-service-"+string(rune('a'+i))+" ") {

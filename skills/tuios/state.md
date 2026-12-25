@@ -285,6 +285,7 @@ conversation id. So report your id early, from the session start hook.
 ```sh
 tuios resume-agent -s work -w build --dry-run   # print the command
 tuios resume-agent -s work -w build             # type it into that pane's shell
+tuios resume-agent --all                        # every agent you started that ended, one after another
 ```
 
 `resume-agent` types only into a shell at its prompt (`not_ready` otherwise) and

@@ -17,9 +17,10 @@ import (
 // against the real binary: a pane records a conversation, the daemon is
 // killed and started again, and the restored pane is offered back. The dock
 // says so, the Inbox lists it under Resume with the exact command and names
-// the key that resumes them all. x marks two of five offers and y resumes
-// both, y alone resumes the row under the cursor, and * then y resumes the
-// rest. The view stays open through all three, and the items go.
+// the key that resumes them all. The five offers of one restart are one row, and
+// the agent with approvals off is its first. 2 resumes the second agent of the
+// row. x marks the row and moves to the next one, and y resumes the agents of
+// the marked row. The view stays open through both, and the items go.
 //
 // The harness is a user manifest whose resume command is an echo, so the test
 // sees the command run in a real shell without a real agent.
@@ -39,8 +40,10 @@ import (
 // its state push (daemon_resurrect.go), the Inbox still lists the offer but
 // resume-agent finds no conversation on the pane, and the dry run fails.
 // With addResumable not called by list-windows, the plan names no agent.
-// With y not routed to InboxAgentsBulkResume while rows are marked
-// (inbox_input.go), y with two marks resumes one. With the kept flags not
+// With the risky agents not sorted first (foldEnded), 2 resumes the agent with
+// approvals off. With y not routed to InboxAgentsBulkResume while a row is
+// marked (inbox_input.go), y acts on the row under the cursor and resumes
+// nothing. With the kept flags not
 // noted by the detection poll (agent_detect.go), or not put back after the
 // restore's state push (daemon_resurrect.go), the Claude offer has no flags.
 // With keep_risky cut from the Claude manifest, nothing names approvals off.
@@ -167,33 +170,11 @@ argv = ["echo", "resumed-{session_id}"]
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
-		return strings.Contains(text, "5 needs you") && strings.Contains(text, "Resume") && strings.Contains(text, "echo resumed-") &&
-			strings.Contains(text, "* y resume all") && strings.Contains(text, "Resumes with approvals off")
+		return strings.Contains(text, "5 agents ended") && strings.Contains(text, "Resume all") && strings.Contains(text, "Approvals off")
 	}, uiTimeout); err != nil {
-		t.Fatalf("ASSERTION: the Inbox never listed the offers with the resume all key and the approvals warning: %v\n%s", err, term.Snapshot())
+		t.Fatalf("ASSERTION: the Inbox never listed the offers as one row with the approvals warning: %v\n%s", err, term.Snapshot())
 	}
 	saveFrame(t, term, "resume-inbox")
-	steps := 0
-	for ; steps < len(convs); steps++ {
-		if term.WaitFor(func(s tuitest.Screen) bool {
-			text := s.Text()
-			return strings.Contains(text, riskyWarning) && riskyBadge(text)
-		}, time.Second) == nil {
-			break
-		}
-		if err := term.SendKeys("j"); err != nil {
-			t.Fatalf("move down: %v", err)
-		}
-	}
-	if steps == len(convs) {
-		t.Fatalf("ASSERTION: no card names the whole approvals warning:\n%s", term.Snapshot())
-	}
-	saveFrame(t, term, "resume-risky-card")
-	for range steps {
-		if err := term.SendKeys("k"); err != nil {
-			t.Fatalf("move up: %v", err)
-		}
-	}
 
 	ran := func(name string) bool {
 		out, _ := tuiosCLI(t, base, "capture-pane", "-s", name)
@@ -204,6 +185,7 @@ argv = ["echo", "resumed-{session_id}"]
 		}
 		return false
 	}
+	reported := map[string]bool{}
 	waitRan := func(n int, what string) []string {
 		t.Helper()
 		deadline := time.Now().Add(uiTimeout)
@@ -212,6 +194,10 @@ argv = ["echo", "resumed-{session_id}"]
 			for name := range convs {
 				if ran(name) {
 					resumed = append(resumed, name)
+					if !reported[name] {
+						reported[name] = true
+						mustCLI(t, base, "set-agent-state", "-s", name, "working", "--harness", harnessOf(name), "--agent-session-id", convs[name])
+					}
 				} else {
 					left = append(left, name)
 				}
@@ -225,66 +211,41 @@ argv = ["echo", "resumed-{session_id}"]
 			pause(t, "poll again", 100*time.Millisecond)
 		}
 	}
-	stayed := func(count, what string) {
+	stayed := func(text, what string) {
 		t.Helper()
 		if err := term.WaitFor(func(s tuitest.Screen) bool {
-			text := s.Text()
-			return strings.Contains(text, "New agent") && strings.Contains(text, count) && !strings.Contains(text, " marked ")
+			return strings.Contains(s.Text(), "New agent") && strings.Contains(s.Text(), text)
 		}, uiTimeout); err != nil {
-			t.Fatalf("ASSERTION: %s: the view did not stay open on %q: %v\n%s", what, count, err, term.Snapshot())
+			t.Fatalf("ASSERTION: %s: the view did not stay open on %q: %v\n%s", what, text, err, term.Snapshot())
 		}
 	}
 
-	if err := term.SendKeys("x", "x"); err != nil {
-		t.Fatalf("mark two rows: %v", err)
+	if err := term.SendKeys("2"); err != nil {
+		t.Fatalf("resume the second agent of the row: %v", err)
+	}
+	left := waitRan(1, "2 on the row")
+	if !slices.Contains(left, claudeSession) {
+		t.Fatalf("ASSERTION: 2 resumed the agent with approvals off, which is the first of the row:\n%s", term.Snapshot())
+	}
+	stayed("4 agents ended", "after 2 on the row")
+	stayed("1 working", "after the resumed agent reported in")
+	saveFrame(t, term, "resume-one-done")
+
+	if err := term.SendKeys("x"); err != nil {
+		t.Fatalf("mark the row: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		text := s.Text()
-		return strings.Contains(text, "2 marked") && strings.Contains(text, "y resume marked") &&
-			strings.Contains(text, "d dismiss") && !strings.Contains(text, "reply to each") &&
-			!hintIn(text, "1 allow") && !hintIn(text, "3 reject")
+		return strings.Contains(text, "1 marked") && strings.Contains(text, "y resume marked") && strings.Contains(text, "d dismiss") &&
+			!strings.Contains(text, "reply to each") && !hintIn(text, "1 allow") && !hintIn(text, "3 reject")
 	}, uiTimeout); err != nil {
-		t.Fatalf("ASSERTION: x did not mark two Resume rows, or the footer offers keys that do nothing for them: %v\n%s", err, term.Snapshot())
+		t.Fatalf("ASSERTION: x did not mark the row, or the footer offers keys that do nothing for it: %v\n%s", err, term.Snapshot())
 	}
 	saveFrame(t, term, "resume-marked")
 	if err := term.SendKeys("y"); err != nil {
-		t.Fatalf("resume the marked rows: %v", err)
+		t.Fatalf("resume the marked row: %v", err)
 	}
-	left := waitRan(2, "y with two marks")
-	stayed("3 needs you", "after y with two marks")
-	for name := range convs {
-		if slices.Contains(left, name) {
-			continue
-		}
-		mustCLI(t, base, "set-agent-state", "-s", name, "working", "--harness", harnessOf(name), "--agent-session-id", convs[name])
-	}
-	stayed("2 working", "after the resumed agents reported in")
-	saveFrame(t, term, "resume-marked-done")
-
-	if err := term.SendKeys("y"); err != nil {
-		t.Fatalf("resume the row under the cursor: %v", err)
-	}
-	if term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(s.Text(), "Resuming") }, time.Second) == nil {
-		saveFrame(t, term, "resume-one-resuming")
-	}
-	waitRan(3, "y on one row")
-	stayed("2 needs you", "after y on one row")
-	saveFrame(t, term, "resume-one-done")
-
-	if err := term.SendKeys("*"); err != nil {
-		t.Fatalf("mark every row: %v", err)
-	}
-	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		text := s.Text()
-		return strings.Contains(text, "4 marked") && strings.Contains(text, "y resume marked")
-	}, uiTimeout); err != nil {
-		t.Fatalf("ASSERTION: * did not mark every row: %v\n%s", err, term.Snapshot())
-	}
-	saveFrame(t, term, "resume-all-marked")
-	if err := term.SendKeys("y"); err != nil {
-		t.Fatalf("resume every row: %v", err)
-	}
-	waitRan(5, "* then y")
+	waitRan(5, "y with a mark on the row above the cursor")
 	resumedArgv := "claude-argv: --resume " + convs[claudeSession] + " --permission-mode plan --model sonnet --dangerously-skip-permissions"
 	if out := mustCLI(t, base, "capture-pane", "--unwrap", "-s", claudeSession); !slices.ContainsFunc(strings.Split(out, "\n"), func(l string) bool {
 		return strings.TrimSpace(l) == resumedArgv
@@ -295,7 +256,7 @@ argv = ["echo", "resumed-{session_id}"]
 		text := s.Text()
 		return strings.Contains(text, "New agent") && !strings.Contains(text, "echo resumed-") && !strings.Contains(text, " marked ")
 	}, uiTimeout); err != nil {
-		t.Fatalf("ASSERTION: after * then y the view did not stay open with no offer left: %v\n%s", err, term.Snapshot())
+		t.Fatalf("ASSERTION: after y the view did not stay open with no offer left: %v\n%s", err, term.Snapshot())
 	}
 	saveFrame(t, term, "resume-all-done")
 

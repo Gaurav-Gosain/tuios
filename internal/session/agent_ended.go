@@ -620,7 +620,7 @@ func (d *Daemon) runResume(job resumeJob) error {
 	if sess == nil {
 		return errResumeGone
 	}
-	_, err := d.typeResumeAs(sess, job.window, job.argv)
+	_, err := d.typeResumeAs(sess, job.window, job.argv, false)
 	return err
 }
 
