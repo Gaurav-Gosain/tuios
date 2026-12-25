@@ -709,9 +709,10 @@ func (n *notifier) action(id, action, text string) {
 	}
 	a.Answered, a.Shown, a.Text = true, true, text
 	n.saveLocked()
+	name := a.row().Name()
 	n.mu.Unlock()
 	go func() {
-		n.say(id, a.row().Name(), "Sending your answer", "")
+		n.say(id, name, "Sending your answer", "")
 		r, err := n.send(a, action, text)
 		if err == nil {
 			log.Printf("notify: %s on %s sent", action, id)
