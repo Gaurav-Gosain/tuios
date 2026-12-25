@@ -113,12 +113,17 @@ func TestARevokeWaitsForTheDisk(t *testing.T) {
 	f := newAccessFixture(t)
 	first, second := f.pane("web", GrantRead), f.pane("api", GrantRead)
 	f.always(first, "write")
-	_, release, _ := holdWrites(t, &f.d.access.file)
+	started, release, _ := holdWrites(t, &f.d.access.file)
 
 	began := time.Now()
 	given := f.always(second, "write")
 	if took := time.Since(began); took >= saveReplyWait {
 		t.Errorf("a grant waited %v for the disk", took)
+	}
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the grant was not saved")
 	}
 
 	began = time.Now()
