@@ -495,6 +495,43 @@ func TestBorderMoves(t *testing.T) {
 	r.until("the pane does not close", func() bool { return r.HasText("Closed shell.") })
 }
 
+// TestBorderGoesBack: a finger that the system takes leaves the panes as they
+// were.
+func TestBorderGoesBack(t *testing.T) {
+	r := terminal(t, aTablet)
+	left, right := r.box("Terminal auth-refresh"), r.box("Terminal shell")
+	at := ui.Point{X: (left.X + left.W + right.X) / 2, Y: left.Y + left.H/2}
+	r.pull(at, ui.Point{X: at.X - 100, Y: at.Y})
+	r.FingerCancel()
+	r.settle()
+	if now := r.box("Terminal auth-refresh"); now != left {
+		t.Errorf("the pane was %v and is %v", left, now)
+	}
+	if got := r.called("set-layout"); len(got) > 0 {
+		t.Errorf("the app saved %q", got)
+	}
+}
+
+// TestPanesStayWhenTheMachineGoesAway: the panes stay to read while their
+// machine does not answer, with words that say so.
+func TestPanesStayWhenTheMachineGoesAway(t *testing.T) {
+	for _, d := range devices {
+		r := terminal(t, d)
+		r.b.Change(func() {
+			r.b.Machines[0], r.b.Fail = phonetest.Down(r.b.Machines[0]), phonetest.ErrOffline
+			r.b.PaneErr = phone.Offline
+		})
+		r.a.Redraw()
+		r.settle()
+		if !r.onScreen("Terminal auth-refresh") {
+			t.Errorf("%s: the pane is gone: %q", d.name, r.Texts())
+		}
+		if !r.HasText(phone.Offline+" Retrying.") && !r.HasText("devbox is not connected. You can answer when it connects again.") {
+			t.Errorf("%s: no words say that the machine is away: %q", d.name, r.Texts())
+		}
+	}
+}
+
 func TestWorkspaces(t *testing.T) {
 	r := terminal(t, aTablet, five)
 	r.sees("job 3")

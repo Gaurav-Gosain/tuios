@@ -63,6 +63,25 @@ func TestTapOnAnotherPaneOnlyChoosesIt(t *testing.T) {
 	r.want("", "\rls")
 }
 
+// TestBackTypesNothing: Back leaves a pane that takes the keys and sends no
+// Escape to its program, which can stop an agent.
+func TestBackTypesNothing(t *testing.T) {
+	r := openPane(t, aPhone, "w1")
+	r.press(leftPane)
+	r.Type("a")
+	r.pass(time.Second)
+	if got := r.got(); got != "a" {
+		t.Fatalf("the pane got %q", got)
+	}
+	r.Back()
+	r.pass(time.Second)
+	r.Back()
+	r.pass(time.Second)
+	if _, still := r.AccessNamed(leftPane); still || r.got() != "a" {
+		t.Errorf("the pane got %q, and the screen shows %q", r.got(), r.Texts())
+	}
+}
+
 // TestKeyboardStaysClosed: a person who closed the keyboard gets it back only
 // with a tap, whatever opens and closes in between.
 func TestKeyboardStaysClosed(t *testing.T) {

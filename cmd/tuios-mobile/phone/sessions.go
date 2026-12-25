@@ -50,9 +50,10 @@ type stage struct {
 	err, from           string
 	rev                 int
 
-	drag   *arrange.Drag
-	finger arrange.Point
-	pull   *arrange.Pull
+	drag       *arrange.Drag
+	finger     arrange.Point
+	pull       *arrange.Pull
+	pulledFrom float64
 }
 
 func (a *App) stageOf(r Route) *stage {

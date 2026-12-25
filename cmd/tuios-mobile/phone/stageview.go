@@ -788,7 +788,7 @@ func (p *stagePart) pull(g arrange.Grip, e ui.PointerEvent) {
 	case ui.PointerPress:
 		if e.Button == 0 && !a.viewOnly(st.at.Machine) {
 			pull := g.Pull(p.at(e))
-			st.pull = &pull
+			st.pull, st.pulledFrom = &pull, g.Split.Ratio
 		}
 	case ui.PointerMove:
 		if st.pull == nil {
@@ -799,9 +799,14 @@ func (p *stagePart) pull(g arrange.Grip, e ui.PointerEvent) {
 		if st.pull == nil {
 			return
 		}
+		split := st.pull.Grip.Split
+		if e.Kind == ui.PointerCancel {
+			split.Ratio = st.pulledFrom
+		}
+		moved := split.Ratio != st.pulledFrom
 		st.pull = nil
 		st.rev++
-		if save := st.save; save != nil {
+		if save := st.save; save != nil && moved {
 			machine := st.at.Machine
 			go func() {
 				if err := save(); err != nil {
