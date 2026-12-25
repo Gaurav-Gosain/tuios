@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"slices"
 	"strconv"
 
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
@@ -496,7 +496,7 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 			rects = append(rects, r)
 		}
 	}
-	slices.SortFunc(rects, func(a, b sixelRect) int {
+	sortx.ShortStableFunc(rects, func(a, b sixelRect) int {
 		if a.y != b.y {
 			return a.y - b.y
 		}
@@ -549,7 +549,7 @@ func blankCellKeepGround(c *uv.Cell) {
 }
 
 func sixelRects(id uint32, hits []sixelHit, native bool, hostRows int) []sixelRect {
-	slices.SortFunc(hits, func(a, b sixelHit) int {
+	sortx.ShortStableFunc(hits, func(a, b sixelHit) int {
 		if a.y != b.y {
 			return a.y - b.y
 		}
