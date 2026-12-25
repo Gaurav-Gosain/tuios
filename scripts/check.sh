@@ -6,6 +6,8 @@
 #                                    # origin/main (the form to run before a
 #                                    # pull request is marked ready)
 #   scripts/check.sh --changed REF   # the same against another base
+#   scripts/check.sh --debug NAME    # run one local test outside the gate
+#   scripts/check.sh --debug --list  # list the available tests
 #   scripts/check.sh --only vet,lint # a subset, by check name
 #
 # Checks, in order (a check marked "report" prints its findings and never
@@ -40,6 +42,12 @@ set -uo pipefail
 
 cd "$(dirname "$0")/.."
 root=$PWD
+
+# A focused run cannot replace any part of the changed-file gate.
+if [ "${1:-}" = --debug ]; then
+	shift
+	exec scripts/debug-test.sh "$@"
+fi
 
 modules=(. e2e/tui progstatus vt swatch shot tml plot loom sketch acp harness nitpick progresume trp glint cell cellstr ui ui/chart ui/cli ui/new plugins/ci)
 mapfile -t cross_goos < <(grep -v '^#' scripts/platforms.txt)

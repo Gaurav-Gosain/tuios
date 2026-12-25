@@ -32,6 +32,8 @@ The `justfile` at the root holds the dev commands. Install [just](https://just.s
 | `just run-debug` | Runs the TUI with `--debug` against a throwaway daemon. |
 | `just logs` | Follows the live daemon's log file. |
 | `just test` | Runs the unit tests of every module on half the cores, at low priority. |
+| `just test --debug --list` | Lists the functional tests that can run without compiler optimization. |
+| `just test --debug NAME` | Runs one listed test locally. You can also use `scripts/check.sh --debug NAME`. |
 | `just e2e [pattern]` | Builds the binary and runs the end-to-end suite, or the tests that match the pattern. |
 | `just e2e-flake TEST N` | Runs one end-to-end test N times and counts the failures. |
 | `just lint` | Runs golangci-lint, `go vet` for each OS, and `internal/lint`. |
@@ -41,6 +43,10 @@ The `justfile` at the root holds the dev commands. Install [just](https://just.s
 | `just wire-fixtures VERSION` | Records the daemon wire of this build as the fixtures of release VERSION. |
 | `just ci` | Runs the local part of CI: format, tidy, lint, unit tests and binary size. |
 | `just clean` | Stops the throwaway daemons and removes what the recipes built. |
+
+The debug option disables optimization and inlining for app and session in the test build.
+Use the standard build for tests that measure time, memory or size.
+Run `just check --changed` separately before review.
 
 ## Release steps
 
