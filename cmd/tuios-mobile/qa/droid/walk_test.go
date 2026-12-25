@@ -61,6 +61,7 @@ var steps = []step{
 	{"notify", true, (*walk).notify},
 	{"background", true, (*walk).background},
 	{"link-lost", true, (*walk).linkLost},
+	{"crowd", true, (*walk).crowd},
 }
 
 // lentSteps are the steps for the device of a person. The quick part ends with
@@ -68,7 +69,7 @@ var steps = []step{
 var lentSteps = []string{
 	"start", "pair", "pane", "close-pane",
 	"feel", "gestures", "long-press", "pinch", "motion", "tabs", "search", "home-views", "answer", "agent-states", "conversation", "terminal-scroll", "terminal-select",
-	"turn", "new-agent", "files", "file-scroll", "address", "back", "link-lost", "more",
+	"turn", "new-agent", "files", "file-scroll", "address", "back", "link-lost", "more", "crowd",
 }
 
 // plan returns the steps to go.
@@ -540,33 +541,55 @@ func (w *walk) note(format string, args ...any) {
 	w.felt = append(w.felt, "- "+line)
 }
 
+// fling scrolls a part of the screen up and down, and notes the frames.
+func (w *walk) fling(what string, at Rect) {
+	w.t.Helper()
+	x := at.X1 + (at.X2-at.X1)*2/3
+	from, to := at.Y1+(at.Y2-at.Y1)*4/5, at.Y1+(at.Y2-at.Y1)/5
+	end := w.film("feel-"+strings.ReplaceAll(what, " ", "-"), false)
+	for _, way := range [][2]int{{to, from}, {from, to}} {
+		f := w.Drawn(func() {
+			w.Drag(x, way[0], x, way[1], 120*time.Millisecond)
+			time.Sleep(900 * time.Millisecond)
+		})
+		w.note("Scroll of the %s: %s", what, f)
+	}
+	end()
+	w.Drag(x, to, x, from, 120*time.Millisecond)
+	moving := w.rate()
+	time.Sleep(4 * time.Second)
+	w.note("Screen while the %s moves: %s. After 4 s of rest: %s", what, moving, w.rate())
+}
+
+// crowd measures the scroll of Home with thirty agents, and of a pane with much
+// output. It is the last step, because its panes stay.
+func (w *walk) crowd() {
+	for i := range 30 {
+		name := fmt.Sprintf("agent%02d", i+1)
+		w.m.open(name, "sh", "-c", "sleep 3600")
+		w.m.agent(name, "working", "", "Paints lamp "+strconv.Itoa(i+1))
+	}
+	w.root("Home")
+	w.See("agent", 20*time.Second)
+	w.page("crowd-home", false)
+	w.fling("Home with 30 agents", Rect{w.width / 12, w.high / 3, w.width * 5 / 12, w.high * 5 / 6})
+	w.m.open("flood", "sh", "-c", "seq 1 20000; exec cat")
+	w.shop("flood")
+	w.See("20000", 30*time.Second)
+	w.fling("pane with 20000 lines", w.terminal("flood").At)
+	w.memory("with 30 agents and 20000 lines")
+}
+
 // feel measures what a hand feels: even frames while things move, what the
 // keyboard is told, and the short buzz of a long press.
 func (w *walk) feel() {
 	w.memory("before scrolling")
-	fling := func(what string, at Rect) {
-		x := at.X1 + (at.X2-at.X1)*2/3
-		from, to := at.Y1+(at.Y2-at.Y1)*4/5, at.Y1+(at.Y2-at.Y1)/5
-		end := w.film("feel-"+what, false)
-		for _, way := range [][2]int{{to, from}, {from, to}} {
-			f := w.Drawn(func() {
-				w.Drag(x, way[0], x, way[1], 120*time.Millisecond)
-				time.Sleep(900 * time.Millisecond)
-			})
-			w.note("Scroll of the %s: %s", what, f)
-		}
-		end()
-		w.Drag(x, to, x, from, 120*time.Millisecond)
-		moving := w.rate()
-		time.Sleep(4 * time.Second)
-		w.note("Screen while the %s moves: %s. After 4 s of rest: %s", what, moving, w.rate())
-	}
 	w.writer()
-	fling("conversation", Rect{0, w.high / 6, w.width, w.high * 5 / 6})
+	w.fling("conversation", Rect{0, w.high / 6, w.width, w.high * 5 / 6})
 	w.m.open("numbers", "sh", "-c", "seq 1 500; exec cat")
 	w.shop("numbers")
 	w.See("500", 15*time.Second)
-	fling("terminal", w.terminal("numbers").At)
+	w.fling("terminal", w.terminal("numbers").At)
 
 	x, y := w.terminal("numbers").At.center()
 	end := w.film("feel-keyboard", false)
@@ -601,7 +624,7 @@ func (w *walk) feel() {
 	if n, ok := w.row("server.log"); ok {
 		w.TapNode(n)
 		time.Sleep(2 * time.Second)
-		fling("file", Rect{w.width / 3, w.high / 6, w.width, w.high * 5 / 6})
+		w.fling("file", Rect{w.width / 3, w.high / 6, w.width, w.high * 5 / 6})
 	}
 
 	for _, c := range []struct{ tab, label string }{{"Home", "New"}, {"Projects", "Menu of shop"}, {"More", "Settings"}} {

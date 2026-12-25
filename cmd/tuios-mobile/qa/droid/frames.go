@@ -89,7 +89,7 @@ func (f Frames) String() string {
 	}
 	in := slices.Sorted(slices.Values(f.Gaps))
 	ms := func(d time.Duration) string { return fmt.Sprintf("%.1f", float64(d)/1e6) }
-	return fmt.Sprintf("%d frames in %s ms, refresh %s ms, middle %s ms, 95%% %s ms, worst %s ms, %d late", f.Shown, ms(f.took()), ms(f.Refresh), ms(in[len(in)/2]), ms(in[len(in)*95/100]), ms(in[len(in)-1]), f.late())
+	return fmt.Sprintf("%d frames in %s ms, refresh %s ms, middle %s ms, 90%% %s ms, 99%% %s ms, worst %s ms, %d late", f.Shown, ms(f.took()), ms(f.Refresh), ms(in[len(in)/2]), ms(in[len(in)*90/100]), ms(in[len(in)*99/100]), ms(in[len(in)-1]), f.late())
 }
 
 // Drawn runs do and returns the frames that the app showed in that time.
