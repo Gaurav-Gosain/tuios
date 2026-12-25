@@ -324,8 +324,10 @@ tuios.dev/harness
 github.com/godbus/dbus/v5
 
 # Daemon verbs, persistence, layout, overlays, dialog editor, snapshot pack,
-# and TML UI frames verified against PTY, broadcast, scan, gob, snapshot,
-# JSON verb, and frame benchmarks.
+# TML UI frames, and TUI app (hot paths isolated in internal/fnv, internal/input,
+# and direct field checks) verified against PTY, broadcast, scan, gob, snapshot,
+# JSON verb, frame, typing, and mouse benchmarks.
+github.com/Gaurav-Gosain/tuios/internal/app
 github.com/Gaurav-Gosain/tuios/internal/session
 github.com/Gaurav-Gosain/tuios/internal/layout
 github.com/Gaurav-Gosain/tuios/internal/overlay
