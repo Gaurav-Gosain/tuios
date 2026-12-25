@@ -377,7 +377,7 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		el.Style(s.Invisible(func() bool { return q.sizes.form.Get() != tileCard }))
 	}
 	el.Children(func() {
-		head = row(s.Gap(10), s.Padding(14, 8, 0, 18), s.MinHeight(touch), s.NoShrink(true))
+		head = row(s.Align(s.Start), s.Gap(10), s.Padding(14, 8, 0, 18), s.NoShrink(true))
 		above, tall := head.Size(), ui.NewSignal(float32(touch))
 		tallOf(head, tall)
 		writes := textSize(font.Body)
@@ -405,44 +405,8 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		}
 		sized.head, sized.answers = headTall, below.Get
 		head.Children(func() {
-			needDot()
-			large := func() bool { return a.scale() >= largeText }
-			row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(func() float32 {
-				if large() {
-					return 0
-				}
-				return 10
-			}), s.Direction(func() s.Axis {
-				if large() {
-					return s.Vertical
-				}
-				return s.Horizontal
-			}), s.Align(func() s.Alignment {
-				if large() {
-					return s.Start
-				}
-				return s.Center
-			})).Children(func() {
-				line(func() string { return q.row().Name() }, font.Name, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
-				line(func() string {
-					place := placeOf(q.row().Row)
-					if n := more(); q.near || q.here {
-						switch {
-						case n == 0:
-							return ""
-						case above.Get().Width < cardRoom*a.scale():
-							return strconv.Itoa(n) + " more"
-						case n == 1:
-							return "1 more question"
-						}
-						return strconv.Itoa(n) + " more questions"
-					}
-					if n := more(); n > 0 {
-						return place + " · " + strconv.Itoa(n) + " more"
-					}
-					return place
-				}, font.Line, tone.Text3).Style(s.Shrink(20), s.MinWidth(0))
-			})
+			row(s.MinHeight(a.nameRoom), s.NoShrink(true)).Children(needDot)
+			a.askWho(q, more, func() bool { return above.Get().Width < cardRoom*a.scale() })
 			button("Later", lookQuiet, func() {
 				r := ui.Untrack(q.row).Row
 				a.change(func() { q.queue.Later(r) })
@@ -493,6 +457,70 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 	a.footed(el)
 	a.lightsAsk(el, q)
 	return el
+}
+
+// nameLine is the height of one line of a name at text size 1.
+const nameLine = 22
+
+// nameRoom is the height of the Later button, which the first line of a name
+// stands beside.
+func (a *App) nameRoom() float32 { return max(touch, nameLine*a.scale()+20) }
+
+// askWho says whose question a card has, and how many more wait. In the
+// conversation of the same agent the title has the name already.
+func (a *App) askWho(q *asked, more func() int, narrow func() bool) {
+	name := func() string { return q.row().Name() }
+	others := func() string {
+		n := more()
+		switch {
+		case n == 0:
+			return ""
+		case (!q.near || q.pane) && narrow():
+			return itoa(n) + " more"
+		}
+		return plural(n, "more question", "more questions")
+	}
+	fills := s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
+	drops := s.PaddingTop(func() float32 { return (a.nameRoom() - nameLine*a.scale()) / 2 })
+	switch {
+	case q.near && !q.pane:
+		row(fills, drops, s.Wrap(true), s.GapX(10)).Children(func() {
+			txt("Needs you", font.Name, tone.Need)
+			txt(others, font.Line, tone.Text3).Style(tabular)
+		})
+	case q.near || q.here:
+		large := func() bool { return a.scale() >= largeText }
+		row(fills, drops, s.Gap(func() float32 {
+			if large() {
+				return 0
+			}
+			return 10
+		}), s.Direction(func() s.Axis {
+			if large() {
+				return s.Vertical
+			}
+			return s.Horizontal
+		}), s.Align(func() s.Alignment {
+			if large() {
+				return s.Start
+			}
+			return s.Center
+		})).Children(func() {
+			line(name, font.Name, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+			line(others, font.Line, tone.Text3).Style(s.Shrink(20), s.MinWidth(0))
+		})
+	default:
+		column(fills, drops, s.PaddingBottom(10)).Children(func() {
+			txt(name, font.Name, tone.Text)
+			txt(func() string {
+				words := placeOf(q.row().Row)
+				if n := more(); n > 0 {
+					words += " · " + itoa(n) + noBreak + "more"
+				}
+				return words
+			}, font.Line, tone.Text3)
+		})
+	}
 }
 
 func veiled(under func() s.Color, list func(at *ui.ScrollState)) ui.Element {

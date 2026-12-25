@@ -1587,3 +1587,44 @@ func TestEveryAnswerWithItsCommand(t *testing.T) {
 		t.Fatalf("no room for the command between %+v and %+v", later, allow)
 	}
 }
+
+// TestTheCardNamesAnotherAgentInFull: in a conversation the card of the same
+// agent leaves its name to the title. The one of another agent has the whole
+// name on lines of its own, and the place below it.
+func TestTheCardNamesAnotherAgentInFull(t *testing.T) {
+	const long = "retry-policy-of-the-upload-queue-and-its-tests"
+	for _, on := range [][3]float32{{393, 852, 1}, {800, 1280, 1.8}} {
+		scale := on[2]
+		high := map[string]float32{}
+		for _, name := range []string{"writer", long} {
+			it := otherAgent(heldBash("", "touch build"))
+			it.Name = name
+			r := askApp(t, on[0], on[1], heldBash("r1", "ls"), it)
+			r.set(func(m *Machine) { m.State.Agents[1].Name = name })
+			r.SetPreferences(ui.Preferences{TextScale: scale})
+			r.a.Open(Route{Kind: routeTalk, Machine: "devbox", Session: "web", Window: "w1"}, false)
+			r.settle()
+			r.sees("Needs you")
+			r.sees("1 more question")
+			card := r.at("Later: reader").Bounds
+			for _, n := range r.AccessAll() {
+				if n.Name == "reader" && n.Bounds.Y+n.Bounds.H > card.Y {
+					t.Errorf("at %v the card says the name in the title again", scale)
+				}
+			}
+			r.tap("Later: reader")
+			r.tap(name + " asks to run a command")
+			who, later, place := r.at(name).Bounds, r.at("Later: "+name).Bounds, r.at("web on devbox").Bounds
+			if who.X+who.W > later.X || place.Y < who.Y+who.H {
+				t.Errorf("at %v the name %+v is over the place %+v or Later %+v", scale, who, place, later)
+			}
+			if mid := later.Y + later.H/2; mid < who.Y || mid > place.Y {
+				t.Errorf("at %v Later %+v is not beside the name %+v", scale, later, who)
+			}
+			high[name] = who.H
+		}
+		if high[long] <= high["writer"] {
+			t.Errorf("at %v the long name has one line: %v", scale, high)
+		}
+	}
+}
