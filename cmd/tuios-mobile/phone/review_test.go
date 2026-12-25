@@ -403,9 +403,10 @@ func TestARefreshMovesANote(t *testing.T) {
 	r.sees("Look here.")
 	r.repo.Set(phonetest.Added("pkg/other.go", 1, 3))
 	r.press("Refresh")
-	r.shows("1 of 2")
-	r.press("Next file")
-	r.shows("Look here.")
+	r.shows("2 of 2")
+	r.sees("Look here.")
+	r.press("Previous file")
+	r.hides("Look here.")
 }
 
 // TestARefreshKeepsThePlace: lines that show up above the ones the person reads
@@ -458,8 +459,12 @@ func TestTheNoteStaysOverTheKeyboard(t *testing.T) {
 				r.Type(" a name")
 				r.settle()
 				r.over(w.h-w.keyboard, "Note", "Save note")
+				long := strings.Repeat(" that says what it is for", 20)
+				r.Type(long)
+				r.settle()
+				r.over(w.h-w.keyboard, "Note", "Save note")
 				r.press("Save note")
-				if got := r.kept(); len(got) != 1 || got[0].Text != "Give it a name" {
+				if got := r.kept(); len(got) != 1 || got[0].Text != "Give it a name"+long {
 					t.Fatalf("the app keeps %+v", got)
 				}
 			})
@@ -481,7 +486,7 @@ func TestACrashWhileSendingSendsOnce(t *testing.T) {
 		all[k] = n
 	}
 	notes, _ := json.Marshal(all)
-	out, _ := json.Marshal([]phone.Unsent{{ID: "phone-1", Machine: "devbox", Session: "api", Window: "w6", Title: "rate-limits", Harness: "claude-code", Text: "Only once."}})
+	out, _ := json.Marshal([]phone.Unsent{{ID: "phone-1", Machine: "devbox", Session: "api", Window: "w6", Title: "rate-limits", Harness: "claude-code", Text: "Only once.", State: "waits"}})
 	r.disk["review-notes"], r.disk["unsent"] = notes, out
 	r.start()
 	r.until("the message goes", func() bool { return len(r.arrived()) == 1 })

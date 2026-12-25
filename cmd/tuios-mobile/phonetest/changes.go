@@ -224,4 +224,3 @@ func Changes() []review.File {
 		changed("internal/auth/token_test.go", "M", testDiff),
 	}
 }
-

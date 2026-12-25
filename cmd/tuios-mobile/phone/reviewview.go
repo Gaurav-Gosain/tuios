@@ -636,7 +636,7 @@ func (a *App) noteSheet(st *reviewState) {
 			a.closeNote(st, st.note)
 		}
 	})
-	a.sheetOver(st.writes, "Note", func() string {
+	a.sheetOver(st.writes, "Write a note", func() string {
 		if !st.writes.Get() {
 			return "Note"
 		}
@@ -647,9 +647,58 @@ func (a *App) noteSheet(st *reviewState) {
 	})
 }
 
+type quoteForm int
+
+const (
+	// quoteAll is the line with the ones beside it, and quoteLine the line
+	// alone.
+	quoteAll quoteForm = iota
+	quoteLine
+	quoteNone
+)
+
+type noteSpace struct {
+	quote *ui.Memo[quoteForm]
+	text  *ui.Memo[float32]
+}
+
+// noteRoom shares the room over the keyboard between the line of a note and its
+// text. The buttons always have their place.
+func noteRoom() noteSpace {
+	size, safe, tight, scale := ui.Current().Size(), ui.Current().SafeArea(), tightOver(), textScale()
+	rest := func() float32 {
+		in, k := safe.Get(), scale()
+		h := size.Get().Height - in.Top - in.Bottom - grabber - 48
+		if !tight() {
+			h -= max(48, font.Sheet.Line*k) + 16
+		}
+		return h - max(52, font.Button.Line*k+24) - 16
+	}
+	quote := ui.NewMemo(func() quoteForm {
+		k := scale()
+		switch h := rest(); {
+		case tight() || h < 48+80:
+			return quoteNone
+		case h < 84+16+max(108, 3*fontCode.Line*k+40):
+			return quoteLine
+		}
+		return quoteAll
+	})
+	return noteSpace{quote, ui.NewMemo(func() float32 {
+		h, k := rest(), scale()
+		switch quote.Get() {
+		case quoteAll:
+			h -= max(108, 5*fontCode.Line*k+24) + 16
+		case quoteLine:
+			h -= 80
+		}
+		return max(48, min(h, 8*font.Body.Line*k+24))
+	})}
+}
+
 func (a *App) noteEditor(st *reviewState, id string) {
 	d := a.draft(draftNote + id)
-	tight := tightOver()
+	room := noteRoom()
 	type spot struct {
 		line, at int
 		side     string
@@ -672,8 +721,12 @@ func (a *App) noteEditor(st *reviewState, id string) {
 		}
 		return nil, -1
 	}
-	ui.Show(func() bool { return !tight() }, func() {
-		ui.DynamicOn(where, func(w spot) {
+	ui.Show(func() bool { return room.quote.Get() != quoteNone }, func() {
+		type view struct {
+			spot
+			quote quoteForm
+		}
+		ui.DynamicOn(func() view { return view{where(), room.quote.Get()} }, func(w view) {
 			n, ok := a.reviewNoteAt(st, id)
 			if !ok {
 				return
@@ -685,10 +738,14 @@ func (a *App) noteEditor(st *reviewState, id string) {
 			all, at := lines()
 			row(s.Radius(14), s.Background(tone.Well), s.Padding(6, 0, 6, 8)).Children(func() {
 				column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-					for i := max(0, at-1); i <= min(len(all)-1, at+1); i++ {
+					beside, most := 1, 3
+					if w.quote == quoteLine {
+						beside, most = 0, 1
+					}
+					for i := max(0, at-beside); i <= min(len(all)-1, at+beside); i++ {
 						ink, look := tone.Text3, s.Of(s.SingleLine(true))
 						if i == at {
-							ink, look = tone.Text, s.Of(s.MaxLines(3))
+							ink, look = tone.Text, s.Of(s.MaxLines(most))
 						}
 						ui.Row().Style(s.Gap(8), s.Padding(2, 6), s.Radius(6), s.When(i == at, s.Background(tone.Sel))).Children(func() {
 							_, number := lineSide(all[i])
@@ -704,7 +761,11 @@ func (a *App) noteEditor(st *reviewState, id string) {
 						}
 					}).KeepFocus().Disabled(at+by < 0 || at+by >= len(all))
 				}
-				column(s.NoShrink(true)).Children(func() {
+				way := s.Vertical
+				if w.quote == quoteLine {
+					way = s.Horizontal
+				}
+				ui.Row().Style(s.NoShrink(true), s.Direction(way)).Children(func() {
 					move("chevron-up", "Move the note up", -1)
 					move("chevron-down", "Move the note down", 1)
 				})
@@ -714,12 +775,7 @@ func (a *App) noteEditor(st *reviewState, id string) {
 	size := func() int { return len(review.CleanText(d.Get())) }
 	save := func() { a.saveNote(st, id) }
 	field := ui.TextAreaBase(d).Placeholder("Say what to change").Autocorrect(true).Lines(1, 8).OnChange(a.keepDrafts)
-	field.Label("Note").Style(s.MinHeight(func() float32 {
-		if tight() {
-			return 48
-		}
-		return 84
-	}), s.Radius(18), s.Background(tone.Fill), s.Padding(12, 16), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+	field.Label("Note").Style(s.MinHeight(func() s.Length { return s.Px(min(84, room.text.Get())) }), s.MaxHeight(func() s.Length { return s.Px(room.text.Get()) }), s.Radius(18), s.Background(tone.Fill), s.Padding(12, 16), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 	field.OnKey(func(k ui.KeyEvent) bool {
 		if k.Key != ui.KeyEnter || k.Mods != ui.Cmd {
 			return false
@@ -753,6 +809,6 @@ func (a *App) noteEditor(st *reviewState, id string) {
 			}
 			st.writes.Set(false)
 		})
-		button("Save note", lookMain, save).Disabled(func() bool { n := size(); return n == 0 || n > review.TextMax })
+		button("Save note", lookMain, save).KeepFocus().Disabled(func() bool { n := size(); return n == 0 || n > review.TextMax })
 	})
 }
