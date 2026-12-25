@@ -501,3 +501,30 @@ func TestAskingThePersonIsRefusedWithNoKeyboard(t *testing.T) {
 		t.Errorf("a refused ask left a record in the ring: %v", read)
 	}
 }
+
+func TestSendToClosedInboxNamesTimeWithoutOtherPanes(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess, a, b := twoWindowSession(t, d, "gone")
+	c := dialVerb(t, sp)
+	if err := sess.RenameDaemonWindow(b, "recipient"); err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now().UTC().Truncate(time.Second)
+	if _, err := sess.CloseDaemonWindow(b, "test"); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{b, b[:8], "recipient"} {
+		resp := callVerb(t, c, "send-agent-message", map[string]any{"session": "gone", "to": target, "text": "hello"})
+		e := errorOf(t, resp)
+		_, tail, found := strings.Cut(e["message"].(string), " closed at ")
+		stamp, _, _ := strings.Cut(tail, ". ")
+		at, err := time.Parse(time.RFC3339, stamp)
+		if !found || err != nil || at.Before(before) || at.After(time.Now()) || e["code"] != ErrVerbWindowNotFound || hintOf(t, e)["available"] != nil {
+			t.Fatalf("target %s: %v", target, e)
+		}
+	}
+	if err := sess.RenameDaemonWindow(a, "recipient"); err != nil {
+		t.Fatal(err)
+	}
+	result(t, callVerb(t, c, "send-agent-message", map[string]any{"session": "gone", "to": "recipient", "text": "hello"}))
+}

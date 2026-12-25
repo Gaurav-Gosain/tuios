@@ -330,7 +330,10 @@ func (d *Daemon) verbSendAgentMessage(cs *connState, params json.RawMessage) (an
 	return d.sendAgentMessage(cs, p, true)
 }
 
+type sendRateKey struct{ session, sender string }
+
 type sendAgentMessageParams struct {
+	rates       map[sendRateKey]*verbError
 	DeliveryID  string      `json:"delivery_id"`
 	Session     string      `json:"session"`
 	To          string      `json:"to"`
@@ -368,6 +371,7 @@ func (d *Daemon) sendAgentMessageSelect(cs *connState, p sendAgentMessageParams)
 	if verr != nil {
 		return nil, verr
 	}
+	p.rates = make(map[sendRateKey]*verbError)
 	results := make([]map[string]any, 0, len(panes))
 	sent := 0
 	for _, pane := range panes {
@@ -502,6 +506,12 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	if p.To != "" {
 		id, label, err := resolveMailParty(state, p.To)
 		if err != nil {
+			if at := d.agents.closedInboxAt(sess.ID, p.To); !at.IsZero() && !strings.Contains(err.Error(), "ambiguous") {
+				return nil, hintedVerbError(ErrVerbWindowNotFound, "Pane "+echoName(p.To)+" closed at "+at.UTC().Format(time.RFC3339)+". The message was not sent", &VerbHint{
+					Param:  "to",
+					Detail: "Choose an open pane and send the message again.",
+				})
+			}
 			return nil, mapResolveErr(err, sess)
 		}
 		msg.Kind = agentMsgDirect
@@ -552,11 +562,16 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	if viaLink {
 		sender = queueByLinkPrefix + msg.OriginHost + ":" + msg.FromLabel
 	}
-	if !d.agents.checkRate(sess.ID, sender) {
-		return nil, hintedVerbError(ErrVerbRateLimited, "this sender is over the message rate cap", &VerbHint{
-			Command: "tuios read-agent-messages " + sessionArg(sess),
-			Detail:  "A sender gets 10 messages back to back and 30 a minute after that. Hitting the cap almost always means two agents are answering each other in a loop; read the ring before sending again.",
-		})
+	key := sendRateKey{sess.ID, sender}
+	refusal, checked := p.rates[key]
+	if !checked {
+		refusal = d.agents.checkRate(sess.ID, sender)
+		if p.rates != nil {
+			p.rates[key] = refusal
+		}
+	}
+	if refusal != nil {
+		return nil, refusal
 	}
 	if viaLink {
 		unread, notices := d.agents.linkQueued(sess.ID)

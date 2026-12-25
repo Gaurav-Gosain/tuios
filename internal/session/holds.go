@@ -438,11 +438,7 @@ func (d *Daemon) noteHoldPaneClosed(window string) {
 	}()
 }
 
-func (d *Daemon) waitHoldReleased(raw string, deadline <-chan time.Time) (any, *verbError) {
-	name, verr := holdName(raw)
-	if verr != nil {
-		return nil, verr
-	}
+func (d *Daemon) waitHoldReleased(name string, deadline <-chan struct{}) (any, *verbError) {
 	sub := d.events.subscribe(eventFilter{types: map[string]bool{EventHoldChanged: true}}, defaultEventQueue)
 	defer d.events.unsubscribe(sub)
 	e, held := d.holds.get(name)
@@ -457,8 +453,6 @@ func (d *Daemon) waitHoldReleased(raw string, deadline <-chan time.Time) (any, *
 				Verb:   "list-holds",
 				Detail: "It is held by " + d.holdRow(&e).Label + ": " + e.reason + ". Raise timeout (milliseconds), or ask its holder.",
 			})
-		case <-d.ctx.Done():
-			return nil, newVerbError(ErrVerbInternal, "daemon is shutting down")
 		case <-sub.ch:
 			if e, held = d.holds.get(name); !held {
 				return waitMatched("hold-released", map[string]any{"name": name, "was_held": true}), nil

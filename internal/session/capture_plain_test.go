@@ -61,11 +61,7 @@ func TestPlainCaptureMatchesLineByLine(t *testing.T) {
 	}
 }
 
-// TestWaitForOutputBackstopSeesUnannouncedChange changes a pane's content
-// without publishing an output event, which is what a dropped event looks like
-// to a waiter, and requires the backstop to notice. The second case changes the
-// content through a resize, which does not advance the stream position, so a
-// backstop keyed on output alone would never re-check.
+// Even when both notifications are lost, check for a changed screen at the deadline.
 func TestWaitForOutputBackstopSeesUnannouncedChange(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -92,10 +88,10 @@ func TestWaitForOutputBackstopSeesUnannouncedChange(t *testing.T) {
 			c := dialVerb(t, sp)
 			done := make(chan map[string]any, 1)
 			go func() {
-				done <- c.call(t, `{"id":1,"verb":"wait-for","params":{"condition":"window-output","session":"work","pattern":"BACKSTOPMARK","timeout":8000}}`)
+				done <- c.call(t, `{"id":1,"verb":"wait-for","params":{"condition":"window-output","session":"work","pattern":"BACKSTOPMARK","timeout":500}}`)
 			}()
 
-			time.Sleep(3 * waitOutputRecheck)
+			waitForSubscribers(t, d, 1)
 			pty.terminalMu.Lock()
 			tc.change(pty)
 			pty.terminalMu.Unlock()

@@ -21,11 +21,11 @@ var ErrNotRunning = errors.New("pidwait: no such process")
 
 // Wait blocks until the process pid exits, or ctx ends. It returns nil when
 // the process exited, ErrNotRunning when there was no such process to start
-// with, and ctx.Err() when ctx ended first. The exit status is not known: a
-// process that is not a child cannot be reaped.
-func Wait(ctx context.Context, pid int) error {
+// with or same reports a different process after registration, and ctx.Err()
+// when ctx ended first. A non-child cannot be reaped for its exit status.
+func Wait(ctx context.Context, pid int, same func() bool) error {
 	if pid <= 0 {
 		return ErrNotRunning
 	}
-	return wait(ctx, pid)
+	return wait(ctx, pid, same)
 }

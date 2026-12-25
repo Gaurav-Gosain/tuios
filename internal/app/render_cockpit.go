@@ -1517,10 +1517,10 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 		return ckDraftVerb, session.DraftHeldSummary, pal.Attention, right
 	}
 	if e.waitsOnJob() && r.inline {
-		return "", capitalize(waitsOnJobWords), ink, right
+		return "", capitalize(e.waitWords()), ink, right
 	}
 	if e.waitsOnJob() {
-		return "", "Waits on " + printableTitle(e.WaitsOn), ink, right
+		return "", e.waitDetail(), ink, right
 	}
 	wt := m.ckWorktreeOf(e)
 	br := m.ckBranch(e)
@@ -2602,7 +2602,7 @@ func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, 
 	case e.State == "working":
 		bg = l.busyTint
 	case e.waitsOnJob():
-		words = waitsOnJobWords
+		words = e.waitWords()
 	case e.State == "done" && !e.DoneSeen:
 		words, bg = "ready for review", l.okTint
 	case e.State == "errored":

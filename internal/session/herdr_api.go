@@ -1137,7 +1137,7 @@ func (d *Daemon) herdrWaitAgent(cs *connState, id string, until []string, timeou
 	}
 	for {
 		select {
-		case <-deadline:
+		case <-deadline.Done():
 			var overJob []WindowState
 			if w, ok := findWindowState(sess.GetState(), win.ID); ok && w.ShownWaitsOn() != "" {
 				overJob = append(overJob, w)

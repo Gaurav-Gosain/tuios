@@ -133,7 +133,7 @@ func commandFinishedData(sessionName, window string, ev streamEvent) map[string]
 	return out
 }
 
-func (d *Daemon) waitCommandFinishedFor(cs *connState, sessionName, window string, commandSeq *uint64, deadline <-chan time.Time) (any, *verbError) {
+func (d *Daemon) prepareCommandFinished(cs *connState, sessionName, window string, commandSeq *uint64, deadline <-chan struct{}) (waitFunc, *verbError) {
 	sess, verr := d.resolveVerbSession(cs, sessionName)
 	if verr != nil {
 		return nil, verr
@@ -155,6 +155,12 @@ func (d *Daemon) waitCommandFinishedFor(cs *connState, sessionName, window strin
 		filter.types[EventWindowExit] = true
 		filter.types[EventWindowClosed] = true
 	}
+	return func() (any, *verbError) {
+		return d.waitCommandFinishedFor(sess, target.ID, pty, filter, commandSeq, deadline)
+	}, nil
+}
+
+func (d *Daemon) waitCommandFinishedFor(sess *Session, window string, pty *PTY, filter eventFilter, commandSeq *uint64, deadline <-chan struct{}) (any, *verbError) {
 	sub := d.events.subscribe(filter, defaultEventQueue)
 	defer d.events.unsubscribe(sub)
 
@@ -166,7 +172,7 @@ func (d *Daemon) waitCommandFinishedFor(cs *connState, sessionName, window strin
 			baseline = *commandSeq
 			if facts.CommandSeq > baseline {
 				ev := streamEvent{Cmdline: facts.LastCmdline, DurationMS: facts.LastDuration.Milliseconds(), CommandSeq: facts.CommandSeq, ExitCode: facts.LastExit}
-				return waitMatched(waitCommandFinished, commandFinishedData(sess.Name(), target.ID, ev)), nil
+				return waitMatched(waitCommandFinished, commandFinishedData(sess.Name(), window, ev)), nil
 			}
 		}
 	}
@@ -178,8 +184,6 @@ func (d *Daemon) waitCommandFinishedFor(cs *connState, sessionName, window strin
 				Detail: "No command finished before the timeout. A pane whose shell does not send OSC 133 marks never reports one; list-windows shows at_prompt for a pane whose shell does.",
 			}
 			return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for a command to finish", hint)
-		case <-d.ctx.Done():
-			return nil, newVerbError(ErrVerbInternal, "daemon is shutting down")
 		case ev := <-sub.ch:
 			switch ev.Type {
 			case EventWindowExit, EventWindowClosed:

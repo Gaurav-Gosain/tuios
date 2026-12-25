@@ -179,7 +179,7 @@ func (d *Daemon) refusalNow(cs *connState, a admission) *verbError {
 		return verr
 	}
 	switch {
-	case a.verb == "wait-for" && str("condition") == waitFile && str("path") != "":
+	case a.verb == "wait-for" && (str("condition") == waitFile || str("condition") == waitChanged) && str("path") != "":
 		return d.fileWaitRefusal(cs, filepath.Clean(str("path")))
 	case a.verb == "wait-dir" && str("dir") != "":
 		return d.checkLinkRead(cs, filepath.Clean(str("dir")))

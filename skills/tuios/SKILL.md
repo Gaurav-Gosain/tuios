@@ -118,10 +118,12 @@ work. Do not rename a session with `rename-session` unless the person asks.
 tuios tells the recipient about the mail, during its turn or once it is at
 rest. You do not need to follow mail with `ask-agent` to make sure it is read.
 
-Mail and asks carry your pane as the sender. To wait for a reply, then read it:
+Mail and asks carry your pane as the sender.
+Do not read mail in a loop. End your turn. Mail wakes you.
+If you must wait in this turn, use `wait-for any`.
 
 ```sh
-tuios wait-for agent-message -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --timeout 600000
+tuios wait-for any mail file build.done --timeout 600000
 tuios read-agent-messages -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --unread
 ```
 

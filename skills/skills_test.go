@@ -63,3 +63,11 @@ func TestArchiveMatchesFiles(t *testing.T) {
 	}
 	check("all", strings.Join(parts, "\n\n")+"\n")
 }
+
+func TestCorePreventsMailPolling(t *testing.T) {
+	for _, text := range []string{"Do not read mail in a loop.", "End your turn. Mail wakes you.", "wait-for any mail"} {
+		if !strings.Contains(Core(), text) {
+			t.Errorf("core skill lacks %q", text)
+		}
+	}
+}

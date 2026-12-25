@@ -1249,6 +1249,7 @@ type PTY struct {
 
 	vtSeq     int64
 	vtResizes int64
+	vtChanged chan struct{}
 
 	onExit      func(ptyID string)
 	exitedAlone func(ptyID string, shell bool, signal int)
@@ -1526,6 +1527,7 @@ type Session struct {
 	jobEnds  map[string]*time.Timer
 
 	agentTurns     map[string]agentTurn
+	paneWaits      []*paneWait
 	completionSeen map[string]uint64
 	completionAt   map[string]int
 
@@ -2624,8 +2626,15 @@ func (s *Session) PTYCount() int {
 
 // GetState returns the current session state.
 func (s *Session) GetState() *SessionState {
+	return s.liveState(true)
+}
+
+func (s *Session) liveState(showWaits bool) *SessionState {
 	s.stateMu.RLock()
 	state := s.snapshotStateLocked()
+	if showWaits {
+		s.showPaneWaitsLocked(state)
+	}
 	s.stateMu.RUnlock()
 
 	s.fillLiveFacts(state)
@@ -3423,7 +3432,9 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 	}
 	s.noteStateChangeLocked()
 	s.emitLifecycleLocked(before)
-	return s.snapshotStateLocked(), nil
+	snap := s.snapshotStateLocked()
+	s.showPaneWaitsLocked(snap)
+	return snap, nil
 }
 
 func (s *Session) afterStateUnlockLocked(fn func()) {
@@ -3645,6 +3656,11 @@ func (s *Session) windowSummaries() []WindowSummary {
 	out := make([]WindowSummary, 0, len(s.state.Windows))
 	for i := range s.state.Windows {
 		w := &s.state.Windows[i]
+		if len(s.paneWaits) > 0 {
+			row := *w
+			s.showPaneWaitLocked(&row)
+			w = &row
+		}
 		title := w.CustomName
 		if title == "" {
 			title = live[w.PTYID]
@@ -4527,6 +4543,16 @@ func (p *PTY) captureStateLocked() captureState {
 		st.width, st.height = p.terminal.Width(), p.terminal.Height()
 	}
 	return st
+}
+
+// Register before capture so a write or resize during the scan wakes the waiter.
+func (p *PTY) watchVT() <-chan struct{} {
+	p.terminalMu.Lock()
+	defer p.terminalMu.Unlock()
+	if p.vtChanged == nil {
+		p.vtChanged = make(chan struct{})
+	}
+	return p.vtChanged
 }
 
 func (p *PTY) currentCaptureState() captureState {

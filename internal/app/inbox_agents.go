@@ -313,7 +313,7 @@ func (m *OS) InboxAgentsReply() tea.Cmd {
 	}
 	ctx := sidebarStateWords(e.State)
 	if e.waitsOnJob() {
-		ctx = waitsOnJobWords
+		ctx = e.waitWords()
 	}
 	if e.StateAt > 0 {
 		ctx += " " + units.Waited(e.StateAt, time.Now())
@@ -350,7 +350,19 @@ func noColor(c color.Color) bool {
 	return ok
 }
 
-const waitsOnJobWords = "waits on a job"
+func (e sidebarAgentEntry) waitWords() string {
+	if strings.HasPrefix(e.WaitsOn, "for ") {
+		return "waits " + printableTitle(e.WaitsOn)
+	}
+	return "waits on a job"
+}
+
+func (e sidebarAgentEntry) waitDetail() string {
+	if strings.HasPrefix(e.WaitsOn, "for ") {
+		return capitalize(e.waitWords())
+	}
+	return "Waits on " + printableTitle(e.WaitsOn)
+}
 
 func (e sidebarAgentEntry) waitsOnJob() bool {
 	return e.WaitsOn != "" && (e.State == "idle" || e.State == "done")
@@ -358,7 +370,7 @@ func (e sidebarAgentEntry) waitsOnJob() bool {
 
 func agentRowStateWords(e sidebarAgentEntry) string {
 	if e.waitsOnJob() {
-		return waitsOnJobWords
+		return e.waitWords()
 	}
 	switch e.State {
 	case "needs_input":

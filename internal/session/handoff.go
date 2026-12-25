@@ -626,7 +626,7 @@ func (r *handoffRun) putBack() {
 }
 
 func (s *Session) handoffRecord() handoffSession {
-	st := s.GetState()
+	st := s.liveState(false)
 	rec := handoffSession{
 		State:           st,
 		ID:              s.ID,

@@ -48,7 +48,7 @@ func (m *OS) sidebarAgentTokenValue(name string, e sidebarAgentEntry, variant in
 		state, seen, _ := m.donePresentation(&e, now)
 		tk.Text = sidebarStateWords(displayState(state, seen, e.Subagents))
 		if e.waitsOnJob() {
-			tk.Text = waitsOnJobWords
+			tk.Text = e.waitWords()
 		}
 	case "progress":
 		if sum, ok := programSummary(e.Program); ok {
@@ -242,7 +242,7 @@ func (m *OS) sidebarAgentNeedText(e sidebarAgentEntry, variant int, now time.Tim
 		return silentNote(e.StateAt, now)
 	}
 	if e.waitsOnJob() {
-		return "Waits on " + printableTitle(e.WaitsOn)
+		return e.waitDetail()
 	}
 	state, seen, _ := m.donePresentation(&e, now)
 	word, _ := sidebarAgentNeed(state, seen, e.AgentKind, e.Message)

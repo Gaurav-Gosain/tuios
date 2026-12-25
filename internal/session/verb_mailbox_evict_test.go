@@ -186,7 +186,7 @@ func TestUnreadDropsSurviveAHandoff(t *testing.T) {
 	for range agentMailboxMaxMessages {
 		mustMail(t, bus, "s", AgentMessage{Kind: agentMsgDirect, To: "bob", Text: "unread"})
 	}
-	bus.forgetInbox("s", "dave")
+	bus.forgetInbox("s", "dave", "")
 	var mail handoffMail
 	roundTripJSON(t, bus.handoffState(), &mail)
 	next := newAgentBus()

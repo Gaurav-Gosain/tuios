@@ -171,7 +171,7 @@ func sidebarTooltipAgentLabel(e sidebarAgentEntry) string {
 		label += sep + h
 	}
 	if e.waitsOnJob() {
-		label += sep + waitsOnJobWords
+		label += sep + e.waitWords()
 	} else {
 		label += sep + sidebarStateWords(e.State)
 	}

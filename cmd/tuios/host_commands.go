@@ -300,7 +300,7 @@ type hostAgentsEntry struct {
 	} `json:"agents"`
 }
 
-func runListAgentsAllHosts(host string, all bool, selector string, jsonOutput bool) error {
+func runListAgentsAllHosts(host string, all bool, selector string, jsonOutput bool, fields agentFields) error {
 
 	params := map[string]any{"all": all}
 	if host != "" {
@@ -314,7 +314,11 @@ func runListAgentsAllHosts(host string, all bool, selector string, jsonOutput bo
 		return err
 	}
 	if jsonOutput {
-		return printVerbResult(markHostRows(raw), jsonOutput)
+		projected, err := fields.project(markHostRows(raw))
+		if err != nil {
+			return err
+		}
+		return printVerbResult(projected, true)
 	}
 
 	var res struct {

@@ -247,3 +247,26 @@ func TestHostAgentsSelectReadsTheEntryHost(t *testing.T) {
 		t.Errorf("host:build harness:codex kept %v (session %q), want build's codex row in b", entries[1].Agents, entries[1].Session)
 	}
 }
+
+func TestSendBySelectorCountsOncePerSession(t *testing.T) {
+	f := newSelectFixture(t)
+	params := map[string]any{"select": "session:api-fan-retry", "from": f.webCodex, "text": "update"}
+	token, _ := confirmHint(t, callVerb(t, f.c, "send-agent-message", params))
+	params["confirm"] = token
+	for i := range agentSendBurst {
+		r := result(t, callVerb(t, f.c, "send-agent-message", params))
+		if r["sent"] != float64(2) {
+			t.Fatalf("message %d: %v", i+1, r)
+		}
+	}
+	r := result(t, callVerb(t, f.c, "send-agent-message", params))
+	if r["failed"] != float64(2) {
+		t.Fatal(r)
+	}
+	for _, row := range r["results"].([]any) {
+		e := row.(map[string]any)["error"].(map[string]any)
+		if e["code"] != ErrVerbRateLimited || !strings.Contains(e["message"].(string), "Try again in") || strings.Contains(e["hint"].(map[string]any)["detail"].(string), "loop") {
+			t.Fatal(e)
+		}
+	}
+}

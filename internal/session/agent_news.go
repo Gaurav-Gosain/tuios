@@ -249,11 +249,7 @@ func (d *Daemon) closesFor(cs *connState, windows ...string) func() {
 	return d.ends.closing(reader, windows)
 }
 
-func (d *Daemon) waitTellsNews(cs *connState, until string, watches func(window string) bool, wait func() (any, *verbError)) (any, *verbError) {
-	states, verr := parseUntilStates(until)
-	if verr != nil {
-		return nil, verr
-	}
+func (d *Daemon) waitTellsNews(cs *connState, states map[string]bool, watches func(window string) bool, wait waitFunc) (any, *verbError) {
 	read := d.readsNews(cs, func(w string, state AgentState) bool { return states[state.Name()] && watches(w) })
 	res, verr := wait()
 	if verr != nil {

@@ -12,7 +12,7 @@ import (
 // Polls is false: kqueue's EVFILT_PROC reports the exit.
 const Polls = false
 
-func wait(ctx context.Context, pid int) error {
+func wait(ctx context.Context, pid int, same func() bool) error {
 	kq, err := unix.Kqueue()
 	if err != nil {
 		return err
@@ -33,6 +33,9 @@ func wait(ctx context.Context, pid int) error {
 			return ErrNotRunning
 		}
 		return err
+	}
+	if !same() {
+		return ErrNotRunning
 	}
 	stop := context.AfterFunc(ctx, func() { _, _ = unix.Write(wake[1], []byte{0}) })
 	defer stop()

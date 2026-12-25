@@ -10,15 +10,16 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
-	"time"
+	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/pidwait"
 )
 
 const (
-	waitPid  = "pid"
-	waitFile = "file"
+	waitPid     = "pid"
+	waitFile    = "file"
+	waitChanged = "file-changed"
 )
 
 const (
@@ -28,38 +29,27 @@ const (
 	waitFileShownLine  = 200
 )
 
-func (d *Daemon) waitPidExit(pid int, deadline <-chan time.Time) (any, *verbError) {
-	if pid <= 0 {
-		return nil, invalidParam("pid", "pid is required for the pid condition, and is a process id above 0")
+// WaitPIDStamp identifies a process across local daemon reconnects.
+func WaitPIDStamp(pid int) string {
+	if start, ok := processStartTime(pid); ok {
+		return strconv.FormatUint(start, 10)
 	}
-	ctx, cancel := context.WithCancel(d.ctx)
-	defer cancel()
-	timedOut := make(chan struct{})
-	go func() {
-		select {
-		case <-deadline:
-			close(timedOut)
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
-	err := pidwait.Wait(ctx, pid)
+	return ""
+}
+
+func (d *Daemon) waitPidExit(ctx context.Context, pid int, after string) (any, *verbError) {
+	err := pidwait.Wait(ctx, pid, func() bool { return after == "" || WaitPIDStamp(pid) == after })
 	switch {
 	case err == nil:
 		return waitMatched(waitPid, map[string]any{"pid": pid, "was_running": true}), nil
 	case errors.Is(err, pidwait.ErrNotRunning):
-		return waitMatched(waitPid, map[string]any{"pid": pid, "was_running": false}), nil
+		return waitMatched(waitPid, map[string]any{"pid": pid, "was_running": after != ""}), nil
 	}
-	select {
-	case <-timedOut:
+	if ctx.Err() != nil {
 		return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for process "+strconv.Itoa(pid)+" to exit", &VerbHint{
 			Param:  "timeout",
 			Detail: "The process still runs. Raise timeout (milliseconds).",
 		})
-	default:
-	}
-	if d.ctx.Err() != nil {
-		return nil, newVerbError(ErrVerbInternal, "daemon is shutting down")
 	}
 	return nil, newVerbError(ErrVerbInternal, "cannot wait for process "+strconv.Itoa(pid)+": "+err.Error())
 }
@@ -89,7 +79,40 @@ func (d *Daemon) fileWaitRefusal(cs *connState, path string) *verbError {
 	return nil
 }
 
-func (d *Daemon) waitFileMatch(cs *connState, path, pattern string, deadline <-chan time.Time) (any, *verbError) {
+// WaitFileStamp lets a local client keep the original baseline across reconnects.
+func WaitFileStamp(info os.FileInfo) string {
+	if info == nil {
+		return "missing"
+	}
+	id := fileIDOf(info)
+	return waitFileStamp(info, id.dev, id.ino)
+}
+
+func waitFileStamp(info os.FileInfo, dev, ino uint64) string {
+	return strconv.FormatInt(info.ModTime().UnixNano(), 10) + "/" + strconv.FormatInt(info.Size(), 10) + "/" + strconv.FormatUint(dev, 10) + "/" + strconv.FormatUint(ino, 10)
+}
+
+func validFileStamp(stamp string) bool {
+	if stamp == "" || stamp == "missing" {
+		return true
+	}
+	fields := strings.Split(stamp, "/")
+	if len(fields) != 2 && len(fields) != 4 {
+		return false
+	}
+	if _, err := strconv.ParseInt(fields[0], 10, 64); err != nil {
+		return false
+	}
+	for _, field := range fields[1:] {
+		if _, err := strconv.ParseUint(field, 10, 64); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func (d *Daemon) prepareFileWait(ctx context.Context, cs *connState, p waitParams) (waitFunc, *verbError) {
+	path, pattern := p.Path, p.Pattern
 	if path == "" || !filepath.IsAbs(path) {
 		return nil, invalidParam("path", "path is required for the file condition, and must be absolute")
 	}
@@ -108,14 +131,38 @@ func (d *Daemon) waitFileMatch(cs *connState, path, pattern string, deadline <-c
 		}
 	}
 
+	if p.Condition == waitChanged && pattern != "" {
+		return nil, invalidParam("pattern", "Use file to match a pattern.")
+	}
+	if !validFileStamp(p.After) {
+		return nil, invalidParam("after", "Give the original file stamp.")
+	}
+	return func() (any, *verbError) { return d.waitFileMatch(ctx, cs, path, p, re) }, nil
+}
+
+func (d *Daemon) waitFileMatch(ctx context.Context, cs *connState, path string, p waitParams, re *regexp.Regexp) (any, *verbError) {
 	w := &fileWaiter{path: path, re: re, events: make(chan struct{}, 1)}
 	defer w.close()
+	if p.Condition == waitChanged {
+		initial, _ := os.Stat(path)
+		stamp := WaitFileStampAt(path, initial)
+		w.after = p.After
+		if w.after == "" || strings.Count(w.after, "/") == 1 && strings.HasPrefix(stamp, w.after+"/") {
+			w.after = stamp
+		}
+	}
 	existed := false
 	for first := true; ; first = false {
+		if ctx.Err() != nil {
+			return nil, newVerbError(ErrVerbTimeout, "The wait ended. Try again.")
+		}
+		if verr := d.checkLinkRead(cs, path); verr != nil {
+			return nil, verr
+		}
 		if err := w.watch(); err != nil {
 			return nil, newVerbError(ErrVerbInternal, "cannot watch "+echoName(path)+": "+err.Error())
 		}
-		found, line := w.check()
+		found, line := w.check(ctx)
 		if first {
 			existed = w.file != nil
 		}
@@ -124,61 +171,99 @@ func (d *Daemon) waitFileMatch(cs *connState, path, pattern string, deadline <-c
 			if re != nil {
 				res["line"] = line
 			}
-			return waitMatched(waitFile, res), nil
+			return waitMatched(p.Condition, res), nil
 		}
 		select {
-		case <-deadline:
+		case <-ctx.Done():
 			what := "to exist"
+			if w.after != "" {
+				what = "to change"
+			}
 			if re != nil {
-				what = "to match " + echoName(pattern)
+				what = "to match " + echoName(p.Pattern)
 			}
 			return nil, hintedVerbError(ErrVerbTimeout, "timed out waiting for "+echoName(path)+" "+what, &VerbHint{
 				Param:  "timeout",
 				Detail: "Raise timeout (milliseconds), or check the path and the pattern.",
 			})
-		case <-d.ctx.Done():
-			return nil, newVerbError(ErrVerbInternal, "daemon is shutting down")
 		case <-w.events:
 		}
 	}
 }
 
 type fileWaiter struct {
+	after  string
 	path   string
 	re     *regexp.Regexp
 	events chan struct{}
 
-	dir     *dirwatch.Watcher
-	dirPath string
-	dirInfo os.FileInfo
-	fileW   *dirwatch.Watcher
-	file    os.FileInfo
-	off     int64
-	carry   []byte
+	dirs  []waitDirectory
+	fileW *dirwatch.Watcher
+	file  os.FileInfo
+	off   int64
+	carry []byte
 }
 
 func (w *fileWaiter) nudge() { dirwatch.Nudge(w.events) }
 
-func (w *fileWaiter) watch() error {
+type waitDirectory struct {
+	watcher *dirwatch.Watcher
+	info    os.FileInfo
+}
+
+func (d *waitDirectory) close() {
+	if d.watcher != nil {
+		d.watcher.Close()
+		d.watcher = nil
+	}
+}
+
+func (d *waitDirectory) watch(path string, notify func()) error {
 	for {
-		dir, info := nearestDir(filepath.Dir(w.path))
-		if w.dir != nil && dir == w.dirPath && os.SameFile(info, w.dirInfo) {
-			break
+		dir, info := nearestDir(filepath.Dir(path))
+		if d.watcher != nil && os.SameFile(info, d.info) {
+			return nil
 		}
-		if w.dir != nil {
-			w.dir.Close()
-			w.dir = nil
-		}
-		dw, err := dirwatch.Watch(dir, w.nudge)
+		d.close()
+		watcher, err := dirwatch.Watch(dir, notify)
 		if err != nil {
 			return err
 		}
-		w.dir, w.dirPath, w.dirInfo = dw, dir, info
+		d.watcher, d.info = watcher, info
+	}
+}
+
+func (w *fileWaiter) watch() error {
+	path := w.path
+	seen := make(map[string]bool)
+	for i := 0; ; i++ {
+		if seen[path] || i > 40 {
+			return errors.New("too many symbolic links. Check the path")
+		}
+		if i == len(w.dirs) {
+			w.dirs = append(w.dirs, waitDirectory{})
+		}
+		if err := w.dirs[i].watch(path, w.nudge); err != nil {
+			return err
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			for j := i + 1; j < len(w.dirs); j++ {
+				w.dirs[j].close()
+			}
+			w.dirs = w.dirs[:i+1]
+			break
+		}
+		seen[path] = true
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		path = target
 	}
 	st, err := os.Stat(w.path)
 	exists := err == nil && st.Mode().IsRegular()
 	switch {
-	case w.re == nil || !exists:
+	case (w.re == nil && w.after == "") || !exists:
 		if w.fileW != nil {
 			w.fileW.Close()
 			w.fileW = nil
@@ -209,11 +294,15 @@ func nearestDir(dir string) (string, os.FileInfo) {
 	}
 }
 
-func (w *fileWaiter) check() (bool, string) {
+func (w *fileWaiter) check(ctx context.Context) (bool, string) {
 	st, err := os.Stat(w.path)
 	if err != nil {
 		w.file = nil
 		return false, ""
+	}
+	if w.after != "" {
+		w.file = st
+		return WaitFileStampAt(w.path, st) != w.after, ""
 	}
 	if w.re == nil {
 		w.file = st
@@ -226,7 +315,7 @@ func (w *fileWaiter) check() (bool, string) {
 		w.off, w.carry = 0, nil
 	}
 	w.file = st
-	f, err := os.Open(w.path)
+	f, _, err := openRegular(w.path)
 	if err != nil {
 		return false, ""
 	}
@@ -235,11 +324,11 @@ func (w *fileWaiter) check() (bool, string) {
 		return false, ""
 	}
 	buf := make([]byte, waitFileChunk)
-	for {
+	for ctx.Err() == nil {
 		n, err := f.Read(buf)
 		if n > 0 {
 			w.off += int64(n)
-			if line, ok := w.scan(buf[:n]); ok {
+			if line, ok := w.scan(ctx, buf[:n]); ok {
 				return true, line
 			}
 		}
@@ -247,14 +336,14 @@ func (w *fileWaiter) check() (bool, string) {
 			break
 		}
 	}
-	if len(w.carry) > 0 && w.re.Match(w.carry) {
+	if ctx.Err() == nil && len(w.carry) > 0 && w.re.Match(w.carry) {
 		return true, shownLine(w.carry)
 	}
 	return false, ""
 }
 
-func (w *fileWaiter) scan(data []byte) (string, bool) {
-	for len(data) > 0 {
+func (w *fileWaiter) scan(ctx context.Context, data []byte) (string, bool) {
+	for len(data) > 0 && ctx.Err() == nil {
 		i := bytes.IndexByte(data, '\n')
 		if i < 0 {
 			w.carry = append(w.carry, data...)
@@ -289,8 +378,8 @@ func shownLine(b []byte) string {
 }
 
 func (w *fileWaiter) close() {
-	if w.dir != nil {
-		w.dir.Close()
+	for i := range w.dirs {
+		w.dirs[i].close()
 	}
 	if w.fileW != nil {
 		w.fileW.Close()

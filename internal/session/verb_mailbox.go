@@ -235,7 +235,13 @@ type agentBus struct {
 	archive  mailArchive
 }
 
+type closedInbox struct {
+	id, name string
+	at       time.Time
+}
+
 type agentMailbox struct {
+	closed            []closedInbox
 	sid               string
 	name              string
 	msgs              []*AgentMessage
@@ -282,7 +288,26 @@ func (b *agentBus) forget(sid, name string) {
 	b.archive.forget(name)
 }
 
-func (b *agentBus) forgetInbox(sid, window string) {
+func (b *agentBus) closedInboxAt(sid, target string) time.Time {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var at time.Time
+	var id string
+	for _, old := range b.box(sid).closed {
+		if old.id == target {
+			return old.at
+		}
+		if old.name == target || strings.HasPrefix(old.id, target) {
+			if id != "" && id != old.id {
+				return time.Time{}
+			}
+			id, at = old.id, old.at
+		}
+	}
+	return at
+}
+
+func (b *agentBus) forgetInbox(sid, window, name string) {
 	if b == nil || window == "" {
 		return
 	}
@@ -292,6 +317,10 @@ func (b *agentBus) forgetInbox(sid, window string) {
 	if mb == nil {
 		return
 	}
+	if len(mb.closed) >= agentMailboxMaxMessages {
+		mb.closed = slices.Delete(mb.closed, 0, 1)
+	}
+	mb.closed = append(mb.closed, closedInbox{window, name, time.Now()})
 	if n, ok := mb.evictedUnread[window]; ok {
 		mb.evictedUnreadGone += n
 		delete(mb.evictedUnread, window)
@@ -299,11 +328,15 @@ func (b *agentBus) forgetInbox(sid, window string) {
 }
 
 func (mb *agentMailbox) allow(sender string, now time.Time) bool {
+	return mb.sendDelay(sender, now) == 0
+}
+
+func (mb *agentMailbox) sendDelay(sender string, now time.Time) time.Duration {
 	bk := mb.buckets[sender]
 	if bk == nil {
 		bk = mb.makeBucket(sender, now)
 		if bk == nil {
-			return false
+			return time.Minute
 		}
 	}
 	if refill := now.Sub(bk.last).Minutes() * agentSendPerMinute; refill > 0 {
@@ -311,10 +344,10 @@ func (mb *agentMailbox) allow(sender string, now time.Time) bool {
 		bk.last = now
 	}
 	if bk.tokens < 1 {
-		return false
+		return time.Duration((1-bk.tokens)*float64(time.Minute)/agentSendPerMinute) + time.Nanosecond
 	}
 	bk.tokens--
-	return true
+	return 0
 }
 
 func (mb *agentMailbox) makeBucket(sender string, now time.Time) *sendBucket {
@@ -438,10 +471,17 @@ func noMailboxError(sess *Session) *verbError {
 	})
 }
 
-func (b *agentBus) checkRate(sid, sender string) bool {
+func (b *agentBus) checkRate(sid, sender string) *verbError {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.box(sid).allow(sender, time.Now())
+	delay := b.box(sid).sendDelay(sender, time.Now())
+	if delay == 0 {
+		return nil
+	}
+	seconds := (delay + time.Second - time.Nanosecond) / time.Second
+	return hintedVerbError(ErrVerbRateLimited, "You reached the message limit. Nothing was sent to this recipient. Try again in "+strconv.Itoa(int(seconds))+" s", &VerbHint{
+		Detail: "You can send 10 messages at once. After that, you can send 30 per minute. One message to several agents counts once.",
+	})
 }
 
 type readQuery struct {

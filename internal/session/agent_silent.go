@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -32,6 +33,9 @@ const AgentReasonSilent = "silent"
 // ShownAgentState is the state a reader is shown: unknown for a silent pane,
 // and AgentState for every other.
 func (w *WindowState) ShownAgentState() AgentState {
+	if w.AgentState == AgentStateWorking && strings.HasPrefix(w.AgentWaitsOn, "for ") {
+		return AgentStateIdle
+	}
 	if w.AgentReason == AgentReasonSilent && w.AgentState == AgentStateWorking {
 		return AgentStateUnknown
 	}

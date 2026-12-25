@@ -108,7 +108,7 @@ func agentLinkCell(ref *agentLinkRef) string {
 	return cell
 }
 
-func runListAgents(sessionName string, all, allSessions bool, selector string, jsonOutput bool) error {
+func runListAgents(sessionName string, all, allSessions bool, selector string, jsonOutput bool, fields agentFields) error {
 	t, err := dialSessionTarget(sessionName)
 	if err != nil {
 		return err
@@ -130,7 +130,11 @@ func runListAgents(sessionName string, all, allSessions bool, selector string, j
 		return reportVerbError(t.explain("list-agents", err), jsonOutput)
 	}
 	if jsonOutput {
-		return printVerbResultOn(t, raw, jsonOutput)
+		projected, err := fields.project(t.result(raw))
+		if err != nil {
+			return err
+		}
+		return printVerbResult(projected, true)
 	}
 	if err := printAgentList(os.Stdout, raw, all, t.on()); err != nil {
 		return err
@@ -203,7 +207,9 @@ func printAgentList(w io.Writer, raw json.RawMessage, all bool, on string) error
 				state += " (no state evidence)"
 			}
 		}
-		if a.WaitsOn != "" {
+		if strings.HasPrefix(a.WaitsOn, "for ") {
+			state = "waits " + plainLine(a.WaitsOn)
+		} else if a.WaitsOn != "" {
 			state += " (waits on " + plainLine(a.WaitsOn) + ")"
 		}
 		if a.BlockedBy != "" {

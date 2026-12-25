@@ -1354,9 +1354,17 @@ func newWaitForCommand() *cobra.Command {
 	var waitForCommandSeq uint64
 	var waitForNew bool
 	waitForCmd := &cobra.Command{
-		Use:   "wait-for <condition>",
+		Use:   "wait-for <condition> [arguments...]",
 		Short: "Block until a condition matches",
 		Long: `Block until the daemon reports that a condition matched, then exit 0.
+
+Use any with 2 to 32 conditions. The first match ends the wait.
+The command prints one line with the first match. All conditions share one timeout.
+For agent-state, the line shows the agent name, pane ID and state.
+For example, it prints agent-state pane "api" (a1b2c3d4) done, file ready or pid 1234.
+For mail, the line shows the sender.
+Use mail inside a pane to watch its unread mail. Use file-changed PATH to
+wait for a file to appear or change.
 
 Conditions:
   session-exists  the named session is present
@@ -1393,7 +1401,11 @@ Conditions:
 The daemon watches its own events, so there is no need to poll with
 capture-pane and sleep. A condition that does not match before --timeout exits
 non-zero with the timeout error.`,
-		Example: `  # Wait for a build to print its marker
+		Example: `  tuios wait-for any mail file-changed build.log pid 1234
+  tuios wait-for any agent-state file ready pid 1234 --select 'session:work name:api,web' --until done --timeout 600000
+  tuios wait-for any agent-state hold-released build -w worker --until done
+
+  # Wait for a build to print its marker
   tuios wait-for window-output -w build --pattern 'BUILD OK'
 
   # Ignore the marker of the last build that is still on the screen
@@ -1433,7 +1445,10 @@ non-zero with the timeout error.`,
   # Wait for a line in a log that another program writes
   tuios wait-for file build.log --pattern '^(PASS|FAIL)' --timeout 600000`,
 		Args: func(cmd *cobra.Command, args []string) error {
-			want := map[string]string{"hold-released": "NAME", "pid": "PID", "file": "PATH"}
+			if len(args) > 0 && args[0] == "any" {
+				return nil
+			}
+			want := map[string]string{"hold-released": "NAME", "pid": "PID", "file": "PATH", "file-changed": "PATH"}
 			if len(args) > 0 && want[args[0]] != "" {
 				if len(args) != 2 {
 					return errfmt.Errorf("%s takes one argument: tuios wait-for %s %s", args[0], args[0], want[args[0]])
@@ -1445,12 +1460,14 @@ non-zero with the timeout error.`,
 		ValidArgs: session.WaitConditionNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch args[0] {
+			case "any":
+				return runWaitAny(cmd, args[1:], waitForTimeout, waitForJSON)
 			case "hold-released":
 				return runWaitForHold(args[1], waitForTimeout, waitForJSON)
 			case "pid":
 				return runWaitForPid(args[1], waitForTimeout, waitForJSON)
-			case "file":
-				return runWaitForFile(args[1], waitForPattern, waitForTimeout, waitForJSON)
+			case "file", "file-changed":
+				return runWaitForFile(args[0], args[1], waitForPattern, waitForTimeout, waitForJSON)
 			}
 			var commandSeq *uint64
 			if cmd.Flags().Changed("command-seq") {
@@ -1899,7 +1916,7 @@ func newListAgentsCommand() *cobra.Command {
 	var listAgentsAllHosts bool
 	var listAgentsAllSessions bool
 	var listAgentsHost string
-	var listAgentsSelect string
+	var listAgentsSelect, listAgentsFields string
 	listAgentsCmd := &cobra.Command{
 		Use:   "list-agents",
 		Short: "List the agent panes in a session and what each is doing",
@@ -1918,6 +1935,7 @@ would accept a question right now.`,
 
   # Every agent in every session on this machine
   tuios list-agents --all-sessions
+  tuios list-agents --json --fields window_id,name,state
 
   # Every agent in every session on every machine
   tuios list-agents --all-hosts
@@ -1931,17 +1949,25 @@ would accept a question right now.`,
   # Just the ids of the agents waiting for a human
   tuios list-agents --json | jq -r '.agents[] | select(.state=="needs_input") | .window_id'`,
 		Args: cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			var fields agentFields
+			if cmd.Flags().Changed("fields") {
+				var err error
+				fields, err = parseAgentFields(listAgentsFields, listAgentsJSON)
+				if err != nil {
+					return err
+				}
+			}
 			if listAgentsAllHosts || listAgentsHost != "" {
 				if listAgentsSession != "" {
 					return errfmt.Errorf("--session names one machine's session, so it cannot be used with --all-hosts or --host. Every session on each host is listed, and each row names its session")
 				}
-				return runListAgentsAllHosts(listAgentsHost, listAgentsAll, listAgentsSelect, listAgentsJSON)
+				return runListAgentsAllHosts(listAgentsHost, listAgentsAll, listAgentsSelect, listAgentsJSON, fields)
 			}
 			if listAgentsAllSessions && listAgentsSession != "" {
 				return errfmt.Errorf("--all-sessions lists every session, so it takes no --session")
 			}
-			return runListAgents(listAgentsSession, listAgentsAll, listAgentsAllSessions, listAgentsSelect, listAgentsJSON)
+			return runListAgents(listAgentsSession, listAgentsAll, listAgentsAllSessions, listAgentsSelect, listAgentsJSON, fields)
 		},
 	}
 	listAgentsCmd.Flags().StringVar(&listAgentsSelect, "select", "", "Only the panes a selector matches, in every session unless --session is given: space-separated key:value terms, such as 'harness:codex state:idle'")
@@ -1949,6 +1975,7 @@ would accept a question right now.`,
 	addSessionFlag(listAgentsCmd, &listAgentsSession)
 	listAgentsCmd.Flags().BoolVar(&listAgentsAll, "all", false, "List every window, not just the panes identified as agents")
 	addJSONFlag(listAgentsCmd, &listAgentsJSON)
+	listAgentsCmd.Flags().StringVar(&listAgentsFields, "fields", "", "With --json, show only these fields in each agent row. Separate names with commas")
 	listAgentsCmd.Flags().BoolVar(&listAgentsAllHosts, "all-hosts", false, "List agents on this machine and on every host in the [hosts] config table")
 	listAgentsCmd.Flags().StringVar(&listAgentsHost, "host", "", "List agents on one host by name (\"local\" means this machine)")
 	return listAgentsCmd

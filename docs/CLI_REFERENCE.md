@@ -2872,7 +2872,27 @@ and non-zero with the `timeout` error when it does not match before
 **Usage:**
 ```bash
 tuios wait-for <condition> [flags]
+tuios wait-for any mail file-changed build.log pid 1234 --timeout 600000
+tuios wait-for any agent-state file ready pid 1234 --select 'session:work name:api,web' --until done --timeout 600000
+tuios wait-for any window-exit hold-released build -w worker --json
 ```
+
+Give `any` 2 to 32 conditions on one daemon. Each condition takes its usual arguments.
+Flags apply to all conditions that use them. All conditions share one timeout.
+The command reconnects after a daemon restart or a live upgrade.
+The first match ends the wait. The command prints one line.
+For an agent, the line shows the name, pane ID and state.
+For mail, the line shows the sender.
+The example with `api` and `web` can print `agent-state pane "api" (a1b2c3d4) done`, `file ready` or `pid 1234`.
+With `--json`, the result includes the matched condition and its zero-based `index`.
+
+In `any`, use `mail` for unread mail in your own pane, even with `-w` for another condition.
+The JSON condition for `mail` is `agent-message`. The wait leaves the mail unread.
+While an agent waits, the sidebar and `list-agents` show what it waits for.
+The JSON result of `list-agents` shows `idle` and a `waits_on` value such as `for mail`.
+The wait does not end the turn.
+Use `file-changed PATH` to wait for a file to appear, change size, change modification time, or be replaced.
+It needs the same grant as `file`.
 
 **Conditions:**
 | Condition | Matches when |
@@ -5783,11 +5803,14 @@ question.
   matches, in every session unless `-s` is given, and print the `--confirm`
   token for them.
 - `--json`: print JSON.
+- With `--json --fields window_id,name,state`, each agent row contains only the fields you name.
+  Separate field names with commas. The command keeps the totals, host details and confirmation token.
 
 `--session` does not work with `--all-hosts` or `--host`.
 
 ```bash
 tuios list-agents --select 'harness:codex state:idle,done'
+tuios list-agents --json --fields window_id,name,state,waits_on
 tuios list-agents --json | jq -r '.agents[] | select(.state=="needs_input") | .window_id'
 ```
 
@@ -5823,6 +5846,12 @@ tuios send-agent-message <text> [flags]
   matches, after it lists them. It asks at a terminal. Otherwise give `--yes`,
   or `--confirm TOKEN` with the token `list-agents --select` printed.
 - `--json`: print JSON.
+
+You can send 10 messages at once in a session. After that, you can send 30 per minute.
+One message to several agents with `--select` counts once per session.
+If you reach the limit, the error tells you how long to wait.
+If the recipient closed, the error shows the closing time in UTC.
+Each session remembers the last 256 closures until the daemon stops.
 
 With `-s HOST:SESSION` and the link to that host down, the message waits on
 this machine and goes when the link is back. The Inbox shows it under Waiting

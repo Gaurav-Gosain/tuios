@@ -10,7 +10,7 @@ import (
 // Polls is false: the process handle is signalled when the process exits.
 const Polls = false
 
-func wait(ctx context.Context, pid int) error {
+func wait(ctx context.Context, pid int, same func() bool) error {
 	h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, uint32(pid)) //nolint:gosec // a pid
 	if err != nil {
 		if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
@@ -19,6 +19,9 @@ func wait(ctx context.Context, pid int) error {
 		return err
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
+	if !same() {
+		return ErrNotRunning
+	}
 	cancel, err := windows.CreateEvent(nil, 1, 0, nil)
 	if err != nil {
 		return err

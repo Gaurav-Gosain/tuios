@@ -93,7 +93,7 @@ func TestWaitForOutputDoesNotSlowFlood(t *testing.T) {
 	t.Logf("seq 1 %d: %v without a waiter, %v with one (%.2fx); the waiter took %d captures holding the lock %v in %v",
 		lines, without, with, float64(with)/float64(without), gotCaptures, gotHeld, ran)
 
-	if limit := int(ran/waitOutputMinGap+ran/waitOutputRecheck) + 3; gotCaptures > limit {
+	if limit := int(ran/waitOutputMinGap) + 3; gotCaptures > limit {
 		t.Errorf("the waiter took %d captures in %v, more than the %d its gap allows", gotCaptures, ran, limit)
 	}
 	if gotHeld > ran/2 {

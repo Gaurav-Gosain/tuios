@@ -5349,7 +5349,7 @@ Leave a message in a session's agent ring, addressed to one window's inbox or, w
 
 | Result field | Type | Description |
 |---|---|---|
-| `results` | []object | With select: one row per pane, in session order: session, window, name, ok, and message_id and thread_id when it was sent or error (code, message, hint) when it was not. Each pane goes through the checks a single send makes, the rate cap included. |
+| `results` | []object | With select: one row per pane, in session order: session, window, name, ok, and message_id and thread_id when it was sent or error (code, message, hint) when it was not. One message counts once per session for the sender's limit. Each recipient still has a separate loop check. |
 | `sent` | int | With select: how many panes the message reached. |
 | `failed` | int | With select: how many panes refused it. |
 | `message_id` | int | The id of the stored message. |
@@ -7313,11 +7313,11 @@ Wait until the names in a directory on this machine change: a file added, remove
 
 ### `wait-for`
 
-Block until a condition matches, or fail with the timeout code.
+Wait for one condition or use any to wait for the first match. All conditions share one timeout.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `condition` | string |  |  | Condition to wait for. One of `session-exists`, `window-output`, `window-exit`, `window-idle`, `agent-state`, `agent-message`, `command-finished`, `hold-released`, `pid` or `file`. |
+| `condition` | string |  |  | Condition to wait for. One of `session-exists`, `window-output`, `window-exit`, `window-idle`, `agent-state`, `agent-message`, `command-finished`, `hold-released`, `pid`, `file`, `file-changed` or `any`. |
 | `session` | string |  |  | Session name. session-exists requires it: it is the session to wait for. For the other conditions, omit it from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
 | `any_session` | bool |  | `false` | For agent-state only: watch every session on the daemon, including ones created during the wait. Takes no session or window. The result names the session that matched. |
@@ -7334,7 +7334,9 @@ Block until a condition matches, or fail with the timeout code.
 | `every` | bool |  | `false` | With select: match only when at least one pane matches and every matched pane is in one of the until states, and answer with all of them in panes. Without it, the first matched pane to reach one matches. |
 | `name` | string |  |  | The hold to wait for, required by hold-released. It matches at once when no one holds it, and otherwise when its holder releases it, its ttl ends or its holder pane closes. |
 | `pid` | int |  |  | The process to wait for, required by pid. It matches when the process exits, and at once when no process has the pid. Any process the daemon can see counts, not only its own children. The exit status is not known. |
-| `path` | string |  |  | The file to wait for, an absolute path, required by file. It matches when the file exists, and with pattern when a line of it matches. A folder on the way to it may not exist yet. A pane needs the files grant, a restricted connection may not wait on a file, and over a link the link needs files and the path keeps to its read rules. |
+| `path` | string |  |  | The file to wait for, an absolute path, required by file or file-changed. It matches when the file exists, and with pattern when a line of it matches. A folder on the way to it may not exist yet. A pane needs the files grant, a restricted connection may not wait on a file, and over a link the link needs files and the path keeps to its read rules. |
+| `conditions` | object[] |  |  | For any, give 2 to 32 wait-for parameter objects. Omit timeout from each object. Do not nest any. |
+| `after` | string |  |  | For file-changed, give the modification time in Unix nanoseconds, size in bytes, device ID and inode number. Separate the values with slashes. Use missing for an absent file. For pid, give the original start time in the operating system’s native units. Omit after to start now. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -7343,6 +7345,8 @@ Block until a condition matches, or fail with the timeout code.
 | `exit_code` | int | For window-exit and command-finished: the exit status, -1 when a signal ended the process. Omitted when it is not known, such as for a window on another machine, or on Linux before 6.15 for a program whose parent died before a live upgrade's keeper brought the daemon back. |
 | `signal` | int | For window-exit: the signal that ended the process. Omitted when it exited on its own. |
 | `new` | bool | For window-output: true when the wait matched only output written after it started. |
+| `index` | int | For any, the position of the match in conditions. The first position is 0. |
+| `name` | string | For agent-state, the name of the matching pane. With every, each entry in panes includes the name. |
 
 ```json
 {"id":1,"verb":"wait-for","params":{"condition":"window-output","session":"work","pattern":"done","timeout":10000}}

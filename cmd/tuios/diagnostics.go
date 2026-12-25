@@ -275,6 +275,10 @@ func explainVerbError(verb string, err error) error {
 
 	hint := callErr.Hint
 	if hint == nil {
+		if verb == "wait-for" && (callErr.Code == session.ErrVerbTimeout || callErr.Code == session.ErrVerbInvalidParams) {
+			d.What = verb + " failed: " + callErr.Message
+			return d
+		}
 		d.Cause = fmt.Sprintf("the daemon reported %s.", callErr.Code)
 		return d
 	}

@@ -56,7 +56,7 @@ var tokenVerbParams = map[string]map[string]tokenParam{
 	"report-viewer": {"session": tS, "window": tP, "viewer": tI},
 	"wait-for": {"condition": tI, "session": tS, "window": tP, "any_session": tX, "pattern": tI, "source": tI, "new": tI,
 		"idle": tI, "until": tI, "thread": tI, "command_seq": tI, "timeout": tI, "select": tX, "under": tX, "every": tI,
-		"name": tX, "pid": tX, "path": tX},
+		"name": tX, "pid": tX, "path": tX, "conditions": tX, "after": tX},
 	"list-tasks": {"session": tS, "stage": tI, "holder": tP, "open": tI, "project": tX, "hosts": tX, "all_sessions": tX},
 	"get-task":   {"session": tS, "id": tI},
 	"send-text":  {"session": tS, "window": tP, "text": tI, "paste": tI, "submit": tI, "allow_blocked": tI},

@@ -103,3 +103,32 @@ func TestWaitForPidAndFile(t *testing.T) {
 	}
 	saveText(t, "wait-pid-file", report.String())
 }
+
+func TestWaitAnyAcrossLiveUpgrade(t *testing.T) {
+	requireReal(t, "the daemon replaces its process image")
+	base := t.TempDir()
+	startHandoffDaemon(t, base)
+	second := copyTuios(t)
+	const sess = "e2e-any"
+	newCommandWindow(t, base, sess, "builder", false, "sh", "-c", "exec sleep 600")
+	path := filepath.Join(base, "build.log")
+	if err := os.WriteFile(path, []byte("before"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	done := startCLIBackground(t, base, "wait-for", "any", "window-exit", "file-changed", path, "-s", sess, "-w", "builder", "--timeout", "60000")
+	stayTrue(t, "the file exists but has not changed", time.Second, func() (bool, string) { return len(done) == 0, "the wait ended early" })
+	if _, out, err := daemonUpgrade(t, base, second); err != nil {
+		t.Fatalf("upgrade: %v\n%s", err, out)
+	}
+	if err := os.WriteFile(path, []byte("finished"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case r := <-done:
+		if r.err != nil || strings.TrimSpace(r.out) != "file-changed "+path {
+			t.Fatalf("wait: %v\n%s", r.err, r.out)
+		}
+	case <-time.After(scaled(uiTimeout)):
+		t.Fatal("the change did not end the wait after the upgrade")
+	}
+}

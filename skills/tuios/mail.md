@@ -257,7 +257,8 @@ push back:
 - An ask that would close a cycle with one already in flight is refused before
   anything is typed. `loop_refused`.
 - A sender gets 10 messages back to back and 30 a minute after that.
-  `rate_limited`, which almost always means two agents are answering each other.
+  One message to several agents with `--select` counts once per session.
+  If you reach the limit, wait for the time in the `rate_limited` error.
 - The ring's own cap bounds the damage.
 
 None of that stops a loop you write across separate calls. **Do not wire "read

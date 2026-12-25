@@ -1118,7 +1118,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		d.reviewNotes.noteSessionEvent(ev)
 		if ev.Type == EventWindowClosed {
 			d.agents.forgetNotices(sessionID, ev.Window)
-			d.agents.forgetInbox(sessionID, ev.Window)
+			d.agents.forgetInbox(sessionID, ev.Window, ev.hookTitle)
 		}
 		d.noteMailWakeEvent(ev)
 		d.noteDelegateEvent(ev)

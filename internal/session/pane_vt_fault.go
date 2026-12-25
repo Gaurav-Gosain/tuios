@@ -29,6 +29,10 @@ func (p *PTY) feedVT(chunk vtChunk, frozen bool) (focusOn bool, fault any, stack
 		if r := recover(); r != nil {
 			fault, stack = r, debug.Stack()
 		}
+		if p.vtChanged != nil {
+			close(p.vtChanged)
+			p.vtChanged = nil
+		}
 		p.terminalMu.Unlock()
 	}()
 	if chunk.width > 0 && chunk.height > 0 {

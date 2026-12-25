@@ -48,6 +48,20 @@ The command prints the option the person chose and exits 0. It exits 2 when
 the time runs out. The answer then comes later as mail from `human`, marked
 `"verified_human": true`. Do not go on as if the person said yes.
 
+## Wait for an agent, a file or a process
+
+Wait until `api` or `web` finishes, the file `ready` appears or process 1234 exits.
+
+```sh
+tuios wait-for any agent-state file ready pid 1234 --select 'session:work name:api,web' --until done --timeout 600000
+```
+
+The first match ends the wait. The command prints one line.
+For an agent, the line shows the name, pane ID and state.
+For mail, the line shows the sender.
+The example with `api` and `web` can print `agent-state pane "api" (a1b2c3d4) done`, `file ready` or `pid 1234`.
+Use `--json` for the full pane ID and the index of the matching condition.
+
 ## Watch for an agent that needs input
 
 ```sh

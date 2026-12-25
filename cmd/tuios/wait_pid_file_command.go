@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -16,8 +15,8 @@ func runWaitForPid(arg string, timeout int, jsonOut bool) error {
 	if err != nil || pid <= 0 {
 		return errfmt.Errorf("%q is not a process id. Give a number above 0", arg)
 	}
-	params := map[string]any{"condition": "pid", "pid": pid, "timeout": timeout}
-	raw, err := localVerb("wait-for", params, waitGrace(timeout), jsonOut)
+	params := map[string]any{"condition": "pid", "pid": pid}
+	raw, err := localWait(params, timeout, jsonOut)
 	if err != nil {
 		return err
 	}
@@ -38,7 +37,7 @@ func runWaitForPid(arg string, timeout int, jsonOut bool) error {
 	return nil
 }
 
-func runWaitForFile(arg, pattern string, timeout int, jsonOut bool) error {
+func runWaitForFile(condition, arg, pattern string, timeout int, jsonOut bool) error {
 	path := arg
 	if !filepath.IsAbs(path) {
 		wd, err := os.Getwd()
@@ -47,11 +46,11 @@ func runWaitForFile(arg, pattern string, timeout int, jsonOut bool) error {
 		}
 		path = filepath.Join(wd, path)
 	}
-	params := map[string]any{"condition": "file", "path": path, "timeout": timeout}
+	params := map[string]any{"condition": condition, "path": path}
 	if pattern != "" {
 		params["pattern"] = pattern
 	}
-	raw, err := localVerb("wait-for", params, waitGrace(timeout), jsonOut)
+	raw, err := localWait(params, timeout, jsonOut)
 	if err != nil {
 		return err
 	}
@@ -64,14 +63,12 @@ func runWaitForFile(arg, pattern string, timeout int, jsonOut bool) error {
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
-	if pattern != "" {
+	if condition == "file-changed" {
+		fmt.Printf("%s changed.\n", plainLine(arg))
+	} else if pattern != "" {
 		fmt.Printf("%s matched: %s\n", plainLine(arg), plainLine(res.Line))
 	} else {
 		fmt.Printf("%s exists.\n", plainLine(arg))
 	}
 	return nil
-}
-
-func waitGrace(timeout int) time.Duration {
-	return time.Duration(timeout)*time.Millisecond + 10*time.Second
 }
