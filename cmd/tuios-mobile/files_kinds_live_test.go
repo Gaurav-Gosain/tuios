@@ -105,10 +105,7 @@ func TestLiveFileKinds(t *testing.T) {
 	}
 	press := func(name string) {
 		t.Helper()
-		see(name, func() bool { return tt.HasText(name) })
-		if err := tt.Click(name); err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
+		see(name, func() bool { return tt.HasText(name) && tt.Click(name) == nil })
 	}
 	press("More")
 	press("Files")

@@ -46,7 +46,14 @@ func startFirstUse(t *testing.T, w, h float32) *firstUse {
 		}
 		f.env = append(f.env, k+"="+dir)
 	}
-	f.env = append(f.env, "SHELL=/bin/sh")
+	names := filepath.Join(base, "bin")
+	if err := os.MkdirAll(names, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bin, filepath.Join(names, "tuios")); err != nil {
+		t.Fatal(err)
+	}
+	f.env = append(f.env, "SHELL=/bin/sh", "PATH="+names+string(os.PathListSeparator)+os.Getenv("PATH"))
 	root, err := filepath.Abs(".")
 	if err != nil {
 		t.Fatal(err)
