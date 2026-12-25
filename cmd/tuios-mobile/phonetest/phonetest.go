@@ -123,6 +123,19 @@ func Down(m phone.Machine) phone.Machine {
 	return m
 }
 
+// AddMachines adds n machines without agents: host-1, host-2 and so on.
+func (b *Backend) AddMachines(n int, up bool) {
+	for i := range n {
+		m := phone.Machine{Name: fmt.Sprintf("host-%d", i+1), Via: "SSH", Status: dc.TransportStatus{State: dc.TransportUp, Text: "Connected over SSH, 20 ms", RTTMillis: 20}}
+		m.State = appui.State{Up: true}
+		if !up {
+			m = Down(m)
+			m.State = appui.State{}
+		}
+		b.Machines = append(b.Machines, m)
+	}
+}
+
 // Calls are what the app asked so far.
 func (b *Backend) Calls() []string {
 	b.mu.Lock()

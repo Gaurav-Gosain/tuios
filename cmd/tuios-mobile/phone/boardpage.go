@@ -128,14 +128,26 @@ func (a *App) boardNotes() {
 	}, slices.Equal)
 	ui.Show(func() bool { return len(locked.Get()) > 0 }, func() {
 		column(s.Gap(8), s.NoShrink(true), s.Padding(0, margin, 12, margin)).Children(func() {
-			ui.For(locked, func(m string) string { return m }, a.cardsLookOnly)
+			a.manyInSheet(locked, "Cards that you cannot change", func(n int) string { return itoa(n) + " machines do not let this device change cards" }, a.cardsLookOnly)
 		})
 	})
 	ui.Show(func() bool { return len(notes.Get()) > 0 }, func() {
 		column(s.Gap(4), s.NoShrink(true), s.Padding(0, margin, 8, margin)).Children(func() {
-			ui.For(notes, func(n string) string { return n }, func(n string) { txt(n, font.Small, tone.Text2) })
+			a.manyInSheet(notes, "Cards that are missing or old", func(n int) string { return "Cards of " + itoa(n) + " machines are missing or old" }, func(n string) { txt(n, font.Line, tone.Text2) })
 		})
 	})
+}
+
+// manyInSheet shows one item in its place. For more of them it shows one line
+// that opens them in a sheet, so that they never push the page away.
+func (a *App) manyInSheet(items *ui.Memo[[]string], title string, words func(n int) string, show func(string)) {
+	each := func() { ui.For(items, func(x string) string { return x }, show) }
+	ui.Show(func() bool { return len(items.Get()) > 1 }, func() {
+		open := ui.NewSignal(false)
+		a.sheet(open, title, 0.86, each)
+		now := func() string { return words(len(items.Get())) }
+		opensLine(now, open, func() { line(now, font.Line, tone.Text2).Style(tabular) })
+	}, each)
 }
 
 // cardsLookOnly says that this device may not change the cards of a machine,

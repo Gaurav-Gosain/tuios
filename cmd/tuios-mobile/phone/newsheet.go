@@ -627,6 +627,9 @@ func (a *App) nothingAnswers() {
 				out = append(out, place{m.Name, cmp.Or(a.lastSeen(m), machineWords(m))})
 			}
 		}
+		if len(out) > homeShown {
+			out = out[:homeShown]
+		}
 		return out
 	}, slices.Equal)
 	column(s.Gap(16), s.Padding(4, 0)).Children(func() {
@@ -640,6 +643,9 @@ func (a *App) nothingAnswers() {
 						txt(m.Folder, font.Line, tone.Text2)
 					})
 				})
+			})
+			ui.Show(func() bool { a.on(); return len(a.snap.Machines) > homeShown }, func() {
+				txt(func() string { a.on(); return "And " + itoa(len(a.snap.Machines)-homeShown) + " more" }, font.Line, tone.Text2).Style(s.PaddingLeft(34))
 			})
 		})
 	})
@@ -852,12 +858,20 @@ func (a *App) newNotes(v *ui.Memo[newView], at notesAt) {
 			ui.Show(denied, allow)
 		})
 	})
-	others := ui.NewMemoFunc(func() []place { return v.Get().others }, slices.Equal)
+	const most = 3
+	many := func() bool { return len(v.Get().others) > most }
+	others := ui.NewMemoFunc(func() []place {
+		if many() {
+			return v.Get().others[:most-1]
+		}
+		return v.Get().others
+	}, slices.Equal)
 	ui.Show(func() bool { return len(others.Get()) > 0 }, func() {
 		row(s.Gap(8), s.Wrap(true), s.PaddingTop(4), s.PaddingBottom(below)).Children(func() {
 			ui.For(others, func(p place) place { return p }, func(p place) {
 				button("Use "+p.Machine, lookPlain, func() { a.choosePlace(p) })
 			})
+			ui.Show(many, func() { button("Another machine", lookPlain, a.openPlaces) })
 		})
 	})
 }

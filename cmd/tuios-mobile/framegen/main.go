@@ -325,6 +325,8 @@ func shots() []shot {
 			m.State.Items = []dc.AttentionItem{{ID: "q1", Kind: dc.AttentionQuestion, Session: "api", Window: "w6", Name: "rate-limits", Harness: "claude-code", Summary: "your draft is in the prompt box", Since: phonetest.Ago(time.Minute)}}
 			m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
 		}, act: more},
+		{name: "home-away-many", prep: hosts(12, false)},
+		{name: "home-away-sheet", prep: hosts(12, false), act: click("12 machines not connected")},
 		{name: "home-notice", act: func(tt *ui.Tester) { notice() }},
 		{name: "new", prep: starts, act: steps("New")},
 		{name: "new-text", prep: starts, act: func(tt *ui.Tester) {
@@ -389,6 +391,18 @@ func shots() []shot {
 				return has(m, p)
 			}
 		}, act: steps("New")},
+		{name: "new-none-many", prep: func(a *phone.App, b *phonetest.Backend) {
+			starts(a, b)
+			hosts(12, true)(a, b)
+			has := b.On["agent-readiness"]
+			b.On["agent-readiness"] = func(m string, p map[string]any) (any, error) {
+				if m == "devbox" {
+					return map[string]any{}, nil
+				}
+				return has(m, p)
+			}
+		}, act: steps("New")},
+		{name: "more-many", prep: hosts(12, true), act: steps("More")},
 		{name: "new-path", prep: starts, act: func(tt *ui.Tester) {
 			steps("New", "Another folder")(tt)
 			_ = tt.Focus("Find a folder or type a path")
@@ -419,6 +433,10 @@ func shots() []shot {
 		}, act: board("Add a card")},
 		{name: "board-show", prep: tasks, act: board("Show: All")},
 		{name: "board-none", prep: func(a *phone.App, b *phonetest.Backend) { tasks(a, b); b.Tasks = nil }, act: board()},
+		{name: "board-away-many", prep: func(a *phone.App, b *phonetest.Backend) {
+			tasks(a, b)
+			hosts(12, false)(a, b)
+		}, act: board()},
 		{name: "board-away", prep: func(a *phone.App, b *phonetest.Backend) {
 			tasks(a, b)
 			b.Machines[2] = phonetest.Down(b.Machines[2])
@@ -731,6 +749,10 @@ func main() {
 			}
 		}
 	}
+}
+
+func hosts(n int, up bool) func(*phone.App, *phonetest.Backend) {
+	return func(_ *phone.App, b *phonetest.Backend) { b.AddMachines(n, up) }
 }
 
 func draw(path string, d device, sh shot, dark bool) error {

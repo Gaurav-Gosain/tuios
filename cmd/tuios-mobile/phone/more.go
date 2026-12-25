@@ -144,7 +144,9 @@ func (a *App) notifyWord() string {
 }
 
 func (a *App) machineRows() {
-	names := a.machineItems(func(m Machine) string {
+	all := ui.NewSignal(false)
+	many := func() bool { a.on(); return !all.Get() && len(a.snap.Machines) > homeShown }
+	names := a.machineItems(many, func(m Machine) string {
 		a.clock.Get()
 		if seen := a.lastSeen(m); seen != "" && m.NoRoute && !m.SignIn {
 			return seen
@@ -152,16 +154,25 @@ func (a *App) machineRows() {
 		return machineWords(m)
 	})
 	ui.Show(func() bool { return len(names.Get()) > 0 }, func() { hairline(52) })
+	ui.Show(many, func() {
+		words := func() string { a.on(); return "Show all " + itoa(len(a.snap.Machines)) + " machines" }
+		item{Icon: "laptop", Name: words, First: true, Tap: func() { all.Set(true) }}.show()
+		hairline(52)
+	})
 	item{Icon: "plus", Name: fixed("Add a machine"), First: true, Tap: a.goTo(routePair, "Add a machine")}.show()
 }
 
-// machineItems are the rows of the machines, each with a line of words.
-func (a *App) machineItems(words func(Machine) string) *ui.Memo[[]string] {
+// machineItems are the rows of the machines, each with a line of words. While
+// many is true, only the first ones show.
+func (a *App) machineItems(many func() bool, words func(Machine) string) *ui.Memo[[]string] {
 	names := ui.NewMemoFunc(func() []string {
 		a.on()
 		var out []string
 		for _, m := range a.snap.Machines {
 			out = append(out, m.Name)
+		}
+		if many() {
+			out = out[:homeShown]
 		}
 		return out
 	}, slices.Equal)

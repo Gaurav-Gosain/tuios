@@ -294,7 +294,7 @@ func (a *App) lostMachines() {
 			return a.snap.Machines
 		})
 		card(func() {
-			a.machineItems(func(m Machine) string {
+			a.machineItems(func() bool { return false }, func(m Machine) string {
 				a.clock.Get()
 				return lastWords(a, m)
 			})
@@ -330,12 +330,54 @@ type away struct {
 	down              bool
 }
 
-// awayMachines are the machines that do not answer, one row each. A row leads
-// to the reason and Try again.
+// awayMachines are the machines that do not answer. One has a row that leads to
+// the reason and Try again. More of them share a row that shows them in a sheet.
 func (a *App) awayMachines() { a.awayBut(func(Machine) bool { return false }) }
 
 func (a *App) awayBut(shown func(Machine) bool) {
-	rows := ui.NewMemoFunc(func() []away {
+	rows := a.awayOnes(shown)
+	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
+		column(s.PaddingTop(8)).Children(func() {
+			ui.Show(func() bool { return len(rows.Get()) > 1 }, func() {
+				open := ui.NewSignal(false)
+				words := func() string { return plural(len(rows.Get()), "machine", "machines") + " not connected" }
+				names := func() string {
+					var out []string
+					for _, w := range rows.Get() {
+						out = append(out, w.name)
+					}
+					return strings.Join(out, ", ")
+				}
+				a.sheet(open, "Not connected", 0.86, func() {
+					a.retryButton(lookPlain, func() []Machine {
+						a.on()
+						return slices.DeleteFunc(slices.Clone(a.snap.Machines), func(m Machine) bool { return m.Up() || shown(m) })
+					})
+					a.awayRows(rows, func() { open.Set(false) })
+				})
+				tap(words, func() { open.Set(true) }).Expanded(open.Get).Style(awayStyle).Children(func() {
+					Icon("circle-alert", 18, tone.Need)
+					column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+						line(words, font.Name, tone.Text).Style(tabular)
+						line(names, font.Line, tone.Text2)
+					})
+					Icon("chevron-up", 18, tone.Text3)
+				})
+			}, func() { a.awayRows(rows, func() {}) })
+		})
+	})
+}
+
+func (a *App) awayRows(rows *ui.Memo[[]away], leave func()) {
+	column(s.Gap(8)).Children(func() {
+		ui.For(rows, func(w away) string { return w.name }, func(w away) {
+			a.holdMachine(a.awayRow(w, leave), a.machineIn(w.name), func() { a.awayRow(w, leave) })
+		})
+	})
+}
+
+func (a *App) awayOnes(shown func(Machine) bool) *ui.Memo[[]away] {
+	return ui.NewMemoFunc(func() []away {
 		a.on()
 		a.clock.Get()
 		var out []away
@@ -354,18 +396,15 @@ func (a *App) awayBut(shown func(Machine) bool) {
 		}
 		return out
 	}, slices.Equal)
-	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
-		column(s.Gap(8), s.PaddingTop(8)).Children(func() {
-			ui.For(rows, func(w away) string { return w.name }, func(w away) {
-				a.holdMachine(a.awayRow(w), a.machineIn(w.name), func() { a.awayRow(w) })
-			})
-		})
-	})
 }
 
-func (a *App) awayRow(w away) ui.Element {
-	return tap(w.words+", "+w.line, func() { a.Open(Route{Kind: routeMachine, Machine: w.name, Title: w.name}, a.isWide()) }).
-		Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(10, 12, 10, 14), s.MinHeight(48), s.Radius(16), s.Background(tone.Fill)).Children(func() {
+var awayStyle = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(10, 12, 10, 14), s.MinHeight(48), s.Radius(16), s.Background(tone.Fill))
+
+func (a *App) awayRow(w away, leave func()) ui.Element {
+	return tap(inWords(w.words, w.line), func() {
+		leave()
+		a.Open(Route{Kind: routeMachine, Machine: w.name, Title: w.name}, a.isWide())
+	}).Style(awayStyle).Children(func() {
 		if w.down {
 			Icon("circle-alert", 18, tone.Need)
 		} else {

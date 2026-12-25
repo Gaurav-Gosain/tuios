@@ -105,7 +105,10 @@ func (a *App) noTerminal() {
 		ui.Show(func() bool { return len(a.upMachines("")) > 0 }, func() {
 			a.emptyWords("No terminal is open", "Open one in the home folder of a machine.")
 			row(s.PaddingTop(20)).Children(func() { button("New terminal", lookMain, func() { a.newProject("") }) })
-		}, a.awayMachines)
+		}, func() {
+			ui.Box().Style(s.Height(8), s.NoShrink(true))
+			a.awayRows(a.awayOnes(func(Machine) bool { return false }), func() {})
+		})
 	})
 }
 
