@@ -294,9 +294,11 @@ func cardNotice(c livecard.Card) {
 			row(s.Gap(24), s.PaddingTop(8)).Children(func() {
 				if a.Ask != nil {
 					pictureText("Reject", 14, 600, tone.Accent)
-					pictureText("Allow once", 14, 600, tone.Accent)
 				}
 				pictureText("Hide", 14, 600, tone.Accent)
+				if a.Ask != nil {
+					pictureText("Allow once", 14, 600, tone.Accent)
+				}
 			})
 		})
 		if c.Look == livecard.Tilly {

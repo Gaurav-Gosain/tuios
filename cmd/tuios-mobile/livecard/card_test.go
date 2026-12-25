@@ -123,7 +123,7 @@ func TestACommandIsWholeOrHasNoAllow(t *testing.T) {
 		if whole {
 			want = append(want, Allow)
 		}
-		if !slices.Equal(got.May, want) || whole != (got.Command == cmd) {
+		if !slices.Equal(got.May, want) || whole != (got.Command == cmd) || got.Long == whole {
 			t.Errorf("%q: %+v", cmd, got)
 		}
 	}

@@ -206,7 +206,9 @@ func AskOf(r Row, p *dc.Prompt, cut bool, rule LockRule, rights Rights) *livecar
 	tool, _ := toolOf(it)
 	ask.Words, ask.Shell = title, toolKinds[strings.ToLower(tool)] == toolCommand
 	whole := false
-	ask.Command, whole = livecard.WholeCommand(subject)
+	if ask.Command, whole = livecard.WholeCommand(subject); !whole {
+		ask.Part = livecard.PartOf(subject)
+	}
 	al := AlertFor(r, p, cut).HeldTo(r.Machine, rights)
 	if rule.Show != LockFull {
 		return ask

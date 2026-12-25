@@ -272,7 +272,7 @@ func (c LiveCard) Card(look livecard.Look, rule LockRule, grey bool) livecard.Ca
 	if look == livecard.List && c.Needs == 1 && len(c.Agents) > 1 && c.Agents[0].Ask != nil {
 		a := c.Agents[0]
 		_, rest, _ := strings.Cut(c.Body, "\n")
-		c.Body = a.Name + ": " + cmp.Or(a.Ask.Note, a.Ask.Command, a.Ask.Words) + "\n" + rest
+		c.Body = a.Name + ": " + cmp.Or(a.Ask.Note, a.Ask.Command, a.Ask.Part, a.Ask.Words) + "\n" + rest
 	}
 	if c.Since > 0 && len(c.Agents) > 0 && c.Agents[0].State == livecard.Works {
 		c.Since = c.Agents[0].Since * int64(time.Millisecond)
@@ -296,11 +296,11 @@ func (c LiveCard) words(look livecard.Look, a livecard.Agent) string {
 	switch {
 	case a.Ask != nil:
 		add(a.Ask.Words)
-		if a.Ask.Shell && a.Ask.Command != "" {
-			add("$ " + a.Ask.Command)
-		} else {
-			add(a.Ask.Command)
+		cmd := cmp.Or(a.Ask.Command, a.Ask.Part)
+		if a.Ask.Shell && cmd != "" {
+			cmd = "$ " + cmd
 		}
+		add(cmd)
 		add(a.Ask.Note)
 	case over || look == livecard.Tilly:
 		add(a.Say)

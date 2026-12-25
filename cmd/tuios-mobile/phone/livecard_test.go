@@ -92,6 +92,10 @@ func TestTheCardInWords(t *testing.T) {
 	asks.Ask = func(Row) *livecard.Ask {
 		return &livecard.Ask{ID: "x", Short: "asks to run a command", Words: "Run this command?", Command: "make deploy", Shell: true}
 	}
+	long := facts
+	long.Ask = func(Row) *livecard.Ask {
+		return &livecard.Ask{ID: "x", Words: "Run this command?", Part: "make deploy all…", Shell: true}
+	}
 	needs := ag
 	needs.State = dc.AgentNeedsInput
 	done := ag
@@ -102,9 +106,10 @@ func TestTheCardInWords(t *testing.T) {
 		look        livecard.Look
 		body, short string
 	}{
-		"one task": {[]dc.Agent{ag}, facts, livecard.Task, "Step 5 of 7, write the tests\n1 file, +12 −3", ""},
-		"Tilly":    {[]dc.Agent{ag}, facts, livecard.Tilly, "I move it to one place.\n1 file, +12 −3", ""},
-		"asks":     {[]dc.Agent{needs}, asks, livecard.Task, "Run this command?\n$ make deploy", "Asks to run a command"},
+		"one task":   {[]dc.Agent{ag}, facts, livecard.Task, "Step 5 of 7, write the tests\n1 file, +12 −3", ""},
+		"Tilly":      {[]dc.Agent{ag}, facts, livecard.Tilly, "I move it to one place.\n1 file, +12 −3", ""},
+		"asks":       {[]dc.Agent{needs}, asks, livecard.Task, "Run this command?\n$ make deploy", "Asks to run a command"},
+		"asks, long": {[]dc.Agent{needs}, long, livecard.Task, "Run this command?\n$ make deploy all…", ""},
 		"asks, one more": {[]dc.Agent{needs, more}, asks, livecard.Task, "Run this command?\n$ make deploy",
 			"Asks to run a command"},
 		"done": {[]dc.Agent{done}, facts, livecard.Task, "I move it to one place.\n4 of 7 steps done\n1 file, +12 −3", ""},
