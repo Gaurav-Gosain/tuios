@@ -66,10 +66,113 @@ func (st *State) CheckPacked() error {
 	if st == nil || !st.Packed() {
 		return nil
 	}
-	nop := func(int, []packedCell) error { return nil }
 	for _, blob := range [][]byte{st.PackedScreen, st.PackedScrollback, st.PackedMain} {
-		if err := walkPacked(blob, len(st.Styles), nop); err != nil {
+		if err := checkPackedBytes(blob, len(st.Styles)); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+type byteReader struct {
+	b   []byte
+	pos int
+}
+
+func (r *byteReader) uvarint() (uint64, error) {
+	if r.pos < len(r.b) {
+		if b := r.b[r.pos]; b < 0x80 {
+			r.pos++
+			return uint64(b), nil
+		}
+	}
+	var v uint64
+	var shift uint
+	for i := 0; ; i++ {
+		if r.pos >= len(r.b) {
+			return 0, fmt.Errorf("packed snapshot: truncated at byte %d", r.pos)
+		}
+		b := r.b[r.pos]
+		r.pos++
+		if i == binary.MaxVarintLen64 {
+			return 0, fmt.Errorf("packed snapshot: varint overflow at byte %d", r.pos)
+		}
+		v |= uint64(b&0x7f) << shift
+		if b < 0x80 {
+			return v, nil
+		}
+		shift += 7
+	}
+}
+
+func (r *byteReader) take(n int) ([]byte, error) {
+	if n < 0 || r.pos+n > len(r.b) {
+		return nil, fmt.Errorf("packed snapshot: %d bytes wanted at byte %d of %d", n, r.pos, len(r.b))
+	}
+	s := r.b[r.pos : r.pos+n]
+	r.pos += n
+	return s, nil
+}
+
+func checkPackedBytes(blob []byte, nStyles int) error {
+	if blob == nil {
+		return nil
+	}
+	r := byteReader{b: blob}
+	nrows, err := r.uvarint()
+	if err != nil {
+		return err
+	}
+	if nrows > uint64(len(blob)) {
+		return fmt.Errorf("packed snapshot: %d rows in %d bytes", nrows, len(blob))
+	}
+	for range int(nrows) {
+		width, err := r.uvarint()
+		if err != nil {
+			return err
+		}
+		kept, err := r.uvarint()
+		if err != nil {
+			return err
+		}
+		if kept > width {
+			return fmt.Errorf("packed snapshot: row keeps %d cells of %d", kept, width)
+		}
+		if width > 1<<16 {
+			return fmt.Errorf("packed snapshot: row of %d cells", width)
+		}
+		for i := uint64(0); i < kept; {
+			idx, err := r.uvarint()
+			if err != nil {
+				return err
+			}
+			if idx >= uint64(nStyles) {
+				return fmt.Errorf("packed snapshot: style %d of %d", idx, nStyles)
+			}
+			run, err := r.uvarint()
+			if err != nil {
+				return err
+			}
+			if run == 0 || i+run > kept {
+				return fmt.Errorf("packed snapshot: run of %d at cell %d of %d", run, i, kept)
+			}
+			for range run {
+				hdr, err := r.uvarint()
+				if err != nil {
+					return err
+				}
+				n := int(hdr >> 2)
+				cw := int(hdr & 3)
+				if cw == 3 {
+					if _, err := r.uvarint(); err != nil {
+						return err
+					}
+				}
+				if _, err := r.take(n); err != nil {
+					return err
+				}
+				i++
+			}
 		}
 	}
 	return nil
@@ -169,6 +272,9 @@ type packedCell struct {
 var packedBlank = packedCell{content: " ", width: 1}
 
 func holdsControl(s string) bool {
+	if len(s) == 1 && s[0] >= 0x20 && s[0] < 0x7f {
+		return false
+	}
 	for i := 0; i < len(s); {
 		if b := s[i]; b < utf8.RuneSelf {
 			if b < 0x20 || b == 0x7f {
@@ -178,6 +284,27 @@ func holdsControl(s string) bool {
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(s[i:])
+		if r < 0xa0 || (r == utf8.RuneError && size == 1) {
+			return true
+		}
+		i += size
+	}
+	return false
+}
+
+func holdsControlBytes(s []byte) bool {
+	if len(s) == 1 && s[0] >= 0x20 && s[0] < 0x7f {
+		return false
+	}
+	for i := 0; i < len(s); {
+		if b := s[i]; b < utf8.RuneSelf {
+			if b < 0x20 || b == 0x7f {
+				return true
+			}
+			i++
+			continue
+		}
+		r, size := utf8.DecodeRune(s[i:])
 		if r < 0xa0 || (r == utf8.RuneError && size == 1) {
 			return true
 		}
@@ -279,7 +406,8 @@ func packedRowCount(blob []byte) int {
 	if blob == nil {
 		return 0
 	}
-	n, err := (&blobReader{s: string(blob)}).uvarint()
+	r := byteReader{b: blob}
+	n, err := r.uvarint()
 	if err != nil {
 		return 0
 	}

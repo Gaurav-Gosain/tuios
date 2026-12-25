@@ -28,7 +28,19 @@ func (e *Emulator) AppendScrollbackText(buf *strings.Builder) {
 		}
 	}
 	buf.Grow(size)
-	var decBuf []byte
+	sp := sbDataPool.Get().(*[]byte)
+	decBuf := *sp
+	*sp = nil
+	sbDataPool.Put(sp)
+	defer func() {
+		if cap(decBuf) >= 4096 && cap(decBuf) <= 1<<20 {
+			p := sbDataPool.Get().(*[]byte)
+			*p = decBuf[:0]
+			sbDataPool.Put(p)
+		}
+	}()
+	var stackBuf [4096]byte
+	outBuf := stackBuf[:0]
 	decChunk := -1
 	for i := 0; i < sb.length; {
 		ci, li := sb.locate(i)
@@ -42,11 +54,18 @@ func (e *Emulator) AppendScrollbackText(buf *strings.Builder) {
 		}
 		for ; li < limit; li++ {
 			end := c.ends[li]
-			sb.appendLineText(buf, raw[start:end])
-			buf.WriteByte('\n')
+			outBuf = appendLineTextBytes(outBuf, raw[start:end])
+			outBuf = append(outBuf, '\n')
+			if len(outBuf) >= 3500 {
+				buf.Write(outBuf)
+				outBuf = outBuf[:0]
+			}
 			start = end
 			i++
 		}
+	}
+	if len(outBuf) > 0 {
+		buf.Write(outBuf)
 	}
 }
 
@@ -65,31 +84,23 @@ func lowASCII7Len(p []byte) int {
 	return n
 }
 
-func writeSpaces(buf *strings.Builder, n int) {
-	const sp = "                                                                "
-	for n >= len(sp) {
-		buf.WriteString(sp)
-		n -= len(sp)
-	}
-	if n > 0 {
-		buf.WriteString(sp[:n])
-	}
+func (sb *Scrollback) appendLineText(buf *strings.Builder, data []byte) {
+	var stack [256]byte
+	buf.Write(appendLineTextBytes(stack[:0], data))
 }
 
-func (sb *Scrollback) appendLineText(buf *strings.Builder, data []byte) {
+func appendLineTextBytes(out, data []byte) []byte {
 	width, n := binary.Uvarint(data)
 	if n <= 0 {
-		return
+		return out
 	}
 	rem := data[n:]
-	if uint64(len(rem)) <= width {
-		if k := lowASCII7Len(rem); k == len(rem) {
-			for k > 0 && rem[k-1] == ' ' {
-				k--
-			}
-			buf.Write(rem[:k])
-			return
+	k := lowASCII7Len(rem)
+	if k == len(rem) && uint64(k) <= width {
+		for k > 0 && rem[k-1] == ' ' {
+			k--
 		}
+		return append(out, rem[:k]...)
 	}
 
 	styleEmpty, linkEmpty := true, true
@@ -97,6 +108,22 @@ func (sb *Scrollback) appendLineText(buf *strings.Builder, data []byte) {
 	pending := 0
 	x := uint64(0)
 	i := n
+	if k > 0 {
+		m := k
+		if uint64(m) > width {
+			m = int(width)
+		}
+		end := m
+		for end > 0 && rem[end-1] == ' ' {
+			end--
+		}
+		if end > 0 {
+			out = append(out, rem[:end]...)
+		}
+		pending = m - end
+		i += m
+		x += uint64(m)
+	}
 	for i < len(data) && x < width {
 		b := data[i]
 		if b < utf8.RuneSelf {
@@ -112,18 +139,18 @@ func (sb *Scrollback) appendLineText(buf *strings.Builder, data []byte) {
 				}
 				if end > 0 {
 					if pending > 0 {
-						writeSpaces(buf, pending)
+						out = appendSpaces(out, pending)
 						pending = 0
 					}
-					buf.Write(seg[:end])
+					out = append(out, seg[:end]...)
 				}
 				pending += m - end
 			} else {
 				if pending > 0 {
-					writeSpaces(buf, pending)
+					out = appendSpaces(out, pending)
 					pending = 0
 				}
-				buf.Write(seg)
+				out = append(out, seg...)
 			}
 			i += m
 			x += uint64(m)
@@ -131,33 +158,45 @@ func (sb *Scrollback) appendLineText(buf *strings.Builder, data []byte) {
 		}
 		switch b {
 		case sbStyle:
+			if i+5 < len(data) && (data[i+1]|data[i+2]|data[i+3]) < 0x80 {
+				styleEmpty = (data[i+1] | data[i+2] | data[i+3] | data[i+4] | data[i+5]) == 0
+				plain = styleEmpty && linkEmpty
+				i += 6
+				continue
+			}
 			st, j, ok := readStyle(data, i+1)
 			if !ok {
-				return
+				return out
 			}
 			i = j
 			styleEmpty = st == (packedStyle{})
 			plain = styleEmpty && linkEmpty
 		case sbLink:
+			if i+1 < len(data) && data[i+1] < 0x80 && data[i+1] != 1 {
+				linkEmpty = data[i+1] == 0
+				plain = styleEmpty && linkEmpty
+				i += 2
+				continue
+			}
 			k, m := binary.Uvarint(data[i+1:])
 			if m <= 0 {
-				return
+				return out
 			}
 			next, ok := skipLink(data, i+1)
 			if !ok {
-				return
+				return out
 			}
 			i = next
 			linkEmpty = k == 0
 			plain = styleEmpty && linkEmpty
 		case sbCell:
 			if i+1 >= len(data) {
-				return
+				return out
 			}
 			w := data[i+1]
 			content, j, ok := readContentBytes(data, i+2)
 			if !ok {
-				return
+				return out
 			}
 			i = j
 			x++
@@ -167,23 +206,24 @@ func (sb *Scrollback) appendLineText(buf *strings.Builder, data []byte) {
 				pending++
 			default:
 				if pending > 0 {
-					writeSpaces(buf, pending)
+					out = appendSpaces(out, pending)
 					pending = 0
 				}
-				buf.Write(content)
+				out = append(out, content...)
 			}
 		default:
 			content, j, ok := readContentBytes(data, i)
 			if !ok {
-				return
+				return out
 			}
 			i = j
 			x++
 			if pending > 0 {
-				writeSpaces(buf, pending)
+				out = appendSpaces(out, pending)
 				pending = 0
 			}
-			buf.Write(content)
+			out = append(out, content...)
 		}
 	}
+	return out
 }

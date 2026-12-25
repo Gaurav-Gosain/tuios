@@ -203,6 +203,9 @@ func lz4Decompress(dst, src []byte, rawLen int) []byte {
 		if dp+litLen > len(dst) {
 			dst = append(dst[:dp], src[sp:sp+litLen]...)
 			dp += litLen
+		} else if litLen <= 8 && sp+8 <= len(src) && dp+8 <= len(dst) {
+			binary.LittleEndian.PutUint64(dst[dp:], binary.LittleEndian.Uint64(src[sp:]))
+			dp += litLen
 		} else {
 			copy(dst[dp:dp+litLen], src[sp:sp+litLen])
 			dp += litLen
@@ -236,9 +239,23 @@ func lz4Decompress(dst, src []byte, rawLen int) []byte {
 			copy(grow, dst[:dp])
 			dst = grow
 		}
-		if off >= matchLen {
+		if off >= 8 && dp+matchLen+8 <= len(dst) {
+			end := dp + matchLen
+			for dp < end {
+				binary.LittleEndian.PutUint64(dst[dp:], binary.LittleEndian.Uint64(dst[start:]))
+				dp += 8
+				start += 8
+			}
+			dp = end
+		} else if off >= matchLen {
 			copy(dst[dp:dp+matchLen], dst[start:start+matchLen])
 			dp += matchLen
+		} else if off == 1 {
+			v := dst[start]
+			end := dp + matchLen
+			for ; dp < end; dp++ {
+				dst[dp] = v
+			}
 		} else {
 			end := dp + matchLen
 			for dp < end {

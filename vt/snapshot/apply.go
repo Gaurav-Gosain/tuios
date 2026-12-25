@@ -3,10 +3,12 @@ package snapshot
 import (
 	"errors"
 	"fmt"
+	"image/color"
 
 	uv "github.com/charmbracelet/ultraviolet"
 
 	"tuios.dev/vt"
+	"tuios.dev/vt/internal/snapbridge"
 )
 
 // Apply brings an emulator to the state a snapshot describes. It
@@ -93,20 +95,64 @@ func Apply(t vt.Terminal, state *State) error {
 	}
 
 	skip := scrollbackHeld(t, state)
-	if err := walkPacked(state.PackedScrollback, len(styles), func(y int, row []packedCell) error {
-		if y >= skip {
-			t.PushScrollbackLine(packedLine(row, styles, make(uv.Line, len(row))))
+	var uvStyles []uv.Style
+	var uvLinks []uv.Link
+	var rawFg, rawUl []color.Color
+	prepareDirect := func() {
+		if uvStyles != nil {
+			return
 		}
-		return nil
-	}); err != nil {
-		dropped = append(dropped, fmt.Errorf("snapshot scrollback dropped: %w", err))
+		uvStyles = make([]uv.Style, len(styles))
+		uvLinks = make([]uv.Link, len(styles))
+		rawFg = make([]color.Color, len(styles))
+		rawUl = make([]color.Color, len(styles))
+		for i := range styles {
+			uvStyles[i] = styles[i].style
+			uvLinks[i] = styles[i].link
+			rawFg[i] = colorFromWire(nil, styles[i].raw.FgColor)
+			rawUl[i] = colorFromWire(nil, styles[i].raw.UlColor)
+		}
+	}
+
+	sbHandled := false
+	if snapbridge.ApplyScrollback != nil {
+		prepareDirect()
+		var err error
+		sbHandled, err = snapbridge.ApplyScrollback(t, state.PackedScrollback, skip, uvStyles, uvLinks, rawFg, rawUl)
+		if err != nil {
+			dropped = append(dropped, fmt.Errorf("snapshot scrollback dropped: %w", err))
+		}
+	}
+	if !sbHandled {
+		var sbLine uv.Line
+		if err := walkPacked(state.PackedScrollback, len(styles), func(y int, row []packedCell) error {
+			if y >= skip {
+				if cap(sbLine) < len(row) {
+					sbLine = make(uv.Line, len(row))
+				}
+				t.PushScrollbackLine(packedLine(row, styles, sbLine[:len(row)]))
+			}
+			return nil
+		}); err != nil {
+			dropped = append(dropped, fmt.Errorf("snapshot scrollback dropped: %w", err))
+		}
 	}
 	if state.ScrollbackNumbered {
 		t.SetScrollbackBase(state.ScrollbackBase + int64(state.ScrollbackLen-t.ScrollbackLen()))
 	}
 
 	var line uv.Line
-	grid := func(blob []byte, set func(x, y int, c *uv.Cell)) bool {
+	grid := func(blob []byte, main bool, set func(x, y int, c *uv.Cell)) bool {
+		if snapbridge.ApplyScreen != nil {
+			prepareDirect()
+			rows, handled, err := snapbridge.ApplyScreen(t, main, blob, state.Width, state.Height, uvStyles, uvLinks, rawFg, rawUl)
+			if handled {
+				if err != nil {
+					dropped = append(dropped, fmt.Errorf("snapshot cells dropped: %w", err))
+				}
+				return rows
+			}
+		}
 		rows := false
 		err := walkPacked(blob, len(styles), func(y int, row []packedCell) error {
 			rows = true
@@ -130,12 +176,12 @@ func Apply(t vt.Terminal, state *State) error {
 		}
 		return rows
 	}
-	if grid(state.PackedScreen, t.SetCell) {
+	if grid(state.PackedScreen, false, t.SetCell) {
 		t.RestoreCursorPosition(state.CursorX, state.CursorY)
 		t.RestoreCursorPendingWrap(state.PendingWrap)
 	}
 
-	grid(state.PackedMain, t.SetMainCell)
+	grid(state.PackedMain, true, t.SetMainCell)
 
 	t.RestoreProtectedCells(false, runsFromWire(state.Protected))
 	if state.IsAltScreen {

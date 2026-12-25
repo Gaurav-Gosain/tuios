@@ -598,19 +598,26 @@ func (c colorWireCache) encode(col color.Color) string {
 	return s
 }
 
+func (c colorWireCache) styleState(s uv.Style, link uv.Link) StyleState {
+	if s.Fg == nil && s.Bg == nil && s.UnderlineColor == nil && s.Attrs == 0 && s.Underline == 0 && link.URL == "" && link.Params == "" {
+		return StyleState{}
+	}
+	return StyleState{
+		FgColor:    c.encode(s.Fg),
+		BgColor:    c.encode(s.Bg),
+		UlColor:    c.encode(s.UnderlineColor),
+		Attrs:      s.Attrs,
+		Underline:  uint8(s.Underline),
+		LinkURL:    link.URL,
+		LinkParams: link.Params,
+	}
+}
+
 func (c colorWireCache) cellState(cell *uv.Cell) CellState {
 	return CellState{
-		Content: cell.Content,
-		Width:   cell.Width,
-		StyleState: StyleState{
-			FgColor:    c.encode(cell.Style.Fg),
-			BgColor:    c.encode(cell.Style.Bg),
-			UlColor:    c.encode(cell.Style.UnderlineColor),
-			Attrs:      cell.Style.Attrs,
-			Underline:  uint8(cell.Style.Underline),
-			LinkURL:    cell.Link.URL,
-			LinkParams: cell.Link.Params,
-		},
+		Content:    cell.Content,
+		Width:      cell.Width,
+		StyleState: c.styleState(cell.Style, cell.Link),
 	}
 }
 

@@ -56,6 +56,8 @@ func (h *handlers) RegisterDcsHandler(cmd int, handler DcsHandler) {
 func (h *handlers) RegisterCsiHandler(cmd int, handler CsiHandler) {
 	if cmd >= 0x40 && cmd <= 0x7e {
 		h.csiCustom |= 1 << (cmd - 0x40)
+	} else {
+		h.csiCustom |= 1 << 63
 	}
 	if h.csiHandlers == nil {
 		h.csiHandlers = make(map[int][]CsiHandler)

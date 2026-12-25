@@ -186,19 +186,20 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 	if right-left < 2 {
 		return 0
 	}
+	styleID, ok := e.scr.curPenID()
+	if !ok {
+		return 0
+	}
 	off := 0
 	var lastR rune
 	var lastW, lastX, lastY int
 	spanY := -1
-	var spanLo, spanHi int
-	var styleID uint16
-	var styleValid bool
-	var gr *gridRow
-	var row []cell
+	spanLo, spanHi := 0, 0
 	flushSpan := func() {
 		if spanY < 0 {
 			return
 		}
+		gr := &g.rows[spanY]
 		gr.touch(spanLo, spanHi)
 		g.raiseExt(spanY, spanHi)
 		g.dropTail(spanY)
@@ -213,22 +214,17 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 		var nr rune
 		var nsz, nw int
 		if nextOff < len(p) && p[nextOff] >= utf8.RuneSelf {
-			if sz == 3 && nextOff+3 <= len(p) && p[nextOff] == p[off] && p[nextOff+1] == p[off+1] && p[nextOff+2] == p[off+2] && cannotExtendPrevious(r) {
-				nr, nsz, nw = r, 3, w
-			} else {
-				nr, nsz = decodeFastUTF8(p[nextOff:])
-				if nsz == 0 || !cannotExtendPrevious(nr) {
-					break
-				}
-				nw = fastStandaloneWidth(nr)
+			nr, nsz = decodeFastUTF8(p[nextOff:])
+			if nsz == 0 || !cannotExtendPrevious(nr) {
+				break
 			}
+			nw = fastStandaloneWidth(nr)
 		}
 		if w == 2 && x+2 > right {
 			if !awm || right < g.width {
 				break
 			}
 			flushSpan()
-			e.scr.cur.X, e.scr.cur.Y = x, y
 			if e.atPhantom {
 				e.noteSoftWrap(left, right)
 				e.index()
@@ -246,50 +242,86 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 				x = left
 				right = min(right, e.scr.scroll.Max.X)
 			}
-			styleValid = false
 		} else if e.atPhantom && awm {
 			flushSpan()
-			e.scr.cur.X, e.scr.cur.Y = x, y
 			e.noteSoftWrap(left, right)
 			e.index()
 			y = e.scr.cur.Y
 			x = left
 			right = min(right, e.scr.scroll.Max.X)
-			styleValid = false
 		}
 		if x < 0 || x+w > g.width || y < 0 || y >= len(g.rows) {
 			break
 		}
-		if !styleValid {
-			var ok bool
-			styleID, ok = e.scr.curPenID()
-			if !ok {
-				break
-			}
-			styleValid = true
+		gr := &g.rows[y]
+		if !gr.live {
+			g.makeLive(y)
 		}
-		if spanY != y {
-			flushSpan()
-			gr = &g.rows[y]
-			if !gr.live {
-				g.makeLive(y)
+		row := gr.cells
+		if w == 1 && !e.atPhantom && x+1 < right && sz == 3 && p[off] == 0xe2 {
+			b0, b1, b2 := p[off], p[off+1], p[off+2]
+			if (b1 == 0x94 || b1 == 0x95 || (b1 == 0x96 && b2 <= 0x9f)) && b2 >= 0x80 && b2 < 0xc0 {
+				if nextOff+3 <= len(p) && p[nextOff] == b0 && p[nextOff+1] == b1 && p[nextOff+2] == b2 {
+					limitX := right - 1
+					if gr.wideLo < gr.wideHi && int32(x) < gr.wideHi {
+						if int32(x) >= gr.wideLo {
+							limitX = x
+						} else if int(gr.wideLo) < limitX {
+							limitX = int(gr.wideLo)
+						}
+					}
+					if x < limitX {
+						cc := cell{r: uint32(r) ^ runeBias, style: styleID}
+						startX := x
+						for {
+							row[x] = cc
+							lastR, lastW, lastX, lastY = r, 1, x, y
+							x++
+							off = nextOff
+							nextOff = off + 3
+							if x >= limitX || nextOff+3 > len(p) || p[nextOff] != b0 || p[nextOff+1] != b1 || p[nextOff+2] != b2 {
+								break
+							}
+						}
+						if spanY == y && startX == spanHi {
+							spanHi = x
+						} else {
+							flushSpan()
+							spanY, spanLo, spanHi = y, startX, x
+						}
+						e.parkedX = -1
+						e.atPhantom = false
+						e.scr.cur.X, e.scr.cur.Y = x, y
+						if off >= len(p) || p[off] < utf8.RuneSelf {
+							break
+						}
+						nr, nsz = decodeFastUTF8(p[off:])
+						if nsz == 0 {
+							break
+						}
+						nw = fastStandaloneWidth(nr)
+						if nw == 0 {
+							break
+						}
+						r, sz, w = nr, nsz, nw
+						continue
+					}
+				}
 			}
-			row = gr.cells
 		}
 		cc := cell{r: uint32(r) ^ runeBias, style: styleID, w: uint8(w) ^ 1}
-		if row[x].w != 0 || (w == 2 && row[x+1].w != 0) {
+		sameWide := w == 2 && row[x].w == 3 && row[x+1] == zeroWidthCell
+		if !sameWide && gr.overlapsWide(x, x+w) && (row[x].w != 0 || (w == 2 && row[x+1].w != 0)) {
 			flushSpan()
-			e.scr.cur.X, e.scr.cur.Y = x, y
 			e.scr.setRuneCell(x, y, cc, w)
 			e.markPrinted(x, y, w)
 		} else {
 			row[x] = cc
 			if w == 2 {
 				row[x+1] = zeroWidthCell
+				gr.noteWide(x, 2)
 			}
-			if spanY < 0 {
-				spanY, spanLo, spanHi = y, x, x+w
-			} else if x == spanHi {
+			if spanY == y && x == spanHi {
 				spanHi = x + w
 			} else {
 				flushSpan()
@@ -306,6 +338,7 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 			e.atPhantom = false
 			x += w
 		}
+		e.scr.cur.X, e.scr.cur.Y = x, y
 		off = nextOff
 		if nw == 0 {
 			break
@@ -316,7 +349,6 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 	if off == 0 {
 		return 0
 	}
-	e.scr.cur.X, e.scr.cur.Y = x, y
 	e.scr.wideCol = false
 	e.lastRune = lastR
 	e.lastCluster = ""

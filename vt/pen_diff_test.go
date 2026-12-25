@@ -50,6 +50,9 @@ func TestPenDiffMatchesStyleDiff(t *testing.T) {
 		if got, want := penDiff(&from, &to), to.Diff(&from); got != want {
 			t.Fatalf("%+v -> %+v: got %q, want %q", from, to, got, want)
 		}
+		if got, want := string(appendPenDiff(nil, &from, &to)), to.Diff(&from); got != want {
+			t.Fatalf("appendPenDiff %+v -> %+v: got %q, want %q", from, to, got, want)
+		}
 	}
 }
 

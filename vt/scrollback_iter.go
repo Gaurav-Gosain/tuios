@@ -18,35 +18,103 @@ type TextCell struct {
 	Width   int    // columns the cell takes
 }
 
+var (
+	asciiByteTable [128]byte
+	asciiTextCells [128]TextCell
+)
+
+func init() {
+	for i := range asciiByteTable {
+		asciiByteTable[i] = byte(i)
+		asciiTextCells[i] = TextCell{Content: asciiByteTable[i : i+1 : i+1], Width: 1}
+	}
+}
+
 func (sb *Scrollback) eachRow(from, end int, fn func(index int, line uv.Line) bool) {
 	from, end = max(from, 0), min(end, sb.length)
+	if from >= end {
+		return
+	}
 	var buf uv.Line
-	var decBuf []byte
+	var ctx sbDecodeCtx
+	sp := sbDataPool.Get().(*[]byte)
+	decBuf := *sp
+	*sp = nil
+	sbDataPool.Put(sp)
+	defer func() {
+		if cap(decBuf) >= 4096 && cap(decBuf) <= 1<<20 {
+			p := sbDataPool.Get().(*[]byte)
+			*p = decBuf[:0]
+			sbDataPool.Put(p)
+		}
+	}()
 	decChunk := -1
-	for i := from; i < end; i++ {
+	initLen := 0
+	prevUsed := 0
+	prevStyled := 0
+	for i := from; i < end; {
 		ci, li := sb.locate(i)
+		c := &sb.chunks[ci]
 		var raw []byte
 		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
-		start, stop := sb.chunks[ci].lineRange(li)
-		data := raw[start:stop]
-		w, n := lineWidth(data)
-		if n <= 0 {
-			continue
+		limit := min(len(c.ends), li+(end-i))
+		var start uint32
+		if li > 0 {
+			start = c.ends[li-1]
 		}
-		if cap(buf) < w {
-			buf = make(uv.Line, w)
-		}
-		line := sb.decodeInto(buf[:w:w], data[n:])
-		if !fn(i, line) {
-			return
+		for ; li < limit; li++ {
+			stop := c.ends[li]
+			data := raw[start:stop]
+			start = stop
+			w, n := lineWidth(data)
+			if n <= 0 {
+				i++
+				continue
+			}
+			if cap(buf) < w {
+				buf = make(uv.Line, w)
+				fillBlankUV(buf)
+				initLen = w
+				prevUsed = 0
+				prevStyled = 0
+			} else if w > initLen {
+				full := buf[:cap(buf)]
+				fillBlankUV(full[initLen:w])
+				initLen = w
+			}
+			line := buf[:w:w]
+			used, maxStyled := sb.decodeReuseInto(line, data[n:], &ctx, prevStyled)
+			if used < prevUsed {
+				full := buf[:cap(buf)]
+				fillBlankUV(full[used:prevUsed])
+			}
+			prevUsed = used
+			prevStyled = maxStyled
+			if !fn(i, line) {
+				return
+			}
+			i++
 		}
 	}
 }
 
 func (sb *Scrollback) eachText(from, end int, fn func(index, width int, cells []TextCell) bool) {
 	from, end = max(from, 0), min(end, sb.length)
+	if from >= end {
+		return
+	}
 	var cells []TextCell
-	var decBuf []byte
+	sp := sbDataPool.Get().(*[]byte)
+	decBuf := *sp
+	*sp = nil
+	sbDataPool.Put(sp)
+	defer func() {
+		if cap(decBuf) >= 4096 && cap(decBuf) <= 1<<20 {
+			p := sbDataPool.Get().(*[]byte)
+			*p = decBuf[:0]
+			sbDataPool.Put(p)
+		}
+	}()
 	decChunk := -1
 	for i := from; i < end; {
 		ci, li := sb.locate(i)
@@ -77,6 +145,9 @@ func (sb *Scrollback) eachText(from, end int, fn func(index, width int, cells []
 }
 
 func skipStyle(data []byte, i int) (int, bool) {
+	if i+5 <= len(data) && (data[i]|data[i+1]|data[i+2]) < 0x80 {
+		return i + 5, true
+	}
 	for range 3 {
 		if i >= len(data) {
 			return i, false
@@ -109,8 +180,19 @@ func appendTextCells(cells []TextCell, data []byte, width int) []TextCell {
 		if c < utf8.RuneSelf {
 			rem := min(len(data)-i, width-k)
 			j := 0
+			for j+4 <= rem {
+				b0, b1, b2, b3 := data[i+j], data[i+j+1], data[i+j+2], data[i+j+3]
+				if (b0|b1|b2|b3)&0x80 != 0 {
+					break
+				}
+				dst[k+j] = asciiTextCells[b0]
+				dst[k+j+1] = asciiTextCells[b1]
+				dst[k+j+2] = asciiTextCells[b2]
+				dst[k+j+3] = asciiTextCells[b3]
+				j += 4
+			}
 			for j < rem && data[i+j] < utf8.RuneSelf {
-				dst[k+j] = TextCell{Content: data[i+j : i+j+1 : i+j+1], Width: 1}
+				dst[k+j] = asciiTextCells[data[i+j]]
 				j++
 			}
 			i += j
@@ -125,6 +207,10 @@ func appendTextCells(cells []TextCell, data []byte, width int) []TextCell {
 			}
 			i = j
 		case sbLink:
+			if i+1 < len(data) && data[i+1] < 0x80 && data[i+1] != 1 {
+				i += 2
+				continue
+			}
 			j, ok := skipLink(data, i+1)
 			if !ok {
 				return dst[:k]

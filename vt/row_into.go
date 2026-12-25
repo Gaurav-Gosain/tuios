@@ -104,8 +104,17 @@ func (g *grid) rowInto(dst []kcell.Cell, y int, tab *kcell.Table, m *RowMap) boo
 	ext := min(g.ext[y], len(dst))
 	var lastSrc, lastDst uint16
 	for x, c := range r.cells[:ext] {
-		if c.plainASCII() {
-			dst[x] = kcell.Cell{Rune: c.r ^ runeBias, Width: 1}
+		if c.flags == 0 && c.w == 0 {
+			var st uint16
+			if c.style != 0 {
+				if c.style == lastSrc {
+					st = lastDst
+				} else {
+					st = m.style(&g.tab, c.style)
+					lastSrc, lastDst = c.style, st
+				}
+			}
+			dst[x] = kcell.Cell{Rune: c.r ^ runeBias, Style: st, Width: 1}
 			continue
 		}
 		var st uint16

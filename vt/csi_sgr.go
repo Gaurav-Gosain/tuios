@@ -65,6 +65,15 @@ func (e *Emulator) parseThemedColor(params ansi.Params, i int) (color.Color, int
 	if r, g, b, ok := rgbParams(params[i:]); ok {
 		return e.rgbColor(r, g, b), 4, 0
 	}
+	if i+2 < len(params) && params[i+1].Param(0) == 5 && !params[i].HasMore() && !params[i+1].HasMore() && !params[i+2].HasMore() {
+		if idx := params[i+2].Param(-1); idx >= 0 && idx <= 255 {
+			var slotIdx uint8
+			if idx <= 15 {
+				slotIdx = uint8(idx + 1)
+			}
+			return e.IndexedColor(idx), 2, slotIdx
+		}
+	}
 	var c color.Color
 	n := ansi.ReadStyleColor(params[i:], &c)
 	if n == 0 {

@@ -494,10 +494,16 @@ link:
 		e.penLink = link
 	} else if canMemo && link == 0 {
 		n := len(dst) - before
-		if len(e.penBuf)+n <= 16384 && n <= 0xffff {
-			off := uint32(len(e.penBuf))
-			e.penBuf = append(e.penBuf, dst[before:]...)
-			e.penMemo[slot] = penEntry{key: key, off: off, n: uint16(n), ok: true}
+		if n <= 0xffff {
+			if len(e.penBuf)+n > 16384 {
+				clear(e.penMemo[:])
+				e.penBuf = e.penBuf[:0]
+			}
+			if len(e.penBuf)+n <= 16384 {
+				off := uint32(len(e.penBuf))
+				e.penBuf = append(e.penBuf, dst[before:]...)
+				e.penMemo[slot] = penEntry{key: key, off: off, n: uint16(n), ok: true}
+			}
 		}
 	}
 	e.pen, e.penOK = id, true
@@ -547,10 +553,10 @@ func (e *Encoder) move(dst []byte, x, y int) []byte {
 			dst = append(dst, 'H')
 			break
 		}
-		dst = strconv.AppendInt(dst, int64(y+1), 10)
+		dst = appendPosInt(dst, y+1)
 		if x > 0 {
 			dst = append(dst, ';')
-			dst = strconv.AppendInt(dst, int64(x+1), 10)
+			dst = appendPosInt(dst, x+1)
 		}
 		dst = append(dst, 'H')
 	case 1:
@@ -605,10 +611,23 @@ func hCost(from, to int, bs bool) int {
 	return min(from-to, csiCost(from-to))
 }
 
+func appendPosInt(dst []byte, n int) []byte {
+	if n < 10 {
+		return append(dst, byte('0'+n))
+	}
+	if n < 100 {
+		return append(dst, byte('0'+n/10), byte('0'+n%10))
+	}
+	if n < 1000 {
+		return append(dst, byte('0'+n/100), byte('0'+(n/10)%10), byte('0'+n%10))
+	}
+	return strconv.AppendInt(dst, int64(n), 10)
+}
+
 func appendCSI(dst []byte, n int, final byte) []byte {
 	dst = append(dst, "\x1b["...)
 	if n != 1 {
-		dst = strconv.AppendInt(dst, int64(n), 10)
+		dst = appendPosInt(dst, n)
 	}
 	return append(dst, final)
 }

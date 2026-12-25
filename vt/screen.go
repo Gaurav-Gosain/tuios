@@ -140,6 +140,9 @@ func (s *screen) setRuneCell(x, y int, cc cell, w int) {
 		g.makeLive(y)
 	}
 	r := &g.rows[y]
+	if cc.w != 0 {
+		r.noteWide(x, w)
+	}
 	lo, hi := lineSet(r.cells, x, cc)
 	r.touch(lo, hi)
 	if g.prot != nil {

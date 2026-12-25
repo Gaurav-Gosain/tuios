@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"unicode/utf8"
+	"unsafe"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -41,9 +42,29 @@ type gridRow struct {
 	mirror uv.Line
 	ver    uint64
 	lo, hi int32
+	wideLo int32
+	wideHi int32
 	live   bool
 	plain  bool
 	ready  uint32
+}
+
+func (r *gridRow) noteWide(x, w int) {
+	lo, hi := int32(x), int32(x+max(w, 1))
+	if r.wideLo >= r.wideHi {
+		r.wideLo, r.wideHi = lo, hi
+		return
+	}
+	if lo < r.wideLo {
+		r.wideLo = lo
+	}
+	if hi > r.wideHi {
+		r.wideHi = hi
+	}
+}
+
+func (r *gridRow) overlapsWide(lo, hi int) bool {
+	return r.wideLo < r.wideHi && int32(lo) < r.wideHi && int32(hi) > r.wideLo
 }
 
 func (r *gridRow) touch(lo, hi int) {
@@ -74,7 +95,7 @@ type penCache struct {
 const (
 	minStyleCap   = 4096
 	minClusterCap = 1 << 16
-	penCacheLen   = 256
+	penCacheLen   = 512
 )
 
 type rowWindow[T any] struct {
@@ -500,19 +521,34 @@ func (g *grid) styleID(st *uv.Style, l *uv.Link) (uint16, bool) {
 	if plainStyle(st, l) {
 		return 0, true
 	}
-	fg, ok1 := packFixedColor(st.Fg)
-	bg, ok2 := packFixedColor(st.Bg)
-	ul, ok3 := packFixedColor(st.UnderlineColor)
-	fixed := ok1 && ok2 && ok3
-	if !fixed || l.URL != "" || l.Params != "" {
+	if l.URL != "" || l.Params != "" {
 		return g.tab.styleID(st, l)
+	}
+	var fg, bg, ul uint32
+	if st.Fg != nil {
+		var ok bool
+		if fg, ok = packFixedColor(st.Fg); !ok {
+			return g.tab.styleID(st, l)
+		}
+	}
+	if st.Bg != nil {
+		var ok bool
+		if bg, ok = packFixedColor(st.Bg); !ok {
+			return g.tab.styleID(st, l)
+		}
+	}
+	if st.UnderlineColor != nil {
+		var ok bool
+		if ul, ok = packFixedColor(st.UnderlineColor); !ok {
+			return g.tab.styleID(st, l)
+		}
 	}
 	if g.pens == nil {
 		g.pens = new([penCacheLen]penCache)
 	}
 	key := penCache{fg: fg, bg: bg, ul: ul, gen: g.tabGen + 1, underline: uint8(st.Underline), attrs: st.Attrs}
 	h := (uint64(fg)<<32 | uint64(bg)) ^ uint64(ul)<<7 ^ uint64(st.Attrs)<<40 ^ uint64(st.Underline)<<48
-	set := g.pens[(h*0x9E3779B97F4A7C15>>57)*2:][:2]
+	set := g.pens[(h*0x9E3779B97F4A7C15>>56)*2:][:2]
 	for i := range set {
 		if p := set[i]; p.fg == key.fg && p.bg == key.bg && p.ul == key.ul && p.gen == key.gen &&
 			p.underline == key.underline && p.attrs == key.attrs {
@@ -616,6 +652,9 @@ func (g *grid) SetCell(x, y int, c *uv.Cell) {
 	}
 	cc, exact := g.encExact(c)
 	r := &g.rows[y]
+	if cc.w != 0 {
+		r.noteWide(x, cc.width())
+	}
 	lo, hi := lineSet(r.cells, x, cc)
 	if r.mirror != nil && exact && c != nil && c.Width <= 1 && lo == x && hi == x+1 {
 		r.mirror[x] = *c
@@ -696,7 +735,7 @@ func (g *grid) Resize(width, height int) {
 			continue
 		}
 		r := &g.rows[y]
-		r.live, r.plain = true, o.plain
+		r.live, r.plain, r.wideLo, r.wideHi = true, o.plain, o.wideLo, o.wideHi
 		n := copy(r.cells, o.cells)
 		if g.ext[y] > n {
 			g.ext[y] = n
@@ -714,6 +753,7 @@ func (g *grid) Clear() {
 		clear(r.cells[:g.ext[y]])
 		r.touch(0, g.ext[y])
 		r.plain = true
+		r.wideLo, r.wideHi = 0, 0
 		g.ext[y] = 0
 	}
 	clear(g.wrap)
@@ -797,6 +837,9 @@ func (g *grid) FillArea(c *uv.Cell, area uv.Rectangle) {
 			}
 			clear(row[x0:x1])
 		} else {
+			if fill.w != 0 {
+				r.noteWide(x0, x1-x0)
+			}
 			r.touch(lineSet(row, x0, fill))
 			r.touch(lineSet(row, x1-1, fill))
 			for x := x0; x < x1; x++ {
@@ -829,6 +872,7 @@ func (g *grid) blankRows(y, end int, c *uv.Cell) {
 			clear(r.cells[:g.ext[i]])
 			r.touch(0, g.ext[i])
 			r.plain = true
+			r.wideLo, r.wideHi = 0, 0
 			g.ext[i] = 0
 		}
 		return
@@ -846,6 +890,11 @@ func (g *grid) blankRows(y, end int, c *uv.Cell) {
 		row := g.row(i)
 		for x := range row {
 			row[x] = fill
+		}
+		if fill.w != 0 {
+			g.rows[i].wideLo, g.rows[i].wideHi = 0, int32(len(row))
+		} else {
+			g.rows[i].wideLo, g.rows[i].wideHi = 0, 0
 		}
 		g.rows[i].touch(0, len(row))
 	}
@@ -881,6 +930,9 @@ func (g *grid) InsertLineArea(y, n int, c *uv.Cell, area uv.Rectangle) {
 	}
 	for i := end - 1; i >= y+n; i-- {
 		copy(g.rows[i].cells[area.Min.X:area.Max.X], g.rows[i-n].cells[area.Min.X:area.Max.X])
+		if g.rows[i-n].wideLo < g.rows[i-n].wideHi {
+			g.rows[i].noteWide(area.Min.X, area.Max.X-area.Min.X)
+		}
 		g.rows[i].touch(area.Min.X, area.Max.X)
 		g.moveProtected(i, i-n, area.Min.X, area.Max.X)
 	}
@@ -919,6 +971,9 @@ func (g *grid) DeleteLineArea(y, n int, c *uv.Cell, area uv.Rectangle) {
 	for dst := y; dst < end-n; dst++ {
 		src := dst + n
 		copy(g.rows[dst].cells[area.Min.X:area.Max.X], g.rows[src].cells[area.Min.X:area.Max.X])
+		if g.rows[src].wideLo < g.rows[src].wideHi {
+			g.rows[dst].noteWide(area.Min.X, area.Max.X-area.Min.X)
+		}
 		g.rows[dst].touch(area.Min.X, area.Max.X)
 		g.moveProtected(dst, src, area.Min.X, area.Max.X)
 	}
@@ -1039,145 +1094,254 @@ func (g *grid) releaseMirrors() {
 	g.readMu.Unlock()
 }
 
-func (g *grid) Render() string {
-	g.readMu.Lock()
-	defer g.readMu.Unlock()
-	var b strings.Builder
-	if len(g.rows) > 0 && g.width > 0 {
-		b.Grow(len(g.rows) * (g.width + 1))
-	}
-	for y := range g.rows {
-		if y > 0 {
-			b.WriteByte('\n')
-		}
-		if !g.rows[y].live {
-			for range g.width {
-				b.WriteByte(' ')
-			}
-			continue
-		}
-		g.renderRow(&b, g.rows[y].cells[:g.width])
-	}
-	return b.String()
+type renderDiffEntry struct {
+	key  uint32
+	n    uint8
+	used bool
+	diff [48]byte
 }
 
-var asciiByteStrings = func() [utf8.RuneSelf]string {
-	var out [utf8.RuneSelf]string
-	for i := range utf8.RuneSelf {
-		out[i] = string(byte(i))
+func (g *grid) Render() string {
+	h := len(g.rows)
+	out := make([]byte, 0, h*(g.width+128))
+	var diffCache [64]renderDiffEntry
+	for y := range h {
+		if y > 0 {
+			out = append(out, '\n')
+		}
+		if !g.rows[y].live {
+			out = appendSpaces(out, g.width)
+			continue
+		}
+		out = g.renderRowCompact(out, y, &diffCache)
 	}
-	return out
-}()
+	if len(out) == 0 {
+		return ""
+	}
+	return unsafe.String(unsafe.SliceData(out), len(out))
+}
 
-func (g *grid) renderRow(b *strings.Builder, cells []cell) {
+func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntry) []byte {
+	cells := g.rows[y].cells
+	ext := min(g.ext[y], len(cells))
 	var pen uv.Style
 	var link uv.Link
-	var penID uint16
+	penID := uint16(0)
+	penZero := true
 	blanks := 0
-	prevNonASCII := ""
-	var prevASCII byte
-	applyStyle := func(id uint16) {
-		if id == penID {
-			return
-		}
-		penID = id
-		if id == 0 {
-			if !pen.IsZero() {
-				b.WriteString(ansi.ResetStyle)
-				pen = uv.Style{}
-			}
-			if link.URL != "" {
-				b.WriteString(ansi.ResetHyperlink())
-				link = uv.Link{}
-			}
-			return
-		}
-		st := &g.tab.styles[id]
-		if st.style.IsZero() && !pen.IsZero() {
-			b.WriteString(ansi.ResetStyle)
-			pen = uv.Style{}
-		}
-		if !penStyleEqual(&st.style, &pen) {
-			b.WriteString(penDiff(&pen, &st.style))
-			pen = st.style
-		}
-		if st.link != link && link.URL != "" {
-			b.WriteString(ansi.ResetHyperlink())
-			link = uv.Link{}
-		}
-		if st.link != link {
-			b.WriteString(ansi.SetHyperlink(st.link.URL, st.link.Params))
-			link = st.link
-		}
-	}
-	for _, c := range cells {
+	prevSafe := true
+	prevStr := ""
+	var rbuf [4]byte
+
+	for x := 0; x < ext; x++ {
+		c := cells[x]
 		if c == zeroWidthCell {
 			continue
 		}
 		if c.blank() {
-			applyStyle(0)
+			if !penZero {
+				out = append(out, ansi.ResetStyle...)
+				pen = uv.Style{}
+				penZero = true
+				penID = 0
+			}
+			if link.URL != "" {
+				out = append(out, ansi.ResetHyperlink()...)
+				link = uv.Link{}
+				penID = 0
+			}
 			blanks++
-			prevNonASCII = ""
-			prevASCII = ' '
+			prevSafe = true
+			prevStr = " "
 			continue
 		}
-		if c.flags == 0 && c.r < utf8.RuneSelf {
-			for ; blanks > 0; blanks-- {
-				b.WriteByte(' ')
+		if c.style == penID && c.flags == 0 && c.w == 0 && prevSafe {
+			if rv := c.r ^ runeBias; rv < utf8.RuneSelf {
+				if blanks > 0 {
+					out = appendSpaces(out, blanks)
+					blanks = 0
+				}
+				out = append(out, byte(rv))
+				for x+1 < ext {
+					nc := cells[x+1]
+					if nc.style != penID || nc.flags != 0 || nc.w != 0 {
+						break
+					}
+					nrv := nc.r ^ runeBias
+					if nrv >= utf8.RuneSelf || (penID == 0 && nrv == ' ') {
+						break
+					}
+					out = append(out, byte(nrv))
+					rv = nrv
+					x++
+				}
+				prevStr = asciiStr[rv]
+				continue
 			}
-			ch := byte(c.r ^ runeBias)
-			if prevNonASCII != "" && clustersJoin(prevNonASCII, asciiByteStrings[ch]) {
-				b.WriteString(clusterBreak)
-			}
-			if c.style != penID {
-				applyStyle(c.style)
-			}
-			b.WriteByte(ch)
-			prevNonASCII = ""
-			prevASCII = ch
-			continue
 		}
-		var content string
+		if c.style != 0 && c.flags&cellNoText != 0 && c.w == 1 {
+			s := &g.tab.styles[c.style]
+			if s.style.IsZero() && s.link == (uv.Link{}) {
+				continue
+			}
+		}
+		if c.style != 0 && c.w == 0 && ((c.flags == 0 && c.r == 0) || (c.flags&cellGrapheme != 0 && g.tab.clusters[c.r] == " ")) {
+			s := &g.tab.styles[c.style]
+			if s.style.IsZero() && s.link == (uv.Link{}) {
+				if !penZero {
+					out = append(out, ansi.ResetStyle...)
+					pen = uv.Style{}
+					penZero = true
+					penID = 0
+				}
+				if link.URL != "" {
+					out = append(out, ansi.ResetHyperlink()...)
+					link = uv.Link{}
+					penID = 0
+				}
+				blanks++
+				prevSafe = true
+				prevStr = " "
+				continue
+			}
+		}
+		if blanks > 0 {
+			out = appendSpaces(out, blanks)
+			blanks = 0
+		}
+
+		curSafe := false
+		var curStr string
+		var curRune rune
+		isSingleByte := false
+		var singleByte byte
 		switch {
 		case c.flags&cellNoText != 0:
+			curSafe = true
 		case c.flags&cellGrapheme != 0:
-			content = g.tab.clusters[c.r]
+			curStr = g.tab.clusters[c.r]
+			if len(curStr) == 1 && curStr[0] < utf8.RuneSelf {
+				curSafe = true
+			}
 		default:
-			content = g.tab.runeString(rune(c.r ^ runeBias))
+			curRune = rune(c.r ^ runeBias)
+			if curRune < utf8.RuneSelf {
+				curSafe = true
+				isSingleByte = true
+				singleByte = byte(curRune)
+			} else if neverJoins(curRune) {
+				curSafe = true
+			}
 		}
-		if c.style == 0 && c.width() == 1 && content == " " {
-			applyStyle(0)
-			blanks++
-			prevNonASCII = ""
-			prevASCII = ' '
-			continue
+		if !(prevSafe && curSafe) {
+			if curStr == "" && c.flags&cellNoText == 0 {
+				if isSingleByte {
+					curStr = asciiStr[singleByte]
+				} else {
+					rn := utf8.EncodeRune(rbuf[:], curRune)
+					curStr = string(rbuf[:rn])
+				}
+			}
+			if prevStr != "" && curStr != "" && clustersJoin(prevStr, curStr) {
+				out = append(out, clusterBreak...)
+			}
 		}
-		for ; blanks > 0; blanks-- {
-			b.WriteByte(' ')
-		}
-		prev := prevNonASCII
-		if prev == "" && prevASCII != 0 {
-			prev = asciiByteStrings[prevASCII]
-		}
-		if clustersJoin(prev, content) {
-			b.WriteString(clusterBreak)
-		}
+
 		if c.style != penID {
-			applyStyle(c.style)
+			if c.style == 0 {
+				if !penZero {
+					out = append(out, ansi.ResetStyle...)
+					pen = uv.Style{}
+					penZero = true
+				}
+				if link.URL != "" {
+					out = append(out, ansi.ResetHyperlink()...)
+					link = uv.Link{}
+				}
+				penID = 0
+			} else {
+				s := &g.tab.styles[c.style]
+				if s.style.IsZero() && !penZero {
+					out = append(out, ansi.ResetStyle...)
+					pen = uv.Style{}
+					penZero = true
+					penID = 0
+				}
+				if !penStyleEqual(&s.style, &pen) {
+					key := uint32(penID)<<16 | uint32(c.style)
+					slot := &diffCache[(key*2654435761)>>26]
+					if slot.used && slot.key == key {
+						out = append(out, slot.diff[:slot.n]...)
+					} else {
+						before := len(out)
+						out = appendPenDiff(out, &pen, &s.style)
+						if n := len(out) - before; n <= len(slot.diff) {
+							slot.key = key
+							slot.n = uint8(n)
+							slot.used = true
+							copy(slot.diff[:n], out[before:])
+						}
+					}
+					pen = s.style
+					penZero = pen.IsZero()
+				}
+				if s.link != link && link.URL != "" {
+					out = append(out, ansi.ResetHyperlink()...)
+					link = uv.Link{}
+				}
+				if s.link != link {
+					out = append(out, ansi.SetHyperlink(s.link.URL, s.link.Params)...)
+					link = s.link
+				}
+				penID = c.style
+			}
 		}
-		b.WriteString(content)
-		prevNonASCII = content
-		prevASCII = 0
+
+		switch {
+		case c.flags&cellNoText != 0:
+			prevSafe = true
+			prevStr = ""
+		case isSingleByte:
+			out = append(out, singleByte)
+			prevSafe = true
+			prevStr = asciiStr[singleByte]
+		case curStr != "":
+			out = append(out, curStr...)
+			prevSafe = curSafe
+			prevStr = curStr
+		default:
+			out = utf8.AppendRune(out, curRune)
+			prevSafe = curSafe
+			if curSafe {
+				prevStr = ""
+			} else {
+				rn := utf8.EncodeRune(rbuf[:], curRune)
+				prevStr = string(rbuf[:rn])
+			}
+		}
 	}
-	for ; blanks > 0; blanks-- {
-		b.WriteByte(' ')
+
+	if ext < len(cells) {
+		if !penZero {
+			out = append(out, ansi.ResetStyle...)
+			penZero = true
+		}
+		if link.URL != "" {
+			out = append(out, ansi.ResetHyperlink()...)
+			link = uv.Link{}
+		}
+		blanks += len(cells) - ext
+	}
+	if blanks > 0 {
+		out = appendSpaces(out, blanks)
 	}
 	if link.URL != "" {
-		b.WriteString(ansi.ResetHyperlink())
+		out = append(out, ansi.ResetHyperlink()...)
 	}
-	if !pen.IsZero() {
-		b.WriteString(ansi.ResetStyle)
+	if !penZero {
+		out = append(out, ansi.ResetStyle...)
 	}
+	return out
 }
 
 func (g *grid) hasRow(y int) bool {
@@ -1227,6 +1391,11 @@ func (g *grid) insertCells(x, y, n, right int, blank *uv.Cell) {
 		line[i] = b
 	}
 	r := &g.rows[y]
+	if b.w != 0 {
+		r.noteWide(x, right-x)
+	} else if r.wideLo < r.wideHi {
+		r.noteWide(x, right-x)
+	}
 	r.touch(x, right)
 	r.touch(repairWide(line))
 	g.shiftProtected(y, x+n, x, right-x-n)
@@ -1241,6 +1410,11 @@ func (g *grid) deleteCells(x, y, n, right int, blank *uv.Cell) {
 		line[i] = b
 	}
 	r := &g.rows[y]
+	if b.w != 0 {
+		r.noteWide(x, right-x)
+	} else if r.wideLo < r.wideHi {
+		r.noteWide(x, right-x)
+	}
 	r.touch(x, right)
 	r.touch(repairWide(line))
 	g.shiftProtected(y, x, x+n, right-x-n)
@@ -1291,10 +1465,12 @@ func (g *grid) printASCIIID(x, y int, run []byte, id uint16) bool {
 	}
 	row := r.cells
 	n := len(run)
-	text := min(max(g.ext[y]-x, 0), n)
-	for _, c := range row[x : x+text] {
-		if c.w != 0 {
-			return false
+	if r.overlapsWide(x, x+n) {
+		text := min(max(g.ext[y]-x, 0), n)
+		for _, c := range row[x : x+text] {
+			if c.w != 0 {
+				return false
+			}
 		}
 	}
 	dst := row[x : x+n]
@@ -1358,7 +1534,7 @@ func (g *grid) appendReflowRows(rows []reflowRow, sc *reflowScratch) ([]reflowRo
 			}
 			cells = sc.grid[start:len(sc.grid):len(sc.grid)]
 		}
-		rows = append(rows, reflowRow{cells: cells, flags: g.wrap[y]})
+		rows = append(rows, reflowRow{cells: cells, flags: g.wrap[y], plain: g.rows[y].plain && len(t) == 0})
 	}
 	return rows, true
 }
@@ -1371,11 +1547,12 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 	rows = rows[:height]
 	clear(rows)
 	slab := g.slab[:0]
-	if cap(slab) < width*height {
+	reused := cap(slab) >= width*height
+	if !reused {
 		slab = make([]cell, width*height)
+	} else {
+		slab = slab[:width*height]
 	}
-	slab = slab[:width*height]
-	clear(slab)
 	for y := range rows {
 		rows[y].cells = slab[y*width : (y+1)*width : (y+1)*width]
 	}
@@ -1398,6 +1575,9 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 	next.setCaps()
 	for y := range height {
 		if top+y >= total {
+			if reused {
+				clear(slab[y*width:])
+			}
 			break
 		}
 		src := p.row(top + y)
@@ -1409,14 +1589,21 @@ func (g *grid) loadPlan(p *reflowPlan, top, total, width, height int) {
 		next.ext[y] = ext
 		if ext > 0 || len(p.tails[top+y]) > 0 {
 			copy(r.cells[:ext], src[:ext])
+			if reused {
+				clear(r.cells[ext:])
+			}
 			plain := true
-			for _, c := range src[:ext] {
-				if !c.plainASCII() {
+			for x, c := range src[:ext] {
+				if c.w != 0 {
+					r.noteWide(x, c.width())
 					plain = false
-					break
+				} else if plain && !c.plainASCII() {
+					plain = false
 				}
 			}
 			r.live, r.plain = true, plain
+		} else if reused {
+			clear(r.cells)
 		}
 		next.wrap[y] = p.flags[top+y]
 		if t := p.tails[top+y]; len(t) > 0 {

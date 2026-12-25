@@ -67,6 +67,7 @@ type SemanticMarkerList struct {
 	trimmed  atomic.Int64
 	maxItems int
 	nonEmpty atomic.Bool
+	sorted   bool
 }
 
 // NewSemanticMarkerList creates a new marker list with the given capacity.
@@ -76,6 +77,7 @@ func NewSemanticMarkerList(maxItems int) *SemanticMarkerList {
 	}
 	return &SemanticMarkerList{
 		maxItems: maxItems,
+		sorted:   true,
 	}
 }
 
@@ -96,6 +98,11 @@ func (l *SemanticMarkerList) Add(m SemanticMarker) {
 	m.AbsLine += int(l.trimmed.Load())
 	if m.At == 0 {
 		m.At = time.Now().UnixMilli()
+	}
+	if len(markers) == 0 {
+		l.sorted = true
+	} else if l.sorted && m.AbsLine < markers[len(markers)-1].AbsLine {
+		l.sorted = false
 	}
 	l.setMarkersLocked(append(markers, m))
 }
@@ -129,9 +136,15 @@ func (l *SemanticMarkerList) copyMarkers(all bool) []SemanticMarker {
 func (l *SemanticMarkerList) replace(markers []SemanticMarker) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	trimmed := int(l.trimmed.Load())
+	sorted := true
 	for i := range markers {
-		markers[i].AbsLine += int(l.trimmed.Load())
+		markers[i].AbsLine += trimmed
+		if i > 0 && markers[i].AbsLine < markers[i-1].AbsLine {
+			sorted = false
+		}
 	}
+	l.sorted = sorted
 	l.setMarkersLocked(markers)
 }
 
@@ -158,10 +171,74 @@ func (l *SemanticMarkerList) Len() int {
 	return n
 }
 
+func (l *SemanticMarkerList) activePromptStart(maxLine int) int {
+	if !l.nonEmpty.Load() {
+		return -1
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	trimmed := int(l.trimmed.Load())
+	seenB := false
+	for i := len(l.markers) - 1; i >= 0; i-- {
+		m := &l.markers[i]
+		line := m.AbsLine - trimmed
+		if line < 0 {
+			continue
+		}
+		switch m.Type {
+		case MarkerCommandExecuted, MarkerCommandFinished:
+			return -1
+		case MarkerCommandStart:
+			seenB = true
+		case MarkerPromptStart:
+			if !seenB || line > maxLine {
+				return -1
+			}
+			return line
+		}
+	}
+	return -1
+}
+
+func (l *SemanticMarkerList) remapFrom(from, taken, width int, locate func(r, col int) (int, int)) {
+	if l == nil || !l.nonEmpty.Load() {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	trimmed := int(l.trimmed.Load())
+	start := 0
+	if l.sorted {
+		target := from + trimmed
+		lo, hi := 0, len(l.markers)
+		for lo < hi {
+			mid := int(uint(lo+hi) >> 1)
+			if l.markers[mid].AbsLine < target {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+		start = lo
+	}
+	for i := start; i < len(l.markers); i++ {
+		abs := l.markers[i].AbsLine - trimmed
+		if r := abs - from; abs >= from && r < taken {
+			nr, nc := locate(r, l.markers[i].Col)
+			l.markers[i].AbsLine = from + nr + trimmed
+			l.markers[i].Col = min(nc, width)
+		}
+		if l.sorted && i > 0 && l.markers[i].AbsLine < l.markers[i-1].AbsLine {
+			l.sorted = false
+		}
+	}
+}
+
 // Clear removes all markers.
 func (l *SemanticMarkerList) Clear() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.sorted = true
 	l.setMarkersLocked(l.markers[:0])
 }
 
@@ -221,6 +298,7 @@ func (l *SemanticMarkerList) RemoveOnScreen(scrollbackLen int) {
 		}
 	}
 	n := 0
+	sorted := true
 	for i := range l.markers {
 		line := l.markers[i].AbsLine - trimmed
 		switch {
@@ -231,9 +309,13 @@ func (l *SemanticMarkerList) RemoveOnScreen(scrollbackLen int) {
 		default:
 			continue
 		}
+		if n > 0 && l.markers[i].AbsLine < l.markers[n-1].AbsLine {
+			sorted = false
+		}
 		l.markers[n] = l.markers[i]
 		n++
 	}
+	l.sorted = sorted
 	l.setMarkersLocked(l.markers[:n])
 }
 
@@ -244,6 +326,7 @@ func (l *SemanticMarkerList) moveRows(base, y, n int, area uv.Rectangle) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	kept := l.markers[:0]
+	sorted := true
 	for _, m := range l.markers {
 		row := m.AbsLine - int(l.trimmed.Load()) - base
 		if row >= y && row < area.Max.Y && m.Col >= area.Min.X && m.Col < area.Max.X {
@@ -252,8 +335,12 @@ func (l *SemanticMarkerList) moveRows(base, y, n int, area uv.Rectangle) {
 			}
 			m.AbsLine += n
 		}
+		if len(kept) > 0 && m.AbsLine < kept[len(kept)-1].AbsLine {
+			sorted = false
+		}
 		kept = append(kept, m)
 	}
+	l.sorted = sorted
 	l.setMarkersLocked(kept)
 }
 

@@ -259,6 +259,26 @@ func c1Scan(s string) int {
 	return 1
 }
 
+func fastStandalone3(s string) (int, bool) {
+	if len(s) < 3 {
+		return 0, false
+	}
+	b0, b1, b2 := s[0], s[1], s[2]
+	if b0 < 0xe2 || b0 > 0xe9 || b1&0xc0 != 0x80 || b2&0xc0 != 0x80 {
+		return 0, false
+	}
+	r := rune(b0&0x0f)<<12 | rune(b1&0x3f)<<6 | rune(b2&0x3f)
+	switch {
+	case r >= 0x4E00 && r <= 0x9FFF:
+		return 2, true
+	case r >= 0x2500 && r <= 0x259F:
+		return 1, true
+	case r >= 0x3041 && r <= 0x3096, r >= 0x30A1 && r <= 0x30FA:
+		return 2, true
+	}
+	return 0, false
+}
+
 func cluster(s string) (int, int) {
 	if len(s) == 1 || s[1] < 0x80 {
 		if s[0] < 0x80 {
@@ -267,6 +287,14 @@ func cluster(s string) (int, int) {
 	}
 	if c := s[0]; c >= 0x80 && (c < 0xc2 || c > 0xf4) {
 		return c1Len(s), 0
+	}
+	if w, ok := fastStandalone3(s); ok {
+		if len(s) == 3 || s[3] < 0x80 {
+			return 3, w
+		}
+		if _, nextOK := fastStandalone3(s[3:]); nextOK {
+			return 3, w
+		}
 	}
 	g := graphemes.FromString(s).First()
 	return len(g), ClusterWidth(g)

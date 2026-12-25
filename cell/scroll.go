@@ -2,6 +2,7 @@ package cell
 
 import (
 	"hash/maphash"
+	"math/bits"
 	"strconv"
 )
 
@@ -73,8 +74,8 @@ func (e *Encoder) scrollOptimize(dst []byte, next *Buffer) []byte {
 }
 
 func (e *Encoder) slot(v uint64) *hashEntry {
-	n := len(e.hashtab)
-	for i := int(v % uint64(n)); ; i = (i + 1) % n {
+	mask := uint64(len(e.hashtab) - 1)
+	for i := int(v & mask); ; i = (i + 1) & int(mask) {
 		s := &e.hashtab[i]
 		if s.value == 0 || s.value == v {
 			s.value = v
@@ -85,7 +86,7 @@ func (e *Encoder) slot(v uint64) *hashEntry {
 
 func (e *Encoder) updateHashmap(next *Buffer) {
 	h := next.H
-	n := (h + 1) * 2
+	n := 1 << bits.Len(uint((h+1)*2))
 	if cap(e.hashtab) < n {
 		e.hashtab = make([]hashEntry, n)
 	}

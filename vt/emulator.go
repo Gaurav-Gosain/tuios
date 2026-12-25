@@ -249,6 +249,9 @@ func clustersJoin(a, b string) bool {
 func neverJoins(r rune) bool {
 	return r >= 0x20 && r <= 0x2FF ||
 		r >= 0x2100 && r <= 0x2BFF ||
+		r >= 0x3041 && r <= 0x3096 ||
+		r >= 0x30A1 && r <= 0x30FA ||
+		r >= 0x4E00 && r <= 0x9FFF ||
 		r >= 0xE000 && r <= 0xF8FF
 }
 
@@ -263,63 +266,193 @@ func (e *Emulator) Render() string {
 	return e.scr.buf.Render()
 }
 
-func renderRowBreakingClusters(b *strings.Builder, line uv.Line) {
-	var pen uv.Style
-	var link uv.Link
-	blanks := 0
-	prev := ""
-	for x := range line {
-		c := &line[x]
-		if c.IsZero() {
-			continue
+func appendU8Dec(dst []byte, v uint8) []byte {
+	if v >= 100 {
+		return append(dst, '0'+v/100, '0'+(v/10)%10, '0'+v%10)
+	}
+	if v >= 10 {
+		return append(dst, '0'+v/10, '0'+v%10)
+	}
+	return append(dst, '0'+v)
+}
+
+func appendRGBSGR(dst []byte, c color.Color, prefix string) ([]byte, bool) {
+	switch v := c.(type) {
+	case ansi.RGBColor:
+		dst = append(dst, prefix...)
+		dst = appendU8Dec(dst, v.R)
+		dst = append(dst, ';')
+		dst = appendU8Dec(dst, v.G)
+		dst = append(dst, ';')
+		dst = appendU8Dec(dst, v.B)
+		return append(dst, 'm'), true
+	case color.RGBA:
+		if v.A == 0xff {
+			dst = append(dst, prefix...)
+			dst = appendU8Dec(dst, v.R)
+			dst = append(dst, ';')
+			dst = appendU8Dec(dst, v.G)
+			dst = append(dst, ';')
+			dst = appendU8Dec(dst, v.B)
+			return append(dst, 'm'), true
 		}
-		if isBlankCell(c) {
-			if !pen.IsZero() {
-				b.WriteString(ansi.ResetStyle)
-				pen = uv.Style{}
+	}
+	return dst, false
+}
+
+func appendSGRColorParam(dst []byte, c color.Color, base, bright, ext int) ([]byte, bool) {
+	switch v := c.(type) {
+	case ansi.BasicColor:
+		if v < 8 && base >= 0 {
+			return appendU8Dec(dst, uint8(base+int(v))), true
+		}
+		if v < 16 && bright >= 0 {
+			return appendU8Dec(dst, uint8(bright+int(v)-8)), true
+		}
+		dst = appendU8Dec(dst, uint8(ext))
+		dst = append(dst, ';', '5', ';')
+		return appendU8Dec(dst, uint8(v)), true
+	case ansi.IndexedColor:
+		dst = appendU8Dec(dst, uint8(ext))
+		dst = append(dst, ';', '5', ';')
+		return appendU8Dec(dst, uint8(v)), true
+	case ansi.RGBColor:
+		dst = appendU8Dec(dst, uint8(ext))
+		dst = append(dst, ';', '2', ';')
+		dst = appendU8Dec(dst, v.R)
+		dst = append(dst, ';')
+		dst = appendU8Dec(dst, v.G)
+		dst = append(dst, ';')
+		return appendU8Dec(dst, v.B), true
+	case color.RGBA:
+		if v.A == 0xff {
+			dst = appendU8Dec(dst, uint8(ext))
+			dst = append(dst, ';', '2', ';')
+			dst = appendU8Dec(dst, v.R)
+			dst = append(dst, ';')
+			dst = appendU8Dec(dst, v.G)
+			dst = append(dst, ';')
+			return appendU8Dec(dst, v.B), true
+		}
+	}
+	return dst, false
+}
+
+func appendFromZeroStyle(dst []byte, to *uv.Style) ([]byte, bool) {
+	if to.IsZero() {
+		return dst, true
+	}
+	if to.Attrs&^(uv.AttrBold|uv.AttrFaint|uv.AttrItalic|uv.AttrBlink|uv.AttrRapidBlink|uv.AttrReverse|uv.AttrConceal|uv.AttrStrikethrough) != 0 {
+		return dst, false
+	}
+	mark := len(dst)
+	dst = append(dst, "\x1b["...)
+	sep := false
+	addSep := func() {
+		if sep {
+			dst = append(dst, ';')
+		}
+		sep = true
+	}
+	if to.Attrs&uv.AttrBold != 0 {
+		addSep()
+		dst = append(dst, '1')
+	}
+	if to.Attrs&uv.AttrFaint != 0 {
+		addSep()
+		dst = append(dst, '2')
+	}
+	if to.Attrs&uv.AttrItalic != 0 {
+		addSep()
+		dst = append(dst, '3')
+	}
+	if to.Underline != ansi.UnderlineNone {
+		addSep()
+		if to.Underline == ansi.UnderlineSingle {
+			dst = append(dst, '4')
+		} else {
+			dst = append(dst, '4', ':', byte('0'+to.Underline))
+		}
+	}
+	if to.Attrs&uv.AttrBlink != 0 {
+		addSep()
+		dst = append(dst, '5')
+	}
+	if to.Attrs&uv.AttrRapidBlink != 0 {
+		addSep()
+		dst = append(dst, '6')
+	}
+	if to.Attrs&uv.AttrReverse != 0 {
+		addSep()
+		dst = append(dst, '7')
+	}
+	if to.Attrs&uv.AttrConceal != 0 {
+		addSep()
+		dst = append(dst, '8')
+	}
+	if to.Attrs&uv.AttrStrikethrough != 0 {
+		addSep()
+		dst = append(dst, '9')
+	}
+	if to.Fg != nil {
+		addSep()
+		var ok bool
+		if dst, ok = appendSGRColorParam(dst, to.Fg, 30, 90, 38); !ok {
+			return dst[:mark], false
+		}
+	}
+	if to.Bg != nil {
+		addSep()
+		var ok bool
+		if dst, ok = appendSGRColorParam(dst, to.Bg, 40, 100, 48); !ok {
+			return dst[:mark], false
+		}
+	}
+	if to.UnderlineColor != nil {
+		addSep()
+		var ok bool
+		if dst, ok = appendSGRColorParam(dst, to.UnderlineColor, -1, -1, 58); !ok {
+			return dst[:mark], false
+		}
+	}
+	return append(dst, 'm'), true
+}
+
+func appendPenDiff(dst []byte, from, to *uv.Style) []byte {
+	if from.IsZero() {
+		if out, ok := appendFromZeroStyle(dst, to); ok {
+			return out
+		}
+	}
+	if from.Attrs == to.Attrs && from.Underline == to.Underline &&
+		penColorEqual(from.UnderlineColor, to.UnderlineColor) {
+		fgSame, bgSame := penColorEqual(from.Fg, to.Fg), penColorEqual(from.Bg, to.Bg)
+		switch {
+		case fgSame && bgSame:
+			return dst
+		case bgSame:
+			if to.Fg == nil {
+				return append(dst, "\x1b[39m"...)
 			}
-			if link.URL != "" {
-				b.WriteString(ansi.ResetHyperlink())
-				link = uv.Link{}
+			if s, ok := paletteSGR(to.Fg, fgSGR()); ok {
+				return append(dst, s...)
 			}
-			blanks++
-			prev = " "
-			continue
+			if out, ok := appendRGBSGR(dst, to.Fg, "\x1b[38;2;"); ok {
+				return out
+			}
+		case fgSame:
+			if to.Bg == nil {
+				return append(dst, "\x1b[49m"...)
+			}
+			if s, ok := paletteSGR(to.Bg, bgSGR()); ok {
+				return append(dst, s...)
+			}
+			if out, ok := appendRGBSGR(dst, to.Bg, "\x1b[48;2;"); ok {
+				return out
+			}
 		}
-		for ; blanks > 0; blanks-- {
-			b.WriteByte(' ')
-		}
-		if clustersJoin(prev, c.Content) {
-			b.WriteString(clusterBreak)
-		}
-		if c.Style.IsZero() && !pen.IsZero() {
-			b.WriteString(ansi.ResetStyle)
-			pen = uv.Style{}
-		}
-		if !penStyleEqual(&c.Style, &pen) {
-			b.WriteString(penDiff(&pen, &c.Style))
-			pen = c.Style
-		}
-		if c.Link != link && link.URL != "" {
-			b.WriteString(ansi.ResetHyperlink())
-			link = uv.Link{}
-		}
-		if c.Link != link {
-			b.WriteString(ansi.SetHyperlink(c.Link.URL, c.Link.Params))
-			link = c.Link
-		}
-		b.WriteString(c.String())
-		prev = c.Content
 	}
-	for ; blanks > 0; blanks-- {
-		b.WriteByte(' ')
-	}
-	if link.URL != "" {
-		b.WriteString(ansi.ResetHyperlink())
-	}
-	if !pen.IsZero() {
-		b.WriteString(ansi.ResetStyle)
-	}
+	return append(dst, to.Diff(from)...)
 }
 
 func penDiff(from, to *uv.Style) string {
@@ -825,6 +958,7 @@ func (e *Emulator) ReleaseScrollbackCache() {
 	sb.cacheCells = 0
 	sb.decompBuf = nil
 	sb.decompChunk = -1
+	sb.decodeCtx = nil
 	sb.cacheMu.Unlock()
 }
 
@@ -1272,43 +1406,17 @@ func (e *Emulator) reflowMain(width, height int) func(int) int {
 	}
 	bottom := main.cur.Y == main.buf.Height()-1
 
-	var marks []SemanticMarker
-	var points []*reflowPoint
 	prompt := -1
 	if e.semanticMarkers != nil {
-		marks = e.semanticMarkers.All()
-		points = make([]*reflowPoint, len(marks))
-		backing := make([]reflowPoint, len(marks))
-		start, typing := -1, false
-		for i, m := range marks {
-			backing[i] = reflowPoint{abs: m.AbsLine, col: m.Col}
-			points[i] = &backing[i]
-			switch m.Type {
-			case MarkerPromptStart:
-				start, typing = m.AbsLine, false
-			case MarkerCommandStart:
-				typing = start >= 0
-			case MarkerCommandExecuted, MarkerCommandFinished:
-				start, typing = -1, false
-			}
-		}
-		if typing && start <= sb.Len()+main.cur.Y {
-			prompt = start
-		}
+		prompt = e.semanticMarkers.activePromptStart(sb.Len() + main.cur.Y)
 	}
 
 	sb.holdTrims, sb.heldTrims = true, 0
-	remap := main.reflow(width, height, bottom, phantom, prompt, points, e.onReflow != nil)
+	remap := main.reflow(width, height, bottom, phantom, prompt, e.semanticMarkers, e.onReflow != nil)
 	trimmed := sb.heldTrims
 	sb.holdTrims, sb.heldTrims = false, 0
 	onTrim := sb.onTrim
 
-	if e.semanticMarkers != nil {
-		for i := range marks {
-			marks[i].AbsLine, marks[i].Col = points[i].abs, points[i].col
-		}
-		e.semanticMarkers.replace(marks)
-	}
 	if trimmed > 0 && onTrim != nil {
 		onTrim(trimmed)
 	}
@@ -1370,7 +1478,7 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 	for i := 0; i < len(p); i++ {
 		if !e.refMode {
 			if e.parser.state == parser.GroundState {
-				if i >= streamSkip && len(p)-i >= 512 && len(e.grapheme) == 0 && e.scr.cur.X == 0 && e.scr.cur.Y == len(e.scr.buf.rows)-1 {
+				if e.scr == &e.scrs[0] && i >= streamSkip && len(p)-i >= 512 && len(e.grapheme) == 0 && e.scr.cur.X == 0 && e.scr.cur.Y == len(e.scr.buf.rows)-1 {
 					if k, skip := e.streamSimpleLines(p[i:]); k > 0 {
 						streamMiss = 0
 						e.lastState = parser.GroundState

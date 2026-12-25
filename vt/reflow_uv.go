@@ -312,6 +312,9 @@ func (g *grid) loadUVPlan(p *uvReflowPlan, top, total, width, height int) {
 				continue
 			}
 			r.cells[x] = next.enc(c)
+			if r.cells[x].w != 0 {
+				r.noteWide(x, r.cells[x].width())
+			}
 			plain = plain && r.cells[x].plainASCII()
 			if !isBlankCell(c) {
 				ext = x + 1
@@ -330,7 +333,7 @@ func (g *grid) loadUVPlan(p *uvReflowPlan, top, total, width, height int) {
 	*g = next
 }
 
-func (s *screen) reflowUV(width, height int, bottom bool, phantom *bool, prompt int, marks []*reflowPoint, wantRemap bool) (remap func(abs int) int) {
+func (s *screen) reflowUV(width, height int, bottom bool, phantom *bool, prompt int, marks *SemanticMarkerList, wantRemap bool) (remap func(abs int) int) {
 	sb := s.scrollback
 	n0 := sb.Len()
 	h0 := s.buf.Height()
@@ -421,12 +424,7 @@ func (s *screen) reflowUV(width, height int, bottom bool, phantom *bool, prompt 
 
 	taken := len(rows)
 	savR, savC := p.locate(screenRow+s.saved.Y, s.saved.X)
-	for _, m := range marks {
-		if r := m.abs - from; m.abs >= from && r < taken {
-			nr, nc := p.locate(r, m.col)
-			m.abs, m.col = from+nr, min(nc, width)
-		}
-	}
+	marks.remapFrom(from, taken, width, p.locate)
 	if wantRemap {
 		rowLine := slices.Clone(p.src.rowLine)
 		rowStart := slices.Clone(p.src.rowStart)

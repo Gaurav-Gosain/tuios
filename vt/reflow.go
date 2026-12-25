@@ -20,6 +20,15 @@ func clearReflowScratch(sc *reflowScratch) {
 	clear(sc.segs[:cap(sc.segs)])
 	clear(sc.histRows[:cap(sc.histRows)])
 	clear(sc.tails[:cap(sc.tails)])
+	if cap(sc.decBuf) > 1<<20 {
+		sc.decBuf = nil
+	}
+	if cap(sc.block) > 1<<20 {
+		sc.block = nil
+	}
+	if cap(sc.hist) > 1<<20 {
+		sc.hist = nil
+	}
 	clearReflowScratch(sc.cnt)
 }
 
@@ -29,19 +38,21 @@ func putReflowScratch(sc *reflowScratch) {
 }
 
 type reflowScratch struct {
-	rows     []reflowRow
-	ints     []int
-	lines    []logicalLine
-	segs     [][]cell
-	flags    []rowFlag
-	hist     []cell
-	histRows [][]cell
-	block    []cell
-	blank    []cell
-	grid     []cell
-	rowOff   []int
-	tails    []uv.Line
-	cnt      *reflowScratch
+	rows      []reflowRow
+	ints      []int
+	lines     []logicalLine
+	segs      [][]cell
+	flags     []rowFlag
+	hist      []cell
+	histRows  [][]cell
+	histPlain []bool
+	block     []cell
+	blank     []cell
+	grid      []cell
+	rowOff    []int
+	tails     []uv.Line
+	decBuf    []byte
+	cnt       *reflowScratch
 }
 
 // ReleaseReflowScratch releases idle scratch, mirror, and decode cache buffers.
@@ -63,18 +74,17 @@ type reflowRow struct {
 	cells  []cell
 	flags  rowFlag
 	frozen bool
-}
-
-type reflowPoint struct {
-	abs, col int
+	plain  bool
 }
 
 type logicalLine struct {
-	segs   [][]cell
-	cols   int
-	keep   int
-	frozen bool
-	carry  rowFlag
+	segs    [][]cell
+	cols    int
+	keep    int
+	rowsAt  int
+	frozen  bool
+	hasWide bool
+	carry   rowFlag
 }
 
 type reflowSource struct {
@@ -126,12 +136,15 @@ func joinRows(rows []reflowRow, sc *reflowScratch) reflowSource {
 			cells = cells[:len(cells)-1]
 		}
 		cols := len(cells)
-		for _, c := range cells {
-			if c.w != 0 {
-				if c.spacer() {
-					cols--
-				} else if w := c.width(); w > 1 {
-					cols += w - 1
+		if !r.plain {
+			for _, c := range cells {
+				if c.w != 0 {
+					cur.hasWide = true
+					if c.spacer() {
+						cols--
+					} else if w := c.width(); w > 1 {
+						cols += w - 1
+					}
 				}
 			}
 		}
@@ -176,6 +189,15 @@ func (src *reflowSource) offset(row, col int) (line, at int) {
 }
 
 func (l *logicalLine) countEnd(width int) (endRow, endCol int) {
+	if !l.hasWide {
+		if l.frozen {
+			return 0, min(l.cols, width)
+		}
+		if l.cols == 0 {
+			return 0, 0
+		}
+		return (l.cols - 1) / width, (l.cols-1)%width + 1
+	}
 	row, col := 0, 0
 	for _, seg := range l.segs {
 		for _, c := range seg {
@@ -244,12 +266,15 @@ func newPlan(src reflowSource, width int, tab *cellTables, sc *reflowScratch) re
 		p.lineRow = make([]int, len(src.lines)+1)
 	}
 	for i := range src.lines {
-		p.lineRow[i+1] = p.lineRow[i] + src.lines[i].rows(width)
+		n := src.lines[i].rowsAt
+		if n == 0 {
+			n = src.lines[i].rows(width)
+		}
+		p.lineRow[i+1] = p.lineRow[i] + n
 	}
 	total := p.lineRow[len(src.lines)]
 	if sc != nil && cap(sc.block) >= total*width {
 		p.cells = sc.block[:total*width]
-		clear(p.cells)
 	} else {
 		p.cells = make([]cell, total*width)
 	}
@@ -266,19 +291,19 @@ func newPlan(src reflowSource, width int, tab *cellTables, sc *reflowScratch) re
 	for i := range src.lines {
 		line := &src.lines[i]
 		base := p.lineRow[i]
-		for r := base; r < p.lineRow[i+1]-1; r++ {
+		nextBase := p.lineRow[i+1]
+		for r := base; r < nextBase-1; r++ {
 			p.flags[r] = rowWrapped
 		}
 		placed := 0
 		row, col, off := 0, 0, 0
 		rowCells := p.cells[base*width : (base+1)*width]
-		frozenStop := false
-		for _, seg := range line.segs {
-			for _, c := range seg {
-				if c.w == 0 {
+		if !line.hasWide {
+			for _, seg := range line.segs {
+				k := 0
+				for k < len(seg) {
 					if col >= width {
 						if line.frozen {
-							frozenStop = true
 							break
 						}
 						row++
@@ -288,56 +313,93 @@ func newPlan(src reflowSource, width int, tab *cellTables, sc *reflowScratch) re
 					if col == 0 {
 						p.rowOff[base+row] = off
 					}
-					rowCells[col] = c
-					placed++
-					off++
-					col++
-					continue
+					take := min(len(seg)-k, width-col)
+					copy(rowCells[col:col+take], seg[k:k+take])
+					placed += take
+					off += take
+					col += take
+					k += take
 				}
-				if c.spacer() {
-					continue
-				}
-				cw := cellCols(c)
-				w := min(cw, width)
-				if line.frozen && col+w > width {
-					frozenStop = true
+				if line.frozen && col >= width {
 					break
 				}
-				if col+w > width {
-					if col < width {
-						p.flags[base+row] |= rowPadded
-					}
-					row++
-					col = 0
-					rowCells = p.cells[(base+row)*width : (base+row+1)*width]
-				}
-				if col == 0 {
-					p.rowOff[base+row] = off
-				}
-				placed++
-				if cw > width {
-					rowCells[col] = cell{style: c.style}
-				} else {
-					rowCells[col] = c
-					for j := 1; j < w; j++ {
-						rowCells[col+j] = zeroWidthCell
-					}
-				}
-				off += cw
-				col += w
 			}
-			if frozenStop {
-				break
+		} else {
+			frozenStop := false
+			for _, seg := range line.segs {
+				for _, c := range seg {
+					if c.w == 0 {
+						if col >= width {
+							if line.frozen {
+								frozenStop = true
+								break
+							}
+							row++
+							col = 0
+							rowCells = p.cells[(base+row)*width : (base+row+1)*width]
+						}
+						if col == 0 {
+							p.rowOff[base+row] = off
+						}
+						rowCells[col] = c
+						placed++
+						off++
+						col++
+						continue
+					}
+					if c.spacer() {
+						continue
+					}
+					cw := cellCols(c)
+					w := min(cw, width)
+					if line.frozen && col+w > width {
+						frozenStop = true
+						break
+					}
+					if col+w > width {
+						if col < width {
+							clear(rowCells[col:])
+							p.flags[base+row] |= rowPadded
+						}
+						row++
+						col = 0
+						rowCells = p.cells[(base+row)*width : (base+row+1)*width]
+					}
+					if col == 0 {
+						p.rowOff[base+row] = off
+					}
+					placed++
+					if cw > width {
+						rowCells[col] = cell{style: c.style}
+						if w > 1 {
+							clear(rowCells[col+1 : col+w])
+						}
+					} else {
+						rowCells[col] = c
+						for j := 1; j < w; j++ {
+							rowCells[col+j] = zeroWidthCell
+						}
+					}
+					off += cw
+					col += w
+				}
+				if frozenStop {
+					break
+				}
 			}
 		}
-		for r := base + row + 1; r < p.lineRow[i+1]; r++ {
-			p.rowOff[r] = line.cols + (width - col) + (r-base-row-1)*width
+		clear(rowCells[col:])
+		if base+row+1 < nextBase {
+			clear(p.cells[(base+row+1)*width : nextBase*width])
+			for r := base + row + 1; r < nextBase; r++ {
+				p.rowOff[r] = line.cols + (width - col) + (r-base-row-1)*width
+			}
 		}
 		if line.frozen {
 			p.tails[base] = frozenTail(line, placed, tab)
 		}
 		if line.carry != 0 {
-			p.flags[p.lineRow[i+1]-1] |= line.carry
+			p.flags[nextBase-1] |= line.carry
 		}
 	}
 	return p
@@ -410,30 +472,32 @@ func (s *screen) fitsWithoutReflow(width, height int) bool {
 	return true
 }
 
-func historyRows(sb *Scrollback, from, end, extra int, tab *cellTables, sc *reflowScratch) ([]reflowRow, bool) {
+func historyRows(sb *Scrollback, from, end, extra int, tab *cellTables, sc *reflowScratch, decChunk *int) ([]reflowRow, bool) {
 	var rows []reflowRow
 	var lines [][]cell
+	var plain []bool
 	var ok bool
 	if sc != nil {
 		rows = slices.Grow(sc.rows[:0], end-from+extra)
-		lines, sc.hist, ok = sb.decodeCellRows(from, end, tab, sc.hist, sc.histRows)
+		lines, plain, sc.hist, sc.decBuf, ok = sb.decodeCellRows(from, end, tab, sc.hist, sc.histRows, sc.histPlain, sc.decBuf, decChunk)
 		sc.histRows = lines
+		sc.histPlain = plain
 	} else {
 		rows = make([]reflowRow, 0, end-from+extra)
-		lines, _, ok = sb.decodeCellRows(from, end, tab, nil, nil)
+		lines, plain, _, _, ok = sb.decodeCellRows(from, end, tab, nil, nil, nil, nil, decChunk)
 	}
 	if !ok {
 		return nil, false
 	}
 	for i, cells := range lines {
-		rows = append(rows, reflowRow{cells: cells, flags: sb.lineFlags(from + i)})
+		rows = append(rows, reflowRow{cells: cells, flags: sb.lineFlags(from + i), plain: plain[i]})
 	}
 	return rows, true
 }
 
 const reflowHistoryCap = 4
 
-func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt int, marks []*reflowPoint, wantRemap bool) (remap func(abs int) int) {
+func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt int, marks *SemanticMarkerList, wantRemap bool) (remap func(abs int) int) {
 	sb := s.scrollback
 	n0 := sb.Len()
 	h0 := s.buf.Height()
@@ -444,9 +508,10 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	tab := &s.buf.tab
 	sc := reflowScratchPool.Get().(*reflowScratch)
 	defer putReflowScratch(sc)
+	decChunk := -1
 
 	take := func(from int) ([]reflowRow, reflowSource, bool) {
-		hr, ok := historyRows(sb, from, n0, h0, tab, sc)
+		hr, ok := historyRows(sb, from, n0, h0, tab, sc, &decChunk)
 		if !ok {
 			return nil, reflowSource{}, false
 		}
@@ -477,7 +542,9 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	countRows := func(src *reflowSource) int {
 		n := 0
 		for i := range src.lines {
-			n += src.lines[i].rows(width)
+			r := src.lines[i].rows(width)
+			src.lines[i].rowsAt = r
+			n += r
 		}
 		return n
 	}
@@ -498,6 +565,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 			sc.cnt = &reflowScratch{}
 		}
 		cnt := sc.cnt
+		cntChunk := -1
 		need := height - total
 		back := from
 		for need > 0 && back > 0 && n0-back < 2*limit {
@@ -506,7 +574,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 			for lf > 0 && end-lf < limit && sb.lineFlags(lf-1)&rowWrapped != 0 {
 				lf--
 			}
-			r, ok := historyRows(sb, lf, end, 0, tab, cnt)
+			r, ok := historyRows(sb, lf, end, 0, tab, cnt, &cntChunk)
 			if !ok {
 				s.buf.compactTables()
 				return s.reflowUV(width, height, bottom, phantom, prompt, marks, wantRemap)
@@ -553,17 +621,18 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 
 	taken := len(rows)
 	savR, savC := p.locate(screenRow+s.saved.Y, s.saved.X)
-	for _, m := range marks {
-		if r := m.abs - from; m.abs >= from && r < taken {
-			nr, nc := p.locate(r, m.col)
-			m.abs, m.col = from+nr, min(nc, width)
-		}
-	}
+	marks.remapFrom(from, taken, width, p.locate)
 	if wantRemap {
-		rowLine := slices.Clone(p.src.rowLine)
-		rowStart := slices.Clone(p.src.rowStart)
-		lineRow := slices.Clone(p.lineRow)
-		rowOff := slices.Clone(p.rowOff)
+		n1, n2, n3, n4 := len(p.src.rowLine), len(p.src.rowStart), len(p.lineRow), len(p.rowOff)
+		flat := make([]int, n1+n2+n3+n4)
+		rowLine := flat[:n1]
+		rowStart := flat[n1 : n1+n2]
+		lineRow := flat[n1+n2 : n1+n2+n3]
+		rowOff := flat[n1+n2+n3:]
+		copy(rowLine, p.src.rowLine)
+		copy(rowStart, p.src.rowStart)
+		copy(lineRow, p.lineRow)
+		copy(rowOff, p.rowOff)
 		lastLine := len(p.src.lines) - 1
 		lastCols := 0
 		if lastLine >= 0 {

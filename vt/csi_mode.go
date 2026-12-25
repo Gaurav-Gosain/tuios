@@ -6,6 +6,110 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+var (
+	modeBoxCursorKeys         ansi.Mode = ansi.ModeCursorKeys
+	modeBoxInsertReplace      ansi.Mode = ansi.ModeInsertReplace
+	modeBoxAutoWrap           ansi.Mode = ansi.ModeAutoWrap
+	modeBoxMouseX10           ansi.Mode = ansi.ModeMouseX10
+	modeBoxLineFeedNewLine    ansi.Mode = ansi.ModeLineFeedNewLine
+	modeBoxTextCursorEnable   ansi.Mode = ansi.ModeTextCursorEnable
+	modeBoxNumericKeypad      ansi.Mode = ansi.ModeNumericKeypad
+	modeBoxMouseNormal        ansi.Mode = ansi.ModeMouseNormal
+	modeBoxMouseHighlight     ansi.Mode = ansi.ModeMouseHighlight
+	modeBoxMouseButtonEvent   ansi.Mode = ansi.ModeMouseButtonEvent
+	modeBoxMouseAnyEvent      ansi.Mode = ansi.ModeMouseAnyEvent
+	modeBoxFocusEvent         ansi.Mode = ansi.ModeFocusEvent
+	modeBoxMouseExtUtf8       ansi.Mode = ansi.ModeMouseExtUtf8
+	modeBoxMouseExtSgr        ansi.Mode = ansi.ModeMouseExtSgr
+	modeBoxMouseExtUrxvt      ansi.Mode = ansi.ModeMouseExtUrxvt
+	modeBoxMouseExtSgrPixel   ansi.Mode = ansi.ModeMouseExtSgrPixel
+	modeBoxAltScreenLegacy    ansi.Mode = modeAltScreenLegacy
+	modeBoxAltScreen          ansi.Mode = ansi.ModeAltScreen
+	modeBoxSaveCursor         ansi.Mode = ansi.ModeSaveCursor
+	modeBoxAltScreenSave      ansi.Mode = ansi.ModeAltScreenSaveCursor
+	modeBoxInBandResize       ansi.Mode = ansi.ModeInBandResize
+	modeBoxBracketedPaste     ansi.Mode = ansi.ModeBracketedPaste
+	modeBoxSynchronizedOutput ansi.Mode = ansi.ModeSynchronizedOutput
+	modeBoxUnicodeCore        ansi.Mode = ansi.ModeUnicodeCore
+	modeBoxLightDark          ansi.Mode = ansi.ModeLightDark
+	modeBoxLeftRightMargin    ansi.Mode = ansi.ModeLeftRightMargin
+	modeBoxOrigin             ansi.Mode = ansi.ModeOrigin
+)
+
+func knownMode(param int, isAnsi bool) (ansi.Mode, bool) {
+	if isAnsi {
+		switch ansi.ANSIMode(param) {
+		case ansi.ModeInsertReplace:
+			return modeBoxInsertReplace, true
+		case ansi.ModeLineFeedNewLine:
+			return modeBoxLineFeedNewLine, true
+		}
+		return nil, false
+	}
+	switch ansi.DECMode(param) {
+	case ansi.ModeCursorKeys:
+		return modeBoxCursorKeys, true
+	case ansi.ModeOrigin:
+		return modeBoxOrigin, true
+	case ansi.ModeAutoWrap:
+		return modeBoxAutoWrap, true
+	case ansi.ModeMouseX10:
+		return modeBoxMouseX10, true
+	case ansi.ModeTextCursorEnable:
+		return modeBoxTextCursorEnable, true
+	case modeAltScreenLegacy:
+		return modeBoxAltScreenLegacy, true
+	case ansi.ModeNumericKeypad:
+		return modeBoxNumericKeypad, true
+	case ansi.ModeLeftRightMargin:
+		return modeBoxLeftRightMargin, true
+	case ansi.ModeMouseNormal:
+		return modeBoxMouseNormal, true
+	case ansi.ModeMouseHighlight:
+		return modeBoxMouseHighlight, true
+	case ansi.ModeMouseButtonEvent:
+		return modeBoxMouseButtonEvent, true
+	case ansi.ModeMouseAnyEvent:
+		return modeBoxMouseAnyEvent, true
+	case ansi.ModeFocusEvent:
+		return modeBoxFocusEvent, true
+	case ansi.ModeMouseExtUtf8:
+		return modeBoxMouseExtUtf8, true
+	case ansi.ModeMouseExtSgr:
+		return modeBoxMouseExtSgr, true
+	case ansi.ModeMouseExtUrxvt:
+		return modeBoxMouseExtUrxvt, true
+	case ansi.ModeMouseExtSgrPixel:
+		return modeBoxMouseExtSgrPixel, true
+	case ansi.ModeAltScreen:
+		return modeBoxAltScreen, true
+	case ansi.ModeSaveCursor:
+		return modeBoxSaveCursor, true
+	case ansi.ModeAltScreenSaveCursor:
+		return modeBoxAltScreenSave, true
+	case ansi.ModeBracketedPaste:
+		return modeBoxBracketedPaste, true
+	case ansi.ModeSynchronizedOutput:
+		return modeBoxSynchronizedOutput, true
+	case ansi.ModeUnicodeCore:
+		return modeBoxUnicodeCore, true
+	case ansi.ModeLightDark:
+		return modeBoxLightDark, true
+	case ansi.ModeInBandResize:
+		return modeBoxInBandResize, true
+	}
+	return nil, false
+}
+
+func isMouseMode(mode ansi.Mode) bool {
+	switch mode {
+	case ansi.ModeMouseX10, ansi.ModeMouseNormal, ansi.ModeMouseHighlight,
+		ansi.ModeMouseButtonEvent, ansi.ModeMouseAnyEvent, ansi.ModeMouseExtSgrPixel:
+		return true
+	}
+	return false
+}
+
 func (e *Emulator) handleMode(params ansi.Params, set, isAnsi bool) {
 	for _, p := range params {
 		param := p.Param(-1)
@@ -13,16 +117,12 @@ func (e *Emulator) handleMode(params ansi.Params, set, isAnsi bool) {
 			continue
 		}
 
-		var mode ansi.Mode = ansi.DECMode(param)
-		if isAnsi {
-			mode = ansi.ANSIMode(param)
-		}
-
-		if !modeRecognised(mode) {
+		mode, ok := knownMode(param, isAnsi)
+		if !ok {
 			e.logf("unhandled sequence: mode %d (ansi=%v, set=%v)", param, isAnsi, set)
 			continue
 		}
-		if modePermanent(mode) {
+		if mode == ansi.ModeUnicodeCore {
 			continue
 		}
 
@@ -155,7 +255,9 @@ func (e *Emulator) setMode(mode ansi.Mode, setting ansi.ModeSetting) {
 		}
 	}
 
-	e.updateMouseModeCache()
+	if isMouseMode(mode) {
+		e.updateMouseModeCache()
+	}
 	if mode == ansi.ModeSynchronizedOutput {
 		if setting.IsSet() && !e.cachedSyncOutput.Load() {
 			e.syncOpens.Add(1)

@@ -4,6 +4,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 
 	"tuios.dev/vt"
+	"tuios.dev/vt/internal/snapbridge"
 )
 
 // DefaultScrollback is how many scrollback lines a state request carries
@@ -235,7 +236,10 @@ func stateCells(t vt.Terminal, state *State, colors colorWireCache, first, end i
 func packStateCells(t vt.Terminal, state *State, colors colorWireCache, first, end int) (finish func()) {
 	width, height := state.Width, state.Height
 	p := newRowPacker()
-	row := make([]CellState, width)
+	styleIndex := func(s uv.Style, l uv.Link) uint32 {
+		return p.styleIndex(colors.styleState(s, l))
+	}
+	var row []CellState
 	readRow := func(at func(x, y int) *uv.Cell, y int, row []CellState) {
 		for x := range width {
 			if cell := at(x, y); cell != nil {
@@ -246,27 +250,45 @@ func packStateCells(t vt.Terminal, state *State, colors colorWireCache, first, e
 		}
 	}
 
-	b := newPackedRows(height * 32)
-	for y := range height {
-		readRow(t.CellAt, y, row)
-		b.add(p, row[:width])
+	if snapbridge.PackScreen != nil {
+		if blob, ok := snapbridge.PackScreen(t, width, height, false, styleIndex); ok {
+			state.PackedScreen = blob
+		}
 	}
-	state.PackedScreen = b.blob()
+	if state.PackedScreen == nil {
+		row = make([]CellState, width)
+		b := newPackedRows(height * 32)
+		for y := range height {
+			readRow(t.CellAt, y, row)
+			b.add(p, row[:width])
+		}
+		state.PackedScreen = b.blob()
+	}
 
 	end = min(end, t.ScrollbackLen())
 	history := t.CopyScrollback(first, end)
 	var main []CellState
+	var packedMain []byte
 	if state.IsAltScreen {
-		main = make([]CellState, width*height)
-		for y := range height {
-			readRow(t.MainCellAt, y, main[y*width:(y+1)*width])
+		if snapbridge.PackScreen != nil {
+			if blob, ok := snapbridge.PackScreen(t, width, height, true, styleIndex); ok {
+				packedMain = blob
+			}
+		}
+		if packedMain == nil {
+			main = make([]CellState, width*height)
+			for y := range height {
+				readRow(t.MainCellAt, y, main[y*width:(y+1)*width])
+			}
 		}
 	}
 
 	return func() {
 		state.PackedScrollback, state.ScrollbackWraps, state.ScrollbackPads, row = packHistory(p, colors, history, row)
 
-		if main != nil {
+		if packedMain != nil {
+			state.PackedMain = packedMain
+		} else if main != nil {
 			b := newPackedRows(height * 32)
 			for y := range height {
 				b.add(p, main[y*width:(y+1)*width])
@@ -278,6 +300,14 @@ func packStateCells(t vt.Terminal, state *State, colors colorWireCache, first, e
 }
 
 func packHistory(p *rowPacker, colors colorWireCache, history *vt.ScrollbackCopy, row []CellState) (blob, wraps, pads []byte, scratch []CellState) {
+	if snapbridge.PackScrollback != nil {
+		styleIndex := func(s uv.Style, l uv.Link) uint32 {
+			return p.styleIndex(colors.styleState(s, l))
+		}
+		if blob, wraps, pads, ok := snapbridge.PackScrollback(history, styleIndex); ok {
+			return blob, wraps, pads, row
+		}
+	}
 	n := history.Len()
 	b := newPackedRows(n * 32)
 	flags := make([]rowFlags, n)
