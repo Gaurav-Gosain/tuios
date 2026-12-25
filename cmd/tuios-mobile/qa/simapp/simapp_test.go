@@ -539,10 +539,10 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	m := startMachine(t, paired)
 	m.busy("billing-split")
 	m.prompt("billing-split", "Move the payments out of the billing package.")
-	a.System("lock", "")
-	a.System("lock", "")
+	a.Lock()
 	a.System("clean", "Apple Intelligence")
 	a.System("home", "")
+	added := a.Hears("CoverSheetActivities", "getting added")
 	connect(a, m)
 	open(a, "billing-split", "Move the payments out")
 	says := func(mood string) {
@@ -558,8 +558,9 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 		}
 	}
 	says("works")
-	a.System("lock", "")
-	a.System("lock", "")
+	a.Lock()
+	took, ok := added(90 * time.Second)
+	t.Logf("iOS adds the card to the Lock Screen: %t, %.1f s after the lock", ok, took.Seconds())
 	a.System("find", "billing-split is at work")
 	time.Sleep(2 * time.Second)
 	a.Snap(device + "-live-works")
@@ -587,6 +588,11 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	time.Sleep(time.Second)
 	a.System("island", "tap")
 	opened("Now write the changelog.")
+
+	a.System("lock", "")
+	time.Sleep(3 * time.Second)
+	a.Snap(device + "-live-dimmed")
+	a.System("find", "Since ")
 }
 
 // TestTuiosAsksForNotifications: iOS asks for notifications only after the person
