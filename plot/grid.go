@@ -237,7 +237,22 @@ func (g *Grid) Text(x, y int, s string, role Role, bold bool) int {
 	if y < 0 || y >= g.H {
 		return x
 	}
+	row := g.Cells[y*g.W : (y+1)*g.W]
 	for s != "" {
+		if b := s[0]; b >= 0x20 && b < 0x7f && (len(s) == 1 || s[1] < 0x80) {
+			if x >= g.W {
+				break
+			}
+			if x >= 0 {
+				if row[x].Width != 1 {
+					g.clearWide(x, y)
+				}
+				row[x] = Cell{Text: s[:1], Width: 1, Role: role, Bold: bold}
+			}
+			x++
+			s = s[1:]
+			continue
+		}
 		cl, w := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
 		s = s[len(cl):]
 		if w <= 0 || isControl(cl) {
@@ -251,10 +266,10 @@ func (g *Grid) Text(x, y int, s string, role Role, bold bool) int {
 		}
 		if x >= 0 {
 			g.clearWide(x, y)
-			g.Cells[y*g.W+x] = Cell{Text: cl, Width: uint8(w), Role: role, Bold: bold}
+			row[x] = Cell{Text: cl, Width: uint8(w), Role: role, Bold: bold}
 			if w == 2 {
 				g.clearWide(x+1, y)
-				g.Cells[y*g.W+x+1] = Cell{Width: 0, Role: role}
+				row[x+1] = Cell{Width: 0, Role: role}
 			}
 		}
 		x += w
@@ -293,9 +308,23 @@ func (g *Grid) String() string {
 
 func width(s string) int {
 	n := 0
-	for s != "" {
-		cl, w := ansi.FirstGraphemeCluster(s, ansi.GraphemeWidth)
-		s = s[len(cl):]
+	for i := 0; i < len(s); {
+		if b := s[i]; b >= 0x20 && b < 0x7f {
+			j := i + 1
+			for j < len(s) && s[j] >= 0x20 && s[j] < 0x7f {
+				j++
+			}
+			if j < len(s) && s[j] >= 0x80 {
+				j--
+			}
+			if j > i {
+				n += j - i
+				i = j
+				continue
+			}
+		}
+		cl, w := ansi.FirstGraphemeCluster(s[i:], ansi.GraphemeWidth)
+		i += len(cl)
 		if w > 0 && !isControl(cl) {
 			n += w
 		}
@@ -332,6 +361,9 @@ func isControl(cl string) bool {
 	if cl == "" {
 		return true
 	}
-	r := []rune(cl)[0]
+	if cl[0] < 0x80 {
+		return cl[0] < 0x20 || cl[0] == 0x7f
+	}
+	r, _ := utf8.DecodeRuneInString(cl)
 	return r < 0x20 || (r >= 0x7f && r < 0xa0)
 }

@@ -3,7 +3,6 @@ package plot
 import (
 	"math"
 	"slices"
-	"sort"
 	"strconv"
 )
 
@@ -208,33 +207,49 @@ func (p Pie) DrawTo(g *Grid, w, h int, m Mode) *Grid {
 		hole = 0.56
 	}
 	ends := arcs(shares)
+	r2 := r * r
+	holeR := hole * r
+	hole2 := holeR * holeR
+	inv2Pi := 1 / (2 * math.Pi)
+	pad := math.Hypot(0.5, 0.5*ph)
+	outer2 := (r + pad) * (r + pad)
+	innerLim := holeR - pad
+	inner2 := 0.0
+	if innerLim > 0 {
+		inner2 = innerLim * innerLim
+	}
 	slice := func(x, y float64) int {
 		dx, dy := x-cx, y-cy
-		d := math.Hypot(dx, dy) / r
-		if d > 1 || d < hole {
+		d2 := dx*dx + dy*dy
+		if d2 > r2 || d2 < hole2 {
 			return -1
 		}
-		a := math.Atan2(dx, -dy) / (2 * math.Pi)
+		a := math.Atan2(dx, -dy) * inv2Pi
 		if a < 0 {
 			a++
 		}
-		i := sort.SearchFloat64s(ends, a)
-		for i < len(ends) && (shares[i] <= 0 || ends[i] <= a) {
+		i := 0
+		for i < len(ends)-1 && (shares[i] <= 0 || ends[i] <= a) {
 			i++
 		}
-		return min(i, len(shares)-1)
+		return i
 	}
 	const ss = 4
-	count := make([]int, len(shares))
+	var countBuf [maxSlices]int
+	count := countBuf[:len(shares)]
 	pixel := func(px, py int) int {
-		for i := range count {
-			count[i] = 0
+		dx0 := float64(px) + 0.5 - cx
+		dy0 := (float64(py)+0.5)*ph - cy
+		c2 := dx0*dx0 + dy0*dy0
+		if c2 > outer2 || (inner2 > 0 && c2 < inner2) {
+			return -1
 		}
+		clear(count)
 		on := 0
 		for sy := range ss {
+			y := (float64(py) + (float64(sy)+0.5)/ss) * ph
 			for sx := range ss {
 				x := float64(px) + (float64(sx)+0.5)/ss
-				y := (float64(py) + (float64(sy)+0.5)/ss) * ph
 				if k := slice(x, y); k >= 0 {
 					count[k]++
 					on++

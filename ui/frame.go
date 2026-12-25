@@ -633,11 +633,15 @@ func (f *Frame) Text(x, y int, s string, st uint16, max int) int {
 				}
 				n = end - x
 			}
-			for i := range n {
-				if x+i >= c.X {
-					b.Set(x+i, y, cell.Cell{Rune: uint32(s[i]), Style: st, Width: 1})
-				} else {
+			if x >= c.X {
+				b.SetString(x, y, s[:n], st)
+			} else {
+				skip := min(c.X-x, n)
+				for i := range skip {
 					f.spill(x+i, y)
+				}
+				if skip < n {
+					b.SetString(c.X, y, s[skip:n], st)
 				}
 			}
 			x += n

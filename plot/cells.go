@@ -21,6 +21,9 @@ func (g *Grid) Paint(b *cell.Buffer, x, y int, s Styler) {
 	if g == nil || b == nil || s == nil {
 		return
 	}
+	var lastFg, lastBg Role
+	var lastBold, lastOK bool
+	var lastSt uint16
 	for gy := range g.H {
 		by := y + gy
 		if by < 0 || by >= b.H {
@@ -38,7 +41,14 @@ func (g *Grid) Paint(b *cell.Buffer, x, y int, s Styler) {
 			if fg == None {
 				fg = Fg
 			}
-			b.Set(bx, by, cellOf(b.Tab, c, s.Style(fg, c.Bg, c.Bold)))
+			var st uint16
+			if lastOK && lastFg == fg && lastBg == c.Bg && lastBold == c.Bold {
+				st = lastSt
+			} else {
+				st = s.Style(fg, c.Bg, c.Bold)
+				lastFg, lastBg, lastBold, lastSt, lastOK = fg, c.Bg, c.Bold, st, true
+			}
+			b.Set(bx, by, cellOf(b.Tab, c, st))
 		}
 	}
 }

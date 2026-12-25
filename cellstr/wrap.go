@@ -28,10 +28,13 @@ func Wrap(s string, n int, o WrapOptions) []string {
 			w.flushWord()
 			end := w.trailEnd(i)
 			w.endLine(end)
-			w.carry(w.s[end:i])
+			if w.hasEsc {
+				w.carry(w.s[end:i])
+			}
 			i++
 			w.startLine(i)
 		case c == 0x1b:
+			w.hasEsc = true
 			if w.wordStart < 0 {
 				w.wordStart = i
 			}
@@ -49,6 +52,36 @@ func Wrap(s string, n int, o WrapOptions) []string {
 			w.spaceW++
 			i++
 		default:
+			if !o.Hard && c > ' ' && c < 0x7f {
+				j := i + 1
+				for j < len(s) && s[j] > ' ' && s[j] < 0x7f {
+					j++
+				}
+				if j < len(s) && s[j] >= 0x80 {
+					j--
+				}
+				if run := j - i; run > 1 && w.wordW+run <= n {
+					if w.wordStart < 0 {
+						w.wordStart = i
+					}
+					w.wordW += run
+					i = j
+					if w.lineW+w.spaceW+w.wordW > n && w.lineW+w.spaceW > 0 {
+						end := w.wordStart
+						if w.spaceStart >= 0 {
+							end = w.spaceStart
+						}
+						w.endLine(end)
+						if w.hasEsc {
+							w.carry(w.s[end:w.wordStart])
+						}
+						w.lineStart = w.wordStart
+						w.prefix = w.st.prefix()
+						w.lineW, w.spaceW, w.spaceStart = 0, 0, -1
+					}
+					continue
+				}
+			}
 			size, cw := 1, 1
 			if c >= 0x80 || (i+1 < len(s) && s[i+1] >= 0x80) {
 				size, cw = cluster(s[i:])
@@ -78,7 +111,9 @@ func Wrap(s string, n int, o WrapOptions) []string {
 					end = w.spaceStart
 				}
 				w.endLine(end)
-				w.carry(w.s[end:w.wordStart])
+				if w.hasEsc {
+					w.carry(w.s[end:w.wordStart])
+				}
 				w.lineStart = w.wordStart
 				w.prefix = w.st.prefix()
 				w.lineW, w.spaceW, w.spaceStart = 0, 0, -1
@@ -104,7 +139,8 @@ type wrapper struct {
 	wordStart  int
 	wordW      int
 
-	st sgrState
+	st     sgrState
+	hasEsc bool
 }
 
 func (w *wrapper) startLine(i int) {
@@ -151,7 +187,9 @@ func (w *wrapper) trailEnd(i int) int {
 
 func (w *wrapper) endLine(end int) {
 	body := w.s[w.lineStart:end]
-	w.carry(body)
+	if w.hasEsc {
+		w.carry(body)
+	}
 	suffix := w.st.suffix()
 	if w.prefix == "" && suffix == "" {
 		w.lines = append(w.lines, body)
