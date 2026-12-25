@@ -48,9 +48,26 @@ func inside(b, r ui.Rect) float32 {
 	return (min(b.X+b.W, r.X+r.W) - max(b.X, r.X)) / b.W
 }
 
+// inRow reports whether n follows another button of its height closely, as in a
+// row of choices that scrolls.
+func inRow(all []ui.AccessInfo, n ui.AccessInfo) bool {
+	b := n.UnclippedBounds
+	return slices.ContainsFunc(all, func(o ui.AccessInfo) bool {
+		r := o.UnclippedBounds
+		gap := b.X - r.X - r.W
+		return o.Role == n.Role && gap >= 0 && gap <= 16 && r.Y == b.Y && r.H == b.H
+	})
+}
+
+// natural is the width that el takes with all the room it wants.
+func natural(el ui.Element) float32 {
+	w, _ := el.MeasureWithin(1e4, 1e4)
+	return w
+}
+
 // Faults says what is wrong with the buttons and the menus that show in a window
 // of size win: one that the window or a menu cuts, and a label that is broken,
-// cut, or at the edge of its button. What starts left of the screen is a part
+// cut, or at the edge of its button. What is cut at its left side is a part
 // of a row that scrolls. Only a label that is the whole name of its button
 // counts, because a row has more than one text and may cut them. A row as wide as
 // the page may break its words, and a button may when the device shows large text. A text can be there
@@ -64,6 +81,9 @@ func (l *Labels) Faults(tt *ui.Tester, win ui.Size, in ui.Insets, scale float32)
 	}
 	var buttons []ui.AccessInfo
 	for _, n := range tt.AccessAll() {
+		if b := n.UnclippedBounds; n.Role == ui.RoleHeading && !n.Offscreen && len(n.Name) > 2 && b.W > slack && b.H > b.W {
+			say("the title %q is taller than wide: its words are broken", n.Name)
+		}
 		if !slices.Contains(pressed, n.Role) || n.Offscreen || n.Bounds.W <= 0 || n.Bounds.H <= 0 {
 			continue
 		}
@@ -78,9 +98,12 @@ func (l *Labels) Faults(tt *ui.Tester, win ui.Size, in ui.Insets, scale float32)
 		if all.X < -slack && all.X+all.W > 0 {
 			continue
 		}
+		if n.Bounds.W < all.W-slack && inRow(buttons, n) {
+			continue
+		}
 		if all.X+all.W > win.Width+slack {
 			say("%q goes over the side of the screen: %.0f to %.0f", n.Name, all.X, all.X+all.W)
-		} else if n.Bounds.W < all.W-slack {
+		} else if n.Bounds.W < all.W-slack && n.Bounds.X <= all.X+slack {
 			say("%q is cut at its side", n.Name)
 		}
 		if menu && scale < 1.25 && (n.Bounds.H < all.H-slack || all.Y < in.Top-slack || all.Y+all.H > win.Height-in.Bottom+slack) {
@@ -132,7 +155,7 @@ func (l *Labels) Faults(tt *ui.Tester, win ui.Size, in ui.Insets, scale float32)
 			edge = -slack
 		}
 		switch {
-		case !row && ui.Untrack(t.el.Truncated().Get):
+		case !row && ui.Untrack(t.el.Truncated().Get) && natural(t.el) > b.W+slack:
 			say("the label %q of %q is cut", ui.Untrack(t.text), at.Name)
 		case lines > 1.5 && !row && scale < 1.25:
 			say("the label of %q breaks into %.0f lines", at.Name, lines)
