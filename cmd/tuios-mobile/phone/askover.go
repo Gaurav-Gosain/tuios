@@ -229,7 +229,7 @@ func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool) 
 			return
 		}
 		a.change(func() { q.queue.Open(r) })
-	}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Padding(10, 12, 10, 16), s.Margin(6, 0), side, s.MinHeight(touch), s.Radius(22), raisedStyle).Children(func() {
+	}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Padding(10, 12, 10, 16), s.Margin(6, 0), side, s.MinHeight(touch), s.Radius(22), raisedStyle, rises()).Children(func() {
 		needDot()
 		line(brief, font.Line, tone.Text).Style(grow)
 		Icon("chevron-up", 18, tone.Text3)
@@ -264,7 +264,7 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		})
 	}
 	q.small = true
-	el := column(cardStyle, s.NoShrink(true), s.Margin(6, 0))
+	el := column(cardStyle, s.NoShrink(true), s.Margin(6, 0), rises())
 	el.Children(func() {
 		head = row(s.Gap(10), s.Padding(14, 8, 0, 18), s.MinHeight(touch), s.NoShrink(true))
 		above := head.Size()
