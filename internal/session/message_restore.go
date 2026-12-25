@@ -338,8 +338,8 @@ func (d *Daemon) wakeMessages(sess *Session, restored bool) {
 	d.reopenMail(sess)
 	for _, w := range sess.GetState().Windows {
 		if d.queue.mailMayBeTyped(w.ID) {
-			if d.agents.passNotice(sess.ID, w.ID) {
-				d.askAboutMail(sess, w)
+			if newest, unread := d.agents.passNotice(sess.ID, w.ID); unread {
+				d.askAboutMail(sess, w, newest)
 			} else {
 				d.queue.mailAnswered(w.ID)
 			}
@@ -364,15 +364,15 @@ func (d *Daemon) reopenMail(sess *Session) {
 	}
 }
 
-func (b *agentBus) passNotice(sid, window string) bool {
+func (b *agentBus) passNotice(sid, window string) (newest uint64, unread bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	sum := b.unreadSummaryLocked(sid, window)
 	if sum.unread == 0 {
-		return false
+		return 0, false
 	}
 	b.noteLocked(window, noticeMark{id: sum.newest, sid: sid})
-	return true
+	return sum.newest, true
 }
 
 func (b *agentBus) noteLocked(window string, m noticeMark) {
@@ -773,15 +773,16 @@ func (a *attentionStore) closeItem(id string) {
 	a.closeLocked(id, AttentionClosedResolved)
 }
 
-func (d *Daemon) askAboutMail(sess *Session, w WindowState) {
+func (d *Daemon) askAboutMail(sess *Session, w WindowState, newest uint64) {
 	const again = "Type it again"
 	window := w.ID
-	_, err := d.attention.openAskEnding(AttentionItem{
+	hold, err := d.attention.openAskEnding(AttentionItem{
 		Session: sess.Name(), Window: window, Workspace: w.Workspace, Harness: w.AgentHarness,
 		Name:    attentionText(windowLabelOf(w), attentionMaxSummary),
 		Summary: "Maybe typed already: the mail of this agent. Look at the pane. The mail stays unread.",
 		Options: []string{again, "Leave it"}, Queued: "mail",
-	}, false, func(_ string, out askOutcome) {
+	}, false, func(request string, out askOutcome) {
+		d.mailAsks.take(window, func(mq *mailQuestion) bool { return mq.request == request })
 		if out.Reason == AskAnswered || out.Reason == AttentionClosedDismissed {
 			d.queue.mailAnswered(window)
 		}
@@ -801,5 +802,8 @@ func (d *Daemon) askAboutMail(sess *Session, w WindowState) {
 	})
 	if err != nil {
 		LogError("The Inbox is full, so it does not ask about the mail for window %s", shortWindowID(window))
+		return
 	}
+	d.mailAsks.put(window, &mailQuestion{item: hold.itemID, request: hold.id, sid: sess.ID, newest: newest, state: w.AgentState.Name()})
+	d.noteMailQuestionRead(window)
 }

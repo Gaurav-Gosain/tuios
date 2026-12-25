@@ -813,6 +813,7 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 	}
 	if len(marked) > 0 {
 		d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{ReadIDs: marked, ReadAt: readAt}, "")
+		d.noteMailQuestionRead(q.inbox)
 	}
 	var seenIDs []uint64
 	var seenAt int64

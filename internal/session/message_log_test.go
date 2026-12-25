@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 )
 
@@ -966,4 +967,74 @@ func TestMessageLogGroupCommitsConcurrentWaiters(t *testing.T) {
 		t.Fatalf("20 concurrent waiters triggered %d fsyncs, want <= 3 via group commit", got)
 	}
 	l.freeze(soon())
+}
+
+func mailQuestionDaemon(t *testing.T) (*Daemon, *Session, string) {
+	t.Helper()
+	d, a := startWithLog(t, func(window, sid string) []*logRow {
+		return []*logRow{
+			{Op: rowMail, Session: sid, Msg: &AgentMessage{ID: 7, Kind: agentMsgDirect, To: window, Text: "look", ThreadID: 7, SentAt: time.Now().UnixNano()}},
+			{Op: rowHandOver},
+		}
+	})
+	if asks := queuedAsks(d); len(asks) != 1 || asks[0].Queued != "mail" {
+		t.Fatalf("the Inbox asks %v, want the question about the mail", asks)
+	}
+	return d, d.manager.GetSession("work"), a
+}
+
+// TestTheMailQuestionClosesWhenTheAgentReadsTheMail: a restart asks whether a
+// mail was typed. A look at the mail that leaves it unread keeps the question.
+// A read closes it, and tuios does not type the mail again.
+func TestTheMailQuestionClosesWhenTheAgentReadsTheMail(t *testing.T) {
+	d, sess, a := mailQuestionDaemon(t)
+	read := func(peek bool) {
+		t.Helper()
+		raw, _ := jsonx.Marshal(map[string]any{"session": sess.Name(), "to": a, "peek": peek})
+		if _, verr := d.verbReadAgentMessages(nil, raw); verr != nil {
+			t.Fatal(verr)
+		}
+	}
+	read(true)
+	if len(queuedAsks(d)) != 1 {
+		t.Fatal("a look at the mail closed the question")
+	}
+	read(false)
+	if asks := queuedAsks(d); len(asks) != 0 {
+		t.Errorf("after the read the Inbox still asks %v", asks)
+	}
+	if d.queue.mailMayBeTyped(a) {
+		t.Error("the next start asks about the same mail again")
+	}
+}
+
+// TestTheMailQuestionClosesAfterATurn: the end of the turn that ran when tuios
+// asked keeps the question. The next whole turn closes it, and the mail stays
+// unread.
+func TestTheMailQuestionClosesAfterATurn(t *testing.T) {
+	d, sess, a := mailQuestionDaemon(t)
+	d.mailAsks.mu.Lock()
+	d.mailAsks.open[a].state = AgentStateWorking.Name()
+	d.mailAsks.mu.Unlock()
+	report := func(states ...AgentState) {
+		t.Helper()
+		for _, s := range states {
+			if _, _, err := sess.ApplyAgentReport(a, AgentReport{State: s, Source: AgentSourceReport, Harness: "codex"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	report(AgentStateWorking, AgentStateNeedsInput, AgentStateWorking, AgentStateIdle)
+	if len(queuedAsks(d)) != 1 {
+		t.Fatal("the end of the turn that ran before the question closed it")
+	}
+	report(AgentStateWorking)
+	if len(queuedAsks(d)) != 1 {
+		t.Fatal("the start of a turn closed the question")
+	}
+	report(AgentStateIdle)
+	eventually(t, "the turn after the question closes it", 5*time.Second, func() bool { return len(queuedAsks(d)) == 0 })
+	if got := d.agents.unreadFor(sess.ID, a); len(got) != 1 {
+		t.Errorf("%d mails are unread, want the one that the question was about", len(got))
+	}
 }

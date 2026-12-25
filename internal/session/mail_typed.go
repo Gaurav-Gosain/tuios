@@ -50,6 +50,7 @@ func (d *Daemon) markMailTyped(window string, ids []uint64) {
 	}
 	if marked, at := d.agents.markRead(sess.ID, window, ids); len(marked) > 0 {
 		d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{ReadIDs: marked, ReadAt: at}, "")
+		d.noteMailQuestionRead(window)
 	}
 }
 

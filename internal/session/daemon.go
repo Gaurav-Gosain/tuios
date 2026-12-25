@@ -203,6 +203,7 @@ type Daemon struct {
 
 	queue      agentQueues
 	mailWake   mailWaker
+	mailAsks   mailQuestions
 	delegates  delegates
 	childWaits childWaitTable
 
@@ -1122,6 +1123,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			d.agents.forgetInbox(sessionID, ev.Window, ev.hookTitle)
 		}
 		d.noteMailWakeEvent(ev)
+		d.noteMailQuestionEvent(ev)
 		d.noteDelegateEvent(ev)
 		d.noteChildNews(s, name, ev)
 		d.noteChildWaitEvent(ev)
