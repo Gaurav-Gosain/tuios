@@ -23880,3 +23880,13 @@ that time. The card waits, and it then carries the project:
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
 | The New task sheet does not wait for the project | the `projectIn` case in `tcFile` cut | "waiting for the sheet waits for the project" | **caught** |
+
+## A bound user action is not reported
+
+`TestBoundUserActionIsNotReported` binds `user:NAME` to an `[[actions]]` entry,
+to a command entry, to no entry and to an entry that tuios ignores. Run on
+2026-12-26 on Linux, pure Go backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The warning does not ask for user actions | `!user[name]` in `UnknownKeybindActions` cut | "tuios config apply names user:hello, a working action" | **caught** |
