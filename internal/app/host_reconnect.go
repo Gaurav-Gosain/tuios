@@ -301,8 +301,9 @@ func hostReconnectFinal(err error) bool {
 		return true
 	}
 	if shake, ok := errors.AsType[*session.HostHandshakeError](err); ok {
-		var mismatch *session.ProtocolMismatchError
-		return errors.As(shake.Err, &mismatch)
+		_, mismatch := errors.AsType[*session.ProtocolMismatchError](shake.Err)
+		code, _ := shake.Refusal()
+		return mismatch || code != 0
 	}
 	if connErr, ok := errors.AsType[*session.HostConnectError](err); ok {
 		switch connErr.Code {
@@ -321,6 +322,12 @@ func hostReconnectReason(host string, err error) string {
 	if shake, ok := errors.AsType[*session.HostHandshakeError](err); ok {
 		if _, ok := errors.AsType[*session.ProtocolMismatchError](shake.Err); ok {
 			return fmt.Sprintf("The tuios on %s cannot serve this client. Upgrade tuios on one machine.", host)
+		}
+		if code, reason := shake.Refusal(); code != 0 {
+			if code == session.ErrCodeForbidden {
+				return fmt.Sprintf("The daemon on %s denied access. Check your access to that host.", host)
+			}
+			return fmt.Sprintf("The daemon on %s refused this client. %s Check the link with 'tuios hosts'.", host, printableTitle(reason))
 		}
 	}
 	if connErr, ok := errors.AsType[*session.HostConnectError](err); ok {

@@ -403,11 +403,13 @@ func (c *TUIClient) handshake(version string, width, height int, caps *ClientCap
 
 	if resp.Type == MsgError {
 		var errPayload ErrorPayload
-		_ = resp.ParsePayload(&errPayload)
+		if err := resp.ParsePayload(&errPayload); err != nil {
+			return &helloRefused{msg: "The daemon sent an unreadable reply."}
+		}
 		if errPayload.Code == ErrCodeBusy {
 			return ErrTooManyConnections
 		}
-		return &helloRefused{msg: errPayload.Message}
+		return &helloRefused{msg: errPayload.Message, code: errPayload.Code}
 	}
 	if resp.Type != MsgWelcome {
 		return numberingMismatch(version, resp.Type)
@@ -597,7 +599,10 @@ func refusalOf(p ErrorPayload) *attachRefused {
 
 func (e *attachRefused) Error() string { return "attach failed: " + e.msg }
 
-type helloRefused struct{ msg string }
+type helloRefused struct {
+	msg  string
+	code int
+}
 
 func (e *helloRefused) Error() string { return "the daemon refused this client: " + e.msg }
 

@@ -68,6 +68,18 @@ func (e *HostHandshakeError) Error() string {
 	return fmt.Sprintf("tuios on %s did not accept this client. %v", e.Host, e.Err)
 }
 
+// Refusal returns the reason for a permanent refusal of the greeting.
+// A zero code leaves a host reconnect free to retry.
+func (e *HostHandshakeError) Refusal() (int, string) {
+	if refusal, ok := errors.AsType[*helloRefused](e.Err); ok {
+		switch refusal.code {
+		case ErrCodeInvalidMessage, ErrCodeForbidden:
+			return refusal.code, refusal.msg
+		}
+	}
+	return 0, ""
+}
+
 func (e *HostHandshakeError) Unwrap() error { return e.Err }
 
 // AskJumpCommand is what a switch_session from another machine becomes in
