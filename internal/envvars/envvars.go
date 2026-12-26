@@ -110,7 +110,7 @@ var All = []Var{
 	{"TUIOS_LOAD1", Test, "Stands in for the machine's one-minute load.", "internal/session/machine_load.go"},
 	{"TUIOS_LOG_LEVEL", Debug, "The daemon's starting log level, until a flag or the config sets it.", "internal/session/debug.go"},
 	{"TUIOS_LOOK_GALLERY", Test, "Moves the look gallery to another site. A plain http site is taken on a loopback address only.", "cmd/tuios/look_pick.go"},
-	{"TUIOS_MEMINFO", Test, "Reads the free memory of the machine from this file.", "internal/session/memory_read_linux.go"},
+	{"TUIOS_MEMINFO", Test, "Reads the free memory of the machine from this file.", "internal/session/memory_read.go"},
 	{"TUIOS_MOBILE_DEVICE", Internal, "The name the phone app gives the host for this device. The default is phone. A developer sets it to start the phone app on an emulator.", "cmd/tuios-mobile/backend.go"},
 	{"TUIOS_NO_DAEMON", Setting, "Set to 1 to run in one process with no daemon, as --standalone does, for a shell that has to keep working.", "cmd/tuios/run.go"},
 	{"TUIOS_NO_DAEMON_APP", Setting, "Set to 1 to start the daemon directly even when the desktop app is installed.", "cmd/tuios/daemon_app.go"},

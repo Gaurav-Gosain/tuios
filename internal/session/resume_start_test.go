@@ -236,7 +236,6 @@ func TestAnOptionThatIsLeftOutKeepsItsOwnRow(t *testing.T) {
 // TestAResumeRowSurvivesTheDaemon: the next daemon has the rows and the resume
 // that waits, and no row whose conversation runs again or is gone.
 func TestAResumeRowSurvivesTheDaemon(t *testing.T) {
-	needsFreeMemory(t)
 	e := newEndedCrew(t)
 	ids := map[string]string{}
 	ids["runs"], _ = e.shell("runs", "/bin/sh", true)

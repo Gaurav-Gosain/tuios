@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -60,13 +59,6 @@ func newEndedCrew(t *testing.T) *endedCrew {
 		t.Fatal(err)
 	}
 	return &endedCrew{t: t, d: d, c: dialVerb(t, sp), sock: sp, sess: sess, lead: lead, dir: dir}
-}
-
-func needsFreeMemory(t *testing.T) {
-	t.Helper()
-	if runtime.GOOS != "linux" {
-		t.Skip("tuios reads the free memory on Linux only")
-	}
 }
 
 func setMemory(t *testing.T, available, total int64) {
@@ -299,7 +291,6 @@ func TestAResumeGivesTheOptionsOfTheFirstStart(t *testing.T) {
 // reports from a process with exactly that command line, the resume names what
 // it leaves out, and a lead cannot run it.
 func TestASecondResumeKeepsTheTools(t *testing.T) {
-	needsFreeMemory(t)
 	e := newEndedCrew(t)
 	id := e.start("ui", "claude", true, "--disallowedTools", "Agent", "Task")
 	e.end("ui", "kill")
@@ -403,7 +394,6 @@ func TestALeftOutOptionIsNamed(t *testing.T) {
 // TestAResumeWaitsForMemoryAndForItsTurn: nothing starts while memory is low,
 // then one agent starts after another, and a dismissed row does not start.
 func TestAResumeWaitsForMemoryAndForItsTurn(t *testing.T) {
-	needsFreeMemory(t)
 	e := newEndedCrew(t)
 	ids := map[string]string{}
 	names := []string{"a1", "a2", "a3"}
@@ -457,7 +447,6 @@ func TestAResumeWaitsForMemoryAndForItsTurn(t *testing.T) {
 // TestAResumeThatChangedWhileItWaitedDoesNotRun holds the command the caller
 // was checked for.
 func TestAResumeThatChangedWhileItWaitedDoesNotRun(t *testing.T) {
-	needsFreeMemory(t)
 	e := newEndedCrew(t)
 	id := e.start("ui", "claude", true)
 	setMemory(t, 1<<30, 64<<30)

@@ -1,6 +1,13 @@
 package session
 
-import "github.com/Gaurav-Gosain/tuios/internal/units"
+import (
+	"os"
+	"runtime"
+	"strconv"
+	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/units"
+)
 
 const memoryLowBytes = 2 << 30
 
@@ -14,4 +21,39 @@ func (m memoryRead) low() bool {
 
 func (m memoryRead) words() string {
 	return "Memory is low: " + units.Bytes(m.available) + " of " + units.Bytes(m.total) + " is free."
+}
+
+func readMemory() (memoryRead, bool) {
+	path := os.Getenv("TUIOS_MEMINFO")
+	if path == "" {
+		if runtime.GOOS != "linux" {
+			return memoryRead{}, false
+		}
+		path = "/proc/meminfo"
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return memoryRead{}, false
+	}
+	m := memoryRead{available: -1}
+	for line := range strings.SplitSeq(string(b), "\n") {
+		key, rest, _ := strings.Cut(line, ":")
+		if key != "MemTotal" && key != "MemAvailable" {
+			continue
+		}
+		fields := strings.Fields(rest)
+		if len(fields) == 0 {
+			continue
+		}
+		v, err := strconv.ParseInt(fields[0], 10, 64)
+		if err != nil || v < 0 {
+			continue
+		}
+		if key == "MemTotal" {
+			m.total = v << 10
+		} else {
+			m.available = v << 10
+		}
+	}
+	return m, m.total > 0 && m.available >= 0 && m.available <= m.total
 }
