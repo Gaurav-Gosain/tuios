@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
@@ -81,7 +80,7 @@ func (d *Daemon) heldFile(cs *connState, pa *paneAuth, path string) (*os.File, *
 		return nil, refused
 	}
 	defer func() { _ = root.Close() }()
-	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := root.OpenFile(rel, os.O_RDONLY|openNoBlock, 0)
 	if err != nil {
 		return nil, refused
 	}

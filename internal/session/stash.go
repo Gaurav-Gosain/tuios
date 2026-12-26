@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -120,7 +119,7 @@ func (s *stashStore) put(sessionID, src string, referenced func() map[string]boo
 		return stashResult{}, errStashNotRegular
 	}
 
-	f, err := os.OpenFile(src, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := os.OpenFile(src, os.O_RDONLY|openNoBlock, 0)
 	if err != nil {
 		return stashResult{}, err
 	}
