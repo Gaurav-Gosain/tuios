@@ -379,35 +379,35 @@ type connState struct {
 	pendingStream *eventSub
 	streaming     bool
 
-	listingPush    bool
-	paneMarks      bool
-	goodbye        bool
-	tmlSurfaces    bool
-	pluginAsks     bool
-	prompts        bool
-	promptShown    string
-	tmlOut         tmlOutbox
-	isTUIClient    bool
-	daemonActions  bool
-	intents        chan func()
-	intentOnce     sync.Once
-	intentsQueued  atomic.Int32
-	scrollOps      bool
-	holdOptions    bool
-	machine        string
-	farClient      bool
-	kind           string
-	lastActivity   time.Time
-	lastInput      atomic.Int64
-	attachSeq      uint64
-	attachSnapshot uint64
-	repliedSession string
-	agentRefused   atomic.Bool
-	forwardedHook  atomic.Bool
-	displayRefused atomic.Bool
-	viewOnly       bool
-	upgradeDialog  bool
-	pluginDialog   bool
+	listingPush      bool
+	paneMarks        bool
+	goodbye          bool
+	tmlSurfaces      bool
+	pluginAsks       bool
+	prompts          bool
+	promptShown      string
+	tmlOut           tmlOutbox
+	isTUIClient      bool
+	daemonActions    bool
+	intents          chan func()
+	intentOnce       sync.Once
+	intentsQueued    atomic.Int32
+	scrollOps        bool
+	holdOptions      bool
+	machine          string
+	farClient        bool
+	kind             string
+	lastActivity     time.Time
+	lastInput        atomic.Int64
+	attachSeq        uint64
+	attachSnapshot   uint64
+	repliedSession   string
+	agentRefused     atomic.Bool
+	forwardedHook    atomic.Bool
+	displayRefused   atomic.Bool
+	viewOnly         bool
+	upgradeDialog    bool
+	pluginDialog     bool
 	passive          bool
 	away             bool
 	awayFlag         atomic.Bool

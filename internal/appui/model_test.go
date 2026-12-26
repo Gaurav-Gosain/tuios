@@ -217,9 +217,11 @@ func (s *zzStub) Open(context.Context, dc.OpenOptions) (net.Conn, error) {
 	go s.serve(srv)
 	return c, nil
 }
-func (s *zzStub) Status() dc.TransportStatus { return dc.TransportStatus{Name: "zz", State: dc.TransportUp} }
-func (s *zzStub) Caps() dc.Caps              { return 0 }
-func (s *zzStub) Close() error               { return nil }
+func (s *zzStub) Status() dc.TransportStatus {
+	return dc.TransportStatus{Name: "zz", State: dc.TransportUp}
+}
+func (s *zzStub) Caps() dc.Caps { return 0 }
+func (s *zzStub) Close() error  { return nil }
 func (s *zzStub) emit(ev string) {
 	s.mu.Lock()
 	cs := append([]net.Conn(nil), s.conns...)
