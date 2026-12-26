@@ -787,10 +787,7 @@ func (d *Daemon) dialHostFiles(ctx context.Context, host string, bulk bool) (*ho
 	rw, err := d.federation.OpenConnectionAs(octx, host, federation.StreamOpen{Bulk: bulk})
 	if err != nil {
 		msg, code := federationErrorText(err)
-		if code == ErrVerbUnknownHost {
-			return nil, &VerbCallError{Code: code, Message: msg}
-		}
-		return nil, &VerbCallError{Code: ErrVerbHostUnreachable, Message: msg}
+		return nil, &VerbCallError{Code: code, Message: msg}
 	}
 	return &hostFiles{rw: rw, br: bufio.NewReaderSize(rw, 256<<10)}, nil
 }
@@ -804,10 +801,7 @@ func (d *Daemon) dialHostLane(ctx context.Context, host string, lane int) (*host
 	rw, err := d.federation.OpenBulk(octx, host, lane)
 	if err != nil {
 		msg, code := federationErrorText(err)
-		if code == ErrVerbUnknownHost {
-			return nil, &VerbCallError{Code: code, Message: msg}
-		}
-		return nil, &VerbCallError{Code: ErrVerbHostUnreachable, Message: msg}
+		return nil, &VerbCallError{Code: code, Message: msg}
 	}
 	return &hostFiles{rw: rw, br: bufio.NewReaderSize(rw, 256<<10)}, nil
 }

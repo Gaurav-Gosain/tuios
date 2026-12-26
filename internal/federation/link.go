@@ -140,6 +140,7 @@ type link struct {
 	reason          string
 	detail          string
 	failure         SSHFailure
+	refusal         *LinkRefusal
 	approvalURL     string
 	approvalRefused bool
 	shake           Handshake
@@ -200,7 +201,7 @@ func newLink(h Host, opts Options) *link {
 func (l *link) markSettled() { l.settledOnce.Do(func() { close(l.settled) }) }
 
 func (l *link) set(status Status, reason, detail string) {
-	l.setFailure(status, reason, detail, "")
+	l.setFailure(status, reason, detail, "", nil)
 }
 
 func (l *link) setUnreachable(reason, detail string) {
@@ -208,16 +209,17 @@ func (l *link) setUnreachable(reason, detail string) {
 	if f != "" {
 		reason = f.Reason()
 	}
-	l.setFailure(StatusUnreachable, reason, detail, f)
+	l.setFailure(StatusUnreachable, reason, detail, f, nil)
 }
 
-func (l *link) setFailure(status Status, reason, detail string, failure SSHFailure) {
+func (l *link) setFailure(status Status, reason, detail string, failure SSHFailure, refusal *LinkRefusal) {
 	l.mu.Lock()
 	changed := l.status != status
 	l.status = status
 	l.reason = reason
 	l.detail = detail
 	l.failure = failure
+	l.refusal = refusal
 	if status != StatusApproval {
 		l.approvalURL = ""
 		l.approvalRefused = false
@@ -606,7 +608,7 @@ func (l *link) serve(ctx context.Context, m linkStreams, x11Off string, closed <
 		l.mu.Lock()
 		l.shake = shake
 		l.mu.Unlock()
-		l.set(verr.status, verr.reason, trimDetail(joinDetail(verr.detail, diag())))
+		l.setFailure(verr.status, verr.reason, trimDetail(joinDetail(verr.detail, diag())), "", verr.refusal)
 		closeAll()
 		<-muxDone
 		return false
@@ -832,9 +834,10 @@ func (l *link) askWaiting(ctx context.Context) {
 }
 
 type handshakeError struct {
-	status Status
-	reason string
-	detail string
+	refusal *LinkRefusal
+	status  Status
+	reason  string
+	detail  string
 }
 
 func handshake(ctx context.Context, c *caller, opts Options) (Handshake, *handshakeError) {
@@ -845,7 +848,10 @@ func handshake(ctx context.Context, c *caller, opts Options) (Handshake, *handsh
 	}, nil)
 	if err != nil {
 		var rerr *RemoteError
+		var refusal *LinkRefusal
 		switch {
+		case errors.As(err, &refusal):
+			return Handshake{}, &handshakeError{status: StatusUnreachable, reason: refusal.Error(), refusal: refusal}
 		case errors.As(err, &rerr) && rerr.Code == "unknown_verb":
 			return Handshake{}, nil
 		case errors.As(err, &rerr) && rerr.Code == "protocol_mismatch":
@@ -901,10 +907,10 @@ func (l *link) call(ctx context.Context, verb string, params any) (json.RawMessa
 	var last *caller
 	for {
 		l.mu.Lock()
-		c, status, reason := l.ctrl, l.status, l.reason
+		c, status, reason, refusal := l.ctrl, l.status, l.reason, l.refusal
 		l.mu.Unlock()
 		if c == nil {
-			return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason}
+			return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason, Refusal: refusal}
 		}
 		if c == last {
 			if !l.replaceControlStream(c) {
@@ -997,10 +1003,10 @@ func (l *link) controlStreamFailed(failed *caller) {
 
 func (l *link) openConnection(info StreamOpen) (io.ReadWriteCloser, error) {
 	l.mu.Lock()
-	m, status, reason := l.mux, l.status, l.reason
+	m, status, reason, refusal := l.mux, l.status, l.reason, l.refusal
 	l.mu.Unlock()
 	if m == nil {
-		return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason}
+		return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason, Refusal: refusal}
 	}
 	if !info.Bulk {
 		info.Window = true
@@ -1017,6 +1023,21 @@ func (l *link) openConnection(info StreamOpen) (io.ReadWriteCloser, error) {
 		return nil, &UnreachableError{Host: l.host.Name, Status: StatusUnreachable, Reason: "The link to the host closed."}
 	}
 }
+
+// LinkRefusal carries an explicit refusal from the host, including its reason.
+type LinkRefusal struct {
+	Reason string
+	Err    error
+}
+
+func (e *LinkRefusal) Error() string {
+	if e.Reason == "" {
+		return "The host refused this link."
+	}
+	return "The host refused this link. " + e.Reason
+}
+
+func (e *LinkRefusal) Unwrap() error { return e.Err }
 
 // RefusedError is what an open against a host that is up returns when the link
 // itself cannot carry another connection. Like UnreachableError it is final.
@@ -1035,12 +1056,23 @@ func (e *RefusedError) Unwrap() error { return e.Err }
 // UnreachableError is what a call against a host that is not up returns. It is
 // final: the caller reports it, it does not retry a different name.
 type UnreachableError struct {
-	Host   string
-	Status Status
-	Reason string
+	Refusal *LinkRefusal
+	Host    string
+	Status  Status
+	Reason  string
+}
+
+func (e *UnreachableError) Unwrap() error {
+	if e.Refusal != nil {
+		return e.Refusal
+	}
+	return nil
 }
 
 func (e *UnreachableError) Error() string {
+	if e.Refusal != nil {
+		return fmt.Sprintf("host %s: %s", e.Host, e.Refusal)
+	}
 	if e.Reason != "" {
 		return fmt.Sprintf("host %s is %s. %s", e.Host, e.Status, e.Reason)
 	}

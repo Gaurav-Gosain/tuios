@@ -570,6 +570,9 @@ func classify(err error) error {
 		}
 		return &transferError{code: ve.Code, msg: ve.Message}
 	}
+	if _, ok := errors.AsType[*federation.LinkRefusal](err); ok {
+		return permanent(ErrVerbForbidden, err.Error())
+	}
 	if pe, ok := errors.AsType[*fs.PathError](err); ok {
 		v := fileError("copy", pe.Path, err)
 		return &transferError{code: v.Code, msg: v.Message}

@@ -19,7 +19,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
-	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
 	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
@@ -114,6 +113,9 @@ func DialLink(ctx context.Context, h federation.Host) (federation.StreamLink, er
 		tuiosession.LogBasic("host "+h.Name+": "+format, args...)
 	}
 	c, err := Dial(ctx, Options{Addr: addr, Pin: pin, Build: "tuios-daemon", LinkResume: true, PreferQUIC: true, HostAttach: true, StateSync: true, Predict: PredictOn, Logf: logf})
+	if errors.Is(err, session.ErrRefused) {
+		return nil, &federation.LinkRefusal{Reason: "The host accepted none of your SSH keys. Check authorized_keys on the host.", Err: err}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -330,10 +332,18 @@ func readLinkAnswer(r io.Reader) error {
 	if err := e.Decode(body); err != nil {
 		return err
 	}
-	if e.Code != session.CodeOK {
-		return errfmt.Errorf("%w: %s", ErrLinkRefused, invisible.OneLine(e.Message))
+	if e.Code == session.CodeOK {
+		return nil
 	}
-	return nil
+	reason := trplink.CleanReason(e.Message)
+	if e.Code == session.CodeNotAllowed && strings.HasPrefix(reason, trplink.ReasonConns) {
+		return &federation.LinkRefusal{Reason: "This key has too many connections to the daemon. Close a connection and try again.", Err: ErrLinkRefused}
+	}
+	denied := strings.HasPrefix(reason, trplink.ReasonFamily) || strings.HasPrefix(reason, "link-peer refused:")
+	if e.Code == session.CodeNotAuthorized || e.Code == session.CodeNotAllowed && denied {
+		return &federation.LinkRefusal{Reason: reason, Err: ErrLinkRefused}
+	}
+	return errfmt.Errorf("%w: %s", ErrLinkRefused, reason)
 }
 
 type byteReader struct{ r io.Reader }
