@@ -41,6 +41,7 @@ type keyboardReplyTimeout struct{}
 
 func (m *OS) pauseBeforeQuit() tea.Cmd {
 	m.hostInput.PauseForQuit()
+	//tuios:allow-quit QuitCmd set quitting before this, so the flags stay still
 	return tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg { return tea.Quit() })
 }
 

@@ -259,6 +259,7 @@ func (m *OS) noteInputDrained(mode int) tea.Cmd {
 	}
 	m.inputDrained = true
 	if m.quitting {
+		//tuios:allow-quit QuitCmd set quitting before this, so the flags stay still
 		return tea.Quit
 	}
 	if f := m.follow; f != nil && f.paused && m.swap == nil {
