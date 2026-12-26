@@ -1087,7 +1087,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 
 	switch {
 	case settledBy == askSettledStalled:
-		proof.rememberDraft(promptBody(p.Text))
+		proof.rememberDraft(promptBody(p.Text), nil)
 		d.queue.sent.stalled(id)
 	case gate.taken != "" && gate.proves():
 		d.queue.sent.took(id)

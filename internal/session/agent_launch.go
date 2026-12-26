@@ -495,7 +495,7 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 		return PromptNotSent, "The agent's window closed as the prompt was typed.", at.UnixNano(), nil
 	case !taken:
 		if use == inputLaunch && len(pastes) == 1 {
-			proof.rememberDraft(promptBody(pastes[0]))
+			proof.rememberDraft(promptBody(pastes[0]), x)
 		}
 		return PromptStalled, "The prompt was typed and Enter was sent, and the agent showed no sign of taking it within " + stall.String() + ". Look at the pane before sending it again: it may be in the input box, waiting for Enter.", at.UnixNano(), gate
 	}

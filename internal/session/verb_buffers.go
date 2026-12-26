@@ -394,7 +394,7 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 	if _, err := d.writeExpecting(sess, pty, p.Expect, []byte(text)); err != nil {
 		return nil, ptyWriteError(err)
 	}
-	proof.rememberDraft(body)
+	proof.rememberDraft(body, p.Expect)
 	deleted := false
 	if p.Delete {
 		_, derr := store.Delete(b.Name, b.Version, f)

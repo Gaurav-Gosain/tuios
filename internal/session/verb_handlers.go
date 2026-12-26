@@ -941,7 +941,7 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 		return nil, mapResolveErr(err, sess)
 	}
 	if proof.pty != nil && win.PTYID == proof.pty.ID {
-		proof.rememberDraft(keys)
+		proof.rememberDraft(keys, p.Expect)
 	}
 	count := len(parsed)
 	if parsed == nil {
@@ -1043,9 +1043,6 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 	if verr != nil {
 		return nil, verr
 	}
-	if p.Expect != nil && proof.conv == "" {
-		proof.conv = p.Expect.AgentSessionID
-	}
 	if p.Submit {
 		if p.Wait {
 			proof.prompt = promptBody(p.Text)
@@ -1108,7 +1105,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 				}
 				out["taken"] = true
 			} else {
-				proof.rememberDraft(promptBody(p.Text))
+				proof.rememberDraft(promptBody(p.Text), p.Expect)
 				d.watchNotedPrompt(sess, pty, gate, id)
 			}
 		}
@@ -1125,7 +1122,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 		return nil, ptyWriteError(err)
 	}
 	if proof.pty == pty {
-		proof.rememberDraft(p.Text)
+		proof.rememberDraft(p.Text, p.Expect)
 	}
 	return map[string]any{"type": "ok", "window": window}, nil
 }

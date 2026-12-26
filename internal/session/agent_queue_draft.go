@@ -87,12 +87,15 @@ func (p *PTY) noteOwnText(keyAt int64) int64 {
 	return stamp
 }
 
-func (p mailProof) rememberDraft(text string) {
+func (p mailProof) rememberDraft(text string, x *paneExpect) {
 	if p.stamp == 0 || p.harness == "" || p.protocol != "" || !p.pty.ownsText() || p.pty.ownTextAt.Load() != p.stamp {
 		return
 	}
 	if text == "" || len(text) > queuePaneMaxBytes || strings.TrimSpace(text) != text || strings.ContainsAny(text, "\r\n\t\x1b") {
 		return
+	}
+	if x != nil && p.conv == "" {
+		p.conv = x.AgentSessionID
 	}
 	p.prompt, p.guarded = text, true
 	p.pty.priorDraft.CompareAndSwap(nil, &p)

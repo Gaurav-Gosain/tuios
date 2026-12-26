@@ -184,12 +184,12 @@ func TestExpectRestOfAPaneWithoutAnAgent(t *testing.T) {
 		return running && !(info.atShell() && plainShell(info))
 	}
 	atRest := map[string]any{"session": "work", "window": b, "expect": map[string]any{"at_rest": true}}
-	eventually(t, "the shell prompt", 10*time.Second, func() bool { return !runs() })
+	inFront(t, d, sess, b, "")
 	result(t, callP(c, t, "send-text", map[string]any{"session": "work", "window": b, "text": "sleep 600\r"}))
 	eventually(t, "the program", 10*time.Second, runs)
 	refusedFor(t, callP(c, t, "close-window", atRest), "expect.at_rest", "close-window")
 	result(t, callP(c, t, "send-keys", map[string]any{"session": "work", "window": b, "keys": "ctrl+c"}))
-	eventually(t, "the shell prompt again", 10*time.Second, func() bool { return !runs() })
+	inFront(t, d, sess, b, "")
 	result(t, callP(c, t, "close-window", atRest))
 	if _, still := findWindowState(sess.GetState(), b); still {
 		t.Fatal("the pane is still there")
