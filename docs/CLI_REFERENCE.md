@@ -5814,18 +5814,32 @@ It stops at the reset time. JSON includes `lasts_until` when the times are known
 Each row shows the percentage used, the reset time and the age of the reading.
 A plan can omit a limit or a reset time.
 
-TUIOS checks `codex login status` and reads Codex session logs. It runs `claude -p /usage` for Claude Code and
-`agy usage` for Antigravity. It uses the daemon's account for each harness.
-The Agents view shows readings for active agents.
-TUIOS reads each limit again after 10 minutes at the earliest.
-A narrow terminal does not show the reset times.
+TUIOS asks `codex app-server` for the current limits without starting a turn.
+If Codex cannot report the limits, TUIOS reads the session logs.
+TUIOS runs `claude -p /usage` for Claude Code and `agy usage` for Antigravity.
+Each program uses the account of the daemon.
+
+TUIOS checks plans when you ask or when the Agents view is open.
+It keeps readings for one minute for Codex and Antigravity and ten minutes for Claude Code.
+The command waits up to three seconds for new readings.
+If a program takes longer, check again later.
+The first reading from Claude Code can take 15 seconds.
+
+The word `old` marks a reading that is at least one minute old.
 If a refresh fails, the previous reading keeps its original time.
-The first reading of Claude Code takes about 15 seconds.
+After a reset, TUIOS hides the previous percentage until it gets a new reading.
+If usage falls before the reset time, the Agents view shows the change.
+The Inbox gets one notice without a push notification.
 
 Use `tuios quota --json` to get the `quota` array.
 The `pane-usage` verb includes this array for all plans when you set `plans` to `true`.
 Each reading includes `harness` and, when available, `model`, `read_at`, `age_seconds`, `week` and `short`.
+For additional Codex limits, `model` gives the limit ID.
 Each window includes `used_percent`, `window_minutes` and the reset time in `resets_at` when available.
+The field `stale` is true for an old reading.
+The field `refreshing` is true when the first reading is still in progress.
+The array `reset_windows` lists the lengths in minutes of windows that ended without a new reading.
+The field `early_reset` gives the length in minutes of a window that reset early.
 
 ### `tuios list-agents`
 
