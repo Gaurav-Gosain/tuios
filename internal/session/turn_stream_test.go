@@ -3,6 +3,7 @@ package session
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +22,10 @@ func TestControlStreamingProtocolTurn(t *testing.T) {
 	defer d.unmarkProtocolPane(window)
 	runInPane(t, d, sess, window, "cd "+dir+" && exec /bin/bash agent-proto")
 	pty := sess.GetPTY(ptyIDOfWindow(t, sess, window))
-	eventually(t, "the agent starts writing", 3*time.Second, pty.BracketedPasteOn)
+	eventually(t, "the agent starts writing", 3*time.Second, func() bool {
+		info, ok := d.foregroundResolver(sess)(pty.ID)
+		return ok && len(info.argv) == 2 && info.argv[1] == "agent-proto" && strings.Contains(string(pty.CaptureContent(true, false)), "partial reply")
+	})
 	if _, _, err := sess.ApplyAgentReport(window, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "codex"}); err != nil {
 		t.Fatal(err)
 	}
