@@ -424,6 +424,12 @@ func (e *Emulator) CellAt(x, y int) *uv.Cell {
 	return e.scr.CellAt(x, y)
 }
 
+// CellInto writes the active screen cell at x, y into dst without allocating
+// a cell or a row mirror, and reports whether x, y is in bounds.
+func (e *Emulator) CellInto(x, y int, dst *uv.Cell) bool {
+	return e.scr.buf.cellInto(x, y, dst)
+}
+
 // SetCell sets the current focused screen cell at the given x, y position.
 func (e *Emulator) SetCell(x, y int, c *uv.Cell) {
 	e.scr.SetCell(x, y, c)

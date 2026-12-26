@@ -1223,6 +1223,10 @@ type PTY struct {
 	closeOnExit bool
 
 	vtWriteChan chan vtChunk
+	vtQueueMu   sync.Mutex
+	vtPending   []vtChunk
+	vtDraining  bool
+	vtCloseDone bool
 	vtSize      [2]int
 	vtFaults    []time.Time
 	vtFrozen    bool
@@ -4794,7 +4798,13 @@ func (p *PTY) readOutput() {
 		if p.vtWriteChan != nil {
 			close(p.vtWriteChan)
 		} else if p.vtDone != nil {
-			close(p.vtDone)
+			p.vtQueueMu.Lock()
+			if !p.vtDraining && len(p.vtPending) == 0 {
+				close(p.vtDone)
+			} else {
+				p.vtCloseDone = true
+			}
+			p.vtQueueMu.Unlock()
 		}
 		p.streamMu.Unlock()
 		p.rawLog.Close()
@@ -5066,7 +5076,18 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks
 
 func (p *PTY) sendVT(ctx context.Context, chunk vtChunk) bool {
 	if p.vtWriteChan == nil {
-		p.feedChunk(chunk)
+		p.vtQueueMu.Lock()
+		if !p.vtDraining && len(p.vtPending) == 0 && len(chunk.pics) == 0 && chunk.ack == nil && p.terminalMu.TryLock() {
+			p.vtQueueMu.Unlock()
+			p.feedChunkWithTerm(chunk, true)
+			return true
+		}
+		p.vtPending = append(p.vtPending, chunk)
+		if !p.vtDraining {
+			p.vtDraining = true
+			go p.drainVT()
+		}
+		p.vtQueueMu.Unlock()
 		return true
 	}
 	select {
@@ -5077,9 +5098,44 @@ func (p *PTY) sendVT(ctx context.Context, chunk vtChunk) bool {
 	}
 }
 
+func (p *PTY) drainVT() {
+	for {
+		p.vtQueueMu.Lock()
+		if len(p.vtPending) == 0 {
+			p.vtPending = nil
+			p.vtDraining = false
+			closeDone := p.vtCloseDone
+			p.vtCloseDone = false
+			p.vtQueueMu.Unlock()
+			if closeDone && p.vtDone != nil {
+				close(p.vtDone)
+			}
+			return
+		}
+		chunk := p.vtPending[0]
+		p.vtPending[0] = vtChunk{}
+		p.vtPending = p.vtPending[1:]
+		p.vtQueueMu.Unlock()
+		p.feedChunkWithTerm(chunk, false)
+	}
+}
+
 func (p *PTY) flushVT(ctx context.Context) error {
 	if p.vtWriteChan == nil {
-		return nil
+		p.vtQueueMu.Lock()
+		if !p.vtDraining && len(p.vtPending) == 0 {
+			p.vtQueueMu.Unlock()
+			return nil
+		}
+		ack := make(chan struct{})
+		p.vtPending = append(p.vtPending, vtChunk{ack: ack})
+		p.vtQueueMu.Unlock()
+		select {
+		case <-ack:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 	ack := make(chan struct{})
 	select {
@@ -5096,16 +5152,27 @@ func (p *PTY) flushVT(ctx context.Context) error {
 }
 
 func (p *PTY) feedChunk(chunk vtChunk) {
+	p.feedChunkWithTerm(chunk, false)
+}
+
+func (p *PTY) feedChunkWithTerm(chunk vtChunk, termLocked bool) {
 	if chunk.ack != nil {
+		if termLocked {
+			p.terminalMu.Unlock()
+		}
 		close(chunk.ack)
 		return
 	}
 	if p.vtSize[0] == 0 && p.vtSize[1] == 0 {
-		p.terminalMu.Lock()
+		if !termLocked {
+			p.terminalMu.Lock()
+		}
 		if p.terminal != nil {
 			p.vtSize = [2]int{p.terminal.Width(), p.terminal.Height()}
 		}
-		p.terminalMu.Unlock()
+		if !termLocked {
+			p.terminalMu.Unlock()
+		}
 	}
 	resize := chunk.width > 0 && chunk.height > 0
 	if resize {
@@ -5114,7 +5181,14 @@ func (p *PTY) feedChunk(chunk vtChunk) {
 	if len(chunk.pics) > 0 {
 		p.kittyReplay.handPictures(chunk.pics)
 	}
-	focusOn, fault, stack := p.feedVT(chunk, p.vtFrozen)
+	var focusOn bool
+	var fault any
+	var stack []byte
+	if termLocked {
+		focusOn, fault, stack = p.feedVTLocked(chunk, p.vtFrozen)
+	} else {
+		focusOn, fault, stack = p.feedVT(chunk, p.vtFrozen)
+	}
 	if len(chunk.pics) > 0 {
 		p.kittyReplay.leavePictures(chunk.pics)
 	}

@@ -300,6 +300,8 @@ func (p *PTY) tailShownAt(lines int, positions []int) (tail, shown []string, bel
 	var faintless []byte
 	plainLast, shownLast := w, w
 	hasFaint := false
+	ci, hasCellInto := t.(interface{ CellInto(int, int, *uv.Cell) bool })
+	var cellBuf uv.Cell
 	for y := h - 1; y >= 0 && len(plainEnds) < lines; y-- {
 		ps := len(plain)
 		fs := len(faintless)
@@ -311,9 +313,17 @@ func (p *PTY) tailShownAt(lines int, positions []int) (tail, shown []string, bel
 			faintless = regrowBytes(faintless, rows*shownLast)
 		}
 		for x := range w {
-			c := t.CellAt(x, y)
-			if c == nil {
-				continue
+			var c *uv.Cell
+			if hasCellInto {
+				if !ci.CellInto(x, y, &cellBuf) {
+					continue
+				}
+				c = &cellBuf
+			} else {
+				c = t.CellAt(x, y)
+				if c == nil {
+					continue
+				}
 			}
 			text := vt.CellText(c.Content)
 			plain = append(plain, text...)

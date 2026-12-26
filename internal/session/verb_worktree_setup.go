@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"os"
 	"runtime"
 	"slices"
@@ -490,21 +491,12 @@ func settleSetupOutput(sess *Session, window string) {
 	}
 	p.streamMu.Lock()
 	defer p.streamMu.Unlock()
-	if p.vtClosed || p.vtWriteChan == nil {
+	if p.vtClosed {
 		return
 	}
-	ack := make(chan struct{})
-	timeout := time.NewTimer(time.Second)
-	defer timeout.Stop()
-	select {
-	case p.vtWriteChan <- vtChunk{ack: ack}:
-	case <-timeout.C:
-		return
-	}
-	select {
-	case <-ack:
-	case <-timeout.C:
-	}
+	flushCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_ = p.flushVT(flushCtx)
 }
 
 func setupTail(sess *Session, window string, old []string) []string {

@@ -79,12 +79,14 @@ type nestSighting struct {
 	at        time.Time
 }
 
+var nestProbePrefixBytes = []byte(nestProbePrefix)
+
 func (p *PTY) scanNestProbes(data []byte) {
 	sessionID := p.ownerID()
-	if sessionID == "" || len(data) == 0 {
+	if sessionID == "" {
 		return
 	}
-	if len(p.probeTail) == 0 && bytes.IndexByte(data, ']') < 0 && data[len(data)-1] != 0x1b {
+	if len(p.probeTail) == 0 && bytes.IndexByte(data, 0x1b) < 0 {
 		return
 	}
 	p.scanNestProbesSlow(data, sessionID)
@@ -96,7 +98,9 @@ func (p *PTY) scanNestProbesSlow(data []byte, sessionID string) {
 		n += copy(p.probeJoin[n:], data[:min(len(data), nestProbeMax)])
 		recordNestProbes(p.probeJoin[:n], sessionID)
 	}
-	recordNestProbes(data, sessionID)
+	if bytes.IndexByte(data, ']') >= 0 {
+		recordNestProbes(data, sessionID)
+	}
 	keep := data[len(data)-min(len(data), nestProbeMax-1):]
 	if i := bytes.LastIndexByte(keep, 0x1b); i >= 0 {
 		p.probeTail = append(p.probeTail[:0], keep[i:]...)
@@ -106,13 +110,12 @@ func (p *PTY) scanNestProbesSlow(data []byte, sessionID string) {
 }
 
 func recordNestProbes(b []byte, sessionID string) {
-	prefix := []byte(nestProbePrefix)
 	for {
-		i := bytes.Index(b, prefix)
+		i := bytes.Index(b, nestProbePrefixBytes)
 		if i < 0 {
 			return
 		}
-		b = b[i+len(prefix):]
+		b = b[i+len(nestProbePrefixBytes):]
 		if len(b) < nestNonceLen {
 			return
 		}

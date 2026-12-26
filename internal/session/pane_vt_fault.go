@@ -25,6 +25,10 @@ const (
 
 func (p *PTY) feedVT(chunk vtChunk, frozen bool) (focusOn bool, fault any, stack []byte) {
 	p.terminalMu.Lock()
+	return p.feedVTLocked(chunk, frozen)
+}
+
+func (p *PTY) feedVTLocked(chunk vtChunk, frozen bool) (focusOn bool, fault any, stack []byte) {
 	defer func() {
 		if r := recover(); r != nil {
 			fault, stack = r, debug.Stack()
