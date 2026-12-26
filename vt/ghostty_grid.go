@@ -532,12 +532,16 @@ func (t *GhosttyTerminal) CellInto(x, y int, dst *uv.Cell) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.syncLocked()
-	c := t.bufs[t.active].CellAt(x, y)
-	if c == nil {
-		return false
-	}
-	*dst = *c
-	return true
+	return t.bufs[t.active].cellInto(x, y, dst)
+}
+
+// FillsEveryRow reports whether the first h rows of width w have cell widths
+// summing to w, without decoding cells or allocating.
+func (t *GhosttyTerminal) FillsEveryRow(w, h int) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.syncLocked()
+	return t.bufs[t.active].fillsEveryRow(w, h)
 }
 
 // MainCellAt implements [Terminal.MainCellAt].
@@ -553,12 +557,7 @@ func (t *GhosttyTerminal) MainCellInto(x, y int, dst *uv.Cell) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.syncLocked()
-	c := t.bufs[0].CellAt(x, y)
-	if c == nil {
-		return false
-	}
-	*dst = *c
-	return true
+	return t.bufs[0].cellInto(x, y, dst)
 }
 
 // SetCell implements [Terminal.SetCell].
@@ -614,6 +613,7 @@ func (t *GhosttyTerminal) TailText(n int) []string {
 	}
 	buf := make([]byte, 0, m*w)
 	last := w
+	var c uv.Cell
 	for y := h - 1; y >= 0 && len(ends) < n; y-- {
 		start := len(buf)
 		if cap(buf)-start < last {
@@ -622,7 +622,7 @@ func (t *GhosttyTerminal) TailText(n int) []string {
 			buf = nb
 		}
 		for x := range w {
-			if c := grid.CellAt(x, y); c != nil {
+			if grid.cellInto(x, y, &c) {
 				buf = append(buf, CellText(c.Content)...)
 			}
 		}
