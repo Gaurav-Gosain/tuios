@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+// TestSendTextSubmit: a prompt arrives whole and once, also when it pushes the
+// prompt box out of sight. A question that opens under it gets no Enter.
 func TestSendTextSubmit(t *testing.T) {
 	base := t.TempDir()
 	killDaemon(t, base)
@@ -35,11 +37,19 @@ func TestSendTextSubmit(t *testing.T) {
 		t.Fatalf("the second prompt changed: %q", got)
 	}
 	waitAgentState(t, base, session, id, "idle", "", &stateLog{name: "submit"}, "ready for a long prompt")
-	out, err := tuiosCLI(t, base, "send-text", "-s", session, "-w", id, "--submit", strings.Repeat("long line\n", 120))
-	if err == nil || !strings.Contains(out, "held Enter") || !strings.Contains(out, "cannot see the full input box") {
-		t.Fatalf("missing box after paste: %s, %v", out, err)
+	long := strings.TrimSpace(strings.Repeat("long line\n", 120))
+	mustCLI(t, base, "send-text", "-s", session, "-w", id, "--submit", long)
+	if got := waitAgyGot(t, base, id, 3, 5*time.Second); len(got) != 3 || got[2] != long {
+		t.Fatalf("the long prompt changed: %q", got[2:])
 	}
-	if got := agyNotes(base, "got", id); len(got) != 2 {
-		t.Fatalf("Enter went to a pane without a visible box: %q", got)
+	waitAgentState(t, base, session, id, "idle", "", &stateLog{name: "submit"}, "ready for a prompt under a question")
+	mustCLI(t, base, "send-text", "-s", session, "-w", id, "/trap\n")
+	out, err := tuiosCLI(t, base, "send-text", "-s", session, "-w", id, "--submit", long)
+	if err == nil || !strings.Contains(out, "held Enter") {
+		t.Fatalf("a question opened under the prompt: %s, %v", out, err)
+	}
+	waitCapture(t, base, session, id, "Remove the work folder?")
+	if got := agyNotes(base, "got", id); len(got) != 3 {
+		t.Fatalf("Enter answered the question: %q", got[3:])
 	}
 }

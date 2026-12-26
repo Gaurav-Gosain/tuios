@@ -493,19 +493,43 @@ func (p mailProof) shownIn() bool {
 	}
 	_, rows := p.pty.Size()
 	tail, _, _ := p.pty.tailShownBelow(rows)
-	screen := strings.Join(tail, "\n")
-	if foldedPaste().MatchString(screen) || (len(want) > 200 || strings.Contains(typed, "\n")) && foldedRows().MatchString(screen) {
-		return true
-	}
-	if len(want) < 6 {
-		return slices.ContainsFunc(tail, func(row string) bool { return boxText(row) == string(want) })
-	}
 	n := min(len(want), 24)
-	screen = boxText(screen)
-	return strings.Contains(screen, string(want[:n])) || strings.Contains(screen, string(want[len(want)-n:]))
+	last, whole := lastRowOf(tail, string(want[len(want)-n:])), true
+	if last < 0 {
+		last, whole = lastRowOf(tail, string(want[:n])), false
+	}
+	folded := len(want) > 200 || strings.Contains(typed, "\n")
+	for i, row := range tail {
+		if i > last && (foldedPaste().MatchString(row) || folded && foldedRows().MatchString(row)) {
+			last, whole = i, true
+		}
+	}
+	return last >= 0 && !slices.ContainsFunc(tail[last+1:], func(row string) bool {
+		return questionRow().MatchString(row) && (whole || !strings.Contains(string(want), boxText(row)))
+	})
+}
+
+func lastRowOf(rows []string, want string) int {
+	short := utf8.RuneCountInString(want) < 6
+	var text strings.Builder
+	ends := make([]int, len(rows))
+	for i, row := range rows {
+		letters := boxText(row)
+		if short && letters != want {
+			letters = " "
+		}
+		text.WriteString(letters)
+		ends[i] = text.Len()
+	}
+	at := strings.LastIndex(text.String(), want)
+	if at < 0 {
+		return -1
+	}
+	return slices.IndexFunc(ends, func(end int) bool { return end >= at+len(want) })
 }
 
 var (
+	questionRow = lazyre.New(`(?i)[\[(]y(?:es)?\s*/\s*no?[\])]|(?:^|[^-\pL])(?:allow|approve|deny|reject|proceed|confirm)\b|[\pL\pN]\?\s*$`)
 	foldedPaste = lazyre.New(`(?i)\[(?:pasted|image)\b[^\]\n]*\]`)
 	foldedRows  = lazyre.New(`(?i)\b[0-9]+\s+(?:more\s+)?(?:lines?|chars|characters)\b`)
 	bracketMark = lazyre.New(`(?i)\[[^\]\n]*\]|\b[0-9]+\s+(?:more\s+)?(?:lines?|chars|characters)\b`)

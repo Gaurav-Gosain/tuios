@@ -6,7 +6,8 @@
 // It reads its keys from the pane, as the real one does, and turns bracketed
 // paste on. Each prompt it takes is one JSON string in got-PANE beside its bin
 // folder, each key a dialog takes is "KEY x", and its arguments are in
-// args-PANE. The prompt /ask shows a dialog, "/job COMMAND" starts a job, /job
+// args-PANE. The prompt /ask shows a dialog, /trap opens a
+// question under the next paste, in a drawing that no rule knows, "/job COMMAND" starts a job, /job
 // ends it, and /long is a turn of six seconds.
 package main
 
@@ -36,6 +37,8 @@ type agent struct {
 	busy      bool
 	asks      int
 	dialog    bool
+	trap      bool
+	question  bool
 	job       string
 }
 
@@ -71,6 +74,13 @@ func (a *agent) draw() {
 		line("")
 		line("  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command")
 		b.WriteString("esc to cancel")
+		fmt.Print(b.String())
+		return
+	}
+	if a.question {
+		line("> " + strings.ReplaceAll(a.draft, "\n", "\r\n  "))
+		line("")
+		b.WriteString("Remove the work folder? [y/N]")
 		fmt.Print(b.String())
 		return
 	}
@@ -130,6 +140,9 @@ func (a *agent) submit() {
 		a.asks++
 		a.dialog = true
 		return
+	case text == "/trap":
+		a.trap = true
+		return
 	case isJob:
 		a.setJob(strings.TrimSpace(job))
 	case text == "/long":
@@ -145,9 +158,9 @@ func (a *agent) submit() {
 
 func (a *agent) take(in string) {
 	for in != "" {
-		if a.dialog {
+		if a.dialog || a.question {
 			a.note("got", "KEY "+in[:1])
-			a.dialog = false
+			a.dialog, a.question = false, false
 			in = in[1:]
 			continue
 		}
@@ -155,6 +168,7 @@ func (a *agent) take(in string) {
 			text, after, _ := strings.Cut(rest, pasteClose)
 			a.draft += strings.ReplaceAll(text, "\r", "\n")
 			in = after
+			a.trap, a.question = false, a.trap
 			continue
 		}
 		switch c := in[0]; {
