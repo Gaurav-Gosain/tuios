@@ -6218,7 +6218,8 @@ tuios agent-hook <harness> [event] [flags]
   the controlling terminal, then the parent processes.
 
 You do not run it by hand: `tuios integration install` writes the hooks that
-run it.
+run it. Rovo CLI's hooks you add yourself, as `tuios agent-hook rovo`: see
+[Rovo CLI](AGENT_STATE.md#rovo-cli).
 
 ### `tuios tmux-shim` and `tuios tmux`
 

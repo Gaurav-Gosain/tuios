@@ -50,6 +50,8 @@ var bundledNameTable = [...]struct{ name, id string }{
 	{"qodercli", "qoder"},
 	{"qwen", "qwen"},
 	{"qwen-code", "qwen"},
+	{"rovo", "rovo"},
+	{"rovo-cli", "rovo"},
 	{"vibe", "vibe"},
 	{"vibe-cli", "vibe"},
 	{"vibe-rs", "vibe"},
@@ -84,5 +86,6 @@ var bundledCommandTable = [...]struct{ id, command string }{
 	{"pi", "pi"},
 	{"qoder", "qoder"},
 	{"qwen", "qwen"},
+	{"rovo", "rovo"},
 	{"vibe", "vibe"},
 }

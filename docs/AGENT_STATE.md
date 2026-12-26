@@ -136,6 +136,7 @@ tuios gets an agent's state in one of these ways, best first:
 | Qwen Code | hook, screen, title | working, needs_input, idle, done | hook E2E, screen fixtures |
 | GitHub Copilot CLI | hook, screen | working, needs_input, idle, done | hook E2E |
 | Cursor Agent | hook, screen | working, needs_input, idle, done | hook E2E |
+| Rovo CLI | hook (added by hand, see [Rovo CLI](#rovo-cli)), process | working, needs_input, idle, done, errored | unit, a live run in a tuios pane |
 | Crush | herdr, a screen rule that reads and answers the permission dialog, session hook | working, needs_input (approval or question), idle, done | E2E with a real Crush, E2E with a stand-in |
 | Kiro CLI | herdr (herdr lists it as reporting by itself), screen, title | working, needs_input, idle | screen fixtures |
 | Command Code, Muse Code, Prime Agent | herdr (herdr lists them as reporting by themselves) | working, needs_input, idle | unit and E2E with a stand-in, not with the real agent |
@@ -4362,6 +4363,75 @@ rule, since its idle prompt has not been measured. Only a `goose` installed
 where goose's own installers put it (`~/.local/bin`, or Homebrew's
 `block-goose-cli`) is recognised, because Homebrew's `goose` is a database
 migration tool.
+
+### Rovo CLI
+
+Rovo CLI (Atlassian's `rovo`) reports the pane's state through its event hooks,
+but `tuios integration install` does not write them. Rovo keeps its hooks in
+`~/.rovo/config.yml` and rewrites that file when a session starts: it drops
+comments, folds a long command onto more lines and adds keys of its own. It
+runs only the first entry of each event name, and it resets a file it cannot
+load to its defaults. So add the hooks yourself, with Rovo's `/hooks` command
+or in the file:
+
+```yaml
+eventHooks:
+  events:
+  - name: on_session_start
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_interactive_ready
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_user_prompt
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_tool_start
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_tool_permission
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_tool_end
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_complete
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_error
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_session_end
+    commands:
+    - command: tuios agent-hook rovo
+```
+
+When an event already has an entry, add `- command: tuios agent-hook rovo` to
+its `commands` list instead of a second entry, which Rovo would not run. Start
+Rovo again to load them. `tuios integration install rovo` says the same and
+writes nothing.
+
+| Rovo event | State |
+| ---------- | ----- |
+| `on_interactive_ready`, `on_session_start` | idle. The first fires when the TUI takes input, also after `--restore`; the second before the first prompt and in a headless run |
+| `on_user_prompt` | working, with the prompt as activity |
+| `on_tool_start` | working, with the tool as activity. `ask_user_questions` is needs_input (question) and `exit_plan_mode` needs_input (approval of the plan) |
+| `on_tool_permission` | needs_input (approval), naming the tool and what it acts on |
+| `on_tool_end` | working, when the pane waits on a prompt |
+| `on_complete` | done on `completed`, idle on `cancelled`, errored on `interrupted` |
+| `on_error` | errored |
+| `on_session_end` | none |
+
+The hook prints nothing. An `on_tool_permission` hook may allow or deny the
+tool call on its stdout, so Rovo asks in its pane as before, and the Inbox does
+not answer Rovo's prompts. The payload's `transcript_path` is not kept: for most
+events it names a temporary copy that Rovo deletes when the hook returns. tuios
+knows the pane by the binary Rovo's installer
+puts under `~/.local/share/rovo/generations/` (or `current/` in an older
+install), and resumes a conversation with `rovo run --restore <id>`. It has no
+screen rules for Rovo, so without the hooks a Rovo pane shows only that the
+agent runs. Measured on Rovo CLI 202612.18.1. The older Rovo Dev CLI (`acli
+rovodev`) is not recognised.
 
 Qwen Code reads a command hook's `timeout` of 1000 or more as milliseconds and
 a smaller one as seconds, where older releases read every value as

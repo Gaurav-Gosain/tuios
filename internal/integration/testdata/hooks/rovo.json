@@ -1,0 +1,238 @@
+[
+  {
+    "name": "on_interactive_ready, the TUI taking input, is idle and starts the session",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_interactive_ready\",\n  \"attributes\": {\n    \"pid\": 58140,\n    \"state\": \"input_ready\"\n  }\n}",
+    "want": {
+      "state": "idle",
+      "session_start": true,
+      "activity": {
+        "event": "session_start"
+      },
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_session_start is idle and leaves out the temporary transcript",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": \"/var/folders/x/T/rovodev_hook_transcript_ut8wm66u/message_history.json\",\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_session_start\",\n  \"attributes\": {}\n}",
+    "want": {
+      "state": "idle",
+      "session_start": true,
+      "activity": {
+        "event": "session_start"
+      },
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_user_prompt starts working with the prompt",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": \"/var/folders/x/T/rovodev_hook_transcript_ut8wm66u/message_history.json\",\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_user_prompt\",\n  \"attributes\": {\n    \"user_prompt\": \"fix the parser\\nand run the tests\"\n  }\n}",
+    "want": {
+      "state": "working",
+      "activity": {
+        "event": "prompt",
+        "text": "fix the parser"
+      },
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_tool_start bash is working on the command",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_tool_start\",\n  \"attributes\": {\n    \"tool_calls\": [\n      {\n        \"tool_name\": \"bash\",\n        \"tool_args\": {\n          \"command\": \"go test ./...\",\n          \"timeout\": 120\n        },\n        \"tool_call_id\": \"toolu_01\"\n      }\n    ]\n  }\n}",
+    "want": {
+      "state": "working",
+      "activity": {
+        "event": "tool",
+        "tool": "bash",
+        "target": "go test ./..."
+      },
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_tool_start reads tool_args given as JSON text",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_tool_start\",\n  \"attributes\": {\n    \"tool_calls\": [\n      {\n        \"tool_name\": \"create_file\",\n        \"tool_args\": \"{\\\"file_path\\\": \\\"notes.md\\\", \\\"initial_content\\\": \\\"x\\\"}\",\n        \"tool_call_id\": \"toolu_02\"\n      }\n    ]\n  }\n}",
+    "want": {
+      "state": "working",
+      "activity": {
+        "event": "tool",
+        "tool": "create_file",
+        "target": "notes.md"
+      },
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_tool_start grep names its content_pattern",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_tool_start\",\n  \"attributes\": {\n    \"tool_calls\": [\n      {\n        \"tool_name\": \"grep\",\n        \"tool_args\": {\n          \"content_pattern\": \"func Translate\",\n          \"path_glob\": \"**/*.go\"\n        },\n        \"tool_call_id\": \"toolu_03\"\n      }\n    ]\n  }\n}",
+    "want": {
+      "state": "working",
+      "activity": {
+        "event": "tool",
+        "tool": "grep",
+        "target": "func Translate"
+      },
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_tool_start open_files names its first file",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_tool_start\",\n  \"attributes\": {\n    \"tool_calls\": [\n      {\n        \"tool_name\": \"open_files\",\n        \"tool_args\": {\n          \"file_paths\": [\n            \"internal/a.go\",\n            \"internal/b.go\"\n          ]\n        },\n        \"tool_call_id\": \"toolu_04\"\n      }\n    ]\n  }\n}",
+    "want": {
+      "state": "working",
+      "activity": {
+        "event": "tool",
+        "tool": "open_files",
+        "target": "internal/a.go"
+      },
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_tool_start ask_user_questions waits on a question",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_tool_start\",\n  \"attributes\": {\n    \"tool_calls\": [\n      {\n        \"tool_name\": \"ask_user_questions\",\n        \"tool_args\": {\n          \"questions\": [\n            {\n              \"header\": \"Branch\",\n              \"question\": \"Which branch should I use?\",\n              \"options\": [\n                {\n                  \"label\": \"main\",\n                  \"description\": \"the default\"\n                }\n              ]\n            }\n          ]\n        },\n        \"tool_call_id\": \"toolu_05\"\n      }\n    ]\n  }\n}",
+    "want": {
+      "state": "needs_input",
+      "kind": "question",
+      "message": "Which branch should I use?",
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_tool_start exit_plan_mode waits on the plan",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_tool_start\",\n  \"attributes\": {\n    \"tool_calls\": [\n      {\n        \"tool_name\": \"exit_plan_mode\",\n        \"tool_args\": {\n          \"plan\": \"# Split the parser\\n\\n1. Move the lexer\"\n        },\n        \"tool_call_id\": \"toolu_06\"\n      }\n    ]\n  }\n}",
+    "want": {
+      "state": "needs_input",
+      "kind": "approval",
+      "message": "plan: Split the parser",
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_tool_permission asks to approve the call it names",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": \"/tmp/rovodev_hook_transcript_1bu6sqtd/message_history.json\",\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-26T12:31:03.055298+00:00\",\n  \"hook_event_name\": \"on_tool_permission\",\n  \"attributes\": {\n    \"tool_input\": {\n      \"tool_name\": \"create_file\",\n      \"tool_call_id\": \"call_e48871642a0049b989553b5860d876f3\",\n      \"args\": {\n        \"file_path\": \"notes/todo.txt\",\n        \"initial_content\": \"ok\",\n        \"_intent\": \"Create the todo file\"\n      }\n    }\n  }\n}",
+    "want": {
+      "state": "needs_input",
+      "kind": "approval",
+      "message": "approve create_file: notes/todo.txt",
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_tool_permission without a call still waits on an approval",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": \"/tmp/rovodev_hook_transcript_1bu6sqtd/message_history.json\",\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-26T12:31:03.055298+00:00\",\n  \"hook_event_name\": \"on_tool_permission\",\n  \"attributes\": {}\n}",
+    "want": {
+      "state": "needs_input",
+      "kind": "approval",
+      "message": "approve a tool call",
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_tool_end clears a prompt and reports the tool done",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_tool_end\",\n  \"attributes\": {\n    \"tool_results\": [\n      {\n        \"tool_name\": \"bash\",\n        \"tool_call_id\": \"toolu_01\"\n      }\n    ]\n  }\n}",
+    "want": {
+      "state": "working",
+      "if_state": "needs_input",
+      "activity": {
+        "event": "tool_done",
+        "tool": "bash"
+      },
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_complete completed is done",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": \"/var/folders/x/T/rovodev_hook_transcript_ut8wm66u/message_history.json\",\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_complete\",\n  \"attributes\": {\n    \"status\": \"completed\"\n  }\n}",
+    "want": {
+      "state": "done",
+      "activity": {
+        "event": "turn_end"
+      },
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_complete cancelled, the person stopping the turn, is idle",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": \"/var/folders/x/T/rovodev_hook_transcript_ut8wm66u/message_history.json\",\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_complete\",\n  \"attributes\": {\n    \"status\": \"cancelled\"\n  }\n}",
+    "want": {
+      "state": "idle",
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_complete interrupted is errored",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": \"/var/folders/x/T/rovodev_hook_transcript_ut8wm66u/message_history.json\",\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_complete\",\n  \"attributes\": {\n    \"status\": \"interrupted\"\n  }\n}",
+    "want": {
+      "state": "errored",
+      "message": "the reply was interrupted",
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_complete with a status tuios does not know reports nothing",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": \"/var/folders/x/T/rovodev_hook_transcript_ut8wm66u/message_history.json\",\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_complete\",\n  \"attributes\": {\n    \"status\": \"paused\"\n  }\n}",
+    "skip": "not mapped"
+  },
+  {
+    "name": "on_error is errored with its message",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_error\",\n  \"attributes\": {\n    \"error\": \"model call failed: 529 overloaded\"\n  }\n}",
+    "want": {
+      "state": "errored",
+      "message": "model call failed: 529 overloaded",
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_error without a message is errored",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_error\",\n  \"attributes\": {}\n}",
+    "want": {
+      "state": "errored",
+      "message": "stopped on an error",
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "on_session_end clears the state",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": \"/home/u/.rovo/sessions/6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34/session_end_transcripts/1f0e/session_end_transcript.json\",\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_session_end\",\n  \"attributes\": {}\n}",
+    "want": {
+      "state": "none",
+      "agent_session_id": "6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34",
+      "agent_cwd": "/home/u/src/app"
+    }
+  },
+  {
+    "name": "an event tuios does not know reports nothing",
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_context_pressure\",\n  \"attributes\": {\n    \"level\": \"high\"\n  }\n}",
+    "skip": "event not mapped"
+  },
+  {
+    "name": "the first line alone is not a payload",
+    "raw": "{",
+    "skip": "not a JSON object"
+  },
+  {
+    "name": "an event from a nested agent of another harness is dropped",
+    "env": {
+      "TUIOS_AGENT": "claude-code"
+    },
+    "raw": "{\n  \"session_id\": \"6f1c2b9e-3d4a-4e8b-9f10-2a7c5d8e1b34\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_complete\",\n  \"attributes\": {\n    \"status\": \"completed\"\n  }\n}",
+    "skip": "foreign harness"
+  }
+]
