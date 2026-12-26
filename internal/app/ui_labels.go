@@ -79,6 +79,13 @@ func loadUILabels() *uiLabelsStore {
 			settingsUIExcluded:  readMap(),
 			learnUnavailable:    readMap(),
 		}
+		for _, rows := range settingsByGroup {
+			for _, row := range rows {
+				if row.label != "" {
+					uiLabelsVal.settingLabels[row.path] = row.label
+				}
+			}
+		}
 		uiLabelsVal.settingUnset["appearance.clock_format"] = config.DefaultClockFormat
 	})
 	return &uiLabelsVal

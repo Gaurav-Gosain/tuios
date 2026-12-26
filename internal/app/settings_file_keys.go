@@ -107,11 +107,7 @@ func fileKeyScalar(k config.FileKey) bool {
 func (m *OS) placeGeneratedRows(cats []settingsCategory, folded []settingsRow) []settingsCategory {
 	reached := map[string]bool{}
 	for _, row := range folded {
-		if row.item != nil {
-			reached[row.item.Path] = true
-		} else {
-			reached[row.path] = true
-		}
+		reached[row.path] = true
 	}
 	for _, cat := range cats {
 		for _, item := range cat.Items {

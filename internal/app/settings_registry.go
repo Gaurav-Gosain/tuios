@@ -8,15 +8,15 @@ import (
 )
 
 type settingsRow struct {
-	path string
-	item *settingItem
+	path  string
+	label string
+	build func(*OS) settingItem
 }
 
 func opt(path string) settingsRow { return settingsRow{path: path} }
 
 func custom(covers string, item settingItem) settingsRow {
-	item.Path = covers
-	return settingsRow{item: &item}
+	return settingsRow{path: covers, build: func(*OS) settingItem { return item }}
 }
 
 var settingInverted = map[string]bool{
@@ -204,13 +204,14 @@ func (m *OS) registryItem(path string) settingItem {
 const optionStepCeiling = 1000000
 
 func (m *OS) resolveRows(rows []settingsRow) []settingItem {
-	items := make([]settingItem, 0, len(rows))
-	for _, row := range rows {
-		if row.item != nil {
-			items = append(items, *row.item)
-			continue
+	items := make([]settingItem, len(rows))
+	for i, row := range rows {
+		if row.build == nil {
+			items[i] = m.registryItem(row.path)
+		} else {
+			items[i] = row.build(m)
+			items[i].Path = row.path
 		}
-		items = append(items, m.registryItem(row.path))
 	}
 	return items
 }
