@@ -353,6 +353,9 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 			override = true
 		}
 		next := agentClaim{source: r.Source, harness: harnessAfterReport(w, r), auto: claim.auto, misses: claim.misses, event: r.event}
+		if prev == AgentStateWorking && r.State == prev && next.harness == claim.harness && (r.SessionID == "" || r.SessionID == w.AgentSessionID) {
+			next.command, next.turnAt = claim.command, claim.turnAt
+		}
 		next.screenWins = r.Source == AgentSourceTranscript && r.State == AgentStateWorking
 		next.sawProcess = claim.sawProcess && r.State != AgentStateNone
 		next.identity = identityAfterReport(claim, r, next.harness)

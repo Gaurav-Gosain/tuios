@@ -112,4 +112,19 @@ func TestNewsOfDetectedCommand(t *testing.T) {
 	if row["state"] != "working" || row["running"] != "runs sleep 600 for 12 minutes" {
 		t.Errorf("missing command with detected owner: %v", row)
 	}
+	report := func(state AgentState) {
+		t.Helper()
+		if _, _, err := s.ApplyAgentReport(w.ID, AgentReport{State: state, Harness: "codex", Message: "refresh"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report(AgentStateWorking)
+	if refreshed := detectionRow(t, sp, "list-agents", s.Name(), w.ID); refreshed["running"] != row["running"] {
+		t.Errorf("a working report lost a running command: %v", refreshed["running"])
+	}
+	report(AgentStateDone)
+	report(AgentStateWorking)
+	if next := detectionRow(t, sp, "list-agents", s.Name(), w.ID); next["running"] != nil {
+		t.Errorf("a new turn inherited a command: %v", next["running"])
+	}
 }

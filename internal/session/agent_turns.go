@@ -47,7 +47,9 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 		if w.AgentState == AgentStateWorking && (prev.agentState != w.AgentState || prev.agentStateAt != w.AgentStateAt) {
 			c := s.agentClaims[w.ID]
 			c.quietAt = quietTick(time.Now())
-			c.turnAt = c.quietAt
+			if prev.agentState != w.AgentState || c.turnAt == 0 {
+				c.turnAt = c.quietAt
+			}
 			s.setAgentClaim(w.ID, c)
 		}
 		turn, running := s.agentTurns[w.ID]
