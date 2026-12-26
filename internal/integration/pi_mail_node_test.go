@@ -14,6 +14,8 @@ import (
 )
 
 const mailDriverScript = `import { writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { connect } from "node:net";
 const [extPath, scenario, outPath] = process.argv.slice(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const LEASE = 600; // longer than the stand-in daemon's lease
@@ -63,6 +65,10 @@ if (scenario === "failed send") {
   await sleep(30);
   fire("tool_result");
   await sleep(LEASE);
+  const checkpoint = connect(process.env.TUIOS_SOCKET);
+  checkpoint.write('{"verb":"before-retry"}\n');
+  await once(checkpoint, "data");
+  checkpoint.destroy();
 } else if (scenario === "lost commit" || scenario === "commit error") {
   await tool();
   await sleep(LEASE);
@@ -78,17 +84,24 @@ process.exit(0);
 `
 
 type leaseDaemon struct {
-	mu        sync.Mutex
-	token     int
-	until     time.Time
-	announced bool
-	asks      int
-	commits   int
-	dropped   int
-	reject    bool
+	mu              sync.Mutex
+	token           int
+	until           time.Time
+	announced       bool
+	asks            int
+	asksBeforeRetry int
+	commits         int
+	dropped         int
+	reject          bool
 }
 
 func (d *leaseDaemon) answer(call map[string]any) string {
+	if call["verb"] == "before-retry" {
+		d.mu.Lock()
+		d.asksBeforeRetry = d.asks
+		d.mu.Unlock()
+		return `{"result":{}}`
+	}
 	params, _ := call["params"].(map[string]any)
 	payload, _ := params["payload"].(string)
 	hook := call["verb"] == "agent-hook-event" && strings.Contains(payload, `"tool_result"`)
@@ -113,10 +126,12 @@ func (d *leaseDaemon) answer(call map[string]any) string {
 		}
 		return fmt.Sprintf(`{"id":1,"result":{"committed":%v}}`, ok)
 	}
+	d.mu.Lock()
+	d.asks++
+	d.mu.Unlock()
 	time.Sleep(80 * time.Millisecond)
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.asks++
 	fresh := !d.announced && (d.token == 0 || time.Now().After(d.until))
 	switch {
 	case hook && fresh:
@@ -208,6 +223,9 @@ func TestPiExtensionCommitsMailOnlyOnceDelivered(t *testing.T) {
 			}
 			d.mu.Lock()
 			defer d.mu.Unlock()
+			if tc.scenario == "overlapping tool calls" && d.asksBeforeRetry != 1 {
+				t.Errorf("%d notice requests before the retry, want 1", d.asksBeforeRetry)
+			}
 			if d.commits != 1 {
 				t.Errorf("%d leases committed, want 1", d.commits)
 			}
