@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -17,6 +19,7 @@ func fakeCodex(t *testing.T, reply string) string {
 	t.Setenv("PATH", home)
 	script := `#!/bin/sh
 echo "$*" >> "$HOME/calls"
+echo $$ > "$HOME/pid"
 [ "$*" = app-server ] || exit 1
 expect() {
 	IFS= read -r line || exit 2
@@ -31,6 +34,24 @@ echo '{"method":"account/rateLimits/updated","params":{}}'
 	if err := os.WriteFile(filepath.Join(home, "codex"), []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		data, err := os.ReadFile(filepath.Join(home, "pid"))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if p, err := os.FindProcess(pid); err == nil {
+			defer p.Release()
+			if p.Signal(syscall.Signal(0)) == nil {
+				t.Errorf("codex process %d is still running", pid)
+			}
+		}
+	})
 	return home
 }
 
@@ -78,10 +99,12 @@ func TestCodexLogFallback(t *testing.T) {
 				return
 			}
 			rollout(t, home, at.Add(-time.Hour), "codex", 17)
-			c.entries[1].refreshing = make(chan struct{})
-			c.entries[1].refresh(t.Context(), "codex")
+			if err := os.Remove(filepath.Join(home, "sessions", "2026", "12", "26", "spark.jsonl")); err != nil {
+				t.Fatal(err)
+			}
+			c.entries[1].last = start.Add(-time.Hour)
 			rows, _ = c.Plans(t.Context())
-			if len(rows) != 2 || !strings.Contains(rows[0].Text(time.Now()), "58%") {
+			if len(rows) != 2 || !strings.Contains(rows[0].Text(time.Now()), "58%") || rows[1].Model != "spark" || rows[1].Week.Used != 10 {
 				t.Fatalf("older log replaced newer reading: %+v", rows)
 			}
 		})

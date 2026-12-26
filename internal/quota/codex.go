@@ -113,7 +113,7 @@ func liveCodex(ctx context.Context, home string) []Reading {
 	return best.rows()
 }
 
-func codex(home string) []Reading {
+func codexLogs(home string, cached []Reading) []Reading {
 	root := os.Getenv("CODEX_HOME")
 	if root == "" {
 		root = filepath.Join(home, ".codex")
@@ -131,6 +131,9 @@ func codex(home string) []Reading {
 	}
 	sortx.SortFunc(logs, func(a, b rollout) int { return b.modified.Compare(a.modified) })
 	best := codexLimits{}
+	for _, r := range cached {
+		best[r.Model] = r
+	}
 	for _, log := range logs[:min(32, len(logs))] {
 		readRollout(log.path, best)
 	}

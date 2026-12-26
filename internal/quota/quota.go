@@ -242,32 +242,34 @@ func (e *entry) snapshot(h string) ([]Reading, time.Time) {
 func (e *entry) refresh(ctx context.Context, h string) {
 	ctx, cancel := context.WithTimeout(ctx, readFor)
 	defer cancel()
-	rows := read(ctx, h)
-	for _, r := range rows {
-		for _, w := range []*Window{r.Week, r.Short} {
+	rows := read(ctx, h, e.rows)
+	previous := make(map[string]Reading, len(e.rows))
+	for _, prev := range e.rows {
+		previous[prev.Model] = prev
+	}
+	for i, row := range rows {
+		prev := previous[row.Model]
+		if !row.At.After(prev.At) {
+			rows[i] = prev
+			continue
+		}
+		for _, w := range []*Window{row.Week, row.Short} {
 			if w != nil {
-				w.forecast(r.At)
+				w.forecast(row.At)
 			}
 		}
 	}
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	for i, row := range rows {
-		for _, prev := range e.rows {
-			if prev.Model == row.Model && prev.At.After(row.At) {
-				rows[i] = prev
-			}
-		}
-	}
 	if len(rows) > 0 {
 		e.rows = rows
 	}
 	e.last = time.Now()
 	close(e.refreshing)
 	e.refreshing = nil
+	e.mu.Unlock()
 }
 
-func read(ctx context.Context, h string) []Reading {
+func read(ctx context.Context, h string, cached []Reading) []Reading {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil
@@ -276,7 +278,7 @@ func read(ctx context.Context, h string) []Reading {
 		if rows := liveCodex(ctx, home); len(rows) > 0 || ctx.Err() != nil {
 			return rows
 		}
-		return codex(home)
+		return codexLogs(home, cached)
 	}
 	args := []string{"agy", "usage"}
 	if h == "claude-code" {
