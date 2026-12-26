@@ -1,0 +1,89 @@
+package quota
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func fakeCodex(t *testing.T, reply string) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", home)
+	t.Setenv("PATH", home)
+	script := `#!/bin/sh
+echo "$*" >> "$HOME/calls"
+[ "$*" = app-server ] || exit 1
+expect() {
+	IFS= read -r line || exit 2
+	case "$line" in *\"method\":\""$1"\"*) ;; *) exit 3;; esac
+}
+expect initialize
+echo '{"id":1,"result":{"userAgent":"test"}}'
+expect initialized
+expect account/rateLimits/read
+echo '{"method":"account/rateLimits/updated","params":{}}'
+` + reply
+	if err := os.WriteFile(filepath.Join(home, "codex"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+func rollout(t *testing.T, home string, at time.Time, id string, used int) {
+	t.Helper()
+	dir := filepath.Join(home, "sessions", "2026", "12", "26")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	line := fmt.Sprintf(`{"timestamp":%q,"payload":{"type":"token_count","rate_limits":{"limit_id":%q,"secondary":{"used_percent":%d,"window_minutes":10080}}}}`, at.UTC().Format(time.RFC3339Nano), id, used)
+	if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte(line), 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCodexLive(t *testing.T) {
+	home := fakeCodex(t, `echo '{"id":2,"result":{"rateLimits":{"limitId":"codex","secondary":{"usedPercent":0,"windowDurationMins":10080}},"rateLimitsByLimitId":{"spark":{"primary":{"usedPercent":7,"windowDurationMins":300},"secondary":null},"codex":{"primary":null,"secondary":{"usedPercent":0,"windowDurationMins":10080,"resetsAt":1900000000}}}}}'
+exec /bin/sleep 30`)
+	rollout(t, home, time.Now().Add(-24*time.Hour), "codex", 58)
+	var c Cache
+	start := time.Now()
+	rows, _ := c.Plans(t.Context())
+	if len(rows) != 2 || rows[0].Model != "" || rows[0].Week == nil || rows[0].Week.Used != 0 || rows[0].Week.Reset == "" || rows[0].Short != nil || rows[0].At.Before(start) || rows[1].Model != "spark" || rows[1].Short.Used != 7 || rows[1].Week != nil {
+		t.Fatalf("live limits: %+v", rows)
+	}
+	if calls, _ := os.ReadFile(filepath.Join(home, "calls")); string(calls) != "app-server\n" || time.Since(start) > 2*time.Second {
+		t.Fatalf("calls: %q, took %v", calls, time.Since(start))
+	}
+}
+
+func TestCodexLogFallback(t *testing.T) {
+	for _, reply := range []string{`echo '{"id":2,"error":{"code":-1,"message":"signed out"}}'`, "exit 1", "exec /bin/sleep 30"} {
+		t.Run(reply, func(t *testing.T) {
+			home := fakeCodex(t, reply)
+			at := time.Now().Add(-time.Hour)
+			rollout(t, home, at, "codex", 58)
+			rollout(t, home, at.Add(time.Minute), "spark", 10)
+			var c Cache
+			start := time.Now()
+			rows, _ := c.Plans(t.Context())
+			if len(rows) != 2 || !rows[0].At.Equal(at) || rows[0].Week.Used != 58 || rows[1].Model != "spark" || rows[1].Week.Used != 10 || time.Since(start) > 4*time.Second {
+				t.Fatalf("fallback: %+v", rows)
+			}
+			if strings.HasPrefix(reply, "exec") {
+				return
+			}
+			rollout(t, home, at.Add(-time.Hour), "codex", 17)
+			c.entries[1].refreshing = make(chan struct{})
+			c.entries[1].refresh(t.Context(), "codex")
+			rows, _ = c.Plans(t.Context())
+			if len(rows) != 2 || !strings.Contains(rows[0].Text(time.Now()), "58%") {
+				t.Fatalf("older log replaced newer reading: %+v", rows)
+			}
+		})
+	}
+}

@@ -46,23 +46,39 @@ func NewCodex(r io.Reader, w io.Writer, version string, emit func(Event)) *Codex
 // Done is closed when the connection ends.
 func (c *Codex) Done() <-chan struct{} { return c.conn.Done() }
 
-// Start sends initialize, initialized and thread/start, or thread/resume when
-// Resume is set.
-func (c *Codex) Start(ctx context.Context, cwd string) (Info, error) {
+// ReadCodexRateLimits asks a fresh app-server for account limits without opening a thread.
+func ReadCodexRateLimits(ctx context.Context, r io.Reader, w io.Writer, out any) error {
+	conn := acp.NewConn(r, w, acp.ConnOptions{OmitVersion: true})
+	if _, err := initializeCodex(ctx, conn, "0"); err != nil {
+		return err
+	}
+	return conn.Call(ctx, "account/rateLimits/read", map[string]bool{"excludeResetCreditDetails": true}, out)
+}
+
+func initializeCodex(ctx context.Context, conn *acp.Conn, version string) (Info, error) {
 	var init struct {
 		UserAgent string `json:"userAgent"`
 	}
-	err := c.conn.Call(ctx, "initialize", map[string]any{
-		"clientInfo":   map[string]any{"name": "tuios", "title": "tuios", "version": c.version},
+	err := conn.Call(ctx, "initialize", map[string]any{
+		"clientInfo":   map[string]any{"name": "tuios", "title": "tuios", "version": version},
 		"capabilities": map[string]any{"experimentalApi": false, "requestAttestation": false},
 	}, &init)
 	if err != nil {
 		return Info{}, errfmt.Errorf("initialize: %w", err)
 	}
-	if err := c.conn.Notify("initialized", nil); err != nil {
+	if err := conn.Notify("initialized", nil); err != nil {
 		return Info{}, errfmt.Errorf("initialized: %w", err)
 	}
-	info := Info{Agent: init.UserAgent}
+	return Info{Agent: init.UserAgent}, nil
+}
+
+// Start sends initialize, initialized and thread/start, or thread/resume when
+// Resume is set.
+func (c *Codex) Start(ctx context.Context, cwd string) (Info, error) {
+	info, err := initializeCodex(ctx, c.conn, c.version)
+	if err != nil {
+		return Info{}, err
+	}
 	var started struct {
 		Thread struct {
 			ID string `json:"id"`

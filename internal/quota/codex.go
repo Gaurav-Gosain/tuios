@@ -2,18 +2,115 @@ package quota
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
+	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
+
+type liveWindow struct {
+	Used    *float64 `json:"usedPercent"`
+	Minutes int      `json:"windowDurationMins"`
+	Reset   int64    `json:"resetsAt"`
+}
+
+type liveLimit struct {
+	ID        string     `json:"limitId"`
+	Primary   liveWindow `json:"primary"`
+	Secondary liveWindow `json:"secondary"`
+}
 
 type limit struct {
 	Used    *float64 `json:"used_percent"`
 	Minutes int      `json:"window_minutes"`
 	Reset   int64    `json:"resets_at"`
+}
+
+var limitIDRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`) })
+
+type codexLimits map[string]Reading
+
+func (best codexLimits) add(id string, at time.Time, primary, secondary limit) {
+	if id == "codex" {
+		id = ""
+	}
+	if id != "" && !limitIDRE().MatchString(id) || !at.After(best[id].At) {
+		return
+	}
+	row := Reading{Harness: "codex", Model: id, At: at}
+	for _, v := range []limit{primary, secondary} {
+		if v.Used == nil || *v.Used < 0 || *v.Used > 100 || v.Minutes <= 0 {
+			continue
+		}
+		w := &Window{Used: *v.Used, Minutes: v.Minutes}
+		if v.Reset > 0 {
+			w.Reset = time.Unix(v.Reset, 0).UTC().Format(time.RFC3339)
+		}
+		if v.Minutes == 10080 {
+			row.Week = w
+		} else if v.Minutes < 10080 {
+			row.Short = w
+		}
+	}
+	if row.Top() != nil {
+		best[id] = row
+	}
+}
+
+func (best codexLimits) rows() []Reading {
+	var rows []Reading
+	for _, r := range best {
+		rows = append(rows, r)
+	}
+	sortx.SortFunc(rows, func(a, b Reading) int { return strings.Compare(a.Model, b.Model) })
+	return rows
+}
+
+func liveCodex(ctx context.Context, home string) []Reading {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	cmd := usageCommand(ctx, home, "codex", "app-server")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return nil
+	}
+	defer in.Close()
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil
+	}
+	defer out.Close()
+	if err := cmd.Start(); err != nil {
+		return nil
+	}
+	defer func() {
+		cancel()
+		_ = cmd.Wait()
+		childproc.KillGroup(cmd)
+	}()
+	var reply struct {
+		Single liveLimit            `json:"rateLimits"`
+		ByID   map[string]liveLimit `json:"rateLimitsByLimitId"`
+	}
+	if agentproto.ReadCodexRateLimits(ctx, out, in, &reply) != nil {
+		return nil
+	}
+	at := time.Now()
+	best := codexLimits{}
+	for id, v := range reply.ByID {
+		best.add(id, at, limit(v.Primary), limit(v.Secondary))
+	}
+	v := reply.Single
+	best.add(v.ID, at, limit(v.Primary), limit(v.Secondary))
+	return best.rows()
 }
 
 func codex(home string) []Reading {
@@ -33,20 +130,14 @@ func codex(home string) []Reading {
 		}
 	}
 	sortx.SortFunc(logs, func(a, b rollout) int { return b.modified.Compare(a.modified) })
-	best := Reading{Harness: "codex"}
+	best := codexLimits{}
 	for _, log := range logs[:min(32, len(logs))] {
-		if log.modified.Before(best.At) {
-			break
-		}
-		readRollout(log.path, &best)
+		readRollout(log.path, best)
 	}
-	if best.At.IsZero() {
-		return nil
-	}
-	return []Reading{best}
+	return best.rows()
 }
 
-func readRollout(path string, best *Reading) {
+func readRollout(path string, best codexLimits) {
 	f, err := os.Open(path)
 	if err != nil {
 		return
@@ -78,31 +169,10 @@ func readRollout(path string, best *Reading) {
 				} `json:"rate_limits"`
 			} `json:"payload"`
 		}
-		if jsonx.Unmarshal(line, &event) != nil || event.Payload.Type != "token_count" || !event.At.After(best.At) {
+		if jsonx.Unmarshal(line, &event) != nil || event.Payload.Type != "token_count" {
 			continue
 		}
 		l := event.Payload.Limits
-		if l.ID != "" && l.ID != "codex" {
-			continue
-		}
-		row := Reading{Harness: "codex", At: event.At}
-		for _, v := range []limit{l.Primary, l.Secondary} {
-			if v.Used == nil || *v.Used < 0 || *v.Used > 100 || v.Minutes <= 0 {
-				continue
-			}
-			w := &Window{Used: *v.Used, Minutes: v.Minutes}
-			if v.Reset > 0 {
-				w.Reset = time.Unix(v.Reset, 0).UTC().Format(time.RFC3339)
-			}
-			if v.Minutes == 10080 {
-				row.Week = w
-			} else if v.Minutes < 10080 {
-				row.Short = w
-			}
-		}
-		if row.Week != nil || row.Short != nil {
-			*best = row
-			return
-		}
+		best.add(l.ID, event.At, l.Primary, l.Secondary)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"regexp"
 	"slices"
 	"strconv"
@@ -113,7 +114,6 @@ type entry struct {
 	last       time.Time
 	rows       []Reading
 	refreshing chan struct{}
-	signedOut  bool
 }
 
 // Plans includes programs with usage data even when no pane runs them.
@@ -122,16 +122,16 @@ func (c *Cache) Plans(ctx context.Context) ([]Reading, time.Time) {
 	for _, h := range harnesses {
 		active[h] = true
 	}
-	rows, next := c.collect(ctx, active, true)
-	return sortx.DeleteFunc(rows, func(r Reading) bool { return r.Harness != "codex" && r.Top() == nil }), next
+	rows, next := c.collect(ctx, active)
+	return sortx.DeleteFunc(rows, func(r Reading) bool { return r.Top() == nil }), next
 }
 
 // Read returns the active readings and the first time any entry can refresh.
 func (c *Cache) Read(ctx context.Context, active map[string]bool) ([]Reading, time.Time) {
-	return c.collect(ctx, active, false)
+	return c.collect(ctx, active)
 }
 
-func (c *Cache) collect(ctx context.Context, active map[string]bool, plans bool) ([]Reading, time.Time) {
+func (c *Cache) collect(ctx context.Context, active map[string]bool) ([]Reading, time.Time) {
 	var pending []chan struct{}
 	cold := true
 	for i, h := range harnesses {
@@ -164,7 +164,7 @@ func (c *Cache) collect(ctx context.Context, active map[string]bool, plans bool)
 	var expires [len(harnesses)]time.Time
 	for i, h := range harnesses {
 		if active[h] {
-			groups[i], expires[i] = c.entries[i].snapshot(h, plans)
+			groups[i], expires[i] = c.entries[i].snapshot(h)
 		}
 	}
 	rows := slices.Concat(groups[:]...)
@@ -182,15 +182,12 @@ func (c *Cache) collect(ctx context.Context, active map[string]bool, plans bool)
 	return rows, next
 }
 
-func (e *entry) snapshot(h string, plans bool) ([]Reading, time.Time) {
+func (e *entry) snapshot(h string) ([]Reading, time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	next := e.last.Add(keep)
 	if e.refreshing != nil {
 		next = time.Now().Add(5 * time.Second)
-	}
-	if plans && e.signedOut {
-		return nil, next
 	}
 	if len(e.rows) == 0 {
 		return []Reading{{Harness: h}}, next
@@ -201,17 +198,7 @@ func (e *entry) snapshot(h string, plans bool) ([]Reading, time.Time) {
 func (e *entry) refresh(ctx context.Context, h string) {
 	ctx, cancel := context.WithTimeout(ctx, readFor)
 	defer cancel()
-	signedOut := false
-	if h == "codex" {
-		status := childproc.CommandContext(ctx, "codex", "login", "status")
-		childproc.OwnGroup(status)
-		status.WaitDelay = time.Second
-		signedOut = status.Run() != nil && ctx.Err() == nil
-	}
-	var rows []Reading
-	if ctx.Err() == nil {
-		rows = read(ctx, h)
-	}
+	rows := read(ctx, h)
 	for _, r := range rows {
 		for _, w := range []*Window{r.Week, r.Short} {
 			if w != nil {
@@ -221,11 +208,15 @@ func (e *entry) refresh(ctx context.Context, h string) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	for i, row := range rows {
+		for _, prev := range e.rows {
+			if prev.Model == row.Model && prev.At.After(row.At) {
+				rows[i] = prev
+			}
+		}
+	}
 	if len(rows) > 0 {
 		e.rows = rows
-	}
-	if ctx.Err() == nil {
-		e.signedOut = signedOut
 	}
 	e.last = time.Now()
 	close(e.refreshing)
@@ -238,12 +229,25 @@ func read(ctx context.Context, h string) []Reading {
 		return nil
 	}
 	if h == "codex" {
+		if rows := liveCodex(ctx, home); len(rows) > 0 || ctx.Err() != nil {
+			return rows
+		}
 		return codex(home)
 	}
 	args := []string{"agy", "usage"}
 	if h == "claude-code" {
 		args = []string{"claude", "-p", "/usage", "--strict-mcp-config"}
 	}
+	cmd := usageCommand(ctx, home, args...)
+	data, err := cmd.Output()
+	childproc.KillGroup(cmd)
+	if err != nil {
+		return nil
+	}
+	return parse(h, ansiRE().ReplaceAllString(string(data), ""))
+}
+
+func usageCommand(ctx context.Context, home string, args ...string) *exec.Cmd {
 	cmd := childproc.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = home
 	childproc.OwnGroup(cmd)
@@ -253,11 +257,7 @@ func read(ctx context.Context, h string) []Reading {
 			cmd.Env = append(cmd.Env, s)
 		}
 	}
-	data, err := cmd.Output()
-	if err != nil {
-		return nil
-	}
-	return parse(h, ansiRE().ReplaceAllString(string(data), ""))
+	return cmd
 }
 
 var ansiRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile("\x1b\\[[0-9;]*m") })
