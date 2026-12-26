@@ -500,6 +500,7 @@ type foreignListingRefreshedMsg struct{}
 
 func (m *OS) applyInboxSnapshot(msg InboxSnapshotMsg) {
 	st := &m.Inbox
+	first := !st.Live && st.downGen == 0
 	open, snoozed := splitSnoozed(msg.Items)
 	if m.Inbox.reply.editor != nil {
 		now := time.Now()
@@ -520,6 +521,15 @@ func (m *OS) applyInboxSnapshot(msg InboxSnapshotMsg) {
 	st.Unsupported = false
 	m.applyBoardSnapshot(msg)
 	m.inboxChanged()
+	if first && !m.ShowInbox {
+		for _, it := range st.Items {
+			if it.Kind == session.AttentionAsk && it.RequestID != "" && m.inboxAttached(it) {
+				text := "Inbox " + m.pressFor("prefix_inbox", "") + "  Question pending"
+				m.ShowNotificationFrom(text, "info", m.Settings.NotificationDuration, NotifTarget{SessionID: it.Session, WindowID: it.Window})
+				break
+			}
+		}
+	}
 	m.announceResumes(st.Items)
 	m.pruneResuming(st.Items)
 }
