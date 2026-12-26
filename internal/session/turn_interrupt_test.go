@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -124,6 +125,7 @@ func TestStopTurnDuringModeChange(t *testing.T) {
 		next                              bool
 	}{
 		{"leave insert", "claude", "claude-code", insert, normal, "\x1b\x1b", false},
+		{"queued correction", "claude", "claude-code", strings.Replace(normal, "❯ ", "❯\u00a0Press up to edit queued messages", 1), normal, "\x1b", false},
 		{"already normal", "claude", "claude-code", normal, normal, "\x1b", false},
 		{"turn ends on first press", "claude", "claude-code", insert, box + "  ? for shortcuts", "\x1b", false},
 		{"next turn starts", "claude", "claude-code", insert, normal, "\x1b", true},

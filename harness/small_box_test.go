@@ -357,3 +357,25 @@ func TestRecordedFootersStartAHint(t *testing.T) {
 		t.Fatalf("only %d recorded footers", seen)
 	}
 }
+
+func TestQueuedMessageHint(t *testing.T) {
+	r := testRegistry(t)
+	rule := strings.Repeat("─", 80)
+	const hint = "Press up to edit queued messages"
+	for _, tc := range []struct {
+		text  string
+		draft bool
+	}{
+		{"❯\u00a0" + hint, false},
+		{"❯ " + hint, false},
+		{"❯\u00a0" + hint + " later", true},
+		{"❯\u00a0Press up to edit", true},
+		{"❯\u00a0" + hint + "\n  second line", true},
+	} {
+		rows := append([]string{rule}, strings.Split(tc.text, "\n")...)
+		rows = append(rows, rule, "  esc to interrupt")
+		if b := r.ReadMailBox("claude-code", rows, rows, 0); !b.Known || b.Draft != tc.draft {
+			t.Errorf("%q: box %+v, want draft %v", tc.text, b, tc.draft)
+		}
+	}
+}
