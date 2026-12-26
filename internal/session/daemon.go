@@ -2111,7 +2111,7 @@ func (d *Daemon) cleanupLoop() {
 func (d *Daemon) cleanupOnce() bool {
 	const pendingRequestTTL = 2 * time.Minute
 
-	d.releaseEmulatorBuffers()
+	waiting := d.releaseEmulatorBuffers()
 	now := time.Now()
 	d.pendingRequestsMu.Lock()
 	for id, pr := range d.pendingRequests {
@@ -2123,7 +2123,7 @@ func (d *Daemon) cleanupOnce() bool {
 			delete(d.pendingRequests, id)
 		}
 	}
-	waiting := len(d.pendingRequests) > 0
+	waiting = waiting || len(d.pendingRequests) > 0
 	d.pendingRequestsMu.Unlock()
 	memtrim.Request()
 	return waiting

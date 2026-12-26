@@ -19,7 +19,7 @@ func TestAPaneClosedDuringARebuildClosesTheNewTerminal(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		p := &PTY{
 			ID: "pty-rebuild-1", ctx: ctx, cancel: cancel, terminal: vt.NewWithScrollback(80, 24, 100),
-			subscribers: map[string]*ptySubscriber{}, vtWriteChan: make(chan vtChunk, 8), vtDone: make(chan struct{}), respWake: make(chan struct{}, 1),
+			subscribers: map[string]*ptySubscriber{}, vtWriteChan: make(chan vtChunk, 8), vtDone: make(chan struct{}),
 		}
 		p.home.Store(sess)
 		var wg sync.WaitGroup

@@ -10,6 +10,37 @@ import (
 
 const canPeekExit = true
 
+func (p *PTY) startExitMonitor() {
+	if p.proc == nil {
+		return
+	}
+	pid := p.proc.Pid
+	var info unix.Siginfo
+	for {
+		err := unix.Waitid(unix.P_PID, pid, &info, unix.WEXITED|unix.WNOWAIT|unix.WNOHANG, nil)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil || info.Signo != 0 {
+			go p.monitorExit()
+			return
+		}
+		break
+	}
+	if mux := sharedEpollMux(); mux != nil {
+		if fd, err := unix.PidfdOpen(pid, 0); err == nil {
+			if err := mux.watchOnce(fd, func() {
+				_ = unix.Close(fd)
+				p.monitorExit()
+			}); err == nil {
+				return
+			}
+			_ = unix.Close(fd)
+		}
+	}
+	go p.monitorExit()
+}
+
 func peekExit(pid int) error {
 	var info unix.Siginfo
 	for {

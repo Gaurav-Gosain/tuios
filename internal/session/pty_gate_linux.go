@@ -13,12 +13,17 @@ import (
 )
 
 type epollSlot struct {
-	wake  int
-	woken atomic.Bool
-	ch    chan struct{}
+	wake   int
+	woken  atomic.Bool
+	ch     chan struct{}
+	onFire func()
 }
 
 func (s *epollSlot) notify() {
+	if s.onFire != nil {
+		go s.onFire()
+		return
+	}
 	select {
 	case s.ch <- struct{}{}:
 	default:
@@ -80,7 +85,11 @@ func (m *epollMux) loop() {
 			if slot == nil {
 				continue
 			}
-			if watch.fd == slot.wake {
+			if slot.onFire != nil {
+				delete(m.slots, ev.Fd)
+				m.watched.Add(-1)
+				_ = unix.EpollCtl(m.epfd, unix.EPOLL_CTL_DEL, watch.fd, nil)
+			} else if watch.fd == slot.wake {
 				slot.woken.Store(true)
 			}
 			fired = append(fired, slot)
@@ -127,6 +136,12 @@ func (m *epollMux) waitFD(fd int) error {
 	<-slot.ch
 	m.remove(key)
 	return nil
+}
+
+func (m *epollMux) watchOnce(fd int, fn func()) error {
+	slot := &epollSlot{wake: -1, onFire: fn}
+	_, err := m.add(fd, slot, unix.EPOLLIN|unix.EPOLLRDHUP|unix.EPOLLONESHOT)
+	return err
 }
 
 func pollGateFallback(master, wake int) (bool, error) {

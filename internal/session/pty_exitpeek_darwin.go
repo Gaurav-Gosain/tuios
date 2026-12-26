@@ -18,6 +18,8 @@ const (
 
 const canPeekExit = true
 
+func (p *PTY) startExitMonitor() { go p.monitorExit() }
+
 func peekExit(pid int) error {
 	var info [darwinSiginfoSize]byte
 	for {

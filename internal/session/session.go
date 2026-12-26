@@ -1163,7 +1163,8 @@ type PTY struct {
 	respMu                   sync.Mutex
 	termCloseMu              sync.Mutex
 	termClosed               bool
-	respWake                 chan struct{}
+	respRunning              atomic.Bool
+	respPending              atomic.Bool
 	vtDone                   chan struct{}
 	frozen                   atomic.Bool
 	frozenW, frozenH         int
@@ -2423,6 +2424,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	pty.expectsMarks = marked
 	installed = true
 	if cmd != nil {
+		cmd.Env = nil
 		pty.proc = cmd.Process
 		pty.procStart = processStart(cmd.Process)
 		pty.resume = resume
@@ -2450,11 +2452,9 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		height:      height,
 		spawnW:      width,
 		spawnH:      height,
-		subscribers: make(map[string]*ptySubscriber),
 		paceWake:    make(chan struct{}, 1),
-		vtWriteChan: make(chan vtChunk, 64),
+		vtWriteChan: make(chan vtChunk, 16),
 		vtDone:      make(chan struct{}),
-		respWake:    make(chan struct{}, 1),
 		onExit:      sp.onExit,
 		exitedAlone: s.notePaneExitedAlone,
 		ownShell:    len(sp.command) == 0 && !sp.closeOnExit && sp.host == "",
@@ -2521,11 +2521,10 @@ func (pty *PTY) startPTY() {
 
 	if pty.terminal != nil {
 		pty.terminal.OnResponse(pty.wakeResponses)
+		pty.wakeResponses()
 	}
-	go pty.forwardTerminalResponses()
-	pty.wakeResponses()
 
-	go pty.monitorExit()
+	pty.startExitMonitor()
 }
 
 // TouchActive records that the session was just used.
@@ -4051,6 +4050,9 @@ func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool)
 	}
 
 	sub := newSubscriber()
+	if p.subscribers == nil {
+		p.subscribers = make(map[string]*ptySubscriber, 1)
+	}
 	p.subscribers[clientID] = sub
 	p.subscriberCount.Store(int32(len(p.subscribers)))
 	debugLog("[DEBUG] PTY %s: added subscriber %s (total: %d)", p.ID[:8], clientID, len(p.subscribers))
@@ -5192,19 +5194,22 @@ func (p *PTY) noteExit(code int) {
 	}
 }
 
-func (p *PTY) forwardTerminalResponses() {
-	if p.terminal == nil {
-		return
-	}
+func (p *PTY) drainTerminalResponses() {
 	for {
-		select {
-		case <-p.ctx.Done():
+		p.respPending.Store(false)
+		if p.ctx.Err() != nil {
+			p.respRunning.Store(false)
 			return
-		case <-p.respWake:
 		}
 		p.respMu.Lock()
 		p.sendResponsesLocked()
 		p.respMu.Unlock()
+		if !p.respPending.Load() {
+			p.respRunning.Store(false)
+			if !p.respPending.Load() || !p.respRunning.CompareAndSwap(false, true) {
+				return
+			}
+		}
 	}
 }
 
@@ -5219,10 +5224,14 @@ func (p *PTY) sendResponsesLocked() {
 }
 
 func (p *PTY) wakeResponses() {
-	select {
-	case p.respWake <- struct{}{}:
-	default:
+	if p.terminal == nil || p.ctx.Err() != nil {
+		return
 	}
+	p.respPending.Store(true)
+	if !p.respRunning.CompareAndSwap(false, true) {
+		return
+	}
+	go p.drainTerminalResponses()
 }
 
 func (s *Session) isGlobal() bool {

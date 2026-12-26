@@ -183,6 +183,7 @@ func (s *Session) saveHistory(state *SessionState, force bool) {
 	keep := make(map[string]bool, len(state.Windows))
 	now := time.Now()
 	var retry time.Time
+	var zw *gzip.Writer
 	for _, w := range state.Windows {
 		if !validHistoryWindowID(w.ID) || !historyWanted(w) {
 			continue
@@ -208,7 +209,7 @@ func (s *Session) saveHistory(state *SessionState, force bool) {
 		if seen && mark.ptyID == pty.ID && !mark.savedAt.IsZero() {
 			savedAt = mark.savedAt
 		}
-		seq, err := s.saveOnePane(name, w.ID, pty, pol, savedAt)
+		seq, err := s.saveOnePaneWith(name, w.ID, pty, pol, savedAt, &zw)
 		if err != nil {
 			LogError("Saving the history of pane %s in session %q failed: %v", shortID(w.ID), name, err)
 			continue
@@ -231,6 +232,10 @@ func historyWanted(w WindowState) bool {
 }
 
 func (s *Session) saveOnePane(sessionName, windowID string, pty *PTY, pol HistoryPolicy, savedAt time.Time) (int64, error) {
+	return s.saveOnePaneWith(sessionName, windowID, pty, pol, savedAt, nil)
+}
+
+func (s *Session) saveOnePaneWith(sessionName, windowID string, pty *PTY, pol HistoryPolicy, savedAt time.Time, zw **gzip.Writer) (int64, error) {
 	budget := min(pol.Bytes, historySessionBytes-otherHistoryBytes(sessionName, windowID))
 	rows, seq := pty.captureHistory(pol.Lines)
 	if rows == nil {
@@ -240,7 +245,7 @@ func (s *Session) saveOnePane(sessionName, windowID string, pty *PTY, pol Histor
 	var data []byte
 	for range 4 {
 		var err error
-		data, err = encodeHistory(&savedHistory{Version: historyVersion, SavedAt: savedAt, State: rows.State(lines)})
+		data, err = encodeHistoryWith(&savedHistory{Version: historyVersion, SavedAt: savedAt, State: rows.State(lines)}, zw)
 		if err != nil {
 			return seq, err
 		}
@@ -364,24 +369,29 @@ func (p *PTY) captureHistory(lines int) (*snapshot.History, int64) {
 	return snapshot.CaptureHistory(p.terminal, lines), p.vtSeq
 }
 
-var historyGzipPool sync.Pool
-
 func encodeHistory(h *savedHistory) ([]byte, error) {
+	return encodeHistoryWith(h, nil)
+}
+
+func encodeHistoryWith(h *savedHistory, reuse **gzip.Writer) ([]byte, error) {
 	var buf bytes.Buffer
-	zw, _ := historyGzipPool.Get().(*gzip.Writer)
+	var zw *gzip.Writer
+	if reuse != nil {
+		zw = *reuse
+	}
 	if zw == nil {
 		var err error
 		zw, err = gzip.NewWriterLevel(&buf, gzip.BestSpeed)
 		if err != nil {
 			return nil, err
 		}
+		if reuse != nil {
+			*reuse = zw
+		}
 	} else {
 		zw.Reset(&buf)
 	}
-	defer func() {
-		zw.Reset(io.Discard)
-		historyGzipPool.Put(zw)
-	}()
+	defer zw.Reset(io.Discard)
 	registerGobTypes()
 	if err := gob.NewEncoder(zw).Encode(h); err != nil {
 		return nil, err
