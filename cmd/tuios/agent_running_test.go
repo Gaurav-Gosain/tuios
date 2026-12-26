@@ -25,3 +25,10 @@ func TestRunningCommandInListAndLog(t *testing.T) {
 		}
 	}
 }
+
+func TestRunningLogReportsSilence(t *testing.T) {
+	var b bytes.Buffer
+	if err := printAgentLog(&b, json.RawMessage(`{"state":"unknown","running":"runs make test for 55 minutes"}`)); err != nil || !strings.Contains(b.String(), "unknown") || strings.Contains(b.String(), "working") {
+		t.Errorf("silent log: %s (%v)", b.String(), err)
+	}
+}

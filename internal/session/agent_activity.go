@@ -794,6 +794,7 @@ func (d *Daemon) verbAgentActivity(cs *connState, params json.RawMessage) (any, 
 	}
 	if cmd := d.runningTool(sess, w); cmd != nil {
 		out["running"] = cmd.description(d.evidenceNow())
+		out["state"] = w.ShownAgentState().Name()
 	}
 	if p.Recap {
 		since := p.Since

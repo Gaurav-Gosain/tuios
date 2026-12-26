@@ -191,6 +191,9 @@ func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 			}
 			if cmd != nil {
 				if limit := d.commandLimit(s, id, cmd.target); limit > 0 && time.Duration(at-cmd.start) >= limit {
+					if progress, _ := d.transcriptWork(s, w, owner, claim.turnAt, cutoff, nil); progress > cutoff {
+						s.confirmActivity(id, hid, progress, cmd)
+					}
 					return true
 				}
 			}
@@ -212,6 +215,10 @@ func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, turn
 	if owner.timed && lastTool.Kind == ActivityTool && lastTool.recorded >= turn && lastTool.recorded != 0 && lastTool.Tool == "Poll" {
 		return quietTick(d.evidenceNow()), nil
 	}
+	return d.transcriptWork(s, w, owner, turn, cutoff, &lastTool)
+}
+
+func (d *Daemon) transcriptWork(s *Session, w WindowState, owner harnessProc, turn, cutoff int64, lastTool *AgentActivityEntry) (int64, *commandWork) {
 	c, ok := s.joinedConversation(w.ID)
 	if !ok || !isCurrent(&w, c) || !d.frontWrote(s, &w)(c) {
 		return 0, nil
@@ -227,7 +234,7 @@ func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, turn
 	if at < turn || age < 0 {
 		return 0, nil
 	}
-	if last.Kind == transcriptview.KindToolCall && last.Status == transcriptview.StatusRunning {
+	if lastTool != nil && last.Kind == transcriptview.KindToolCall && last.Status == transcriptview.StatusRunning {
 		if at <= cutoff && slices.Contains(shellTools, last.Tool) {
 			if !owner.timed {
 				owner = s.transcriptReporter(w.ID)

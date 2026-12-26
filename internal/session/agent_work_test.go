@@ -22,8 +22,8 @@ func TestNewsOfRunningCommand(t *testing.T) {
 	if _, _, err := s.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: "claude-code", SessionID: "outer", HarnessPID: info.pid, HarnessIsCaller: true}); err != nil {
 		t.Fatal(err)
 	}
-	backdateAgentClaim(t, s, id, 72*time.Minute)
-	start := time.Now().Add(-71 * time.Minute)
+	backdateAgentClaim(t, s, id, 90*time.Minute)
+	start := time.Now().Add(-89 * time.Minute)
 	activity := func(kind string, at time.Time) {
 		d.activity.add(s.ID, s.Name(), id, AgentActivityEntry{Kind: kind, Tool: "Bash", Target: "sleep 600", At: at.UnixNano(), recorded: quietTick(at)}, true)
 	}
@@ -50,15 +50,28 @@ func TestNewsOfRunningCommand(t *testing.T) {
 	}
 	check(12*time.Minute, "runs sleep 600 for 12 minutes")
 	check(35*time.Minute, "runs sleep 600 for 35 minutes")
-	now := start.Add(70 * time.Minute)
+	progress := start.Add(70*time.Minute - time.Second)
+	body := `{"type":"assistant","timestamp":"` + progress.Format(time.RFC3339Nano) + `","message":{"role":"assistant","stop_reason":"tool_use","content":[{"type":"text","text":"The tests are running."}]}}` + "\n"
+	path := writeTranscript(t, t.TempDir(), "outer.jsonl", body)
+	if err := s.JoinAgentTranscriptAs(id, "claude-code", "claude-code-jsonl", path, true); err != nil {
+		t.Fatal(err)
+	}
+	check(70*time.Minute, "runs sleep 600 for 70 minutes")
+	now := start.Add(81 * time.Minute)
 	clock.Store(now.UnixNano())
 	d.checkSilent(s, now, 10*time.Minute)
 	d.flushAgentEnds()
 	if got := inbox.mail(); len(got) != 1 || !strings.Contains(got[0].Text, "sleep 600") {
 		t.Fatalf("no warning about an overdue command: %v", got)
 	}
-	activity(ActivityToolDone, now)
 	row := detectionRow(t, sp, "list-agents", s.Name(), id)
+	log := result(t, callP(inbox.c, t, "agent-activity", map[string]any{"session": s.Name(), "window": id, "recap": true}))
+	recap, _ := log["recap"].(map[string]any)
+	if row["state"] != "unknown" || log["state"] != row["state"] || recap["state"] != row["state"] || log["running"] != "runs sleep 600 for 81 minutes" {
+		t.Errorf("state after timeout: list %v, log %v, recap %v, command %v", row["state"], log["state"], recap["state"], log["running"])
+	}
+	activity(ActivityToolDone, now)
+	row = detectionRow(t, sp, "list-agents", s.Name(), id)
 	if row["running"] != nil {
 		t.Errorf("a finished tool is still current: %v", row)
 	}

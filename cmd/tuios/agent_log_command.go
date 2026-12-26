@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -59,6 +60,7 @@ type agentLogRecap struct {
 }
 
 type agentLogResult struct {
+	State   string          `json:"state"`
 	Running string          `json:"running"`
 	Entries []agentLogEntry `json:"entries"`
 	LastSeq uint64          `json:"last_seq"`
@@ -142,7 +144,7 @@ func printAgentLog(w io.Writer, raw json.RawMessage) error {
 		fmt.Fprintf(w, "%s  %-9s %s\n", time.Unix(0, e.At).Format("15:04:05"), agentLogLabel(e), agentLogDetail(e))
 	}
 	if res.Running != "" {
-		fmt.Fprintf(w, "Now: working  %s\n", plainLine(res.Running))
+		fmt.Fprintf(w, "Now: %s  %s\n", plainLine(cmp.Or(res.State, "working")), plainLine(res.Running))
 	}
 	return nil
 }
