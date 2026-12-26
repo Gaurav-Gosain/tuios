@@ -203,7 +203,7 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 		g.raiseExt(spanY, spanHi)
 		g.dropTail(spanY)
 		if g.prot != nil {
-			g.clearProtected(spanY, spanLo, spanHi-spanLo)
+			g.clearProtected(spanY, spanLo, spanHi)
 		}
 		e.markPrinted(spanLo, spanY, spanHi-spanLo)
 		spanY = -1
