@@ -37,16 +37,17 @@ func TestSettingsPanelReachesEveryOption(t *testing.T) {
 		}
 	}
 
+	excludedMap := settingsUIExcludedMap()
 	var missing []string
 	for _, o := range config.Options() {
 		if _, ok := reached[o.Path]; ok {
-			if reason, excluded := settingsUIExcluded[o.Path]; excluded {
+			if reason, excluded := excludedMap[o.Path]; excluded {
 				t.Errorf("option %q has a row and is also excluded (%q); drop the exclusion",
 					o.Path, reason)
 			}
 			continue
 		}
-		if _, excluded := settingsUIExcluded[o.Path]; excluded {
+		if _, excluded := excludedMap[o.Path]; excluded {
 			continue
 		}
 		missing = append(missing, o.Path)
@@ -59,7 +60,7 @@ func TestSettingsPanelReachesEveryOption(t *testing.T) {
 			len(missing), strings.Join(missing, "\n  "), missing[0])
 	}
 
-	for path := range settingsUIExcluded {
+	for path := range excludedMap {
 		if _, ok := config.LookupOption(path); !ok {
 			t.Errorf("settingsUIExcluded names %q, which the registry no longer carries", path)
 		}

@@ -139,7 +139,7 @@ func (m *OS) placeGeneratedRows(cats []settingsCategory, folded []settingsRow) [
 		if reached[o.Path] {
 			continue
 		}
-		if _, excluded := settingsUIExcluded[o.Path]; excluded {
+		if _, excluded := settingsUIExcludedMap()[o.Path]; excluded {
 			continue
 		}
 		i := tab(fileKeyFallbackTab)

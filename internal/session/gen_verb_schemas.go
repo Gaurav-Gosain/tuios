@@ -19,7 +19,36 @@ type verbSchema struct {
 	Render  string `json:"d,omitempty"`
 }
 
-func main() {
+type errorCode struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
+}
+
+func writeGZ(path string, raw []byte) int {
+	var gz bytes.Buffer
+	w, err := gzip.NewWriterLevel(&gz, gzip.BestCompression)
+	if err != nil {
+		panic(err)
+	}
+	if _, err := w.Write(raw); err != nil {
+		panic(err)
+	}
+	if err := w.Close(); err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(path, gz.Bytes(), 0o644); err != nil {
+		panic(err)
+	}
+	return gz.Len()
+}
+
+func putStr(buf *bytes.Buffer, tmp *[binary.MaxVarintLen64]byte, s string) {
+	n := binary.PutUvarint(tmp[:], uint64(len(s)))
+	buf.Write(tmp[:n])
+	buf.WriteString(s)
+}
+
+func genVerbSchemas() {
 	raw, err := os.ReadFile("verb_schemas.json")
 	if err != nil {
 		panic(err)
@@ -31,37 +60,42 @@ func main() {
 
 	var buf bytes.Buffer
 	var tmp [binary.MaxVarintLen64]byte
-	putUvarint := func(v uint64) {
-		n := binary.PutUvarint(tmp[:], v)
-		buf.Write(tmp[:n])
-	}
-	putStr := func(s string) {
-		putUvarint(uint64(len(s)))
-		buf.WriteString(s)
-	}
-
-	putUvarint(uint64(len(list)))
+	n := binary.PutUvarint(tmp[:], uint64(len(list)))
+	buf.Write(tmp[:n])
 	for _, sc := range list {
-		putStr(sc.Name)
-		putStr(sc.Params)
-		putStr(sc.Returns)
-		putStr(sc.Stream)
-		putStr(sc.Render)
+		putStr(&buf, &tmp, sc.Name)
+		putStr(&buf, &tmp, sc.Params)
+		putStr(&buf, &tmp, sc.Returns)
+		putStr(&buf, &tmp, sc.Stream)
+		putStr(&buf, &tmp, sc.Render)
 	}
+	gzLen := writeGZ("verb_schemas.bin.gz", buf.Bytes())
+	fmt.Printf("wrote verb_schemas.bin.gz: %d raw -> %d gz bytes (%d verbs)\n", buf.Len(), gzLen, len(list))
+}
 
-	var gz bytes.Buffer
-	w, err := gzip.NewWriterLevel(&gz, gzip.BestCompression)
+func genErrorCodes() {
+	raw, err := os.ReadFile("error_codes.json")
 	if err != nil {
 		panic(err)
 	}
-	if _, err := w.Write(buf.Bytes()); err != nil {
+	var list []errorCode
+	if err := json.Unmarshal(raw, &list); err != nil {
 		panic(err)
 	}
-	if err := w.Close(); err != nil {
-		panic(err)
+
+	var buf bytes.Buffer
+	var tmp [binary.MaxVarintLen64]byte
+	n := binary.PutUvarint(tmp[:], uint64(len(list)))
+	buf.Write(tmp[:n])
+	for _, e := range list {
+		putStr(&buf, &tmp, e.Code)
+		putStr(&buf, &tmp, e.Description)
 	}
-	if err := os.WriteFile("verb_schemas.bin.gz", gz.Bytes(), 0o644); err != nil {
-		panic(err)
-	}
-	fmt.Printf("wrote verb_schemas.bin.gz: %d raw -> %d gz bytes (%d verbs)\n", buf.Len(), gz.Len(), len(list))
+	gzLen := writeGZ("error_codes.bin.gz", buf.Bytes())
+	fmt.Printf("wrote error_codes.bin.gz: %d raw -> %d gz bytes (%d codes)\n", buf.Len(), gzLen, len(list))
+}
+
+func main() {
+	genVerbSchemas()
+	genErrorCodes()
 }

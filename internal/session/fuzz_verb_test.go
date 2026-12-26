@@ -70,7 +70,7 @@ func FuzzVerbDispatch(f *testing.F) {
 	f.Add([]byte(`{"id":1,"verb":"capture-pane","params":{"lines":-99999999999,"window":"\u0000"}}`))
 
 	codes := map[string]bool{}
-	for _, c := range errorCodeCatalog {
+	for _, c := range errorCodeCatalog() {
 		codes[c.Code] = true
 	}
 	safe := map[string]bool{}

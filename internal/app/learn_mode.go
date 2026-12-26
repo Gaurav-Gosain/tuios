@@ -24,57 +24,13 @@ const (
 	learnNotePaste    = "Paste with your browser here: Cmd+V or Ctrl+Shift+V."
 )
 
-var learnUnavailable = map[string]string{
-	"quit":                    learnNoteQuit,
-	"prefix_quit":             learnNoteQuit,
-	"kill_session_quit":       learnNoteQuit,
-	"prefix_detach":           learnNoteSessions,
-	"prefix_close_session":    learnNoteSessions,
-	"prefix_session_switcher": learnNoteSessions,
-	"new_session":             learnNoteSessions,
-	"next_session":            learnNoteSessions,
-	"prev_session":            learnNoteSessions,
-	"next_host":               learnNoteSessions,
-	"prev_host":               learnNoteSessions,
-	"kill_session":            learnNoteSessions,
-	"kill_session_next":       learnNoteSessions,
-	"rename_session":          learnNoteSessions,
-	"set_note":                learnNoteSessions,
-	"session_new_worktree":    learnNoteSessions,
-	"session_unlock_worktree": learnNoteSessions,
-	"repo_new_worktree":       learnNoteSessions,
-	"repo_toggle_fold":        learnNoteSessions,
-	"prefix_mail":             learnNoteMail,
-	"screenshot":              learnNoteShot,
-	"screenshot_window":       learnNoteShot,
-	"screenshot_screen":       learnNoteShot,
-	"prefix_screenshot":       learnNoteShot,
-	"record_screen":           learnNoteRecord,
-	"record_mark":             learnNoteRecord,
-	"toggle_tape_manager":     learnNoteTapes,
-	"tape_prefix_review":      learnNoteTapes,
-	"tape_prefix_record":      learnNoteRecord,
-	"layout_prefix_save":      learnNoteFiles,
-	"file_create":             learnNoteFiles,
-	"file_rename":             learnNoteFiles,
-	"file_delete":             learnNoteFiles,
-	"file_delete_forever":     learnNoteFiles,
-	"file_copy":               learnNoteFiles,
-	"file_cut":                learnNoteFiles,
-	"file_paste":              learnNoteFiles,
-	"file_copy_path":          learnNoteFiles,
-	"file_send":               learnNoteFiles,
-	"file_open_system":        learnNoteFiles,
-	"paste_clipboard":         learnNotePaste,
-	"terminal_paste_host":     learnNotePaste,
-}
-
 // LearnUnavailableActions lists the actions Learn mode turns off, with the
 // note each one shows. The browser build hands it to the page, so a lesson can
 // tell a key that did nothing from one that is off in the demo.
 func LearnUnavailableActions() map[string]string {
-	out := make(map[string]string, len(learnUnavailable))
-	maps.Copy(out, learnUnavailable)
+	src := learnUnavailableMap()
+	out := make(map[string]string, len(src))
+	maps.Copy(out, src)
 	return out
 }
 
@@ -84,7 +40,7 @@ func (m *OS) LearnBlocksAction(action string) bool {
 	if m == nil || !m.LearnMode {
 		return false
 	}
-	note, ok := learnUnavailable[action]
+	note, ok := learnUnavailableMap()[action]
 	if !ok {
 		return false
 	}

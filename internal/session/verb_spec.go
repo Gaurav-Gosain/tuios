@@ -16,6 +16,9 @@ import (
 //go:embed verb_schemas.bin.gz
 var verbSchemasBinGZ []byte
 
+//go:embed error_codes.bin.gz
+var errorCodesBinGZ []byte
+
 type verbSchemaSpec struct {
 	params  string
 	returns string
@@ -23,55 +26,73 @@ type verbSchemaSpec struct {
 	render  string
 }
 
+type errorCodeEntry struct {
+	Code        string `json:"code"`
+	Description string `json:"description"`
+}
+
 var (
 	verbSchemasOnce sync.Once
 	verbSchemasMap  map[string]verbSchemaSpec
+
+	errorCodesOnce sync.Once
+	errorCodesList []errorCodeEntry
 )
+
+type gzBinReader struct {
+	s string
+	i int
+}
+
+func newGZBinReader(gzBytes []byte) gzBinReader {
+	gz, err := gzip.NewReader(bytes.NewReader(gzBytes))
+	if err != nil {
+		panic(err)
+	}
+	raw, err := io.ReadAll(gz)
+	_ = gz.Close()
+	if err != nil {
+		panic(err)
+	}
+	return gzBinReader{s: string(raw)}
+}
+
+func (r *gzBinReader) uvarint() int {
+	var v uint64
+	var sh uint
+	for {
+		b := r.s[r.i]
+		r.i++
+		if b < 0x80 {
+			return int(v | uint64(b)<<sh)
+		}
+		v |= uint64(b&0x7f) << sh
+		sh += 7
+	}
+}
+
+func (r *gzBinReader) str() string {
+	n := r.uvarint()
+	if n == 0 {
+		return ""
+	}
+	v := r.s[r.i : r.i+n]
+	r.i += n
+	return v
+}
 
 func loadVerbSchemas() map[string]verbSchemaSpec {
 	verbSchemasOnce.Do(func() {
-		gz, err := gzip.NewReader(bytes.NewReader(verbSchemasBinGZ))
-		if err != nil {
-			panic(err)
-		}
-		raw, err := io.ReadAll(gz)
-		_ = gz.Close()
-		if err != nil {
-			panic(err)
-		}
-		s := string(raw)
-		i := 0
-		uvarint := func() int {
-			var v uint64
-			var sh uint
-			for {
-				b := s[i]
-				i++
-				if b < 0x80 {
-					return int(v | uint64(b)<<sh)
-				}
-				v |= uint64(b&0x7f) << sh
-				sh += 7
-			}
-		}
-		str := func() string {
-			n := uvarint()
-			if n == 0 {
-				return ""
-			}
-			v := s[i : i+n]
-			i += n
-			return v
-		}
-		count := uvarint()
+		r := newGZBinReader(verbSchemasBinGZ)
+		count := r.uvarint()
 		out := make(map[string]verbSchemaSpec, count)
 		for range count {
-			name := str()
+			name := r.str()
 			out[name] = verbSchemaSpec{
-				params:  str(),
-				returns: str(),
-				stream:  str(),
-				render:  str(),
+				params:  r.str(),
+				returns: r.str(),
+				stream:  r.str(),
+				render:  r.str(),
 			}
 		}
 		verbSchemasMap = out
@@ -90,6 +111,22 @@ const (
 	ruleTransfer
 	rulePluginUI
 )
+
+func errorCodeCatalog() []errorCodeEntry {
+	errorCodesOnce.Do(func() {
+		r := newGZBinReader(errorCodesBinGZ)
+		count := r.uvarint()
+		out := make([]errorCodeEntry, count)
+		for i := range count {
+			out[i] = errorCodeEntry{
+				Code:        r.str(),
+				Description: r.str(),
+			}
+		}
+		errorCodesList = out
+	})
+	return errorCodesList
+}
 
 type verbDef struct {
 	name    string

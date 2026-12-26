@@ -803,7 +803,7 @@ func (d *Daemon) verbListVerbs(_ *connState, params json.RawMessage) (any, *verb
 			"min_version":    MinVerbProtocolVersion,
 			"daemon_version": d.version,
 			"verbs":          []verbDoc{describeVerbWith(p.Verb, entry, verbDocTextFor(p.Verb))},
-			"error_codes":    errorCodeCatalog,
+			"error_codes":    errorCodeCatalog(),
 			"envelope":       verbEnvelopeDoc,
 		}, nil
 	}
@@ -820,7 +820,7 @@ func (d *Daemon) verbListVerbs(_ *connState, params json.RawMessage) (any, *verb
 		"min_version":    MinVerbProtocolVersion,
 		"daemon_version": d.version,
 		"verbs":          verbs,
-		"error_codes":    errorCodeCatalog,
+		"error_codes":    errorCodeCatalog(),
 		"envelope":       verbEnvelopeDoc,
 	}, nil
 }
