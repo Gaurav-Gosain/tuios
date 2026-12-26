@@ -343,10 +343,11 @@ func parse(h, output string) []Reading {
 				continue
 			}
 			model = strings.TrimSpace(f[0])
-			if !modelNameRE().MatchString(model) || !strings.ContainsAny(f[1], "0123456789") && !strings.Contains(strings.ToLower(f[1]), "week") {
+			period := strings.ToLower(strings.TrimSpace(f[1]))
+			week = strings.Contains(period, "week")
+			if !modelNameRE().MatchString(model) || !week && !strings.ContainsAny(period, "0123456789") && period != "five hour limit" {
 				continue
 			}
-			week = strings.Contains(strings.ToLower(f[1]), "week")
 			if len(f) > 3 {
 				reset = f[3]
 			}
@@ -370,7 +371,7 @@ func parse(h, output string) []Reading {
 			rows = append(rows, Reading{Harness: h, Model: model, At: now})
 		}
 		reset = strings.TrimSpace(reset)
-		if resetTime(reset, now).IsZero() && !slices.Contains([]string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}, reset) {
+		if resetTime(reset, now).IsZero() && weekday(reset) < 0 {
 			reset = ""
 		}
 		w := &Window{Used: used, Reset: reset, Minutes: 300}

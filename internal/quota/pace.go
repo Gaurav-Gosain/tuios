@@ -30,12 +30,29 @@ func resetTime(s string, at time.Time) time.Time {
 	return time.Time{}
 }
 
+func weekday(s string) time.Weekday {
+	for day := time.Sunday; day <= time.Saturday; day++ {
+		if day.String() == s {
+			return day
+		}
+	}
+	return -1
+}
+
 func (w *Window) expired(at, now time.Time) bool {
 	if w.Reset == "" {
 		return false
 	}
 	reset := resetTime(w.Reset, at)
-	return !reset.IsZero() && !now.Before(reset)
+	if reset.IsZero() {
+		day := weekday(w.Reset)
+		if day < 0 {
+			return false
+		}
+		days := int(day-at.Weekday()+7) % 7
+		reset = time.Date(at.Year(), at.Month(), at.Day()+days+1, 0, 0, 0, 0, at.Location())
+	}
+	return !now.Before(reset)
 }
 
 func (w *Window) forecast(at time.Time) {
