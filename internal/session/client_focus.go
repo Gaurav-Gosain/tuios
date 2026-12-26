@@ -31,6 +31,9 @@ func (d *Daemon) handleClientFocus(cs *connState, msg *Message) error {
 	if err := msg.ParsePayload(&p); err != nil {
 		return errfmt.Errorf("invalid client focus payload: %w", err)
 	}
+	if p.Focused {
+		d.noteClientActive(cs)
+	}
 	f := focusOut
 	if p.Focused {
 		f = focusIn

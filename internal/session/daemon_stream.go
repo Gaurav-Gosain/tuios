@@ -433,6 +433,7 @@ func (d *Daemon) resyncAfterAway(cs *connState, pty *PTY, sub *ptySubscriber) *p
 		return nil
 	}
 	pty.wakePacer()
+	_ = pty.flushVT(d.ctx)
 	state, _ := pty.frameState()
 	if state == nil {
 		return nil

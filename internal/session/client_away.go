@@ -21,11 +21,38 @@ func (cs *connState) awayWait() <-chan struct{} {
 	return ch
 }
 
+// clearsAway reports whether a client message proves a live user or window is
+// actively interacting on this connection, so a stale away flag must be
+// cleared immediately instead of leaving the client looking at an old screen.
+func clearsAway(mt MessageType) bool {
+	switch mt {
+	case MsgInput, MsgResize, MsgAttach, MsgCreatePTY, MsgClosePTY,
+		MsgClientActivity, MsgTypeAtPrompt, MsgUpdateState, MsgLayoutTree,
+		MsgMasterLayout, MsgScrollColumns, MsgSidebarVisibility,
+		MsgSessionUsed, MsgSubscribePTY, MsgGetTerminalState, MsgReadHistory,
+		MsgExecuteCommand, MsgPTYLag, MsgPTYFrameDrawn, MsgPTYGraphicsTaken:
+		return true
+	}
+	return false
+}
+
+func (d *Daemon) noteClientActive(cs *connState) {
+	if !cs.awayFlag.Load() {
+		return
+	}
+	d.setClientAway(cs, false)
+}
+
 func (d *Daemon) handleClientAway(cs *connState, msg *Message) error {
 	var p ClientAwayPayload
 	if err := msg.ParsePayload(&p); err != nil {
 		return errfmt.Errorf("invalid client away payload: %w", err)
 	}
+	d.setClientAway(cs, p.Away)
+	return nil
+}
+
+func (d *Daemon) setClientAway(cs *connState, away bool) {
 	var (
 		wakeCh       chan struct{}
 		wakeSubs     []*ptySubscriber
@@ -36,11 +63,11 @@ func (d *Daemon) handleClientAway(cs *connState, msg *Message) error {
 	)
 	cs.mu.Lock()
 	was := cs.away
-	cs.away = p.Away
-	cs.awayFlag.Store(p.Away)
-	if p.Away && !was {
+	cs.away = away
+	cs.awayFlag.Store(away)
+	if away && !was {
 		cs.awayCh = make(chan struct{})
-	} else if !p.Away && was {
+	} else if !away && was {
 		wakeCh = cs.awayCh
 		cs.awayCh = nil
 		for _, sub := range cs.ptySubscriptions {
@@ -64,10 +91,9 @@ func (d *Daemon) handleClientAway(cs *connState, msg *Message) error {
 	for _, sub := range wakeSubs {
 		sub.out.Signal()
 	}
-	if !p.Away && was {
+	if !away && was {
 		d.flushAwayReturn(cs, sessionID, dirtyState, dirtyListing, dirtyHosts)
 	}
-	return nil
 }
 
 func (d *Daemon) flushAwayReturn(cs *connState, sessionID string, dirtyState, dirtyListing, dirtyHosts bool) {

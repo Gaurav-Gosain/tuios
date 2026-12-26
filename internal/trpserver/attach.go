@@ -131,23 +131,31 @@ func (a *attachment) close(err error) {
 
 func (a *attachment) connected(lc *linkConn) {
 	a.mu.Lock()
-	if a.lc == lc {
+	if a.lc != lc {
+		a.lc = lc
+		for pane, ring := range a.rings {
+			a.servePane(lc, pane, ring, lc.panes[trplink.PaneKey(a.id, pane)])
+		}
+	}
+	a.awayMu.Lock()
+	a.away = false
+	a.flushAwayLocked()
+	a.awayMu.Unlock()
+	a.mu.Unlock()
+}
+
+func (a *attachment) disconnected(lc *linkConn) {
+	a.mu.Lock()
+	if a.lc != lc {
 		a.mu.Unlock()
 		return
 	}
-	a.lc = lc
-	for pane, ring := range a.rings {
-		a.servePane(lc, pane, ring, lc.panes[trplink.PaneKey(a.id, pane)])
-	}
-	a.mu.Unlock()
-	a.setAway(false)
-}
-
-func (a *attachment) setAway(away bool) {
+	a.lc = nil
 	a.awayMu.Lock()
-	defer a.awayMu.Unlock()
-	a.away = away
+	a.away = true
 	a.flushAwayLocked()
+	a.awayMu.Unlock()
+	a.mu.Unlock()
 }
 
 func (a *attachment) flushAwayLocked() {

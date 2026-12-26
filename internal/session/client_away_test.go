@@ -293,3 +293,299 @@ func TestAwayClientUnsubscribeWhileAwayExitsCleanly(t *testing.T) {
 	}
 	t.Fatalf("subscriber still attached after unsubscribe while away: count=%d", pty.subscriberCount.Load())
 }
+
+func feedPTYWithVT(p *PTY, data []byte) {
+	p.outputMu.Lock()
+	seq := p.appendToBuffer(data)
+	p.outputMu.Unlock()
+	p.terminalMu.Lock()
+	if p.terminal != nil {
+		_, _ = p.terminal.Write(data)
+		p.vtSeq = seq
+	}
+	p.terminalMu.Unlock()
+	p.broadcast(ptyChunk{data: data}, seq)
+}
+
+func awayScreenContains(t *testing.T, st *TerminalState, needle string) bool {
+	t.Helper()
+	if st == nil {
+		return false
+	}
+	if st.Packed() {
+		if err := st.Unpack(); err != nil {
+			t.Fatalf("unpack frame state: %v", err)
+		}
+	}
+	var b bytes.Buffer
+	for _, row := range st.Screen {
+		for _, c := range row {
+			b.WriteString(c.Content)
+		}
+		b.WriteByte('\n')
+	}
+	return bytes.Contains(b.Bytes(), []byte(needle))
+}
+
+// TestAwayClearedOnLiveInteractionNeverShowsOldScreen ensures a client wrongly
+// held in away=true (e.g., a tablet with the keyboard open or a link whose
+// away=false raced) immediately clears away on live input or focus-in, receives
+// a fresh MsgPTYFrame with the current screen and any dirty StateSync, and
+// resumes live output.
+func TestAwayClearedOnLiveInteractionNeverShowsOldScreen(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wake func(cc net.Conn, send func(MessageType, any), ptyID string)
+	}{
+		{
+			name: "tablet keyboard MsgInput",
+			wake: func(cc net.Conn, _ func(MessageType, any), ptyID string) {
+				if err := WritePTYInput(cc, ptyID, []byte(" ")); err != nil {
+					t.Fatal(err)
+				}
+			},
+		},
+		{
+			name: "window MsgClientFocus true",
+			wake: func(_ net.Conn, send func(MessageType, any), _ string) {
+				send(MsgClientFocus, &ClientFocusPayload{Focused: true})
+			},
+		},
+		{
+			name: "MsgClientActivity",
+			wake: func(_ net.Conn, send func(MessageType, any), _ string) {
+				send(MsgClientActivity, nil)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, sp := startTestDaemon(t)
+			sess, err := d.manager.CreateSession("tablet", &SessionConfig{}, 120, 40)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stopSessionSaver(sess)
+			w, err := sess.AddDaemonWindow("p0", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pty := sess.GetPTY(w.PTYID)
+
+			cc, br, rxBytes := dialAwayTestClient(t, sp, "tablet", []string{
+				string(FeatureClientAway),
+				string(FeaturePTYFrames),
+				string(FeatureRemoteHistory),
+			})
+			send := func(mt MessageType, payload any) {
+				m, err := NewMessage(mt, payload)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := WriteMessage(cc, m); err != nil {
+					t.Fatal(err)
+				}
+			}
+			send(MsgSubscribePTY, &SubscribePTYPayload{PTYID: w.PTYID, Frames: true})
+
+			gotFrame := make(chan *TerminalState, 8)
+			gotStateSync := make(chan struct{}, 8)
+			gotLive := make(chan []byte, 64)
+			go func() {
+				for {
+					m, err := ReadMessage(br)
+					if err != nil {
+						return
+					}
+					switch m.Type {
+					case MsgPTYFrame:
+						var fp PTYFramePayload
+						if m.ParsePayload(&fp) == nil {
+							select {
+							case gotFrame <- fp.State:
+							default:
+							}
+						}
+					case MsgStateSync:
+						select {
+						case gotStateSync <- struct{}{}:
+						default:
+						}
+					case MsgPTYOutput:
+						if _, data, err := ParseBinaryPTYMessage(m.Payload); err == nil {
+							select {
+							case gotLive <- append([]byte(nil), data...):
+							default:
+							}
+						}
+					}
+				}
+			}()
+			time.Sleep(100 * time.Millisecond)
+
+			// Client is wrongly marked away; screen updates while away.
+			send(MsgClientAway, &ClientAwayPayload{Away: true})
+			time.Sleep(100 * time.Millisecond)
+			rx0 := rxBytes.Load()
+			feedPTYWithVT(pty, []byte("\x1b[HFRESH_SCREEN_MARKER"))
+			d.broadcastStateSync(sess.ID, sess.GetState(), "update", "")
+			time.Sleep(150 * time.Millisecond)
+			if got := rxBytes.Load() - rx0; got != 0 {
+				t.Fatalf("while away received %d bytes, want 0", got)
+			}
+
+			// Live interaction arrives WITHOUT MsgClientAway{Away: false}.
+			tc.wake(cc, send, w.PTYID)
+
+			select {
+			case st := <-gotFrame:
+				if !awayScreenContains(t, st, "FRESH_SCREEN_MARKER") {
+					t.Fatalf("resync MsgPTYFrame missing FRESH_SCREEN_MARKER (state=%v)", st != nil)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("live interaction did not trigger fresh MsgPTYFrame resync")
+			}
+			select {
+			case <-gotStateSync:
+			case <-time.After(3 * time.Second):
+				t.Fatal("live interaction did not flush dirty MsgStateSync")
+			}
+
+			// Subsequent live output must stream immediately without further away messages.
+			pty.feedReads([]byte("AFTER_WAKE_LIVE"))
+			deadline := time.After(3 * time.Second)
+			for {
+				select {
+				case data := <-gotLive:
+					if bytes.Contains(data, []byte("AFTER_WAKE_LIVE")) {
+						return
+					}
+				case <-deadline:
+					t.Fatal("live output did not resume after live interaction cleared away")
+				}
+			}
+		})
+	}
+}
+
+// TestAwayTwoWindowsSameDeviceIndependent ensures two connections attached to
+// the same session (such as two windows of the same device) isolate away state:
+// window A going away stops traffic to A without dropping a byte or state sync
+// to window B.
+func TestAwayTwoWindowsSameDeviceIndependent(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess, err := d.manager.CreateSession("dual", &SessionConfig{}, 120, 40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopSessionSaver(sess)
+	w, err := sess.AddDaemonWindow("p0", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pty := sess.GetPTY(w.PTYID)
+
+	feats := []string{string(FeatureClientAway), string(FeaturePTYFrames), string(FeatureRemoteHistory)}
+	ccA, brA, rxA := dialAwayTestClient(t, sp, "dual", feats)
+	ccB, brB, _ := dialAwayTestClient(t, sp, "dual", feats)
+
+	sendOn := func(c net.Conn, mt MessageType, payload any) {
+		m, err := NewMessage(mt, payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := WriteMessage(c, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sendOn(ccA, MsgSubscribePTY, &SubscribePTYPayload{PTYID: w.PTYID, Frames: true})
+	sendOn(ccB, MsgSubscribePTY, &SubscribePTYPayload{PTYID: w.PTYID, Frames: true})
+
+	gotFrameA := make(chan *TerminalState, 8)
+	go func() {
+		for {
+			m, err := ReadMessage(brA)
+			if err != nil {
+				return
+			}
+			if m.Type == MsgPTYFrame {
+				var fp PTYFramePayload
+				if m.ParsePayload(&fp) == nil {
+					select {
+					case gotFrameA <- fp.State:
+					default:
+					}
+				}
+			}
+		}
+	}()
+
+	gotOutB := make(chan []byte, 64)
+	var syncB atomic.Int64
+	go func() {
+		for {
+			m, err := ReadMessage(brB)
+			if err != nil {
+				return
+			}
+			switch m.Type {
+			case MsgPTYOutput:
+				if _, data, err := ParseBinaryPTYMessage(m.Payload); err == nil {
+					select {
+					case gotOutB <- append([]byte(nil), data...):
+					default:
+					}
+				}
+			case MsgStateSync:
+				syncB.Add(1)
+			}
+		}
+	}()
+	time.Sleep(120 * time.Millisecond)
+
+	// Window A goes away while Window B stays active.
+	sendOn(ccA, MsgClientAway, &ClientAwayPayload{Away: true})
+	time.Sleep(100 * time.Millisecond)
+
+	rxA0 := rxA.Load()
+	syncB0 := syncB.Load()
+
+	feedPTYWithVT(pty, []byte("\x1b[HBOTH_WINDOWS_TEXT"))
+	d.broadcastStateSync(sess.ID, sess.GetState(), "update", "")
+
+	// Window B must receive live PTY output and StateSync immediately.
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case data := <-gotOutB:
+			if bytes.Contains(data, []byte("BOTH_WINDOWS_TEXT")) {
+				goto gotB
+			}
+		case <-deadline:
+			t.Fatal("active window B did not receive live PTY output while window A was away")
+		}
+	}
+gotB:
+	for wait := time.Now().Add(2 * time.Second); time.Now().Before(wait); {
+		if syncB.Load() > syncB0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if syncB.Load() <= syncB0 {
+		t.Fatal("active window B did not receive StateSync while window A was away")
+	}
+	if got := rxA.Load() - rxA0; got != 0 {
+		t.Fatalf("away window A received %d bytes, want 0", got)
+	}
+
+	// Window A returns and must receive the up-to-date screen.
+	sendOn(ccA, MsgClientAway, &ClientAwayPayload{Away: false})
+	select {
+	case st := <-gotFrameA:
+		if !awayScreenContains(t, st, "BOTH_WINDOWS_TEXT") {
+			t.Fatal("returning window A did not receive BOTH_WINDOWS_TEXT in resync frame")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("returning window A did not receive MsgPTYFrame")
+	}
+}

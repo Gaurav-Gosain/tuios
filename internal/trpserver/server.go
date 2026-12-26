@@ -542,7 +542,7 @@ func (cs *clientSession) disconnected(lc *linkConn) {
 	}
 	cs.mu.Unlock()
 	for _, a := range attaches {
-		a.setAway(true)
+		a.disconnected(lc)
 	}
 	cs.s.kickReap()
 }

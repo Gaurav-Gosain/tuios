@@ -2035,6 +2035,9 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 	if msg.Type != MsgList {
 		d.wakes.listing.Set()
 	}
+	if clearsAway(msg.Type) {
+		d.noteClientActive(cs)
+	}
 	switch msg.Type {
 	case MsgHello:
 		return d.handleHello(cs, msg)
