@@ -244,6 +244,9 @@ func (b promptBox) changed(p mailProof) bool {
 	if b.line == text {
 		return false
 	}
+	if p.harness == "opencode" && strings.HasPrefix(b.line, "[Pasted ~") {
+		return b.line != "[Pasted ~"+strconv.Itoa(strings.Count(p.prompt, "\n")+1)+" lines]"
+	}
 	if count, ok := strings.CutPrefix(b.line, "[Pasted Content "); ok {
 		if number, ok := strings.CutSuffix(count, " chars]"); ok {
 			if chars, err := strconv.Atoi(number); err == nil {
@@ -274,6 +277,9 @@ func (l draftLayout) wraps(line, rest, part string) bool {
 	spaces := len(rest) - len(strings.TrimLeft(rest, " "))
 	if spaces == 0 && room > 3 {
 		return false
+	}
+	if spaces > 0 {
+		room -= 2
 	}
 	return spaces+ansi.StringWidth(part) > room
 }
@@ -310,7 +316,90 @@ func (l draftLayout) continuation(line string, shown []string, start int) int {
 	return 0
 }
 
+func (l draftLayout) codexLastPage(shown []string, below int) bool {
+	if below > 1 || len(shown) < mailBoxRows || l.positions[0] > 3 || !strings.HasPrefix(shown[0], "› ") {
+		return false
+	}
+	rest := l.text
+	for i := len(shown) - 1; i >= 0; i-- {
+		if l.positions[i] != len(l.positions)-below-len(shown)+i {
+			return false
+		}
+		prefix := "  "
+		if i == 0 {
+			prefix = "› "
+		}
+		line, ok := strings.CutPrefix(shown[i], prefix)
+		if !ok || line == "" {
+			return false
+		}
+		rest, ok = strings.CutSuffix(rest, "\n"+line)
+		if !ok {
+			return false
+		}
+	}
+	return rest != ""
+}
+
+func (l draftLayout) openCodeDraft(tail []string) (string, bool) {
+	for end, row := range slices.Backward(tail) {
+		edge := strings.TrimLeft(row, " ")
+		if !strings.HasPrefix(edge, "╹▀▀▀") || end < 4 {
+			continue
+		}
+		margin := strings.TrimSuffix(row, edge)
+		bar := margin + "┃"
+		if tail[end-2] != bar {
+			return "", false
+		}
+		start := end - 3
+		for start > 0 && strings.HasPrefix(tail[start-1], bar) {
+			start--
+		}
+		if tail[start] != bar || start >= end-3 {
+			return "", false
+		}
+		pad := 2
+		if margin == " " {
+			pad = 1
+		}
+		prefix := bar + strings.Repeat(" ", pad)
+		var lines []string
+		for _, line := range tail[start+1 : end-2] {
+			part, ok := strings.CutPrefix(line, prefix)
+			if !ok {
+				return "", false
+			}
+			lines = append(lines, "  "+part)
+		}
+		first := lines[0][2:]
+		if len(lines) == 1 {
+			return first, true
+		}
+		l.width = ansi.StringWidth(edge) - 2*pad + 2
+		l.positions = l.positions[start+1 : end-2]
+		if l.continuation(first, lines, 0) == len(lines)-1 {
+			return l.text, false
+		}
+		return "", false
+	}
+	return "", false
+}
+
 func (l draftLayout) draftLine(reg *harness.Registry, hid string, tail, shown []string, below int, sent []string) (string, bool) {
+	if hid == "opencode" {
+		return l.openCodeDraft(tail)
+	}
+	if hid == "codex" {
+		n := len(tail)
+		if n >= 3 && strings.HasSuffix(tail[n-1], " · f2 to view") && strings.Contains(tail[n-1], "⚠") &&
+			strings.Contains(tail[n-2], " · ") && l.positions[n-2]-l.positions[n-3] > 1 {
+			tail, shown = tail[:n-1], shown[:n-1]
+		}
+		if l.codexLastPage(shown, below) {
+			return l.text, false
+		}
+	}
 	for i := len(shown) - 1; i >= 0; i-- {
 		row := strings.TrimSpace(shown[i])
 		sign, n := utf8.DecodeRuneInString(row)
