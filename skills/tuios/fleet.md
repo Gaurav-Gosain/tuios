@@ -278,7 +278,8 @@ tuios start-agent 'codex --model o5' --name tests --prompt 'Run the test suite a
 ```
 
 ```
-reviewer (4be1c09a) is ready: it reads idle.
+reviewer (4be1c09a) is ready. It reads idle.
+Pane 4be1c09a-7a3e-4c1d-9b52-0f6f3c2d8e11
 ```
 
 The pane is not focused unless you pass `--focus`. An agent that stops on a

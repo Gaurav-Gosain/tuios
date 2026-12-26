@@ -1444,7 +1444,7 @@ func TestHookClaimLapsesWithTheHarness(t *testing.T) {
 			}
 
 			if tc.protocol {
-				if out, err := tuiosCLI(t, base, "start-agent", fakeACP, "--protocol", "acp", "-s", session, "--name", "helper"); err != nil || !strings.Contains(out, "is ready: it reads idle") {
+				if out, err := tuiosCLI(t, base, "start-agent", fakeACP, "--protocol", "acp", "-s", session, "--name", "helper"); err != nil || !strings.Contains(out, "is ready. It reads idle") {
 					t.Fatalf("start-agent: %v\n%s", err, out)
 				}
 				win := windowID(t, base, session, "helper")

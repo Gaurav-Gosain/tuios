@@ -112,7 +112,7 @@ grants = ["admin"]
 	if err != nil {
 		t.Fatalf("start-agent --preset worker: %v\n%s", err, out)
 	}
-	if !regexp.MustCompile(`w2 \([0-9a-f]{8}\) is ready: .*[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`).MatchString(out) {
+	if !regexp.MustCompile(`(?m)^w2 \([0-9a-f]{8}\) is ready\. It reads .*\nPane [0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`).MatchString(out) {
 		t.Errorf("ASSERTION: the plain success line has no full id:\n%s", out)
 	}
 

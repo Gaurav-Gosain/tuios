@@ -60,7 +60,7 @@ func TestProtocolPaneTurnAndInboxApproval(t *testing.T) {
 	if err != nil {
 		t.Fatalf("start-agent: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "is ready: it reads idle") || !strings.Contains(out, "The prompt was typed and taken.") {
+	if !strings.Contains(out, "is ready. It reads idle") || !strings.Contains(out, "The prompt was typed and taken.") {
 		t.Fatalf("start-agent printed:\n%s", out)
 	}
 	pane := waitCapture(t, base, "e2e-agent", "helper", "connected to fakeacp 1.0", "you  hello there", "ECHO: hello there]0;pwned", "turn finished")

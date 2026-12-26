@@ -83,7 +83,7 @@ func TestProtocolPaneACPv2TurnAndPermission(t *testing.T) {
 	if err != nil {
 		t.Fatalf("start-agent: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "is ready: it reads idle") || !strings.Contains(out, "The prompt was typed and taken.") {
+	if !strings.Contains(out, "is ready. It reads idle") || !strings.Contains(out, "The prompt was typed and taken.") {
 		t.Fatalf("start-agent printed:\n%s", out)
 	}
 	term := attachAgentSession(t, base, "e2e-agent")
