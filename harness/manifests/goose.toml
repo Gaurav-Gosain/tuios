@@ -95,6 +95,7 @@ regex    = ['(?i)\.\.\.\s+\(ctrl\+c to interrupt\)\s*$']
 # How a prompt is typed in. goose reads its prompt with rustyline, which
 # reads a carriage return as Enter and turns bracketed paste on. Not measured.
 [input]
+interrupt       = "ctrl+c"
 submit          = "cr"
 bracketed_paste = true
 source          = "rustyline reads CR as Enter and enables bracketed paste; not measured"

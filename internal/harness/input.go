@@ -1,6 +1,10 @@
 package harness
 
-import "tuios.dev/harness"
+import (
+	"strings"
+
+	"tuios.dev/harness"
+)
 
 // InputProfile is what the prompt submitter needs from a harness's [input]
 // block, with the defaults applied.
@@ -42,4 +46,24 @@ func (r *Registry) InputProfile(id string) InputProfile {
 		p.Images = m.Input.Images
 	}
 	return p
+}
+
+// InterruptKey returns the key for a working terminal and whether to wait
+// for a change in its footer before sending the same key once more.
+func (r *Registry) InterruptKey(id, footer string) (key string, follow bool) {
+	m := r.Lookup(id)
+	if m == nil {
+		return "", false
+	}
+	in := m.Input
+	switch in.Interrupt {
+	case "esc":
+		key = "\x1b"
+	case "ctrl+c":
+		key = "\x03"
+	default:
+		return "", false
+	}
+	return key, in.InterruptAgain != "" && !strings.Contains(footer, in.InterruptAgain) ||
+		in.InterruptInsert != "" && strings.Contains(footer, in.InterruptInsert)
 }

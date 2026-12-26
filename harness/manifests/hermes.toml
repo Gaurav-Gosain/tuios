@@ -114,6 +114,7 @@ regex    = ['^✓[\x{FE0E}\x{FE0F}]?(?:\s|$)']
 
 # How a prompt is typed in. Not measured.
 [input]
+interrupt       = "ctrl+c"
 submit          = "cr"
 bracketed_paste = true
 source          = "default: Enter sends CR in raw mode; not measured"

@@ -34,7 +34,7 @@ all      = ["△ Permission required"]
 state    = "working"
 priority = 10
 message  = "Works on a turn."
-any      = ["esc interrupt", "esc to interrupt", "ctrl+c to interrupt"]
+any      = ["esc interrupt", "esc again to interrupt", "esc to interrupt", "ctrl+c to interrupt"]
 
 # A turn in progress, when the footer shows the moving block bar rather than
 # the hint. After herdr's opencode manifest (manifest version 2026.06.10.1,
@@ -94,6 +94,8 @@ empty   = [
 source  = "measured on opencode 1.18.30 and 2.5.1: empty box, draft, command palette and shell mode"
 
 [input]
+interrupt       = "esc"
+interrupt_again = "esc again to interrupt"
 submit          = "cr"
 bracketed_paste = true
 source          = "measured on opencode 1.18.30 (DECSET 2004 on, no kitty keyboard flags)"

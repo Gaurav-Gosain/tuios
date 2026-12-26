@@ -69,6 +69,7 @@ source       = "measured on pi 0.73.1: empty box, draft, shell mode, slash menu 
 
 # How a prompt is typed in. Not measured.
 [input]
+interrupt       = "esc"
 submit          = "cr"
 bracketed_paste = true
 source          = "default: Enter sends CR in raw mode; not measured"

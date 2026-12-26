@@ -85,6 +85,7 @@ dir    = "{home}/.cursor/projects"
 glob   = "*/agent-transcripts/*.jsonl"
 
 [input]
+interrupt       = "ctrl+c"
 submit          = "cr"
 bracketed_paste = true
 source          = "default: Enter sends CR in raw mode; not measured"

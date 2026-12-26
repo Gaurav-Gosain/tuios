@@ -4182,9 +4182,11 @@ a note says so.
 Stop the current turn and wait up to 4 seconds for it to end. The pane, the conversation and the queue stay open.
 You need permission to type in the pane. If the agent does not confirm the end, the command fails.
 
-Protocol panes request cancellation. Codex, Claude Code, Pi and OpenCode terminals use Escape.
-Other terminals must show the interrupt key. The command sends Ctrl+C twice only if the pane requests it.
-The command refuses a question or a draft.
+The terminal must show a running turn. The harness manifest specifies the interrupt key.
+OpenCode requests a second Escape. In vim mode, Claude Code can use the first Escape to leave INSERT.
+The command checks that the same turn still runs before it sends another key.
+It refuses a question, a draft or a protocol pane that did not report support.
+On success, `--json` returns `"status": "stopped"`. The next queued task can start immediately.
 
 ### `tuios tell-agent`
 

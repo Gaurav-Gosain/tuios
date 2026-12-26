@@ -54,6 +54,7 @@ all      = ["esc interrupt"]
 # How a prompt is typed in. Not measured; opencode, whose TUI Kilo shares,
 # turns on bracketed paste and submits on a carriage return.
 [input]
+interrupt       = "esc"
 submit          = "cr"
 bracketed_paste = true
 source          = "default: Enter sends CR in raw mode; shares opencode's TUI; not measured"

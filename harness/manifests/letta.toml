@@ -120,6 +120,7 @@ source = "derived from testdata/screens/rules/letta.txt: the bare prompt, placeh
 
 # How a prompt is typed in. Not measured.
 [input]
+interrupt       = "esc"
 submit          = "cr"
 bracketed_paste = true
 source          = "default: Enter sends CR in raw mode; not measured"

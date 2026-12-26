@@ -80,6 +80,8 @@ empty   = ['(?:\A|\n)[ \t]*╻▄{3,}\n[ \t]*┃\n[ \t]*╹▀{3,}\n[^\n]*/ comm
 source  = "measured on GitHub Copilot 1.0.98 and 1.0.129: empty box, draft, help overlay, shell mode and slash menu"
 
 [input]
+interrupt       = "esc"
+interrupt_again = "esc again to cancel"
 submit              = "cr"
 bracketed_paste     = true
 focus_before_submit = true

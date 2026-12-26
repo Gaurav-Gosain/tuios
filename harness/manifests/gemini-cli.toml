@@ -119,6 +119,7 @@ exclude = ["*.json[^l]*", "*.jsonl?*"]
 verify  = ["cwd"]
 
 [input]
+interrupt       = "esc"
 submit          = "cr"
 bracketed_paste = true
 source          = "Ink parse-keypress reads CR as return, LF as another key; not measured"

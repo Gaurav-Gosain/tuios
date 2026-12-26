@@ -344,6 +344,7 @@ noise  = '[\x{2800}-\x{28FF}]'
 source = "read from openai/codex rust-v0.165.0 (360319d8dee6) and its composer snapshots; the two-row footer measured on live codex-cli 0.166.0 and 0.167.0 screens (issue #1588); the faint placeholder measured on live codex-cli 0.179.0 at 80, 20 and 10 columns, and the dots at 65x8 and 43x6"
 
 [input]
+interrupt       = "esc"
 submit          = "cr"
 bracketed_paste = true
 source          = "measured on codex-cli 0.179.0 with tuios ask-agent: bracketed paste followed by CR"

@@ -88,6 +88,7 @@ all      = ["─", "(tab)", "shift+tab"]
 # How a prompt is typed in. Not measured: the prompt sits behind a signed-in
 # session on the machine these values were written on.
 [input]
+interrupt       = "esc"
 submit          = "cr"
 bracketed_paste = true
 source          = "default: Enter sends CR in raw mode; not measured"

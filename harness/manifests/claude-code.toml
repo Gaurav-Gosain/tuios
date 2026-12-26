@@ -567,6 +567,8 @@ verify = ["cwd", "version"]
 # insert a newline in the prompt. So a carriage return submits and a line feed
 # does not.
 [input]
+interrupt       = "esc"
+interrupt_insert = "-- INSERT --"
 submit          = "cr"
 bracketed_paste = true
 source          = "measured on Claude Code 2.1.280 (DECSET 2004 and 1004 on, kitty flags 5); Ctrl+J inserts a newline per code.claude.com/docs/en/interactive-mode"

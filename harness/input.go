@@ -17,6 +17,12 @@ import (
 // Source says where the values came from, in words, so a reader can tell a
 // measured fact from a documented one and both from a guess.
 type Input struct {
+	// Interrupt is the key that stops a running turn. Empty disables the request.
+	Interrupt string `toml:"interrupt"`
+	// InterruptAgain is the footer that requests a second press.
+	InterruptAgain string `toml:"interrupt_again"`
+	// InterruptInsert marks a mode where the first press leaves the editor.
+	InterruptInsert string `toml:"interrupt_insert"`
 	// Submit is the key that submits a prompt: "cr" (carriage return, what
 	// the Enter key sends in raw mode) or "lf" (line feed, Ctrl+J). Empty is
 	// cr.
@@ -56,6 +62,18 @@ const (
 )
 
 func (in *Input) normalize() error {
+	switch in.Interrupt {
+	case "":
+		if in.InterruptAgain != "" || in.InterruptInsert != "" {
+			return errorf("set interrupt before you set its footer")
+		}
+	case "esc", "ctrl+c":
+		if in.InterruptAgain != "" && in.InterruptInsert != "" {
+			return errorf("set either interrupt_again or interrupt_insert")
+		}
+	default:
+		return errorf("unknown interrupt key %q. Use esc or ctrl+c", in.Interrupt)
+	}
 	switch in.Submit = strings.ToLower(strings.TrimSpace(in.Submit)); in.Submit {
 	case "":
 		in.Submit = SubmitCR

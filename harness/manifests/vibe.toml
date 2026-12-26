@@ -18,6 +18,7 @@ exe_base = ["vibe-rs"]
 exe_glob = ["**/vibe/_bin/vibe-rs", "**/mistral-vibe/**"]
 
 [input]
+interrupt       = "esc"
 submit          = "cr"
 bracketed_paste = true
 

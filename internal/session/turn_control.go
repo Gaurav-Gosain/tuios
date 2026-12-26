@@ -125,6 +125,7 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		}
 		return nil
 	}
+	var follow func() *verbError
 	if protocol == "" && p.Text != "" {
 		ctx := withPasteGuard(context.Background(), func(bracketed bool) *verbError {
 			if !bracketed {
@@ -134,28 +135,23 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		})
 		ctx = withSubmitGuard(ctx, func() *verbError { return check(true) })
 		_, err = submitPrompt(ctx, pty, p.Text, d.agentMatcher.registry.InputProfile(w.AgentHarness))
+	} else if protocol == "" {
+		var ve *verbError
+		follow, ve = d.interruptTerminal(pty, w, func() *verbError { return check(false) })
+		if ve != nil {
+			return nil, ve
+		}
 	} else {
 		pty.deliveryHold.wait()
 		data := agentproto.TurnInput(turnKey, p.Text)
-		if protocol == "" {
-			data = turnStopKeys(pty, w.AgentHarness)
-			if len(data) == 0 {
-				return nil, inputHeld("the pane shows no instruction to stop the turn")
-			}
-		}
-		_, err = pty.writeNow(data, func() *verbError {
-			if protocol == "" && string(data) != string(turnStopKeys(pty, w.AgentHarness)) {
-				return inputHeld("the interrupt key changed")
-			}
-			return check(false)
-		}, func() { d.noteTyped(pty, data) })
+		_, err = pty.writeNow(data, func() *verbError { return check(false) }, func() { d.noteTyped(pty, data) })
 	}
 	if err != nil {
 		return nil, ptyWriteError(err)
 	}
 	out := map[string]any{"type": "ok", "window_id": w.ID, "action": verb}
 	if verb == "stop-turn" {
-		if ve := d.waitForTurnEnd(sess, pty, w, since, turnKey, pid); ve != nil {
+		if ve := d.waitForTurnEnd(sess, pty, w, since, turnKey, pid, follow); ve != nil {
 			return nil, ve
 		}
 		out["status"] = "stopped"
@@ -172,12 +168,20 @@ func currentAgentTurn(sess *Session, window string) (WindowState, int64, bool) {
 
 const stopTurnTimeout = 4 * time.Second
 
-func (d *Daemon) waitForTurnEnd(sess *Session, pty *PTY, w WindowState, since int64, key string, pid int) *verbError {
+func (d *Daemon) waitForTurnEnd(sess *Session, pty *PTY, w WindowState, since int64, key string, pid int, follow func() *verbError) *verbError {
 	deadline := time.NewTimer(stopTurnTimeout)
 	defer deadline.Stop()
 	tick := time.NewTicker(40 * time.Millisecond)
 	defer tick.Stop()
+	var followErr *verbError
 	for {
+		select {
+		case <-deadline.C:
+			return newVerbError(ErrVerbTimeout, "The agent did not confirm the end of the turn in 4 seconds. Check the pane before you try again.")
+		case <-d.ctx.Done():
+			return newVerbError(ErrVerbNotReady, "The daemon stopped. Check the pane.")
+		case <-tick.C:
+		}
 		if key != "" {
 			turns, _ := d.protoTurns.read(w.ID)
 			for _, t := range turns {
@@ -197,12 +201,11 @@ func (d *Daemon) waitForTurnEnd(sess *Session, pty *PTY, w WindowState, since in
 		if now.AgentState == AgentStateNeedsInput {
 			return inputHeld(mailHeldPrompt)
 		}
-		select {
-		case <-deadline.C:
-			return newVerbError(ErrVerbTimeout, "The agent did not confirm the end of the turn in 4 seconds. Check the pane before you try again.")
-		case <-d.ctx.Done():
-			return newVerbError(ErrVerbNotReady, "The daemon stopped. Check the pane.")
-		case <-tick.C:
+		if followErr != nil {
+			return followErr
+		}
+		if follow != nil {
+			followErr = follow()
 		}
 	}
 }
@@ -220,21 +223,4 @@ func (p *protocolTurns) controlKey(window string, pid int, verb string) string {
 		break
 	}
 	return ""
-}
-
-func turnStopKeys(pty *PTY, harness string) []byte {
-	lines, _, _ := pty.tailShownBelow(2)
-	for _, line := range lines {
-		switch strings.ToLower(strings.TrimSpace(line)) {
-		case "press ctrl+c twice to interrupt", "ctrl+c twice to interrupt":
-			return []byte{3, 3}
-		case "press esc to interrupt", "esc to interrupt":
-			return []byte{27}
-		}
-	}
-	switch harness {
-	case "codex", "claude-code", "pi", "opencode":
-		return []byte{27}
-	}
-	return nil
 }

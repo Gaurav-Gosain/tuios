@@ -117,6 +117,7 @@ glob         = "T-*.json"
 session_file = "{session_id}.json"
 
 [input]
+interrupt       = "esc"
 submit          = "cr"
 bracketed_paste = true
 source          = "default: Enter sends CR in raw mode; not measured"

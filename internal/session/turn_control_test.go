@@ -71,25 +71,6 @@ func TestTurnControlsProtectInput(t *testing.T) {
 	}
 }
 
-func TestTurnStopKeys(t *testing.T) {
-	sess, w := bareSessionWithWindow(t)
-	pty := sess.GetPTY(ptyIDOfWindow(t, sess, w))
-	for _, tc := range []struct{ harness, screen, want string }{
-		{"unknown", "press Ctrl+C twice to exit", ""},
-		{"unknown", "press Ctrl+C twice to interrupt", "\x03\x03"},
-		{"unknown", "esc to interrupt", "\x1b"},
-		{"claude-code", "Working", "\x1b"},
-		{"codex", "Working", "\x1b"},
-		{"pi", "Working", "\x1b"},
-		{"opencode", "Working", "\x1b"},
-	} {
-		paintPane(t, pty, tc.screen)
-		if got := string(turnStopKeys(pty, tc.harness)); got != tc.want {
-			t.Errorf("%s %q: got %q", tc.harness, tc.screen, got)
-		}
-	}
-}
-
 func TestTurnRequestsStayWithinTheTokenSession(t *testing.T) {
 	d, _, a1, a2, b1 := scopeFixture(t)
 	pa := &paneAuth{sessionID: sidOf(d, "a"), window: a1}

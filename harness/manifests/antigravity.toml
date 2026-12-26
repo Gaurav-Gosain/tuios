@@ -270,6 +270,7 @@ hints  = [
 ]
 
 [input]
+interrupt       = "esc"
 submit          = "cr"
 bracketed_paste = true
 source          = "measured on Antigravity CLI 1.6.2 with tuios ask-agent: bracketed paste followed by CR"
