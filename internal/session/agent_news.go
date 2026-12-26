@@ -626,6 +626,22 @@ func (d *Daemon) tellLead(lead newsLead, alarm uint64) {
 		d.mailFarLead(lead, subject, body, relay, last)
 		return
 	}
+	if total > newsLinesMax || len(body) > agentMsgMaxText-256 {
+		ordered := make([]newsLine, 0, len(lines))
+		for _, finished := range []bool{false, true} {
+			for _, l := range lines {
+				if l.finished == finished {
+					ordered = append(ordered, l)
+				}
+			}
+		}
+		d.mailLocalNews(lead, ordered, ends, time.Now())
+		return
+	}
+	d.sendLocalNews(lead, lines, ends, subject, body)
+}
+
+func (d *Daemon) sendLocalNews(lead newsLead, lines []newsLine, ends []agentEnd, subject, body string) {
 	mailID := d.mailParent(lead.ref, "", nil, WindowState{ID: taskByDaemon}, subject, body, "", "")
 	if mailID == 0 {
 		return
@@ -636,6 +652,24 @@ func (d *Daemon) tellLead(lead newsLead, alarm uint64) {
 	}
 	if hurry {
 		d.hurryMailWake(lead.ref.Window, mailID)
+	}
+}
+
+func (d *Daemon) mailLocalNews(lead newsLead, lines []newsLine, ends []agentEnd, now time.Time) {
+	for len(lines)+len(ends) > 0 {
+		size := min(newsLinesMax, len(lines)+len(ends))
+		for {
+			ne := min(size, len(ends))
+			nl := size - ne
+			subject, body := formatNews(lines[:nl], ends[:ne], now)
+			if size > 1 && len(body) > agentMsgMaxText-256 {
+				size /= 2
+				continue
+			}
+			d.sendLocalNews(lead, lines[:nl], ends[:ne], subject, body)
+			lines, ends = lines[nl:], ends[ne:]
+			break
+		}
 	}
 }
 
