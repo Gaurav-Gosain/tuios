@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/remote"
 )
 
 // Source is the daemon connection the model reads the machines from.
@@ -313,24 +314,5 @@ func (m *Model) Add(name, addr string, done func(error)) {
 // DefaultName is the machine name an address gives: its host part up to
 // the first dot, in lower case.
 func DefaultName(addr string) string {
-	addr = strings.TrimSpace(addr)
-	if i := strings.Index(addr, "://"); i >= 0 {
-		addr = addr[i+3:]
-	}
-	if i := strings.LastIndex(addr, "@"); i >= 0 {
-		addr = addr[i+1:]
-	}
-	addr, _, _ = strings.Cut(addr, ":")
-	addr, _, _ = strings.Cut(addr, "/")
-	addr, _, _ = strings.Cut(addr, ".")
-	var b strings.Builder
-	for _, r := range strings.ToLower(addr) {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
-			b.WriteRune(r)
-		}
-	}
-	if b.Len() == 0 {
-		return "devbox"
-	}
-	return b.String()
+	return remote.DefaultName(addr)
 }

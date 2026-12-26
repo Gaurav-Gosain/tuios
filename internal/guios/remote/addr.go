@@ -157,3 +157,27 @@ func absPath(p string) bool {
 	}
 	return strings.HasPrefix(rest, "/") && plainName(rest, "._+-/")
 }
+
+// DefaultName derives a machine name from the first host label or falls back to devbox.
+func DefaultName(addr string) string {
+	addr = strings.TrimSpace(addr)
+	if i := strings.Index(addr, "://"); i >= 0 {
+		addr = addr[i+3:]
+	}
+	if i := strings.LastIndex(addr, "@"); i >= 0 {
+		addr = addr[i+1:]
+	}
+	addr, _, _ = strings.Cut(addr, ":")
+	addr, _, _ = strings.Cut(addr, "/")
+	addr, _, _ = strings.Cut(addr, ".")
+	var b strings.Builder
+	for _, r := range strings.ToLower(addr) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return "devbox"
+	}
+	return b.String()
+}

@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/remote"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/shell"
 )
@@ -273,26 +274,7 @@ func (w *Window) refreshMachines() {
 // HostName is the name a host takes from its address: me@devbox.lan
 // is devbox.
 func HostName(addr string) string {
-	addr = strings.TrimSpace(addr)
-	if i := strings.Index(addr, "://"); i >= 0 {
-		addr = addr[i+3:]
-	}
-	if i := strings.LastIndex(addr, "@"); i >= 0 {
-		addr = addr[i+1:]
-	}
-	addr, _, _ = strings.Cut(addr, ":")
-	addr, _, _ = strings.Cut(addr, "/")
-	addr, _, _ = strings.Cut(addr, ".")
-	var b strings.Builder
-	for _, r := range strings.ToLower(addr) {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
-			b.WriteRune(r)
-		}
-	}
-	if b.Len() == 0 {
-		return "devbox"
-	}
-	return b.String()
+	return remote.DefaultName(addr)
 }
 
 func shellPage(w *Window) []group {

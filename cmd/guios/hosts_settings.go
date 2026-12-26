@@ -7,6 +7,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/remote"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
@@ -32,7 +33,7 @@ func (a *App) hostsPage(c *ui.Context, pal *palette) {
 		ui.Row(c).Padding(10, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 			add := func() { a.addHost() }
 			textField(c, "host-addr", &d.addr, locales.SetHostAddressPlaceholder(), 0, pal).Font("monospace").OnSubmit(add)
-			textField(c, "host-name", &d.name, locales.SetHostNamePlaceholder(defaultHostName(d.addr)), 130, pal).OnSubmit(add)
+			textField(c, "host-name", &d.name, locales.SetHostNamePlaceholder(remote.DefaultName(d.addr)), 130, pal).OnSubmit(add)
 			if d.busy {
 				ui.Spinner(c).Size(14, 14)
 			} else if fieldButton(c, "host-add", locales.CommonAdd(), true, pal) {
@@ -168,29 +169,6 @@ func (a *App) hostStatus(h *host) string {
 	return s
 }
 
-func defaultHostName(addr string) string {
-	addr = strings.TrimSpace(addr)
-	if i := strings.Index(addr, "://"); i >= 0 {
-		addr = addr[i+3:]
-	}
-	if i := strings.LastIndex(addr, "@"); i >= 0 {
-		addr = addr[i+1:]
-	}
-	addr, _, _ = strings.Cut(addr, ":")
-	addr, _, _ = strings.Cut(addr, "/")
-	addr, _, _ = strings.Cut(addr, ".")
-	var b strings.Builder
-	for _, r := range strings.ToLower(addr) {
-		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' {
-			b.WriteRune(r)
-		}
-	}
-	if b.Len() == 0 {
-		return "devbox"
-	}
-	return b.String()
-}
-
 func (a *App) addHost() {
 	d := &a.ss.host
 	addr := strings.TrimSpace(d.addr)
@@ -200,7 +178,7 @@ func (a *App) addHost() {
 		return
 	}
 	if name == "" {
-		name = defaultHostName(addr)
+		name = remote.DefaultName(addr)
 	}
 	if a.hostNamed(name) != nil {
 		d.err = locales.SetHostNameTaken(name)
