@@ -539,6 +539,18 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 			ps.pty.unsubscribeSub(ps.subID, ps.sub)
 			ps.sub = nil
 		}
+		needsSnapshot := func() bool {
+			w, h := ps.pty.Size()
+			return dropped || ps.pty.outputSeqNow() != ps.pos || w != ps.cols || h != ps.rows || ps.pty.resizeSeq.Load() != ps.resizeSeq
+		}
+		finishHidden := func() error {
+			if needsSnapshot() {
+				if err := ps.writeFinalSnap(); err != nil {
+					return err
+				}
+			}
+			return ps.exitReason()
+		}
 		for ps.hidden.Load() {
 			var leaseC <-chan time.Time
 			if leaseArmed {
@@ -581,13 +593,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 							return &paneExit{reason: "refused: " + verr.Message}
 						}
 					}
-					curW, curH := ps.pty.Size()
-					if dropped || ps.pty.outputSeqNow() != ps.pos || curW != ps.cols || curH != ps.rows || ps.pty.resizeSeq.Load() != ps.resizeSeq {
-						if err := ps.writeFinalSnap(); err != nil {
-							return err
-						}
-					}
-					return ps.exitReason()
+					return finishHidden()
 				}
 			}
 		}
@@ -598,8 +604,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				return &paneExit{reason: "refused: " + verr.Message}
 			}
 		}
-		curW, curH := ps.pty.Size()
-		if !dropped && ps.pty.outputSeqNow() == ps.pos && curW == ps.cols && curH == ps.rows && ps.pty.resizeSeq.Load() == ps.resizeSeq {
+		if !needsSnapshot() {
 			if sub, ok := ps.pty.subscribeAt(ps.subID, ps.pos, false); ok {
 				ps.setSub(sub)
 				return ps.writeCell()
@@ -609,6 +614,9 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 		if verr := ps.snapshotSubscribe(); verr != nil {
 			if verr.Code == ErrVerbBusy {
 				return &paneExit{reason: "busy: " + verr.Message}
+			}
+			if verr.Code == ErrVerbUnknownPane && ps.pty.IsExited() && !ps.pty.closedLive.Load() {
+				return finishHidden()
 			}
 			return ps.exitReason()
 		}
