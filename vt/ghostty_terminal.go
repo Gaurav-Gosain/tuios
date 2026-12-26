@@ -375,6 +375,14 @@ func (t *GhosttyTerminal) forward(p []byte) {
 	t.scrollGeneration++
 }
 
+// AtGround reports whether the scanner is between sequences: no escape
+// sequence, string or character is half read.
+func (t *GhosttyTerminal) AtGround() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.scanner.state == gsGround && t.scanner.u8n == 0
+}
+
 // Write feeds raw PTY bytes. The scanner forwards them to libghostty and
 // surfaces the sequences tuios handles itself.
 func (t *GhosttyTerminal) Write(p []byte) (int, error) {
