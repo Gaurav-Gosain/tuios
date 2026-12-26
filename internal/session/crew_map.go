@@ -3,6 +3,7 @@ package session
 import (
 	"cmp"
 	"encoding/json"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -131,7 +132,7 @@ func (s *Session) hasCrewAgent(id string) bool {
 	return err == nil && isAgentWindow(s.state.Windows[i])
 }
 
-func (b *agentBus) crewMail(sid, inbox string, text bool, events []CrewEvent) []CrewEvent {
+func (b *agentBus) crewMail(sid, inbox string, events []CrewEvent) []CrewEvent {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	box := b.boxes[sid]
@@ -154,9 +155,7 @@ func (b *agentBus) crewMail(sid, inbox string, text bool, events []CrewEvent) []
 			e.Kind, e.From, e.To, title = "answer", e.To, e.From, m.Text
 			e.FromHost, e.ToHost = "", e.FromHost
 		}
-		if text {
-			e.Title = attentionText(title, 96)
-		}
+		e.Title = attentionText(title, 96)
 		events = append(events, e)
 	}
 	return events
@@ -252,11 +251,13 @@ func (d *Daemon) crewSnapshot(cs *connState, single *Session) CrewMap {
 		switch {
 		case person:
 			events = s.crew.snapshot()
+			if !mail {
+				events = slices.DeleteFunc(events, func(e CrewEvent) bool {
+					return e.Kind == "mail" || e.Kind == "question" || e.Kind == "answer"
+				})
+			}
 			for i := range events {
 				e := &events[i]
-				if !mail && (e.Kind == "question" || e.Kind == "answer") {
-					e.Title = ""
-				}
 				if e.Kind == "prompt" && e.Title != "" {
 					briefs[e.To] = e.Title
 				}
@@ -265,9 +266,11 @@ func (d *Daemon) crewSnapshot(cs *connState, single *Session) CrewMap {
 				}
 			}
 			events = crewTasks(tasks, events, titles)
-			events = d.agents.crewMail(s.ID, "", mail, events)
+			if mail {
+				events = d.agents.crewMail(s.ID, "", events)
+			}
 		case !limited && pa != nil && pa.inPane() && pa.sessionID == s.ID && pa.via != viaToken && cs.scope.Load() == nil:
-			events = d.agents.crewMail(s.ID, pa.window, true, nil)
+			events = d.agents.crewMail(s.ID, pa.window, nil)
 		}
 		sortCrewEvents(events)
 		events = events[max(0, len(events)-crewLimit):]

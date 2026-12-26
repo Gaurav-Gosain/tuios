@@ -5891,7 +5891,7 @@ One busy core counts as 100 percent. Linux needs two samples to show CPU use.
 The map keeps up to three minutes of samples while you watch.
 An agent can see only the agents it can list and messages from its own inbox.
 Only a person can see pane usage and the full history.
-On a linked host, mail previews require permission to read mail.
+On a linked host, you need permission to read mail to see messages, questions and answers.
 
 ### `tuios list-agents`
 

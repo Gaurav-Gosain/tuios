@@ -60,6 +60,9 @@ func TestCrewLinkRights(t *testing.T) {
 	c := dialVerb(t, sp)
 	setAgentState(t, c, "crew", a, "working", "", "")
 	d.sendMail(s, AgentMessage{Kind: agentMsgDirect, From: b, To: a, Text: "private body"})
+	s.crew.push(CrewEvent{Kind: "question", FromHost: "west", From: b, To: a, Title: "ready?"})
+	s.crew.add("answer", a, b, "yes")
+	d.recordAsk(s, a, "lead", askOrigin{}, &WindowState{ID: b}, "done?", "nearly", "idle")
 	params := map[string]any{"session": "crew"}
 	agent := dialLink(t, sp)
 	got := result(t, callP(agent, t, "crew-map", params))
@@ -72,14 +75,15 @@ func TestCrewLinkRights(t *testing.T) {
 	d.SetLinkPolicies(map[string]config.HostConfig{"*": {Allow: []string{"list"}}})
 	human := dialVerb(t, LinkHumanSocketPath(sp))
 	got = result(t, callP(human, t, "crew-map", params))
-	raw := string(mustJSON(got))
-	if !strings.Contains(raw, `"kind":"mail"`) || strings.Contains(raw, "private body") {
-		t.Fatal(raw)
+	events := got["events"].([]any)
+	if len(events) != 1 || events[0].(map[string]any)["kind"] != "started" {
+		t.Fatal(events)
 	}
 	d.SetLinkPolicies(map[string]config.HostConfig{"*": {Allow: []string{"list", "mail"}}})
 	got = result(t, callP(human, t, "crew-map", params))
-	if !strings.Contains(string(mustJSON(got)), "private body") {
-		t.Fatal(got)
+	events = got["events"].([]any)
+	if len(events) != 5 || !strings.Contains(string(mustJSON(events)), "private body") {
+		t.Fatal(events)
 	}
 	d.SetLinkPolicies(map[string]config.HostConfig{"*": {Allow: []string{"mail"}}})
 	wantForbidden(t, "mail alone", callP(human, t, "crew-map", params))
@@ -216,11 +220,11 @@ func TestCrewMailAndAsk(t *testing.T) {
 	s, a, b := twoWindowSession(t, d, "crew")
 	d.recordAsk(s, a, "lead", askOrigin{}, &WindowState{ID: b}, "ready?", "yes", "idle")
 	d.recordAsk(s, b, "worker", askOrigin{}, &WindowState{ID: a}, "ready?", "partial", "timeout")
-	got := d.agents.crewMail(s.ID, "", true, nil)
+	got := d.agents.crewMail(s.ID, "", nil)
 	if len(got) != 1 || got[0].Kind != "answer" || got[0].From != b || got[0].To != a || got[0].Title != "yes" {
 		t.Fatalf("%+v", got)
 	}
-	if got := d.agents.crewMail(s.ID, b, true, nil); len(got) != 0 {
+	if got := d.agents.crewMail(s.ID, b, nil); len(got) != 0 {
 		t.Fatal(got)
 	}
 }
