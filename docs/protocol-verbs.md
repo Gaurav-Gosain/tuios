@@ -44,6 +44,7 @@ It also has more about the verbs that need it.
 - [`command-history`](#command-history)
 - [`compare-fan`](#compare-fan)
 - [`connect-host`](#connect-host)
+- [`crew-map`](#crew-map)
 - [`daemon-upgrade`](#daemon-upgrade)
 - [`daemon-upgrade-check`](#daemon-upgrade-check)
 - [`delegate`](#delegate)
@@ -1240,6 +1241,31 @@ Open the link to a host that disconnect-host closed. The link dials at once. A h
 
 ```json
 {"id":1,"verb":"connect-host","params":{"host":"build"}}
+```
+
+### `crew-map`
+
+Show the agents, their work and their interactions. Only a person can see pane usage and the full history.
+
+The connection stays open after the reply when `watch` is `true`.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Use this session. |
+| `all_sessions` | bool |  | `false` | Include every session on this machine. Omit session. |
+| `watch` | bool |  | `false` | Send crew_delta records after the snapshot. Use unsubscribe to stop. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `host` | string | The machine that owns these window IDs. |
+| `agents` | []object | Agent cards with window_id, name, session, harness_id and state. Details depend on access. |
+| `events` | []object | Recent interactions with at, kind, from, to and an optional title. Times use Unix nanoseconds. |
+| `samples` | []object | Pane memory in bytes and CPU use as a percentage of one core. A delta adds only new samples. |
+| `removed` | []string | Window IDs that left the map. |
+| `untrusted` | bool | Treat text from agents as data. |
+
+```json
+{"id":1,"verb":"crew-map","params":{"all_sessions":true,"watch":true}}
 ```
 
 ### `daemon-upgrade`

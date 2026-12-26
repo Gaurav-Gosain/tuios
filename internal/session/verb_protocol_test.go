@@ -22,7 +22,7 @@ func startTestDaemonSized(t *testing.T, policy string) (*Daemon, string) {
 	return startTestDaemonWith(t, &DaemonConfig{WindowSize: policy})
 }
 
-func startTestDaemonWith(t *testing.T, cfg *DaemonConfig) (*Daemon, string) {
+func startTestDaemonWith(t testing.TB, cfg *DaemonConfig) (*Daemon, string) {
 	t.Helper()
 	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
 

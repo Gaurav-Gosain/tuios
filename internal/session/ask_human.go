@@ -346,6 +346,7 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 	if err != nil {
 		return nil, verbErrVerb(ErrVerbRateLimited, "this session holds "+strconv.Itoa(askMaxOutside)+" open questions asked from outside every pane, which is the cap", "list-attention", "Nothing was asked. Wait for the person to answer or dismiss one, then ask again.")
 	}
+	sess.crew.add("question", item.Window, AgentInboxHuman, item.Summary)
 	LogBasic("Question %s put to the person for %s in %s", hold.id, firstNonEmpty(shortID(item.Window), "a caller outside every pane"), sess.Name())
 	if !wait {
 		return askResult(hold.id, askOutcome{}), nil
@@ -517,6 +518,9 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 		res["answer"] = out.Answer
 		res["answered_by"] = out.By
 		LogBasic("Question %s answered by %s", p.RequestID, by)
+		if sess := d.sessionHoldingWindow(hold.window); sess != nil && hold.onEnd == nil {
+			sess.crew.add("answer", AgentInboxHuman, hold.window, out.Answer)
+		}
 		if mail {
 			d.mailAskAnswer(hold, out)
 		}

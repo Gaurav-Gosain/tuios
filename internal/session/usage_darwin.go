@@ -35,3 +35,7 @@ func procUsage(roots map[int]paneProc) (map[int]paneProc, map[int]*procStat) {
 	}
 	return walkProcTree(roots, func(pid int) []int { return kids[pid] }), stats
 }
+
+func crewProcUsage(roots map[int]paneProc) (map[int]paneProc, map[int]*procStat) {
+	return procUsage(roots)
+}

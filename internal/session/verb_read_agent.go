@@ -566,6 +566,7 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		if i < 0 {
 			return nil, noTurnError(sess, &w, p.Turn, whole)
 		}
+		d.crewInteraction(cs, sess, "read", w.ID, "")
 		if turns[i].End == "" {
 			out.Open = &turns[i]
 		} else {
@@ -598,6 +599,7 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 	if !whole && len(out.Turns) < want {
 		out.Note = strings.TrimSpace(out.Note + " tuios searches the last 32 MiB of each file. Older turns can be missing.")
 	}
+	d.crewInteraction(cs, sess, "read", w.ID, "")
 	return out, nil
 }
 

@@ -774,6 +774,9 @@ func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (
 	submitted := func() {
 		sess.talked.Store(target.ID, e.byPerson())
 		d.queue.submitted(e)
+		if !e.mailWake && e.origin.kind == "pane" && e.origin.window != "" && e.origin.window != target.ID {
+			sess.crew.add("prompt", e.origin.window, target.ID, e.text)
+		}
 	}
 	if e.recheck != nil {
 		text, undo, ok := e.recheck()

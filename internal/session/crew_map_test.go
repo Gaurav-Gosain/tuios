@@ -1,0 +1,296 @@
+package session
+
+import (
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+)
+
+func TestCrewMapScope(t *testing.T) {
+	d, sp, a, b, remote := mailFixture(t, "read", "mail")
+	s := d.manager.GetSession("a")
+	d.sendMail(s, AgentMessage{Kind: agentMsgDirect, From: b, To: a, Text: "my inbox"})
+	d.sendMail(s, AgentMessage{Kind: agentMsgDirect, From: a, To: b, Subject: "private subject", Text: "private text"})
+	c := dialVerb(t, sp)
+	got := result(t, callP(c, t, "crew-map", map[string]any{"all_sessions": true}))
+	for _, row := range got["agents"].([]any) {
+		r := row.(map[string]any)
+		if r["window_id"] == remote && (len(r) != len(mailListingFields)+1 || r["limited"] != true) {
+			t.Fatalf("mail grant gave %v", r)
+		}
+	}
+	data := string(mustJSON(got))
+	if strings.Contains(data, "private") || !strings.Contains(data, "my inbox") || strings.Contains(data, "memory_bytes") {
+		t.Fatal(data)
+	}
+	if d.agents.unreadCounts(s.ID)[a] != 1 {
+		t.Fatal("map marked mail read")
+	}
+}
+
+func TestCrewMapSession(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	s, a, b := twoWindowSession(t, d, "crew")
+	c := dialVerb(t, sp)
+	setAgentState(t, c, "crew", a, "working", "", "test")
+	setAgentState(t, c, "crew", b, "idle", "", "")
+	d.sendMail(s, AgentMessage{Kind: agentMsgDirect, From: a, To: b, Subject: "topic", Text: "body"})
+	setAgentState(t, c, "crew", b, "none", "", "")
+	got := result(t, callP(c, t, "crew-map", map[string]any{"session": "crew"}))
+	data := string(mustJSON(got))
+	if len(got["agents"].([]any)) != 1 || !strings.Contains(data, "topic") || strings.Contains(data, "body") {
+		t.Fatal(data)
+	}
+	var kinds []string
+	for _, e := range got["events"].([]any) {
+		kinds = append(kinds, e.(map[string]any)["kind"].(string))
+	}
+	if strings.Join(kinds, ",") != "started,started,mail,ended" {
+		t.Fatal(data)
+	}
+}
+
+func TestCrewLinkRights(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	s, a, b := twoWindowSession(t, d, "crew")
+	c := dialVerb(t, sp)
+	setAgentState(t, c, "crew", a, "working", "", "")
+	d.sendMail(s, AgentMessage{Kind: agentMsgDirect, From: b, To: a, Text: "private body"})
+	params := map[string]any{"session": "crew"}
+	agent := dialLink(t, sp)
+	got := result(t, callP(agent, t, "crew-map", params))
+	if len(got["agents"].([]any)) != 1 || len(got["events"].([]any)) != 0 || got["samples"] != nil {
+		t.Fatal(got)
+	}
+	if !d.crewMeter.at.IsZero() {
+		t.Fatal("an agent started the meter")
+	}
+	d.SetLinkPolicies(map[string]config.HostConfig{"*": {Allow: []string{"list"}}})
+	human := dialVerb(t, LinkHumanSocketPath(sp))
+	got = result(t, callP(human, t, "crew-map", params))
+	raw := string(mustJSON(got))
+	if !strings.Contains(raw, `"kind":"mail"`) || strings.Contains(raw, "private body") {
+		t.Fatal(raw)
+	}
+	d.SetLinkPolicies(map[string]config.HostConfig{"*": {Allow: []string{"list", "mail"}}})
+	got = result(t, callP(human, t, "crew-map", params))
+	if !strings.Contains(string(mustJSON(got)), "private body") {
+		t.Fatal(got)
+	}
+	d.SetLinkPolicies(map[string]config.HostConfig{"*": {Allow: []string{"mail"}}})
+	wantForbidden(t, "mail alone", callP(human, t, "crew-map", params))
+}
+
+func TestCrewAgentFacts(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	s, a, b := twoWindowSession(t, d, "crew")
+	ref := PaneRef{Session: s.Name(), Window: a}
+	s.setAgentParent(b, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}})
+	c := dialVerb(t, sp)
+	setAgentState(t, c, "crew", b, "needs_input", "question", "details")
+	err := s.mutateState(func(st *SessionState) error {
+		w := &st.Windows[1]
+		w.AgentHarness = "codex"
+		w.AgentMeta = []AgentMetaToken{{Key: "model", Value: "test-model"}, {Key: "context_tokens", Value: "50"}, {Key: "context_window", Value: "200"}, {Key: AgentMetaPrompt, Value: "short brief"}}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := d.crewSnapshot(nil, s)
+	if len(v.Agents) != 1 {
+		t.Fatal(v)
+	}
+	row := v.Agents[0]
+	if row.Window != b || row.Harness != "codex" || row.Model != "test-model" || row.Reason != "question" || row.Since <= 0 || row.Parent == nil || *row.Parent != ref || row.Root == nil || *row.Root != ref || row.Work != "short brief" || row.Context == nil || row.Context.Percent == nil || *row.Context.Percent != 25 || row.Plan != "" || row.Cost != "" {
+		t.Fatal(row)
+	}
+	if len(v.Events) == 0 || v.Events[0].From != a || v.Events[0].To != b {
+		t.Fatal(v.Events)
+	}
+}
+
+func TestCrewTaskHandoff(t *testing.T) {
+	titles := map[string]string{}
+	events := crewTasks([]TaskState{{ID: "t1", By: "lead", Title: "Test", Holder: "reviewer", History: []TaskEvent{
+		{Action: TaskActionClaimed, Holder: remoteHolder("west", "worker"), At: 1},
+		{Action: TaskActionReleased, Holder: "worker", At: 2},
+		{Action: TaskActionClaimed, Holder: "reviewer", At: 3},
+	}}}, nil, titles)
+	if len(events) != 2 || events[0].From != "lead" || events[0].To != "worker" || events[0].ToHost != "west" || events[1].FromHost != "west" || events[1].From != "worker" || events[1].To != "reviewer" || events[1].At != 3 || titles["reviewer"] != "Test" {
+		t.Fatalf("%+v %+v", events, titles)
+	}
+}
+
+func TestCrewRingHandoff(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	s := makeSessionWithWindow(t, d, "crew")
+	for i := range crewLimit + 9 {
+		s.crew.add("read", strconv.Itoa(i), "worker", "")
+	}
+	rec := s.handoffRecord()
+	if len(rec.Crew) != crewLimit || rec.Crew[0].From != "9" {
+		t.Fatal(rec.Crew)
+	}
+	s2 := makeSessionWithWindow(t, d, "copy")
+	s2.adoptState(rec.State, rec)
+	s2.crew.add("prompt", "lead", "worker", "a\nbrief")
+	got := s2.crew.snapshot()
+	if len(got) != crewLimit || got[0].From != "10" || got[len(got)-1].Title != "a brief" {
+		t.Fatal(got)
+	}
+}
+
+func TestCrewWatch(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	s, a, b := twoWindowSession(t, d, "crew")
+	c, watch := dialVerb(t, sp), dialVerb(t, sp)
+	setAgentState(t, c, "crew", a, "working", "", "")
+	setAgentState(t, c, "crew", b, "idle", "", "")
+	first := result(t, callP(watch, t, "crew-map", map[string]any{"session": "crew", "watch": true}))
+	if len(first["agents"].([]any)) != 2 {
+		t.Fatal(first)
+	}
+	setAgentState(t, c, "crew", b, "working", "", "")
+	d.sendMail(s, AgentMessage{Kind: agentMsgDirect, From: b, To: a, Text: "report"})
+	got := readStreamEvent(t, watch)
+	if got["type"] != "crew_delta" || len(got["agents"].([]any)) != 1 || got["agents"].([]any)[0].(map[string]any)["window_id"] != b || len(got["events"].([]any)) != 1 || got["events"].([]any)[0].(map[string]any)["title"] != "report" {
+		t.Fatal(got)
+	}
+	result(t, callP(watch, t, "unsubscribe", nil))
+}
+
+func TestCrewWatchLosesAccess(t *testing.T) {
+	d, sp, a, _, _ := mailFixture(t, "read")
+	c := dialVerb(t, sp)
+	result(t, callP(c, t, "crew-map", map[string]any{"session": "a", "watch": true}))
+	d.manager.grants.set(a, new(Grants))
+	if got := readStreamEvent(t, c); got["type"] != EventSubscriptionEnded || got["reason"] != EndedAccess {
+		t.Fatal(got)
+	}
+}
+
+func TestCrewMeter(t *testing.T) {
+	var m crewMeter
+	pane := paneProc{window: "worker"}
+	roots := map[int]paneProc{5: pane}
+	owner := map[int]paneProc{-5: pane, 6: pane}
+	start := time.Now()
+	for i := range 101 {
+		stats := map[int]*procStat{-5: {cpu: time.Duration(i) * 2 * time.Second, rss: 300}, 6: {cpu: time.Duration(i) * time.Second, rss: 100}}
+		m.record(start.Add(time.Duration(i)*crewInterval), roots, owner, stats)
+		h := m.history["worker"]
+		last := h[len(h)-1]
+		if last.Memory != 400 || i > 0 && runtime.GOOS != "darwin" && (last.CPU == nil || *last.CPU != 150) || len(h) > 20 || last.At-h[0].At > int64(3*time.Minute) {
+			t.Fatalf("sample %d: %+v", i, h)
+		}
+	}
+	m.record(start.Add(time.Hour), nil, nil, nil)
+	if len(m.history) != 0 {
+		t.Fatal("closed panes retained")
+	}
+}
+
+func TestCrewEqualEventTimes(t *testing.T) {
+	first := CrewMap{
+		Agents:  []CrewAgent{{Window: "a"}, {Window: "b"}},
+		Events:  []CrewEvent{{Kind: "read", From: "a", At: 1}, {Kind: "task", To: "b", At: 1}},
+		Samples: []CrewSample{{Window: "a", At: 1}, {Window: "b", At: 1}},
+	}
+	w := crewWatch{last: first}
+	if diff := w.changes(first); len(diff.Agents)+len(diff.Events)+len(diff.Samples)+len(diff.Removed) != 0 {
+		t.Fatalf("repeated unchanged rows: %+v", diff)
+	}
+	next := CrewMap{Agents: first.Agents[:1], Events: append(first.Events, CrewEvent{Kind: "ended", From: "b", At: 1})}
+	if diff := w.changes(next); len(diff.Events) != 1 || diff.Events[0].Kind != "ended" || len(diff.Removed) != 1 || diff.Removed[0] != "b" {
+		t.Fatalf("wrong delta: %+v", diff)
+	}
+}
+
+func TestCrewMailAndAsk(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	s, a, b := twoWindowSession(t, d, "crew")
+	d.recordAsk(s, a, "lead", askOrigin{}, &WindowState{ID: b}, "ready?", "yes", "idle")
+	d.recordAsk(s, b, "worker", askOrigin{}, &WindowState{ID: a}, "ready?", "partial", "timeout")
+	got := d.agents.crewMail(s.ID, "", true, nil)
+	if len(got) != 1 || got[0].Kind != "answer" || got[0].From != b || got[0].To != a || got[0].Title != "yes" {
+		t.Fatalf("%+v", got)
+	}
+	if got := d.agents.crewMail(s.ID, b, true, nil); len(got) != 0 {
+		t.Fatal(got)
+	}
+}
+
+func TestCrewReadByAgent(t *testing.T) {
+	d, sp, a, b, other := mailFixture(t, "read")
+	s := d.manager.GetSession("a")
+	c := dialVerb(t, sp)
+	setAgentState(t, c, "a", a, "working", "", "")
+	result(t, callP(c, t, "capture-pane", map[string]any{"window": b}))
+	result(t, callP(c, t, "capture-pane", map[string]any{"window": a}))
+	wantForbidden(t, "capture another session", callP(c, t, "capture-pane", map[string]any{"window": other, "session": "b"}))
+	wantForbidden(t, "map of all sessions", callP(c, t, "crew-map", map[string]any{"all_sessions": true}))
+	got := result(t, callP(c, t, "crew-map", nil))
+	if len(got["events"].([]any)) != 0 {
+		t.Fatal(got)
+	}
+	reads := 0
+	for _, e := range s.crew.snapshot() {
+		if e.Kind == "read" {
+			reads++
+			if e.From != a || e.To != b || e.Title != "" {
+				t.Fatal(e)
+			}
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("got %d read events", reads)
+	}
+}
+
+func TestCrewPaneWithAdminGrant(t *testing.T) {
+	d, sp, a, b, _ := mailFixture(t, "admin")
+	s := d.manager.GetSession("a")
+	s.crew.add("prompt", a, b, "private brief")
+	d.sendMail(s, AgentMessage{Kind: agentMsgDirect, From: a, To: b, Text: "other inbox"})
+	got := result(t, callP(dialVerb(t, sp), t, "crew-map", map[string]any{"all_sessions": true}))
+	if len(got["events"].([]any)) != 0 || got["samples"] != nil || strings.Contains(string(mustJSON(got)), "private brief") {
+		t.Fatal(got)
+	}
+}
+
+func TestCrewSharesSample(t *testing.T) {
+	if !usageSupported {
+		t.Skip("no pane usage")
+	}
+	d, sp := startTestDaemon(t)
+	s, a, _ := twoWindowSession(t, d, "crew")
+	setAgentState(t, dialVerb(t, sp), "crew", a, "working", "", "")
+	if !d.crewMeter.at.IsZero() {
+		t.Fatal("sampled before the first view")
+	}
+	one := d.crewSnapshot(nil, s)
+	two := d.crewSnapshot(nil, s)
+	if len(one.Samples) != 1 || len(two.Samples) != 1 || one.Samples[0].At != two.Samples[0].At {
+		t.Fatalf("samples %v and %v", one.Samples, two.Samples)
+	}
+}
+
+func TestCrewBusyBoard(t *testing.T) {
+	var tasks []TaskState
+	for i := range 5 * crewLimit {
+		tasks = append(tasks, TaskState{ID: strconv.Itoa(i), History: []TaskEvent{{Action: TaskActionClaimed, At: int64(i + 1), Holder: "pane"}}})
+	}
+	tasks = append(tasks, TaskState{ID: "last", History: []TaskEvent{{Action: TaskActionClaimed, At: 1, Holder: "old"}, {Action: TaskActionClaimed, At: 6 * crewLimit, Holder: "new"}}})
+	events := crewTasks(tasks, nil, map[string]string{})
+	if len(events) > 2*crewLimit {
+		t.Fatalf("kept %d task events", len(events))
+	}
+	if last := events[len(events)-1]; last.From != "old" || last.To != "new" {
+		t.Fatal(last)
+	}
+}

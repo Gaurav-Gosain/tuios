@@ -18,12 +18,13 @@ type procStat struct {
 }
 
 type usageRow struct {
-	Session string  `json:"session"`
-	Window  string  `json:"window"`
-	PID     int     `json:"pid"`
-	CPU     float64 `json:"cpu_pct"`
-	RSS     int64   `json:"rss"`
-	Procs   int     `json:"procs"`
+	measured bool
+	Session  string  `json:"session"`
+	Window   string  `json:"window"`
+	PID      int     `json:"pid"`
+	CPU      float64 `json:"cpu_pct"`
+	RSS      int64   `json:"rss"`
+	Procs    int     `json:"procs"`
 }
 
 type usageCache struct {
@@ -119,6 +120,10 @@ func (d *Daemon) readUsage() []usageRow {
 		}
 	}
 	owner, stats := procUsage(roots)
+	return c.sumUsage(now, roots, owner, stats)
+}
+
+func (c *usageCache) sumUsage(now time.Time, roots, owner map[int]paneProc, stats map[int]*procStat) []usageRow {
 	byPane := map[paneProc]*usageRow{}
 	for pid, pp := range roots {
 		byPane[pp] = &usageRow{Session: pp.session, Window: pp.window, PID: pid}
@@ -134,10 +139,12 @@ func (d *Daemon) readUsage() []usageRow {
 		r.RSS += st.rss
 		cpu[pid] = st.cpu
 		switch {
-		case st.pct > 0:
+		case st.pct > 0 || runtime.GOOS == "darwin":
+			r.measured = true
 			r.CPU += st.pct
 		case !c.at.IsZero() && gap > 0:
 			if prev, ok := c.cpu[pid]; ok && st.cpu >= prev {
+				r.measured = true
 				r.CPU += 100 * (st.cpu - prev).Seconds() / gap
 			}
 		}

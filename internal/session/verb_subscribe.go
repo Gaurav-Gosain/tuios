@@ -165,6 +165,11 @@ func (d *Daemon) streamEvents(cs *connState, sub *eventSub) {
 		cs.mu.Unlock()
 	}()
 
+	if sub.crew != nil {
+		d.streamCrew(cs, sub)
+		return
+	}
+
 	for _, ev := range sub.preface {
 		if d.endStream(cs, sub) {
 			return
@@ -319,6 +324,10 @@ func appendEventLine(dst []byte, ev streamEvent) ([]byte, error) {
 		dst = append(dst, "}\n"...)
 		return dst, nil
 	}
+	return appendJSONLine(dst, ev)
+}
+
+func appendJSONLine(dst []byte, ev any) ([]byte, error) {
 	data, err := jsonx.Marshal(ev)
 	if err != nil {
 		return dst, err
@@ -333,7 +342,10 @@ func (d *Daemon) writeEventLine(cs *connState, ev streamEvent) error {
 	if err != nil {
 		return err
 	}
+	return writeStreamLine(cs, data)
+}
 
+func writeStreamLine(cs *connState, data []byte) error {
 	cs.sendMu.Lock()
 	defer cs.sendMu.Unlock()
 	_ = cs.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))

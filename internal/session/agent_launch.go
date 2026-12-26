@@ -372,6 +372,15 @@ func (d *Daemon) typeFirstPrompt(sess *Session, windowID, harnessID, text string
 	status, note, at, _ := d.typePromptWhile(sess, windowID, []string{text}, func() {
 		w, ok := findWindowState(sess.GetState(), windowID)
 		sess.talked.Store(windowID, ok && w.StartedBy == nil)
+		if ok {
+			e := CrewEvent{Kind: "prompt", To: windowID, Title: text}
+			if w.StartedBy != nil {
+				e.From = w.StartedBy.Window
+			} else if w.LinkLead != nil {
+				e.From, e.FromHost = w.LinkLead.Window, w.LinkLead.Machine
+			}
+			sess.crew.push(e)
+		}
 	}, inputLaunch)
 	return status, note, at
 }

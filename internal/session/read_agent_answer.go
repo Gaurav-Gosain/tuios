@@ -86,6 +86,7 @@ func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, tim
 	}
 	read := d.readsNews(cs, func(w string, state AgentState) bool { return wait == waitForAnswer && coversRest(p.Window)(w, state) })
 	told := func(out *ReadAgentResult) (any, *verbError) {
+		d.crewInteraction(cs, sess, "read", p.Window, "")
 		d.noteReadFinish(cs, p.Window, out.finishedAt)
 		return out, nil
 	}

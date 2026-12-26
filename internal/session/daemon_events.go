@@ -251,6 +251,7 @@ func (f eventFilter) admitsOutput() bool {
 }
 
 type eventSub struct {
+	crew     *crewWatch
 	ch       chan streamEvent
 	filter   eventFilter
 	dropped  atomic.Uint64

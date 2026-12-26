@@ -1106,6 +1106,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 				proof.rememberDraft(promptBody(p.Text), p.Expect)
 				d.watchNotedPrompt(sess, pty, gate, id)
 			}
+			d.crewInteraction(cs, sess, "prompt", window, p.Text)
 		}
 		return out, nil
 	}
@@ -1121,6 +1122,9 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 	}
 	if proof.pty == pty {
 		proof.rememberDraft(p.Text, p.Expect)
+	}
+	if text != "" {
+		d.crewInteraction(cs, sess, "prompt", window, "")
 	}
 	return map[string]any{"type": "ok", "window": window}, nil
 }
@@ -1209,7 +1213,11 @@ func (d *Daemon) verbCapturePane(cs *connState, params json.RawMessage) (any, *v
 	}
 
 	if p.Source == captureLastCommand {
-		return captureLastCommandOutput(sess, pty, p.Window, p.Styled || p.ANSI || p.Resolved, p.Unwrap, p.Trim, p.Start, p.End, p.Lines)
+		out, verr := captureLastCommandOutput(sess, pty, p.Window, p.Styled || p.ANSI || p.Resolved, p.Unwrap, p.Trim, p.Start, p.End, p.Lines)
+		if verr == nil {
+			d.crewInteraction(cs, sess, "read", win.ID, "")
+		}
+		return out, verr
 	}
 
 	scrollback := p.Scrollback || p.Source == "recent"
@@ -1298,6 +1306,7 @@ func (d *Daemon) verbCapturePane(cs *connState, params json.RawMessage) (any, *v
 	if d.events != nil {
 		out["boot_id"] = d.events.bootIdentity()
 	}
+	d.crewInteraction(cs, sess, "read", win.ID, "")
 	return out, nil
 }
 

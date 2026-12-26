@@ -384,7 +384,7 @@ const verbsCheckedAgain = `
 	agent-preset agent-readiness agent-statusline-event agent-transcript answer-ask answer-prompt arrange
 	artifact-list ask-agent ask-human askpass attach-presence attach-task block-task bundle-worktree
 	cancel-queued capture-pane check-hold checkpoint-diff claim-task clear-history close-pane command-history
-	compare-fan connect-host daemon-upgrade-check delegate delete-buffer detach-client detach-task
+	compare-fan connect-host crew-map daemon-upgrade-check delegate delete-buffer detach-client detach-task
 	disconnect-host dismiss-attention display-env drop-files env-approve env-list env-revoke env-show exec
 	explain-agent-detect explain-agent-screen fan file-abort file-check file-commit file-drop-dir file-hash
 	file-find file-list file-mkdir file-preview-run file-preview file-read file-remove file-rename file-stat file-trash

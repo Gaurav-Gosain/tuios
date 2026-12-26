@@ -181,6 +181,12 @@
     "r": "host;status;muted:bool"
   },
   {
+    "n": "crew-map",
+    "p": "session;all_sessions:bool=false;watch:bool=false",
+    "r": "host;agents:[]object;events:[]object;samples:[]object;removed:[]string;untrusted:bool",
+    "s": "watch=true"
+  },
+  {
     "n": "daemon-upgrade",
     "p": "binary",
     "r": "pid:int;instance;from;to;binary;handoff:int;panes:int;manifest_bytes:int;clients:int;preflight_ms:int"

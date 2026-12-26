@@ -428,6 +428,7 @@ func buildVerbRegistry() map[string]verbEntry {
 		{name: "explain-agent-detect", scope: scopeDeny, link: needList, rules: ruleAgent, handler: (*Daemon).verbExplainAgentDetect},
 		{name: "explain-agent-screen", scope: scopeRead, link: needList, rules: ruleAgent, handler: (*Daemon).verbExplainAgentScreen},
 		{name: "wait-for", scope: scopeRead, link: needList, hosted: "window", handler: (*Daemon).verbWaitFor},
+		{name: "crew-map", scope: scopeRead, link: needList, rules: ruleAgent, handler: (*Daemon).verbCrewMap},
 		{name: "list-agents", scope: scopeRead, link: needList, rules: ruleAgent, handler: (*Daemon).verbListAgents},
 		{name: "send-agent-message", scope: scopeMail, link: needMail, rules: ruleAgent | ruleSaves, hosted: "from", handler: (*Daemon).verbSendAgentMessage,
 			keeps: "the message is sent, and it returns only IDs and counts"},

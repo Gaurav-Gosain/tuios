@@ -39,6 +39,7 @@ var tokenVerbParams = map[string]map[string]tokenParam{
 	"capture-pane": {"session": tS, "window": tP, "source": tI, "styled": tI, "scrollback": tI, "ansi": tI, "resolved": tI,
 		"palette": tI, "lines": tI, "commands": tI, "start": tI, "end": tI, "unwrap": tI, "trim": tI},
 	"get-agent-state":      {"session": tS, "window": tP},
+	"crew-map":             {"session": tS, "all_sessions": tX, "watch": tI},
 	"list-agents":          {"session": tS, "all": tI, "all_sessions": tX, "select": tX},
 	"agent-activity":       {"session": tS, "window": tP, "since": tI, "since_seq": tI, "limit": tI, "recap": tI},
 	"pane-history":         {"session": tS, "window": tP, "before": tI, "count": tI},

@@ -531,6 +531,7 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 			s.agentSharedGuards[w.ID] = sharedGuard{harness: a.SharedHarness, owner: a.SharedOwner, history: a.History}
 		}
 	}
+	s.crew.items = rec.Crew[max(0, len(rec.Crew)-crewLimit):]
 	s.completionSeen = maps.Clone(rec.CompletionSeen)
 	s.returnTo = maps.Clone(rec.ReturnTo)
 	s.workspaceTrail = slices.Clone(rec.WorkspaceTrail)

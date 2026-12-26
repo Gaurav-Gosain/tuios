@@ -41,7 +41,7 @@ var handoffFields = []struct {
 		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq",
 	}},
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
-		workspaceTrail returnTo tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
+		workspaceTrail returnTo crew tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
 		agentSharedGuards completionSeen protocolPanes transcripts`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `agentPlacementMu fileClipMu agentDirsMu attachMu optionApplyMu persistMu ptysMu spawning zoomSyncMu
 			cwdCacheMu stopResurrection stateMu afterUnlock exitedAloneMu recountMu wakes stateWake stateWakeMu
@@ -84,7 +84,7 @@ var handoffFields = []struct {
 		"a job that the upgrade waits for, refuses or ends": `execRunning adopting pipes recordings panePipes fanReserved fanVerifies setups execGroups paneJob verifies
 			verifyPeers`,
 		"worked out again": `auto pluginAsks reviewEngines turnMarks reviewEditCache prs attachSweep prLinks ports portWatch usage
-			goneHooks oom pool pendingResumes resumes delegates mailAsks`,
+			goneHooks oom pool crewMeter pendingResumes resumes delegates mailAsks`,
 		"lost": `artifacts herdrSeqs herdrWorkspaceMeta herdrEvents activityReports pluginConfirm responds
 			activity pastes reviewReverts shipAsks`,
 	}},

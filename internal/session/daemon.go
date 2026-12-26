@@ -296,6 +296,7 @@ type Daemon struct {
 	ports          portsCache
 	portWatch      portWatch
 	usage          usageCache
+	crewMeter      crewMeter
 
 	evidenceClock func() time.Time
 
@@ -1207,6 +1208,7 @@ func (d *Daemon) handleSessionEvent(s *Session, sessionID string, ev SessionEven
 	d.noteMailWakeEvent(ev)
 	d.noteMailQuestionEvent(ev)
 	d.noteDelegateEvent(ev)
+	s.crew.lifecycle(ev)
 	d.noteChildNews(s, name, ev)
 	d.noteChildWaitEvent(ev)
 	d.noteAccessEvent(ev)

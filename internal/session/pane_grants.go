@@ -658,7 +658,7 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 			return d.holdMailSend(pa, params, deny)
 		case "take-hold", "release-hold":
 			return params, nil
-		case "list-agents":
+		case "list-agents", "crew-map":
 			if out, verr, held := d.holdMailListing(pa, params, deny); held {
 				return out, verr
 			}

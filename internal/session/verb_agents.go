@@ -127,9 +127,14 @@ func addSelection(out map[string]any, sel *Selector, rows []map[string]any, noTo
 	out["confirm"] = SelectionToken(keys)
 }
 
-func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector, pa *paneAuth) map[string]any {
+func (d *Daemon) agentSessions() []*Session {
 	sessions := d.manager.AllSessions()
 	slices.SortFunc(sessions, func(a, b *Session) int { return strings.Compare(a.Name(), b.Name()) })
+	return sessions
+}
+
+func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector, pa *paneAuth) map[string]any {
+	sessions := d.agentSessions()
 	now := d.evidenceNow().UnixNano()
 	agents := make([]map[string]any, 0, len(sessions))
 	humanUnread := 0
@@ -159,6 +164,30 @@ func (d *Daemon) listAgentsAllSessions(all bool, sel *Selector, pa *paneAuth) ma
 	return out
 }
 
+func agentListState(sess *Session, w *WindowState, claim agentClaim) (string, string, bool) {
+	ended := false
+	if w.AgentSessionID != "" {
+		p := sess.GetPTY(w.PTYID)
+		ended = w.Host == "" && p != nil && p.IsExited()
+	}
+	shownState := w.ShownAgentState().Name()
+	reason := w.AgentReason
+	if shownState == "unknown" && reason == "" {
+		switch claim.source {
+		case AgentSourceStall:
+			reason = "no_output"
+		case AgentSourceProgram:
+			reason = "sign_in_pending"
+		default:
+			reason = "no_state"
+		}
+	}
+	if ended {
+		shownState = "ended"
+	}
+	return shownState, reason, ended
+}
+
 func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now int64, sel *Selector) []map[string]any {
 	seen := d.agents.seenCounts(sess.ID)
 	windows, focusedID, group, tasks := sess.agentListSnapshot(all)
@@ -166,39 +195,20 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 	held := heldTasks(tasks)
 	for i := range windows {
 		w := windows[i]
-		ended := false
-		if w.AgentSessionID != "" {
-			p := sess.GetPTY(w.PTYID)
-			ended = w.Host == "" && p != nil && p.IsExited()
-		}
+		claim := sess.agentClaimFor(w.ID)
+		shownState, reason, ended := agentListState(sess, &w, claim)
 		if !all && !isAgentWindow(w) && !ended {
 			continue
 		}
 		if sel != nil && !sel.Match(d.paneSelectorTarget(sess, w, group, held[w.ID])) {
 			continue
 		}
-		claim := sess.agentClaimFor(w.ID)
 		meta := agentMetaMap(w.AgentMeta, now)
 		source := ""
 		if isAgentWindow(w) {
 			source = claim.source.Name()
 		}
 		finishedUnread := sess.finishedUnread(&w)
-		shownState := w.ShownAgentState().Name()
-		reason := w.AgentReason
-		if shownState == "unknown" && reason == "" {
-			switch claim.source {
-			case AgentSourceStall:
-				reason = "no_output"
-			case AgentSourceProgram:
-				reason = "sign_in_pending"
-			default:
-				reason = "no_state"
-			}
-		}
-		if ended {
-			shownState = "ended"
-		}
 		agents = append(agents, map[string]any{
 			"session":          sess.Name(),
 			"window_id":        w.ID,
@@ -1091,6 +1101,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		return nil, promptWriteError(werr)
 	}
 	gate.markSubmitted(submittedAt)
+	sess.crew.push(CrewEvent{Kind: "question", At: submittedAt.UnixNano(), From: cmp.Or(from, fromLabel), FromHost: origin.host, To: target.ID, Title: p.Text})
 
 	stall := durationOr(p.StallTimeout, d.promptStall())
 	settledBy, endState := d.waitAgentSettled(sess, target.ID, pty, gate, settle, timeout, stall, gone)
