@@ -149,3 +149,56 @@ func TestExpectQueuedEnter(t *testing.T) {
 		})
 	}
 }
+
+func TestExpectAnswerForNewConversation(t *testing.T) {
+	for i, choice := range []string{"Type", "Drop"} {
+		t.Run(choice, func(t *testing.T) {
+			p, c := expectPane(t)
+			d, sess, b := p.d, p.sess, p.window
+			putAgent(t, sess, b, "claude-code", "c1", AgentStateDone)
+			x := map[string]any{"harness": "claude-code", "agent_session_id": "c1"}
+			result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "first", "expect": x}))
+			want := bracketedPasteStart + "first" + bracketedPasteEnd
+			eventually(t, "the paste arrives", 2*time.Second, func() bool { return strings.HasPrefix(p.received(), want) })
+			paintPane(t, p.pty, proofBox+"\r\n❯ first\r\n"+proofBox)
+			want += "\r\r"
+			eventually(t, "the first two attempts stall", 3*time.Second, func() bool {
+				return expectQueueState(p, queueStalled) && p.received() == want
+			})
+			rest := func() {
+				setAgentState(t, c, "work", b, "working", "", "")
+				setAgentState(t, c, "work", b, "done", "", "")
+			}
+			putAgent(t, sess, b, "claude-code", "c2", AgentStateDone)
+			rest()
+			var ask AttentionItem
+			eventually(t, "the Inbox asks about the earlier conversation", 2*time.Second, func() bool {
+				for _, it := range queuedAsks(d) {
+					if it.RequestID != "" && strings.Contains(it.Summary, "conversation changed") {
+						ask = it
+						return true
+					}
+				}
+				return false
+			})
+			if len(ask.Options) != 2 || !strings.HasPrefix(ask.Options[i], choice) || p.received() != want {
+				t.Fatalf("options %v, input %q", ask.Options, p.received())
+			}
+			if _, _, applied, _, err := d.attention.answerAsk(ask.RequestID, ask.Options[i], "test", ""); err != nil || !applied {
+				t.Fatalf("answer applied %v: %v", applied, err)
+			}
+			if choice == "Type" {
+				want += "\r"
+				eventually(t, "one Enter reaches the new conversation", 2*time.Second, func() bool {
+					return expectQueueState(p, queueStalled) && p.received() == want
+				})
+				rest()
+				eventually(t, "the queue holds further attempts", 2*time.Second, func() bool { return d.queue.draftHeld(b) })
+			} else {
+				eventually(t, "the queue drops the message", 2*time.Second, func() bool { return expectQueueState(p, "") })
+				rest()
+			}
+			expectInput(t, p, want)
+		})
+	}
+}

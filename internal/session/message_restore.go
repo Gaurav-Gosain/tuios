@@ -762,6 +762,12 @@ func (d *Daemon) openQuestion(window string, g *queueQuestion) bool {
 }
 
 func (d *Daemon) queuedAnswered(window string, g *queueQuestion, again bool) {
+	var conv string
+	if again {
+		if sess := d.sessionHoldingWindow(window); sess != nil {
+			sess.withWindowState(window, func(w WindowState, _ bool) { conv = w.AgentSessionID })
+		}
+	}
 	q := &d.queue
 	q.mu.Lock()
 	pq := q.panes[window]
@@ -776,8 +782,14 @@ func (d *Daemon) queuedAnswered(window string, g *queueQuestion, again bool) {
 			if !asked(e) {
 				continue
 			}
-			if e.asks == asksSender {
+			switch e.asks {
+			case asksSender:
 				e.origin = queueOrigin{kind: queueByHuman}
+			case asksChat:
+				e.conv = conv
+				if e.retry != nil {
+					e.retry.conv = conv
+				}
 			}
 			e.state, e.asks, e.restored, e.marked, e.expect = queueWaiting, "", false, true, nil
 			q.unmarkLocked(window, e)

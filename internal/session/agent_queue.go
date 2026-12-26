@@ -605,7 +605,10 @@ func (d *Daemon) deliverQueued(window string) {
 		return
 	}
 	if asks != "" {
-		e.state, e.asks, e.retry = queueAsks, asks, nil
+		e.state, e.asks = queueAsks, asks
+		if asks != asksChat || e.box == nil {
+			e.retry = nil
+		}
 		q.unmarkLocked(window, e)
 		q.unholdLocked(pq)
 		q.mu.Unlock()
