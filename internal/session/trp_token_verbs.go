@@ -63,6 +63,8 @@ var tokenVerbParams = map[string]map[string]tokenParam{
 	"send-text":  {"session": tS, "window": tP, "text": tI, "paste": tI, "submit": tI, "wait": tI, "allow_blocked": tI, "expect": tI},
 	"send-keys": {"session": tS, "window": tP, "keys": tI, "literal": tI, "raw": tI, "repeat": tI,
 		"allow_blocked": tI, "expect": tI},
+	"steer-agent": {"session": tS, "window": tP, "text": tI},
+	"stop-turn":   {"session": tS, "window": tP},
 	"queue-prompt": {"check_images": tI, "session": tS, "window": tP, "text": tI, "parts": tI, "human_nonce": tI, "from": tP, "client_id": tI,
 		"expect": tI, "host": tX},
 	"ask-agent": {"session": tS, "window": tP, "from": tP, "from_host": tX, "text": tI, "ready_timeout": tI, "settle": tI,

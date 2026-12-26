@@ -4175,9 +4175,28 @@ ID changes with each start of the daemon.
 An agent can take two texts in one turn. Both IDs then give the same answer, and
 a note says so.
 
+### `tuios stop-turn`
+
+`tuios stop-turn -w PANE [-s SESSION] [--json]`
+
+Ask the agent to stop its current turn. The pane, the conversation and the queue stay open.
+You need permission to type in the pane. Check the pane to see when the turn stops.
+
+Protocol panes request cancellation. Codex, Claude Code, Pi and OpenCode terminals use Escape.
+Other terminals must show the interrupt key. The command sends Ctrl+C twice only if the pane requests it.
+The command refuses a question or a draft.
+
 ### `tuios tell-agent`
 
-Send a text to an agent, and prove that it took it.
+Send a task and check that the agent took it. To correct a running turn, use `--now`.
+
+`tuios tell-agent --now build 'Check the retry count first.'`
+
+Use `--now` to send one line to a running agent. You need permission to type in the pane.
+This skips the queue and returns no prompt ID. Check the pane to see if the agent took the text.
+The command refuses questions and drafts. Use the queue for ACP agents.
+
+Without `--now`, the following rules apply.
 
 ```bash
 tuios tell-agent build 'Add a test for the retry'
@@ -4200,8 +4219,11 @@ tuios tell-agent PANE TEXT... [flags]
 
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
+- `--now` sends a correction of up to 16384 bytes. Omit `--timeout`.
 - `--timeout <ms>`: How long to wait until the agent takes the text (default 60000)
 - `--json`: Print the [`read-agent`](protocol.md#read-agent) result
+
+On a link, the command returns the ID and exits with status 2 if the text must wait.
 
 The exit status is 0 when the agent took the text, 2 when it did not take it
 yet, 3 when someone must look at the pane, and 4 when it cannot take it. When

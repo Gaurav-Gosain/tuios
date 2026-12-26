@@ -28,12 +28,15 @@ const tellAgentTimeout = 60000
 func newTellAgentCommand() *cobra.Command {
 	var sessionName string
 	var timeout int
-	var jsonOutput bool
+	var jsonOutput, now bool
 	cmd := &cobra.Command{
 		Use:   "tell-agent PANE TEXT...",
-		Short: "Send a text to an agent, and prove that it took it",
+		Short: "Send a task or correct a running turn",
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
+			if now {
+				return sendTurnRequest("steer-agent", sessionName, args[0], map[string]any{"text": strings.Join(args[1:], " ")}, jsonOutput)
+			}
 			if timeout < 1 {
 				return errors.New("--timeout is 1 or more milliseconds")
 			}
@@ -42,6 +45,8 @@ func newTellAgentCommand() *cobra.Command {
 	}
 	addSessionFlag(cmd, &sessionName)
 	cmd.Flags().IntVar(&timeout, "timeout", tellAgentTimeout, "Milliseconds to wait until the agent takes the text")
+	cmd.Flags().BoolVar(&now, "now", false, "Send a correction during the current turn without waiting for confirmation")
+	cmd.MarkFlagsMutuallyExclusive("timeout", "now")
 	addJSONFlag(cmd, &jsonOutput)
 	return cmd
 }
@@ -226,4 +231,39 @@ func answerHint(sessionName, window, id string, wait bool) string {
 		return ""
 	}
 	return "To read the answer, run:\n  " + answerCommand(sessionName, window, id, wait) + "\n"
+}
+
+func newStopTurnCommand() *cobra.Command {
+	var sessionName, window string
+	var jsonOutput bool
+	cmd := &cobra.Command{
+		Use:   "stop-turn -w PANE",
+		Short: "Ask an agent to stop its current turn",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			return sendTurnRequest("stop-turn", sessionName, window, map[string]any{}, jsonOutput)
+		},
+	}
+	addSessionFlag(cmd, &sessionName)
+	addWindowFlag(cmd, &window)
+	addJSONFlag(cmd, &jsonOutput)
+	_ = cmd.MarkFlagRequired("window")
+	return cmd
+}
+
+func sendTurnRequest(verb, sessionName, window string, params map[string]any, jsonOutput bool) error {
+	params["window"] = window
+	t, raw, err := targetVerb(verb, sessionName, window, params, jsonOutput)
+	if err != nil {
+		return err
+	}
+	if jsonOutput {
+		return printVerbResultOn(t, raw, true)
+	}
+	if verb == "stop-turn" {
+		fmt.Fprintln(os.Stdout, "Sent the stop request. Check the pane for the result.")
+	} else {
+		fmt.Fprintln(os.Stdout, "Sent the correction. Check the pane for the result.")
+	}
+	return nil
 }

@@ -408,8 +408,8 @@ const verbsCheckedAgain = `
 	set-layout-state set-layout-tree set-layout set-note set-option set-session-accent set-session-name
 	set-session-order set-session-space set-task-dispatch set-task-stage set-window set-workspace-accent
 	set-workspace-name set-workspace-order ship-commit ship-merge ship-pr ship-push ship-status show-buffer
-	speed-test split-window ssh-agent-path start-agent stash-get stash-list stash-put stop-pipe-pane
-	stop-recording stream-pane subscribe swap-window switch-session take-hold time-marks tml-close tml-get
+	speed-test split-window ssh-agent-path start-agent stash-get stash-list stash-put steer-agent stop-pipe-pane
+	stop-recording stop-turn stream-pane subscribe swap-window switch-session take-hold time-marks tml-close tml-get
 	tml-input tml-list tml-open tml-patch tml-place tml-replace tml-validate transfer-answer transfer-cancel
 	transfer-clear transfer-list transfer-pause transfer-resume transfer-start trp-pin trp-token-create
 	trp-token-list trp-token-revoke trusted-repos unlock-worktree unsubscribe verify-fan wait-dir wait-for

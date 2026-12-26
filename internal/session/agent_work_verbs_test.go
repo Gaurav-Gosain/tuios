@@ -25,6 +25,8 @@ var agentWorkVerbTable = []struct {
 	{"send-review", scopeWrite, []string{config.LinkAllowWrite}, true},
 	{"review-stage", scopeDeny, []string{config.LinkAllowWrite}, false},
 	{"review-revert", scopeDeny, []string{config.LinkAllowWrite}, false},
+	{"stop-turn", scopeWrite, []string{config.LinkAllowWrite}, true},
+	{"steer-agent", scopeWrite, []string{config.LinkAllowWrite}, true},
 	{"queue-prompt", scopeWrite, []string{config.LinkAllowWrite}, true},
 	{"cancel-queued", scopeWrite, []string{config.LinkAllowWrite}, false},
 	{"verify-fan", scopeLaunch, []string{config.LinkAllowOpen, config.LinkAllowWrite}, false},

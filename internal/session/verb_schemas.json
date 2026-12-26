@@ -1219,6 +1219,11 @@
     "r": "path;hash;bytes:int;media_type;kind{image|file};stored_at:int;deduped:bool;evicted:int;evictions:int;session_bytes:int;session_entries:int;max_file_bytes:int;max_bytes:int"
   },
   {
+    "n": "steer-agent",
+    "p": "session;*window;*text",
+    "r": "window_id;action"
+  },
+  {
     "n": "stop-pipe-pane",
     "p": "session;window",
     "r": "window;kind;path;max_bytes:int;keep:int;command;input:bool;output:bool;started_at;bytes:int;reason"
@@ -1227,6 +1232,11 @@
     "n": "stop-recording",
     "p": "session;window",
     "r": "path;window;events:int;bytes:int;seconds:float;reason;started_at"
+  },
+  {
+    "n": "stop-turn",
+    "p": "session;*window",
+    "r": "window_id;action"
   },
   {
     "n": "stream-pane",

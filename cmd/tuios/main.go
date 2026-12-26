@@ -766,7 +766,7 @@ func newRootCommand() *cobra.Command {
 	rootCmd.AddCommand(newWorktreeCommand(), newFanCommand(), newStartAgentCommand(), newDelegateCommand(), newXpanesCommand(), newCloseWorkspaceCommand(), newCloseWindowCommand(), newClearHistoryCommand(), newTimeMarksCommand(), newRecordPaneCommand(), newPipePaneCommand())
 	rootCmd.AddCommand(newAgentHookCommand(), newAgentStatusLineCommand(), newIntegrationCommand(), newDoctorCommand(), newMCPCommand())
 	rootCmd.AddCommand(newTmuxCommand(), newTmuxShimCommand(), newTmuxPaneCommand())
-	rootCmd.AddCommand(newAgentProtoCommand(), newAgentLogCommand(), newReadAgentCommand(), newTellAgentCommand(), newNotifyCommand(), newStatusCommand(), newPairCommand())
+	rootCmd.AddCommand(newAgentProtoCommand(), newAgentLogCommand(), newReadAgentCommand(), newTellAgentCommand(), newStopTurnCommand(), newNotifyCommand(), newStatusCommand(), newPairCommand())
 	rootCmd.AddCommand(newHerdrGroupCommand("pane"), newHerdrGroupCommand("notification"))
 	rootCmd.AddCommand(newPluginsCommand(), newPluginCellCommand(), newPluginNotifyCommand())
 	rootCmd.AddCommand(newCpCommand(), newTransfersCommand())

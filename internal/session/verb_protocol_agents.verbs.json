@@ -1394,5 +1394,61 @@
     "examples": [
       "{\"id\":1,\"verb\":\"verify-fan\",\"params\":{\"session\":\"api-fan-retry-1\",\"command\":\"go test ./...\"}}"
     ]
+  },
+  "steer-agent": {
+    "description": "Send a correction during the current turn. Check the pane to see if the agent took it. You need permission to type in the pane.",
+    "params": [
+      {
+        "name": "session",
+        "description": "The session that contains the pane."
+      },
+      {
+        "name": "window",
+        "description": "The name or ID of the pane."
+      },
+      {
+        "name": "text",
+        "description": "One line of text with up to 16384 bytes."
+      }
+    ],
+    "returns": [
+      {
+        "name": "window_id",
+        "description": "The ID of the pane."
+      },
+      {
+        "name": "action",
+        "description": "The request that went to the pane."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"steer-agent\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"text\":\"Check the retry count first.\"}}"
+    ]
+  },
+  "stop-turn": {
+    "description": "Ask the agent to stop its current turn. Keep the pane and its queue open. You need permission to type in the pane.",
+    "params": [
+      {
+        "name": "session",
+        "description": "The session that contains the pane."
+      },
+      {
+        "name": "window",
+        "description": "The name or ID of the pane."
+      }
+    ],
+    "returns": [
+      {
+        "name": "window_id",
+        "description": "The ID of the pane."
+      },
+      {
+        "name": "action",
+        "description": "The request that went to the pane."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"stop-turn\",\"params\":{\"session\":\"work\",\"window\":\"build\"}}"
+    ]
   }
 }

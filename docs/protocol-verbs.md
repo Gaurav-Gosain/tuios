@@ -253,8 +253,10 @@ It also has more about the verbs that need it.
 - [`stash-get`](#stash-get)
 - [`stash-list`](#stash-list)
 - [`stash-put`](#stash-put)
+- [`steer-agent`](#steer-agent)
 - [`stop-pipe-pane`](#stop-pipe-pane)
 - [`stop-recording`](#stop-recording)
+- [`stop-turn`](#stop-turn)
 - [`stream-pane`](#stream-pane)
 - [`subscribe`](#subscribe)
 - [`swap-window`](#swap-window)
@@ -6632,6 +6634,25 @@ Copy a file into the session's own file store and answer with the stored path. T
 {"id":1,"verb":"stash-put","params":{"session":"work","path":"/tmp/flame.png"}}
 ```
 
+### `steer-agent`
+
+Send a correction during the current turn. Check the pane to see if the agent took it. You need permission to type in the pane.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | The session that contains the pane. |
+| `window` | string | yes |  | The name or ID of the pane. |
+| `text` | string | yes |  | One line of text with up to 16384 bytes. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `window_id` | string | The ID of the pane. |
+| `action` | string | The request that went to the pane. |
+
+```json
+{"id":1,"verb":"steer-agent","params":{"session":"work","window":"build","text":"Check the retry count first."}}
+```
+
 ### `stop-pipe-pane`
 
 Stop a pane's pipe. Answers once the file is closed or the command has ended.
@@ -6680,6 +6701,24 @@ Stop a pane's recording. Answers once the file is closed.
 
 ```json
 {"id":1,"verb":"stop-recording","params":{"session":"work","window":"build"}}
+```
+
+### `stop-turn`
+
+Ask the agent to stop its current turn. Keep the pane and its queue open. You need permission to type in the pane.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | The session that contains the pane. |
+| `window` | string | yes |  | The name or ID of the pane. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `window_id` | string | The ID of the pane. |
+| `action` | string | The request that went to the pane. |
+
+```json
+{"id":1,"verb":"stop-turn","params":{"session":"work","window":"build"}}
 ```
 
 ### `stream-pane`

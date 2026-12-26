@@ -1,0 +1,150 @@
+package session
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
+)
+
+func (d *Daemon) verbStopTurn(cs *connState, params json.RawMessage) (any, *verbError) {
+	return d.controlTurn(cs, "stop-turn", params)
+}
+
+func (d *Daemon) verbSteerAgent(cs *connState, params json.RawMessage) (any, *verbError) {
+	return d.controlTurn(cs, "steer-agent", params)
+}
+
+func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage) (any, *verbError) {
+	var p struct {
+		Session string `json:"session"`
+		Window  string `json:"window"`
+		Text    string `json:"text"`
+	}
+	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	if p.Window == "" {
+		return nil, invalidParam("window", "Specify the pane.")
+	}
+	if verb == "steer-agent" {
+		if strings.TrimSpace(p.Text) == "" || len(p.Text) > 16384 || strings.IndexFunc(p.Text, unicode.IsControl) >= 0 {
+			return nil, invalidParam("text", "Send one line of text with up to 16384 bytes. Remove control characters.")
+		}
+	} else if p.Text != "" {
+		return nil, invalidParam("text", "Omit the text when you stop a turn.")
+	}
+	sess, verr := d.resolveVerbSession(cs, p.Session)
+	if verr != nil {
+		return nil, verr
+	}
+	pty, err := d.resolvePTYForTarget(sess, p.Window)
+	if err != nil {
+		return nil, mapResolveErr(err, sess)
+	}
+	w, ok := findWindowState(sess.GetState(), pty.windowID)
+	if !ok || w.AgentState != AgentStateWorking || w.AgentHarness == "" {
+		return nil, newVerbError(ErrVerbNotReady, "The pane has no running turn. Check the agent state.")
+	}
+	protocol := d.paneProtocol(w.ID)
+	pid, front := d.agentInFront(sess, w)
+	if !front {
+		return nil, inputHeld(mailHeldGone)
+	}
+	if protocol != "" && protocol != agentproto.ProtocolCodex && p.Text != "" {
+		return nil, newVerbError(ErrVerbNotReady, "This agent cannot take a message during a turn. Use the queue.")
+	}
+	proof := mailProof{pty: pty, harness: w.AgentHarness, keyAt: pty.humanKeyAt.Load(), protocol: protocol}
+	check := func(submit bool) *verbError {
+		if ve := d.recheckTyping(cs, verb, sess, w.ID); ve != nil {
+			return ve
+		}
+		if ve := d.recheckBlocked(cs, verb, sess, w.ID, false); ve != nil {
+			return ve
+		}
+		now, found := findWindowState(sess.GetState(), w.ID)
+		if !found || now.PTYID != pty.ID || sess.GetPTY(pty.ID) != pty || pty.IsExited() ||
+			now.AgentState != AgentStateWorking || now.AgentStateAt != w.AgentStateAt ||
+			now.AgentHarness != w.AgentHarness || now.AgentSessionID != w.AgentSessionID || d.paneProtocol(w.ID) != protocol {
+			return inputHeld("the turn changed")
+		}
+		if id, ok := d.agentInFront(sess, now); !ok || id != pid {
+			return inputHeld(mailHeldGone)
+		}
+		if pty.humanKeyAt.Load() != proof.keyAt || proof.keyAt > 0 && time.Since(time.Unix(0, proof.keyAt)) < queueTypingQuiet {
+			return inputHeld(mailHeldTyping)
+		}
+		if protocol != "" {
+			tail, shown, _ := pty.tailShownBelow(1)
+			if len(tail) != 1 || shown[0] != ">" || !strings.HasPrefix(tail[0], "> working") {
+				return inputHeld("the pane does not show a running turn")
+			}
+			return nil
+		}
+		if _, blocked := screenBlocked(pty, w.AgentHarness, d.agentMatcher.registry); blocked {
+			return inputHeld(mailHeldScreen)
+		}
+		if submit {
+			proof.prompt = p.Text
+		}
+		box := d.inspectPromptBox(sess, w.ID, proof, submit)
+		switch {
+		case box.Form:
+			return inputHeld(mailHeldScreen)
+		case box.Draft && (!submit || box.changed(proof)):
+			return inputHeld(mailHeldDraft)
+		case box.Cut || !box.Known && (p.Text != "" || pty.humanDraftAt.Load() > 0):
+			return inputHeld(mailHeldBox)
+		}
+		return nil
+	}
+	if protocol == "" && p.Text != "" {
+		ctx := withPasteGuard(context.Background(), func(bracketed bool) *verbError {
+			if !bracketed {
+				return inputHeld("the agent cannot take a paste")
+			}
+			return check(false)
+		})
+		ctx = withSubmitGuard(ctx, func() *verbError { return check(true) })
+		_, err = submitPrompt(ctx, pty, p.Text, d.agentMatcher.registry.InputProfile(w.AgentHarness))
+	} else {
+		pty.deliveryHold.wait()
+		data := agentproto.TurnInput(p.Text)
+		if protocol == "" {
+			data = turnStopKeys(pty, w.AgentHarness)
+			if len(data) == 0 {
+				return nil, inputHeld("the pane shows no instruction to stop the turn")
+			}
+		}
+		_, err = pty.writeNow(data, func() *verbError {
+			if protocol == "" && string(data) != string(turnStopKeys(pty, w.AgentHarness)) {
+				return inputHeld("the interrupt key changed")
+			}
+			return check(false)
+		}, func() { d.noteTyped(pty, data) })
+	}
+	if err != nil {
+		return nil, ptyWriteError(err)
+	}
+	return map[string]any{"type": "ok", "window_id": w.ID, "action": verb}, nil
+}
+
+func turnStopKeys(pty *PTY, harness string) []byte {
+	lines, _, _ := pty.tailShownBelow(2)
+	for _, line := range lines {
+		switch strings.ToLower(strings.TrimSpace(line)) {
+		case "press ctrl+c twice to interrupt", "ctrl+c twice to interrupt":
+			return []byte{3, 3}
+		case "press esc to interrupt", "esc to interrupt":
+			return []byte{27}
+		}
+	}
+	switch harness {
+	case "codex", "claude-code", "pi", "opencode":
+		return []byte{27}
+	}
+	return nil
+}

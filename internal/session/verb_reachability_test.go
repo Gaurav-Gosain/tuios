@@ -217,6 +217,8 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"review-revert#1":      {errCode: ErrVerbRevertChanged, why: "no revert was made, so none is kept"},
 	"checkpoint-diff#0":    {errCode: ErrVerbNoCheckpoint, why: "no agent finished a turn, so build has no checkpoint 2"},
 	"restore-checkpoint#0": {errCode: ErrVerbNoCheckpoint, why: "no agent finished a turn, so build has no checkpoint 1"},
+	"stop-turn#0":          {errCode: ErrVerbNotReady, why: "the build pane has no running turn"},
+	"steer-agent#0":        {errCode: ErrVerbNotReady, why: "the build pane has no running turn"},
 	"queue-prompt#0":       {errCode: ErrVerbInvalidParams, why: "the fixture's build window runs no agent"},
 	"queue-prompt#1":       {errCode: ErrVerbInvalidParams, why: "the fixture's build window runs no agent; its parts are read and checked first"},
 	"cancel-queued#1":      {errCode: ErrVerbInvalidParams, why: "nothing is queued, so q3 is not an entry"},

@@ -34,6 +34,8 @@ func agentWorkVerbs() map[string]verbEntry {
 		{name: "keep-fan", scope: scopeDeny, link: needWrite, rules: ruleAgent, handler: (*Daemon).verbKeepFan},
 		{name: "mark-attention", scope: scopeDeny, link: needWrite, rules: ruleAgent, handler: (*Daemon).verbMarkAttention},
 		{name: "agent-activity", scope: scopeRead, link: needList, rules: ruleAgent, handler: (*Daemon).verbAgentActivity},
+		{name: "steer-agent", scope: scopeWrite, link: needWrite, rules: ruleAgent | ruleTypes | ruleTypesNow, handler: (*Daemon).verbSteerAgent},
+		{name: "stop-turn", scope: scopeWrite, link: needWrite, rules: ruleAgent | ruleTypes | ruleTypesNow, handler: (*Daemon).verbStopTurn},
 		{name: "queue-prompt", scope: scopeWrite, link: needWrite, rules: ruleAgent | ruleTypes | ruleSaves, handler: (*Daemon).verbQueuePrompt},
 		{name: "reply-history", scope: scopeDeny, link: needRespond, rules: ruleAgent, handler: (*Daemon).verbReplyHistory},
 		{name: "add-reply-history", scope: scopeDeny, link: needRespond, rules: ruleAgent, handler: (*Daemon).verbAddReplyHistory},
