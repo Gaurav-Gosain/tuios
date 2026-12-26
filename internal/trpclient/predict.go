@@ -436,7 +436,15 @@ func (pr *predictor) canPredict() bool {
 	if !pen.IsZero() || link.URL != "" {
 		return false
 	}
-	return !t.GetModes()[6]
+	if t.GetModes()[6] || t.ANSIModes()[int(ansi.ModeInsertReplace)] {
+		return false
+	}
+	ids, gl, _ := t.Charsets()
+	return asciiSet(ids[gl]) && asciiSet(ids[2]) && asciiSet(ids[3])
+}
+
+func asciiSet(id byte) bool {
+	return id == 0 || id == 'B'
 }
 
 func (pr *predictor) blankFrom(x int) bool {
