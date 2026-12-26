@@ -147,8 +147,10 @@ func TestQuotaOutputLimit(t *testing.T) {
 	}
 }
 
-func TestCodexQuotaAccounts(t *testing.T) {
+func fakeCodexProfiles(t *testing.T, c *Cache) (string, func(string) []Reading) {
+	t.Helper()
 	home := fakeCodex(t, `read -r who used < "$HOME/profile"
+[ "$who" != unknown ] || exit 1
 if [ "$used" = offline ]; then
 	echo '{"id":2,"error":{"code":-1,"message":"offline"}}'
 else
@@ -156,9 +158,6 @@ else
 fi
 expect account/read
 printf '{"id":3,"result":{"userId":"%s","account":{"workspaceName":"private-team"}}}\n' "$who"`)
-	var c Cache
-	notices := 0
-	c.OnReset = func(string, string) { notices++ }
 	read := func(state string) []Reading {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(home, "profile"), []byte(state+"\n"), 0600); err != nil {
@@ -172,6 +171,14 @@ printf '{"id":3,"result":{"userId":"%s","account":{"workspaceName":"private-team
 		}
 		return rows
 	}
+	return home, read
+}
+
+func TestCodexQuotaAccounts(t *testing.T) {
+	var c Cache
+	notices := 0
+	c.OnReset = func(string, string) { notices++ }
+	home, read := fakeCodexProfiles(t, &c)
 	read("private-a 58")
 	if r := read("private-b 0"); len(r) != 1 || r[0].Week.Used != 0 || notices != 0 {
 		t.Fatal("account change counted as a reset")
@@ -255,5 +262,48 @@ echo '{"id":3,"result":{"userId":"same","account":{}}}'`)
 	rows, _ := c.Plans(t.Context())
 	if len(rows) != 1 || rows[0].Week.Used != 7 || c.entries[1].scope.account == 0 {
 		t.Fatal(rows)
+	}
+}
+
+func TestCodexQuotaFailedRefresh(t *testing.T) {
+	for _, name := range []string{"with older log", "without log"} {
+		t.Run(name, func(t *testing.T) {
+			var c Cache
+			c.OnReset = func(_, msg string) { t.Errorf("compared across a gap: %s", msg) }
+			home, read := fakeCodexProfiles(t, &c)
+			if name == "with older log" {
+				rollout(t, home, time.Now().Add(-24*time.Hour), "codex", 58)
+			}
+			first := read("a 0")
+			if len(first) != 1 || first[0].Week == nil || first[0].Week.Used != 0 || first[0].Unverified {
+				t.Fatal(first)
+			}
+			for _, state := range []string{"unknown offline", "unknown offline", "a offline", "unknown offline"} {
+				rows := read(state)
+				if len(rows) != 1 || rows[0].Week == nil || rows[0].Week.Used != 0 || !rows[0].At.Equal(first[0].At) ||
+					!rows[0].Stale || !rows[0].Unverified {
+					t.Fatalf("%s lost last live reading: %+v", state, rows)
+				}
+				if line := rows[0].Text(time.Now()); !strings.Contains(line, "0%") || !strings.Contains(line, "old reading") || !strings.Contains(line, "unverified") {
+					t.Fatal(line)
+				}
+				linked := Fetch([]Request{{Host: "lab", Read: func() (json.RawMessage, error) {
+					return json.Marshal(Result{Quota: rows})
+				}}})[0]
+				if linked.Err != nil || len(linked.Quota) != 1 || !linked.Quota[0].Stale || !linked.Quota[0].Unverified || linked.Quota[0].Week.Used != 0 {
+					t.Fatalf("linked fallback: %+v", linked)
+				}
+			}
+			if rows := read("b offline"); name == "without log" && len(rows) != 0 || name == "with older log" && (len(rows) != 1 || !rows[0].Unverified || rows[0].Week.Used != 58) {
+				t.Fatalf("previous account after a switch: %+v", rows)
+			}
+			read("b 58")
+			read("unknown offline")
+			read("b 0")
+			rollout(t, home, time.Now(), "codex", 7)
+			if rows := read("unknown offline"); len(rows) != 1 || !rows[0].Unverified || rows[0].Week.Used != 7 {
+				t.Fatalf("ignored a newer log: %+v", rows)
+			}
+		})
 	}
 }

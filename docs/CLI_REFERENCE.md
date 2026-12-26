@@ -5816,8 +5816,11 @@ A plan can omit a limit or a reset time.
 
 TUIOS asks `codex app-server` for the current limits without starting a turn.
 If Codex cannot report a limit, TUIOS checks the session logs.
+If Codex reports only some limits, TUIOS checks logs only for missing limits it has seen live for that account.
 The word `unverified` marks readings that can belong to another account.
 TUIOS checks for an account change when it refreshes Codex limits.
+If Codex reports neither usage nor an account, TUIOS keeps the newest reading and marks cached data as old and unverified.
+When Codex identifies a different account, TUIOS discards the previous account's cached readings.
 TUIOS runs `claude -p /usage` for Claude Code and `agy usage` for Antigravity.
 Each program uses the account of the daemon.
 

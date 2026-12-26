@@ -90,7 +90,7 @@ func (r Reading) Current(now time.Time) Reading {
 	}
 	r.Age = int64(elapsed / time.Second)
 	now = r.At.Add(elapsed)
-	r.Stale = r.Age >= 60
+	r.Stale = r.Stale || r.Age >= 60
 	if r.Stale || r.Unverified {
 		r.EarlyReset, r.UsageFell = 0, 0
 	}
@@ -350,7 +350,7 @@ func (e *entry) refresh(ctx context.Context, h string, notify func(string, strin
 	if h == "codex" && scope != e.scope {
 		previous = nil
 	}
-	comparable := h != "codex" || scope.account != 0
+	comparable := h != "codex" || scope.account != 0 && !scope.identityLost
 	confirmed := make(map[string]Reading, len(rows))
 	for i, row := range rows {
 		prev := previous[row.Model]

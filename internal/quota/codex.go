@@ -78,8 +78,9 @@ func (best codexLimits) rows() []Reading {
 }
 
 type codexScope struct {
-	root    string
-	account uint64
+	root         string
+	account      uint64
+	identityLost bool
 }
 
 var accountSeed = maphash.MakeSeed()
@@ -151,9 +152,13 @@ func liveCodex(ctx context.Context, home, root string) (codexLimits, uint64) {
 func (e *entry) readCodex(ctx context.Context, home string) ([]Reading, codexScope) {
 	root := codexRoot(home)
 	live, account := liveCodex(ctx, home, root)
-	scope := codexScope{root, account}
+	scope := codexScope{root: root, account: account}
+	if len(live) == 0 && account == 0 && root == e.scope.root {
+		scope.account = e.scope.account
+		scope.identityLost = true
+	}
 	cached := e.rows
-	if e.scope.root != "" && scope != e.scope {
+	if e.scope.root != "" && (root != e.scope.root || scope.account != e.scope.account) {
 		cached = nil
 	}
 	var missing []Reading
@@ -166,6 +171,7 @@ func (e *entry) readCodex(ctx context.Context, home string) ([]Reading, codexSco
 		}
 		if account == 0 {
 			r.Unverified = true
+			r.Stale = scope.identityLost
 		}
 		r.EarlyReset, r.UsageFell = 0, 0
 		missing = append(missing, r)
