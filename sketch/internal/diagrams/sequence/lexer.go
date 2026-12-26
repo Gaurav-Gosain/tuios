@@ -8,12 +8,6 @@ import (
 	"tuios.dev/sketch/internal/util"
 )
 
-type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-}
-
 // Lexer states.
 const (
 	S_INITIAL = iota
@@ -66,11 +60,9 @@ var CLASS = func() [128]uint8 {
 	return t
 }()
 
-func tokenize(src string) Tokens {
+func tokenize(src string) common.ScanTokens {
 	n := len(src)
-	var types []int
-	var texts []string
-	var starts []int
+	var out common.ScanTokens
 	var state common.LexerState
 	p := 0
 	nextNl := -1
@@ -80,15 +72,11 @@ func tokenize(src string) Tokens {
 	isSpace := util.IsSpace
 
 	emit := func(typ int, s, e int) {
-		types = append(types, typ)
-		texts = append(texts, src[s:e])
-		starts = append(starts, s)
+		out.Add(typ, src[s:e], s)
 		p = e
 	}
 	emitText := func(typ int, s, e int, text string) {
-		types = append(types, typ)
-		texts = append(texts, text)
-		starts = append(starts, s)
+		out.Add(typ, text, s)
 		p = e
 	}
 	eol := func(q int) int {
@@ -618,10 +606,8 @@ func tokenize(src string) Tokens {
 
 	for p < n {
 		if !step() {
-			types = append(types, T_ERROR)
-			texts = append(texts, "")
-			starts = append(starts, p)
-			return Tokens{types, texts, starts}
+			out.Add(T_ERROR, "", p)
+			return out
 		}
 	}
 
@@ -637,8 +623,6 @@ func tokenize(src string) Tokens {
 	case S_acc_descr_multiline:
 		emit(T_acc_descr_multiline_value, n, n)
 	}
-	types = append(types, T_END)
-	texts = append(texts, "")
-	starts = append(starts, n)
-	return Tokens{types, texts, starts}
+	out.Add(T_END, "", n)
+	return out
 }

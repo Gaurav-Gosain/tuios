@@ -141,10 +141,10 @@ func invalidXML(text string) bool {
 func parseSankey(src string, db *SankeyDb, source string) {
 	toks := tokenize(src)
 	typ := func(i int) int {
-		if i < 0 || i >= len(toks.types) {
+		if i < 0 || i >= len(toks.Types) {
 			return -1
 		}
-		return toks.types[i]
+		return toks.Types[i]
 	}
 	i := 0
 
@@ -172,8 +172,8 @@ func parseSankey(src string, db *SankeyDb, source string) {
 			got = name(typ(i - 1))
 		}
 		start := len(src)
-		if i < len(toks.starts) {
-			start = toks.starts[i]
+		if i < len(toks.Starts) {
+			start = toks.Starts[i]
 		}
 		fail(start, "Expecting "+expected+", got '"+got+"'")
 	}
@@ -188,7 +188,7 @@ func parseSankey(src string, db *SankeyDb, source string) {
 	field := func() string {
 		if typ(i) == T_NON_ESCAPED_TEXT {
 			i++
-			return toks.texts[i-1]
+			return toks.Texts[i-1]
 		}
 		if typ(i) != T_DQUOTE {
 			failExpecting("'DQUOTE', 'NON_ESCAPED_TEXT'")
@@ -197,7 +197,7 @@ func parseSankey(src string, db *SankeyDb, source string) {
 		if typ(i) != T_ESCAPED_TEXT {
 			failExpecting("'ESCAPED_TEXT'")
 		}
-		text := toks.texts[i]
+		text := toks.Texts[i]
 		i++
 		expect(T_DQUOTE, "")
 		return text
@@ -205,8 +205,8 @@ func parseSankey(src string, db *SankeyDb, source string) {
 
 	name := func() string {
 		start := len(src)
-		if i < len(toks.starts) {
-			start = toks.starts[i]
+		if i < len(toks.Starts) {
+			start = toks.Starts[i]
 		}
 		name := strings.ReplaceAll(js.Trim(field()), `""`, `"`)
 		if invalidXML(text.DecodeEntities(name)) {
@@ -223,8 +223,8 @@ func parseSankey(src string, db *SankeyDb, source string) {
 		to := name()
 		expect(T_COMMA, ", 'NEWLINE', 'EOF'")
 		start := len(src)
-		if i < len(toks.starts) {
-			start = toks.starts[i]
+		if i < len(toks.Starts) {
+			start = toks.Starts[i]
 		}
 		value := js.ParseFloat(js.Trim(field()))
 		if math.IsNaN(value) || math.IsInf(value, 0) {

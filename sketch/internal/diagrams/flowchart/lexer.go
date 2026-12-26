@@ -10,12 +10,6 @@ import (
 	"tuios.dev/sketch/internal/util"
 )
 
-type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-}
-
 // Lexer states.
 const (
 	S_INITIAL = iota
@@ -151,11 +145,9 @@ func spaceRun(src string, p int) int {
 }
 
 type lexer struct {
-	src    string
-	n      int
-	types  []int
-	texts  []string
-	starts []int
+	src string
+	n   int
+	common.ScanTokens
 	common.LexerState
 	p int
 
@@ -179,9 +171,7 @@ func (l *lexer) isSpace(c rune) bool { return util.IsSpace(c) }
 
 //go:noinline
 func (l *lexer) emit(typ int, s, e int) {
-	l.types = append(l.types, typ)
-	l.texts = append(l.texts, l.src[s:e])
-	l.starts = append(l.starts, s)
+	l.Add(typ, l.src[s:e], s)
 	l.p = e
 }
 
@@ -404,9 +394,7 @@ func (l *lexer) initial(c rune) bool {
 	case 64:
 		if l.code(l.p+1) == 123 {
 			l.Push(S_shapeData)
-			l.types = append(l.types, T_SHAPE_DATA)
-			l.texts = append(l.texts, "")
-			l.starts = append(l.starts, l.p)
+			l.Add(T_SHAPE_DATA, "", l.p)
 			l.p += 2
 			return true
 		}
@@ -715,15 +703,17 @@ func (l *lexer) edgeText(c rune, linkRe *lazyre.Regexp, a, b rune) bool {
 	return true
 }
 
-func tokenize(src string) Tokens {
+func tokenize(src string) common.ScanTokens {
 	n := len(src)
 	guess := n/3 + 8
 	l := &lexer{
-		src:        src,
-		n:          n,
-		types:      make([]int, 0, guess),
-		texts:      make([]string, 0, guess),
-		starts:     make([]int, 0, guess),
+		src: src,
+		n:   n,
+		ScanTokens: common.ScanTokens{
+			Types:  make([]int, 0, guess),
+			Texts:  make([]string, 0, guess),
+			Starts: make([]int, 0, guess),
+		},
 		firstGraph: true,
 		dirNext:    strings.Index(src, "direction"),
 		atNext:     strings.Index(src, "@"),
@@ -1066,23 +1056,17 @@ func tokenize(src string) Tokens {
 				if e == -1 {
 					e = l.n
 				}
-				l.types = append(l.types, T_SHAPE_DATA)
-				l.texts = append(l.texts, RE_BR.ReplaceAllString(l.src[l.p:e], "<br/>"))
-				l.starts = append(l.starts, l.p)
+				l.Add(T_SHAPE_DATA, RE_BR.ReplaceAllString(l.src[l.p:e], "<br/>"), l.p)
 				l.p = e
 			}
 		}
 
 		if !ok {
-			l.types = append(l.types, T_ERROR)
-			l.texts = append(l.texts, "")
-			l.starts = append(l.starts, l.p)
-			return Tokens{l.types, l.texts, l.starts}
+			l.Add(T_ERROR, "", l.p)
+			return l.ScanTokens
 		}
 	}
 
-	l.types = append(l.types, T_END)
-	l.texts = append(l.texts, "")
-	l.starts = append(l.starts, l.n)
-	return Tokens{l.types, l.texts, l.starts}
+	l.Add(T_END, "", l.n)
+	return l.ScanTokens
 }

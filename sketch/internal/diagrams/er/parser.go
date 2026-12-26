@@ -294,11 +294,9 @@ func (ps *parser) entityStatement() []string {
 func parseEr(src string, db *ErDb) {
 	toks := tokenize(src)
 	for k := 0; k < 4; k++ {
-		toks.types = append(toks.types, T_END)
-		toks.texts = append(toks.texts, "")
-		toks.starts = append(toks.starts, len(src))
+		toks.Add(T_END, "", len(src))
 	}
-	ps := &parser{src: src, db: db, types: toks.types, texts: toks.texts, starts: toks.starts}
+	ps := &parser{src: src, db: db, types: toks.Types, texts: toks.Texts, starts: toks.Starts}
 	ps.run()
 }
 

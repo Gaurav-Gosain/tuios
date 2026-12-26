@@ -15,6 +15,15 @@ type ScanTokens struct {
 	Starts []int
 }
 
+// Add records the type, text and starting byte of one token.
+//
+//go:noinline
+func (t *ScanTokens) Add(typ int, text string, start int) {
+	t.Types = append(t.Types, typ)
+	t.Texts = append(t.Texts, text)
+	t.Starts = append(t.Starts, start)
+}
+
 // LineEnd is the offset of the next line break at or after `from`, or the end of src.
 func LineEnd(src string, from int) int {
 	if from >= len(src) {
@@ -169,9 +178,7 @@ func Accessibility(src string, p int, out *ScanTokens, first int) int {
 	q := SkipSpace(src, p+8)
 	c := RuneAt(src, q)
 	emit := func(typ, s, e int) {
-		out.Types = append(out.Types, typ)
-		out.Texts = append(out.Texts, src[s:e])
-		out.Starts = append(out.Starts, s)
+		out.Add(typ, src[s:e], s)
 	}
 	if c == 58 {
 		q = SkipSpace(src, q+1)

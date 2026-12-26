@@ -38,7 +38,7 @@ func isStylePart(t int) bool {
 
 func parseRequirement(src string, db *RequirementDb) {
 	toks := tokenize(src)
-	typs, texts, starts := toks.types, toks.texts, toks.starts
+	typs, texts, starts := toks.Types, toks.Texts, toks.Starts
 	i := 0
 	var fields []int
 	var values []string

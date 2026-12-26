@@ -49,7 +49,7 @@ func parseFlowchart(source string, db *FlowDb) {
 		src = RE_BRACE_TRAIL.ReplaceAllString(source, "}\n")
 	}
 	tk := tokenize(src)
-	typesT, texts, starts := tk.types, tk.texts, tk.starts
+	typesT, texts, starts := tk.Types, tk.Texts, tk.Starts
 	for k := 0; k < 4; k++ {
 		typesT = append(typesT, T_END)
 		texts = append(texts, "")

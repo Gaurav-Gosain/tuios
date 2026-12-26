@@ -9,17 +9,8 @@ import (
 )
 
 type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-	error  string
-}
-
-//go:noinline
-func (t *Tokens) add(typ int, text string, start int) {
-	t.types = append(t.types, typ)
-	t.texts = append(t.texts, text)
-	t.starts = append(t.starts, start)
+	common.ScanTokens
+	error string
 }
 
 // Lexer states.
@@ -142,11 +133,11 @@ func tokenize(src string) Tokens {
 	isWord := util.IsWord
 
 	emit := func(typ int, s, e int) {
-		toks.add(typ, src[s:e], s)
+		toks.Add(typ, src[s:e], s)
 		p = e
 	}
 	emitText := func(typ int, text string, s, e int) {
-		toks.add(typ, text, s)
+		toks.Add(typ, text, s)
 		p = e
 	}
 	word := func(w string, q int) bool { return ciAt(src, q, w) }
@@ -263,7 +254,7 @@ func tokenize(src string) Tokens {
 	}
 
 	finish := func(typ int) Tokens {
-		toks.add(typ, "", p)
+		toks.Add(typ, "", p)
 		toks.error = errorText
 		return *toks
 	}

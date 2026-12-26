@@ -33,12 +33,6 @@ var TOKEN_NAMES = [...]string{
 	"EOF",
 }
 
-type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-}
-
 const (
 	S_INITIAL = iota
 	S_csv
@@ -89,16 +83,14 @@ func keywordLength(src string, p int, word string) int {
 	return q - p
 }
 
-func tokenize(src string) Tokens {
+func tokenize(src string) common.ScanTokens {
 	n := len(src)
-	var out Tokens
+	var out common.ScanTokens
 	var state common.LexerState
 	p := 0
 
 	emit := func(typ, s, e int) {
-		out.types = append(out.types, typ)
-		out.texts = append(out.texts, src[s:e])
-		out.starts = append(out.starts, s)
+		out.Add(typ, src[s:e], s)
 		p = e
 	}
 

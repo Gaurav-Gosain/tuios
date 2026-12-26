@@ -9,12 +9,6 @@ import (
 	"tuios.dev/sketch/internal/util"
 )
 
-type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-}
-
 const (
 	S_INITIAL = iota
 	S_string
@@ -116,7 +110,7 @@ func isWordAt(src string, q int) bool {
 type lexer struct {
 	src string
 	n   int
-	out Tokens
+	out common.ScanTokens
 	common.LexerState
 	p int
 
@@ -129,9 +123,7 @@ type lexer struct {
 
 //go:noinline
 func (l *lexer) emit(typ, s, e int) {
-	l.out.types = append(l.out.types, typ)
-	l.out.texts = append(l.out.texts, l.src[s:e])
-	l.out.starts = append(l.out.starts, s)
+	l.out.Add(typ, l.src[s:e], s)
 	l.p = e
 }
 
@@ -269,9 +261,7 @@ func (l *lexer) initial(c int) bool {
 			}
 			q++
 		}
-		l.out.types = append(l.out.types, T_unqString)
-		l.out.texts = append(l.out.texts, js.Trim(l.src[l.p:q]))
-		l.out.starts = append(l.out.starts, l.p)
+		l.out.Add(T_unqString, js.Trim(l.src[l.p:q]), l.p)
 		l.p = q
 		return true
 	}
@@ -357,7 +347,7 @@ func (l *lexer) style(c int) bool {
 	return false
 }
 
-func tokenize(src string) Tokens {
+func tokenize(src string) common.ScanTokens {
 	l := &lexer{src: src, n: len(src), lineEnd: -1}
 	l.dirStarts, l.dirEnds, l.anyDir = directions(src)
 
@@ -395,9 +385,7 @@ func tokenize(src string) Tokens {
 			}
 		}
 		if !ok {
-			l.out.types = append(l.out.types, T_ERROR)
-			l.out.texts = append(l.out.texts, "")
-			l.out.starts = append(l.out.starts, l.p)
+			l.out.Add(T_ERROR, "", l.p)
 			return l.out
 		}
 	}

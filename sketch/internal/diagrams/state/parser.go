@@ -15,9 +15,9 @@ const STATEMENT = "'NL', 'ID', 'HIDE_EMPTY', 'scale', 'COMPOSIT_STATE', 'STATE_D
 
 func parseState(src string, db *StateDb) []Stmt {
 	tokens := tokenize(src)
-	typs := append(tokens.types, T_END, T_END)
-	texts := append(tokens.texts, "", "")
-	starts := append(tokens.starts, len(src), len(src))
+	typs := append(tokens.Types, T_END, T_END)
+	texts := append(tokens.Texts, "", "")
+	starts := append(tokens.Starts, len(src), len(src))
 	i := 0
 
 	fail := func(expected string) {

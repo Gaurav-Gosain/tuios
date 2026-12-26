@@ -441,9 +441,9 @@ func parseClassDiagram(src string, db *ClassDb) {
 	ps := &parser{
 		src:    src,
 		db:     db,
-		types:  append(tokens.types, T_END, T_END),
-		texts:  append(tokens.texts, "", ""),
-		starts: append(tokens.starts, len(src), len(src)),
+		types:  append(tokens.Types, T_END, T_END),
+		texts:  append(tokens.Texts, "", ""),
+		starts: append(tokens.Starts, len(src), len(src)),
 	}
 
 	header := ps.types[ps.i] == T_CLASS_DIAGRAM

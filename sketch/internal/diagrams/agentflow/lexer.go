@@ -10,10 +10,8 @@ import (
 )
 
 type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-	locs   []int
+	common.ScanTokens
+	locs []int
 }
 
 // Lexer states.
@@ -70,12 +68,9 @@ var (
 )
 
 type lexer struct {
-	src    string
-	n      int
-	types  []int
-	texts  []string
-	starts []int
-	locs   []int
+	src string
+	n   int
+	Tokens
 	common.LexerState
 	p    int
 	line int
@@ -135,18 +130,11 @@ func (l *lexer) advance(e int) {
 }
 
 func (l *lexer) emit(typ int, e int) {
-	l.types = append(l.types, typ)
-	l.texts = append(l.texts, l.src[l.p:e])
-	l.starts = append(l.starts, l.p)
-	l.locs = append(l.locs, l.line, l.col)
-	l.advance(e)
-	l.locs = append(l.locs, l.line, l.col)
+	l.emitText(typ, l.src[l.p:e], e)
 }
 
 func (l *lexer) emitFlat(typ int, e int) {
-	l.types = append(l.types, typ)
-	l.texts = append(l.texts, l.src[l.p:e])
-	l.starts = append(l.starts, l.p)
+	l.Add(typ, l.src[l.p:e], l.p)
 	l.locs = append(l.locs, l.line, l.col)
 	l.col += js.Len(l.src[l.p:e])
 	l.p = e
@@ -154,9 +142,7 @@ func (l *lexer) emitFlat(typ int, e int) {
 }
 
 func (l *lexer) emitChars(typ int, e int) {
-	l.types = append(l.types, typ)
-	l.texts = append(l.texts, l.src[l.p:e])
-	l.starts = append(l.starts, l.p)
+	l.Add(typ, l.src[l.p:e], l.p)
 	l.locs = append(l.locs, l.line, l.col)
 	for k := l.p; k < e; {
 		ch := l.src[k]
@@ -175,9 +161,7 @@ func (l *lexer) emitChars(typ int, e int) {
 }
 
 func (l *lexer) emitText(typ int, text string, e int) {
-	l.types = append(l.types, typ)
-	l.texts = append(l.texts, text)
-	l.starts = append(l.starts, l.p)
+	l.Add(typ, text, l.p)
 	l.locs = append(l.locs, l.line, l.col)
 	l.advance(e)
 	l.locs = append(l.locs, l.line, l.col)
@@ -683,12 +667,16 @@ func tokenize(src string) Tokens {
 	n := len(src)
 	guess := n/3 + 8
 	l := &lexer{
-		src:        src,
-		n:          n,
-		types:      make([]int, 0, guess),
-		texts:      make([]string, 0, guess),
-		starts:     make([]int, 0, guess),
-		locs:       make([]int, 0, 4*guess),
+		src: src,
+		n:   n,
+		Tokens: Tokens{
+			ScanTokens: common.ScanTokens{
+				Types:  make([]int, 0, guess),
+				Texts:  make([]string, 0, guess),
+				Starts: make([]int, 0, guess),
+			},
+			locs: make([]int, 0, 4*guess),
+		},
 		line:       1,
 		firstGraph: true,
 		dirNext:    strings.Index(src, "direction"),
@@ -1079,17 +1067,13 @@ func tokenize(src string) Tokens {
 		}
 
 		if !ok {
-			l.types = append(l.types, T_ERROR)
-			l.texts = append(l.texts, "")
-			l.starts = append(l.starts, l.p)
+			l.Add(T_ERROR, "", l.p)
 			l.locs = append(l.locs, l.line, l.col, l.line, l.col)
-			return Tokens{l.types, l.texts, l.starts, l.locs}
+			return l.Tokens
 		}
 	}
 
-	l.types = append(l.types, T_END)
-	l.texts = append(l.texts, "")
-	l.starts = append(l.starts, l.n)
+	l.Add(T_END, "", l.n)
 	l.locs = append(l.locs, l.line, l.col, l.line, l.col)
-	return Tokens{l.types, l.texts, l.starts, l.locs}
+	return l.Tokens
 }

@@ -8,12 +8,6 @@ import (
 	"tuios.dev/sketch/internal/util"
 )
 
-type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-}
-
 const (
 	S_INITIAL = iota
 	S_string
@@ -50,16 +44,14 @@ func isWordAt(src string, q int) bool {
 type lexer struct {
 	src string
 	n   int
-	out Tokens
+	out common.ScanTokens
 	common.LexerState
 	p int
 }
 
 //go:noinline
 func (l *lexer) put(typ int, text string, end int) bool {
-	l.out.types = append(l.out.types, typ)
-	l.out.texts = append(l.out.texts, text)
-	l.out.starts = append(l.out.starts, l.p)
+	l.out.Add(typ, text, l.p)
 	l.p = end
 	return true
 }
@@ -458,7 +450,7 @@ func (l *lexer) arrowDir(c int) bool {
 	return false
 }
 
-func tokenize(src string) Tokens {
+func tokenize(src string) common.ScanTokens {
 	l := &lexer{src: src, n: len(src)}
 	for {
 		if l.p >= l.n {
@@ -620,15 +612,11 @@ func tokenize(src string) Tokens {
 		}
 
 		if !ok {
-			l.out.types = append(l.out.types, T_ERROR)
-			l.out.texts = append(l.out.texts, "")
-			l.out.starts = append(l.out.starts, l.p)
+			l.out.Add(T_ERROR, "", l.p)
 			return l.out
 		}
 	}
 
-	l.out.types = append(l.out.types, T_END)
-	l.out.texts = append(l.out.texts, "")
-	l.out.starts = append(l.out.starts, l.n)
+	l.out.Add(T_END, "", l.n)
 	return l.out
 }

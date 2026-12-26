@@ -7,12 +7,6 @@ import (
 	"tuios.dev/sketch/internal/util"
 )
 
-type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-}
-
 // Lexer states.
 const (
 	S_INITIAL = iota
@@ -52,7 +46,7 @@ var directionNames = [4]string{"TB", "BT", "RL", "LR"}
 type lexer struct {
 	src  string
 	n    int
-	toks Tokens
+	toks common.ScanTokens
 	common.LexerState
 	p int
 
@@ -65,9 +59,7 @@ func (l *lexer) code(q int) rune { return common.LexerCode(l.src, q) }
 
 //go:noinline
 func (l *lexer) emit(typ int, s, e int) bool {
-	l.toks.types = append(l.toks.types, typ)
-	l.toks.texts = append(l.toks.texts, l.src[s:e])
-	l.toks.starts = append(l.toks.starts, s)
+	l.toks.Add(typ, l.src[s:e], s)
 	l.p = e
 	return true
 }
@@ -530,25 +522,19 @@ func (l *lexer) step(c rune) bool {
 	return true
 }
 
-func tokenize(src string) Tokens {
+func tokenize(src string) common.ScanTokens {
 	l := &lexer{src: src, n: len(src), dirNext: strings.Index(src, "direction"), lineEnd: -1}
 	t := &l.toks
 	for {
 		if l.p >= l.n {
-			t.types = append(t.types, AT_END[l.Current])
-			t.texts = append(t.texts, "")
-			t.starts = append(t.starts, l.n)
+			t.Add(AT_END[l.Current], "", l.n)
 			break
 		}
 		if !l.step(l.code(l.p)) {
-			t.types = append(t.types, T_ERROR)
-			t.texts = append(t.texts, "")
-			t.starts = append(t.starts, l.p)
+			t.Add(T_ERROR, "", l.p)
 			return *t
 		}
 	}
-	t.types = append(t.types, T_END)
-	t.texts = append(t.texts, "")
-	t.starts = append(t.starts, l.n)
+	t.Add(T_END, "", l.n)
 	return *t
 }

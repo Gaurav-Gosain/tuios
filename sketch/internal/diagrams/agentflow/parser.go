@@ -85,7 +85,7 @@ func parseAgentflow(source string, db *AgentflowDb) {
 		src = trimBraceTrail(source, nil)
 	}
 	tk := tokenize(src)
-	typesT, texts, starts, locs := tk.types, tk.texts, tk.starts, tk.locs
+	typesT, texts, starts, locs := tk.Types, tk.Texts, tk.Starts, tk.locs
 	last := len(typesT) - 1
 	for k := 0; k < 4; k++ {
 		typesT = append(typesT, T_END)

@@ -80,7 +80,7 @@ func (ps *parser) end(also string) {
 
 func parseGantt(src string, db *GanttDb) {
 	toks := tokenize(src)
-	ps := &parser{src: src, types: append(toks.types, T_END, T_END), texts: append(toks.texts, "", ""), starts: append(toks.starts, len(src), len(src))}
+	ps := &parser{src: src, types: append(toks.Types, T_END, T_END), texts: append(toks.Texts, "", ""), starts: append(toks.Starts, len(src), len(src))}
 
 	if ps.types[ps.i] != T_gantt {
 		ps.fail("'gantt'")

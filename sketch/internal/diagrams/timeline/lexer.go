@@ -50,9 +50,7 @@ func tokenize(src string) common.ScanTokens {
 	p := 0
 
 	emit := func(typ, e int) {
-		out.Types = append(out.Types, typ)
-		out.Texts = append(out.Texts, src[p:e])
-		out.Starts = append(out.Starts, p)
+		out.Add(typ, src[p:e], p)
 		p = e
 	}
 

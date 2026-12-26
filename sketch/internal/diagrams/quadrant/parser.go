@@ -3,6 +3,7 @@ package quadrant
 import (
 	"strings"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 )
@@ -28,36 +29,36 @@ func in(table *[T_EOF + 1]bool, t int) bool { return t >= 0 && table[t] }
 
 type parser struct {
 	src  string
-	toks Tokens
+	toks common.ScanTokens
 	i    int
 }
 
 func (p *parser) typ(i int) int {
-	if i < 0 || i >= len(p.toks.types) {
+	if i < 0 || i >= len(p.toks.Types) {
 		return -1
 	}
-	return p.toks.types[i]
+	return p.toks.Types[i]
 }
 
 func (p *parser) take() string {
 	p.i++
-	return p.toks.texts[p.i-1]
+	return p.toks.Texts[p.i-1]
 }
 
 func (p *parser) join(start int) string {
-	return strings.Join(p.toks.texts[start:p.i], "")
+	return strings.Join(p.toks.Texts[start:p.i], "")
 }
 
 func (p *parser) fail(expected string) {
 	t := p.typ(p.i)
 	if t == T_ERROR {
-		panic(types.SyntaxError("quadrantChart", p.src, p.toks.starts[p.i], "", true))
+		panic(types.SyntaxError("quadrantChart", p.src, p.toks.Starts[p.i], "", true))
 	}
 	name := "undefined"
 	start := len(p.src)
 	if t >= 0 {
 		name = TOKEN_NAMES[t]
-		start = p.toks.starts[p.i]
+		start = p.toks.Starts[p.i]
 	}
 	panic(types.SyntaxError("quadrantChart", p.src, start, "Expecting "+expected+", got '"+name+"'", false))
 }

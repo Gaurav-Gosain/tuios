@@ -22,7 +22,7 @@ const STATEMENT_START = "'NODE_ID', 'COLUMNS', 'SPACE_BLOCK', 'BLOCK_DIAGRAM_KEY
 
 func parseBlock(src string, db *BlockDb) {
 	toks := tokenize(src)
-	typs, texts, starts := toks.types, toks.texts, toks.starts
+	typs, texts, starts := toks.Types, toks.Texts, toks.Starts
 	i := 0
 
 	fail := func(expected string) {

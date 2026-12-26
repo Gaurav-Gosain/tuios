@@ -7,12 +7,6 @@ import (
 	"tuios.dev/sketch/internal/util"
 )
 
-type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-}
-
 // Lexer states.
 const (
 	S_INITIAL = iota
@@ -84,7 +78,7 @@ func hasFold(s string, q int, word string) bool {
 type lexer struct {
 	src   string
 	n     int
-	toks  Tokens
+	toks  common.ScanTokens
 	state int
 	p     int
 }
@@ -93,9 +87,7 @@ func (l *lexer) code(q int) rune { return common.LexerCode(l.src, q) }
 
 //go:noinline
 func (l *lexer) emit(typ int, s, e int) {
-	l.toks.types = append(l.toks.types, typ)
-	l.toks.texts = append(l.toks.texts, l.src[s:e])
-	l.toks.starts = append(l.toks.starts, s)
+	l.toks.Add(typ, l.src[s:e], s)
 	l.p = e
 }
 
@@ -299,7 +291,7 @@ func (l *lexer) keyword(c rune) bool {
 	return false
 }
 
-func tokenize(src string) Tokens {
+func tokenize(src string) common.ScanTokens {
 	l := &lexer{src: src, n: len(src), state: S_INITIAL}
 	n := l.n
 
@@ -446,8 +438,6 @@ func tokenize(src string) Tokens {
 		}
 	}
 
-	l.toks.types = append(l.toks.types, T_END)
-	l.toks.texts = append(l.toks.texts, "")
-	l.toks.starts = append(l.toks.starts, n)
+	l.toks.Add(T_END, "", n)
 	return l.toks
 }

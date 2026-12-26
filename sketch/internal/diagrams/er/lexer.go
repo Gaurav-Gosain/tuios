@@ -7,12 +7,6 @@ import (
 	"tuios.dev/sketch/internal/util"
 )
 
-type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-}
-
 // Lexer states.
 const (
 	S_INITIAL = iota
@@ -99,7 +93,7 @@ func hasFold(s string, q int, word string) bool {
 type lexer struct {
 	src   string
 	n     int
-	toks  Tokens
+	toks  common.ScanTokens
 	state int
 	p     int
 
@@ -116,9 +110,7 @@ func (l *lexer) code(q int) rune { return common.LexerCode(l.src, q) }
 
 //go:noinline
 func (l *lexer) emit(typ int, s, e int) bool {
-	l.toks.types = append(l.toks.types, typ)
-	l.toks.texts = append(l.toks.texts, l.src[s:e])
-	l.toks.starts = append(l.toks.starts, s)
+	l.toks.Add(typ, l.src[s:e], s)
 	l.p = e
 	return true
 }
@@ -610,14 +602,12 @@ func (l *lexer) step(c rune) bool {
 	return true
 }
 
-func tokenize(src string) Tokens {
+func tokenize(src string) common.ScanTokens {
 	l := &lexer{src: src, n: len(src), dirNext: -2, lineEnd: -1, tildeNext: -2, tildeLine: -1, tildeLast: -1, wsNext: -1}
 	t := &l.toks
 	for l.p < l.n {
 		if !l.step(l.code(l.p)) {
-			t.types = append(t.types, T_ERROR)
-			t.texts = append(t.texts, "")
-			t.starts = append(t.starts, l.p)
+			t.Add(T_ERROR, "", l.p)
 			return *t
 		}
 	}
@@ -634,12 +624,8 @@ func tokenize(src string) Tokens {
 		last = T_acc_descr_multiline_value
 	}
 	if last != -1 {
-		t.types = append(t.types, last)
-		t.texts = append(t.texts, "")
-		t.starts = append(t.starts, l.n)
+		t.Add(last, "", l.n)
 	}
-	t.types = append(t.types, T_END)
-	t.texts = append(t.texts, "")
-	t.starts = append(t.starts, l.n)
+	t.Add(T_END, "", l.n)
 	return *t
 }

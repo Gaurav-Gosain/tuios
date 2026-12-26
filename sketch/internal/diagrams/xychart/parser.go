@@ -3,6 +3,7 @@ package xychart
 import (
 	"strings"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 )
@@ -21,15 +22,15 @@ var (
 
 type parser struct {
 	src  string
-	toks Tokens
+	toks common.ScanTokens
 	i    int
 }
 
 func (p *parser) typ(i int) int {
-	if i < 0 || i >= len(p.toks.types) {
+	if i < 0 || i >= len(p.toks.Types) {
 		return -1
 	}
-	return p.toks.types[i]
+	return p.toks.Types[i]
 }
 
 func (p *parser) word(i int) bool {
@@ -45,13 +46,13 @@ func (p *parser) eol(i int) bool {
 func (p *parser) fail(expected string) {
 	t := p.typ(p.i)
 	if t == T_ERROR {
-		panic(types.SyntaxError("xychart", p.src, p.toks.starts[p.i], "", true))
+		panic(types.SyntaxError("xychart", p.src, p.toks.Starts[p.i], "", true))
 	}
 	name := "undefined"
 	start := len(p.src)
 	if t >= 0 {
 		name = TOKEN_NAMES[t]
-		start = p.toks.starts[p.i]
+		start = p.toks.Starts[p.i]
 	}
 	panic(types.SyntaxError("xychart", p.src, start, "Expecting "+expected+", got '"+name+"'", false))
 }
@@ -61,7 +62,7 @@ func (p *parser) expect(typ int) string {
 		p.fail("'" + TOKEN_NAMES[typ] + "'")
 	}
 	p.i++
-	return p.toks.texts[p.i-1]
+	return p.toks.Texts[p.i-1]
 }
 
 func (p *parser) isText(t int) bool { return t == T_STR || (t >= 0 && WORD[t]) }
@@ -77,7 +78,7 @@ func (p *parser) text() XyText {
 			p.i++
 		}
 	}
-	return XyText{text: strings.Join(p.toks.texts[start:p.i], ""), typ: "text"}
+	return XyText{text: strings.Join(p.toks.Texts[start:p.i], ""), typ: "text"}
 }
 
 func (p *parser) rng() (float64, float64) {
@@ -93,7 +94,7 @@ func (p *parser) points() []DataPoint {
 		value := js.Number(p.expect(T_NUMBER_WITH_DECIMAL))
 		label := ""
 		if p.typ(p.i) == T_STR {
-			label = p.toks.texts[p.i]
+			label = p.toks.Texts[p.i]
 			p.i++
 		}
 		out = append(out, DataPoint{value, label})
@@ -115,7 +116,7 @@ func parseXyChart(src string, db *XyChartDb) {
 		} else if p.typ(p.i) != T_XYCHART {
 			break
 		} else if p.i++; p.typ(p.i) == T_CHART_ORIENTATION {
-			db.setOrientation(p.toks.texts[p.i])
+			db.setOrientation(p.toks.Texts[p.i])
 			p.i++
 		}
 	}
@@ -175,7 +176,7 @@ func parseXyChart(src string, db *XyChartDb) {
 		case T_acc_descr:
 			db.setAccDescription(js.Trim(p.expect(T_acc_descr_value)))
 		case T_acc_descr_multiline_value:
-			db.setAccDescription(js.Trim(p.toks.texts[p.i-1]))
+			db.setAccDescription(js.Trim(p.toks.Texts[p.i-1]))
 		default:
 			p.i--
 			p.fail("'title', 'X_AXIS', 'Y_AXIS', 'LINE', 'BAR', 'acc_title', 'acc_descr', 'acc_descr_multiline_value'")

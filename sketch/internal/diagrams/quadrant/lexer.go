@@ -8,12 +8,6 @@ import (
 	"tuios.dev/sketch/internal/util"
 )
 
-type Tokens struct {
-	types  []int
-	texts  []string
-	starts []int
-}
-
 // Lexer states.
 const (
 	S_INITIAL = iota
@@ -62,7 +56,7 @@ var SINGLE = func() (out [128]uint8) {
 type lexer struct {
 	src  string
 	n    int
-	toks Tokens
+	toks common.ScanTokens
 	common.LexerState
 	p                  int
 	spaceFrom, spaceTo int
@@ -75,9 +69,7 @@ func (l *lexer) code(q int) rune { return common.RuneAt(l.src, q) }
 
 //go:noinline
 func (l *lexer) emit(typ int, s, e int) {
-	l.toks.types = append(l.toks.types, typ)
-	l.toks.texts = append(l.toks.texts, l.src[s:e])
-	l.toks.starts = append(l.toks.starts, s)
+	l.toks.Add(typ, l.src[s:e], s)
 	l.p = e
 }
 
@@ -115,7 +107,7 @@ func (l *lexer) coordinate(q int) int {
 	return e
 }
 
-func tokenize(src string) Tokens {
+func tokenize(src string) common.ScanTokens {
 	l := &lexer{src: src, n: len(src)}
 	n := l.n
 
@@ -374,18 +366,12 @@ lexing:
 
 	t := &l.toks
 	if l.p < n {
-		t.types = append(t.types, T_ERROR)
-		t.texts = append(t.texts, "")
-		t.starts = append(t.starts, l.p)
+		t.Add(T_ERROR, "", l.p)
 		return *t
 	}
 	if l.Current < len(AT_END) {
-		t.types = append(t.types, AT_END[l.Current])
-		t.texts = append(t.texts, "")
-		t.starts = append(t.starts, n)
+		t.Add(AT_END[l.Current], "", n)
 	}
-	t.types = append(t.types, T_END)
-	t.texts = append(t.texts, "")
-	t.starts = append(t.starts, n)
+	t.Add(T_END, "", n)
 	return *t
 }
