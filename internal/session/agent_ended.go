@@ -94,23 +94,25 @@ type leadBatch struct {
 	news   []childNews
 	first  time.Time
 	urgent bool
+	alarm  uint64
 	timer  *time.Timer
 }
 
 type agentEndTable struct {
-	sending  sync.Mutex
-	mu       sync.Mutex
-	starting map[string]bool
-	leads    map[string]*leadBatch
-	at       map[string]int64
-	reads    []*leadRead
-	closers  map[string]string
-	changed  map[string]int64
-	reports  map[string]*workerReports
-	tell     func(lead newsLead, last bool)
-	batch    string
-	batchAt  time.Time
-	closed   bool
+	sending   sync.Mutex
+	mu        sync.Mutex
+	starting  map[string]bool
+	leads     map[string]*leadBatch
+	at        map[string]int64
+	reads     []*leadRead
+	closers   map[string]string
+	changed   map[string]int64
+	reports   map[string]*workerReports
+	nextAlarm uint64
+	tell      func(lead newsLead, alarm uint64)
+	batch     string
+	batchAt   time.Time
+	closed    bool
 }
 
 func (t *agentEndTable) startWait(window string) func() {
@@ -174,11 +176,14 @@ func (t *agentEndTable) add(lead newsLead, now time.Time, ends []agentEnd, n chi
 }
 
 func (t *agentEndTable) armLocked(b *leadBatch, wait time.Duration) {
-	if b.timer == nil {
-		b.timer = time.AfterFunc(wait, func() { t.tell(b.lead, false) })
+	if b.timer != nil && b.timer.Stop() {
+		b.timer.Reset(wait)
 		return
 	}
-	b.timer.Reset(wait)
+	t.nextAlarm++
+	b.alarm = t.nextAlarm
+	alarm, lead := b.alarm, b.lead
+	b.timer = time.AfterFunc(wait, func() { t.tell(lead, alarm) })
 }
 
 //go:noinline
@@ -194,11 +199,11 @@ func (t *agentEndTable) batchLocked(lead newsLead, now time.Time) *leadBatch {
 	return b
 }
 
-func (t *agentEndTable) take(lead string) (*leadBatch, []*leadRead) {
+func (t *agentEndTable) take(lead string, alarm uint64) (*leadBatch, []*leadRead) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	b := t.leads[lead]
-	if b == nil {
+	if b == nil || alarm != 0 && b.alarm != alarm {
 		return nil, nil
 	}
 	b.stop()
@@ -223,7 +228,7 @@ func (t *agentEndTable) hold(lead newsLead, n childNews, r *leadRead) {
 	defer t.mu.Unlock()
 	b := t.batchLocked(lead, time.Now())
 	b.addNews(n)
-	if b.timer != nil {
+	if b.timer != nil && !b.urgent {
 		return
 	}
 	for _, o := range t.reads {
@@ -421,7 +426,7 @@ func (d *Daemon) agentEnded(sess *Session, w *WindowState, why string, tellLead 
 
 func (d *Daemon) flushAgentEnds() {
 	for _, lead := range d.ends.waiting() {
-		d.tellLead(lead, true)
+		d.tellLead(lead, 0)
 	}
 }
 

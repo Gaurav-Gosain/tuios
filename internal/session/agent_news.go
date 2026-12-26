@@ -534,10 +534,11 @@ func newsDuration(d time.Duration) string {
 	return plural.Count(int(d/time.Second), "second")
 }
 
-func (d *Daemon) tellLead(lead newsLead, last bool) {
+func (d *Daemon) tellLead(lead newsLead, alarm uint64) {
+	last := alarm == 0
 	d.ends.sending.Lock()
 	defer d.ends.sending.Unlock()
-	b, reads := d.ends.take(lead.key())
+	b, reads := d.ends.take(lead.key(), alarm)
 	if b == nil || d.ctx.Err() != nil || d.agentsOff.Load() {
 		return
 	}

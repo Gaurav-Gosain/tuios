@@ -12,8 +12,8 @@ func TestNewsGroupsRoutineFinishes(t *testing.T) {
 		var table agentEndTable
 		var batches []*leadBatch
 		lead := newsLead{ref: PaneRef{Window: "lead"}}
-		table.tell = func(l newsLead, _ bool) {
-			b, _ := table.take(l.key())
+		table.tell = func(l newsLead, alarm uint64) {
+			b, _ := table.take(l.key(), alarm)
 			batches = append(batches, b)
 		}
 		finish := func(id string) {
@@ -57,8 +57,8 @@ func TestNewsAfterUnansweredRead(t *testing.T) {
 		lead := newsLead{ref: PaneRef{Window: "lead"}}
 		r := &leadRead{reader: lead.reader(), covers: func(string, AgentState) bool { return true }}
 		got := false
-		table.tell = func(l newsLead, _ bool) {
-			b, reads := table.take(l.key())
+		table.tell = func(l newsLead, alarm uint64) {
+			b, reads := table.take(l.key(), alarm)
 			if len(reads) > 0 {
 				table.hold(l, b.news[0], r)
 				return
@@ -76,8 +76,71 @@ func TestNewsAfterUnansweredRead(t *testing.T) {
 		if !got {
 			t.Error("a routine finish delayed a held limit")
 		}
-		if b, _ := table.take(lead.key()); b != nil {
+		if b, _ := table.take(lead.key(), 0); b != nil {
 			b.stop()
+		}
+	})
+}
+
+func TestNewsReadEndsBeforeHold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var table agentEndTable
+		lead := newsLead{ref: PaneRef{Window: "lead"}}
+		r := &leadRead{reader: lead.reader()}
+		delivered := false
+		table.tell = func(l newsLead, alarm uint64) {
+			b, reads := table.take(l.key(), alarm)
+			if len(reads) > 0 {
+				table.endRead(r, time.Now(), nil)
+				table.add(l, time.Now(), nil, childNews{window: "other", finished: true})
+				table.hold(l, b.news[0], r)
+				return
+			}
+			delivered = b.newsAt("limit") >= 0
+		}
+		table.openRead(r)
+		table.add(lead, time.Now(), nil, childNews{window: "limit"})
+		time.Sleep(7 * time.Second)
+		synctest.Wait()
+		if !delivered {
+			t.Error("the previous read held a limit behind a finish")
+		}
+		table.take(lead.key(), 0)
+	})
+}
+
+func TestNewsLateTimerLeavesNextBatchAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var table agentEndTable
+		lead := newsLead{ref: PaneRef{Window: "lead"}}
+		release := make(chan struct{})
+		first := true
+		var delivered []string
+		table.tell = func(l newsLead, alarm uint64) {
+			if first {
+				first = false
+				<-release
+			}
+			b, _ := table.take(l.key(), alarm)
+			if b != nil {
+				delivered = append(delivered, b.news[0].window)
+			}
+		}
+		table.add(lead, time.Now(), nil, childNews{window: "a", finished: true})
+		time.Sleep(time.Minute + time.Second)
+		synctest.Wait()
+		table.add(lead, time.Now(), nil, childNews{window: "a", finished: true})
+		synctest.Wait()
+		table.add(lead, time.Now(), nil, childNews{window: "b", finished: true})
+		close(release)
+		synctest.Wait()
+		if len(delivered) != 1 || delivered[0] != "a" {
+			t.Errorf("old timer took a new batch: %v", delivered)
+		}
+		time.Sleep(time.Minute + time.Second)
+		synctest.Wait()
+		if len(delivered) != 2 || delivered[1] != "b" {
+			t.Errorf("missing second batch: %v", delivered)
 		}
 	})
 }
