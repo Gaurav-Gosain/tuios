@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -12,20 +13,10 @@ import (
 )
 
 type kitPaletteState struct {
-	p      kit.Palette
-	items  []CommandPaletteItem
-	keys   []string
-	count  string
-	hints  []kit.Hint
-	groups []string
-}
-
-func (s *kitPaletteState) match(_ string, i int, pos []int) (int, []int, bool) {
-	it := &s.items[i]
-	if s.p.Items[i].Label == it.Name {
-		pos = append(pos, it.Match...)
-	}
-	return len(s.items) - i, pos, true
+	p     kit.Palette
+	rows  []kit.PaletteRow
+	keys  []string
+	count string
 }
 
 func agentTone(state string) ui.Tone {
@@ -42,32 +33,30 @@ func agentTone(state string) ui.Tone {
 	return ui.Neutral
 }
 
-func (m *OS) renderKitPalette(filtered []CommandPaletteItem, grouped bool, width, visible int, hints []overlay.Hint, count, title, empty string, pal *chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) renderKitPalette(filtered []CommandPaletteItem, metaW, width, visible int, hints []overlay.Hint, count, title, empty string, pal *chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
 	s := &m.kitPalette
 	p := &s.p
-	if p.Match == nil {
-		p.Match = s.match
+	if p.Counter == nil {
 		p.Counter = func(b []byte, _, _ int) []byte { return append(b, s.count...) }
 	}
-	s.items, s.count = filtered, count
-	metaW := paletteMetaWidth(filtered, grouped, width)
-	s.groups = s.groups[:0]
-	s.keys = s.keys[:0]
-	for _, it := range filtered {
-		s.keys = append(s.keys, it.Shortcut)
-	}
+	s.count = count
+	s.keys = slices.Grow(s.keys[:0], len(filtered))
 	p.Items = p.Items[:0]
-	for i, it := range filtered {
-		k := kit.PaletteItem{Label: printableTitle(it.Name), Group: -1}
+	for ri, row := range s.rows {
+		i := row.Item
+		if i < 0 {
+			continue
+		}
+		it := &filtered[i]
+		s.keys = append(s.keys, it.Shortcut)
+		k := kit.PaletteItem{Label: printableTitle(it.Name)}
+		if k.Label != it.Name {
+			s.rows[ri].Match = nil
+		}
 		if it.Shortcut != "" {
 			k.Keys = s.keys[i : i+1 : i+1]
 		}
-		if grouped {
-			if len(s.groups) == 0 || s.groups[len(s.groups)-1] != it.Category {
-				s.groups = append(s.groups, it.Category)
-			}
-			k.Group = len(s.groups) - 1
-		} else if metaW > 0 {
+		if metaW > 0 {
 			k.Detail = it.Category
 		}
 		if glyph, _ := agentMark(it.AgentState, it.AgentSeen, it.AgentSubagents, pal); glyph != "" {
@@ -77,20 +66,15 @@ func (m *OS) renderKitPalette(filtered []CommandPaletteItem, grouped bool, width
 		}
 		p.Items = append(p.Items, k)
 	}
-	p.Groups = s.groups
-	if s.hints == nil {
-		s.hints = make([]kit.Hint, 0, 8)
-	}
-	s.hints = s.hints[:0]
+	p.Hints = p.Hints[:0]
 	for i, h := range hints {
-		s.hints = append(s.hints, kit.Hint{Key: overlay.HintKey(h.Key), Label: h.Label, Priority: len(hints) - i})
+		p.Hints = append(p.Hints, kit.Hint{Key: overlay.HintKey(h.Key), Label: h.Label, Priority: len(hints) - i})
 	}
-	p.Hints = s.hints
 	p.Title, p.Empty, p.Sigil = title, empty, []rune(chromekit.SigilMark())[0]
 	before, _, _ := m.paletteList.Query.Parts()
 	p.SetQuery(m.paletteList.Query.String())
 	p.SetCaret(len(before))
-	p.Refresh()
+	p.SetRows(s.rows)
 	if !p.IsOpen() {
 		p.Open(time.Now())
 	}
@@ -111,10 +95,14 @@ func (m *OS) renderKitPalette(filtered []CommandPaletteItem, grouped bool, width
 	var rows []overlayRowHit
 	for y := range h {
 		if it := p.ItemAt(y); it >= 0 {
-			rows = append(rows, overlayRowHit{Rect: overlay.Rect{X0: 0, Y0: y, X1: w, Y1: y + 1}, Idx: it, Focus: it == m.paletteList.Cursor})
+			rows = append(rows, m.paletteHit(it, y, w))
 		}
 	}
 	return content, geo, rows
+}
+
+func (m *OS) paletteHit(item, y, w int) overlayRowHit {
+	return overlayRowHit{Rect: overlay.Rect{Y0: y, X1: w, Y1: y + 1}, Idx: item, Focus: item == m.paletteList.Cursor}
 }
 
 func kitPaletteRowWidth(it CommandPaletteItem) int {

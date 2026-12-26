@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -8,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
 
@@ -89,15 +89,9 @@ type CommandPaletteItem struct {
 	// heavier than the palette's usual jump it is that consequence in words
 	// ("switches session"), since a row with no key still owes the user a warning.
 	Shortcut string
-	// Bind names the keybind action the row runs, when it has one. The palette
-	// then shows that action's live key in Shortcut (see liveShortcuts), so a
-	// key moved or unbound in config.toml does not go on showing its default.
-	// A Bind row spells no key in Shortcut: defaultShortcuts fills it from the
-	// shipped keymap. Its Shortcut holds only a note, for an action with no
-	// default key ("drag to select").
-	Bind          string
-	shortcutIsKey bool
-	Category      string // "Window", "Layout", "Session", "Navigation", "Clipboard"
+	// Bind names the action whose current key fills an empty Shortcut.
+	Bind     string
+	Category string // "Window", "Layout", "Session", "Navigation", "Clipboard"
 	// Also is another name the row is found by, matched like Name but never
 	// drawn. It holds the tmux word for the row, so a tmux user who types
 	// "new pane" finds "New window": a tuios window is a tmux pane.
@@ -137,6 +131,10 @@ type CommandPaletteItem struct {
 
 // GetCommandPaletteItems returns all available commands for the command palette.
 func GetCommandPaletteItems() []CommandPaletteItem {
+	return paletteCommands(nil)
+}
+
+func paletteCommands(reg *config.KeybindRegistry) []CommandPaletteItem {
 	items := []CommandPaletteItem{
 		{
 			Name:     "Run a program",
@@ -924,7 +922,17 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 			Category: "Window",
 		})
 	}
-	defaultShortcuts(items)
+	if reg == nil {
+		reg = config.DefaultKeybindRegistry()
+	}
+	presses := config.PressesByAction(reg)
+	leader := cmp.Or(reg.GetConfig().Keybindings.LeaderKey, config.DefaultLeaderKey)
+	for i := range items {
+		it := &items[i]
+		if keys := presses[it.Bind]; it.Bind != "" && it.Shortcut == "" && len(keys) > 0 {
+			it.Shortcut = paletteShortcut(keys[0], leader)
+		}
+	}
 	return items
 }
 
@@ -978,37 +986,29 @@ func paletteStateMatches(item CommandPaletteItem, states []string) bool {
 // fallback, so a row admitted only by its section name can never outrank one
 // that matched what it actually says.
 func FilterCommandPalette(items []CommandPaletteItem, query string) []CommandPaletteItem {
+	if paletteGrouped(query) {
+		return groupPaletteItems(items)
+	}
 	keybinds, keybindRest := splitPaletteKeybinds(query)
-	kept := make([]CommandPaletteItem, 0, len(items))
-	for _, item := range items {
-		if item.Keybind == keybinds {
-			kept = append(kept, item)
-		}
-	}
-	items = kept
-	if keybinds {
-		return matchPaletteItems(items, keybindRest)
-	}
-	if states, filtered, rest := splitPaletteQuery(query); filtered {
-		kept := make([]CommandPaletteItem, 0, len(items))
-		for _, item := range items {
-			if paletteStateMatches(item, states) {
-				kept = append(kept, item)
-			}
-		}
-		return matchPaletteItems(kept, rest)
-	}
+	states, filtered, rest := splitPaletteQuery(query)
 	commands := make([]CommandPaletteItem, 0, len(items))
 	var settings []CommandPaletteItem
-	for _, item := range items {
-		if item.Setting {
-			settings = append(settings, item)
+	for i := range items {
+		it := &items[i]
+		if it.Keybind != keybinds || (!keybinds && filtered && !paletteStateMatches(*it, states)) {
+			continue
+		}
+		if it.Setting && !filtered && !keybinds {
+			settings = append(settings, *it)
 		} else {
-			commands = append(commands, item)
+			commands = append(commands, *it)
 		}
 	}
-	if paletteGrouped(query) {
-		return groupPaletteItems(commands)
+	if keybinds {
+		return matchPaletteItems(commands, keybindRest)
+	}
+	if filtered {
+		return matchPaletteItems(commands, rest)
 	}
 	out := matchPaletteItems(commands, query)
 	if strings.TrimSpace(query) == "" || len(settings) == 0 {
@@ -1031,14 +1031,24 @@ func FilterCommandPalette(items []CommandPaletteItem, query string) []CommandPal
 func paletteGrouped(query string) bool { return query == "" }
 
 func groupPaletteItems(items []CommandPaletteItem) []CommandPaletteItem {
-	rank := map[string]int{}
-	for _, it := range items {
-		if _, ok := rank[it.Category]; !ok {
-			rank[it.Category] = len(rank)
+	groups := map[string][]int{}
+	var order []string
+	for i := range items {
+		it := &items[i]
+		if it.Setting || it.Keybind {
+			continue
+		}
+		if groups[it.Category] == nil {
+			order = append(order, it.Category)
+		}
+		groups[it.Category] = append(groups[it.Category], i)
+	}
+	out := make([]CommandPaletteItem, 0, len(items))
+	for _, category := range order {
+		for _, i := range groups[category] {
+			out = append(out, items[i])
 		}
 	}
-	out := slices.Clone(items)
-	sortx.SortStableFunc(out, func(a, b CommandPaletteItem) int { return rank[a.Category] - rank[b.Category] })
 	return out
 }
 
@@ -1081,40 +1091,6 @@ func matchPaletteItems(items []CommandPaletteItem, query string) []CommandPalett
 		out = append(out, item)
 	}
 	return out
-}
-
-func defaultShortcuts(items []CommandPaletteItem) {
-	presses := config.PressesByAction(config.DefaultKeybindRegistry())
-	for i := range items {
-		if items[i].Bind == "" || items[i].Shortcut != "" {
-			continue
-		}
-		if p := presses[items[i].Bind]; len(p) > 0 {
-			items[i].Shortcut = paletteShortcut(p[0], config.DefaultLeaderKey)
-			items[i].shortcutIsKey = true
-		}
-	}
-}
-
-func (m *OS) liveShortcuts(items []CommandPaletteItem) {
-	reg := m.KeybindRegistry
-	if reg == nil {
-		return
-	}
-	presses := config.PressesByAction(reg)
-	leader := reg.GetConfig().Keybindings.LeaderKey
-	if leader == "" {
-		leader = config.DefaultLeaderKey
-	}
-	for i := range items {
-		if items[i].Bind == "" || (items[i].Shortcut != "" && !items[i].shortcutIsKey) {
-			continue
-		}
-		items[i].Shortcut, items[i].shortcutIsKey = "", false
-		if p := presses[items[i].Bind]; len(p) > 0 {
-			items[i].Shortcut, items[i].shortcutIsKey = paletteShortcut(p[0], leader), true
-		}
-	}
 }
 
 func paletteShortcut(press, leader string) string {

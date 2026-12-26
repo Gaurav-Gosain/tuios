@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"cmp"
 	"time"
 	"unicode/utf8"
 
@@ -115,7 +116,7 @@ type Palette struct {
 	query  string
 	col    behavior.Collection
 	list   behavior.List
-	rows   []paletteRow
+	rows   []PaletteRow
 	seen   []bool
 	dirty  bool
 	rect   cell.Rect
@@ -126,10 +127,13 @@ type Palette struct {
 	ranked string
 }
 
-type paletteRow struct {
-	item  int
-	group int
-	match int
+// PaletteRow is a command or a heading in display order. Item is the
+// index in Palette.Items, or -1 for a heading. Match holds byte offsets
+// in the displayed label.
+type PaletteRow struct {
+	Item   int
+	Header string
+	Match  []int
 }
 
 var paletteHints = []Hint{{Key: "↑↓", Label: "move", Priority: 1}, {Key: "↵", Label: "run", Priority: 3}, {Key: "tab", Label: "actions", Priority: 0}, {Key: "esc", Label: "close", Priority: 2}}
@@ -159,14 +163,14 @@ func (p *Palette) Current() int {
 	if p.list.Cursor < 0 || p.list.Cursor >= len(p.rows) {
 		return -1
 	}
-	return p.rows[p.list.Cursor].item
+	return p.rows[p.list.Cursor].Item
 }
 
 // Count is the number of items shown and the number of items in all.
 func (p *Palette) Count() (shown, total int) {
 	p.sync()
-	for _, r := range p.rows {
-		if r.item >= 0 {
+	for i := range p.rows {
+		if p.rows[i].Item >= 0 {
 			shown++
 		}
 	}
@@ -176,8 +180,8 @@ func (p *Palette) Count() (shown, total int) {
 // Select moves the cursor to the row of item it, when it is shown.
 func (p *Palette) Select(it int) {
 	p.sync()
-	for i, r := range p.rows {
-		if r.item == it {
+	for i := range p.rows {
+		if p.rows[i].Item == it {
 			p.list.Cursor = i
 			p.list.Clamp(len(p.rows))
 			return
@@ -193,7 +197,7 @@ func (p *Palette) ItemAt(y int) int {
 	}
 	first, count := p.list.Visible(len(p.rows))
 	if k := y - lr.Y; k < count {
-		return p.rows[first+k].item
+		return p.rows[first+k].Item
 	}
 	return -1
 }
@@ -259,16 +263,14 @@ func (p *Palette) sync() {
 	p.rows = p.rows[:0]
 	empty := p.query == ""
 	if empty {
-		head := false
 		for _, it := range p.Recent {
 			if it < 0 || it >= len(p.Items) {
 				continue
 			}
-			if !head {
-				p.rows = append(p.rows, paletteRow{item: -1, group: -2, match: -1})
-				head = true
+			if len(p.rows) == 0 {
+				p.rows = append(p.rows, PaletteRow{Item: -1, Header: cmp.Or(p.RecentName, "Recent")})
 			}
-			p.rows = append(p.rows, paletteRow{item: it, group: -2, match: -1})
+			p.rows = append(p.rows, PaletteRow{Item: it})
 		}
 	}
 	n := len(p.Groups) + 1
@@ -285,21 +287,46 @@ func (p *Palette) sync() {
 		}
 		p.seen[g+1] = true
 		head := false
-		for k, m2 := range ms {
+		for _, m2 := range ms {
 			it := m2.Index
 			if p.group(it) != g || (empty && p.isRecent(it)) {
 				continue
 			}
 			if !head && g >= 0 {
 				if len(p.rows) > 0 {
-					p.rows = append(p.rows, paletteRow{item: -1, group: -3, match: -1})
+					p.rows = append(p.rows, PaletteRow{Item: -1})
 				}
-				p.rows = append(p.rows, paletteRow{item: -1, group: g, match: -1})
+				p.rows = append(p.rows, PaletteRow{Item: -1, Header: p.Groups[g]})
 			}
 			head = true
-			p.rows = append(p.rows, paletteRow{item: it, group: g, match: k})
+			p.rows = append(p.rows, PaletteRow{Item: it, Match: p.col.Positions(m2)})
 		}
 	}
+	p.clampRows()
+}
+
+// SetRows displays already ranked rows until the next query or refresh.
+// It inserts a blank row before each heading after the first row.
+func (p *Palette) SetRows(rows []PaletteRow) {
+	p.dirty = false
+	clear(p.rows)
+	p.rows = p.rows[:0]
+	if p.rows == nil {
+		p.rows = make([]PaletteRow, 0, len(rows))
+	}
+	for _, row := range rows {
+		if row.Item >= len(p.Items) {
+			continue
+		}
+		if len(p.rows) > 0 && row.Item < 0 {
+			p.rows = append(p.rows, PaletteRow{Item: -1})
+		}
+		p.rows = append(p.rows, row)
+	}
+	p.clampRows()
+}
+
+func (p *Palette) clampRows() {
 	p.list.Skip = p.header
 	if p.list.Rect.H == 0 {
 		p.list.Rect.H = p.rowsShown()
@@ -322,7 +349,7 @@ func (p *Palette) rowsShown() int {
 	return p.Rows
 }
 
-func (p *Palette) header(i int) bool { return i >= 0 && i < len(p.rows) && p.rows[i].item < 0 }
+func (p *Palette) header(i int) bool { return i >= 0 && i < len(p.rows) && p.rows[i].Item < 0 }
 
 var listKeys = []string{"up", "down", "ctrl+p", "ctrl+n", "pgup", "pgdown", "ctrl+b", "ctrl+f"}
 
@@ -398,7 +425,7 @@ func (p *Palette) Update(ev ui.Event) ui.Action {
 		}
 		a := p.list.Update(ev, n)
 		if (a.Kind == ui.Select || a.Kind == ui.Activate) && !p.header(a.Index) {
-			it := p.rows[a.Index].item
+			it := p.rows[a.Index].Item
 			return ui.Action{Kind: ui.Activate, Index: it, Text: p.Items[it].Label}
 		}
 		return ui.Action{Kind: ui.Handled}
@@ -579,22 +606,14 @@ func (p *Palette) drawQuery(f *ui.Frame, x, y, room int, st uint16, c caret) {
 }
 
 func (p *Palette) drawRow(f *ui.Frame, i int, r cell.Rect) {
-	pr := p.rows[i]
-	if pr.group == -3 {
+	pr := &p.rows[i]
+	if pr.Item < 0 {
+		if pr.Header != "" {
+			f.TextCut(r.X+2, r.Y, pr.Header, f.Style(paletteGroup, 0), r.W-4)
+		}
 		return
 	}
-	if pr.item < 0 {
-		name := p.RecentName
-		if name == "" {
-			name = "Recent"
-		}
-		if pr.group >= 0 {
-			name = p.Groups[pr.group]
-		}
-		f.TextCut(r.X+2, r.Y, name, f.Style(paletteGroup, 0), r.W-4)
-		return
-	}
-	it := p.Items[pr.item]
+	it := p.Items[pr.Item]
 	id := p.ID.Sub(i)
 	var st token.State
 	switch {
@@ -652,11 +671,14 @@ func (p *Palette) drawRow(f *ui.Frame, i int, r cell.Rect) {
 			f.Text(x+col, r.Y, it.Label[t.At:t.At+t.Len], f.Style(paletteTint.Tone(t.Tone), st), w)
 		}
 	}
-	if pr.match < 0 {
+	if len(pr.Match) == 0 {
 		return
 	}
 	mst := f.Style(paletteMatch, st)
-	for _, b := range p.col.Positions(p.col.At(pr.match)) {
+	for _, b := range pr.Match {
+		if b < 0 || b >= len(it.Label) {
+			continue
+		}
 		col := ui.Width(it.Label[:b])
 		if col >= n || (cut && col >= n-1) {
 			break

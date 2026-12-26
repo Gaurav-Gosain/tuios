@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	kcell "tuios.dev/cell"
 	"tuios.dev/ui"
+	"tuios.dev/ui/kit"
 )
 
 const (
@@ -57,8 +58,8 @@ func (m *OS) paletteFooter() []overlay.Hint {
 	return hints
 }
 
-func (m *OS) paletteLayout() (width, rows int, hints []overlay.Hint) {
-	width = m.panelWidth(m.paletteWantWidth())
+func (m *OS) paletteLayout(filtered []CommandPaletteItem) (width, rows int, hints []overlay.Hint) {
+	width = m.panelWidth(m.paletteWantWidth(filtered))
 	preferred := paletteMaxVisible
 	if req := m.prompt.req; req != nil {
 		preferred = min(paletteMaxVisible, max(len(req.Items), 1))
@@ -81,67 +82,49 @@ func paletteFieldRow(head int) int {
 	return head + 1
 }
 
-type paletteLine struct {
-	item   int
-	header string
-}
-
-func paletteLines(filtered []CommandPaletteItem, grouped bool) []paletteLine {
-	lines := make([]paletteLine, 0, len(filtered)+16)
-	for i, it := range filtered {
-		if grouped && (i == 0 || it.Category != filtered[i-1].Category) {
-			lines = append(lines, paletteLine{item: -1, header: it.Category})
+func (m *OS) paletteRows(items []CommandPaletteItem, grouped bool, visible int) []kit.PaletteRow {
+	rows := m.kitPalette.rows[:0]
+	selected := -1
+	for i := range items {
+		it := &items[i]
+		if grouped && (i == 0 || it.Category != items[i-1].Category) {
+			rows = append(rows, kit.PaletteRow{Item: -1, Header: it.Category})
 		}
-		lines = append(lines, paletteLine{item: i})
-	}
-	return lines
-}
-
-func paletteScroll(scroll int, lines []paletteLine, selected, visible int) int {
-	n := len(lines)
-	if visible <= 0 || n <= visible {
-		return 0
-	}
-	row := -1
-	for i, l := range lines {
-		if l.item == selected {
-			row = i
-			break
+		if i == m.paletteList.Cursor {
+			selected = len(rows)
 		}
+		rows = append(rows, kit.PaletteRow{Item: i, Match: it.Match})
 	}
-	scroll = min(max(scroll, 0), n-visible)
-	if row < 0 {
-		return scroll
+	m.kitPalette.rows = rows
+	scroll := min(max(m.paletteList.Scroll, 0), max(len(rows)-visible, 0))
+	if visible <= 0 {
+		scroll = 0
+	} else if selected >= 0 {
+		top := selected
+		if top > 0 && rows[top-1].Item < 0 {
+			top--
+		}
+		scroll = max(min(scroll, top), selected-visible+1)
 	}
-	top := row
-	if top > 0 && lines[top-1].item < 0 {
-		top--
-	}
-	if top < scroll {
-		scroll = top
-	}
-	if row >= scroll+visible {
-		scroll = row - visible + 1
-	}
-	return min(max(scroll, 0), n-visible)
+	m.paletteList.Scroll = scroll
+	return rows
 }
 
-func (m *OS) paletteWantWidth() int {
+func (m *OS) paletteWantWidth(items []CommandPaletteItem) int {
 	if m.fileSearch {
 		return paletteInnerWidth
 	}
-	var items []CommandPaletteItem
-	if req := m.prompt.req; req != nil {
-		items = m.filteredPaletteItems()
-	} else {
+	if m.prompt.req == nil {
 		items = m.allPaletteItems()
+	} else if items == nil {
+		items = m.promptRows()
 	}
+	kitRows := m.kitPaletteOn()
 	catW := 0
-	for _, it := range items {
-		catW = max(catW, lipgloss.Width(it.Category))
+	if !kitRows {
+		catW = paletteCategoryColumns(items)
 	}
 	want := paletteInnerWidth
-	kitRows := m.kitPaletteOn()
 	for _, it := range items {
 		if it.Setting || it.Keybind || it.Category == paletteCategorySessions {
 			continue
@@ -162,13 +145,10 @@ func (m *OS) paletteWantWidth() int {
 	return min(want, paletteMaxWidth)
 }
 
-func paletteMetaWidth(filtered []CommandPaletteItem, grouped bool, width int) int {
-	if grouped || width < paletteCategoryWidth {
-		return 0
-	}
+func paletteCategoryColumns(filtered []CommandPaletteItem) int {
 	w := 0
-	for _, it := range filtered {
-		w = max(w, lipgloss.Width(it.Category))
+	for i := range filtered {
+		w = max(w, lipgloss.Width(filtered[i].Category))
 	}
 	return w
 }
@@ -189,15 +169,11 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 	pal := m.dialogUI(dialogKindPrompt)
 	bg := pal.Surface
 
-	width, visible, hints := m.paletteLayout()
-	list := paletteLines(filtered, grouped)
-	m.paletteList.Scroll = paletteScroll(m.paletteList.Scroll, list, m.paletteList.Cursor, visible)
-	metaW := paletteMetaWidth(filtered, grouped, width)
-
-	var lines []string
-	head := m.promptHead(width)
-	for _, l := range head {
-		lines = append(lines, overlay.BoldText(bg, pal.Fg, true, l))
+	width, visible, hints := m.paletteLayout(filtered)
+	list := m.paletteRows(filtered, grouped, visible)
+	metaW := 0
+	if !grouped && width >= paletteCategoryWidth {
+		metaW = paletteCategoryColumns(filtered)
 	}
 
 	count := ""
@@ -227,7 +203,7 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		visible = max(min(visible, len(list)), 1)
 	}
 	if m.kitPaletteOn() {
-		return m.renderKitPalette(filtered, grouped, width, visible, hints, count, title, m.paletteEmpty(), pal)
+		return m.renderKitPalette(filtered, metaW, width, visible, hints, count, title, m.paletteEmpty(), pal)
 	}
 	before, at, after := m.paletteList.Query.Parts()
 	fd := &kitpanel.Field{Before: before, At: at, After: after, Count: count, Idle: pal.Wait}
@@ -236,6 +212,7 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		title = promptPanelTitle(req)
 		fd.Hint = printableTitle(req.Placeholder)
 	}
+	head := m.promptHead(width)
 	fieldY := paletteFieldRow(len(head))
 	body := fieldY + 1
 
@@ -256,42 +233,32 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 				headerStyle = overlay.BoldStyle(bg, theme.Readable(pal.Accent, bg), true)
 			}
 			for _, l := range list[start:end] {
-				if l.item < 0 {
-					listLines = append(listLines, headerStyle.Render(overlay.Truncate(l.header, width)))
+				if l.Item < 0 {
+					listLines = append(listLines, headerStyle.Render(overlay.Truncate(l.Header, width)))
 					continue
 				}
-				st := chromekit.RowState{Cursor: l.item == m.paletteList.Cursor && !pal.Wait, Focused: true}
-				listLines = append(listLines, pal.Row(paletteRow(filtered[l.item], st.Cursor, pal, width, metaW), width, st, bg))
+				st := chromekit.RowState{Cursor: l.Item == m.paletteList.Cursor && !pal.Wait, Focused: true}
+				listLines = append(listLines, pal.Row(paletteRow(filtered[l.Item], st.Cursor, pal, width, metaW), width, st, bg))
 			}
 		}
 	}
 
 	p := kitpanel.Panel{Title: title, Width: width, Body: body, Hints: hints, Boxed: kitpanel.Boxed(pal)}
+	var rows []overlayRowHit
 	content, geo := m.drawKitPanel("palette", p, pal, func(f *ui.Frame, r kcell.Rect) {
 		base := f.Style(kpSurface, 0)
-		for i, l := range lines {
-			kitpanel.Text(f, r.X, r.Y+i, r.W, l, base)
+		for i, l := range head {
+			kitpanel.Text(f, r.X, r.Y+i, r.W, overlay.BoldText(bg, pal.Fg, true, l), base)
 		}
 		kitpanel.DrawField(f, kcell.Rect{X: r.X, Y: r.Y + fieldY, W: r.W, H: 1}, fd, pal)
 		for i, l := range listLines {
-			kitpanel.Text(f, r.X, r.Y+fieldY+2+i, r.W, l, base)
+			y := r.Y + fieldY + 2 + i
+			kitpanel.Text(f, r.X, y, r.W, l, base)
+			if start+i < end && list[start+i].Item >= 0 {
+				rows = append(rows, m.paletteHit(list[start+i].Item, y, f.Rect().W))
+			}
 		}
 	})
-
-	var rows []overlayRowHit
-	if len(filtered) > 0 && len(listLines) > 0 {
-		for i, l := range list[start:end] {
-			if l.item < 0 {
-				continue
-			}
-			rowY := geo.BodyY + fieldY + 2 + i
-			rows = append(rows, overlayRowHit{
-				Rect:  overlay.Rect{X0: 0, Y0: rowY, X1: geo.Width, Y1: rowY + 1},
-				Idx:   l.item,
-				Focus: l.item == m.paletteList.Cursor,
-			})
-		}
-	}
 	return content, geo, rows
 }
 
@@ -372,41 +339,30 @@ func paletteRowName(name, agentState string, doneSeen bool, running int, match [
 	}
 
 	hitStyle := overlay.BoldStyle(bg, theme.Readable(pal.Accent, bg), true).Underline(pal.Depth == chromekit.Depth16)
-	var out, run strings.Builder
-	hot := false
-	flush := func() {
-		if run.Len() == 0 {
-			return
-		}
-		if hot {
-			out.WriteString(hitStyle.Render(run.String()))
-		} else {
-			out.WriteString(nameStyle.Render(run.String()))
-		}
-		run.Reset()
-	}
-
-	mi := 0
-	for i := 0; i < len(name); {
-		for mi < len(match) && match[mi] < i {
-			mi++
-		}
+	var out strings.Builder
+	for i, mi := 0, 0; i < len(name); {
 		if i == glyphAt {
-			flush()
-			hot = false
 			out.WriteString(overlay.BoldText(bg, glyphColor, true, glyph))
 			i += len(glyph)
 			continue
 		}
-		_, size := utf8.DecodeRuneInString(name[i:])
-		lit := mi < len(match) && match[mi] == i
-		if lit != hot {
-			flush()
-			hot = lit
+		for mi < len(match) && match[mi] < i {
+			mi++
 		}
-		run.WriteString(name[i : i+size])
-		i += size
+		start := i
+		hot := mi < len(match) && match[mi] == i
+		for i < len(name) && i != glyphAt && (mi < len(match) && match[mi] == i) == hot {
+			_, n := utf8.DecodeRuneInString(name[i:])
+			i += n
+			for mi < len(match) && match[mi] < i {
+				mi++
+			}
+		}
+		if hot {
+			out.WriteString(hitStyle.Render(name[start:i]))
+		} else {
+			out.WriteString(nameStyle.Render(name[start:i]))
+		}
 	}
-	flush()
 	return out.String()
 }

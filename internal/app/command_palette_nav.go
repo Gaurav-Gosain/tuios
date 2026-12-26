@@ -19,7 +19,7 @@ func (m *OS) allPaletteItems() []CommandPaletteItem {
 }
 
 func (m *OS) rebuildPaletteItems() {
-	static := GetCommandPaletteItems()
+	static := paletteCommands(m.KeybindRegistry)
 	for i, it := range static {
 		if ws, ok := strings.CutPrefix(it.Bind, "workspace_prefix_switch_"); ok {
 			if n, err := strconv.Atoi(ws); err == nil {
@@ -30,7 +30,6 @@ func (m *OS) rebuildPaletteItems() {
 			static[i].Name = "Close " + m.workspaceWord()
 		}
 	}
-	m.liveShortcuts(static)
 	if !m.agentsSeen() {
 		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Category == paletteCategoryAgents })
 	}
@@ -111,9 +110,8 @@ func (m *OS) OpenCommandPalette() tea.Cmd {
 
 func (m *OS) paletteRescroll() {
 	filtered := m.filteredPaletteItems()
-	_, visible, _ := m.paletteLayout()
-	lines := paletteLines(filtered, paletteGrouped(m.paletteList.Query.String()) && !m.fileSearch)
-	m.paletteList.Scroll = paletteScroll(m.paletteList.Scroll, lines, m.paletteList.Cursor, visible)
+	_, visible, _ := m.paletteLayout(filtered)
+	m.paletteRows(filtered, paletteGrouped(m.paletteList.Query.String()) && !m.fileSearch, visible)
 }
 
 func palettePicker() *listPicker {
@@ -122,7 +120,7 @@ func palettePicker() *listPicker {
 		state: func(m *OS) *listnav.State { return &m.paletteList },
 		count: func(m *OS) int { return len(m.filteredPaletteItems()) },
 		visible: func(m *OS) int {
-			_, visible, _ := m.paletteLayout()
+			_, visible, _ := m.paletteLayout(nil)
 			return visible
 		},
 		page:     func(m *OS) int { return m.PalettePageRows() },
@@ -151,7 +149,7 @@ func palettePicker() *listPicker {
 
 // PalettePageRows is how many rows a page key moves the palette by.
 func (m *OS) PalettePageRows() int {
-	_, visible, _ := m.paletteLayout()
+	_, visible, _ := m.paletteLayout(nil)
 	return max(visible, 1)
 }
 

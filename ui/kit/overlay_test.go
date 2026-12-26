@@ -374,6 +374,18 @@ func TestPaletteRecent(t *testing.T) {
 	}
 }
 
+func TestPaletteSetRows(t *testing.T) {
+	p := newPalette()
+	p.SetRows([]PaletteRow{{Item: 3}, {Item: -1, Header: "Group"}, {Item: 1}})
+	if shown, _ := p.Count(); shown != 2 || p.Current() != 3 || len(p.rows) != 4 {
+		t.Fatalf("ordered rows: %v", p.rows)
+	}
+	p.Refresh()
+	if shown, _ := p.Count(); shown != 4 {
+		t.Fatalf("refresh shows %d items", shown)
+	}
+}
+
 // TestPaletteMarksMatches draws the matched letters in the match style.
 func TestPaletteMarksMatches(t *testing.T) {
 	f := overlayFrame(token.TrueColor)
