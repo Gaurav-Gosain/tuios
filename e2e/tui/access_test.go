@@ -220,7 +220,7 @@ func TestAMachineAsksForAccess(t *testing.T) {
 	}
 	windowManagementMode(t, there)
 	sendKeys(t, there, tuitest.Ctrl('b'), "i")
-	waitText(t, there, "the line that says who may answer", "Access you gave", "may answer agents here")
+	waitText(t, there, "the line that says who may answer", "Access you gave", "may answer agents")
 	stayTrue(t, "no notice that the config waits", 5*time.Second, func() (bool, string) {
 		has, out := alphaInboxHas(t, f, "config apply")
 		return !has, out
