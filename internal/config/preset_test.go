@@ -171,3 +171,18 @@ func TestScreenLeaderTwiceGoesBack(t *testing.T) {
 		t.Error("under tmux, the leader twice goes back instead of sending ctrl+b")
 	}
 }
+
+func TestMacAltWarningsExcludePresetBindings(t *testing.T) {
+	defer ForceMacOSHost(true)()
+	cfg := presetConfig(t, "tmux", "")
+	cfg.Keybindings.PrefixMode["resize_pane_left_5"] = append(cfg.Keybindings.PrefixMode["resize_pane_left_5"], "alt+f9")
+	var keys []string
+	for _, warning := range ValidateConfig(cfg).Warnings {
+		if warning.Field == "prefix_mode" && strings.HasPrefix(warning.Key, "alt+") {
+			keys = append(keys, warning.Key)
+		}
+	}
+	if !slices.Equal(keys, []string{"alt+f9"}) {
+		t.Errorf("got warnings for %v, want only the added key alt+f9", keys)
+	}
+}

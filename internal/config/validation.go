@@ -212,7 +212,7 @@ func ValidateConfigWithRegistry(cfg *UserConfig, registry *KeybindRegistry) *Val
 	}
 
 	if normalizer.IsMacOS() {
-		shipped := defaultKeybindingPairs()
+		shipped := defaultKeybindingPairs(cfg.Keybindings.Preset)
 		checkMacOSAltUsage := func(sectionName string, section map[string][]string) {
 			for action, keys := range section {
 				for _, key := range keys {
@@ -928,8 +928,8 @@ func hasKeybinding(cfg *UserConfig, sectionName, action string) bool {
 	return false
 }
 
-func defaultKeybindingPairs() map[string]bool {
-	kb := DefaultConfig().Keybindings
+func defaultKeybindingPairs(preset string) map[string]bool {
+	kb := DefaultKeybindingsFor(preset)
 	out := map[string]bool{}
 	for _, section := range []map[string][]string{
 		kb.WindowManagement, kb.Workspaces, kb.Layout, kb.ModeControl,
