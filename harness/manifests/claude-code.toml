@@ -490,10 +490,8 @@ not_regex = ['^\s*❯\s*\d+\.', '(?i)esc to cancel|enter to select|to navigate']
 # drawn faint, and the daemon leaves faint cells out before this reads the box.
 [prompt_box]
 region  = "prompt_box"
-empty   = [
-    '\A[\s\x{00A0}]*❯[\s\x{00A0}]*\z',
-    '\A[ \t]*❯[ \x{00A0}]Press up to edit queued messages\z',
-]
+empty   = ['\A[\s\x{00A0}]*❯[\s\x{00A0}]*\z']
+hints   = ["❯ Press up to edit queued messages"]
 blocked = ['(?i)(?:^|\n)(?:[ \t]*|[ \t]*/ for commands[ \t]+)! for bash mode']
 source  = "measured on Claude Code 2.1.280 with an empty box and a draft, and on 2.1.358 with a queued message"
 

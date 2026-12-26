@@ -44,8 +44,9 @@ type BoxRule struct {
 	// without them. They never make a row empty on their own: the placeholder
 	// must still be there.
 	Noise string `toml:"noise"`
-	// Hints are whole rows, with the prompt sign, that an empty box shows in a
-	// color that is not faint. A narrow pane cuts such a row and ends it with
+	// Hints list the exact rows drawn by an empty box, including the prompt
+	// sign. Match before hiding faint cells, as the cursor can highlight one
+	// letter of a faint hint. A narrow pane cuts such a row and ends it with
 	// "...". The cut row reads as an empty one when it starts like a hint, is
 	// straight under a border, and fills the box up to its last cell.
 	Hints []string `toml:"hints"`
@@ -119,14 +120,18 @@ func (b *BoxRule) check(lines int, screenOn bool) error {
 
 const hintCut = "..."
 
-func (b *BoxRule) cutHint(border, row string) (sign string, ok bool) {
-	kept, cut := strings.CutSuffix(row, hintCut)
-	if !cut || !isBoxBorder(border) || ansi.StringWidth(row) != ansi.StringWidth(border)-1 {
+func (b *BoxRule) hintSign(border, row string) (sign string, ok bool) {
+	if !isBoxBorder(border) {
 		return "", false
 	}
+	kept, cut := strings.CutSuffix(row, hintCut)
+	cut = cut && ansi.StringWidth(row) == ansi.StringWidth(border)-1
 	for _, hint := range b.Hints {
 		sign, text, _ := strings.Cut(hint, " ")
-		if text != "" && len(kept) > len(sign)+1 && len(kept) < len(hint) && strings.HasPrefix(hint, kept) {
+		if text != "" && (row == hint || row == sign+"\u00a0"+text) {
+			return sign, true
+		}
+		if cut && text != "" && len(kept) > len(sign)+1 && len(kept) < len(hint) && strings.HasPrefix(hint, kept) {
 			return sign, true
 		}
 	}
@@ -139,7 +144,7 @@ func (b *BoxRule) withoutHints(tail, shown []string) []string {
 	}
 	out := shown
 	for i := 1; i < len(tail); i++ {
-		if sign, ok := b.cutHint(tail[i-1], tail[i]); ok {
+		if sign, ok := b.hintSign(tail[i-1], tail[i]); ok {
 			if &out[0] == &shown[0] {
 				out = slices.Clone(shown)
 			}

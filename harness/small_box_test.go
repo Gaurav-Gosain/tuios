@@ -144,7 +144,7 @@ func TestCutBoxNeedsTheEndOfTheScreen(t *testing.T) {
 // version 1.6.1 draws in panes of 12 to 80 columns. Text that a person typed is
 // a draft, also when it starts like a hint or ends with three dots.
 //
-// Negative control: with cutHint always false, each cut hint is a draft.
+// Negative control: with hintSign always false, each cut hint is a draft.
 func TestACutModeHintIsNoDraft(t *testing.T) {
 	r := testRegistry(t)
 	for _, tc := range []struct {
@@ -368,6 +368,7 @@ func TestQueuedMessageHint(t *testing.T) {
 	}{
 		{"❯\u00a0" + hint, false},
 		{"❯ " + hint, false},
+		{"❯\u00a0P", true},
 		{"❯\u00a0" + hint + " later", true},
 		{"❯\u00a0Press up to edit", true},
 		{"❯\u00a0" + hint + "\n  second line", true},
