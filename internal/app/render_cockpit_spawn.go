@@ -47,7 +47,7 @@ func spawnTones(l ckLook) spawnTone {
 type spawnLayout struct {
 	x0, y0, w0, h0 int
 	x, w           int
-	wide           bool
+	wide, compact  bool
 	lw             int
 	mx, mw         int
 	gap            int
@@ -109,6 +109,12 @@ func spawnPlan(s *spawnSheet, cw, ch, taskRows int) spawnLayout {
 		}
 		p.h0 = height()
 	}
+	if !p.wide && p.w >= 70 && p.h0 > ch {
+		p.compact = true
+		p.lw = p.w/2 + 1
+		p.gap, p.taskH = 0, 1
+		p.shown = min(len(s.machines), max(ch-20-chips, 1))
+	}
 	p.h0 = min(p.h0, ch)
 	p.y0 = max((ch-p.h0)/2, 0)
 	return p
@@ -159,6 +165,9 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 		}
 	}
 	y += 2
+	if p.compact && s.attempts > 1 {
+		y--
+	}
 
 	m.spawnLabel(c, l, s, spTask, x, y, "Task")
 	box := p.taskH + 1
@@ -193,6 +202,9 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 		spawnBrackets(c, l, x, y+1, w, box)
 	}
 	y += box + 2
+	if p.compact {
+		y--
+	}
 
 	colTop := y
 	y = m.drawSpawnFields(c, l, t, p, colTop, top)
@@ -202,7 +214,9 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 	}
 	y = max(y, m.drawSpawnMachines(c, l, t, p, mx, my, mw, top))
 
-	y++
+	if !p.compact {
+		y++
+	}
 	c.hline(x, y, w, hzGlyph(), l.edge)
 	y++
 	m.spawnLabel(c, l, s, spAttempts, x, y, "Attempts")
@@ -358,6 +372,7 @@ func (m *OS) drawSpawnFields(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout, 
 		s.hits = append(s.hits, ckHit{x0: x0, y0: top + y0, x1: x1, y1: top + y1, kind: ckHitAction, action: action})
 	}
 	step := 2 + p.gap
+	firstRow := y
 	expand := l.g(ckGlyphExpand)
 
 	m.spawnLabel(c, l, s, spAgent, x, y, "Agent")
@@ -425,6 +440,8 @@ func (m *OS) drawSpawnFields(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout, 
 		m.spawnInput(c, l, t, s, spModel, s.model, x, y+1, iw, "The agent's default", "", true, models, top)
 		if hintW := x + w - (x + iw + 2); hintW >= 17 && launch.ModelFlag != "" {
 			c.text(x+iw+2, y+1, x+w, ckSeg{t: "passed as " + launch.ModelFlag, fg: pal.FgMute})
+		} else if p.compact && launch.ModelFlag != "" {
+			c.text(x+8, y, x+w, ckSeg{t: "passed as " + launch.ModelFlag, fg: pal.FgMute})
 		}
 	}
 	y += step
@@ -463,6 +480,11 @@ func (m *OS) drawSpawnFields(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout, 
 	}
 	y += step
 
+	if p.compact {
+		x += w + 2
+		w = p.x + p.w - x
+		y = firstRow
+	}
 	m.spawnLabel(c, l, s, spWhere, x, y, "Where it works")
 	hit(x, y, x+w, y+1, "field:"+strconv.Itoa(int(spWhere)))
 	rx := x
@@ -487,6 +509,8 @@ func (m *OS) drawSpawnFields(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout, 
 		}
 		if p.gap > 0 {
 			c.text(x, y+2, x+w, ckSeg{t: words, fg: pal.Warn})
+		} else if p.compact {
+			c.text(x+16, y, x+w, ckSeg{t: strconv.Itoa(n) + " at work here", fg: pal.Warn})
 		} else {
 			c.text(rx, y+1, x+w, ckSeg{t: strconv.Itoa(n) + " at work here", fg: pal.Warn})
 		}
@@ -496,7 +520,11 @@ func (m *OS) drawSpawnFields(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout, 
 	m.spawnLabel(c, l, s, spBranch, x, y, "Branch")
 	suffix := ""
 	if s.worktree && s.branchAuto != "" && strings.TrimSpace(s.branch.Text()) == s.branchAuto {
-		suffix = "from the task"
+		if p.compact {
+			c.text(x+8, y, x+w, ckSeg{t: "from the task", fg: pal.FgMute})
+		} else {
+			suffix = "from the task"
+		}
 	}
 	m.spawnInput(c, l, t, s, spBranch, s.branch, x, y+1, w, "agent/name", suffix, s.worktree, false, top)
 	y += step
@@ -508,7 +536,15 @@ func (m *OS) drawSpawnFields(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout, 
 		if s.dirty == 1 {
 			words = "1 uncommitted file stays in this folder."
 		}
-		c.text(x+bw+2, y+1, x+w, ckSeg{t: words, fg: pal.FgMute})
+		if p.compact {
+			words = strconv.Itoa(s.dirty) + " changed files stay here"
+			if s.dirty == 1 {
+				words = "1 changed file stays here"
+			}
+			c.text(x+6, y, x+w, ckSeg{t: words, fg: pal.FgMute})
+		} else {
+			c.text(x+bw+2, y+1, x+w, ckSeg{t: words, fg: pal.FgMute})
+		}
 	}
 	return y + 2
 }
@@ -662,7 +698,17 @@ func (m *OS) drawSpawnMachines(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout
 			c.text(x+5, y+1, end-2, ckSeg{t: ckTrunc(sub, end-2-x-5), fg: quiet})
 		} else {
 			lx := c.text(nx+2, y, right, load...)
-			c.text(lx+2, y, right, ckSeg{t: strconv.Itoa(mc.working) + " working", fg: quiet})
+			end := c.text(lx+2, y, right, ckSeg{t: strconv.Itoa(mc.working) + " working", fg: quiet})
+			if agent != "" && mc.up {
+				words, ok := spawnReadyWords(mc, s.agents[s.agent].id, agent)
+				ink := pal.FgDim
+				if !ok {
+					ink = pal.Warning
+				}
+				if end+4+ansi.StringWidth(words) <= right {
+					c.textR(right-2, y, ckSeg{t: words, fg: chromekit.Readable(ink, ground)})
+				}
+			}
 		}
 		if picked {
 			c.mark(pal, x, y, w, rows, ckOn)
