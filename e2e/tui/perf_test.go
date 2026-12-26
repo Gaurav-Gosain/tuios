@@ -547,6 +547,7 @@ func pprofHeldIn(addr string, sites []string) (uint64, error) {
 
 func startDaemonWithPprof(t *testing.T, base string) string {
 	t.Helper()
+	pinPreV080Looks(t, base)
 	env := os.Environ()
 	for _, key := range xdgKeys {
 		env = append(env, key+"="+xdgDir(base, key))
