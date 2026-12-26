@@ -74,7 +74,9 @@ func TestProtocolDraftAfterSwallowedEnter(t *testing.T) {
 				t.Fatal(err)
 			}
 			runInPane(t, d, s, window, "cd "+dir+" && exec /bin/bash agent-proto")
-			eventually(t, "the protocol pane accepts paste", 3*time.Second, p.pty.BracketedPasteOn)
+			eventually(t, "the protocol pane draws its prompt", 3*time.Second, func() bool {
+				return p.pty.BracketedPasteOn() && strings.Contains(p.pty.CaptureContent(false, false), "type a prompt")
+			})
 			if _, ok, err := s.ApplyAgentReport(window, AgentReport{State: AgentStateIdle, Source: AgentSourceReport, Harness: "codex"}); err != nil || !ok {
 				t.Fatalf("idle report: %v %v", ok, err)
 			}

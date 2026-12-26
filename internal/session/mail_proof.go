@@ -332,7 +332,9 @@ func (l draftLayout) draftLine(reg *harness.Registry, hid string, tail, shown []
 		box := reg.ReadMailBox(hid, tail, shown, below, sent...)
 		tail[i], shown[i] = raw, visible
 		line := strings.TrimRight(strings.TrimSuffix(row[n:], closing), " ")
-		line = strings.TrimPrefix(line, " ")
+		if gap, size := utf8.DecodeRuneInString(line); gap == ' ' || gap == '\xa0' {
+			line = line[size:]
+		}
 		if box.Known && !box.Draft && !box.Cut && !box.Form {
 			return line, true
 		}
