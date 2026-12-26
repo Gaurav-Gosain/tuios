@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -105,6 +106,17 @@ func waitPaneExit(t *testing.T, base, session, pane, path string, timeout time.D
 	}
 	t.Fatalf("ASSERTION: the command in the pane did not end in %v. The screen:\n%s", timeout, paneScreen(t, base, session, pane))
 	return -1
+}
+
+func waitCopiesEnd(t *testing.T, base string) {
+	t.Helper()
+	waitUntil(t, "a copy from before the strict mode ends", 60*time.Second, func() (bool, string) {
+		list, err := tuiosCLI(t, base, "transfers", "--json")
+		var got struct {
+			Active int `json:"active"`
+		}
+		return err == nil && json.Unmarshal([]byte(list), &got) == nil && got.Active == 0, list
+	})
 }
 
 // TestAStrictPaneCopiesOnlyWithTheFilesGrant runs tuios cp in a pane under
@@ -359,6 +371,7 @@ func TestAFilesGrantCopyCannotWriteThroughALink(t *testing.T) {
 	if code != 4 {
 		t.Fatalf("ASSERTION: strict mode never held for the pane: exit %d\n%s", code, errText)
 	}
+	waitCopiesEnd(t, base)
 	_ = os.Remove(filepath.Join(cwd, "fine.txt"))
 	if out, err := tuiosCLI(t, base, "set-pane-grants", "-s", "work", "-w", pane, "--grants", "read,files"); err != nil {
 		t.Fatalf("set-pane-grants: %v\n%s", err, out)
@@ -434,6 +447,7 @@ func TestAFilesGrantFolderIsTheOneThePaneStartedIn(t *testing.T) {
 	if code != 4 {
 		t.Fatalf("ASSERTION: strict mode never held for the pane: exit %d\n%s", code, errText)
 	}
+	waitCopiesEnd(t, base)
 	if out, err := tuiosCLI(t, base, "set-pane-grants", "-s", "work", "-w", pane, "--grants", "read,files"); err != nil {
 		t.Fatalf("set-pane-grants: %v\n%s", err, out)
 	}
@@ -552,6 +566,7 @@ func TestAFilesGrantFolderHoldsThroughOtherPanes(t *testing.T) {
 	if code != 4 {
 		t.Fatalf("ASSERTION: strict mode never held for the pane: exit %d\n%s", code, errText)
 	}
+	waitCopiesEnd(t, base)
 	if out, err := tuiosCLI(t, base, "set-pane-grants", "-s", "work", "-w", pane, "--grants", "read,write,fan,files"); err != nil {
 		t.Fatalf("set-pane-grants: %v\n%s", err, out)
 	}
@@ -700,4 +715,47 @@ func personWindow(t *testing.T, base, dir string) string {
 		t.Fatalf("new-window gave no window id: %s", out)
 	}
 	return w.ID
+}
+
+// TestACopyEndsWhenThePaneLosesItsAccess takes the files grant from a pane
+// while tuios cp in it follows a slow copy. The daemon ends the event stream
+// and refuses to list the copy, so tuios cp says so and exits 4. The copy goes
+// on in the daemon.
+//
+// Negative control: without noteLost in refresh, tuios cp asks for ever and the
+// shell never gets its prompt back.
+func TestACopyEndsWhenThePaneLosesItsAccess(t *testing.T) {
+	base := t.TempDir()
+	remote := remoteMachine(t)
+	hubWithFileHost(t, base, remote, writeFakeSSHTo(t, base, remote))
+	pane, cwd := copyTestPane(t, base, "work")
+	if err := os.WriteFile(filepath.Join(cwd, "slow.bin"), bytes.Repeat([]byte("0123456789abcdef"), 64<<10), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(base, "code")
+	typeInPane(t, base, "work", pane, tuiosBin+" cp --bwlimit 60K ./slow.bin build:~/slow.bin 2>"+out+".err; echo $? >"+out)
+	state := func() string {
+		list, err := tuiosCLI(t, base, "transfers", "--json")
+		var got struct {
+			Transfers []struct {
+				State string `json:"state"`
+			} `json:"transfers"`
+		}
+		if err != nil || json.Unmarshal([]byte(list), &got) != nil || len(got.Transfers) != 1 {
+			return list
+		}
+		return got.Transfers[0].State
+	}
+	waitUntil(t, "the copy runs", 20*time.Second, func() (bool, string) { s := state(); return s == "running", s })
+	if out, err := tuiosCLI(t, base, "set-pane-grants", "-s", "work", "-w", pane, "--grants", "read"); err != nil {
+		t.Fatalf("set-pane-grants: %v\n%s", err, out)
+	}
+	code := waitPaneExit(t, base, "work", pane, out, 15*time.Second)
+	said, _ := os.ReadFile(out + ".err")
+	if code != 4 || !strings.Contains(string(said), "The copy goes on in the daemon") {
+		t.Errorf("ASSERTION: a copy that the pane may not follow exited %d and said:\n%s", code, said)
+	}
+	if s := state(); s != "running" {
+		t.Errorf("ASSERTION: the copy in the daemon is %q, want running", s)
+	}
 }

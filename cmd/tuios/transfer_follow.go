@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -158,8 +159,12 @@ const (
 
 type follower struct {
 	ctl      *session.VerbClient
+	dial     func() (*session.VerbClient, error)
 	ids      []string
 	rows     map[string]*copyRow
+	lost     map[string]error
+	away     time.Time
+	heard    time.Time
 	out      copyOutput
 	stdout   io.Writer
 	stderr   io.Writer
@@ -191,7 +196,7 @@ type fileNote struct {
 
 func newFollower(ctl *session.VerbClient, out copyOutput, explicit bool) *follower {
 	f := &follower{
-		ctl: ctl, rows: map[string]*copyRow{}, out: out, explicit: explicit,
+		ctl: ctl, dial: dialVerb, rows: map[string]*copyRow{}, lost: map[string]error{}, out: out, explicit: explicit,
 		stdout: os.Stdout, stderr: os.Stderr,
 		files: map[string][]fileNote{}, lastPlain: map[string]time.Time{}, lastState: map[string]string{},
 		lastJSON: map[string]time.Time{}, asked: map[string]bool{}, said: map[string]bool{}, ratesEMA: map[string]float64{},
@@ -300,7 +305,7 @@ func (f *follower) allEnded() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, id := range f.ids {
-		if !f.rows[id].ended() {
+		if !f.rows[id].ended() && f.lost[id] == nil {
 			return false
 		}
 	}
@@ -349,6 +354,7 @@ func (f *follower) update(r *copyRow) {
 		return
 	}
 	f.rows[r.ID] = r
+	f.heard = time.Now()
 	was := f.lastState[r.ID]
 	f.lastState[r.ID] = r.State
 	if r.Rate > 0 {
@@ -498,11 +504,12 @@ func (f *follower) run(stop <-chan struct{}) {
 			if !ok {
 				f.polling = true
 				f.events = nil
+				f.refresh()
 				continue
 			}
 			f.event(line)
 		case <-poll.C:
-			if f.polling {
+			if f.polling || f.quiet() {
 				f.refresh()
 			}
 		case <-tick.C:
@@ -532,13 +539,15 @@ func (f *follower) run(stop <-chan struct{}) {
 
 func (f *follower) refresh() {
 	f.mu.Lock()
-	ids := append([]string(nil), f.ids...)
+	ids := slices.DeleteFunc(slices.Clone(f.ids), func(id string) bool { return f.rows[id].ended() || f.lost[id] != nil })
 	f.mu.Unlock()
 	for _, id := range ids {
 		raw, err := f.ctl.Call("transfer-list", map[string]any{"id": id})
 		if err != nil {
+			f.noteLost(id, err)
 			continue
 		}
+		f.away = time.Time{}
 		var out struct {
 			Transfers []copyRow `json:"transfers"`
 		}
@@ -546,6 +555,64 @@ func (f *follower) refresh() {
 			f.update(&out.Transfers[0])
 		}
 	}
+}
+
+func (f *follower) client() *session.VerbClient {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.ctl
+}
+
+func (f *follower) quiet() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return time.Since(f.heard) >= followQuiet
+}
+
+const (
+	daemonAwayLimit = time.Minute
+	followQuiet     = 2 * time.Second
+)
+
+func (f *follower) noteLost(id string, err error) {
+	switch errCode(err) {
+	case session.ErrVerbUpgradeTryAgain, session.ErrVerbTooManyConnections, session.ErrVerbBusy:
+		return
+	case "":
+		if f.away.IsZero() {
+			f.away = time.Now()
+		}
+		if next, dialErr := f.dial(); dialErr == nil {
+			f.mu.Lock()
+			_ = f.ctl.Close()
+			f.ctl = next
+			f.mu.Unlock()
+			return
+		}
+		if time.Since(f.away) < daemonAwayLimit {
+			return
+		}
+	}
+	f.mu.Lock()
+	f.lost[id] = err
+	r := f.rows[id]
+	f.mu.Unlock()
+	if f.out == outJSON {
+		f.emit(map[string]any{"event": "lost", "id": id, "code": errCode(err), "message": lostText(r, err), "exit": exitForCode(errCode(err))})
+	}
+}
+
+func lostText(r *copyRow, err error) string {
+	head := "tuios cannot follow the copy of " + r.shownName() + " to " + r.shownWhere() + " any more. "
+	switch errCode(err) {
+	case session.ErrVerbForbidden:
+		return head + "The access of this pane changed during the copy. The copy goes on in the daemon. The person can see it with: tuios transfers"
+	case session.ErrVerbNoTransfer:
+		return head + "The daemon does not have this copy in its list now. Check the file at the destination, and copy it again if it is not there."
+	case "":
+		return head + "The daemon does not answer. Start tuios, then look for the copy with: tuios transfers"
+	}
+	return head + "The daemon refused the question: " + shown(err.Error())
 }
 
 func (f *follower) answerConflicts() {
@@ -629,7 +696,7 @@ func (f *follower) draw(final bool) {
 	waiting := 0
 	for _, id := range f.ids {
 		r := f.rows[id]
-		if r.ended() {
+		if r.ended() || f.lost[id] != nil {
 			continue
 		}
 		if len(rows) == 3 {
@@ -745,6 +812,13 @@ func (f *follower) summary() int {
 	defer f.mu.Unlock()
 	for _, id := range f.ids {
 		r := f.rows[id]
+		if err := f.lost[id]; err != nil && !r.ended() {
+			code = worseExit(code, exitForCode(errCode(err)))
+			if f.out != outJSON {
+				_, _ = fmt.Fprintln(f.stderr, lostText(r, err))
+			}
+			continue
+		}
 		code = worseExit(code, rowExit(r, f.explicit))
 		if f.out == outJSON {
 			continue

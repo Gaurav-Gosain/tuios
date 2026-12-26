@@ -326,9 +326,8 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 	if err != nil {
 		return err
 	}
-	defer func() { _ = ctl.Close() }()
-
 	fl := newFollower(ctl, out, explicit)
+	defer func() { _ = fl.client().Close() }()
 	if !o.detach {
 		fl.subscribe()
 	}
@@ -428,7 +427,7 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 			return exitStatusError(worseExit(code, fl.summary()))
 		case sig := <-sigs:
 			if sig == syscall.SIGTERM || !interactive || o.json {
-				cancelCopies(ctl, fl)
+				cancelCopies(fl)
 				continue
 			}
 			fl.pause()
@@ -437,7 +436,7 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 				return exitStatusError(code)
 			}
 			fl.resume()
-			cancelCopies(ctl, fl)
+			cancelCopies(fl)
 		case <-timeoutC:
 			fl.mu.Lock()
 			late := false
@@ -460,7 +459,7 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 				<-result
 				fl.draw(true)
 				if o.cancelOnTimeout {
-					cancelCopies(ctl, fl)
+					cancelCopies(fl)
 					fl.refresh()
 				}
 				fl.summary()
@@ -485,12 +484,12 @@ func exitStatusError(code int) error {
 	return &statusError{code: code}
 }
 
-func cancelCopies(ctl *session.VerbClient, fl *follower) {
+func cancelCopies(fl *follower) {
 	fl.mu.Lock()
 	ids := append([]string(nil), fl.ids...)
 	fl.mu.Unlock()
 	for _, id := range ids {
-		_, _ = ctl.Call("transfer-cancel", map[string]any{"id": id})
+		_, _ = fl.client().Call("transfer-cancel", map[string]any{"id": id})
 	}
 }
 

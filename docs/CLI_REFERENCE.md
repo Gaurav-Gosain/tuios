@@ -7354,6 +7354,7 @@ the kind:
 | `conflict` | `id`, `rel`, `path`, `src_size`, `src_mtime`, `dst_size`, `dst_mtime`. Only with `--conflict ask` |
 | `done` | `id`, `dst`, `files`, `files_done`, `bytes`, `wire_bytes`, `same`, `conflicts_skipped`, `conflicts_left`, `skipped`, `verified`, `sha256`, `exit` |
 | `failed`, `cancelled` | `id`, `code`, `message`, `exit`. A copy that did not start has `src` instead of `id` |
+| `lost` | `id`, `code`, `message`, `exit`. `tuios cp` cannot follow the copy any more. The copy can still run in the daemon |
 | `timeout` | `exit` (5). A host was not reachable for `--timeout` |
 
 ```json
@@ -7412,10 +7413,10 @@ folders of the hosts (see
 | Code | What it means |
 |------|---------------|
 | `0` | Every file was copied, or was there with the same bytes |
-| `1` | The copy failed. The message says why and what to do |
+| `1` | The copy failed, or `tuios cp` could not follow it to the end. The message says why and what to do |
 | `2` | The command line is wrong, or a host name is not known |
 | `3` | The copy is done, but some items were not copied: files skipped by the default `--conflict`, links, pipes and devices, or files made at the destination during the copy |
-| `4` | Refused: the pane grants or the link policy of the host do not allow the copy |
+| `4` | Refused: the pane grants or the link policy of the host do not allow the copy. Also when the pane loses the grant during the copy: `tuios cp` stops, and the copy goes on in the daemon |
 | `5` | A host was not reachable for `--timeout` |
 | `6` | A file did not match its original twice, or the file changed during the copy |
 | `130` | Cancelled with Ctrl+C |
