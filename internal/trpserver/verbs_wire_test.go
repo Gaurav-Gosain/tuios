@@ -9,6 +9,9 @@ import (
 	"tuios.dev/trp/msg"
 )
 
+// TestHoldsConnectionAndRequestZeroDoubleJSON checks that a request is one
+// line of valid JSON, also for params on several lines and a verb name with
+// control characters.
 func TestHoldsConnectionAndRequestZeroDoubleJSON(t *testing.T) {
 	if holdsConnection(&msg.Verb{Name: "list-agents", Params: []byte(`{"all":true}`)}) {
 		t.Fatal("list-agents should not hold connection")
@@ -44,7 +47,6 @@ func TestHoldsConnectionAndRequestZeroDoubleJSON(t *testing.T) {
 		t.Fatalf("unexpected request: %+v (%s)", req, string(req.Params))
 	}
 
-	// Pretty-printed multi-line JSON params and control characters in verb name must still emit a single valid NDJSON line.
 	c3, c4 := net.Pipe()
 	defer func() { _ = c3.Close(); _ = c4.Close() }()
 	d2 := &daemonConn{conn: c3}

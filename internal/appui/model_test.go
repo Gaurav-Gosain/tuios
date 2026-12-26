@@ -93,7 +93,6 @@ func (s *stubDaemon) serve(c net.Conn) {
 			s.mu.Lock()
 			s.subConns = append(s.subConns, c)
 			s.mu.Unlock()
-			// Hold open until peer closes.
 			_, _ = br.ReadByte()
 			return
 		default:
@@ -103,6 +102,9 @@ func (s *stubDaemon) serve(c net.Conn) {
 	}
 }
 
+// TestModelWatchCoalescesAndScopesRefreshes checks that a burst of events
+// causes one refresh, and that each event refreshes only the lists it can
+// change.
 func TestModelWatchCoalescesAndScopesRefreshes(t *testing.T) {
 	stub := newStubDaemon()
 	r := dc.NewRemote(stub, "test")
@@ -117,7 +119,6 @@ func TestModelWatchCoalescesAndScopesRefreshes(t *testing.T) {
 		m.Watch(ctx)
 	}()
 
-	// Wait for WatchUp immediate full refresh.
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
 		if m.State().Fresh() {
@@ -133,7 +134,6 @@ func TestModelWatchCoalescesAndScopesRefreshes(t *testing.T) {
 			stub.count("list-agents"), stub.count("list-sessions"), stub.count("list-attention"), stub.count("list-hosts"))
 	}
 
-	// 1. Burst of 20 rapid window-retitled + agent-state events over 40ms must coalesce into 1 scoped refresh (agents + sessions ONLY).
 	stub.resetCounts()
 	for i := range 20 {
 		if i%2 == 0 {
@@ -158,7 +158,6 @@ func TestModelWatchCoalescesAndScopesRefreshes(t *testing.T) {
 		t.Fatalf("20-event burst called list-hosts %d times, want 0", got)
 	}
 
-	// 2. host-changed must refresh ONLY list-hosts.
 	stub.resetCounts()
 	stub.emit(`{"seq":30,"type":"host-changed","host":"mac"}`)
 	time.Sleep(200 * time.Millisecond)
@@ -171,7 +170,6 @@ func TestModelWatchCoalescesAndScopesRefreshes(t *testing.T) {
 			stub.count("list-agents"), stub.count("list-sessions"), stub.count("list-attention"))
 	}
 
-	// 3. session-labelled must refresh ONLY list-sessions.
 	stub.resetCounts()
 	stub.emit(`{"seq":31,"type":"session-labelled","session":"s0"}`)
 	time.Sleep(200 * time.Millisecond)
@@ -309,7 +307,7 @@ func zzWatch(t *testing.T, s *zzStub) *Model {
 func TestZZQuestionDuringTheFirstRead(t *testing.T) {
 	s := &zzStub{slow: 300 * time.Millisecond}
 	m := zzWatch(t, s)
-	time.Sleep(120 * time.Millisecond) // list-attention is answered, list-sessions is not
+	time.Sleep(120 * time.Millisecond)
 	s.mu.Lock()
 	s.items = zzItem
 	s.mu.Unlock()

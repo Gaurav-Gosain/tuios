@@ -599,7 +599,6 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				}
 			}
 		}
-		// Pane became visible or received live input: re-check scoped access and re-subscribe cleanly.
 		if scoped {
 			lastRecheck = time.Now()
 			if verr := ps.recheck(); verr != nil {

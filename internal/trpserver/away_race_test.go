@@ -55,15 +55,12 @@ func TestAwayLinkReconnectRaceNeverLeavesClientAway(t *testing.T) {
 	lc2 := &linkConn{ctx: context.Background()}
 	lc3 := &linkConn{ctx: context.Background()}
 
-	// Both windows connect on lc1.
 	a1.connected(lc1)
 	a2.connected(lc1)
 
-	// Link switches to lc2 BEFORE lc1's disconnect callback runs.
 	a1.connected(lc2)
 	a2.connected(lc2)
 
-	// Late disconnect of old lc1 MUST NOT mark either window away.
 	a1.disconnected(lc1)
 	a2.disconnected(lc1)
 
@@ -74,7 +71,6 @@ func TestAwayLinkReconnectRaceNeverLeavesClientAway(t *testing.T) {
 		t.Fatalf("window 2 unexpectedly sent MsgClientAway{Away:%v} after stale lc1 disconnect", away)
 	}
 
-	// Genuine disconnect of active lc2 marks both windows away.
 	go a1.disconnected(lc2)
 	go a2.disconnected(lc2)
 	if away, ok := readAway(d1, time.Second); !ok || !away {
@@ -84,7 +80,6 @@ func TestAwayLinkReconnectRaceNeverLeavesClientAway(t *testing.T) {
 		t.Fatalf("window 2 after lc2 disconnect = (%v, %v), want (true, true)", away, ok)
 	}
 
-	// Reconnect on lc3 immediately clears away on both windows.
 	go a1.connected(lc3)
 	go a2.connected(lc3)
 	if away, ok := readAway(d1, time.Second); !ok || away {

@@ -873,10 +873,6 @@ func describeVerbWith(name string, entry verbEntry, text verbDocText) verbDoc {
 	}
 }
 
-// VerbHoldsConnection reports whether a call of verb with params keeps the
-// connection after its reply, as the verb's doc's HoldsConnection does. It
-// reads only the registry, so a caller that checks every call does not load
-// the verb docs.
 func verbMayChangeListing(verb string) bool {
 	e, ok := verbRegistry()[verb]
 	if !ok {
@@ -892,6 +888,10 @@ func verbMayChangeListing(verb string) bool {
 	return true
 }
 
+// VerbHoldsConnection reports whether a call of verb with params keeps the
+// connection after its reply, as the verb's doc's HoldsConnection does. It
+// reads only the registry, so a caller that checks every call does not load
+// the verb docs.
 func VerbHoldsConnection(verb string, params map[string]any) bool {
 	entry, ok := verbRegistry()[verb]
 	return ok && verbDoc{Stream: entry.stream}.HoldsConnection(params)

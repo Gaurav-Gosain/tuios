@@ -98,7 +98,6 @@ func TestHostFleetLiveCacheAvoidsRedundantNetworkCalls(t *testing.T) {
 
 	hubC := hubVerb(t)
 
-	// 10 calls to list-host-sessions and 10 calls to list-host-agents must send 0 bytes across the federation link.
 	rx0, tx0 := linkRx.Load(), linkTx.Load()
 	for i := range 10 {
 		res := result(t, hubC.call(t, fmt.Sprintf(`{"id":%d,"verb":"list-host-sessions","params":{}}`, 10+i)))
@@ -134,7 +133,6 @@ func TestHostFleetLiveCacheAvoidsRedundantNetworkCalls(t *testing.T) {
 		t.Fatalf("20 cached host listings sent network traffic: rx=%d B tx=%d B, want 0", gotRx, gotTx)
 	}
 
-	// Verify localAgentRows direct conversion matches expected fields (no double-JSON).
 	localSess := makeSessionWithWindow(t, hub, "local-work")
 	localWin := localSess.GetState().Windows[0].ID
 	rawLocal, _ := jsonx.Marshal(map[string]any{
@@ -158,6 +156,10 @@ func TestHostFleetLiveCacheAvoidsRedundantNetworkCalls(t *testing.T) {
 	}
 }
 
+// TestHostFleetCacheSkipsInFlightAndDirtyRefresh checks when the cache of a
+// peer is not served: while a refresh is in flight, after a refresh that
+// failed, and once it is older than fleetLiveCacheTTL. A slow fetch from an
+// older generation must not replace newer rows.
 func TestHostFleetCacheSkipsInFlightAndDirtyRefresh(t *testing.T) {
 	f := &hostFleet{
 		hosts: map[string]*fleetHost{
@@ -178,7 +180,6 @@ func TestHostFleetCacheSkipsInFlightAndDirtyRefresh(t *testing.T) {
 		t.Fatal("expected clean liveAgents hit")
 	}
 
-	// While a refresh is in flight over the network, do not serve stale cache.
 	f.hosts["mac"].refreshing = 1
 	if _, ok := f.liveSessions("mac"); ok {
 		t.Fatal("liveSessions must miss while refresh is in flight")
@@ -188,7 +189,6 @@ func TestHostFleetCacheSkipsInFlightAndDirtyRefresh(t *testing.T) {
 	}
 	f.hosts["mac"].refreshing = 0
 
-	// After a failed refresh leaves dirty set, do not serve stale cache.
 	f.hosts["mac"].sessionsDirty = true
 	f.hosts["mac"].agentsDirty = true
 	if _, ok := f.liveSessions("mac"); ok {
@@ -198,7 +198,6 @@ func TestHostFleetCacheSkipsInFlightAndDirtyRefresh(t *testing.T) {
 		t.Fatal("liveAgents must miss when agentsDirty is set")
 	}
 
-	// A slow direct fetch from an older generation must not overwrite rows or clear dirty.
 	oldSessGen, oldAgGen := f.gens("mac")
 	f.hosts["mac"].sessionsGen++
 	f.hosts["mac"].agentsGen++
@@ -211,7 +210,6 @@ func TestHostFleetCacheSkipsInFlightAndDirtyRefresh(t *testing.T) {
 		t.Fatalf("stale storeAgentsIfGen clobbered cache: dirty=%v rows=%+v", f.hosts["mac"].agentsDirty, f.hosts["mac"].agents)
 	}
 
-	// Cache entries older than fleetLiveCacheTTL must miss so non-event fields refresh.
 	f.hosts["mac"].sessionsDirty = false
 	f.hosts["mac"].agentsDirty = false
 	f.hosts["mac"].sessionsAt = time.Now().Add(-fleetLiveCacheTTL - time.Millisecond)

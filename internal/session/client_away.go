@@ -9,10 +9,6 @@ func (sub *ptySubscriber) isAwayPaused() bool {
 	return a != nil && a.Load() && sub.frames.Load()
 }
 
-// markAwaySkipped records that output or a resize was skipped while away, then
-// re-checks isAwayPaused. This store-load barrier pairs with setClientAway
-// (awayFlag.Store(false) followed by awaySkipped.Load()) so a concurrent return
-// can never miss waking the subscriber stream.
 func (sub *ptySubscriber) markAwaySkipped() {
 	sub.awaySkipped.Store(true)
 	if !sub.isAwayPaused() {
@@ -32,9 +28,6 @@ func (cs *connState) awayWait() <-chan struct{} {
 	return ch
 }
 
-// clearsAway reports whether a client message proves a live user or window is
-// actively interacting on this connection, so a stale away flag must be
-// cleared immediately instead of leaving the client looking at an old screen.
 func clearsAway(mt MessageType) bool {
 	switch mt {
 	case MsgInput, MsgResize, MsgAttach, MsgCreatePTY, MsgClosePTY,

@@ -21,7 +21,6 @@ func TestReadOnlyVerbsDoNotWakeListingNotifier(t *testing.T) {
 	}
 	stopSessionSaver(sess)
 
-	// Attach one TUI client with ListingPush so listingNotifier has a reader.
 	c, err := net.DialTimeout("unix", sp, 3*time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +46,6 @@ func TestReadOnlyVerbsDoNotWakeListingNotifier(t *testing.T) {
 		t.Fatalf("read-only verbs woke listingNotifier %d times, want 0", got)
 	}
 
-	// A mutating verb must still wake listingNotifier.
 	_ = vc.call(t, `{"id":99,"verb":"new-session","params":{"name":"s1"}}`)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
@@ -72,7 +70,6 @@ func TestEventHubSharesEncodedJSONAcrossSubscribers(t *testing.T) {
 		conns = append(conns, vc)
 	}
 
-	// Publish EventOutput with 0 output subscribers: seq advances, subscribers receive nothing.
 	seq0 := d.events.currentSeq()
 	d.events.publish(streamEvent{Type: EventOutput, Session: "s0", Window: "w1", Bytes: 128})
 	if got := d.events.currentSeq(); got != seq0+1 {

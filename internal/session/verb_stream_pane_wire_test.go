@@ -94,7 +94,6 @@ func TestHiddenPaneStreamSuppressesOutputAndResyncsOnShowOrInput(t *testing.T) {
 				}
 			}()
 
-			// Drain initial snapshot.
 			select {
 			case <-snapCh:
 			case <-time.After(3 * time.Second):
@@ -102,14 +101,12 @@ func TestHiddenPaneStreamSuppressesOutputAndResyncsOnShowOrInput(t *testing.T) {
 			}
 			time.Sleep(80 * time.Millisecond)
 
-			// Mark stream hidden.
 			if err := writeRawPaneFrame(mc, dc.PaneFrameShown, []byte{dc.PaneHidden}); err != nil {
 				t.Fatal(err)
 			}
 			time.Sleep(100 * time.Millisecond)
 
 			rx0 := rxBytes.Load()
-			// Feed 200 KiB of PTY output + fresh marker into VT & ring while hidden.
 			chunk := bytes.Repeat([]byte("B"), 200)
 			for range 1000 {
 				pty.feedReads(chunk)
@@ -121,7 +118,6 @@ func TestHiddenPaneStreamSuppressesOutputAndResyncsOnShowOrInput(t *testing.T) {
 				t.Fatalf("hidden stream-pane received %d bytes while hidden, want 0", got)
 			}
 
-			// Wake stream via shown=1 or live input.
 			if err := tc.wake(mc); err != nil {
 				t.Fatal(err)
 			}
@@ -134,7 +130,6 @@ func TestHiddenPaneStreamSuppressesOutputAndResyncsOnShowOrInput(t *testing.T) {
 				t.Fatal("woken stream-pane did not receive resync snapshot frame")
 			}
 
-			// Live output resumes normally after wake.
 			pty.feedReads([]byte("LIVE_STREAM_AFTER_SHOW"))
 			deadline := time.After(3 * time.Second)
 			for {
