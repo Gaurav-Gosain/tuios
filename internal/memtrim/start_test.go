@@ -1,7 +1,9 @@
 package memtrim
 
 import (
+	"runtime"
 	"runtime/metrics"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,6 +20,7 @@ func gcPercent() uint64 {
 func TestHoldForStartEnds(t *testing.T) {
 	t.Setenv("GOGC", "")
 	t.Setenv("GOMEMLIMIT", "")
+	startHeld = sync.Once{}
 	before := gcPercent()
 	synctest.Test(t, func(t *testing.T) {
 		HoldForStart()
@@ -41,10 +44,48 @@ func TestHoldForStartLeavesTheLimitOfThePerson(t *testing.T) {
 			t.Setenv("GOGC", "")
 			t.Setenv("GOMEMLIMIT", "")
 			t.Setenv(name, "100")
+			startHeld = sync.Once{}
 			HoldForStart()
 			if got := gcPercent(); got != before {
 				t.Errorf("GC percent %d with %s set, want %d", got, name, before)
 			}
 		})
+	}
+}
+
+// TestHoldForStartTwiceEnds holds that an attach that is tried again inside
+// the first second leaves the normal percent behind.
+func TestHoldForStartTwiceEnds(t *testing.T) {
+	t.Setenv("GOGC", "")
+	t.Setenv("GOMEMLIMIT", "")
+	startHeld = sync.Once{}
+	before := gcPercent()
+	synctest.Test(t, func(t *testing.T) {
+		HoldForStart()
+		time.Sleep(startHold / 4)
+		HoldForStart()
+		time.Sleep(2 * startHold)
+		synctest.Wait()
+		if got := gcPercent(); got != before {
+			t.Errorf("GC percent %d after two holds, want %d", got, before)
+		}
+	})
+}
+
+// TestHoldForStartEndsAtTheFirstCollection holds the heap of a large attach to
+// the normal growth once the first 32 MB are used.
+func TestHoldForStartEndsAtTheFirstCollection(t *testing.T) {
+	t.Setenv("GOGC", "")
+	t.Setenv("GOMEMLIMIT", "")
+	startHeld = sync.Once{}
+	before := gcPercent()
+	began := time.Now()
+	HoldForStart()
+	runtime.GC()
+	for gcPercent() != before && time.Since(began) < startHold/2 {
+		time.Sleep(time.Millisecond)
+	}
+	if got := gcPercent(); got != before {
+		t.Errorf("GC percent %d after the first collection, want %d", got, before)
 	}
 }
