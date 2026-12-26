@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -77,27 +75,7 @@ func printWorkspaceList(raw json.RawMessage) error {
 		})
 	}
 
-	t := table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers("WS", "NAME", "WINDOWS").
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			base := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return base.Bold(true).Foreground(lipgloss.Color("12"))
-			}
-			switch col {
-			case 1:
-				return base.Foreground(lipgloss.Color("3")).Bold(true)
-			case 2:
-				return base.Foreground(lipgloss.Color("8"))
-			default:
-				return base
-			}
-		})
-
-	fmt.Println(t.Render())
+	fmt.Println(renderCLITable([]string{"WS", "NAME", "WINDOWS"}, rows, 1, 1<<2))
 	fmt.Printf("\n%s. * marks the one showing.\n", plural.Count(len(res.Workspaces), "workspace"))
 	return nil
 }

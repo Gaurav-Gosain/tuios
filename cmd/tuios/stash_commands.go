@@ -13,7 +13,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 
 	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
@@ -341,25 +340,7 @@ func printStashList(w io.Writer, raw json.RawMessage) error {
 		})
 	}
 
-	t := table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers("FILE", "SIZE", "TYPE", "USED", "FROM", "").
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			base := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return base.Bold(true).Foreground(lipgloss.Color("12"))
-			}
-			switch col {
-			case 0, 2, 4:
-				return base.Foreground(lipgloss.Color("8"))
-			default:
-				return base
-			}
-		})
-
-	lipgloss.Fprintln(w, t.Render())
+	lipgloss.Fprintln(w, renderCLITable([]string{"FILE", "SIZE", "TYPE", "USED", "FROM", ""}, rows, -1, 1<<0|1<<2|1<<4))
 	fmt.Fprintf(w, "\n%s, %s of %s, in %s\n",
 		plural.Count(res.Total, "file"), units.Bytes(res.Bytes), units.Bytes(res.MaxBytes), res.Dir)
 	if res.Evicted > 0 {

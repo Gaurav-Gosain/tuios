@@ -15,7 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 
 	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
@@ -244,27 +243,11 @@ func printAgentList(w io.Writer, raw json.RawMessage, all bool, on string) error
 	}
 	headers = append(headers, "MAIL", "NOTE")
 
-	t := table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers(headers...).
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			base := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return base.Bold(true).Foreground(lipgloss.Color("12"))
-			}
-			switch {
-			case col == 1:
-				return base.Foreground(lipgloss.Color("3")).Bold(true)
-			case col == 0, col == 3, col == 4, linked && (col == 5 || col == 6):
-				return base.Foreground(lipgloss.Color("8"))
-			default:
-				return base
-			}
-		})
-
-	lipgloss.Fprintln(w, t.Render())
+	dimMask := uint32(1<<0 | 1<<3 | 1<<4)
+	if linked {
+		dimMask |= 1<<5 | 1<<6
+	}
+	lipgloss.Fprintln(w, renderCLITable(headers, rows, 1, dimMask))
 	count := plural.Count(res.Total, "agent pane")
 	if all {
 		count = plural.Count(res.Total, "window") + ", agent or not"

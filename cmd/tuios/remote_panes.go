@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -592,27 +590,7 @@ func printWindowList(raw json.RawMessage, on string) error {
 		})
 	}
 
-	t := table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers("IDX", "ID", "NAME", "WS", "SIZE", "AGENT").
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			base := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return base.Bold(true).Foreground(lipgloss.Color("12"))
-			}
-			switch col {
-			case 2:
-				return base.Foreground(lipgloss.Color("3")).Bold(true)
-			case 1, 3, 4:
-				return base.Foreground(lipgloss.Color("8"))
-			default:
-				return base
-			}
-		})
-
-	fmt.Println(t.Render())
+	fmt.Println(renderCLITable([]string{"IDX", "ID", "NAME", "WS", "SIZE", "AGENT"}, rows, 2, 1<<1|1<<3|1<<4))
 	fmt.Printf("\n%s%s. * marks the focused one.\n", plural.Count(len(res.Windows), "window"), on)
 	return nil
 }

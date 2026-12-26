@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/ghpr"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
@@ -525,21 +523,7 @@ func setupStartedLine(s *session.WorktreeSetup, setupErr string) string {
 }
 
 func renderTable(headers []string, rows [][]string) string {
-	return table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers(headers...).
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			base := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return base.Bold(true).Foreground(lipgloss.Color("12"))
-			}
-			if col == 0 {
-				return base.Foreground(lipgloss.Color("3")).Bold(true)
-			}
-			return base
-		}).Render()
+	return renderCLITable(headers, rows, 0, 0)
 }
 
 func runWorktreeRemove(target string, stash, force, keepSession, jsonOutput bool) error {

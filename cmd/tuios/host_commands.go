@@ -13,7 +13,6 @@ import (
 	"sync/atomic"
 
 	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -364,19 +363,7 @@ func runListAgentsAllHosts(host string, all bool, selector string, jsonOutput bo
 				plainLine(a.Message),
 			})
 		}
-		t := table.New().
-			Border(lipgloss.RoundedBorder()).
-			BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-			Headers("SESSION", "ID", "NAME", "STATE", "HARNESS", "MAIL", "NOTE").
-			Rows(rows...).
-			StyleFunc(func(row, _ int) lipgloss.Style {
-				base := lipgloss.NewStyle().Padding(0, 1)
-				if row == table.HeaderRow {
-					return base.Bold(true).Foreground(lipgloss.Color("12"))
-				}
-				return base
-			})
-		lipgloss.Println(t.Render())
+		lipgloss.Println(renderCLITable([]string{"SESSION", "ID", "NAME", "STATE", "HARNESS", "MAIL", "NOTE"}, rows, -1, 0))
 		fmt.Println()
 	}
 	fmt.Printf("%s. A pane on another host is read only in this release.\n", plural.Count(total, "agent pane"))
@@ -537,28 +524,18 @@ func renderHostTable(hosts []hostReport, keep [hostColCount]bool, shortLoad bool
 	if nameWidth > 0 {
 		headers[0] = ansi.Truncate(headers[0], nameWidth, "")
 	}
-	return table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers(headers...).
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			base := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return base.Bold(true).Foreground(lipgloss.Color("12"))
-			}
-			switch cols[col] {
-			case hostColHost:
-				return base.Foreground(lipgloss.Color("3")).Bold(true)
-			case hostColStatus:
-				return base.Foreground(hostStatusColor(hosts[row].Status))
-			case hostColAddr, hostColVersion, hostColProto:
-				return base.Foreground(lipgloss.Color("8"))
-			default:
-				return base
-			}
-		}).
-		Render()
+	return renderCLITableColors(headers, rows, func(row, col int) (color.Color, bool) {
+		switch cols[col] {
+		case hostColHost:
+			return lipgloss.Color("3"), true
+		case hostColStatus:
+			return hostStatusColor(hosts[row].Status), false
+		case hostColAddr, hostColVersion, hostColProto:
+			return lipgloss.Color("8"), false
+		default:
+			return nil, false
+		}
+	})
 }
 
 func stdoutWidth() int {

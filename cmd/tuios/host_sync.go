@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"bufio"
 	"cmp"
 	"context"
@@ -16,7 +17,6 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
@@ -494,30 +494,21 @@ func printSyncReport(w io.Writer, rep syncReport, opts syncOptions) {
 		}
 		rows = append(rows, []string{h.Host, system, before, after, daemonCell(h.Daemon), h.Action})
 	}
-	t := table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers("HOST", "SYSTEM", "BEFORE", "AFTER", "DAEMON", "ACTION").
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			base := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return base.Bold(true).Foreground(lipgloss.Color("12"))
-			}
-			if col == 0 {
-				return base.Foreground(lipgloss.Color("3")).Bold(true)
-			}
-			if col == 5 && rep.Hosts[row].Error != "" {
-				return base.Foreground(lipgloss.Color("1"))
-			}
-			return base
-		})
+	out := renderCLITableColors([]string{"HOST", "SYSTEM", "BEFORE", "AFTER", "DAEMON", "ACTION"}, rows, func(row, col int) (color.Color, bool) {
+		if col == 0 {
+			return lipgloss.Color("3"), true
+		}
+		if col == 5 && rep.Hosts[row].Error != "" {
+			return lipgloss.Color("1"), false
+		}
+		return nil, false
+	})
 	if opts.dryRun {
 		fmt.Fprintf(w, "Plan for version %s, from %s. Nothing is changed.\n", rep.Version, sourceWords(rep.Source))
 	} else {
 		fmt.Fprintf(w, "Version %s, from %s.\n", rep.Version, sourceWords(rep.Source))
 	}
-	lipgloss.Fprintln(w, t.Render())
+	lipgloss.Fprintln(w, out)
 	for _, h := range rep.Hosts {
 		if h.Error != "" {
 			fmt.Fprintf(w, "%s (%s): %s\n", h.Host, h.Addr, h.Error)

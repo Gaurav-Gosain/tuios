@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -115,27 +114,7 @@ func printDockComponentList(raw json.RawMessage) error {
 		})
 	}
 
-	t := table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers("COMPONENT", "SIDE", "SOURCE", "REFRESH", "STATE", "READS").
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			base := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return base.Bold(true).Foreground(lipgloss.Color("12"))
-			}
-			switch col {
-			case 0:
-				return base.Foreground(lipgloss.Color("3")).Bold(true)
-			case 1, 2, 3:
-				return base.Foreground(lipgloss.Color("8"))
-			default:
-				return base
-			}
-		})
-
-	fmt.Println(t.Render())
+	fmt.Println(renderCLITable([]string{"COMPONENT", "SIDE", "SOURCE", "REFRESH", "STATE", "READS"}, rows, 0, 1<<1|1<<2|1<<3))
 	fmt.Printf("\n%s.\n", plural.Count(len(res.Components), "component"))
 	if broken > 0 {
 		fmt.Printf("%d is not drawing. The READS column gives the reason. "+

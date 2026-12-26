@@ -1,14 +1,13 @@
 package main
 
 import (
+	"image/color"
 	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
 	"time"
 
-	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/openedcopy"
@@ -144,29 +143,20 @@ func runTransfersList(jsonOut bool) error {
 		}
 		data = append(data, []string{r.ID, r.State, name, from, r.shownWhere(), done, rate, left})
 	}
-	t := table.New().
-		Headers("ID", "STATE", "NAME", "FROM", "TO", "DONE", "RATE", "LEFT").
-		Rows(data...).
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(pal.FgMute)).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			base := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return base.Bold(true).Foreground(pal.Accent)
+	rendered := renderCLITableStyled([]string{"ID", "STATE", "NAME", "FROM", "TO", "DONE", "RATE", "LEFT"}, data, pal.FgMute, pal.Accent, func(row, col int) (color.Color, bool) {
+		if col == 1 && row >= 0 && row < len(rows) {
+			switch rows[row].State {
+			case "done":
+				return pal.Success, false
+			case "failed":
+				return pal.Warn, false
+			case "waiting", "conflict", "paused":
+				return pal.Warning, false
 			}
-			if col == 1 && row >= 0 && row < len(rows) {
-				switch rows[row].State {
-				case "done":
-					return base.Foreground(pal.Success)
-				case "failed":
-					return base.Foreground(pal.Warn)
-				case "waiting", "conflict", "paused":
-					return base.Foreground(pal.Warning)
-				}
-			}
-			return base
-		})
-	_, _ = fmt.Fprintln(&colorprofile.Writer{Forward: os.Stdout, Profile: p}, t.Render())
+		}
+		return nil, false
+	})
+	_, _ = fmt.Fprintln(&colorprofile.Writer{Forward: os.Stdout, Profile: p}, rendered)
 	told := map[string]bool{}
 	for _, r := range rows {
 		if r.Relay == nil || r.ended() || told[r.Relay.Host] {

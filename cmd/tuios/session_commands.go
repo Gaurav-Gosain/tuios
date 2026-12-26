@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +16,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
@@ -672,21 +672,7 @@ func runListClients(jsonOutput bool) error {
 	for _, c := range listed.Clients {
 		rows = append(rows, []string{c.ClientID, fmt.Sprintf("%d", c.PID), c.Session})
 	}
-	fmt.Println(table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers("CLIENT ID", "PID", "SESSION").
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			baseStyle := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return baseStyle.Bold(true).Foreground(lipgloss.Color("12"))
-			}
-			if col == 2 {
-				return baseStyle.Foreground(lipgloss.Color("3")).Bold(true)
-			}
-			return baseStyle.Foreground(lipgloss.Color("8"))
-		}).Render())
+	fmt.Println(renderCLITable([]string{"CLIENT ID", "PID", "SESSION"}, rows, 2, 1<<0|1<<1))
 	fmt.Printf("\n%s\n", plural.Count(len(rows), "client"))
 	return nil
 }
@@ -864,32 +850,21 @@ func lsWindowsText(total, scratch int) string {
 }
 
 func renderSessionTable(rows [][]string) string {
-	return table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers("NAME", "WINDOWS", "STATUS", "CREATED", "LAST ACTIVE").
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			baseStyle := lipgloss.NewStyle().Padding(0, 1)
-
-			if row == table.HeaderRow {
-				return baseStyle.Bold(true).Foreground(lipgloss.Color("12"))
+	return renderCLITableColors([]string{"NAME", "WINDOWS", "STATUS", "CREATED", "LAST ACTIVE"}, rows, func(row, col int) (color.Color, bool) {
+		switch col {
+		case 0:
+			return lipgloss.Color("3"), true
+		case 2:
+			if rows[row][col] == "attached" {
+				return lipgloss.Color("10"), false
 			}
-
-			switch col {
-			case 0:
-				return baseStyle.Foreground(lipgloss.Color("3")).Bold(true)
-			case 2:
-				if rows[row][col] == "attached" {
-					return baseStyle.Foreground(lipgloss.Color("10"))
-				}
-				return baseStyle.Foreground(lipgloss.Color("8"))
-			case 3, 4:
-				return baseStyle.Foreground(lipgloss.Color("8"))
-			default:
-				return baseStyle
-			}
-		}).Render()
+			return lipgloss.Color("8"), false
+		case 3, 4:
+			return lipgloss.Color("8"), false
+		default:
+			return nil, false
+		}
+	})
 }
 
 func formatTimeAgo(unixTime int64) string {
@@ -1092,30 +1067,19 @@ func listResurrectableSessions(asJSON bool) error {
 		})
 	}
 
-	t := table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers("NAME", "WINDOWS", "STATUS", "SAVED").
-		Rows(rows...).
-		StyleFunc(func(row, col int) lipgloss.Style {
-			baseStyle := lipgloss.NewStyle().Padding(0, 1)
-			if row == table.HeaderRow {
-				return baseStyle.Bold(true).Foreground(lipgloss.Color("12"))
+	fmt.Println(renderCLITableColors([]string{"NAME", "WINDOWS", "STATUS", "SAVED"}, rows, func(row, col int) (color.Color, bool) {
+		switch col {
+		case 0:
+			return lipgloss.Color("3"), true
+		case 2:
+			if rows[row][col] == "live" {
+				return lipgloss.Color("10"), false
 			}
-			switch col {
-			case 0:
-				return baseStyle.Foreground(lipgloss.Color("3")).Bold(true)
-			case 2:
-				if rows[row][col] == "live" {
-					return baseStyle.Foreground(lipgloss.Color("10"))
-				}
-				return baseStyle.Foreground(lipgloss.Color("11"))
-			default:
-				return baseStyle.Foreground(lipgloss.Color("8"))
-			}
-		})
-
-	fmt.Println(t.Render())
+			return lipgloss.Color("11"), false
+		default:
+			return lipgloss.Color("8"), false
+		}
+	}))
 	fmt.Printf("\n%s. Use 'tuios resurrect <name>' to restore.\n", plural.Count(len(infos), "resurrectable session"))
 	return nil
 }

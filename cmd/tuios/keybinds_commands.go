@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"charm.land/lipgloss/v2/table"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -226,33 +225,13 @@ func groupKeybindRows(rows []keybindRow) []keybindGroup {
 }
 
 func printKeybindingsTable(rows []keybindRow, leader string) {
-	headerStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("12")).
-		Padding(0, 1)
-
-	cellStyle := lipgloss.NewStyle().
-		Padding(0, 1)
-
 	fmt.Println()
 	fmt.Println(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14")).Render("tuios keybindings"))
 	fmt.Println()
 
 	for _, g := range groupKeybindRows(rows) {
-		t := table.New().
-			Border(lipgloss.RoundedBorder()).
-			BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-			Headers("Keys", "Action", "Description").
-			Rows(keybindTableRows(g.rows)...).
-			StyleFunc(func(row, _ int) lipgloss.Style {
-				if row == -1 {
-					return headerStyle
-				}
-				return cellStyle
-			})
-
 		fmt.Println(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("11")).Render(g.title))
-		fmt.Println(t.Render())
+		fmt.Println(renderCLITable([]string{"Keys", "Action", "Description"}, keybindTableRows(g.rows), -1, 0))
 		fmt.Println()
 	}
 
@@ -309,14 +288,6 @@ func listCustomKeybindings() error {
 		return nil
 	}
 
-	headerStyle := lipgloss.NewStyle().
-		Bold(true).
-		Foreground(lipgloss.Color("12")).
-		Padding(0, 1)
-
-	cellStyle := lipgloss.NewStyle().
-		Padding(0, 1)
-
 	fmt.Println()
 	fmt.Println(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14")).Render("Custom Keybindings"))
 	fmt.Println()
@@ -330,19 +301,7 @@ func listCustomKeybindings() error {
 		})
 	}
 
-	t := table.New().
-		Border(lipgloss.RoundedBorder()).
-		BorderStyle(lipgloss.NewStyle().Foreground(lipgloss.Color("8"))).
-		Headers("Action", "Default", "Custom").
-		Rows(rows...).
-		StyleFunc(func(row, _ int) lipgloss.Style {
-			if row == -1 {
-				return headerStyle
-			}
-			return cellStyle
-		})
-
-	fmt.Println(t.Render())
+	fmt.Println(renderCLITable([]string{"Action", "Default", "Custom"}, rows, -1, 0))
 	fmt.Println()
 
 	note := lipgloss.NewStyle().
