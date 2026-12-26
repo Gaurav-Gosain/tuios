@@ -10,6 +10,7 @@ import (
 	"io"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -73,6 +74,9 @@ type paneStream struct {
 	cellW, cellH int
 	shown        byte
 	shownSess    *Session
+	hidden       atomic.Bool
+	shownWake    chan struct{}
+	leaseWake    chan struct{}
 	viewerReport ViewerReport
 	viewerSess   *Session
 	leaseMu      sync.Mutex
@@ -138,7 +142,7 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 	}
 	win := state.Windows[idx]
 	ps := &paneStream{d: d, cs: cs, sess: sess, window: win.ID, pty: pty, subID: cs.clientID,
-		fit: p.Fit || p.Yield, yield: p.Yield, repaint: p.Repaint, rowIDs: p.RowIDs, images: p.Images, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), quit: make(chan struct{}), owner: d.viewerOwner(cs, p.Yield)}
+		fit: p.Fit || p.Yield, yield: p.Yield, repaint: p.Repaint, rowIDs: p.RowIDs, images: p.Images, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), quit: make(chan struct{}), shownWake: make(chan struct{}, 1), leaseWake: make(chan struct{}, 1), owner: d.viewerOwner(cs, p.Yield)}
 	if p.LeaseCols > 0 {
 		if verr := ps.admitLease(p.LeaseCols, p.LeaseRows); verr != nil {
 			return nil, verr
@@ -167,6 +171,7 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 		ps.pty.waitTerminalSize(leaseSettleWait)
 	}
 	if snapshot {
+		_ = ps.pty.flushVT(ps.d.ctx)
 		if verr := ps.snapshotSubscribe(); verr != nil {
 			ps.close()
 			return nil, verr
@@ -363,19 +368,83 @@ func (ps *paneStream) exitReason() *paneExit {
 }
 
 func (ps *paneStream) stream(gone <-chan struct{}) error {
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
-	quiet := 0
 	var out []byte
 	var sent time.Time
 	held := false
 	batch := time.NewTimer(outputBatch)
 	batch.Stop()
 	defer batch.Stop()
+
+	trim := time.NewTimer(time.Hour)
+	trim.Stop()
+	defer trim.Stop()
+	trimArmed := false
+
+	leaseTimer := time.NewTimer(time.Hour)
+	leaseTimer.Stop()
+	defer leaseTimer.Stop()
+	leaseArmed := false
+	armLease := func() {
+		ps.leaseMu.Lock()
+		active := ps.leased && !ps.closed && !ps.keep
+		at := ps.leaseAt
+		ps.leaseMu.Unlock()
+		if !active {
+			if leaseArmed {
+				if !leaseTimer.Stop() {
+					select {
+					case <-leaseTimer.C:
+					default:
+					}
+				}
+				leaseArmed = false
+			}
+			return
+		}
+		rem := time.Until(time.Unix(0, at).Add(paneLeaseTTL))
+		if rem < time.Millisecond {
+			rem = time.Millisecond
+		}
+		if leaseArmed && !leaseTimer.Stop() {
+			select {
+			case <-leaseTimer.C:
+			default:
+			}
+		}
+		leaseTimer.Reset(rem)
+		leaseArmed = true
+	}
+	armLease()
+
+	exitCh := ps.pty.exitedChan()
+	exitTimer := time.NewTimer(time.Hour)
+	exitTimer.Stop()
+	defer exitTimer.Stop()
+	exitArmed := false
+	armExit := func() {
+		if exitArmed && !exitTimer.Stop() {
+			select {
+			case <-exitTimer.C:
+			default:
+			}
+		}
+		exitTimer.Reset(2 * time.Second)
+		exitArmed = true
+	}
+
+	_, rightsCh := ps.d.manager.rights.watch()
+	lastRecheck := time.Now()
+	scoped := ps.cs.viaLink || ps.cs.scope.Load() != nil || ps.cs.paneView.Load() != nil
+
 	flush := func() error {
 		if held {
 			held = false
-			batch.Stop()
+			if !batch.Stop() {
+				select {
+				case <-batch.C:
+				default:
+				}
+			}
 		}
 		if len(out) == 0 {
 			return nil
@@ -431,7 +500,112 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 		return nil
 	}
 
+	pauseHidden := func() error {
+		if held {
+			held = false
+			if !batch.Stop() {
+				select {
+				case <-batch.C:
+				default:
+				}
+			}
+		}
+		out = out[:0]
+		if trimArmed {
+			if !trim.Stop() {
+				select {
+				case <-trim.C:
+				default:
+				}
+			}
+			trimArmed = false
+		}
+		if ps.sub != nil {
+			ps.pty.unsubscribeSub(ps.subID, ps.sub)
+			ps.sub = nil
+		}
+		for ps.hidden.Load() {
+			var leaseC <-chan time.Time
+			if leaseArmed {
+				leaseC = leaseTimer.C
+			}
+			var exitTC <-chan time.Time
+			if exitArmed {
+				exitTC = exitTimer.C
+			}
+			select {
+			case <-gone:
+				return nil
+			case <-ps.cs.done:
+				return nil
+			case <-ps.d.ctx.Done():
+				return &paneExit{reason: "the daemon stopped"}
+			case <-ps.shownWake:
+			case <-rightsCh:
+				_, rightsCh = ps.d.manager.rights.watch()
+				lastRecheck = time.Now()
+				if verr := ps.recheck(); verr != nil {
+					return &paneExit{reason: "refused: " + verr.Message}
+				}
+			case <-ps.leaseWake:
+				armLease()
+			case <-leaseC:
+				leaseArmed = false
+				ps.expireLease()
+				armLease()
+			case <-exitCh:
+				exitCh = nil
+				armExit()
+			case <-exitTC:
+				exitArmed = false
+				if ps.pty.IsExited() {
+					return ps.exitReason()
+				}
+			}
+		}
+		// Pane became visible or received live input: re-subscribe cleanly.
+		curW, curH := ps.pty.Size()
+		if ps.pty.outputSeqNow() == ps.pos && curW == ps.cols && curH == ps.rows {
+			if sub, ok := ps.pty.subscribeAt(ps.subID, ps.pos, false); ok {
+				ps.setSub(sub)
+				return nil
+			}
+		}
+		_ = ps.pty.flushVT(ps.d.ctx)
+		if verr := ps.snapshotSubscribe(); verr != nil {
+			if verr.Code == ErrVerbBusy {
+				return &paneExit{reason: "busy: " + verr.Message}
+			}
+			return ps.exitReason()
+		}
+		return ps.writeSnap()
+	}
+
 	for {
+		if ps.hidden.Load() {
+			if err := pauseHidden(); err != nil {
+				return err
+			}
+			if ps.sub == nil {
+				return nil
+			}
+		}
+		if !trimArmed && ps.sub.out.Oversized() {
+			trim.Reset(queueTrimAfter)
+			trimArmed = true
+		}
+		var leaseC <-chan time.Time
+		if leaseArmed {
+			leaseC = leaseTimer.C
+		}
+		var exitTC <-chan time.Time
+		if exitArmed {
+			exitTC = exitTimer.C
+		}
+		var trimC <-chan time.Time
+		if trimArmed {
+			trimC = trim.C
+		}
 		select {
 		case <-gone:
 			return nil
@@ -439,24 +613,47 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 			return nil
 		case <-ps.d.ctx.Done():
 			return &paneExit{reason: "the daemon stopped"}
-		case <-tick.C:
+		case <-ps.shownWake:
+			continue
+		case <-rightsCh:
+			_, rightsCh = ps.d.manager.rights.watch()
+			lastRecheck = time.Now()
 			if verr := ps.recheck(); verr != nil {
 				if err := flush(); err != nil {
 					return err
 				}
 				return &paneExit{reason: "refused: " + verr.Message}
 			}
+		case <-ps.leaseWake:
+			armLease()
+		case <-leaseC:
+			leaseArmed = false
 			ps.expireLease()
-			if err := ps.writeCell(); err != nil {
-				return err
-			}
+			armLease()
+		case <-trimC:
+			trimArmed = false
 			ps.sub.out.Trim()
+		case <-exitCh:
+			exitCh = nil
+			armExit()
+		case <-exitTC:
+			exitArmed = false
 			if ps.pty.IsExited() && ps.sub.out.Len() == 0 {
-				if quiet++; quiet >= 2 {
-					return ps.exitReason()
+				if err := flush(); err != nil {
+					return err
 				}
+				return ps.exitReason()
 			}
 		case <-ps.sub.out.Wake():
+			if scoped && time.Since(lastRecheck) >= accessRecheckAfter {
+				lastRecheck = time.Now()
+				if verr := ps.recheck(); verr != nil {
+					if err := flush(); err != nil {
+						return err
+					}
+					return &paneExit{reason: "refused: " + verr.Message}
+				}
+			}
 			for {
 				c, ok, closed := ps.sub.out.Pop()
 				if closed {
@@ -468,8 +665,15 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				if !ok {
 					break
 				}
-				quiet = 0
+				if exitArmed {
+					armExit()
+				}
 				if err := take(c); err != nil {
+					return err
+				}
+			}
+			if ps.images {
+				if err := ps.writeCell(); err != nil {
 					return err
 				}
 			}
@@ -655,6 +859,7 @@ func (ps *paneStream) readClient(br *bufio.Reader) {
 			if verr := ps.queueInput(at, data); verr != nil {
 				ps.writeError(verr)
 			} else if len(data) > 0 {
+				ps.wakeFromHidden()
 				ps.noteActivity()
 			}
 		case paneFrameLease:
@@ -670,6 +875,7 @@ func (ps *paneStream) readClient(br *bufio.Reader) {
 				ps.writeError(verr)
 			}
 		case paneFrameActivity:
+			ps.wakeFromHidden()
 			ps.noteActivity()
 		default:
 			ps.writeError(newVerbError(ErrVerbInvalidRequest, fmt.Sprintf("frame type 0x%02x is not one a client sends. The daemon skipped it", head[0])))
@@ -865,9 +1071,40 @@ func (ps *paneStream) setLease(cols, rows int, now bool) error {
 	l := paneLease{width: cols, height: rows,
 		fit: ps.fit, yield: ps.yield, cellW: ps.cellW, cellH: ps.cellH, owner: ps.owner}
 	if now {
-		return ps.pty.setViewerLeaseNow(ps.subID, l)
+		err := ps.pty.setViewerLeaseNow(ps.subID, l)
+		ps.signalLease()
+		return err
 	}
-	return ps.pty.SetViewerLease(ps.subID, l)
+	err := ps.pty.SetViewerLease(ps.subID, l)
+	ps.signalLease()
+	return err
+}
+
+func (ps *paneStream) signalLease() {
+	if ps.leaseWake == nil {
+		return
+	}
+	select {
+	case ps.leaseWake <- struct{}{}:
+	default:
+	}
+}
+
+func (ps *paneStream) wakeFromHidden() {
+	if !ps.hidden.Swap(false) {
+		return
+	}
+	ps.signalShown()
+}
+
+func (ps *paneStream) signalShown() {
+	if ps.shownWake == nil {
+		return
+	}
+	select {
+	case ps.shownWake <- struct{}{}:
+	default:
+	}
 }
 
 func (ps *paneStream) noteActivity() {
@@ -903,11 +1140,14 @@ func (ps *paneStream) show(payload []byte) *verbError {
 		return newVerbError(ErrVerbInvalidRequest, "a shown frame is one byte: 0 hidden, 1 on screen, 2 on screen and focused")
 	}
 	ps.leaseMu.Lock()
-	defer ps.leaseMu.Unlock()
 	if ps.closed {
+		ps.leaseMu.Unlock()
 		return nil
 	}
 	ps.setShownLocked(payload[0])
+	ps.leaseMu.Unlock()
+	ps.hidden.Store(payload[0] == 0)
+	ps.signalShown()
 	return nil
 }
 
