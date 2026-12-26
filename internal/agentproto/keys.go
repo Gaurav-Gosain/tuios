@@ -36,11 +36,12 @@ const (
 )
 
 // TurnInput encodes a correction for the running turn. Empty text requests a stop.
-func TurnInput(text string) []byte {
+func TurnInput(turn, text string) []byte {
+	marker := steerStart
 	if text == "" {
-		return []byte(stopTurn)
+		marker = stopTurn
 	}
-	return []byte(steerStart + text + pasteEnd)
+	return []byte(marker + turn + "\n" + text + pasteEnd)
 }
 
 const maxPaste = 1 << 20
@@ -102,13 +103,13 @@ func (p *keyParser) feed(b []byte) []key {
 			p.seq = append(p.seq, c)
 			if c >= 0x40 && c <= 0x7e {
 				switch string(p.seq) {
-				case stopTurn:
-					out = append(out, key{kind: keyStop})
-					p.state = stGround
-				case pasteStart, steerStart:
+				case pasteStart, steerStart, stopTurn:
 					p.pasteKind = keyPaste
 					if string(p.seq) == steerStart {
 						p.pasteKind = keySteer
+					}
+					if string(p.seq) == stopTurn {
+						p.pasteKind = keyStop
 					}
 					p.state = stPaste
 					p.paste.Reset()

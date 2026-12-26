@@ -1666,6 +1666,9 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 	}
 	recorded := false
 	if p.Activity != nil && windowID != "" && guard == "" && !refusedAsForeign(reason) {
+		if cs != nil && !cs.viaLink {
+			p.Activity.reporterPID = cs.peerPID
+		}
 		d.recordAgentActivity(sess, windowID, p.Activity, effective)
 		recorded = true
 	} else if created {

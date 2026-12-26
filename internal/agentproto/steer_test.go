@@ -28,14 +28,14 @@ func TestSteerActiveTurn(t *testing.T) {
 	}
 	var parser keyParser
 	var keys []key
-	for _, b := range []byte("\x1b[>200~change now\x1b[201~") {
+	for _, b := range TurnInput("active", "change now") {
 		keys = append(keys, parser.feed([]byte{b})...)
 	}
-	if len(keys) != 1 || keys[0].text != "change now" {
+	if len(keys) != 1 || keys[0].text != "active\nchange now" {
 		t.Fatalf("the message became ordinary keys: %v", keys)
 	}
 	var out bytes.Buffer
-	s := Session{Agent: c, work: workTurn, Out: &out, r: newRenderer(), buf: []rune("draft")}
+	s := Session{turn: TurnRecord{Key: "active"}, Agent: c, work: workTurn, Out: &out, r: newRenderer(), buf: []rune("draft")}
 	s.onKey(context.Background(), keys[0], nil)
 	if string(s.buf) != "draft" {
 		t.Fatal("the message changed a draft")
@@ -58,10 +58,10 @@ func TestSteerActiveTurn(t *testing.T) {
 func TestTurnRequestCannotAnswerAQuestion(t *testing.T) {
 	a := newFakeAgent()
 	var out bytes.Buffer
-	s := Session{Agent: a, work: workTurn, Out: &out, r: newRenderer(), perms: []*Permission{{}}}
+	s := Session{turn: TurnRecord{Key: "active"}, Agent: a, work: workTurn, Out: &out, r: newRenderer(), perms: []*Permission{{}}}
 	for _, text := range []string{"", "1"} {
 		var parser keyParser
-		keys := parser.feed(TurnInput(text))
+		keys := parser.feed(TurnInput("active", text))
 		if len(keys) != 1 {
 			t.Fatal(keys)
 		}
@@ -71,8 +71,13 @@ func TestTurnRequestCannotAnswerAQuestion(t *testing.T) {
 		}
 	}
 	s.perms = nil
+	var late keyParser
+	s.onKey(context.Background(), late.feed(TurnInput("previous", ""))[0], nil)
+	if len(a.cancels) > 0 {
+		t.Fatal("a late stop reached a later turn")
+	}
 	var parser keyParser
-	s.onKey(context.Background(), parser.feed(TurnInput(""))[0], nil)
+	s.onKey(context.Background(), parser.feed(TurnInput("active", ""))[0], nil)
 	if len(a.cancels) != 1 {
 		t.Fatal("the running turn received no stop")
 	}

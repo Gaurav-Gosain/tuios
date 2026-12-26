@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -57,6 +58,13 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 	if protocol != "" && protocol != agentproto.ProtocolCodex && p.Text != "" {
 		return nil, newVerbError(ErrVerbNotReady, "This agent cannot take a message during a turn. Use the queue.")
 	}
+	turnKey := ""
+	if protocol != "" {
+		turnKey = d.protoTurns.controlKey(w.ID, pid, verb)
+		if turnKey == "" {
+			return nil, newVerbError(ErrVerbNotReady, "The pane did not report support for this request. Start a new protocol pane.")
+		}
+	}
 	proof := mailProof{pty: pty, harness: w.AgentHarness, keyAt: pty.humanKeyAt.Load(), protocol: protocol}
 	check := func(submit bool) *verbError {
 		if ve := d.recheckTyping(cs, verb, sess, w.ID); ve != nil {
@@ -78,6 +86,9 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 			return inputHeld(mailHeldTyping)
 		}
 		if protocol != "" {
+			if d.protoTurns.controlKey(w.ID, pid, verb) != turnKey {
+				return inputHeld("the turn changed")
+			}
 			box := protocolBox(pty)
 			if box.Form {
 				return inputHeld(mailHeldScreen)
@@ -115,7 +126,7 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		_, err = submitPrompt(ctx, pty, p.Text, d.agentMatcher.registry.InputProfile(w.AgentHarness))
 	} else {
 		pty.deliveryHold.wait()
-		data := agentproto.TurnInput(p.Text)
+		data := agentproto.TurnInput(turnKey, p.Text)
 		if protocol == "" {
 			data = turnStopKeys(pty, w.AgentHarness)
 			if len(data) == 0 {
@@ -133,6 +144,21 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		return nil, ptyWriteError(err)
 	}
 	return map[string]any{"type": "ok", "window_id": w.ID, "action": verb}, nil
+}
+
+func (p *protocolTurns) controlKey(window string, pid int, verb string) string {
+	turns, _ := p.read(window)
+	for i := len(turns) - 1; i >= 0; i-- {
+		t := turns[i]
+		if t.End != "" {
+			continue
+		}
+		if pid > 0 && t.reporterPID == pid && slices.Contains(t.controls, verb) {
+			return t.Key
+		}
+		break
+	}
+	return ""
 }
 
 func turnStopKeys(pty *PTY, harness string) []byte {

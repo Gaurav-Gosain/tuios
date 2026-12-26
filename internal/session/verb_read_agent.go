@@ -83,9 +83,11 @@ type ReadAgentTurn struct {
 	Said   string `json:"said,omitempty"`
 	SaidAt int64  `json:"said_at,omitempty"`
 
-	keys []string
-	asks []transcriptview.Ask
-	path string
+	controls    []string
+	reporterPID int
+	keys        []string
+	asks        []transcriptview.Ask
+	path        string
 }
 
 type conversationFile struct {
@@ -388,12 +390,13 @@ func (t *ReadAgentTurn) joinSelf() {
 	t.keys, t.asks = []string{t.Key}, []transcriptview.Ask{{Text: t.Question, At: t.AskedAt}}
 }
 
-func (d *Daemon) noteProtocolTurn(window string, r *agentproto.TurnRecord) {
+func (d *Daemon) noteProtocolTurn(window string, r *agentproto.TurnRecord, pid int) {
 	if r == nil || r.Key == "" || d.paneProtocol(window) == "" {
 		return
 	}
 	now := time.Now().UnixMilli()
 	t := ReadAgentTurn{
+		controls: r.Controls, reporterPID: pid,
 		Key: printableClaim(r.Key, 64), Harness: d.protocolHarness(window), Conversation: printableClaim(r.Conversation, 128),
 		Question: attentionText(r.Question, 4*activityTextMax), AskedAt: now, Detail: printableLine(oneline.Clip(r.Detail)),
 	}

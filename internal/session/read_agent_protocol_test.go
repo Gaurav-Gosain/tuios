@@ -17,13 +17,13 @@ func TestReadAgentLateEndWithoutPrompt(t *testing.T) {
 		return callP(dialVerb(t, sp), t, "read-agent", map[string]any{"session": "s", "window": w, "turn": key})
 	}
 	b := agentproto.TurnRecord{Conversation: "garden", Key: "b", Question: "What blooms?"}
-	d.noteProtocolTurn(w, &b)
-	d.noteProtocolTurn(w, &agentproto.TurnRecord{Conversation: "kitchen", Key: "a", Question: "What bakes?", Stop: agentproto.StopFinished, Answer: "Bread."})
+	d.noteProtocolTurn(w, &b, 0)
+	d.noteProtocolTurn(w, &agentproto.TurnRecord{Conversation: "kitchen", Key: "a", Question: "What bakes?", Stop: agentproto.StopFinished, Answer: "Bread."}, 0)
 	if got := read(""); len(readTurns(t, got)) != 0 || result(t, got)["open_turn"] == nil {
 		t.Errorf("while B is open: %v", got)
 	}
 	b.Stop, b.Answer = agentproto.StopFinished, "Roses."
-	d.noteProtocolTurn(w, &b)
+	d.noteProtocolTurn(w, &b, 0)
 	list := callP(dialVerb(t, sp), t, "read-agent", map[string]any{"session": "s", "window": w, "list": 10})
 	if got := readTurns(t, list); len(got) != 2 || got[0]["conversation"] != "garden" || got[1]["conversation"] != "kitchen" {
 		t.Errorf("list gives %v", got)

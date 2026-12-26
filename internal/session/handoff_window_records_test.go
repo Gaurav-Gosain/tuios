@@ -78,10 +78,10 @@ func TestAnUpgradeKeepsTheAnswersOfAProtocolAgent(t *testing.T) {
 	w := sess.GetState().Windows[0]
 	d.markProtocolPane(w.ID, "acp")
 	turn := agentproto.TurnRecord{Conversation: "garden", Key: "a", Question: "What blooms?"}
-	d.noteProtocolTurn(w.ID, &turn)
+	d.noteProtocolTurn(w.ID, &turn, 0)
 	turn.Stop, turn.Answer = agentproto.StopFinished, "Roses."
-	d.noteProtocolTurn(w.ID, &turn)
-	d.noteProtocolTurn(w.ID, &agentproto.TurnRecord{Conversation: "garden", Key: "b", Question: "What bakes?"})
+	d.noteProtocolTurn(w.ID, &turn, 0)
+	d.noteProtocolTurn(w.ID, &agentproto.TurnRecord{Conversation: "garden", Key: "b", Question: "What bakes?"}, 0)
 	before, now := d.protoTurns.read(w.ID)
 	upgradeWindowRecords(t, d)
 	if after, then := d.protoTurns.read(w.ID); then != now || !reflect.DeepEqual(after, before) {

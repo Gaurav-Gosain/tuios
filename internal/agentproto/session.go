@@ -423,12 +423,13 @@ func (s *Session) endHold() {
 
 func (s *Session) onKey(ctx context.Context, k key, turns chan turnResult) bool {
 	if k.kind == keySteer || k.kind == keyStop {
-		if len(s.perms) > 0 || len(s.buf) != 0 || s.work != workTurn {
+		id, text, ok := strings.Cut(k.text, "\n")
+		if !ok || id == "" || id != s.turn.Key || len(s.perms) > 0 || len(s.buf) != 0 || s.work != workTurn {
 			s.write(s.r.line("The pane changed. Check the pane before you try again."))
 			return false
 		}
 		if k.kind == keySteer {
-			s.steer(ctx, k.text)
+			s.steer(ctx, text)
 			return false
 		}
 		k.kind = keyCtrlC
@@ -479,10 +480,12 @@ func (s *Session) onKey(ctx context.Context, k key, turns chan turnResult) bool 
 	return false
 }
 
+type turnSteerer interface {
+	Steer(context.Context, string) error
+}
+
 func (s *Session) steer(ctx context.Context, text string) {
-	agent, ok := s.Agent.(interface {
-		Steer(context.Context, string) error
-	})
+	agent, ok := s.Agent.(turnSteerer)
 	if !ok || strings.TrimSpace(text) == "" {
 		s.write(s.r.line("The agent cannot take this message now. Use the queue."))
 		return

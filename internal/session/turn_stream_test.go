@@ -27,10 +27,27 @@ func TestControlStreamingProtocolTurn(t *testing.T) {
 	}
 	c := dialVerb(t, sp)
 	args := map[string]any{"session": "proof", "window": window}
+	for _, verb := range []string{"stop-turn", "steer-agent"} {
+		if verb == "steer-agent" {
+			args["text"] = "no draft"
+		}
+		if resp := callP(c, t, verb, args); resp["error"] == nil {
+			t.Errorf("%s sent input to a pane without markers", verb)
+		}
+	}
+	if data, _ := os.ReadFile(filepath.Join(dir, "got")); len(data) > 0 {
+		t.Fatalf("old parser received %q", data)
+	}
+	delete(args, "text")
+	info, ok := d.foregroundResolver(sess)(pty.ID)
+	if !ok {
+		t.Fatal("missing foreground process")
+	}
+	d.noteProtocolTurn(window, &agentproto.TurnRecord{Key: "active", Controls: []string{"stop-turn", "steer-agent"}}, info.pid)
 	result(t, callP(c, t, "stop-turn", args))
 	args["text"] = "new direction"
 	result(t, callP(c, t, "steer-agent", args))
-	want := string(agentproto.TurnInput("")) + string(agentproto.TurnInput("new direction"))
+	want := string(agentproto.TurnInput("active", "")) + string(agentproto.TurnInput("active", "new direction"))
 	eventually(t, "both requests reach the running turn", time.Second, func() bool {
 		data, _ := os.ReadFile(filepath.Join(dir, "got"))
 		return string(data) == want

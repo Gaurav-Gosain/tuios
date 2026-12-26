@@ -318,7 +318,8 @@ type AgentActivityReport struct {
 	Text string `json:"text,omitempty"`
 	// Turn is the question of a protocol pane's prompt or turn_end, with its
 	// answer. read-agent reads it.
-	Turn *agentproto.TurnRecord `json:"turn,omitempty"`
+	Turn        *agentproto.TurnRecord `json:"turn,omitempty"`
+	reporterPID int
 	// Files are the files a tool call wrote.
 	Files []string `json:"files,omitempty"`
 	// OK says whether a finished tool call succeeded, nil when unknown.
@@ -423,7 +424,7 @@ func (d *Daemon) recordAgentActivity(sess *Session, windowID string, r *AgentAct
 		d.dropRingOfClosedWindow(sess, windowID)
 		return true
 	}
-	d.noteProtocolTurn(windowID, r.Turn)
+	d.noteProtocolTurn(windowID, r.Turn, r.reporterPID)
 	d.activity.add(sess.ID, sess.Name(), windowID, e, true)
 	d.dropRingOfClosedWindow(sess, windowID)
 	sess.applyActivityMeta(windowID, m)
