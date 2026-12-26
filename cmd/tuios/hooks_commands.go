@@ -71,7 +71,9 @@ func printHookList(raw json.RawMessage) error {
 		})
 	}
 
-	fmt.Println(renderCLITable([]string{"EVENT", "SIDE", "COMMAND", "RUNS", "STATE", "LAST"}, rows, 0, 1<<1|1<<2|1<<3))
+	t := renderTable([]string{"EVENT", "SIDE", "COMMAND", "RUNS", "STATE", "LAST"}, rows, tableColumns(0, 1, 2, 3))
+
+	fmt.Println(t)
 	fmt.Printf("\n%s.\n", plural.Count(len(res.Hooks), "hook"))
 	if broken > 0 {
 		fmt.Printf("%d failed. The LAST column carries the exit code and the error.\n", broken)

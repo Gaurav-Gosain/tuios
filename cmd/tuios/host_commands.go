@@ -363,7 +363,8 @@ func runListAgentsAllHosts(host string, all bool, selector string, jsonOutput bo
 				plainLine(a.Message),
 			})
 		}
-		lipgloss.Println(renderCLITable([]string{"SESSION", "ID", "NAME", "STATE", "HARNESS", "MAIL", "NOTE"}, rows, -1, 0))
+		t := renderTable([]string{"SESSION", "ID", "NAME", "STATE", "HARNESS", "MAIL", "NOTE"}, rows, tableStyle{})
+		lipgloss.Println(t)
 		fmt.Println()
 	}
 	fmt.Printf("%s. A pane on another host is read only in this release.\n", plural.Count(total, "agent pane"))
@@ -524,18 +525,18 @@ func renderHostTable(hosts []hostReport, keep [hostColCount]bool, shortLoad bool
 	if nameWidth > 0 {
 		headers[0] = ansi.Truncate(headers[0], nameWidth, "")
 	}
-	return renderCLITableColors(headers, rows, func(row, col int) (color.Color, bool) {
+	return renderTable(headers, rows, tableStyle{cell: func(row, col int) lipgloss.Style {
 		switch cols[col] {
 		case hostColHost:
-			return lipgloss.Color("3"), true
+			return tableName
 		case hostColStatus:
-			return hostStatusColor(hosts[row].Status), false
+			return tableCell.Foreground(hostStatusColor(hosts[row].Status))
 		case hostColAddr, hostColVersion, hostColProto:
-			return lipgloss.Color("8"), false
+			return tableMuted
 		default:
-			return nil, false
+			return tableCell
 		}
-	})
+	}})
 }
 
 func stdoutWidth() int {

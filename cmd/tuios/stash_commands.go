@@ -340,7 +340,9 @@ func printStashList(w io.Writer, raw json.RawMessage) error {
 		})
 	}
 
-	lipgloss.Fprintln(w, renderCLITable([]string{"FILE", "SIZE", "TYPE", "USED", "FROM", ""}, rows, -1, 1<<0|1<<2|1<<4))
+	t := renderTable([]string{"FILE", "SIZE", "TYPE", "USED", "FROM", ""}, rows, tableColumns(-1, 0, 2, 4))
+
+	lipgloss.Fprintln(w, t)
 	fmt.Fprintf(w, "\n%s, %s of %s, in %s\n",
 		plural.Count(res.Total, "file"), units.Bytes(res.Bytes), units.Bytes(res.MaxBytes), res.Dir)
 	if res.Evicted > 0 {

@@ -605,7 +605,9 @@ func printWindowList(raw json.RawMessage, on string) error {
 		})
 	}
 
-	fmt.Println(renderCLITable([]string{"IDX", "ID", "NAME", "WS", "SIZE", "AGENT"}, rows, 2, 1<<1|1<<3|1<<4))
+	t := renderTable([]string{"IDX", "ID", "NAME", "WS", "SIZE", "AGENT"}, rows, tableColumns(2, 1, 3, 4))
+
+	fmt.Println(t)
 	fmt.Printf("\n%s%s. * marks the focused one.\n", plural.Count(len(res.Windows), "window"), on)
 	return nil
 }

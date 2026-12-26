@@ -243,11 +243,18 @@ func printAgentList(w io.Writer, raw json.RawMessage, all bool, on string) error
 	}
 	headers = append(headers, "MAIL", "NOTE")
 
-	dimMask := uint32(1<<0 | 1<<3 | 1<<4)
-	if linked {
-		dimMask |= 1<<5 | 1<<6
-	}
-	lipgloss.Fprintln(w, renderCLITable(headers, rows, 1, dimMask))
+	t := renderTable(headers, rows, tableStyle{cell: func(row, col int) lipgloss.Style {
+		switch {
+		case col == 1:
+			return tableName
+		case col == 0, col == 3, col == 4, linked && (col == 5 || col == 6):
+			return tableMuted
+		default:
+			return tableCell
+		}
+	}})
+
+	lipgloss.Fprintln(w, t)
 	count := plural.Count(res.Total, "agent pane")
 	if all {
 		count = plural.Count(res.Total, "window") + ", agent or not"

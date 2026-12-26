@@ -75,7 +75,9 @@ func printWorkspaceList(raw json.RawMessage) error {
 		})
 	}
 
-	fmt.Println(renderCLITable([]string{"WS", "NAME", "WINDOWS"}, rows, 1, 1<<2))
+	t := renderTable([]string{"WS", "NAME", "WINDOWS"}, rows, tableColumns(1, 2))
+
+	fmt.Println(t)
 	fmt.Printf("\n%s. * marks the one showing.\n", plural.Count(len(res.Workspaces), "workspace"))
 	return nil
 }

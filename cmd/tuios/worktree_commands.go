@@ -480,7 +480,7 @@ func renderWorktreeTable(rows []worktreeRow) string {
 		cells = append(cells, []string{r.Session, r.Repo, r.Branch, orNone(r.State), changes, merged, prompt, setupCell(r.Setup), pr, lockCell(r), status})
 	}
 	var b strings.Builder
-	b.WriteString(renderTable([]string{"SESSION", "REPO", "BRANCH", "AGENT", "CHANGES", "MERGED", "PROMPT", "SETUP", "PR", "LOCK", "STATUS"}, cells))
+	b.WriteString(renderTable([]string{"SESSION", "REPO", "BRANCH", "AGENT", "CHANGES", "MERGED", "PROMPT", "SETUP", "PR", "LOCK", "STATUS"}, cells, tableColumns(0)))
 	for _, r := range rows {
 		if r.Locked && r.LockReason != "" {
 			fmt.Fprintf(&b, "\n%s is locked: %s.", r.Session, plainLine(r.LockReason))
@@ -520,10 +520,6 @@ func setupStartedLine(s *session.WorktreeSetup, setupErr string) string {
 	default:
 		return fmt.Sprintf("Setup '%s' runs in the window setup. The agent starts when it passes.", plainLine(s.Command))
 	}
-}
-
-func renderTable(headers []string, rows [][]string) string {
-	return renderCLITable(headers, rows, 0, 0)
 }
 
 func runWorktreeRemove(target string, stash, force, keepSession, jsonOutput bool) error {

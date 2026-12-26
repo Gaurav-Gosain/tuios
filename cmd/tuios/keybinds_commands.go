@@ -229,8 +229,10 @@ func printKeybindingsTable(rows []keybindRow, leader string) {
 	fmt.Println()
 
 	for _, g := range groupKeybindRows(rows) {
+		t := renderTable([]string{"Keys", "Action", "Description"}, keybindTableRows(g.rows), tableStyle{})
+
 		fmt.Println(cliBold("11", g.title))
-		fmt.Println(renderCLITable([]string{"Keys", "Action", "Description"}, keybindTableRows(g.rows), -1, 0))
+		fmt.Println(t)
 		fmt.Println()
 	}
 
@@ -297,7 +299,9 @@ func listCustomKeybindings() error {
 		})
 	}
 
-	fmt.Println(renderCLITable([]string{"Action", "Default", "Custom"}, rows, -1, 0))
+	t := renderTable([]string{"Action", "Default", "Custom"}, rows, tableStyle{})
+
+	fmt.Println(t)
 	fmt.Println()
 
 	note := cliColor("11", "Found "+plural.Count(len(customizations), "customized keybinding"))

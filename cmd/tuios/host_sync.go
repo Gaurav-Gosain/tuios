@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image/color"
 	"io"
 	"os"
 	"path/filepath"
@@ -494,21 +493,21 @@ func printSyncReport(w io.Writer, rep syncReport, opts syncOptions) {
 		}
 		rows = append(rows, []string{h.Host, system, before, after, daemonCell(h.Daemon), h.Action})
 	}
-	out := renderCLITableColors([]string{"HOST", "SYSTEM", "BEFORE", "AFTER", "DAEMON", "ACTION"}, rows, func(row, col int) (color.Color, bool) {
+	t := renderTable([]string{"HOST", "SYSTEM", "BEFORE", "AFTER", "DAEMON", "ACTION"}, rows, tableStyle{cell: func(row, col int) lipgloss.Style {
 		if col == 0 {
-			return lipgloss.Color("3"), true
+			return tableName
 		}
 		if col == 5 && rep.Hosts[row].Error != "" {
-			return lipgloss.Color("1"), false
+			return tableCell.Foreground(lipgloss.Color("1"))
 		}
-		return nil, false
-	})
+		return tableCell
+	}})
 	if opts.dryRun {
 		fmt.Fprintf(w, "Plan for version %s, from %s. Nothing is changed.\n", rep.Version, sourceWords(rep.Source))
 	} else {
 		fmt.Fprintf(w, "Version %s, from %s.\n", rep.Version, sourceWords(rep.Source))
 	}
-	lipgloss.Fprintln(w, out)
+	lipgloss.Fprintln(w, t)
 	for _, h := range rep.Hosts {
 		if h.Error != "" {
 			fmt.Fprintf(w, "%s (%s): %s\n", h.Host, h.Addr, h.Error)

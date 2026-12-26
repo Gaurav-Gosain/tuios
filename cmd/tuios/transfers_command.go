@@ -3,11 +3,11 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"image/color"
 	"os"
 	"strings"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/openedcopy"
@@ -143,20 +143,20 @@ func runTransfersList(jsonOut bool) error {
 		}
 		data = append(data, []string{r.ID, r.State, name, from, r.shownWhere(), done, rate, left})
 	}
-	rendered := renderCLITableStyled([]string{"ID", "STATE", "NAME", "FROM", "TO", "DONE", "RATE", "LEFT"}, data, pal.FgMute, pal.Accent, func(row, col int) (color.Color, bool) {
+	t := renderTable([]string{"ID", "STATE", "NAME", "FROM", "TO", "DONE", "RATE", "LEFT"}, data, tableStyle{border: pal.FgMute, header: pal.Accent, cell: func(row, col int) lipgloss.Style {
 		if col == 1 && row >= 0 && row < len(rows) {
 			switch rows[row].State {
 			case "done":
-				return pal.Success, false
+				return tableCell.Foreground(pal.Success)
 			case "failed":
-				return pal.Warn, false
+				return tableCell.Foreground(pal.Warn)
 			case "waiting", "conflict", "paused":
-				return pal.Warning, false
+				return tableCell.Foreground(pal.Warning)
 			}
 		}
-		return nil, false
-	})
-	_, _ = fmt.Fprintln(&colorprofile.Writer{Forward: os.Stdout, Profile: p}, rendered)
+		return tableCell
+	}})
+	_, _ = fmt.Fprintln(&colorprofile.Writer{Forward: os.Stdout, Profile: p}, t)
 	told := map[string]bool{}
 	for i := range rows {
 		r := &rows[i]

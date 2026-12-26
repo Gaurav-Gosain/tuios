@@ -114,7 +114,9 @@ func printDockComponentList(raw json.RawMessage) error {
 		})
 	}
 
-	fmt.Println(renderCLITable([]string{"COMPONENT", "SIDE", "SOURCE", "REFRESH", "STATE", "READS"}, rows, 0, 1<<1|1<<2|1<<3))
+	t := renderTable([]string{"COMPONENT", "SIDE", "SOURCE", "REFRESH", "STATE", "READS"}, rows, tableColumns(0, 1, 2, 3))
+
+	fmt.Println(t)
 	fmt.Printf("\n%s.\n", plural.Count(len(res.Components), "component"))
 	if broken > 0 {
 		fmt.Printf("%d is not drawing. The READS column gives the reason. "+

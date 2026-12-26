@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image/color"
 	"io"
 	"log"
 	"os"
@@ -677,7 +676,7 @@ func runListClients(jsonOutput bool) error {
 	for _, c := range listed.Clients {
 		rows = append(rows, []string{c.ClientID, fmt.Sprintf("%d", c.PID), c.Session})
 	}
-	fmt.Println(renderCLITable([]string{"CLIENT ID", "PID", "SESSION"}, rows, 2, 1<<0|1<<1))
+	fmt.Println(renderTable([]string{"CLIENT ID", "PID", "SESSION"}, rows, tableColumns(2, 0, 1)))
 	fmt.Printf("\n%s\n", plural.Count(len(rows), "client"))
 	return nil
 }
@@ -855,21 +854,21 @@ func lsWindowsText(total, scratch int) string {
 }
 
 func renderSessionTable(rows [][]string) string {
-	return renderCLITableColors([]string{"NAME", "WINDOWS", "STATUS", "CREATED", "LAST ACTIVE"}, rows, func(row, col int) (color.Color, bool) {
+	return renderTable([]string{"NAME", "WINDOWS", "STATUS", "CREATED", "LAST ACTIVE"}, rows, tableStyle{cell: func(row, col int) lipgloss.Style {
 		switch col {
 		case 0:
-			return lipgloss.Color("3"), true
+			return tableName
 		case 2:
 			if rows[row][col] == "attached" {
-				return lipgloss.Color("10"), false
+				return tableCell.Foreground(lipgloss.Color("10"))
 			}
-			return lipgloss.Color("8"), false
+			return tableMuted
 		case 3, 4:
-			return lipgloss.Color("8"), false
+			return tableMuted
 		default:
-			return nil, false
+			return tableCell
 		}
-	})
+	}})
 }
 
 func formatTimeAgo(unixTime int64) string {
@@ -1072,19 +1071,21 @@ func listResurrectableSessions(asJSON bool) error {
 		})
 	}
 
-	fmt.Println(renderCLITableColors([]string{"NAME", "WINDOWS", "STATUS", "SAVED"}, rows, func(row, col int) (color.Color, bool) {
+	t := renderTable([]string{"NAME", "WINDOWS", "STATUS", "SAVED"}, rows, tableStyle{cell: func(row, col int) lipgloss.Style {
 		switch col {
 		case 0:
-			return lipgloss.Color("3"), true
+			return tableName
 		case 2:
 			if rows[row][col] == "live" {
-				return lipgloss.Color("10"), false
+				return tableCell.Foreground(lipgloss.Color("10"))
 			}
-			return lipgloss.Color("11"), false
+			return tableCell.Foreground(lipgloss.Color("11"))
 		default:
-			return lipgloss.Color("8"), false
+			return tableMuted
 		}
-	}))
+	}})
+
+	fmt.Println(t)
 	fmt.Printf("\n%s. Use 'tuios resurrect <name>' to restore.\n", plural.Count(len(infos), "resurrectable session"))
 	return nil
 }
