@@ -649,18 +649,18 @@ nothing it does not and is not on a prompt unless the caller holds respond. -/
 theorem types_only_into_no_more {s : State} {c : Caller} {pa : PaneAuth} {v : String} {t t' : Target}
     {sess : Session} {w : Pane}
     (ha : s.auth c = some pa) (hn : pa.grants.admin = false)
-    (hv : v = "send-text" ∨ v = "send-keys" ∨ v = "run" ∨ v = "paste-buffer")
+    (hv : v = "send-text" ∨ v = "send-keys" ∨ v = "stop-turn" ∨ v = "steer-agent" ∨ v = "run" ∨ v = "paste-buffer")
     (h : s.checkGrants c v t = .ok t') (hss : s.session? t'.session = some sess)
     (hw : s.paneIn? sess.name t'.window = some w) (hne : t'.window ≠ "") (ho : w.id ≠ pa.window) :
     pa.grants.covers (s.effective w.id) = true ∧ (w.needsInput = true → pa.grants.respond = true) := by
   have hnt : s.holdToOwnTree pa v t = none := by
     unfold State.holdToOwnTree
-    rcases hv with rfl | rfl | rfl | rfl <;> simp
-  have htv : typingVerb v = true := by rcases hv with rfl | rfl | rfl | rfl <;> decide
-  have hd : (verbInfo v).session = true := by rcases hv with rfl | rfl | rfl | rfl <;> rfl
+    rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+  have htv : typingVerb v = true := by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  have hd : (verbInfo v).session = true := by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
   have hm : s.holdMail pa v t = none :=
-    holdMail_none (by rcases hv with rfl | rfl | rfl | rfl <;> simp) (by rcases hv with rfl | rfl | rfl | rfl <;> simp)
-      (by rcases hv with rfl | rfl | rfl | rfl <;> simp) (by rcases hv with rfl | rfl | rfl | rfl <;> simp)
+    holdMail_none (by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp) (by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp)
+      (by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp) (by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp)
   unfold State.checkGrants at h
   rw [ha] at h
   simp only [hn, Bool.false_eq_true, ↓reduceIte, hnt, hm] at h
@@ -671,7 +671,7 @@ theorem types_only_into_no_more {s : State} {c : Caller} {pa : PaneAuth} {v : St
     · rename_i hp
       exfalso
       unfold State.grantGate at hp
-      rcases hv with rfl | rfl | rfl | rfl <;> simp [verbInfo] at hp <;> (repeat' split at hp) <;> simp_all
+      rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp [verbInfo] at hp <;> (repeat' split at hp) <;> simp_all
     · split at h
       · cases h
       · rename_i hpo
@@ -712,7 +712,7 @@ theorem reports_only_for_own_pane {s : State} {c : Caller} {pa : PaneAuth} {v : 
     unfold typingVerb
     simp only [List.mem_cons, List.not_mem_nil, or_false, decide_eq_false_iff_not]
     intro e
-    rcases e with e | e | e | e | e | e | e <;> subst e <;> simp [verbInfo] at hk
+    rcases e with e | e | e | e | e | e | e | e | e <;> subst e <;> simp [verbInfo] at hk
   unfold State.checkGrants at h
   rw [ha] at h
   simp only at h

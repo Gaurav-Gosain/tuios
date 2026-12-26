@@ -90,7 +90,7 @@ def verbInfo : String → VerbInfo
   | "request-approval" => ⟨.deny, .self, true, false⟩
   | "send-agent-message" => ⟨.mail, .mail, true, true⟩
   | "take-hold" | "release-hold" => ⟨.mail, .mail, false, false⟩
-  | "send-text" | "send-keys" | "run" | "respond" | "paste-buffer" => ⟨.write, .write, true, false⟩
+  | "send-text" | "send-keys" | "stop-turn" | "steer-agent" | "run" | "respond" | "paste-buffer" => ⟨.write, .write, true, false⟩
   | "start-agent" | "set-fan-verdict" => ⟨.launch, .launch, true, false⟩
   | "fan" => ⟨.launch, .launch, false, false⟩
   | "list-buffers" => ⟨.bufferRead, .bufferRead, false, false⟩
@@ -105,18 +105,18 @@ def verbs : List String :=
   ["hello", "pane-grants", "set-pane-grants", "resolve-pane", "list-sessions", "list-agents",
    "capture-pane", "get-agent-state", "read-agent-messages", "compare-fan", "wait-for",
    "set-agent-state", "ask-human", "request-approval", "send-agent-message", "send-text",
-   "send-keys", "run", "respond", "paste-buffer", "start-agent", "set-fan-verdict", "fan",
+   "send-keys", "steer-agent", "stop-turn", "run", "respond", "paste-buffer", "start-agent", "set-fan-verdict", "fan",
    "list-buffers", "set-buffer", "add-task", "claim-task", "remove-task", "close-window",
    "kill-session", "set-option", "new-window", "transfer-start", "transfer-list",
    "take-hold", "release-hold"]
 
 /-- The verbs with ruleTypes. -/
 def typingVerb (v : String) : Bool :=
-  v ∈ ["send-text", "send-keys", "ask-agent", "run", "queue-prompt", "send-review", "paste-buffer"]
+  v ∈ ["send-text", "send-keys", "stop-turn", "steer-agent", "ask-agent", "run", "queue-prompt", "send-review", "paste-buffer"]
 
 /-- paneTypingVerbs: the typing verbs that type into a prompt only with
 allow_blocked. -/
-def paneTypingVerb (v : String) : Bool := v ∈ ["send-text", "send-keys", "paste-buffer"]
+def paneTypingVerb (v : String) : Bool := v ∈ ["send-text", "send-keys", "stop-turn", "steer-agent", "paste-buffer"]
 
 /-- The verbs with ruleJudgeReads, cut to the verbs the model knows. -/
 def judgeReadVerb (v : String) : Bool := v ∈ ["compare-fan", "capture-pane", "get-agent-state"]

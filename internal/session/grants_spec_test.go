@@ -112,7 +112,7 @@ type (
 var gsVerbs = []string{"hello", "pane-grants", "set-pane-grants", "resolve-pane", "list-sessions", "list-agents",
 	"capture-pane", "get-agent-state", "read-agent-messages", "compare-fan", "wait-for",
 	"set-agent-state", "ask-human", "request-approval", "send-agent-message", "send-text",
-	"send-keys", "run", "respond", "paste-buffer", "start-agent", "set-fan-verdict", "fan",
+	"send-keys", "steer-agent", "stop-turn", "run", "respond", "paste-buffer", "start-agent", "set-fan-verdict", "fan",
 	"list-buffers", "set-buffer", "add-task", "claim-task", "remove-task", "close-window",
 	"kill-session", "set-option", "new-window", "transfer-start", "transfer-list",
 	"take-hold", "release-hold"}
