@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-const handoffLayout = "5:b1aac4df02768be2"
+const handoffLayout = "5:08a259a5e74ddf40"
 
-// TestHandoffLayoutMovesWithTheVersion fails when a record of the handoff
-// manifest changes shape without HandoffVersion moving.
+// TestHandoffLayoutMovesWithTheVersion flags changes to the manifest so both
+// readers can be checked before recording a compatible layout.
 //
 // A daemon image reads the manifest its predecessor wrote, and until the
 // version range widens they must be the same version. A record that gains,

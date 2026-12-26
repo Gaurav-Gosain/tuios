@@ -43,6 +43,12 @@ type handoffAgent struct {
 	Auto, SawProcess           bool
 	SharedHarness, SharedOwner string
 	History                    []string
+	Working                    *handoffWorking `json:"working,omitempty"`
+}
+
+type handoffWorking struct {
+	StateAt, HeardAt, WorkAt int64
+	QuietAt, TurnAt          int64
 }
 
 type handoffSession struct {

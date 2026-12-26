@@ -18,8 +18,8 @@ import (
 )
 
 // HandoffVersion is the manifest version this build writes, and
-// MinHandoffVersion the oldest it reads. A change to what a record means, or
-// to a field a record carries, moves HandoffVersion.
+// MinHandoffVersion the oldest it reads. Move HandoffVersion if either image
+// cannot read the other's records without losing required state.
 //
 // Version 1 is two formats: v0.11.1 wrote the daemon record as gob, and later
 // builds wrote it as JSON under the same number. Version 2 is the JSON one,
@@ -40,6 +40,12 @@ import (
 //
 // Version 5 carries unsaved attention items and review notes. Older images
 // would silently discard these fields and load stale files.
+//
+// Agent news is optional in version 5. Before handoff, urgent notices go to
+// the mailbox or the saved outbox. An older reader can lose a routine finish
+// notice held while its turn is still open. It uses AgentStateAt to detect
+// silence, so a working agent carries its latest activity there. New readers
+// restore the separate state and activity times from Working.
 const (
 	HandoffVersion    = 5
 	MinHandoffVersion = 2
@@ -627,6 +633,13 @@ func (r *handoffRun) putBack() {
 	r.undo = nil
 }
 
+func handoffWallTime(tick int64, now time.Time) int64 {
+	if tick == 0 {
+		return 0
+	}
+	return now.Add(quietTime(tick).Sub(now)).UnixNano()
+}
+
 func (s *Session) handoffRecord() handoffSession {
 	st := s.liveState(false)
 	rec := handoffSession{
@@ -646,7 +659,8 @@ func (s *Session) handoffRecord() handoffSession {
 	rec.Created = s.Created.UnixNano()
 	rec.LastActive = s.LastActive().UnixNano()
 	s.stateMu.RLock()
-	for _, w := range st.Windows {
+	now := time.Now()
+	for i, w := range st.Windows {
 		h, c, g := s.agentHarnessPIDs[w.ID], s.agentClaims[w.ID], s.agentSharedGuards[w.ID]
 		if h.pid == 0 && c.source == "" && g.owner == "" {
 			continue
@@ -654,11 +668,19 @@ func (s *Session) handoffRecord() handoffSession {
 		if rec.Agents == nil {
 			rec.Agents = make(map[string]handoffAgent)
 		}
-		rec.Agents[w.ID] = handoffAgent{
+		a := handoffAgent{
 			PID: h.pid, Start: h.start, Dev: h.exe.Dev, Ino: h.exe.Ino, Timed: h.timed, Gone: h.gone,
 			Source: c.source, Auto: c.auto, SawProcess: c.sawProcess,
 			SharedHarness: g.harness, SharedOwner: g.owner, History: slices.Clone(g.history),
 		}
+		if w.AgentState == AgentStateWorking && c.source == AgentSourceReport && w.AgentStateAt != 0 {
+			a.Working = &handoffWorking{
+				StateAt: w.AgentStateAt, HeardAt: c.heardAt, WorkAt: c.workAt,
+				QuietAt: handoffWallTime(c.quietAt, now), TurnAt: handoffWallTime(c.turnAt, now),
+			}
+			st.Windows[i].AgentStateAt = max(w.AgentStateAt, c.heardAt, c.workAt)
+		}
+		rec.Agents[w.ID] = a
 	}
 	rec.CompletionSeen = maps.Clone(s.completionSeen)
 	rec.ReturnTo = maps.Clone(s.returnTo)

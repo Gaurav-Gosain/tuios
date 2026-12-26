@@ -496,13 +496,22 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 	st.Name = s.Name()
 	s.state = st
 	s.publishTabKeys(st.WorkspaceTabKeys)
-	for _, w := range st.Windows {
+	now := quietTick(time.Now())
+	for i, w := range st.Windows {
 		a, ok := rec.Agents[w.ID]
 		if !ok {
 			continue
 		}
 		if a.Source != "" {
-			s.setAgentClaim(w.ID, agentClaim{source: a.Source, harness: w.AgentHarness, auto: a.Auto, sawProcess: a.SawProcess})
+			claim := agentClaim{source: a.Source, harness: w.AgentHarness, auto: a.Auto, sawProcess: a.SawProcess}
+			if clocks := a.Working; clocks != nil {
+				st.Windows[i].AgentStateAt = clocks.StateAt
+				claim.heardAt, claim.workAt = clocks.HeardAt, clocks.WorkAt
+				claim.quietAt, claim.turnAt = min(now, clocks.QuietAt), min(now, clocks.TurnAt)
+			} else if w.AgentState == AgentStateWorking && w.AgentReason == "" && a.Source == AgentSourceReport {
+				claim.quietAt = now
+			}
+			s.setAgentClaim(w.ID, claim)
 		}
 		if a.PID > 1 || a.Gone {
 			h := harnessProc{pid: a.PID, start: a.Start, timed: a.Timed, gone: a.Gone}
