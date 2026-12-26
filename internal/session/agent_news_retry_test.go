@@ -126,3 +126,35 @@ func TestWorkerReportKeepsUnreadNews(t *testing.T) {
 	d.agents.read(s.ID, readQuery{inbox: id})
 	check(false)
 }
+
+func TestNewsWaitsForTheTurn(t *testing.T) {
+	d, sp := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+	s, lead, id := twoWindowSession(t, d, "crew")
+	l := newsLead{ref: PaneRef{Session: s.Name(), Window: lead}}
+	s.setAgentParent(id, &agentParent{ref: l.ref, link: AgentLink{Root: l.ref, Depth: 1}})
+	c := &connState{}
+	c.paneBound.Store(&id)
+	inbox := &endedCrew{t: t, d: d, c: dialVerb(t, sp), sess: s, lead: lead}
+	newsState(t, s, id, AgentStateWorking, "")
+	stop := d.showPaneWait(c, "agent-message")
+	d.flushAgentEnds()
+	stop()
+	d.flushAgentEnds()
+	if got := inbox.mail(); len(got) != 0 {
+		t.Fatalf("a mail wait finished a turn: %v", got)
+	}
+	agentInPane(t, d, s, id, "claude", "sleep 600\n")
+	joinRecord(t, s, id, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "first", "Check this", "")+recLine(t, map[string]any{"type": "assistant", "timestamp": "2026-12-23T10:00:01Z", "message": map[string]any{"id": "m1", "stop_reason": "tool_use", "content": []any{map[string]any{"type": "text", "text": "Checking."}}}}))
+	newsState(t, s, id, AgentStateIdle, "")
+	d.flushAgentEnds()
+	if got := inbox.mail(); len(got) != 0 {
+		t.Fatalf("an open turn produced a notice: %v", got)
+	}
+	newsState(t, s, id, AgentStateWorking, "")
+	joinRecord(t, s, id, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "first", "Check this", "Checked."))
+	newsState(t, s, id, AgentStateDone, "Checked.")
+	d.flushAgentEnds()
+	if got := inbox.mail(); len(got) != 1 || !strings.Contains(got[0].Text, "Checked.") {
+		t.Fatalf("the final answer did not arrive: %v", got)
+	}
+}

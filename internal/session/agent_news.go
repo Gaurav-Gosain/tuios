@@ -409,6 +409,15 @@ func (t *agentEndTable) reported(window string, lead newsLead) bool {
 	return t.reports[window][lead.key()]
 }
 
+func (d *Daemon) turnOpen(s *Session, w WindowState) bool {
+	c, ok := s.joinedConversation(w.ID)
+	if !ok || !isCurrent(&w, c) || !d.frontWrote(s, &w)(c) {
+		return false
+	}
+	turns, _, err := c.read(func(ts []ReadAgentTurn) bool { return len(ts) != 0 })
+	return err == nil && len(turns) != 0 && turns[len(turns)-1].End == ""
+}
+
 func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state AgentState, at int64, ok bool) {
 	sess := d.sessionHoldingWindow(n.window)
 	var w WindowState
@@ -457,6 +466,9 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 		line.text = "still works, but it sent no report for " + newsDuration(time.Duration(d.silent.ns.Load())) + ". Look at its pane."
 		return line, AgentStateUnknown, n.at, true
 	case (w.AgentState == AgentStateDone || w.AgentState == AgentStateIdle) && n.finished && w.ShownWaitsOn() == "":
+		if d.turnOpen(sess, w) {
+			return line, w.AgentState, at, false
+		}
 		sum, _ := d.agents.unannounced(sess.ID, w.ID)
 		if sum.unread == 0 && d.ends.reported(n.window, lead) {
 			return line, w.AgentState, at, false
