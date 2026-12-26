@@ -99,13 +99,11 @@ func sidebarDividerGlyph(s *config.Settings) string {
 func (m *OS) sidebarDividerRow(cw int, pal chromekit.Palette, active bool) string {
 	glyph := sidebarDividerGlyph(&m.Settings)
 	if active {
-		return sidebarFit(sidebarStyle(nil, nil).Render(" ")+
-			sidebarStyle(nil, pal.FgDim).Render(strings.Repeat(glyph, max(cw-2, 1))), cw, nil)
+		return sidebarFit(sidebarPaint(nil, nil, " ")+sidebarPaint(nil, pal.FgDim, strings.Repeat(glyph, max(cw-2, 1))), cw, nil)
 	}
 	grip := min(sidebarDividerGrip, max(cw-2, 1))
 	lead := max((cw-grip)/2, 0)
-	return sidebarFit(sidebarStyle(nil, nil).Render(strings.Repeat(" ", lead))+
-		sidebarStyle(nil, m.railRule()).Render(strings.Repeat(glyph, grip)), cw, nil)
+	return sidebarFit(sidebarPaint(nil, nil, strings.Repeat(" ", lead))+sidebarPaint(nil, m.railRule(), strings.Repeat(glyph, grip)), cw, nil)
 }
 
 // SidebarSplitActive reports whether a divider drag is in progress, so the

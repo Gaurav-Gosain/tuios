@@ -107,11 +107,11 @@ func reviewSpaces(n int, bg color.Color) string {
 	if n <= 0 {
 		return ""
 	}
-	return lipgloss.NewStyle().Background(bg).Render(strings.Repeat(" ", n))
+	return overlay.PlainText(bg, strings.Repeat(" ", n))
 }
 
 func reviewInk(text string, fg, bg color.Color) string {
-	return lipgloss.NewStyle().Foreground(fg).Background(bg).Render(text)
+	return overlay.Text(bg, fg, text)
 }
 
 func reviewText(s string) string {

@@ -43,24 +43,24 @@ func ShowLoading(started, now time.Time) bool {
 // the region is empty.
 func (e Empty) Lines(width, rows int, bg color.Color, pal chromekit.Palette) []string {
 	width, rows = max(width, 1), max(rows, 1)
-	blank := Style(bg).Render(strings.Repeat(" ", width))
+	blank := PlainText(bg, strings.Repeat(" ", width))
 	center := func(s string) string {
 		w := lipgloss.Width(s)
 		if w > width {
 			s, w = ansi.Truncate(s, width, chromekit.Ellipsis()), width
 		}
 		left := (width - w) / 2
-		return chromekit.Fill(Style(bg).Render(strings.Repeat(" ", left))+s, width, bg)
+		return chromekit.Fill(PlainText(bg, strings.Repeat(" ", left))+s, width, bg)
 	}
 
-	msg := center(Style(bg).Foreground(pal.FgDim).Render(e.Message))
+	msg := center(Text(bg, pal.FgDim, e.Message))
 	detail := make([]string, 0, len(e.Detail))
 	for _, d := range e.Detail {
 		if d == "" {
 			detail = append(detail, blank)
 			continue
 		}
-		detail = append(detail, center(Style(bg).Foreground(pal.FgMute).Render(d)))
+		detail = append(detail, center(Text(bg, pal.FgMute, d)))
 	}
 	var hint []string
 	if e.Hint.Key != "" {

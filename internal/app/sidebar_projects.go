@@ -219,7 +219,7 @@ func (m *OS) sidebarProjectRow(r projectRow, cw int, pal chromekit.Palette, st s
 	right, rightW := "", 0
 	if r.Collapsed && r.Count > 0 {
 		count := strconv.Itoa(r.Count)
-		right = sidebarStyle(rowBg, pal.FgMute).Render(count)
+		right = sidebarPaint(rowBg, pal.FgMute, count)
 		rightW = lipgloss.Width(count)
 	}
 	glyph := sidebarQuietDot(rowBg, pal, &m.Settings)
@@ -231,7 +231,7 @@ func (m *OS) sidebarProjectRow(r projectRow, cw int, pal chromekit.Palette, st s
 		fg = pal.Fg
 	}
 	nameW := max(sidebarNameAvailIn(cw, rightW, 0)-sidebarFoldCells, 1)
-	name := sidebarStyle(rowBg, fg).Bold(sidebarAttention(state)).Render(overlay.Truncate(r.Title, nameW))
+	name := sidebarPaintBold(rowBg, fg, sidebarAttention(state), overlay.Truncate(r.Title, nameW))
 	gutter := sidebarGutter(false, state, rowBg, pal, &m.Settings)
 	fold := m.sidebarFoldMark(r.Collapsed, false, rowBg, pal)
 	return sidebarComposeFoldRow(0, gutter, glyph, name, right, fold, cw, rowBg)

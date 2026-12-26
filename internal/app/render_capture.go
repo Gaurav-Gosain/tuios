@@ -114,13 +114,13 @@ func (m *OS) captureHintStrip(pal chromekit.Palette) string {
 func captureHints(pal chromekit.Palette, hints []overlay.Hint) string {
 	key := lipgloss.NewStyle().Background(pal.Card).Foreground(pal.AccentBright).Bold(true)
 	label := lipgloss.NewStyle().Background(pal.Card).Foreground(pal.Fg)
-	sep := lipgloss.NewStyle().Background(pal.Card).Foreground(pal.FgMute).Render(" · ")
+	sep := overlay.Text(pal.Card, pal.FgMute, " · ")
 
 	var parts []string
 	for _, h := range hints {
 		parts = append(parts, key.Render(h.Key)+label.Render(": "+h.Label))
 	}
-	pad := lipgloss.NewStyle().Background(pal.Card).Render(" ")
+	pad := overlay.PlainText(pal.Card, " ")
 	return pad + strings.Join(parts, sep) + pad
 }
 

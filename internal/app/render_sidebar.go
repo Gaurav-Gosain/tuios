@@ -133,7 +133,7 @@ func sidebarHeaderAdd(kind sidebarRowKind, cw, labelW int, pal chromekit.Palette
 	if cursor || (hoverX >= span.X0 && hoverX < span.X1) {
 		ink = pal.Fg
 	}
-	return sidebarStyle(rowBg, ink).Render(sidebarAddGlyph(s)), span, true
+	return sidebarPaint(rowBg, ink, sidebarAddGlyph(s)), span, true
 }
 
 type sidebarSection int
@@ -236,21 +236,21 @@ func railFocusTint(tint color.Color, pal chromekit.Palette) color.Color {
 func sidebarGutterTinted(current bool, state string, tint, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	switch {
 	case current && s.GetRailRowStyle() == config.RailRowMarker:
-		return sidebarStyle(bg, railFocusTint(tint, pal)).Bold(true).Render(s.GetRailMarker())
+		return sidebarPaintBold(bg, railFocusTint(tint, pal), true, s.GetRailMarker())
 	case current:
-		return sidebarStyle(bg, railFocusTint(tint, pal)).Render(s.GetRailFocusMark())
+		return sidebarPaint(bg, railFocusTint(tint, pal), s.GetRailFocusMark())
 	case sidebarAttention(state):
-		return sidebarStyle(bg, sidebarSeverityColor(state, pal)).Render(s.GetRailAttentionMark())
+		return sidebarPaint(bg, sidebarSeverityColor(state, pal), s.GetRailAttentionMark())
 	default:
-		return sidebarStyle(bg, nil).Render(" ")
+		return sidebarPaint(bg, nil, " ")
 	}
 }
 
 func sidebarGutterNameMarked(state string, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	if sidebarAttention(state) {
-		return sidebarStyle(bg, sidebarSeverityColor(state, pal)).Render(s.GetRailAttentionMark())
+		return sidebarPaint(bg, sidebarSeverityColor(state, pal), s.GetRailAttentionMark())
 	}
-	return sidebarStyle(bg, nil).Render(" ")
+	return sidebarPaint(bg, nil, " ")
 }
 
 func railNameMarked(s *config.Settings) (marked bool, extra int) {
@@ -386,6 +386,14 @@ func sidebarStyle(bg, fg color.Color) lipgloss.Style {
 	return s
 }
 
+func sidebarPaint(bg, fg color.Color, text string) string {
+	return sidebarStyle(bg, fg).Render(text)
+}
+
+func sidebarPaintBold(bg, fg color.Color, bold bool, text string) string {
+	return sidebarStyle(bg, fg).Bold(bold).Render(text)
+}
+
 func (m *OS) sidebarGroundOr(bg color.Color) color.Color {
 	if bg != nil {
 		return bg
@@ -398,7 +406,7 @@ func sidebarFit(s string, cw int, bg color.Color) string {
 		s = lipgloss.NewStyle().MaxWidth(cw).Render(s)
 	}
 	if d := cw - lipgloss.Width(s); d > 0 {
-		s += sidebarStyle(bg, nil).Render(strings.Repeat(" ", d))
+		s += sidebarPaint(bg, nil, strings.Repeat(" ", d))
 	}
 	return s
 }
@@ -449,14 +457,14 @@ func sidebarNameCol() int { return 1 + agentMarkLead() }
 
 func sidebarGlyph(state string, doneSeen bool, running int, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	if !s.SidebarShowGlyphs {
-		return sidebarStyle(bg, nil).Render(" ")
+		return sidebarPaint(bg, nil, " ")
 	}
 	shown := displayState(state, doneSeen, running)
 	g := agentStateIndicator(shown)
 	if g == "" {
-		return sidebarStyle(bg, nil).Render(" ")
+		return sidebarPaint(bg, nil, " ")
 	}
-	return sidebarStyle(bg, agentGlyphColor(shown, pal)).Render(g)
+	return sidebarPaint(bg, agentGlyphColor(shown, pal), g)
 }
 
 func sidebarGlyphState(state string, doneSeen bool) string {
@@ -468,7 +476,7 @@ func sidebarGlyphState(state string, doneSeen bool) string {
 
 func sidebarQuietDot(bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	if !s.SidebarShowGlyphs {
-		return sidebarStyle(bg, nil).Render(" ")
+		return sidebarPaint(bg, nil, " ")
 	}
 	return sidebarQuietDotTinted(pal.FgMute, bg, pal, s)
 }
@@ -482,9 +490,9 @@ func dotTint(tint color.Color, pal chromekit.Palette, stated bool) color.Color {
 
 func sidebarQuietDotTinted(tint, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
 	if !s.SidebarShowGlyphs {
-		return sidebarStyle(bg, nil).Render(" ")
+		return sidebarPaint(bg, nil, " ")
 	}
-	return sidebarStyle(bg, tint).Render(s.GetRailBullet())
+	return sidebarPaint(bg, tint, s.GetRailBullet())
 }
 
 func sidebarEdgeRule(s *config.Settings, rule color.Color) string {
@@ -524,11 +532,11 @@ func sidebarHeaderRowRuled(label, right string, cw int, pal chromekit.Palette, s
 		shown = caps.Render(s.GetWindowPillLeft()) + fill.Render(text) + caps.Render(s.GetWindowPillRight())
 	case config.RailHeaderIcon:
 		if icon := s.GetRailSectionIcon(section); icon != "" {
-			shown = sidebarStyle(nil, pal.AccentBright).Render(icon) + sidebarStyle(nil, nil).Render(" ") + shown
+			shown = sidebarPaint(nil, pal.AccentBright, icon) + sidebarPaint(nil, nil, " ") + shown
 		}
 	}
 	headings = ruled
-	row := sidebarStyle(nil, nil).Render(" ") + shown
+	row := sidebarPaint(nil, nil, " ") + shown
 	lw := lipgloss.Width(row)
 	rw := lipgloss.Width(right)
 	if rw > 0 {
@@ -540,17 +548,14 @@ func sidebarHeaderRowRuled(label, right string, cw int, pal chromekit.Palette, s
 	if rw == 0 {
 		if headings {
 			if run := cw - lw - 1; run > 1 {
-				row += sidebarStyle(nil, nil).Render(" ") +
-					sidebarStyle(nil, sidebarRuleInk(nil, pal)).Render(strings.Repeat(s.GetRailRuleGlyph(), run-1))
+				row += sidebarPaint(nil, nil, " ") + sidebarPaint(nil, sidebarRuleInk(nil, pal), strings.Repeat(s.GetRailRuleGlyph(), run-1))
 			}
 		}
 		return sidebarFit(row, cw, nil)
 	}
 	gap := cw - lw - rw - 1
 	if headings && gap > sidebarHeaderGap {
-		row += sidebarStyle(nil, nil).Render(" ") +
-			sidebarStyle(nil, sidebarRuleInk(nil, pal)).Render(strings.Repeat(s.GetRailRuleGlyph(), gap-2)) +
-			sidebarStyle(nil, nil).Render(" ")
+		row += sidebarPaint(nil, nil, " ") + sidebarPaint(nil, sidebarRuleInk(nil, pal), strings.Repeat(s.GetRailRuleGlyph(), gap-2)) + sidebarPaint(nil, nil, " ")
 	} else {
 		row += strings.Repeat(" ", gap)
 	}
@@ -662,18 +667,18 @@ func (c sidebarAgentCountInfo) text(form int) string {
 
 func (c sidebarAgentCountInfo) render(form int, hover bool, pal chromekit.Palette) string {
 	if hover {
-		return sidebarStyle(nil, pal.Fg).Render(c.text(form))
+		return sidebarPaint(nil, pal.Fg, c.text(form))
 	}
 	if form == countWords {
-		return sidebarStyle(nil, pal.FgMute).Render(c.words())
+		return sidebarPaint(nil, pal.FgMute, c.words())
 	}
 	var parts []string
 	if c.Blocked > 0 {
-		parts = append(parts, sidebarStyle(nil, sidebarSeverityColor(c.Worst, pal)).
-			Render(strconv.Itoa(c.Blocked)+agentStateIndicator(c.Worst)))
+		parts = append(parts, sidebarPaint(nil, sidebarSeverityColor(c.Worst, pal),
+			strconv.Itoa(c.Blocked)+agentStateIndicator(c.Worst)))
 	}
 	if c.Done > 0 && form == countGlyphs {
-		parts = append(parts, sidebarStyle(nil, pal.Success).Render(strconv.Itoa(c.Done)+agentStateIndicator("done")))
+		parts = append(parts, sidebarPaint(nil, pal.Success, strconv.Itoa(c.Done)+agentStateIndicator("done")))
 	}
 	return strings.Join(parts, " ")
 }
@@ -760,17 +765,15 @@ func (m *OS) sidebarAgentsControls(cw, headerW int, pal chromekit.Palette, hover
 	out := ""
 	if countText != "" {
 		hover := hoverX >= spans[0].X0 && hoverX < spans[0].X1
-		out = count.render(form, hover, pal) + sidebarStyle(nil, pal.FgMute).Render(sep)
+		out = count.render(form, hover, pal) + sidebarPaint(nil, pal.FgMute, sep)
 	}
-	out += sidebarStyle(nil, ink(filterOn, filterSpan)).Render(filter) +
-		sidebarStyle(nil, pal.FgMute).Render(sep) +
-		sidebarStyle(nil, ink(sortOn, sortSpan)).Render(sort)
+	out += sidebarPaint(nil, ink(filterOn, filterSpan), filter) + sidebarPaint(nil, pal.FgMute, sep) + sidebarPaint(nil, ink(sortOn, sortSpan), sort)
 	if mail != "" {
 		mailInk := ink(mailOn, mailSpan)
 		if mailOn {
 			mailInk = pal.AccentBright
 		}
-		out += sidebarStyle(nil, pal.FgMute).Render(sep) + sidebarStyle(nil, mailInk).Render(mail)
+		out += sidebarPaint(nil, pal.FgMute, sep) + sidebarPaint(nil, mailInk, mail)
 	}
 	return out, spans
 }
@@ -791,18 +794,18 @@ func sidebarComposeRow(gutter, glyph, name, right string, cw int, bg color.Color
 }
 
 func sidebarComposeGroupRow(indent int, gutter, glyph, name, right string, cw int, bg color.Color) string {
-	row := gutter + sidebarStyle(bg, nil).Render(strings.Repeat(" ", max(indent, 0))) +
+	row := gutter + sidebarPaint(bg, nil, strings.Repeat(" ", max(indent, 0))) +
 		sidebarMarkCell(glyph, bg) + name
 	if rw := lipgloss.Width(right); rw > 0 {
 		gap := max(cw-lipgloss.Width(row)-rw-1, 0)
-		row += sidebarStyle(bg, nil).Render(strings.Repeat(" ", gap)) +
-			right + sidebarStyle(bg, nil).Render(" ")
+		row += sidebarPaint(bg, nil, strings.Repeat(" ", gap)) +
+			right + sidebarPaint(bg, nil, " ")
 	}
 	return sidebarFit(row, cw, bg)
 }
 
 func sidebarMarkCell(glyph string, bg color.Color) string {
-	return glyph + sidebarStyle(bg, nil).Render(agentMarkGap(glyph))
+	return glyph + sidebarPaint(bg, nil, agentMarkGap(glyph))
 }
 
 func sidebarRuleInk(bg color.Color, pal chromekit.Palette) color.Color {
@@ -813,7 +816,7 @@ func sidebarRuleInk(bg color.Color, pal chromekit.Palette) color.Color {
 }
 
 func sidebarComposeRuledRow(indent int, gutter, glyph, name, right string, cw int, bg color.Color, pal chromekit.Palette, s *config.Settings) string {
-	row := gutter + sidebarStyle(bg, nil).Render(strings.Repeat(" ", max(indent, 0))) +
+	row := gutter + sidebarPaint(bg, nil, strings.Repeat(" ", max(indent, 0))) +
 		sidebarMarkCell(glyph, bg) + name
 	rw := lipgloss.Width(right)
 	pad := 1
@@ -822,13 +825,12 @@ func sidebarComposeRuledRow(indent int, gutter, glyph, name, right string, cw in
 	}
 	run := cw - lipgloss.Width(row) - rw - pad
 	if run > 0 {
-		row += sidebarStyle(bg, nil).Render(" ") +
-			sidebarStyle(bg, sidebarRuleInk(bg, pal)).Render(strings.Repeat(s.GetRailRuleGlyph(), run-1))
+		row += sidebarPaint(bg, nil, " ") + sidebarPaint(bg, sidebarRuleInk(bg, pal), strings.Repeat(s.GetRailRuleGlyph(), run-1))
 	} else if run == 0 {
-		row += sidebarStyle(bg, nil).Render(" ")
+		row += sidebarPaint(bg, nil, " ")
 	}
 	if rw > 0 {
-		row += sidebarStyle(bg, nil).Render(" ") + right + sidebarStyle(bg, nil).Render(" ")
+		row += sidebarPaint(bg, nil, " ") + right + sidebarPaint(bg, nil, " ")
 	}
 	return sidebarFit(row, cw, bg)
 }
@@ -1309,7 +1311,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 		if barCell == nil {
 			barCell = make([]string, height)
 			glyph := m.Settings.GetRailScrollThumbBeside(m.Settings.GetWindowBorderLeft())
-			thumb = sidebarStyle(nil, pal.ScrollThumb).Render(glyph)
+			thumb = sidebarPaint(nil, pal.ScrollThumb, glyph)
 		}
 		for i := top; i < top+size && place[s].top+i < height; i++ {
 			barCell[place[s].top+i] = thumb
@@ -1384,8 +1386,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 	}
 	overflowRow := func(n, indent int) string {
 		more := chromekit.Ellipsis() + " +" + strconv.Itoa(n)
-		return compose(sidebarFit(strings.Repeat(" ", sidebarNameCol()+indent)+
-			sidebarStyle(nil, pal.FgMute).Render(more), cw, nil))
+		return compose(sidebarFit(strings.Repeat(" ", sidebarNameCol()+indent)+sidebarPaint(nil, pal.FgMute, more), cw, nil))
 	}
 	recordToken := func(tk sidebarTokenSpan, sessionID string) {
 		y := topMargin + len(lines)
@@ -1471,10 +1472,10 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 				room -= lipgloss.Width(sidebarAddGlyph(&m.Settings)) + 1
 			}
 			if room >= 3 {
-				name := sidebarStyle(nil, ink).Render(overlay.Truncate(printableTitle(shown), room))
+				name := sidebarPaint(nil, ink, overlay.Truncate(printableTitle(shown), room))
 				right = name
 				if hasTermAdd {
-					right += sidebarStyle(nil, nil).Render(" ") + termAdd
+					right += sidebarPaint(nil, nil, " ") + termAdd
 				}
 			}
 		}
@@ -1493,10 +1494,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 		if emptyPeek {
 			if count[sidebarSectionTerminals] > 0 {
 				hint := "no terminals"
-				lines = append(lines, compose(sidebarFit(
-					sidebarStyle(nil, nil).Render(" ")+sidebarQuietDot(nil, pal, &m.Settings)+
-						sidebarStyle(nil, nil).Render(" ")+
-						sidebarStyle(nil, pal.FgMute).Render(overlay.Truncate(hint, sidebarNameAvail(cw, 0))), cw, nil)))
+				lines = append(lines, compose(sidebarFit(sidebarPaint(nil, nil, " ")+sidebarQuietDot(nil, pal, &m.Settings)+sidebarPaint(nil, nil, " ")+sidebarPaint(nil, pal.FgMute, overlay.Truncate(hint, sidebarNameAvail(cw, 0))), cw, nil)))
 			}
 			return
 		}
@@ -1766,7 +1764,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 		if restart {
 			recordHit(sidebarRowRailPaneStart, "", "", -1, 1)
 		}
-		row := sidebarStyle(nil, pal.FgMute).Render(" " + ansi.Truncate(note, max(cw-1, 1), "…"))
+		row := sidebarPaint(nil, pal.FgMute, " "+ansi.Truncate(note, max(cw-1, 1), "…"))
 		lines = append(lines, compose(st.mark(pal, sidebarFit(row, cw, nil))))
 		for range n - 1 {
 			lines = append(lines, blank)
@@ -2349,8 +2347,8 @@ func (m *OS) sidebarSessionRow(node sessiontree.Node, sessionIdx, variant, cw in
 	titleW := treeW + lipgloss.Width(title)
 	mark, markW := "", 0
 	if m.Settings.SidebarShowNumbers && sessionIdx > 0 && sessionIdx <= 9 {
-		mark = sidebarStyle(rowBg, pal.FgMute).Bold(node.IsCurrent).
-			Render(strconv.Itoa(sessionIdx) + " ")
+		mark = sidebarPaintBold(rowBg, pal.FgMute, node.IsCurrent,
+			strconv.Itoa(sessionIdx)+" ")
 		markW = len(strconv.Itoa(sessionIdx)) + 1
 	}
 	nameMarked, capsW := railNameMarked(&m.Settings)
@@ -2371,10 +2369,10 @@ func (m *OS) sidebarSessionRow(node sessiontree.Node, sessionIdx, variant, cw in
 	s.keep = keep
 	branch := ""
 	if keep[0] && b != "" {
-		branch = sidebarStyle(rowBg, nil).Render(" ") + sidebarStyle(rowBg, pal.FgMute).Render(b)
+		branch = sidebarPaint(rowBg, nil, " ") + sidebarPaint(rowBg, pal.FgMute, b)
 	}
 	if room := avail - titleW - 1; note != "" && room >= railNoteMin {
-		branch = sidebarStyle(rowBg, nil).Render(" ") + sidebarStyle(rowBg, pal.FgMute).Render(overlay.Truncate(note, room))
+		branch = sidebarPaint(rowBg, nil, " ") + sidebarPaint(rowBg, pal.FgMute, overlay.Truncate(note, room))
 	}
 	right := sidebarJoinFigures(figures[:], keep[1:], sidebarStyle(rowBg, pal.FgMute))
 	shown := m.sidebarMarquee("s:"+node.ID, title, max(avail-treeW, 1), st.Cursor)
@@ -2397,7 +2395,7 @@ func (m *OS) sidebarSessionRow(node sessiontree.Node, sessionIdx, variant, cw in
 		gutter = sidebarGutterNameMarked(node.AgentState, rowBg, pal, &m.Settings)
 	}
 	if tint != nil && stated && !node.IsCurrent && !sidebarAttention(node.AgentState) {
-		gutter = sidebarStyle(rowBg, tint).Render(accentMark())
+		gutter = sidebarPaint(rowBg, tint, accentMark())
 	}
 	if node.GroupHead {
 		fold := m.sidebarFoldMark(folded, st.FoldCursor, rowBg, pal)
@@ -2446,7 +2444,7 @@ func (m *OS) sidebarTerminalRowIn(e sidebarTerminalEntry, cw int, pal chromekit.
 		case e.Focused:
 			gutter = sidebarGutterTinted(true, e.State, tint, rowBg, pal, &m.Settings)
 		case accented && !sidebarAttention(e.State):
-			gutter = sidebarStyle(rowBg, tint).Render(accentMark())
+			gutter = sidebarPaint(rowBg, tint, accentMark())
 		}
 	}
 
@@ -2455,21 +2453,20 @@ func (m *OS) sidebarTerminalRowIn(e sidebarTerminalEntry, cw int, pal chromekit.
 	switch {
 	case host != "" && e.Tag != "" && sidebarNameAvail(cw, lipgloss.Width(host+" "+e.Tag)) >= sidebarHostTagFloor:
 		label := host + " " + e.Tag
-		right = sidebarStyle(rowBg, pal.AccentBright).Render(host) +
-			sidebarStyle(rowBg, pal.FgMute).Render(" "+e.Tag)
+		right = sidebarPaint(rowBg, pal.AccentBright, host) + sidebarPaint(rowBg, pal.FgMute, " "+e.Tag)
 		rightW = lipgloss.Width(label)
 	case host != "":
-		right = sidebarStyle(rowBg, pal.AccentBright).Render(host)
+		right = sidebarPaint(rowBg, pal.AccentBright, host)
 		rightW = lipgloss.Width(host)
 	case e.Tag != "":
-		right = sidebarStyle(rowBg, pal.FgMute).Render(e.Tag)
+		right = sidebarPaint(rowBg, pal.FgMute, e.Tag)
 		rightW = lipgloss.Width(e.Tag)
 	}
 	if e.Recording {
-		rec := sidebarStyle(rowBg, pal.Warn).Render(sidebarRecordingTag)
+		rec := sidebarPaint(rowBg, pal.Warn, sidebarRecordingTag)
 		recW := lipgloss.Width(sidebarRecordingTag)
 		if right != "" && sidebarNameAvail(cw, recW+1+rightW) >= sidebarHostTagFloor {
-			right, rightW = rec+sidebarStyle(rowBg, pal.FgMute).Render(" ")+right, recW+1+rightW
+			right, rightW = rec+sidebarPaint(rowBg, pal.FgMute, " ")+right, recW+1+rightW
 		} else {
 			right, rightW = rec, recW
 		}
@@ -2498,11 +2495,11 @@ func (m *OS) sidebarTerminalRowIn(e sidebarTerminalEntry, cw int, pal chromekit.
 		quietMark = sidebarQuietMark(nameAvail, lipgloss.Width(title), sidebarAgentSep())
 	}
 	shown := m.sidebarMarquee("t:"+e.WindowID, title, max(nameAvail-lipgloss.Width(quietMark), 1), st.lit())
-	name := sidebarStyle(rowBg, fg).Bold(sidebarAttention(e.State)).Render(shown)
+	name := sidebarPaintBold(rowBg, fg, sidebarAttention(e.State), shown)
 	if nameMarked {
 		name = railCurrentName(shown, m.terminalRowTint(e, rowBg), rowBg, pal, &m.Settings)
 	}
-	name += sidebarStyle(rowBg, pal.FgMute).Render(quietMark)
+	name += sidebarPaint(rowBg, pal.FgMute, quietMark)
 	return sidebarComposeGroupRow(indent, gutter, sidebarGlyph(e.State, e.DoneSeen, e.Subagents, rowBg, pal, &m.Settings), name, right, cw, rowBg)
 }
 
@@ -2547,8 +2544,7 @@ func (m *OS) sidebarAgentsEmptyRow(total, cw int, pal chromekit.Palette, st side
 		sep = " . "
 	}
 	text := "none here" + sep + strconv.Itoa(total) + " all"
-	return sidebarFit(sidebarStyle(rowBg, nil).Render(strings.Repeat(" ", sidebarNameCol()))+
-		sidebarStyle(rowBg, fg).Render(overlay.Truncate(text, sidebarNameAvail(cw, 0))), cw, rowBg)
+	return sidebarFit(sidebarPaint(rowBg, nil, strings.Repeat(" ", sidebarNameCol()))+sidebarPaint(rowBg, fg, overlay.Truncate(text, sidebarNameAvail(cw, 0))), cw, rowBg)
 }
 
 const sidebarHarnessMax = 8
@@ -2580,7 +2576,7 @@ func (m *OS) sidebarAgentNoteRow(e sidebarAgentEntry, variant, cw int, pal chrom
 		note = sidebarNoteKeepSubagents(sidebarNoteKeepNow(note, avail), avail)
 	}
 	text := m.sidebarAgentNoteText(note, quiet, avail, pal)
-	return sidebarFit(sidebarStyle(rowBg, nil).Render(strings.Repeat(" ", indent))+text, cw, rowBg)
+	return sidebarFit(sidebarPaint(rowBg, nil, strings.Repeat(" ", indent))+text, cw, rowBg)
 }
 
 const sidebarNoteAskFloor = 12
@@ -2778,14 +2774,14 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal chromekit
 	}
 	if mail != "" {
 		if right != "" {
-			right += sidebarStyle(rowBg, nil).Render(" ")
+			right += sidebarPaint(rowBg, nil, " ")
 		}
-		right += sidebarStyle(rowBg, pal.AccentBright).Render(mail)
+		right += sidebarPaint(rowBg, pal.AccentBright, mail)
 	}
 	gutter := sidebarGutter(false, e.State, rowBg, pal, &m.Settings)
 	if e.Foreign && !sidebarAttention(e.State) {
 		if tint := m.agentIdentityTint(e, m.rowGround(rowBg)); tint != nil {
-			gutter = sidebarStyle(rowBg, tint).Render(accentMark())
+			gutter = sidebarPaint(rowBg, tint, accentMark())
 		}
 	}
 	nameText := m.sidebarMarquee("a:"+e.SessionID+"/"+e.WindowID, name, nameRoom, st.Cursor)

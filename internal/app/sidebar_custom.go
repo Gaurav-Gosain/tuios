@@ -108,7 +108,7 @@ func (m *OS) sidebarCustomRow(text string, cw int, pal chromekit.Palette, st sid
 		body = overlay.Truncate(text, max(cw-1, 0))
 	}
 	body += "\x1b[0m"
-	return sidebarFit(sidebarStyle(rowBg, nil).Render(" ")+body, cw, rowBg)
+	return sidebarFit(sidebarPaint(rowBg, nil, " ")+body, cw, rowBg)
 }
 
 type railRowLink struct {
@@ -374,7 +374,7 @@ func (m *OS) sidebarRowSetRow(r dockengine.Row, cw int, pal chromekit.Palette, s
 	ink := railRowColor(r.Color, pal)
 	room := max(cw-1, 0)
 	var b strings.Builder
-	b.WriteString(sidebarStyle(rowBg, nil).Render(" "))
+	b.WriteString(sidebarPaint(rowBg, nil, " "))
 	if r.Glyph != "" && room > 2 {
 		glyph := overlay.Truncate(r.Glyph, 2)
 		g := glyph + strings.Repeat(" ", max(2-lipgloss.Width(glyph), 0)) + " "
@@ -382,7 +382,7 @@ func (m *OS) sidebarRowSetRow(r dockengine.Row, cw int, pal chromekit.Palette, s
 		if fg == nil {
 			fg = pal.FgDim
 		}
-		b.WriteString(sidebarStyle(rowBg, fg).Render(g))
+		b.WriteString(sidebarPaint(rowBg, fg, g))
 		room -= lipgloss.Width(g)
 	}
 	title := r.Title
@@ -400,10 +400,10 @@ func (m *OS) sidebarRowSetRow(r dockengine.Row, cw int, pal chromekit.Palette, s
 	if ink != nil && r.Glyph == "" {
 		titleFg = ink
 	}
-	b.WriteString(sidebarStyle(rowBg, titleFg).Render(overlay.Truncate(title, tw)))
+	b.WriteString(sidebarPaint(rowBg, titleFg, overlay.Truncate(title, tw)))
 	if detail != "" {
 		left := room - tw - 2
-		b.WriteString(sidebarStyle(rowBg, pal.FgDim).Render("  " + overlay.Truncate(detail, left)))
+		b.WriteString(sidebarPaint(rowBg, pal.FgDim, "  "+overlay.Truncate(detail, left)))
 	}
 	return sidebarFit(b.String(), cw, rowBg)
 }

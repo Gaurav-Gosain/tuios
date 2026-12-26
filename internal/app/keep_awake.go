@@ -177,8 +177,8 @@ func (m *OS) dockAwakeCell() string {
 		if pal.Depth == chromekit.Depth16 {
 			return pal.Mark(renderDockCell(glyph, config.DockCellStyle{}, pal), chromekit.RowState{Cursor: true, Focused: true})
 		}
-		return lipgloss.NewStyle().Background(pal.Accent).Foreground(theme.Readable(pal.PillFg, pal.Accent)).
-			Bold(true).Render(" " + glyph + " ")
+		return overlay.BoldText(pal.Accent, theme.Readable(pal.PillFg, pal.Accent),
+			true, " "+glyph+" ")
 	case awakeCellArmed:
 		return sgrFg(theme.Readable(pal.AccentBright, pal.Canvas), " "+glyph+" ")
 	case awakeCellFailed:

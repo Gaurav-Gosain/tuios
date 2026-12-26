@@ -134,14 +134,14 @@ func (m *OS) sidebarFoldMark(collapsed, cursor bool, bg color.Color, pal chromek
 	if cursor {
 		return sidebarStyle(bg, pal.Fg).Reverse(true).Render(glyph)
 	}
-	return sidebarStyle(bg, pal.FgMute).Render(glyph)
+	return sidebarPaint(bg, pal.FgMute, glyph)
 }
 
 func sidebarComposeFoldRow(indent int, gutter, glyph, name, right, fold string, cw int, bg color.Color) string {
-	row := gutter + sidebarStyle(bg, nil).Render(strings.Repeat(" ", max(indent, 0))) +
+	row := gutter + sidebarPaint(bg, nil, strings.Repeat(" ", max(indent, 0))) +
 		sidebarMarkCell(glyph, bg) + name
 	gap := max(cw-lipgloss.Width(row)-lipgloss.Width(right)-lipgloss.Width(fold), 0)
-	return sidebarFit(row+sidebarStyle(bg, nil).Render(strings.Repeat(" ", gap))+right+fold, cw, bg)
+	return sidebarFit(row+sidebarPaint(bg, nil, strings.Repeat(" ", gap))+right+fold, cw, bg)
 }
 
 const sidebarFoldCells = 2
@@ -208,7 +208,7 @@ func (m *OS) sidebarRepoRow(node sessiontree.Node, cw int, pal chromekit.Palette
 	right, rightW := "", 0
 	if collapsed && node.WindowCount > 0 {
 		count := strconv.Itoa(node.WindowCount)
-		right = sidebarStyle(rowBg, pal.FgMute).Render(count)
+		right = sidebarPaint(rowBg, pal.FgMute, count)
 		rightW = lipgloss.Width(count)
 	}
 
@@ -244,7 +244,7 @@ func (m *OS) sidebarRepoRow(node sessiontree.Node, cw int, pal chromekit.Palette
 		name = railCurrentName(overlay.Truncate(title, max(nameW-capsW, 1)), tint, rowBg, pal, &m.Settings)
 		gutter = sidebarGutterNameMarked(state, rowBg, pal, &m.Settings)
 	} else {
-		name = sidebarStyle(rowBg, fg).Bold(sidebarAttention(state)).Render(overlay.Truncate(title, nameW))
+		name = sidebarPaintBold(rowBg, fg, sidebarAttention(state), overlay.Truncate(title, nameW))
 	}
 	fold := m.sidebarFoldMark(collapsed, false, rowBg, pal)
 	return sidebarComposeFoldRow(indent, gutter, glyph, name, right, fold, cw, rowBg)

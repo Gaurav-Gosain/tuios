@@ -357,10 +357,10 @@ func (m *OS) railGitRight(row fileRowSpec, bg color.Color, pal chromekit.Palette
 		if chromekit.UseASCII() || m.Settings.UseASCIIOnly {
 			dot = "*"
 		}
-		return sidebarStyle(bg, pal.FgDim).Render(dot), 1, nil
+		return sidebarPaint(bg, pal.FgDim, dot), 1, nil
 	}
 	ink := theme.ReadableAt(railGitInk(letter, pal), m.sidebarGroundOr(bg), theme.ContrastFloor)
-	return sidebarStyle(bg, ink).Bold(true).Render(letter), 1, ink
+	return sidebarPaintBold(bg, ink, true, letter), 1, ink
 }
 
 func (m *OS) railGitWatchTargets() (dirs []string, key string) {

@@ -50,7 +50,7 @@ func (m *OS) transfersDockCell() string {
 	ink := func(c color.Color) lipgloss.Style {
 		return lipgloss.NewStyle().Background(bg).Foreground(theme.Readable(c, bg))
 	}
-	pad := lipgloss.NewStyle().Background(bg).Render(" ")
+	pad := overlay.PlainText(bg, " ")
 
 	var failed, asks, waiting, active int
 	var size, done int64
@@ -122,7 +122,7 @@ func (m *OS) transfersHostFigure(host string, rowBg color.Color, pal chromekit.P
 		return "", 0
 	}
 	text := transferArrow() + " " + strconv.Itoa(pct) + "%"
-	return sidebarStyle(rowBg, pal.Accent).Render(text), lipgloss.Width(text)
+	return sidebarPaint(rowBg, pal.Accent, text), lipgloss.Width(text)
 }
 
 func (m *OS) transfersKeyHint(action, label string) (overlay.Hint, bool) {

@@ -397,7 +397,7 @@ func sidebarStripHeaderCell(noun, add string, cw int, lit bool, bg color.Color, 
 	if add == "" {
 		add = " "
 	}
-	return sidebarFit(sidebarStyle(bg, fg).Render(add)+sidebarStyle(bg, fg).Render(label), cw, bg)
+	return sidebarFit(sidebarPaint(bg, fg, add)+sidebarPaint(bg, fg, label), cw, bg)
 }
 
 func (m *OS) sidebarStripTerminalCell(e sidebarTerminalEntry, peeked bool, cw int, pal chromekit.Palette, bg color.Color, lit bool) string {
@@ -428,9 +428,9 @@ func stripStateMark(state string, doneSeen bool, running int, pal chromekit.Pale
 
 func stripCell(lead string, leadFg color.Color, mark string, markFg color.Color, cw int, bg color.Color) string {
 	if lipgloss.Width(lead)+lipgloss.Width(mark) > cw {
-		return sidebarFit(sidebarStyle(bg, markFg).Render(mark), cw, bg)
+		return sidebarFit(sidebarPaint(bg, markFg, mark), cw, bg)
 	}
-	return sidebarFit(sidebarStyle(bg, leadFg).Render(lead)+sidebarStyle(bg, markFg).Render(mark), cw, bg)
+	return sidebarFit(sidebarPaint(bg, leadFg, lead)+sidebarPaint(bg, markFg, mark), cw, bg)
 }
 
 func stripRestingInk(lit bool, pal chromekit.Palette) color.Color {
@@ -453,7 +453,7 @@ func sidebarStripBadgeCell(info sidebarStripBadgeInfo, cw int, pal chromekit.Pal
 	if lipgloss.Width(count+glyph) > cw {
 		glyph = ""
 	}
-	return sidebarFit(sidebarStyle(bg, pal.Canvas).Bold(true).Render(count+glyph), cw, bg)
+	return sidebarFit(sidebarPaintBold(bg, pal.Canvas, true, count+glyph), cw, bg)
 }
 
 func sidebarStripMoreCell(cw int, pal chromekit.Palette, bg color.Color, lit bool) string {
@@ -465,8 +465,7 @@ func sidebarStripMoreCell(cw int, pal chromekit.Palette, bg color.Color, lit boo
 	if lit {
 		fg = pal.Fg
 	}
-	return sidebarFit(sidebarStyle(bg, nil).Render(" ")+
-		sidebarStyle(bg, fg).Render(mark), cw, bg)
+	return sidebarFit(sidebarPaint(bg, nil, " ")+sidebarPaint(bg, fg, mark), cw, bg)
 }
 
 func sidebarStripControlCell(glyph string, cw int, edgeLeft, lit bool, bg color.Color, pal chromekit.Palette) string {
@@ -478,8 +477,7 @@ func sidebarStripControlCell(glyph string, cw int, edgeLeft, lit bool, bg color.
 	if !edgeLeft {
 		x0 = 0
 	}
-	return sidebarFit(sidebarStyle(bg, nil).Render(strings.Repeat(" ", x0))+
-		sidebarStyle(bg, fg).Render(glyph), cw, bg)
+	return sidebarFit(sidebarPaint(bg, nil, strings.Repeat(" ", x0))+sidebarPaint(bg, fg, glyph), cw, bg)
 }
 
 func (m *OS) sidebarStripCell(node sessiontree.Node, cw int, pal chromekit.Palette, bg color.Color, lit bool) string {

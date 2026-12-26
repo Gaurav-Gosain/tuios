@@ -90,8 +90,8 @@ func renderHints(f fittedHints, sep int, bg color.Color, pal chromekit.Palette) 
 			}
 		}), w
 	}
-	keyStyle := Style(bg).Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true)
-	labelStyle := Style(bg).Foreground(pal.FgDim)
+	keyStyle := BoldStyle(bg, chromekit.Readable(pal.AccentBright, bg), true)
+	labelStyle := ColorStyle(bg, pal.FgDim)
 	gap := labelStyle.Render(strings.Repeat(" ", sep))
 	var b strings.Builder
 	for i, h := range f.Hints {
@@ -122,7 +122,7 @@ func FrameBlock(rows []string, totalW int, bg color.Color, pal chromekit.Palette
 		return rows
 	}
 	tl, tr, bl, br, h, v := PanelFrame(pal)
-	edge := Style(bg).Foreground(pal.FrameInk(pal.Edge))
+	edge := ColorStyle(bg, pal.FrameInk(pal.Edge))
 	side := edge.Render(v)
 	out := make([]string, len(rows))
 	out[0] = edge.Render(tl + strings.Repeat(h, totalW-2) + tr)

@@ -99,7 +99,7 @@ func PanelFrame(pal chromekit.Palette) (tl, tr, bl, br, h, v string) {
 // Panel's solid rule: lighter, so it divides without drawing a second frame.
 func DashRule(width int, bg color.Color, pal chromekit.Palette) string {
 	ch := chromekit.DashRuleGlyph()
-	return Style(bg).Foreground(pal.FgMute).Render(strings.Repeat(ch, max(width, 0)))
+	return Text(bg, pal.FgMute, strings.Repeat(ch, max(width, 0)))
 }
 
 // EnterKey names the return key for a hint strip: the glyph where it renders,
@@ -146,7 +146,7 @@ func Cursor(ch string, bg, fg color.Color) string {
 	if ch == "" {
 		ch = " "
 	}
-	return Style(bg).Foreground(fg).Reverse(true).Render(ch)
+	return ColorStyle(bg, fg).Reverse(true).Render(ch)
 }
 
 // FitHintStrip renders key hints as one line on the given background, in the
@@ -209,15 +209,13 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 	if chromekit.CurrentLook().Framed() {
 		ink = chromekit.MixColors(bg, pal.Fg, 0.20)
 	}
-	frame := Style(bg).Foreground(ink)
+	frame := ColorStyle(bg, ink)
 	rule := func(n int) string { return frame.Render(strings.Repeat(h, max(n, 0))) }
 
 	top := frame.Render(tl)
 	if title := Truncate(d.Title, max(w-3, 1)); title != "" {
-		top += rule(1) +
-			Style(bg).Render(" ") +
-			edgeTitleStyle(bg, pal).Render(title) +
-			Style(bg).Render(" ") +
+		top += rule(1) + PlainText(bg, " ") +
+			edgeTitleStyle(bg, pal).Render(title) + PlainText(bg, " ") +
 			rule(w-lipgloss.Width(title)-3)
 	} else {
 		top += rule(w)
@@ -232,7 +230,7 @@ func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
 	}
 	bottom := frame.Render(bl)
 	if stripW > 0 {
-		bottom += rule(w-stripW-3) + Style(bg).Render(" ") + strip + Style(bg).Render(" ") + rule(1)
+		bottom += rule(w-stripW-3) + PlainText(bg, " ") + strip + PlainText(bg, " ") + rule(1)
 	} else {
 		bottom += rule(w)
 	}
@@ -275,14 +273,14 @@ func (d Dialog) hintHits(fitted fittedHints, x, y int) []HintHit {
 
 func dialogTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
 	t := kitlook.Slot(pal, "dialog.title", ui.Neutral, bg)
-	return Style(bg).Foreground(t.Fg).Bold(t.Bold)
+	return BoldStyle(bg, t.Fg, t.Bold)
 }
 
 func edgeTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
 	if chromekit.CurrentLook().Title == token.TitleEdge {
-		return Style(bg).Foreground(pal.FgDim)
+		return ColorStyle(bg, pal.FgDim)
 	}
-	return Style(bg).Foreground(chromekit.Readable(pal.Accent, bg)).Bold(true)
+	return BoldStyle(bg, chromekit.Readable(pal.Accent, bg), true)
 }
 
 func raisedTitle(title string, bg color.Color, pal chromekit.Palette) string {
@@ -291,11 +289,11 @@ func raisedTitle(title string, bg color.Color, pal chromekit.Palette) string {
 	}
 	switch chromekit.CurrentLook().Title {
 	case token.TitleTab:
-		return Style(pal.Card).Foreground(pal.FgDim).Render(" " + title + " ")
+		return Text(pal.Card, pal.FgDim, " "+title+" ")
 	case token.TitlePlain, token.TitleEdge:
-		return Style(bg).Foreground(pal.FgDim).Render(title)
+		return Text(bg, pal.FgDim, title)
 	case token.TitleAccent:
-		return Style(bg).Foreground(pal.Accent).Render(title)
+		return Text(bg, pal.Accent, title)
 	}
 	return dialogTitleStyle(bg, pal).Render(title)
 }
@@ -309,7 +307,7 @@ func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
 	bg := DialogGround(pal)
 	w := max(d.Width, MinDialogWidth)
 	totalW := w + 2
-	side := Style(bg).Render(" ")
+	side := PlainText(bg, " ")
 
 	top := side + side + raisedTitle(Truncate(d.Title, max(w-3, 1)), bg, pal)
 	var lines []string
@@ -334,7 +332,7 @@ func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
 		}
 		strip, stripW = renderHints(fitted, dialogSep, band, pal)
 	}
-	bottom := Style(band).Render(strings.Repeat(" ", max(w-stripW, 0))) + strip
+	bottom := PlainText(band, strings.Repeat(" ", max(w-stripW, 0))) + strip
 	lines = append(lines, chromekit.Fill(bottom, totalW, band))
 
 	return strings.Join(lines, "\n"), Geometry{
@@ -366,7 +364,7 @@ func FieldLine(before, at, after string, width int, bg, fg color.Color) string {
 		before = before[size:]
 	}
 	after = ansi.Truncate(after, max(room-ansi.StringWidth(before), 0), "")
-	text := Style(bg).Foreground(fg)
+	text := ColorStyle(bg, fg)
 	return text.Render(before) + Cursor(caret, bg, fg) + text.Render(after)
 }
 
@@ -409,10 +407,10 @@ func FieldLineSelect(text string, caret, lo, hi, width int, bg, fg, selBg, selFg
 		_, size := firstRune(text[start:])
 		start += size
 	}
-	plain := Style(bg).Foreground(fg)
-	sel := Style(selBg).Foreground(selFg)
+	plain := ColorStyle(bg, fg)
+	sel := ColorStyle(selBg, selFg)
 	if selBg == nil || chromekit.IsNoColor(selBg) {
-		sel = Style(bg).Foreground(fg).Reverse(true)
+		sel = ColorStyle(bg, fg).Reverse(true)
 	}
 	var b strings.Builder
 	used := 0

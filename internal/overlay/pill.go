@@ -29,15 +29,15 @@ func filled() bool { return chromekit.CurrentDepth() != chromekit.Depth16 }
 func Pill(label string, fill, fg, ground color.Color, bold bool) string {
 	if !filled() {
 		if _, ok := fill.(ansi.BasicColor); ok {
-			return Style(nil).Foreground(fill).Reverse(true).Bold(bold).Render(" " + label + " ")
+			return ColorStyle(nil, fill).Reverse(true).Bold(bold).Render(" " + label + " ")
 		}
-		return Style(nil).Foreground(fg).Bold(bold).Render(" " + label + " ")
+		return BoldText(nil, fg, bold, " "+label+" ")
 	}
-	body := Style(fill).Foreground(fg).Bold(bold)
+	body := BoldStyle(fill, fg, bold)
 	if !UseNerdFonts() || chromekit.UseASCII() {
 		return body.Render(" " + label + " ")
 	}
-	edge := Style(ground).Foreground(fill)
+	edge := ColorStyle(ground, fill)
 	return edge.Render(pillCapLeft) + body.Render(label) + edge.Render(pillCapRight)
 }
 
@@ -91,7 +91,7 @@ func bgParam(c color.Color) string {
 	if p, ok := bgMemo.m[c]; ok {
 		return p
 	}
-	s := Style(c).Render(" ")
+	s := PlainText(c, " ")
 	p := ""
 	if i := strings.Index(s, "\x1b["); i >= 0 {
 		if j := strings.IndexByte(s[i:], 'm'); j > 2 {

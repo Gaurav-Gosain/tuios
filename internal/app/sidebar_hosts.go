@@ -838,11 +838,11 @@ func (m *OS) sidebarHostRowLit(node sessiontree.Node, cw int, pal chromekit.Pale
 		right = style.Render(label)
 	case blocked > 0:
 		fig := strconv.Itoa(blocked) + agentStateIndicator(worst)
-		right = sidebarStyle(rowBg, sidebarSeverityColor(worst, pal)).Render(fig)
+		right = sidebarPaint(rowBg, sidebarSeverityColor(worst, pal), fig)
 		rightW = lipgloss.Width(fig)
 	case collapsed && node.WindowCount > 0:
 		count := strconv.Itoa(node.WindowCount)
-		right = sidebarStyle(rowBg, pal.FgMute).Render(count)
+		right = sidebarPaint(rowBg, pal.FgMute, count)
 		rightW = lipgloss.Width(count)
 	case add != "":
 		right = add
@@ -858,11 +858,11 @@ func (m *OS) sidebarHostRowLit(node sessiontree.Node, cw int, pal chromekit.Pale
 	if collapsed {
 		mark = m.Settings.GetRailFoldShutGlyph()
 	}
-	glyph := sidebarStyle(rowBg, pal.FgMute).Render(mark)
+	glyph := sidebarPaint(rowBg, pal.FgMute, mark)
 	if up {
 		if fig, w := m.transfersHostFigure(node.Host, rowBg, pal); w > 0 {
 			if right != "" {
-				right = fig + sidebarStyle(rowBg, nil).Render(" ") + right
+				right = fig + sidebarPaint(rowBg, nil, " ") + right
 				rightW += w + 1
 			} else {
 				right, rightW = fig, w
@@ -870,7 +870,7 @@ func (m *OS) sidebarHostRowLit(node sessiontree.Node, cw int, pal chromekit.Pale
 		}
 		nameRoom = sidebarNameAvail(cw, rightW)
 	}
-	name := sidebarStyle(rowBg, ink).Render(m.railCutName(title, nameRoom))
+	name := sidebarPaint(rowBg, ink, m.railCutName(title, nameRoom))
 	gutter := sidebarGutter(here && collapsed, "", rowBg, pal, &m.Settings)
 	return sidebarComposeRuledRow(0, gutter, glyph, name, right, cw, rowBg, pal, &m.Settings)
 }
@@ -880,7 +880,7 @@ func (m *OS) sidebarRemoteSessionRow(node sessiontree.Node, cw, variant int, pal
 	right, rightW := "", 0
 	if m.Settings.SidebarShowCounts && showCounts && node.WindowCount > 0 && variant == sidebarVariantFull {
 		count := strconv.Itoa(node.WindowCount)
-		right = sidebarStyle(rowBg, pal.FgMute).Render(count)
+		right = sidebarPaint(rowBg, pal.FgMute, count)
 		rightW = lipgloss.Width(count)
 	}
 	ink := pal.FgMute
@@ -893,7 +893,7 @@ func (m *OS) sidebarRemoteSessionRow(node sessiontree.Node, cw, variant int, pal
 		ink = pal.FgMute
 		if node.Message != "" && variant == sidebarVariantFull {
 			cmd := printableTitle(node.Message)
-			right = sidebarStyle(rowBg, pal.FgMute).Render(cmd)
+			right = sidebarPaint(rowBg, pal.FgMute, cmd)
 			rightW = lipgloss.Width(cmd)
 		}
 	}
@@ -903,13 +903,13 @@ func (m *OS) sidebarRemoteSessionRow(node sessiontree.Node, cw, variant int, pal
 	if !keepCount {
 		right = ""
 	}
-	name := sidebarStyle(rowBg, ink).Render(m.railCutName(title, nameRoom))
-	gutter := sidebarStyle(rowBg, nil).Render(" ")
-	glyph := sidebarStyle(rowBg, pal.FgMute).Render(m.Settings.GetRailBullet())
+	name := sidebarPaint(rowBg, ink, m.railCutName(title, nameRoom))
+	gutter := sidebarPaint(rowBg, nil, " ")
+	glyph := sidebarPaint(rowBg, pal.FgMute, m.Settings.GetRailBullet())
 	if m.hostIsUp(node.Host) && agentStateIndicator(node.AgentState) != "" {
 		glyph = sidebarGlyph(node.AgentState, node.DoneSeen, node.Subagents, rowBg, pal, &m.Settings)
 	} else if minimized {
-		glyph = sidebarStyle(rowBg, pal.FgMute).Render(rexMinimizedGlyph())
+		glyph = sidebarPaint(rowBg, pal.FgMute, rexMinimizedGlyph())
 	}
 	return sidebarComposeGroupRow(indent, gutter, glyph, name, right, cw, rowBg)
 }

@@ -136,7 +136,7 @@ func (m *OS) sidebarKinRow(e sidebarAgentEntry, cw int, pal chromekit.Palette, s
 			return sidebarFit("", cw, rowBg)
 		}
 		lead := pad.Render(strings.Repeat(" ", sidebarNameCol()+indent))
-		return sidebarFit(lead+sidebarStyle(rowBg, pal.FgMute).Render(
+		return sidebarFit(lead+sidebarPaint(rowBg, pal.FgMute,
 			overlay.Truncate(e.KinNames, sidebarNameAvailIn(cw, 0, indent))), cw, rowBg)
 	}
 	mark := m.Settings.GetRailFoldOpenGlyph()
@@ -147,6 +147,6 @@ func (m *OS) sidebarKinRow(e sidebarAgentEntry, cw int, pal chromekit.Palette, s
 	if st.lit() {
 		fg = pal.Fg
 	}
-	body := sidebarStyle(rowBg, fg).Render(overlay.Truncate(e.Kin, sidebarNameAvailIn(cw, 0, indent)))
-	return sidebarComposeGroupRow(indent, pad.Render(" "), sidebarStyle(rowBg, pal.FgMute).Render(mark), body, "", cw, rowBg)
+	body := sidebarPaint(rowBg, fg, overlay.Truncate(e.Kin, sidebarNameAvailIn(cw, 0, indent)))
+	return sidebarComposeGroupRow(indent, pad.Render(" "), sidebarPaint(rowBg, pal.FgMute, mark), body, "", cw, rowBg)
 }

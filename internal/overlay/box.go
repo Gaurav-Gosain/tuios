@@ -42,10 +42,10 @@ func (b Box) Render(bg color.Color, pal chromekit.Palette) []string {
 	if b.Active {
 		edgeInk, titleInk = chromekit.Readable(pal.Accent, bg), chromekit.Readable(pal.Accent, bg)
 	}
-	edge := Style(bg).Foreground(edgeInk)
+	edge := ColorStyle(bg, edgeInk)
 	rule := func(n int) string { return edge.Render(strings.Repeat(h, max(n, 0))) }
-	pad := Style(bg).Render(" ")
-	note := Style(bg).Foreground(pal.FgMute)
+	pad := PlainText(bg, " ")
+	note := ColorStyle(bg, pal.FgMute)
 
 	border := func(left, right string, lc, rc string) string {
 		lw, rw := lipgloss.Width(left), lipgloss.Width(right)
@@ -85,7 +85,7 @@ func (b Box) Render(bg color.Color, pal chromekit.Palette) []string {
 
 	title := ""
 	if b.Title != "" {
-		title = Style(bg).Foreground(titleInk).Bold(true).Render(b.Title)
+		title = BoldText(bg, titleInk, true, b.Title)
 	}
 	right := ""
 	if b.Note != "" {

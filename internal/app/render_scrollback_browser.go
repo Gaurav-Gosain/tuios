@@ -479,7 +479,7 @@ func browserFooterHints(hints []browserHint, maxWidth int, s *config.Settings, p
 
 	renderHint := func(h browserHint) string {
 		left := coloredText(pillBg, pillLeft)
-		key := lipgloss.NewStyle().Background(pillBg).Foreground(pillFg).Render(" " + h.key + " ")
+		key := overlay.Text(pillBg, pillFg, " "+h.key+" ")
 		right := coloredText(pillBg, pillRight)
 		desc := coloredText(descFg, " "+h.desc)
 		return left + key + right + desc

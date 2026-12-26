@@ -94,7 +94,7 @@ func tooltipLabel(text string, room int, pal chromekit.Palette) string {
 	if chromekit.CurrentLook().Framed() {
 		bg = pal.Card
 	}
-	return lipgloss.NewStyle().Background(bg).Foreground(chromekit.Readable(pal.Fg, bg)).Render(body)
+	return overlay.Text(bg, chromekit.Readable(pal.Fg, bg), body)
 }
 
 func tooltipLayer(label string, anchor overlay.Rect, side overlay.Side, screen overlay.Rect, id string) *lipgloss.Layer {

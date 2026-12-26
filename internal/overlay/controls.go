@@ -63,7 +63,7 @@ func Chip(label string, bg, fg color.Color) string {
 // footer and every dialog tell the user to press.
 func KeyBadge(key string, pal chromekit.Palette) string {
 	if !filled() {
-		return Style(nil).Foreground(chromekit.Readable(pal.AccentBright, pal.Card)).Background(pal.Card).Bold(true).Render(" " + key + " ")
+		return BoldText(pal.Card, chromekit.Readable(pal.AccentBright, pal.Card), true, " "+key+" ")
 	}
 	return kitlook.Inline(pal, pal.Panel, UseNerdFonts(), kit.KbdWidth(key), func(f *ui.Frame) { kit.Kbd(f, 0, 0, key) })
 }
@@ -77,7 +77,7 @@ func KeyBadges(keys []string, bg color.Color, pal chromekit.Palette) string {
 	for _, k := range keys {
 		badges = append(badges, KeyBadge(k, pal))
 	}
-	return strings.Join(badges, Style(bg).Render(" "))
+	return strings.Join(badges, PlainText(bg, " "))
 }
 
 // Cycler renders an enum value as a ‹ value › control on the given row
@@ -91,9 +91,8 @@ func Cycler(value string, selected bool, bg color.Color, pal chromekit.Palette) 
 		valColor = pal.Fg
 	}
 	left, right := chromekit.ArrowLeft(), chromekit.ArrowRight()
-	arrow := Style(bg).Foreground(arrowColor)
-	return arrow.Render(left+" ") +
-		Style(bg).Foreground(valColor).Bold(selected).Render(value) +
+	arrow := ColorStyle(bg, arrowColor)
+	return arrow.Render(left+" ") + BoldText(bg, valColor, selected, value) +
 		arrow.Render(" "+right)
 }
 
@@ -117,9 +116,8 @@ func Toggle(on, selected bool, bg color.Color, pal chromekit.Palette) string {
 	if selected {
 		bracketColor = pal.AccentBright
 	}
-	bracket := Style(bg).Foreground(bracketColor)
-	return bracket.Render("[ ") +
-		Style(bg).Foreground(fg).Bold(true).Render(label) +
+	bracket := ColorStyle(bg, bracketColor)
+	return bracket.Render("[ ") + BoldText(bg, fg, true, label) +
 		bracket.Render(" ]")
 }
 
@@ -134,20 +132,20 @@ func Rule(width int, bg color.Color, pal chromekit.Palette) string {
 	switch rule {
 	case token.RuleDashed:
 		ink := chromekit.MixColors(bg, pal.Fg, 0.16)
-		return Style(bg).Render(" ") + Style(bg).Foreground(ink).Render(strings.Repeat(chromekit.DashRuleGlyph(), max(width-2, 0))) + Style(bg).Render(" ")
+		return PlainText(bg, " ") + Text(bg, ink, strings.Repeat(chromekit.DashRuleGlyph(), max(width-2, 0))) + PlainText(bg, " ")
 	case token.RuleSolid:
 		ink := chromekit.MixColors(bg, pal.Fg, 0.20)
 		if chromekit.CurrentLook().Framed() {
-			return Style(bg).Foreground(ink).Render(strings.Repeat(chromekit.RuleGlyph(), max(width, 0)))
+			return Text(bg, ink, strings.Repeat(chromekit.RuleGlyph(), max(width, 0)))
 		}
-		return Style(bg).Render(" ") + Style(bg).Foreground(ink).Render(strings.Repeat(chromekit.RuleGlyph(), max(width-2, 0))) + Style(bg).Render(" ")
+		return PlainText(bg, " ") + Text(bg, ink, strings.Repeat(chromekit.RuleGlyph(), max(width-2, 0))) + PlainText(bg, " ")
 	case token.RuleBlank:
-		return Style(bg).Render(strings.Repeat(" ", max(width, 0)))
+		return PlainText(bg, strings.Repeat(" ", max(width, 0)))
 	}
 	if filled() {
-		return Style(bg).Render(strings.Repeat(" ", max(width, 0)))
+		return PlainText(bg, strings.Repeat(" ", max(width, 0)))
 	}
-	return Style(bg).Foreground(pal.FgMute).Render(strings.Repeat(chromekit.RuleGlyph(), max(width, 0)))
+	return Text(bg, pal.FgMute, strings.Repeat(chromekit.RuleGlyph(), max(width, 0)))
 }
 
 // Truncate shortens s to fit within maxWidth display cells, appending an

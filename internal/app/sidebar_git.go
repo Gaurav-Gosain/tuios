@@ -204,12 +204,12 @@ func (m *OS) sidebarGitRow(row gitRowSpec, cw int, pal chromekit.Palette, st sid
 		if row.Kind == gitRowBranch {
 			right = gitDivergenceToken(row.Right, rowBg, pal)
 		} else {
-			right = sidebarStyle(rowBg, pal.Warn).Render(row.Right)
+			right = sidebarPaint(rowBg, pal.Warn, row.Right)
 		}
 	}
 
 	ink := pal.FgDim
-	glyph := sidebarStyle(rowBg, pal.FgMute).Render(m.Settings.GetRailBullet())
+	glyph := sidebarPaint(rowBg, pal.FgMute, m.Settings.GetRailBullet())
 	if row.Kind == gitRowRepo {
 		ink = pal.Fg
 		glyph = sidebarQuietDot(rowBg, pal, &m.Settings)
@@ -222,7 +222,7 @@ func (m *OS) sidebarGitRow(row gitRowSpec, cw int, pal chromekit.Palette, st sid
 	if row.Kind == gitRowBranch {
 		indent = m.sidebarRowIndent()
 	}
-	name := sidebarStyle(rowBg, ink).Render(
+	name := sidebarPaint(rowBg, ink,
 		overlay.Truncate(printableTitle(row.Name), sidebarNameAvailIn(cw, rightW, indent)))
 	gutter := sidebarGutter(false, "", rowBg, pal, &m.Settings)
 	return sidebarComposeGroupRow(indent, gutter, glyph, name, right, cw, rowBg)
@@ -235,7 +235,7 @@ func gitDivergenceToken(text string, rowBg color.Color, pal chromekit.Palette) s
 		if part.behind {
 			ink = pal.Warn
 		}
-		out.WriteString(sidebarStyle(rowBg, ink).Render(part.text))
+		out.WriteString(sidebarPaint(rowBg, ink, part.text))
 	}
 	return out.String()
 }

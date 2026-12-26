@@ -153,7 +153,7 @@ func (m *OS) sidebarFilesHeaderCd(cw int, pal chromekit.Palette, hoverX int, cur
 	if cursor || (hoverX >= span.X0 && hoverX < span.X1) {
 		ink = pal.Fg
 	}
-	return sidebarStyle(nil, ink).Render(fileTokenCd), span, true
+	return sidebarPaint(nil, ink, fileTokenCd), span, true
 }
 
 const fileTokenClose = "x"
@@ -172,7 +172,7 @@ func (m *OS) sidebarFilesHeaderClose(cw int, pal chromekit.Palette, hoverX int, 
 	if cursor || (hoverX >= span.X0 && hoverX < span.X1) {
 		ink = pal.Fg
 	}
-	return sidebarStyle(nil, ink).Render(fileTokenClose), span, true
+	return sidebarPaint(nil, ink, fileTokenClose), span, true
 }
 
 func (m *OS) sidebarFilesHeaderRow(cdTok string, hasCd bool, closeTok string, hasClose bool, cw int, pal chromekit.Palette) string {
@@ -186,18 +186,18 @@ func (m *OS) sidebarFilesHeaderRow(cdTok string, hasCd bool, closeTok string, ha
 	right := ""
 	if room > 0 {
 		if path := truncPathLeft(shortenHome(m.filesView.Dir), room); path != "" {
-			right = sidebarStyle(nil, pal.FgDim).Render(path)
+			right = sidebarPaint(nil, pal.FgDim, path)
 		}
 	}
 	if hasCd {
 		if right != "" {
-			right += sidebarStyle(nil, nil).Render(" ")
+			right += sidebarPaint(nil, nil, " ")
 		}
 		right += cdTok
 	}
 	if hasClose {
 		if right != "" {
-			right += sidebarStyle(nil, nil).Render(" ")
+			right += sidebarPaint(nil, nil, " ")
 		}
 		right += closeTok
 	}
@@ -205,8 +205,8 @@ func (m *OS) sidebarFilesHeaderRow(cdTok string, hasCd bool, closeTok string, ha
 }
 
 func sidebarFilesEmptyRow(cw int, pal chromekit.Palette) string {
-	return sidebarFit(sidebarStyle(nil, pal.FgMute).
-		Render(" "+overlay.Truncate("no directory yet", max(cw-2, 1))), cw, nil)
+	return sidebarFit(sidebarPaint(nil, pal.FgMute,
+		" "+overlay.Truncate("no directory yet", max(cw-2, 1))), cw, nil)
 }
 
 func (m *OS) sidebarFileRow(row fileRowSpec, cw int, pal chromekit.Palette, st sidebarRowState) string {
@@ -220,8 +220,7 @@ func (m *OS) sidebarFileRow(row fileRowSpec, cw int, pal chromekit.Palette, st s
 		if row.Warn {
 			ink = pal.Warning
 		}
-		return sidebarFit(sidebarStyle(bg, nil).Render(strings.Repeat(" ", sidebarNameCol()))+
-			sidebarStyle(bg, ink).Render(overlay.Truncate(row.Name, sidebarNameAvail(cw, 0))), cw, bg)
+		return sidebarFit(sidebarPaint(bg, nil, strings.Repeat(" ", sidebarNameCol()))+sidebarPaint(bg, ink, overlay.Truncate(row.Name, sidebarNameAvail(cw, 0))), cw, bg)
 	}
 
 	shown := printableTitle(row.Name)
@@ -245,12 +244,12 @@ func (m *OS) sidebarFileRow(row fileRowSpec, cw int, pal chromekit.Palette, st s
 	if mark.Hex != "" {
 		glyphInk = theme.FileIconInkOn(mark.Hex, m.sidebarGroundOr(bg))
 	}
-	glyph := sidebarStyle(bg, glyphInk).Render(mark.Glyph)
+	glyph := sidebarPaint(bg, glyphInk, mark.Glyph)
 	right, rightW, gitInk := m.railGitRight(row, bg, pal)
 	if gitInk != nil {
 		ink = gitInk
 	}
-	body := sidebarStyle(bg, ink).Render(overlay.Truncate(shown, sidebarNameAvail(cw, rightW)))
+	body := sidebarPaint(bg, ink, overlay.Truncate(shown, sidebarNameAvail(cw, rightW)))
 	return sidebarComposeRow(gutter, glyph, body, right, cw, bg)
 }
 
@@ -260,9 +259,9 @@ func (m *OS) sidebarFileTreeRow(row fileRowSpec, cw int, pal chromekit.Palette, 
 	gutter := sidebarGutter(false, "", bg, pal, s)
 	guide := ""
 	if row.Guide != "" {
-		guide = sidebarStyle(bg, sidebarRuleInk(bg, pal)).Render(row.Guide)
+		guide = sidebarPaint(bg, sidebarRuleInk(bg, pal), row.Guide)
 	}
-	gap := sidebarStyle(bg, nil).Render(" ")
+	gap := sidebarPaint(bg, nil, " ")
 	col := m.fileTreeNameCol(row)
 
 	if row.Note {
@@ -271,8 +270,7 @@ func (m *OS) sidebarFileTreeRow(row fileRowSpec, cw int, pal chromekit.Palette, 
 			ink = pal.Warning
 		}
 		at := 1 + lipgloss.Width(row.Guide) + 2
-		return sidebarFit(gutter+guide+gap+gap+
-			sidebarStyle(bg, ink).Render(overlay.Truncate(row.Name, max(cw-at-1, 1))), cw, bg)
+		return sidebarFit(gutter+guide+gap+gap+sidebarPaint(bg, ink, overlay.Truncate(row.Name, max(cw-at-1, 1))), cw, bg)
 	}
 
 	shown := printableTitle(row.Name)
@@ -303,7 +301,7 @@ func (m *OS) sidebarFileTreeRow(row fileRowSpec, cw int, pal chromekit.Palette, 
 	default:
 		chevron = s.GetRailFoldShutGlyph()
 	}
-	marks := sidebarStyle(bg, ink).Render(chevron) + gap
+	marks := sidebarPaint(bg, ink, chevron) + gap
 	if icons {
 		mark := fileRowMark(row.Icon, row.Dir, up, s)
 		if row.Dir && row.Open && mark.Glyph == defaultFileIconDir().Glyph {
@@ -313,19 +311,19 @@ func (m *OS) sidebarFileTreeRow(row fileRowSpec, cw int, pal chromekit.Palette, 
 		if mark.Hex != "" {
 			glyphInk = theme.FileIconInkOn(mark.Hex, m.sidebarGroundOr(bg))
 		}
-		marks += sidebarStyle(bg, glyphInk).Render(mark.Glyph) + gap
+		marks += sidebarPaint(bg, glyphInk, mark.Glyph) + gap
 	}
 	right, rightW, gitInk := m.railGitRight(row, bg, pal)
 	if gitInk != nil {
 		ink = gitInk
 	}
 	if rightW == 0 {
-		body := sidebarStyle(bg, ink).Render(overlay.Truncate(shown, max(cw-col-1, 1)))
+		body := sidebarPaint(bg, ink, overlay.Truncate(shown, max(cw-col-1, 1)))
 		return sidebarFit(gutter+guide+marks+body, cw, bg)
 	}
 	name := overlay.Truncate(shown, max(cw-col-rightW-3, 1))
 	gapW := max(cw-col-lipgloss.Width(name)-rightW-1, 1)
-	body := sidebarStyle(bg, ink).Render(name) + sidebarStyle(bg, nil).Render(strings.Repeat(" ", gapW)) + right
+	body := sidebarPaint(bg, ink, name) + sidebarPaint(bg, nil, strings.Repeat(" ", gapW)) + right
 	return sidebarFit(gutter+guide+marks+body, cw, bg)
 }
 

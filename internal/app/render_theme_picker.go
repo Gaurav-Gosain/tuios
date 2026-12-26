@@ -114,7 +114,7 @@ func themeSwatchStrip(id string, bg color.Color) string {
 	colors := theme.ThemeSwatch(id)
 	var b strings.Builder
 	for _, c := range colors {
-		b.WriteString(lipgloss.NewStyle().Background(c).Render("  "))
+		b.WriteString(overlay.PlainText(c, "  "))
 	}
 	return b.String() + overlay.PlainText(bg, " ")
 }
@@ -138,7 +138,7 @@ func themeSpecimen(id string, width int, pal chromekit.Palette) string {
 		if w.slot >= 0 {
 			ink = slots[w.slot]
 		}
-		b.WriteString(lipgloss.NewStyle().Background(bg).Foreground(ink).Render(w.text))
+		b.WriteString(overlay.Text(bg, ink, w.text))
 		used += len(w.text)
 	}
 	if used > width {

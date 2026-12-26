@@ -242,8 +242,7 @@ func (m *OS) sidebarAgentFoldRow(e sidebarAgentEntry, cw int, pal chromekit.Pale
 		indent++
 		text, fg = e.FoldNames, pal.FgMute
 	}
-	return sidebarFit(sidebarStyle(rowBg, nil).Render(strings.Repeat(" ", indent))+
-		sidebarStyle(rowBg, fg).Render(overlay.Truncate(text, max(sidebarNameAvail(cw, 0)-(indent-sidebarNameCol()), 1))), cw, rowBg)
+	return sidebarFit(sidebarPaint(rowBg, nil, strings.Repeat(" ", indent))+sidebarPaint(rowBg, fg, overlay.Truncate(text, max(sidebarNameAvail(cw, 0)-(indent-sidebarNameCol()), 1))), cw, rowBg)
 }
 
 func (m *OS) railAgentOrder() []sidebarAgentEntry {
