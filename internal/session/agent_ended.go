@@ -158,7 +158,6 @@ func (t *agentEndTable) add(lead newsLead, now time.Time, ends []agentEnd, n chi
 	if b.timer == nil {
 		b.first = now
 	}
-	b.urgent = b.urgent || !n.finished
 	gather := newsFinishGather
 	if ms := testknob.Millis("news_gather_ms"); ms > 0 {
 		gather = ms
@@ -255,7 +254,7 @@ func (t *agentEndTable) endRead(r *leadRead, now time.Time, told []string) {
 		t.stampLocked(r.reader+" "+window, now)
 	}
 	for _, b := range t.leads {
-		if b.timer == nil && b.lead.reader() == r.reader {
+		if (b.timer == nil || b.urgent) && b.lead.reader() == r.reader {
 			t.armLocked(b, 0)
 		}
 	}
