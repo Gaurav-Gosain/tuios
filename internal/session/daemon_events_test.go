@@ -80,3 +80,26 @@ func TestStreamEventsEmitsGapMarker(t *testing.T) {
 		t.Fatalf("third line seq = %d, want 2", e2.Seq)
 	}
 }
+
+func TestAppendOutputEventLineMatchesJSON(t *testing.T) {
+	cases := []streamEvent{
+		{Seq: 42, Type: EventOutput, Session: "s0", Window: "win-1", PTYID: "pty-1", Bytes: 180, BootID: "0123456789abcdef", Time: 1700000000123456789},
+		{Type: EventOutput, Session: "work", Bytes: 1},
+		{Seq: 9, Type: EventOutput, Session: "s\"<>&", Window: "w\x7f", PTYID: "p", Bytes: 7, BootID: "b", Time: 1},
+		{Seq: 3, Type: EventOutput, Session: "s0", Host: "mac", Bytes: 5},
+	}
+	for _, ev := range cases {
+		got, err := appendEventLine(nil, ev)
+		if err != nil {
+			t.Fatalf("appendEventLine: %v", err)
+		}
+		raw, err := json.Marshal(ev)
+		if err != nil {
+			t.Fatalf("json.Marshal: %v", err)
+		}
+		want := append(escapeC1(raw), '\n')
+		if string(got) != string(want) {
+			t.Fatalf("appendEventLine(%+v) = %q, want %q", ev, got, want)
+		}
+	}
+}

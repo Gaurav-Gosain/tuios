@@ -441,11 +441,16 @@ func (p *portPane) busyPane() bool {
 }
 
 func portHintIn(data []byte) bool {
+	hasColon := bytes.IndexByte(data, ':') >= 0
 	for _, k := range portHintKeys {
+		isPort := k[0] == 'p' || k[0] == 'P'
+		if !isPort && !hasColon {
+			continue
+		}
 		i := bytes.Index(data, k)
 		for i >= 0 {
 			rest := data[i+len(k):]
-			if k[0] == 'p' || k[0] == 'P' {
+			if isPort {
 				rest = bytes.TrimLeft(rest, " ")
 				if len(rest) > 0 && rest[0] >= '0' && rest[0] <= '9' {
 					return true

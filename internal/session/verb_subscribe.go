@@ -179,6 +179,31 @@ func (d *Daemon) streamEvents(cs *connState, sub *eventSub) {
 	}
 	sub.preface = nil
 
+	var lineBuf []byte
+	var deadlineSet time.Time
+
+	writeBatch := func() error {
+		if len(lineBuf) == 0 {
+			return nil
+		}
+		cs.sendMu.Lock()
+		now := time.Now()
+		if now.Sub(deadlineSet) >= time.Second {
+			_ = cs.conn.SetWriteDeadline(now.Add(10 * time.Second))
+			deadlineSet = now
+		}
+		_, werr := cs.conn.Write(lineBuf)
+		cs.sendMu.Unlock()
+		lineBuf = lineBuf[:0]
+		return werr
+	}
+
+	appendEv := func(ev streamEvent) error {
+		var err error
+		lineBuf, err = appendEventLine(lineBuf, ev)
+		return err
+	}
+
 	for {
 		select {
 		case <-cs.done:
@@ -195,16 +220,43 @@ func (d *Daemon) streamEvents(cs *connState, sub *eventSub) {
 			if d.endStream(cs, sub) {
 				return
 			}
-			if !d.eventInScope(cs, ev) {
-				continue
-			}
-			if dropped := sub.dropped.Swap(0); dropped > 0 {
-				if err := d.writeEventLine(cs, streamEvent{Type: EventGap, Dropped: dropped, Reason: GapOverflow, BootID: d.events.bootIdentity()}); err != nil {
+			lineBuf = lineBuf[:0]
+			if d.eventInScope(cs, ev) {
+				if dropped := sub.dropped.Swap(0); dropped > 0 {
+					if err := appendEv(streamEvent{Type: EventGap, Dropped: dropped, Reason: GapOverflow, BootID: d.events.bootIdentity()}); err != nil {
+						cs.drop()
+						return
+					}
+				}
+				if err := appendEv(ev); err != nil {
 					cs.drop()
 					return
 				}
 			}
-			if err := d.writeEventLine(cs, ev); err != nil {
+			for n := 0; n < 63 && len(lineBuf) < 32*1024; n++ {
+				select {
+				case next := <-sub.ch:
+					if d.endStream(cs, sub) {
+						return
+					}
+					if !d.eventInScope(cs, next) {
+						continue
+					}
+					if dropped := sub.dropped.Swap(0); dropped > 0 {
+						if err := appendEv(streamEvent{Type: EventGap, Dropped: dropped, Reason: GapOverflow, BootID: d.events.bootIdentity()}); err != nil {
+							cs.drop()
+							return
+						}
+					}
+					if err := appendEv(next); err != nil {
+						cs.drop()
+						return
+					}
+				default:
+					n = 64
+				}
+			}
+			if err := writeBatch(); err != nil {
 				cs.drop()
 				return
 			}
@@ -212,12 +264,72 @@ func (d *Daemon) streamEvents(cs *connState, sub *eventSub) {
 	}
 }
 
-func (d *Daemon) writeEventLine(cs *connState, ev streamEvent) error {
+func isPlainJSONASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x20 || c >= 0x7f || c == '"' || c == '\\' || c == '<' || c == '>' || c == '&' {
+			return false
+		}
+	}
+	return true
+}
+
+func appendEventLine(dst []byte, ev streamEvent) ([]byte, error) {
+	if ev.Type == EventOutput && ev.Host == "" &&
+		isPlainJSONASCII(ev.Session) && isPlainJSONASCII(ev.Window) &&
+		isPlainJSONASCII(ev.PTYID) && isPlainJSONASCII(ev.BootID) {
+		dst = append(dst, '{')
+		if ev.Seq != 0 {
+			dst = append(dst, `"seq":`...)
+			dst = strconv.AppendUint(dst, ev.Seq, 10)
+			dst = append(dst, ',')
+		}
+		dst = append(dst, `"type":"output"`...)
+		if ev.Session != "" {
+			dst = append(dst, `,"session":"`...)
+			dst = append(dst, ev.Session...)
+			dst = append(dst, '"')
+		}
+		if ev.Window != "" {
+			dst = append(dst, `,"window":"`...)
+			dst = append(dst, ev.Window...)
+			dst = append(dst, '"')
+		}
+		if ev.PTYID != "" {
+			dst = append(dst, `,"pty_id":"`...)
+			dst = append(dst, ev.PTYID...)
+			dst = append(dst, '"')
+		}
+		if ev.Bytes != 0 {
+			dst = append(dst, `,"bytes":`...)
+			dst = strconv.AppendInt(dst, int64(ev.Bytes), 10)
+		}
+		if ev.BootID != "" {
+			dst = append(dst, `,"boot_id":"`...)
+			dst = append(dst, ev.BootID...)
+			dst = append(dst, '"')
+		}
+		if ev.Time != 0 {
+			dst = append(dst, `,"time":`...)
+			dst = strconv.AppendInt(dst, ev.Time, 10)
+		}
+		dst = append(dst, "}\n"...)
+		return dst, nil
+	}
 	data, err := jsonx.Marshal(ev)
+	if err != nil {
+		return dst, err
+	}
+	dst = append(dst, escapeC1(data)...)
+	dst = append(dst, '\n')
+	return dst, nil
+}
+
+func (d *Daemon) writeEventLine(cs *connState, ev streamEvent) error {
+	data, err := appendEventLine(nil, ev)
 	if err != nil {
 		return err
 	}
-	data = append(escapeC1(data), '\n')
 
 	cs.sendMu.Lock()
 	defer cs.sendMu.Unlock()

@@ -149,7 +149,10 @@ func isFocusReport(data []byte) bool {
 }
 
 func (p *PTY) flushProgramStatus() {
-	if p.progStatusDirty.Swap(false) && p.emit != nil {
+	if !p.progStatusDirty.Load() || !p.progStatusDirty.Swap(false) {
+		return
+	}
+	if p.emit != nil {
 		p.emit(SessionEvent{Type: eventProgramStatus})
 	}
 }

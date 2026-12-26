@@ -81,10 +81,10 @@ type nestSighting struct {
 
 func (p *PTY) scanNestProbes(data []byte) {
 	sessionID := p.ownerID()
-	if sessionID == "" {
+	if sessionID == "" || len(data) == 0 {
 		return
 	}
-	if len(p.probeTail) == 0 && bytes.IndexByte(data, 0x1b) < 0 {
+	if len(p.probeTail) == 0 && bytes.IndexByte(data, ']') < 0 && data[len(data)-1] != 0x1b {
 		return
 	}
 	p.scanNestProbesSlow(data, sessionID)

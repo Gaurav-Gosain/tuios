@@ -229,15 +229,18 @@ func (p *PTY) holdForSlowSubscribers() {
 const pacingReportEvery = 2 * time.Second
 
 func (p *PTY) reportPacing() {
-	if time.Since(p.pacingReportAt) < pacingReportEvery {
-		return
-	}
-	holds, held := p.holds.Load(), time.Duration(p.heldNanos.Load())
-	ranOut, skipped, cut := p.holdsRanOut.Load(), p.framesSkipped.Load(), p.streamsCut.Load()
+	holds := p.holds.Load()
+	skipped := p.framesSkipped.Load()
+	cut := p.streamsCut.Load()
 	last := p.pacingReported
 	if holds == last.holds && skipped == last.skipped && cut == last.cut {
 		return
 	}
+	if time.Since(p.pacingReportAt) < pacingReportEvery {
+		return
+	}
+	held := time.Duration(p.heldNanos.Load())
+	ranOut := p.holdsRanOut.Load()
 	p.pacingReportAt = time.Now()
 	p.pacingReported = pacingCounts{holds: holds, held: held, ranOut: ranOut, skipped: skipped, cut: cut}
 	LogBasic("PTY %s output pacing: held %d times for %s, %d ran out, %d frames skipped, %d streams cut",
