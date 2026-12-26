@@ -121,7 +121,7 @@ jobs:
     name: lint
     needs: changes
     if: needs.changes.outputs.go == 'true'
-    # The job that deletes the older lint caches on main needs actions: write.
+    # The job that deletes the older Go caches on main needs actions: write.
     # Every other job of the lint workflow reads only.
     permissions:
       contents: read

@@ -74,10 +74,11 @@ jobs:
           kind: lint
 
   lint-cache:
-    name: Delete the older lint caches
-    # Each push to main can write a lint cache of about 450 MB, and the
-    # repository holds 10 GB. Only this job can write to the caches, and it
-    # runs no code of the repository.
+    name: Delete the older Go caches
+    # Each push to main can write a lint cache of about 450 MB, each day an e2e
+    # cache and each week one of every other kind. The repository holds 10 GB,
+    # so only the newest cache of a kind stays. Only this job can write to the
+    # caches, and it runs no code of the repository.
     needs: golangci
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.golangci.result == 'success' }}
     runs-on: ubuntu-latest
@@ -85,15 +86,15 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Keep the newest
+      - name: Keep the newest of each kind
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh cache list --key ci-v1-lint- --ref refs/heads/main --sort created_at --order desc --limit 100 --json id,key --jq '.[1:][] | "\(.id) \(.key)"' |
+          gh cache list --key ci-v1- --ref refs/heads/main --limit 1000 --json id,key,createdAt --jq 'group_by(.key | sub("-go[0-9].*"; ""))[] | sort_by(.createdAt)[:-1][] | "\(.id) \(.key)"' |
             while read -r id key; do
               echo "Delete $key"
-              gh cache delete "$id" || echo "::notice title=Lint cache::$key is already gone."
+              gh cache delete "$id" || echo "::notice title=Go caches::$key is already gone."
             done
 
   sanity:
