@@ -6,11 +6,12 @@ description: "Drive tuios from inside one of its panes: read and type into panes
 # tuios from inside a pane
 
 You run in a tuios pane. `$TUIOS_PANE_ID` is your pane and your address.
-`$TUIOS_SESSION` is your session. In a tuios pane `$TUIOS_ENV` is `1`. Every
-command here runs as written. Change only the pane names and the quoted text.
+In a local pane, `$TUIOS_SESSION` names the session and `$TUIOS_ENV` is `1`.
+Replace example names, paths, IDs and quoted text with your own values.
 
-When `$TUIOS_ENV` is not `1`, you do not run in a tuios pane. Then `tuios ls`
-lists the sessions, and `-s NAME` selects one. Do not run `tuios` with no
+A pane on another machine sets `TUIOS_PANE_HOSTED=1`. It can lack `TUIOS_ENV`.
+Read `tuios --skill hosts` for this case. Outside a pane, `tuios ls` lists
+the sessions. Use `-s NAME` to select one. Do not run `tuios` with no
 command. It opens the window manager.
 
 ## Safety rules
@@ -39,7 +40,7 @@ command. It opens the window manager.
 | See the agents and their states | `tuios list-agents -s "$TUIOS_SESSION"` |
 | Read the last finished answer of an agent | `tuios read-agent -s "$TUIOS_SESSION" -w worker`. Check that the question in it is yours |
 | Give an agent work, and get the answer to it | `tuios tell-agent -s "$TUIOS_SESSION" worker 'Fix the retry test.'` prints an ID. Then `tuios read-agent -s "$TUIOS_SESSION" -w worker --answer-to ID --wait` |
-| See every pane | `tuios list-windows -s "$TUIOS_SESSION"` |
+| List the panes in your session, including the sidebar pane | `tuios list-windows -s "$TUIOS_SESSION" --rail` |
 | Run a command in a new pane, and get its exit code | `tuios new-window -s "$TUIOS_SESSION" tests --cwd "$PWD" --no-focus --keep-open --wait -- ./run-tests.sh` |
 | Run a command in a shell pane, and get its exit code | `tuios run -s "$TUIOS_SESSION" -w build --timeout 600000 -- make test` |
 | Copy a file or a folder to or from another machine. Use this, not scp or rsync. | `tuios cp --json --conflict skip ./report.pdf HOST:`. `HOST:` alone is the receive folder on that host. `tuios --skill files` has the rest. |
@@ -166,11 +167,13 @@ they ask for it.
 
 ## JSON
 
-Every listing takes `--json`. `list-agents --json` has one object per pane in
+Check the command's help for `--json`. `list-agents --json` lists agent panes in
 `.agents[]`: `window_id`, `name`, `state`, `message`, `ready` (true when
 `ask-agent` can type now) and `unread`. The states are `none`, `working`,
 `needs_input`, `idle`, `done`, `errored`, `unknown` and `limit_reached`
-(stopped on the harness's usage limit; `limit_resets` says when, in its words).
+(the agent reached its usage limit). Read `limit_resets` for the reset time.
+The list can also show `ended` after the program exits. Read `last_state`
+for the last report. Do not pass `ended` to `wait-for agent-state --until`.
 `context` says how full the agent's context is (`tokens`, and `window`,
 `percent` and `near` when known).
 
@@ -187,8 +190,8 @@ tuios list-agents -s "$TUIOS_SESSION" --json | jq -r '.agents[] | select(.state=
 - `-w` takes a pane name, a full or short id, or the index from
   `list-windows`. An index changes when a pane closes, so keep the id or the
   name for later commands.
-- Without `-s`, a command in a pane acts on the pane's own session. Outside
-  every pane, it acts on the most recently active session.
+- Without `-s`, most commands use your pane's session or the most recently
+  active session outside a pane. `subscribe` covers all sessions by default.
 - Always pass `-w` to `send-text`, `send-keys` and `run`. Without it, the
   text goes to the pane the person has in focus, or tuios refuses it.
 - `send-keys` sends key names (`Down`, `Enter`, `Escape`, `ctrl+c`). Use
@@ -196,9 +199,9 @@ tuios list-agents -s "$TUIOS_SESSION" --json | jq -r '.agents[] | select(.state=
 
 ## Errors
 
-An error says what happened. Its last line is `Fix: run '...'`, the command
-to run next. A retry without a change fails the same way. A `timeout` does
-not undo what the command sent. Read the pane with `capture-pane` before you
+Read the full error. If it gives a fix, check that the fix applies to your task.
+For a flag error, check the command's help. A `timeout` does not undo
+what the command sent. Read the pane with `capture-pane` before you
 send the text again. `tuios --skill errors` lists every code. After
 `agents_disabled`, stop the agent commands and tell the person.
 

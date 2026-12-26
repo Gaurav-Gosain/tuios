@@ -96,6 +96,7 @@ Read `--json`, not the box table. The states:
 | `errored` | It reported an error. Read the pane. |
 | `limit_reached` | It stopped on its harness's usage or rate limit. `limit_resets` is the reset in the harness's words, empty when it gave none. Nothing it does moves it before then. Do not restart it or mail it to go on before the reset; after the reset, mail it. |
 | `unknown` | tuios lost track of it, or `reason` is `silent`: no report for `[agents] silent_after`. A silent worker is still working: the table says `working (silent 12m)`, `last_state` is `working`, and `--select state:working` keeps it (`state:silent` picks only those). Look at the pane. |
+| `ended` | The local program exited. The pane still has a conversation ID. See `last_state` for the last report. |
 | `none` | Nothing reports here. It may be a shell. |
 
 `context` is how full the worker's context is: `tokens`, and `window`,
@@ -336,30 +337,42 @@ tuios wait-for agent-message -w "$TUIOS_PANE_ID" --timeout 1800000
 
 ## Work on another machine
 
-Run one command on a linked machine with `run --host`. It opens no pane,
-prints the command's output and exits with its status:
+Run one command on a linked machine with `run --host`. The command opens no pane.
+Use an absolute path on `build` for `--cwd`. Your shell expands `~` on your machine.
+Replace `/src/api` with the checkout path on `build`.
 
 ```sh
 tuios run --host build -- sh -c 'fc-list | wc -l'
-tuios run --host build --cwd ~/dev/api --timeout 600000 --json -- go test ./...
+tuios run --host build --cwd /src/api --timeout 600000 --json -- go test ./...
 ```
 
-`--timeout` stops the command and everything it started, and tuios exits
-`124`. Each stream keeps its last 1 MiB. The link needs `open` in the host's
-policy.
+TUIOS returns the command's exit status. It returns `124` on timeout.
+Each stream keeps its last 1 MiB. The link needs `open` in the host's policy.
 
-Copy files with `tuios cp`. The daemon checks each file with sha256:
+Use `keep-both` to keep an existing local file if its contents differ.
 
 ```sh
-tuios cp --json --conflict replace build:~/dev/bench/out.txt ./
-tuios cp --json --conflict skip ./brief.md build:
+tuios cp --json --conflict keep-both 'build:~/dev/bench/out.txt' ./
 ```
 
-A worker on the host starts with `-s HOST:SESSION`, and every verb takes the
-same form (`tuios --skill hosts`):
+Choose a file name in a folder that `files_roots` allows on `build`.
+Use the same path in the prompt. Use `-s HOST:SESSION` to start the worker.
+This example requires `jq`.
 
 ```sh
-tuios start-agent claude -s build:crew --name bench --cwd ~/dev/api --prompt 'Read ~/briefs/bench.md and do it.' --json
+upload=$(tuios cp --json --conflict skip ./brief.md 'build:~/briefs/bench.md') &&
+printf '%s\n' "$upload" | jq -se '
+  any(.[]; .event == "done" and .files_done == 1 and .verified
+    and .conflicts_skipped == 0 and (.dst | endswith("/bench.md")))
+' >/dev/null &&
+tuios start-agent claude -s build:crew --name bench --cwd /src/api --prompt 'Read ~/briefs/bench.md and do it.' --json
+```
+
+The worker starts only if TUIOS copied the brief or found the same contents.
+If TUIOS skipped a different file, change the destination and the prompt.
+Update the file name in the `jq` check too.
+
+```sh
 tuios list-agents -s build:crew --json
 tuios send-agent-message -s build:crew -w bench --from "$TUIOS_PANE_ID" 'main moved, rebase first'
 ```

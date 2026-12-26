@@ -138,7 +138,7 @@
   44-88 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   89-91 w1 fg=#424f5c bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-16|             z                              Toggle zoom (fullscreen)                     nt
+16|             z                              Toggle pane zoom                             nt
   0-10 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   11-12 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   13-41 w1 fg=#93e2d5 bg=#29293d ul=- a=1 u=0 link=""

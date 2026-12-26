@@ -217,9 +217,11 @@ tuios tml validate deploy.tml --layout 60x20 # print the place and size of each 
 answer=$(tuios tml show deploy.tml --wait) # "yes", "no", or null when dismissed
 ```
 
-`--wait` exits 0 for the person's answer, 1 when they closed it with no value
-(esc), and 2 when a program closed it with `tuios tml close`. Only exit 0 is the
-person's answer.
+Without `--json`, `--wait` exits 0 for the person's answer, 1 for dismissal
+and 2 if a program closes the surface.
+
+With `--wait --json`, a valid reply exits 0. Use `value` only when `reason`
+is `closed`. Ignore the value for `dismissed` and `program`.
 
 ## Ask for input with a form
 

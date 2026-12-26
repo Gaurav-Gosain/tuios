@@ -134,9 +134,13 @@ from the
 [Microsoft.Windows.Console.ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY)
 package, at `runtimes/win-<arch>/native/conpty.dll` and
 `build/native/runtimes/<arch>/OpenConsole.exe`, and put both in the folder that
-holds `tuios.exe`. tuios then opens panes through them, as Windows Terminal
-does. Without both files, panes use the built-in ConPTY. The daemon looks for
-the two files when it starts, so run `tuios kill-server` after adding them.
+holds `tuios.exe`. The daemon checks for both files when it opens its first
+local pane. If either file is missing, it uses the built-in ConPTY.
+
+**Save your work in every session before you restart the daemon.**
+Stopping it closes local panes and can stop their programs.
+Restart only if the daemon opened a local pane before you added the files.
+To restart, run `tuios kill-server` outside TUIOS. Then run `tuios start-server`.
 
 ### Shell Completions
 
@@ -209,10 +213,10 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 
 ### Machines
 - **Hosts**: `tuios hosts add` names another machine, reached over ssh. `tuios hosts tailnet` lists the machines on a Tailscale tailnet
-- **Remote Sessions**: `tuios attach --host build api` draws a session on another machine in this client, and `-s HOST:SESSION` sends any command there
+- **Remote sessions**. Run `tuios attach --host build api` to open session `api` on host `build`. Run `tuios list-windows -s build:api` to list its panes.
 - **Hosted Panes**: `tuios new-window NAME --host build` runs one pane's process on another machine, in a session here
 - **Global Sessions**: `tuios new NAME --global` holds panes from several machines ([docs](docs/SESSIONS.md))
-- **Agents on Other Machines**: `tuios start-agent -s build:api` runs an agent there, its Inbox items show here, and `tuios worktree pull` brings its work back. Each machine's `[hosts]` policy says what the others may do
+- **Remote agents**. Run `tuios start-agent -s build:api claude` from a repository that also has a checkout on `build`. The agent's Inbox items appear here. Each machine's `[hosts]` policy controls access.
 - **TRP (experimental)**: `tuios server --listen :7878` serves this daemon over QUIC, and `tuios connect HOST` attaches to it. Off by default ([docs](docs/TRP.md))
 - **Rex**: `tuios integration install rex` adds tuios actions to Rex. `tuios rex ls` lists the sessions and blocks of Rex servers, and tuios can run as the backend of Rex ([docs](docs/REX.md))
 
@@ -263,7 +267,7 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 - **Layout Export**: Convert layouts to tape scripts for sharing
 
 ### Discovery & Navigation
-- **Which-Key Popup**: Hold the prefix key to see the chords available (`appearance.whichkey_enabled`, [docs](docs/KEYBINDINGS.md))
+- **Which-key popup**. Press the prefix key. Wait for the list of keys (`appearance.whichkey_enabled`, [docs](docs/KEYBINDINGS.md))
 - **App Launcher**: <kbd>Alt</kbd>+<kbd>Space</kbd> runs anything on `$PATH`, frecency-ranked, with desktop-entry names and icons
 - **Keybind Manager**: <kbd>Prefix</kbd>+<kbd>k</kbd> in-app, or `tuios keybinds doctor` and `tuios keybinds explain <key>` from the shell
 - **Multifocus**: Broadcast typing to several panes at once, `Ctrl`+`Shift`+click to select ([docs](docs/LAYOUT_MODES.md#multifocus))
@@ -312,7 +316,7 @@ terminal window it started in. New panes are tiled. See
 | <kbd>Prefix</kbd>+<kbd>S</kbd> | Go to a session |
 | <kbd>Prefix</kbd>+<kbd>L</kbd> then <kbd>l</kbd>/<kbd>s</kbd> | Load/Save layout template |
 | <kbd>Prefix</kbd>+<kbd>?</kbd> | Help overlay |
-| <kbd>Prefix</kbd>+<kbd>q</kbd> | Quit |
+| <kbd>Prefix</kbd>+<kbd>q</kbd> | Open the quit menu in a daemon session. Detach leaves your programs running. |
 
 The **prefix key** is <kbd>Ctrl</kbd>+<kbd>B</kbd> by default (configurable).
 
@@ -341,10 +345,13 @@ tuios layout export mysetup  # Export as tape script
 
 ```bash
 tuios config edit            # Edit config in $EDITOR
-tuios keybinds list          # View the common keybindings
+tuios keybinds list          # List keybindings and their actions
+tuios list-themes            # List themes
+tuios list-options appearance.show_clock  # Check the clock setting
 ```
 
-See the [configuration reference](https://tuios.dev/docs/configuration) (or run `tuios list-options`) for all options including `show_clock`, `show_cpu`, `show_ram`, `shared_borders`, `window_button_style`, `window_button_position`, custom themes, and keybinding customization.
+Run `tuios list-options` to find the full paths that `tuios set-config` accepts.
+See the [configuration reference](https://tuios.dev/docs/configuration) for settings you can change only in the file.
 
 ## Architecture
 

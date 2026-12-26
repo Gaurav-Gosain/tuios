@@ -129,8 +129,12 @@ waits there with an alert, and with nobody attached it waits for the next
 attach. The answer is always one of your `-o` options and comes only from the
 person.
 
-When the wait runs out (exit 2) the question stays, and the answer is mailed to
-your pane from `human`, verified:
+With `--json`, a valid reply exits 0 even if the question is pending.
+Use `answer` only when `status` is `answered`. For `pending`, keep `request_id`
+to check again.
+
+If the question is still pending, text mode exits 2. The question stays
+in the Inbox. Your pane gets the answer by mail from `human`.
 
 ```sh
 tuios wait-for agent-message -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --timeout 600000

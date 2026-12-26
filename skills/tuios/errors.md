@@ -1,8 +1,8 @@
 # Errors, and a daemon that is not running
 
-Failures name the cause and the fix. A bad window target lists the windows that
-exist, a bad session name suggests the closest live one, and a wait that times
-out tells you to capture the pane. Read the whole error before retrying.
+Read the whole error before you try again. For a missing pane, check
+`tuios list-windows`. For a missing session, check `tuios ls`. If a wait
+for output ends too soon, check the pane with `tuios capture-pane`.
 `tuios list-verbs --json` carries the same catalogue with a line per code.
 
 ## The codes
@@ -24,7 +24,7 @@ Over the socket every failure carries a stable code in the error envelope:
 `whole_file_only`, `agent_writing`, `revert_changed`, `no_checkpoint`, `nothing_to_commit`, `no_trash`,
 `merge_conflict`, `checkout_dirty`, `no_remote`, `gh_unavailable`, `queue_full`,
 `task_held`, `task_done`, `no_task`, `attachment_too_large`, `attachment_limit`, `no_attachment`, `held`,
-`no_buffer`, `no_recording`, `no_pipe`, `risk_unacknowledged`, `edit_unreviewed`, `agents_disabled`, `busy`, `too_many_connections`,
+`no_buffer`, `no_recording`, `no_pipe`, `no_row_ids`, `risk_unacknowledged`, `edit_unreviewed`, `agents_disabled`, `busy`, `too_many_connections`,
 `no_file`, `file_exists`, `no_permission`, `hash_mismatch`, `source_changed`,
 `cross_device`, `disk_full`, `no_transfer`, `same_session`, `pane_not_movable`,
 `upgrade_refused`, `upgrade_not_answered`, `daemon_upgrading`, `upgrade_try_again`, `invalid_tml`, `no_surface`, `too_many_surfaces`,

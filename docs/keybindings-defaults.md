@@ -46,7 +46,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `9` | `select_window_9` | Select window 9 |
 | `S` | `start_screensaver` | Start the screen saver now |
 | `p` | `toggle_pip` | Pin or unpin the picture-in-picture view |
-| `z` | `toggle_zoom` | Toggle zoom (fullscreen) |
+| `z` | `toggle_zoom` | Toggle pane zoom |
 | `alt+shift+1` | `move_and_follow_1` | Move to workspace 1 and follow |
 | `alt+shift+2` | `move_and_follow_2` | Move to workspace 2 and follow |
 | `alt+shift+3` | `move_and_follow_3` | Move to workspace 3 and follow |
@@ -551,7 +551,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+b esc` | `prefix_exit_mode` | Leave terminal mode |
 | `ctrl+b e` | `prefix_explore` | Focus/leave sidebar |
 | `ctrl+b f` | `prefix_file_search` | Open the Files view at the focused pane's folder |
-| `ctrl+b z` | `prefix_fullscreen` | Fullscreen current window |
+| `ctrl+b z` | `prefix_fullscreen` | Toggle pane zoom |
 | `ctrl+b i` | `prefix_inbox` | Open the agents view |
 | `ctrl+b j` | `prefix_jump_notif` | Jump to newest message |
 | `ctrl+b k` | `prefix_keybinds` | Open the keybind manager |
@@ -564,7 +564,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+b O` | `prefix_next_finished` | Jump to the newest unseen finished turn |
 | `ctrl+b n`, `ctrl+b tab` | `prefix_next_window` | Next window |
 | `ctrl+b p`, `ctrl+b shift+tab` | `prefix_prev_window` | Previous window |
-| `ctrl+b q` | `prefix_quit` | Quit (daemon: kills session) |
+| `ctrl+b q` | `prefix_quit` | Open the quit menu in a daemon session |
 | `ctrl+b r` | `prefix_rename_window` | Rename window |
 | `ctrl+b v` | `prefix_review` | Review the focused pane's changes |
 | `ctrl+b C` | `prefix_screenshot` | Take a screenshot |
@@ -838,7 +838,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `alt+left` | `terminal_focus_left` | Focus the pane to the left |
 | `alt+right` | `terminal_focus_right` | Focus the pane to the right |
 | `ctrl+shift+alt+i` | `toggle_multifocus_active` | Add or remove the focused pane from multifocus |
-| `ctrl+shift+enter` | `toggle_zoom` | Toggle zoom (fullscreen) |
+| `ctrl+shift+enter` | `toggle_zoom` | Toggle pane zoom |
 
 ## Copy mode (fixed keys)
 

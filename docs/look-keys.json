@@ -315,13 +315,13 @@
     {
       "path": "appearance.hide_scrollbar",
       "type": "bool",
-      "description": "Hide the scrollbar thumb on the pane border",
+      "description": "Hide the scrollbar thumb on the pane border. In Settings, turn Scrollbar off to hide it.",
       "default": "false"
     },
     {
       "path": "appearance.hide_window_buttons",
       "type": "bool",
-      "description": "Hide the minimize, maximize and close buttons",
+      "description": "Hide the minimize, maximize and close buttons. In Settings, turn Window buttons off to hide them.",
       "default": "false"
     },
     {

@@ -31,7 +31,7 @@ func noticeFor(args []string) (projectnotice.Notice, *trust.Store, error) {
 	}
 	path, ok := projectnotice.Find(dir)
 	if !ok {
-		return projectnotice.Notice{}, nil, errfmt.Errorf("no .tuios/notice.md in %s or a folder above it", dir)
+		return projectnotice.Notice{}, nil, errfmt.Errorf("no project notice found for %s. Run 'tuios notice show DIR' where DIR contains .tuios/notice.md", dir)
 	}
 	store, err := trust.Load()
 	if err != nil {

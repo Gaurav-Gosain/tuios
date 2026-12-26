@@ -51,7 +51,7 @@ func newSubscribeCommand() *cobra.Command {
 	}
 	addSessionFlag(cmd, &opts.session, "Only events from this session (default: every session)")
 	addWindowFlag(cmd, &opts.window, "Only events about this window id")
-	cmd.Flags().StringSliceVar(&opts.types, "types", nil, "Only these event types, comma-separated (default: all)")
+	cmd.Flags().StringSliceVar(&opts.types, "types", nil, "Separate event types with commas. Request types such as layout-changed explicitly")
 	cmd.Flags().Uint64Var(&opts.afterSeq, "after-seq", 0, "Replay the retained events after this seq before streaming live")
 	cmd.Flags().StringVar(&opts.bootID, "boot-id", "", "The boot_id the --after-seq came with, so a daemon restart shows as a gap")
 	cmd.Flags().BoolVar(&opts.hosts, "hosts", false, "Also print the agent-state and session events of every linked host, each with host set")

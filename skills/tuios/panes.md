@@ -83,13 +83,18 @@ with the names that do exist, so pick another name rather than assuming you took
 it over.
 
 `tuios session-info -s work` reports the workspace you are on, how many exist,
-the tiling mode and any workspace names. A workspace's number is its position:
-moving one, with the move keys, by dragging its dock pill or with
-`set-workspace-order`, renumbers it, and `select-workspace 2` then means
-whatever workspace is second now. Closing a pane or a workspace closes up
-the numbers above an empty place, and so does `exit` typed in a pane's own
-shell. A pane whose program exits on its own (a command, `close_on_exit`)
-renumbers nothing, so a number you read stays good until a close or a move.
+the tiling mode and any workspace names. A workspace number gives its position.
+Use the move keys or drag a workspace in the dock to change its position.
+
+Suppose workspaces 1, 2 and 3 each have a pane in session `work`.
+Use the `set-workspace-order` verb to move workspace 3 before 1 and 2.
+In a pane, this verb requires the `admin` grant.
+Run `tuios call set-workspace-order '{"session":"work","order":[3,1,2]}'`.
+Then `tuios select-workspace -s work 2` shows the former workspace 1.
+
+When you close a workspace, TUIOS closes the gap in the numbers.
+Exiting the last pane's own shell also closes the gap unless TUIOS marked
+the pane as an agent. A program that exits on its own can leave a gap.
 
 ## Opening a pane and running work in it
 
@@ -176,10 +181,14 @@ type into all of them.
 
 ## Text from many panes
 
-`tuios list-windows --all --text 20 --json` lists every pane of every session
-with its folder, command and last 20 lines. `--all-hosts` adds the other
-machines. It reads with `capture-pane`, under the same grants: without `admin`
-you get your own session and an `errors` entry for the rest.
+`tuios list-windows --all --text 20 --json` lists panes across sessions.
+Add `--all-hosts` to include other machines. Read `.panes[]` for each pane's
+folder, command and last 20 lines. Check `errors` for sessions you cannot read.
+The same grants apply as for `capture-pane`.
+
+`--all`, `--all-hosts` and positive `--text` counts omit scratch panes and
+the sidebar pane. For one session, use `tuios list-windows --rail --json`
+to include both. Read `.windows[]` in that result.
 
 `--foreground` adds `foreground_state` to each pane: `shell` for a pane at its
 prompt, `program` for one that runs something, `unknown` when the kernel did
@@ -528,9 +537,9 @@ tuios popup -s work --wait -- gum confirm "Deploy?" && ./deploy.sh
 ```
 
 `--width` and `--height` take cells or a percent. `--dim` overrides
-`appearance.popup_dim` (0 to 90; 0 is off). `--wait` returns the command's
-status; `--capture-stdout` prints its standard output. A popup closed by hand
-exits 130. Capture is not on Windows.
+`appearance.popup_dim` (0 to 90). Use 0 to turn dimming off. In text mode,
+`--wait` returns the command's status. With `--wait --json`, read `exit_code`.
+`--capture-stdout` prints the standard output. Windows does not support capture.
 
 A person's `Ctrl+B g` (action `toggle_scratch`) shows the scratch terminal: a
 group of panes on a workspace of its own, numbered from 1000 up, drawn in a

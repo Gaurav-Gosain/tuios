@@ -9426,10 +9426,10 @@ Params:
   most recently active one.
 - `window` (optional): only events about this window id. The filter compares
   window ids, so a window name matches nothing.
-- `types` (optional): event types to include; empty means all.
+- `types` selects event types. An empty list omits types that require an explicit request. See `tuios subscribe --help`.
 - `queue` (optional): per-connection queue size; defaults to 256. A size above 4096 is lowered to 4096.
 - `after_seq` (optional): resume. Replay the retained events with a higher
-  `seq` before streaming live. `0` replays everything the daemon still holds.
+  `seq` before streaming live. Use `0` to request all retained events that match the filter.
 - `boot_id` (optional, needs `after_seq`): the boot id `after_seq` came with.
 - `hosts` (optional): also deliver the `agent-state`, `session-created` and
   `session-closed` events this daemon relays from its linked hosts, each with
@@ -9460,11 +9460,11 @@ A second `subscribe` on the same connection is rejected with `invalid_request`.
 
 ### Resuming a stream
 
-The daemon keeps the last 4096 events in a replay ring, apart from `output`
-events, which fire on every PTY read and would push everything else out within
-seconds, and `agent-activity` and `transcript` events, which fire on every
-tool call of every agent. A subscriber that kept the `seq` of the last event it read, and the
-`boot_id` that came with it, can reconnect and pass both:
+The daemon keeps up to 4096 events for replay. It does not save `output`,
+`agent-activity`, `transcript`, `transfer-progress`, `transfer-file`,
+`layout-changed`, `tml-event` or `tml-surface` for replay.
+Save the `seq` and `boot_id` of the last numbered event you read.
+Pass both values when you reconnect.
 
 ```json
 {"id": 1, "verb": "subscribe", "params": {"types": ["agent-state"], "after_seq": 118, "boot_id": "9f2c41d07a3e8b65"}}
@@ -9490,7 +9490,7 @@ rather than assuming you saw every change:
 | --- | --- | --- |
 | `evicted` | Events after `after_seq` have already left the ring. | The events the ring still holds, then live. |
 | `boot_changed` | `boot_id` names another daemon start, or no `boot_id` was passed and `after_seq` is above anything this daemon has assigned. The numbers are not comparable. | Live events only. |
-| `not_retained` | The filter admits `output` events, or names `agent-activity`, and at least one such event was published after `after_seq`. Neither is ever replayed. | The retained events, then live. Leave `output` and `agent-activity` out of `types` for an exact replay. |
+| `not_retained` | After `after_seq` the daemon published a selected event type it does not keep. | The daemon replays matching events it kept, then sends live events. |
 
 Passing this daemon's own `boot_id` with an `after_seq` it has not reached yet
 is refused with `invalid_params`, and so is `boot_id` without `after_seq`.

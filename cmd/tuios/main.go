@@ -483,9 +483,9 @@ func newRootCommand() *cobra.Command {
 			})
 		},
 	}
-	popupCmd.Flags().BoolVar(&popupWait, "wait", false, "Stay open until the command exits, and exit with its status")
+	popupCmd.Flags().BoolVar(&popupWait, "wait", false, "Wait for the program to exit. With --json, read its status from exit_code")
 	popupCmd.Flags().BoolVar(&popupCapture, "capture-stdout", false, "Print the command's standard output here instead of in the popup (implies --wait)")
-	popupCmd.Flags().IntVar(&popupTimeout, "timeout", 0, "With --wait: milliseconds to wait (default: as long as the popup is open)")
+	popupCmd.Flags().IntVar(&popupTimeout, "timeout", 0, "Set the wait in milliseconds. If you omit --timeout or set it to zero, the client waits up to 24 hours")
 	addSessionFlag(popupCmd, &popupSession)
 	popupCmd.Flags().StringVar(&popupWidth, "width", "", "Popup width in cells or percent (default: 80%)")
 	popupCmd.Flags().StringVar(&popupHeight, "height", "", "Popup height in cells or percent (default: 60%)")

@@ -126,8 +126,8 @@ func newKeybindsFreeCommand() *cobra.Command {
 
 func newKeybindsPresetCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "preset [name]",
-		Short: "Show or set the keybind preset: tuios, or the keys of tmux",
+		Use:   "preset [name | list | show NAME]",
+		Short: "Show, list or set a keybinding preset",
 		Args:  cobra.MaximumNArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			switch {

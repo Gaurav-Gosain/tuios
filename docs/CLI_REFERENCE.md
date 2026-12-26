@@ -2066,12 +2066,12 @@ command that has flags of its own, or tuios reads them as its own flags:
 - `--cwd <dir>`: Directory to start the shell in (default: your directory when you run it in a pane, else the focused pane's)
 - `--no-focus`: Leave the focus where it is
 - `--host <name>`: Run the window's process on this machine from the `[hosts]` table (default: this machine)
-- `--grants <grant>[,<grant>...]`: What the window's process may do through tuios: `read`, `write`, `fan`, `respond`, `admin`, or `none` (default: `[agents.permissions]`). See [`tuios pane-grants`](#tuios-pane-grants)
+- `--grants <grant>[,<grant>...]` accepts `read`, `write`, `mail`, `fan`, `files`, `task`, `respond`, `admin` or `none`. A pane without `admin` passes on its own grants by default. See [`tuios pane-grants`](#tuios-pane-grants).
 - `--json`: Output result as JSON
 - `--print-id`: Print only the new window's full id
 - `--keep-open`: Keep the window after its program exits. The window shows a line with the exit status under the last output
-- `--wait`: Wait for the program to exit, print nothing, and exit with its status. A program that a signal stopped gives 128 plus the signal number
-- `--timeout <ms>`: With `--wait`: milliseconds to wait before failing (default: no limit)
+- `--wait` exits with the local program's status. If a signal stops the program, the status is 128 plus the signal number. Add `--json` to print the result.
+- `--timeout <ms>` limits the wait in milliseconds. With zero or no flag, the client waits up to 24 hours. A timeout leaves the program running.
 - `--shell-integration <auto|off>`: Prompt marks in this pane's bash or zsh (default: `[shell] integration`). No effect on a window that runs a command. See [Shell integration](CONFIGURATION.md#shell-integration)
 - `--rex <target>`: Run a shell of a Rex server in the window: `local`, a host on the tailnet, `host[:port]`, `http://host:port` or `unix:///path`. Not on Windows. See [Rex shells in tuios panes](REX.md#rex-shells-in-tuios-panes)
 - `--rex-block <id>`: With `--rex`: open this running Rex shell again, with its screen and scrollback
@@ -2146,9 +2146,8 @@ tuios rex close a1b2c3d4     # close a block and end its shell
 
 Run a command in a floating pane centred over the layout, and print its id.
 
-The pane closes when the command exits. Nothing re-parses the arguments after
-`--`, so nothing needs quoting. This is how a picker becomes an overlay: run
-fzf, gum or any other full-screen program in it.
+The pane closes when the command exits. Put the command after `--`.
+Quote arguments that contain spaces in your shell.
 
 It needs an attached client, because a popup is a thing on a screen. With the
 Rex bridge on (`[rex] bridge = true`) and no client attached, a Rex block
@@ -2157,9 +2156,9 @@ Rex layer that runs `tuios pane-view` on it, and the layer closes with the
 popup. See [REX.md](REX.md#popups). The pane is
 not tiled, it is not in the window cycle, and it cannot be minimized.
 
-The popup writes to its own screen, not to this command's output. With
-`--wait` this command stays open until the popup's command exits and exits
-with its status (130 when the popup was closed by hand). With
+The popup has its own screen. In text mode, `--wait` returns the program's
+status. With `--wait --json`, a valid reply exits `0`. Read `exit_code`
+for the program's status. With
 `--capture-stdout`, which implies `--wait`, the command's standard output
 comes here instead of into the popup: a picker such as fzf or gum draws on the
 terminal and prints only the choice, so the choice is what this command
@@ -2182,9 +2181,9 @@ Neither size flag has a short form: `-w` selects a window everywhere else, and
 - `--name <name>`: Name for the popup
 - `--cwd <dir>`: Directory to run the command in
 - `--workspace <n>`: Workspace to open the popup on
-- `--wait`: Stay open until the command exits, and exit with its status
+- `--wait` waits for the program to exit.
 - `--capture-stdout`: Print the command's standard output here instead of in the popup (implies `--wait`)
-- `--timeout <ms>`: With `--wait`, milliseconds to wait before failing with `timeout`; the popup stays open (default: as long as it is open)
+- `--timeout <ms>` sets the wait in milliseconds. The client waits up to 24 hours by default. A timeout leaves the popup open.
 - `--json`: Output result as JSON
 
 A size larger than the pane region is cut down to the region.
@@ -2566,7 +2565,7 @@ has been on screen for a moment; from any other pane it waits there with the usu
 nobody attached it waits for the next attach. Only the person at an attached
 client can answer; an agent cannot.
 
-When `--timeout` runs out first, the command exits `2` and the question stays.
+When `--timeout` expires, the question stays in the Inbox.
 The answer is then mailed to the asking pane from `human`, marked
 `verified_human`, so `tuios wait-for agent-message` picks it up; or come back
 with `--request-id`. From inside a pane the question is asked as that pane,
@@ -2580,7 +2579,7 @@ asks with `--no-wait` and waits with `tuios wait-for agent-message`.
 - `-w, --window <id-or-name>`: The pane asking, where a late answer is mailed (default: your own pane; none from outside every pane)
 - `-o, --option <answer>`: An answer the person can pick; give 1 to 9, each one line of at most 60 bytes
 - `--timeout <ms>`: Milliseconds to wait for the answer (default: agents.ask_wait_seconds, at most one hour)
-- `--no-wait`: Ask and return at once, exit `2`; the answer arrives as mail
+- `--no-wait` returns at once. The asking pane gets the answer by mail.
 - `--request-id <id>`: Come back for a question already asked
 - `--json`: Output the result as JSON: `request_id`, `status`, `answer`, `answer_index`, `answered_by`, `verified_human`
 
@@ -2594,9 +2593,16 @@ again, or the state the pane reported while the call waited. A pane already on
 `needs_input` keeps its own prompt. A question from outside every pane changes
 no pane's state.
 
-**Exit status:** `0` with the answer alone on stdout; `2` when there is no
-answer yet; `1` when the question ended without one (dismissed, superseded by
-a newer question from the same pane, or its pane closed).
+**Exit status in text mode**
+
+The command exits `0` and prints the answer when the person answers.
+It exits `2` if the question is pending and `1` if it ends without an answer.
+
+**Exit status with `--json`**
+
+The command exits `0` for any valid reply. Read `status` before you use
+`answer`. Only `answered` includes an answer. For `pending`, keep `request_id`
+to check again.
 
 **Examples:**
 ```bash
@@ -3083,10 +3089,9 @@ tuios bar-status [flags]
 Print the daemon's event stream, one JSON object per line. `--format text`
 prints one readable line per event instead.
 
-The first line is the subscribe ack. It carries `seq`, the last event number
-assigned when the stream went live, and `boot_id`, a random id for this daemon
-start. Every event after it carries its own `seq` and `boot_id`. The event
-types and their fields are listed in [protocol.md](protocol.md#event-stream).
+The subscribe ack carries `seq`, the last event number when the stream opened,
+and `boot_id`, the ID for this daemon start.
+See [protocol.md](protocol.md#event-stream) for event types and fields.
 
 Without `--session` the stream covers every session on the daemon. Most
 commands read an omitted session as the most recently active one; this one
@@ -3100,24 +3105,31 @@ tuios subscribe [flags]
 **Flags:**
 - `-s, --session <name>`: Only events from this session (default: every session)
 - `-w, --window <id>`: Only events about this window id
-- `--types <list>`: Only these event types, comma-separated (default: all)
+- `--types <list>` selects event types. Separate the names with commas. Run `tuios subscribe --help` to see which types require an explicit request.
 - `--after-seq <n>`: Replay the retained events after this seq before streaming live
 - `--boot-id <id>`: The `boot_id` the `--after-seq` came with, so a daemon restart shows as a gap. Needs `--after-seq`
 - `--format <json|text>`: Output format (default: `json`). `text` prints one readable line per event and sends the ack to standard error
-- `--state <list>`: Only `agent-state` events with these new states, comma-separated: `none`, `working`, `needs_input`, `idle`, `done`, `errored` or `unknown`. Without `--types`, it sets `--types agent-state`. Other event types and gap lines pass
+- `--state <list>` filters `agent-state` events by new state. Choose from `none`, `working`, `needs_input`, `idle`, `done`, `errored`, `unknown` and `limit_reached`. Separate the states with commas. If you omit `--types`, this selects only `agent-state`. If you specify `--types`, include `agent-state`. Other selected types and gap lines pass through.
 - `--count <n>`: Exit after printing this many events (default: run until the stream ends). It counts the lines that pass the filters, gap lines included
 - `--once`: Exit after printing the first event that passes the filters. It is the same as `--count 1`
 - `--timeout <ms>`: Stop after this many milliseconds (default: no limit). With `--once` or `--count`, exit 1 if the limit is not met by then
 - `--hosts`: Also print the `agent-state`, `session-created` and `session-closed` events of every linked host, each with `host` set. Without it, the only events about other machines are `attention` for their Inbox items and `host-changed`, and only when no `--session` or `--window` is given
 
-To resume after a disconnect, pass the `seq` of the last event you printed and
-its `boot_id`. The daemon keeps the last 4096 events, apart from `output`
-events, and replays the ones after that seq before carrying on live. When it
-cannot replay everything you missed, a `gap` line comes first with a `reason`:
-`evicted` (the oldest events you missed are gone), `boot_changed` (the daemon
-restarted), `not_retained` (your filter includes `output`, which is never
-replayed) or, on a live stream, `overflow` (you read too slowly). After a gap,
-read current state again with `tuios list-agents` or `tuios list-windows`.
+To resume, pass the last numbered event's `seq` as `--after-seq` and its
+`boot_id` as `--boot-id`. The daemon keeps up to 4096 events for replay.
+It excludes `output`, `agent-activity`, `transcript`, `transfer-progress`,
+`transfer-file`, `layout-changed`, `tml-event` and `tml-surface`.
+
+With the current boot ID, a sequence number above the current maximum returns
+`invalid_params`. A `gap` line gives the `reason` for missing events.
+
+- `boot_changed` means the boot ID differs, or you omitted it and the number is too high. The daemon skips replay.
+- `evicted` means older events left the buffer.
+- `not_retained` means the daemon published a selected type it does not keep.
+- `overflow` means the live queue filled and the daemon dropped events.
+
+For `evicted` and `not_retained`, the daemon replays matching events it kept before sending live events.
+After a gap, check current state with `tuios list-agents` or `tuios list-windows`.
 
 A text line has the local time, the session and pane, and what happened. An
 `agent-state` line shows the previous state, the new state and the message
@@ -5020,7 +5032,7 @@ tuios rail-view
 
 ### `tuios list-windows`
 
-List all windows in a TUIOS session.
+List the panes in a TUIOS session. With `--json`, read `.windows[]`.
 
 **Usage:**
 ```bash
@@ -5031,12 +5043,14 @@ tuios list-windows [flags]
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
 - `--json`: Output as JSON (default is human-readable table)
 - `--all`: List the panes of every session on this machine, one row each
-- `--rail`: Also list the pane the rail draws in its pane section
+- `--rail` includes the sidebar pane in the list for one session.
 - `--all-hosts`: Also list the panes of every session on each host in `[hosts]`
 - `--foreground`: Read what holds each pane's terminal: `foreground_state` (`shell`, `program` or `unknown`) and the processes in the foreground, in `--json`
 - `--text <N>`: Add the last N lines of each pane's screen, up to 200
 
-With `--all`, `--all-hosts` or `--text`, each row has `session`, `host` (for a
+With `--all`, `--all-hosts` or a positive `--text` count, read `.panes[]`.
+These options omit scratch panes and the sidebar pane even with `--rail`.
+Each row has `session`, `host` (for a
 pane on another machine, with `untrusted`), `workspace`, `workspace_name`,
 `window_id`, `name`, `title`, `command`, `cwd`, `focused` and `agent_state`,
 and `pid` and `tty` for a pane whose process runs on the listed machine.
@@ -5840,8 +5854,12 @@ tuios list-agents --json --fields window_id,name,state,waits_on
 tuios list-agents --json | jq -r '.agents[] | select(.state=="needs_input") | .window_id'
 ```
 
-The states are `needs_input`, `errored`, `done`, `idle`, `working`, `unknown`
-and `limit_reached`. Each row carries `identity`, `confidence` and
+The states are `none`, `needs_input`, `errored`, `done`, `idle`, `working`,
+`unknown` and `limit_reached`. The list can also show `ended` when the local
+program exits and the pane still has a conversation ID. Read `last_state`
+for the last report. `wait-for agent-state --until` rejects `ended`.
+
+Each row carries `identity`, `confidence` and
 `evidence_age_ms` (see [AGENT_STATE.md](AGENT_STATE.md#confidence)), and
 `subagents`, how many subagents the agent of the pane runs. With `--json`,
 each row also has `subagent_list`: each subagent with its description, its
@@ -6411,7 +6429,7 @@ in short:
 
 | Command | What it does |
 |---------|--------------|
-| `tuios keybinds preset [name]` | Show or set the keybind preset (`tuios`, `tmux`, `screen`, `zellij`). `list` shows every preset, `show NAME` prints its file |
+| `tuios keybinds preset [name \| list \| show NAME]` | Show the current preset or set `tuios`, `tmux`, `screen` or `zellij`. Use `list` to see all presets. Use `show NAME` to print the file for `tmux`, `screen` or `zellij`. The built-in `tuios` preset has no file. Use `tuios keybinds list` to see the active keys. |
 | `tuios keybinds cheatsheet [preset]` | Show the keys a preset keeps, the tuios keys it moved, and what it does not have. `--json` |
 
 ### `tuios list-options`
@@ -7696,11 +7714,15 @@ floating Rex layer as it does for `tuios popup`. Press
 `esc` to close it, unless the document uses `esc`. A pane (`--pane`) is tiled
 like any pane.
 
-With `--wait` the command stays open until the surface closes. It prints the
-value the document closed with as JSON, such as `"rerun"`, and exits with
-status 0. It prints `null` and exits with status 1 when the person closed the
-surface without a value. It exits with status 2 when a program closed it with
-`tml close`: the value it prints is then not the person's answer.
+With `--wait`, the client waits up to 24 hours by default. Set `--timeout`
+in milliseconds to change the wait.
+
+Without `--json`, `--wait` prints the value as JSON. The command exits `0` for
+a person's answer, `1` for dismissal and `2` if a program closes the surface.
+
+With `--wait --json`, a valid reply exits `0`. Read `reason` before you use
+`value`. Only `closed` indicates a person's answer. The other reasons are
+`dismissed` and `program`.
 
 With `--events` the command prints the answer, then one JSON line for each
 `tml-event` of the surface: an `emit` action the person ran, and the close,
@@ -8129,8 +8151,8 @@ the server operator's config file is never written from an SSH client.
 **Session Selection Priority:**
 1. `--default-session` flag (if specified)
 2. SSH username (if not generic like "tuios", "root", "anonymous")
-3. SSH command argument (e.g., `ssh host attach mysession`)
-4. First available session or create new
+3. The session name after `attach` in the SSH command
+4. The only available session. If there are none or several, the server uses `ssh-session`.
 
 **Examples:**
 ```bash
@@ -8165,8 +8187,8 @@ ssh -p 2222 localhost
 # Connect to a specific session via username
 ssh -p 2222 mysession@localhost
 
-# Connect to a specific session via command
-ssh -p 2222 localhost attach mysession
+# Request a terminal. Use the login name tuios so that attach selects the session.
+ssh -t -p 2222 -l tuios localhost attach mysession
 ```
 
 **Multi-Client Behavior:**
@@ -9641,14 +9663,15 @@ tuios list-verbs --json          # for scripting
 
 - `0`: Success
 - `1`: Error (configuration error, network error, file not found, etc.)
-- `2`: `tuios ask-human` returned before an answer, because of `--no-wait` or
+- `2`: `tuios ask-human` in text mode returned before an answer because of `--no-wait` or
   because `--timeout` ran out. The question stays in the Inbox
 - `3`: The command needed a daemon and found none running. `tuios ls` lists the
   sessions saved on disk instead, so a script can tell a stopped daemon from a
   running one with no sessions, which exits `0`
 
 `tuios run` exits with the status of the command it ran, and `tuios popup
---wait` with its command's status (`130` when the popup is closed). `tuios
+--wait` returns its command's status in text mode. With `tuios popup --wait
+--json`, read `exit_code`. `tuios
 prompt` has its own exit statuses (see `tuios prompt`).
 
 `tuios cp` and `tuios transfers wait` have their own exit codes: see

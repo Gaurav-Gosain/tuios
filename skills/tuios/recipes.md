@@ -26,17 +26,22 @@ answer:
 tuios ask-agent -s "$TUIOS_SESSION" -w review --timeout 900000 'Review the diff on branch retry. Answer approve or reject, then the reasons.'
 ```
 
-When the reviewer is busy, leave mail, and wait for the reply in the same
-thread:
+When the reviewer is busy, send a message. Wait for a reply in its thread.
+This example requires `jq`.
 
 ```sh
-tuios send-agent-message -s "$TUIOS_SESSION" -w review --subject 'review retry' 'Review the diff on branch retry. Reply approve or reject.'
-tuios wait-for agent-message -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --timeout 1800000
-tuios read-agent-messages -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --unread --json | jq -r '.messages[] | "\(.id) \(.from_label): \(.text)"'
+sent=$(tuios send-agent-message -s "$TUIOS_SESSION" -w review --subject 'review retry' --json \
+  'Review the diff on branch retry. Reply in this thread with approve or reject.') &&
+thread=$(printf '%s' "$sent" | jq -er '.message_id | select(. > 0)') &&
+match=$(tuios wait-for agent-message -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --thread "$thread" --timeout 1800000 --json) &&
+printf '%s' "$match" | jq -e --argjson id "$thread" '.matched and .thread_id == $id' >/dev/null &&
+replies=$(tuios read-agent-messages -s "$TUIOS_SESSION" -w "$TUIOS_PANE_ID" --thread "$thread" --unread --json) &&
+printf '%s' "$replies" | jq -r '.messages[] | "\(.id) \(.from_label): \(.text)"'
 ```
 
-`send-agent-message` prints the message id. Pass it to `wait-for
-agent-message --thread ID` to wake only for a reply to it.
+The reviewer must use `--reply-to` with your message ID.
+The wait and the read use `--thread` so other unread mail stays unread.
+If the wait fails or times out, the shell skips the read.
 
 ## Ask the person, and block until they answer
 

@@ -1198,7 +1198,7 @@
   },
   {
     "n": "toggle_zoom",
-    "d": "Toggle zoom (fullscreen)",
+    "d": "Toggle pane zoom",
     "g": true
   },
   {
@@ -2314,11 +2314,11 @@
   },
   {
     "n": "prefix_quit",
-    "d": "Quit (daemon: kills session)"
+    "d": "Open the quit menu in a daemon session"
   },
   {
     "n": "prefix_fullscreen",
-    "d": "Fullscreen current window",
+    "d": "Toggle pane zoom",
     "g": true,
     "ml": "zoom",
     "mo": 5

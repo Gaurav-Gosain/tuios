@@ -146,19 +146,29 @@ daemon fires six hooks from these events: `window-created`, `window-closed`,
 
 ## Resuming a dropped stream
 
-Keep the `seq` of the last event you read and its `boot_id`, and resume:
+Save the last numbered event's `seq` and `boot_id`. Use your saved values when you reconnect.
 
 ```sh
 tuios subscribe --types agent-state --after-seq 134 --boot-id 9f2c41d07a3e8b65
 ```
 
-The daemon replays what it still holds after that seq and carries on live. A
-line with `"type":"gap"` means events are gone for good (the daemon restarted,
-or they aged out): read current state again with `tuios list-agents` or
-`tuios list-attention` rather than trusting the stream to be complete. Output
-events are never replayed.
+The daemon normally replays matching events it kept after `--after-seq`.
+It then sends live events. A `gap` line gives the `reason`.
 
-A live upgrade (`tuios daemon upgrade`) drops every stream but keeps the `boot_id`, the numbering and the replay, so resume the same way and expect no gap.
+- `boot_changed` means the boot ID differs, or you omitted it and the sequence number is too high.
+  The daemon skips replay.
+- `evicted` means the oldest events you requested have left the buffer.
+- `not_retained` means the daemon published a type you selected but did not save it for replay.
+  Examples include `output` and `layout-changed`.
+- `overflow` means the live queue filled and the daemon dropped events.
+
+For `evicted` and `not_retained`, the daemon still replays matching events it kept.
+With the current boot ID, a sequence number above the current maximum returns `invalid_params`.
+Check the saved pair before you retry.
+
+After a gap, read the current state with `tuios list-agents` or `tuios list-attention`.
+For layout changes, use `tuios list-windows`.
+After a live upgrade (`tuios daemon upgrade`), reconnect with the saved pair and check for gaps.
 
 A line with `"type":"subscription-ended"` is the last one: your access changed
 and you may not subscribe any more. `body` says what is missing. Do not
