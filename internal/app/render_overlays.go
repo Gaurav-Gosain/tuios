@@ -733,7 +733,7 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 			coloredText(ui.FgDim, " "+h.Label))
 	}
 	if m.WelcomeQuestionShown() {
-		parts = append(parts, "", lipgloss.JoinVertical(lipgloss.Left, m.welcomeQuestionLines(avail)...))
+		parts = append(parts, "", lipgloss.JoinVertical(lipgloss.Left, m.welcomeQuestionLines(avail, ui)...))
 	} else {
 		parts = append(parts, "", lipgloss.NewStyle().
 			Align(lipgloss.Center).

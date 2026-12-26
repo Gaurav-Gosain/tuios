@@ -34,15 +34,16 @@ func (m *OS) welcomeChoices() []welcomeChoice {
 }
 
 func welcomeUI() *chromekit.Palette {
-	ui := theme.UIPtr()
-	if ui.Depth == chromekit.Depth16 {
-		return ui
+	base := theme.UIPtr()
+	if base.Depth == chromekit.Depth16 {
+		return base
 	}
+	ui := *base
 	ground := theme.RailGround()
 	for _, ink := range []*color.Color{&ui.Accent, &ui.AccentBright, &ui.Fg, &ui.FgDim} {
 		*ink = theme.Readable(*ink, ground)
 	}
-	return ui
+	return &ui
 }
 
 type welcomeChoiceHit struct {
@@ -56,8 +57,7 @@ func (m *OS) WelcomeQuestionShown() bool {
 	return m.welcomeAsk && !m.hasVisibleWindows()
 }
 
-func (m *OS) welcomeQuestionLines(width int) []string {
-	ui := welcomeUI()
+func (m *OS) welcomeQuestionLines(width int, ui *chromekit.Palette) []string {
 	lines := []string{
 		boldText(ui.Fg, true, "How do you want to use tuios?"),
 		coloredText(ui.FgDim, "Pick one. You can change it later in Settings."),
