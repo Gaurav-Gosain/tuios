@@ -1224,6 +1224,7 @@ type PTY struct {
 
 	vtWriteChan chan vtChunk
 	vtQueueMu   sync.Mutex
+	vtQueueCond *sync.Cond
 	vtPending   []vtChunk
 	vtDraining  bool
 	vtCloseDone bool
@@ -5077,10 +5078,20 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks
 func (p *PTY) sendVT(ctx context.Context, chunk vtChunk) bool {
 	if p.vtWriteChan == nil {
 		p.vtQueueMu.Lock()
-		if !p.vtDraining && len(p.vtPending) == 0 && len(chunk.pics) == 0 && chunk.ack == nil && p.terminalMu.TryLock() {
+		if !p.vtDraining && len(p.vtPending) == 0 && len(chunk.pics) == 0 && chunk.ack == nil && len(chunk.data) < 2048 && p.terminalMu.TryLock() {
 			p.vtQueueMu.Unlock()
 			p.feedChunkWithTerm(chunk, true)
 			return true
+		}
+		for len(p.vtPending) >= 16 && ctx.Err() == nil {
+			if p.vtQueueCond == nil {
+				p.vtQueueCond = sync.NewCond(&p.vtQueueMu)
+			}
+			p.vtQueueCond.Wait()
+		}
+		if ctx.Err() != nil {
+			p.vtQueueMu.Unlock()
+			return false
 		}
 		p.vtPending = append(p.vtPending, chunk)
 		if !p.vtDraining {
@@ -5106,6 +5117,9 @@ func (p *PTY) drainVT() {
 			p.vtDraining = false
 			closeDone := p.vtCloseDone
 			p.vtCloseDone = false
+			if p.vtQueueCond != nil {
+				p.vtQueueCond.Broadcast()
+			}
 			p.vtQueueMu.Unlock()
 			if closeDone && p.vtDone != nil {
 				close(p.vtDone)
@@ -5115,6 +5129,9 @@ func (p *PTY) drainVT() {
 		chunk := p.vtPending[0]
 		p.vtPending[0] = vtChunk{}
 		p.vtPending = p.vtPending[1:]
+		if p.vtQueueCond != nil && len(p.vtPending) < 16 {
+			p.vtQueueCond.Signal()
+		}
 		p.vtQueueMu.Unlock()
 		p.feedChunkWithTerm(chunk, false)
 	}
