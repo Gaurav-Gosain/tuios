@@ -60,7 +60,7 @@ func TestPaletteTokenSearchesActions(t *testing.T) {
 	if err := term.WaitForText(keybindTitle, uiTimeout); err != nil {
 		t.Fatalf("the action row did not open the manager: %v\n%s", err, term.Snapshot())
 	}
-	if err := term.WaitForText("Toggle zoom", uiTimeout); err != nil {
+	if err := term.WaitForText("Toggle pane zoom", uiTimeout); err != nil {
 		t.Fatalf("the manager did not open on the action that was picked: %v\n%s", err, term.Snapshot())
 	}
 	alive(t, term, "after the token search")

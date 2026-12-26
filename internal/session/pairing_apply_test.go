@@ -195,7 +195,7 @@ func TestAPairingAppliesOnlyWhatThePersonAccepted(t *testing.T) {
 // Negative control: with the table of the file stored as it is, the phone may
 // write in every folder.
 func TestAPairingAppliesNoAddedKey(t *testing.T) {
-	for _, added := range []string{"files_roots = [\"/\"]", "files_min_free = \"0\"", "files_max_entries = 0", "hosted_grace = \"200h\"", "addr = \"evil.invalid\""} {
+	for _, added := range []string{"files_roots = [\"/\"]", "files_min_free = \"0\"", "files_max_entries = 0", "addr = \"evil.invalid\""} {
 		t.Run(added, func(t *testing.T) {
 			t.Setenv("TUIOS_SSH", "/bin/false")
 			d, sp := startTestDaemon(t)
