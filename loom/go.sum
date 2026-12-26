@@ -46,11 +46,11 @@ tuios.dev/plot v0.2.3-0.20261226010740-beba74522487 h1:pmbYN4Di/xVgAnKXs5zp/dOFy
 tuios.dev/plot v0.2.3-0.20261226010740-beba74522487/go.mod h1:qYoIT5RiblvsKKzpv/fdmv5YPEkjN77m26BYAVKdxcw=
 tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6 h1:fnacUE0bKDHEyXxyAu6aLIwzr+H9+MmsDjALB3T3oLw=
 tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
-tuios.dev/sketch v0.4.1-0.20261226010759-2a2b0f8c23fa h1:op5RqyM+XfPBjqa82Q4zBTSrvYNDGcIIu7stLY8zv5s=
-tuios.dev/sketch v0.4.1-0.20261226010759-2a2b0f8c23fa/go.mod h1:lp3NR/aG1l1OqdF7HBQmw3M/X67tc4nV8c2ehAUBInE=
+tuios.dev/sketch v0.4.1-0.20261226041857-a9d07ef5d1cc h1:yW8NiM5I7yPtCbR0PZKXHiOHIVXSKsosvGK6bCkG9gw=
+tuios.dev/sketch v0.4.1-0.20261226041857-a9d07ef5d1cc/go.mod h1:lp3NR/aG1l1OqdF7HBQmw3M/X67tc4nV8c2ehAUBInE=
 tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 h1:oGnOp4s7gfPxYoK2bIltVJIp7ZIxaavPiKnVN4z8Hmk=
 tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
-tuios.dev/ui v0.0.0-20261226010740-beba74522487 h1:1DMDxhjidDnd2zFJABQKyeUhDnJ95KkNHAivqJf8rC0=
-tuios.dev/ui v0.0.0-20261226010740-beba74522487/go.mod h1:ZLiAr7fG1XWusiNnz8uQYi34CSvGwdBggfV9JbaZH4Q=
-tuios.dev/ui/chart v0.0.0-20261226010759-2a2b0f8c23fa h1:+tZHZGQBLqsAwEVuXZMwRzQz8Hhs5jUkFpKYmSVbEFM=
-tuios.dev/ui/chart v0.0.0-20261226010759-2a2b0f8c23fa/go.mod h1:OgL/25tYa7GxdH/8cVpscluuMz2FZWv6h/VqrPZH0Tc=
+tuios.dev/ui v0.0.0-20261226041857-fa61573c033a h1:ARFLK0na97oS8IyK+KfaHBxN2+8q2V6yixQESlU6FKc=
+tuios.dev/ui v0.0.0-20261226041857-fa61573c033a/go.mod h1:ZLiAr7fG1XWusiNnz8uQYi34CSvGwdBggfV9JbaZH4Q=
+tuios.dev/ui/chart v0.0.0-20261226041911-e024bb9ec18e h1:P5+nB2kBD04M9xyVGoww/21vGbe1iuJQfRuoszi888Y=
+tuios.dev/ui/chart v0.0.0-20261226041911-e024bb9ec18e/go.mod h1:r29RSbAYiOwWHMlTthUWfyI45KFbexXqj8ncnmM0Mu4=
