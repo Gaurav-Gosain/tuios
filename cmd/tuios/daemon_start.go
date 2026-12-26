@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
@@ -87,6 +88,16 @@ func startDaemonBackground(daemonArgs ...string) error {
 	if err != nil {
 		return err
 	}
+	changed := make(chan struct{}, 1)
+	if w, err := dirwatch.Watch(filepath.Dir(path), func() { dirwatch.Nudge(changed) }); err == nil {
+		defer w.Close()
+	}
+	return waitForDaemonStart(exited, changed, func(timeout time.Duration) (bool, error) {
+		return session.DaemonAvailableAt(path, timeout)
+	})
+}
+
+func waitForDaemonStart(exited <-chan error, changed <-chan struct{}, probe func(time.Duration) (bool, error)) error {
 	start := time.Now()
 	deadline := start.Add(daemonStartLimit)
 	noted := false
@@ -97,7 +108,7 @@ func startDaemonBackground(daemonArgs ...string) error {
 	for time.Now().Before(deadline) {
 		step := time.Now().Add(min(wait, time.Until(deadline)))
 		var running bool
-		running, probeErr = session.DaemonAvailableAt(path, time.Until(step))
+		running, probeErr = probe(time.Until(step))
 		if running {
 			return nil
 		}
@@ -112,6 +123,7 @@ func startDaemonBackground(daemonArgs ...string) error {
 			if grace := time.Now().Add(time.Second); grace.Before(deadline) {
 				deadline = grace
 			}
+		case <-changed:
 		case <-time.After(time.Until(step)):
 		}
 		wait = min(wait*2, 50*time.Millisecond)
