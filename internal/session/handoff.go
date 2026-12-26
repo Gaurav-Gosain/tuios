@@ -187,7 +187,11 @@ func (d *Daemon) prepareHandoff(req handoffRequest) (*handoffRun, error) {
 		d.handoffMu.Unlock()
 		return nil, errBinaryReplaced(run.bin.path)
 	}
-	if err := run.prepare(); err != nil {
+	err = run.chooseFallback()
+	if err == nil {
+		err = run.prepare()
+	}
+	if err != nil {
 		run.bin.close()
 		run.putBack()
 		d.handoffMu.Unlock()
@@ -199,6 +203,15 @@ func (d *Daemon) prepareHandoff(req handoffRequest) (*handoffRun, error) {
 		}
 	})
 	return run, nil
+}
+
+func (r *handoffRun) chooseFallback() error {
+	prev, err := r.prev.startable()
+	if err == nil && prev != r.prev {
+		r.prev = prev
+		r.undo = append(r.undo, func() { _ = prev.open.Close() })
+	}
+	return err
 }
 
 func (r *handoffRun) prepare() error {

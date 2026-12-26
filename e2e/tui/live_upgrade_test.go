@@ -1364,67 +1364,132 @@ func resolvedTuios(t *testing.T) string {
 // must exec the old image through the descriptor of /proc/self/exe the
 // daemon kept at start: the daemon keeps its pid and every pane, says it is
 // the fallback, and runs the old, now nameless, inode.
+//
+// Some file systems do not start a file that has no name left, as the overlay
+// of a container. The fallback is then a copy of the same binary in memory.
+// Taking the execute permission from the old file forces that on every file
+// system. An upgrade that goes through leaves no copy in memory behind.
 func TestDaemonUpgradeFallsBackAfterInstallerReplacesBinary(t *testing.T) {
 	requireReal(t, "runs an older tuios binary")
 	if runtime.GOOS != "linux" {
 		t.Skip("elsewhere the fallback is the kept file tuios.prev, which TestDaemonUpgradeFallsBackToPreviousBinary covers")
 	}
-	base := t.TempDir()
-	installed := copyTuios(t)
-	killDaemon(t, base)
-	cmd := exec.Command(installed, "start-server")
-	cmd.Env = append(os.Environ(), "SHELL=/bin/sh")
-	for _, key := range xdgKeys {
-		cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))
-	}
-	cmd.Env = append(cmd.Env, knob("handoff=1", "handoff_fail=error"))
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("start-server from %s: %v\n%s", installed, err, out)
-	}
-	t.Cleanup(func() { killDaemon(t, base) })
-	const sess = "e2e-installer"
-	win := newCommandWindow(t, base, sess, "counter", false, "sh", "-c",
-		`echo pid-$$; i=0; while :; do i=$((i+1)); echo i-$i; sleep 0.02; done`)
-	waitHandoffPane(t, base, sess, win, regexp.MustCompile(`^pid-\d+`), 10*time.Second)
-	img := helloImage(t, base)
-	before := panePIDs(t, base, sess)
-	if exe := executableOf(t, img.PID); exe != installed {
-		t.Fatalf("the daemon runs %s, want the installed copy %s", exe, installed)
-	}
+	for _, tc := range []struct {
+		name            string
+		knobs           []string
+		stuck, fallback bool
+	}{
+		{"replaced", []string{"handoff=1", "handoff_fail=error"}, false, true},
+		{"replaced and cannot start", []string{"handoff=1", "handoff_fail=error"}, true, true},
+		{"cannot start and goes through", []string{"handoff=1"}, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := t.TempDir()
+			installed := copyTuios(t)
+			killDaemon(t, base)
+			cmd := exec.Command(installed, "start-server")
+			cmd.Env = append(os.Environ(), "SHELL=/bin/sh")
+			for _, key := range xdgKeys {
+				cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))
+			}
+			cmd.Env = append(cmd.Env, knob(tc.knobs...))
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("start-server from %s: %v\n%s", installed, err, out)
+			}
+			t.Cleanup(func() { killDaemon(t, base) })
+			const sess = "e2e-installer"
+			win := newCommandWindow(t, base, sess, "counter", false, "sh", "-c",
+				`echo pid-$$; i=0; while :; do i=$((i+1)); echo i-$i; sleep 0.02; done`)
+			waitHandoffPane(t, base, sess, win, regexp.MustCompile(`^pid-\d+`), 10*time.Second)
+			img := helloImage(t, base)
+			before := panePIDs(t, base, sess)
+			if exe := executableOf(t, img.PID); exe != installed {
+				t.Fatalf("the daemon runs %s, want the installed copy %s", exe, installed)
+			}
 
-	fresh := copyTuios(t)
-	if err := os.Rename(fresh, installed); err != nil {
-		t.Fatalf("rename the new binary over %s: %v", installed, err)
-	}
+			if tc.stuck {
+				if err := os.Chmod(installed, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fresh := copyTuios(t)
+			if err := os.Rename(fresh, installed); err != nil {
+				t.Fatalf("rename the new binary over %s: %v", installed, err)
+			}
 
-	_ = mustCall(t, base, "test-handoff", map[string]any{"binary": installed})
-	after := awaitNewImage(t, base, img, 40*time.Second)
-	exe := executableOf(t, after.PID)
-	afterPIDs := panePIDs(t, base, sess)
-	stats := handoffStats(t, base)
-	time.Sleep(200 * time.Millisecond)
-	ticks := counterLines(mustScrollback(t, base, sess, win), "i-")
-	writeHandoffArtifact(t, map[string]any{
-		"pid_before": img.PID, "pid_after": after.PID, "executable_after": exe,
-		"panes_before": before, "panes_after": afterPIDs, "stats": stats, "tick_gap_at": firstGap(ticks),
-	})
-	if after.PID != img.PID {
-		t.Fatalf("ASSERTION: the daemon's pid changed from %d to %d", img.PID, after.PID)
+			_ = mustCall(t, base, "test-handoff", map[string]any{"binary": installed})
+			after := awaitNewImage(t, base, img, 40*time.Second)
+			exe := executableOf(t, after.PID)
+			afterPIDs := panePIDs(t, base, sess)
+			stats := handoffStats(t, base)
+			time.Sleep(200 * time.Millisecond)
+			ticks := counterLines(mustScrollback(t, base, sess, win), "i-")
+			writeHandoffArtifact(t, map[string]any{
+				"pid_before": img.PID, "pid_after": after.PID, "executable_after": exe,
+				"panes_before": before, "panes_after": afterPIDs, "stats": stats, "tick_gap_at": firstGap(ticks),
+			})
+			if after.PID != img.PID {
+				t.Fatalf("ASSERTION: the daemon's pid changed from %d to %d", img.PID, after.PID)
+			}
+			want := installed + " (deleted)"
+			if tc.stuck || !removedFilesStart(t) {
+				want = "/memfd:" + want
+			}
+			if !tc.fallback {
+				want = installed
+				waitUntil(t, "the copy in memory is freed", 10*time.Second, func() (bool, string) {
+					left := memoryFiles(t, after.PID)
+					return len(left) == 0, strings.Join(left, " ")
+				})
+			}
+			if exe != want {
+				t.Errorf("ASSERTION: the daemon runs %q after the upgrade, want %q", exe, want)
+			}
+			if fb, _ := stats["fallback"].(bool); fb != tc.fallback {
+				t.Errorf("ASSERTION: fallback is %v, want %v: %v", fb, tc.fallback, stats)
+			}
+			for id, pid := range before {
+				if afterPIDs[id] != pid {
+					t.Errorf("ASSERTION: window %s had pid %d, and %d after the upgrade", id, pid, afterPIDs[id])
+				}
+			}
+			if i := firstGap(ticks); i >= 0 {
+				t.Errorf("ASSERTION: the counter jumps from %d to %d", ticks[i-1], ticks[i])
+			}
+		})
 	}
-	if exe != installed+" (deleted)" {
-		t.Errorf("ASSERTION: the daemon runs %q after the fallback, want the replaced inode, %q", exe, installed+" (deleted)")
+}
+
+func removedFilesStart(t *testing.T) bool {
+	t.Helper()
+	path := copyTuios(t)
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if fb, _ := stats["fallback"].(bool); !fb {
-		t.Errorf("ASSERTION: the image does not say it is the fallback: %v", stats)
+	defer func() { _ = f.Close() }()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
 	}
-	for id, pid := range before {
-		if afterPIDs[id] != pid {
-			t.Errorf("ASSERTION: window %s had pid %d, and %d after the fallback", id, pid, afterPIDs[id])
+	cmd := exec.Command("/proc/self/fd/3", "daemon", "handoff-accepts")
+	cmd.ExtraFiles = []*os.File{f}
+	return cmd.Run() == nil
+}
+
+func memoryFiles(t *testing.T, pid int) []string {
+	t.Helper()
+	dir := "/proc/" + strconv.Itoa(pid) + "/fd"
+	fds, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, fd := range fds {
+		if to, err := os.Readlink(filepath.Join(dir, fd.Name())); err == nil && strings.HasPrefix(to, "/memfd:") {
+			out = append(out, to)
 		}
 	}
-	if i := firstGap(ticks); i >= 0 {
-		t.Errorf("ASSERTION: the counter jumps from %d to %d", ticks[i-1], ticks[i])
-	}
+	return out
 }
 
 func keptBinary(t *testing.T, base string) (path, keptAs string) {

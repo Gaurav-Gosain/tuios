@@ -66,7 +66,7 @@ func (d *Daemon) verbTestHandoff(cs *connState, params json.RawMessage) (any, *v
 		return nil, verr
 	}
 	if p.Binary == "" {
-		exe, err := os.Executable()
+		exe, err := runningPath()
 		if err != nil {
 			return nil, newVerbError(ErrVerbInternal, err.Error())
 		}

@@ -1,7 +1,6 @@
 package session
 
 import (
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -46,7 +45,7 @@ func (d *Daemon) toolBinary() (string, error) {
 	if d.toolBin != nil {
 		return d.toolBin()
 	}
-	return os.Executable()
+	return runningPath()
 }
 
 func checkProtocol(protocol string) *verbError {

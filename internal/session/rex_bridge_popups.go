@@ -1,7 +1,6 @@
 package session
 
 import (
-	"os"
 	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
@@ -45,7 +44,7 @@ func (l *rexLink) openPopup(sess *Session, window string) {
 		logPrintf("[REX] The bridge did not show popup %s: no Rex block shows session %s.", w.ID, sess.Name())
 		return
 	}
-	exe, err := os.Executable()
+	exe, err := runningPath()
 	if err != nil {
 		logPrintf("[REX] The bridge did not show popup %s: %v", w.ID, err)
 		return
