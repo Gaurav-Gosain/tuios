@@ -2,7 +2,6 @@ package settings
 
 import (
 	"fmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/adblock"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/remote"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // ConfigPath returns the configuration file: $GUIOS_CONFIG, else

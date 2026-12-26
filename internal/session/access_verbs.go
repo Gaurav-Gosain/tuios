@@ -3,7 +3,6 @@ package session
 import (
 	"encoding/json"
 	"errors"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // AccessNames is what request-access takes from a pane: the pane grants a

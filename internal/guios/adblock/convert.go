@@ -4,12 +4,12 @@
 package adblock
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // MaxRules is the most rules a list Lists makes holds: WebKit takes

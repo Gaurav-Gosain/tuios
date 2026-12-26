@@ -1,11 +1,12 @@
 package app
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	tea "charm.land/bubbletea/v2"
 

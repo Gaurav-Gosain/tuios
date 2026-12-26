@@ -3,11 +3,12 @@ package app
 import (
 	"context"
 	"errors"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	tea "charm.land/bubbletea/v2"
 

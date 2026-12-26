@@ -1,9 +1,10 @@
 package session
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strconv"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const optionReturnWhenEmpty = "workspaces.return_when_empty"

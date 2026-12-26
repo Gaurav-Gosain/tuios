@@ -33,7 +33,6 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"fmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,6 +43,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 	"github.com/adrg/xdg"
 )

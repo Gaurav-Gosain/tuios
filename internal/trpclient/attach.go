@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io"
 	"maps"
 	"math/rand/v2"
@@ -12,6 +11,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/session"

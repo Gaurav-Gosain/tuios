@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"net/http"
 	"os"
 	"os/exec"
@@ -21,6 +20,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/previewspec"
 	"github.com/Gaurav-Gosain/tuios/internal/procprio"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (

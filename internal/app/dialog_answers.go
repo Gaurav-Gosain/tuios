@@ -1,13 +1,13 @@
 package app
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"image/color"
 	"slices"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/charmbracelet/x/ansi"
 )
 

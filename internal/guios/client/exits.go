@@ -1,11 +1,11 @@
 package client
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"log"
 	"strconv"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type reap struct {

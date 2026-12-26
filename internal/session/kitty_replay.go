@@ -4,13 +4,14 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"

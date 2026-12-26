@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"image/color"
 	"os"
 	"os/exec"
@@ -16,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	"github.com/charmbracelet/x/xpty"
 	"tuios.dev/progresume"

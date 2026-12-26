@@ -5,12 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"image/color"
 	"io"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/ring"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	"tuios.dev/vt/dnd"
 

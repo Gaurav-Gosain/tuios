@@ -3,12 +3,12 @@ package session
 import (
 	"bytes"
 	"fmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/shellinteg"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 var warmCutNames = []string{envvars.PaneID, envvars.WindowID, envvars.Session, envvars.PaneToken, envvars.PaneGrants, envvars.UISocket, "HERDR_"}

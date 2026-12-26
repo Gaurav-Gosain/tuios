@@ -2,12 +2,12 @@ package config
 
 import (
 	"fmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"slices"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/pelletier/go-toml/v2"
 )
 

@@ -1,13 +1,14 @@
 package session
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const mailWakeGrace = 5 * time.Second

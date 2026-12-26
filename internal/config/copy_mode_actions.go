@@ -2,8 +2,9 @@ package config
 
 import (
 	"fmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // The actions that enter copy mode and open its search prompt in one key, the

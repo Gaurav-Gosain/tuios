@@ -1,12 +1,13 @@
 package app
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"image/color"
 	"reflect"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"

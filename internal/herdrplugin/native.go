@@ -3,12 +3,13 @@ package herdrplugin
 import (
 	"bytes"
 	"errors"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	"github.com/pelletier/go-toml/v2"
 )

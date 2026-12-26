@@ -1,10 +1,11 @@
 package config
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // Removal is one key taken off one action.

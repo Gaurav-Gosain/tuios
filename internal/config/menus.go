@@ -2,10 +2,11 @@ package config
 
 import (
 	"fmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // OpenMenuPrefix starts the action that opens a declared menu.

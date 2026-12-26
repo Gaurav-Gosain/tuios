@@ -2,10 +2,11 @@ package config
 
 import (
 	"errors"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io/fs"
 	"slices"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	"github.com/pelletier/go-toml/v2"
 

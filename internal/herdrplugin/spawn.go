@@ -3,7 +3,6 @@ package herdrplugin
 import (
 	"bytes"
 	"context"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"io"
 	"os/exec"
 	"slices"
@@ -12,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/loginenv"
 	"github.com/Gaurav-Gosain/tuios/internal/procprio"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // SpawnLimit is how long all spawn hooks of one new pane may take

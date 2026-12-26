@@ -1,12 +1,12 @@
 package session
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"maps"
 	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // WorkspaceTabKey is the herdr tab number of workspace ws: the number it was

@@ -3,7 +3,6 @@ package quota
 import (
 	"context"
 	"fmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"os"
 	"regexp"
 	"slices"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
