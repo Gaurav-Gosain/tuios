@@ -203,83 +203,25 @@ func (kn *KeyNormalizer) IsMacOS() bool {
 
 func detectMacOS() bool { return macOSHost }
 
-var macOptionNumberMap = map[string]string{
-	"opt+1": "¡", "option+1": "¡",
-	"opt+2": "™", "option+2": "™",
-	"opt+3": "£", "option+3": "£",
-	"opt+4": "¢", "option+4": "¢",
-	"opt+5": "∞", "option+5": "∞",
-	"opt+6": "§", "option+6": "§",
-	"opt+7": "¶", "option+7": "¶",
-	"opt+8": "•", "option+8": "•",
-	"opt+9": "ª", "option+9": "ª",
+var macOptionChords = map[rune]string{
+	'¡': "alt+1", '™': "alt+2", '£': "alt+3", '¢': "alt+4",
+	'∞': "alt+5", '§': "alt+6", '¶': "alt+7", '•': "alt+8",
+	'ª': "alt+9", '⁄': "alt+shift+1", '€': "alt+shift+2", '‹': "alt+shift+3",
+	'›': "alt+shift+4", 'ﬁ': "alt+shift+5", 'ﬂ': "alt+shift+6", '‡': "alt+shift+7",
+	'°': "alt+shift+8", '·': "alt+shift+9", '⇥': "alt+tab", '⇤': "alt+shift+tab",
+	'å': "alt+a", '∫': "alt+b", 'ç': "alt+c", '∂': "alt+d",
+	'´': "alt+e", 'ƒ': "alt+f", '©': "alt+g", '˙': "alt+h",
+	'ˆ': "alt+i", '∆': "alt+j", '˚': "alt+k", '¬': "alt+l",
+	'µ': "alt+m", '˜': "alt+n", 'ø': "alt+o", 'π': "alt+p",
+	'œ': "alt+q", '®': "alt+r", 'ß': "alt+s", '†': "alt+t",
+	'¨': "alt+u", '√': "alt+v", '∑': "alt+w", '≈': "alt+x",
+	'¥': "alt+y", 'Ω': "alt+z", 'Å': "alt+shift+a", 'ı': "alt+shift+b",
+	'Ç': "alt+shift+c", 'Î': "alt+shift+d", 'Ï': "alt+shift+f", '˝': "alt+shift+g",
+	'Ó': "alt+shift+h", 'Ô': "alt+shift+j", 'Ò': "alt+shift+l", 'Â': "alt+shift+m",
+	'Ø': "alt+shift+o", '∏': "alt+shift+p", 'Œ': "alt+shift+q", '‰': "alt+shift+r",
+	'Í': "alt+shift+s", 'ˇ': "alt+shift+t", '◊': "alt+shift+v", '„': "alt+shift+w",
+	'˛': "alt+shift+x", 'Á': "alt+shift+y", '¸': "alt+shift+z",
 }
-
-var macOptionShiftNumberMap = map[string]string{
-	"opt+shift+1": "⁄", "option+shift+1": "⁄",
-	"opt+shift+2": "€", "option+shift+2": "€",
-	"opt+shift+3": "‹", "option+shift+3": "‹",
-	"opt+shift+4": "›", "option+shift+4": "›",
-	"opt+shift+5": "ﬁ", "option+shift+5": "ﬁ",
-	"opt+shift+6": "ﬂ", "option+shift+6": "ﬂ",
-	"opt+shift+7": "‡", "option+shift+7": "‡",
-	"opt+shift+8": "°", "option+shift+8": "°",
-	"opt+shift+9": "·", "option+shift+9": "·",
-}
-
-var macOptionTabMap = map[string]string{
-	"opt+tab": "⇥", "option+tab": "⇥",
-	"opt+shift+tab": "⇤", "option+shift+tab": "⇤",
-}
-
-var macOptionLetters = map[string]string{
-	"a": "å", "b": "∫", "c": "ç", "d": "∂", "e": "´", "f": "ƒ", "g": "©",
-	"h": "˙", "i": "ˆ", "j": "∆", "k": "˚", "l": "¬", "m": "µ", "n": "˜",
-	"o": "ø", "p": "π", "q": "œ", "r": "®", "s": "ß", "t": "†", "u": "¨",
-	"v": "√", "w": "∑", "x": "≈", "y": "¥", "z": "Ω",
-}
-
-var macOptionShiftLetters = map[string]string{
-	"a": "Å", "b": "ı", "c": "Ç", "d": "Î", "f": "Ï", "g": "˝",
-	"h": "Ó", "j": "Ô", "k": "", "l": "Ò", "m": "Â",
-	"o": "Ø", "p": "∏", "q": "Œ", "r": "‰", "s": "Í", "t": "ˇ",
-	"v": "◊", "w": "„", "x": "˛", "y": "Á", "z": "¸",
-}
-
-var macOptionChords = func() map[rune]string {
-	chords := make(map[rune]string, 64)
-	add := func(glyph, chord string) {
-		r, size := utf8.DecodeRuneInString(glyph)
-		if size == 0 || len(glyph) != size {
-			return
-		}
-		if _, taken := chords[r]; !taken {
-			chords[r] = chord
-		}
-	}
-	for chord, glyph := range macOptionNumberMap {
-		if strings.HasPrefix(chord, "opt+") {
-			add(glyph, optionToAltReplacer.Replace(chord))
-		}
-	}
-	for chord, glyph := range macOptionShiftNumberMap {
-		if strings.HasPrefix(chord, "opt+") {
-			add(glyph, optionToAltReplacer.Replace(chord))
-		}
-	}
-	for chord, glyph := range macOptionTabMap {
-		if strings.HasPrefix(chord, "opt+") {
-			add(glyph, optionToAltReplacer.Replace(chord))
-		}
-	}
-	for letter, glyph := range macOptionLetters {
-		add(glyph, "alt+"+letter)
-	}
-	for letter, glyph := range macOptionShiftLetters {
-		add(glyph, "alt+shift+"+letter)
-	}
-	return chords
-}()
 
 // MacOSOptionChord returns the alt+ chord a composed macOS Option glyph stands
 // for, and whether r is such a glyph. Only meaningful on darwin: these glyphs are
