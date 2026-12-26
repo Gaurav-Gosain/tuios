@@ -258,7 +258,7 @@ func quickLookUnit(r *quickLookResult) string {
 	return "Page"
 }
 
-func quickLookDrawBar(c *ckCanvas, pal chromekit.Palette, ql *quickLookState, btn, here, last string, pos, span int64, y, w int) {
+func quickLookDrawBar(c *ckCanvas, pal *chromekit.Palette, ql *quickLookState, btn, here, last string, pos, span int64, y, w int) {
 	label := ckSeg{t: here + "  ", fg: pal.Fg}
 	end := ckSeg{t: "  " + last, fg: pal.FgMute}
 	lx := 1
@@ -337,7 +337,7 @@ func (m *OS) QuickLookBarRelease() bool {
 	return drag
 }
 
-func quickLookDrawPageWords(c *ckCanvas, pal chromekit.Palette, lines []string, top, rows, w int) {
+func quickLookDrawPageWords(c *ckCanvas, pal *chromekit.Palette, lines []string, top, rows, w int) {
 	for i := 0; i < rows && i < len(lines); i++ {
 		c.text(1, top+i, w-1, ckSeg{t: lines[i], fg: pal.Fg})
 	}

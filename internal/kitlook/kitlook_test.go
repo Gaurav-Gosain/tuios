@@ -20,8 +20,8 @@ func TestThemeKeepsChromeColours(t *testing.T) {
 		Accent: rgb(122, 162, 247), Success: rgb(158, 206, 106), Warning: rgb(224, 175, 104),
 		Warn: rgb(247, 118, 142), Info: rgb(125, 207, 255),
 	}
-	f := Theme(p)
-	if f != Theme(p) {
+	f := Theme(&p)
+	if f != Theme(&p) {
 		t.Fatal("Theme did not keep its result for the same palette")
 	}
 	for _, c := range []struct {
@@ -87,7 +87,7 @@ func TestAFieldShowsOnAPanelOfItsOwnTone(t *testing.T) {
 		Accent: rgb(122, 162, 247), Success: rgb(158, 206, 106), Warning: rgb(224, 175, 104),
 		Warn: rgb(247, 118, 142), Info: rgb(125, 207, 255),
 	}
-	th := Theme(p)
+	th := Theme(&p)
 	f := ui.NewFrame(4, 1, th)
 	field, panel := th.Fill(f.Well(token.Overlay), 0).Bg, th.Fill(token.Overlay, 0).Bg
 	if !th.Distinct(field, panel) {

@@ -213,7 +213,7 @@ func (q *quickLookCopy) cursorRow(ql *quickLookState) (row, x int) {
 	return 0, 0
 }
 
-func (m *OS) drawQuickLookCopy(c *ckCanvas, pal chromekit.Palette, dv *diffview.Theme, r *quickLookResult, q *quickLookCopy, codeX, gutter, bodyTop int) {
+func (m *OS) drawQuickLookCopy(c *ckCanvas, pal *chromekit.Palette, dv *diffview.Theme, r *quickLookResult, q *quickLookCopy, codeX, gutter, bodyTop int) {
 	ql := &m.quickLook
 	q.x0, q.y0 = codeX, bodyTop
 	top := q.top()

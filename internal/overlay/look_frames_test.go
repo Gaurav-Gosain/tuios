@@ -54,7 +54,7 @@ func TestLookFrames(t *testing.T) {
 			}
 			theme.SetColorProfile(d.prof)
 			chromekit.SetDepth(d.dep)
-			p := theme.UI()
+			p := theme.UIPtr()
 			scr := uv.NewScreenBuffer(124, 40)
 			scr.Method = ansi.GraphemeWidth
 			place(&scr, palettePanel(p), 2, 1)
@@ -102,7 +102,7 @@ func st(fg, bg color.Color) lipgloss.Style {
 	return s
 }
 
-func row(p chromekit.Palette, left, right string, w int, rs chromekit.RowState) string {
+func row(p *chromekit.Palette, left, right string, w int, rs chromekit.RowState) string {
 	g := p.Ground(rs, p.Surface)
 	fg := p.FgDim
 	if rs.Cursor {
@@ -114,7 +114,7 @@ func row(p chromekit.Palette, left, right string, w int, rs chromekit.RowState) 
 	return p.Row(l+st(nil, g).Render(strings.Repeat(" ", max(gap, 1)))+r, w, rs, p.Surface)
 }
 
-func palettePanel(p chromekit.Palette) string {
+func palettePanel(p *chromekit.Palette) string {
 	w := 52
 	var b []string
 	b = append(b, st(p.Accent, p.Surface).Render(chromekit.Sigil())+st(p.Fg, p.Surface).Render("theme")+st(p.FgMute, p.Surface).Render(strings.Repeat(" ", w-24)+"4 of 158 commands"))
@@ -130,7 +130,7 @@ func palettePanel(p chromekit.Palette) string {
 	return s
 }
 
-func dialog(p chromekit.Palette) string {
+func dialog(p *chromekit.Palette) string {
 	w := 44
 	bg := overlay.DialogGround(p)
 	pad := st(nil, bg).Render(" ")
@@ -147,7 +147,7 @@ func dialog(p chromekit.Palette) string {
 	return s
 }
 
-func tabsPanel(p chromekit.Palette) string {
+func tabsPanel(p *chromekit.Palette) string {
 	w := 48
 	bg := p.Surface
 	var b []string
@@ -163,7 +163,7 @@ func tabsPanel(p chromekit.Palette) string {
 	return s
 }
 
-func boxes(p chromekit.Palette) string {
+func boxes(p *chromekit.Palette) string {
 	bg := p.Surface
 	a := overlay.Box{Title: "Search", Note: "3 of 9", Width: 26, Active: true, Lines: []string{st(p.Fg, bg).Render(" theme"), "", st(p.FgMute, bg).Render(" type to filter")}}.Render(bg, p)
 	b := overlay.Box{Title: "Preview", Footer: "loading", Width: 26, Lines: []string{st(p.FgDim, bg).Render(" line one"), st(p.FgDim, bg).Render(" line two"), ""}}.Render(bg, p)
@@ -186,7 +186,7 @@ func place(scr *uv.ScreenBuffer, s string, x, y int) {
 	uv.NewStyledString(s).Draw(scr, uv.Rect(x, y, w, len(lines)))
 }
 
-func topBar(p chromekit.Palette, w int) string {
+func topBar(p *chromekit.Palette, w int) string {
 	pad := st(nil, p.Panel).Render(" ")
 	s := pad + overlay.Badge("COPY", ui.Accent, p.Panel, p) + pad + overlay.Badge("spotlight", ui.Warning, p.Panel, p) + pad +
 		overlay.Badge("calm", ui.Neutral, p.Panel, p) + pad + overlay.Badge("REC 12:04", ui.Danger, nil, p) + pad

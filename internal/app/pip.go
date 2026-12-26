@@ -353,7 +353,7 @@ func (m *OS) renderPiP() *lipgloss.Layer {
 	cols, rows := box.Dx()-2, box.Dy()-2
 	m.pipReadBody(src, cols, rows)
 
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	state, seen := m.railAgentState(src.ID, src.AgentState, src.AgentCompletionSeq)
 	name := pipPaneName(src)
 	key := fmt.Sprintf("%d:%d:%s:%s:%t:%d:%t", box.Dx(), box.Dy(), name, state, seen, src.AgentSubagents, chromekit.UseASCII())
@@ -507,7 +507,7 @@ func pipRowHasText(scr pipScreen, y, w int) bool {
 	return false
 }
 
-func pipFrame(body string, cols, rows int, name, state string, seen bool, running int, pal chromekit.Palette) string {
+func pipFrame(body string, cols, rows int, name, state string, seen bool, running int, pal *chromekit.Palette) string {
 	tl, tr, bl, br, hz, vl := "╭", "╮", "╰", "╯", "─", "│"
 	if chromekit.UseASCII() {
 		tl, tr, bl, br, hz, vl = "+", "+", "+", "+", "-", "|"

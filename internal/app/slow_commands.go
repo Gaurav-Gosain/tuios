@@ -197,7 +197,7 @@ func (m *OS) renderSlowCommands() (string, overlay.Geometry, []overlayRowHit) {
 			{Key: overlay.EnterGlyph, Label: "go to pane"},
 			{Key: "esc", Label: "close"},
 		},
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			r := rows[i]
 			nameFg := pal.FgDim
 			if selected {

@@ -64,7 +64,7 @@ func (m *OS) renderRailAddTooltip() *lipgloss.Layer {
 	}
 
 	railW, renderW := m.GetSidebarWidth(), m.GetRenderWidth()
-	label := tooltipLabel(sidebarAddWords(kind), max(renderW-railW-1, 1), theme.UI())
+	label := tooltipLabel(sidebarAddWords(kind), max(renderW-railW-1, 1), theme.UIPtr())
 
 	return m.railTooltipLayer(label, row)
 }
@@ -79,7 +79,7 @@ func (m *OS) renderRailNameTooltip() *lipgloss.Layer {
 			continue
 		}
 		railW, renderW := m.GetSidebarWidth(), m.GetRenderWidth()
-		return m.railTooltipLayer(tooltipLabel(h.Cut, max(renderW-railW-1, 1), theme.UI()), h.Y0)
+		return m.railTooltipLayer(tooltipLabel(h.Cut, max(renderW-railW-1, 1), theme.UIPtr()), h.Y0)
 	}
 	return nil
 }
@@ -102,7 +102,7 @@ func (m *OS) renderRailHostTooltip() *lipgloss.Layer {
 		return nil
 	}
 	railW, renderW := m.GetSidebarWidth(), m.GetRenderWidth()
-	label := tooltipLabel(hostSignInTooltip, max(renderW-railW-1, 1), theme.UI())
+	label := tooltipLabel(hostSignInTooltip, max(renderW-railW-1, 1), theme.UIPtr())
 	return m.railTooltipLayer(label, row)
 }
 
@@ -230,7 +230,7 @@ func (m *OS) renderRailTooltip() *lipgloss.Layer {
 	}
 
 	railW, renderW := m.GetSidebarWidth(), m.GetRenderWidth()
-	label := tooltipLabel(text, max(renderW-railW-1, 1), theme.UI())
+	label := tooltipLabel(text, max(renderW-railW-1, 1), theme.UIPtr())
 
 	return m.railTooltipLayer(label, row)
 }

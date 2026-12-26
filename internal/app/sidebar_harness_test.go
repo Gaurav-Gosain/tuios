@@ -51,7 +51,7 @@ func TestSidebarAgentPrefixYieldsInOrder(t *testing.T) {
 		{1, ""},
 	} {
 		keep, room := railRowFit(nameW, railNameKeep(nameW), sidebarAgentBudget(nil, tokens, nil, "", "", sidebarAgentSep()), tc.avail)
-		run := m.sidebarAgentPrefixRun(tokens, keep[:len(tokens)], lipgloss.NewStyle(), theme.UI())
+		run := m.sidebarAgentPrefixRun(tokens, keep[:len(tokens)], lipgloss.NewStyle(), theme.UIPtr())
 		if got := ansi.Strip(run); got != tc.want {
 			t.Errorf("prefix at avail=%d = %q, want %q", tc.avail, got, tc.want)
 		}

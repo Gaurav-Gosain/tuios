@@ -46,7 +46,7 @@ func (m *OS) dockEditorOverlay(rows []dockEditorRow) listOverlay {
 		Scroll:       &m.dockList.Scroll,
 		Hints:        dockEditorHints,
 		HidePosition: true,
-		RenderRow: func(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 			return m.dockEditorLine(rows[i], selected, bg, pal, width)
 		},
 		DetailFor: func(width int) []string {
@@ -80,7 +80,7 @@ func editorRowHits(hits []overlayRowHit, header func(i int) bool) []overlayRowHi
 	return out
 }
 
-func (m *OS) dockEditorLine(row dockEditorRow, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) dockEditorLine(row dockEditorRow, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	switch row.Kind {
 	case dockRowHeader:
 		return editorHeaderRow(dockSideLabels[row.Side], m.Settings.GetWindowSeparatorChar(), bg, pal, width)
@@ -103,18 +103,18 @@ func (m *OS) dockEditorLine(row dockEditorRow, selected bool, bg color.Color, pa
 	return editorItemRow(row.Name, tag, nameColor, pal.FgMute, selected, bg, pal, width)
 }
 
-func editorHeaderRow(label, sep string, bg color.Color, pal chromekit.Palette, width int) string {
+func editorHeaderRow(label, sep string, bg color.Color, pal *chromekit.Palette, width int) string {
 	head := overlay.BoldText(bg, pal.FgMute, true, "  "+label)
 	rule := max(width-lipgloss.Width(head)-1, 0)
 	return head + overlay.Text(bg, chromekit.Structure(bg), " "+strings.Repeat(sep, rule))
 }
 
-func editorEmptyRow(selected bool, bg color.Color, pal chromekit.Palette) string {
+func editorEmptyRow(selected bool, bg color.Color, pal *chromekit.Palette) string {
 	return overlay.BoldText(bg, pal.Accent, true, listMarker(selected)) +
 		overlay.ColorStyle(bg, pal.FgMute).Italic(true).Render("nothing here")
 }
 
-func editorItemRow(name, tail string, nameColor, tailInk color.Color, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func editorItemRow(name, tail string, nameColor, tailInk color.Color, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	tailW := 0
 	if tail != "" {
 		tailW = lipgloss.Width(tail) + kitColumnGap

@@ -25,7 +25,7 @@ func (m *OS) buildDockSessionStrip() (string, []dockSessionCell) {
 		return "", nil
 	}
 
-	pal := m.groundUI()
+	pal := m.groundUIPtr()
 	cells := make([]dockSessionCell, 0, 4)
 	if present, waiting := m.dockAgents(); present {
 		cells = append(cells, m.dockAgentsCell(waiting, pal))
@@ -52,7 +52,7 @@ func (m *OS) dockSessionStripWidth() int {
 	return lipgloss.Width(strip)
 }
 
-func (m *OS) dockAgentsCell(waiting int, pal chromekit.Palette) dockSessionCell {
+func (m *OS) dockAgentsCell(waiting int, pal *chromekit.Palette) dockSessionCell {
 	body := " " + dockSessionIcon(DockSessionAgents, &m.Settings) + " "
 	st := sgrStyle{bold: true}
 	switch {
@@ -67,7 +67,7 @@ func (m *OS) dockAgentsCell(waiting int, pal chromekit.Palette) dockSessionCell 
 	return dockSessionCell{Text: sgrRun(st, body, "", 0, ""), Width: lipgloss.Width(body), Action: DockSessionAgents}
 }
 
-func (m *OS) dockSessionCell(a DockSessionAction, pal chromekit.Palette) dockSessionCell {
+func (m *OS) dockSessionCell(a DockSessionAction, pal *chromekit.Palette) dockSessionCell {
 	body := " " + dockSessionIcon(a, &m.Settings) + " "
 
 	var st sgrStyle

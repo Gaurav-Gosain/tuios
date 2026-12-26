@@ -459,7 +459,7 @@ func reviewFrame(w, h int, title string, body []string, border, bg color.Color) 
 	return strings.Join(lines, "\n")
 }
 
-func reviewHintParts(hints []overlay.Hint, pal chromekit.Palette) []string {
+func reviewHintParts(hints []overlay.Hint, pal *chromekit.Palette) []string {
 	key := lipgloss.NewStyle().Foreground(pal.AccentBright).Background(pal.Surface).Bold(true)
 	label := lipgloss.NewStyle().Foreground(pal.FgDim).Background(pal.Surface)
 	parts := make([]string, 0, len(hints))
@@ -473,11 +473,11 @@ func reviewHintParts(hints []overlay.Hint, pal chromekit.Palette) []string {
 	return parts
 }
 
-func reviewHintStrip(hints []overlay.Hint, pal chromekit.Palette) string {
+func reviewHintStrip(hints []overlay.Hint, pal *chromekit.Palette) string {
 	return strings.Join(reviewHintParts(hints, pal), reviewSpaces(2, pal.Surface))
 }
 
-func reviewHintsSpans(hints []overlay.Hint, width int, pal chromekit.Palette) (string, []reviewHintSpan) {
+func reviewHintsSpans(hints []overlay.Hint, width int, pal *chromekit.Palette) (string, []reviewHintSpan) {
 	if len(hints) == 0 {
 		return reviewSpaces(width, pal.Surface), nil
 	}
@@ -522,7 +522,7 @@ func reviewFoldShut() string {
 	return "▸"
 }
 
-func (m *OS) reviewFooterHints(hints []overlay.Hint, width int, pal chromekit.Palette) string {
+func (m *OS) reviewFooterHints(hints []overlay.Hint, width int, pal *chromekit.Palette) string {
 	s, spans := reviewHintsSpans(hints, width, pal)
 	m.reviewRecordHints(spans, 1)
 	return s
@@ -572,7 +572,7 @@ func (m *OS) renderReview() string {
 	return reviewFrame(w, h, "", body, pal.Accent, pal.Surface)
 }
 
-func (m *OS) reviewStatusRule(width int, pal chromekit.Palette) string {
+func (m *OS) reviewStatusRule(width int, pal *chromekit.Palette) string {
 	for i := len(m.Notifications) - 1; i >= 0 && m.review.statusID != ""; i-- {
 		last := m.Notifications[i]
 		if last.ID == m.review.statusID && !last.StartTime.Before(m.review.openedAt) && last.Message != "" {
@@ -606,7 +606,7 @@ func vtGlyph() string {
 	return "│"
 }
 
-func (m *OS) reviewHeader(pal chromekit.Palette) []reviewSeg {
+func (m *OS) reviewHeader(pal *chromekit.Palette) []reviewSeg {
 	r := &m.review
 	d := r.diff
 	name, pane := r.who, ""
@@ -677,7 +677,7 @@ func (m *OS) reviewHeader(pal chromekit.Palette) []reviewSeg {
 	return append(segs, m.reviewWhoWords(at, pal)...)
 }
 
-func (m *OS) reviewListLines(width, paneH int, pal chromekit.Palette) []string {
+func (m *OS) reviewListLines(width, paneH int, pal *chromekit.Palette) []string {
 	r := &m.review
 	out := make([]string, paneH)
 	if r.file != r.listShown {
@@ -766,7 +766,7 @@ func reviewListPath(path string, pathW, back int) string {
 	return head + ansi.Cut(path, start, end) + tail
 }
 
-func reviewStatusColor(status string, pal chromekit.Palette) color.Color {
+func reviewStatusColor(status string, pal *chromekit.Palette) color.Color {
 	switch status {
 	case review.StatusAdded, review.StatusUntracked:
 		return pal.Success
@@ -871,7 +871,7 @@ func (d reviewDraw) row(row reviewRow, st chromekit.RowState) string {
 	return d.look.pal.Mark(d.rowBody(row, st), st)
 }
 
-func reviewCursorTint(bg color.Color, pal chromekit.Palette, st chromekit.RowState) color.Color {
+func reviewCursorTint(bg color.Color, pal *chromekit.Palette, st chromekit.RowState) color.Color {
 	if pal.Depth == chromekit.Depth16 {
 		return bg
 	}
@@ -1168,7 +1168,7 @@ func (d reviewDraw) splitLine(row reviewRow, st chromekit.RowState, markCell fun
 		side("", right, func(ln review.Line) int { return ln.New }, avail-leftW)
 }
 
-func (m *OS) reviewFooter(width int, pal chromekit.Palette) string {
+func (m *OS) reviewFooter(width int, pal *chromekit.Palette) string {
 	r := &m.review
 	if ed := r.editor; ed != nil {
 		switch ed.kind {
@@ -1199,7 +1199,7 @@ func (m *OS) reviewFooter(width int, pal chromekit.Palette) string {
 	return m.reviewFooterHints(m.reviewKeyHints(), width, pal)
 }
 
-func (m *OS) reviewPromptLine(label, draft string, hints []overlay.Hint, width int, pal chromekit.Palette) string {
+func (m *OS) reviewPromptLine(label, draft string, hints []overlay.Hint, width int, pal *chromekit.Palette) string {
 	keys := reviewHintStrip(hints, pal)
 	at := width - ansi.StringWidth(keys) - 1
 	spans := make([]reviewHintSpan, 0, len(hints))
@@ -1218,7 +1218,7 @@ func (m *OS) reviewPromptLine(label, draft string, hints []overlay.Hint, width i
 	return line + keys + reviewSpaces(1, pal.Surface)
 }
 
-func (m *OS) reviewAskLine(question string, hints []overlay.Hint, width int, pal chromekit.Palette) string {
+func (m *OS) reviewAskLine(question string, hints []overlay.Hint, width int, pal *chromekit.Palette) string {
 	keys := reviewHintStrip(hints, pal)
 	at := width - ansi.StringWidth(keys) - 1
 	spans := make([]reviewHintSpan, 0, len(hints))

@@ -40,7 +40,7 @@ func TestAnOfflineMachineHeaderNamesItOnTheShippedRail(t *testing.T) {
 	}
 	node := m.hostGroupNodes()[0]
 
-	row := ansi.Strip(m.sidebarHostRow(node, cw, theme.UI(), "", sidebarRowState{}, false))
+	row := ansi.Strip(m.sidebarHostRow(node, cw, theme.UIPtr(), "", sidebarRowState{}, false))
 	for _, want := range []string{"build", "3 queued"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("on the shipped rail the header does not say %q: %q", want, row)
@@ -50,7 +50,7 @@ func TestAnOfflineMachineHeaderNamesItOnTheShippedRail(t *testing.T) {
 		t.Errorf("the header is %d cells, wider than the rail's %d", w, cw)
 	}
 
-	wide := ansi.Strip(m.sidebarHostRow(node, 40, theme.UI(), "", sidebarRowState{}, false))
+	wide := ansi.Strip(m.sidebarHostRow(node, 40, theme.UIPtr(), "", sidebarRowState{}, false))
 	if !strings.Contains(wide, "build") || !strings.Contains(wide, "3 queued, seen 3m ago") {
 		t.Errorf("40 wide the header lost part of its label: %q", wide)
 	}
@@ -62,14 +62,14 @@ func TestABlockedMachineHeaderFitsTheShippedRail(t *testing.T) {
 	m, cw := shippedRailOS(t, federation.StatusUp, "needs_input", "errored")
 	node := m.hostGroupNodes()[0]
 	for _, collapsed := range []bool{false, true} {
-		row := ansi.Strip(m.sidebarHostRow(node, cw, theme.UI(), "+", sidebarRowState{}, collapsed))
+		row := ansi.Strip(m.sidebarHostRow(node, cw, theme.UIPtr(), "+", sidebarRowState{}, collapsed))
 		want := "2" + agentStateIndicator("errored")
 		if !strings.Contains(row, "build") || !strings.Contains(row, want) {
 			t.Errorf("collapsed=%v: the header does not carry build and %q: %q", collapsed, want, row)
 		}
 	}
 	sess := remoteNode(t, m, "a-session")
-	row := ansi.Strip(m.sidebarRemoteSessionRow(sess, cw, sidebarVariantFull, theme.UI(), sidebarRowState{}, true))
+	row := ansi.Strip(m.sidebarRemoteSessionRow(sess, cw, sidebarVariantFull, theme.UIPtr(), sidebarRowState{}, true))
 	if !strings.Contains(row, "a-session") || !strings.Contains(row, agentStateIndicator("needs_input")) {
 		t.Errorf("a blocked session on another machine lost its name or glyph on the shipped rail: %q", row)
 	}
@@ -92,13 +92,13 @@ func TestAPaneWhoseLinkIsLostSaysSoOnTheShippedRail(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("got %d rows", len(entries))
 	}
-	row := ansi.Strip(m.sidebarTerminalRow(entries[0], cw, theme.UI(), sidebarRowState{}, false))
+	row := ansi.Strip(m.sidebarTerminalRow(entries[0], cw, theme.UIPtr(), sidebarRowState{}, false))
 	for _, want := range []string{"shell", "reconnecting"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("on the shipped rail the row does not say %q: %q", want, row)
 		}
 	}
-	wide := ansi.Strip(m.sidebarTerminalRow(entries[0], 40, theme.UI(), sidebarRowState{}, false))
+	wide := ansi.Strip(m.sidebarTerminalRow(entries[0], 40, theme.UIPtr(), sidebarRowState{}, false))
 	if !strings.Contains(wide, "build reconnecting") {
 		t.Errorf("40 wide the row does not name the machine beside the link: %q", wide)
 	}

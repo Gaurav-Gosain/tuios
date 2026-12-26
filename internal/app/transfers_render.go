@@ -45,7 +45,7 @@ func (m *OS) transfersDockCell() string {
 	if !m.transfersShown() {
 		return ""
 	}
-	pal := m.groundUI()
+	pal := m.groundUIPtr()
 	bg := pal.Panel
 	ink := func(c color.Color) lipgloss.Style {
 		return lipgloss.NewStyle().Background(bg).Foreground(theme.Readable(c, bg))
@@ -116,7 +116,7 @@ func (m *OS) transfersAnyDoneLately() bool {
 	return false
 }
 
-func (m *OS) transfersHostFigure(host string, rowBg color.Color, pal chromekit.Palette) (string, int) {
+func (m *OS) transfersHostFigure(host string, rowBg color.Color, pal *chromekit.Palette) (string, int) {
 	pct, ok := m.transfersHostMark(host)
 	if !ok {
 		return "", 0
@@ -227,7 +227,7 @@ func (m *OS) renderTransfers() (string, overlay.Geometry, []overlayRowHit) {
 		EmptyMsg:   empty,
 		Unfocused:  m.transfers.dialog != nil,
 		Hints:      m.transfersHints(),
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			return transferPanelRow(rows[i], selected, rowBg, pal, width)
 		},
 		DetailFor: func(width int) []string {
@@ -244,7 +244,7 @@ func transferRoute(row session.TransferRow) string {
 	return transferPlaceShort(row.Src.Host) + " -> " + transferPlaceShort(row.Dst.Host)
 }
 
-func transferStatus(row session.TransferRow, pal chromekit.Palette, bg color.Color, room int) string {
+func transferStatus(row session.TransferRow, pal *chromekit.Palette, bg color.Color, room int) string {
 	st := func(c color.Color) lipgloss.Style { return overlay.ColorStyle(bg, c) }
 	pct := transferPercent(row.Done, row.Size)
 	bytes := units.Bytes(row.Done) + "/" + units.Bytes(row.Size)
@@ -315,7 +315,7 @@ func transferFarHost(row session.TransferRow) string {
 	return row.Src.Host
 }
 
-func transferPanelRow(row session.TransferRow, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+func transferPanelRow(row session.TransferRow, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 	nameInk := pal.FgDim
 	if selected {
 		nameInk = pal.Fg

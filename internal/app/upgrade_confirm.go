@@ -125,7 +125,7 @@ func (m *OS) renderUpgradeConfirm() (string, overlay.Geometry, []overlayRowHit) 
 	return m.renderConfirm("Upgrade the daemon?", nil, details, width, pal)
 }
 
-func (m *OS) renderConfirm(title string, pinned, details []string, width int, pal chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) renderConfirm(title string, pinned, details []string, width int, pal *chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
 	st := &m.upgradeConfirm
 	bg := pal.Canvas
 	body, _ := m.askPanelBody(&st.pager, askBody{

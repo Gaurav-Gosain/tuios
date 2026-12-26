@@ -519,7 +519,7 @@ func reviewCheckAge(row reviewFanRow, now time.Time) string {
 	return units.Waited(at, now)
 }
 
-func reviewCheckColor(row reviewFanRow, pal chromekit.Palette) color.Color {
+func reviewCheckColor(row reviewFanRow, pal *chromekit.Palette) color.Color {
 	if v := row.Verify; v != nil {
 		switch v.State {
 		case session.VerifyPassed:
@@ -535,7 +535,7 @@ func reviewCheckColor(row reviewFanRow, pal chromekit.Palette) color.Color {
 	return pal.FgDim
 }
 
-func (m *OS) renderReviewCompare(w, h int, pal chromekit.Palette) string {
+func (m *OS) renderReviewCompare(w, h int, pal *chromekit.Palette) string {
 	c := m.review.compare
 	inner := w - 2
 	narrow := inner < 100

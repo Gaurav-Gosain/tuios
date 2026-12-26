@@ -115,7 +115,7 @@ func (m *OS) settingsOverlay(cats []settingsCategory, controls map[int]settingsC
 		Tabs:         tabs,
 		Tab:          activeTab,
 		DetailStyled: true,
-		RenderRow: func(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 			var extra settingsRowExtra
 			if searching {
 				extra.tag = cats[hits[i].cat].Name
@@ -181,11 +181,11 @@ func (m *OS) renderSettingsWith(cats []settingsCategory) (string, overlay.Geomet
 	return content, geo, rows
 }
 
-func settingsDescription(desc string, width, n int, pal chromekit.Palette) []string {
+func settingsDescription(desc string, width, n int, pal *chromekit.Palette) []string {
 	return describeLines(desc, "", width, n, pal)
 }
 
-func describeLines(desc, indent string, width, n int, pal chromekit.Palette) []string {
+func describeLines(desc, indent string, width, n int, pal *chromekit.Palette) []string {
 	style := overlay.ColorStyle(pal.Surface, pal.FgDim).Italic(true)
 	avail := width - len(indent)
 	wrapped := wrapPlain(desc, avail)
@@ -203,7 +203,7 @@ func describeLines(desc, indent string, width, n int, pal chromekit.Palette) []s
 	return out
 }
 
-func (m *OS) settingsRow(item settingItem, selected bool, bg color.Color, pal chromekit.Palette, width int, extra ...settingsRowExtra) (string, string, bool) {
+func (m *OS) settingsRow(item settingItem, selected bool, bg color.Color, pal *chromekit.Palette, width int, extra ...settingsRowExtra) (string, string, bool) {
 	var ex settingsRowExtra
 	if len(extra) > 0 {
 		ex = extra[0]
@@ -286,7 +286,7 @@ func (m *OS) settingsRow(item settingItem, selected bool, bg color.Color, pal ch
 
 const settingsNumberEditorCells = 14
 
-func (m *OS) settingsNumberEditor(item settingItem, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) settingsNumberEditor(item settingItem, bg color.Color, pal *chromekit.Palette, width int) string {
 	lo, hi, ok := m.SettingsEditNumberRange()
 	if !ok {
 		return overlay.Cycler(m.settingsEdit.String(), true, bg, pal)
@@ -315,7 +315,7 @@ func (m *OS) settingsNumberEditor(item settingItem, bg color.Color, pal chromeki
 	return body
 }
 
-func settingsNumberSlider(value, lo, hi int, bg color.Color, pal chromekit.Palette) string {
+func settingsNumberSlider(value, lo, hi int, bg color.Color, pal *chromekit.Palette) string {
 	track, thumb := settingsMeterGlyphs()
 	handle := "\u25cf"
 	if chromekit.UseASCII() {
@@ -341,7 +341,7 @@ func settingsNumberSlider(value, lo, hi int, bg color.Color, pal chromekit.Palet
 	return b.String()
 }
 
-func (m *OS) settingsColorControl(item settingItem, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) settingsColorControl(item settingItem, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	val := item.value(m)
 	unset := val == item.Unset
 
@@ -364,7 +364,7 @@ func (m *OS) settingsColorControl(item settingItem, selected bool, bg color.Colo
 	return out + overlay.ColorStyle(bg, fg).Italic(unset).Render(text) + bracket.Render(" ]")
 }
 
-func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	editing := m.SettingsEditing && selected
 	val := item.value(m)
 	if editing {
@@ -397,7 +397,7 @@ func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Col
 
 const settingsMeterCells = 6
 
-func settingsMeter(fraction float64, selected bool, bg color.Color, pal chromekit.Palette) string {
+func settingsMeter(fraction float64, selected bool, bg color.Color, pal *chromekit.Palette) string {
 	if math.IsNaN(fraction) {
 		fraction = 0
 	}

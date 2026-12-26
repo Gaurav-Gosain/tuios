@@ -471,7 +471,7 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 			}
 			if mode == sixelPlaceholder || mode == sixelSymbols || !info.picture {
 				if dim == nil {
-					dim = theme.UI().FgDim
+					dim = theme.UIPtr().FgDim
 				}
 				placeholderCell(c, row, col, info.rows, info.cols, dim)
 				line[x] = conv.cell(c)

@@ -157,7 +157,7 @@ func (m *OS) renderThemeEditor() *lipgloss.Layer {
 	return lipgloss.NewLayer(content).X(x).Y(y).Z(z).ID("themeeditor")
 }
 
-func (m *OS) themeEditorNotes(width int, pal chromekit.Palette) []string {
+func (m *OS) themeEditorNotes(width int, pal *chromekit.Palette) []string {
 	st := &m.themeEditor
 	var out []string
 	note := func(s string, ink color.Color) {
@@ -198,7 +198,7 @@ func (m *OS) themeEditorNotes(width int, pal chromekit.Palette) []string {
 	return out
 }
 
-func (m *OS) themeEditorRowLine(row themeEditorRow, cursor bool, width int, pal chromekit.Palette) string {
+func (m *OS) themeEditorRowLine(row themeEditorRow, cursor bool, width int, pal *chromekit.Palette) string {
 	st := chromekit.RowState{Cursor: cursor, Focused: true}
 	ground := pal.Ground(st, pal.Surface)
 	marker := "  "
@@ -253,7 +253,7 @@ func themeEditorInk(ground, ink color.Color, s string, bold bool) string {
 	return st.Render(s)
 }
 
-func (m *OS) themeEditorSpecimen(row themeEditorRow, width int, pal chromekit.Palette) string {
+func (m *OS) themeEditorSpecimen(row themeEditorRow, width int, pal *chromekit.Palette) string {
 	if row.fixed || row.dark || row.pane >= 0 {
 		return ""
 	}

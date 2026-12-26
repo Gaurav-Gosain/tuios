@@ -752,7 +752,7 @@ func (m *OS) focusedStateBorder(w *terminal.Window) color.Color {
 		}
 	}
 	if m.Nested() {
-		return theme.UI().Info
+		return theme.UIPtr().Info
 	}
 	if c := theme.BorderFocusedAttention(); c != nil && m.windowMarkState(w) == "needs_input" {
 		return c

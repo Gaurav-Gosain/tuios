@@ -454,7 +454,7 @@ func (t *TMLPaneView) frame() string {
 		if tmlQuestionFits(len(lines), ch) {
 			confirmText = tmlConfirmText(lines, nil)
 		} else {
-			ask := foregroundStyle(theme.UI().Warning).Bold(true)
+			ask := foregroundStyle(theme.UIPtr().Warning).Bold(true)
 			var out []string
 			for _, l := range tmlWrapWords(tmlTooSmall, cw) {
 				out = append(out, ask.Render(l))
@@ -478,7 +478,7 @@ func (t *TMLPaneView) frame() string {
 func (t *TMLPaneView) View() tea.View {
 	text := t.frame()
 	if note := t.noteText(); note != "" && t.h > 1 {
-		dim := foregroundStyle(theme.UI().FgDim)
+		dim := foregroundStyle(theme.UIPtr().FgDim)
 		text += "\n" + dim.Render(ansi.Truncate(note, max(t.w, 1), "…"))
 	}
 	view := tea.NewView(text)

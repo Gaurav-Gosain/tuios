@@ -120,7 +120,7 @@ func messageLevelWord(level string) string {
 	}
 }
 
-func messageLevelColor(level string, pal chromekit.Palette) color.Color {
+func messageLevelColor(level string, pal *chromekit.Palette) color.Color {
 	switch strings.ToLower(level) {
 	case "error":
 		return pal.Warn

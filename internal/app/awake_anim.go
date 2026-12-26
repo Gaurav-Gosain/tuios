@@ -52,7 +52,7 @@ func (m *OS) startAwakeAnim() {
 }
 
 func (m *OS) awakeArtStyle() awakeart.Style {
-	pal := m.groundUI()
+	pal := m.groundUIPtr()
 	ansi := theme.GetANSIPalette()
 	st := awakeart.Style{
 		Card: pal.Surface, Text: pal.Fg, Dim: pal.FgDim, Glaze: pal.Accent,
@@ -111,7 +111,7 @@ func (a *awakeAnim) draw(m *OS, canvas *frameCanvas) {
 	if t < 0 {
 		return
 	}
-	pal := m.groundUI()
+	pal := m.groundUIPtr()
 	cw, ch := awakeart.W, awakeart.H
 	W, H := canvas.Width(), canvas.Height()
 	x0, y0 := (W-cw)/2, (H-ch)/2

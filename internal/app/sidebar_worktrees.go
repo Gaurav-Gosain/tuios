@@ -126,7 +126,7 @@ func (m *OS) sidebarHeadRepo(sessionID string) string {
 	return ""
 }
 
-func (m *OS) sidebarFoldMark(collapsed, cursor bool, bg color.Color, pal chromekit.Palette) string {
+func (m *OS) sidebarFoldMark(collapsed, cursor bool, bg color.Color, pal *chromekit.Palette) string {
 	glyph := m.Settings.GetRailFoldOpenGlyph()
 	if collapsed {
 		glyph = m.Settings.GetRailFoldShutGlyph()
@@ -198,7 +198,7 @@ func railTreeMarkForCaps(mark string, s *config.Settings) (string, int) {
 	return mark, 0
 }
 
-func (m *OS) sidebarRepoRow(node sessiontree.Node, cw int, pal chromekit.Palette, st sidebarRowState) string {
+func (m *OS) sidebarRepoRow(node sessiontree.Node, cw int, pal *chromekit.Palette, st sidebarRowState) string {
 	rowBg := sidebarRowBg(st, pal)
 	if d := m.SidebarDrag; d.Dragging && d.Repo && d.SessionID == node.ID && d.Space == node.Space {
 		rowBg = pal.Surface

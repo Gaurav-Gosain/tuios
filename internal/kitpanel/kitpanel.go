@@ -113,7 +113,7 @@ func edge(boxed bool) int {
 
 // Boxed reports whether panels draw a frame: with frame_panels on, and at 16
 // colours, where a fill alone does not set a panel apart.
-func Boxed(pal chromekit.Palette) bool {
+func Boxed(pal *chromekit.Palette) bool {
 	if chromekit.CurrentLook().Framed() {
 		return true
 	}
@@ -159,7 +159,7 @@ func (p Panel) Geometry() overlay.Geometry {
 
 // Draw draws the panel on f, which must be Size cells, and calls body with
 // the body rect. It returns the geometry with the tab rects.
-func (p Panel) Draw(f *ui.Frame, pal chromekit.Palette, body func(f *ui.Frame, r kcell.Rect)) overlay.Geometry {
+func (p Panel) Draw(f *ui.Frame, pal *chromekit.Palette, body func(f *ui.Frame, r kcell.Rect)) overlay.Geometry {
 	geo := p.Geometry()
 	w, h := p.Size()
 	e := edge(p.Boxed)
@@ -211,7 +211,7 @@ func (p Panel) Draw(f *ui.Frame, pal chromekit.Palette, body func(f *ui.Frame, r
 
 // Render draws the panel to styled text, with lines as the body, one per
 // row. It is for views that have no kit layer to draw into.
-func Render(p Panel, pal chromekit.Palette, nerd bool, lines []string) (string, overlay.Geometry) {
+func Render(p Panel, pal *chromekit.Palette, nerd bool, lines []string) (string, overlay.Geometry) {
 	w, h := p.Size()
 	var geo overlay.Geometry
 	out := kitlook.Block(pal, pal.Surface, nerd, w, h, func(f *ui.Frame) {
@@ -253,7 +253,7 @@ func tabs(f *ui.Frame, r kcell.Rect, labels []string, active int) (rects []overl
 
 // DrawField draws the search field fd on row r. On a flat frame the field
 // is boxed in the panel's own frame lines and colour.
-func DrawField(f *ui.Frame, r kcell.Rect, fd *Field, pal chromekit.Palette) {
+func DrawField(f *ui.Frame, r kcell.Rect, fd *Field, pal *chromekit.Palette) {
 	if f.Flat() {
 		frame(f, kcell.Rect{X: r.X, Y: r.Y - 1, W: r.W, H: 3}, pal)
 		r.X, r.W = r.X+1, r.W-2
@@ -334,7 +334,7 @@ func Text(f *ui.Frame, x, y, w int, s string, base uint16) {
 	f.Buf.Parse(x, y, s, base)
 }
 
-func frame(f *ui.Frame, r kcell.Rect, pal chromekit.Palette) {
+func frame(f *ui.Frame, r kcell.Rect, pal *chromekit.Palette) {
 	st := f.Style(slotFrame, 0)
 	if ink := frameInk(pal); ink != nil {
 		st = styleWith(f, st, ink, nil, false)

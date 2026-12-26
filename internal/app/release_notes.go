@@ -74,13 +74,13 @@ func (m *OS) releaseNotesHints() []overlay.Hint {
 
 func (m *OS) releaseNotesLayout() (width int, lines []string, rows, maxScroll int, hints []overlay.Hint) {
 	width = m.panelWidth(releaseNotesWidth)
-	pal := m.overlayUI()
-	pal.Canvas = pal.Surface
-	key := ckLookKey{theme: theme.Generation(), depth: pal.Depth, ascii: chromekit.UseASCII(), plain: m.Settings.NoNerdFont,
-		canvas: pal.Canvas, panel: pal.Panel, fg: pal.Fg, accent: pal.Accent, glyphs: theme.Glyphs()}
+	p := *m.overlayUI()
+	p.Canvas = p.Surface
+	key := ckLookKey{theme: theme.Generation(), depth: p.Depth, ascii: chromekit.UseASCII(), plain: m.Settings.NoNerdFont,
+		canvas: p.Canvas, panel: p.Panel, fg: p.Fg, accent: p.Accent, glyphs: theme.Glyphs()}
 	rn := &m.relNotes
 	if rn.lines == nil || rn.width != width || rn.key != key {
-		l := m.buildCockpitLook(pal)
+		l := m.buildCockpitLook(p)
 		inner := max(width, 1)
 		md := &ckMD{m: m, l: l, open: true, wrap: true}
 		var c *ckCanvas

@@ -38,7 +38,7 @@ func (m *OS) sectionEditorOverlay(rows []railEditorRow) listOverlay {
 		Scroll:       &m.sectionList.Scroll,
 		Hints:        sectionEditorHints,
 		HidePosition: true,
-		RenderRow: func(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 			return m.sectionEditorLine(rows[i], selected, bg, pal, width)
 		},
 		DetailFor: func(width int) []string {
@@ -66,7 +66,7 @@ func (m *OS) renderSectionEditor() (string, overlay.Geometry, []overlayRowHit) {
 	return content, geo, editorRowHits(hits, func(i int) bool { return rows[i].Kind == railRowHeader })
 }
 
-func (m *OS) sectionEditorLine(row railEditorRow, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) sectionEditorLine(row railEditorRow, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	switch row.Kind {
 	case railRowHeader:
 		return editorHeaderRow(row.Name, m.Settings.GetWindowSeparatorChar(), bg, pal, width)

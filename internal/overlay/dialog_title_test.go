@@ -28,7 +28,7 @@ func TestADialogKeepsARowAboveItsTitle(t *testing.T) {
 		5:  {0, 2, 5},
 		4:  {0, 1, 3},
 	} {
-		out, geo := overlay.Dialog{Title: "Send", Width: 30, Body: "Which host?", Room: room}.Render(theme.UI())
+		out, geo := overlay.Dialog{Title: "Send", Width: 30, Body: "Which host?", Room: room}.Render(theme.UIPtr())
 		lines := strings.Split(ansi.Strip(out), "\n")
 		title := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Send") })
 		body := slices.IndexFunc(lines, func(l string) bool { return strings.Contains(l, "Which host?") })
@@ -53,7 +53,7 @@ func TestADialogWithNoTitleDrawsNoTab(t *testing.T) {
 		look := token.LookCard
 		look.Title = title
 		chromekit.SetLook(look)
-		out, _ := overlay.Dialog{Width: 30, Body: "Install it?"}.Render(theme.UI())
+		out, _ := overlay.Dialog{Width: 30, Body: "Install it?"}.Render(theme.UIPtr())
 		return out
 	}
 	if tab, plain := draw(token.TitleTab), draw(token.TitlePlain); tab != plain {

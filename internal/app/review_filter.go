@@ -247,7 +247,7 @@ func (m *OS) reviewFilterTo(hidden map[string]bool) {
 	r.cursor, r.scroll = 0, 0
 }
 
-func (m *OS) reviewWhoWords(x int, pal chromekit.Palette) []reviewSeg {
+func (m *OS) reviewWhoWords(x int, pal *chromekit.Palette) []reviewSeg {
 	r := &m.review
 	r.filter.heads = r.filter.heads[:0]
 	if !r.reviewFiltered() {
@@ -277,7 +277,7 @@ func (m *OS) reviewWhoWords(x int, pal chromekit.Palette) []reviewSeg {
 	return segs
 }
 
-func (r *reviewState) reviewWhoInk(who string, pal chromekit.Palette) color.Color {
+func (r *reviewState) reviewWhoInk(who string, pal *chromekit.Palette) color.Color {
 	if who == "you" {
 		return pal.Warning
 	}
@@ -289,7 +289,7 @@ func (r *reviewState) reviewWhoInk(who string, pal chromekit.Palette) color.Colo
 	return pal.Fg
 }
 
-func (m *OS) reviewWhoMenuLine(width int, pal chromekit.Palette) string {
+func (m *OS) reviewWhoMenuLine(width int, pal *chromekit.Palette) string {
 	r := &m.review
 	r.filter.items = r.filter.items[:0]
 	shown, hidden := "●", "○"

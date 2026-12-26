@@ -69,7 +69,7 @@ func (m *OS) tmlInset(w *terminal.Window) (dx, dy, iw, ih int) {
 }
 
 func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	if overlay.Raised(pal) {
 		return m.renderTMLRaisedBox(window, content, pal)
 	}
@@ -162,7 +162,7 @@ func (m *OS) tmlDialogHints() []overlay.Hint {
 	return hints
 }
 
-func (m *OS) renderTMLRaisedBox(window *terminal.Window, content string, pal chromekit.Palette) string {
+func (m *OS) renderTMLRaisedBox(window *terminal.Window, content string, pal *chromekit.Palette) string {
 	bg := overlay.DialogGround(pal)
 	w := window.ContentWidth()
 	totalW := w + 2
@@ -227,7 +227,7 @@ func (m *OS) tmlOwnerTag(window *terminal.Window, s *config.Settings, room int) 
 	if ansi.StringWidth(text) > room {
 		text = " " + overlay.Truncate("from "+owner, room-2) + " "
 	}
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	fg := pal.FgDim
 	if s.WindowTitleStyle != "pill" && s.WindowTitleStyle != "" && m.GetFocusedWindow() != window {
 		fg = pal.FgMute

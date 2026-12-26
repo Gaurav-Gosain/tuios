@@ -95,7 +95,7 @@ func (m *OS) reviewReceiverName(to string) string {
 	return shortWindowLabel(to)
 }
 
-func (m *OS) reviewReceiverInk(to string, pal chromekit.Palette) color.Color {
+func (m *OS) reviewReceiverInk(to string, pal *chromekit.Palette) color.Color {
 	for _, rc := range m.reviewReceivers() {
 		if rc.to == to && rc.origin > 0 {
 			return m.review.reviewAuthorInk(rc.origin, pal)
@@ -187,7 +187,7 @@ func (m *OS) reviewEditorWords(ed *reviewEditor) (lead, name, rest string) {
 	return lead, name, rest
 }
 
-func (m *OS) reviewEditorLabel(ed *reviewEditor, pal chromekit.Palette, bg color.Color) []reviewSeg {
+func (m *OS) reviewEditorLabel(ed *reviewEditor, pal *chromekit.Palette, bg color.Color) []reviewSeg {
 	lead, name, rest := m.reviewEditorWords(ed)
 	return []reviewSeg{
 		{chromekit.Readable(pal.AccentBright, bg), lead, true},

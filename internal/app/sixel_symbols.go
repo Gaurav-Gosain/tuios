@@ -427,7 +427,7 @@ func (m *OS) drawImageSymbols(canvas *frameCanvas) {
 			c := &uc
 			if pi.sym.waiting || pi.sym.poor || pi.held {
 				if dim == nil {
-					dim = theme.UI().FgDim
+					dim = theme.UIPtr().FgDim
 				}
 				placeholderCell(c, row, col, pi.e.rows, pi.e.cols, dim)
 				line[x] = conv.cell(c)

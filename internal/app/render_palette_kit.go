@@ -42,7 +42,7 @@ func agentTone(state string) ui.Tone {
 	return ui.Neutral
 }
 
-func (m *OS) renderKitPalette(filtered []CommandPaletteItem, grouped bool, width, visible int, hints []overlay.Hint, count, title, empty string, pal chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) renderKitPalette(filtered []CommandPaletteItem, grouped bool, width, visible int, hints []overlay.Hint, count, title, empty string, pal *chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
 	s := &m.kitPalette
 	p := &s.p
 	if p.Match == nil {

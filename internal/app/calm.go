@@ -88,7 +88,7 @@ func (m *OS) calmChip() string {
 	if label == "" {
 		return ""
 	}
-	pal := m.groundUI()
+	pal := m.groundUIPtr()
 	return overlay.Badge(label, ui.Neutral, pal.Panel, pal)
 }
 

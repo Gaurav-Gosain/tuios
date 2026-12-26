@@ -46,7 +46,7 @@ func (m *OS) renderPortsPicker() (string, overlay.Geometry, []overlayRowHit) {
 			}
 			return wrapPlain(hint, max(width, 1))
 		},
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			r := rows[i]
 			nameFg := pal.FgDim
 			if selected {

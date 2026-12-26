@@ -32,7 +32,7 @@ func (m *OS) presetPickerPanel() livePickerPanel {
 		Visible: len(names),
 		Hints:   presetPickerHints,
 		Empty:   "No presets",
-		Row: func(name string, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+		Row: func(name string, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 			st := chromekit.RowState{Cursor: selected, Focused: true}
 			var about config.PresetAbout
 			var leader string
@@ -61,7 +61,7 @@ func (m *OS) presetPickerPanel() livePickerPanel {
 				overlay.Text(bg, pal.FgDim, sample)
 			return pal.Mark(text, st)
 		},
-		Footer: func(pal chromekit.Palette, width int) []string {
+		Footer: func(pal *chromekit.Palette, width int) []string {
 			bg := pal.Surface
 			dim := overlay.ColorStyle(bg, pal.FgDim)
 			if p.list.Cursor < 0 || p.list.Cursor >= len(names) {

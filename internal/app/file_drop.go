@@ -369,10 +369,10 @@ func (m *OS) renderFileDragLabel() *lipgloss.Layer {
 }
 
 func (m *OS) renderDropLabel(text string, refused bool, id string) *lipgloss.Layer {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	renderW := m.GetRenderWidth()
 	if refused {
-		pal = chromekit.Palette{Surface: pal.Surface, Fg: theme.ReadableAt(pal.Warn, pal.Surface, theme.ContrastFloor)}
+		pal = &chromekit.Palette{Surface: pal.Surface, Fg: theme.ReadableAt(pal.Warn, pal.Surface, theme.ContrastFloor)}
 	}
 	label := tooltipLabel(sanitizeLinkText(text), max(renderW-2, 1), pal)
 	return m.pointerLabelLayer(label, id)
@@ -397,7 +397,7 @@ func (m *OS) applyDropRing(canvas *frameCanvas, id string) {
 	if clip.Empty() {
 		return
 	}
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	look := m.dropZoneLook()
 	ink, st := pal.Accent, chromekit.RowState{Cursor: true, Focused: true}
 	if v.Refusal != "" {

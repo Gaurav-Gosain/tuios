@@ -40,7 +40,7 @@ func (m *OS) applyHints(canvas *frameCanvas, id string, grounds *frameGrounds) {
 	}
 	window := m.hintsPaneWindow(p)
 
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	paneBg := grounds[surfacePane].bg
 	ground := paneBg
 	if isNilColor(ground) {

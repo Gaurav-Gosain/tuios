@@ -346,11 +346,11 @@ func (m *OS) sidebarAgentsHaveNotes(agents []sidebarAgentEntry, variant int) boo
 	return false
 }
 
-func sidebarTokenColor(name string, pal chromekit.Palette) color.Color {
-	return theme.ConfigColorOn(name, &pal)
+func sidebarTokenColor(name string, pal *chromekit.Palette) color.Color {
+	return theme.ConfigColorOn(name, pal)
 }
 
-func (m *OS) sidebarTokenStyle(base lipgloss.Style, tk sidebarAgentToken, pal chromekit.Palette) lipgloss.Style {
+func (m *OS) sidebarTokenStyle(base lipgloss.Style, tk sidebarAgentToken, pal *chromekit.Palette) lipgloss.Style {
 	look := sidebarTokenDefaultLook(tk).Overlay(m.Settings.SidebarAgentRow.Style(tk.Name).Resolve(tk.Text, tk.Number, tk.HasNumber))
 	if c := sidebarTokenColor(look.Fg, pal); c != nil {
 		base = base.Foreground(c)
@@ -420,7 +420,7 @@ func sidebarAgentFit(s *railScratch, prefix, after []sidebarAgentToken, nameW in
 	return figure, keep, nameRoom
 }
 
-func (m *OS) sidebarAgentRun(tokens []sidebarAgentToken, keep []bool, sep string, baseFor func(sidebarAgentToken) lipgloss.Style, sepStyle lipgloss.Style, pal chromekit.Palette) string {
+func (m *OS) sidebarAgentRun(tokens []sidebarAgentToken, keep []bool, sep string, baseFor func(sidebarAgentToken) lipgloss.Style, sepStyle lipgloss.Style, pal *chromekit.Palette) string {
 	var b strings.Builder
 	for i, tk := range tokens {
 		if !keep[i] {
@@ -432,7 +432,7 @@ func (m *OS) sidebarAgentRun(tokens []sidebarAgentToken, keep []bool, sep string
 	return b.String()
 }
 
-func (m *OS) sidebarAgentPrefixRun(tokens []sidebarAgentToken, keep []bool, base lipgloss.Style, pal chromekit.Palette) string {
+func (m *OS) sidebarAgentPrefixRun(tokens []sidebarAgentToken, keep []bool, base lipgloss.Style, pal *chromekit.Palette) string {
 	var b strings.Builder
 	for i, tk := range tokens {
 		if !keep[i] {

@@ -20,17 +20,17 @@ var memo struct {
 
 // Theme returns the kit theme for p, fitted to the depth p was built for. It
 // keeps the last result, so a caller can ask for it every frame.
-func Theme(p chromekit.Palette) *token.Fitted {
+func Theme(p *chromekit.Palette) *token.Fitted {
 	memo.Lock()
 	defer memo.Unlock()
-	if memo.fit != nil && memo.pal == p {
+	if memo.fit != nil && memo.pal == *p {
 		return memo.fit
 	}
-	memo.pal, memo.fit = p, build(p)
+	memo.pal, memo.fit = *p, build(p)
 	return memo.fit
 }
 
-func build(p chromekit.Palette) *token.Fitted {
+func build(p *chromekit.Palette) *token.Fitted {
 	var r token.Ramps
 	r.Grounds[token.Canvas] = p.Canvas
 	r.Grounds[token.Sunken] = p.Canvas

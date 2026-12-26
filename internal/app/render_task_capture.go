@@ -37,7 +37,7 @@ func (m *OS) renderTaskCapture() (string, overlay.Geometry) {
 	box := rows + 1
 	c.fill(x, y, w, box, t.field)
 	if s.field == tcTask {
-		lines := s.ed.Render(w-2, spawnStyles(pal, t.field), t.field)
+		lines := s.ed.Render(w-2, spawnStyles(&pal, t.field), t.field)
 		cut := max(len(lines)-rows, 0)
 		for i, ln := range lines[cut:] {
 			c.draw(x+1, y+i, w-2, ln)

@@ -64,7 +64,7 @@ func (m *OS) renderLauncher() (string, overlay.Geometry, []overlayRowHit) {
 	cfg.Scroll = &m.launcherList.Scroll
 	cfg.EmptyMsg = m.launcherEmptyLine()
 	cfg.Pending = cfg.EmptyMsg == ""
-	cfg.RenderRow = func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+	cfg.RenderRow = func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 		return launcherRow(filtered[i], selected, rowBg, pal, width, iconW)
 	}
 	content, geo, rows := m.renderListOverlay(cfg)
@@ -119,7 +119,7 @@ func (m *OS) launcherEmptyLine() string {
 	return "No program matches"
 }
 
-func launcherRow(item LauncherItem, selected bool, bg color.Color, pal chromekit.Palette, width, iconW int) string {
+func launcherRow(item LauncherItem, selected bool, bg color.Color, pal *chromekit.Palette, width, iconW int) string {
 	nameColor := pal.FgDim
 	if selected {
 		nameColor = pal.Fg
@@ -156,6 +156,6 @@ func launcherDetail(e applist.Entry) string {
 	return e.Dir
 }
 
-func launcherRowName(name string, match []int, bg, nameColor color.Color, selected bool, pal chromekit.Palette) string {
+func launcherRowName(name string, match []int, bg, nameColor color.Color, selected bool, pal *chromekit.Palette) string {
 	return paletteRowName(name, "", false, 0, match, bg, nameColor, selected, pal)
 }

@@ -195,7 +195,7 @@ func (m *OS) gitRows() []gitRowSpec {
 	return rows
 }
 
-func (m *OS) sidebarGitRow(row gitRowSpec, cw int, pal chromekit.Palette, st sidebarRowState) string {
+func (m *OS) sidebarGitRow(row gitRowSpec, cw int, pal *chromekit.Palette, st sidebarRowState) string {
 	rowBg := sidebarRowBg(st, pal)
 
 	right, rightW := "", 0
@@ -228,7 +228,7 @@ func (m *OS) sidebarGitRow(row gitRowSpec, cw int, pal chromekit.Palette, st sid
 	return sidebarComposeGroupRow(indent, gutter, glyph, name, right, cw, rowBg)
 }
 
-func gitDivergenceToken(text string, rowBg color.Color, pal chromekit.Palette) string {
+func gitDivergenceToken(text string, rowBg color.Color, pal *chromekit.Palette) string {
 	var out strings.Builder
 	for _, part := range splitDivergence(text) {
 		ink := pal.Success

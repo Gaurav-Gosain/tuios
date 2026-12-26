@@ -133,7 +133,7 @@ const (
 const dropWashMix = 0.85
 
 func (m *OS) dropZoneLook() *dropLook {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	fg, bg := pal.Fg, pal.Surface
 	if theme.CurrentThemeID() != "" {
 		if f, b := theme.TerminalFg(), theme.TerminalBg(); !isNilColor(f) && !isNilColor(b) {

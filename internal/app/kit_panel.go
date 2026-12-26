@@ -17,7 +17,7 @@ var (
 	kpMuted   = ui.SlotOf("palette.empty")
 )
 
-func (m *OS) drawKitPanel(id string, p kitpanel.Panel, pal chromekit.Palette, body func(f *ui.Frame, r kcell.Rect)) (string, overlay.Geometry) {
+func (m *OS) drawKitPanel(id string, p kitpanel.Panel, pal *chromekit.Palette, body func(f *ui.Frame, r kcell.Rect)) (string, overlay.Geometry) {
 	w, h := p.Size()
 	f := m.kit.begin(id, w, h, pal, !m.Settings.NerdFontsOff())
 	m.kit.byID[id].boxed = true

@@ -275,7 +275,7 @@ func (m *OS) reviewScrollTo(top int) {
 	}
 }
 
-func (m *OS) reviewBarCells(x, total, rows int, pal chromekit.Palette) []string {
+func (m *OS) reviewBarCells(x, total, rows int, pal *chromekit.Palette) []string {
 	r := &m.review
 	out := make([]string, rows)
 	blank := reviewSpaces(1, pal.Surface)

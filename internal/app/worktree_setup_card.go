@@ -66,7 +66,7 @@ func (m *OS) renderSetupCard() *lipgloss.Layer {
 	if wt := m.SessionWorktree; wt != nil {
 		branch = wt.Branch
 	}
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	rows := setupCardRows(s, branch, inner, pal)
 	corner := overlay.Rect{X0: region.Max.X - 1, Y0: region.Min.Y + 1, X1: region.Max.X - 1, Y1: region.Min.Y + 1}
 	x, y, _ := overlay.Place(corner, inner+2, len(rows), overlayRect(region), overlay.Placement{Side: overlay.SideBelow, Align: overlay.AlignEnd})
@@ -78,7 +78,7 @@ func (m *OS) renderSetupCard() *lipgloss.Layer {
 	return m.setupCard.layer
 }
 
-func setupCardRows(s *session.WorktreeSetup, branch string, w int, pal chromekit.Palette) []string {
+func setupCardRows(s *session.WorktreeSetup, branch string, w int, pal *chromekit.Palette) []string {
 	bg := pal.Surface
 	label := func(stage string) string { return fmt.Sprintf("%-9s", stage) }
 	line := func(mark string, ink color.Color, stage, text string, textInk color.Color) string {

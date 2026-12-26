@@ -180,7 +180,7 @@ func notifBudget(renderWidth int) int {
 	return max(budget, min(renderWidth-4, dockNotifMinWidth))
 }
 
-func (s notifStatus) notifMeta(pal chromekit.Palette) string {
+func (s notifStatus) notifMeta(pal *chromekit.Palette) string {
 	bg := pal.Canvas
 	dim := theme.Readable(pal.FgDim, bg)
 
@@ -209,7 +209,7 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 		return notifBlock{}, false
 	}
 
-	ground := m.groundUI()
+	ground := m.groundUIPtr()
 	bg := ground.Canvas
 	sev := theme.ReadableAt(theme.NotificationSeverity(s.msg.Type), bg, theme.MarkFloor)
 	inked := foregroundStyle(sev)

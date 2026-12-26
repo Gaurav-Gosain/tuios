@@ -22,7 +22,7 @@ type Hint struct {
 }
 
 // FieldGround is the fill of a panel's sunken field and of its footer band.
-func FieldGround(pal chromekit.Palette) color.Color { return pal.Panel }
+func FieldGround(pal *chromekit.Palette) color.Color { return pal.Panel }
 
 // MinPanelWidth is the narrowest inner content width a panel is asked to lay
 // itself out at. Below this the rows have nowhere to put a marker and a label,
@@ -67,7 +67,7 @@ func hintWidth(h Hint) int {
 	return w
 }
 
-func renderHints(f fittedHints, sep int, bg color.Color, pal chromekit.Palette) (string, int) {
+func renderHints(f fittedHints, sep int, bg color.Color, pal *chromekit.Palette) (string, int) {
 	w := hintsWidth(f.Hints, sep, f.Truncated)
 	if chipKeys() {
 		return kitlook.Inline(pal, bg, UseNerdFonts(), w, func(fr *ui.Frame) {
@@ -117,7 +117,7 @@ func renderHints(f fittedHints, sep int, bg color.Color, pal chromekit.Palette) 
 // wide with at least one blank cell of padding on every side, and the frame
 // takes that outermost cell, so the block keeps its size. On a palette that
 // needs no frame the rows come back as they are.
-func FrameBlock(rows []string, totalW int, bg color.Color, pal chromekit.Palette) []string {
+func FrameBlock(rows []string, totalW int, bg color.Color, pal *chromekit.Palette) []string {
 	if !pal.Framed || len(rows) < 2 || totalW < 2 {
 		return rows
 	}

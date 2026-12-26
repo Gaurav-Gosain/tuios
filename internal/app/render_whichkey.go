@@ -518,7 +518,7 @@ func (m *OS) renderWhichKey() (string, int, int) {
 	return strings.Join(lines, "\n"), contentWidth + 4, len(lines)
 }
 
-func whichKeyTitleText(name string, width int, t token.Title, bg color.Color, pal chromekit.Palette) string {
+func whichKeyTitleText(name string, width int, t token.Title, bg color.Color, pal *chromekit.Palette) string {
 	switch t {
 	case token.TitleTab:
 		if width < 3 {

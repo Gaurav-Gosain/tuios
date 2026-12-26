@@ -621,16 +621,16 @@ func (m *OS) buildDockLeftText() (modeLabel, trail, tape string, width int, mode
 
 	switch {
 	case m.prefixOnPill():
-		modeInfo.Color = theme.UI().Warning
+		modeInfo.Color = theme.UIPtr().Warning
 		modeLabel = m.Settings.GetDockModeIconPrefix()
 		if m.lockPillShown() {
 			modeLabel = withLockIcon(modeLabel, m.Settings.GetDockLockIcon(false))
 		}
 	case m.Nested() && (focusedWindow == nil || !focusedWindow.CopyModeVisible()):
-		modeInfo.Color = theme.UI().Info
+		modeInfo.Color = theme.UIPtr().Info
 		modeLabel = m.nestLabel()
 	case m.SidebarFocused:
-		modeInfo.Color = theme.UI().Accent
+		modeInfo.Color = theme.UIPtr().Accent
 		modeLabel = "SIDEBAR"
 	case m.HoldModeActive():
 		modeInfo.Color = theme.DockColorWindow()

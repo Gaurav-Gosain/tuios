@@ -996,7 +996,7 @@ func helpKeysText(keys []string) string {
 	return strings.Join(keys, " "+keybindGlyphs().bullet+" ")
 }
 
-func helpBindingRow(b HelpBinding, keyColW int, showCategoryTag bool, pal chromekit.Palette, width int) string {
+func helpBindingRow(b HelpBinding, keyColW int, showCategoryTag bool, pal *chromekit.Palette, width int) string {
 	bg := pal.Surface
 	keys := b.Keys
 	text := helpKeysText(keys)

@@ -293,25 +293,25 @@ func (cs colorSetting) effective(ground color.Color, s *config.Settings) color.C
 	case "appearance.border_unfocused_color":
 		return theme.BorderUnfocused()
 	case "appearance.chrome.accent":
-		return theme.UI().Accent
+		return theme.UIPtr().Accent
 	case "appearance.chrome.accent_bright":
-		return theme.UI().AccentBright
+		return theme.UIPtr().AccentBright
 	case "appearance.chrome.success":
-		return theme.UI().Success
+		return theme.UIPtr().Success
 	case "appearance.chrome.warning":
-		return theme.UI().Warning
+		return theme.UIPtr().Warning
 	case "appearance.chrome.error":
-		return theme.UI().Warn
+		return theme.UIPtr().Warn
 	case "appearance.chrome.info":
-		return theme.UI().Info
+		return theme.UIPtr().Info
 	case "appearance.chrome.surface":
-		return theme.UI().Surface
+		return theme.UIPtr().Surface
 	case "appearance.chrome.canvas":
-		return theme.UI().Canvas
+		return theme.UIPtr().Canvas
 	case "appearance.chrome.panel":
-		return theme.UI().Panel
+		return theme.UIPtr().Panel
 	case "appearance.chrome.card":
-		return theme.UI().Card
+		return theme.UIPtr().Card
 	case "appearance.overlay_border_color":
 		if c := theme.ConfigColor(s.OverlayBorderColor); !isNilColor(c) {
 			return c
@@ -319,7 +319,7 @@ func (cs colorSetting) effective(ground color.Color, s *config.Settings) color.C
 		if s.PaneOverlays {
 			return theme.BorderFocusedWindow()
 		}
-		return theme.UI().FgMute
+		return theme.UIPtr().FgMute
 	case "appearance.scrollbar.tint":
 		return scrollbarTintColor(ground, s)
 	case "appearance.background":
@@ -335,7 +335,7 @@ func (cs colorSetting) effective(ground color.Color, s *config.Settings) color.C
 	case "appearance.sidebar.background":
 		return backgroundEffective(s.SidebarBackgroundResolved(), ground)
 	case "appearance.sidebar.cursor_background":
-		pal := theme.GroundUI()
+		pal := theme.GroundUIPtr()
 		if c := railCursorBg(s.SidebarCursorBackground, pal); c != nil {
 			return c
 		}

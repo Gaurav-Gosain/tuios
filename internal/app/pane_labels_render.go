@@ -81,7 +81,7 @@ type paneLabelInks struct {
 }
 
 func paneLabelColors() paneLabelInks {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	if theme.Depth() == chromekit.Depth16 {
 		return paneLabelInks{accent: pal.Accent, reverse: true, listKey: pal.Accent}
 	}

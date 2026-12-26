@@ -24,7 +24,7 @@ func styleWith(f *ui.Frame, base uint16, fg, bg any, bold bool) uint16 {
 	return f.Buf.Tab.Style(s)
 }
 
-func drawTitle(f *ui.Frame, pal chromekit.Palette, title string, w, e int, boxed bool) {
+func drawTitle(f *ui.Frame, pal *chromekit.Palette, title string, w, e int, boxed bool) {
 	base := f.Style(slotTitle, 0)
 	switch chromekit.CurrentLook().Title {
 	case token.TitleTab:
@@ -52,14 +52,14 @@ func drawTitle(f *ui.Frame, pal chromekit.Palette, title string, w, e int, boxed
 	}
 }
 
-func frameInk(pal chromekit.Palette) any {
+func frameInk(pal *chromekit.Palette) any {
 	if chromekit.CurrentLook().Framed() {
 		return chromekit.MixColors(pal.Surface, pal.Fg, 0.20)
 	}
 	return nil
 }
 
-func drawSpine(f *ui.Frame, pal chromekit.Palette, h int) {
+func drawSpine(f *ui.Frame, pal *chromekit.Palette, h int) {
 	if chromekit.CurrentLook().Edge != token.EdgeSpine || f.Flat() {
 		return
 	}

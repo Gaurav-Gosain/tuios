@@ -175,7 +175,7 @@ func (m *OS) stylePreviewPicker(inner int) string {
 		Tabs:         []string{"Panes", "Sessions"},
 		HidePosition: true,
 		Hints:        []overlay.Hint{{Key: overlay.EnterGlyph, Label: "go"}, {Key: "esc", Label: "close"}},
-		RenderRow: func(i int, selected bool, bg color.Color, pal chromekit.Palette, w int) string {
+		RenderRow: func(i int, selected bool, bg color.Color, pal *chromekit.Palette, w int) string {
 			label := pal.FgDim
 			if selected {
 				label = pal.Fg

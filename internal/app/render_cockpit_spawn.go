@@ -167,7 +167,7 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 	if s.field == spTask {
 		s.task.SetMaxRows(max(m.composerRows(spawnTaskRows), p.taskH))
 		s.task.SetRoom(p.taskH + 1)
-		lines := s.task.Render(w-2, spawnStyles(pal, t.field), t.field)
+		lines := s.task.Render(w-2, spawnStyles(&pal, t.field), t.field)
 		cut := max(len(lines)-p.taskH, 0)
 		for i, ln := range lines[cut:] {
 			c.draw(x+1, y+1+i, w-2, ln)
@@ -335,8 +335,8 @@ func spawnBrackets(c *ckCanvas, l ckLook, x, y, w, h int) {
 	}
 }
 
-func spawnStyles(pal chromekit.Palette, field color.Color) composer.Styles {
-	st := composerStyles(pal)
+func spawnStyles(pal *chromekit.Palette, field color.Color) composer.Styles {
+	st := composerStyles(*pal)
 	st.Field = field
 	st.Sigil = " "
 	return st
@@ -529,7 +529,7 @@ func (m *OS) spawnInput(c *ckCanvas, l ckLook, t spawnTone, s *spawnSheet, f spa
 	}
 	switch {
 	case live && s.field == f:
-		if lines := ed.Render(w-sw, spawnStyles(pal, t.field), t.field); len(lines) > 0 {
+		if lines := ed.Render(w-sw, spawnStyles(&pal, t.field), t.field); len(lines) > 0 {
 			c.draw(x, y, w-sw, lines[0])
 		}
 	case strings.TrimSpace(ed.Text()) == "":

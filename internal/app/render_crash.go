@@ -33,7 +33,7 @@ var crashLead = []string{
 // composeView, so nothing in the normal render path runs. A caller with no
 // size yet gets a small block rather than nothing.
 func RenderCrashScreen(report *CrashReport, notice string, width, height int) string {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	if width < 1 {
 		width = 1
 	}
@@ -45,7 +45,7 @@ func RenderCrashScreen(report *CrashReport, notice string, width, height int) st
 		lipgloss.WithWhitespaceStyle(lipgloss.NewStyle().Background(pal.Canvas)))
 }
 
-func crashPanel(report *CrashReport, notice string, width, height int, pal chromekit.Palette) string {
+func crashPanel(report *CrashReport, notice string, width, height int, pal *chromekit.Palette) string {
 	inner := max(overlay.FitWidth(crashPanelWidth, width), overlay.MinPanelWidth)
 	boxed := kitpanel.Boxed(pal)
 	body := max(height-kitpanel.Chrome(true, false, false, true, boxed), 1)
@@ -54,7 +54,7 @@ func crashPanel(report *CrashReport, notice string, width, height int, pal chrom
 	return content
 }
 
-func crashBody(report *CrashReport, notice string, width, rows int, pal chromekit.Palette) []string {
+func crashBody(report *CrashReport, notice string, width, rows int, pal *chromekit.Palette) []string {
 	bg := pal.Surface
 	dim := overlay.ColorStyle(bg, pal.FgDim)
 	mute := overlay.ColorStyle(bg, pal.FgMute)

@@ -169,7 +169,7 @@ func (m *OS) dockAwakeCell() string {
 	if !m.keepAwake.known {
 		return ""
 	}
-	pal := m.groundUI()
+	pal := m.groundUIPtr()
 	state := m.awakeCellState()
 	glyph := m.awakeGlyph(state != awakeCellOff)
 	switch state {
@@ -291,7 +291,7 @@ func (m *OS) renderDockAwakeTooltip() *lipgloss.Layer {
 		return nil
 	}
 	m.Tooltip.Shown = true
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	room := m.GetRenderWidth()
 	lines := m.keepAwakeLines()
 	width := 0

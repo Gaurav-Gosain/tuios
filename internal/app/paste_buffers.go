@@ -538,13 +538,13 @@ func (m *OS) renderBufferChooser() (string, overlay.Geometry, []overlayRowHit) {
 			{Key: "d", Label: "delete"},
 			{Key: "esc", Label: "close"},
 		},
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			return bufferChooserRow(items[i], selected, rowBg, pal, width)
 		},
 	})
 }
 
-func bufferChooserRow(b PasteBufferItem, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+func bufferChooserRow(b PasteBufferItem, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 	size := units.Bytes(int64(b.Bytes))
 	nameColor, sampleColor := pal.FgMute, pal.FgDim
 	if selected {

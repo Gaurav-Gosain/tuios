@@ -106,6 +106,12 @@ var chromeRamp = struct {
 // every ink on every ground it is promised on and render code asks for the
 // palette many times a frame.
 func UI() chromekit.Palette {
+	return *UIPtr()
+}
+
+// UIPtr returns a cached immutable pointer to the chrome palette for the
+// current theme, avoiding copying the Palette struct on every render call.
+func UIPtr() *chromekit.Palette {
 	key := currentUIKey()
 	uiMemo.Lock()
 	defer uiMemo.Unlock()
@@ -113,8 +119,8 @@ func UI() chromekit.Palette {
 		return uiMemo.pal
 	}
 	p := buildUI(key.depth)
-	uiMemo.key, uiMemo.valid, uiMemo.pal = key, true, p
-	return p
+	uiMemo.key, uiMemo.valid, uiMemo.pal = key, true, &p
+	return uiMemo.pal
 }
 
 type uiKey struct {
@@ -143,7 +149,7 @@ var uiMemo struct {
 	sync.Mutex
 	key   uiKey
 	valid bool
-	pal   chromekit.Palette
+	pal   *chromekit.Palette
 }
 
 // PaneUI is UI for an overlay drawn like a pane window: filled with ground,
@@ -158,8 +164,13 @@ var uiMemo struct {
 // of one process can each have their own pane ground, and UI is what every
 // other caller, the rail and the dock among them, is drawn with.
 func PaneUI(ground color.Color) chromekit.Palette {
+	return *PaneUIPtr(ground)
+}
+
+// PaneUIPtr returns a cached immutable pointer to PaneUI(ground).
+func PaneUIPtr(ground color.Color) *chromekit.Palette {
 	if ground == nil || Depth() == chromekit.Depth16 {
-		return UI()
+		return UIPtr()
 	}
 	r, g, b, a := ground.RGBA()
 	key := paneUIKey{ui: currentUIKey(), ground: [4]uint32{r, g, b, a}}
@@ -170,10 +181,10 @@ func PaneUI(ground color.Color) chromekit.Palette {
 	}
 	p := buildUIOn(key.ui.depth, Current(), CurrentChrome(), ground)
 	if paneUIMemo.m == nil || len(paneUIMemo.m) >= paneUIMemoMax {
-		paneUIMemo.m = make(map[paneUIKey]chromekit.Palette, paneUIMemoMax)
+		paneUIMemo.m = make(map[paneUIKey]*chromekit.Palette, paneUIMemoMax)
 	}
-	paneUIMemo.m[key] = p
-	return p
+	paneUIMemo.m[key] = &p
+	return &p
 }
 
 type paneUIKey struct {
@@ -183,7 +194,7 @@ type paneUIKey struct {
 
 var paneUIMemo struct {
 	sync.Mutex
-	m map[paneUIKey]chromekit.Palette
+	m map[paneUIKey]*chromekit.Palette
 }
 
 const paneUIMemoMax = 16
@@ -405,8 +416,13 @@ func liftOnLight(p *chromekit.Palette, d chromekit.Depth) {
 // ground this is UI unchanged, and so it is at 16 colours, where the ground is
 // the terminal's own whatever it is.
 func GroundUI() chromekit.Palette {
+	return *GroundUIPtr()
+}
+
+// GroundUIPtr returns a cached immutable pointer to GroundUI().
+func GroundUIPtr() *chromekit.Palette {
 	ground := RailGround()
-	return GroundUIOn(ground, GroundIsLight(ground))
+	return GroundUIOnPtr(ground, GroundIsLight(ground))
 }
 
 // GroundUIOn is GroundUI for a ground the caller knows: the host terminal's
@@ -414,26 +430,33 @@ func GroundUI() chromekit.Palette {
 // the clients of one process. light is the caller's verdict on the ground,
 // so a client that holds its verdict with hysteresis keeps it here too.
 func GroundUIOn(ground color.Color, light bool) chromekit.Palette {
-	p := UI()
-	if p.Depth == chromekit.Depth16 || !light || ground == nil {
-		return p
+	return *GroundUIOnPtr(ground, light)
+}
+
+// GroundUIOnPtr returns a cached immutable pointer to GroundUIOn(ground, light).
+func GroundUIOnPtr(ground color.Color, light bool) *chromekit.Palette {
+	up := UIPtr()
+	if up.Depth == chromekit.Depth16 || !light || ground == nil {
+		return up
 	}
 	if c := CurrentChrome(); c != nil && c.Surface != nil {
-		return p
+		return up
 	}
 	key := currentUIKey()
-	c := groundChrome(ground, p.Depth)
-	if c.derived && c.derivedFor == key {
+	c := groundChrome(ground, up.Depth)
+	if c.derived && c.derivedFor == key && c.pal != nil {
 		return c.pal
 	}
+	p := *up
 	p.Canvas, p.Panel, p.RowSel, p.Surface, p.Card = c.Canvas, c.Panel, c.Panel, c.Surface, c.Card
 	p.Fg, p.FgDim, p.FgMute = c.fg, c.fgDim, c.fgMute
 	p.RowSelQuiet, p.Hover = nil, nil
 	p = chromekit.Derive(p)
+	pp := &p
 	groundChromeMemo.Lock()
-	groundChromeMemo.c.pal, groundChromeMemo.c.derived, groundChromeMemo.c.derivedFor = p, true, key
+	groundChromeMemo.c.pal, groundChromeMemo.c.derived, groundChromeMemo.c.derivedFor = pp, true, key
 	groundChromeMemo.Unlock()
-	return p
+	return pp
 }
 
 // GroundIsLight reports whether dark ink reads better on ground than light.
@@ -451,7 +474,7 @@ var groundChromeMemo struct {
 
 type groundRamp struct {
 	Chrome
-	pal        chromekit.Palette
+	pal        *chromekit.Palette
 	derived    bool
 	derivedFor uiKey
 }

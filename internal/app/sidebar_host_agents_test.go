@@ -73,7 +73,7 @@ func TestAMachineThatDidNotAnswerDrawsNoGlyph(t *testing.T) {
 	m := hostAgentOS(t, federation.StatusUnreachable, "needs_input")
 
 	node := remoteNode(t, m, "a-session")
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	row := m.sidebarRemoteSessionRow(node, 40, sidebarVariantFull, pal, sidebarRowState{}, true)
 
 	if strings.Contains(row, agentStateIndicator("needs_input")) {
@@ -99,7 +99,7 @@ func TestAMachineHeaderCountsTheSessionsThatWantAPerson(t *testing.T) {
 
 	for _, collapsed := range []bool{false, true} {
 		node := m.hostGroupNodes()[0]
-		pal := theme.UI()
+		pal := theme.UIPtr()
 		row := m.sidebarHostRow(node, 40, pal, "", sidebarRowState{}, collapsed)
 		want := "2" + agentStateIndicator("errored")
 		if !strings.Contains(row, want) {
@@ -234,7 +234,7 @@ func TestSeenDoneAgentOnAnotherMachineReadsAsSeen(t *testing.T) {
 		}},
 	})
 
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	doneGlyph := agentStateIndicator("done")
 	idleGlyph := agentStateIndicator("idle")
 

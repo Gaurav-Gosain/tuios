@@ -53,7 +53,7 @@ func (m *OS) captureOccluders() []cellRect {
 }
 
 func (m *OS) captureLayers() []*lipgloss.Layer {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	var layers []*lipgloss.Layer
 
 	strip := m.captureHintStrip(pal)
@@ -79,7 +79,7 @@ func (m *OS) captureLayers() []*lipgloss.Layer {
 	return layers
 }
 
-func (m *OS) captureHintStrip(pal chromekit.Palette) string {
+func (m *OS) captureHintStrip(pal *chromekit.Palette) string {
 	if m.Capture.OverOverlay {
 		hints := []overlay.Hint{
 			{Key: "drag", Label: "select region"},
@@ -111,7 +111,7 @@ func (m *OS) captureHintStrip(pal chromekit.Palette) string {
 	return captureHints(pal, hints)
 }
 
-func captureHints(pal chromekit.Palette, hints []overlay.Hint) string {
+func captureHints(pal *chromekit.Palette, hints []overlay.Hint) string {
 	key := lipgloss.NewStyle().Background(pal.Card).Foreground(pal.AccentBright).Bold(true)
 	label := lipgloss.NewStyle().Background(pal.Card).Foreground(pal.Fg)
 	sep := overlay.Text(pal.Card, pal.FgMute, " · ")
@@ -124,7 +124,7 @@ func captureHints(pal chromekit.Palette, hints []overlay.Hint) string {
 	return pad + strings.Join(parts, sep) + pad
 }
 
-func (m *OS) captureOutline(pal chromekit.Palette, x, y, w, h int, chip string) []*lipgloss.Layer {
+func (m *OS) captureOutline(pal *chromekit.Palette, x, y, w, h int, chip string) []*lipgloss.Layer {
 	if w < 1 || h < 1 {
 		return nil
 	}

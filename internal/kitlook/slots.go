@@ -25,6 +25,7 @@ type slotKey struct {
 }
 
 var looks struct {
+	ptr   *chromekit.Palette
 	pal   chromekit.Palette
 	fit   *token.Fitted
 	frame *ui.Frame
@@ -34,17 +35,17 @@ var looks struct {
 // Slot is the look of the kit slot name in tone, drawn on the chrome ground
 // on. It keeps each answer until the palette changes, so a caller can ask
 // for it every frame.
-func Slot(p chromekit.Palette, name string, tone ui.Tone, on color.Color) Look {
+func Slot(p *chromekit.Palette, name string, tone ui.Tone, on color.Color) Look {
 	return SlotIn(p, name, tone, 0, on)
 }
 
 // SlotIn is Slot in state st, such as a selected or hovered list row.
-func SlotIn(p chromekit.Palette, name string, tone ui.Tone, st token.State, on color.Color) Look {
+func SlotIn(p *chromekit.Palette, name string, tone ui.Tone, st token.State, on color.Color) Look {
 	fit := Theme(p)
 	memo.Lock()
 	defer memo.Unlock()
-	if looks.fit != fit || looks.pal != p {
-		looks.pal, looks.fit = p, fit
+	if looks.fit != fit || (looks.ptr != p && looks.pal != *p) {
+		looks.ptr, looks.pal, looks.fit = p, *p, fit
 		looks.frame = ui.NewFrame(1, 1, fit)
 		looks.m = make(map[slotKey]Look, 16)
 	}
@@ -62,7 +63,7 @@ func SlotIn(p chromekit.Palette, name string, tone ui.Tone, st token.State, on c
 	return l
 }
 
-func groundOf(p chromekit.Palette, on color.Color) token.Ground {
+func groundOf(p *chromekit.Palette, on color.Color) token.Ground {
 	switch {
 	case same(on, p.Canvas):
 		return token.Canvas

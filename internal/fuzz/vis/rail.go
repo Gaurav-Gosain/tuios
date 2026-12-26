@@ -15,7 +15,7 @@ func renderRail(s Snapshot, o Options, pal chromekit.Palette, w, h int) []string
 	var out []string
 	add := func(parts ...string) { out = append(out, row(w, bg, parts...)) }
 	blank := func() { add("") }
-	rule := func() { add(overlay.Rule(w-4, bg, pal), "") }
+	rule := func() { add(overlay.Rule(w-4, bg, &pal), "") }
 
 	g := glyphs()
 	label := ink(bg, pal.FgMute)
@@ -59,7 +59,7 @@ func hintStrip(hints []overlay.Hint, bg color.Color, pal chromekit.Palette) stri
 	parts := make([]string, 0, len(hints))
 	for _, h := range hints {
 		parts = append(parts,
-			overlay.KeyBadge(h.Key, pal)+ink(bg, pal.FgMute).Render(" "+h.Label))
+			overlay.KeyBadge(h.Key, &pal)+ink(bg, pal.FgMute).Render(" "+h.Label))
 	}
 	return strings.Join(parts, ink(bg, bg).Render("  "))
 }

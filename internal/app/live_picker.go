@@ -28,8 +28,8 @@ type livePickerPanel struct {
 	Visible int
 	Hints   []overlay.Hint
 	Empty   string
-	Row     func(id string, selected bool, bg color.Color, pal chromekit.Palette, width int) string
-	Footer  func(pal chromekit.Palette, width int) []string
+	Row     func(id string, selected bool, bg color.Color, pal *chromekit.Palette, width int) string
+	Footer  func(pal *chromekit.Palette, width int) []string
 }
 
 func (m *OS) livePickerOverlay(p livePickerPanel) listOverlay {
@@ -46,7 +46,7 @@ func (m *OS) livePickerOverlay(p livePickerPanel) listOverlay {
 		EmptyMsg:   p.Empty,
 		Hints:      p.Hints,
 		Marked:     true,
-		RenderRow: func(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 			return p.Row(p.Items[i], selected, bg, pal, width)
 		},
 	}

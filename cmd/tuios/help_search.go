@@ -45,7 +45,7 @@ func runHelpSearch(w io.Writer, query string) error {
 
 func printHelpSection(w io.Writer, s skills.Section) error {
 	width := min(term.Width(w, 100), 100)
-	th := kitlook.Theme(theme.UI())
+	th := kitlook.Theme(theme.UIPtr())
 	md := kit.Markdown{Source: s.Text}
 	measure := ui.NewFrame(width, 1, th)
 	h := md.Height(measure, width-1)

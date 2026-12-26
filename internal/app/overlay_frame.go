@@ -9,20 +9,28 @@ import (
 	"tuios.dev/ui/token"
 )
 
-func (m *OS) overlayUI() chromekit.Palette {
-	p := theme.UI()
-	if g := m.overlayGround(); g != nil {
+func (m *OS) overlayUI() *chromekit.Palette {
+	base := theme.UIPtr()
+	g := m.overlayGround()
+	frame := m.overlayFrameInk()
+	if g == nil && frame == nil && !m.stackedOverlays {
+		return base
+	}
+	var p chromekit.Palette
+	if g != nil {
 		p = theme.PaneUI(g)
 		p.Framed = true
+	} else {
+		p = *base
 	}
-	p.Frame = m.overlayFrameInk()
+	p.Frame = frame
 	if m.stackedOverlays {
 		p = theme.Stacked(p)
 		if m.navigator.open && chromekit.CurrentLook() == (token.Look{}) {
 			p.Framed = true
 		}
 	}
-	return p
+	return &p
 }
 
 func (m *OS) overlayGround() color.Color {

@@ -390,7 +390,7 @@ func buildRightPane(
 	return out
 }
 
-func overlayBrowserHelp(w, h int, accent, dimFg color.Color, pal chromekit.Palette) string {
+func overlayBrowserHelp(w, h int, accent, dimFg color.Color, pal *chromekit.Palette) string {
 	titleText := "Keys"
 	helpLines := []string{
 		"j k  \u2191\u2193     Navigate commands",
@@ -459,7 +459,7 @@ type browserHint struct {
 	desc string
 }
 
-func browserFrameInk(pal chromekit.Palette) color.Color {
+func browserFrameInk(pal *chromekit.Palette) color.Color {
 	if !isNilColor(pal.Frame) {
 		return pal.Frame
 	}
@@ -469,7 +469,7 @@ func browserFrameInk(pal chromekit.Palette) color.Color {
 	return pal.AccentBright
 }
 
-func browserFooterHints(hints []browserHint, maxWidth int, s *config.Settings, pal chromekit.Palette, help bool) string {
+func browserFooterHints(hints []browserHint, maxWidth int, s *config.Settings, pal *chromekit.Palette, help bool) string {
 	pillBg := pal.Card
 	pillFg := pal.Fg
 	descFg := pal.FgMute

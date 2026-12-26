@@ -29,13 +29,13 @@ func (m *OS) effectPickerPanel() livePickerPanel {
 		Hints:   previewPickerHints,
 		Empty:   "No matching effects",
 		Row:     m.effectRow,
-		Footer: func(pal chromekit.Palette, width int) []string {
+		Footer: func(pal *chromekit.Palette, width int) []string {
 			return m.effectPickerDetail(items, pal, width)
 		},
 	}
 }
 
-func (m *OS) effectRow(name string, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) effectRow(name string, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	st := chromekit.RowState{Cursor: selected, Focused: true}
 	nameColor := pal.FgDim
 	marker := "  "
@@ -94,7 +94,7 @@ func effectOpeningSentence(band effectOpeningBand) string {
 	}
 }
 
-func (m *OS) effectPickerDetail(items []string, pal chromekit.Palette, width int) []string {
+func (m *OS) effectPickerDetail(items []string, pal *chromekit.Palette, width int) []string {
 	bg := pal.Surface
 	if m.effectList.Cursor < 0 || m.effectList.Cursor >= len(items) {
 		return blankLines(bg, effectPickerDetailRows+1)

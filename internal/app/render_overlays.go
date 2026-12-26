@@ -35,7 +35,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	m.reconcileOverlayZOrder()
 
 	if statusText, kind := m.statusBadge(); kind != badgeNone {
-		renderedTime := overlay.Badge(statusText, kind.tone(), nil, theme.UI())
+		renderedTime := overlay.Badge(statusText, kind.tone(), nil, theme.UIPtr())
 
 		timeLayer := lipgloss.NewLayer(renderedTime).
 			X(badgeX).
@@ -53,7 +53,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			centeredContent = m.welcomeBox(contentW, contentH)
 			m.recordWelcomeChoices(centeredContent, m.viewReserve().Left, m.viewReserve().Top)
 		} else {
-			ui := theme.UI()
+			ui := theme.UIPtr()
 			key := welcomeKey{
 				w: contentW, h: contentH, theme: theme.Generation(), depth: theme.Depth(),
 				colors: [4]uint32{packColor8(ui.Accent), packColor8(ui.AccentBright), packColor8(ui.FgDim), packColor8(ui.Card)},
@@ -231,7 +231,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	layers = append(layers, m.renderCaptureMode()...)
 
 	if m.daemonReconnect != nil && !m.inputHeld && m.Settings.DockbarPosition == "hidden" {
-		pal := theme.UI()
+		pal := theme.UIPtr()
 		box := overlay.Text(pal.Surface, pal.Fg, "  "+m.daemonWaitText()+"  ")
 		layers = append(layers, m.centeredBoxLayer(box, config.ZIndexOverlayBase, "daemon-wait"))
 	}
@@ -453,7 +453,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			scriptStatus = "TAPE"
 		}
 
-		pal := theme.UI()
+		pal := theme.UIPtr()
 		scriptStyle := foregroundStyle(theme.ContrastText(pal.Accent)).Background(pal.Accent).
 			Padding(0, 1)
 

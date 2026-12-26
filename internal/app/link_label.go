@@ -47,7 +47,7 @@ func (m *OS) renderLinkLabel() *lipgloss.Layer {
 		return nil
 	}
 
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	renderW := m.GetRenderWidth()
 
 	addr, hint := linkDisplayAddress(link.URL), linkLabelHintFor(link.URL, &m.Settings)

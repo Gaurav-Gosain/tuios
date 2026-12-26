@@ -61,7 +61,7 @@ func Chip(label string, bg, fg color.Color) string {
 // measured against the card before it is written on it. Unmeasured it read
 // 2.45:1 with no theme at all, and this badge is what the splash, every panel
 // footer and every dialog tell the user to press.
-func KeyBadge(key string, pal chromekit.Palette) string {
+func KeyBadge(key string, pal *chromekit.Palette) string {
 	if !filled() {
 		return BoldText(pal.Card, chromekit.Readable(pal.AccentBright, pal.Card), true, " "+key+" ")
 	}
@@ -69,7 +69,7 @@ func KeyBadge(key string, pal chromekit.Palette) string {
 }
 
 // KeyBadges joins several key badges with a bg-colored space.
-func KeyBadges(keys []string, bg color.Color, pal chromekit.Palette) string {
+func KeyBadges(keys []string, bg color.Color, pal *chromekit.Palette) string {
 	if len(keys) == 0 {
 		return ""
 	}
@@ -83,7 +83,7 @@ func KeyBadges(keys []string, bg color.Color, pal chromekit.Palette) string {
 // Cycler renders an enum value as a ‹ value › control on the given row
 // background. The returned left/right arrow widths are two cells each, which
 // hosts use to hit-test decrement/increment clicks.
-func Cycler(value string, selected bool, bg color.Color, pal chromekit.Palette) string {
+func Cycler(value string, selected bool, bg color.Color, pal *chromekit.Palette) string {
 	arrowColor := pal.FgMute
 	valColor := pal.FgDim
 	if selected {
@@ -98,7 +98,7 @@ func Cycler(value string, selected bool, bg color.Color, pal chromekit.Palette) 
 
 // Toggle renders a boolean as an [ on ] / [ off ] control on the given row
 // background.
-func Toggle(on, selected bool, bg color.Color, pal chromekit.Palette) string {
+func Toggle(on, selected bool, bg color.Color, pal *chromekit.Palette) string {
 	if filled() {
 		if on {
 			tint := chromekit.Shown(chromekit.MixColors(pal.Success, bg, 0.78))
@@ -124,7 +124,7 @@ func Toggle(on, selected bool, bg color.Color, pal chromekit.Palette) string {
 // Rule returns a full-width muted horizontal rule on the given background. It
 // degrades like DashRule does: a panel's own separator was the last unguarded
 // glyph the family drew in ASCII mode.
-func Rule(width int, bg color.Color, pal chromekit.Palette) string {
+func Rule(width int, bg color.Color, pal *chromekit.Palette) string {
 	rule := chromekit.CurrentLook().Rule
 	if width < 3 {
 		rule = token.RuleDefault

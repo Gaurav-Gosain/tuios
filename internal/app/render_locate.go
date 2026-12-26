@@ -38,7 +38,7 @@ func (m *OS) locateOverlay() listOverlay {
 			{Key: overlay.EnterGlyph, Label: "open"},
 			{Key: "esc", Label: "close"},
 		},
-		RenderRow: func(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 			return m.locateRow(l.rows[rows[i]], selected, bg, pal, width)
 		},
 	}
@@ -94,7 +94,7 @@ func (m *OS) renderLocate() (string, overlay.Geometry, []overlayRowHit) {
 	return m.renderListOverlay(cfg)
 }
 
-func (m *OS) locateRow(r locateRow, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) locateRow(r locateRow, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	marker := listRowMarker(selected)
 	room := width - lipgloss.Width(marker)
 	labelFg := pal.FgDim

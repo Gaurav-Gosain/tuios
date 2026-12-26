@@ -248,7 +248,7 @@ func (m *OS) agentTokenRevokeRow(v agentTokenView) settingItem {
 			}
 			return "enter revoke, esc keep"
 		},
-		ink:      func(pal chromekit.Palette) color.Color { return pal.Warning },
+		ink:      func(pal *chromekit.Palette) color.Color { return pal.Warning },
 		activate: func(m *OS) tea.Cmd { return m.revokeAgentTokenCmd(v.ID) },
 	}
 }

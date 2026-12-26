@@ -21,7 +21,7 @@ import (
 // an up machine draws neither.
 func TestADownMachineSaysSoOnANarrowRail(t *testing.T) {
 	m, _ := sectionsTestOS(t, 120, 30)
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	row := func(status federation.Status, queued, cw int) string {
 		node := sessiontree.Node{Kind: sessiontree.KindHost, Host: "workstation", Title: "workstation", HostStatus: string(status), HostQueued: queued}
 		return ansi.Strip(m.sidebarHostRow(node, cw, pal, "", sidebarRowState{}, false))
@@ -97,7 +97,7 @@ func TestAgentQueuedFigureIsPickedInTheBudget(t *testing.T) {
 // the positive half.
 func TestNoteLineNeverEndsInABareEllipsis(t *testing.T) {
 	m, _ := sectionsTestOS(t, 120, 30)
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	note := func(msg string, avail int) string {
 		tokens := []sidebarAgentToken{{Name: "harness", Text: "claude"}, {Name: "message", Text: msg}}
 		return ansi.Strip(m.sidebarAgentNoteText(tokens, lipgloss.NewStyle(), avail, pal))

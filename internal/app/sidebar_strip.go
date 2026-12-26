@@ -195,7 +195,7 @@ func stripAt(groups []sidebarStripGroup, i int) (int, stripPart, int) {
 }
 
 func (m *OS) sidebarStripLines(sessions []sessiontree.Node, w, cw, height, topMargin, sidebarX int,
-	pal chromekit.Palette, edgeLeft bool,
+	pal *chromekit.Palette, edgeLeft bool,
 ) ([]string, int) {
 	m.sidebarStripRows = m.sidebarStripRows[:0]
 
@@ -356,14 +356,14 @@ func (m *OS) sidebarStripLines(sessions []sessiontree.Node, w, cw, height, topMa
 	return lines, w
 }
 
-func stripRowBg(lit bool, pal chromekit.Palette) color.Color {
+func stripRowBg(lit bool, pal *chromekit.Palette) color.Color {
 	if lit {
 		return pal.Surface
 	}
 	return pal.Panel
 }
 
-func (m *OS) sidebarStripBand(content string, cw int, edgeLeft bool, bg, edgeFg color.Color, pal chromekit.Palette) string {
+func (m *OS) sidebarStripBand(content string, cw int, edgeLeft bool, bg, edgeFg color.Color, pal *chromekit.Palette) string {
 	rule := edgeFg
 	switch {
 	case rule != nil:
@@ -380,12 +380,12 @@ func (m *OS) sidebarStripBand(content string, cw int, edgeLeft bool, bg, edgeFg 
 	return edge + body
 }
 
-func (m *OS) sidebarStripBlank(cw int, edgeLeft bool, pal chromekit.Palette) string {
+func (m *OS) sidebarStripBlank(cw int, edgeLeft bool, pal *chromekit.Palette) string {
 	bg := stripRowBg(false, pal)
 	return m.sidebarStripBand(sidebarFit("", cw, bg), cw, edgeLeft, bg, nil, pal)
 }
 
-func sidebarStripHeaderCell(noun, add string, cw int, lit bool, bg color.Color, pal chromekit.Palette) string {
+func sidebarStripHeaderCell(noun, add string, cw int, lit bool, bg color.Color, pal *chromekit.Palette) string {
 	fg := theme.Readable(pal.FgMute, bg)
 	if lit {
 		fg = pal.Fg
@@ -400,7 +400,7 @@ func sidebarStripHeaderCell(noun, add string, cw int, lit bool, bg color.Color, 
 	return sidebarFit(sidebarPaint(bg, fg, add)+sidebarPaint(bg, fg, label), cw, bg)
 }
 
-func (m *OS) sidebarStripTerminalCell(e sidebarTerminalEntry, peeked bool, cw int, pal chromekit.Palette, bg color.Color, lit bool) string {
+func (m *OS) sidebarStripTerminalCell(e sidebarTerminalEntry, peeked bool, cw int, pal *chromekit.Palette, bg color.Color, lit bool) string {
 	lead, leadFg := " ", color.Color(nil)
 	if e.Focused && !peeked {
 		lead, leadFg = m.Settings.GetRailFocusMark(), railFocusTint(m.sessionTint(e.SessionID, bg), pal)
@@ -409,7 +409,7 @@ func (m *OS) sidebarStripTerminalCell(e sidebarTerminalEntry, peeked bool, cw in
 	return stripCell(lead, leadFg, mark, markFg, cw, bg)
 }
 
-func (m *OS) sidebarStripAgentCell(e sidebarAgentEntry, cw int, pal chromekit.Palette, bg color.Color, lit bool) string {
+func (m *OS) sidebarStripAgentCell(e sidebarAgentEntry, cw int, pal *chromekit.Palette, bg color.Color, lit bool) string {
 	lead, leadFg := " ", color.Color(nil)
 	if e.WindowIndex >= 0 && e.WindowIndex == m.FocusedWindow {
 		lead, leadFg = m.Settings.GetRailFocusMark(), railFocusTint(m.agentIdentityTint(e, bg), pal)
@@ -418,7 +418,7 @@ func (m *OS) sidebarStripAgentCell(e sidebarAgentEntry, cw int, pal chromekit.Pa
 	return stripCell(lead, leadFg, mark, markFg, cw, bg)
 }
 
-func stripStateMark(state string, doneSeen bool, running int, pal chromekit.Palette, lit bool, s *config.Settings) (string, color.Color) {
+func stripStateMark(state string, doneSeen bool, running int, pal *chromekit.Palette, lit bool, s *config.Settings) (string, color.Color) {
 	mark, markFg := s.GetRailBullet(), stripRestingInk(lit, pal)
 	if g, fg := agentMark(state, doneSeen, running, pal); g != "" && s.SidebarShowGlyphs {
 		mark, markFg = g, fg
@@ -433,14 +433,14 @@ func stripCell(lead string, leadFg color.Color, mark string, markFg color.Color,
 	return sidebarFit(sidebarPaint(bg, leadFg, lead)+sidebarPaint(bg, markFg, mark), cw, bg)
 }
 
-func stripRestingInk(lit bool, pal chromekit.Palette) color.Color {
+func stripRestingInk(lit bool, pal *chromekit.Palette) color.Color {
 	if lit {
 		return pal.Fg
 	}
 	return pal.FgDim
 }
 
-func sidebarStripBadgeCell(info sidebarStripBadgeInfo, cw int, pal chromekit.Palette) string {
+func sidebarStripBadgeCell(info sidebarStripBadgeInfo, cw int, pal *chromekit.Palette) string {
 	count := strconv.Itoa(info.Count)
 	if info.Count > 9 {
 		count = "+"
@@ -456,7 +456,7 @@ func sidebarStripBadgeCell(info sidebarStripBadgeInfo, cw int, pal chromekit.Pal
 	return sidebarFit(sidebarPaintBold(bg, pal.Canvas, true, count+glyph), cw, bg)
 }
 
-func sidebarStripMoreCell(cw int, pal chromekit.Palette, bg color.Color, lit bool) string {
+func sidebarStripMoreCell(cw int, pal *chromekit.Palette, bg color.Color, lit bool) string {
 	mark := "⋮"
 	if chromekit.UseASCII() {
 		mark = ":"
@@ -468,7 +468,7 @@ func sidebarStripMoreCell(cw int, pal chromekit.Palette, bg color.Color, lit boo
 	return sidebarFit(sidebarPaint(bg, nil, " ")+sidebarPaint(bg, fg, mark), cw, bg)
 }
 
-func sidebarStripControlCell(glyph string, cw int, edgeLeft, lit bool, bg color.Color, pal chromekit.Palette) string {
+func sidebarStripControlCell(glyph string, cw int, edgeLeft, lit bool, bg color.Color, pal *chromekit.Palette) string {
 	fg := theme.Readable(pal.FgMute, bg)
 	if lit {
 		fg = pal.Fg
@@ -480,7 +480,7 @@ func sidebarStripControlCell(glyph string, cw int, edgeLeft, lit bool, bg color.
 	return sidebarFit(sidebarPaint(bg, nil, strings.Repeat(" ", x0))+sidebarPaint(bg, fg, glyph), cw, bg)
 }
 
-func (m *OS) sidebarStripCell(node sessiontree.Node, cw int, pal chromekit.Palette, bg color.Color, lit bool) string {
+func (m *OS) sidebarStripCell(node sessiontree.Node, cw int, pal *chromekit.Palette, bg color.Color, lit bool) string {
 	lead, leadFg := " ", color.Color(nil)
 	if node.IsCurrent {
 		lead, leadFg = m.Settings.GetRailFocusMark(), railFocusTint(m.sessionTint(node.ID, bg), pal)

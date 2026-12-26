@@ -34,7 +34,7 @@ type Box struct {
 }
 
 // Render draws the box on bg and returns its rows.
-func (b Box) Render(bg color.Color, pal chromekit.Palette) []string {
+func (b Box) Render(bg color.Color, pal *chromekit.Palette) []string {
 	w := max(b.Width, 2)
 	tl, tr, bl, br, h, v := edgeFrame()
 

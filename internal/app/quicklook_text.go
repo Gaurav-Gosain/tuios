@@ -533,7 +533,7 @@ func (m *OS) quickLookSearchRow() bool {
 	return ql.prompt != quickLookNoPrompt || ql.query != "" || ql.status != ""
 }
 
-func quickLookDrawSearchRow(c *ckCanvas, pal chromekit.Palette, ql *quickLookState, y, w int) {
+func quickLookDrawSearchRow(c *ckCanvas, pal *chromekit.Palette, ql *quickLookState, y, w int) {
 	key := func(t string) ckSeg { return ckSeg{t: t, fg: pal.AccentBright, attrs: ckBold} }
 	dim := func(t string) ckSeg { return ckSeg{t: t, fg: pal.FgDim} }
 	switch {
@@ -603,7 +603,7 @@ func quickLookMatch(line, q string) bool {
 	return strings.Contains(line, q)
 }
 
-func quickLookLightMatches(c *ckCanvas, pal chromekit.Palette, q, line string, x, y, width, xOff int) {
+func quickLookLightMatches(c *ckCanvas, pal *chromekit.Palette, q, line string, x, y, width, xOff int) {
 	if q == "" {
 		return
 	}
@@ -815,7 +815,7 @@ func (m *OS) quickLookGoToLine(n int64) {
 	ql.jump = quickLookSeek
 }
 
-func quickLookPromptSegs(ql *quickLookState, pal chromekit.Palette) []ckSeg {
+func quickLookPromptSegs(ql *quickLookState, pal *chromekit.Palette) []ckSeg {
 	before, at, after := ql.input.Parts()
 	if at == "" {
 		at = " "

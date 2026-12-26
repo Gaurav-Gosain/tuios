@@ -95,7 +95,7 @@ type themeEditorState struct {
 	live         bool
 	resolved     *tint.Tint
 	chrome       *theme.Chrome
-	pal          chromekit.Palette
+	pal          *chromekit.Palette
 	err          error
 	typing       textedit.Line
 	typingOn     bool
@@ -323,7 +323,8 @@ func (m *OS) themeEditorChanged(pane bool) {
 		return
 	}
 	st.resolved, st.chrome = t, c
-	st.pal = theme.PaletteOf(t, c)
+	p := theme.PaletteOf(t, c)
+	st.pal = &p
 	if !st.live {
 		return
 	}
@@ -352,7 +353,7 @@ func (m *OS) themeEditorColour(row themeEditorRow) color.Color {
 	if row.role == theme.RoleDockGround || row.role == theme.RoleRailGround {
 		return m.themeEditorGround(row)
 	}
-	return theme.RoleColour(row.role, st.resolved, st.chrome, st.pal)
+	return theme.RoleColour(row.role, st.resolved, st.chrome, *st.pal)
 }
 
 func (m *OS) themeEditorGround(row themeEditorRow) color.Color {
@@ -391,7 +392,7 @@ func (m *OS) themeEditorFloor(row themeEditorRow) (float64, color.Color) {
 		}
 		return theme.MarkFloor, bg
 	}
-	floor, ground := theme.FloorOf(row.role, st.resolved, st.pal)
+	floor, ground := theme.FloorOf(row.role, st.resolved, *st.pal)
 	if ground == nil || chromekit.IsNoColor(ground) {
 		return 0, nil
 	}

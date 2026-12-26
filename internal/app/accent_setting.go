@@ -21,7 +21,7 @@ func (m *OS) OpenColorSetting(path string) {
 	if !ok {
 		return
 	}
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	value := cs.value(m)
 	start := toRGBA(cs.effective(pal.Canvas, &m.Settings))
 
@@ -76,7 +76,7 @@ func (m *OS) namedColor(keyword string) (color.RGBA, bool) {
 	if !ok {
 		return color.RGBA{}, false
 	}
-	c, ok := cs.namedColor(keyword, theme.UI().Canvas)
+	c, ok := cs.namedColor(keyword, theme.UIPtr().Canvas)
 	if !ok {
 		return color.RGBA{}, false
 	}

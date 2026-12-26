@@ -43,7 +43,7 @@ func Pill(label string, fill, fg, ground color.Color, bold bool) string {
 
 // DialogGround is the fill a Dialog draws its body on. A dialog body drawn on
 // it needs no restyling.
-func DialogGround(pal chromekit.Palette) color.Color {
+func DialogGround(pal *chromekit.Palette) color.Color {
 	if !raised(pal) {
 		return pal.Canvas
 	}
@@ -52,16 +52,16 @@ func DialogGround(pal chromekit.Palette) color.Color {
 
 // Raised reports whether a dialog draws as a raised surface with its hints on
 // a band, rather than in a frame.
-func Raised(pal chromekit.Palette) bool { return raised(pal) }
+func Raised(pal *chromekit.Palette) bool { return raised(pal) }
 
-func raised(pal chromekit.Palette) bool {
+func raised(pal *chromekit.Palette) bool {
 	return filled() && !pal.Framed && pal.Frame == nil
 }
 
 // Badge draws label as a kit badge in tone on ground: the tone as ink on
 // the tone carried most of the way into ground. At 16 colours it is the
 // tone as text.
-func Badge(label string, tone ui.Tone, ground color.Color, pal chromekit.Palette) string {
+func Badge(label string, tone ui.Tone, ground color.Color, pal *chromekit.Palette) string {
 	return kitlook.Inline(pal, ground, UseNerdFonts(), cellstr.Width(label)+2, func(f *ui.Frame) { kit.Badge(f, 0, 0, label, tone) })
 }
 

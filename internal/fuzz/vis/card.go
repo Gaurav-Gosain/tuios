@@ -88,8 +88,8 @@ func cardPanel(s Snapshot, o Options, pal chromekit.Palette, w int) string {
 
 	hints := []overlay.Hint{{Key: "r", Label: "run again"}, {Key: "q", Label: "quit"}}
 	lines := strings.Split(strings.TrimRight(b.String(), "\n"), "\n")
-	p := kitpanel.Panel{Title: title, Width: width, Body: len(lines), Hints: hints, Boxed: kitpanel.Boxed(pal)}
-	out, _ := kitpanel.Render(p, pal, false, lines)
+	p := kitpanel.Panel{Title: title, Width: width, Body: len(lines), Hints: hints, Boxed: kitpanel.Boxed(&pal)}
+	out, _ := kitpanel.Render(p, &pal, false, lines)
 	return out
 }
 

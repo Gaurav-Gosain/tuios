@@ -1140,7 +1140,7 @@ func (m *OS) ckDiffTheme(l ckLook) *diffview.Theme {
 	if l.pal.Depth == chromekit.Depth16 {
 		ground = l.pal.Surface
 	}
-	ck.dv = diffTheme(l.pal, ground)
+	ck.dv = diffTheme(&l.pal, ground)
 	ck.dvKey = key
 	return ck.dv
 }

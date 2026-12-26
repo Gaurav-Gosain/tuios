@@ -61,7 +61,7 @@ func (m *OS) dockButtonIcon(i int) string {
 }
 
 func (m *OS) renderDockButtons(fit dockButtonsFit) (string, []dockCustomHit) {
-	pal := m.groundUI()
+	pal := m.groundUIPtr()
 	var b strings.Builder
 	var hits []dockCustomHit
 	x := 0
@@ -197,7 +197,7 @@ func (m *OS) renderDockButtonTooltip() *lipgloss.Layer {
 		if h.Button != m.Tooltip.Key+1 {
 			continue
 		}
-		label := tooltipLabel(dockButtonTooltipText(m.Tooltip.Key), m.GetRenderWidth(), theme.UI())
+		label := tooltipLabel(dockButtonTooltipText(m.Tooltip.Key), m.GetRenderWidth(), theme.UIPtr())
 		return tooltipLayer(label, overlay.Rect{X0: h.X0, Y0: h.Y, X1: h.X1, Y1: h.Y + 1}, m.dockTooltipSide(), m.screenRect(), "dock-button-tooltip")
 	}
 	return nil

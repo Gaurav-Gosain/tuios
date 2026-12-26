@@ -426,7 +426,7 @@ const tapeManagerWidth = 56
 
 const tapeMessageLinger = 3 * time.Second
 
-func (m *OS) tapeFileRow(i, width int, pal chromekit.Palette) string {
+func (m *OS) tapeFileRow(i, width int, pal *chromekit.Palette) string {
 	file := m.TapeManager.Files[i]
 	selected := i == m.TapeManager.List.Cursor
 

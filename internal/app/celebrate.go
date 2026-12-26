@@ -179,7 +179,7 @@ func (c *celebrationState) lastDeath() time.Time {
 }
 
 func celebratePalette() []color.Color {
-	ui := theme.UI()
+	ui := theme.UIPtr()
 	ansi := theme.GetANSIPalette()
 	return []color.Color{
 		ui.AccentBright, ui.AccentBright, ui.Accent,

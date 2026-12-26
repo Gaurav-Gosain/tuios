@@ -316,7 +316,7 @@ func (m *OS) agentsCategory() settingsCategory {
 			Desc:    "tuios reads each agent's configuration. The rows come next.",
 			Control: controlStatus,
 			value:   func(*OS) string { return "wait" },
-			ink:     func(pal chromekit.Palette) color.Color { return pal.FgMute },
+			ink:     func(pal *chromekit.Palette) color.Color { return pal.FgMute },
 		}}
 		return cat
 	}
@@ -333,7 +333,7 @@ func (m *OS) agentsCategory() settingsCategory {
 			Desc:    `The hooks run "tuios agent-hook". They cannot start until tuios is on PATH. Put tuios on PATH.`,
 			Control: controlStatus,
 			value:   func(*OS) string { return "not on PATH" },
-			ink:     func(pal chromekit.Palette) color.Color { return pal.Warning },
+			ink:     func(pal *chromekit.Palette) color.Color { return pal.Warning },
 		})
 	}
 	for _, st := range agentsInOrder(p.overview.Harnesses) {
@@ -345,7 +345,7 @@ func (m *OS) agentsCategory() settingsCategory {
 			Desc:    "tuios has no integration for " + u.Harness + ". The reason: " + u.Reason + ".",
 			Control: controlStatus,
 			value:   func(*OS) string { return "no integration" },
-			ink:     func(pal chromekit.Palette) color.Color { return pal.FgMute },
+			ink:     func(pal *chromekit.Palette) color.Color { return pal.FgMute },
 		})
 	}
 	return cat
@@ -391,8 +391,8 @@ func agentStateWord(st integration.Status) string {
 	return st.State().String()
 }
 
-func agentStateInk(st integration.Status) func(chromekit.Palette) color.Color {
-	return func(pal chromekit.Palette) color.Color {
+func agentStateInk(st integration.Status) func(*chromekit.Palette) color.Color {
+	return func(pal *chromekit.Palette) color.Color {
 		switch st.State() {
 		case integration.StateInstalled:
 			return pal.Success
@@ -504,7 +504,7 @@ func (m *OS) agentActionItems(st integration.Status) []settingItem {
 		Desc:     "Go back to the list. Nothing changes.",
 		Control:  controlStatus,
 		value:    func(*OS) string { return "esc" },
-		ink:      func(pal chromekit.Palette) color.Color { return pal.FgMute },
+		ink:      func(pal *chromekit.Palette) color.Color { return pal.FgMute },
 		activate: func(m *OS) tea.Cmd { m.SettingsBack(); return nil },
 	})
 	return items
@@ -546,7 +546,7 @@ func (m *OS) agentActionItem(st integration.Status, verb agentVerb, label, desc 
 			}
 			return file
 		},
-		ink: func(pal chromekit.Palette) color.Color {
+		ink: func(pal *chromekit.Palette) color.Color {
 			if verb == agentUninstall {
 				return pal.Warn
 			}

@@ -57,7 +57,7 @@ func (m *OS) renderGotoPicker() (string, overlay.Geometry, []overlayRowHit) {
 			ask := "Delete session " + printableTitle(gotoRowLabel(g.killing)) + "? y yes, n no"
 			return []string{overlay.Text(pal.Surface, pal.Warning, overlay.Truncate(ask, width))}
 		},
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			return m.gotoPickerRow(rows[i], selected, rowBg, pal, width)
 		},
 	})
@@ -68,7 +68,7 @@ func (m *OS) gotoVisible() int {
 	return min(n, listOverlayRows)
 }
 
-func (m *OS) gotoPickerRow(r gotoRow, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) gotoPickerRow(r gotoRow, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 	tag := gotoKindNames[r.kind][0]
 	tagColor := pal.FgMute
 	if r.needsYou() {
@@ -109,7 +109,7 @@ func (m *OS) gotoPickerRow(r gotoRow, selected bool, rowBg color.Color, pal chro
 
 const gotoCurrentWord = "current"
 
-func gotoCurrentCell(r gotoRow, rowBg color.Color, pal chromekit.Palette) string {
+func gotoCurrentCell(r gotoRow, rowBg color.Color, pal *chromekit.Palette) string {
 	if r.current {
 		return overlay.Text(rowBg, pal.Success, gotoCurrentWord)
 	}
@@ -118,7 +118,7 @@ func gotoCurrentCell(r gotoRow, rowBg color.Color, pal chromekit.Palette) string
 
 const gotoDirMin = 10
 
-func (m *OS) gotoPaneRow(r gotoRow, selected bool, left string, rowBg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) gotoPaneRow(r gotoRow, selected bool, left string, rowBg color.Color, pal *chromekit.Palette, width int) string {
 	marker := listRowMarker(selected)
 	current := gotoCurrentCell(r, rowBg, pal)
 	right := current

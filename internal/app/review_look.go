@@ -12,12 +12,12 @@ import (
 
 type reviewLook struct {
 	key            string
-	pal            chromekit.Palette
+	pal            *chromekit.Palette
 	dv             *diffview.Theme
 	hunkBg, noteBg color.Color
 }
 
-func diffTheme(pal chromekit.Palette, ground color.Color) *diffview.Theme {
+func diffTheme(pal *chromekit.Palette, ground color.Color) *diffview.Theme {
 	syntax := diffview.DefaultSyntax()
 	if t := theme.Current(); t != nil {
 		var slots [16]color.Color
@@ -45,7 +45,7 @@ func (m *OS) reviewLook() *reviewLook {
 }
 
 func newReviewLook(g ground) *reviewLook {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	t := theme.Current()
 	ground, fg := pal.Surface, pal.Fg
 	switch {
@@ -82,8 +82,8 @@ func newReviewLook(g ground) *reviewLook {
 	return l
 }
 
-func reviewPaletteOn(pal chromekit.Palette, ground, fg color.Color) chromekit.Palette {
-	p := pal
+func reviewPaletteOn(pal *chromekit.Palette, ground, fg color.Color) *chromekit.Palette {
+	p := *pal
 	p.Canvas, p.Panel, p.Surface = ground, ground, ground
 	p.Fg = chromekit.Readable(fg, ground)
 	p.FgDim = chromekit.ReadableAt(chromekit.MixColors(p.Fg, ground, 0.3), ground, chromekit.ContrastFloor)
@@ -98,7 +98,8 @@ func reviewPaletteOn(pal chromekit.Palette, ground, fg color.Color) chromekit.Pa
 	p.RowSel = chromekit.MixColors(ground, pal.Accent, 0.22)
 	p.Card = chromekit.MixColors(ground, p.Fg, 0.08)
 	p.RowSelQuiet, p.Hover = nil, nil
-	return chromekit.Derive(p)
+	out := chromekit.Derive(p)
+	return &out
 }
 
 const reviewHighlightChunk = 64

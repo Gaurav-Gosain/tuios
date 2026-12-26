@@ -86,7 +86,7 @@ func PadOn(body string, dx, dy, cw, ch int, bg color.Color) string {
 // surface draws in the colours and parts of the rest of tuios. ascii picks
 // loom's ASCII glyphs.
 func Palette(pal chromekit.Palette, ascii bool) *loom.Palette {
-	return loom.ThemePalette(kitlook.Theme(pal), ascii)
+	return loom.ThemePalette(kitlook.Theme(&pal), ascii)
 }
 
 // Options says how Draw draws a document.

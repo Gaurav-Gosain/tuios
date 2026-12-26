@@ -127,7 +127,7 @@ func sidebarKinNames(kids []sidebarAgentEntry) string {
 	return strings.Join(names, ", ")
 }
 
-func (m *OS) sidebarKinRow(e sidebarAgentEntry, cw int, pal chromekit.Palette, st sidebarRowState, second bool) string {
+func (m *OS) sidebarKinRow(e sidebarAgentEntry, cw int, pal *chromekit.Palette, st sidebarRowState, second bool) string {
 	rowBg := sidebarRowBg(st, pal)
 	pad := sidebarStyle(rowBg, nil)
 	indent := e.nestIndent()

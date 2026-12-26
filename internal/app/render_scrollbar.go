@@ -189,7 +189,7 @@ func scrollbarQuietInk(ground color.Color, want float64) color.Color {
 }
 
 func (m *OS) scrollbarInk(window *terminal.Window, focused bool, ground color.Color) (thumb, track color.Color) {
-	track = theme.UI().FgMute
+	track = theme.UIPtr().FgMute
 	switch m.Settings.ScrollbarTintResolved() {
 	case config.ScrollbarTintQuiet:
 		return scrollbarQuietInk(ground, scrollbarQuietThumbContrast),
@@ -238,7 +238,7 @@ func (m *OS) renderScrollbarLayer(window *terminal.Window, rightClip, zIndex int
 	top := window.Y + window.BorderOffset()
 	rows, thumbTop, thumbRows := scrollbarRows(contentH, scrollbackLen, scrollbarViewOffset(window), &m.Settings)
 
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	ground := m.terminalBg()
 	base := lipgloss.NewStyle()
 	if m.Settings.ScrollbarStyle == config.ScrollbarStyleTrack {

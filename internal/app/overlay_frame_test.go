@@ -53,15 +53,15 @@ func TestPaneOverlayPalettesStayWithTheirClient(t *testing.T) {
 
 	type field struct {
 		name string
-		get  func(chromekit.Palette) color.Color
+		get  func(*chromekit.Palette) color.Color
 	}
 	fields := []field{
-		{"Frame", func(p chromekit.Palette) color.Color { return p.Frame }},
-		{"Surface", func(p chromekit.Palette) color.Color { return p.Surface }},
-		{"RowSel", func(p chromekit.Palette) color.Color { return p.RowSel }},
-		{"Fg", func(p chromekit.Palette) color.Color { return p.Fg }},
+		{"Frame", func(p *chromekit.Palette) color.Color { return p.Frame }},
+		{"Surface", func(p *chromekit.Palette) color.Color { return p.Surface }},
+		{"RowSel", func(p *chromekit.Palette) color.Color { return p.RowSel }},
+		{"Fg", func(p *chromekit.Palette) color.Color { return p.Fg }},
 	}
-	same := func(a, b chromekit.Palette, f field) bool {
+	same := func(a, b *chromekit.Palette, f field) bool {
 		return safeColorEquals(f.get(a), f.get(b))
 	}
 	for _, f := range fields[:3] {

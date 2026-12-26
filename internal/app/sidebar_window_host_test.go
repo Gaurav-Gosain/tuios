@@ -20,7 +20,7 @@ func TestAPaneWhoseLinkIsLostSaysSoInTheRail(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("got %d rows", len(entries))
 	}
-	row := m.sidebarTerminalRow(entries[0], 40, theme.UI(), sidebarRowState{}, false)
+	row := m.sidebarTerminalRow(entries[0], 40, theme.UIPtr(), sidebarRowState{}, false)
 	if !strings.Contains(row, "build reconnecting") {
 		t.Errorf("a pane whose link is lost does not say so: %q", row)
 	}

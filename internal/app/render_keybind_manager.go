@@ -61,7 +61,7 @@ func (m *OS) keybindOverlay() listOverlay {
 		Scroll:     &list.Scroll,
 		EmptyMsg:   m.keybindEmptyMessage(),
 		Hints:      keybindHints,
-		RenderRow: func(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 			return m.keybindRow(i, selected, bg, pal, width)
 		},
 		DetailFor: func(width int) []string {
@@ -132,7 +132,7 @@ func (m *OS) keybindEmptyMessage() string {
 	return "No bindings configured"
 }
 
-func (m *OS) keybindRow(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) keybindRow(i int, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	switch m.KeybindTab {
 	case KeybindTabConflicts:
 		return m.keybindConflictRow(i, selected, bg, pal, width)
@@ -142,7 +142,7 @@ func (m *OS) keybindRow(i int, selected bool, bg color.Color, pal chromekit.Pale
 	return m.keybindBindingRow(i, selected, bg, pal, width)
 }
 
-func keybindRowChrome(selected bool, mark string, markFg, bg color.Color, pal chromekit.Palette) string {
+func keybindRowChrome(selected bool, mark string, markFg, bg color.Color, pal *chromekit.Palette) string {
 	marker := "  "
 	if selected {
 		marker = "› "
@@ -153,7 +153,7 @@ func keybindRowChrome(selected bool, mark string, markFg, bg color.Color, pal ch
 	return left
 }
 
-func (m *OS) keybindBindingRow(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) keybindBindingRow(i int, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	all := m.FilteredKeybindRows()
 	if i < 0 || i >= len(all) {
 		return overlay.PlainText(pal.Surface, " ")
@@ -198,7 +198,7 @@ func (m *OS) keybindBindingRow(i int, selected bool, bg color.Color, pal chromek
 		overlay.Text(bg, chromekit.Structure(bg), scope)
 }
 
-func (m *OS) keybindConflictRow(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) keybindConflictRow(i int, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	all := m.KeybindReport().Collisions
 	if i < 0 || i >= len(all) {
 		return overlay.PlainText(pal.Surface, " ")
@@ -231,7 +231,7 @@ func (m *OS) keybindConflictRow(i int, selected bool, bg color.Color, pal chrome
 		overlay.Text(bg, chromekit.Structure(bg), scope)
 }
 
-func (m *OS) keybindGuestRow(i int, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) keybindGuestRow(i int, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	all := m.KeybindReport().GuestClashes
 	if i < 0 || i >= len(all) {
 		return overlay.PlainText(pal.Surface, " ")
@@ -341,7 +341,7 @@ func scopeShortName(id string) string {
 	return id
 }
 
-func (m *OS) keybindRecordBody(pal chromekit.Palette, width, target int) []string {
+func (m *OS) keybindRecordBody(pal *chromekit.Palette, width, target int) []string {
 	bg := pal.Surface
 	glyphs := keybindGlyphs()
 	rep := m.KeybindReport()

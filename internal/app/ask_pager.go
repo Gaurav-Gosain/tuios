@@ -71,7 +71,7 @@ type askBody struct {
 	risky                         bool
 }
 
-func (m *OS) askPanelBody(p *askPager, b askBody, width int, pal chromekit.Palette) (body []string, top int) {
+func (m *OS) askPanelBody(p *askPager, b askBody, width int, pal *chromekit.Palette) (body []string, top int) {
 	bg := pal.Canvas
 	blank := dialogBodyLine("", width, pal.FgDim, bg)
 	note := func(s string) string { return dialogBodyLine(s, width, pal.FgMute, bg) }
@@ -133,7 +133,7 @@ func (m *OS) askPanelBody(p *askPager, b askBody, width int, pal chromekit.Palet
 	return append(body, answers()...), len(body)
 }
 
-func askAnswerRows(labels []string, from, cursor int, risky, locked bool, width int, pal chromekit.Palette) []string {
+func askAnswerRows(labels []string, from, cursor int, risky, locked bool, width int, pal *chromekit.Palette) []string {
 	const why = "  (read every line first)"
 	rows := make([]string, len(labels))
 	for i, label := range labels {

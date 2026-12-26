@@ -638,7 +638,7 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 	loomGround := loom.GroundNone
 	if m.isTMLPopup(window) {
 		placement = "popup"
-		if pal := theme.UI(); overlay.Raised(pal) {
+		if pal := theme.UIPtr(); overlay.Raised(pal) {
 			ground, loomGround = overlay.DialogGround(pal), "surface"
 		}
 	}
@@ -653,7 +653,7 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 		if tmlQuestionFits(len(m.tmlQuestion(*v.confirm, cw)), ch) {
 			confirmText = tmlConfirmText(m.tmlQuestion(*v.confirm, cw), ground)
 		} else {
-			ask := foregroundStyle(theme.UI().Warning).Bold(true)
+			ask := foregroundStyle(theme.UIPtr().Warning).Bold(true)
 			if ground != nil {
 				ask = ask.Background(ground)
 			}
@@ -685,7 +685,7 @@ func (m *OS) tmlConfirmLine(v *tmlView, w int) string {
 }
 
 func tmlConfirmText(lines []string, ground color.Color) string {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	base := lipgloss.NewStyle()
 	if ground != nil {
 		base = base.Background(ground)
@@ -717,7 +717,7 @@ func tmlWaitingFrame(w, h int) string {
 		line = line[:w]
 	}
 	var b strings.Builder
-	b.WriteString(coloredText(theme.UI().FgDim, line))
+	b.WriteString(coloredText(theme.UIPtr().FgDim, line))
 	for range h - 1 {
 		b.WriteByte('\n')
 	}
@@ -725,7 +725,7 @@ func tmlWaitingFrame(w, h int) string {
 }
 
 func (m *OS) tmlPaletteKey() string {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	var b strings.Builder
 	b.WriteString(strconv.Itoa(int(chromekit.CurrentDepth())))
 	b.WriteString(strconv.FormatBool(m.Settings.UseASCIIOnly))

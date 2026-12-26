@@ -283,7 +283,7 @@ func (m *OS) filesCopiesSummary() string {
 	return text
 }
 
-func filesBar(c *ckCanvas, pal chromekit.Palette, x, y, cells int, pct float64, ink color.Color) int {
+func filesBar(c *ckCanvas, pal *chromekit.Palette, x, y, cells int, pct float64, ink color.Color) int {
 	full, half, dot := "━", "╸", "·"
 	if chromekit.UseASCII() {
 		full, half, dot = "=", "-", "."
@@ -345,7 +345,7 @@ func filesStateWord(s string) string {
 	return "done"
 }
 
-func (m *OS) drawFilesCopies(c *ckCanvas, pal chromekit.Palette, y, w, rows, top int) {
+func (m *OS) drawFilesCopies(c *ckCanvas, pal *chromekit.Palette, y, w, rows, top int) {
 	e := &m.explorer
 	e.copyHits = e.copyHits[:0]
 	c.fill(0, y, w, rows, ckColor(pal.Panel))
@@ -402,7 +402,7 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal chromekit.Palette, y, w, rows, top
 	}
 }
 
-func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal chromekit.Palette, g filesCopyJob, gi, y, w, barW, top int) {
+func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal *chromekit.Palette, g filesCopyJob, gi, y, w, barW, top int) {
 	e := &m.explorer
 	state := g.state()
 	glyph, ink := filesStateGlyph(state, pal)
@@ -527,7 +527,7 @@ func filesCopyPath(s string, width int) string {
 	return ansi.Truncate(s, keep-ansi.StringWidth(tail), "") + dots + tail
 }
 
-func (m *OS) drawFilesCopyFile(c *ckCanvas, pal chromekit.Palette, r session.TransferRow, y, w, barX, barW int) {
+func (m *OS) drawFilesCopyFile(c *ckCanvas, pal *chromekit.Palette, r session.TransferRow, y, w, barX, barW int) {
 	state, nameInk := r.State, pal.Fg
 	switch state {
 	case "running", "verifying":
@@ -614,7 +614,7 @@ func (m *OS) filesCopyPress(i int) tea.Cmd {
 	return nil
 }
 
-func filesStateGlyph(state string, pal chromekit.Palette) (string, color.Color) {
+func filesStateGlyph(state string, pal *chromekit.Palette) (string, color.Color) {
 	glyph, ascii, ink := "▸", ">", pal.AccentBright
 	switch state {
 	case "paused":

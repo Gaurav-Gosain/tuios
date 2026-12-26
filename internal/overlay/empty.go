@@ -41,7 +41,7 @@ func ShowLoading(started, now time.Time) bool {
 // and returns exactly rows lines. When the region is too short for all of it,
 // the detail goes first and then the hint, since the headline is what says why
 // the region is empty.
-func (e Empty) Lines(width, rows int, bg color.Color, pal chromekit.Palette) []string {
+func (e Empty) Lines(width, rows int, bg color.Color, pal *chromekit.Palette) []string {
 	width, rows = max(width, 1), max(rows, 1)
 	blank := PlainText(bg, strings.Repeat(" ", width))
 	center := func(s string) string {

@@ -45,7 +45,7 @@ func (m *OS) renderWorktreePrompt() (string, overlay.Geometry, []overlayRowHit) 
 	return content, geo, nil
 }
 
-func (m *OS) worktreePromptField(field worktreeField, label string, width int, pal chromekit.Palette, bg color.Color) string {
+func (m *OS) worktreePromptField(field worktreeField, label string, width int, pal *chromekit.Palette, bg color.Color) string {
 	active := m.worktreePrompt.Field == field
 	value := m.worktreeFieldText(field)
 

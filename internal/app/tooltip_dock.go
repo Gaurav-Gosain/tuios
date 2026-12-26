@@ -40,7 +40,7 @@ func (m *OS) renderDockSessionTooltip() *lipgloss.Layer {
 			continue
 		}
 		renderW := m.GetRenderWidth()
-		label := tooltipLabel(m.dockSessionTooltipText(h.Action), renderW, theme.UI())
+		label := tooltipLabel(m.dockSessionTooltipText(h.Action), renderW, theme.UIPtr())
 		return tooltipLayer(label, overlay.Rect{X0: h.X0, Y0: h.Y, X1: h.X1, Y1: h.Y + 1}, m.dockTooltipSide(), m.screenRect(), "dock-session-tooltip")
 	}
 	return nil
@@ -67,7 +67,7 @@ func (m *OS) renderDockWorkspaceTooltip() *lipgloss.Layer {
 			continue
 		}
 		renderW := m.GetRenderWidth()
-		label := tooltipLabel(m.workspacePillName(h.Workspace), renderW, theme.UI())
+		label := tooltipLabel(m.workspacePillName(h.Workspace), renderW, theme.UIPtr())
 		return tooltipLayer(label, overlay.Rect{X0: h.X0, Y0: h.Y, X1: h.X1, Y1: h.Y + 1}, m.dockTooltipSide(), m.screenRect(), "dock-workspace-tooltip")
 	}
 	return nil
@@ -120,7 +120,7 @@ func (m *OS) renderDockItemTooltip() *lipgloss.Layer {
 		if h.WindowIndex != m.Tooltip.Key || h.Cut == "" {
 			continue
 		}
-		label := tooltipLabel(h.Cut, m.GetRenderWidth(), theme.UI())
+		label := tooltipLabel(h.Cut, m.GetRenderWidth(), theme.UIPtr())
 		return tooltipLayer(label, overlay.Rect{X0: h.X0, Y0: h.Y, X1: h.X1, Y1: h.Y + 1}, m.dockTooltipSide(), m.screenRect(), "dock-item-tooltip")
 	}
 	return nil

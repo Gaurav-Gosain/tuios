@@ -221,7 +221,7 @@ func (ql *quickLookState) quickLookRunShown() *quickLookRun {
 	return nil
 }
 
-func (m *OS) quickLookDrawRun(c *ckCanvas, pal chromekit.Palette, top, rows, w int) {
+func (m *OS) quickLookDrawRun(c *ckCanvas, pal *chromekit.Palette, top, rows, w int) {
 	ql := &m.quickLook
 	run := ql.quickLookRunShown()
 	if run == nil {

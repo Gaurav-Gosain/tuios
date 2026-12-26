@@ -144,7 +144,7 @@ func (m *OS) accessEntryItem(e session.AccessEntry) settingItem {
 			}
 			return "enter remove, esc keep"
 		},
-		ink:      func(pal chromekit.Palette) color.Color { return pal.Warning },
+		ink:      func(pal *chromekit.Palette) color.Color { return pal.Warning },
 		activate: func(m *OS) tea.Cmd { return m.accessListCmd(&e) },
 	}
 }

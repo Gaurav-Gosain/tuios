@@ -479,11 +479,11 @@ func (m *OS) askPanelRoom() int {
 	return m.GetRenderHeight() - r.Top - r.Bottom
 }
 
-func (m *OS) renderAskPanel(body []string, hints []overlay.Hint, width int, pal chromekit.Palette) (string, overlay.Geometry) {
+func (m *OS) renderAskPanel(body []string, hints []overlay.Hint, width int, pal *chromekit.Palette) (string, overlay.Geometry) {
 	return overlay.Dialog{Width: width, Body: strings.Join(body, "\n"), Hints: hints, Room: m.askPanelRoom()}.Render(pal)
 }
 
-func (m *OS) accessPanel(body []string, top, n, from, cursor int, hints []overlay.Hint, width int, pal chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) accessPanel(body []string, top, n, from, cursor int, hints []overlay.Hint, width int, pal *chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
 	content, geo := m.renderAskPanel(body, hints, width, pal)
 	hits := make([]overlayRowHit, 0, n)
 	for i := range n {

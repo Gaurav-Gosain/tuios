@@ -48,7 +48,7 @@ func (m *OS) logViewerList() listOverlay {
 	}
 }
 
-func (m *OS) logViewerRow(i int, _ bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) logViewerRow(i int, _ bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 	msg := m.LogMessages[i]
 	level := msg.Level
 	line := overlay.Text(rowBg, pal.FgDim, " "+msg.Time.Format("15:04:05")+" ") +

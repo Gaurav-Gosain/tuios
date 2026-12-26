@@ -280,7 +280,7 @@ func (m *OS) applyFade(canvas *frameCanvas, id string, bounds image.Rectangle, n
 		return
 	}
 	s := &m.motion.fade
-	s.setToward(theme.UI().Canvas)
+	s.setToward(theme.UIPtr().Canvas)
 	s.noFaint = true
 	s.syncGround()
 	s.syncLevels(100)

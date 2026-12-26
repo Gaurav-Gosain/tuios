@@ -110,7 +110,7 @@ func (m *OS) renderTMLHostTooOld(window *terminal.Window, dim int) string {
 	dx, dy, iw, ih := tmldraw.Inset(cw, ch)
 	iw, ih = max(iw, 1), max(ih, 1)
 	host := cmp.Or(m.AttachedHost, "the other machine")
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	parts := []struct {
 		text  string
 		style lipgloss.Style

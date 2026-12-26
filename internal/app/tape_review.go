@@ -323,7 +323,7 @@ func tailFit(s string, width int) string {
 	return "..." + string(runes[len(runes)-(width-3):])
 }
 
-func tapeStatusLabel(status trust.Status, changed bool, bg color.Color, pal chromekit.Palette) string {
+func tapeStatusLabel(status trust.Status, changed bool, bg color.Color, pal *chromekit.Palette) string {
 	word, fg := "untrusted", pal.Warning
 	switch {
 	case status == trust.StatusTrusted:

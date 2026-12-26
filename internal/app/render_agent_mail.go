@@ -109,7 +109,7 @@ func (m *OS) renderAgentMail() (string, overlay.Geometry, []overlayRowHit) {
 		Pending:    st.Loading && !overlay.ShowLoading(st.LoadingSince, now),
 		Hints:      m.keyHints(config.ActionMailOpen, "open", config.ActionMailNew, "new", config.ActionMailBack, "close"),
 		DetailFor:  m.agentMailErrorLines,
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			return m.agentMailThreadRow(threads[i], selected, rowBg, pal, width, now)
 		},
 	})
@@ -143,7 +143,7 @@ func (m *OS) renderAgentMailPicker() (string, overlay.Geometry, []overlayRowHit)
 		Scroll:     &st.Pick.Scroll,
 		EmptyMsg:   "No agent runs in this session.",
 		Hints:      m.keyHints(config.ActionMailOpen, "write", config.ActionMailBack, "back"),
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			w := targets[i]
 			right := overlay.Text(rowBg, pal.FgMute, w.AgentState)
 			labelColor := pal.FgDim
@@ -215,7 +215,7 @@ func (m *OS) agentMailDraftLines(prompt string, width int, hints []overlay.Hint)
 		st.Comp.SetRoom(max(room, 2))
 	}
 	st.Comp.SetMaxRows(m.composerRows(agentMailDraftRows))
-	return append(out, st.Comp.Render(max(width, 8), composerStyles(pal), bg)...)
+	return append(out, st.Comp.Render(max(width, 8), composerStyles(*pal), bg)...)
 }
 
 func (m *OS) agentMailWindowName(windowID string) string {
@@ -230,7 +230,7 @@ func (m *OS) agentMailWindowName(windowID string) string {
 	return shortWindowLabel(windowID)
 }
 
-func (m *OS) agentMailThreadRow(th agentMailThread, selected bool, rowBg color.Color, pal chromekit.Palette, width int, now time.Time) string {
+func (m *OS) agentMailThreadRow(th agentMailThread, selected bool, rowBg color.Color, pal *chromekit.Palette, width int, now time.Time) string {
 	right := overlay.Text(rowBg, pal.FgMute, strconv.Itoa(th.Count)+" · "+agentMailAge(th.LastAt, now))
 	switch {
 	case th.Unread && !th.Untouched:

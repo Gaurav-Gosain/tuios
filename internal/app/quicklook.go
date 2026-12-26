@@ -900,12 +900,12 @@ func (m *OS) quickLookStripPlacements(want []previewPlacement) []previewPlacemen
 	return want
 }
 
-func (m *OS) quickLookLook(pal chromekit.Palette) (ckLook, *diffview.Theme) {
+func (m *OS) quickLookLook(pal *chromekit.Palette) (ckLook, *diffview.Theme) {
 	ql := &m.quickLook
 	key := ckLookKey{theme: theme.Generation(), depth: pal.Depth, ascii: chromekit.UseASCII(), plain: m.Settings.NoNerdFont,
 		canvas: pal.Canvas, panel: pal.Panel, fg: pal.Fg, accent: pal.Accent, glyphs: theme.Glyphs()}
 	if ql.dv == nil || ql.lookKey != key {
-		ql.look = m.buildCockpitLook(pal)
+		ql.look = m.buildCockpitLook(*pal)
 		ql.dv = diffTheme(pal, pal.Canvas)
 		ql.lookKey = key
 	}
@@ -992,7 +992,7 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 	ql.caret = quickLookCaret{}
 	ql.ruler = quickLookRuler{}
 	ql.mdPics = ql.mdPics[:0]
-	pal := l.pal
+	pal := &l.pal
 	t := ql.target
 	center := func(y int, s string, warn bool) {
 		ink := pal.FgDim

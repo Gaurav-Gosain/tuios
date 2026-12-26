@@ -425,7 +425,7 @@ func (m *model) click(mo tea.Mouse) {
 }
 
 func (m *model) chromeRows() int {
-	return kitpanel.Chrome(true, true, len(m.tabs()) > 0, true, kitpanel.Boxed(theme.UI()))
+	return kitpanel.Chrome(true, true, len(m.tabs()) > 0, true, kitpanel.Boxed(theme.UIPtr()))
 }
 
 func (m *model) innerWidth() int {
@@ -463,7 +463,7 @@ func (m *model) hints() []overlay.Hint {
 func (m *model) View() tea.View {
 	m.layout()
 	m.clamp()
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	bg := pal.Surface
 	iw := m.innerWidth()
 	st := func() lipgloss.Style { return overlay.Style(bg) }

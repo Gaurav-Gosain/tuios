@@ -48,13 +48,13 @@ var inl struct {
 // Inline draws a kit part on one row w cells wide, on the chrome ground on,
 // and returns the row as styled text. Cells the part leaves on the frame's
 // own ground take on instead, so the part sits on any chrome colour.
-func Inline(p chromekit.Palette, on color.Color, nerd bool, w int, draw func(f *ui.Frame)) string {
+func Inline(p *chromekit.Palette, on color.Color, nerd bool, w int, draw func(f *ui.Frame)) string {
 	return Block(p, on, nerd, w, 1, draw)
 }
 
 // Block is Inline for a part h rows tall. It returns the rows joined by
 // newlines.
-func Block(p chromekit.Palette, on color.Color, nerd bool, w, h int, draw func(f *ui.Frame)) string {
+func Block(p *chromekit.Palette, on color.Color, nerd bool, w, h int, draw func(f *ui.Frame)) string {
 	if w <= 0 || h <= 0 {
 		return ""
 	}

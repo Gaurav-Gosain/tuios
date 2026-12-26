@@ -128,7 +128,7 @@ func TestQuickLookLightsTheBaseCells(t *testing.T) {
 
 	m := keystrokeOS(t, 1, 200, 60)
 	l, dv := m.quickLookLook(m.overlayUI())
-	pal := l.pal
+	pal := &l.pal
 	const codeX, y = 1, 0
 	lightRow := func(line, q string, codeW, k int) [][2]int {
 		c := (*ckCanvas)(nil).reset(codeX+codeW+2, 1, ckColor(pal.Canvas))

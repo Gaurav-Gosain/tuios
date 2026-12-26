@@ -33,8 +33,8 @@ func (m *OS) welcomeChoices() []welcomeChoice {
 	return []welcomeChoice{welcomeSimple, welcomeKeyboard, welcomeTmux}
 }
 
-func welcomeUI() chromekit.Palette {
-	ui := theme.UI()
+func welcomeUI() *chromekit.Palette {
+	ui := theme.UIPtr()
 	if ui.Depth == chromekit.Depth16 {
 		return ui
 	}

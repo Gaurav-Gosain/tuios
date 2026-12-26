@@ -21,7 +21,7 @@ var msStepNames = []string{"Pick", "Test", "Set up tuios", "Both ways", "Done"}
 type msPainter struct {
 	c          *ckCanvas
 	l          ckLook
-	pal        chromekit.Palette
+	pal        *chromekit.Palette
 	t          spawnTone
 	s          *machineSheet
 	x, w, y    int
@@ -44,7 +44,7 @@ func (m *OS) renderMachineSheet() (string, overlay.Geometry) {
 	if w0 < 100 {
 		pad = 2
 	}
-	p := &msPainter{c: m.msCanvas, l: l, pal: l.pal, t: t, s: m.machineSheet, x: pad, w: w0 - 2*pad, y: 1, bottom: h0 - 2}
+	p := &msPainter{c: m.msCanvas, l: l, pal: &l.pal, t: t, s: m.machineSheet, x: pad, w: w0 - 2*pad, y: 1, bottom: h0 - 2}
 	p.head()
 	switch p.s.view {
 	case msViewPick:
@@ -197,7 +197,7 @@ func (p *msPainter) row(y int, cur bool) int {
 	if cur {
 		st := chromekit.RowState{Cursor: true, Focused: true}
 		p.c.fill(p.x, y, p.w, 1, p.pal.Ground(st, p.t.pick))
-		p.c.mark(p.pal, p.x, y, p.w, 1, st)
+		p.c.mark(*p.pal, p.x, y, p.w, 1, st)
 		p.put(p.x, y, p.pal.Accent, false, p.l.g(ckGlyphBar))
 	}
 	return p.x + 2

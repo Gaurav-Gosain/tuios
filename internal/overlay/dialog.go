@@ -88,7 +88,7 @@ func EdgeBorder() lipgloss.Border {
 
 // PanelFrame returns the corners and sides of a framed panel: the border
 // style, or rounded at 16 colours when the border style draws nothing.
-func PanelFrame(pal chromekit.Palette) (tl, tr, bl, br, h, v string) {
+func PanelFrame(pal *chromekit.Palette) (tl, tr, bl, br, h, v string) {
 	if pal.Depth == chromekit.Depth16 {
 		return edgeFrame()
 	}
@@ -97,7 +97,7 @@ func PanelFrame(pal chromekit.Palette) (tl, tr, bl, br, h, v string) {
 
 // DashRule returns a dashed internal separator, the micro-dialog's answer to a
 // Panel's solid rule: lighter, so it divides without drawing a second frame.
-func DashRule(width int, bg color.Color, pal chromekit.Palette) string {
+func DashRule(width int, bg color.Color, pal *chromekit.Palette) string {
 	ch := chromekit.DashRuleGlyph()
 	return Text(bg, pal.FgMute, strings.Repeat(ch, max(width, 0)))
 }
@@ -155,7 +155,7 @@ func Cursor(ch string, bg, fg color.Color) string {
 // whole hints dropped by priority. A key or a label is never cut in the
 // middle, and the esc hint stays. It returns the strip and its width. It is
 // for a surface with a fixed room for a mode's keys, such as the dock.
-func FitHintStrip(hints []Hint, width int, bg color.Color, pal chromekit.Palette) (string, int) {
+func FitHintStrip(hints []Hint, width int, bg color.Color, pal *chromekit.Palette) (string, int) {
 	if len(hints) == 0 || width <= 0 {
 		return "", 0
 	}
@@ -195,7 +195,7 @@ func (d Dialog) padded(titled bool) (body string, above int) {
 
 // Render assembles the dialog and returns the rendered string plus the geometry
 // of its interactive regions in dialog-relative coordinates.
-func (d Dialog) Render(pal chromekit.Palette) (string, Geometry) {
+func (d Dialog) Render(pal *chromekit.Palette) (string, Geometry) {
 	if raised(pal) && !d.Framed {
 		return d.renderRaised(pal)
 	}
@@ -271,19 +271,19 @@ func (d Dialog) hintHits(fitted fittedHints, x, y int) []HintHit {
 	return hits
 }
 
-func dialogTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
+func dialogTitleStyle(bg color.Color, pal *chromekit.Palette) lipgloss.Style {
 	t := kitlook.Slot(pal, "dialog.title", ui.Neutral, bg)
 	return BoldStyle(bg, t.Fg, t.Bold)
 }
 
-func edgeTitleStyle(bg color.Color, pal chromekit.Palette) lipgloss.Style {
+func edgeTitleStyle(bg color.Color, pal *chromekit.Palette) lipgloss.Style {
 	if chromekit.CurrentLook().Title == token.TitleEdge {
 		return ColorStyle(bg, pal.FgDim)
 	}
 	return BoldStyle(bg, chromekit.Readable(pal.Accent, bg), true)
 }
 
-func raisedTitle(title string, bg color.Color, pal chromekit.Palette) string {
+func raisedTitle(title string, bg color.Color, pal *chromekit.Palette) string {
 	if title == "" {
 		return ""
 	}
@@ -298,7 +298,7 @@ func raisedTitle(title string, bg color.Color, pal chromekit.Palette) string {
 	return dialogTitleStyle(bg, pal).Render(title)
 }
 
-func (d Dialog) renderRaised(pal chromekit.Palette) (string, Geometry) {
+func (d Dialog) renderRaised(pal *chromekit.Palette) (string, Geometry) {
 	var above, air int
 	d.Body, above = d.padded(d.Title != "")
 	if above > 0 && d.Room >= strings.Count(d.Body, "\n")+4 {

@@ -76,7 +76,7 @@ func (m *OS) renderLeftover(layers []*lipgloss.Layer) []*lipgloss.Layer {
 	if (right.Empty() && bottom.Empty()) || m.sessionClients == 1 {
 		return layers
 	}
-	pal := theme.GroundUI()
+	pal := theme.GroundUIPtr()
 	hint := m.leftoverHint()
 	rx, rw := m.leftoverTextSpan(right)
 	bx, bw := m.leftoverTextSpan(bottom)

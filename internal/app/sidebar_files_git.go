@@ -337,14 +337,14 @@ func (m *OS) railGitMark(key string, dir bool) string {
 	return ""
 }
 
-func railGitInk(letter string, pal chromekit.Palette) color.Color {
+func railGitInk(letter string, pal *chromekit.Palette) color.Color {
 	if letter == railGitConflict {
 		return pal.Warn
 	}
 	return reviewStatusColor(letter, pal)
 }
 
-func (m *OS) railGitRight(row fileRowSpec, bg color.Color, pal chromekit.Palette) (right string, w int, nameInk color.Color) {
+func (m *OS) railGitRight(row fileRowSpec, bg color.Color, pal *chromekit.Palette) (right string, w int, nameInk color.Color) {
 	if row.Kind != sidebarRowFileEntry {
 		return "", 0, nil
 	}

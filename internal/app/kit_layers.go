@@ -25,7 +25,7 @@ type kitLayers struct {
 	blit kitlook.Blitter
 }
 
-func (k *kitLayers) begin(id string, w, h int, pal chromekit.Palette, nerd bool) *ui.Frame {
+func (k *kitLayers) begin(id string, w, h int, pal *chromekit.Palette, nerd bool) *ui.Frame {
 	if k.byID == nil {
 		k.byID = make(map[string]*kitSurface, 4)
 	}

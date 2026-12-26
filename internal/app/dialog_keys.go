@@ -284,11 +284,15 @@ func (m *OS) dialogWaits() bool {
 	return d.now.kind != "" && !d.now.sent && !d.ready && !d.own && dialogClock().Sub(d.quietFrom) < dialogQuiet
 }
 
-func (m *OS) dialogUI(kind string) chromekit.Palette {
+func (m *OS) dialogUI(kind string) *chromekit.Palette {
 	pal := m.overlayUI()
 	now := m.dialogKeys.now
-	pal.Wait = now.kind == kind && !now.field && m.dialogWaits()
-	return pal
+	if !(now.kind == kind && !now.field && m.dialogWaits()) {
+		return pal
+	}
+	p := *pal
+	p.Wait = true
+	return &p
 }
 
 func (m *OS) dialogQuietCmd() tea.Cmd {
@@ -633,7 +637,7 @@ func (m *OS) SettleDialogForTest() {
 	m.dialogKeys.ready, m.dialogKeys.last = true, ""
 }
 
-func waitingText(text []string, note string, width int, pal chromekit.Palette) []string {
+func waitingText(text []string, note string, width int, pal *chromekit.Palette) []string {
 	out := slices.Clone(text)
 	for i := range out {
 		switch i {
@@ -647,7 +651,7 @@ func waitingText(text []string, note string, width int, pal chromekit.Palette) [
 	return out
 }
 
-func fieldCaret(pal chromekit.Palette) string {
+func fieldCaret(pal *chromekit.Palette) string {
 	if pal.Wait {
 		return overlay.PlainText(pal.Canvas, " ")
 	}

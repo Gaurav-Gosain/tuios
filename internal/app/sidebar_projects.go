@@ -210,7 +210,7 @@ func (m *OS) sidebarProjectRows(sessions []sessiontree.Node) []projectRow {
 	return rows
 }
 
-func (m *OS) sidebarProjectRow(r projectRow, cw int, pal chromekit.Palette, st sidebarRowState) string {
+func (m *OS) sidebarProjectRow(r projectRow, cw int, pal *chromekit.Palette, st sidebarRowState) string {
 	rowBg := sidebarRowBg(st, pal)
 	state := ""
 	if r.Collapsed {

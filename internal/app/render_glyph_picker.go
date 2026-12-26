@@ -25,13 +25,13 @@ func (m *OS) glyphPickerPanel() livePickerPanel {
 		Hints:   previewPickerHints,
 		Empty:   "No matching glyph sets",
 		Row:     m.glyphRow,
-		Footer: func(pal chromekit.Palette, width int) []string {
+		Footer: func(pal *chromekit.Palette, width int) []string {
 			return m.glyphPickerDetail(items, pal, width)
 		},
 	}
 }
 
-func (m *OS) glyphRow(id string, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) glyphRow(id string, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	st := chromekit.RowState{Cursor: selected, Focused: true}
 	nameColor := pal.FgDim
 	marker := "  "
@@ -56,7 +56,7 @@ func (m *OS) glyphRow(id string, selected bool, bg color.Color, pal chromekit.Pa
 	return pal.Mark(left+overlay.PlainText(bg, strings.Repeat(" ", gap)), st) + shape
 }
 
-func (m *OS) glyphPickerDetail(items []string, pal chromekit.Palette, width int) []string {
+func (m *OS) glyphPickerDetail(items []string, pal *chromekit.Palette, width int) []string {
 	bg := pal.Surface
 	blank := overlay.PlainText(bg, " ")
 	if m.glyphList.Cursor < 0 || m.glyphList.Cursor >= len(items) {

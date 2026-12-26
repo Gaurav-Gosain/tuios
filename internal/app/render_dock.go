@@ -16,21 +16,21 @@ import (
 	"tuios.dev/cellstr"
 )
 
-func workspacePillFg(active bool, pal chromekit.Palette, ground color.Color) color.Color {
+func workspacePillFg(active bool, pal *chromekit.Palette, ground color.Color) color.Color {
 	if active {
 		return theme.Readable(pal.Accent, ground)
 	}
 	return theme.Readable(pal.FgDim, ground)
 }
 
-func dockStripArrowFg(pal chromekit.Palette) color.Color {
+func dockStripArrowFg(pal *chromekit.Palette) color.Color {
 	return theme.Readable(pal.FgDim, pal.Canvas)
 }
 
-func workspacePill(label string, active, dragged bool, t *config.DockTabsConfig, pal chromekit.Palette, caps dockCaps, ink, stateGround color.Color) string {
-	fg, ground := tabColor(t.InactiveFg, &pal), tabColor(t.InactiveBg, &pal)
+func workspacePill(label string, active, dragged bool, t *config.DockTabsConfig, pal *chromekit.Palette, caps dockCaps, ink, stateGround color.Color) string {
+	fg, ground := tabColor(t.InactiveFg, pal), tabColor(t.InactiveBg, pal)
 	if active {
-		fg, ground = tabColor(t.ActiveFg, &pal), tabColor(t.ActiveBg, &pal)
+		fg, ground = tabColor(t.ActiveFg, pal), tabColor(t.ActiveBg, pal)
 	}
 	if ground == nil {
 		ground = pal.Panel
@@ -75,7 +75,7 @@ func tabColor(s string, pal *chromekit.Palette) color.Color {
 	return theme.ConfigColorOn(s, pal)
 }
 
-func flatWorkspaceTab(label string, active, dragged bool, t *config.DockTabsConfig, pal chromekit.Palette, caps dockCaps, ink, stateGround color.Color) string {
+func flatWorkspaceTab(label string, active, dragged bool, t *config.DockTabsConfig, pal *chromekit.Palette, caps dockCaps, ink, stateGround color.Color) string {
 	tab, ground := flatTabBody(label, active, dragged, t, pal, ink, stateGround)
 	if !t.Caps {
 		return tab
@@ -83,8 +83,8 @@ func flatWorkspaceTab(label string, active, dragged bool, t *config.DockTabsConf
 	return capTab(tab, ground, caps)
 }
 
-func flatTabBody(label string, active, dragged bool, t *config.DockTabsConfig, pal chromekit.Palette, ink, stateGround color.Color) (string, color.Color) {
-	fg, bg, bold := tabColor(t.InactiveFg, &pal), tabColor(t.InactiveBg, &pal), t.InactiveBold
+func flatTabBody(label string, active, dragged bool, t *config.DockTabsConfig, pal *chromekit.Palette, ink, stateGround color.Color) (string, color.Color) {
+	fg, bg, bold := tabColor(t.InactiveFg, pal), tabColor(t.InactiveBg, pal), t.InactiveBold
 	if stateGround != nil {
 		fg, bg = nil, stateGround
 	}
@@ -92,7 +92,7 @@ func flatTabBody(label string, active, dragged bool, t *config.DockTabsConfig, p
 		fg = ink
 	}
 	if active {
-		fg, bg, bold = tabColor(t.ActiveFg, &pal), tabColor(t.ActiveBg, &pal), t.ActiveBold
+		fg, bg, bold = tabColor(t.ActiveFg, pal), tabColor(t.ActiveBg, pal), t.ActiveBold
 	}
 	st := lipgloss.NewStyle()
 	onAccent := false
@@ -140,20 +140,20 @@ func groundOr(c, fallback color.Color) color.Color {
 	return c
 }
 
-func dockTabGapText(t *config.DockTabsConfig, pal chromekit.Palette) string {
+func dockTabGapText(t *config.DockTabsConfig, pal *chromekit.Palette) string {
 	if !t.Flat() || t.Separator == "" {
 		return strings.Repeat(" ", dockWorkspacePillGap)
 	}
-	if fg := tabColor(t.SeparatorFg, &pal); fg != nil {
+	if fg := tabColor(t.SeparatorFg, pal); fg != nil {
 		return coloredText(fg, t.Separator)
 	}
 	return t.Separator
 }
 
-func dockTab(t *config.DockTabsConfig, label string, active, dragged bool, state dockTabState, accent string, pal chromekit.Palette, caps dockCaps) string {
+func dockTab(t *config.DockTabsConfig, label string, active, dragged bool, state dockTabState, accent string, pal *chromekit.Palette, caps dockCaps) string {
 	var ink, ground color.Color
 	if !active {
-		ink, ground = dockTabStateColors(t, state, &pal)
+		ink, ground = dockTabStateColors(t, state, pal)
 		if ink == nil && ground == nil {
 			if a, ok := ParseAccent(accent); ok {
 				ground = a.RGB()
@@ -191,7 +191,7 @@ type dockStripKey struct {
 }
 
 type dockStripLook struct {
-	pal       chromekit.Palette
+	pal       *chromekit.Palette
 	depth     chromekit.Depth
 	caps      dockCaps
 	moreLeft  string
@@ -248,7 +248,7 @@ func (m *OS) renderDockWorkspaceStrip(s dockWorkspaceStrip, startX int) string {
 	}
 	memo := &m.dockStrip
 	memo.next = newDockStripKey(s, m.dockTabs(), dockStripLook{
-		pal: m.groundUI(), depth: theme.Depth(), caps: dockCapsOf(&m.Settings),
+		pal: m.groundUIPtr(), depth: theme.Depth(), caps: dockCapsOf(&m.Settings),
 		moreLeft: m.Settings.GetDockWorkspaceMoreLeft(), moreRight: m.Settings.GetDockWorkspaceMoreRight(),
 	})
 	if !memo.ok || !memo.key.same(&memo.next) {
@@ -331,7 +331,7 @@ func (m *OS) renderDock() *lipgloss.Layer {
 func (m *OS) renderDockString() (string, int) {
 	m.ensureDockPlan()
 	layout := m.CalculateDockLayout()
-	pal := m.groundUI()
+	pal := m.groundUIPtr()
 
 	sysInfoStyle := foregroundStyle(pal.FgMute).MarginRight(2)
 

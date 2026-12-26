@@ -49,7 +49,7 @@ func (m *OS) quickLookZ() int {
 	return config.ZIndexLogs
 }
 
-func (m *OS) filesLookHeader(pal chromekit.Palette, w int) string {
+func (m *OS) filesLookHeader(pal *chromekit.Palette, w int) string {
 	ql := &m.quickLook
 	c := (*ckCanvas)(nil).reset(w, 1, ckColor(pal.Panel))
 	t := ql.target

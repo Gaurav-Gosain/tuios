@@ -48,7 +48,7 @@ func (m *OS) themePickerPanel() livePickerPanel {
 		Hints:   hints,
 		Empty:   "No matching themes",
 		Row:     m.themeRow,
-		Footer: func(pal chromekit.Palette, width int) []string {
+		Footer: func(pal *chromekit.Palette, width int) []string {
 			bg := pal.Surface
 			count := overlay.PlainText(bg, " ")
 			if len(items) > previewPickerRows {
@@ -80,7 +80,7 @@ func (m *OS) themePickerPanel() livePickerPanel {
 	}
 }
 
-func (m *OS) themeRow(id string, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
+func (m *OS) themeRow(id string, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	st := chromekit.RowState{Cursor: selected, Focused: true}
 	nameColor := pal.FgDim
 	marker := "  "
@@ -124,7 +124,7 @@ var themeSpecimenText = [...]struct {
 	slot int
 }{{"$ ", -1}, {"ls ", 12}, {"main ", 10}, {"ok ", 2}, {"warn ", 3}, {"error", 1}}
 
-func themeSpecimen(id string, width int, pal chromekit.Palette) string {
+func themeSpecimen(id string, width int, pal *chromekit.Palette) string {
 	slots, fg, bg, _, ok := theme.Colors(id)
 	if !ok {
 		return overlay.Text(pal.Surface, pal.FgDim,

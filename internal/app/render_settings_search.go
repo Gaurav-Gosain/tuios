@@ -27,7 +27,7 @@ func settingsMatchCount(query string, found int) string {
 	return strconv.Itoa(found) + " matches"
 }
 
-func (m *OS) settingsSearchDescription(items []settingItem, hits []settingsHit, cats []settingsCategory, width, n int, pal chromekit.Palette) []string {
+func (m *OS) settingsSearchDescription(items []settingItem, hits []settingsHit, cats []settingsCategory, width, n int, pal *chromekit.Palette) []string {
 	if len(items) == 0 || n <= 0 {
 		return settingsDescription("", width, n, pal)
 	}

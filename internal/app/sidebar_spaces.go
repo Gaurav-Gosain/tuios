@@ -14,7 +14,7 @@ func (m *OS) sidebarNodeIndent(node sessiontree.Node) int {
 	return indent
 }
 
-func (m *OS) sidebarSpaceRow(node sessiontree.Node, cw int, pal chromekit.Palette) string {
+func (m *OS) sidebarSpaceRow(node sessiontree.Node, cw int, pal *chromekit.Palette) string {
 	indent := m.sidebarNodeIndent(node)
 	name := sidebarPaint(nil, pal.FgDim,
 		overlay.Truncate(printableTitle(node.Title), sidebarNameAvailIn(cw, 0, indent)))

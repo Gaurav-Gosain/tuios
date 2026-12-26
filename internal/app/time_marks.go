@@ -207,7 +207,7 @@ func (m *OS) renderTimeMarks() []*lipgloss.Layer {
 	if !m.Settings.TimeMarks || len(m.timeMarks.panes) == 0 {
 		return nil
 	}
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	style := foregroundStyle(pal.FgDim).Background(pal.Card)
 	var layers []*lipgloss.Layer
 	zoomed := m.zoomedWindow()
@@ -277,6 +277,6 @@ func (m *OS) renderTimeMarkLabel() *lipgloss.Layer {
 	if !m.Settings.TimeMarks || !m.timeMarks.hoverOn {
 		return nil
 	}
-	label := tooltipLabel(timemarks.Full(m.timeMarks.hover, time.Now()), max(m.GetRenderWidth()-2, 1), theme.UI())
+	label := tooltipLabel(timemarks.Full(m.timeMarks.hover, time.Now()), max(m.GetRenderWidth()-2, 1), theme.UIPtr())
 	return m.pointerLabelLayer(label, "time-mark-label")
 }

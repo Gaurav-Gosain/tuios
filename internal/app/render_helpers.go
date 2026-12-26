@@ -33,7 +33,7 @@ func agentMarkGap(mark string) string {
 	return strings.Repeat(" ", max(agentMarkLead()-lipgloss.Width(mark), 1))
 }
 
-func agentMark(state string, doneSeen bool, running int, pal chromekit.Palette) (string, color.Color) {
+func agentMark(state string, doneSeen bool, running int, pal *chromekit.Palette) (string, color.Color) {
 	shown := displayState(state, doneSeen, running)
 	return agentStateIndicator(shown), agentGlyphColor(shown, pal)
 }
@@ -56,7 +56,7 @@ func titleBadgeText(windowName, agentState string, badgeBg color.Color, focused 
 	rest := strings.TrimPrefix(windowName, glyph)
 	glyphStyle := lipgloss.NewStyle().
 		Background(badgeBg).
-		Foreground(theme.ReadableAt(agentGlyphColor(agentState, theme.UI()), badgeBg, theme.MarkFloor)).
+		Foreground(theme.ReadableAt(agentGlyphColor(agentState, theme.UIPtr()), badgeBg, theme.MarkFloor)).
 		Bold(true)
 	return nameStyle.Render(" ") + glyphStyle.Render(glyph) + nameStyle.Render(rest+" ")
 }
@@ -102,7 +102,7 @@ func titlePlainText(windowName, agentState string, col color.Color, focused bool
 		return nameStyle.Render(" " + windowName + " ")
 	}
 	rest := strings.TrimPrefix(windowName, glyph)
-	glyphStyle := foregroundStyle(agentGlyphColor(agentState, theme.UI())).Bold(true)
+	glyphStyle := foregroundStyle(agentGlyphColor(agentState, theme.UIPtr())).Bold(true)
 	return nameStyle.Render(" ") + glyphStyle.Render(glyph) + nameStyle.Render(rest+" ")
 }
 
@@ -333,7 +333,7 @@ func (m *OS) titleInk(window *terminal.Window, border color.Color) color.Color {
 	if m.Settings.WindowTitleStyle != "plain" || m.GetFocusedWindow() == window {
 		return border
 	}
-	return theme.UI().FgDim
+	return theme.UIPtr().FgDim
 }
 
 func renderTitleBadge(windowName, agentState string, width int, color, ink color.Color, focused, isTop bool, s *config.Settings) string {

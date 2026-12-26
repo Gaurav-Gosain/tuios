@@ -19,7 +19,7 @@ func (r *reviewState) reviewAuthorOf(origin int) (reviewAuthorInfo, bool) {
 	return r.diff.Authors[origin-1], true
 }
 
-func (r *reviewState) reviewAuthorInk(origin int, pal chromekit.Palette) color.Color {
+func (r *reviewState) reviewAuthorInk(origin int, pal *chromekit.Palette) color.Color {
 	a, ok := r.reviewAuthorOf(origin)
 	if !ok || a.Kind != "agent" {
 		return pal.Warning
@@ -109,7 +109,7 @@ func (m *OS) reviewUnsureUnderCursor() bool {
 	return reviewHunkUnsure(h, main)
 }
 
-func (r *reviewState) reviewHunkChip(h review.Hunk, pal chromekit.Palette, bg color.Color, now time.Time) []reviewSeg {
+func (r *reviewState) reviewHunkChip(h review.Hunk, pal *chromekit.Palette, bg color.Color, now time.Time) []reviewSeg {
 	main, second := reviewMainOrigin(h.Lines)
 	if main == 0 {
 		return nil

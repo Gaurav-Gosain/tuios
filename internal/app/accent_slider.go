@@ -44,7 +44,7 @@ func (ch accentChannel) focus() accentFocus { return accentFocusR + accentFocus(
 
 var _ = [1]struct{}{}[accentFocusR+accentFocus(accentChanCount)-accentFocusHarmony]
 
-func (ch accentChannel) runColor(pal chromekit.Palette) color.Color {
+func (ch accentChannel) runColor(pal *chromekit.Palette) color.Color {
 	if ch.isHSL() {
 		if ch == accentChanS {
 			return pal.Accent

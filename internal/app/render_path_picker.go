@@ -200,7 +200,7 @@ func truncateLeft(s string, width int) string {
 	return ell + string(r)
 }
 
-func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal chromekit.Palette) string {
+func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal *chromekit.Palette) string {
 	base := pal.Canvas
 	e := p.entries[p.matches[i]]
 	st := chromekit.RowState{Cursor: i == p.cursor, Focused: true, Hover: i == p.hover}
@@ -248,7 +248,7 @@ func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal chromekit.Palette) s
 	return pillRow(pal.Row(out, width, st, base), lk.Select == token.SelectPill && st.Cursor, ground, base)
 }
 
-func (m *OS) pathPickerFilterLine(p *pathPicker, width int, pal chromekit.Palette) string {
+func (m *OS) pathPickerFilterLine(p *pathPicker, width int, pal *chromekit.Palette) string {
 	base := pal.Canvas
 	glyph := strings.TrimSuffix(chromekit.FieldSigil(), " ")
 	if !m.Settings.NerdFontsOff() && !chromekit.UseASCII() {

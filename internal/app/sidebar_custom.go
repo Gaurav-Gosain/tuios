@@ -98,7 +98,7 @@ func (m *OS) railCustomRows() []string {
 	return strings.Split(text, "\n")
 }
 
-func (m *OS) sidebarCustomRow(text string, cw int, pal chromekit.Palette, st sidebarRowState) string {
+func (m *OS) sidebarCustomRow(text string, cw int, pal *chromekit.Palette, st sidebarRowState) string {
 	rowBg := sidebarRowBg(st, pal)
 	text = strings.TrimRight(text, " ")
 	var body string
@@ -349,7 +349,7 @@ func (m *OS) railCustomInfo() DockComponentInfo {
 	return info
 }
 
-func railRowColor(token string, pal chromekit.Palette) color.Color {
+func railRowColor(token string, pal *chromekit.Palette) color.Color {
 	switch token {
 	case "accent":
 		return pal.Accent
@@ -369,7 +369,7 @@ func railRowColor(token string, pal chromekit.Palette) color.Color {
 	return nil
 }
 
-func (m *OS) sidebarRowSetRow(r dockengine.Row, cw int, pal chromekit.Palette, st sidebarRowState) string {
+func (m *OS) sidebarRowSetRow(r dockengine.Row, cw int, pal *chromekit.Palette, st sidebarRowState) string {
 	rowBg := sidebarRowBg(st, pal)
 	ink := railRowColor(r.Color, pal)
 	room := max(cw-1, 0)
@@ -408,7 +408,7 @@ func (m *OS) sidebarRowSetRow(r dockengine.Row, cw int, pal chromekit.Palette, s
 	return sidebarFit(b.String(), cw, rowBg)
 }
 
-func (m *OS) sidebarRowSetError(failure string, cw int, pal chromekit.Palette) string {
+func (m *OS) sidebarRowSetError(failure string, cw int, pal *chromekit.Palette) string {
 	return m.sidebarRowSetRow(dockengine.Row{Glyph: "!", Title: railShortError(failure), Color: "error"}, cw, pal, sidebarRowState{})
 }
 

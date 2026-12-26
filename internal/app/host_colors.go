@@ -264,10 +264,14 @@ func (m *OS) terminalBg() color.Color {
 }
 
 func (m *OS) groundUI() chromekit.Palette {
+	return *m.groundUIPtr()
+}
+
+func (m *OS) groundUIPtr() *chromekit.Palette {
 	if theme.Current() == nil && m.host.bg != nil {
-		return theme.GroundUIOn(m.host.bg, m.host.light)
+		return theme.GroundUIOnPtr(m.host.bg, m.host.light)
 	}
-	return theme.GroundUI()
+	return theme.GroundUIPtr()
 }
 
 func (m *OS) railRule() color.Color {

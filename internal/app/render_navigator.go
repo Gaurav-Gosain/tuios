@@ -210,7 +210,7 @@ func (m *OS) navigatorCount(rows []navRow) string {
 	return fmt.Sprintf("%d/%d", n, total)
 }
 
-func (m *OS) navigatorSearchLine(width int, bg color.Color, pal chromekit.Palette) string {
+func (m *OS) navigatorSearchLine(width int, bg color.Color, pal *chromekit.Palette) string {
 	nav := &m.navigator
 	st := overlay.Style(bg)
 	sigil := st.Render(" ") + st.Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).Render(chromekit.FieldSigil())
@@ -235,7 +235,7 @@ type navInks struct {
 	hit                      lipgloss.Style
 }
 
-func navRowInks(ground color.Color, pal chromekit.Palette) navInks {
+func navRowInks(ground color.Color, pal *chromekit.Palette) navInks {
 	return navInks{
 		ground:  ground,
 		fg:      chromekit.ReadableAt(pal.Fg, ground, chromekit.ContrastFloor),
@@ -254,7 +254,7 @@ const (
 	navCursorTintQuiet = 0.10
 )
 
-func navGround(st chromekit.RowState, pal chromekit.Palette) color.Color {
+func navGround(st chromekit.RowState, pal *chromekit.Palette) color.Color {
 	g := pal.Ground(st, pal.Surface)
 	if pal.Depth == chromekit.Depth16 || !st.Cursor {
 		return g
@@ -387,7 +387,7 @@ func navQuickRow(key string) int {
 	return strings.Index(navQuickKeys, key)
 }
 
-func (m *OS) navigatorItem(r navRow, st chromekit.RowState, width int, label string, pal chromekit.Palette) []string {
+func (m *OS) navigatorItem(r navRow, st chromekit.RowState, width int, label string, pal *chromekit.Palette) []string {
 	k := navRowInks(navGround(st, pal), pal)
 	bar := k.ink(k.accent).Render(" ")
 	if st.Cursor {
@@ -585,7 +585,7 @@ func navSSHTarget(cmdline string) string {
 
 func (m *OS) navPaneName(s *navSession, p *navPane, selected bool, k navInks) (string, bool) {
 	mark := k.ink(k.fg).Render(strings.Repeat(" ", agentMarkLead()))
-	if glyph, c := agentMark(p.AgentState, p.DoneSeen, p.Subagents, theme.UI()); glyph != "" {
+	if glyph, c := agentMark(p.AgentState, p.DoneSeen, p.Subagents, theme.UIPtr()); glyph != "" {
 		mark = k.ink(theme.Readable(c, k.ground)).Bold(sidebarAttention(p.AgentState)).Render(glyph) + k.ink(k.fg).Render(agentMarkGap(glyph))
 	}
 	label, byFolder, quiet := navPaneLabel(p)
@@ -632,7 +632,7 @@ func navSpans(width int, left, right string, k navInks) string {
 	return left + k.ink(k.fg).Render(strings.Repeat(" ", gap)) + right
 }
 
-func (m *OS) navigatorPreview(r navRow, width, height int, bg color.Color, pal chromekit.Palette) []string {
+func (m *OS) navigatorPreview(r navRow, width, height int, bg color.Color, pal *chromekit.Palette) []string {
 	s := &m.navigator.sessions[r.Session]
 	k := navRowInks(bg, pal)
 	pad := k.ink(k.fg).Render(" ")
@@ -712,7 +712,7 @@ func (m *OS) navigatorPreview(r navRow, width, height int, bg color.Color, pal c
 	return out
 }
 
-func (m *OS) navigatorPreviewPane(r navRow, width int, pal chromekit.Palette) string {
+func (m *OS) navigatorPreviewPane(r navRow, width int, pal *chromekit.Palette) string {
 	s := &m.navigator.sessions[r.Session]
 	p := &s.Panes[r.Pane]
 	k := navRowInks(pal.Surface, pal)

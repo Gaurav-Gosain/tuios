@@ -96,7 +96,7 @@ func sidebarDividerGlyph(s *config.Settings) string {
 	return glyph
 }
 
-func (m *OS) sidebarDividerRow(cw int, pal chromekit.Palette, active bool) string {
+func (m *OS) sidebarDividerRow(cw int, pal *chromekit.Palette, active bool) string {
 	glyph := sidebarDividerGlyph(&m.Settings)
 	if active {
 		return sidebarFit(sidebarPaint(nil, nil, " ")+sidebarPaint(nil, pal.FgDim, strings.Repeat(glyph, max(cw-2, 1))), cw, nil)

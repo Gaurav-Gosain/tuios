@@ -162,16 +162,16 @@ func (m *OS) dockCustomCell(name string) string {
 	if text == "" {
 		return ""
 	}
-	return renderDockCell(text, m.dockCellStyle(name), m.groundUI())
+	return renderDockCell(text, m.dockCellStyle(name), m.groundUIPtr())
 }
 
-func renderDockCell(text string, st config.DockCellStyle, pal chromekit.Palette) string {
+func renderDockCell(text string, st config.DockCellStyle, pal *chromekit.Palette) string {
 	bg := pal.Panel
-	if c := theme.ConfigColorOn(st.Bg, &pal); c != nil {
+	if c := theme.ConfigColorOn(st.Bg, pal); c != nil {
 		bg = c
 	}
 	fg := theme.Readable(pal.FgDim, bg)
-	if c := theme.ConfigColorOn(st.Fg, &pal); c != nil {
+	if c := theme.ConfigColorOn(st.Fg, pal); c != nil {
 		fg = c
 	}
 	body := lipgloss.NewStyle().Background(bg).Foreground(fg).Bold(st.Bold).Render(" " + text + " ")
@@ -244,7 +244,7 @@ func dockCellClickable(name string) bool {
 }
 
 func (m *OS) dockHelpCell() string {
-	pal := m.groundUI()
+	pal := m.groundUIPtr()
 	if !m.hoverHelp.on {
 		return renderDockCell("?", config.DockCellStyle{}, pal)
 	}

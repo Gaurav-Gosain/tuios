@@ -10,7 +10,7 @@ import (
 )
 
 func TestFilesCopyWidth(t *testing.T) {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	m := new(OS)
 	for _, name := range []string{"photos.tar", "写真集.tar"} {
 		row := session.TransferRow{Name: name, State: "running", Size: 60 << 20, Done: 6 << 20, Rate: 2 << 20}

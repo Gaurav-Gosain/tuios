@@ -57,7 +57,7 @@ func (m *OS) renderSessionClose() (string, overlay.Geometry, []overlayRowHit) {
 	}, text, answers, pal)
 }
 
-func (m *OS) sessionCloseRow(idx, width int, pal chromekit.Palette) string {
+func (m *OS) sessionCloseRow(idx, width int, pal *chromekit.Palette) string {
 	label := "Cancel"
 	destructive := false
 	switch idx {

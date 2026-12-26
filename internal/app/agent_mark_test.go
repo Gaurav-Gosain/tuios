@@ -80,7 +80,7 @@ func TestAgentMarksAreOneCharacterPerMeaning(t *testing.T) {
 // idle's circle on the rail and the filled square on the title bar, the
 // palette, the session switcher and the aggregate view.
 func TestReadFinishedPaneLooksTheSameEverywhere(t *testing.T) {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	unread, _ := agentMark("done", false, 0, pal)
 	read, readInk := agentMark("done", true, 0, pal)
 	if unread != agentStateIndicator("done") {

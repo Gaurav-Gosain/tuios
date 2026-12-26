@@ -83,7 +83,7 @@ func (m *OS) renderFilesView() (string, int, int, int) {
 	return key.content, top, w, h
 }
 
-func (m *OS) drawFilesView(c *ckCanvas, pal chromekit.Palette, w, h, top int) {
+func (m *OS) drawFilesView(c *ckCanvas, pal *chromekit.Palette, w, h, top int) {
 	e := &m.explorer
 	t := m.filesTabCur()
 	g := m.filesGlyphs()
@@ -144,7 +144,7 @@ func (m *OS) drawFilesView(c *ckCanvas, pal chromekit.Palette, w, h, top int) {
 	m.drawFilesHints(c, pal, hintsY, w, top)
 }
 
-func (m *OS) drawFilesTopBar(c *ckCanvas, pal chromekit.Palette, g filesGlyphs, w, top int) {
+func (m *OS) drawFilesTopBar(c *ckCanvas, pal *chromekit.Palette, g filesGlyphs, w, top int) {
 	e := &m.explorer
 	s := m.filesCur()
 	c.fill(0, 0, w, 1, ckColor(pal.Panel))
@@ -213,7 +213,7 @@ func itoaFiles(n int) string {
 	return strconv.Itoa(n)
 }
 
-func (m *OS) drawFilesSide(c *ckCanvas, pal chromekit.Palette, g filesGlyphs, s *filesSide, b filesBox, top int, keys bool) {
+func (m *OS) drawFilesSide(c *ckCanvas, pal *chromekit.Palette, g filesGlyphs, s *filesSide, b filesBox, top int, keys bool) {
 	if s == nil {
 		return
 	}
@@ -287,7 +287,7 @@ func (m *OS) drawFilesSide(c *ckCanvas, pal chromekit.Palette, g filesGlyphs, s 
 	m.drawFilesFooter(c, pal, s, x0, right, footY, keys)
 }
 
-func (m *OS) drawFilesCrumbs(c *ckCanvas, pal chromekit.Palette, g filesGlyphs, s *filesSide, x, y, limit int) {
+func (m *OS) drawFilesCrumbs(c *ckCanvas, pal *chromekit.Palette, g filesGlyphs, s *filesSide, x, y, limit int) {
 	dir := s.Dir
 	if dir == "" {
 		dir = s.want
@@ -348,7 +348,7 @@ func (m *OS) drawFilesCrumbs(c *ckCanvas, pal chromekit.Palette, g filesGlyphs, 
 	}
 }
 
-func (m *OS) drawFilesRows(c *ckCanvas, pal chromekit.Palette, s *filesSide, b filesBox, y, rows, nameX, nameW, sizeR, modR int, showSize, showMod, keys bool) {
+func (m *OS) drawFilesRows(c *ckCanvas, pal *chromekit.Palette, s *filesSide, b filesBox, y, rows, nameX, nameW, sizeR, modR int, showSize, showMod, keys bool) {
 	note := func(text string, warn bool) {
 		ink := pal.FgMute
 		if warn {
@@ -457,7 +457,7 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal chromekit.Palette, s *filesSide, b f
 	}
 }
 
-func (m *OS) drawFilesFooter(c *ckCanvas, pal chromekit.Palette, s *filesSide, x0, right, y int, keys bool) {
+func (m *OS) drawFilesFooter(c *ckCanvas, pal *chromekit.Palette, s *filesSide, x0, right, y int, keys bool) {
 	e := &m.explorer
 	prompt := e.prompt
 	if !keys {
@@ -583,7 +583,7 @@ func (m *OS) filesHints() []filesHint {
 	return out
 }
 
-func (m *OS) drawFilesHints(c *ckCanvas, pal chromekit.Palette, y, w, top int) {
+func (m *OS) drawFilesHints(c *ckCanvas, pal *chromekit.Palette, y, w, top int) {
 	c.fill(0, y, w, 1, ckColor(pal.Panel))
 	e := &m.explorer
 	e.hints = e.hints[:0]

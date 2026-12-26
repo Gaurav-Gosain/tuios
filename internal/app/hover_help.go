@@ -652,7 +652,7 @@ func (m *OS) renderHoverHelp() *lipgloss.Layer {
 		h.target = cur.id
 	}
 
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	width := m.helpExplainerWidth()
 	inner := width - 2
 	header := m.helpHeaderLines(comps, cur, inner, pal)
@@ -703,14 +703,14 @@ func (m *OS) helpExplainerWidth() int {
 	return max(min(60, m.GetRenderWidth()-2), 12)
 }
 
-func (m *OS) helpScrollLine(total, room, inner int, pal chromekit.Palette) string {
+func (m *OS) helpScrollLine(total, room, inner int, pal *chromekit.Palette) string {
 	from := min(m.hoverHelp.scroll+1, total)
 	to := min(m.hoverHelp.scroll+room, total)
 	text := "lines " + strconv.Itoa(from) + "-" + strconv.Itoa(to) + " of " + strconv.Itoa(total)
 	return overlay.Text(pal.Surface, pal.FgMute, overlay.Truncate(text, inner))
 }
 
-func (m *OS) helpHeaderLines(comps []helpComponent, cur *helpComponent, inner int, pal chromekit.Palette) []string {
+func (m *OS) helpHeaderLines(comps []helpComponent, cur *helpComponent, inner int, pal *chromekit.Palette) []string {
 	title := overlay.BoldStyle(pal.Surface, pal.Fg, true)
 	muted := overlay.ColorStyle(pal.Surface, pal.FgMute)
 	heading := cur.title
@@ -742,7 +742,7 @@ func helpPath(comps []helpComponent, cur *helpComponent) string {
 	return strings.Join(parts, " › ")
 }
 
-func (m *OS) helpSectionLines(cur *helpComponent, inner int, pal chromekit.Palette) []string {
+func (m *OS) helpSectionLines(cur *helpComponent, inner int, pal *chromekit.Palette) []string {
 	bg := pal.Surface
 	muted := overlay.ColorStyle(bg, pal.FgMute)
 	heading := overlay.BoldStyle(bg, pal.FgDim, true)
@@ -819,7 +819,7 @@ func helpKeyLines(keys []helpKey, width int, keyStyle, descStyle, deadStyle lipg
 	return lines
 }
 
-func (m *OS) helpFooterLines(comps []helpComponent, cur *helpComponent, inner int, pal chromekit.Palette, scrollable bool) []string {
+func (m *OS) helpFooterLines(comps []helpComponent, cur *helpComponent, inner int, pal *chromekit.Palette, scrollable bool) []string {
 	bg := pal.Surface
 	key := overlay.BoldStyle(bg, pal.Success, true)
 	muted := overlay.ColorStyle(bg, pal.FgMute)

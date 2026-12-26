@@ -70,7 +70,7 @@ func (m *OS) keyModeChip() string {
 	if len(m.keyModes) == 0 {
 		return ""
 	}
-	pal := m.groundUI()
+	pal := m.groundUIPtr()
 	chip := overlay.Badge(m.keyModeLabel(), ui.Accent, pal.Panel, pal)
 	hint := []overlay.Hint{{Key: "esc", Label: "leave", Priority: overlay.HintEssential}}
 	strip, _ := overlay.FitHintStrip(hint, overlay.HintStripWidth(hint), pal.Panel, pal)

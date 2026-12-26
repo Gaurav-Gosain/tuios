@@ -368,7 +368,7 @@ func (m *OS) drawInspectOutline(c *frameCanvas, _ time.Time) {
 	}
 	pal := theme.GetANSIPalette()
 	hi := pal[13]
-	ground := theme.UI().Canvas
+	ground := theme.UIPtr().Canvas
 	r := o.rect
 	for y := max(r.Y, 0); y < min(r.Y+r.H, c.H); y++ {
 		row := c.Row(y)

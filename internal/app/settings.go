@@ -40,7 +40,7 @@ type settingItem struct {
 	adjust         func(m *OS, dir int)
 	setStr         func(m *OS, v string)
 	swatch         func(ground color.Color, s *config.Settings) color.Color
-	ink            func(pal chromekit.Palette) color.Color
+	ink            func(pal *chromekit.Palette) color.Color
 	activate       func(m *OS) tea.Cmd
 	meter          func(m *OS) float64
 	setNum         func(m *OS, v int)

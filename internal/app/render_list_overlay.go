@@ -37,7 +37,7 @@ type listOverlay struct {
 	DetailFor    func(width int) []string
 	DetailAt     func(x, y int)
 	DetailStyled bool
-	RenderRow    func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string
+	RenderRow    func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string
 	Position     func() (n, of int)
 	Unfocused    bool
 	Marked       bool
@@ -246,7 +246,7 @@ func listRowMarker(selected bool) string {
 	return "  "
 }
 
-func listRowSpans(width int, marker, left, right string, bg color.Color, pal chromekit.Palette) string {
+func listRowSpans(width int, marker, left, right string, bg color.Color, pal *chromekit.Palette) string {
 	m := overlay.BoldText(bg, pal.Accent, true, marker)
 	ell := overlay.Text(bg, pal.FgMute, chromekit.Ellipsis())
 	avail := width - lipgloss.Width(m) - lipgloss.Width(right) - kitColumnGap
@@ -257,7 +257,7 @@ func listRowSpans(width int, marker, left, right string, bg color.Color, pal chr
 	return m + left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + right
 }
 
-func listRowLine(width int, marker, label, trailing string, labelColor, trailingColor color.Color, bold bool, bg color.Color, pal chromekit.Palette) string {
+func listRowLine(width int, marker, label, trailing string, labelColor, trailingColor color.Color, bold bool, bg color.Color, pal *chromekit.Palette) string {
 	left := overlay.BoldText(bg, pal.Accent, true, marker) +
 		overlay.BoldText(bg, labelColor, bold, label)
 	trail := ""

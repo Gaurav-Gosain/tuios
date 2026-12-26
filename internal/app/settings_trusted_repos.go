@@ -97,7 +97,7 @@ func (m *OS) trustedRepoItem(r session.TrustedRepo) settingItem {
 			}
 			return "enter remove, esc keep"
 		},
-		ink: func(pal chromekit.Palette) color.Color { return pal.Warning },
+		ink: func(pal *chromekit.Palette) color.Color { return pal.Warning },
 		activate: func(m *OS) tea.Cmd {
 			return m.trustedReposCmd(map[string]any{"action": session.TrustedReposRemove, "repo": r.Path})
 		},

@@ -55,7 +55,7 @@ func (m *OS) filesRefuseWrite(s *filesSide) bool {
 	return true
 }
 
-func (m *OS) filesAccessBadge(s *filesSide, pal chromekit.Palette) (string, color.Color) {
+func (m *OS) filesAccessBadge(s *filesSide, pal *chromekit.Palette) (string, color.Color) {
 	if _, here := m.filesMachineOf(s); here || s.Dir == "" {
 		return "", nil
 	}

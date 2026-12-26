@@ -520,7 +520,7 @@ func (m *OS) filesShelfPanes() []*terminal.Window {
 	return out
 }
 
-func (m *OS) drawFilesShelf(c *ckCanvas, pal chromekit.Palette, y, w, top int) {
+func (m *OS) drawFilesShelf(c *ckCanvas, pal *chromekit.Palette, y, w, top int) {
 	e := &m.explorer
 	e.hintsY = top + y
 	e.hints = e.hints[:0]
@@ -548,7 +548,7 @@ func (m *OS) drawFilesShelf(c *ckCanvas, pal chromekit.Palette, y, w, top int) {
 	}
 }
 
-func (m *OS) drawFilesDropMark(c *ckCanvas, pal chromekit.Palette, top int) {
+func (m *OS) drawFilesDropMark(c *ckCanvas, pal *chromekit.Palette, top int) {
 	d := &m.explorer.drag
 	at := d.at
 	if !d.dragging || at.kind != filesDropFolder {
@@ -585,12 +585,12 @@ func (m *OS) drawFilesDropMark(c *ckCanvas, pal chromekit.Palette, top int) {
 	}
 }
 
-func (m *OS) filesDropMarkCells(c *ckCanvas, pal chromekit.Palette, x, y, w int, refused bool) {
+func (m *OS) filesDropMarkCells(c *ckCanvas, pal *chromekit.Palette, x, y, w int, refused bool) {
 	ink := pal.AccentBright
 	if refused {
 		ink = pal.Warning
 	} else {
-		c.mark(pal, x, y, w, 1, chromekit.RowState{Cursor: true, Focused: true})
+		c.mark(*pal, x, y, w, 1, chromekit.RowState{Cursor: true, Focused: true})
 	}
 	fg := cellconv.Color(ink)
 	c.restyle(x, y, w, 1, func(_ string, s *kcell.Style) {

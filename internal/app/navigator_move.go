@@ -842,7 +842,7 @@ func (m *OS) navigatorFooter() string {
 	return ""
 }
 
-func (m *OS) navigatorLanding(preview []string, width, height int, bg color.Color, pal chromekit.Palette) []string {
+func (m *OS) navigatorLanding(preview []string, width, height int, bg color.Color, pal *chromekit.Palette) []string {
 	plan, ok := m.navigatorPlan()
 	notice := m.navigator.notice
 	if !ok && notice == "" {

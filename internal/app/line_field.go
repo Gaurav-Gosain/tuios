@@ -40,7 +40,7 @@ func cleanName(text string) string {
 	return add
 }
 
-func fieldRow(l *textedit.Line, width int, bg color.Color, pal chromekit.Palette) string {
+func fieldRow(l *textedit.Line, width int, bg color.Color, pal *chromekit.Palette) string {
 	head := overlay.PlainText(bg, " ") +
 		overlay.BoldText(bg, pal.AccentBright, true, chromekit.FieldSigil())
 	if lo, hi, ok := l.Selection(); ok {

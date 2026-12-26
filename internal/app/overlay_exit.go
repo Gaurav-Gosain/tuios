@@ -147,7 +147,7 @@ func (m *OS) drawOverlayExits(canvas *frameCanvas, now time.Time) {
 	}
 	groundFg, groundBg, _ := m.paneDimGround()
 	if isNilColor(groundBg) {
-		groundBg = theme.UI().Canvas
+		groundBg = theme.UIPtr().Canvas
 	}
 	for i := range mo.exits {
 		x := &mo.exits[i]

@@ -125,7 +125,7 @@ func (m *OS) renderDockNotifTooltip() *lipgloss.Layer {
 	}
 	msg := m.Notifications[len(m.Notifications)-1]
 
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	renderW := m.GetRenderWidth()
 	width := max(min(notifBudget(renderW), renderW-2*tooltipPad), 8)
 	textW := width - 2*tooltipPad

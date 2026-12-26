@@ -87,7 +87,7 @@ func (m *OS) TooltipPending() bool {
 	return m.tooltipsEnabled(m.Tooltip.Source) && !m.Tooltip.Shown
 }
 
-func tooltipLabel(text string, room int, pal chromekit.Palette) string {
+func tooltipLabel(text string, room int, pal *chromekit.Palette) string {
 	pad := strings.Repeat(" ", tooltipPad)
 	body := pad + overlay.Truncate(text, max(room-2*tooltipPad, 1)) + pad
 	bg := pal.Surface

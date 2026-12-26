@@ -378,7 +378,7 @@ func (m *OS) renderViewMark() *lipgloss.Layer {
 	if v.offY+v.clip.Dy() < v.box.Dy() {
 		arrows |= 8
 	}
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	key := viewMarkKey{
 		arrows: arrows, ascii: m.Settings.UseASCIIOnly,
 		w: m.EffectiveWidth, h: m.EffectiveHeight, room: m.GetRenderWidth(),
@@ -419,7 +419,7 @@ type viewMarkCache struct {
 	width int
 }
 
-func viewMarkLabel(key viewMarkKey, pal chromekit.Palette) string {
+func viewMarkLabel(key viewMarkKey, pal *chromekit.Palette) string {
 	glyphs := [4]string{"←", "→", "↑", "↓"}
 	if key.ascii {
 		glyphs = [4]string{"<", ">", "^", "v"}

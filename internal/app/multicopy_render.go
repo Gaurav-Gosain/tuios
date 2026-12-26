@@ -90,7 +90,7 @@ func (m *OS) multiCopySaveLayer() *lipgloss.Layer {
 	if mc == nil || mc.Save == nil || fw == nil || !mc.Has(fw.ID) {
 		return nil
 	}
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	bg := pal.Surface
 	off := fw.BorderOffset()
 	width := max(fw.Width-2*off-2, 12)

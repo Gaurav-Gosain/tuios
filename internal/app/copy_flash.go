@@ -302,7 +302,7 @@ func copyFlashEnvelope(progress float64) float64 {
 }
 
 func (m *OS) copyFlashBandFor(progress float64, box copyFlashBox) copyFlashBand {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	band := copyFlashBand{
 		amp:  copyFlashEnvelope(progress),
 		tint: m.copyFlashTint(),

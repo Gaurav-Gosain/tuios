@@ -373,7 +373,7 @@ func (m *OS) scrimToward() color.Color {
 
 func (m *OS) scrimDialogGround(canvas *frameCanvas, r image.Rectangle, dim int) {
 	r = r.Intersect(canvas.Bounds())
-	if r.Empty() || dim <= 0 || theme.Depth() == chromekit.Depth16 || overlay.Raised(theme.UI()) {
+	if r.Empty() || dim <= 0 || theme.Depth() == chromekit.Depth16 || overlay.Raised(theme.UIPtr()) {
 		return
 	}
 	ground := canvas.styleOf(r.Min.X, r.Min.Y).Bg

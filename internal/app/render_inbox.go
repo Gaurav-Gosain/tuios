@@ -213,7 +213,7 @@ func (m *OS) renderInboxPeek(p *inboxPeek, now time.Time, room, height int) (str
 	if p.Composing {
 		body = append(body, "")
 		add(pal.FgDim, "Answer:")
-		for _, l := range p.Answer.Render(max(textW-2, 8), composerStyles(pal), bg) {
+		for _, l := range p.Answer.Render(max(textW-2, 8), composerStyles(*pal), bg) {
 			body = append(body, overlay.PlainText(bg, "  ")+l)
 		}
 		hints = []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "cancel"}}

@@ -401,7 +401,7 @@ func (m *OS) restartDaemonItem() settingItem {
 			}
 			return "runs " + m.DaemonClient.DaemonVersion()
 		},
-		ink: func(pal chromekit.Palette) color.Color {
+		ink: func(pal *chromekit.Palette) color.Color {
 			if m.DaemonClient != nil {
 				if c, _ := m.DaemonClient.BuildMismatch(); c != "" {
 					return pal.Warn

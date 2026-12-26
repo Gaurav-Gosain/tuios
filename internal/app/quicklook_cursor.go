@@ -229,7 +229,7 @@ func quickLookMatchCol(line, q string) int {
 	return quickLookColOf(line, i)
 }
 
-func (m *OS) drawQuickLookCursorRow(c *ckCanvas, pal chromekit.Palette, x, y, w, at, end, col int, last bool) {
+func (m *OS) drawQuickLookCursorRow(c *ckCanvas, pal *chromekit.Palette, x, y, w, at, end, col int, last bool) {
 	ql := &m.quickLook
 	bg := pal.RowSelQuiet
 	ground := cellconv.Color(bg)

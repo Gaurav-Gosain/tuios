@@ -435,7 +435,7 @@ func (m *OS) OpenSessionAccentPicker(name string) {
 }
 
 func (m *OS) openAccentPicker(target AccentTarget, id string, prev Accent, src accentSource) {
-	start := toRGBA(theme.UI().Accent)
+	start := toRGBA(theme.UIPtr().Accent)
 	if src != accentSourceNone {
 		start = prev.RGB()
 	}

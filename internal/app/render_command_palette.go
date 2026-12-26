@@ -307,7 +307,7 @@ func (m *OS) paletteEmpty() string {
 	return "No matching commands"
 }
 
-func paletteRow(item CommandPaletteItem, selected bool, pal chromekit.Palette, width, metaW int) string {
+func paletteRow(item CommandPaletteItem, selected bool, pal *chromekit.Palette, width, metaW int) string {
 	bg := pal.Ground(chromekit.RowState{Cursor: selected, Focused: true}, pal.Surface)
 	nameColor := pal.FgDim
 	switch {
@@ -352,7 +352,7 @@ func paletteRow(item CommandPaletteItem, selected bool, pal chromekit.Palette, w
 	return left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + right
 }
 
-func paletteRowName(name, agentState string, doneSeen bool, running int, match []int, bg, nameColor color.Color, selected bool, pal chromekit.Palette) string {
+func paletteRowName(name, agentState string, doneSeen bool, running int, match []int, bg, nameColor color.Color, selected bool, pal *chromekit.Palette) string {
 	nameStyle := overlay.BoldStyle(bg, nameColor, selected)
 	glyph, glyphColor := agentMark(agentState, doneSeen, running, pal)
 	glyphAt := -1

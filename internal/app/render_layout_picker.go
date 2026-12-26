@@ -47,7 +47,7 @@ func (m *OS) renderLayoutPicker() (string, overlay.Geometry, []overlayRowHit) {
 			{Key: "ctrl+d", Label: "delete"},
 			{Key: "esc", Label: "close"},
 		},
-		RenderRow: func(i int, selected bool, rowBg color.Color, pal chromekit.Palette, width int) string {
+		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			item := filtered[i]
 			detail := fmt.Sprintf("%d windows", len(item.Windows))
 			if item.AutoTiling {

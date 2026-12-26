@@ -15,7 +15,7 @@ import (
 // The ratios are asserted rather than the colours: the accent follows the
 // terminal theme, so pinning a hex here would pass for exactly one theme.
 func TestWorkspaceStripInkClearsTheContrastFloor(t *testing.T) {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	for _, tc := range []struct {
 		name   string
 		fg, bg color.Color

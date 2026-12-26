@@ -21,7 +21,7 @@ func answerHints(esc string) []overlay.Hint {
 	return []overlay.Hint{{Key: overlay.EnterKey(), Label: "choose"}, {Key: "esc", Label: esc}}
 }
 
-func answerRows(labels []string, cursor, destructive, width int, pal chromekit.Palette) []answerRow {
+func answerRows(labels []string, cursor, destructive, width int, pal *chromekit.Palette) []answerRow {
 	rows := make([]answerRow, len(labels))
 	for i, l := range labels {
 		rows[i] = answerRow{line: dialogAnswerRow(l, i == cursor, i == destructive, width, pal), idx: i, on: i == cursor}
@@ -35,7 +35,7 @@ func withoutEmptyLines(text []string) []string {
 	return sortx.DeleteFunc(slices.Clone(text), func(l string) bool { return strings.TrimSpace(ansi.Strip(l)) == "" })
 }
 
-func fitDialogText(text []string, room, width int, pal chromekit.Palette) []string {
+func fitDialogText(text []string, room, width int, pal *chromekit.Palette) []string {
 	if room <= 0 || len(text) <= room {
 		return text
 	}
@@ -46,7 +46,7 @@ func fitDialogText(text []string, room, width int, pal chromekit.Palette) []stri
 	return text
 }
 
-func (m *OS) renderAnswerDialog(d overlay.Dialog, text []string, rows []answerRow, pal chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) renderAnswerDialog(d overlay.Dialog, text []string, rows []answerRow, pal *chromekit.Palette) (string, overlay.Geometry, []overlayRowHit) {
 	bg := pal.Canvas
 	text = fitDialogText(text, m.GetRenderHeight()-answerDialogFrame-len(rows), d.Width, pal)
 	body := append(slices.Clone(text), chromekit.Fill(overlay.PlainText(bg, " ")+overlay.DashRule(max(d.Width-2, 0), bg, pal), d.Width, bg))
@@ -67,7 +67,7 @@ func (m *OS) renderAnswerDialog(d overlay.Dialog, text []string, rows []answerRo
 	return content, geo, hits
 }
 
-func dialogAnswerRow(label string, cursor, destructive bool, width int, pal chromekit.Palette) string {
+func dialogAnswerRow(label string, cursor, destructive bool, width int, pal *chromekit.Palette) string {
 	ink := pal.FgDim
 	switch {
 	case destructive && cursor:
@@ -80,7 +80,7 @@ func dialogAnswerRow(label string, cursor, destructive bool, width int, pal chro
 	return dialogAnswerLine(label, "", ink, cursor, width, pal)
 }
 
-func dialogAnswerLine(label, key string, ink color.Color, cursor bool, width int, pal chromekit.Palette) string {
+func dialogAnswerLine(label, key string, ink color.Color, cursor bool, width int, pal *chromekit.Palette) string {
 	if pal.Wait {
 		ink, cursor = pal.FgMute, false
 	}

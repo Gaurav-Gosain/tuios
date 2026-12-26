@@ -63,7 +63,7 @@ func accentCursorGlyph() string {
 	return "◆"
 }
 
-func accentFocusMark(on bool, bg color.Color, pal chromekit.Palette) string {
+func accentFocusMark(on bool, bg color.Color, pal *chromekit.Palette) string {
 	if !on {
 		return overlay.PlainText(bg, " ")
 	}
@@ -99,7 +99,7 @@ func accentChipGlyph() string {
 	return "●"
 }
 
-func accentChip(c color.RGBA, n int, cursor bool, pal chromekit.Palette) string {
+func accentChip(c color.RGBA, n int, cursor bool, pal *chromekit.Palette) string {
 	if !accentMonochrome() {
 		if cursor {
 			return accentCursorSwatch(c, n)
@@ -182,7 +182,7 @@ func accentColumnRule() string {
 	return "┆"
 }
 
-func accentJoinColumns(left, right []string, pal chromekit.Palette) []string {
+func accentJoinColumns(left, right []string, pal *chromekit.Palette) []string {
 	bg := pal.Canvas
 	rule := overlay.Text(bg, pal.FgMute, accentColumnRule())
 	out := make([]string, 0, max(len(left), len(right)))
@@ -199,7 +199,7 @@ func accentJoinColumns(left, right []string, pal chromekit.Palette) []string {
 	return out
 }
 
-func (m *OS) accentSpaceColumn(p accentLayoutPlan, pal chromekit.Palette) []string {
+func (m *OS) accentSpaceColumn(p accentLayoutPlan, pal *chromekit.Palette) []string {
 	bg := pal.Canvas
 	var body []string
 	at := func() int { return len(body) }
@@ -218,7 +218,7 @@ func (m *OS) accentSpaceColumn(p accentLayoutPlan, pal chromekit.Palette) []stri
 	return body
 }
 
-func (m *OS) accentNumberColumn(p accentLayoutPlan, pal chromekit.Palette) []string {
+func (m *OS) accentNumberColumn(p accentLayoutPlan, pal *chromekit.Palette) []string {
 	bg := pal.Canvas
 	var body []string
 	at := func() int { return len(body) }
@@ -236,7 +236,7 @@ func (m *OS) accentNumberColumn(p accentLayoutPlan, pal chromekit.Palette) []str
 	return body
 }
 
-func (m *OS) accentStackedBody(p accentLayoutPlan, pal chromekit.Palette) []string {
+func (m *OS) accentStackedBody(p accentLayoutPlan, pal *chromekit.Palette) []string {
 	var body []string
 	at := func() int { return len(body) }
 
@@ -256,12 +256,12 @@ func (m *OS) accentStackedBody(p accentLayoutPlan, pal chromekit.Palette) []stri
 	return body
 }
 
-func (m *OS) accentRuleLine(width int, pal chromekit.Palette) string {
+func (m *OS) accentRuleLine(width int, pal *chromekit.Palette) string {
 	bg := pal.Canvas
 	return chromekit.Fill(overlay.PlainText(bg, " ")+overlay.DashRule(max(width-2, 0), bg, pal), width, bg)
 }
 
-func (m *OS) accentHueLine(p accentLayoutPlan, y int, pal chromekit.Palette) string {
+func (m *OS) accentHueLine(p accentLayoutPlan, y int, pal *chromekit.Palette) string {
 	bg := pal.Canvas
 	s := &m.AccentPicker
 	cells := p.HueCells
@@ -284,7 +284,7 @@ func (m *OS) accentHueLine(p accentLayoutPlan, y int, pal chromekit.Palette) str
 	return chromekit.Fill(line.String(), p.ColInner, bg)
 }
 
-func (m *OS) accentGridLines(p accentLayoutPlan, y int, pal chromekit.Palette) []string {
+func (m *OS) accentGridLines(p accentLayoutPlan, y int, pal *chromekit.Palette) []string {
 	bg := pal.Canvas
 	s := &m.AccentPicker
 	out := make([]string, 0, p.GridRows)
@@ -309,7 +309,7 @@ func (m *OS) accentGridLines(p accentLayoutPlan, y int, pal chromekit.Palette) [
 	return out
 }
 
-func (m *OS) accentSliderLines(width, y int, pal chromekit.Palette) []string {
+func (m *OS) accentSliderLines(width, y int, pal *chromekit.Palette) []string {
 	out := make([]string, 0, accentSliderRows)
 	for ch := range accentChanCount {
 		if ch == accentChanS {
@@ -322,7 +322,7 @@ func (m *OS) accentSliderLines(width, y int, pal chromekit.Palette) []string {
 
 const accentSlotWidth = 2
 
-func (m *OS) accentSlotLines(width, y int, pal chromekit.Palette) []string {
+func (m *OS) accentSlotLines(width, y int, pal *chromekit.Palette) []string {
 	bg := pal.Canvas
 	s := &m.AccentPicker
 	focused := s.Focus == accentFocusANSI
@@ -358,7 +358,7 @@ func (m *OS) accentSlotLines(width, y int, pal chromekit.Palette) []string {
 	return []string{chromekit.Fill(bright, width, bg), chromekit.Fill(normal, width, bg)}
 }
 
-func (m *OS) accentNamedLines(width, y int, pal chromekit.Palette) []string {
+func (m *OS) accentNamedLines(width, y int, pal *chromekit.Palette) []string {
 	s := &m.AccentPicker
 	if len(s.NamedOpts) == 0 {
 		return nil
@@ -398,7 +398,7 @@ func (m *OS) accentNamedLines(width, y int, pal chromekit.Palette) []string {
 	return []string{chromekit.Fill(line, width, bg)}
 }
 
-func (m *OS) accentNowLine(width, y int, pal chromekit.Palette) string {
+func (m *OS) accentNowLine(width, y int, pal *chromekit.Palette) string {
 	bg := pal.Canvas
 	arrow := " → "
 	if chromekit.UseASCII() {
@@ -446,7 +446,7 @@ func (m *OS) accentNowLine(width, y int, pal chromekit.Palette) string {
 	return chromekit.Fill(line, width, bg)
 }
 
-func (m *OS) accentHexLine(width, y int, pal chromekit.Palette) string {
+func (m *OS) accentHexLine(width, y int, pal *chromekit.Palette) string {
 	bg := pal.Canvas
 	s := &m.AccentPicker
 	focused := s.Focus == accentFocusHex
@@ -481,7 +481,7 @@ func accentSliderGlyphs() (run, rest, thumb string) {
 
 const accentSliderValueWidth = 4
 
-func (m *OS) accentSliderLine(ch accentChannel, width, y int, pal chromekit.Palette) string {
+func (m *OS) accentSliderLine(ch accentChannel, width, y int, pal *chromekit.Palette) string {
 	bg := pal.Canvas
 	s := &m.AccentPicker
 	focused := s.Focus == ch.focus()
@@ -525,7 +525,7 @@ func padLeft(s string, n int) string {
 	return s
 }
 
-func (m *OS) accentHarmonyLines(p accentLayoutPlan, width, y int, pal chromekit.Palette) []string {
+func (m *OS) accentHarmonyLines(p accentLayoutPlan, width, y int, pal *chromekit.Palette) []string {
 	bg := pal.Canvas
 	s := &m.AccentPicker
 	focused := s.Focus == accentFocusHarmony

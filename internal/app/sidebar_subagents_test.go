@@ -19,7 +19,7 @@ import (
 // says nothing of them, which is the positive half.
 func TestNarrowNoteKeepsTheSubagentCount(t *testing.T) {
 	m, _ := sectionsTestOS(t, 120, 30)
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	e := sidebarAgentEntry{
 		Title: "api", State: "done", DoneSeen: true, Harness: "claude-code",
 		Meta:      []sessiontree.MetaToken{{Key: "context", Value: "91%"}},

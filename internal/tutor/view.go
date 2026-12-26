@@ -64,15 +64,15 @@ func (m *Model) View() tea.View {
 }
 
 type styles struct {
-	pal                               chromekit.Palette
+	pal                               *chromekit.Palette
 	ground                            color.Color
 	title, text, dim, mute, warn, key lipgloss.Style
 }
 
-func (m *Model) styles() styles { return stylesOn(theme.UI(), chromekit.NoColor) }
+func (m *Model) styles() styles { return stylesOn(theme.UIPtr(), chromekit.NoColor) }
 
 func (m *Model) cardStyles() styles {
-	pal := theme.UI()
+	pal := theme.UIPtr()
 	g := pal.Surface
 	if pal.Depth == chromekit.Depth16 {
 		g = chromekit.NoColor
@@ -80,7 +80,7 @@ func (m *Model) cardStyles() styles {
 	return stylesOn(pal, g)
 }
 
-func stylesOn(pal chromekit.Palette, g color.Color) styles {
+func stylesOn(pal *chromekit.Palette, g color.Color) styles {
 	on := func(c color.Color) lipgloss.Style {
 		return overlay.Style(g).Foreground(chromekit.Readable(c, g))
 	}

@@ -99,7 +99,7 @@ func (m *OS) contextMenuVisible(count int) int {
 	return min(count, max(rh-kitpanel.Chrome(true, false, false, false, kitpanel.Boxed(m.overlayUI())), 1))
 }
 
-func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg color.Color, pal chromekit.Palette) string {
+func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg color.Color, pal *chromekit.Palette) string {
 	st := chromekit.RowState{Cursor: selected && !it.Dim, Focused: true}
 	rowBg := pal.Ground(st, bg)
 

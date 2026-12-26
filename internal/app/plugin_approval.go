@@ -354,7 +354,7 @@ func pluginPowers(a *session.PluginApprovalAsk) []string {
 	return out
 }
 
-func pluginAskLines(a *session.PluginApprovalAsk, inner int, all bool, pal chromekit.Palette, line func(string, color.Color)) {
+func pluginAskLines(a *session.PluginApprovalAsk, inner int, all bool, pal *chromekit.Palette, line func(string, color.Color)) {
 	if len(a.Grants) == 0 {
 		line("It can use tuios only for what every pane may do.", pal.FgDim)
 	} else {

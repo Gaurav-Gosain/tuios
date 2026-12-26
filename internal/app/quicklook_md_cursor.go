@@ -117,7 +117,7 @@ func (m *OS) quickLookMDCursorMove(act string) bool {
 	return true
 }
 
-func (m *OS) drawQuickLookMDCursor(c *ckCanvas, pal chromekit.Palette, x, top, from, rows, w int) {
+func (m *OS) drawQuickLookMDCursor(c *ckCanvas, pal *chromekit.Palette, x, top, from, rows, w int) {
 	ql := &m.quickLook
 	ql.mdIntoView(from, rows)
 	y := ql.cur.line - from
