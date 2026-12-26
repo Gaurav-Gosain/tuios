@@ -1,6 +1,7 @@
 package app
 
 import (
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -29,6 +30,7 @@ type fileWatcher struct {
 	w       *dirwatch.Watcher
 	remote  *session.TUIClient
 	latest  fileWatchSpec
+	pending *time.Timer
 	stopped bool
 
 	treeWant string
@@ -125,6 +127,17 @@ func (m *OS) syncFileWatch() {
 	ch := m.fileWatchChan()
 	fw.mu.Lock()
 	fw.latest = target
+	if fw.pending != nil {
+		fw.pending.Stop()
+		fw.pending = nil
+	}
+	if runtime.GOOS == "darwin" && m.Client == ClientLocal && m.IsDaemonSession && target.remote == nil && target.dir != "" && !fw.stopped {
+		if wait := time.Until(m.startedAt.Add(fileWatchSettle)); wait > 0 {
+			fw.pending = time.AfterFunc(wait, func() { fw.retarget(target, ch) })
+			fw.mu.Unlock()
+			return
+		}
+	}
 	fw.mu.Unlock()
 	go fw.retarget(target, ch)
 }
@@ -184,6 +197,10 @@ func (m *OS) stopFileWatch() {
 		return
 	}
 	fw.stopped = true
+	if fw.pending != nil {
+		fw.pending.Stop()
+		fw.pending = nil
+	}
 	if fw.w != nil {
 		fw.w.Close()
 		fw.w, fw.dir = nil, ""
