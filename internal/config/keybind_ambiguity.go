@@ -26,40 +26,10 @@ type Ambiguity struct {
 	Separable bool `json:"separable"`
 }
 
-// Ambiguities is every pair worth warning about. Kept short on purpose: these
-// are the ones a user reaches for and is then surprised by, not every control
-// code in the table.
-var Ambiguities = []Ambiguity{
-	{
-		Keys: []string{"ctrl+i", "tab"}, Byte: 0x09, Separable: true,
-		Why: "Ctrl+I is byte 0x09, which is what Tab sends. Without disambiguation the two are one key.",
-	},
-	{
-		Keys: []string{"ctrl+m", "enter", "return"}, Byte: 0x0D, Separable: true,
-		Why: "Ctrl+M is byte 0x0D, carriage return, which is what Enter sends.",
-	},
-	{
-		Keys: []string{"ctrl+[", "esc", "escape"}, Byte: 0x1B, Separable: true,
-		Why: "Ctrl+[ is byte 0x1B, escape. Binding it also binds Esc, and Esc starts every escape sequence the terminal sends.",
-	},
-	{
-		Keys: []string{"ctrl+h", "backspace"}, Byte: 0x08, Separable: true,
-		Why: "Ctrl+H is byte 0x08. Terminals disagree about whether Backspace sends 0x08 or 0x7F, so this pair collides on some hosts and not others.",
-	},
-	{
-		Keys: []string{"ctrl+j", "ctrl+enter"}, Byte: 0x0A, Separable: true,
-		Why: "Ctrl+J is byte 0x0A, line feed. Some terminals send it for Ctrl+Enter and a few send it for Enter.",
-	},
-	{
-		Keys: []string{"ctrl+space", "ctrl+@"}, Byte: 0x00, Separable: true,
-		Why: "Ctrl+Space is the null byte, which is also Ctrl+@. Some terminals send nothing at all for it.",
-	},
-}
-
 // AmbiguityFor returns the pair a key belongs to, and whether it is in one.
 func AmbiguityFor(key string) (Ambiguity, bool) {
 	key = strings.ToLower(strings.TrimSpace(key))
-	for _, a := range Ambiguities {
+	for _, a := range Ambiguities() {
 		if slices.Contains(a.Keys, key) {
 			return a, true
 		}

@@ -1,0 +1,825 @@
+{
+  "ambiguities": [
+    {
+      "byte": 9,
+      "keys": [
+        "ctrl+i",
+        "tab"
+      ],
+      "separable": true,
+      "why": "Ctrl+I is byte 0x09, which is what Tab sends. Without disambiguation the two are one key."
+    },
+    {
+      "byte": 13,
+      "keys": [
+        "ctrl+m",
+        "enter",
+        "return"
+      ],
+      "separable": true,
+      "why": "Ctrl+M is byte 0x0D, carriage return, which is what Enter sends."
+    },
+    {
+      "byte": 27,
+      "keys": [
+        "ctrl+[",
+        "esc",
+        "escape"
+      ],
+      "separable": true,
+      "why": "Ctrl+[ is byte 0x1B, escape. Binding it also binds Esc, and Esc starts every escape sequence the terminal sends."
+    },
+    {
+      "byte": 8,
+      "keys": [
+        "ctrl+h",
+        "backspace"
+      ],
+      "separable": true,
+      "why": "Ctrl+H is byte 0x08. Terminals disagree about whether Backspace sends 0x08 or 0x7F, so this pair collides on some hosts and not others."
+    },
+    {
+      "byte": 10,
+      "keys": [
+        "ctrl+j",
+        "ctrl+enter"
+      ],
+      "separable": true,
+      "why": "Ctrl+J is byte 0x0A, line feed. Some terminals send it for Ctrl+Enter and a few send it for Enter."
+    },
+    {
+      "byte": 0,
+      "keys": [
+        "ctrl+space",
+        "ctrl+@"
+      ],
+      "separable": true,
+      "why": "Ctrl+Space is the null byte, which is also Ctrl+@. Some terminals send nothing at all for it."
+    }
+  ],
+  "guest_programs": [
+    {
+      "comms": [
+        "tmux",
+        "tmux: client",
+        "tmux: server"
+      ],
+      "keys": {
+        "ctrl+b": "prefix (every tmux command starts here)"
+      },
+      "name": "tmux",
+      "note": "tmux's default prefix is the same key as tuios's. Nested, the outer one wins and the inner multiplexer is unreachable."
+    },
+    {
+      "comms": [
+        "screen",
+        "SCREEN"
+      ],
+      "keys": {
+        "ctrl+a": "prefix (every screen command starts here)"
+      },
+      "name": "GNU screen",
+      "note": "screen's prefix is ctrl+a, which is also readline's start-of-line."
+    },
+    {
+      "comms": [
+        "zellij"
+      ],
+      "keys": {
+        "ctrl+g": "lock the whole keyboard",
+        "ctrl+n": "resize mode",
+        "ctrl+o": "session mode",
+        "ctrl+p": "pane mode",
+        "ctrl+s": "search / scroll mode",
+        "ctrl+t": "tab mode"
+      },
+      "name": "zellij",
+      "note": "zellij claims a row of bare ctrl+letter chords rather than one prefix, so it collides with more of tuios than tmux does."
+    },
+    {
+      "comms": [
+        "wlterm"
+      ],
+      "keys": {
+        "ctrl+\\": "tapped twice, quits wlterm",
+        "ctrl+b": "prefix, in wlterm -multi only"
+      },
+      "name": "wlterm",
+      "note": "The default single-app mode has no prefix and sends every key to the app. A compositor in a pane also wants key releases."
+    },
+    {
+      "comms": [
+        "vim",
+        "nvim",
+        "vi",
+        "view"
+      ],
+      "keys": {
+        "ctrl+a": "increment number",
+        "ctrl+d": "half page down",
+        "ctrl+i": "jump forward (the same byte as Tab)",
+        "ctrl+n": "keyword completion",
+        "ctrl+o": "jump back",
+        "ctrl+p": "keyword completion",
+        "ctrl+r": "redo",
+        "ctrl+u": "half page up",
+        "ctrl+v": "visual block",
+        "ctrl+w": "window commands"
+      },
+      "name": "vim / neovim",
+      "note": "vim binds most of the control range. ctrl+i is the one worth knowing: it is Tab's byte, so a terminal that does not disambiguate cannot tell them apart."
+    },
+    {
+      "comms": [
+        "emacs",
+        "emacsclient"
+      ],
+      "keys": {
+        "ctrl+a": "start of line",
+        "ctrl+c": "the C-c prefix (mode-specific commands)",
+        "ctrl+e": "end of line",
+        "ctrl+g": "cancel",
+        "ctrl+h": "help prefix",
+        "ctrl+k": "kill line",
+        "ctrl+s": "incremental search",
+        "ctrl+x": "the C-x prefix (half of emacs lives here)"
+      },
+      "name": "emacs",
+      "note": "emacs treats ctrl+x and ctrl+c as prefixes, so taking either one away removes a large part of the program."
+    },
+    {
+      "comms": [
+        "bash",
+        "zsh",
+        "sh",
+        "dash",
+        "ksh",
+        "python",
+        "python3",
+        "irb",
+        "node",
+        "psql",
+        "sqlite3"
+      ],
+      "keys": {
+        "ctrl+a": "start of line",
+        "ctrl+d": "end of input",
+        "ctrl+e": "end of line",
+        "ctrl+k": "kill to end of line",
+        "ctrl+l": "clear screen",
+        "ctrl+r": "reverse history search",
+        "ctrl+t": "transpose characters",
+        "ctrl+u": "kill to start of line",
+        "ctrl+w": "kill previous word",
+        "ctrl+y": "yank"
+      },
+      "name": "readline (bash, zsh, and most REPLs)",
+      "note": "Every readline program shares this set. A tuios binding on one of these keys affects the shell and every REPL it starts."
+    },
+    {
+      "comms": [
+        "fish"
+      ],
+      "keys": {
+        "alt+up": "history for the current token",
+        "ctrl+f": "accept the autosuggestion",
+        "ctrl+n": "history forward",
+        "ctrl+p": "history back",
+        "ctrl+r": "history search"
+      },
+      "name": "fish",
+      "note": "fish's ctrl+f is the autosuggestion, which is the thing people notice missing first."
+    },
+    {
+      "comms": [
+        "less",
+        "man",
+        "more",
+        "pager"
+      ],
+      "keys": {
+        "ctrl+b": "page back",
+        "ctrl+d": "half page down",
+        "ctrl+f": "page forward",
+        "ctrl+u": "half page up"
+      },
+      "name": "less / man / git pager",
+      "note": "less binds ctrl+b to page back, so a leader on ctrl+b is felt in every man page."
+    },
+    {
+      "comms": [
+        "fzf"
+      ],
+      "keys": {
+        "ctrl+j": "move down",
+        "ctrl+k": "move up",
+        "ctrl+r": "history widget",
+        "ctrl+t": "file widget"
+      },
+      "name": "fzf",
+      "note": "fzf is usually reached through a shell widget, so its keys are live for as long as the picker is up and not before."
+    },
+    {
+      "comms": [
+        "htop",
+        "btop",
+        "top"
+      ],
+      "keys": {},
+      "name": "htop",
+      "note": "Function keys and letters rather than control chords, so it collides with tuios rarely."
+    },
+    {
+      "comms": [
+        "yazi",
+        "ranger",
+        "mc",
+        "nnn",
+        "lf"
+      ],
+      "keys": {
+        "ctrl+a": "select all",
+        "ctrl+r": "refresh"
+      },
+      "name": "yazi / ranger / mc",
+      "note": "File managers lean on plain letters, which terminal mode forwards untouched."
+    },
+    {
+      "comms": [
+        "nano",
+        "pico"
+      ],
+      "keys": {
+        "ctrl+g": "help",
+        "ctrl+k": "cut line",
+        "ctrl+o": "write out",
+        "ctrl+w": "search",
+        "ctrl+x": "exit"
+      },
+      "name": "nano",
+      "note": "nano's whole command set is control chords, and it prints them along the bottom, so a stolen one is visibly broken."
+    }
+  ],
+  "gui_action_descriptions": {
+    "gui_agent_artifacts": "Show what the selected agent has shown, such as a TML form",
+    "gui_browser": "Open a browser pane",
+    "gui_browser_address": "Go to the address bar of the browser pane",
+    "gui_celebrate": "Celebrate: a burst of confetti over the pane",
+    "gui_copy": "Copy the selection",
+    "gui_copy_mode": "Start copy mode in the pane",
+    "gui_find": "Find text in the pane's history",
+    "gui_find_next": "Find the next match",
+    "gui_find_prev": "Find the previous match",
+    "gui_font_bigger": "Make the text bigger",
+    "gui_font_reset": "Reset the text size",
+    "gui_font_smaller": "Make the text smaller",
+    "gui_inbox": "Open the agents view",
+    "gui_install_cli": "Install the command line tool",
+    "gui_keys": "Show every key",
+    "gui_learn_tour": "Start a short tour of the guios keys",
+    "gui_learn_tutor": "Open the tuios tutor in a popup",
+    "gui_move_session": "Move the session to a project",
+    "gui_new_session_home": "Make a session in the home folder",
+    "gui_open_project": "Open a project folder as a session",
+    "gui_pane_picker": "Pick a pane by its letter",
+    "gui_paste": "Paste",
+    "gui_popup_close": "Close the popup that is open over the panes",
+    "gui_port_forwards": "Reach a port on a linked machine from this machine",
+    "gui_quick_terminal": "Show or hide the quick terminal, from any app",
+    "gui_quit": "Quit the app. Sessions keep running",
+    "gui_quit_all": "Quit the app and end all sessions",
+    "gui_rename_project": "Rename the project of the session",
+    "gui_reopen_closed": "Open the last closed pane again",
+    "gui_reply_mention": "Name a pane, an agent or a file in the reply",
+    "gui_reply_preview": "Show the newest image of the reply at full size",
+    "gui_resize_down": "Move the pane's edge 1 row down",
+    "gui_resize_left": "Move the pane's edge 2 columns left",
+    "gui_resize_right": "Move the pane's edge 2 columns right",
+    "gui_resize_up": "Move the pane's edge 1 row up",
+    "gui_restart_pane": "Restart the pane",
+    "gui_resume_conversation": "Resume an agent conversation",
+    "gui_split_root_down": "Add a pane at the bottom of the whole stage",
+    "gui_split_root_right": "Add a pane at the right of the whole stage",
+    "gui_stack_next": "Open the next pane in the stack",
+    "gui_stack_prev": "Open the previous pane in the stack",
+    "gui_stack_with": "Stack the focused pane with another pane",
+    "gui_switcher": "Switch to a recent pane. A quick tap goes to the last pane",
+    "gui_switcher_back": "Move back in the recent pane list",
+    "gui_toggle_changes": "Show or hide the changes panel",
+    "gui_toggle_files": "Show or hide the files panel",
+    "gui_toggle_float": "Float or tile the pane",
+    "gui_toggle_right_sidebar": "Show or hide the right sidebar",
+    "gui_toggle_sidebar": "Show or hide the sidebar",
+    "gui_unstack": "Take the focused pane out of its stack"
+  },
+  "gui_menu_ids": {
+    "agents.artifacts": "gui_agent_artifacts",
+    "agents.new": "new_agent",
+    "agents.toggle": "gui_inbox",
+    "app.quitAll": "gui_quit_all",
+    "browser.address": "gui_browser_address",
+    "changes.toggle": "gui_toggle_changes",
+    "cli.install": "gui_install_cli",
+    "conversation.resume": "gui_resume_conversation",
+    "files.toggle": "gui_toggle_files",
+    "find.next": "gui_find_next",
+    "find.open": "gui_find",
+    "find.previous": "gui_find_prev",
+    "host.add": "add_machine",
+    "layout.bsp": "layout_bsp",
+    "layout.equalize": "equalize_splits",
+    "layout.float": "gui_toggle_float",
+    "layout.floating": "layout_off",
+    "layout.load": "layout_prefix_load",
+    "layout.master": "layout_master_stack",
+    "layout.master.add": "add_master",
+    "layout.master.focus": "focus_master",
+    "layout.master.position": "cycle_master_position",
+    "layout.master.remove": "remove_master",
+    "layout.master.swap": "swap_with_master",
+    "layout.next": "cycle_layout",
+    "layout.rotate": "rotate_split",
+    "layout.save": "layout_prefix_save",
+    "layout.scroll.consume": "scroll_consume",
+    "layout.scroll.expel": "scroll_expel",
+    "layout.scroll.max": "scroll_maximize",
+    "layout.scroll.moveLeft": "scroll_move_left",
+    "layout.scroll.moveRight": "scroll_move_right",
+    "layout.scroll.width": "scroll_cycle_width",
+    "layout.scrolling": "layout_scrolling",
+    "layout.snap.full": "snap_fullscreen",
+    "layout.snap.left": "snap_left",
+    "layout.snap.right": "snap_right",
+    "layout.snap.unsnap": "unsnap",
+    "layout.tiling": "toggle_tiling",
+    "learn.tour": "gui_learn_tour",
+    "learn.tutor": "gui_learn_tutor",
+    "machine.forwards": "gui_port_forwards",
+    "palette.open": "command_palette",
+    "pane.browser": "gui_browser",
+    "pane.close": "close_window",
+    "pane.color": "set_accent",
+    "pane.down": "focus_down",
+    "pane.left": "terminal_focus_left",
+    "pane.new": "new_window",
+    "pane.next": "next_window",
+    "pane.previous": "prev_window",
+    "pane.restart": "gui_restart_pane",
+    "pane.right": "terminal_focus_right",
+    "pane.split.down": "split_horizontal",
+    "pane.split.right": "split_vertical",
+    "pane.stack.next": "gui_stack_next",
+    "pane.stack.previous": "gui_stack_prev",
+    "pane.stack.with": "gui_stack_with",
+    "pane.unstack": "gui_unstack",
+    "pane.up": "focus_up",
+    "pane.zoom": "toggle_zoom",
+    "popup.close": "gui_popup_close",
+    "project.open": "gui_open_project",
+    "quickTerminal.toggle": "gui_quick_terminal",
+    "reply.mention": "gui_reply_mention",
+    "reply.preview": "gui_reply_preview",
+    "rightSidebar.toggle": "gui_toggle_right_sidebar",
+    "session.attention": "prefix_next_attention",
+    "session.close": "prefix_close_session",
+    "session.color": "set_session_accent",
+    "session.new": "new_session",
+    "session.newHome": "gui_new_session_home",
+    "session.newWorktree": "new_worktree",
+    "session.next": "next_session",
+    "session.previous": "prev_session",
+    "session.rename": "rename_session",
+    "session.space": "gui_move_session",
+    "settings.open": "open_settings",
+    "sidebar.toggle": "gui_toggle_sidebar",
+    "space.rename": "gui_rename_project",
+    "text.bigger": "gui_font_bigger",
+    "text.reset": "gui_font_reset",
+    "text.smaller": "gui_font_smaller",
+    "theme.edit": "edit_theme",
+    "theme.pick": "theme_picker",
+    "view.celebrate": "gui_celebrate",
+    "workspace.new": "new_workspace",
+    "workspace.next": "next_workspace",
+    "workspace.previous": "prev_workspace"
+  },
+  "look_file_keys": [
+    {
+      "kind": "dock_left",
+      "p": "dock.left"
+    },
+    {
+      "kind": "dock_center",
+      "p": "dock.center"
+    },
+    {
+      "kind": "dock_right",
+      "p": "dock.right"
+    },
+    {
+      "a": [
+        "",
+        "pill",
+        "flat"
+      ],
+      "d": "How the workspace strip draws its tabs: pill, or flat for coloured runs of text",
+      "mb": 32,
+      "p": "dock.tabs.style",
+      "t": "string"
+    },
+    {
+      "d": "Text between two flat tabs. Empty is one blank column.",
+      "kind": "mark",
+      "p": "dock.tabs.separator"
+    },
+    {
+      "d": "Colour of the text between two flat tabs",
+      "kind": "colour",
+      "p": "dock.tabs.separator_fg"
+    },
+    {
+      "d": "Text colour of the tab of the current workspace",
+      "kind": "colour",
+      "p": "dock.tabs.active_fg"
+    },
+    {
+      "d": "Background colour of the tab of the current workspace",
+      "kind": "colour",
+      "p": "dock.tabs.active_bg"
+    },
+    {
+      "d": "Draw the flat tab of the current workspace in bold. A pill is always bold.",
+      "df": "false",
+      "p": "dock.tabs.active_bold",
+      "t": "bool"
+    },
+    {
+      "d": "Underline the tab of the current workspace. Unset underlines a pill and not a flat tab.",
+      "p": "dock.tabs.active_underline",
+      "t": "bool"
+    },
+    {
+      "d": "Text colour of the tabs of the other workspaces",
+      "kind": "colour",
+      "p": "dock.tabs.inactive_fg"
+    },
+    {
+      "d": "Background colour of the tabs of the other workspaces",
+      "kind": "colour",
+      "p": "dock.tabs.inactive_bg"
+    },
+    {
+      "d": "Draw the tabs of the other workspaces in bold",
+      "df": "false",
+      "p": "dock.tabs.inactive_bold",
+      "t": "bool"
+    },
+    {
+      "d": "Draw rounded ends on each flat tab, in the colour of the tab",
+      "df": "false",
+      "p": "dock.tabs.caps",
+      "t": "bool"
+    },
+    {
+      "d": "What {icon} in appearance.dock_workspace_tab_format shows for each workspace, the first item for workspace 1. A workspace past the end shows its number.",
+      "df": "[]",
+      "mb": 32,
+      "mi": 9,
+      "p": "dock.tabs.number_glyphs",
+      "t": "list"
+    },
+    {
+      "d": "What {zoom} shows on the tab of the current workspace while a pane in it is zoomed",
+      "kind": "mark",
+      "p": "dock.tabs.zoom_marker"
+    },
+    {
+      "d": "Keep the + tab in the flat style",
+      "df": "false",
+      "p": "dock.tabs.show_add",
+      "t": "bool"
+    },
+    {
+      "d": "Text colour of the tab of a workspace with a pane that waits for you",
+      "kind": "colour",
+      "p": "dock.tabs.attention_fg"
+    },
+    {
+      "d": "Background colour of the tab of a workspace with a pane that waits for you",
+      "kind": "colour",
+      "p": "dock.tabs.attention_bg"
+    },
+    {
+      "d": "Text colour of the tab of a workspace with an agent at work",
+      "kind": "colour",
+      "p": "dock.tabs.working_fg"
+    },
+    {
+      "d": "Background colour of the tab of a workspace with an agent at work",
+      "kind": "colour",
+      "p": "dock.tabs.working_bg"
+    },
+    {
+      "d": "Text colour of the tab of a workspace with an agent that finished a turn you have not looked at",
+      "kind": "colour",
+      "p": "dock.tabs.done_fg"
+    },
+    {
+      "d": "Background colour of the tab of a workspace with an agent that finished a turn you have not looked at",
+      "kind": "colour",
+      "p": "dock.tabs.done_bg"
+    },
+    {
+      "d": "Text after the label of a workspace whose pane rang the bell. Empty shows none.",
+      "kind": "mark",
+      "p": "dock.tabs.bell_marker"
+    },
+    {
+      "d": "Text after the label of a workspace whose pane printed since you looked. Empty shows none.",
+      "kind": "mark",
+      "p": "dock.tabs.activity_marker"
+    }
+  ],
+  "look_keys": [
+    "appearance.theme",
+    "appearance.theme_light",
+    "appearance.glyphs",
+    "appearance.theme_transition",
+    "appearance.theme_transition_duration",
+    "appearance.background",
+    "appearance.desktop_background",
+    "appearance.pane_background",
+    "appearance.window_chrome_background",
+    "appearance.dim_unfocused",
+    "appearance.dim_foreground",
+    "appearance.dim_multifocus",
+    "appearance.modal_dim",
+    "appearance.popup_dim",
+    "appearance.session_colors",
+    "appearance.border_style",
+    "appearance.frame_panels",
+    "appearance.pane_overlays",
+    "appearance.overlay_border_color",
+    "appearance.border_focused_color",
+    "appearance.border_focused_color_window",
+    "appearance.border_focused_color_terminal",
+    "appearance.border_unfocused_color",
+    "appearance.chrome.accent",
+    "appearance.chrome.accent_bright",
+    "appearance.chrome.success",
+    "appearance.chrome.warning",
+    "appearance.chrome.error",
+    "appearance.chrome.info",
+    "appearance.chrome.surface",
+    "appearance.chrome.canvas",
+    "appearance.chrome.panel",
+    "appearance.chrome.card",
+    "appearance.border_focused_gradient",
+    "appearance.border_gradient_angle",
+    "appearance.session_border",
+    "appearance.shared_borders",
+    "appearance.gap",
+    "appearance.panel_padding",
+    "appearance.zen_mode",
+    "appearance.hide_window_buttons",
+    "appearance.window_button_position",
+    "appearance.window_button_style",
+    "appearance.window_title_align",
+    "appearance.window_title_format",
+    "appearance.host_title",
+    "appearance.window_title_position",
+    "appearance.window_title_style",
+    "appearance.hide_scrollbar",
+    "appearance.drop_preview",
+    "startup.tiled",
+    "startup.layout",
+    "appearance.master_position",
+    "appearance.master_ratio",
+    "appearance.scroll_column_width",
+    "appearance.zoom_size",
+    "appearance.zoom_peek_columns",
+    "appearance.zoom_max_width",
+    "appearance.motion",
+    "appearance.animation_speed",
+    "motion.zoom",
+    "appearance.dockbar_position",
+    "appearance.dock_background",
+    "appearance.dock_compact",
+    "appearance.dock_pill_caps",
+    "appearance.dock_prefix_indicator",
+    "appearance.dock_mode_icon_terminal",
+    "appearance.dock_mode_icon_tiling",
+    "appearance.dock_mode_icon_window",
+    "appearance.dock_mode_pill",
+    "appearance.dock_mode_split_letter",
+    "appearance.dock_workspace_tabs",
+    "appearance.dock_workspace_tab_format",
+    "appearance.dock_workspace_label_max",
+    "appearance.show_clock",
+    "appearance.show_cpu",
+    "appearance.show_ram",
+    "appearance.clock_format",
+    "dock.clock.format",
+    "appearance.sidebar.enabled",
+    "appearance.sidebar.position",
+    "appearance.sidebar.width",
+    "appearance.sidebar.background",
+    "appearance.sidebar.cursor_background",
+    "appearance.sidebar.density",
+    "appearance.sidebar.row_style",
+    "appearance.sidebar.header_style",
+    "appearance.sidebar.header_case",
+    "appearance.sidebar.show_counts",
+    "appearance.sidebar.show_glyphs",
+    "appearance.sidebar.show_numbers",
+    "appearance.sidebar.file_icons",
+    "appearance.sidebar.file_icon_colors",
+    "appearance.sidebar.marquee",
+    "appearance.sidebar.sections",
+    "appearance.scrollbar.style",
+    "appearance.scrollbar.thumb",
+    "appearance.scrollbar.track",
+    "appearance.scrollbar.tint",
+    "appearance.selection.bg",
+    "appearance.selection.fg",
+    "appearance.selection.bold",
+    "appearance.selection.cursor_bg",
+    "appearance.selection.cursor_fg",
+    "appearance.selection.match_bg",
+    "appearance.selection.match_fg",
+    "appearance.selection.search_bg",
+    "appearance.selection.search_fg",
+    "appearance.selection.flash",
+    "appearance.selection.flash_color",
+    "appearance.selection.flash_ms",
+    "appearance.selection.flash_style",
+    "spotlight.enabled",
+    "spotlight.dim",
+    "spotlight.edge",
+    "spotlight.radius"
+  ],
+  "os_reserved": {
+    "android": [
+      {
+        "key": "super+*",
+        "reason": "Android keeps the keys with the Meta key."
+      }
+    ],
+    "darwin": [
+      {
+        "key": "cmd+q",
+        "owner": "gui_quit",
+        "reason": "macOS quits the app with Cmd+Q."
+      },
+      {
+        "key": "cmd+h",
+        "reason": "macOS hides the app with Cmd+H."
+      },
+      {
+        "key": "cmd+tab",
+        "reason": "macOS switches apps with Cmd+Tab."
+      },
+      {
+        "key": "cmd+shift+tab",
+        "reason": "macOS switches apps with Cmd+Shift+Tab."
+      },
+      {
+        "key": "cmd+space",
+        "reason": "macOS opens Spotlight with Cmd+Space."
+      },
+      {
+        "key": "cmd+`",
+        "reason": "macOS moves between the windows of the app with Cmd+`."
+      },
+      {
+        "key": "cmd+alt+esc",
+        "reason": "macOS opens Force Quit with Cmd+Option+Esc."
+      },
+      {
+        "key": "cmd+shift+3",
+        "reason": "macOS takes a screenshot with Cmd+Shift+3."
+      },
+      {
+        "key": "cmd+shift+4",
+        "reason": "macOS takes a screenshot with Cmd+Shift+4."
+      },
+      {
+        "key": "cmd+shift+5",
+        "reason": "macOS opens the screenshot tool with Cmd+Shift+5."
+      },
+      {
+        "key": "ctrl+left",
+        "reason": "macOS moves to the Space on the left with Ctrl+Left. You can turn this off in System Settings."
+      },
+      {
+        "key": "ctrl+right",
+        "reason": "macOS moves to the Space on the right with Ctrl+Right. You can turn this off in System Settings."
+      },
+      {
+        "key": "ctrl+up",
+        "reason": "macOS opens Mission Control with Ctrl+Up. You can turn this off in System Settings."
+      },
+      {
+        "key": "ctrl+down",
+        "reason": "macOS shows the windows of the app with Ctrl+Down. You can turn this off in System Settings."
+      }
+    ],
+    "gnome": [
+      {
+        "key": "super+*",
+        "reason": "GNOME keeps the keys with the Super key."
+      },
+      {
+        "key": "alt+tab",
+        "reason": "GNOME switches apps with Alt+Tab."
+      },
+      {
+        "key": "alt+f4",
+        "reason": "GNOME closes the window with Alt+F4."
+      }
+    ],
+    "ios": [
+      {
+        "key": "cmd+h",
+        "reason": "iOS goes to the Home Screen with Cmd+H."
+      },
+      {
+        "key": "cmd+space",
+        "reason": "iOS opens search with Cmd+Space."
+      },
+      {
+        "key": "cmd+tab",
+        "reason": "iOS switches apps with Cmd+Tab."
+      }
+    ],
+    "windows": [
+      {
+        "key": "super+*",
+        "reason": "Windows keeps the keys with the Windows key."
+      },
+      {
+        "key": "alt+tab",
+        "reason": "Windows switches apps with Alt+Tab."
+      },
+      {
+        "key": "alt+f4",
+        "reason": "Windows closes the window with Alt+F4."
+      },
+      {
+        "key": "ctrl+alt+delete",
+        "reason": "Windows opens the security screen with Ctrl+Alt+Delete."
+      }
+    ]
+  },
+  "scoped_descriptions": {
+    "prefix.minimize": {
+      "minimize_prefix_focus_only": "Minimize the other windows on the workspace, or restore them",
+      "minimize_prefix_focused": "Minimize the focused window",
+      "prefix_cancel": "Cancel the minimize prefix",
+      "restore_all": "Restore all minimized windows"
+    },
+    "prefix.window": {
+      "close_window": "Close window",
+      "new_window": "New window",
+      "ports_picker": "Show the port forwards",
+      "prefix_cancel": "Cancel the window prefix",
+      "prefix_next_window": "Next window",
+      "prefix_prev_window": "Previous window",
+      "slow_commands": "Show the slow commands",
+      "toggle_tiling": "Toggle tiling mode",
+      "window_prefix_float": "Float or tile the pane",
+      "window_prefix_rename": "Rename window"
+    },
+    "prefix.workspace": {
+      "prefix_cancel": "Cancel the workspace prefix"
+    },
+    "sidebar": {
+      "accent": "Recolor the window under the cursor",
+      "activate": "Activate the row: attach, or focus the pane",
+      "agents_filter": "Agents: all sessions, or this one",
+      "agents_sort": "Agents: needs you, priority, or recency",
+      "collapse": "Previous section, or close a tree folder",
+      "cursor_down": "Move the cursor down a row",
+      "cursor_up": "Move the cursor up a row",
+      "exit": "Leave the rail, back to the panes",
+      "expand": "Next section, or open a tree folder",
+      "file_search": "Files: search below the folder the sidebar shows",
+      "first": "First row, or the first file from a file row",
+      "help": "Show this list of the rail's keys",
+      "kill": "Open that row's menu on its Close or Kill row",
+      "last": "Last row, or the last file from a file row",
+      "mail": "Open the mailbox, for the pane under the cursor",
+      "menu": "Open the menu for the row under the cursor",
+      "narrow": "Collapse the rail. On the divider: split down",
+      "new_session": "New session, the sessions header's +",
+      "new_window": "New terminal, the terminals header's +",
+      "palette": "Find a pane in any session, or filter by @state",
+      "rename": "Rename the window under the cursor",
+      "reorder_down": "Move the session or machine down the rail",
+      "reorder_up": "Move the session or machine up the rail",
+      "section": "Cycle the sessions, terminals and agents sections",
+      "switch_edge": "Focus the other visible rail",
+      "widen": "Expand the rail. On the divider: split up"
+    }
+  }
+}

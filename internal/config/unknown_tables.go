@@ -76,11 +76,12 @@ var keybindActionTables = sync.OnceValue(func() []string {
 })
 
 var knownActionNames = sync.OnceValue(func() []string {
-	names := make([]string, 0, len(actionIndex())+len(GUIActionDescriptions))
+	gui := GUIActionDescriptions()
+	names := make([]string, 0, len(actionIndex())+len(gui))
 	for name := range actionIndex() {
 		names = append(names, name)
 	}
-	for name := range GUIActionDescriptions {
+	for name := range gui {
 		names = append(names, name)
 	}
 	slices.Sort(names)
@@ -94,7 +95,7 @@ func isBindableAction(table, name string) bool {
 	if _, found := slices.BinarySearch(knownActionNames(), name); found {
 		return true
 	}
-	if _, scoped := scopedDescriptions[table][name]; scoped {
+	if _, scoped := scopedDescriptionsMap()[table][name]; scoped {
 		return true
 	}
 	for prefix := range numberedDescriptions[table] {
@@ -106,7 +107,7 @@ func isBindableAction(table, name string) bool {
 }
 
 func tableActionNames(table string) []string {
-	scoped := scopedDescriptions[table]
+	scoped := scopedDescriptionsMap()[table]
 	if len(scoped) == 0 {
 		return knownActionNames()
 	}

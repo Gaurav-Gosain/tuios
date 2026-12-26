@@ -108,7 +108,7 @@ func TestKeybindingsDocNamesRealTablesAndActions(t *testing.T) {
 		keys++
 		switch {
 		case current.actions:
-			if _, ok := LookupAction(m[1]); !ok && !defaults[current.table][m[1]] && scopedDescriptions[current.table][m[1]] == "" {
+			if _, ok := LookupAction(m[1]); !ok && !defaults[current.table][m[1]] && scopedDescriptionsMap()[current.table][m[1]] == "" {
 				t.Errorf("KEYBINDINGS.md:%d: %q is not an action: %s", i+1, m[1], text)
 			}
 		case current.fields != nil:

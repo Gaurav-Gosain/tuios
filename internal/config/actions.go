@@ -137,7 +137,7 @@ func CanonicalAction(name string) string {
 	if spec, ok := LookupAction(name); ok && spec.Count == 0 {
 		return spec.Name
 	}
-	if action, ok := GUIMenuIDs[name]; ok {
+	if action, ok := GUIMenuIDs()[name]; ok {
 		return action
 	}
 	return name

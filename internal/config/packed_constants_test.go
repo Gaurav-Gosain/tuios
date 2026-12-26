@@ -285,4 +285,7 @@ func TestPackedTablesFollowTheConstants(t *testing.T) {
 			t.Errorf("%s: the description %q does not say %q", path, got, want)
 		}
 	}
+	if got := lookFileKeys()["dock.tabs.style"].Accepted; !slices.Equal(got, []string{"", DockTabStylePill, DockTabStyleFlat}) {
+		t.Errorf("dock.tabs.style: accepted is %q", got)
+	}
 }

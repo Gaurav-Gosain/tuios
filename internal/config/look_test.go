@@ -145,8 +145,9 @@ func TestParseLookBoundary(t *testing.T) {
 // a registered option, none is deprecated, none reaches the host, and no key
 // whose name says it runs or names something is on it.
 func TestLookKeysAreLookKeys(t *testing.T) {
-	if len(LookKeys()) != len(lookKeys) {
-		for _, k := range lookKeys {
+	keys := lookKeysList()
+	if len(LookKeys()) != len(keys) {
+		for _, k := range keys {
 			if _, ok := LookupOption(k); !ok {
 				t.Errorf("look key %s is not a registered option", k)
 			}

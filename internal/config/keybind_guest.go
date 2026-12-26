@@ -172,165 +172,6 @@ type GuestProgram struct {
 	Note string
 }
 
-// GuestPrograms is the curated table.
-//
-// It is a curated list of defaults, not detection. Nothing here is read from
-// the program, its config, or its runtime state, so a user who moved tmux's
-// prefix to ctrl+a has an entry that is wrong for them. It is worth carrying
-// anyway: the collisions that actually bite are a short list, they are stable
-// across years, and the alternative is an interface that shows a user their
-// leader is ctrl+b without ever mentioning that so is tmux's.
-var GuestPrograms = []GuestProgram{
-	{
-		Name:  "tmux",
-		Comms: []string{"tmux", "tmux: client", "tmux: server"},
-		Keys: map[string]string{
-			"ctrl+b": "prefix (every tmux command starts here)",
-		},
-		Note: "tmux's default prefix is the same key as tuios's. Nested, the outer one wins and the inner multiplexer is unreachable.",
-	},
-	{
-		Name:  "GNU screen",
-		Comms: []string{"screen", "SCREEN"},
-		Keys: map[string]string{
-			"ctrl+a": "prefix (every screen command starts here)",
-		},
-		Note: "screen's prefix is ctrl+a, which is also readline's start-of-line.",
-	},
-	{
-		Name:  "zellij",
-		Comms: []string{"zellij"},
-		Keys: map[string]string{
-			"ctrl+p": "pane mode",
-			"ctrl+t": "tab mode",
-			"ctrl+n": "resize mode",
-			"ctrl+s": "search / scroll mode",
-			"ctrl+o": "session mode",
-			"ctrl+g": "lock the whole keyboard",
-		},
-		Note: "zellij claims a row of bare ctrl+letter chords rather than one prefix, so it collides with more of tuios than tmux does.",
-	},
-	{
-		Name:  "wlterm",
-		Comms: []string{"wlterm"},
-		Keys: map[string]string{
-			"ctrl+\\": "tapped twice, quits wlterm",
-			"ctrl+b":  "prefix, in wlterm -multi only",
-		},
-		Note: "The default single-app mode has no prefix and sends every key to the app. A compositor in a pane also wants key releases.",
-	},
-	{
-		Name:  "vim / neovim",
-		Comms: []string{"vim", "nvim", "vi", "view"},
-		Keys: map[string]string{
-			"ctrl+w": "window commands",
-			"ctrl+v": "visual block",
-			"ctrl+o": "jump back",
-			"ctrl+i": "jump forward (the same byte as Tab)",
-			"ctrl+r": "redo",
-			"ctrl+a": "increment number",
-			"ctrl+d": "half page down",
-			"ctrl+u": "half page up",
-			"ctrl+p": "keyword completion",
-			"ctrl+n": "keyword completion",
-		},
-		Note: "vim binds most of the control range. ctrl+i is the one worth knowing: it is Tab's byte, so a terminal that does not disambiguate cannot tell them apart.",
-	},
-	{
-		Name:  "emacs",
-		Comms: []string{"emacs", "emacsclient"},
-		Keys: map[string]string{
-			"ctrl+x": "the C-x prefix (half of emacs lives here)",
-			"ctrl+c": "the C-c prefix (mode-specific commands)",
-			"ctrl+a": "start of line",
-			"ctrl+e": "end of line",
-			"ctrl+k": "kill line",
-			"ctrl+s": "incremental search",
-			"ctrl+g": "cancel",
-			"ctrl+h": "help prefix",
-		},
-		Note: "emacs treats ctrl+x and ctrl+c as prefixes, so taking either one away removes a large part of the program.",
-	},
-	{
-		Name:  "readline (bash, zsh, and most REPLs)",
-		Comms: []string{"bash", "zsh", "sh", "dash", "ksh", "python", "python3", "irb", "node", "psql", "sqlite3"},
-		Keys: map[string]string{
-			"ctrl+a": "start of line",
-			"ctrl+e": "end of line",
-			"ctrl+k": "kill to end of line",
-			"ctrl+u": "kill to start of line",
-			"ctrl+w": "kill previous word",
-			"ctrl+r": "reverse history search",
-			"ctrl+l": "clear screen",
-			"ctrl+d": "end of input",
-			"ctrl+y": "yank",
-			"ctrl+t": "transpose characters",
-		},
-		Note: "Every readline program shares this set. A tuios binding on one of these keys affects the shell and every REPL it starts.",
-	},
-	{
-		Name:  "fish",
-		Comms: []string{"fish"},
-		Keys: map[string]string{
-			"ctrl+f": "accept the autosuggestion",
-			"ctrl+r": "history search",
-			"ctrl+p": "history back",
-			"ctrl+n": "history forward",
-			"alt+up": "history for the current token",
-		},
-		Note: "fish's ctrl+f is the autosuggestion, which is the thing people notice missing first.",
-	},
-	{
-		Name:  "less / man / git pager",
-		Comms: []string{"less", "man", "more", "pager"},
-		Keys: map[string]string{
-			"ctrl+f": "page forward",
-			"ctrl+b": "page back",
-			"ctrl+d": "half page down",
-			"ctrl+u": "half page up",
-		},
-		Note: "less binds ctrl+b to page back, so a leader on ctrl+b is felt in every man page.",
-	},
-	{
-		Name:  "fzf",
-		Comms: []string{"fzf"},
-		Keys: map[string]string{
-			"ctrl+j": "move down",
-			"ctrl+k": "move up",
-			"ctrl+t": "file widget",
-			"ctrl+r": "history widget",
-		},
-		Note: "fzf is usually reached through a shell widget, so its keys are live for as long as the picker is up and not before.",
-	},
-	{
-		Name:  "htop",
-		Comms: []string{"htop", "btop", "top"},
-		Keys:  map[string]string{},
-		Note:  "Function keys and letters rather than control chords, so it collides with tuios rarely.",
-	},
-	{
-		Name:  "yazi / ranger / mc",
-		Comms: []string{"yazi", "ranger", "mc", "nnn", "lf"},
-		Keys: map[string]string{
-			"ctrl+a": "select all",
-			"ctrl+r": "refresh",
-		},
-		Note: "File managers lean on plain letters, which terminal mode forwards untouched.",
-	},
-	{
-		Name:  "nano",
-		Comms: []string{"nano", "pico"},
-		Keys: map[string]string{
-			"ctrl+o": "write out",
-			"ctrl+x": "exit",
-			"ctrl+w": "search",
-			"ctrl+k": "cut line",
-			"ctrl+g": "help",
-		},
-		Note: "nano's whole command set is control chords, and it prints them along the bottom, so a stolen one is visibly broken.",
-	},
-}
-
 // GuestProgramByComm returns the curated entry whose process names include comm,
 // and whether one was found. The comparison is on the base name lowercased, so
 // /usr/bin/nvim and NVIM both land on the vim entry.
@@ -342,7 +183,7 @@ func GuestProgramByComm(comm string) (GuestProgram, bool) {
 	if comm == "" {
 		return GuestProgram{}, false
 	}
-	for _, p := range GuestPrograms {
+	for _, p := range GuestPrograms() {
 		for _, c := range p.Comms {
 			if strings.ToLower(c) == comm {
 				return p, true
@@ -385,7 +226,7 @@ func (r *KeybindRegistry) GuestClashes(running string) []GuestClash {
 	var out []GuestClash
 	for _, s := range r.TerminalModeSwallowed() {
 		key := lookupForm(s.Key)
-		for _, p := range GuestPrograms {
+		for _, p := range GuestPrograms() {
 			use, wants := p.Keys[key]
 			if !wants {
 				continue

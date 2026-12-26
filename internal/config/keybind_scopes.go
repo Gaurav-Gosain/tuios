@@ -537,7 +537,7 @@ func describeAction(action string) string {
 	if desc := ActionDescriptions()[action]; desc != "" {
 		return desc
 	}
-	if desc := GUIActionDescriptions[action]; desc != "" {
+	if desc := GUIActionDescriptions()[action]; desc != "" {
 		return desc
 	}
 	return strings.ReplaceAll(action, "_", " ")

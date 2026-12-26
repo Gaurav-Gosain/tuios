@@ -188,7 +188,7 @@ func TitleOf(id string) string {
 		return strings.TrimSuffix(t(), "…")
 	}
 	action := config.CanonicalAction(id)
-	if d := config.GUIActionDescriptions[action]; d != "" {
+	if d := config.GUIActionDescriptions()[action]; d != "" {
 		return d
 	}
 	if d := config.ActionDescriptions()[action]; d != "" {
@@ -246,7 +246,7 @@ func Catalog() []Entry {
 }
 
 func guiAction(id string) string {
-	if a, ok := config.GUIMenuIDs[id]; ok {
+	if a, ok := config.GUIMenuIDs()[id]; ok {
 		return a
 	}
 	return id

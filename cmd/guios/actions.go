@@ -378,7 +378,7 @@ func actionTitle(id string) string {
 		return t()
 	}
 	action := guiAction(id)
-	if d := config.GUIActionDescriptions[action]; d != "" {
+	if d := config.GUIActionDescriptions()[action]; d != "" {
 		return d
 	}
 	if d := config.ActionDescriptions()[action]; d != "" {

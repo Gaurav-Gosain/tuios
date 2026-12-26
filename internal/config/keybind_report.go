@@ -328,7 +328,7 @@ func (r *KeybindRegistry) Fate(key string, facts PaneFacts) KeyFate {
 
 	if fate.SwallowedInTerminal {
 		live, _ := GuestProgramByComm(facts.Command)
-		for _, p := range GuestPrograms {
+		for _, p := range GuestPrograms() {
 			use, wants := p.Keys[want]
 			if !wants {
 				continue

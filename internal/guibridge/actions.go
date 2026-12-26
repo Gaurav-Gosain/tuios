@@ -18,7 +18,7 @@ func checkAction(name string) error {
 	if strings.HasPrefix(name, config.CommandActionPrefix) {
 		return nil
 	}
-	if _, gui := config.GUIActionDescriptions[name]; gui {
+	if _, gui := config.GUIActionDescriptions()[name]; gui {
 		return errfmt.Errorf("%s is a GUI action: the GUI runs it itself", name)
 	}
 	if _, known := config.ActionDescriptions()[name]; known {

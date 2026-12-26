@@ -165,7 +165,7 @@ func findMenuAction(id string) (menuAction, bool) {
 }
 
 func guiAction(id string) string {
-	if action, ok := config.GUIMenuIDs[id]; ok {
+	if action, ok := config.GUIMenuIDs()[id]; ok {
 		return action
 	}
 	return id
@@ -378,7 +378,7 @@ func (a *App) migrateShortcuts() {
 			}
 			continue
 		}
-		action, ok := config.GUIMenuIDs[id]
+		action, ok := config.GUIMenuIDs()[id]
 		if !ok {
 			continue
 		}

@@ -29,44 +29,6 @@ const (
 	PlatformAndroid = "android"
 )
 
-var osReserved = map[string][]ReservedKey{
-	PlatformDarwin: {
-		{Key: "cmd+q", Reason: "macOS quits the app with Cmd+Q.", Owner: "gui_quit"},
-		{Key: "cmd+h", Reason: "macOS hides the app with Cmd+H."},
-		{Key: "cmd+tab", Reason: "macOS switches apps with Cmd+Tab."},
-		{Key: "cmd+shift+tab", Reason: "macOS switches apps with Cmd+Shift+Tab."},
-		{Key: "cmd+space", Reason: "macOS opens Spotlight with Cmd+Space."},
-		{Key: "cmd+`", Reason: "macOS moves between the windows of the app with Cmd+`."},
-		{Key: "cmd+alt+esc", Reason: "macOS opens Force Quit with Cmd+Option+Esc."},
-		{Key: "cmd+shift+3", Reason: "macOS takes a screenshot with Cmd+Shift+3."},
-		{Key: "cmd+shift+4", Reason: "macOS takes a screenshot with Cmd+Shift+4."},
-		{Key: "cmd+shift+5", Reason: "macOS opens the screenshot tool with Cmd+Shift+5."},
-		{Key: "ctrl+left", Reason: "macOS moves to the Space on the left with Ctrl+Left. You can turn this off in System Settings."},
-		{Key: "ctrl+right", Reason: "macOS moves to the Space on the right with Ctrl+Right. You can turn this off in System Settings."},
-		{Key: "ctrl+up", Reason: "macOS opens Mission Control with Ctrl+Up. You can turn this off in System Settings."},
-		{Key: "ctrl+down", Reason: "macOS shows the windows of the app with Ctrl+Down. You can turn this off in System Settings."},
-	},
-	PlatformWindows: {
-		{Key: "super+*", Reason: "Windows keeps the keys with the Windows key."},
-		{Key: "alt+tab", Reason: "Windows switches apps with Alt+Tab."},
-		{Key: "alt+f4", Reason: "Windows closes the window with Alt+F4."},
-		{Key: "ctrl+alt+delete", Reason: "Windows opens the security screen with Ctrl+Alt+Delete."},
-	},
-	PlatformGNOME: {
-		{Key: "super+*", Reason: "GNOME keeps the keys with the Super key."},
-		{Key: "alt+tab", Reason: "GNOME switches apps with Alt+Tab."},
-		{Key: "alt+f4", Reason: "GNOME closes the window with Alt+F4."},
-	},
-	PlatformIOS: {
-		{Key: "cmd+h", Reason: "iOS goes to the Home Screen with Cmd+H."},
-		{Key: "cmd+space", Reason: "iOS opens search with Cmd+Space."},
-		{Key: "cmd+tab", Reason: "iOS switches apps with Cmd+Tab."},
-	},
-	PlatformAndroid: {
-		{Key: "super+*", Reason: "Android keeps the keys with the Meta key."},
-	},
-}
-
 // ReservedPlatforms names the platforms whose reserved keys apply on this
 // host: darwin on macOS, windows on Windows, and gnome on a Linux desktop
 // that XDG_CURRENT_DESKTOP names as GNOME.
@@ -89,7 +51,7 @@ func ReservedFor(platform, key, action string) (ReservedKey, bool) {
 	if !ok {
 		return ReservedKey{}, false
 	}
-	for _, r := range osReserved[platform] {
+	for _, r := range osReservedMap()[platform] {
 		rmods, rbase, _ := splitKeyChord(CanonicalKey(r.Key))
 		if rbase == "*" {
 			if len(mods) > 0 && containsAll(mods, rmods) {
