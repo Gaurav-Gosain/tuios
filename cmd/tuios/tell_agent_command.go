@@ -262,7 +262,7 @@ func sendTurnRequest(verb, sessionName, window string, params map[string]any, js
 			Status string `json:"status"`
 		}
 		if jsonx.Unmarshal(raw, &reply) != nil || reply.Status != "stopped" {
-			return reportVerbError(errors.New("The daemon did not confirm the end of the turn. Check the pane."), jsonOutput)
+			return reportVerbError(errors.New("the daemon did not confirm the end of the turn. Check the pane"), jsonOutput)
 		}
 	}
 	if jsonOutput {
