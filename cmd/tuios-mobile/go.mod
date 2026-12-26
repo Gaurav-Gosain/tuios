@@ -11,7 +11,7 @@ require (
 	golang.org/x/image v0.48.0
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261223001110-fec000638166
-	tuios.dev/vt v0.3.4-0.20261226010740-beba74522487
+	tuios.dev/vt v0.3.4-0.20261226041857-a9d07ef5d1cc
 )
 
 require (
@@ -73,7 +73,7 @@ require (
 	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6 // indirect
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect
 	tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 // indirect
-	tuios.dev/ui v0.0.0-20261226010740-beba74522487 // indirect
+	tuios.dev/ui v0.0.0-20261226041857-fa61573c033a // indirect
 )
 
 replace github.com/Gaurav-Gosain/tuios => ../..
