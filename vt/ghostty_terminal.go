@@ -546,6 +546,21 @@ func (t *GhosttyTerminal) placeMarksLocked(marks []SemanticMarker, refs []*gh.Tr
 	t.semanticMarkers.replace(kept)
 }
 
+func (l *SemanticMarkerList) replace(markers []SemanticMarker) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	trimmed := int(l.trimmed.Load())
+	sorted := true
+	for i := range markers {
+		markers[i].AbsLine += trimmed
+		if i > 0 && markers[i].AbsLine < markers[i-1].AbsLine {
+			sorted = false
+		}
+	}
+	l.sorted = sorted
+	l.setMarkersLocked(markers)
+}
+
 // SetCellSize records the host cell size in pixels and forwards it so
 // XTWINOPS pixel reports are right.
 func (t *GhosttyTerminal) SetCellSize(width, height int) {

@@ -1249,7 +1249,6 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 			if prevStr == "" && prevRune != 0 {
 				rn := utf8.EncodeRune(rbuf[:], prevRune)
 				prevStr = string(rbuf[:rn])
-				prevRune = 0
 			}
 			if prevStr != "" && curStr != "" && clustersJoin(prevStr, curStr) {
 				out = append(out, clusterBreak...)
