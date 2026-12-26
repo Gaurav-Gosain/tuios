@@ -27,9 +27,8 @@ type KeybindRegistry struct {
 // NewKeybindRegistry creates a new keybind registry from config
 func NewKeybindRegistry(cfg *UserConfig) *KeybindRegistry {
 	registry := &KeybindRegistry{
-		keyToAction: make(map[string]string),
-		config:      cfg,
-		normalizer:  NewKeyNormalizer(),
+		config:     cfg,
+		normalizer: NewKeyNormalizer(),
 	}
 	registry.buildMappings()
 	return registry
@@ -50,13 +49,6 @@ func (r *KeybindRegistry) buildMappings() {
 	r.live = nil
 	r.pressesMu.Unlock()
 
-	r.addSection(r.config.Keybindings.WindowManagement)
-	r.addSection(r.config.Keybindings.Workspaces)
-	r.addSection(r.config.Keybindings.Layout)
-	r.addSection(r.config.Keybindings.ModeControl)
-	r.addSection(r.config.Keybindings.System)
-	r.addSection(r.config.Keybindings.Navigation)
-	r.addSection(r.config.Keybindings.RestoreMinimized)
 	kb := &r.config.Keybindings
 	for t := range keybindTables {
 		tbl := &keybindTables[t]
@@ -65,6 +57,9 @@ func (r *KeybindRegistry) buildMappings() {
 			keys = r.withCommands(keys, tbl.name)
 		}
 		r.sections[t] = keys
+		if Table(t) <= TableRestoreMinimized {
+			maps.Copy(r.keyToAction, keys)
+		}
 	}
 	r.menus = make(map[string]map[string]string, len(kb.Menus))
 	for _, name := range kb.MenuNames() {
@@ -74,10 +69,6 @@ func (r *KeybindRegistry) buildMappings() {
 	for _, name := range kb.ModeNames() {
 		r.modes[name] = r.sectionKeyMap(kb.Modes[name].Keys)
 	}
-}
-
-func (r *KeybindRegistry) addSection(section map[string][]string) {
-	maps.Copy(r.keyToAction, r.sectionKeyMap(section))
 }
 
 func (r *KeybindRegistry) sectionKeyMap(section map[string][]string) map[string]string {
