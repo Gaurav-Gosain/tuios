@@ -410,6 +410,7 @@ func (m *OS) inboxAgentsSelectApply() {
 	st.selectErr = ""
 	st.ck.scroll, st.ck.follow = 0, true
 	if best, ok := m.inboxAgentsBest(); ok {
+		st.ck.stay = ckAnswerFrom{}
 		st.ck.key, st.ck.akey, st.ck.pending = "", agentKey(best), ""
 		m.cockpitTouchRows()
 		m.cockpitRows()

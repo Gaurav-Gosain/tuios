@@ -320,6 +320,7 @@ func (m *OS) buildBoardRows(list []sidebarAgentEntry) []ckRow {
 func (m *OS) CockpitToggleBoard() tea.Cmd {
 	ck := &m.Inbox.ck
 	ck.board = !ck.board
+	ck.stay = ckAnswerFrom{}
 	ck.scroll, ck.idx, ck.key, ck.akey, ck.follow = 0, 0, "", "", true
 	ck.kb.add, ck.kb.drag = nil, nil
 	m.cockpitTouchRows()

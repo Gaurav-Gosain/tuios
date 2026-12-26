@@ -15,6 +15,10 @@ func (m *OS) ckAnswerFromNow(it session.AttentionItem) ckAnswerFrom {
 	from := ckAnswerFrom{requestID: it.RequestID}
 	if m.ShowInbox {
 		from.row, from.agent = m.Inbox.ck.key, m.Inbox.ck.akey
+		if from.row == "i:"+it.ID && m.UserConfig != nil && !m.UserConfig.Agents.AnswerAdvanceOn() {
+			m.Inbox.ck.stay = from
+			m.Inbox.ck.pending, m.Inbox.pendingItem = "", ""
+		}
 	}
 	return from
 }

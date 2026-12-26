@@ -182,8 +182,12 @@ func (m *OS) CockpitNextNeeds() bool {
 	rows := m.cockpitRows()
 	ck := &m.Inbox.ck
 	n := len(rows)
-	for i := 1; i <= n; i++ {
-		at := (ck.idx + i) % n
+	start := ck.idx + 1
+	if ck.key == "" && ck.stay.row != "" {
+		start = ck.idx
+	}
+	for i := range n {
+		at := (start + i) % n
 		if r := rows[at]; r.group == ckNeeds && r.cursorable() && r.kind != ckRowHead {
 			m.cockpitSetCursor(at)
 			ck.pending = ""

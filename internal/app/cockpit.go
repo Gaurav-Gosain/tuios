@@ -111,6 +111,7 @@ type cockpitState struct {
 	zoomTook                     bool
 	div                          ckDivider
 	key, akey                    string
+	stay                         ckAnswerFrom
 	idx                          int
 	hover                        string
 	scroll                       int
@@ -716,6 +717,22 @@ func (m *OS) cockpitClamp() {
 			ck.follow = true
 		}
 	}
+	if i < 0 && ck.stay.row != "" {
+		from := ck.stay
+		i = find(func(r ckRow) bool { return r.key == from.row && r.hasItem && r.item.RequestID == from.requestID })
+		if i < 0 && from.agent != "" {
+			i = find(func(r ckRow) bool {
+				return r.kind == ckRowAgent && !r.hasItem && r.agent >= 0 && agentKey(ck.agents[r.agent]) == from.agent
+			})
+		}
+		was := ck.key
+		m.cockpitSetCursor(i)
+		ck.stay = from
+		if ck.key != was {
+			ck.replyCheck = true
+		}
+		return
+	}
 	if i < 0 && ck.key != "" {
 		i = find(func(r ckRow) bool { return r.key == ck.key })
 	}
@@ -746,6 +763,7 @@ func ckNearest(rows []ckRow, idx int) int {
 
 func (m *OS) cockpitSetCursor(i int) {
 	ck := &m.Inbox.ck
+	ck.stay = ckAnswerFrom{}
 	if i < 0 || i >= len(ck.rows) {
 		ck.key, ck.akey = "", ""
 		return
@@ -813,7 +831,13 @@ func (m *OS) CockpitMove(delta int) {
 	if len(sel) == 0 {
 		return
 	}
-	if at < 0 {
+	if ck.key == "" && ck.stay.row != "" {
+		at, _ = slices.BinarySearch(sel, ck.idx)
+		if delta > 0 {
+			delta--
+		}
+		at = min(max(at+delta, 0), len(sel)-1)
+	} else if at < 0 {
 		at = 0
 	} else {
 		if delta == 1 && ck.idx+1 < len(rows) && rows[ck.idx+1].kind == ckRowMore && rows[ck.idx+1].group >= 0 && !ck.board {

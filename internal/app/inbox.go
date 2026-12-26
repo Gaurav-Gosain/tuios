@@ -1139,6 +1139,16 @@ func (m *OS) clampInboxSelection() {
 			}
 		}
 	}
+	if from := st.ck.stay; m.ShowInbox && from.row != "" {
+		st.Selected = -1
+		for i, r := range rows {
+			if r.item != nil && r.item.RequestID == from.requestID && "i:"+r.item.ID == from.row {
+				st.Selected = i
+				break
+			}
+		}
+		return
+	}
 	if st.SelectedID != "" {
 		for i, r := range rows {
 			if r.item != nil && r.item.ID == st.SelectedID {
@@ -1197,6 +1207,7 @@ func (m *OS) openInbox(filter, focus string) {
 	m.retrySketch()
 	st.agents.on = true
 	st.ck.needsOnly = false
+	st.ck.stay = ckAnswerFrom{}
 	st.Filter = filter
 	st.Selected, st.SelectedID = 0, ""
 	st.Scroll = 0
@@ -1226,6 +1237,7 @@ func (m *OS) openInbox(filter, focus string) {
 
 func (m *OS) cockpitFocusAgent(key string) {
 	ck := &m.Inbox.ck
+	ck.stay = ckAnswerFrom{}
 	ck.key, ck.akey, ck.scroll, ck.follow = "", key, 0, true
 	m.cockpitTouchRows()
 	if !ck.board && m.ckOpenGroupOf(key) {
