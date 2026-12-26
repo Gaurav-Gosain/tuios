@@ -59,7 +59,7 @@ var tokenVerbParams = map[string]map[string]tokenParam{
 		"name": tX, "pid": tX, "path": tX, "conditions": tX, "after": tX},
 	"list-tasks": {"session": tS, "stage": tI, "holder": tP, "open": tI, "project": tX, "hosts": tX, "all_sessions": tX},
 	"get-task":   {"session": tS, "id": tI},
-	"send-text":  {"session": tS, "window": tP, "text": tI, "paste": tI, "submit": tI, "allow_blocked": tI},
+	"send-text":  {"session": tS, "window": tP, "text": tI, "paste": tI, "submit": tI, "wait": tI, "allow_blocked": tI},
 	"send-keys": {"session": tS, "window": tP, "keys": tI, "literal": tI, "raw": tI, "repeat": tI,
 		"allow_blocked": tI},
 	"queue-prompt": {"check_images": tI, "session": tS, "window": tP, "text": tI, "parts": tI, "human_nonce": tI, "from": tP, "client_id": tI,

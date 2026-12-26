@@ -890,13 +890,16 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 	if (p.Literal || p.Raw) && repeat > 1 {
 		keys = strings.Repeat(p.Keys, repeat)
 	}
+	var proof mailProof
 	if pty, err := d.resolvePTYForTarget(sess, p.Window); err == nil {
 		p.Window = pty.windowID
 		use := inputKeys
 		if p.Literal || p.Raw {
 			use = inputRaw
 		}
-		if _, verr := d.agentTyping(cs, sess, p.Window, use, p.AllowBlocked); verr != nil {
+		var verr *verbError
+		proof, verr = d.agentTyping(cs, sess, p.Window, use, p.AllowBlocked)
+		if verr != nil {
 			return nil, verr
 		}
 	}
@@ -910,6 +913,9 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 			return nil, ptyWriteError(err)
 		}
 		return nil, mapResolveErr(err, sess)
+	}
+	if proof.pty != nil && win.PTYID == proof.pty.ID {
+		proof.rememberDraft(keys)
 	}
 	count := len(parsed)
 	if parsed == nil {
@@ -955,6 +961,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 		Text         string `json:"text"`
 		Paste        bool   `json:"paste"`
 		Submit       bool   `json:"submit"`
+		Wait         bool   `json:"wait"`
 		AllowBlocked bool   `json:"allow_blocked"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
@@ -969,34 +976,82 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 	if err != nil {
 		return nil, mapResolveErr(err, sess)
 	}
-	if verr := d.recheckTyping(cs, "send-text", sess, p.Window); verr != nil {
-		return nil, verr
-	}
-	if verr := d.recheckBlocked(cs, "send-text", sess, p.Window, p.AllowBlocked); verr != nil {
-		return nil, verr
-	}
 	window := pty.windowID
-	proof, verr := d.agentTyping(cs, sess, window, inputRaw, p.AllowBlocked)
+	use := inputRaw
+	if p.Wait {
+		if !p.Submit || p.AllowBlocked || p.Paste {
+			return nil, invalidParam("wait", "Use wait with submit only. Omit paste and allow_blocked.")
+		}
+		if strings.TrimSpace(promptBody(p.Text)) == "" {
+			return nil, invalidParam("text", "Give the agent a prompt that contains text.")
+		}
+		_, release := d.askTurns.take(d.ctx, nil, window, 0)
+		if release == nil {
+			return nil, newVerbError(ErrVerbBusy, "Another prompt is in progress. Wait for the agent to finish.")
+		}
+		defer release()
+		d.queue.mu.Lock()
+		pq := d.queue.panes[window]
+		delivering := pq != nil && pq.delivering
+		d.queue.mu.Unlock()
+		if delivering {
+			return nil, newVerbError(ErrVerbBusy, "The agent is taking a queued prompt. Wait for the agent to finish.")
+		}
+		use = inputSubmit
+	}
+	if verr := d.recheckTyping(cs, "send-text", sess, window); verr != nil {
+		return nil, verr
+	}
+	if verr := d.recheckBlocked(cs, "send-text", sess, window, p.AllowBlocked); verr != nil {
+		return nil, verr
+	}
+	proof, verr := d.agentTyping(cs, sess, window, use, p.AllowBlocked)
 	if verr != nil {
 		return nil, verr
 	}
 	if p.Submit {
-		ctx := withSubmitGuard(d.ctx, func() *verbError {
+		if p.Wait {
+			proof.prompt = promptBody(p.Text)
+		}
+		gate := d.newPromptGate(sess, window)
+		checkAccess := func() *verbError {
 			if verr := d.recheckTyping(cs, "send-text", sess, window); verr != nil {
 				return verr
 			}
-			if verr := d.recheckBlocked(cs, "send-text", sess, window, p.AllowBlocked); verr != nil {
+			return d.recheckBlocked(cs, "send-text", sess, window, p.AllowBlocked)
+		}
+		ctx := withPasteGuard(d.ctx, func(bracket bool) *verbError {
+			if verr := checkAccess(); verr != nil {
 				return verr
 			}
-			return d.typingLost(sess, window, proof)
+			if p.Wait && !bracket && strings.Contains(promptBody(p.Text), "\n") {
+				return newVerbError(ErrVerbAgentBlocked, "A multiline prompt needs bracketed paste. Enable bracketed paste or send one line.")
+			}
+			return inputHeld(d.beforePaste(sess, window, use, proof))
 		})
+		ctx = withSubmitGuard(ctx, func() *verbError {
+			if verr := checkAccess(); verr != nil {
+				return verr
+			}
+			if verr := d.typingLost(sess, window, proof); verr != nil {
+				if p.Wait {
+					return newVerbError(verr.Code, "tuios pasted the prompt and held Enter. "+d.promptBoxState(sess, proof)+" Check the pane before you try again.")
+				}
+				return verr
+			}
+			d.refreshPromptGate(sess, gate, proof)
+			return nil
+		})
+		target, ok := findWindowState(sess.GetState(), window)
+		if p.Wait && (!ok || proof.pty != pty || target.PTYID != pty.ID || !fanReadyStates[gate.startState.Name()] || target.AgentState != gate.startState) {
+			return nil, inputHeld("the pane changed")
+		}
 		d.noteTyped(pty, []byte(p.Text+"\r"))
 		out, id := map[string]any{"type": "ok", "window": window}, ""
-		if target, ok := findWindowState(sess.GetState(), window); ok && isAgentWindow(target) && strings.TrimSpace(p.Text) != "" {
+		if ok && isAgentWindow(target) && strings.TrimSpace(p.Text) != "" {
 			id = d.notePrompt(sess, window, p.Text)
 			out["id"] = id
 		}
-		gate := d.newPromptGate(sess, window)
 		at, err := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, window))
 		if err != nil {
 			d.queue.sent.forget(id)
@@ -1004,7 +1059,15 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 		}
 		if id != "" {
 			gate.markSubmitted(at)
-			d.watchNotedPrompt(sess, pty, gate, id)
+			if p.Wait {
+				if verr := d.confirmPrompt(sess, proof, gate, id); verr != nil {
+					return nil, verr
+				}
+				out["taken"] = true
+			} else {
+				proof.rememberDraft(promptBody(p.Text))
+				d.watchNotedPrompt(sess, pty, gate, id)
+			}
 		}
 		return out, nil
 	}
@@ -1018,6 +1081,9 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 	d.noteTyped(pty, []byte(text))
 	if _, err := pty.Write([]byte(text)); err != nil {
 		return nil, ptyWriteError(err)
+	}
+	if proof.pty == pty {
+		proof.rememberDraft(p.Text)
 	}
 	return map[string]any{"type": "ok", "window": window}, nil
 }

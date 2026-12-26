@@ -497,7 +497,7 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 				d.noteTyped(pty, data)
 			}
 			asked := session.paneAsks(pty.windowID)
-			if _, err := pty.Write(data); err != nil {
+			if _, err := pty.writeHuman(data, asked); err != nil {
 				if remote && errors.Is(err, errPaneReconnecting) && !isFocusReport(data) && !isMouseReport(data) {
 					rp.refusedInput(cs.clientID)
 				}
@@ -512,7 +512,6 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 			pty.noteProgramStatusInput(data)
 			session.TouchActive()
 			cs.lastInput.Store(time.Now().UnixNano())
-			pty.noteHumanKeyAt(data, asked)
 		} else {
 			debugLog("[DEBUG] PTY %s not found for input", shortID(ptyID))
 		}

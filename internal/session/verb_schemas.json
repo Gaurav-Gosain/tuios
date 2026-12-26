@@ -1022,8 +1022,8 @@
   },
   {
     "n": "send-text",
-    "p": "session;window;text;paste:bool=false;submit:bool=false;allow_blocked:bool=false",
-    "r": "id;window"
+    "p": "session;window;text;paste:bool=false;submit:bool=false;wait:bool=false;allow_blocked:bool=false",
+    "r": "id;taken:bool;window"
   },
   {
     "n": "session-info",

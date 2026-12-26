@@ -746,10 +746,15 @@ func (s *Session) inputLine() string {
 		}
 		return ansi.Truncate(sgrBold+"> "+sgrReset+sgrDim+hint+sgrReset, width-1, "")
 	}
-	text := strings.ReplaceAll(clean(string(s.buf)), "\n", "↵")
+	return sgrBold + "> " + sgrReset + PromptText(string(s.buf), width)
+}
+
+// PromptText returns the visible part of a draft at the given pane width.
+func PromptText(draft string, width int) string {
+	text := strings.ReplaceAll(clean(draft), "\n", "↵")
 	avail := width - 3
 	if w := ansi.StringWidth(text); avail > 0 && w > avail {
 		text = ansi.TruncateLeft(text, w-avail, "")
 	}
-	return sgrBold + "> " + sgrReset + text
+	return text
 }

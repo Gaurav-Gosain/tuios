@@ -5532,12 +5532,14 @@ Send literal text to a window's PTY. From a pane, window is required.
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
 | `text` | string |  |  | Text written verbatim to the PTY. |
 | `paste` | bool |  | `false` | Send the text as a paste. Control characters other than tab, line feed and carriage return are removed. The text is wrapped in the bracketed paste delimiters when the program in the pane turned bracketed paste on. |
-| `submit` | bool |  | `false` | Paste the text and submit it with the Enter key of the harness in the pane, after a short wait for the paste to be taken in, as ask-agent does. |
+| `submit` | bool |  | `false` | Paste the text and press the Enter key for the program in the pane. |
+| `wait` | bool |  | `false` | With submit, wait for an idle agent to take the prompt. The agent must have an empty input box. Omit paste and allow_blocked. |
 | `allow_blocked` | bool |  | `false` | From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held. |
 
 | Result field | Type | Description |
 |---|---|---|
-| `id` | string | With submit, for a pane that runs an agent: the ID of the prompt. Give it to read-agent as answer_to to get the answer to this prompt. |
+| `id` | string | With submit, the ID of the prompt for read-agent with answer_to. |
+| `taken` | bool | With wait, true when the agent takes the prompt. If tuios cannot confirm delivery, it returns prompt_stalled. |
 | `window` | string | The window id of the pane that got the text. |
 
 ```json
@@ -5549,7 +5551,7 @@ Send literal text to a window's PTY. From a pane, window is required.
 ```
 
 ```json
-{"id":1,"verb":"send-text","params":{"session":"work","text":"Fix the test\nthen commit","submit":true}}
+{"id":1,"verb":"send-text","params":{"session":"work","text":"echo ready","submit":true}}
 ```
 
 ### `session-info`

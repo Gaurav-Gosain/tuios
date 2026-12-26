@@ -1,6 +1,7 @@
 package session
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unsafe"
@@ -58,6 +59,8 @@ func (p *PTY) noteHumanKeyAt(data []byte, asked bool) {
 	} else if s := p.home.Load(); s != nil {
 		s.talked.Store(p.windowID, true)
 	}
+	p.stalledHint.Store(nil)
+	p.priorDraft.Store(nil)
 	p.humanKeyAt.Store(now)
 	if f := p.draftWatch.Load(); f != nil {
 		(*f)()
@@ -76,9 +79,23 @@ type draftGate struct {
 	own   bool
 }
 
-func (p *PTY) noteOwnText(keyAt int64) {
-	p.ownTextAt.Store(time.Now().UnixNano())
+func (p *PTY) noteOwnText(keyAt int64) int64 {
+	stamp := time.Now().UnixNano()
+	p.ownTextAt.Store(stamp)
+	p.priorDraft.Store(nil)
 	p.ownText.Store(keyAt + 1)
+	return stamp
+}
+
+func (p mailProof) rememberDraft(text string) {
+	if p.stamp == 0 || p.harness == "" || p.protocol != "" || !p.pty.ownsText() || p.pty.ownTextAt.Load() != p.stamp {
+		return
+	}
+	if text == "" || len(text) > queuePaneMaxBytes || strings.TrimSpace(text) != text || strings.ContainsAny(text, "\r\n\t\x1b") {
+		return
+	}
+	p.prompt, p.guarded = text, true
+	p.pty.priorDraft.CompareAndSwap(nil, &p)
 }
 
 func (p *PTY) ownsText() bool { return p.ownText.Load() == p.humanKeyAt.Load()+1 }
@@ -90,6 +107,8 @@ func (d *Daemon) readDraftGate(sess *Session, target *WindowState) draftGate {
 	}
 	g := draftGate{pty: pty, keyAt: pty.humanKeyAt.Load()}
 	if d.paneProtocol(target.ID) != "" {
+		box := protocolBox(pty)
+		g.draft, g.known = box.Draft, box.Known
 		return g
 	}
 	reg := d.agentMatcher.registry
@@ -107,74 +126,130 @@ func (d *Daemon) ownTextInBox(sess *Session, window string) bool {
 	return ok && d.readDraftGate(sess, target).own
 }
 
-func (q *agentQueues) ownTextLocked(d *Daemon, sess *Session, target *WindowState, pq *paneQueue, g *draftGate) (then func()) {
-	e := pq.entries[0]
-	if !g.own {
-		if pq.ownTries = 0; e.box == nil {
-			return nil
-		}
-		if !g.known {
-			q.armLocked(d, target.ID, pq, q.quietFor())
-			return func() {}
-		}
-		if e.taken = e.submitted > 0; e.taken {
-			q.sent.took(e.id)
-		} else {
-			q.sent.dropped(e.id, "its text left the prompt box")
-		}
-		gone := q.removeLocked(target.ID, pq, func(x *queueEntry) bool { return x == e })
-		if len(pq.entries) > 0 && pq.entries[0].state == queueWaiting {
-			q.armLocked(d, target.ID, pq, q.restFor())
-		}
-		return func() {
-			endQueued(gone)
-			d.publishQueued(target.ID)
-		}
+func (d *Daemon) sendOwnText(sess *Session, target *WindowState, pq *paneQueue, e *queueEntry, retry *mailProof) {
+	q, window := &d.queue, target.ID
+	state := queueDelivering
+	var gate *promptGate
+	if e.box == nil {
+		state = queueWaiting
+		gate = d.newPromptGate(sess, window)
 	}
-	if pq.ownTries >= ownTextTries {
-		g.draft = false
+	ctx := withSubmitGuard(d.ctx, func() *verbError {
+		now, ok := findWindowStatePtr(sess.GetState(), window)
+		if !ok || now.AgentStateAt != target.AgentStateAt || now.AgentSessionID != target.AgentSessionID {
+			return inputHeld(mailHeldGone)
+		}
+		if e.conv != "" && e.conv != now.AgentSessionID || d.queueOriginRefusal(e, sess, now) != "" {
+			return inputHeld(mailHeldGone)
+		}
+		if !d.sameDraft(sess, window, *retry, retry.prompt) {
+			return inputHeld(mailHeldDraft)
+		}
+		if gate != nil {
+			d.refreshPromptGate(sess, gate, *retry)
+		}
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		if q.closed || d.agentsOff.Load() || d.askTurns.busy(window) {
+			return inputHeld(mailHeldGone)
+		}
+		if q.panes[window] != pq || pq.sid != sess.ID || len(pq.entries) == 0 || pq.entries[0] != e || e.state != state {
+			return inputHeld(mailHeldGone)
+		}
 		return nil
+	})
+	at, err := submitPastes(ctx, retry.pty, nil, d.inputProfileFor(sess, window))
+	taken := false
+	if err == nil && gate != nil {
+		sess.talked.Store(window, false)
+		gate.markSubmitted(at)
+		taken, _ = d.waitPromptTaken(sess, retry.pty, gate, d.promptStall())
 	}
-	if wait := 2*q.quietFor() - time.Since(time.Unix(0, g.pty.ownTextAt.Load())); wait > 0 {
-		q.armLocked(d, target.ID, pq, wait)
-		return func() {}
-	}
-	pq.delivering, e.typing = true, true
-	q.typing++
-	return func() { d.sendOwnText(sess, target, pq, e) }
+	sess.withWindowState(window, func(now WindowState, ok bool) {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		q.typedLocked(e)
+		pq.delivering = false
+		if q.panes[window] != pq {
+			return
+		}
+		if err == nil && (gate == nil || taken) {
+			q.stampLocked(window, sess.Name(), at.UnixNano())
+		}
+		if len(pq.entries) == 0 {
+			q.unholdLocked(pq)
+			delete(q.panes, window)
+			return
+		}
+		wait := q.restFor()
+		if pq.entries[0] == e {
+			switch {
+			case gate == nil:
+				e.state = queueStalled
+				if ok && now.AgentStateAt != target.AgentStateAt {
+					e.state = queueWaiting
+				}
+			case err == nil && !taken && pq.ownTries < ownTextTries:
+				e.retry = retry
+				wait = q.quietFor()
+			}
+		}
+		if pq.entries[0].state == queueWaiting {
+			q.armLocked(d, window, pq, wait)
+		}
+	})
+	d.publishQueued(window)
 }
 
-func (d *Daemon) sendOwnText(sess *Session, target *WindowState, pq *paneQueue, e *queueEntry) {
-	q, window := &d.queue, target.ID
-	status, note, at, _ := d.typePromptWhile(sess, window, nil, func() {
-		sess.talked.Store(window, e.box != nil && e.byPerson())
-	}, inputOwn)
-	LogBasic("The prompt box of window %s holds text that tuios typed. Enter: %s %s", shortWindowID(window), status, note)
-	var done func(string)
-	q.mu.Lock()
-	q.typedLocked(e)
-	pq.delivering = false
-	live, wait := q.panes[window] == pq, q.quietFor()
-	switch {
-	case status == PromptSent && live:
-		pq.ownTries, wait = 0, q.restFor()
-		q.stampLocked(window, sess.Name(), at)
-		if e.box != nil {
-			q.sent.took(e.id)
-			q.removeLocked(window, pq, func(x *queueEntry) bool { return x == e })
-			done = e.done
+func (q *agentQueues) ownTextLocked(d *Daemon, sess *Session, target *WindowState, pq *paneQueue, g *draftGate) (then func()) {
+	e := pq.entries[0]
+	if g.own && !e.mailWake && e.state == queueWaiting {
+		if e.box == nil && e.submitted == 0 && !e.restored {
+			if draft := g.pty.priorDraft.Swap(nil); draft != nil {
+				e.retry, pq.ownTries = draft, 0
+			}
+			if e.retry == nil || e.retry.pty != g.pty || pq.ownTries >= ownTextTries {
+				return nil
+			}
+			if wait := 2*q.quietFor() - time.Since(time.Unix(0, e.retry.stamp)); wait > 0 {
+				q.armLocked(d, target.ID, pq, wait)
+				return func() {}
+			}
+			pq.ownTries++
+		} else if e.box != g.pty || e.submitted == 0 || e.retry == nil || e.retry.pty != g.pty {
+			return nil
+		} else {
+			e.state = queueDelivering
 		}
-	case status == PromptStalled:
-		pq.ownTries++
+		retry := e.retry
+		e.retry = nil
+		e.typing, pq.delivering = true, true
+		q.typing++
+		return func() { d.sendOwnText(sess, target, pq, e, retry) }
 	}
-	if live && len(pq.entries) > 0 && pq.entries[0].state == queueWaiting {
-		q.armLocked(d, window, pq, wait)
+	if !g.draft && g.known && e.box == nil {
+		e.retry = nil
 	}
-	q.mu.Unlock()
-	if done != nil {
-		done(PromptSent)
+	if e.box == nil || g.draft {
+		return nil
 	}
-	d.publishQueued(window)
+	if !g.known {
+		q.armLocked(d, target.ID, pq, q.quietFor())
+		return func() {}
+	}
+	if e.taken = e.submitted > 0; e.taken {
+		q.sent.took(e.id)
+	} else {
+		q.sent.dropped(e.id, "its text left the prompt box")
+	}
+	gone := q.removeLocked(target.ID, pq, func(x *queueEntry) bool { return x == e })
+	if len(pq.entries) > 0 && pq.entries[0].state == queueWaiting {
+		q.armLocked(d, target.ID, pq, q.restFor())
+	}
+	return func() {
+		endQueued(gone)
+		d.publishQueued(target.ID)
+	}
 }
 
 func (p *PTY) noteBoxSeen(hid string) {
@@ -195,6 +270,10 @@ func (p *PTY) tailShown(lines int) (tail, shown []string) {
 }
 
 func (p *PTY) tailShownBelow(lines int) (tail, shown []string, below int) {
+	return p.tailShownAt(lines, nil)
+}
+
+func (p *PTY) tailShownAt(lines int, positions []int) (tail, shown []string, below int) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
 	if p.terminal == nil || lines <= 0 {
@@ -260,6 +339,9 @@ func (p *PTY) tailShownBelow(lines int) (tail, shown []string, below int) {
 		if len(plainEnds) == 0 {
 			below = h - 1 - y
 		}
+		if positions != nil {
+			positions[len(plainEnds)] = y
+		}
 		plainEnds = append(plainEnds, pe)
 		if hasFaint {
 			shownLast = max(shownLast, len(faintless)-fs)
@@ -271,6 +353,9 @@ func (p *PTY) tailShownBelow(lines int) (tail, shown []string, below int) {
 	k := len(plainEnds)
 	if k == 0 {
 		return nil, nil, 0
+	}
+	if positions != nil {
+		slices.Reverse(positions[:k])
 	}
 	tail = make([]string, k)
 	ps := unsafe.String(unsafe.SliceData(plain), len(plain))

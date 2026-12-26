@@ -77,6 +77,7 @@ type queueEntry struct {
 	typing    bool
 	submitted int64
 	box       *PTY
+	retry     *mailProof
 }
 
 func (e *queueEntry) byPerson() bool {
@@ -552,6 +553,9 @@ func (d *Daemon) deliverQueued(window string) {
 		q.mu.Unlock()
 		return
 	}
+	if pq.entries[0] != seen || asks != "" {
+		gate.own = false
+	}
 	if then := q.ownTextLocked(d, sess, target, pq, &gate); then != nil {
 		q.mu.Unlock()
 		then()
@@ -635,6 +639,9 @@ func (d *Daemon) deliverQueued(window string) {
 		tell = live && e.mailWake
 		if kept {
 			e.box = gate.pty
+			if prompt != nil {
+				e.retry = prompt.retry
+			}
 		}
 		LogBasic("Queued %s was typed into window %s and not taken: %s", e.id, shortWindowID(window), note)
 	case queueRefused:

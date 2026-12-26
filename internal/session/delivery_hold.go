@@ -72,7 +72,7 @@ type deliveryHolder interface {
 
 type heldPTY struct{ *PTY }
 
-func (h heldPTY) Write(data []byte) (int, error) { return h.writeNow(data) }
+func (h heldPTY) Write(data []byte) (int, error) { return h.writeNow(data, nil, nil) }
 
 func (p *PTY) holdForDelivery() (promptPane, func()) {
 	return heldPTY{p}, p.deliveryHold.take()

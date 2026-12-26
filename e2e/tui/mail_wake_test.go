@@ -1095,3 +1095,45 @@ func TestMailWakeSurvivesALiveUpgrade(t *testing.T) {
 		pace.wait()
 	}
 }
+
+func TestProtocolMailWaitsForAnEmptyLine(t *testing.T) {
+	t.Run("acp", func(t *testing.T) {
+		checkProtocolMail(t, "acp", buildFakeACP(t), "ECHO: ")
+	})
+	t.Run("codex", func(t *testing.T) {
+		bin := filepath.Join(t.TempDir(), "codex")
+		if err := os.WriteFile(bin, []byte(crashingCodex), 0700); err != nil {
+			t.Fatal(err)
+		}
+		checkProtocolMail(t, "codex", bin, "you  ")
+	})
+}
+
+func checkProtocolMail(t *testing.T, protocol, bin, shown string) {
+	t.Helper()
+	base := t.TempDir()
+	killDaemon(t, base)
+	const session = "e2e-proto"
+	mustCLI(t, base, "start-agent", bin, "--protocol", protocol, "-s", session, "--name", "helper")
+	waitCapture(t, base, session, "helper", "> type a prompt")
+	out := mustCLI(t, base, "send-text", "-s", session, "-w", "helper", "--submit", "test prompt")
+	if !strings.Contains(out, "The prompt was typed and taken.") {
+		t.Fatalf("no proof in %q", out)
+	}
+	waitCapture(t, base, session, "helper", shown+"test prompt", "> type a prompt")
+	mustCLI(t, base, "send-text", "-s", session, "-w", "helper", "pending draft")
+	waitCapture(t, base, session, "helper", "> pending draft")
+	if out, err := tuiosCLI(t, base, "send-text", "-s", session, "-w", "helper", "--submit", "extra"); err == nil || !strings.Contains(out, "draft") {
+		t.Fatalf("checked send to a draft: %v, %s", err, out)
+	}
+	mustCLI(t, base, "send-agent-message", "-s", session, "-w", "helper", "private words")
+	stayTrue(t, "mail must leave the draft alone", mailWakeWait, func() (bool, string) {
+		text := capture(t, base, session, "helper")
+		return strings.Contains(text, "> pending draft") && !strings.Contains(text, "unread tuios"), text
+	})
+	mustCLI(t, base, "send-keys", "-s", session, "-w", "helper", "ctrl+u")
+	waitUntil(t, "the protocol pane takes the notice", 40*time.Second, func() (bool, string) {
+		text := capture(t, base, session, "helper")
+		return strings.Contains(text, shown+"You have 1 unread tuios message") && !strings.Contains(text, "private words"), text
+	})
+}

@@ -354,20 +354,23 @@ func newSendTextCommand() *cobra.Command {
 	var sendTextSession string
 	var sendTextWindow string
 	var sendTextJSON bool
-	var sendTextEnter, sendTextAllowBlocked bool
+	var sendTextEnter, sendTextSubmit, sendTextAllowBlocked bool
 	sendTextCmd := &cobra.Command{
 		Use:   "send-text <text>",
 		Short: "Write text verbatim to a pane",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runSendText(sendTextSession, sendTextWindow, args[0], sendTextEnter, sendTextAllowBlocked, sendTextJSON)
+			return runSendText(sendTextSession, sendTextWindow, args[0], sendTextEnter, sendTextSubmit, sendTextAllowBlocked, sendTextJSON)
 		},
 	}
 	addSessionFlag(sendTextCmd, &sendTextSession)
 	addWindowFlag(sendTextCmd, &sendTextWindow)
 	addJSONFlag(sendTextCmd, &sendTextJSON)
 	sendTextCmd.Flags().BoolVar(&sendTextEnter, "enter", false, "Paste the text, then press Enter. For an agent, print an ID for read-agent --answer-to")
+	sendTextCmd.Flags().BoolVar(&sendTextSubmit, "submit", false, "Send a prompt to an idle agent and wait until the agent takes it")
 	sendTextCmd.Flags().BoolVar(&sendTextAllowBlocked, "allow-blocked", false, "From a pane, type into a pane that waits on a prompt. Read the prompt first")
+	sendTextCmd.MarkFlagsMutuallyExclusive("submit", "enter")
+	sendTextCmd.MarkFlagsMutuallyExclusive("submit", "allow-blocked")
 	return sendTextCmd
 }
 

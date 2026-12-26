@@ -1057,7 +1057,13 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		return nil, verr
 	}
 	gate := d.newPromptGate(sess, target.ID)
-	ctx := withSubmitGuard(d.ctx, func() *verbError {
+	ctx := withPasteGuard(d.ctx, func(bool) *verbError {
+		if verr := d.recheckTyping(cs, "ask-agent", sess, target.ID); verr != nil {
+			return verr
+		}
+		return inputHeld(d.beforePaste(sess, target.ID, inputAsk, proof))
+	})
+	ctx = withSubmitGuard(ctx, func() *verbError {
 		if !p.AllowBlocked {
 			if verr := d.refuseBlockedAgent(sess, target.ID); verr != nil {
 				return verr
@@ -1081,6 +1087,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 
 	switch {
 	case settledBy == askSettledStalled:
+		proof.rememberDraft(promptBody(p.Text))
 		d.queue.sent.stalled(id)
 	case gate.taken != "" && gate.proves():
 		d.queue.sent.took(id)

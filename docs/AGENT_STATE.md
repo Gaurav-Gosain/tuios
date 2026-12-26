@@ -5225,11 +5225,12 @@ notice in the Inbox. A notice raises no alert, sends no push and is not in the
 count of what needs you. Nothing is dropped for waiting. The daemon log says
 when a message starts to wait, and why.
 
-Only text that you typed is your draft. When the box holds text that tuios or
-another agent typed there, such as mail whose Enter the agent did not take,
-tuios sends Enter again when the agent is at rest. It says nothing to you. It
-tries three times for each message that waits. A live upgrade keeps who typed
-the text.
+tuios can retry Enter for a queued prompt or mail. It never pastes the
+message again. The agent must be at rest in the same pane. The input box
+must show the exact text that tuios pasted on one line. A key from you, a
+different draft or a question stops the retry. tuios never retries Enter
+in a protocol pane or for `send-text --submit`. A live upgrade keeps the
+record of who typed the text. It does not carry over the final retry.
 
 Claude
 Code, Codex, omp and Antigravity have a `[prompt_box]` block. Every other
@@ -5278,28 +5279,27 @@ state change marks the next rest. For such a pane a rest after a typed message
 is also new output followed by 5 seconds of silence. Only such a pane, with
 something queued, is looked at on a timer.
 
-It is typed the way `fan` types its first prompt (see
-[Typing a prompt](#typing-a-prompt)), and the daemon then waits for the agent
-to show it took it: a state change, a finished turn, its screen showing a turn
-running with its input box empty (Claude Code), or, for a harness whose rules
-cannot show working, new output. Taken, the message leaves the queue.
-Not taken within the stall window (5 seconds), and with the text still in the
-box, tuios sends Enter once more. After that the message is marked `stalled`.
-The text is never typed again, so it is never in the box twice. For a message
-that is not mail, the Inbox gets a notice on the pane: "Your queued message was typed, but api did not take
-it. Look at the pane." A stalled message holds the ones behind it until the
-pane next shows `working` (the agent took it late, or you dealt with the
-pane), which drops it, or until you drop it with `tuios queue rm`. When its text
-was still in the box, tuios looks at the box again at the next rest and sends
-Enter if the text is there. The daemon
-watches the pane for ten minutes more, and once it turns `working` or its
-screen shows a turn running with its input box empty, the message is dropped
-and the notice closed: a hook that reports the agent's state can come late
-or never, as when Claude Code kills one at its timeout on a loaded machine.
-A finished turn or a `needs_input` does not drop the message, since the agent
-can end the turn it was on, or ask something, with the message still in its
-box.
-The watch ends early once the message leaves the queue.
+tuios types the message as it types the first prompt for `fan` (see
+[Typing a prompt](#typing-a-prompt)). It waits for the agent to show that
+it took the message. A state change, a finished turn or a working screen
+with an empty input box can confirm delivery. For a harness without a
+working rule, new output can also confirm delivery.
+
+If the agent does not confirm delivery within 5 seconds, tuios checks the
+draft before it retries Enter. If delivery remains unconfirmed, tuios marks
+the message `stalled`. For a queued prompt, the Inbox shows a notice.
+A stalled message holds the messages behind it.
+
+- For mail, tuios sends Enter at most twice, including the first attempt.
+- For a queued prompt, tuios can send Enter a third time. The agent must
+  first start working and then return to rest. The same entry must still
+  be first in the queue. tuios checks the draft again before it sends Enter.
+
+If the agent takes the message late, tuios removes it from the queue and
+closes the notice. For a stalled prompt, tuios watches for signs of work
+for up to 10 minutes. A finished turn or `needs_input` alone does not
+clear a stalled prompt. You can remove the entry with `tuios queue rm`.
+The watch ends when the entry leaves the queue.
 
 **After a restart or a crash.** The queue is on disk, so the messages wait for
 the agent in the same pane. A message that tuios was typing when it stopped is

@@ -372,10 +372,12 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 	if verr := d.recheckBlocked(cs, "paste-buffer", sess, p.Window, p.AllowBlocked); verr != nil {
 		return nil, verr
 	}
-	if _, verr := d.agentTyping(cs, sess, pty.windowID, inputRaw, p.AllowBlocked); verr != nil {
+	proof, verr := d.agentTyping(cs, sess, pty.windowID, inputRaw, p.AllowBlocked)
+	if verr != nil {
 		return nil, verr
 	}
-	text := vt.SanitizePaste(pastebuf.PasteText(b.Data, p.Raw))
+	body := vt.SanitizePaste(pastebuf.PasteText(b.Data, p.Raw))
+	text := body
 	bracketed := false
 	if text != "" && pty.BracketedPasteOn() {
 		text = bracketedPasteStart + text + bracketedPasteEnd
@@ -385,6 +387,7 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 	if _, err := pty.Write([]byte(text)); err != nil {
 		return nil, ptyWriteError(err)
 	}
+	proof.rememberDraft(body)
 	deleted := false
 	if p.Delete {
 		_, derr := store.Delete(b.Name, b.Version, f)

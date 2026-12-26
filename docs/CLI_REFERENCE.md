@@ -1968,11 +1968,17 @@ tuios send-text <text> [flags]
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
 - `-w, --window <id-or-name>`: Target window (default: focused)
-- `--enter`: Paste the text and press the Enter key of the program in the pane. For an agent, the command prints an ID for [`read-agent --answer-to`](#tuios-read-agent)
+- `--enter` pastes the text and presses Enter without waiting for confirmation.
+- `--submit` sends a prompt to an idle agent with an empty input box. It waits up to five seconds for the agent to take the prompt.
 - `--allow-blocked`: From a pane, type into a pane that waits on a prompt. Read the prompt first
-- `--json`: Output the result as JSON. Without it and without `--enter` the command prints nothing. A failure exits `1`
+- `--json`: Output the result as JSON. By default, only `--enter` and `--submit` print an agent prompt ID. A failure exits `1`
 
-To give an agent work, use [`tuios tell-agent`](#tuios-tell-agent). It proves that the agent took the text.
+With `--submit`, tuios checks for the same signs of a new turn as `start-agent --prompt`.
+Use `--submit` without `--enter` or `--allow-blocked`.
+A multiline prompt needs bracketed paste.
+If tuios cannot confirm delivery, it reports what it can see in the input box.
+Check the pane before you send the prompt again.
+Use [`tuios tell-agent`](#tuios-tell-agent) to wait for the prompt to appear in the conversation record.
 
 **Examples:**
 ```bash
@@ -1982,6 +1988,9 @@ tuios send-text 'go build ./...
 
 # Type without submitting
 tuios send-text -w build 'partial input'
+
+# Wait for the agent to take the prompt
+tuios send-text -w worker --submit 'Check the build'
 
 # Text with spaces, quotes and commas needs no flags
 tuios send-text -w build 'git commit -m "fix: cache, retries"'
@@ -4141,7 +4150,7 @@ tuios read-agent -w api --answer-to q3-7f2a41 --wait
 
 #### The answer to one prompt
 
-`tuios tell-agent`, `tuios queue` and `tuios send-text --enter` print an ID for the
+`tuios tell-agent`, `tuios queue`, `tuios send-text --submit` and `tuios send-text --enter` print an ID for the
 text that they send. The JSON result of `tuios ask-agent` has it as `id`. With
 `--answer-to`, tuios looks for that text in the conversation of the agent, at
 the time it was typed. An older answer to the same text is never printed.
