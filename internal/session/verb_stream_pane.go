@@ -512,6 +512,8 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 	}
 
 	pauseHidden := func() error {
+		releaseTerminal := sync.OnceFunc(ps.pty.holdHiddenTerminal())
+		defer releaseTerminal()
 		if held {
 			held = false
 			if !batch.Stop() {
@@ -545,7 +547,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 		}
 		finishHidden := func() error {
 			if needsSnapshot() {
-				if err := ps.writeFinalSnap(); err != nil {
+				if err := ps.writeFinalSnap(releaseTerminal); err != nil {
 					return err
 				}
 			}
@@ -607,6 +609,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 		if !needsSnapshot() {
 			if sub, ok := ps.pty.subscribeAt(ps.subID, ps.pos, false); ok {
 				ps.setSub(sub)
+				releaseTerminal()
 				return ps.writeCell()
 			}
 		}
@@ -620,6 +623,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 			}
 			return ps.exitReason()
 		}
+		releaseTerminal()
 		return ps.writeSnap()
 	}
 
@@ -1126,7 +1130,7 @@ func (ps *paneStream) setLease(cols, rows int, now bool) error {
 	return err
 }
 
-func (ps *paneStream) writeFinalSnap() error {
+func (ps *paneStream) writeFinalSnap(releaseTerminal func()) error {
 	_ = ps.pty.flushVT(ps.d.ctx)
 	w, h := ps.pty.Size()
 	release, ok := ps.d.readBudgetFor(ps.cs).acquire(int64(paneStreamScrollback+h)*int64(w)*snapCellBytes, readBudgetWait)
@@ -1135,6 +1139,7 @@ func (ps *paneStream) writeFinalSnap() error {
 	}
 	rseq := ps.pty.resizeSeq.Load()
 	st, first, ids, gfx := ps.pty.streamState(paneStreamScrollback, ps.images)
+	releaseTerminal()
 	if st == nil {
 		release()
 		return nil

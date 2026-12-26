@@ -1163,6 +1163,8 @@ type PTY struct {
 	respMu                   sync.Mutex
 	termCloseMu              sync.Mutex
 	termClosed               bool
+	termClosePending         bool
+	hiddenStreams            int
 	respRunning              atomic.Bool
 	respPending              atomic.Bool
 	vtDone                   chan struct{}
@@ -4715,15 +4717,7 @@ func (p *PTY) Close() error {
 		p.gate.wake()
 	}
 
-	p.kittyReplay.close()
-
-	p.termCloseMu.Lock()
-	p.termClosed = true
-	term := p.terminal
-	p.termCloseMu.Unlock()
-	if term != nil {
-		_ = term.Close()
-	}
+	p.closeTerminal()
 
 	p.closeWinsize()
 
@@ -4733,6 +4727,38 @@ func (p *PTY) Close() error {
 		return p.pty.Close()
 	}
 	return nil
+}
+
+func (p *PTY) holdHiddenTerminal() func() {
+	p.termCloseMu.Lock()
+	p.hiddenStreams++
+	p.termCloseMu.Unlock()
+	return func() {
+		p.termCloseMu.Lock()
+		p.hiddenStreams--
+		closeNow := p.hiddenStreams == 0 && p.termClosePending
+		p.termCloseMu.Unlock()
+		if closeNow {
+			p.closeTerminal()
+		}
+	}
+}
+
+func (p *PTY) closeTerminal() {
+	p.termCloseMu.Lock()
+	if p.hiddenStreams > 0 && !p.closedLive.Load() {
+		p.termClosePending = true
+		p.termCloseMu.Unlock()
+		return
+	}
+	p.termClosePending = false
+	p.termClosed = true
+	term := p.terminal
+	p.termCloseMu.Unlock()
+	if term != nil {
+		_ = term.Close()
+	}
+	p.kittyReplay.close()
 }
 
 // ProcessCwd returns the current working directory of the PTY's shell process.
