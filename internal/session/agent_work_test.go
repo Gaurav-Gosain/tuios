@@ -25,7 +25,8 @@ func TestNewsOfRunningCommand(t *testing.T) {
 	backdateAgentClaim(t, s, id, 90*time.Minute)
 	start := time.Now().Add(-89 * time.Minute)
 	activity := func(kind string, at time.Time) {
-		d.activity.add(s.ID, s.Name(), id, AgentActivityEntry{Kind: kind, Tool: "Bash", Target: "sleep 600", At: at.UnixNano(), recorded: quietTick(at)}, true)
+		ok := true
+		d.activity.add(s.ID, s.Name(), id, AgentActivityEntry{Kind: kind, OK: &ok, Tool: "Bash", Target: "sleep 600", At: at.UnixNano(), recorded: quietTick(at)}, true)
 	}
 	activity(ActivityTool, start.Add(-30*time.Minute))
 	activity(ActivityToolDone, start.Add(-10*time.Minute))
@@ -126,5 +127,22 @@ func TestNewsOfDetectedCommand(t *testing.T) {
 	report(AgentStateWorking)
 	if next := detectionRow(t, sp, "list-agents", s.Name(), w.ID); next["running"] != nil {
 		t.Errorf("a new turn inherited a command: %v", next["running"])
+	}
+}
+
+func TestNewsCommandMedian(t *testing.T) {
+	a := newActivityStore(nil)
+	yes, no := true, false
+	start := time.Now()
+	for i, ok := range []*bool{&yes, &yes, &no, nil} {
+		add := func(kind string, at time.Time) {
+			a.add("crew", "crew", "worker", AgentActivityEntry{Kind: kind, Tool: "Bash", Target: "make test", OK: ok, At: at.UnixNano(), recorded: quietTick(at)}, true)
+		}
+		add(ActivityTool, start)
+		add(ActivityToolDone, start.Add(time.Duration(1+i)*10*time.Minute))
+		start = start.Add(time.Hour)
+	}
+	if got := a.usualCommandTime("crew", "worker", "make test"); got != 15*time.Minute {
+		t.Fatalf("usual duration: %v", got)
 	}
 }

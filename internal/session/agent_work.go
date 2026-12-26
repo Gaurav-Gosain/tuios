@@ -112,7 +112,7 @@ func (a *activityStore) usualCommandTime(session, window, target string) time.Du
 		case ActivityPrompt, ActivityTurnEnd, ActivityToolFailed:
 			end = 0
 		case ActivityToolDone:
-			if e.Target == target && slices.Contains(shellTools, e.Tool) && (e.OK == nil || *e.OK) {
+			if e.Target == target && slices.Contains(shellTools, e.Tool) && e.OK != nil && *e.OK {
 				end = e.recorded
 			}
 		case ActivityTool:
@@ -128,7 +128,11 @@ func (a *activityStore) usualCommandTime(session, window, target string) time.Du
 		return 0
 	}
 	slices.Sort(samples)
-	return samples[len(samples)/2]
+	mid := len(samples) / 2
+	if len(samples)%2 == 0 {
+		return samples[mid-1] + (samples[mid]-samples[mid-1])/2
+	}
+	return samples[mid]
 }
 
 func (d *Daemon) commandLimit(s *Session, window, target string) time.Duration {
