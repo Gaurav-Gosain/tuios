@@ -46,7 +46,7 @@ func (t *agentEndTable) handoffNews() handoffNews {
 	defer t.mu.Unlock()
 	n := handoffNews{Deferred: slices.Clone(t.deferred), Changed: maps.Clone(t.changed), Reports: maps.Clone(t.reports)}
 	for w, r := range n.Reports {
-		n.Reports[w] = &workerReports{Start: r.Start, Sent: maps.Clone(r.Sent)}
+		n.Reports[w] = &workerReports{Start: r.Start, Ended: r.Ended, Sent: maps.Clone(r.Sent)}
 	}
 	return n
 }

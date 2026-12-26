@@ -369,6 +369,7 @@ func (d *Daemon) leadMayRead(l newsLead, session string) bool {
 }
 
 type workerReports struct {
+	Ended bool            `json:"ended,omitempty"`
 	Start int64           `json:"start"`
 	Sent  map[string]bool `json:"sent,omitempty"`
 }
@@ -385,11 +386,18 @@ func (t *agentEndTable) noteWorkerState(ev SessionEvent, at int64, remote bool) 
 	switch {
 	case ev.State == AgentStateNone.Name():
 		delete(t.reports, ev.Window)
-	case turnStartWanted(ev) && ev.hookPrevState != AgentStateNeedsInput.Name():
+	case turnStartWanted(ev):
+		if prev := t.reports[ev.Window]; ev.hookPrevState == AgentStateNeedsInput.Name() && prev != nil && !prev.Ended {
+			return
+		}
 		if t.reports == nil {
 			t.reports = make(map[string]*workerReports)
 		}
 		t.reports[ev.Window] = &workerReports{Start: at}
+	case ev.Reason != AgentReasonSilent && ev.State != AgentStateNeedsInput.Name() && ev.State != AgentStateWorking.Name():
+		if prev := t.reports[ev.Window]; prev != nil {
+			prev.Ended = true
+		}
 	}
 }
 
@@ -428,7 +436,7 @@ func (d *Daemon) recordWorkerMail(window, host, session, to string, at int64) {
 		}
 		r := t.reports[window]
 		if r == nil {
-			r = &workerReports{}
+			r = &workerReports{Ended: w.AgentState != AgentStateWorking && w.AgentState != AgentStateNeedsInput}
 			t.reports[window] = r
 		}
 		if at >= r.Start {
