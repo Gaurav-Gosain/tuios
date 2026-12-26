@@ -3,6 +3,7 @@ package input
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -385,11 +386,11 @@ func handleCommandBinding(action string) ActionHandler {
 	}
 }
 
-var globalDispatcher = NewActionDispatcher()
+var globalDispatcher = sync.OnceValue(NewActionDispatcher)
 
 // GetDispatcher returns the global action dispatcher
 func GetDispatcher() *ActionDispatcher {
-	return globalDispatcher
+	return globalDispatcher()
 }
 
 func handleNewWindow(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
