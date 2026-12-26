@@ -234,6 +234,7 @@ type NewWindowOptions struct {
 	focusAskedBy string
 	caller       *connState
 	closeAskedBy string
+	closeIf      func(WindowState) error
 	// TabKey names the workspace by its tab key, which follows it through a
 	// renumber, when the caller read the workspace's number before one it
 	// may not have seen. Zero names it by Workspace alone. See
@@ -552,15 +553,20 @@ func scratchNameIf(opts NewWindowOptions) string {
 // by names who asked, and goes to the log with the window, so a pane that is
 // gone is one grep: "closed, asked for by" and its short ID.
 func (s *Session) CloseDaemonWindow(target, by string) (string, error) {
-	return s.closeDaemonWindow(target, by, s.ClosePTY)
+	return s.closeDaemonWindow(target, by, s.ClosePTY, nil)
 }
 
-func (s *Session) closeDaemonWindow(target, by string, closePTY func(string) error) (string, error) {
+func (s *Session) closeDaemonWindow(target, by string, closePTY func(string) error, onlyIf func(WindowState) error) (string, error) {
 	var closed WindowState
 	err := s.mutateState(func(state *SessionState) error {
 		idx, err := findWindowStateIndex(state.Windows, target)
 		if err != nil {
 			return err
+		}
+		if onlyIf != nil {
+			if err := onlyIf(state.Windows[idx]); err != nil {
+				return err
+			}
 		}
 
 		closed = s.removeWindowLocked(state, idx)

@@ -74,6 +74,7 @@ type queueEntry struct {
 	conv     string
 	sender   string
 	client   *logClient
+	expect   *paneExpect
 
 	typing    bool
 	submitted int64
@@ -423,6 +424,12 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 		case AgentStateNone.Name():
 			pq.delivering = false
 			gone = q.removeLocked(ev.Window, pq, func(*queueEntry) bool { return true })
+			for _, e := range gone {
+				q.sent.dropped(e.id, "the agent left the pane")
+			}
+			if n := expecting(gone); n > 0 {
+				go d.tellQueuedGone(ev.Window, n)
+			}
 			if len(gone) > 0 {
 				LogBasic("Dropped %d queued for window %s: the agent left the pane", len(gone), shortWindowID(ev.Window))
 				go d.publishQueued(ev.Window)
@@ -447,6 +454,33 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 			q.armLocked(d, ev.Window, pq, q.restFor())
 		}
 	}
+}
+
+func expecting(gone []*queueEntry) (n int) {
+	for _, e := range gone {
+		if e.expect != nil {
+			n++
+		}
+	}
+	return n
+}
+
+func (d *Daemon) tellQueuedGone(window string, n int) {
+	sess := d.sessionHolding(window)
+	if sess == nil {
+		return
+	}
+	if w, ok := findWindowState(sess.GetState(), window); ok {
+		d.attention.openNotice(sess.Name(), w, attentionText(queuedGoneSummary(w, n), attentionMaxSummary))
+	}
+}
+
+func queuedGoneSummary(w WindowState, n int) string {
+	what := "Your message was"
+	if n > 1 {
+		what = "Your " + strconv.Itoa(n) + " messages were"
+	}
+	return what + " not typed. The agent left " + firstNonEmpty(windowLabelOf(w), "the pane") + "."
 }
 
 func endQueued(gone []*queueEntry) {
@@ -739,7 +773,7 @@ func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (
 		if claim == nil {
 			return queueRefused, "the mail claim ended", 0, nil
 		}
-		status, note, at, gate := d.typePromptWithClaim(sess, target.ID, []string{text}, submitted, inputMail, claim)
+		status, note, at, gate := d.typePromptGuarded(sess, target.ID, []string{text}, submitted, inputMail, claim, nil)
 		if status == PromptNotSent {
 			undo()
 		}
@@ -751,7 +785,7 @@ func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (
 		return queueRefused, "a pasted block could not be saved: " + err.Error(), 0, nil
 	}
 	d.queue.sent.typing(e.id, strings.Join(pastes, ""), time.Now())
-	return d.typePromptWhile(sess, target.ID, pastes, submitted, inputQueued)
+	return d.typePromptGuarded(sess, target.ID, pastes, submitted, inputQueued, nil, e.expect)
 }
 
 func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target *WindowState) string {

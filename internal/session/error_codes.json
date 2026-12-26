@@ -101,7 +101,7 @@
   },
   {
     "code": "condition_failed",
-    "description": "An if_ parameter of the call names a condition that does not hold now: another session has the name, another pane holds the card, the card moved, or the agent asks a question. Nothing was changed. The hint names the parameter. Read the state again, then decide."
+    "description": "An if_ parameter or expect names a condition that does not hold now: another session has the name, another pane holds the card, the card moved, another agent is in the pane, or the agent works or asks a question. Nothing was changed, unless the hint says that text is in the input box. The hint names the parameter. Read the state again, then decide."
   },
   {
     "code": "not_resumable",

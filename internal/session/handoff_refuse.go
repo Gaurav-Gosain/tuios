@@ -192,7 +192,7 @@ func closeExitedRemotes(sessions []*Session, shown []string) ([]string, error) {
 	}
 	closed := make([]string, 0, len(toClose))
 	for _, r := range toClose {
-		if _, err := r.sess.closeDaemonWindow(r.window, "the live upgrade, as its pane on "+r.host+" had exited", r.sess.closePTYHeld); err == nil {
+		if _, err := r.sess.closeDaemonWindow(r.window, "the live upgrade, as its pane on "+r.host+" had exited", r.sess.closePTYHeld, nil); err == nil {
 			closed = append(closed, r.label())
 		}
 	}

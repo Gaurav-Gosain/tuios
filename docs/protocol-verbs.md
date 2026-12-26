@@ -959,6 +959,7 @@ Drop messages from a pane's delivery queue before they are typed. The person, wi
 | `human_nonce` | string |  |  | The attached client's nonce, to drop as the person. One that does not verify is refused with not_human. |
 | `host` | string |  |  | A machine from [hosts]: drop from a pane's queue there, over the link. The link drops only the entries this machine queued there. Only a caller outside every pane may ask; the far machine's policy for this one must allow write. |
 | `if_no_question` | bool |  | `false` | Drop only when the agent of window asks no question now. When it asks one, nothing is dropped and the error is condition_failed. It needs window. |
+| `expect` | object |  |  | What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -1151,6 +1152,7 @@ Close a window.
 |---|---|---|---|---|
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
+| `expect` | object |  |  | What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window. |
 
 ```json
 {"id":1,"verb":"close-window","params":{"session":"work","window":"build"}}
@@ -3844,6 +3846,7 @@ Type a paste buffer into a window's PTY as a paste. Each line feed becomes a car
 | `raw` | bool |  | `false` | Keep each line feed instead of turning it into a carriage return. |
 | `version` | int |  |  | Act only while the buffer holds the content of this version, as list-buffers or show-buffer gave it. Otherwise the call answers no_buffer. |
 | `allow_blocked` | bool |  | `false` | From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held. |
+| `expect` | object |  |  | What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4207,6 +4210,7 @@ Queue a message for the agent in a pane, typed as a prompt once the agent has be
 | `from` | string |  |  | The window the message is from. From a pane, its own; omit it there. human needs human_nonce. |
 | `client_id` | string |  |  | The client's own name for this message, at most 128 bytes. Use a random id. A second call from the same sender with the same client_id for the same pane queues nothing and answers as the first did, with duplicate true. The daemon keeps the last 256 for 7 days, also after a restart. It does not go with host. |
 | `host` | string |  |  | A machine from [hosts]: queue for a pane there. This daemon passes the message to that machine's daemon over the link, where it is queued by link:THIS-MACHINE and typed. Session and window name the pane there. Only a caller outside every pane may send one; the far machine's policy for this one must allow write, and files for a block or an image. |
+| `expect` | object |  |  | What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window. harness and agent_session_id are compared again when the message is typed: a message for an agent that is no longer there is not typed, and the Inbox says so. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4879,6 +4883,7 @@ Answer the prompt an agent is blocked on, with the keys its harness's manifest d
 | `human_nonce` | string |  |  | The nonce from the attach reply of a client attached now. The Inbox sends its own. |
 | `timeout` | int |  | `5000` | Milliseconds to wait for the pane to leave needs_input after the answer, at most 30000. |
 | `risk_ack` | []string |  |  | For an approving action on a prompt that matched risk rules: exactly the rules it matched. A deny needs none. |
+| `expect` | object |  |  | What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window. respond takes only harness and agent_session_id. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -5477,6 +5482,7 @@ Send keys to a window's program: Up, PageDown, ctrl+c. With a window they go to 
 | `raw` | bool |  | `false` | Treat every character as its own key instead of splitting on spaces and commas. |
 | `repeat` | int |  | `1` | Send the whole sequence this many times, 1 to 1000. |
 | `allow_blocked` | bool |  | `false` | From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held. |
+| `expect` | object |  |  | What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -5535,6 +5541,7 @@ Send literal text to a window's PTY. From a pane, window is required.
 | `submit` | bool |  | `false` | Paste the text and press the Enter key for the program in the pane. |
 | `wait` | bool |  | `false` | With submit, wait for an idle agent to take the prompt. The agent must have an empty input box. Omit paste and allow_blocked. |
 | `allow_blocked` | bool |  | `false` | From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held. |
+| `expect` | object |  |  | What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window. With submit, a change between the text and Enter leaves the text in the input box, and the hint says so. |
 
 | Result field | Type | Description |
 |---|---|---|

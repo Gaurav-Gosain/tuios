@@ -392,10 +392,10 @@ func (d *Daemon) harnessKnown(sess *Session, windowID string) bool {
 }
 
 func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string, submitted func(), use inputUse) (string, string, int64, *promptGate) {
-	return d.typePromptWithClaim(sess, windowID, pastes, submitted, use, nil)
+	return d.typePromptGuarded(sess, windowID, pastes, submitted, use, nil, nil)
 }
 
-func (d *Daemon) typePromptWithClaim(sess *Session, windowID string, pastes []string, submitted func(), use inputUse, claim *noticeClaim) (string, string, int64, *promptGate) {
+func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []string, submitted func(), use inputUse, claim *noticeClaim, x *paneExpect) (string, string, int64, *promptGate) {
 	why, proof := d.agentInput(sess, windowID, use)
 	if why != "" {
 		return PromptNotSent, why, 0, nil
@@ -416,6 +416,9 @@ func (d *Daemon) typePromptWithClaim(sess *Session, windowID string, pastes []st
 	gate := d.newPromptGate(sess, windowID)
 	before := ""
 	ctx := withPasteGuard(d.ctx, func(bracket bool) *verbError {
+		if verr := d.expectRefusal(sess, windowID, x); verr != nil {
+			return verr
+		}
 		before = d.beforePaste(sess, windowID, use, proof)
 		if before == "" && use == inputMail && !bracket && strings.Contains(promptBody(pastes[0]), "\n") {
 			before = "the agent turned off bracketed paste"
@@ -425,6 +428,9 @@ func (d *Daemon) typePromptWithClaim(sess *Session, windowID string, pastes []st
 	held := ""
 	ctx = withSubmitGuard(ctx, func() *verbError {
 		held = d.mailProofLost(sess, windowID, proof)
+		if verr := d.expectSubmit(sess, windowID, x); verr != nil && held == "" {
+			held = verr.Message + ", so the text is typed and is not sent"
+		}
 		if held == "" {
 			d.refreshPromptGate(sess, gate, proof)
 			return nil
@@ -444,6 +450,9 @@ func (d *Daemon) typePromptWithClaim(sess *Session, windowID string, pastes []st
 	}
 	if held != "" {
 		return PromptStalled, held, time.Now().UnixNano(), gate
+	}
+	if verr, ok := errors.AsType[*verbError](err); ok && verr.Code == ErrVerbConditionFailed {
+		return PromptNotSent, verr.Message, 0, nil
 	}
 	if err != nil {
 		return PromptNotSent, "Could not write to the agent's pane: " + err.Error(), 0, nil

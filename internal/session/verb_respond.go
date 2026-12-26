@@ -365,9 +365,17 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		HumanNonce string   `json:"human_nonce"`
 		Timeout    int      `json:"timeout"`
 		RiskAck    []string `json:"risk_ack"`
+
+		Expect *paneExpect `json:"expect"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
+	}
+	if verr := p.Expect.needsWindow(p.Window); verr != nil {
+		return nil, verr
+	}
+	if p.Expect != nil && (p.Expect.AtRest || p.Expect.NoQuestion) {
+		return nil, invalidParam("expect", "respond answers a question, so expect takes only harness and agent_session_id. prompt_id names the question")
 	}
 	if !isAnswerAction(p.Action) {
 		return nil, hintedVerbError(ErrVerbInvalidParams, "action: "+echoName(p.Action)+" is not an answer", &VerbHint{
@@ -420,6 +428,9 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	slot.mu.Lock()
 	defer slot.mu.Unlock()
 
+	if verr := d.expectRefusal(sess, w.ID, p.Expect); verr != nil {
+		return nil, verr
+	}
 	look, verr := d.lookAtPrompt(sess, w.ID)
 	if verr != nil {
 		return nil, verr
@@ -487,6 +498,9 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	fresh, resolveErr := current.prompt.Resolve(p.Action, p.Value)
 	if resolveErr != nil || !slices.Equal(fresh.Move, reply.Move) || !slices.Equal(fresh.Keys, reply.Keys) || !slices.Equal(fresh.BeforeText, reply.BeforeText) {
 		return nil, promptChangedError(&look.window, "The selection changed. Check the pane.")
+	}
+	if verr := d.expectRefusal(sess, w.ID, p.Expect); verr != nil {
+		return nil, verr
 	}
 	ended := asPerson && d.personAnswers(w.ID)
 	if ended {

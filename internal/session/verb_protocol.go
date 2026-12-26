@@ -113,10 +113,11 @@ const (
 	// the prompt_id the caller read, or another client answered it first. The
 	// remedy is to read the prompt again.
 	ErrVerbPromptChanged = "prompt_changed"
-	// ErrVerbConditionFailed reports a call with an if_ parameter whose
-	// condition does not hold when the daemon would make the change: another
-	// session has the name, another pane holds the card, the card moved, or
-	// the agent asks a question. Nothing was changed.
+	// ErrVerbConditionFailed reports a call with an if_ parameter or with
+	// expect whose condition does not hold when the daemon would make the
+	// change: another session has the name, another pane holds the card, the
+	// card moved, another agent is in the pane, or the agent works or asks a
+	// question. Nothing was changed.
 	ErrVerbConditionFailed = "condition_failed"
 	// ErrVerbNotResumable reports a resume-agent call for a pane with no
 	// conversation it can resume: none was recorded, the harness has no
@@ -921,6 +922,7 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 		"load":           machineLoad(infos),
 		"link_policy":    true,
 		"pane_grants":    true,
+		"expect":         true,
 		"os":             runtime.GOOS,
 		"handoff":        HandoffVersion,
 	}

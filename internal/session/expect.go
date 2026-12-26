@@ -1,0 +1,125 @@
+package session
+
+import (
+	"encoding/json"
+	"errors"
+	"slices"
+
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+)
+
+type paneExpect struct {
+	Harness        string `json:"harness,omitempty"`
+	AgentSessionID string `json:"agent_session_id,omitempty"`
+	AtRest         bool   `json:"at_rest,omitempty"`
+	NoQuestion     bool   `json:"no_question,omitempty"`
+}
+
+var expectNames = []string{"harness", "agent_session_id", "at_rest", "no_question"}
+
+func (x *paneExpect) UnmarshalJSON(raw []byte) error {
+	var names map[string]json.RawMessage
+	if err := jsonx.Unmarshal(raw, &names); err != nil {
+		return errors.New("expect must be an object")
+	}
+	for name := range names {
+		if !slices.Contains(expectNames, name) {
+			return errors.New("expect has no condition " + echoName(name))
+		}
+	}
+	type plain paneExpect
+	return jsonx.Unmarshal(raw, (*plain)(x))
+}
+
+func (x *paneExpect) needsWindow(window string) *verbError {
+	if x != nil && window == "" {
+		return invalidParam("expect", "name the pane with window: expect looks at one pane")
+	}
+	return nil
+}
+
+func (x *paneExpect) agentOnly() *paneExpect {
+	if x == nil || x.Harness == "" && x.AgentSessionID == "" {
+		return nil
+	}
+	return &paneExpect{Harness: x.Harness, AgentSessionID: x.AgentSessionID}
+}
+
+func expectFailed(name, message string) *verbError {
+	return conditionFailed("expect."+name, message, "Read the state of the pane again, then decide.")
+}
+
+func (d *Daemon) expectLocked(sess *Session, x *paneExpect, w WindowState, found bool) *verbError {
+	if x == nil {
+		return nil
+	}
+	harness := ""
+	if isAgentWindow(w) {
+		harness = firstNonEmpty(w.AgentHarness, sess.agentClaims[w.ID].harness, w.AgentSessionHarness)
+	}
+	switch {
+	case !found:
+		return expectFailed("harness", "the pane is gone")
+	case x.Harness != "" && !isAgentWindow(w):
+		return expectFailed("harness", "the agent left the pane")
+	case x.Harness != "" && harness != x.Harness:
+		return expectFailed("harness", "another agent is in the pane now")
+	case x.AgentSessionID != "" && w.AgentSessionID != "" && w.AgentSessionID != x.AgentSessionID:
+		return expectFailed("agent_session_id", "the pane has another conversation now")
+	case x.NoQuestion && w.AgentState == AgentStateNeedsInput:
+		return expectFailed("no_question", "the agent asks a question now")
+	case x.AtRest && w.AgentState == AgentStateNeedsInput:
+		return expectFailed("at_rest", "the agent asks a question now")
+	case x.AtRest && isAgentWindow(w) && !d.agentReady(w, fanReadyStates):
+		return expectFailed("at_rest", "the agent works now")
+	}
+	return nil
+}
+
+func (d *Daemon) expectRefusal(sess *Session, window string, x *paneExpect) *verbError {
+	if x == nil {
+		return nil
+	}
+	target, verr := d.expectNow(sess, window, x)
+	if verr != nil || !x.AtRest && !x.NoQuestion {
+		return verr
+	}
+	name := "no_question"
+	if x.AtRest {
+		name = "at_rest"
+	}
+	if isAgentWindow(target) {
+		if _, asks := screenBlocked(sess.GetPTY(target.PTYID), target.AgentHarness, d.agentMatcher.registry); asks {
+			return expectFailed(name, "the agent asks a question now")
+		}
+		return nil
+	}
+	if info, running := d.foregroundResolver(sess)(target.PTYID); x.AtRest && running && !(info.atShell() && plainShell(info)) {
+		return expectFailed(name, "a program runs in the pane now")
+	}
+	return nil
+}
+
+func (d *Daemon) expectNow(sess *Session, window string, x *paneExpect) (target WindowState, verr *verbError) {
+	sess.withWindowState(window, func(w WindowState, found bool) { target, verr = w, d.expectLocked(sess, x, w, found) })
+	return target, verr
+}
+
+func (d *Daemon) writeExpecting(sess *Session, pty *PTY, x *paneExpect, data []byte) (int, error) {
+	if x == nil {
+		d.noteTyped(pty, data)
+		return pty.Write(data)
+	}
+	pty.deliveryHold.wait()
+	return pty.writeNow(data, func() *verbError {
+		return d.expectRefusal(sess, pty.windowID, x)
+	}, func() { d.noteTyped(pty, data) })
+}
+
+func (d *Daemon) expectSubmit(sess *Session, window string, x *paneExpect) *verbError {
+	verr := d.expectRefusal(sess, window, x)
+	if verr != nil {
+		verr.Hint.Detail = "The text is in the input box and Enter was not sent. Look at the pane."
+	}
+	return verr
+}

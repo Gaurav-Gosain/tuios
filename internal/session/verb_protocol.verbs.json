@@ -918,6 +918,10 @@
       {
         "name": "window",
         "description": "Window id or name. Omit to target the focused window."
+      },
+      {
+        "name": "expect",
+        "description": "What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window."
       }
     ],
     "examples": [
@@ -4710,6 +4714,10 @@
       {
         "name": "risk_ack",
         "description": "For an approving action on a prompt that matched risk rules: exactly the rules it matched. A deny needs none."
+      },
+      {
+        "name": "expect",
+        "description": "What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window. respond takes only harness and agent_session_id."
       }
     ],
     "returns": [
@@ -5316,6 +5324,10 @@
       {
         "name": "allow_blocked",
         "description": "From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held."
+      },
+      {
+        "name": "expect",
+        "description": "What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window."
       }
     ],
     "returns": [
@@ -5371,6 +5383,10 @@
       {
         "name": "allow_blocked",
         "description": "From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held."
+      },
+      {
+        "name": "expect",
+        "description": "What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window. With submit, a change between the text and Enter leaves the text in the input box, and the hint says so."
       }
     ],
     "returns": [

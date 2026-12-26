@@ -32,6 +32,8 @@ type queuePromptParams struct {
 	Parts       []queuePart `json:"parts"`
 	Host        string      `json:"host"`
 	ClientID    string      `json:"client_id"`
+
+	Expect *paneExpect `json:"expect"`
 }
 
 func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -41,6 +43,9 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	}
 	if len(p.ClientID) > queueClientIDMax {
 		return nil, invalidParam("client_id", "client_id is longer than "+strconv.Itoa(queueClientIDMax)+" bytes")
+	}
+	if verr := p.Expect.needsWindow(p.Window); verr != nil {
+		return nil, verr
 	}
 	if p.CheckImages && (p.Host != "" || p.Text != "" || p.Parts != nil || p.ClientID != "") {
 		return nil, invalidParam("check_images", "Check pictures separately from a message or a host.")
@@ -78,6 +83,11 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	state := sess.GetState()
 	target, verr := queueTarget(sess, state, p.Window)
 	if verr != nil {
+		if i, err := findWindowStateIndex(state.Windows, p.Window); err == nil && p.Expect != nil {
+			if _, gone := d.expectNow(sess, state.Windows[i].ID, p.Expect); gone != nil {
+				return nil, gone
+			}
+		}
 		return nil, verr
 	}
 	if (p.CheckImages || hasImageParts(p.Parts)) && d.inputProfileFor(sess, target.ID).Images == harness.ImagesNone {
@@ -90,7 +100,13 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	if p.CheckImages {
 		return map[string]any{"images": true}, nil
 	}
-	e.parts, e.size = p.Parts, size
+	e.parts, e.size, e.expect = p.Parts, size, p.Expect.agentOnly()
+	queue := func() (queuedResult, *verbError) {
+		if verr := d.expectRefusal(sess, target.ID, p.Expect); verr != nil {
+			return queuedResult{}, verr
+		}
+		return d.queuePrompt(sess, target, e)
+	}
 	var (
 		res    queuedResult
 		repeat bool
@@ -98,11 +114,9 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	if p.ClientID != "" {
 		key := newQueueDedupKey(e.origin, target.ID, p.ClientID)
 		e.client = key.client()
-		res, repeat, verr = d.queueDedup.once(key, queueDedupNow(), func() (queuedResult, *verbError) {
-			return d.queuePrompt(sess, target, e)
-		})
+		res, repeat, verr = d.queueDedup.once(key, queueDedupNow(), queue)
 	} else {
-		res, verr = d.queuePrompt(sess, target, e)
+		res, verr = queue()
 	}
 	if verr != nil {
 		return nil, verr
@@ -287,6 +301,8 @@ type cancelQueuedParams struct {
 	Host       string `json:"host"`
 
 	IfNoQuestion bool `json:"if_no_question"`
+
+	Expect *paneExpect `json:"expect"`
 }
 
 func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -305,6 +321,9 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 	}
 	if p.ID != "" && p.All {
 		return nil, invalidParam("all", "pass id or all, not both")
+	}
+	if verr := p.Expect.needsWindow(p.Window); verr != nil {
+		return nil, verr
 	}
 	if p.IfNoQuestion && p.Window == "" {
 		return nil, invalidParam("if_no_question", "name the pane with window: if_no_question looks at one pane")
@@ -410,12 +429,21 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 			queued = len(pq.entries)
 		}
 	}
-	if p.IfNoQuestion {
+	if p.IfNoQuestion || p.Expect != nil {
+		if verr := d.expectRefusal(sess, windows[0], p.Expect); verr != nil {
+			return nil, verr
+		}
+		var changed *verbError
 		sess.withWindowState(windows[0], func(w WindowState, found bool) {
-			if asks = found && w.AgentState == AgentStateNeedsInput; !asks {
+			asks = p.IfNoQuestion && found && w.AgentState == AgentStateNeedsInput
+			changed = d.expectLocked(sess, p.Expect, w, found)
+			if !asks && changed == nil {
 				drop()
 			}
 		})
+		if changed != nil && !asks {
+			return nil, changed
+		}
 	} else {
 		drop()
 	}

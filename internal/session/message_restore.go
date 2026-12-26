@@ -520,12 +520,15 @@ func (d *Daemon) lookAtHead(sess *Session, target *WindowState) (e *queueEntry, 
 	}
 	e = pq.entries[0]
 	check, restored, marked, use := queueEntry{origin: e.origin, parts: e.parts}, e.restored, e.marked, inputQueued
-	conv := e.conv
+	conv, expect := e.conv, e.expect
 	if e.mailWake {
 		use = inputMail
 	}
 	q.mu.Unlock()
+	_, changed := d.expectNow(sess, target.ID, expect)
 	switch {
+	case changed != nil:
+		return e, asksChat, ""
 	case !restored:
 	case d.queueOriginRefusal(&check, sess, target) != "":
 		return e, asksSender, ""
@@ -755,7 +758,7 @@ func (d *Daemon) queuedAnswered(window string, g *queueQuestion, again bool) {
 			if e.asks == asksSender {
 				e.origin = queueOrigin{kind: queueByHuman}
 			}
-			e.state, e.asks, e.restored, e.marked = queueWaiting, "", false, true
+			e.state, e.asks, e.restored, e.marked, e.expect = queueWaiting, "", false, true, nil
 			q.unmarkLocked(window, e)
 			q.sent.update(e.id, func(p *sentPrompt) { p.Stalled, p.At = false, 0 })
 		}

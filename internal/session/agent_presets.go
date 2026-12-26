@@ -192,9 +192,9 @@ func (d *Daemon) sendAfterReady(sess *Session, windowID string, steps []string) 
 		}
 		var err error
 		if key, ok := afterReadyKey(step); ok {
-			_, err = d.writeKeysToWindow(sess, windowID, step, false, false, []sendKey{key})
+			_, err = d.writeKeysToWindow(sess, windowID, step, false, false, []sendKey{key}, nil)
 		} else {
-			_, err = d.writeKeysToWindow(sess, windowID, step, true, false, nil)
+			_, err = d.writeKeysToWindow(sess, windowID, step, true, false, nil, nil)
 		}
 		if err != nil {
 			return "stopped", "Step " + echoName(step) + " and the ones after it were not sent: " + err.Error()

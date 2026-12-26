@@ -188,6 +188,7 @@ Result:
   "sessions": 2,
   "link_policy": true,
   "pane_grants": true,
+  "expect": true,
   "load": {"cores": 8, "load1": 0.84, "mem_pct": 41.5, "agents_working": 3},
   "os": "linux",
   "handoff": 3
@@ -204,6 +205,10 @@ for a link, and refuses when it is set. It is absent from an older daemon.
 platform where the daemon cannot read the peer's pid, the `tuios` CLI reads it
 and then presents `$TUIOS_PANE_ID` and `$TUIOS_PANE_TOKEN` on every
 connection it opens from a pane. It is absent from an older daemon.
+
+`expect` says the verbs that act on a pane take `expect` (see
+[What the caller saw](#what-the-caller-saw)). It is absent from an older
+daemon, which refuses the parameter with `invalid_params`.
 
 `link_allow` lists the kinds of call that the link policy allows, such as
 `["list", "mail"]`, and `link_table` names the config table that sets the list,
@@ -2163,7 +2168,7 @@ printf '{"verb":"subscribe","params":{"types":["bell","window-exit"]}}\n' | nc -
 | `rate_limited` | The sender is over the cross-agent message rate cap. |
 | `not_human` | Only the person at an attached client may make this call, and it carried no nonce from a live attach. `dismiss-attention`, `mark-attention`, `respond`, `reply-approval` and `agent-transcript` raise it. |
 | `prompt_changed` | `respond` pressed nothing: the pane is not on `needs_input`, no rule reads its prompt now, the prompt is not the one `prompt_id` names, or another client already answered it. Read it again with `peek-prompt`. |
-| `condition_failed` | An `if_` parameter names a condition that does not hold now: another session has the name, another pane holds the card, the card moved, or the agent asks a question. Nothing was changed. The hint names the parameter. |
+| `condition_failed` | An `if_` parameter or `expect` names a condition that does not hold now: another session has the name, another pane holds the card, the card moved, another agent is in the pane, or the agent works or asks a question. Nothing was changed, unless the hint says that text is in the input box. The hint names the parameter. |
 | `no_keyboard` | The target is the person's inbox, `human`, which has no pane to type into. |
 | `confirm_required` | A write by `select`, or a `ship-push` or `ship-pr`, sent nothing: it carried no `confirm` token, or a token for something other than what would be sent now. The hint lists the panes, or what the push would send, in `available`, and carries the token in `confirm`. |
 | `no_transcript` | `agent-transcript` found no transcript for the pane: it is not joined to one, or the file is gone. `read-agent` found no conversation of the agent in the pane. Nothing was read. |
@@ -3873,6 +3878,43 @@ Response:
 ```json
 {"result": {"type": "rail_pane", "window_id": "6a7ad980-...", "created": true}}
 ```
+
+### What the caller saw
+
+A client shows a pane and acts on it later. In between, the agent can start
+to work, ask a question, or leave, and another agent can take its place. The
+optional object `expect` says what the caller saw. The daemon compares it with
+the pane at the moment of the act.
+
+```json
+{"verb": "send-keys", "params": {"session": "work", "window": "api", "keys": "Enter", "expect": {"harness": "claude-code", "agent_session_id": "5f0c", "no_question": true}}}
+```
+
+| Condition | Holds when |
+| --- | --- |
+| `harness` | This agent is in the pane. |
+| `agent_session_id` | The pane has this conversation. When the caller or the daemon does not know the id, only `harness` counts. |
+| `no_question` | The agent asks no question. |
+| `at_rest` | No turn runs and no question is open. In a pane with no agent: no program runs, only the shell. |
+
+`send-keys`, `send-text`, `paste-buffer`, `queue-prompt`, `cancel-queued`,
+`respond` and `close-window` take it, together with `window`. It holds for each
+caller, also for the person.
+
+- On a difference nothing happens. The error is `condition_failed`, and
+  `hint.param` names the condition, such as `expect.at_rest`.
+- `send-text` with `submit` compares again before Enter. On a difference there,
+  the text stays in the input box, and the hint says so.
+- `queue-prompt` compares `harness` and `agent_session_id` again when it types
+  the message. When another agent is in the pane, the message is not typed. It
+  waits in the queue with the state `asks`, and the Inbox asks the person. When
+  the agent left the pane, the message is dropped, and the Inbox says so.
+- `respond` takes only `harness` and `agent_session_id`. `prompt_id` names the
+  question.
+- A condition that the daemon does not know is `invalid_params`.
+
+A daemon that knows `expect` says `"expect": true` in [hello](#hello). An older
+daemon refuses the parameter with `invalid_params`, and does nothing.
 
 ### send-keys
 

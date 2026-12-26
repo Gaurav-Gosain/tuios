@@ -41,6 +41,9 @@ func (d *Daemon) queuePromptToHost(cs *connState, p queuePromptParams) (any, *ve
 	if p.Parts != nil {
 		params["parts"] = p.Parts
 	}
+	if p.Expect != nil {
+		params["expect"] = p.Expect
+	}
 	from := linkSelfName(d.hostedPaneHostName())
 	if p.HumanNonce != "" {
 		from = "the person on " + firstNonEmpty(from, "the hub")
@@ -129,6 +132,9 @@ func (d *Daemon) cancelQueuedOnHost(cs *connState, p cancelQueuedParams) (any, *
 	}
 	if p.IfNoQuestion {
 		params["if_no_question"] = true
+	}
+	if p.Expect != nil {
+		params["expect"] = p.Expect
 	}
 	ctx, cancel := context.WithTimeout(d.ctx, queueHostBudget)
 	defer cancel()

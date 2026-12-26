@@ -68,7 +68,7 @@ func (d *Daemon) executeDaemonCommandEnv(sess *Session, commandType string, args
 			}
 			target = id
 		}
-		if _, err := sess.CloseDaemonWindow(target, base.closeAskedBy); err != nil {
+		if _, err := sess.closeDaemonWindow(target, base.closeAskedBy, sess.ClosePTY, base.closeIf); err != nil {
 			return nil, err
 		}
 		return nil, nil
@@ -223,7 +223,7 @@ func (d *Daemon) resolvePTYForTarget(sess *Session, target string) (*PTY, error)
 	return pty, nil
 }
 
-func (d *Daemon) writeKeysToWindow(sess *Session, target, keys string, literal, raw bool, parsed []sendKey) (WindowState, error) {
+func (d *Daemon) writeKeysToWindow(sess *Session, target, keys string, literal, raw bool, parsed []sendKey, x *paneExpect) (WindowState, error) {
 	state := sess.GetState()
 	resolved := target
 	if resolved == "" {
@@ -256,8 +256,7 @@ func (d *Daemon) writeKeysToWindow(sess *Session, target, keys string, literal, 
 			return win, err
 		}
 	}
-	d.noteTyped(pty, data)
-	_, err = pty.Write(data)
+	_, err = d.writeExpecting(sess, pty, x, data)
 	return win, err
 }
 

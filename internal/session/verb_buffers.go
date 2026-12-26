@@ -348,8 +348,13 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 		Raw          bool   `json:"raw"`
 		Version      uint64 `json:"version"`
 		AllowBlocked bool   `json:"allow_blocked"`
+
+		Expect *paneExpect `json:"expect"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	if verr := p.Expect.needsWindow(p.Window); verr != nil {
 		return nil, verr
 	}
 	store := d.bufferStore()
@@ -372,6 +377,9 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 	if verr := d.recheckBlocked(cs, "paste-buffer", sess, p.Window, p.AllowBlocked); verr != nil {
 		return nil, verr
 	}
+	if verr := d.expectRefusal(sess, pty.windowID, p.Expect); verr != nil {
+		return nil, verr
+	}
 	proof, verr := d.agentTyping(cs, sess, pty.windowID, inputRaw, p.AllowBlocked)
 	if verr != nil {
 		return nil, verr
@@ -383,8 +391,7 @@ func (d *Daemon) verbPasteBuffer(cs *connState, params json.RawMessage) (any, *v
 		text = bracketedPasteStart + text + bracketedPasteEnd
 		bracketed = true
 	}
-	d.noteTyped(pty, []byte(text))
-	if _, err := pty.Write([]byte(text)); err != nil {
+	if _, err := d.writeExpecting(sess, pty, p.Expect, []byte(text)); err != nil {
 		return nil, ptyWriteError(err)
 	}
 	proof.rememberDraft(body)

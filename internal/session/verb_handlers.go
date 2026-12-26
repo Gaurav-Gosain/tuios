@@ -710,8 +710,14 @@ func newWindowErr(err error, sess *Session, ws int) *verbError {
 }
 
 func (d *Daemon) verbCloseWindow(cs *connState, params json.RawMessage) (any, *verbError) {
-	var p commonParams
+	var p struct {
+		commonParams
+		Expect *paneExpect `json:"expect"`
+	}
 	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	if verr := p.Expect.needsWindow(p.Window); verr != nil {
 		return nil, verr
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
@@ -725,11 +731,23 @@ func (d *Daemon) verbCloseWindow(cs *connState, params json.RawMessage) (any, *v
 	}
 
 	onExit := func(ptyID string) { d.notifyPTYClosed(sess.ID, ptyID) }
-	if id := closeTarget(sess, p.Window); id != "" {
-		defer d.closesFor(cs, id)()
+	target := closeTarget(sess, p.Window)
+	opts := NewWindowOptions{closeAskedBy: d.askerOf(cs) + " (close-window)"}
+	if p.Expect != nil && target != "" {
+		if verr := d.expectRefusal(sess, target, p.Expect); verr != nil {
+			return nil, verr
+		}
+		opts.closeIf = func(w WindowState) error {
+			if verr := d.expectLocked(sess, p.Expect, w, true); verr != nil {
+				return verr
+			}
+			return nil
+		}
 	}
-	by := d.askerOf(cs) + " (close-window)"
-	if _, err := d.executeDaemonCommandEnv(sess, "CloseWindow", args, NewWindowOptions{closeAskedBy: by}, onExit); err != nil {
+	if target != "" {
+		defer d.closesFor(cs, target)()
+	}
+	if _, err := d.executeDaemonCommandEnv(sess, "CloseWindow", args, opts, onExit); err != nil {
 		return nil, mapResolveErr(err, sess)
 	}
 	return map[string]any{"type": "ok"}, nil
@@ -811,12 +829,17 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 		Raw          bool   `json:"raw"`
 		Repeat       int    `json:"repeat"`
 		AllowBlocked bool   `json:"allow_blocked"`
+
+		Expect *paneExpect `json:"expect"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
 	if p.Keys == "" {
 		return nil, invalidParam("keys", `keys is required, e.g. "Down" or "ctrl+c"`)
+	}
+	if verr := p.Expect.needsWindow(p.Window); verr != nil {
+		return nil, verr
 	}
 	if p.Repeat < 0 || p.Repeat > maxSendKeysRepeat {
 		return nil, invalidParam("repeat", fmt.Sprintf("repeat must be between 1 and %d, got %d", maxSendKeysRepeat, p.Repeat))
@@ -893,6 +916,9 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 	var proof mailProof
 	if pty, err := d.resolvePTYForTarget(sess, p.Window); err == nil {
 		p.Window = pty.windowID
+		if verr := d.expectRefusal(sess, p.Window, p.Expect); verr != nil {
+			return nil, verr
+		}
 		use := inputKeys
 		if p.Literal || p.Raw {
 			use = inputRaw
@@ -903,7 +929,7 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 			return nil, verr
 		}
 	}
-	win, err := d.writeKeysToWindow(sess, p.Window, keys, p.Literal, p.Raw, parsed)
+	win, err := d.writeKeysToWindow(sess, p.Window, keys, p.Literal, p.Raw, parsed, p.Expect)
 	if err != nil {
 		var unknown errUnknownKey
 		if errors.As(err, &unknown) || strings.Contains(err.Error(), "prefix key") || strings.Contains(err.Error(), "unsupported") {
@@ -963,8 +989,13 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 		Submit       bool   `json:"submit"`
 		Wait         bool   `json:"wait"`
 		AllowBlocked bool   `json:"allow_blocked"`
+
+		Expect *paneExpect `json:"expect"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	if verr := p.Expect.needsWindow(p.Window); verr != nil {
 		return nil, verr
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
@@ -1005,6 +1036,9 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 	if verr := d.recheckBlocked(cs, "send-text", sess, window, p.AllowBlocked); verr != nil {
 		return nil, verr
 	}
+	if verr := d.expectRefusal(sess, window, p.Expect); verr != nil {
+		return nil, verr
+	}
 	proof, verr := d.agentTyping(cs, sess, window, use, p.AllowBlocked)
 	if verr != nil {
 		return nil, verr
@@ -1024,6 +1058,9 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 			if verr := checkAccess(); verr != nil {
 				return verr
 			}
+			if verr := d.expectRefusal(sess, window, p.Expect); verr != nil {
+				return verr
+			}
 			if p.Wait && !bracket && strings.Contains(promptBody(p.Text), "\n") {
 				return newVerbError(ErrVerbAgentBlocked, "A multiline prompt needs bracketed paste. Enable bracketed paste or send one line.")
 			}
@@ -1031,6 +1068,9 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 		})
 		ctx = withSubmitGuard(ctx, func() *verbError {
 			if verr := checkAccess(); verr != nil {
+				return verr
+			}
+			if verr := d.expectSubmit(sess, window, p.Expect); verr != nil {
 				return verr
 			}
 			if verr := d.typingLost(sess, window, proof); verr != nil {
@@ -1078,8 +1118,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 			text = bracketedPasteStart + text + bracketedPasteEnd
 		}
 	}
-	d.noteTyped(pty, []byte(text))
-	if _, err := pty.Write([]byte(text)); err != nil {
+	if _, err := d.writeExpecting(sess, pty, p.Expect, []byte(text)); err != nil {
 		return nil, ptyWriteError(err)
 	}
 	if proof.pty == pty {
