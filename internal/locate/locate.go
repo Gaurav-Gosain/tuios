@@ -151,7 +151,6 @@ func parseLocation(s string) (Hit, bool) {
 		return Hit{}, false
 	}
 	if strings.HasPrefix(after, ":") {
-		// A grep match can itself start with digits, as in a date.
 		if c, more := digits(after[1:]); c != "" && (more == "" || more[0] == ':' || more[0] == ' ' || more[0] == '\t') {
 			h.Col, _ = number(c)
 			after = more
