@@ -28,3 +28,16 @@ func TestRelayLossNote(t *testing.T) {
 		}
 	}
 }
+
+func TestHostConnectionSuggestsStartOnlyForAStoppedDaemon(t *testing.T) {
+	for _, status := range []federation.Status{federation.StatusNoDaemon, federation.StatusUnreachable} {
+		got := hostConnectionError("lab", &federation.UnreachableError{Host: "lab", Status: status})
+		want := "tuios hosts"
+		if status == federation.StatusNoDaemon {
+			want = "tuios hosts test lab --start"
+		}
+		if got.Code != ErrVerbHostUnreachable || got.Hint == nil || got.Hint.Command != want {
+			t.Errorf("%s: got %v, hint %+v, want %q", status, got, got.Hint, want)
+		}
+	}
+}

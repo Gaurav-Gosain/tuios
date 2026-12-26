@@ -125,6 +125,10 @@ func explainHostConnectError(host string, err error) error {
 	if connect, ok := errors.AsType[*session.HostConnectError](err); ok {
 		fix := "run 'tuios hosts' to see the link, and 'tuios attach --host " + host + " NAME --ssh' to use ssh directly"
 		switch connect.Code {
+		case session.ErrVerbHostUnreachable:
+			if hint := connect.Hint; hint != nil && hint.Command != "" && hint.Command != "tuios hosts" {
+				return &diagnosticError{What: connect.Message, Fix: "run '" + hint.Command + "' and try again", Err: err}
+			}
 		case session.ErrVerbUnknownHost:
 			fix = "run 'tuios hosts' for the configured names, or 'tuios hosts add " + host + " user@machine'"
 		case session.ErrVerbProtocolMismatch, session.ErrVerbUnknownVerb:

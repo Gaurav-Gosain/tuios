@@ -94,6 +94,10 @@ func hostConnectionError(host string, err error) *verbError {
 	if refused, ok := errors.AsType[*federation.RefusedError](err); ok {
 		return verbErrParam(ErrVerbHostRefused, refused.Error(), "host", "The host is up. Close a connection to it, then try again.")
 	}
+	if down, ok := errors.AsType[*federation.UnreachableError](err); ok && down.Status == federation.StatusNoDaemon {
+		return verbErrParamCmd(ErrVerbHostUnreachable, "The tuios daemon on "+host+" is not running.", "host",
+			"tuios hosts test "+host+" --start", "Start the daemon on the host and try again.")
+	}
 	message, code := federationErrorText(err)
 	if errors.Is(err, context.DeadlineExceeded) {
 		message = fmt.Sprintf("The link to %s did not come up in %d seconds.", host, int(federationVerbBudget.Seconds()))
