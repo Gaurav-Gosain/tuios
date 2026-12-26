@@ -61,6 +61,8 @@ func (m *OS) reviewFollowRead() {
 		working    bool
 	}
 	var fresh []found
+	marked := r.follow.fresh
+	r.follow.fresh = make(map[string]bool, len(marked))
 	for fi, e := range r.files {
 		if e.file == nil {
 			continue
@@ -68,6 +70,9 @@ func (m *OS) reviewFollowRead() {
 		for hi, h := range e.file.Hunks {
 			k := reviewHunkKey(e.path, h)
 			if r.follow.seen[k] {
+				if marked[k] && r.reviewHunkShown(h) {
+					r.follow.fresh[k] = true
+				}
 				continue
 			}
 			r.follow.seen[k] = true
@@ -142,7 +147,7 @@ func (m *OS) reviewSeenUnderCursor() {
 // and reports whether there was one.
 func (m *OS) ReviewNextNew() bool {
 	r := &m.review
-	if len(r.follow.fresh) == 0 {
+	if len(r.follow.fresh) == 0 || len(r.files) == 0 {
 		return false
 	}
 	row, _ := m.reviewRowUnderCursor()
