@@ -13,7 +13,7 @@ func upgradeWindowRecords(t *testing.T, d *Daemon) {
 	var out, in handoffDaemon
 	d.handoffWindowRecords(&out)
 	roundTripJSON(t, out, &in)
-	d.childWaits, d.protoTurns, d.leadMail = childWaitTable{}, protocolTurns{}, nil
+	d.childWaits, d.protoTurns, d.leadMail, d.replyHistory = childWaitTable{}, protocolTurns{}, nil, replyHistory{}
 	d.restoreWindowRecords(in)
 }
 
@@ -90,5 +90,21 @@ func TestAnUpgradeKeepsTheAnswersOfAProtocolAgent(t *testing.T) {
 	got := readTurns(t, callP(dialVerb(t, sp), t, "read-agent", map[string]any{"session": "s", "window": w.ID, "turn": "a"}))
 	if len(got) != 1 || got[0]["answer"] != "Roses." {
 		t.Errorf("read-agent gives %v", got)
+	}
+}
+
+// TestAnUpgradeKeepsTheRepliesOfThePerson: the person steps back through the
+// messages they sent to an agent, with the pictures in them, also after an
+// upgrade. The target that was used last is still the last to be dropped.
+func TestAnUpgradeKeepsTheRepliesOfThePerson(t *testing.T) {
+	d := &Daemon{}
+	d.replyHistory.add("a", replyHistoryEntry{At: 1, Parts: []queuePart{{Kind: queuePartText, Text: "fix the header"}, {Kind: queuePartImage, Text: "shot.png", N: 1, Data: []byte{0, 255, 7}}}})
+	d.replyHistory.add("a", replyHistoryEntry{At: 2, Parts: []queuePart{{Kind: queuePartText, Text: "now the footer"}}, Dropped: []string{"big.png"}})
+	d.replyHistory.add("b", replyHistoryEntry{At: 3, Parts: []queuePart{{Kind: queuePartText, Text: "run the tests"}}})
+	d.replyHistory.list("a")
+	targets, order, bytes := d.replyHistory.targets, d.replyHistory.order, d.replyHistory.bytes
+	upgradeWindowRecords(t, d)
+	if h := &d.replyHistory; !reflect.DeepEqual(h.targets, targets) || !reflect.DeepEqual(h.order, order) || h.bytes != bytes {
+		t.Errorf("the replies are %+v in order %v with %d bytes after the upgrade, want %+v in order %v with %d", h.targets, h.order, h.bytes, targets, order, bytes)
 	}
 }

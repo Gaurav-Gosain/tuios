@@ -100,6 +100,24 @@ func (h *replyHistory) list(target string) []replyHistoryEntry {
 	return slices.Clone(list)
 }
 
+func (h *replyHistory) handoffState() []handoffReplies {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []handoffReplies
+	for _, target := range h.order {
+		out = append(out, handoffReplies{Target: target, Entries: slices.Clone(h.targets[target])})
+	}
+	return out
+}
+
+func (h *replyHistory) restore(saved []handoffReplies) {
+	for _, r := range saved {
+		for _, e := range r.Entries {
+			h.add(r.Target, e)
+		}
+	}
+}
+
 func sameParts(a, b []queuePart) bool {
 	return slices.EqualFunc(a, b, func(x, y queuePart) bool {
 		return x.Kind == y.Kind && x.Text == y.Text && x.N == y.N && string(x.Data) == string(y.Data)

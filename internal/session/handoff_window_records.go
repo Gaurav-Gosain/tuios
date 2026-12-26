@@ -67,6 +67,7 @@ func (d *Daemon) handoffWindowRecords(dr *handoffDaemon) {
 	dr.ProtocolPanes = stringSyncMap(&d.protocolPanes)
 	dr.PaneCreators = stringSyncMap(&d.paneCreators)
 	dr.ChildWaits, dr.ProtocolTurns = d.childWaits.handoffState(), d.protoTurns.handoffState()
+	dr.ReplyHistory = d.replyHistory.handoffState()
 	d.leadMailMu.Lock()
 	dr.LeadMail = maps.Clone(d.leadMail)
 	d.leadMailMu.Unlock()
@@ -106,6 +107,7 @@ func (d *Daemon) restoreWindowRecords(dr handoffDaemon) {
 		d.childPauseOver(window, "it went on before the upgrade", pause)
 	})
 	d.protoTurns.restore(dr.ProtocolTurns)
+	d.replyHistory.restore(dr.ReplyHistory)
 	d.leadMailMu.Lock()
 	d.leadMail = dr.LeadMail
 	d.leadMailMu.Unlock()

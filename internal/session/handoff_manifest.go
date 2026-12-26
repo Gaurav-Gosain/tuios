@@ -124,6 +124,7 @@ type handoffDaemon struct {
 	ChildWaits    map[string]childWaitRecord   `json:"child_waits,omitempty"`
 	ProtocolTurns map[string]protocolHistory   `json:"protocol_turns,omitempty"`
 	LeadMail      map[string]uint64            `json:"lead_mail,omitempty"`
+	ReplyHistory  []handoffReplies             `json:"reply_history,omitempty"`
 }
 
 type handoffFarHold struct {
@@ -131,6 +132,11 @@ type handoffFarHold struct {
 	Host    string `json:"host"`
 	Session string `json:"session"`
 	ID      string `json:"id"`
+}
+
+type handoffReplies struct {
+	Target  string              `json:"target"`
+	Entries []replyHistoryEntry `json:"entries"`
 }
 
 type handoffPluginPane struct {

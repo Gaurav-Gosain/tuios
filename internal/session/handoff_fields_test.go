@@ -62,7 +62,7 @@ var handoffFields = []struct {
 	}},
 	{Daemon{}, `manager listener linkListener linkHumanListener herdrListener prev keeper lastHandoff events remoteHolds
 		plugins agents attention holds log buffers queue mailWake protocolPanes reviewNotes startLock paneCreators
-		programOffers ends childWaits protoTurns leadMail`, map[string]string{
+		programOffers ends childWaits protoTurns leadMail replyHistory`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `slowCmds sigCh x11HoldsMu acceptWG handoffArgs handoffMu requests sessionOrderMu prevMu keeperMu ctx cancel
 			clientsMu hostFocusMu readBudgetOnce peerConnsMu layoutMu pendingRequestsMu hooks agentHooks hostDial
 			hostDialStreams hostSwitchesMu federationMu hostsWatcher configMu setLinkAllow pluginAsksMu notify
@@ -86,7 +86,7 @@ var handoffFields = []struct {
 		"worked out again": `auto pluginAsks reviewEngines turnMarks reviewEditCache prs attachSweep prLinks ports portWatch usage
 			goneHooks oom pool pendingResumes resumes delegates mailAsks`,
 		"lost": `artifacts herdrSeqs herdrWorkspaceMeta herdrEvents activityReports pluginConfirm responds
-			activity pastes replyHistory reviewReverts shipAsks`,
+			activity pastes reviewReverts shipAsks`,
 	}},
 	{agentEndTable{}, "deferred changed reports", map[string]string{
 		"a lock, a timer or a callback, made new": "mu sending nextAlarm tell",
@@ -98,6 +98,10 @@ var handoffFields = []struct {
 	}},
 	{childWait{}, "childWaitRecord", map[string]string{
 		"a timer, made new for a wait that is paused": "pause",
+	}},
+	{replyHistory{}, "targets order", map[string]string{
+		"a lock":                   "mu",
+		"counted from the entries": "bytes",
 	}},
 	{protocolTurns{}, "panes", map[string]string{
 		"a lock": "mu",
