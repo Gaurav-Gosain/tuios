@@ -2088,6 +2088,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		return append(hints, m.kanbanHints()...)
 	}
 	r, ok := m.cockpitSelected()
+	reviewFirst := false
 	if len(r.batch) > 0 {
 		hints = nil
 		if len(m.resumable(r.batch)) > 0 {
@@ -2101,6 +2102,10 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 	} else if ok && r.item.Given != nil {
 		hints = m.ckGivenHints(r.item)
 	} else if ok {
+		reviewFirst = len(r.batch) == 0 && r.group == ckReview && (r.agent >= 0 || r.item.Window != "")
+		if reviewFirst {
+			hints = append(hints, m.keyHints(config.ActionInboxReview, "review")...)
+		}
 		there := r.hasItem && m.inboxThere(&r.item)
 		if it, held := m.cockpitHeldItem(); held && !there && m.inboxOnScreen(&it) {
 			words := [4]string{"allow", "always", "reject", "say why"}
@@ -2204,7 +2209,10 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		}
 		hints = append(hints, overlay.Optional(m.keyHints(config.ActionInboxViewList, list))...)
 	}
-	hints = append(hints, m.keyHints(config.ActionInboxReview, "review", config.ActionInboxFilter, "filter", config.ActionInboxSelect, "search")...)
+	if !reviewFirst {
+		hints = append(hints, m.keyHints(config.ActionInboxReview, "review")...)
+	}
+	hints = append(hints, m.keyHints(config.ActionInboxFilter, "filter", config.ActionInboxSelect, "search")...)
 	if ok && r.kind != ckRowHead {
 		hints = append(hints, overlay.Optional(m.keyHints(config.ActionInboxFold, "fold group"))...)
 	}
