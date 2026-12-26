@@ -94,24 +94,24 @@ func (l *delayLink) measure(t *testing.T, transport string) {
 		railShows(t, term, session)
 		measure("session", func() { clickRailSession(t, term, session) }, has("LINK"+session+">"))
 		waitRailCurrent(t, term, session)
-		time.Sleep(l.rtt + 100*time.Millisecond)
+		pause(t, "the replies of the switch cross the link", l.rtt+100*time.Millisecond)
 	}
 	if l.sent.Load() == 0 {
 		t.Fatal("No traffic crossed the proxy.")
 	}
 	cli("set-layout", "-s", "latwork", "--tiling", "true")
-	time.Sleep(2*l.rtt + 100*time.Millisecond)
+	pause(t, "the new layout crosses the link", 2*l.rtt+100*time.Millisecond)
 	for range 3 {
 		measure("pane", func() { sendKeys(t, term, tuitest.Ctrl('b'), "w", "2") }, has("BACKPANE"))
 		waitDockWorkspace(t, term, 2)
-		time.Sleep(l.rtt + 50*time.Millisecond)
+		pause(t, "the replies of the workspace switch cross the link", l.rtt+50*time.Millisecond)
 		sendKeys(t, term, tuitest.Ctrl('b'), "w", "1")
 		waitDockWorkspace(t, term, 1)
 		railShows(t, term, "LINKlatwork>")
-		time.Sleep(l.rtt + 50*time.Millisecond)
+		pause(t, "the replies of the workspace switch cross the link", l.rtt+50*time.Millisecond)
 	}
 	mouseClick(t, term, 75, 15, tuitest.MouseLeft, 0)
-	time.Sleep(200 * time.Millisecond)
+	pause(t, "the click takes the focus", 200*time.Millisecond)
 	typeKeys := func(name, prefix string) string {
 		for _, key := range strings.Split("xkdmfpuqs", "") {
 			prefix += key
@@ -127,10 +127,10 @@ func (l *delayLink) measure(t *testing.T, transport string) {
 		t.Errorf("Wrong echo after growing the pane. Far prompt has both keys = %t\n%s", strings.Contains(out, "LINKlatwork>xk"), term.Snapshot())
 	}
 	sendKeys(t, term, tuitest.Ctrl('u'))
-	time.Sleep(l.rtt + 100*time.Millisecond)
+	pause(t, "the cleared line comes back over the link", l.rtt+100*time.Millisecond)
 	sendKeys(t, term, tuitest.Ctrl('b'), "[")
 	railShows(t, term, "LINE3000.")
-	time.Sleep(150 * time.Millisecond)
+	pause(t, "copy mode has its history before the scroll is timed", 150*time.Millisecond)
 	measure("scroll", func() { sendKeys(t, term, "g", "g") }, has("LINE0001."))
 	sendKeys(t, term, "q")
 	railShows(t, term, "LINKlatwork>")
@@ -164,7 +164,7 @@ func (l *delayLink) measure(t *testing.T, transport string) {
 	end := time.Now().Add(3 * time.Second)
 	l.resume.Store(&end)
 	sendKeys(t, term, "z", "a", "b")
-	time.Sleep(2500 * time.Millisecond)
+	pause(t, "the link stays stalled", 2500*time.Millisecond)
 	screen := term.Screen().Text()
 	t.Logf("stall %s previous=%t echoed=%t reconnect=%t", t.Name(), strings.Contains(screen, prefix), strings.Contains(screen, prefix+"z"), strings.Contains(screen, "Reconnecting"))
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return screenHas(s, prefix+"zab", "Received 12.") }, 10*time.Second); err != nil {

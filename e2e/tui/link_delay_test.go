@@ -36,9 +36,9 @@ func (l *delayLink) forward(src io.Reader, dst io.Writer, down, reliable bool) {
 	go func() {
 		defer close(done)
 		for w := range queue {
-			time.Sleep(time.Until(w.at))
+			<-time.After(time.Until(w.at))
 			if end := l.resume.Load(); end != nil {
-				time.Sleep(time.Until(*end))
+				<-time.After(time.Until(*end))
 			}
 			if _, err := dst.Write(w.data); err != nil {
 				return
