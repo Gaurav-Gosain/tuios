@@ -1,14 +1,18 @@
 package tuie2e
 
 import (
+	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"tuios.dev/trp/frame"
+	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
@@ -298,5 +302,77 @@ func TestTRPHostRunSurvivesCuts(t *testing.T) {
 	}
 	if h, out := farHost(t, near, env); h.Drops != 0 {
 		t.Fatalf("ASSERTION: the link was dialed again instead of resumed: %+v\n%s", h, out)
+	}
+}
+
+// TestTRPHostLinkRefusal checks refusals during sign-in, hello and file
+// transfer. An unrelated failure cannot pass: cp must give the reason and
+// leave the destination empty. Only a refused file stream leaves the link up.
+func TestTRPHostLinkRefusal(t *testing.T) {
+	requireReal(t, "two daemons linked over TRP")
+	for _, phase := range []string{"hello", "copy", "keys"} {
+		t.Run(phase, func(t *testing.T) {
+			r := newTRPLimitRig(t, "trp_max_daemon_conns = 4\n")
+			want, reason := "unreachable", "too many connections"
+			hold := 4
+			switch phase {
+			case "keys":
+				hold = 0
+				r.near = t.TempDir()
+				killDaemon(t, r.near)
+				trpKey(t, r.near)
+				reason = "SSH keys"
+			case "copy":
+				want, hold = "up", 3
+			}
+			if hold > 0 {
+				lc := r.open(t)
+				for range hold {
+					st, err := session.OpenStream(t.Context(), lc.c, session.StreamOpen{Family: uint32(frame.FamilyLink)}, nil)
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = st.Close() })
+					_ = st.SetReadDeadline(time.Now().Add(5 * time.Second))
+					f, err := frame.NewReader(st).Next()
+					var reply session.ErrorMsg
+					if err != nil || f.Type != frame.TypeError || reply.Decode(f.Body) != nil || reply.Code != session.CodeOK {
+						t.Fatalf("could not hold a connection: %v, %v", err, reply)
+					}
+				}
+			}
+			env, mark := startTRPHub(t, r.near, r.srv, r.srv.pin, "")
+			waitUntil(t, "the host did not settle as "+want, 15*time.Second, func() (bool, string) {
+				h, out := farHost(t, r.near, env)
+				return h.Status == want, out
+			})
+			listing, err := trpCLI(t, r.near, env, "hosts")
+			if err != nil || want != "up" && (!strings.Contains(listing, "refused this link") || !strings.Contains(listing, reason)) {
+				t.Errorf("ASSERTION: hosts lost the refusal: %v\n%s", err, listing)
+			}
+			src := filepath.Join(workDirIn(t, r.near), "refused.txt")
+			if err := os.WriteFile(src, []byte("test"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, tuiosBin, "cp", "--json", src, "far:~/")
+			cmd.Dir, cmd.Env = filepath.Dir(src), trpEnv(r.near, env...)
+			out, err := cmd.Output()
+			t.Logf("hosts:\n%s\ncp:\n%s", listing, out)
+			events := cpEvents(t, cpRun{Stdout: string(out)})
+			failed := eventsNamed(events, "failed")
+			if ctx.Err() != nil || err == nil || len(eventsNamed(events, "waiting")) != 0 || len(failed) != 1 {
+				t.Fatalf("ASSERTION: cp must stop with the refusal: %v, %v", err, ctx.Err())
+			}
+			message, _ := failed[0]["message"].(string)
+			if failed[0]["code"] != "forbidden" || !strings.Contains(message, reason) {
+				t.Errorf("ASSERTION: cp lost the refusal: %v", failed[0])
+			}
+			if _, err := os.Stat(filepath.Join(farHome(r.srv.base), "refused.txt")); !os.IsNotExist(err) {
+				t.Errorf("ASSERTION: the destination must stay absent: %v", err)
+			}
+			noSSH(t, mark)
+		})
 	}
 }

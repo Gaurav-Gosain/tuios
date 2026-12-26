@@ -607,6 +607,9 @@ func federationErrorText(err error) (string, string) {
 	if errors.Is(err, federation.ErrUnknownHost) {
 		return err.Error(), ErrVerbUnknownHost
 	}
+	if _, ok := errors.AsType[*federation.LinkRefusal](err); ok {
+		return err.Error(), ErrVerbForbidden
+	}
 	return err.Error(), ErrVerbHostUnreachable
 }
 

@@ -17,6 +17,7 @@ import (
 )
 
 type trpLimitRig struct {
+	near   string
 	srv    trpServer
 	pin    transport.Pin
 	signer ssh.Signer
@@ -51,7 +52,7 @@ func newTRPLimitRig(t *testing.T, limits string) *trpLimitRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &trpLimitRig{srv: srv, pin: pin, signer: signer}
+	return &trpLimitRig{near: base, srv: srv, pin: pin, signer: signer}
 }
 
 type trpLimitConn struct {
