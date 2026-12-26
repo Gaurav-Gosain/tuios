@@ -54,12 +54,30 @@ func paneChanged(who string, err error) string {
 		return ""
 	}
 	switch e.Hint.Param {
-	case "expect.harness", "expect.agent_session_id":
+	case "expect.harness":
+		if e.Message == "tuios cannot confirm the agent in front" {
+			return "tuios cannot confirm that " + who + " is in front."
+		}
 		return "The agent in the pane of " + who + " changed."
+	case "expect.agent_session_id":
+		return who + " has another conversation now."
 	case "expect.no_question":
 		return who + " asks a question now."
 	case "expect.at_rest":
-		return who + " is busy now."
+		switch e.Message {
+		case "the agent works now":
+			return who + " is busy now."
+		case "the agent asks a question now":
+			return who + " asks a question now."
+		case "the agent reported an error":
+			return who + " reported an error."
+		case "the agent reached a limit":
+			return who + " reached a limit."
+		case "the state of the agent is unknown":
+			return "The state of " + who + " is unknown."
+		default:
+			return "tuios cannot confirm that " + who + " is at rest."
+		}
 	}
 	return ""
 }

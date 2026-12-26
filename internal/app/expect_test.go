@@ -69,3 +69,19 @@ func TestActsOnWhatThePersonSaw(t *testing.T) {
 		})
 	}
 }
+
+func TestExpectRestNotice(t *testing.T) {
+	for message, word := range map[string]string{
+		"the state of the agent is unknown":             "unknown",
+		"the agent reported an error":                   "error",
+		"the agent reached a limit":                     "limit",
+		"the agent asks a question now":                 "question",
+		"the agent works now":                           "busy",
+		"tuios cannot identify the program in the pane": "cannot",
+	} {
+		got := paneChanged("worker", &session.VerbCallError{Code: session.ErrVerbConditionFailed, Message: message, Hint: &session.VerbHint{Param: "expect.at_rest"}})
+		if !strings.Contains(got, word) {
+			t.Errorf("%q: got %q, want %q", message, got, word)
+		}
+	}
+}
