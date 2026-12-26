@@ -60,6 +60,7 @@ type leadRead struct {
 type newsLine struct {
 	name, args, text string
 	finished         bool
+	open             bool
 	turn             uint64
 }
 
@@ -218,6 +219,9 @@ func (b *leadBatch) addNews(n childNews) {
 	i := b.newsAt(n.window)
 	if i < 0 {
 		b.news = append(b.news, n)
+		return
+	}
+	if n.at < b.news[i].at {
 		return
 	}
 	n.finished = n.finished || b.news[i].finished
@@ -502,6 +506,7 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 	case finishState(w.AgentState) && n.finished && w.ShownWaitsOn() == "":
 		line.turn = w.CompletionSeq
 		if d.turnOpen(sess, w) {
+			line.open = true
 			return line, w.AgentState, at, false
 		}
 		sum, _ := d.agents.unannounced(sess.ID, w.ID)
@@ -581,6 +586,10 @@ func (d *Daemon) tellLead(lead newsLead, alarm uint64) {
 			continue
 		}
 		line, state, at, ok := d.newsLineOf(lead, n)
+		if line.open && !last {
+			d.ends.add(lead, time.Now(), nil, n)
+			continue
+		}
 		if !ok || d.ends.wasTold(lead.reader(), n.window, at) {
 			continue
 		}
@@ -700,7 +709,12 @@ func (d *Daemon) currentNews(e outboxEntry) json.RawMessage {
 		}
 		n := childNews{window: f.Window, session: f.Session, at: f.At, finished: finishState(f.State)}
 		line, state, at, ok := d.newsLineOf(lead, n)
-		if ok && d.ends.currentFact(f, state, at, line.turn) && !d.ends.wasTold(lead.reader(), f.Window, at) {
+		if !d.ends.currentFact(f, state, at, line.turn) || d.ends.wasTold(lead.reader(), f.Window, at) {
+			continue
+		}
+		if line.open {
+			d.ends.add(lead, time.Now(), nil, n)
+		} else if ok {
 			lines = append(lines, line)
 		}
 	}

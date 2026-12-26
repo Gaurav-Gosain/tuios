@@ -147,12 +147,14 @@ func TestNewsWaitsForTheTurn(t *testing.T) {
 	}
 	agentInPane(t, d, s, id, "claude", "sleep 600\n")
 	joinRecord(t, s, id, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "first", "Check this", "")+recLine(t, map[string]any{"type": "assistant", "timestamp": "2026-12-23T10:00:01Z", "message": map[string]any{"id": "m1", "stop_reason": "tool_use", "content": []any{map[string]any{"type": "text", "text": "Checking."}}}}))
-	newsState(t, s, id, AgentStateIdle, "")
-	d.flushAgentEnds()
+	newsState(t, s, id, AgentStateDone, "early")
+	d.ends.mu.Lock()
+	alarm := d.ends.leads[l.key()].alarm
+	d.ends.mu.Unlock()
+	d.tellLead(l, alarm)
 	if got := inbox.mail(); len(got) != 0 {
 		t.Fatalf("an open turn produced a notice: %v", got)
 	}
-	newsState(t, s, id, AgentStateWorking, "")
 	joinRecord(t, s, id, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "first", "Check this", "Checked."))
 	newsState(t, s, id, AgentStateDone, "Checked.")
 	d.flushAgentEnds()
