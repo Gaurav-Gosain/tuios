@@ -343,18 +343,26 @@ func getInputHandler() InputHandler {
 	return nil
 }
 
+const configCheckDelay = 100 * time.Millisecond
+
+type configCheckMsg struct{}
+
 func (m *OS) reportConfigWarnings() {
+	var warnings []string
+	if m.UserConfig != nil {
+		warnings = config.ConfigWarningsWithRegistry(m.UserConfig, m.KeybindRegistry)
+	}
 	if caps := m.hostCaps(); caps != nil {
 		for _, w := range caps.Warnings {
-			if !slices.Contains(m.ConfigWarnings, w) {
-				m.ConfigWarnings = append(m.ConfigWarnings, w)
+			if !slices.Contains(warnings, w) {
+				warnings = append(warnings, w)
 			}
 		}
 	}
 	for _, notice := range m.ConfigNotices {
 		m.Log("INFO", "Config: %s", notice)
 	}
-	if len(m.ConfigWarnings) == 0 {
+	if len(warnings) == 0 {
 		if n := len(m.ConfigNotices); n > 0 {
 			m.ShowNotification(
 				plural.Count(n, "setting")+" "+plural.Word(n, "works", "work")+
@@ -365,11 +373,11 @@ func (m *OS) reportConfigWarnings() {
 		}
 		return
 	}
-	for _, warning := range m.ConfigWarnings {
+	for _, warning := range warnings {
 		m.LogWarn("Config: %s", warning)
 	}
 	m.ShowNotification(
-		plural.Count(len(m.ConfigWarnings), "config problem")+", see the log viewer",
+		plural.Count(len(warnings), "config problem")+", see the log viewer",
 		"warning",
 		5*time.Second,
 	)
@@ -380,7 +388,6 @@ func (m *OS) reportConfigWarnings() {
 // Note: Mouse tracking, bracketed paste, and focus reporting are now configured
 // in the View() method as per bubbletea v2.0.0-beta.5 API changes.
 func (m *OS) Init() tea.Cmd {
-	m.reportConfigWarnings()
 	m.keepsSwitchFrames()
 	if m.sidebarSessionEvents == nil {
 		m.sidebarSessionEvents = make(chan sidebarSessionEvent, 64)
@@ -391,6 +398,7 @@ func (m *OS) Init() tea.Cmd {
 	}
 
 	cmds := []tea.Cmd{
+		tea.Tick(configCheckDelay, func(time.Time) tea.Msg { return configCheckMsg{} }),
 		m.listenSidebarSession(),
 		m.watchAttachLink(),
 		m.refreshSidebarSessions(),
@@ -1198,6 +1206,10 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			return m, tea.Batch(listen, due)
 		}
 		return m, listen
+
+	case configCheckMsg:
+		m.reportConfigWarnings()
+		return m, nil
 
 	case screenReleaseMsg:
 		m.releaseScreen()

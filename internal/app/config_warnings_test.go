@@ -18,13 +18,10 @@ func TestConfigProblemsAreVisibleOnceTheTUIIsUp(t *testing.T) {
 	cfg.Appearance.BorderStyle = "definitely-not-a-border"
 
 	o := NewOS(OSOptions{UserConfig: cfg})
-	if len(o.ConfigWarnings) == 0 {
-		t.Fatal("a bad border style produced no config warnings")
-	}
-
 	logsBefore := len(o.LogMessages)
 	notificationsBefore := len(o.Notifications)
 	o.Init()
+	o.Update(configCheckMsg{})
 
 	if len(o.LogMessages) <= logsBefore {
 		t.Error("config problems were not written to the in-app log")
@@ -49,13 +46,15 @@ func TestConfigProblemsAreVisibleOnceTheTUIIsUp(t *testing.T) {
 // users learn to ignore.
 func TestACleanConfigSaysNothing(t *testing.T) {
 	o := NewOS(OSOptions{UserConfig: config.DefaultConfig()})
-	if len(o.ConfigWarnings) != 0 {
-		t.Fatalf("the default config warns about itself: %v", o.ConfigWarnings)
-	}
-
-	notificationsBefore := len(o.Notifications)
+	notificationsBefore, logsBefore := len(o.Notifications), len(o.LogMessages)
 	o.Init()
+	o.Update(configCheckMsg{})
 	if len(o.Notifications) != notificationsBefore {
 		t.Error("a clean config raised a notification")
+	}
+	for _, line := range o.LogMessages[logsBefore:] {
+		if strings.HasPrefix(line.Message, "Config: ") {
+			t.Errorf("the default config warns about itself: %s", line.Message)
+		}
 	}
 }
