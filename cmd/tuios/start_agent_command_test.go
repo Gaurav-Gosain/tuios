@@ -40,3 +40,16 @@ func TestStartAgentWithoutAnAgentShowsHowToChooseOne(t *testing.T) {
 		t.Fatalf("want an example and the preset option, got %v", err)
 	}
 }
+
+func TestStartAgentAttachCommand(t *testing.T) {
+	for _, tc := range []struct{ host, name, want string }{
+		{"", "review", "tuios attach review"},
+		{"lab", "two words", "tuios attach --host lab 'two words'"},
+		{"", "-a", "tuios attach -- -a"},
+		{"", "review; exit", "tuios attach 'review; exit'"},
+	} {
+		if got := agentAttachCommand(tc.host, tc.name); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}

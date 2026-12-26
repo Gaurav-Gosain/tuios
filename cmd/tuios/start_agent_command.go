@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 	"github.com/spf13/cobra"
 )
 
@@ -278,15 +279,19 @@ func runStartAgent(o startAgentOptions, jsonOutput bool) error {
 		}
 		switch {
 		case res.Outcome == "started":
-			fmt.Printf("%s started%s. Pane %s\n", who, t.on(), res.WindowID)
+			fmt.Printf("%s started%s.\n", who, t.on())
 		case res.Ready:
-			fmt.Printf("%s is ready: it reads %s%s. Pane %s\n", who, plainLine(res.ReadyBy), t.on(), res.WindowID)
+			fmt.Printf("%s is ready. It reads %s%s.\n", who, plainLine(res.ReadyBy), t.on())
 		default:
 			state := plainLine(res.State)
 			if res.BlockedBy != "" {
 				state += " (" + plainLine(res.BlockedBy) + ")"
 			}
-			fmt.Printf("%s is not ready: it reads %s%s. %s Pane %s\n", who, state, t.on(), plainLine(res.Reason), res.WindowID)
+			fmt.Printf("%s is not ready. It reads %s%s. %s\n", who, state, t.on(), plainLine(res.Reason))
+		}
+		fmt.Printf("Pane %s\n", res.WindowID)
+		if res.CreatedSession {
+			fmt.Println("To open the session, run " + agentAttachCommand(t.host, res.Session))
 		}
 		if res.AfterReady != "" && res.AfterReady != "sent" {
 			fmt.Printf("The after_ready steps are %s. %s\n", plainLine(res.AfterReady), plainLine(res.AfterReadyNote))
@@ -370,4 +375,15 @@ func expandAgentPreset(preset string, params map[string]any) (map[string]any, er
 		return nil, err
 	}
 	return res.Params, nil
+}
+
+func agentAttachCommand(host, name string) string {
+	cmd := "tuios attach "
+	if host != "" {
+		cmd += "--host " + shquote.Word(plainLine(host)) + " "
+	}
+	if strings.HasPrefix(name, "-") {
+		cmd += "-- "
+	}
+	return cmd + shquote.Word(plainLine(name))
 }
