@@ -51,6 +51,48 @@ func TestCorrectionInWorkingBox(t *testing.T) {
 	}
 }
 
+// TestCorrectionInAnUnknownDrawing: a correction follows the rule of every
+// prompt. A drawing that nobody knows gets its Enter. A dialog that shows
+// nothing of the correction does not.
+func TestCorrectionInAnUnknownDrawing(t *testing.T) {
+	const text = "Use concrete examples"
+	const footer = "   ■■■⬝⬝⬝⬝⬝ esc interrupt   shift+tab agents  ctrl+p commands"
+	for _, tc := range []struct {
+		name, after string
+		submit      bool
+	}{
+		{"drawing", "+--------------------------+\r\n| >> " + text + " |\r\n+--------------------------+\r\n" + footer, true},
+		{"dialog", "Allow the agent to run this command\r\n  >> allow <<   refuse\r\n" + footer, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := recordedAgent(t, "opencode")
+			if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "opencode"}); err != nil {
+				t.Fatal(err)
+			}
+			paintPane(t, p.pty, strings.Join([]string{"  ┃", "  ┃", "  ┃", "  ┃  Build · Local Local", "  ╹" + strings.Repeat("▀", 37), footer}, "\r\n"))
+			done := make(chan *verbError, 1)
+			go func() {
+				_, err := p.d.verbSteerAgent(&connState{}, mustJSON(map[string]any{"session": "proof", "window": p.window, "text": text}))
+				done <- err
+			}()
+			paste := bracketedPasteStart + text + bracketedPasteEnd
+			eventually(t, "the correction reaches the pane", time.Second, func() bool { return p.received() == paste })
+			paintPane(t, p.pty, tc.after)
+			err := <-done
+			if !tc.submit {
+				if err == nil || p.received() != paste {
+					t.Fatalf("Enter answers the dialog: %q, %v", p.received(), err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, "the correction and Enter", time.Second, func() bool { return p.received() == paste+"\r" })
+		})
+	}
+}
+
 func TestQueuedCorrectionAboveOpenCodeBox(t *testing.T) {
 	p := recordedAgent(t, "opencode")
 	const queued = "  ┃\r\n  ┃  Use concrete examples\r\n  ┃\r\n"

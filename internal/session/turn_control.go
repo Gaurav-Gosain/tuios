@@ -115,10 +115,13 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 			proof.prompt = p.Text
 		}
 		box := d.inspectPromptBox(sess, w.ID, proof, submit)
+		if submit {
+			return inputHeld(proof.boxHolds(box))
+		}
 		switch {
 		case box.Form:
 			return inputHeld(mailHeldScreen)
-		case box.Draft && (!submit || box.changed(proof)):
+		case box.Draft:
 			return inputHeld(mailHeldDraft)
 		case box.Cut || !box.Known && (p.Text != "" || pty.humanDraftAt.Load() > 0):
 			return inputHeld(mailHeldBox)

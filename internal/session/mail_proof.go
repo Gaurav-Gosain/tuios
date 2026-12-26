@@ -505,6 +505,16 @@ func (l draftLayout) draftLine(reg *harness.Registry, hid string, tail, shown []
 	return "", false
 }
 
+func (p mailProof) boxHolds(box promptBox) string {
+	switch {
+	case box.changed(p) && otherText(box.line+box.content, p.prompt):
+		return mailHeldDraft
+	case box.Form || box.Blocked && !p.unseen, !box.Known && !p.unseen && !p.shownIn():
+		return mailHeldDialog
+	}
+	return ""
+}
+
 func (p mailProof) shownIn() bool {
 	typed := firstNonEmpty(p.prompt, p.typed)
 	want := []rune(boxText(typed))
@@ -691,14 +701,8 @@ func (d *Daemon) mailProofLost(sess *Session, window string, p mailProof) string
 	echo := !reg.HasBoxRule(p.harness) && (claim.source == AgentSourceDetect || claim.source == AgentSourceScreen)
 	if d.paneProtocol(window) == "" && reg.HasBoxRule(p.harness) {
 		box := d.inspectPromptBox(sess, window, p, p.prompt != "")
-		if box.changed(p) && otherText(box.line+box.content, p.prompt) {
-			return mailHeldDraft
-		}
-		if box.Form || box.Blocked && !p.unseen {
-			return mailHeldDialog
-		}
-		if !box.Known && !p.unseen && !p.shownIn() {
-			return mailHeldDialog
+		if why := p.boxHolds(box); why != "" {
+			return why
 		}
 		echo = (box.Draft || !box.Known) && claim.source == AgentSourceDetect && target.AgentState == AgentStateWorking
 	}
