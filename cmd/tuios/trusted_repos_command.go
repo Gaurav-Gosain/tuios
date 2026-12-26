@@ -5,8 +5,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/spf13/cobra"
 )
@@ -52,19 +50,12 @@ func runTrustedRepos(action, repo string, jsonOutput bool) error {
 	if repo != "" {
 		params["repo"] = repo
 	}
-	raw, err := localVerb("trusted-repos", params, 0, jsonOutput)
-	if err != nil {
-		return err
-	}
-	if jsonOutput {
-		return printVerbResult(raw, true)
-	}
 	var res struct {
 		Repo  string                `json:"repo"`
 		Repos []session.TrustedRepo `json:"repos"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := localVerbReply("trusted-repos", params, jsonOutput, &res); err != nil || jsonOutput {
+		return err
 	}
 	switch action {
 	case session.TrustedReposAdd:

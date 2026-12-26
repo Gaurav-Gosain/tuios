@@ -89,18 +89,11 @@ func newHoldReleaseCommand() *cobra.Command {
 			if force {
 				params["force"] = true
 			}
-			raw, err := localVerb("release-hold", params, 0, jsonOut)
-			if err != nil {
-				return err
-			}
-			if jsonOut {
-				return printVerbResult(raw, true)
-			}
 			var res struct {
 				Released bool `json:"released"`
 			}
-			if err := jsonx.Unmarshal(raw, &res); err != nil {
-				return errfmt.Errorf("failed to parse response: %w", err)
+			if err := localVerbReply("release-hold", params, jsonOut, &res); err != nil || jsonOut {
+				return err
 			}
 			if !res.Released {
 				fmt.Fprintf(cmd.OutOrStdout(), "No one holds %s.\n", plainLine(args[0]))
@@ -145,18 +138,11 @@ func newHoldListCommand() *cobra.Command {
 		Short:   "List the holds on this machine",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			raw, err := localVerb("list-holds", map[string]any{}, 0, jsonOut)
-			if err != nil {
-				return err
-			}
-			if jsonOut {
-				return printVerbResult(raw, true)
-			}
 			var res struct {
 				Holds []holdRow `json:"holds"`
 			}
-			if err := jsonx.Unmarshal(raw, &res); err != nil {
-				return errfmt.Errorf("failed to parse response: %w", err)
+			if err := localVerbReply("list-holds", map[string]any{}, jsonOut, &res); err != nil || jsonOut {
+				return err
 			}
 			if len(res.Holds) == 0 {
 				fmt.Fprintln(cmd.OutOrStdout(), "No holds.")

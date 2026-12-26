@@ -98,6 +98,27 @@ func runListVerbs(verb string, jsonOutput bool) error {
 	return nil
 }
 
+func localVerbReply(verb string, params any, jsonOutput bool, out any) error {
+	raw, err := localVerb(verb, params, 0, jsonOutput)
+	return verbReply(nil, raw, err, jsonOutput, out)
+}
+
+func verbReply(target *verbTarget, raw json.RawMessage, err error, jsonOutput bool, out any) error {
+	if err != nil {
+		return err
+	}
+	if jsonOutput {
+		if target != nil {
+			raw = target.result(raw)
+		}
+		return printVerbResult(raw, true)
+	}
+	if err := jsonx.Unmarshal(raw, out); err != nil {
+		return errfmt.Errorf("failed to parse response: %w", err)
+	}
+	return nil
+}
+
 func printVerbResult(raw json.RawMessage, jsonOutput bool) error {
 	if !jsonOutput {
 		fmt.Println("Command executed successfully")

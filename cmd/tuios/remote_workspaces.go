@@ -118,12 +118,6 @@ func runSetLayout(sessionName string, tiling *bool, equalize, rotate bool, maste
 	}
 
 	t, raw, err := targetVerb("set-layout", sessionName, "", params, jsonOutput)
-	if err != nil {
-		return err
-	}
-	if jsonOutput {
-		return printVerbResultOn(t, raw, jsonOutput)
-	}
 	var res struct {
 		TilingMode     string  `json:"tiling_mode"`
 		LayoutMode     string  `json:"layout_mode"`
@@ -131,8 +125,8 @@ func runSetLayout(sessionName string, tiling *bool, equalize, rotate bool, maste
 		MasterPosition string  `json:"master_position"`
 		MasterCount    int     `json:"master_count"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := verbReply(t, raw, err, jsonOutput, &res); err != nil || jsonOutput {
+		return err
 	}
 	fmt.Printf("%s  layout %s  master %.2f", res.TilingMode, res.LayoutMode, res.MasterRatio)
 	if res.MasterCount > 0 {

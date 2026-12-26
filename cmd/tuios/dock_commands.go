@@ -45,18 +45,11 @@ func runRefreshDock(sessionName, component string, jsonOutput bool) error {
 	if component != "" {
 		params["component"] = component
 	}
-	raw, err := localVerb("refresh-dock", params, 0, jsonOutput)
-	if err != nil {
-		return err
-	}
-	if jsonOutput {
-		return printVerbResult(raw, jsonOutput)
-	}
 	var res struct {
 		Component string `json:"component"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := localVerbReply("refresh-dock", params, jsonOutput, &res); err != nil || jsonOutput {
+		return err
 	}
 	if res.Component == "all" {
 		fmt.Println("Refreshed every dock component.")

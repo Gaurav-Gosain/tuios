@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/spf13/cobra"
 )
 
@@ -58,13 +56,6 @@ func completeGrantNames(_ *cobra.Command, _ []string, _ string) ([]string, cobra
 }
 
 func runPaneGrants(jsonOutput bool) error {
-	raw, err := localVerb("pane-grants", nil, 0, jsonOutput)
-	if err != nil {
-		return err
-	}
-	if jsonOutput {
-		return printVerbResult(raw, true)
-	}
 	var res struct {
 		Pane          bool     `json:"pane"`
 		Window        string   `json:"window"`
@@ -77,8 +68,8 @@ func runPaneGrants(jsonOutput bool) error {
 		WidenedNote   string   `json:"widened_note"`
 		LeadAnswers   []string `json:"lead_answers"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := localVerbReply("pane-grants", nil, jsonOutput, &res); err != nil || jsonOutput {
+		return err
 	}
 	fmt.Print(describePaneGrants(res.Pane, res.Window, res.Session, res.Grants, res.Explicit, res.Mode, res.DefaultGrants))
 	if len(res.LeadAnswers) > 0 {
@@ -131,13 +122,6 @@ func runSetPaneGrants(sessionName, window string, grants []string, reset, jsonOu
 	} else {
 		params["grants"] = grants
 	}
-	raw, err := localVerb("set-pane-grants", params, 0, jsonOutput)
-	if err != nil {
-		return err
-	}
-	if jsonOutput {
-		return printVerbResult(raw, true)
-	}
 	var res struct {
 		Window   string   `json:"window"`
 		Grants   []string `json:"grants"`
@@ -145,8 +129,8 @@ func runSetPaneGrants(sessionName, window string, grants []string, reset, jsonOu
 		Previous []string `json:"previous"`
 		Warning  string   `json:"warning"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := localVerbReply("set-pane-grants", params, jsonOutput, &res); err != nil || jsonOutput {
+		return err
 	}
 	what := grantList(res.Grants)
 	if !res.Explicit {

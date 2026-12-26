@@ -294,12 +294,6 @@ func runMoveWindow(sessionName, windowTarget, toSession string, workspace int, f
 		params["to_session"] = toSession
 	}
 	t, raw, err := targetVerb("move-window", sessionName, windowTarget, params, jsonOutput)
-	if err != nil {
-		return err
-	}
-	if jsonOutput {
-		return printVerbResultOn(t, raw, jsonOutput)
-	}
 	var res struct {
 		WindowID    string `json:"window_id"`
 		From        int    `json:"from_workspace"`
@@ -307,8 +301,8 @@ func runMoveWindow(sessionName, windowTarget, toSession string, workspace int, f
 		Session     string `json:"session"`
 		FromSession string `json:"from_session"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := verbReply(t, raw, err, jsonOutput, &res); err != nil || jsonOutput {
+		return err
 	}
 	if res.FromSession != "" {
 		fmt.Printf("moved %s from session %s to session %s, workspace %d\n", shortWindowID(res.WindowID), res.FromSession, res.Session, res.To)
@@ -332,15 +326,9 @@ func runSetWindow(sessionName, windowTarget string, name *string, minimized *boo
 	}
 
 	t, raw, err := targetVerb("set-window", sessionName, windowTarget, params, jsonOutput)
-	if err != nil {
-		return err
-	}
-	if jsonOutput {
-		return printVerbResultOn(t, raw, jsonOutput)
-	}
 	var res windowRow
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := verbReply(t, raw, err, jsonOutput, &res); err != nil || jsonOutput {
+		return err
 	}
 	state := "restored"
 	if res.Minimized {

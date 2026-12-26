@@ -98,19 +98,12 @@ func newAccessCommand() *cobra.Command {
 		Short: "Remove one entry of the access list",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			raw, err := localVerb("remove-access", map[string]any{"id": args[0]}, 0, jsonOutput)
-			if err != nil {
-				return err
-			}
-			if jsonOutput {
-				return printVerbResult(raw, true)
-			}
 			var res struct {
 				Removed session.AccessEntry `json:"removed"`
 				Warning string              `json:"warning"`
 			}
-			if err := jsonx.Unmarshal(raw, &res); err != nil {
-				return errfmt.Errorf("failed to parse response: %w", err)
+			if err := localVerbReply("remove-access", map[string]any{"id": args[0]}, jsonOutput, &res); err != nil || jsonOutput {
+				return err
 			}
 			fmt.Printf("Removed. %s: %s.\n", plainLine(res.Removed.Who), plainLine(res.Removed.What))
 			printVerbWarning(res.Warning)

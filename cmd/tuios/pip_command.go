@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/spf13/cobra"
 )
 
@@ -41,19 +40,12 @@ func runPiP(sessionName, window string, off, jsonOutput bool) error {
 	if off {
 		params["off"] = true
 	}
-	raw, err := localVerb("pip", params, 0, jsonOutput)
-	if err != nil {
-		return err
-	}
-	if jsonOutput {
-		return printVerbResult(raw, jsonOutput)
-	}
 	var res struct {
 		Pinned   bool   `json:"pinned"`
 		WindowID string `json:"window_id"`
 	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+	if err := localVerbReply("pip", params, jsonOutput, &res); err != nil || jsonOutput {
+		return err
 	}
 	if !res.Pinned {
 		fmt.Println("No pane is pinned.")
