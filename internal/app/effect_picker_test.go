@@ -37,7 +37,7 @@ func effectPickerOS(t *testing.T, w, h int) (*OS, *terminal.Window) {
 
 func pickerBody(t *testing.T, m *OS) string {
 	t.Helper()
-	content, _, _ := m.renderEffectPicker()
+	content, _, _ := m.renderLivePicker(m.effectPickerPanel())
 	return stripANSIForTrace(kitPlain(m, "effectpicker", content))
 }
 

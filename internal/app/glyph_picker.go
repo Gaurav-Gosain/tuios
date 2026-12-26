@@ -168,7 +168,7 @@ func glyphPicker() *listPicker {
 		state: func(m *OS) *listnav.State { return &m.glyphList },
 		count: func(m *OS) int { return len(m.glyphPickerItems()) },
 		visible: func(m *OS) int {
-			_, visible, _ := m.glyphPickerLayout()
+			visible := m.livePickerRows(m.glyphPickerPanel())
 			return visible
 		},
 		accept:     func(m *OS) tea.Cmd { return m.GlyphPickerApplySelection() },

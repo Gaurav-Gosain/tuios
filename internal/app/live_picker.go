@@ -3,10 +3,21 @@ package app
 import (
 	"image/color"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
+
+const previewPickerRows = 10
+
+var previewPickerHints = []overlay.Hint{
+	{Key: "type", Label: "filter"},
+	{Key: hintListMove, Label: "preview"},
+	{Key: overlay.EnterGlyph, Label: "apply"},
+	{Key: "esc", Label: "cancel"},
+}
 
 type livePickerPanel struct {
 	Kind    string
@@ -46,12 +57,17 @@ func (m *OS) livePickerOverlay(p livePickerPanel) listOverlay {
 	return cfg
 }
 
-func (m *OS) livePickerLayout(p livePickerPanel) (width, rows int, hints []overlay.Hint) {
-	return m.listOverlayLayout(m.livePickerOverlay(p))
+func (m *OS) livePickerRows(p livePickerPanel) int {
+	_, rows, _ := m.listOverlayLayout(m.livePickerOverlay(p))
+	return rows
 }
 
 func (m *OS) renderLivePicker(p livePickerPanel) (string, overlay.Geometry, []overlayRowHit) {
-	_, visible, _ := m.livePickerLayout(p)
-	p.List.Fit(len(p.Items), visible)
+	p.List.Fit(len(p.Items), m.livePickerRows(p))
 	return m.renderListOverlay(m.livePickerOverlay(p))
+}
+
+func (m *OS) placeLivePicker(layers []*lipgloss.Layer, p livePickerPanel) []*lipgloss.Layer {
+	content, geo, rows := m.renderLivePicker(p)
+	return m.placeOverlayPanel(layers, p.Kind, content, geo, rows)
 }

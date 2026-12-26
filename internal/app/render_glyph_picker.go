@@ -11,17 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
-const (
-	glyphPickerInnerWidth  = 52
-	glyphPickerVisibleRows = 10
-)
-
-var glyphPickerHints = []overlay.Hint{
-	{Key: "type", Label: "filter"},
-	{Key: hintListMove, Label: "preview"},
-	{Key: overlay.EnterGlyph, Label: "apply"},
-	{Key: "esc", Label: "cancel"},
-}
+const glyphPickerInnerWidth = 52
 
 func (m *OS) glyphPickerPanel() livePickerPanel {
 	items := m.glyphPickerItems()
@@ -31,22 +21,14 @@ func (m *OS) glyphPickerPanel() livePickerPanel {
 		Items:   items,
 		List:    &m.glyphList,
 		Width:   glyphPickerInnerWidth,
-		Visible: glyphPickerVisibleRows,
-		Hints:   glyphPickerHints,
+		Visible: previewPickerRows,
+		Hints:   previewPickerHints,
 		Empty:   "No matching glyph sets",
 		Row:     m.glyphRow,
 		Footer: func(pal chromekit.Palette, width int) []string {
 			return m.glyphPickerDetail(items, pal, width)
 		},
 	}
-}
-
-func (m *OS) glyphPickerLayout() (width, rows int, hints []overlay.Hint) {
-	return m.livePickerLayout(m.glyphPickerPanel())
-}
-
-func (m *OS) renderGlyphPicker() (string, overlay.Geometry, []overlayRowHit) {
-	return m.renderLivePicker(m.glyphPickerPanel())
 }
 
 func (m *OS) glyphRow(id string, selected bool, bg color.Color, pal chromekit.Palette, width int) string {

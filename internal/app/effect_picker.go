@@ -174,7 +174,7 @@ func effectPicker() *listPicker {
 		state: func(m *OS) *listnav.State { return &m.effectList },
 		count: func(m *OS) int { return len(m.effectPickerItems()) },
 		visible: func(m *OS) int {
-			_, visible, _ := m.effectPickerLayout()
+			visible := m.livePickerRows(m.effectPickerPanel())
 			return visible
 		},
 		accept:     func(m *OS) tea.Cmd { return m.EffectPickerApplySelection() },

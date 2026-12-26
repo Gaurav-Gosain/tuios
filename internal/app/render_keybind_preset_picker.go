@@ -19,14 +19,6 @@ var presetPickerHints = []overlay.Hint{
 	{Key: "esc", Label: "cancel"},
 }
 
-func (m *OS) presetPickerLayout() (width, rows int, hints []overlay.Hint) {
-	return m.livePickerLayout(m.presetPickerPanel())
-}
-
-func (m *OS) renderPresetPicker() (string, overlay.Geometry, []overlayRowHit) {
-	return m.renderLivePicker(m.presetPickerPanel())
-}
-
 func (m *OS) presetPickerPanel() livePickerPanel {
 	p := &m.presetPicker
 	names := config.Presets()

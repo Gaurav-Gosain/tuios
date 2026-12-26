@@ -10,17 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
-const (
-	themePickerInnerWidth  = 52
-	themePickerVisibleRows = 10
-)
-
-var themePickerHints = []overlay.Hint{
-	{Key: "type", Label: "filter"},
-	{Key: hintListMove, Label: "preview"},
-	{Key: overlay.EnterGlyph, Label: "apply"},
-	{Key: "esc", Label: "cancel"},
-}
+const themePickerInnerWidth = 52
 
 var themePickerCommands = []overlay.Hint{
 	{Key: "^e", Label: "edit"},
@@ -38,21 +28,13 @@ var themePickerServedHints = []overlay.Hint{
 	{Key: "esc", Label: "cancel"},
 }
 
-func (m *OS) themePickerLayout() (width, rows int, hints []overlay.Hint) {
-	return m.livePickerLayout(m.themePickerPanel())
-}
-
-func (m *OS) renderThemePicker() (string, overlay.Geometry, []overlayRowHit) {
-	return m.renderLivePicker(m.themePickerPanel())
-}
-
 func (m *OS) themePickerPanel() livePickerPanel {
 	items := m.themePickerItems()
 	title := "Theme"
 	if m.ThemePickerShade != themeShadeAll {
 		title += " · " + themeShadeNames[m.ThemePickerShade]
 	}
-	hints := themePickerHints
+	hints := previewPickerHints
 	if !m.previewsLive() {
 		hints = themePickerServedHints
 	}
@@ -62,14 +44,14 @@ func (m *OS) themePickerPanel() livePickerPanel {
 		Items:   items,
 		List:    &m.themeList,
 		Width:   themePickerInnerWidth,
-		Visible: themePickerVisibleRows,
+		Visible: previewPickerRows,
 		Hints:   hints,
 		Empty:   "No matching themes",
 		Row:     m.themeRow,
 		Footer: func(pal chromekit.Palette, width int) []string {
 			bg := pal.Surface
 			count := overlay.PlainText(bg, " ")
-			if len(items) > themePickerVisibleRows {
+			if len(items) > previewPickerRows {
 				info := lipgloss.Sprintf("%d of %d themes", m.themeList.Cursor+1, len(items))
 				count = overlay.ColorStyle(bg, pal.FgMute).Italic(true).Render(info)
 			}

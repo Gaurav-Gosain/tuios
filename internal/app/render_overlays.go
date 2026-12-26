@@ -163,8 +163,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	if m.ShowThemePicker {
-		content, geo, rows := m.renderThemePicker()
-		layers = m.placeOverlayPanel(layers, "themepicker", content, geo, rows)
+		layers = m.placeLivePicker(layers, m.themePickerPanel())
 	}
 
 	if m.themeEditor.open {
@@ -172,8 +171,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	if m.presetPicker.open {
-		content, geo, rows := m.renderPresetPicker()
-		layers = m.placeOverlayPanel(layers, "presetpicker", content, geo, rows)
+		layers = m.placeLivePicker(layers, m.presetPickerPanel())
 	}
 
 	if m.ShowDockEditor {
@@ -187,8 +185,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	if m.ShowGlyphPicker {
-		content, geo, rows := m.renderGlyphPicker()
-		layers = m.placeOverlayPanel(layers, "glyphpicker", content, geo, rows)
+		layers = m.placeLivePicker(layers, m.glyphPickerPanel())
 	}
 
 	if m.ShowEffectPicker && m.effectPreview.frame != "" {
@@ -197,8 +194,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 	}
 
 	if m.ShowEffectPicker {
-		content, geo, rows := m.renderEffectPicker()
-		layers = m.placeOverlayPanel(layers, "effectpicker", content, geo, rows)
+		layers = m.placeLivePicker(layers, m.effectPickerPanel())
 	}
 
 	if m.ShowAccentPicker {

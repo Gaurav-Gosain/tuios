@@ -59,7 +59,7 @@ func (m *OS) PresetPickerOpen() bool { return m.presetPicker.open }
 // PresetPickerMove moves the cursor.
 func (m *OS) PresetPickerMove(delta int) {
 	p := &m.presetPicker
-	_, visible, _ := m.presetPickerLayout()
+	visible := m.livePickerRows(m.presetPickerPanel())
 	p.list.Move(delta, len(config.Presets()), visible, m.listWraps(), nil)
 }
 

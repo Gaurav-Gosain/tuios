@@ -105,7 +105,7 @@ func themePicker() *listPicker {
 		state: func(m *OS) *listnav.State { return &m.themeList },
 		count: func(m *OS) int { return len(m.themePickerItems()) },
 		visible: func(m *OS) int {
-			_, visible, _ := m.themePickerLayout()
+			visible := m.livePickerRows(m.themePickerPanel())
 			return visible
 		},
 		keys:   themePickerKeys,

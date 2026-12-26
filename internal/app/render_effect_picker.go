@@ -12,18 +12,10 @@ import (
 )
 
 const (
-	effectPickerInnerWidth  = 58
-	effectPickerVisibleRows = 10
-	effectPickerDetailRows  = 2
-	effectOpeningColumn     = 6
+	effectPickerInnerWidth = 58
+	effectPickerDetailRows = 2
+	effectOpeningColumn    = 6
 )
-
-var effectPickerHints = []overlay.Hint{
-	{Key: "type", Label: "filter"},
-	{Key: hintListMove, Label: "preview"},
-	{Key: overlay.EnterGlyph, Label: "apply"},
-	{Key: "esc", Label: "cancel"},
-}
 
 func (m *OS) effectPickerPanel() livePickerPanel {
 	items := m.effectPickerItems()
@@ -33,22 +25,14 @@ func (m *OS) effectPickerPanel() livePickerPanel {
 		Items:   items,
 		List:    &m.effectList,
 		Width:   effectPickerInnerWidth,
-		Visible: effectPickerVisibleRows,
-		Hints:   effectPickerHints,
+		Visible: previewPickerRows,
+		Hints:   previewPickerHints,
 		Empty:   "No matching effects",
 		Row:     m.effectRow,
 		Footer: func(pal chromekit.Palette, width int) []string {
 			return m.effectPickerDetail(items, pal, width)
 		},
 	}
-}
-
-func (m *OS) effectPickerLayout() (width, rows int, hints []overlay.Hint) {
-	return m.livePickerLayout(m.effectPickerPanel())
-}
-
-func (m *OS) renderEffectPicker() (string, overlay.Geometry, []overlayRowHit) {
-	return m.renderLivePicker(m.effectPickerPanel())
 }
 
 func (m *OS) effectRow(name string, selected bool, bg color.Color, pal chromekit.Palette, width int) string {
