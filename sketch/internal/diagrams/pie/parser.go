@@ -105,31 +105,11 @@ type PieAst struct {
 	sections []PieSection
 }
 
-type pieParser struct {
-	r *common.Reader
-}
-
-func (p *pieParser) endOfLine() {
-	r := p.r
-	if r.Kind() == -1 {
-		return
-	}
-	if r.Kind() != T_newline {
-		r.Fail("a line break or the end of input")
-	}
-	for r.Kind() == T_newline {
-		r.I++
-	}
-}
-
 func parsePie(src string) *PieAst {
 	r := common.NewReader(common.Tokenize(src, PIE_TOKENS, "pie"), PIE_TOKENS, "pie")
-	p := &pieParser{r}
 	ast := &PieAst{}
 
-	for r.Kind() == T_newline {
-		r.I++
-	}
+	r.SkipLines(T_newline)
 	r.Expect(T_pie)
 	ast.showData = r.Accept(T_showData)
 	for r.Kind() != -1 {
@@ -138,19 +118,19 @@ func parsePie(src string) *PieAst {
 			r.I++
 		case T_accDescr:
 			ast.accDescr = common.AccDescrValue(r.Take())
-			p.endOfLine()
+			r.EndOfLine(T_newline)
 		case T_accTitle:
 			ast.accTitle = common.AccTitleValue(r.Take())
-			p.endOfLine()
+			r.EndOfLine(T_newline)
 		case T_title:
 			ast.title = common.TitleValue(r.Take())
-			p.endOfLine()
+			r.EndOfLine(T_newline)
 		case T_string:
 			label := common.StringValue(r.Take())
 			r.Expect(T_colon)
 			value := js.Number(r.Expect(T_number))
 			ast.sections = append(ast.sections, PieSection{label, value})
-			p.endOfLine()
+			r.EndOfLine(T_newline)
 		default:
 			r.Fail("a section, a title, or a line break")
 		}

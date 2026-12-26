@@ -658,6 +658,24 @@ func (r *Reader) Accept(kind int) bool {
 	return true
 }
 
+// SkipLines consumes consecutive line breaks.
+func (r *Reader) SkipLines(newline int) {
+	for r.Kind() == newline {
+		r.I++
+	}
+}
+
+// EndOfLine requires a line break or the end of input after a statement.
+func (r *Reader) EndOfLine(newline int) {
+	if r.Kind() == -1 {
+		return
+	}
+	if r.Kind() != newline {
+		r.Fail("a line break or the end of input")
+	}
+	r.SkipLines(newline)
+}
+
 func (r *Reader) Expect(kind int) string {
 	if r.Kind() != kind {
 		r.Fail("token of type '" + r.Types[kind].Name + "'")

@@ -34,17 +34,11 @@ func parseInfo(src string) *InfoAst {
 	r := common.NewReader(common.Tokenize(src, INFO_TOKENS, "info"), INFO_TOKENS, "info")
 	ast := &InfoAst{}
 
-	for r.Kind() == T_newline {
-		r.I++
-	}
+	r.SkipLines(T_newline)
 	r.Expect(T_info)
-	for r.Kind() == T_newline {
-		r.I++
-	}
+	r.SkipLines(T_newline)
 	if r.Accept(T_showInfo) {
-		for r.Kind() == T_newline {
-			r.I++
-		}
+		r.SkipLines(T_newline)
 	}
 	for r.Kind() != -1 {
 		switch r.Kind() {
@@ -57,15 +51,7 @@ func parseInfo(src string) *InfoAst {
 		default:
 			r.Fail("a title or the end of input")
 		}
-		if r.Kind() == -1 {
-			break
-		}
-		if r.Kind() != T_newline {
-			r.Fail("a line break or the end of input")
-		}
-		for r.Kind() == T_newline {
-			r.I++
-		}
+		r.EndOfLine(T_newline)
 	}
 	return ast
 }

@@ -236,21 +236,8 @@ func parseArchitecture(src string) *ArchitectureAst {
 	ast := &ArchitectureAst{}
 
 	is := func(kind int) bool { return r.Kind() == kind }
-	endOfLine := func() {
-		if r.Kind() == -1 {
-			return
-		}
-		if r.Kind() != T_newline {
-			r.Fail("a line break or the end of input")
-		}
-		for r.Kind() == T_newline {
-			r.I++
-		}
-	}
 
-	for r.Kind() == T_newline {
-		r.I++
-	}
+	r.SkipLines(T_newline)
 	r.Expect(T_header)
 	for r.Kind() != -1 {
 		switch r.Kind() {
@@ -336,7 +323,7 @@ func parseArchitecture(src string) *ArchitectureAst {
 		default:
 			r.Fail("a group, a service, a junction, an edge, an alignment, a title, or a line break")
 		}
-		endOfLine()
+		r.EndOfLine(T_newline)
 	}
 	return ast
 }

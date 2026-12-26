@@ -70,22 +70,7 @@ func parseCynefin(src string) *CynefinAst {
 	r := common.NewReader(common.Tokenize(src, CYNEFIN_TOKENS, "cynefin"), CYNEFIN_TOKENS, "cynefin")
 	ast := &CynefinAst{}
 
-	skipLines := func() {
-		for r.Kind() == T_newline {
-			r.I++
-		}
-	}
-	endOfLine := func() {
-		if r.Kind() == -1 {
-			return
-		}
-		if r.Kind() != T_newline {
-			r.Fail("a line break or the end of input")
-		}
-		skipLines()
-	}
-
-	skipLines()
+	r.SkipLines(T_newline)
 	if r.Kind() != T_keyword && r.Kind() != T_keywordColon {
 		r.Fail("'cynefin-beta'")
 	}
@@ -96,13 +81,13 @@ func parseCynefin(src string) *CynefinAst {
 			r.I++
 		case T_accDescr:
 			ast.accDescr = common.AccDescrValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_accTitle:
 			ast.accTitle = common.AccTitleValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_title:
 			ast.title = common.TitleValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_domain:
 			name := r.Take()
 			if r.Accept(T_arrow) {
@@ -110,15 +95,15 @@ func parseCynefin(src string) *CynefinAst {
 				if r.Accept(T_colon) {
 					transition.label = common.StringValue(r.Expect(T_string))
 				}
-				endOfLine()
+				r.EndOfLine(T_newline)
 				ast.transitions = append(ast.transitions, transition)
 				break
 			}
 			block := DomainBlockAst{domain: name}
-			skipLines()
+			r.SkipLines(T_newline)
 			for r.Kind() == T_string {
 				block.items = append(block.items, common.StringValue(r.Take()))
-				skipLines()
+				r.SkipLines(T_newline)
 			}
 			ast.domains = append(ast.domains, block)
 		default:

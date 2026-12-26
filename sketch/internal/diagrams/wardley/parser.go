@@ -394,17 +394,6 @@ func parseWardley(src string) *WardleyAst {
 		}
 		return parseInt(r.Expect(T_int))
 	}
-	endOfLine := func() {
-		if at(-1) {
-			return
-		}
-		if !at(T_newline) {
-			r.Fail("a line break or the end of input")
-		}
-		for at(T_newline) {
-			r.I++
-		}
-	}
 	pair := func(read func() float64) (float64, float64) {
 		r.Expect(T_lbracket)
 		first := read()
@@ -436,9 +425,7 @@ func parseWardley(src string) *WardleyAst {
 		return out
 	}
 
-	for at(T_newline) {
-		r.I++
-	}
+	r.SkipLines(T_newline)
 	r.Expect(T_wardley)
 	for !at(-1) {
 		switch r.Kind() {
@@ -446,17 +433,17 @@ func parseWardley(src string) *WardleyAst {
 			r.I++
 		case T_accDescr:
 			ast.accDescr = common.AccDescrValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_accTitle:
 			ast.accTitle = common.AccTitleValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_title:
 			ast.title = common.TitleValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_size:
 			r.I++
 			w, h := pair(integer)
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.size = &[2]float64{w, h}
 		case T_evolution:
 			r.I++
@@ -466,13 +453,13 @@ func parseWardley(src string) *WardleyAst {
 			for r.Accept(T_arrow) {
 				stages = append(stages, stage())
 			}
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.stages, ast.hasEvolution = stages, true
 		case T_anchor:
 			r.I++
 			anchor := name()
 			visibility, evolution := pair(number)
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.anchors = append(ast.anchors, struct {
 				name                  string
 				visibility, evolution float64
@@ -496,13 +483,13 @@ func parseWardley(src string) *WardleyAst {
 				r.Expect(T_rparen)
 				component.inertia = true
 			}
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.components = append(ast.components, component)
 		case T_evolve:
 			r.I++
 			component := name()
 			target := number()
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.evolves = append(ast.evolves, struct {
 				component string
 				target    float64
@@ -512,9 +499,7 @@ func parseWardley(src string) *WardleyAst {
 			parent := name()
 			r.Expect(T_lbrace)
 			r.Expect(T_newline)
-			for at(T_newline) {
-				r.I++
-			}
+			r.SkipLines(T_newline)
 			var components []PipelineComponentAst
 			for {
 				r.Expect(T_component)
@@ -525,14 +510,14 @@ func parseWardley(src string) *WardleyAst {
 				if at(T_label) {
 					component.label = label()
 				}
-				endOfLine()
+				r.EndOfLine(T_newline)
 				components = append(components, component)
 				if !at(T_component) {
 					break
 				}
 			}
 			r.Expect(T_rbrace)
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.pipelines = append(ast.pipelines, struct {
 				parent     string
 				components []PipelineComponentAst
@@ -541,7 +526,7 @@ func parseWardley(src string) *WardleyAst {
 			r.I++
 			text := common.StringValue(r.Expect(T_string))
 			visibility, evolution := pair(number)
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.notes = append(ast.notes, struct {
 				text                  string
 				visibility, evolution float64
@@ -549,7 +534,7 @@ func parseWardley(src string) *WardleyAst {
 		case T_annotations:
 			r.I++
 			x, y := pair(coordinate)
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.annotations = append(ast.annotations, struct{ x, y float64 }{x, y})
 		case T_annotation:
 			r.I++
@@ -557,7 +542,7 @@ func parseWardley(src string) *WardleyAst {
 			r.Expect(T_comma)
 			x, y := pair(coordinate)
 			text := common.StringValue(r.Expect(T_string))
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.annotation = append(ast.annotation, struct {
 				number, x, y float64
 				text         string
@@ -567,7 +552,7 @@ func parseWardley(src string) *WardleyAst {
 			r.I++
 			force := name()
 			x, y := pair(number)
-			endOfLine()
+			r.EndOfLine(T_newline)
 			if slow {
 				ast.deaccelerators = append(ast.deaccelerators, placedAst{force, x, y})
 			} else {
@@ -591,7 +576,7 @@ func parseWardley(src string) *WardleyAst {
 			if at(T_linkLabel) {
 				link.linkLabel, link.hasLabel = js.Trim(r.Take()[1:]), true
 			}
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.links = append(ast.links, link)
 		}
 	}

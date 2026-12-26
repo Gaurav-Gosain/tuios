@@ -244,20 +244,6 @@ func parseRadar(src string) *RadarAst {
 	r := common.NewReader(common.Tokenize(src, RADAR_TOKENS, "radar"), RADAR_TOKENS, "radar")
 	ast := &RadarAst{}
 
-	newlines := func() {
-		for r.Kind() == T_newline {
-			r.I++
-		}
-	}
-	endOfLine := func() {
-		if r.Kind() == -1 {
-			return
-		}
-		if r.Kind() != T_newline {
-			r.Fail("a line break or the end of input")
-		}
-		newlines()
-	}
 	label := func() (string, bool) {
 		if !r.Accept(T_open) {
 			return "", false
@@ -278,17 +264,17 @@ func parseRadar(src string) *RadarAst {
 		node := CurveAst{name: r.Expect(T_id)}
 		node.label, node.hasLabel = label()
 		r.Expect(T_openBrace)
-		newlines()
+		r.SkipLines(T_newline)
 		if r.Kind() != T_number && r.Kind() != T_id {
 			r.Fail("a number or an axis name")
 		}
 		detailed := r.Kind() == T_id
 		node.entries = append(node.entries, entry(detailed))
 		for r.Accept(T_comma) {
-			newlines()
+			r.SkipLines(T_newline)
 			node.entries = append(node.entries, entry(detailed))
 		}
-		newlines()
+		r.SkipLines(T_newline)
 		r.Expect(T_closeBrace)
 		return node
 	}
@@ -315,25 +301,25 @@ func parseRadar(src string) *RadarAst {
 		return k == T_showLegend || k == T_ticks || k == T_max || k == T_min || k == T_graticule
 	}
 
-	newlines()
+	r.SkipLines(T_newline)
 	if !r.Accept(T_radarColon) {
 		r.Expect(T_radar)
 		r.Accept(T_colon)
 	}
-	newlines()
+	r.SkipLines(T_newline)
 	for r.Kind() != -1 {
 		switch r.Kind() {
 		case T_newline:
 			r.I++
 		case T_accDescr:
 			ast.accDescr = common.AccDescrValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_accTitle:
 			ast.accTitle = common.AccTitleValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_title:
 			ast.title = common.TitleValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_axis:
 			r.I++
 			ast.axes = append(ast.axes, axis())

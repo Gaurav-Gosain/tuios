@@ -80,21 +80,7 @@ func parsePacket(src string) *PacketAst {
 	r := common.NewReader(common.Tokenize(src, PACKET_TOKENS, "packet"), PACKET_TOKENS, "packet")
 	ast := &PacketAst{}
 
-	endOfLine := func() {
-		if r.Kind() == -1 {
-			return
-		}
-		if r.Kind() != T_newline {
-			r.Fail("a line break or the end of input")
-		}
-		for r.Kind() == T_newline {
-			r.I++
-		}
-	}
-
-	for r.Kind() == T_newline {
-		r.I++
-	}
+	r.SkipLines(T_newline)
 	if !r.Accept(T_packetBeta) {
 		r.Expect(T_packet)
 	}
@@ -104,13 +90,13 @@ func parsePacket(src string) *PacketAst {
 			r.I++
 		case T_accDescr:
 			ast.accDescr = common.AccDescrValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_accTitle:
 			ast.accTitle = common.AccTitleValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_title:
 			ast.title = common.TitleValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_int, T_plus:
 			var block PacketBlockAst
 			if r.Accept(T_plus) {
@@ -124,7 +110,7 @@ func parsePacket(src string) *PacketAst {
 			r.Expect(T_colon)
 			block.label = common.StringValue(r.Expect(T_string))
 			ast.blocks = append(ast.blocks, block)
-			endOfLine()
+			r.EndOfLine(T_newline)
 		default:
 			r.Fail("a field, a title, or a line break")
 		}

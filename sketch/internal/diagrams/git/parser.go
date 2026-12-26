@@ -188,17 +188,6 @@ func parseGit(src string) *GitGraphAst {
 	r := common.NewReader(common.Tokenize(src, GIT_TOKENS, "gitGraph"), GIT_TOKENS, "gitGraph")
 	ast := &GitGraphAst{typ: "GitGraph"}
 
-	endOfLine := func() {
-		if r.Kind() == -1 {
-			return
-		}
-		if r.Kind() != T_newline {
-			r.Fail("a line break or the end of input")
-		}
-		for r.Kind() == T_newline {
-			r.I++
-		}
-	}
 	name := func() string {
 		if r.Kind() == T_reference {
 			return r.Take()
@@ -217,9 +206,7 @@ func parseGit(src string) *GitGraphAst {
 		return r.Take()
 	}
 
-	for r.Kind() == T_newline {
-		r.I++
-	}
+	r.SkipLines(T_newline)
 	if !r.Accept(T_gitGraphColon) {
 		r.Expect(T_gitGraph)
 		next := -1
@@ -241,13 +228,13 @@ func parseGit(src string) *GitGraphAst {
 			r.I++
 		case T_accDescr:
 			ast.accDescr = common.AccDescrValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_accTitle:
 			ast.accTitle = common.AccTitleValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_title:
 			ast.title = common.TitleValue(r.Take())
-			endOfLine()
+			r.EndOfLine(T_newline)
 		case T_commit:
 			r.I++
 			node := StatementAst{typ: "Commit", tags: []string{}}
@@ -264,7 +251,7 @@ func parseGit(src string) *GitGraphAst {
 					break
 				}
 			}
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.statements = append(ast.statements, node)
 		case T_branch:
 			r.I++
@@ -273,7 +260,7 @@ func parseGit(src string) *GitGraphAst {
 				order := js.Number(r.Expect(T_int))
 				node.order = &order
 			}
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.statements = append(ast.statements, node)
 		case T_merge:
 			r.I++
@@ -289,12 +276,12 @@ func parseGit(src string) *GitGraphAst {
 					break
 				}
 			}
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.statements = append(ast.statements, node)
 		case T_checkout, T_switch:
 			r.I++
 			node := StatementAst{typ: "Checkout", branch: name()}
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.statements = append(ast.statements, node)
 		case T_cherryPick:
 			r.I++
@@ -310,7 +297,7 @@ func parseGit(src string) *GitGraphAst {
 					break
 				}
 			}
-			endOfLine()
+			r.EndOfLine(T_newline)
 			ast.statements = append(ast.statements, node)
 		default:
 			r.Fail("a statement, a title, or a line break")
