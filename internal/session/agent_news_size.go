@@ -63,6 +63,7 @@ func (r *newsRelay) formatRemote(lines []newsLine, unsent bool, now time.Time) (
 		subject, body = formatNews(lines, nil, now)
 	}
 	if len(body) > agentMsgMaxText {
+		r.compact = true
 		body = compactNews(lines[:n], r.Facts, now)
 	}
 	return subject, body

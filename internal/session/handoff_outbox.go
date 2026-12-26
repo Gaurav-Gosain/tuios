@@ -45,7 +45,7 @@ func (o *hostOutbox) prepareNews() bool {
 			f.Open, _ = o.d.turnEvidence(s, w, f.Open)
 		}
 		params, checked := o.d.currentNews(*e)
-		e.legacyNews = params != nil && checked != nil && slices.Equal(checked.Facts, relay.Facts) && !slices.ContainsFunc(relay.Facts, func(f newsFact) bool { return f.Deferred })
+		e.legacyNews = params != nil && checked != nil && !checked.compact && slices.Equal(checked.Facts, relay.Facts) && !slices.ContainsFunc(relay.Facts, func(f newsFact) bool { return f.Deferred })
 		if e.legacyNews {
 			e.Params = params
 		}

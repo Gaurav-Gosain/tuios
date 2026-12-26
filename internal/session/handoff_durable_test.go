@@ -1,6 +1,7 @@
 package session
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -107,6 +108,54 @@ func TestHandoffPromotedNews(t *testing.T) {
 				}
 			} else if !strings.Contains(string(got.Params), "the build failed") {
 				t.Fatalf("the earlier reader has no error to send: %s", got.Params)
+			}
+		})
+	}
+}
+
+func TestHandoffCompactRetry(t *testing.T) {
+	for _, tc := range []struct {
+		label, name string
+		compact     bool
+	}{
+		{"full", "worker", false},
+		{"compact", strings.Repeat("€", 40), true},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+
+			d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+			if !d.outbox.pause() {
+				t.Fatal("could not pause delivery")
+			}
+			e := outboxEntry{Host: "build", To: "lead", Session: "leads", News: &newsRelay{}, Params: mustJSON(map[string]string{"delivery_id": "first"})}
+			for i := range 24 {
+				e.News.Facts = append(e.News.Facts, newsFact{Window: newsWorkerID(i), Session: strings.Repeat("s", 200), Name: tc.name, State: AgentStateNone, Ended: "its pane closed", At: time.Now().UnixNano()})
+			}
+			raw, selected := d.currentNews(e)
+			if raw == nil || selected == nil || len(selected.Facts) != 24 || strings.Count(newsParams(t, raw).Text, "its pane closed") != 24 {
+				t.Fatal("the current reader lost a row")
+			}
+			id, _, verr := d.outbox.enqueue(e)
+			if verr != nil {
+				t.Fatal(verr)
+			}
+			d.outbox.mu.Lock()
+			d.outbox.newsEntryLocked(id.ID).News.Unsent = false
+			d.outbox.mu.Unlock()
+			if !d.prepareSavedState() {
+				t.Fatal("could not save the retry")
+			}
+			if d.outbox.legacyNewsReady() == tc.compact {
+				t.Fatal("an older reader can only send the full format")
+			}
+			saved := savedNewsEntries(t, d.outbox)
+			if len(saved) != 1 || saved[0].ID != id.ID || saved[0].News == nil || saved[0].News.Unsent || !slices.Equal(saved[0].News.Facts, e.News.Facts) {
+				t.Fatal("the saved retry changed the attempted group")
+			}
+			retry, _ := d.currentNews(saved[0])
+			params := newsParams(t, retry)
+			if params.DeliveryID != newsParams(t, id.Params).DeliveryID || strings.Count(params.Text, "its pane closed") != 24 {
+				t.Fatal("the saved retry lost its receipt or a row")
 			}
 		})
 	}

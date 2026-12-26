@@ -80,10 +80,11 @@ type newsFact struct {
 }
 
 type newsRelay struct {
-	Unsent bool       `json:"unsent,omitempty"`
-	As     string     `json:"as,omitempty"`
-	Keyed  bool       `json:"keyed,omitempty"`
-	Facts  []newsFact `json:"facts"`
+	compact bool
+	Unsent  bool       `json:"unsent,omitempty"`
+	As      string     `json:"as,omitempty"`
+	Keyed   bool       `json:"keyed,omitempty"`
+	Facts   []newsFact `json:"facts"`
 }
 
 func newsRank(mode string) int32 {
