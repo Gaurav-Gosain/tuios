@@ -678,7 +678,11 @@ func (s *Session) handoffRecord() handoffSession {
 				StateAt: w.AgentStateAt, HeardAt: c.heardAt, WorkAt: c.workAt,
 				QuietAt: handoffWallTime(c.quietAt, now), TurnAt: handoffWallTime(c.turnAt, now),
 			}
-			st.Windows[i].AgentStateAt = max(w.AgentStateAt, c.heardAt, c.workAt)
+			activity := max(c.heardAt, c.workAt)
+			if activity == 0 && c.turnAt == 0 {
+				activity = a.Working.QuietAt
+			}
+			st.Windows[i].AgentStateAt = max(w.AgentStateAt, activity)
 		}
 		rec.Agents[w.ID] = a
 	}

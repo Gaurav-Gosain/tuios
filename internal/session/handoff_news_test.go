@@ -52,6 +52,18 @@ func TestHandoffWorkingAgentClocks(t *testing.T) {
 	wire.Agents[id] = handoffAgent{Source: AgentSourceReport}
 	wire.State.Windows[0].AgentStateAt = start
 	next = adoptNewsSession(t, wire)
+	downgrade := next.handoffRecord()
+	clocks := downgrade.Agents[id].Working
+	if clocks == nil || clocks.StateAt != start || clocks.HeardAt != 0 || clocks.WorkAt != 0 {
+		t.Fatalf("the grace interval changed the worker's timestamps: %+v", clocks)
+	}
+	var previous struct {
+		State *SessionState `json:"state"`
+	}
+	roundTripJSON(t, downgrade, &previous)
+	if got := previous.State.Windows[0].AgentStateAt; got != clocks.QuietAt {
+		t.Errorf("previous reader counts silence from %d, want the start of grace at %d", got, clocks.QuietAt)
+	}
 	now := time.Now()
 	if next.markSilent(now.Add(after-time.Second), after) != 0 {
 		t.Fatal("the upgrade marked a worker silent after a recent report")
