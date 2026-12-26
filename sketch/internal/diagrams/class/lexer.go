@@ -2,8 +2,8 @@ package class
 
 import (
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/util"
 )
 
@@ -49,59 +49,6 @@ var AT_END = [...]int{
 
 var directionNames = [4]string{"TB", "BT", "RL", "LR"}
 
-func indexFrom(s, sub string, from int) int {
-	if from > len(s) {
-		return -1
-	}
-	if from < 0 {
-		from = 0
-	}
-	i := strings.Index(s[from:], sub)
-	if i < 0 {
-		return -1
-	}
-	return from + i
-}
-
-func codeAt(src string, q int) rune {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	b := src[q]
-	if b < utf8.RuneSelf {
-		return rune(b)
-	}
-	r, _ := utf8.DecodeRuneInString(src[q:])
-	if r == utf8.RuneError {
-		return 0xfffe
-	}
-	if r > 0xffff {
-		return 0xd800
-	}
-	return r
-}
-
-func sizeAt(src string, q int) int {
-	if q >= len(src) || src[q] < utf8.RuneSelf {
-		return 1
-	}
-	_, s := utf8.DecodeRuneInString(src[q:])
-	return s
-}
-
-func reLineEnd(src string, from int) int {
-	for i := max(from, 0); i < len(src); i++ {
-		c := src[i]
-		if c == '\n' || c == '\r' {
-			return i
-		}
-		if c == 0xe2 && i+2 < len(src) && src[i+1] == 0x80 && (src[i+2] == 0xa8 || src[i+2] == 0xa9) {
-			return i
-		}
-	}
-	return -1
-}
-
 type lexer struct {
 	src   string
 	n     int
@@ -115,7 +62,7 @@ type lexer struct {
 	dirFailed int
 }
 
-func (l *lexer) code(q int) rune { return codeAt(l.src, q) }
+func (l *lexer) code(q int) rune { return common.LexerCode(l.src, q) }
 
 //go:noinline
 func (l *lexer) emit(typ int, s, e int) bool {
@@ -144,16 +91,10 @@ func (l *lexer) kw(word string) bool {
 }
 
 //go:noinline
-func (l *lexer) skipWs(q int) int {
-	for q < l.n && util.IsSpace(l.code(q)) {
-		q += sizeAt(l.src, q)
-	}
-	return q
-}
 
 //go:noinline
 func (l *lexer) until(ch string) int {
-	e := indexFrom(l.src, ch, l.p)
+	e := common.IndexFrom(l.src, ch, l.p)
 	if e == -1 {
 		return l.n
 	}
@@ -171,7 +112,7 @@ func (l *lexer) space(leaves bool) {
 		if c == 10 {
 			k = q
 		}
-		q += sizeAt(l.src, q)
+		q += common.SizeAt(l.src, q)
 	}
 	if k < 0 {
 		l.p = q
@@ -315,19 +256,19 @@ func (l *lexer) common(c rune) bool {
 		}
 		return l.emit(T_ALPHA, p, q)
 	}
-	return util.IsUnicodeLetter(c) && l.emit(T_UNICODE_TEXT, p, p+sizeAt(l.src, p))
+	return util.IsUnicodeLetter(c) && l.emit(T_UNICODE_TEXT, p, p+common.SizeAt(l.src, p))
 }
 
 func (l *lexer) matchDirection(kind int, le int) int {
 	src := l.src
 	name := directionNames[kind]
 	end := -1
-	for d := indexFrom(src, "direction", l.p); d != -1 && d < le; d = indexFrom(src, "direction", d+1) {
-		w := l.skipWs(d + 9)
+	for d := common.IndexFrom(src, "direction", l.p); d != -1 && d < le; d = common.IndexFrom(src, "direction", d+1) {
+		w := common.SkipSpace(l.src, d+9)
 		if w == d+9 || !strings.HasPrefix(src[w:], name) {
 			continue
 		}
-		end = indexFrom(src, "\n", w+2)
+		end = common.IndexFrom(src, "\n", w+2)
 		if end == -1 {
 			end = l.n
 		}
@@ -340,13 +281,13 @@ func (l *lexer) direction() bool {
 		return false
 	}
 	if l.dirNext < l.p {
-		l.dirNext = indexFrom(l.src, "direction", l.p)
+		l.dirNext = common.IndexFrom(l.src, "direction", l.p)
 	}
 	if l.dirNext == -1 {
 		return false
 	}
 	if l.lineEnd < l.p {
-		l.lineEnd = reLineEnd(l.src, l.p)
+		l.lineEnd = common.LineBreak(l.src, l.p)
 		if l.lineEnd == -1 {
 			l.lineEnd = l.n
 		}
@@ -388,20 +329,20 @@ func (l *lexer) initial(c rune) bool {
 		if !title && !strings.HasPrefix(src[p:], "accDescr") {
 			break
 		}
-		q := l.skipWs(p + 8)
+		q := common.SkipSpace(l.src, p+8)
 		d := l.code(q)
 		if d == 58 {
 			if title {
-				l.emit(T_acc_title, p, l.skipWs(q+1))
+				l.emit(T_acc_title, p, common.SkipSpace(l.src, q+1))
 				l.push(S_accTitle)
 			} else {
-				l.emit(T_acc_descr, p, l.skipWs(q+1))
+				l.emit(T_acc_descr, p, common.SkipSpace(l.src, q+1))
 				l.push(S_accDescr)
 			}
 			return true
 		}
 		if d == 123 && !title {
-			l.p = l.skipWs(q + 1)
+			l.p = common.SkipSpace(l.src, q+1)
 			l.push(S_accDescrMultiline)
 			return true
 		}
@@ -413,7 +354,7 @@ func (l *lexer) initial(c rune) bool {
 			return l.emit(T_CLASS_DIAGRAM, p, p+12)
 		}
 		if strings.HasPrefix(src[p:], "call") && util.IsSpace(l.code(p+4)) {
-			l.p = l.skipWs(p + 4)
+			l.p = common.SkipSpace(l.src, p+4)
 			l.push(S_callbackName)
 			return true
 		}
@@ -563,7 +504,7 @@ func (l *lexer) step(c rune) bool {
 
 	case S_callbackName:
 		if c == 40 {
-			q := l.skipWs(p + 1)
+			q := common.SkipSpace(l.src, p+1)
 			l.pop()
 			if l.code(q) == 41 {
 				l.p = q + 1

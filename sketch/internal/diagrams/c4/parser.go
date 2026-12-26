@@ -1,6 +1,7 @@
 package c4
 
 import (
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 )
@@ -62,7 +63,7 @@ func insertAt(attrs []C4Attr, at int, value C4Attr) []C4Attr {
 }
 
 func cutLeading(s string, ascii int) string {
-	return s[ascii+spaceAt(s, ascii):]
+	return s[ascii+common.SpaceAt(s, ascii):]
 }
 
 func parseC4(src string, db *C4Db) {

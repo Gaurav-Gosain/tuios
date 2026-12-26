@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/util"
 )
@@ -29,33 +30,9 @@ func isStop(c byte) bool {
 	return strings.IndexByte(":,\r\n{<>-=", c) >= 0
 }
 
-func byteAt(src string, q int) int {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	return int(src[q])
-}
-
-func spaceAt(src string, q int) int {
-	if q >= len(src) {
-		return 0
-	}
-	if c := src[q]; c < utf8.RuneSelf {
-		if util.IsSpace(rune(c)) {
-			return 1
-		}
-		return 0
-	}
-	r, size := utf8.DecodeRuneInString(src[q:])
-	if util.IsSpace(r) {
-		return size
-	}
-	return 0
-}
-
 func spaces(src string, q int) int {
 	for {
-		s := spaceAt(src, q)
+		s := common.SpaceAt(src, q)
 		if s == 0 {
 			return q
 		}
@@ -81,7 +58,7 @@ func matchAcc(src string, q int, word string, sep byte) int {
 		return -1
 	}
 	e := spaces(src, q+len(word))
-	if byteAt(src, e) != int(sep) {
+	if common.ByteAt(src, e) != int(sep) {
 		return -1
 	}
 	return spaces(src, e+1)
@@ -225,7 +202,7 @@ func (l *lexer) isLineEndAt(q int) bool {
 func (l *lexer) initial(c int) bool {
 	lower := c | 32
 	if lower == 116 && l.p+5 <= l.n && strings.ToLower(l.src[l.p+1:l.p+5]) == "itle" && isASCII(l.src[l.p+1:l.p+5]) {
-		if s := spaceAt(l.src, l.p+5); s > 0 {
+		if s := common.SpaceAt(l.src, l.p+5); s > 0 {
 			from := l.p + 5 + s
 			q := from
 			for q < l.n {
@@ -241,7 +218,7 @@ func (l *lexer) initial(c int) bool {
 			}
 		}
 	}
-	if lower == 97 && byteAt(l.src, l.p+1)|32 == 99 && byteAt(l.src, l.p+2)|32 == 99 {
+	if lower == 97 && common.ByteAt(l.src, l.p+1)|32 == 99 && common.ByteAt(l.src, l.p+2)|32 == 99 {
 		if e := matchAcc(l.src, l.p, "acctitle", ':'); e >= 0 {
 			l.push(S_acc_title)
 			l.emit(T_acc_title, l.p, e)
@@ -262,13 +239,13 @@ func (l *lexer) initial(c int) bool {
 		return true
 	}
 
-	if c == 10 || (c == 13 && byteAt(l.src, l.p+1) == 10) {
+	if c == 10 || (c == 13 && common.ByteAt(l.src, l.p+1) == 10) {
 		q := l.p
 		for q < l.n {
 			d := l.src[q]
 			if d == 10 {
 				q++
-			} else if d == 13 && byteAt(l.src, q+1) == 10 {
+			} else if d == 13 && common.ByteAt(l.src, q+1) == 10 {
 				q += 2
 			} else {
 				break
@@ -277,7 +254,7 @@ func (l *lexer) initial(c int) bool {
 		l.emit(T_NEWLINE, l.p, q)
 		return true
 	}
-	if s := spaceAt(l.src, l.p); s > 0 {
+	if s := common.SpaceAt(l.src, l.p); s > 0 {
 		l.p = spaces(l.src, l.p+s)
 		return true
 	}
@@ -322,20 +299,20 @@ func (l *lexer) initial(c int) bool {
 		l.emit(T_STRUCT_STOP, l.p, l.p+1)
 		return true
 	case 58:
-		if byteAt(l.src, l.p+1) == 58 && byteAt(l.src, l.p+2) == 58 {
+		if common.ByteAt(l.src, l.p+1) == 58 && common.ByteAt(l.src, l.p+2) == 58 {
 			l.emit(T_STYLE_SEPARATOR, l.p, l.p+3)
 		} else {
 			l.emit(T_COLONSEP, l.p, l.p+1)
 		}
 		return true
 	case 60:
-		if byteAt(l.src, l.p+1) != 45 {
+		if common.ByteAt(l.src, l.p+1) != 45 {
 			return false
 		}
 		l.emit(T_END_ARROW_L, l.p, l.p+2)
 		return true
 	case 45:
-		if byteAt(l.src, l.p+1) == 62 {
+		if common.ByteAt(l.src, l.p+1) == 62 {
 			l.emit(T_END_ARROW_R, l.p, l.p+2)
 		} else {
 			l.emit(T_LINE, l.p, l.p+1)

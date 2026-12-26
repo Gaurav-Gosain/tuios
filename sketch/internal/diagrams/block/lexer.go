@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/util"
 )
 
@@ -40,31 +41,6 @@ func isIDStop(c byte) bool {
 		return true
 	}
 	return false
-}
-
-func byteAt(src string, q int) int {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	return int(src[q])
-}
-
-func spaceAt(src string, q int) int {
-	if q >= len(src) {
-		return 0
-	}
-	c := src[q]
-	if c < utf8.RuneSelf {
-		if util.IsSpace(rune(c)) {
-			return 1
-		}
-		return 0
-	}
-	r, size := utf8.DecodeRuneInString(src[q:])
-	if util.IsSpace(r) {
-		return size
-	}
-	return 0
 }
 
 func isWordAt(src string, q int) bool {
@@ -108,7 +84,7 @@ func (l *lexer) pop() {
 
 func (l *lexer) ws(q int) int {
 	for q < l.n {
-		s := spaceAt(l.src, q)
+		s := common.SpaceAt(l.src, q)
 		if s == 0 {
 			break
 		}
@@ -148,7 +124,7 @@ func (l *lexer) keyword(text string) bool {
 
 //go:noinline
 func (l *lexer) quote() bool {
-	if byteAt(l.src, l.p+1) == 96 {
+	if common.ByteAt(l.src, l.p+1) == 96 {
 		l.push(S_md_string)
 		l.p += 2
 	} else {
@@ -159,17 +135,17 @@ func (l *lexer) quote() bool {
 }
 
 func (l *lexer) dotted(q int) int {
-	if byteAt(l.src, q) != 46 {
+	if common.ByteAt(l.src, q) != 46 {
 		return -1
 	}
 	q++
-	for byteAt(l.src, q) == 46 {
+	for common.ByteAt(l.src, q) == 46 {
 		q++
 	}
-	if byteAt(l.src, q) != 45 {
+	if common.ByteAt(l.src, q) != 45 {
 		return -1
 	}
-	c := byteAt(l.src, q+1)
+	c := common.ByteAt(l.src, q+1)
 	if c == 120 || c == 111 || c == 62 {
 		return q + 2
 	}
@@ -177,11 +153,11 @@ func (l *lexer) dotted(q int) int {
 }
 
 func (l *lexer) linkEnd(q int) int {
-	c := byteAt(l.src, q)
+	c := common.ByteAt(l.src, q)
 	if c == 120 || c == 111 || c == 60 {
 		q++
 	}
-	line := byteAt(l.src, q)
+	line := common.ByteAt(l.src, q)
 	if line == 46 {
 		return l.dotted(q)
 	}
@@ -189,7 +165,7 @@ func (l *lexer) linkEnd(q int) int {
 		return -1
 	}
 	k := q + 1
-	for byteAt(l.src, k) == line {
+	for common.ByteAt(l.src, k) == line {
 		k++
 	}
 	if k-q == 1 {
@@ -198,7 +174,7 @@ func (l *lexer) linkEnd(q int) int {
 		}
 		return -1
 	}
-	head := byteAt(l.src, k)
+	head := common.ByteAt(l.src, k)
 	if head == 120 || head == 111 || head == 62 {
 		return k + 1
 	}
@@ -213,11 +189,11 @@ func (l *lexer) link() bool {
 		return l.emit(T_LINK, l.ws(e))
 	}
 	q := l.p
-	if byteAt(l.src, l.p) == 60 {
+	if common.ByteAt(l.src, l.p) == 60 {
 		q = l.p + 1
 	}
-	a := byteAt(l.src, q)
-	b := byteAt(l.src, q+1)
+	a := common.ByteAt(l.src, q)
+	b := common.ByteAt(l.src, q+1)
 	if (a == 45 && (b == 45 || b == 46)) || (a == 61 && b == 61) {
 		l.push(S_LLABEL)
 		return l.emit(T_START_LINK, l.ws(q+2))
@@ -241,7 +217,7 @@ func (l *lexer) idList(typ, next int) bool {
 	if k == l.p {
 		return false
 	}
-	for byteAt(l.src, k) == 44 {
+	for common.ByteAt(l.src, k) == 44 {
 		from := l.ws(k + 1)
 		to := l.word(from)
 		if to == from {
@@ -254,7 +230,7 @@ func (l *lexer) idList(typ, next int) bool {
 }
 
 func (l *lexer) initial(c int) bool {
-	if s := spaceAt(l.src, l.p); s > 0 {
+	if s := common.SpaceAt(l.src, l.p); s > 0 {
 		l.p = l.ws(l.p + s)
 		return true
 	}
@@ -265,7 +241,7 @@ func (l *lexer) initial(c int) bool {
 			if l.keyword("block-beta") {
 				return l.emit(T_KEY, l.p+10)
 			}
-			if byteAt(l.src, l.p+5) == 58 {
+			if common.ByteAt(l.src, l.p+5) == 58 {
 				return l.emit(T_ID_BLOCK, l.p+6)
 			}
 			if !isWordAt(l.src, l.p+5) {
@@ -303,7 +279,7 @@ func (l *lexer) initial(c int) bool {
 		return l.quote()
 	case 115:
 		if l.startsWith("space", l.p) {
-			if byteAt(l.src, l.p+5) == 58 {
+			if common.ByteAt(l.src, l.p+5) == 58 {
 				if e := l.digits(l.p + 6); e > l.p+6 {
 					return l.put(T_SPACE_BLOCK, l.src[l.p+6:e], e)
 				}
@@ -333,13 +309,13 @@ func (l *lexer) initial(c int) bool {
 	case 97:
 		if l.startsWith("accTitle", l.p) {
 			q = l.ws(l.p + 8)
-			if byteAt(l.src, q) == 58 {
+			if common.ByteAt(l.src, q) == 58 {
 				l.push(S_acc_title)
 				return l.emit(T_acc_title, l.ws(q+1))
 			}
 		} else if l.startsWith("accDescr", l.p) {
 			q = l.ws(l.p + 8)
-			d := byteAt(l.src, q)
+			d := common.ByteAt(l.src, q)
 			if d == 58 {
 				l.push(S_acc_descr)
 				return l.emit(T_acc_descr, l.ws(q+1))
@@ -355,7 +331,7 @@ func (l *lexer) initial(c int) bool {
 			return l.emit(T_end, l.ws(l.p+3))
 		}
 	case 45:
-		if byteAt(l.src, l.p+1) == 41 {
+		if common.ByteAt(l.src, l.p+1) == 41 {
 			l.push(S_NODE)
 			return l.emit(T_NODE_DSTART, l.p+2)
 		}
@@ -363,19 +339,19 @@ func (l *lexer) initial(c int) bool {
 	case 61:
 		return l.link()
 	case 60:
-		if byteAt(l.src, l.p+1) == 91 {
+		if common.ByteAt(l.src, l.p+1) == 91 {
 			l.push(S_BLOCK_ARROW)
 			return l.emit(T_BLOCK_ARROW_START, l.p+2)
 		}
 		return l.link()
 	case 40:
-		d := byteAt(l.src, l.p+1)
+		d := common.ByteAt(l.src, l.p+1)
 		w := 1
 		if d == 45 || d == 91 {
 			w = 2
 		} else if d == 40 {
 			w = 2
-			if byteAt(l.src, l.p+2) == 40 {
+			if common.ByteAt(l.src, l.p+2) == 40 {
 				w = 3
 			}
 		}
@@ -383,7 +359,7 @@ func (l *lexer) initial(c int) bool {
 		return l.emit(T_NODE_DSTART, l.p+w)
 	case 41, 123:
 		l.push(S_NODE)
-		if byteAt(l.src, l.p+1) == c {
+		if common.ByteAt(l.src, l.p+1) == c {
 			return l.emit(T_NODE_DSTART, l.p+2)
 		}
 		return l.emit(T_NODE_DSTART, l.p+1)
@@ -391,7 +367,7 @@ func (l *lexer) initial(c int) bool {
 		l.push(S_NODE)
 		return l.emit(T_NODE_DSTART, l.p+1)
 	case 91:
-		d := byteAt(l.src, l.p+1)
+		d := common.ByteAt(l.src, l.p+1)
 		l.push(S_NODE)
 		if d == 91 || d == 124 || d == 40 || d == 92 || d == 47 {
 			return l.emit(T_NODE_DSTART, l.p+2)
@@ -414,7 +390,7 @@ func (l *lexer) initial(c int) bool {
 			q++
 			continue
 		}
-		if spaceAt(l.src, q) > 0 {
+		if common.SpaceAt(l.src, q) > 0 {
 			break
 		}
 		_, size := utf8.DecodeRuneInString(l.src[q:])
@@ -424,7 +400,7 @@ func (l *lexer) initial(c int) bool {
 }
 
 func (l *lexer) nodeEnd(c int) bool {
-	d := byteAt(l.src, l.p+1)
+	d := common.ByteAt(l.src, l.p+1)
 	w := 0
 	switch c {
 	case 34:
@@ -435,7 +411,7 @@ func (l *lexer) nodeEnd(c int) bool {
 			w = 2
 		} else if d == 40 {
 			w = 2
-			if byteAt(l.src, l.p+2) == 40 {
+			if common.ByteAt(l.src, l.p+2) == 40 {
 				w = 3
 			}
 		}
@@ -443,7 +419,7 @@ func (l *lexer) nodeEnd(c int) bool {
 		w = 1
 		if d == 41 {
 			w = 2
-			if byteAt(l.src, l.p+2) == 41 {
+			if common.ByteAt(l.src, l.p+2) == 41 {
 				w = 3
 			}
 		} else if d == 93 {
@@ -549,7 +525,7 @@ func tokenize(src string) Tokens {
 
 		case S_md_string:
 			if c == 96 {
-				ok = byteAt(l.src, l.p+1) == 34
+				ok = common.ByteAt(l.src, l.p+1) == 34
 				if ok {
 					l.pop()
 					l.p += 2
@@ -574,9 +550,9 @@ func tokenize(src string) Tokens {
 		case S_BLOCK_ARROW:
 			if c == 34 {
 				l.quote()
-			} else if c == 93 && byteAt(l.src, l.p+1) == 62 {
+			} else if c == 93 && common.ByteAt(l.src, l.p+1) == 62 {
 				q := l.ws(l.p + 2)
-				ok = byteAt(l.src, q) == 40
+				ok = common.ByteAt(l.src, q) == 40
 				if ok {
 					l.push(S_ARROW_DIR)
 					l.p = q + 1
@@ -590,7 +566,7 @@ func tokenize(src string) Tokens {
 
 		case S_LLABEL:
 			if c == 34 {
-				if byteAt(l.src, l.p+1) == 96 {
+				if common.ByteAt(l.src, l.p+1) == 96 {
 					l.quote()
 				} else {
 					l.emit(T_LINK_LABEL, l.p+1)

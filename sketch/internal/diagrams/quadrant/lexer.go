@@ -59,26 +59,6 @@ var SINGLE = func() (out [128]uint8) {
 	return
 }()
 
-func codeAt(src string, q int) rune {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	b := src[q]
-	if b < utf8.RuneSelf {
-		return rune(b)
-	}
-	r, _ := utf8.DecodeRuneInString(src[q:])
-	return r
-}
-
-func sizeAt(src string, q int) int {
-	if q >= len(src) || src[q] < utf8.RuneSelf {
-		return 1
-	}
-	_, s := utf8.DecodeRuneInString(src[q:])
-	return s
-}
-
 type lexer struct {
 	src                string
 	n                  int
@@ -92,7 +72,7 @@ type lexer struct {
 	gapFrom, gapTo     int
 }
 
-func (l *lexer) code(q int) rune { return codeAt(l.src, q) }
+func (l *lexer) code(q int) rune { return common.RuneAt(l.src, q) }
 
 //go:noinline
 func (l *lexer) emit(typ int, s, e int) {
@@ -130,13 +110,6 @@ func (l *lexer) spaces(q int) int {
 	return q
 }
 
-func (l *lexer) run(q int) int {
-	for q < l.n && util.IsSpace(l.code(q)) {
-		q += sizeAt(l.src, q)
-	}
-	return q
-}
-
 func (l *lexer) coordinate(q int) int {
 	c := l.code(q)
 	if c == 49 {
@@ -146,7 +119,7 @@ func (l *lexer) coordinate(q int) int {
 		return -1
 	}
 	e := q + 1
-	if size := sizeAt(l.src, e); e < l.n && size < 4 && !util.IsLineEnd(l.code(e)) && util.IsDigit(l.code(e+size)) {
+	if size := common.SizeAt(l.src, e); e < l.n && size < 4 && !util.IsLineEnd(l.code(e)) && util.IsDigit(l.code(e+size)) {
 		e += size + 1
 		for util.IsDigit(l.code(e)) {
 			e++
@@ -163,7 +136,7 @@ lexing:
 	for l.p < n {
 		p := l.p
 		c := l.code(p)
-		size := sizeAt(src, p)
+		size := common.SizeAt(src, p)
 		next := l.code(p + size)
 		if size == 4 {
 			next = 0xdc00
@@ -229,7 +202,7 @@ lexing:
 				l.push(S_point_x)
 				continue
 			}
-			if k := l.run(p); l.code(k) == 93 {
+			if k := common.SkipSpace(l.src, p); l.code(k) == 93 {
 				l.p = l.spaces(k + 1)
 				l.pop()
 				continue
@@ -237,8 +210,8 @@ lexing:
 			break lexing
 
 		case S_point_x:
-			if k := l.run(p); l.code(k) == 44 {
-				l.p = l.run(k + 1)
+			if k := common.SkipSpace(l.src, p); l.code(k) == 44 {
+				l.p = common.SkipSpace(l.src, k+1)
 				l.state = S_point_y
 				continue
 			}
@@ -275,20 +248,20 @@ lexing:
 		if lower == 97 && common.WordAt(src, p, "acc") {
 			descr := common.WordAt(src, p+3, "descr")
 			if descr || common.WordAt(src, p+3, "title") {
-				k := l.run(p + 8)
+				k := common.SkipSpace(l.src, p+8)
 				d := l.code(k)
 				if d == 58 {
 					if descr {
-						l.emit(T_acc_descr, p, l.run(k+1))
+						l.emit(T_acc_descr, p, common.SkipSpace(l.src, k+1))
 						l.push(S_acc_descr)
 					} else {
-						l.emit(T_acc_title, p, l.run(k+1))
+						l.emit(T_acc_title, p, common.SkipSpace(l.src, k+1))
 						l.push(S_acc_title)
 					}
 					continue
 				}
 				if d == 123 && descr {
-					l.p = l.run(k + 1)
+					l.p = common.SkipSpace(l.src, k+1)
 					l.push(S_acc_descr_multiline)
 					continue
 				}
@@ -364,17 +337,17 @@ lexing:
 			if c != 58 {
 				if p < l.wsFrom || p >= l.wsTo {
 					l.wsFrom = p
-					l.wsTo = l.run(p)
+					l.wsTo = common.SkipSpace(l.src, p)
 				}
 				k = l.wsTo
 			}
 			if l.code(k) == 58 {
 				if k+1 < l.gapFrom || k+1 >= l.gapTo {
 					l.gapFrom = k + 1
-					l.gapTo = l.run(k + 1)
+					l.gapTo = common.SkipSpace(l.src, k+1)
 				}
 				if l.code(l.gapTo) == 91 {
-					l.emit(T_point_start, p, l.run(l.gapTo+1))
+					l.emit(T_point_start, p, common.SkipSpace(l.src, l.gapTo+1))
 					l.push(S_point_start)
 					continue
 				}

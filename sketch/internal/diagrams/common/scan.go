@@ -41,12 +41,98 @@ func KeywordAt(src string, p int, word string) bool {
 	return true
 }
 
-func sizeAt(src string, q int) int {
+// ByteAt returns the byte at q, or -1 outside src.
+func ByteAt(src string, q int) int {
+	if q < 0 || q >= len(src) {
+		return -1
+	}
+	return int(src[q])
+}
+
+// RuneAt decodes a rune at byte offset q, or returns -1 outside src.
+func RuneAt(src string, q int) rune {
+	if q < 0 || q >= len(src) {
+		return -1
+	}
+	if src[q] < utf8.RuneSelf {
+		return rune(src[q])
+	}
+	r, _ := utf8.DecodeRuneInString(src[q:])
+	return r
+}
+
+// SizeAt returns the byte width at a nonnegative offset, or one at the end.
+func SizeAt(src string, q int) int {
 	if q >= len(src) || src[q] < utf8.RuneSelf {
 		return 1
 	}
 	_, s := utf8.DecodeRuneInString(src[q:])
 	return s
+}
+
+// IndexFrom finds sub at or after from, or returns -1.
+func IndexFrom(s, sub string, from int) int {
+	if from > len(s) {
+		return -1
+	}
+	if from < 0 {
+		from = 0
+	}
+	i := strings.Index(s[from:], sub)
+	if i < 0 {
+		return -1
+	}
+	return from + i
+}
+
+// LineBreak finds the next JavaScript line terminator, or returns -1.
+func LineBreak(src string, from int) int {
+	for i := max(from, 0); i < len(src); i++ {
+		c := src[i]
+		if c == '\n' || c == '\r' {
+			return i
+		}
+		if c == 0xe2 && i+2 < len(src) && src[i+1] == 0x80 && (src[i+2] == 0xa8 || src[i+2] == 0xa9) {
+			return i
+		}
+	}
+	return -1
+}
+
+// LexerCode returns the code used by grammars that match UTF-16 units.
+// They classify supplementary runes as high surrogates and RuneError as 0xfffe.
+func LexerCode(src string, q int) rune {
+	r := RuneAt(src, q)
+	if r == utf8.RuneError {
+		return 0xfffe
+	}
+	if r > 0xffff {
+		return 0xd800
+	}
+	return r
+}
+
+// SpaceAt returns the byte width of the whitespace at q, or zero.
+func SpaceAt(src string, q int) int {
+	if q < 0 || q >= len(src) {
+		return 0
+	}
+	r, size := utf8.DecodeRuneInString(src[q:])
+	if util.IsSpace(r) {
+		return size
+	}
+	return 0
+}
+
+// SkipSpace returns the first offset at or after q that is not whitespace.
+func SkipSpace(src string, q int) int {
+	for {
+		size := SpaceAt(src, q)
+		if size == 0 {
+			return q
+		}
+		q += size
+	}
 }
 
 // SkipTrivia skips comments and whitespace. Stops at a line break that starts a token, which is a NEWLINE.
@@ -55,31 +141,18 @@ func SkipTrivia(src string, from int) int {
 	n := len(src)
 	p := from
 	for p < n {
-		c := codeAt(src, p)
-		if c == 37 && codeAt(src, p+1) != 123 {
+		c := RuneAt(src, p)
+		if c == 37 && RuneAt(src, p+1) != 123 {
 			p = LineEnd(src, p)
 		} else if c == 10 {
 			return p
 		} else if util.IsSpace(c) {
-			for {
-				p += sizeAt(src, p)
-				if !(p < n && util.IsSpace(codeAt(src, p))) {
-					break
-				}
-			}
+			p = SkipSpace(src, p)
 		} else if c == 35 {
 			p = LineEnd(src, p)
 		} else {
 			return p
 		}
-	}
-	return p
-}
-
-func skipSpace(src string, from int) int {
-	p := from
-	for util.IsSpace(codeAt(src, p)) {
-		p += sizeAt(src, p)
 	}
 	return p
 }
@@ -93,15 +166,15 @@ func Accessibility(src string, p int, out *ScanTokens, first int) int {
 		return p
 	}
 	n := len(src)
-	q := skipSpace(src, p+8)
-	c := codeAt(src, q)
+	q := SkipSpace(src, p+8)
+	c := RuneAt(src, q)
 	emit := func(typ, s, e int) {
 		out.Types = append(out.Types, typ)
 		out.Texts = append(out.Texts, src[s:e])
 		out.Starts = append(out.Starts, s)
 	}
 	if c == 58 {
-		q = skipSpace(src, q+1)
+		q = SkipSpace(src, q+1)
 		end := LineEnd(src, q)
 		if descr {
 			emit(first+2, p, q)
@@ -115,8 +188,8 @@ func Accessibility(src string, p int, out *ScanTokens, first int) int {
 	if !descr || c != 123 {
 		return p
 	}
-	q = skipSpace(src, q+1)
-	for codeAt(src, q) != 125 {
+	q = SkipSpace(src, q+1)
+	for RuneAt(src, q) != 125 {
 		end := n
 		if at := strings.IndexByte(src[q:], '}'); at != -1 {
 			end = q + at

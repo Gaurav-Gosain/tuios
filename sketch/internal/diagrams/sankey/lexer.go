@@ -3,6 +3,7 @@ package sankey
 import (
 	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/util"
 )
 
@@ -59,13 +60,6 @@ func runeAt(src string, q int) (int, int) {
 	return int(r), size
 }
 
-func byteAt(src string, q int) int {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	return int(src[q])
-}
-
 func keywordLength(src string, p int, word string) int {
 	q := p
 	for i := 0; i < len(word); i++ {
@@ -114,7 +108,7 @@ func tokenize(src string) Tokens {
 		start := p
 		q := p
 		if state == S_escaped_text {
-			if c == 34 && byteAt(src, p+1) != 34 {
+			if c == 34 && common.ByteAt(src, p+1) != 34 {
 				if len(stack) > 0 {
 					state = stack[len(stack)-1]
 					stack = stack[:len(stack)-1]
@@ -126,7 +120,7 @@ func tokenize(src string) Tokens {
 				d, size := runeAt(src, q)
 				if isTextData(d) || d == 44 || d == 13 || d == 10 {
 					q += size
-				} else if d == 34 && byteAt(src, q+1) == 34 {
+				} else if d == 34 && common.ByteAt(src, q+1) == 34 {
 					q += 2
 				} else {
 					break
@@ -146,7 +140,7 @@ func tokenize(src string) Tokens {
 					continue
 				}
 			}
-			if c == 10 || (c == 13 && byteAt(src, p+1) == 10) {
+			if c == 10 || (c == 13 && common.ByteAt(src, p+1) == 10) {
 				if c == 10 {
 					emit(T_NEWLINE, p, p+1)
 				} else {

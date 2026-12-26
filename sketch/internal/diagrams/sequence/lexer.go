@@ -2,8 +2,8 @@ package sequence
 
 import (
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/util"
 )
@@ -76,31 +76,9 @@ func tokenize(src string) Tokens {
 	p := 0
 	nextNl := -1
 
-	code := func(q int) rune {
-		if q < 0 || q >= n {
-			return -1
-		}
-		b := src[q]
-		if b < utf8.RuneSelf {
-			return rune(b)
-		}
-		r, _ := utf8.DecodeRuneInString(src[q:])
-		if r == utf8.RuneError {
-			return 0xfffe
-		}
-		if r > 0xffff {
-			return 0xd800
-		}
-		return r
-	}
-	size := func(q int) int {
-		if q >= n || src[q] < utf8.RuneSelf {
-			return 1
-		}
-		_, s := utf8.DecodeRuneInString(src[q:])
-		return s
-	}
-	isSpace := func(c rune) bool { return util.IsSpace(c) }
+	code := func(q int) rune { return common.LexerCode(src, q) }
+	size := func(q int) int { return common.SizeAt(src, q) }
+	isSpace := util.IsSpace
 
 	emit := func(typ int, s, e int) {
 		types = append(types, typ)
@@ -126,7 +104,7 @@ func tokenize(src string) Tokens {
 	}
 	eol := func(q int) int {
 		if nextNl < q {
-			nextNl = indexFrom(src, "\n", q)
+			nextNl = common.IndexFrom(src, "\n", q)
 			if nextNl == -1 {
 				nextNl = n
 			}
@@ -158,12 +136,6 @@ func tokenize(src string) Tokens {
 		return true
 	}
 	word := func(lit string) bool { return ci(p, lit) && !util.IsWord(code(p+len(lit))) }
-	skipWs := func(q int) int {
-		for q < n && isSpace(code(q)) {
-			q += size(q)
-		}
-		return q
-	}
 	skipSameLine := func() bool {
 		q := p
 		for q < n {
@@ -411,19 +383,19 @@ func tokenize(src string) Tokens {
 		if !descr && !ci(p, "acctitle") {
 			return false
 		}
-		q := skipWs(p + 8)
+		q := common.SkipSpace(src, p+8)
 		c := code(q)
 		if c == 58 {
 			typ, st := T_acc_title, S_acc_title
 			if descr {
 				typ, st = T_acc_descr, S_acc_descr
 			}
-			emit(typ, p, skipWs(q+1))
+			emit(typ, p, common.SkipSpace(src, q+1))
 			push(st)
 			return true
 		}
 		if descr && c == 123 {
-			p = skipWs(q + 1)
+			p = common.SkipSpace(src, q+1)
 			push(S_acc_descr_multiline)
 			return true
 		}
@@ -479,7 +451,7 @@ func tokenize(src string) Tokens {
 			return
 		}
 		if isSpace(c) {
-			p = skipWs(p + size(p))
+			p = common.SkipSpace(src, p+size(p))
 			return
 		}
 		if c == 35 || (c == 37 && code(p+1) != 123) {
@@ -536,7 +508,7 @@ func tokenize(src string) Tokens {
 			a++
 		}
 		if a > p {
-			w := skipWs(a)
+			w := common.SkipSpace(src, a)
 			if code(w) == 64 && code(w+1) == 123 {
 				emit(T_ACTOR, p, a)
 				return true
@@ -616,14 +588,14 @@ func tokenize(src string) Tokens {
 			return true
 		case S_CONFIG:
 			if code(p) != 125 {
-				q := indexFrom(src, "}", p)
+				q := common.IndexFrom(src, "}", p)
 				if q == -1 {
 					q = n
 				}
 				emit(T_CONFIG_CONTENT, p, q)
 				return true
 			}
-			w := skipWs(p + 1)
+			w := common.SkipSpace(src, p+1)
 			alias := w > p+1 && ci(w, "as") && isSpace(code(w+2))
 			emit(T_CONFIG_END, p, p+1)
 			pop()
@@ -646,7 +618,7 @@ func tokenize(src string) Tokens {
 			p++
 			pop()
 		} else {
-			q := indexFrom(src, "}", p)
+			q := common.IndexFrom(src, "}", p)
 			if q == -1 {
 				q = n
 			}
@@ -680,18 +652,4 @@ func tokenize(src string) Tokens {
 	texts = append(texts, "")
 	starts = append(starts, n)
 	return Tokens{types, texts, starts}
-}
-
-func indexFrom(s, sub string, from int) int {
-	if from > len(s) {
-		return -1
-	}
-	if from < 0 {
-		from = 0
-	}
-	i := strings.Index(s[from:], sub)
-	if i < 0 {
-		return -1
-	}
-	return from + i
 }

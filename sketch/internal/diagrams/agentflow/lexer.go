@@ -2,8 +2,8 @@ package agentflow
 
 import (
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/lazyre"
 	"tuios.dev/sketch/internal/util"
@@ -97,50 +97,9 @@ type lexer struct {
 	noArrow    int
 }
 
-func (l *lexer) code(q int) rune {
-	if q < 0 || q >= l.n {
-		return -1
-	}
-	b := l.src[q]
-	if b < utf8.RuneSelf {
-		return rune(b)
-	}
-	r, _ := utf8.DecodeRuneInString(l.src[q:])
-	if r == utf8.RuneError {
-		return 0xfffe
-	}
-	if r > 0xffff {
-		return 0xd800
-	}
-	return r
-}
+func (l *lexer) code(q int) rune { return common.LexerCode(l.src, q) }
 
-func (l *lexer) size(q int) int {
-	if q >= l.n || l.src[q] < utf8.RuneSelf {
-		return 1
-	}
-	_, s := utf8.DecodeRuneInString(l.src[q:])
-	return s
-}
-
-func (l *lexer) units(a, b int) int {
-	u := 0
-	for k := a; k < b; {
-		if l.src[k] < utf8.RuneSelf {
-			u++
-			k++
-			continue
-		}
-		r, s := utf8.DecodeRuneInString(l.src[k:b])
-		if r > 0xffff {
-			u += 2
-		} else {
-			u++
-		}
-		k += s
-	}
-	return u
-}
+func (l *lexer) size(q int) int { return common.SizeAt(l.src, q) }
 
 //go:noinline
 func (l *lexer) isSpace(c rune) bool { return util.IsSpace(c) }
@@ -161,7 +120,7 @@ func (l *lexer) advance(e int) {
 		}
 	}
 	if brk < 0 {
-		l.col += l.units(l.p, e)
+		l.col += js.Len(l.src[l.p:e])
 	} else {
 		k := brk + 1
 		for k < e {
@@ -171,7 +130,7 @@ func (l *lexer) advance(e int) {
 			}
 			k += l.size(k)
 		}
-		l.col = l.units(brk+1, k)
+		l.col = js.Len(l.src[brk+1 : k])
 	}
 	l.p = e
 }
@@ -190,7 +149,7 @@ func (l *lexer) emitFlat(typ int, e int) {
 	l.texts = append(l.texts, l.src[l.p:e])
 	l.starts = append(l.starts, l.p)
 	l.locs = append(l.locs, l.line, l.col)
-	l.col += l.units(l.p, e)
+	l.col += js.Len(l.src[l.p:e])
 	l.p = e
 	l.locs = append(l.locs, l.line, l.col)
 }
@@ -208,8 +167,9 @@ func (l *lexer) emitChars(typ int, e int) {
 			k++
 			continue
 		}
-		l.col += l.units(k, k+l.size(k))
-		k += l.size(k)
+		size := l.size(k)
+		l.col += js.Len(l.src[k : k+size])
+		k += size
 	}
 	l.p = e
 	l.locs = append(l.locs, l.line, l.col)

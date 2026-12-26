@@ -2,8 +2,8 @@ package er
 
 import (
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/util"
 )
 
@@ -73,20 +73,6 @@ func inClass(src string, q int, kind uint8) bool {
 	return c >= 128 || CLASS[c]&kind != 0
 }
 
-func indexFrom(s, sub string, from int) int {
-	if from > len(s) {
-		return -1
-	}
-	if from < 0 {
-		from = 0
-	}
-	i := strings.Index(s[from:], sub)
-	if i < 0 {
-		return -1
-	}
-	return from + i
-}
-
 func indexFold(s, word string, from int) int {
 	for q := max(from, 0); q+len(word) <= len(s); q++ {
 		if hasFold(s, q, word) {
@@ -110,45 +96,6 @@ func hasFold(s string, q int, word string) bool {
 	return true
 }
 
-func codeAt(src string, q int) rune {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	b := src[q]
-	if b < utf8.RuneSelf {
-		return rune(b)
-	}
-	r, _ := utf8.DecodeRuneInString(src[q:])
-	if r == utf8.RuneError {
-		return 0xfffe
-	}
-	if r > 0xffff {
-		return 0xd800
-	}
-	return r
-}
-
-func sizeAt(src string, q int) int {
-	if q >= len(src) || src[q] < utf8.RuneSelf {
-		return 1
-	}
-	_, s := utf8.DecodeRuneInString(src[q:])
-	return s
-}
-
-func reLineEnd(src string, from int) int {
-	for i := max(from, 0); i < len(src); i++ {
-		c := src[i]
-		if c == '\n' || c == '\r' {
-			return i
-		}
-		if c == 0xe2 && i+2 < len(src) && src[i+1] == 0x80 && (src[i+2] == 0xa8 || src[i+2] == 0xa9) {
-			return i
-		}
-	}
-	return -1
-}
-
 type lexer struct {
 	src   string
 	n     int
@@ -165,7 +112,7 @@ type lexer struct {
 	wsNext    int
 }
 
-func (l *lexer) code(q int) rune { return codeAt(l.src, q) }
+func (l *lexer) code(q int) rune { return common.LexerCode(l.src, q) }
 
 //go:noinline
 func (l *lexer) emit(typ int, s, e int) bool {
@@ -192,7 +139,7 @@ func (l *lexer) lower(q int) rune {
 }
 
 func (l *lexer) nextLineEnd(q int) int {
-	if e := reLineEnd(l.src, q); e != -1 {
+	if e := common.LineBreak(l.src, q); e != -1 {
 		return e
 	}
 	return l.n
@@ -206,16 +153,10 @@ func (l *lexer) digits(q int) int {
 }
 
 //go:noinline
-func (l *lexer) skipWs(q int) int {
-	for q < l.n && util.IsSpace(l.code(q)) {
-		q += sizeAt(l.src, q)
-	}
-	return q
-}
 
 //go:noinline
 func (l *lexer) until(ch string, from int) int {
-	e := indexFrom(l.src, ch, from)
+	e := common.IndexFrom(l.src, ch, from)
 	if e == -1 {
 		return l.n
 	}
@@ -226,11 +167,11 @@ func (l *lexer) accAt(word string, mark byte) int {
 	if !l.kw(word) {
 		return -1
 	}
-	q := l.skipWs(l.p + len(word))
+	q := common.SkipSpace(l.src, l.p+len(word))
 	if q >= l.n || l.src[q] != mark {
 		return -1
 	}
-	return l.skipWs(q + 1)
+	return common.SkipSpace(l.src, q+1)
 }
 
 func (l *lexer) matchDirection(kind int, le int) int {
@@ -238,7 +179,7 @@ func (l *lexer) matchDirection(kind int, le int) int {
 	name := directionNames[kind]
 	end := -1
 	for d := indexFold(src, "direction", l.p); d != -1 && d < le; d = indexFold(src, "direction", d+1) {
-		w := l.skipWs(d + 9)
+		w := common.SkipSpace(l.src, d+9)
 		if w == d+9 || !hasFold(src, w, name) {
 			continue
 		}
@@ -277,7 +218,7 @@ func (l *lexer) direction() bool {
 
 func (l *lexer) quoted() {
 	p := l.p
-	e := indexFrom(l.src, `"`, p+1)
+	e := common.IndexFrom(l.src, `"`, p+1)
 	if e == -1 {
 		l.emit(T_CHAR, p, p+1)
 		return
@@ -314,7 +255,7 @@ func (l *lexer) number(c rune) {
 	}
 	if c == 49 {
 		if util.IsSpace(d) {
-			r := l.skipWs(p + 1)
+			r := common.SkipSpace(l.src, p+1)
 			f := l.code(r)
 			if util.IsWord(f) || f == 34 || f == 39 {
 				l.emit(T_ONLY_ONE, p, p+1)
@@ -344,7 +285,7 @@ func (l *lexer) keyword(lc rune) bool {
 			return l.emit(T_ER_DIAGRAM, p, p+9)
 		}
 		if l.kwb("end") {
-			return l.emit(T_END_KW, p, l.skipWs(p+3))
+			return l.emit(T_END_KW, p, common.SkipSpace(l.src, p+3))
 		}
 	case 115:
 		if l.kwb("style") {
@@ -535,7 +476,7 @@ func (l *lexer) generic() bool {
 	}
 	p := l.p
 	if l.tildeNext < p {
-		l.tildeNext = indexFrom(l.src, "~", p)
+		l.tildeNext = common.IndexFrom(l.src, "~", p)
 		if l.tildeNext == -1 {
 			return false
 		}
@@ -543,7 +484,7 @@ func (l *lexer) generic() bool {
 	if l.wsNext < p {
 		q := p
 		for q < l.n && !util.IsSpace(l.code(q)) {
-			q += sizeAt(l.src, q)
+			q += common.SizeAt(l.src, q)
 		}
 		l.wsNext = q
 	}
@@ -559,7 +500,7 @@ func (l *lexer) generic() bool {
 	}
 	e := l.tildeLast + 1
 	for e < l.n && !util.IsSpace(l.code(e)) {
-		e += sizeAt(l.src, e)
+		e += common.SizeAt(l.src, e)
 	}
 	return l.emit(T_ATTRIBUTE_WORD, p, e)
 }
@@ -567,7 +508,7 @@ func (l *lexer) generic() bool {
 func (l *lexer) block(c rune) {
 	p := l.p
 	if util.IsSpace(c) {
-		l.p = l.skipWs(p)
+		l.p = common.SkipSpace(l.src, p)
 		return
 	}
 	lc := c | 32
@@ -579,9 +520,9 @@ func (l *lexer) block(c rune) {
 		return
 	}
 	if isAttr(c, ATTR_START) {
-		e := p + sizeAt(l.src, p)
+		e := p + common.SizeAt(l.src, p)
 		for e < l.n && isAttr(l.code(e), ATTR_REST) {
-			e += sizeAt(l.src, e)
+			e += common.SizeAt(l.src, e)
 		}
 		l.emit(T_ATTRIBUTE_WORD, p, e)
 		return
@@ -592,7 +533,7 @@ func (l *lexer) block(c rune) {
 		return
 	}
 	if c == 34 {
-		if e := indexFrom(l.src, `"`, p+1); e != -1 {
+		if e := common.IndexFrom(l.src, `"`, p+1); e != -1 {
 			l.emit(T_COMMENT, p, e+1)
 			return
 		}
@@ -601,7 +542,7 @@ func (l *lexer) block(c rune) {
 		l.emit(T_BLOCK_STOP, p, p+1)
 		return
 	}
-	l.emit(T_CHAR, p, p+sizeAt(l.src, p))
+	l.emit(T_CHAR, p, p+common.SizeAt(l.src, p))
 }
 
 func (l *lexer) step(c rune) bool {
@@ -647,7 +588,7 @@ func (l *lexer) step(c rune) bool {
 			l.state = S_INITIAL
 			l.emit(T_NEWLINE, p, e)
 		} else if util.IsSpace(c) {
-			l.p = l.skipWs(p)
+			l.p = common.SkipSpace(l.src, p)
 		} else if c == 58 {
 			l.emit(T_COLON, p, p+1)
 		} else if c == 44 {

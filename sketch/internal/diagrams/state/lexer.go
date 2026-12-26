@@ -2,8 +2,8 @@ package state
 
 import (
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/util"
 )
@@ -46,52 +46,11 @@ const (
 	S_FLOATING_NOTE_ID
 )
 
-func indexFrom(s, sub string, from int) int {
-	if from > len(s) {
-		return -1
-	}
-	if from < 0 {
-		from = 0
-	}
-	i := strings.Index(s[from:], sub)
-	if i < 0 {
-		return -1
-	}
-	return from + i
-}
-
-//go:noinline
-func codeAt(src string, q int) rune {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	b := src[q]
-	if b < utf8.RuneSelf {
-		return rune(b)
-	}
-	r, _ := utf8.DecodeRuneInString(src[q:])
-	if r == utf8.RuneError {
-		return 0xfffe
-	}
-	if r > 0xffff {
-		return 0xd800
-	}
-	return r
-}
-
-func sizeAt(src string, q int) int {
-	if q >= len(src) || src[q] < utf8.RuneSelf {
-		return 1
-	}
-	_, s := utf8.DecodeRuneInString(src[q:])
-	return s
-}
-
 //go:noinline
 func wsEndAt(src string, q int) int {
 	j := q
-	for j < len(src) && util.IsSpace(codeAt(src, j)) {
-		j += sizeAt(src, j)
+	for j < len(src) && util.IsSpace(common.LexerCode(src, j)) {
+		j += common.SizeAt(src, j)
 	}
 	return j
 }
@@ -140,19 +99,6 @@ func reStereotype(src string, from int) int {
 	return -1
 }
 
-func reLineEnd(src string, from int) int {
-	for i := max(from, 0); i < len(src); i++ {
-		c := src[i]
-		if c == '\n' || c == '\r' {
-			return i
-		}
-		if c == 0xe2 && i+2 < len(src) && src[i+1] == 0x80 && (src[i+2] == 0xa8 || src[i+2] == 0xa9) {
-			return i
-		}
-	}
-	return -1
-}
-
 func finder(match func(src string, from int) int, src string) func(q int) int {
 	from := 0
 	next := -2
@@ -179,9 +125,9 @@ func tokenize(src string) Tokens {
 
 	nextDirection := finder(reDirection, src)
 	nextStereotype := finder(reStereotype, src)
-	nextLineEnd := finder(reLineEnd, src)
-	nextPercent := finder(func(s string, from int) int { return indexFrom(s, "%%", from) }, src)
-	nextBrace := finder(func(s string, from int) int { return indexFrom(s, "{", from) }, src)
+	nextLineEnd := finder(common.LineBreak, src)
+	nextPercent := finder(func(s string, from int) int { return common.IndexFrom(s, "%%", from) }, src)
+	nextBrace := finder(func(s string, from int) int { return common.IndexFrom(s, "{", from) }, src)
 
 	dirFrom := -1
 	dirTo := -1
@@ -191,8 +137,8 @@ func tokenize(src string) Tokens {
 	stereoTo := -1
 	stereoAt := [6]int{-1, -1, -1, -1, -1, -1}
 
-	code := func(q int) rune { return codeAt(src, q) }
-	size := func(q int) int { return sizeAt(src, q) }
+	code := func(q int) rune { return common.LexerCode(src, q) }
+	size := func(q int) int { return common.SizeAt(src, q) }
 	isSpace := util.IsSpace
 	isWord := util.IsWord
 
@@ -224,7 +170,7 @@ func tokenize(src string) Tokens {
 		return j
 	}
 	eol := func(q int) int {
-		k := indexFrom(src, "\n", q)
+		k := common.IndexFrom(src, "\n", q)
 		if k == -1 {
 			return n
 		}
@@ -375,7 +321,7 @@ func tokenize(src string) Tokens {
 					continue
 				}
 				if c == 34 {
-					close := indexFrom(src, `"`, p+1)
+					close := common.IndexFrom(src, `"`, p+1)
 					if close != -1 {
 						emit(T_STRING, p, close+1)
 						continue
@@ -666,7 +612,7 @@ func tokenize(src string) Tokens {
 				pop()
 				continue
 			}
-			close := indexFrom(src, `"`, p)
+			close := common.IndexFrom(src, `"`, p)
 			if close == -1 {
 				close = n
 			}
@@ -720,7 +666,7 @@ func tokenize(src string) Tokens {
 				pop()
 				continue
 			}
-			close := indexFrom(src, "}", p)
+			close := common.IndexFrom(src, "}", p)
 			if close == -1 {
 				close = n
 			}
@@ -856,14 +802,14 @@ func tokenize(src string) Tokens {
 					continue
 				}
 			}
-			k := indexFrom(src, "\n", p)
+			k := common.IndexFrom(src, "\n", p)
 			e := -1
 			for k != -1 {
 				e = wsEnd(k)
 				if word("end note", e) && !isWord(code(e+8)) {
 					break
 				}
-				k = indexFrom(src, "\n", e)
+				k = common.IndexFrom(src, "\n", e)
 			}
 			if k == -1 {
 				return finish(T_ERROR)
@@ -884,7 +830,7 @@ func tokenize(src string) Tokens {
 				p++
 				continue
 			}
-			close := indexFrom(src, `"`, p)
+			close := common.IndexFrom(src, `"`, p)
 			if close == -1 {
 				close = n
 			}

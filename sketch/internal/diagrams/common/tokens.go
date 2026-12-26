@@ -179,24 +179,6 @@ scan:
 	return Tokens{kinds, starts, ends, src}
 }
 
-func runeAt(src string, q int) rune {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	if src[q] < utf8.RuneSelf {
-		return rune(src[q])
-	}
-	r, _ := utf8.DecodeRuneInString(src[q:])
-	return r
-}
-
-func byteAt(src string, q int) int {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	return int(src[q])
-}
-
 func blanks(src string, q int) int {
 	for q < len(src) && (src[q] == ' ' || src[q] == '\t') {
 		q++
@@ -226,33 +208,19 @@ func lineBreakOrSpace(src string, q int) int {
 	if strings.HasPrefix(src[q:], "\n") {
 		return q + 1
 	}
-	if c := runeAt(src, q); c < 0 || js.IsSpace(c) {
+	if c := RuneAt(src, q); c < 0 || js.IsSpace(c) {
 		return q
 	}
 	return -1
 }
 
 func matchAccDescr(src string, p int) int {
-	q := blanks(src, p)
-	if !strings.HasPrefix(src[q:], "accDescr") {
-		return -1
+	end, braced := matchAccDescrHead(src, p)
+	if !braced {
+		return end
 	}
-	q += len("accDescr")
-	if r := blanks(src, q); byteAt(src, r) == ':' {
-		return toCommentOrLineEnd(src, r+1)
-	}
-	for q < len(src) {
-		c, size := utf8.DecodeRuneInString(src[q:])
-		if !js.IsSpace(c) {
-			break
-		}
-		q += size
-	}
-	if byteAt(src, q) != '{' {
-		return -1
-	}
-	if close := strings.IndexByte(src[q+1:], '}'); close >= 0 {
-		return q + 1 + close + 1
+	if close := strings.IndexByte(src[end:], '}'); close >= 0 {
+		return end + close + 1
 	}
 	return -1
 }
@@ -263,7 +231,7 @@ func matchAccTitle(src string, p int) int {
 		return -1
 	}
 	q = blanks(src, q+len("accTitle"))
-	if byteAt(src, q) != ':' {
+	if ByteAt(src, q) != ':' {
 		return -1
 	}
 	return toCommentOrLineEnd(src, q+1)
@@ -275,7 +243,7 @@ func matchTitle(src string, p int) int {
 		return -1
 	}
 	q += len("title")
-	if c := byteAt(src, q); c == ' ' || c == '\t' {
+	if c := ByteAt(src, q); c == ' ' || c == '\t' {
 		return toCommentOrLineEnd(src, q+1)
 	}
 	return q
@@ -290,7 +258,7 @@ func TitleBefore(rest func(src string, q int) bool) *TokenType {
 			return -1
 		}
 		q += len("title")
-		if c := byteAt(src, q); c == ' ' || c == '\t' {
+		if c := ByteAt(src, q); c == ' ' || c == '\t' {
 			return toCommentOrLineEnd(src, q+1)
 		}
 		if rest(src, q) {
@@ -306,7 +274,7 @@ func IsWord(c int) bool {
 }
 
 // WordNext is the lookahead \w at q.
-func WordNext(src string, q int) bool { return IsWord(byteAt(src, q)) }
+func WordNext(src string, q int) bool { return IsWord(ByteAt(src, q)) }
 
 // RunEndsIn is the lookahead `[in]*[end]`: the longest run of `in` characters from q holds one
 // that `end` takes. Each set holds \w and the listed punctuation.
@@ -315,7 +283,7 @@ func RunEndsIn(in, end string) func(src string, q int) bool {
 		return IsWord(c) || c >= 0 && c < 128 && strings.IndexByte(set, byte(c)) >= 0
 	}
 	return func(src string, q int) bool {
-		for c := byteAt(src, q); takes(in, c); c = byteAt(src, q) {
+		for c := ByteAt(src, q); takes(in, c); c = ByteAt(src, q) {
 			if takes(end, c) {
 				return true
 			}
@@ -335,7 +303,7 @@ func matchString(src string, p int) int {
 		case quote:
 			return q + 1
 		case '\\':
-			c := runeAt(src, q+1)
+			c := RuneAt(src, q+1)
 			if c < 0 || c == '\n' || c == '\r' || c == 0x2028 || c == 0x2029 {
 				return -1
 			}
@@ -456,7 +424,7 @@ func (word keywordMatcher) match(src string, p int) int {
 	if strings.HasPrefix(src[q:], "%%") {
 		return q
 	}
-	if c := runeAt(src, q); c < 0 || js.IsSpace(c) {
+	if c := RuneAt(src, q); c < 0 || js.IsSpace(c) {
 		return q
 	}
 	return -1
@@ -496,7 +464,7 @@ func single(text string) string {
 
 func TitleValue(text string) string {
 	rest := afterWord(text, "title")
-	if c := byteAt(rest, 0); c != ' ' && c != '\t' {
+	if c := ByteAt(rest, 0); c != ' ' && c != '\t' {
 		rest = ""
 	}
 	return single(lineEndOf(rest))
@@ -507,7 +475,7 @@ func lineEndOf(text string) string { return text[:lineEnd(text, 0)] }
 func AccTitleValue(text string) string {
 	rest := afterWord(text, "accTitle")
 	q := blanks(rest, 0)
-	if byteAt(rest, q) != ':' {
+	if ByteAt(rest, q) != ':' {
 		return single("")
 	}
 	return single(lineEndOf(rest[q+1:]))
@@ -585,7 +553,7 @@ func collapseBreaks(text string) string {
 
 func AccDescrValue(text string) string {
 	rest := afterWord(text, "accDescr")
-	if q := blanks(rest, 0); byteAt(rest, q) == ':' {
+	if q := blanks(rest, 0); ByteAt(rest, q) == ':' {
 		return single(lineEndOf(rest[q+1:]))
 	}
 	open := strings.IndexByte(rest, '{')

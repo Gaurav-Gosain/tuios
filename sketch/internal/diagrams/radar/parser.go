@@ -35,16 +35,9 @@ const (
 	T_newline
 )
 
-func charCode(src string, i int) int {
-	if i < 0 || i >= len(src) {
-		return -1
-	}
-	return int(src[i])
-}
-
 func digits(src string, at int) int {
 	end := at
-	for c := charCode(src, end); c >= 48 && c <= 57; c = charCode(src, end) {
+	for c := common.ByteAt(src, end); c >= 48 && c <= 57; c = common.ByteAt(src, end) {
 		end++
 	}
 	return end
@@ -61,18 +54,18 @@ func newNumberScanner() common.Scanner {
 		if whole == at {
 			return -1
 		}
-		dot := charCode(src, whole) == 46
+		dot := common.ByteAt(src, whole) == 46
 		if dot {
 			fraction := digits(src, whole+1)
 			length := fraction - whole - 1
-			if length > 0 && charCode(src, fraction) != 46 {
+			if length > 0 && common.ByteAt(src, fraction) != 46 {
 				return fraction
 			}
 			if length > 1 {
 				return fraction - 1
 			}
 		}
-		if charCode(src, at) == 48 {
+		if common.ByteAt(src, at) == 48 {
 			return at + 1
 		}
 		if !dot {

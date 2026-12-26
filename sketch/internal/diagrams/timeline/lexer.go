@@ -1,8 +1,6 @@
 package timeline
 
 import (
-	"unicode/utf8"
-
 	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/util"
 )
@@ -46,33 +44,6 @@ var TOKEN_NAMES = [...]string{
 	"event",
 }
 
-func codeAt(src string, q int) rune {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	b := src[q]
-	if b < utf8.RuneSelf {
-		return rune(b)
-	}
-	r, _ := utf8.DecodeRuneInString(src[q:])
-	return r
-}
-
-func sizeAt(src string, q int) int {
-	if q >= len(src) || src[q] < utf8.RuneSelf {
-		return 1
-	}
-	_, s := utf8.DecodeRuneInString(src[q:])
-	return s
-}
-
-func spaceAt(src string, q int) int {
-	if util.IsSpace(codeAt(src, q)) {
-		return sizeAt(src, q)
-	}
-	return 0
-}
-
 func tokenize(src string) common.ScanTokens {
 	n := len(src)
 	out := common.ScanTokens{}
@@ -90,10 +61,10 @@ func tokenize(src string) common.ScanTokens {
 		if p >= n {
 			break
 		}
-		c := codeAt(src, p)
+		c := common.RuneAt(src, p)
 		e := p + 1
 		if c == 10 {
-			for codeAt(src, e) == 10 {
+			for common.RuneAt(src, e) == 10 {
 				e++
 			}
 			emit(T_NEWLINE, e)
@@ -101,11 +72,11 @@ func tokenize(src string) common.ScanTokens {
 		}
 		if common.KeywordAt(src, p, "timeline") {
 			e = p + 8
-			for codeAt(src, e) == 32 || codeAt(src, e) == 9 {
+			for common.RuneAt(src, e) == 32 || common.RuneAt(src, e) == 9 {
 				e++
 			}
 			lr := common.KeywordAt(src, e, "lr")
-			if e > p+8 && (lr || common.KeywordAt(src, e, "td")) && !util.IsWord(codeAt(src, e+2)) {
+			if e > p+8 && (lr || common.KeywordAt(src, e, "td")) && !util.IsWord(common.RuneAt(src, e+2)) {
 				if lr {
 					emit(T_timeline_lr, e+2)
 				} else {
@@ -113,21 +84,21 @@ func tokenize(src string) common.ScanTokens {
 				}
 				continue
 			}
-			if !util.IsWord(codeAt(src, p+8)) {
+			if !util.IsWord(common.RuneAt(src, p+8)) {
 				emit(T_timeline, p+8)
 				continue
 			}
 		}
 		if common.KeywordAt(src, p, "title") {
 			e = p + 5
-			for codeAt(src, e) != 10 && util.IsSpace(codeAt(src, e)) {
-				e += sizeAt(src, e)
+			for common.RuneAt(src, e) != 10 && util.IsSpace(common.RuneAt(src, e)) {
+				e += common.SizeAt(src, e)
 			}
-			if e >= n || codeAt(src, e) == 10 {
+			if e >= n || common.RuneAt(src, e) == 10 {
 				p = e
 				continue
 			}
-			if s := spaceAt(src, p+5); s > 0 && codeAt(src, p+5) != 13 {
+			if s := common.SpaceAt(src, p+5); s > 0 && common.RuneAt(src, p+5) != 13 {
 				emit(T_title, common.LineEnd(src, p+5+s))
 				continue
 			}
@@ -137,7 +108,7 @@ func tokenize(src string) common.ScanTokens {
 			p = e
 			continue
 		}
-		if s := spaceAt(src, p+7); common.KeywordAt(src, p, "section") && s > 0 {
+		if s := common.SpaceAt(src, p+7); common.KeywordAt(src, p, "section") && s > 0 {
 			from := p + 7 + s
 			e = from
 			for e < n && src[e] != ':' && src[e] != '\n' {
@@ -149,18 +120,18 @@ func tokenize(src string) common.ScanTokens {
 			}
 		}
 		if c != 58 {
-			e = p + sizeAt(src, p)
+			e = p + common.SizeAt(src, p)
 			for e < n && src[e] != '#' && src[e] != ':' && src[e] != '\n' {
 				e++
 			}
 			emit(T_period, e)
 			continue
 		}
-		if s := spaceAt(src, p+1); s > 0 {
+		if s := common.SpaceAt(src, p+1); s > 0 {
 			from := p + 1 + s
 			for e = from; e < n; e++ {
 				k := src[e]
-				if k == '\n' || (k == ':' && spaceAt(src, e+1) > 0) {
+				if k == '\n' || (k == ':' && common.SpaceAt(src, e+1) > 0) {
 					break
 				}
 			}

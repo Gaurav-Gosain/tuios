@@ -17,16 +17,9 @@ const (
 	T_newline
 )
 
-func charCode(src string, i int) int {
-	if i < 0 || i >= len(src) {
-		return -1
-	}
-	return int(src[i])
-}
-
 func digits(src string, from int) int {
 	i := from
-	for c := charCode(src, i); c >= 48 && c <= 57; c = charCode(src, i) {
+	for c := common.ByteAt(src, i); c >= 48 && c <= 57; c = common.ByteAt(src, i) {
 		i++
 	}
 	return i
@@ -45,17 +38,17 @@ func newNumberScanner() common.Scanner {
 
 func (s *numberScanner) scan(src string, p int) int {
 	at := p
-	if charCode(src, p) == 45 {
+	if common.ByteAt(src, p) == 45 {
 		at = p + 1
 	}
 	if at < s.from || at >= s.end {
 		s.from = at
 		s.end = digits(src, at)
 		s.fraction = -1
-		if s.end > at && charCode(src, s.end) == 46 {
+		if s.end > at && common.ByteAt(src, s.end) == 46 {
 			stop := digits(src, s.end+1)
 			length := stop - s.end - 1
-			if length > 0 && charCode(src, stop) != 46 {
+			if length > 0 && common.ByteAt(src, stop) != 46 {
 				s.fraction = stop
 			} else if length > 1 {
 				s.fraction = stop - 1
@@ -68,13 +61,13 @@ func (s *numberScanner) scan(src string, p int) int {
 	if s.fraction >= 0 {
 		return s.fraction
 	}
-	if charCode(src, at) == 48 {
-		if charCode(src, at+1) == 46 {
+	if common.ByteAt(src, at) == 48 {
+		if common.ByteAt(src, at+1) == 46 {
 			return -1
 		}
 		return at + 1
 	}
-	if charCode(src, s.end) != 46 {
+	if common.ByteAt(src, s.end) != 46 {
 		return s.end
 	}
 	if s.end-1 > at {

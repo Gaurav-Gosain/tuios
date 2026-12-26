@@ -2,7 +2,6 @@ package common
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"tuios.dev/sketch/internal/js"
 )
@@ -13,17 +12,11 @@ func matchAccDescrHead(src string, at int) (int, bool) {
 		return -1, false
 	}
 	q += len("accDescr")
-	if r := blanks(src, q); byteAt(src, r) == ':' {
+	if r := blanks(src, q); ByteAt(src, r) == ':' {
 		return toCommentOrLineEnd(src, r+1), false
 	}
-	for q < len(src) {
-		c, size := utf8.DecodeRuneInString(src[q:])
-		if !js.IsSpace(c) {
-			break
-		}
-		q += size
-	}
-	if byteAt(src, q) != '{' {
+	q = SkipSpace(src, q)
+	if ByteAt(src, q) != '{' {
 		return -1, false
 	}
 	return q + 1, true

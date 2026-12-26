@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/lazyre"
 	"tuios.dev/sketch/internal/util"
@@ -170,31 +171,9 @@ type lexer struct {
 	wsTo       int
 }
 
-func (l *lexer) code(q int) rune {
-	if q < 0 || q >= l.n {
-		return -1
-	}
-	b := l.src[q]
-	if b < utf8.RuneSelf {
-		return rune(b)
-	}
-	r, _ := utf8.DecodeRuneInString(l.src[q:])
-	if r == utf8.RuneError {
-		return 0xfffe
-	}
-	if r > 0xffff {
-		return 0xd800
-	}
-	return r
-}
+func (l *lexer) code(q int) rune { return common.LexerCode(l.src, q) }
 
-func (l *lexer) size(q int) int {
-	if q >= l.n || l.src[q] < utf8.RuneSelf {
-		return 1
-	}
-	_, s := utf8.DecodeRuneInString(l.src[q:])
-	return s
-}
+func (l *lexer) size(q int) int { return common.SizeAt(l.src, q) }
 
 //go:noinline
 func (l *lexer) isSpace(c rune) bool { return util.IsSpace(c) }
@@ -542,7 +521,7 @@ func (l *lexer) initial(c rune) bool {
 
 	if l.dirNext != -1 && l.p >= l.dirFailed {
 		if l.dirNext < l.p {
-			l.dirNext = indexFrom(l.src, "direction", l.p)
+			l.dirNext = common.IndexFrom(l.src, "direction", l.p)
 		}
 		if l.dirNext != -1 {
 			if l.lineEnd < l.p {
@@ -569,7 +548,7 @@ func (l *lexer) initial(c rune) bool {
 	if l.atNext != -1 && c != 34 && !l.isSpace(c) {
 		if l.p >= l.runEnd {
 			if l.atNext < l.p {
-				l.atNext = indexFrom(l.src, "@", l.p)
+				l.atNext = common.IndexFrom(l.src, "@", l.p)
 			}
 			q := l.p
 			for q < l.n {
@@ -811,7 +790,7 @@ func tokenize(src string) Tokens {
 					l.p++
 				}
 			} else {
-				e := indexFrom(l.src, `"`, l.p)
+				e := common.IndexFrom(l.src, `"`, l.p)
 				if e == -1 {
 					e = l.n
 				}
@@ -841,7 +820,7 @@ func tokenize(src string) Tokens {
 			}
 
 		case S_acc_title, S_acc_descr:
-			e := indexFrom(l.src, "\n", l.p)
+			e := common.IndexFrom(l.src, "\n", l.p)
 			if e == -1 {
 				e = l.n
 			}
@@ -857,7 +836,7 @@ func tokenize(src string) Tokens {
 				l.pop()
 				l.p++
 			} else {
-				e := indexFrom(l.src, "}", l.p)
+				e := common.IndexFrom(l.src, "}", l.p)
 				if e == -1 {
 					e = l.n
 				}
@@ -1054,7 +1033,7 @@ func tokenize(src string) Tokens {
 					l.p++
 				}
 			} else {
-				e := indexFrom(l.src, "(", l.p)
+				e := common.IndexFrom(l.src, "(", l.p)
 				if e == -1 {
 					e = l.n
 				}
@@ -1066,7 +1045,7 @@ func tokenize(src string) Tokens {
 				l.pop()
 				l.p++
 			} else {
-				e := indexFrom(l.src, ")", l.p)
+				e := common.IndexFrom(l.src, ")", l.p)
 				if e == -1 {
 					e = l.n
 				}
@@ -1099,7 +1078,7 @@ func tokenize(src string) Tokens {
 				l.pop()
 				l.emit(T_SHAPE_DATA, l.p, l.p+1)
 			} else {
-				e := indexFrom(l.src, `"`, l.p)
+				e := common.IndexFrom(l.src, `"`, l.p)
 				if e == -1 {
 					e = l.n
 				}
@@ -1122,18 +1101,4 @@ func tokenize(src string) Tokens {
 	l.texts = append(l.texts, "")
 	l.starts = append(l.starts, l.n)
 	return Tokens{l.types, l.texts, l.starts}
-}
-
-func indexFrom(s, sub string, from int) int {
-	if from > len(s) {
-		return -1
-	}
-	if from < 0 {
-		from = 0
-	}
-	i := strings.Index(s[from:], sub)
-	if i < 0 {
-		return -1
-	}
-	return from + i
 }

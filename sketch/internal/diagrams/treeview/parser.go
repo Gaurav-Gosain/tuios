@@ -24,13 +24,6 @@ const (
 	T_bareName
 )
 
-func charAt(src string, i int) int {
-	if i < 0 || i >= len(src) {
-		return -1
-	}
-	return int(src[i])
-}
-
 func isBlank(c int) bool { return c == 32 || c == 9 }
 
 func annotationAt(src string, at int) bool {
@@ -41,15 +34,15 @@ func annotationAt(src string, at int) bool {
 		return false
 	}
 	i := at + 3
-	for isBlank(charAt(src, i)) {
+	for isBlank(common.ByteAt(src, i)) {
 		i++
 	}
-	c := charAt(src, i)
+	c := common.ByteAt(src, i)
 	return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
 }
 
 func matchBareName(src string, at int) int {
-	first := charAt(src, at)
+	first := common.ByteAt(src, at)
 	if isBlank(first) || first == 10 || first == 13 || first == 34 || first == 39 {
 		return -1
 	}
@@ -65,7 +58,7 @@ func matchBareName(src string, at int) int {
 		}
 		if isBlank(c) {
 			j := i + 1
-			for isBlank(charAt(src, j)) {
+			for isBlank(common.ByteAt(src, j)) {
 				j++
 			}
 			if annotationAt(src, j) {
@@ -81,7 +74,7 @@ func matchBareName(src string, at int) int {
 
 func blanksFrom(src string, p int) int {
 	q := p
-	for isBlank(charAt(src, q)) {
+	for isBlank(common.ByteAt(src, q)) {
 		q++
 	}
 	if q == p {
@@ -98,14 +91,14 @@ func matchClassAnnotation(src string, p int) int {
 		return -1
 	}
 	q += 3
-	for isBlank(charAt(src, q)) {
+	for isBlank(common.ByteAt(src, q)) {
 		q++
 	}
-	if c := charAt(src, q); !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95) {
+	if c := common.ByteAt(src, q); !((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95) {
 		return -1
 	}
 	q++
-	for isWordOrDash(charAt(src, q)) {
+	for isWordOrDash(common.ByteAt(src, q)) {
 		q++
 	}
 	return q
@@ -117,16 +110,16 @@ func matchIconAnnotation(src string, p int) int {
 		return -1
 	}
 	q += 5
-	for isWordOrDash(charAt(src, q)) {
+	for isWordOrDash(common.ByteAt(src, q)) {
 		q++
 	}
-	if charAt(src, q) == ':' && isWordOrDash(charAt(src, q+1)) {
+	if common.ByteAt(src, q) == ':' && isWordOrDash(common.ByteAt(src, q+1)) {
 		q++
-		for isWordOrDash(charAt(src, q)) {
+		for isWordOrDash(common.ByteAt(src, q)) {
 			q++
 		}
 	}
-	if charAt(src, q) != ')' {
+	if common.ByteAt(src, q) != ')' {
 		return -1
 	}
 	return q + 1

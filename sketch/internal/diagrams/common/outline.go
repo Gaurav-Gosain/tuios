@@ -117,21 +117,10 @@ const (
 	S_DATA_STR
 )
 
-func codeAt(src string, q int) rune {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	if src[q] < utf8.RuneSelf {
-		return rune(src[q])
-	}
-	r, _ := utf8.DecodeRuneInString(src[q:])
-	return r
-}
-
 //go:noinline
 func letters(src string, p int, word string) bool {
 	for k := 0; k < len(word); k++ {
-		if (codeAt(src, p+k) | 32) != rune(word[k]) {
+		if (RuneAt(src, p+k) | 32) != rune(word[k]) {
 			return false
 		}
 	}
@@ -173,14 +162,7 @@ func (l *outlineLexer) upTo(ch byte) int {
 }
 
 func reSpace(src string, from int) int {
-	q := from
-	for q < len(src) {
-		c, size := utf8.DecodeRuneInString(src[q:])
-		if !js.IsSpace(c) {
-			break
-		}
-		q += size
-	}
+	q := SkipSpace(src, from)
 	if q == from {
 		return -1
 	}
@@ -190,7 +172,7 @@ func reSpace(src string, from int) int {
 func reLine(src string, from int) int {
 	q := from
 	for {
-		c := codeAt(src, q)
+		c := RuneAt(src, q)
 		if c < 0 || c == '\n' || c == '\r' || c == 0x2028 || c == 0x2029 {
 			break
 		}
@@ -259,8 +241,8 @@ func TokenizeOutline(src string, kanban bool) OutlineTokens {
 
 	for l.p < n {
 		p := l.p
-		c := codeAt(src, p)
-		d := codeAt(src, p+1)
+		c := RuneAt(src, p)
+		d := RuneAt(src, p+1)
 		var e int
 		switch l.state {
 		case S_INITIAL:
@@ -271,7 +253,7 @@ func TokenizeOutline(src string, kanban bool) OutlineTokens {
 			if kanban && c == 64 && d == 123 {
 				l.put(T_SHAPE_DATA, "", p+2)
 				l.state = S_DATA
-			} else if codeAt(src, w) == 37 && codeAt(src, w+1) == 37 {
+			} else if RuneAt(src, w) == 37 && RuneAt(src, w+1) == 37 {
 				l.emit(T_SPACELINE, reLine(src, w), S_INITIAL)
 			} else if w > p {
 				if l.nextBreak < p {
@@ -284,12 +266,12 @@ func TokenizeOutline(src string, kanban bool) OutlineTokens {
 				} else {
 					l.emit(T_NL, p+1, S_INITIAL)
 				}
-			} else if letters(src, p, keyword) && !util.IsWord(codeAt(src, p+len(keyword))) {
+			} else if letters(src, p, keyword) && !util.IsWord(RuneAt(src, p+len(keyword))) {
 				l.emit(T_KEYWORD, p+len(keyword), S_INITIAL)
-			} else if c == 58 && d == 58 && codeAt(src, p+2) == 58 {
+			} else if c == 58 && d == 58 && RuneAt(src, p+2) == 58 {
 				l.p += 3
 				l.state = S_CLASS
-			} else if c == 58 && d == 58 && letters(src, p+2, "icon") && codeAt(src, p+6) == 40 {
+			} else if c == 58 && d == 58 && letters(src, p+2, "icon") && RuneAt(src, p+6) == 40 {
 				l.p += 7
 				l.state = S_ICON
 			} else if (c == 45 && d == 41) || (c == 40 && (d == 45 || d == 40)) || ((c == 41 || c == 123) && d == c) {

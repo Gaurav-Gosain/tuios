@@ -41,10 +41,7 @@ func matchRef(str, keyword string) (string, bool) {
 		return "", false
 	}
 	q0 := len(keyword)
-	q1 := q0
-	for q1 < len(str) && util.IsSpace(codeAt(str, q1)) {
-		q1 += sizeAt(str, q1)
-	}
+	q1 := common.SkipSpace(str, q0)
 	if q1 == q0 {
 		return "", false
 	}

@@ -2,8 +2,8 @@ package c4
 
 import (
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/util"
 )
 
@@ -127,7 +127,7 @@ func bareTitle(src string, p int) int {
 	}
 	q := p + 5
 	for q < len(src) && src[q] != '\r' && src[q] != '\n' {
-		s := spaceAt(src, q)
+		s := common.SpaceAt(src, q)
 		if s == 0 {
 			break
 		}
@@ -136,27 +136,10 @@ func bareTitle(src string, p int) int {
 	if q < len(src) && src[q] != '\r' && src[q] != '\n' {
 		return -1
 	}
-	for s := spaceAt(src, q); s > 0; s = spaceAt(src, q) {
+	for s := common.SpaceAt(src, q); s > 0; s = common.SpaceAt(src, q) {
 		q += s
 	}
 	return q
-}
-
-func spaceAt(src string, q int) int {
-	if q < 0 || q >= len(src) {
-		return 0
-	}
-	if c := src[q]; c < utf8.RuneSelf {
-		if util.IsSpace(rune(c)) {
-			return 1
-		}
-		return 0
-	}
-	r, size := utf8.DecodeRuneInString(src[q:])
-	if util.IsSpace(r) {
-		return size
-	}
-	return 0
 }
 
 func lineEndAt(src string, q int) int {
@@ -179,7 +162,7 @@ func direction(src string, p, lineEnd int, word string) int {
 		r := q + len("direction")
 		s := r
 		for {
-			size := spaceAt(src, s)
+			size := common.SpaceAt(src, s)
 			if size == 0 {
 				break
 			}
@@ -220,15 +203,6 @@ func tokenize(src string) Tokens {
 		}
 		return int(src[q])
 	}
-	skipWs := func(q int) int {
-		for {
-			size := spaceAt(src, q)
-			if size == 0 {
-				return q
-			}
-			q += size
-		}
-	}
 	upTo := func(ch byte, from int) int {
 		if from >= n {
 			return n
@@ -244,7 +218,7 @@ func tokenize(src string) Tokens {
 		if !strings.HasPrefix(src[p:], word) {
 			return false
 		}
-		size := spaceAt(src, q)
+		size := common.SpaceAt(src, q)
 		if size == 0 {
 			return false
 		}
@@ -326,21 +300,21 @@ func tokenize(src string) Tokens {
 				}
 				title := strings.HasPrefix(src[p:], "accTitle")
 				if title || strings.HasPrefix(src[p:], "accDescr") {
-					q := skipWs(p + 8)
+					q := common.SkipSpace(src, p+8)
 					d := at(q)
 					if d == 58 {
 						if title {
-							emit(T_acc_title, p, skipWs(q+1))
+							emit(T_acc_title, p, common.SkipSpace(src, q+1))
 							accValue = T_acc_title_value
 						} else {
-							emit(T_acc_descr, p, skipWs(q+1))
+							emit(T_acc_descr, p, common.SkipSpace(src, q+1))
 							accValue = T_acc_descr_value
 						}
 						state = S_acc
 						continue
 					}
 					if d == 123 && !title {
-						p = skipWs(q + 1)
+						p = common.SkipSpace(src, q+1)
 						state = S_acc_descr_multiline
 						continue
 					}
@@ -354,11 +328,11 @@ func tokenize(src string) Tokens {
 				p = q
 				continue
 			}
-			if spaceAt(src, p) > 0 {
+			if common.SpaceAt(src, p) > 0 {
 				q := p
 				last := -1
 				for q < n {
-					size := spaceAt(src, q)
+					size := common.SpaceAt(src, q)
 					if size == 0 {
 						break
 					}

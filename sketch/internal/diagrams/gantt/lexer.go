@@ -2,8 +2,8 @@ package gantt
 
 import (
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/util"
 )
 
@@ -67,32 +67,6 @@ func KEYWORDS(c rune) []keywordRule {
 	return nil
 }
 
-func codeAt(src string, q int) rune {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	b := src[q]
-	if b < utf8.RuneSelf {
-		return rune(b)
-	}
-	r, _ := utf8.DecodeRuneInString(src[q:])
-	if r == utf8.RuneError {
-		return 0xfffe
-	}
-	if r > 0xffff {
-		return 0xd800
-	}
-	return r
-}
-
-func sizeAt(src string, q int) int {
-	if q >= len(src) || src[q] < utf8.RuneSelf {
-		return 1
-	}
-	_, s := utf8.DecodeRuneInString(src[q:])
-	return s
-}
-
 func hasFold(s string, q int, word string) bool {
 	if q < 0 || q+len(word) > len(s) {
 		return false
@@ -115,7 +89,7 @@ type lexer struct {
 	p     int
 }
 
-func (l *lexer) code(q int) rune { return codeAt(l.src, q) }
+func (l *lexer) code(q int) rune { return common.LexerCode(l.src, q) }
 
 //go:noinline
 func (l *lexer) emit(typ int, s, e int) {
@@ -138,16 +112,10 @@ func (l *lexer) until(ch byte, from int) int {
 }
 
 //go:noinline
-func (l *lexer) skipWs(q int) int {
-	for q < l.n && util.IsSpace(l.code(q)) {
-		q += sizeAt(l.src, q)
-	}
-	return q
-}
 
 func (l *lexer) space(q int) int {
 	if q < l.n && util.IsSpace(l.code(q)) {
-		return q + sizeAt(l.src, q)
+		return q + common.SizeAt(l.src, q)
 	}
 	return -1
 }
@@ -158,18 +126,18 @@ func (l *lexer) accAt(word string, mark byte) int {
 	if !hasFold(l.src, l.p, word) {
 		return -1
 	}
-	q := l.skipWs(l.p + len(word))
+	q := common.SkipSpace(l.src, l.p+len(word))
 	if q >= l.n || l.src[q] != mark {
 		return -1
 	}
-	return l.skipWs(q + 1)
+	return common.SkipSpace(l.src, q+1)
 }
 
 func (l *lexer) spaced(word string) int {
 	if !hasFold(l.src, l.p, word) || l.space(l.p+len(word)) < 0 {
 		return -1
 	}
-	return l.skipWs(l.p + len(word))
+	return common.SkipSpace(l.src, l.p+len(word))
 }
 
 func (l *lexer) atHref() int {
@@ -184,7 +152,7 @@ func (l *lexer) atEmptyCall() int {
 	if l.code(l.p) != 40 {
 		return -1
 	}
-	q := l.skipWs(l.p + 1)
+	q := common.SkipSpace(l.src, l.p+1)
 	if l.code(q) != 41 {
 		return -1
 	}
@@ -251,7 +219,7 @@ func (l *lexer) bareTitle() int {
 		if c == '\r' || c == '\n' || !util.IsSpace(c) {
 			break
 		}
-		q += sizeAt(l.src, q)
+		q += common.SizeAt(l.src, q)
 	}
 	if q < l.n && l.src[q] != '\r' && l.src[q] != '\n' {
 		return -1
@@ -365,7 +333,7 @@ func tokenize(src string) Tokens {
 		case S_INITIAL:
 			d := rune(0xdc00)
 			if c != 0xd800 {
-				d = l.code(p + sizeAt(src, p))
+				d = l.code(p + common.SizeAt(src, p))
 			}
 			if c == 37 {
 				if d != 37 {
@@ -388,7 +356,7 @@ func tokenize(src string) Tokens {
 				}
 				l.emit(T_NL, p, e)
 			} else if util.IsSpace(c) {
-				l.p = l.skipWs(p)
+				l.p = common.SkipSpace(l.src, p)
 			} else if l.keyword(c) {
 				break
 			} else if c >= 48 && c <= 57 && l.atDate() >= 0 {
@@ -467,11 +435,11 @@ func tokenize(src string) Tokens {
 		case S_click:
 			if util.IsSpace(c) {
 				l.state = S_INITIAL
-				l.p += sizeAt(src, p)
+				l.p += common.SizeAt(src, p)
 			} else {
-				e := p + sizeAt(src, p)
+				e := p + common.SizeAt(src, p)
 				for e < n && !util.IsSpace(l.code(e)) {
-					e += sizeAt(src, e)
+					e += common.SizeAt(src, e)
 				}
 				l.emit(T_click, p, e)
 			}

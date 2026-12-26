@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/util"
 )
@@ -67,12 +68,7 @@ type VennLexer struct {
 	ended     bool
 }
 
-func (l *VennLexer) charAt(i int) int {
-	if i < 0 || i >= len(l.src) {
-		return -1
-	}
-	return int(l.src[i])
-}
+func (l *VennLexer) charAt(i int) int { return common.ByteAt(l.src, i) }
 
 func (l *VennLexer) spaceAt(i int) (bool, int) {
 	if i < 0 || i >= len(l.src) {

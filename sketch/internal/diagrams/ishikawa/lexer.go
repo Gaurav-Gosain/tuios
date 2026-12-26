@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/util"
 )
 
@@ -25,15 +26,8 @@ type Tokens struct {
 	ends   []int
 }
 
-func byteAt(src string, i int) int {
-	if i < 0 || i >= len(src) {
-		return -1
-	}
-	return int(src[i])
-}
-
 func isWordAt(src string, i int) bool {
-	c := byteAt(src, i)
+	c := common.ByteAt(src, i)
 	return c >= 0 && util.IsWord(rune(c))
 }
 
@@ -41,7 +35,7 @@ func keyword(src string, at int) int {
 	const word = "ishikawa-beta"
 	k := 0
 	for k < 13 {
-		c := byteAt(src, at+k)
+		c := common.ByteAt(src, at+k)
 		w := int(word[k])
 		if c != w && (c+32 != w || c < 65 || c > 90) {
 			break
@@ -75,7 +69,7 @@ func tokenize(src string) Tokens {
 			j += size
 		}
 		var typ, end int
-		if byteAt(src, j) == 37 && byteAt(src, j+1) == 37 {
+		if common.ByteAt(src, j) == 37 && common.ByteAt(src, j+1) == 37 {
 			typ = T_SPACELINE
 			end = j + 2
 			for end < n {

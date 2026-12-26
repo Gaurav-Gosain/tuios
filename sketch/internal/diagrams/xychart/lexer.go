@@ -2,7 +2,6 @@ package xychart
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/util"
@@ -61,26 +60,6 @@ var SINGLE = func() (out [128]uint8) {
 	return
 }()
 
-func codeAt(src string, q int) rune {
-	if q < 0 || q >= len(src) {
-		return -1
-	}
-	b := src[q]
-	if b < utf8.RuneSelf {
-		return rune(b)
-	}
-	r, _ := utf8.DecodeRuneInString(src[q:])
-	return r
-}
-
-func sizeAt(src string, q int) int {
-	if q >= len(src) || src[q] < utf8.RuneSelf {
-		return 1
-	}
-	_, s := utf8.DecodeRuneInString(src[q:])
-	return s
-}
-
 type lexer struct {
 	src   string
 	n     int
@@ -90,7 +69,7 @@ type lexer struct {
 	p     int
 }
 
-func (l *lexer) code(q int) rune { return codeAt(l.src, q) }
+func (l *lexer) code(q int) rune { return common.RuneAt(l.src, q) }
 
 //go:noinline
 func (l *lexer) emit(typ int, s, e int) {
@@ -124,13 +103,6 @@ func (l *lexer) until(ch byte, q int) int {
 		return q + e
 	}
 	return l.n
-}
-
-func (l *lexer) run(q int) int {
-	for q < l.n && util.IsSpace(l.code(q)) {
-		q += sizeAt(l.src, q)
-	}
-	return q
 }
 
 func (l *lexer) digits(q int) int {
@@ -176,7 +148,7 @@ func tokenize(src string) Tokens {
 			continue
 		}
 
-		size := sizeAt(src, p)
+		size := common.SizeAt(src, p)
 		next := l.code(p + size)
 		if size == 4 {
 			next = 0xdc00
@@ -213,20 +185,20 @@ func tokenize(src string) Tokens {
 			if common.WordAt(src, p, "acc") {
 				descr := common.WordAt(src, p+3, "descr")
 				if descr || common.WordAt(src, p+3, "title") {
-					k := l.run(p + 8)
+					k := common.SkipSpace(l.src, p+8)
 					d := l.code(k)
 					if d == 58 {
 						if descr {
-							l.emit(T_acc_descr, p, l.run(k+1))
+							l.emit(T_acc_descr, p, common.SkipSpace(l.src, k+1))
 							l.push(S_acc_descr)
 						} else {
-							l.emit(T_acc_title, p, l.run(k+1))
+							l.emit(T_acc_title, p, common.SkipSpace(l.src, k+1))
 							l.push(S_acc_title)
 						}
 						continue
 					}
 					if d == 123 && descr {
-						l.p = l.run(k + 1)
+						l.p = common.SkipSpace(l.src, k+1)
 						l.push(S_acc_descr_multiline)
 						continue
 					}
@@ -339,7 +311,7 @@ func tokenize(src string) Tokens {
 			continue
 		}
 		if util.IsSpace(c) {
-			l.p = l.run(p + size)
+			l.p = common.SkipSpace(l.src, p+size)
 			continue
 		}
 		if c < 128 && SINGLE[c] != 0 {
