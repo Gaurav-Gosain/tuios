@@ -38,6 +38,7 @@ type Reading struct {
 	Stale        bool      `json:"stale,omitempty"`
 	Refreshing   bool      `json:"refreshing,omitempty"`
 	EarlyReset   int       `json:"early_reset,omitempty"`
+	UsageFell    int       `json:"usage_fell,omitempty"`
 	ResetWindows []int     `json:"reset_windows,omitempty"`
 	localAt      time.Time
 }
@@ -90,13 +91,16 @@ func (r Reading) Current(now time.Time) Reading {
 	r.Age = int64(elapsed / time.Second)
 	now = r.At.Add(elapsed)
 	r.Stale = r.Age >= 60
-	if r.Stale {
-		r.EarlyReset = 0
+	if r.Stale || r.Unverified {
+		r.EarlyReset, r.UsageFell = 0, 0
 	}
 	for _, slot := range []**Window{&r.Week, &r.Short} {
 		if w := *slot; w != nil && w.expired(r.At, now) {
 			if r.EarlyReset == w.Minutes {
 				r.EarlyReset = 0
+			}
+			if r.UsageFell == w.Minutes {
+				r.UsageFell = 0
 			}
 			r.ResetWindows = append(slices.Clip(r.ResetWindows), w.Minutes)
 			*slot = nil
@@ -109,22 +113,26 @@ func (r Reading) Current(now time.Time) Reading {
 func ResetText(minutes int) string {
 	w := Window{Minutes: minutes}
 	if w.Period() == "the week" {
-		return "Week reset, no new reading yet"
+		return "The week reset. There is no new reading yet."
 	}
-	return w.Period() + " limit reset, no new reading yet"
+	return "The " + w.Period() + " limit reset. There is no new reading yet."
 }
 
-func (r Reading) dropped(prev Reading) int {
+func (r Reading) dropped(prev Reading) (early, fell int) {
 	for _, pair := range [][2]*Window{{prev.Week, r.Week}, {prev.Short, r.Short}} {
 		old, w := pair[0], pair[1]
 		if old == nil || w == nil || old.Minutes != w.Minutes || old.Used <= w.Used {
 			continue
 		}
-		if !old.expired(prev.At, r.At) {
-			return w.Minutes
+		if reset := resetTime(old.Reset, prev.At); reset.IsZero() {
+			if fell == 0 && !old.expired(prev.At, r.At) {
+				fell = w.Minutes
+			}
+		} else if r.At.Before(reset) {
+			return w.Minutes, 0
 		}
 	}
-	return 0
+	return 0, fell
 }
 
 func (r Reading) label() string {
@@ -135,16 +143,29 @@ func (r Reading) label() string {
 	return label
 }
 
-// ResetNotice describes the first reading after an early reset.
-func (r Reading) ResetNotice() string {
-	if r.EarlyReset > 0 {
-		for _, w := range []*Window{r.Week, r.Short} {
-			if w != nil && w.Minutes == r.EarlyReset {
-				return fmt.Sprintf("%s was reset: %g%% of %s used", r.label(), w.Used, w.Period())
-			}
+// ChangeWindow returns the limit whose usage fell on the last refresh.
+func (r Reading) ChangeWindow() *Window {
+	for _, w := range []*Window{r.Week, r.Short} {
+		if w != nil && w.Minutes > 0 && (w.Minutes == r.EarlyReset || w.Minutes == r.UsageFell) {
+			return w
 		}
 	}
+	return nil
+}
+
+// ResetNotice describes a drop in usage when the deadline is known or uncertain.
+func (r Reading) ResetNotice() string {
+	if w := r.ChangeWindow(); w != nil {
+		return r.label() + r.changeText(w)
+	}
 	return ""
+}
+
+func (r Reading) changeText(w *Window) string {
+	if w.Minutes == r.EarlyReset {
+		return fmt.Sprintf(" was reset: %g%% of %s used", w.Used, w.Period())
+	}
+	return fmt.Sprintf(" usage fell to %g%% of %s", w.Used, w.Period())
 }
 
 // Text returns one line with both limits, their resets and the age of the reading.
@@ -164,19 +185,23 @@ func (r Reading) Text(now time.Time) string {
 		label += " (account unverified)"
 	}
 	parts := []string{label}
+	changed := r.ChangeWindow()
 	for _, w := range []*Window{r.Week, r.Short} {
 		if w == nil {
 			continue
 		}
 		s := fmt.Sprintf("%g%% of %s used", w.Used, w.Period())
+		if w == changed {
+			s = r.changeText(w)
+		}
 		if reset := w.Resets(); reset != "" {
 			s += ", resets " + reset
 		}
 		if until, err := time.Parse(time.RFC3339, w.LastsUntil); err == nil {
 			s += ", lasts until " + until.Local().Format("Jan 2 15:04")
 		}
-		if r.EarlyReset > 0 && w.Minutes == r.EarlyReset {
-			parts[0] += " was reset: " + s
+		if w == changed {
+			parts[0] += s
 		} else {
 			parts = append(parts, s)
 		}
@@ -343,9 +368,9 @@ func (e *entry) refresh(ctx context.Context, h string, notify func(string, strin
 		if current.Stale {
 			continue
 		}
-		rows[i].EarlyReset = current.dropped(prev)
-		if notify != nil && rows[i].EarlyReset > 0 {
-			notify(row.label(), rows[i].ResetNotice())
+		rows[i].EarlyReset, rows[i].UsageFell = current.dropped(prev)
+		if msg := rows[i].ResetNotice(); notify != nil && msg != "" {
+			notify(row.label(), msg)
 		}
 	}
 	e.mu.Lock()

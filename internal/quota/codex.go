@@ -167,7 +167,7 @@ func (e *entry) readCodex(ctx context.Context, home string) ([]Reading, codexSco
 		if account == 0 {
 			r.Unverified = true
 		}
-		r.EarlyReset = 0
+		r.EarlyReset, r.UsageFell = 0, 0
 		missing = append(missing, r)
 	}
 	if len(live) == 0 {

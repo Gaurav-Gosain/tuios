@@ -125,3 +125,26 @@ func TestQuotaSlowHost(t *testing.T) {
 		t.Fatalf("late JSON: %s", data)
 	}
 }
+
+func TestQuotaUncertainDrop(t *testing.T) {
+	for _, reset := range []string{"", time.Now().Weekday().String()} {
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("PATH", home)
+		script := "#!/bin/sh\nleft=42\n[ ! -f changed ] || left=100\nprintf 'Gemini\\tWeekly\\t%s%%\\t" + reset + "\\n' \"$left\"\n"
+		if err := os.WriteFile(filepath.Join(home, "agy"), []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+		var c Cache
+		active := map[string]bool{"antigravity": true}
+		c.Read(t.Context(), active)
+		if err := os.WriteFile(filepath.Join(home, "changed"), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		c.entries[2].last = time.Time{}
+		rows, _ := c.Read(t.Context(), active)
+		if len(rows) != 1 || rows[0].EarlyReset != 0 || !strings.Contains(rows[0].ResetNotice(), "usage fell") || !strings.Contains(rows[0].Text(time.Now()), "usage fell") {
+			t.Fatalf("uncertain deadline %q: %+v", reset, rows)
+		}
+	}
+}
