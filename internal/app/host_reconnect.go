@@ -341,6 +341,29 @@ func hostReconnectReason(host string, err error) string {
 	return what + fmt.Sprintf(" The session keeps running there. Run 'tuios hosts' to see %s.", host)
 }
 
+type attachLinkMsg struct{ client *session.TUIClient }
+
+func (m *OS) watchAttachLink() tea.Cmd {
+	client := m.DaemonClient
+	since, changed, done := client.ReconnectState()
+	if changed == nil {
+		return nil
+	}
+	if left := hostDropNoticeGrace - time.Since(since); !since.IsZero() && left > 0 {
+		return m.tickUntilStopOrCancel(left, done, func(time.Time) tea.Msg { return attachLinkMsg{client} })
+	}
+	stop := m.stopSignal()
+	return func() tea.Msg {
+		select {
+		case <-changed:
+			return attachLinkMsg{client}
+		case <-done:
+		case <-stop:
+		}
+		return nil
+	}
+}
+
 func (m *OS) hostLinkNote() string {
 	r := m.hostReconnect
 	if m.inputHeld && (r != nil || m.daemonReconnect != nil) {
@@ -349,6 +372,10 @@ func (m *OS) hostLinkNote() string {
 	if r == nil {
 		if m.daemonReconnect != nil {
 			return " " + m.daemonWaitText() + " "
+		}
+		since, _, _ := m.DaemonClient.ReconnectState()
+		if m.AttachedHost == "" && !since.IsZero() && time.Since(since) >= hostDropNoticeGrace {
+			return " Reconnecting "
 		}
 		return m.hostOpenNote()
 	}

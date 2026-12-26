@@ -63,6 +63,24 @@ type attachConn struct {
 	b *bridge
 }
 
+// ReconnectState reports when the current loss began, or zero while connected.
+// The channel closes at the next transition. A terminal error ends the watch.
+func (a *attachConn) ReconnectState() (time.Time, <-chan struct{}) {
+	c := a.b.c
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.err != nil {
+		return time.Time{}, nil
+	}
+	if !c.lostAt.IsZero() {
+		return c.lostAt, c.up
+	}
+	if c.down == nil {
+		c.down = make(chan struct{})
+	}
+	return time.Time{}, c.down
+}
+
 func (a *attachConn) Read(p []byte) (int, error) {
 	n, err := a.Conn.Read(p)
 	return n, a.b.reason(err)

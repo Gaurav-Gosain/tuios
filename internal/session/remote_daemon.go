@@ -3,6 +3,7 @@ package session
 import (
 	"net"
 	"sync/atomic"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
@@ -48,6 +49,27 @@ func (c *TUIClient) connectRemote(r *RemoteDaemon, version string, width, height
 		return err
 	}
 	return nil
+}
+
+// ReconnectState returns the start of a live transport outage and the signals
+// for a change or client shutdown. Ordinary sockets have no transport watch.
+func (c *TUIClient) ReconnectState() (since time.Time, changed, done <-chan struct{}) {
+	if c == nil || c.viaHost == "" {
+		return time.Time{}, nil, nil
+	}
+	link, ok := c.conn.(interface {
+		ReconnectState() (time.Time, <-chan struct{})
+	})
+	if !ok {
+		return time.Time{}, nil, nil
+	}
+	select {
+	case <-c.done:
+		return time.Time{}, nil, nil
+	default:
+	}
+	since, changed = link.ReconnectState()
+	return since, changed, c.done
 }
 
 func dialHub() (net.Conn, error) {

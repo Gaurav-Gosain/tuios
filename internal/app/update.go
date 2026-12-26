@@ -392,6 +392,7 @@ func (m *OS) Init() tea.Cmd {
 
 	cmds := []tea.Cmd{
 		m.listenSidebarSession(),
+		m.watchAttachLink(),
 		m.refreshSidebarSessions(),
 		m.armTick(m.framePeriod()),
 		listenWindowExitsUntil(m.stopSignal(), m.WindowExitChan),
@@ -912,7 +913,11 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.tick.cancel = nil
 		msg = TickerMsg(dt.at)
 	}
+	client := m.DaemonClient
 	model, cmd := m.update(msg)
+	if client != m.DaemonClient {
+		cmd = tea.Batch(cmd, m.watchAttachLink())
+	}
 	switch tm := msg.(type) {
 	case timeMarksMsg:
 		cmd = tea.Batch(cmd, m.handleTimeMarksMsg(tm))
@@ -2774,6 +2779,12 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case dropTickMsg:
 		m.handleDropTick()
 		return m, nil
+
+	case attachLinkMsg:
+		if msg.client != m.DaemonClient {
+			return m, nil
+		}
+		return m, m.watchAttachLink()
 
 	case hostReconnectTickMsg:
 		return m, m.handleHostReconnectTick(msg)

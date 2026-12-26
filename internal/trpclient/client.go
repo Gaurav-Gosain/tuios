@@ -105,6 +105,7 @@ type Client struct {
 	caps  uint64
 	ctl   *control
 	up    chan struct{}
+	down  chan struct{}
 	token []byte
 	sid   session.SessionID
 	node  transport.NodeID
@@ -362,6 +363,10 @@ func (c *Client) supervise() {
 		c.mu.Lock()
 		c.up = make(chan struct{})
 		c.lostAt = time.Now()
+		if c.down != nil {
+			close(c.down)
+			c.down = nil
+		}
 		c.mu.Unlock()
 		_ = conn.CloseWithError(session.CodeOK, "")
 		c.failPending()
