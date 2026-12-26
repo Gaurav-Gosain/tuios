@@ -448,14 +448,14 @@ func (m *OS) InboxReplySend() tea.Cmd {
 		for _, t := range ed.targets {
 			st.sendSeq++
 			st.sending[st.sendSeq] = ed.comp.Clone()
-			m.addEcho("", t.session, t.window, t.who, shown, parts, st.sendSeq)
+			m.addEcho("", t.session, t.window, t.who, t.harness, shown, parts, st.sendSeq)
 			cmds = append(cmds, m.inboxQueueCmdOn("", t.session, t.window, t.who, t.harness, text, nonce, false, st.sendSeq, parts))
 		}
 		return batchCmds(cmds...)
 	}
 	st.sendSeq++
 	st.sending[st.sendSeq] = ed.comp
-	m.addEcho(ed.host, ed.session, ed.window, ed.who, shown, parts, st.sendSeq)
+	m.addEcho(ed.host, ed.session, ed.window, ed.who, ed.harness, shown, parts, st.sendSeq)
 	m.threadFollowOnSend(ed.host, ed.session, ed.window)
 	return m.inboxQueueCmdOn(ed.host, ed.session, ed.window, ed.who, ed.harness, text, nonce, false, st.sendSeq, parts)
 }

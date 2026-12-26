@@ -35,6 +35,7 @@ type replyEcho struct {
 	n                          uint64
 	key                        string
 	host, session, window, who string
+	harness                    string
 	id                         string
 	text                       string
 	preview                    bool
@@ -78,12 +79,12 @@ type echoCancelledMsg struct {
 	err error
 }
 
-func (m *OS) addEcho(host, sessionID, windowID, who, text string, parts []composer.Part, send uint64) {
+func (m *OS) addEcho(host, sessionID, windowID, who, harness, text string, parts []composer.Part, send uint64) {
 	ec := &m.Inbox.echoes
 	ec.seq++
 	key := host + "\x00" + sessionID + "\x00" + windowID
 	e := &replyEcho{n: ec.seq, key: key, host: host, session: sessionID, window: windowID, who: who,
-		text: text, parts: parts, at: time.Now(), state: echoSending, send: send, seen: map[string]bool{}}
+		harness: harness, text: text, parts: parts, at: time.Now(), state: echoSending, send: send, seen: map[string]bool{}}
 	if t := m.Inbox.threads.byKey[key]; t != nil {
 		for _, en := range t.entries {
 			if ckPrompt(en) {
@@ -329,7 +330,7 @@ func (m *OS) applyEchoQueue(msg echoQueueMsg) tea.Cmd {
 			if known[q.ID] || !echoMine(msg.host, q) {
 				continue
 			}
-			m.addEcho(msg.host, msg.session, msg.window, msg.who, q.Preview, nil, 0)
+			m.addEcho(msg.host, msg.session, msg.window, msg.who, "", q.Preview, nil, 0)
 			e := m.Inbox.echoes.list[len(m.Inbox.echoes.list)-1]
 			e.id, e.preview, e.state = q.ID, true, echoQueued
 			if q.At > 0 {
@@ -421,7 +422,7 @@ func (m *OS) echoAction(action string) (tea.Cmd, bool) {
 				text = e.text
 			}
 		}
-		return m.inboxQueueCmdOn(e.host, e.session, e.window, e.who, "", text, nonce, false, e.send, e.parts), true
+		return m.inboxQueueCmdOn(e.host, e.session, e.window, e.who, e.harness, text, nonce, false, e.send, e.parts), true
 	}
 	return nil, true
 }
