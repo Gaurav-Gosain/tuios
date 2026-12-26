@@ -14,6 +14,11 @@ import (
 
 func writeFakeSSHTo(t *testing.T, dir, remoteBase string) string {
 	t.Helper()
+	return writeFakeSSHCommand(t, dir, remoteBase, `exec /bin/sh -c "$*"`)
+}
+
+func writeFakeSSHCommand(t *testing.T, dir, remoteBase, run string) string {
+	t.Helper()
 	path := filepath.Join(dir, "fake-ssh-remote")
 	var b strings.Builder
 	b.WriteString("#!/bin/sh\n")
@@ -27,7 +32,7 @@ func writeFakeSSHTo(t *testing.T, dir, remoteBase string) string {
 		b.WriteString("\n")
 	}
 	b.WriteString(recordFakeSSHPid(remoteBase))
-	b.WriteString("exec /bin/sh -c \"$*\"\n")
+	b.WriteString(run + "\n")
 	if err := os.WriteFile(path, []byte(b.String()), 0o700); err != nil {
 		t.Fatalf("write the ssh stand-in: %v", err)
 	}
