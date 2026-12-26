@@ -102,7 +102,7 @@ func markHandedOver(path string, good int64, row []byte) error {
 func (s *savedMessages) doubt() {
 	for _, p := range s.panes {
 		for i := range p.Entries {
-			p.Entries[i].Asks = asksTyped
+			p.Entries[i].doubtSubmission()
 		}
 	}
 	for _, mb := range s.bus.boxes {
@@ -430,7 +430,10 @@ func (q *agentQueues) savedRows(mail bool) (rows []*logRow) {
 			}
 			r := e.handoffRecord()
 			r.Stalled = false
-			if r.Asks == "" && (e.marked || e.state != queueWaiting) {
+			if e.marked && e.state == queueWaiting {
+				r.doubtSubmission()
+			}
+			if r.Asks == "" && (e.state != queueWaiting || e.box != nil || e.mayHaveSubmitted()) {
 				r.Asks = asksTyped
 			}
 			rows = append(rows, &logRow{Op: rowQueue, Session: pq.sid, Window: window, Entry: &r})
@@ -460,6 +463,13 @@ func (q *agentQueues) markLocked(window string, e *queueEntry) {
 }
 
 func (q *agentQueues) unmarkLocked(window string, e *queueEntry) {
+	if !e.mailWake && (e.asks != "" || e.marked && e.mayHaveSubmitted()) {
+		e.marked = false
+		r := &handoffQueueEntry{Asks: cmp.Or(e.asks, asksTyped)}
+		r.saveSubmission(e)
+		q.log.add(&logRow{Op: rowTyping, Window: window, Name: e.id, Entry: r})
+		return
+	}
 	if !e.marked {
 		return
 	}

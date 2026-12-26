@@ -83,6 +83,10 @@ type queueEntry struct {
 	retry             *mailProof
 }
 
+func (e *queueEntry) mayHaveSubmitted() bool {
+	return e.submitted > 0 || e.submissionUnknown
+}
+
 func (e *queueEntry) byPerson() bool {
 	return !e.mailWake && (e.origin.kind == queueByHuman || e.origin.kind == queueByShell)
 }
@@ -459,7 +463,7 @@ func (q *agentQueues) dropTargetLocked(window string, pq *paneQueue, why string)
 	pq.delivering = false
 	gone = q.removeLocked(window, pq, func(*queueEntry) bool { return true })
 	for _, e := range gone {
-		if e.mailWake || e.submitted != 0 || e.submissionUnknown {
+		if e.mailWake || e.mayHaveSubmitted() {
 			continue
 		}
 		q.sent.dropped(e.id, why)
@@ -597,9 +601,9 @@ func (d *Daemon) deliverQueued(window string) {
 		return
 	}
 	if asks != "" {
+		e.state, e.asks, e.retry = queueAsks, asks, nil
 		q.unmarkLocked(window, e)
 		q.unholdLocked(pq)
-		e.state, e.asks, e.retry = queueAsks, asks, nil
 		q.mu.Unlock()
 		d.publishQueued(window)
 		return

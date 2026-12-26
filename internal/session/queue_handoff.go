@@ -43,8 +43,9 @@ type handoffQueueEntry struct {
 	Conv     string `json:"conv,omitempty"`
 	Sender   string `json:"sender,omitempty"`
 
-	Expect    *paneExpect `json:"expect,omitempty"`
-	Submitted *int64      `json:"submitted,omitempty"`
+	Expect            *paneExpect `json:"expect,omitempty"`
+	Submitted         *int64      `json:"submitted,omitempty"`
+	SubmissionUnknown bool        `json:"submission_unknown,omitempty"`
 }
 
 type handoffQueuePart struct {
@@ -144,12 +145,9 @@ func (q *agentQueues) handoffState() handoffQueue {
 				continue
 			}
 			entry := e.handoffRecord()
-			if entry.Submitted == nil && !e.submissionUnknown && e.state != queueDelivering {
-				entry.Submitted = new(int64)
-			}
 			if e.state == queueWaiting {
 				switch {
-				case e.box != nil || e.submitted > 0 || e.submissionUnknown:
+				case e.box != nil || e.mayHaveSubmitted():
 					entry.Asks = asksTyped
 				case entry.Expect != nil:
 					entry.Asks = asksChat
@@ -179,9 +177,7 @@ func (e *queueEntry) handoffRecord() handoffQueueEntry {
 			Outside: o.outside, Peer: o.peer, Keyed: o.keyed, Conn: o.conn,
 		},
 	}
-	if e.submitted > 0 || e.state == queueStalled && !e.submissionUnknown {
-		rec.Submitted = new(e.submitted)
-	}
+	rec.saveSubmission(e)
 	for _, p := range e.parts {
 		rec.Parts = append(rec.Parts, handoffQueuePart{Kind: p.Kind, Text: []byte(p.Text), N: p.N, Data: p.Data})
 	}
@@ -189,6 +185,14 @@ func (e *queueEntry) handoffRecord() handoffQueueEntry {
 		rec.Typed = append(rec.Typed, []byte(s))
 	}
 	return rec
+}
+
+func (r *handoffQueueEntry) saveSubmission(e *queueEntry) {
+	if e.submissionUnknown || e.state == queueDelivering && e.submitted == 0 {
+		r.SubmissionUnknown = true
+		return
+	}
+	r.Submitted = new(e.submitted)
 }
 
 func (q *agentQueues) restore(in handoffQueue) {
@@ -212,12 +216,15 @@ func (q *agentQueues) prepareHandoffEntries(p *handoffQueuePane) {
 	for i := range p.Entries {
 		e := &p.Entries[i]
 		if e.Stalled {
+			if !e.SubmissionUnknown && e.Submitted == nil && (e.Asks == asksChat || e.Asks == asksSender) && !q.mayHaveTyped(e) {
+				e.Submitted = new(int64)
+			}
 			continue
 		}
 		if e.Expect != nil && e.Asks == asksChat {
 			e.Asks = ""
 		}
-		if i == 0 && e.Asks == "" && q.mayHaveTyped(e) {
+		if e.Asks == "" && (e.SubmissionUnknown || i == 0 && q.mayHaveTyped(e)) {
 			e.Asks = asksTyped
 		}
 	}
@@ -244,10 +251,13 @@ func (q *agentQueues) restorePaneLocked(rec *handoffQueuePane) {
 			},
 			asks: r.Asks, restored: r.Restored, conv: r.Conv, sender: r.Sender, expect: r.Expect,
 		}
-		if r.Submitted != nil {
+		switch {
+		case r.SubmissionUnknown:
+			e.submissionUnknown = true
+		case r.Submitted != nil:
 			e.submitted = *r.Submitted
-		} else {
-			e.submissionUnknown = r.Stalled && r.Asks == "" || r.Asks == asksTyped
+		default:
+			e.submissionUnknown = r.Stalled || r.Asks != ""
 		}
 		switch {
 		case r.Asks != "":

@@ -102,6 +102,16 @@ func (s *savedMessages) box(sid string) *agentMailbox {
 	return mb
 }
 
+func (e *handoffQueueEntry) doubtSubmission() {
+	if e.Asks == "" {
+		e.Asks = asksTyped
+	}
+	if e.Submitted == nil || *e.Submitted == 0 {
+		e.Submitted = nil
+		e.SubmissionUnknown = true
+	}
+}
+
 func (s *savedMessages) apply(r *logRow) {
 	switch r.Op {
 	case rowMail:
@@ -189,9 +199,14 @@ func (s *savedMessages) apply(r *logRow) {
 			s.mailing[r.Window] = r.Name
 		}
 		s.entry(r.Name, func(p *handoffQueuePane, i int) {
-			p.Entries[i].Asks = ""
-			if r.Op == rowTyping {
-				p.Entries[i].Asks = asksTyped
+			e := &p.Entries[i]
+			switch {
+			case r.Op == rowUntyped:
+				e.Asks, e.Submitted, e.SubmissionUnknown = "", new(int64), false
+			case r.Entry != nil:
+				e.Asks, e.Submitted, e.SubmissionUnknown = r.Entry.Asks, r.Entry.Submitted, r.Entry.SubmissionUnknown
+			default:
+				e.doubtSubmission()
 			}
 		})
 	case rowEnd:
