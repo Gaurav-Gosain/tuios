@@ -5,16 +5,17 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 )
 
-func countSyncs(t *testing.T) *int {
+func countSyncs(t *testing.T) *atomic.Int32 {
 	t.Helper()
-	n := new(int)
-	t.Cleanup(atomicfile.BeforeSync(func() { *n++ }))
+	n := new(atomic.Int32)
+	t.Cleanup(atomicfile.BeforeSync(func() { n.Add(1) }))
 	return n
 }
 
@@ -43,13 +44,13 @@ func TestALockMadeDuringAnUpgradeReachesTheDisk(t *testing.T) {
 		f.stopSyncing()
 		f.save(path, []byte("new"))
 		f.wait()
-		if !f.isLocked() || !f.owed || *syncs != 0 {
-			t.Fatalf("setup: locked %v, owed %v, %d fsyncs", f.isLocked(), f.owed, *syncs)
+		if n := syncs.Load(); !f.isLocked() || !f.owed || n != 0 {
+			t.Fatalf("setup: locked %v, owed %v, %d fsyncs", f.isLocked(), f.owed, n)
 		}
 		f.syncAgain()
 		f.wait()
-		if !f.isLocked() || f.owed || *syncs == 0 {
-			t.Errorf("locked %v, owed %v after %d fsyncs", f.isLocked(), f.owed, *syncs)
+		if n := syncs.Load(); !f.isLocked() || f.owed || n == 0 {
+			t.Errorf("locked %v, owed %v after %d fsyncs", f.isLocked(), f.owed, n)
 		}
 		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0 {
 			t.Errorf("the lock is %v, %v", info.Mode(), err)
@@ -69,8 +70,8 @@ func TestTheNextDaemonFlushesALock(t *testing.T) {
 	f := &fileSaver{}
 	f.syncLater(path)
 	f.wait()
-	if f.owed || *syncs != 2 {
-		t.Errorf("owed %v after %d fsyncs, want one of the file and one of its folder", f.owed, *syncs)
+	if n := syncs.Load(); f.owed || n != 2 {
+		t.Errorf("owed %v after %d fsyncs, want one of the file and one of its folder", f.owed, n)
 	}
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0 {
 		t.Errorf("the lock is %v, %v", info.Mode(), err)
@@ -101,7 +102,7 @@ func TestASessionLockMadeDuringAnUpgradeIsOwed(t *testing.T) {
 	syncs := countSyncs(t)
 	f.sess.noSync.Store(false)
 	f.sess.syncState()
-	if f.sess.syncOwed.Load() || *syncs == 0 {
-		t.Errorf("owed %v after %d fsyncs", f.sess.syncOwed.Load(), *syncs)
+	if n := syncs.Load(); f.sess.syncOwed.Load() || n == 0 {
+		t.Errorf("owed %v after %d fsyncs", f.sess.syncOwed.Load(), n)
 	}
 }
