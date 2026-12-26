@@ -84,7 +84,7 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	target, verr := queueTarget(sess, state, p.Window)
 	if verr != nil {
 		if i, err := findWindowStateIndex(state.Windows, p.Window); err == nil && p.Expect != nil {
-			if _, gone := d.expectNow(sess, state.Windows[i].ID, p.Expect); gone != nil {
+			if gone := d.expectRefusal(sess, state.Windows[i].ID, p.Expect); gone != nil {
 				return nil, gone
 			}
 		}

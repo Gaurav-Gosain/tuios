@@ -525,7 +525,7 @@ func (d *Daemon) lookAtHead(sess *Session, target *WindowState) (e *queueEntry, 
 		use = inputMail
 	}
 	q.mu.Unlock()
-	_, changed := d.expectNow(sess, target.ID, expect)
+	changed := d.expectRefusal(sess, target.ID, expect)
 	switch {
 	case changed != nil:
 		return e, asksChat, ""

@@ -70,8 +70,17 @@ func (d *Daemon) expectLocked(sess *Session, x *paneExpect, w WindowState, found
 		return expectFailed("no_question", "the agent asks a question now")
 	case x.AtRest && w.AgentState == AgentStateNeedsInput:
 		return expectFailed("at_rest", "the agent asks a question now")
-	case x.AtRest && isAgentWindow(w) && !d.agentReady(w, fanReadyStates):
-		return expectFailed("at_rest", "the agent works now")
+	case x.AtRest && isAgentWindow(w) && !fanReadyStates[w.AgentState.Name()]:
+		switch w.AgentState {
+		case AgentStateWorking:
+			return expectFailed("at_rest", "the agent works now")
+		case AgentStateErrored:
+			return expectFailed("at_rest", "the agent reported an error")
+		case AgentStateLimitReached:
+			return expectFailed("at_rest", "the agent reached a limit")
+		default:
+			return expectFailed("at_rest", "the state of the agent is unknown")
+		}
 	}
 	return nil
 }
@@ -81,8 +90,17 @@ func (d *Daemon) expectRefusal(sess *Session, window string, x *paneExpect) *ver
 		return nil
 	}
 	target, verr := d.expectNow(sess, window, x)
-	if verr != nil || !x.AtRest && !x.NoQuestion {
+	if verr != nil {
 		return verr
+	}
+	if x.Harness != "" {
+		target.AgentHarness = x.Harness
+		if _, front := d.agentInFront(sess, target); !front {
+			return expectFailed("harness", "tuios cannot confirm the agent in front")
+		}
+	}
+	if !x.AtRest && !x.NoQuestion {
+		return nil
 	}
 	name := "no_question"
 	if x.AtRest {
@@ -94,8 +112,14 @@ func (d *Daemon) expectRefusal(sess *Session, window string, x *paneExpect) *ver
 		}
 		return nil
 	}
-	if info, running := d.foregroundResolver(sess)(target.PTYID); x.AtRest && running && !(info.atShell() && plainShell(info)) {
-		return expectFailed(name, "a program runs in the pane now")
+	if x.AtRest {
+		info, running := d.foregroundResolver(sess)(target.PTYID)
+		if !running {
+			return expectFailed(name, "tuios cannot identify the program in the pane")
+		}
+		if !info.atShell() || !plainShell(info) {
+			return expectFailed(name, "a program runs in the pane now")
+		}
 	}
 	return nil
 }

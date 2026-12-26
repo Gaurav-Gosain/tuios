@@ -493,6 +493,9 @@ func (d *Daemon) agentInFront(sess *Session, w WindowState) (pid int, front bool
 	if d.paneProtocol(w.ID) != "" {
 		return info.pid, info.atShell() && len(info.argv) >= 2 && info.argv[1] == "agent-proto"
 	}
+	if plainShell(info) {
+		return 0, false
+	}
 	det, known := d.agentMatcher.identifyDetail(info)
 	if w.AgentHarness != "" {
 		return det.proc.pid, known && det.harness == w.AgentHarness

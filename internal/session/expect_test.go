@@ -81,6 +81,7 @@ func TestExpectHoldsEachVerbThatActsOnAPane(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	agentInPane(t, d, sess, b, "codex", "cat\n")
 	result(t, call("cancel-queued", map[string]any{"harness": "codex"}))
 	refusedFor(t, callP(c, t, "respond", map[string]any{"session": "work", "window": b, "action": "approve", "human_nonce": attachTUI(t, sp, "work").HumanNonce(), "expect": map[string]any{"harness": "claude-code"}}), "expect.harness", "respond")
 	for verb := range verbs {
@@ -133,6 +134,7 @@ func TestExpectLooksAsItTypes(t *testing.T) {
 // agent leaves the pane, the Inbox says that the message was not typed.
 func TestExpectOfAQueuedMessage(t *testing.T) {
 	d, _, sess, c, _, b := queueFixture(t)
+	agentInPane(t, d, sess, b, "codex", "sleep 60\n")
 	putAgent(t, sess, b, "codex", "c1", AgentStateWorking)
 	queue := func() {
 		t.Helper()
