@@ -10,6 +10,5 @@ func handleLayoutPickerInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) 
 		o.LayoutSaveKey(msg)
 		return o, nil
 	}
-	cmd, _ := o.ListPickerKey(commandKey(msg), msg)
-	return o, cmd
+	return handleListPickerCommand(msg, o)
 }

@@ -7,6 +7,16 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 )
 
+func handleListPickerInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	cmd, _ := o.ListPickerKey(msg.String(), msg)
+	return o, cmd
+}
+
+func handleListPickerCommand(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+	cmd, _ := o.ListPickerKey(commandKey(msg), msg)
+	return o, cmd
+}
+
 func routeSettingsOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, bool) {
 	var out *app.OS
 	var cmd tea.Cmd
@@ -14,13 +24,13 @@ func routeSettingsOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 	case o.ThemeEditorOpen():
 		out, cmd = handleThemeEditorInput(msg, o)
 	case o.ShowThemePicker:
-		out, cmd = handleThemePickerInput(msg, o)
+		out, cmd = handleListPickerInput(msg, o)
 	case o.PresetPickerOpen():
 		out, cmd = handlePresetPickerInput(msg, o)
 	case o.ShowGlyphPicker:
-		out, cmd = handleGlyphPickerInput(msg, o)
+		out, cmd = handleListPickerInput(msg, o)
 	case o.ShowEffectPicker:
-		out, cmd = handleEffectPickerInput(msg, o)
+		out, cmd = handleListPickerCommand(msg, o)
 	case o.ShowSectionEditor:
 		out, cmd = handleSectionEditorInput(msg, o)
 	case o.ShowDockEditor:
@@ -31,10 +41,8 @@ func routeSettingsOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 		out, cmd = handleSettingsInput(msg, o)
 	case o.ShowLayoutPicker:
 		out, cmd = handleLayoutPickerInput(msg, o)
-	case o.ShowHostPicker:
-		out, cmd = handleHostPickerInput(msg, o)
-	case o.PortsOpen(), o.SlowCommandsOpen():
-		out, cmd = handleHostPickerInput(msg, o)
+	case o.ShowHostPicker, o.PortsOpen(), o.SlowCommandsOpen():
+		out, cmd = handleListPickerCommand(msg, o)
 	default:
 		return o, nil, false
 	}
@@ -144,10 +152,8 @@ func overlayKey(kind string, msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 	case "settings", "keybinds", "themepicker", "themeeditor", "presetpicker", "glyphpicker",
 		"effectpicker", "dockeditor", "sectioneditor", "layout", "hostpicker", "ports", "slowcommands":
 		return routeSettingsOverlayKey(msg, o)
-	case "palette":
-		out, cmd = handleCommandPaletteInput(msg, o)
-	case "launcher":
-		out, cmd = handleLauncherInput(msg, o)
+	case "palette", "launcher", "goto", "locate":
+		out, cmd = handleListPickerInput(msg, o)
 	case "agentmail":
 		out, cmd = handleAgentMailInput(msg, o)
 	case "inbox":
@@ -162,8 +168,6 @@ func overlayKey(kind string, msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 		out, cmd = handleFilesViewInput(msg, o)
 	case "navigator":
 		out, cmd = handleNavigatorInput(msg, o)
-	case "goto", "locate":
-		out, cmd = handleGotoPickerInput(msg, o)
 	case "buffers":
 		out, cmd = handleBufferChooserInput(msg, o)
 	case "message":

@@ -64,7 +64,7 @@ func TestEveryListTakesTheSameMovementKeys(t *testing.T) {
 				o.ShowCommandPalette = true
 				o.PaletteItems = []app.CommandPaletteItem{{Name: "one"}, {Name: "two"}, {Name: "three"}, {Name: "four"}}
 			},
-			handle: handleCommandPaletteInput,
+			handle: handleListPickerInput,
 			cursor: func(o *app.OS) int { return paletteCursor(o) },
 			n:      func(*app.OS) int { return 4 },
 		},
@@ -134,7 +134,7 @@ func TestAFilteredListKeepsItsLetters(t *testing.T) {
 	o := listKeysOS(t)
 	o.ShowCommandPalette = true
 	o.PaletteItems = []app.CommandPaletteItem{{Name: "one"}, {Name: "gone"}}
-	o, _ = handleCommandPaletteInput(press("g"), o)
+	o, _ = handleListPickerInput(press("g"), o)
 	if paletteQuery(o) != "g" {
 		t.Errorf("g in the palette left the query %q, want it typed", paletteQuery(o))
 	}
