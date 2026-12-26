@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 	"tuios.dev/sketch/internal/util"
@@ -248,7 +249,7 @@ func (db *GanttDb) setAccTitle(txt string) {
 }
 
 func (db *GanttDb) setAccDescription(txt string) {
-	db.accDescr = reNewlineSpace.ReplaceAllString(txt, "\n")
+	db.accDescr = common.DedentDescription(txt)
 }
 
 func (db *GanttDb) addSection(txt string) {

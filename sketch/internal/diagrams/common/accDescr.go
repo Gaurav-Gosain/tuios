@@ -60,3 +60,21 @@ func AccDescr(name string) *TokenType {
 	}
 	return &TokenType{Name: name, Scanner: accDescrScanner, First: ACC_DESCR.First, Hidden: ACC_DESCR.Hidden}
 }
+
+// DedentDescription removes JavaScript whitespace after each newline in an accessibility description.
+func DedentDescription(text string) string {
+	var out strings.Builder
+	for {
+		i := strings.IndexByte(text, '\n')
+		if i < 0 {
+			break
+		}
+		out.WriteString(text[:i+1])
+		text = js.TrimStart(text[i+1:])
+	}
+	if out.Len() == 0 {
+		return text
+	}
+	out.WriteString(text)
+	return out.String()
+}

@@ -20,10 +20,7 @@ const (
 	LABEL_GAP = 8
 )
 
-var (
-	RE_BREAK       = lazyre.New(`(?i)<br[` + js.S + `]*/?>`)
-	reNewlineSpace = lazyre.New(`\n[` + js.S + `]+`)
-)
+var RE_BREAK = lazyre.New(`(?i)<br[` + js.S + `]*/?>`)
 
 func ganttConfig(config types.Config, key string) any {
 	conf, _ := config["gantt"].(map[string]any)

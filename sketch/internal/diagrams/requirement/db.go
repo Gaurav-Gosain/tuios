@@ -3,8 +3,8 @@ package requirement
 import (
 	"slices"
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 )
@@ -177,29 +177,5 @@ func (db *RequirementDb) setAccTitle(text string) {
 }
 
 func (db *RequirementDb) setAccDescription(text string) {
-	if !strings.Contains(text, "\n") {
-		db.accDescr = text
-		return
-	}
-	var b strings.Builder
-	for i := 0; i < len(text); {
-		if text[i] != '\n' {
-			b.WriteByte(text[i])
-			i++
-			continue
-		}
-		b.WriteByte('\n')
-		i++
-		for i < len(text) {
-			r, size := rune(text[i]), 1
-			if r >= utf8.RuneSelf {
-				r, size = utf8.DecodeRuneInString(text[i:])
-			}
-			if !js.IsSpace(r) {
-				break
-			}
-			i += size
-		}
-	}
-	db.accDescr = b.String()
+	db.accDescr = common.DedentDescription(text)
 }

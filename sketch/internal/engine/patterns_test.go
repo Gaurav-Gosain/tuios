@@ -9,7 +9,7 @@ import (
 	"tuios.dev/sketch/internal/lazyre"
 )
 
-const lazyPatterns = 124
+const lazyPatterns = 118
 
 // Patterns compile on first use. A pattern that does not compile would panic
 // only on the input that reaches it, so compile them all here.

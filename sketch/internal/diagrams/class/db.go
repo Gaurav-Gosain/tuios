@@ -4,8 +4,9 @@ import (
 	"strconv"
 	"strings"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
-	"tuios.dev/sketch/internal/lazyre"
+
 	"tuios.dev/sketch/internal/text"
 	"tuios.dev/sketch/internal/util"
 )
@@ -25,8 +26,6 @@ const (
 
 // Mermaid looks up ids that start with a digit under this prefix, so they never match a class.
 const DOM_ID_PREFIX = "classId-"
-
-var reDescrIndent = lazyre.New(`\n[` + js.S + `]+`)
 
 func splitName(id string) (className string, typ string) {
 	at := strings.IndexByte(id, '~')
@@ -269,7 +268,7 @@ func (db *ClassDb) setAccTitle(text string) {
 }
 
 func (db *ClassDb) setAccDescription(text string) {
-	db.AccDescr = reDescrIndent.ReplaceAllLiteralString(text, "\n")
+	db.AccDescr = common.DedentDescription(text)
 }
 
 func (db *ClassDb) addNamespace(id string, label string) string {

@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"strings"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
-	"tuios.dev/sketch/internal/lazyre"
 )
 
 // Mermaid's StateDB in its version 2 form, which is what Mermaid uses for both `stateDiagram`
@@ -262,10 +262,8 @@ func (db *StateDb) setAccTitle(text string) {
 	db.AccTitle = js.TrimStart(text)
 }
 
-var reAccDescr = lazyre.New(`\n[` + js.S + `]+`)
-
 func (db *StateDb) setAccDescription(text string) {
-	db.AccDescr = reAccDescr.ReplaceAllString(text, "\n")
+	db.AccDescr = common.DedentDescription(text)
 }
 
 func (db *StateDb) named(ids string) []*StateStmt {

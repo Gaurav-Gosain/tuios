@@ -3,8 +3,8 @@ package journey
 import (
 	"slices"
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 )
 
@@ -44,7 +44,7 @@ func (db *JourneyDb) setDiagramTitle(text string) { db.title = text }
 
 func (db *JourneyDb) setAccTitle(text string) { db.accTitle = js.TrimStart(text) }
 
-func (db *JourneyDb) setAccDescription(text string) { db.accDescr = joinLines(text) }
+func (db *JourneyDb) setAccDescription(text string) { db.accDescr = common.DedentDescription(text) }
 
 func (db *JourneyDb) addSection(text string) {
 	db.currentSection = text
@@ -61,29 +61,4 @@ func (db *JourneyDb) addTask(task string, data string) {
 		}
 	}
 	db.tasks = append(db.tasks, JourneyTask{task: task, score: js.Number(pieces[0]), people: people, section: db.currentSection})
-}
-
-func joinLines(text string) string {
-	if !strings.Contains(text, "\n") {
-		return text
-	}
-	var out strings.Builder
-	for i := 0; i < len(text); {
-		if text[i] != '\n' {
-			out.WriteByte(text[i])
-			i++
-			continue
-		}
-		j := i + 1
-		for j < len(text) {
-			c, size := utf8.DecodeRuneInString(text[j:])
-			if !js.IsSpace(c) {
-				break
-			}
-			j += size
-		}
-		out.WriteByte('\n')
-		i = j
-	}
-	return out.String()
 }

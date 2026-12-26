@@ -2,8 +2,8 @@ package quadrant
 
 import (
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 )
@@ -163,29 +163,4 @@ func (db *QuadrantDb) setDiagramTitle(text string) { db.title = text }
 
 func (db *QuadrantDb) setAccTitle(text string) { db.accTitle = js.TrimStart(text) }
 
-func (db *QuadrantDb) setAccDescription(text string) { db.accDescr = joinLines(text) }
-
-func joinLines(text string) string {
-	if !strings.Contains(text, "\n") {
-		return text
-	}
-	var out strings.Builder
-	for i := 0; i < len(text); {
-		if text[i] != '\n' {
-			out.WriteByte(text[i])
-			i++
-			continue
-		}
-		j := i + 1
-		for j < len(text) {
-			c, size := utf8.DecodeRuneInString(text[j:])
-			if !js.IsSpace(c) {
-				break
-			}
-			j += size
-		}
-		out.WriteByte('\n')
-		i = j
-	}
-	return out.String()
-}
+func (db *QuadrantDb) setAccDescription(text string) { db.accDescr = common.DedentDescription(text) }

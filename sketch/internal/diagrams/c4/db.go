@@ -1,8 +1,7 @@
 package c4
 
 import (
-	"strings"
-
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 )
 
@@ -172,34 +171,8 @@ func (db *C4Db) setTitle(title string) {
 	db.title = title
 }
 
-func (db *C4Db) setAccDescription(descr string) {
-	if !strings.Contains(descr, "\n") {
-		db.accDescr = descr
-		return
-	}
-	var b strings.Builder
-	for i := 0; i < len(descr); {
-		if descr[i] == '\n' {
-			q := i + 1
-			for {
-				size := spaceAt(descr, q)
-				if size == 0 {
-					break
-				}
-				q += size
-			}
-			b.WriteByte('\n')
-			if q > i+1 {
-				i = q
-				continue
-			}
-			i++
-			continue
-		}
-		b.WriteByte(descr[i])
-		i++
-	}
-	db.accDescr = b.String()
+func (db *C4Db) setAccDescription(text string) {
+	db.accDescr = common.DedentDescription(text)
 }
 
 func (db *C4Db) shape(alias, title *C4Attr) *C4Shape {

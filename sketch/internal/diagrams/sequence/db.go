@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/lazyre"
 	"tuios.dev/sketch/internal/types"
@@ -25,8 +26,6 @@ var (
 	reBoxFunction    = lazyre.New(`^(?:rgba?|hsla?)[` + js.S + `]*\(`)
 	reLineTerminator = lazyre.New(`[\r\x{2028}\x{2029}]`)
 	reWord           = lazyre.New(`^\w*`)
-	reLeadSpace      = lazyre.New(`^[` + js.S + `]+`)
-	reDescrIndent    = lazyre.New(`\n[` + js.S + `]+`)
 )
 
 func failSeq(message string) {
@@ -143,10 +142,10 @@ func (db *SeqDb) autoWrap() bool {
 	return db.sequenceWrap
 }
 
-func (db *SeqDb) SetAccTitle(text string) { db.AccTitle = reLeadSpace.ReplaceAllString(text, "") }
+func (db *SeqDb) SetAccTitle(text string) { db.AccTitle = js.TrimStart(text) }
 
 func (db *SeqDb) SetAccDescription(text string) {
-	db.AccDescr = reDescrIndent.ReplaceAllString(text, "\n")
+	db.AccDescr = common.DedentDescription(text)
 }
 
 func (db *SeqDb) SetDiagramTitle(text string) { db.Title = text }

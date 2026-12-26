@@ -2,9 +2,8 @@ package usecase
 
 import (
 	"slices"
-	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 )
@@ -707,41 +706,9 @@ func resolveUsecase(src string, drafts *Drafts, headerSpan Span, statements []*G
 	model.title = title
 	model.accTitle = drafts.accTitle
 	model.accDescription = drafts.accDescription
-	model.accDescr = dropIndent(drafts.accDescription)
+	model.accDescr = common.DedentDescription(drafts.accDescription)
 	model.source = src
 	model.headerSpan = headerSpan
 	model.statements = statements
 	return model
 }
-
-func dropIndent(text string) string {
-	if !strings.Contains(text, "\n") {
-		return text
-	}
-	var b strings.Builder
-	for i := 0; i < len(text); {
-		if text[i] != '\n' {
-			b.WriteByte(text[i])
-			i++
-			continue
-		}
-		j := i + 1
-		for j < len(text) {
-			r, size := utf8DecodeAt(text, j)
-			if !js.IsSpace(r) {
-				break
-			}
-			j += size
-		}
-		if j == i+1 {
-			b.WriteByte('\n')
-			i++
-			continue
-		}
-		b.WriteByte('\n')
-		i = j
-	}
-	return b.String()
-}
-
-func utf8DecodeAt(s string, i int) (rune, int) { return utf8.DecodeRuneInString(s[i:]) }

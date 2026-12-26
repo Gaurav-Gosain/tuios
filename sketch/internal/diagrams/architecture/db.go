@@ -2,9 +2,8 @@ package architecture
 
 import (
 	"strconv"
-	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 )
@@ -152,36 +151,9 @@ func (db *ArchitectureDb) addLayoutHint(hint ArchLayoutHint) {
 	db.layoutHints = append(db.layoutHints, hint)
 }
 
-func collapseIndents(text string) string {
-	if !strings.Contains(text, "\n") {
-		return text
-	}
-	var b strings.Builder
-	for i := 0; i < len(text); {
-		if text[i] != '\n' {
-			b.WriteByte(text[i])
-			i++
-			continue
-		}
-		b.WriteByte('\n')
-		i++
-		for i < len(text) {
-			r, size := rune(text[i]), 1
-			if r >= 0x80 {
-				r, size = utf8.DecodeRuneInString(text[i:])
-			}
-			if !js.IsSpace(r) {
-				break
-			}
-			i += size
-		}
-	}
-	return b.String()
-}
-
 func populate(ast *ArchitectureAst, db *ArchitectureDb) {
 	if ast.accDescr != "" {
-		db.accDescr = collapseIndents(ast.accDescr)
+		db.accDescr = common.DedentDescription(ast.accDescr)
 	}
 	if ast.accTitle != "" {
 		db.accTitle = js.TrimStart(ast.accTitle)

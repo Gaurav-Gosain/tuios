@@ -237,7 +237,7 @@ func buildEventModel(ast *EventModelAst, title string) *EventModelingModel {
 		model.accTitle = js.TrimStart(common.AccTitleValue(ast.accTitle))
 	}
 	if ast.accDescr != "" {
-		model.accDescr = joinLines(common.AccDescrValue(ast.accDescr))
+		model.accDescr = common.DedentDescription(common.AccDescrValue(ast.accDescr))
 	}
 	model.lanes = slices.Clone(laneOrder)
 	slices.SortStableFunc(model.lanes, func(a, b *EmLane) int { return a.index - b.index })
@@ -248,26 +248,4 @@ func buildEventModel(ast *EventModelAst, title string) *EventModelingModel {
 		model.specifications = append(model.specifications, EmSpecification{frame: gwt.sourceFrame, given: gwt.givenStatements, when: gwt.whenStatements, then: gwt.thenStatements})
 	}
 	return model
-}
-
-func joinLines(text string) string {
-	var out strings.Builder
-	for i := 0; i < len(text); {
-		if text[i] != '\n' {
-			out.WriteByte(text[i])
-			i++
-			continue
-		}
-		j := i + 1
-		for j < len(text) {
-			c, size := utf8.DecodeRuneInString(text[j:])
-			if !js.IsSpace(c) {
-				break
-			}
-			j += size
-		}
-		out.WriteByte('\n')
-		i = j
-	}
-	return out.String()
 }

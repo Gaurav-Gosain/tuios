@@ -3,8 +3,8 @@ package er
 import (
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 )
 
@@ -162,21 +162,5 @@ func (db *ErDb) setAccTitle(text string) {
 }
 
 func (db *ErDb) setAccDescription(text string) {
-	var b strings.Builder
-	for i := 0; i < len(text); {
-		b.WriteByte(text[i])
-		if text[i] != '\n' {
-			i++
-			continue
-		}
-		i++
-		for i < len(text) {
-			r, size := utf8.DecodeRuneInString(text[i:])
-			if r == utf8.RuneError || !js.IsSpace(r) {
-				break
-			}
-			i += size
-		}
-	}
-	db.accDescr = b.String()
+	db.accDescr = common.DedentDescription(text)
 }

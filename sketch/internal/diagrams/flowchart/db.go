@@ -5,8 +5,9 @@ import (
 	"strconv"
 	"strings"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
-	"tuios.dev/sketch/internal/lazyre"
+
 	"tuios.dev/sketch/internal/types"
 	"tuios.dev/sketch/internal/util"
 )
@@ -540,14 +541,12 @@ func (db *FlowDb) SetClickEvent(ids string) {
 	db.SetClass(ids, "clickable")
 }
 
-var reDescrIndent = lazyre.New(`\n[` + js.S + `]+`)
-
 func (db *FlowDb) SetAccTitle(text string) {
 	db.AccTitle = js.TrimStart(text)
 }
 
 func (db *FlowDb) SetAccDescription(text string) {
-	db.AccDescr = reDescrIndent.ReplaceAllString(text, "\n")
+	db.AccDescr = common.DedentDescription(text)
 }
 
 // AddSubGraph takes the id and title as pointers: pele compares them by identity.

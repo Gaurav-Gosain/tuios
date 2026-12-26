@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/lazyre"
 	"tuios.dev/sketch/internal/types"
@@ -727,32 +728,7 @@ func (db *AgentflowDb) SetAccTitle(text string) {
 }
 
 func (db *AgentflowDb) SetAccDescription(text string) {
-	db.AccDescr = dropIndent(text)
-}
-
-func dropIndent(text string) string {
-	if !strings.Contains(text, "\n") {
-		return text
-	}
-	var b strings.Builder
-	for i := 0; i < len(text); {
-		if text[i] != '\n' {
-			b.WriteByte(text[i])
-			i++
-			continue
-		}
-		j := i + 1
-		for j < len(text) {
-			r, size := utf8.DecodeRuneInString(text[j:])
-			if !js.IsSpace(r) {
-				break
-			}
-			j += size
-		}
-		b.WriteByte('\n')
-		i = j
-	}
-	return b.String()
+	db.AccDescr = common.DedentDescription(text)
 }
 
 func (db *AgentflowDb) AddSubGraph(idText *FlowText, list []DocItem, titleText *FlowText) string {

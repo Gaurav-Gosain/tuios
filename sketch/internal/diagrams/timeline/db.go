@@ -1,9 +1,7 @@
 package timeline
 
 import (
-	"strings"
-	"unicode/utf8"
-
+	"tuios.dev/sketch/internal/diagrams/common"
 	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 )
@@ -34,7 +32,7 @@ func (db *TimelineDb) setDiagramTitle(text string) { db.title = text }
 
 func (db *TimelineDb) setAccTitle(text string) { db.accTitle = js.TrimStart(text) }
 
-func (db *TimelineDb) setAccDescription(text string) { db.accDescr = joinLines(text) }
+func (db *TimelineDb) setAccDescription(text string) { db.accDescr = common.DedentDescription(text) }
 
 func (db *TimelineDb) setDirection(direction string) { db.direction = direction }
 
@@ -62,29 +60,4 @@ func (db *TimelineDb) addEvent(event string) {
 	}
 	period := &db.periods[len(db.periods)-1]
 	period.events = append(period.events, event)
-}
-
-func joinLines(text string) string {
-	if !strings.Contains(text, "\n") {
-		return text
-	}
-	var out strings.Builder
-	for i := 0; i < len(text); {
-		if text[i] != '\n' {
-			out.WriteByte(text[i])
-			i++
-			continue
-		}
-		j := i + 1
-		for j < len(text) {
-			c, size := utf8.DecodeRuneInString(text[j:])
-			if !js.IsSpace(c) {
-				break
-			}
-			j += size
-		}
-		out.WriteByte('\n')
-		i = j
-	}
-	return out.String()
 }
