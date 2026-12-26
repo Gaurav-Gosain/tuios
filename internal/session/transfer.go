@@ -1554,9 +1554,12 @@ func (l *rateLimiter) wait(ctx context.Context, n int) {
 }
 
 func (j *transferJob) sample() {
-	now := time.Now()
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	now := time.Now()
+	if len(j.samples) == 0 && !j.started.IsZero() {
+		j.samples = append(j.samples, rateSample{at: j.started})
+	}
 	if n := len(j.samples); n > 0 && now.Sub(j.samples[n-1].at) < 200*time.Millisecond {
 		return
 	}
@@ -1573,19 +1576,17 @@ func (j *transferJob) rateLocked() float64 {
 	if n < 2 {
 		return 0
 	}
+	now := time.Now()
 	last := j.samples[n-1]
-	first := j.samples[0]
-	for _, s := range j.samples {
-		if last.at.Sub(s.at) <= 5*time.Second {
-			first = s
-			break
-		}
-	}
-	dt := last.at.Sub(first.at).Seconds()
-	if dt <= 0 || time.Since(last.at) > 3*time.Second {
+	if now.Sub(last.at) > 3*time.Second {
 		return 0
 	}
-	return float64(last.acked-first.acked) / dt
+	for _, first := range j.samples[:n-1] {
+		if dt := now.Sub(first.at); dt > 0 && dt <= 5*time.Second {
+			return float64(last.acked-first.acked) / dt.Seconds()
+		}
+	}
+	return 0
 }
 
 func (m *transferManager) abortParts(j *transferJob) {
