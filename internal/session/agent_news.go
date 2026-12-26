@@ -60,12 +60,14 @@ type leadRead struct {
 type newsLine struct {
 	name, args, text string
 	finished         bool
+	turn             uint64
 }
 
 type newsFact struct {
 	Window  string     `json:"window"`
 	State   AgentState `json:"state"`
 	At      int64      `json:"at"`
+	Turn    uint64     `json:"turn,omitempty"`
 	Session string     `json:"session,omitempty"`
 	Name    string     `json:"name,omitempty"`
 	Ended   string     `json:"ended,omitempty"`
@@ -114,10 +116,25 @@ func (d *Daemon) newsLeads(l childLink) []newsLead {
 	return nil
 }
 
-func (t *agentEndTable) changedAfter(window string, at int64) bool {
+func finishState(state AgentState) bool {
+	return state == AgentStateDone || state == AgentStateIdle
+}
+
+func (t *agentEndTable) currentFact(f newsFact, state AgentState, at int64, turn uint64) bool {
+	if finishState(f.State) {
+		if !finishState(state) || f.Turn != turn {
+			return false
+		}
+	} else if state != f.State {
+		return false
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.changed[window] > at
+	changed, known := t.changed[f.Window]
+	if !known {
+		return at <= f.At || finishState(state) && turn != 0
+	}
+	return changed <= f.At
 }
 
 func (d *Daemon) noteChildNews(s *Session, session string, ev SessionEvent) {
@@ -354,7 +371,7 @@ type workerReports struct {
 func (t *agentEndTable) noteWorkerState(ev SessionEvent, at int64, remote bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if remote {
+	if remote && !(ev.State == AgentStateIdle.Name() && ev.hookPrevState == AgentStateDone.Name()) {
 		if t.changed == nil {
 			t.changed = make(map[string]int64)
 		}
@@ -482,7 +499,8 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 		}
 		line.text = "still works, but it sent no report for " + newsDuration(time.Duration(d.silent.ns.Load())) + ". Look at its pane."
 		return line, AgentStateUnknown, n.at, true
-	case (w.AgentState == AgentStateDone || w.AgentState == AgentStateIdle) && n.finished && w.ShownWaitsOn() == "":
+	case finishState(w.AgentState) && n.finished && w.ShownWaitsOn() == "":
+		line.turn = w.CompletionSeq
 		if d.turnOpen(sess, w) {
 			return line, w.AgentState, at, false
 		}
@@ -572,7 +590,7 @@ func (d *Daemon) tellLead(lead newsLead, alarm uint64) {
 		}
 		lines = append(lines, line)
 		if lead.host != "" {
-			relay.Facts = append(relay.Facts, newsFact{Window: n.window, Session: n.session, Name: n.name, Ended: n.gone, State: state, At: n.at})
+			relay.Facts = append(relay.Facts, newsFact{Window: n.window, Session: n.session, Name: n.name, Ended: n.gone, State: state, Turn: line.turn, At: n.at})
 		}
 	}
 	total := len(lines) + len(ends)
@@ -676,13 +694,13 @@ func (d *Daemon) currentNews(e outboxEntry) json.RawMessage {
 	for _, f := range e.News.Facts {
 		if f.State == AgentStateNone && f.Ended != "" {
 			if d.leadMayRead(lead, f.Session) {
-				lines = append(lines, newsLine{name: AgentName(f.Name, 40), args: lead.args(f.Session, f.Window), text: "ended: " + f.Ended + "."})
+				lines = append(lines, newsLine{name: AgentName(f.Name, 40), args: lead.args(f.Session, f.Window), text: "ended: " + f.Ended + ". Recorded at " + time.Unix(0, f.At).UTC().Format(time.RFC3339) + "."})
 			}
 			continue
 		}
-		n := childNews{window: f.Window, session: f.Session, at: f.At, finished: f.State == AgentStateDone || f.State == AgentStateIdle}
+		n := childNews{window: f.Window, session: f.Session, at: f.At, finished: finishState(f.State)}
 		line, state, at, ok := d.newsLineOf(lead, n)
-		if ok && state == f.State && !d.ends.changedAfter(f.Window, f.At) && !d.ends.wasTold(lead.reader(), f.Window, at) {
+		if ok && d.ends.currentFact(f, state, at, line.turn) && !d.ends.wasTold(lead.reader(), f.Window, at) {
 			lines = append(lines, line)
 		}
 	}
@@ -690,11 +708,7 @@ func (d *Daemon) currentNews(e outboxEntry) json.RawMessage {
 	if len(lines) == 0 || jsonx.Unmarshal(e.Params, &fields) != nil || fields == nil {
 		return nil
 	}
-	observed := time.Now()
-	if e.QueuedAt != 0 {
-		observed = time.Unix(0, e.QueuedAt)
-	}
-	subject, body := formatNews(lines, nil, observed)
+	subject, body := formatNews(lines, nil, time.Now())
 	fields["subject"] = mustJSON(cutUTF8(subject, agentMsgMaxSubject))
 	fields["text"] = mustJSON(cutUTF8(body, agentMsgMaxText))
 	return mustJSON(fields)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newsState(t *testing.T, s *Session, id string, state AgentState, msg string) {
@@ -46,10 +47,11 @@ func TestNewsAfterLinkRetry(t *testing.T) {
 		return errors.New("link down")
 	}
 	d.outbox.mu.Unlock()
+	saved[0].QueuedAt = time.Unix(1, 0).UnixNano()
 	newsState(t, s, a, AgentStateWorking, "")
 	newsState(t, s, b, AgentStateLimitReached, "resets 11am")
 	_, _ = d.outbox.sendNow(saved[0])
-	if len(sent) != 1 || strings.Contains(sent[0], "old answer") || !strings.Contains(sent[0], "11am") || strings.Contains(sent[0], "2 of your agents") {
+	if len(sent) != 1 || strings.Contains(sent[0], "1970-01-01") || strings.Contains(sent[0], "old answer") || !strings.Contains(sent[0], "11am") || strings.Contains(sent[0], "2 of your agents") {
 		t.Errorf("the retry should contain only the limit, got %v", sent)
 	}
 	newsState(t, s, a, AgentStateDone, "new answer")
@@ -156,5 +158,57 @@ func TestNewsWaitsForTheTurn(t *testing.T) {
 	d.flushAgentEnds()
 	if got := inbox.mail(); len(got) != 1 || !strings.Contains(got[0].Text, "Checked.") {
 		t.Fatalf("the final answer did not arrive: %v", got)
+	}
+}
+
+func TestNewsKeepsOneFinishAcrossIdleAndRestore(t *testing.T) {
+	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+	s := makeSessionWithWindow(t, d, "crew")
+	id := s.GetState().Windows[0].ID
+	link := &LinkLead{Machine: "home", Session: "leads", Window: "lead"}
+	if err := s.mutateState(func(st *SessionState) error {
+		st.Windows[0].LinkLead = link
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	finish := func(text string, idleFirst bool) outboxEntry {
+		t.Helper()
+		newsState(t, s, id, AgentStateWorking, "")
+		newsState(t, s, id, AgentStateDone, text)
+		if idleFirst {
+			newsState(t, s, id, AgentStateIdle, text)
+		}
+		d.flushAgentEnds()
+		d.outbox.mu.Lock()
+		defer d.outbox.mu.Unlock()
+		return d.outbox.entries[len(d.outbox.entries)-1]
+	}
+	first := finish("first", false)
+	newsState(t, s, id, AgentStateIdle, "first")
+	if got := string(d.currentNews(first)); !strings.Contains(got, "first") {
+		t.Errorf("finish lost after idle: %s", got)
+	}
+	second := finish("second", true)
+	if got := string(d.currentNews(second)); !strings.Contains(got, "second") {
+		t.Errorf("idle before flush: %s", got)
+	}
+	third := finish("third", false)
+	d.outbox.mu.Lock()
+	data, err := json.Marshal(d.outbox.entries)
+	d.outbox.mu.Unlock()
+	var restored []outboxEntry
+	if err != nil || json.Unmarshal(data, &restored) != nil || len(restored) != 3 {
+		t.Fatalf("saved batches: %s (%v)", data, err)
+	}
+	d.ends.mu.Lock()
+	d.ends.changed = nil
+	d.ends.reports = nil
+	d.ends.mu.Unlock()
+	for _, e := range restored {
+		got := string(d.currentNews(e))
+		if (e.ID == third.ID) != strings.Contains(got, "third") || e.ID != third.ID && got != "" {
+			t.Errorf("restored batch %d sent %s", e.ID, got)
+		}
 	}
 }
