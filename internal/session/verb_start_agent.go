@@ -241,20 +241,19 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	opener := d.openerOf(cs).under(parent)
 	opener.far = far
 	win, bverr, err := d.addAgentWindow(cs, sess, NewWindowOptions{
-		Title:       p.Name,
-		Name:        p.Name,
-		Cwd:         cwd,
-		CallerCwd:   d.callerCwd(cs),
-		Workspace:   p.Workspace,
-		Focus:       p.Focus,
-		Command:     command,
-		direct:      direct,
-		launch:      started,
-		opener:      opener,
-		id:          windowID,
-		Env:         env,
-		Grants:      grants,
-		modeChecked: true,
+		Title:     p.Name,
+		Name:      p.Name,
+		Cwd:       cwd,
+		CallerCwd: d.callerCwd(cs),
+		Workspace: p.Workspace,
+		Focus:     p.Focus,
+		Command:   command,
+		direct:    direct,
+		launch:    started,
+		opener:    opener,
+		id:        windowID,
+		Env:       env,
+		Grants:    grants,
 	}, onExit)
 	if bverr != nil {
 		return nil, bverr

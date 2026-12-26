@@ -30,6 +30,21 @@ func (d *Daemon) verbOpenPane(cs *connState, params json.RawMessage) (any, *verb
 	if spec.Resumable {
 		grace = d.linkPolicy(cs).HostedGrace
 	}
+	opener := d.openerOf(cs)
+	program := spec.Command
+	if len(program) == 0 && spec.Shell != "" {
+		program = []string{spec.Shell}
+	}
+	argv, err := d.checkStart(opener, "open-pane", "", program, nil)
+	if err != nil {
+		return nil, mapResolveErr(err, nil)
+	}
+	if len(argv) > 1 {
+		spec.Command = argv
+	}
+	if opener.holds != nil {
+		spec.openerLimit = opener.limit
+	}
 	hp, err := d.registerHostedPane(spec, grace, linkX11Env(cs))
 	if err != nil {
 		return nil, newVerbError(ErrVerbInternal, "could not start a pane on this machine: "+err.Error())

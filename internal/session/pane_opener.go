@@ -1,5 +1,7 @@
 package session
 
+import "cmp"
+
 type paneOpener struct {
 	startedBy *PaneRef
 	link      *AgentLink
@@ -7,6 +9,7 @@ type paneOpener struct {
 	depth     int
 	creator   string
 	limit     *AgentStart
+	holds     *childLimit
 }
 
 func (d *Daemon) openerOf(cs *connState) *paneOpener {
@@ -16,8 +19,11 @@ func (d *Daemon) openerOf(cs *connState) *paneOpener {
 		return o
 	}
 	o.creator = pa.window
-	if l, _, ok := d.callerLimit(cs, pa); ok {
+	if l, from, ok := d.callerLimit(cs, pa); ok {
 		o.limit = &l
+		if pa.inPane() {
+			o.holds = &childLimit{AgentStart: l, from: from, window: pa.window}
+		}
 	}
 	if ref := d.callerPaneRef(cs); ref != nil {
 		o.startedBy, o.depth = ref, d.paneChainDepth(ref.Window)+1
@@ -30,7 +36,7 @@ func (o *paneOpener) under(p *agentParent) *paneOpener {
 		return o
 	}
 	ref, link := p.ref, p.link
-	return &paneOpener{startedBy: &ref, link: &link, depth: p.chainDepth, creator: o.creator, limit: o.limit}
+	return &paneOpener{startedBy: &ref, link: &link, depth: p.chainDepth, creator: o.creator, limit: o.limit, holds: o.holds}
 }
 
 func (o *paneOpener) mark(w *WindowState) {
@@ -46,6 +52,13 @@ func (o *paneOpener) mark(w *WindowState) {
 
 func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions, onExit func(ptyID string)) (WindowState, error) {
 	opts.opener = o
+	if opts.Host == "" {
+		argv, err := d.checkStart(o, cmp.Or(opts.verb, "new-window"), "", opts.Command, opts.Env)
+		if err != nil {
+			return WindowState{}, err
+		}
+		opts.Command = argv
+	}
 	if opts.agentStart == nil {
 		opts.agentStart = d.agentStartOf(opts.Command, opts.Env)
 	}

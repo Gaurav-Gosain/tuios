@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,18 +142,15 @@ func (d *Daemon) addWindowFor(cs *connState, verb string, sess *Session, opts Ne
 		if opts.Grants == nil {
 			opts.Grants = d.childDefaultGrants(cs)
 		}
-		if !opts.modeChecked {
-			argv, verr := d.clampChildMode(cs, verb, "", opts.Command, opts.Env, false)
-			if verr != nil {
-				return WindowState{}, verr, nil
-			}
-			opts.Command = argv
-		}
 	}
+	opts.verb = verb
 	o := opts.opener
 	if o == nil {
 		o = d.openerOf(cs)
 	}
 	win, err := d.startWindow(o, sess, opts, onExit)
+	if refused, ok := errors.AsType[*verbError](err); ok {
+		return win, refused, nil
+	}
 	return win, nil, err
 }

@@ -219,7 +219,7 @@ type NewWindowOptions struct {
 	launch                *AgentLaunch
 	agentStart            *AgentStart
 	opener                *paneOpener
-	modeChecked           bool
+	verb                  string
 	closeOnExit           bool
 	// Env is KEY=VALUE pairs the process gets on top of the daemon's own
 	// environment, from a caller that passed its own (fan, start-agent). The

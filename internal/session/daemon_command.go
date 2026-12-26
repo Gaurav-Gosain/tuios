@@ -128,7 +128,7 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 			var win WindowState
 			if err == nil {
 				win, err = d.startWindow(d.openerOf(cs), session, NewWindowOptions{
-					FocusIfShown: true, Cwd: payload.Cwd, Workspace: payload.Workspace, TabKey: payload.TabKey,
+					FocusIfShown: true, verb: "run-command", Cwd: payload.Cwd, Workspace: payload.Workspace, TabKey: payload.TabKey,
 					Name: name, Command: command, Env: newWindowEnv,
 					Cols: payload.Cols, Rows: payload.Rows,
 				}, onExit)
@@ -155,12 +155,16 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 				data, err = d.executeDaemonCommandEnv(session, payload.CommandType, payload.Args, NewWindowOptions{
 					Cwd: payload.Cwd, Workspace: payload.Workspace, Env: newWindowEnv,
 					Cols: payload.Cols, Rows: payload.Rows, keepOpen: keepOpen,
-					focusAskedBy: origin, closeAskedBy: closeBy, caller: cs,
+					focusAskedBy: origin, closeAskedBy: closeBy, caller: cs, verb: "run-command",
 				}, onExit)
 			}
 		}
 		if err != nil {
-			return d.sendCommandResult(cs, payload.RequestID, false, err.Error())
+			why := err.Error()
+			if refused, ok := errors.AsType[*verbError](err); ok {
+				why = refused.Message
+			}
+			return d.sendCommandResult(cs, payload.RequestID, false, why)
 		}
 		return d.sendMessage(cs, MsgCommandResult, &CommandResultPayload{
 			RequestID: payload.RequestID,
