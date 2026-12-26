@@ -186,7 +186,7 @@ func (a *attentionStore) wakeOnChangeLocked(key string, next AttentionItem) bool
 		return true
 	}
 	a.takeSnoozedLocked(id)
-	next.ID, next.Since, next.held = cur.ID, cur.Since, cur.held
+	next.ID, next.Since, next.held, next.read = cur.ID, cur.Since, cur.held, cur.read
 	next.SnoozedUntil = 0
 	a.rev++
 	next.Seq = a.rev

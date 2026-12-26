@@ -592,6 +592,15 @@ func (m *OS) cockpitHoldDue(now time.Time) bool {
 	return m.ShowInbox && !h.IsZero() && !now.Before(h)
 }
 
+func (m *OS) handleCockpitHold(now time.Time) tea.Cmd {
+	m.cockpitSettleHold(now)
+	if !m.ShowInbox {
+		return nil
+	}
+	m.cockpitSync()
+	return batchCmds(m.InboxApprovalFetch(), m.InboxQuestionFetch(), m.InboxRecapFetch())
+}
+
 func (m *OS) cockpitSettleHold(now time.Time) {
 	if m.cockpitHoldDue(now) {
 		m.Inbox.ck.holdUntil = time.Time{}

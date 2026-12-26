@@ -134,6 +134,68 @@ func TestInboxPeekRereadsAChangedPrompt(t *testing.T) {
 	}
 }
 
+// TestTheCardReadsTheNextPrompt: the item of a second command with the same
+// summary has a new seq. The card keeps the first text until the new one is
+// there, and then it shows the new one.
+func TestTheCardReadsTheNextPrompt(t *testing.T) {
+	next := claudePeek("p2")
+	next.Lines = []string{" Bash command", "   go vet ./...", " Do you want to proceed?"}
+	f := &fakeDaemon{peeks: []session.PromptPeek{claudePeek("p1"), next}}
+	m := peekOS(t, f)
+	it, _ := m.inboxSelected()
+	fetch := func() {
+		t.Helper()
+		cmd := m.InboxQuestionFetch()
+		if cmd == nil {
+			t.Fatal("the card did not read the prompt")
+		}
+		if pk := m.inboxPanePrompt(it); f.count("peek-prompt") > 0 && (pk == nil || pk.PromptID != "p1") {
+			t.Fatalf("the card is empty while it reads: %v", pk)
+		}
+		m.applyInboxQuestionPeek(cmd().(InboxQuestionPeekMsg))
+	}
+	fetch()
+	if m.InboxQuestionFetch() != nil {
+		t.Fatal("the card reads an unchanged prompt again")
+	}
+	it.Seq++
+	m.applyInboxSnapshot(InboxSnapshotMsg{Items: []session.AttentionItem{it}})
+	fetch()
+	if pk := m.inboxPanePrompt(it); pk == nil || pk.PromptID != "p2" {
+		t.Fatalf("the card shows %v", pk)
+	}
+}
+
+// TestTheCardReadsThePromptWhenTheRowsSettle: the cursor comes back to an
+// approval when the hold of the rows ends, with no event of the daemon. The
+// card reads the prompt then.
+func TestTheCardReadsThePromptWhenTheRowsSettle(t *testing.T) {
+	f := &fakeDaemon{peeks: []session.PromptPeek{claudePeek("p1")}}
+	m := peekOS(t, f)
+	it, _ := m.inboxSelected()
+	m.Inbox.Selected, m.Inbox.SelectedID = -1, ""
+	if m.InboxQuestionFetch() != nil {
+		t.Fatal("the card reads a prompt with no item under the cursor")
+	}
+	_, cmd := m.Update(ckHoldMsg{})
+	if cmd == nil {
+		t.Fatal("the card did not read the prompt when the rows settled")
+	}
+	if batch, ok := cmd().(tea.BatchMsg); ok {
+		for _, c := range batch {
+			if c != nil {
+				c()
+			}
+		}
+	}
+	if got, ok := m.inboxSelected(); !ok || got.ID != it.ID || f.count("peek-prompt") != 1 {
+		t.Fatalf("selected %q, %d reads", got.ID, f.count("peek-prompt"))
+	}
+	if _, cmd := m.Update(ckHoldMsg{}); cmd != nil {
+		t.Fatal("the card reads an unchanged prompt again")
+	}
+}
+
 // TestInboxPeekRefusesKeysFromSendKeys: a key that send-keys pushed into the
 // client never answers with the person's nonce, and a text draft such a key
 // touched is never sent.

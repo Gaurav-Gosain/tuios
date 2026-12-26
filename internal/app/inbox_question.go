@@ -13,6 +13,7 @@ import (
 type inboxQuestionView struct {
 	itemID, summary string
 	until           int64
+	seq             uint64
 	loading         bool
 	peek            *session.PromptPeek
 	err             string
@@ -21,6 +22,7 @@ type inboxQuestionView struct {
 // InboxQuestionPeekMsg is a peek-prompt reply for the question view.
 type InboxQuestionPeekMsg struct {
 	ItemID, Summary string
+	Seq             uint64
 	Peek            *session.PromptPeek
 	Err             error
 }
@@ -47,25 +49,29 @@ func (m *OS) InboxQuestionFetch() tea.Cmd {
 		return nil
 	}
 	qv := &m.Inbox.approvals.question
-	if qv.itemID == it.ID && qv.summary == it.Summary && qv.until == it.WithParentUntil {
+	if qv.itemID == it.ID && qv.summary == it.Summary && qv.until == it.WithParentUntil && qv.seq == it.Seq {
 		return nil
 	}
 	if m.DaemonClient == nil && m.Inbox.call == nil {
 		return nil
 	}
-	*qv = inboxQuestionView{itemID: it.ID, summary: it.Summary, until: it.WithParentUntil, loading: true}
-	call, id, sum := m.callerOn(it.Host), it.ID, it.Summary
+	var shown *session.PromptPeek
+	if qv.itemID == it.ID && qv.summary == it.Summary && qv.until == it.WithParentUntil {
+		shown = qv.peek
+	}
+	*qv = inboxQuestionView{itemID: it.ID, summary: it.Summary, until: it.WithParentUntil, seq: it.Seq, loading: true, peek: shown}
+	call, id, sum, seq := m.callerOn(it.Host), it.ID, it.Summary, it.Seq
 	params := map[string]any{"session": it.Session, "window": it.Window}
 	return func() tea.Msg {
 		raw, err := call("peek-prompt", params, inboxPeekTimeout)
 		if err != nil {
-			return InboxQuestionPeekMsg{ItemID: id, Summary: sum, Err: err}
+			return InboxQuestionPeekMsg{ItemID: id, Summary: sum, Seq: seq, Err: err}
 		}
 		var pk session.PromptPeek
 		if err := jsonx.Unmarshal(raw, &pk); err != nil {
-			return InboxQuestionPeekMsg{ItemID: id, Summary: sum, Err: err}
+			return InboxQuestionPeekMsg{ItemID: id, Summary: sum, Seq: seq, Err: err}
 		}
-		return InboxQuestionPeekMsg{ItemID: id, Summary: sum, Peek: &pk}
+		return InboxQuestionPeekMsg{ItemID: id, Summary: sum, Seq: seq, Peek: &pk}
 	}
 }
 
@@ -75,7 +81,7 @@ type inboxQuestionRetryMsg struct{ itemID, summary string }
 
 func (m *OS) applyInboxQuestionPeek(msg InboxQuestionPeekMsg) tea.Cmd {
 	qv := &m.Inbox.approvals.question
-	if qv.itemID != msg.ItemID || qv.summary != msg.Summary {
+	if qv.itemID != msg.ItemID || qv.summary != msg.Summary || msg.Seq != qv.seq {
 		return nil
 	}
 	m.cockpitTouch()

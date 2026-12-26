@@ -1044,6 +1044,7 @@ func (d *Daemon) handleOutputEvent(s *Session, ptyID, window string, nbytes int)
 						s.readTranscriptOnOutput(ptyID)
 						s.scanPaneForAgent(ptyID, reg)
 						d.noteChildScreen(window)
+						d.notePromptScreen(s, window)
 						if d.agentDetectInterval > 0 && pty.probeAgentExitDue(time.Now().UnixNano()) {
 							s.reconcileAgentOnOutput(ptyID, d.foregroundResolver(s), d.agentMatcher.identifyDetail)
 						}

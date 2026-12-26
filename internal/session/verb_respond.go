@@ -137,6 +137,51 @@ func (d *Daemon) readPrompt(sess *Session, windowID string, checking bool) (prom
 	return look, nil
 }
 
+func (l promptLook) screenKey() string {
+	key, _ := approvalClock(l.window, promptKey(l.prompt))
+	return key
+}
+
+func (d *Daemon) notePromptScreen(sess *Session, window string) {
+	if !d.attention.promptRead(sess.Name(), window) {
+		return
+	}
+	if look, verr := d.lookAtPrompt(sess, window); verr == nil && look.found {
+		d.attention.promptShown(sess.Name(), window, look.screenKey(), false)
+	}
+}
+
+func (a *attentionStore) promptRead(sessionName, window string) bool {
+	if a == nil {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	it := a.items[a.byKey[attentionKey(AttentionApproval, sessionName, window, 0)]]
+	return it != nil && it.read != ""
+}
+
+func (a *attentionStore) promptShown(sessionName, window, key string, reads bool) {
+	if a == nil || key == "" {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	it := a.items[a.byKey[attentionKey(AttentionApproval, sessionName, window, 0)]]
+	if it == nil || it.read == key || it.read == "" && !reads {
+		return
+	}
+	first := it.read == ""
+	it.read = key
+	if first {
+		return
+	}
+	a.rev++
+	it.Seq = a.rev
+	a.publish(attentionEvent(AttentionUpdated, *it))
+	a.changedLocked()
+}
+
 func (l promptLook) sameMenu(other promptLook) bool {
 	return other.found && l.window.PTYID == other.window.PTYID && l.window.AgentHarness == other.window.AgentHarness && l.prompt.SameMenu(other.prompt)
 }
@@ -225,6 +270,7 @@ func (d *Daemon) verbPeekPrompt(cs *connState, params json.RawMessage) (any, *ve
 	}
 	out := peekResult(sess, look, time.Now())
 	if look.found {
+		d.attention.promptShown(sess.Name(), w.ID, look.screenKey(), true)
 		if lead, why := d.promptLeadOf(sess, look); why == "" {
 			out["lead"] = windowNameOrID(*lead)
 		}

@@ -170,7 +170,7 @@ func (a *attentionStore) upsertHostLocked(it AttentionItem, fromListing bool) {
 			return
 		}
 		it.Seq = cur.Seq
-		if attentionSame(*cur, it) && cur.Since == it.Since {
+		if attentionSame(*cur, it) && cur.Since == it.Since && (it.remoteSeq == cur.remoteSeq || it.Kind != AttentionApproval && it.Kind != AttentionQuestion) {
 			cur.remoteSeq = it.remoteSeq
 			return
 		}

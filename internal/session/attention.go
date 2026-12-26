@@ -199,6 +199,7 @@ type AttentionItem struct {
 	// request of the same pane starts it again.
 	Since int64 `json:"since"`
 	held  string
+	read  string
 	// LeadOffer is set on a child agent's start-up prompt that the agent which
 	// started it may not answer yet: the name of that agent, which Parent
 	// addresses. A client offers to let it, with set-lead-answers.
@@ -463,7 +464,7 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 	key := attentionItemKey(&next)
 	if id, ok := a.byKey[key]; ok {
 		cur := a.items[id]
-		next.ID, next.Since, next.held = cur.ID, cur.Since, cur.held
+		next.ID, next.Since, next.held, next.read = cur.ID, cur.Since, cur.held, cur.read
 		next.Seq = cur.Seq
 		if cur.RequestID != "" && next.RequestID == "" {
 			if next.Kind == AttentionApproval {

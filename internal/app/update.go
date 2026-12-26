@@ -1499,8 +1499,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.handleMotionSettle(msg, time.Now())
 
 	case ckHoldMsg:
-		m.cockpitSettleHold(time.Now())
-		return m, nil
+		return m, m.handleCockpitHold(time.Now())
 
 	case TickerMsg:
 		return m.handleTickerWork(time.Time(msg), false)
