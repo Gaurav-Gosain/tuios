@@ -88,7 +88,7 @@
       },
       {
         "name": "expect",
-        "description": "Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt."
+        "description": "Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt."
       }
     ],
     "returns": [

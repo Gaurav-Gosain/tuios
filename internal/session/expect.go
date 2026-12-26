@@ -49,20 +49,23 @@ func expectFailed(name, message string) *verbError {
 	return conditionFailed("expect."+name, message, "Read the state of the pane again, then decide.")
 }
 
+func (sess *Session) expectHarnessLocked(w WindowState) string {
+	if !isAgentWindow(w) {
+		return ""
+	}
+	return firstNonEmpty(w.AgentHarness, sess.agentClaims[w.ID].harness, w.AgentSessionHarness)
+}
+
 func (d *Daemon) expectLocked(sess *Session, x *paneExpect, w WindowState, found bool) *verbError {
 	if x == nil {
 		return nil
-	}
-	harness := ""
-	if isAgentWindow(w) {
-		harness = firstNonEmpty(w.AgentHarness, sess.agentClaims[w.ID].harness, w.AgentSessionHarness)
 	}
 	switch {
 	case !found:
 		return expectFailed("harness", "the pane is gone")
 	case x.Harness != "" && !isAgentWindow(w):
 		return expectFailed("harness", "the agent left the pane")
-	case x.Harness != "" && harness != x.Harness:
+	case x.Harness != "" && sess.expectHarnessLocked(w) != x.Harness:
 		return expectFailed("harness", "another agent is in the pane now")
 	case x.AgentSessionID != "" && w.AgentSessionID != "" && w.AgentSessionID != x.AgentSessionID:
 		return expectFailed("agent_session_id", "the pane has another conversation now")
@@ -93,10 +96,20 @@ func (d *Daemon) expectRefusal(sess *Session, window string, x *paneExpect) *ver
 	if verr != nil {
 		return verr
 	}
-	if x.Harness != "" {
-		target.AgentHarness = x.Harness
-		if _, front := d.agentInFront(sess, target); !front {
-			return expectFailed("harness", "tuios cannot confirm the agent in front")
+	if isAgentWindow(target) && (x.AtRest || x.Harness != "") {
+		condition := "at_rest"
+		if x.Harness != "" {
+			condition = "harness"
+		}
+		info, running := d.foregroundResolver(sess)(target.PTYID)
+		if !running {
+			return expectFailed(condition, "no program is in front")
+		}
+		if plainShell(info) {
+			return expectFailed(condition, "the pane shows a shell prompt")
+		}
+		if det, known := d.agentMatcher.identifyDetail(info); known && target.AgentHarness != "" && det.harness != target.AgentHarness {
+			return expectFailed(condition, "another agent is in front")
 		}
 	}
 	if !x.AtRest && !x.NoQuestion {
@@ -125,7 +138,10 @@ func (d *Daemon) expectRefusal(sess *Session, window string, x *paneExpect) *ver
 }
 
 func (d *Daemon) expectNow(sess *Session, window string, x *paneExpect) (target WindowState, verr *verbError) {
-	sess.withWindowState(window, func(w WindowState, found bool) { target, verr = w, d.expectLocked(sess, x, w, found) })
+	sess.withWindowState(window, func(w WindowState, found bool) {
+		w.AgentHarness = sess.expectHarnessLocked(w)
+		target, verr = w, d.expectLocked(sess, x, w, found)
+	})
 	return target, verr
 }
 

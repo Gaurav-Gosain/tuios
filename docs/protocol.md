@@ -3897,10 +3897,14 @@ that must still hold when it acts.
 
 | Condition | Holds when |
 | --- | --- |
-| `harness` | The pane record and the program in front both identify this agent. A shell or an unknown program fails this check. |
+| `harness` | The harness matches the agent in the pane record. |
 | `agent_session_id` | The conversation IDs match. If either side lacks the ID, the daemon skips this check. |
 | `no_question` | The agent asks no question. |
 | `at_rest` | The agent is idle or done and asks no question. In a pane without an agent, the shell must be in front. |
+
+For a pane with an agent, `harness` and `at_rest` also check the program in front.
+Both checks fail at a shell prompt, when no program runs or when tuios identifies a different harness.
+An unknown program passes this check. For example, SSH can run the recorded agent on another machine.
 
 Use `expect` with `window` on `send-keys`, `send-text`, `paste-buffer`,
 `queue-prompt`, `cancel-queued`, `respond` or `close-window`.

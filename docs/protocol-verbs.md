@@ -959,7 +959,7 @@ Drop messages from a pane's delivery queue before they are typed. The person, wi
 | `human_nonce` | string |  |  | The attached client's nonce, to drop as the person. One that does not verify is refused with not_human. |
 | `host` | string |  |  | A machine from [hosts]: drop from a pane's queue there, over the link. The link drops only the entries this machine queued there. Only a caller outside every pane may ask; the far machine's policy for this one must allow write. |
 | `if_no_question` | bool |  | `false` | Drop only when the agent of window asks no question now. When it asks one, nothing is dropped and the error is condition_failed. It needs window. |
-| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. |
+| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -1152,7 +1152,7 @@ Close a window.
 |---|---|---|---|---|
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
-| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. |
+| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. |
 
 ```json
 {"id":1,"verb":"close-window","params":{"session":"work","window":"build"}}
@@ -3846,7 +3846,7 @@ Type a paste buffer into a window's PTY as a paste. Each line feed becomes a car
 | `raw` | bool |  | `false` | Keep each line feed instead of turning it into a carriage return. |
 | `version` | int |  |  | Act only while the buffer holds the content of this version, as list-buffers or show-buffer gave it. Otherwise the call answers no_buffer. |
 | `allow_blocked` | bool |  | `false` | From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held. |
-| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. |
+| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4210,7 +4210,7 @@ Queue a message for the agent in a pane, typed as a prompt once the agent has be
 | `from` | string |  |  | The window the message is from. From a pane, its own; omit it there. human needs human_nonce. |
 | `client_id` | string |  |  | Use a random ID of at most 128 bytes. Reuse it for a retry from the same sender to the same pane. The reply includes duplicate set to true. The daemon keeps up to 256 IDs per sender for 7 days across restarts. It keeps at most 4096 IDs in total. Omit client_id with host. |
 | `host` | string |  |  | A machine from [hosts]: queue for a pane there. This daemon passes the message to that machine's daemon over the link, where it is queued by link:THIS-MACHINE and typed. Session and window name the pane there. Only a caller outside every pane may send one; the far machine's policy for this one must allow write, and files for a block or an image. |
-| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. The queue checks the agent and conversation again before delivery. If the pane closes or the agent leaves, the Inbox reports a failure only when the daemon knows the message is unsent. |
+| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. The queue checks the agent and conversation again before delivery. If the pane closes or the agent leaves, the Inbox reports a failure only when the daemon knows the message is unsent. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4883,7 +4883,7 @@ Answer the prompt an agent is blocked on, with the keys its harness's manifest d
 | `human_nonce` | string |  |  | The nonce from the attach reply of a client attached now. The Inbox sends its own. |
 | `timeout` | int |  | `5000` | Milliseconds to wait for the pane to leave needs_input after the answer, at most 30000. |
 | `risk_ack` | []string |  |  | For an approving action on a prompt that matched risk rules: exactly the rules it matched. A deny needs none. |
-| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Only harness and agent_session_id apply. |
+| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Only harness and agent_session_id apply. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -5482,7 +5482,7 @@ Send keys to a window's program: Up, PageDown, ctrl+c. With a window they go to 
 | `raw` | bool |  | `false` | Treat every character as its own key instead of splitting on spaces and commas. |
 | `repeat` | int |  | `1` | Send the whole sequence this many times, 1 to 1000. |
 | `allow_blocked` | bool |  | `false` | From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held. |
-| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. |
+| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -5541,7 +5541,7 @@ Send literal text to a window's PTY. From a pane, window is required.
 | `submit` | bool |  | `false` | Paste the text and press the Enter key for the program in the pane. |
 | `wait` | bool |  | `false` | With submit, wait for an idle agent to take the prompt. The agent must have an empty input box. Omit paste and allow_blocked. |
 | `allow_blocked` | bool |  | `false` | From a pane, type into a pane on needs_input instead of refusing with agent_blocked. What is typed then answers its prompt, which also needs the respond grant. The person, outside every pane, is not held. |
-| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. With submit, the daemon checks again before Enter. If the check fails after the paste, the text stays in the input box. |
+| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. With submit, the daemon checks again before Enter. If the check fails after the paste, the text stays in the input box. |
 
 | Result field | Type | Description |
 |---|---|---|
