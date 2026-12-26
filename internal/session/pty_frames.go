@@ -59,8 +59,8 @@ func (f *floodMeter) add(n int, now time.Time) bool {
 	return f.bytes >= frameEnterBytes()
 }
 
-func (p *PTY) framesWanted(sub *ptySubscriber, flooding bool) bool {
-	lagged := sub.lagged.Swap(false)
+func (p *PTY) framesWanted(sub *ptySubscriber, flooding, resized bool) bool {
+	lagged := !resized && sub.lagged.Swap(false)
 	if !flooding && !lagged && sub.queued.Load() < frameQueueBytes {
 		return false
 	}

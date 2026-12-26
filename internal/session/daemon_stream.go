@@ -246,7 +246,7 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 				return
 			}
 		}
-		if sub.frames.Load() && pty.framesWanted(sub, flooding) {
+		if sub.frames.Load() && pty.framesWanted(sub, flooding, resize.isResize()) {
 			detachDirectSend(sub)
 			sub.directState.Store(0)
 			next := d.streamFrames(cs, pty, sub)
