@@ -171,7 +171,8 @@ command = "echo \"$TUIOS_SESSION $TUIOS_ACTIVE_PANE_ID\" > `+out+`"
 
 // A scratch entry whose command exits at once says so on the dock, with the
 // exit code, and the next press tries again instead of waiting out a create
-// that never arrives.
+// that never arrives. The second report must queue behind the first one. The
+// first may stand alone: entering the pane takes the typing hint away.
 func TestScratchEntryThatStopsAtOnce(t *testing.T) {
 	base := t.TempDir()
 	writeConfig(t, base, "[[keybindings.command]]\nkey = \"prefix+alt+y\"\ntype = \"scratch\"\ncommand = \"exit 7\"\ndescription = \"Broken\"\n")
@@ -186,7 +187,7 @@ func TestScratchEntryThatStopsAtOnce(t *testing.T) {
 		n, _ := strconv.Atoi(m[1])
 		return n
 	}
-	last := 0
+	last := -1
 	for try := 1; try <= 2; try++ {
 		pressCommand(t, term, 'y')
 		if err := term.WaitFor(func(s tuitest.Screen) bool {
