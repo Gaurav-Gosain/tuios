@@ -42,8 +42,6 @@ type conversationLog struct {
 	closed   bool
 }
 
-var conversationAddHook func()
-
 func conversationsPath() string {
 	return filepath.Join(getResurrectionDir(), "conversations", "ended.json")
 }
@@ -100,9 +98,6 @@ func (l *conversationLog) saveLocked() {
 func (l *conversationLog) add(c Conversation) {
 	if c.Harness == "" || c.ID == "" {
 		return
-	}
-	if conversationAddHook != nil {
-		conversationAddHook()
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()

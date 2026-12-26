@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -361,31 +362,31 @@ func TestUpgradeRefusesFailedAndBlockedSaves(t *testing.T) {
 
 func TestUpgradeWaitsForConversationProducer(t *testing.T) {
 	t.Cleanup(useResurrectionDir(t.TempDir()))
-	d := NewDaemon(&DaemonConfig{})
-	entered, release := make(chan struct{}), make(chan struct{})
-	conversationAddHook = func() { close(entered); <-release }
-	defer func() { conversationAddHook = nil }()
-	d.conversations.addLater(Conversation{Harness: "example", ID: "abc", EndedAt: 2})
-	<-entered
-	done := make(chan bool, 1)
-	go func() { done <- d.waitSaves() }()
-	select {
-	case <-done:
+	synctest.Test(t, func(t *testing.T) {
+		d := NewDaemon(&DaemonConfig{})
+		release := make(chan struct{})
+		d.conversations.tail = release
+		d.conversations.addLater(Conversation{Harness: "example", ID: "abc", EndedAt: 2})
+		done := make(chan bool, 1)
+		go func() { done <- d.waitSaves() }()
+		synctest.Wait()
+		select {
+		case <-done:
+			close(release)
+			t.Fatal("upgrade missed the pending producer")
+		default:
+		}
 		close(release)
-		t.Fatal("upgrade missed the pending producer")
-	case <-time.After(30 * time.Millisecond):
-	}
-	close(release)
-	if !<-done {
-		t.Fatal("the conversation did not reach disk")
-	}
-	conversationAddHook = nil
-	d.conversations.add(Conversation{Harness: "example", ID: "abc", EndedAt: 1})
-	d.waitSaves()
-	var log conversationLog
-	if got, ok := log.find("example", "abc"); !ok || got.EndedAt != 2 {
-		t.Fatalf("older conversation replaced the newer one: %+v", got)
-	}
+		if !<-done {
+			t.Fatal("the conversation did not reach disk")
+		}
+		d.conversations.add(Conversation{Harness: "example", ID: "abc", EndedAt: 1})
+		d.conversations.file.wait()
+		var log conversationLog
+		if got, ok := log.find("example", "abc"); !ok || got.EndedAt != 2 {
+			t.Fatalf("older conversation replaced the newer one: %+v", got)
+		}
+	})
 }
 
 func TestFailedSavesDoNotConfirmPauseForgetOrDiscard(t *testing.T) {
