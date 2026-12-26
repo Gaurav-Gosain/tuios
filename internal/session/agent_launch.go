@@ -470,6 +470,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 				taken = true
 				return inputHeld("the agent already took the prompt")
 			}
+			if verr := d.expectSubmit(sess, windowID, x); verr != nil {
+				return verr
+			}
 			if !d.sameDraft(sess, windowID, proof, text) {
 				return inputHeld(mailHeldDraft)
 			}

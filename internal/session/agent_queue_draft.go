@@ -128,10 +128,8 @@ func (d *Daemon) ownTextInBox(sess *Session, window string) bool {
 
 func (d *Daemon) sendOwnText(sess *Session, target *WindowState, pq *paneQueue, e *queueEntry, retry *mailProof) {
 	q, window := &d.queue, target.ID
-	state := queueDelivering
 	var gate *promptGate
 	if e.box == nil {
-		state = queueWaiting
 		gate = d.newPromptGate(sess, window)
 	}
 	ctx := withSubmitGuard(d.ctx, func() *verbError {
@@ -141,6 +139,9 @@ func (d *Daemon) sendOwnText(sess *Session, target *WindowState, pq *paneQueue, 
 		}
 		if e.conv != "" && e.conv != now.AgentSessionID || d.queueOriginRefusal(e, sess, now) != "" {
 			return inputHeld(mailHeldGone)
+		}
+		if verr := d.expectRefusal(sess, window, e.expect); verr != nil {
+			return verr
 		}
 		if !d.sameDraft(sess, window, *retry, retry.prompt) {
 			return inputHeld(mailHeldDraft)
@@ -153,8 +154,11 @@ func (d *Daemon) sendOwnText(sess *Session, target *WindowState, pq *paneQueue, 
 		if q.closed || d.agentsOff.Load() || d.askTurns.busy(window) {
 			return inputHeld(mailHeldGone)
 		}
-		if q.panes[window] != pq || pq.sid != sess.ID || len(pq.entries) == 0 || pq.entries[0] != e || e.state != state {
+		if q.panes[window] != pq || pq.sid != sess.ID || len(pq.entries) == 0 || pq.entries[0] != e || e.state != queueWaiting {
 			return inputHeld(mailHeldGone)
+		}
+		if gate == nil {
+			e.state = queueDelivering
 		}
 		return nil
 	})
@@ -218,8 +222,6 @@ func (q *agentQueues) ownTextLocked(d *Daemon, sess *Session, target *WindowStat
 			pq.ownTries++
 		} else if e.box != g.pty || e.submitted == 0 || e.retry == nil || e.retry.pty != g.pty {
 			return nil
-		} else {
-			e.state = queueDelivering
 		}
 		retry := e.retry
 		e.retry = nil

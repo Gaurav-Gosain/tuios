@@ -1043,6 +1043,9 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 	if verr != nil {
 		return nil, verr
 	}
+	if p.Expect != nil && proof.conv == "" {
+		proof.conv = p.Expect.AgentSessionID
+	}
 	if p.Submit {
 		if p.Wait {
 			proof.prompt = promptBody(p.Text)

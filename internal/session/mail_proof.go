@@ -83,6 +83,7 @@ type mailProof struct {
 	keyAt    int64
 	stamp    int64
 	harness  string
+	conv     string
 	front    bool
 	rest     bool
 	unseen   bool
@@ -104,7 +105,7 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 		return mailHeldGone, mailProof{}
 	}
 	hid := firstNonEmpty(target.AgentHarness, claim.harness)
-	p := mailProof{pty: pty, keyAt: pty.humanKeyAt.Load(), harness: hid}
+	p := mailProof{pty: pty, keyAt: pty.humanKeyAt.Load(), harness: hid, conv: target.AgentSessionID}
 	if p.keyAt > 0 && time.Since(time.Unix(0, p.keyAt)) < queueTypingQuiet {
 		return mailHeldTyping, p
 	}
@@ -213,7 +214,11 @@ func (d *Daemon) sameDraft(sess *Session, window string, proof mailProof, text s
 	if proof.protocol != "" || !pty.ownsText() || pty.ownTextAt.Load() != proof.stamp {
 		return false
 	}
-	if why, now := d.agentInput(sess, window, inputOwn); why != "" || now.pty != pty || now.keyAt != proof.keyAt || now.harness != proof.harness || now.protocol != "" {
+	why, now := d.agentInput(sess, window, inputOwn)
+	if why != "" || now.pty != pty || now.keyAt != proof.keyAt || now.harness != proof.harness || now.protocol != "" {
+		return false
+	}
+	if proof.conv != "" && proof.conv != now.conv {
 		return false
 	}
 	proof.prompt = text

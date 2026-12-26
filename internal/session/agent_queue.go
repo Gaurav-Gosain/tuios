@@ -588,8 +588,19 @@ func (d *Daemon) deliverQueued(window string) {
 		q.mu.Unlock()
 		return
 	}
-	if pq.entries[0] != seen || asks != "" {
-		gate.own = false
+	e := pq.entries[0]
+	if e != seen {
+		q.armLocked(d, window, pq, q.restFor())
+		q.mu.Unlock()
+		return
+	}
+	if asks != "" {
+		q.unmarkLocked(window, e)
+		q.unholdLocked(pq)
+		e.state, e.asks, e.retry = queueAsks, asks, nil
+		q.mu.Unlock()
+		d.publishQueued(window)
+		return
 	}
 	if then := q.ownTextLocked(d, sess, target, pq, &gate); then != nil {
 		q.mu.Unlock()
@@ -607,17 +618,6 @@ func (d *Daemon) deliverQueued(window string) {
 		if tell {
 			d.tellMailHeld(sess, target, mailHeldDraft)
 		}
-		return
-	}
-	e := pq.entries[0]
-	if e != seen {
-		asks, unready = "", ""
-	}
-	if asks != "" {
-		q.unmarkLocked(window, e)
-		e.state, e.asks = queueAsks, asks
-		q.mu.Unlock()
-		d.askQueued(window)
 		return
 	}
 	if on, mail := q.log.state(); unready == "" && !e.marked && on && (mail || !e.mailWake) {
