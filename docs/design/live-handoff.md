@@ -200,7 +200,7 @@ What the second process buys is true rollback until commit. Exec in place bounds
   3. never return from that critical section except through exec or a full CLOEXEC re-set.
 - **Startup side effects in the adopt path.** Normal start runs sweeps that are wrong for adopted panes. The order is at `internal/session/daemon.go:1350-1413`:
   - `CleanResurrectionDir`;
-  - `stash.sweep` (`RemoveAll`, `internal/session/stash.go:506-519`);
+  - `stash.sweep`. The adopt path reads the files back instead (`stashStore.adoptFiles`), so an agent still opens the files it put there;
   - `pastes.sweep`;
   - `startSSHAgent`/`startDisplayFollow`, which sweep the links that panes' `SSH_AUTH_SOCK` and `WAYLAND_DISPLAY` point at;
   - `dropHistoryWhenOff`;

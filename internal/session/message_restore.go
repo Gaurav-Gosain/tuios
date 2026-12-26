@@ -76,6 +76,8 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 	}
 	if inherited == nil {
 		d.stash.sweep(d.mailFiles())
+	} else {
+		d.stash.adoptFiles()
 	}
 	d.log.open(path, good, d.messageRows)
 	if older && d.log.writtenBy(time.Now().Add(saveReplyWait)) {

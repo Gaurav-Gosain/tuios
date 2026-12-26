@@ -77,7 +77,7 @@ var handoffFields = []struct {
 			dispatchReady execTimeout askWait dropKeepAge dropKeepBytes hostHeartbeat hostHeartbeatTimeout
 			hostCallTimeout silent agentDetectInterval agentMatcher agentsOff machineOfferOff taskAutoOff lifecycleOff
 			agentMaxDepth machineCap attachLimit openedKeep newsRank resumeAgents rig`,
-		"read again from its file": "dispatch outbox transfers conversations trustedRepos access olderRan queueDedup",
+		"read again from its file": "dispatch outbox transfers conversations trustedRepos access olderRan queueDedup stash",
 		"belongs to a connection, which ends": `x11Holds acceptPaused herdrConns clients hostRelays openConns openLinkConns openHerdrConns openPeerConns
 			peerConns refusalsTold connRefusals connRefusedLog latest viewerLead attachCount pendingRequests hostedPanes
 			hostedPanesShut askTurns linkFiles uploads bundles personBudget peerBudget slowLine prompts tml`,
@@ -86,7 +86,7 @@ var handoffFields = []struct {
 		"worked out again": `auto pluginAsks reviewEngines turnMarks reviewEditCache prs attachSweep prLinks ports portWatch usage
 			goneHooks oom pool pendingResumes resumes delegates mailAsks`,
 		"lost": `artifacts herdrSeqs herdrWorkspaceMeta herdrEvents activityReports pluginConfirm responds
-			activity pastes replyHistory reviewReverts shipAsks stash`,
+			activity pastes replyHistory reviewReverts shipAsks`,
 	}},
 	{agentEndTable{}, "deferred changed reports", map[string]string{
 		"a lock, a timer or a callback, made new": "mu sending nextAlarm tell",

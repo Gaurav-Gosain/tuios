@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -19,6 +21,7 @@ const (
 	stashMaxSessionBytes = 256 << 20
 	stashDirPerm         = 0o700
 	stashFilePerm        = 0o600
+	stashTempPrefix      = ".put-"
 )
 
 var (
@@ -157,7 +160,7 @@ func (s *stashStore) putFrom(sessionID, src string, r io.Reader, referenced func
 		return stashResult{}, err
 	}
 
-	tmp, err := os.CreateTemp(b.dir, ".put-")
+	tmp, err := os.CreateTemp(b.dir, stashTempPrefix)
 	if err != nil {
 		return stashResult{}, err
 	}
@@ -354,6 +357,14 @@ func (s *stashStore) forget(sessionID string) {
 }
 
 func (s *stashStore) sweep(keep map[string]bool) {
+	s.scan(func(path string) bool { return keep[path] })
+}
+
+func (s *stashStore) adoptFiles() {
+	s.scan(func(path string) bool { return !strings.HasPrefix(filepath.Base(path), stashTempPrefix) })
+}
+
+func (s *stashStore) scan(keep func(path string) bool) {
 	if s == nil {
 		return
 	}
@@ -374,12 +385,13 @@ func (s *stashStore) sweep(keep map[string]bool) {
 		files, _ := os.ReadDir(b.dir)
 		for _, f := range files {
 			path := filepath.Join(b.dir, f.Name())
-			if info, err := f.Info(); err == nil && info.Mode().IsRegular() && keep[path] {
+			if info, err := f.Info(); err == nil && info.Mode().IsRegular() && keep(path) {
 				b.adopt(path, info)
 			} else if err := os.RemoveAll(path); err != nil {
 				LogError("Failed to remove stashed file %s: %v", path, err)
 			}
 		}
+		sortx.SortFunc(b.entries, func(x, y *stashEntry) int { return cmp.Compare(x.StoredAt, y.StoredAt) })
 		if len(b.entries) > 0 {
 			s.boxes[sess.Name()] = b
 		} else if err := os.RemoveAll(b.dir); err != nil {
