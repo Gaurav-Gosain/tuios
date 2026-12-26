@@ -355,8 +355,12 @@ func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use in
 		}
 		return proof, inputHeld(why)
 	}
+	pty, _ := d.resolvePTYForTarget(sess, window)
+	if pty != nil {
+		pty.deliveryHold.wait()
+	}
 	if use != inputAsk && d.mayActAsHuman(cs) {
-		if pty, err := d.resolvePTYForTarget(sess, window); err == nil {
+		if pty != nil {
 			pty.ownText.Store(0)
 			sess.talked.Store(pty.windowID, true)
 		}
