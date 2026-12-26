@@ -267,6 +267,20 @@ func (o *hostOutbox) sendNow(e outboxEntry) (json.RawMessage, error) {
 	return o.send(ctx, e)
 }
 
+func (o *hostOutbox) deferFinishes(e outboxEntry, later *leadBatch) bool {
+	o.mu.Lock()
+	for i := range e.News.Facts {
+		f := &e.News.Facts[i]
+		if later.newsAt(f.Window) >= 0 {
+			f.Deferred = true
+		}
+	}
+	persist := e.ID != 0 && o.path != ""
+	requested := persist && o.saveLocked()
+	o.mu.Unlock()
+	return !persist || requested && o.file.savedBy(time.Now().Add(saveReplyWait))
+}
+
 func (o *hostOutbox) send(ctx context.Context, e outboxEntry) (json.RawMessage, error) {
 	params := e.Params
 	if e.News != nil {
@@ -274,6 +288,9 @@ func (o *hostOutbox) send(ctx context.Context, e outboxEntry) (json.RawMessage, 
 		var raw json.RawMessage
 		var err error
 		if current != nil {
+			if later != nil && !o.deferFinishes(e, later) {
+				return nil, errors.New("TUIOS could not save the deferred notices. It will retry delivery.")
+			}
 			raw, err = o.call(e.Host, current)
 		}
 		if err == nil && later != nil {

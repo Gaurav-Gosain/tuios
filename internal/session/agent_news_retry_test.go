@@ -241,6 +241,15 @@ func TestNewsKeepsOneFinishAcrossIdleAndRestore(t *testing.T) {
 }
 
 func TestNewsMixedRetryRetainsOnlyOneFinish(t *testing.T) {
+	checkMixedRetry(t, false)
+}
+
+func TestNewsMixedRetryAfterLostReply(t *testing.T) {
+	checkMixedRetry(t, true)
+}
+
+func checkMixedRetry(t *testing.T, loseReply bool) {
+	t.Helper()
 	d, far, _ := startHubAndGatedFar(t)
 	waitForHostUp(t, d, "build")
 	leads, lead, _ := twoWindowSession(t, far.daemon, "leads")
@@ -268,6 +277,11 @@ func TestNewsMixedRetryRetainsOnlyOneFinish(t *testing.T) {
 	var tried string
 	d.outbox.failCall = func(raw json.RawMessage) error {
 		tried = string(raw)
+		if loseReply {
+			if _, err := d.federation.Call(d.ctx, e.Host, "send-agent-message", raw); err != nil {
+				t.Fatal(err)
+			}
+		}
 		return errors.New("link down")
 	}
 	d.outbox.mu.Unlock()
@@ -278,15 +292,43 @@ func TestNewsMixedRetryRetainsOnlyOneFinish(t *testing.T) {
 	d.outbox.mu.Lock()
 	d.outbox.failCall = nil
 	d.outbox.mu.Unlock()
+	inbox := func() string {
+		var text strings.Builder
+		for _, m := range far.daemon.agents.unreadFor(leads.ID, lead) {
+			text.WriteString(m.Text)
+		}
+		return text.String()
+	}
+	if got := inbox(); strings.Contains(got, "9am") != loseReply || strings.Contains(got, "final") {
+		t.Fatalf("before retry: %s", got)
+	}
 	joinRecord(t, s, a, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "q", "Check this", "final"))
-	if _, err := d.outbox.sendNow(e); err != nil {
-		t.Fatal(err)
+	if loseReply {
+		saved := newHostOutbox(d)
+		saved.load(d.outbox.path)
+		if len(saved.entries) != 1 {
+			t.Fatalf("saved batches: %d", len(saved.entries))
+		}
+		e = saved.entries[0]
 	}
-	got := far.daemon.agents.unreadFor(leads.ID, lead)
-	if len(got) != 1 || !strings.Contains(got[0].Text, "final") || !strings.Contains(got[0].Text, "9am") {
-		t.Fatalf("delivered: %v", got)
+	for range 2 {
+		if _, err := d.outbox.sendNow(e); err != nil {
+			t.Fatal(err)
+		}
+		d.outbox.remove(e.ID, nil)
+		d.flushAgentEnds()
+		d.outbox.mu.Lock()
+		next, _ := d.outbox.nextLocked(e.Host)
+		d.outbox.mu.Unlock()
+		if next == nil {
+			break
+		}
+		e = *next
 	}
-	if pending := d.ends.waiting(); len(pending) > 0 {
-		t.Fatalf("the retry also queued a second finish: %+v", pending)
+	if got := inbox(); strings.Count(got, "final") != 1 || strings.Count(got, "9am") != 1 {
+		t.Fatalf("want one finish and one limit: %s", got)
+	}
+	if len(d.ends.waiting()) != 0 || d.outbox.count(e.Host) != 0 {
+		t.Fatal("the retry left another notice pending")
 	}
 }

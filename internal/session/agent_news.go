@@ -65,13 +65,14 @@ type newsLine struct {
 }
 
 type newsFact struct {
-	Window  string     `json:"window"`
-	State   AgentState `json:"state"`
-	At      int64      `json:"at"`
-	Turn    uint64     `json:"turn,omitempty"`
-	Session string     `json:"session,omitempty"`
-	Name    string     `json:"name,omitempty"`
-	Ended   string     `json:"ended,omitempty"`
+	Window   string     `json:"window"`
+	State    AgentState `json:"state"`
+	At       int64      `json:"at"`
+	Turn     uint64     `json:"turn,omitempty"`
+	Session  string     `json:"session,omitempty"`
+	Name     string     `json:"name,omitempty"`
+	Ended    string     `json:"ended,omitempty"`
+	Deferred bool       `json:"deferred,omitempty"`
 }
 
 type newsRelay struct {
@@ -719,7 +720,7 @@ func (d *Daemon) currentNews(e outboxEntry) (json.RawMessage, *leadBatch) {
 		if !d.ends.currentFact(f, state, at, line.turn) || d.ends.wasTold(lead.reader(), f.Window, at) {
 			continue
 		}
-		if line.open {
+		if line.open || f.Deferred && ok {
 			if later == nil {
 				later = &leadBatch{lead: lead}
 			}
