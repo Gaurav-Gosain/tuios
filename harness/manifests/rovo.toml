@@ -1,0 +1,38 @@
+schema_version = 1
+id             = "rovo"
+display_name   = "Rovo CLI"
+aliases        = ["rovo-cli"]
+priority       = 50
+
+# Atlassian's Rovo CLI, measured on 202612.18.1 (macOS arm64). Its installer
+# puts a bash launcher at ~/.local/bin/rovo. The launcher runs
+# ~/.local/share/rovo/active/rovo, a second bash script, which execs the
+# PyInstaller binary atlassian_cli_rovodev from the folder the active link
+# names:
+#
+#   ~/.local/share/rovo/generations/rovo-202612.18.1-<hash>/atlassian_cli_rovodev run
+#
+# An older install keeps the binary in ~/.local/share/rovo/current. The process
+# name is that binary's, cut to 15 or 16 bytes, so only the executable path
+# says it is the Rovo CLI. The older Rovo Dev CLI (acli rovodev) runs a binary
+# of the same name from another place, with its own config in ~/.rovodev, and
+# is not matched.
+[detect]
+exe_glob = ["**/rovo/generations/*/atlassian_cli_rovodev", "**/rovo/current/atlassian_cli_rovodev"]
+
+# No screen rules yet: Rovo CLI reports its state through its event hooks (see
+# docs/AGENT_STATE.md, Rovo CLI), and no rule has been written against its
+# screen.
+[screen]
+enabled = false
+
+# Source: `rovo run --help` (202612.18.1): --restore (alias --resume) takes a
+# session id, the folder name under sessions.persistenceDir and the session_id
+# of every hook payload. A restore fires on_interactive_ready with the same id.
+# Only the flags that turn approvals off are kept, and marked risky.
+[resume]
+argv         = ["rovo", "run", "--restore", "{session_id}"]
+keep_flags   = ["--yolo", "--disable-permission-checks"]
+keep_risky   = ["--yolo", "--disable-permission-checks"]
+source       = "rovo run --help (Rovo CLI 202612.18.1)"
+keep_source  = "rovo run --help (Rovo CLI 202612.18.1)"

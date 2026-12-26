@@ -42,6 +42,9 @@ func integrationTargets(env integration.Env, args []string, all, onlyPresent boo
 	for _, a := range args {
 		t, ok := integration.LookupTarget(a)
 		if !ok {
+			if id, known := integration.Canonical(a); known {
+				return nil, errfmt.Errorf("tuios reads %s's hooks but does not write them. Add the hook command by hand: see tuios agent-hook --help", id)
+			}
 			return nil, errfmt.Errorf("no integration for %q. Available: %s", a, strings.Join(integration.HarnessIDs(), ", "))
 		}
 		out = append(out, t)
