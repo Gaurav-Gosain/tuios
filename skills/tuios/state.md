@@ -22,16 +22,17 @@ an agent is there and nothing says what it is doing, so `ask-agent` and `fan`
 do not type into it. From inside a pane, a report with no `-s` and no `-w` is
 about that pane. From outside every pane, it lands on the focused window.
 
-A pane that reported `working` and then sends no report for
-`[agents] silent_after` (default `10m`) shows as `unknown` with
-`reason: silent` in `get-agent-state`, `list-agents` and the `agent-state`
-event. Its rail row reads "No report for N min". The state underneath stays
-`working`, so nothing types into the pane. `list-agents` gives it as
-`last_state`, and its table says `working (silent 12m)`. `--select
-state:working` still picks the pane, and `state:silent` picks only the silent
-ones. `list-windows` gives the raw `agent_state` with `agent_reason: silent`. Your next report clears it, even
-one that its `if_state` refuses. Report at each step of a long task, so that
-a long step does not read as a hang.
+When tuios confirms a running command, `list-agents` and `agent-log` show
+its duration, for example `runs make test for 12 minutes`.
+A long command can stay `working` without a new report.
+tuios warns the lead if the command runs much longer than usual without other evidence of progress.
+
+After `[agents] silent_after` (default `10m`) without reports or evidence of work,
+the pane shows `unknown` with `reason: silent`.
+The table shows `unknown (no report for 12m)`.
+The JSON field `last_state` stays `working`.
+The selector `state:working` includes silent panes. Use `state:silent` to select only silent panes.
+Your next report clears the warning.
 
 `get-agent-state` and `list-agents` also report `needs_you` (true for
 `needs_input` and `errored`), `blocked_by` (`approval`, `question` or `auth`,

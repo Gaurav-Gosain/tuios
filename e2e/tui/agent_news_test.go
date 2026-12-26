@@ -21,6 +21,7 @@ type newsMail struct {
 
 func newNewsCrew(t *testing.T, config string) newsCrew {
 	t.Helper()
+	setKnobs(t, "news_gather_ms=7000")
 	return newsCrew{newChildBoundsFixture(t, config, nil)}
 }
 
@@ -414,6 +415,7 @@ func TestALiveUpgradeKeepsTheNews(t *testing.T) {
 // How this could pass wrongly: this daemon could make the mail itself. The
 // mail must be marked as from the other machine.
 func TestNewsCrossesTheLink(t *testing.T) {
+	setKnobs(t, "news_gather_ms=7000")
 	c := newsCrew{&childBoundsFixture{t: t, base: t.TempDir(), sess: "crew"}}
 	remote := remoteMachine(t)
 	me, _ := os.Hostname()

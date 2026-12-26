@@ -12,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 const (
@@ -88,11 +89,12 @@ type agentEnd struct {
 }
 
 type leadBatch struct {
-	lead  newsLead
-	ends  []agentEnd
-	news  []childNews
-	first time.Time
-	timer *time.Timer
+	lead   newsLead
+	ends   []agentEnd
+	news   []childNews
+	first  time.Time
+	urgent bool
+	timer  *time.Timer
 }
 
 type agentEndTable struct {
@@ -147,21 +149,27 @@ func (t *agentEndTable) add(lead newsLead, now time.Time, ends []agentEnd, n chi
 		return
 	}
 	b := t.batchLocked(lead, now)
-	wait, longest := newsGather, newsLongest
 	if len(ends) > 0 {
-		wait, longest = agentEndGather, agentEndLongest
 		b.ends = append(b.ends, ends...)
 	} else {
 		b.addNews(n)
 	}
-	if b.timer != nil {
-		wait = max(min(wait, longest-now.Sub(b.first)), 0)
-	} else {
+	if b.timer == nil {
 		b.first = now
 	}
-	if at := t.at[lead.key()]; at != 0 && len(b.ends) == 0 {
-		wait = max(wait, newsGap-time.Duration(now.UnixNano()-at))
+	b.urgent = b.urgent || !n.finished
+	gather := newsFinishGather
+	if ms := testknob.Millis("news_gather_ms"); ms > 0 {
+		gather = ms
 	}
+	wait, longest := gather, gather
+	switch {
+	case len(b.ends) > 0:
+		wait, longest = agentEndGather, agentEndLongest
+	case b.urgent:
+		wait, longest = newsGather, newsLongest
+	}
+	wait = max(min(wait, longest-now.Sub(b.first)), 0)
 	t.armLocked(b, wait)
 }
 

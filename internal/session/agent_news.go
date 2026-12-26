@@ -16,12 +16,12 @@ import (
 )
 
 const (
-	newsGather   = 3 * time.Second
-	newsLongest  = 10 * time.Second
-	newsGap      = 10 * time.Second
-	newsReadKept = time.Minute
-	newsWordsMax = 160
-	newsLinesMax = 24
+	newsGather       = 3 * time.Second
+	newsLongest      = 10 * time.Second
+	newsFinishGather = time.Minute
+	newsReadKept     = time.Minute
+	newsWordsMax     = 160
+	newsLinesMax     = 24
 )
 
 // LinkLead names the pane on another machine that started an agent here. See
@@ -535,7 +535,6 @@ func (d *Daemon) tellLead(lead newsLead, last bool) {
 		return
 	}
 	subject, body := formatNews(lines, ends, time.Now())
-	d.ends.sent(lead.key(), time.Now())
 	if lead.host != "" {
 		d.mailFarLead(lead, subject, body, relay, last)
 		return
