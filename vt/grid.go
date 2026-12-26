@@ -325,10 +325,7 @@ func (g *grid) CellAt(x, y int) *uv.Cell {
 	if c.plainASCII() {
 		return &asciiCells[c.r^runeBias]
 	}
-	g.readMu.Lock()
-	decoded := g.tab.decode(c)
-	g.readMu.Unlock()
-	return &decoded
+	return &g.rowCells(y)[x]
 }
 
 func (g *grid) cellInto(x, y int, dst *uv.Cell) bool {

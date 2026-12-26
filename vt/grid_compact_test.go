@@ -81,6 +81,9 @@ func TestPrintDecodesNothing(t *testing.T) {
 	if c := e.CellAt(0, 0); c == nil || e.scr.buf.rows[0].mirror != nil {
 		t.Fatal("CellAt failed or pinned a mirror on the row it read")
 	}
+	if c := e.CellAt(0, 0); c.Content != "l" {
+		t.Fatalf("row 0 starts with %q, want a plain cell", c.Content)
+	}
 	if row := e.RowCells(0); row == nil || e.scr.buf.rows[0].mirror == nil {
 		t.Fatal("RowCells made no mirror of the row it read")
 	}
