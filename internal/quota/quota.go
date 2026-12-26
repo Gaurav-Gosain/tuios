@@ -25,13 +25,16 @@ type Window struct {
 }
 
 type Reading struct {
-	Host    string    `json:"host,omitempty"`
-	Harness string    `json:"harness"`
-	Model   string    `json:"model,omitempty"`
-	Week    *Window   `json:"week,omitempty"`
-	Short   *Window   `json:"short,omitempty"`
-	At      time.Time `json:"read_at,omitzero"`
-	Age     int64     `json:"age_seconds"`
+	Host         string    `json:"host,omitempty"`
+	Harness      string    `json:"harness"`
+	Model        string    `json:"model,omitempty"`
+	Week         *Window   `json:"week,omitempty"`
+	Short        *Window   `json:"short,omitempty"`
+	At           time.Time `json:"read_at,omitzero"`
+	Age          int64     `json:"age_seconds"`
+	Stale        bool      `json:"stale,omitempty"`
+	Refreshing   bool      `json:"refreshing,omitempty"`
+	ResetWindows []int     `json:"reset_windows,omitempty"`
 }
 
 var names = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
@@ -65,8 +68,35 @@ func (w *Window) Resets() string {
 	return w.Reset
 }
 
+// Current returns the reading at now, without percentages from past windows.
+// Apply it again when displaying cached data or reading an older daemon.
+func (r Reading) Current(now time.Time) Reading {
+	if r.At.IsZero() {
+		return r
+	}
+	r.Age = max(r.Age, int64(now.Sub(r.At)/time.Second))
+	r.Stale = r.Age >= 60
+	for _, slot := range []**Window{&r.Week, &r.Short} {
+		if w := *slot; w != nil && w.expired(r.At, now) {
+			r.ResetWindows = append(slices.Clip(r.ResetWindows), w.Minutes)
+			*slot = nil
+		}
+	}
+	return r
+}
+
+// ResetText names a window that ended before the next reading arrived.
+func ResetText(minutes int) string {
+	w := Window{Minutes: minutes}
+	if w.Period() == "the week" {
+		return "Week reset, no new reading yet"
+	}
+	return w.Period() + " limit reset, no new reading yet"
+}
+
 // Text returns one line with both limits, their resets and the age of the reading.
 func (r Reading) Text(now time.Time) string {
+	r = r.Current(now)
 	label := names[r.Harness]
 	if r.Host != "" {
 		label = r.Host + "  " + label
@@ -75,6 +105,9 @@ func (r Reading) Text(now time.Time) string {
 		label += " " + r.Model
 	}
 	if r.At.IsZero() {
+		if r.Refreshing {
+			return label + "  Reading usage. Try again shortly."
+		}
 		return label + "  Quota unavailable"
 	}
 	parts := []string{label}
@@ -91,19 +124,33 @@ func (r Reading) Text(now time.Time) string {
 		}
 		parts = append(parts, s)
 	}
-	return strings.Join(parts, "  ") + "  " + units.Waited(r.At.UnixNano(), now) + " ago"
+	for _, minutes := range r.ResetWindows {
+		parts = append(parts, ResetText(minutes))
+	}
+	age := units.Waited(r.At.UnixNano(), now) + " ago"
+	if r.Stale {
+		age = "old reading, " + age
+	}
+	return strings.Join(append(parts, age), "  ")
 }
 
 var harnesses = [...]string{"claude-code", "codex", "antigravity"}
 
 const (
-	keep     = 10 * time.Minute
-	readFor  = 2 * time.Minute
-	firstFor = 20 * time.Second
+	keep    = 10 * time.Minute
+	readFor = 2 * time.Minute
+	waitFor = 3 * time.Second
 )
 
 // CallTimeout is how long a client waits for the readings.
-const CallTimeout = firstFor + 5*time.Second
+const CallTimeout = 25 * time.Second
+
+func refreshInterval(h string) time.Duration {
+	if h == "claude-code" {
+		return keep
+	}
+	return time.Minute
+}
 
 type Cache struct {
 	entries [len(harnesses)]entry
@@ -123,7 +170,7 @@ func (c *Cache) Plans(ctx context.Context) ([]Reading, time.Time) {
 		active[h] = true
 	}
 	rows, next := c.collect(ctx, active)
-	return sortx.DeleteFunc(rows, func(r Reading) bool { return r.Top() == nil }), next
+	return sortx.DeleteFunc(rows, func(r Reading) bool { return r.Top() == nil && len(r.ResetWindows) == 0 && !r.Refreshing }), next
 }
 
 // Read returns the active readings and the first time any entry can refresh.
@@ -133,15 +180,13 @@ func (c *Cache) Read(ctx context.Context, active map[string]bool) ([]Reading, ti
 
 func (c *Cache) collect(ctx context.Context, active map[string]bool) ([]Reading, time.Time) {
 	var pending []chan struct{}
-	cold := true
 	for i, h := range harnesses {
 		if !active[h] {
 			continue
 		}
 		e := &c.entries[i]
 		e.mu.Lock()
-		cold = cold && e.last.IsZero()
-		if time.Since(e.last) >= keep {
+		if time.Since(e.last) >= refreshInterval(h) {
 			if e.refreshing == nil {
 				e.refreshing = make(chan struct{})
 				go e.refresh(ctx, h)
@@ -150,8 +195,8 @@ func (c *Cache) collect(ctx context.Context, active map[string]bool) ([]Reading,
 		}
 		e.mu.Unlock()
 	}
-	if cold && len(pending) > 0 {
-		wait, cancel := context.WithTimeout(ctx, firstFor)
+	if len(pending) > 0 {
+		wait, cancel := context.WithTimeout(ctx, waitFor)
 		defer cancel()
 		for _, done := range pending {
 			select {
@@ -168,10 +213,9 @@ func (c *Cache) collect(ctx context.Context, active map[string]bool) ([]Reading,
 		}
 	}
 	rows := slices.Concat(groups[:]...)
+	now := time.Now()
 	for i, r := range rows {
-		if !r.At.IsZero() {
-			rows[i].Age = max(0, int64(time.Since(r.At).Seconds()))
-		}
+		rows[i] = r.Current(now)
 	}
 	var next time.Time
 	for _, at := range expires {
@@ -185,12 +229,12 @@ func (c *Cache) collect(ctx context.Context, active map[string]bool) ([]Reading,
 func (e *entry) snapshot(h string) ([]Reading, time.Time) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	next := e.last.Add(keep)
+	next := e.last.Add(refreshInterval(h))
 	if e.refreshing != nil {
 		next = time.Now().Add(5 * time.Second)
 	}
 	if len(e.rows) == 0 {
-		return []Reading{{Harness: h}}, next
+		return []Reading{{Harness: h, Refreshing: e.refreshing != nil}}, next
 	}
 	return e.rows, next
 }

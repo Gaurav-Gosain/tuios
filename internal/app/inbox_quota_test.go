@@ -161,3 +161,25 @@ func TestInboxQuotaByHost(t *testing.T) {
 		t.Fatal(items)
 	}
 }
+
+func TestQuotaNarrowReset(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	m.Width, m.Height = 54, 24
+	now := time.Now()
+	m.Inbox.agents.quotaNow = func() time.Time { return now }
+	m.Windows[0].AgentHarness = "codex"
+	m.Windows[0].AgentState = "idle"
+	m.OpenInbox("")
+	m.Inbox.agents.quota.rows = []quota.Reading{{Host: "local", Harness: "codex", At: now.Add(-2 * time.Minute), Week: &quota.Window{Used: 58, Minutes: 10080, Reset: now.Add(time.Second).Format(time.RFC3339)}}}
+	frame, _, _, _ := m.renderCockpit()
+	if !strings.Contains(frame, "58%") || !strings.Contains(frame, "old") {
+		t.Errorf("missing age: %s", frame)
+	}
+	m.cockpitAction(quotaAction)
+	now = now.Add(time.Minute)
+	m.cockpitTouch()
+	frame, _, _, _ = m.renderCockpit()
+	if strings.Contains(frame, "58%") || !strings.Contains(frame, "reset") || !strings.Contains(frame, "no new reading") {
+		t.Errorf("expired reading: %s", frame)
+	}
+}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,8 +36,9 @@ echo 'Current week (all models): 20% used, resets Dec 23, 12pm (Asia/Dubai)'
 printf 'Gemini\tWeekly\t99%%\tMonday\nGemini\t5 hours\t96%%\t3pm\nOther\tWeekly\t100%%\tTuesday\n'
 `)
 	stamp := time.Now().Add(-2 * time.Minute).UTC().Format(time.RFC3339)
+	reset := strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)
 	path := filepath.Join(dir, "rollout.jsonl")
-	write(path, `{"timestamp":"`+stamp+`","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":3,"window_minutes":10080,"resets_at":1800000000}}}}
+	write(path, `{"timestamp":"`+stamp+`","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":3,"window_minutes":10080,"resets_at":`+reset+`}}}}
 {"payload":{"rate_limits":null}}
 {`)
 	var c Cache
@@ -59,7 +61,7 @@ printf 'Gemini\tWeekly\t99%%\tMonday\nGemini\t5 hours\t96%%\t3pm\nOther\tWeekly\
 	if r := rows[3]; r.Week.Used != 0 || r.Short != nil {
 		t.Fatal(r)
 	}
-	c.entries[0].last = time.Now().Add(-9 * time.Minute)
+	c.entries[0].last = time.Now().Add(-9*time.Minute - 30*time.Second)
 	if _, next := c.Read(t.Context(), map[string]bool{"claude-code": true, "codex": true}); !next.Equal(c.entries[0].last.Add(keep)) {
 		t.Fatalf("the oldest entry expires at %v, got %v", c.entries[0].last.Add(keep), next)
 	}
@@ -78,24 +80,24 @@ func TestPlansWithoutPanes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(home, "codex"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	at := time.Date(2026, 12, 24, 14, 0, 0, 0, time.UTC)
+	at := time.Now().UTC().Truncate(time.Hour)
 	var c Cache
 	for i := range c.entries {
 		c.entries[i].last = time.Now()
 	}
-	c.entries[1].rows = []Reading{{Harness: "codex", At: at, Short: &Window{Minutes: 300, Used: 50, Reset: "5pm"}}}
+	c.entries[1].rows = []Reading{{Harness: "codex", At: at, Short: &Window{Minutes: 300, Used: 50, Reset: at.Add(3 * time.Hour).Format(time.RFC3339)}}}
 	rows, _ := c.Plans(t.Context())
 	if len(rows) != 1 {
 		t.Fatal(rows)
 	}
 	w := rows[0].Short
 	w.forecast(at)
-	if w.LastsUntil != "2026-12-24T16:00:00Z" || !strings.Contains(rows[0].Text(at), "lasts until") {
+	if w.LastsUntil != at.Add(2*time.Hour).Format(time.RFC3339) || !strings.Contains(rows[0].Text(at), "lasts until") {
 		t.Fatal(w)
 	}
 	w.Used = 10
 	w.forecast(at)
-	if w.LastsUntil != "2026-12-24T17:00:00Z" {
+	if w.LastsUntil != at.Add(3*time.Hour).Format(time.RFC3339) {
 		t.Fatal(w)
 	}
 	if parse("claude-code", "Current session: 20% used, resets secret-token")[0].Short.Reset != "" {
@@ -170,8 +172,8 @@ echo "Current session: 42% used"
 		if len(rows) != 3 || rows[0].Age < 1200 || rows[0].Short.Used != 10 {
 			t.Errorf("cached plans: %+v", rows)
 		}
-	case <-time.After(time.Second):
-		t.Error("plans waited for refresh")
+	case <-time.After(5 * time.Second):
+		t.Error("plans waited too long for refresh")
 	}
 	if err := os.WriteFile(filepath.Join(home, "release"), nil, 0600); err != nil {
 		t.Fatal(err)

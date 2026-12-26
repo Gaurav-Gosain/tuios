@@ -1,8 +1,6 @@
 package app
 
 import (
-	"time"
-
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -73,7 +71,7 @@ func (m *OS) cockpitMenuItems(action string) ([]ddItem, []func(m *OS) tea.Cmd) {
 			return nil
 		})
 	case quotaAction:
-		for _, it := range m.quotaItems(time.Now()) {
+		for _, it := range m.quotaItems(m.quotaClock()) {
 			add(it, nil)
 		}
 	case "talked":
@@ -174,6 +172,10 @@ func (m *OS) drawCockpitMenu(c *ckCanvas, l ckLook, top int) {
 	if !ok {
 		ck.menu = nil
 		return
+	}
+	if mn.id == quotaAction {
+		mn.dd.items, mn.picks = m.cockpitMenuItems(quotaAction)
+		mn.dd.list.Cursor = min(mn.dd.list.Cursor, max(0, len(mn.dd.items)-1))
 	}
 	drawDropdown(c, l, mn.dd, a.x-2, a.y, a.w+4, 0, c.h, top)
 }

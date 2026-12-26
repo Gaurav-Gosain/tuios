@@ -30,6 +30,14 @@ func resetTime(s string, at time.Time) time.Time {
 	return time.Time{}
 }
 
+func (w *Window) expired(at, now time.Time) bool {
+	if w.Reset == "" {
+		return false
+	}
+	reset := resetTime(w.Reset, at)
+	return !reset.IsZero() && !now.Before(reset)
+}
+
 func (w *Window) forecast(at time.Time) {
 	reset := resetTime(w.Reset, at)
 	if reset.IsZero() || reset.Before(at) || w.Minutes <= 0 || w.Minutes > 10080 {

@@ -3,6 +3,7 @@ package quota
 import (
 	"encoding/json"
 	"sync"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -49,6 +50,7 @@ func Fetch(requests []Request) []Result {
 			for j := range r.Quota {
 				r.Quota[j].clean()
 				r.Quota[j].Host = req.Host
+				r.Quota[j] = r.Quota[j].Current(time.Now())
 			}
 		})
 	}

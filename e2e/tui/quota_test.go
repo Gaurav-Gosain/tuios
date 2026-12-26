@@ -37,12 +37,23 @@ func TestAgentsQuota(t *testing.T) {
 						return s == "", s
 					})
 				}
+				reset := time.Now().Add(2 * time.Hour).UTC().Format(time.RFC3339)
 				for name, out := range map[string]string{
 					"codex":  "",
 					"claude": "Current session: 34%% used, resets Dec 23, 11:10am (Asia/Dubai)\\nCurrent week (all models): 35%% used, resets Dec 23, 12pm (Asia/Dubai)\\n",
-					"agy":    "Gemini Models\\tWeekly Limit\\t81%%\\t2026-12-29T08:59:00Z\\nGemini Models\\tFive Hour Limit\\t85%%\\t2026-12-23T06:39:00Z\\nClaude and GPT models\\tWeekly Limit\\t18%%\\t2026-12-29T12:06:00Z\\nClaude and GPT models\\tFive Hour Limit\\t100%%\\t\\n",
+					"agy":    "Gemini Models\\tWeekly Limit\\t81%%\\t" + reset + "\\nGemini Models\\tFive Hour Limit\\t85%%\\t" + reset + "\\nClaude and GPT models\\tWeekly Limit\\t18%%\\t" + reset + "\\nClaude and GPT models\\tFive Hour Limit\\t100%%\\t\\n",
 				} {
-					if err := os.WriteFile(filepath.Join(stubs, name), []byte("#!/bin/sh\necho \""+name+" $*\" >> '"+ran+"'\nprintf '"+out+"'\n"), 0700); err != nil {
+					script := "#!/bin/sh\necho \"" + name + " $*\" >> '" + ran + "'\nprintf '" + out + "'\n"
+					if name == "codex" && cols == 200 {
+						script += `[ "$*" = app-server ] || exit 1
+read -r init
+echo '{"id":1,"result":{}}'
+read -r ready
+read -r limits
+echo '{"id":2,"result":{"rateLimits":{"secondary":{"usedPercent":0,"windowDurationMins":10080},"primary":{"usedPercent":36,"windowDurationMins":300}}}}'
+`
+					}
+					if err := os.WriteFile(filepath.Join(stubs, name), []byte(script), 0700); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -72,6 +83,9 @@ func TestAgentsQuota(t *testing.T) {
 				unasked("with no agent")
 				if cols == 80 {
 					out, err := tuiosCLI(t, base, "quota", "--json")
+					if !strings.Contains(out, `"stale":true`) || !strings.Contains(out, `"used_percent":20`) {
+						t.Fatalf("missing old reading in JSON: %v %s", err, out)
+					}
 					for _, h := range []string{"claude-code", "antigravity", "codex"} {
 						if err != nil || !strings.Contains(out, `"harness":"`+h+`"`) {
 							t.Fatalf("ASSERTION: tuios quota does not show the plan of %s: %v %s", h, err, out)
@@ -103,7 +117,15 @@ func TestAgentsQuota(t *testing.T) {
 						t.Fatalf("ASSERTION: %swas started %d times, want 1:\n%s", h, n, starts())
 					}
 				}
-				if out, err := tuiosCLI(t, base, "quota"); err != nil || !strings.Contains(out, "20% of the week used") || !strings.Contains(out, "36% of 5h used") {
+				week, age := "20% of the week used", "2m ago"
+				if cols == 200 {
+					week, age = "0% of the week used", "Last read"
+					out, err := tuiosCLI(t, base, "quota", "--json")
+					if err != nil || !strings.Contains(out, `"used_percent":0`) || strings.Contains(out, `"used_percent":20`) || strings.Contains(out, `"stale":true`) {
+						t.Fatalf("missing live reading in JSON: %v %s", err, out)
+					}
+				}
+				if out, err := tuiosCLI(t, base, "quota"); err != nil || !strings.Contains(out, week) || !strings.Contains(out, "36% of 5h used") {
 					t.Fatalf("%v %s", err, out)
 				}
 				if n := strings.Count(term.Snapshot(), "36% of 5h"); n != 1 {
@@ -111,7 +133,7 @@ func TestAgentsQuota(t *testing.T) {
 				}
 				saveFrame(t, term, name)
 				clickOnText(t, term, "82%")
-				if err := term.WaitForText("2m ago", uiTimeout); err != nil {
+				if err := term.WaitForText(age, uiTimeout); err != nil {
 					t.Fatalf("ASSERTION: a click on the usage line shows no details: %v\n%s", err, term.Snapshot())
 				}
 				if s := term.Snapshot(); !strings.Contains(s, "35% of the week") || !strings.Contains(s, "34% of 5h") {

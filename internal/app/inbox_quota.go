@@ -95,10 +95,11 @@ const (
 	quotaFull       = 90
 )
 
-func (m *OS) quotaShown() []quota.Reading {
+func (m *OS) quotaShown(now time.Time) []quota.Reading {
 	var out []quota.Reading
 	for _, r := range m.Inbox.agents.quota.rows {
-		if !r.At.IsZero() && r.Top() != nil && slices.ContainsFunc(m.inboxAgentsList(), func(e sidebarAgentEntry) bool {
+		r = r.Current(now)
+		if !r.At.IsZero() && (r.Top() != nil || len(r.ResetWindows) > 0) && slices.ContainsFunc(m.inboxAgentsList(), func(e sidebarAgentEntry) bool {
 			return m.itemMachine(e.Host) == m.itemMachine(r.Host) && e.Harness == r.Harness
 		}) {
 			r.Host = m.itemMachine(r.Host)
@@ -131,11 +132,15 @@ func (l ckLook) quotaInk(used float64) color.Color {
 func (l ckLook) quotaSegs(rows []quota.Reading, meters, short bool) []ckSeg {
 	on, off := settingsMeterGlyphs()
 	var segs []ckSeg
+	gap := "   "
+	if short && !meters {
+		gap = " "
+	}
 	last := ""
 	for _, r := range rows {
 		w, name, model := r.Top(), quota.Name(r.Harness), quotaModel(r)
 		if len(segs) > 0 {
-			segs = append(segs, ckSeg{t: strings.Repeat(" ", 3)})
+			segs = append(segs, ckSeg{t: gap})
 		}
 		if short && model != "" {
 			name, model = model, ""
@@ -147,6 +152,13 @@ func (l ckLook) quotaSegs(rows []quota.Reading, meters, short bool) []ckSeg {
 			segs = append(segs, ckSeg{t: model + " ", fg: l.pal.FgDim})
 		}
 		last = r.Harness
+		if w == nil {
+			segs = append(segs, ckSeg{t: "reset, no new reading yet", fg: l.pal.FgDim})
+			continue
+		}
+		if r.Stale {
+			segs = append(segs, ckSeg{t: "old ", fg: l.pal.Warning})
+		}
 		ink := l.quotaInk(w.Used)
 		if meters {
 			n := min(max(int(w.Used/100*quotaMeterCells+0.5), 0), quotaMeterCells)
@@ -163,6 +175,9 @@ func (l ckLook) quotaSegs(rows []quota.Reading, meters, short bool) []ckSeg {
 		if w == r.Short {
 			segs = append(segs, ckSeg{t: " of " + w.Period(), fg: l.pal.FgDim})
 		}
+		if len(r.ResetWindows) > 0 {
+			segs = append(segs, ckSeg{t: ", " + quota.ResetText(r.ResetWindows[0]), fg: l.pal.FgDim})
+		}
 		if reset := w.Resets(); w.Used >= quotaHigh && reset != "" && !short {
 			segs = append(segs, ckSeg{t: ", resets " + printableTitle(reset), fg: l.pal.FgDim})
 		}
@@ -171,7 +186,7 @@ func (l ckLook) quotaSegs(rows []quota.Reading, meters, short bool) []ckSeg {
 }
 
 func (m *OS) drawQuota(c *ckCanvas, l ckLook, y, top int) int {
-	rows := m.quotaShown()
+	rows := m.quotaShown(m.quotaClock())
 	if c.h < 16 || c.w < 50 || len(rows) == 0 {
 		return 0
 	}
@@ -208,7 +223,7 @@ func (m *OS) drawQuotaHost(c *ckCanvas, l ckLook, y, top, room int, rows []quota
 func (m *OS) quotaItems(now time.Time) []ddItem {
 	var items []ddItem
 	at := now
-	for _, r := range m.quotaShown() {
+	for _, r := range m.quotaShown(now) {
 		if r.At.Before(at) {
 			at = r.At
 		}
@@ -218,10 +233,17 @@ func (m *OS) quotaItems(now time.Time) []ddItem {
 				continue
 			}
 			note := quotaPercent(w) + " of " + w.Period()
+			if r.Stale {
+				note = "old " + note
+			}
 			if reset := w.Resets(); reset != "" {
 				note += ", resets " + printableTitle(reset)
 			}
 			items = append(items, ddItem{label: name, note: note, info: true})
+			name = ""
+		}
+		for _, minutes := range r.ResetWindows {
+			items = append(items, ddItem{label: name, note: quota.ResetText(minutes), info: true})
 			name = ""
 		}
 	}
