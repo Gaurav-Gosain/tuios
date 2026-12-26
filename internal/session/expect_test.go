@@ -1,6 +1,7 @@
 package session
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -165,7 +166,7 @@ func TestExpectOfAQueuedMessage(t *testing.T) {
 	eventually(t, "the notice", 5*time.Second, func() bool {
 		items, _ := listAttention(t, c, "")
 		for _, it := range items {
-			if s, _ := it["summary"].(string); it["window"] == b && len(s) > 0 && s[:4] == "Your" {
+			if s, _ := it["summary"].(string); it["window"] == b && strings.HasPrefix(s, "The message from a shell") {
 				return true
 			}
 		}

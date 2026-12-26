@@ -295,8 +295,8 @@ type AttentionItem struct {
 	// counted and raises no alert until then. Zero for every other item.
 	// See attention_children.go.
 	WithParentUntil int64 `json:"with_parent_until,omitempty"`
-	// Queued is set on the question about a prompt that waited in the queue
-	// when tuios stopped: the prompt's id, or "mail" for the mail of an agent.
+	// Queued identifies the prompt in a queue question or a failure notice.
+	// A question about an agent's mail uses "mail".
 	Queued string `json:"queued,omitempty"`
 	// Talked is set on a finished or errored item when the person typed the last
 	// prompt of the agent, and not another agent or its mail. A client raises an
@@ -411,6 +411,9 @@ func attentionItemKey(it *AttentionItem) string {
 			return machineAllowedKey(it.Given)
 		}
 	case AttentionErrored, AttentionNotice:
+		if it.Kind == AttentionNotice && it.Queued != "" {
+			return "queue\x00" + it.Session + "\x00" + it.Window + "\x00" + it.Queued
+		}
 		if it.Session == "" && it.Window == "" {
 			return "notice\x00" + it.Name
 		}

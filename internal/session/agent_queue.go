@@ -399,14 +399,19 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 	}
 	switch ev.Type {
 	case EventWindowClosed:
-		touched, gone := q.dropWindow(ev.Window)
+		touched, gone, notices := q.dropWindow(ev.Window)
+		d.attention.openQueueFailures(sessionName, ev, notices)
 		endQueued(gone)
 		if len(touched) > 0 {
 			go d.publishQueued(touched...)
 		}
 	case EventAgentState:
 		var gone []*queueEntry
-		defer func() { endQueued(gone) }()
+		var notices []AttentionItem
+		defer func() {
+			d.attention.openQueueFailures(sessionName, ev, notices)
+			endQueued(gone)
+		}()
 		q.mu.Lock()
 		defer q.mu.Unlock()
 		if ev.State == AgentStateNone.Name() {
@@ -422,14 +427,7 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 		}
 		switch ev.State {
 		case AgentStateNone.Name():
-			pq.delivering = false
-			gone = q.removeLocked(ev.Window, pq, func(*queueEntry) bool { return true })
-			for _, e := range gone {
-				q.sent.dropped(e.id, "the agent left the pane")
-			}
-			if n := expecting(gone); n > 0 {
-				go d.tellQueuedGone(ev.Window, n)
-			}
+			gone, notices = q.dropTargetLocked(ev.Window, pq, "the agent left the pane")
 			if len(gone) > 0 {
 				LogBasic("Dropped %d queued for window %s: the agent left the pane", len(gone), shortWindowID(ev.Window))
 				go d.publishQueued(ev.Window)
@@ -456,31 +454,35 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 	}
 }
 
-func expecting(gone []*queueEntry) (n int) {
+func (q *agentQueues) dropTargetLocked(window string, pq *paneQueue, why string) (gone []*queueEntry, notices []AttentionItem) {
+	pq.delivering = false
+	gone = q.removeLocked(window, pq, func(*queueEntry) bool { return true })
 	for _, e := range gone {
-		if e.expect != nil {
-			n++
+		if e.mailWake || e.submitted != 0 {
+			continue
 		}
+		q.sent.dropped(e.id, why)
+		what := "Your message"
+		if e.by != queueByHuman {
+			what = "The message from " + queuedFrom(e)
+		}
+		summary := what + " did not reach the agent because " + why + "."
+		notices = append(notices, AttentionItem{Kind: AttentionNotice, Window: window, Queued: e.id, Summary: attentionText(summary, attentionMaxSummary)})
 	}
-	return n
+	return gone, notices
 }
 
-func (d *Daemon) tellQueuedGone(window string, n int) {
-	sess := d.sessionHolding(window)
-	if sess == nil {
+func (a *attentionStore) openQueueFailures(sessionName string, ev SessionEvent, notices []AttentionItem) {
+	if a == nil || len(notices) == 0 {
 		return
 	}
-	if w, ok := findWindowState(sess.GetState(), window); ok {
-		d.attention.openNotice(sess.Name(), w, attentionText(queuedGoneSummary(w, n), attentionMaxSummary))
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, it := range notices {
+		it.Session, it.Workspace, it.Harness = sessionName, ev.hookWorkspace, ev.hookHarness
+		it.Name = attentionText(ev.hookTitle, attentionMaxSummary)
+		a.upsertLocked(it)
 	}
-}
-
-func queuedGoneSummary(w WindowState, n int) string {
-	what := "Your message was"
-	if n > 1 {
-		what = "Your " + strconv.Itoa(n) + " messages were"
-	}
-	return what + " not typed. The agent left " + firstNonEmpty(windowLabelOf(w), "the pane") + "."
 }
 
 func endQueued(gone []*queueEntry) {
@@ -495,13 +497,12 @@ func endQueued(gone []*queueEntry) {
 	}
 }
 
-func (q *agentQueues) dropWindow(window string) (touched []string, dropped []*queueEntry) {
+func (q *agentQueues) dropWindow(window string) (touched []string, dropped []*queueEntry, notices []AttentionItem) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.unstampLocked(window)
 	if pq := q.panes[window]; pq != nil {
-		pq.delivering = false
-		q.removeLocked(window, pq, func(*queueEntry) bool { return true })
+		_, notices = q.dropTargetLocked(window, pq, "the pane closed")
 		touched = append(touched, window)
 	}
 	for id, pq := range q.panes {
@@ -512,7 +513,7 @@ func (q *agentQueues) dropWindow(window string) (touched []string, dropped []*qu
 			dropped = append(dropped, gone...)
 		}
 	}
-	return touched, dropped
+	return touched, dropped, notices
 }
 
 func (d *Daemon) forgetQueuedSession(name string) {
