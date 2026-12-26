@@ -31,6 +31,11 @@ func restoreNewsTable(t *testing.T, d *Daemon) {
 	d.resumeFinishes()
 }
 
+func newsPreview(d *Daemon, e outboxEntry) string {
+	raw, _ := d.currentNews(e)
+	return string(raw)
+}
+
 func TestNewsAfterLinkRetry(t *testing.T) {
 	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
 	s, a, b := twoWindowSession(t, d, "workers")
@@ -101,7 +106,7 @@ func TestNewsRefreshesApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	restoreNewsTable(t, d)
-	if got := string(d.currentNews(e)); !strings.Contains(got, "The person answers it.") || strings.Contains(got, "old question") {
+	if got := newsPreview(d, e); !strings.Contains(got, "The person answers it.") || strings.Contains(got, "old question") {
 		t.Errorf("approval notice: %s", got)
 	}
 }
@@ -208,11 +213,11 @@ func TestNewsKeepsOneFinishAcrossIdleAndRestore(t *testing.T) {
 	}
 	first := finish("first", false)
 	newsState(t, s, id, AgentStateIdle, "first")
-	if got := string(d.currentNews(first)); !strings.Contains(got, "first") {
+	if got := newsPreview(d, first); !strings.Contains(got, "first") {
 		t.Errorf("finish lost after idle: %s", got)
 	}
 	second := finish("second", true)
-	if got := string(d.currentNews(second)); !strings.Contains(got, "second") {
+	if got := newsPreview(d, second); !strings.Contains(got, "second") {
 		t.Errorf("idle before flush: %s", got)
 	}
 	newsState(t, s, id, AgentStateWorking, "")
@@ -228,9 +233,60 @@ func TestNewsKeepsOneFinishAcrossIdleAndRestore(t *testing.T) {
 	restoreNewsTable(t, d)
 	third := restored[2]
 	for _, e := range restored {
-		got := string(d.currentNews(e))
+		got := newsPreview(d, e)
 		if (e.ID == third.ID) != strings.Contains(got, "third") || e.ID != third.ID && got != "" {
 			t.Errorf("restored batch %d sent %s", e.ID, got)
 		}
+	}
+}
+
+func TestNewsMixedRetryRetainsOnlyOneFinish(t *testing.T) {
+	d, far, _ := startHubAndGatedFar(t)
+	waitForHostUp(t, d, "build")
+	leads, lead, _ := twoWindowSession(t, far.daemon, "leads")
+	s, a, b := twoWindowSession(t, d, "workers")
+	link := &LinkLead{Machine: "build", Session: leads.Name(), Window: lead}
+	if err := s.mutateState(func(st *SessionState) error {
+		for i := range st.Windows {
+			st.Windows[i].LinkLead = link
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !d.outbox.pause() {
+		t.Fatal("cannot pause the outbox")
+	}
+	agentInPane(t, d, s, a, "claude", "sleep 600\n")
+	newsState(t, s, a, AgentStateWorking, "")
+	newsState(t, s, a, AgentStateDone, "final")
+	newsState(t, s, b, AgentStateWorking, "")
+	newsState(t, s, b, AgentStateLimitReached, "resets 9am")
+	d.flushAgentEnds()
+	d.outbox.mu.Lock()
+	e := d.outbox.entries[0]
+	var tried string
+	d.outbox.failCall = func(raw json.RawMessage) error {
+		tried = string(raw)
+		return errors.New("link down")
+	}
+	d.outbox.mu.Unlock()
+	joinRecord(t, s, a, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "q", "Check this", ""))
+	if _, err := d.outbox.sendNow(e); err == nil || !strings.Contains(tried, "9am") || strings.Contains(tried, "finished its turn") {
+		t.Fatalf("first attempt: %v %s", err, tried)
+	}
+	d.outbox.mu.Lock()
+	d.outbox.failCall = nil
+	d.outbox.mu.Unlock()
+	joinRecord(t, s, a, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "q", "Check this", "final"))
+	if _, err := d.outbox.sendNow(e); err != nil {
+		t.Fatal(err)
+	}
+	got := far.daemon.agents.unreadFor(leads.ID, lead)
+	if len(got) != 1 || !strings.Contains(got[0].Text, "final") || !strings.Contains(got[0].Text, "9am") {
+		t.Fatalf("delivered: %v", got)
+	}
+	if pending := d.ends.waiting(); len(pending) > 0 {
+		t.Fatalf("the retry also queued a second finish: %+v", pending)
 	}
 }

@@ -700,12 +700,13 @@ func newsWords(lines []newsLine, observed time.Time) string {
 	return b.String()
 }
 
-func (d *Daemon) currentNews(e outboxEntry) json.RawMessage {
+func (d *Daemon) currentNews(e outboxEntry) (json.RawMessage, *leadBatch) {
 	if d.agentsOff.Load() || d.newsRank.Load() == 0 {
-		return nil
+		return nil, nil
 	}
 	lead := newsLead{host: e.Host, ref: PaneRef{Window: e.To, Session: e.Session}, asks: true, as: e.News.As, keyed: e.News.Keyed}
 	var lines []newsLine
+	var later *leadBatch
 	for _, f := range e.News.Facts {
 		if f.State == AgentStateNone && f.Ended != "" {
 			if d.leadMayRead(lead, f.Session) {
@@ -719,19 +720,22 @@ func (d *Daemon) currentNews(e outboxEntry) json.RawMessage {
 			continue
 		}
 		if line.open {
-			d.ends.add(lead, time.Now(), nil, n)
+			if later == nil {
+				later = &leadBatch{lead: lead}
+			}
+			later.addNews(n)
 		} else if ok {
 			lines = append(lines, line)
 		}
 	}
 	var fields map[string]json.RawMessage
 	if len(lines) == 0 || jsonx.Unmarshal(e.Params, &fields) != nil || fields == nil {
-		return nil
+		return nil, later
 	}
 	subject, body := formatNews(lines, nil, time.Now())
 	fields["subject"] = mustJSON(cutUTF8(subject, agentMsgMaxSubject))
 	fields["text"] = mustJSON(cutUTF8(body, agentMsgMaxText))
-	return mustJSON(fields)
+	return mustJSON(fields), later
 }
 
 func (d *Daemon) mailFarLead(lead newsLead, subject, body string, relay *newsRelay, last bool) {

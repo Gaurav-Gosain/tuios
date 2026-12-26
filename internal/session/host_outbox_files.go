@@ -270,10 +270,18 @@ func (o *hostOutbox) sendNow(e outboxEntry) (json.RawMessage, error) {
 func (o *hostOutbox) send(ctx context.Context, e outboxEntry) (json.RawMessage, error) {
 	params := e.Params
 	if e.News != nil {
-		params = o.d.currentNews(e)
-		if params == nil {
-			return nil, nil
+		current, later := o.d.currentNews(e)
+		var raw json.RawMessage
+		var err error
+		if current != nil {
+			raw, err = o.call(e.Host, current)
 		}
+		if err == nil && later != nil {
+			for _, n := range later.news {
+				o.d.ends.add(later.lead, time.Now(), nil, n)
+			}
+		}
+		return raw, err
 	}
 	if strings.Join(e.Copies, "") != "" {
 		var fields map[string]json.RawMessage
