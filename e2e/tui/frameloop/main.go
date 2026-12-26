@@ -62,6 +62,12 @@ func main() {
 	if len(os.Args) > 5 {
 		countFile = os.Args[5]
 	}
+	if countFile != "" {
+		if err := os.WriteFile(countFile+".pid", []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 	written := 0
 	wrote := func() {
 		written++

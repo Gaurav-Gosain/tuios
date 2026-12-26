@@ -92,7 +92,7 @@ func attachPacingClient(t *testing.T, base, session string) *pacingClient {
 	term := startIn(t, base, startOpts{
 		cols: pacingCols, rows: pacingRows,
 		args: []string{"attach", session},
-		env:  []string{"TUIOS_SIXEL_GRAPHICS=0"},
+		env:  []string{"TUIOS_SIXEL_GRAPHICS=0", "TUIOS_KITTY_GRAPHICS=1"},
 		out:  host,
 	})
 	answerKittyProbe(t, term, host.probe, pacingCols, pacingRows)
@@ -201,25 +201,16 @@ func schedOf(pid int) cpuUse {
 }
 
 func guestPid(count string) int {
-	ents, _ := os.ReadDir("/proc")
-	for _, e := range ents {
-		pid, err := strconv.Atoi(e.Name())
-		if err != nil {
-			continue
-		}
-		b, err := os.ReadFile("/proc/" + e.Name() + "/cmdline")
-		if err != nil {
-			continue
-		}
-		if args := bytes.Split(bytes.TrimRight(b, "\x00"), []byte{0}); len(args) > 1 && string(args[len(args)-1]) == count {
-			return pid
-		}
+	b, err := os.ReadFile(count + ".pid")
+	if err != nil {
+		return 0
 	}
-	return 0
+	pid, _ := strconv.Atoi(strings.TrimSpace(string(b)))
+	return pid
 }
 
 func daemonPid(base string) int {
-	b, err := os.ReadFile(filepath.Join(base, "XDG_RUNTIME_DIR", "tuios", "tuios.sock.pid"))
+	b, err := os.ReadFile(filepath.Join(xdgDir(base, "XDG_RUNTIME_DIR"), "tuios", "tuios.sock.pid"))
 	if err != nil {
 		return 0
 	}
