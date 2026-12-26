@@ -14,6 +14,11 @@ type paneOpener struct {
 
 func (d *Daemon) openerOf(cs *connState) *paneOpener {
 	o := &paneOpener{}
+	if cs != nil && cs.startLimit != nil {
+		o.limit = cs.startLimit
+		o.holds = &childLimit{AgentStart: *cs.startLimit, from: "the agent that set the board"}
+		return o
+	}
 	pa := d.paneAuthority(cs)
 	if pa == nil {
 		return o

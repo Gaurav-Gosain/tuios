@@ -121,19 +121,41 @@ func startLeft(w *WindowState) bool {
 	return !live || start != w.AgentFlags.Start
 }
 
-func agentArgv(argv []string) (agent []string, protocol bool) {
-	if len(argv) < 2 || argv[1] != protocolCommand {
-		return argv, false
+var protocolFlags = []string{"--protocol", "--harness", "--acp-version", "--resume", "--cwd"}
+
+func (d *Daemon) agentArgv(argv []string) (agent []string, protocol, clear bool) {
+	at := slices.Index(argv, protocolCommand)
+	if at < 1 || harness.PermissionRanked(d.childHarness(argv)) {
+		return argv, false, true
 	}
-	at := slices.Index(argv, "--")
-	if at < 0 {
-		return nil, true
+	own := d.namesTool(argv[0])
+	if at > 1 {
+		return argv, false, !own
 	}
-	return argv[at+1:], true
+	for i := 2; i < len(argv); i++ {
+		if argv[i] == "--" {
+			agent, _, clear = d.agentArgv(argv[i+1:])
+			return agent, true, clear
+		}
+		name, _, inline := strings.Cut(argv[i], "=")
+		if !slices.Contains(protocolFlags, name) {
+			break
+		}
+		if !inline {
+			i++
+		}
+	}
+	return nil, true, !own
+}
+
+func (d *Daemon) namesTool(program string) bool {
+	base := harness.BaseName(program)
+	exe, err := d.toolBinary()
+	return base == "tuios" || err == nil && base == harness.BaseName(exe)
 }
 
 func (d *Daemon) agentStartOf(argv, env []string) *AgentStart {
-	argv, _ = agentArgv(argv)
+	argv, _, _ = d.agentArgv(argv)
 	given := envLookup(env)
 	l, ok := permissionLimit(d.childHarness(argv), argv, func(name string) (string, bool) {
 		if v, ok := given(name); ok {
@@ -261,7 +283,10 @@ func (d *Daemon) checkStart(o *paneOpener, verb, hid string, argv, env []string)
 	if o == nil || o.holds == nil || len(argv) == 0 {
 		return argv, nil
 	}
-	agent, protocol := agentArgv(argv)
+	agent, protocol, clear := d.agentArgv(argv)
+	if !clear {
+		return nil, childModeRefusal(verb, "tuios cannot tell which agent "+protocolCommand+" starts here. Write the options of "+protocolCommand+" first, then --, then the agent")
+	}
 	if hid == "" {
 		hid = d.childHarness(agent)
 	}

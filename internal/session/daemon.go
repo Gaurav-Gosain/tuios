@@ -351,7 +351,8 @@ type pendingRequest struct {
 }
 
 type connState struct {
-	dirWatch dirWatchSlot
+	dirWatch   dirWatchSlot
+	startLimit *AgentStart
 
 	conn     net.Conn
 	clientID string

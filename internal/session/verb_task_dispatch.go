@@ -166,10 +166,12 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 	if verr != nil {
 		return nil, verr
 	}
-	if o := d.openerOf(cs); preset != nil && o.holds != nil {
+	if preset != nil {
+		o := d.openerOf(cs)
 		if verr := d.checkPreset(o, "set-task-dispatch", preset); verr != nil {
 			return nil, verr
 		}
+		preset.Limit = o.limit
 	}
 	if p.Action == dispatchActionPreset && preset == nil {
 		return nil, invalidParam("agent", "preset needs agent: the harness auto starts, such as claude")

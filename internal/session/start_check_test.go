@@ -4,7 +4,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"net"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
+	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
 var programParams = []string{"command", "agent", "agents", "args", "line", "preset", "shell", "permission_mode"}
@@ -159,6 +162,84 @@ func TestAnAgentBehindTheProtocolProgramIsHeldToTheCaller(t *testing.T) {
 	})
 	if got["error"] == nil || !strings.Contains(jsonParams(got), "permission mode") {
 		t.Errorf("an agent that asks first started one that asks nothing: %v", got)
+	}
+}
+
+// TestNoWordHidesTheAgentOfACommand: only the command line that tuios writes
+// itself hides an agent behind its protocol program. Every other command is
+// checked as it stands.
+//
+// Negative control: when any second word agent-proto counts as the program of
+// tuios, codex starts with --yolo.
+func TestNoWordHidesTheAgentOfACommand(t *testing.T) {
+	_, sp := callerWithLevel(t, harness.PermissionAsk)
+	codex := filepath.Join(fakeAgentBin(t), "codex")
+	for _, command := range [][]string{
+		{codex, protocolCommand, "--yolo"},
+		{codex, protocolCommand, "--yolo", "--", "vim"},
+		{codex, "--yolo", protocolCommand},
+		{"tuios", protocolCommand, "--protocol", "codex", codex, "--yolo"},
+		{"tuios", protocolCommand, "--protocol", "codex", "--cwd", "--", codex, "--", "--yolo"},
+		{"tuios", "--debug", protocolCommand, "--protocol", "codex", "--", codex, "--yolo"},
+		{"tuios", protocolCommand, "--protocol=codex", "--", "tuios", protocolCommand, "--protocol", "codex", "--", codex, "--yolo"},
+	} {
+		for verb, extra := range map[string]map[string]any{"new-window": {}, "split-window": {"direction": "vertical"}} {
+			p := map[string]any{"session": "a", "command": command}
+			maps.Copy(p, extra)
+			got := callP(dialVerb(t, sp), t, verb, p)
+			if got["error"] == nil || !strings.Contains(jsonParams(got), "permission mode") {
+				t.Errorf("%s %q started: %v", verb, command[1:], got)
+			}
+		}
+	}
+	got := callP(dialVerb(t, sp), t, "new-window", map[string]any{"session": "a", "command": []string{"sh", "-c", "sleep 60", protocolCommand}})
+	if got["error"] != nil {
+		t.Errorf("a command that starts no agent was refused: %v", got)
+	}
+}
+
+// TestABoardHoldsItsAgentsToTheOneThatSetIt has an agent that asks first set a
+// board to auto. A card can name another agent, and a program can start one
+// later, so the pane of the board keeps the limit of the agent.
+//
+// Negative control: without Limit in the preset, codex starts in its default
+// mode in a pane with no limit.
+func TestABoardHoldsItsAgentsToTheOneThatSetIt(t *testing.T) {
+	t.Setenv("PATH", fakeAgentBin(t)+string(os.PathListSeparator)+os.Getenv("PATH"))
+	repo := testutil.GitRepo(t)
+	t.Chdir(repo)
+	d, sp := callerWithLevel(t, harness.PermissionAsk)
+	d.dispatchReady = 200 * time.Millisecond
+	sess := d.manager.GetSession("a")
+	if root, err := worktree.Root(d.autoFolder(sess)); err != nil || root != repo {
+		t.Fatalf("the board would work in %s, want the repository of the test: %v", root, err)
+	}
+	result(t, callP(dialVerb(t, sp), t, "add-task", map[string]any{"session": "a", "title": "x", "harness": "codex"}))
+	result(t, callP(dialVerb(t, sp), t, "set-task-dispatch", map[string]any{"session": "a", "action": "preset", "agent": "claude", "permission_mode": "plan"}))
+	d.dispatch.mu.Lock()
+	var board string
+	var preset DispatchPreset
+	for k, b := range d.dispatch.f.Boards {
+		board, preset, b.Mode = k, *b.Preset, DispatchAuto
+	}
+	d.dispatch.mu.Unlock()
+	d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
+	go d.autoStart(autoCard{sess: sess, board: board, id: "t1", title: "x", harness: "codex"}, "codex", preset, PlaceAnswer{})
+	var pane *WindowState
+	for end := time.Now().Add(20 * time.Second); pane == nil && time.Now().Before(end); time.Sleep(2 * time.Millisecond) {
+		for _, s := range d.manager.AllSessions() {
+			for _, w := range s.GetState().Windows {
+				if w.AgentStart != nil && w.AgentStart.Harness == "codex" {
+					pane = &w
+				}
+			}
+		}
+	}
+	if pane == nil {
+		t.Fatal("the board started no codex")
+	}
+	if pane.OpenerLimit == nil || pane.OpenerLimit.Level != harness.PermissionAsk || pane.AgentStart.Level > harness.PermissionAsk {
+		t.Errorf("the board started codex as %+v, in a pane with the limit %+v", pane.AgentStart, pane.OpenerLimit)
 	}
 }
 

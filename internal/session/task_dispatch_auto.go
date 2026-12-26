@@ -159,7 +159,7 @@ func (d *Daemon) autoPass() {
 				p.LocalOrigin = d.autoOrigin(c.sess)
 			}
 			a.mu.Unlock()
-			ans, verr := d.placeAgent(autoConn(), p)
+			ans, verr := d.placeAgent(autoConn(nil), p)
 			a.mu.Lock()
 			if verr != nil {
 				if notInstalledAnywhere(ans.Machines) {
@@ -278,8 +278,8 @@ func (d *Daemon) autoOrigin(sess *Session) string {
 	return origin
 }
 
-func autoConn() *connState {
-	return &connState{clientID: "tuios dispatch", done: make(chan struct{})}
+func autoConn(limit *AgentStart) *connState {
+	return &connState{startLimit: limit, clientID: "tuios dispatch", done: make(chan struct{})}
 }
 
 const autoStartBudget = 6 * time.Minute
@@ -319,7 +319,7 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 			case "remove-worktree":
 				h = (*Daemon).verbRemoveWorktree
 			}
-			res, verr := h(d, autoConn(), raw)
+			res, verr := h(d, autoConn(preset.Limit), raw)
 			if verr != nil {
 				return nil, verr
 			}

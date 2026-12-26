@@ -82,6 +82,9 @@ type DispatchPreset struct {
 	// Machine is "here" (the default), "any" (placement picks), or a
 	// [hosts] name. A card's own machine comes first.
 	Machine string `json:"machine,omitempty"`
+	// Limit is the permission mode of the agent that set the preset. It holds
+	// every agent that the board starts. It is empty when the person set it.
+	Limit *AgentStart `json:"limit,omitempty"`
 }
 
 type dispatchFile struct {
