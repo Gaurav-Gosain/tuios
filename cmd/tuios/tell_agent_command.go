@@ -61,7 +61,7 @@ func runTellAgent(w io.Writer, sessionName, window, text string, timeout int, js
 		return reportVerbError(t.explain("queue-prompt", err), jsonOutput)
 	}
 	id := promptIDOf(raw)
-	raw, res, err := callAnswer(t, window, id, "taken", timeout)
+	raw, res, err := callAnswer(t, window, id, tellWait(t.host, raw), timeout)
 	if err != nil {
 		if !jsonOutput {
 			fmt.Fprintf(os.Stderr, "The text is in the queue as %s. Do not send it again.\n", plainLine(id))
@@ -91,6 +91,16 @@ func runTellAgent(w io.Writer, sessionName, window, text string, timeout int, js
 		fmt.Fprintf(w, "Do not send the text again. To see its state, run:\n  %s\n", answerCommand(sessionName, window, id, false))
 	}
 	return exitWith(code)
+}
+
+func tellWait(host string, raw json.RawMessage) string {
+	var reply struct {
+		Delivering *bool `json:"delivering"`
+	}
+	if host != "" && jsonx.Unmarshal(raw, &reply) == nil && reply.Delivering != nil && !*reply.Delivering {
+		return ""
+	}
+	return "taken"
 }
 
 func exitWith(code int) error {
