@@ -34,6 +34,7 @@ type Reading struct {
 	Age          int64     `json:"age_seconds"`
 	Stale        bool      `json:"stale,omitempty"`
 	Refreshing   bool      `json:"refreshing,omitempty"`
+	EarlyReset   int       `json:"early_reset,omitempty"`
 	ResetWindows []int     `json:"reset_windows,omitempty"`
 }
 
@@ -74,10 +75,16 @@ func (r Reading) Current(now time.Time) Reading {
 	if r.At.IsZero() {
 		return r
 	}
-	r.Age = max(r.Age, int64(now.Sub(r.At)/time.Second))
+	r.Age = max(0, r.Age, int64(now.Sub(r.At)/time.Second))
 	r.Stale = r.Age >= 60
+	if r.Stale {
+		r.EarlyReset = 0
+	}
 	for _, slot := range []**Window{&r.Week, &r.Short} {
 		if w := *slot; w != nil && w.expired(r.At, now) {
+			if r.EarlyReset == w.Minutes {
+				r.EarlyReset = 0
+			}
 			r.ResetWindows = append(slices.Clip(r.ResetWindows), w.Minutes)
 			*slot = nil
 		}
@@ -94,15 +101,45 @@ func ResetText(minutes int) string {
 	return w.Period() + " limit reset, no new reading yet"
 }
 
+func (r Reading) dropped(prev Reading) int {
+	for _, pair := range [][2]*Window{{prev.Week, r.Week}, {prev.Short, r.Short}} {
+		old, w := pair[0], pair[1]
+		if old == nil || w == nil || old.Minutes != w.Minutes || old.Used <= w.Used {
+			continue
+		}
+		if !old.expired(prev.At, r.At) {
+			return w.Minutes
+		}
+	}
+	return 0
+}
+
+func (r Reading) label() string {
+	label := Name(r.Harness)
+	if r.Model != "" {
+		label += " " + r.Model
+	}
+	return label
+}
+
+// ResetNotice describes the first reading after an early reset.
+func (r Reading) ResetNotice() string {
+	if r.EarlyReset > 0 {
+		for _, w := range []*Window{r.Week, r.Short} {
+			if w != nil && w.Minutes == r.EarlyReset {
+				return fmt.Sprintf("%s was reset: %g%% of %s used", r.label(), w.Used, w.Period())
+			}
+		}
+	}
+	return ""
+}
+
 // Text returns one line with both limits, their resets and the age of the reading.
 func (r Reading) Text(now time.Time) string {
 	r = r.Current(now)
-	label := names[r.Harness]
+	label := r.label()
 	if r.Host != "" {
 		label = r.Host + "  " + label
-	}
-	if r.Model != "" {
-		label += " " + r.Model
 	}
 	if r.At.IsZero() {
 		if r.Refreshing {
@@ -122,7 +159,11 @@ func (r Reading) Text(now time.Time) string {
 		if until, err := time.Parse(time.RFC3339, w.LastsUntil); err == nil {
 			s += ", lasts until " + until.Local().Format("Jan 2 15:04")
 		}
-		parts = append(parts, s)
+		if r.EarlyReset > 0 && w.Minutes == r.EarlyReset {
+			parts[0] += " was reset: " + s
+		} else {
+			parts = append(parts, s)
+		}
 	}
 	for _, minutes := range r.ResetWindows {
 		parts = append(parts, ResetText(minutes))
@@ -153,6 +194,7 @@ func refreshInterval(h string) time.Duration {
 }
 
 type Cache struct {
+	OnReset func(name, message string)
 	entries [len(harnesses)]entry
 }
 
@@ -189,7 +231,7 @@ func (c *Cache) collect(ctx context.Context, active map[string]bool) ([]Reading,
 		if time.Since(e.last) >= refreshInterval(h) {
 			if e.refreshing == nil {
 				e.refreshing = make(chan struct{})
-				go e.refresh(ctx, h)
+				go e.refresh(ctx, h, c.OnReset)
 			}
 			pending = append(pending, e.refreshing)
 		}
@@ -239,10 +281,11 @@ func (e *entry) snapshot(h string) ([]Reading, time.Time) {
 	return e.rows, next
 }
 
-func (e *entry) refresh(ctx context.Context, h string) {
+func (e *entry) refresh(ctx context.Context, h string, notify func(string, string)) {
 	ctx, cancel := context.WithTimeout(ctx, readFor)
 	defer cancel()
 	rows := read(ctx, h, e.rows)
+	now := time.Now()
 	previous := make(map[string]Reading, len(e.rows))
 	for _, prev := range e.rows {
 		previous[prev.Model] = prev
@@ -251,7 +294,14 @@ func (e *entry) refresh(ctx context.Context, h string) {
 		prev := previous[row.Model]
 		if !row.At.After(prev.At) {
 			rows[i] = prev
+			rows[i].EarlyReset = 0
 			continue
+		}
+		if current := row.Current(now); !current.Stale {
+			rows[i].EarlyReset = current.dropped(prev)
+			if notify != nil && rows[i].EarlyReset > 0 {
+				notify(row.label(), rows[i].ResetNotice())
+			}
 		}
 		for _, w := range []*Window{row.Week, row.Short} {
 			if w != nil {

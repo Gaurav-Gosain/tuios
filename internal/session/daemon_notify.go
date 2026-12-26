@@ -131,7 +131,7 @@ func (n *pushNotifier) follow() {
 }
 
 func (n *pushNotifier) note(action string, it AttentionItem) {
-	if it.Host != "" {
+	if it.Host != "" || it.noPush {
 		return
 	}
 	if action != AttentionClosed && it.WithParentUntil != 0 {

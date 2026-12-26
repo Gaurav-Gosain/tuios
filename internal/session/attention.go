@@ -309,6 +309,7 @@ type AttentionItem struct {
 	Given *AccessGiven `json:"given,omitempty"`
 
 	remoteSeq uint64
+	noPush    bool
 }
 
 type attentionStore struct {
@@ -516,7 +517,7 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 }
 
 func attentionSame(a, b AttentionItem) bool {
-	return a.Kind == b.Kind && a.Workspace == b.Workspace && a.Harness == b.Harness &&
+	return a.noPush == b.noPush && a.Kind == b.Kind && a.Workspace == b.Workspace && a.Harness == b.Harness &&
 		a.Name == b.Name && a.Summary == b.Summary && a.Count == b.Count && a.Seen == b.Seen &&
 		a.CompletionSeq == b.CompletionSeq && a.Window == b.Window &&
 		a.RequestID == b.RequestID && a.Expires == b.Expires && a.Stale == b.Stale &&

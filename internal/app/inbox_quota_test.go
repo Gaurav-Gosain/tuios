@@ -183,3 +183,19 @@ func TestQuotaNarrowReset(t *testing.T) {
 		t.Errorf("expired reading: %s", frame)
 	}
 }
+
+func TestQuotaResetLine(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	m.Width, m.Height = 80, 24
+	m.Windows[0].AgentHarness = "codex"
+	m.Windows[0].AgentState = "idle"
+	m.OpenInbox("")
+	m.Inbox.call = func(string, map[string]any, time.Duration) (json.RawMessage, error) {
+		return json.RawMessage(`{"quota":[{"harness":"codex","week":{"used_percent":0,"window_minutes":10080},"early_reset":10080,"read_at":"` + time.Now().Format(time.RFC3339) + `"}]}`), nil
+	}
+	m.Update(m.fetchQuota()())
+	frame, _, _, _ := m.renderCockpit()
+	if strings.Count(frame, "Codex was reset: 0% of the week used") != 1 {
+		t.Fatalf("reset missing: %s", frame)
+	}
+}

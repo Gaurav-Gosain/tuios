@@ -75,20 +75,17 @@ func (a *attentionStore) closeConfigNotice(name string) {
 }
 
 func (a *attentionStore) noteConfigNotice(name, summary string) {
-	a.noteOwnNotice(AttentionErrored, name, summary)
+	a.noteOwnNotice(AttentionItem{Kind: AttentionErrored, Name: name, Summary: summary})
 }
 
-func (a *attentionStore) noteOwnNotice(kind, name, summary string) {
+func (a *attentionStore) noteOwnNotice(it AttentionItem) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.upsertLocked(AttentionItem{
-		Kind:    kind,
-		Name:    name,
-		Summary: attentionText(summary, attentionMaxSummary),
-	})
+	it.Summary = attentionText(it.Summary, attentionMaxSummary)
+	a.upsertLocked(it)
 }
 
 func (d *Daemon) verbApplyConfig(cs *connState, params json.RawMessage) (any, *verbError) {

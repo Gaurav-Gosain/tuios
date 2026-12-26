@@ -130,3 +130,18 @@ func TestAFinishSaysWhoAskedForIt(t *testing.T) {
 		t.Error("mail woke the agent and the finish says that the person asked")
 	}
 }
+
+func TestQuotaResetIsQuiet(t *testing.T) {
+	d := NewDaemon(&DaemonConfig{})
+	defer d.cancel()
+	const message = "Codex was reset: 0% of the week used"
+	d.usage.quotas.OnReset("Codex", message)
+	items := attentionOf(d, "")
+	if len(items) != 1 || items[0].Kind != AttentionNotice || items[0].NeedsYou() || items[0].Summary != message {
+		t.Fatal(items)
+	}
+	d.notify.note(AttentionOpened, items[0])
+	if len(d.notify.web.sent) != 0 || len(d.notify.queue) != 0 {
+		t.Fatal("queued a push for a quota reset")
+	}
+}

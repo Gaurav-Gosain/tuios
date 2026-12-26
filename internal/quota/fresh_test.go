@@ -42,3 +42,42 @@ echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":11,"windowDuratio
 		t.Fatalf("plans: %+v next: %s", rows, next)
 	}
 }
+
+func TestEarlyQuotaReset(t *testing.T) {
+	fakeCodex(t, `echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":0,"windowDurationMins":300},"secondary":{"usedPercent":0,"windowDurationMins":10080}}}}'`)
+	for _, tc := range []struct {
+		name  string
+		reset time.Duration
+		want  bool
+	}{
+		{"early", time.Hour, true},
+		{"scheduled", -time.Minute, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var c Cache
+			var notices []string
+			c.OnReset = func(name, message string) { notices = append(notices, name+" "+message) }
+			old := time.Now().Add(-time.Hour)
+			reset := time.Now().Add(tc.reset).Format(time.RFC3339)
+			e := &c.entries[1]
+			e.rows = []Reading{{Harness: "codex", At: old, Week: &Window{Minutes: 10080, Used: 58, Reset: reset}, Short: &Window{Minutes: 300, Used: 19, Reset: reset}}}
+			active := map[string]bool{"codex": true}
+			rows, _ := c.Read(t.Context(), active)
+			if len(rows) != 1 {
+				t.Fatal(rows)
+			}
+			line := rows[0].Text(time.Now())
+			if strings.Contains(line, "Codex was reset: 0% of the week used") != tc.want || strings.Count(line, "was reset") > 1 {
+				t.Fatalf("unexpected reset: %s", line)
+			}
+			e.last = old
+			rows, _ = c.Read(t.Context(), active)
+			if strings.Contains(rows[0].Text(time.Now()), "was reset") {
+				t.Fatal("repeated reset")
+			}
+			if tc.want && (len(notices) != 1 || notices[0] != "Codex Codex was reset: 0% of the week used") || !tc.want && len(notices) != 0 {
+				t.Fatal(notices)
+			}
+		})
+	}
+}

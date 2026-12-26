@@ -32,7 +32,7 @@ func pressureHandler(a *attentionStore, summary func() string) func(bool) {
 			return
 		}
 		if msg := summary(); msg != "" {
-			a.noteOwnNotice(AttentionNotice, memoryNotice, msg)
+			a.noteOwnNotice(AttentionItem{Kind: AttentionNotice, Name: memoryNotice, Summary: msg})
 			warned = true
 		}
 	}

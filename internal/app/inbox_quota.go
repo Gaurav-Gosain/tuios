@@ -142,6 +142,11 @@ func (l ckLook) quotaSegs(rows []quota.Reading, meters, short bool) []ckSeg {
 		if len(segs) > 0 {
 			segs = append(segs, ckSeg{t: gap})
 		}
+		if notice := r.ResetNotice(); notice != "" && !r.Stale {
+			segs = append(segs, ckSeg{t: printableTitle(notice), fg: l.pal.Fg})
+			last = r.Harness
+			continue
+		}
 		if short && model != "" {
 			name, model = model, ""
 		}
