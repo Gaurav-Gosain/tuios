@@ -300,15 +300,5 @@ func (p *paint) dot() rune {
 }
 
 func cut(s string, n int) string {
-	if ui.Width(s) <= n {
-		return s
-	}
-	out, w := "", 0
-	for one, k := range cellstr.Graphemes(s) {
-		if w+k > n-1 {
-			break
-		}
-		out, w = out+one, w+k
-	}
-	return out + "…"
+	return cellstr.Cut(s, n, "…")
 }

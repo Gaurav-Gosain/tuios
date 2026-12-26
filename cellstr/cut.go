@@ -321,3 +321,10 @@ func hasControl(s string) bool {
 	}
 	return false
 }
+
+// Prefix returns the longest prefix that fits in n cells. It keeps the
+// original bytes so callers can use its length to slice source spans.
+func Prefix(s string, n int) string {
+	end, _, _ := scanTo(s, 0, 0, max(0, n))
+	return s[:end]
+}

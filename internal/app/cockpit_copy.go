@@ -6,6 +6,7 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
@@ -57,7 +58,7 @@ func ckCopyOf(l ckLook, lines []ckLine, ids []string, w int) []ckCopyRow {
 			x := ln.indent
 			for _, sg := range ln.segs {
 				if t := strings.TrimSpace(sg.t); glyphs[t] || ckChromeGlyph(t) {
-					x += ckTextWidth(sg.t)
+					x += cellstr.Width(sg.t)
 					continue
 				}
 				x = put(x, sg.t, sg.link)

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"tuios.dev/cell"
+	"tuios.dev/cellstr"
 	"tuios.dev/tml"
 	"tuios.dev/tml/edit"
 	"tuios.dev/tml/rows"
@@ -738,19 +739,11 @@ func (l *pasted) sheetWide() bool {
 }
 
 func wrap(s string, w int) []string {
-	var out []string
-	line := ""
-	for word := range strings.FieldsSeq(s) {
-		if line != "" && ui.Width(line)+1+ui.Width(word) > w {
-			out = append(out, line)
-			line = ""
-		}
-		if line != "" {
-			line += " "
-		}
-		line += cut(word, w)
+	lines := cellstr.WrapWords(strings.FieldsSeq(s), w, "…")
+	if len(lines) == 0 {
+		return []string{""}
 	}
-	return append(out, line)
+	return lines
 }
 
 func (l *pasted) draw() {

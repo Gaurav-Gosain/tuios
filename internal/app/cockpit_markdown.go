@@ -9,8 +9,7 @@ import (
 	"unicode/utf8"
 
 	kcell "tuios.dev/cell"
-
-	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
@@ -149,7 +148,7 @@ func (md *ckMD) block(b markdown.Block, first, rest []ckSeg, width int, ink colo
 		if b.Task == 2 {
 			markInk = pal.Success
 		}
-		w := ckTextWidth(mark) + 1
+		w := cellstr.Width(mark) + 1
 		f := append(slicesClone(first), ckSeg{t: mark + " ", fg: markInk})
 		r := rest
 		if ckSegsWidth(rest)+w <= width/3 {
@@ -395,144 +394,25 @@ done:
 	return lead, body
 }
 
-func ckRuneWidth(r rune) int {
-	switch {
-	case r < 0x20 || r == 0x7f || r >= 0x80 && r < 0xa0:
-		return 0
-	case r < 0x80:
-		return 1
-	}
-	var b [utf8.UTFMax]byte
-	return ansi.StringWidth(string(b[:utf8.EncodeRune(b[:], r)]))
-}
-
-//go:noinline
-func ckTextWidth(s string) int {
-	n := 0
-	for _, r := range s {
-		n += ckRuneWidth(r)
-	}
-	return n
-}
-
 //go:noinline
 func ckSegsWidth(segs []ckSeg) int {
 	n := 0
 	for _, s := range segs {
-		n += ckTextWidth(s.t)
+		n += cellstr.Width(s.t)
 	}
 	return n
 }
 
-func ckCutText(s string, w int) string {
-	n := 0
-	for i, r := range s {
-		rw := ckRuneWidth(r)
-		if n+rw > w {
-			return s[:i]
-		}
-		n += rw
-	}
-	return s
-}
-
 func ckWrapSegs(segs []ckSeg, width int) [][]ckSeg {
-	width = max(width, 1)
-	type piece struct{ seg, start, end, w int }
-	var (
-		lines [][]ckSeg
-		cur   []ckSeg
-		word  []piece
-		curW  int
-		wordW int
-		space bool
-	)
-	endLine := func() {
-		lines = append(lines, cur)
-		cur, curW = nil, 0
-	}
-	emit := func(si, start, end, w int) {
-		if start < end {
-			s := segs[si]
-			s.t = s.t[start:end]
-			cur = append(cur, s)
-			curW += w
+	return cellstr.WrapStyled(segs, width, func(s ckSeg) (string, bool) {
+		return s.t, s.bg != nil || s.attrs&uint8(kcell.Reverse) != 0
+	}, func(s ckSeg, t string) ckSeg { s.t = t; return s }, func(prev, next ckSeg) ckSeg {
+		gap := ckSeg{t: " ", fg: prev.fg}
+		if prev.link == next.link && prev.attrs == next.attrs {
+			gap.link, gap.attrs = prev.link, prev.attrs
 		}
-	}
-	endWord := func() {
-		if wordW == 0 {
-			word = word[:0]
-			return
-		}
-		need := wordW
-		if space && curW > 0 {
-			need++
-		}
-		if curW > 0 && curW+need > width {
-			endLine()
-		}
-		if space && curW > 0 {
-			gap := ckSeg{t: " "}
-			prev := cur[len(cur)-1]
-			gap.fg = prev.fg
-			if first := segs[word[0].seg]; first.link == prev.link && first.attrs == prev.attrs {
-				gap.link, gap.attrs = prev.link, prev.attrs
-			}
-			cur = append(cur, gap)
-			curW++
-		}
-		for _, p := range word {
-			if curW+p.w <= width {
-				emit(p.seg, p.start, p.end, p.w)
-				continue
-			}
-			t := segs[p.seg].t
-			start, w := p.start, 0
-			for i, r := range t[p.start:p.end] {
-				rw := ckRuneWidth(r)
-				if curW+w+rw > width && curW+w > 0 {
-					emit(p.seg, start, p.start+i, w)
-					endLine()
-					start, w = p.start+i, 0
-				}
-				w += rw
-			}
-			emit(p.seg, start, p.end, w)
-		}
-		word, wordW = word[:0], 0
-		space = false
-	}
-	for si, s := range segs {
-		for i, r := range s.t {
-			switch {
-			case r == '\n':
-				endWord()
-				endLine()
-				space = false
-			case r == ' ' && s.bg == nil && s.attrs&uint8(kcell.Reverse) == 0:
-				endWord()
-				space = true
-			default:
-				rw := ckRuneWidth(r)
-				end := i + utf8.RuneLen(r)
-				if r == utf8.RuneError {
-					_, size := utf8.DecodeRuneInString(s.t[i:])
-					end = i + size
-				}
-				if n := len(word); n > 0 && word[n-1].seg == si && word[n-1].end == i {
-					word[n-1].end, word[n-1].w = end, word[n-1].w+rw
-				} else {
-					word = append(word, piece{seg: si, start: i, end: end, w: rw})
-				}
-				wordW += rw
-			}
-		}
-	}
-	endWord()
-	if len(cur) > 0 || len(lines) == 0 {
-		lines = append(lines, cur)
-	}
-	return lines
+		return gap
+	})
 }
 
 func (md *ckMD) code(b markdown.Block, first, rest []ckSeg, avail int) {
@@ -608,7 +488,7 @@ func (md *ckMD) codeScroll(texts []string, codeW int) (string, int) {
 	room := 0
 	if !md.wrap {
 		for _, s := range texts {
-			room = max(room, ckTextWidth(s)-codeW)
+			room = max(room, cellstr.Width(s)-codeW)
 		}
 	}
 	if md.t.codeMax == nil {
@@ -643,26 +523,26 @@ func (md *ckMD) codeLine(dv *diffview.Theme, text string, spans []diffview.Span,
 	lmark := ""
 	if !md.wrap && xOff > 0 && text != "" {
 		lmark = l.g(ckCodeCutMark)
-		s := len(ckCutText(text, xOff))
+		s := len(cellstr.Prefix(text, xOff))
 		text, spans = text[s:], ckSpansIn(spans, s, len(text))
 	}
-	if ckTextWidth(text) <= codeW {
+	if cellstr.Width(text) <= codeW {
 		md.lines = append(md.lines, ckLine{bg: l.panel, bgAt: at, indent: at + 2, lmark: lmark, markInk: ink,
 			raw: dv.Code(text, spans, diffview.Range{}, diffview.Context, false, 0, codeW)})
 		return
 	}
 	if !md.wrap {
 		mark := l.g(ckCodeCutMark)
-		mw := ckTextWidth(mark)
-		n := len(ckCutText(text, max(codeW-mw, 1)))
+		mw := cellstr.Width(mark)
+		n := len(cellstr.Prefix(text, max(codeW-mw, 1)))
 		md.lines = append(md.lines, ckLine{bg: l.panel, bgAt: at, indent: at + 2, mark: mark, markAt: at + 2 + codeW - mw, markInk: ink, lmark: lmark,
 			raw: dv.Code(text[:n], ckSpansIn(spans, 0, n), diffview.Range{}, diffview.Context, false, 0, codeW)})
 		return
 	}
 	for a, first := 0, true; a < len(text); first = false {
-		b := a + len(ckCutText(text[a:], codeW))
+		b := a + len(cellstr.Prefix(text[a:], codeW))
 		if b == a {
-			_, size := utf8.DecodeRuneInString(text[a:])
+			size, _, _ := cellstr.Next(text[a:])
 			b = a + size
 		}
 		if b < len(text) {
@@ -828,13 +708,13 @@ func ckAlignSegs(segs []ckSeg, w int, align markdown.Align) []ckSeg {
 		var out []ckSeg
 		left := w - 1
 		for _, s := range segs {
-			sw := ckTextWidth(s.t)
+			sw := cellstr.Width(s.t)
 			if sw <= left {
 				out = append(out, s)
 				left -= sw
 				continue
 			}
-			s.t = ckCutText(s.t, left)
+			s.t = cellstr.Prefix(s.t, left)
 			out = append(out, s)
 			break
 		}

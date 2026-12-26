@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 )
 
 const gutter = 2
@@ -273,26 +274,7 @@ func renderBlock(bl *block, maxW int, selected, skipOpen bool, in *inks) string 
 }
 
 func wrapWords(s string, width int) []string {
-	width = max(width, 1)
-	var out []string
-	line, lineW := "", 0
-	for word := range strings.FieldsSeq(s) {
-		w := ansi.StringWidth(word)
-		switch {
-		case lineW == 0:
-			line, lineW = word, w
-		case lineW+1+w <= width:
-			line += " " + word
-			lineW += 1 + w
-		default:
-			out = append(out, line)
-			line, lineW = word, w
-		}
-	}
-	if line != "" {
-		out = append(out, ansi.Truncate(line, width, "…"))
-	}
-	return out
+	return cellstr.WrapWords(strings.FieldsSeq(s), width, "…")
 }
 
 // Hints are the keys the editor offers now, for the host's footer. ascii

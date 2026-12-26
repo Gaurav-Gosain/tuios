@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 )
 
 // RenderErrorText renders s in style, wrapping it at the style's width only
@@ -46,30 +46,11 @@ func wrapWords(s string, limit int) string {
 }
 
 func wrapLine(line string, limit int) string {
-	if ansi.StringWidth(line) <= limit {
+	if cellstr.Width(line) <= limit {
 		return line
 	}
 	body := strings.TrimLeft(line, " ")
 	indent := line[:len(line)-len(body)]
-	var out strings.Builder
-	out.WriteString(indent)
-	width := ansi.StringWidth(indent)
-	start := true
-	for word := range strings.FieldsSeq(body) {
-		w := ansi.StringWidth(word)
-		if !start && width+1+w > limit {
-			out.WriteString("\n")
-			out.WriteString(indent)
-			width = ansi.StringWidth(indent)
-			start = true
-		}
-		if !start {
-			out.WriteString(" ")
-			width++
-		}
-		out.WriteString(word)
-		width += w
-		start = false
-	}
-	return out.String()
+	words := cellstr.WrapWords(strings.FieldsSeq(body), limit-len(indent), "")
+	return indent + strings.Join(words, "\n"+indent)
 }

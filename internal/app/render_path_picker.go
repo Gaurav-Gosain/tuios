@@ -6,6 +6,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
+	"tuios.dev/cellstr"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -182,22 +183,7 @@ func (m *OS) pathPickerTitle(p *pathPicker, room int) string {
 }
 
 func truncateLeft(s string, width int) string {
-	if width <= 0 {
-		return ""
-	}
-	if ansi.StringWidth(s) <= width {
-		return s
-	}
-	ell := chromekit.Ellipsis()
-	keep := width - ansi.StringWidth(ell)
-	if keep <= 0 {
-		return ell
-	}
-	r := []rune(s)
-	for len(r) > 0 && ansi.StringWidth(string(r)) > keep {
-		r = r[1:]
-	}
-	return ell + string(r)
+	return cellstr.CutLeft(s, width, chromekit.Ellipsis())
 }
 
 func (m *OS) pathPickerRow(p *pathPicker, i, width int, pal *chromekit.Palette) string {

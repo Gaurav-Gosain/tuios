@@ -1,9 +1,11 @@
 package webshell
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/cellstr"
 )
 
 func columns(items []string, cols int) []string {
@@ -85,37 +87,14 @@ func table(rows [][2]string, indent int, keyColour string, cols int) []string {
 	return out
 }
 
-func wrapWords(s string, w int) []string { return wrapTokens(strings.Fields(s), w) }
+func wrapWords(s string, w int) []string { return cellstr.WrapWords(strings.FieldsSeq(s), w, "…") }
 
 func wrapTokens(tokens []string, w int) []string {
-	w = max(w, 1)
-	var lines []string
-	var line string
-	lineW := 0
-	for _, tok := range tokens {
-		tw := ansi.StringWidth(tok)
-		if lineW > 0 && lineW+1+tw > w {
-			lines = append(lines, line)
-			line, lineW = "", 0
-		}
-		if lineW > 0 {
-			line += " "
-			lineW++
-		}
-		line += fit(tok, w)
-		lineW += min(tw, w)
-	}
-	if lineW > 0 {
-		lines = append(lines, line)
-	}
-	return lines
+	return cellstr.WrapWords(slices.Values(tokens), w, "…")
 }
 
 func fit(s string, cols int) string {
-	if ansi.StringWidth(s) <= cols {
-		return s
-	}
-	return ansi.Truncate(s, max(cols, 1), "…")
+	return cellstr.Cut(s, max(1, cols), "…")
 }
 
 func fitLines(lines []string, cols int) []string {

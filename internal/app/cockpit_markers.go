@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	kcell "tuios.dev/cell"
+	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"tuios.dev/ui/markdown"
@@ -95,8 +96,8 @@ const ckCapL, ckCapR = "\ue0b6", "\ue0b4"
 func (md *ckMD) pill(label string, attrs uint8) []ckSeg {
 	l := md.l
 	show, g, icon := ckMarkerRead(label)
-	if ckTextWidth(show) > ckMarkerLabelMax {
-		show = ckCutText(show, ckMarkerLabelMax-1) + chromekit.Ellipsis()
+	if cellstr.Width(show) > ckMarkerLabelMax {
+		show = cellstr.Prefix(show, ckMarkerLabelMax-1) + chromekit.Ellipsis()
 	}
 	ink, tint, solid := l.ckMarkerInk(g)
 	s := ckSeg{t: show, fg: ink, attrs: attrs | ckBold}

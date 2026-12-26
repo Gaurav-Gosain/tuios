@@ -154,18 +154,6 @@ func remoteMismatchText(machine, daemon, client string) string {
 	return "Run 'tuios daemon upgrade' on " + machine + ". The daemon there runs " + daemon + ", and this window runs " + client + "."
 }
 
-func cutLeft(s string, w int) string {
-	if ui.Width(s) <= w {
-		return s
-	}
-	r := []rune(s)
-	keep := max(w-1, 0)
-	if keep >= len(r) {
-		return s
-	}
-	return "…" + string(r[len(r)-keep:])
-}
-
 func pickOffer(daemon, installed string) (kind offerKind, ordered bool) {
 	if installed == "" {
 		return offerNone, false
@@ -556,7 +544,7 @@ func (m *OS) renderUpgradeOffer() (string, overlay.Geometry, []overlayRowHit) {
 			vx := r.X + labelW + 2
 			val := row.value
 			if row.label == "Binary" {
-				val = cutLeft(val, max(r.W-labelW-2, 1))
+				val = cellstr.CutLeft(val, max(r.W-labelW-2, 1), "…")
 			}
 			f.TextCut(vx, y, val, ink, max(r.W-labelW-2, 1))
 			y++

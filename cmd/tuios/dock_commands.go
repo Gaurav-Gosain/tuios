@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"tuios.dev/cellstr"
 )
 
 type dockComponentRow struct {
@@ -127,12 +127,5 @@ func printDockComponentList(raw json.RawMessage) error {
 
 func trimCell(s string, width int) string {
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\n", " "), "\r", "")
-	if lipgloss.Width(s) <= width {
-		return s
-	}
-	runes := []rune(s)
-	if len(runes) > width-1 {
-		runes = runes[:width-1]
-	}
-	return string(runes) + "…"
+	return cellstr.Cut(s, width, "…")
 }

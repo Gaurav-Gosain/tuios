@@ -470,96 +470,42 @@ func (l *mdLayout) link(label, url string) int {
 	return len(l.m.links) - 1
 }
 
-type mdAtom struct {
-	text  string
-	w     int
-	style md.Style
-	link  int
-	space bool
-	brk   bool
-}
-
 func (l *mdLayout) wrap(runs []md.Run, w int) [][]mdSpan {
-	var atoms []mdAtom
+	spans := make([]mdSpan, 0, len(runs))
 	for _, r := range runs {
-		link := -1
+		s := mdSpan{text: r.Text, style: r.Style, link: -1}
 		if r.Style&md.Link != 0 {
-			link = l.link(r.Text, r.URL)
+			s.link = l.link(r.Text, r.URL)
 		}
-		text := r.Text
 		if r.Style&md.Marker != 0 {
-			text = " " + text + " "
+			s.text = " " + s.text + " "
 		}
-		for g, gw := range cellstr.Graphemes(text) {
-			a := mdAtom{text: g, w: gw, style: r.Style, link: link}
-			switch {
-			case g == "\n":
-				a.brk, a.w = true, 0
-			case g == " " && r.Style&(md.CodeSpan|md.Marker) == 0:
-				a.space = true
-			}
-			atoms = append(atoms, a)
-		}
+		spans = append(spans, s)
 	}
-	var lines [][]mdSpan
-	var cur []mdAtom
-	col := 0
-	flush := func() {
-		for len(cur) > 0 && cur[len(cur)-1].space {
-			cur = cur[:len(cur)-1]
-		}
-		lines = append(lines, spansOf(cur))
-		cur, col = nil, 0
-	}
-	for i := 0; i < len(atoms); {
-		a := atoms[i]
-		if a.brk {
-			flush()
-			i++
-			continue
-		}
-		if a.space {
-			if col > 0 {
-				cur = append(cur, a)
-				col += a.w
+	lines := cellstr.WrapStyled(spans, w, func(s mdSpan) (string, bool) {
+		return s.text, s.style&(md.CodeSpan|md.Marker) != 0
+	}, func(s mdSpan, t string) mdSpan { s.text = t; return s }, nil)
+	for i, row := range lines {
+		out := row[:0]
+		for len(row) > 0 {
+			span := row[0]
+			row = row[1:]
+			var joined strings.Builder
+			for len(row) > 0 && row[0].style == span.style && row[0].link == span.link {
+				if joined.Len() == 0 {
+					joined.WriteString(span.text)
+				}
+				joined.WriteString(row[0].text)
+				row = row[1:]
 			}
-			i++
-			continue
-		}
-		j, ww := i, 0
-		for j < len(atoms) && !atoms[j].space && !atoms[j].brk {
-			ww += atoms[j].w
-			j++
-		}
-		if col+ww > w && col > 0 {
-			flush()
-		}
-		for k := i; k < j; k++ {
-			if col+atoms[k].w > w && col > 0 {
-				flush()
+			if joined.Len() > 0 {
+				span.text = joined.String()
 			}
-			cur = append(cur, atoms[k])
-			col += atoms[k].w
+			out = append(out, span)
 		}
-		i = j
-	}
-	if len(cur) > 0 || len(lines) == 0 {
-		flush()
+		lines[i] = out
 	}
 	return lines
-}
-
-func spansOf(atoms []mdAtom) []mdSpan {
-	var out []mdSpan
-	var b strings.Builder
-	for i, a := range atoms {
-		b.WriteString(a.text)
-		if i == len(atoms)-1 || atoms[i+1].style != a.style || atoms[i+1].link != a.link {
-			out = append(out, mdSpan{text: b.String(), style: a.style, link: a.link})
-			b.Reset()
-		}
-	}
-	return out
 }
 
 // Draw draws the text in r.
