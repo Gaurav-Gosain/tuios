@@ -1,13 +1,13 @@
 package main
 
 import (
-	"image/color"
 	"bufio"
 	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"os"
 	"path/filepath"

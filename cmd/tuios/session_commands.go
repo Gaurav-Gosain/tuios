@@ -1,10 +1,10 @@
 package main
 
 import (
-	"image/color"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
 	"io"
 	"log"
 	"os"

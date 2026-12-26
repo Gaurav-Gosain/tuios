@@ -1,9 +1,9 @@
 package main
 
 import (
-	"image/color"
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"os"
 	"strings"
 	"time"
