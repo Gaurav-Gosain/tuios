@@ -62,6 +62,13 @@ stubborn)
   stty raw -echo
   menu
   while k=$(dd bs=1 count=1 2>/dev/null); do printf '%s' "$k" >> "$out"; done;;
+question)
+  stty raw -echo
+  printf '\033[2J\033[H────────────────────────────────\r\n  Which file should I edit first?\r\n  ❯ 1. main.go\r\n    2. util.go\r\n  Enter to confirm · Esc to cancel\r\n────────────────────────────────\r\n❯\r\n────────────────────────────────\r\n  ⏵⏵ auto mode on (shift+tab to cycle)'
+  k=$(dd bs=1 count=1 2>/dev/null)
+  printf '%s' "$k" >> "$out"
+  printf '\033[2J\033[Hanswered\r\n'
+  sleep 60;;
 trust)
   stty raw -echo
   printf '\033[2J\033[H Trust this folder? Codex can read, edit, and run files here.\r\n\r\n \342\200\272 1. Trust and continue\r\n   2. Back to Agent Command Center\r\n\r\n enter continue \302\267 esc back\r\n'

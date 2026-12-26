@@ -147,7 +147,8 @@ func (d *Daemon) leadRespondParams(pa *paneAuth, params json.RawMessage) (out js
 	if err != nil || !isOwnChild(pa.window, windows[i]) {
 		return nil, nil, false
 	}
-	if d.leadKindsFor(pa, &windows[i]) == 0 {
+	question := d.attention.parentFirst.Load() && parentMayRespond(pa, windows[i])
+	if d.leadKindsFor(pa, &windows[i]) == 0 && !question {
 		if why := d.childApprovalRefusal(pa.window, &windows[i]); why != "" {
 			return nil, childApprovalForbidden(why, ""), true
 		}
