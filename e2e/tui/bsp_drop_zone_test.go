@@ -97,7 +97,9 @@ func carry(t *testing.T, term *tuitest.Terminal, p dropPanes, x, y int) *drag {
 	for i := 1; i <= steps; i++ {
 		mouseMotion(t, term, d.col+(x-d.col)*i/steps, p.c.Y+(y-p.c.Y)*i/steps, tuitest.MouseLeft, 0)
 	}
-	time.Sleep(500 * time.Millisecond)
+	if err := settleScreen(term, uiTimeout); err != nil {
+		t.Fatalf("the screen never settled after the drag: %v", err)
+	}
 	d.mid = readCells(term.Screen())
 	saveArtifact(t, term, d.artifactAt, "2-mid-drag")
 
