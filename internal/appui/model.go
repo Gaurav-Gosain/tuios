@@ -54,7 +54,16 @@ const (
 	refreshAll = refreshAgents | refreshAttention | refreshSessions | refreshHosts
 )
 
-const defaultWatchSettle = 150 * time.Millisecond
+const (
+	defaultWatchSettle = 150 * time.Millisecond
+	defaultWatchRetry  = 250 * time.Millisecond
+	maxWatchRetry      = 2 * time.Second
+)
+
+type attentionEvent struct {
+	action string
+	item   dc.AttentionItem
+}
 
 // Model keeps the lists an app shows up to date from one daemon. Watch
 // keeps it live: an Inbox event changes the items in place, and an event
@@ -64,8 +73,10 @@ type Model struct {
 	changed func()
 	settle  time.Duration
 
-	mu sync.Mutex
-	st State
+	mu        sync.Mutex
+	st        State
+	attReads  int
+	attDuring []attentionEvent
 }
 
 // NewModel is a model of the daemon behind r. changed runs after each
@@ -103,7 +114,22 @@ func (m *Model) refresh(mask refreshMask) error {
 	}
 	m.mu.Lock()
 	opened := m.st.Opened
+	attMark := 0
+	if mask&refreshAttention != 0 {
+		m.attReads++
+		attMark = len(m.attDuring)
+	}
 	m.mu.Unlock()
+	if mask&refreshAttention != 0 {
+		defer func() {
+			m.mu.Lock()
+			m.attReads--
+			if m.attReads == 0 {
+				m.attDuring = nil
+			}
+			m.mu.Unlock()
+		}()
+	}
 
 	var (
 		agents   []dc.Agent
@@ -134,7 +160,11 @@ func (m *Model) refresh(mask refreshMask) error {
 			m.st.Agents = agents
 		}
 		if mask&refreshAttention != 0 {
-			m.st.Items = items
+			merged := items
+			for _, ev := range m.attDuring[attMark:] {
+				merged = applyAttention(merged, ev.action, ev.item)
+			}
+			m.st.Items = merged
 		}
 		if mask&refreshSessions != 0 {
 			m.st.Sessions = sessions
@@ -142,9 +172,11 @@ func (m *Model) refresh(mask refreshMask) error {
 		if mask&refreshHosts != 0 {
 			m.st.Hosts, m.st.Local = hosts, local
 		}
-		m.st.Err = ""
 		if mask == refreshAll {
 			m.st.Read = opened
+		}
+		if mask == refreshAll || m.st.Read == m.st.Opened {
+			m.st.Err = ""
 		}
 		m.st.Refreshed = time.Now()
 	}
@@ -163,7 +195,9 @@ var WatchTypes = []string{
 // Watch keeps the model live until ctx ends. It reads every list again
 // each time the stream opens, since events from before it are lost.
 // Rapid refresh-triggering events are coalesced into a single scoped refresh
-// so bursts do not flood the daemon or the wire.
+// so bursts do not flood the daemon or the wire. Attention events that arrive
+// during an in-flight read are replayed on its result, and any failed read is
+// carried forward and retried until it succeeds.
 func (m *Model) Watch(ctx context.Context) {
 	var (
 		mu        sync.Mutex
@@ -184,6 +218,50 @@ func (m *Model) Watch(ctx context.Context) {
 		timer.Stop()
 		defer timer.Stop()
 		armed := false
+
+		retryTimer := time.NewTimer(time.Hour)
+		retryTimer.Stop()
+		defer retryTimer.Stop()
+		retryArmed := false
+		retryDelay := defaultWatchRetry
+		var failed refreshMask
+
+		stopTimer := func(t *time.Timer, on *bool) {
+			if !*on {
+				return
+			}
+			if !t.Stop() {
+				select {
+				case <-t.C:
+				default:
+				}
+			}
+			*on = false
+		}
+
+		runRefresh := func(mask refreshMask) {
+			mask |= failed
+			m.mu.Lock()
+			if m.st.Up && m.st.Read != m.st.Opened {
+				mask |= refreshAll
+			}
+			m.mu.Unlock()
+			if mask == 0 {
+				return
+			}
+			if err := m.refresh(mask); err != nil {
+				failed = mask
+				stopTimer(retryTimer, &retryArmed)
+				retryTimer.Reset(retryDelay)
+				retryArmed = true
+				retryDelay = min(retryDelay*2, maxWatchRetry)
+				return
+			}
+			failed = 0
+			retryDelay = defaultWatchRetry
+			stopTimer(retryTimer, &retryArmed)
+		}
+
 		for {
 			select {
 			case <-ctx.Done():
@@ -197,23 +275,13 @@ func (m *Model) Watch(ctx context.Context) {
 					continue
 				}
 				if imm || m.settle <= 0 {
-					if armed {
-						if !timer.Stop() {
-							select {
-							case <-timer.C:
-							default:
-							}
-						}
-						armed = false
-					}
+					stopTimer(timer, &armed)
 					mu.Lock()
 					mask := pending
 					pending = 0
 					immediate = false
 					mu.Unlock()
-					if mask != 0 {
-						_ = m.refresh(mask)
-					}
+					runRefresh(mask)
 					continue
 				}
 				if !armed {
@@ -227,9 +295,16 @@ func (m *Model) Watch(ctx context.Context) {
 				pending = 0
 				immediate = false
 				mu.Unlock()
-				if mask != 0 {
-					_ = m.refresh(mask)
-				}
+				runRefresh(mask)
+			case <-retryTimer.C:
+				retryArmed = false
+				stopTimer(timer, &armed)
+				mu.Lock()
+				mask := pending
+				pending = 0
+				immediate = false
+				mu.Unlock()
+				runRefresh(mask)
 			}
 		}
 	}()
@@ -283,6 +358,9 @@ func (m *Model) applyMask(ev dc.Event) refreshMask {
 		}
 		m.mu.Lock()
 		m.st.Items = applyAttention(m.st.Items, ev.Action, *ev.Attention)
+		if m.attReads > 0 {
+			m.attDuring = append(m.attDuring, attentionEvent{action: ev.Action, item: *ev.Attention})
+		}
 		m.mu.Unlock()
 		m.changed()
 		return 0

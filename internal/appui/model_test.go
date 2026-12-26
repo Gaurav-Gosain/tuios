@@ -191,3 +191,146 @@ func TestModelWatchCoalescesAndScopesRefreshes(t *testing.T) {
 		t.Fatal("Model.Watch did not exit after ctx cancel")
 	}
 }
+
+type zzStub struct {
+	mu        sync.Mutex
+	items     string
+	slow      time.Duration
+	failFirst string
+	conns     []net.Conn
+	calls     map[string]int
+}
+
+func (s *zzStub) Open(context.Context, dc.OpenOptions) (net.Conn, error) {
+	c, srv := net.Pipe()
+	go s.serve(srv)
+	return c, nil
+}
+func (s *zzStub) Status() dc.TransportStatus { return dc.TransportStatus{Name: "zz", State: dc.TransportUp} }
+func (s *zzStub) Caps() dc.Caps              { return 0 }
+func (s *zzStub) Close() error               { return nil }
+func (s *zzStub) emit(ev string) {
+	s.mu.Lock()
+	cs := append([]net.Conn(nil), s.conns...)
+	s.mu.Unlock()
+	for _, c := range cs {
+		_ = c.SetWriteDeadline(time.Now().Add(3 * time.Second))
+		_, _ = c.Write([]byte(ev + "\n"))
+	}
+}
+func (s *zzStub) serve(c net.Conn) {
+	defer c.Close()
+	br := bufio.NewReader(c)
+	for {
+		line, err := br.ReadBytes('\n')
+		if err != nil {
+			return
+		}
+		var req struct {
+			ID   json.RawMessage
+			Verb string
+		}
+		_ = json.Unmarshal(line, &req)
+		s.mu.Lock()
+		s.calls[req.Verb]++
+		first, items := s.calls[req.Verb] == 1, s.items
+		s.mu.Unlock()
+		res := "{}"
+		switch req.Verb {
+		case "hello":
+			res = `{"version":"test","protocol":1}`
+		case "list-agents":
+			res = `{"agents":[]}`
+		case "list-attention":
+			res = `{"items":[` + items + `]}`
+		case "list-sessions":
+			time.Sleep(s.slow)
+			res = `{"sessions":[]}`
+		case "list-hosts":
+			res = `{"hosts":[]}`
+		case "subscribe":
+			_, _ = fmt.Fprintf(c, `{"id":%s,"result":{"type":"subscribed"}}`+"\n", req.ID)
+			s.mu.Lock()
+			s.conns = append(s.conns, c)
+			s.mu.Unlock()
+			_, _ = br.ReadByte()
+			return
+		}
+		if first && req.Verb == s.failFirst {
+			_, _ = fmt.Fprintf(c, `{"id":%s,"error":{"code":"internal","message":"once"}}`+"\n", req.ID)
+			continue
+		}
+		_, _ = fmt.Fprintf(c, `{"id":%s,"result":%s}`+"\n", req.ID, res)
+	}
+}
+
+const zzItem = `{"id":"q1","kind":"approval","session":"s0","window":"w1","summary":"May I?"}`
+
+func zzWatch(t *testing.T, s *zzStub) *Model {
+	s.calls = map[string]int{}
+	m := NewModel(dc.NewRemote(s, "zz"), nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go m.Watch(ctx)
+	for i := 0; ; i++ {
+		s.mu.Lock()
+		n := len(s.conns)
+		s.mu.Unlock()
+		if n > 0 {
+			return m
+		}
+		if i > 500 {
+			t.Fatal("no subscribe")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// TestZZQuestionDuringTheFirstRead verifies that a question opened by event
+// while the first read after a reconnect is in flight is not overwritten when
+// the older list-attention result lands.
+func TestZZQuestionDuringTheFirstRead(t *testing.T) {
+	s := &zzStub{slow: 300 * time.Millisecond}
+	m := zzWatch(t, s)
+	time.Sleep(120 * time.Millisecond) // list-attention is answered, list-sessions is not
+	s.mu.Lock()
+	s.items = zzItem
+	s.mu.Unlock()
+	s.emit(`{"type":"attention","seq":5,"action":"opened","attention":` + zzItem + `}`)
+	time.Sleep(1200 * time.Millisecond)
+	if st := m.State(); len(st.Items) != 1 {
+		t.Fatalf("the open question is not in the list: %d items, err %q", len(st.Items), st.Err)
+	}
+}
+
+// TestZZOneFailedFirstRead verifies that when one list fails in the first read,
+// later events (and retry) repair all four lists and restore Fresh.
+func TestZZOneFailedFirstRead(t *testing.T) {
+	s := &zzStub{failFirst: "list-sessions", items: zzItem}
+	m := zzWatch(t, s)
+	time.Sleep(300 * time.Millisecond)
+	for i := range 3 {
+		s.emit(fmt.Sprintf(`{"type":"agent-state","seq":%d,"session":"s0","window":"w1","state":"working"}`, 6+i))
+		time.Sleep(400 * time.Millisecond)
+	}
+	if st := m.State(); len(st.Items) != 1 || !st.Fresh() {
+		t.Fatalf("after 3 more events: %d items (1 is open), fresh %v, err shown %q", len(st.Items), st.Fresh(), st.Err)
+	}
+}
+
+// TestModelWatchRetriesFailedFirstReadWithoutMoreEvents verifies that a
+// transient failure on the first read recovers automatically via retry even if
+// no further events arrive.
+func TestModelWatchRetriesFailedFirstReadWithoutMoreEvents(t *testing.T) {
+	s := &zzStub{failFirst: "list-sessions", items: zzItem}
+	m := zzWatch(t, s)
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if st := m.State(); len(st.Items) == 1 && st.Fresh() && st.Err == "" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	st := m.State()
+	t.Fatalf("did not recover without more events: items=%d fresh=%v err=%q", len(st.Items), st.Fresh(), st.Err)
+}

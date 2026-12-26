@@ -9,6 +9,17 @@ func (sub *ptySubscriber) isAwayPaused() bool {
 	return a != nil && a.Load() && sub.frames.Load()
 }
 
+// markAwaySkipped records that output or a resize was skipped while away, then
+// re-checks isAwayPaused. This store-load barrier pairs with setClientAway
+// (awayFlag.Store(false) followed by awaySkipped.Load()) so a concurrent return
+// can never miss waking the subscriber stream.
+func (sub *ptySubscriber) markAwaySkipped() {
+	sub.awaySkipped.Store(true)
+	if !sub.isAwayPaused() {
+		sub.out.Signal()
+	}
+}
+
 // ClientAwayPayload is the body of MsgClientAway.
 type ClientAwayPayload struct {
 	Away bool `json:"away"`

@@ -5273,7 +5273,7 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool, pics []*viewerPic
 				continue
 			}
 			if sub.isAwayPaused() {
-				sub.awaySkipped.Store(true)
+				sub.markAwaySkipped()
 				continue
 			}
 			if sub.open != nil {
@@ -5302,7 +5302,7 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool, pics []*viewerPic
 	if fan := p.fanOutMedia(segs); fan != nil {
 		for clientID, sub := range p.subscribers {
 			if sub.isAwayPaused() {
-				sub.awaySkipped.Store(true)
+				sub.markAwaySkipped()
 				continue
 			}
 			p.route(clientID, sub, fan.segsFor(sub, segs))
@@ -5311,7 +5311,7 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool, pics []*viewerPic
 	}
 	for clientID, sub := range p.subscribers {
 		if sub.isAwayPaused() {
-			sub.awaySkipped.Store(true)
+			sub.markAwaySkipped()
 			continue
 		}
 		held = held || !sub.gapped.Load()

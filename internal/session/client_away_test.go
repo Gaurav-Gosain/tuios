@@ -589,3 +589,70 @@ gotB:
 		t.Fatal("returning window A did not receive MsgPTYFrame")
 	}
 }
+
+// TestAwayOldClientWithoutFramesGetsAllOutput ensures a legacy client that did
+// not negotiate FeaturePTYFrames still receives all PTY output while away.
+func TestAwayOldClientWithoutFramesGetsAllOutput(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess, err := d.manager.CreateSession("old", &SessionConfig{}, 120, 40)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopSessionSaver(sess)
+	w, err := sess.AddDaemonWindow("p0", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pty := sess.GetPTY(w.PTYID)
+
+	cc, br, _ := dialAwayTestClient(t, sp, "old", []string{
+		string(FeatureClientAway),
+		string(FeatureRemoteHistory),
+	})
+	send := func(mt MessageType, payload any) {
+		m, err := NewMessage(mt, payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := WriteMessage(cc, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(MsgSubscribePTY, &SubscribePTYPayload{PTYID: w.PTYID, Frames: false})
+
+	gotOut := make(chan []byte, 64)
+	go func() {
+		for {
+			m, err := ReadMessage(br)
+			if err != nil {
+				return
+			}
+			if m.Type == MsgPTYOutput {
+				if _, data, err := ParseBinaryPTYMessage(m.Payload); err == nil {
+					select {
+					case gotOut <- append([]byte(nil), data...):
+					default:
+					}
+				}
+			}
+		}
+	}()
+	time.Sleep(100 * time.Millisecond)
+
+	send(MsgClientAway, &ClientAwayPayload{Away: true})
+	time.Sleep(80 * time.Millisecond)
+	pty.feedReads([]byte("WHILE_AWAY_OLD_CLIENT"))
+	send(MsgClientAway, &ClientAwayPayload{Away: false})
+
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case data := <-gotOut:
+			if bytes.Contains(data, []byte("WHILE_AWAY_OLD_CLIENT")) {
+				return
+			}
+		case <-deadline:
+			t.Fatal("legacy client without FeaturePTYFrames lost output while away")
+		}
+	}
+}
