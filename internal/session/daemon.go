@@ -829,9 +829,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.manager.dirEnvSource.Store(&dirEnvSource)
 	d.SetDisplay(cfg.Display)
 	d.attention = newAttentionStore(d.events.publish, d.events.currentSeq)
-	d.usage.quotas.OnReset = func(name, message string) {
-		d.attention.noteOwnNotice(AttentionItem{Kind: AttentionNotice, Name: name, Summary: message, noPush: true})
-	}
+	d.usage.quotas.OnReset = d.attention.noteQuotaReset
 	d.attention.leadMayAnswer = func(window string) bool { return d.manager.grants.leadOf(window) != 0 }
 	d.awake = newAwakeKeeper(d.workingAgents, d.busyPanes, d.events.publish)
 	d.awake.push = d.broadcastKeepAwake

@@ -144,4 +144,9 @@ func TestQuotaResetIsQuiet(t *testing.T) {
 	if len(d.notify.web.sent) != 0 || len(d.notify.queue) != 0 {
 		t.Fatal("queued a push for a quota reset")
 	}
+	d.usage.quotas.OnReset("Codex", message)
+	next := attentionOf(d, "")
+	if len(next) != 1 || next[0].ID == items[0].ID || next[0].Since <= items[0].Since || !next[0].noPush {
+		t.Fatalf("later reset reused the previous notice: %+v", next)
+	}
 }

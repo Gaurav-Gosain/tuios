@@ -34,6 +34,14 @@ type usageCache struct {
 	rows   []usageRow
 }
 
+func (a *attentionStore) noteQuotaReset(name, message string) {
+	it := AttentionItem{Kind: AttentionNotice, Name: name, Summary: attentionText(message, attentionMaxSummary), noPush: true}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.closeKeyLocked(attentionItemKey(&it), AttentionClosedResolved)
+	a.upsertLocked(it)
+}
+
 func (d *Daemon) verbPaneUsage(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
