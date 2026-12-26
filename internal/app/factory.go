@@ -322,7 +322,6 @@ func NewOS(opts OSOptions) *OS {
 			os.projectNoticeOnStart(opts.Client == ClientLocal)
 		}
 		os.ListKeys = config.ListKeymap(cfg)
-		os.ConfigWarnings = config.ConfigWarningsWithRegistry(cfg, opts.KeybindRegistry)
 		if opts.BrowserClient {
 			os.ConfigNotices = append(os.ConfigNotices, browserAlertNotices(cfg)...)
 			os.ConfigNotices = append(os.ConfigNotices,
