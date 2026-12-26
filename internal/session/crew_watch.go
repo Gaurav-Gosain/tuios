@@ -12,6 +12,11 @@ type crewWatch struct {
 	last   CrewMap
 }
 
+func (e CrewEvent) sameInteraction(other CrewEvent) bool {
+	e.Session = other.Session
+	return e == other
+}
+
 func (w *crewWatch) changes(now CrewMap) CrewMap {
 	delta := CrewMap{Type: "crew_delta", Host: now.Host, Untrusted: true, Agents: []CrewAgent{}, Events: []CrewEvent{}}
 	prev := make(map[string]int, len(w.last.Agents))
@@ -31,11 +36,14 @@ func (w *crewWatch) changes(now CrewMap) CrewMap {
 	}
 	old := w.last.Events
 	for _, e := range now.Events {
+		if e.At < w.last.eventFloor[e.sessionID] {
+			continue
+		}
 		for len(old) > 0 && old[0].At < e.At {
 			old = old[1:]
 		}
 		i := 0
-		for i < len(old) && old[i].At == e.At && old[i] != e {
+		for i < len(old) && old[i].At == e.At && !e.sameInteraction(old[i]) {
 			i++
 		}
 		if i == len(old) || old[i].At != e.At {

@@ -22,6 +22,8 @@ type CrewMap struct {
 	Untrusted bool         `json:"untrusted"`
 	Agents    []CrewAgent  `json:"agents"`
 	Events    []CrewEvent  `json:"events"`
+
+	eventFloor map[string]int64
 }
 
 // CrewAgent contains the stable fields of an agent card.
@@ -56,6 +58,8 @@ type CrewEvent struct {
 	TaskID   string `json:"task_id,omitempty"`
 	FromHost string `json:"from_host,omitempty"`
 	ToHost   string `json:"to_host,omitempty"`
+
+	sessionID string
 }
 
 const crewLimit = 128
@@ -274,8 +278,15 @@ func (d *Daemon) crewSnapshot(cs *connState, single *Session) CrewMap {
 		}
 		sortCrewEvents(events)
 		events = events[max(0, len(events)-crewLimit):]
+		if len(events) == crewLimit {
+			if out.eventFloor == nil {
+				out.eventFloor = make(map[string]int64)
+			}
+			out.eventFloor[s.ID] = events[0].At
+		}
 		for i := range events {
 			events[i].Session = name
+			events[i].sessionID = s.ID
 		}
 		out.Events = append(out.Events, events...)
 		for i := range windows {
