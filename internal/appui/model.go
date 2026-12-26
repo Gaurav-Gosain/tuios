@@ -2,6 +2,7 @@ package appui
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -57,8 +58,19 @@ const (
 const (
 	defaultWatchSettle = 150 * time.Millisecond
 	defaultWatchRetry  = 250 * time.Millisecond
-	maxWatchRetry      = 2 * time.Second
+	maxWatchRetry      = time.Minute
+	refreshBitCount    = 4
 )
+
+func nextWatchRetry(d time.Duration) time.Duration {
+	if d <= 0 {
+		return defaultWatchRetry
+	}
+	if d >= maxWatchRetry/4 {
+		return maxWatchRetry
+	}
+	return d * 4
+}
 
 type attentionEvent struct {
 	action string
@@ -75,6 +87,7 @@ type Model struct {
 
 	mu        sync.Mutex
 	st        State
+	readMask  refreshMask
 	attReads  int
 	attDuring []attentionEvent
 }
@@ -105,12 +118,30 @@ func (m *Model) State() State {
 
 // Refresh reads every list again.
 func (m *Model) Refresh() error {
-	return m.refresh(refreshAll)
+	_, _, err := m.refresh(refreshAll)
+	return err
 }
 
-func (m *Model) refresh(mask refreshMask) error {
+func isTransportErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	var verr *dc.VerbCallError
+	return !errors.As(err, &verr)
+}
+
+func isPermanentVerbErr(err error) bool {
+	switch dc.VerbErrCode(err) {
+	case dc.ErrVerbUnknownVerb, dc.ErrVerbProtocolMismatch, dc.ErrVerbNotHuman,
+		"forbidden", "invalid_params", "invalid_request":
+		return true
+	}
+	return false
+}
+
+func (m *Model) refresh(mask refreshMask) (retryMask, refusedMask refreshMask, err error) {
 	if mask == 0 {
-		return nil
+		return 0, 0, nil
 	}
 	m.mu.Lock()
 	opened := m.st.Opened
@@ -132,57 +163,100 @@ func (m *Model) refresh(mask refreshMask) error {
 	}
 
 	var (
-		agents   []dc.Agent
-		items    []dc.AttentionItem
-		sessions []dc.SessionRow
-		hosts    []dc.HostReport
-		local    dc.HostReport
-		err      error
+		agents    []dc.Agent
+		items     []dc.AttentionItem
+		sessions  []dc.SessionRow
+		hosts     []dc.HostReport
+		local     dc.HostReport
+		okMask    refreshMask
+		firstErr  error
+		linkBroke bool
 	)
+	record := func(bit refreshMask, err error) {
+		if err == nil {
+			okMask |= bit
+			return
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+		if isPermanentVerbErr(err) {
+			refusedMask |= bit
+			return
+		}
+		retryMask |= bit
+		if isTransportErr(err) {
+			linkBroke = true
+		}
+	}
+
 	if mask&refreshAgents != 0 {
-		agents, err = m.r.Agents()
+		var callErr error
+		agents, callErr = m.r.Agents()
+		record(refreshAgents, callErr)
 	}
-	if err == nil && mask&refreshAttention != 0 {
-		items, err = m.attention()
+	if mask&refreshAttention != 0 {
+		if linkBroke {
+			retryMask |= refreshAttention
+		} else {
+			var callErr error
+			items, callErr = m.attention()
+			record(refreshAttention, callErr)
+		}
 	}
-	if err == nil && mask&refreshSessions != 0 {
-		sessions, err = m.r.Sessions()
+	if mask&refreshSessions != 0 {
+		if linkBroke {
+			retryMask |= refreshSessions
+		} else {
+			var callErr error
+			sessions, callErr = m.r.Sessions()
+			record(refreshSessions, callErr)
+		}
 	}
-	if err == nil && mask&refreshHosts != 0 {
-		hosts, local, err = m.r.Hosts()
+	if mask&refreshHosts != 0 {
+		if linkBroke {
+			retryMask |= refreshHosts
+		} else {
+			var callErr error
+			hosts, local, callErr = m.r.Hosts()
+			record(refreshHosts, callErr)
+		}
 	}
 
 	m.mu.Lock()
-	if err != nil {
-		m.st.Err = err.Error()
-	} else {
-		if mask&refreshAgents != 0 {
-			m.st.Agents = agents
+	if okMask&refreshAgents != 0 {
+		m.st.Agents = agents
+	}
+	if okMask&refreshAttention != 0 {
+		merged := items
+		for _, ev := range m.attDuring[attMark:] {
+			merged = applyAttention(merged, ev.action, ev.item)
 		}
-		if mask&refreshAttention != 0 {
-			merged := items
-			for _, ev := range m.attDuring[attMark:] {
-				merged = applyAttention(merged, ev.action, ev.item)
+		m.st.Items = merged
+	}
+	if okMask&refreshSessions != 0 {
+		m.st.Sessions = sessions
+	}
+	if okMask&refreshHosts != 0 {
+		m.st.Hosts, m.st.Local = hosts, local
+	}
+	if okMask != 0 {
+		if m.st.Opened == opened {
+			m.readMask |= okMask
+			if m.readMask == refreshAll {
+				m.st.Read = opened
 			}
-			m.st.Items = merged
-		}
-		if mask&refreshSessions != 0 {
-			m.st.Sessions = sessions
-		}
-		if mask&refreshHosts != 0 {
-			m.st.Hosts, m.st.Local = hosts, local
-		}
-		if mask == refreshAll {
-			m.st.Read = opened
-		}
-		if mask == refreshAll || m.st.Read == m.st.Opened {
-			m.st.Err = ""
 		}
 		m.st.Refreshed = time.Now()
 	}
+	if firstErr != nil {
+		m.st.Err = firstErr.Error()
+	} else if m.st.Read == m.st.Opened {
+		m.st.Err = ""
+	}
 	m.mu.Unlock()
 	m.changed()
-	return err
+	return retryMask, refusedMask, firstErr
 }
 
 // WatchTypes are the events the model reads.
@@ -196,13 +270,16 @@ var WatchTypes = []string{
 // each time the stream opens, since events from before it are lost.
 // Rapid refresh-triggering events are coalesced into a single scoped refresh
 // so bursts do not flood the daemon or the wire. Attention events that arrive
-// during an in-flight read are replayed on its result, and any failed read is
-// carried forward and retried until it succeeds.
+// during an in-flight read are replayed on its result, lists that succeed are
+// kept, transiently failed lists back off up to a minute, and verbs the daemon
+// does not know or refuses are not retried until the stream opens again.
 func (m *Model) Watch(ctx context.Context) {
 	var (
 		mu        sync.Mutex
 		pending   refreshMask
 		immediate bool
+		resetFail bool
+		down      bool
 		wake      = make(chan struct{}, 1)
 		done      = make(chan struct{})
 	)
@@ -223,8 +300,11 @@ func (m *Model) Watch(ctx context.Context) {
 		retryTimer.Stop()
 		defer retryTimer.Stop()
 		retryArmed := false
-		retryDelay := defaultWatchRetry
-		var failed refreshMask
+		var (
+			retryAt    [refreshBitCount]time.Time
+			retryDelay [refreshBitCount]time.Duration
+			refused    refreshMask
+		)
 
 		stopTimer := func(t *time.Timer, on *bool) {
 			if !*on {
@@ -239,27 +319,72 @@ func (m *Model) Watch(ctx context.Context) {
 			*on = false
 		}
 
-		runRefresh := func(mask refreshMask) {
-			mask |= failed
-			m.mu.Lock()
-			if m.st.Up && m.st.Read != m.st.Opened {
-				mask |= refreshAll
-			}
-			m.mu.Unlock()
-			if mask == 0 {
-				return
-			}
-			if err := m.refresh(mask); err != nil {
-				failed = mask
-				stopTimer(retryTimer, &retryArmed)
-				retryTimer.Reset(retryDelay)
-				retryArmed = true
-				retryDelay = min(retryDelay*2, maxWatchRetry)
-				return
-			}
-			failed = 0
-			retryDelay = defaultWatchRetry
+		clearRetries := func() {
 			stopTimer(retryTimer, &retryArmed)
+			retryAt = [refreshBitCount]time.Time{}
+			retryDelay = [refreshBitCount]time.Duration{}
+			refused = 0
+		}
+
+		armRetry := func(now time.Time) {
+			stopTimer(retryTimer, &retryArmed)
+			var earliest time.Time
+			for _, t := range retryAt {
+				if t.IsZero() {
+					continue
+				}
+				if earliest.IsZero() || t.Before(earliest) {
+					earliest = t
+				}
+			}
+			if earliest.IsZero() {
+				return
+			}
+			wait := max(time.Duration(0), earliest.Sub(now))
+			retryTimer.Reset(wait)
+			retryArmed = true
+		}
+
+		runRefresh := func(mask refreshMask) {
+			mask &^= refused
+			m.mu.Lock()
+			up := m.st.Up
+			m.mu.Unlock()
+			if !up || mask == 0 {
+				return
+			}
+			retryMask, refusedMask, _ := m.refresh(mask)
+			refused |= refusedMask
+
+			m.mu.Lock()
+			stillUp := m.st.Up
+			m.mu.Unlock()
+			if !stillUp {
+				clearRetries()
+				return
+			}
+
+			now := time.Now()
+			for i := range refreshBitCount {
+				bit := refreshMask(1 << i)
+				if mask&bit == 0 {
+					continue
+				}
+				if refusedMask&bit != 0 || retryMask&bit == 0 {
+					retryAt[i] = time.Time{}
+					retryDelay[i] = 0
+					continue
+				}
+				if retryAt[i].IsZero() || !retryAt[i].After(now) {
+					d := retryDelay[i]
+					if d <= 0 {
+						d = defaultWatchRetry
+					}
+					retryAt[i] = now.Add(d)
+					retryDelay[i] = nextWatchRetry(d)
+				}
+			}
+			armRetry(now)
 		}
 
 		for {
@@ -268,9 +393,20 @@ func (m *Model) Watch(ctx context.Context) {
 				return
 			case <-wake:
 				mu.Lock()
+				isDown := down
+				down = false
+				rst := resetFail
+				resetFail = false
 				imm := immediate
 				has := pending != 0
 				mu.Unlock()
+				if isDown {
+					stopTimer(timer, &armed)
+					clearRetries()
+				}
+				if rst {
+					clearRetries()
+				}
 				if !has {
 					continue
 				}
@@ -298,19 +434,39 @@ func (m *Model) Watch(ctx context.Context) {
 				runRefresh(mask)
 			case <-retryTimer.C:
 				retryArmed = false
-				stopTimer(timer, &armed)
+				now := time.Now()
+				var due refreshMask
+				for i := range refreshBitCount {
+					if !retryAt[i].IsZero() && !retryAt[i].After(now) {
+						due |= refreshMask(1 << i)
+					}
+				}
 				mu.Lock()
-				mask := pending
+				mask := pending | due
 				pending = 0
 				immediate = false
 				mu.Unlock()
-				runRefresh(mask)
+				if mask != 0 {
+					stopTimer(timer, &armed)
+					runRefresh(mask)
+				} else {
+					armRetry(now)
+				}
 			}
 		}
 	}()
 
 	m.r.Watch(ctx, WatchTypes, func(ev dc.Event) {
 		mask := m.applyMask(ev)
+		if ev.Type == dc.WatchDown {
+			mu.Lock()
+			down = true
+			pending = 0
+			immediate = false
+			mu.Unlock()
+			signal()
+			return
+		}
 		if mask == 0 {
 			return
 		}
@@ -318,6 +474,7 @@ func (m *Model) Watch(ctx context.Context) {
 		pending |= mask
 		if ev.Type == dc.WatchUp {
 			immediate = true
+			resetFail = true
 		}
 		mu.Unlock()
 		signal()
@@ -335,6 +492,7 @@ func (m *Model) applyMask(ev dc.Event) refreshMask {
 	case dc.WatchUp:
 		m.mu.Lock()
 		m.st.Opened = marks.Add(1)
+		m.readMask = 0
 		m.mu.Unlock()
 		m.setUp(true)
 		return refreshAll

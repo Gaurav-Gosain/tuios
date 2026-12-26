@@ -197,11 +197,22 @@ type zzStub struct {
 	items     string
 	slow      time.Duration
 	failFirst string
+	failAll   string
+	failCode  string
+	down      bool
+	opens     int
 	conns     []net.Conn
 	calls     map[string]int
 }
 
 func (s *zzStub) Open(context.Context, dc.OpenOptions) (net.Conn, error) {
+	s.mu.Lock()
+	s.opens++
+	down := s.down
+	s.mu.Unlock()
+	if down {
+		return nil, fmt.Errorf("no link")
+	}
 	c, srv := net.Pipe()
 	go s.serve(srv)
 	return c, nil
@@ -256,8 +267,12 @@ func (s *zzStub) serve(c net.Conn) {
 			_, _ = br.ReadByte()
 			return
 		}
-		if first && req.Verb == s.failFirst {
-			_, _ = fmt.Fprintf(c, `{"id":%s,"error":{"code":"internal","message":"once"}}`+"\n", req.ID)
+		if req.Verb == s.failAll || first && req.Verb == s.failFirst {
+			code := s.failCode
+			if code == "" {
+				code = "internal"
+			}
+			_, _ = fmt.Fprintf(c, `{"id":%s,"error":{"code":%q,"message":"once"}}`+"\n", req.ID, code)
 			continue
 		}
 		_, _ = fmt.Fprintf(c, `{"id":%s,"result":%s}`+"\n", req.ID, res)
@@ -333,4 +348,119 @@ func TestModelWatchRetriesFailedFirstReadWithoutMoreEvents(t *testing.T) {
 	}
 	st := m.State()
 	t.Fatalf("did not recover without more events: items=%d fresh=%v err=%q", len(st.Items), st.Fresh(), st.Err)
+}
+
+// TestZZOneListNeverWorks verifies that when one list always fails with a
+// transient error and no events arrive, lists that succeeded are kept
+// (including open questions), only the failed list is retried, and its retry
+// delay backs off toward a minute.
+func TestZZOneListNeverWorks(t *testing.T) {
+	s := &zzStub{failAll: "list-hosts", items: zzItem}
+	m := zzWatch(t, s)
+	time.Sleep(12 * time.Second)
+	s.mu.Lock()
+	nAgents := s.calls["list-agents"]
+	nAtt := s.calls["list-attention"]
+	nSess := s.calls["list-sessions"]
+	nHosts := s.calls["list-hosts"]
+	s.mu.Unlock()
+	st := m.State()
+	t.Logf("in 12 s with no event: agents=%d attention=%d sessions=%d hosts=%d items=%d err=%q",
+		nAgents, nAtt, nSess, nHosts, len(st.Items), st.Err)
+	if nAgents != 1 || nAtt != 1 || nSess != 1 {
+		t.Fatalf("succeeded lists were re-read: agents=%d attention=%d sessions=%d, want 1 each", nAgents, nAtt, nSess)
+	}
+	if nHosts > 4 {
+		t.Fatalf("failed list-hosts retried too often: %d calls in 12 s", nHosts)
+	}
+	if len(st.Items) != 1 {
+		t.Fatalf("open question lost when list-hosts failed: %d items", len(st.Items))
+	}
+}
+
+// TestModelWatchStopsImmediatelyForUnknownOrRefusedVerb verifies that when a
+// daemon does not know a verb or refuses it, Watch keeps the lists that
+// succeeded, stops retrying the failed verb immediately (1 call total), and
+// still refreshes other lists on subsequent events.
+func TestModelWatchStopsImmediatelyForUnknownOrRefusedVerb(t *testing.T) {
+	for _, code := range []string{dc.ErrVerbUnknownVerb, "forbidden"} {
+		t.Run(code, func(t *testing.T) {
+			s := &zzStub{failAll: "list-hosts", failCode: code, items: zzItem}
+			m := zzWatch(t, s)
+			time.Sleep(600 * time.Millisecond)
+
+			s.emit(`{"type":"host-changed","seq":10,"host":"mac"}`)
+			s.emit(`{"type":"agent-state","seq":11,"session":"s0","window":"w1","state":"working"}`)
+			time.Sleep(400 * time.Millisecond)
+
+			s.mu.Lock()
+			nAgents := s.calls["list-agents"]
+			nAtt := s.calls["list-attention"]
+			nSess := s.calls["list-sessions"]
+			nHosts := s.calls["list-hosts"]
+			s.mu.Unlock()
+			st := m.State()
+			if nHosts != 1 {
+				t.Fatalf("%s: list-hosts called %d times, want 1", code, nHosts)
+			}
+			if nAtt != 1 {
+				t.Fatalf("%s: list-attention called %d times, want 1", code, nAtt)
+			}
+			if nAgents < 2 || nSess < 2 {
+				t.Fatalf("%s: later agent-state did not refresh agents/sessions: agents=%d sessions=%d", code, nAgents, nSess)
+			}
+			if len(st.Items) != 1 {
+				t.Fatalf("%s: open question lost: %d items", code, len(st.Items))
+			}
+			if st.Err == "" {
+				t.Fatalf("%s: expected error recorded in State.Err", code)
+			}
+		})
+	}
+}
+
+// TestModelWatchBackoffReachesOneMinute verifies that retry backoff grows
+// exponentially and caps at one minute.
+func TestModelWatchBackoffReachesOneMinute(t *testing.T) {
+	want := []time.Duration{
+		250 * time.Millisecond,
+		time.Second,
+		4 * time.Second,
+		16 * time.Second,
+		time.Minute,
+		time.Minute,
+	}
+	d := defaultWatchRetry
+	for i, w := range want {
+		if d != w {
+			t.Fatalf("step %d: got %v, want %v", i, d, w)
+		}
+		d = nextWatchRetry(d)
+	}
+}
+
+// TestZZLinkGone verifies that when the link drops and stays away, Watch does
+// not add extra connection retries on top of Remote.Watch's own reconnect loop.
+func TestZZLinkGone(t *testing.T) {
+	s := &zzStub{failAll: "list-sessions"}
+	m := zzWatch(t, s)
+	time.Sleep(100 * time.Millisecond)
+	s.mu.Lock()
+	s.down = true
+	for _, c := range s.conns {
+		_ = c.Close()
+	}
+	s.mu.Unlock()
+	time.Sleep(3 * time.Second)
+	s.mu.Lock()
+	a := s.opens
+	s.mu.Unlock()
+	time.Sleep(6 * time.Second)
+	s.mu.Lock()
+	b := s.opens
+	s.mu.Unlock()
+	t.Logf("link gone, up %v: %d tries to open a connection in 6 s", m.State().Up, b-a)
+	if b-a > 3 {
+		t.Fatalf("too many connection tries while link gone: %d", b-a)
+	}
 }
