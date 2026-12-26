@@ -36,24 +36,50 @@ func (p callerAgentProc) env(name string) (string, bool) {
 	return procinfo.EnvVar(p.pid, name)
 }
 
-func (d *Daemon) callerAgents(cs *connState) (agents, helpers []callerAgentProc) {
+type callerChain struct {
+	agents, helpers []callerAgentProc
+	wrappers        []int
+}
+
+func (d *Daemon) callerAgents(cs *connState) (c callerChain) {
 	if cs == nil || cs.peerPID <= 1 || d.agentMatcher.registry == nil {
-		return nil, nil
+		return c
 	}
-	self := os.Getpid()
+	self, below := os.Getpid(), ""
 	for cur, depth := cs.peerPID, 0; depth < paneOriginMaxDepth && cur > 1 && cur != self; depth++ {
-		if p, ok := d.agentProcess(cur); ok && harness.PermissionHelper(p.harness, p.argv) {
-			helpers = append(helpers, p)
-		} else if ok {
-			agents = append(agents, p)
+		p, ok := d.agentProcess(cur)
+		switch {
+		case !ok:
+		case harness.PermissionHelper(p.harness, p.argv):
+			c.helpers = append(c.helpers, p)
+		case p.harness == below && runsShellScript(p.argv):
+			c.wrappers = append(c.wrappers, cur)
+		default:
+			c.agents = append(c.agents, p)
 		}
+		below = p.harness
 		ppid, _, ok := readProcLineage(cur)
 		if !ok {
 			break
 		}
 		cur = ppid
 	}
-	return agents, helpers
+	return c
+}
+
+func runsShellScript(argv []string) bool {
+	if len(argv) < 2 || !loginShells[harness.BaseName(argv[0])] {
+		return false
+	}
+	for _, arg := range argv[1:] {
+		if !strings.HasPrefix(arg, "-") {
+			return true
+		}
+		if !strings.HasPrefix(arg, "--") && strings.Contains(arg, "c") {
+			return false
+		}
+	}
+	return false
 }
 
 func (d *Daemon) agentProcess(pid int) (callerAgentProc, bool) {
@@ -63,8 +89,8 @@ func (d *Daemon) agentProcess(pid int) (callerAgentProc, bool) {
 }
 
 func (d *Daemon) callerIsAgent(cs *connState) bool {
-	agents, helpers := d.callerAgents(cs)
-	return len(agents)+len(helpers) > 0
+	c := d.callerAgents(cs)
+	return len(c.agents)+len(c.helpers) > 0
 }
 
 // AgentStart is the permission mode in which tuios started the first agent of
@@ -73,6 +99,18 @@ type AgentStart struct {
 	Harness string                  `json:"harness"`
 	Mode    string                  `json:"mode,omitempty"`
 	Level   harness.PermissionLevel `json:"level"`
+	// Idle is true while a restored pane runs a new shell in the place of that
+	// agent. The mode then holds nobody until the agent is resumed there.
+	Idle bool `json:"idle,omitempty"`
+}
+
+func (s *AgentStart) idle(idle bool) *AgentStart {
+	if s == nil || s.Idle == idle {
+		return s
+	}
+	next := *s
+	next.Idle = idle
+	return &next
 }
 
 func (d *Daemon) agentStartOf(argv, env []string) *AgentStart {
@@ -118,28 +156,33 @@ func (d *Daemon) callerLimit(cs *connState, pa *paneAuth) (limit AgentStart, fro
 			limit, from, ok = l, says, true
 		}
 	}
-	agents, helpers := d.callerAgents(cs)
+	chain := d.callerAgents(cs)
+	agents := chain.agents
 	var pane WindowState
 	sess := d.sessionHoldingWindow(pa.window)
 	if sess != nil {
 		pane, _ = findWindowState(sess.GetState(), pa.window)
 	}
-	if k := pane.AgentFlags; k != nil && k.PID > 1 && d.agentMatcher.registry != nil {
+	if k := pane.AgentFlags; k != nil && k.PID > 1 && !slices.Contains(chain.wrappers, k.PID) && d.agentMatcher.registry != nil {
 		if _, _, start, live := readProcLink(k.PID); live && start == k.Start {
 			if p, found := d.agentProcess(k.PID); found && !harness.PermissionHelper(p.harness, p.argv) {
 				agents = append(agents, p)
 			}
 		}
 	}
-	if len(agents) == 0 && pane.AgentStart == nil {
-		agents = helpers
+	start := pane.AgentStart
+	if start != nil && (start.Idle || start.Mode == "" && slices.Contains(chain.wrappers, pane.ShellPID)) {
+		start = nil
+	}
+	if len(agents) == 0 && start == nil {
+		agents = chain.helpers
 	}
 	for _, p := range agents {
 		l, ranked := permissionLimit(p.harness, p.argv, p.env)
 		note(l, ranked, "the agent that starts it")
 	}
-	if s := pane.AgentStart; s != nil {
-		note(*s, true, "the agent that tuios started in this pane")
+	if start != nil {
+		note(*start, true, "the agent that tuios started in this pane")
 	}
 	if !ok || sess == nil {
 		return limit, from, ok

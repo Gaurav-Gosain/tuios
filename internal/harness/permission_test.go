@@ -34,6 +34,7 @@ func TestCodexOptionsAreReadHoweverTheyAreWritten(t *testing.T) {
 	}{
 		{[]string{"-c", `sandbox_mode="workspace-write"`, "-c", `approval_policy="never"`}, PermissionAuto, PermissionAuto, true},
 		{[]string{"-c", `sandbox_mode = "workspace-write"`, "-c", `approval_policy = 'never'`}, PermissionAuto, PermissionAuto, true},
+		{[]string{"-c", "sandbox_mode\t=danger-full-access", "-c", "\napproval_policy\n=\t'never'"}, PermissionFull, PermissionFull, true},
 		{[]string{"-csandbox_mode=workspace-write", "--config=approval_policy=never"}, PermissionAuto, PermissionAuto, true},
 		{[]string{"-sworkspace-write", "-a=never"}, PermissionAuto, PermissionAuto, true},
 		{[]string{"-sdanger-full-access", "-anever"}, PermissionFull, PermissionFull, true},

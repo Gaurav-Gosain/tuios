@@ -3,6 +3,7 @@ package harness
 import (
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // PermissionLevel ranks a permission mode. A higher level asks the person
@@ -239,11 +240,11 @@ func PermissionOf(id string, argv []string, env func(string) (string, bool)) (p 
 				i++
 				value = argv[i]
 			}
-			value = strings.Trim(value, `"' `)
+			value = trimSetting(value)
 			key, set, assigned := strings.Cut(value, "=")
 			if assigned {
-				key = strings.Trim(key, `"' `)
-				value = key + "=" + strings.Trim(set, `"' `)
+				key = trimSetting(key)
+				value = key + "=" + trimSetting(set)
 			}
 			row, found := findPermissionRow(h.rows, name+"="+value)
 			switch {
@@ -273,6 +274,10 @@ func PermissionOf(id string, argv []string, env func(string) (string, bool)) (p 
 	}
 	p.Mode = strings.Join(shown, " ")
 	return p, true
+}
+
+func trimSetting(s string) string {
+	return strings.TrimFunc(s, func(r rune) bool { return r == '"' || r == '\'' || unicode.IsSpace(r) })
 }
 
 func (h permissionHarness) level(axes map[string]PermissionLevel) PermissionLevel {

@@ -210,7 +210,7 @@ func callUnder(t *testing.T, sp string, chain []string, calls ...map[string]any)
 		if err := os.Symlink(self, name); err != nil {
 			t.Fatal(err)
 		}
-	} else {
+	} else if !filepath.IsAbs(name) {
 		name = filepath.Join(bin, strings.TrimSuffix(name, "-linux-sandbox"))
 	}
 	var lines []string
@@ -270,8 +270,11 @@ func runFakeCaller(socket string) int {
 	if program == fakeHelperName {
 		program = "codex"
 	}
+	if !filepath.IsAbs(program) {
+		program = filepath.Join(os.Getenv("TUIOS_TEST_CALL_BIN"), program)
+	}
 	cmd := &exec.Cmd{
-		Path: filepath.Join(os.Getenv("TUIOS_TEST_CALL_BIN"), program), Args: words, Stdout: os.Stdout, Stderr: os.Stderr,
+		Path: program, Args: words, Stdout: os.Stdout, Stderr: os.Stderr,
 		Env: append(os.Environ(), "TUIOS_TEST_CALL_CHAIN="+rest, "TUIOS_TEST_CALL_LEAVES="),
 	}
 	if orphan {

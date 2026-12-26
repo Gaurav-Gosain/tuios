@@ -329,3 +329,49 @@ func TestWhatThePromptHolds(t *testing.T) {
 		t.Error("a pane from an older daemon counts as empty")
 	}
 }
+
+// TestAResumedAgentHasTheModeOfItsStart: the mode that a restored pane keeps
+// for its agent holds again from the resume, in each way tuios resumes one, and
+// not after a start that failed.
+func TestAResumedAgentHasTheModeOfItsStart(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip(err)
+	}
+	for _, tc := range []struct {
+		name         string
+		typed, text  bool
+		fails, holds bool
+	}{
+		{name: "in its pane", holds: true},
+		{name: "typed", typed: true, holds: true},
+		{name: "in a new pane", typed: true, text: true, holds: true},
+		{name: "typed and failed", typed: true, fails: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEndedCrew(t)
+			id, pty := e.shell("ui", bash, tc.typed)
+			changePane(t, e.sess, id, func(w *WindowState) { w.AgentStart = &AgentStart{Harness: "claude-code", Idle: true} })
+			if tc.text {
+				e.write(pty, "echo some text")
+				waitPaneHolds(t, e.c, "crew", id, "echo some text")
+			}
+			if tc.fails {
+				e.end("ui", "3")
+			}
+			fresh, _ := e.resume(id)["window_id"].(string)
+			if (fresh != id) != tc.text {
+				t.Fatalf("the agent is in pane %s, and the old pane is %s", fresh, id)
+			}
+			eventually(t, "the agent runs", 5*time.Second, func() bool { return e.starts("ui") == 1 })
+			eventually(t, "the mode of the start", 8*time.Second, func() bool {
+				w, _ := findWindowState(e.sess.GetState(), fresh)
+				_, row := e.offer(fresh)
+				return w.AgentStart != nil && w.AgentStart.Idle == !tc.holds && row == tc.fails
+			})
+			if w, _ := findWindowState(e.sess.GetState(), id); tc.text && (w.AgentStart == nil || !w.AgentStart.Idle) {
+				t.Errorf("the old pane, with only a shell, has %+v", w.AgentStart)
+			}
+		})
+	}
+}

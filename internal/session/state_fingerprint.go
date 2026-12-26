@@ -155,6 +155,7 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.str(s.Harness)
 			h.str(s.Mode)
 			h.num(int(s.Level))
+			h.flag(s.Idle)
 		}
 		h.num(len(w.AgentMeta))
 		for _, t := range w.AgentMeta {

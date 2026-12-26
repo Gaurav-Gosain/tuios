@@ -234,7 +234,7 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan *resumePlan) (resumePlan, e
 	}
 	opts := NewWindowOptions{
 		Title: old.Title, Name: old.CustomName, Cwd: firstNonEmpty(old.Cwd, sess.windowStartDir(old.ID)),
-		Workspace: old.Workspace, id: fresh.ID, Grants: savedGrants(old.Grants), modeChecked: true, agentStart: old.AgentStart,
+		Workspace: old.Workspace, id: fresh.ID, Grants: savedGrants(old.Grants), modeChecked: true, agentStart: old.AgentStart.idle(false),
 		Split: &SplitPlacement{Target: old.ID, Side: side, Place: d.findTUIClient(sess.ID) == nil},
 	}
 	undo := func() {}
@@ -376,7 +376,7 @@ func (d *Daemon) reopenResume(sess *Session, before *WindowState, code int) {
 		if code < 0 && sess.agentClaims[w.ID].source == AgentSourceReport {
 			return errResumeChanged
 		}
-		w.AgentLaunch, w.AgentFlags = before.AgentLaunch, before.AgentFlags
+		w.AgentLaunch, w.AgentFlags, w.AgentStart = before.AgentLaunch, before.AgentFlags, before.AgentStart
 		back = *w
 		return nil
 	})

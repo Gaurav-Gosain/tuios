@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 )
@@ -206,4 +207,95 @@ func TestThePaneKeepsTheModeItsAgentStartedIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("after a restore", back)
+}
+
+func claudeScript(t *testing.T, run string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(path, []byte("#!/bin/sh\n"+run+"\nexit $?\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// TestAScriptAroundAnAgentHasNoModeOfItsOwn: a person has a script with the
+// name of the agent, which runs the real one with its options. The script is
+// above the agent and shows no option.
+func TestAScriptAroundAnAgentHasNoModeOfItsOwn(t *testing.T) {
+	d, sp, sess, a1 := childModeFixture(t)
+	const wide = "codex --yolo"
+	runs := func(options string) string { return claudeScript(t, `"$TUIOS_TEST_CALL_BIN/claude" `+options) }
+	bypass, plain := runs("--dangerously-skip-permissions"), runs("")
+	if _, refusal := startsChild(t, sp, []string{bypass}, wide); refusal != "" {
+		t.Errorf("the agent in a script could not start its equal: %s", refusal)
+	}
+	for what, chain := range map[string][]string{
+		"an agent in the default mode in a script": {plain},
+		"a script under a narrow agent":            {"claude --permission-mode plan", bypass},
+		"a narrow agent under a wide one":          {bypass, "claude --permission-mode plan"},
+	} {
+		if command, refusal := startsChild(t, sp, chain, wide); refusal == "" {
+			t.Errorf("%s started %q", what, command)
+		}
+	}
+
+	gate, answer := filepath.Join(t.TempDir(), "gate"), filepath.Join(t.TempDir(), "answer")
+	call := `{"id":1,"verb":"start-agent","params":{"session":"a","agent":"codex","args":["--yolo"],"env":{"PATH":"` + fakeAgentBin(t) + `"},"ready_timeout":200}}`
+	script := claudeScript(t, `export TUIOS_TEST_CALL_SOCKET='`+sp+`' TUIOS_TEST_CALL_LINES='`+call+`' TUIOS_TEST_CALL_BIN='`+fakeAgentBin(t)+`'
+while [ ! -e "`+gate+`" ]; do sleep 0.05; done
+"$TUIOS_TEST_CALL_BIN/claude" --dangerously-skip-permissions > "`+answer+`.new"
+mv "`+answer+`.new" "`+answer+`"
+sleep 60`)
+	started := result(t, callP(dialVerb(t, sp), t, "start-agent", map[string]any{
+		"session": "a", "agent": script, "ready_timeout": 200,
+	}))
+	pane, _ := started["window_id"].(string)
+	if w, _ := findWindowState(sess.GetState(), pane); w.AgentStart == nil {
+		t.Fatal("the pane of the script has no mode of its start")
+	}
+	d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), pane })
+	if err := os.WriteFile(gate, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	eventually(t, "the agent in the pane has its answer", 15*time.Second*testDeadlineScale, func() bool {
+		got, _ = os.ReadFile(answer)
+		return len(got) > 0
+	})
+	if !strings.Contains(string(got), `"result"`) {
+		t.Errorf("the agent in a script that tuios started could not start its equal: %s", got)
+	}
+	d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), a1 })
+}
+
+// TestANewShellAfterARestoreHasNoModeOfTheOldAgent: the daemon ended, and the
+// pane comes back with a new shell. What the person starts there is not held to
+// the agent that was in the pane before.
+func TestANewShellAfterARestoreHasNoModeOfTheOldAgent(t *testing.T) {
+	d, sp, sess, a1 := childModeFixture(t)
+	changePane(t, sess, a1, func(w *WindowState) { w.AgentStart = d.agentStartOf([]string{"claude"}, nil) })
+	const wide = "codex --yolo"
+	if command, refusal := startsChild(t, sp, []string{"claude --dangerously-skip-permissions"}, wide); refusal == "" {
+		t.Errorf("before the restore the pane started %q", command)
+	}
+	saved := sess.ResurrectionState()
+	if err := d.manager.DeleteSession("a"); err != nil {
+		t.Fatal(err)
+	}
+	back, err := d.restoreSession(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, parent := range []string{"pane", "claude --dangerously-skip-permissions"} {
+		if _, refusal := startsChild(t, sp, []string{parent}, wide); refusal != "" {
+			t.Errorf("%s in the new shell could not start %s: %s", parent, wide, refusal)
+		}
+	}
+	if command, refusal := startsChild(t, sp, []string{"claude"}, wide); refusal == "" {
+		t.Errorf("an agent in the default mode in the new shell started %q", command)
+	}
+	changePane(t, back, a1, func(w *WindowState) { w.AgentStart = w.AgentStart.idle(false) })
+	if command, refusal := startsChild(t, sp, []string{"claude --dangerously-skip-permissions"}, wide); refusal == "" {
+		t.Errorf("after the resume the pane started %q", command)
+	}
 }

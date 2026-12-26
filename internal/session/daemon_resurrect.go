@@ -323,7 +323,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	_ = sess.mutateState(func(st *SessionState) error {
 		for i := range st.Windows {
 			if start := saved[st.Windows[i].ID].AgentStart; start != nil {
-				st.Windows[i].AgentStart = start
+				st.Windows[i].AgentStart = start.idle(true)
 			}
 		}
 		return nil
