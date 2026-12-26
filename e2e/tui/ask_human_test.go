@@ -446,7 +446,7 @@ func TestAskHumanFromAPaneShowsNeedsInput(t *testing.T) {
 	waitState(agentState{"idle", "tests pass"}, "after the answer")
 	waitFile(t, filepath.Join(dir, "asked1"), func(string) bool { return true }, "the first question's end")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return screenHas(s, "0 needs you", "tests pass") && !strings.Contains(s.Text(), "Ship the parser refactor?")
+		return screenHas(s, "0 need you", "tests pass") && !strings.Contains(s.Text(), "Ship the parser refactor?")
 	}, uiTimeout); err != nil {
 		t.Errorf("ASSERTION: the client still shows the question, or not the pane's own note: %v\n%s", err, term.Snapshot())
 	}

@@ -632,7 +632,7 @@ func interactCases() []interactCase {
 		toggle("palette", 3, interactTiled, []any{tuitest.Ctrl('p')}, ixHas(paletteTitle), []any{tuitest.Esc}, ixHasNot(paletteTitle)),
 		toggle("settings", 3, interactTiled, []any{","}, nil, []any{tuitest.Esc}, nil),
 		toggle("help", 3, interactTiled, []any{"?"}, ixHas(helpTitle), []any{tuitest.Esc}, ixHasNot(helpTitle)),
-		toggle("agents-view", 3, interactTiled, []any{tuitest.Ctrl('b'), "i"}, ixHas("needs you"), []any{"q"}, ixHasNot("needs you")),
+		toggle("agents-view", 3, interactTiled, []any{tuitest.Ctrl('b'), "i"}, ixHas("New agent"), []any{"q"}, ixHasNot("New agent")),
 		toggle("which-key", 3, interactTiled, []any{tuitest.Ctrl('b')}, nil, []any{tuitest.Esc}, nil),
 		toggle("rail", 3, interactTiled, []any{tuitest.Ctrl('b'), "b"}, nil, []any{tuitest.Ctrl('b'), "b"}, nil),
 		toggle("tiling", 3, interactTiled, []any{"t"}, nil, []any{"t"}, nil),

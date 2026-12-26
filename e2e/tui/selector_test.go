@@ -33,7 +33,7 @@ func TestSelectorNarrowsTheInboxAndGuardsABroadcast(t *testing.T) {
 		t.Fatalf("open the Inbox: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(s.Text(), "2 needs you")
+		return strings.Contains(s.Text(), "2 need you")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the Inbox never listed both approvals: %v\n%s", err, term.Snapshot())
 	}

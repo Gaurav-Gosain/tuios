@@ -86,7 +86,7 @@ func TestInboxActsOnTheAttachedHost(t *testing.T) {
 		has, out := alphaInboxHas(t, f, "build failed on alpha")
 		return !has, out + "\n" + term.Snapshot()
 	})
-	waitText(t, term, "the dismissed item leaves the agents view", "0 needs you")
+	waitText(t, term, "the dismissed item leaves the agents view", "0 need you")
 	saveCockpitFrames(t, term, "attached-inbox-dismissed")
 
 	asked := startCLIBackground(t, f.alpha, "ask-human", "-s", "far", "-w", "far-fix", "--timeout", "60000",

@@ -68,7 +68,7 @@ func TestInboxSnoozeUndoAndWake(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitText(t, term, "the dismiss and its undo offer", "u undoes")
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(s.Text(), "0 needs you") }, uiTimeout); err != nil {
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(s.Text(), "0 need you") }, uiTimeout); err != nil {
 		t.Fatalf("the dismissed item stayed under Needs you: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys("u"); err != nil {

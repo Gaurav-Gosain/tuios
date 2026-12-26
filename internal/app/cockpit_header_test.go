@@ -8,7 +8,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// TestTheHeaderDotIsQuietAtZero: the dot beside "0 needs you" has the quiet ink
+// TestTheHeaderDotIsQuietAtZero: the dot beside "0 need you" has the quiet ink
 // of the idle mark, and the ink that asks for attention from one on.
 //
 // Negative control: with the zero case removed from drawCockpitHeader, the dot
@@ -17,7 +17,7 @@ func TestTheHeaderDotIsQuietAtZero(t *testing.T) {
 	m := inboxOS(t, zeroSettle())
 	pal := m.cockpitLook().pal
 	for want, items := range map[string][]session.AttentionItem{
-		"0 needs you": nil,
+		"0 need you":  nil,
 		"1 needs you": {item("1", session.AttentionApproval, "work", "w-9", "Bash command", 1)},
 	} {
 		m.applyInboxSnapshot(InboxSnapshotMsg{Items: items})
@@ -76,7 +76,7 @@ func TestAgentHeaderWidths(t *testing.T) {
 			m.AttachedHost = "long-remote-machine-name"
 			m.Inbox.agents.query = "build"
 			m.Inbox.agents.total = 146
-			want = "123 needs you"
+			want = "123 need you"
 		}
 		l := m.cockpitLook()
 		for w := 30; w <= 80; w++ {

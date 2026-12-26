@@ -85,7 +85,9 @@ func TestCockpitAnswerKeysNeverFailInSilence(t *testing.T) {
 		n := heldApprovals(t, base, "api")
 		return n == 0, strconv.Itoa(n) + " held"
 	})
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "needs you") }, uiTimeout); err != nil {
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return !strings.Contains(s.Text(), "needs you") && !strings.Contains(s.Text(), "need you")
+	}, uiTimeout); err != nil {
 		t.Fatalf("the agents view did not close on enter: %v\n%s", err, term.Snapshot())
 	}
 	saveCockpitFrames(t, term, "cockpit-handed-back")

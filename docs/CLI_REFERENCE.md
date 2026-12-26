@@ -3248,7 +3248,7 @@ Approvals
 Done
     3h  #9     work/review  all tests pass
 
-1 need you, 1 to read. Press the prefix key then i to open the agents view. Press the prefix key then o to jump.
+1 needs you, 1 to read. Press the prefix key then i to open the agents view. Press the prefix key then o to jump.
 ```
 
 ### `tuios peek-prompt`

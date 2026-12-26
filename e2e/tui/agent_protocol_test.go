@@ -115,7 +115,7 @@ func TestProtocolPaneTurnAndInboxApproval(t *testing.T) {
 	}
 	waitCapture(t, base, "e2e-agent", "helper", "answered: Allow (from the Inbox", "PERMISSION: allow", "[done] execute: go test ./...")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(s.Text(), "0 needs you")
+		return strings.Contains(s.Text(), "0 need you")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the answered approval stayed in the Inbox: %v\n%s", err, term.Snapshot())
 	}

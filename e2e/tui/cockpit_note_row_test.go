@@ -44,7 +44,7 @@ func TestAgentsViewSnoozedNoteWithNoAgentListed(t *testing.T) {
 	if err := term.SendKeys(tuitest.Ctrl('b'), "i"); err != nil {
 		t.Fatalf("open the agents view: %v", err)
 	}
-	waitText(t, term, "both items under Needs you", "2 needs you", "build failed on main", "lint failed on main")
+	waitText(t, term, "both items under Needs you", "2 need you", "build failed on main", "lint failed on main")
 
 	if err := term.SendKeys("z"); err != nil {
 		t.Fatal(err)

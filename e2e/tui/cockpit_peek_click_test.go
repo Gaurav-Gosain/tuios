@@ -45,7 +45,7 @@ func TestCockpitPeekClosesOnAClick(t *testing.T) {
 	mustCLI(t, base, "set-agent-state", "-s", "e2e-ask", "needs_input", "--kind", "approval", "--harness", "claude-code", "-m", "Bash: ls")
 
 	sendKeys(t, term, tuitest.Ctrl('b'), "i")
-	waitText(t, term, "two agents asking", "2 needs you")
+	waitText(t, term, "two agents asking", "2 need you")
 	time.Sleep(answerSettle)
 	const peek = "1-3 choose"
 	sendKeys(t, term, "j")

@@ -866,7 +866,7 @@ func TestDelegatedChildrenRouteTheirAttention(t *testing.T) {
 	}
 	text, _ := tuiosCLI(t, base, "list-attention")
 	fmt.Fprintf(&log, "-- list-attention:\n%s\n", text)
-	if !strings.Contains(text, "with the parent agent") || !strings.Contains(text, "1 need you, 1 to read.") {
+	if !strings.Contains(text, "with the parent agent") || !strings.Contains(text, "1 needs you, 1 to read.") {
 		t.Fatalf("ASSERTION: the command line does not show the held question apart:\n%s", text)
 	}
 
@@ -960,7 +960,7 @@ func TestDelegatedChildrenRouteTheirAttention(t *testing.T) {
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		work := rowWith(s, "Working")
-		return containsAll(s.Text(), "2 needs you", "Asks", "Which file", "2 waiting in children") && !strings.Contains(s.Text(), "With the parent agent:") &&
+		return containsAll(s.Text(), "2 need you", "Asks", "Which file", "2 waiting in children") && !strings.Contains(s.Text(), "With the parent agent:") &&
 			(work < 0 || rowWith(s, "Which file") < work)
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the agents view did not move the released question to Needs you: %v\n%s", err, term.Snapshot())

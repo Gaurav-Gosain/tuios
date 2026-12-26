@@ -540,7 +540,7 @@ func TestQwenApprovalFromTheInbox(t *testing.T) {
 		t.Fatalf("the hook printed %q, want Qwen Code's allow decision", stdout.String())
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(s.Text(), "0 needs you")
+		return strings.Contains(s.Text(), "0 need you")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the answered approval stayed in the Inbox: %v\n%s", err, term.Snapshot())
 	}

@@ -61,7 +61,7 @@ func TestUndoOfferEndsWithTheUndoWindow(t *testing.T) {
 	if err := term.SendKeys(tuitest.Ctrl('b'), "i"); err != nil {
 		t.Fatalf("open the agents view: %v", err)
 	}
-	waitText(t, term, "both errored items in the agents view", "2 needs you", "build failed on main", "lint failed on main")
+	waitText(t, term, "both errored items in the agents view", "2 need you", "build failed on main", "lint failed on main")
 
 	dockEmpty := func(s tuitest.Screen) bool { return !strings.ContainsAny(dockRow(s), "▎▌▊") }
 	waitUntil(t, "the dock shows no message", 25*time.Second, func() (bool, string) {

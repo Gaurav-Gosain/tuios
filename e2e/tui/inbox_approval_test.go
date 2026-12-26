@@ -109,7 +109,7 @@ func TestInboxAnswersAHeldApproval(t *testing.T) {
 		t.Fatalf("the hook printed %q, want Claude Code's allow decision", out)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(s.Text(), "0 needs you")
+		return strings.Contains(s.Text(), "0 need you")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the answered approval stayed in the Inbox: %v\n%s", err, term.Snapshot())
 	}
@@ -268,7 +268,7 @@ func typingHold(t *testing.T, base string, term *tuitest.Terminal, dir string, e
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatal(err)
 	}
-	waitText(t, term, "the closed reply area", "0 needs you")
+	waitText(t, term, "the closed reply area", "0 need you")
 }
 
 const typingHoldPaused = "Paused while you type"

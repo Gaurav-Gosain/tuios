@@ -269,7 +269,7 @@ with tuios attached to a session inside a zellij pane:
   tuios reads that as support.
 - A pane in the session waits for an approval. tuios sends
   `state=blocked:id=<session>:kind=permission:app=tuios`. zellij puts a dot
-  on the tab of its pane, and its inbox shows `1 need you`.
+  on the tab of its pane, and its inbox shows `1 needs you`.
 - The pane goes to working. tuios sends `state=working`. The dot and the
   `need you` count go away.
 - The pane ends its state. tuios sends `state=clear` for the session.

@@ -42,7 +42,7 @@ func TestAttentionCountsKeepEveryRow(t *testing.T) {
 	if err := printAttentionList(&out, raw, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"1 need you, 4 to read", "finished job", "offline", "delegated", "later"} {
+	for _, want := range []string{"1 needs you, 4 to read", "finished job", "offline", "delegated", "later"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("missing %q in %s", want, out.String())
 		}

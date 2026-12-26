@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
@@ -181,7 +182,7 @@ func printAttentionList(w io.Writer, raw json.RawMessage, now time.Time) error {
 		}
 		fmt.Fprintln(w)
 	}
-	fmt.Fprintf(w, "\n%d need you, %d to read. Press the prefix key then i to open the agents view. Press the prefix key then o to jump.\n", waiting, len(res.Items)-waiting)
+	fmt.Fprintf(w, "\n%s, %d to read. Press the prefix key then i to open the agents view. Press the prefix key then o to jump.\n", plural.CountAs(waiting, "needs you", "need you"), len(res.Items)-waiting)
 	return nil
 }
 

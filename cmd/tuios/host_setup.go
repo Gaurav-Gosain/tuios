@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsetup"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsync"
+	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/spf13/cobra"
 )
 
@@ -363,7 +364,7 @@ func runTailnetSetup(o hostSetupOptions) error {
 		outputJSON(res)
 	} else {
 		sm := res.Summary
-		fmt.Printf("\n%d ready. %d need you. %d failed. %d skipped.\n", sm.Ready, sm.NeedYou, sm.Failed, sm.Skipped)
+		fmt.Printf("\n%d ready. %s. %d failed. %d skipped.\n", sm.Ready, plural.CountAs(sm.NeedYou, "needs you", "need you"), sm.Failed, sm.Skipped)
 		for _, m := range res.Machines {
 			if !m.OK {
 				fmt.Printf("%s: %s\n", m.Name, plainLine(m.Error))

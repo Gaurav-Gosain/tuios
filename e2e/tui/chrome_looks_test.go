@@ -83,7 +83,7 @@ func chromeSteps() []chromeStep {
 		{name: "which-key", open: []any{tuitest.Ctrl('b')}, want: []string{"prefix", "Focus pane"}, close: esc},
 		{name: "help", open: []any{tuitest.Ctrl('b'), "?"}, want: []string{"Keybindings", "search"}, close: esc, footer: true},
 		{name: "settings", open: []any{","}, want: []string{"Settings"}, close: esc, footer: true},
-		{name: "inbox", open: []any{tuitest.Ctrl('b'), "i"}, want: []string{"needs you", "Allow Bash", "risky", "allow"}, close: esc, footer: true},
+		{name: "inbox", open: []any{tuitest.Ctrl('b'), "i"}, want: []string{"need you", "Allow Bash", "risky", "allow"}, close: esc, footer: true},
 		{name: "launcher", open: []any{altSpace}, want: []string{launcherTitle}, close: esc, footer: true},
 		{name: "sessions", open: []any{tuitest.Ctrl('b'), "S"}, want: []string{"Go to", "e2e-agent"}, close: esc, footer: true},
 		{name: "workspaces", open: []any{tuitest.Ctrl('b'), "W"}, want: []string{"Go to", "workspace"}, close: esc, footer: true},
