@@ -117,8 +117,10 @@ func Actions() []ActionSpec { return loadActions() }
 // of its aliases (the spec is the action's, with its own Name), or one member
 // of a numbered family, with its number in Desc.
 func LookupAction(name string) (ActionSpec, bool) {
-	spec, ok := actionIndex()[name]
-	return spec, ok
+	if spec := actionIndex()[name]; spec != nil {
+		return *spec, true
+	}
+	return ActionSpec{}, false
 }
 
 // ActionAliases are the older names of the action name names, or nil.
@@ -134,7 +136,7 @@ func ActionAliases(name string) []Action {
 // for an alias the action's own name. A name the table does not hold is
 // returned as it is.
 func CanonicalAction(name string) string {
-	if spec, ok := LookupAction(name); ok && spec.Count == 0 {
+	if spec := actionIndex()[name]; spec != nil && spec.Count == 0 {
 		return spec.Name
 	}
 	if action, ok := GUIMenuIDs()[name]; ok {
@@ -145,14 +147,15 @@ func CanonicalAction(name string) string {
 
 var (
 	actionIndexOnce sync.Once
-	actionIndexMap  map[string]ActionSpec
+	actionIndexMap  map[string]*ActionSpec
 )
 
-func actionIndex() map[string]ActionSpec {
+func actionIndex() map[string]*ActionSpec {
 	actionIndexOnce.Do(func() {
 		table := loadActions()
-		idx := make(map[string]ActionSpec, len(table)+40)
-		for _, spec := range table {
+		idx := make(map[string]*ActionSpec, len(table)+40)
+		for i := range table {
+			spec := &table[i]
 			if spec.Count == 0 {
 				idx[spec.Name] = spec
 				for _, alias := range spec.Aliases {
@@ -161,11 +164,12 @@ func actionIndex() map[string]ActionSpec {
 				continue
 			}
 			for n := 1; n <= int(spec.Count); n++ {
-				member := spec
-				member.Name = spec.Name + strconv.Itoa(n)
-				member.Desc = strings.Replace(spec.Desc, "%d", strconv.Itoa(n), 1)
+				member := *spec
+				number := strconv.Itoa(n)
+				member.Name += number
+				member.Desc = strings.Replace(spec.Desc, "%d", number, 1)
 				member.Count = 0
-				idx[member.Name] = member
+				idx[member.Name] = &member
 			}
 		}
 		actionIndexMap = idx
@@ -176,7 +180,8 @@ func actionIndex() map[string]ActionSpec {
 // VisibleActions returns every action a person reads in a list: each entry of
 // the table that is not Hidden, with each numbered family as its members.
 func VisibleActions() []ActionSpec {
-	var out []ActionSpec
+	idx := actionIndex()
+	out := make([]ActionSpec, 0, len(idx))
 	for _, spec := range loadActions() {
 		if spec.Hidden {
 			continue
@@ -186,11 +191,7 @@ func VisibleActions() []ActionSpec {
 			continue
 		}
 		for n := 1; n <= int(spec.Count); n++ {
-			member := spec
-			member.Name = spec.Name + strconv.Itoa(n)
-			member.Desc = strings.Replace(spec.Desc, "%d", strconv.Itoa(n), 1)
-			member.Count = 0
-			out = append(out, member)
+			out = append(out, *idx[spec.Name+strconv.Itoa(n)])
 		}
 	}
 	return out
@@ -201,23 +202,6 @@ func VisibleActions() []ActionSpec {
 func GUIRunnable(name string) bool {
 	spec, ok := LookupAction(name)
 	return ok && spec.GUI
-}
-
-func prefixRepeatActions() []string {
-	var names []string
-	for _, spec := range loadActions() {
-		if !spec.Repeat {
-			continue
-		}
-		if spec.Count == 0 {
-			names = append(names, spec.Name)
-			continue
-		}
-		for n := 1; n <= int(spec.Count); n++ {
-			names = append(names, spec.Name+strconv.Itoa(n))
-		}
-	}
-	return names
 }
 
 // MobileCommand is one button of the web client's phone bar.

@@ -3,6 +3,7 @@ package config
 import (
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -202,6 +203,23 @@ func TestFileKeysCannotBeSetAtRunTime(t *testing.T) {
 			}
 		}
 	}
+}
+
+func prefixRepeatActions() []string {
+	var names []string
+	for _, spec := range loadActions() {
+		if !spec.Repeat {
+			continue
+		}
+		if spec.Count == 0 {
+			names = append(names, spec.Name)
+			continue
+		}
+		for n := 1; n <= int(spec.Count); n++ {
+			names = append(names, spec.Name+strconv.Itoa(n))
+		}
+	}
+	return names
 }
 
 func TestDefaultPrefixRepeatMatchesTable(t *testing.T) {
