@@ -64,7 +64,10 @@ func TestEveryListTakesTheSameMovementKeys(t *testing.T) {
 				o.ShowCommandPalette = true
 				o.PaletteItems = []app.CommandPaletteItem{{Name: "one"}, {Name: "two"}, {Name: "three"}, {Name: "four"}}
 			},
-			handle: handleListPickerInput,
+			handle: func(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
+				out, cmd, _ := overlayKey("palette", msg, o)
+				return out, cmd
+			},
 			cursor: func(o *app.OS) int { return paletteCursor(o) },
 			n:      func(*app.OS) int { return 4 },
 		},
@@ -134,7 +137,7 @@ func TestAFilteredListKeepsItsLetters(t *testing.T) {
 	o := listKeysOS(t)
 	o.ShowCommandPalette = true
 	o.PaletteItems = []app.CommandPaletteItem{{Name: "one"}, {Name: "gone"}}
-	o, _ = handleListPickerInput(press("g"), o)
+	o, _, _ = overlayKey("palette", press("g"), o)
 	if paletteQuery(o) != "g" {
 		t.Errorf("g in the palette left the query %q, want it typed", paletteQuery(o))
 	}
@@ -148,4 +151,42 @@ func paletteQuery(o *app.OS) string {
 func paletteCursor(o *app.OS) int {
 	_, c := o.ListPickerShows()
 	return c
+}
+
+func TestPickerOverlayKeyTranslation(t *testing.T) {
+	msg := tea.KeyPressMsg{Code: 'т', BaseCode: 'n', Text: "т", Mod: tea.ModCtrl}
+	for _, kind := range []string{"palette", "effectpicker"} {
+		t.Run(kind, func(t *testing.T) {
+			o := listKeysOS(t)
+			want := 0
+			if kind == "palette" {
+				o.OpenCommandPalette()
+			} else {
+				o.ShowEffectPicker = true
+				want = 1
+			}
+			out, _, handled := overlayKey(kind, msg, o)
+			if !handled || out != o {
+				t.Fatal("The overlay did not handle the key.")
+			}
+			if _, got := o.ListPickerShows(); got != want {
+				t.Errorf("cursor at %d, want %d", got, want)
+			}
+		})
+	}
+}
+
+func TestLayoutOverlayClosesBothModes(t *testing.T) {
+	for _, save := range []bool{true, false} {
+		o := listKeysOS(t)
+		if save {
+			o.OpenLayoutSave()
+		} else {
+			o.ShowLayoutPicker = true
+		}
+		out, cmd, handled := overlayKey("layout", tea.KeyPressMsg{Code: tea.KeyEsc}, o)
+		if out != o || cmd != nil || !handled || o.ShowLayoutPicker {
+			t.Errorf("Escape did not close the layout picker in save mode %t", save)
+		}
+	}
 }

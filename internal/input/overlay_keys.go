@@ -7,16 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 )
 
-func handleListPickerInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	cmd, _ := o.ListPickerKey(msg.String(), msg)
-	return o, cmd
-}
-
-func handleListPickerCommand(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	cmd, _ := o.ListPickerKey(commandKey(msg), msg)
-	return o, cmd
-}
-
 func routeSettingsOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, bool) {
 	var out *app.OS
 	var cmd tea.Cmd
@@ -24,13 +14,13 @@ func routeSettingsOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 	case o.ThemeEditorOpen():
 		out, cmd = handleThemeEditorInput(msg, o)
 	case o.ShowThemePicker:
-		out, cmd = handleListPickerInput(msg, o)
+		out, cmd = handleListPickerTextKey(msg, o)
 	case o.PresetPickerOpen():
 		out, cmd = handlePresetPickerInput(msg, o)
 	case o.ShowGlyphPicker:
-		out, cmd = handleListPickerInput(msg, o)
+		out, cmd = handleListPickerTextKey(msg, o)
 	case o.ShowEffectPicker:
-		out, cmd = handleListPickerCommand(msg, o)
+		out, cmd = handleListPickerCommandKey(msg, o)
 	case o.ShowSectionEditor:
 		out, cmd = handleSectionEditorInput(msg, o)
 	case o.ShowDockEditor:
@@ -39,10 +29,11 @@ func routeSettingsOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 		out, cmd = handleKeybindManagerInput(msg, o)
 	case o.ShowSettings:
 		out, cmd = handleSettingsInput(msg, o)
-	case o.ShowLayoutPicker:
-		out, cmd = handleLayoutPickerInput(msg, o)
-	case o.ShowHostPicker, o.PortsOpen(), o.SlowCommandsOpen():
-		out, cmd = handleListPickerCommand(msg, o)
+	case o.ShowLayoutPicker && o.LayoutPickerMode == "save":
+		o.LayoutSaveKey(msg)
+		return o, nil, true
+	case o.ShowLayoutPicker, o.ShowHostPicker, o.PortsOpen(), o.SlowCommandsOpen():
+		out, cmd = handleListPickerCommandKey(msg, o)
 	default:
 		return o, nil, false
 	}
@@ -153,7 +144,7 @@ func overlayKey(kind string, msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd, 
 		"effectpicker", "dockeditor", "sectioneditor", "layout", "hostpicker", "ports", "slowcommands":
 		return routeSettingsOverlayKey(msg, o)
 	case "palette", "launcher", "goto", "locate":
-		out, cmd = handleListPickerInput(msg, o)
+		out, cmd = handleListPickerTextKey(msg, o)
 	case "agentmail":
 		out, cmd = handleAgentMailInput(msg, o)
 	case "inbox":
