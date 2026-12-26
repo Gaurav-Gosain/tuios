@@ -20,6 +20,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/adrg/xdg"
 )
 
 type bindingSection struct {
@@ -29,6 +30,13 @@ type bindingSection struct {
 	leader bool
 	modes  []app.Mode
 	newOS  func(*testing.T) *app.OS
+}
+
+func reachFreshState(t *testing.T) {
+	t.Helper()
+	t.Cleanup(xdg.Reload)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	xdg.Reload()
 }
 
 func reachOS(t *testing.T) *app.OS {
@@ -261,6 +269,7 @@ func checkDefaultBindingsReach(t *testing.T, helpUp bool) {
 						if unit, pending := pendingActions[action]; pending {
 							t.Skipf("%s is bound ahead of its work (%s)", action, unit)
 						}
+						reachFreshState(t)
 						newOS := sec.newOS
 						if f, ok := reachActionOS[sec.name+"/"+action]; ok {
 							newOS = f
@@ -310,6 +319,7 @@ func TestPendingActionsStillDoNothing(t *testing.T) {
 			}
 			for _, key := range sec.binds[action] {
 				t.Run(sec.name+"/"+action+"/"+key, func(t *testing.T) {
+					reachFreshState(t)
 					o := sec.newOS(t)
 					o.Mode = app.WindowManagementMode
 					if sec.leader {
