@@ -2242,9 +2242,15 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 		return m, nil
 
+	case keyboardReplyTimeout:
+		return m, m.pauseBeforeQuit()
+
 	case tea.KeyboardEnhancementsMsg:
 		first := m.KeyboardFlags == 0
 		m.NoteKeyboardEnhancements(msg)
+		if m.quitting && m.screen != nil && m.hostInput != nil && !m.screen.KeyboardPending() {
+			return m, m.pauseBeforeQuit()
+		}
 		if reason := m.HoldModeUnsupportedReason(); reason != "" && first {
 			m.ShowNotification(reason, "warning", m.Settings.NotificationDuration)
 		}

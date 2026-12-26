@@ -25,15 +25,16 @@ type Reader struct {
 	quit   chan struct{}
 	done   chan struct{}
 
-	mu      sync.Mutex
-	src     io.Reader
-	srcDone chan struct{}
-	first   chan struct{}
-	source  int
-	paused  bool
-	closed  bool
-	pasting atomic.Bool
-	rest    atomic.Pointer[[]byte]
+	mu        sync.Mutex
+	src       io.Reader
+	srcDone   chan struct{}
+	first     chan struct{}
+	source    int
+	paused    bool
+	closed    bool
+	pasting   atomic.Bool
+	finishing atomic.Bool
+	rest      atomic.Pointer[[]byte]
 }
 
 type chunk struct {
@@ -108,6 +109,13 @@ func (r *Reader) Pause() {
 	if c, ok := r.src.(cancelreader.CancelReader); ok {
 		c.Cancel()
 	}
+}
+
+// PauseForQuit delivers held input before the pause marker. Unlike an
+// upgrade, a quit has no next reader to receive Rest.
+func (r *Reader) PauseForQuit() {
+	r.finishing.Store(true)
+	r.Pause()
 }
 
 // Pasting reports whether the Reader waits for the rest of a paste.
@@ -274,6 +282,11 @@ func (r *Reader) pump() {
 				timer.Stop()
 				if c.paused {
 					pausedAt = time.Now()
+					if r.finishing.Load() {
+						if tail := r.scan.Flush(out); len(tail) > 0 {
+							_, _ = r.pw.Write(tail)
+						}
+					}
 					rest := r.scan.Rest()
 					r.rest.Store(&rest)
 					_, _ = fmt.Fprintf(r.pw, "\x1b[?%d;0$y", drainMark+c.source%drainMarks)

@@ -148,3 +148,33 @@ func TestASplitSequenceGoesToTheNextReader(t *testing.T) {
 		}
 	}
 }
+
+func TestQuitDeliversTextBeforePauseMarker(t *testing.T) {
+	src, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	defer w.Close()
+	in, err := New(src, DefaultLimits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	if _, err := w.WriteString("k" + pasteStart + "typed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.File().SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	read := func(want string) {
+		t.Helper()
+		b := make([]byte, len(want))
+		if _, err := io.ReadFull(in.File(), b); err != nil || string(b) != want {
+			t.Fatalf("got %q, want %q: %v", b, want, err)
+		}
+	}
+	read("k")
+	in.PauseForQuit()
+	read(pasteStart + "typed" + pasteEnd + "\x1b[?70000000;0$y")
+}

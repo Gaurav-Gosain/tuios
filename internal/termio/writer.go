@@ -15,6 +15,7 @@ type writer struct {
 	wmu     sync.Mutex
 	mu      sync.Mutex
 	pending []byte
+	queries int
 	queued  bool
 	stopped bool
 	wake    chan struct{}
@@ -28,40 +29,34 @@ func newWriter(out io.Writer) *writer {
 	return w
 }
 
-func (w *writer) enqueue(b []byte) {
+func (w *writer) enqueue(b []byte, query, replace bool) int {
 	w.mu.Lock()
 	if w.stopped {
 		w.mu.Unlock()
-		return
+		return 0
+	}
+	dropped := 0
+	if replace {
+		dropped, w.queries = w.queries, 0
+		w.pending = nil
 	}
 	w.pending = append(w.pending, b...)
+	if query {
+		w.queries++
+	}
 	w.queued = true
 	w.mu.Unlock()
 	select {
 	case w.wake <- struct{}{}:
 	default:
 	}
+	return dropped
 }
 
 func (w *writer) over(n int) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return len(w.pending) > 0 && len(w.pending)+n > maxPending
-}
-
-func (w *writer) replace(b []byte) {
-	w.mu.Lock()
-	if w.stopped {
-		w.mu.Unlock()
-		return
-	}
-	w.pending = append([]byte(nil), b...)
-	w.queued = true
-	w.mu.Unlock()
-	select {
-	case w.wake <- struct{}{}:
-	default:
-	}
 }
 
 func (w *writer) loop() {
@@ -88,6 +83,7 @@ func (w *writer) drain(buf []byte) []byte {
 	}
 	buf, w.pending = w.pending, buf[:0]
 	w.queued = false
+	w.queries = 0
 	w.mu.Unlock()
 	_, _ = w.out.Write(buf)
 	return buf

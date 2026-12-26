@@ -48,8 +48,10 @@ type Screen struct {
 	view                  *tea.View
 	framed                bool
 
-	last   *tea.View
-	closed bool
+	last            *tea.View
+	closed          bool
+	closing         bool
+	keyboardQueries int
 
 	console  *os.File
 	restore  func()
@@ -246,16 +248,20 @@ func (s *Screen) Commit() {
 		last = staleView(v)
 		s.handed = nil
 	}
-	out := s.encode(s.pre.Bytes(), last, v, took != nil)
+	out, query := s.encode(s.pre.Bytes(), last, v, took != nil)
 	if took != nil {
 		out = endHanded(out)
 	}
 	switch {
 	case s.out.over(len(out)):
 		s.cf.enc.Invalidate()
-		s.out.replace(s.encode([]byte(ansi.SetModeAltScreenSaveCursor), staleView(v), v, true))
+		out, query = s.encode([]byte(ansi.SetModeAltScreenSaveCursor), staleView(v), v, true)
+		s.keyboardQueries -= s.out.enqueue(out, query, true)
 	case len(out) > 0 || s.framed:
-		s.out.enqueue(out)
+		s.out.enqueue(out, query, false)
+	}
+	if query {
+		s.keyboardQueries++
 	}
 	s.pre.Reset()
 	s.framed = false
@@ -266,10 +272,10 @@ func (s *Screen) Commit() {
 	}
 }
 
-func (s *Screen) encode(pre []byte, lv, v *tea.View, force bool) []byte {
+func (s *Screen) encode(pre []byte, lv, v *tea.View, force bool) ([]byte, bool) {
 	first := lv == nil
 	var modes, post bytes.Buffer
-	writeModes(&modes, lv, v)
+	query := writeModes(&modes, lv, v)
 
 	if s.cf.buf != nil {
 		var cur cell.Cursor
@@ -297,7 +303,7 @@ func (s *Screen) encode(pre []byte, lv, v *tea.View, force bool) []byte {
 	out = append(out, s.body.Bytes()...)
 	out = append(out, post.Bytes()...)
 	s.body.Reset()
-	return out
+	return out, query
 }
 
 type staleColor struct{}
@@ -431,6 +437,28 @@ func copyCells(dst, src *cell.Buffer) {
 	copy(dst.Cells, src.Cells)
 }
 
+// KeyboardReply accounts for one decoded reply to a keyboard query.
+func (s *Screen) KeyboardReply() {
+	if s.keyboardQueries > 0 {
+		s.keyboardQueries--
+	}
+}
+
+// KeyboardPending reports whether the terminal owes a keyboard report.
+func (s *Screen) KeyboardPending() bool { return s.keyboardQueries > 0 }
+
+// FinishKeyboard restores the keyboard before the input loop ends. It
+// leaves the pane visible until Close and reports whether a reply is due.
+func (s *Screen) FinishKeyboard() bool {
+	if s.off() || s.last == nil {
+		return false
+	}
+	s.closing = true
+	s.out.flush()
+	s.out.writeNow([]byte(ansi.ResetModifyOtherKeys + ansi.PopKittyKeyboard(1)))
+	return s.keyboardQueries > 0
+}
+
 // Close puts the terminal back the way Bubble Tea's renderer does when an
 // alternate screen program ends, after the queued frames are written. The
 // Screen draws nothing after it.
@@ -472,6 +500,7 @@ func (s *Screen) Restore() {
 }
 
 func (s *Screen) forget() {
+	s.keyboardQueries = 0
 	s.started = false
 	s.w, s.h = 0, 0
 	s.shown = cell.Buffer{}
@@ -479,7 +508,7 @@ func (s *Screen) forget() {
 	s.cf = newCellFrame(encoderCaps(s.environ, s.output, s.profile))
 }
 
-func (s *Screen) off() bool { return s.closed || s.released || s.lent }
+func (s *Screen) off() bool { return s.closed || s.released || s.lent || s.closing }
 
 func (s *Screen) leave() []byte {
 	lv := s.last
@@ -487,8 +516,9 @@ func (s *Screen) leave() []byte {
 		return nil
 	}
 	var b bytes.Buffer
-	b.WriteString(ansi.ResetModifyOtherKeys)
-	b.WriteString(ansi.PopKittyKeyboard(1))
+	if !s.closing {
+		b.WriteString(ansi.ResetModifyOtherKeys + ansi.PopKittyKeyboard(1))
+	}
 	b.WriteString(ansi.CursorPosition(1, max(s.h, 1)))
 	b.WriteString(ansi.ResetModeAltScreenSaveCursor)
 	if lv.Cursor == nil {
@@ -515,7 +545,7 @@ func (s *Screen) leave() []byte {
 	return b.Bytes()
 }
 
-func writeModes(b *bytes.Buffer, lv, v *tea.View) {
+func writeModes(b *bytes.Buffer, lv, v *tea.View) bool {
 	first := lv == nil
 	if first || v.DisableBracketedPasteMode != lv.DisableBracketedPasteMode {
 		if !v.DisableBracketedPasteMode {
@@ -552,7 +582,8 @@ func writeModes(b *bytes.Buffer, lv, v *tea.View) {
 	if (first && v.WindowTitle != "") || (!first && v.WindowTitle != lv.WindowTitle) {
 		b.WriteString(ansi.SetWindowTitle(v.WindowTitle))
 	}
-	if first || v.KeyboardEnhancements != lv.KeyboardEnhancements {
+	query := first || v.KeyboardEnhancements != lv.KeyboardEnhancements
+	if query {
 		b.WriteString(ansi.SetModifyOtherKeys2)
 		flags := keyboardFlags(v.KeyboardEnhancements)
 		if first {
@@ -597,6 +628,7 @@ func writeModes(b *bytes.Buffer, lv, v *tea.View) {
 	if cs := cursorStyle(v.Cursor); cs != cursorStyle(lcur) {
 		b.WriteString(ansi.SetCursorStyle(cs))
 	}
+	return query
 }
 
 func keyboardFlags(ke tea.KeyboardEnhancements) int {

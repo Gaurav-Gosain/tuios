@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -14,23 +16,32 @@ func (m *OS) keyboardEnhancements() tea.KeyboardEnhancements {
 	return enhancements
 }
 
-// QuitCmd is the command that ends the client, and the one every quit goes
-// through. It also stops the view from changing what it asks the terminal for.
-//
-// Bubble Tea sends a query for the new flags (ESC [ ? u) with the next frame
-// whenever they change, and closing the quit menu changes them. A quit starts
-// by cancelling the input reader, and only then stops the renderer, whose timer
-// can still flush a frame in between. The host answers the query at once, and
-// nobody reads the answer, so the shell the client returns to prints the end of
-// it as typed text: "5u". The last frame before the quit carries no change, so
-// it carries no query.
-//
-// Learn mode never quits, so it keeps its flags moving.
+// QuitCmd ends the client. Freeze the final view so Bubble Tea cannot
+// ask another question after it cancels its input reader. With our own
+// screen, pop the keyboard now and let the ordinary decoder handle the
+// outstanding reports and keys before we give the terminal to the shell.
 func (m *OS) QuitCmd() tea.Cmd {
-	if !m.LearnMode {
-		m.quitting = true
+	if m.LearnMode {
+		return tea.Quit
 	}
-	return tea.Quit
+	if m.quitting {
+		return nil
+	}
+	m.quitting = true
+	if m.screen == nil || m.hostInput == nil || m.hostInput.Source() == nil || m.inputDrained || m.inputHeld || m.swap != nil || m.screen.Released() {
+		return tea.Quit
+	}
+	if m.screen.FinishKeyboard() {
+		return tea.Tick(250*time.Millisecond, func(time.Time) tea.Msg { return keyboardReplyTimeout{} })
+	}
+	return m.pauseBeforeQuit()
+}
+
+type keyboardReplyTimeout struct{}
+
+func (m *OS) pauseBeforeQuit() tea.Cmd {
+	m.hostInput.PauseForQuit()
+	return tea.Tick(100*time.Millisecond, func(time.Time) tea.Msg { return tea.Quit() })
 }
 
 func (m *OS) wantedKeyboardEnhancements() tea.KeyboardEnhancements {
@@ -127,6 +138,9 @@ func (m *OS) HostReportsReleases() bool {
 // NoteKeyboardEnhancements records what the host answered the enhancement query
 // with.
 func (m *OS) NoteKeyboardEnhancements(msg tea.KeyboardEnhancementsMsg) {
+	if m.screen != nil {
+		m.screen.KeyboardReply()
+	}
 	m.KeyboardFlags = msg.Flags
 	m.KeyboardEnhancementsEnabled = msg.SupportsKeyDisambiguation()
 	if msg.Flags&ansi.KittyReportAllKeysAsEscapeCodes != 0 {

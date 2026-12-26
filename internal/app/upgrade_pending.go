@@ -258,6 +258,9 @@ func (m *OS) noteInputDrained(mode int) tea.Cmd {
 		return nil
 	}
 	m.inputDrained = true
+	if m.quitting {
+		return tea.Quit
+	}
 	if f := m.follow; f != nil && f.paused && m.swap == nil {
 		return m.handleFollowTick(followTickMsg{gen: f.gen})
 	}

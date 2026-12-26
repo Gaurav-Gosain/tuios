@@ -24,6 +24,7 @@ func (m *OS) UseScreen(out io.Writer, environ []string, profile colorprofile.Pro
 // terminal that program reads.
 type HostInput interface {
 	Pause()
+	PauseForQuit()
 	Resume()
 	Pasting() bool
 	Rest() []byte
