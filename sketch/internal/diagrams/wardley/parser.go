@@ -335,9 +335,7 @@ type placedAst struct {
 }
 
 type WardleyAst struct {
-	title        string
-	accTitle     string
-	accDescr     string
+	metadata     common.Metadata
 	size         *[2]float64
 	stages       []StageAst
 	hasEvolution bool
@@ -428,18 +426,13 @@ func parseWardley(src string) *WardleyAst {
 	r.SkipLines(T_newline)
 	r.Expect(T_wardley)
 	for !at(-1) {
+		if ast.metadata.Read(r, T_title, T_accTitle, T_accDescr) {
+			r.EndOfLine(T_newline)
+			continue
+		}
 		switch r.Kind() {
 		case T_newline:
 			r.I++
-		case T_accDescr:
-			ast.accDescr = common.AccDescrValue(r.Take())
-			r.EndOfLine(T_newline)
-		case T_accTitle:
-			ast.accTitle = common.AccTitleValue(r.Take())
-			r.EndOfLine(T_newline)
-		case T_title:
-			ast.title = common.TitleValue(r.Take())
-			r.EndOfLine(T_newline)
 		case T_size:
 			r.I++
 			w, h := pair(integer)

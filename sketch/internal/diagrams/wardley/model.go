@@ -10,9 +10,7 @@ import (
 
 type WardleyModel struct {
 	WardleyBuildResult
-	title    string
-	accTitle string
-	accDescr string
+	metadata common.Metadata
 }
 
 func toPercent(value float64, context string) float64 {
@@ -179,15 +177,5 @@ func populate(ast *WardleyAst, db *WardleyBuilder) {
 func buildWardley(ast *WardleyAst, title string) *WardleyModel {
 	db := newWardleyBuilder()
 	populate(ast, db)
-	model := &WardleyModel{WardleyBuildResult: db.build(), title: ast.title}
-	if model.title == "" {
-		model.title = title
-	}
-	if ast.accTitle != "" {
-		model.accTitle = js.TrimStart(ast.accTitle)
-	}
-	if ast.accDescr != "" {
-		model.accDescr = common.DedentDescription(ast.accDescr)
-	}
-	return model
+	return &WardleyModel{WardleyBuildResult: db.build(), metadata: ast.metadata.Resolve(title)}
 }

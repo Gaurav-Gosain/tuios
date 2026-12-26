@@ -232,9 +232,7 @@ type OptionAst struct {
 }
 
 type RadarAst struct {
-	title    string
-	accTitle string
-	accDescr string
+	metadata common.Metadata
 	axes     []AxisAst
 	curves   []CurveAst
 	options  []OptionAst
@@ -308,18 +306,13 @@ func parseRadar(src string) *RadarAst {
 	}
 	r.SkipLines(T_newline)
 	for r.Kind() != -1 {
+		if ast.metadata.Read(r, T_title, T_accTitle, T_accDescr) {
+			r.EndOfLine(T_newline)
+			continue
+		}
 		switch r.Kind() {
 		case T_newline:
 			r.I++
-		case T_accDescr:
-			ast.accDescr = common.AccDescrValue(r.Take())
-			r.EndOfLine(T_newline)
-		case T_accTitle:
-			ast.accTitle = common.AccTitleValue(r.Take())
-			r.EndOfLine(T_newline)
-		case T_title:
-			ast.title = common.TitleValue(r.Take())
-			r.EndOfLine(T_newline)
 		case T_axis:
 			r.I++
 			ast.axes = append(ast.axes, axis())

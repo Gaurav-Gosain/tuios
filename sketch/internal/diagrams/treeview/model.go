@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"tuios.dev/sketch/internal/diagrams/common"
-	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 )
 
@@ -22,9 +21,7 @@ type TreeNode struct {
 }
 
 type TreeViewModel struct {
-	title    string
-	accTitle string
-	accDescr string
+	metadata common.Metadata
 	root     *TreeNode
 	count    int
 }
@@ -127,15 +124,5 @@ func readTreeView(source string) *TreeViewAst {
 func buildTreeView(ast *TreeViewAst, title string) *TreeViewModel {
 	db := newTreeViewDb()
 	populate(ast, db)
-	model := &TreeViewModel{title: ast.title, root: db.root, count: db.count}
-	if model.title == "" {
-		model.title = title
-	}
-	if ast.accTitle != "" {
-		model.accTitle = js.TrimStart(ast.accTitle)
-	}
-	if ast.accDescr != "" {
-		model.accDescr = common.DedentDescription(ast.accDescr)
-	}
-	return model
+	return &TreeViewModel{metadata: ast.metadata.Resolve(title), root: db.root, count: db.count}
 }

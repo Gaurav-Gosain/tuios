@@ -170,7 +170,7 @@ func renderCynefin(model *CynefinModel, config types.Config, options types.Rende
 		}
 	}
 
-	title := text.LayoutLabel(model.title, false, measurer, size, 4000, text.Bold)
+	title := text.LayoutLabel(model.metadata.Title, false, measurer, size, 4000, text.Bold)
 	titleHeight := 0.0
 	if title.Height > 0 {
 		titleHeight = title.Height + 12
@@ -418,7 +418,7 @@ func renderCynefin(model *CynefinModel, config types.Config, options types.Rende
 	totalWidth := math.Ceil(math.Max(width, title.Width) + float64(2*pad))
 	totalHeight := math.Ceil(height + titleHeight + float64(2*pad))
 	rendered := types.Rendered{
-		SVG:    svg.SvgDocument("cynefin", totalWidth, totalHeight, size, options, svg.Accessible{AccTitle: model.accTitle, AccDescr: model.accDescr}, content.String()),
+		SVG:    svg.SvgDocument("cynefin", totalWidth, totalHeight, size, options, model.metadata.Accessible, content.String()),
 		Width:  totalWidth,
 		Height: totalHeight,
 		Links:  []types.LinkInfo{},

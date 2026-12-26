@@ -87,7 +87,7 @@ func renderTreemap(model *TreemapModel, config types.Config, options types.Rende
 		side:   js.Round(3 + float64(3*crowd)),
 	})
 
-	title := text.LayoutLabel(model.title, false, measurer, size, common.TitleRoom(options), text.Bold)
+	title := text.LayoutLabel(model.metadata.Title, false, measurer, size, common.TitleRoom(options), text.Bold)
 	titleHeight := 0.0
 	if title.Height > 0 {
 		titleHeight = title.Height + 8
@@ -264,7 +264,7 @@ func renderTreemap(model *TreemapModel, config types.Config, options types.Rende
 	}
 
 	rendered := types.Rendered{
-		SVG:    svg.SvgDocument("treemap", totalWidth, totalHeight, size, options, svg.Accessible{AccTitle: model.accTitle, AccDescr: model.accDescr}, content.String()),
+		SVG:    svg.SvgDocument("treemap", totalWidth, totalHeight, size, options, model.metadata.Accessible, content.String()),
 		Width:  totalWidth,
 		Height: totalHeight,
 		Links:  []types.LinkInfo{},

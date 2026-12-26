@@ -194,9 +194,7 @@ type TreemapRowAst struct {
 }
 
 type TreemapAst struct {
-	title       string
-	accTitle    string
-	accDescr    string
+	metadata    common.Metadata
 	TreemapRows []TreemapRowAst
 }
 
@@ -214,19 +212,10 @@ func parseTreemap(src string) *TreemapAst {
 
 	r.Expect(T_keyword)
 	for r.Kind() != -1 {
+		if ast.metadata.Read(r, T_title, T_accTitle, T_accDescr) {
+			continue
+		}
 		kind := r.Kind()
-		if kind == T_accDescr {
-			ast.accDescr = common.AccDescrValue(r.Take())
-			continue
-		}
-		if kind == T_accTitle {
-			ast.accTitle = common.AccTitleValue(r.Take())
-			continue
-		}
-		if kind == T_title {
-			ast.title = common.TitleValue(r.Take())
-			continue
-		}
 		if kind != T_indentation && kind != T_string && kind != T_classDef {
 			r.Fail("a node, a class definition, or a title")
 		}

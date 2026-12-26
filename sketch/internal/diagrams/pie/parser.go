@@ -99,9 +99,7 @@ type PieSection struct {
 
 type PieAst struct {
 	showData bool
-	title    string
-	accTitle string
-	accDescr string
+	metadata common.Metadata
 	sections []PieSection
 }
 
@@ -113,18 +111,13 @@ func parsePie(src string) *PieAst {
 	r.Expect(T_pie)
 	ast.showData = r.Accept(T_showData)
 	for r.Kind() != -1 {
+		if ast.metadata.Read(r, T_title, T_accTitle, T_accDescr) {
+			r.EndOfLine(T_newline)
+			continue
+		}
 		switch r.Kind() {
 		case T_newline:
 			r.I++
-		case T_accDescr:
-			ast.accDescr = common.AccDescrValue(r.Take())
-			r.EndOfLine(T_newline)
-		case T_accTitle:
-			ast.accTitle = common.AccTitleValue(r.Take())
-			r.EndOfLine(T_newline)
-		case T_title:
-			ast.title = common.TitleValue(r.Take())
-			r.EndOfLine(T_newline)
 		case T_string:
 			label := common.StringValue(r.Take())
 			r.Expect(T_colon)

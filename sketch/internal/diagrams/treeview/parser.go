@@ -202,9 +202,7 @@ type TreeNodeAst struct {
 }
 
 type TreeViewAst struct {
-	title    string
-	accTitle string
-	accDescr string
+	metadata common.Metadata
 	nodes    []TreeNodeAst
 }
 
@@ -233,16 +231,7 @@ func parseTreeView(src string) *TreeViewAst {
 	r := common.NewReader(common.Tokenize(src, TREEVIEW_TOKENS, "treeView"), TREEVIEW_TOKENS, "treeView")
 	ast := &TreeViewAst{}
 	r.Expect(T_keyword)
-	for {
-		if r.Kind() == T_accDescr {
-			ast.accDescr = common.AccDescrValue(r.Take())
-		} else if r.Kind() == T_accTitle {
-			ast.accTitle = common.AccTitleValue(r.Take())
-		} else if r.Kind() == T_title {
-			ast.title = common.TitleValue(r.Take())
-		} else {
-			break
-		}
+	for ast.metadata.Read(r, T_title, T_accTitle, T_accDescr) {
 	}
 	for r.Kind() != -1 {
 		var node TreeNodeAst

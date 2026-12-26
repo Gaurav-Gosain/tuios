@@ -1,9 +1,6 @@
 package cynefin
 
-import (
-	"tuios.dev/sketch/internal/diagrams/common"
-	"tuios.dev/sketch/internal/js"
-)
+import "tuios.dev/sketch/internal/diagrams/common"
 
 type CynefinDomain struct {
 	name  DomainName
@@ -17,9 +14,7 @@ type CynefinTransition struct {
 }
 
 type CynefinModel struct {
-	title       string
-	accTitle    string
-	accDescr    string
+	metadata    common.Metadata
 	domains     map[DomainName]*CynefinDomain
 	transitions []CynefinTransition
 }
@@ -48,15 +43,5 @@ func buildCynefin(ast *CynefinAst, title string) *CynefinModel {
 	db := &CynefinDb{domains: map[DomainName]*CynefinDomain{}}
 	db.setDomains(ast.domains)
 	db.setTransitions(ast.transitions)
-	model := &CynefinModel{title: ast.title, domains: db.domains, transitions: db.transitions}
-	if model.title == "" {
-		model.title = title
-	}
-	if ast.accTitle != "" {
-		model.accTitle = js.TrimStart(ast.accTitle)
-	}
-	if ast.accDescr != "" {
-		model.accDescr = common.DedentDescription(ast.accDescr)
-	}
-	return model
+	return &CynefinModel{metadata: ast.metadata.Resolve(title), domains: db.domains, transitions: db.transitions}
 }

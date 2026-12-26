@@ -6,7 +6,6 @@ import (
 	"unicode/utf8"
 
 	"tuios.dev/sketch/internal/diagrams/common"
-	"tuios.dev/sketch/internal/js"
 	"tuios.dev/sketch/internal/types"
 )
 
@@ -33,9 +32,7 @@ type RadarOptions struct {
 }
 
 type RadarModel struct {
-	title    string
-	accTitle string
-	accDescr string
+	metadata common.Metadata
 	axes     []RadarAxis
 	curves   []RadarCurve
 	options  RadarOptions
@@ -108,15 +105,5 @@ func buildRadar(ast *RadarAst, title string) *RadarModel {
 		options.ticks = MAX_TICKS
 	}
 
-	model := &RadarModel{title: ast.title, axes: axes, curves: curves, options: options}
-	if model.title == "" {
-		model.title = title
-	}
-	if ast.accTitle != "" {
-		model.accTitle = js.TrimStart(ast.accTitle)
-	}
-	if ast.accDescr != "" {
-		model.accDescr = common.DedentDescription(ast.accDescr)
-	}
-	return model
+	return &RadarModel{metadata: ast.metadata.Resolve(title), axes: axes, curves: curves, options: options}
 }

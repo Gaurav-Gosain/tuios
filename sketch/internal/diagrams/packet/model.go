@@ -16,9 +16,7 @@ type PacketBlock struct {
 }
 
 type PacketModel struct {
-	title      string
-	accTitle   string
-	accDescr   string
+	metadata   common.Metadata
 	bitsPerRow float64
 	rows       [][]PacketBlock
 }
@@ -98,15 +96,5 @@ func buildPacket(ast *PacketAst, config types.Config, title string) *PacketModel
 		rows = append(rows, word)
 	}
 
-	model := &PacketModel{title: ast.title, bitsPerRow: bitsPerRow, rows: rows}
-	if model.title == "" {
-		model.title = title
-	}
-	if ast.accTitle != "" {
-		model.accTitle = js.TrimStart(ast.accTitle)
-	}
-	if ast.accDescr != "" {
-		model.accDescr = common.DedentDescription(ast.accDescr)
-	}
-	return model
+	return &PacketModel{metadata: ast.metadata.Resolve(title), bitsPerRow: bitsPerRow, rows: rows}
 }

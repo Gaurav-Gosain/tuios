@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"tuios.dev/sketch/internal/diagrams/common"
-	"tuios.dev/sketch/internal/js"
 )
 
 type TreemapNode struct {
@@ -26,9 +25,7 @@ type TreemapItem struct {
 }
 
 type TreemapModel struct {
-	title    string
-	accTitle string
-	accDescr string
+	metadata common.Metadata
 	roots    []*TreemapNode
 }
 
@@ -89,15 +86,5 @@ func buildTreemap(ast *TreemapAst, title string) *TreemapModel {
 		})
 	}
 
-	model := &TreemapModel{title: ast.title, roots: buildHierarchy(items)}
-	if model.title == "" {
-		model.title = title
-	}
-	if ast.accTitle != "" {
-		model.accTitle = js.TrimStart(ast.accTitle)
-	}
-	if ast.accDescr != "" {
-		model.accDescr = common.DedentDescription(ast.accDescr)
-	}
-	return model
+	return &TreemapModel{metadata: ast.metadata.Resolve(title), roots: buildHierarchy(items)}
 }

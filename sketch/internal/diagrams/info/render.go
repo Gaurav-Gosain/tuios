@@ -18,7 +18,7 @@ func renderInfo(model *InfoModel, _ types.Config, options types.RenderOptions) t
 	}
 	pad := types.Or(options.Padding, 8)
 
-	title := text.LayoutLabel(model.title, false, measurer, size, 4000, text.Bold)
+	title := text.LayoutLabel(model.metadata.Title, false, measurer, size, 4000, text.Bold)
 	titleHeight := 0.0
 	if title.Height > 0 {
 		titleHeight = title.Height + 8
@@ -31,7 +31,7 @@ func renderInfo(model *InfoModel, _ types.Config, options types.RenderOptions) t
 		svg.LabelSvg(line, width/2, pad+titleHeight+line.Height/2, ` class="pele-version" fill="var(--_m)"`, nil)
 
 	rendered := types.Rendered{
-		SVG:    svg.SvgDocument("info", width, height, size, options, svg.Accessible{AccTitle: model.accTitle, AccDescr: model.accDescr}, content),
+		SVG:    svg.SvgDocument("info", width, height, size, options, model.metadata.Accessible, content),
 		Width:  width,
 		Height: height,
 		Links:  []types.LinkInfo{},

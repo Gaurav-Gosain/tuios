@@ -178,9 +178,7 @@ type StatementAst struct {
 type GitGraphAst struct {
 	typ        string
 	dir        string
-	title      string
-	accTitle   string
-	accDescr   string
+	metadata   common.Metadata
 	statements []StatementAst
 }
 
@@ -223,18 +221,13 @@ func parseGit(src string) *GitGraphAst {
 	}
 
 	for r.Kind() != -1 {
+		if ast.metadata.Read(r, T_title, T_accTitle, T_accDescr) {
+			r.EndOfLine(T_newline)
+			continue
+		}
 		switch r.Kind() {
 		case T_newline:
 			r.I++
-		case T_accDescr:
-			ast.accDescr = common.AccDescrValue(r.Take())
-			r.EndOfLine(T_newline)
-		case T_accTitle:
-			ast.accTitle = common.AccTitleValue(r.Take())
-			r.EndOfLine(T_newline)
-		case T_title:
-			ast.title = common.TitleValue(r.Take())
-			r.EndOfLine(T_newline)
 		case T_commit:
 			r.I++
 			node := StatementAst{typ: "Commit", tags: []string{}}

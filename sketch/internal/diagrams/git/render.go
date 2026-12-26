@@ -534,7 +534,7 @@ func draw(model *GitModel, config types.Config, options types.RenderOptions, dir
 	if minX > maxX {
 		grow(0, 0, 0, 0)
 	}
-	title := text.LayoutLabel(model.title, false, measurer, size, 4000, text.Bold)
+	title := text.LayoutLabel(model.metadata.Title, false, measurer, size, 4000, text.Bold)
 	titleHeight := 0.0
 	if title.Height > 0 {
 		titleHeight = title.Height + 16
@@ -591,7 +591,7 @@ func draw(model *GitModel, config types.Config, options types.RenderOptions, dir
 	}
 	return types.Rendered{
 		Geometry: geometry,
-		SVG:      svg.SvgDocument("gitGraph", width, height, size, options, svg.Accessible{AccTitle: model.accTitle, AccDescr: model.accDescr}, content.String()),
+		SVG:      svg.SvgDocument("gitGraph", width, height, size, options, model.metadata.Accessible, content.String()),
 		Width:    width,
 		Height:   height,
 		Links:    []types.LinkInfo{},

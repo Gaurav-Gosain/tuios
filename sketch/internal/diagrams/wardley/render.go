@@ -565,7 +565,7 @@ func draw(model *WardleyModel, config types.Config, options types.RenderOptions,
 	if tight {
 		titleWidth = math.Max(80, plotW)
 	}
-	title := text.LayoutLabel(model.title, false, measurer, size, titleWidth, text.Bold)
+	title := text.LayoutLabel(model.metadata.Title, false, measurer, size, titleWidth, text.Bold)
 	titleHeight := 0.0
 	if title.Height > 0 {
 		titleHeight = title.Height + 12
@@ -590,7 +590,7 @@ func draw(model *WardleyModel, config types.Config, options types.RenderOptions,
 	svg.WriteStrings(&content, nodes.String(), annotations.String(), notes.String(), forces.String(), "</g>")
 
 	rendered := types.Rendered{
-		SVG:    svg.SvgDocument("wardley", totalWidth, totalHeight, size, options, svg.Accessible{AccTitle: model.accTitle, AccDescr: model.accDescr}, content.String()),
+		SVG:    svg.SvgDocument("wardley", totalWidth, totalHeight, size, options, model.metadata.Accessible, content.String()),
 		Width:  totalWidth,
 		Height: totalHeight,
 		Links:  []types.LinkInfo{},

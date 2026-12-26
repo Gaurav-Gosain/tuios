@@ -25,9 +25,7 @@ var INFO_TOKENS = []*common.TokenType{
 }
 
 type InfoAst struct {
-	title    string
-	accTitle string
-	accDescr string
+	metadata common.Metadata
 }
 
 func parseInfo(src string) *InfoAst {
@@ -41,14 +39,7 @@ func parseInfo(src string) *InfoAst {
 		r.SkipLines(T_newline)
 	}
 	for r.Kind() != -1 {
-		switch r.Kind() {
-		case T_accDescr:
-			ast.accDescr = common.AccDescrValue(r.Take())
-		case T_accTitle:
-			ast.accTitle = common.AccTitleValue(r.Take())
-		case T_title:
-			ast.title = common.TitleValue(r.Take())
-		default:
+		if !ast.metadata.Read(r, T_title, T_accTitle, T_accDescr) {
 			r.Fail("a title or the end of input")
 		}
 		r.EndOfLine(T_newline)

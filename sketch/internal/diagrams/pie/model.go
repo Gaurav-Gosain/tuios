@@ -7,9 +7,7 @@ import (
 )
 
 type PieModel struct {
-	title    string
-	accTitle string
-	accDescr string
+	metadata common.Metadata
 	showData bool
 	labels   []string
 	values   map[string]float64
@@ -28,15 +26,6 @@ func buildPie(ast *PieAst, title string) *PieModel {
 			model.values[label] = value
 		}
 	}
-	model.title = ast.title
-	if model.title == "" {
-		model.title = title
-	}
-	if ast.accTitle != "" {
-		model.accTitle = js.TrimStart(ast.accTitle)
-	}
-	if ast.accDescr != "" {
-		model.accDescr = common.DedentDescription(ast.accDescr)
-	}
+	model.metadata = ast.metadata.Resolve(title)
 	return model
 }

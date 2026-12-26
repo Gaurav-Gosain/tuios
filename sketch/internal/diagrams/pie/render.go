@@ -121,7 +121,7 @@ func draw(model *PieModel, config types.Config, options types.RenderOptions, rad
 	}
 	legendHeight := float64(len(legend) * ROW)
 
-	title := text.LayoutLabel(model.title, false, measurer, size, common.TitleRoom(options), text.Bold)
+	title := text.LayoutLabel(model.metadata.Title, false, measurer, size, common.TitleRoom(options), text.Bold)
 	titleHeight := 0.0
 	if title.Height > 0 {
 		titleHeight = title.Height + 16
@@ -269,7 +269,7 @@ func draw(model *PieModel, config types.Config, options types.RenderOptions, rad
 	}
 
 	rendered := types.Rendered{
-		SVG:    svg.SvgDocument("pie", totalWidth, totalHeight, size, options, svg.Accessible{AccTitle: model.accTitle, AccDescr: model.accDescr}, content),
+		SVG:    svg.SvgDocument("pie", totalWidth, totalHeight, size, options, model.metadata.Accessible, content),
 		Width:  totalWidth,
 		Height: totalHeight,
 		Links:  []types.LinkInfo{},

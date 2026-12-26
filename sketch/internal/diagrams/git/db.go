@@ -31,9 +31,7 @@ type GitCommit struct {
 }
 
 type GitModel struct {
-	title         string
-	accTitle      string
-	accDescr      string
+	metadata      common.Metadata
 	direction     string
 	commits       map[string]*GitCommit
 	branches      map[string]string
@@ -345,7 +343,7 @@ func buildGit(ast *GitGraphAst, config types.Config, title *string) *GitModel {
 	}
 
 	model := &GitModel{
-		title:         ast.title,
+		metadata:      ast.metadata.Resolve(types.Or(title, "")),
 		direction:     b.direction,
 		commits:       b.commits,
 		branches:      b.branches,
@@ -354,10 +352,5 @@ func buildGit(ast *GitGraphAst, config types.Config, title *string) *GitModel {
 		head:          b.head,
 		warnings:      b.warnings,
 	}
-	if model.title == "" {
-		model.title = types.Or(title, "")
-	}
-	model.accTitle = js.TrimStart(ast.accTitle)
-	model.accDescr = common.DedentDescription(ast.accDescr)
 	return model
 }

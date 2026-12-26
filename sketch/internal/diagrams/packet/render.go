@@ -134,7 +134,7 @@ func draw(model *PacketModel, config types.Config, options types.RenderOptions, 
 	if down {
 		titleRoom = common.TitleRoom(options)
 	}
-	title := text.LayoutLabel(model.title, false, measurer, size, titleRoom, text.Bold)
+	title := text.LayoutLabel(model.metadata.Title, false, measurer, size, titleRoom, text.Bold)
 	titleHeight := 0.0
 	if title.Height > 0 {
 		titleHeight = title.Height
@@ -219,7 +219,7 @@ func draw(model *PacketModel, config types.Config, options types.RenderOptions, 
 	content.WriteString(svg.LabelSvg(title, totalWidth/2, totalHeight-pad-title.Height/2, ` class="pele-title" font-weight="var(--_tw)"`, nil))
 
 	rendered := types.Rendered{
-		SVG:    svg.SvgDocument("packet", totalWidth, totalHeight, size, options, svg.Accessible{AccTitle: model.accTitle, AccDescr: model.accDescr}, content.String()),
+		SVG:    svg.SvgDocument("packet", totalWidth, totalHeight, size, options, model.metadata.Accessible, content.String()),
 		Width:  totalWidth,
 		Height: totalHeight,
 		Links:  []types.LinkInfo{},

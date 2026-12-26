@@ -21,3 +21,34 @@ func TestDescriptionIndent(t *testing.T) {
 		}
 	}
 }
+
+func TestDiagramMetadata(t *testing.T) {
+	for _, tc := range []struct{ header, body string }{
+		{"info", ""},
+		{"cynefin-beta", "complex\ncomplicated\nclear\nchaotic"},
+		{"gitGraph", "commit"},
+		{"packet", "+8: \"Size\""},
+		{"pie", "\"Dogs\" : 3"},
+		{"radar-beta", "axis a, b, c\ncurve x{1, 2, 3}"},
+		{"treemap-beta", "\"A\"\n    \"Item\": 1"},
+		{"treeView-beta", "    \"packages\"\n        \"src\""},
+		{"wardley-beta", "size [800, 1000]"},
+	} {
+		t.Run(tc.header, func(t *testing.T) {
+			src := "---\ntitle: Fallback\n---\n" + tc.header + "\n"
+			labels := "accTitle:  Screen   title\naccDescr:  Diagram   description\n"
+			for _, title := range []string{"", "title Override\n"} {
+				out := renderSVG(t, src+title+labels+tc.body, RenderOptions{})
+				want := "Fallback"
+				if title != "" {
+					want = "Override"
+				}
+				for _, fragment := range []string{want, ">Screen title</title>", ">Diagram description</desc>"} {
+					if !strings.Contains(out, fragment) {
+						t.Errorf("missing %q in %.450s", fragment, out)
+					}
+				}
+			}
+		})
+	}
+}
