@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,6 +29,7 @@ const (
 
 type outboxEntry struct {
 	saveRequested bool
+	News          *newsRelay      `json:"news,omitempty"`
 	ID            uint64          `json:"id"`
 	Host          string          `json:"host"`
 	Session       string          `json:"session"`
@@ -426,7 +428,7 @@ func (o *hostOutbox) noteAttention(host string) {
 	o.d.attention.noteOutbox(host, waiting, fails, since, cmp.Or(o.waitReason(host), reason))
 }
 
-func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, from string, params json.RawMessage) (any, *verbError) {
+func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, from string, params json.RawMessage, news *newsRelay) (any, *verbError) {
 	if cs != nil && (cs.viaLink || cs.paneOnly) {
 		return nil, verbErrParam(ErrVerbForbidden, "send-agent-message with host is for a caller on this machine", "host", "It sends as this machine to another one. Nothing was sent.")
 	}
@@ -467,7 +469,7 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 	if verr != nil {
 		return nil, verr
 	}
-	e := outboxEntry{Host: host, Session: sessionName, To: to, Params: out, Copies: copies}
+	e := outboxEntry{Host: host, Session: sessionName, To: to, Params: out, Copies: copies, News: news}
 	if ref := d.callerPaneRef(cs); ref != nil {
 		e.Sender = ref.Window
 	}
@@ -586,8 +588,24 @@ func (o *hostOutbox) resume() {
 
 func (e outboxEntry) withDeliveryID() outboxEntry {
 	var fields map[string]json.RawMessage
-	if jsonx.Unmarshal(e.Params, &fields) == nil && fields != nil && fields["delivery_id"] == nil {
+	if jsonx.Unmarshal(e.Params, &fields) != nil || fields == nil {
+		return e
+	}
+	changed := false
+	if e.News == nil && e.Sender == "" && string(fields["from"]) == `"`+taskByDaemon+`"` {
+		var body string
+		if jsonx.Unmarshal(fields["text"], &body) == nil && strings.HasPrefix(body, "[tuios: News of your agents.") {
+			when := time.Unix(0, e.QueuedAt).UTC().Format(time.RFC3339)
+			fields["subject"] = mustJSON("Agent news from " + when)
+			fields["text"] = mustJSON(cutUTF8("This news waited since "+when+". The state may have changed.\n"+body, agentMsgMaxText))
+			changed = true
+		}
+	}
+	if fields["delivery_id"] == nil {
 		fields["delivery_id"] = mustJSON("legacy-" + strconv.FormatInt(e.QueuedAt, 10) + "-" + strconv.FormatUint(e.ID, 10))
+		changed = true
+	}
+	if changed {
 		e.Params = mustJSON(fields)
 	}
 	return e

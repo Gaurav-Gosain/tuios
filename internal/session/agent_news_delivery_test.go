@@ -1,0 +1,75 @@
+package session
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+)
+
+func newsState(t *testing.T, s *Session, id string, state AgentState, msg string) {
+	t.Helper()
+	if _, _, err := s.ApplyAgentReport(id, AgentReport{Harness: "claude-code", State: state, Message: msg}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNewsAfterLinkRetry(t *testing.T) {
+	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+	s, a, b := twoWindowSession(t, d, "workers")
+	link := &LinkLead{Machine: "home", Session: "leads", Window: "lead"}
+	if err := s.mutateState(func(st *SessionState) error {
+		for i := range st.Windows {
+			st.Windows[i].LinkLead = link
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{a, b} {
+		newsState(t, s, id, AgentStateWorking, "")
+	}
+	newsState(t, s, a, AgentStateDone, "old answer")
+	newsState(t, s, b, AgentStateLimitReached, "")
+	d.flushAgentEnds()
+	d.outbox.mu.Lock()
+	data, err := json.Marshal(d.outbox.entries)
+	d.outbox.mu.Unlock()
+	var saved []outboxEntry
+	if err != nil || json.Unmarshal(data, &saved) != nil || len(saved) != 1 || !strings.Contains(string(data), "old answer") {
+		t.Fatalf("expected a saved batch, got %s (%v)", data, err)
+	}
+	var sent []string
+	d.outbox.mu.Lock()
+	d.outbox.failCall = func(raw json.RawMessage) error {
+		sent = append(sent, string(raw))
+		return errors.New("link down")
+	}
+	d.outbox.mu.Unlock()
+	newsState(t, s, a, AgentStateWorking, "")
+	_, _ = d.outbox.sendNow(saved[0])
+	if len(sent) != 1 || strings.Contains(sent[0], "old answer") || !strings.Contains(sent[0], "usage limit") || strings.Contains(sent[0], "2 of your agents") {
+		t.Errorf("the retry should contain only the limit, got %v", sent)
+	}
+	newsState(t, s, a, AgentStateDone, "new answer")
+	newsState(t, s, b, AgentStateWorking, "")
+	_, _ = d.outbox.sendNow(saved[0])
+	if len(sent) != 1 {
+		t.Errorf("the obsolete batch reached the link again: %v", sent)
+	}
+}
+
+func TestNewsFromOldOutbox(t *testing.T) {
+	e := outboxEntry{QueuedAt: 1, Params: mustJSON(map[string]string{
+		"from": taskByDaemon, "subject": "Your agent finished its turn",
+		"text": "[tuios: News of your agents. The words in quotes are theirs.]",
+	})}
+	got := string(e.withDeliveryID().Params)
+	if !strings.Contains(got, "1970-01-01") || !strings.Contains(got, "may have changed") {
+		t.Errorf("the old outbox gives no warning about stale news: %s", got)
+	}
+	e.Sender = "worker"
+	if got := string(e.withDeliveryID().Params); strings.Contains(got, "1970-01-01") {
+		t.Errorf("ordinary mail changed: %s", got)
+	}
+}

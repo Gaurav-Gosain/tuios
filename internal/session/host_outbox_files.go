@@ -269,6 +269,12 @@ func (o *hostOutbox) sendNow(e outboxEntry) (json.RawMessage, error) {
 
 func (o *hostOutbox) send(ctx context.Context, e outboxEntry) (json.RawMessage, error) {
 	params := e.Params
+	if e.News != nil {
+		params = o.d.currentNews(e)
+		if params == nil {
+			return nil, nil
+		}
+	}
 	if strings.Join(e.Copies, "") != "" {
 		var fields map[string]json.RawMessage
 		var attachments []string

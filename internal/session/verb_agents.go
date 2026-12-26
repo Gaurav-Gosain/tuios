@@ -442,7 +442,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		return nil, invalidParam("attachments", "a message carries at most 8 attachments")
 	}
 	if p.Host != "" {
-		res, verr := d.sendAgentMessageToHost(cs, p.Host, p.Session, p.To, p.From, p.raw)
+		res, verr := d.sendAgentMessageToHost(cs, p.Host, p.Session, p.To, p.From, p.raw, nil)
 		if verr != nil {
 			return nil, verr
 		}
