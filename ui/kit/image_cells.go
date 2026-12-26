@@ -150,7 +150,7 @@ func encodeMosaic(img image.Image, src image.Rectangle, cols, rows int, blocks B
 				overflowStyle = st
 			}
 		} else {
-			sid = uint16(len(styles))
+			sid = uint16(len(styles)) // #nosec G115 -- below 65536.
 			styles = append(styles, st)
 			ids[st] = sid
 			lastSt, lastID, hasLast = st, sid, true
@@ -223,10 +223,10 @@ func xtermIndex(c color.RGBA) uint8 {
 	g, okG := cube(c.G)
 	b, okB := cube(c.B)
 	if okR && okG && okB {
-		return uint8(16 + 36*r + 6*g + b)
+		return uint8(16 + 36*r + 6*g + b) // #nosec G115 -- at most 231.
 	}
 	if c.R == c.G && c.G == c.B && c.R >= 8 {
-		return uint8(232 + min(23, (int(c.R)-8)/10))
+		return uint8(232 + min(23, (int(c.R)-8)/10)) // #nosec G115 -- at most 255.
 	}
 	return 16
 }
@@ -261,9 +261,9 @@ func indexRGBA(img *image.RGBA, ground color.RGBA, sc *shrinkScratch) mosaic.Ind
 			} else {
 				inv := uint16(255 - a)
 				c = color.RGBA{
-					uint8(uint16(pix[o])+gr*inv/255) & mask,
-					uint8(uint16(pix[o+1])+gg*inv/255) & mask,
-					uint8(uint16(pix[o+2])+gb*inv/255) & mask,
+					uint8(uint16(pix[o])+gr*inv/255) & mask,   // #nosec G115 -- premultiplied, so at most 255.
+					uint8(uint16(pix[o+1])+gg*inv/255) & mask, // #nosec G115 -- premultiplied, so at most 255.
+					uint8(uint16(pix[o+2])+gb*inv/255) & mask, // #nosec G115 -- premultiplied, so at most 255.
 					255,
 				}
 			}
@@ -278,7 +278,7 @@ func indexRGBA(img *image.RGBA, ground color.RGBA, sc *shrinkScratch) mosaic.Ind
 					break
 				}
 				out.Palette = append(out.Palette, c)
-				n = uint16(len(out.Palette))
+				n = uint16(len(out.Palette)) // #nosec G115 -- below 65536.
 				seen[c] = n
 			}
 			lastC, lastN, hasLast = c, n, true
@@ -326,10 +326,10 @@ func writeShrinkRow(dst *image.RGBA, dy, dw int, sums, counts []uint32) {
 	for x := range dw {
 		n := max(counts[x], 1)
 		o := x * 4
-		row[o] = uint8(sums[o] / n)
-		row[o+1] = uint8(sums[o+1] / n)
-		row[o+2] = uint8(sums[o+2] / n)
-		row[o+3] = uint8(sums[o+3] / n)
+		row[o] = uint8(sums[o] / n)     // #nosec G115 -- a mean of bytes.
+		row[o+1] = uint8(sums[o+1] / n) // #nosec G115 -- a mean of bytes.
+		row[o+2] = uint8(sums[o+2] / n) // #nosec G115 -- a mean of bytes.
+		row[o+3] = uint8(sums[o+3] / n) // #nosec G115 -- a mean of bytes.
 	}
 }
 
