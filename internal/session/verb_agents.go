@@ -249,8 +249,8 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 		if w.StartedBy != nil {
 			agents[len(agents)-1]["started_by"] = w.StartedBy
 		}
-		d.addAgentLink(agents[len(agents)-1], w)
-		d.addDelegation(agents[len(agents)-1], w)
+		d.addAgentLink(agents[len(agents)-1], &w)
+		d.addDelegation(agents[len(agents)-1], &w)
 	}
 	return agents
 }
@@ -272,8 +272,8 @@ func (d *Daemon) resolveSender(cs *connState, targetSess *Session, from string, 
 		return id, label, err
 	}
 	for _, sess := range d.manager.AllSessions() {
-		if w, ok := findWindowState(sess.GetState(), from); ok {
-			return w.ID, windowLabelOf(w) + " in " + sess.Name(), nil
+		if w, ok := findWindowStatePtr(sess.GetState(), from); ok {
+			return w.ID, windowLabelOf(*w) + " in " + sess.Name(), nil
 		}
 	}
 	if ref := d.callerPaneRef(cs); ref != nil {
@@ -872,7 +872,7 @@ func (d *Daemon) verbAskAgent(cs *connState, params json.RawMessage) (any, *verb
 	if err != nil {
 		return nil, mapResolveErr(err, sess)
 	}
-	target := state.Windows[idx]
+	target := &state.Windows[idx]
 	gone, stop := askCancel(cs)
 	defer stop()
 	read := d.readsNews(cs, coversRest(target.ID))
@@ -921,7 +921,7 @@ func (d *Daemon) askAgentSelect(cs *connState, p askAgentParams) (any, *verbErro
 		wg.Go(func() {
 			row := map[string]any{"session": pane.sess.Name(), "window": pane.window.ID, "name": windowLabelOf(pane.window)}
 			state := pane.sess.GetState()
-			target, ok := findWindowState(state, pane.window.ID)
+			target, ok := findWindowStatePtr(state, pane.window.ID)
 			if !ok {
 				row["ok"] = false
 				row["error"] = newVerbError(ErrVerbWindowNotFound, "the pane closed before it was asked")
@@ -961,7 +961,7 @@ func (d *Daemon) askAgentSelect(cs *connState, p askAgentParams) (any, *verbErro
 	}, nil
 }
 
-func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, target WindowState, p askAgentParams, fromAnySession bool, gone <-chan struct{}) (map[string]any, *verbError) {
+func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, target *WindowState, p askAgentParams, fromAnySession bool, gone <-chan struct{}) (map[string]any, *verbError) {
 	var hidden int
 	p.Text, hidden = invisible.StripHidden(p.Text)
 	from, fromLabel := "", ""
@@ -1112,7 +1112,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		"id":                id,
 		"session":           sess.Name(),
 		"window":            target.ID,
-		"name":              windowLabelOf(target),
+		"name":              windowLabelOf(*target),
 		"waited_for":        waitedFor,
 		"queued_behind":     ahead,
 		"waited_turn_ms":    waitedTurn.Milliseconds(),
@@ -1127,7 +1127,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 	}, nil
 }
 
-func (d *Daemon) recordAsk(sess *Session, from, fromLabel string, origin askOrigin, target WindowState, question, reply, settledBy string) {
+func (d *Daemon) recordAsk(sess *Session, from, fromLabel string, origin askOrigin, target *WindowState, question, reply, settledBy string) {
 	if len(question) > agentMsgMaxSubject {
 		question = question[:agentMsgMaxSubject]
 	}
@@ -1141,7 +1141,7 @@ func (d *Daemon) recordAsk(sess *Session, from, fromLabel string, origin askOrig
 		Origin:     origin.origin,
 		OriginHost: origin.host,
 		To:         target.ID,
-		ToLabel:    windowLabelOf(target),
+		ToLabel:    windowLabelOf(*target),
 		Subject:    question,
 		Text:       reply,
 		SettledBy:  settledBy,

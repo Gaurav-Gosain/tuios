@@ -146,10 +146,10 @@ func (d *Daemon) delegateLook(window string, closedEv bool) {
 		return
 	}
 	sess := d.sessionHoldingWindow(window)
-	var w WindowState
+	var w *WindowState
 	ok := false
 	if sess != nil && !closedEv {
-		w, ok = findWindowState(sess.GetState(), window)
+		w, ok = findWindowStatePtr(sess.GetState(), window)
 	}
 	if !ok {
 		d.delegateGone(window, p)
@@ -166,9 +166,9 @@ func (d *Daemon) delegateLook(window string, closedEv bool) {
 		if rec.State == delegateAsking {
 			return
 		}
-		q := d.delegateQuestionOf(sess, w)
+		q := d.delegateQuestionOf(sess, *w)
 		if blankLines(q.Lines) && q.Kind != harness.PromptKindAuth {
-			if promptUnsettled(w) {
+			if promptUnsettled(*w) {
 				time.AfterFunc(childLookEvery, func() { d.delegateLook(window, false) })
 				return
 			}
@@ -228,7 +228,7 @@ func (d *Daemon) delegateGone(window string, p *delegatePending) {
 	if d.delegates.deliver(p, delegateOutcome{kind: delegateClosed}) || p.parent == nil {
 		return
 	}
-	d.delegateMail(&Delegation{Parent: p.parent, By: p.by}, nil, WindowState{ID: window},
+	d.delegateMail(&Delegation{Parent: p.parent, By: p.by}, nil, &WindowState{ID: window},
 		"Delegated task closed: window "+shortWindowID(window), "The child window closed before the task finished.", "", delegateClosed)
 }
 
@@ -270,7 +270,9 @@ func restoredDelegation(saved *Delegation) *Delegation {
 func (d *Daemon) resumeDelegations() {
 	var windows []string
 	for _, sess := range d.manager.AllSessions() {
-		for _, w := range sess.GetState().Windows {
+		st := sess.GetState()
+		for i := range st.Windows {
+			w := &st.Windows[i]
 			rec := w.Delegation
 			if rec == nil || delegateFinished(rec.State) {
 				continue
@@ -298,7 +300,7 @@ func (d *Daemon) delegateQuestionOf(sess *Session, w WindowState) *delegateQuest
 	return q
 }
 
-func (d *Daemon) delegateAnswer(sess *Session, w WindowState, baseline int) (answer, source string, truncated bool) {
+func (d *Daemon) delegateAnswer(sess *Session, w *WindowState, baseline int) (answer, source string, truncated bool) {
 	if text, ok := d.delegateTranscriptAnswer(sess, w.ID); ok {
 		answer, source = text, "transcript"
 	} else if pty, err := d.resolvePTYForTarget(sess, w.ID); err == nil {
@@ -334,8 +336,8 @@ func (d *Daemon) delegateTranscriptAnswer(sess *Session, window string) (string,
 	return assistantText(entries)
 }
 
-func (d *Daemon) delegateMail(rec *Delegation, sess *Session, child WindowState, subject, body, stashName, finished string) uint64 {
-	return d.mailParent(*rec.Parent, rec.By, sess, child, subject, body, stashName, finished)
+func (d *Daemon) delegateMail(rec *Delegation, sess *Session, child *WindowState, subject, body, stashName, finished string) uint64 {
+	return d.mailParent(*rec.Parent, rec.By, sess, *child, subject, body, stashName, finished)
 }
 
 func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child WindowState, subject, body, stashName, finished string) uint64 {
@@ -343,7 +345,7 @@ func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child Wind
 	if parentSess == nil {
 		return 0
 	}
-	pw, ok := findWindowState(parentSess.GetState(), parent.Window)
+	pw, ok := findWindowStatePtr(parentSess.GetState(), parent.Window)
 	if !ok {
 		return 0
 	}
@@ -354,7 +356,7 @@ func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child Wind
 		Kind:    agentMsgDirect,
 		From:    child.ID,
 		To:      pw.ID,
-		ToLabel: windowLabelOf(pw),
+		ToLabel: windowLabelOf(*pw),
 		Subject: subject,
 		Text:    body,
 	}
@@ -684,7 +686,7 @@ func (wt *delegateWorktreeMade) undo(d *Daemon) {
 	}
 }
 
-func (d *Daemon) addDelegation(row map[string]any, w WindowState) {
+func (d *Daemon) addDelegation(row map[string]any, w *WindowState) {
 	rec := w.Delegation
 	if rec == nil {
 		return

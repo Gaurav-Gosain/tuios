@@ -115,7 +115,7 @@ func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, turn
 		}
 	}
 	c, ok := s.joinedConversation(w.ID)
-	if !ok || !isCurrent(w, c) || !d.frontWrote(s, w)(c) {
+	if !ok || !isCurrent(&w, c) || !d.frontWrote(s, &w)(c) {
 		return 0
 	}
 	page, err := transcriptview.Read(c.path, transcriptview.Options{Format: c.format, Limit: 1})

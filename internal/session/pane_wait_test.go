@@ -17,7 +17,7 @@ func TestWaitAnyShowsCallerAndRestoresReport(t *testing.T) {
 	}()
 	waitFor(t, "the pane shows its wait", func() bool { return f.now().ShownWaitsOn() == "for mail or a session" })
 	w := f.now()
-	if w.ShownAgentState() != AgentStateIdle || w.AgentState != AgentStateWorking || agentReached(w, map[string]bool{"idle": true}) {
+	if w.ShownAgentState() != AgentStateIdle || w.AgentState != AgentStateWorking || agentReached(&w, map[string]bool{"idle": true}) {
 		t.Fatal(w)
 	}
 	for _, row := range f.sess.windowSummaries() {

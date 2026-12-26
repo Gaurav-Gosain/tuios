@@ -267,22 +267,22 @@ func resizeStepOf(name string) (layout.Side, int, bool) {
 	return side, cells, true
 }
 
-func (d *Daemon) neighbourOf(sess *Session, side layout.Side) (WindowState, WindowState, error) {
+func (d *Daemon) neighbourOf(sess *Session, side layout.Side) (*WindowState, *WindowState, error) {
 	state := sess.GetState()
 	id, err := focusedWindowID(state)
 	if err != nil {
-		return WindowState{}, WindowState{}, err
+		return nil, nil, err
 	}
 	i, err := findWindowStateIndex(state.Windows, id)
 	if err != nil {
-		return WindowState{}, WindowState{}, err
+		return nil, nil, err
 	}
-	from := state.Windows[i]
+	from := &state.Windows[i]
 	if from.Workspace != state.CurrentWorkspace || from.Minimized {
-		return WindowState{}, WindowState{}, errfmt.Errorf("the focused pane is not shown on the current workspace")
+		return nil, nil, errfmt.Errorf("the focused pane is not shown on the current workspace")
 	}
 	rects := map[string]layout.Rect{}
-	tiled := state.AutoTiling && tiledPane(&from) && d.daemonArranges(sess, from.Workspace)
+	tiled := state.AutoTiling && tiledPane(from) && d.daemonArranges(sess, from.Workspace)
 	if tiled {
 		box := sess.layoutBox()
 		e := newLayoutEdit(state, box)
@@ -294,8 +294,9 @@ func (d *Daemon) neighbourOf(sess *Session, side layout.Side) (WindowState, Wind
 		}
 	}
 	var cands []layout.Rect
-	var wins []WindowState
-	for _, w := range state.Windows {
+	var wins []*WindowState
+	for j := range state.Windows {
+		w := &state.Windows[j]
 		if w.ID == from.ID || w.Workspace != from.Workspace || w.Minimized {
 			continue
 		}
@@ -314,7 +315,7 @@ func (d *Daemon) neighbourOf(sess *Session, side layout.Side) (WindowState, Wind
 	}
 	n := layout.Neighbour(origin, cands, side, !tiled)
 	if n < 0 {
-		return from, WindowState{}, errfmt.Errorf("no pane %s of the focused one", sideName(side))
+		return from, nil, errfmt.Errorf("no pane %s of the focused one", sideName(side))
 	}
 	return from, wins[n], nil
 }
@@ -336,7 +337,7 @@ func (d *Daemon) headlessSwapSide(sess *Session, side layout.Side) error {
 	if err != nil {
 		return err
 	}
-	if !d.daemonArranges(sess, from.Workspace) || !sess.GetState().AutoTiling || !tiledPane(&from) || !tiledPane(&to) || from.Workspace != to.Workspace {
+	if !d.daemonArranges(sess, from.Workspace) || !sess.GetState().AutoTiling || !tiledPane(from) || !tiledPane(to) || from.Workspace != to.Workspace {
 		if verr := d.swapPanes(sess, from, to); verr != nil {
 			return errors.New(verr.Message)
 		}

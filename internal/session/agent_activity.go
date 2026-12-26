@@ -828,7 +828,7 @@ func (d *Daemon) readTranscriptActivity(sess *Session, w WindowState) {
 	j.activityMu.Lock()
 	defer j.activityMu.Unlock()
 	c := conversationFile{path: j.reader.Path(), harness: j.harness, format: j.format}
-	if !isCurrent(w, c) || !d.frontWrote(sess, w)(c) {
+	if !isCurrent(&w, c) || !d.frontWrote(sess, &w)(c) {
 		return
 	}
 	path, opts, ok := d.transcriptOptions(sess, w.ID)

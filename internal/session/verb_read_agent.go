@@ -446,7 +446,7 @@ func (p *protocolTurns) forget(window string) {
 
 func (d *Daemon) protocolHarness(window string) string {
 	if sess := d.sessionHoldingWindow(window); sess != nil {
-		if w, ok := findWindowState(sess.GetState(), window); ok && w.AgentHarness != "" {
+		if w, ok := findWindowStatePtr(sess.GetState(), window); ok && w.AgentHarness != "" {
 			return w.AgentHarness
 		}
 	}
@@ -504,13 +504,13 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		}
 		return n >= want
 	}
-	turns, whole, verr := d.conversationTurns(sess, w, p.Turn, p.Turn != "" || p.List > 0, enough)
+	turns, whole, verr := d.conversationTurns(sess, &w, p.Turn, p.Turn != "" || p.List > 0, enough)
 	if verr != nil {
 		return nil, verr
 	}
 	older := false
 	if p.Turn == "" && d.paneProtocol(w.ID) == "" {
-		older = len(sess.olderConversations(w, d.frontWrote(sess, w))) > 0
+		older = len(sess.olderConversations(&w, d.frontWrote(sess, &w))) > 0
 	}
 	out := &ReadAgentResult{
 		Type: "agent_read", Session: sess.Name(), Window: w.ID, Name: firstNonEmpty(windowLabelOf(w), shortWindowID(w.ID)),
@@ -520,7 +520,7 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 	case p.Turn != "":
 		i := pickKey(turns, p.Turn)
 		if i < 0 {
-			return nil, noTurnError(sess, w, p.Turn, whole)
+			return nil, noTurnError(sess, &w, p.Turn, whole)
 		}
 		if turns[i].End == "" {
 			out.Open = &turns[i]
@@ -584,7 +584,7 @@ func (r *ReadAgentResult) finished(turns []ReadAgentTurn, want int, match func(R
 	}
 }
 
-func (d *Daemon) conversationTurns(sess *Session, w WindowState, key string, older bool, enough func([]ReadAgentTurn) bool) ([]ReadAgentTurn, bool, *verbError) {
+func (d *Daemon) conversationTurns(sess *Session, w *WindowState, key string, older bool, enough func([]ReadAgentTurn) bool) ([]ReadAgentTurn, bool, *verbError) {
 	if d.paneProtocol(w.ID) != "" {
 		turns, now := d.protoTurns.read(w.ID)
 		if len(turns) == 0 {
@@ -643,7 +643,7 @@ func (s *Session) joinedConversation(window string) (conversationFile, bool) {
 	return conversationFile{path: path, harness: harnessID, format: format}, joined && transcriptview.Known(format) && slices.Contains(questionHarnesses, harnessID)
 }
 
-func (s *Session) olderConversations(w WindowState, wrote func(conversationFile) bool) []conversationFile {
+func (s *Session) olderConversations(w *WindowState, wrote func(conversationFile) bool) []conversationFile {
 	past := s.pastConversations(w.ID)
 	slices.Reverse(past)
 	now, ok := s.joinedConversation(w.ID)
@@ -657,7 +657,7 @@ func (s *Session) olderConversations(w WindowState, wrote func(conversationFile)
 	return past
 }
 
-func (d *Daemon) conversationFiles(sess *Session, w WindowState, older bool) ([]conversationFile, *verbError) {
+func (d *Daemon) conversationFiles(sess *Session, w *WindowState, older bool) ([]conversationFile, *verbError) {
 	wrote := d.frontWrote(sess, w)
 	var files []conversationFile
 	if now, ok := sess.joinedConversation(w.ID); ok && isCurrent(w, now) && wrote(now) {
@@ -685,7 +685,7 @@ func (d *Daemon) conversationFiles(sess *Session, w WindowState, older bool) ([]
 	return nil, hintedVerbError(ErrVerbNoTranscript, "tuios knows no conversation file of the agent in window "+shortWindowID(w.ID)+" yet", hint)
 }
 
-func isCurrent(w WindowState, c conversationFile) bool {
+func isCurrent(w *WindowState, c conversationFile) bool {
 	if w.AgentHarness == "" || w.AgentHarness != c.harness {
 		return false
 	}
@@ -712,7 +712,7 @@ func (s *Session) transcriptReporter(window string) harnessProc {
 	return harnessProc{}
 }
 
-func (d *Daemon) frontWrote(sess *Session, w WindowState) func(conversationFile) bool {
+func (d *Daemon) frontWrote(sess *Session, w *WindowState) func(conversationFile) bool {
 	unknown := func(conversationFile) bool { return false }
 	pty := sess.GetPTY(w.PTYID)
 	if pty == nil {
@@ -795,7 +795,7 @@ func plainShell(info foregroundInfo) bool {
 	return slices.Contains(paneShells, strings.TrimPrefix(filepath.Base(info.argv[0]), "-"))
 }
 
-func conversationError(sess *Session, w WindowState, err error) *verbError {
+func conversationError(sess *Session, w *WindowState, err error) *verbError {
 	why := "could not read the conversation of window " + shortWindowID(w.ID)
 	if errors.Is(err, transcriptview.ErrNoFile) {
 		why = "the conversation file of window " + shortWindowID(w.ID) + " is not there"
@@ -803,7 +803,7 @@ func conversationError(sess *Session, w WindowState, err error) *verbError {
 	return verbErrCmdVerb(ErrVerbNoTranscript, why, "tuios capture-pane "+paneArgs(sess, w.ID), "capture-pane", "Nothing was read. Read the screen of the pane with the command below.")
 }
 
-func noTurnError(sess *Session, w WindowState, key string, whole bool) *verbError {
+func noTurnError(sess *Session, w *WindowState, key string, whole bool) *verbError {
 	detail := "Run the command below and copy a key from the list."
 	if !whole {
 		detail = "tuios searches the last 32 MiB of each file. The turn can be older. " + detail

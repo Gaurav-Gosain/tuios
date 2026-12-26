@@ -55,7 +55,7 @@ func (l *rexLink) openPopup(sess *Session, window string) {
 	sw, sh := sess.Size()
 	layout := rexclient.LayoutBlock{
 		Flavor: rexclient.ShellFlavor,
-		Label:  rexCleanLabel(windowDisplayName(w)),
+		Label:  rexCleanLabel(windowDisplayName(*w)),
 		Options: map[string]any{
 			"command": []string{exe, "pane-view", "-s", sess.Name(), "-w", w.ID},
 			"shell":   "none",
@@ -96,7 +96,7 @@ func (l *rexLink) popupBlockClosed(block string) {
 	}
 }
 
-func focusedBefore(st *SessionState, popup WindowState) string {
+func focusedBefore(st *SessionState, popup *WindowState) string {
 	if st == nil {
 		return ""
 	}
@@ -131,7 +131,7 @@ func pickPopupHost(hosts []string, shown map[string]rexPaneKey, focused string, 
 	return ""
 }
 
-func popupBounds(w WindowState, sw, sh int) [4]float64 {
+func popupBounds(w *WindowState, sw, sh int) [4]float64 {
 	part := func(spec, fallback string, extent, floor int) (float64, float64) {
 		if extent <= 0 {
 			extent = 100

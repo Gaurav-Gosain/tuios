@@ -153,12 +153,12 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 		said.Status, said.Final, out.Note = status, final, note
 		return out
 	}
-	w, open := findWindowState(sess.GetState(), p.Window)
+	w, open := findWindowStatePtr(sess.GetState(), p.Window)
 	if !open {
 		return is(PromptAnswerGone, true, "The pane closed.")
 	}
-	out.Name, out.State = firstNonEmpty(windowLabelOf(w), out.Name), w.ShownAgentState().Name()
-	here, asks := isAgentWindow(w), w.AgentState == AgentStateNeedsInput
+	out.Name, out.State = firstNonEmpty(windowLabelOf(*w), out.Name), w.ShownAgentState().Name()
+	here, asks := isAgentWindow(*w), w.AgentState == AgentStateNeedsInput
 	stillAsks := asks && !d.answeredJustNow(sess, w)
 	peek := "The agent waits on a prompt. To see it, run tuios peek-prompt " + paneArgs(sess, w.ID)
 	if p.At == 0 {
@@ -186,7 +186,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 			return is(PromptAnswerAsks, stillAsks, peek)
 		case p.Stalled:
 			return is(PromptAnswerNotTaken, true, "tuios typed the text, but the agent shows no sign that it took it. The text can still be in the input box."+look)
-		case p.Took && verr == nil && d.readDraftGate(sess, &w).draft:
+		case p.Took && verr == nil && d.readDraftGate(sess, w).draft:
 			said.Taken, said.Proof = false, ""
 			return is(PromptAnswerNotTaken, age >= answerRecordLag, "The input box holds text, and the conversation of the agent does not have yours. It can still be in the box."+look)
 		case !p.Took:
@@ -256,7 +256,7 @@ func (d *Daemon) noteAnswer(pty *PTY) {
 	pty.answered.Store(&typedAnswer{prompt: look.id, at: time.Now().UnixNano()})
 }
 
-func (d *Daemon) answeredJustNow(sess *Session, w WindowState) bool {
+func (d *Daemon) answeredJustNow(sess *Session, w *WindowState) bool {
 	pty := sess.GetPTY(w.PTYID)
 	if pty == nil {
 		return false
@@ -278,7 +278,7 @@ func (d *Daemon) inConversation(sess *Session, window string, t ReadAgentTurn) b
 	return !ok || now.path == t.path
 }
 
-func (d *Daemon) turnsSince(sess *Session, w WindowState, p sentPrompt) ([]ReadAgentTurn, int, *verbError) {
+func (d *Daemon) turnsSince(sess *Session, w *WindowState, p sentPrompt) ([]ReadAgentTurn, int, *verbError) {
 	floor := p.floor()
 	turns, _, verr := d.conversationTurns(sess, w, "", true, func(turns []ReadAgentTurn) bool {
 		return len(turns) > 0 && turns[0].AskedAt > 0 && turns[0].AskedAt < floor

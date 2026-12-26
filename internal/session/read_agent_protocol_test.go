@@ -50,7 +50,7 @@ func TestReadAgentProtocolHistoryLimit(t *testing.T) {
 			turn.End, turn.Answer = "answered", strings.Repeat("x", 256<<10)
 			d.protoTurns.add(w.ID, turn)
 		}
-		turns, _, err := d.conversationTurns(sess, w, "", false, nil)
+		turns, _, err := d.conversationTurns(sess, &w, "", false, nil)
 		if err != nil || len(turns) != 4 || turns[0].Key != "2" || turns[3].Key != "5" {
 			t.Errorf("prompt %t: kept %d turns, want the newest four, error %v", prompt, len(turns), err)
 		}

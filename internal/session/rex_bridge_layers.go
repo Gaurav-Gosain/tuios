@@ -16,7 +16,7 @@ var rexModeNames = [...]string{"tiled", "floating", "minimized"}
 
 func (m rexMode) String() string { return rexModeNames[m] }
 
-func paneMode(w WindowState) rexMode {
+func paneMode(w *WindowState) rexMode {
 	switch {
 	case w.Minimized:
 		return rexMinimized
@@ -63,7 +63,7 @@ func (l *rexLink) followLayers(sess *Session, workspace int) {
 		return
 	}
 	for i := range st.Windows {
-		w := st.Windows[i]
+		w := &st.Windows[i]
 		key := rexPaneKey{sess, w.ID}
 		was, known := l.modes[key]
 		now := paneMode(w)
@@ -77,7 +77,7 @@ func (l *rexLink) followLayers(sess *Session, workspace int) {
 	}
 }
 
-func (l *rexLink) setBlockMode(sess *Session, w WindowState, block string, want rexMode) {
+func (l *rexLink) setBlockMode(sess *Session, w *WindowState, block string, want rexMode) {
 	b, _, ok := l.find(block)
 	if !ok {
 		return
@@ -175,7 +175,7 @@ func otherShown(win *rexclient.Window, block string) bool {
 	return false
 }
 
-func rexBounds(sess *Session, w WindowState) [4]float64 {
+func rexBounds(sess *Session, w *WindowState) [4]float64 {
 	x, y, cw, ch := w.X, w.Y, w.Width, w.Height
 	if w.Minimized && w.PreMinimizeW > 0 && w.PreMinimizeH > 0 {
 		x, y, cw, ch = w.PreMinimizeX, w.PreMinimizeY, w.PreMinimizeW, w.PreMinimizeH
@@ -215,7 +215,7 @@ func (l *rexLink) followRexLayers(old, v *rexclient.View) {
 	}
 }
 
-func (l *rexLink) setPaneMode(key rexPaneKey, w WindowState, want rexMode, layer *rexclient.Layer) {
+func (l *rexLink) setPaneMode(key rexPaneKey, w *WindowState, want rexMode, layer *rexclient.Layer) {
 	d, name := l.b.d, key.sess.Name()
 	if w.Minimized != (want == rexMinimized) {
 		if _, verr := d.callVerb(l.cs, "set-window", map[string]any{"session": name, "window": key.window, "minimized": want == rexMinimized}); verr != nil {

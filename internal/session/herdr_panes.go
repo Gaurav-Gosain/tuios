@@ -257,7 +257,7 @@ func (d *Daemon) herdrPaneSwap(cs *connState, in *herdrIn) (*herdrResult, *herdr
 		if ierr != nil {
 			return nil, ierr.herdr()
 		}
-		if verr := d.swapPanes(site.sess, src, dst); verr != nil {
+		if verr := d.swapPanes(site.sess, &src, &dst); verr != nil {
 			return nil, herdrFromVerb(verr, "pane_swap_failed")
 		}
 		if site.sess.GetState().FocusedWindowID != src.ID {
@@ -323,7 +323,7 @@ func (d *Daemon) herdrPaneZoom(cs *connState, in *herdrIn) (*herdrResult, *herdr
 				return nil, herr
 			}
 		}
-		if _, verr := d.zoomPane(site.sess, site.win, want); verr != nil {
+		if _, verr := d.zoomPane(site.sess, &site.win, want); verr != nil {
 			return nil, herdrFromVerb(verr, "pane_zoom_failed")
 		}
 		res.ZoomChanged = true

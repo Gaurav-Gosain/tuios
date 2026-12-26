@@ -43,7 +43,7 @@ func TestAWaitOutlivesAPromptThatWasJustAnswered(t *testing.T) {
 			}
 			pty.answered.Store(&typedAnswer{prompt: before.id, at: time.Now().Add(-answerSettle).UnixNano()})
 			w.AgentStateAt = 0
-			if d.answeredJustNow(ag.sess, w) || !final() {
+			if d.answeredJustNow(ag.sess, &w) || !final() {
 				t.Error("a prompt that still stands after the key does not end the wait")
 			}
 		})

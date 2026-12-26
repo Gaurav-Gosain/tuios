@@ -536,7 +536,7 @@ func (d *Daemon) splitTarget(cs *connState, sess *Session, p *newWindowParams, a
 	if verr != nil {
 		return nil, 0, 0, verr
 	}
-	if !tiledPane(&w) {
+	if !tiledPane(w) {
 		return nil, 0, 0, invalidParam("window", errSplitNotTiled.Error())
 	}
 	if p.Workspace != 0 && p.Workspace != w.Workspace {
@@ -596,7 +596,7 @@ func workspaceZoomed(st *SessionState, ws int) bool {
 	return false
 }
 
-func (d *Daemon) layoutWindow(cs *connState, sess *Session, target string) (WindowState, *verbError) {
+func (d *Daemon) layoutWindow(cs *connState, sess *Session, target string) (*WindowState, *verbError) {
 	st := sess.GetState()
 	if target == "" {
 		if ref := d.callerPaneRef(cs); ref != nil && ref.Session == sess.Name() {
@@ -604,16 +604,16 @@ func (d *Daemon) layoutWindow(cs *connState, sess *Session, target string) (Wind
 		} else {
 			id, err := focusedWindowID(st)
 			if err != nil {
-				return WindowState{}, mapResolveErr(err, sess)
+				return nil, mapResolveErr(err, sess)
 			}
 			target = id
 		}
 	}
 	i, err := findWindowStateIndex(st.Windows, target)
 	if err != nil {
-		return WindowState{}, mapResolveErr(err, sess)
+		return nil, mapResolveErr(err, sess)
 	}
-	return st.Windows[i], nil
+	return &st.Windows[i], nil
 }
 
 func (d *Daemon) daemonArranges(sess *Session, ws int) bool {
@@ -641,8 +641,11 @@ func (d *Daemon) settleRects(sess *Session, moved func(st *SessionState) bool) {
 }
 
 func rectOf(st *SessionState, id string) (layout.Rect, bool) {
-	w, ok := findWindowState(st, id)
-	return layout.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}, ok
+	w, ok := findWindowStatePtr(st, id)
+	if !ok {
+		return layout.Rect{}, false
+	}
+	return layout.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}, true
 }
 
 type layoutParams struct {
@@ -699,9 +702,10 @@ func (d *Daemon) layoutVerb(cs *connState, params json.RawMessage, verb byte) (a
 		return out, verr
 	case 's':
 		other, verr := d.layoutWindow(cs, sess, p.With)
-		if verr == nil {
-			verr = d.swapPanes(sess, w, other)
+		if verr != nil {
+			return out, verr
 		}
+		verr = d.swapPanes(sess, w, other)
 		out["type"], out["with"] = "windows_swapped", other.ID
 		return out, verr
 	}
@@ -710,7 +714,7 @@ func (d *Daemon) layoutVerb(cs *connState, params json.RawMessage, verb byte) (a
 	return out, verr
 }
 
-func (d *Daemon) zoomPane(sess *Session, w WindowState, on bool) (bool, *verbError) {
+func (d *Daemon) zoomPane(sess *Session, w *WindowState, on bool) (bool, *verbError) {
 	if w.Minimized || w.Popup {
 		return false, invalidParam("window", "a minimized pane or a popup cannot be zoomed")
 	}
@@ -746,11 +750,11 @@ func (d *Daemon) zoomPane(sess *Session, w WindowState, on bool) (bool, *verbErr
 	return changed, nil
 }
 
-func (d *Daemon) swapPanes(sess *Session, a, b WindowState) *verbError {
+func (d *Daemon) swapPanes(sess *Session, a, b *WindowState) *verbError {
 	if a.ID == b.ID {
 		return invalidParam("with", "name another pane to swap with")
 	}
-	if !tiledPane(&a) || !tiledPane(&b) {
+	if !tiledPane(a) || !tiledPane(b) {
 		return invalidParam("with", "both panes must be tiled. A floating, minimized or popup pane has no place in the layout to swap")
 	}
 	if a.Workspace != b.Workspace {
@@ -778,13 +782,13 @@ func (d *Daemon) swapPanes(sess *Session, a, b WindowState) *verbError {
 	return nil
 }
 
-func (d *Daemon) resizePane(sess *Session, w WindowState, dir string, amount float64) (bool, *verbError) {
+func (d *Daemon) resizePane(sess *Session, w *WindowState, dir string, amount float64) (bool, *verbError) {
 	if !d.daemonArranges(sess, w.Workspace) {
 		data, verr := d.routeData(sess, "resize_window", []string{w.ID, dir, strconv.FormatFloat(amount, 'f', -1, 64)})
 		changed, _ := data["changed"].(bool)
 		return changed, verr
 	}
-	if !tiledPane(&w) || !sess.GetState().AutoTiling {
+	if !tiledPane(w) || !sess.GetState().AutoTiling {
 		return false, nil
 	}
 	side, _ := layout.ParseSide(dir)
@@ -826,7 +830,7 @@ func (d *Daemon) movePaneBeside(cs *connState, sess *Session, window, beside, si
 	switch {
 	case src.ID == dst.ID:
 		return nil, invalidParam("beside", "name another pane to move beside")
-	case !tiledPane(&src) || !tiledPane(&dst):
+	case !tiledPane(src) || !tiledPane(dst):
 		return nil, invalidParam("beside", "both panes must be tiled. A floating, minimized or popup pane has no place in the layout")
 	case src.Scratch && src.Workspace != dst.Workspace:
 		return nil, invalidParam("window", errScratchPaneStays.Error())

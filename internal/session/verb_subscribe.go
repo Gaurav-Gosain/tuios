@@ -627,8 +627,8 @@ func (d *Daemon) waitAgentState(sess *Session, targetID, until string, states ma
 			if targetID != "" && w.ID != targetID {
 				continue
 			}
-			if agentReached(*w, states) {
-				return waitMatched("agent-state", waitAgentData(sess, *w)), false
+			if agentReached(w, states) {
+				return waitMatched("agent-state", waitAgentData(sess, w)), false
 			}
 			if targetID != "" {
 				return nil, false
@@ -645,11 +645,15 @@ func (d *Daemon) waitAgentState(sess *Session, targetID, until string, states ma
 	for {
 		select {
 		case <-deadline:
-			watched := slices.Clone(sess.GetState().Windows)
-			if targetID != "" {
-				watched = sortx.DeleteFunc(watched, func(w WindowState) bool { return w.ID != targetID })
+			st := sess.GetState()
+			var over []*WindowState
+			for i := range st.Windows {
+				w := &st.Windows[i]
+				if (targetID == "" || w.ID == targetID) && states[w.AgentState.Name()] && w.ShownWaitsOn() != "" {
+					over = append(over, w)
+				}
 			}
-			return nil, agentStateTimeout(until, overJobs(watched, states)...)
+			return nil, agentStateTimeout(until, over...)
 		case ev := <-sub.ch:
 			if ev.Type == EventWindowClosed && targetID != "" && ev.Window == targetID {
 				return nil, closed()
@@ -663,21 +667,15 @@ func (d *Daemon) waitAgentState(sess *Session, targetID, until string, states ma
 	}
 }
 
-func waitAgentData(sess *Session, w WindowState) map[string]any {
-	return map[string]any{"session": sess.Name(), "window": w.ID, "name": windowLabelOf(w), "state": w.AgentState.Name()}
+func waitAgentData(sess *Session, w *WindowState) map[string]any {
+	return map[string]any{"session": sess.Name(), "window": w.ID, "name": windowLabelOf(*w), "state": w.AgentState.Name()}
 }
 
-func agentReached(w WindowState, states map[string]bool) bool {
+func agentReached(w *WindowState, states map[string]bool) bool {
 	return states[w.AgentState.Name()] && w.ShownWaitsOn() == ""
 }
 
-func overJobs(windows []WindowState, states map[string]bool) []WindowState {
-	return sortx.DeleteFunc(windows, func(w WindowState) bool {
-		return !states[w.AgentState.Name()] || w.ShownWaitsOn() == ""
-	})
-}
-
-func agentStateTimeout(until string, overJob ...WindowState) *verbError {
+func agentStateTimeout(until string, overJob ...*WindowState) *verbError {
 	verr := verbErrParamVerb(ErrVerbTimeout, "timed out waiting for agent state "+until, "until", "get-agent-state", "No agent reached the named state before the timeout. Read the current state, or raise timeout (milliseconds).")
 	switch len(overJob) {
 	case 0:
@@ -702,8 +700,8 @@ func (d *Daemon) waitAgentStateAnySession(until string, states map[string]bool, 
 			state := sess.GetState()
 			for i := range state.Windows {
 				w := &state.Windows[i]
-				if agentReached(*w, states) {
-					return waitMatched("agent-state", waitAgentData(sess, *w)), true
+				if agentReached(w, states) {
+					return waitMatched("agent-state", waitAgentData(sess, w)), true
 				}
 			}
 		}
@@ -716,11 +714,17 @@ func (d *Daemon) waitAgentStateAnySession(until string, states map[string]bool, 
 	for {
 		select {
 		case <-deadline:
-			var watched []WindowState
+			var over []*WindowState
 			for _, sess := range d.manager.AllSessions() {
-				watched = append(watched, sess.GetState().Windows...)
+				st := sess.GetState()
+				for i := range st.Windows {
+					w := &st.Windows[i]
+					if states[w.AgentState.Name()] && w.ShownWaitsOn() != "" {
+						over = append(over, w)
+					}
+				}
 			}
-			return nil, agentStateTimeout(until, overJobs(watched, states)...)
+			return nil, agentStateTimeout(until, over...)
 		case <-sub.ch:
 			if res, ok := check(); ok {
 				return res, nil
@@ -751,17 +755,19 @@ func (d *Daemon) waitAgentStateSelect(sel *Selector, until string, states map[st
 				return nil, false
 			}
 			matched := make([]map[string]any, 0, len(panes))
-			for _, p := range panes {
-				if !agentReached(p.window, states) {
+			for i := range panes {
+				p := &panes[i]
+				if !agentReached(&p.window, states) {
 					return nil, false
 				}
-				matched = append(matched, waitAgentData(p.sess, p.window))
+				matched = append(matched, waitAgentData(p.sess, &p.window))
 			}
 			return waitMatched("agent-state", map[string]any{"select": sel.String(), "every": true, "panes": matched, "total": len(matched)}), true
 		}
-		for _, p := range panes {
-			if agentReached(p.window, states) {
-				data := waitAgentData(p.sess, p.window)
+		for i := range panes {
+			p := &panes[i]
+			if agentReached(&p.window, states) {
+				data := waitAgentData(p.sess, &p.window)
 				data["select"] = sel.String()
 				return waitMatched("agent-state", data), true
 			}
@@ -775,11 +781,14 @@ func (d *Daemon) waitAgentStateSelect(sel *Selector, until string, states map[st
 	for {
 		select {
 		case <-deadline:
-			var windows []WindowState
-			for _, p := range watched() {
-				windows = append(windows, p.window)
+			panes := watched()
+			var rest []*WindowState
+			for i := range panes {
+				w := &panes[i].window
+				if states[w.AgentState.Name()] && w.ShownWaitsOn() != "" {
+					rest = append(rest, w)
+				}
 			}
-			rest := overJobs(windows, states)
 			verr := agentStateTimeout(until, rest...)
 			verr.Hint.Command = "tuios list-agents --select '" + sel.String() + "'"
 			if len(rest) > 0 {

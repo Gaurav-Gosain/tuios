@@ -15,7 +15,7 @@ func TestRexPopupBounds(t *testing.T) {
 		{"no session size reads cells as hundredths", "50", "30%", 0, 0, [4]float64{0.25, 0.35, 0.5, 0.3}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := popupBounds(WindowState{PopupWidth: tc.width, PopupHeight: tc.height}, tc.sw, tc.sh)
+			got := popupBounds(&WindowState{PopupWidth: tc.width, PopupHeight: tc.height}, tc.sw, tc.sh)
 			for i := range got {
 				if d := got[i] - tc.want[i]; d > 1e-9 || d < -1e-9 {
 					t.Fatalf("popupBounds = %v, want %v", got, tc.want)
@@ -51,11 +51,11 @@ func TestPickPopupHost(t *testing.T) {
 func TestFocusedBeforeSkipsThePopup(t *testing.T) {
 	popup := WindowState{ID: "pop", Workspace: 2}
 	st := &SessionState{FocusedWindowID: "pop", FocusHistory: map[int][]string{2: {"pop", "w2", "w1"}, 1: {"w7"}}}
-	if got := focusedBefore(st, popup); got != "w2" {
+	if got := focusedBefore(st, &popup); got != "w2" {
 		t.Errorf("focusedBefore = %q, want w2, the pane focused before the popup", got)
 	}
 	st = &SessionState{FocusedWindowID: "w3"}
-	if got := focusedBefore(st, popup); got != "w3" {
+	if got := focusedBefore(st, &popup); got != "w3" {
 		t.Errorf("focusedBefore with no history = %q, want w3", got)
 	}
 }

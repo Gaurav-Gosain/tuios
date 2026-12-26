@@ -618,11 +618,15 @@ func (l *rexLink) followZoom(sess *Session, workspace int) {
 	}
 }
 
-func (key rexPaneKey) state() (WindowState, bool) {
-	var out WindowState
-	var found bool
-	key.sess.withWindowState(key.window, func(w WindowState, ok bool) { out, found = w, ok })
-	return out, found
+func (key rexPaneKey) state() (*WindowState, bool) {
+	key.sess.stateMu.RLock()
+	defer key.sess.stateMu.RUnlock()
+	w, ok := findWindowStatePtr(key.sess.state, key.window)
+	if !ok {
+		return nil, false
+	}
+	row := *w
+	return &row, true
 }
 
 func (l *rexLink) relabel(block string) {
@@ -638,7 +642,7 @@ func (l *rexLink) relabel(block string) {
 	if !ok {
 		return
 	}
-	want := rexBlockLabel(w, key.sess.finishedUnread(&w))
+	want := rexBlockLabel(w, key.sess.finishedUnread(w))
 	lb := l.labels[block]
 	if lb == nil {
 		orig, kept := l.origs[block]
@@ -709,8 +713,8 @@ func (l *rexLink) flushLabels() {
 	}
 }
 
-func rexBlockLabel(w WindowState, unread bool) string {
-	name := windowDisplayName(w)
+func rexBlockLabel(w *WindowState, unread bool) string {
+	name := windowDisplayName(*w)
 	switch {
 	case w.ShownAgentState() == AgentStateNeedsInput:
 		name += ": needs you"

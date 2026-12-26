@@ -40,7 +40,7 @@ func (d *Daemon) herdrPaneResize(cs *connState, in *herdrIn) (*herdrResult, *her
 	}
 	res := &herdrResize{PaneID: site.pane.PaneID}
 	if amount > 0 {
-		changed, verr := d.resizePane(site.sess, site.win, in.Direction, amount)
+		changed, verr := d.resizePane(site.sess, &site.win, in.Direction, amount)
 		if verr != nil {
 			return nil, herdrFromVerb(verr, "pane_resize_failed")
 		}

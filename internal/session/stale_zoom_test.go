@@ -21,7 +21,7 @@ func TestAStalePushKeepsTheDaemonsZoom(t *testing.T) {
 	if !ok {
 		t.Fatalf("setup: no window %s", first)
 	}
-	if changed, verr := d.zoomPane(sess, w, true); verr != nil || !changed {
+	if changed, verr := d.zoomPane(sess, &w, true); verr != nil || !changed {
 		t.Fatalf("zoomPane: changed %v, error %v", changed, verr)
 	}
 

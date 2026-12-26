@@ -233,7 +233,7 @@ func TestAgentLogUsesJoinedActivity(t *testing.T) {
 func TestForeignCodexTranscript(t *testing.T) {
 	w := WindowState{AgentHarness: "codex", AgentSessionHarness: "codex", AgentSessionID: "123"}
 	c := conversationFile{path: "rollout-2026-12-23T18-00-00-other-conv-12345.jsonl", harness: "codex"}
-	if isCurrent(w, c) {
+	if isCurrent(&w, c) {
 		t.Fatal("a partial session id matched a different conversation")
 	}
 	d, _ := startTestDaemon(t)
@@ -243,7 +243,7 @@ func TestForeignCodexTranscript(t *testing.T) {
 	_, _, _ = s.ApplyAgentReport(id, AgentReport{Harness: "codex", State: AgentStateWorking})
 	joinRecord(t, s, id, "codex", "codex-rollout", convA, "{}\n")
 	file, ok := s.joinedConversation(id)
-	if !ok || d.frontWrote(s, s.GetState().Windows[0])(file) {
+	if !ok || d.frontWrote(s, &s.GetState().Windows[0])(file) {
 		t.Fatal("the pane never opened this transcript")
 	}
 }
