@@ -589,6 +589,10 @@ func shownPrompt(e *queueEntry) (text string, whole bool) {
 	return shown, whole && shown == quoted
 }
 
+func (e *queueEntry) repeatWarning() bool {
+	return e.asks == asksTyped || e.mayHaveSubmitted()
+}
+
 func (g *queueQuestion) text(now time.Time) (question string, options []string) {
 	first, n := g.entries[0], len(g.entries)
 	what, it := "a message", "it"
@@ -600,9 +604,16 @@ func (g *queueQuestion) text(now time.Time) (question string, options []string) 
 	case asksSender:
 		question = "The pane that sent " + what + " is gone or may not type here"
 	case asksChat:
-		question = "An earlier conversation did not get " + what
+		question = "The conversation changed while " + what + " waited"
 	default:
-		question, again = "Maybe typed already: "+what+". Look at the pane", again+" again"
+		question = "Maybe typed already: " + what
+	}
+	if first.repeatWarning() {
+		if first.asks != asksTyped {
+			question += ". tuios may have typed " + it + " already"
+		}
+		question += ". Look at the pane before you type " + it + " again"
+		again += " again"
 	}
 	question += ". From " + queuedFrom(first)
 	whole := true
@@ -669,7 +680,7 @@ func (q *agentQueues) nextQuestion(window string) (g *queueQuestion, stale []str
 		if g == nil {
 			g = &queueQuestion{}
 			kept = append(kept, g)
-		} else if o := g.entries[0]; o.asks != e.asks || o.by != e.by || size+len(text) > queueQuestionMax {
+		} else if o := g.entries[0]; o.asks != e.asks || o.by != e.by || o.repeatWarning() != e.repeatWarning() || size+len(text) > queueQuestionMax {
 			continue
 		}
 		size += len(text)

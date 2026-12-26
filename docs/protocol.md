@@ -1802,6 +1802,9 @@ has no queue until something is queued. For one that does:
 - An upgrade can interrupt a delivery. If a message may already be in
   the pane, the queue asks the person before it types the message again.
   A pane timestamp alone does not confirm delivery.
+  If the conversation changes or the sender loses access, the question
+  explains the change. Check the pane before you select "Type it again".
+  The queue saves the delivery status separately from the question.
 - When a menu, a prompt or a small pane delays delivery, `list-queued`
   gives the reason in `waits`. After ten minutes the Inbox shows
   "A queued message waits because " and the reason. A draft has its own

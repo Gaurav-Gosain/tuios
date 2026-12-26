@@ -1,6 +1,10 @@
 package session
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+)
 
 func restoredQueue(t *testing.T, q *agentQueues, path string) *agentQueues {
 	t.Helper()
@@ -62,6 +66,105 @@ func TestExpectQueueSubmissionStatus(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestExpectQueueQuestionWarning(t *testing.T) {
+	for _, reason := range []string{asksChat, asksSender, asksTyped} {
+		for _, status := range []string{"unsent", "submitted", "unknown"} {
+			t.Run(reason+"/"+status, func(t *testing.T) {
+				e := &queueEntry{state: queueAsks, asks: reason, by: queueByHuman, submissionUnknown: status == "unknown"}
+				if status == "submitted" {
+					e.submitted = 123
+				}
+				g := &queueQuestion{entries: []*queueEntry{e}}
+				text, options := g.text(time.Now())
+				repeat := status != "unsent" || reason == asksTyped
+				if strings.Contains(text, "did not get") || strings.Contains(options[0], "again") != repeat || repeat && !strings.Contains(text, "Look at the pane") {
+					t.Errorf("question %q with options %v", text, options)
+				}
+				if reason == asksSender {
+					e.text = strings.Repeat("long ", 600)
+					_, options = g.text(time.Now())
+					if len(options) != 1 || options[0] != "Drop it" {
+						t.Errorf("offered to type hidden text: %v", options)
+					}
+				}
+			})
+		}
+	}
+	q := &agentQueues{panes: map[string]*paneQueue{"w": {entries: []*queueEntry{
+		{state: queueAsks, asks: asksChat, by: queueByHuman},
+		{state: queueAsks, asks: asksChat, by: queueByHuman, submissionUnknown: true},
+	}}}}
+	g, _ := q.nextQuestion("w")
+	if g == nil || len(g.entries) != 1 {
+		t.Fatal("combined an unsent message and a possible repeat")
+	}
+}
+
+func TestExpectQuestionAfterWorking(t *testing.T) {
+	for _, sender := range []string{"human", "pane", "revoked"} {
+		t.Run(sender, func(t *testing.T) {
+			p, _ := expectPane(t)
+			d, b := p.d, p.window
+			putAgent(t, p.sess, b, "claude-code", "c1", AgentStateWorking)
+			wire := stalledQueueRecord(t, "legacy", true)
+			rec := &wire.Panes[0]
+			rec.Window, rec.SID = b, p.sess.ID
+			head := &rec.Entries[0]
+			head.By, head.Origin.Kind = queueByHuman, queueByHuman
+			head.Restored, head.Conv, head.Text = true, "c1", []byte("first")
+			reason := asksChat
+			if sender != "human" {
+				for _, w := range p.sess.GetState().Windows {
+					if w.ID == b {
+						continue
+					}
+					head.By, head.Sender = w.ID, "reviewer"
+					head.Origin = handoffQueueOrigin{Kind: "pane", Session: "work", Window: w.ID}
+					g := GrantAdmin
+					if sender == "revoked" {
+						g, reason = 0, asksSender
+					}
+					d.manager.grants.set(w.ID, &g)
+					break
+				}
+				if head.Origin.Kind != "pane" {
+					t.Fatal("no sending pane")
+				}
+			}
+			wire.Typed[0].Window = b
+			wire.Sent[0].Window, wire.Sent[0].Session = b, p.sess.ID
+			if sender == "pane" {
+				wire.Sent = nil
+			}
+			d.queue.restore(wire)
+			workingAfterStall(t, d, b, p.pty)
+			d.queue.mu.Lock()
+			d.queue.rest = 20 * time.Millisecond
+			d.queue.mu.Unlock()
+			putAgent(t, p.sess, b, "claude-code", "c2", AgentStateDone)
+			time.Sleep(60 * time.Millisecond)
+			d.deliverQueued(b)
+			expectInput(t, p, "")
+			eventually(t, "the queue question", time.Second, func() bool { return len(queuedAsks(d)) > 0 })
+			it := queuedAsks(d)[0]
+			if it.Queued != "q1" || strings.Contains(it.Summary, "did not get") || len(it.Options) == 0 || it.Options[0] != "Type it again" {
+				t.Errorf("question %q with options %v", it.Summary, it.Options)
+			}
+			next := restoredQueue(t, &d.queue, "handoff")
+			if got := next.panes[b].entries[0].asks; got != reason {
+				t.Errorf("got question %q, want %q", got, reason)
+			}
+			_, _, notices := next.dropWindow(b)
+			if len(notices) != 1 || notices[0].Queued != "q2" {
+				t.Errorf("got %d failures, want q2 only", len(notices))
+			}
+			if sent, ok := next.sent.get("q1"); ok && sent.Dropped != "" {
+				t.Errorf("unconfirmed message marked dropped: %s", sent.Dropped)
+			}
+		})
 	}
 }
 
