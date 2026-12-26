@@ -297,12 +297,12 @@ func (m *OS) buildBoardRows(list []sidebarAgentEntry) []ckRow {
 		rows = append(rows, head)
 		shown := 0
 		for _, r := range items {
+			ck.tall += 2
 			if ck.oneLine && !ck.boardOpened[stage] && shown >= ckFoldAt {
 				continue
 			}
 			shown++
 			r.lines = 2
-			ck.tall += 2
 			if ck.oneLine {
 				r.lines = 1
 			}

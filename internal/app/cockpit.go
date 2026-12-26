@@ -452,30 +452,34 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 	var rows []ckRow
 	ck.tall = 0
 	itemsOnly := ck.needsOnly || kindFilter
-	add := func(g int, r ckRow) {
+	full := func(g int, r ckRow) int {
 		if r.kind == ckRowFan {
-			r.lines = 1
 			if m.ckWorktreeOf(list[r.agent]).prompt != "" {
-				r.lines = 2
+				return 2
 			}
-			ck.tall += r.lines
+			return 1
+		}
+		var e sidebarAgentEntry
+		if r.agent >= 0 {
+			e = list[r.agent]
+		}
+		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached" || e.waitsOnJob())
+		if (g == ckIdle || g == ckSettled) && !chainWaits || g == ckSnoozed || r.kind == ckRowNote || r.attempt || !m.ckHasLine2(r, e) {
+			return 1
+		}
+		return 2
+	}
+	add := func(g int, r ckRow) {
+		r.lines = full(g, r)
+		ck.tall += r.lines
+		if r.kind == ckRowFan {
 			if ck.oneLine {
 				r.lines = 1
 			}
 			rows = append(rows, r)
 			return
 		}
-		r.lines = 2
-		var e sidebarAgentEntry
-		if r.agent >= 0 {
-			e = list[r.agent]
-		}
 		r.inline = false
-		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached" || e.waitsOnJob())
-		if (g == ckIdle || g == ckSettled) && !chainWaits || g == ckSnoozed || r.kind == ckRowNote || r.attempt || !m.ckHasLine2(r, e) {
-			r.lines = 1
-		}
-		ck.tall += r.lines
 		if ck.oneLine && r.lines == 2 && g != ckNeeds {
 			r.lines, r.inline = 1, true
 		}
@@ -527,6 +531,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 				continue
 			}
 			if r.selectable() && g != ckNeeds && ck.oneLine && !ck.opened[g] && shown >= ckFoldAt && !ck.cursorOn(r, list) {
+				ck.tall += full(g, r)
 				continue
 			}
 			if r.selectable() {
