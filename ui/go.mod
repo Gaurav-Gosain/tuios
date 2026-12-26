@@ -5,9 +5,9 @@ go 1.26.0
 require (
 	golang.org/x/image v0.48.0
 	rsc.io/qr v0.2.0
-	tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e
-	tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640
-	tuios.dev/glint v0.0.0-20261225071551-6f7a33052927
+	tuios.dev/cell v0.0.0-20261226010725-61fe6f48e0e8
+	tuios.dev/cellstr v0.0.0-20261225222017-2e40ed587d74
+	tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff
 	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6
 )
 
