@@ -176,6 +176,14 @@ func paletteMetaWidth(filtered []CommandPaletteItem, grouped bool, width int) in
 func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) {
 	items := m.allPaletteItems()
 	filtered := m.filteredPaletteItems()
+	if len(filtered) > 0 && filtered[0].Bind == "theme_picker" && m.paletteList.Query.String() != "" {
+		filtered = slices.Clone(filtered)
+		current := theme.CurrentThemeID()
+		if current == "" {
+			current = theme.NoneID
+		}
+		filtered[0].Name += "   " + printableTitle(current) + " (current)   ↑↓ preview"
+	}
 	grouped := paletteGrouped(m.paletteList.Query.String()) && !m.fileSearch && m.prompt.req == nil
 
 	pal := m.dialogUI(dialogKindPrompt)
