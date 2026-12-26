@@ -30,7 +30,7 @@ func (r Repo) WorktreeBase(ctx context.Context, branch, base string) (string, er
 	if base == "" {
 		name := r.DefaultBranch()
 		if name == "" {
-			return "", errors.New("Cannot find the default branch. Select the current branch in the worktree settings.")
+			return "", errors.New("cannot find the default branch. Select the current branch in the worktree settings")
 		}
 		refs = []string{"refs/remotes/origin/" + name, "refs/heads/" + name}
 	}
@@ -39,7 +39,7 @@ func (r Repo) WorktreeBase(ctx context.Context, branch, base string) (string, er
 			return strings.TrimSpace(string(out)), nil
 		}
 	}
-	return "", errors.New("Cannot find the selected branch. Check the repository and try again.")
+	return "", errors.New("cannot find the selected branch. Check the repository and try again")
 }
 
 // AddWorktree checks out a new branch from base in a linked worktree at

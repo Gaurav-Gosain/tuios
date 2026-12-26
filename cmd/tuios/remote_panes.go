@@ -368,7 +368,7 @@ func runSendText(sessionName, windowTarget, text string, enter, submit, allowBlo
 			Taken bool `json:"taken"`
 		}
 		if jsonx.Unmarshal(raw, &res) != nil || !res.Taken {
-			return errors.New("The daemon did not confirm delivery. Check the pane before you send the prompt again.")
+			return errors.New("the daemon did not confirm delivery. Check the pane before you send the prompt again")
 		}
 	}
 	if jsonOutput {

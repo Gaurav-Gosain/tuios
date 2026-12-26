@@ -519,23 +519,6 @@ func (f *hostFleet) gens(host string) (sessGen, agGen uint64) {
 	return 0, 0
 }
 
-func (f *hostFleet) storeSessions(host string, rows []remoteSessionListRow) {
-	if f == nil {
-		return
-	}
-	if len(rows) > fleetMaxSessions {
-		rows = rows[:fleetMaxSessions]
-	}
-	out := sessionRowsOut(rows)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if h := f.hosts[host]; h != nil {
-		h.sessions, h.sessionsOut, h.sessionsAt = rows, out, time.Now()
-		h.sessionsDirty = false
-		h.seenAt = h.sessionsAt
-	}
-}
-
 func (f *hostFleet) storeSessionsIfGen(host string, rows []remoteSessionListRow, gen uint64) {
 	if f == nil {
 		return
@@ -577,22 +560,6 @@ func (f *hostFleet) liveAgents(host string) ([]remoteAgentRow, bool) {
 		return nil, false
 	}
 	return h.agents, true
-}
-
-func (f *hostFleet) storeAgents(host string, rows []remoteAgentRow) {
-	if f == nil {
-		return
-	}
-	if len(rows) > fleetMaxAgents {
-		rows = rows[:fleetMaxAgents]
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if h := f.hosts[host]; h != nil {
-		h.agents, h.agentsAt = rows, time.Now()
-		h.agentsDirty = false
-		h.seenAt = h.agentsAt
-	}
 }
 
 func (f *hostFleet) storeAgentsIfGen(host string, rows []remoteAgentRow, gen uint64) {

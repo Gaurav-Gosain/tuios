@@ -82,7 +82,7 @@ func (d *daemonConn) request(name string, params []byte) error {
 		params = []byte("{}")
 	} else if !json.Valid(params) {
 		return errors.New("params is not valid JSON")
-	} else if bytes.IndexAny(params, "\r\n") >= 0 {
+	} else if bytes.ContainsAny(params, "\r\n") {
 		var compact bytes.Buffer
 		compact.Grow(len(params))
 		if err := json.Compact(&compact, params); err != nil {
