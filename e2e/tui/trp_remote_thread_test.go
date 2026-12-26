@@ -303,7 +303,7 @@ func TestTRPRemoteThreadRefusals(t *testing.T) {
 	pause(t, "the view takes no answer key in the moment after a card is shown", answerSettle)
 	sendKeys(t, term, "a", tuitest.Enter)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return containsAll(oneLine(s), "does not let this machine", "Choose Yes on far, then try again.")
+		return containsAll(oneLine(s), "Your answer waits: Allow once.", "It goes when you say Yes on far.")
 	}, uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "remote-respond-missing")
 		t.Fatalf("ASSERTION: the refused answer does not say what to do: %v\n%s", err, term.Snapshot())
