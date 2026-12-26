@@ -653,13 +653,10 @@ func (m *OS) renderTML(window *terminal.Window, dim int) string {
 		if tmlQuestionFits(len(m.tmlQuestion(*v.confirm, cw)), ch) {
 			confirmText = tmlConfirmText(m.tmlQuestion(*v.confirm, cw), ground)
 		} else {
-			ask := foregroundStyle(theme.UIPtr().Warning).Bold(true)
-			if ground != nil {
-				ask = ask.Background(ground)
-			}
+			warn := theme.UIPtr().Warning
 			var lines []string
 			for _, l := range tmlWrapWords(tmlTooSmall, cw) {
-				lines = append(lines, ask.Render(l))
+				lines = append(lines, sidebarPaintBold(ground, warn, true, l))
 			}
 			confirmText = strings.Join(lines[:min(len(lines), max(ch-1, 1))], "\n")
 		}
@@ -686,26 +683,19 @@ func (m *OS) tmlConfirmLine(v *tmlView, w int) string {
 
 func tmlConfirmText(lines []string, ground color.Color) string {
 	pal := theme.UIPtr()
-	base := lipgloss.NewStyle()
-	if ground != nil {
-		base = base.Background(ground)
-	}
-	ask := base.Foreground(pal.Warning).Bold(true)
-	plain := base.Foreground(pal.Fg)
-	key := base.Foreground(pal.AccentBright).Bold(true)
-	dim := base.Foreground(pal.FgDim)
-	keys := key.Render("y") + dim.Render(" yes  ") + key.Render("n") + dim.Render(" no")
+	keys := sidebarPaintBold(ground, pal.AccentBright, true, "y") + sidebarPaint(ground, pal.FgDim, " yes  ") +
+		sidebarPaintBold(ground, pal.AccentBright, true, "n") + sidebarPaint(ground, pal.FgDim, " no")
 	var out []string
 	for i, l := range lines {
 		switch {
 		case i == len(lines)-1 && l == "y yes  n no":
 			out = append(out, keys)
 		case i == len(lines)-1 && strings.HasSuffix(l, " y yes  n no"):
-			out = append(out, ask.Render(strings.TrimSuffix(l, "y yes  n no"))+keys)
+			out = append(out, sidebarPaintBold(ground, pal.Warning, true, strings.TrimSuffix(l, "y yes  n no"))+keys)
 		case strings.HasPrefix(l, "Let this surface") || strings.HasPrefix(l, "Type into") || i == 0 && !strings.HasPrefix(l, "  "):
-			out = append(out, ask.Render(l))
+			out = append(out, sidebarPaintBold(ground, pal.Warning, true, l))
 		default:
-			out = append(out, plain.Render(l))
+			out = append(out, sidebarPaint(ground, pal.Fg, l))
 		}
 	}
 	return strings.Join(out, "\n")

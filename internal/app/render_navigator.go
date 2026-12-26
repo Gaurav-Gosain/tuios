@@ -212,40 +212,41 @@ func (m *OS) navigatorCount(rows []navRow) string {
 
 func (m *OS) navigatorSearchLine(width int, bg color.Color, pal *chromekit.Palette) string {
 	nav := &m.navigator
-	st := overlay.Style(bg)
-	sigil := st.Render(" ") + st.Foreground(chromekit.Readable(pal.AccentBright, bg)).Bold(true).Render(chromekit.FieldSigil())
+	sigil := overlay.PlainText(bg, " ") + overlay.BoldText(bg, chromekit.Readable(pal.AccentBright, bg), true, chromekit.FieldSigil())
 	room := max(width-3, 1)
 	query := nav.list.Query.String()
 	switch {
 	case nav.searching && query == "":
-		return sigil + overlay.Cursor(" ", bg, pal.Fg) + st.Foreground(pal.FgMute).Render(overlay.Truncate("Type a name, a folder, a command or screen text", max(room-1, 1)))
+		return sigil + overlay.Cursor(" ", bg, pal.Fg) + overlay.Text(bg, pal.FgMute, overlay.Truncate("Type a name, a folder, a command or screen text", max(room-1, 1)))
 	case nav.searching:
 		before, at, after := nav.list.Query.Parts()
 		return sigil + overlay.FieldLine(before, at, after, room, bg, pal.Fg)
 	case query != "":
-		return sigil + st.Foreground(pal.Fg).Render(overlay.Truncate(query, room))
+		return sigil + overlay.Text(bg, pal.Fg, overlay.Truncate(query, room))
 	}
-	return sigil + st.Foreground(pal.FgMute).Render(overlay.Truncate("Press / to search names, folders, commands and screen text", room))
+	return sigil + overlay.Text(bg, pal.FgMute, overlay.Truncate("Press / to search names, folders, commands and screen text", room))
 }
 
 type navInks struct {
 	ground                   color.Color
 	fg, dim, mute, edge      color.Color
 	command, current, accent color.Color
-	hit                      lipgloss.Style
+	hitFg                    color.Color
+	hitUnderline             bool
 }
 
 func navRowInks(ground color.Color, pal *chromekit.Palette) navInks {
 	return navInks{
-		ground:  ground,
-		fg:      chromekit.ReadableAt(pal.Fg, ground, chromekit.ContrastFloor),
-		dim:     chromekit.ReadableAt(pal.FgDim, ground, chromekit.ContrastFloor),
-		mute:    chromekit.ReadableAt(pal.FgMute, ground, chromekit.MarkFloor),
-		edge:    chromekit.ReadableAt(pal.FgMute, ground, chromekit.MarkFloor),
-		command: theme.Readable(pal.Info, ground),
-		current: theme.Readable(pal.Success, ground),
-		accent:  theme.Readable(pal.Accent, ground),
-		hit:     overlay.BoldStyle(ground, theme.Readable(pal.AccentBright, ground), true).Underline(pal.Depth == chromekit.Depth16),
+		ground:       ground,
+		fg:           chromekit.ReadableAt(pal.Fg, ground, chromekit.ContrastFloor),
+		dim:          chromekit.ReadableAt(pal.FgDim, ground, chromekit.ContrastFloor),
+		mute:         chromekit.ReadableAt(pal.FgMute, ground, chromekit.MarkFloor),
+		edge:         chromekit.ReadableAt(pal.FgMute, ground, chromekit.MarkFloor),
+		command:      theme.Readable(pal.Info, ground),
+		current:      theme.Readable(pal.Success, ground),
+		accent:       theme.Readable(pal.Accent, ground),
+		hitFg:        theme.Readable(pal.AccentBright, ground),
+		hitUnderline: pal.Depth == chromekit.Depth16,
 	}
 }
 
@@ -270,11 +271,38 @@ func navGround(st chromekit.RowState, pal *chromekit.Palette) color.Color {
 	return c
 }
 
-func (k navInks) ink(c color.Color) lipgloss.Style { return overlay.ColorStyle(k.ground, c) }
+func (k *navInks) text(c color.Color, s string) string {
+	return overlay.Text(k.ground, c, s)
+}
 
-func (k navInks) lit(text string, base lipgloss.Style, match []int) string {
+func (k *navInks) bold(c color.Color, bold bool, s string) string {
+	return overlay.BoldText(k.ground, c, bold, s)
+}
+
+func (k *navInks) italic(c color.Color, s string) string {
+	return overlay.ItalicText(k.ground, c, s)
+}
+
+func (k *navInks) paint(fg color.Color, bold, italic bool, s string) string {
+	if italic {
+		return k.italic(fg, s)
+	}
+	if bold {
+		return k.bold(fg, true, s)
+	}
+	return k.text(fg, s)
+}
+
+func (k *navInks) hitText(s string) string {
+	if k.hitUnderline {
+		return overlay.BoldStyle(k.ground, k.hitFg, true).Underline(true).Render(s)
+	}
+	return overlay.BoldText(k.ground, k.hitFg, true, s)
+}
+
+func (k *navInks) lit(text string, fg color.Color, bold, italic bool, match []int) string {
 	if len(match) == 0 {
-		return base.Render(text)
+		return k.paint(fg, bold, italic, text)
 	}
 	var out, run strings.Builder
 	hot := false
@@ -283,9 +311,9 @@ func (k navInks) lit(text string, base lipgloss.Style, match []int) string {
 			return
 		}
 		if hot {
-			out.WriteString(k.hit.Render(run.String()))
+			out.WriteString(k.hitText(run.String()))
 		} else {
-			out.WriteString(base.Render(run.String()))
+			out.WriteString(k.paint(fg, bold, italic, run.String()))
 		}
 		run.Reset()
 	}
@@ -389,25 +417,25 @@ func navQuickRow(key string) int {
 
 func (m *OS) navigatorItem(r navRow, st chromekit.RowState, width int, label string, pal *chromekit.Palette) []string {
 	k := navRowInks(navGround(st, pal), pal)
-	bar := k.ink(k.accent).Render(" ")
+	bar := k.text(k.accent, " ")
 	if st.Cursor {
-		bar = k.ink(k.accent).Render(m.Settings.GetRailFocusMark())
+		bar = k.text(k.accent, m.Settings.GetRailFocusMark())
 	}
 	if label != "" {
-		bar += k.ink(k.mute).Render(label)
+		bar += k.text(k.mute, label)
 	}
-	bar += k.ink(k.fg).Render(" ")
+	bar += k.text(k.fg, " ")
 	s := &m.navigator.sessions[r.Session]
 	switch {
 	case r.Kind == navRowSession:
-		left, right := m.navSessionSpans(s, k)
+		left, right := m.navSessionSpans(s, &k)
 		if m.navCards() {
 			return []string{
-				navSpans(width, bar+left, "", k),
-				navSpans(width, bar+k.ink(k.mute).Render(m.navSessionFacts(s)), "", k),
+				navSpans(width, bar+left, "", &k),
+				navSpans(width, bar+k.text(k.mute, m.navSessionFacts(s)), "", &k),
 			}
 		}
-		return []string{navSpans(width, bar+left, right, k)}
+		return []string{navSpans(width, bar+left, right, &k)}
 	case r.Kind == navRowWorkspace:
 		branch, last, _, _ := m.navTreeGlyphs()
 		wsLast, _ := navTreePlace(s, r)
@@ -421,12 +449,12 @@ func (m *OS) navigatorItem(r navRow, st chromekit.RowState, width int, label str
 				n++
 			}
 		}
-		left := k.ink(k.edge).Render(guide) + m.navWorkspaceLabel(s, r.Workspace, k)
-		count := k.ink(k.mute).Render(strconv.Itoa(n))
+		left := k.text(k.edge, guide) + m.navWorkspaceLabel(s, r.Workspace, &k)
+		count := k.text(k.mute, strconv.Itoa(n))
 		if m.navMarkedRow(r) {
-			count = k.ink(k.accent).Bold(true).Render("marked ") + count
+			count = k.bold(k.accent, true, "marked ") + count
 		}
-		return []string{navSpans(width, bar+left, count, k)}
+		return []string{navSpans(width, bar+left, count, &k)}
 	}
 
 	p := &s.Panes[r.Pane]
@@ -441,57 +469,57 @@ func (m *OS) navigatorItem(r navRow, st chromekit.RowState, width int, label str
 		if paneLast {
 			inner = last
 		}
-		lead = k.ink(k.edge).Render(outer + inner)
+		lead = k.text(k.edge, outer+inner)
 	}
-	name, byFolder := m.navPaneName(s, p, st.Cursor, k)
+	name, byFolder := m.navPaneName(s, p, st.Cursor, &k)
 	right := ""
 	switch {
 	case r.Snippet != "":
 		snip := overlay.Truncate(printableTitle(r.Snippet), max(width/2, 8))
-		right = k.lit(snip, k.ink(k.dim).Italic(true), m.navMatch(snip, true))
+		right = k.lit(snip, k.dim, false, true, m.navMatch(snip, true))
 	case p.Focused && s.Current:
-		right = k.ink(k.current).Render("current")
+		right = k.text(k.current, "current")
 	}
 	if m.navMarkedRow(r) {
-		right = k.ink(k.accent).Bold(true).Render("marked")
+		right = k.bold(k.accent, true, "marked")
 	}
 	folder := ""
 	if p.Cwd != "" && !byFolder {
-		folder = k.ink(k.mute).Render("  " + printableTitle(navFolder(p.Cwd)))
+		folder = k.text(k.mute, "  "+printableTitle(navFolder(p.Cwd)))
 	}
 	if m.navCards() {
-		second := k.ink(k.fg).Render("  ") + m.navBreadcrumb(s, p.Workspace, k) + folder
+		second := k.text(k.fg, "  ") + m.navBreadcrumb(s, p.Workspace, &k) + folder
 		return []string{
-			navSpans(width, bar+name, right, k),
-			navSpans(width, bar+second, "", k),
+			navSpans(width, bar+name, right, &k),
+			navSpans(width, bar+second, "", &k),
 		}
 	}
 	left := bar + lead + name
 	if m.navFlat() {
-		left += k.ink(k.mute).Render("  ") + m.navBreadcrumb(s, p.Workspace, k)
+		left += k.text(k.mute, "  ") + m.navBreadcrumb(s, p.Workspace, &k)
 	} else {
 		left += folder
 	}
-	return []string{navSpans(width, left, right, k)}
+	return []string{navSpans(width, left, right, &k)}
 }
 
-func (m *OS) navSessionSpans(s *navSession, k navInks) (left, right string) {
+func (m *OS) navSessionSpans(s *navSession, k *navInks) (left, right string) {
 	tint := k.fg
 	if c := m.sessionTint(navTintKey(s), k.ground); c != nil {
 		tint = c
 	}
 	title := printableTitle(s.Title)
-	left = k.lit(title, k.ink(tint).Bold(true), m.navMatch(title, false))
+	left = k.lit(title, tint, true, false, m.navMatch(title, false))
 	if s.Host != "" {
-		left += k.ink(k.mute).Render(" @ ") + k.ink(k.dim).Render(printableTitle(s.Host))
+		left += k.text(k.mute, " @ ") + k.text(k.dim, printableTitle(s.Host))
 	}
 	switch {
 	case s.Note != "":
-		right = k.ink(k.mute).Italic(true).Render(s.Note)
+		right = k.italic(k.mute, s.Note)
 	case s.Current:
-		right = k.ink(k.current).Render("current") + k.ink(k.mute).Render("  "+navCountText(s))
+		right = k.text(k.current, "current") + k.text(k.mute, "  "+navCountText(s))
 	default:
-		right = k.ink(k.mute).Render(navCountText(s))
+		right = k.text(k.mute, navCountText(s))
 	}
 	return left, right
 }
@@ -520,10 +548,10 @@ func navPaneWords(s *navSession) string {
 	return plural.Count(s.Count, "pane") + " + " + strconv.Itoa(s.Scratch) + " scratch"
 }
 
-func (m *OS) navWorkspaceLabel(s *navSession, ws int, k navInks) string {
-	out := k.ink(k.mute).Render("workspace ") + k.ink(k.dim).Bold(true).Render(strconv.Itoa(m.workspaceDisplayNumber(ws)))
+func (m *OS) navWorkspaceLabel(s *navSession, ws int, k *navInks) string {
+	out := k.text(k.mute, "workspace ") + k.bold(k.dim, true, strconv.Itoa(m.workspaceDisplayNumber(ws)))
 	if name := printableTitle(s.WorkspaceNames[ws]); name != "" {
-		out += k.ink(k.mute).Render(" · ") + k.ink(k.dim).Render(name)
+		out += k.text(k.mute, " · ") + k.text(k.dim, name)
 	}
 	return out
 }
@@ -583,38 +611,38 @@ func navSSHTarget(cmdline string) string {
 	return ""
 }
 
-func (m *OS) navPaneName(s *navSession, p *navPane, selected bool, k navInks) (string, bool) {
-	mark := k.ink(k.fg).Render(strings.Repeat(" ", agentMarkLead()))
+func (m *OS) navPaneName(s *navSession, p *navPane, selected bool, k *navInks) (string, bool) {
+	mark := k.text(k.fg, strings.Repeat(" ", agentMarkLead()))
 	if glyph, c := agentMark(p.AgentState, p.DoneSeen, p.Subagents, theme.UIPtr()); glyph != "" {
-		mark = k.ink(theme.Readable(c, k.ground)).Bold(sidebarAttention(p.AgentState)).Render(glyph) + k.ink(k.fg).Render(agentMarkGap(glyph))
+		mark = k.bold(theme.Readable(c, k.ground), sidebarAttention(p.AgentState), glyph) + k.text(k.fg, agentMarkGap(glyph))
 	}
 	label, byFolder, quiet := navPaneLabel(p)
 	ink := k.fg
 	if quiet {
 		ink = k.mute
 	}
-	out := mark + k.lit(label, k.ink(ink).Bold(selected && !quiet), m.navMatch(label, false))
+	out := mark + k.lit(label, ink, selected && !quiet, false, m.navMatch(label, false))
 	if cmd := navPaneCommand(s, p); cmd != "" && !strings.EqualFold(cmd, label) {
-		out += k.ink(k.edge).Render(" │ ") + k.lit(cmd, k.ink(k.command), m.navMatch(cmd, false))
+		out += k.text(k.edge, " │ ") + k.lit(cmd, k.command, false, false, m.navMatch(cmd, false))
 	}
 	return out, byFolder
 }
 
-func (m *OS) navBreadcrumb(s *navSession, ws int, k navInks) string {
+func (m *OS) navBreadcrumb(s *navSession, ws int, k *navInks) string {
 	tint := k.dim
 	if c := m.sessionTint(navTintKey(s), k.ground); c != nil {
 		tint = c
 	}
 	title := printableTitle(s.Title)
-	out := k.lit(title, k.ink(tint), m.navMatch(title, false))
+	out := k.lit(title, tint, false, false, m.navMatch(title, false))
 	if s.Host != "" {
-		out += k.ink(k.mute).Render(" @ ") + k.ink(k.dim).Render(printableTitle(s.Host))
+		out += k.text(k.mute, " @ ") + k.text(k.dim, printableTitle(s.Host))
 	}
 	label := printableTitle(s.workspaceLabel(ws, m.Settings.WorkspaceIndexOffset))
-	return out + k.ink(k.mute).Render(" › ") + k.lit(label, k.ink(k.mute), m.navMatch(label, false))
+	return out + k.text(k.mute, " › ") + k.lit(label, k.mute, false, false, m.navMatch(label, false))
 }
 
-func navSpans(width int, left, right string, k navInks) string {
+func navSpans(width int, left, right string, k *navInks) string {
 	rw := lipgloss.Width(right)
 	if rw > 0 && rw > width/2 {
 		right = ansi.Truncate(right, width/2, chromekit.Ellipsis())
@@ -625,27 +653,27 @@ func navSpans(width int, left, right string, k navInks) string {
 		avail = width
 	}
 	if lipgloss.Width(left) > avail {
-		ell := k.ink(k.mute).Render(chromekit.Ellipsis())
+		ell := k.text(k.mute, chromekit.Ellipsis())
 		left = ansi.Truncate(left, max(avail-lipgloss.Width(ell), 0), "") + ell
 	}
 	gap := max(width-lipgloss.Width(left)-rw, 0)
-	return left + k.ink(k.fg).Render(strings.Repeat(" ", gap)) + right
+	return left + k.text(k.fg, strings.Repeat(" ", gap)) + right
 }
 
 func (m *OS) navigatorPreview(r navRow, width, height int, bg color.Color, pal *chromekit.Palette) []string {
 	s := &m.navigator.sessions[r.Session]
 	k := navRowInks(bg, pal)
-	pad := k.ink(k.fg).Render(" ")
+	pad := k.text(k.fg, " ")
 	line := func(text string, ink color.Color) string {
-		return pad + k.ink(ink).Render(overlay.Truncate(text, max(width-2, 1)))
+		return pad + k.text(ink, overlay.Truncate(text, max(width-2, 1)))
 	}
 	var out []string
 	if r.Kind != navRowPane {
-		left, right := m.navSessionSpans(s, k)
+		left, right := m.navSessionSpans(s, &k)
 		if r.Kind == navRowWorkspace {
-			left += k.ink(k.mute).Render(" › ") + m.navWorkspaceLabel(s, r.Workspace, k)
+			left += k.text(k.mute, " › ") + m.navWorkspaceLabel(s, r.Workspace, &k)
 		}
-		out = append(out, pad+navSpans(width-2, left, right, k), pad+overlay.DashRule(width-2, bg, pal))
+		out = append(out, pad+navSpans(width-2, left, right, &k), pad+overlay.DashRule(width-2, bg, pal))
 		if s.Note != "" {
 			out = append(out, line(s.Note+".", pal.FgDim))
 		}
@@ -664,7 +692,7 @@ func (m *OS) navigatorPreview(r navRow, width, height int, bg color.Color, pal *
 				break
 			}
 			if r.Kind == navRowSession {
-				out = append(out, pad+navSpans(width-2, m.navWorkspaceLabel(s, ws, k), "", k))
+				out = append(out, pad+navSpans(width-2, m.navWorkspaceLabel(s, ws, &k), "", &k))
 			}
 			for pi, p := range s.Panes {
 				if p.Workspace != ws || len(out) >= height {
@@ -678,17 +706,17 @@ func (m *OS) navigatorPreview(r navRow, width, height int, bg color.Color, pal *
 	}
 
 	p := &s.Panes[r.Pane]
-	head, _ := m.navPaneName(s, p, true, k)
-	out = append(out, pad+navSpans(width-2, head, m.navBreadcrumb(s, p.Workspace, k), k))
+	head, _ := m.navPaneName(s, p, true, &k)
+	out = append(out, pad+navSpans(width-2, head, m.navBreadcrumb(s, p.Workspace, &k), &k))
 	where := ""
 	if p.Cwd != "" {
 		where = printableTitle(navShortPath(p.Cwd))
 	}
 	facts := ""
 	if p.Focused && s.Current {
-		facts = k.ink(k.current).Render("current")
+		facts = k.text(k.current, "current")
 	}
-	out = append(out, pad+navSpans(width-2, k.ink(k.mute).Render(strings.Repeat(" ", agentMarkLead())+where), facts, k))
+	out = append(out, pad+navSpans(width-2, k.text(k.mute, strings.Repeat(" ", agentMarkLead())+where), facts, &k))
 	out = append(out, pad+overlay.DashRule(width-2, bg, pal))
 
 	room := height - len(out)
@@ -722,16 +750,16 @@ func (m *OS) navigatorPreviewPane(r navRow, width int, pal *chromekit.Palette) s
 	if paneLast {
 		guide = last
 	}
-	name, byFolder := m.navPaneName(s, p, false, k)
-	left := k.ink(k.edge).Render(guide) + name
+	name, byFolder := m.navPaneName(s, p, false, &k)
+	left := k.text(k.edge, guide) + name
 	if p.Cwd != "" && !byFolder {
-		left += k.ink(k.mute).Render("  " + printableTitle(navFolder(p.Cwd)))
+		left += k.text(k.mute, "  "+printableTitle(navFolder(p.Cwd)))
 	}
 	right := ""
 	if p.Focused && s.Current {
-		right = k.ink(k.current).Render("current")
+		right = k.text(k.current, "current")
 	}
-	return navSpans(width, left, right, k)
+	return navSpans(width, left, right, &k)
 }
 
 func (m *OS) navigatorScreen(s *navSession, p *navPane, width, rows int) []string {

@@ -849,12 +849,12 @@ func (m *OS) navigatorLanding(preview []string, width, height int, bg color.Colo
 		return preview
 	}
 	k := navRowInks(bg, pal)
-	pad := k.ink(k.fg).Render(" ")
+	pad := k.text(k.fg, " ")
 	var out []string
 	section := func(ink color.Color, head, text string) {
-		out = append(out, pad+k.ink(ink).Bold(true).Render(head))
+		out = append(out, pad+k.bold(ink, true, head))
 		for l := range strings.SplitSeq(ansi.Wordwrap(text, max(width-2, 8), ""), "\n") {
-			out = append(out, pad+k.ink(k.fg).Render(l))
+			out = append(out, pad+k.text(k.fg, l))
 		}
 		out = append(out, pad+overlay.DashRule(width-2, bg, pal))
 	}

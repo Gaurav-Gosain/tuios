@@ -67,8 +67,7 @@ func capTab(tab string, ground color.Color, caps dockCaps) string {
 	if ground == nil || chromekit.IsNoColor(ground) {
 		return strings.Repeat(" ", lipgloss.Width(lc)) + tab + strings.Repeat(" ", lipgloss.Width(rc))
 	}
-	ink := foregroundStyle(ground)
-	return ink.Render(lc) + tab + ink.Render(rc)
+	return coloredText(ground, lc) + tab + coloredText(ground, rc)
 }
 
 func tabColor(s string, pal *chromekit.Palette) color.Color {
@@ -269,7 +268,7 @@ func (m *OS) renderDockWorkspaceStrip(s dockWorkspaceStrip, startX int) string {
 func drawDockWorkspaceStrip(k *dockStripKey) dockStripDrawn {
 	l, pal, style := &k.look, k.look.pal, &k.tabs
 	var d dockStripDrawn
-	arrow := foregroundStyle(dockStripArrowFg(pal))
+	arrowFg := dockStripArrowFg(pal)
 
 	var b strings.Builder
 	b.WriteString(" ")
@@ -280,7 +279,7 @@ func drawDockWorkspaceStrip(k *dockStripKey) dockStripDrawn {
 			return
 		}
 		if live {
-			b.WriteString(arrow.Render(glyph))
+			b.WriteString(coloredText(arrowFg, glyph))
 			b.WriteString(" ")
 			d.arrows = append(d.arrows, dockWorkspaceArrowHit{
 				X0: x, X1: x + dockWorkspaceArrowWidth, Delta: delta,
@@ -710,9 +709,8 @@ func (m *OS) renderDockString() (string, int) {
 		if room := renderWidth - notifX0; ruleWidth > room {
 			notifRule, ruleWidth = cellstr.Cut(notifRule, room, ""), room
 		}
-		hairline := foregroundStyle(ruleColor)
-		separator = hairline.Render(strings.Repeat(sepChar, notifX0)) + notifRule +
-			hairline.Render(strings.Repeat(sepChar, renderWidth-notifX0-ruleWidth))
+		separator = coloredText(ruleColor, strings.Repeat(sepChar, notifX0)) + notifRule +
+			coloredText(ruleColor, strings.Repeat(sepChar, renderWidth-notifX0-ruleWidth))
 	}
 
 	if !m.Settings.DockCompact {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"image"
+	"image/color"
 	"math"
 	"slices"
 	"strconv"
@@ -711,23 +712,22 @@ func (m *OS) helpScrollLine(total, room, inner int, pal *chromekit.Palette) stri
 }
 
 func (m *OS) helpHeaderLines(comps []helpComponent, cur *helpComponent, inner int, pal *chromekit.Palette) []string {
-	title := overlay.BoldStyle(pal.Surface, pal.Fg, true)
-	muted := overlay.ColorStyle(pal.Surface, pal.FgMute)
+	bg := pal.Surface
 	heading := cur.title
 	if kids := len(helpChildren(comps, cur.id)); kids == 1 {
 		heading += " (1 part)"
 	} else if kids > 1 {
 		heading += " (" + strconv.Itoa(kids) + " parts)"
 	}
-	lines := []string{title.Render(overlay.Truncate(heading, inner))}
+	lines := []string{overlay.BoldText(bg, pal.Fg, true, overlay.Truncate(heading, inner))}
 	if path := helpPath(comps, cur); path != cur.title {
-		lines = append(lines, muted.Render(overlay.Truncate(path, inner)))
+		lines = append(lines, overlay.Text(bg, pal.FgMute, overlay.Truncate(path, inner)))
 	}
 	mode := "window mode"
 	if m.Mode == TerminalMode {
 		mode = "terminal mode"
 	}
-	return append(lines, muted.Render(mode))
+	return append(lines, overlay.Text(bg, pal.FgMute, mode))
 }
 
 func helpPath(comps []helpComponent, cur *helpComponent) string {
@@ -744,27 +744,23 @@ func helpPath(comps []helpComponent, cur *helpComponent) string {
 
 func (m *OS) helpSectionLines(cur *helpComponent, inner int, pal *chromekit.Palette) []string {
 	bg := pal.Surface
-	muted := overlay.ColorStyle(bg, pal.FgMute)
-	heading := overlay.BoldStyle(bg, pal.FgDim, true)
-	body := overlay.ColorStyle(bg, pal.Fg)
-	key := overlay.BoldStyle(bg, pal.Accent, true)
 
 	section := func(lines []string, title string, keys []helpKey) []string {
-		lines = append(lines, "", heading.Render(title))
-		return append(lines, helpKeyLines(keys, inner, key, body, muted)...)
+		lines = append(lines, "", overlay.BoldText(bg, pal.FgDim, true, title))
+		return append(lines, helpKeyLines(keys, inner, bg, pal)...)
 	}
 
 	var lines []string
 	if m.hoverHelp.showKeys {
 		if len(cur.allKeys) == 0 {
-			return append(lines, "", heading.Render("All keys"), muted.Render("No key acts on this."))
+			return append(lines, "", overlay.BoldText(bg, pal.FgDim, true, "All keys"), overlay.Text(bg, pal.FgMute, "No key acts on this."))
 		}
 		return section(lines, "All keys", cur.allKeys)
 	}
 	if cur.purpose != "" {
 		lines = append(lines, "")
 		for _, line := range wrapPlain(cur.purpose, inner) {
-			lines = append(lines, body.Render(line))
+			lines = append(lines, overlay.Text(bg, pal.Fg, line))
 		}
 	}
 	if len(cur.values) > 0 {
@@ -777,21 +773,21 @@ func (m *OS) helpSectionLines(cur *helpComponent, inner int, pal *chromekit.Pale
 		lines = section(lines, "Keys", cur.keys)
 	}
 	if len(cur.cli) > 0 {
-		lines = append(lines, "", heading.Render("CLI"))
+		lines = append(lines, "", overlay.BoldText(bg, pal.FgDim, true, "CLI"))
 		for _, command := range cur.cli {
 			for i, line := range wrapPlain(command, inner-2) {
 				prefix := "  "
 				if i == 0 {
 					prefix = "$ "
 				}
-				lines = append(lines, muted.Render(prefix+line))
+				lines = append(lines, overlay.Text(bg, pal.FgMute, prefix+line))
 			}
 		}
 	}
 	return lines
 }
 
-func helpKeyLines(keys []helpKey, width int, keyStyle, descStyle, deadStyle lipgloss.Style) []string {
+func helpKeyLines(keys []helpKey, width int, bg color.Color, pal *chromekit.Palette) []string {
 	keyWidth := 0
 	for _, k := range keys {
 		keyWidth = max(keyWidth, lipgloss.Width(k.press))
@@ -801,19 +797,22 @@ func helpKeyLines(keys []helpKey, width int, keyStyle, descStyle, deadStyle lipg
 
 	lines := make([]string, 0, len(keys))
 	for _, k := range keys {
-		ks, ds := keyStyle, descStyle
-		if k.dead {
-			ks, ds = deadStyle.Faint(true), deadStyle.Faint(true)
-		}
 		press := overlay.Truncate(k.press, keyWidth)
 		pad := strings.Repeat(" ", max(keyWidth-lipgloss.Width(press), 0))
 		desc := wrapPlain(k.desc, descWidth)
 		if len(desc) == 0 {
 			desc = []string{""}
 		}
-		lines = append(lines, ks.Render(press+pad)+ds.Render("  "+desc[0]))
-		for _, line := range desc[1:] {
-			lines = append(lines, ds.Render(strings.Repeat(" ", keyWidth+2)+line))
+		if k.dead {
+			lines = append(lines, overlay.FaintText(bg, pal.FgMute, press+pad)+overlay.FaintText(bg, pal.FgMute, "  "+desc[0]))
+			for _, line := range desc[1:] {
+				lines = append(lines, overlay.FaintText(bg, pal.FgMute, strings.Repeat(" ", keyWidth+2)+line))
+			}
+		} else {
+			lines = append(lines, overlay.BoldText(bg, pal.Accent, true, press+pad)+overlay.Text(bg, pal.Fg, "  "+desc[0]))
+			for _, line := range desc[1:] {
+				lines = append(lines, overlay.Text(bg, pal.Fg, strings.Repeat(" ", keyWidth+2)+line))
+			}
 		}
 	}
 	return lines
@@ -821,8 +820,6 @@ func helpKeyLines(keys []helpKey, width int, keyStyle, descStyle, deadStyle lipg
 
 func (m *OS) helpFooterLines(comps []helpComponent, cur *helpComponent, inner int, pal *chromekit.Palette, scrollable bool) []string {
 	bg := pal.Surface
-	key := overlay.BoldStyle(bg, pal.Success, true)
-	muted := overlay.ColorStyle(bg, pal.FgMute)
 
 	type hint struct{ press, desc string }
 	var hints []hint
@@ -869,11 +866,11 @@ func (m *OS) helpFooterLines(comps []helpComponent, cur *helpComponent, inner in
 			lineWidth = 0
 		}
 		if lineWidth > 0 {
-			line.WriteString(muted.Render(sep))
+			line.WriteString(overlay.Text(bg, pal.FgMute, sep))
 			lineWidth += lipgloss.Width(sep)
 		}
-		line.WriteString(key.Render(h.press))
-		line.WriteString(muted.Render(" " + h.desc))
+		line.WriteString(overlay.BoldText(bg, pal.Success, true, h.press))
+		line.WriteString(overlay.Text(bg, pal.FgMute, " "+h.desc))
 		lineWidth += w
 	}
 	return append(lines, line.String())

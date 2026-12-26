@@ -186,7 +186,6 @@ func settingsDescription(desc string, width, n int, pal *chromekit.Palette) []st
 }
 
 func describeLines(desc, indent string, width, n int, pal *chromekit.Palette) []string {
-	style := overlay.ColorStyle(pal.Surface, pal.FgDim).Italic(true)
 	avail := width - len(indent)
 	wrapped := wrapPlain(desc, avail)
 	out := make([]string, 0, n)
@@ -198,7 +197,7 @@ func describeLines(desc, indent string, width, n int, pal *chromekit.Palette) []
 		case i < len(wrapped):
 			text = wrapped[i]
 		}
-		out = append(out, style.Render(indent+text))
+		out = append(out, overlay.ItalicText(pal.Surface, pal.FgDim, indent+text))
 	}
 	return out
 }
@@ -298,14 +297,12 @@ func (m *OS) settingsNumberEditor(item settingItem, bg color.Color, pal *chromek
 
 	field := settingsCaretText(&m.settingsEdit, width)
 
-	bracket := overlay.ColorStyle(bg, pal.AccentBright)
-	ends := overlay.ColorStyle(bg, pal.FgMute)
-	body := bracket.Render("[ ") +
+	body := overlay.Text(bg, pal.AccentBright, "[ ") +
 		overlay.Text(bg, pal.Fg, field) +
-		bracket.Render(" ]")
+		overlay.Text(bg, pal.AccentBright, " ]")
 
 	slider := settingsNumberSlider(value, lo, hi, bg, pal)
-	full := ends.Render(strconv.Itoa(lo)+" ") + slider + ends.Render(" "+strconv.Itoa(hi)+" ") + body
+	full := overlay.Text(bg, pal.FgMute, strconv.Itoa(lo)+" ") + slider + overlay.Text(bg, pal.FgMute, " "+strconv.Itoa(hi)+" ") + body
 	if lipgloss.Width(full) <= max(width-6, 8) {
 		return full
 	}
@@ -355,13 +352,16 @@ func (m *OS) settingsColorControl(item settingItem, selected bool, bg color.Colo
 	if selected {
 		bracketColor = pal.AccentBright
 	}
-	bracket := overlay.ColorStyle(bg, bracketColor)
 
-	out := bracket.Render("[ ")
+	out := overlay.Text(bg, bracketColor, "[ ")
 	if item.swatch != nil {
 		out += colorSwatch(item.swatch(bg, &m.Settings), bg) + overlay.PlainText(bg, " ")
 	}
-	return out + overlay.ColorStyle(bg, fg).Italic(unset).Render(text) + bracket.Render(" ]")
+	rendered := overlay.Text(bg, fg, text)
+	if unset {
+		rendered = overlay.ItalicText(bg, fg, text)
+	}
+	return out + rendered + overlay.Text(bg, bracketColor, " ]")
 }
 
 func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
@@ -389,10 +389,13 @@ func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Col
 	if selected {
 		bracketColor = pal.AccentBright
 	}
-	bracket := overlay.ColorStyle(bg, bracketColor)
-	return bracket.Render("[ ") +
-		overlay.ColorStyle(bg, fg).Italic(italic).Render(text) +
-		bracket.Render(" ]")
+	rendered := overlay.Text(bg, fg, text)
+	if italic {
+		rendered = overlay.ItalicText(bg, fg, text)
+	}
+	return overlay.Text(bg, bracketColor, "[ ") +
+		rendered +
+		overlay.Text(bg, bracketColor, " ]")
 }
 
 const settingsMeterCells = 6

@@ -266,8 +266,6 @@ func (m *OS) windowBorderRows(width int, color color.Color, window *terminal.Win
 	width = max(width, 0)
 	titlePos := m.Settings.WindowTitlePosition
 
-	style := lipgloss.NewStyle()
-
 	buttons, hits := m.buildWindowButtons(color, window, isTiling)
 	buttonsWidth := lipgloss.Width(buttons)
 
@@ -296,8 +294,6 @@ func (m *OS) windowBorderRows(width int, color color.Color, window *terminal.Win
 		}
 	}
 
-	borderStyle := style.Foreground(color)
-
 	badge := ""
 	if titlePos == "top" && windowName != "" {
 		badge = windowTitleBadge(windowName, markState, m.titleInk(window, color), m.GetFocusedWindow() == window, &m.Settings)
@@ -317,11 +313,10 @@ func (m *OS) windowBorderRows(width int, color color.Color, window *terminal.Win
 	if titlePos == "bottom" && windowName != "" {
 		bottomBorder = renderTitleBadge(windowName, markState, width, color, m.titleInk(window, color), m.GetFocusedWindow() == window, false, &m.Settings)
 	} else if scrollIndicator != "" {
-		indicatorStyle := foregroundStyle(theme.ScrollIndicator()).Bold(true)
-		indicator := indicatorStyle.Render(scrollIndicator)
+		indicator := boldText(theme.ScrollIndicator(), true, scrollIndicator)
 		indicatorWidth := lipgloss.Width(indicator)
 		lineWidth := max(width-indicatorWidth, 0)
-		bottomBorder = borderStyle.Render(m.Settings.GetWindowBorderBottomLeft()+strings.Repeat(m.Settings.GetWindowBorderBottom(), lineWidth)) + indicator + borderStyle.Render(m.Settings.GetWindowBorderBottomRight())
+		bottomBorder = coloredText(color, m.Settings.GetWindowBorderBottomLeft()+strings.Repeat(m.Settings.GetWindowBorderBottom(), lineWidth)) + indicator + coloredText(color, m.Settings.GetWindowBorderBottomRight())
 	} else {
 		bottomBorder = sgrRun(sgrStyle{fg: color}, m.Settings.GetWindowBorderBottomLeft(), m.Settings.GetWindowBorderBottom(), width, m.Settings.GetWindowBorderBottomRight())
 	}
@@ -337,13 +332,10 @@ func (m *OS) titleInk(window *terminal.Window, border color.Color) color.Color {
 }
 
 func renderTitleBadge(windowName, agentState string, width int, color, ink color.Color, focused, isTop bool, s *config.Settings) string {
-	style := lipgloss.NewStyle()
-	borderStyle := style.Foreground(color)
-
 	borderChar, cornerLeft, cornerRight := borderRowGlyphs(isTop, s)
 
 	if windowName == "" {
-		return borderStyle.Render(cornerLeft + strings.Repeat(borderChar, width) + cornerRight)
+		return coloredText(color, cornerLeft+strings.Repeat(borderChar, width)+cornerRight)
 	}
 
 	nameBadge := windowTitleBadge(windowName, agentState, ink, focused, s)
@@ -351,14 +343,14 @@ func renderTitleBadge(windowName, agentState string, width int, color, ink color
 	totalPadding := width - badgeWidth
 
 	if totalPadding < 0 {
-		return borderStyle.Render(cornerLeft + strings.Repeat(borderChar, width) + cornerRight)
+		return coloredText(color, cornerLeft+strings.Repeat(borderChar, width)+cornerRight)
 	}
 
 	leftPadding, rightPadding := titleFill(s.WindowTitleAlign, totalPadding, totalPadding/2)
 
-	return borderStyle.Render(cornerLeft+strings.Repeat(borderChar, leftPadding)) +
+	return coloredText(color, cornerLeft+strings.Repeat(borderChar, leftPadding)) +
 		nameBadge +
-		borderStyle.Render(strings.Repeat(borderChar, rightPadding)+cornerRight)
+		coloredText(color, strings.Repeat(borderChar, rightPadding)+cornerRight)
 }
 
 func styleToANSI(s lipgloss.Style) (prefix string, suffix string) {

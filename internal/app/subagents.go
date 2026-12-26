@@ -443,9 +443,8 @@ func sidebarWithChildren(parents []sidebarAgentEntry, info []sidebarChildParent,
 func sidebarChildIndent() int { return sidebarNameCol() + 1 }
 
 func (m *OS) sidebarChildLead(e sidebarAgentEntry, rowBg color.Color, pal *chromekit.Palette, second bool) string {
-	pad := sidebarStyle(rowBg, nil)
 	if !m.Settings.SidebarSubagents.Tree {
-		return pad.Render(strings.Repeat(" ", sidebarChildIndent()))
+		return sidebarPaint(rowBg, nil, strings.Repeat(" ", sidebarChildIndent()))
 	}
 	branch := m.Settings.GetRailTreeBranch()
 	if e.Last {
@@ -463,7 +462,7 @@ func (m *OS) sidebarChildLead(e sidebarAgentEntry, rowBg color.Color, pal *chrom
 		lead = overlay.Truncate(lead, sidebarChildIndent())
 		w = lipgloss.Width(lead)
 	}
-	return sidebarPaint(rowBg, pal.FgMute, lead) + pad.Render(strings.Repeat(" ", sidebarChildIndent()-w))
+	return sidebarPaint(rowBg, pal.FgMute, lead) + sidebarPaint(rowBg, nil, strings.Repeat(" ", sidebarChildIndent()-w))
 }
 
 func sidebarTreePipe(branch string) string {
@@ -486,7 +485,6 @@ func sidebarSubagentNames(list []sessiontree.Subagent) string {
 
 func (m *OS) sidebarChildRow(e sidebarAgentEntry, cw int, pal *chromekit.Palette, st sidebarRowState, second bool) string {
 	rowBg := sidebarRowBg(st, pal)
-	pad := sidebarStyle(rowBg, nil)
 	fields := m.Settings.SidebarSubagents.Fields
 	lead := m.sidebarChildLead(e, rowBg, pal, second)
 	if e.Head {
@@ -495,7 +493,7 @@ func (m *OS) sidebarChildRow(e sidebarAgentEntry, cw int, pal *chromekit.Palette
 				return sidebarFit(lead, cw, rowBg)
 			}
 			indent := sidebarChildIndent() + 2
-			return sidebarFit(lead+pad.Render("  ")+sidebarPaint(rowBg, pal.FgMute, overlay.Truncate(sidebarSubagentNames(e.HeadKids), max(cw-indent, 1))), cw, rowBg)
+			return sidebarFit(lead+sidebarPaint(rowBg, nil, "  ")+sidebarPaint(rowBg, pal.FgMute, overlay.Truncate(sidebarSubagentNames(e.HeadKids), max(cw-indent, 1))), cw, rowBg)
 		}
 		mark := m.Settings.GetRailFoldOpenGlyph()
 		if !e.Open {
@@ -506,7 +504,7 @@ func (m *OS) sidebarChildRow(e sidebarAgentEntry, cw int, pal *chromekit.Palette
 			fg = pal.Fg
 		}
 		avail := max(cw-sidebarChildIndent()-2, 1)
-		return sidebarFit(lead+sidebarPaint(rowBg, pal.FgMute, mark)+pad.Render(" ")+sidebarPaint(rowBg, fg, overlay.Truncate(session.SubagentsText(len(e.HeadKids)), avail)), cw, rowBg)
+		return sidebarFit(lead+sidebarPaint(rowBg, pal.FgMute, mark)+sidebarPaint(rowBg, nil, " ")+sidebarPaint(rowBg, fg, overlay.Truncate(session.SubagentsText(len(e.HeadKids)), avail)), cw, rowBg)
 	}
 	if e.More > 0 {
 		text := "+" + strconv.Itoa(e.More) + " more"
@@ -520,7 +518,7 @@ func (m *OS) sidebarChildRow(e sidebarAgentEntry, cw int, pal *chromekit.Palette
 		if st.lit() {
 			fg = pal.Fg
 		}
-		return sidebarFit(lead+pad.Render("  ")+sidebarPaint(rowBg, fg, overlay.Truncate(text, max(cw-sidebarChildIndent()-2, 1))), cw, rowBg)
+		return sidebarFit(lead+sidebarPaint(rowBg, nil, "  ")+sidebarPaint(rowBg, fg, overlay.Truncate(text, max(cw-sidebarChildIndent()-2, 1))), cw, rowBg)
 	}
 	s := *e.Child
 	ended := !s.Running()
@@ -529,7 +527,7 @@ func (m *OS) sidebarChildRow(e sidebarAgentEntry, cw int, pal *chromekit.Palette
 			return sidebarFit(lead, cw, rowBg)
 		}
 		indent := sidebarChildIndent() + 2
-		return sidebarFit(lead+pad.Render("  ")+sidebarPaint(rowBg, pal.FgMute, overlay.Truncate(subagentNote(s), max(cw-indent, 1))), cw, rowBg)
+		return sidebarFit(lead+sidebarPaint(rowBg, nil, "  ")+sidebarPaint(rowBg, pal.FgMute, overlay.Truncate(subagentNote(s), max(cw-indent, 1))), cw, rowBg)
 	}
 	markState := subagentMarkState(s)
 	markFg := agentGlyphColor(markState, pal)
@@ -584,15 +582,15 @@ func (m *OS) sidebarChildRow(e sidebarAgentEntry, cw int, pal *chromekit.Palette
 	case kind != "" && kind != name:
 		nameW := min(lipgloss.Width(name), avail)
 		if rest := avail - nameW - 1; rest > 1 {
-			text += pad.Render(" ") + sidebarPaint(rowBg, pal.FgMute, overlay.Truncate(kind, rest))
+			text += sidebarPaint(rowBg, nil, " ") + sidebarPaint(rowBg, pal.FgMute, overlay.Truncate(kind, rest))
 		}
 	}
-	body := lead + sidebarPaint(rowBg, markFg, mark) + pad.Render(agentMarkGap(mark)) + text
+	body := lead + sidebarPaint(rowBg, markFg, mark) + sidebarPaint(rowBg, nil, agentMarkGap(mark)) + text
 	if right == "" {
 		return sidebarFit(body, cw, rowBg)
 	}
 	gap := max(cw-lipgloss.Width(body)-rightW+1, 1)
-	return sidebarFit(body+pad.Render(strings.Repeat(" ", gap))+right, cw, rowBg)
+	return sidebarFit(body+sidebarPaint(rowBg, nil, strings.Repeat(" ", gap))+right, cw, rowBg)
 }
 
 func sidebarAgentsHaveChildren(agents []sidebarAgentEntry) bool {

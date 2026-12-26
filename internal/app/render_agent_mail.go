@@ -162,12 +162,11 @@ func (m *OS) renderAgentMailCompose() (string, overlay.Geometry, []overlayRowHit
 	pal := m.overlayUI()
 	bg := pal.Surface
 	width := m.panelWidth(agentMailWidth)
-	mute := overlay.ColorStyle(bg, pal.FgMute)
 	name := m.agentMailWindowName(st.ComposeTo)
 
 	lines := []string{
-		mute.Render(overlay.Truncate("  The message goes to "+name+" from you, in a new thread.", width)),
-		mute.Render(overlay.Truncate("  "+name+" reads it with read-agent-messages.", width)),
+		overlay.Text(bg, pal.FgMute, overlay.Truncate("  The message goes to "+name+" from you, in a new thread.", width)),
+		overlay.Text(bg, pal.FgMute, overlay.Truncate("  "+name+" reads it with read-agent-messages.", width)),
 	}
 	hints := []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "cancel"}}
 	if st.Comp != nil {
@@ -307,16 +306,10 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	if chromekit.UseASCII() {
 		arrow = " -> "
 	}
-	mute := overlay.ColorStyle(bg, pal.FgMute)
-	dim := overlay.ColorStyle(bg, pal.FgDim)
-	strong := overlay.BoldStyle(bg, pal.Fg, true)
-	caution := overlay.ColorStyle(bg, pal.Warning)
-
 	if st.view.thread != st.Thread || st.view.width != width {
 		st.sel = agentMailSel{}
 	}
 	view := agentMailView{thread: st.Thread, width: width}
-	hi := overlay.ColorStyle(pal.Selected, pal.Fg)
 	var lines []string
 	add := func(s string, r agentMailRow) {
 		lines = append(lines, s)
@@ -348,14 +341,14 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 			}
 		}
 		gap := max(width-lipgloss.Width(who)-lipgloss.Width(age)-1, 1)
-		add(strong.Render(overlay.Truncate(who, max(width-lipgloss.Width(age)-2, 1)))+
-			mute.Render(strings.Repeat(" ", gap)+age), head)
+		add(overlay.BoldText(bg, pal.Fg, true, overlay.Truncate(who, max(width-lipgloss.Width(age)-2, 1)))+
+			overlay.Text(bg, pal.FgMute, strings.Repeat(" ", gap)+age), head)
 		if agentMailFromLink(mm) {
-			add(caution.Render(overlay.Truncate("  "+agentMailLinkGlyph()+" from "+agentMailOriginHost(mm)+", over a link. Written on another machine.", width)), head)
+			add(overlay.Text(bg, pal.Warning, overlay.Truncate("  "+agentMailLinkGlyph()+" from "+agentMailOriginHost(mm)+", over a link. Written on another machine.", width)), head)
 		}
 		if mm.Subject != "" {
 			for _, l := range wrapPlain(printableTitle(mm.Subject), width-2) {
-				add(dim.Render("  "+l), head)
+				add(overlay.Text(bg, pal.FgDim, "  "+l), head)
 			}
 		}
 		body := strings.TrimRight(mm.Text, "\n")
@@ -363,7 +356,7 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 			body = "(the pane printed nothing)"
 		}
 		for _, l := range agentMailFenceOpen(agentMailFenceSender(mm), width-2) {
-			add(mute.Render("  "+l), head)
+			add(overlay.Text(bg, pal.FgMute, "  "+l), head)
 		}
 		var bodyLines []string
 		for _, raw := range session.UntrustedBodyLines(body, "") {
@@ -378,27 +371,29 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 					r.pad = pad
 				}
 				view.rows = append(view.rows, r)
-				text := dim.Render(view.rowText(r))
+				var text string
 				if from, to, ok := view.selBytes(st.sel, len(view.rows)-1); ok {
-					text = view.selRowText(r, from, to, dim, hi)
+					text = view.selRowText(r, from, to, overlay.ColorStyle(bg, pal.FgDim), overlay.ColorStyle(pal.Selected, pal.Fg))
+				} else {
+					text = overlay.Text(bg, pal.FgDim, view.rowText(r))
 				}
-				lines = append(lines, mute.Render("  "+gutter)+text)
+				lines = append(lines, overlay.Text(bg, pal.FgMute, "  "+gutter)+text)
 			}
 		}
-		add(mute.Render("  "+session.UntrustedClose), head)
+		add(overlay.Text(bg, pal.FgMute, "  "+session.UntrustedClose), head)
 		if mm.Kind == "ask" && mm.SettledBy != "" {
-			add(mute.Render("  settled by "+mm.SettledBy), head)
+			add(overlay.Text(bg, pal.FgMute, "  settled by "+mm.SettledBy), head)
 		}
 		for _, att := range mm.Attachments {
 			note := ""
 			if att.Missing {
 				note = " (missing)"
 			}
-			add(mute.Render(overlay.Truncate("  + "+att.Path+note, width)), head)
+			add(overlay.Text(bg, pal.FgMute, overlay.Truncate("  + "+att.Path+note, width)), head)
 		}
 	}
 	if len(lines) == 0 {
-		add(mute.Render("  This thread is empty."), agentMailRow{msg: -1, line: -1})
+		add(overlay.Text(bg, pal.FgMute, "  This thread is empty."), agentMailRow{msg: -1, line: -1})
 	}
 
 	var hints []overlay.Hint

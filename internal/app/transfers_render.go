@@ -29,9 +29,8 @@ const (
 
 func transferBar(pct, cells int, fill, track, bg color.Color) string {
 	n := min(max(pct*cells/100, 0), cells)
-	st := func(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Background(bg).Foreground(c) }
-	return st(track).Render("[") + st(fill).Render(strings.Repeat("#", n)) +
-		st(track).Render(strings.Repeat("-", cells-n)) + st(track).Render("]")
+	return overlay.Text(bg, track, "[") + overlay.Text(bg, fill, strings.Repeat("#", n)) +
+		overlay.Text(bg, track, strings.Repeat("-", cells-n)+"]")
 }
 
 func transferArrow() string {
@@ -47,8 +46,8 @@ func (m *OS) transfersDockCell() string {
 	}
 	pal := m.groundUIPtr()
 	bg := pal.Panel
-	ink := func(c color.Color) lipgloss.Style {
-		return lipgloss.NewStyle().Background(bg).Foreground(theme.Readable(c, bg))
+	ink := func(c color.Color, text string) string {
+		return overlay.Text(bg, theme.Readable(c, bg), text)
 	}
 	pad := overlay.PlainText(bg, " ")
 
@@ -76,15 +75,15 @@ func (m *OS) transfersDockCell() string {
 	var body string
 	switch {
 	case failed > 0:
-		body = ink(pal.Warn).Render(strconv.Itoa(failed) + " failed")
+		body = ink(pal.Warn, strconv.Itoa(failed)+" failed")
 	case asks > 0:
 		word := " copy asks"
 		if asks > 1 {
 			word = " copies ask"
 		}
-		body = ink(pal.Warning).Render(strconv.Itoa(asks) + word)
+		body = ink(pal.Warning, strconv.Itoa(asks)+word)
 	case active > 0 && waiting == active:
-		body = ink(pal.Warning).Render("waiting")
+		body = ink(pal.Warning, "waiting")
 	case active == 1:
 		pct := transferPercent(one.Done, one.Size)
 		tail := strconv.Itoa(pct) + "%"
@@ -92,15 +91,15 @@ func (m *OS) transfersDockCell() string {
 			tail = "paused"
 		}
 		body = transferBar(pct, transferDockBarCells, theme.Readable(pal.Accent, bg), theme.Readable(pal.FgMute, bg), bg) +
-			pad + ink(pal.FgDim).Render(tail)
+			pad + ink(pal.FgDim, tail)
 	case active > 1:
-		body = ink(pal.FgDim).Render(strconv.Itoa(active) + " copies " + strconv.Itoa(transferPercent(done, size)) + "%")
+		body = ink(pal.FgDim, strconv.Itoa(active)+" copies "+strconv.Itoa(transferPercent(done, size))+"%")
 	default:
 		if m.transfersAnyDoneLately() {
 			body = transferBar(100, transferDockBarCells, theme.Readable(pal.Success, bg), theme.Readable(pal.FgMute, bg), bg) +
-				pad + ink(pal.Success).Render("done")
+				pad + ink(pal.Success, "done")
 		} else {
-			body = ink(pal.FgMute).Render("ended")
+			body = ink(pal.FgMute, "ended")
 		}
 	}
 	return pad + body + pad
@@ -245,7 +244,6 @@ func transferRoute(row session.TransferRow) string {
 }
 
 func transferStatus(row session.TransferRow, pal *chromekit.Palette, bg color.Color, room int) string {
-	st := func(c color.Color) lipgloss.Style { return overlay.ColorStyle(bg, c) }
 	pct := transferPercent(row.Done, row.Size)
 	bytes := units.Bytes(row.Done) + "/" + units.Bytes(row.Size)
 	switch row.State {
@@ -273,24 +271,24 @@ func transferStatus(row session.TransferRow, pal *chromekit.Palette, bg color.Co
 		text = percent + text
 		cells := min(transferPanelBarCells, room-ansi.StringWidth(text)-2)
 		if cells < 3 {
-			return st(pal.FgDim).Render(strings.TrimLeft(text, " "))
+			return overlay.Text(bg, pal.FgDim, strings.TrimLeft(text, " "))
 		}
-		return transferBar(pct, cells, pal.Accent, pal.FgMute, bg) + st(pal.FgDim).Render(text)
+		return transferBar(pct, cells, pal.Accent, pal.FgMute, bg) + overlay.Text(bg, pal.FgDim, text)
 	case "waiting":
 		text := "waiting for " + transferPlace(transferFarHost(row))
 		if row.RetryInMs > 0 {
 			text += ", next try in " + units.Duration(time.Duration(row.RetryInMs)*time.Millisecond)
 		}
-		return st(pal.Warning).Render(text)
+		return overlay.Text(bg, pal.Warning, text)
 	case "conflict":
 		n := max(row.ConflictCount, 1)
-		return st(pal.Warning).Render(countOf(n, "file") + " there, waits for an answer")
+		return overlay.Text(bg, pal.Warning, countOf(n, "file")+" there, waits for an answer")
 	case "done":
 		text := "done"
 		copied, skipped := transferCounts(row)
 		switch {
 		case row.Kind != "dir" && skipped > 0:
-			return st(pal.FgDim).Render("skipped, it is already there")
+			return overlay.Text(bg, pal.FgDim, "skipped, it is already there")
 		case skipped > 0:
 			text += ", " + strconv.Itoa(copied) + " copied, " + strconv.Itoa(skipped) + " skipped"
 		case row.Kind == "dir":
@@ -299,13 +297,13 @@ func transferStatus(row session.TransferRow, pal *chromekit.Palette, bg color.Co
 		if row.Verified {
 			text += ", checked"
 		}
-		return st(pal.Success).Render(text)
+		return overlay.Text(bg, pal.Success, text)
 	case "failed":
-		return st(pal.Warn).Render("failed")
+		return overlay.Text(bg, pal.Warn, "failed")
 	case "cancelled":
-		return st(pal.FgMute).Render("cancelled")
+		return overlay.Text(bg, pal.FgMute, "cancelled")
 	}
-	return st(pal.FgMute).Render(row.State)
+	return overlay.Text(bg, pal.FgMute, row.State)
 }
 
 func transferFarHost(row session.TransferRow) string {

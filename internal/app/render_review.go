@@ -431,15 +431,14 @@ func reviewFrame(w, h int, title string, body []string, border, bg color.Color) 
 		tl, tr, bl, br, hz, vt = "+", "+", "+", "+", "-", "|"
 		lj, rj = "+", "+"
 	}
-	edge := lipgloss.NewStyle().Foreground(border).Background(bg)
 	inner := w - 2
 	top := strings.Repeat(hz, inner)
 	if title != "" {
 		t := " " + ansi.Truncate(title, max(inner-3, 0), "") + " "
 		top = t + strings.Repeat(hz, max(inner-ansi.StringWidth(t), 0))
-		top = edge.Render(tl) + edge.Bold(true).Render(ansi.Truncate(top, inner, "")) + edge.Render(tr)
+		top = overlay.Text(bg, border, tl) + overlay.BoldText(bg, border, true, ansi.Truncate(top, inner, "")) + overlay.Text(bg, border, tr)
 	} else {
-		top = edge.Render(tl + top + tr)
+		top = overlay.Text(bg, border, tl+top+tr)
 	}
 	lines := make([]string, 0, h)
 	lines = append(lines, top)
@@ -453,22 +452,20 @@ func reviewFrame(w, h int, title string, body []string, border, bg color.Color) 
 		if inner > 0 && ansi.Strip(row) == strings.Repeat(hz, inner) {
 			l, r = lj, rj
 		}
-		lines = append(lines, edge.Render(l)+row+edge.Render(r))
+		lines = append(lines, overlay.Text(bg, border, l)+row+overlay.Text(bg, border, r))
 	}
-	lines = append(lines, edge.Render(bl+strings.Repeat(hz, inner)+br))
+	lines = append(lines, overlay.Text(bg, border, bl+strings.Repeat(hz, inner)+br))
 	return strings.Join(lines, "\n")
 }
 
 func reviewHintParts(hints []overlay.Hint, pal *chromekit.Palette) []string {
-	key := lipgloss.NewStyle().Foreground(pal.AccentBright).Background(pal.Surface).Bold(true)
-	label := lipgloss.NewStyle().Foreground(pal.FgDim).Background(pal.Surface)
 	parts := make([]string, 0, len(hints))
 	for _, h := range hints {
 		k := h.Key
 		if k == overlay.EnterGlyph {
 			k = overlay.EnterKey()
 		}
-		parts = append(parts, key.Render(k)+label.Render(" "+h.Label))
+		parts = append(parts, overlay.BoldText(pal.Surface, pal.AccentBright, true, k)+overlay.Text(pal.Surface, pal.FgDim, " "+h.Label))
 	}
 	return parts
 }

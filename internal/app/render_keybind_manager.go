@@ -347,15 +347,15 @@ func (m *OS) keybindRecordBody(pal *chromekit.Palette, width, target int) []stri
 	rep := m.KeybindReport()
 	key, fate := m.KeybindCaptured()
 
-	head := overlay.ColorStyle(bg, pal.FgDim)
-	label := overlay.ColorStyle(bg, chromekit.Structure(bg))
-	body := overlay.ColorStyle(bg, pal.Fg)
+	headFg := pal.FgDim
+	labelFg := chromekit.Structure(bg)
+	bodyFg := pal.Fg
 
 	var lines []string
 	add := func(s string) { lines = append(lines, s) }
 	section := func(title string) {
 		add(overlay.PlainText(bg, " "))
-		add(label.Render("" + strings.ToUpper(title)))
+		add(overlay.Text(bg, labelFg, strings.ToUpper(title)))
 	}
 
 	_, bindAction := m.KeybindBindTarget()
@@ -369,15 +369,15 @@ func (m *OS) keybindRecordBody(pal *chromekit.Palette, width, target int) []stri
 		if bindAction != "" {
 			armed = "tuios then asks to bind it to " + bindAction + "."
 		}
-		add(head.Render(armed))
+		add(overlay.Text(bg, headFg, armed))
 	case key == "":
 		add(overlay.PlainText(bg, " "))
-		add(head.Render("Press ctrl+r to record a key and see what tuios already does with it."))
-		add(head.Render("To bind one, pick an action on the Bindings tab and press ctrl+r there."))
+		add(overlay.Text(bg, headFg, "Press ctrl+r to record a key and see what tuios already does with it."))
+		add(overlay.Text(bg, headFg, "To bind one, pick an action on the Bindings tab and press ctrl+r there."))
 	default:
 		add(overlay.PlainText(bg, " "))
 		add(overlay.KeyBadge(key, pal) + overlay.PlainText(bg, "") +
-			head.Render(keybindFateHeadline(fate)))
+			overlay.Text(bg, headFg, keybindFateHeadline(fate)))
 		switch {
 		case m.KeybindBound() == key:
 			add(overlay.Text(bg, chromekit.Readable(pal.Success, bg),
@@ -394,7 +394,7 @@ func (m *OS) keybindRecordBody(pal *chromekit.Palette, width, target int) []stri
 	if key != "" && !m.KeybindArmed() {
 		section("in tuios")
 		if len(fate.Acts) == 0 {
-			add(body.Render("" + glyphs.ok + " tuios does not use this key in any scope"))
+			add(overlay.Text(bg, bodyFg, glyphs.ok+" tuios does not use this key in any scope"))
 		}
 		for _, a := range fate.Acts {
 			mark := glyphs.ok
@@ -403,25 +403,25 @@ func (m *OS) keybindRecordBody(pal *chromekit.Palette, width, target int) []stri
 				mark = glyphs.dead
 				text = a.Desc + " (dead: " + a.ShadowedBy + " has the key)"
 			}
-			add(body.Render(""+mark+" ") +
-				label.Render(chromekit.Fill(scopeShortName(a.Scope), keybindScopeColumn, bg)) +
-				body.Render(overlay.Truncate(text, max(width-keybindScopeColumn-4, 8))))
+			add(overlay.Text(bg, bodyFg, mark+" ") +
+				overlay.Text(bg, labelFg, chromekit.Fill(scopeShortName(a.Scope), keybindScopeColumn, bg)) +
+				overlay.Text(bg, bodyFg, overlay.Truncate(text, max(width-keybindScopeColumn-4, 8))))
 		}
 		if fate.SwallowedInTerminal {
 			add(overlay.Text(bg, chromekit.ReadableAt(pal.Warning, bg, chromekit.MarkFloor),
-				""+glyphs.clash+" ") +
-				label.Render(chromekit.Fill("pane", keybindScopeColumn, bg)) +
-				body.Render(overlay.Truncate("taken by tuios: "+fate.SwallowReason, max(width-keybindScopeColumn-4, 8))))
+				glyphs.clash+" ") +
+				overlay.Text(bg, labelFg, chromekit.Fill("pane", keybindScopeColumn, bg)) +
+				overlay.Text(bg, bodyFg, overlay.Truncate("taken by tuios: "+fate.SwallowReason, max(width-keybindScopeColumn-4, 8))))
 		} else {
-			add(body.Render(""+glyphs.ok+" ") +
-				label.Render(chromekit.Fill("pane", keybindScopeColumn, bg)) +
-				head.Render("goes to the program in this pane"))
+			add(overlay.Text(bg, bodyFg, glyphs.ok+" ") +
+				overlay.Text(bg, labelFg, chromekit.Fill("pane", keybindScopeColumn, bg)) +
+				overlay.Text(bg, headFg, "goes to the program in this pane"))
 		}
 
 		if fate.Ambiguity != "" {
 			section("what a terminal can tell apart")
 			for _, l := range wrapPlain(fate.Ambiguity, max(width-4, 10)) {
-				add(head.Render("" + l))
+				add(overlay.Text(bg, headFg, l))
 			}
 		}
 
@@ -433,9 +433,9 @@ func (m *OS) keybindRecordBody(pal *chromekit.Palette, width, target int) []stri
 					tail = " " + glyphs.live + " runs here now"
 				}
 				add(overlay.Text(bg, chromekit.ReadableAt(pal.Warning, bg, chromekit.MarkFloor),
-					""+glyphs.clash+" ") +
-					label.Render(chromekit.Fill(overlay.Truncate(g.Program, 22), 24, bg)) +
-					body.Render(overlay.Truncate(g.ProgramUse+tail, max(width-28, 8))))
+					glyphs.clash+" ") +
+					overlay.Text(bg, labelFg, chromekit.Fill(overlay.Truncate(g.Program, 22), 24, bg)) +
+					overlay.Text(bg, bodyFg, overlay.Truncate(g.ProgramUse+tail, max(width-28, 8))))
 			}
 		}
 	}
@@ -451,7 +451,7 @@ func (m *OS) keybindRecordBody(pal *chromekit.Palette, width, target int) []stri
 				if i > 0 {
 					lead = "  "
 				}
-				add(head.Render(lead + l))
+				add(overlay.Text(bg, headFg, lead+l))
 			}
 		}
 	}

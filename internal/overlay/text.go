@@ -35,3 +35,13 @@ func BoldText(bg, fg color.Color, bold bool, text string) string {
 func PlainText(bg color.Color, text string) string {
 	return Style(bg).Render(text)
 }
+
+// ItalicText renders italic text in the two panel colors.
+func ItalicText(bg, fg color.Color, text string) string {
+	return ColorStyle(bg, fg).Italic(true).Render(text)
+}
+
+// FaintText renders faint text in the two panel colors.
+func FaintText(bg, fg color.Color, text string) string {
+	return ColorStyle(bg, fg).Faint(true).Render(text)
+}

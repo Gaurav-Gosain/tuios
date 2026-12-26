@@ -56,12 +56,6 @@ func crashPanel(report *CrashReport, notice string, width, height int, pal *chro
 
 func crashBody(report *CrashReport, notice string, width, rows int, pal *chromekit.Palette) []string {
 	bg := pal.Surface
-	dim := overlay.ColorStyle(bg, pal.FgDim)
-	mute := overlay.ColorStyle(bg, pal.FgMute)
-	label := overlay.ColorStyle(bg, pal.FgMute)
-	value := overlay.ColorStyle(bg, pal.Fg)
-	warn := overlay.BoldStyle(bg, pal.Warn, true)
-	ok := overlay.ColorStyle(bg, pal.Success)
 
 	var lines []string
 	add := func(s string) {
@@ -72,18 +66,18 @@ func crashBody(report *CrashReport, notice string, width, rows int, pal *chromek
 
 	for _, s := range crashLead {
 		for _, w := range wrapPlain(s, width) {
-			add(dim.Render(w))
+			add(overlay.Text(bg, pal.FgDim, w))
 		}
 	}
 	add(overlay.PlainText(bg, " "))
 
 	if report == nil {
-		add(warn.Render("No report was captured."))
+		add(overlay.BoldText(bg, pal.Warn, true, "No report was captured."))
 		return padCrashBody(lines, rows, bg)
 	}
 
 	for _, w := range wrapPlain(report.Panic, width) {
-		add(warn.Render(overlay.Truncate(w, width)))
+		add(overlay.BoldText(bg, pal.Warn, true, overlay.Truncate(w, width)))
 	}
 	add(overlay.PlainText(bg, " "))
 
@@ -104,15 +98,15 @@ func crashBody(report *CrashReport, notice string, width, rows int, pal *chromek
 		l := overlay.Truncate(f.Label, labelW)
 		l += strings.Repeat(" ", max(labelW-lipgloss.Width(l), 0))
 		v := overlay.Truncate(f.Value, max(width-labelW-2, 1))
-		add(label.Render(l+"  ") + value.Render(v))
+		add(overlay.Text(bg, pal.FgMute, l+"  ") + overlay.Text(bg, pal.Fg, v))
 	}
 	if dropped := len(report.Facts) - len(shown); dropped > 0 {
-		add(mute.Render(overlay.Truncate(
+		add(overlay.Text(bg, pal.FgMute, overlay.Truncate(
 			strconv.Itoa(dropped)+" more details. Press c to copy the whole report.", width)))
 	}
 
 	if notice != "" {
-		add(ok.Render(overlay.Truncate(notice, width)))
+		add(overlay.Text(bg, pal.Success, overlay.Truncate(notice, width)))
 	}
 
 	remaining := rows - len(lines)
@@ -121,14 +115,14 @@ func crashBody(report *CrashReport, notice string, width, rows int, pal *chromek
 		add(overlay.Rule(width, bg, pal))
 		trace, dropped := clipStack(report.Stack, rows-len(lines)-1)
 		for t := range strings.SplitSeq(trace, "\n") {
-			add(mute.Render(overlay.Truncate(strings.ReplaceAll(t, "\t", "  "), width)))
+			add(overlay.Text(bg, pal.FgMute, overlay.Truncate(strings.ReplaceAll(t, "\t", "  "), width)))
 		}
 		if dropped > 0 {
-			add(mute.Render(overlay.Truncate(
+			add(overlay.Text(bg, pal.FgMute, overlay.Truncate(
 				strconv.Itoa(dropped)+" more lines. Press c to copy the whole report.", width)))
 		}
 	} else if report.LogPath != "" {
-		add(mute.Render(overlay.Truncate("Crash log: "+report.LogPath, width)))
+		add(overlay.Text(bg, pal.FgMute, overlay.Truncate("Crash log: "+report.LogPath, width)))
 	}
 
 	return padCrashBody(lines, rows, bg)

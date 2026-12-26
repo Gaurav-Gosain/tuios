@@ -80,14 +80,13 @@ func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string 
 	if chromekit.UseASCII() {
 		tl, tr, bl, br, h, v, vr, bottomRule = "+", "+", "+", "+", "-", "|", "|", "-"
 	}
-	frame := overlay.ColorStyle(bg, pal.FgMute)
 	gap := overlay.PlainText(bg, " ")
 	ruleOf := func(glyph string) func(int) string {
 		return func(n int) string {
 			if n <= 0 {
 				return ""
 			}
-			return frame.Render(strings.Repeat(glyph, n))
+			return overlay.Text(bg, pal.FgMute, strings.Repeat(glyph, n))
 		}
 	}
 	rule := ruleOf(h)
@@ -104,7 +103,7 @@ func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string 
 	if titleRoom >= 4 && title != "" {
 		titleText = overlay.Truncate(title, titleRoom)
 	}
-	top := frame.Render(tl) + rule(1) + gap
+	top := overlay.Text(bg, pal.FgMute, tl) + rule(1) + gap
 	used := 2
 	if ownerW > 0 {
 		top += overlay.Text(bg, pal.FgDim, ownerText)
@@ -122,23 +121,23 @@ func (m *OS) renderTMLDialogBox(window *terminal.Window, content string) string 
 	dockW := lipgloss.Width(dock)
 	var controls []WindowButtonRect
 	if fill := w - used - 2 - dockW; fill >= 1 {
-		top += gap + rule(fill) + overlay.BoldText(bg, chromekit.Readable(pal.AccentBright, bg), true, dock) + rule(1) + frame.Render(tr)
+		top += gap + rule(fill) + overlay.BoldText(bg, chromekit.Readable(pal.AccentBright, bg), true, dock) + rule(1) + overlay.Text(bg, pal.FgMute, tr)
 		controls = []WindowButtonRect{{Action: WindowButtonFloat, X: window.X + 1 + w - 1 - dockW, W: dockW, Y: window.Y}}
 	} else {
-		top += gap + rule(w-used-1) + frame.Render(tr)
+		top += gap + rule(w-used-1) + overlay.Text(bg, pal.FgMute, tr)
 	}
 
 	strip, stripW := overlay.FitHintStrip(m.tmlDialogHints(), max(w-3, 0), bg, pal)
 	bottomLine := ruleOf(bottomRule)
-	bottom := frame.Render(bl)
+	bottom := overlay.Text(bg, pal.FgMute, bl)
 	if stripW > 0 && w-stripW-3 >= 1 {
 		bottom += bottomLine(w-stripW-3) + gap + strip + gap + bottomLine(1)
 	} else {
 		bottom += bottomLine(w)
 	}
-	bottom += frame.Render(br)
+	bottom += overlay.Text(bg, pal.FgMute, br)
 
-	left, right := frame.Render(v), frame.Render(vr)
+	left, right := overlay.Text(bg, pal.FgMute, v), overlay.Text(bg, pal.FgMute, vr)
 	lines := strings.Split(content, "\n")
 	out := make([]string, 0, window.Height)
 	out = append(out, top)
