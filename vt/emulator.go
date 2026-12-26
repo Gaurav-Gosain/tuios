@@ -342,80 +342,44 @@ func appendFromZeroStyle(dst []byte, to *uv.Style) ([]byte, bool) {
 	if to.IsZero() {
 		return dst, true
 	}
-	if to.Attrs&^(uv.AttrBold|uv.AttrFaint|uv.AttrItalic|uv.AttrBlink|uv.AttrRapidBlink|uv.AttrReverse|uv.AttrConceal|uv.AttrStrikethrough) != 0 {
-		return dst, false
-	}
 	mark := len(dst)
 	dst = append(dst, "\x1b["...)
-	sep := false
-	addSep := func() {
-		if sep {
-			dst = append(dst, ';')
+	for _, c := range [...]struct {
+		color                  color.Color
+		base, bright, extended int
+	}{{to.Fg, 30, 90, 38}, {to.Bg, 40, 100, 48}, {to.UnderlineColor, -1, -1, 58}} {
+		if c.color == nil {
+			continue
 		}
-		sep = true
-	}
-	if to.Attrs&uv.AttrBold != 0 {
-		addSep()
-		dst = append(dst, '1')
-	}
-	if to.Attrs&uv.AttrFaint != 0 {
-		addSep()
-		dst = append(dst, '2')
-	}
-	if to.Attrs&uv.AttrItalic != 0 {
-		addSep()
-		dst = append(dst, '3')
-	}
-	if to.Underline != ansi.UnderlineNone {
-		addSep()
-		if to.Underline == ansi.UnderlineSingle {
-			dst = append(dst, '4')
-		} else {
-			dst = append(dst, '4', ':', byte('0'+to.Underline))
-		}
-	}
-	if to.Attrs&uv.AttrBlink != 0 {
-		addSep()
-		dst = append(dst, '5')
-	}
-	if to.Attrs&uv.AttrRapidBlink != 0 {
-		addSep()
-		dst = append(dst, '6')
-	}
-	if to.Attrs&uv.AttrReverse != 0 {
-		addSep()
-		dst = append(dst, '7')
-	}
-	if to.Attrs&uv.AttrConceal != 0 {
-		addSep()
-		dst = append(dst, '8')
-	}
-	if to.Attrs&uv.AttrStrikethrough != 0 {
-		addSep()
-		dst = append(dst, '9')
-	}
-	if to.Fg != nil {
-		addSep()
 		var ok bool
-		if dst, ok = appendSGRColorParam(dst, to.Fg, 30, 90, 38); !ok {
+		if dst, ok = appendSGRColorParam(dst, c.color, c.base, c.bright, c.extended); !ok {
 			return dst[:mark], false
 		}
+		dst = append(dst, ';')
 	}
-	if to.Bg != nil {
-		addSep()
-		var ok bool
-		if dst, ok = appendSGRColorParam(dst, to.Bg, 40, 100, 48); !ok {
-			return dst[:mark], false
+	for _, a := range [...]struct {
+		on   bool
+		code byte
+	}{
+		{to.Attrs&uv.AttrBold != 0, '1'},
+		{to.Attrs&uv.AttrFaint != 0, '2'},
+		{to.Attrs&uv.AttrItalic != 0, '3'},
+		{to.Underline == ansi.UnderlineSingle, '4'},
+		{to.Attrs&uv.AttrBlink != 0, '5'},
+		{to.Attrs&uv.AttrRapidBlink != 0, '6'},
+		{to.Attrs&uv.AttrReverse != 0, '7'},
+		{to.Attrs&uv.AttrConceal != 0, '8'},
+		{to.Attrs&uv.AttrStrikethrough != 0, '9'},
+	} {
+		if a.on {
+			dst = append(dst, a.code, ';')
 		}
 	}
-	if to.UnderlineColor != nil {
-		addSep()
-		var ok bool
-		if dst, ok = appendSGRColorParam(dst, to.UnderlineColor, -1, -1, 58); !ok {
-			return dst[:mark], false
-		}
+	if to.Underline > ansi.UnderlineSingle {
+		dst = append(dst, '4', ':', byte('0'+to.Underline), ';')
 	}
-	return append(dst, 'm'), true
+	dst[len(dst)-1] = 'm'
+	return dst, true
 }
 
 func appendPenDiff(dst []byte, from, to *uv.Style) []byte {
@@ -423,6 +387,8 @@ func appendPenDiff(dst []byte, from, to *uv.Style) []byte {
 		if out, ok := appendFromZeroStyle(dst, to); ok {
 			return out
 		}
+	} else if to.IsZero() {
+		return append(dst, ansi.ResetStyle...)
 	}
 	if from.Attrs == to.Attrs && from.Underline == to.Underline &&
 		penColorEqual(from.UnderlineColor, to.UnderlineColor) {
