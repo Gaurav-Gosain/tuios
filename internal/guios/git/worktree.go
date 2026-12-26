@@ -2,6 +2,7 @@ package git
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -19,6 +20,27 @@ func (r Repo) Main() string {
 
 // HasBranch reports whether the repository has a local branch name.
 func (r Repo) HasBranch(name string) bool { return r.hasRef("refs/heads/" + name) }
+
+// WorktreeBase resolves the selected checkout before the daemon switches to the main checkout.
+func (r Repo) WorktreeBase(ctx context.Context, branch, base string) (string, error) {
+	if _, err := run(ctx, r.Root, nil, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch); err == nil {
+		return "", nil
+	}
+	refs := []string{"HEAD"}
+	if base == "" {
+		name := r.DefaultBranch()
+		if name == "" {
+			return "", errors.New("Cannot find the default branch. Select the current branch in the worktree settings.")
+		}
+		refs = []string{"refs/remotes/origin/" + name, "refs/heads/" + name}
+	}
+	for _, ref := range refs {
+		if out, err := run(ctx, r.Root, nil, "rev-parse", "--verify", "--quiet", ref); err == nil {
+			return strings.TrimSpace(string(out)), nil
+		}
+	}
+	return "", errors.New("Cannot find the selected branch. Check the repository and try again.")
+}
 
 // AddWorktree checks out a new branch from base in a linked worktree at
 // path; an existing branch, with base "", as it is.
