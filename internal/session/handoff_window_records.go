@@ -4,17 +4,47 @@ import (
 	"maps"
 	"slices"
 	"sync"
+	"time"
 )
 
+type heldFinish struct {
+	Window string `json:"window"`
+	Lead   string `json:"lead"`
+	At     int64  `json:"at"`
+}
+
+func (d *Daemon) resumeFinishes() {
+	d.ends.mu.Lock()
+	deferred := d.ends.deferred
+	d.ends.deferred = nil
+	d.ends.mu.Unlock()
+	for _, n := range deferred {
+		s := d.sessionHoldingWindow(n.Window)
+		if s == nil {
+			continue
+		}
+		w, ok := findWindowState(s.GetState(), n.Window)
+		if !ok || !finishState(w.AgentState) {
+			continue
+		}
+		for _, l := range d.newsLeads(childLinkOf(&w)) {
+			if l.key() == n.Lead {
+				d.ends.add(l, time.Now(), nil, childNews{session: s.Name(), window: n.Window, at: n.At, finished: true})
+			}
+		}
+	}
+}
+
 type handoffNews struct {
-	Changed map[string]int64          `json:"changed,omitempty"`
-	Reports map[string]*workerReports `json:"reports,omitempty"`
+	Deferred []heldFinish              `json:"deferred,omitempty"`
+	Changed  map[string]int64          `json:"changed,omitempty"`
+	Reports  map[string]*workerReports `json:"reports,omitempty"`
 }
 
 func (t *agentEndTable) handoffNews() handoffNews {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	n := handoffNews{Changed: maps.Clone(t.changed), Reports: maps.Clone(t.reports)}
+	n := handoffNews{Deferred: slices.Clone(t.deferred), Changed: maps.Clone(t.changed), Reports: maps.Clone(t.reports)}
 	for w, r := range n.Reports {
 		n.Reports[w] = &workerReports{Start: r.Start, Sent: maps.Clone(r.Sent)}
 	}
@@ -55,6 +85,7 @@ func (d *Daemon) handoffWindowRecords(dr *handoffDaemon) {
 func (d *Daemon) restoreWindowRecords(dr handoffDaemon) {
 	d.ends.mu.Lock()
 	d.ends.changed, d.ends.reports = dr.AgentNews.Changed, dr.AgentNews.Reports
+	d.ends.deferred = dr.AgentNews.Deferred
 	d.ends.mu.Unlock()
 	if d.plugins != nil && len(dr.PluginPanes) > 0 {
 		d.plugins.mu.Lock()

@@ -108,6 +108,7 @@ type agentEndTable struct {
 	closers   map[string]string
 	changed   map[string]int64
 	reports   map[string]*workerReports
+	deferred  []heldFinish
 	nextAlarm uint64
 	tell      func(lead newsLead, alarm uint64)
 	batch     string

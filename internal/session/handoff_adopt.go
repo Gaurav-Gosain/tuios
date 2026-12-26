@@ -228,6 +228,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 		m.Daemon.MailWakes[i].SID = cmp.Or(w.SID, ids[w.Session])
 	}
 	d.restoreMailWakes(m.Daemon.MailWakes)
+	d.resumeFinishes()
 	state := "upgraded"
 	if stats.Fallback {
 		state = "fallback"

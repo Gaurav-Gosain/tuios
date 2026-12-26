@@ -25,8 +25,10 @@ func restoreNewsTable(t *testing.T, d *Daemon) {
 	d.ends.mu.Lock()
 	d.ends.changed = nil
 	d.ends.reports = nil
+	d.ends.deferred = nil
 	d.ends.mu.Unlock()
 	d.restoreWindowRecords(restored)
+	d.resumeFinishes()
 }
 
 func TestNewsAfterLinkRetry(t *testing.T) {
@@ -171,6 +173,8 @@ func TestNewsWaitsForTheTurn(t *testing.T) {
 	if got := inbox.mail(); len(got) != 0 {
 		t.Fatalf("an open turn produced a notice: %v", got)
 	}
+	d.flushAgentEnds()
+	restoreNewsTable(t, d)
 	joinRecord(t, s, id, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "first", "Check this", "Checked."))
 	newsState(t, s, id, AgentStateDone, "Checked.")
 	d.flushAgentEnds()

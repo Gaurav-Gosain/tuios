@@ -373,6 +373,7 @@ func (r *handoffRun) prepare() error {
 		})
 	}
 
+	r.undo = append(r.undo, d.resumeFinishes)
 	d.flushAgentEnds()
 	if !d.prepareSavedState() {
 		return d.saveRefusal()

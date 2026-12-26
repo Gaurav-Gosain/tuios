@@ -586,8 +586,14 @@ func (d *Daemon) tellLead(lead newsLead, alarm uint64) {
 			continue
 		}
 		line, state, at, ok := d.newsLineOf(lead, n)
-		if line.open && !last {
-			d.ends.add(lead, time.Now(), nil, n)
+		if line.open {
+			if last {
+				d.ends.mu.Lock()
+				d.ends.deferred = append(d.ends.deferred, heldFinish{Window: n.window, Lead: lead.key(), At: n.at})
+				d.ends.mu.Unlock()
+			} else {
+				d.ends.add(lead, time.Now(), nil, n)
+			}
 			continue
 		}
 		if !ok || d.ends.wasTold(lead.reader(), n.window, at) {
