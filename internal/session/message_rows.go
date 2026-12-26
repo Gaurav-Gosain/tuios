@@ -317,11 +317,15 @@ func mailRows(mail *handoffMail, wakes []handoffWake, now time.Time) (rows []*lo
 
 func (d *Daemon) messageRows(mail bool) (rows []*logRow, oldest int64) {
 	queued := d.queue.savedRows(mail)
-	boxes := d.agents.handoffState()
+	var next uint64
 	if mail {
-		rows, oldest = mailRows(&boxes, d.handoffMailWakes(&boxes), time.Now())
+		boxes, wakes := d.snapshotMail()
+		rows, oldest = mailRows(&boxes, wakes, time.Now())
+		next = boxes.NextID
+	} else {
+		next = d.agents.highestID()
 	}
-	rows = append(rows, &logRow{Op: rowNext, N: boxes.NextID})
+	rows = append(rows, &logRow{Op: rowNext, N: next})
 	rows = append(rows, queued...)
 	rows = append(rows, d.queueDedup.savedRows(queueDedupNow())...)
 	for _, h := range d.holds.handoffState() {

@@ -16,12 +16,9 @@ func TestQueuedEnterAtRest(t *testing.T) {
 				"IFS= read -r -d '~' start; IFS= read -r -d '~' line\nprintf '%s~%s~' \"$start\" \"$line\" > \"$out\"\n"+
 				full+"cat >> \"$out\"; :\n")
 			if change == "mail" {
-				target, _ := findWindowStatePtr(sess.GetState(), window)
-				mail := &queueEntry{mailWake: true, origin: queueOrigin{kind: queueByShell}, text: "run the tests"}
-				mail.recheck = func() (string, func(), bool) { return mail.text, func() {}, true }
-				if _, err := d.queuePrompt(sess, target, mail); err != nil {
-					t.Fatal(err)
-				}
+				from := sess.GetState().Windows[0].ID
+				p := &mailPane{d: d, sess: sess, lead: from, window: window, pty: pty}
+				queueRetryMail(t, p, "run the tests")
 			} else {
 				result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": window, "text": "run the tests"}))
 			}

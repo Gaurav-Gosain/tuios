@@ -61,7 +61,8 @@ type queueEntry struct {
 	heldAt   time.Time
 	told     bool
 	taken    bool
-	claimed  uint64
+	claim    *noticeClaim
+	disabled bool
 	waits    string
 	waitAt   time.Time
 	asked    bool
@@ -613,6 +614,9 @@ func (d *Daemon) deliverQueued(window string) {
 
 	q.mu.Lock()
 	q.typedLocked(e)
+	if e.disabled && status == PromptNotSent {
+		status = queueRefused
+	}
 	pq.delivering = false
 	live := q.panes[window] == pq
 	var stalled, tell, ask bool
@@ -729,7 +733,13 @@ func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (
 		if !ok {
 			return queueRefused, "nothing is left for it to say", 0, nil
 		}
-		status, note, at, gate := d.typePromptWhile(sess, target.ID, []string{text}, submitted, inputMail)
+		d.mailWake.mu.Lock()
+		claim := e.claim
+		d.mailWake.mu.Unlock()
+		if claim == nil {
+			return queueRefused, "the mail claim ended", 0, nil
+		}
+		status, note, at, gate := d.typePromptWithClaim(sess, target.ID, []string{text}, submitted, inputMail, claim)
 		if status == PromptNotSent {
 			undo()
 		}

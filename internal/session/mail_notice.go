@@ -11,7 +11,13 @@ const mailNoticeMaxSenders = 3
 
 const mailNoticeMaxName = 24
 
+type noticeClaim struct {
+	id     uint64
+	unread int
+}
+
 type noticeMark struct {
+	claim      *noticeClaim
 	id         uint64
 	sid        string
 	lease      uint64
@@ -22,21 +28,27 @@ type noticeMark struct {
 const noticeLease = 3 * time.Second
 
 func (m noticeMark) effective(now time.Time) uint64 {
-	if m.lease != 0 && now.Before(m.leaseUntil) {
-		return max(m.id, m.leaseTo)
+	id := m.id
+	if m.claim != nil {
+		id = max(id, m.claim.id)
 	}
-	return m.id
+	if m.lease != 0 && now.Before(m.leaseUntil) {
+		id = max(id, m.leaseTo)
+	}
+	return id
 }
 
 type mailSummary struct {
-	unread  int
-	senders []string
-	more    int
-	newest  uint64
+	mark       uint64
+	firstNewAt int64
+	unread     int
+	senders    []string
+	more       int
+	newest     uint64
 }
 
 func (b *agentBus) unreadSummaryLocked(sid, inbox string) mailSummary {
-	var s mailSummary
+	s := mailSummary{mark: b.noticed[inbox].effective(time.Now())}
 	seen := map[string]bool{}
 	var names []string
 	msgs := b.box(sid).msgs
@@ -47,6 +59,9 @@ func (b *agentBus) unreadSummaryLocked(sid, inbox string) mailSummary {
 		}
 		s.unread++
 		s.newest = max(s.newest, m.ID)
+		if m.ID > s.mark && (s.firstNewAt == 0 || m.SentAt < s.firstNewAt) {
+			s.firstNewAt = m.SentAt
+		}
 		name := mailSenderName(*m)
 		if !seen[name] {
 			seen[name] = true
@@ -70,7 +85,7 @@ func (b *agentBus) takeNotice(sid, inbox string, reset, lease bool) (mailSummary
 	}
 	now := time.Now()
 	m := b.noticed[inbox]
-	if !reset && s.newest <= m.effective(now) {
+	if !reset && s.newest <= s.mark {
 		return s, false, 0
 	}
 	m.sid = sid
@@ -290,30 +305,60 @@ func (d *Daemon) verbAgentMailNotice(cs *connState, params json.RawMessage) (any
 	return out, nil
 }
 
-func (b *agentBus) unannounced(sid, inbox string) (mailSummary, uint64) {
+func (b *agentBus) unreadNotice(sid, inbox string) (mailSummary, noticeMark) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.unreadSummaryLocked(sid, inbox), b.noticed[inbox].effective(time.Now())
+	return b.unreadSummaryLocked(sid, inbox), b.noticed[inbox]
 }
 
-func (b *agentBus) claimNotice(sid, inbox string, id, was uint64) bool {
+func (b *agentBus) unannounced(sid, inbox string) (mailSummary, uint64) {
+	sum, _ := b.unreadNotice(sid, inbox)
+	return sum, sum.mark
+}
+
+func (b *agentBus) claimNotice(sid, inbox string, was uint64) (mailSummary, *noticeClaim) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	m := b.noticed[inbox]
-	if m.effective(time.Now()) != was {
-		return false
+	sum := b.unreadSummaryLocked(sid, inbox)
+	if m.claim != nil || sum.mark != was || sum.newest <= was {
+		return mailSummary{}, nil
 	}
 	m.sid = sid
-	m.id = max(m.id, id)
+	m.claim = &noticeClaim{id: sum.newest, unread: sum.unread}
 	b.noteLocked(inbox, m)
-	return true
+	return sum, m.claim
 }
 
-func (b *agentBus) unclaimNotice(inbox string, id, was uint64) {
+func (b *agentBus) finishNotice(inbox string, claim *noticeClaim, sent bool) {
+	if claim == nil {
+		return
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if m, ok := b.noticed[inbox]; ok && m.id == id {
-		m.id = was
-		b.noteLocked(inbox, m)
+	m := b.noticed[inbox]
+	if m.claim != claim {
+		return
 	}
+	m.claim = nil
+	if sent {
+		m.id = max(m.id, claim.id)
+	}
+	b.noteLocked(inbox, m)
+}
+
+func (b *agentBus) stillUnread(sid, inbox string, claim *noticeClaim) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	m := b.noticed[inbox]
+	if m.claim != claim || m.sid != sid || m.id >= claim.id {
+		return false
+	}
+	unread := 0
+	for _, msg := range b.box(sid).msgs {
+		if msg.ID <= claim.id && msg.To == inbox && waitsToBeRead(msg) {
+			unread++
+		}
+	}
+	return unread == claim.unread
 }

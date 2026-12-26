@@ -1,7 +1,5 @@
 package session
 
-import "slices"
-
 type handoffWake struct {
 	Window  string              `json:"window"`
 	Session string              `json:"session"`
@@ -22,19 +20,33 @@ type handoffWakeSender struct {
 	Conn     string `json:"conn,omitempty"`
 }
 
-func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
+func (d *Daemon) snapshotMail() (handoffMail, []handoffWake) {
 	w := &d.mailWake
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	mail := d.agents.handoffState()
+	wakes := d.handoffMailWakes(&mail)
+	return mail, wakes
+}
+
+func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
+	w := &d.mailWake
 	var out []handoffWake
+	for e, window := range w.detached {
+		if _, submitted := d.queue.wakeState(e); submitted {
+			mail.keepWake(window, e.claim)
+		}
+	}
 	for window, p := range w.panes {
 		var senders []mailWakeSender
-		if p.entry != nil && d.queue.waiting(window, p.entry) {
-			if n, ok := mail.Noticed[window]; ok && p.entry.claimed > 0 && n.ID == p.entry.claimed && n.Lease == 0 {
-				n.ID = p.was
-				mail.Noticed[window] = n
+		if p.entry != nil {
+			state, submitted := d.queue.wakeState(p.entry)
+			switch {
+			case submitted || state == queueDelivering && p.entry.claim != nil:
+				mail.keepWake(window, p.entry.claim)
+			case state != wakeCancelled:
+				senders = append(senders, p.covered...)
 			}
-			senders = append(senders, p.covered...)
 		}
 		for _, s := range p.senders {
 			found := false
@@ -80,14 +92,15 @@ func (d *Daemon) restoreMailWakes(wakes []handoffWake) {
 	}
 }
 
-func (q *agentQueues) waiting(window string, e *queueEntry) bool {
+func (q *agentQueues) wakeState(e *queueEntry) (state string, submitted bool) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if e.id == "" {
-		return true
+	return e.state, e.submitted != 0
+}
+
+func (m *handoffMail) keepWake(window string, claim *noticeClaim) {
+	if n, ok := m.Noticed[window]; ok && claim != nil && claim.id > n.ID {
+		n.ID = claim.id
+		m.Noticed[window] = n
 	}
-	pq := q.panes[window]
-	return pq != nil && slices.ContainsFunc(pq.entries, func(x *queueEntry) bool {
-		return x == e && (x.state == queueWaiting || x.state == queueStalled && x.submitted == 0)
-	})
 }

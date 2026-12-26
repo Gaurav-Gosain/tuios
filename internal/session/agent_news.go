@@ -465,7 +465,8 @@ func (d *Daemon) tellLead(lead newsLead, last bool) {
 		d.mailFarLead(lead, subject, body, last)
 		return
 	}
-	if d.mailParent(lead.ref, "", nil, WindowState{ID: taskByDaemon}, subject, body, "", "") == 0 {
+	mailID := d.mailParent(lead.ref, "", nil, WindowState{ID: taskByDaemon}, subject, body, "", "")
+	if mailID == 0 {
 		return
 	}
 	hurry := len(ends) > 0
@@ -473,7 +474,7 @@ func (d *Daemon) tellLead(lead newsLead, last bool) {
 		hurry = hurry || !l.finished
 	}
 	if hurry {
-		d.hurryMailWake(lead.ref.Window)
+		d.hurryMailWake(lead.ref.Window, mailID)
 	}
 }
 

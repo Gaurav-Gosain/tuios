@@ -382,10 +382,7 @@ func TestMailAfterTheWakeIsComposed(t *testing.T) {
 	q.mu.Unlock()
 	send := func(text string) uint64 {
 		id := p.mail(text)
-		w.mu.Lock()
-		w.panes[p.window].timer.Stop()
-		w.mu.Unlock()
-		p.d.mailWakeLook(p.window)
+		p.fireWake(t)
 		return id
 	}
 	send("first")

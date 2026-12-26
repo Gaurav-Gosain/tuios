@@ -438,13 +438,15 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 	r.stats.Binary = r.bin.path
 	r.stats.Panes = len(refs)
 
+	mail, wakes := d.snapshotMail()
 	dr := handoffDaemon{
 		SocketPath:   d.manager.SocketPath(),
 		Listeners:    map[string]int{},
 		LockFD:       -1,
 		PaneTokenKey: d.manager.paneTokenKey,
 		Events:       d.events.handoffState(),
-		Mail:         d.agents.handoffState(),
+		Mail:         mail,
+		MailWakes:    wakes,
 		Fallback:     r.prev.path,
 		FallbackFD:   r.prev.fd(),
 		Stats:        r.stats,
@@ -460,7 +462,6 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		r.fds = append(r.fds, dr.FallbackFD)
 	}
 	d.handoffWindowRecords(&dr)
-	dr.MailWakes = d.handoffMailWakes(&dr.Mail)
 	for name, l := range d.namedListeners() {
 		var fd int
 		if !listenerFD(l, func(n int) { fd = n }) {

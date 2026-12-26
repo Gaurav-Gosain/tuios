@@ -75,9 +75,6 @@ func TestATypedMailWakeLeavesTheHookNothing(t *testing.T) {
 func TestAHeldMailWakeOutlivesAHookThatFailed(t *testing.T) {
 	p, c := heldWakeFixture(t)
 	result(t, callP(c, t, "agent-mail-notice", map[string]any{"session": "proof", "window": p.window, "lease": true}))
-	p.d.mailWake.mu.Lock()
-	p.d.mailWake.grace = noticeLease + 500*time.Millisecond
-	p.d.mailWake.mu.Unlock()
 	p.release()
 	eventually(t, "the wake is dropped while the lease runs", 2*time.Second, func() bool { return p.d.queue.count(p.window) == 0 })
 	if got := p.received(); got != "" {
@@ -89,12 +86,15 @@ func TestAHeldMailWakeOutlivesAHookThatFailed(t *testing.T) {
 // TestAnUntypedWakeGivesItsNoticeBack: a wake that could not be written to the
 // pane announced nothing, also when a hook's lease ran out on the mark before.
 func TestAnUntypedWakeGivesItsNoticeBack(t *testing.T) {
-	b := newAgentBus()
-	b.noticed = map[string]noticeMark{"w": {id: 3, sid: "s", lease: 1, leaseTo: 7, leaseUntil: time.Now().Add(-time.Second)}}
-	if !b.claimNotice("s", "w", 7, 3) {
+	b := busWith("s")
+	b.nextID = 6
+	msg := mustMail(t, b, "s", AgentMessage{Kind: agentMsgDirect, To: "w", Text: "waiting"})
+	b.noticed = map[string]noticeMark{"w": {id: 3, sid: "s", lease: 1, leaseTo: msg.ID, leaseUntil: time.Now().Add(-time.Second)}}
+	_, claim := b.claimNotice("s", "w", 3)
+	if claim == nil {
 		t.Fatal("the wake could not claim the mail")
 	}
-	b.unclaimNotice("w", 7, 3)
+	b.finishNotice("w", claim, false)
 	if got := b.noticed["w"].effective(time.Now()); got != 3 {
 		t.Fatalf("the notice mark is %d after the wake was not typed, want 3", got)
 	}

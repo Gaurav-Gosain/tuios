@@ -216,8 +216,9 @@ func TestFirstMailAfterThePreviousImageTakesOver(t *testing.T) {
 	d, _ := startWithLog(t, func(window, sid string) []*logRow {
 		return []*logRow{{Op: rowQueue, Session: sid, Window: window, Entry: promptOfAShell("q1-aaaaaa", "one")}}
 	})
-	if !d.log.writtenBy(time.Now().Add(5 * time.Second)) {
-		t.Fatal("the log was not written")
+	deadline := time.Now().Add(5 * time.Second)
+	if !d.log.writtenBy(deadline) || !d.log.syncDoneBy(deadline) {
+		t.Fatal("the log did not finish its first write and renewal")
 	}
 	d.loadMessages(&handoffDaemon{MessageLog: true})
 	result(t, dialVerb(t, d.manager.SocketPath()).call(t, `{"id":1,"verb":"send-agent-message","params":{"session":"work","to":"human","text":"first-mail"}}`))
@@ -348,8 +349,7 @@ func TestAWakeKeepsItsSessionThroughARename(t *testing.T) {
 	if _, err := d.manager.RenameSession("work", "play"); err != nil {
 		t.Fatal(err)
 	}
-	mail := d.agents.handoffState()
-	wakes := d.handoffMailWakes(&mail)
+	_, wakes := d.snapshotMail()
 	if len(wakes) != 1 || wakes[0].SID != sid || wakes[0].Session != "play" {
 		t.Errorf("the saved wakes are %+v, want one of session play with its id", wakes)
 	}

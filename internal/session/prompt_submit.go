@@ -82,6 +82,21 @@ func submitPastes(ctx context.Context, pane promptPane, pastes []string, in harn
 	return submitPastesStamped(ctx, pane, pastes, in, promptSubmitQuiet, promptSubmitMaxWait)
 }
 
+var errStaleMail = newVerbError(ErrVerbAgentBlocked, "The mail changed. Check the inbox before you try again.")
+
+type mailGuardKey struct{}
+
+func withMailGuard(ctx context.Context, check func() bool) context.Context {
+	return context.WithValue(ctx, mailGuardKey{}, check)
+}
+
+func checkMailGuard(ctx context.Context) *verbError {
+	if check, ok := ctx.Value(mailGuardKey{}).(func() bool); ok && !check() {
+		return errStaleMail
+	}
+	return nil
+}
+
 type submitGuardKey struct{}
 
 type pasteGuardKey struct{}
@@ -106,12 +121,15 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 	check, _ := ctx.Value(pasteGuardKey{}).(func(bool) *verbError)
 	bracketed := func() bool { return in.BracketedPaste && pane.BracketedPasteOn() }
 	if in.FocusBeforeSubmit && pane.FocusReportingOn() {
-		if check != nil && len(pastes) > 0 {
-			if verr := check(bracketed()); verr != nil {
-				return time.Time{}, verr
+		err := writePromptBytes(pane, []byte(focusInReport), func() *verbError {
+			if check != nil && len(pastes) > 0 {
+				if verr := check(bracketed()); verr != nil {
+					return verr
+				}
 			}
-		}
-		if _, err := pane.Write([]byte(focusInReport)); err != nil {
+			return checkMailGuard(ctx)
+		})
+		if err != nil {
 			return time.Time{}, errfmt.Errorf("failed to report focus: %w", err)
 		}
 	}
@@ -138,6 +156,9 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 						return inputHeld("the paste mode changed")
 					}
 				}
+				if verr := checkMailGuard(ctx); verr != nil {
+					return verr
+				}
 				pastedAt = time.Now()
 				return nil
 			})
@@ -156,6 +177,9 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 			if verr := check(); verr != nil {
 				return verr
 			}
+		}
+		if verr := checkMailGuard(ctx); verr != nil {
+			return verr
 		}
 		submittedAt = time.Now()
 		return nil

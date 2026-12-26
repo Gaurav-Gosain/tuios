@@ -285,13 +285,14 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 		}
 		body = p.deadline() + body
 	}
-	if d.mailParent(lead, "", sess, w, subject, body, "", "") == 0 {
+	mailID := d.mailParent(lead, "", sess, w, subject, body, "", "")
+	if mailID == 0 {
 		if held {
 			d.attention.releaseParentHold(sess.Name(), window)
 		}
 		return true
 	}
-	d.hurryMailWake(lead.Window)
+	d.hurryMailWake(lead.Window, mailID)
 	return true
 }
 
