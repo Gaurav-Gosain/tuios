@@ -57,25 +57,31 @@ func TestAnIdleSessionDoesNotWakeTheSaver(t *testing.T) {
 	tmpDir := t.TempDir()
 	defer useResurrectionDir(tmpDir)()
 
-	state := &SessionState{Name: "idle", Windows: []WindowState{{ID: "w1"}}}
-	var dirty wakeLatch
-	var stale staleSave
-	var wakes atomic.Int64
-	stop := StartPeriodicSave(func() *SessionState { return state }, &dirty, &stale, &wakes)
-	defer stop()
+	synctest.Test(t, func(t *testing.T) {
+		state := &SessionState{Name: "idle", Windows: []WindowState{{ID: "w1"}}}
+		var dirty wakeLatch
+		var stale staleSave
+		var wakes atomic.Int64
+		stop := StartPeriodicSave(func() *SessionState { return state }, &dirty, &stale, &wakes)
+		defer stop()
 
-	time.Sleep(resurrectionDirtyInterval*4 + resurrectionDirtyInterval/2)
-	if waitForSavedState("idle", 0) {
-		t.Error("an unchanged session was written; an idle session is meant to cost nothing")
-	}
-	if n := wakes.Load(); n > 1 {
-		t.Errorf("the saver woke %d times over an idle session, want at most the first look", n)
-	}
+		time.Sleep(resurrectionDirtyInterval*4 + resurrectionDirtyInterval/2)
+		synctest.Wait()
+		if _, err := os.Stat(testStatePath("idle")); !os.IsNotExist(err) {
+			t.Errorf("expected no file for the idle session, got %v", err)
+		}
+		if n := wakes.Load(); n > 1 {
+			t.Errorf("the saver woke %d times over an idle session, want at most the first look", n)
+		}
 
-	dirty.Set()
-	if !waitForSavedState("idle", resurrectionDirtyInterval*3) {
-		t.Fatal("a structural change after an idle spell did not reach disk")
-	}
+		dirty.Set()
+		synctest.Wait()
+		time.Sleep(resurrectionDirtyInterval)
+		synctest.Wait()
+		if _, err := os.Stat(testStatePath("idle")); err != nil {
+			t.Fatalf("the saver did not write the changed session: %v", err)
+		}
+	})
 }
 
 // TestSessionMutationsMarkTheStateDirty pins the wiring: the saver only helps if
