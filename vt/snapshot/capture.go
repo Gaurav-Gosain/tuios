@@ -270,7 +270,7 @@ func packStateCells(t vt.Terminal, state *State, colors colorWireCache, first, e
 	var main []CellState
 	var packedMain []byte
 	if state.IsAltScreen {
-		if snapbridge.PackScreen != nil {
+		if snapbridge.PackScreen != nil && history.Len() == 0 {
 			if blob, ok := snapbridge.PackScreen(t, width, height, true, styleIndex); ok {
 				packedMain = blob
 			}

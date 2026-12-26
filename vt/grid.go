@@ -1131,6 +1131,7 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 	blanks := 0
 	prevSafe := true
 	prevStr := ""
+	var prevRune rune
 	var rbuf [4]byte
 
 	for x := 0; x < ext; x++ {
@@ -1153,6 +1154,7 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 			blanks++
 			prevSafe = true
 			prevStr = " "
+			prevRune = 0
 			continue
 		}
 		if c.style == penID && c.flags == 0 && c.w == 0 && prevSafe {
@@ -1176,6 +1178,7 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 					x++
 				}
 				prevStr = asciiStr[rv]
+				prevRune = 0
 				continue
 			}
 		}
@@ -1202,6 +1205,7 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 				blanks++
 				prevSafe = true
 				prevStr = " "
+				prevRune = 0
 				continue
 			}
 		}
@@ -1241,6 +1245,11 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 					rn := utf8.EncodeRune(rbuf[:], curRune)
 					curStr = string(rbuf[:rn])
 				}
+			}
+			if prevStr == "" && prevRune != 0 {
+				rn := utf8.EncodeRune(rbuf[:], prevRune)
+				prevStr = string(rbuf[:rn])
+				prevRune = 0
 			}
 			if prevStr != "" && curStr != "" && clustersJoin(prevStr, curStr) {
 				out = append(out, clusterBreak...)
@@ -1301,23 +1310,22 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 		case c.flags&cellNoText != 0:
 			prevSafe = true
 			prevStr = ""
+			prevRune = 0
 		case isSingleByte:
 			out = append(out, singleByte)
 			prevSafe = true
 			prevStr = asciiStr[singleByte]
+			prevRune = 0
 		case curStr != "":
 			out = append(out, curStr...)
 			prevSafe = curSafe
 			prevStr = curStr
+			prevRune = 0
 		default:
 			out = utf8.AppendRune(out, curRune)
 			prevSafe = curSafe
-			if curSafe {
-				prevStr = ""
-			} else {
-				rn := utf8.EncodeRune(rbuf[:], curRune)
-				prevStr = string(rbuf[:rn])
-			}
+			prevStr = ""
+			prevRune = curRune
 		}
 	}
 

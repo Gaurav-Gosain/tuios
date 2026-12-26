@@ -309,9 +309,6 @@ func (sb *Scrollback) tailChunk() *sbChunk {
 func (sb *Scrollback) finishPush(c *sbChunk, f rowFlag) {
 	c.ends = append(c.ends, uint32(len(c.data)))
 	c.wraps = append(c.wraps, f)
-	if len(c.ends) == sbChunkLines {
-		c.buildGramMask()
-	}
 	sb.length++
 	sb.gen++
 	if sb.length > sb.maxLines {

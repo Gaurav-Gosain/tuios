@@ -190,6 +190,7 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 	if !ok {
 		return 0
 	}
+	styleTabGen := g.tabGen
 	off := 0
 	var lastR rune
 	var lastW, lastX, lastY int
@@ -252,6 +253,13 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 		}
 		if x < 0 || x+w > g.width || y < 0 || y >= len(g.rows) {
 			break
+		}
+		if styleTabGen != g.tabGen {
+			styleID, ok = e.scr.curPenID()
+			if !ok {
+				break
+			}
+			styleTabGen = g.tabGen
 		}
 		gr := &g.rows[y]
 		if !gr.live {

@@ -247,3 +247,56 @@ func TestWrapCutBoxWithVS16(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewCaseSensitiveSearchFindsCapitalsOutsideASCII(t *testing.T) {
+	for _, nLines := range []int{1000, 2000} {
+		for _, word := range []string{"CAF\xc3\x89", "\xc3\x84\xc3\x96\xc3\x9c", "\xce\xa3\xce\xaf\xcf\x83", "\xd0\x9c\xd0\xb8\xd1\x80", "plain Word"} {
+			e := vt.NewEmulator(80, 5)
+			e.SetScrollbackMaxLines(5000)
+			for i := range nLines {
+				s := "a line"
+				if i == 100 {
+					s = "the " + word + " is here"
+				}
+				fmt.Fprintf(e, "%s\r\n", s)
+			}
+			for _, tc := range []struct {
+				q             string
+				caseSensitive bool
+			}{
+				{word, true},
+				{word, false},
+				{strings.ToLower(word), false},
+			} {
+				hits := 0
+				e.SearchScrollback(0, e.ScrollbackLen(), tc.q, tc.caseSensitive, func(line, a, b int) bool {
+					hits++
+					return true
+				})
+				if hits != 1 {
+					t.Errorf("nLines=%d search for %q (caseSensitive=%v): %d hits, want 1", nLines, tc.q, tc.caseSensitive, hits)
+				}
+			}
+		}
+	}
+}
+
+func TestReviewRenderDrawsTheScreenAgain(t *testing.T) {
+	const tone = "\xf0\x9f\x8f\xbd"
+	for _, c := range []struct {
+		first string
+		next  int
+	}{{"\xe2\x95\xae", 2}, {"\xe6\xbc\xa2", 3}, {"\xc3\xa9", 2}, {"\xe2\x9a\xa0", 2}} {
+		e := vt.NewEmulator(20, 2)
+		fmt.Fprintf(e, "%s\x1b[1;%dH%send", c.first, c.next, tone)
+		again := vt.NewEmulator(20, 2)
+		_, _ = again.Write([]byte(strings.ReplaceAll(e.Render(), "\n", "\r\n")))
+		for x := range 20 {
+			got, want := again.CellAt(x, 0), e.CellAt(x, 0)
+			if got.Content != want.Content || got.Width != want.Width {
+				t.Errorf("%q then a skin tone: column %d is %q, want %q (render %q)", c.first, x, got.Content, want.Content, e.Render())
+				break
+			}
+		}
+	}
+}

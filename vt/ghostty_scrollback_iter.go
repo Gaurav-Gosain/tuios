@@ -3,6 +3,9 @@
 package vt
 
 import (
+	"bytes"
+	"strings"
+
 	uv "github.com/charmbracelet/ultraviolet"
 	gh "go.mitchellh.com/libghostty"
 )
@@ -68,6 +71,131 @@ func (t *GhosttyTerminal) ScrollbackText(from, end int, fn func(index, width int
 			at = ends[x]
 		}
 		return fn(i, len(line), cells)
+	})
+}
+
+// SearchScrollback implements Terminal.SearchScrollback.
+func (t *GhosttyTerminal) SearchScrollback(from, end int, query string, caseSensitive bool, fn func(line, startCol, endCol int) bool) {
+	if query == "" {
+		return
+	}
+	fold := !caseSensitive
+	q := query
+	if fold {
+		q = strings.ToLower(q)
+	}
+	qBytes := []byte(q)
+	padSpaces := strings.ContainsRune(q, ' ')
+	t.ScrollbackText(from, end, func(i, width int, cells []TextCell) bool {
+		var text []byte
+		var cellOfByte []int32
+		var cols []int32
+		add := func(content []byte, cw, col int) {
+			if cw == 0 {
+				return
+			}
+			k := int32(len(cols))
+			cols = append(cols, int32(col))
+			if len(content) == 0 || isSixelMarkerBytes(content) {
+				text = append(text, ' ')
+				cellOfByte = append(cellOfByte, k)
+				return
+			}
+			before := len(text)
+			if fold {
+				text = appendFoldedBytes(text, content)
+			} else {
+				text = append(text, content...)
+			}
+			for range len(text) - before {
+				cellOfByte = append(cellOfByte, k)
+			}
+		}
+		for col, tc := range cells {
+			add(tc.Content, tc.Width, col)
+		}
+		nextCol := len(cells)
+		if padSpaces {
+			for ; nextCol < width; nextCol++ {
+				add(spaceByteSlice, 1, nextCol)
+			}
+		}
+		cols = append(cols, int32(nextCol))
+		for at := 0; at <= len(text); {
+			idx := bytes.Index(text[at:], qBytes)
+			if idx < 0 {
+				break
+			}
+			start := at + idx
+			stop := start + len(qBytes)
+			if !fn(i, int(cols[cellOfByte[start]]), int(cols[cellOfByte[stop-1]+1])) {
+				return false
+			}
+			at = stop
+		}
+		return true
+	})
+}
+
+// AppendScrollbackSelection implements Terminal.AppendScrollbackSelection.
+func (t *GhosttyTerminal) AppendScrollbackSelection(buf *strings.Builder, fromLine, fromCol, endLine, endCol int) {
+	if fromLine > endLine {
+		return
+	}
+	n := t.ScrollbackLen()
+	fromLine = max(fromLine, 0)
+	endLine = min(endLine, n-1)
+	if fromLine > endLine {
+		return
+	}
+	t.ScrollbackRows(fromLine, endLine+1, func(i int, line uv.Line) bool {
+		wrapped, known := t.ScrollbackSoftWrapped(i)
+		wraps := i < endLine && known && wrapped
+		if wraps && t.ScrollbackPadded(i) && len(line) > 0 {
+			line = line[:len(line)-1]
+		}
+		lo := 0
+		if i == fromLine {
+			lo = max(fromCol, 0)
+		}
+		hi := len(line) - 1
+		if i == endLine && endCol >= 0 && endCol < hi {
+			hi = endCol
+		}
+		if !wraps {
+			last := len(line) - 1
+			for last >= 0 && (line[last].Content == "" || line[last].Content == " ") {
+				last--
+			}
+			if hi > last {
+				hi = last
+			}
+		}
+		for lo > 0 && lo <= hi && line[lo].Width == 0 && line[lo].Content == "" && line[lo-1].Width > 1 {
+			lo--
+		}
+		covered := 0
+		for x := lo; x <= hi; x++ {
+			c := line[x]
+			if covered > 0 {
+				covered--
+				if c.Content == "" {
+					continue
+				}
+			}
+			if c.Content == "" {
+				buf.WriteByte(' ')
+				continue
+			}
+			buf.WriteString(c.Content)
+			if c.Width > 1 {
+				covered = c.Width - 1
+			}
+		}
+		if !wraps {
+			buf.WriteByte('\n')
+		}
+		return true
 	})
 }
 

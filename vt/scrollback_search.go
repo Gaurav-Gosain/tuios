@@ -8,6 +8,16 @@ import (
 	"unicode/utf8"
 )
 
+var sixelMarkerLeadBytes = []byte(SixelMarkerLead)
+
+func isSixelMarkerBytes(b []byte) bool {
+	return len(b) >= len(sixelMarkerLeadBytes) &&
+		b[0] == sixelMarkerLeadBytes[0] &&
+		b[1] == sixelMarkerLeadBytes[1] &&
+		b[2] == sixelMarkerLeadBytes[2] &&
+		b[3] == sixelMarkerLeadBytes[3]
+}
+
 func foldASCIIByte(b byte) byte {
 	if b >= 'A' && b <= 'Z' {
 		return b + ('a' - 'A')
@@ -26,7 +36,7 @@ func (c *sbChunk) buildGramMask() {
 	raw := c.data
 	var start uint32
 	for _, end := range c.ends {
-		line := extractSearchLineBytes(lineBuf[:0], raw[start:end], true, false)
+		line, _ := extractSearchLineBytes(lineBuf[:0], raw[start:end], true, false)
 		start = end
 		if len(line) < 3 {
 			continue
@@ -42,7 +52,7 @@ func (c *sbChunk) buildGramMask() {
 	c.gramReady = true
 }
 
-func queryGramMask(q []byte, caseSensitive bool) ([32]uint64, [16]uint16, int) {
+func queryGramMask(q []byte) ([32]uint64, [16]uint16, int) {
 	var mask [32]uint64
 	var bits [16]uint16
 	n := 0
@@ -54,11 +64,7 @@ func queryGramMask(q []byte, caseSensitive bool) ([32]uint64, [16]uint16, int) {
 		if a == ' ' || b == ' ' || ch == ' ' {
 			continue
 		}
-		if !caseSensitive && (a >= utf8.RuneSelf || b >= utf8.RuneSelf || ch >= utf8.RuneSelf) {
-			continue
-		}
-		fa, fb, fc := foldASCIIByte(a), foldASCIIByte(b), foldASCIIByte(ch)
-		h := (uint32(fa)*2654435761 ^ uint32(fb)*2246822519 ^ uint32(fc)*3266489917) >> 21
+		h := (uint32(a)*2654435761 ^ uint32(b)*2246822519 ^ uint32(ch)*3266489917) >> 21
 		bit := uint64(1) << (h & 63)
 		if mask[h>>6]&bit == 0 {
 			mask[h>>6] |= bit
@@ -96,10 +102,10 @@ func appendFoldedBytes(dst, src []byte) []byte {
 	return dst
 }
 
-func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) []byte {
+func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) ([]byte, bool) {
 	width, n := binary.Uvarint(data)
 	if n <= 0 {
-		return dst
+		return dst, true
 	}
 	rem := data[n:]
 	k := lowASCII7Len(rem)
@@ -118,9 +124,10 @@ func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) []byte {
 		if padSpaces && uint64(k) < width {
 			dst = appendSpaces(dst, int(width)-k)
 		}
-		return dst
+		return dst, true
 	}
 
+	asciiCols := true
 	x := uint64(0)
 	i := n
 	if k > 0 {
@@ -188,6 +195,7 @@ func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) []byte {
 				i = len(data)
 				break
 			}
+			asciiCols = false
 			w := data[i+1]
 			content, j, ok := readContentBytes(data, i+2)
 			if !ok {
@@ -199,7 +207,7 @@ func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) []byte {
 			if w == 0 {
 				continue
 			}
-			if len(content) == 0 {
+			if len(content) == 0 || isSixelMarkerBytes(content) {
 				dst = append(dst, ' ')
 				continue
 			}
@@ -216,9 +224,12 @@ func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) []byte {
 			}
 			i = j
 			x++
-			if len(content) == 0 {
+			if len(content) == 0 || isSixelMarkerBytes(content) {
 				dst = append(dst, ' ')
 				continue
+			}
+			if len(content) != 1 || content[0] >= utf8.RuneSelf {
+				asciiCols = false
 			}
 			if !fold {
 				dst = append(dst, content...)
@@ -230,66 +241,73 @@ func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) []byte {
 	if padSpaces && x < width {
 		dst = appendSpaces(dst, int(width-x))
 	}
-	return dst
+	return dst, asciiCols
 }
 
-func emitSearchLineMatches(data, query []byte, lineIdx int, fold, padSpaces bool, fn func(line, startCol, endCol int) bool) bool {
+type searchMatchScratch struct {
+	cells      []TextCell
+	text       []byte
+	cellOfByte []int32
+	cols       []int32
+}
+
+func emitSearchLineMatches(sc *searchMatchScratch, data, query []byte, lineIdx int, fold, padSpaces bool, fn func(line, startCol, endCol int) bool) bool {
 	width, n := binary.Uvarint(data)
 	if n <= 0 {
 		return true
 	}
-	cells := appendTextCells(nil, data[n:], int(width))
-	var text []byte
-	var cellOfByte []int32
-	var cols []int32
+	sc.cells = appendTextCells(sc.cells[:0], data[n:], int(width))
+	sc.text = sc.text[:0]
+	sc.cellOfByte = sc.cellOfByte[:0]
+	sc.cols = sc.cols[:0]
 	addCell := func(content []byte, cw, col int) {
 		if cw == 0 {
 			return
 		}
-		k := int32(len(cols))
-		cols = append(cols, int32(col))
+		k := int32(len(sc.cols))
+		sc.cols = append(sc.cols, int32(col))
 		if len(content) == 1 && content[0] < utf8.RuneSelf {
 			ch := content[0]
 			if fold {
 				ch = foldASCIIByte(ch)
 			}
-			text = append(text, ch)
-			cellOfByte = append(cellOfByte, k)
+			sc.text = append(sc.text, ch)
+			sc.cellOfByte = append(sc.cellOfByte, k)
 			return
 		}
-		if len(content) == 0 {
-			text = append(text, ' ')
-			cellOfByte = append(cellOfByte, k)
+		if len(content) == 0 || isSixelMarkerBytes(content) {
+			sc.text = append(sc.text, ' ')
+			sc.cellOfByte = append(sc.cellOfByte, k)
 			return
 		}
-		before := len(text)
+		before := len(sc.text)
 		if fold {
-			text = appendFoldedBytes(text, content)
+			sc.text = appendFoldedBytes(sc.text, content)
 		} else {
-			text = append(text, content...)
+			sc.text = append(sc.text, content...)
 		}
-		for range len(text) - before {
-			cellOfByte = append(cellOfByte, k)
+		for range len(sc.text) - before {
+			sc.cellOfByte = append(sc.cellOfByte, k)
 		}
 	}
-	for col, tc := range cells {
+	for col, tc := range sc.cells {
 		addCell(tc.Content, tc.Width, col)
 	}
-	nextCol := len(cells)
+	nextCol := len(sc.cells)
 	if padSpaces {
 		for ; nextCol < int(width); nextCol++ {
 			addCell(spaceByteSlice, 1, nextCol)
 		}
 	}
-	cols = append(cols, int32(nextCol))
-	for at := 0; at <= len(text); {
-		idx := bytes.Index(text[at:], query)
+	sc.cols = append(sc.cols, int32(nextCol))
+	for at := 0; at <= len(sc.text); {
+		idx := bytes.Index(sc.text[at:], query)
 		if idx < 0 {
 			break
 		}
 		start := at + idx
 		stop := start + len(query)
-		if !fn(lineIdx, int(cols[cellOfByte[start]]), int(cols[cellOfByte[stop-1]+1])) {
+		if !fn(lineIdx, int(sc.cols[sc.cellOfByte[start]]), int(sc.cols[sc.cellOfByte[stop-1]+1])) {
 			return false
 		}
 		at = stop
@@ -313,12 +331,18 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 	}
 	fold := !caseSensitive
 	var q []byte
+	var filterQ []byte
 	if fold {
 		q = appendFoldedBytes(nil, []byte(query))
+		filterQ = q
 	} else {
 		q = []byte(query)
+		if utf8.Valid(q) {
+			var foldStack [128]byte
+			filterQ = appendFoldedBytes(foldStack[:0], q)
+		}
 	}
-	_, qBits, nBits := queryGramMask(q, caseSensitive)
+	_, qBits, nBits := queryGramMask(filterQ)
 	padSpaces := bytes.IndexByte(q, ' ') >= 0
 
 	sp := sbDataPool.Get().(*[]byte)
@@ -335,6 +359,7 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 	decChunk := -1
 	var lineStack [512]byte
 	lineBuf := lineStack[:0]
+	var sc searchMatchScratch
 
 	for i := from; i < end; {
 		ci, li := sb.locate(i)
@@ -354,9 +379,22 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 			stop := c.ends[li]
 			data := raw[start:stop]
 			start = stop
-			lineBuf = extractSearchLineBytes(lineBuf[:0], data, fold, padSpaces)
-			if bytes.Index(lineBuf, q) >= 0 {
-				if !emitSearchLineMatches(data, q, i, fold, padSpaces, fn) {
+			var asciiCols bool
+			lineBuf, asciiCols = extractSearchLineBytes(lineBuf[:0], data, fold, padSpaces)
+			if idx := bytes.Index(lineBuf, q); idx >= 0 {
+				if asciiCols {
+					for at := idx; ; {
+						stopCol := at + len(q)
+						if !fn(i, at, stopCol) {
+							return
+						}
+						next := bytes.Index(lineBuf[stopCol:], q)
+						if next < 0 {
+							break
+						}
+						at = stopCol + next
+					}
+				} else if !emitSearchLineMatches(&sc, data, q, i, fold, padSpaces, fn) {
 					return
 				}
 			}

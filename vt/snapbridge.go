@@ -80,8 +80,11 @@ func packScreenDirect(term any, width, height int, main bool, styleIndex func(uv
 		if c.w != 0 {
 			return false
 		}
-		if mapStyle(c.style) != 0 {
-			return false
+		if c.style != 0 {
+			s := &g.tab.styles[c.style]
+			if !s.style.IsZero() || s.link != (uv.Link{}) {
+				return false
+			}
 		}
 		if c.flags == 0 {
 			return c.r == 0
@@ -317,6 +320,7 @@ func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (bl
 			var link uv.Link
 			links := linksBuf[:0]
 			sidx := uint32(0)
+			styleDirty := false
 			p := 0
 			if k > 0 {
 				m := min(k, w)
@@ -328,6 +332,10 @@ func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (bl
 			for p < len(rem) && len(toks) < w {
 				b := rem[p]
 				if b < utf8.RuneSelf {
+					if styleDirty {
+						sidx = lookupStyle(style, link)
+						styleDirty = false
+					}
 					maxN := min(len(rem)-p, w-len(toks))
 					j := 0
 					for j < maxN && rem[p+j] < utf8.RuneSelf {
@@ -350,7 +358,7 @@ func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (bl
 							break
 						}
 					}
-					sidx = lookupStyle(style, link)
+					styleDirty = true
 				case sbLink:
 					var ok bool
 					link, links, p, ok = readLinkCached(rem, p+1, links, &linkCache)
@@ -358,7 +366,7 @@ func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (bl
 						p = len(rem)
 						break
 					}
-					sidx = lookupStyle(style, link)
+					styleDirty = true
 				case sbCell:
 					if p+1 >= len(rem) {
 						p = len(rem)
@@ -371,6 +379,10 @@ func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (bl
 						break
 					}
 					p = next
+					if styleDirty {
+						sidx = lookupStyle(style, link)
+						styleDirty = false
+					}
 					toks = append(toks, snapCellTok{off: uint32(off), n: uint16(sz), width: cw, style: sidx})
 				default:
 					off, sz, next, ok := readContentSpan(rem, p)
@@ -379,6 +391,10 @@ func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (bl
 						break
 					}
 					p = next
+					if styleDirty {
+						sidx = lookupStyle(style, link)
+						styleDirty = false
+					}
 					toks = append(toks, snapCellTok{off: uint32(off), n: uint16(sz), width: 1, style: sidx})
 				}
 			}

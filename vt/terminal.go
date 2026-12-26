@@ -2,6 +2,7 @@ package vt
 
 import (
 	"image/color"
+	"strings"
 
 	uv "github.com/charmbracelet/ultraviolet"
 )
@@ -317,6 +318,13 @@ type Terminal interface {
 	// cell built. cells runs up to the line's last stored cell, and the
 	// columns from len(cells) to width are spaces.
 	ScrollbackText(from, end int, fn func(index, width int, cells []TextCell) bool)
+	// SearchScrollback searches main screen history lines [from, end) for query
+	// and calls fn with each matching line index and half-open column span.
+	SearchScrollback(from, end int, query string, caseSensitive bool, fn func(line, startCol, endCol int) bool)
+	// AppendScrollbackSelection writes the selected text across main screen
+	// history lines [fromLine, endLine] inclusive into buf, joining wrapped
+	// lines and trimming trailing spaces on unwrapped lines.
+	AppendScrollbackSelection(buf *strings.Builder, fromLine, fromCol, endLine, endCol int)
 	// CopyScrollback copies history lines from index from to end-1, with
 	// their wrap and padding flags, into a form a reader decodes after it
 	// releases the terminal.

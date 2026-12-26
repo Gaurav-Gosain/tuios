@@ -156,7 +156,14 @@ func checkPackedBytes(blob []byte, nStyles int) error {
 			if run == 0 || i+run > kept {
 				return fmt.Errorf("packed snapshot: run of %d at cell %d of %d", run, i, kept)
 			}
-			for range run {
+			rem := int(run)
+			for rem > 0 {
+				if r.pos+2 <= len(blob) && blob[r.pos] == 5 {
+					r.pos += 2
+					i++
+					rem--
+					continue
+				}
 				hdr, err := r.uvarint()
 				if err != nil {
 					return err
@@ -172,6 +179,7 @@ func checkPackedBytes(blob []byte, nStyles int) error {
 					return err
 				}
 				i++
+				rem--
 			}
 		}
 	}
