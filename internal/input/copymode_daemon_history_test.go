@@ -546,3 +546,26 @@ func TestSearchColumnOnDaemonPage(t *testing.T) {
 		t.Fatalf("copied %q, want zebra", got)
 	}
 }
+
+func TestSearchAgainAfterLoadingHistory(t *testing.T) {
+	d := newDaemonPane(t, 5000, 10)
+	_, _ = d.Write([]byte("x\r\n" + daemonLines(11, 2000)))
+	o, w := paneOnDaemon(t, d, 1000, pagesOf(d))
+	w.EnterCopyMode()
+	typeCopyKeys(o, w, "/x")
+	if len(w.CopyMode.SearchMatches) != 0 {
+		t.Fatal("search found a match on an unread page")
+	}
+	typeCopyKeys(o, w, "esc")
+	w.PTYDataChan = make(chan struct{}, 1)
+	w.ScrollbackLine(10)
+	select {
+	case <-w.PTYDataChan:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the client did not load the history page")
+	}
+	typeCopyKeys(o, w, "/x")
+	if got := w.CopyMode.SearchMatches; len(got) != 1 || got[0].Line != 10 {
+		t.Fatalf("search found %+v, want one match on line 10", got)
+	}
+}

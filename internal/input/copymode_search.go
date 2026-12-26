@@ -146,12 +146,6 @@ func narrowedLines(cm *terminal.CopyMode, gen uint64, sbLen int) ([]int, bool) {
 }
 
 func executeSearch(cm *terminal.CopyMode, grid terminal.CopyGrid, maxSearchMatches int) {
-	if cm.SearchQuery() != "" && cm.SearchQuery() == cm.SearchCache.Query && cm.SearchCache.Valid {
-		cm.SearchMatches = cm.SearchCache.Matches
-		jumpFromOrigin(cm, grid)
-		return
-	}
-
 	cm.SearchMatches = nil
 	if cm.SearchQuery() == "" {
 		restoreSearchOrigin(cm, grid)

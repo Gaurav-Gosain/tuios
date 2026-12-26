@@ -498,3 +498,14 @@ func TestCopyModeSearchActionKeyInCopyMode(t *testing.T) {
 }
 
 const searchCap = config.SearchMaxMatchesDefault
+
+func TestSearchAgainAfterScreenChange(t *testing.T) {
+	o, w := entryOS(t, "x")
+	w.EnterCopyMode()
+	typeCopyKeys(o, w, "/x", "esc")
+	w.WriteOutput([]byte("\r--x"))
+	typeCopyKeys(o, w, "/x")
+	if got := w.CopyMode.SearchMatches; len(got) != 1 || got[0].StartX != 2 {
+		t.Fatalf("search found %+v, want one match in column 2", got)
+	}
+}
