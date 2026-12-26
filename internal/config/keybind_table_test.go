@@ -45,3 +45,15 @@ func TestStaticOptionStringsMatchConstants(t *testing.T) {
 		}
 	}
 }
+
+func TestKeybindTableSlices(t *testing.T) {
+	tab := parseKeybindTable("a\tx\t\ny\tz\n\nunbound\nlast\t\n")
+	if tab["unbound"] == nil || !slices.Equal(tab["a"], []string{"x", ""}) || !slices.Equal(tab["last"], []string{""}) {
+		t.Fatalf("unexpected empty bindings in %v", tab)
+	}
+	tab["a"] = append(tab["a"], "new")
+	tab["unbound"] = append(tab["unbound"], "first")
+	if !slices.Equal(tab["y"], []string{"z"}) || !slices.Equal(tab["last"], []string{""}) {
+		t.Fatalf("append changed another binding in %v", tab)
+	}
+}
