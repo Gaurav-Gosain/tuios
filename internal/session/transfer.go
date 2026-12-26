@@ -1553,40 +1553,41 @@ func (l *rateLimiter) wait(ctx context.Context, n int) {
 	}
 }
 
+const (
+	rateWindow   = 5 * time.Second
+	rateInterval = 200 * time.Millisecond
+)
+
 func (j *transferJob) sample() {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := time.Now()
-	if len(j.samples) == 0 && !j.started.IsZero() {
-		j.samples = append(j.samples, rateSample{at: j.started})
-	}
-	if n := len(j.samples); n > 0 && now.Sub(j.samples[n-1].at) < 200*time.Millisecond {
+	s := rateSample{at: now, acked: j.acked.Load()}
+	if n := len(j.samples); n > 0 && now.Sub(j.started)/rateInterval == j.samples[n-1].at.Sub(j.started)/rateInterval {
+		j.samples[n-1] = s
 		return
 	}
-	j.samples = append(j.samples, rateSample{at: now, acked: j.acked.Load()})
-	cut := 0
-	for cut < len(j.samples)-1 && now.Sub(j.samples[cut].at) > 6*time.Second {
-		cut++
+	j.samples = append(j.samples, s)
+	for len(j.samples) > 1 && now.Sub(j.samples[1].at) >= rateWindow {
+		j.samples = j.samples[1:]
 	}
-	j.samples = j.samples[cut:]
 }
 
 func (j *transferJob) rateLocked() float64 {
-	n := len(j.samples)
-	if n < 2 {
-		return 0
-	}
 	now := time.Now()
-	last := j.samples[n-1]
-	if now.Sub(last.at) > 3*time.Second {
+	n := len(j.samples)
+	elapsed := min(now.Sub(j.started), rateWindow)
+	if n == 0 || elapsed < rateInterval || now.Sub(j.samples[n-1].at) > 3*time.Second {
 		return 0
 	}
-	for _, first := range j.samples[:n-1] {
-		if dt := now.Sub(first.at); dt > 0 && dt <= 5*time.Second {
-			return float64(last.acked-first.acked) / dt.Seconds()
+	var before int64
+	for _, s := range j.samples {
+		if now.Sub(s.at) < rateWindow {
+			break
 		}
+		before = s.acked
 	}
-	return 0
+	return float64(j.samples[n-1].acked-before) / elapsed.Seconds()
 }
 
 func (m *transferManager) abortParts(j *transferJob) {
