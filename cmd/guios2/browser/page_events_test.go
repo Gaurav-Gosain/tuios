@@ -1,8 +1,9 @@
 package browser
 
 import (
-	"github.com/Gaurav-Gosain/mygo/v2"
 	"testing"
+
+	"github.com/Gaurav-Gosain/mygo/v2"
 )
 
 func TestPageEventsAfterClose(t *testing.T) {
