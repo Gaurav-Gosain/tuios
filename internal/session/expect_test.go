@@ -152,11 +152,16 @@ func TestExpectOfAQueuedMessage(t *testing.T) {
 	if paneShows(t, d, sess, b, "for-the-first") {
 		t.Fatal("the message went to another conversation")
 	}
-	d.queue.mu.Lock()
-	rec := d.queue.panes[b].entries[0].handoffRecord()
-	d.queue.mu.Unlock()
-	if rec.Expect == nil || rec.Expect.AgentSessionID != "c1" {
-		t.Fatalf("a live upgrade forgets the agent of the message: %+v", rec)
+	var saved handoffQueue
+	roundTripJSON(t, d.queue.handoffState(), &saved)
+	var restored agentQueues
+	restored.restore(saved)
+	if restored.count(b) != 1 {
+		t.Fatal("the queue lost its entry during handoff")
+	}
+	e := restored.panes[b].entries[0]
+	if e.state != queueAsks || e.expect == nil || e.expect.Harness != "codex" || e.expect.AgentSessionID != "c1" {
+		t.Fatalf("handoff changed the question or its target: %s, %+v", e.state, e.expect)
 	}
 	result(t, callP(c, t, "cancel-queued", map[string]any{"session": "work", "window": b, "all": true}))
 

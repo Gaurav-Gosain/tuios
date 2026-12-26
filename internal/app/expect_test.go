@@ -85,3 +85,17 @@ func TestExpectRestNotice(t *testing.T) {
 		}
 	}
 }
+
+func TestExpectInboxAfterClose(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	failure := item("1", session.AttentionNotice, "here", "closed-pane", "The message from worker did not reach the agent because the pane closed.", 1)
+	failure.Queued = "q1"
+	held := item("2", session.AttentionNotice, "here", failure.Window, session.DraftHeldSummary, 2)
+	m.applyInboxEvents(opened(failure, held))
+	m.applyInboxEvents(InboxEventsMsg{Events: []InboxEvent{{Action: session.AttentionClosed, Item: &held}}})
+	m.OpenInbox("")
+	got, ok := m.inboxSelected()
+	if !ok || got.Queued != failure.Queued || got.Summary != failure.Summary {
+		t.Fatalf("the Inbox lost the failure after the pane closed: %+v", got)
+	}
+}
