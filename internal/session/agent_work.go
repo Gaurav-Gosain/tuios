@@ -10,10 +10,12 @@ import (
 )
 
 type commandWork struct {
-	target string
-	start  int64
-	seq    uint64
-	owner  harnessProc
+	restored bool
+	usual    time.Duration
+	target   string
+	start    int64
+	seq      uint64
+	owner    harnessProc
 }
 
 func (c *commandWork) description(now time.Time) string {
@@ -76,22 +78,21 @@ func (a *activityStore) prompts(sessionID, window string) []string {
 	return out
 }
 
-func (a *activityStore) latestWork(sessionID, window string) AgentActivityEntry {
+func (a *activityStore) latestWork(sessionID, window string) (entry AgentActivityEntry, seenWork bool) {
 	if a == nil {
-		return AgentActivityEntry{}
+		return AgentActivityEntry{}, false
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	r := a.rings[activityKey{sessionID, window}]
-	if r != nil {
-		for i := len(r.entries) - 1; i >= 0; i-- {
-			e := r.entries[(r.start+i)%len(r.entries)]
-			if e.Kind != ActivityState && e.Kind != ActivitySaid {
-				return e
-			}
-		}
+	if r == nil || r.workSeq == 0 {
+		return AgentActivityEntry{}, false
 	}
-	return AgentActivityEntry{}
+	age := r.seq - r.workSeq
+	if age >= uint64(len(r.entries)) {
+		return AgentActivityEntry{}, true
+	}
+	return r.entries[(r.start+len(r.entries)-1-int(age))%len(r.entries)], true
 }
 
 func (a *activityStore) usualCommandTime(session, window, target string) time.Duration {
@@ -135,12 +136,19 @@ func (a *activityStore) usualCommandTime(session, window, target string) time.Du
 	return samples[mid]
 }
 
-func (d *Daemon) commandLimit(s *Session, window, target string) time.Duration {
+func (d *Daemon) usualTime(s *Session, window string, cmd *commandWork) time.Duration {
+	if cmd.usual > 0 {
+		return cmd.usual
+	}
+	return d.activity.usualCommandTime(s.ID, window, cmd.target)
+}
+
+func (d *Daemon) commandLimit(s *Session, window string, cmd *commandWork) time.Duration {
 	after := time.Duration(d.silent.ns.Load())
 	if after <= 0 {
 		return 0
 	}
-	usual := d.activity.usualCommandTime(s.ID, window, target)
+	usual := d.usualTime(s, window, cmd)
 	return 3 * max(after, usual)
 }
 
@@ -157,6 +165,16 @@ func liveShellTool(s *Session, w WindowState, e AgentActivityEntry, owner harnes
 	return &commandWork{target: e.Target, start: e.recorded, seq: e.Seq, owner: owner}
 }
 
+func (c *commandWork) live(s *Session, w WindowState, owner harnessProc) *commandWork {
+	if c.restored && owner.pid > 1 && owner.pid != c.owner.pid {
+		return nil
+	}
+	if owner.exited() || c.owner.exited() || !runningCommand(s.GetPTY(w.PTYID), c.owner, c.target) {
+		return nil
+	}
+	return c
+}
+
 func (d *Daemon) runningTool(s *Session, w WindowState) *commandWork {
 	if w.AgentState != AgentStateWorking || w.ShownWaitsOn() != "" {
 		return nil
@@ -164,12 +182,9 @@ func (d *Daemon) runningTool(s *Session, w WindowState) *commandWork {
 	s.stateMu.RLock()
 	owner, claim := s.agentHarnessPIDs[w.ID], s.agentClaims[w.ID]
 	s.stateMu.RUnlock()
-	last := d.activity.latestWork(s.ID, w.ID)
-	if c := claim.command; c != nil && c.seq == last.Seq && c.start >= claim.turnAt {
-		if !owner.exited() && !c.owner.exited() && runningCommand(s.GetPTY(w.PTYID), c.owner, c.target) {
-			return c
-		}
-		return nil
+	last, seenWork := d.activity.latestWork(s.ID, w.ID)
+	if c := claim.command; c != nil && c.seq == last.Seq && c.start >= claim.turnAt && (!c.restored || !seenWork) {
+		return c.live(s, w, owner)
 	}
 	return liveShellTool(s, w, last, owner, claim.turnAt)
 }
@@ -187,14 +202,14 @@ func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 	var w WindowState
 	s.withWindowState(id, func(cur WindowState, _ bool) { w = cur })
 	if w.AgentState == AgentStateWorking {
-		if at, cmd := d.workEvidence(s, w, owner, claim.turnAt, cutoff); at > cutoff {
+		if at, cmd := d.workEvidence(s, w, owner, claim, cutoff); at > cutoff {
 			if p := s.GetPTY(ptyID); reg != nil && p != nil && (claim.workAt == 0 || p.outputTick.Load() >= claim.quietAt) {
 				if _, blocked := screenBlocked(p, hid, reg); blocked {
 					return s.scanStalledPane(ptyID, reg)
 				}
 			}
 			if cmd != nil {
-				if limit := d.commandLimit(s, id, cmd.target); limit > 0 && time.Duration(at-cmd.start) >= limit {
+				if limit := d.commandLimit(s, id, cmd); limit > 0 && time.Duration(at-cmd.start) >= limit {
 					if progress, _ := d.transcriptWork(s, w, owner, claim.turnAt, cutoff, nil); progress > cutoff {
 						s.confirmActivity(id, hid, progress, cmd)
 					}
@@ -208,8 +223,14 @@ func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 	return s.scanStalledPane(ptyID, reg)
 }
 
-func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, turn, cutoff int64) (int64, *commandWork) {
-	lastTool := d.activity.latestWork(s.ID, w.ID)
+func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, claim agentClaim, cutoff int64) (int64, *commandWork) {
+	turn := claim.turnAt
+	lastTool, seenWork := d.activity.latestWork(s.ID, w.ID)
+	if c := claim.command; c != nil && c.restored && !seenWork && c.start >= turn {
+		if w.ShownWaitsOn() == "" && c.live(s, w, owner) != nil {
+			return quietTick(d.evidenceNow()), c
+		}
+	}
 	if cmd := liveShellTool(s, w, lastTool, owner, turn); cmd != nil {
 		return quietTick(d.evidenceNow()), cmd
 	}

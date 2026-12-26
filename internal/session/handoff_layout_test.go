@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const handoffLayout = "5:08a259a5e74ddf40"
+const handoffLayout = "5:2b13e12aed98f22f"
 
 // TestHandoffLayoutMovesWithTheVersion flags changes to the manifest so both
 // readers can be checked before recording a compatible layout.

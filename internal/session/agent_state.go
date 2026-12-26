@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"time"
@@ -383,8 +384,16 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 		if next.blocker {
 			next.herdrAt, next.herdrAnchors = claim.herdrAt, claim.herdrAnchors
 		}
+		message := ClampDisplayText(r.Message)
+		if finishState(prev) && finishState(r.State) && w.AgentMessage == message && next.harness == prevHarness &&
+			(r.SessionID == "" || r.SessionID == prevSessionID) && !r.SessionStart && !r.harnessGone {
+			owner := s.agentHarnessPIDs[w.ID].pid
+			if r.HarnessPID <= 1 || owner <= 1 || owner == r.HarnessPID {
+				next.finishSince = cmp.Or(claim.finishSince, w.AgentStateAt)
+			}
+		}
 		w.AgentState = r.State
-		w.AgentMessage = ClampDisplayText(r.Message)
+		w.AgentMessage = message
 		w.AgentKind = agentKindOf(r)
 		w.AgentHarness = next.harness
 		w.AgentStateAt = time.Now().UnixNano()

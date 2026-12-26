@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
 type newsOrderFixture struct {
@@ -197,6 +199,205 @@ func TestNewsUrgentPartBeforeRoutineAfterRead(t *testing.T) {
 					t.Fatalf("unexpected delivery for worker %d: %s", i, a.Text)
 				}
 			}
+		})
+	}
+}
+
+func (f newsOrderFixture) adopt(t *testing.T) *hostOutbox {
+	t.Helper()
+	var record, restored handoffDaemon
+	var workers handoffSession
+	f.hub.handoffWindowRecords(&record)
+	roundTripJSON(t, record, &restored)
+	roundTripJSON(t, f.workers.handoffRecord(), &workers)
+	next := NewDaemon(&DaemonConfig{
+		SocketPath:          filepath.Join(t.TempDir(), "next"),
+		DisableAutoRestore:  true,
+		AgentDetectInterval: -1,
+		Hosts:               []federation.Host{{Name: "build", Addr: "unused"}},
+		HostDial:            f.hub.hostDial,
+	})
+	t.Cleanup(next.Stop)
+	if !next.outbox.pause() {
+		t.Fatal("cannot pause the new outbox")
+	}
+	next.restoreWindowRecords(restored)
+	if _, _, err := next.adoptSession(workers, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	next.outbox.load(f.o.path)
+	adopted := next.manager.GetSessionByID(f.workers.ID)
+	if adopted == nil {
+		t.Fatal("the new daemon did not adopt the worker session")
+	}
+	for i := range 2 {
+		id := newsWorkerID(i)
+		old, _ := findWindowState(f.workers.GetState(), id)
+		cur, ok := findWindowState(adopted.GetState(), id)
+		if !ok || cur.AgentState != AgentStateErrored || cur.AgentStateAt != old.AgentStateAt {
+			t.Fatalf("worker %s changed state during handoff", id)
+		}
+	}
+	if next.ends.wasTold("build/", newsWorkerID(0), 0) {
+		t.Fatal("the new daemon inherited the read stamp")
+	}
+	next.federation.Start(next.ctx)
+	next.resumeFinishes()
+	waitForHostUp(t, next, "build")
+	return next.outbox
+}
+
+// TestNewsObservedReadAcrossHandoff checks the body even after a lost reply.
+// A receiver that remembers the ID can hide an incorrect retry.
+func TestNewsObservedReadAcrossHandoff(t *testing.T) {
+	for _, tc := range []struct {
+		name                               string
+		attempted, stored, adopt, failSave bool
+	}{
+		{"same-daemon", false, false, false, false},
+		{"first-selection", false, false, true, false},
+		{"failed-call", true, false, true, false},
+		{"lost-reply", true, true, true, false},
+		{"failed-reduction-save", false, false, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := queueOrderedNews(t, 2, false, false)
+			o := f.o
+			entries := newsOrderEntries(o)
+			if len(entries) != 1 || len(entries[0].News.Facts) != 2 {
+				t.Fatalf("expected a single two-worker batch: %v", entries)
+			}
+			original := entries[0]
+			id := newsParams(t, original.Params).DeliveryID
+			lost := errors.New("link failed")
+			if tc.attempted {
+				o.failCall = func(raw json.RawMessage) error {
+					p := newsParams(t, raw)
+					if p.DeliveryID != id || checkNewsBody(t, p.Text, agentMsgMaxText) != 2 {
+						t.Fatalf("unexpected first attempt: %s", raw)
+					}
+					if tc.stored {
+						if _, err := f.hub.federation.Call(f.hub.ctx, "build", "send-agent-message", raw); err != nil {
+							t.Fatal(err)
+						}
+					}
+					return lost
+				}
+				if _, err := o.sendNow(original); !errors.Is(err, lost) {
+					t.Fatalf("expected a link failure, got %v", err)
+				}
+			}
+			check := func(p sendAgentMessageParams) {
+				t.Helper()
+				if p.DeliveryID != id || checkNewsBody(t, p.Text, agentMsgMaxText) != 1 ||
+					strings.Contains(p.Text, newsFailure(0, false)) || !strings.Contains(p.Text, newsFailure(1, false)) {
+					t.Errorf("the retry changed ID or included the observed failure: %s", p.Text)
+				}
+			}
+			f.readDuringSave(1, tc.failSave)
+			calls := 0
+			o.failCall = func(raw json.RawMessage) error {
+				calls++
+				check(newsParams(t, raw))
+				return lost
+			}
+			_, err := o.sendNow(original)
+			if tc.failSave {
+				if err == nil || calls != 0 {
+					t.Fatal("a failed save must prevent the call")
+				}
+			} else if !errors.Is(err, lost) || calls != 1 {
+				t.Errorf("expected one reduced call before handoff, got %d and %v", calls, err)
+			}
+			o.file.wait()
+			if !f.hub.ends.wasTold("build/", newsWorkerID(0), original.News.Facts[0].At) {
+				t.Fatal("the linked reader did not observe the first failure")
+			}
+			if got := f.mail(); tc.stored && len(got) != 1 || !tc.stored && len(got) != 0 {
+				t.Fatalf("unexpected mail before handoff: %v", got)
+			}
+			saved := savedNewsEntries(t, o)
+			if len(saved) != 1 || saved[0].ID != original.ID || saved[0].News.Unsent != tc.failSave ||
+				!slices.Equal(saved[0].News.Facts, original.News.Facts[1:]) {
+				t.Errorf("the reduced selection did not survive on disk: %+v", saved)
+			}
+			if len(saved) == 1 {
+				check(newsParams(t, saved[0].Params))
+			}
+			if tc.adopt {
+				o = f.adopt(t)
+			}
+			retry := newsOrderEntries(o)
+			if len(retry) != 1 || retry[0].ID != original.ID {
+				t.Fatalf("expected the original queue ID after handoff: %+v", retry)
+			}
+			delivered := 0
+			o.failCall = func(raw json.RawMessage) error {
+				delivered++
+				check(newsParams(t, raw))
+				return nil
+			}
+			if _, err := o.sendNow(retry[0]); err != nil || delivered != 1 || !o.remove(original.ID, nil) {
+				t.Fatalf("retry failed: calls %d, error %v", delivered, err)
+			}
+			mail := f.mail()
+			if len(mail) != 1 || mail[0].DeliveryID != id || o.count("build") != 0 ||
+				strings.Contains(mail[0].Text, newsFailure(0, false)) != tc.stored || strings.Count(mail[0].Text, newsFailure(1, false)) != 1 {
+				t.Fatalf("expected one delivery with the original ID: %v", mail)
+			}
+		})
+	}
+}
+
+func TestNewsObservedReadThenRevisedError(t *testing.T) {
+	for _, again := range []bool{false, true} {
+		t.Run(fmt.Sprintf("read_revision_%t", again), func(t *testing.T) {
+			f := queueOrderedNews(t, 2, false, false)
+			d, s := f.hub, f.workers
+			id := newsWorkerID(0)
+			entries := newsOrderEntries(f.o)
+			if len(entries) != 1 || len(entries[0].News.Facts) != 2 {
+				t.Fatal("Expected two errors in one entry.")
+			}
+			e := entries[0]
+			cs := &connState{viaLink: true, linkPeer: "build"}
+			until := AgentStateErrored.Name()
+			states := map[string]bool{until: true}
+			deadline := make(chan struct{})
+			close(deadline)
+			_, verr := d.waitTellsNews(cs, states, func(w string) bool { return w == id }, func() (any, *verbError) {
+				return d.waitAgentState(s, id, until, states, deadline)
+			})
+			if verr != nil || !d.ends.wasTold("build/", id, e.News.Facts[0].At) {
+				t.Fatalf("The wait did not record the first error. Got %v.", verr)
+			}
+			newsState(t, s, id, AgentStateErrored, "revised-detail")
+			w, ok := findWindowState(s.GetState(), id)
+			if !ok || d.ends.wasTold("build/", id, w.AgentStateAt) || len(d.ends.waiting()) != 0 {
+				t.Fatal("Expected a newer report without a replacement notice.")
+			}
+			if again {
+				d.readsNews(cs, coversRest(id))(id)
+			}
+			check := func(reader *Daemon, entry outboxEntry) {
+				t.Helper()
+				raw, _ := reader.currentNews(entry)
+				p := newsParams(t, raw)
+				if p.DeliveryID != newsParams(t, e.Params).DeliveryID || strings.Contains(p.Text, "revised-detail") == again ||
+					strings.Contains(p.Text, newsFailure(0, false)) || !strings.Contains(p.Text, newsFailure(1, false)) {
+					t.Fatalf("The retry lost a current error or restored an old one. Got %s.", p.Text)
+				}
+			}
+			check(d, e)
+			if !d.prepareSavedState() {
+				t.Fatal("The daemon could not prepare the outbox.")
+			}
+			next := f.adopt(t)
+			got := newsOrderEntries(next)
+			if len(got) != 1 || got[0].ID != e.ID {
+				t.Fatal("The queue entry changed during handoff.")
+			}
+			check(next.d, got[0])
 		})
 	}
 }

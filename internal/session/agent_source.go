@@ -67,6 +67,7 @@ type agentClaim struct {
 	command      *commandWork
 	quietAt      int64
 	turnAt       int64
+	finishSince  int64
 	subagent     string
 }
 

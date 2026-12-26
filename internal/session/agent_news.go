@@ -46,6 +46,7 @@ func (l newsLead) reader() string {
 }
 
 type childNews struct {
+	held                  *heldTurn
 	session, window, name string
 	at                    int64
 	finished              bool
@@ -58,6 +59,7 @@ type leadRead struct {
 }
 
 type newsLine struct {
+	held             *heldTurn
 	name, args, text string
 	finished         bool
 	open             bool
@@ -66,6 +68,7 @@ type newsLine struct {
 
 type newsFact struct {
 	process  bool
+	Open     *heldTurn  `json:"open,omitempty"`
 	Window   string     `json:"window"`
 	State    AgentState `json:"state"`
 	At       int64      `json:"at"`
@@ -225,9 +228,15 @@ func (b *leadBatch) addNews(n childNews) {
 		return
 	}
 	if n.at < b.news[i].at {
+		if b.news[i].held == nil && b.news[i].finished {
+			b.news[i].held = n.held
+		}
 		return
 	}
 	n.finished = n.finished || b.news[i].finished
+	if n.held == nil {
+		n.held = b.news[i].held
+	}
 	if b.lead.host == "" && b.news[i].gone != "" {
 		n.gone = b.news[i].gone
 	}
@@ -459,12 +468,30 @@ func (t *agentEndTable) reported(window string, lead newsLead) bool {
 }
 
 func (d *Daemon) turnOpen(s *Session, w WindowState) bool {
+	_, open := d.turnEvidence(s, w, nil)
+	return open
+}
+
+func (d *Daemon) turnEvidence(s *Session, w WindowState, held *heldTurn) (*heldTurn, bool) {
 	c, ok := s.joinedConversation(w.ID)
-	if !ok || !isCurrent(&w, c) || !d.frontWrote(s, &w)(c) {
-		return false
+	if ok && isCurrent(&w, c) && d.frontWrote(s, &w)(c) {
+		turns, _, err := c.read(func(ts []ReadAgentTurn) bool { return len(ts) != 0 })
+		if err == nil && len(turns) != 0 {
+			if turns[len(turns)-1].End != "" {
+				return nil, false
+			}
+			return s.holdTurn(w, c), true
+		}
 	}
-	turns, _, err := c.read(func(ts []ReadAgentTurn) bool { return len(ts) != 0 })
-	return err == nil && len(turns) != 0 && turns[len(turns)-1].End == ""
+	if !held.current(d, s, w) {
+		return nil, false
+	}
+	if held.StateAt != w.AgentStateAt {
+		current := *held
+		current.StateAt = w.AgentStateAt
+		held = &current
+	}
+	return held, true
 }
 
 func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state AgentState, at int64, ok bool) {
@@ -504,7 +531,7 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 			return line, state, 0, false
 		}
 		if cmd := d.runningTool(sess, w); cmd != nil {
-			limit := d.commandLimit(sess, w.ID, cmd.target)
+			limit := d.commandLimit(sess, w.ID, cmd)
 			now := d.evidenceNow()
 			if limit == 0 || time.Duration(quietTick(now)-cmd.start) < limit {
 				return line, state, 0, false
@@ -516,8 +543,8 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 		return line, AgentStateUnknown, n.at, true
 	case finishState(w.AgentState) && n.finished && w.ShownWaitsOn() == "":
 		line.turn = w.CompletionSeq
-		if d.turnOpen(sess, w) {
-			line.open = true
+		line.held, line.open = d.turnEvidence(sess, w, n.held)
+		if line.open {
 			return line, w.AgentState, at, false
 		}
 		sum, _ := d.agents.unannounced(sess.ID, w.ID)
@@ -603,7 +630,7 @@ func (d *Daemon) tellLead(lead newsLead, alarm uint64) {
 		if line.open {
 			if last {
 				d.ends.mu.Lock()
-				d.ends.deferred = append(d.ends.deferred, heldFinish{Window: n.window, Lead: lead.key(), At: n.at})
+				d.ends.deferred = append(d.ends.deferred, heldFinish{Window: n.window, Lead: lead.key(), At: n.at, Open: line.held})
 				d.ends.mu.Unlock()
 			} else {
 				d.ends.add(lead, time.Now(), nil, n)
@@ -752,11 +779,20 @@ func newsWords(lines []newsLine, observed time.Time) string {
 	return b.String()
 }
 
+func (e outboxEntry) newsLead() newsLead {
+	return newsLead{host: e.Host, ref: PaneRef{Window: e.To, Session: e.Session}, asks: true, as: e.News.As, keyed: e.News.Keyed}
+}
+
+func (d *Daemon) relayLine(lead newsLead, f newsFact) (newsLine, AgentState, int64, bool) {
+	n := childNews{window: f.Window, session: f.Session, at: f.At, finished: finishState(f.State), held: f.Open}
+	return d.newsLineOf(lead, n)
+}
+
 func (d *Daemon) currentNews(e outboxEntry) (json.RawMessage, *newsRelay) {
 	if d.agentsOff.Load() || d.newsRank.Load() == 0 {
 		return nil, nil
 	}
-	lead := newsLead{host: e.Host, ref: PaneRef{Window: e.To, Session: e.Session}, asks: true, as: e.News.As, keyed: e.News.Keyed}
+	lead := e.newsLead()
 	var lines []newsLine
 	selected := &newsRelay{As: e.News.As, Keyed: e.News.Keyed}
 	for _, f := range e.News.Facts {
@@ -771,8 +807,7 @@ func (d *Daemon) currentNews(e outboxEntry) (json.RawMessage, *newsRelay) {
 			}
 			continue
 		}
-		n := childNews{window: f.Window, session: f.Session, at: f.At, finished: finishState(f.State)}
-		line, state, at, ok := d.newsLineOf(lead, n)
+		line, state, at, ok := d.relayLine(lead, f)
 		if !d.ends.currentFact(f, state, at, line.turn) || d.ends.wasTold(lead.reader(), f.Window, at) {
 			continue
 		}

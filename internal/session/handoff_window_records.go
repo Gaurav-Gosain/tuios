@@ -8,9 +8,10 @@ import (
 )
 
 type heldFinish struct {
-	Window string `json:"window"`
-	Lead   string `json:"lead"`
-	At     int64  `json:"at"`
+	Open   *heldTurn `json:"open,omitempty"`
+	Window string    `json:"window"`
+	Lead   string    `json:"lead"`
+	At     int64     `json:"at"`
 }
 
 func (d *Daemon) resumeFinishes() {
@@ -29,7 +30,7 @@ func (d *Daemon) resumeFinishes() {
 		}
 		for _, l := range d.newsLeads(childLinkOf(&w)) {
 			if l.key() == n.Lead {
-				d.ends.add(l, time.Now(), nil, childNews{session: s.Name(), window: n.Window, at: n.At, finished: true})
+				d.ends.add(l, time.Now(), nil, childNews{session: s.Name(), window: n.Window, at: n.At, finished: true, held: n.Open})
 			}
 		}
 	}

@@ -47,6 +47,7 @@ type handoffAgent struct {
 }
 
 type handoffWorking struct {
+	Command                  *handoffRunningTool `json:"command,omitempty"`
 	StateAt, HeardAt, WorkAt int64
 	QuietAt, TurnAt          int64
 }

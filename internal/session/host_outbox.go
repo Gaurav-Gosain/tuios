@@ -28,6 +28,7 @@ const (
 )
 
 type outboxEntry struct {
+	legacyNews    bool
 	saveRequested bool
 	ReportAt      int64           `json:"report_at,omitempty"`
 	News          *newsRelay      `json:"news,omitempty"`

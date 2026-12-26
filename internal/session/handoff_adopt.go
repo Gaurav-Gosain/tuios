@@ -508,6 +508,9 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 				st.Windows[i].AgentStateAt = clocks.StateAt
 				claim.heardAt, claim.workAt = clocks.HeardAt, clocks.WorkAt
 				claim.quietAt, claim.turnAt = min(now, clocks.QuietAt), min(now, clocks.TurnAt)
+				if w.AgentState == AgentStateWorking && a.Source == AgentSourceReport {
+					claim.command = clocks.Command.restore(claim.turnAt, now)
+				}
 			} else if w.AgentState == AgentStateWorking && w.AgentReason == "" && a.Source == AgentSourceReport {
 				claim.quietAt = now
 			}

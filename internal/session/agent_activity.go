@@ -137,11 +137,15 @@ type activityRing struct {
 	entries []AgentActivityEntry
 	start   int
 	seq     uint64
+	workSeq uint64
 }
 
 func (r *activityRing) push(e AgentActivityEntry) AgentActivityEntry {
 	r.seq++
 	e.Seq = r.seq
+	if e.Kind != ActivityState && e.Kind != ActivitySaid {
+		r.workSeq = e.Seq
+	}
 	if len(r.entries) < activityRingSize {
 		r.entries = append(r.entries, e)
 		return e

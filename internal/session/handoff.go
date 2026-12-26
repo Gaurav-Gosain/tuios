@@ -413,7 +413,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		return err
 	}
 	for _, sess := range sessions {
-		if err := mw.json(handoffRecSession, sess.handoffRecord()); err != nil {
+		if err := mw.json(handoffRecSession, d.sessionWithWork(sess)); err != nil {
 			return err
 		}
 	}
@@ -581,6 +581,8 @@ func (r *handoffRun) commit() error {
 	var late error
 	if !d.requiredSavesReady(time.Now().Add(saveReplyWait)) {
 		late = d.saveRefusal()
+	} else if !r.bin.accepts.AgentNews && !d.outbox.legacyNewsReady() {
+		late = errors.New("The previous version cannot send all queued notices. Wait for delivery or select a newer version.")
 	} else if !d.mailUnchanged(r.mailID) {
 		late = errHandoffMail
 	} else if !d.log.handOver(time.Now().Add(saveReplyWait)) {
@@ -779,6 +781,9 @@ func (d *Daemon) requiredSavesReady(deadline time.Time) bool {
 }
 
 func (d *Daemon) prepareSavedState() bool {
+	if !d.outbox.prepareNews() {
+		return false
+	}
 	deadline := time.Now().Add(saveReplyWait)
 	d.attention.submit(false)
 	d.reviewNotes.submit(false)
