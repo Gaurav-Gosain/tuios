@@ -39,49 +39,64 @@ func (o *hostOutbox) sendNews(id uint64) (json.RawMessage, error) {
 		return nil, nil
 	}
 
-	o.mu.Lock()
-	entry = o.newsEntryLocked(id)
-	if entry == nil || entry.News != e.News {
+	unsent := e.News.Unsent
+	deadline := time.Now().Add(saveReplyWait)
+	for {
+		o.mu.Lock()
+		entry = o.newsEntryLocked(id)
+		if entry == nil || entry.News != e.News {
+			o.mu.Unlock()
+			return nil, errNewsWaiting
+		}
+		entry.News, entry.Params = selected, params
+		e = *entry
+		requested := o.saveLocked()
 		o.mu.Unlock()
-		return nil, errNewsWaiting
-	}
-	original := e
-	entry.News, entry.Params = selected, params
-	e = *entry
-	requested := o.saveLocked()
-	o.mu.Unlock()
-	restore := func() {
-		if !original.News.Unsent {
-			return
+		if !requested || !o.file.savedBy(deadline) {
+			if unsent {
+				o.unselectNews(e)
+			}
+			return nil, errors.New("TUIOS could not save the notices. It will retry delivery.")
+		}
+
+		raw, checked := o.d.currentNews(e)
+		if checked == nil {
+			return nil, nil
+		}
+		if raw != nil && len(checked.Facts) < len(selected.Facts) {
+			params, selected = raw, checked
+			continue
+		}
+		if raw == nil || !slices.Equal(checked.Facts, selected.Facts) {
+			if unsent {
+				o.unselectNews(e)
+			}
+			return nil, errNewsWaiting
 		}
 		o.mu.Lock()
-		defer o.mu.Unlock()
-		if pending := o.newsEntryLocked(id); pending != nil && pending.News == selected {
-			pending.News, pending.Params = original.News, original.Params
-			o.saveLocked()
+		entry = o.newsEntryLocked(id)
+		active := entry != nil && entry.News == selected
+		o.mu.Unlock()
+		if !active {
+			return nil, errNewsWaiting
 		}
+		return o.call(e.Host, raw)
 	}
-	if !requested || !o.file.savedBy(time.Now().Add(saveReplyWait)) {
-		restore()
-		return nil, errors.New("TUIOS could not save the notices. It will retry delivery.")
-	}
+}
 
-	params, checked := o.d.currentNews(e)
-	if checked == nil {
-		return nil, nil
-	}
-	if params == nil || !slices.Equal(checked.Facts, selected.Facts) {
-		restore()
-		return nil, errNewsWaiting
-	}
+func (o *hostOutbox) unselectNews(e outboxEntry) {
 	o.mu.Lock()
-	entry = o.newsEntryLocked(id)
-	active := entry != nil && entry.News == selected
-	o.mu.Unlock()
-	if !active {
-		return nil, errNewsWaiting
+	defer o.mu.Unlock()
+	if entry := o.newsEntryLocked(e.ID); entry != nil && entry.News == e.News {
+		relay := *e.News
+		relay.Unsent = true
+		relay.Facts = slices.Clone(relay.Facts)
+		for i := range relay.Facts {
+			relay.Facts[i].Deferred = false
+		}
+		entry.News = &relay
+		o.saveLocked()
 	}
-	return o.call(e.Host, params)
 }
 
 func (e outboxEntry) remainingNews() *outboxEntry {
