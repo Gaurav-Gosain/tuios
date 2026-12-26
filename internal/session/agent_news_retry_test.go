@@ -30,7 +30,7 @@ func TestNewsAfterLinkRetry(t *testing.T) {
 		newsState(t, s, id, AgentStateWorking, "")
 	}
 	newsState(t, s, a, AgentStateDone, "old answer")
-	newsState(t, s, b, AgentStateLimitReached, "")
+	newsState(t, s, b, AgentStateLimitReached, "resets 9am")
 	d.flushAgentEnds()
 	d.outbox.mu.Lock()
 	data, err := json.Marshal(d.outbox.entries)
@@ -47,15 +47,42 @@ func TestNewsAfterLinkRetry(t *testing.T) {
 	}
 	d.outbox.mu.Unlock()
 	newsState(t, s, a, AgentStateWorking, "")
+	newsState(t, s, b, AgentStateLimitReached, "resets 11am")
 	_, _ = d.outbox.sendNow(saved[0])
-	if len(sent) != 1 || strings.Contains(sent[0], "old answer") || !strings.Contains(sent[0], "usage limit") || strings.Contains(sent[0], "2 of your agents") {
+	if len(sent) != 1 || strings.Contains(sent[0], "old answer") || !strings.Contains(sent[0], "11am") || strings.Contains(sent[0], "2 of your agents") {
 		t.Errorf("the retry should contain only the limit, got %v", sent)
 	}
 	newsState(t, s, a, AgentStateDone, "new answer")
 	newsState(t, s, b, AgentStateWorking, "")
+	newsState(t, s, b, AgentStateLimitReached, "resets 1pm")
 	_, _ = d.outbox.sendNow(saved[0])
 	if len(sent) != 1 {
 		t.Errorf("the obsolete batch reached the link again: %v", sent)
+	}
+}
+
+func TestNewsRefreshesApproval(t *testing.T) {
+	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+	s := makeSessionWithWindow(t, d, "crew")
+	id := s.GetState().Windows[0].ID
+	link := &LinkLead{Machine: "home", Session: "leads", Window: "lead"}
+	if err := s.mutateState(func(st *SessionState) error {
+		st.Windows[0].LinkLead = link
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	newsState(t, s, id, AgentStateWorking, "")
+	newsState(t, s, id, AgentStateNeedsInput, "old question")
+	d.flushAgentEnds()
+	d.outbox.mu.Lock()
+	e := d.outbox.entries[0]
+	d.outbox.mu.Unlock()
+	if _, _, err := s.ApplyAgentReport(id, AgentReport{Harness: "claude-code", State: AgentStateNeedsInput, Kind: "approval", Message: "approve"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(d.currentNews(e)); !strings.Contains(got, "The person answers it.") || strings.Contains(got, "old question") {
+		t.Errorf("approval notice: %s", got)
 	}
 }
 

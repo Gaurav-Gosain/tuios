@@ -114,6 +114,12 @@ func (d *Daemon) newsLeads(l childLink) []newsLead {
 	return nil
 }
 
+func (t *agentEndTable) changedAfter(window string, at int64) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.changed[window] > at
+}
+
 func (d *Daemon) noteChildNews(s *Session, session string, ev SessionEvent) {
 	if ev.Type != EventAgentState && ev.Type != EventWindowClosed || s.discardHistory.Load() {
 		return
@@ -138,6 +144,14 @@ func (d *Daemon) noteChildNews(s *Session, session string, ev SessionEvent) {
 		n.gone = "its pane closed"
 		d.addNews(leads, n, now)
 		return
+	}
+	if leads[0].host != "" {
+		d.ends.mu.Lock()
+		if d.ends.changed == nil {
+			d.ends.changed = make(map[string]int64)
+		}
+		d.ends.changed[n.window] = n.at
+		d.ends.mu.Unlock()
 	}
 	switch ev.State {
 	case AgentStateDone.Name():
@@ -527,7 +541,7 @@ func (d *Daemon) tellLead(lead newsLead, last bool) {
 		}
 		lines = append(lines, line)
 		if lead.host != "" {
-			relay.Facts = append(relay.Facts, newsFact{Window: n.window, Session: n.session, Name: n.name, Ended: n.gone, State: state, At: at})
+			relay.Facts = append(relay.Facts, newsFact{Window: n.window, Session: n.session, Name: n.name, Ended: n.gone, State: state, At: n.at})
 		}
 	}
 	total := len(lines) + len(ends)
@@ -633,7 +647,7 @@ func (d *Daemon) currentNews(e outboxEntry) json.RawMessage {
 		}
 		n := childNews{window: f.Window, session: f.Session, at: f.At, finished: f.State == AgentStateDone || f.State == AgentStateIdle}
 		line, state, at, ok := d.newsLineOf(lead, n)
-		if ok && state == f.State && at == f.At && !d.ends.wasTold(lead.reader(), f.Window, at) {
+		if ok && state == f.State && !d.ends.changedAfter(f.Window, f.At) && !d.ends.wasTold(lead.reader(), f.Window, at) {
 			lines = append(lines, line)
 		}
 	}
