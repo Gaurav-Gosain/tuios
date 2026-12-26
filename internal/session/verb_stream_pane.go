@@ -1317,8 +1317,8 @@ func (p *PTY) sizeAt(seq int64) (int, int) {
 	defer p.outputMu.RUnlock()
 	for _i := len(p.resizeMarks) - 1; _i >= 0; _i-- {
 		m := p.resizeMarks[_i]
-		if m.seq <= seq {
-			return m.width, m.height
+		if m.Seq <= seq {
+			return m.Width, m.Height
 		}
 	}
 	return p.spawnW, p.spawnH

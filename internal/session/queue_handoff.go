@@ -167,15 +167,19 @@ func (q *agentQueues) handoffState() handoffQueue {
 	return out
 }
 
+func (o queueOrigin) handoffRecord() handoffQueueOrigin {
+	return handoffQueueOrigin{Kind: o.kind, Window: o.window, Session: o.session, Hosted: o.hosted, Outside: o.outside, Peer: o.peer, Keyed: o.keyed, Conn: o.conn}
+}
+
+func (h handoffQueueOrigin) origin() queueOrigin {
+	return queueOrigin{kind: h.Kind, window: h.Window, session: h.Session, hosted: h.Hosted, outside: h.Outside, peer: h.Peer, keyed: h.Keyed, conn: h.Conn}
+}
+
 func (e *queueEntry) handoffRecord() handoffQueueEntry {
-	o := e.origin
 	rec := handoffQueueEntry{
 		ID: e.id, Text: []byte(e.text), By: e.by, From: e.from, At: e.at, Size: e.size,
 		Stalled: e.state != queueWaiting, Asks: e.asks, Restored: e.restored, Conv: e.conv, Sender: e.sender, Expect: e.expect,
-		Origin: handoffQueueOrigin{
-			Kind: o.kind, Window: o.window, Session: o.session, Hosted: o.hosted,
-			Outside: o.outside, Peer: o.peer, Keyed: o.keyed, Conn: o.conn,
-		},
+		Origin: e.origin.handoffRecord(),
 	}
 	rec.saveSubmission(e)
 	for _, p := range e.parts {
@@ -242,14 +246,10 @@ func (q *agentQueues) restorePaneLocked(rec *handoffQueuePane) {
 	pq := &paneQueue{session: rec.Session, sid: rec.SID}
 	for i := range rec.Entries {
 		r := &rec.Entries[i]
-		o := &r.Origin
 		e := &queueEntry{
 			id: r.ID, text: string(r.Text), by: r.By, from: r.From, at: r.At, size: r.Size, state: queueWaiting,
-			origin: queueOrigin{
-				kind: o.Kind, window: o.Window, session: o.Session, hosted: o.Hosted,
-				outside: o.Outside, peer: o.Peer, keyed: o.Keyed, conn: o.Conn,
-			},
-			asks: r.Asks, restored: r.Restored, conv: r.Conv, sender: r.Sender, expect: r.Expect,
+			origin: r.Origin.origin(),
+			asks:   r.Asks, restored: r.Restored, conv: r.Conv, sender: r.Sender, expect: r.Expect,
 		}
 		switch {
 		case r.SubmissionUnknown:

@@ -22,7 +22,7 @@ type shellCommandRecord struct {
 	Started      time.Time
 	Duration     time.Duration
 	Cwd          string
-	promptOrigin int
+	PromptOrigin int
 }
 
 type markContext struct {
@@ -40,34 +40,38 @@ const (
 )
 
 type shellTrack struct {
-	mu           sync.Mutex
-	seen         bool
-	phase        shellPhase
-	promptReady  bool
-	shownAt      time.Time
-	cmdline      string
-	started      time.Time
-	startedLine  int
-	seq          uint64
-	lastCmdline  string
-	lastExit     *int
-	lastDuration time.Duration
-	lastAt       time.Time
+	mu sync.Mutex
+	shellRecord
+}
 
-	commands      bool
-	promptLine    int
-	expecting     bool
-	expectingLine int
-	promptOnly    bool
+type shellRecord struct {
+	Seen         bool
+	Phase        shellPhase
+	PromptReady  bool
+	ShownAt      time.Time
+	Cmdline      string
+	Started      time.Time
+	StartedLine  int
+	Seq          uint64
+	LastCmdline  string
+	LastExit     *int
+	LastDuration time.Duration
+	LastAt       time.Time
 
-	promptTop     int
-	startedPrompt int
-	startedCwd    string
-	history       []shellCommandRecord
+	Commands      bool
+	PromptLine    int
+	Expecting     bool
+	ExpectingLine int
+	PromptOnly    bool
 
-	alt      bool
-	altSince time.Time
-	altRun   time.Duration
+	PromptTop     int
+	StartedPrompt int
+	StartedCwd    string
+	History       []shellCommandRecord
+
+	Alt      bool
+	AltSince time.Time
+	AltRun   time.Duration
 }
 
 // ShellFacts is what a pane's shell has said about its commands. Seen is false
@@ -106,21 +110,21 @@ func (t *shellTrack) facts() ShellFacts {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	f := ShellFacts{
-		Seen:          t.seen,
-		AtPrompt:      !t.promptOnly && (t.phase == shellPrompt || t.phase == shellFinished),
-		PromptReady:   !t.promptOnly && t.phase == shellPrompt && t.promptReady,
-		CommandSeq:    t.seq,
-		LastCmdline:   t.lastCmdline,
-		LastDuration:  t.lastDuration,
-		LastAt:        t.lastAt,
-		MarksCommands: t.commands,
-		PromptOnly:    t.promptOnly,
+		Seen:          t.Seen,
+		AtPrompt:      !t.PromptOnly && (t.Phase == shellPrompt || t.Phase == shellFinished),
+		PromptReady:   !t.PromptOnly && t.Phase == shellPrompt && t.PromptReady,
+		CommandSeq:    t.Seq,
+		LastCmdline:   t.LastCmdline,
+		LastDuration:  t.LastDuration,
+		LastAt:        t.LastAt,
+		MarksCommands: t.Commands,
+		PromptOnly:    t.PromptOnly,
 	}
-	if t.phase == shellRunning {
-		f.Running = t.cmdline
+	if t.Phase == shellRunning {
+		f.Running = t.Cmdline
 	}
-	if t.lastExit != nil {
-		code := *t.lastExit
+	if t.LastExit != nil {
+		code := *t.LastExit
 		f.LastExit = &code
 	}
 	return f
@@ -129,63 +133,63 @@ func (t *shellTrack) facts() ShellFacts {
 func (t *shellTrack) promptTimes() (ready bool, ran, shown time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return !t.promptOnly && t.phase == shellPrompt && t.promptReady, t.started, t.shownAt
+	return !t.PromptOnly && t.Phase == shellPrompt && t.PromptReady, t.Started, t.ShownAt
 }
 
 func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []SessionEvent {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.seen = true
+	t.Seen = true
 	var out []SessionEvent
 	switch m.Type {
 	case vt.MarkerPromptStart, vt.MarkerCommandStart:
-		t.promptReady = true
-		if t.phase == shellRunning {
+		t.PromptReady = true
+		if t.Phase == shellRunning {
 			out = append(out, t.finishLocked(nil, now))
 		}
-		newPrompt := t.phase != shellPrompt
-		if m.Type == vt.MarkerPromptStart || t.phase != shellPrompt {
-			t.promptTop = m.AbsLine + mc.origin
+		newPrompt := t.Phase != shellPrompt
+		if m.Type == vt.MarkerPromptStart || t.Phase != shellPrompt {
+			t.PromptTop = m.AbsLine + mc.origin
 		}
-		if t.expecting {
+		if t.Expecting {
 			switch {
-			case t.phase != shellPrompt, m.Type == vt.MarkerCommandStart:
-				t.expectingLine = max(t.expectingLine, m.AbsLine)
-			case m.AbsLine > t.expectingLine:
-				t.expecting = false
-				t.promptOnly = true
+			case t.Phase != shellPrompt, m.Type == vt.MarkerCommandStart:
+				t.ExpectingLine = max(t.ExpectingLine, m.AbsLine)
+			case m.AbsLine > t.ExpectingLine:
+				t.Expecting = false
+				t.PromptOnly = true
 				newPrompt = true
 			}
 		}
 		if newPrompt {
-			t.shownAt = now
+			t.ShownAt = now
 			out = append(out, SessionEvent{Type: EventPrompt})
 		}
-		t.phase = shellPrompt
-		t.promptLine = m.AbsLine
+		t.Phase = shellPrompt
+		t.PromptLine = m.AbsLine
 	case vt.MarkerCommandExecuted:
-		t.promptReady = false
-		if t.phase == shellRunning {
-			if m.AbsLine == t.startedLine {
+		t.PromptReady = false
+		if t.Phase == shellRunning {
+			if m.AbsLine == t.StartedLine {
 				return out
 			}
 			out = append(out, t.finishLocked(nil, now))
 		}
-		t.startedPrompt = m.AbsLine + mc.origin
-		if t.phase == shellPrompt {
-			t.startedPrompt = t.promptTop
+		t.StartedPrompt = m.AbsLine + mc.origin
+		if t.Phase == shellPrompt {
+			t.StartedPrompt = t.PromptTop
 		}
-		t.commands, t.promptOnly, t.expecting = true, false, false
-		t.phase = shellRunning
-		t.cmdline = shellCmdline(m.CapturedText)
-		t.started = now
-		t.altRun, t.altSince = 0, now
-		t.startedLine = m.AbsLine
-		t.startedCwd = mc.cwd
-		out = append(out, SessionEvent{Type: EventCommandStarted, Cmdline: t.cmdline})
+		t.Commands, t.PromptOnly, t.Expecting = true, false, false
+		t.Phase = shellRunning
+		t.Cmdline = shellCmdline(m.CapturedText)
+		t.Started = now
+		t.AltRun, t.AltSince = 0, now
+		t.StartedLine = m.AbsLine
+		t.StartedCwd = mc.cwd
+		out = append(out, SessionEvent{Type: EventCommandStarted, Cmdline: t.Cmdline})
 	case vt.MarkerCommandFinished:
-		t.promptReady = false
-		if t.phase != shellRunning {
+		t.PromptReady = false
+		if t.Phase != shellRunning {
 			return out
 		}
 		var code *int
@@ -194,7 +198,7 @@ func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []
 			code = &c
 		}
 		out = append(out, t.finishLocked(code, now))
-		t.phase = shellFinished
+		t.Phase = shellFinished
 	}
 	return out
 }
@@ -202,58 +206,58 @@ func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []
 func (t *shellTrack) running() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.phase == shellRunning && !t.promptOnly
+	return t.Phase == shellRunning && !t.PromptOnly
 }
 
 func (t *shellTrack) expect() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.expecting = true
-	t.expectingLine = t.promptLine
+	t.Expecting = true
+	t.ExpectingLine = t.PromptLine
 }
 
 func (t *shellTrack) stopExpecting() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.expecting = false
+	t.Expecting = false
 }
 
 func (t *shellTrack) finishLocked(code *int, now time.Time) SessionEvent {
-	t.seq++
-	t.lastCmdline = t.cmdline
-	t.lastExit = code
-	t.lastDuration = max(now.Sub(t.started), 0)
-	t.lastAt = now
-	alt := t.altRun
-	if t.alt {
-		alt += now.Sub(t.altSince)
+	t.Seq++
+	t.LastCmdline = t.Cmdline
+	t.LastExit = code
+	t.LastDuration = max(now.Sub(t.Started), 0)
+	t.LastAt = now
+	alt := t.AltRun
+	if t.Alt {
+		alt += now.Sub(t.AltSince)
 	}
-	fullScreen := alt*2 > t.lastDuration
-	if t.cmdline != "" {
+	fullScreen := alt*2 > t.LastDuration
+	if t.Cmdline != "" {
 		rec := shellCommandRecord{
-			Seq:          t.seq,
-			Cmdline:      t.cmdline,
-			Started:      t.started,
-			Duration:     t.lastDuration,
-			Cwd:          t.startedCwd,
-			promptOrigin: t.startedPrompt,
+			Seq:          t.Seq,
+			Cmdline:      t.Cmdline,
+			Started:      t.Started,
+			Duration:     t.LastDuration,
+			Cwd:          t.StartedCwd,
+			PromptOrigin: t.StartedPrompt,
 		}
 		if code != nil {
 			c := *code
 			rec.Exit = &c
 		}
-		if len(t.history) >= shellHistoryMax {
-			t.history = append(t.history[:0], t.history[len(t.history)-shellHistoryMax+1:]...)
+		if len(t.History) >= shellHistoryMax {
+			t.History = append(t.History[:0], t.History[len(t.History)-shellHistoryMax+1:]...)
 		}
-		t.history = append(t.history, rec)
+		t.History = append(t.History, rec)
 	}
-	t.cmdline = ""
-	t.phase = shellUnknown
+	t.Cmdline = ""
+	t.Phase = shellUnknown
 	ev := SessionEvent{
 		Type:       EventCommandFinished,
-		Cmdline:    t.lastCmdline,
-		DurationMS: t.lastDuration.Milliseconds(),
-		CommandSeq: t.seq,
+		Cmdline:    t.LastCmdline,
+		DurationMS: t.LastDuration.Milliseconds(),
+		CommandSeq: t.Seq,
 		fullScreen: fullScreen,
 	}
 	if code != nil {
@@ -266,23 +270,23 @@ func (t *shellTrack) finishLocked(code *int, now time.Time) SessionEvent {
 func (t *shellTrack) noteAlt(on bool, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if on == t.alt {
+	if on == t.Alt {
 		return
 	}
-	t.alt = on
+	t.Alt = on
 	if on {
-		t.altSince = now
+		t.AltSince = now
 		return
 	}
-	if t.phase == shellRunning {
-		t.altRun += now.Sub(t.altSince)
+	if t.Phase == shellRunning {
+		t.AltRun += now.Sub(t.AltSince)
 	}
 }
 
 func (t *shellTrack) commandHistory() []shellCommandRecord {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return slices.Clone(t.history)
+	return slices.Clone(t.History)
 }
 
 func shellCmdline(s string) string {

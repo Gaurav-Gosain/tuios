@@ -248,7 +248,7 @@ func TestRestrictedResumeFromAnEvictedSeqGivesTheBaseline(t *testing.T) {
 	d, sp, a1, _, _ := scopeFixture(t)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
 	d.events.mu.Lock()
-	start := d.events.seq
+	start := d.events.Seq
 	d.events.mu.Unlock()
 	for range defaultEventRing + 10 {
 		d.events.publish(streamEvent{Type: EventAgentState, Session: "b"})

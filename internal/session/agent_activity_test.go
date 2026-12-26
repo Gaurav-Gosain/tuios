@@ -139,7 +139,7 @@ func TestAgentActivityEventIsPublishedAndNotReplayed(t *testing.T) {
 		t.Errorf("a subscriber naming no types got %+v", ev)
 	default:
 	}
-	resumed, _, err := h.subscribeFrom(eventFilter{types: map[string]bool{EventAgentActivity: true}}, 8, &resumePoint{bootID: h.bootID})
+	resumed, _, err := h.subscribeFrom(eventFilter{types: map[string]bool{EventAgentActivity: true}}, 8, &resumePoint{bootID: h.BootID})
 	if err != nil {
 		t.Fatal(err)
 	}

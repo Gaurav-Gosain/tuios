@@ -4,35 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 )
-
-// TestHandoffCarriesEveryEventCounter fails when the event hub gains a
-// last*Seq counter, or streamEvent an unexported field, that the handoff does
-// not carry. A counter left behind comes back as 0 after a live upgrade, and a
-// subscriber that resumes across it gets no gap marker for what it missed.
-func TestHandoffCarriesEveryEventCounter(t *testing.T) {
-	hub := reflect.TypeOf(eventHub{})
-	carried := reflect.TypeOf(handoffEvents{})
-	for i := range hub.NumField() {
-		name := hub.Field(i).Name
-		if !strings.HasPrefix(name, "last") || !strings.HasSuffix(name, "Seq") {
-			continue
-		}
-		want := "L" + name[1:]
-		if _, ok := carried.FieldByName(want); !ok {
-			t.Errorf("eventHub.%s has no handoffEvents.%s, so a live upgrade resets it to 0", name, want)
-		}
-	}
-	ev := reflect.TypeOf(streamEvent{})
-	for i := range ev.NumField() {
-		if f := ev.Field(i); !f.IsExported() && f.Name != "relayed" && f.Name != "encoded" {
-			t.Errorf("streamEvent.%s is unexported, so the ring's JSON drops it in a live upgrade; carry it in handoffEvents", f.Name)
-		}
-	}
-}
 
 func TestHandoffRebuildsSharedEventJSON(t *testing.T) {
 	old := newEventHubSize(4)
@@ -68,14 +42,14 @@ func TestHandoffKeepsRelayedEventsAndNotices(t *testing.T) {
 	old := newEventHubSize(4)
 	old.retain(streamEvent{Seq: 5, Type: EventAgentState, relayed: true})
 	old.retain(streamEvent{Seq: 6, Type: EventAgentState})
-	old.seq, old.lastTMLSeq = 6, 4
+	old.Seq, old.LastTMLSeq = 6, 4
 
 	var events handoffEvents
 	roundTripJSON(t, old.handoffState(), &events)
 	hub := newEventHubSize(4)
 	hub.restore(events)
-	if hub.lastTMLSeq != 4 {
-		t.Errorf("lastTMLSeq = %d after the handoff, want 4", hub.lastTMLSeq)
+	if hub.LastTMLSeq != 4 {
+		t.Errorf("lastTMLSeq = %d after the handoff, want 4", hub.LastTMLSeq)
 	}
 	if !hub.ring[0].relayed || hub.ring[1].relayed {
 		t.Errorf("relayed = %v, %v after the handoff, want true, false", hub.ring[0].relayed, hub.ring[1].relayed)

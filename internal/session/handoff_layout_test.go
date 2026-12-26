@@ -5,11 +5,16 @@ import (
 	"encoding/hex"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
 
-const handoffLayout = "5:2b13e12aed98f22f"
+const handoffLayout = "5:9ae1427732223456"
+
+var sharedHandoffTypes = []reflect.Type{
+	reflect.TypeFor[shellRecord](), reflect.TypeFor[shellCommandRecord](), reflect.TypeFor[eventCounters](), reflect.TypeFor[resizeMark](),
+}
 
 // TestHandoffLayoutMovesWithTheVersion flags changes to the manifest so both
 // readers can be checked before recording a compatible layout.
@@ -42,7 +47,8 @@ func describeHandoffType(b *strings.Builder, t reflect.Type, seen map[reflect.Ty
 	for t.Kind() == reflect.Pointer || t.Kind() == reflect.Slice || t.Kind() == reflect.Map {
 		t = t.Elem()
 	}
-	if t.Kind() != reflect.Struct || seen[t] || !strings.HasPrefix(t.Name(), "handoff") {
+	record := strings.HasPrefix(t.Name(), "handoff") || slices.Contains(sharedHandoffTypes, t)
+	if t.Kind() != reflect.Struct || seen[t] || !record {
 		return
 	}
 	seen[t] = true

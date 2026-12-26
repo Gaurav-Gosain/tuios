@@ -10,14 +10,7 @@ type handoffWake struct {
 type handoffWakeSender struct {
 	ID       uint64 `json:"id"`
 	Finished string `json:"finished,omitempty"`
-	Kind     string `json:"kind"`
-	Window   string `json:"window,omitempty"`
-	Session  string `json:"session,omitempty"`
-	Hosted   bool   `json:"hosted,omitempty"`
-	Outside  bool   `json:"outside,omitempty"`
-	Peer     string `json:"peer,omitempty"`
-	Keyed    bool   `json:"keyed,omitempty"`
-	Conn     string `json:"conn,omitempty"`
+	handoffQueueOrigin
 }
 
 func (d *Daemon) snapshotMail() (handoffMail, []handoffWake) {
@@ -70,11 +63,7 @@ func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
 			}
 		}
 		for _, s := range senders {
-			o := s.origin
-			rec.Senders = append(rec.Senders, handoffWakeSender{
-				ID: s.id, Finished: s.finished, Kind: o.kind, Window: o.window,
-				Session: o.session, Hosted: o.hosted, Outside: o.outside, Peer: o.peer, Keyed: o.keyed, Conn: o.conn,
-			})
+			rec.Senders = append(rec.Senders, handoffWakeSender{ID: s.id, Finished: s.finished, handoffQueueOrigin: s.origin.handoffRecord()})
 		}
 		out = append(out, rec)
 	}
@@ -84,10 +73,7 @@ func (d *Daemon) handoffMailWakes(mail *handoffMail) []handoffWake {
 func (d *Daemon) restoreMailWakes(wakes []handoffWake) {
 	for _, rec := range wakes {
 		for _, s := range rec.Senders {
-			d.noteMailSentAs(rec.SID, rec.Window, s.ID, queueOrigin{
-				kind: s.Kind, window: s.Window, session: s.Session, hosted: s.Hosted,
-				outside: s.Outside, peer: s.Peer, keyed: s.Keyed, conn: s.Conn,
-			}, s.Finished)
+			d.noteMailSentAs(rec.SID, rec.Window, s.ID, s.origin(), s.Finished)
 		}
 	}
 }

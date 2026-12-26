@@ -36,7 +36,7 @@ func TestEventHubResumeReplaysExactlyMissed(t *testing.T) {
 	h := newEventHub()
 	publishBells(h, 5)
 
-	sub, baseline, err := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 2, bootID: h.bootID})
+	sub, baseline, err := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 2, bootID: h.BootID})
 	if err != nil {
 		t.Fatalf("subscribeFrom: %v", err)
 	}
@@ -68,7 +68,7 @@ func TestEventHubResumeFiltersReplay(t *testing.T) {
 	h.publish(streamEvent{Type: EventBell, Session: "work"})
 
 	filter := eventFilter{session: "work", types: map[string]bool{EventBell: true}}
-	sub, _, err := h.subscribeFrom(filter, 16, &resumePoint{afterSeq: 0, bootID: h.bootID})
+	sub, _, err := h.subscribeFrom(filter, 16, &resumePoint{afterSeq: 0, bootID: h.BootID})
 	if err != nil {
 		t.Fatalf("subscribeFrom: %v", err)
 	}
@@ -89,11 +89,11 @@ func TestEventHubRingIsBounded(t *testing.T) {
 	if len(h.ring) != 4 {
 		t.Fatalf("ring holds %d events, want 4", len(h.ring))
 	}
-	if h.evictedSeq != 6 {
-		t.Fatalf("evictedSeq = %d, want 6", h.evictedSeq)
+	if h.EvictedSeq != 6 {
+		t.Fatalf("evictedSeq = %d, want 6", h.EvictedSeq)
 	}
 
-	sub, _, err := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 2, bootID: h.bootID})
+	sub, _, err := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 2, bootID: h.BootID})
 	if err != nil {
 		t.Fatalf("subscribeFrom: %v", err)
 	}
@@ -106,7 +106,7 @@ func TestEventHubRingIsBounded(t *testing.T) {
 		t.Fatalf("replayed seqs = %v, want [7 8 9 10]", seqs)
 	}
 
-	sub2, _, err := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 6, bootID: h.bootID})
+	sub2, _, err := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 6, bootID: h.BootID})
 	if err != nil {
 		t.Fatalf("subscribeFrom: %v", err)
 	}
@@ -136,8 +136,8 @@ func TestEventHubResumeBootChanged(t *testing.T) {
 			if len(sub.preface) != 1 || sub.preface[0].Type != EventGap || sub.preface[0].Reason != GapBootChanged {
 				t.Fatalf("preface = %+v, want one gap with reason boot_changed", sub.preface)
 			}
-			if sub.preface[0].BootID != h.bootID {
-				t.Fatalf("gap boot_id = %q, want the current %q", sub.preface[0].BootID, h.bootID)
+			if sub.preface[0].BootID != h.BootID {
+				t.Fatalf("gap boot_id = %q, want the current %q", sub.preface[0].BootID, h.BootID)
 			}
 		})
 	}
@@ -148,7 +148,7 @@ func TestEventHubResumeBootChanged(t *testing.T) {
 func TestEventHubResumeAheadIsRefused(t *testing.T) {
 	h := newEventHub()
 	publishBells(h, 3)
-	_, _, err := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 4, bootID: h.bootID})
+	_, _, err := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 4, bootID: h.BootID})
 	if _, ok := errors.AsType[errResumeAhead](err); !ok {
 		t.Fatalf("err = %v, want errResumeAhead", err)
 	}
@@ -171,19 +171,19 @@ func TestEventHubOutputNotRetained(t *testing.T) {
 		t.Fatalf("ring holds %d events, want 2 (output is not kept)", len(h.ring))
 	}
 
-	all, _, _ := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 0, bootID: h.bootID})
+	all, _, _ := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 0, bootID: h.BootID})
 	defer h.unsubscribe(all)
 	if seqs, gap := prefaceSeqs(t, all); gap != GapNotRetained || fmt.Sprint(seqs) != "[1 4]" {
 		t.Fatalf("unfiltered resume = %v gap %q, want [1 4] with gap not_retained", seqs, gap)
 	}
 
-	bells, _, _ := h.subscribeFrom(eventFilter{types: map[string]bool{EventBell: true}}, 16, &resumePoint{afterSeq: 0, bootID: h.bootID})
+	bells, _, _ := h.subscribeFrom(eventFilter{types: map[string]bool{EventBell: true}}, 16, &resumePoint{afterSeq: 0, bootID: h.BootID})
 	defer h.unsubscribe(bells)
 	if seqs, gap := prefaceSeqs(t, bells); gap != "" || fmt.Sprint(seqs) != "[1 4]" {
 		t.Fatalf("bell resume = %v gap %q, want [1 4] and no gap", seqs, gap)
 	}
 
-	late, _, _ := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 3, bootID: h.bootID})
+	late, _, _ := h.subscribeFrom(eventFilter{}, 16, &resumePoint{afterSeq: 3, bootID: h.BootID})
 	defer h.unsubscribe(late)
 	if seqs, gap := prefaceSeqs(t, late); gap != "" || fmt.Sprint(seqs) != "[4]" {
 		t.Fatalf("resume after output = %v gap %q, want [4] and no gap", seqs, gap)
@@ -207,7 +207,7 @@ func TestEventHubResumeNoDuplicatesUnderLoad(t *testing.T) {
 
 	close(start)
 	time.Sleep(time.Millisecond)
-	sub, _, err := h.subscribeFrom(eventFilter{}, more+50, &resumePoint{afterSeq: 20, bootID: h.bootID})
+	sub, _, err := h.subscribeFrom(eventFilter{}, more+50, &resumePoint{afterSeq: 20, bootID: h.BootID})
 	if err != nil {
 		t.Fatalf("subscribeFrom: %v", err)
 	}
@@ -241,13 +241,13 @@ func TestEventHubLayoutChangedNotRetained(t *testing.T) {
 	h.publish(streamEvent{Type: EventLayoutChanged, Workspace: 1})
 	h.publish(streamEvent{Type: EventBell})
 
-	layout, _, _ := h.subscribeFrom(eventFilter{types: map[string]bool{EventLayoutChanged: true}}, 16, &resumePoint{afterSeq: 0, bootID: h.bootID})
+	layout, _, _ := h.subscribeFrom(eventFilter{types: map[string]bool{EventLayoutChanged: true}}, 16, &resumePoint{afterSeq: 0, bootID: h.BootID})
 	defer h.unsubscribe(layout)
 	if seqs, gap := prefaceSeqs(t, layout); gap != GapNotRetained || len(seqs) != 0 {
 		t.Fatalf("layout resume = %v gap %q, want no events and gap not_retained", seqs, gap)
 	}
 
-	past, _, _ := h.subscribeFrom(eventFilter{types: map[string]bool{EventLayoutChanged: true}}, 16, &resumePoint{afterSeq: 1, bootID: h.bootID})
+	past, _, _ := h.subscribeFrom(eventFilter{types: map[string]bool{EventLayoutChanged: true}}, 16, &resumePoint{afterSeq: 1, bootID: h.BootID})
 	defer h.unsubscribe(past)
 	if seqs, gap := prefaceSeqs(t, past); gap != "" || len(seqs) != 0 {
 		t.Fatalf("resume past the layout event = %v gap %q, want nothing", seqs, gap)

@@ -692,6 +692,7 @@ The session state, the pane records and the daemon record of versions 2 and 3 ca
 | Pane: a window size the coalescing held back (`winsizeHeld`, its timer) | no | yes: the program keeps the size before the burst until the next resize, while the daemon and its clients lay it out at the new one | written to the kernel at the quiesce, so the record's size is the kernel's |
 | Pane: asked size, size leases, lease timer | no | no: a lease lives as long as its stream, and a stream that resumes sends its lease again | not carried |
 | Pane: last OSC 9;4 report (`lastProgress`) | no | briefly: a harness rule that reads it misses it until the harness reports again, which it does on every step | not carried |
+| Pane: how long the running command had the full screen (`Alt`, `AltSince`, `AltRun`) | no | yes: an editor that ends after the upgrade counts as a long command and can raise its notice | carried, in `handoffLive.Shell`. An older image reads the record without them, so the version stays |
 | Pane: detection and screen-scan pacing, parked notifications, the run claim, pacing and coalescing counters | no | no | not carried |
 | Pane: session the pane was made in (`sessionID`) | no | no: the owner is carried, and that is what every callback reads | not carried |
 | Session: created and last active | no | yes: every listing of sessions is in order of creation, and a call naming no session acts on the one active last; both came out in the daemon's map order | carried, `Created`, `LastActive` |
@@ -713,6 +714,8 @@ The session state, the pane records and the daemon record of versions 2 and 3 ca
 | Daemon: herdr sequence numbers, per-pane rate buckets, connection counts | no | no | not carried |
 | Daemon: paste image files written (`pastes.written`) | no | no: the files stay on disk, and are not deleted when this daemon stops | not carried |
 | Daemon: hooks whose events come from the shut of the pipe holds to the exec | no | rarely: the hook of a focus change, a workspace switch or an agent state in that span does not run | not carried, deliberately: each waits on the pipe holds, runs after a put-back, and ends unstarted at the exec (section 7, "Hooks across the handoff") |
+
+`TestEveryDaemonFieldIsCarriedOrNamed` holds this inventory: it fails for a field of the daemon's state that no record carries and that has no reason to be left out.
 
 **Failure modes, written down before the change.**
 

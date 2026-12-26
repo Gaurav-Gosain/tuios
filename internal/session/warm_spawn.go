@@ -139,7 +139,7 @@ func (s *Session) setWarmHint(cols, rows int) {
 func (p *PTY) seedWarmOutput(ws *warmShell, width, height int) {
 	p.outputMu.Lock()
 	defer p.outputMu.Unlock()
-	p.resizeMarks = append(p.resizeMarks[:0], resizeMark{seq: 0, width: ws.w, height: ws.h})
+	p.resizeMarks = append(p.resizeMarks[:0], resizeMark{Seq: 0, Width: ws.w, Height: ws.h})
 	if len(ws.raw) > 0 {
 		if p.output == nil {
 			p.output = ring.NewBytes(outputRingMax)
@@ -148,7 +148,7 @@ func (p *PTY) seedWarmOutput(ws *warmShell, width, height int) {
 		p.outputSeq += int64(len(ws.raw))
 	}
 	if width != ws.w || height != ws.h {
-		p.resizeMarks = append(p.resizeMarks, resizeMark{seq: p.outputSeq, width: width, height: height})
+		p.resizeMarks = append(p.resizeMarks, resizeMark{Seq: p.outputSeq, Width: width, Height: height})
 	}
 	p.terminalMu.Lock()
 	p.vtSeq = p.outputSeq

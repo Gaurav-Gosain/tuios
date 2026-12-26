@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/ring"
@@ -17,7 +18,7 @@ type handoffLive struct {
 	IconName   string
 	Place      handoffPlace
 	Marks      []vt.SemanticMarker
-	Shell      handoffShell
+	Shell      shellRecord
 	ProgStatus []progstatus.Record
 	Resume     *handoffResume
 	Line       handoffLine
@@ -25,7 +26,7 @@ type handoffLive struct {
 
 	OutputSeq   int64
 	Ring        []byte
-	ResizeMarks []handoffResizeMark
+	ResizeMarks []resizeMark
 	VTResizes   int64
 	LastOutput  int64
 
@@ -40,45 +41,6 @@ type handoffPlace struct {
 	Announced     bool
 	ElsewhereHost string
 	ElsewhereDir  string
-}
-
-type handoffResizeMark struct {
-	Seq           int64
-	Width, Height int
-}
-
-type handoffShell struct {
-	Seen          bool
-	Phase         uint8
-	PromptReady   bool
-	ShownAt       time.Time
-	Cmdline       string
-	Started       time.Time
-	StartedLine   int
-	Seq           uint64
-	LastCmdline   string
-	LastExit      *int
-	LastDuration  time.Duration
-	LastAt        time.Time
-	Commands      bool
-	PromptLine    int
-	Expecting     bool
-	ExpectingLine int
-	PromptOnly    bool
-	PromptTop     int
-	StartedPrompt int
-	StartedCwd    string
-	History       []handoffCommand
-}
-
-type handoffCommand struct {
-	Seq          uint64
-	Cmdline      string
-	Exit         *int
-	Started      time.Time
-	Duration     time.Duration
-	Cwd          string
-	PromptOrigin int
 }
 
 func (p *PTY) handoffCapture() (*TerminalState, handoffLive) {
@@ -106,9 +68,7 @@ func (p *PTY) handoffCapture() (*TerminalState, handoffLive) {
 	p.outputMu.RLock()
 	live.OutputSeq = p.outputSeq
 	live.Ring = p.output.AppendTo(nil, 0, p.output.Len())
-	for _, m := range p.resizeMarks {
-		live.ResizeMarks = append(live.ResizeMarks, handoffResizeMark{Seq: m.seq, Width: m.width, Height: m.height})
-	}
+	live.ResizeMarks = slices.Clone(p.resizeMarks)
 	p.outputMu.RUnlock()
 	p.terminalMu.RLock()
 	live.VTResizes = p.vtResizes
@@ -147,10 +107,7 @@ func (p *PTY) restoreLive(live handoffLive) {
 	p.outputSeq = live.OutputSeq
 	p.output = ring.NewBytes(outputRingMax)
 	p.output.Write(live.Ring)
-	p.resizeMarks = p.resizeMarks[:0]
-	for _, m := range live.ResizeMarks {
-		p.resizeMarks = append(p.resizeMarks, resizeMark{seq: m.Seq, width: m.Width, height: m.Height})
-	}
+	p.resizeMarks = live.ResizeMarks
 	p.vtSeq = live.vtSeq
 	p.vtResizes = live.VTResizes
 	p.lastOutput.Store(live.LastOutput)
@@ -178,41 +135,21 @@ func (r *placeRecord) restore(h handoffPlace) {
 	}
 }
 
-func (t *shellTrack) handoffState(plain, origin func(int) int) handoffShell {
+func (t *shellTrack) handoffState(plain, origin func(int) int) shellRecord {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	h := handoffShell{
-		Seen: t.seen, Phase: uint8(t.phase), PromptReady: t.promptReady, ShownAt: t.shownAt, Cmdline: t.cmdline, Started: t.started,
-		StartedLine: plain(t.startedLine), Seq: t.seq, LastCmdline: t.lastCmdline,
-		LastExit: t.lastExit, LastDuration: t.lastDuration, LastAt: t.lastAt,
-		Commands: t.commands, PromptLine: plain(t.promptLine), Expecting: t.expecting,
-		ExpectingLine: plain(t.expectingLine), PromptOnly: t.promptOnly,
-		PromptTop: origin(t.promptTop), StartedPrompt: origin(t.startedPrompt), StartedCwd: t.startedCwd,
-	}
-	for _, c := range t.history {
-		h.History = append(h.History, handoffCommand{
-			Seq: c.Seq, Cmdline: c.Cmdline, Exit: c.Exit, Started: c.Started,
-			Duration: c.Duration, Cwd: c.Cwd, PromptOrigin: origin(c.promptOrigin),
-		})
+	h := t.shellRecord
+	h.StartedLine, h.PromptLine, h.ExpectingLine = plain(h.StartedLine), plain(h.PromptLine), plain(h.ExpectingLine)
+	h.PromptTop, h.StartedPrompt = origin(h.PromptTop), origin(h.StartedPrompt)
+	h.History = slices.Clone(h.History)
+	for i := range h.History {
+		h.History[i].PromptOrigin = origin(h.History[i].PromptOrigin)
 	}
 	return h
 }
 
-func (t *shellTrack) restore(h handoffShell) {
+func (t *shellTrack) restore(h shellRecord) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.seen, t.phase, t.cmdline, t.started = h.Seen, shellPhase(h.Phase), h.Cmdline, h.Started
-	t.promptReady, t.shownAt = h.PromptReady, h.ShownAt
-	t.startedLine, t.seq, t.lastCmdline = h.StartedLine, h.Seq, h.LastCmdline
-	t.lastExit, t.lastDuration, t.lastAt = h.LastExit, h.LastDuration, h.LastAt
-	t.commands, t.promptLine, t.expecting = h.Commands, h.PromptLine, h.Expecting
-	t.expectingLine, t.promptOnly = h.ExpectingLine, h.PromptOnly
-	t.promptTop, t.startedPrompt, t.startedCwd = h.PromptTop, h.StartedPrompt, h.StartedCwd
-	t.history = t.history[:0]
-	for _, c := range h.History {
-		t.history = append(t.history, shellCommandRecord{
-			Seq: c.Seq, Cmdline: c.Cmdline, Exit: c.Exit, Started: c.Started,
-			Duration: c.Duration, Cwd: c.Cwd, promptOrigin: c.PromptOrigin,
-		})
-	}
+	t.shellRecord = h
 }

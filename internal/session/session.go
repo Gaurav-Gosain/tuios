@@ -4000,8 +4000,8 @@ func (c ptyChunk) size() int64 {
 }
 
 type resizeMark struct {
-	seq           int64
-	width, height int
+	Seq           int64
+	Width, Height int
 }
 
 func (c ptyChunk) isResize() bool { return c.width > 0 && c.height > 0 }
@@ -4128,8 +4128,8 @@ func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool)
 		startSeq := bufStart + int64(start)
 		for _i := len(p.resizeMarks) - 1; _i >= 0; _i-- {
 			m := p.resizeMarks[_i]
-			if m.seq <= startSeq {
-				send(ptyChunk{width: m.width, height: m.height})
+			if m.Seq <= startSeq {
+				send(ptyChunk{width: m.Width, height: m.Height})
 				break
 			}
 		}
@@ -4153,11 +4153,11 @@ func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool)
 			segStart = end
 		}
 		for _, m := range p.resizeMarks {
-			if m.seq <= startSeq || m.seq > endSeq {
+			if m.Seq <= startSeq || m.Seq > endSeq {
 				continue
 			}
-			cut(int(m.seq - bufStart))
-			send(ptyChunk{width: m.width, height: m.height})
+			cut(int(m.Seq - bufStart))
+			send(ptyChunk{width: m.Width, height: m.Height})
 		}
 		cut(ringEnd)
 	} else {
@@ -4185,8 +4185,8 @@ func (p *PTY) streamSizeAt(seq int64) (width, height int, ok bool) {
 	defer p.outputMu.RUnlock()
 	for _i := len(p.resizeMarks) - 1; _i >= 0; _i-- {
 		m := p.resizeMarks[_i]
-		if m.seq <= seq {
-			return m.width, m.height, true
+		if m.Seq <= seq {
+			return m.Width, m.Height, true
 		}
 	}
 	return 0, 0, false
@@ -4449,7 +4449,7 @@ func (p *PTY) resizeStreamLocked(width, height int) error {
 
 	if !p.vtClosed {
 		p.outputMu.Lock()
-		p.resizeMarks = append(p.resizeMarks, resizeMark{seq: p.outputSeq, width: width, height: height})
+		p.resizeMarks = append(p.resizeMarks, resizeMark{Seq: p.outputSeq, Width: width, Height: height})
 		p.outputMu.Unlock()
 		p.broadcast(ptyChunk{width: width, height: height}, 0)
 		p.sendVT(p.ctx, vtChunk{width: width, height: height})
@@ -5282,7 +5282,7 @@ func (p *PTY) appendToBuffer(data []byte) int64 {
 	p.unbroadcast.Add(int64(len(data)))
 	p.outputSeq += int64(len(data))
 	bufStart := p.outputSeq - int64(p.ringLimit())
-	for len(p.resizeMarks) > 1 && p.resizeMarks[1].seq <= bufStart {
+	for len(p.resizeMarks) > 1 && p.resizeMarks[1].Seq <= bufStart {
 		p.resizeMarks = p.resizeMarks[1:]
 	}
 	if p.output == nil {

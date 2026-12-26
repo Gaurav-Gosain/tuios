@@ -8,19 +8,9 @@ import (
 )
 
 type handoffEvents struct {
-	BootID            string        `json:"boot_id"`
-	Seq               uint64        `json:"seq"`
-	Ring              []streamEvent `json:"ring,omitempty"`
-	RelayedSeqs       []uint64      `json:"relayed_seqs,omitempty"`
-	EvictedSeq        uint64        `json:"evicted_seq,omitempty"`
-	LastOutputSeq     uint64        `json:"last_output_seq,omitempty"`
-	LastActivitySeq   uint64        `json:"last_activity_seq,omitempty"`
-	LastTranscriptSeq uint64        `json:"last_transcript_seq,omitempty"`
-	LastProgressSeq   uint64        `json:"last_progress_seq,omitempty"`
-	LastFileSeq       uint64        `json:"last_file_seq,omitempty"`
-	LastLayoutSeq     uint64        `json:"last_layout_seq,omitempty"`
-	LastTMLSeq        uint64        `json:"last_tml_seq,omitempty"`
-	LastTMLSurfaceSeq uint64        `json:"last_tml_surface_seq,omitempty"`
+	eventCounters
+	Ring        []streamEvent `json:"ring,omitempty"`
+	RelayedSeqs []uint64      `json:"relayed_seqs,omitempty"`
 }
 
 type handoffMailbox struct {
@@ -52,13 +42,7 @@ type handoffMail struct {
 func (h *eventHub) handoffState() handoffEvents {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	ev := handoffEvents{
-		BootID: h.bootID, Seq: h.seq, EvictedSeq: h.evictedSeq,
-		LastOutputSeq: h.lastOutputSeq, LastActivitySeq: h.lastActivitySeq,
-		LastTranscriptSeq: h.lastTranscriptSeq, LastProgressSeq: h.lastProgressSeq,
-		LastFileSeq: h.lastFileSeq, LastLayoutSeq: h.lastLayoutSeq,
-		LastTMLSeq: h.lastTMLSeq, LastTMLSurfaceSeq: h.lastTMLSurfaceSeq,
-	}
+	ev := handoffEvents{eventCounters: h.eventCounters}
 	for i := range len(h.ring) {
 		e := h.ring[(h.ringStart+i)%len(h.ring)]
 		ev.Ring = append(ev.Ring, e)
@@ -72,17 +56,11 @@ func (h *eventHub) handoffState() handoffEvents {
 func (h *eventHub) restore(ev handoffEvents) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if ev.BootID != "" {
-		h.bootID = ev.BootID
-	}
-	h.seq, h.evictedSeq = ev.Seq, ev.EvictedSeq
-	h.lastOutputSeq, h.lastActivitySeq = ev.LastOutputSeq, ev.LastActivitySeq
-	h.lastTranscriptSeq, h.lastProgressSeq = ev.LastTranscriptSeq, ev.LastProgressSeq
-	h.lastFileSeq, h.lastLayoutSeq = ev.LastFileSeq, ev.LastLayoutSeq
-	h.lastTMLSeq, h.lastTMLSurfaceSeq = ev.LastTMLSeq, ev.LastTMLSurfaceSeq
+	ev.BootID = cmp.Or(ev.BootID, h.BootID)
+	h.eventCounters = ev.eventCounters
 	ring := ev.Ring
 	if len(ring) > h.ringCap {
-		h.evictedSeq = ring[len(ring)-h.ringCap-1].Seq
+		h.EvictedSeq = ring[len(ring)-h.ringCap-1].Seq
 		ring = ring[len(ring)-h.ringCap:]
 	}
 	h.ring = append(make([]streamEvent, 0, len(ring)), ring...)

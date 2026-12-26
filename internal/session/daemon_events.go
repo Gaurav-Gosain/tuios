@@ -267,23 +267,27 @@ func (s *eventSub) close() {
 
 type eventHub struct {
 	mu         sync.Mutex
-	seq        uint64
-	bootID     string
 	subs       map[*eventSub]struct{}
 	outputSubs int
+	eventCounters
 
-	ring              []streamEvent
-	ringCap           int
-	ringStart         int
-	evictedSeq        uint64
-	lastOutputSeq     uint64
-	lastActivitySeq   uint64
-	lastTranscriptSeq uint64
-	lastProgressSeq   uint64
-	lastFileSeq       uint64
-	lastLayoutSeq     uint64
-	lastTMLSeq        uint64
-	lastTMLSurfaceSeq uint64
+	ring      []streamEvent
+	ringCap   int
+	ringStart int
+}
+
+type eventCounters struct {
+	BootID            string `json:"boot_id"`
+	Seq               uint64 `json:"seq"`
+	EvictedSeq        uint64 `json:"evicted_seq,omitempty"`
+	LastOutputSeq     uint64 `json:"last_output_seq,omitempty"`
+	LastActivitySeq   uint64 `json:"last_activity_seq,omitempty"`
+	LastTranscriptSeq uint64 `json:"last_transcript_seq,omitempty"`
+	LastProgressSeq   uint64 `json:"last_progress_seq,omitempty"`
+	LastFileSeq       uint64 `json:"last_file_seq,omitempty"`
+	LastLayoutSeq     uint64 `json:"last_layout_seq,omitempty"`
+	LastTMLSeq        uint64 `json:"last_tml_seq,omitempty"`
+	LastTMLSurfaceSeq uint64 `json:"last_tml_surface_seq,omitempty"`
 }
 
 func newEventHub() *eventHub {
@@ -296,8 +300,9 @@ func newEventHubSize(ringSize int) *eventHub {
 	}
 	return &eventHub{
 		subs:    make(map[*eventSub]struct{}),
-		bootID:  newBootID(),
 		ringCap: ringSize,
+
+		eventCounters: eventCounters{BootID: newBootID()},
 	}
 }
 
@@ -339,8 +344,8 @@ func (h *eventHub) subscribeFrom(filter eventFilter, bufSize int, from *resumePo
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if from != nil {
-		if from.bootID == h.bootID && from.afterSeq > h.seq {
-			return nil, 0, errResumeAhead{afterSeq: from.afterSeq, current: h.seq}
+		if from.bootID == h.BootID && from.afterSeq > h.Seq {
+			return nil, 0, errResumeAhead{afterSeq: from.afterSeq, current: h.Seq}
 		}
 		sub.preface = h.replayLocked(filter, *from)
 	}
@@ -348,28 +353,28 @@ func (h *eventHub) subscribeFrom(filter eventFilter, bufSize int, from *resumePo
 	if filter.admitsOutput() {
 		h.outputSubs++
 	}
-	return sub, h.seq, nil
+	return sub, h.Seq, nil
 }
 
 func (h *eventHub) replayLocked(filter eventFilter, from resumePoint) []streamEvent {
 	gap := func(reason string) streamEvent {
-		return streamEvent{Type: EventGap, Reason: reason, BootID: h.bootID}
+		return streamEvent{Type: EventGap, Reason: reason, BootID: h.BootID}
 	}
-	if (from.bootID != "" && from.bootID != h.bootID) || from.afterSeq > h.seq {
+	if (from.bootID != "" && from.bootID != h.BootID) || from.afterSeq > h.Seq {
 		return []streamEvent{gap(GapBootChanged)}
 	}
 	var out []streamEvent
 	switch {
-	case from.afterSeq < h.evictedSeq:
+	case from.afterSeq < h.EvictedSeq:
 		out = append(out, gap(GapEvicted))
-	case filter.admitsOutput() && h.lastOutputSeq > from.afterSeq,
-		filter.types[EventAgentActivity] && h.lastActivitySeq > from.afterSeq,
-		filter.types[EventTranscript] && h.lastTranscriptSeq > from.afterSeq,
-		filter.types[EventTransferProgress] && h.lastProgressSeq > from.afterSeq,
-		filter.types[EventTransferFile] && h.lastFileSeq > from.afterSeq,
-		filter.types[EventLayoutChanged] && h.lastLayoutSeq > from.afterSeq,
-		filter.types[EventTML] && h.lastTMLSeq > from.afterSeq,
-		filter.types[EventTMLSurface] && h.lastTMLSurfaceSeq > from.afterSeq:
+	case filter.admitsOutput() && h.LastOutputSeq > from.afterSeq,
+		filter.types[EventAgentActivity] && h.LastActivitySeq > from.afterSeq,
+		filter.types[EventTranscript] && h.LastTranscriptSeq > from.afterSeq,
+		filter.types[EventTransferProgress] && h.LastProgressSeq > from.afterSeq,
+		filter.types[EventTransferFile] && h.LastFileSeq > from.afterSeq,
+		filter.types[EventLayoutChanged] && h.LastLayoutSeq > from.afterSeq,
+		filter.types[EventTML] && h.LastTMLSeq > from.afterSeq,
+		filter.types[EventTMLSurface] && h.LastTMLSurfaceSeq > from.afterSeq:
 		out = append(out, gap(GapNotRetained))
 	}
 	for i := range len(h.ring) {
@@ -384,32 +389,32 @@ func (h *eventHub) replayLocked(filter eventFilter, from resumePoint) []streamEv
 func (h *eventHub) retain(ev streamEvent) {
 	switch ev.Type {
 	case EventOutput:
-		h.lastOutputSeq = ev.Seq
+		h.LastOutputSeq = ev.Seq
 		return
 	case EventAgentActivity:
-		h.lastActivitySeq = ev.Seq
+		h.LastActivitySeq = ev.Seq
 		return
 	case EventTranscript:
-		h.lastTranscriptSeq = ev.Seq
+		h.LastTranscriptSeq = ev.Seq
 		return
 	case EventTransferProgress:
-		h.lastProgressSeq = ev.Seq
+		h.LastProgressSeq = ev.Seq
 		return
 	case EventTransferFile:
-		h.lastFileSeq = ev.Seq
+		h.LastFileSeq = ev.Seq
 		return
 	case EventLayoutChanged:
-		h.lastLayoutSeq = ev.Seq
+		h.LastLayoutSeq = ev.Seq
 		return
 	case EventTML:
-		h.lastTMLSeq = ev.Seq
+		h.LastTMLSeq = ev.Seq
 		return
 	case EventTMLSurface:
-		h.lastTMLSurfaceSeq = ev.Seq
+		h.LastTMLSurfaceSeq = ev.Seq
 		return
 	}
 	if len(h.ring) == h.ringCap {
-		h.evictedSeq = h.ring[h.ringStart].Seq
+		h.EvictedSeq = h.ring[h.ringStart].Seq
 		h.ring[h.ringStart] = ev
 		h.ringStart = (h.ringStart + 1) % len(h.ring)
 		return
@@ -423,7 +428,7 @@ func (h *eventHub) retain(ev streamEvent) {
 }
 
 func (h *eventHub) bootIdentity() string {
-	return h.bootID
+	return h.BootID
 }
 
 func (h *eventHub) unsubscribe(sub *eventSub) {
@@ -444,19 +449,19 @@ func (h *eventHub) unsubscribe(sub *eventSub) {
 func (h *eventHub) currentSeq() uint64 {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return h.seq
+	return h.Seq
 }
 
 func (h *eventHub) publish(ev streamEvent) {
 	h.mu.Lock()
-	h.seq++
-	ev.Seq = h.seq
-	ev.BootID = h.bootID
+	h.Seq++
+	ev.Seq = h.Seq
+	ev.BootID = h.BootID
 	if ev.Time == 0 {
 		ev.Time = time.Now().UnixNano()
 	}
 	if ev.Type == EventOutput && h.outputSubs == 0 {
-		h.lastOutputSeq = ev.Seq
+		h.LastOutputSeq = ev.Seq
 		h.mu.Unlock()
 		return
 	}

@@ -353,7 +353,7 @@ func (d *Daemon) verbCommandHistory(cs *connState, params json.RawMessage) (any,
 			if r.Exit != nil {
 				exit = *r.Exit
 			}
-			promptRow := r.promptOrigin - origin
+			promptRow := r.PromptOrigin - origin
 			if promptRow < 0 {
 				promptRow = -1
 			}
