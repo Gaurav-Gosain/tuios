@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -24,12 +25,13 @@ type filesClip struct {
 }
 
 type filesUndo struct {
-	kind  string
-	pairs [][2]string
-	info  []string
-	at    []fileStamp
-	far   bool
-	host  string
+	kind   string
+	pairs  [][2]string
+	info   []string
+	at     []fileStamp
+	folder os.FileInfo
+	far    bool
+	host   string
 }
 
 type fileStamp struct {
@@ -390,6 +392,10 @@ func (m *OS) filesSubmitChange(p filesPrompt, text string) tea.Cmd {
 				if folder {
 					made := filepath.Join(dir, filepath.Clean(strings.TrimSuffix(text, "/")))
 					msg.undo = &filesUndo{kind: "mkdir", pairs: [][2]string{{made, made}}}
+					if f, err := os.Open(made); err == nil {
+						msg.undo.folder, _ = f.Stat()
+						_ = f.Close()
+					}
 				}
 				return msg
 			}
@@ -504,14 +510,19 @@ func undoFilesChange(u filesUndo) filesOpMsg {
 			msg.warn = filepath.Base(p[1]) + " changed since, so tuios left it as it is."
 			continue
 		}
-		if _, err := os.Lstat(p[0]); u.kind != "mkdir" && err == nil {
+		current, err := os.Lstat(p[0])
+		if u.kind == "mkdir" {
+			if err != nil || !current.IsDir() || u.folder == nil || !os.SameFile(u.folder, current) {
+				msg.warn = "tuios could not verify the original folder. Check " + filepath.Base(p[0]) + "."
+				continue
+			}
+		} else if err == nil {
 			msg.warn = "A new " + filepath.Base(p[0]) + " is there now, so tuios left the old one where it is."
 			continue
 		}
 		if beforeUndoMove != nil {
 			beforeUndoMove(p[0])
 		}
-		var err error
 		switch u.kind {
 		case "rename", "move":
 			err = fileops.MoveNoReplace(p[1], p[0])
@@ -520,9 +531,8 @@ func undoFilesChange(u filesUndo) filesOpMsg {
 				_ = os.Remove(u.info[i])
 			}
 		case "mkdir":
-			err = os.Remove(p[0])
-			if err != nil {
-				msg.warn = filepath.Base(p[0]) + " is not empty now, so tuios left it."
+			if err = syscall.Rmdir(p[0]); err != nil {
+				msg.warn = "tuios could not remove " + filepath.Base(p[0]) + ". Check that the folder is empty."
 				continue
 			}
 		}
