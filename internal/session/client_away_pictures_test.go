@@ -3,11 +3,17 @@ package session
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
 
+// TestAwayClientGetsAPicturePrintedWhileAway prints a picture larger than the
+// catch-up ring while the client is away, after text that the client skipped.
+// The client gets the screen from before the picture and then every byte of
+// the picture. An engine without pane frames never stops the output, so there
+// the client gets every byte of the text and of the picture.
 func TestAwayClientGetsAPicturePrintedWhileAway(t *testing.T) {
 	var kitty bytes.Buffer
 	body := strings.Repeat("QUJD", 1024)
@@ -60,10 +66,26 @@ func TestAwayClientGetsAPicturePrintedWhileAway(t *testing.T) {
 			}
 			pty.subscribersMu.RUnlock()
 			send(MsgClientAway, &ClientAwayPayload{Away: true})
-			waitFor(t, "the pause", func() bool { return sub.isAwayPaused() })
+			waitFor(t, "the away mark", func() bool {
+				away := sub.away.Load()
+				return away != nil && away.Load() && sub.isAwayPaused() == awayStopsOutput()
+			})
+			_ = cc.SetReadDeadline(time.Now().Add(20 * time.Second))
+			msgs := make(chan *Message, 4096)
+			go func() {
+				defer close(msgs)
+				for {
+					m, err := ReadMessage(br)
+					if err != nil {
+						return
+					}
+					msgs <- m
+				}
+			}()
 
-			for range 1000 {
-				pty.injectStream(bytes.Repeat([]byte("A"), 200))
+			text := bytes.Repeat([]byte("A"), 200_000)
+			for line := range slices.Chunk(text, 200) {
+				pty.injectStream(line)
 			}
 			pty.injectStream([]byte("\r\nBEFORE-THE-PICTURE\r\n"))
 			for rest := tc.picture; len(rest) > 0; {
@@ -76,11 +98,10 @@ func TestAwayClientGetsAPicturePrintedWhileAway(t *testing.T) {
 
 			var out []byte
 			screen := false
-			_ = cc.SetReadDeadline(time.Now().Add(10 * time.Second))
 			for !bytes.Contains(out, []byte("AFTER-THE-PICTURE")) {
-				m, err := ReadMessage(br)
-				if err != nil {
-					t.Fatalf("the client got %d bytes and a screen %v, and not the end: %v", len(out), screen, err)
+				m, ok := <-msgs
+				if !ok {
+					t.Fatalf("the client got %d bytes and a screen %v, and not the end", len(out), screen)
 				}
 				switch m.Type {
 				case MsgPTYFrame:
@@ -98,8 +119,11 @@ func TestAwayClientGetsAPicturePrintedWhileAway(t *testing.T) {
 					out = append(out, data...)
 				}
 			}
-			if !screen {
-				t.Fatal("the client did not get the screen from before the picture")
+			if screen != awayStopsOutput() {
+				t.Fatalf("the client got the screen from before the picture: %v, want %v", screen, awayStopsOutput())
+			}
+			if !awayStopsOutput() && !bytes.Contains(out, text) {
+				t.Fatalf("the client got %d bytes, without the %d bytes of text before the picture", len(out), len(text))
 			}
 			if !bytes.Contains(out, tc.picture) {
 				t.Fatalf("the client got %d bytes after the screen, without the %d bytes of the picture", len(out), len(tc.picture))
