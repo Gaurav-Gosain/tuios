@@ -12,18 +12,8 @@ import (
 	"tuios.dev/shot"
 )
 
-// TestReviewFollowsTheAgent opens the review while an agent works, and the
-// agent writes a hunk far down the file: the cursor goes to it. A wheel turn
-// stops following, and the status line says so. The next hunk is counted in
-// the header instead, a click on the count goes to it, and a click on the
-// footer's f follows again. No key is pressed after the open.
-//
-// How it could pass wrongly, written down first:
-//   - The hunk could be on screen anyway. It is 140 lines below the first,
-//     past the bottom of the pane, and the cursor must be on its header.
-//   - A read could still move the view after the wheel. The hunk written
-//     then must not take the cursor: the line under it stays the same.
-func TestReviewFollowsTheAgent(t *testing.T) {
+func reviewWorkingAgent(t *testing.T) (string, map[int]string, func()) {
+	t.Helper()
 	base := t.TempDir()
 	killDaemon(t, base)
 	repo := testutil.GitRepo(t)
@@ -55,7 +45,22 @@ func TestReviewFollowsTheAgent(t *testing.T) {
 	if out, err := tuiosCLI(t, base, "set-agent-state", "working", "-s", "agent", "--harness", "claude-code"); err != nil {
 		t.Fatalf("set-agent-state: %v: %s", err, out)
 	}
+	return base, lines, write
+}
 
+// TestReviewFollowsTheAgent opens the review while an agent works, and the
+// agent writes a hunk far down the file: the cursor goes to it. A wheel turn
+// stops following, and the status line says so. The next hunk is counted in
+// the header instead, a click on the count goes to it, and a click on the
+// footer's f follows again. No key is pressed after the open.
+//
+// How it could pass wrongly, written down first:
+//   - The hunk could be on screen anyway. It is 140 lines below the first,
+//     past the bottom of the pane, and the cursor must be on its header.
+//   - A read could still move the view after the wheel. The hunk written
+//     then must not take the cursor: the line under it stays the same.
+func TestReviewFollowsTheAgent(t *testing.T) {
+	base, lines, write := reviewWorkingAgent(t)
 	const rows = 40
 	term := attachIn(t, base, "agent", startOpts{cols: 140, rows: rows})
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
@@ -121,4 +126,51 @@ func TestReviewFollowsTheAgent(t *testing.T) {
 	})
 	leftClick(t, term, x, footer)
 	until("a click on f follow never followed again", func(s tuitest.Screen) bool { return screenHas(s, "following claude-code") })
+}
+
+// TestReviewNextHunkAfterTheAgentRevertsEverything counts a new hunk with
+// follow off, then the agent reverts the file, so the live diff has no files
+// at all. The header must drop the count of a hunk that is gone, and the next
+// hunk key must leave the client running.
+//
+// How it could pass wrongly, written down first:
+//   - The refresh could fail and keep the old files. The empty state must be
+//     on screen before the key.
+//   - A crashed client leaves a screen without the review on it. The review
+//     must close on esc and open again after the key.
+func TestReviewNextHunkAfterTheAgentRevertsEverything(t *testing.T) {
+	base, lines, write := reviewWorkingAgent(t)
+	term := attachIn(t, base, "agent", startOpts{cols: 140, rows: 40})
+	sendKeys(t, term, tuitest.Ctrl('b'), "v")
+	waitScreen(t, term, "the review never opened following the agent", "FIRST", "following claude-code")
+	art := artifactDir(t)
+	until := func(what string, ok func(tuitest.Screen) bool) {
+		t.Helper()
+		if err := term.WaitFor(ok, uiTimeout); err != nil {
+			t.Fatalf("ASSERTION: %s: %v\n%s", what, err, term.Snapshot())
+		}
+	}
+
+	wheelAt(t, term, 60, 10, tuitest.MouseWheelUp, 1)
+	until("the wheel never turned follow off", func(s tuitest.Screen) bool { return !screenHas(s, "following claude-code") })
+	lines[190] = "line 190 COUNTED"
+	write()
+	until("the header never counted the new hunk", func(s tuitest.Screen) bool { return screenHas(s, "1 new hunk ]") })
+
+	clear(lines)
+	write()
+	until("the review never showed the empty diff", func(s tuitest.Screen) bool {
+		return screenHas(s, "No uncommitted changes")
+	})
+	if screenHas(term.Screen(), "new hunk") {
+		t.Error("the header still counts a reverted hunk")
+	}
+	saveArtifact(t, term, art, "1-reverted")
+
+	sendKeys(t, term, "]")
+	sendKeys(t, term, tuitest.Esc)
+	until("the review never closed after the next hunk key", func(s tuitest.Screen) bool { return !screenHas(s, "No uncommitted changes") })
+	sendKeys(t, term, tuitest.Ctrl('b'), "v")
+	waitScreen(t, term, "the client never opened the review again after the next hunk key", "No uncommitted changes")
+	saveArtifact(t, term, art, "2-reopened")
 }
