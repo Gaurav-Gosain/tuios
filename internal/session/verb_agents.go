@@ -446,20 +446,15 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	if len(p.Attachments) > agentMsgMaxAttachments {
 		return nil, invalidParam("attachments", "a message carries at most 8 attachments")
 	}
-	report := d.workerMail(cs, p)
 	if p.Host != "" {
 		res, verr := d.sendAgentMessageToHost(cs, p.Host, p.Session, p.To, p.From, p.raw, nil)
 		if verr != nil {
 			return nil, verr
 		}
 		out, _ := res.(map[string]any)
-		if report != nil {
-			to, _ := out["to"].(string)
-			queued, _ := out["queued"].(bool)
-			report(to, queued)
-		}
 		return out, nil
 	}
+	report := d.workerMail(cs, p)
 	if p.ReplyTo > d.agents.highestID() {
 		return nil, verbErrParamCmd(ErrVerbInvalidParams, "reply_to names a message that has never existed", "reply_to", "tuios read-agent-messages", "No message has been sent with that id. Read the ring to find the id you meant to answer.")
 	}
@@ -593,7 +588,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	}
 
 	if report != nil {
-		report(stored.To, false)
+		report(stored.To)
 	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 

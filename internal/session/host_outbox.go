@@ -29,6 +29,7 @@ const (
 
 type outboxEntry struct {
 	saveRequested bool
+	ReportAt      int64           `json:"report_at,omitempty"`
 	News          *newsRelay      `json:"news,omitempty"`
 	ID            uint64          `json:"id"`
 	Host          string          `json:"host"`
@@ -465,14 +466,18 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 			return nil, newVerbError(ErrVerbInvalidParams, "params: "+err.Error())
 		}
 	}
+	e := outboxEntry{Host: host, Session: sessionName, To: to, Params: out, News: news}
+	if ref := d.callerPaneRef(cs); ref != nil {
+		e.Sender = ref.Window
+		if to != "" && to != AgentInboxHuman && (from == "" || from == ref.Window) {
+			e.ReportAt = time.Now().UnixNano()
+		}
+	}
 	copies, verr := d.copyAttachments(cs, attachments)
 	if verr != nil {
 		return nil, verr
 	}
-	e := outboxEntry{Host: host, Session: sessionName, To: to, Params: out, Copies: copies, News: news}
-	if ref := d.callerPaneRef(cs); ref != nil {
-		e.Sender = ref.Window
-	}
+	e.Copies = copies
 
 	if d.outbox.busy(host) {
 		return d.queueForHost(e, "earlier mail waits")

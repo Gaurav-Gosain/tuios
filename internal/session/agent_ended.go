@@ -106,7 +106,7 @@ type agentEndTable struct {
 	reads    []*leadRead
 	closers  map[string]string
 	changed  map[string]int64
-	reports  map[string]map[string]bool
+	reports  map[string]*workerReports
 	tell     func(lead newsLead, last bool)
 	batch    string
 	batchAt  time.Time

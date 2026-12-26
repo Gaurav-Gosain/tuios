@@ -294,7 +294,17 @@ func (o *hostOutbox) send(ctx context.Context, e outboxEntry) (json.RawMessage, 
 		fields["attachments"] = mustJSON(attachments)
 		params = mustJSON(fields)
 	}
-	return o.call(e.Host, params)
+	raw, err := o.call(e.Host, params)
+	if err == nil && e.ReportAt != 0 {
+		var res struct {
+			To   string `json:"to"`
+			Held bool   `json:"held"`
+		}
+		if jsonx.Unmarshal(raw, &res) == nil && !res.Held && res.To != "" {
+			o.d.recordWorkerMail(e.Sender, e.Host, e.Session, res.To, e.ReportAt)
+		}
+	}
+	return raw, err
 }
 
 func (o *hostOutbox) upload(ctx context.Context, e outboxEntry, source, path string) (string, error) {

@@ -126,10 +126,6 @@ func (d *Daemon) noteChildNews(s *Session, session string, ev SessionEvent) {
 	}
 	if ev.Type == EventWindowClosed {
 		d.ends.forgetLead(ev.Window)
-	} else if (turnStartWanted(ev) && ev.hookPrevState != AgentStateNeedsInput.Name()) || ev.State == AgentStateNone.Name() {
-		d.ends.mu.Lock()
-		delete(d.ends.reports, ev.Window)
-		d.ends.mu.Unlock()
 	}
 	leads := d.newsLeads(ev.link)
 	if len(leads) == 0 {
@@ -145,14 +141,7 @@ func (d *Daemon) noteChildNews(s *Session, session string, ev SessionEvent) {
 		d.addNews(leads, n, now)
 		return
 	}
-	if leads[0].host != "" {
-		d.ends.mu.Lock()
-		if d.ends.changed == nil {
-			d.ends.changed = make(map[string]int64)
-		}
-		d.ends.changed[n.window] = n.at
-		d.ends.mu.Unlock()
-	}
+	d.ends.noteWorkerState(ev, n.at, leads[0].host != "")
 	switch ev.State {
 	case AgentStateDone.Name():
 		n.finished = true
@@ -356,7 +345,32 @@ func (d *Daemon) leadMayRead(l newsLead, session string) bool {
 		d.manager.GetSession(session) == nil && d.ends.wasTold(l.key()+" in", session, 0))
 }
 
-func (d *Daemon) workerMail(cs *connState, p sendAgentMessageParams) func(to string, queued bool) {
+type workerReports struct {
+	start int64
+	sent  map[string]bool
+}
+
+func (t *agentEndTable) noteWorkerState(ev SessionEvent, at int64, remote bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if remote {
+		if t.changed == nil {
+			t.changed = make(map[string]int64)
+		}
+		t.changed[ev.Window] = at
+	}
+	switch {
+	case ev.State == AgentStateNone.Name():
+		delete(t.reports, ev.Window)
+	case turnStartWanted(ev) && ev.hookPrevState != AgentStateNeedsInput.Name():
+		if t.reports == nil {
+			t.reports = make(map[string]*workerReports)
+		}
+		t.reports[ev.Window] = &workerReports{start: at}
+	}
+}
+
+func (d *Daemon) workerMail(cs *connState, p sendAgentMessageParams) func(to string) {
 	if p.To == "" || p.To == AgentInboxHuman || cs == nil || cs.viaLink {
 		return nil
 	}
@@ -364,49 +378,51 @@ func (d *Daemon) workerMail(cs *connState, p sendAgentMessageParams) func(to str
 	if ref == nil || p.From != "" && p.From != ref.Window {
 		return nil
 	}
-	s := d.sessionHoldingWindow(ref.Window)
+	at := time.Now().UnixNano()
+	return func(to string) { d.recordWorkerMail(ref.Window, "", p.Session, to, at) }
+}
+
+func (d *Daemon) recordWorkerMail(window, host, session, to string, at int64) {
+	s := d.sessionHoldingWindow(window)
 	if s == nil {
-		return nil
+		return
 	}
 	s.stateMu.RLock()
 	defer s.stateMu.RUnlock()
-	w, ok := findWindowState(s.state, ref.Window)
-	if !ok {
-		return nil
+	w, ok := findWindowState(s.state, window)
+	if !ok || w.AgentState == AgentStateNone {
+		return
 	}
-	leads := d.newsLeads(childLinkOf(&w))
-	if len(leads) == 0 {
-		return nil
-	}
-	t := &d.ends
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.reports == nil {
-		t.reports = make(map[string]map[string]bool)
-	}
-	sent := t.reports[w.ID]
-	if sent == nil {
-		sent = make(map[string]bool)
-		t.reports[w.ID] = sent
-	}
-	return func(to string, queued bool) {
+	for _, l := range d.newsLeads(childLinkOf(&w)) {
+		if l.ref.Window != to || l.host != host || host != "" && l.ref.Session != session {
+			continue
+		}
+		t := &d.ends
 		t.mu.Lock()
 		defer t.mu.Unlock()
-		for _, l := range leads {
-			if l.host != p.Host || l.host != "" && l.ref.Session != p.Session {
-				continue
-			}
-			if to == l.ref.Window || queued && len(to) >= 8 && strings.HasPrefix(l.ref.Window, to) {
-				sent[l.key()] = true
-			}
+		if t.reports == nil {
+			t.reports = make(map[string]*workerReports)
 		}
+		r := t.reports[window]
+		if r == nil {
+			r = &workerReports{}
+			t.reports[window] = r
+		}
+		if at >= r.start {
+			if r.sent == nil {
+				r.sent = make(map[string]bool)
+			}
+			r.sent[l.key()] = true
+		}
+		return
 	}
 }
 
 func (t *agentEndTable) reported(window string, lead newsLead) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.reports[window][lead.key()]
+	r := t.reports[window]
+	return r != nil && r.sent[lead.key()]
 }
 
 func (d *Daemon) turnOpen(s *Session, w WindowState) bool {

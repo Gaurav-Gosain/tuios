@@ -1,6 +1,8 @@
 package session
 
 import (
+	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -91,7 +93,7 @@ func TestNewsIgnoresOldOrUnprovenReports(t *testing.T) {
 	}
 	newsState(t, s, id, AgentStateDone, "first")
 	newsState(t, s, id, AgentStateWorking, "")
-	old(lead, false)
+	old(lead)
 	if _, err := d.sendAgentMessage(nil, p, true); err != nil {
 		t.Fatal(err)
 	}
@@ -103,4 +105,64 @@ func TestNewsIgnoresOldOrUnprovenReports(t *testing.T) {
 	if _, _, _, ok := d.newsLineOf(l, childNews{window: id, finished: true}); !ok {
 		t.Fatal("a late, unproven or failed send hid another finish")
 	}
+}
+
+func TestNewsWaitsForQueuedResult(t *testing.T) {
+	d, far, _ := startHubAndGatedFar(t)
+	waitForHostUp(t, d, "build")
+	leads, _, lead := twoWindowSession(t, far.daemon, "leads")
+	s := makeSessionWithWindow(t, d, "workers")
+	id := s.GetState().Windows[0].ID
+	l := newsLead{host: "build", ref: PaneRef{Session: leads.Name(), Window: lead}}
+	if err := s.mutateState(func(st *SessionState) error {
+		st.Windows[0].LinkLead = &LinkLead{Machine: l.host, Session: l.ref.Session, Window: lead}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := &connState{}
+	c.paneBound.Store(&id)
+	if !d.outbox.pause() {
+		t.Fatal("cannot pause outbox")
+	}
+	if _, _, err := d.outbox.enqueue(outboxEntry{Host: l.host, Params: mustJSON(map[string]string{"text": "earlier"})}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want bool) {
+		t.Helper()
+		_, _, _, ok := d.newsLineOf(l, childNews{window: id, finished: true})
+		if ok != want {
+			t.Errorf("finish news = %v, want %v", ok, want)
+		}
+	}
+	send := func(to string) outboxEntry {
+		t.Helper()
+		newsState(t, s, id, AgentStateWorking, "")
+		params := map[string]string{"session": l.ref.Session, "host": l.host, "to": to, "from": id, "text": "result"}
+		if _, err := d.verbSendAgentMessage(c, mustJSON(params)); err != nil {
+			t.Fatal(err)
+		}
+		newsState(t, s, id, AgentStateDone, "done")
+		d.outbox.mu.Lock()
+		defer d.outbox.mu.Unlock()
+		return d.outbox.entries[len(d.outbox.entries)-1]
+	}
+	e := send(lead)
+	check(true)
+	d.outbox.mu.Lock()
+	d.outbox.failCall = func(json.RawMessage) error { return errors.New("refused") }
+	d.outbox.mu.Unlock()
+	if _, err := d.outbox.sendNow(e); err == nil {
+		t.Fatal("expected refusal")
+	}
+	check(true)
+	d.outbox.mu.Lock()
+	d.outbox.failCall = nil
+	d.outbox.mu.Unlock()
+	e = send("Second")
+	check(true)
+	if _, err := d.outbox.sendNow(e); err != nil {
+		t.Fatal(err)
+	}
+	check(false)
 }
