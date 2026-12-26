@@ -120,6 +120,10 @@ func (d *Daemon) noteChildNews(s *Session, session string, ev SessionEvent) {
 	}
 	if ev.Type == EventWindowClosed {
 		d.ends.forgetLead(ev.Window)
+	} else if (turnStartWanted(ev) && ev.hookPrevState != AgentStateNeedsInput.Name()) || ev.State == AgentStateNone.Name() {
+		d.ends.mu.Lock()
+		delete(d.ends.reports, ev.Window)
+		d.ends.mu.Unlock()
 	}
 	leads := d.newsLeads(ev.link)
 	if len(leads) == 0 {
@@ -338,6 +342,59 @@ func (d *Daemon) leadMayRead(l newsLead, session string) bool {
 		d.manager.GetSession(session) == nil && d.ends.wasTold(l.key()+" in", session, 0))
 }
 
+func (d *Daemon) workerMail(cs *connState, p sendAgentMessageParams) func(to string, queued bool) {
+	if p.To == "" || p.To == AgentInboxHuman || cs == nil || cs.viaLink {
+		return nil
+	}
+	ref := d.callerPaneRef(cs)
+	if ref == nil || p.From != "" && p.From != ref.Window {
+		return nil
+	}
+	s := d.sessionHoldingWindow(ref.Window)
+	if s == nil {
+		return nil
+	}
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	w, ok := findWindowState(s.state, ref.Window)
+	if !ok {
+		return nil
+	}
+	leads := d.newsLeads(childLinkOf(&w))
+	if len(leads) == 0 {
+		return nil
+	}
+	t := &d.ends
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.reports == nil {
+		t.reports = make(map[string]map[string]bool)
+	}
+	sent := t.reports[w.ID]
+	if sent == nil {
+		sent = make(map[string]bool)
+		t.reports[w.ID] = sent
+	}
+	return func(to string, queued bool) {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		for _, l := range leads {
+			if l.host != p.Host || l.host != "" && l.ref.Session != p.Session {
+				continue
+			}
+			if to == l.ref.Window || queued && len(to) >= 8 && strings.HasPrefix(l.ref.Window, to) {
+				sent[l.key()] = true
+			}
+		}
+	}
+}
+
+func (t *agentEndTable) reported(window string, lead newsLead) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.reports[window][lead.key()]
+}
+
 func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state AgentState, at int64, ok bool) {
 	sess := d.sessionHoldingWindow(n.window)
 	var w WindowState
@@ -377,6 +434,9 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 		line.text = "still works, but it sent no report for " + newsDuration(time.Duration(d.silent.ns.Load())) + ". Look at its pane."
 		return line, AgentStateUnknown, n.at, true
 	case (w.AgentState == AgentStateDone || w.AgentState == AgentStateIdle) && n.finished && w.ShownWaitsOn() == "":
+		if d.ends.reported(n.window, lead) {
+			return line, w.AgentState, at, false
+		}
 		line.finished = true
 		line.text = "finished its turn."
 		if sum, _ := d.agents.unannounced(sess.ID, w.ID); sum.unread > 0 {

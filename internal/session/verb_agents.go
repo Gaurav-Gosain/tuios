@@ -441,12 +441,18 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	if len(p.Attachments) > agentMsgMaxAttachments {
 		return nil, invalidParam("attachments", "a message carries at most 8 attachments")
 	}
+	report := d.workerMail(cs, p)
 	if p.Host != "" {
 		res, verr := d.sendAgentMessageToHost(cs, p.Host, p.Session, p.To, p.From, p.raw, nil)
 		if verr != nil {
 			return nil, verr
 		}
 		out, _ := res.(map[string]any)
+		if report != nil {
+			to, _ := out["to"].(string)
+			queued, _ := out["queued"].(bool)
+			report(to, queued)
+		}
 		return out, nil
 	}
 	if p.ReplyTo > d.agents.highestID() {
@@ -581,6 +587,9 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		return nil, noMailboxError(sess)
 	}
 
+	if report != nil {
+		report(stored.To, false)
+	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 
 	d.events.publish(streamEvent{

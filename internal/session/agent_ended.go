@@ -103,6 +103,7 @@ type agentEndTable struct {
 	at       map[string]int64
 	reads    []*leadRead
 	closers  map[string]string
+	reports  map[string]map[string]bool
 	tell     func(lead newsLead, last bool)
 	batch    string
 	batchAt  time.Time
@@ -285,6 +286,7 @@ func (t *agentEndTable) forgetLead(window string) {
 		delete(t.leads, k)
 	}
 	delete(t.at, k)
+	delete(t.reports, window)
 }
 
 func (t *agentEndTable) dropNews(window string) {

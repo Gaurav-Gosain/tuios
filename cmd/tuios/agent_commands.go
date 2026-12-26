@@ -274,6 +274,11 @@ func senderPane(from string) string {
 }
 
 func runSendAgentMessage(sessionName, to, from, subject, text string, replyTo uint64, attachments []string, jsonOutput bool) error {
+	if from != "" && from == os.Getenv(envvars.PaneID) {
+		if host, sess, window, err := resolveTarget(sessionName, to); err == nil && host != "" && sess != "" && window != "" {
+			return queueAgentMessage(host, sess, window, from, subject, text, replyTo, attachments, jsonOutput)
+		}
+	}
 	t, err := dialTarget(sessionName, to)
 	if err != nil {
 		if host, sess, window, rerr := resolveTarget(sessionName, to); rerr == nil && host != "" && hostUnreachable(err) {
