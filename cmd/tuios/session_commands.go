@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -330,7 +331,9 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 		return err
 	}
 
-	memtrim.HoldForStart()
+	if runtime.GOOS != "darwin" {
+		memtrim.HoldForStart()
+	}
 	defer app.SweepKittyTempMedia()
 	var windowState json.RawMessage
 	if took := handover.Taken(); took != nil {
