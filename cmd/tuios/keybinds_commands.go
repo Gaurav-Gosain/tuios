@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -226,24 +225,21 @@ func groupKeybindRows(rows []keybindRow) []keybindGroup {
 
 func printKeybindingsTable(rows []keybindRow, leader string) {
 	fmt.Println()
-	fmt.Println(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14")).Render("tuios keybindings"))
+	fmt.Println(cliBold("14", "tuios keybindings"))
 	fmt.Println()
 
 	for _, g := range groupKeybindRows(rows) {
-		fmt.Println(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("11")).Render(g.title))
+		fmt.Println(cliBold("11", g.title))
 		fmt.Println(renderCLITable([]string{"Keys", "Action", "Description"}, keybindTableRows(g.rows), -1, 0))
 		fmt.Println()
 	}
 
-	note := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("8")).
-		Italic(true).
-		Render("Note: " + leader + " is the leader key. Press it, then the next key in the list.\n" +
-			"Set keybindings.leader_key to move it.\n" +
-			"`tuios keybinds list --json` prints these rows as JSON.\n" +
-			"`tuios keybinds unbind <action>` takes a key off one action.\n" +
-			"`tuios keybinds free <key>` hands a key back to the program in the pane.\n" +
-			"`tuios keybinds doctor` reports keys that two actions claim.")
+	note := cliItalic("8", "Note: "+leader+" is the leader key. Press it, then the next key in the list.\n"+
+		"Set keybindings.leader_key to move it.\n"+
+		"`tuios keybinds list --json` prints these rows as JSON.\n"+
+		"`tuios keybinds unbind <action>` takes a key off one action.\n"+
+		"`tuios keybinds free <key>` hands a key back to the program in the pane.\n"+
+		"`tuios keybinds doctor` reports keys that two actions claim.")
 	fmt.Println(note)
 	fmt.Println()
 }
@@ -282,14 +278,14 @@ func listCustomKeybindings() error {
 	customizations := findCustomizations(userConfig, defaultConfig)
 
 	if len(customizations) == 0 {
-		fmt.Println(lipgloss.NewStyle().Foreground(lipgloss.Color("8")).Render("No custom keybindings configured. All keybindings are using defaults."))
+		fmt.Println(cliColor("8", "No custom keybindings configured. All keybindings are using defaults."))
 		fmt.Println()
 		fmt.Println("Run 'tuios keybinds list' to see all keybindings.")
 		return nil
 	}
 
 	fmt.Println()
-	fmt.Println(lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("14")).Render("Custom Keybindings"))
+	fmt.Println(cliBold("14", "Custom Keybindings"))
 	fmt.Println()
 
 	rows := [][]string{}
@@ -304,9 +300,7 @@ func listCustomKeybindings() error {
 	fmt.Println(renderCLITable([]string{"Action", "Default", "Custom"}, rows, -1, 0))
 	fmt.Println()
 
-	note := lipgloss.NewStyle().
-		Foreground(lipgloss.Color("11")).
-		Render("Found " + plural.Count(len(customizations), "customized keybinding"))
+	note := cliColor("11", "Found "+plural.Count(len(customizations), "customized keybinding"))
 	fmt.Println(note)
 	fmt.Println()
 	return nil

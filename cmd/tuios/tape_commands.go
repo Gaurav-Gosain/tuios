@@ -8,7 +8,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -115,26 +114,15 @@ func validateTapeFile(tapeFile string) error {
 		return errfmt.Errorf("the tape file has errors, listed above. Fix them, then validate it again")
 	}
 
-	checkmark := lipgloss.NewStyle().Foreground(lipgloss.Color("10")).Render("✓")
-	validText := lipgloss.NewStyle().Foreground(lipgloss.Color("10")).Render("Tape file is valid")
+	fmt.Printf("%s %s\n", cliColor("10", "✓"), cliColor("10", "Tape file is valid"))
 
-	fmt.Printf("%s %s\n", checkmark, validText)
-
-	headerStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("4")).Bold(true)
-	labelStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	valueStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("7"))
-
-	fmt.Printf("  %s: %s\n", labelStyle.Render("File"), valueStyle.Render(tapeFile))
-	fmt.Printf("  %s: %s\n", labelStyle.Render("Commands"), valueStyle.Render(fmt.Sprintf("%d", len(commands))))
+	fmt.Printf("  %s: %s\n", cliColor("8", "File"), cliColor("7", tapeFile))
+	fmt.Printf("  %s: %s\n", cliColor("8", "Commands"), cliColor("7", fmt.Sprintf("%d", len(commands))))
 
 	if len(commands) > 0 {
 		fmt.Print("\n  ")
-		fmt.Print(headerStyle.Render("Command Summary:"))
+		fmt.Print(cliBold("4", "Command Summary:"))
 		fmt.Println()
-
-		numberStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-		cmdNameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
-		argsStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("7"))
 
 		for i, cmd := range commands {
 			parts := strings.Split(cmd.String(), " ")
@@ -142,13 +130,13 @@ func validateTapeFile(tapeFile string) error {
 				cmdName := parts[0]
 				args := strings.Join(parts[1:], " ")
 				fmt.Printf("    %s %s %s\n",
-					numberStyle.Render(fmt.Sprintf("[%d]", i+1)),
-					cmdNameStyle.Render(cmdName),
-					argsStyle.Render(args))
+					cliColor("6", fmt.Sprintf("[%d]", i+1)),
+					cliBold("3", cmdName),
+					cliColor("7", args))
 			} else {
 				fmt.Printf("    %s %s\n",
-					numberStyle.Render(fmt.Sprintf("[%d]", i+1)),
-					cmdNameStyle.Render(parts[0]))
+					cliColor("6", fmt.Sprintf("[%d]", i+1)),
+					cliBold("3", parts[0]))
 			}
 		}
 	}
@@ -177,29 +165,22 @@ func listTapeFiles(asJSON bool) error {
 		return printJSON(map[string]any{"dir": tapeDir, "tapes": rows})
 	}
 
-	headerStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("4")).Bold(true)
-	pathStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	fmt.Printf("%s\n", headerStyle.Render("Tape Recordings"))
-	fmt.Printf("%s\n\n", pathStyle.Render("Location: "+tapeDir))
+	fmt.Printf("%s\n", cliBold("4", "Tape Recordings"))
+	fmt.Printf("%s\n\n", cliColor("8", "Location: "+tapeDir))
 
 	if len(files) == 0 {
-		dimStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-		fmt.Printf("%s\n", dimStyle.Render("No tape recordings found"))
-		fmt.Printf("%s\n", dimStyle.Render("Use Ctrl+B, T, r in tuios to start recording"))
+		fmt.Printf("%s\n", cliColor("8", "No tape recordings found"))
+		fmt.Printf("%s\n", cliColor("8", "Use Ctrl+B, T, r in tuios to start recording"))
 		return nil
 	}
-
-	nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	sizeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	dateStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 
 	for _, file := range files {
 		sizeStr := units.Bytes(file.Size)
 		dateStr := file.Modified.Format("2006-01-02 15:04")
 		fmt.Printf("  %s  %s  %s\n",
-			nameStyle.Render(fmt.Sprintf("%-30s", file.Name)),
-			sizeStyle.Render(fmt.Sprintf("%8s", sizeStr)),
-			dateStyle.Render(dateStr))
+			cliColor("3", fmt.Sprintf("%-30s", file.Name)),
+			cliColor("6", fmt.Sprintf("%8s", sizeStr)),
+			cliColor("8", dateStr))
 	}
 
 	fmt.Printf("\n%s found\n", plural.Count(len(files), "tape"))
@@ -247,8 +228,7 @@ func deleteTapeFile(name string) error {
 		return errfmt.Errorf("failed to delete tape file: %w", err)
 	}
 
-	successStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("10"))
-	fmt.Printf("%s\n", successStyle.Render("Deleted: "+targetFile.Name))
+	fmt.Printf("%s\n", cliColor("10", "Deleted: "+targetFile.Name))
 	return nil
 }
 
@@ -275,10 +255,8 @@ func showTapeFile(name string) error {
 		return errfmt.Errorf("failed to read tape file: %w", err)
 	}
 
-	headerStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("4")).Bold(true)
-	pathStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
-	fmt.Printf("%s\n", headerStyle.Render(targetFile.Name+".tape"))
-	fmt.Printf("%s\n\n", pathStyle.Render(targetFile.Path))
+	fmt.Printf("%s\n", cliBold("4", targetFile.Name+".tape"))
+	fmt.Printf("%s\n\n", cliColor("8", targetFile.Path))
 
 	fmt.Print(string(content))
 

@@ -93,76 +93,55 @@ func mustColorscheme(cs func(lipgloss.LightDarkFunc) ColorScheme) ColorScheme {
 	return cs(lipgloss.LightDark(isDark))
 }
 
-func makeStyles(cs ColorScheme) Styles {
+func fgStyle(bg, fg color.Color) lipgloss.Style {
+	s := lipgloss.NewStyle()
+	if bg != nil {
+		s = s.Background(bg)
+	}
+	if fg != nil {
+		s = s.Foreground(fg)
+	}
+	return s
+}
+
+func makeProgramStyles(bg color.Color, cs *ColorScheme) Program {
+	return Program{
+		Name:           fgStyle(bg, cs.Program),
+		Command:        fgStyle(bg, cs.Command),
+		Flag:           fgStyle(bg, cs.Flag),
+		Argument:       fgStyle(bg, cs.Argument),
+		DimmedArgument: fgStyle(bg, cs.DimmedArgument),
+		QuotedString:   fgStyle(bg, cs.QuotedString),
+	}
+}
+
+func makeStyles(cs ColorScheme) *Styles {
 	//nolint:mnd
-	return Styles{
-		Text: lipgloss.NewStyle().Foreground(cs.Base),
-		Title: lipgloss.NewStyle().
+	return &Styles{
+		Text: fgStyle(nil, cs.Base),
+		Title: fgStyle(nil, cs.Title).
 			Bold(true).
-			Foreground(cs.Title).
 			Transform(strings.ToUpper).
 			Padding(1, 0).
 			Margin(0, 2),
-		FlagDescription: lipgloss.NewStyle().
-			Foreground(cs.Description).
+		FlagDescription: fgStyle(nil, cs.Description).
 			Transform(titleFirstWord),
-		FlagDefault: lipgloss.NewStyle().
-			Foreground(cs.FlagDefault),
+		FlagDefault: fgStyle(nil, cs.FlagDefault),
 		Codeblock: Codeblock{
-			Base: lipgloss.NewStyle().
-				Background(cs.Codeblock).
-				Foreground(cs.Base).
+			Base: fgStyle(cs.Codeblock, cs.Base).
 				MarginLeft(2).
 				Padding(1, 2),
-			Text: lipgloss.NewStyle().
-				Background(cs.Codeblock),
-			Comment: lipgloss.NewStyle().
-				Background(cs.Codeblock).
-				Foreground(cs.Comment),
-			Program: Program{
-				Name: lipgloss.NewStyle().
-					Background(cs.Codeblock).
-					Foreground(cs.Program),
-				Flag: lipgloss.NewStyle().
-					Background(cs.Codeblock).
-					Foreground(cs.Flag),
-				Argument: lipgloss.NewStyle().
-					Background(cs.Codeblock).
-					Foreground(cs.Argument),
-				DimmedArgument: lipgloss.NewStyle().
-					Background(cs.Codeblock).
-					Foreground(cs.DimmedArgument),
-				Command: lipgloss.NewStyle().
-					Background(cs.Codeblock).
-					Foreground(cs.Command),
-				QuotedString: lipgloss.NewStyle().
-					Background(cs.Codeblock).
-					Foreground(cs.QuotedString),
-			},
+			Text:    fgStyle(cs.Codeblock, nil),
+			Comment: fgStyle(cs.Codeblock, cs.Comment),
+			Program: makeProgramStyles(cs.Codeblock, &cs),
 		},
-		Program: Program{
-			Name: lipgloss.NewStyle().
-				Foreground(cs.Program),
-			Argument: lipgloss.NewStyle().
-				Foreground(cs.Argument),
-			DimmedArgument: lipgloss.NewStyle().
-				Foreground(cs.DimmedArgument),
-			Flag: lipgloss.NewStyle().
-				Foreground(cs.Flag),
-			Command: lipgloss.NewStyle().
-				Foreground(cs.Command),
-			QuotedString: lipgloss.NewStyle().
-				Foreground(cs.QuotedString),
-		},
-		Span: lipgloss.NewStyle().
-			Background(cs.Codeblock),
+		Program: makeProgramStyles(nil, &cs),
+		Span:    fgStyle(cs.Codeblock, nil),
 		ErrorText: lipgloss.NewStyle().
 			MarginLeft(2).
 			Width(width() - 4).
 			Transform(titleFirstWord),
-		ErrorHeader: lipgloss.NewStyle().
-			Foreground(cs.ErrorHeader[0]).
-			Background(cs.ErrorHeader[1]).
+		ErrorHeader: fgStyle(cs.ErrorHeader[1], cs.ErrorHeader[0]).
 			Bold(true).
 			Padding(0, 1).
 			Margin(1).

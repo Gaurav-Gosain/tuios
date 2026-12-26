@@ -24,8 +24,9 @@ func (m *Model) View() tea.View {
 		return tea.NewView("")
 	}
 	if m.tooSmall() {
+		s := m.styles()
 		return m.full([]string{
-			m.styles().title.Render("Make the window bigger"),
+			s.titleText("Make the window bigger"),
 			"",
 			"The tutor needs at least " + itoa(stripCols) + " by " + itoa(stripRows) + ".",
 			"This window is " + itoa(m.w) + " by " + itoa(m.h) + ".",
@@ -34,29 +35,32 @@ func (m *Model) View() tea.View {
 	}
 	switch m.scr {
 	case scrNested:
+		s := m.styles()
 		return m.full([]string{
-			m.styles().title.Render("tuios tutor"),
+			s.titleText("tuios tutor"),
 			"",
 			"You are inside tuios. The outer tuios takes ctrl+b.",
 			"Press ctrl+b then enter to give every key to the tutor.",
 			"F12 gives the keys back.",
 		}, []row{{label: "Start", do: func() tea.Cmd { m.scr, m.sel = scrMenu, 0; return nil }}}, "enter start    q leave")
 	case scrMenu:
+		s := m.styles()
 		lines := []string{
-			m.styles().title.Render("tuios tutor"),
+			s.titleText("tuios tutor"),
 			"",
 			"Learn tuios by doing it. The shell, the files and the agents here are a practice copy. Nothing on your computer changes.",
 		}
 		if m.saveErr != "" {
-			lines = append(lines, "", m.styles().warn.Render(m.saveErr))
+			lines = append(lines, "", s.paint(s.warn, m.saveErr))
 		}
 		return m.full(lines, m.rows(), "enter start    up and down choose    q leave")
 	case scrPause:
+		s := m.styles()
 		title := "Paused"
 		if m.track != nil {
 			title = m.track.Title + ", paused"
 		}
-		return m.full([]string{m.styles().title.Render(title), "", "The lesson waits. Pick what to do next."}, m.rows(), "enter choose    esc back to the lesson    q leave")
+		return m.full([]string{s.titleText(title), "", "The lesson waits. Pick what to do next."}, m.rows(), "enter choose    esc back to the lesson    q leave")
 	case scrFinish:
 		return m.finishView()
 	}
@@ -66,7 +70,7 @@ func (m *Model) View() tea.View {
 type styles struct {
 	pal                               *chromekit.Palette
 	ground                            color.Color
-	title, text, dim, mute, warn, key lipgloss.Style
+	title, text, dim, mute, warn, key color.Color
 }
 
 func (m *Model) styles() styles { return stylesOn(theme.UIPtr(), chromekit.NoColor) }
@@ -81,19 +85,32 @@ func (m *Model) cardStyles() styles {
 }
 
 func stylesOn(pal *chromekit.Palette, g color.Color) styles {
-	on := func(c color.Color) lipgloss.Style {
-		return overlay.Style(g).Foreground(chromekit.Readable(c, g))
-	}
 	return styles{
 		pal:    pal,
 		ground: g,
-		title:  on(pal.Accent).Bold(true),
-		text:   on(pal.Fg),
-		dim:    on(pal.FgDim),
-		mute:   on(pal.FgMute),
-		warn:   on(pal.Warning),
-		key:    on(pal.AccentBright).Bold(true),
+		title:  chromekit.Readable(pal.Accent, g),
+		text:   chromekit.Readable(pal.Fg, g),
+		dim:    chromekit.Readable(pal.FgDim, g),
+		mute:   chromekit.Readable(pal.FgMute, g),
+		warn:   chromekit.Readable(pal.Warning, g),
+		key:    chromekit.Readable(pal.AccentBright, g),
 	}
+}
+
+func (s *styles) paint(c color.Color, text string) string {
+	return overlay.Text(s.ground, c, text)
+}
+
+func (s *styles) bold(c color.Color, bold bool, text string) string {
+	return overlay.BoldText(s.ground, c, bold, text)
+}
+
+func (s *styles) titleText(text string) string {
+	return overlay.BoldText(s.ground, s.title, true, text)
+}
+
+func (s *styles) keyText(text string) string {
+	return overlay.BoldText(s.ground, s.key, true, text)
 }
 
 func (m *Model) lessonView() tea.View {
@@ -165,19 +182,19 @@ func (m *Model) card(y int) []string {
 	if ls.hasLesson {
 		head += itoa(ls.shown+1) + " of " + itoa(ls.total) + "  "
 	}
-	row1 := s.title.Render(head) + m.bar(ls, w-ansi.StringWidth(head)-1) + s.text.Render(" ")
+	row1 := s.titleText(head) + m.bar(ls, w-ansi.StringWidth(head)-1) + s.paint(s.text, " ")
 
 	title, caps := "Getting the screen ready", ""
 	if ls.hasLesson {
 		title = ls.step.Title
 		caps = m.keycaps(ls)
 	}
-	row2 := m.spread(s.text.Bold(true).Render(" "+title), caps+s.text.Render("  "), w)
+	row2 := m.spread(s.bold(s.text, true, " "+title), caps+s.paint(s.text, "  "), w)
 
-	row3 := s.dim.Render(" " + m.noteLine(ls))
+	row3 := s.paint(s.dim, " "+m.noteLine(ls))
 
 	buttons, x := m.buttons(ls, y+3)
-	row4 := m.spread(buttons, m.coachText(s, w-x-4)+s.text.Render(" "), w)
+	row4 := m.spread(buttons, m.coachText(&s, w-x-4)+s.paint(s.text, " "), w)
 
 	return []string{
 		chromekit.Fill(ansi.Truncate(row1, w, ""), w, s.ground),
@@ -199,22 +216,22 @@ func (m *Model) strip(y int) []string {
 	if ls.hasLesson {
 		caps = m.keycaps(ls)
 	}
-	menu := s.key.Render("F2") + s.dim.Render(" menu ")
+	menu := s.keyText("F2") + s.paint(s.dim, " menu ")
 	right := menu
 	if caps != "" {
-		right = caps + s.text.Render("  ") + menu
+		right = caps + s.paint(s.text, "  ") + menu
 	}
 	room := w - lipgloss.Width(right) - 1
 	m.hits = append(m.hits, hit{y: y, x0: w - lipgloss.Width(menu), x1: w, do: func() tea.Cmd { m.openPause(); return nil }})
-	row1 := m.spread(s.text.Bold(true).Render(ansi.Truncate(head, max(room, 4), "…")), right, w)
+	row1 := m.spread(s.bold(s.text, true, ansi.Truncate(head, max(room, 4), "…")), right, w)
 	line := m.noteLine(ls)
-	if c := m.coachText(s, w-2); c != "" && ls.level == 0 && ls.nudge == "" {
-		row2 := s.text.Render(" ") + c
+	if c := m.coachText(&s, w-2); c != "" && ls.level == 0 && ls.nudge == "" {
+		row2 := s.paint(s.text, " ") + c
 		return []string{chromekit.Fill(row1, w, s.ground), chromekit.Fill(ansi.Truncate(row2, w, "…"), w, s.ground)}
 	}
 	return []string{
 		chromekit.Fill(ansi.Truncate(row1, w, ""), w, s.ground),
-		chromekit.Fill(ansi.Truncate(s.dim.Render(" "+line), w, "…"), w, s.ground),
+		chromekit.Fill(ansi.Truncate(s.paint(s.dim, " "+line), w, "…"), w, s.ground),
 	}
 }
 
@@ -223,7 +240,7 @@ func (m *Model) spread(left, right string, w int) string {
 	if gap < 1 {
 		return left
 	}
-	return left + overlay.Style(m.cardStyles().ground).Render(strings.Repeat(" ", gap)) + right
+	return left + overlay.PlainText(m.cardStyles().ground, strings.Repeat(" ", gap)) + right
 }
 
 func (m *Model) bar(ls lessonState, width int) string {
@@ -239,17 +256,16 @@ func (m *Model) bar(ls lessonState, width int) string {
 	var b strings.Builder
 	for i := range n {
 		cells := (i+1)*width/n - i*width/n
-		seg := todo
-		st := s.mute
+		seg, fg, bold := todo, s.mute, false
 		switch {
 		case i < len(ls.results) && ls.results[i] != "":
-			seg, st = done, overlay.Style(s.ground).Foreground(chromekit.Readable(s.pal.Success, s.ground))
+			seg, fg = done, chromekit.Readable(s.pal.Success, s.ground)
 		case m.doneBefore[m.track.Steps[i].ID]:
-			seg, st = done, s.dim
+			seg, fg = done, s.dim
 		case i == ls.shown && ls.hasLesson:
-			seg, st = done, s.key
+			seg, fg, bold = done, s.key, true
 		}
-		b.WriteString(st.Render(strings.Repeat(seg, cells)))
+		b.WriteString(s.bold(fg, bold, strings.Repeat(seg, cells)))
 	}
 	return b.String()
 }
@@ -257,7 +273,7 @@ func (m *Model) bar(ls lessonState, width int) string {
 func (m *Model) keycaps(ls lessonState) string {
 	s := m.cardStyles()
 	if ls.explainer {
-		return s.key.Render("enter") + s.dim.Render(" go on")
+		return s.keyText("enter") + s.paint(s.dim, " go on")
 	}
 	var parts []string
 	for i, k := range ls.step.Keys {
@@ -271,7 +287,7 @@ func (m *Model) keycaps(ls lessonState) string {
 		lit := i < ls.pressed
 		parts = append(parts, m.keycap(label, lit))
 	}
-	return strings.Join(parts, s.text.Render(" "))
+	return strings.Join(parts, s.paint(s.text, " "))
 }
 
 func (m *Model) keycap(label string, lit bool) string {
@@ -281,11 +297,11 @@ func (m *Model) keycap(label string, lit bool) string {
 		if lit {
 			return s.pal.Mark(lipgloss.NewStyle().Bold(true).Render(capText), chromekit.RowState{Cursor: true, Focused: true})
 		}
-		return s.text.Render(capText)
+		return s.paint(s.text, capText)
 	}
 	if lit {
 		g := s.pal.Success
-		return lipgloss.NewStyle().Background(g).Foreground(chromekit.Readable(s.pal.Canvas, g)).Bold(true).Render(" " + label + " ")
+		return overlay.BoldText(g, chromekit.Readable(s.pal.Canvas, g), true, " "+label+" ")
 	}
 	return overlay.KeyBadge(label, s.pal)
 }
@@ -336,17 +352,17 @@ func (m *Model) buttons(ls lessonState, y int) (string, int) {
 	}
 	var b strings.Builder
 	x := 1
-	b.WriteString(s.text.Render(" "))
+	b.WriteString(s.paint(s.text, " "))
 	for i, bt := range list {
 		if i > 0 {
-			b.WriteString(s.text.Render("   "))
+			b.WriteString(s.paint(s.text, "   "))
 			x += 3
 		}
-		text := s.key.Render(bt.key) + s.dim.Render(" "+bt.label)
+		text := s.keyText(bt.key) + s.paint(s.dim, " "+bt.label)
 		if bt.strong {
 			text = s.pal.Mark(text, chromekit.RowState{Cursor: true, Focused: true})
 			if s.pal.Depth != chromekit.Depth16 {
-				text = s.key.Render(bt.key) + s.text.Bold(true).Render(" "+bt.label)
+				text = s.keyText(bt.key) + s.bold(s.text, true, " "+bt.label)
 			}
 		}
 		width := lipgloss.Width(text)
@@ -357,19 +373,19 @@ func (m *Model) buttons(ls lessonState, y int) (string, int) {
 	return b.String(), x
 }
 
-func (m *Model) coachText(s styles, room int) string {
+func (m *Model) coachText(s *styles, room int) string {
 	text := m.coach
 	if text == "" || time.Now().After(m.coachUntil) {
 		text = m.saveErr
 		if text == "" {
 			return ""
 		}
-		return s.warn.Render(ansi.Truncate(text, max(room, 0), "…"))
+		return s.paint(s.warn, ansi.Truncate(text, max(room, 0), "…"))
 	}
 	if ansi.StringWidth("Tilly: "+text) <= room {
 		text = "Tilly: " + text
 	}
-	return s.title.Render(ansi.Truncate(text, max(room, 0), "…"))
+	return s.titleText(ansi.Truncate(text, max(room, 0), "…"))
 }
 
 func (m *Model) finishView() tea.View {
@@ -397,11 +413,11 @@ func (m *Model) finishView() tea.View {
 	if skipped > 0 {
 		summary += ", " + itoa(skipped) + " skipped"
 	}
-	lines := []string{s.title.Render(f.track.Title + ": done"), "", summary}
+	lines := []string{s.titleText(f.track.Title + ": done"), "", summary}
 	if f.line != "" {
-		lines = append(lines, "", s.title.Render("Tilly: ")+s.text.Render(f.line))
+		lines = append(lines, "", s.titleText("Tilly: ")+s.paint(s.text, f.line))
 	}
-	lines = append(lines, "", "When you are ready, run "+s.key.Render("tuios")+" to start for real.")
+	lines = append(lines, "", "When you are ready, run "+s.keyText("tuios")+" to start for real.")
 	return m.full(lines, m.rows(), "enter choose    q leave")
 }
 
@@ -453,13 +469,12 @@ func (m *Model) full(text []string, rows []row, keys string) tea.View {
 			if s.pal.Depth == chromekit.Depth16 {
 				ground = chromekit.NoColor
 			}
-			ink := func(c color.Color) lipgloss.Style {
-				return overlay.Style(ground).Foreground(chromekit.Readable(c, ground))
-			}
-			text := ink(s.pal.AccentBright).Bold(true).Render(mark) + ink(s.pal.Fg).Bold(st.Cursor).Render(r.label)
+			text := overlay.BoldText(ground, chromekit.Readable(s.pal.AccentBright, ground), true, mark) +
+				overlay.BoldText(ground, chromekit.Readable(s.pal.Fg, ground), st.Cursor, r.label)
 			if r.detail != "" {
 				pad := labelW - ansi.StringWidth(r.label) + 3
-				text += overlay.Style(ground).Render(strings.Repeat(" ", pad)) + ink(s.pal.FgDim).Render(r.detail)
+				text += overlay.PlainText(ground, strings.Repeat(" ", pad)) +
+					overlay.Text(ground, chromekit.Readable(s.pal.FgDim, ground), r.detail)
 			}
 			text = s.pal.Row(ansi.Truncate(text, rowW, "…"), rowW, st, chromekit.NoColor)
 			y := len(out)
@@ -469,7 +484,7 @@ func (m *Model) full(text []string, rows []row, keys string) tea.View {
 		}
 	}
 	if keys != "" {
-		out = append(out, "", centre(s.mute.Render(keys)))
+		out = append(out, "", centre(s.paint(s.mute, keys)))
 	}
 	for len(out) < m.h {
 		out = append(out, "")

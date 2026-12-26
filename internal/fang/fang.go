@@ -79,7 +79,7 @@ func Execute(ctx context.Context, root *cobra.Command, options ...Option) error 
 
 	if err := root.ExecuteContext(ctx); err != nil {
 		w := colorprofile.NewWriter(root.ErrOrStderr(), os.Environ())
-		opts.errHandler(w, makeStyles(mustColorscheme(DefaultColorScheme)), err)
+		opts.errHandler(w, *makeStyles(mustColorscheme(DefaultColorScheme)), err)
 		return err //nolint:wrapcheck
 	}
 	return nil

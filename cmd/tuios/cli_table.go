@@ -11,6 +11,18 @@ func cliTableBorderStyle(c color.Color) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(c)
 }
 
+func cliColor(c, text string) string {
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(c)).Render(text)
+}
+
+func cliBold(c, text string) string {
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(c)).Bold(true).Render(text)
+}
+
+func cliItalic(c, text string) string {
+	return lipgloss.NewStyle().Foreground(lipgloss.Color(c)).Italic(true).Render(text)
+}
+
 func cliTableCellStyle(fg color.Color, bold bool) lipgloss.Style {
 	s := lipgloss.NewStyle().Padding(0, 1)
 	if fg != nil {

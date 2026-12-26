@@ -39,9 +39,9 @@ var width = sync.OnceValue(func() int {
 	return min(w, 120)
 })
 
-func helpFn(c *cobra.Command, w *colorprofile.Writer, styles Styles) {
+func helpFn(c *cobra.Command, w *colorprofile.Writer, styles *Styles) {
 	writeLongShort(w, styles, cmp.Or(c.Long, c.Short))
-	usage := styleUsage(c, styles.Codeblock.Program, true)
+	usage := styleUsage(c, &styles.Codeblock.Program, true)
 	examples := styleExamples(c, styles)
 
 	padding := styles.Codeblock.Base.GetHorizontalPadding()
@@ -143,7 +143,7 @@ func isUsageError(err error) bool {
 	return false
 }
 
-func writeLongShort(w *colorprofile.Writer, styles Styles, longShort string) {
+func writeLongShort(w *colorprofile.Writer, styles *Styles, longShort string) {
 	if longShort == "" {
 		return
 	}
@@ -153,7 +153,7 @@ func writeLongShort(w *colorprofile.Writer, styles Styles, longShort string) {
 
 var otherArgsRe = lazyre.New(`(\[.*\])`)
 
-func styleUsage(c *cobra.Command, styles Program, complete bool) string {
+func styleUsage(c *cobra.Command, styles *Program, complete bool) string {
 	u := c.Use
 	if complete {
 		u = c.UseLine()
@@ -214,7 +214,7 @@ func styleUsage(c *cobra.Command, styles Program, complete bool) string {
 	return lipgloss.JoinHorizontal(lipgloss.Left, useLine...)
 }
 
-func styleExamples(c *cobra.Command, styles Styles) []string {
+func styleExamples(c *cobra.Command, styles *Styles) []string {
 	if c.Example == "" {
 		return nil
 	}
@@ -226,7 +226,7 @@ func styleExamples(c *cobra.Command, styles Styles) []string {
 		if (i == 0 || i == len(examples)-1) && line == "" {
 			continue
 		}
-		s := styleExample(c, line, indent, styles.Codeblock)
+		s := styleExample(c, line, indent, &styles.Codeblock)
 		usage = append(usage, s)
 		indent = len(line) > 1 && (line[len(line)-1] == '\\' || line[len(line)-1] == '|')
 	}
@@ -234,7 +234,7 @@ func styleExamples(c *cobra.Command, styles Styles) []string {
 	return usage
 }
 
-func styleExample(c *cobra.Command, line string, indent bool, styles Codeblock) string {
+func styleExample(c *cobra.Command, line string, indent bool, styles *Codeblock) string {
 	if strings.HasPrefix(line, "# ") {
 		return lipgloss.JoinHorizontal(
 			lipgloss.Left,
@@ -361,7 +361,7 @@ func FlagUsage(f *pflag.Flag) string {
 	return f.Usage
 }
 
-func evalFlags(c *cobra.Command, styles Styles) (map[string]string, []string) {
+func evalFlags(c *cobra.Command, styles *Styles) (map[string]string, []string) {
 	flags := map[string]string{}
 	keys := []string{}
 	c.Flags().VisitAll(func(f *pflag.Flag) {
@@ -407,7 +407,7 @@ func evalFlags(c *cobra.Command, styles Styles) (map[string]string, []string) {
 	return flags, keys
 }
 
-func evalCmds(c *cobra.Command, styles Styles) (map[string](map[string]string), []string) {
+func evalCmds(c *cobra.Command, styles *Styles) (map[string](map[string]string), []string) {
 	padStyle := lipgloss.NewStyle().PaddingLeft(0) //nolint:mnd
 	keys := []string{}
 	cmds := map[string]map[string]string{}
@@ -418,7 +418,7 @@ func evalCmds(c *cobra.Command, styles Styles) (map[string](map[string]string), 
 		if _, ok := cmds[sc.GroupID]; !ok {
 			cmds[sc.GroupID] = map[string]string{}
 		}
-		key := padStyle.Render(styleUsage(sc, styles.Program, false))
+		key := padStyle.Render(styleUsage(sc, &styles.Program, false))
 		help := styles.FlagDescription.Render(sc.Short)
 		cmds[sc.GroupID][key] = help
 		keys = append(keys, key)
@@ -436,7 +436,7 @@ func evalGroups(c *cobra.Command) (map[string]string, []string) {
 	return groups, append(ids, "")
 }
 
-func renderGroup(w io.Writer, styles Styles, space int, name string, items iter.Seq2[string, string]) {
+func renderGroup(w io.Writer, styles *Styles, space int, name string, items iter.Seq2[string, string]) {
 	_, _ = fmt.Fprintln(w, styles.Title.Render(name))
 	for key, help := range items {
 		_, _ = fmt.Fprintln(w, lipgloss.JoinHorizontal(
