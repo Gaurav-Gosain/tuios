@@ -360,8 +360,14 @@ type protocolTurns struct {
 }
 
 type protocolHistory struct {
-	Current string          `json:"current,omitempty"`
-	Turns   []ReadAgentTurn `json:"turns,omitempty"`
+	Current  string             `json:"current,omitempty"`
+	Turns    []ReadAgentTurn    `json:"turns,omitempty"`
+	Controls []protocolControls `json:"controls,omitempty"`
+}
+
+type protocolControls struct {
+	Verbs []string `json:"verbs,omitempty"`
+	PID   int      `json:"pid,omitempty"`
 }
 
 func (p *protocolTurns) handoffState() map[string]protocolHistory {
@@ -369,7 +375,11 @@ func (p *protocolTurns) handoffState() map[string]protocolHistory {
 	defer p.mu.Unlock()
 	out := make(map[string]protocolHistory, len(p.panes))
 	for window, h := range p.panes {
-		out[window] = protocolHistory{Current: h.Current, Turns: slices.Clone(h.Turns)}
+		rec := protocolHistory{Current: h.Current, Turns: slices.Clone(h.Turns)}
+		for i := range h.Turns {
+			rec.Controls = append(rec.Controls, protocolControls{Verbs: h.Turns[i].controls, PID: h.Turns[i].reporterPID})
+		}
+		out[window] = rec
 	}
 	return out
 }
@@ -381,7 +391,11 @@ func (p *protocolTurns) restore(panes map[string]protocolHistory) {
 	for window, h := range panes {
 		for i := range h.Turns {
 			h.Turns[i].joinSelf()
+			if i < len(h.Controls) {
+				h.Turns[i].controls, h.Turns[i].reporterPID = h.Controls[i].Verbs, h.Controls[i].PID
+			}
 		}
+		h.Controls = nil
 		p.panes[window] = &h
 	}
 }

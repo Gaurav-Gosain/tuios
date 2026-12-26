@@ -38,7 +38,7 @@ var handoffFields = []struct {
 		"read again from the pane, the config or the session":       "vtSize sessionID home host cmd debug ownShell expectsMarks statusSeen focusReporting sshOffer recording logging",
 		"lost, and back with the next report of the program":        "answered boxSeen agentProgress lastProgress agentNotify progStatusOutside runClaim dnd",
 		"local fault history and the stopped state of the emulator": "vtFaults vtFrozen",
-		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq",
+		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq stoppingTurn",
 	}},
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
 		workspaceTrail returnTo crew tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
@@ -219,7 +219,7 @@ func TestEveryDaemonFieldIsCarriedOrNamed(t *testing.T) {
 			t.Errorf("streamEvent.%s is unexported, so the ring's JSON drops it in a live upgrade; carry it in handoffEvents", f.Name)
 		}
 	}
-	for _, v := range []any{shellRecord{}, shellCommandRecord{}, eventCounters{}, resizeMark{}, childWaitRecord{}, protocolHistory{}, kittyReplayRecord{}} {
+	for _, v := range []any{shellRecord{}, shellCommandRecord{}, eventCounters{}, resizeMark{}, childWaitRecord{}, protocolHistory{}, protocolControls{}, kittyReplayRecord{}} {
 		typ := reflect.TypeOf(v)
 		for i := range typ.NumField() {
 			if f := typ.Field(i); !f.IsExported() {

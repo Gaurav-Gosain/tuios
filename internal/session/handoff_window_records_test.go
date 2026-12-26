@@ -93,6 +93,25 @@ func TestAnUpgradeKeepsTheAnswersOfAProtocolAgent(t *testing.T) {
 	}
 }
 
+// TestAnUpgradeKeepsTheControlsOfARunningTurn: a protocol turn that runs during
+// an upgrade can still be stopped and corrected by its own process after it.
+func TestAnUpgradeKeepsTheControlsOfARunningTurn(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	id := makeSessionWithWindow(t, d, "s").GetState().Windows[0].ID
+	d.markProtocolPane(id, "codex")
+	d.noteProtocolTurn(id, &agentproto.TurnRecord{Key: "done", Stop: agentproto.StopFinished, Answer: "Yes."}, 41)
+	d.noteProtocolTurn(id, &agentproto.TurnRecord{Key: "active", Controls: []string{"stop-turn", "steer-agent"}}, 42)
+	upgradeWindowRecords(t, d)
+	for _, verb := range []string{"stop-turn", "steer-agent"} {
+		if got := d.protoTurns.controlKey(id, 42, verb); got != "active" {
+			t.Errorf("%s selects turn %q after the upgrade, want active", verb, got)
+		}
+	}
+	if got := d.protoTurns.controlKey(id, 43, "stop-turn"); got != "" {
+		t.Errorf("another process may stop turn %q", got)
+	}
+}
+
 // TestAnUpgradeKeepsTheRepliesOfThePerson: the person steps back through the
 // messages they sent to an agent, with the pictures in them, also after an
 // upgrade. The target that was used last is still the last to be dropped.
