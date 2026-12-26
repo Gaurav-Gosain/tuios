@@ -102,6 +102,7 @@ func TestPackedTablesFollowTheConstants(t *testing.T) {
 		"appearance.sidebar.subagent_collapse":    SidebarSubagentCollapseValues,
 		"startup.layout":                          LayoutModes,
 		"agents.view_list":                        AgentsViewLists,
+		"agents.map_layout":                       AgentsMapLayouts,
 		"agents.mermaid":                          AgentsMermaids,
 		"agents.askpass":                          AskpassModes,
 		"agents.name_hint":                        NameHints,

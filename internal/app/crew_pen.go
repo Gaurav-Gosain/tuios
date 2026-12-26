@@ -7,7 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/colorprofile"
+
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -31,13 +34,25 @@ var (
 	crewBarsText = [9]string{" ", "_", ".", ",", "-", "=", "+", "*", "#"}
 )
 
+const (
+	crewStrokeThin = iota
+	crewStrokeWork
+	crewStrokeWait
+	crewStrokeStop
+)
+
+var (
+	crewStrokesASCII = [...]string{"-", "=", "!", "x"}
+	crewStrokesPlain = [...]string{"─", "━", "╍", "┅"}
+)
+
 type crewPoint struct{ x, y int }
 
 type crewCell struct {
 	mask, net uint8
 	rank      uint8
 	lock      bool
-	heavy     bool
+	stroke    uint8
 	ink       color.Color
 }
 
@@ -184,11 +199,11 @@ func (p *crewPen) seg(x, y int, mask, net, rank uint8, ink color.Color) {
 		c.mask, c.net, c.rank, c.ink = mask, net, rank, ink
 	case c.net != net && net != 0 && c.net != 0:
 		if rank > c.rank {
-			c.mask, c.net, c.rank, c.ink = mask, net, rank, ink
+			c.mask, c.net, c.rank, c.ink, c.stroke = mask, net, rank, ink, crewStrokeThin
 		}
 	default:
 		c.mask |= mask
-		if rank >= c.rank {
+		if rank >= c.rank && c.stroke == crewStrokeThin {
 			c.rank, c.ink = rank, ink
 		}
 	}
@@ -252,27 +267,36 @@ func (p *crewPen) frame(x, y, w, h int, rank uint8, ink color.Color) {
 	p.seg(x+w-1, y+h-1, crewUp|crewLeft, 0, rank, ink)
 }
 
-func (p *crewPen) flush() {
-	box, heavy := &crewBox, "━"
-	if p.l.ascii {
-		box, heavy = &crewBoxASCII, "="
+func (p *crewPen) strokeGlyph(stroke, mask uint8) string {
+	switch {
+	case stroke == crewStrokeThin && p.l.ascii:
+		return crewBoxASCII[mask&15]
+	case stroke == crewStrokeThin:
+		return crewBox[mask&15]
+	case p.l.ascii:
+		return crewStrokesASCII[stroke]
+	case noColor(p.l.pal.Attention) || theme.ColorProfile() <= colorprofile.ASCII:
+		return crewStrokesPlain[stroke]
 	}
+	return "━"
+}
+
+func (p *crewPen) flush() {
 	for y := range p.h {
 		for x := range p.w {
 			c := &p.cells[y*p.w+x]
 			if c.mask == 0 || c.lock {
 				continue
 			}
-			t := box[c.mask&15]
-			if c.heavy {
-				t = heavy
-			}
-			p.c.text(x, y, 0, ckSeg{t: t, fg: c.ink})
+			p.c.text(x, y, 0, ckSeg{t: p.strokeGlyph(c.stroke, c.mask), fg: c.ink})
 		}
 	}
 }
 
 func (p *crewPen) meter(x, y, w int, share float64) {
+	if y < 0 || y >= p.h {
+		return
+	}
 	n := min(int(float64(w)*share+0.5), w)
 	if share > 0.02 {
 		n = max(n, 1)
@@ -284,7 +308,7 @@ func (p *crewPen) meter(x, y, w int, share float64) {
 		if c.mask == 0 {
 			continue
 		}
-		c.heavy, c.rank = true, 50
+		c.stroke, c.rank = crewStrokeWork, 50
 		c.ink = p.mix(low, busy, min(float64(i+1)/float64(w)*1.4+0.1, 1))
 	}
 }
@@ -538,8 +562,14 @@ func (p *crewPen) agentCard(i, x, y, w, h int, on bool) {
 	n := &p.mod.nodes[i]
 	p.card(i, x, y, w, h, on)
 	t, ink := p.saying(n)
-	p.put(x+2, y+1, x+w-2, ckSeg{t: ckTrunc(t, w-4), fg: ink})
-	if h > 3 {
+	lines := []string{ckTrunc(t, w-4)}
+	if p.asks(i) {
+		lines = crewWrap(t, w-4, max(h-2, 1))
+	}
+	for k, line := range lines {
+		p.put(x+2, y+1+k, x+w-2, ckSeg{t: line, fg: ink})
+	}
+	if h > 3 && len(lines) < 2 {
 		room := w - 4
 		if n.usage != nil && n.measured && w >= 30 {
 			p.graph(x+w-14, y+2, 12, 1, p.sum([]int{i}, 12, true), p.full, p.l.pal.Busy)
@@ -570,9 +600,12 @@ func (p *crewPen) agentLine(i, x, y, w, nameW int, on bool) {
 		right = p.putR(right, y, ckSeg{t: p.age(n.at), fg: p.l.pal.FgMute})
 	}
 	right = min(right, x+w-6) - 2
+	if right-x-6-nameW < 10 {
+		nameW = right - x - 4
+	}
 	s.t = ckTrunc(p.titleOf(n), min(nameW, right-x-4))
 	p.put(x+2, y, right, ckSeg{t: g + " ", fg: ink}, s)
-	if at := x + 4 + nameW + 2; right-at >= 6 {
+	if at := x + 4 + nameW + 2; right-at >= 10 {
 		t, tone := p.saying(n)
 		if n.class != crewNeeds && n.class != crewStopped {
 			tone = p.l.pal.FgMute

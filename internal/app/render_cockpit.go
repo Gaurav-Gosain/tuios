@@ -508,7 +508,7 @@ func (m *OS) drawRegionMark(c *ckCanvas, l ckLook, y, hdrY, top int) {
 	c.text(b.x0, y, b.x1, ckSeg{t: strings.Repeat("▁", b.x1-b.x0), fg: l.pal.Accent})
 }
 
-const ckNameViewBelow = 112
+const ckNameViewBelow = 128
 
 func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	st := &m.Inbox
@@ -558,7 +558,7 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	named := ck.mp.on && c.w < ckNameViewBelow
 	x := left
 	if named {
-		x = c.text(left, y, 0, ckSeg{t: "Map ", fg: pal.Fg, attrs: ckBold}, ckSeg{t: l.g(ckGlyphExpand), fg: pal.FgMute})
+		x = c.text(left, y, 0, ckSeg{t: m.crewLayoutLabel() + " ", fg: pal.Fg, attrs: ckBold}, ckSeg{t: l.g(ckGlyphExpand), fg: pal.FgMute})
 		ck.hits = append(ck.hits, ckHit{x0: left, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "board"})
 		ck.anchors["board"] = ckAnchor{x: left, y: y, w: x - left}
 	} else {
@@ -655,6 +655,9 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	}
 	if ck.mp.on {
 		view, viewInk = "Map", ckSeg{fg: pal.Fg, attrs: ckBold}
+		if x+crewSwitchWide+len("Map ")+4 > sx-3 {
+			view = m.crewLayoutLabel()
+		}
 	}
 	viewInk.t = view + " "
 	if viewSegs := []ckSeg{viewInk, {t: l.g(ckGlyphExpand), fg: pal.FgMute}}; !named && fits(viewSegs...) {
@@ -663,6 +666,9 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		ck.hits = append(ck.hits, ckHit{x0: bx0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "board"})
 		ck.anchors["board"] = ckAnchor{x: bx0, y: y, w: x - bx0}
 		x += 3
+	}
+	if ck.mp.on && !named {
+		x = m.drawCrewSwitch(c, l, x, y, top, sx-3)
 	}
 	if groupSegs := []ckSeg{{t: "Group: " + m.ckGroupingName() + " ", fg: pal.FgDim}, {t: l.g(ckGlyphExpand), fg: pal.FgMute}}; !ck.board && !ck.mp.on && fits(groupSegs...) {
 		gx0 := x

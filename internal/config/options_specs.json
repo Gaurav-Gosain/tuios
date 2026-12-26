@@ -2097,6 +2097,19 @@
     "fallback": "column"
   },
   {
+    "path": "agents.map_layout",
+    "type": "string",
+    "section": "agents",
+    "description": "The layout in which the map of the agents view starts. line: who leads whom. machines: each machine with its crews. time: when each agent started and what they sent. The B key goes to the next layout, and the view keeps that choice.",
+    "accepted": [
+      "line",
+      "machines",
+      "time"
+    ],
+    "default": "",
+    "fallback": "line"
+  },
+  {
     "path": "agents.mermaid",
     "type": "string",
     "section": "agents",

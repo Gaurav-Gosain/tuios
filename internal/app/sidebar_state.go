@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -49,6 +50,7 @@ type sidebarStateFile struct {
 	AgentsSideHidden       bool                `json:"agents_side_hidden,omitempty"`
 	AgentsGroup            string              `json:"agents_group,omitempty"`
 	AgentsMap              bool                `json:"agents_map,omitempty"`
+	AgentsMapLayout        string              `json:"agents_map_layout,omitempty"`
 	AgentsMachine          string              `json:"agents_machine,omitempty"`
 	HostsOrder             []string            `json:"hosts_order,omitempty"`
 	HostsCollapsed         []string            `json:"hosts_collapsed,omitempty"`
@@ -114,6 +116,9 @@ func (m *OS) loadSidebarState() {
 	m.Inbox.ck.machine = st.AgentsMachine
 	m.applyMachineScope()
 	m.Inbox.ck.mp.on = st.AgentsMap
+	if slices.Contains(config.AgentsMapLayouts, st.AgentsMapLayout) {
+		m.Inbox.ck.mp.layout = st.AgentsMapLayout
+	}
 	switch st.AgentsGroup {
 	case ckGroupSession, ckGroupMachine, ckGroupProject:
 		m.Inbox.ck.groupBy = st.AgentsGroup
@@ -246,6 +251,7 @@ func (m *OS) saveSidebarState() {
 		AgentsSideHidden:       m.Inbox.ck.sideHidden,
 		AgentsGroup:            m.Inbox.ck.groupBy,
 		AgentsMap:              m.Inbox.ck.mp.on,
+		AgentsMapLayout:        m.Inbox.ck.mp.layout,
 		AgentsMachine:          m.Inbox.ck.machine,
 		AgentNoticesDismissed:  collapsedRepoList(m.agentNoticesDismissed),
 		MachineOffersNever:     collapsedRepoList(m.machineOffersNever),

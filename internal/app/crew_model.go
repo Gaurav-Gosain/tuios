@@ -38,6 +38,8 @@ type crewNode struct {
 	measured bool
 	usage    *crewUsage
 	at       int64
+	start    int64
+	states   []session.CrewMark
 }
 
 type crewGroup struct {
@@ -126,6 +128,7 @@ func (m *OS) buildCrewModel(list []sidebarAgentEntry, rows []ckRow) *crewModel {
 		if h := mp.hosts[e.Host]; h != nil {
 			if a, ok := h.agents[e.WindowID]; ok {
 				n.work, n.model = printableTitle(a.Work), printableTitle(a.Model)
+				n.start, n.states = a.Started, a.States
 				if n.last == "" {
 					n.last = printableTitle(a.Message)
 				}

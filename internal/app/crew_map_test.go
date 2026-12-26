@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -25,6 +26,9 @@ func crewMapOS(b testing.TB, w, h int, parents []int) *OS {
 		win := &terminal.Window{ID: id(i), CustomName: "Name" + strconv.Itoa(i), Workspace: 1, AgentHarness: "claude-code",
 			AgentState: states[i%len(states)], AgentMessage: "Reads the long plan of the ferry release again", AgentStateAt: now.Add(-5 * time.Minute).UnixNano()}
 		a := session.CrewAgent{Window: id(i), Work: "Moves the old bookings to the new table"}
+		if i%6 != 5 {
+			a.Started = now.Add(-time.Duration(6+i*11%90) * time.Minute).UnixNano()
+		}
 		if up >= 0 {
 			win.StartedBySession, win.StartedByWindow, win.AgentChild = "s", id(up), true
 			a.Parent = &session.PaneRef{Session: "s", Window: id(up)}
@@ -55,9 +59,10 @@ func crewStar(n int) []int {
 	return out
 }
 
-// TestCrewMapReachesEveryAgent draws crews of many shapes at many sizes. The
-// frame must have the size of the screen and name the selected agent, and the
-// arrow keys must reach each agent.
+// TestCrewMapReachesEveryAgent draws crews of many shapes at many sizes in each
+// layout, with some agents on a second machine. The frame must have the size of
+// the screen and name the selected agent, and the arrow keys must reach each
+// agent.
 func TestCrewMapReachesEveryAgent(t *testing.T) {
 	crews := map[string][]int{
 		"one agent":        {-1},
@@ -78,9 +83,31 @@ func TestCrewMapReachesEveryAgent(t *testing.T) {
 	crews["forty crews"] = wide
 	sizes := [][2]int{{50, 14}, {80, 24}, {100, 30}, {120, 35}, {169, 40}, {170, 40}, {200, 55}, {260, 80}}
 	for name, parents := range crews {
-		for _, size := range sizes {
-			t.Run(name+" "+strconv.Itoa(size[0]), func(t *testing.T) {
+		for k := range len(sizes) * len(config.AgentsMapLayouts) {
+			size, layout := sizes[k/len(config.AgentsMapLayouts)], config.AgentsMapLayouts[k%len(config.AgentsMapLayouts)]
+			t.Run(name+" "+layout+" "+strconv.Itoa(size[0]), func(t *testing.T) {
+				if len(parents) > 80 && size[0] != 80 && size[0] != 200 {
+					t.Skip("the small crews cover this size")
+				}
 				m := crewMapOS(t, size[0], size[1], parents)
+				var placed *crewModel
+				draw := func() {
+					m.renderInbox()
+					mod := m.Inbox.ck.mp.model
+					if mod == placed {
+						return
+					}
+					placed = mod
+					for i := range mod.nodes {
+						if i%5 == 2 {
+							mod.nodes[i].e.Host = "macbook"
+						}
+					}
+					m.renderInbox()
+				}
+				m.crewSetLayout(layout)
+				m.Inbox.ck.mp.glide = crewGlide{}
+				draw()
 				seen, next := map[string]bool{}, []string{}
 				visit := func() {
 					frame := crewFrame(m)
@@ -107,7 +134,7 @@ func TestCrewMapReachesEveryAgent(t *testing.T) {
 					next = next[1:]
 					for _, d := range [][2]int{{0, 1}, {0, -1}, {1, 0}, {-1, 0}} {
 						m.cockpitSelectKey(at)
-						m.renderInbox()
+						draw()
 						m.crewStep(d[0], d[1])
 						visit()
 					}
@@ -164,5 +191,56 @@ func BenchmarkCrewMap50Data(b *testing.B) {
 	for b.Loop() {
 		m.Inbox.ck.mp.changed()
 		m.renderInbox()
+	}
+}
+
+// TestCrewShowsWholeQuestions selects a waiting agent with a long question.
+// Each word of the question must be on the screen in Machines and Time.
+func TestCrewShowsWholeQuestions(t *testing.T) {
+	const question = "Which harbor gets the evening ferry when both Piraeus and Rafina close because of strong wind tomorrow?"
+	for _, layout := range []string{config.AgentsMapMachines, config.AgentsMapTime} {
+		for _, size := range [][2]int{{80, 24}, {100, 30}, {120, 40}, {200, 55}} {
+			t.Run(layout+" "+strconv.Itoa(size[0]), func(t *testing.T) {
+				m := crewMapOS(t, size[0], size[1], []int{-1, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2})
+				m.Windows[9].AgentMessage = question
+				m.crewSetLayout(layout)
+				m.Inbox.ck.mp.glide = crewGlide{}
+				m.cockpitTouchRows()
+				m.renderInbox()
+				mod := m.Inbox.ck.mp.model
+				m.cockpitSelectKey(mod.nodes[mod.byID["agent-9"]].row.key)
+				frame := crewFrame(m)
+				for word := range strings.FieldsSeq(question) {
+					if !strings.Contains(frame, word) {
+						t.Fatalf("ASSERTION: the word %s of the question is not on the screen:\n%s", word, frame)
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestCrewBeltShowsRecordedStates draws ten minutes of one agent, one minute
+// for each cell. Each cell must have the state of its minute, a question of a
+// few seconds must stay visible, and time without a record must stay empty. The
+// last cell has the state of now.
+func TestCrewBeltShowsRecordedStates(t *testing.T) {
+	const second = int64(time.Second)
+	now := 6000 * second
+	ago := func(minutes float64) int64 { return now - int64(minutes*60)*second }
+	n := crewNode{at: ago(1.5), e: sidebarAgentEntry{State: "errored"}, states: []session.CrewMark{
+		{At: ago(8.5), State: "working"}, {At: ago(5.1), State: "needs_input"}, {At: ago(5), State: "working"},
+		{At: ago(3.5), State: "done"}, {At: ago(2.5), State: "working"},
+	}}
+	a := crewAxis{l1: 10, now: now, span: 600 * second}
+	want := []crewClass{crewClasses, crewClasses, crewWorks, crewWorks, crewWorks, crewNeeds, crewWorks, crewQuiet, crewWorks, crewStopped, crewStopped}
+	if got := a.belt(n.stretches(now)); !slices.Equal(got, want) {
+		t.Fatalf("ASSERTION: the belt is %v, want %v", got, want)
+	}
+	n.states = append(n.states, session.CrewMark{At: n.at, State: "errored"})
+	n.at, n.e.State = ago(0.1), "working"
+	want[10] = crewWorks
+	if got := a.belt(n.stretches(now)); !slices.Equal(got, want) {
+		t.Fatalf("ASSERTION: the last cell is not the state of now: %v, want %v", got, want)
 	}
 }

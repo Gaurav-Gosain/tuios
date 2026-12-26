@@ -325,3 +325,60 @@ func TestCrewWatchEnds(t *testing.T) {
 		})
 	}
 }
+
+// TestCrewKeepsStartTimes fills the history past its limit. The start of each
+// agent must stay until the agent ends.
+func TestCrewKeepsStartTimes(t *testing.T) {
+	var r crewTrail
+	r.push(CrewEvent{Kind: "started", To: "a", At: 10})
+	r.push(CrewEvent{Kind: "started", To: "b", At: 20})
+	for i := range 2 * crewLimit {
+		r.push(CrewEvent{Kind: "read", From: "a", To: "b", At: int64(100 + i)})
+	}
+	r.push(CrewEvent{Kind: "ended", From: "b"})
+	if got := r.starts(); len(got) != 1 || got["a"] != 10 {
+		t.Fatalf("ASSERTION: the starts are %v, want a at 10", got)
+	}
+	var next, older crewTrail
+	next.adopt(r.snapshot(), r.starts(), r.states())
+	if got := next.starts(); len(got) != 1 || got["a"] != 10 {
+		t.Fatalf("ASSERTION: after an upgrade the starts are %v, want a at 10", got)
+	}
+	older.adopt([]CrewEvent{{Kind: "started", To: "c", At: 30}, {Kind: "started", To: "d", At: 40}, {Kind: "ended", From: "d"}}, nil, nil)
+	if got := older.starts(); len(got) != 1 || got["c"] != 30 {
+		t.Fatalf("ASSERTION: from an older daemon the starts are %v, want c at 30", got)
+	}
+}
+
+// TestCrewKeepsStateChanges drives one agent through more turns than the
+// daemon keeps. Each change must be there once, with the newest at the end,
+// and the marks must end with the agent.
+func TestCrewKeepsStateChanges(t *testing.T) {
+	var r crewTrail
+	say := func(from, to string) {
+		r.lifecycle(SessionEvent{Type: EventAgentState, Window: "a", State: to, hookPrevState: from})
+	}
+	say("none", "working")
+	say("working", "working")
+	say("working", "needs_input")
+	if got := r.states()["a"]; len(got) != 2 || got[0].State != "working" || got[1].State != "needs_input" || got[1].At < got[0].At {
+		t.Fatalf("ASSERTION: the marks are %+v, want working and then needs_input", got)
+	}
+	for range crewMarks {
+		say("needs_input", "working")
+		say("working", "needs_input")
+	}
+	got := r.states()["a"]
+	if len(got) != crewMarks || got[crewMarks-1].State != "needs_input" || got[crewMarks-2].State != "working" {
+		t.Fatalf("ASSERTION: %d marks, the newest %+v, want %d that end with needs_input", len(got), got[len(got)-2:], crewMarks)
+	}
+	var next crewTrail
+	next.adopt(r.snapshot(), r.starts(), r.states())
+	if n := len(next.states()["a"]); n != crewMarks {
+		t.Fatalf("ASSERTION: %d marks after an upgrade, want %d", n, crewMarks)
+	}
+	say("needs_input", "none")
+	if got := r.states(); len(got) != 0 {
+		t.Fatalf("ASSERTION: an ended agent keeps the marks %v", got)
+	}
+}

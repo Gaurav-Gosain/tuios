@@ -500,6 +500,7 @@ func init() {
 			{path: "agents.fold_working", label: "Fold Working"},
 			{path: "agents.answer_advance", label: "Next after an answer"},
 			{path: "agents.view_list", label: "Agent list"},
+			{path: "agents.map_layout", label: "Map layout"},
 			{path: "agents.mermaid", label: "Mermaid diagrams"},
 			{path: "agents.askpass"},
 			{path: "agents.name_hint", label: "Agents name their panes"},

@@ -12,6 +12,10 @@ import (
 // the arrow keys follow the crew. O again shows the agents with the same agent
 // selected. The view menu picks the map too, and a new client keeps it.
 //
+// The map starts in the layout of agents.map_layout. B, the header and the
+// view menu go to another layout, the arrow goes back in time, and each keeps
+// the selected agent. A new client keeps the layout.
+//
 // Negative controls: with no parent read, the map has no card "Booking" that
 // leads two agents. With the map not in the state file, the new client shows
 // the list.
@@ -19,6 +23,7 @@ func TestCockpitMap(t *testing.T) {
 	base := t.TempDir()
 	killDaemon(t, base)
 	useShippedLooks(base)
+	writeConfig(t, base, "[agents]\nmap_layout = \"machines\"\n")
 	for _, s := range []string{"home", "ferry"} {
 		if out, err := tuiosCLI(t, base, "new", s, "--detach"); err != nil {
 			t.Fatalf("create session %s: %v\n%s", s, err, out)
@@ -66,8 +71,20 @@ func TestCockpitMap(t *testing.T) {
 		waitText(t, term, "the agents view", "New agent", "Harbor-lead")
 		return term
 	}
+	layout := func(term *tuitest.Terminal, what string, want ...string) {
+		t.Helper()
+		if err := term.WaitFor(func(s tuitest.Screen) bool { return containsAll(s.Text(), want...) }, uiTimeout); err != nil {
+			t.Fatalf("ASSERTION: %s: %v\n%s", what, err, term.Snapshot())
+		}
+	}
 	term := open(200, 50)
 	ckPress(t, term, "O")
+	layout(term, "the map did not start with the layout of the config", "next crew", "cores", "Straight from you")
+	saveCockpitFrames(t, term, "map-machines")
+	ckPress(t, term, "B")
+	layout(term, "B did not go to Time", "more or less time", "now", "waits for you")
+	saveCockpitFrames(t, term, "map-time")
+	ckPress(t, term, "B")
 	if err := term.WaitFor(mapShown, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: O did not show the map: %v\n%s", err, term.Snapshot())
 	}
@@ -78,6 +95,13 @@ func TestCockpitMap(t *testing.T) {
 		t.Fatalf("ASSERTION: the arrows did not go from the lead to its sub lead and its first agent: %v\n%s", err, term.Snapshot())
 	}
 	saveCockpitFrames(t, term, "map")
+	ckPress(t, term, "[")
+	layout(term, "[ did not go back in time at the same agent", "more or less time", "Refund-rules", "last 3 min")
+	header, x := findText(t, term, "Line")
+	mouseClick(t, term, x+1, header, tuitest.MouseLeft, 0)
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return mapShown(s) && selected(s, "Refund-rules") }, uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: a click on Line did not show the line at the same agent: %v\n%s", err, term.Snapshot())
+	}
 
 	ckPress(t, term, "O")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -85,7 +109,7 @@ func TestCockpitMap(t *testing.T) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: O did not show the agents again with the same agent: %v\n%s", err, term.Snapshot())
 	}
-	header, x := findText(t, term, "Board")
+	header, x = findText(t, term, "Board")
 	mouseClick(t, term, x+1, header, tuitest.MouseLeft, 0)
 	waitText(t, term, "the view menu", "who works for whom")
 	r, c := menuRow(term.Screen(), header, "Map")
@@ -97,10 +121,17 @@ func TestCockpitMap(t *testing.T) {
 	ckPress(t, term, "q")
 	again := open(100, 30)
 	if err := again.WaitFor(func(s tuitest.Screen) bool {
-		return containsAll(s.Text(), "Map", "Harbor-lead", "Booking", "along the line")
+		return containsAll(s.Text(), "Line", "Harbor-lead", "Booking", "along the line")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: a new client did not keep the map: %v\n%s", err, again.Snapshot())
 	}
 	saveCockpitFrames(t, again, "map-narrow")
+	header, x = findText(t, again, "Line")
+	mouseClick(t, again, x+1, header, tuitest.MouseLeft, 0)
+	waitText(t, again, "the layouts in the view menu", "who works where")
+	r, c = menuRow(again.Screen(), header, "Map: machines")
+	mouseClick(t, again, c, r, tuitest.MouseLeft, 0)
+	layout(again, "the view menu did not show Machines", "next crew", "Harbor-lead", "cores")
+	saveCockpitFrames(t, again, "map-machines-narrow")
 	alive(t, again, "after the map")
 }

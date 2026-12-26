@@ -1372,6 +1372,8 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 		return m.CockpitDispatchPause()
 	case "search":
 		m.InboxStartSelect()
+	case "map:" + config.AgentsMapLine, "map:" + config.AgentsMapMachines, "map:" + config.AgentsMapTime:
+		m.crewSetLayout(strings.TrimPrefix(action, "map:"))
 	case "needs":
 		m.CockpitCycleFilter()
 	case "next-needs":

@@ -270,7 +270,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `T` | `inbox_block_picture` | Agents view: draw the lowest Mermaid diagram on screen as a picture, or as text |
 | `V` | `inbox_block_source` | Agents view: show the lowest diagram on screen as its source, or as the diagram again |
 | `b` | `inbox_board` | Agents view: show the task board, or the agents again |
-| `B` | `inbox_board_layout` | Agents view: show the board as columns or as a list |
+| `B` | `inbox_board_layout` | Agents view: show the board as columns or as a list. On the map, go to the next layout |
 | `.` | `inbox_child` | Agents view: select the next agent a card in the thread started or sent mail to. Enter opens its thread |
 | `q` | `inbox_close` | Agents view: close |
 | `C` | `inbox_code_copy` | Agents view: copy the code of the lowest code block on screen |
@@ -326,8 +326,8 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `s` | `inbox_sort` | Agents view: group by state, session, machine or project, or step the sort |
 | `L`, `shift+right` | `inbox_stage_next` | Agents view: move the card to the stage after |
 | `H`, `shift+left` | `inbox_stage_prev` | Agents view: move the card to the stage before |
-| `]` | `inbox_tab_next` | Agents view: the focus's tab to the right |
-| `[` | `inbox_tab_prev` | Agents view: the focus's tab to the left |
+| `]` | `inbox_tab_next` | Agents view: the focus's tab to the right. On the map, show less time |
+| `[` | `inbox_tab_prev` | Agents view: the focus's tab to the left. On the map, go back in time |
 | `t` | `inbox_take` | Agents view: take the card for the focused pane |
 | `E` | `inbox_trust_repo` | Agents view: trust every work folder of the repository an agent asks about |
 | `u` | `inbox_undo` | Agents view: undo the last dismiss, snooze or settle |

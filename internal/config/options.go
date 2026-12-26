@@ -269,7 +269,7 @@ func optionSpecsLoaded() []Option {
 				o.Check = CheckPaneLogDir
 			case "worktree.path":
 				o.Check = worktree.ValidatePathTemplate
-			case "agents.view_list", "agents.mermaid", "agents.askpass", "agents.name_hint",
+			case "agents.view_list", "agents.map_layout", "agents.mermaid", "agents.askpass", "agents.name_hint",
 				"agents.card_preview", "panes.navigator_layout", "review.focus", "review.scope":
 				o.Normalize = trimLower
 			case "notifications.agent.sound_mode":

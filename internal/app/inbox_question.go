@@ -41,7 +41,7 @@ func inboxAsksInPane(it session.AttentionItem) bool {
 // InboxQuestionFetch reads the prompt of the question under the cursor, once
 // per item and question.
 func (m *OS) InboxQuestionFetch() tea.Cmd {
-	if !m.ShowInbox || m.Inbox.Peek != nil {
+	if !m.ShowInbox || m.Inbox.Peek != nil || m.Inbox.ck.mp.on {
 		return nil
 	}
 	it, ok := m.inboxSelected()

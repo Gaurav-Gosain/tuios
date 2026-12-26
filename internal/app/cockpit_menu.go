@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -59,12 +61,16 @@ func (m *OS) cockpitMenuItems(action string) ([]ddItem, []func(m *OS) tea.Cmd) {
 			}
 			return nil
 		})
-		add(ddItem{label: "Map", note: "who works for whom", current: ck.mp.on}, func(m *OS) tea.Cmd {
-			if !m.Inbox.ck.mp.on {
-				return m.CockpitToggleMap()
-			}
-			return nil
-		})
+		if !ck.mp.on {
+			add(ddItem{label: "Map", note: "who works for whom"}, (*OS).CockpitToggleMap)
+			break
+		}
+		for _, n := range crewLayoutNames {
+			add(ddItem{label: "Map: " + strings.ToLower(n.label), note: n.note, current: n.layout == m.crewLayout()}, func(m *OS) tea.Cmd {
+				m.crewSetLayout(n.layout)
+				return nil
+			})
+		}
 	case "group":
 		by := m.ckGroupBy()
 		for i, name := range ckGroupingNames {

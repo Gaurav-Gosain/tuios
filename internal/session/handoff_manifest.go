@@ -51,6 +51,8 @@ type handoffWorking struct {
 
 type handoffSession struct {
 	Crew            []CrewEvent                    `json:"crew,omitempty"`
+	CrewBegan       map[string]int64               `json:"crew_began,omitempty"`
+	CrewMarks       map[string][]CrewMark          `json:"crew_marks,omitempty"`
 	Agents          map[string]handoffAgent        `json:"agents,omitempty"`
 	CompletionSeen  map[string]uint64              `json:"completion_seen,omitempty"`
 	Transcripts     map[string]handoffTranscript   `json:"transcripts,omitempty"`

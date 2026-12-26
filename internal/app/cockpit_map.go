@@ -25,6 +25,14 @@ type ckMap struct {
 	boxes    []crewPlaceBox
 	routes   map[int][]crewPoint
 	pen      crewPen
+	layout   string
+	glide    crewGlide
+	hall     map[string]int
+	cols     []crewColumn
+	hallAt   int
+	hallTo   int
+	reach    int
+	spanAt   int
 }
 
 func (mp *ckMap) changed() { mp.gen++ }
@@ -44,13 +52,14 @@ func (m *OS) CockpitToggleMap() tea.Cmd {
 	}
 	m.crewShow(!ck.mp.on)
 	m.saveSidebarState()
-	return m.crewMapSync()
+	return batchCmds(m.crewMapSync(), m.InboxQuestionFetch())
 }
 
 func (m *OS) crewShow(on bool) {
 	ck := &m.Inbox.ck
 	ck.mp.on = on
 	ck.mp.pulses, ck.mp.flash, ck.mp.boxes = nil, nil, nil
+	ck.mp.glide, ck.mp.hall, ck.mp.hallAt, ck.mp.reach = crewGlide{}, nil, 0, 0
 	ck.scroll, ck.follow = 0, true
 	if on {
 		ck.chip, ck.needsOnly, ck.zoom = 0, false, false
@@ -83,14 +92,31 @@ func (m *OS) drawMap(c *ckCanvas, l ckLook, y0, y1, top int, now time.Time) {
 		p.flush()
 		return
 	}
-	y0 += p.floor(y0)
-	p.drawLine(y0, y1)
+	layout := m.crewLayout()
+	strip := y0
+	y0 += p.floor(y0, layout != config.AgentsMapMachines)
+	switch layout {
+	case config.AgentsMapMachines:
+		p.drawHalls(y0, y1)
+	case config.AgentsMapTime:
+		p.drawTime(y0, y1)
+		if y0 > strip {
+			p.timeKey(strip)
+		}
+	default:
+		p.drawLine(y0, y1)
+	}
 	p.drawPulses()
+	p.glide(y0, y1)
 	p.flush()
 }
 
-func (p *crewPen) floor(y int) int {
+func (p *crewPen) floor(y int, machines bool) int {
 	pal := p.l.pal
+	quota := p.m.quotaShown(p.now)
+	if !machines && len(quota) == 0 {
+		return 0
+	}
 	byHost := map[string][]int{}
 	var hosts []string
 	for i := range p.mod.nodes {
@@ -102,6 +128,9 @@ func (p *crewPen) floor(y int) int {
 	}
 	x := 2
 	wide := p.w >= 130
+	if !machines {
+		hosts = nil
+	}
 	for _, h := range hosts {
 		ids := byHost[h]
 		cpu, mem, measured := p.mod.load(ids)
@@ -137,7 +166,7 @@ func (p *crewPen) floor(y int) int {
 		}
 		x = p.put(x, y, 0, after...) + 3
 	}
-	if rows := p.m.quotaShown(p.now); len(rows) > 0 {
+	if rows := quota; len(rows) > 0 {
 		for _, try := range [][2]bool{{true, false}, {false, false}, {true, true}, {false, true}} {
 			segs := p.l.quotaSegs(rows, try[0], try[1])
 			w := ckWidth(segs...)
@@ -195,6 +224,12 @@ func (m *OS) mapKey(action string) (tea.Cmd, bool) {
 		m.crewStep(-1, 0)
 	case config.ActionInboxOpen:
 		m.crewStep(1, 0)
+	case config.ActionInboxBoardLayout:
+		m.crewNextLayout()
+	case config.ActionInboxTabPrev:
+		m.crewReach(1)
+	case config.ActionInboxTabNext:
+		m.crewReach(-1)
 	case config.ActionInboxFirst:
 		m.crewSelect(0)
 	case config.ActionInboxLast:
@@ -205,7 +240,7 @@ func (m *OS) mapKey(action string) (tea.Cmd, bool) {
 	case config.ActionInboxAllow, config.ActionInboxAllowAlways, config.ActionInboxReject, config.ActionInboxDenyReason, config.ActionInboxPeek:
 		m.crewShow(false)
 	case config.ActionInboxSort, config.ActionInboxFilter, config.ActionInboxFold, config.ActionInboxPin, config.ActionInboxCompare,
-		config.ActionInboxPageUp, config.ActionInboxPageDown, config.ActionInboxTabPrev, config.ActionInboxTabNext, config.ActionInboxExpand,
+		config.ActionInboxPageUp, config.ActionInboxPageDown, config.ActionInboxExpand,
 		config.ActionInboxListNarrower, config.ActionInboxListWider, config.ActionInboxSide, config.ActionInboxZoom, config.ActionInboxViewList,
 		config.ActionInboxRegionNext, config.ActionInboxRegionPrev, config.ActionInboxDetailDown, config.ActionInboxDetailUp,
 		config.ActionInboxMark, config.ActionInboxMarkAll:
@@ -242,7 +277,16 @@ func (m *OS) crewStep(dx, dy int) {
 	if !ok {
 		return
 	}
-	if to := mod.step(mp.boxes, at, dx, dy); to >= 0 && to != at {
+	var to int
+	switch layout := m.crewLayout(); {
+	case layout == config.AgentsMapMachines:
+		to = mp.stepHalls(at, dx, dy)
+	case layout == config.AgentsMapTime && dy != 0:
+		to = mod.stepTime(at, dy)
+	default:
+		to = mod.step(mp.boxes, at, dx, dy)
+	}
+	if to >= 0 && to != at {
 		m.cockpitSelectKey(mod.nodes[to].row.key)
 		m.cockpitReplyFollow()
 	}
@@ -354,7 +398,11 @@ func (m *OS) mapHints() []overlay.Hint {
 		}
 		return []overlay.Hint{{Key: ka + " " + kb, Label: label}}
 	}
-	hints := pair(config.ActionInboxBack, config.ActionInboxOpen, "along the line")
+	along := "along the line"
+	if m.crewLayout() == config.AgentsMapMachines {
+		along = "next crew"
+	}
+	hints := pair(config.ActionInboxBack, config.ActionInboxOpen, along)
 	hints = append(hints, pair(config.ActionInboxDown, config.ActionInboxUp, "card")...)
 	if _, ok := m.cockpitAgent(); ok {
 		hints = append(hints, m.keyHints(config.ActionInboxGo, "open pane", config.ActionInboxReply, "reply")...)
@@ -362,7 +410,12 @@ func (m *OS) mapHints() []overlay.Hint {
 	if m.Inbox.ck.groupN[ckNeeds] > 0 {
 		hints = append(hints, m.keyHints(config.ActionInboxNextNeeds, "next needs you")...)
 	}
-	hints = append(hints, m.keyHints(config.ActionInboxNewAgent, "new agent", config.ActionInboxMap, "agents", config.ActionInboxBoard, "board",
+	if m.crewLayout() == config.AgentsMapTime {
+		hints = append(hints, pair(config.ActionInboxTabPrev, config.ActionInboxTabNext, "more or less time")...)
+	} else {
+		hints = append(hints, m.keyHints(config.ActionInboxTabPrev, "back in time")...)
+	}
+	hints = append(hints, m.keyHints(config.ActionInboxBoardLayout, "next layout", config.ActionInboxNewAgent, "new agent", config.ActionInboxMap, "agents", config.ActionInboxBoard, "board",
 		config.ActionInboxSelect, "search")...)
 	hints = append(hints, overlay.Hint{Key: "?", Label: "all keys"})
 	return append(hints, m.cockpitEscHints()...)

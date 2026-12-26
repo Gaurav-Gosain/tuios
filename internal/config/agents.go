@@ -101,6 +101,11 @@ type AgentsConfig struct {
 	// list key (\ by default) switches it, and the choice is kept in the
 	// client's state file, where it wins over this value. See ViewListMode.
 	ViewList string `toml:"view_list,omitempty"`
+	// MapLayout is the layout in which the map of the agents view starts:
+	// "line" (the default), "machines" or "time". The view keeps the last
+	// choice in the client's state file, where it wins over this value. See
+	// MapLayoutMode.
+	MapLayout string `toml:"map_layout,omitempty"`
 	// Mermaid is how the agents view and quick look draw a fenced Mermaid
 	// block: "picture" as kitty graphics, "text" as box-drawing text, and
 	// "auto" (the default) as a picture where the terminal has kitty graphics
@@ -257,6 +262,30 @@ func NormalizeAgentsViewList(v string) string {
 
 // ViewListMode is view_list with its default applied.
 func (a AgentsConfig) ViewListMode() string { return NormalizeAgentsViewList(a.ViewList) }
+
+// The values of [agents] map_layout.
+const (
+	AgentsMapLine     = "line"
+	AgentsMapMachines = "machines"
+	AgentsMapTime     = "time"
+)
+
+// AgentsMapLayouts is every value [agents] map_layout accepts, in the order
+// the layout key takes.
+var AgentsMapLayouts = []string{AgentsMapLine, AgentsMapMachines, AgentsMapTime}
+
+// NormalizeAgentsMapLayout reads an [agents] map_layout value. Empty and
+// anything unrecognised mean the default, "line".
+func NormalizeAgentsMapLayout(v string) string {
+	switch v = strings.ToLower(strings.TrimSpace(v)); v {
+	case AgentsMapMachines, AgentsMapTime:
+		return v
+	}
+	return AgentsMapLine
+}
+
+// MapLayoutMode is map_layout with its default applied.
+func (a AgentsConfig) MapLayoutMode() string { return NormalizeAgentsMapLayout(a.MapLayout) }
 
 // The values of [agents] mermaid.
 const (

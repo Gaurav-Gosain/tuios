@@ -874,12 +874,12 @@
   },
   {
     "n": "inbox_tab_prev",
-    "d": "Agents view: the focus's tab to the left",
+    "d": "Agents view: the focus's tab to the left. On the map, go back in time",
     "r": 1
   },
   {
     "n": "inbox_tab_next",
-    "d": "Agents view: the focus's tab to the right",
+    "d": "Agents view: the focus's tab to the right. On the map, show less time",
     "r": 1
   },
   {
@@ -984,7 +984,7 @@
   },
   {
     "n": "inbox_board_layout",
-    "d": "Agents view: show the board as columns or as a list",
+    "d": "Agents view: show the board as columns or as a list. On the map, go to the next layout",
     "r": 1
   },
   {

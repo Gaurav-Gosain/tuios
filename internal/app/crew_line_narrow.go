@@ -159,15 +159,26 @@ func (p *crewPen) crewBeside(k, x, y0, y1 int, from crewPoint, alone bool) {
 		y++
 		from = crewPoint{x, y}
 	}
-	w := p.w - 4 - x
+	p.stack(g.members, x, p.w-4-x, y, y1, from)
+}
+
+func (p *crewPen) stack(ids []int, x, w, y, y1 int, from crewPoint) int {
+	mp := &p.m.Inbox.ck.mp
+	on := p.l.pal.AccentBright
 	rows := y1 - y
+	if len(ids) == 0 || rows < 1 {
+		return y
+	}
 	open := 0
-	if slices.Contains(g.members, p.sel) {
-		open = min(9, max(5, rows-(len(g.members)-1)))
+	if slices.Contains(ids, p.sel) {
+		open = min(p.openRows(p.sel, w), max(5, rows-(len(ids)-1)), rows)
+		if open < 4 {
+			open = 1
+		}
 	}
 	tall := map[int]int{}
 	used := 0
-	for _, i := range g.members {
+	for _, i := range ids {
 		tall[i] = 1
 		if i == p.sel {
 			tall[i] = open
@@ -175,14 +186,20 @@ func (p *crewPen) crewBeside(k, x, y0, y1 int, from crewPoint, alone bool) {
 		used += tall[i]
 	}
 	for c := crewNeeds; c <= crewWorks; c++ {
-		for _, i := range g.members {
-			if tall[i] == 1 && p.mod.nodes[i].class == c && used+2 <= rows {
-				tall[i] = 3
-				used += 2
+		for _, i := range ids {
+			if tall[i] != 1 || p.mod.nodes[i].class != c {
+				continue
+			}
+			for h := p.cardRows(i, w); h >= 3; h-- {
+				if used+h-1 <= rows {
+					tall[i] = h
+					used += h - 1
+					break
+				}
 			}
 		}
 	}
-	show := slices.Clone(g.members)
+	show := slices.Clone(ids)
 	hidden := []int{}
 	for len(show) > 1 {
 		need := used
@@ -235,7 +252,39 @@ func (p *crewPen) crewBeside(k, x, y0, y1 int, from crewPoint, alone bool) {
 		leg(y, x+3, false)
 		e := p.put(x+4, y, x+w, ckSeg{t: strconv.Itoa(len(hidden)) + " more", fg: p.l.pal.FgDim})
 		p.counts(e+3, y, x+w, 2, hidden)
+		y++
 	}
+	return y
+}
+
+func (p *crewPen) cardRows(i, w int) int {
+	if !p.asks(i) {
+		return 3
+	}
+	t, _ := p.saying(&p.mod.nodes[i])
+	return 2 + max(len(crewWrap(t, w-4, p.openLines(i))), 1)
+}
+
+func (p *crewPen) openLines(i int) int {
+	if p.asks(i) {
+		return 6
+	}
+	return 2
+}
+
+func (p *crewPen) openRows(i, w int) int {
+	n := &p.mod.nodes[i]
+	t, _ := p.saying(n)
+	h := 2 + len(crewWrap(t, w-4, p.openLines(i))) + len(crewWrap(p.second(n), w-4, 3))
+	if n.measured {
+		h++
+	}
+	for _, e := range p.mod.events {
+		if e.a == i || e.b == i {
+			h++
+		}
+	}
+	return min(max(h, 4), 9)
 }
 
 func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
@@ -245,7 +294,8 @@ func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
 		p.card(i, x, y, w, h, true)
 	} else {
 		p.frame(x, y, w, h, crewLineOn, pal.AccentBright)
-		p.titleLine(n, x+1, y, w-2)
+		e := p.titleLine(n, x+1, y, w-2)
+		p.c.mark(pal, x+4, y, e-x-4, 1, ckOn)
 	}
 	end := y + h - 1
 	t, ink := p.saying(n)
@@ -253,7 +303,7 @@ func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
 		ink = pal.Fg
 	}
 	at := y + 1
-	for _, line := range crewWrap(t, w-4, max(min(2, end-at-1), 1)) {
+	for _, line := range crewWrap(t, w-4, max(min(p.openLines(i), end-at-1), 1)) {
 		p.put(x+2, at, x+w-2, ckSeg{t: line, fg: ink})
 		at++
 	}
@@ -263,7 +313,9 @@ func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
 	}
 	if n.measured && at < end {
 		p.graph(x+2, at, 18, 1, p.sum([]int{i}, crewBuckets, true), p.full, pal.Busy)
-		p.put(x+22, at, x+w-2, ckSeg{t: "last 3 min", fg: pal.FgMute})
+		if words := "last 3 min"; w >= 24+len(words) {
+			p.put(x+22, at, x+w-2, ckSeg{t: words, fg: pal.FgMute})
+		}
 		at++
 	}
 	for _, e := range p.mod.events {

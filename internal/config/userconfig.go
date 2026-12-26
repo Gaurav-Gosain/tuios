@@ -1608,6 +1608,7 @@ func defaultConfigBase() *UserConfig {
 		Review:       defaultReviewConfig(),
 		Agents: AgentsConfig{
 			ViewList:          AgentsViewListColumn,
+			MapLayout:         AgentsMapLine,
 			Mermaid:           AgentsMermaidAuto,
 			NameHint:          NameHintOn,
 			Askpass:           AskpassOn,

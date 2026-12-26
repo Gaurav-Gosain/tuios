@@ -7099,6 +7099,8 @@ the map omits `mail`, `question` and `answer` events.
 
 Set `watch` to `true` to receive `crew_delta` records after the initial
 `crew_map` snapshot. Match agents by `host` and `window_id`.
+In each agent, `states` lists its newest changes of state, oldest first. Each
+entry has `at` in Unix nanoseconds and `state`. The list holds 48 changes.
 Each update lists changed agents, removed window IDs, new events and new
 samples. Use `unsubscribe` to stop the watch.
 

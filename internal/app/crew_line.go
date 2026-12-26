@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
 const (
@@ -20,7 +21,6 @@ type crewShape struct {
 	focus int
 	need  []int
 	drop  int
-	first int
 }
 
 func (p *crewPen) quiet(i int) bool {
@@ -497,9 +497,20 @@ func (p *crewPen) waiting() []int {
 
 func (p *crewPen) youCard(x, y, w, room int) int {
 	wait := p.waiting()
-	h, most := 3, min(len(wait), 3, max((room-20)/2, 1))
+	h, most, tall := 3, min(len(wait), 3, max((room-20)/2, 1)), 1
+	if room >= 30 {
+		tall = 2
+	}
+	asked := make([][]string, most)
+	for k := range asked {
+		t, _ := p.saying(&p.mod.nodes[wait[k]])
+		asked[k] = crewWrap(t, w-6, tall)
+	}
 	if most > 0 {
-		h = 2 + 2*most
+		h = 2 + most
+		for _, lines := range asked {
+			h += max(len(lines), 1)
+		}
 		if len(wait) > most {
 			h++
 		}
@@ -515,22 +526,25 @@ func (p *crewPen) youCard(x, y, w, room int) int {
 		p.put(x+2, y+1, x+w-2, ckSeg{t: "Nothing waits for you", fg: p.l.pal.FgDim})
 		return h
 	}
+	yy := y + 1
 	for k, i := range wait[:most] {
 		n := &p.mod.nodes[i]
-		yy := y + 1 + 2*k
 		g, gi := p.l.ckMark(n.e.State, false)
 		right := x + w - 2
 		if n.at > 0 {
 			right = p.putR(right, yy, ckSeg{t: p.age(n.at), fg: p.l.pal.FgMute}) - 1
 		}
 		p.put(x+2, yy, right, ckSeg{t: g + " ", fg: gi}, ckSeg{t: ckTrunc(p.titleOf(n), right-x-4), fg: p.l.pal.Fg, attrs: ckBold})
-		t, _ := p.saying(n)
-		p.put(x+4, yy+1, x+w-2, ckSeg{t: ckTrunc(t, w-6), fg: p.l.pal.FgDim})
+		for j, line := range asked[k] {
+			p.put(x+4, yy+1+j, x+w-2, ckSeg{t: line, fg: p.l.pal.FgDim})
+		}
+		end := yy + 1 + max(len(asked[k]), 1)
 		ck := &p.m.Inbox.ck
-		ck.hits = append(ck.hits, ckHit{x0: x + 1, y0: p.top + yy, x1: x + w - 1, y1: p.top + yy + 2, kind: ckHitRow, key: n.row.key})
+		ck.hits = append(ck.hits, ckHit{x0: x + 1, y0: p.top + yy, x1: x + w - 1, y1: p.top + end, kind: ckHitRow, key: n.row.key})
+		yy = end
 	}
 	if len(wait) > most {
-		p.put(x+4, y+h-2, x+w-2, ckSeg{t: strconv.Itoa(len(wait)-most) + " more wait for you", fg: p.l.pal.FgMute})
+		p.put(x+4, y+h-2, x+w-2, ckSeg{t: plural.CountAs(len(wait)-most, "more waits", "more wait") + " for you", fg: p.l.pal.FgMute})
 	}
 	return h
 }
@@ -546,12 +560,12 @@ func (p *crewPen) mails(x, y, w, h, room int) {
 			break
 		}
 		hot := k == 0 && p.at-e.at < int64(crewPulseFresh)
-		p.mail(e, x, at, w, hot)
+		p.mail(e, x, at, w, 2, hot)
 		at += room
 	}
 }
 
-func (p *crewPen) mail(e crewLine, x, y, w int, hot bool) {
+func (p *crewPen) mail(e crewLine, x, y, w, h int, hot bool) {
 	pal := p.l.pal
 	tm, name, text := ckSeg{fg: pal.FgMute}, ckSeg{fg: pal.FgDim}, ckSeg{fg: pal.FgMute}
 	if hot {
@@ -573,6 +587,9 @@ func (p *crewPen) mail(e crewLine, x, y, w int, hot bool) {
 	na, nb := name, name
 	na.t, nb.t = a, b
 	p.put(x+6, y, x+w, na, ckSeg{t: arrow, fg: pal.FgMute}, nb)
+	if h < 2 {
+		return
+	}
 	text.t = ckTrunc(crewEventText(e), w-6)
 	p.put(x+6, y+1, x+w, text)
 }
@@ -669,7 +686,7 @@ func crewWrap(s string, w, most int) []string {
 	lines := wrapPlain(s, w)
 	if len(lines) > most {
 		lines = slices.Clone(lines[:most])
-		lines[most-1] = ckTrunc(strings.TrimRight(lines[most-1], " .,"), w-1) + chromekit.Ellipsis()
+		lines[most-1] = ckTrunc(strings.TrimRight(lines[most-1], " .,")+chromekit.Ellipsis(), w)
 	}
 	return lines
 }

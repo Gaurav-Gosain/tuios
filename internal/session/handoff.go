@@ -662,6 +662,8 @@ func (s *Session) handoffRecord() handoffSession {
 	st := s.liveState(false)
 	rec := handoffSession{
 		Crew:            s.crew.snapshot(),
+		CrewBegan:       s.crew.starts(),
+		CrewMarks:       s.crew.states(),
 		State:           st,
 		ID:              s.ID,
 		StartDir:        s.StartDir(),

@@ -2800,6 +2800,8 @@ Inside it:
 | `c` | On an attempt of a fan: compare the attempts. See below |
 | `b` | Show the task board, the cards grouped by stage, or the agents again |
 | `O` | Show the map: who leads whom, what each agent does and uses, and the messages between them. `O` again shows the agents. See below |
+| `B` | On the map: go to the next layout, Line, Machines or Time. On the board: show columns or a list |
+| `[` `]` | On the map: `[` goes back in time. In the Time layout, `[` shows more time and `]` shows less |
 | `t` | On a card: take it for the pane behind the agents view. `n` on a card in the board's list opens the New agent sheet on it |
 | `H` `L`, `shift+left` `shift+right` | On a card: move it to the stage before or after |
 | `v` | On a card its agent is done with: open the Changes view of that agent's worktree, while its pane is open |
@@ -2872,7 +2874,24 @@ goes through, and a refusal names the grant to add there. A push and a pull
 request from Ready to merge are refused over the link: run them on that
 machine.
 
-The map draws the crew as lines. You stand at the start, then the lead, the
+The map has three layouts. `B` goes to the next one, and a click on Line,
+Machines or Time in the header picks one. On a narrow screen, the menu in the
+header has them. tuios keeps the choice. The selected agent stays the same.
+[`agents.map_layout`](config-options.md#agents.map_layout) sets the layout
+that the map starts with.
+
+- **Line** shows who leads whom.
+- **Machines** shows each machine with its crews side by side. `h` and `l` go
+  to the next crew. When the crews do not fit, the lowest line counts those
+  outside, and the crews with an agent that waits for you come first.
+- **Time** shows what each agent did, from left to right. A thick line is
+  work, and a thin line is an idle time. The line has the attention color while
+  the agent waits for you, and the error color after it stops on an error. A
+  small dot is a message, and a check mark is the end of a turn. Large dots are
+  the messages of the selected agent. The daemon keeps the last 48 changes of
+  each agent. The line is empty where the daemon has no record.
+
+Line draws the crew as lines. You stand at the start, then the lead, the
 leads under it and their agents. A card shows the task, the last message, the
 use of the processor and the memory. The number is a share of one core. An
 agent that waits for you comes first in its crew. A crew that does not fit is

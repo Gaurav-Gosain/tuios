@@ -57,11 +57,14 @@ func (m *OS) crewPulse(h *crewHost, events []session.CrewEvent) {
 
 func (m *OS) crewMoves() bool {
 	mp := &m.Inbox.ck.mp
-	return mp.on && m.ShowInbox && len(mp.pulses)+len(mp.flash) > 0
+	return mp.on && m.ShowInbox && (len(mp.pulses)+len(mp.flash) > 0 || !mp.glide.at.IsZero())
 }
 
 func (m *OS) stepCrewMotion(now time.Time) (bool, tea.Cmd) {
 	mp := &m.Inbox.ck.mp
+	if !mp.glide.at.IsZero() && now.Sub(mp.glide.at) >= crewGlideFor {
+		mp.glide = crewGlide{}
+	}
 	keep := mp.pulses[:0]
 	for _, p := range mp.pulses {
 		if now.Sub(p.at) < crewPulseFor {

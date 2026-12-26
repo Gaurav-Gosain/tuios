@@ -3,6 +3,7 @@ package session
 import (
 	"cmp"
 	"encoding/json"
+	"maps"
 	"slices"
 	"sort"
 	"sync"
@@ -39,6 +40,8 @@ type CrewAgent struct {
 	Limited  bool          `json:"limited,omitempty"`
 	Reason   string        `json:"reason,omitempty"`
 	Since    int64         `json:"agent_state_at,omitempty"`
+	Started  int64         `json:"started_at,omitempty"`
+	States   []CrewMark    `json:"states,omitempty"`
 	Model    string        `json:"model,omitempty"`
 	Message  string        `json:"message,omitempty"`
 	Parent   *PaneRef      `json:"parent,omitempty"`
@@ -65,12 +68,24 @@ type CrewEvent struct {
 	sessionID string
 }
 
-const crewLimit = 128
+// CrewMark is one change of an agent's state. At is in Unix nanoseconds, and
+// the state holds until the next mark. The daemon keeps the newest marks only.
+type CrewMark struct {
+	At    int64  `json:"at"`
+	State string `json:"state"`
+}
+
+const (
+	crewLimit = 128
+	crewMarks = 48
+)
 
 type crewTrail struct {
 	mu    sync.Mutex
 	items []CrewEvent
 	next  int
+	began map[string]int64
+	marks map[string][]CrewMark
 }
 
 func (r *crewTrail) add(kind, from, to, title string) {
@@ -84,12 +99,64 @@ func (r *crewTrail) push(e CrewEvent) {
 	e.Title = attentionText(e.Title, 96)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.note(e)
 	if len(r.items) < crewLimit {
 		r.items = append(r.items, e)
 		return
 	}
 	r.items[r.next] = e
 	r.next = (r.next + 1) % crewLimit
+}
+
+func (r *crewTrail) note(e CrewEvent) {
+	switch e.Kind {
+	case "started":
+		if r.began == nil {
+			r.began = map[string]int64{}
+		}
+		r.began[e.To] = e.At
+	case "ended":
+		delete(r.began, e.From)
+		delete(r.marks, e.From)
+	}
+}
+
+func (r *crewTrail) mark(window, state string, at int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	list := r.marks[window]
+	if n := len(list); n > 0 && list[n-1].State == state {
+		return
+	}
+	if r.marks == nil {
+		r.marks = map[string][]CrewMark{}
+	}
+	if len(list) >= crewMarks {
+		list = append(list[:0:0], list[len(list)-crewMarks+1:]...)
+	}
+	r.marks[window] = append(list, CrewMark{At: at, State: state})
+}
+
+func (r *crewTrail) states() map[string][]CrewMark {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := make(map[string][]CrewMark, len(r.marks))
+	for id, list := range r.marks {
+		out[id] = slices.Clone(list)
+	}
+	return out
+}
+
+func (r *crewTrail) adopt(items []CrewEvent, began map[string]int64, marks map[string][]CrewMark) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.items, r.next = items[max(0, len(items)-crewLimit):], 0
+	r.began, r.marks = maps.Clone(began), maps.Clone(marks)
+	if len(began) == 0 {
+		for _, e := range items {
+			r.note(e)
+		}
+	}
 }
 
 func (r *crewTrail) snapshot() []CrewEvent {
@@ -99,6 +166,12 @@ func (r *crewTrail) snapshot() []CrewEvent {
 	n := copy(out, r.items[r.next:])
 	copy(out[n:], r.items[:r.next])
 	return out
+}
+
+func (r *crewTrail) starts() map[string]int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return maps.Clone(r.began)
 }
 
 func (r *crewTrail) lifecycle(ev SessionEvent) {
@@ -115,6 +188,9 @@ func (r *crewTrail) lifecycle(ev SessionEvent) {
 		r.push(CrewEvent{Kind: "started", From: parent, FromHost: host, To: ev.Window, Title: ev.hookTitle})
 	case (ev.Type == EventWindowClosed || ev.Type == EventAgentState && ev.State == none) && ev.hookPrevState != none && ev.hookPrevState != "":
 		r.push(CrewEvent{Kind: "ended", From: ev.Window, To: parent, ToHost: host, Title: ev.hookTitle})
+	}
+	if ev.Type == EventAgentState && ev.State != none {
+		r.mark(ev.Window, ev.State, time.Now().UnixNano())
 	}
 }
 
@@ -253,6 +329,7 @@ func (d *Daemon) crewSnapshot(cs *connState, single *Session) CrewMap {
 		name := s.Name()
 		limited := pa != nil && pa.plugin == "" && !pa.grants.Has(GrantAdmin) && !d.paneReads(pa, name)
 		windows, _, _, tasks := s.agentListSnapshot(false)
+		began, marks := s.crew.starts(), s.crew.states()
 		var events []CrewEvent
 		briefs := make(map[string]string)
 		switch {
@@ -303,6 +380,7 @@ func (d *Daemon) crewSnapshot(cs *connState, single *Session) CrewMap {
 				Harness: firstNonEmpty(w.AgentHarness, claim.harness, w.AgentSessionHarness)}
 			if !limited {
 				meta := agentMetaMap(w.AgentMeta, now)
+				a.Started, a.States = began[w.ID], marks[w.ID]
 				a.Since, a.Reason, a.Message = w.AgentStateAt, cmp.Or(reason, agentBlockedBy(*w)), w.AgentMessage
 				a.Model, a.Plan, a.Cost = meta[integration.MetaModel], meta[integration.MetaPlan], meta[integration.MetaCost]
 				a.Context = agentContextOf(meta)
