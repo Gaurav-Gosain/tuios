@@ -30,6 +30,7 @@ type paneOpener struct {
 	under     HeldUnder
 	limit     *AgentStart
 	holds     *childLimit
+	again     *WindowState
 }
 
 func (d *Daemon) openerOf(cs *connState) *paneOpener {
@@ -73,6 +74,13 @@ func (d *Daemon) openerOf(cs *connState) *paneOpener {
 		o.startedBy, o.depth = ref, d.paneChainDepth(ref.Window)+1
 	}
 	return o
+}
+
+func (d *Daemon) openerAgain(old WindowState) *paneOpener {
+	return &paneOpener{
+		startedBy: old.StartedBy, link: old.AgentLink, linkLead: old.LinkLead, depth: old.ChainDepth, openedBy: old.OpenedBy,
+		creator: d.creatorOf(old.ID), parents: parentsOf(old, d.creatorOf(old.ID)), under: old.Under.value(), again: &old, limit: old.OpenerLimit,
+	}
 }
 
 func (d *Daemon) openerUnder(o *paneOpener, p *agentParent) *paneOpener {
@@ -155,7 +163,7 @@ func (d *Daemon) depthLimit(depth int, verb string) *verbError {
 
 func (o *paneOpener) caps(rules paneRules, pa *paneAuth) []Grants {
 	switch {
-	case o.card != "", o.person, o.vouched:
+	case o.card != "", o.person, o.vouched, o.again != nil:
 		return nil
 	case pa != nil:
 		return []Grants{pa.own()}
@@ -191,7 +199,7 @@ func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, 
 	defer d.birthMu.Unlock()
 	pa, table := d.openerNow(o, at.extra), d.manager.grants
 	limited := pa != nil && !pa.grants.Has(GrantAdmin)
-	if opts.startsAgent {
+	if opts.startsAgent && o.again == nil {
 		if verr := d.depthLimit(o.depth, opts.verb); verr != nil {
 			return verr
 		}
@@ -203,13 +211,23 @@ func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, 
 		return d.outsideFolder(pa, opts.verb, at.dir, at.folder)
 	}
 	rules, born := table.rules(), d.knownLocked()[opts.id]
+	if o.again != nil {
+		was, w, _ := d.standingAgain(sess, *o.again)
+		opts.Grants, opts.grantsBy, born.person = nil, w.GrantsBy, w.GrantsBy == grantsByPerson
+		if was.explicit {
+			opts.Grants = &was.held
+		}
+		born.under.join(was.under)
+	}
 	above := d.capsOver(born)
 	ask := birthAsk{asked: opts.Grants, agent: opts.startsAgent, byAgent: o.agent}
 	if e, ok := table.lookup(opts.id); ok && e.grants != nil {
 		ask.asked = e.grants
 	}
 	ask.caps = o.caps(rules, pa)
-	if o.person && ask.asked != nil && slices.ContainsFunc(above, func(g Grants) bool { return !g.Covers(*ask.asked) }) {
+	if born.person {
+		ask.byAgent = false
+	} else if o.person && ask.asked != nil && slices.ContainsFunc(above, func(g Grants) bool { return !g.Covers(*ask.asked) }) {
 		opts.grantsBy, born.person = grantsByPerson, true
 	} else {
 		ask.caps = append(ask.caps, above...)

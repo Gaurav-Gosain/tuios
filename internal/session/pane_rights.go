@@ -75,13 +75,8 @@ func (d *Daemon) bearAgain(sess *Session, w WindowState) func(ptyID, dir string)
 		d.birthMu.Lock()
 		defer d.birthMu.Unlock()
 		table := d.manager.grants
-		sess.stateMu.RLock()
-		now, live := findWindowState(sess.state, w.ID)
-		if live {
-			w = now
-		}
-		sess.stateMu.RUnlock()
-		n, ask := d.asleepStanding(sess, &w), birthAsk{}
+		n, w, live := d.standingAgain(sess, w)
+		ask := birthAsk{}
 		if n.explicit {
 			ask.asked = &n.held
 		}
@@ -94,6 +89,16 @@ func (d *Daemon) bearAgain(sess *Session, w WindowState) func(ptyID, dir string)
 		}
 		return nil
 	}
+}
+
+func (d *Daemon) standingAgain(sess *Session, w WindowState) (*standing, WindowState, bool) {
+	sess.stateMu.RLock()
+	now, live := findWindowState(sess.state, w.ID)
+	if live {
+		w = now
+	}
+	sess.stateMu.RUnlock()
+	return d.asleepStanding(sess, &w), w, live
 }
 
 func (d *Daemon) settleRestored(sess *Session, saved, kept []WindowState) {

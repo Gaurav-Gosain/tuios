@@ -234,7 +234,7 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan *resumePlan) (resumePlan, e
 	}
 	opts := NewWindowOptions{
 		Title: old.Title, Name: old.CustomName, Cwd: firstNonEmpty(old.Cwd, sess.windowStartDir(old.ID)),
-		Workspace: old.Workspace, id: fresh.ID, Grants: savedGrants(old.Grants), agentStart: old.AgentStart.idle(false),
+		Workspace: old.Workspace, id: fresh.ID, agentStart: old.AgentStart.idle(false),
 		Split: &SplitPlacement{Target: old.ID, Side: side, Place: d.findTUIClient(sess.ID) == nil},
 	}
 	undo := func() {}
@@ -276,7 +276,7 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan *resumePlan) (resumePlan, e
 		}
 		d.notifyPTYClosed(sess.ID, id)
 	}
-	opener := &paneOpener{startedBy: old.StartedBy, link: old.AgentLink, linkLead: old.LinkLead, depth: old.ChainDepth, limit: old.OpenerLimit}
+	opener := d.openerAgain(*old)
 	win, err := d.startWindow(opener, sess, opts, onExit)
 	if errors.Is(err, errSplitNotTiled) {
 		opts.Split = nil
