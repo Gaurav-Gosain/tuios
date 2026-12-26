@@ -66,7 +66,7 @@ func (d *Daemon) resumeAll(cs *connState, only string, dryRun bool) (any, *verbE
 }
 
 func (d *Daemon) agentAsks(cs *connState, window string) bool {
-	if _, ok := d.callerAgent(cs); ok {
+	if d.callerIsAgent(cs) {
 		return true
 	}
 	sess := d.sessionHoldingWindow(window)

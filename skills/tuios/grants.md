@@ -145,12 +145,18 @@ comes only from the person.
 ## A child agent never runs wider than you
 
 An agent that you start through tuios (`start-agent`, `fan`, `new-window`) never
-gets a wider permission mode than your own. tuios reads your mode from your
-command line. It knows the modes of Claude Code (`--permission-mode`,
-`--dangerously-skip-permissions`), Codex (`--sandbox`, `--ask-for-approval`,
-`--yolo`), Copilot and Gemini CLI. A child that asks for a wider mode is refused
-with `forbidden`, and nothing starts. A child that names no mode starts in your
-mode when its default is wider:
+gets a wider permission mode than your own. Your mode is the narrowest of these:
+
+- the options that tuios started the agent of your pane with
+- the command line of your process, and of each agent above it
+- the mode that your running session shows
+
+A second agent that you start by hand in your pane, or a mode that you change in
+the session, never makes it wider. tuios knows the modes of Claude Code
+(`--permission-mode`, `--dangerously-skip-permissions`), Codex (`--sandbox`,
+`--ask-for-approval`, `--yolo`), Copilot and Gemini CLI. A child that asks for a
+wider mode is refused with `forbidden`, and nothing starts. A child that names no
+mode starts in your mode when its default is wider:
 
 ```sh
 # You run claude --permission-mode plan.

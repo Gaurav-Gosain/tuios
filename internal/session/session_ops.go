@@ -217,6 +217,7 @@ type NewWindowOptions struct {
 	keepOpen              bool
 	direct                *directAgent
 	launch                *AgentLaunch
+	agentStart            *AgentStart
 	opener                *paneOpener
 	modeChecked           bool
 	closeOnExit           bool
@@ -476,6 +477,7 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		if opts.Host == "" {
 			win.Grants = grantNamesPtr(opts.Grants)
 			win.AgentLaunch = opts.launch
+			win.AgentStart = opts.agentStart
 			if opts.direct != nil {
 				win.AgentFlags = opts.direct.flags
 				win.AgentLaunch = opts.direct.launch

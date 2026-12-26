@@ -293,6 +293,10 @@ type WindowState struct {
 	// AgentLaunch are the options start-agent gave the pane's agent, for a
 	// resume to give again.
 	AgentLaunch *AgentLaunch `json:"agent_launch,omitempty"`
+	// AgentStart is the permission mode that tuios started the pane's agent in.
+	// No agent of the pane starts a child wider than it. Daemon-owned: a client
+	// sync can neither set nor clear it.
+	AgentStart *AgentStart `json:"agent_start,omitempty"`
 	// AgentMeta is what the pane reported about its agent through
 	// set-agent-meta (model, context, cost, a summary), in the order the keys
 	// first arrived. Daemon-owned like AgentState, display only, and cleared

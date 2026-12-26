@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
@@ -35,15 +36,16 @@ func (p callerAgentProc) env(name string) (string, bool) {
 	return procinfo.EnvVar(p.pid, name)
 }
 
-func (d *Daemon) callerAgent(cs *connState) (callerAgentProc, bool) {
+func (d *Daemon) callerAgents(cs *connState) (agents, helpers []callerAgentProc) {
 	if cs == nil || cs.peerPID <= 1 || d.agentMatcher.registry == nil {
-		return callerAgentProc{}, false
+		return nil, nil
 	}
 	self := os.Getpid()
 	for cur, depth := cs.peerPID, 0; depth < paneOriginMaxDepth && cur > 1 && cur != self; depth++ {
-		info := readProcessInfo(cur)
-		if id, _, ok := d.agentMatcher.registry.IdentifyDetail(info.proc()); ok {
-			return callerAgentProc{harness: id, argv: info.argv, pid: cur}, true
+		if p, ok := d.agentProcess(cur); ok && harness.PermissionHelper(p.harness, p.argv) {
+			helpers = append(helpers, p)
+		} else if ok {
+			agents = append(agents, p)
 		}
 		ppid, _, ok := readProcLineage(cur)
 		if !ok {
@@ -51,7 +53,105 @@ func (d *Daemon) callerAgent(cs *connState) (callerAgentProc, bool) {
 		}
 		cur = ppid
 	}
-	return callerAgentProc{}, false
+	return agents, helpers
+}
+
+func (d *Daemon) agentProcess(pid int) (callerAgentProc, bool) {
+	info := readProcessInfo(pid)
+	id, _, ok := d.agentMatcher.registry.IdentifyDetail(info.proc())
+	return callerAgentProc{harness: id, argv: info.argv, pid: pid}, ok
+}
+
+func (d *Daemon) callerIsAgent(cs *connState) bool {
+	agents, helpers := d.callerAgents(cs)
+	return len(agents)+len(helpers) > 0
+}
+
+// AgentStart is the permission mode in which tuios started the first agent of
+// a pane. It stays for as long as the pane does.
+type AgentStart struct {
+	Harness string                  `json:"harness"`
+	Mode    string                  `json:"mode,omitempty"`
+	Level   harness.PermissionLevel `json:"level"`
+}
+
+func (d *Daemon) agentStartOf(argv, env []string) *AgentStart {
+	if len(argv) > 1 && argv[1] == protocolCommand {
+		at := slices.Index(argv, "--")
+		if at < 0 {
+			return nil
+		}
+		argv = argv[at+1:]
+	}
+	given := envLookup(env)
+	l, ok := permissionLimit(d.childHarness(argv), argv, func(name string) (string, bool) {
+		if v, ok := given(name); ok {
+			return v, true
+		}
+		return os.LookupEnv(name)
+	})
+	if !ok {
+		return nil
+	}
+	return &l
+}
+
+func permissionLimit(hid string, argv []string, env func(string) (string, bool)) (AgentStart, bool) {
+	p, ok := harness.PermissionOf(hid, argv, env)
+	if !p.Known {
+		p.Floor = harness.PermissionReadOnly
+	}
+	return AgentStart{Harness: hid, Mode: p.Mode, Level: p.Floor}, ok
+}
+
+func (l AgentStart) words() string {
+	mode := l.Mode
+	if mode == "" {
+		mode = "the default mode"
+	}
+	return l.Harness + " in " + mode + " (" + l.Level.String() + ")"
+}
+
+func (d *Daemon) callerLimit(cs *connState, pa *paneAuth) (limit AgentStart, from string, ok bool) {
+	note := func(l AgentStart, ranked bool, says string) {
+		if ranked && (!ok || l.Level < limit.Level) {
+			limit, from, ok = l, says, true
+		}
+	}
+	agents, helpers := d.callerAgents(cs)
+	var pane WindowState
+	sess := d.sessionHoldingWindow(pa.window)
+	if sess != nil {
+		pane, _ = findWindowState(sess.GetState(), pa.window)
+	}
+	if k := pane.AgentFlags; k != nil && k.PID > 1 && d.agentMatcher.registry != nil {
+		if _, _, start, live := readProcLink(k.PID); live && start == k.Start {
+			if p, found := d.agentProcess(k.PID); found && !harness.PermissionHelper(p.harness, p.argv) {
+				agents = append(agents, p)
+			}
+		}
+	}
+	if len(agents) == 0 && pane.AgentStart == nil {
+		agents = helpers
+	}
+	for _, p := range agents {
+		l, ranked := permissionLimit(p.harness, p.argv, p.env)
+		note(l, ranked, "the agent that starts it")
+	}
+	if s := pane.AgentStart; s != nil {
+		note(*s, true, "the agent that tuios started in this pane")
+	}
+	if !ok || sess == nil {
+		return limit, from, ok
+	}
+	if hid, path := sess.transcriptFile(pane.ID); path != "" {
+		if mode := integration.TranscriptMode(hid, path); mode != nil {
+			if p, ranked := harness.PermissionOf(hid, append([]string{hid}, mode...), nil); p.Known {
+				note(AgentStart{Harness: hid, Mode: p.Mode, Level: p.Level}, ranked, "the mode that the agent is in now")
+			}
+		}
+	}
+	return limit, from, ok
 }
 
 func (d *Daemon) childHarness(argv []string) string {
@@ -80,18 +180,11 @@ func (d *Daemon) clampChildMode(cs *connState, verb, hid string, argv, env []str
 	if !harness.PermissionRanked(hid) {
 		return argv, nil
 	}
-	parent, ok := d.callerAgent(cs)
+	parent, from, ok := d.callerLimit(cs, pa)
 	if !ok {
 		return argv, nil
 	}
-	pp, ranked := harness.PermissionOf(parent.harness, parent.argv, parent.env)
-	if !ranked {
-		return argv, nil
-	}
-	limit := pp.Level
-	if !pp.Known {
-		limit = harness.PermissionReadOnly
-	}
+	limit := parent.Level
 	cp, _ := harness.PermissionOf(hid, argv, envLookup(env))
 	level := cp.Level
 	if !cp.Known {
@@ -100,19 +193,15 @@ func (d *Daemon) clampChildMode(cs *connState, verb, hid string, argv, env []str
 	if level <= limit || protocol && !cp.Named {
 		return argv, nil
 	}
-	parentMode := pp.Mode
-	if parentMode == "" {
-		parentMode = "the default mode"
-	}
-	parentMode = parent.harness + " in " + parentMode + " (" + limit.String() + ")"
+	parentMode := parent.words()
 	if cp.Named {
 		LogBasic("Pane %s refused %s: child %s asks for %s, parent is %s", shortWindowID(pa.window), verb, hid, cp.Mode, parentMode)
-		return nil, childModeRefusal(verb, "the new agent asks for permission mode "+cp.Mode+" ("+level.String()+"), which is wider than the agent that starts it: "+parentMode)
+		return nil, childModeRefusal(verb, "the new agent asks for permission mode "+cp.Mode+" ("+level.String()+"), which is wider than "+from+": "+parentMode)
 	}
 	args, got, ok := harness.PermissionArgs(hid, limit)
 	if !ok || protocol {
 		LogBasic("Pane %s refused %s: child %s has no permission mode as narrow as %s", shortWindowID(pa.window), verb, hid, parentMode)
-		return nil, childModeRefusal(verb, "the new agent starts in the default permission mode of "+hid+" ("+level.String()+"), which is wider than the agent that starts it: "+parentMode+". "+hid+" has no narrower mode that tuios can set")
+		return nil, childModeRefusal(verb, "the new agent starts in the default permission mode of "+hid+" ("+level.String()+"), which is wider than "+from+": "+parentMode+". "+hid+" has no narrower mode that tuios can set")
 	}
 	at := modeArgsAt(argv)
 	out := slices.Concat(argv[:at], args, argv[at:])

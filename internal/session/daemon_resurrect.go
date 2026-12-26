@@ -173,7 +173,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			w.AgentSessionID = ""
 			w.AgentSessionHarness = ""
 			w.AgentFlags = nil
-			w.AgentLaunch = nil
+			w.AgentLaunch, w.AgentStart = nil, nil
 		}
 
 		cp := *w
@@ -320,6 +320,14 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			return nil
 		})
 	}
+	_ = sess.mutateState(func(st *SessionState) error {
+		for i := range st.Windows {
+			if start := saved[st.Windows[i].ID].AgentStart; start != nil {
+				st.Windows[i].AgentStart = start
+			}
+		}
+		return nil
+	})
 	if len(grants) > 0 {
 		_ = sess.mutateState(func(st *SessionState) error {
 			for i := range st.Windows {

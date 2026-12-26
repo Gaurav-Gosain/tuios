@@ -151,6 +151,11 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.str(l.Protocol)
 			h.num(l.ServerAt)
 		}
+		if s := w.AgentStart; s != nil {
+			h.str(s.Harness)
+			h.str(s.Mode)
+			h.num(int(s.Level))
+		}
 		h.num(len(w.AgentMeta))
 		for _, t := range w.AgentMeta {
 			h.str(t.Key)

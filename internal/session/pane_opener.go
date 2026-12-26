@@ -38,6 +38,9 @@ func (o *paneOpener) mark(w *WindowState) {
 
 func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions, onExit func(ptyID string)) (WindowState, error) {
 	opts.opener = o
+	if opts.agentStart == nil {
+		opts.agentStart = d.agentStartOf(opts.Command, opts.Env)
+	}
 	win, err := sess.AddDaemonWindowWith(opts, onExit)
 	if err == nil && o != nil && o.creator != "" {
 		d.paneCreators.Store(win.ID, o.creator)

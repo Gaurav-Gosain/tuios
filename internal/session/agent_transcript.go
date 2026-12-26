@@ -199,6 +199,15 @@ func (s *Session) JoinAgentSession(windowID, harnessID, format, path, session st
 	s.docEvent(windowID, j)
 }
 
+func (s *Session) transcriptFile(windowID string) (harnessID, path string) {
+	s.transcripts.mu.Lock()
+	defer s.transcripts.mu.Unlock()
+	if j := s.transcripts.joins[windowID]; j != nil {
+		return j.harness, j.reader.Path()
+	}
+	return "", ""
+}
+
 // DropAgentTranscript ends a window's join and gives back the claim it held, so
 // whatever tier was handling the pane before takes over again.
 func (s *Session) DropAgentTranscript(windowID string) {

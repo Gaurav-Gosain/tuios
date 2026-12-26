@@ -22,7 +22,7 @@ func TestMain(m *testing.M) {
 		time.Sleep(60 * time.Second)
 		os.Exit(0)
 	}
-	if base := filepath.Base(os.Args[0]); base == fakeCallerName || slices.Contains(fakeParentNames, base) {
+	if base := filepath.Base(os.Args[0]); base == fakeCallerName || base == fakeHelperName || slices.Contains(fakeParentNames, base) {
 		if socket := os.Getenv("TUIOS_TEST_CALL_SOCKET"); socket != "" {
 			os.Exit(runFakeCaller(socket))
 		}
