@@ -132,7 +132,9 @@ func codexLogs(home string, cached []Reading) []Reading {
 	sortx.SortFunc(logs, func(a, b rollout) int { return b.modified.Compare(a.modified) })
 	best := codexLimits{}
 	for _, r := range cached {
-		best[r.Model] = r
+		if !r.At.After(time.Now()) {
+			best[r.Model] = r
+		}
 	}
 	for _, log := range logs[:min(32, len(logs))] {
 		readRollout(log.path, best)
@@ -172,7 +174,7 @@ func readRollout(path string, best codexLimits) {
 				} `json:"rate_limits"`
 			} `json:"payload"`
 		}
-		if jsonx.Unmarshal(line, &event) != nil || event.Payload.Type != "token_count" {
+		if jsonx.Unmarshal(line, &event) != nil || event.Payload.Type != "token_count" || event.At.After(time.Now()) {
 			continue
 		}
 		l := event.Payload.Limits

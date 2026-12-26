@@ -229,8 +229,8 @@ func (m *OS) quotaItems(now time.Time) []ddItem {
 	var items []ddItem
 	at := now
 	for _, r := range m.quotaShown(now) {
-		if r.At.Before(at) {
-			at = r.At
+		if read := now.Add(-time.Duration(r.Age) * time.Second); read.Before(at) {
+			at = read
 		}
 		name := strings.TrimSpace(printableTitle(r.Host) + " " + quota.Name(r.Harness) + " " + quotaModel(r))
 		for _, w := range []*quota.Window{r.Week, r.Short} {

@@ -110,3 +110,23 @@ func TestCodexLogFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestCodexFutureQuota(t *testing.T) {
+	home := fakeCodex(t, `[ -e "$HOME/live" ] || exit 1
+echo '{"id":2,"result":{"rateLimits":{"secondary":{"usedPercent":0,"windowDurationMins":10080}}}}'`)
+	future := time.Now().Add(24 * time.Hour)
+	rollout(t, home, future, "codex", 58)
+	var c Cache
+	if rows, _ := c.Plans(t.Context()); len(rows) != 0 {
+		t.Fatalf("future fallback: %+v", rows)
+	}
+	c.entries[1].rows = []Reading{{Harness: "codex", At: future, Week: &Window{Minutes: 10080, Used: 58}}}
+	c.entries[1].last = time.Time{}
+	if err := os.WriteFile(filepath.Join(home, "live"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := c.Plans(t.Context())
+	if len(rows) != 1 || rows[0].Week == nil || rows[0].Week.Used != 0 || rows[0].EarlyReset != 0 {
+		t.Fatalf("live reset: %+v", rows)
+	}
+}

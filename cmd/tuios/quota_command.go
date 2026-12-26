@@ -66,6 +66,10 @@ func newQuotaCommand() *cobra.Command {
 				}
 				res.Quota = append(res.Quota, r.Quota...)
 			}
+			now := time.Now()
+			for i, r := range res.Quota {
+				res.Quota[i] = r.Current(now)
+			}
 			if asJSON {
 				data, err := jsonx.Marshal(res)
 				if err != nil {
@@ -81,7 +85,7 @@ func newQuotaCommand() *cobra.Command {
 				fmt.Fprintln(cmd.OutOrStdout(), "No plan reported usage. Check that you are signed in.")
 			}
 			for _, r := range res.Quota {
-				fmt.Fprintln(cmd.OutOrStdout(), r.Text(time.Now()))
+				fmt.Fprintln(cmd.OutOrStdout(), r.Text(now))
 			}
 			return nil
 		},

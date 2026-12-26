@@ -81,3 +81,39 @@ func TestEarlyQuotaReset(t *testing.T) {
 		})
 	}
 }
+
+func TestQuotaHostClocks(t *testing.T) {
+	for _, tc := range []struct {
+		skew time.Duration
+		age  int64
+		text string
+	}{
+		{-10 * time.Minute, 0, "0s ago"}, {10 * time.Minute, 120, "2m ago"},
+	} {
+		at := time.Now().Add(tc.skew)
+		read := func() (json.RawMessage, error) {
+			return fmt.Appendf(nil, `{"quota":[{"harness":"codex","read_at":%q,"age_seconds":%d,"week":{"used_percent":58,"window_minutes":10080,"resets_at":%q}}]}`, at.Format(time.RFC3339Nano), tc.age, at.Add(5*time.Minute).Format(time.RFC3339Nano)), nil
+		}
+		row := Fetch([]Request{{Host: "lab", Read: read}})[0].Quota[0]
+		now := time.Now()
+		if row.Age != tc.age || row.Week == nil || !strings.Contains(row.Text(now), tc.text) || row.Current(now.Add(5*time.Minute)).Week != nil {
+			t.Fatalf("clock offset %v: %s", tc.skew, row.Text(now))
+		}
+	}
+}
+
+func TestQuotaSlowHost(t *testing.T) {
+	at := time.Now().Add(-59 * time.Second)
+	a := Request{Host: "a", Read: func() (json.RawMessage, error) {
+		return fmt.Appendf(nil, `{"quota":[{"harness":"codex","read_at":%q,"week":{"used_percent":58,"window_minutes":10080,"resets_at":%q}}]}`, at.Format(time.RFC3339Nano), at.Add(time.Minute).Format(time.RFC3339Nano)), nil
+	}}
+	b := Request{Host: "b", Read: func() (json.RawMessage, error) {
+		time.Sleep(1100 * time.Millisecond)
+		return json.RawMessage(`{"quota":[]}`), nil
+	}}
+	row := Fetch([]Request{a, b})[0].Quota[0]
+	data, err := json.Marshal(row)
+	if err != nil || !row.Stale || row.Age < 60 || strings.Contains(string(data), "used_percent") {
+		t.Fatalf("late JSON: %s", data)
+	}
+}

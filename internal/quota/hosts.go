@@ -42,18 +42,40 @@ func Fetch(requests []Request) []Result {
 	for i, req := range requests {
 		wg.Go(func() {
 			raw, err := req.Read()
+			received := time.Now()
 			r := &out[i]
-			if err == nil {
-				err = jsonx.Unmarshal(raw, r)
+			var reply struct {
+				Quota []struct {
+					Reading
+					Age *int64 `json:"age_seconds"`
+				} `json:"quota"`
+				RefreshSeconds int64 `json:"quota_refresh_seconds"`
 			}
-			r.Err = err
-			for j := range r.Quota {
-				r.Quota[j].clean()
-				r.Quota[j].Host = req.Host
-				r.Quota[j] = r.Quota[j].Current(time.Now())
+			if err == nil {
+				err = jsonx.Unmarshal(raw, &reply)
+			}
+			if err != nil {
+				r.Err = err
+				return
+			}
+			r.RefreshSeconds = reply.RefreshSeconds
+			for _, item := range reply.Quota {
+				row := item.Reading
+				row.clean()
+				row.Host = req.Host
+				if item.Age != nil && *item.Age >= 0 && *item.Age <= int64((1<<63-1)/time.Second) {
+					row.localAt = received.Add(-time.Duration(*item.Age) * time.Second)
+				}
+				r.Quota = append(r.Quota, row)
 			}
 		})
 	}
 	wg.Wait()
+	now := time.Now()
+	for _, result := range out {
+		for j, row := range result.Quota {
+			result.Quota[j] = row.Current(now)
+		}
+	}
 	return out
 }

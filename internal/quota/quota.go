@@ -36,6 +36,7 @@ type Reading struct {
 	Refreshing   bool      `json:"refreshing,omitempty"`
 	EarlyReset   int       `json:"early_reset,omitempty"`
 	ResetWindows []int     `json:"reset_windows,omitempty"`
+	localAt      time.Time
 }
 
 var names = map[string]string{"claude-code": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
@@ -75,7 +76,16 @@ func (r Reading) Current(now time.Time) Reading {
 	if r.At.IsZero() {
 		return r
 	}
-	r.Age = max(0, r.Age, int64(now.Sub(r.At)/time.Second))
+	elapsed := now.Sub(r.At)
+	if !r.localAt.IsZero() {
+		elapsed = max(0, now.Sub(r.localAt))
+	} else if r.Age > 0 && r.Age <= int64((1<<63-1)/time.Second) {
+		elapsed = max(elapsed, time.Duration(r.Age)*time.Second)
+	} else if elapsed < 0 {
+		return Reading{Host: r.Host, Harness: r.Harness, Model: r.Model}
+	}
+	r.Age = int64(elapsed / time.Second)
+	now = r.At.Add(elapsed)
 	r.Stale = r.Age >= 60
 	if r.Stale {
 		r.EarlyReset = 0
@@ -168,7 +178,7 @@ func (r Reading) Text(now time.Time) string {
 	for _, minutes := range r.ResetWindows {
 		parts = append(parts, ResetText(minutes))
 	}
-	age := units.Waited(r.At.UnixNano(), now) + " ago"
+	age := units.Waited(now.Add(-time.Duration(r.Age)*time.Second).UnixNano(), now) + " ago"
 	if r.Stale {
 		age = "old reading, " + age
 	}
@@ -288,7 +298,9 @@ func (e *entry) refresh(ctx context.Context, h string, notify func(string, strin
 	now := time.Now()
 	previous := make(map[string]Reading, len(e.rows))
 	for _, prev := range e.rows {
-		previous[prev.Model] = prev
+		if !prev.At.After(now) {
+			previous[prev.Model] = prev
+		}
 	}
 	for i, row := range rows {
 		prev := previous[row.Model]
