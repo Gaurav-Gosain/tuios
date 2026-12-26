@@ -5815,31 +5815,41 @@ Each row shows the percentage used, the reset time and the age of the reading.
 A plan can omit a limit or a reset time.
 
 TUIOS asks `codex app-server` for the current limits without starting a turn.
-If Codex cannot report the limits, TUIOS reads the session logs.
+If Codex cannot report a limit, TUIOS checks the session logs.
+The word `unverified` marks readings that can belong to another account.
+TUIOS checks for an account change when it refreshes Codex limits.
 TUIOS runs `claude -p /usage` for Claude Code and `agy usage` for Antigravity.
 Each program uses the account of the daemon.
 
-TUIOS checks plans when you ask or when the Agents view is open.
+TUIOS checks plans when you ask or when the Agents view has room to show them.
 It keeps readings for one minute for Codex and Antigravity and ten minutes for Claude Code.
-The command waits up to three seconds for new readings.
+Each daemon waits up to three seconds for new readings.
+An older daemon or a slow connection can delay the command.
 If a program takes longer, check again later.
 The first reading from Claude Code can take 15 seconds.
 
 The word `old` marks a reading that is at least one minute old.
 If a refresh fails, the previous reading keeps its original time.
 After a reset, TUIOS hides the previous percentage until it gets a new reading.
-If usage falls before the reset time, the Agents view shows the change.
-The Inbox gets one notice without a push notification.
+If usage falls before the reset time, the Agents view reports an early reset.
+If the reset time is unknown, the view reports only the drop in usage.
+For Codex, TUIOS compares live readings only when it can identify the same account.
+Each drop creates one quiet notice in the Inbox on the machine that reads the plan.
+The notice replaces the previous notice for that limit and clears when the daemon restarts.
 
 Use `tuios quota --json` to get the `quota` array.
 The `pane-usage` verb includes this array for all plans when you set `plans` to `true`.
+Its `quota_refresh_seconds` field gives the delay before the next check.
 Each reading includes `harness` and, when available, `model`, `read_at`, `age_seconds`, `week` and `short`.
+TUIOS adds the time since it received the reading to the age from the host.
 For additional Codex limits, `model` gives the limit ID.
 Each window includes `used_percent`, `window_minutes` and the reset time in `resets_at` when available.
 The field `stale` is true for an old reading.
+The field `unverified` is true if TUIOS cannot match a fallback reading to the current Codex account.
 The field `refreshing` is true when the first reading is still in progress.
 The array `reset_windows` lists the lengths in minutes of windows that ended without a new reading.
 The field `early_reset` gives the length in minutes of a window that reset early.
+The field `usage_fell` gives the length in minutes of a window where usage fell without a known reset time.
 
 ### `tuios list-agents`
 
