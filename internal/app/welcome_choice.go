@@ -23,14 +23,21 @@ type welcomeChoice struct {
 var (
 	welcomeSimple   = welcomeChoice{"simple", "Simple controls", "Click buttons to open, split and close panes."}
 	welcomeKeyboard = welcomeChoice{"keyboard", "Keyboard", "Press Ctrl+B, then a key. Window mode moves panes."}
-	welcomeTmux     = welcomeChoice{"tmux", "tmux keys", "Your tmux keys after Ctrl+B. No window mode."}
+	welcomeTmux     = welcomeChoice{"tmux", "tmux keys", ""}
 )
 
 func (m *OS) welcomeChoices() []welcomeChoice {
-	if m.presetSuggestion().preset == "tmux" {
-		return []welcomeChoice{welcomeTmux, welcomeSimple, welcomeKeyboard}
+	s := m.presetSuggestion()
+	leader := "Ctrl+B"
+	if s.leader != "" {
+		leader = config.KeyLabel(strings.ToUpper(s.leader))
 	}
-	return []welcomeChoice{welcomeSimple, welcomeKeyboard, welcomeTmux}
+	tmux := welcomeTmux
+	tmux.text = "Press " + leader + ". Window mode is off."
+	if s.preset == "tmux" {
+		return []welcomeChoice{tmux, welcomeSimple, welcomeKeyboard}
+	}
+	return []welcomeChoice{welcomeSimple, welcomeKeyboard, tmux}
 }
 
 func welcomeUI() *chromekit.Palette {
