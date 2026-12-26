@@ -78,7 +78,14 @@ func TestPrintDecodesNothing(t *testing.T) {
 			t.Fatalf("row %d has a mirror, but nothing read the screen", y)
 		}
 	}
-	if c := e.CellAt(0, 0); c == nil || e.scr.buf.rows[0].mirror == nil {
-		t.Fatal("CellAt made no mirror of the row it read")
+	if c := e.CellAt(0, 0); c == nil || e.scr.buf.rows[0].mirror != nil {
+		t.Fatal("CellAt failed or pinned a mirror on the row it read")
+	}
+	if row := e.RowCells(0); row == nil || e.scr.buf.rows[0].mirror == nil {
+		t.Fatal("RowCells made no mirror of the row it read")
+	}
+	e.ReleaseReflowScratch()
+	if e.scr.buf.rows[0].mirror != nil {
+		t.Fatal("ReleaseReflowScratch kept a row mirror")
 	}
 }

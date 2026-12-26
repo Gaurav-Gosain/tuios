@@ -69,7 +69,7 @@ func (e *Emulator) fastCSI(p []byte) int {
 				return 0
 			}
 			e.flushGrapheme()
-			e.eraseLine(params, false, e.scr.FillArea)
+			e.eraseLine(params, false, nil)
 			return j + 1
 		case 'J':
 			v, _, _ := params.Param(0, 0)
@@ -77,7 +77,7 @@ func (e *Emulator) fastCSI(p []byte) int {
 				return 0
 			}
 			e.flushGrapheme()
-			e.eraseDisplay(params, false, e.scr.FillArea)
+			e.eraseDisplay(params, false, nil)
 			return j + 1
 		case 'A':
 			e.flushGrapheme()

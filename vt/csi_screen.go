@@ -65,25 +65,32 @@ func (e *Emulator) eraseDisplay(params ansi.Params, selective bool, fill func(*u
 	n, _, _ := params.Param(0, 0)
 	width, height := e.Width(), e.Height()
 	x, y := e.scr.CursorPosition()
+	doFill := func(c *uv.Cell, area uv.Rectangle) {
+		if fill != nil {
+			fill(c, area)
+			return
+		}
+		e.scr.FillArea(c, area)
+	}
 	switch n {
 	case 0:
 		rect1 := uv.Rect(x, y, width, 1)
 		rect2 := uv.Rect(0, y+1, width, height-y-1)
-		fill(e.scr.blankCell(), rect1)
-		fill(e.scr.blankCell(), rect2)
+		doFill(e.scr.blankCell(), rect1)
+		doFill(e.scr.blankCell(), rect2)
 		if x == 0 && y == 0 && e.cb.ScreenClear != nil {
 			e.cb.ScreenClear()
 		}
 		e.atPhantom = false
 	case 1:
 		if y > 0 {
-			fill(e.scr.blankCell(), uv.Rect(0, 0, width, y))
+			doFill(e.scr.blankCell(), uv.Rect(0, 0, width, y))
 		}
-		fill(e.scr.blankCell(), uv.Rect(0, y, min(x+1, width), 1))
+		doFill(e.scr.blankCell(), uv.Rect(0, y, min(x+1, width), 1))
 		e.atPhantom = false
 	case 2:
 		e.atPhantom = false
-		fill(e.scr.blankCell(), e.scr.Bounds())
+		doFill(e.scr.blankCell(), e.scr.Bounds())
 		e.KittyState().ClearPlacements()
 		if e.semanticMarkers != nil && !e.IsAltScreen() {
 			e.semanticMarkers.RemoveOnScreen(e.ScrollbackLen())
@@ -103,6 +110,13 @@ func (e *Emulator) eraseLine(params ansi.Params, selective bool, fill func(*uv.C
 	n, _, _ := params.Param(0, 0)
 	x, y := e.scr.CursorPosition()
 	w := e.scr.Width()
+	doFill := func(c *uv.Cell, area uv.Rectangle) {
+		if fill != nil {
+			fill(c, area)
+			return
+		}
+		e.scr.FillArea(c, area)
+	}
 
 	switch n {
 	case 0:
@@ -110,14 +124,14 @@ func (e *Emulator) eraseLine(params ansi.Params, selective bool, fill func(*uv.C
 			e.eraseCharacter(w - x)
 			break
 		}
-		fill(e.scr.blankCell(), uv.Rect(x, y, w-x, 1))
+		doFill(e.scr.blankCell(), uv.Rect(x, y, w-x, 1))
 		e.scr.buf.setSoftWrapped(y, false)
 		e.atPhantom = false
 	case 1:
-		fill(e.scr.blankCell(), uv.Rect(0, y, x+1, 1))
+		doFill(e.scr.blankCell(), uv.Rect(0, y, x+1, 1))
 		e.atPhantom = false
 	case 2:
-		fill(e.scr.blankCell(), uv.Rect(0, y, w, 1))
+		doFill(e.scr.blankCell(), uv.Rect(0, y, w, 1))
 		e.atPhantom = false
 	default:
 		return false

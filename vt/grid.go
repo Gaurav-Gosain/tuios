@@ -730,7 +730,7 @@ func (g *grid) FillArea(c *uv.Cell, area uv.Rectangle) {
 		return
 	}
 	var fill cell
-	encoded := false
+	encoded := blank
 	x0 := max(area.Min.X, 0)
 	for y := max(area.Min.Y, 0); y < area.Max.Y && y < len(g.rows); y++ {
 		x1 := min(area.Max.X, g.width)
@@ -745,10 +745,20 @@ func (g *grid) FillArea(c *uv.Cell, area uv.Rectangle) {
 		}
 		row := g.makeLive(y)
 		r := &g.rows[y]
-		r.touch(lineSet(row, x0, fill))
-		r.touch(lineSet(row, x1-1, fill))
-		for x := x0; x < x1; x++ {
-			row[x] = fill
+		if blank {
+			if x0 > 0 {
+				r.touch(lineSet(row, x0, fill))
+			}
+			if x1 < g.ext[y] {
+				r.touch(lineSet(row, x1-1, fill))
+			}
+			clear(row[x0:x1])
+		} else {
+			r.touch(lineSet(row, x0, fill))
+			r.touch(lineSet(row, x1-1, fill))
+			for x := x0; x < x1; x++ {
+				row[x] = fill
+			}
 		}
 		r.touch(x0, x1)
 		switch {
