@@ -340,9 +340,12 @@ func TestFindPortsAndStartedBy(t *testing.T) {
 // TestSearchPanesKeepsToItsBudget searches four panes of 150,000 history lines
 // each for text none of them holds. Each pane gets 50 ms, read from the bottom
 // up in chunks with the pane's lock let go between them, so an answer comes in
-// well under a second and says truncated. The search copied every pane's
-// whole history under its lock before it looked at the clock: 134 ms and
-// 5.7 MB for each 10,000 lines, so seconds here.
+// well under a second. A pattern is matched line by line, runs out of time and
+// says truncated. Plain text is searched in the stored rows, reads every line
+// inside the budget and does not: it finds the word on the oldest line of each
+// pane. The search copied every pane's whole history under its lock before it
+// looked at the clock: 134 ms and 5.7 MB for each 10,000 lines, so seconds
+// here.
 func TestSearchPanesKeepsToItsBudget(t *testing.T) {
 	const session = "big"
 	base := t.TempDir()
@@ -358,13 +361,13 @@ func TestSearchPanesKeepsToItsBudget(t *testing.T) {
 	}
 	cli("new", session, "--detach")
 	for i := range 4 {
-		cli("new-window", "-s", session, "--print-id", fmt.Sprintf("hist%d", i), "--", "sh", "-c", "seq -f 'history line %g' 1 150000; exec sleep 600")
+		cli("new-window", "-s", session, "--print-id", fmt.Sprintf("hist%d", i), "--", "sh", "-c", "echo OLDEST-LINE; seq -f 'history line %g' 1 149990; exec sleep 600")
 	}
 	c := dialFileVerbs(t, base)
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		var r findResult
-		c.must("search-panes", map[string]any{"query": "history line 150000", "sessions": []string{session}}, &r)
+		c.must("search-panes", map[string]any{"query": "history line 149990", "sessions": []string{session}}, &r)
 		if len(r.Matches) >= 4 {
 			break
 		}
@@ -373,11 +376,16 @@ func TestSearchPanesKeepsToItsBudget(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	var oldest findResult
+	c.must("search-panes", map[string]any{"query": "OLDEST-LINE", "sessions": []string{session}}, &oldest)
+	if len(oldest.Matches) != 4 || oldest.Truncated {
+		t.Errorf("ASSERTION: a plain search found the oldest line in %d of 4 panes, truncated %v", len(oldest.Matches), oldest.Truncated)
+	}
 	var times []time.Duration
 	var last findResult
 	for range 5 {
 		start := time.Now()
-		c.must("search-panes", map[string]any{"query": "NOT-IN-ANY-PANE", "sessions": []string{session}}, &last)
+		c.must("search-panes", map[string]any{"query": "NOT-IN-ANY-[P]ANE", "regex": true, "sessions": []string{session}}, &last)
 		times = append(times, time.Since(start))
 	}
 	slices.Sort(times)
