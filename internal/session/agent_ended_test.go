@@ -585,6 +585,42 @@ func TestAnAgentResumesNothingWiderThanItself(t *testing.T) {
 	}
 }
 
+// TestADetachedAgentResumesAsAnAgent: a program that left the agent that started
+// it has no agent above it. In the pane of an agent it still resumes as that
+// agent, so an option that tuios left out is for the person. From a shell of the
+// person the same call starts the agent.
+func TestADetachedAgentResumesAsAnAgent(t *testing.T) {
+	if _, err := os.Stat("/proc/self/stat"); err != nil {
+		t.Skip("no procfs: the caller agent is read from the process table")
+	}
+	e := newEndedCrew(t)
+	all := GrantAdmin | GrantRespond
+	shell := ""
+	for _, w := range e.sess.GetState().Windows {
+		if w.ID != e.lead {
+			shell = w.ID
+		}
+		e.d.manager.grants.set(w.ID, &all)
+	}
+	id := e.start("unknown", "claude", true, "--permission-mode", "plan", "--deny-net")
+	e.end("unknown", "kill")
+	e.waitMail(1)
+	call := map[string]any{"verb": "resume-agent", "params": map[string]any{"session": "crew", "window": id}}
+	for _, from := range []string{e.lead, shell} {
+		e.d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), from })
+		out := callAsChildProcess(t, e.sock, "pane", call)[0]
+		if from == shell {
+			result(t, out)
+			continue
+		}
+		wantForbidden(t, "a detached agent resuming an agent with an unknown option", out)
+		if e.starts("unknown") != 1 {
+			t.Fatal("the refused resume started the agent")
+		}
+	}
+	eventually(t, "the agent runs for the person", 10*time.Second, func() bool { return e.starts("unknown") == 2 })
+}
+
 // TestResumeAllKeepsTheRightsOfTheCaller: a lead resumes the agents it started
 // and no other, and none with an unknown option or in a wider mode. The refusal
 // names the reason, and the rest still resumes. The person resumes what is left,

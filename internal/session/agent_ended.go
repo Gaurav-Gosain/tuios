@@ -768,7 +768,7 @@ func (d *Daemon) agentMayResume(cs *connState, plan *resumePlan, env []string) *
 	if pa == nil || !pa.inPane() || plan.program != nil {
 		return nil
 	}
-	if _, _, ok := d.callerLimit(cs, pa); !ok && !d.callerIsAgent(cs) {
+	if _, _, ok := d.callerLimit(cs, pa); !ok && !d.callerActsAsAgent(cs) {
 		return nil
 	}
 	if verr := d.depthLimit(d.paneChainDepth(plan.window.ID), "resume-agent"); verr != nil {
