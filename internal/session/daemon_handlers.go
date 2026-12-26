@@ -160,6 +160,7 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 	cs.mu.Lock()
 	previousSession := cs.sessionID
 	cs.sessionID = session.ID
+	cs.attached = false
 	cs.repliedSession = ""
 	cs.sessionName = session.Name()
 	cs.width = payload.Width
@@ -167,6 +168,7 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 	cs.reserve = payload.Reserve
 	cs.isTUIClient = true
 	cs.attachSeq = d.attachCount.Add(1)
+	seq := cs.attachSeq
 	cs.viewOnly = payload.ViewOnly
 	cs.upgradeDialog = payload.UpgradeDialog
 	cs.pluginDialog = payload.PluginDialog
@@ -289,7 +291,7 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 				State:       state,
 				TriggerType: "update",
 			}); err == nil {
-				d.queueBroadcast(cs, msg, "attach state repair")
+				d.queueForAttach(cs, msg, "attach state repair", seq)
 			}
 		})
 	}
@@ -700,7 +702,9 @@ func (d *Daemon) notePushOrigin(cs *connState, session *Session, origin string) 
 }
 
 func (d *Daemon) handleUpdateState(cs *connState, msg *Message) error {
-	sessionID := cs.currentSessionID()
+	cs.mu.Lock()
+	sessionID, seq := cs.sessionID, cs.attachSeq
+	cs.mu.Unlock()
 	if sessionID == "" {
 		return d.replyError(cs, msg, ErrCodeNotAttached, "not attached to any session")
 	}
@@ -761,7 +765,7 @@ func (d *Daemon) handleUpdateState(cs *connState, msg *Message) error {
 				State:       state,
 				TriggerType: "reconcile",
 			}); err == nil {
-				sends.toSender = func() { d.queueBroadcast(cs, msg, "reconcile reply") }
+				sends.toSender = func() { d.queueForAttach(cs, msg, "reconcile reply", seq) }
 			}
 		}
 		if withPeers && clientCount > 1 {
@@ -771,7 +775,7 @@ func (d *Daemon) handleUpdateState(cs *connState, msg *Message) error {
 				SourceID:    cs.clientID,
 			}); err == nil {
 				sends.fp = StateFingerprint(state)
-				sends.toPeers = func() { d.broadcastEncodedToSession(sessionID, msg, cs.clientID) }
+				sends.toPeers = func() bool { return d.broadcastEncodedToSession(sessionID, msg, cs.clientID, state.SnapshotSeq) }
 			}
 		}
 		return sends

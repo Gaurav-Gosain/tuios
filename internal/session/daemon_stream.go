@@ -278,7 +278,20 @@ func (d *Daemon) sendMessage(cs *connState, msgType MessageType, payload any) er
 }
 
 func (d *Daemon) sendEncoded(cs *connState, msg *Message) error {
+	return d.sendForAttach(cs, msg, 0)
+}
+
+func (d *Daemon) sendForAttach(cs *connState, msg *Message, seq uint64) error {
 	cs.sendMu.LockSmall()
+	if seq != 0 {
+		cs.mu.Lock()
+		current := cs.attached && cs.attachSeq == seq && cs.repliedSession == cs.sessionID
+		cs.mu.Unlock()
+		if !current {
+			cs.sendMu.Unlock()
+			return nil
+		}
+	}
 	_ = cs.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	err := WriteMessage(cs.conn, msg)
 	cs.sendMu.Unlock()
@@ -321,6 +334,10 @@ func (d *Daemon) sendAttachReply(cs *connState, req *Message, payload *AttachedP
 	cs.mu.Lock()
 	cs.attached = true
 	cs.repliedSession = payload.SessionID
+	cs.attachSnapshot = 0
+	if payload.State != nil {
+		cs.attachSnapshot = payload.State.SnapshotSeq
+	}
 	paneMarks := cs.paneMarks
 	cs.mu.Unlock()
 	_ = cs.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
@@ -347,7 +364,11 @@ func (d *Daemon) broadcastToSession(sessionID string, msgType MessageType, paylo
 		debugLog("[DEBUG] broadcastToSession: encode: %v", err)
 		return
 	}
-	d.broadcastEncodedToSession(sessionID, msg, excludeClientID)
+	var snapshot uint64
+	if sync, ok := payload.(*StateSyncPayload); ok && sync.State != nil {
+		snapshot = sync.State.SnapshotSeq
+	}
+	d.broadcastEncodedToSession(sessionID, msg, excludeClientID, snapshot)
 }
 
 func (d *Daemon) sessionHasMember(sessionID, excludeClientID string) bool {
@@ -364,7 +385,8 @@ func (d *Daemon) sessionHasMember(sessionID, excludeClientID string) bool {
 	return false
 }
 
-func (d *Daemon) broadcastEncodedToSession(sessionID string, msg *Message, excludeClientID string) {
+func (d *Daemon) broadcastEncodedToSession(sessionID string, msg *Message, excludeClientID string, snapshot uint64) bool {
+	complete := true
 	msgType := msg.Type
 	d.clientsMu.RLock()
 	defer d.clientsMu.RUnlock()
@@ -372,7 +394,11 @@ func (d *Daemon) broadcastEncodedToSession(sessionID string, msg *Message, exclu
 	for _, cs := range d.clients {
 		cs.mu.Lock()
 		member := cs.sessionID == sessionID && cs.isTUIClient && cs.clientID != excludeClientID
-		match := member && cs.attached
+		match := member && cs.attached && (snapshot == 0 || snapshot >= cs.attachSnapshot)
+		seq := cs.attachSeq
+		if member && !match {
+			complete = false
+		}
 		if member && !cs.attached && msgType == MsgStateSync {
 			cs.missedStateSync = true
 		}
@@ -380,8 +406,9 @@ func (d *Daemon) broadcastEncodedToSession(sessionID string, msg *Message, exclu
 		if !match {
 			continue
 		}
-		d.queueBroadcast(cs, msg, "broadcastToSession")
+		d.queueForAttach(cs, msg, "broadcastToSession", seq)
 	}
+	return complete
 }
 
 var broadcastSendHeld atomic.Pointer[func()]
@@ -406,6 +433,10 @@ func (d *Daemon) sendInBroadcastOrder(cs *connState, msgType MessageType, payloa
 }
 
 func (d *Daemon) queueBroadcast(cs *connState, msg *Message, what string) {
+	d.queueForAttach(cs, msg, what, 0)
+}
+
+func (d *Daemon) queueForAttach(cs *connState, msg *Message, what string, seq uint64) {
 	ticket := cs.takeBroadcastTicket()
 	client := cs
 	started := d.goTracked(func() {
@@ -424,7 +455,7 @@ func (d *Daemon) queueBroadcast(cs *connState, msg *Message, what string) {
 				time.Sleep(hold)
 			}
 		}
-		if err := d.sendEncoded(client, msg); err != nil {
+		if err := d.sendForAttach(client, msg, seq); err != nil {
 			debugLog("[DEBUG] %s: failed to send to client %s: %v", what, client.clientID, err)
 		}
 	})
