@@ -1,11 +1,28 @@
 package session
 
 import (
+	"maps"
 	"slices"
 	"sync"
 )
 
+type handoffNews struct {
+	Changed map[string]int64          `json:"changed,omitempty"`
+	Reports map[string]*workerReports `json:"reports,omitempty"`
+}
+
+func (t *agentEndTable) handoffNews() handoffNews {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	n := handoffNews{Changed: maps.Clone(t.changed), Reports: maps.Clone(t.reports)}
+	for w, r := range n.Reports {
+		n.Reports[w] = &workerReports{Start: r.Start, Sent: maps.Clone(r.Sent)}
+	}
+	return n
+}
+
 func (d *Daemon) handoffWindowRecords(dr *handoffDaemon) {
+	dr.AgentNews = d.ends.handoffNews()
 	if d.plugins != nil {
 		d.plugins.mu.Lock()
 		for id, p := range d.plugins.panes {
@@ -36,6 +53,9 @@ func (d *Daemon) handoffWindowRecords(dr *handoffDaemon) {
 }
 
 func (d *Daemon) restoreWindowRecords(dr handoffDaemon) {
+	d.ends.mu.Lock()
+	d.ends.changed, d.ends.reports = dr.AgentNews.Changed, dr.AgentNews.Reports
+	d.ends.mu.Unlock()
 	if d.plugins != nil && len(dr.PluginPanes) > 0 {
 		d.plugins.mu.Lock()
 		if d.plugins.panes == nil {

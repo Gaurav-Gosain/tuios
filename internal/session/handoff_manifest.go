@@ -90,6 +90,7 @@ type handoffPane struct {
 }
 
 type handoffDaemon struct {
+	AgentNews    handoffNews         `json:"agent_news,omitzero"`
 	Attention    json.RawMessage     `json:"attention,omitempty"`
 	ReviewNotes  json.RawMessage     `json:"review_notes,omitempty"`
 	SocketPath   string              `json:"socket_path"`

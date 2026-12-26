@@ -168,4 +168,13 @@ func TestNewsWaitsForQueuedResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(false)
+
+	old := send(lead)
+	newsState(t, s, id, AgentStateWorking, "")
+	newsState(t, s, id, AgentStateDone, "another answer")
+	restoreNewsTable(t, d)
+	if _, err := d.outbox.sendNow(old); err != nil {
+		t.Fatal(err)
+	}
+	check(true)
 }

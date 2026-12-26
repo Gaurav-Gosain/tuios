@@ -133,7 +133,7 @@ func (t *agentEndTable) currentFact(f newsFact, state AgentState, at int64, turn
 	defer t.mu.Unlock()
 	changed, known := t.changed[f.Window]
 	if !known {
-		return at <= f.At || finishState(state) && turn != 0
+		return at <= f.At
 	}
 	return changed <= f.At
 }
@@ -368,8 +368,8 @@ func (d *Daemon) leadMayRead(l newsLead, session string) bool {
 }
 
 type workerReports struct {
-	start int64
-	sent  map[string]bool
+	Start int64           `json:"start"`
+	Sent  map[string]bool `json:"sent,omitempty"`
 }
 
 func (t *agentEndTable) noteWorkerState(ev SessionEvent, at int64, remote bool) {
@@ -388,7 +388,7 @@ func (t *agentEndTable) noteWorkerState(ev SessionEvent, at int64, remote bool) 
 		if t.reports == nil {
 			t.reports = make(map[string]*workerReports)
 		}
-		t.reports[ev.Window] = &workerReports{start: at}
+		t.reports[ev.Window] = &workerReports{Start: at}
 	}
 }
 
@@ -430,11 +430,11 @@ func (d *Daemon) recordWorkerMail(window, host, session, to string, at int64) {
 			r = &workerReports{}
 			t.reports[window] = r
 		}
-		if at >= r.start {
-			if r.sent == nil {
-				r.sent = make(map[string]bool)
+		if at >= r.Start {
+			if r.Sent == nil {
+				r.Sent = make(map[string]bool)
 			}
-			r.sent[l.key()] = true
+			r.Sent[l.key()] = true
 		}
 		return
 	}
@@ -444,7 +444,7 @@ func (t *agentEndTable) reported(window string, lead newsLead) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	r := t.reports[window]
-	return r != nil && r.sent[lead.key()]
+	return r != nil && r.Sent[lead.key()]
 }
 
 func (d *Daemon) turnOpen(s *Session, w WindowState) bool {

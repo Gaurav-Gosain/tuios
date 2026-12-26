@@ -15,6 +15,20 @@ func newsState(t *testing.T, s *Session, id string, state AgentState, msg string
 	}
 }
 
+func restoreNewsTable(t *testing.T, d *Daemon) {
+	t.Helper()
+	var saved, restored handoffDaemon
+	d.handoffWindowRecords(&saved)
+	if err := json.Unmarshal(mustJSON(saved), &restored); err != nil {
+		t.Fatal(err)
+	}
+	d.ends.mu.Lock()
+	d.ends.changed = nil
+	d.ends.reports = nil
+	d.ends.mu.Unlock()
+	d.restoreWindowRecords(restored)
+}
+
 func TestNewsAfterLinkRetry(t *testing.T) {
 	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
 	s, a, b := twoWindowSession(t, d, "workers")
@@ -50,6 +64,7 @@ func TestNewsAfterLinkRetry(t *testing.T) {
 	saved[0].QueuedAt = time.Unix(1, 0).UnixNano()
 	newsState(t, s, a, AgentStateWorking, "")
 	newsState(t, s, b, AgentStateLimitReached, "resets 11am")
+	restoreNewsTable(t, d)
 	_, _ = d.outbox.sendNow(saved[0])
 	if len(sent) != 1 || strings.Contains(sent[0], "1970-01-01") || strings.Contains(sent[0], "old answer") || !strings.Contains(sent[0], "11am") || strings.Contains(sent[0], "2 of your agents") {
 		t.Errorf("the retry should contain only the limit, got %v", sent)
@@ -83,6 +98,7 @@ func TestNewsRefreshesApproval(t *testing.T) {
 	if _, _, err := s.ApplyAgentReport(id, AgentReport{Harness: "claude-code", State: AgentStateNeedsInput, Kind: "approval", Message: "approve"}); err != nil {
 		t.Fatal(err)
 	}
+	restoreNewsTable(t, d)
 	if got := string(d.currentNews(e)); !strings.Contains(got, "The person answers it.") || strings.Contains(got, "old question") {
 		t.Errorf("approval notice: %s", got)
 	}
@@ -195,7 +211,9 @@ func TestNewsKeepsOneFinishAcrossIdleAndRestore(t *testing.T) {
 	if got := string(d.currentNews(second)); !strings.Contains(got, "second") {
 		t.Errorf("idle before flush: %s", got)
 	}
-	third := finish("third", false)
+	newsState(t, s, id, AgentStateWorking, "")
+	newsState(t, s, id, AgentStateIdle, "third")
+	d.flushAgentEnds()
 	d.outbox.mu.Lock()
 	data, err := json.Marshal(d.outbox.entries)
 	d.outbox.mu.Unlock()
@@ -203,10 +221,8 @@ func TestNewsKeepsOneFinishAcrossIdleAndRestore(t *testing.T) {
 	if err != nil || json.Unmarshal(data, &restored) != nil || len(restored) != 3 {
 		t.Fatalf("saved batches: %s (%v)", data, err)
 	}
-	d.ends.mu.Lock()
-	d.ends.changed = nil
-	d.ends.reports = nil
-	d.ends.mu.Unlock()
+	restoreNewsTable(t, d)
+	third := restored[2]
 	for _, e := range restored {
 		got := string(d.currentNews(e))
 		if (e.ID == third.ID) != strings.Contains(got, "third") || e.ID != third.ID && got != "" {
