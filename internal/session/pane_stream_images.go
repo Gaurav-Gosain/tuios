@@ -81,19 +81,24 @@ func (ps *paneStream) writeGraphics() error {
 			data = data[n:]
 		}
 	}
-	pics := ps.namedPictures()
+	reader := ps.sub
+	if reader == nil {
+		reader = &ptySubscriber{}
+		reader.readsPictures(ps.d, ps.cs)
+	}
+	pics := ps.namedPictures(reader)
 	for i, k := range ps.gfx.kitty {
-		if err := ps.writeKitty(k, pics[i]); err != nil {
+		if err := ps.writeKitty(k, pics[i], reader); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (ps *paneStream) writeKitty(k KittyReplay, pic *viewerPicture) error {
+func (ps *paneStream) writeKitty(k KittyReplay, pic *viewerPicture, reader *ptySubscriber) error {
 	data := k.Body
 	if pic != nil {
-		out, why := pic.give(ps.sub)
+		out, why := pic.give(reader)
 		defer pic.gave()
 		if why != "" {
 			mark := pic.mark(why)
@@ -112,7 +117,7 @@ func (ps *paneStream) writeKitty(k KittyReplay, pic *viewerPicture) error {
 	return nil
 }
 
-func (ps *paneStream) namedPictures() map[int]*viewerPicture {
+func (ps *paneStream) namedPictures(reader *ptySubscriber) map[int]*viewerPicture {
 	pics := make(map[int]*viewerPicture)
 	var batch []*viewerPicture
 	for i, k := range ps.gfx.kitty {
@@ -126,7 +131,7 @@ func (ps *paneStream) namedPictures() map[int]*viewerPicture {
 		}
 		pic := newViewerPicture(cmd, k.Body, nil)
 		pic.spent = true
-		pic.ask(ps.sub)
+		pic.ask(reader)
 		pics[i] = pic
 		batch = append(batch, pic)
 	}

@@ -4,22 +4,28 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"tuios.dev/vt"
 )
 
-func openHiddenStream(t *testing.T, p *PTY, id string) (net.Conn, <-chan struct{}) {
+func openHiddenStream(t *testing.T, p *PTY, id string, images bool, cs *connState) (net.Conn, <-chan struct{}) {
 	t.Helper()
 	server, client := net.Pipe()
+	cs.conn, cs.done = server, make(chan struct{})
 	ps := &paneStream{
-		d: &Daemon{ctx: t.Context()}, cs: &connState{conn: server, done: make(chan struct{})}, pty: p,
+		d: &Daemon{ctx: t.Context()}, cs: cs, images: images, pty: p,
 		subID: id, cols: p.width, rows: p.height, quit: make(chan struct{}),
 		shownWake: make(chan struct{}, 1), rightsCh: make(chan struct{}),
 	}
@@ -64,7 +70,7 @@ func TestHiddenStreamLastFrame(t *testing.T) {
 			defer cancel()
 			p := &PTY{ID: "hidden0001", ctx: ctx, cancel: cancel, terminal: vt.NewWithScrollback(60, 8, 200), width: 60, height: 8}
 			t.Cleanup(func() { _ = p.terminal.Close() })
-			client, _ := openHiddenStream(t, p, "viewer")
+			client, _ := openHiddenStream(t, p, "viewer", false, &connState{})
 			if err := p.Resize(40, 6); err != nil {
 				t.Fatal(err)
 			}
@@ -117,8 +123,8 @@ func TestExitedPaneKeepsQueuedOutput(t *testing.T) {
 	p.home.Store(s)
 	s.setUpPaneTerminal(p, p.terminal)
 	t.Cleanup(p.kittyReplay.close)
-	first, left := openHiddenStream(t, p, "first")
-	last, _ := openHiddenStream(t, p, "last")
+	first, left := openHiddenStream(t, p, "first", false, &connState{})
+	last, _ := openHiddenStream(t, p, "last", false, &connState{})
 	const data = "\x1b_Ga=T,f=32,s=1,v=1,t=d,i=7,c=2,r=2,C=1,q=2;AAAA\x1b\\\r\nfinal screen"
 	p.terminalMu.Lock()
 	p.readOutputLoop(nil, strings.NewReader(data).Read)
@@ -168,5 +174,66 @@ func TestExitedPaneKeepsQueuedOutput(t *testing.T) {
 	}
 	if len(body) < 12 || binary.BigEndian.Uint64(body) != uint64(len(data)) || !bytes.Contains(body[12:], []byte("final screen")) {
 		t.Fatal("The last viewer lost the queued output.")
+	}
+}
+
+func TestHiddenExitFilePicture(t *testing.T) {
+	for _, tc := range []struct{ name, want string }{
+		{"available", ""},
+		{"missing", daemonclient.PictureGone},
+		{"restricted", daemonclient.PictureNoRight},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "pixel")
+			pixel := []byte{1, 2, 3, 255}
+			if tc.want != daemonclient.PictureGone {
+				if err := os.WriteFile(path, pixel, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			p := &PTY{ID: "hidden0003", ctx: ctx, cancel: cancel, terminal: vt.NewWithScrollback(40, 6, 200), width: 40, height: 6, emit: func(SessionEvent) {}}
+			s := &Session{}
+			p.home.Store(s)
+			s.setUpPaneTerminal(p, p.terminal)
+			t.Cleanup(p.kittyReplay.close)
+			cs := &connState{}
+			if tc.want == daemonclient.PictureNoRight {
+				cs.tokenBound.Store(&tokenAuthority{})
+			}
+			client, _ := openHiddenStream(t, p, "viewer", true, cs)
+			data := fileCommand("f=32,s=1,v=1", path)
+			p.readOutputLoop(nil, bytes.NewReader(data).Read)
+			p.noteExit(7)
+			if err := p.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeRawPaneFrame(client, PaneFrameShown, []byte{PaneVisible}); err != nil {
+				t.Fatal(err)
+			}
+			c := &verbConn{conn: client, r: bufio.NewReader(client)}
+			read := func(want byte) []byte {
+				t.Helper()
+				kind, body := streamFrameOf(t, c)
+				if kind != want {
+					t.Fatalf("received %c, want %c", kind, want)
+				}
+				return body
+			}
+			read(PaneFrameSnapshot)
+			read(PaneFrameGraphics)
+			var g daemonclient.PaneGraphics
+			if err := json.Unmarshal(read(PaneFrameGraphics), &g); err != nil {
+				t.Fatal(err)
+			}
+			encoded := []byte(base64.StdEncoding.EncodeToString(pixel))
+			if g.Refused != tc.want || bytes.Contains(g.Kitty, encoded) != (tc.want == "") || bytes.Contains(g.Kitty, []byte(base64.StdEncoding.EncodeToString([]byte(path)))) {
+				t.Fatalf("picture = %q, refusal = %q, want %q", g.Kitty, g.Refused, tc.want)
+			}
+			if got := string(read(PaneFrameEnd)); got != "exited 7" {
+				t.Fatalf("exit frame = %q", got)
+			}
+		})
 	}
 }
