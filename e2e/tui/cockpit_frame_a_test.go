@@ -49,7 +49,7 @@ var frameAFar = []frameARemote{
 }
 
 var frameAFan = []struct{ session, name, harness, message, diff string }{
-	{"repo-cache", "cache-1", "gemini", "Bash go test ./internal/cache/...", "+142/-20"},
+	{"repo-cache", "cache-1", "gemini-cli", "Bash go test ./internal/cache/...", "+142/-20"},
 	{"repo-cache-2", "cache-2", "claude-code", "Edit internal/cache/lru.go", "+61/-9"},
 	{"repo-cache-3", "cache-3", "codex", "Read internal/cache/evict.go", "+97/-31"},
 }

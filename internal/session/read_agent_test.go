@@ -51,7 +51,7 @@ func inFront(t *testing.T, d *Daemon, sess *Session, window, arg string) {
 	w, _ := findWindowState(sess.GetState(), window)
 	eventually(t, "the program is in front", 5*time.Second, func() bool {
 		info, running := d.foregroundResolver(sess)(w.PTYID)
-		return running && (arg == "" && info.atShell() || arg != "" && !info.atShell() && strings.Contains(strings.Join(info.argv, " "), arg))
+		return running && (arg == "" && info.atShell() && plainShell(info) || arg != "" && !info.atShell() && strings.Contains(strings.Join(info.argv, " "), arg))
 	})
 }
 
