@@ -86,6 +86,7 @@ func TestCockpitThreadStreamsInPlace(t *testing.T) {
 	if out, err := tuiosCLI(t, base, "set-window", "-s", "api", "-w", "0", "--name", "stream"); err != nil {
 		t.Fatalf("name the pane: %v\n%s", err, out)
 	}
+	runStandInAgent(t, func(args ...string) (string, error) { return tuiosCLI(t, base, args...) }, "api", "stream")
 	hook := func(payload string) {
 		t.Helper()
 		cmd := exec.Command(tuiosBin, "agent-hook", "claude-code", "--session", "api", "--window", "stream")
