@@ -282,7 +282,6 @@ func (pr *predictor) predict(data []byte, seq uint64, show bool) []byte {
 	if len(data) == 1 && (data[0] == 0x7f || data[0] == 0x08) {
 		if n := len(pr.preds); n > 0 && pr.preds[n-1].x == pr.px-1 && pr.preds[n-1].y == pr.py {
 			out := pr.restore(nil)
-			out = pr.paintCell(out, pr.preds[n-1].x, pr.preds[n-1].y)
 			pr.preds = pr.preds[:n-1]
 			pr.px--
 			return pr.draw(out, show)
@@ -372,7 +371,7 @@ func (pr *predictor) settle(out []byte, acked uint64, grace time.Duration, show 
 		keep = append(keep, p)
 	}
 	pr.preds = keep
-	if wrong {
+	if wrong || pr.term.CursorPosition().Y != pr.py {
 		out = pr.clear(out)
 		pr.confirmed = false
 		return out
@@ -385,12 +384,12 @@ func (pr *predictor) draw(out []byte, show bool) []byte {
 		return out
 	}
 	for _, p := range pr.preds {
-		out = cupBytes(out, p.x, p.y)
+		out = columnBytes(out, p.x)
 		out = append(out, "\x1b[0;4m"...)
 		out = append(out, p.ch...)
 	}
 	out = append(out, "\x1b[0m"...)
-	out = cupBytes(out, pr.px, pr.py)
+	out = columnBytes(out, pr.px)
 	pr.shown = true
 	return out
 }
@@ -406,7 +405,7 @@ func (pr *predictor) restore(out []byte) []byte {
 	}
 	pos := pr.term.CursorPosition()
 	out = append(out, "\x1b[0m"...)
-	return cupBytes(out, pos.X, pos.Y)
+	return columnBytes(out, pos.X)
 }
 
 func (pr *predictor) clear(out []byte) []byte {
@@ -417,7 +416,7 @@ func (pr *predictor) clear(out []byte) []byte {
 
 func (pr *predictor) paintCell(out []byte, x, y int) []byte {
 	c := pr.term.CellAt(x, y)
-	out = cupBytes(out, x, y)
+	out = columnBytes(out, x)
 	if c == nil || c.Width == 0 {
 		return append(out, "\x1b[0m "...)
 	}
@@ -436,10 +435,8 @@ func newPredictTerm(w, h int) vt.Terminal {
 	return t
 }
 
-func cupBytes(b []byte, x, y int) []byte {
+func columnBytes(b []byte, x int) []byte {
 	b = append(b, "\x1b["...)
-	b = strconv.AppendInt(b, int64(y+1), 10)
-	b = append(b, ';')
 	b = strconv.AppendInt(b, int64(x+1), 10)
-	return append(b, 'H')
+	return append(b, 'G')
 }
