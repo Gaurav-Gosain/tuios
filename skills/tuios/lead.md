@@ -124,7 +124,8 @@ Read the whole answer with: tuios read-agent -s crew-api -w 1a2b3c4d]
 ```
 
 - tuios groups finished turns for one minute. Urgent news can arrive sooner.
-- If an agent mails you during its turn, tuios skips the finish notice for that turn.
+- If you get mail from an agent during its turn, tuios skips the finish notice.
+  You still get the notice if the agent has unread mail.
 - A retry over a link drops notices for states that no longer apply.
 - You get no news of an answer that you already have from `ask-agent`,
   `read-agent`, `wait-for agent-state` or `delegate`, and none of an agent that
