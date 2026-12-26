@@ -406,6 +406,42 @@ func (m *OS) whichKeyMenu() (string, []config.KeybindingGroup) {
 	return "Prefix", m.prefixMenuGroups()
 }
 
+func (m *OS) afterPrefix(action string) string {
+	r := m.KeybindRegistry
+	if r == nil || r.GetConfig() == nil {
+		return ""
+	}
+	leader := r.GetConfig().Keybindings.LeaderKey
+	if leader == "" {
+		leader = config.DefaultLeaderKey
+	}
+	for _, p := range config.PressesByAction(r)[action] {
+		if tail, ok := strings.CutPrefix(p, leader+" "); ok {
+			return tail
+		}
+	}
+	return ""
+}
+
+func (m *OS) swapHint(width int) string {
+	hint := "Swap panes"
+	for _, side := range []string{"left", "down", "up", "right"} {
+		key := m.afterPrefix("swap_" + side)
+		if key == "" {
+			continue
+		}
+		next := hint + "   " + key + " " + side
+		if lipgloss.Width(next) > width {
+			break
+		}
+		hint = next
+	}
+	if hint == "Swap panes" {
+		return ""
+	}
+	return hint
+}
+
 func (m *OS) renderWhichKey() (string, int, int) {
 	title, groups := m.whichKeyMenu()
 	if m.LockHeld {
@@ -490,6 +526,11 @@ func (m *OS) renderWhichKey() (string, int, int) {
 	pad := overlay.PlainText(bg, "  ")
 	blank := overlay.PlainText(bg, strings.Repeat(" ", contentWidth+4))
 	name := overlay.Truncate(whichKeyTitle(title, m.Menu != ""), contentWidth)
+	if title == "Prefix" && m.Menu == "" && !m.LockHeld && m.currentPreset() == "tmux" {
+		if hint := m.swapHint(contentWidth - lipgloss.Width(name) - 5); hint != "" {
+			name += "   " + hint
+		}
+	}
 	look := chromekit.CurrentLook()
 	inEdge := look.Title == token.TitleEdge && pal.Framed
 	lines := []string{blank}
