@@ -61,7 +61,7 @@ func (m *OS) dockButtonIcon(i int) string {
 }
 
 func (m *OS) renderDockButtons(fit dockButtonsFit) (string, []dockCustomHit) {
-	pal := m.groundUIPtr()
+	pal := m.surfaceUIPtr(surfaceDock)
 	var b strings.Builder
 	var hits []dockCustomHit
 	x := 0

@@ -169,7 +169,7 @@ func (m *OS) dockAwakeCell() string {
 	if !m.keepAwake.known {
 		return ""
 	}
-	pal := m.groundUIPtr()
+	pal := m.surfaceUIPtr(surfaceDock)
 	state := m.awakeCellState()
 	glyph := m.awakeGlyph(state != awakeCellOff)
 	switch state {

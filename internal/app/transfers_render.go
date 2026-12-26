@@ -44,7 +44,7 @@ func (m *OS) transfersDockCell() string {
 	if !m.transfersShown() {
 		return ""
 	}
-	pal := m.groundUIPtr()
+	pal := m.surfaceUIPtr(surfaceDock)
 	bg := pal.Panel
 	ink := func(c color.Color, text string) string {
 		return overlay.Text(bg, theme.Readable(c, bg), text)

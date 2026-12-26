@@ -25,7 +25,7 @@ func (m *OS) buildDockSessionStrip() (string, []dockSessionCell) {
 		return "", nil
 	}
 
-	pal := m.groundUIPtr()
+	pal := m.surfaceUIPtr(surfaceDock)
 	cells := make([]dockSessionCell, 0, 4)
 	if present, waiting := m.dockAgents(); present {
 		cells = append(cells, m.dockAgentsCell(waiting, pal))

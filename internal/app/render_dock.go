@@ -247,7 +247,7 @@ func (m *OS) renderDockWorkspaceStrip(s dockWorkspaceStrip, startX int) string {
 	}
 	memo := &m.dockStrip
 	memo.next = newDockStripKey(s, m.dockTabs(), dockStripLook{
-		pal: m.groundUIPtr(), depth: theme.Depth(), caps: dockCapsOf(&m.Settings),
+		pal: m.surfaceUIPtr(surfaceDock), depth: theme.Depth(), caps: dockCapsOf(&m.Settings),
 		moreLeft: m.Settings.GetDockWorkspaceMoreLeft(), moreRight: m.Settings.GetDockWorkspaceMoreRight(),
 	})
 	if !memo.ok || !memo.key.same(&memo.next) {
@@ -330,7 +330,7 @@ func (m *OS) renderDock() *lipgloss.Layer {
 func (m *OS) renderDockString() (string, int) {
 	m.ensureDockPlan()
 	layout := m.CalculateDockLayout()
-	pal := m.groundUIPtr()
+	pal := m.surfaceUIPtr(surfaceDock)
 
 	sysInfoStyle := foregroundStyle(pal.FgMute).MarginRight(2)
 

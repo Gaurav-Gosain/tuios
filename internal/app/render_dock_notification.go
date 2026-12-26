@@ -209,9 +209,13 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 		return notifBlock{}, false
 	}
 
-	ground := m.groundUIPtr()
+	ground := m.surfaceUIPtr(surfaceDock)
 	bg := ground.Canvas
-	sev := theme.ReadableAt(theme.NotificationSeverity(s.msg.Type), bg, theme.MarkFloor)
+	floor := theme.MarkFloor
+	if m.lightHostShowsThrough(surfaceDock) {
+		floor = theme.ContrastFloor
+	}
+	sev := theme.ReadableAt(theme.NotificationSeverity(s.msg.Type), bg, floor)
 	inked := foregroundStyle(sev)
 
 	lead := inked.Render(notifCap(s.msg.Type, &m.Settings))
@@ -220,7 +224,7 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 	}
 	mark := inked.Render(" " + notifGlyph(s.msg.Type, &m.Settings))
 	if glyph, fg := agentMark(s.msg.AgentState, false, 0, ground); glyph != "" {
-		mark = coloredText(theme.ReadableAt(fg, bg, theme.MarkFloor), " "+glyph)
+		mark = coloredText(theme.ReadableAt(fg, bg, floor), " "+glyph)
 	}
 
 	chromeW := notifChromeWidth + max(lipgloss.Width(mark)-2, 0)

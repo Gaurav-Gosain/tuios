@@ -452,6 +452,9 @@ func GroundUIOnPtr(ground color.Color, light bool) *chromekit.Palette {
 	p.Fg, p.FgDim, p.FgMute = c.fg, c.fgDim, c.fgMute
 	p.RowSelQuiet, p.Hover = nil, nil
 	p = chromekit.Derive(p)
+	for _, ink := range [...]*color.Color{&p.FgMute, &p.Accent, &p.AccentBright, &p.Attention, &p.Busy, &p.Success, &p.Warn, &p.Warning, &p.Info} {
+		*ink = Readable(*ink, ground)
+	}
 	pp := &p
 	groundChromeMemo.Lock()
 	groundChromeMemo.c.pal, groundChromeMemo.c.derived, groundChromeMemo.c.derivedFor = pp, true, key

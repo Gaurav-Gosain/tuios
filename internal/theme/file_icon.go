@@ -56,7 +56,11 @@ func FileIconInkOn(hex string, bg color.Color) color.Color {
 	if ink, ok := fileIconMemo.ink[slot][hex]; ok {
 		return ink
 	}
-	ink := chromekit.ReadableAt(chromekit.Color(hex), bg, chromekit.MarkFloor)
+	floor := MarkFloor
+	if GroundIsLight(bg) {
+		floor = ContrastFloor
+	}
+	ink := ReadableAt(chromekit.Color(hex), bg, floor)
 	fileIconMemo.ink[slot][hex] = ink
 	return ink
 }

@@ -41,7 +41,7 @@ func (m *OS) spotlightChip() string {
 	if !m.spotlight.on {
 		return ""
 	}
-	pal := m.groundUIPtr()
+	pal := m.surfaceUIPtr(surfaceDock)
 	label := overlay.Badge(spotlightChipLabel, ui.Warning, pal.Panel, pal)
 	hint := []overlay.Hint{m.spotlightOffHint()}
 	strip, _ := overlay.FitHintStrip(hint, overlay.HintStripWidth(hint), pal.Panel, pal)

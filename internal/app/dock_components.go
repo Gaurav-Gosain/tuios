@@ -162,7 +162,7 @@ func (m *OS) dockCustomCell(name string) string {
 	if text == "" {
 		return ""
 	}
-	return renderDockCell(text, m.dockCellStyle(name), m.groundUIPtr())
+	return renderDockCell(text, m.dockCellStyle(name), m.surfaceUIPtr(surfaceDock))
 }
 
 func renderDockCell(text string, st config.DockCellStyle, pal *chromekit.Palette) string {
@@ -244,7 +244,7 @@ func dockCellClickable(name string) bool {
 }
 
 func (m *OS) dockHelpCell() string {
-	pal := m.groundUIPtr()
+	pal := m.surfaceUIPtr(surfaceDock)
 	if !m.hoverHelp.on {
 		return renderDockCell("?", config.DockCellStyle{}, pal)
 	}

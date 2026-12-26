@@ -87,7 +87,7 @@ func (m *OS) pluginCellDrawn(name string) string {
 		return ""
 	}
 	text := dockengine.TruncateCell(c.Text, config.DockCustomDefaultMaxWidth)
-	return renderDockCell(text, config.DockCellStyle{}, m.groundUIPtr())
+	return renderDockCell(text, config.DockCellStyle{}, m.surfaceUIPtr(surfaceDock))
 }
 
 func (m *OS) runPluginCellClick(name string) (bool, tea.Cmd) {

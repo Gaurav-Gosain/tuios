@@ -130,6 +130,9 @@ func sidebarHeaderAdd(kind sidebarRowKind, cw, labelW int, pal *chromekit.Palett
 	}
 	span := sidebarTokenSpan{Kind: kind, X0: x0, X1: x0 + gw}
 	ink := sidebarRuleInk(rowBg, pal)
+	if theme.GroundIsLight(pal.Canvas) {
+		ink = theme.Readable(pal.FgMute, groundOr(rowBg, pal.Canvas))
+	}
 	if cursor || (hoverX >= span.X0 && hoverX < span.X1) {
 		ink = pal.Fg
 	}
@@ -397,6 +400,9 @@ func sidebarPaintBold(bg, fg color.Color, bold bool, text string) string {
 func (m *OS) sidebarGroundOr(bg color.Color) color.Color {
 	if bg != nil {
 		return bg
+	}
+	if m.lightHostShowsThrough(surfaceSidebar) {
+		return m.host.bg
 	}
 	return m.railGround()
 }
@@ -954,7 +960,7 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 		contentX0++
 	}
 
-	pal := m.groundUIPtr()
+	pal := m.surfaceUIPtr(surfaceSidebar)
 	variant := sidebarVariant(w)
 	cw := w - 1
 	edge := sidebarEdgeRule(&m.Settings, m.railRule())

@@ -310,6 +310,9 @@ func (m *OS) rowGround(rowBg color.Color) color.Color {
 	if rowBg != nil {
 		return rowBg
 	}
+	if m.lightHostShowsThrough(surfaceSidebar) {
+		return m.host.bg
+	}
 	return m.terminalBg()
 }
 

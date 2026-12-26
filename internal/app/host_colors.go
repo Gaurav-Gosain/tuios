@@ -274,6 +274,17 @@ func (m *OS) groundUIPtr() *chromekit.Palette {
 	return theme.GroundUIPtr()
 }
 
+func (m *OS) lightHostShowsThrough(which surface) bool {
+	return m.host.light && m.host.bg != nil && !m.surfaceGround(which).on()
+}
+
+func (m *OS) surfaceUIPtr(which surface) *chromekit.Palette {
+	if m.lightHostShowsThrough(which) {
+		return theme.GroundUIOnPtr(m.host.bg, true)
+	}
+	return m.groundUIPtr()
+}
+
 func (m *OS) railRule() color.Color {
 	return theme.RailRuleOn(m.railGround())
 }
