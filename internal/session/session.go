@@ -1289,6 +1289,7 @@ type PTY struct {
 	stalledHint  atomic.Pointer[string]
 	ownText      atomic.Int64
 	ownTextAt    atomic.Int64
+	typedSeq     atomic.Uint64
 	priorDraft   atomic.Pointer[mailProof]
 	draftWatch   atomic.Pointer[func()]
 	boxSeen      atomic.Pointer[string]
@@ -4270,13 +4271,17 @@ func (p *PTY) writeNow(data []byte, check func() *verbError, after func()) (writ
 			return 0, verr
 		}
 	}
-	if after != nil {
-		defer func() {
-			if written > 0 {
-				after()
-			}
-		}()
-	}
+	defer func() {
+		if written == 0 {
+			return
+		}
+		if !isFocusReport(data) && !isMouseReport(data) {
+			p.typedSeq.Add(1)
+		}
+		if after != nil {
+			after()
+		}
+	}()
 	p.noteLine(data)
 	if _, remote := p.pty.(*remotePane); remote || len(data) <= largeFrame {
 		return p.pty.Write(data)

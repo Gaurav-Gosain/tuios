@@ -79,7 +79,15 @@ func (d *Daemon) outputShowsTaking(sess *Session, w *WindowState) bool {
 }
 
 func (d *Daemon) refreshPromptGate(sess *Session, g *promptGate, p mailProof) {
+	boxRule := d.agentMatcher.registry.HasBoxRule(p.harness)
+	clear := func() bool {
+		box := d.readPromptBox(sess, g.windowID, p)
+		return box.Known && !box.Draft && !box.Form && !box.Cut
+	}
 	if !p.guarded {
+		if p.pty != nil && boxRule && !p.unseen && !d.readPromptBox(sess, g.windowID, p).Known {
+			g.clear = clear
+		}
 		return
 	}
 	sess.withWindowState(g.windowID, func(w WindowState, ok bool) {
@@ -87,11 +95,8 @@ func (d *Daemon) refreshPromptGate(sess *Session, g *promptGate, p mailProof) {
 			g.startState, g.startSeq = w.AgentState, w.CompletionSeq
 		}
 	})
-	if p.protocol != "" || d.agentMatcher.registry.HasBoxRule(p.harness) {
-		g.clear = func() bool {
-			box := d.readPromptBox(sess, g.windowID, p)
-			return box.Known && !box.Draft && !box.Form && !box.Cut
-		}
+	if p.protocol != "" || boxRule {
+		g.clear = clear
 	}
 }
 

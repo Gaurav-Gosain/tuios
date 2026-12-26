@@ -253,6 +253,11 @@ type Box struct {
 	Cut bool
 	// Form means that a menu could take input instead of the box.
 	Form bool
+	// Blocked means that the screen shows something the manifest or the form
+	// rules know and that is not the prompt box, such as a shell mode or a
+	// palette. Known is false too. When both are false, the drawing is new to
+	// the rules, which proves nothing. Only ReadMailBox sets it.
+	Blocked bool
 }
 
 func lazyRE(pattern string) func() *regexp.Regexp {
@@ -509,7 +514,9 @@ func (r *Registry) ReadBoxNoForm(id string, tail, shown []string, below int) Box
 	if m == nil || len(m.Box.empty) == 0 {
 		return Box{}
 	}
-	return m.Box.read(tail, shown, below, nil)
+	box := m.Box.read(tail, shown, below, nil)
+	box.Blocked = false
+	return box
 }
 
 // ReadMailBox checks the whole visible screen for a form before reading the
@@ -541,12 +548,14 @@ func (r *Registry) readBox(id string, tail, shown []string, below int, mail bool
 	if mail {
 		return m.readMailBox(tail, shown, below, start, sent)
 	}
-	return m.Box.read(tail, shown, below, sent)
+	box := m.Box.read(tail, shown, below, sent)
+	box.Blocked = false
+	return box
 }
 
 func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
 	if b.isBlocked(tail) {
-		return Box{}
+		return Box{Blocked: true}
 	}
 	if len(shown) != len(tail) {
 		shown = tail
@@ -554,14 +563,17 @@ func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
 	shown = b.withoutHints(tail, shown)
 	if b.Region == RegionPromptBox {
 		top, ok := promptBoxTop(tail)
-		if !ok || formAbove(tail, top, sent) {
+		if !ok {
 			return Box{}
+		}
+		if formAbove(tail, top, sent) {
+			return Box{Blocked: true}
 		}
 		if _, cut := cutPromptBox(tail); cut {
 			return b.readCutBox(shown, top, below)
 		}
 		if _, bottom, ok := promptBox(tail); ok && formBelow(tail[bottom+1:]) {
-			return Box{}
+			return Box{Blocked: true}
 		}
 	}
 	lo, hi, ok := regionBounds(tail, b.Region)
@@ -577,7 +589,7 @@ func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
 			return Box{}
 		}
 		if formAbove(tail, lo+top, sent) || formBelow(tail[lo+bottom+1:hi]) {
-			return Box{}
+			return Box{Blocked: true}
 		}
 		boxTail, boxShown := tail[lo+top:hi], shown[lo+top:hi]
 		if !b.isPresent(boxTail) {
@@ -607,7 +619,7 @@ func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
 	}
 	if i, ok := b.showsPlaceholder(tail[lo:hi], shown[lo:hi]); ok {
 		if b.Region != RegionPromptBox && formBelow(tail[lo+i+1:hi]) {
-			return Box{}
+			return Box{Blocked: true}
 		}
 		return Box{Known: true}
 	}
@@ -615,10 +627,10 @@ func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
 		if b.Region != RegionPromptBox {
 			if i := b.markerRow(tail[lo:hi]); i >= 0 {
 				if formBelow(tail[lo+i+1 : hi]) {
-					return Box{}
+					return Box{Blocked: true}
 				}
 			} else if dialogFooterBelow(tail[lo:hi]) {
-				return Box{}
+				return Box{Blocked: true}
 			}
 		}
 		return Box{Known: true}
@@ -628,7 +640,7 @@ func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
 
 func (m *Manifest) readMailBox(tail, shown []string, below, start int, sent []string) Box {
 	if m.Box.isBlocked(tail) {
-		return Box{}
+		return Box{Blocked: true}
 	}
 	if m.Box.Region == RegionPromptBox {
 		top, found := promptBoxTop(tail)

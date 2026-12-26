@@ -1044,9 +1044,7 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 		return nil, verr
 	}
 	if p.Submit {
-		if p.Wait {
-			proof.prompt = promptBody(p.Text)
-		}
+		proof.prompt = promptBody(p.Text)
 		gate := d.newPromptGate(sess, window)
 		checkAccess := func() *verbError {
 			if verr := d.recheckTyping(cs, "send-text", sess, window); verr != nil {

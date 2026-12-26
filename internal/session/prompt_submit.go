@@ -82,6 +82,8 @@ func submitPastes(ctx context.Context, pane promptPane, pastes []string, in harn
 	return submitPastesStamped(ctx, pane, pastes, in, promptSubmitQuiet, promptSubmitMaxWait)
 }
 
+var errOtherTyped = newVerbError(ErrVerbAgentBlocked, "Another sender typed in the pane before Enter. The text is in the prompt box and is not sent. Check the pane before you try again.")
+
 var errStaleMail = newVerbError(ErrVerbAgentBlocked, "The mail changed. Check the inbox before you try again.")
 
 type mailGuardKey struct{}
@@ -128,10 +130,18 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 				}
 			}
 			return checkMailGuard(ctx)
-		})
+		}, nil)
 		if err != nil {
 			return time.Time{}, errfmt.Errorf("failed to report focus: %w", err)
 		}
+	}
+	held, counted := pane.(heldPTY)
+	pasted, typed := false, uint64(0)
+	alone := func() *verbError {
+		if counted && pasted && held.typedSeq.Load() != typed {
+			return errOtherTyped
+		}
+		return nil
 	}
 	for _, text := range pastes {
 		body := promptBody(text)
@@ -145,6 +155,9 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 		pastedAt := time.Now()
 		if body != "" {
 			err := writePromptBytes(pane, []byte(body), func() *verbError {
+				if verr := alone(); verr != nil {
+					return verr
+				}
 				if check != nil {
 					if verr := check(bracket); verr != nil {
 						return verr
@@ -161,6 +174,10 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 				}
 				pastedAt = time.Now()
 				return nil
+			}, func() {
+				if counted {
+					pasted, typed = true, held.typedSeq.Load()
+				}
 			})
 			if err != nil {
 				return time.Time{}, errfmt.Errorf("failed to write the prompt: %w", err)
@@ -178,12 +195,15 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 				return verr
 			}
 		}
+		if verr := alone(); verr != nil {
+			return verr
+		}
 		if verr := checkMailGuard(ctx); verr != nil {
 			return verr
 		}
 		submittedAt = time.Now()
 		return nil
-	})
+	}, nil)
 	if err != nil {
 		if submittedAt.IsZero() {
 			return time.Time{}, errfmt.Errorf("the prompt was pasted and not submitted: %w", err)
@@ -193,9 +213,9 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 	return submittedAt, nil
 }
 
-func writePromptBytes(pane promptPane, data []byte, check func() *verbError) error {
+func writePromptBytes(pane promptPane, data []byte, check func() *verbError, after func()) error {
 	if h, ok := pane.(heldPTY); ok {
-		_, err := h.writeNow(data, check, nil)
+		_, err := h.writeNow(data, check, after)
 		return err
 	}
 	if verr := check(); verr != nil {

@@ -1056,6 +1056,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 	if verr != nil {
 		return nil, verr
 	}
+	proof.prompt = promptBody(p.Text)
 	gate := d.newPromptGate(sess, target.ID)
 	ctx := withPasteGuard(d.ctx, func(bool) *verbError {
 		if verr := d.recheckTyping(cs, "ask-agent", sess, target.ID); verr != nil {

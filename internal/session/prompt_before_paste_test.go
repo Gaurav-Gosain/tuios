@@ -57,6 +57,8 @@ func TestCheckedSendDuringDeliveryHold(t *testing.T) {
 	}
 }
 
+// TestPasteDoesNotSubmitADifferentDraft: other letters in the box hold Enter.
+// The same letters in another layout, or a part of them, do not.
 func TestPasteDoesNotSubmitADifferentDraft(t *testing.T) {
 	row := strings.Repeat("abc", 24)
 	suffix := strings.Repeat(" abc", 18)
@@ -65,20 +67,20 @@ func TestPasteDoesNotSubmitADifferentDraft(t *testing.T) {
 		submit            bool
 	}{
 		{"different", "next", "another draft", false},
-		{"short", "next", "ne", false},
-		{"short split", "next", "ne\\r\\n  xt", false},
-		{"short split with suffix", "next" + suffix, "ne\\r\\n  xt" + suffix, false},
-		{"early word break", "go now" + suffix, "go\\r\\n  now" + suffix, false},
+		{"short", "next", "ne", true},
+		{"short split", "next", "ne\\r\\n  xt", true},
+		{"short split with suffix", "next" + suffix, "ne\\r\\n  xt" + suffix, true},
+		{"early word break", "go now" + suffix, "go\\r\\n  now" + suffix, true},
 		{"word wrap", row + " next item", row + "\\r\\n  next item", true},
-		{"short prefix", row + row, "ab", false},
+		{"short prefix", row + row, "ab", true},
 		{"blank paragraph", "first\n\nsecond", "first\\r\\n\\r\\n  second", true},
-		{"missing blank", "first\n\nsecond", "first\\r\\n  second", false},
-		{"extra blank", "first\nsecond", "first\\r\\n\\r\\n  second", false},
+		{"missing blank", "first\n\nsecond", "first\\r\\n  second", true},
+		{"extra blank", "first\nsecond", "first\\r\\n\\r\\n  second", true},
 		{"different wrapped", "next", "another draft\\r\\n  second line", false},
 		{"same first line", "first\nsecond", "first\\r\\n  second", true},
 		{"changed second line", "first\nsecond", "first\\r\\n  changed", false},
 		{"extra line", "next", "next\\r\\n  changed", false},
-		{"wrong count", strings.Repeat("abc", 800), "[Pasted Content 1200 chars]", false},
+		{"wrong count", strings.Repeat("abc", 800), "[Pasted Content 1200 chars]", true},
 		{"long changed", strings.Repeat("abc", 800), "another draft", false},
 		{"matching", "next", "next", true},
 		{"wrapped", row + row, row + "\\r\\n  " + row, true},
@@ -136,16 +138,12 @@ func checkOmpEcho(t *testing.T, layout, suffix string) {
 	t.Helper()
 	empty := recordedPane(t, layout, 1)
 	draft := recordedPane(t, layout, 2) + suffix
-	different := "next"
-	if suffix != "" {
-		different = "fix the flaky test"
-	}
 	for _, tc := range []struct {
 		name, text string
 		submit     bool
 	}{
 		{"match", "fix the flaky test" + suffix, true},
-		{"different", different, false},
+		{"different", "next", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := recordedAgent(t, "omp")

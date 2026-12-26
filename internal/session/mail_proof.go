@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
@@ -25,6 +26,7 @@ const (
 	mailHeldScreen = "the screen shows a prompt"
 	mailHeldTyping = "the person types in the pane"
 	mailHeldKey    = "the person pressed a key, so the text is in the prompt box and is not sent"
+	mailHeldOther  = "another sender typed in the pane, so the text is in the prompt box and is not sent"
 	mailHeldDialog = "a prompt opened, so the text is typed and is not sent"
 	mailHeldGone   = "the agent is not in front in the pane"
 	mailHeldDraft  = "the prompt box holds text"
@@ -49,7 +51,7 @@ func mailHeldAdvice(why string) string {
 	switch why {
 	case mailHeldSmall, mailHeldCut:
 		return "Make the pane larger: it needs " + strconv.Itoa(mailBoxRows) + " rows or more inside its border. tuios then sends the mail."
-	case mailHeldDraft, mailHeldKey:
+	case mailHeldDraft, mailHeldKey, mailHeldOther:
 		return "Ask the person to send or delete the text in the prompt box. tuios does not send mail over it."
 	case mailHeldKeys:
 		return "Ask the person to look at the prompt box and to send the text in it, or tell the agent to read its mail."
@@ -90,6 +92,7 @@ type mailProof struct {
 	guarded  bool
 	protocol string
 	prompt   string
+	typed    string
 }
 
 func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string, mailProof) {
@@ -229,6 +232,7 @@ func (d *Daemon) sameDraft(sess *Session, window string, proof mailProof, text s
 type promptBox struct {
 	harness.Box
 	line    string
+	content string
 	single  bool
 	literal string
 }
@@ -341,6 +345,44 @@ func (l draftLayout) codexLastPage(shown []string, below int) bool {
 	return rest != ""
 }
 
+func (l draftLayout) content(reg *harness.Registry, hid string, tail, shown []string, below int, sent []string) string {
+	if hid == "opencode" {
+		return openCodeText(tail)
+	}
+	for i := len(shown) - 1; i >= 0; i-- {
+		row := strings.TrimSpace(shown[i])
+		sign, n := utf8.DecodeRuneInString(row)
+		if !strings.ContainsRune("›»❯>", sign) || len(row) == n {
+			continue
+		}
+		empty := []string{shown[i][:strings.IndexRune(shown[i], sign)+n]}
+		for end := i + 1; end <= len(shown); end++ {
+			box := reg.ReadMailBox(hid, slices.Concat(tail[:i], empty, tail[end:]), slices.Concat(shown[:i], empty, shown[end:]), below, sent...)
+			if box.Known && !box.Draft && !box.Cut && !box.Form {
+				return row[n:] + "\n" + strings.Join(shown[i+1:end], "\n")
+			}
+		}
+		if hid == "codex" || hid == "claude-code" {
+			return ""
+		}
+	}
+	return ""
+}
+
+func openCodeText(tail []string) string {
+	for end, row := range slices.Backward(tail) {
+		if edge := strings.TrimLeft(row, " "); !strings.HasPrefix(edge, "╹▀▀▀") || end < 4 {
+			continue
+		}
+		start := end - 2
+		for start > 0 && strings.HasPrefix(strings.TrimLeft(tail[start-1], " "), "┃") {
+			start--
+		}
+		return strings.Join(tail[start:end-2], "\n")
+	}
+	return ""
+}
+
 func (l draftLayout) openCodeDraft(tail []string) (string, bool) {
 	for end, row := range slices.Backward(tail) {
 		edge := strings.TrimLeft(row, " ")
@@ -443,6 +485,49 @@ func (l draftLayout) draftLine(reg *harness.Registry, hid string, tail, shown []
 	return "", false
 }
 
+func (p mailProof) shownIn() bool {
+	typed := firstNonEmpty(p.prompt, p.typed)
+	want := []rune(boxText(typed))
+	if len(want) == 0 {
+		return false
+	}
+	_, rows := p.pty.Size()
+	tail, _, _ := p.pty.tailShownBelow(rows)
+	screen := strings.Join(tail, "\n")
+	if foldedPaste().MatchString(screen) || (len(want) > 200 || strings.Contains(typed, "\n")) && foldedRows().MatchString(screen) {
+		return true
+	}
+	if len(want) < 6 {
+		return slices.ContainsFunc(tail, func(row string) bool { return boxText(row) == string(want) })
+	}
+	n := min(len(want), 24)
+	screen = boxText(screen)
+	return strings.Contains(screen, string(want[:n])) || strings.Contains(screen, string(want[len(want)-n:]))
+}
+
+var (
+	foldedPaste = lazyre.New(`(?i)\[(?:pasted|image)\b[^\]\n]*\]`)
+	foldedRows  = lazyre.New(`(?i)\b[0-9]+\s+(?:more\s+)?(?:lines?|chars|characters)\b`)
+	bracketMark = lazyre.New(`(?i)\[[^\]\n]*\]|\b[0-9]+\s+(?:more\s+)?(?:lines?|chars|characters)\b`)
+)
+
+func boxText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			return r
+		}
+		return -1
+	}, s)
+}
+
+func otherText(line, prompt string) bool {
+	if strings.Contains(boxText(prompt), boxText(line)) {
+		return false
+	}
+	bare := boxText(bracketMark().ReplaceAllString(line, ""))
+	return !strings.Contains(boxText(bracketMark().ReplaceAllString(prompt, "")), bare)
+}
+
 func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use inputUse, allowBlocked bool) (mailProof, *verbError) {
 	if use == inputSubmit {
 		why, proof := d.agentInput(sess, window, use)
@@ -537,7 +622,7 @@ func (d *Daemon) mailProofLost(sess *Session, window string, p mailProof) string
 	}
 	if p.guarded && p.protocol != "" {
 		box := protocolBox(p.pty)
-		if !fanReadyStates[target.AgentState.Name()] || !box.Known {
+		if !fanReadyStates[target.AgentState.Name()] || box.Form {
 			return mailHeldDialog
 		}
 		if box.Draft && p.prompt != "" {
@@ -546,7 +631,7 @@ func (d *Daemon) mailProofLost(sess *Session, window string, p mailProof) string
 			if strings.Contains(text, "\t") {
 				text = diffview.ExpandTabs("> "+text, nil)[2:]
 			}
-			if box.line != strings.TrimRight(text, " \t") {
+			if box.line != strings.TrimRight(text, " \t") && otherText(box.line, text) {
 				return mailHeldDraft
 			}
 		}
@@ -556,19 +641,22 @@ func (d *Daemon) mailProofLost(sess *Session, window string, p mailProof) string
 		return ""
 	}
 	reg := d.agentMatcher.registry
-	if v, blocked := screenBlocked(p.pty, p.harness, reg); blocked || p.guarded && v.ok && !fanReadyStates[v.state.Name()] {
+	if _, blocked := screenBlocked(p.pty, p.harness, reg); blocked {
 		return mailHeldDialog
 	}
 	echo := !reg.HasBoxRule(p.harness) && (claim.source == AgentSourceDetect || claim.source == AgentSourceScreen)
 	if d.paneProtocol(window) == "" && reg.HasBoxRule(p.harness) {
 		box := d.inspectPromptBox(sess, window, p, p.prompt != "")
-		if box.changed(p) {
+		if box.changed(p) && otherText(box.line+box.content, p.prompt) {
 			return mailHeldDraft
 		}
-		if box.Form || !box.Known && !p.unseen {
+		if box.Form || box.Blocked && !p.unseen {
 			return mailHeldDialog
 		}
-		echo = box.Draft && claim.source == AgentSourceDetect && target.AgentState == AgentStateWorking
+		if !box.Known && !p.unseen && !p.shownIn() {
+			return mailHeldDialog
+		}
+		echo = (box.Draft || !box.Known) && claim.source == AgentSourceDetect && target.AgentState == AgentStateWorking
 	}
 	if p.rest && !echo && !fanReadyStates[target.AgentState.Name()] {
 		return mailHeldDialog
@@ -628,6 +716,9 @@ func (d *Daemon) inspectPromptBox(sess *Session, window string, p mailProof, com
 	box := promptBox{Box: reg.ReadMailBox(hid, tail, shown, below, sent...)}
 	if compare && p.prompt != "" && box.Draft && !box.Cut {
 		box.line, box.single = layout.draftLine(reg, hid, tail, shown, below, sent)
+		if box.line == "" {
+			box.content = layout.content(reg, hid, tail, shown, below, sent)
+		}
 	}
 	if box.Known {
 		pty.noteBoxSeen(hid)

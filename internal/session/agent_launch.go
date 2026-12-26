@@ -413,6 +413,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 	if (proof.guarded || use == inputQueued) && len(pastes) == 1 {
 		proof.prompt = promptBody(pastes[0])
 	}
+	if proof.prompt == "" {
+		proof.typed = promptBody(pastes[len(pastes)-1])
+	}
 	gate := d.newPromptGate(sess, windowID)
 	before := ""
 	ctx := withPasteGuard(d.ctx, func(bracket bool) *verbError {
@@ -443,6 +446,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 	at, err := submitPastes(ctx, pty, pastes, d.inputProfileFor(sess, windowID))
 	if errors.Is(err, errStaleMail) {
 		before = errStaleMail.Message
+	}
+	if errors.Is(err, errOtherTyped) {
+		held = mailHeldOther
 	}
 	if before != "" {
 		pty.ownText.CompareAndSwap(proof.keyAt+1, 0)

@@ -97,15 +97,15 @@ func TestQueueChecksTheDraftBeforeFirstEnter(t *testing.T) {
 		{"different lines", "next", "changed\r\n  more", false},
 		{"changed second line", "next\nsecond", "next\r\n  changed", false},
 		{"matching lines", "next\nsecond", "next\r\n  second", true},
-		{"short split", "next", "ne\r\n  xt", false},
-		{"short split with suffix", "next" + suffix, "ne\r\n  xt" + suffix, false},
-		{"early word break", "go now" + suffix, "go\r\n  now" + suffix, false},
+		{"short split", "next", "ne\r\n  xt", true},
+		{"short split with suffix", "next" + suffix, "ne\r\n  xt" + suffix, true},
+		{"early word break", "go now" + suffix, "go\r\n  now" + suffix, true},
 		{"word wrap", row + " next item", row + "\r\n  next item", true},
 		{"long wrap", row + row, row + "\r\n  " + row, true},
 		{"blank paragraph", "next\n\nsecond", "next\r\n\r\n  second", true},
-		{"missing blank", "next\n\nsecond", "next\r\n  second", false},
-		{"extra blank", "next\nsecond", "next\r\n\r\n  second", false},
-		{"short prefix", strings.Repeat("next", 50), "ne", false},
+		{"missing blank", "next\n\nsecond", "next\r\n  second", true},
+		{"extra blank", "next\nsecond", "next\r\n\r\n  second", true},
+		{"short prefix", strings.Repeat("next", 50), "ne", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := newMailPane(t, "claude", "claude-code", "stty raw -echo\n"+proofClaudeBox+"cat > \"$out\"\n")
