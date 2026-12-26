@@ -303,6 +303,8 @@ func (l draftLayout) continuation(line string, shown []string, start int) int {
 					return 0
 				}
 			}
+		} else if gap == 1 && l.width > 0 && ansi.StringWidth(shown[i-1]) == l.width {
+			part = shown[i]
 		} else {
 			if gap != 1 || !l.wraps(line, rest, part) {
 				return 0
