@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 	"sync"
 	"time"
 
@@ -67,21 +68,19 @@ func dialDaemon(socketPath string) (*daemonConn, error) {
 }
 
 func (d *daemonConn) request(name string, params []byte) error {
-	if len(bytes.TrimSpace(params)) == 0 {
+	params = bytes.TrimSpace(params)
+	if len(params) == 0 {
 		params = []byte("{}")
-	}
-	if !json.Valid(params) {
+	} else if !json.Valid(params) {
 		return errors.New("params is not valid JSON")
 	}
-	line, err := jsonx.Marshal(struct {
-		ID     int             `json:"id"`
-		Verb   string          `json:"verb"`
-		Params json.RawMessage `json:"params"`
-	}{1, name, params})
-	if err != nil {
-		return err
-	}
-	_, err = d.conn.Write(append(line, '\n'))
+	line := make([]byte, 0, 32+len(name)+len(params))
+	line = append(line, `{"id":1,"verb":`...)
+	line = strconv.AppendQuote(line, name)
+	line = append(line, `,"params":`...)
+	line = append(line, params...)
+	line = append(line, "}\n"...)
+	_, err := d.conn.Write(line)
 	return err
 }
 
@@ -222,11 +221,7 @@ func (cs *clientSession) verb(lc *linkConn, v *msg.Verb) {
 }
 
 func holdsConnection(v *msg.Verb) bool {
-	params := map[string]any{}
-	if len(bytes.TrimSpace(v.Params)) > 0 {
-		_ = jsonx.Unmarshal(v.Params, &params)
-	}
-	return tuiosession.VerbHoldsConnection(v.Name, params)
+	return tuiosession.VerbHoldsConnectionRaw(v.Name, v.Params)
 }
 
 type eventHead struct {

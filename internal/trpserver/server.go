@@ -70,6 +70,7 @@ type Server struct {
 
 	tokens     *trptoken.Store
 	tokenEvery time.Duration
+	authPath   string
 
 	mu       sync.Mutex
 	sessions map[session.SessionID]*clientSession
@@ -127,6 +128,7 @@ func New(cfg Config) (*Server, error) {
 		sessions: map[session.SessionID]*clientSession{},
 		tokens:   cfg.Tokens,
 		quotas:   map[string]*quota{},
+		authPath: auth.Path,
 	}
 	if s.tokens == nil {
 		s.tokens = trptoken.Open()

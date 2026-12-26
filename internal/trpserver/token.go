@@ -2,7 +2,9 @@ package trpserver
 
 import (
 	"errors"
+	"io/fs"
 	"net"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -170,11 +172,32 @@ func (s *Server) watchToken(lc *linkConn, id session.SessionID, ts *tokenScope) 
 func (s *Server) watchKey(lc *linkConn, id session.SessionID, cs *clientSession) {
 	t := time.NewTicker(s.tokenEvery)
 	defer t.Stop()
+	var (
+		hasStat  bool
+		lastSize int64
+		lastMod  time.Time
+		lastMode fs.FileMode
+	)
+	if s.authPath != "" {
+		if fi, err := os.Stat(s.authPath); err == nil {
+			hasStat, lastSize, lastMod, lastMode = true, fi.Size(), fi.ModTime(), fi.Mode()
+		}
+	}
 	for {
 		select {
 		case <-lc.ctx.Done():
 			return
 		case <-t.C:
+		}
+		if s.authPath != "" {
+			if fi, err := os.Stat(s.authPath); err == nil {
+				if hasStat && fi.Size() == lastSize && fi.ModTime().Equal(lastMod) && fi.Mode() == lastMode && time.Since(fi.ModTime()) >= 2*time.Second {
+					continue
+				}
+				hasStat, lastSize, lastMod, lastMode = true, fi.Size(), fi.ModTime(), fi.Mode()
+			} else {
+				hasStat = false
+			}
 		}
 		p, err := s.scfg.Authorizer.Authorize(cs.principal.Key, lc.c.RemoteAddr())
 		if err == nil && samePrincipal(cs.principal, p) {
