@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/parser"
 	"tuios.dev/vt"
 	"tuios.dev/vt/snapshot"
 
@@ -74,6 +75,7 @@ type predictor struct {
 	shown     bool
 	acked     uint64
 	control   uint64
+	keyState  parser.State
 	line      string
 	typed     int
 	steps     []echoStep
@@ -184,7 +186,8 @@ func (b *bridge) writeMessage(pane string, data []byte) error {
 				}
 			}
 		case tuiosession.MsgPTYClosed:
-			pre = pr.clear(pre)
+			pre = pr.distrust(pre)
+			pr.keyState = parser.GroundState
 			pr.term = nil
 		}
 	}
@@ -383,11 +386,34 @@ func (pr *predictor) distrust(out []byte) []byte {
 	return pr.clear(out)
 }
 
-func (pr *predictor) predict(data []byte, seq uint64, show bool) []byte {
-	if pr.term == nil {
-		return nil
+func (pr *predictor) keyEscape(data []byte) bool {
+	if pr.keyState == parser.GroundState {
+		start := bytes.IndexByte(data, ansi.ESC)
+		if start < 0 {
+			return false
+		}
+		data = data[start:]
 	}
-	if len(data) == 1 && (data[0] == 0x7f || data[0] == 0x08) {
+	for _, b := range data {
+		if pr.keyState == parser.EscapeState && (b == 'O' || b == 'N') {
+			pr.keyState = parser.CsiEntryState
+		} else if b < 0x80 {
+			pr.keyState, _ = parser.Table.Transition(pr.keyState, b)
+		}
+	}
+	return true
+}
+
+func (pr *predictor) predict(data []byte, seq uint64, show bool) []byte {
+	erase := len(data) == 1 && (data[0] == 0x7f || data[0] == 0x08)
+	if pr.keyEscape(data) || !erase && !printable(data) {
+		pr.control = seq
+		return pr.distrust(nil)
+	}
+	if pr.term == nil || pr.control > pr.acked || !pr.canPredict() {
+		return pr.distrust(nil)
+	}
+	if erase {
 		pr.begin()
 		line, typed := pr.expected()
 		if typed == 0 {
@@ -401,16 +427,6 @@ func (pr *predictor) predict(data []byte, seq uint64, show bool) []byte {
 			pr.preds = pr.preds[:n-1]
 		}
 		return pr.draw(out, show)
-	}
-	if !printable(data) {
-		pr.control = seq
-		return pr.distrust(nil)
-	}
-	if pr.control > pr.acked {
-		return nil
-	}
-	if len(pr.steps) == 0 && !pr.canPredict() {
-		return nil
 	}
 	pr.begin()
 	w := pr.term.Width()
@@ -474,7 +490,7 @@ func (pr *predictor) settle(out []byte, acked uint64, grace time.Duration, show 
 	if pr.term == nil || len(pr.steps) == 0 && !pr.confirmed {
 		return out
 	}
-	if !pr.follow(time.Now(), grace) {
+	if !pr.canPredict() || !pr.follow(time.Now(), grace) {
 		return pr.distrust(out)
 	}
 	return pr.draw(out, show)
