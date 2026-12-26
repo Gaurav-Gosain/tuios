@@ -45,6 +45,7 @@ func recordedAgent(t *testing.T, exe string) *mailPane {
 		t.Fatal(err)
 	}
 	runInPane(t, d, s, window, name+" -c 'stty raw -echo; printf \"\\033[?2004h\"; cat > "+p.got+"; :'")
+	inFront(t, d, s, window, p.got)
 	eventually(t, "the program reads input", 5*time.Second, p.pty.BracketedPasteOn)
 	p.pty.setScreenLook(nil)
 	p.pty.stopScreenSettle()
