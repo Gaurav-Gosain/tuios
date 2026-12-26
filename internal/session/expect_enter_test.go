@@ -68,6 +68,9 @@ func TestExpectPriorEnter(t *testing.T) {
 				t.Fatal(err)
 			}
 			eventually(t, "the earlier write arrives", time.Second, func() bool { return p.received() == want })
+			if draft := p.pty.priorDraft.Load(); draft == nil || draft.conv != "c1" {
+				t.Fatal("the saved draft lost its original conversation")
+			}
 			paintPane(t, p.pty, proofBox+"\r\n❯ earlier\r\n"+proofBox)
 			p.pty.inputMu.Lock()
 			release := sync.OnceFunc(p.pty.inputMu.Unlock)
