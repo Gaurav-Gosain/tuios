@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -46,25 +45,13 @@ func (l *searchLine) add(content []byte, width, col int) {
 		l.cell = append(l.cell, k)
 		return
 	}
-	for i := 0; i < len(content); {
-		c := content[i]
-		if c < utf8.RuneSelf {
-			if l.fold && 'A' <= c && c <= 'Z' {
-				c += 'a' - 'A'
-			}
-			l.text = append(l.text, c)
-			i++
-		} else {
-			r, size := utf8.DecodeRune(content[i:])
-			if l.fold {
-				r = unicode.ToLower(r)
-			}
-			l.text = utf8.AppendRune(l.text, r)
-			i += size
-		}
-		for len(l.cell) < len(l.text) {
-			l.cell = append(l.cell, k)
-		}
+	if l.fold {
+		l.text = vt.AppendSearchFold(l.text, content)
+	} else {
+		l.text = append(l.text, content...)
+	}
+	for len(l.cell) < len(l.text) {
+		l.cell = append(l.cell, k)
 	}
 }
 
@@ -136,7 +123,7 @@ func executeSearch(cm *terminal.CopyMode, grid terminal.CopyGrid, maxSearchMatch
 	fold := !cm.CaseSensitive
 	query := cm.SearchQuery()
 	if fold {
-		query = strings.ToLower(query)
+		query = vt.FoldSearch(query)
 	}
 	q := []byte(query)
 

@@ -82,7 +82,7 @@ func (t *GhosttyTerminal) SearchScrollback(from, end int, query string, caseSens
 	fold := !caseSensitive
 	q := query
 	if fold {
-		q = strings.ToLower(q)
+		q = FoldSearch(q)
 	}
 	qBytes := []byte(q)
 	padSpaces := strings.ContainsRune(q, ' ')
@@ -103,7 +103,7 @@ func (t *GhosttyTerminal) SearchScrollback(from, end int, query string, caseSens
 			}
 			before := len(text)
 			if fold {
-				text = appendFoldedBytes(text, content)
+				text = AppendSearchFold(text, content)
 			} else {
 				text = append(text, content...)
 			}

@@ -87,7 +87,29 @@ func chunkMayMatch(mask *[32]uint64, bits *[16]uint16, n int) bool {
 	return true
 }
 
-func appendFoldedBytes(dst, src []byte) []byte {
+// FoldSearch is s as a search without case compares it. Two texts that the
+// regexp flag (?i) calls equal fold to the same text, such as "σ", "ς" and "Σ".
+func FoldSearch(s string) string {
+	return string(AppendSearchFold(make([]byte, 0, len(s)), []byte(s)))
+}
+
+func foldSearchRune(r rune) rune {
+	if (r >= 0x24ea && r < 0x2c00) || (r >= 0x2e80 && r < 0xa640) {
+		return r
+	}
+	r = unicode.ToLower(r)
+	low := r
+	for o := unicode.SimpleFold(r); o != r; o = unicode.SimpleFold(o) {
+		low = min(low, o)
+	}
+	if low >= 'A' && low <= 'Z' {
+		low += 'a' - 'A'
+	}
+	return low
+}
+
+// AppendSearchFold appends src to dst folded as FoldSearch folds it.
+func AppendSearchFold(dst, src []byte) []byte {
 	for i := 0; i < len(src); {
 		b := src[i]
 		if b < utf8.RuneSelf {
@@ -96,7 +118,7 @@ func appendFoldedBytes(dst, src []byte) []byte {
 			continue
 		}
 		r, sz := utf8.DecodeRune(src[i:])
-		dst = utf8.AppendRune(dst, unicode.ToLower(r))
+		dst = utf8.AppendRune(dst, foldSearchRune(r))
 		i += sz
 	}
 	return dst
@@ -214,7 +236,7 @@ func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) ([]byte, boo
 			if !fold {
 				dst = append(dst, content...)
 			} else {
-				dst = appendFoldedBytes(dst, content)
+				dst = AppendSearchFold(dst, content)
 			}
 		default:
 			content, j, ok := readContentBytes(data, i)
@@ -234,7 +256,7 @@ func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) ([]byte, boo
 			if !fold {
 				dst = append(dst, content...)
 			} else {
-				dst = appendFoldedBytes(dst, content)
+				dst = AppendSearchFold(dst, content)
 			}
 		}
 	}
@@ -282,7 +304,7 @@ func emitSearchLineMatches(sc *searchMatchScratch, data, query []byte, lineIdx i
 		}
 		before := len(sc.text)
 		if fold {
-			sc.text = appendFoldedBytes(sc.text, content)
+			sc.text = AppendSearchFold(sc.text, content)
 		} else {
 			sc.text = append(sc.text, content...)
 		}
@@ -333,13 +355,13 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 	var q []byte
 	var filterQ []byte
 	if fold {
-		q = appendFoldedBytes(nil, []byte(query))
+		q = AppendSearchFold(nil, []byte(query))
 		filterQ = q
 	} else {
 		q = []byte(query)
 		if utf8.Valid(q) {
 			var foldStack [128]byte
-			filterQ = appendFoldedBytes(foldStack[:0], q)
+			filterQ = AppendSearchFold(foldStack[:0], q)
 		}
 	}
 	_, qBits, nBits := queryGramMask(filterQ)

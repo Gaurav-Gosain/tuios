@@ -144,7 +144,7 @@ func searchLineMatches(lineIdx, width int, cells []vt.TextCell, query []byte, fo
 		}
 		s := string(content)
 		if fold {
-			s = strings.ToLower(s)
+			s = vt.FoldSearch(s)
 		}
 		text = append(text, s...)
 		for range len(s) {
@@ -189,7 +189,7 @@ func (w *Window) SearchScrollback(from, end int, query string, caseSensitive boo
 		fold := !caseSensitive
 		q := query
 		if fold {
-			q = strings.ToLower(q)
+			q = vt.FoldSearch(q)
 		}
 		qBytes := []byte(q)
 		padSpaces := strings.ContainsRune(q, ' ')

@@ -54,7 +54,7 @@ func referenceCopyModeSearch(w *terminal.Window, rawQuery string, caseSensitive 
 	fold := !caseSensitive
 	query := rawQuery
 	if fold {
-		query = strings.ToLower(query)
+		query = vt.FoldSearch(query)
 	}
 	q := []byte(query)
 	term := w.Text()

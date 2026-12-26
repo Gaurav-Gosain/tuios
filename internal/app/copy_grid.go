@@ -7,6 +7,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"tuios.dev/vt"
 )
 
 type copyRows interface {
@@ -47,7 +48,7 @@ func (g *copyGrid) SearchScrollback(from, end int, query string, caseSensitive b
 	fold := !caseSensitive
 	q := query
 	if fold {
-		q = strings.ToLower(q)
+		q = vt.FoldSearch(q)
 	}
 	qBytes := []byte(q)
 	padSpaces := strings.ContainsRune(q, ' ')
@@ -68,7 +69,7 @@ func (g *copyGrid) SearchScrollback(from, end int, query string, caseSensitive b
 				return
 			}
 			if fold {
-				content = strings.ToLower(content)
+				content = vt.FoldSearch(content)
 			}
 			text = append(text, content...)
 			for range len(content) {
