@@ -567,6 +567,15 @@ func (s *Session) WorkDir() string {
 	return s.Pane.WorkDir()
 }
 
+// WorktreeDir returns the selected folder only when the daemon hosts the pane.
+func (s *Session) WorktreeDir() string {
+	p := s.FocusPane()
+	if p == nil || p.Host != "" {
+		return ""
+	}
+	return p.WorkDir()
+}
+
 func urgency(p *Pane) int {
 	switch {
 	case p.Status == Waiting:

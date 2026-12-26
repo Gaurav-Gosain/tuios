@@ -390,7 +390,7 @@ func (sh *Handlers) NewWorktreeSession() {
 		return
 	}
 	d := s.Data.Peek()
-	p := proto.CreateParams{Project: d.Project, After: s.ID, Dir: d.WorkDir(), Cols: d.Cols, Rows: d.Rows}
+	p := proto.CreateParams{Project: d.Project, After: s.ID, Dir: d.WorktreeDir(), Cols: d.Cols, Rows: d.Rows}
 	detail := locales.WorktreeDetailDefault()
 	if sh.d.Settings.Peek().WorktreeBase == "current" {
 		p.Base, detail = "HEAD", locales.WorktreeDetailCurrent()

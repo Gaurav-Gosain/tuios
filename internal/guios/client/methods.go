@@ -456,24 +456,53 @@ func (c *Client) kickState() {
 	}
 }
 
+func (c *Client) worktreeBase(p proto.CreateParams) (string, error) {
+	if strings.TrimSpace(p.Dir) == "" {
+		return "", errors.New("No local repository is selected. Select a local pane in a Git folder.")
+	}
+	if p.Base != "" && p.Base != "HEAD" {
+		return p.Base, nil
+	}
+	if c.host != "" {
+		return "", errors.New("Cannot check the branch on this host. Run 'tuios worktree new' on the host.")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	r, err := git.Open(ctx, p.Dir)
+	if err != nil {
+		return "", err
+	}
+	return r.WorktreeBase(ctx, p.Worktree, p.Base)
+}
+
 func (c *Client) create(p proto.CreateParams) (proto.Session, error) {
 	params := map[string]any{"window": true}
+	verb := "new-session"
+	if p.Worktree != "" {
+		base, err := c.worktreeBase(p)
+		if err != nil {
+			return proto.Session{}, err
+		}
+		verb = "new-worktree"
+		params = map[string]any{"repo": p.Dir, "branch": p.Worktree, "base": base}
+	} else {
+		if p.Dir != "" {
+			params["cwd"] = p.Dir
+		}
+		if env := paneEnv(); env != nil && c.host == "" {
+			params["env"] = env
+		}
+		if p.Cols > 0 && p.Rows > 0 {
+			params["width"], params["height"] = p.Cols, p.Rows
+		}
+	}
 	if p.Name != "" {
 		params["name"] = p.Name
-	}
-	if p.Dir != "" {
-		params["cwd"] = p.Dir
 	}
 	if len(p.Command) > 0 {
 		params["command"] = p.Command
 	}
-	if env := paneEnv(); env != nil && c.host == "" {
-		params["env"] = env
-	}
-	if p.Cols > 0 && p.Rows > 0 {
-		params["width"], params["height"] = p.Cols, p.Rows
-	}
-	raw, err := c.verb("new-session", params)
+	raw, err := c.verb(verb, params)
 	if err != nil {
 		return proto.Session{}, err
 	}
