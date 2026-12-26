@@ -69,7 +69,7 @@ printf 'Gemini\tWeekly\t99%%\tMonday\nGemini\t5 hours\t96%%\t3pm\nOther\tWeekly\
 		t.Fatal("cache miss")
 	}
 	write(path, `{"timestamp":"`+stamp+`","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":0,"window_minutes":300},"secondary":{"used_percent":30,"window_minutes":10080}}}}`)
-	if r := codexLogs(home, nil)[0]; r.Short.Used != 0 || r.Week.Used != 30 {
+	if r := codexLogs(t.Context(), codexRoot(home), nil)[""]; r.Short.Used != 0 || r.Week.Used != 30 {
 		t.Fatal(r)
 	}
 }

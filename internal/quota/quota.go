@@ -34,6 +34,7 @@ type Reading struct {
 	Short        *Window   `json:"short,omitempty"`
 	At           time.Time `json:"read_at,omitzero"`
 	Age          int64     `json:"age_seconds"`
+	Unverified   bool      `json:"unverified,omitempty"`
 	Stale        bool      `json:"stale,omitempty"`
 	Refreshing   bool      `json:"refreshing,omitempty"`
 	EarlyReset   int       `json:"early_reset,omitempty"`
@@ -159,6 +160,9 @@ func (r Reading) Text(now time.Time) string {
 		}
 		return label + "  Quota unavailable"
 	}
+	if r.Unverified {
+		label += " (account unverified)"
+	}
 	parts := []string{label}
 	for _, w := range []*Window{r.Week, r.Short} {
 		if w == nil {
@@ -215,6 +219,8 @@ type entry struct {
 	last       time.Time
 	rows       []Reading
 	refreshing chan struct{}
+	scope      codexScope
+	confirmed  map[string]Reading
 }
 
 // Plans includes programs with usage data even when no pane runs them.
@@ -240,7 +246,15 @@ func (c *Cache) collect(ctx context.Context, active map[string]bool) ([]Reading,
 		}
 		e := &c.entries[i]
 		e.mu.Lock()
-		if time.Since(e.last) >= refreshInterval(h) {
+		changed := false
+		if h == "codex" && e.scope.root != "" && e.refreshing == nil {
+			home, _ := os.UserHomeDir()
+			changed = e.scope.root != codexRoot(home)
+			if changed {
+				e.rows = nil
+			}
+		}
+		if changed || time.Since(e.last) >= refreshInterval(h) {
 			if e.refreshing == nil {
 				e.refreshing = make(chan struct{})
 				go e.refresh(ctx, h, c.OnReset)
@@ -296,55 +310,52 @@ func (e *entry) snapshot(h string) ([]Reading, time.Time) {
 func (e *entry) refresh(ctx context.Context, h string, notify func(string, string)) {
 	ctx, cancel := context.WithTimeout(ctx, readFor)
 	defer cancel()
-	rows := read(ctx, h, e.rows)
-	now := time.Now()
-	previous := make(map[string]Reading, len(e.rows))
-	for _, prev := range e.rows {
-		if !prev.At.After(now) {
-			previous[prev.Model] = prev
+	home, err := os.UserHomeDir()
+	var rows []Reading
+	var scope codexScope
+	if err == nil {
+		if h == "codex" {
+			rows, scope = e.readCodex(ctx, home)
+		} else {
+			rows = readUsage(ctx, home, h)
 		}
 	}
+	now := time.Now()
+	previous := e.confirmed
+	if h == "codex" && scope != e.scope {
+		previous = nil
+	}
+	comparable := h != "codex" || scope.account != 0
+	confirmed := make(map[string]Reading, len(rows))
 	for i, row := range rows {
 		prev := previous[row.Model]
-		if !row.At.After(prev.At) {
-			rows[i] = prev
-			rows[i].EarlyReset = 0
+		if row.Unverified {
+			if !prev.At.IsZero() {
+				confirmed[row.Model] = prev
+			}
 			continue
 		}
-		if current := row.Current(now); !current.Stale {
-			rows[i].EarlyReset = current.dropped(prev)
-			if notify != nil && rows[i].EarlyReset > 0 {
-				notify(row.label(), rows[i].ResetNotice())
-			}
+		confirmed[row.Model] = row
+		if !comparable || prev.At.IsZero() || prev.At.After(now) || !row.At.After(prev.At) {
+			continue
 		}
-		for _, w := range []*Window{row.Week, row.Short} {
-			if w != nil {
-				w.forecast(row.At)
-			}
+		current := row.Current(now)
+		if current.Stale {
+			continue
+		}
+		rows[i].EarlyReset = current.dropped(prev)
+		if notify != nil && rows[i].EarlyReset > 0 {
+			notify(row.label(), rows[i].ResetNotice())
 		}
 	}
 	e.mu.Lock()
-	if len(rows) > 0 {
-		e.rows = rows
+	if h == "codex" || len(rows) > 0 {
+		e.rows, e.scope, e.confirmed = rows, scope, confirmed
 	}
 	e.last = time.Now()
 	close(e.refreshing)
 	e.refreshing = nil
 	e.mu.Unlock()
-}
-
-func read(ctx context.Context, h string, cached []Reading) []Reading {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return nil
-	}
-	if h == "codex" {
-		if rows := liveCodex(ctx, home); len(rows) > 0 || ctx.Err() != nil {
-			return rows
-		}
-		return codexLogs(home, cached)
-	}
-	return readUsage(ctx, home, h)
 }
 
 type usageOutput struct {
@@ -466,6 +477,7 @@ func parse(h, output string) []Reading {
 		} else {
 			rows[idx].Short = w
 		}
+		w.forecast(now)
 	}
 	return rows
 }

@@ -1,12 +1,14 @@
 package agentproto
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"tuios.dev/acp"
 
@@ -46,23 +48,71 @@ func NewCodex(r io.Reader, w io.Writer, version string, emit func(Event)) *Codex
 // Done is closed when the connection ends.
 func (c *Codex) Done() <-chan struct{} { return c.conn.Done() }
 
-// ReadCodexRateLimits asks a fresh app-server for account limits without opening a thread.
-func ReadCodexRateLimits(ctx context.Context, r io.Reader, w io.Writer, out any) error {
-	conn := acp.NewConn(r, w, acp.ConnOptions{OmitVersion: true})
-	if _, err := initializeCodex(ctx, conn, "0"); err != nil {
+// ReadCodexRateLimits asks a short-lived app-server for limits, then checks
+// the local account without requesting a token refresh. Older servers can
+// answer only the first request. The caller bounds the child lifetime.
+func ReadCodexRateLimits(r io.ReadCloser, w io.Writer, limits, account any) error {
+	const maxReply = 1 << 20
+	lines := bufio.NewScanner(io.LimitReader(r, maxReply))
+	lines.Buffer(nil, maxReply)
+	call := func(id int, method string, params, out any) error {
+		request := map[string]any{"method": method}
+		if id != 0 {
+			request["id"] = id
+		}
+		if params != nil {
+			request["params"] = params
+		}
+		b, err := jsonx.Marshal(request)
+		if err != nil {
+			return err
+		}
+		if _, err = w.Write(append(b, '\n')); err != nil || id == 0 {
+			return err
+		}
+		for lines.Scan() {
+			var reply struct {
+				ID     int             `json:"id"`
+				Result json.RawMessage `json:"result"`
+			}
+			if jsonx.Unmarshal(lines.Bytes(), &reply) != nil || reply.ID != id {
+				continue
+			}
+			if len(reply.Result) == 0 {
+				return acp.ErrClosed
+			}
+			if out == nil {
+				return nil
+			}
+			return jsonx.Unmarshal(reply.Result, out)
+		}
+		return acp.ErrClosed
+	}
+	if err := call(1, "initialize", codexClientInfo("0"), nil); err != nil {
 		return err
 	}
-	return conn.Call(ctx, "account/rateLimits/read", map[string]bool{"excludeResetCreditDetails": true}, out)
+	if err := call(0, "initialized", nil, nil); err != nil {
+		return err
+	}
+	err := call(2, "account/rateLimits/read", map[string]bool{"excludeResetCreditDetails": true}, limits)
+	timer := time.AfterFunc(250*time.Millisecond, func() { _ = r.Close() })
+	defer timer.Stop()
+	_ = call(3, "account/read", map[string]bool{"refreshToken": false}, account)
+	return err
+}
+
+func codexClientInfo(version string) map[string]any {
+	return map[string]any{
+		"clientInfo":   map[string]any{"name": "tuios", "title": "tuios", "version": version},
+		"capabilities": map[string]any{"experimentalApi": false, "requestAttestation": false},
+	}
 }
 
 func initializeCodex(ctx context.Context, conn *acp.Conn, version string) (Info, error) {
 	var init struct {
 		UserAgent string `json:"userAgent"`
 	}
-	err := conn.Call(ctx, "initialize", map[string]any{
-		"clientInfo":   map[string]any{"name": "tuios", "title": "tuios", "version": version},
-		"capabilities": map[string]any{"experimentalApi": false, "requestAttestation": false},
-	}, &init)
+	err := conn.Call(ctx, "initialize", codexClientInfo(version), &init)
 	if err != nil {
 		return Info{}, errfmt.Errorf("initialize: %w", err)
 	}

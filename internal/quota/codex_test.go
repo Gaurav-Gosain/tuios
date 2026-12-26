@@ -1,6 +1,7 @@
 package quota
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -142,6 +143,117 @@ func TestQuotaOutputLimit(t *testing.T) {
 	var c Cache
 	rows, _ := c.Plans(t.Context())
 	if len(rows) != 0 {
+		t.Fatal(rows)
+	}
+}
+
+func TestCodexQuotaAccounts(t *testing.T) {
+	home := fakeCodex(t, `read -r who used < "$HOME/profile"
+if [ "$used" = offline ]; then
+	echo '{"id":2,"error":{"code":-1,"message":"offline"}}'
+else
+	printf '{"id":2,"result":{"rateLimits":{"secondary":{"usedPercent":%s,"windowDurationMins":10080,"resetsAt":4102444800}}}}\n' "$used"
+fi
+expect account/read
+printf '{"id":3,"result":{"userId":"%s","account":{"workspaceName":"private-team"}}}\n' "$who"`)
+	var c Cache
+	notices := 0
+	c.OnReset = func(string, string) { notices++ }
+	read := func(state string) []Reading {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(home, "profile"), []byte(state+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		c.entries[1].last = time.Time{}
+		rows, _ := c.Plans(t.Context())
+		data, err := json.Marshal(rows)
+		if err != nil || strings.Contains(string(data), "private-") {
+			t.Fatal("profile in reply")
+		}
+		return rows
+	}
+	read("private-a 58")
+	if r := read("private-b 0"); len(r) != 1 || r[0].Week.Used != 0 || notices != 0 {
+		t.Fatal("account change counted as a reset")
+	}
+	if r := read("private-c offline"); len(r) != 0 {
+		t.Fatalf("previous account after a switch: %+v", r)
+	}
+	rollout(t, home, time.Now().Add(-20*time.Second), "codex", 58)
+	r := read("private-c offline")
+	if len(r) != 1 || !r[0].Unverified || !strings.Contains(r[0].Text(time.Now()), "unverified") {
+		t.Fatal(r)
+	}
+	read("private-c 0")
+	if notices != 0 {
+		t.Fatal("unverified baseline caused a reset")
+	}
+	for _, state := range []string{"private-c 58", "private-c 0", "private-c 20", "private-c 0"} {
+		read(state)
+	}
+	if notices != 2 {
+		t.Fatalf("got %d notices for two drops", notices)
+	}
+}
+
+func TestCodexQuotaPartialReply(t *testing.T) {
+	home := fakeCodex(t, `if [ -f "$HOME/partial" ];then
+echo '{"id":2,"result":{"rateLimits":{"secondary":{"usedPercent":12,"windowDurationMins":10080}}}}'
+else
+echo '{"id":2,"result":{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":55,"windowDurationMins":300}},"spark":{"secondary":{"usedPercent":17,"windowDurationMins":10080,"resetsAt":4102444800}}}}}'
+fi
+expect account/read
+echo '{"id":3,"result":{"userId":"same","account":{}}}'`)
+	var c Cache
+	c.Plans(t.Context())
+	at := time.Now()
+	rollout(t, home, at, "spark", 19)
+	rollout(t, home, at, "retired", 67)
+	if err := os.WriteFile(filepath.Join(home, "partial"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	c.entries[1].last = time.Time{}
+	rows, _ := c.Plans(t.Context())
+	if len(rows) != 2 || rows[0].Week.Used != 12 || rows[0].Short != nil || rows[1].Model != "spark" || !rows[1].At.Equal(at) || rows[1].Week.Used != 19 || !rows[1].Unverified {
+		t.Fatal(rows)
+	}
+	if err := os.Remove(filepath.Join(home, "partial")); err != nil {
+		t.Fatal(err)
+	}
+	c.entries[1].last = time.Time{}
+	rows, _ = c.Plans(t.Context())
+	if len(rows) != 2 || rows[1].EarlyReset != 0 || rows[1].Unverified || rows[1].Week.Used != 17 {
+		t.Fatalf("compared against a log from an unknown account: %+v", rows)
+	}
+}
+
+func TestCodexQuotaLiteralHome(t *testing.T) {
+	home := fakeCodex(t, `[ "$CODEX_HOME" = "$HOME/a[b]" ] && echo yes > "$HOME/literal"
+exit 1`)
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+	t.Setenv("CODEX_HOME", "a[b]")
+	for _, dir := range []string{filepath.Join(cwd, "ab"), filepath.Join(home, "ab")} {
+		rollout(t, dir, time.Now(), "codex", 58)
+	}
+	rollout(t, filepath.Join(home, "a[b]"), time.Now().Add(-time.Minute), "codex", 7)
+	var c Cache
+	rows, _ := c.Plans(t.Context())
+	if _, err := os.Stat(filepath.Join(home, "literal")); err != nil || len(rows) != 1 || rows[0].Week.Used != 7 {
+		t.Fatalf("root mismatch: %v %+v", err, rows)
+	}
+}
+
+func TestCodexQuotaDuplicateReplies(t *testing.T) {
+	fakeCodex(t, `echo '{"id":2,"result":{"rateLimits":{"secondary":{"usedPercent":7,"windowDurationMins":10080}}}}'
+for i in 1 2 3 4 5; do
+	echo '{"id":2,"result":{"rateLimits":{"secondary":{"usedPercent":58,"windowDurationMins":10080}}}}'
+done
+expect account/read
+echo '{"id":3,"result":{"userId":"same","account":{}}}'`)
+	var c Cache
+	rows, _ := c.Plans(t.Context())
+	if len(rows) != 1 || rows[0].Week.Used != 7 || c.entries[1].scope.account == 0 {
 		t.Fatal(rows)
 	}
 }

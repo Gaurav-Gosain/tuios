@@ -3,6 +3,8 @@ package quota
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -44,7 +46,6 @@ echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":11,"windowDuratio
 }
 
 func TestEarlyQuotaReset(t *testing.T) {
-	fakeCodex(t, `echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":0,"windowDurationMins":300},"secondary":{"usedPercent":0,"windowDurationMins":10080}}}}'`)
 	for _, tc := range []struct {
 		name  string
 		reset time.Duration
@@ -57,11 +58,18 @@ func TestEarlyQuotaReset(t *testing.T) {
 			var c Cache
 			var notices []string
 			c.OnReset = func(name, message string) { notices = append(notices, name+" "+message) }
-			old := time.Now().Add(-time.Hour)
-			reset := time.Now().Add(tc.reset).Format(time.RFC3339)
-			e := &c.entries[1]
-			e.rows = []Reading{{Harness: "codex", At: old, Week: &Window{Minutes: 10080, Used: 58, Reset: reset}, Short: &Window{Minutes: 300, Used: 19, Reset: reset}}}
+			home := fakeCodex(t, fmt.Sprintf(`used=58
+[ ! -f "$HOME/reset" ] || used=0
+printf '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":%%s,"windowDurationMins":300,"resetsAt":%[1]d},"secondary":{"usedPercent":%%s,"windowDurationMins":10080,"resetsAt":%[1]d}}}}\n' "$used" "$used"
+expect account/read
+echo '{"id":3,"result":{"userId":"first","account":{"type":"chatgpt"}}}'`, time.Now().Add(tc.reset).Unix()))
 			active := map[string]bool{"codex": true}
+			c.Read(t.Context(), active)
+			if err := os.WriteFile(filepath.Join(home, "reset"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			e := &c.entries[1]
+			e.last = time.Time{}
 			rows, _ := c.Read(t.Context(), active)
 			if len(rows) != 1 {
 				t.Fatal(rows)
@@ -70,7 +78,7 @@ func TestEarlyQuotaReset(t *testing.T) {
 			if strings.Contains(line, "Codex was reset: 0% of the week used") != tc.want || strings.Count(line, "was reset") > 1 {
 				t.Fatalf("unexpected reset: %s", line)
 			}
-			e.last = old
+			e.last = time.Time{}
 			rows, _ = c.Read(t.Context(), active)
 			if strings.Contains(rows[0].Text(time.Now()), "was reset") {
 				t.Fatal("repeated reset")
