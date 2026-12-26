@@ -47,7 +47,7 @@ func TestHeartbeatClockDomain(t *testing.T) {
 		p := &heartbeatProbeClock{mux: &mux{}}
 		l := newLink(Host{}, Options{Heartbeat: DefaultHeartbeat, HeartbeatTimeout: DefaultHeartbeatTimeout})
 		l.probe <- struct{}{}
-		l.heartbeat(t.Context(), p, nil, func() {})
+		l.heartbeat(t.Context(), p, nil, func() {}, newSleepWatch().slept)
 		if p.start != stamp {
 			t.Fatalf("The probe started at %d. The frame arrived at %d.", p.start, stamp)
 		}
