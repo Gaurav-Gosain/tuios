@@ -80,8 +80,8 @@ func (p *Pagination) Update(ev ui.Event) ui.Action {
 	return ui.Action{Kind: ui.Change, Index: to}
 }
 
-var smallInts = sync.OnceValue(func() *[1000]string {
-	var a [1000]string
+var smallInts = sync.OnceValue(func() *[1024]string {
+	var a [1024]string
 	for i := range a {
 		a[i] = strconv.Itoa(i)
 	}

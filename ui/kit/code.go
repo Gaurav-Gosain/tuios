@@ -359,7 +359,7 @@ func (c *Code) drawRows(f *ui.Frame, v cell.Rect, first, gw int) {
 		}
 		row := c.rows[ri]
 		if gw > 0 && (row.start == 0) {
-			n := itoa(row.line + 1)
+			n := intText(row.line + 1)
 			f.TextR(v.X+gw-1, y, n, gst)
 		}
 		c.drawLine(f, tx, y, tw, row, lo, hi, sel)
@@ -556,42 +556,6 @@ func (c *Code) selectMouse(m ui.Mouse) (ui.Action, bool) {
 		return ui.Action{Kind: ui.Handled}, true
 	}
 	return ui.Action{}, false
-}
-
-var smallLineNums = func() [1024]string {
-	var a [1024]string
-	for i := range a {
-		var b [20]byte
-		j := len(b)
-		n := i
-		for {
-			j--
-			b[j] = byte('0' + n%10)
-			n /= 10
-			if n == 0 {
-				break
-			}
-		}
-		a[i] = string(b[j:])
-	}
-	return a
-}()
-
-func itoa(n int) string {
-	if uint(n) < uint(len(smallLineNums)) {
-		return smallLineNums[n]
-	}
-	var b [20]byte
-	i := len(b)
-	for {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-		if n == 0 {
-			break
-		}
-	}
-	return string(b[i:])
 }
 
 func (c *Code) report(f *ui.Frame, r cell.Rect) {
