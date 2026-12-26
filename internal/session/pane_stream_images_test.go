@@ -203,7 +203,11 @@ func untilEnd(t *testing.T, c *verbConn) (out []byte, refused []string) {
 }
 
 func fileCommand(keys, path string) []byte {
-	return []byte("\x1b_Ga=t,q=2,t=f,i=7," + keys + ";" + base64.StdEncoding.EncodeToString([]byte(path)) + "\x1b\\")
+	return fileCommandWithID(7, keys, path)
+}
+
+func fileCommandWithID(id int, keys, path string) []byte {
+	return fmt.Appendf(nil, "\x1b_Ga=t,q=2,t=f,i=%d,%s;%s\x1b\\", id, keys, base64.StdEncoding.EncodeToString([]byte(path)))
 }
 
 // TestSecondPictureUnderOneNameStays lets a program use the name of a shared
@@ -494,7 +498,8 @@ func TestPicturesOfAllPanesShareOneLimit(t *testing.T) {
 
 // TestSmallFilesThatInflateCostLittle names a small file that becomes 100 MiB
 // ten times, and one that becomes 256 MiB. The daemon opens only what fits in
-// its limit for a second, and reads the size before it inflates.
+// its limit for a second, and reads the size before it inflates. Each request
+// needs its own image ID so a later PTY read cannot replace a queued frame.
 func TestSmallFilesThatInflateCostLittle(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name string, size int) string {
@@ -508,12 +513,22 @@ func TestSmallFilesThatInflateCostLittle(t *testing.T) {
 		}
 		return path
 	}
-	out := bytes.Repeat(fileCommand("f=32,o=z,s=5120,v=5120", write("many", 100<<20)), 10)
-	out = append(out, fileCommand("f=32,o=z,s=8192,v=8192", write("huge", 256<<20))...)
+	many := write("many", 100<<20)
+	var out []byte
+	for id := 1; id <= 10; id++ {
+		out = append(out, fileCommandWithID(id, "f=32,o=z,s=5120,v=5120", many)...)
+	}
+	out = append(out, fileCommandWithID(11, "f=32,o=z,s=8192,v=8192", write("huge", 256<<20))...)
 	a := paneThatPrints(t, out)
 	c := a.stream(t, dialVerb(t, a.sp), `,"images":true`)
 	a.print(t)
 	got, refused := untilEnd(t, c)
+	if skipped := a.pty.framesSkipped.Load(); skipped != 0 {
+		t.Errorf("the stream skipped %d distinct pictures", skipped)
+	}
+	if bytes.Contains(got, []byte(",i=11,")) {
+		t.Error("the stream sent the 256 MiB picture")
+	}
 	if n := bytes.Count(got, []byte(",t=d;")); n < 1 || n > 4 || n+len(refused) != 11 {
 		t.Errorf("%d pictures and %d marks, want at most 4 pictures and a mark for each other one", n, len(refused))
 	}
