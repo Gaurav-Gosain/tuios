@@ -4223,7 +4223,7 @@ func (p *PTY) writeNow(data []byte) (int, error) {
 	p.inputMu.Lock()
 	defer p.inputMu.Unlock()
 	p.noteLine(data)
-	if len(data) <= largeFrame {
+	if _, remote := p.pty.(*remotePane); remote || len(data) <= largeFrame {
 		return p.pty.Write(data)
 	}
 	written := 0
