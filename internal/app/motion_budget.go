@@ -82,7 +82,9 @@ func (m *OS) handleMotionSettle(msg motionSettleMsg, now time.Time) tea.Cmd {
 	m.renderSkipped = true
 	if !m.pointerMotionPending {
 		s.since = time.Time{}
-		return nil
+		_, changed, due := m.takePaneOutput(now)
+		m.renderSkipped = !changed
+		return due
 	}
 	if msg.gen != s.gen && now.Sub(s.since) < motionSettleMax {
 		return m.settleMotion(now)

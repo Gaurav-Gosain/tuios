@@ -189,3 +189,31 @@ func TestHeldKeyFramesEndTheSame(t *testing.T) {
 		}
 	}
 }
+
+// TestAnswerDuringASettleIsDrawn holds that a pane's answer that arrives while
+// a pointer move settles is drawn, also when the frame of a key drew the move
+// first and the settle has no move left to draw.
+func TestAnswerDuringASettleIsDrawn(t *testing.T) {
+	paneKeyHandler(t)
+	m := keyPaneOS(t, io.Discard)
+	want := keyPaneOS(t, io.Discard)
+	keyFrame(m)
+	keyFrame(want)
+
+	m.frameRate.lastCompose = time.Time{}
+	m.pointerMotionPending = true
+	m.settleMotion(time.Now())
+	pressKey(m, 'a')
+	if m.pointerMotionPending || !m.motionSettle.inflight {
+		t.Fatal("the key frame did not draw the move before its settle")
+	}
+	for _, o := range []*OS{m, want} {
+		echoTo(o, "\x1b[2;3Hanswer")
+		o.frameRate.lastCompose = time.Time{}
+		o.Update(PTYDataMsg{})
+		keyFrame(o)
+	}
+	m.Update(motionSettleMsg{gen: m.motionSettle.gen})
+	keyFrame(m)
+	sameShown(t, "after the settle", m, want)
+}
