@@ -1149,7 +1149,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if !m.frameRate.idle && m.frameRate.program != nil {
 			m.idleFrameTicker(now)
 		}
-		if m.emulatorReleasePending {
+		if m.emulatorReleasePending || m.frameBuffersReleaseDue {
 			m.releaseEmulatorScratch(now)
 		}
 		doneExpired := false

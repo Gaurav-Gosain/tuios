@@ -13,7 +13,7 @@ import (
 var emulatorReleaseEvery = sync.OnceValue(session.CleanupEvery)
 
 func (m *OS) releaseEmulatorScratch(now time.Time) {
-	if !m.emulatorReleasePending || now.Sub(m.emulatorReleasedAt) < emulatorReleaseEvery() {
+	if now.Sub(m.emulatorReleasedAt) < emulatorReleaseEvery() {
 		return
 	}
 	m.emulatorReleasedAt = now
@@ -51,7 +51,8 @@ func (m *OS) shownFrame() *kcell.Buffer {
 }
 
 func (m *OS) emulatorReleaseDue() (time.Time, bool) {
-	if !m.emulatorReleasePending {
+	newCanvas := m.renderCanvas == nil && !m.renderSkipped && !m.emulatorReleasedAt.IsZero()
+	if !m.emulatorReleasePending && !m.frameBuffersReleaseDue && !newCanvas {
 		return time.Time{}, false
 	}
 	return m.emulatorReleasedAt.Add(emulatorReleaseEvery()), true
