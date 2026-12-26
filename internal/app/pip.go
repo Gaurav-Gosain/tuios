@@ -463,6 +463,8 @@ func pipCellsAt(scr pipScreen, cols, rows, start, end, left int) string {
 
 	var b strings.Builder
 	line := make(uv.Line, cols)
+	ci, _ := scr.(cellIntoGrid)
+	var scratch uv.Cell
 	for i := range rows {
 		if i > 0 {
 			b.WriteByte('\n')
@@ -473,7 +475,7 @@ func pipCellsAt(scr pipScreen, cols, rows, start, end, left int) string {
 			if y > end || y >= sh || left+x >= sw {
 				continue
 			}
-			c := scr.CellAt(left+x, y)
+			c := readGridCell(scr, ci, left+x, y, &scratch)
 			if c == nil {
 				continue
 			}
@@ -495,8 +497,10 @@ func pipCellsAt(scr pipScreen, cols, rows, start, end, left int) string {
 }
 
 func pipRowHasText(scr pipScreen, y, w int) bool {
+	ci, _ := scr.(cellIntoGrid)
+	var scratch uv.Cell
 	for x := range w {
-		c := scr.CellAt(x, y)
+		c := readGridCell(scr, ci, x, y, &scratch)
 		if c != nil && !c.IsZero() && !c.Equal(&uv.EmptyCell) && c.Content != " " && c.Content != "" {
 			return true
 		}

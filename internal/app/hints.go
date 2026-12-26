@@ -695,6 +695,7 @@ func snapshotHints(window *terminal.Window) *hintsPane {
 		wraps:    make([]bool, h),
 	}
 	blank := uv.Cell{Content: " ", Width: 1}
+	var scratch uv.Cell
 	for y := range h {
 		row := make([]uv.Cell, state.w)
 		for x := range state.w {
@@ -702,7 +703,7 @@ func snapshotHints(window *terminal.Window) *hintsPane {
 			if x >= w {
 				continue
 			}
-			if c := paneCellAt(window, x, y); c != nil {
+			if c := paneCellInto(window, x, y, &scratch); c != nil {
 				row[x] = *c
 				vt.BlankSixelCell(&row[x])
 				if row[x].Content == "" && row[x].Width == 0 {

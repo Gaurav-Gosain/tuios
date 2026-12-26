@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
 )
 
@@ -82,9 +83,12 @@ func sixelRefs(w *terminal.Window) map[uint32]bool {
 
 func screenImageIDs(term vt.Terminal, refs map[uint32]bool) map[uint32]bool {
 	alt := term.IsAltScreen()
+	ci, _ := term.(cellIntoGrid)
+	mci, _ := term.(mainCellIntoGrid)
+	var scratch uv.Cell
 	for y := range term.Height() {
 		for x := range term.Width() {
-			if c := term.CellAt(x, y); c != nil && vt.IsSixelMarker(c.Content) {
+			if c := readGridCell(term, ci, x, y, &scratch); c != nil && vt.IsSixelMarker(c.Content) {
 				if id, _, _, ok := vt.ParseSixelMarker(c.Content); ok {
 					refs[id] = true
 				}
@@ -92,8 +96,16 @@ func screenImageIDs(term vt.Terminal, refs map[uint32]bool) map[uint32]bool {
 			if !alt {
 				continue
 			}
-			if c := term.MainCellAt(x, y); c != nil && vt.IsSixelMarker(c.Content) {
-				if id, _, _, ok := vt.ParseSixelMarker(c.Content); ok {
+			var mc *uv.Cell
+			if mci != nil {
+				if mci.MainCellInto(x, y, &scratch) {
+					mc = &scratch
+				}
+			} else {
+				mc = term.MainCellAt(x, y)
+			}
+			if mc != nil && vt.IsSixelMarker(mc.Content) {
+				if id, _, _, ok := vt.ParseSixelMarker(mc.Content); ok {
 					refs[id] = true
 				}
 			}

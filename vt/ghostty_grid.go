@@ -527,12 +527,38 @@ func (t *GhosttyTerminal) CellAt(x, y int) *uv.Cell {
 	return t.bufs[t.active].CellAt(x, y)
 }
 
+// CellInto writes the active screen cell at x, y into dst without allocating.
+func (t *GhosttyTerminal) CellInto(x, y int, dst *uv.Cell) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.syncLocked()
+	c := t.bufs[t.active].CellAt(x, y)
+	if c == nil {
+		return false
+	}
+	*dst = *c
+	return true
+}
+
 // MainCellAt implements [Terminal.MainCellAt].
 func (t *GhosttyTerminal) MainCellAt(x, y int) *uv.Cell {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.syncLocked()
 	return t.bufs[0].CellAt(x, y)
+}
+
+// MainCellInto writes the main screen cell at x, y into dst without allocating.
+func (t *GhosttyTerminal) MainCellInto(x, y int, dst *uv.Cell) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.syncLocked()
+	c := t.bufs[0].CellAt(x, y)
+	if c == nil {
+		return false
+	}
+	*dst = *c
+	return true
 }
 
 // SetCell implements [Terminal.SetCell].

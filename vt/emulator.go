@@ -430,6 +430,18 @@ func (e *Emulator) CellInto(x, y int, dst *uv.Cell) bool {
 	return e.scr.buf.cellInto(x, y, dst)
 }
 
+// MainCellInto writes the main screen cell at x, y into dst without allocating
+// a cell or a row mirror, and reports whether x, y is in bounds.
+func (e *Emulator) MainCellInto(x, y int, dst *uv.Cell) bool {
+	return e.scrs[0].buf.cellInto(x, y, dst)
+}
+
+// FillsEveryRow reports whether the first h rows of width w have cell widths
+// summing to w, without decoding cells or allocating.
+func (e *Emulator) FillsEveryRow(w, h int) bool {
+	return e.scr.buf.fillsEveryRow(w, h)
+}
+
 // SetCell sets the current focused screen cell at the given x, y position.
 func (e *Emulator) SetCell(x, y int, c *uv.Cell) {
 	e.scr.SetCell(x, y, c)

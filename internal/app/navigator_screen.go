@@ -78,13 +78,13 @@ func (p *navParser) parse(content string, keep int) (plain, styled []string) {
 func navCellRow(emu *vt.Emulator, y, cols int) uv.Line {
 	line := make(uv.Line, cols)
 	end := 0
+	var scratch uv.Cell
 	for x := range cols {
 		line[x] = uv.EmptyCell
-		c := emu.CellAt(x, y)
-		if c == nil {
+		if !emu.CellInto(x, y, &scratch) {
 			continue
 		}
-		cell := *c
+		cell := scratch
 		cell.Link = uv.Link{}
 		switch {
 		case cell.Width == 0 && cell.Content == "":

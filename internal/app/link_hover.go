@@ -241,6 +241,22 @@ func paneRowWraps(window *terminal.Window, y int) bool {
 	return known && wrapped
 }
 
+func paneCellInto(window *terminal.Window, x, y int, scratch *uv.Cell) *uv.Cell {
+	sbIdx, screenY, ok := paneRowSource(window, y)
+	if !ok || x < 0 {
+		return nil
+	}
+	if sbIdx >= 0 {
+		line := window.ScrollbackLine(sbIdx)
+		if x >= len(line) {
+			return nil
+		}
+		return &line[x]
+	}
+	ci, _ := window.Terminal.(cellIntoGrid)
+	return readGridCell(window.Terminal, ci, x, screenY, scratch)
+}
+
 func paneCellAt(window *terminal.Window, x, y int) *uv.Cell {
 	sbIdx, screenY, ok := paneRowSource(window, y)
 	if !ok || x < 0 {
@@ -267,8 +283,9 @@ func appendPaneRowText(buf []byte, byteAt []int, window *terminal.Window, y, max
 		byteAt[i] = -1
 	}
 	base := len(buf)
+	var scratch uv.Cell
 	for x := 0; x < maxX; {
-		cell := paneCellAt(window, x, y)
+		cell := paneCellInto(window, x, y, &scratch)
 		content := " "
 		width := 1
 		if cell != nil {

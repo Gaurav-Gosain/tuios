@@ -504,8 +504,10 @@ func paneRowTextEnd(window *terminal.Window, screen cellGrid, y, maxX, scrollbac
 	if offset > 0 {
 		screenY = y - offset
 	}
+	ci, _ := screen.(cellIntoGrid)
+	var scratch uv.Cell
 	for i := maxX - 1; i >= 0; i-- {
-		if c := screen.CellAt(i, screenY); !blank(c) {
+		if c := readGridCell(screen, ci, i, screenY, &scratch); !blank(c) {
 			return min(i+c.Width, maxX) - 1
 		}
 	}

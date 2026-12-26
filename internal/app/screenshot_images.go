@@ -238,10 +238,12 @@ func scanImageCells(t interface {
 	CellAt(x, y int) *uv.Cell
 }, g *shot.Grid) []shotCellHit {
 	var hits []shotCellHit
+	ci, _ := t.(cellIntoGrid)
+	var scratch uv.Cell
 	for y := range g.Rows {
 		row := g.Cells[y]
 		for x := range g.Cols {
-			cell := t.CellAt(x, y)
+			cell := readGridCell(t, ci, x, y, &scratch)
 			if cell == nil || len(cell.Content) < 4 {
 				continue
 			}

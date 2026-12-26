@@ -25,6 +25,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
+	uv "github.com/charmbracelet/ultraviolet"
 )
 
 const navTextLines = 40
@@ -392,10 +393,12 @@ func navScreenText(w *terminal.Window, n int) []string {
 	width, height := w.Terminal.Width(), w.Terminal.Height()
 	lines := make([]string, 0, height)
 	var b strings.Builder
+	ci, _ := w.Terminal.(cellIntoGrid)
+	var scratch uv.Cell
 	for y := range height {
 		b.Reset()
 		for x := range width {
-			c := w.Terminal.CellAt(x, y)
+			c := readGridCell(w.Terminal, ci, x, y, &scratch)
 			switch {
 			case c == nil:
 				b.WriteByte(' ')

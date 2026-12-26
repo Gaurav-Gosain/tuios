@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 )
 
 type grid struct {
@@ -351,6 +352,27 @@ func (g *grid) cellInto(x, y int, dst *uv.Cell) bool {
 	g.readMu.Lock()
 	*dst = g.tab.decode(c)
 	g.readMu.Unlock()
+	return true
+}
+
+func (g *grid) fillsEveryRow(w, h int) bool {
+	if w <= 0 || h <= 0 || h > len(g.rows) || w > g.width {
+		return false
+	}
+	for y := range h {
+		r := &g.rows[y]
+		if !r.live {
+			continue
+		}
+		cells := r.cells[:w]
+		total := 0
+		for i := 0; i < w && total <= w; i++ {
+			total += cells[i].width()
+		}
+		if total != w {
+			return false
+		}
+	}
 	return true
 }
 
@@ -1024,6 +1046,9 @@ func (g *grid) Render() string {
 	g.readMu.Lock()
 	defer g.readMu.Unlock()
 	var b strings.Builder
+	if len(g.rows) > 0 && g.width > 0 {
+		b.Grow(len(g.rows) * (g.width + 1))
+	}
 	for y := range g.rows {
 		if y > 0 {
 			b.WriteByte('\n')
@@ -1034,9 +1059,128 @@ func (g *grid) Render() string {
 			}
 			continue
 		}
-		renderRowBreakingClusters(&b, g.readLine(y, g.width))
+		g.renderRow(&b, g.rows[y].cells[:g.width])
 	}
 	return b.String()
+}
+
+var asciiByteStrings = func() [utf8.RuneSelf]string {
+	var out [utf8.RuneSelf]string
+	for i := range utf8.RuneSelf {
+		out[i] = string(byte(i))
+	}
+	return out
+}()
+
+func (g *grid) renderRow(b *strings.Builder, cells []cell) {
+	var pen uv.Style
+	var link uv.Link
+	var penID uint16
+	blanks := 0
+	prevNonASCII := ""
+	var prevASCII byte
+	applyStyle := func(id uint16) {
+		if id == penID {
+			return
+		}
+		penID = id
+		if id == 0 {
+			if !pen.IsZero() {
+				b.WriteString(ansi.ResetStyle)
+				pen = uv.Style{}
+			}
+			if link.URL != "" {
+				b.WriteString(ansi.ResetHyperlink())
+				link = uv.Link{}
+			}
+			return
+		}
+		st := &g.tab.styles[id]
+		if st.style.IsZero() && !pen.IsZero() {
+			b.WriteString(ansi.ResetStyle)
+			pen = uv.Style{}
+		}
+		if !penStyleEqual(&st.style, &pen) {
+			b.WriteString(penDiff(&pen, &st.style))
+			pen = st.style
+		}
+		if st.link != link && link.URL != "" {
+			b.WriteString(ansi.ResetHyperlink())
+			link = uv.Link{}
+		}
+		if st.link != link {
+			b.WriteString(ansi.SetHyperlink(st.link.URL, st.link.Params))
+			link = st.link
+		}
+	}
+	for _, c := range cells {
+		if c == zeroWidthCell {
+			continue
+		}
+		if c.blank() {
+			applyStyle(0)
+			blanks++
+			prevNonASCII = ""
+			prevASCII = ' '
+			continue
+		}
+		if c.flags == 0 && c.r < utf8.RuneSelf {
+			for ; blanks > 0; blanks-- {
+				b.WriteByte(' ')
+			}
+			ch := byte(c.r ^ runeBias)
+			if prevNonASCII != "" && clustersJoin(prevNonASCII, asciiByteStrings[ch]) {
+				b.WriteString(clusterBreak)
+			}
+			if c.style != penID {
+				applyStyle(c.style)
+			}
+			b.WriteByte(ch)
+			prevNonASCII = ""
+			prevASCII = ch
+			continue
+		}
+		var content string
+		switch {
+		case c.flags&cellNoText != 0:
+		case c.flags&cellGrapheme != 0:
+			content = g.tab.clusters[c.r]
+		default:
+			content = g.tab.runeString(rune(c.r ^ runeBias))
+		}
+		if c.style == 0 && c.width() == 1 && content == " " {
+			applyStyle(0)
+			blanks++
+			prevNonASCII = ""
+			prevASCII = ' '
+			continue
+		}
+		for ; blanks > 0; blanks-- {
+			b.WriteByte(' ')
+		}
+		prev := prevNonASCII
+		if prev == "" && prevASCII != 0 {
+			prev = asciiByteStrings[prevASCII]
+		}
+		if clustersJoin(prev, content) {
+			b.WriteString(clusterBreak)
+		}
+		if c.style != penID {
+			applyStyle(c.style)
+		}
+		b.WriteString(content)
+		prevNonASCII = content
+		prevASCII = 0
+	}
+	for ; blanks > 0; blanks-- {
+		b.WriteByte(' ')
+	}
+	if link.URL != "" {
+		b.WriteString(ansi.ResetHyperlink())
+	}
+	if !pen.IsZero() {
+		b.WriteString(ansi.ResetStyle)
+	}
 }
 
 func (g *grid) hasRow(y int) bool {

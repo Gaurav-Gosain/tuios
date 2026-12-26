@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	uv "github.com/charmbracelet/ultraviolet"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
@@ -294,10 +296,12 @@ func (m *OS) findsLinksIn(screen vt.Terminal, w *terminal.Window) bool {
 	if st, ok := screen.(rowStamper); ok {
 		return m.findsLinksInRows(st, screen, w.ID, rows, cols)
 	}
+	ci, _ := screen.(cellIntoGrid)
+	var scratch uv.Cell
 	for y := range rows {
 		prev2, prev1 := "", ""
 		for x := range cols {
-			c := screen.CellAt(x, y)
+			c := readGridCell(screen, ci, x, y, &scratch)
 			if c == nil {
 				prev2, prev1 = prev1, ""
 				continue
@@ -422,11 +426,13 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 		pd.snap, pd.snapRows, pd.snapCols = nil, 0, 0
 	}
 	conv := m.uvCells.on(canvas.Tab)
+	ci, _ := screen.(cellIntoGrid)
+	var scratch uv.Cell
 	for y := range n {
 		line := canvas.Row(r.Min.Y + y)
 		changed := false
 		for x := range cols {
-			c := conv.cell(screen.CellAt(x, y))
+			c := conv.cell(readGridCell(screen, ci, x, y, &scratch))
 			dst := &line[r.Min.X+x]
 			if kept && *dst == c {
 				continue

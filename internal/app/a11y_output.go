@@ -77,8 +77,10 @@ func a11yRowText(term vt.Terminal, idx int64, held int) string {
 		return ""
 	}
 	var b strings.Builder
+	ci, _ := term.(cellIntoGrid)
+	var scratch uv.Cell
 	for x := range term.Width() {
-		writeCell(&b, term.CellAt(x, y))
+		writeCell(&b, readGridCell(term, ci, x, y, &scratch))
 	}
 	return strings.TrimRight(b.String(), " ")
 }

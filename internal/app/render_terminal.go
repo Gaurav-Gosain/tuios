@@ -124,14 +124,37 @@ type cellGrid interface {
 	CellAt(x, y int) *uv.Cell
 }
 
+type cellIntoGrid interface {
+	CellInto(x, y int, dst *uv.Cell) bool
+}
+
+type mainCellIntoGrid interface {
+	MainCellInto(x, y int, dst *uv.Cell) bool
+}
+
+func readGridCell(grid cellGrid, ci cellIntoGrid, x, y int, scratch *uv.Cell) *uv.Cell {
+	if ci != nil {
+		if !ci.CellInto(x, y, scratch) {
+			return nil
+		}
+		return scratch
+	}
+	return grid.CellAt(x, y)
+}
+
 func gridFillsEveryRow(grid cellGrid, w, h int) bool {
 	if w <= 0 || h <= 0 {
 		return false
 	}
+	if fr, ok := grid.(interface{ FillsEveryRow(w, h int) bool }); ok {
+		return fr.FillsEveryRow(w, h)
+	}
+	ci, _ := grid.(cellIntoGrid)
+	var scratch uv.Cell
 	for y := range h {
 		total := 0
 		for x := 0; x < w && total <= w; x++ {
-			cell := grid.CellAt(x, y)
+			cell := readGridCell(grid, ci, x, y, &scratch)
 			if cell == nil {
 				return false
 			}

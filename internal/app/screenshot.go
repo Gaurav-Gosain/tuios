@@ -9,6 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/Gaurav-Gosain/tuios/internal/capture"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -239,9 +240,11 @@ func terminalGrid(t vt.Terminal, palette *shot.Palette, cursor bool) *shot.Grid 
 		return nil
 	}
 	g := shot.NewGrid(cols, rows, palette.FG, palette.BG)
+	ci, _ := t.(cellIntoGrid)
+	var scratch uv.Cell
 	for y := range rows {
 		for x := range cols {
-			cell := t.CellAt(x, y)
+			cell := readGridCell(t, ci, x, y, &scratch)
 			if cell == nil {
 				continue
 			}
