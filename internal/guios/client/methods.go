@@ -458,13 +458,13 @@ func (c *Client) kickState() {
 
 func (c *Client) worktreeBase(p proto.CreateParams) (string, error) {
 	if strings.TrimSpace(p.Dir) == "" {
-		return "", errors.New("No local repository is selected. Select a local pane in a Git folder.")
+		return "", errors.New("no local repository is selected. Select a local pane in a Git folder")
 	}
 	if p.Base != "" && p.Base != "HEAD" {
 		return p.Base, nil
 	}
 	if c.host != "" {
-		return "", errors.New("Cannot check the branch on this host. Run 'tuios worktree new' on the host.")
+		return "", errors.New("cannot check the branch on this host. Run 'tuios worktree new' on the host")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
