@@ -63,7 +63,7 @@ func TestComingHomeFromAHostAsksForNoRetry(t *testing.T) {
 		return true, ""
 	})
 
-	clientRuntime := t.TempDir()
+	clientRuntime := xdgDir(t.TempDir(), "XDG_RUNTIME_DIR")
 	if err := os.Mkdir(filepath.Join(clientRuntime, "tuios"), 0o700); err != nil {
 		t.Fatalf("make the client's socket folder: %v", err)
 	}
