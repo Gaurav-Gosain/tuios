@@ -492,11 +492,22 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 				return nil
 			}
 			debugLog("[DEBUG] Writing %d bytes to PTY %s", len(data), shortID(ptyID))
-			d.noteTyped(pty, data)
+			rp, remote := pty.pty.(*remotePane)
+			if !remote {
+				d.noteTyped(pty, data)
+			}
 			asked := session.paneAsks(pty.windowID)
-			if _, err := pty.Write(data); errors.Is(err, errPaneInputBusy) {
-				_ = d.replyError(cs, msg, ErrCodeBusy, "refused: "+err.Error()+". Try again.")
+			if _, err := pty.Write(data); err != nil {
+				if remote && errors.Is(err, errPaneReconnecting) && !isFocusReport(data) && !isMouseReport(data) {
+					rp.refusedInput(cs.clientID)
+				}
+				if errors.Is(err, errPaneInputBusy) {
+					_ = d.replyError(cs, msg, ErrCodeBusy, "refused: "+err.Error()+". Try again.")
+				}
 				return nil
+			}
+			if remote {
+				d.noteTyped(pty, data)
 			}
 			pty.noteProgramStatusInput(data)
 			session.TouchActive()

@@ -62,10 +62,11 @@ type remotePane struct {
 	kittyToken     string
 	wait           *remoteWait
 
-	out      []paneOut
-	outBytes int
-	sending  bool
-	keysLost int
+	out            []paneOut
+	outBytes       int
+	sending        bool
+	keysLost       int
+	refusedClients map[string]bool
 }
 
 type paneOut struct {
@@ -390,6 +391,24 @@ func tell(waiters []chan error, err error) {
 	}
 }
 
+func (p *remotePane) refusedInput(client string) {
+	p.mu.Lock()
+	if p.refusedClients[client] {
+		p.mu.Unlock()
+		return
+	}
+	if p.refusedClients == nil {
+		p.refusedClients = make(map[string]bool)
+	}
+	p.refusedClients[client] = true
+	p.keysLost++
+	notify := p.onLinkChange
+	p.mu.Unlock()
+	if notify != nil {
+		notify()
+	}
+}
+
 func (p *remotePane) lostKeys() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -622,6 +641,9 @@ func (p *remotePane) afterReattach(gap bool) {
 func (p *remotePane) setLink(state string, until time.Time) {
 	p.mu.Lock()
 	changed := p.link != state
+	if changed {
+		p.refusedClients = nil
+	}
 	p.link, p.linkUntil = state, until
 	notify := p.onLinkChange
 	p.mu.Unlock()
