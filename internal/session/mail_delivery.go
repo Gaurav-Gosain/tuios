@@ -26,6 +26,8 @@ type deliveryRecord struct {
 	Message uint64 `json:"message"`
 	Thread  uint64 `json:"thread"`
 	SentAt  int64  `json:"sent_at"`
+	To      string `json:"to,omitempty"`
+	Held    bool   `json:"held,omitempty"`
 }
 
 type deliveryStore struct {
@@ -51,6 +53,8 @@ func deliveryRecordOf(m *AgentMessage) (deliveryRecord, bool) {
 		Message:     m.ID,
 		Thread:      m.ThreadID,
 		SentAt:      m.SentAt,
+		To:          m.To,
+		Held:        m.Held,
 	}, true
 }
 
@@ -269,7 +273,7 @@ func (s *deliveryStore) writeCompat() {
 
 //go:noinline
 func deliveryReply(session string, r deliveryRecord) map[string]any {
-	return map[string]any{"type": "agent_message_sent", "session": session, "message_id": r.Message, "thread_id": r.Thread, "sent_at": r.SentAt}
+	return map[string]any{"type": "agent_message_sent", "session": session, "message_id": r.Message, "thread_id": r.Thread, "sent_at": r.SentAt, "to": r.To, "held": r.Held}
 }
 
 func (d *Daemon) receiveDelivery(cs *connState, p sendAgentMessageParams) (any, *verbError) {
