@@ -86,9 +86,7 @@ func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, tim
 	}
 	read := d.readsNews(cs, func(w string, state AgentState) bool { return wait == waitForAnswer && coversRest(p.Window)(w, state) })
 	told := func(out *ReadAgentResult) (any, *verbError) {
-		if out.Prompt.Final && len(out.Turns) > 0 {
-			read(p.Window)
-		}
+		d.noteReadFinish(cs, p.Window, out.finishedAt)
 		return out, nil
 	}
 	defer read()
@@ -207,6 +205,9 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	switch turn.End {
 	case "":
 	case transcriptview.EndAnswered:
+		if i == len(turns)-1 && finishState(w.ShownAgentState()) {
+			out.finishedAt = w.AgentStateAt
+		}
 		out.Turns = []ReadAgentTurn{turn}
 		note := ""
 		if len(turn.asks) > 1 {

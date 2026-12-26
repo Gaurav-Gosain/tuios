@@ -32,10 +32,11 @@ const (
 
 // ReadAgentResult is the reply of read-agent.
 type ReadAgentResult struct {
-	Type    string `json:"type"`
-	Session string `json:"session"`
-	Window  string `json:"window"`
-	Name    string `json:"name"`
+	finishedAt int64
+	Type       string `json:"type"`
+	Session    string `json:"session"`
+	Window     string `json:"window"`
+	Name       string `json:"name"`
 	// State is the state of the pane now. Open is the newest turn when it has
 	// no final answer yet, with the last thing that the agent said in it.
 	State string         `json:"state"`
@@ -453,6 +454,23 @@ func (d *Daemon) protocolHarness(window string) string {
 	return d.paneProtocol(window)
 }
 
+func (d *Daemon) noteReadFinish(cs *connState, window string, at int64) {
+	if at == 0 || cs == nil || cs.viaLink {
+		return
+	}
+	reader := d.newsReader(cs)
+	if reader == "" {
+		return
+	}
+	t := &d.ends
+	key := reader + " " + window
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.at[key] < at {
+		t.stampLocked(key, time.Unix(0, at))
+	}
+}
+
 func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
@@ -535,8 +553,8 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		}
 	default:
 		out.finished(turns, 1, func(t ReadAgentTurn) bool { return t.End == transcriptview.EndAnswered })
-		if len(out.Turns) > 0 && out.Open == nil {
-			d.readsNews(cs, func(string, AgentState) bool { return false })(w.ID)
+		if len(out.Turns) > 0 && out.Open == nil && out.Later == nil && finishState(w.ShownAgentState()) {
+			d.noteReadFinish(cs, w.ID, w.AgentStateAt)
 		}
 	}
 	if len(out.Turns) == 0 {
