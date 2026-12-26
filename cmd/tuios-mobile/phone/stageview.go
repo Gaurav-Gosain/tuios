@@ -359,7 +359,7 @@ func tabInk(on func() bool) func() s.Color {
 func inSight(el ui.Element, on func() bool) {
 	ui.Watch(on, func(now, _ bool) {
 		if now {
-			ui.AfterFrame(func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) })
+			afterFrame(func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) })
 		}
 	})
 }

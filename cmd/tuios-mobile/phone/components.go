@@ -27,6 +27,18 @@ var (
 	dimStyle    = s.Disabled(s.Opacity(0.45))
 )
 
+// afterFrame runs fn one time, after the next frame. ui.AfterFrame runs its
+// function after every frame.
+func afterFrame(fn func()) {
+	done := false
+	ui.AfterFrame(func() {
+		if !done {
+			done = true
+			fn()
+		}
+	})
+}
+
 // column is a column whose children take its width.
 func column(attrs ...s.Attr) ui.Element { return ui.Column().Style(columnStyle).Style(attrs...) }
 

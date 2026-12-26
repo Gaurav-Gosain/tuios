@@ -450,7 +450,7 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		}).Style(s.Shrink(1))
 		ui.Watch(func() [2]float32 { return [2]float32{left(), below.Get()} }, func(_, _ [2]float32) {
 			if a.saysWhy == askID(asks) {
-				ui.AfterFrame(func() { in.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.End, NearestContainer: true}) })
+				afterFrame(func() { in.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.End, NearestContainer: true}) })
 			}
 		})
 	})

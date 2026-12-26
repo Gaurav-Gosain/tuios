@@ -638,6 +638,10 @@ func TestSessionGetsANewName(t *testing.T) {
 	r.a.Redraw()
 	r.settle()
 	r.sees("The project site ended.")
+	for range 50 {
+		r.Advance(100 * time.Millisecond)
+	}
+	r.hides("The project site ended.")
 	if !r.onScreen("Other terminals, api") {
 		t.Errorf("no other session shows: %q", r.Texts())
 	}
@@ -660,4 +664,25 @@ func TestTerminalWithoutAMachineThatAnswers(t *testing.T) {
 	r.sees("No terminal is open")
 	r.tap("New terminal")
 	r.sees("New project on devbox")
+}
+
+// TestRowOfPanesFollowsTheFinger pulls the row of tabs to the panes that are
+// past the edge of a phone.
+func TestRowOfPanesFollowsTheFinger(t *testing.T) {
+	r := terminal(t, aPhone, func(b *phonetest.Backend) {
+		for i := range 12 {
+			b.Panes = append(b.Panes, dc.WindowRow{ID: "p" + strconv.Itoa(i), DisplayName: "job " + strconv.Itoa(i)})
+		}
+	})
+	for range 12 {
+		if r.onScreen("job 11") {
+			return
+		}
+		was := r.starts("job ").Bounds
+		y := was.Y + was.H/2
+		r.drag(ui.Point{X: 330, Y: y}, ui.Point{X: 80, Y: y}, 12)
+		r.FingerUp(ui.Point{X: 80, Y: y})
+		r.settle()
+	}
+	t.Errorf("the row does not come to the last pane: %q", r.Texts())
 }

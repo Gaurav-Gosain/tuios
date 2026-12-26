@@ -85,7 +85,7 @@ func (a *App) terminal() {
 	ui.DynamicOn(at.Get, func(st *stage) {
 		if shown != nil && shown != st && shown.over {
 			words := "The project " + shown.at.Session + " ended."
-			ui.AfterFrame(func() { a.say(words, nil) })
+			afterFrame(func() { a.say(words, nil) })
 		}
 		if shown = st; st == nil {
 			a.noTerminal()
@@ -130,7 +130,7 @@ func (a *App) session(r Route, t Tab, root bool) {
 	}
 	ui.Show(func() bool { return a.draws(t) }, func() {
 		if st.over && !root {
-			ui.AfterFrame(func() { a.stageEnded(st) })
+			afterFrame(func() { a.stageEnded(st) })
 		}
 		a.whereIs(st)
 		a.usedNow(st.at)
