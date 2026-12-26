@@ -30,7 +30,7 @@ type ckBandRow struct {
 
 func (m *OS) ckGroupBy() string {
 	ck := &m.Inbox.ck
-	if ck.board {
+	if ck.board || ck.mp.on {
 		return ckGroupState
 	}
 	return ck.groupBy

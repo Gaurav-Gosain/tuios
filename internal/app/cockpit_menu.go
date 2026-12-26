@@ -44,7 +44,10 @@ func (m *OS) cockpitMenuItems(action string) ([]ddItem, []func(m *OS) tea.Cmd) {
 	}
 	switch action {
 	case "board":
-		add(ddItem{label: "Agents", note: "the list by state", current: !ck.board}, func(m *OS) tea.Cmd {
+		add(ddItem{label: "Agents", note: "the list by state", current: !ck.board && !ck.mp.on}, func(m *OS) tea.Cmd {
+			if m.Inbox.ck.mp.on {
+				return m.CockpitToggleMap()
+			}
 			if m.Inbox.ck.board {
 				return m.CockpitToggleBoard()
 			}
@@ -53,6 +56,12 @@ func (m *OS) cockpitMenuItems(action string) ([]ddItem, []func(m *OS) tea.Cmd) {
 		add(ddItem{label: "Board", note: "the task cards", current: ck.board}, func(m *OS) tea.Cmd {
 			if !m.Inbox.ck.board {
 				return m.CockpitToggleBoard()
+			}
+			return nil
+		})
+		add(ddItem{label: "Map", note: "who works for whom", current: ck.mp.on}, func(m *OS) tea.Cmd {
+			if !m.Inbox.ck.mp.on {
+				return m.CockpitToggleMap()
 			}
 			return nil
 		})

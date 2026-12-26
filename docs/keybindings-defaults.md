@@ -298,6 +298,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `<` | `inbox_list_narrower` | Agents view: make the list narrower |
 | `>` | `inbox_list_wider` | Agents view: make the list wider |
 | `m` | `inbox_mailbox` | Agents view: open the whole mailbox |
+| `O` | `inbox_map` | Agents view: show the map of the crew, or the agents again |
 | `x` | `inbox_mark` | Agents view: mark the agent or Resume row for a bulk answer |
 | `*` | `inbox_mark_all` | Agents view: mark every agent shown, or clear the marks |
 | `n` | `inbox_new_agent` | Agents view: start a new agent |

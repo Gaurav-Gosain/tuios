@@ -55,6 +55,10 @@ var effects = [...]effect{
 	{name: "hints", live: func(m *OS) bool { return m.hints != nil }, held: true},
 	{name: "pane labels", live: func(m *OS) bool { return m.paneLabels != nil }, held: true},
 	{
+		name: "crew map", live: (*OS).crewMoves,
+		every: func(*OS) time.Duration { return crewMotionStep }, step: (*OS).stepCrewMotion,
+	},
+	{
 		name: "celebration", live: func(m *OS) bool { return m.celebration.active() },
 		draw:  func(m *OS, c *frameCanvas, _ time.Time) { m.celebration.draw(c) },
 		every: (*OS).celebrateEvery, step: (*OS).stepCelebration,

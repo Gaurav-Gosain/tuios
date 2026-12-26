@@ -214,6 +214,7 @@ type cockpitState struct {
 	stripShown                   bool
 	sideRoom, focusShown         bool
 	layoutRefused                string
+	mp                           ckMap
 }
 
 type ckBack struct {
@@ -239,6 +240,7 @@ type ckRowsKey struct {
 	board       bool
 	stages      string
 	kanban      bool
+	crew        uint64
 }
 
 type ckHit struct {
@@ -287,7 +289,7 @@ func (m *OS) cockpitRows() []ckRow {
 		list: m.Inbox.agents.listAt, inbox: m.Inbox.Gen, gen: ck.rowsGen, colH: ck.colH, arts: m.tml.setGen<<20 + ck.art.gen,
 		oneLine: ck.oneLine, minute: now.Unix() / 60, foldWorking: m.ckFoldWorking(),
 		cards: ck.cardsGen, board: ck.board, stages: m.ckStagesShown(), kanban: m.kanbanOn(),
-		groupBy: m.ckGroupBy(),
+		groupBy: m.ckGroupBy(), crew: ck.mp.rowsKey(),
 	}
 	if ck.rows != nil && ck.rowsAt == key {
 		return ck.rows
@@ -305,6 +307,8 @@ func (m *OS) cockpitRows() []ckRow {
 		}
 	}
 	switch {
+	case ck.mp.on:
+		ck.rows = m.crewRows(list, now)
 	case key.kanban:
 		ck.rows = m.buildKanbanRows(list)
 	case ck.board:
@@ -1331,6 +1335,9 @@ func (m *OS) CockpitClick(x, y int) (tea.Cmd, bool) {
 				ck.lastClickKey = ""
 				return m.CockpitGo(), true
 			}
+			if ck.mp.on {
+				return nil, true
+			}
 			if !m.cockpitWideFocus() {
 				return m.CockpitOpenFocus(true), true
 			}
@@ -1367,6 +1374,8 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 		m.InboxStartSelect()
 	case "needs":
 		m.CockpitCycleFilter()
+	case "next-needs":
+		m.CockpitNextNeeds()
 	case "show-all":
 		m.cockpitShowAll()
 	case "chip:0", "chip:1", "chip:2", "chip:3", "chip:6":
@@ -1669,6 +1678,9 @@ func (m *OS) cockpitGroupHides(g int) bool {
 // is false for any other action.
 func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
 	m.clearLayoutRefusal()
+	if cmd, ok := m.mapKey(action); ok {
+		return cmd, true
+	}
 	if cmd, ok := m.kanbanKey(action); ok {
 		return cmd, true
 	}

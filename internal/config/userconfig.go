@@ -1765,6 +1765,9 @@ const (
 	// focused pane.
 	ActionInboxBoard = "inbox_board"
 	ActionInboxTake  = "inbox_take"
+	// ActionInboxMap shows the crew as a map: who leads whom, what each
+	// agent does and uses, and the messages between them.
+	ActionInboxMap = "inbox_map"
 	// ActionInboxShip is Ready to merge on a card in review: commit, push or
 	// open the pull request of the work its agent did.
 	ActionInboxShip = "inbox_ship"
@@ -1877,7 +1880,7 @@ const (
 )
 
 func getDefaultInboxKeybinds() map[string][]string {
-	return parseKeybindTable("inbox_down\tj\tdown\ninbox_up\tk\tup\ninbox_page_down\tpgdown\ninbox_page_up\tpgup\ninbox_first\tg\thome\ninbox_last\tG\tend\ninbox_go\tenter\ninbox_peek\tspace\ninbox_dismiss\td\tdelete\ninbox_reply\tr\ninbox_resume\ty\ninbox_pass_on\tp\ninbox_let_lead\tY\ninbox_trust_repo\tE\ninbox_filter\tf\ninbox_select\t/\ninbox_mailbox\tm\ninbox_close\tq\ninbox_escape\tesc\ninbox_write\ti\ninbox_region_next\ttab\ninbox_region_prev\tshift+tab\ninbox_next_needs\tN\ninbox_list_narrower\t<\ninbox_list_wider\t>\ninbox_side\tw\ninbox_zoom\tZ\ninbox_sort\ts\ninbox_view_pane\tctrl+]\ninbox_review\tv\ninbox_snooze\tz\ninbox_undo\tu\ninbox_show_snoozed\tS\ninbox_settle\tD\ninbox_deny_reason\tR\ninbox_new_agent\tn\ninbox_compare\tc\ninbox_board\tb\ninbox_take\tt\ninbox_ship\tM\ninbox_stage_prev\tH\tshift+left\ninbox_stage_next\tL\tshift+right\ninbox_board_layout\tB\ninbox_dispatch_mode\tctrl+t\ninbox_dispatch_pause\tctrl+x\ninbox_view_list\t\\\ninbox_artifact\to\ninbox_detail_down\tJ\tctrl+d\ninbox_detail_up\tK\tctrl+u\ninbox_allow\ta\ninbox_allow_always\tA\ninbox_reject\tX\ninbox_open\tl\tright\ninbox_back\th\tleft\ninbox_help\t?\ninbox_mark\tx\ninbox_mark_all\t*\ninbox_tab_prev\t[\ninbox_tab_next\t]\ninbox_expand\te\ninbox_fold\tF\ninbox_pin\tP\ninbox_code_wrap\tW\ninbox_code_left\t(\ninbox_code_right\t)\ninbox_code_copy\tC\ninbox_block_source\tV\ninbox_block_picture\tT\ninbox_prompt_prev\t{\ninbox_prompt_next\t}\ninbox_child\t.\ninbox_jump_back\tctrl+o")
+	return parseKeybindTable("inbox_down\tj\tdown\ninbox_up\tk\tup\ninbox_page_down\tpgdown\ninbox_page_up\tpgup\ninbox_first\tg\thome\ninbox_last\tG\tend\ninbox_go\tenter\ninbox_peek\tspace\ninbox_dismiss\td\tdelete\ninbox_reply\tr\ninbox_resume\ty\ninbox_pass_on\tp\ninbox_let_lead\tY\ninbox_trust_repo\tE\ninbox_filter\tf\ninbox_select\t/\ninbox_mailbox\tm\ninbox_close\tq\ninbox_escape\tesc\ninbox_write\ti\ninbox_region_next\ttab\ninbox_region_prev\tshift+tab\ninbox_next_needs\tN\ninbox_list_narrower\t<\ninbox_list_wider\t>\ninbox_side\tw\ninbox_zoom\tZ\ninbox_sort\ts\ninbox_view_pane\tctrl+]\ninbox_review\tv\ninbox_snooze\tz\ninbox_undo\tu\ninbox_show_snoozed\tS\ninbox_settle\tD\ninbox_deny_reason\tR\ninbox_new_agent\tn\ninbox_compare\tc\ninbox_board\tb\ninbox_map\tO\ninbox_take\tt\ninbox_ship\tM\ninbox_stage_prev\tH\tshift+left\ninbox_stage_next\tL\tshift+right\ninbox_board_layout\tB\ninbox_dispatch_mode\tctrl+t\ninbox_dispatch_pause\tctrl+x\ninbox_view_list\t\\\ninbox_artifact\to\ninbox_detail_down\tJ\tctrl+d\ninbox_detail_up\tK\tctrl+u\ninbox_allow\ta\ninbox_allow_always\tA\ninbox_reject\tX\ninbox_open\tl\tright\ninbox_back\th\tleft\ninbox_help\t?\ninbox_mark\tx\ninbox_mark_all\t*\ninbox_tab_prev\t[\ninbox_tab_next\t]\ninbox_expand\te\ninbox_fold\tF\ninbox_pin\tP\ninbox_code_wrap\tW\ninbox_code_left\t(\ninbox_code_right\t)\ninbox_code_copy\tC\ninbox_block_source\tV\ninbox_block_picture\tT\ninbox_prompt_prev\t{\ninbox_prompt_next\t}\ninbox_child\t.\ninbox_jump_back\tctrl+o")
 }
 
 // The actions of the Copies panel, named once so the input path, the key

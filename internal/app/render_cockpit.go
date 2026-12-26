@@ -249,6 +249,7 @@ type ckFrameKey struct {
 	ascii, nerd, snoozes bool
 	tml, art             uint64
 	link                 ckLinkRun
+	crew                 uint64
 }
 
 func (m *OS) renderCockpit() (string, int, int, int) {
@@ -277,7 +278,7 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 		open: st.threads.open, daemon: m.IsDaemonSession, keys: m.KeybindRegistry, hosts: m.federationGen,
 		depth: l.pal.Depth, ascii: l.ascii, nerd: l.nerd, snoozes: st.life.ShowSnoozed,
 		tml: m.tml.gen + m.tml.setGen<<32, art: ck.art.gen,
-		link: ck.linkHover,
+		link: ck.linkHover, crew: ck.mp.rowsKey(),
 	}
 	if e, ok := m.cockpitAgent(); ok {
 		if t := st.threads.byKey[agentKey(e)]; t != nil {
@@ -288,7 +289,7 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 		ed.comp.Render(max(ck.edW-4, 8), replyStyles(l), l.panel)
 		key.editor = ed.comp.Drawn() + 1
 	}
-	transient := m.CockpitTop().transient() || ck.kb.drag != nil || st.approvals.answer.step == answerArmed
+	transient := m.CockpitTop().transient() || ck.kb.drag != nil || m.crewMoves() || st.approvals.answer.step == answerArmed
 	if !transient && ck.frame != "" && ck.frameAt == key {
 		return ck.frame, top, w, h
 	}
@@ -381,6 +382,11 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 	}
 	m.drawCockpitHeader(c, l, hdrY, top)
 
+	if ck.mp.on {
+		m.drawMap(c, l, colTop, colBot, top, now)
+		m.drawCockpitHints(c, l, hintsY, now)
+		return
+	}
 	if m.kanbanOn() && m.kanbanDrawable() {
 		pv := &ck.kb.pv
 		pv.box, pv.edge.x0, pv.edge.x1 = overlay.Rect{}, 0, 0
@@ -502,6 +508,8 @@ func (m *OS) drawRegionMark(c *ckCanvas, l ckLook, y, hdrY, top int) {
 	c.text(b.x0, y, b.x1, ckSeg{t: strings.Repeat("▁", b.x1-b.x0), fg: l.pal.Accent})
 }
 
+const ckNameViewBelow = 112
+
 func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	st := &m.Inbox
 	ck := &st.ck
@@ -547,7 +555,15 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		left, gap, sw, btn = 1, 1, 1, "+"
 	}
 	sx := right - len(btn) - 2 - sw
-	x := c.text(left, y, 0, ckSeg{t: "Agents", fg: pal.Fg, attrs: ckBold})
+	named := ck.mp.on && c.w < ckNameViewBelow
+	x := left
+	if named {
+		x = c.text(left, y, 0, ckSeg{t: "Map ", fg: pal.Fg, attrs: ckBold}, ckSeg{t: l.g(ckGlyphExpand), fg: pal.FgMute})
+		ck.hits = append(ck.hits, ckHit{x0: left, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "board"})
+		ck.anchors["board"] = ckAnchor{x: left, y: y, w: x - left}
+	} else {
+		x = c.text(left, y, 0, ckSeg{t: "Agents", fg: pal.Fg, attrs: ckBold})
+	}
 	if room := sx - x - needs - 2*gap - len(" on "); m.AttachedHost != "" && room >= 3 {
 		x = c.text(x, y, 0, ckSeg{t: " on " + ckTruncMid(ckHostLabel(m.AttachedHost), room), fg: pal.Fg, attrs: ckBold})
 	}
@@ -583,6 +599,12 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		}
 		x = c.text(x, y, 0, segs...) + 3
 		action := "chip:" + strconv.Itoa(k.group)
+		if ck.mp.on && i > 0 {
+			continue
+		}
+		if ck.mp.on {
+			action = "next-needs"
+		}
 		if ck.board {
 			if i > 0 {
 				continue
@@ -627,18 +649,22 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	if n := m.markedShown(); n > 0 && fits(ckSeg{t: strconv.Itoa(n) + " marked"}) {
 		x = c.text(x, y, 0, ckSeg{t: strconv.Itoa(n) + " marked", fg: pal.AccentBright, attrs: ckBold}) + 3
 	}
-	view := "Board"
+	view, viewInk := "Board", ckSeg{fg: pal.FgDim}
 	if ck.board {
 		view = "Agents"
 	}
-	if viewSegs := []ckSeg{{t: view + " ", fg: pal.FgDim}, {t: l.g(ckGlyphExpand), fg: pal.FgMute}}; fits(viewSegs...) {
+	if ck.mp.on {
+		view, viewInk = "Map", ckSeg{fg: pal.Fg, attrs: ckBold}
+	}
+	viewInk.t = view + " "
+	if viewSegs := []ckSeg{viewInk, {t: l.g(ckGlyphExpand), fg: pal.FgMute}}; !named && fits(viewSegs...) {
 		bx0 := x
 		x = c.text(x, y, 0, viewSegs...)
 		ck.hits = append(ck.hits, ckHit{x0: bx0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "board"})
 		ck.anchors["board"] = ckAnchor{x: bx0, y: y, w: x - bx0}
 		x += 3
 	}
-	if groupSegs := []ckSeg{{t: "Group: " + m.ckGroupingName() + " ", fg: pal.FgDim}, {t: l.g(ckGlyphExpand), fg: pal.FgMute}}; !ck.board && fits(groupSegs...) {
+	if groupSegs := []ckSeg{{t: "Group: " + m.ckGroupingName() + " ", fg: pal.FgDim}, {t: l.g(ckGlyphExpand), fg: pal.FgMute}}; !ck.board && !ck.mp.on && fits(groupSegs...) {
 		gx0 := x
 		x = c.text(x, y, 0, groupSegs...)
 		ck.hits = append(ck.hits, ckHit{x0: gx0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitAction, action: "group"})
@@ -2082,6 +2108,9 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		return m.cockpitFocusHints()
 	case ckRegionSide:
 		return m.cockpitSideHints()
+	}
+	if st.ck.mp.on {
+		return m.mapHints()
 	}
 	hints := m.resumeAllHint()
 	if m.kanbanOn() && m.kanbanDrawable() {

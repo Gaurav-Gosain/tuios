@@ -1094,6 +1094,9 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if side := m.CockpitSideWanted(); side != nil {
 		agents = tea.Batch(agents, side)
 	}
+	if crew := m.crewMapSync(); crew != nil {
+		agents = tea.Batch(agents, crew)
+	}
 	if arts := m.CockpitArtifactsWanted(); arts != nil {
 		agents = tea.Batch(agents, arts)
 	}
@@ -2444,6 +2447,9 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case inboxWatchMsg:
 		return m, m.handleInboxWatch(msg)
+
+	case crewMapMsg:
+		return m, m.applyCrewMap(msg)
 
 	case transfersWatchMsg:
 		return m, m.handleTransfersWatch(msg)

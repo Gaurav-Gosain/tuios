@@ -319,6 +319,10 @@ func (m *OS) buildBoardRows(list []sidebarAgentEntry) []ckRow {
 // reads the linked machines' project cards.
 func (m *OS) CockpitToggleBoard() tea.Cmd {
 	ck := &m.Inbox.ck
+	if ck.mp.on {
+		m.crewShow(false)
+		m.saveSidebarState()
+	}
 	ck.board = !ck.board
 	ck.stay = ckAnswerFrom{}
 	ck.scroll, ck.idx, ck.key, ck.akey, ck.follow = 0, 0, "", "", true

@@ -73,6 +73,7 @@ type agentsState struct {
 	SideHidden bool           `json:"side_hidden,omitempty"`
 	Board      bool           `json:"board,omitempty"`
 	BoardList  bool           `json:"board_list,omitempty"`
+	Map        bool           `json:"map,omitempty"`
 	NeedsOnly  bool           `json:"needs_only,omitempty"`
 	Folded     [ckGroups]bool `json:"folded"`
 	Opened     [ckGroups]bool `json:"opened"`
@@ -146,7 +147,7 @@ func (m *OS) WindowState() json.RawMessage {
 		ck := &m.Inbox.ck
 		st.Agents = &agentsState{
 			Key: ck.key, Agent: ck.akey, Scroll: ck.scroll, Follow: ck.follow, Region: ck.region, Tab: ck.tab, Zoom: ck.zoom,
-			SideHidden: ck.sideHidden, Board: ck.board, BoardList: ck.boardList, NeedsOnly: ck.needsOnly,
+			SideHidden: ck.sideHidden, Board: ck.board, Map: ck.mp.on, BoardList: ck.boardList, NeedsOnly: ck.needsOnly,
 			Folded: ck.folded, Opened: ck.opened, FoldSet: ck.foldSet,
 			Filter: m.Inbox.Filter, Query: m.Inbox.agents.query, Sort: m.Inbox.agents.sort,
 		}
@@ -261,6 +262,7 @@ func (m *OS) openTakenAgents(a *agentsState) {
 	ck := &m.Inbox.ck
 	m.Inbox.agents.query, m.Inbox.agents.sort = a.Query, a.Sort
 	ck.sideHidden, ck.board, ck.boardList, ck.needsOnly = a.SideHidden, a.Board, a.BoardList, a.NeedsOnly
+	ck.mp.on = a.Map && !a.Board
 	ck.folded, ck.opened, ck.foldSet = a.Folded, a.Opened, a.FoldSet
 	ck.region, ck.zoom, ck.tab = a.Region, a.Zoom, a.Tab
 	m.cockpitTouchRows()

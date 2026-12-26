@@ -2799,6 +2799,7 @@ Inside it:
 | `n` | Open the New agent sheet. See below |
 | `c` | On an attempt of a fan: compare the attempts. See below |
 | `b` | Show the task board, the cards grouped by stage, or the agents again |
+| `O` | Show the map: who leads whom, what each agent does and uses, and the messages between them. `O` again shows the agents. See below |
 | `t` | On a card: take it for the pane behind the agents view. `n` on a card in the board's list opens the New agent sheet on it |
 | `H` `L`, `shift+left` `shift+right` | On a card: move it to the stage before or after |
 | `v` | On a card its agent is done with: open the Changes view of that agent's worktree, while its pane is open |
@@ -2809,7 +2810,7 @@ Inside it:
 | `\` | Show the agents as a column beside the focus, or as a strip of chips above it. tuios keeps the choice. See `view_list` in [CONFIGURATION.md](CONFIGURATION.md#the-agent-list) |
 | `o` | Open what the agent has shown, such as a TML form, on its Artifacts tab, and use it. `esc` goes back to the list |
 | `f` | Show only what needs you, then each kind of item, then every agent |
-| `s` | Opens the Group menu under the header's Group control: `1` groups by state (Needs you, Ready for review, Working, Idle, Settled), `2` by session, `3` by machine, `4` by project, and `s` steps the order inside each group. Up and down and enter pick too, and esc closes it. Needs you stays on top in every grouping, and the header counts the agents by state in every one. tuios keeps the grouping. A click on Group opens the same menu, and the header's Board and machine controls open menus of their own: Agents or Board, and All machines or one machine. tuios keeps the machine you pick, and esc does not clear it |
+| `s` | Opens the Group menu under the header's Group control: `1` groups by state (Needs you, Ready for review, Working, Idle, Settled), `2` by session, `3` by machine, `4` by project, and `s` steps the order inside each group. Up and down and enter pick too, and esc closes it. Needs you stays on top in every grouping, and the header counts the agents by state in every one. tuios keeps the grouping. A click on Group opens the same menu, and the header's Board and machine controls open menus of their own: Agents, Board or Map, and All machines or one machine. tuios keeps the machine you pick, and esc does not clear it |
 | `/` | Search. A `key:value` term is a selector, such as `harness:codex` |
 | `d` `z` `u` `S` | Dismiss, snooze, undo, show the snoozed items |
 | `D` | Settle the agent: put it away until it needs you. It goes to Settled, and its finished turn closes. `D` on a settled agent takes it off the shelf, and `u` undoes a settle within 10 seconds. With marks, settle every marked agent. The Settle button in the focus header does the same |
@@ -2870,6 +2871,21 @@ focused pane's folder there. The machine's link policy for yours decides what
 goes through, and a refusal names the grant to add there. A push and a pull
 request from Ready to merge are refused over the link: run them on that
 machine.
+
+The map draws the crew as lines. You stand at the start, then the lead, the
+leads under it and their agents. A card shows the task, the last message, the
+use of the processor and the memory. The number is a share of one core. An
+agent that waits for you comes first in its crew. A crew that does not fit is
+one line, or the map counts it under the others.
+
+`j` and `k` go to the card below or above, `h` goes back along the line and
+`l` goes on. Every agent has a place on this way. The other keys do what they
+do in the list. `r`, `w` and the keys that answer an approval go to the list
+at the same agent. A message that an agent sends moves along the line, unless
+you turn off animations. The map measures nothing while you do not look at it.
+
+An agent on a machine with an older tuios shows in the map. The map does not
+show its use and its messages.
 
 A bulk key acts only on the marked agents the list shows. An agent in a
 folded group, or one a search hides, is left out, and closing the view clears
@@ -2997,7 +3013,7 @@ These keys are in three sections of their own, rebindable like any other:
 `inbox_allow`, `inbox_allow_always`, `inbox_reject`, `inbox_open`, `inbox_back`,
 `inbox_help`, `inbox_mark`, `inbox_mark_all`, `inbox_tab_prev`,
 `inbox_tab_next`, `inbox_expand`, `inbox_code_wrap`, `inbox_code_left`, `inbox_code_right`, `inbox_code_copy`, `inbox_block_source`, `inbox_block_picture`, `inbox_fold`, `inbox_pin`, `inbox_prompt_prev`,
-`inbox_prompt_next`, `inbox_child`, `inbox_jump_back`, `inbox_compare`, `inbox_artifact`, `inbox_board`,
+`inbox_prompt_next`, `inbox_child`, `inbox_jump_back`, `inbox_compare`, `inbox_artifact`, `inbox_board`, `inbox_map`,
 `inbox_board_layout`, `inbox_dispatch_mode`, `inbox_dispatch_pause`, `inbox_view_list`, `inbox_take`, `inbox_ship`, `inbox_stage_prev`, `inbox_stage_next`,
 `inbox_region_next`, `inbox_region_prev`, `inbox_escape`, `inbox_next_needs`),
 `[keybindings.inbox_peek]` (the prompt: `peek_approve`, `peek_approve_always`,

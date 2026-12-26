@@ -958,6 +958,11 @@
     "r": 1
   },
   {
+    "n": "inbox_map",
+    "d": "Agents view: show the map of the crew, or the agents again",
+    "r": 1
+  },
+  {
     "n": "inbox_take",
     "d": "Agents view: take the card for the focused pane",
     "r": 1
