@@ -63,7 +63,7 @@ if (scenario === "failed send") {
   await sleep(30);
   fire("tool_result");
   await sleep(LEASE);
-} else if (scenario === "lost commit") {
+} else if (scenario === "lost commit" || scenario === "commit error") {
   await tool();
   await sleep(LEASE);
 }
@@ -85,6 +85,7 @@ type leaseDaemon struct {
 	asks      int
 	commits   int
 	dropped   int
+	reject    bool
 }
 
 func (d *leaseDaemon) answer(call map[string]any) string {
@@ -100,6 +101,10 @@ func (d *leaseDaemon) answer(call map[string]any) string {
 		if d.dropped > 0 {
 			d.dropped--
 			return ""
+		}
+		if d.reject {
+			d.reject = false
+			return `{"id":1,"error":{"code":"internal","message":"Try again."}}`
 		}
 		ok := int(token) == d.token && token != 0
 		if ok {
@@ -160,10 +165,11 @@ func TestPiExtensionCommitsMailOnlyOnceDelivered(t *testing.T) {
 		{scenario: "turn ended", before: 0, session: "s1"},
 		{scenario: "overlapping tool calls", before: 1, session: "s1"},
 		{scenario: "lost commit", before: 1, session: "s1", dropped: 1},
+		{scenario: "commit error", before: 1, session: "s1"},
 	} {
 		t.Run(tc.scenario, func(t *testing.T) {
 			t.Parallel()
-			d := &leaseDaemon{dropped: tc.dropped}
+			d := &leaseDaemon{dropped: tc.dropped, reject: tc.scenario == "commit error"}
 			_, socket := startFakeHookDaemon(t, d.answer)
 			dir := t.TempDir()
 			ext := filepath.Join(dir, "tuios-agent-state.ts")

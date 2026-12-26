@@ -273,15 +273,16 @@ export default function (pi) {
   // taken the message. A notice Pi refused, or one that came back after the
   // session changed or the turn ended, is not committed: the lease runs out,
   // and a later tool call gets the notice again. One exchange runs at a time,
-  // so tool calls that overlap cannot announce the same mail twice. A commit
-  // that got no answer is sent again before the next notice is asked for.
+  // so tool calls that overlap cannot announce the same mail twice. A failed
+  // commit is retried before asking for the next notice.
   const mailAfterTool = async ctx => {
     if (mailBusy) return;
     mailBusy = true;
     try {
       const current = epoch;
       const commit = async () => {
-        if (await mailCall(mailCommit)) mailCommit = undefined;
+        const result = await mailCall(mailCommit);
+        if (typeof result?.committed === "boolean") mailCommit = undefined;
         return !mailCommit;
       };
       if (mailCommit && !(await commit())) return;
