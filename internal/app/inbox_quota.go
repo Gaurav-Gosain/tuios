@@ -144,13 +144,35 @@ func (l ckLook) quotaSegs(rows []quota.Reading, meters, short bool) []ckSeg {
 		if len(segs) > 0 {
 			segs = append(segs, ckSeg{t: gap})
 		}
-		if notice := r.ResetNotice(); notice != "" && !r.Stale {
-			segs = append(segs, ckSeg{t: printableTitle(notice), fg: l.pal.Fg})
-			last = r.Harness
-			continue
-		}
 		if short && model != "" {
 			name, model = model, ""
+		}
+		if short && !meters {
+			name = ckTrunc(name, 9)
+		}
+		if changed := r.ChangeWindow(); changed != nil {
+			notice, other := r.ResetNotice(), r.Short
+			if changed == r.Short {
+				other = r.Week
+			}
+			if short {
+				action := " reset "
+				if changed.Minutes == r.UsageFell {
+					action = " fell "
+				}
+				notice = name + action + quotaPercent(changed) + " " + strings.TrimPrefix(changed.Period(), "the ")
+			}
+			segs = append(segs, ckSeg{t: printableTitle(notice), fg: l.pal.Fg})
+			if other != nil {
+				period := " of " + other.Period()
+				if short {
+					period = " " + strings.TrimPrefix(other.Period(), "the ")
+				}
+				segs = append(segs, ckSeg{t: " " + quotaPercent(other), fg: l.quotaInk(other.Used), attrs: ckBold},
+					ckSeg{t: period, fg: l.pal.FgDim})
+			}
+			last = r.Harness
+			continue
 		}
 		if model == "" || last != r.Harness {
 			segs = append(segs, ckSeg{t: name + " ", fg: l.pal.FgDim})
@@ -159,6 +181,9 @@ func (l ckLook) quotaSegs(rows []quota.Reading, meters, short bool) []ckSeg {
 			segs = append(segs, ckSeg{t: model + " ", fg: l.pal.FgDim})
 		}
 		last = r.Harness
+		if r.Unverified {
+			segs = append(segs, ckSeg{t: "unverified ", fg: l.pal.Warning})
+		}
 		if w == nil {
 			segs = append(segs, ckSeg{t: "reset, no new reading yet", fg: l.pal.FgDim})
 			continue
@@ -201,18 +226,19 @@ func (m *OS) drawQuota(c *ckCanvas, l ckLook, y, top int) int {
 	height := 0
 	for len(rows) > 0 && height < c.h/4 {
 		i := 1
-		for i < len(rows) && rows[i].Host == rows[0].Host {
+		hostWidth := room - 2 - ckWidth(l.quotaSegs(rows[:1], false, true)...)
+		host := ckTrunc(printableTitle(rows[0].Host), max(5, hostWidth)) + "  "
+		available := room - ckWidth(ckSeg{t: host})
+		for i < len(rows) && rows[i].Host == rows[0].Host && ckWidth(l.quotaSegs(rows[:i+1], false, true)...) <= available {
 			i++
 		}
-		height += m.drawQuotaHost(c, l, y+height, top, room, rows[:i])
+		height += m.drawQuotaHost(c, l, y+height, top, available, host, rows[:i])
 		rows = rows[i:]
 	}
 	return height
 }
 
-func (m *OS) drawQuotaHost(c *ckCanvas, l ckLook, y, top, room int, rows []quota.Reading) int {
-	host := printableTitle(rows[0].Host) + "  "
-	room -= ckWidth(ckSeg{t: host})
+func (m *OS) drawQuotaHost(c *ckCanvas, l ckLook, y, top, room int, host string, rows []quota.Reading) int {
 	segs := l.quotaSegs(rows, true, false)
 	for _, try := range [][2]bool{{false, false}, {true, true}, {false, true}} {
 		if ckWidth(segs...) <= room {
@@ -229,24 +255,45 @@ func (m *OS) drawQuotaHost(c *ckCanvas, l ckLook, y, top, room int, rows []quota
 
 func (m *OS) quotaItems(now time.Time) []ddItem {
 	var items []ddItem
+	width := m.GetRenderWidth() - 9
 	at := now
 	for _, r := range m.quotaShown(now) {
 		if read := now.Add(-time.Duration(r.Age) * time.Second); read.Before(at) {
 			at = read
 		}
 		name := strings.TrimSpace(printableTitle(r.Host) + " " + quota.Name(r.Harness) + " " + quotaModel(r))
+		status := ""
+		switch {
+		case r.Stale && r.Unverified:
+			status = " (old, unverified)"
+		case r.Stale:
+			status = " (old)"
+		case r.Unverified:
+			status = " (unverified)"
+		}
 		for _, w := range []*quota.Window{r.Week, r.Short} {
 			if w == nil {
 				continue
 			}
 			note := quotaPercent(w) + " of " + w.Period()
-			if r.Stale {
-				note = "old " + note
+			if w.Minutes > 0 && w.Minutes == r.EarlyReset {
+				period := "The week"
+				if w == r.Short {
+					period = "The " + w.Period() + " limit"
+				}
+				note = period + " was reset. " + quotaPercent(w) + " used"
+			} else if w.Minutes > 0 && w.Minutes == r.UsageFell {
+				note = "Usage fell to " + note
 			}
-			if reset := w.Resets(); reset != "" {
-				note += ", resets " + printableTitle(reset)
+			reset := printableTitle(w.Resets())
+			if reset != "" && ckWidth(ckSeg{t: note + ", resets " + reset + status}) <= width-9 {
+				note += ", resets " + reset
+				reset = ""
 			}
-			items = append(items, ddItem{label: name, note: note, info: true})
+			items = append(items, ddItem{label: name, note: note + status, info: true})
+			if reset != "" {
+				items = append(items, ddItem{note: "Resets " + reset, info: true})
+			}
 			name = ""
 		}
 		for _, minutes := range r.ResetWindows {
@@ -256,6 +303,13 @@ func (m *OS) quotaItems(now time.Time) []ddItem {
 	}
 	if len(items) > 0 {
 		items = append(items, ddItem{label: "Last read", note: units.Waited(at.UnixNano(), now) + " ago", muted: true, info: true})
+		labels := width
+		for _, item := range items {
+			labels = min(labels, width-ckWidth(ckSeg{t: item.note}))
+		}
+		for i := range items {
+			items[i].label = ckTrunc(items[i].label, max(9, labels))
+		}
 	}
 	return items
 }

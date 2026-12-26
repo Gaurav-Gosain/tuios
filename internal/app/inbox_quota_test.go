@@ -219,3 +219,30 @@ func TestQuotaPollOnlyWhenVisible(t *testing.T) {
 		m.CloseInbox()
 	}
 }
+
+func TestQuotaOtherLimitAfterReset(t *testing.T) {
+	for _, width := range []int{54, 120} {
+		m := inboxOS(t, zeroSettle())
+		m.Width, m.Height = width, 24
+		m.Windows[0].AgentHarness, m.Windows[0].AgentState = "codex", "idle"
+		m.Windows[1].AgentHarness, m.Windows[1].AgentState = "antigravity", "idle"
+		m.OpenInbox("")
+		now := time.Now()
+		m.Inbox.agents.quota.rows = []quota.Reading{
+			{Host: "local", Harness: "codex", Model: strings.Repeat("spark", 12), At: now, Week: &quota.Window{Minutes: 10080}, Short: &quota.Window{Minutes: 300, Used: 99}, EarlyReset: 10080},
+			{Host: "local", Harness: "antigravity", Model: "Gemini", At: now, Week: &quota.Window{Minutes: 10080, Used: 82}},
+			{Host: "local", Harness: "codex", At: now.Add(-2 * time.Minute), Unverified: true, Week: &quota.Window{Minutes: 10080, Used: 58}},
+		}
+		frame, _, _, _ := m.renderCockpit()
+		for _, text := range []string{"reset", "99%", "82%", "58%", "unverified", "old"} {
+			if !strings.Contains(frame, text) {
+				t.Fatalf("missing %q at %d columns: %s", text, width, frame)
+			}
+		}
+		m.cockpitAction(quotaAction)
+		frame, _, _, _ = m.renderCockpit()
+		if !strings.Contains(frame, "was reset") || !strings.Contains(frame, "99% of 5h") || !strings.Contains(frame, "unverified") {
+			t.Fatal(frame)
+		}
+	}
+}
