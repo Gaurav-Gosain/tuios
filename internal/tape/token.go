@@ -157,26 +157,8 @@ type Token struct {
 
 // IsCommand returns true if the token type is a command
 func (tt TokenType) IsCommand() bool {
-	switch tt {
-	case TokenTypeCmd, TokenSleep, TokenEnter, TokenSpace, TokenBackspace,
-		TokenDelete, TokenTab, TokenEscape,
-		TokenUp, TokenDown, TokenLeft, TokenRight, TokenHome, TokenEnd,
-		TokenCtrl, TokenAlt, TokenShift,
-		TokenTerminalMode, TokenWindowManagementMode,
-		TokenNewWindow, TokenCloseWindow, TokenNextWindow, TokenPrevWindow,
-		TokenFocusWindow, TokenRenameWindow, TokenMinimizeWindow, TokenRestoreWindow,
-		TokenToggleTiling, TokenEnableTiling, TokenDisableTiling,
-		TokenSnapLeft, TokenSnapRight, TokenSnapFullscreen,
-		TokenSwitchWS, TokenMoveToWS, TokenMoveAndFollowWS,
-		TokenSplit, TokenFocus, TokenRotateSplit, TokenEqualizeSplits,
-		TokenToggleZoom, TokenScreenshot, TokenSmartSplit, TokenCommandPalette,
-		TokenSaveLayout, TokenLoadLayout,
-		TokenWait, TokenWaitUntilRegex,
-		TokenSet, TokenOutput, TokenSource,
-		TokenEnableAnimations, TokenDisableAnimations, TokenToggleAnimations:
-		return true
-	}
-	return false
+	_, ok := KeywordTokenMap[string(tt)]
+	return ok && tt != TokenTrue && tt != TokenFalse
 }
 
 // IsNavigationKey returns true if the token is a navigation key

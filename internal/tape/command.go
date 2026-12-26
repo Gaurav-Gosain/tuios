@@ -4,6 +4,7 @@ package tape
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -230,99 +231,14 @@ func (c *Command) String() string {
 	}
 }
 
-var commandTypes = []CommandType{
-	CommandTypeType,
-	CommandTypeSleep,
-	CommandTypeEnter,
-	CommandTypeSpace,
-	CommandTypeBackspace,
-	CommandTypeDelete,
-	CommandTypeTab,
-	CommandTypeEscape,
-	CommandTypeUp,
-	CommandTypeDown,
-	CommandTypeLeft,
-	CommandTypeRight,
-	CommandTypeHome,
-	CommandTypeEnd,
-	CommandTypeKeyCombo,
-	CommandTypeTerminalMode,
-	CommandTypeWindowManagementMode,
-	CommandTypeNewWindow,
-	CommandTypeCloseWindow,
-	CommandTypeNextWindow,
-	CommandTypePrevWindow,
-	CommandTypeFocusWindow,
-	CommandTypeRenameWindow,
-	CommandTypeMinimizeWindow,
-	CommandTypeRestoreWindow,
-	CommandTypeToggleTiling,
-	CommandTypeEnableTiling,
-	CommandTypeDisableTiling,
-	CommandTypeSnapLeft,
-	CommandTypeSnapRight,
-	CommandTypeSnapFullscreen,
-	CommandTypeSwitchWS,
-	CommandTypeMoveToWS,
-	CommandTypeMoveAndFollowWS,
-	CommandTypeSplit,
-	CommandTypeFocus,
-	CommandTypeRotateSplit,
-	CommandTypeEqualizeSplits,
-	CommandTypePreselect,
-	CommandTypeArrangePanes,
-	CommandTypeSetMultifocus,
-	CommandTypeWait,
-	CommandTypeWaitUntilRegex,
-	CommandTypeSet,
-	CommandTypeOutput,
-	CommandTypeSource,
-	CommandTypeEnableAnimations,
-	CommandTypeDisableAnimations,
-	CommandTypeToggleAnimations,
-	CommandTypeComment,
-	CommandTypeSetConfig,
-	CommandTypeSetTheme,
-	CommandTypeSetDockbarPosition,
-	CommandTypeSetBorderStyle,
-	CommandTypeShowNotification,
-	CommandTypeFocusDirection,
-	CommandTypeToggleZoom,
-	CommandTypeSetMasterPosition,
-	CommandTypeSetMasterCount,
-	CommandTypeCycleMasterPosition,
-	CommandTypeAddMaster,
-	CommandTypeRemoveMaster,
-	CommandTypeSwapWithMaster,
-	CommandTypeFocusMaster,
-	CommandTypeScreenshot,
-	CommandTypeSmartSplit,
-	CommandTypeCommandPalette,
-	CommandTypeSaveLayout,
-	CommandTypeLoadLayout,
-	CommandTypeAction,
-	CommandTypePress,
-	CommandTypeWaitFor,
-	CommandTypeExpect,
-	CommandTypeRun,
-}
-
-var commandAliases = map[string]CommandType{
-	"notify": CommandTypeShowNotification,
-	"focus":  CommandTypeFocusWindow,
-}
-
-var (
-	commandTypeSet    = make(map[CommandType]bool, len(commandTypes))
-	commandTypesByKey = make(map[string]CommandType, len(commandTypes))
-)
-
-func init() {
-	for _, ct := range commandTypes {
-		commandTypeSet[ct] = true
-		commandTypesByKey[commandKey(string(ct))] = ct
+var commandTypesByKey = sync.OnceValue(func() map[string]CommandType {
+	out := make(map[string]CommandType, len(argSpecs)+1)
+	out["notify"] = CommandTypeShowNotification
+	for ct := range argSpecs {
+		out[commandKey(string(ct))] = ct
 	}
-}
+	return out
+})
 
 func commandKey(name string) string {
 	var b strings.Builder
@@ -337,7 +253,8 @@ func commandKey(name string) string {
 
 // IsCommand returns true if the command type is a valid command
 func (ct CommandType) IsCommand() bool {
-	return commandTypeSet[ct]
+	_, ok := argSpecs[ct]
+	return ok
 }
 
 // ResolveCommandName returns the command a name from outside a tape refers
@@ -350,10 +267,7 @@ func ResolveCommandName(name string) (CommandType, bool) {
 	if ct := CommandType(name); ct.IsCommand() {
 		return ct, true
 	}
-	if ct, ok := commandTypesByKey[commandKey(name)]; ok {
-		return ct, true
-	}
-	ct, ok := commandAliases[commandKey(name)]
+	ct, ok := commandTypesByKey()[commandKey(name)]
 	return ct, ok
 }
 

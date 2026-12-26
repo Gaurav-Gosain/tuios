@@ -20,65 +20,77 @@ const unlimited = -1
 
 var keyRepeat = argSpec{0, 1, "an optional count, as in Down 5", checkEach(checkPositiveInt)}
 
-var noArgs = argSpec{0, 0, "no arguments", nil}
+var argSpecs = func() map[CommandType]argSpec {
+	specs := map[CommandType]argSpec{
+		CommandTypeNewWindow:      {0, 1, "an optional window name", nil},
+		CommandTypeCloseWindow:    {0, 1, "an optional window name", nil},
+		CommandTypeMinimizeWindow: {0, 1, "an optional window name", nil},
+		CommandTypeRestoreWindow:  {0, 1, "an optional window name", nil},
+		CommandTypeFocusWindow:    {1, 1, "a window name or id", nil},
+		CommandTypeFocus:          {1, 1, "a window name or id", nil},
+		CommandTypeRenameWindow:   {1, 2, `a new name, or the old name and the new one`, nil},
 
-var argSpecs = map[CommandType]argSpec{
-	CommandTypeEnter: keyRepeat, CommandTypeSpace: keyRepeat, CommandTypeBackspace: keyRepeat,
-	CommandTypeDelete: keyRepeat, CommandTypeTab: keyRepeat, CommandTypeEscape: keyRepeat,
-	CommandTypeUp: keyRepeat, CommandTypeDown: keyRepeat, CommandTypeLeft: keyRepeat,
-	CommandTypeRight: keyRepeat, CommandTypeHome: keyRepeat, CommandTypeEnd: keyRepeat,
+		CommandTypeSplit:          {1, 1, "horizontal, vertical, left, right, up or down", checkEach(checkOneOf("horizontal", "vertical", "h", "v", "left", "right", "up", "down"))},
+		CommandTypePreselect:      {1, 1, "left, right, up or down", checkEach(checkOneOf("left", "right", "up", "down"))},
+		CommandTypeFocusDirection: {1, 1, "left, right, up or down", checkEach(checkOneOf("left", "right", "up", "down"))},
+		CommandTypeArrangePanes: {1, unlimited, "tiled, even-horizontal or even-vertical, then optional window names", func(args []string) (int, error) {
+			return 0, checkOneOf("tiled", "even-horizontal", "even-vertical")(args[0])
+		}},
+		CommandTypeSetMultifocus:     {0, unlimited, "the window names, or none to clear the set", nil},
+		CommandTypeSetMasterPosition: {1, 1, "left, right, top, bottom or center", checkEach(checkOneOf("left", "right", "top", "bottom", "center"))},
+		CommandTypeSetMasterCount:    {1, 1, "a number of master panes", checkEach(checkPositiveInt)},
 
-	CommandTypeTerminalMode: noArgs, CommandTypeWindowManagementMode: noArgs,
-	CommandTypeNextWindow: noArgs, CommandTypePrevWindow: noArgs,
-	CommandTypeToggleTiling: noArgs, CommandTypeEnableTiling: noArgs, CommandTypeDisableTiling: noArgs,
-	CommandTypeSnapLeft: noArgs, CommandTypeSnapRight: noArgs, CommandTypeSnapFullscreen: noArgs,
-	CommandTypeRotateSplit: noArgs, CommandTypeEqualizeSplits: noArgs, CommandTypeToggleZoom: noArgs,
-	CommandTypeScreenshot: noArgs, CommandTypeSmartSplit: noArgs, CommandTypeCommandPalette: noArgs,
-	CommandTypeEnableAnimations: noArgs, CommandTypeDisableAnimations: noArgs, CommandTypeToggleAnimations: noArgs,
-	CommandTypeCycleMasterPosition: noArgs, CommandTypeAddMaster: noArgs, CommandTypeRemoveMaster: noArgs,
-	CommandTypeSwapWithMaster: noArgs, CommandTypeFocusMaster: noArgs,
+		CommandTypeSwitchWS:        {1, 1, "a workspace number", checkEach(checkPositiveInt)},
+		CommandTypeMoveToWS:        {1, 1, "a workspace number", checkEach(checkPositiveInt)},
+		CommandTypeMoveAndFollowWS: {1, 1, "a workspace number", checkEach(checkPositiveInt)},
 
-	CommandTypeNewWindow:      {0, 1, "an optional window name", nil},
-	CommandTypeCloseWindow:    {0, 1, "an optional window name", nil},
-	CommandTypeMinimizeWindow: {0, 1, "an optional window name", nil},
-	CommandTypeRestoreWindow:  {0, 1, "an optional window name", nil},
-	CommandTypeFocusWindow:    {1, 1, "a window name or id", nil},
-	CommandTypeFocus:          {1, 1, "a window name or id", nil},
-	CommandTypeRenameWindow:   {1, 2, `a new name, or the old name and the new one`, nil},
+		CommandTypeSaveLayout:         {1, 1, "a layout name", nil},
+		CommandTypeLoadLayout:         {1, 1, "a layout name", nil},
+		CommandTypeSet:                {2, 2, "a config path and a value, as in Set appearance.border_style rounded", nil},
+		CommandTypeSetConfig:          {2, 2, "a config path and a value", nil},
+		CommandTypeSetTheme:           {1, 1, "a theme name", nil},
+		CommandTypeSetDockbarPosition: {1, 1, "top, bottom or hidden", nil},
+		CommandTypeSetBorderStyle:     {1, 1, "a border style name", nil},
+		CommandTypeShowNotification:   {1, 2, "a message and an optional type: info, success, warning or error", nil},
+		CommandTypeOutput: {1, 1, "a file name", func([]string) (int, error) {
+			return -1, errfmt.Errorf("tuios does not render tapes to a file, so Output does nothing. Remove the line, or use Screenshot")
+		}},
+		CommandTypeSource: {1, 1, "a tape file to include", nil},
 
-	CommandTypeSplit:          {1, 1, "horizontal, vertical, left, right, up or down", checkEach(checkOneOf("horizontal", "vertical", "h", "v", "left", "right", "up", "down"))},
-	CommandTypePreselect:      {1, 1, "left, right, up or down", checkEach(checkOneOf("left", "right", "up", "down"))},
-	CommandTypeFocusDirection: {1, 1, "left, right, up or down", checkEach(checkOneOf("left", "right", "up", "down"))},
-	CommandTypeArrangePanes: {1, unlimited, "tiled, even-horizontal or even-vertical, then optional window names", func(args []string) (int, error) {
-		return 0, checkOneOf("tiled", "even-horizontal", "even-vertical")(args[0])
-	}},
-	CommandTypeSetMultifocus:     {0, unlimited, "the window names, or none to clear the set", nil},
-	CommandTypeSetMasterPosition: {1, 1, "left, right, top, bottom or center", checkEach(checkOneOf("left", "right", "top", "bottom", "center"))},
-	CommandTypeSetMasterCount:    {1, 1, "a number of master panes", checkEach(checkPositiveInt)},
-
-	CommandTypeSwitchWS:        {1, 1, "a workspace number", checkEach(checkPositiveInt)},
-	CommandTypeMoveToWS:        {1, 1, "a workspace number", checkEach(checkPositiveInt)},
-	CommandTypeMoveAndFollowWS: {1, 1, "a workspace number", checkEach(checkPositiveInt)},
-
-	CommandTypeSaveLayout:         {1, 1, "a layout name", nil},
-	CommandTypeLoadLayout:         {1, 1, "a layout name", nil},
-	CommandTypeSet:                {2, 2, "a config path and a value, as in Set appearance.border_style rounded", nil},
-	CommandTypeSetConfig:          {2, 2, "a config path and a value", nil},
-	CommandTypeSetTheme:           {1, 1, "a theme name", nil},
-	CommandTypeSetDockbarPosition: {1, 1, "top, bottom or hidden", nil},
-	CommandTypeSetBorderStyle:     {1, 1, "a border style name", nil},
-	CommandTypeShowNotification:   {1, 2, "a message and an optional type: info, success, warning or error", nil},
-	CommandTypeOutput: {1, 1, "a file name", func([]string) (int, error) {
-		return -1, errfmt.Errorf("tuios does not render tapes to a file, so Output does nothing. Remove the line, or use Screenshot")
-	}},
-	CommandTypeSource: {1, 1, "a tape file to include", nil},
-
-	CommandTypeAction:  {1, unlimited, "an action name, as in Action toggle_spotlight, then key=value for a user action", checkActionArgs},
-	CommandTypePress:   {1, unlimited, `keys, as in Press "ctrl+b q"`, nil},
-	CommandTypeRun:     {1, 1, `a command line, as in Run "make test"`, nil},
-	CommandTypeWaitFor: {1, unlimited, `a condition, as in WaitFor text "ready" 10s`, checkCondition(CommandTypeWaitFor)},
-	CommandTypeExpect:  {1, unlimited, `a condition, as in Expect text "ready"`, checkCondition(CommandTypeExpect)},
-}
+		CommandTypeAction:  {1, unlimited, "an action name, as in Action toggle_spotlight, then key=value for a user action", checkActionArgs},
+		CommandTypePress:   {1, unlimited, `keys, as in Press "ctrl+b q"`, nil},
+		CommandTypeRun:     {1, 1, `a command line, as in Run "make test"`, nil},
+		CommandTypeWaitFor: {1, unlimited, `a condition, as in WaitFor text "ready" 10s`, checkCondition(CommandTypeWaitFor)},
+		CommandTypeExpect:  {1, unlimited, `a condition, as in Expect text "ready"`, checkCondition(CommandTypeExpect)},
+	}
+	for _, ct := range [...]CommandType{
+		CommandTypeEnter, CommandTypeSpace, CommandTypeBackspace,
+		CommandTypeDelete, CommandTypeTab, CommandTypeEscape,
+		CommandTypeUp, CommandTypeDown, CommandTypeLeft,
+		CommandTypeRight, CommandTypeHome, CommandTypeEnd,
+	} {
+		specs[ct] = keyRepeat
+	}
+	for _, ct := range [...]CommandType{
+		CommandTypeTerminalMode, CommandTypeWindowManagementMode, CommandTypeNextWindow,
+		CommandTypePrevWindow, CommandTypeToggleTiling, CommandTypeEnableTiling,
+		CommandTypeDisableTiling, CommandTypeSnapLeft, CommandTypeSnapRight,
+		CommandTypeSnapFullscreen, CommandTypeRotateSplit, CommandTypeEqualizeSplits,
+		CommandTypeToggleZoom, CommandTypeScreenshot, CommandTypeSmartSplit,
+		CommandTypeCommandPalette, CommandTypeEnableAnimations, CommandTypeDisableAnimations,
+		CommandTypeToggleAnimations, CommandTypeCycleMasterPosition, CommandTypeAddMaster,
+		CommandTypeRemoveMaster, CommandTypeSwapWithMaster, CommandTypeFocusMaster,
+	} {
+		specs[ct] = argSpec{0, 0, "no arguments", nil}
+	}
+	for _, ct := range [...]CommandType{
+		CommandTypeType, CommandTypeSleep, CommandTypeWait, CommandTypeWaitUntilRegex,
+		CommandTypeKeyCombo, CommandTypeComment,
+	} {
+		specs[ct] = argSpec{0, unlimited, "", nil}
+	}
+	return specs
+}()
 
 func checkEach(check func(string) error) func([]string) (int, error) {
 	return func(args []string) (int, error) {
