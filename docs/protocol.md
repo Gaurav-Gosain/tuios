@@ -3881,10 +3881,9 @@ Response:
 
 ### What the caller saw
 
-A client shows a pane and acts on it later. In between, the agent can start
-to work, ask a question, or leave, and another agent can take its place. The
-optional object `expect` says what the caller saw. The daemon compares it with
-the pane at the moment of the act.
+An agent can leave a pane between the time a client shows it and the time
+the client sends a command. Use `expect` to give the daemon the conditions
+that must still hold when it acts.
 
 ```json
 {"verb": "send-keys", "params": {"session": "work", "window": "api", "keys": "Enter", "expect": {"harness": "claude-code", "agent_session_id": "5f0c", "no_question": true}}}
@@ -3892,29 +3891,30 @@ the pane at the moment of the act.
 
 | Condition | Holds when |
 | --- | --- |
-| `harness` | This agent is in the pane. |
-| `agent_session_id` | The pane has this conversation. When the caller or the daemon does not know the id, only `harness` counts. |
+| `harness` | The pane record and the program in front both identify this agent. A shell or an unknown program fails this check. |
+| `agent_session_id` | The conversation IDs match. If either side lacks the ID, the daemon skips this check. |
 | `no_question` | The agent asks no question. |
-| `at_rest` | No turn runs and no question is open. In a pane with no agent: no program runs, only the shell. |
+| `at_rest` | The agent is idle or done and asks no question. In a pane without an agent, the shell must be in front. |
 
-`send-keys`, `send-text`, `paste-buffer`, `queue-prompt`, `cancel-queued`,
-`respond` and `close-window` take it, together with `window`. It holds for each
-caller, also for the person.
+Use `expect` with `window` on `send-keys`, `send-text`, `paste-buffer`,
+`queue-prompt`, `cancel-queued`, `respond` or `close-window`.
 
-- On a difference nothing happens. The error is `condition_failed`, and
-  `hint.param` names the condition, such as `expect.at_rest`.
-- `send-text` with `submit` compares again before Enter. On a difference there,
-  the text stays in the input box, and the hint says so.
-- `queue-prompt` compares `harness` and `agent_session_id` again when it types
-  the message. When another agent is in the pane, the message is not typed. It
-  waits in the queue with the state `asks`, and the Inbox asks the person. When
-  the agent left the pane, the message is dropped, and the Inbox says so.
-- `respond` takes only `harness` and `agent_session_id`. `prompt_id` names the
-  question.
-- A condition that the daemon does not know is `invalid_params`.
+- If a check fails, the daemon stops the action. It returns
+  `condition_failed`. The field `hint.param` names the condition, such as
+  `expect.at_rest`.
+- With `submit`, `send-text` checks again before Enter. If a condition
+  changes after the paste, the text stays in the input box.
+- The queue checks the agent and conversation before it types and before
+  it sends Enter again. If the check fails before delivery, the message
+  waits in the queue with the state `asks`. The Inbox asks the person
+  what to do. If the agent leaves or the pane closes, the Inbox shows
+  which sender lost a message.
+- `respond` accepts only `harness` and `agent_session_id`. Use `prompt_id`
+  to identify the question.
 
-A daemon that knows `expect` says `"expect": true` in [hello](#hello). An older
-daemon refuses the parameter with `invalid_params`, and does nothing.
+A daemon that supports `expect` reports `"expect": true` in [hello](#hello).
+An older daemon returns `invalid_params` and takes no action.
+An unknown condition also returns `invalid_params`.
 
 ### send-keys
 
@@ -9032,15 +9032,23 @@ required without `parts`), `parts`, `human_nonce`, `from`.
 [`read-agent`](#read-agent). Its last part changes with each start of the daemon.
 Treat the ID as one opaque word.
 
-`client_id` is the client's own name for the message, at most 128 bytes. A
-phone that lost the answer sends the message again with the same `client_id`,
-and the daemon queues nothing and answers as the first time, with
-`duplicate: true`. Use a random id. An id counts for one sender and one pane:
-the sender is the kind of caller and, for a link, the machine, or for a pane,
-the pane. Two machines whose links give no name count as one sender. The daemon
-keeps the last 256 ids across all panes for 7 days, also after a restart or a
-crash. It does not go with `host`. A daemon older than `client_id` refuses the param
-with `invalid_params`, so ask `list-verbs` before sending it.
+Use a random `client_id` of at most 128 bytes for each message.
+If the reply is lost, send the same ID from the same sender to the same pane.
+The daemon returns the first reply with `duplicate: true` and queues no
+second message.
+
+The sender depends on the kind of caller. For a link, the machine identifies
+the sender. Unnamed links share one sender. For a pane, the pane identifies
+the sender.
+
+The daemon keeps up to 256 IDs per sender across all panes for 7 days,
+including across restarts. It keeps up to 4096 IDs in total. When the
+history is full, the daemon removes the oldest ID of a sender with the
+most IDs.
+
+Omit `client_id` when you use `host`. Check `list-verbs` before sending
+`client_id` to an older daemon. A daemon that does not support the parameter
+returns `invalid_params`.
 
 `host` names a machine from `[hosts]`: the message is for a pane there. This
 daemon passes it, with its parts, to that machine's daemon over the link, on

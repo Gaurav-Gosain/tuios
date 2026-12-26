@@ -88,7 +88,7 @@
       },
       {
         "name": "expect",
-        "description": "What the caller saw in the pane: an object with harness, agent_session_id, at_rest and no_question, each optional. The daemon compares it with the pane at the moment of the act. On a difference nothing happens and the error is condition_failed, with the condition in the hint. When only one side knows the agent_session_id, harness alone counts. at_rest holds when no turn runs and no question is open, and in a pane with no agent when no program runs. It needs window."
+        "description": "Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt."
       }
     ],
     "returns": [
