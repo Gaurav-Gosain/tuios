@@ -471,12 +471,12 @@ func (m *OS) threadEchoLines(key string, width int, stateAt int64) ([]string, []
 			add(ckLine{bg: l.panel, bar: "▎", barInk: pal.FgMute, indent: 3, segs: []ckSeg{{t: s, fg: pal.FgDim}}})
 		}
 		add(ckLine{bg: l.panel, bar: "▎", barInk: pal.FgMute})
-		add(m.echoStateLine(l, e, stateAt))
+		add(m.echoStateLine(l, e, stateAt, width))
 	}
 	return out, hits
 }
 
-func (m *OS) echoStateLine(l ckLook, e *replyEcho, stateAt int64) ckLine {
+func (m *OS) echoStateLine(l ckLook, e *replyEcho, stateAt int64, width int) ckLine {
 	pal := l.pal
 	mark, what, ink := "◌", "Sending", pal.Info
 	act, verb := "", ""
@@ -499,6 +499,15 @@ func (m *OS) echoStateLine(l ckLook, e *replyEcho, stateAt int64) ckLine {
 	}
 	if l.ascii {
 		mark = map[string]string{"◌": "..", "◷": "..", "✕": "x", "✓": "+"}[mark]
+	}
+	if e.state == echoQueued && verb != "" {
+		room := width - 3 - ckWidth(ckSeg{t: mark + "    " + verb})
+		if len(what) > room {
+			what = "Queued until idle"
+		}
+		if len(what) > room {
+			what = "Queued"
+		}
 	}
 	segs := []ckSeg{{t: mark + " " + what, fg: chromekit.Readable(ink, l.canvas)}}
 	if verb != "" {
