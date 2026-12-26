@@ -500,7 +500,7 @@ func (d *Daemon) markTyping(window string, pq *paneQueue, e *queueEntry) {
 	q.mu.Unlock()
 	if ask {
 		if sess := d.sessionHolding(window); sess != nil {
-			if target, ok := findWindowState(sess.GetState(), window); ok {
+			if target, ok := findWindowStatePtr(sess.GetState(), window); ok {
 				d.attention.openQueueHeld(sess.Name(), target, mailHeldDisk)
 			}
 		}
@@ -510,7 +510,7 @@ func (d *Daemon) markTyping(window string, pq *paneQueue, e *queueEntry) {
 	}
 }
 
-func (d *Daemon) lookAtHead(sess *Session, target WindowState) (e *queueEntry, asks, held string) {
+func (d *Daemon) lookAtHead(sess *Session, target *WindowState) (e *queueEntry, asks, held string) {
 	q := &d.queue
 	q.mu.Lock()
 	pq := q.panes[target.ID]

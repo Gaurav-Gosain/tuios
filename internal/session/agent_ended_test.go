@@ -297,9 +297,9 @@ func TestASecondResumeKeepsTheTools(t *testing.T) {
 	e.waitMail(1)
 	e.resume(id)
 	eventually(t, "the agent runs again", 5*time.Second, func() bool { return e.starts("ui") == 2 })
-	first, _ := findWindowState(e.sess.GetState(), id)
+	first, _ := findWindowStatePtr(e.sess.GetState(), id)
 	plan := func() resumePlan {
-		w, _ := findWindowState(e.sess.GetState(), id)
+		w, _ := findWindowStatePtr(e.sess.GetState(), id)
 		p, err := e.d.planOf("crew", w)
 		if err != nil {
 			t.Fatal(err)
@@ -360,7 +360,7 @@ func TestAResumeAsksForTheTrustOfToday(t *testing.T) {
 	w.AgentLaunch = f.d.launchOf("antigravity", []string{"agy", "--mode", "plan"}, true)
 	w.setConversation("antigravity", "conv-x", false)
 	line := func() string {
-		a, err := f.d.resumeArgsOf("crew", w)
+		a, err := f.d.resumeArgsOf("crew", &w)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -532,7 +532,7 @@ func TestPrintedMarksDoNotEndAnAgent(t *testing.T) {
 	code := 137
 	runInPane(t, e.d, e.sess, id, "sleep 30")
 	pty, _ := e.d.resolvePTYForTarget(e.sess, id)
-	eventually(t, "sleep holds the terminal", 5*time.Second, func() bool { w, _ := findWindowState(e.sess.GetState(), id); return !shellHoldsForeground(pty, w) })
+	eventually(t, "sleep holds the terminal", 5*time.Second, func() bool { w, _ := findWindowStatePtr(e.sess.GetState(), id); return !shellHoldsForeground(pty, w) })
 	e.d.noteShellAgentEnd(e.sess, SessionEvent{Type: EventCommandFinished, Window: id, ExitCode: &code})
 	time.Sleep(300 * time.Millisecond)
 	if _, ok := e.offer(id); ok || len(e.d.ends.waiting()) > 0 {
@@ -541,7 +541,7 @@ func TestPrintedMarksDoNotEndAnAgent(t *testing.T) {
 	if _, err := pty.Write([]byte{3}); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the shell holds the terminal", 5*time.Second, func() bool { w, _ := findWindowState(e.sess.GetState(), id); return shellHoldsForeground(pty, w) })
+	eventually(t, "the shell holds the terminal", 5*time.Second, func() bool { w, _ := findWindowStatePtr(e.sess.GetState(), id); return shellHoldsForeground(pty, w) })
 	e.d.noteShellAgentEnd(e.sess, SessionEvent{Type: EventCommandFinished, Window: id, ExitCode: &code})
 	eventually(t, "a real end in a shell is news", 5*time.Second, func() bool { _, ok := e.offer(id); return ok })
 }
@@ -790,7 +790,7 @@ func TestResumeOptionsBelongToOneConversation(t *testing.T) {
 		other.AgentSessionID = "another"
 		for _, k := range []*KeptFlags{nil, w.AgentFlags} {
 			other.AgentFlags = k
-			got, err := e.d.resumeArgsOf("crew", other)
+			got, err := e.d.resumeArgsOf("crew", &other)
 			if err != nil || !slices.Equal(got.argv, []string{"claude", "--resume", "another"}) {
 				t.Fatalf("replacement got %q, %v", got.argv, err)
 			}
@@ -803,10 +803,10 @@ func TestResumeOptionsBelongToOneConversation(t *testing.T) {
 		} else {
 			other.setConversation("claude-code", "another", false)
 		}
-		if resumeLaunchOf(other) != nil || len(resumeFlagsOf(other, "claude-code")) != 0 {
+		if resumeLaunchOf(&other) != nil || len(resumeFlagsOf(&other, "claude-code")) != 0 {
 			t.Fatal("replacement kept old options")
 		}
-		got, err := e.d.resumeArgsOf("crew", other)
+		got, err := e.d.resumeArgsOf("crew", &other)
 		if err != nil || len(got.argv) != 3 || !slices.Contains(got.left, "--add-dir") {
 			t.Fatalf("a replacement got %q and names %q, %v", got.argv, got.left, err)
 		}

@@ -83,7 +83,7 @@ func (p *PTY) noteOwnText(keyAt int64) {
 
 func (p *PTY) ownsText() bool { return p.ownText.Load() == p.humanKeyAt.Load()+1 }
 
-func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
+func (d *Daemon) readDraftGate(sess *Session, target *WindowState) draftGate {
 	pty, err := d.resolvePTYForTarget(sess, target.ID)
 	if err != nil {
 		return draftGate{}
@@ -103,11 +103,11 @@ func (d *Daemon) readDraftGate(sess *Session, target WindowState) draftGate {
 }
 
 func (d *Daemon) ownTextInBox(sess *Session, window string) bool {
-	target, ok := findWindowState(sess.GetState(), window)
+	target, ok := findWindowStatePtr(sess.GetState(), window)
 	return ok && d.readDraftGate(sess, target).own
 }
 
-func (q *agentQueues) ownTextLocked(d *Daemon, sess *Session, target WindowState, pq *paneQueue, g *draftGate) (then func()) {
+func (q *agentQueues) ownTextLocked(d *Daemon, sess *Session, target *WindowState, pq *paneQueue, g *draftGate) (then func()) {
 	e := pq.entries[0]
 	if !g.own {
 		if pq.ownTries = 0; e.box == nil {
@@ -144,7 +144,7 @@ func (q *agentQueues) ownTextLocked(d *Daemon, sess *Session, target WindowState
 	return func() { d.sendOwnText(sess, target, pq, e) }
 }
 
-func (d *Daemon) sendOwnText(sess *Session, target WindowState, pq *paneQueue, e *queueEntry) {
+func (d *Daemon) sendOwnText(sess *Session, target *WindowState, pq *paneQueue, e *queueEntry) {
 	q, window := &d.queue, target.ID
 	status, note, at, _ := d.typePromptWhile(sess, window, nil, func() {
 		sess.talked.Store(window, e.box != nil && e.byPerson())
@@ -422,7 +422,7 @@ func (d *Daemon) surfaceDraft(window string) {
 	if sess == nil {
 		return
 	}
-	target, ok := findWindowState(sess.GetState(), window)
+	target, ok := findWindowStatePtr(sess.GetState(), window)
 	if !ok {
 		return
 	}
@@ -430,7 +430,7 @@ func (d *Daemon) surfaceDraft(window string) {
 	d.attention.openNotice(sess.Name(), target, DraftHeldSummary)
 }
 
-func (a *attentionStore) openNotice(sessionName string, w WindowState, summary string) {
+func (a *attentionStore) openNotice(sessionName string, w *WindowState, summary string) {
 	if a == nil {
 		return
 	}
@@ -442,7 +442,7 @@ func (a *attentionStore) openNotice(sessionName string, w WindowState, summary s
 		Window:    w.ID,
 		Workspace: w.Workspace,
 		Harness:   w.AgentHarness,
-		Name:      attentionText(windowLabelOf(w), attentionMaxSummary),
+		Name:      attentionText(windowLabelOf(*w), attentionMaxSummary),
 		Summary:   attentionText(summary, attentionMaxSummary),
 	})
 }
@@ -464,7 +464,7 @@ func queueHeldSummary(why string) string {
 	return queueHeldPrefix + why + ". " + next
 }
 
-func (a *attentionStore) openQueueHeld(sessionName string, w WindowState, why string) {
+func (a *attentionStore) openQueueHeld(sessionName string, w *WindowState, why string) {
 	a.openNotice(sessionName, w, queueHeldSummary(why))
 }
 

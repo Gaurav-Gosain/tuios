@@ -143,10 +143,8 @@ func (d *Daemon) takeTurnCheckpoint(s *Session, window string, job checkpointDue
 	if d.ctx.Err() != nil || d.checkpoints.off.Load() {
 		return
 	}
-	var target WindowState
-	found := false
-	d.forWindowState(s, window, func(w WindowState) { target, found = w, true })
-	if !found {
+	target, ok := findWindowStatePtr(s.GetState(), window)
+	if !ok {
 		return
 	}
 	repo, verr := d.paneRepo(s, target)
@@ -175,13 +173,6 @@ func (d *Daemon) takeTurnCheckpoint(s *Session, window string, job checkpointDue
 	}
 	if saved {
 		LogBasic("Checkpoint %d of window %s in %s took %s", cp.N, shortWindowID(window), repo.root, time.Since(start).Round(time.Millisecond))
-	}
-}
-
-func (d *Daemon) forWindowState(s *Session, window string, fn func(WindowState)) {
-	state := s.GetState()
-	if idx, err := findWindowStateIndex(state.Windows, window); err == nil {
-		fn(state.Windows[idx])
 	}
 }
 

@@ -132,7 +132,7 @@ func hasImageParts(parts []queuePart) bool {
 	return false
 }
 
-func noImagesError(target WindowState) *verbError {
+func noImagesError(target *WindowState) *verbError {
 	return verbErrParam(ErrVerbInvalidParams, "the agent in window "+shortWindowID(target.ID)+" cannot take images: its harness manifest says images = \"none\"", "parts", "Nothing was queued. Remove the image, or attach the file's path as text.")
 }
 
@@ -153,7 +153,7 @@ func linkFilesRefusal(peer string) *verbError {
 	return verbErrDetail(ErrVerbForbidden, "queue-prompt with pasted blocks from "+from+" is refused: a block can be written to a file here, and the link does not allow files", "Nothing was queued. Add files to allow in [hosts."+firstNonEmpty(peer, "<peer>")+"] on this machine, or send the message as text.")
 }
 
-func (d *Daemon) composeQueued(sess *Session, target WindowState, e *queueEntry) ([]string, error) {
+func (d *Daemon) composeQueued(sess *Session, target *WindowState, e *queueEntry) ([]string, error) {
 	if len(e.parts) == 0 {
 		return []string{e.text}, nil
 	}
@@ -210,15 +210,15 @@ func (d *Daemon) composeQueued(sess *Session, target WindowState, e *queueEntry)
 	return pastes, nil
 }
 
-func queueFailedSummary(w WindowState, why string) string {
-	name := windowLabelOf(w)
+func queueFailedSummary(w *WindowState, why string) string {
+	name := windowLabelOf(*w)
 	if name == "" {
 		name = "the agent"
 	}
 	return "your queued message to " + name + " was not typed: a pasted block could not be saved (" + why + ")"
 }
 
-func (a *attentionStore) openQueueFailed(sessionName string, w WindowState, why string) {
+func (a *attentionStore) openQueueFailed(sessionName string, w *WindowState, why string) {
 	a.openNotice(sessionName, w, queueFailedSummary(w, why))
 }
 

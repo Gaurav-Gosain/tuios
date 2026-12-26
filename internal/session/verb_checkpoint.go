@@ -22,17 +22,17 @@ func checkpointVerbs() map[string]verbEntry {
 	})
 }
 
-func (d *Daemon) checkpointTarget(cs *connState, sessionName, window string) (*Session, WindowState, reviewRepo, *verbError) {
+func (d *Daemon) checkpointTarget(cs *connState, sessionName, window string) (*Session, *WindowState, reviewRepo, *verbError) {
 	sess, target, verr := d.resolveVerbPane(cs, sessionName, window)
 	if verr != nil {
-		return nil, WindowState{}, reviewRepo{}, verr
+		return nil, nil, reviewRepo{}, verr
 	}
 	if target.Host != "" {
-		return nil, WindowState{}, reviewRepo{}, verbErrDetail(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its checkpoints are there, not here", "Nothing was read or changed. Checkpoints of a pane on another machine are not supported yet. Attach to that machine and use them there.")
+		return nil, nil, reviewRepo{}, verbErrDetail(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its checkpoints are there, not here", "Nothing was read or changed. Checkpoints of a pane on another machine are not supported yet. Attach to that machine and use them there.")
 	}
 	repo, verr := d.paneRepo(sess, target)
 	if verr != nil {
-		return nil, WindowState{}, reviewRepo{}, verr
+		return nil, nil, reviewRepo{}, verr
 	}
 	return sess, target, repo, nil
 }
@@ -48,7 +48,7 @@ func checkpointGitFailed(err error, changed bool) *verbError {
 	return verbErrDetail(ErrVerbGitFailed, err.Error(), detail)
 }
 
-func noCheckpoint(sess *Session, target WindowState, n int, list []worktree.Checkpoint) *verbError {
+func noCheckpoint(sess *Session, target *WindowState, n int, list []worktree.Checkpoint) *verbError {
 	avail := make([]string, 0, len(list))
 	for _, cp := range list {
 		avail = append(avail, strconv.Itoa(cp.N))

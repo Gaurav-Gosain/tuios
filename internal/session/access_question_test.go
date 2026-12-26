@@ -532,13 +532,13 @@ func TestTheKeyCountsAfterTheConnection(t *testing.T) {
 		}
 		job := &transferJob{id: "copy", opts: transferOptions{Link: f.d.transferLinkOf(cs)}}
 		for what, may := range map[string]bool{
-			"queued message": f.d.queueOriginRefusal(&queueEntry{origin: origin}, sess, w) == "",
+			"queued message": f.d.queueOriginRefusal(&queueEntry{origin: origin}, sess, &w) == "",
 			"queued message after an upgrade": func() bool {
 				var q agentQueues
 				q.restorePaneLocked(&handoffQueuePane{Window: "w", Entries: []handoffQueueEntry{(&queueEntry{origin: origin}).handoffRecord()}})
-				return f.d.queueOriginRefusal(q.panes["w"].entries[0], sess, w) == ""
+				return f.d.queueOriginRefusal(q.panes["w"].entries[0], sess, &w) == ""
 			}(),
-			"review note": f.d.reviewNoteAuthorRefusal(author.by, author.keyed, sess, w) == "",
+			"review note": f.d.reviewNoteAuthorRefusal(author.by, author.keyed, sess, &w) == "",
 			"copy":        f.d.checkLinkCaps(job.gate(), "transfer-start", []string{config.LinkAllowFiles}) == nil,
 			"news":        f.d.leadMayRead(newsLead{host: "laptop", keyed: cs.linkPinned}, "crew"),
 		} {

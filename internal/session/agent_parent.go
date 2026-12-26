@@ -59,7 +59,7 @@ func (d *Daemon) parentRefusal(pa *paneAuth, sess *Session, w WindowState) strin
 	if why := d.paneWriteReach(pa, sess.Name()); why != "" {
 		return why
 	}
-	return d.typingRefusal(pa, w, true)
+	return d.typingRefusal(pa, &w, true)
 }
 
 func (d *Daemon) findParentWindow(id string) (*Session, WindowState, *verbError) {

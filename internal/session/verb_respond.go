@@ -397,7 +397,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	if !mayAnswerAny {
 		mayAnswerAny = d.paneMayRespond(cs, sess.Name())
 		if !mayAnswerAny && !asLead && isOwnChild(byPane, w) {
-			if why := d.childApprovalRefusal(byPane, w); why != "" {
+			if why := d.childApprovalRefusal(byPane, &w); why != "" {
 				return nil, childApprovalForbidden(why, "")
 			}
 		}
@@ -406,7 +406,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		}
 	}
 	if !asPerson && !asLead {
-		if why := d.childApprovalRefusal(byPane, w); why != "" {
+		if why := d.childApprovalRefusal(byPane, &w); why != "" {
 			return nil, childApprovalForbidden(why, "")
 		}
 	}

@@ -829,7 +829,7 @@ func (d *Daemon) holdTypingTarget(cs *connState, verb string, pa *paneAuth, para
 	if err != nil {
 		return params, nil
 	}
-	target := state.Windows[idx]
+	target := &state.Windows[idx]
 	var allowBlocked bool
 	if raw, ok := m["allow_blocked"]; ok {
 		_ = jsonx.Unmarshal(raw, &allowBlocked)
@@ -926,7 +926,7 @@ func (d *Daemon) holdOwnRecord(verb string, pa *paneAuth, params json.RawMessage
 	return out, nil
 }
 
-func (d *Daemon) typingRefusal(pa *paneAuth, target WindowState, blockedChecked bool) string {
+func (d *Daemon) typingRefusal(pa *paneAuth, target *WindowState, blockedChecked bool) string {
 	if target.ID == pa.window {
 		return ""
 	}
@@ -998,12 +998,12 @@ func focusedOn(state *SessionState, id string) bool {
 	return err == nil && got == id
 }
 
-func typingBlocked(verb string, pa *paneAuth, target WindowState, session string, allowBlocked bool) *verbError {
+func typingBlocked(verb string, pa *paneAuth, target *WindowState, session string, allowBlocked bool) *verbError {
 	if allowBlocked || !verbHas(verb, ruleTypesNow) || !pa.inPane() || target.ID == pa.window || target.AgentState != AgentStateNeedsInput {
 		return nil
 	}
 	what := "a prompt"
-	switch agentBlockedBy(target) {
+	switch agentBlockedBy(*target) {
 	case harness.PromptKindApproval:
 		what = "an approval"
 	case harness.PromptKindQuestion:
@@ -1031,7 +1031,7 @@ func (d *Daemon) recheckBlocked(cs *connState, verb string, sess *Session, windo
 	if !pa.inPane() {
 		return nil
 	}
-	target, ok := findWindowState(sess.GetState(), windowID)
+	target, ok := findWindowStatePtr(sess.GetState(), windowID)
 	if !ok {
 		return nil
 	}
@@ -1057,7 +1057,7 @@ func (d *Daemon) recheckTyping(cs *connState, verb string, sess *Session, window
 		}
 		windowID = id
 	}
-	target, ok := findWindowState(state, windowID)
+	target, ok := findWindowStatePtr(state, windowID)
 	if !ok {
 		return nil
 	}
@@ -1081,7 +1081,9 @@ func (d *Daemon) refuseTypingInto(cs *connState, sess *Session, ptyID string) st
 	if pa == nil {
 		return ""
 	}
-	for _, w := range sess.GetState().Windows {
+	st := sess.GetState()
+	for i := range st.Windows {
+		w := &st.Windows[i]
 		if w.PTYID == ptyID {
 			if why := d.typingRefusal(pa, w, false); why != "" {
 				LogBasic("Pane %s (%s) refused input: %s", shortWindowID(pa.window), pa.grants.String(), why)
@@ -1107,7 +1109,7 @@ func (d *Daemon) refuseMultifocusInto(cs *connState, sess *Session, command stri
 		if err != nil {
 			return "window " + w + " is not in session " + sess.Name()
 		}
-		if why := d.typingRefusal(pa, state.Windows[idx], false); why != "" {
+		if why := d.typingRefusal(pa, &state.Windows[idx], false); why != "" {
 			return why
 		}
 	}

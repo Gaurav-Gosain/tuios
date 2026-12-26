@@ -308,7 +308,7 @@ func (d *Daemon) mailHeldLocked(e *queueEntry) bool {
 	return e.told
 }
 
-func (d *Daemon) tellMailHeld(sess *Session, w WindowState, why string) {
+func (d *Daemon) tellMailHeld(sess *Session, w *WindowState, why string) {
 	if w.StartedBy == nil || w.AgentLink == nil {
 		return
 	}
@@ -316,7 +316,7 @@ func (d *Daemon) tellMailHeld(sess *Session, w WindowState, why string) {
 	if sum.unread == 0 {
 		return
 	}
-	name := QuotedAgentName(windowNameOrID(w), 40)
+	name := QuotedAgentName(windowNameOrID(*w), 40)
 	messages := "1 unread message"
 	if sum.unread != 1 {
 		messages = strconv.Itoa(sum.unread) + " unread messages"
@@ -324,7 +324,7 @@ func (d *Daemon) tellMailHeld(sess *Session, w WindowState, why string) {
 	if advice := mailHeldAdvice(why); advice != "" {
 		why += ". " + advice
 	}
-	d.mailParent(*w.StartedBy, "", sess, w, "Your agent "+name+" did not get its mail",
+	d.mailParent(*w.StartedBy, "", sess, *w, "Your agent "+name+" did not get its mail",
 		name+" has "+messages+". tuios did not send the mail to the agent: "+strings.TrimSuffix(why, ".")+".\n\n"+
 			"Look at the pane with: tuios capture-pane -s "+sess.Name()+" -w "+w.ID, "", "")
 }

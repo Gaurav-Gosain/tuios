@@ -10,7 +10,7 @@ import (
 func TestAgentNameInPromptsAndMail(t *testing.T) {
 	name := "a\u202e\u200b\u2066\x1b\x00\n\u0080“”„‟«»‹›‘’\"'\x60「」❝❞b"
 	w := WindowState{CustomName: name}
-	if got := reviewAgentName(w); got != "ab" {
+	if got := reviewAgentName(&w); got != "ab" {
 		t.Fatalf("review name %q", got)
 	}
 	if got := windowNameOrID(w); got != "ab" {

@@ -276,14 +276,16 @@ func (d *Daemon) reviewOrigins(ctx context.Context, repo reviewRepo, diff *revie
 }
 
 type agentPane struct {
-	WindowState
+	*WindowState
 	sess *Session
 }
 
 func (d *Daemon) reviewPanes(root string) map[string]agentPane {
 	out := map[string]agentPane{}
 	for _, sess := range d.manager.AllSessions() {
-		for _, w := range sess.GetState().Windows {
+		st := sess.GetState()
+		for i := range st.Windows {
+			w := &st.Windows[i]
 			if w.AgentHarness == "" && w.AgentKind == "" {
 				continue
 			}
@@ -295,7 +297,7 @@ func (d *Daemon) reviewPanes(root string) map[string]agentPane {
 	return out
 }
 
-func reviewAgentName(w WindowState) string {
+func reviewAgentName(w *WindowState) string {
 	for _, s := range []string{w.AgentHarness, w.AgentKind, w.CustomName, w.Title} {
 		if s = AgentName(s, 40); s != "" {
 			return s

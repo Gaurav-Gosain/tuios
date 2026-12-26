@@ -229,7 +229,7 @@ func dropRailPane(data map[string]any) {
 func addResumable(d *Daemon, state *SessionState, data map[string]any) {
 	windows, _ := data["windows"].([]map[string]any)
 	for i := range min(len(windows), len(state.Windows)) {
-		if o, ok := d.resumeOfferFor(state.Name, state.Windows[i]); ok {
+		if o, ok := d.resumeOfferFor(state.Name, &state.Windows[i]); ok {
 			windows[i]["agent_resumable"] = o.harness
 		}
 	}
@@ -2079,7 +2079,7 @@ func (d *Daemon) verbGetAgentState(cs *connState, params json.RawMessage) (any, 
 		"needs_you":        w.AgentState.NeedsYou(),
 		"quiet":            w.AgentQuiet,
 		"activity":         w.ShownAgentState().Activity(),
-		"ready":            d.agentReady(w, agentRestStates),
+		"ready":            d.agentReady(&w, agentRestStates),
 		"blocked_by":       agentBlockedBy(w),
 		"waits_on":         w.ShownWaitsOn(),
 		"agent_session_id": w.AgentSessionID,

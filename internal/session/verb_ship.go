@@ -59,7 +59,7 @@ func shipVerbs() map[string]verbEntry {
 	})
 }
 
-func (d *Daemon) shipTarget(cs *connState, sessionName, window string) (*Session, WindowState, reviewRepo, *verbError) {
+func (d *Daemon) shipTarget(cs *connState, sessionName, window string) (*Session, *WindowState, reviewRepo, *verbError) {
 	if sessionName == "" && window == "" {
 		if fromPane, own := d.peerPane(cs); fromPane && own != "" {
 			sessionName, window = d.sessionOfWindow(own), own
@@ -67,14 +67,14 @@ func (d *Daemon) shipTarget(cs *connState, sessionName, window string) (*Session
 	}
 	sess, target, verr := d.resolveVerbPane(cs, sessionName, window)
 	if verr != nil {
-		return nil, WindowState{}, reviewRepo{}, verr
+		return nil, nil, reviewRepo{}, verr
 	}
 	if target.Host != "" {
-		return nil, WindowState{}, reviewRepo{}, verbErrCmd(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its repository is there, not here", "tuios worktree pull "+target.Host+":<session>", "Nothing was changed. Shipping a pane on another machine is not supported yet. Attach to that machine and ship it there, or bring its work here with tuios worktree pull.")
+		return nil, nil, reviewRepo{}, verbErrCmd(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its repository is there, not here", "tuios worktree pull "+target.Host+":<session>", "Nothing was changed. Shipping a pane on another machine is not supported yet. Attach to that machine and ship it there, or bring its work here with tuios worktree pull.")
 	}
 	repo, verr := d.paneRepo(sess, target)
 	if verr != nil {
-		return nil, WindowState{}, reviewRepo{}, verr
+		return nil, nil, reviewRepo{}, verr
 	}
 	return sess, target, repo, nil
 }
@@ -101,7 +101,7 @@ func shipGitFailed(ctx context.Context, err error) *verbError {
 	return verbErrDetail(ErrVerbGitFailed, err.Error(), detail)
 }
 
-func (d *Daemon) shipPaneRefusal(cs *connState, verb string, target WindowState) *verbError {
+func (d *Daemon) shipPaneRefusal(cs *connState, verb string, target *WindowState) *verbError {
 	if pa := d.paneAuthority(cs); pa != nil && !pa.hosted && !pa.grants.Has(GrantAdmin) {
 		if why := d.typingRefusal(pa, target, true); why != "" {
 			return grantForbidden(verb, pa, why+". "+verb+" changes the files that pane's agent works on")
@@ -110,7 +110,7 @@ func (d *Daemon) shipPaneRefusal(cs *connState, verb string, target WindowState)
 	return nil
 }
 
-func shipBusy(sess *Session, target WindowState, command string) *verbError {
+func shipBusy(sess *Session, target *WindowState, command string) *verbError {
 	if target.AgentState != AgentStateWorking && target.AgentState != AgentStateNeedsInput {
 		return nil
 	}
@@ -333,7 +333,7 @@ type shipPushParams struct {
 
 type shipOutbound struct {
 	sess     *Session
-	target   WindowState
+	target   *WindowState
 	repo     reviewRepo
 	branch   string
 	commit   string
@@ -563,8 +563,8 @@ func (d *Daemon) shipAskPerson(cs *connState, verb string, o shipOutbound, p shi
 		item := AttentionItem{Session: sess.Name(), Summary: question, Options: []string{shipAllow, shipDeny}, Name: verb}
 		st := sess.GetState()
 		if idx, err := findWindowStateIndex(st.Windows, own); err == nil {
-			w := st.Windows[idx]
-			item.Window, item.Name = w.ID, windowLabelOf(w)
+			w := &st.Windows[idx]
+			item.Window, item.Name = w.ID, windowLabelOf(*w)
 			item.Harness, item.Workspace = w.AgentHarness, w.Workspace
 		}
 		h, err := d.attention.openAsk(item, true)

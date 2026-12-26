@@ -24,7 +24,7 @@ var agentRestStates = map[string]bool{
 	AgentStateLimitReached.Name(): true,
 }
 
-func (d *Daemon) agentReady(w WindowState, set map[string]bool) bool {
+func (d *Daemon) agentReady(w *WindowState, set map[string]bool) bool {
 	name := w.AgentState.Name()
 	if set[name] {
 		return true
@@ -218,7 +218,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"focused":          w.ID == focusedID,
 			"unread":           unread[w.ID],
 			"seen":             seen[w.ID],
-			"ready":            !ended && d.agentReady(w, agentRestStates),
+			"ready":            !ended && d.agentReady(&w, agentRestStates),
 			"blocked_by":       agentBlockedBy(w),
 			"waits_on":         w.ShownWaitsOn(),
 			"needs_you":        w.AgentState.NeedsYou(),
@@ -1179,9 +1179,9 @@ func durationOr(ms int, fallback time.Duration) time.Duration {
 	return fallback
 }
 
-func agentBlockedError(sess *Session, w WindowState) *verbError {
+func agentBlockedError(sess *Session, w *WindowState) *verbError {
 	what := "a prompt"
-	switch agentBlockedBy(w) {
+	switch agentBlockedBy(*w) {
 	case harness.PromptKindApproval:
 		what = "an approval"
 	case harness.PromptKindQuestion:
@@ -1205,7 +1205,7 @@ func (d *Daemon) refuseBlockedAgent(sess *Session, windowID string) *verbError {
 		return nil
 	}
 	if st.Windows[i].AgentState == AgentStateNeedsInput {
-		return agentBlockedError(sess, st.Windows[i])
+		return agentBlockedError(sess, &st.Windows[i])
 	}
 	return nil
 }
@@ -1225,7 +1225,7 @@ func (d *Daemon) waitAgentRest(sess *Session, windowID string, timeout time.Dura
 		if err != nil {
 			return "", false
 		}
-		w := st.Windows[i]
+		w := &st.Windows[i]
 		name := w.AgentState.Name()
 		if w.AgentState == AgentStateNeedsInput {
 			if allowBlocked {

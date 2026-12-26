@@ -204,16 +204,25 @@ func hookContext(sessionName string, ev SessionEvent) hooks.Context {
 }
 
 //go:noinline
-func findWindowState(state *SessionState, id string) (WindowState, bool) {
+func findWindowStatePtr(state *SessionState, id string) (*WindowState, bool) {
 	if state == nil {
-		return WindowState{}, false
+		return nil, false
 	}
 	for i := range state.Windows {
 		if state.Windows[i].ID == id {
-			return state.Windows[i], true
+			return &state.Windows[i], true
 		}
 	}
-	return WindowState{}, false
+	return nil, false
+}
+
+//go:noinline
+func findWindowState(state *SessionState, id string) (WindowState, bool) {
+	w, ok := findWindowStatePtr(state, id)
+	if !ok {
+		return WindowState{}, false
+	}
+	return *w, true
 }
 
 func (d *Daemon) fireAgentStateHook(sess *Session, ev SessionEvent) {
@@ -273,7 +282,7 @@ func (d *Daemon) fireAgentStateHook(sess *Session, ev SessionEvent) {
 		if live == nil {
 			return
 		}
-		w, ok := findWindowState(live.GetState(), window)
+		w, ok := findWindowStatePtr(live.GetState(), window)
 		if !ok || w.AgentState.Name() != to {
 			return
 		}

@@ -150,7 +150,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	}
 
 	kept := restored.Windows[:0]
-	saved := make(map[string]WindowState, len(restored.Windows))
+	saved := make(map[string]*WindowState, len(restored.Windows))
 	for i := range restored.Windows {
 		w := &restored.Windows[i]
 
@@ -176,7 +176,8 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			w.AgentLaunch = nil
 		}
 
-		saved[w.ID] = *w
+		cp := *w
+		saved[w.ID] = &cp
 		w.ProgramResume = nil
 
 		clearLiveAgent(w)
@@ -215,7 +216,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	}
 
 	var offers []resumeOffer
-	ids := make(map[string]WindowState, len(kept))
+	ids := make(map[string]*WindowState, len(kept))
 	grants := make(map[string][]string)
 	leads := make(map[string]leadKinds)
 	startedBy := make(map[string]*PaneRef)
@@ -224,7 +225,8 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	chainDepths := make(map[string]int)
 	delegations := make(map[string]*Delegation)
 	var notes map[string]string
-	for _, w := range kept {
+	for i := range kept {
+		w := &kept[i]
 		if w.Note != "" {
 			if notes == nil {
 				notes = make(map[string]string)
@@ -253,7 +255,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			delegations[w.ID] = restoredDelegation(w.Delegation)
 		}
 		if w.AgentSessionID != "" {
-			ids[w.ID] = w
+			ids[w.ID] = saved[w.ID]
 		}
 		if o, ok := d.resumeOfferFor(state.Name, saved[w.ID]); ok {
 			offers = append(offers, o)
@@ -267,7 +269,8 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 
 	scratchPanes := map[string]scratchPane{}
 	views := map[string][2]string{}
-	for _, w := range kept {
+	for i := range kept {
+		w := &kept[i]
 		if w.Scratch {
 			scratchPanes[w.ID] = scratchPane{name: w.ScratchName, workspace: w.Workspace}
 		}

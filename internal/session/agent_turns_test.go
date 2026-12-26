@@ -197,7 +197,7 @@ func TestUnknownIsNotReady(t *testing.T) {
 	reportAs(t, sess, b, AgentStateUnknown, "claude-code")
 	st := sess.GetState()
 	i, _ := findWindowStateIndex(st.Windows, b)
-	if d.agentReady(st.Windows[i], fanReadyStates) {
+	if d.agentReady(&st.Windows[i], fanReadyStates) {
 		t.Error("fan treats an unknown claude-code pane as ready")
 	}
 	c := dialVerb(t, sp)
@@ -228,7 +228,7 @@ func TestUnknownIsReadyWhenTheHarnessCannotProveIdle(t *testing.T) {
 	reportAs(t, sess, b, AgentStateUnknown, "aider")
 	st := sess.GetState()
 	i, _ := findWindowStateIndex(st.Windows, b)
-	if !d.agentReady(st.Windows[i], fanReadyStates) {
+	if !d.agentReady(&st.Windows[i], fanReadyStates) {
 		t.Error("fan never types at an unknown aider pane")
 	}
 	c := dialVerb(t, sp)

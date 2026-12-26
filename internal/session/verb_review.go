@@ -40,39 +40,39 @@ type reviewRepo struct {
 	info     *WorktreeInfo
 }
 
-func (d *Daemon) reviewTarget(cs *connState, sessionName, window string) (*Session, WindowState, reviewRepo, *verbError) {
+func (d *Daemon) reviewTarget(cs *connState, sessionName, window string) (*Session, *WindowState, reviewRepo, *verbError) {
 	sess, target, verr := d.resolveVerbPane(cs, sessionName, window)
 	if verr != nil {
-		return nil, WindowState{}, reviewRepo{}, verr
+		return nil, nil, reviewRepo{}, verr
 	}
 	repo, verr := d.paneRepo(sess, target)
 	if verr != nil {
-		return nil, WindowState{}, reviewRepo{}, verr
+		return nil, nil, reviewRepo{}, verr
 	}
 	return sess, target, repo, nil
 }
 
-func (d *Daemon) resolveVerbPane(cs *connState, sessionName, window string) (*Session, WindowState, *verbError) {
+func (d *Daemon) resolveVerbPane(cs *connState, sessionName, window string) (*Session, *WindowState, *verbError) {
 	sess, verr := d.resolveVerbSession(cs, sessionName)
 	if verr != nil {
-		return nil, WindowState{}, verr
+		return nil, nil, verr
 	}
 	state := sess.GetState()
 	if window == "" {
 		id, err := focusedWindowID(state)
 		if err != nil {
-			return nil, WindowState{}, mapResolveErr(err, sess)
+			return nil, nil, mapResolveErr(err, sess)
 		}
 		window = id
 	}
 	idx, err := findWindowStateIndex(state.Windows, window)
 	if err != nil {
-		return nil, WindowState{}, mapResolveErr(err, sess)
+		return nil, nil, mapResolveErr(err, sess)
 	}
-	return sess, state.Windows[idx], nil
+	return sess, &state.Windows[idx], nil
 }
 
-func (d *Daemon) paneRepo(sess *Session, target WindowState) (reviewRepo, *verbError) {
+func (d *Daemon) paneRepo(sess *Session, target *WindowState) (reviewRepo, *verbError) {
 	if target.Host != "" {
 		return reviewRepo{}, verbErrCmd(ErrVerbNotRepo, "window "+shortWindowID(target.ID)+" runs on "+echoName(target.Host)+", and its repository is there, not here", "tuios worktree pull "+target.Host+":<session>", "Nothing was read. Reviewing a pane on another machine is not supported yet: attach to that machine and review it there, or bring its work here with tuios worktree pull and review that.")
 	}
@@ -178,7 +178,7 @@ func (d *Daemon) verbReviewDiff(cs *connState, params json.RawMessage) (any, *ve
 	}
 	var (
 		sess   *Session
-		target WindowState
+		target *WindowState
 		repo   reviewRepo
 		verr   *verbError
 	)
@@ -256,10 +256,14 @@ func (d *Daemon) verbReviewDiff(cs *connState, params json.RawMessage) (any, *ve
 	if sess != nil {
 		sessName = sess.Name()
 	}
+	targetID := ""
+	if target != nil {
+		targetID = target.ID
+	}
 	out := map[string]any{
 		"type":        "review_diff",
 		"session":     sessName,
-		"window":      target.ID,
+		"window":      targetID,
 		"repo_root":   repo.repoRoot,
 		"worktree":    repo.root,
 		"base":        diff.Base,
@@ -591,26 +595,26 @@ func (d *Daemon) verbReviewNote(cs *connState, params json.RawMessage) (any, *ve
 	return out, nil
 }
 
-func (d *Daemon) reviewNoteReceiver(sess *Session, target WindowState, repo reviewRepo, to string) (string, WindowState, *verbError) {
+func (d *Daemon) reviewNoteReceiver(sess *Session, target *WindowState, repo reviewRepo, to string) (string, *WindowState, *verbError) {
 	switch to {
 	case "", target.ID:
 		return "", target, nil
 	case review.NoteToPerson:
-		return review.NoteToPerson, WindowState{}, nil
+		return review.NoteToPerson, nil, nil
 	}
 	state := sess.GetState()
 	if idx, err := findWindowStateIndex(state.Windows, to); err == nil {
-		w := state.Windows[idx]
+		w := &state.Windows[idx]
 		if w.ID == target.ID {
 			return "", target, nil
 		}
-		if isAgentWindow(w) {
+		if isAgentWindow(*w) {
 			if r, verr := d.paneRepo(sess, w); verr == nil && r.root == repo.root {
 				return w.ID, w, nil
 			}
 		}
 	}
-	return "", WindowState{}, verbErrParamVerb(ErrVerbInvalidParams, "to "+echoName(to)+" is not an agent pane of session "+sess.Name()+" in the same worktree", "to", "list-agents", "Nothing was changed. Give person to keep the note for the person, or the name or id of an agent pane that works in this worktree.")
+	return "", nil, verbErrParamVerb(ErrVerbInvalidParams, "to "+echoName(to)+" is not an agent pane of session "+sess.Name()+" in the same worktree", "to", "list-agents", "Nothing was changed. Give person to keep the note for the person, or the name or id of an agent pane that works in this worktree.")
 }
 
 func (d *Daemon) newReviewNote(repo reviewRepo, p reviewNoteParams, text string, author reviewAuthor) (review.Note, *verbError) {
@@ -815,23 +819,23 @@ func (d *Daemon) verbSendReview(cs *connState, params json.RawMessage) (any, *ve
 	return out, nil
 }
 
-func (d *Daemon) reviewSendReceiver(cs *connState, sess *Session, state *SessionState, target WindowState, id string) (WindowState, *verbError) {
+func (d *Daemon) reviewSendReceiver(cs *connState, sess *Session, state *SessionState, target *WindowState, id string) (*WindowState, *verbError) {
 	if id == target.ID {
 		return target, nil
 	}
 	recv, verr := queueTarget(sess, state, id)
 	if verr != nil {
-		return WindowState{}, verr
+		return nil, verr
 	}
 	if pa := cs.paneViewOrNil(); pa != nil {
 		if why := d.typingRefusal(pa, recv, true); why != "" {
-			return WindowState{}, grantForbidden("send-review", pa, why)
+			return nil, grantForbidden("send-review", pa, why)
 		}
 	}
 	return recv, nil
 }
 
-func (d *Daemon) sendReviewTo(cs *connState, sess *Session, state *SessionState, recv WindowState, base string, notes []review.Note, p sendReviewParams) (map[string]any, *verbError) {
+func (d *Daemon) sendReviewTo(cs *connState, sess *Session, state *SessionState, recv *WindowState, base string, notes []review.Note, p sendReviewParams) (map[string]any, *verbError) {
 	e, verr := d.newQueueEntry(cs, sess, state, "", "", p.HumanNonce)
 	if verr != nil {
 		return nil, verr
@@ -875,7 +879,7 @@ func (d *Daemon) sendReviewTo(cs *connState, sess *Session, state *SessionState,
 	}, nil
 }
 
-func (d *Daemon) reviewNoteTargetRefusal(cs *connState, target WindowState) *verbError {
+func (d *Daemon) reviewNoteTargetRefusal(cs *connState, target *WindowState) *verbError {
 	pa := d.paneAuthority(cs)
 	if pa == nil || pa.hosted || pa.grants.Has(GrantAdmin) {
 		return nil
@@ -886,7 +890,7 @@ func (d *Daemon) reviewNoteTargetRefusal(cs *connState, target WindowState) *ver
 	return nil
 }
 
-func (d *Daemon) reviewNoteAuthorRefusal(by string, keyed bool, sess *Session, target WindowState) string {
+func (d *Daemon) reviewNoteAuthorRefusal(by string, keyed bool, sess *Session, target *WindowState) string {
 	switch {
 	case by == queueByHuman || by == queueByShell:
 		return ""
@@ -932,8 +936,8 @@ func (d *Daemon) reviewAuthorName(by string) string {
 	}
 	if sn := d.sessionOfWindow(by); sn != "" {
 		if s := d.manager.GetSession(sn); s != nil {
-			if w, ok := findWindowState(s.GetState(), by); ok {
-				if name := printableClaim(windowLabelOf(w), 40); name != "" {
+			if w, ok := findWindowStatePtr(s.GetState(), by); ok {
+				if name := printableClaim(windowLabelOf(*w), 40); name != "" {
 					return "pane " + name
 				}
 			}
@@ -955,8 +959,8 @@ func (d *Daemon) reviewSender(e *queueEntry) string {
 		name := ""
 		if sn := d.sessionOfWindow(e.origin.window); sn != "" {
 			if s := d.manager.GetSession(sn); s != nil {
-				if w, ok := findWindowState(s.GetState(), e.origin.window); ok {
-					name = printableClaim(windowLabelOf(w), 40)
+				if w, ok := findWindowStatePtr(s.GetState(), e.origin.window); ok {
+					name = printableClaim(windowLabelOf(*w), 40)
 				}
 			}
 		}

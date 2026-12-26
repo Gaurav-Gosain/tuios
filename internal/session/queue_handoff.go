@@ -267,7 +267,7 @@ func (d *Daemon) resumeQueues() {
 		if sess == nil {
 			continue
 		}
-		target, ok := findWindowState(sess.GetState(), s.window)
+		target, ok := findWindowStatePtr(sess.GetState(), s.window)
 		if !ok {
 			continue
 		}

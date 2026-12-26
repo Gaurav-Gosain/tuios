@@ -170,13 +170,13 @@ func (p *PTY) noteLine(data []byte) {
 	p.line.changed()
 }
 
-func (d *Daemon) startsInPlace(pty *PTY, plan resumePlan) bool {
+func (d *Daemon) startsInPlace(pty *PTY, plan *resumePlan) bool {
 	own := plan.protocol != "" || plan.program == nil && resumeLaunchOf(plan.window) != nil
 	touched, _, _ := pty.line.read()
 	return own && !touched
 }
 
-func (d *Daemon) takesResumeLine(pty *PTY, plan resumePlan) bool {
+func (d *Daemon) takesResumeLine(pty *PTY, plan *resumePlan) bool {
 	return plan.protocol == "" && d.settledPrompt(pty).takesLine(pty)
 }
 
@@ -188,7 +188,7 @@ func (d *Daemon) openResumeRow(it AttentionItem) {
 	if sess == nil {
 		return
 	}
-	w, ok := findWindowState(sess.GetState(), it.Window)
+	w, ok := findWindowStatePtr(sess.GetState(), it.Window)
 	if !ok {
 		return
 	}
@@ -217,14 +217,14 @@ func (d *Daemon) openResumeRow(it AttentionItem) {
 	}
 }
 
-func (d *Daemon) resumeInNewPane(sess *Session, plan resumePlan) (resumePlan, error) {
+func (d *Daemon) resumeInNewPane(sess *Session, plan *resumePlan) (resumePlan, error) {
 	release, ok := d.pipes.tryHold("An agent is starting")
 	if !ok {
-		return plan, errResumeGone
+		return *plan, errResumeGone
 	}
 	defer release()
 	old := plan.window
-	fresh := old
+	fresh := *old
 	fresh.ID = uuid.NewString()
 	side := layout.SideRight
 	if pty := sess.GetPTY(old.PTYID); pty != nil {
@@ -240,19 +240,19 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan resumePlan) (resumePlan, er
 	undo := func() {}
 	if plan.program != nil {
 		if !d.takeProgram(sess, plan) {
-			return plan, errResumeNothing
+			return *plan, errResumeNothing
 		}
 		bin, path, remove, err := d.programResumeFile(plan.program)
 		if err != nil {
 			d.offerProgram(sess, old.ID, plan.program)
-			return plan, err
+			return *plan, err
 		}
 		opts.Command = []string{bin, resumeProgramCommand, path}
 		undo = func() { remove(); d.offerProgram(sess, old.ID, plan.program) }
 	} else {
-		a, err := d.resumeArgsOf(sess.Name(), fresh)
+		a, err := d.resumeArgsOf(sess.Name(), &fresh)
 		if err != nil {
-			return plan, err
+			return *plan, err
 		}
 		opts.Command = a.argv
 		if plan.protocol == "" {
@@ -267,10 +267,12 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan resumePlan) (resumePlan, er
 		d.markProtocolPane(fresh.ID, plan.protocol)
 		undo = func() { d.unmarkProtocolPane(fresh.ID) }
 	}
+	protocol := plan.protocol != ""
+	paneID := fresh.ID
 	onExit := func(id string) {
 		<-added
-		if plan.protocol != "" {
-			d.protocolPTYExited(sess, fresh.ID, id)
+		if protocol {
+			d.protocolPTYExited(sess, paneID, id)
 		}
 		d.notifyPTYClosed(sess.ID, id)
 	}
@@ -282,7 +284,7 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan resumePlan) (resumePlan, er
 	}
 	if err != nil {
 		undo()
-		return plan, err
+		return *plan, err
 	}
 	if plan.program == nil {
 		err = sess.mutateState(func(st *SessionState) error {
@@ -299,18 +301,19 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan resumePlan) (resumePlan, er
 			return nil
 		})
 		if err != nil {
-			return plan, err
+			return *plan, err
 		}
 	}
 	d.attention.closeResume(sess.Name(), old.ID, AttentionClosedResolved)
 	if plan.program == nil {
 		d.noteAgentStarted(sess, win.ID)
 	}
-	plan.window, plan.newPane = win, true
-	return plan, nil
+	out := *plan
+	out.window, out.newPane = &win, true
+	return out, nil
 }
 
-func resumedDirect(program string, w WindowState) *directAgent {
+func resumedDirect(program string, w *WindowState) *directAgent {
 	return &directAgent{Program: program, Led: w.AgentLaunch != nil && w.AgentLaunch.Led, Resumed: time.Now()}
 }
 
@@ -331,7 +334,7 @@ func noStartWords(code int) string {
 	return "it did not start (exit status " + strconv.Itoa(code) + ")"
 }
 
-func (d *Daemon) watchTypedResume(sess *Session, pty *PTY, before WindowState, seq uint64) {
+func (d *Daemon) watchTypedResume(sess *Session, pty *PTY, before *WindowState, seq uint64) {
 	left := false
 	for deadline := time.Now().Add(resumeProof); time.Now().Before(deadline); {
 		if !d.pauseResumes(resumeProofPoll) || pty.IsExited() {
@@ -359,8 +362,8 @@ func (d *Daemon) watchTypedResume(sess *Session, pty *PTY, before WindowState, s
 	}
 }
 
-func (d *Daemon) reopenResume(sess *Session, before WindowState, code int) {
-	back := before
+func (d *Daemon) reopenResume(sess *Session, before *WindowState, code int) {
+	back := *before
 	err := sess.mutateState(func(st *SessionState) error {
 		idx, err := findWindowStateIndex(st.Windows, before.ID)
 		if err != nil {
@@ -378,20 +381,20 @@ func (d *Daemon) reopenResume(sess *Session, before WindowState, code int) {
 		return nil
 	})
 	if err == nil {
-		d.agentEnded(sess, back, noStartWords(code), false)
+		d.agentEnded(sess, &back, noStartWords(code), false)
 	}
 }
 
 func (d *Daemon) offerProgram(sess *Session, window string, sp *SavedProgram) {
 	d.programOffers.put(window, sp)
-	if w, ok := findWindowState(sess.GetState(), window); ok {
+	if w, ok := findWindowStatePtr(sess.GetState(), window); ok {
 		if pty := sess.GetPTY(w.PTYID); pty != nil {
 			pty.offered.Store(sp)
 		}
 	}
 }
 
-func (d *Daemon) takeProgram(sess *Session, plan resumePlan) bool {
+func (d *Daemon) takeProgram(sess *Session, plan *resumePlan) bool {
 	if !d.programOffers.take(plan.window.ID, plan.program) {
 		return false
 	}
@@ -406,7 +409,7 @@ func (d *Daemon) dropOfferedProgram(it AttentionItem) {
 	if sess == nil {
 		return
 	}
-	if w, ok := findWindowState(sess.GetState(), it.Window); ok {
+	if w, ok := findWindowStatePtr(sess.GetState(), it.Window); ok {
 		if pty := sess.GetPTY(w.PTYID); pty != nil {
 			pty.offered.Store(nil)
 		}
@@ -418,7 +421,7 @@ func (d *Daemon) resumeKept(it AttentionItem) bool {
 	if sess == nil || it.Host != "" || d.resumeAgents == resumeModeOff {
 		return false
 	}
-	w, ok := findWindowState(sess.GetState(), it.Window)
+	w, ok := findWindowStatePtr(sess.GetState(), it.Window)
 	if !ok || it.AgentSessionID == "" {
 		return ok && d.programOffers.get(it.Window) != nil
 	}

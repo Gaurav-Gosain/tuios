@@ -362,7 +362,7 @@ func (d *Daemon) keepEndedAgent(sess *Session, p *PTY, tell bool) bool {
 	}
 	p.resumeMu.Lock()
 	defer p.resumeMu.Unlock()
-	w, ok := findWindowState(sess.GetState(), p.windowID)
+	w, ok := findWindowStatePtr(sess.GetState(), p.windowID)
 	if !ok || w.PTYID != p.ID {
 		return false
 	}
@@ -383,7 +383,7 @@ func (d *Daemon) keepEndedAgent(sess *Session, p *PTY, tell bool) bool {
 	return led || w.AgentSessionID != ""
 }
 
-func (d *Daemon) agentEnded(sess *Session, w WindowState, why string, tellLead bool) {
+func (d *Daemon) agentEnded(sess *Session, w *WindowState, why string, tellLead bool) {
 	if !d.agentsEnabled() {
 		return
 	}
@@ -400,10 +400,10 @@ func (d *Daemon) agentEnded(sess *Session, w WindowState, why string, tellLead b
 		return
 	}
 	e := agentEnd{
-		session: sess.Name(), window: w.ID, name: windowNameOrID(w), why: why,
+		session: sess.Name(), window: w.ID, name: windowNameOrID(*w), why: why,
 		resume: resumable, risky: o.risky, left: o.left,
 	}
-	for _, lead := range d.newsLeads(childLinkOf(&w)) {
+	for _, lead := range d.newsLeads(childLinkOf(w)) {
 		d.ends.add(lead, time.Now(), []agentEnd{e}, childNews{})
 	}
 }
@@ -452,7 +452,7 @@ func (d *Daemon) noteShellAgentEnd(sess *Session, ev SessionEvent) {
 	if ev.ExitCode == nil || *ev.ExitCode <= 0 || *ev.ExitCode == exitInterrupted {
 		return
 	}
-	w, ok := findWindowState(sess.GetState(), ev.Window)
+	w, ok := findWindowStatePtr(sess.GetState(), ev.Window)
 	if !ok || w.AgentLaunch == nil || !w.AgentLaunch.Led || w.AgentSessionID == "" || !agentWasLive(w) {
 		return
 	}
@@ -645,7 +645,7 @@ func (d *Daemon) waitResumed(session, window string) {
 		if sess == nil {
 			return
 		}
-		w, ok := findWindowState(sess.GetState(), window)
+		w, ok := findWindowStatePtr(sess.GetState(), window)
 		if !ok || w.AgentState != AgentStateNone || !d.pauseResumes(resumeSettlePoll) {
 			return
 		}
@@ -667,7 +667,7 @@ func (a *attentionStore) resumeOpen(sessionName, window string) bool {
 	return ok
 }
 
-func (d *Daemon) agentMayResume(cs *connState, plan resumePlan, env []string) *verbError {
+func (d *Daemon) agentMayResume(cs *connState, plan *resumePlan, env []string) *verbError {
 	if pa := d.paneAuthority(cs); pa == nil || !pa.inPane() || plan.program != nil {
 		return nil
 	}

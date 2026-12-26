@@ -158,7 +158,7 @@ func paramsObject(params json.RawMessage) (map[string]json.RawMessage, *verbErro
 	return m, nil
 }
 
-func (d *Daemon) mailWakeRefusal(pa *paneAuth, sess *Session, target WindowState) string {
+func (d *Daemon) mailWakeRefusal(pa *paneAuth, sess *Session, target *WindowState) string {
 	if pa.grants.Has(GrantRespond) || target.ID == pa.window {
 		return ""
 	}

@@ -46,7 +46,7 @@ func (o *programOffers) take(window string, sp *SavedProgram) bool {
 	return true
 }
 
-func (d *Daemon) programOfferFor(sessionName string, w WindowState) (resumeOffer, bool) {
+func (d *Daemon) programOfferFor(sessionName string, w *WindowState) (resumeOffer, bool) {
 	sp := w.ProgramResume
 	if sp == nil || len(sp.Argv) == 0 || !d.manager.ProgramResume() {
 		return resumeOffer{}, false
@@ -69,13 +69,13 @@ func (d *Daemon) programOfferFor(sessionName string, w WindowState) (resumeOffer
 		session:   sessionName,
 		window:    w.ID,
 		workspace: w.Workspace,
-		name:      windowLabelOf(w),
+		name:      windowLabelOf(*w),
 		argv:      sp.Argv,
 		program:   sp,
 	}, true
 }
 
-func (d *Daemon) typeProgramResume(sess *Session, pty *PTY, plan resumePlan) (bool, error) {
+func (d *Daemon) typeProgramResume(sess *Session, pty *PTY, plan *resumePlan) (bool, error) {
 	if !d.takeProgram(sess, plan) {
 		return false, errResumeNothing
 	}

@@ -29,10 +29,10 @@ type resumedAgent struct {
 
 type offeredAgent struct {
 	sess   *Session
-	window WindowState
+	window *WindowState
 }
 
-func (o offeredAgent) name() string { return windowNameOrID(o.window) }
+func (o offeredAgent) name() string { return windowNameOrID(*o.window) }
 
 func (d *Daemon) resumeAll(cs *connState, only string, dryRun bool) (any, *verbError) {
 	scope, lead := resumeScopeAll, ""
@@ -72,7 +72,7 @@ func (d *Daemon) agentAsks(cs *connState, window string) bool {
 	if sess == nil {
 		return true
 	}
-	w, ok := findWindowState(sess.GetState(), window)
+	w, ok := findWindowStatePtr(sess.GetState(), window)
 	return !ok || agentWasLive(w)
 }
 
@@ -87,11 +87,12 @@ func (d *Daemon) resumeCandidates(only, lead string) []offeredAgent {
 		if sess == nil {
 			continue
 		}
-		w, ok := findWindowState(sess.GetState(), it.Window)
+		w, ok := findWindowStatePtr(sess.GetState(), it.Window)
 		if !ok || lead != "" && (w.StartedBy == nil || w.StartedBy.Window != lead) {
 			continue
 		}
-		out = append(out, offeredAgent{sess: sess, window: w})
+		row := *w
+		out = append(out, offeredAgent{sess: sess, window: &row})
 	}
 	slices.SortStableFunc(out, func(a, b offeredAgent) int {
 		return cmp.Or(strings.Compare(a.sess.Name(), b.sess.Name()), strings.Compare(a.name(), b.name()))
@@ -109,8 +110,12 @@ func (d *Daemon) resumeOne(cs *connState, o offeredAgent, dryRun bool) resumedAg
 	if err == nil && !dryRun {
 		plan, waits, err = d.resumeNow(cs, o.sess, o.window.ID)
 	}
+	winID := o.window.ID
+	if plan.window != nil && plan.window.ID != "" {
+		winID = plan.window.ID
+	}
 	a := resumedAgent{
-		Session: o.sess.Name(), WindowID: firstNonEmpty(plan.window.ID, o.window.ID), NewPane: plan.newPane, Name: o.name(),
+		Session: o.sess.Name(), WindowID: winID, NewPane: plan.newPane, Name: o.name(),
 		Harness: resumeHarnessOf(o.window), AgentSessionID: o.window.AgentSessionID,
 		LeftOut: plan.left, Warning: ResumeWarning(plan.risky),
 		WaitsFor: waits, Typed: err == nil && !dryRun && waits == "",
@@ -119,7 +124,7 @@ func (d *Daemon) resumeOne(cs *connState, o offeredAgent, dryRun bool) resumedAg
 		a.Command = plan.command()
 	}
 	if err != nil {
-		a.Error = d.resumeError(o.sess, plan, err).Message
+		a.Error = d.resumeError(o.sess, &plan, err).Message
 	}
 	return a
 }
@@ -133,7 +138,7 @@ func (d *Daemon) checkResume(cs *connState, o offeredAgent) (resumePlan, error) 
 	if err != nil {
 		return plan, err
 	}
-	if verr := d.agentMayResume(cs, plan, directEnv(pty)); verr != nil {
+	if verr := d.agentMayResume(cs, &plan, directEnv(pty)); verr != nil {
 		return plan, verr
 	}
 	return plan, nil

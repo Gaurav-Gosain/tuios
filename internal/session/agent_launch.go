@@ -297,7 +297,7 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 		judged.AgentHarness = firstNonEmpty(w.AgentHarness, harnessID)
 		ready := fanReadyStates[w.AgentState.Name()]
 		if !reportedOnly {
-			ready = d.agentReady(judged, fanReadyStates)
+			ready = d.agentReady(&judged, fanReadyStates)
 		}
 		if ready && !reportedOnly && judged.AgentHarness == "codex" {
 			pty := sess.GetPTY(w.PTYID)

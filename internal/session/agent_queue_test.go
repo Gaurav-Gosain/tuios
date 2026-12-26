@@ -90,7 +90,7 @@ func TestQueuedPaneEntryIsCheckedAgainWhenTyped(t *testing.T) {
 // only while that machine's policy still allows write.
 func TestQueueOriginRefusalForALink(t *testing.T) {
 	d, _, sess, _, _, b := queueFixture(t)
-	target, _ := findWindowState(sess.GetState(), b)
+	target, _ := findWindowStatePtr(sess.GetState(), b)
 	e := &queueEntry{origin: queueOrigin{kind: "link", peer: "laptop"}}
 	if why := d.queueOriginRefusal(e, sess, target); why != "" {
 		t.Fatalf("the default policy, which allows write, refused: %s", why)
@@ -108,7 +108,7 @@ func TestQueueOriginRefusalForALink(t *testing.T) {
 // went away holds the strict default and lends a wake nothing.
 func TestQueueOriginRefusalForAProcessOutsidePanes(t *testing.T) {
 	d, _, sess, _, _, b := queueFixture(t)
-	target, _ := findWindowState(sess.GetState(), b)
+	target, _ := findWindowStatePtr(sess.GetState(), b)
 	hook := &paneAuth{window: unplacedWindow, via: "pid", grants: d.manager.grants.defaults()}
 	if !hook.outsideWithAdmin() {
 		t.Fatalf("a hook under the open default (%s) is not outside with admin", hook.grants.String())

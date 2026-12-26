@@ -186,7 +186,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 			return is(PromptAnswerAsks, stillAsks, peek)
 		case p.Stalled:
 			return is(PromptAnswerNotTaken, true, "tuios typed the text, but the agent shows no sign that it took it. The text can still be in the input box."+look)
-		case p.Took && verr == nil && d.readDraftGate(sess, w).draft:
+		case p.Took && verr == nil && d.readDraftGate(sess, &w).draft:
 			said.Taken, said.Proof = false, ""
 			return is(PromptAnswerNotTaken, age >= answerRecordLag, "The input box holds text, and the conversation of the agent does not have yours. It can still be in the box."+look)
 		case !p.Took:

@@ -123,24 +123,24 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	return out, nil
 }
 
-func queueTarget(sess *Session, state *SessionState, window string) (WindowState, *verbError) {
+func queueTarget(sess *Session, state *SessionState, window string) (*WindowState, *verbError) {
 	if window == AgentInboxHuman {
-		return WindowState{}, verbErrParamCmd(ErrVerbNoKeyboard, "human has no pane to type into", "window", "tuios send-agent-message -w human '<your message>'", "human is the person at the attached client. Leave them mail with send-agent-message -w human.")
+		return nil, verbErrParamCmd(ErrVerbNoKeyboard, "human has no pane to type into", "window", "tuios send-agent-message -w human '<your message>'", "human is the person at the attached client. Leave them mail with send-agent-message -w human.")
 	}
 	if window == "" {
 		id, err := focusedWindowID(state)
 		if err != nil {
-			return WindowState{}, mapResolveErr(err, sess)
+			return nil, mapResolveErr(err, sess)
 		}
 		window = id
 	}
 	idx, err := findWindowStateIndex(state.Windows, window)
 	if err != nil {
-		return WindowState{}, mapResolveErr(err, sess)
+		return nil, mapResolveErr(err, sess)
 	}
-	target := state.Windows[idx]
-	if !isAgentWindow(target) {
-		return WindowState{}, hintedVerbError(ErrVerbInvalidParams, "window "+shortWindowID(target.ID)+" runs no agent tuios knows of, so nothing would take a queued prompt", &VerbHint{
+	target := &state.Windows[idx]
+	if !isAgentWindow(*target) {
+		return nil, hintedVerbError(ErrVerbInvalidParams, "window "+shortWindowID(target.ID)+" runs no agent tuios knows of, so nothing would take a queued prompt", &VerbHint{
 			Param:   "window",
 			Verb:    "list-agents",
 			Command: "tuios send-text -w " + shortWindowID(target.ID) + " '<text>'",
@@ -432,7 +432,7 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 	if len(cancelled) > 0 {
 		LogBasic("Cancelled queued %s in session %s", strings.Join(cancelled, ","), sess.Name())
 		for _, window := range stalledIn {
-			if w, ok := findWindowState(state, window); ok {
+			if w, ok := findWindowStatePtr(state, window); ok {
 				d.attention.closeNotice(sess.Name(), window, attentionText(queueStalledSummary(w), attentionMaxSummary))
 			}
 		}

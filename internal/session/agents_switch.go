@@ -171,7 +171,7 @@ func (d *Daemon) callerCwd(cs *connState) string {
 	return ""
 }
 
-func (d *Daemon) offTypingAllowed(pa *paneAuth, target WindowState) bool {
+func (d *Daemon) offTypingAllowed(pa *paneAuth, target *WindowState) bool {
 	if creator, ok := d.paneCreators.Load(target.ID); ok && creator == pa.window {
 		return true
 	}

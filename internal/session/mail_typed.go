@@ -96,7 +96,7 @@ func (d *Daemon) mailSenderMayType(id uint64, sess *Session, target WindowState)
 		}
 	}
 	w.mu.Unlock()
-	return found && d.queueOriginRefusal(&queueEntry{origin: origin}, sess, target) == ""
+	return found && d.queueOriginRefusal(&queueEntry{origin: origin}, sess, &target) == ""
 }
 
 func (d *Daemon) typedMail(sess *Session, window string, sum mailSummary, tally string) (text string, whole []uint64) {

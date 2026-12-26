@@ -159,7 +159,7 @@ func (d *Daemon) leadHold(sess *Session, lead WindowState) time.Duration {
 		return 0
 	}
 	switch {
-	case d.agentReady(lead, fanReadyStates):
+	case d.agentReady(&lead, fanReadyStates):
 		return childQuestionHoldFor()
 	case lead.AgentState == AgentStateWorking:
 		return min(leadBusyHold, childQuestionHoldFor())
@@ -243,10 +243,10 @@ func (a *attentionStore) releaseChildrenOfLocked(window string) {
 	}
 }
 
-func (d *Daemon) childApprovalRefusal(caller string, target WindowState) string {
-	if target.AgentLink == nil || target.ID == caller || agentBlockedBy(target) != harness.PromptKindApproval {
+func (d *Daemon) childApprovalRefusal(caller string, target *WindowState) string {
+	if target.AgentLink == nil || target.ID == caller || agentBlockedBy(*target) != harness.PromptKindApproval {
 		return ""
 	}
 	return "window " + shortWindowID(target.ID) + " is a child agent waiting on an approval, and only the person answers it. " +
-		d.childRefusalWay(caller, target)
+		d.childRefusalWay(caller, *target)
 }

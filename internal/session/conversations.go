@@ -200,7 +200,9 @@ func (d *Daemon) verbListConversations(cs *connState, params json.RawMessage) (a
 	}
 	live := map[string]bool{}
 	for _, s := range d.manager.AllSessions() {
-		for _, w := range s.GetState().Windows {
+		st := s.GetState()
+		for i := range st.Windows {
+			w := &st.Windows[i]
 			if w.AgentSessionID != "" && w.AgentHarness != "" {
 				live[resumeHarnessOf(w)+"\x00"+w.AgentSessionID] = true
 			}

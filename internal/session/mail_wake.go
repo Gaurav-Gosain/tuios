@@ -237,7 +237,7 @@ func (d *Daemon) mailWakeLook(window string) {
 		w.mu.Unlock()
 		return
 	}
-	target, ok := findWindowState(sess.GetState(), window)
+	target, ok := findWindowStatePtr(sess.GetState(), window)
 	if !ok {
 		return
 	}

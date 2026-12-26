@@ -154,7 +154,7 @@ func TestAnAgentThatDoesNotStartKeepsItsRow(t *testing.T) {
 			it, ok := e.offer(id)
 			return ok && it.Ended == "it did not start (exit status 3)"
 		})
-		w, _ := findWindowState(e.sess.GetState(), id)
+		w, _ := findWindowStatePtr(e.sess.GetState(), id)
 		plan, err := e.d.planOf("crew", w)
 		if err != nil || !slices.Contains(plan.argv, "opus") || len(plan.left) > 0 {
 			t.Errorf("the next resume runs %q and omits %q, %v", plan.argv, plan.left, err)

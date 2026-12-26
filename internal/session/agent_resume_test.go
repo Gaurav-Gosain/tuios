@@ -163,10 +163,10 @@ func TestRestoreOffersOnce(t *testing.T) {
 	if w.AgentSessionID != "5f1c-9a3d" {
 		t.Errorf("the next save lost the conversation id: %q", w.AgentSessionID)
 	}
-	if agentWasLive(w) {
+	if agentWasLive(&w) {
 		t.Fatalf("the next save says an agent runs in the new shell: state %q harness %q", w.AgentState, w.AgentHarness)
 	}
-	if o, ok := d.resumeOfferFor("once", w); ok {
+	if o, ok := d.resumeOfferFor("once", &w); ok {
 		t.Errorf("a second restart would offer %v again", o)
 	}
 }
@@ -296,7 +296,7 @@ func TestAutoResumeFallsBackToAsking(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	saved, _ := findWindowState(savedAgentSession("fallback"), "win-agent")
+	saved, _ := findWindowStatePtr(savedAgentSession("fallback"), "win-agent")
 	o, ok := d.resumeOfferFor("fallback", saved)
 	if !ok {
 		t.Fatal("no offer for the resumable pane")
@@ -444,7 +444,7 @@ func TestResumeEndedCommand(t *testing.T) {
 				if err == nil {
 					t.Fatal("resumed during an upgrade")
 				}
-				verr := d.resumeError(sess, plan, err)
+				verr := d.resumeError(sess, &plan, err)
 				if !strings.Contains(verr.Message, "program ended") || verr.Hint == nil || verr.Hint.Command != "echo resumed-conv-123" {
 					t.Fatalf("missing recovery command: %+v", verr)
 				}

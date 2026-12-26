@@ -129,7 +129,7 @@ func TestMailGrantAttachesOnlyThePanesOwnFiles(t *testing.T) {
 func TestMailGrantWakesWithTheFixedLineOnly(t *testing.T) {
 	d, _, a1, _, b1 := mailFixture(t, "read", "write", "mail")
 	sess := d.manager.GetSession("b")
-	target, ok := findWindowState(sess.GetState(), b1)
+	target, ok := findWindowStatePtr(sess.GetState(), b1)
 	if !ok {
 		t.Fatal("b1 not found")
 	}

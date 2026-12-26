@@ -516,7 +516,7 @@ func (s *Session) notePromptHoldFg(windowID, ptyID string, holdAt int64) {
 	}
 }
 
-func (s *Session) promptStillShown(w WindowState) bool {
+func (s *Session) promptStillShown(w *WindowState) bool {
 	s.stateMu.RLock()
 	c := s.agentClaims[w.ID]
 	s.stateMu.RUnlock()

@@ -173,7 +173,7 @@ type paneRest struct {
 	lastOutput int64
 }
 
-func (d *Daemon) readPaneRest(sess *Session, target WindowState) paneRest {
+func (d *Daemon) readPaneRest(sess *Session, target *WindowState) paneRest {
 	r := paneRest{ready: d.agentReady(target, fanReadyStates), stateAt: target.AgentStateAt}
 	if r.ready && d.outputShowsTaking(sess, target) {
 		r.outputRest = true
@@ -215,15 +215,15 @@ type queuedResult struct {
 	Delivering bool
 }
 
-func queueFullError(sess *Session, target WindowState, limit int) *verbError {
+func queueFullError(sess *Session, target *WindowState, limit int) *verbError {
 	return verbErrCmdVerb(ErrVerbQueueFull, "the queue for window "+shortWindowID(target.ID)+" holds "+strconv.Itoa(limit)+" messages, as many as [agents.queue] max allows", "tuios queue ls "+paneArgs(sess, target.ID), "list-queued", "Nothing was queued. Wait for the agent to take what is queued, drop an entry with tuios queue rm, or raise max under [agents.queue] in config.toml.")
 }
 
-func queueBytesError(sess *Session, target WindowState) *verbError {
+func queueBytesError(sess *Session, target *WindowState) *verbError {
 	return verbErrCmdVerb(ErrVerbQueueFull, "the queue for window "+shortWindowID(target.ID)+" holds as many bytes as it may: "+units.Bytes(int64(queuePaneMaxBytes))+" a pane and "+units.Bytes(int64(queueDaemonMaxBytes))+" in all", "tuios queue ls "+paneArgs(sess, target.ID), "list-queued", "Nothing was queued. Wait for the agents to take what is queued, or drop an entry with tuios queue rm.")
 }
 
-func (d *Daemon) queuePrompt(sess *Session, target WindowState, e *queueEntry) (queuedResult, *verbError) {
+func (d *Daemon) queuePrompt(sess *Session, target *WindowState, e *queueEntry) (queuedResult, *verbError) {
 	q := &d.queue
 	limit := q.maxEntries()
 	rest := d.readPaneRest(sess, target)
@@ -382,7 +382,7 @@ func (d *Daemon) sessionHolding(window string) *Session {
 		return nil
 	}
 	for _, sess := range d.manager.AllSessions() {
-		if _, ok := findWindowState(sess.GetState(), window); ok {
+		if _, ok := findWindowStatePtr(sess.GetState(), window); ok {
 			return sess
 		}
 	}
@@ -519,7 +519,7 @@ func (d *Daemon) deliverQueued(window string) {
 	if sess == nil {
 		return
 	}
-	target, ok := findWindowState(sess.GetState(), window)
+	target, ok := findWindowStatePtr(sess.GetState(), window)
 	if !ok {
 		return
 	}
@@ -699,11 +699,14 @@ func (d *Daemon) senderLabel(o queueOrigin) string {
 	if sess == nil {
 		return ""
 	}
-	w, _ := findWindowState(sess.GetState(), o.window)
-	return windowLabelOf(w)
+	w, ok := findWindowStatePtr(sess.GetState(), o.window)
+	if !ok {
+		return ""
+	}
+	return windowLabelOf(*w)
 }
 
-func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (string, string, int64, *promptGate) {
+func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (string, string, int64, *promptGate) {
 	if why := d.queueOriginRefusal(e, sess, target); why != "" {
 		return queueRefused, why, 0, nil
 	}
@@ -734,7 +737,7 @@ func (d *Daemon) typeQueued(sess *Session, target WindowState, e *queueEntry) (s
 	return d.typePromptWhile(sess, target.ID, pastes, submitted, inputQueued)
 }
 
-func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target WindowState) string {
+func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target *WindowState) string {
 	o := e.origin
 	switch o.kind {
 	case queueByHuman, queueByShell:
@@ -788,15 +791,15 @@ func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target WindowS
 	return "the entry names no origin"
 }
 
-func queueStalledSummary(w WindowState) string {
-	name := windowLabelOf(w)
+func queueStalledSummary(w *WindowState) string {
+	name := windowLabelOf(*w)
 	if name == "" {
 		name = "the agent"
 	}
 	return "Your queued message was typed, but " + name + " did not take it. Look at the pane."
 }
 
-func (a *attentionStore) openQueueStalled(sessionName string, w WindowState) string {
+func (a *attentionStore) openQueueStalled(sessionName string, w *WindowState) string {
 	if a == nil {
 		return ""
 	}

@@ -338,7 +338,7 @@ func (s *Session) panesUnmovedLocked() bool {
 			continue
 		}
 		n++
-		if was, ok := s.panesAt[w.ID]; !ok || was != (paneAt{ws: max(w.Workspace, 1), pty: w.PTYID, agent: agentWasLive(*w)}) {
+		if was, ok := s.panesAt[w.ID]; !ok || was != (paneAt{ws: max(w.Workspace, 1), pty: w.PTYID, agent: agentWasLive(w)}) {
 			return false
 		}
 	}
@@ -355,7 +355,7 @@ func (s *Session) notePaneMovesLocked() (map[string]paneAt, bool) {
 	for i := range st.Windows {
 		if w := &st.Windows[i]; !w.Scratch {
 			ws := max(w.Workspace, 1)
-			now[w.ID] = paneAt{ws: ws, pty: w.PTYID, agent: agentWasLive(*w)}
+			now[w.ID] = paneAt{ws: ws, pty: w.PTYID, agent: agentWasLive(w)}
 			held[ws] = true
 		}
 	}

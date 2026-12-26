@@ -121,7 +121,7 @@ func (d *Daemon) workOf(window string) *TaskWork {
 	if sess == nil {
 		return nil
 	}
-	w, ok := findWindowState(sess.GetState(), window)
+	w, ok := findWindowStatePtr(sess.GetState(), window)
 	if !ok {
 		return nil
 	}

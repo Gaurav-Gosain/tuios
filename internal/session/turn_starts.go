@@ -89,10 +89,8 @@ func (d *Daemon) takeTurnStart(s *Session, window string, turn uint64, began int
 	if d.ctx.Err() != nil {
 		return
 	}
-	var target WindowState
-	found := false
-	d.forWindowState(s, window, func(w WindowState) { target, found = w, true })
-	if !found {
+	target, ok := findWindowStatePtr(s.GetState(), window)
+	if !ok {
 		return
 	}
 	repo, verr := d.paneRepo(s, target)

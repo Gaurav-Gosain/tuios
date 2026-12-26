@@ -37,7 +37,7 @@ func (d *Daemon) newPromptGate(sess *Session, windowID string) *promptGate {
 	if err != nil {
 		return g
 	}
-	w := st.Windows[i]
+	w := &st.Windows[i]
 	g.startSeq = w.CompletionSeq
 	g.startState = w.AgentState
 	g.outputCounts = d.outputShowsTaking(sess, w)
@@ -63,7 +63,7 @@ func (g *promptGate) screenShowsTaken() bool {
 	return box.Known && !box.Draft
 }
 
-func (d *Daemon) outputShowsTaking(sess *Session, w WindowState) bool {
+func (d *Daemon) outputShowsTaking(sess *Session, w *WindowState) bool {
 	harnessID := firstNonEmpty(w.AgentHarness, sess.agentClaimFor(w.ID).harness)
 	reg := d.agentMatcher.registry
 	return reg == nil || harnessID == "" || !reg.CanProveWorking(harnessID)
