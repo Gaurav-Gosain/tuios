@@ -19,6 +19,7 @@ const (
 	childLookEvery   = 250 * time.Millisecond
 	childLookSettle  = 100 * time.Millisecond
 	childUnreadAfter = 5 * time.Second
+	childEndSettle   = 5 * time.Second
 	childLinesInMail = 40
 )
 
@@ -28,6 +29,8 @@ type childWait struct {
 	since     time.Time
 	timedLead PaneRef
 	expired   bool
+	forPerson bool
+	pause     *childPause
 }
 
 type childWaitTable struct {
@@ -64,12 +67,44 @@ func (t *childWaitTable) tell(window string, p childPrompt, lead PaneRef) bool {
 	} else if w.key == p.key && (w.expired || w.may == p.may) {
 		return false
 	}
-	w.key, w.may, w.expired = p.key, p.may, false
+	w.key, w.may, w.expired, w.forPerson = p.key, p.may, false, p.forPerson()
 	w.timedLead = PaneRef{}
 	if p.clock != "" {
 		w.timedLead = lead
 	}
 	return true
+}
+
+type childPause struct{ timer *time.Timer }
+
+func (t *childWaitTable) pauseWait(window string, over func(*childPause)) {
+	if t.count.Load() == 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if w := t.waits[window]; w != nil && w.pause == nil {
+		pause := new(childPause)
+		pause.timer = time.AfterFunc(childEndSettle, func() { over(pause) })
+		w.pause = pause
+	}
+}
+
+func (t *childWaitTable) goOn(window string) {
+	if t.count.Load() == 0 {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	w := t.waits[window]
+	if w == nil || w.pause == nil {
+		return
+	}
+	w.pause.timer.Stop()
+	w.pause = nil
+	if !w.forPerson {
+		w.key = ""
+	}
 }
 
 func (t *childWaitTable) again(window string) {
@@ -80,15 +115,18 @@ func (t *childWaitTable) again(window string) {
 	}
 }
 
-func (t *childWaitTable) end(window string) *childWait {
+func (t *childWaitTable) end(window string, pause *childPause) *childWait {
 	if t.count.Load() == 0 {
 		return nil
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	w := t.waits[window]
-	if w == nil {
+	if w == nil || pause != nil && w.pause != pause {
 		return nil
+	}
+	if w.pause != nil {
+		w.pause.timer.Stop()
 	}
 	delete(t.waits, window)
 	t.count.Add(-1)
@@ -101,22 +139,28 @@ func (t *childWaitTable) holds(window string) bool {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.waits[window] != nil
+	w := t.waits[window]
+	return w != nil && w.pause == nil
 }
 
 func (d *Daemon) noteChildWaitEvent(ev SessionEvent) {
 	switch ev.Type {
 	case EventWindowClosed:
-		d.childWaitEnded(ev.Window, "its pane closed")
+		d.childWaitEnded(ev.Window, "its pane closed", nil)
 		d.leadMailMu.Lock()
 		delete(d.leadMail, ev.Window)
 		d.leadMailMu.Unlock()
 		d.trustedRepos.windowClosed(ev.Window)
 	case EventAgentState, eventAttentionDetail:
 		if ev.State != AgentStateNeedsInput.Name() {
-			d.childWaitEnded(ev.Window, "it is "+ev.State)
+			d.childWaits.pauseWait(ev.Window, func(pause *childPause) {
+				if d.ctx.Err() == nil {
+					d.childWaitEnded(ev.Window, "it is "+ev.State, pause)
+				}
+			})
 			return
 		}
+		d.childWaits.goOn(ev.Window)
 		go func() {
 			if ev.hookHarness == "" && ev.link.linked {
 				d.childWaitLook(ev.Window)
@@ -128,8 +172,8 @@ func (d *Daemon) noteChildWaitEvent(ev SessionEvent) {
 	}
 }
 
-func (d *Daemon) childWaitEnded(window, why string) {
-	if wait := d.childWaits.end(window); wait != nil {
+func (d *Daemon) childWaitEnded(window, why string, pause *childPause) {
+	if wait := d.childWaits.end(window, pause); wait != nil {
 		LogBasic("Child agent %s waits no more after %s: %s", shortWindowID(window), time.Since(wait.since).Round(100*time.Millisecond), why)
 		if wait.timedLead.Window != "" {
 			go d.endApprovalMail(wait.timedLead, window)
@@ -254,6 +298,14 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 	if !limited && !d.attention.limitParentHold(sess.Name(), window, hold) && !last {
 		return false
 	}
+	if full == nil && p.forPerson() && !p.expired() && promptUnsettled(w) {
+		time.AfterFunc(childUnreadAfter-time.Since(time.Unix(0, w.AgentStateAt)), func() {
+			if d.ctx.Err() == nil {
+				d.childWaitLook(window)
+			}
+		})
+		return true
+	}
 	if !d.childWaits.tell(window, p, lead) {
 		return true
 	}
@@ -346,6 +398,8 @@ func approvalClock(w WindowState, key string) (string, string) {
 	}
 	return key[:m[2]] + key[m[3]:], key[m[2]:m[3]]
 }
+
+func (p childPrompt) forPerson() bool { return !p.may && !p.mayDeny }
 
 func (p childPrompt) expired() bool {
 	return p.clock != "" && strings.Trim(p.clock, "0:") == ""

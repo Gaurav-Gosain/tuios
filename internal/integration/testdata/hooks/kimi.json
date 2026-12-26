@@ -2,7 +2,7 @@
   {
     "name": "SessionStart",
     "payload": {"hook_event_name": "SessionStart", "session_id": "km-1", "session_title": "t", "client_type": "kimi_code_cli", "cwd": "/src", "source": "startup"},
-    "want": {"state": "idle", "agent_session_id": "km-1"}
+    "want": {"state": "idle", "session_start": true, "agent_session_id": "km-1"}
   },
   {
     "name": "UserPromptSubmit",

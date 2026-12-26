@@ -73,7 +73,8 @@ type AgentReport struct {
 	HarnessIsCaller bool
 	harnessGone     bool
 	// SessionStart marks the report of a conversation starting or resuming,
-	// as the hook's SessionStart sends it. It only matters with SharedServer.
+	// as the hook's SessionStart sends it. With SharedServer it lets another
+	// conversation take the pane. The rest it reports ends no turn.
 	SessionStart bool
 	// SharedServer is set by the daemon, from the manifest of the harness the
 	// report names, for a harness that runs every conversation's hooks from
@@ -391,6 +392,9 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 			if r.HarnessPID <= 1 || owner <= 1 || owner == r.HarnessPID {
 				next.finishSince = cmp.Or(claim.finishSince, w.AgentStateAt)
 			}
+		}
+		if r.SessionStart && r.State == AgentStateIdle && prev == AgentStateWorking {
+			s.setTurnLocked(w.ID, agentTurn{counted: true, none: true})
 		}
 		w.AgentState = r.State
 		w.AgentMessage = message

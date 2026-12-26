@@ -16,6 +16,13 @@ type agentTurn struct {
 	overJob bool
 	counted bool
 	byJob   bool
+	none    bool
+}
+
+func (s *Session) restsWithoutTurn(window string) bool {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	return s.agentTurns[window].none
 }
 
 func agentStateFinishes(state AgentState) bool {
@@ -85,6 +92,7 @@ func (s *Session) noteAgentTurnsLocked(before lifecycleSnapshot, now int64) {
 				end = turn.workEnd
 			}
 			switch {
+			case turn.none:
 			case overJob:
 				s.setTurnLocked(w.ID, agentTurn{since: since, overJob: true})
 			case w.AgentState == AgentStateDone || end-since >= int64(agentMinTurn):

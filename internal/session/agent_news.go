@@ -22,6 +22,8 @@ const (
 	newsReadKept     = time.Minute
 	newsWordsMax     = 160
 	newsLinesMax     = 24
+
+	goneLeft = "it left the pane"
 )
 
 // LinkLead names the pane on another machine that started an agent here. See
@@ -62,6 +64,7 @@ type newsLine struct {
 	held             *heldTurn
 	name, args, text string
 	finished         bool
+	window, limit    string
 	open             bool
 	turn             uint64
 }
@@ -80,6 +83,7 @@ type newsFact struct {
 }
 
 type newsRelay struct {
+	limits  map[string]string
 	compact bool
 	Unsent  bool       `json:"unsent,omitempty"`
 	As      string     `json:"as,omitempty"`
@@ -184,7 +188,7 @@ func (d *Daemon) noteChildNews(s *Session, session string, ev SessionEvent) {
 		if d.ends.starts(ev.Window) {
 			return
 		}
-		n.gone = "it left the pane"
+		n.gone = goneLeft
 	default:
 		return
 	}
@@ -238,7 +242,7 @@ func (b *leadBatch) addNews(n childNews) {
 	if n.held == nil {
 		n.held = b.news[i].held
 	}
-	if b.lead.host == "" && b.news[i].gone != "" {
+	if b.lead.host == "" && b.news[i].gone != "" && b.news[i].gone != goneLeft {
 		n.gone = b.news[i].gone
 	}
 	b.news[i] = n
@@ -516,7 +520,7 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 	if !d.leadMayRead(lead, session) {
 		return line, state, 0, false
 	}
-	line = newsLine{name: AgentName(name, 40), args: lead.args(session, n.window)}
+	line = newsLine{name: AgentName(name, 40), args: lead.args(session, n.window), window: n.window}
 	if line.name == "" {
 		line.name = shortWindowID(n.window)
 	}
@@ -542,7 +546,7 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 		}
 		line.text = "still works, but it sent no report for " + newsDuration(time.Duration(d.silent.ns.Load())) + ". Look at its pane."
 		return line, AgentStateUnknown, n.at, true
-	case finishState(w.AgentState) && n.finished && w.ShownWaitsOn() == "":
+	case finishState(w.AgentState) && n.finished && w.ShownWaitsOn() == "" && !sess.restsWithoutTurn(w.ID):
 		line.turn = w.CompletionSeq
 		line.held, line.open = d.turnEvidence(sess, w, n.held)
 		if line.open {
@@ -561,7 +565,8 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 	case w.AgentState == AgentStateErrored:
 		line.text = "stopped on an error." + newsQuote(" It said: ", w.AgentMessage)
 	case w.AgentState == AgentStateLimitReached:
-		line.text = "stopped on its usage limit." + newsQuote(" The reset: ", agentLimitResets(&w))
+		line.limit = agentLimitResets(&w)
+		line.text = "stopped on its usage limit." + newsQuote(" The reset: ", line.limit)
 	case w.AgentState == AgentStateNeedsInput && lead.asks:
 		switch agentBlockedBy(w) {
 		case harness.PromptKindApproval:
@@ -645,6 +650,9 @@ func (d *Daemon) tellLead(lead newsLead, alarm uint64) {
 			d.ends.hold(lead, n, r)
 			continue
 		}
+		if d.ends.limitTold(lead.key(), line) {
+			continue
+		}
 		lines = append(lines, line)
 		if lead.host != "" {
 			relay.Facts = append(relay.Facts, newsFact{Window: n.window, Session: n.session, Name: n.name, Ended: n.gone, State: state, Turn: line.turn, At: n.at})
@@ -681,6 +689,7 @@ func (d *Daemon) sendLocalNews(lead newsLead, lines []newsLine, ends []agentEnd,
 	}
 	hurry := len(ends) > 0
 	for _, l := range lines {
+		d.ends.recordLimit(lead.key(), l.window, l.limit)
 		hurry = hurry || !l.finished
 	}
 	if hurry {
@@ -817,7 +826,13 @@ func (d *Daemon) currentNews(e outboxEntry) (json.RawMessage, *newsRelay) {
 			return nil, e.News
 		case line.open:
 			f.Deferred = true
-		case ok:
+		case ok && !d.ends.limitTold(lead.key(), line):
+			if line.limit != "" {
+				if selected.limits == nil {
+					selected.limits = make(map[string]string)
+				}
+				selected.limits[f.Window] = line.limit
+			}
 			lines = append(lines, line)
 		default:
 			continue

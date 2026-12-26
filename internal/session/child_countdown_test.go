@@ -25,7 +25,7 @@ func TestClaudeApprovalCountdownMail(t *testing.T) {
 		}
 	}
 	f.d.childWaitLook(f.window)
-	f.d.childWaitEnded(f.window, "it is working")
+	f.d.childWaitEnded(f.window, "it is working", nil)
 	got := f.mailOf(2)
 	if len(got) != 2 || !strings.Contains(got[1].Text, "ended") {
 		t.Fatalf("want one notification and one end message, got %+v", got)
@@ -45,6 +45,9 @@ func TestClaudeApprovalCountdownEndsBeforeZero(t *testing.T) {
 	ev := SessionEvent{Type: EventAgentState, Window: f.window, State: AgentStateWorking.Name()}
 	f.d.noteChildWaitEvent(ev)
 	f.d.noteChildWaitEvent(ev)
+	if got := f.leadMail(); len(got) != 1 {
+		t.Fatalf("the lead hears of the end before the prompt is surely gone: %+v", got)
+	}
 	got := f.mailOf(2)
 	if len(got) != 2 || !strings.Contains(got[1].Text, "ended") || strings.Contains(got[1].Text, "blocked") {
 		t.Fatalf("want one end message without guessing the answer: %+v", got)

@@ -108,6 +108,14 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 		}
 	}
 
+	var signIn time.Duration
+	if screenLooked {
+		signIn = s.idle.signInWait(winID, screen.ok && screen.state == AgentStateNeedsInput && screen.kind == harness.PromptKindAuth, time.Now())
+	}
+	if signIn > 0 {
+		screen.ok = false
+	}
+
 	screenIdle := screen.ok && screen.state == AgentStateIdle
 	if title.ok && title.state == AgentStateIdle && screen.ok && screen.state != AgentStateIdle {
 		title.ok = false
@@ -160,6 +168,10 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 			Harness:     hid,
 			paneWroteAt: wrote,
 		})
+	}
+	if signIn > 0 {
+		s.idle.schedule(winID, signIn, func() { s.scanPaneForAgent(ptyID, reg) })
+		return true
 	}
 	if !idleSeen {
 		s.idle.cancel(winID)

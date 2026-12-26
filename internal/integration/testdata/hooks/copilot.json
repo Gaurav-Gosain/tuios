@@ -2,13 +2,13 @@
   {
     "name": "SessionStart",
     "payload": {"hook_event_name": "SessionStart", "session_id": "cp-1", "timestamp": "2026-09-01T10:00:00Z", "cwd": "/src", "source": "startup"},
-    "want": {"state": "idle", "agent_session_id": "cp-1"}
+    "want": {"state": "idle", "session_start": true, "agent_session_id": "cp-1"}
   },
   {
     "name": "sessionStart camelCase",
     "payload": {"sessionId": "cp-2", "timestamp": 1788000000000, "cwd": "/src", "source": "resume"},
     "event": "sessionStart",
-    "want": {"state": "idle", "agent_session_id": "cp-2"}
+    "want": {"state": "idle", "session_start": true, "agent_session_id": "cp-2"}
   },
   {
     "name": "UserPromptSubmit",

@@ -10,6 +10,7 @@ const (
 	idleConfirmCount    = 3
 	idleConfirmCap      = 700 * time.Millisecond
 	agentStartupGrace   = 3 * time.Second
+	signInSettle        = 5 * time.Second
 )
 
 type idlePending struct {
@@ -28,6 +29,25 @@ type idleGate struct {
 	pending map[string]*idlePending
 	seen    map[string]harnessSeen
 	timers  map[string]*time.Timer
+	signIns map[string]time.Time
+}
+
+func (g *idleGate) signInWait(windowID string, asks bool, now time.Time) time.Duration {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if !asks {
+		delete(g.signIns, windowID)
+		return 0
+	}
+	since, ok := g.signIns[windowID]
+	if !ok {
+		if g.signIns == nil {
+			g.signIns = make(map[string]time.Time)
+		}
+		since = now
+		g.signIns[windowID] = now
+	}
+	return max(signInSettle-now.Sub(since), 0)
 }
 
 func (g *idleGate) noteHarnessSeen(windowID, harness string, now time.Time) {
@@ -110,6 +130,7 @@ func (g *idleGate) forget(windowID string) {
 	defer g.mu.Unlock()
 	delete(g.pending, windowID)
 	delete(g.seen, windowID)
+	delete(g.signIns, windowID)
 	if t := g.timers[windowID]; t != nil {
 		t.Stop()
 		delete(g.timers, windowID)

@@ -389,6 +389,13 @@ func TestAntigravityExplicitSignIn(t *testing.T) {
 	s.applyProgramStatus(id, pid, true, nil)
 	feedVT(t, p, clearScreen+"Sign in with Google\r\n")
 	s.scanPaneForAgent(pid, newAgentMatcher(nil).registry)
+	if agentStateOf(t, s, id) == AgentStateNeedsInput {
+		t.Fatal("the first look at a sign-in screen asks the person")
+	}
+	s.idle.mu.Lock()
+	s.idle.signIns[id] = time.Now().Add(-signInSettle)
+	s.idle.mu.Unlock()
+	s.scanPaneForAgent(pid, newAgentMatcher(nil).registry)
 	if w := s.GetState().Windows[0]; w.AgentState != AgentStateNeedsInput || w.AgentKind != "auth" {
 		t.Fatalf("missed sign-in on screen: %s %s", w.AgentState, w.AgentKind)
 	}

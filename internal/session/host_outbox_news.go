@@ -39,7 +39,7 @@ func (o *hostOutbox) sendNews(id uint64) (json.RawMessage, error) {
 		return nil, nil
 	}
 
-	unsent := e.News.Unsent
+	unsent, attempted := e.News.Unsent, e.News.limits
 	deadline := time.Now().Add(saveReplyWait)
 	for {
 		o.mu.Lock()
@@ -48,6 +48,7 @@ func (o *hostOutbox) sendNews(id uint64) (json.RawMessage, error) {
 			o.mu.Unlock()
 			return nil, errNewsWaiting
 		}
+		selected.limits = attempted
 		entry.News, entry.Params = selected, params
 		e = *entry
 		requested := o.saveLocked()
@@ -73,14 +74,33 @@ func (o *hostOutbox) sendNews(id uint64) (json.RawMessage, error) {
 			}
 			return nil, errNewsWaiting
 		}
+		if !unsent {
+			for window, limit := range checked.limits {
+				if attempted[window] != limit {
+					delete(checked.limits, window)
+				}
+			}
+		}
 		o.mu.Lock()
 		entry = o.newsEntryLocked(id)
 		active := entry != nil && entry.News == selected
+		if active {
+			entry.News = checked
+		}
 		o.mu.Unlock()
 		if !active {
 			return nil, errNewsWaiting
 		}
-		return o.call(e.Host, raw)
+		reply, err := o.call(e.Host, raw)
+		if err == nil {
+			lead := e.newsLead().key()
+			for _, f := range checked.Facts {
+				if !f.Deferred {
+					o.d.ends.recordLimit(lead, f.Window, checked.limits[f.Window])
+				}
+			}
+		}
+		return reply, err
 	}
 }
 

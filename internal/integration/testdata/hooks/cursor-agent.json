@@ -2,12 +2,12 @@
   {
     "name": "sessionStart",
     "payload": {"hook_event_name": "sessionStart", "session_id": "cu-1", "cursor_version": "1.7.0", "workspace_roots": ["/src"], "is_background_agent": false, "composer_mode": "agent"},
-    "want": {"state": "idle", "agent_session_id": "cu-1"}
+    "want": {"state": "idle", "session_start": true, "agent_session_id": "cu-1"}
   },
   {
     "name": "sessionStart with a conversation id",
     "payload": {"hook_event_name": "sessionStart", "conversation_id": "cu-2"},
-    "want": {"state": "idle", "agent_session_id": "cu-2"}
+    "want": {"state": "idle", "session_start": true, "agent_session_id": "cu-2"}
   },
   {
     "name": "a background agent's session",

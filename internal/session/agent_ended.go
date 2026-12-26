@@ -108,6 +108,7 @@ type agentEndTable struct {
 	at        map[string]int64
 	reads     []*leadRead
 	closers   map[string]string
+	limits    map[string]string
 	changed   map[string]int64
 	reports   map[string]*workerReports
 	deferred  []heldFinish
@@ -155,6 +156,9 @@ func (t *agentEndTable) add(lead newsLead, now time.Time, ends []agentEnd, n chi
 		return
 	}
 	b := t.batchLocked(lead, now)
+	if n.gone == goneLeft && n.at == 0 {
+		n.at = now.UnixNano()
+	}
 	if len(ends) > 0 {
 		for _, e := range ends {
 			b.addEnd(e)
@@ -171,6 +175,11 @@ func (t *agentEndTable) add(lead newsLead, now time.Time, ends []agentEnd, n chi
 	}
 	wait, longest := gather, gather
 	switch {
+	case n.gone == goneLeft && len(b.ends) == 0:
+		wait, longest = newsLongest, newsLongest
+		if b.timer != nil && b.due.Before(now.Add(wait)) {
+			return
+		}
 	case len(b.ends) > 0:
 		wait, longest = agentEndGather, agentEndLongest
 	case b.urgent:
@@ -228,6 +237,12 @@ func (t *agentEndTable) take(lead string, alarm uint64) (*leadBatch, []*leadRead
 	}
 	b.stop()
 	delete(t.leads, lead)
+	if alarm != 0 {
+		t.keepDeparturesLocked(b, time.Now())
+		if len(b.news) == 0 && len(b.ends) == 0 {
+			return nil, nil
+		}
+	}
 	var reads []*leadRead
 	for _, r := range t.reads {
 		if r.reader == b.lead.reader() {
@@ -235,6 +250,23 @@ func (t *agentEndTable) take(lead string, alarm uint64) (*leadBatch, []*leadRead
 		}
 	}
 	return b, reads
+}
+
+func (t *agentEndTable) keepDeparturesLocked(b *leadBatch, now time.Time) {
+	ready := b.news[:0]
+	for _, n := range b.news {
+		wait := newsLongest - now.Sub(time.Unix(0, n.at))
+		if n.window == "" || n.gone != goneLeft || wait <= 0 || slices.ContainsFunc(b.ends, func(e agentEnd) bool { return e.window == n.window }) {
+			ready = append(ready, n)
+			continue
+		}
+		pending := t.batchLocked(b.lead, now)
+		pending.addNews(n)
+		if pending.timer == nil || now.Add(wait).Before(pending.due) {
+			t.armLocked(pending, wait)
+		}
+	}
+	b.news = ready
 }
 
 func (b *leadBatch) stop() {
@@ -304,6 +336,29 @@ func (t *agentEndTable) wasTold(reader, window string, since int64) bool {
 	return ok && at >= since
 }
 
+func (t *agentEndTable) limitTold(lead string, line newsLine) bool {
+	if line.limit == "" {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.limits[lead+" "+line.window] == line.limit
+}
+
+func (t *agentEndTable) recordLimit(lead, window, limit string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	key := lead + " " + window
+	if limit == "" {
+		delete(t.limits, key)
+		return
+	}
+	if t.limits == nil {
+		t.limits = make(map[string]string)
+	}
+	t.limits[key] = limit
+}
+
 func (t *agentEndTable) sent(lead string, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -321,6 +376,11 @@ func (t *agentEndTable) forgetLead(window string) {
 	delete(t.at, k)
 	delete(t.reports, window)
 	delete(t.changed, window)
+	for key := range t.limits {
+		if strings.HasPrefix(key, k+" ") || strings.HasSuffix(key, " "+window) {
+			delete(t.limits, key)
+		}
+	}
 }
 
 func (t *agentEndTable) dropNews(window string) {
