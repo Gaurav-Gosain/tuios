@@ -2,6 +2,8 @@ package tuie2e
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -145,5 +147,47 @@ func TestCLIRefusesNamesThatDoNotExist(t *testing.T) {
 				t.Errorf("ASSERTION: tuios %s printed %q, want the name and %q", strings.Join(c.args, " "), out, c.next)
 			}
 		})
+	}
+}
+
+// TestSetAgentStateTellsARefusal: the command takes the short name of the
+// harness that tuios finds in the pane. A refused report ends with status 1 and
+// says why. A report that its own --if-state holds back ends with status 0.
+func TestSetAgentStateTellsARefusal(t *testing.T) {
+	base := t.TempDir()
+	killDaemon(t, base)
+	gemini := writeAgentScript(t, base, "gemini", "#!/bin/sh\necho gemini ready\nwhile :; do sleep 900; done\n")
+	mustCLI(t, base, "new", "refuse", "--detach")
+	mustCLI(t, base, "new-window", "g", "-s", "refuse", "--", gemini)
+	waitUntil(t, "tuios finds gemini-cli in the pane", uiTimeout, func() (bool, string) {
+		st := readAgentState(t, base, "refuse", "g")
+		return st.Harness == "gemini-cli" && st.State == "working", fmt.Sprintf("%+v", st)
+	})
+	report := func(want int, args ...string) string {
+		t.Helper()
+		_, errOut, err := splitCLI(t, base, append([]string{"set-agent-state", "-s", "refuse", "-w", "g"}, args...)...)
+		got := 0
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			got = exit.ExitCode()
+		} else if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("ASSERTION: set-agent-state %v ended with status %d, want %d\n%s", args, got, want, errOut)
+		}
+		return errOut
+	}
+	if out := report(1, "idle", "--harness", "codex"); !strings.Contains(out, "Not applied: another agent holds this pane") || !strings.Contains(out, "working") {
+		t.Errorf("ASSERTION: the refusal says %q, want the reason and the state", out)
+	}
+	if out := report(0, "idle", "--if-state", "needs_input"); !strings.Contains(out, "--if-state") {
+		t.Errorf("ASSERTION: a report held back by --if-state says %q, want the reason", out)
+	}
+	if out := report(0, "idle", "--harness", "gemini"); out != "" {
+		t.Errorf("ASSERTION: a report with the short name says %q, want nothing", out)
+	}
+	if st := readAgentState(t, base, "refuse", "g"); st.State != "idle" || st.Harness != "gemini-cli" {
+		t.Errorf("ASSERTION: the pane reads %+v, want idle and gemini-cli", st)
 	}
 }

@@ -373,8 +373,15 @@ func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adopt
 	}
 
 	windows := make(map[string]WindowState, len(st.Windows))
-	for _, w := range st.Windows {
-		windows[w.ID] = w
+	for i := range st.Windows {
+		w := &st.Windows[i]
+		w.AgentHarness = d.harnessNamed(w.AgentHarness)
+		w.AgentSessionHarness = d.harnessNamed(w.AgentSessionHarness)
+		if a := rec.Agents[w.ID]; a.SharedHarness != "" {
+			a.SharedHarness = d.harnessNamed(a.SharedHarness)
+			rec.Agents[w.ID] = a
+		}
+		windows[w.ID] = *w
 	}
 	sess.applyReportColors(rec.ReportColors.Bg, rec.ReportColors.Fg, rec.ReportColors.Palette)
 	sessionID := sess.ID

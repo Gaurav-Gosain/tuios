@@ -3930,7 +3930,7 @@ tuios set-agent-state <state> [flags]
 - `-w, --window <id-or-name>`: Target window (default: the pane this runs in, else the focused one)
 - `-m, --message <text>`: Short note reported with the state
 - `--source <source>`: Where the state came from: `report`, `osc`, `screen`, `stall` (default: `report`)
-- `--harness <id>`: Id of the harness the state is about, e.g. `claude-code`
+- `--harness <id>`: Id of the harness the state is about, e.g. `claude-code`. The short names that `tuios start-agent` takes, such as `claude` and `gemini`, also work
 - `--kind <kind>`: What a `needs_input` state waits for: `approval`, `question` or `auth`. Only valid with `needs_input`
 - `--agent-session-id <id>`: The harness's own conversation id. Stored on the pane, and turns on the nested-session guard (below). For a harness whose manifest has a `session_file`, it also joins the pane to the transcript the id names once that file exists (see [the protocol](protocol.md))
 - `--transcript-path <path>`: The transcript file the harness writes. For a harness whose manifest has a transcript reader, the pane is joined to this exact file
@@ -3976,15 +3976,17 @@ never overrides anything. See
 [Agent state](AGENT_STATE.md#the-one-exception-a-visible-blocker).
 
 `report` is the default, so a caller written before sources existed keeps its
-authority. A report the daemon declines prints to stderr and leaves the state
-alone:
+authority. When tuios refuses a report, the state does not change. The command
+says why on stderr and ends with exit status 1:
 
 ```
 Not applied: a higher-ranked source owns this pane. It still reports working.
 ```
 
 The other refusals name their own reason on that line: an `--if-state` that did
-not hold, or a nested run from another conversation or another harness.
+not hold, or a nested run from another conversation or another harness. An
+`--if-state` that did not hold is your own condition, so the exit status is 0.
+`tuios agent-hook` always ends with exit status 0.
 
 **Examples:**
 ```bash

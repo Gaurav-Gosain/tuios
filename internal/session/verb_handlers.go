@@ -1411,6 +1411,7 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
+	p.Harness = d.harnessNamed(p.Harness)
 	if verr := checkActivityReport(p.Activity, activityEvents); verr != nil {
 		return nil, verr
 	}
@@ -1667,6 +1668,7 @@ func (d *Daemon) verbReportAgentActivity(cs *connState, params json.RawMessage) 
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
+	p.Harness = d.harnessNamed(p.Harness)
 	if p.Activity == nil {
 		return nil, invalidParam("activity", "activity is required: the hook event to record, with its event")
 	}
@@ -1731,7 +1733,7 @@ func (d *Daemon) verbSetAgentSession(cs *connState, params json.RawMessage) (any
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
-	harnessID := strings.TrimSpace(p.Harness)
+	harnessID := d.harnessNamed(strings.TrimSpace(p.Harness))
 	if verr := d.checkTranscriptSelection(harnessID, p.TranscriptPath, p.TranscriptLeaf); verr != nil {
 		return nil, verr
 	}

@@ -135,6 +135,15 @@ func lookPathIn(name, pathList string) (string, error) {
 	return "", exec.ErrNotFound
 }
 
+func (d *Daemon) harnessNamed(name string) string {
+	if reg := d.agentMatcher.registry; reg != nil {
+		if m, _, ok := reg.Resolve(name); ok {
+			return m.ID
+		}
+	}
+	return name
+}
+
 func (d *Daemon) resolveAgentLaunch(param, spec, pathList string) (agentLaunch, *verbError) {
 	spec = strings.TrimSpace(spec)
 	words, err := splitAgentWords(spec)

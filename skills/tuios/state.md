@@ -240,14 +240,15 @@ a higher-ranked one. Only `report`, `osc`, `screen` and `stall` are accepted
 over the socket. Leave `--source` alone unless you are writing a detector.
 
 `set-agent-state` prints nothing when the report is applied. A report that
-loses still exits 0 and says so on stderr:
+tuios refuses ends with exit status 1 and says why on stderr:
 
 ```
 Not applied: a higher-ranked source owns this pane. It still reports working.
 ```
 
-A script that must know whether its report took should match that line. Over
-the socket the result carries `applied: false` and a `reason` of `outranked`,
+A report that `--if-state` holds back prints that line too, but ends with exit
+status 0. `--harness` takes the id (`gemini-cli`) or the short name (`gemini`).
+`set-agent-session` works the same way. Over the socket the result carries `applied: false` and a `reason` of `outranked`,
 `if_state`, `foreign_pane`, `foreign_session` or `foreign_harness`.
 `foreign_pane` is a hook whose harness inherited the pane's `TUIOS_PANE_ID`
 but runs outside the pane under a harness daemon, such as a Claude Code

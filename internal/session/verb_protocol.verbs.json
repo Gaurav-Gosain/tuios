@@ -5569,7 +5569,7 @@
       },
       {
         "name": "harness",
-        "description": "Optional id of the harness the state is about, reported back by get-agent-state."
+        "description": "Optional id of the harness the state is about, reported back by get-agent-state. A name that start-agent takes, such as gemini or claude, also works and is stored as the id."
       },
       {
         "name": "kind",

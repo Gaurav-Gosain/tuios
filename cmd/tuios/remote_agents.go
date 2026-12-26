@@ -117,6 +117,7 @@ func runSetAgentState(sessionName, windowTarget, state, message, source, harness
 	}
 	if !res.Applied {
 		fmt.Fprintf(os.Stderr, "Not applied: %s It still reports %s.\n", agentRefusalText(res.Reason), res.State)
+		return refusedReportError(res.Reason)
 	}
 	return nil
 }
@@ -137,8 +138,16 @@ func runSetAgentSession(sessionName, windowTarget, harness, sessionID string) er
 	}
 	if !res.Applied {
 		fmt.Fprintf(os.Stderr, "Not applied: %s The pane keeps %q.\n", agentRefusalText(res.Reason), res.ID)
+		return refusedReportError(res.Reason)
 	}
 	return nil
+}
+
+func refusedReportError(reason string) error {
+	if reason == "" || reason == "if_state" {
+		return nil
+	}
+	return exitStatusError(1)
 }
 
 func agentRefusalText(reason string) string {
@@ -148,7 +157,7 @@ func agentRefusalText(reason string) string {
 	case "foreign_session":
 		return "the pane's agent is mid-turn in another conversation, so this looks like a nested run."
 	case "foreign_harness":
-		return "another harness reported this pane mid-turn, so this looks like a nested run."
+		return "another agent holds this pane, so this looks like a nested run or a wrong --harness name."
 	case "foreign_pane":
 		return "the harness that ran the hook is a background session outside this pane. It inherited the pane's TUIOS_PANE_ID."
 	default:
