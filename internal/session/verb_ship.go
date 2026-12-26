@@ -564,7 +564,7 @@ func (d *Daemon) shipAskPerson(cs *connState, verb string, o shipOutbound, p shi
 		st := sess.GetState()
 		if idx, err := findWindowStateIndex(st.Windows, own); err == nil {
 			w := &st.Windows[idx]
-			item.Window, item.Name = w.ID, windowLabelOf(*w)
+			item.Window, item.Name = w.ID, windowLabelOf(w)
 			item.Harness, item.Workspace = w.AgentHarness, w.Workspace
 		}
 		h, err := d.attention.openAsk(item, true)

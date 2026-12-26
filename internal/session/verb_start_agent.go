@@ -275,7 +275,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		}
 	}
 	if task != nil {
-		holderName := windowLabelOf(win)
+		holderName := windowLabelOf(&win)
 		if reg := d.agentMatcher.registry; p.Name == "" && reg != nil && launch.harness != "" {
 			if m := reg.Lookup(launch.harness); m != nil && m.DisplayName != "" {
 				holderName = m.DisplayName
@@ -332,7 +332,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		"window_id":       win.ID,
 		"pty_id":          win.PTYID,
 		"workspace":       win.Workspace,
-		"name":            windowLabelOf(win),
+		"name":            windowLabelOf(&win),
 		"agent":           launch.harness,
 		"command":         strings.Join(argv, " "),
 		"cwd":             cwd,
@@ -363,7 +363,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		out["task_note"] = taskNote
 	}
 	if w.ID != "" {
-		out["name"] = windowLabelOf(w)
+		out["name"] = windowLabelOf(&w)
 		if h := w.AgentHarness; h != "" {
 			out["agent"] = h
 		}

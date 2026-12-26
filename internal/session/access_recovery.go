@@ -202,7 +202,7 @@ func (d *Daemon) lostAccessItem(sess *Session) (AttentionItem, bool) {
 		if _, live := d.manager.grants.lookup(w.ID); !live || w.LostGrants == nil {
 			continue
 		}
-		if names = append(names, cmp.Or(shownAccessName(windowLabelOf(w)), "pane")+" ("+shortWindowID(w.ID)+")"); len(names) == 1 {
+		if names = append(names, cmp.Or(shownAccessName(windowLabelOf(&w)), "pane")+" ("+shortWindowID(w.ID)+")"); len(names) == 1 {
 			first = w
 		}
 	}
@@ -228,7 +228,7 @@ func (d *Daemon) lostAccessItem(sess *Session) (AttentionItem, bool) {
 		Session: sess.Name(), Window: first.ID, Name: first.CustomName, Summary: summary,
 		Options: []string{"No", giveAccessYes},
 		Access: &AccessAsk{
-			Kind: AccessRestore, Access: had, Who: d.paneWho(first), Wants: "have its access again",
+			Kind: AccessRestore, Access: had, Who: d.paneWho(&first), Wants: "have its access again",
 			Meaning: []string{
 				"The last access change was not saved, so this pane started without access.",
 				"Yes gives it what the saved file says: " + had + ".",

@@ -69,7 +69,10 @@ func (d *Daemon) verbRequestAccess(cs *connState, params json.RawMessage) (any, 
 	if sess == nil {
 		return nil, newVerbError(ErrVerbPTYNotFound, "the pane that asks has closed")
 	}
-	w, _ := findWindowState(sess.GetState(), pa.window)
+	w, ok := findWindowStatePtr(sess.GetState(), pa.window)
+	if !ok {
+		w = &WindowState{}
+	}
 	if why := d.leadMayHold(w, lead, want); why != "" {
 		return nil, verbErrDetail(ErrVerbForbidden, why, "Nothing was asked. Tell the agent that started you, or the person, what you need.")
 	}

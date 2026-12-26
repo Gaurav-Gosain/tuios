@@ -86,7 +86,7 @@ func TestAResumeNeverRunsTheTextOfThePerson(t *testing.T) {
 			}
 			old, _ := findWindowState(e.sess.GetState(), id)
 			w, _ := findWindowState(e.sess.GetState(), fresh)
-			if old.AgentSessionID != "" || w.AgentSessionID != "conv-ui" || w.CustomName != "ui" || windowLabelOf(old) == "ui" || w.Workspace != old.Workspace {
+			if old.AgentSessionID != "" || w.AgentSessionID != "conv-ui" || w.CustomName != "ui" || windowLabelOf(&old) == "ui" || w.Workspace != old.Workspace {
 				t.Errorf("the conversation is in the old pane as %q and in the new one as %q, named %q", old.AgentSessionID, w.AgentSessionID, w.CustomName)
 			}
 			if _, ok := e.offer(id); ok {

@@ -211,7 +211,7 @@ func (d *Daemon) composeQueued(sess *Session, target *WindowState, e *queueEntry
 }
 
 func queueFailedSummary(w *WindowState, why string) string {
-	name := windowLabelOf(*w)
+	name := windowLabelOf(w)
 	if name == "" {
 		name = "the agent"
 	}

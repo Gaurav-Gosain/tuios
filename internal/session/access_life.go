@@ -14,15 +14,15 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
-func (d *Daemon) windowOf(window string) (WindowState, bool) {
+func (d *Daemon) windowOf(window string) (*WindowState, bool) {
 	sess := d.sessionHoldingWindow(window)
 	if sess == nil {
-		return WindowState{}, false
+		return nil, false
 	}
-	return findWindowState(sess.GetState(), window)
+	return findWindowStatePtr(sess.GetState(), window)
 }
 
-func (d *Daemon) paneWho(w WindowState) string {
+func (d *Daemon) paneWho(w *WindowState) string {
 	pane := "pane " + shortWindowID(w.ID)
 	if reg := d.agentMatcher.registry; reg != nil && w.AgentHarness != "" && slices.Contains(reg.IDs(), w.AgentHarness) {
 		return w.AgentHarness + " in " + pane
@@ -36,7 +36,7 @@ func (d *Daemon) offeredAgents(r *accessRecord) []daemonclient.AccessPrompt {
 		a := daemonclient.AccessPrompt{Window: window, Prompt: prompt, Who: "pane " + shortWindowID(window)}
 		if sess := d.sessionHoldingWindow(window); sess != nil {
 			a.Session = sess.Name()
-			if w, ok := findWindowState(sess.GetState(), window); ok {
+			if w, ok := findWindowStatePtr(sess.GetState(), window); ok {
 				a.Who, a.Name = d.paneWho(w), shownAccessName(windowLabelOf(w))
 			}
 		}
@@ -151,7 +151,7 @@ func (d *Daemon) accessPlaceFreedLocked() {
 	s.full = nil
 }
 
-func (d *Daemon) markAccess(cs *connState, sess *Session, w WindowState, r *accessRecord) {
+func (d *Daemon) markAccess(cs *connState, sess *Session, w *WindowState, r *accessRecord) {
 	r.Name, r.Harness, r.Tasks = shownAccessName(windowLabelOf(w)), w.AgentHarness, d.tasksHeldBy(w.ID)
 	var proc harnessProc
 	if pty := sess.GetPTY(w.PTYID); pty != nil && cs != nil {
@@ -173,7 +173,7 @@ func (d *Daemon) markAccess(cs *connState, sess *Session, w WindowState, r *acce
 	}
 }
 
-func (s *Session) frontProgram(w WindowState) harnessProc {
+func (s *Session) frontProgram(w *WindowState) harnessProc {
 	pty := s.GetPTY(w.PTYID)
 	if pty == nil || pty.IsExited() {
 		return harnessProc{}
@@ -263,7 +263,7 @@ func (d *Daemon) tasksHeldBy(window string) []string {
 	return out
 }
 
-func (d *Daemon) checkPaneAccess(w WindowState) {
+func (d *Daemon) checkPaneAccess(w *WindowState) {
 	d.endPaneAccess(w.ID, func(r *accessRecord) bool {
 		if r.Harness == "" && r.endsWithAgent() {
 			r.Harness = w.AgentHarness

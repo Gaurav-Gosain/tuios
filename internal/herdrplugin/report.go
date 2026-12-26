@@ -5,10 +5,10 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
-	"sync"
+
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
 // ReportLine is one line of the trust report: a short label and its text.
@@ -183,9 +183,7 @@ func licencesIn(root, dir string) []Licence {
 	return out
 }
 
-var spdxLine = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`SPDX-License-Identifier:\s*([A-Za-z0-9.+\- ()]{1,64})`)
-})
+var spdxLine = lazyre.New(`SPDX-License-Identifier:\s*([A-Za-z0-9.+\- ()]{1,64})`)
 
 func licenceKind(path string) string {
 	f, err := os.Open(path) //nolint:gosec // a licence file of the plugin, only read

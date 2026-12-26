@@ -97,7 +97,7 @@ func (d *Daemon) fireSettleHook(sess *Session, w WindowState, reason string) {
 	ctx := hooks.Context{
 		SessionID:    sess.Name(),
 		WindowID:     w.ID,
-		WindowName:   windowLabelOf(w),
+		WindowName:   windowLabelOf(&w),
 		Workspace:    w.Workspace,
 		SettleReason: reason,
 		Dir:          w.StartDir,

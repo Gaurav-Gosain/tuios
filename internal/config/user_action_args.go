@@ -1,13 +1,12 @@
 package config
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
 // The types an argument can have.
@@ -34,9 +33,7 @@ type ActionAsk struct {
 	AllowOther  bool     `toml:"allow_other,omitempty"`
 }
 
-var argNameRE = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
-})
+var argNameRE = lazyre.New(`^[a-z][a-z0-9_]{0,31}$`)
 
 // ArgType is the type of the value name: its argument's type, else string.
 func (a UserAction) ArgType(name string) string {

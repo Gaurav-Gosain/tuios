@@ -372,7 +372,7 @@ func (d *Daemon) accessItemAt(r *accessRecord, here, at string) AttentionItem {
 	item.Name = r.Name
 	item.Access.Who = "pane " + shortWindowID(r.Window)
 	if ok {
-		item.Access.Who = d.paneWho(pane)
+		item.Access.Who = d.paneWho(&pane)
 	}
 	mixed := mixedAlphabets(r.Name)
 	if r.Offer {
@@ -470,7 +470,7 @@ func (d *Daemon) accessAskEnded(request string, out askOutcome) {
 	s.saveLocked()
 }
 
-func (d *Daemon) leadMayHold(w WindowState, kind leadKinds, g Grants) string {
+func (d *Daemon) leadMayHold(w *WindowState, kind leadKinds, g Grants) string {
 	if w.StartedBy == nil {
 		return ""
 	}
@@ -486,7 +486,7 @@ func (d *Daemon) leadMayHold(w WindowState, kind leadKinds, g Grants) string {
 }
 
 func (d *Daemon) offerLeadAccess(lead WindowState, child, promptID string) *verbError {
-	if d.leadMayHold(lead, leadStartup, 0) != "" {
+	if d.leadMayHold(&lead, leadStartup, 0) != "" {
 		return nil
 	}
 	s := &d.access
@@ -499,12 +499,12 @@ func (d *Daemon) offerLeadAccess(lead WindowState, child, promptID string) *verb
 	}
 	mark := accessRecord{}
 	if sess := d.sessionHoldingWindow(lead.ID); sess != nil && (r == nil || r.State == AccessOpen && r.Offer && !r.proc().timed) {
-		d.markAccess(nil, sess, lead, &mark)
+		d.markAccess(nil, sess, &lead, &mark)
 	}
 	switch {
 	case r == nil:
 		verr := d.openAccessLocked(&accessRecord{
-			ID: newApprovalID(), Kind: AccessLead, Access: LeadAnswerStartup, Window: lead.ID, Name: shownAccessName(windowLabelOf(lead)),
+			ID: newApprovalID(), Kind: AccessLead, Access: LeadAnswerStartup, Window: lead.ID, Name: shownAccessName(windowLabelOf(&lead)),
 			Harness: mark.Harness, PID: mark.PID, Start: mark.Start,
 			Offer: true, Prompts: map[string]string{child: promptID}, At: time.Now().UnixNano(),
 		})
@@ -622,10 +622,10 @@ func (d *Daemon) noteAccessEvent(ev SessionEvent) {
 		return
 	}
 	go func() {
-		var w WindowState
+		var w *WindowState
 		live := false
 		if sess := d.sessionHoldingWindow(ev.Window); sess != nil {
-			w, live = findWindowState(sess.GetState(), ev.Window)
+			w, live = findWindowStatePtr(sess.GetState(), ev.Window)
 		}
 		if d.ctx.Err() != nil {
 			return
@@ -831,7 +831,7 @@ func (d *Daemon) accessEntries() []AccessEntry {
 		if sess == nil {
 			continue
 		}
-		w, ok := findWindowState(sess.GetState(), r.Window)
+		w, ok := findWindowStatePtr(sess.GetState(), r.Window)
 		if !ok {
 			continue
 		}
@@ -841,7 +841,9 @@ func (d *Daemon) accessEntries() []AccessEntry {
 		add(r.ID, *r, sess, d.paneWho(w))
 	}
 	for _, sess := range d.manager.AllSessions() {
-		for _, w := range sess.GetState().Windows {
+		st := sess.GetState()
+		for i := range st.Windows {
+			w := &st.Windows[i]
 			for _, access := range savedLeadKinds(w.LeadAnswers).names() {
 				if _, ok := known[key(AccessLead, access, w.ID)]; !ok {
 					add(AccessLead+":"+access+":"+w.ID, accessRecord{State: AccessAllowed, Kind: AccessLead, Access: access, Scope: AccessAlways, Window: w.ID},

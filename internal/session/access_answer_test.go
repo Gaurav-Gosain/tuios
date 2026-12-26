@@ -54,7 +54,7 @@ func TestALeadOfferKeepsTheTitleOutOfTheText(t *testing.T) {
 	feedVT(t, pty, "\x1b]0;"+lie+"\x07")
 	f.until("the lead's title is the lie", func() bool {
 		w, _ := findWindowState(f.sess.GetState(), f.lead)
-		return windowLabelOf(w) == lie
+		return windowLabelOf(&w) == lie
 	})
 
 	f.d.childWaitLook(f.window)

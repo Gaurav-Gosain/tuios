@@ -703,7 +703,7 @@ func (d *Daemon) senderLabel(o queueOrigin) string {
 	if !ok {
 		return ""
 	}
-	return windowLabelOf(*w)
+	return windowLabelOf(w)
 }
 
 func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (string, string, int64, *promptGate) {
@@ -792,7 +792,7 @@ func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target *Window
 }
 
 func queueStalledSummary(w *WindowState) string {
-	name := windowLabelOf(*w)
+	name := windowLabelOf(w)
 	if name == "" {
 		name = "the agent"
 	}

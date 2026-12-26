@@ -204,7 +204,7 @@ func TestAMailSaysWhenItHoldsTheEndOfAPrompt(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "tool")
 	w, _ := f.d.windowOf(f.window)
 	for n, want := range map[int]bool{childLinesInMail: false, childLinesInMail + 1: true} {
-		got := f.d.childWaitWords(f.sess, w, childPrompt{may: true, id: "1", lines: strings.Split(strings.Repeat("x\n", n-1)+"x", "\n")})
+		got := f.d.childWaitWords(f.sess, *w, childPrompt{may: true, id: "1", lines: strings.Split(strings.Repeat("x\n", n-1)+"x", "\n")})
 		if strings.Contains(got, "These are the last 40 lines of the prompt. Before you answer, read all of it with tuios peek-prompt ") != want {
 			t.Errorf("%d lines: %s", n, got[:120])
 		}

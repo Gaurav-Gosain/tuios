@@ -668,7 +668,7 @@ func (d *Daemon) waitAgentState(sess *Session, targetID, until string, states ma
 }
 
 func waitAgentData(sess *Session, w *WindowState) map[string]any {
-	return map[string]any{"session": sess.Name(), "window": w.ID, "name": windowLabelOf(*w), "state": w.AgentState.Name()}
+	return map[string]any{"session": sess.Name(), "window": w.ID, "name": windowLabelOf(w), "state": w.AgentState.Name()}
 }
 
 func agentReached(w *WindowState, states map[string]bool) bool {

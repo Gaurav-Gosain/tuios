@@ -249,7 +249,7 @@ func (d *Daemon) verbListQueued(cs *connState, params json.RawMessage) (any, *ve
 				"id":      e.id,
 				"session": sess.Name(),
 				"window":  w.ID,
-				"name":    windowLabelOf(w),
+				"name":    windowLabelOf(&w),
 				"at":      e.at,
 				"by":      e.by,
 				"preview": queuePreview(e.text),

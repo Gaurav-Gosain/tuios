@@ -937,7 +937,7 @@ func (d *Daemon) reviewAuthorName(by string) string {
 	if sn := d.sessionOfWindow(by); sn != "" {
 		if s := d.manager.GetSession(sn); s != nil {
 			if w, ok := findWindowStatePtr(s.GetState(), by); ok {
-				if name := printableClaim(windowLabelOf(*w), 40); name != "" {
+				if name := printableClaim(windowLabelOf(w), 40); name != "" {
 					return "pane " + name
 				}
 			}
@@ -960,7 +960,7 @@ func (d *Daemon) reviewSender(e *queueEntry) string {
 		if sn := d.sessionOfWindow(e.origin.window); sn != "" {
 			if s := d.manager.GetSession(sn); s != nil {
 				if w, ok := findWindowStatePtr(s.GetState(), e.origin.window); ok {
-					name = printableClaim(windowLabelOf(*w), 40)
+					name = printableClaim(windowLabelOf(w), 40)
 				}
 			}
 		}

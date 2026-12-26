@@ -528,7 +528,7 @@ func (d *Daemon) pullNext(sess *Session, window, board, project string, notOwn b
 		if action, _, _ := sess.moveCard(tk, cardMove{kind: moveClaim, by: taskByDispatch, window: window, dispatched: true}, time.Now().UnixNano()); action == "" {
 			return errNoTaskMove
 		}
-		row, prompt, label = taskRow(sess, st, tk), tk.Prompt, windowLabelOf(w)
+		row, prompt, label = taskRow(sess, st, tk), tk.Prompt, windowLabelOf(&w)
 		d.taskEvent(sess, EventTaskClaimed, TaskActionClaimed, window, "dispatch", row)
 		return nil
 	})
@@ -622,7 +622,7 @@ func (d *Daemon) mailHeldCard(sess *Session, win WindowState, row TaskRow, host 
 		}
 		where = " -s " + host + ":" + row.Session
 	}
-	d.mailDispatched(sess, win.ID, windowLabelOf(win), row, prompt, where)
+	d.mailDispatched(sess, win.ID, windowLabelOf(&win), row, prompt, where)
 }
 
 func (d *Daemon) mailDispatched(sess *Session, window, label string, row TaskRow, prompt, where string) {

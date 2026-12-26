@@ -24,7 +24,7 @@ type selectedPane struct {
 func (p selectedPane) key() string { return localAttentionHost + "/" + p.window.ID }
 
 func (p selectedPane) label() string {
-	return p.sess.Name() + "/" + windowLabelOf(p.window) + " (" + shortWindowID(p.window.ID) + ")"
+	return p.sess.Name() + "/" + windowLabelOf(&p.window) + " (" + shortWindowID(p.window.ID) + ")"
 }
 
 func (d *Daemon) parseVerbSelector(text string) (*Selector, *verbError) {
@@ -79,7 +79,7 @@ func (d *Daemon) paneSelectorTarget(sess *Session, w WindowState, group string, 
 		Root:     root,
 		Host:     localAttentionHost,
 		Session:  sess.Name(),
-		Name:     windowLabelOf(w),
+		Name:     windowLabelOf(&w),
 		State:    w.ShownAgentState().Name(),
 		Harness:  firstNonEmpty(w.AgentHarness, sess.agentClaimFor(w.ID).harness),
 		Cwd:      w.Cwd,

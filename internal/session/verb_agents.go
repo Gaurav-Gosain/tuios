@@ -43,7 +43,7 @@ const (
 	askDefaultLines        = 200
 )
 
-func windowLabelOf(w WindowState) string {
+func windowLabelOf(w *WindowState) string {
 	if w.CustomName != "" {
 		return w.CustomName
 	}
@@ -202,7 +202,7 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 		agents = append(agents, map[string]any{
 			"session":          sess.Name(),
 			"window_id":        w.ID,
-			"name":             windowLabelOf(w),
+			"name":             windowLabelOf(&w),
 			"state":            shownState,
 			"last_state":       w.AgentState.Name(),
 			"last_heard_at":    max(w.AgentStateAt, claim.heardAt),
@@ -263,7 +263,7 @@ func resolveMailParty(state *SessionState, target string) (id, label string, err
 	if err != nil {
 		return "", "", err
 	}
-	return state.Windows[idx].ID, windowLabelOf(state.Windows[idx]), nil
+	return state.Windows[idx].ID, windowLabelOf(&state.Windows[idx]), nil
 }
 
 func (d *Daemon) resolveSender(cs *connState, targetSess *Session, from string, anySession bool) (string, string, error) {
@@ -273,7 +273,7 @@ func (d *Daemon) resolveSender(cs *connState, targetSess *Session, from string, 
 	}
 	for _, sess := range d.manager.AllSessions() {
 		if w, ok := findWindowStatePtr(sess.GetState(), from); ok {
-			return w.ID, windowLabelOf(*w) + " in " + sess.Name(), nil
+			return w.ID, windowLabelOf(w) + " in " + sess.Name(), nil
 		}
 	}
 	if ref := d.callerPaneRef(cs); ref != nil {
@@ -375,7 +375,7 @@ func (d *Daemon) sendAgentMessageSelect(cs *connState, p sendAgentMessageParams)
 		q := p
 		q.Select, q.Confirm = "", ""
 		q.Session, q.To = pane.sess.Name(), pane.window.ID
-		row := map[string]any{"session": pane.sess.Name(), "window": pane.window.ID, "name": windowLabelOf(pane.window)}
+		row := map[string]any{"session": pane.sess.Name(), "window": pane.window.ID, "name": windowLabelOf(&pane.window)}
 		res, verr := d.sendAgentMessage(cs, q, true)
 		if verr != nil {
 			row["ok"] = false
@@ -919,7 +919,7 @@ func (d *Daemon) askAgentSelect(cs *connState, p askAgentParams) (any, *verbErro
 	var wg sync.WaitGroup
 	for i, pane := range panes {
 		wg.Go(func() {
-			row := map[string]any{"session": pane.sess.Name(), "window": pane.window.ID, "name": windowLabelOf(pane.window)}
+			row := map[string]any{"session": pane.sess.Name(), "window": pane.window.ID, "name": windowLabelOf(&pane.window)}
 			state := pane.sess.GetState()
 			target, ok := findWindowStatePtr(state, pane.window.ID)
 			if !ok {
@@ -1112,7 +1112,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		"id":                id,
 		"session":           sess.Name(),
 		"window":            target.ID,
-		"name":              windowLabelOf(*target),
+		"name":              windowLabelOf(target),
 		"waited_for":        waitedFor,
 		"queued_behind":     ahead,
 		"waited_turn_ms":    waitedTurn.Milliseconds(),
@@ -1141,7 +1141,7 @@ func (d *Daemon) recordAsk(sess *Session, from, fromLabel string, origin askOrig
 		Origin:     origin.origin,
 		OriginHost: origin.host,
 		To:         target.ID,
-		ToLabel:    windowLabelOf(*target),
+		ToLabel:    windowLabelOf(target),
 		Subject:    question,
 		Text:       reply,
 		SettledBy:  settledBy,

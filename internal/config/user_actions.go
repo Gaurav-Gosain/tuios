@@ -3,13 +3,12 @@ package config
 import (
 	"fmt"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
 // UserActionPrefix starts the action name of every user action.
@@ -132,13 +131,9 @@ func (a UserAction) AsCommand() CommandBinding {
 	return c
 }
 
-var userActionNameRE = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
-})
+var userActionNameRE = lazyre.New(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
-var placeholderRE = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`\{([a-z][a-z0-9._]*)\}`)
-})
+var placeholderRE = lazyre.New(`\{([a-z][a-z0-9._]*)\}`)
 
 var shells = []string{"sh", "bash", "zsh", "dash", "ksh", "fish", "nu", "pwsh", "powershell", "cmd", "cmd.exe"}
 

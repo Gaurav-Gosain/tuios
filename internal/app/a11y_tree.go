@@ -2,16 +2,15 @@ package app
 
 import (
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/a11y"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -273,9 +272,7 @@ func a11yWords(s string) string {
 	return strings.Join(f, " ")
 }
 
-var a11yGap = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`\s{2,}`)
-})
+var a11yGap = lazyre.New(`\s{2,}`)
 
 func a11yRowParts(raw string) (name, key string) {
 	var parts []string

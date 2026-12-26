@@ -576,7 +576,7 @@ func (s *Session) closeDaemonWindow(target, by string, closePTY func(string) err
 		by = "an unnamed caller"
 	}
 	LogBasic("Window %s %q (PTY %s) in session %s closed, asked for by %s",
-		shortID(closed.ID), windowLabelOf(closed), shortID(closed.PTYID), s.Name(), by)
+		shortID(closed.ID), windowLabelOf(&closed), shortID(closed.PTYID), s.Name(), by)
 	if closed.PTYID != "" {
 		_ = closePTY(closed.PTYID)
 	}

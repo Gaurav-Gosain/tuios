@@ -248,7 +248,7 @@ func (d *Daemon) verbSearchPanes(cs *connState, params json.RawMessage) (any, *v
 			matches = append(matches, map[string]any{
 				"session":   pane.sess.Name(),
 				"window":    pane.win.ID,
-				"name":      windowLabelOf(pane.win),
+				"name":      windowLabelOf(&pane.win),
 				"workspace": pane.win.Workspace,
 				"row":       row,
 				"text":      text,
@@ -363,7 +363,7 @@ func (d *Daemon) verbCommandHistory(cs *connState, params json.RawMessage) (any,
 				data: map[string]any{
 					"session":     pane.sess.Name(),
 					"window":      pane.win.ID,
-					"name":        windowLabelOf(pane.win),
+					"name":        windowLabelOf(&pane.win),
 					"seq":         r.Seq,
 					"cmdline":     r.Cmdline,
 					"exit":        exit,

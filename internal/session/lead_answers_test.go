@@ -182,7 +182,7 @@ func TestALeadAnswersOnlyForItsOwnChildren(t *testing.T) {
 	result(t, f.person("set-lead-answers", map[string]any{"session": "crew", "window": f.window, "allow": []string{"startup", "tools"}}))
 	pa := &paneAuth{window: f.window, session: "crew", grants: all, via: "pid"}
 	for what, target := range map[string]string{"itself": f.window, "its parent": f.lead} {
-		w, _ := findWindowState(f.sess.GetState(), target)
+		w, _ := findWindowStatePtr(f.sess.GetState(), target)
 		if got := f.d.leadKindsFor(pa, w); got != 0 {
 			t.Errorf("a child may answer %v for %s", got.names(), what)
 		}
@@ -315,7 +315,7 @@ func TestOneRuleSaysWhoTheParentIs(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "tool")
 	f.let("tools")
 	approval, _ := f.d.windowOf(f.window)
-	question := approval
+	question := *approval
 	question.AgentKind = "question"
 	if agentBlockedBy(question) != "question" {
 		t.Fatalf("the child waits on %q", agentBlockedBy(question))

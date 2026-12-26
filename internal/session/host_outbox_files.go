@@ -343,5 +343,5 @@ func (d *Daemon) mailRefused(e outboxEntry, reason string) {
 	text := "Your message to " + to + " on " + e.Host + " was not delivered, and it does not wait any more.\n\n" +
 		"Reason: " + printableClaim(reason, outboxMaxReason) + "\n\n" +
 		"Correct the cause, then send it again. The message was:\n\n" + p.Text
-	d.mailFromDaemon(sess, e.Sender, windowLabelOf(w), "Not delivered to "+e.Host+": "+cmp.Or(p.Subject, to), text)
+	d.mailFromDaemon(sess, e.Sender, windowLabelOf(&w), "Not delivered to "+e.Host+": "+cmp.Or(p.Subject, to), text)
 }

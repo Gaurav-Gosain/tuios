@@ -513,7 +513,7 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		older = len(sess.olderConversations(&w, d.frontWrote(sess, &w))) > 0
 	}
 	out := &ReadAgentResult{
-		Type: "agent_read", Session: sess.Name(), Window: w.ID, Name: firstNonEmpty(windowLabelOf(w), shortWindowID(w.ID)),
+		Type: "agent_read", Session: sess.Name(), Window: w.ID, Name: firstNonEmpty(windowLabelOf(&w), shortWindowID(w.ID)),
 		State: w.ShownAgentState().Name(), Turns: []ReadAgentTurn{}, Untrusted: true,
 	}
 	switch {

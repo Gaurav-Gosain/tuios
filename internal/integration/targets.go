@@ -15,10 +15,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Gaurav-Gosain/tuios/internal/shquote"
-
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 )
 
@@ -702,9 +702,7 @@ type Status struct {
 	Skill *SkillStatus `json:"skill,omitempty"`
 }
 
-var versionRe = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`TUIOS_INTEGRATION_VERSION=(\d+)|` + managedMarker + ` (\d+)`)
-})
+var versionRe = lazyre.New(`TUIOS_INTEGRATION_VERSION=(\d+)|` + managedMarker + ` (\d+)`)
 
 func parseVersion(s string) int {
 	m := versionRe().FindStringSubmatch(s)
@@ -861,9 +859,7 @@ func hookProgram(cmd, id string) string {
 	return ""
 }
 
-var pluginProgramRe = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`(?:const TUIOS|_TUIOS) = ("(?:[^"\\]|\\.)*")`)
-})
+var pluginProgramRe = lazyre.New(`(?:const TUIOS|_TUIOS) = ("(?:[^"\\]|\\.)*")`)
 
 func unshellWord(s string) string {
 	switch {

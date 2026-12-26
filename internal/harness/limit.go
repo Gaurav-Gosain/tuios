@@ -1,9 +1,9 @@
 package harness
 
 import (
-	"regexp"
 	"strings"
-	"sync"
+
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
 // LimitReset is the reset a harness's usage-limit text names, in the
@@ -40,9 +40,7 @@ func LimitMessage(line, reset string) string {
 
 const limitResetMax = 48
 
-var limitResetRe = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`(?i)(?:\bresets\s+(?:at\s+)?|\bwill reset at\s+|\bcontinuing automatically at\s+|\btry again (?:at\s+)?)([^·\n]+?)(?:\s*·|\.\s|\.$|$)`)
-})
+var limitResetRe = lazyre.New(`(?i)(?:\bresets\s+(?:at\s+)?|\bwill reset at\s+|\bcontinuing automatically at\s+|\btry again (?:at\s+)?)([^·\n]+?)(?:\s*·|\.\s|\.$|$)`)
 
 // RuleLimitReset is the reset a limit_reached rule's screen names, read from
 // the lines of the rule's region as they are on the screen. The message a

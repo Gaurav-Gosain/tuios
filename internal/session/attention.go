@@ -822,7 +822,7 @@ func (a *attentionStore) openHeldPrompt(sessionName string, w WindowState) strin
 		Window:    w.ID,
 		Workspace: w.Workspace,
 		Harness:   w.AgentHarness,
-		Name:      attentionText(windowLabelOf(w), attentionMaxSummary),
+		Name:      attentionText(windowLabelOf(&w), attentionMaxSummary),
 		Summary:   heldPromptSummary,
 	})
 	return heldPromptSummary

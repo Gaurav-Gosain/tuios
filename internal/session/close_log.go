@@ -31,7 +31,7 @@ func (d *Daemon) windowLabel(window string) string {
 	for _, sess := range d.manager.AllSessions() {
 		st := sess.GetState()
 		if idx, err := findWindowStateIndex(st.Windows, window); err == nil {
-			return windowLabelOf(st.Windows[idx])
+			return windowLabelOf(&st.Windows[idx])
 		}
 	}
 	return ""

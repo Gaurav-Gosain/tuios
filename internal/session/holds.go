@@ -3,13 +3,14 @@ package session
 import (
 	"cmp"
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
 // EventHoldChanged says a hold was taken, renewed or released. Hold carries
@@ -38,9 +39,7 @@ const (
 	holdMaxTTL    = 7 * 24 * time.Hour
 )
 
-var holdNameRE = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
-})
+var holdNameRE = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
 
 type holdOwner struct {
 	window  string
@@ -164,7 +163,7 @@ func (d *Daemon) holdRow(e *holdEntry) HoldRow {
 			row.HolderSession = sess.Name()
 			st := sess.GetState()
 			if i, err := findWindowStateIndex(st.Windows, e.owner.window); err == nil {
-				row.HolderName = windowLabelOf(st.Windows[i])
+				row.HolderName = windowLabelOf(&st.Windows[i])
 			}
 			if row.HolderName != "" {
 				row.Label = "pane " + row.HolderName + " (" + shortWindowID(e.owner.window) + ")"

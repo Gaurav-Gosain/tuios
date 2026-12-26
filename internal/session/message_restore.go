@@ -701,7 +701,7 @@ func (d *Daemon) openQuestion(window string, g *queueQuestion) bool {
 	if sess := d.sessionHolding(window); sess != nil {
 		if w, ok := findWindowState(sess.GetState(), window); ok {
 			it.Session, it.Workspace, it.Harness = sess.Name(), w.Workspace, w.AgentHarness
-			it.Name = attentionText(windowLabelOf(w), attentionMaxSummary)
+			it.Name = attentionText(windowLabelOf(&w), attentionMaxSummary)
 		}
 	}
 	q := &d.queue
@@ -784,7 +784,7 @@ func (d *Daemon) askAboutMail(sess *Session, w WindowState, newest uint64) {
 	window := w.ID
 	hold, err := d.attention.openAskEnding(AttentionItem{
 		Session: sess.Name(), Window: window, Workspace: w.Workspace, Harness: w.AgentHarness,
-		Name:    attentionText(windowLabelOf(w), attentionMaxSummary),
+		Name:    attentionText(windowLabelOf(&w), attentionMaxSummary),
 		Summary: "Maybe typed already: the mail of this agent. Look at the pane. The mail stays unread.",
 		Options: []string{again, "Leave it"}, Queued: "mail",
 	}, false, func(request string, out askOutcome) {

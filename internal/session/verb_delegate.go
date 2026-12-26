@@ -356,12 +356,12 @@ func (d *Daemon) mailParent(parent PaneRef, by string, sess *Session, child Wind
 		Kind:    agentMsgDirect,
 		From:    child.ID,
 		To:      pw.ID,
-		ToLabel: windowLabelOf(*pw),
+		ToLabel: windowLabelOf(pw),
 		Subject: subject,
 		Text:    body,
 	}
 	if sess != nil {
-		msg.FromLabel = windowLabelOf(child)
+		msg.FromLabel = windowLabelOf(&child)
 	}
 	if limit := agentMsgMaxText - 256; len(body) > limit {
 		msg.Text = cutUTF8(body, limit)

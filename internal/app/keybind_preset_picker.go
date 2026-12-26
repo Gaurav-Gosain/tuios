@@ -4,13 +4,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
-	"sync"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 )
@@ -162,9 +161,7 @@ type presetSuggestion struct {
 	preset, leader, label string
 }
 
-var tmuxPrefixLine = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`(?m)^[ \t]*set(?:-option)?[ \t]+(?:-\w+[ \t]+)*prefix[ \t]+['"]?(?:C-|\^)([A-Za-z]|[Ss]pace)['"]?(?:[ \t]|$)`)
-})
+var tmuxPrefixLine = lazyre.New(`(?m)^[ \t]*set(?:-option)?[ \t]+(?:-\w+[ \t]+)*prefix[ \t]+['"]?(?:C-|\^)([A-Za-z]|[Ss]pace)['"]?(?:[ \t]|$)`)
 
 const tmuxConfLimit = 64 << 10
 

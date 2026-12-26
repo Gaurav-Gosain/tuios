@@ -1,11 +1,11 @@
 package release
 
 import (
-	"regexp"
 	"runtime/debug"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
 // Stamps are the build identity the release ldflags set in a main package:
@@ -14,9 +14,7 @@ type Stamps struct {
 	Version, Commit, Date, BuiltBy string
 }
 
-var pseudoVersion = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`[-.](\d{14})-([0-9a-f]{12})$`)
-})
+var pseudoVersion = lazyre.New(`[-.](\d{14})-([0-9a-f]{12})$`)
 
 // WithModuleVersion fills the placeholder stamps from the module version the
 // go command records for `go install github.com/Gaurav-Gosain/tuios/cmd/...@v`.

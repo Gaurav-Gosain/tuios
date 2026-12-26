@@ -248,5 +248,5 @@ func (d *Daemon) childApprovalRefusal(caller string, target *WindowState) string
 		return ""
 	}
 	return "window " + shortWindowID(target.ID) + " is a child agent waiting on an approval, and only the person answers it. " +
-		d.childRefusalWay(caller, *target)
+		d.childRefusalWay(caller, target)
 }

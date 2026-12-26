@@ -157,7 +157,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	if !open {
 		return is(PromptAnswerGone, true, "The pane closed.")
 	}
-	out.Name, out.State = firstNonEmpty(windowLabelOf(*w), out.Name), w.ShownAgentState().Name()
+	out.Name, out.State = firstNonEmpty(windowLabelOf(w), out.Name), w.ShownAgentState().Name()
 	here, asks := isAgentWindow(*w), w.AgentState == AgentStateNeedsInput
 	stillAsks := asks && !d.answeredJustNow(sess, w)
 	peek := "The agent waits on a prompt. To see it, run tuios peek-prompt " + paneArgs(sess, w.ID)

@@ -69,7 +69,7 @@ func (d *Daemon) programOfferFor(sessionName string, w *WindowState) (resumeOffe
 		session:   sessionName,
 		window:    w.ID,
 		workspace: w.Workspace,
-		name:      windowLabelOf(*w),
+		name:      windowLabelOf(w),
 		argv:      sp.Argv,
 		program:   sp,
 	}, true

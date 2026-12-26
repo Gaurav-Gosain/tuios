@@ -198,7 +198,7 @@ func (d *Daemon) noteSessionNews(s *Session) {
 		if len(leads) == 0 {
 			continue
 		}
-		d.addNews(d.notClosers(leads, w.ID), childNews{session: s.Name(), window: w.ID, name: windowLabelOf(w), at: now.UnixNano(), gone: "its session closed"}, now)
+		d.addNews(d.notClosers(leads, w.ID), childNews{session: s.Name(), window: w.ID, name: windowLabelOf(&w), at: now.UnixNano(), gone: "its session closed"}, now)
 	}
 	for _, l := range d.ends.waiting() {
 		if l.host == "" && d.sessionReaches(d.sessionOfWindow(l.ref.Window), s) {

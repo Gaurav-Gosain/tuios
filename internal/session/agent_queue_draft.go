@@ -442,7 +442,7 @@ func (a *attentionStore) openNotice(sessionName string, w *WindowState, summary 
 		Window:    w.ID,
 		Workspace: w.Workspace,
 		Harness:   w.AgentHarness,
-		Name:      attentionText(windowLabelOf(*w), attentionMaxSummary),
+		Name:      attentionText(windowLabelOf(w), attentionMaxSummary),
 		Summary:   attentionText(summary, attentionMaxSummary),
 	})
 }

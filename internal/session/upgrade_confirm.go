@@ -120,7 +120,7 @@ func (d *Daemon) placeOnPane(window string, item *AttentionItem) (WindowState, b
 		st := sess.GetState()
 		if idx, err := findWindowStateIndex(st.Windows, window); err == nil {
 			w := st.Windows[idx]
-			item.Session, item.Window, item.Name = sess.Name(), w.ID, windowLabelOf(w)
+			item.Session, item.Window, item.Name = sess.Name(), w.ID, windowLabelOf(&w)
 			item.Harness, item.Workspace = w.AgentHarness, w.Workspace
 			return w, true
 		}

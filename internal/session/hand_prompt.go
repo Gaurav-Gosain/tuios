@@ -11,34 +11,34 @@ const accessOnePrompt = "prompt"
 
 const noLeadProgram = "tuios cannot tell which program runs in the pane of the agent that started this one. Answer the prompt yourself"
 
-func (d *Daemon) promptLeadOf(sess *Session, look promptLook) (WindowState, string) {
+func (d *Daemon) promptLeadOf(sess *Session, look promptLook) (*WindowState, string) {
 	w := look.window
 	switch {
 	case w.AgentLink == nil || w.StartedBy == nil:
-		return WindowState{}, "no agent started this pane"
+		return nil, "no agent started this pane"
 	case w.Host != "":
-		return WindowState{}, "this agent runs on " + w.Host
+		return nil, "this agent runs on " + w.Host
 	case !look.prompt.Whole:
-		return WindowState{}, "tuios cannot see all of this prompt"
+		return nil, "tuios cannot see all of this prompt"
 	case d.hookHolds(sess, w.ID):
-		return WindowState{}, "a hook of this agent holds the approval. Answer it in the Inbox"
+		return nil, "a hook of this agent holds the approval. Answer it in the Inbox"
 	case !look.prompt.Answerable() || agentBlockedBy(w) == harness.PromptKindAuth:
-		return WindowState{}, "this prompt is answered in the pane"
+		return nil, "this prompt is answered in the pane"
 	}
 	leadSess := d.sessionHoldingWindow(w.StartedBy.Window)
 	if leadSess == nil {
-		return WindowState{}, "the agent that started this pane has ended"
+		return nil, "the agent that started this pane has ended"
 	}
-	lead, ok := findWindowState(leadSess.GetState(), w.StartedBy.Window)
+	lead, ok := findWindowStatePtr(leadSess.GetState(), w.StartedBy.Window)
 	if !ok {
-		return WindowState{}, "the agent that started this pane has ended"
+		return nil, "the agent that started this pane has ended"
 	}
 	if d.leadMayOnlyDeny(sess, w, look.prompt) {
-		return WindowState{}, "a risk rule matched this call, so only you can allow it"
+		return nil, "a risk rule matched this call, so only you can allow it"
 	}
 	mark := accessRecord{}
 	if d.markAccess(nil, leadSess, lead, &mark); mark.PID == 0 {
-		return WindowState{}, noLeadProgram
+		return nil, noLeadProgram
 	}
 	return lead, ""
 }
@@ -82,11 +82,11 @@ func (d *Daemon) verbLetLeadAnswer(cs *connState, params json.RawMessage) (any, 
 	case verr != nil:
 		return nil, verr
 	case !look.found:
-		return nil, promptChangedError(look.window, look.reason)
+		return nil, promptChangedError(&look.window, look.reason)
 	case look.id != p.PromptID:
-		return nil, promptChangedError(look.window, "the prompt on the pane is not the one prompt_id names")
+		return nil, promptChangedError(&look.window, "the prompt on the pane is not the one prompt_id names")
 	case slot.answered == look.id:
-		return nil, promptChangedError(look.window, "this prompt was already answered, by this client or another")
+		return nil, promptChangedError(&look.window, "this prompt was already answered, by this client or another")
 	}
 	lead, why := d.promptLeadOf(sess, look)
 	if why != "" {
@@ -94,7 +94,7 @@ func (d *Daemon) verbLetLeadAnswer(cs *connState, params json.RawMessage) (any, 
 	}
 	let := map[string]any{
 		"type": "lead_answer_let", "session": sess.Name(), "window": w.ID,
-		"lead": lead.ID, "lead_name": windowNameOrID(lead), "prompt_id": look.id,
+		"lead": lead.ID, "lead_name": windowNameOrID(*lead), "prompt_id": look.id,
 	}
 	if d.access.mayAnswerOnce(lead.ID, w.ID, look.id) {
 		return let, nil
@@ -108,7 +108,7 @@ func (d *Daemon) verbLetLeadAnswer(cs *connState, params json.RawMessage) (any, 
 	return let, nil
 }
 
-func (d *Daemon) handOver(lead WindowState, child, promptID string) bool {
+func (d *Daemon) handOver(lead *WindowState, child, promptID string) bool {
 	r := &accessRecord{
 		ID: newApprovalID(), State: AccessAllowed, Kind: AccessLead, Access: accessOnePrompt, Scope: AccessOnce,
 		Window: lead.ID, Hand: true, Prompts: map[string]string{child: promptID}, At: time.Now().UnixNano(),
@@ -206,7 +206,7 @@ func (d *Daemon) countHanded(leadID string, kind leadKinds) {
 	if sess == nil {
 		return
 	}
-	lead, ok := findWindowState(sess.GetState(), leadID)
+	lead, ok := findWindowStatePtr(sess.GetState(), leadID)
 	if !ok {
 		return
 	}

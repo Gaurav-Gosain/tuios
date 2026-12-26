@@ -77,7 +77,7 @@ func (d *Daemon) noteSlowCommand(s *Session, ev SessionEvent) {
 	row := SlowCommand{
 		Session:    s.Name(),
 		Window:     ev.Window,
-		Name:       attentionText(windowLabelOf(w), attentionMaxSummary),
+		Name:       attentionText(windowLabelOf(&w), attentionMaxSummary),
 		Cmdline:    attentionText(ev.Cmdline, attentionMaxSummary),
 		DurationMS: ev.DurationMS,
 		At:         time.Now().UnixNano(),

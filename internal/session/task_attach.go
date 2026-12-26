@@ -279,7 +279,7 @@ func (d *Daemon) takeFromPane(cs *connState, caller taskCaller, sess *Session, p
 	}
 	label := ""
 	if w, ok := findWindowState(sess.GetState(), pp.Window); ok {
-		label = windowLabelOf(w)
+		label = windowLabelOf(&w)
 	}
 	if shot {
 		pic, verr := d.renderPaneShot(cs, sess, pp.Window, paneShotOptions{format: "png", scrollback: pp.Scrollback, lines: pp.Lines})

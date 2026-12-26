@@ -242,7 +242,7 @@ func (d *Daemon) crossSessionPane(sess *Session, target string) *crossPane {
 			if found != nil {
 				return nil
 			}
-			found = &crossPane{session: other.Name(), window: w.ID, name: windowLabelOf(*w), harness: w.AgentHarness}
+			found = &crossPane{session: other.Name(), window: w.ID, name: windowLabelOf(w), harness: w.AgentHarness}
 		}
 	}
 	return found
@@ -309,7 +309,7 @@ func (d *Daemon) forwardTaskFor(paneSession, window, verb, host, sessionName, id
 	if verb == "claim-task" {
 		if sess := d.manager.GetSession(paneSession); sess != nil {
 			if w, ok := findWindowState(sess.GetState(), window); ok {
-				params["remote_name"], params["remote_harness"] = windowLabelOf(w), w.AgentHarness
+				params["remote_name"], params["remote_harness"] = windowLabelOf(&w), w.AgentHarness
 			}
 		}
 	}

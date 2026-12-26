@@ -51,7 +51,7 @@ func (d *Daemon) memoryPanes() (map[string]string, bool) {
 					active = true
 				}
 			}
-			if label := cmp.Or(AgentName(windowLabelOf(w), 40), w.AgentHarness); label != "" {
+			if label := cmp.Or(AgentName(windowLabelOf(&w), 40), w.AgentHarness); label != "" {
 				labels[w.ID] = s.Name() + "/" + label
 			}
 		}

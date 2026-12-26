@@ -149,7 +149,7 @@ func taskRow(sess *Session, st *SessionState, tk *TaskState) TaskRow {
 	} else if tk.Holder != "" {
 		row.Holder = &TaskHolder{Window: tk.Holder, HeldAt: tk.HeldAt}
 		if w, ok := findWindowState(st, tk.Holder); ok {
-			row.Holder.Name, row.Holder.Harness, row.Holder.State = windowLabelOf(w), w.AgentHarness, w.AgentState.Name()
+			row.Holder.Name, row.Holder.Harness, row.Holder.State = windowLabelOf(&w), w.AgentHarness, w.AgentState.Name()
 		} else {
 			row.Holder.Name, row.Holder.Harness, row.Holder.Session = tk.HolderName, tk.HolderHarness, tk.HolderSession
 		}

@@ -112,8 +112,8 @@ func (pa *paneAuth) provenPane() string {
 	return pa.window
 }
 
-func (d *Daemon) leadKindsFor(pa *paneAuth, target WindowState) leadKinds {
-	if !isOwnChild(pa.provenPane(), target) {
+func (d *Daemon) leadKindsFor(pa *paneAuth, target *WindowState) leadKinds {
+	if !isOwnChild(pa.provenPane(), *target) {
 		return 0
 	}
 	held := d.manager.grants.leadOf(pa.window)
@@ -146,7 +146,7 @@ func (d *Daemon) leadRespondParams(pa *paneAuth, params json.RawMessage) (out js
 	if err != nil || !isOwnChild(pa.window, windows[i]) {
 		return nil, nil, false
 	}
-	if d.leadKindsFor(pa, windows[i]) == 0 {
+	if d.leadKindsFor(pa, &windows[i]) == 0 {
 		if why := d.childApprovalRefusal(pa.window, &windows[i]); why != "" {
 			return nil, childApprovalForbidden(why, ""), true
 		}
@@ -176,8 +176,8 @@ func setLeadCommand(sessionName, window string, kinds leadKinds) string {
 
 const askThePerson = "Ask the person with send-agent-message -w human"
 
-func (d *Daemon) childRefusalWay(caller string, target WindowState) string {
-	if !isOwnChild(caller, target) {
+func (d *Daemon) childRefusalWay(caller string, target *WindowState) string {
+	if !isOwnChild(caller, *target) {
 		return askThePerson
 	}
 	kind := leadStartup | leadTools
@@ -218,7 +218,7 @@ func (d *Daemon) leadRefusal(sess *Session, look promptLook, caller string, held
 	case !isOwnChild(caller, w):
 		return childApprovalForbidden(who+" is a child agent of another pane, and its screen shows an approval. Only the person answers it", "A lead answers only for the agents that it started itself.")
 	case gone && held&kind == 0:
-		return promptChangedError(w, "the person let you answer another prompt of this agent, and that prompt is gone")
+		return promptChangedError(&w, "the person let you answer another prompt of this agent, and that prompt is gone")
 	case kind == 0 && !once:
 		return childApprovalForbidden(who+" is your child agent, and its harness rule does not say whether the prompt is a start-up prompt or a tool call. Only the person answers it", "")
 	case held&kind == 0 && !once:
@@ -280,16 +280,16 @@ func answerWords(p harness.Prompt, action string, reply harness.Reply) string {
 	return action
 }
 
-func (d *Daemon) recordLeadAnswer(sess *Session, child WindowState, lead string, prompt harness.Prompt, promptID, action string, reply harness.Reply, handed bool) {
+func (d *Daemon) recordLeadAnswer(sess *Session, child *WindowState, lead string, prompt harness.Prompt, promptID, action string, reply harness.Reply, handed bool) {
 	leadSess := d.sessionHoldingWindow(lead)
 	if leadSess == nil {
 		return
 	}
-	lw, ok := findWindowState(leadSess.GetState(), lead)
+	lw, ok := findWindowStatePtr(leadSess.GetState(), lead)
 	if !ok {
 		return
 	}
-	name, childName := windowNameOrID(lw), windowNameOrID(child)
+	name, childName := windowNameOrID(*lw), windowNameOrID(*child)
 	chose := answerWords(prompt, action, reply)
 	asked := printableLine(prompt.Message)
 	d.activity.add(sess.ID, sess.Name(), child.ID, AgentActivityEntry{
@@ -339,7 +339,7 @@ func (d *Daemon) recordLeadAnswer(sess *Session, child WindowState, lead string,
 }
 
 func windowNameOrID(w WindowState) string {
-	if n := AgentName(windowLabelOf(w), 40); n != "" {
+	if n := AgentName(windowLabelOf(&w), 40); n != "" {
 		return n
 	}
 	return shortWindowID(w.ID)
@@ -464,7 +464,7 @@ func (d *Daemon) verbSetLeadAnswers(cs *connState, params json.RawMessage) (any,
 		sess.saveLeadAnswers(w.ID, next)
 		d.noteLeadSet(w.ID, next)
 		LogBasic("Pane %s may answer [%s] prompts of its own children, was [%s], set by the person", shortWindowID(w.ID), strings.Join(next.names(), ","), strings.Join(prev.names(), ","))
-		panes = append(panes, map[string]any{"window": w.ID, "name": windowLabelOf(w), "allow": next.names(), "previous": prev.names()})
+		panes = append(panes, map[string]any{"window": w.ID, "name": windowLabelOf(&w), "allow": next.names(), "previous": prev.names()})
 		d.routeChildPromptsOf(w.ID)
 	}
 	res := map[string]any{"type": "lead_answers_set", "session": sess.Name(), "panes": panes}

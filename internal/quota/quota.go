@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -427,11 +427,9 @@ func usageCommand(ctx context.Context, home string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-var ansiRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile("\x1b\\[[0-9;]*m") })
-var modelNameRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 .()+/-]{0,63}$`) })
-var claudeLineRE = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`(?i)^Current (session|week \(all models\)):\s*([0-9.]+)%`)
-})
+var ansiRE = lazyre.New("\x1b\\[[0-9;]*m")
+var modelNameRE = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9 .()+/-]{0,63}$`)
+var claudeLineRE = lazyre.New(`(?i)^Current (session|week \(all models\)):\s*([0-9.]+)%`)
 
 func parse(h, output string) []Reading {
 	return parseAt(h, output, time.Now())

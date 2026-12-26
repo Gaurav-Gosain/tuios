@@ -338,7 +338,7 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 		if fromPane && w.ID != own {
 			return nil, verbErrParam(ErrVerbForbidden, "ask-human from inside a pane asks only as that pane", "window", "Nothing was asked. Omit window, and the question is asked as your own pane, where the answer comes back.")
 		}
-		item.Window, item.Name = w.ID, windowLabelOf(w)
+		item.Window, item.Name = w.ID, windowLabelOf(&w)
 		item.Harness, item.Workspace = w.AgentHarness, w.Workspace
 	}
 

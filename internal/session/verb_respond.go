@@ -191,20 +191,20 @@ func promptLine(s string, partial *bool) string {
 	return strings.TrimRight(b.String(), " ")
 }
 
-func (d *Daemon) resolvePromptWindow(cs *connState, sessionName, window string) (*Session, WindowState, *verbError) {
+func (d *Daemon) resolvePromptWindow(cs *connState, sessionName, window string) (*Session, *WindowState, *verbError) {
 	if window == "" {
-		return nil, WindowState{}, invalidParam("window", "window is required: name the pane whose prompt to read")
+		return nil, nil, invalidParam("window", "window is required: name the pane whose prompt to read")
 	}
 	sess, verr := d.resolveVerbSession(cs, sessionName)
 	if verr != nil {
-		return nil, WindowState{}, verr
+		return nil, nil, verr
 	}
 	st := sess.GetState()
 	i, err := findWindowStateIndex(st.Windows, window)
 	if err != nil {
-		return nil, WindowState{}, mapResolveErr(err, sess)
+		return nil, nil, mapResolveErr(err, sess)
 	}
-	return sess, st.Windows[i], nil
+	return sess, &st.Windows[i], nil
 }
 
 func (d *Daemon) verbPeekPrompt(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -226,7 +226,7 @@ func (d *Daemon) verbPeekPrompt(cs *connState, params json.RawMessage) (any, *ve
 	out := peekResult(sess, look, time.Now())
 	if look.found {
 		if lead, why := d.promptLeadOf(sess, look); why == "" {
-			out["lead"] = windowNameOrID(lead)
+			out["lead"] = windowNameOrID(*lead)
 		}
 	}
 	return out, nil
@@ -315,7 +315,7 @@ func peekResult(sess *Session, look promptLook, now time.Time) map[string]any {
 		"type":       "prompt_peek",
 		"session":    sess.Name(),
 		"window":     w.ID,
-		"name":       windowLabelOf(w),
+		"name":       windowLabelOf(&w),
 		"harness":    w.AgentHarness,
 		"state":      w.AgentState.Name(),
 		"state_at":   w.AgentStateAt,
@@ -351,7 +351,7 @@ func (d *Daemon) shellActsAsHuman(cs *connState) bool {
 	return d.respondFromShell && cs != nil && cs.peerPID > 0 && d.mayActAsHuman(cs)
 }
 
-func promptChangedError(w WindowState, why string) *verbError {
+func promptChangedError(w *WindowState, why string) *verbError {
 	return verbErrCmdVerb(ErrVerbPromptChanged, "nothing was pressed: "+why, "tuios peek-prompt -w "+shortWindowID(w.ID), "peek-prompt", "Read the prompt again with peek-prompt, and answer what it shows now, passing the prompt_id it gives.")
 }
 
@@ -388,7 +388,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	var caller *paneAuth
 	if !asPerson {
 		if caller = d.paneAuthority(cs); caller != nil {
-			asParent = d.attention.parentFirst.Load() && parentMayRespond(caller, w)
+			asParent = d.attention.parentFirst.Load() && parentMayRespond(caller, *w)
 			asLead = d.leadKindsFor(caller, w) != 0
 			byPane = caller.window
 		}
@@ -396,8 +396,8 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	mayAnswerAny := asPerson || asParent
 	if !mayAnswerAny {
 		mayAnswerAny = d.paneMayRespond(cs, sess.Name())
-		if !mayAnswerAny && !asLead && isOwnChild(byPane, w) {
-			if why := d.childApprovalRefusal(byPane, &w); why != "" {
+		if !mayAnswerAny && !asLead && isOwnChild(byPane, *w) {
+			if why := d.childApprovalRefusal(byPane, w); why != "" {
 				return nil, childApprovalForbidden(why, "")
 			}
 		}
@@ -406,7 +406,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		}
 	}
 	if !asPerson && !asLead {
-		if why := d.childApprovalRefusal(byPane, &w); why != "" {
+		if why := d.childApprovalRefusal(byPane, w); why != "" {
 			return nil, childApprovalForbidden(why, "")
 		}
 	}
@@ -426,11 +426,11 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	}
 	switch {
 	case !look.found:
-		return nil, promptChangedError(look.window, look.reason)
+		return nil, promptChangedError(&look.window, look.reason)
 	case p.PromptID != "" && p.PromptID != look.id:
-		return nil, promptChangedError(look.window, "the prompt on the pane is not the one prompt_id names")
+		return nil, promptChangedError(&look.window, "the prompt on the pane is not the one prompt_id names")
 	case slot.answered != "" && slot.answered == look.id:
-		return nil, promptChangedError(look.window, "this prompt was already answered, by this client or another")
+		return nil, promptChangedError(&look.window, "this prompt was already answered, by this client or another")
 	}
 	if isOwnChild(byPane, look.window) && !look.prompt.Whole {
 		return nil, childApprovalForbidden("tuios cannot see all of the prompt in window "+shortWindowID(look.window.ID)+", so only the person answers it", "The text is cut, or the agent can write a line that looks like the top of the prompt.")
@@ -438,7 +438,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 	gated := !asPerson && look.window.AgentLink != nil && look.window.ID != byPane && childPromptGated(look)
 	handed := !asPerson && asLead && isOwnChild(byPane, look.window) && d.access.mayAnswerOnce(byPane, w.ID, look.id)
 	if gated {
-		if verr := d.leadRefusal(sess, look, byPane, d.leadKindsFor(caller, look.window), p.PromptID, p.Action, p.Value); verr != nil {
+		if verr := d.leadRefusal(sess, look, byPane, d.leadKindsFor(caller, &look.window), p.PromptID, p.Action, p.Value); verr != nil {
 			return nil, verr
 		}
 	} else if !mayAnswerAny && handed {
@@ -482,11 +482,11 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		return nil, verr
 	}
 	if !current.found || current.id != look.id || !current.prompt.Answerable() {
-		return nil, promptChangedError(look.window, "The prompt changed. Check the pane.")
+		return nil, promptChangedError(&look.window, "The prompt changed. Check the pane.")
 	}
 	fresh, resolveErr := current.prompt.Resolve(p.Action, p.Value)
 	if resolveErr != nil || !slices.Equal(fresh.Move, reply.Move) || !slices.Equal(fresh.Keys, reply.Keys) || !slices.Equal(fresh.BeforeText, reply.BeforeText) {
-		return nil, promptChangedError(look.window, "The selection changed. Check the pane.")
+		return nil, promptChangedError(&look.window, "The selection changed. Check the pane.")
 	}
 	ended := asPerson && d.personAnswers(w.ID)
 	if ended {
@@ -537,7 +537,7 @@ func (d *Daemon) verbRespond(cs *connState, params json.RawMessage) (any, *verbE
 		d.countHanded(byPane, leadKindOf(look.prompt))
 	}
 	if gated || handed {
-		d.recordLeadAnswer(sess, look.window, byPane, look.prompt, look.id, p.Action, reply, handed)
+		d.recordLeadAnswer(sess, &look.window, byPane, look.prompt, look.id, p.Action, reply, handed)
 		LogBasic("respond: %s %s on %s/%s (prompt %s), by lead pane %s that the person let answer it", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id, shortWindowID(byPane))
 	} else if byPane != "" {
 		LogBasic("respond: %s %s on %s/%s (prompt %s), by pane %s under its respond grant", p.Action, reply.Sent, sess.Name(), shortWindowID(w.ID), look.id, shortWindowID(byPane))

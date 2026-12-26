@@ -5,14 +5,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
 
 // RexID is the name integration install, status and uninstall take for Rex.
@@ -28,13 +27,9 @@ const rexBackendLine = `require("tuios").setup{ backend = true } ` + rexMarker
 
 const rexHeader = "-- tuios for Rex:"
 
-var rexRequireRE = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`(?m)^[ \t]*[^-\n]*require[ \t]*\(?[ \t]*["']tuios["']`)
-})
+var rexRequireRE = lazyre.New(`(?m)^[ \t]*[^-\n]*require[ \t]*\(?[ \t]*["']tuios["']`)
 
-var rexVersionRE = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`(?m)^M\.version[ \t]*=[ \t]*([0-9]+)`)
-})
+var rexVersionRE = lazyre.New(`(?m)^M\.version[ \t]*=[ \t]*([0-9]+)`)
 
 // RexRunner runs the rex CLI with args and returns what it printed on
 // stdout. An error carries what it printed on stderr.
