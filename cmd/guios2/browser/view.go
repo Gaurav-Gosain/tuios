@@ -36,27 +36,28 @@ type Options struct {
 
 // View is the browser of one pane.
 type View struct {
-	o       Options
-	c       *ui.Context
-	page    Page
-	failed  string
-	url     *ui.Signal[string]
-	title   *ui.Signal[string]
-	address *ui.Signal[string]
-	err     *ui.Signal[string]
-	iconURL *ui.Signal[string]
-	back    *ui.Signal[bool]
-	forward *ui.Signal[bool]
-	loading *ui.Signal[bool]
-	finding *ui.Signal[bool]
-	query   *ui.Signal[string]
-	found   *ui.Signal[mygo.FindResult]
-	findSeq int
-	editing bool
-	polling bool
-	told    [2]string
-	in      *ui.TextInputElement
-	findIn  *ui.TextInputElement
+	o          Options
+	c          *ui.Context
+	page       Page
+	generation uint64
+	failed     string
+	url        *ui.Signal[string]
+	title      *ui.Signal[string]
+	address    *ui.Signal[string]
+	err        *ui.Signal[string]
+	iconURL    *ui.Signal[string]
+	back       *ui.Signal[bool]
+	forward    *ui.Signal[bool]
+	loading    *ui.Signal[bool]
+	finding    *ui.Signal[bool]
+	query      *ui.Signal[string]
+	found      *ui.Signal[mygo.FindResult]
+	findSeq    int
+	editing    bool
+	polling    bool
+	told       [2]string
+	in         *ui.TextInputElement
+	findIn     *ui.TextInputElement
 }
 
 // New returns the browser view of a pane.
@@ -80,6 +81,17 @@ func userAgent() string {
 	return ""
 }
 
+func (v *View) pagePost() func(func()) {
+	c, generation := v.c, v.generation
+	return func(fn func()) {
+		c.Post(func() {
+			if v.page != nil && v.generation == generation {
+				fn()
+			}
+		})
+	}
+}
+
 func (v *View) open() {
 	if v.page != nil || v.failed != "" || v.o.New == nil {
 		return
@@ -91,10 +103,10 @@ func (v *View) open() {
 	}
 	v.page = page
 	v.o.Ads.add(page)
-	post := func(fn func()) func() { return func() { v.c.Post(fn) } }
+	post := v.pagePost()
 	page.Listen(Events{
 		Navigated: func(url string) {
-			v.c.Post(func() {
+			post(func() {
 				v.url.Set(url)
 				v.err.Set("")
 				v.iconURL.Set("")
@@ -106,9 +118,9 @@ func (v *View) open() {
 			})
 		},
 		Title: func(t string) {
-			v.c.Post(func() {
+			post(func() {
 				v.title.Set(t)
-				if url := v.page.URL(); url != "" {
+				if url := page.URL(); url != "" {
 					v.url.Set(url)
 					if !v.editing {
 						v.address.Set(url)
@@ -119,19 +131,21 @@ func (v *View) open() {
 				v.findIcon()
 			})
 		},
-		Loaded: post(func() {
-			v.sync()
-			v.findIcon()
-		}),
+		Loaded: func() {
+			post(func() {
+				v.sync()
+				v.findIcon()
+			})
+		},
 		Failed: func(code int, why string) {
-			v.c.Post(func() {
+			post(func() {
 				v.sync()
 				if code != -999 && why != "" {
 					v.err.Set(why)
 				}
 			})
 		},
-		Gone: post(func() { v.page.Reload() }),
+		Gone: func() { post(page.Reload) },
 	})
 	if v.o.URL != proto.BlankURL {
 		v.load(v.o.URL)
@@ -140,6 +154,8 @@ func (v *View) open() {
 
 func (v *View) close() {
 	if v.page != nil {
+		v.generation++
+		v.polling = false
 		v.o.Ads.remove(v.page)
 		v.page.Destroy()
 		v.page = nil
@@ -156,8 +172,9 @@ func (v *View) sync() {
 	v.loading.Set(loading)
 	if loading && !v.polling {
 		v.polling = true
+		post := v.pagePost()
 		time.AfterFunc(navPoll, func() {
-			v.c.Post(func() {
+			post(func() {
 				v.polling = false
 				v.sync()
 			})
@@ -196,9 +213,9 @@ func (v *View) findIcon() {
 	if v.o.Icons == nil {
 		return
 	}
-	at := v.url.Peek()
+	at, generation := v.url.Peek(), v.generation
 	v.o.Icons.Find(v.page, at, func(u string) {
-		if v.url.Peek() == at {
+		if v.generation == generation && v.url.Peek() == at {
 			v.iconURL.Set(u)
 		}
 	})
@@ -243,9 +260,10 @@ func (v *View) search(next, backward bool) {
 		go page.StopFind()
 		return
 	}
+	post := v.pagePost()
 	go func() {
 		res, err := page.Find(q, next, backward)
-		v.c.Post(func() {
+		post(func() {
 			if err == nil && v.findSeq == seq {
 				v.found.Set(res)
 			}
