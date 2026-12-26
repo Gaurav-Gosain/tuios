@@ -1,0 +1,74 @@
+package session
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestCorrectionInWorkingBox(t *testing.T) {
+	const text = "Use concrete examples"
+	for _, tc := range []struct {
+		name, margin, gap, model, footer string
+		changed                          bool
+	}{
+		{"full", "  ", "  ", "Build · Local Local", "   ■■■⬝⬝⬝⬝⬝ esc interrupt   shift+tab agents  ctrl+p commands", false},
+		{"compact", " ", " ", "Local", "  ⬝⬝⬝■■■■■ esc interrupt", false},
+		{"changed", "  ", "  ", "Build · Local Local", "   ■■■⬝⬝⬝⬝⬝ esc interrupt   shift+tab agents  ctrl+p commands", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := recordedAgent(t, "opencode")
+			if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "opencode"}); err != nil {
+				t.Fatal(err)
+			}
+			paint := func(line string) {
+				bar := tc.margin + "┃"
+				paintPane(t, p.pty, strings.Join([]string{bar, bar + tc.gap + line, bar, bar + tc.gap + tc.model, tc.margin + "╹" + strings.Repeat("▀", 37), tc.footer}, "\r\n"))
+			}
+			paint("")
+			args := mustJSON(map[string]any{"session": "proof", "window": p.window, "text": text})
+			done := make(chan *verbError, 1)
+			go func() { _, err := p.d.verbSteerAgent(&connState{}, args); done <- err }()
+			paste := bracketedPasteStart + text + bracketedPasteEnd
+			eventually(t, "the correction reaches the box", time.Second, func() bool { return p.received() == paste })
+			echo := text
+			if tc.changed {
+				echo += " and my draft"
+			}
+			paint(echo)
+			err := <-done
+			if tc.changed {
+				if err == nil || p.received() != paste {
+					t.Fatalf("sent Enter for a changed draft: %q, %v", p.received(), err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			eventually(t, "only the correction and Enter", time.Second, func() bool { return p.received() == paste+"\r" })
+		})
+	}
+}
+
+func TestQueuedCorrectionAboveOpenCodeBox(t *testing.T) {
+	p := recordedAgent(t, "opencode")
+	const queued = "  ┃\r\n  ┃  Use concrete examples\r\n  ┃\r\n"
+	const rest = "  ┃\r\n  ┃  Build · Local Local\r\n  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\r\n   ■■■⬝⬝⬝⬝⬝ esc interrupt    shift+tab agents  ctrl+p commands"
+	for _, tc := range []struct {
+		name, gap, text string
+		draft           bool
+	}{
+		{"queued", "\r\n\r\n", "", false},
+		{"draft below queue", "\r\n", "my work", true},
+		{"trailing lines", "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			paintPane(t, p.pty, queued+tc.gap+"  ┃\r\n  ┃  "+tc.text+"\r\n"+rest)
+			box := p.d.readMailBox(p.sess, p.window, p.pty, "opencode")
+			if !box.Known || box.Draft != tc.draft {
+				t.Fatalf("box %+v, want draft %v", box, tc.draft)
+			}
+		})
+	}
+}

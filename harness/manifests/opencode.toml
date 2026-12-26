@@ -79,7 +79,7 @@ by_session = true
 region  = "tail"
 present = [
 	'(?:\A|\n)[ \t]*┃(?:[ \t]+[^\n]*)?\n(?:[ \t]*┃(?:[ \t]+[^\n]*)?\n){2,}[ \t]*┃[ \t]+[^\n]* · [^\n]*\n[ \t]*╹▀{3,}\n[^\n]*ctrl\+p commands[^\n]*(?:\n[^\n]+)?\z',
-	'(?:\A|\n) ┃\n(?: ┃(?: [^\n]*)?\n){2,} ┃ [^\n]+\n ╹▀{8,}\n (?:~|/)[^\n]*\z',
+	'(?:\A|\n) ┃\n(?: ┃(?: [^\n]*)?\n){2,} ┃ [^\n]+\n ╹▀{8,}\n (?:[~/][^\n]*| [■⬝]{4,} esc (?:again to )?interrupt)\z',
 ]
 blocked = [
 	'(?m)(?:Search commands|Rename session|Select model|Switch session|Open settings|Commands)[ \t]{2,}esc$',
@@ -88,10 +88,10 @@ blocked = [
 	'(?i)esc exit shell mode',
 ]
 empty   = [
-	'(?:\A|(?:\A|\n)[ \t]*[^┃\s][^\n]*\n) ┃\n ┃(?: Ask anything… "[^"\n]*"?)?\n ┃\n ┃ [^\n]+\n ╹▀{8,}\n (?:~|/)[^\n]*\z',
+	'(?:\A|(?:\A|\n)[ \t]*[^┃\s][^\n]*\n) ┃\n ┃(?: Ask anything… "[^"\n]*"?)?\n ┃\n ┃ [^\n]+\n ╹▀{8,}\n (?:[~/][^\n]*| [■⬝]{4,} esc (?:again to )?interrupt)\z',
 	'(?:\A|(?:\A|\n)[ \t]*[^┃\s][^\n]*\n)[ \t]*┃\n[ \t]*┃(?:[ \t]+Ask anything… "[^"\n]*"|[ \t]+Ask anything… "[^"\n]*\n[ \t]*┃[ \t]+[^"\n]*")?\n[ \t]*┃\n[ \t]*┃[ \t]+[^\n]* · [^\n]*\n[ \t]*╹▀{3,}\n[^\n]*ctrl\+p commands[^\n]*(?:\n[^\n]+)?\z',
 ]
-source  = "measured on opencode 1.18.30 and 2.5.1: empty box, draft, command palette and shell mode"
+source  = "measured on opencode 1.18.30 and 2.5.1: empty box, draft, command palette, shell mode and the interrupt hint at 40 columns"
 
 [input]
 interrupt       = "esc"

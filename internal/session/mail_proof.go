@@ -385,6 +385,24 @@ func openCodeText(tail []string) string {
 	return ""
 }
 
+func (l draftLayout) openCodeBoxStart(tail []string) int {
+	for end, row := range slices.Backward(tail) {
+		if !strings.HasPrefix(strings.TrimLeft(row, " "), "╹▀▀▀") {
+			continue
+		}
+		for i := end - 1; i > 0; i-- {
+			if !strings.HasPrefix(strings.TrimLeft(tail[i], " "), "┃") {
+				break
+			}
+			if l.positions[i]-l.positions[i-1] > 1 {
+				return i
+			}
+		}
+		break
+	}
+	return 0
+}
+
 func (l draftLayout) openCodeDraft(tail []string) (string, bool) {
 	for end, row := range slices.Backward(tail) {
 		edge := strings.TrimLeft(row, " ")
@@ -737,13 +755,20 @@ func (d *Daemon) inspectPromptBox(sess *Session, window string, p mailProof, com
 	}
 	width, rows := pty.Size()
 	var layout draftLayout
-	if compare && p.prompt != "" {
+	if hid == "opencode" || compare && p.prompt != "" {
 		layout = draftLayout{text: strings.TrimRight(p.prompt, " \t\n"), width: width, positions: make([]int, rows)}
 	}
 	tail, shown, below := pty.tailShownAt(rows, layout.positions)
 	reg := d.agentMatcher.registry
 	sent := d.activity.prompts(sess.ID, window)
 	box := promptBox{Box: reg.ReadMailBox(hid, tail, shown, below, sent...)}
+	if hid == "opencode" && box.Draft && !box.Form {
+		if top := layout.openCodeBoxStart(tail); top > 0 {
+			tail, shown = tail[top:], shown[top:]
+			layout.positions = layout.positions[top:]
+			box.Box = reg.ReadMailBox(hid, tail, shown, below, sent...)
+		}
+	}
 	if compare && p.prompt != "" && box.Draft && !box.Cut {
 		box.line, box.single = layout.draftLine(reg, hid, tail, shown, below, sent)
 		if box.line == "" {
