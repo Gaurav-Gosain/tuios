@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -135,5 +136,48 @@ func TestSweepsKeepALiveRunThatTheyCannotSee(t *testing.T) {
 				t.Fatal("the sweep kept a run that ended")
 			}
 		})
+	}
+}
+
+// TestBuiltProgramsGoToTheGivenTempDir runs startRunBin with a TMPDIR, with /tmp
+// and with a folder that is not there. Only the first moves the programs, and
+// finishRunTemp then removes the folder.
+func TestBuiltProgramsGoToTheGivenTempDir(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("only Linux keeps /tmp in memory")
+	}
+	root, base, bin := runTempRoot, runBinBase, runBinRoot
+	t.Cleanup(func() { runTempRoot, runBinBase, runBinRoot = root, base, bin })
+	given, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(given, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, none := range []string{"", "/tmp", "/tmp/", filepath.Join(given, "missing")} {
+		if startRunBin(none); runBinBase != "" {
+			t.Fatalf("startRunBin(%q) chose the folder %q, want none", none, runBinBase)
+		}
+	}
+	runBinRoot = ""
+	startRunBin(link)
+	if left, _ := os.ReadDir(given); len(left) != 0 {
+		t.Fatalf("startRunBin made %v before a program was built, and a run that ends early leaves it", left)
+	}
+	dir, err := runBinDir("tuios-e2e-bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(filepath.Dir(dir)) != given {
+		t.Fatalf("the programs go to %s, want a folder two levels under %s", dir, given)
+	}
+	runTempRoot = ""
+	if code := finishRunTemp(0); code != 0 {
+		t.Fatalf("finishRunTemp = %d, want 0", code)
+	}
+	if left, _ := os.ReadDir(given); len(left) != 0 {
+		t.Fatalf("finishRunTemp left %v in the given folder", left)
 	}
 }

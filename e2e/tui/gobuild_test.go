@@ -69,7 +69,7 @@ func makeVariant(key string, write func(out string) error) (string, error) {
 		dir := os.Getenv(variantsEnv)
 		if dir == "" {
 			var err error
-			if dir, err = runScratchDir(name); err != nil {
+			if dir, err = runBinDir(name); err != nil {
 				return "", err
 			}
 		} else {

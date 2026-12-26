@@ -194,7 +194,7 @@ func runE2E(m *testing.M) (code int) {
 		}
 		tuiosBin = abs
 	} else {
-		dir, err := os.MkdirTemp("", "tuios-e2e-bin")
+		dir, err := runBinDir("tuios-e2e-bin")
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "e2e: temp dir: %v\n", err)
 			return 1

@@ -18970,6 +18970,11 @@ folder, and the child neither names nor removes a folder of the parent run, so
 one run does not blame another. The guard reads only its own folder, and the
 sweep at start removes only a marked folder whose pid is dead.
 
+On Linux `/tmp` is often memory, and each tuios program is 55 MB. When the
+caller sets TMPDIR to another folder, `runBinDir` makes a folder there with the
+first built program, and `finishRunTemp` removes it.
+`TestBuiltProgramsGoToTheGivenTempDir` checks both.
+
 Run on 2026-11-12 on macOS (arm64). The branch passes.
 
 | Control | Test | Result |

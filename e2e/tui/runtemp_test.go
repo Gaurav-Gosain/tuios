@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,6 +21,9 @@ const runTempMark = ".tuios-e2e-run"
 var (
 	runTempRoot string
 	runTempHold *os.File
+	runBinBase  string
+	runBinRoot  string
+	runBinMu    sync.Mutex
 
 	runScratchMu    sync.Mutex
 	runScratchPaths = map[string]bool{}
@@ -28,6 +32,7 @@ var (
 const runTempNext = 1 << 22
 
 func startRunTemp() error {
+	given := os.Getenv("TMPDIR")
 	sweepStaleRunTemps()
 	root := ""
 	for n := os.Getpid(); root == ""; n += runTempNext {
@@ -66,7 +71,40 @@ func startRunTemp() error {
 	if filepath.Dir(probe) != root {
 		return fmt.Errorf("os.MkdirTemp made %s, not under %s: TMPDIR is not honoured", probe, root)
 	}
+	startRunBin(given)
 	return nil
+}
+
+func startRunBin(given string) {
+	runBinBase = ""
+	if runtime.GOOS != "linux" || given == "" || filepath.Clean(given) == "/tmp" {
+		return
+	}
+	if real, err := filepath.EvalSymlinks(given); err == nil {
+		runBinBase = real
+	}
+}
+
+func inRunBin(path string) bool {
+	runBinMu.Lock()
+	defer runBinMu.Unlock()
+	return runBinRoot != "" && strings.HasPrefix(path, runBinRoot+string(filepath.Separator))
+}
+
+func runBinDir(prefix string) (string, error) {
+	runBinMu.Lock()
+	defer runBinMu.Unlock()
+	if runBinRoot == "" && runBinBase != "" {
+		dir, err := os.MkdirTemp(runBinBase, runTempPrefix+"bin-")
+		if err != nil {
+			runBinBase = ""
+		}
+		runBinRoot = dir
+	}
+	if runBinRoot == "" {
+		return runScratchDir(prefix)
+	}
+	return os.MkdirTemp(runBinRoot, prefix)
 }
 
 func runScratchDir(prefix string) (string, error) {
@@ -81,6 +119,12 @@ func runScratchDir(prefix string) (string, error) {
 }
 
 func finishRunTemp(code int) int {
+	if runBinRoot != "" {
+		if err := os.RemoveAll(runBinRoot); err != nil {
+			fmt.Fprintf(os.Stderr, "\ne2e: %s could not be removed: %v\n", runBinRoot, err)
+			code = max(code, 1)
+		}
+	}
 	if runTempRoot == "" {
 		return code
 	}
