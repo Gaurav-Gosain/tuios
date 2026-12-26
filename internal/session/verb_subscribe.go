@@ -683,6 +683,21 @@ func (d *Daemon) waitWindowIdle(sess *Session, pty *PTY, window string, idleMs i
 	}, defaultEventQueue)
 	defer d.events.unsubscribe(sub)
 
+	start := time.Now().UnixNano()
+	reset := func(t *time.Timer, dur time.Duration) {
+		if !t.Stop() {
+			select {
+			case <-t.C:
+			default:
+			}
+		}
+		t.Reset(dur)
+	}
+	remaining := func() time.Duration {
+		since := max(start, pty.LastOutput())
+		return idle - time.Since(time.Unix(0, since))
+	}
+
 	timer := time.NewTimer(idle)
 	defer timer.Stop()
 	for {
@@ -690,14 +705,16 @@ func (d *Daemon) waitWindowIdle(sess *Session, pty *PTY, window string, idleMs i
 		case <-deadline:
 			return nil, verbErrParam(ErrVerbTimeout, "timed out waiting for window "+window+" to go idle", "idle", "The window never stayed quiet for the idle window. Raise timeout, or raise idle if the process outputs in bursts.")
 		case <-sub.ch:
-			if !timer.Stop() {
-				select {
-				case <-timer.C:
-				default:
-				}
+			if rem := remaining(); rem <= 0 {
+				return waitMatched("window-idle", map[string]any{"window": window, "idle_ms": int(idle / time.Millisecond)}), nil
+			} else {
+				reset(timer, rem)
 			}
-			timer.Reset(idle)
 		case <-timer.C:
+			if rem := remaining(); rem > 0 {
+				timer.Reset(rem)
+				continue
+			}
 			return waitMatched("window-idle", map[string]any{"window": window, "idle_ms": int(idle / time.Millisecond)}), nil
 		}
 	}

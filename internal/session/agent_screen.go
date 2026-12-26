@@ -173,11 +173,55 @@ func (p *PTY) onScreenSettle() {
 	p.settleArmed.Store(false)
 	f := p.screenLook
 	p.screenSettleMu.Unlock()
+	p.flushPendingOutput()
+	if f != nil {
+		f()
+	}
+}
+
+func (p *PTY) armOutputFlush(delay time.Duration) {
+	if p.outputFlushArmed.Load() {
+		return
+	}
+	if delay <= 0 {
+		delay = time.Millisecond
+	}
+	p.outputFlushMu.Lock()
+	if p.outputFlushArmed.Load() {
+		p.outputFlushMu.Unlock()
+		return
+	}
+	p.outputFlushArmed.Store(true)
+	if p.outputFlushTimer == nil {
+		p.outputFlushTimer = time.AfterFunc(delay, p.onOutputFlush)
+	} else {
+		p.outputFlushTimer.Reset(delay)
+	}
+	p.outputFlushMu.Unlock()
+}
+
+func (p *PTY) onOutputFlush() {
+	p.outputFlushMu.Lock()
+	if !p.outputFlushArmed.Load() {
+		p.outputFlushMu.Unlock()
+		return
+	}
+	p.outputFlushArmed.Store(false)
+	p.outputFlushMu.Unlock()
 	if flush := p.outputFlush.Load(); flush != nil {
 		(*flush)()
 	}
-	if f != nil {
-		f()
+}
+
+func (p *PTY) flushPendingOutput() {
+	p.outputFlushMu.Lock()
+	p.outputFlushArmed.Store(false)
+	if p.outputFlushTimer != nil {
+		p.outputFlushTimer.Stop()
+	}
+	p.outputFlushMu.Unlock()
+	if flush := p.outputFlush.Load(); flush != nil {
+		(*flush)()
 	}
 }
 
@@ -192,12 +236,19 @@ func (p *PTY) runScreenLook() {
 
 func (p *PTY) stopScreenSettle() {
 	p.screenSettleMu.Lock()
-	defer p.screenSettleMu.Unlock()
 	p.settleArmed.Store(false)
 	if p.screenSettle != nil {
 		p.screenSettle.Stop()
 		p.screenSettle = nil
 	}
+	p.screenSettleMu.Unlock()
+	p.flushPendingOutput()
+	p.outputFlushMu.Lock()
+	if p.outputFlushTimer != nil {
+		p.outputFlushTimer.Stop()
+		p.outputFlushTimer = nil
+	}
+	p.outputFlushMu.Unlock()
 }
 
 func (s *Session) noteAgentWaitsOn(windowID, waits string) {

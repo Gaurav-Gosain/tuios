@@ -1222,15 +1222,15 @@ type PTY struct {
 	resumeMu    sync.Mutex
 	closeOnExit bool
 
-	vtWriteChan chan vtChunk
-	vtQueueMu   sync.Mutex
-	vtQueueCond *sync.Cond
-	vtPending   []vtChunk
-	vtDraining  bool
-	vtCloseDone bool
-	vtSize      [2]int
-	vtFaults    []time.Time
-	vtFrozen    bool
+	vtWriteChan    chan vtChunk
+	vtQueueMu      sync.Mutex
+	vtQueueCond    *sync.Cond
+	vtPending      []vtChunk
+	vtDraining     bool
+	vtCloseDone    bool
+	vtSize         [2]int
+	vtFaults       []time.Time
+	vtFrozen       bool
 	pictures       viewerPictures
 	screenStopped  atomic.Bool
 	recording      atomic.Bool
@@ -1307,6 +1307,9 @@ type PTY struct {
 	settleAt           atomic.Int64
 	lastOutputEmit     atomic.Int64
 	pendingOutputBytes atomic.Int64
+	outputFlushMu      sync.Mutex
+	outputFlushTimer   *time.Timer
+	outputFlushArmed   atomic.Bool
 	outputFlush        atomic.Pointer[func()]
 
 	agentProgress atomic.Int64
@@ -5323,6 +5326,7 @@ func (p *PTY) noteExit(code int) {
 	debugLog("[DEBUG] PTY %s: process exited with code %d", p.ID[:8], p.exitCode)
 
 	p.dropProgramStatusTransient()
+	p.flushPendingOutput()
 
 	if p.exitedAlone != nil && p.ctx.Err() == nil && !p.staysOpen() {
 		p.exitedAlone(p.ID, p.ownShell, p.ExitSignal())

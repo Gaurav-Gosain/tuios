@@ -1313,16 +1313,21 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 	}
 
 	deadline := time.After(timeout)
+	base := time.Now().UnixNano()
 	timer := time.NewTimer(settle)
 	defer timer.Stop()
-	resetSettle := func() {
+	remaining := func() time.Duration {
+		since := max(base, pty.LastOutput())
+		return settle - time.Since(time.Unix(0, since))
+	}
+	resetSettle := func(dur time.Duration) {
 		if !timer.Stop() {
 			select {
 			case <-timer.C:
 			default:
 			}
 		}
-		timer.Reset(settle)
+		timer.Reset(max(dur, time.Millisecond))
 	}
 
 	taken := gate.check(sess, pty.LastOutput)
@@ -1340,11 +1345,18 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 		case <-gone:
 			return askSettledCallerGone, currentState()
 		case <-sub.ch:
-			resetSettle()
+			if rem := remaining(); rem > 0 {
+				resetSettle(rem)
+			} else if taken {
+				return "idle", currentState()
+			} else {
+				resetSettle(time.Millisecond)
+			}
 		case <-poll.C:
 			if !taken && gate.check(sess, pty.LastOutput) {
 				taken = true
-				resetSettle()
+				base = time.Now().UnixNano()
+				resetSettle(settle)
 			}
 		case <-stallTimer.C:
 			if !taken && !gate.check(sess, pty.LastOutput) {
@@ -1370,6 +1382,10 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 			}
 		case <-timer.C:
 			if !taken {
+				continue
+			}
+			if rem := remaining(); rem > 0 {
+				timer.Reset(rem)
 				continue
 			}
 			return "idle", currentState()

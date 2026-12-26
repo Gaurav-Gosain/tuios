@@ -1073,6 +1073,7 @@ func (d *Daemon) handleOutputEvent(s *Session, ptyID, window string, nbytes int)
 			last := pty.lastOutputEmit.Load()
 			if last > 0 && now-last < int64(outputEventInterval) {
 				pty.pendingOutputBytes.Add(int64(nbytes))
+				pty.armOutputFlush(outputEventInterval - time.Duration(now-last))
 				return
 			}
 			pty.lastOutputEmit.Store(now)
@@ -1092,6 +1093,11 @@ func (d *Daemon) handleOutputEvent(s *Session, ptyID, window string, nbytes int)
 
 func (d *Daemon) handleSessionEvent(s *Session, sessionID string, ev SessionEvent) {
 	name := s.Name()
+	if (ev.Type == EventWindowExit || ev.Type == EventWindowClosed) && ev.PTYID != "" {
+		if pty := s.GetPTY(ev.PTYID); pty != nil {
+			pty.flushPendingOutput()
+		}
+	}
 	if ev.Type == EventWindowClosed {
 		d.paneCreators.Delete(ev.Window)
 		forgetMovedWindow(ev.Window)
@@ -1112,110 +1118,110 @@ func (d *Daemon) handleSessionEvent(s *Session, sessionID string, ev SessionEven
 		}
 		return
 	}
-		if ev.Type == EventTranscript {
-			if !d.agentsOff.Load() {
-				d.events.publish(streamEvent{Type: EventTranscript, Session: name, Window: ev.Window, Cursor: ev.Cursor})
-			}
-			return
-		}
-		if (ev.Type == EventAgentState || ev.Type == eventAttentionDetail) && ev.hookKind == "approval" {
-			ev.hookRoot = s.windowApprovalRoot(ev.hookWorktree, ev.Window, ev.hookAgentSession)
-			ev.hookRunDir = resolvedRunDir(s.paneRunDir(ev.PTYID))
-		}
-		if ev.Type == eventConversationEnded {
-			if !d.agentsOff.Load() {
-				d.conversations.addLater(*ev.conversation)
-			}
-			return
-		}
-		if ev.Type == EventLayoutChanged {
-			d.events.publish(streamEvent{Type: EventLayoutChanged, Session: name, Workspace: ev.Workspace})
-			return
-		}
-		if ev.Type == eventCompletionSeen || ev.Type == eventAttentionDetail || ev.Type == eventPaneFocused {
-			d.attention.noteSessionEvent(name, ev)
-			if ev.Type == eventAttentionDetail {
-				d.noteChildWaitEvent(ev)
-			}
-			if ev.Type == eventCompletionSeen {
-				d.wakes.listing.Set()
-				d.events.publish(streamEvent{Type: EventAgentSeen, Session: name, Window: ev.Window, Action: "seen"})
-			}
-			return
-		}
-		if ev.Type == eventAgentHarness {
-			d.noteAccessEvent(ev)
-			return
-		}
-		if ev.Type == eventCompletionUnseen {
-			d.wakes.listing.Set()
-			d.events.publish(streamEvent{Type: EventAgentSeen, Session: name, Window: ev.Window, Action: "unread"})
-			return
-		}
-		if ev.Type == eventTaskReleased {
-			d.publishReleased(s, []TaskRow{*ev.taskRow}, ev.taskReason)
-			return
-		}
-		switch {
-		case ev.Type == EventWindowClosed:
-			s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleasePaneClosed) })
-			d.noteHoldPaneClosed(ev.Window)
-		case ev.Type == EventAgentState && ev.State == AgentStateNone.Name():
-			s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleaseAgentLeft) })
-		}
-		d.activity.noteSessionEvent(s, ev)
-		if ev.Type == EventCommandFinished {
-			d.noteCommandFinished(s, ev)
-			d.noteShellAgentEnd(s, ev)
-		}
-		if ev.Type == EventAgentState {
-			d.noteDispatchAgentState(s, ev.Window, ev.State)
-		}
+	if ev.Type == EventTranscript {
 		if !d.agentsOff.Load() {
-			d.noteCheckpointEvent(s, ev)
-			d.noteTurnStart(s, ev)
+			d.events.publish(streamEvent{Type: EventTranscript, Session: name, Window: ev.Window, Cursor: ev.Cursor})
 		}
-		d.notePortEvent(s, ev)
-		switch ev.Type {
-		case EventAgentState, EventWindowClosed:
-			d.awake.agentEvent()
-		case EventCommandStarted, EventCommandFinished:
-			d.awake.commandEvent()
+		return
+	}
+	if (ev.Type == EventAgentState || ev.Type == eventAttentionDetail) && ev.hookKind == "approval" {
+		ev.hookRoot = s.windowApprovalRoot(ev.hookWorktree, ev.Window, ev.hookAgentSession)
+		ev.hookRunDir = resolvedRunDir(s.paneRunDir(ev.PTYID))
+	}
+	if ev.Type == eventConversationEnded {
+		if !d.agentsOff.Load() {
+			d.conversations.addLater(*ev.conversation)
 		}
-		d.fireSessionHooks(s, ev)
-		if !d.agentsOff.Load() || !isAgentEvent(ev.Type) {
-			defer d.attention.noteSessionEvent(name, ev)
-			d.noteQueueEvent(name, ev)
+		return
+	}
+	if ev.Type == EventLayoutChanged {
+		d.events.publish(streamEvent{Type: EventLayoutChanged, Session: name, Workspace: ev.Workspace})
+		return
+	}
+	if ev.Type == eventCompletionSeen || ev.Type == eventAttentionDetail || ev.Type == eventPaneFocused {
+		d.attention.noteSessionEvent(name, ev)
+		if ev.Type == eventAttentionDetail {
+			d.noteChildWaitEvent(ev)
 		}
-		d.reviewNotes.noteSessionEvent(ev)
-		if ev.Type == EventWindowClosed {
-			d.agents.forgetNotices(sessionID, ev.Window)
-			d.agents.forgetInbox(sessionID, ev.Window, ev.hookTitle)
+		if ev.Type == eventCompletionSeen {
+			d.wakes.listing.Set()
+			d.events.publish(streamEvent{Type: EventAgentSeen, Session: name, Window: ev.Window, Action: "seen"})
 		}
-		d.noteMailWakeEvent(ev)
-		d.noteMailQuestionEvent(ev)
-		d.noteDelegateEvent(ev)
-		d.noteChildNews(s, name, ev)
-		d.noteChildWaitEvent(ev)
+		return
+	}
+	if ev.Type == eventAgentHarness {
 		d.noteAccessEvent(ev)
-		d.events.publish(streamEvent{
-			Type:       ev.Type,
-			Session:    name,
-			Window:     ev.Window,
-			PTYID:      ev.PTYID,
-			Title:      ev.Title,
-			Body:       ev.Body,
-			Bytes:      ev.Bytes,
-			Mode:       ev.Mode,
-			Enabled:    ev.Enabled,
-			State:      ev.State,
-			Reason:     ev.Reason,
-			Workspace:  ev.Workspace,
-			Cmdline:    ev.Cmdline,
-			ExitCode:   ev.ExitCode,
-			DurationMS: ev.DurationMS,
-			CommandSeq: ev.CommandSeq,
-		})
+		return
+	}
+	if ev.Type == eventCompletionUnseen {
+		d.wakes.listing.Set()
+		d.events.publish(streamEvent{Type: EventAgentSeen, Session: name, Window: ev.Window, Action: "unread"})
+		return
+	}
+	if ev.Type == eventTaskReleased {
+		d.publishReleased(s, []TaskRow{*ev.taskRow}, ev.taskReason)
+		return
+	}
+	switch {
+	case ev.Type == EventWindowClosed:
+		s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleasePaneClosed) })
+		d.noteHoldPaneClosed(ev.Window)
+	case ev.Type == EventAgentState && ev.State == AgentStateNone.Name():
+		s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleaseAgentLeft) })
+	}
+	d.activity.noteSessionEvent(s, ev)
+	if ev.Type == EventCommandFinished {
+		d.noteCommandFinished(s, ev)
+		d.noteShellAgentEnd(s, ev)
+	}
+	if ev.Type == EventAgentState {
+		d.noteDispatchAgentState(s, ev.Window, ev.State)
+	}
+	if !d.agentsOff.Load() {
+		d.noteCheckpointEvent(s, ev)
+		d.noteTurnStart(s, ev)
+	}
+	d.notePortEvent(s, ev)
+	switch ev.Type {
+	case EventAgentState, EventWindowClosed:
+		d.awake.agentEvent()
+	case EventCommandStarted, EventCommandFinished:
+		d.awake.commandEvent()
+	}
+	d.fireSessionHooks(s, ev)
+	if !d.agentsOff.Load() || !isAgentEvent(ev.Type) {
+		defer d.attention.noteSessionEvent(name, ev)
+		d.noteQueueEvent(name, ev)
+	}
+	d.reviewNotes.noteSessionEvent(ev)
+	if ev.Type == EventWindowClosed {
+		d.agents.forgetNotices(sessionID, ev.Window)
+		d.agents.forgetInbox(sessionID, ev.Window, ev.hookTitle)
+	}
+	d.noteMailWakeEvent(ev)
+	d.noteMailQuestionEvent(ev)
+	d.noteDelegateEvent(ev)
+	d.noteChildNews(s, name, ev)
+	d.noteChildWaitEvent(ev)
+	d.noteAccessEvent(ev)
+	d.events.publish(streamEvent{
+		Type:       ev.Type,
+		Session:    name,
+		Window:     ev.Window,
+		PTYID:      ev.PTYID,
+		Title:      ev.Title,
+		Body:       ev.Body,
+		Bytes:      ev.Bytes,
+		Mode:       ev.Mode,
+		Enabled:    ev.Enabled,
+		State:      ev.State,
+		Reason:     ev.Reason,
+		Workspace:  ev.Workspace,
+		Cmdline:    ev.Cmdline,
+		ExitCode:   ev.ExitCode,
+		DurationMS: ev.DurationMS,
+		CommandSeq: ev.CommandSeq,
+	})
 }
 
 func (d *Daemon) onSessionRenamed(s *Session, old string) {
