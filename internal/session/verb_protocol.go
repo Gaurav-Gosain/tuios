@@ -554,7 +554,6 @@ func (d *Daemon) handleJSONConnection(cs *connState, br *bufio.Reader) {
 }
 
 func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) error {
-	d.wakes.listing.Set()
 	var req verbRequest
 	err := jsonx.Unmarshal(line, &req)
 	if release != nil {
@@ -586,6 +585,9 @@ func (d *Daemon) dispatchVerbLine(cs *connState, line []byte, release func()) er
 	cs.verbCall.begin(req.ID, req.Verb)
 	result, verr := d.runVerb(cs, req.Verb, req.Params)
 	if verr == nil {
+		if verbMayChangeListing(req.Verb) {
+			d.wakes.listing.Set()
+		}
 		result = d.confirmReported(req.Verb, result)
 	}
 	if gated && !d.requests.mayAnswer(cs.done) {
@@ -875,9 +877,42 @@ func describeVerbWith(name string, entry verbEntry, text verbDocText) verbDoc {
 // connection after its reply, as the verb's doc's HoldsConnection does. It
 // reads only the registry, so a caller that checks every call does not load
 // the verb docs.
+func verbMayChangeListing(verb string) bool {
+	e, ok := verbRegistry()[verb]
+	if !ok {
+		return false
+	}
+	if e.link == needList {
+		return false
+	}
+	switch verb {
+	case "hello", "list-verbs", "list-keys", "pane-grants", "tml-validate":
+		return false
+	}
+	return true
+}
+
 func VerbHoldsConnection(verb string, params map[string]any) bool {
 	entry, ok := verbRegistry()[verb]
 	return ok && verbDoc{Stream: entry.stream}.HoldsConnection(params)
+}
+
+// VerbHoldsConnectionRaw reports whether verb with raw JSON params holds the
+// connection open after its reply, without parsing params when the verb's
+// streaming rule does not depend on them.
+func VerbHoldsConnectionRaw(verb string, raw []byte) bool {
+	entry, ok := verbRegistry()[verb]
+	if !ok || entry.stream == nil {
+		return false
+	}
+	if entry.stream.Param == "" {
+		return true
+	}
+	params := map[string]any{}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		_ = jsonx.Unmarshal(raw, &params)
+	}
+	return verbDoc{Stream: entry.stream}.HoldsConnection(params)
 }
 
 func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbError) {

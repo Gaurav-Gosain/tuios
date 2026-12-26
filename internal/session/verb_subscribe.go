@@ -275,6 +275,9 @@ func isPlainJSONASCII(s string) bool {
 }
 
 func appendEventLine(dst []byte, ev streamEvent) ([]byte, error) {
+	if len(ev.encoded) > 0 {
+		return append(dst, ev.encoded...), nil
+	}
 	if ev.Type == EventOutput && ev.Host == "" &&
 		isPlainJSONASCII(ev.Session) && isPlainJSONASCII(ev.Window) &&
 		isPlainJSONASCII(ev.PTYID) && isPlainJSONASCII(ev.BootID) {

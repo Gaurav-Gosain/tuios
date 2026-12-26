@@ -2032,7 +2032,7 @@ func (d *Daemon) serveMessage(cs *connState, msg *Message, release func()) {
 }
 
 func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
-	if msg.Type != MsgList {
+	if msg.Type != MsgList && msg.Type != MsgPing && msg.Type != MsgClientAway {
 		d.wakes.listing.Set()
 	}
 	if clearsAway(msg.Type) {

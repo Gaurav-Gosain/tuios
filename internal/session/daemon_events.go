@@ -136,6 +136,7 @@ type streamEvent struct {
 	PluginUI   *PluginUIEvent      `json:"plugin_ui,omitempty"`
 
 	relayed bool
+	encoded []byte
 }
 
 // SessionEvent is the source-side event a Session emits through its event sink.
@@ -265,10 +266,11 @@ func (s *eventSub) close() {
 }
 
 type eventHub struct {
-	mu     sync.Mutex
-	seq    uint64
-	bootID string
-	subs   map[*eventSub]struct{}
+	mu         sync.Mutex
+	seq        uint64
+	bootID     string
+	subs       map[*eventSub]struct{}
+	outputSubs int
 
 	ring              []streamEvent
 	ringCap           int
@@ -343,6 +345,9 @@ func (h *eventHub) subscribeFrom(filter eventFilter, bufSize int, from *resumePo
 		sub.preface = h.replayLocked(filter, *from)
 	}
 	h.subs[sub] = struct{}{}
+	if filter.admitsOutput() {
+		h.outputSubs++
+	}
 	return sub, h.seq, nil
 }
 
@@ -426,7 +431,12 @@ func (h *eventHub) unsubscribe(sub *eventSub) {
 		return
 	}
 	h.mu.Lock()
-	delete(h.subs, sub)
+	if _, ok := h.subs[sub]; ok {
+		delete(h.subs, sub)
+		if sub.filter.admitsOutput() {
+			h.outputSubs--
+		}
+	}
 	h.mu.Unlock()
 	sub.close()
 }
@@ -445,11 +455,25 @@ func (h *eventHub) publish(ev streamEvent) {
 	if ev.Time == 0 {
 		ev.Time = time.Now().UnixNano()
 	}
+	if ev.Type == EventOutput && h.outputSubs == 0 {
+		h.lastOutputSeq = ev.Seq
+		h.mu.Unlock()
+		return
+	}
 	h.retain(ev)
+	var matchedBuf [8]*eventSub
+	matched := matchedBuf[:0]
 	for sub := range h.subs {
-		if !sub.filter.match(ev) {
-			continue
+		if sub.filter.match(ev) {
+			matched = append(matched, sub)
 		}
+	}
+	if len(matched) >= 2 && ev.Type != EventOutput {
+		if b, err := appendEventLine(nil, ev); err == nil {
+			ev.encoded = b
+		}
+	}
+	for _, sub := range matched {
 		select {
 		case sub.ch <- ev:
 		default:
