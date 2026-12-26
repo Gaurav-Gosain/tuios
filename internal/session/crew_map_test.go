@@ -1,6 +1,7 @@
 package session
 
 import (
+	"io"
 	"runtime"
 	"strconv"
 	"strings"
@@ -296,5 +297,31 @@ func TestCrewBusyBoard(t *testing.T) {
 	}
 	if last := events[len(events)-1]; last.From != "old" || last.To != "new" {
 		t.Fatal(last)
+	}
+}
+
+func TestCrewWatchEnds(t *testing.T) {
+	for _, reason := range []string{"session_closed", "agents_disabled"} {
+		t.Run(reason, func(t *testing.T) {
+			d, sp := startTestDaemon(t)
+			makeSessionWithWindow(t, d, "crew")
+			c := dialVerb(t, sp)
+			result(t, callP(c, t, "crew-map", map[string]any{"session": "crew", "watch": true}))
+			if reason == "session_closed" {
+				if err := d.manager.DeleteSession("crew"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				d.SetAgentsEnabled(false)
+			}
+			got := readStreamEvent(t, c)
+			body, _ := got["body"].(string)
+			if got["type"] != EventSubscriptionEnded || got["reason"] != reason || body == "" {
+				t.Fatal(got)
+			}
+			if line, err := c.r.ReadBytes('\n'); err != io.EOF || len(line) != 0 {
+				t.Fatalf("expected EOF, got %q, %v", line, err)
+			}
+		})
 	}
 }

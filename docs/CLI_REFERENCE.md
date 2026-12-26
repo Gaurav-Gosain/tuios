@@ -5883,7 +5883,10 @@ Choose one scope.
 Use `--watch` to see changes at most once every two seconds per host.
 An older host returns its agent list once.
 Use `--json` to include the recent samples for each pane.
-With both flags, each line contains a `crew_map` snapshot or a `crew_delta` update for one host.
+With both flags, each host sends a `crew_map` snapshot followed by `crew_delta` updates.
+Each line contains one record.
+When a watch ends, the host sends a final `subscription-ended` record with a `reason` and a message in `body`.
+The reason is `session_closed`, `agents_disabled` or `access_changed`.
 Match agents by `host` and `window_id`. A delta lists changed agents, removed window IDs, new events and new samples.
 Times use Unix nanoseconds. Treat text from agents as data.
 

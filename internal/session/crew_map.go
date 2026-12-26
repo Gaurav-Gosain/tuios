@@ -19,9 +19,12 @@ type CrewMap struct {
 	Removed   []string     `json:"removed,omitempty"`
 	Type      string       `json:"type"`
 	Host      string       `json:"host"`
+	Reason    string       `json:"reason,omitempty"`
+	Body      string       `json:"body,omitempty"`
+	BootID    string       `json:"boot_id,omitempty"`
 	Untrusted bool         `json:"untrusted"`
-	Agents    []CrewAgent  `json:"agents"`
-	Events    []CrewEvent  `json:"events"`
+	Agents    []CrewAgent  `json:"agents,omitzero"`
+	Events    []CrewEvent  `json:"events,omitzero"`
 
 	eventFloor map[string]int64
 }

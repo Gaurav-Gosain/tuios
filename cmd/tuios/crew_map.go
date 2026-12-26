@@ -160,6 +160,9 @@ func (t *verbTarget) crew(name string, all, watch bool, show func(session.CrewMa
 				}
 			}
 		}
+		if watch && view.Type == session.EventSubscriptionEnded {
+			return show(view)
+		}
 		if view.Type != "crew_map" && view.Type != "crew_delta" {
 			return errors.New("the crew subscription ended. Open the map again")
 		}
@@ -183,6 +186,10 @@ func printCrew(w io.Writer, view session.CrewMap, jsonOutput bool) error {
 		return err
 	}
 	host := plainLine(view.Host)
+	if view.Type == session.EventSubscriptionEnded {
+		_, err := fmt.Fprintln(w, host, plainLine(cmp.Or(view.Body, view.Reason)))
+		return err
+	}
 	if view.Type == "crew_map" && len(view.Agents) == 0 {
 		fmt.Fprintln(w, host, "No agents.")
 	}

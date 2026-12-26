@@ -63,3 +63,35 @@ func TestCrewOutput(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestCrewWatchEndOutput(t *testing.T) {
+	c, server := net.Pipe()
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	target := verbTarget{host: "west", client: daemonclient.New(c, bufio.NewReader(c))}
+	go func() {
+		defer server.Close()
+		_, _ = bufio.NewReader(server).ReadString('\n')
+		fmt.Fprintln(server, `{"result":{"type":"crew_map","agents":[],"events":[]}}`)
+		fmt.Fprintln(server, `{"type":"subscription-ended","host":"spoof","reason":"session_closed","body":"The session ended.","boot_id":"test"}`)
+	}()
+	var text, data bytes.Buffer
+	err := target.crew("team", false, true, func(v session.CrewMap) error {
+		if err := printCrew(&text, v, false); err != nil {
+			return err
+		}
+		return printCrew(&data, v, true)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text.String() != "west No agents.\nwest The session ended.\n" {
+		t.Fatal(text.String())
+	}
+	lines := strings.Split(strings.TrimSpace(data.String()), "\n")
+	if len(lines) != 2 || strings.Contains(lines[1], `"agents"`) || !strings.Contains(lines[1], `"type":"subscription-ended"`) ||
+		!strings.Contains(lines[1], `"host":"west"`) || !strings.Contains(lines[1], `"reason":"session_closed"`) ||
+		!strings.Contains(lines[1], `"boot_id":"test"`) {
+		t.Fatal(data.String())
+	}
+}

@@ -3,6 +3,8 @@ package session
 import (
 	"reflect"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 const crewInterval = 2 * time.Second
@@ -86,8 +88,12 @@ func (d *Daemon) streamCrew(cs *connState, sub *eventSub) {
 		if closed(sub.stop) || d.endStream(cs, sub) {
 			return
 		}
-		if d.agentsOff.Load() || w.single != nil && d.manager.GetSessionByID(w.single.ID) != w.single {
-			cs.drop()
+		if d.agentsOff.Load() {
+			d.finishStream(cs, ErrVerbAgentsDisabled, config.AgentsOffVerbMessage)
+			return
+		}
+		if w.single != nil && d.manager.GetSessionByID(w.single.ID) != w.single {
+			d.finishStream(cs, "session_closed", "The session ended. Open the map for another session.")
 			return
 		}
 		now := d.crewSnapshot(cs, w.single)
