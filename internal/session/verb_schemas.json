@@ -1236,7 +1236,7 @@
   {
     "n": "stop-turn",
     "p": "session;*window",
-    "r": "window_id;action"
+    "r": "window_id;action;status"
   },
   {
     "n": "stream-pane",

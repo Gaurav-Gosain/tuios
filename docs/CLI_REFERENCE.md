@@ -4179,8 +4179,8 @@ a note says so.
 
 `tuios stop-turn -w PANE [-s SESSION] [--json]`
 
-Ask the agent to stop its current turn. The pane, the conversation and the queue stay open.
-You need permission to type in the pane. Check the pane to see when the turn stops.
+Stop the current turn and wait up to 4 seconds for it to end. The pane, the conversation and the queue stay open.
+You need permission to type in the pane. If the agent does not confirm the end, the command fails.
 
 Protocol panes request cancellation. Codex, Claude Code, Pi and OpenCode terminals use Escape.
 Other terminals must show the interrupt key. The command sends Ctrl+C twice only if the pane requests it.

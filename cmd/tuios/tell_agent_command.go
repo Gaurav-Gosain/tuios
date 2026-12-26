@@ -238,7 +238,7 @@ func newStopTurnCommand() *cobra.Command {
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "stop-turn -w PANE",
-		Short: "Ask an agent to stop its current turn",
+		Short: "Stop the current turn and wait for it to end",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return sendTurnRequest("stop-turn", sessionName, window, map[string]any{}, jsonOutput)
@@ -257,11 +257,19 @@ func sendTurnRequest(verb, sessionName, window string, params map[string]any, js
 	if err != nil {
 		return err
 	}
+	if verb == "stop-turn" {
+		var reply struct {
+			Status string `json:"status"`
+		}
+		if jsonx.Unmarshal(raw, &reply) != nil || reply.Status != "stopped" {
+			return reportVerbError(errors.New("The daemon did not confirm the end of the turn. Check the pane."), jsonOutput)
+		}
+	}
 	if jsonOutput {
 		return printVerbResultOn(t, raw, true)
 	}
 	if verb == "stop-turn" {
-		fmt.Fprintln(os.Stdout, "Sent the stop request. Check the pane for the result.")
+		fmt.Fprintln(os.Stdout, "The turn stopped.")
 	} else {
 		fmt.Fprintln(os.Stdout, "Sent the correction. Check the pane for the result.")
 	}

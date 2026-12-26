@@ -44,10 +44,25 @@ func TestControlStreamingProtocolTurn(t *testing.T) {
 		t.Fatal("missing foreground process")
 	}
 	d.noteProtocolTurn(window, &agentproto.TurnRecord{Key: "active", Controls: []string{"stop-turn", "steer-agent"}}, info.pid)
-	result(t, callP(c, t, "stop-turn", args))
 	args["text"] = "new direction"
 	result(t, callP(c, t, "steer-agent", args))
-	want := string(agentproto.TurnInput("active", "")) + string(agentproto.TurnInput("active", "new direction"))
+	delete(args, "text")
+	want := string(agentproto.TurnInput("active", "new direction")) + string(agentproto.TurnInput("active", ""))
+	go func() {
+		for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+			data, _ := os.ReadFile(filepath.Join(dir, "got"))
+			if string(data) == want {
+				d.noteProtocolTurn(window, &agentproto.TurnRecord{Key: "next", Controls: []string{"stop-turn", "steer-agent"}}, info.pid)
+				d.noteProtocolTurn(window, &agentproto.TurnRecord{Key: "active", Stop: agentproto.StopCancelled}, info.pid)
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	if got := result(t, callP(c, t, "stop-turn", args)); got["status"] != "stopped" {
+		t.Fatal(got)
+	}
+	args["text"] = "new direction"
 	eventually(t, "both requests reach the running turn", time.Second, func() bool {
 		data, _ := os.ReadFile(filepath.Join(dir, "got"))
 		return string(data) == want

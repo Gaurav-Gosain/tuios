@@ -24,7 +24,21 @@ func TestRunningTurnControls(t *testing.T) {
 			ro := dialVerb(t, p.d.manager.SocketPath())
 			restrict(t, ro, map[string]any{"scope": "all", "read_only": true})
 			wantForbidden(t, verb, callP(ro, t, verb, args))
+			if verb == "stop-turn" {
+				go func() {
+					for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
+						if p.received() == "\x1b" {
+							_, _, _ = p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateIdle, Source: AgentSourceReport, Harness: "codex"})
+							return
+						}
+						time.Sleep(10 * time.Millisecond)
+					}
+				}()
+			}
 			got := result(t, callP(c, t, verb, args))
+			if verb == "stop-turn" && got["status"] != "stopped" {
+				t.Error(got)
+			}
 			if got["window_id"] != p.window {
 				t.Fatal(got)
 			}

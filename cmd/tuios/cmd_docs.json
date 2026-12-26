@@ -1007,7 +1007,7 @@
   },
   "tuios stop-turn": {
     "example": "  tuios stop-turn -w build",
-    "long": "Ask the agent to stop its current turn. The pane, the conversation and the queue stay open.\nYou need permission to type in the pane. Check the pane to see when the turn stops."
+    "long": "Stop the current turn and wait up to 4 seconds for it to end. The pane, the conversation and the queue stay open.\nYou need permission to type in the pane. If the agent does not confirm the end, the command fails."
   },
   "tuios tell-agent": {
     "example": "  # Send a task, then wait for its answer\n  tuios tell-agent build 'Add a test for the retry'\n  tuios read-agent -w build --answer-to q3-7f2a41 --wait\n  tuios tell-agent --now build 'Check the retry count first.'",

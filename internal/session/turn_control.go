@@ -46,9 +46,15 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 	if err != nil {
 		return nil, mapResolveErr(err, sess)
 	}
-	w, ok := findWindowState(sess.GetState(), pty.windowID)
+	w, since, ok := currentAgentTurn(sess, pty.windowID)
 	if !ok || w.AgentState != AgentStateWorking || w.AgentHarness == "" {
 		return nil, newVerbError(ErrVerbNotReady, "The pane has no running turn. Check the agent state.")
+	}
+	if verb == "stop-turn" {
+		if !pty.stoppingTurn.CompareAndSwap(false, true) {
+			return nil, inputHeld("another stop request is pending")
+		}
+		defer pty.stoppingTurn.Store(false)
 	}
 	protocol := d.paneProtocol(w.ID)
 	pid, front := d.agentInFront(sess, w)
@@ -73,9 +79,9 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		if ve := d.recheckBlocked(cs, verb, sess, w.ID, false); ve != nil {
 			return ve
 		}
-		now, found := findWindowState(sess.GetState(), w.ID)
+		now, activeSince, found := currentAgentTurn(sess, w.ID)
 		if !found || now.PTYID != pty.ID || sess.GetPTY(pty.ID) != pty || pty.IsExited() ||
-			now.AgentState != AgentStateWorking || now.AgentStateAt != w.AgentStateAt ||
+			now.AgentState != AgentStateWorking || activeSince != since || now.CompletionSeq != w.CompletionSeq || since == 0 && now.AgentStateAt != w.AgentStateAt ||
 			now.AgentHarness != w.AgentHarness || now.AgentSessionID != w.AgentSessionID || d.paneProtocol(w.ID) != protocol {
 			return inputHeld("the turn changed")
 		}
@@ -98,8 +104,12 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 			}
 			return nil
 		}
-		if _, blocked := screenBlocked(pty, w.AgentHarness, d.agentMatcher.registry); blocked {
+		v, blocked := screenBlocked(pty, w.AgentHarness, d.agentMatcher.registry)
+		if blocked {
 			return inputHeld(mailHeldScreen)
+		}
+		if verb == "stop-turn" && (!v.ok || v.state != AgentStateWorking) {
+			return inputHeld("the screen does not show a running turn")
 		}
 		if submit {
 			proof.prompt = p.Text
@@ -143,7 +153,58 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 	if err != nil {
 		return nil, ptyWriteError(err)
 	}
-	return map[string]any{"type": "ok", "window_id": w.ID, "action": verb}, nil
+	out := map[string]any{"type": "ok", "window_id": w.ID, "action": verb}
+	if verb == "stop-turn" {
+		if ve := d.waitForTurnEnd(sess, pty, w, since, turnKey, pid); ve != nil {
+			return nil, ve
+		}
+		out["status"] = "stopped"
+	}
+	return out, nil
+}
+
+func currentAgentTurn(sess *Session, window string) (WindowState, int64, bool) {
+	sess.stateMu.RLock()
+	defer sess.stateMu.RUnlock()
+	w, ok := findWindowState(sess.state, window)
+	return w, sess.agentTurns[window].since, ok
+}
+
+const stopTurnTimeout = 4 * time.Second
+
+func (d *Daemon) waitForTurnEnd(sess *Session, pty *PTY, w WindowState, since int64, key string, pid int) *verbError {
+	deadline := time.NewTimer(stopTurnTimeout)
+	defer deadline.Stop()
+	tick := time.NewTicker(40 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if key != "" {
+			turns, _ := d.protoTurns.read(w.ID)
+			for _, t := range turns {
+				if t.Key == key && t.reporterPID == pid && t.End != "" {
+					return nil
+				}
+			}
+		}
+		now, started, ok := currentAgentTurn(sess, w.ID)
+		if !ok || now.PTYID != pty.ID || now.AgentHarness != w.AgentHarness || now.AgentSessionID != w.AgentSessionID || pty.IsExited() {
+			return newVerbError(ErrVerbNotReady, "The pane changed before the turn ended. Check the pane.")
+		}
+		if key == "" && (now.AgentState == AgentStateIdle || now.AgentState == AgentStateDone || now.CompletionSeq > w.CompletionSeq ||
+			now.AgentState == AgentStateWorking && since > 0 && started > since) {
+			return nil
+		}
+		if now.AgentState == AgentStateNeedsInput {
+			return inputHeld(mailHeldPrompt)
+		}
+		select {
+		case <-deadline.C:
+			return newVerbError(ErrVerbTimeout, "The agent did not confirm the end of the turn in 4 seconds. Check the pane before you try again.")
+		case <-d.ctx.Done():
+			return newVerbError(ErrVerbNotReady, "The daemon stopped. Check the pane.")
+		case <-tick.C:
+		}
+	}
 }
 
 func (p *protocolTurns) controlKey(window string, pid int, verb string) string {

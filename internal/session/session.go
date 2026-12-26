@@ -1145,6 +1145,7 @@ type PTY struct {
 	answered                 atomic.Pointer[typedAnswer]
 	inputMu                  sync.Mutex
 	deliveryHold             deliveryHold
+	stoppingTurn             atomic.Bool
 	sessionID                string
 	home                     atomic.Pointer[Session]
 	windowID                 string

@@ -1426,7 +1426,7 @@
     ]
   },
   "stop-turn": {
-    "description": "Ask the agent to stop its current turn. Keep the pane and its queue open. You need permission to type in the pane.",
+    "description": "Stop the current turn and wait up to 4 seconds for it to end. Keep the pane and its queue open. You need permission to type in the pane.",
     "params": [
       {
         "name": "session",
@@ -1445,6 +1445,10 @@
       {
         "name": "action",
         "description": "The request that went to the pane."
+      },
+      {
+        "name": "status",
+        "description": "The value is stopped when the original turn ends. The command fails if the agent does not confirm the end."
       }
     ],
     "examples": [

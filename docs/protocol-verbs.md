@@ -6705,7 +6705,7 @@ Stop a pane's recording. Answers once the file is closed.
 
 ### `stop-turn`
 
-Ask the agent to stop its current turn. Keep the pane and its queue open. You need permission to type in the pane.
+Stop the current turn and wait up to 4 seconds for it to end. Keep the pane and its queue open. You need permission to type in the pane.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -6716,6 +6716,7 @@ Ask the agent to stop its current turn. Keep the pane and its queue open. You ne
 |---|---|---|
 | `window_id` | string | The ID of the pane. |
 | `action` | string | The request that went to the pane. |
+| `status` | string | The value is stopped when the original turn ends. The command fails if the agent does not confirm the end. |
 
 ```json
 {"id":1,"verb":"stop-turn","params":{"session":"work","window":"build"}}
