@@ -17,7 +17,7 @@ func TestHostDrawsPlaceholders(t *testing.T) {
 	}{
 		{"ghostty 1.3.1 draws them", reply("ghostty 1.3.1"), true},
 		{"kitty 0.32.2 draws them", reply("kitty(0.32.2)"), true},
-		{"wezterm draws them", reply("wezterm 20240203"), true},
+		{"wezterm does not", reply("WezTerm 20260117-154428-05343b38"), false},
 		{"kitty 0.26 is too old", reply("kitty(0.26.5)"), false},
 		{"ghostty 0.9 is too old", reply("ghostty 0.9.0"), false},
 		{"an unknown terminal is not assumed", reply("someterm 9.9.9"), false},

@@ -12,7 +12,6 @@ import (
 var placeholderMinimum = map[string][3]int{
 	"kitty":   {0, 28, 0},
 	"ghostty": {1, 0, 0},
-	"wezterm": {0, 0, 0},
 	"rio":     {0, 0, 0},
 }
 
