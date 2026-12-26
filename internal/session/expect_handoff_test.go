@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 )
 
 func expectManifest(t *testing.T, q *agentQueues) []byte {
@@ -28,6 +29,39 @@ func expectManifest(t *testing.T, q *agentQueues) []byte {
 func waitingForAgent(window, sid string) *agentQueues {
 	e := &queueEntry{id: "q1", text: "for first", by: queueByShell, origin: queueOrigin{kind: queueByShell}, state: queueWaiting, conv: "c1", expect: &paneExpect{Harness: "claude-code", AgentSessionID: "c1"}}
 	return &agentQueues{panes: map[string]*paneQueue{window: {sid: sid, session: "work", entries: []*queueEntry{e}}}}
+}
+
+func TestExpectQueueHandoff(t *testing.T) {
+	for _, change := range []string{"same conversation", "new conversation", "older reader"} {
+		t.Run(change, func(t *testing.T) {
+			p, _ := expectPane(t)
+			b, sess, d := p.window, p.sess, p.d
+			putAgent(t, sess, b, "claude-code", "c1", AgentStateWorking)
+			wire := expectManifest(t, waitingForAgent(b, sess.ID))
+			m, err := readHandoffManifest(bytes.NewReader(wire))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if change == "older reader" {
+				m.Daemon.Queue.Panes[0].Entries[0].Expect = nil
+			}
+			d.queue.restore(m.Daemon.Queue)
+			conv := "c2"
+			if change == "same conversation" {
+				conv = "c1"
+			}
+			putAgent(t, sess, b, "claude-code", conv, AgentStateDone)
+			time.Sleep(2 * d.queue.restFor())
+			d.deliverQueued(b)
+			want := ""
+			if change == "same conversation" {
+				want = bracketedPasteStart + "for first" + bracketedPasteEnd + "\r"
+			} else if !expectQueueState(p, queueAsks) {
+				t.Error("the daemon did not hold the entry for the person")
+			}
+			expectInput(t, p, want)
+		})
+	}
 }
 
 func TestExpectSubmittedOnHandoff(t *testing.T) {

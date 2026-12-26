@@ -142,7 +142,11 @@ func (q *agentQueues) handoffState() handoffQueue {
 			if e.mailWake {
 				continue
 			}
-			rec.Entries = append(rec.Entries, e.handoffRecord())
+			entry := e.handoffRecord()
+			if entry.Expect != nil && !entry.Stalled && entry.Asks == "" {
+				entry.Asks = asksChat
+			}
+			rec.Entries = append(rec.Entries, entry)
 		}
 		if len(rec.Entries) > 0 {
 			out.Panes = append(out.Panes, rec)
@@ -186,7 +190,18 @@ func (q *agentQueues) restore(in handoffQueue) {
 		q.stampLocked(st.Window, st.Session, st.At)
 	}
 	for i := range in.Panes {
-		q.restorePaneLocked(&in.Panes[i])
+		pane := &in.Panes[i]
+		pane.clearLegacyHolds()
+		q.restorePaneLocked(pane)
+	}
+}
+
+func (p *handoffQueuePane) clearLegacyHolds() {
+	for i := range p.Entries {
+		e := &p.Entries[i]
+		if e.Expect != nil && !e.Stalled && e.Asks == asksChat {
+			e.Asks = ""
+		}
 	}
 }
 
