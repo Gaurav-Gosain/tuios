@@ -7,6 +7,9 @@ import (
 	"time"
 )
 
+// TestNewsOfRunningCommand follows one command until it runs too long. The
+// clock of the test has no monotonic reading, so each check stands one second
+// past the minute.
 func TestNewsOfRunningCommand(t *testing.T) {
 	d, sp := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1, AgentStallTimeout: -1})
 	s, lead, id := twoWindowSession(t, d, "crew")
@@ -36,7 +39,7 @@ func TestNewsOfRunningCommand(t *testing.T) {
 	d.evidenceClock = func() time.Time { return time.Unix(0, clock.Load()) }
 	check := func(age time.Duration, want string) {
 		t.Helper()
-		now := start.Add(age)
+		now := start.Add(age + time.Second)
 		clock.Store(now.UnixNano())
 		d.checkSilent(s, now, 10*time.Minute)
 		row := detectionRow(t, sp, "list-agents", s.Name(), id)
@@ -58,7 +61,7 @@ func TestNewsOfRunningCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(70*time.Minute, "runs sleep 600 for 70 minutes")
-	now := start.Add(81 * time.Minute)
+	now := start.Add(81*time.Minute + time.Second)
 	clock.Store(now.UnixNano())
 	d.checkSilent(s, now, 10*time.Minute)
 	d.flushAgentEnds()
