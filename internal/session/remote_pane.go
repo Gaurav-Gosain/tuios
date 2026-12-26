@@ -530,7 +530,7 @@ func (p *remotePane) reconnect(cause error) error {
 			if opened.Start != nil {
 				p.received = *opened.Start
 			}
-			width, height, closed := p.width, p.height, p.closed
+			closed := p.closed
 			p.mu.Unlock()
 			_ = old.Close()
 			if closed {
@@ -539,7 +539,7 @@ func (p *remotePane) reconnect(cause error) error {
 			}
 			p.setLink("", time.Time{})
 			LogBasic("Pane %s on %s is reattached", shortID(p.id), p.host)
-			p.afterReattach(opened.Gap, width, height)
+			p.afterReattach(opened.Gap)
 			return nil
 		}
 		if final {
@@ -610,16 +610,13 @@ func (p *remotePane) reattachOnce() (paneOpened, io.ReadWriteCloser, *bufio.Read
 	return *resp.Result, stream, br, false
 }
 
-func (p *remotePane) afterReattach(gap bool, width, height int) {
-	if width <= 0 || height <= 0 {
-		return
-	}
+func (p *remotePane) afterReattach(gap bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.refuseLocked() != nil {
+	if p.width <= 0 || p.height <= 0 || p.refuseLocked() != nil {
 		return
 	}
-	p.queueSizeLocked(paneOut{width: width, height: height, xpixel: p.xpixel, ypixel: p.ypixel, nudge: gap})
+	p.queueSizeLocked(paneOut{width: p.width, height: p.height, xpixel: p.xpixel, ypixel: p.ypixel, nudge: gap})
 }
 
 func (p *remotePane) setLink(state string, until time.Time) {
