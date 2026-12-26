@@ -24,6 +24,7 @@ var emojiSourceAllowed = map[string]string{
 	"harness/prompt.go":                  "matches prompt cursors agent CLIs draw",
 	"vt/vtgen/vtgen.go":                  "emulator width input",
 	"internal/fuzz/pools.go":             "emulator width input",
+	"internal/session/mail_proof.go":     "matches the status line an agent CLI draws",
 	"internal/scrollback/parser.go":      "matches icons other programs print",
 	"internal/webshell/agent.go":         "imitates another program's screen",
 	"internal/config/keynormalizer.go":   "macOS Option-key character map",
