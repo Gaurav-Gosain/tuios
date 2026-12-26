@@ -60,6 +60,6 @@ replace tuios.dev/ui/chart v0.0.0-20261226123303-91b3aedcf452 => ./ui/chart
 
 replace tuios.dev/ui/cli v0.0.0-20261226123329-a7d95ff0dc12 => ./ui/cli
 
-replace tuios.dev/harness v0.0.0-20261226142230-4f41002250a8 => ./harness
-
 replace tuios.dev/vt v0.3.4-0.20261226142230-80601b1369c8 => ./vt
+
+replace tuios.dev/harness v0.0.0-20261226145412-f4f123ac436e => ./harness
