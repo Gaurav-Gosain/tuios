@@ -281,8 +281,9 @@ func (l draftLayout) continuation(line string, shown []string, start int) int {
 	for i := start + 1; i < len(shown) && rest != ""; i++ {
 		gap := l.positions[i] - l.positions[i-1]
 		part := strings.TrimPrefix(shown[i], "  ")
-		if strings.HasPrefix(rest, "\n") {
+		if trimmed := strings.TrimLeft(rest, " "); strings.HasPrefix(trimmed, "\n") {
 			for range gap {
+				rest = strings.TrimLeft(rest, " ")
 				if rest, ok = strings.CutPrefix(rest, "\n"); !ok {
 					return 0
 				}
