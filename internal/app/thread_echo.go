@@ -421,7 +421,7 @@ func (m *OS) echoAction(action string) (tea.Cmd, bool) {
 				text = e.text
 			}
 		}
-		return m.inboxQueueCmdOn(e.host, e.session, e.window, e.who, text, nonce, false, e.send, e.parts), true
+		return m.inboxQueueCmdOn(e.host, e.session, e.window, e.who, "", text, nonce, false, e.send, e.parts), true
 	}
 	return nil, true
 }

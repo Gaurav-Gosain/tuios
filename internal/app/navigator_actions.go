@@ -257,8 +257,8 @@ func (m *OS) navigatorClosePlan(r navRow, s *navSession) *closeElsewhere {
 		c.toll.Panes++
 		c.toll.count(p.AgentState)
 	}
-	params := map[string]any{"session": s.Name}
-	verb, done := "", ""
+	params, expect := map[string]any{"session": s.Name}, map[string]any(nil)
+	verb, done, who := "", "", ""
 	switch r.Kind {
 	case navRowPane:
 		p := &s.Panes[r.Pane]
@@ -273,6 +273,10 @@ func (m *OS) navigatorClosePlan(r navRow, s *navSession) *closeElsewhere {
 		c.label = "Close pane"
 		c.question = "Close pane '" + name + "' in " + in + "?"
 		verb, params["window"], done = "close-window", p.ID, "Closed "+name+" in "+in+"."
+		expect, who = sawAgent(p.Harness), name
+		if p.Harness != "" && (p.AgentState == "idle" || p.AgentState == "done") {
+			expect["at_rest"] = true
+		}
 	case navRowWorkspace:
 		for i := range s.Panes {
 			if s.Panes[i].Workspace == r.Workspace {
@@ -297,7 +301,10 @@ func (m *OS) navigatorClosePlan(r navRow, s *navSession) *closeElsewhere {
 	c.run = func() tea.Cmd {
 		call, client := m.machineCaller(machine), m.DaemonClient
 		return func() tea.Msg {
-			_, err := call(verb, params, navCloseTimeout)
+			_, err := callExpecting(call, verb, params, expect, navCloseTimeout)
+			if why := paneChanged(who, err); why != "" {
+				err = errors.New(why + " Look at it, then close it again")
+			}
 			if refusal := linkRefusal(machine, err); refusal != "" {
 				err = errors.New(refusal)
 			}

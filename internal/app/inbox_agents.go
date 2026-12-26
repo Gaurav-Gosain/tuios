@@ -328,7 +328,9 @@ func (m *OS) InboxAgentsReply() tea.Cmd {
 			m.ShowNotification(who+" is waiting on a prompt. Answer it first.", "warning", m.Settings.NotificationDuration)
 			return nil
 		}
-		m.openHostReply(e.Host, e.SessionID, e.WindowID, who, ctx)
+		if m.openHostReply(e.Host, e.SessionID, e.WindowID, who, ctx) {
+			m.Inbox.reply.editor.harness = e.Harness
+		}
 		return nil
 	}
 	m.openInboxReply(e.SessionID, e.WindowID, who, ctx, false)

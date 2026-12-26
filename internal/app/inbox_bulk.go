@@ -175,7 +175,7 @@ func (m *OS) InboxAgentsBulkReply() tea.Cmd {
 			skipped = append(skipped, who+" (past "+strconv.Itoa(bulkMax)+")")
 			continue
 		}
-		targets = append(targets, replyTarget{session: e.SessionID, window: e.WindowID, who: who})
+		targets = append(targets, replyTarget{session: e.SessionID, window: e.WindowID, who: who, harness: e.Harness})
 	}
 	if len(skipped) > 0 {
 		m.ShowNotification("Not in this reply: "+strings.Join(skipped, ", "), "warning", m.Settings.NotificationDuration*2)
@@ -211,7 +211,7 @@ func (m *OS) openBulkReply(targets []replyTarget) {
 }
 
 type replyTarget struct {
-	session, window, who string
+	session, window, who, harness string
 }
 
 func agentName(e sidebarAgentEntry) string {

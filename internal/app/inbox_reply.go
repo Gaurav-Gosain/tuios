@@ -64,6 +64,7 @@ type inboxReplyEditor struct {
 	window     string
 	host       string
 	who        string
+	harness    string
 	context    string
 	comp       *composer.Model
 	closeAfter bool
@@ -139,7 +140,9 @@ func (m *OS) inboxReplyAgent(it session.AttentionItem) (cmd tea.Cmd, ok bool) {
 	}
 	context += " " + units.Waited(it.Since, time.Now())
 	if it.Host != "" {
-		m.openHostReply(it.Host, it.Session, it.Window, inboxWho(it), context)
+		if m.openHostReply(it.Host, it.Session, it.Window, inboxWho(it), context) {
+			m.Inbox.reply.editor.harness = it.Harness
+		}
 		return nil, true
 	}
 	m.openInboxReply(it.Session, it.Window, inboxWho(it), context, false)
@@ -169,6 +172,7 @@ func (m *OS) openInboxReply(sessionID, windowID, who, context string, closeAfter
 		session:    sessionID,
 		window:     windowID,
 		who:        who,
+		harness:    m.paneHarness(sessionID, windowID),
 		context:    context,
 		comp:       comp,
 		closeAfter: closeAfter,
@@ -445,7 +449,7 @@ func (m *OS) InboxReplySend() tea.Cmd {
 			st.sendSeq++
 			st.sending[st.sendSeq] = ed.comp.Clone()
 			m.addEcho("", t.session, t.window, t.who, shown, parts, st.sendSeq)
-			cmds = append(cmds, m.inboxQueueCmd(t.session, t.window, t.who, text, nonce, false, st.sendSeq, parts))
+			cmds = append(cmds, m.inboxQueueCmdOn("", t.session, t.window, t.who, t.harness, text, nonce, false, st.sendSeq, parts))
 		}
 		return batchCmds(cmds...)
 	}
@@ -453,7 +457,7 @@ func (m *OS) InboxReplySend() tea.Cmd {
 	st.sending[st.sendSeq] = ed.comp
 	m.addEcho(ed.host, ed.session, ed.window, ed.who, shown, parts, st.sendSeq)
 	m.threadFollowOnSend(ed.host, ed.session, ed.window)
-	return m.inboxQueueCmdOn(ed.host, ed.session, ed.window, ed.who, text, nonce, false, st.sendSeq, parts)
+	return m.inboxQueueCmdOn(ed.host, ed.session, ed.window, ed.who, ed.harness, text, nonce, false, st.sendSeq, parts)
 }
 
 func trimReplyParts(parts []composer.Part) []composer.Part {
@@ -511,11 +515,7 @@ func (m *OS) queueCaller(host string) inboxVerbCall {
 	return m.agentCaller()
 }
 
-func (m *OS) inboxQueueCmd(sessionID, windowID, who, text, nonce string, requeue bool, send uint64, parts []composer.Part) tea.Cmd {
-	return m.inboxQueueCmdOn("", sessionID, windowID, who, text, nonce, requeue, send, parts)
-}
-
-func (m *OS) inboxQueueCmdOn(host, sessionID, windowID, who, text, nonce string, requeue bool, send uint64, parts []composer.Part) tea.Cmd {
+func (m *OS) inboxQueueCmdOn(host, sessionID, windowID, who, harness, text, nonce string, requeue bool, send uint64, parts []composer.Part) tea.Cmd {
 	call := m.queueCaller(host)
 	params := map[string]any{"session": sessionID, "window": windowID, "text": text, "human_nonce": nonce}
 	if host != "" {
@@ -526,7 +526,7 @@ func (m *OS) inboxQueueCmdOn(host, sessionID, windowID, who, text, nonce string,
 	}
 	return func() tea.Msg {
 		msg := InboxRepliedMsg{Session: sessionID, Window: windowID, Who: who, Text: text, Parts: parts, Requeue: requeue, Send: send}
-		raw, err := call("queue-prompt", params, inboxReplyTimeout)
+		raw, err := callExpecting(call, "queue-prompt", params, sawAgent(harness), inboxReplyTimeout)
 		if err != nil {
 			msg.Err = err
 			return msg
@@ -573,6 +573,10 @@ func (m *OS) applyInboxReplied(msg InboxRepliedMsg) {
 		if msg.Err != nil {
 			m.restoreInboxDraft(msg.Session, msg.Window, comp)
 		}
+	}
+	if why := paneChanged(msg.Who, msg.Err); why != "" {
+		m.restoreNotice(msg, why+" Your reply was not sent. Look at the pane first.")
+		return
 	}
 	if msg.Err != nil && msg.Now {
 		m.ShowNotification("The reply to "+msg.Who+" was not sent: "+msg.Err.Error()+". Your draft is kept", "error", m.Settings.NotificationDuration*2)
@@ -780,7 +784,7 @@ func (m *OS) sidebarAgentUndoDrop(sessionID, windowID string) (tea.Cmd, bool) {
 	if nonce == "" {
 		return nil, false
 	}
-	return m.inboxQueueCmd(d.session, d.window, d.who, d.reply.text, nonce, true, 0, d.reply.parts), true
+	return m.inboxQueueCmdOn("", d.session, d.window, d.who, m.paneHarness(d.session, d.window), d.reply.text, nonce, true, 0, d.reply.parts), true
 }
 
 func (m *OS) sidebarAgentKeyOr(action, fallback string) string {

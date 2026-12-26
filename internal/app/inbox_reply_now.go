@@ -82,7 +82,9 @@ func (m *OS) InboxReplySendNow() tea.Cmd {
 	params := map[string]any{"session": ed.session, "window": ed.window, "text": text, "submit": true}
 	msg := InboxRepliedMsg{Session: ed.session, Window: ed.window, Who: ed.who, Text: text, Send: st.sendSeq, Now: true}
 	return func() tea.Msg {
-		_, msg.Err = call("send-text", params, inboxReplyTimeout)
+		expect := sawAgent(ed.harness)
+		expect["no_question"] = true
+		_, msg.Err = callExpecting(call, "send-text", params, expect, inboxReplyTimeout)
 		return msg
 	}
 }
