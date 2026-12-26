@@ -223,7 +223,11 @@ var sbDataPool = sync.Pool{
 
 func (sb *Scrollback) tailChunk() *sbChunk {
 	if n := len(sb.chunks); n > 0 && len(sb.chunks[n-1].ends) < sbChunkLines {
-		return &sb.chunks[n-1]
+		last := &sb.chunks[n-1]
+		if last.compressed {
+			last.decompressInPlace()
+		}
+		return last
 	}
 	var nc sbChunk
 	if sb.spareEnds != nil {
@@ -778,6 +782,22 @@ func (sb *Scrollback) clearCacheLocked() {
 	sb.cacheCells = 0
 	sb.cacheGen = sb.gen
 	sb.decompChunk = -1
+}
+
+func (sb *Scrollback) releaseCache() {
+	sb.spareEnds = nil
+	sb.spareWraps = nil
+	for i := range sb.chunks {
+		if !sb.chunks[i].compressed && len(sb.chunks[i].data) >= 1024 {
+			sb.chunks[i].compress()
+		}
+	}
+	sb.cacheMu.Lock()
+	sb.cache = nil
+	sb.cacheCells = 0
+	sb.decompBuf = nil
+	sb.decompChunk = -1
+	sb.cacheMu.Unlock()
 }
 
 func (sb *Scrollback) decodeLine(data []byte) uv.Line {

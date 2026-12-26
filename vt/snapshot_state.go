@@ -62,7 +62,10 @@ func (e *Emulator) RestoreTitles(t Titles) {
 
 // GuestColors is what the guest set with OSC 4, 10, 11 and 12.
 func (e *Emulator) GuestColors() GuestColors {
-	c := GuestColors{Palette: e.colors}
+	var c GuestColors
+	if e.colors != nil {
+		c.Palette = *e.colors
+	}
 	if e.guestFg {
 		c.Fg = e.fgColor
 	}
@@ -79,7 +82,19 @@ func (e *Emulator) GuestColors() GuestColors {
 // nil default colour is one the guest has not set, which the theme's default
 // answers for.
 func (e *Emulator) RestoreGuestColors(c GuestColors) {
-	e.colors = c.Palette
+	hasAny := false
+	for _, col := range c.Palette {
+		if col != nil {
+			hasAny = true
+			break
+		}
+	}
+	if hasAny {
+		p := c.Palette
+		e.colors = &p
+	} else {
+		e.colors = nil
+	}
 	e.refreshPaletteClaims()
 	e.fgColor, e.guestFg = c.Fg, c.Fg != nil
 	e.bgColor, e.guestBg = c.Bg, c.Bg != nil

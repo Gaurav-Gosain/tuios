@@ -263,13 +263,15 @@ func (e *Emulator) handlePaletteColor(data []byte) {
 func (e *Emulator) handleResetPaletteColor(data []byte) {
 	parts := bytes.Split(data, []byte{';'})
 	if len(parts) < 2 {
-		e.colors = [256]color.Color{}
+		e.colors = nil
 		e.refreshPaletteClaims()
 		return
 	}
-	for _, p := range parts[1:] {
-		if idx, ok := parsePaletteIndex(p); ok {
-			e.colors[idx] = nil
+	if e.colors != nil {
+		for _, p := range parts[1:] {
+			if idx, ok := parsePaletteIndex(p); ok {
+				e.colors[idx] = nil
+			}
 		}
 	}
 	e.refreshPaletteClaims()

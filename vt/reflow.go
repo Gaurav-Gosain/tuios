@@ -44,10 +44,19 @@ type reflowScratch struct {
 	cnt      *reflowScratch
 }
 
-// ReleaseReflowScratch releases the parser buffer. Reflow returns its own
-// buffers to the pool as soon as it loads the grid.
+// ReleaseReflowScratch releases idle scratch, mirror, and decode cache buffers.
+// Reflow returns its own buffers to the pool as soon as it loads the grid.
 func (e *Emulator) ReleaseReflowScratch() {
 	e.parser.releaseData()
+	if e.scrs[0].buf != nil {
+		e.scrs[0].buf.releaseMirrors()
+	}
+	if e.scrs[1].buf != nil {
+		e.scrs[1].buf.releaseMirrors()
+	}
+	if sb := e.scrs[0].Scrollback(); sb != nil {
+		sb.releaseCache()
+	}
 }
 
 type reflowRow struct {

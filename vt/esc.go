@@ -1,8 +1,6 @@
 package vt
 
 import (
-	"image/color"
-
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/ansi/parser"
@@ -92,7 +90,7 @@ func (e *Emulator) fullReset() {
 
 	e.cursorStyle, e.cursorSteady = defaultCursorStyle, defaultCursorSteady
 
-	e.colors = [256]color.Color{}
+	e.colors = nil
 	e.refreshPaletteClaims()
 
 	e.titleStack = nil

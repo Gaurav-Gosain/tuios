@@ -317,14 +317,17 @@ func (g *grid) CellAt(x, y int) *uv.Cell {
 	if !r.live {
 		return &gridBlank
 	}
-	if atomic.LoadUint32(&r.ready) == 0 {
-		g.readMu.Lock()
-		if r.ready == 0 {
-			g.line(y)
-		}
-		g.readMu.Unlock()
+	c := r.cells[x]
+	if c.blank() {
+		return &gridBlank
 	}
-	return &r.mirror[x]
+	if c.plainASCII() {
+		return &asciiCells[c.r^runeBias]
+	}
+	g.readMu.Lock()
+	decoded := g.tab.decode(c)
+	g.readMu.Unlock()
+	return &decoded
 }
 
 func (g *grid) at(x, y int) (cell, bool) {
@@ -972,6 +975,17 @@ func (g *grid) writeText(b *strings.Builder, cells []cell) {
 	}
 }
 
+func (g *grid) releaseMirrors() {
+	g.readMu.Lock()
+	for i := range g.rows {
+		g.rows[i].mirror = nil
+		atomic.StoreUint32(&g.rows[i].ready, 0)
+	}
+	g.scratch = nil
+	g.pens = nil
+	g.readMu.Unlock()
+}
+
 func (g *grid) Render() string {
 	g.readMu.Lock()
 	defer g.readMu.Unlock()
@@ -986,7 +1000,7 @@ func (g *grid) Render() string {
 			}
 			continue
 		}
-		renderRowBreakingClusters(&b, g.line(y))
+		renderRowBreakingClusters(&b, g.readLine(y, g.width))
 	}
 	return b.String()
 }

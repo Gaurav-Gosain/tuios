@@ -27,7 +27,7 @@ type Logger interface {
 type Emulator struct {
 	handlers
 
-	colors         [256]color.Color
+	colors         *[256]color.Color
 	themePal       [16]color.Color
 	paletteClaimed bool
 
@@ -1677,8 +1677,10 @@ func (e *Emulator) paletteEntry(i int) color.Color {
 	if i < 0 || i > 255 {
 		return nil
 	}
-	if c := e.colors[i]; c != nil {
-		return c
+	if e.colors != nil {
+		if c := e.colors[i]; c != nil {
+			return c
+		}
 	}
 	if i < 16 {
 		return e.themePal[i]
@@ -1692,15 +1694,23 @@ func (e *Emulator) SetIndexedColor(i int, c color.Color) {
 	if i < 0 || i > 255 {
 		return
 	}
-
-	e.colors[i] = c
+	if c == nil {
+		if e.colors != nil {
+			e.colors[i] = nil
+		}
+	} else {
+		if e.colors == nil {
+			e.colors = new([256]color.Color)
+		}
+		e.colors[i] = c
+	}
 	e.refreshPaletteClaims()
 }
 
 func (e *Emulator) refreshPaletteClaims() {
 	e.paletteClaimed = false
 	for i := range 16 {
-		if e.colors[i] != nil || e.themePal[i] != nil {
+		if (e.colors != nil && e.colors[i] != nil) || e.themePal[i] != nil {
 			e.paletteClaimed = true
 			return
 		}

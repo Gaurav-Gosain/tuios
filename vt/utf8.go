@@ -10,7 +10,10 @@ import (
 
 const maxClusterBytes = 64
 
-var asciiStr [128]string
+var (
+	asciiStr   [128]string
+	asciiCells [128]uv.Cell
+)
 
 var symbolStr string
 
@@ -21,7 +24,9 @@ const (
 
 func init() {
 	for i := range asciiStr {
-		asciiStr[i] = string(rune(i))
+		s := string(rune(i))
+		asciiStr[i] = s
+		asciiCells[i] = uv.Cell{Content: s, Width: 1}
 	}
 	b := make([]byte, 0, (symbolEnd-symbolFirst)*3)
 	for r := rune(symbolFirst); r < symbolEnd; r++ {
