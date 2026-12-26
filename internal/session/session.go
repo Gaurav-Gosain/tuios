@@ -3964,6 +3964,7 @@ type ptySubscriber struct {
 	acks              atomic.Bool
 	away              atomic.Pointer[atomic.Bool]
 	awaySkipped       atomic.Bool
+	pictures          atomic.Bool
 	drawn             atomic.Int64
 	gfxHold           atomic.Bool
 	gfxSent, gfxTaken atomic.Uint64
@@ -3987,6 +3988,7 @@ type ptyChunk struct {
 	frame         *queuedFrame
 	end           int64
 	pic           *viewerPicture
+	screen        *TerminalState
 }
 
 func (c ptyChunk) size() int64 {
@@ -4069,6 +4071,7 @@ func (p *PTY) resumeAfterGap(clientID string, cur *ptySubscriber) (*ptyQueue, *p
 	next.acks.Store(sub.acks.Load())
 	next.gfxHold.Store(sub.gfxHold.Load())
 	next.away.Store(sub.away.Load())
+	next.pictures.Store(sub.pictures.Load())
 	next.mediaReader.Store(sub.mediaReader.Load())
 	next.pictureCheck.Store(sub.pictureCheck.Load())
 	p.wakePacer()
@@ -5326,6 +5329,9 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool, pics []*viewerPic
 	}
 	if saw {
 		p.graphicsAt.Store(time.Now().UnixNano())
+	}
+	if p.picturesFor(segs, saw) {
+		p.keepPictures()
 	}
 	if fan := p.fanOutMedia(segs); fan != nil {
 		for clientID, sub := range p.subscribers {

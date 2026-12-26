@@ -1,12 +1,70 @@
 package session
 
 import (
+	"bytes"
+
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
 func (sub *ptySubscriber) isAwayPaused() bool {
 	a := sub.away.Load()
-	return a != nil && a.Load() && sub.frames.Load()
+	return a != nil && a.Load() && sub.frames.Load() && !sub.pictures.Load()
+}
+
+func (p *PTY) pauseAway(sub *ptySubscriber, lost bool) (paused, closed bool) {
+	p.subscribersMu.Lock()
+	defer p.subscribersMu.Unlock()
+	if !sub.isAwayPaused() {
+		return false, false
+	}
+	dropped, closed := dropQueuedCount(sub)
+	if lost || dropped > 0 {
+		sub.awaySkipped.Store(true)
+	}
+	return true, closed
+}
+
+func (p *PTY) picturesFor(segs []gfxSeg, saw bool) bool {
+	readers := false
+	for _, sub := range p.subscribers {
+		if sub.away.Load() != nil && !sub.pictures.Load() {
+			readers = true
+			break
+		}
+	}
+	if !readers || saw {
+		return readers
+	}
+	for _, sg := range segs {
+		if bytes.Contains(sg.b, sixelStart) {
+			return true
+		}
+	}
+	return false
+}
+
+var sixelStart = []byte("\x1bP")
+
+func (p *PTY) keepPictures() {
+	var before *TerminalState
+	for _, sub := range p.subscribers {
+		if !sub.isAwayPaused() && !sub.awaySkipped.Load() {
+			continue
+		}
+		p.subscribersMu.RUnlock()
+		_ = p.flushVT(p.ctx)
+		before, _ = p.frameState()
+		p.subscribersMu.RLock()
+		break
+	}
+	for _, sub := range p.subscribers {
+		if sub.away.Load() == nil || sub.pictures.Swap(true) || !sub.awaySkipped.Load() {
+			continue
+		}
+		sub.open, sub.lastFrame, sub.latest = nil, nil, nil
+		sub.passFrame = false
+		sub.gapped.Store(before == nil || !sub.out.Push(ptyChunk{screen: before}))
+	}
 }
 
 func (sub *ptySubscriber) markAwaySkipped() {

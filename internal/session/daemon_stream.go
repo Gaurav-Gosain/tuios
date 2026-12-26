@@ -59,6 +59,7 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 	var armed time.Time
 	noted := 0
 	var resize ptyChunk
+	var screen *TerminalState
 	var flood floodMeter
 
 	for {
@@ -72,12 +73,12 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 		if sub.isAwayPaused() {
 			detachDirectSend(sub)
 			sub.directState.Store(0)
-			dropped, closed := dropQueuedCount(sub)
+			paused, closed := pty.pauseAway(sub, false)
 			if closed {
 				return
 			}
-			if dropped > 0 {
-				sub.awaySkipped.Store(true)
+			if !paused {
+				continue
 			}
 			pty.wakePacer()
 			if wait := cs.awayWait(); wait != nil {
@@ -92,12 +93,17 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			}
 			continue
 		}
-		if sub.awaySkipped.Swap(false) {
+		if sub.awaySkipped.Load() {
 			detachDirectSend(sub)
 			sub.directState.Store(0)
 			next := d.resyncAfterAway(cs, pty, sub)
 			if next == nil {
 				return
+			}
+			if next == sub {
+				sub.awaySkipped.Store(false)
+				installDirectSend(cs, sub)
+				continue
 			}
 			cs.mu.Lock()
 			if cs.ptySubscriptions[pty.ID] == sub {
@@ -154,7 +160,8 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 		}
 		batch = batch[:0]
 		resize = ptyChunk{}
-		if chunk.frame != nil && chunk.frame.state.Load() == frameDropped {
+		screen = chunk.screen
+		if screen != nil || chunk.frame != nil && chunk.frame.state.Load() == frameDropped {
 			goto send
 		}
 		if !chunk.isResize() && windowBytes >= streamFloodBytes {
@@ -186,16 +193,25 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 					resize = more
 					goto send
 				}
+				if more.screen != nil {
+					screen = more.screen
+					goto send
+				}
 				take(more)
 			}
 		}
 	send:
 		if sub.isAwayPaused() {
-			sub.awaySkipped.Store(true)
-			batch = batch[:0]
-			resize = ptyChunk{}
-			mark = 0
-			continue
+			paused, closed := pty.pauseAway(sub, true)
+			if closed {
+				return
+			}
+			if paused {
+				batch = batch[:0]
+				resize = ptyChunk{}
+				mark = 0
+				continue
+			}
 		}
 		if c := cap(batch); c != noted {
 			noted = c
@@ -236,6 +252,12 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 				return
 			}
 			mark = 0
+		}
+		if screen != nil {
+			if err := d.sendFrame(cs, pty.ID, screen); err != nil {
+				return
+			}
+			screen = nil
 		}
 		if resize.isResize() {
 			if err := d.sendMessage(cs, MsgPTYResized, &PTYResizedPayload{
@@ -429,7 +451,14 @@ func (d *Daemon) sendAttachReply(cs *connState, req *Message, payload *AttachedP
 }
 
 func (d *Daemon) resyncAfterAway(cs *connState, pty *PTY, sub *ptySubscriber) *ptySubscriber {
-	if dropQueued(sub) {
+	pty.subscribersMu.Lock()
+	if sub.pictures.Load() {
+		pty.subscribersMu.Unlock()
+		return sub
+	}
+	closed := dropQueued(sub)
+	pty.subscribersMu.Unlock()
+	if closed {
 		return nil
 	}
 	pty.wakePacer()
@@ -441,8 +470,13 @@ func (d *Daemon) resyncAfterAway(cs *connState, pty *PTY, sub *ptySubscriber) *p
 	if err := d.sendFrame(cs, pty.ID, state); err != nil {
 		return nil
 	}
+	pty.subscribersMu.Lock()
+	defer pty.subscribersMu.Unlock()
+	if sub.pictures.Load() {
+		return sub
+	}
 	sub.sent.Store(state.Seq)
-	return pty.resumeFromFrame(cs.clientID, sub, state.Seq)
+	return pty.resumeFromFrameLocked(cs.clientID, sub, state.Seq)
 }
 
 func (d *Daemon) broadcastToSession(sessionID string, msgType MessageType, payload any, excludeClientID string) {

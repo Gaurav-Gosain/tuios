@@ -117,8 +117,11 @@ func (d *Daemon) streamFrames(cs *connState, pty *PTY, sub *ptySubscriber) *ptyS
 	}
 	for {
 		if sub.isAwayPaused() {
-			sub.awaySkipped.Store(true)
-			return sub
+			if paused, closed := pty.pauseAway(sub, true); closed {
+				return nil
+			} else if paused {
+				return sub
+			}
 		}
 		state, open := pty.frameState()
 		if state == nil {
@@ -298,6 +301,10 @@ func (p *PTY) ringHolds(seq int64) bool {
 func (p *PTY) resumeFromFrame(clientID string, cur *ptySubscriber, seq int64) *ptySubscriber {
 	p.subscribersMu.Lock()
 	defer p.subscribersMu.Unlock()
+	return p.resumeFromFrameLocked(clientID, cur, seq)
+}
+
+func (p *PTY) resumeFromFrameLocked(clientID string, cur *ptySubscriber, seq int64) *ptySubscriber {
 	if sub, ok := p.subscribers[clientID]; !ok || sub != cur {
 		return nil
 	}
@@ -310,6 +317,7 @@ func (p *PTY) resumeFromFrame(clientID string, cur *ptySubscriber, seq int64) *p
 	next.acks.Store(cur.acks.Load())
 	next.gfxHold.Store(cur.gfxHold.Load())
 	next.away.Store(cur.away.Load())
+	next.pictures.Store(cur.pictures.Load())
 	next.mediaReader.Store(cur.mediaReader.Load())
 	next.pictureCheck.Store(cur.pictureCheck.Load())
 	p.wakePacer()
