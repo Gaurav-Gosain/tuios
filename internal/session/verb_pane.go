@@ -40,7 +40,7 @@ func (d *Daemon) verbOpenPane(cs *connState, params json.RawMessage) (any, *verb
 
 	LogBasic("Client %s opened pane %s on this machine", cs.clientID, hp.id)
 	cs.takeover = func(br *bufio.Reader) {
-		d.relayHostedPane(cs, br, hp, 0)
+		d.relayHostedPane(cs, br, hp, nil)
 		LogBasic("Pane %s left its connection", shortID(hp.id))
 	}
 	cs.abandon = hp.end
@@ -73,11 +73,20 @@ func (d *Daemon) resumeHostedPane(cs *connState, r *hostedResume) (any, *verbErr
 	if hp.resumeToken == "" || subtle.ConstantTimeCompare([]byte(hp.resumeToken), []byte(r.Token)) != 1 {
 		return nil, newVerbError(ErrVerbForbidden, "a reattach needs the resume token the open-pane reply carried, and this is not it")
 	}
-	hp.dropConn()
-	start, gap := hp.resumeFrom(r.Offset)
+	start, gap, ok := hp.beginAttach(cs.conn, r.Offset, false)
+	if !ok {
+		if !hp.ended() {
+			return nil, newVerbError(ErrVerbBusy, "another connection claimed the pane. Try again")
+		}
+		return nil, newVerbError(ErrVerbUnknownPane, "the pane closed during reconnect. Open the pane again")
+	}
+	cs.abandon = func() {
+		hp.releaseConn(cs.conn)
+		hp.out.Unlock()
+	}
 	LogBasic("Client %s reattached pane %s", cs.clientID, shortID(hp.id))
 	cs.takeover = func(br *bufio.Reader) {
-		d.relayHostedPane(cs, br, hp, start)
+		d.relayHostedPane(cs, br, hp, &start)
 		LogBasic("Pane %s left its connection", shortID(hp.id))
 	}
 	return map[string]any{

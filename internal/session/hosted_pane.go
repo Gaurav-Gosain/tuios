@@ -42,10 +42,11 @@ type hostedPane struct {
 	ring   []byte
 	outSeq int64
 
-	connMu sync.Mutex
-	conn   net.Conn
-	orphan *time.Timer
-	closed bool
+	connMu  sync.Mutex
+	conn    net.Conn
+	pending bool
+	orphan  *time.Timer
+	closed  bool
 
 	onEnd func()
 
@@ -349,12 +350,20 @@ func (hp *hostedPane) hasExited() bool {
 	}
 }
 
-func (d *Daemon) relayHostedPane(cs *connState, br *bufio.Reader, hp *hostedPane, from int64) {
+func (d *Daemon) relayHostedPane(cs *connState, br *bufio.Reader, hp *hostedPane, resume *int64) {
 	conn := cs.conn
 	_ = conn.SetReadDeadline(time.Time{})
 	_ = conn.SetWriteDeadline(time.Time{})
 
-	if !hp.attach(conn, from) {
+	if resume == nil {
+		start, _, ok := hp.beginAttach(conn, 0, true)
+		if !ok {
+			_ = conn.Close()
+			return
+		}
+		resume = &start
+	}
+	if !hp.finishAttach(conn, *resume) {
 		_ = conn.Close()
 		return
 	}

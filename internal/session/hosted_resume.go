@@ -66,6 +66,9 @@ func (hp *hostedPane) deliver(chunk []byte) {
 	hp.outSeq += int64(len(chunk))
 	hp.connMu.Lock()
 	c := hp.conn
+	if hp.pending {
+		c = nil
+	}
 	hp.connMu.Unlock()
 	var err error
 	if c != nil {
@@ -85,21 +88,20 @@ func (hp *hostedPane) replayFromLocked(from int64) ([]byte, bool) {
 	return hp.ring[from-start:], false
 }
 
-func (hp *hostedPane) resumeFrom(offset int64) (start int64, gap bool) {
-	hp.out.Lock()
-	defer hp.out.Unlock()
-	replay, gap := hp.replayFromLocked(offset)
-	return hp.outSeq - int64(len(replay)), gap
+func (hp *hostedPane) attach(c net.Conn, from int64) bool {
+	start, _, ok := hp.beginAttach(c, from, false)
+	return ok && hp.finishAttach(c, start)
 }
 
-func (hp *hostedPane) attach(c net.Conn, from int64) bool {
+func (hp *hostedPane) beginAttach(c net.Conn, offset int64, initial bool) (start int64, gap, ok bool) {
 	hp.connMu.Lock()
-	if hp.closed {
+	if hp.closed || initial && (hp.conn != nil || hp.orphan != nil) {
 		hp.connMu.Unlock()
-		return false
+		return 0, false, false
 	}
 	old := hp.conn
-	hp.conn = nil
+	hp.conn = c
+	hp.pending = true
 	if hp.orphan != nil {
 		hp.orphan.Stop()
 		hp.orphan = nil
@@ -111,13 +113,21 @@ func (hp *hostedPane) attach(c net.Conn, from int64) bool {
 
 	hp.out.Lock()
 	hp.connMu.Lock()
-	ok := !hp.closed
+	ok = !hp.closed && hp.conn == c
+	hp.connMu.Unlock()
+	if !ok {
+		hp.out.Unlock()
+		return 0, false, false
+	}
+	replay, gap := hp.replayFromLocked(offset)
+	return hp.outSeq - int64(len(replay)), gap, true
+}
+
+func (hp *hostedPane) finishAttach(c net.Conn, from int64) bool {
+	hp.connMu.Lock()
+	ok := !hp.closed && hp.conn == c
 	if ok {
-		hp.conn = c
-		if hp.orphan != nil {
-			hp.orphan.Stop()
-			hp.orphan = nil
-		}
+		hp.pending = false
 	}
 	hp.connMu.Unlock()
 	if !ok {
@@ -129,7 +139,7 @@ func (hp *hostedPane) attach(c net.Conn, from int64) bool {
 		if _, err := c.Write(replay); err != nil {
 			hp.out.Unlock()
 			hp.detach(c)
-			return true
+			return false
 		}
 	}
 	hp.out.Unlock()
@@ -137,23 +147,19 @@ func (hp *hostedPane) attach(c net.Conn, from int64) bool {
 	return true
 }
 
-func (hp *hostedPane) dropConn() {
-	hp.connMu.Lock()
-	c := hp.conn
-	hp.connMu.Unlock()
-	if c != nil {
-		hp.detach(c)
-	}
-}
-
 func (hp *hostedPane) detach(c net.Conn) {
 	_ = c.Close()
+	hp.releaseConn(c)
+}
+
+func (hp *hostedPane) releaseConn(c net.Conn) {
 	hp.connMu.Lock()
 	if hp.conn != c {
 		hp.connMu.Unlock()
 		return
 	}
 	hp.conn = nil
+	hp.pending = false
 	if hp.closed {
 		hp.connMu.Unlock()
 		return
