@@ -32,6 +32,7 @@ const (
 
 // ReviewPageMsg is a page of lines of a paged file, from review-diff.
 type ReviewPageMsg struct {
+	diff   *reviewDiffResult
 	Gen    uint64
 	Path   string
 	Hunk   int
@@ -106,6 +107,7 @@ func (m *OS) reviewPageRead() tea.Cmd {
 	}
 	r.pageSeen = seen
 	rows := m.reviewRows(m.reviewRowsWidth())
+	r.cursor = min(r.cursor, max(len(rows)-1, 0))
 	span := max(r.pageRows, 24)
 	from, to := max(r.cursor-span, 0), min(r.cursor+2*span, len(rows))
 	var want []reviewPageKey
@@ -138,14 +140,14 @@ func (m *OS) reviewPageRead() tea.Cmd {
 func (m *OS) reviewPageCmd(f *review.File, k reviewPageKey) tea.Cmd {
 	r := &m.review
 	call := m.reviewCaller()
-	gen, q := r.gen, r.query
+	gen, q, diff := r.gen, r.query, r.diff
 	h := f.Hunks[k.hunk]
 	from := k.page * reviewPageSize
 	params := reviewQueryParams(q)
 	params["paged"] = true
 	params["page"] = map[string]any{"path": k.path, "hunk": k.hunk, "header": h.Header, "from": from, "count": min(reviewPageSize, h.Rows-from)}
 	return func() tea.Msg {
-		msg := ReviewPageMsg{Gen: gen, Path: k.path, Hunk: k.hunk, Header: h.Header, From: from}
+		msg := ReviewPageMsg{diff: diff, Gen: gen, Path: k.path, Hunk: k.hunk, Header: h.Header, From: from}
 		raw, err := call("review-diff", params, reviewDiffTimeout)
 		if err != nil {
 			msg.Err = err
@@ -167,7 +169,7 @@ func (m *OS) reviewPageCmd(f *review.File, k reviewPageKey) tea.Cmd {
 
 func (m *OS) applyReviewPage(msg ReviewPageMsg) {
 	r := &m.review
-	if msg.Gen != r.gen || r.diff == nil {
+	if msg.Gen != r.gen || r.diff == nil || msg.diff != r.diff {
 		return
 	}
 	k := reviewPageKey{msg.Path, msg.Hunk, msg.From / reviewPageSize}
