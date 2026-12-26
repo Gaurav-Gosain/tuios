@@ -60,6 +60,14 @@ func dialAwayTestClient(t *testing.T, sp, sessName string, features []string) (n
 	return cc, br, &rxBytes
 }
 
+func awayStopsOutput() bool { return featureOn(FeaturePTYFrames) }
+
+// TestAwayClientSuppressesPTYAndBroadcastsAndResyncsOnReturn checks what a
+// client gets while it is away and when it returns. The daemon stops the
+// output of a pane only when it can replace it with a frame on return, and
+// frames need an engine that numbers its history. With another engine the
+// client gets all the output, so that no line is lost. The broadcasts stop
+// with both.
 func TestAwayClientSuppressesPTYAndBroadcastsAndResyncsOnReturn(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	sess, err := d.manager.CreateSession("work", &SessionConfig{}, 120, 40)
@@ -89,7 +97,7 @@ func TestAwayClientSuppressesPTYAndBroadcastsAndResyncsOnReturn(t *testing.T) {
 	}
 	send(MsgSubscribePTY, &SubscribePTYPayload{PTYID: w.PTYID, Frames: true})
 
-	var ptyOut, ptyFrames, stateSyncs, hostsChanged, sessChanged atomic.Int64
+	var ptyOut, ptyBytes, ptyFrames, stateSyncs, hostsChanged, sessChanged atomic.Int64
 	gotFrameCh := make(chan struct{}, 16)
 	gotLiveOutCh := make(chan []byte, 64)
 	go func() {
@@ -102,6 +110,7 @@ func TestAwayClientSuppressesPTYAndBroadcastsAndResyncsOnReturn(t *testing.T) {
 			case MsgPTYOutput:
 				ptyOut.Add(1)
 				if _, data, err := ParseBinaryPTYMessage(m.Payload); err == nil {
+					ptyBytes.Add(int64(len(data)))
 					select {
 					case gotLiveOutCh <- append([]byte(nil), data...):
 					default:
@@ -124,15 +133,13 @@ func TestAwayClientSuppressesPTYAndBroadcastsAndResyncsOnReturn(t *testing.T) {
 	}()
 	time.Sleep(100 * time.Millisecond)
 
-	// Mark client away.
 	send(MsgClientAway, &ClientAwayPayload{Away: true})
 	time.Sleep(100 * time.Millisecond)
 
 	rx0 := rxBytes.Load()
-	po0, pf0 := ptyOut.Load(), ptyFrames.Load()
+	po0, pb0, pf0 := ptyOut.Load(), ptyBytes.Load(), ptyFrames.Load()
 	ss0, hc0, sc0 := stateSyncs.Load(), hostsChanged.Load(), sessChanged.Load()
 
-	// Feed 200 KiB of PTY output plus 10 state syncs, 5 host changes, and 2 session listing pushes.
 	chunk := bytes.Repeat([]byte("A"), 200)
 	for i := range 1000 {
 		pty.feedReads(chunk)
@@ -147,17 +154,30 @@ func TestAwayClientSuppressesPTYAndBroadcastsAndResyncsOnReturn(t *testing.T) {
 	d.broadcastSessionsChanged()
 	time.Sleep(200 * time.Millisecond)
 
-	if got := rxBytes.Load() - rx0; got != 0 {
+	wantFrames := int64(1)
+	if !awayStopsOutput() {
+		wantFrames = 0
+		if got := ptyBytes.Load() - pb0; got != 200_000 {
+			t.Fatalf("away client of a pane without frames received %d bytes of output, want all 200000", got)
+		}
+		if ss, hc, sc := stateSyncs.Load()-ss0, hostsChanged.Load()-hc0, sessChanged.Load()-sc0; ss+hc+sc != 0 {
+			t.Fatalf("away client received broadcasts (stateSync=%d hosts=%d sessions=%d), want 0", ss, hc, sc)
+		}
+		for len(gotLiveOutCh) > 0 {
+			<-gotLiveOutCh
+		}
+	} else if got := rxBytes.Load() - rx0; got != 0 {
 		t.Fatalf("away client received %d bytes (pty=%d frames=%d stateSync=%d hosts=%d sessions=%d), want 0",
 			got, ptyOut.Load()-po0, ptyFrames.Load()-pf0, stateSyncs.Load()-ss0, hostsChanged.Load()-hc0, sessChanged.Load()-sc0)
 	}
 
-	// Client returns: must receive exactly 1 resync PTYFrame + 1 StateSync + 1 HostsChanged + 1 SessionsChanged.
 	send(MsgClientAway, &ClientAwayPayload{Away: false})
-	select {
-	case <-gotFrameCh:
-	case <-time.After(3 * time.Second):
-		t.Fatal("returning client did not receive resync MsgPTYFrame")
+	if awayStopsOutput() {
+		select {
+		case <-gotFrameCh:
+		case <-time.After(3 * time.Second):
+			t.Fatal("returning client did not receive resync MsgPTYFrame")
+		}
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
@@ -175,11 +195,10 @@ func TestAwayClientSuppressesPTYAndBroadcastsAndResyncsOnReturn(t *testing.T) {
 	if got := sessChanged.Load() - sc0; got != 1 {
 		t.Fatalf("SessionsChanged after return = %d, want 1", got)
 	}
-	if got := ptyFrames.Load() - pf0; got != 1 {
-		t.Fatalf("PTYFrame after return = %d, want 1", got)
+	if got := ptyFrames.Load() - pf0; got != wantFrames {
+		t.Fatalf("PTYFrame after return = %d, want %d", got, wantFrames)
 	}
 
-	// Live PTY output resumes normally after return.
 	pty.feedReads([]byte("LIVE_AFTER_RETURN"))
 	found := false
 	timeout := time.After(3 * time.Second)
@@ -327,11 +346,26 @@ func awayScreenContains(t *testing.T, st *TerminalState, needle string) bool {
 	return bytes.Contains(b.Bytes(), []byte(needle))
 }
 
+func awayOutputHas(out <-chan []byte, needle string) bool {
+	var got []byte
+	deadline := time.After(3 * time.Second)
+	for !bytes.Contains(got, []byte(needle)) {
+		select {
+		case data := <-out:
+			got = append(got, data...)
+		case <-deadline:
+			return false
+		}
+	}
+	return true
+}
+
 // TestAwayClearedOnLiveInteractionNeverShowsOldScreen ensures a client wrongly
 // held in away=true (e.g., a tablet with the keyboard open or a link whose
 // away=false raced) immediately clears away on live input or focus-in, receives
 // a fresh MsgPTYFrame with the current screen and any dirty StateSync, and
-// resumes live output.
+// resumes live output. With an engine that has no frames, the output arrives
+// while the client is away, so its screen is never old.
 func TestAwayClearedOnLiveInteractionNeverShowsOldScreen(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -422,27 +456,34 @@ func TestAwayClearedOnLiveInteractionNeverShowsOldScreen(t *testing.T) {
 			}()
 			time.Sleep(100 * time.Millisecond)
 
-			// Client is wrongly marked away; screen updates while away.
 			send(MsgClientAway, &ClientAwayPayload{Away: true})
 			time.Sleep(100 * time.Millisecond)
 			rx0 := rxBytes.Load()
 			feedPTYWithVT(pty, []byte("\x1b[HFRESH_SCREEN_MARKER"))
 			d.broadcastStateSync(sess.ID, sess.GetState(), "update", "")
 			time.Sleep(150 * time.Millisecond)
-			if got := rxBytes.Load() - rx0; got != 0 {
+			if !awayStopsOutput() {
+				if !awayOutputHas(gotLive, "FRESH_SCREEN_MARKER") {
+					t.Fatal("the output of a pane without frames did not arrive while away")
+				}
+				if len(gotStateSync) != 0 {
+					t.Fatal("a StateSync arrived while away")
+				}
+			} else if got := rxBytes.Load() - rx0; got != 0 {
 				t.Fatalf("while away received %d bytes, want 0", got)
 			}
 
-			// Live interaction arrives WITHOUT MsgClientAway{Away: false}.
 			tc.wake(cc, send, w.PTYID)
 
-			select {
-			case st := <-gotFrame:
-				if !awayScreenContains(t, st, "FRESH_SCREEN_MARKER") {
-					t.Fatalf("resync MsgPTYFrame missing FRESH_SCREEN_MARKER (state=%v)", st != nil)
+			if awayStopsOutput() {
+				select {
+				case st := <-gotFrame:
+					if !awayScreenContains(t, st, "FRESH_SCREEN_MARKER") {
+						t.Fatalf("resync MsgPTYFrame missing FRESH_SCREEN_MARKER (state=%v)", st != nil)
+					}
+				case <-time.After(3 * time.Second):
+					t.Fatal("live interaction did not trigger fresh MsgPTYFrame resync")
 				}
-			case <-time.After(3 * time.Second):
-				t.Fatal("live interaction did not trigger fresh MsgPTYFrame resync")
 			}
 			select {
 			case <-gotStateSync:
@@ -450,7 +491,6 @@ func TestAwayClearedOnLiveInteractionNeverShowsOldScreen(t *testing.T) {
 				t.Fatal("live interaction did not flush dirty MsgStateSync")
 			}
 
-			// Subsequent live output must stream immediately without further away messages.
 			pty.feedReads([]byte("AFTER_WAKE_LIVE"))
 			deadline := time.After(3 * time.Second)
 			for {
@@ -470,7 +510,8 @@ func TestAwayClearedOnLiveInteractionNeverShowsOldScreen(t *testing.T) {
 // TestAwayTwoWindowsSameDeviceIndependent ensures two connections attached to
 // the same session (such as two windows of the same device) isolate away state:
 // window A going away stops traffic to A without dropping a byte or state sync
-// to window B.
+// to window B. With an engine that has no frames, the output still goes to A,
+// and only the state syncs stop.
 func TestAwayTwoWindowsSameDeviceIndependent(t *testing.T) {
 	d, sp := startTestDaemon(t)
 	sess, err := d.manager.CreateSession("dual", &SessionConfig{}, 120, 40)
@@ -501,11 +542,24 @@ func TestAwayTwoWindowsSameDeviceIndependent(t *testing.T) {
 	sendOn(ccB, MsgSubscribePTY, &SubscribePTYPayload{PTYID: w.PTYID, Frames: true})
 
 	gotFrameA := make(chan *TerminalState, 8)
+	gotOutA := make(chan []byte, 64)
+	var syncA atomic.Int64
 	go func() {
 		for {
 			m, err := ReadMessage(brA)
 			if err != nil {
 				return
+			}
+			if m.Type == MsgStateSync {
+				syncA.Add(1)
+			}
+			if m.Type == MsgPTYOutput {
+				if _, data, err := ParseBinaryPTYMessage(m.Payload); err == nil {
+					select {
+					case gotOutA <- append([]byte(nil), data...):
+					default:
+					}
+				}
 			}
 			if m.Type == MsgPTYFrame {
 				var fp PTYFramePayload
@@ -542,17 +596,16 @@ func TestAwayTwoWindowsSameDeviceIndependent(t *testing.T) {
 	}()
 	time.Sleep(120 * time.Millisecond)
 
-	// Window A goes away while Window B stays active.
 	sendOn(ccA, MsgClientAway, &ClientAwayPayload{Away: true})
 	time.Sleep(100 * time.Millisecond)
 
 	rxA0 := rxA.Load()
+	syncA0 := syncA.Load()
 	syncB0 := syncB.Load()
 
 	feedPTYWithVT(pty, []byte("\x1b[HBOTH_WINDOWS_TEXT"))
 	d.broadcastStateSync(sess.ID, sess.GetState(), "update", "")
 
-	// Window B must receive live PTY output and StateSync immediately.
 	deadline := time.After(3 * time.Second)
 	for {
 		select {
@@ -574,11 +627,19 @@ gotB:
 	if syncB.Load() <= syncB0 {
 		t.Fatal("active window B did not receive StateSync while window A was away")
 	}
+	if !awayStopsOutput() {
+		if !awayOutputHas(gotOutA, "BOTH_WINDOWS_TEXT") {
+			t.Fatal("away window A lost the output of a pane without frames")
+		}
+		if got := syncA.Load() - syncA0; got != 0 {
+			t.Fatalf("away window A received %d state syncs, want 0", got)
+		}
+		return
+	}
 	if got := rxA.Load() - rxA0; got != 0 {
 		t.Fatalf("away window A received %d bytes, want 0", got)
 	}
 
-	// Window A returns and must receive the up-to-date screen.
 	sendOn(ccA, MsgClientAway, &ClientAwayPayload{Away: false})
 	select {
 	case st := <-gotFrameA:
