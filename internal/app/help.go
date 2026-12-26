@@ -897,6 +897,23 @@ func (m *OS) renderHelpPanel() (string, overlay.Geometry, []overlayRowHit) {
 	return content, geo, nil
 }
 
+func (m *OS) helpPaneActions(width int) string {
+	var actions string
+	for _, a := range []struct{ action, label string }{{"split_vertical", "Split"}, {"swap_left", "Swap left"}, {"resize_pane_left_5", "Resize left"}, {"prefix_detach", "Detach"}} {
+		key := m.afterPrefix(a.action)
+		if key == "" {
+			continue
+		}
+		leader := cmp.Or(m.KeybindRegistry.GetConfig().Keybindings.LeaderKey, config.DefaultLeaderKey)
+		next := strings.TrimSpace(actions + "   " + a.label + "  " + leader + " " + key)
+		if ui.Width(next) > width {
+			break
+		}
+		actions = next
+	}
+	return actions
+}
+
 // RenderHelpMenu renders the keybindings overlay on the kit panel.
 func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 	categories := m.HelpCategories()
@@ -972,6 +989,9 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 	return m.drawKitPanel("help", p, pal, func(f *ui.Frame, r kcell.Rect) {
 		if subtitle != "" {
 			f.TextCut(r.X, r.Y, subtitle, f.Style(kpMuted, 0), r.W)
+			if m.HelpCategory == 0 && lead >= 2 {
+				f.TextCut(r.X, r.Y+1, m.helpPaneActions(r.W), f.Style(kpMuted, 0), r.W)
+			}
 			r.Y += lead
 		}
 		if len(bindings) == 0 {

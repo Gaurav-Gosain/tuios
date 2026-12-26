@@ -88,9 +88,11 @@
   72-88 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   89-91 w1 fg=#2e3945 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-09|                                                                                         nt
+09|             Split  ctrl+b |   Swap left  ctrl+b t H   Detach  ctrl+b d                  nt
   0-10 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-  11-88 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
+  11-12 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
+  13-70 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
+  71-88 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   89-91 w1 fg=#323e50 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
 10|                                                                                         nt
