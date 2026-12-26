@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"strings"
 	"text/tabwriter"
 	"unicode"
@@ -22,6 +21,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -73,8 +73,8 @@ type galleryLook struct {
 var errLookList = errors.New("tuios cannot get the look list from the gallery")
 
 var (
-	lookIDPattern  = regexp.MustCompile(`^\d{1,12}$`)
-	hexColor       = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	lookIDPattern  = lazyre.New(`^\d{1,12}$`)
+	hexColor       = lazyre.New(`^#[0-9a-fA-F]{6}$`)
 	lookFeedClient = &http.Client{Timeout: lookFetchTimeout, CheckRedirect: lookHTTP.CheckRedirect}
 )
 
@@ -134,7 +134,7 @@ func parseLookFeed(data []byte) ([]galleryLook, error) {
 	looks := []galleryLook{}
 	seen := map[string]bool{}
 	for _, e := range feed.Entries {
-		if e.Look == nil || !lookIDPattern.MatchString(e.Look.ID) || seen[e.Look.ID] {
+		if e.Look == nil || !lookIDPattern().MatchString(e.Look.ID) || seen[e.Look.ID] {
 			continue
 		}
 		seen[e.Look.ID] = true
@@ -172,7 +172,7 @@ func lookColors(text string) []string {
 	pick := func(m map[string]any, keys ...string) []string {
 		var out []string
 		for _, k := range keys {
-			if s, ok := m[k].(string); ok && hexColor.MatchString(s) {
+			if s, ok := m[k].(string); ok && hexColor().MatchString(s) {
 				out = append(out, strings.ToLower(s))
 			}
 		}

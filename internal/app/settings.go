@@ -1204,7 +1204,7 @@ func (m *OS) SettingsAdjust(dir int) tea.Cmd {
 	if len(items) == 0 {
 		return nil
 	}
-	item := items[m.settingsList.Cursor]
+	item := &items[m.settingsList.Cursor]
 	if item.Control == controlString || item.adjust == nil {
 		return nil
 	}
@@ -1220,7 +1220,7 @@ func (m *OS) SettingsActivate() tea.Cmd {
 	if len(items) == 0 {
 		return nil
 	}
-	item := items[m.settingsList.Cursor]
+	item := &items[m.settingsList.Cursor]
 	if fn := item.activate; fn != nil {
 		return fn(m)
 	}
@@ -1231,7 +1231,7 @@ func (m *OS) SettingsActivate() tea.Cmd {
 	return m.SettingsAdjust(1)
 }
 
-func (m *OS) settingsRowTakesANumber(item settingItem) bool {
+func (m *OS) settingsRowTakesANumber(item *settingItem) bool {
 	return item.Control == controlInt && item.setNum != nil && item.numMax > item.numMin
 }
 
@@ -1246,12 +1246,12 @@ func (m *OS) SettingsEditingNumber() bool {
 	return ok && m.settingsRowTakesANumber(item)
 }
 
-func (m *OS) settingsSelectedItem() (settingItem, bool) {
+func (m *OS) settingsSelectedItem() (*settingItem, bool) {
 	items := m.settingsCurrentItems()
 	if m.settingsList.Cursor < 0 || m.settingsList.Cursor >= len(items) {
-		return settingItem{}, false
+		return nil, false
 	}
-	return items[m.settingsList.Cursor], true
+	return &items[m.settingsList.Cursor], true
 }
 
 // SettingsEditNumberRange is the ends the open number editor validates and
@@ -1325,7 +1325,7 @@ func (m *OS) SettingsBeginEdit() {
 	if len(items) == 0 {
 		return
 	}
-	item := items[m.settingsList.Cursor]
+	item := &items[m.settingsList.Cursor]
 	if item.Control != controlString && !m.settingsRowTakesANumber(item) {
 		return
 	}
@@ -1388,7 +1388,7 @@ func (m *OS) SettingsEditCommit() tea.Cmd {
 	value := strings.TrimSpace(m.settingsEdit.String())
 	items := m.settingsCurrentItems()
 	if len(items) > 0 {
-		item := items[m.settingsList.Cursor]
+		item := &items[m.settingsList.Cursor]
 		m.settingsRecord(item, func() {
 			switch {
 			case m.settingsRowTakesANumber(item):

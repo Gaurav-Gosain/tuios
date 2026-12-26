@@ -47,9 +47,9 @@ func keybindGlyphs() keybindMarks {
 	return keybindMarks{dead: "✕", unbound: "○", clash: "▲", ok: " ", live: "◂", bullet: "·"}
 }
 
-func (m *OS) keybindOverlay() listOverlay {
+func (m *OS) keybindOverlay() *listOverlay {
 	list := m.keybindList()
-	cfg := listOverlay{
+	cfg := &listOverlay{
 		Kind:       "keybinds",
 		Title:      "Keybinds",
 		Width:      keybindInnerWidth,

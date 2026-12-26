@@ -15,7 +15,7 @@ type settingsUndoEntry struct {
 
 const settingsUndoLimit = 50
 
-func (m *OS) settingDefault(item settingItem) (value, shown string, ok bool) {
+func (m *OS) settingDefault(item *settingItem) (value, shown string, ok bool) {
 	if !item.derived || item.Path == "" {
 		return "", "", false
 	}
@@ -49,7 +49,7 @@ func (m *OS) settingDefault(item settingItem) (value, shown string, ok bool) {
 	return value, shown, true
 }
 
-func (m *OS) settingDiffers(item settingItem) bool {
+func (m *OS) settingDiffers(item *settingItem) bool {
 	if !item.derived && item.differs != nil {
 		return item.differs(m)
 	}
@@ -68,7 +68,7 @@ func (m *OS) settingDiffers(item settingItem) bool {
 	return now != def
 }
 
-func (m *OS) settingsDefaultNote(item settingItem) string {
+func (m *OS) settingsDefaultNote(item *settingItem) string {
 	if item.reset != nil && m.settingDiffers(item) {
 		key := "backspace"
 		if m.settingsSearch.open {
@@ -87,7 +87,7 @@ func (m *OS) settingsDefaultNote(item settingItem) string {
 	return "Default " + shown + ", " + key + " resets."
 }
 
-func (m *OS) settingsRecord(item settingItem, change func()) {
+func (m *OS) settingsRecord(item *settingItem, change func()) {
 	if !item.derived || item.Path == "" {
 		change()
 		return

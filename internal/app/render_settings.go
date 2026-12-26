@@ -73,7 +73,7 @@ func (m *OS) renderSettings() (string, overlay.Geometry, []overlayRowHit) {
 	return m.renderSettingsWith(m.settingsCategories())
 }
 
-func (m *OS) settingsOverlay(cats []settingsCategory, controls map[int]settingsControl) listOverlay {
+func (m *OS) settingsOverlay(cats []settingsCategory, controls map[int]settingsControl) *listOverlay {
 	m.SettingsCategory = clampInt(m.SettingsCategory, 0, len(cats)-1)
 	searching := m.settingsSearch.open
 	items := cats[m.SettingsCategory].Items
@@ -103,7 +103,7 @@ func (m *OS) settingsOverlay(cats []settingsCategory, controls map[int]settingsC
 	}
 
 	pal := m.overlayUI()
-	cfg := listOverlay{
+	cfg := &listOverlay{
 		Kind:         "settings",
 		Title:        title,
 		Width:        settingsMaxInnerWidth,
@@ -123,7 +123,7 @@ func (m *OS) settingsOverlay(cats []settingsCategory, controls map[int]settingsC
 					extra.match = hits[i].pos
 				}
 			}
-			line, control, stepless := m.settingsRow(items[i], selected, bg, pal, width, extra)
+			line, control, stepless := m.settingsRow(&items[i], selected, bg, pal, width, extra)
 			if controls != nil {
 				controls[i] = settingsControl{width: lipgloss.Width(control), stepless: stepless}
 			}
@@ -135,7 +135,7 @@ func (m *OS) settingsOverlay(cats []settingsCategory, controls map[int]settingsC
 			}
 			desc := ""
 			if len(items) > 0 {
-				desc = joinSentences(items[m.settingsList.Cursor].Desc, m.settingsDefaultNote(items[m.settingsList.Cursor]))
+				desc = joinSentences(items[m.settingsList.Cursor].Desc, m.settingsDefaultNote(&items[m.settingsList.Cursor]))
 			}
 			return settingsDescription(desc, width, settingsDescLines, pal)
 		},
@@ -202,7 +202,7 @@ func describeLines(desc, indent string, width, n int, pal *chromekit.Palette) []
 	return out
 }
 
-func (m *OS) settingsRow(item settingItem, selected bool, bg color.Color, pal *chromekit.Palette, width int, extra ...settingsRowExtra) (string, string, bool) {
+func (m *OS) settingsRow(item *settingItem, selected bool, bg color.Color, pal *chromekit.Palette, width int, extra ...settingsRowExtra) (string, string, bool) {
 	var ex settingsRowExtra
 	if len(extra) > 0 {
 		ex = extra[0]
@@ -285,7 +285,7 @@ func (m *OS) settingsRow(item settingItem, selected bool, bg color.Color, pal *c
 
 const settingsNumberEditorCells = 14
 
-func (m *OS) settingsNumberEditor(item settingItem, bg color.Color, pal *chromekit.Palette, width int) string {
+func (m *OS) settingsNumberEditor(item *settingItem, bg color.Color, pal *chromekit.Palette, width int) string {
 	lo, hi, ok := m.SettingsEditNumberRange()
 	if !ok {
 		return overlay.Cycler(m.settingsEdit.String(), true, bg, pal)
@@ -338,7 +338,7 @@ func settingsNumberSlider(value, lo, hi int, bg color.Color, pal *chromekit.Pale
 	return b.String()
 }
 
-func (m *OS) settingsColorControl(item settingItem, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
+func (m *OS) settingsColorControl(item *settingItem, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	val := item.value(m)
 	unset := val == item.Unset
 
@@ -364,7 +364,7 @@ func (m *OS) settingsColorControl(item settingItem, selected bool, bg color.Colo
 	return out + rendered + overlay.Text(bg, bracketColor, " ]")
 }
 
-func (m *OS) settingsStringControl(item settingItem, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
+func (m *OS) settingsStringControl(item *settingItem, selected bool, bg color.Color, pal *chromekit.Palette, width int) string {
 	editing := m.SettingsEditing && selected
 	val := item.value(m)
 	if editing {

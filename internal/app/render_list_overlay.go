@@ -49,7 +49,7 @@ type listOverlay struct {
 	Placeholder  string
 }
 
-func (m *OS) listOverlayLayout(cfg listOverlay) (width, rows int, hints []overlay.Hint) {
+func (m *OS) listOverlayLayout(cfg *listOverlay) (width, rows int, hints []overlay.Hint) {
 	width = m.panelWidth(cfg.Width)
 	hints = m.listHints(cfg.Hints)
 	extra := 0
@@ -90,7 +90,7 @@ func (m *OS) kitLinesPanel(kind, title string, width int, lines []string, hints 
 	})
 }
 
-func (m *OS) renderListOverlay(cfg listOverlay) (string, overlay.Geometry, []overlayRowHit) {
+func (m *OS) renderListOverlay(cfg *listOverlay) (string, overlay.Geometry, []overlayRowHit) {
 	pal := m.overlayUI()
 	cfg.Width, cfg.MaxVisible, cfg.Hints = m.listOverlayLayout(cfg)
 	scroll := 0

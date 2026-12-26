@@ -523,7 +523,7 @@ func (m *OS) renderBufferChooser() (string, overlay.Geometry, []overlayRowHit) {
 	if m.buffers.err != "" {
 		empty = "Could not read the paste buffers: " + m.buffers.err
 	}
-	return m.renderListOverlay(listOverlay{
+	return m.renderListOverlay(&listOverlay{
 		Kind:       overlayKindBuffers,
 		Title:      "Paste buffers",
 		Width:      bufferChooserWidth,

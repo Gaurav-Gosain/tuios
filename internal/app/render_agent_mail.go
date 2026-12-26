@@ -97,7 +97,7 @@ func (m *OS) renderAgentMail() (string, overlay.Geometry, []overlayRowHit) {
 	if len(threads) > 0 {
 		st.List.Cursor = clampInt(st.List.Cursor, 0, len(threads)-1)
 	}
-	return m.renderListOverlay(listOverlay{
+	return m.renderListOverlay(&listOverlay{
 		Kind:       "agentmail",
 		Title:      title,
 		Width:      agentMailWidth,
@@ -133,7 +133,7 @@ func (m *OS) renderAgentMailPicker() (string, overlay.Geometry, []overlayRowHit)
 	if len(targets) > 0 {
 		st.Pick.Cursor = clampInt(st.Pick.Cursor, 0, len(targets)-1)
 	}
-	return m.renderListOverlay(listOverlay{
+	return m.renderListOverlay(&listOverlay{
 		Kind:       "agentmail",
 		Title:      "New message: choose an agent",
 		Width:      agentMailWidth,

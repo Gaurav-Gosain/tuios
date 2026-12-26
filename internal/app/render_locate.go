@@ -20,10 +20,10 @@ const (
 	locateMinRows     = 4
 )
 
-func (m *OS) locateOverlay() listOverlay {
+func (m *OS) locateOverlay() *listOverlay {
 	l := &m.locate
 	rows := m.locateFiltered()
-	cfg := listOverlay{
+	cfg := &listOverlay{
 		Kind:       overlayKindLocate,
 		Title:      m.locateTitle(),
 		Width:      locatePickerWidth,

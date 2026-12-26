@@ -33,7 +33,7 @@ type settingsSearchState struct {
 	back    listnav.State
 }
 
-func (m *OS) settingsValueText(item settingItem) string {
+func (m *OS) settingsValueText(item *settingItem) string {
 	switch {
 	case item.Control == controlBool && item.boolVal != nil:
 		if item.boolVal(m) {
@@ -61,8 +61,8 @@ func (m *OS) searchSettings(cats []settingsCategory, query string) []settingsHit
 	var matcher fuzzy.Matcher
 	var hits []settingsHit
 	for ci, cat := range cats {
-		for ii, item := range cat.Items {
-			hit, ok := m.bestSettingsMatch(&matcher, item, query, keyQuery)
+		for ii := range cat.Items {
+			hit, ok := m.bestSettingsMatch(&matcher, &cat.Items[ii], query, keyQuery)
 			if !ok {
 				continue
 			}
@@ -85,7 +85,7 @@ func (m *OS) searchSettings(cats []settingsCategory, query string) []settingsHit
 	return hits
 }
 
-func (m *OS) bestSettingsMatch(matcher *fuzzy.Matcher, item settingItem, query, keyQuery string) (settingsHit, bool) {
+func (m *OS) bestSettingsMatch(matcher *fuzzy.Matcher, item *settingItem, query, keyQuery string) (settingsHit, bool) {
 	try := func(field settingsField, pattern, text string, compact bool) (settingsHit, bool) {
 		if text == "" {
 			return settingsHit{}, false

@@ -22,7 +22,7 @@ func (m *OS) renderPortsPicker() (string, overlay.Geometry, []overlayRowHit) {
 	if m.ports.list.Query.String() != "" {
 		empty = "No forward matches"
 	}
-	return m.renderListOverlay(listOverlay{
+	return m.renderListOverlay(&listOverlay{
 		Kind:       overlayKindPorts,
 		Title:      "Ports",
 		Width:      portsPickerWidth,

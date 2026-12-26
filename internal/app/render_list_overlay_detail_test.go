@@ -18,7 +18,7 @@ func TestTheTextUnderAListIsNotCut(t *testing.T) {
 	for _, width := range []int{50, 60, 70, 80, 120} {
 		m := inboxOS(t, zeroSettle())
 		m.Width, m.Height = width, 24
-		out, _, _ := m.renderListOverlay(listOverlay{
+		out, _, _ := m.renderListOverlay(&listOverlay{
 			Kind: "settings", Title: "Settings", Width: 80, MaxVisible: 3, Count: 1,
 			RenderRow: func(int, bool, color.Color, *chromekit.Palette, int) string { return "row" },
 			DetailFor: func(width int) []string { return wrapPlain(text, width) },

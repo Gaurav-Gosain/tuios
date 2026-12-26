@@ -30,13 +30,13 @@ var dockSideLabels = map[string]string{
 	dockAvailableSide: "Not on the bar",
 }
 
-func (m *OS) dockEditorOverlay(rows []dockEditorRow) listOverlay {
+func (m *OS) dockEditorOverlay(rows []dockEditorRow) *listOverlay {
 	title := "Dock layout"
 	if m.ConfigReadOnly {
 		title = "Dock layout (this session only)"
 	}
 	pal := m.overlayUI()
-	return listOverlay{
+	return &listOverlay{
 		Kind:         "dockeditor",
 		Title:        title,
 		Width:        dockEditorInnerWidth,

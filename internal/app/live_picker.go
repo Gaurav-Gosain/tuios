@@ -32,8 +32,8 @@ type livePickerPanel struct {
 	Footer  func(pal *chromekit.Palette, width int) []string
 }
 
-func (m *OS) livePickerOverlay(p livePickerPanel) listOverlay {
-	cfg := listOverlay{
+func (m *OS) livePickerOverlay(p livePickerPanel) *listOverlay {
+	cfg := &listOverlay{
 		Kind:       p.Kind,
 		Title:      p.Title,
 		Width:      p.Width,

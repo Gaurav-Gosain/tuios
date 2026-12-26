@@ -27,8 +27,8 @@ var launcherHints = []overlay.Hint{
 	{Key: "esc", Label: "close"},
 }
 
-func (m *OS) launcherOverlay() listOverlay {
-	return listOverlay{
+func (m *OS) launcherOverlay() *listOverlay {
+	return &listOverlay{
 		Kind:       "launcher",
 		Title:      "Run a program",
 		Width:      launcherInnerWidth,

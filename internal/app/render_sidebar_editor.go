@@ -22,13 +22,13 @@ var sectionEditorHints = []overlay.Hint{
 	{Key: "esc", Label: "close"},
 }
 
-func (m *OS) sectionEditorOverlay(rows []railEditorRow) listOverlay {
+func (m *OS) sectionEditorOverlay(rows []railEditorRow) *listOverlay {
 	title := "Rail sections"
 	if m.ConfigReadOnly {
 		title = "Rail sections (this session only)"
 	}
 	pal := m.overlayUI()
-	return listOverlay{
+	return &listOverlay{
 		Kind:         "sectioneditor",
 		Title:        title,
 		Width:        sectionEditorInnerWidth,

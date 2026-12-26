@@ -151,11 +151,11 @@ const sidebarAgentFoldID = "\x00fold"
 
 const sidebarAgentFoldMin = 2
 
-func (m *OS) sidebarAgentRests(e sidebarAgentEntry, threshold time.Duration, now time.Time) bool {
+func (m *OS) sidebarAgentRests(e *sidebarAgentEntry, threshold time.Duration, now time.Time) bool {
 	if threshold <= 0 || e.Fold > 0 || e.Focused || e.Queued > 0 {
 		return false
 	}
-	if _, _, until := m.donePresentation(&e, now); !until.IsZero() {
+	if _, _, until := m.donePresentation(e, now); !until.IsZero() {
 		return false
 	}
 	if e.Settled {
@@ -180,8 +180,8 @@ func (m *OS) sidebarFoldAgents(agents []sidebarAgentEntry, now time.Time) []side
 		return agents
 	}
 	n := 0
-	for _, e := range agents {
-		if m.sidebarAgentRests(e, threshold, now) {
+	for i := range agents {
+		if m.sidebarAgentRests(&agents[i], threshold, now) {
 			n++
 		}
 	}
@@ -190,12 +190,12 @@ func (m *OS) sidebarFoldAgents(agents []sidebarAgentEntry, now time.Time) []side
 	}
 	kept := make([]sidebarAgentEntry, 0, len(agents)-n+1)
 	names := make([]string, 0, n)
-	for _, e := range agents {
-		if m.sidebarAgentRests(e, threshold, now) {
-			names = append(names, printableTitle(e.Title))
+	for i := range agents {
+		if m.sidebarAgentRests(&agents[i], threshold, now) {
+			names = append(names, printableTitle(agents[i].Title))
 			continue
 		}
-		kept = append(kept, e)
+		kept = append(kept, agents[i])
 	}
 	return append(kept, sidebarAgentEntry{
 		SessionID:   sidebarAgentFoldID,
@@ -260,9 +260,9 @@ func (m *OS) railAgentOrder() []sidebarAgentEntry {
 		return sidebarNestAgents(agents)
 	}
 	awake := sidebarNestAgents(append([]sidebarAgentEntry(nil), folded[:len(folded)-1]...))
-	for _, e := range agents {
-		if m.sidebarAgentRests(e, m.Settings.SidebarAgentRestFold, now) {
-			awake = append(awake, e)
+	for i := range agents {
+		if m.sidebarAgentRests(&agents[i], m.Settings.SidebarAgentRestFold, now) {
+			awake = append(awake, agents[i])
 		}
 	}
 	return awake

@@ -151,7 +151,7 @@ func sidebarTooltipTerminalLabel(e sidebarTerminalEntry) string {
 	return label
 }
 
-func sidebarTooltipAgentLabel(e sidebarAgentEntry) string {
+func sidebarTooltipAgentLabel(e *sidebarAgentEntry) string {
 	sep := " · "
 	if chromekit.UseASCII() {
 		sep = " - "

@@ -466,7 +466,6 @@ func (m *model) View() tea.View {
 	pal := theme.UIPtr()
 	bg := pal.Surface
 	iw := m.innerWidth()
-	st := func() lipgloss.Style { return overlay.Style(bg) }
 
 	var b []string
 
@@ -486,16 +485,15 @@ func (m *model) View() tea.View {
 		i := m.top + r
 		if i >= len(m.shown) {
 			if r == 0 && len(m.shown) == 0 {
-				b = append(b, st().Foreground(pal.FgDim).Render("No match. Press esc to clear the search."))
+				b = append(b, overlay.Text(bg, pal.FgDim, "No match. Press esc to clear the search."))
 				continue
 			}
 			b = append(b, "")
 			continue
 		}
-		it := m.cfg.Items[m.shown[i]]
+		it := &m.cfg.Items[m.shown[i]]
 		rs := chromekit.RowState{Cursor: i == m.cursor, Focused: m.focus == focusList, Hover: i == m.hover}
 		g := pal.Ground(rs, bg)
-		rowSt := func() lipgloss.Style { return overlay.Style(g) }
 		name := strings.Repeat("  ", it.Indent) + it.Name
 		if m.query.String() != "" && it.FullName != "" {
 			name = it.FullName
@@ -504,10 +502,10 @@ func (m *model) View() tea.View {
 		if rs.Cursor {
 			nameInk = pal.AccentBright
 		}
-		cell := rowSt().Foreground(nameInk).Bold(rs.Cursor).Render(" " + overlay.Truncate(name, nameW-1))
+		cell := overlay.BoldText(g, nameInk, rs.Cursor, " "+overlay.Truncate(name, nameW-1))
 		cell = chromekit.Fill(cell, nameW+1, g)
-		note := rowSt().Foreground(pal.FgDim).Render(overlay.Truncate(it.Note, max(iw-nameW-3, 0)))
-		row := cell + rowSt().Render(" ") + note
+		note := overlay.Text(g, pal.FgDim, overlay.Truncate(it.Note, max(iw-nameW-3, 0)))
+		row := cell + overlay.PlainText(g, " ") + note
 		if lipgloss.Width(row) > iw {
 			row = ansi.Truncate(row, iw, "")
 		}
@@ -519,14 +517,14 @@ func (m *model) View() tea.View {
 	var lines []string
 	it, ok := m.current()
 	if m.focus == focusEdit {
-		lines = append(lines, st().Foreground(pal.Accent).Render("Set "+it.Name+" to: ")+fieldText(&m.input, bg, pal.Fg, pal.Accent))
+		lines = append(lines, overlay.Text(bg, pal.Accent, "Set "+it.Name+" to: ")+fieldText(&m.input, bg, pal.Fg, pal.Accent))
 	} else if m.status != "" {
 		ink := pal.Success
 		if m.failed {
 			ink = pal.Warn
 		}
 		for _, l := range wrap(m.status, iw) {
-			lines = append(lines, st().Foreground(ink).Render(l))
+			lines = append(lines, overlay.Text(bg, ink, l))
 		}
 	}
 	if ok {
@@ -534,16 +532,16 @@ func (m *model) View() tea.View {
 			label, rest, hasLabel := strings.Cut(para, ": ")
 			if !hasLabel || strings.Contains(label, " ") && len(label) > 20 {
 				for _, l := range wrap(para, iw) {
-					lines = append(lines, st().Foreground(pal.Fg).Render(l))
+					lines = append(lines, overlay.Text(bg, pal.Fg, l))
 				}
 				continue
 			}
 			for j, l := range wrap(para, iw) {
 				if j == 0 && strings.HasPrefix(l, label+": ") {
-					lines = append(lines, st().Foreground(pal.FgDim).Render(label+": ")+st().Foreground(pal.Fg).Render(strings.TrimPrefix(l, label+": ")))
+					lines = append(lines, overlay.Text(bg, pal.FgDim, label+": ")+overlay.Text(bg, pal.Fg, strings.TrimPrefix(l, label+": ")))
 					continue
 				}
-				lines = append(lines, st().Foreground(pal.Fg).Render(l))
+				lines = append(lines, overlay.Text(bg, pal.Fg, l))
 			}
 			_ = rest
 		}
@@ -604,6 +602,5 @@ func fieldText(l *textedit.Line, bg, fg, accent color.Color) string {
 	if at == "" {
 		at = " "
 	}
-	st := overlay.Style(bg)
-	return st.Foreground(fg).Render(before) + st.Foreground(accent).Reverse(true).Render(at) + st.Foreground(fg).Render(after)
+	return overlay.Text(bg, fg, before) + overlay.Style(bg).Foreground(accent).Reverse(true).Render(at) + overlay.Text(bg, fg, after)
 }

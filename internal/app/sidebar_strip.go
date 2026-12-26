@@ -329,7 +329,7 @@ func (m *OS) sidebarStripLines(sessions []sessiontree.Node, w, cw, height, topMa
 					bg := stripRowBg(lit, pal)
 					lines = append(lines, m.sidebarStripBand(m.sidebarStripTerminalCell(e, peeking, cw, pal, bg, lit), cw, edgeLeft, bg, nil, pal))
 				default:
-					e := agents[idx]
+					e := &agents[idx]
 					note(sidebarStripAgent, e.SessionID, e.WindowID, sidebarTooltipAgentLabel(e), y)
 					record(sidebarRowAgent, e.SessionID, e.WindowID, y)
 					bg := stripRowBg(lit, pal)
@@ -409,10 +409,10 @@ func (m *OS) sidebarStripTerminalCell(e sidebarTerminalEntry, peeked bool, cw in
 	return stripCell(lead, leadFg, mark, markFg, cw, bg)
 }
 
-func (m *OS) sidebarStripAgentCell(e sidebarAgentEntry, cw int, pal *chromekit.Palette, bg color.Color, lit bool) string {
+func (m *OS) sidebarStripAgentCell(e *sidebarAgentEntry, cw int, pal *chromekit.Palette, bg color.Color, lit bool) string {
 	lead, leadFg := " ", color.Color(nil)
 	if e.WindowIndex >= 0 && e.WindowIndex == m.FocusedWindow {
-		lead, leadFg = m.Settings.GetRailFocusMark(), railFocusTint(m.agentIdentityTint(e, bg), pal)
+		lead, leadFg = m.Settings.GetRailFocusMark(), railFocusTint(m.agentIdentityTint(*e, bg), pal)
 	}
 	mark, markFg := stripStateMark(e.State, e.DoneSeen, e.Subagents, pal, lit, &m.Settings)
 	return stripCell(lead, leadFg, mark, markFg, cw, bg)

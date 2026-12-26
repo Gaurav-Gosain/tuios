@@ -15,7 +15,7 @@ func (m *OS) renderHostPicker() (string, overlay.Geometry, []overlayRowHit) {
 	filtered := m.hostPickerRows()
 	m.hostList.Fit(len(filtered), listOverlayRows)
 
-	return m.renderListOverlay(listOverlay{
+	return m.renderListOverlay(&listOverlay{
 		Kind:       "hostpicker",
 		Title:      m.hostPickerTitle(),
 		Width:      hostPickerWidth,

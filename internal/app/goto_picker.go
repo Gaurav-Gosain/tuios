@@ -72,7 +72,7 @@ type gotoRow struct {
 	stateAt                            int64
 }
 
-func (r gotoRow) needsYou() bool {
+func (r *gotoRow) needsYou() bool {
 	return r.kind == gotoAgent && sidebarAgentGroup(r.state, r.doneSeen) == sidebarGroupNeedsYou
 }
 
@@ -197,7 +197,7 @@ func gotoPickerKeys(m *OS, key string) (tea.Cmd, bool) {
 			if r.host == "" {
 				m.KillOtherSession(r.node.ID)
 			} else {
-				m.KillSessionOn(m.itemMachine(r.host), r.session, gotoRowLabel(r))
+				m.KillSessionOn(m.itemMachine(r.host), r.session, gotoRowLabel(&r))
 			}
 		case "n", "N", "esc":
 			g.killing = gotoRow{}
@@ -468,7 +468,7 @@ func gotoKindOf(v string) (gotoKind, bool) {
 	return 0, false
 }
 
-func (q gotoQuery) match(r gotoRow) bool {
+func (q gotoQuery) match(r *gotoRow) bool {
 	for _, t := range q.terms {
 		var subject string
 		switch t.key {
@@ -520,7 +520,7 @@ func globAny(globs []string, s string) bool {
 	return false
 }
 
-func gotoSearchText(r gotoRow) string {
+func gotoSearchText(r *gotoRow) string {
 	switch r.kind {
 	case gotoAgent:
 		return r.title + " " + r.harness + " " + r.sessionLabel + " " + r.wsLabel + " " + r.message
@@ -549,12 +549,13 @@ func (m *OS) gotoFiltered() []gotoRow {
 	}
 	everything := strings.TrimSpace(g.list.Query.String()) == ""
 	type scored struct {
-		row   gotoRow
+		idx   int
 		rank  gotoRankKey
 		score int
 	}
 	var kept []scored
-	for i, r := range g.rows {
+	for i := range g.rows {
+		r := &g.rows[i]
 		if everything && r.kind == gotoPane && m.gotoRecentAt(r) < 0 {
 			continue
 		}
@@ -569,7 +570,7 @@ func (m *OS) gotoFiltered() []gotoRow {
 			}
 			score = s
 		}
-		kept = append(kept, scored{row: r, rank: m.gotoRank(r, i), score: score})
+		kept = append(kept, scored{idx: i, rank: m.gotoRank(r, i), score: score})
 	}
 	slices.SortStableFunc(kept, func(a, b scored) int {
 		if a.score != b.score {
@@ -582,7 +583,7 @@ func (m *OS) gotoFiltered() []gotoRow {
 	})
 	g.filtered = make([]gotoRow, len(kept))
 	for i, k := range kept {
-		g.filtered[i] = k.row
+		g.filtered[i] = g.rows[k.idx]
 	}
 	return g.filtered
 }
@@ -592,7 +593,7 @@ type gotoRankKey struct {
 	at   int64
 }
 
-func (m *OS) gotoRank(r gotoRow, i int) gotoRankKey {
+func (m *OS) gotoRank(r *gotoRow, i int) gotoRankKey {
 	at := m.gotoRecentAt(r)
 	switch {
 	case at == 0:
@@ -605,7 +606,7 @@ func (m *OS) gotoRank(r gotoRow, i int) gotoRankKey {
 	return gotoRankKey{3, int64(i)}
 }
 
-func (m *OS) gotoRecentAt(r gotoRow) int {
+func (m *OS) gotoRecentAt(r *gotoRow) int {
 	if r.kind != gotoAgent && r.kind != gotoPane {
 		return -1
 	}

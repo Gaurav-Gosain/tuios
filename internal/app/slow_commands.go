@@ -181,7 +181,7 @@ func (m *OS) renderSlowCommands() (string, overlay.Geometry, []overlayRowHit) {
 		empty = "No slow command matches"
 	}
 	now := time.Now()
-	return m.renderListOverlay(listOverlay{
+	return m.renderListOverlay(&listOverlay{
 		Kind:       overlayKindSlowCmds,
 		Title:      "Slow commands",
 		Width:      slowCmdsWidth,

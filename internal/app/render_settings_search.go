@@ -49,7 +49,7 @@ func (m *OS) settingsSearchDescription(items []settingItem, hits []settingsHit, 
 	}
 	out := []string{first}
 	if n > 1 {
-		out = append(out, settingsDescription(joinSentences(item.Desc, m.settingsDefaultNote(item)), width, n-1, pal)...)
+		out = append(out, settingsDescription(joinSentences(item.Desc, m.settingsDefaultNote(&item)), width, n-1, pal)...)
 	}
 	return out
 }

@@ -170,15 +170,15 @@ func TestMailAlertRowResetsToFollowing(t *testing.T) {
 	open := true
 	m.settingsAgentsOpen = &open
 	item := focusSetting(t, m, "Alerts", "Mail alert in the dock")
-	if m.settingDiffers(item) {
+	if m.settingDiffers(&item) {
 		t.Fatal("an unset mail row reads as changed")
 	}
 	runSave(t, m.SettingsAdjust(1))
 	if m.UserConfig.Notifications.Mail.Dock == nil {
 		t.Fatal("changing the row wrote no mail key")
 	}
-	if !strings.Contains(m.settingsDefaultNote(item), "resets") {
-		t.Errorf("the changed row offers no reset: %q", m.settingsDefaultNote(item))
+	if !strings.Contains(m.settingsDefaultNote(&item), "resets") {
+		t.Errorf("the changed row offers no reset: %q", m.settingsDefaultNote(&item))
 	}
 	runSave(t, m.SettingsResetSelected())
 	if m.UserConfig.Notifications.Mail.Dock != nil {

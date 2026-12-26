@@ -164,7 +164,7 @@ func (m *OS) stylePreviewMenu(inner int) string {
 func (m *OS) stylePreviewPicker(inner int) string {
 	rows := []string{"api server", "notes", "build watch"}
 	scroll := 0
-	content, _, _ := m.renderListOverlay(listOverlay{
+	content, _, _ := m.renderListOverlay(&listOverlay{
 		Kind:         "style-picker",
 		Title:        "Go to",
 		Width:        inner,

@@ -215,7 +215,7 @@ func (m *OS) renderTransfers() (string, overlay.Geometry, []overlayRowHit) {
 	rows := m.transfers.rows
 	m.clampTransfersSelection()
 	empty := m.transfersEmptyText()
-	return m.renderListOverlay(listOverlay{
+	return m.renderListOverlay(&listOverlay{
 		Kind:       overlayKindTransfers,
 		Title:      "Copies",
 		Width:      transfersPanelWidth,

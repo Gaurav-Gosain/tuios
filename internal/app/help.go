@@ -938,7 +938,7 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 		subtitle = tmuxGlossary
 	}
 
-	width, rows, hints := m.listOverlayLayout(listOverlay{
+	width, rows, hints := m.listOverlayLayout(&listOverlay{
 		Title: "Keybindings", Width: helpPanelInnerWidth, MaxVisible: helpVisibleRows,
 		Search: inSearch, Hints: helpHints(inSearch), Tabs: tabs, Subtitle: subtitle,
 	})

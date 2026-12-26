@@ -31,7 +31,7 @@ func (m *OS) renderGotoPicker() (string, overlay.Geometry, []overlayRowHit) {
 	} else if strings.TrimSpace(query) != "" {
 		empty = "No place matches '" + query + "'"
 	}
-	return m.renderListOverlay(listOverlay{
+	return m.renderListOverlay(&listOverlay{
 		Kind:       "goto",
 		Title:      "Go to",
 		Width:      gotoPickerWidth,
@@ -54,11 +54,11 @@ func (m *OS) renderGotoPicker() (string, overlay.Geometry, []overlayRowHit) {
 				return nil
 			}
 			pal := m.overlayUI()
-			ask := "Delete session " + printableTitle(gotoRowLabel(g.killing)) + "? y yes, n no"
+			ask := "Delete session " + printableTitle(gotoRowLabel(&g.killing)) + "? y yes, n no"
 			return []string{overlay.Text(pal.Surface, pal.Warning, overlay.Truncate(ask, width))}
 		},
 		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
-			return m.gotoPickerRow(rows[i], selected, rowBg, pal, width)
+			return m.gotoPickerRow(&rows[i], selected, rowBg, pal, width)
 		},
 	})
 }
@@ -68,7 +68,7 @@ func (m *OS) gotoVisible() int {
 	return min(n, listOverlayRows)
 }
 
-func (m *OS) gotoPickerRow(r gotoRow, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
+func (m *OS) gotoPickerRow(r *gotoRow, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 	tag := gotoKindNames[r.kind][0]
 	tagColor := pal.FgMute
 	if r.needsYou() {
@@ -109,7 +109,7 @@ func (m *OS) gotoPickerRow(r gotoRow, selected bool, rowBg color.Color, pal *chr
 
 const gotoCurrentWord = "current"
 
-func gotoCurrentCell(r gotoRow, rowBg color.Color, pal *chromekit.Palette) string {
+func gotoCurrentCell(r *gotoRow, rowBg color.Color, pal *chromekit.Palette) string {
 	if r.current {
 		return overlay.Text(rowBg, pal.Success, gotoCurrentWord)
 	}
@@ -118,7 +118,7 @@ func gotoCurrentCell(r gotoRow, rowBg color.Color, pal *chromekit.Palette) strin
 
 const gotoDirMin = 10
 
-func (m *OS) gotoPaneRow(r gotoRow, selected bool, left string, rowBg color.Color, pal *chromekit.Palette, width int) string {
+func (m *OS) gotoPaneRow(r *gotoRow, selected bool, left string, rowBg color.Color, pal *chromekit.Palette, width int) string {
 	marker := listRowMarker(selected)
 	current := gotoCurrentCell(r, rowBg, pal)
 	right := current
@@ -132,7 +132,7 @@ func (m *OS) gotoPaneRow(r gotoRow, selected bool, left string, rowBg color.Colo
 	return listRowSpans(width, marker, left, right, rowBg, pal)
 }
 
-func gotoRowLabel(r gotoRow) string {
+func gotoRowLabel(r *gotoRow) string {
 	where := r.sessionLabel
 	if r.host != "" {
 		where += " @ " + r.host
@@ -154,7 +154,7 @@ func gotoRowLabel(r gotoRow) string {
 	return where
 }
 
-func gotoWsWords(r gotoRow) string {
+func gotoWsWords(r *gotoRow) string {
 	n := r.wsLabel
 	if num := r.wsNumber; n != num {
 		return num + " · " + n
