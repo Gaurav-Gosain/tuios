@@ -1539,7 +1539,7 @@ func (m *OS) spawnStartAs(nonce string) tea.Cmd {
 		case verb == "fan" && res.Total > 1:
 			return spawnStartedMsg{sheet: s, text: fmt.Sprintf("Started %d agents on %s%s.", res.Total, res.Group, where) + held}
 		case verb == "fan":
-			return spawnStartedMsg{sheet: s, text: "Started " + what + where + ". The task is typed when the agent is ready." + held}
+			return spawnStartedMsg{sheet: s, text: "Task starts when ready. Started " + what + where + "." + held}
 		case !res.Ready && res.Reason != "":
 			return spawnStartedMsg{sheet: s, warn: true, text: "Started " + what + " in " + res.Session + where + ". It is not ready: " + res.Reason + held}
 		case res.PromptStatus != "" && res.PromptStatus != session.PromptSent:
