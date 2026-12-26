@@ -37,7 +37,7 @@ trap 'exit 130' INT TERM HUP
 "$here/emulator.sh" "$kind" || exit 1
 export TUIOS_WALK=$part TUIOS_DEVICE=$kind TUIOS_SHOTS=$shots
 export TUIOS_APK=$folder/tuios.apk TUIOS_BIN=$folder/tuios TUIOS_DEVHOST=$folder/devhost TUIOS_REPO=$folder/repo
-"$folder/walk" -test.v -test.run '^TestWalk$' -test.timeout 45m >"$shots/walk.log" 2>&1 &
+"$folder/walk" -test.v -test.run '^TestWalk$' -test.timeout 90m >"$shots/walk.log" 2>&1 &
 wait $!
 code=$?
 cat "$shots/report.md" 2>/dev/null

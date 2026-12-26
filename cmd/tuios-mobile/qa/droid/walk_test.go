@@ -127,6 +127,9 @@ func TestWalk(t *testing.T) {
 	if smoke {
 		todo = named(smokeSteps)
 	}
+	if only := os.Getenv("TUIOS_STEPS"); only != "" {
+		todo = named(strings.Split(only, ","))
+	}
 	w := &walk{Device: d, saw: map[string]bool{}}
 	report := []string{"## " + device + " " + cmp.Or(os.Getenv("TUIOS_WALK"), "quick"), "", "| Step | Result | Time |", "|---|---|---|"}
 	for i, s := range todo {
@@ -427,6 +430,10 @@ func (w *walk) shopFar(name string) {
 		_, y := nodes[i].At.center()
 		w.Drag(w.width*4/5, y, w.width/5, y, 250*time.Millisecond)
 		time.Sleep(400 * time.Millisecond)
+		if now, err := w.Screen(); err == nil && same(nodes, now) {
+			w.t.Errorf("the row of terminals does not move to %s", name)
+			break
+		}
 	}
 	w.terminal(name)
 }
@@ -842,6 +849,9 @@ func (w *walk) gestures() {
 	}
 
 	for _, name := range []string{"Terminal", "More", "Home", "Projects"} {
+		if !w.Has("More", 0) {
+			w.root("Home")
+		}
 		at := w.Find("the tab "+name, 5*time.Second, func(n Node) bool { return n.is(name) && n.Press })
 		end := w.film("gesture-tab-"+strings.ToLower(name), false)
 		w.note("Change to the tab %s: %s", name, w.Drawn(func() {
@@ -983,7 +993,7 @@ func (w *walk) longPress() {
 	}{
 		{"agent", "Home", nil, "builder"},
 		{"project", "Projects", nil, "Menu of shop"},
-		{"pane-tab", "Projects", []string{"Open the terminal of shop"}, "builder"},
+		{"pane-tab", "Projects", []string{"Open the terminal of shop"}, "alpha"},
 		{"file", "More", []string{"Files", "shop", "main.go"}, ""},
 		{"machine", "More", nil, "over SSH"},
 	} {

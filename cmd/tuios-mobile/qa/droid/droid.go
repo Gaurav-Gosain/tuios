@@ -8,6 +8,8 @@
 // that adb finds, or the one in ANDROID_SERIAL. Pictures, clips and the report
 // go to the folder in TUIOS_SHOTS. TUIOS_ADB names adb when it is not in PATH.
 //
+// TUIOS_STEPS names the steps to go, with commas between them.
+//
 // TUIOS_LENT says that the device belongs to a person: see lent.go.
 package droid
 
@@ -52,6 +54,10 @@ type Device struct {
 	width int
 	high  int
 	asked int
+	// question and askedAt are of the last one. A slow emulator can leave it on
+	// the screen for some seconds after the touch.
+	question string
+	askedAt  time.Time
 	// refuse leaves a question of Android about a right to the test.
 	refuse bool
 	// lies is how the device lies by itself, as user_rotation counts it.
@@ -239,7 +245,7 @@ func (d *Device) Screen() ([]Node, error) {
 	}
 	out, err := d.try("exec-out", "uiautomator", "dump", "/dev/tty")
 	for range 3 {
-		if !strings.Contains(out, "could not get idle state") {
+		if !strings.Contains(out, "could not get idle state") && !strings.Contains(out, "null root node") {
 			break
 		}
 		time.Sleep(500 * time.Millisecond)
@@ -317,7 +323,10 @@ func (d *Device) permit(nodes []Node) bool {
 	if i < 0 || d.refuse {
 		return false
 	}
-	d.asked++
+	if question := words(nodes); question != d.question || time.Since(d.askedAt) > 15*time.Second {
+		d.asked, d.question = d.asked+1, question
+	}
+	d.askedAt = time.Now()
 	if err := d.shot(fmt.Sprintf("android-asks-%d", d.asked)); err != nil {
 		d.t.Logf("picture: %v", err)
 	}
