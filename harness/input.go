@@ -23,6 +23,11 @@ type Input struct {
 	InterruptAgain string `toml:"interrupt_again"`
 	// InterruptInsert marks a mode where the first press leaves the editor.
 	InterruptInsert string `toml:"interrupt_insert"`
+	// QueuedPrompt captures a pending prompt before an interrupt. AfterInterrupt
+	// captures the same prompt after the program reports the interruption.
+	QueuedPrompt        string `toml:"queued_prompt"`
+	AfterInterrupt      string `toml:"after_interrupt"`
+	queued, interrupted compiledRegex
 	// Submit is the key that submits a prompt: "cr" (carriage return, what
 	// the Enter key sends in raw mode) or "lf" (line feed, Ctrl+J). Empty is
 	// cr.
@@ -74,6 +79,16 @@ func (in *Input) normalize() error {
 	default:
 		return errorf("unknown interrupt key %q. Use esc or ctrl+c", in.Interrupt)
 	}
+	if in.QueuedPrompt != "" || in.AfterInterrupt != "" {
+		patterns, err := compilePatterns([]string{in.QueuedPrompt, in.AfterInterrupt})
+		if err != nil {
+			return err
+		}
+		if in.Interrupt == "" || patterns[0].re.NumSubexp() != 1 || patterns[1].re.NumSubexp() != 1 {
+			return errorf("set interrupt and capture one prompt in both queued_prompt and after_interrupt")
+		}
+		in.queued, in.interrupted = patterns[0], patterns[1]
+	}
 	switch in.Submit = strings.ToLower(strings.TrimSpace(in.Submit)); in.Submit {
 	case "":
 		in.Submit = SubmitCR
@@ -89,4 +104,33 @@ func (in *Input) normalize() error {
 		return errorf("images %q (path_paste, path_text or none)", in.Images)
 	}
 	return nil
+}
+
+// WatchInterrupt recognizes a queued prompt moving past a new interruption
+// notice even when the terminal never draws an idle frame between turns.
+func (in *Input) WatchInterrupt(before []string) func([]string) bool {
+	if in.queued.re == nil {
+		return nil
+	}
+	screen := strings.Join(before, "\n")
+	queued := in.queued.re.FindAllStringSubmatch(screen, 2)
+	if len(queued) != 1 || strings.TrimSpace(queued[0][1]) == "" {
+		return nil
+	}
+	prompt := queued[0][1]
+	matches := func(text string) bool {
+		for _, found := range in.interrupted.re.FindAllStringSubmatch(text, -1) {
+			if found[1] == prompt {
+				return true
+			}
+		}
+		return false
+	}
+	if matches(screen) {
+		return nil
+	}
+	return func(after []string) bool {
+		text := strings.Join(after, "\n")
+		return !in.queued.matchString(text) && matches(text)
+	}
 }

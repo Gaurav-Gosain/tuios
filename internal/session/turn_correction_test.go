@@ -72,3 +72,37 @@ func TestQueuedCorrectionAboveOpenCodeBox(t *testing.T) {
 		})
 	}
 }
+
+func TestStopWhenTheQueuedCorrectionStarts(t *testing.T) {
+	const box = "\r\n" + proofBox + "\r\n❯\u00a0\r\n" + proofBox + "\r\n  esc to interrupt"
+	const working = "✻ Thinking… (3s · ↓ 23 tokens)" + box
+	p := recordedAgent(t, "claude")
+	if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "claude-code"}); err != nil {
+		t.Fatal(err)
+	}
+	const queued = "❯ correct this\r\n  ⎿  Queued · ctrl+enter to send now\r\n"
+	const interrupted = "∷ Interrupted · What should Claude do instead?\r\n"
+	paintPane(t, p.pty, interrupted+"❯ older prompt\r\n"+queued+working)
+	args := mustJSON(map[string]any{"session": "proof", "window": p.window})
+	done := make(chan *verbError, 1)
+	go func() { _, ve := p.d.verbStopTurn(&connState{}, args); done <- ve }()
+	eventually(t, "the first turn receives Escape", time.Second, func() bool { return p.received() == "\x1b" })
+	paintPane(t, p.pty, interrupted+"❯ different prompt\r\n"+working)
+	select {
+	case err := <-done:
+		t.Fatalf("accepted an unrelated turn: %v", err)
+	case <-time.After(120 * time.Millisecond):
+	}
+	paintPane(t, p.pty, interrupted+"❯ correct this\r\n"+working)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the next turn started but the stop is still waiting")
+	}
+	if got := p.received(); got != "\x1b" {
+		t.Fatalf("input reached the next turn: %q", got)
+	}
+}

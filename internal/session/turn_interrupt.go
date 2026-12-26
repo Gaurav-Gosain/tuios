@@ -27,7 +27,12 @@ func (d *Daemon) interruptStep(pty *PTY, w WindowState) interruptStep {
 	return planInterrupt(reg, w.AgentHarness, w.AgentState, v.state, strings.Join(lines[max(0, len(lines)-2):], "\n"))
 }
 
-func (d *Daemon) interruptTerminal(pty *PTY, w WindowState, check func() *verbError) (func() *verbError, *verbError) {
+type terminalStop struct {
+	follow    func() *verbError
+	confirmed func() bool
+}
+
+func (d *Daemon) interruptTerminal(pty *PTY, w WindowState, check func() *verbError) (terminalStop, *verbError) {
 	pty.deliveryHold.wait()
 	press := func(step interruptStep) *verbError {
 		data := []byte(step.key)
@@ -45,7 +50,16 @@ func (d *Daemon) interruptTerminal(pty *PTY, w WindowState, check func() *verbEr
 		}
 		return nil
 	}
-	return interruptSequence(func() interruptStep { return d.interruptStep(pty, w) }, press)
+	var stop terminalStop
+	if m := d.agentMatcher.registry.Lookup(w.AgentHarness); m != nil && m.Input.QueuedPrompt != "" {
+		_, rows := pty.Size()
+		if watch := m.Input.WatchInterrupt(pty.tailText(rows)); watch != nil {
+			stop.confirmed = func() bool { return watch(pty.tailText(rows)) }
+		}
+	}
+	follow, ve := interruptSequence(func() interruptStep { return d.interruptStep(pty, w) }, press)
+	stop.follow = follow
+	return stop, ve
 }
 
 func interruptSequence(read func() interruptStep, press func(interruptStep) *verbError) (func() *verbError, *verbError) {

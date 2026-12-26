@@ -125,7 +125,7 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		}
 		return nil
 	}
-	var follow func() *verbError
+	var stop terminalStop
 	if protocol == "" && p.Text != "" {
 		ctx := withPasteGuard(context.Background(), func(bracketed bool) *verbError {
 			if !bracketed {
@@ -137,7 +137,7 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		_, err = submitPrompt(ctx, pty, p.Text, d.agentMatcher.registry.InputProfile(w.AgentHarness))
 	} else if protocol == "" {
 		var ve *verbError
-		follow, ve = d.interruptTerminal(pty, w, func() *verbError { return check(false) })
+		stop, ve = d.interruptTerminal(pty, w, func() *verbError { return check(false) })
 		if ve != nil {
 			return nil, ve
 		}
@@ -151,7 +151,7 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 	}
 	out := map[string]any{"type": "ok", "window_id": w.ID, "action": verb}
 	if verb == "stop-turn" {
-		if ve := d.waitForTurnEnd(sess, pty, w, since, turnKey, pid, follow); ve != nil {
+		if ve := d.waitForTurnEnd(sess, pty, w, since, turnKey, pid, stop); ve != nil {
 			return nil, ve
 		}
 		out["status"] = "stopped"
@@ -168,7 +168,7 @@ func currentAgentTurn(sess *Session, window string) (WindowState, int64, bool) {
 
 const stopTurnTimeout = 4 * time.Second
 
-func (d *Daemon) waitForTurnEnd(sess *Session, pty *PTY, w WindowState, since int64, key string, pid int, follow func() *verbError) *verbError {
+func (d *Daemon) waitForTurnEnd(sess *Session, pty *PTY, w WindowState, since int64, key string, pid int, stop terminalStop) *verbError {
 	deadline := time.NewTimer(stopTurnTimeout)
 	defer deadline.Stop()
 	tick := time.NewTicker(40 * time.Millisecond)
@@ -201,11 +201,17 @@ func (d *Daemon) waitForTurnEnd(sess *Session, pty *PTY, w WindowState, since in
 		if now.AgentState == AgentStateNeedsInput {
 			return inputHeld(mailHeldPrompt)
 		}
+		if stop.confirmed != nil && stop.confirmed() {
+			if id, front := d.agentInFront(sess, now); front && id == pid {
+				return nil
+			}
+			return inputHeld(mailHeldGone)
+		}
 		if followErr != nil {
 			return followErr
 		}
-		if follow != nil {
-			followErr = follow()
+		if stop.follow != nil {
+			followErr = stop.follow()
 		}
 	}
 }

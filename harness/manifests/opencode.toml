@@ -96,6 +96,8 @@ source  = "measured on opencode 1.18.30 and 2.5.1: empty box, draft, command pal
 [input]
 interrupt       = "esc"
 interrupt_again = "esc again to interrupt"
+queued_prompt   = '^ +┃\n( +┃  [^\n]+(?:\n +┃  [^\n]+)*)\n +┃\n +┃\n +┃\n +┃\n +┃ +[^\n]+\n +╹▀{8,}$'
+after_interrupt = '^ +[^\n]+ · [^\n]+ · [0-9.]+s · interrupted\n +┃\n( +┃  [^\n]+(?:\n +┃  [^\n]+)*)\n +┃$'
 submit          = "cr"
 bracketed_paste = true
 source          = "measured on opencode 1.18.30 (DECSET 2004 on, no kitty keyboard flags)"
