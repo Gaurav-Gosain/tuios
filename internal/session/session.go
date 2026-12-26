@@ -3959,6 +3959,8 @@ type ptySubscriber struct {
 	noPace            atomic.Bool
 	frames, lagged    atomic.Bool
 	acks              atomic.Bool
+	away              atomic.Pointer[atomic.Bool]
+	awaySkipped       atomic.Bool
 	drawn             atomic.Int64
 	gfxHold           atomic.Bool
 	gfxSent, gfxTaken atomic.Uint64
@@ -4063,6 +4065,9 @@ func (p *PTY) resumeAfterGap(clientID string, cur *ptySubscriber) (*ptyQueue, *p
 	next.frames.Store(sub.frames.Load())
 	next.acks.Store(sub.acks.Load())
 	next.gfxHold.Store(sub.gfxHold.Load())
+	next.away.Store(sub.away.Load())
+	next.mediaReader.Store(sub.mediaReader.Load())
+	next.pictureCheck.Store(sub.pictureCheck.Load())
 	p.wakePacer()
 	return q, next
 }
@@ -5267,6 +5272,10 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool, pics []*viewerPic
 			if sub.gapped.Load() {
 				continue
 			}
+			if sub.isAwayPaused() {
+				sub.awaySkipped.Store(true)
+				continue
+			}
 			if sub.open != nil {
 				p.flushOpen(clientID, sub)
 			}
@@ -5292,11 +5301,19 @@ func (p *PTY) broadcast(chunk ptyChunk, seq int64) (held bool, pics []*viewerPic
 	}
 	if fan := p.fanOutMedia(segs); fan != nil {
 		for clientID, sub := range p.subscribers {
+			if sub.isAwayPaused() {
+				sub.awaySkipped.Store(true)
+				continue
+			}
 			p.route(clientID, sub, fan.segsFor(sub, segs))
 		}
 		return true, fan.finish(p)
 	}
 	for clientID, sub := range p.subscribers {
+		if sub.isAwayPaused() {
+			sub.awaySkipped.Store(true)
+			continue
+		}
 		held = held || !sub.gapped.Load()
 		p.route(clientID, sub, segs)
 	}

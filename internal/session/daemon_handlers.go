@@ -831,6 +831,7 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 
 	debugLog("[DEBUG] Starting PTY output stream for %s", payload.PTYID)
 	sub := pty.subscribeSub(cs.clientID, resume, payload.FromSnapshot)
+	sub.away.Store(&cs.awayFlag)
 	sub.frames.Store(frames)
 	sub.acks.Store(acks)
 	sub.gfxHold.Store(cs.features.Has(FeatureGraphicsHold))

@@ -431,21 +431,30 @@ func (d *Daemon) ApplyHosts(hosts []federation.Host) {
 }
 
 func (d *Daemon) broadcastHostsChanged(change federation.TableChange, changed []string) {
+	d.clientsMu.RLock()
+	var targets []*connState
+	for _, cs := range d.clients {
+		cs.mu.Lock()
+		if cs.isTUIClient && cs.attached {
+			if cs.away {
+				cs.awayDirtyHosts = true
+			} else {
+				targets = append(targets, cs)
+			}
+		}
+		cs.mu.Unlock()
+	}
+	d.clientsMu.RUnlock()
+	if len(targets) == 0 {
+		return
+	}
 	payload := &HostsChangedPayload{Added: change.Added, Removed: change.Removed, Redialed: change.Redialed, Changed: changed}
 	msg, err := NewMessage(MsgHostsChanged, payload)
 	if err != nil {
 		debugLog("[DEBUG] broadcastHostsChanged: encode: %v", err)
 		return
 	}
-	d.clientsMu.RLock()
-	defer d.clientsMu.RUnlock()
-	for _, cs := range d.clients {
-		cs.mu.Lock()
-		match := cs.isTUIClient && cs.attached
-		cs.mu.Unlock()
-		if !match {
-			continue
-		}
+	for _, cs := range targets {
 		d.queueBroadcast(cs, msg, "broadcastHostsChanged")
 	}
 }

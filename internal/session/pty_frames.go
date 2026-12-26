@@ -116,6 +116,10 @@ func (d *Daemon) streamFrames(cs *connState, pty *PTY, sub *ptySubscriber) *ptyS
 		return true
 	}
 	for {
+		if sub.isAwayPaused() {
+			sub.awaySkipped.Store(true)
+			return sub
+		}
 		state, open := pty.frameState()
 		if state == nil {
 			return nil
@@ -245,14 +249,20 @@ func (p *PTY) noteFramed() {
 }
 
 func dropQueued(sub *ptySubscriber) bool {
+	_, closed := dropQueuedCount(sub)
+	return closed
+}
+
+func dropQueuedCount(sub *ptySubscriber) (dropped int, closed bool) {
 	for {
-		c, ok, closed := sub.out.Pop()
-		if closed {
-			return true
+		c, ok, isClosed := sub.out.Pop()
+		if isClosed {
+			return dropped, true
 		}
 		if !ok {
-			return false
+			return dropped, false
 		}
+		dropped++
 		if c.frame != nil {
 			c.frame.take()
 		} else {
@@ -299,6 +309,9 @@ func (p *PTY) resumeFromFrame(clientID string, cur *ptySubscriber, seq int64) *p
 	next.frames.Store(cur.frames.Load())
 	next.acks.Store(cur.acks.Load())
 	next.gfxHold.Store(cur.gfxHold.Load())
+	next.away.Store(cur.away.Load())
+	next.mediaReader.Store(cur.mediaReader.Load())
+	next.pictureCheck.Store(cur.pictureCheck.Load())
 	p.wakePacer()
 	return next
 }

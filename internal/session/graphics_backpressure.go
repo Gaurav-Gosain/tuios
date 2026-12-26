@@ -32,7 +32,7 @@ func (p *PTY) everyClientBehind() bool {
 	defer p.subscribersMu.RUnlock()
 	pacers := 0
 	for _, sub := range p.subscribers {
-		if sub.noPace.Load() {
+		if sub.noPace.Load() || sub.isAwayPaused() {
 			continue
 		}
 		if !sub.behind() {

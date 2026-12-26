@@ -408,8 +408,13 @@ type connState struct {
 	viewOnly       bool
 	upgradeDialog  bool
 	pluginDialog   bool
-	passive        bool
-	away           bool
+	passive          bool
+	away             bool
+	awayFlag         atomic.Bool
+	awayCh           chan struct{}
+	awayDirtyState   bool
+	awayDirtyListing bool
+	awayDirtyHosts   bool
 
 	verbCall inflightVerb
 	held     heldMessages

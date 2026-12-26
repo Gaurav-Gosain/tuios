@@ -69,6 +69,46 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			return
 		default:
 		}
+		if sub.isAwayPaused() {
+			detachDirectSend(sub)
+			sub.directState.Store(0)
+			dropped, closed := dropQueuedCount(sub)
+			if closed {
+				return
+			}
+			if dropped > 0 {
+				sub.awaySkipped.Store(true)
+			}
+			pty.wakePacer()
+			if wait := cs.awayWait(); wait != nil {
+				select {
+				case <-cs.done:
+					return
+				case <-d.ctx.Done():
+					return
+				case <-wait:
+				case <-queue.Wake():
+				}
+			}
+			continue
+		}
+		if sub.awaySkipped.Swap(false) {
+			detachDirectSend(sub)
+			sub.directState.Store(0)
+			next := d.resyncAfterAway(cs, pty, sub)
+			if next == nil {
+				return
+			}
+			cs.mu.Lock()
+			if cs.ptySubscriptions[pty.ID] == sub {
+				cs.ptySubscriptions[pty.ID] = next
+			}
+			cs.mu.Unlock()
+			queue, sub = &next.out, next
+			installDirectSend(cs, sub)
+			flood = floodMeter{}
+			continue
+		}
 		if sub.directState.Load() != 2 {
 			for !sub.directState.CompareAndSwap(0, 2) {
 				runtime.Gosched()
@@ -150,6 +190,13 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			}
 		}
 	send:
+		if sub.isAwayPaused() {
+			sub.awaySkipped.Store(true)
+			batch = batch[:0]
+			resize = ptyChunk{}
+			mark = 0
+			continue
+		}
 		if c := cap(batch); c != noted {
 			noted = c
 			queue.noteBatch(c, 0)
@@ -206,12 +253,14 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			if next == nil {
 				return
 			}
-			cs.mu.Lock()
-			if cs.ptySubscriptions[pty.ID] == sub {
-				cs.ptySubscriptions[pty.ID] = next
+			if next != sub {
+				cs.mu.Lock()
+				if cs.ptySubscriptions[pty.ID] == sub {
+					cs.ptySubscriptions[pty.ID] = next
+				}
+				cs.mu.Unlock()
+				queue, sub = &next.out, next
 			}
-			cs.mu.Unlock()
-			queue, sub = &next.out, next
 			installDirectSend(cs, sub)
 			flood = floodMeter{}
 			continue
@@ -379,8 +428,24 @@ func (d *Daemon) sendAttachReply(cs *connState, req *Message, payload *AttachedP
 	return err
 }
 
+func (d *Daemon) resyncAfterAway(cs *connState, pty *PTY, sub *ptySubscriber) *ptySubscriber {
+	if dropQueued(sub) {
+		return nil
+	}
+	pty.wakePacer()
+	state, _ := pty.frameState()
+	if state == nil {
+		return nil
+	}
+	if err := d.sendFrame(cs, pty.ID, state); err != nil {
+		return nil
+	}
+	sub.sent.Store(state.Seq)
+	return pty.resumeFromFrame(cs.clientID, sub, state.Seq)
+}
+
 func (d *Daemon) broadcastToSession(sessionID string, msgType MessageType, payload any, excludeClientID string) {
-	if !d.sessionHasMember(sessionID, excludeClientID) {
+	if !d.sessionNeedsBroadcast(sessionID, msgType, excludeClientID) {
 		return
 	}
 	msg, err := NewMessage(msgType, payload)
@@ -395,18 +460,25 @@ func (d *Daemon) broadcastToSession(sessionID string, msgType MessageType, paylo
 	d.broadcastEncodedToSession(sessionID, msg, excludeClientID, snapshot)
 }
 
-func (d *Daemon) sessionHasMember(sessionID, excludeClientID string) bool {
+func (d *Daemon) sessionNeedsBroadcast(sessionID string, msgType MessageType, excludeClientID string) bool {
 	d.clientsMu.RLock()
 	defer d.clientsMu.RUnlock()
+	need := false
 	for _, cs := range d.clients {
 		cs.mu.Lock()
 		member := cs.sessionID == sessionID && cs.isTUIClient && cs.clientID != excludeClientID
-		cs.mu.Unlock()
 		if member {
-			return true
+			if msgType == MsgStateSync && !cs.attached {
+				cs.missedStateSync = true
+			} else if msgType == MsgStateSync && cs.attached && cs.away {
+				cs.awayDirtyState = true
+			} else {
+				need = true
+			}
 		}
+		cs.mu.Unlock()
 	}
-	return false
+	return need
 }
 
 func (d *Daemon) broadcastEncodedToSession(sessionID string, msg *Message, excludeClientID string, snapshot uint64) bool {
@@ -425,6 +497,10 @@ func (d *Daemon) broadcastEncodedToSession(sessionID string, msg *Message, exclu
 		}
 		if member && !cs.attached && msgType == MsgStateSync {
 			cs.missedStateSync = true
+		}
+		if match && cs.away && msgType == MsgStateSync {
+			cs.awayDirtyState = true
+			match = false
 		}
 		cs.mu.Unlock()
 		if !match {

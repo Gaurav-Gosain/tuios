@@ -23,14 +23,14 @@ func installDirectSend(cs *connState, sub *ptySubscriber) {
 		return
 	}
 	fn := func(ptyID string, data []byte) bool {
-		if len(data) == 0 || len(data) > directSendMax || sub.gapped.Load() || sub.lagged.Load() || sub.gfxHold.Load() {
+		if len(data) == 0 || len(data) > directSendMax || sub.gapped.Load() || sub.lagged.Load() || sub.gfxHold.Load() || sub.isAwayPaused() || sub.awaySkipped.Load() {
 			return false
 		}
 		if !sub.directState.CompareAndSwap(0, 1) {
 			return false
 		}
 		defer sub.directState.Store(0)
-		if sub.out.Len() > 0 || sub.gapped.Load() || sub.lagged.Load() || sub.gfxHold.Load() {
+		if sub.out.Len() > 0 || sub.gapped.Load() || sub.lagged.Load() || sub.gfxHold.Load() || sub.isAwayPaused() || sub.awaySkipped.Load() {
 			return false
 		}
 		if !cs.sendMu.TryLock() {

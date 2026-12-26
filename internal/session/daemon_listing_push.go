@@ -100,15 +100,28 @@ func (d *Daemon) hasListingReaders() bool {
 }
 
 func (d *Daemon) broadcastSessionsChanged() {
+	d.clientsMu.RLock()
+	var targets []*connState
+	for _, cs := range d.clients {
+		cs.mu.Lock()
+		if cs.isTUIClient && cs.attached && cs.listingPush {
+			if cs.away {
+				cs.awayDirtyListing = true
+			} else {
+				targets = append(targets, cs)
+			}
+		}
+		cs.mu.Unlock()
+	}
+	d.clientsMu.RUnlock()
+	if len(targets) == 0 {
+		return
+	}
 	msg, err := NewMessage(MsgSessionsChanged, nil)
 	if err != nil {
 		return
 	}
-	d.clientsMu.RLock()
-	defer d.clientsMu.RUnlock()
-	for _, cs := range d.clients {
-		if listingReader(cs) {
-			d.queueBroadcast(cs, msg, "broadcastSessionsChanged")
-		}
+	for _, cs := range targets {
+		d.queueBroadcast(cs, msg, "broadcastSessionsChanged")
 	}
 }
