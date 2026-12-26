@@ -89,3 +89,20 @@ func TestHoldForStartEndsAtTheFirstCollection(t *testing.T) {
 		t.Errorf("GC percent %d after the first collection, want %d", got, before)
 	}
 }
+
+func TestHoldForStartAfterLargeHandover(t *testing.T) {
+	t.Setenv("GOGC", "")
+	t.Setenv("GOMEMLIMIT", "")
+	startHeld = sync.Once{}
+	t.Cleanup(runtime.GC)
+	state := make([]byte, 16<<20)
+	runtime.GC()
+	before := gcPercent()
+	HoldForStart()
+	s := []metrics.Sample{{Name: "/gc/heap/goal:bytes"}}
+	metrics.Read(s)
+	if got := gcPercent(); got != before {
+		t.Errorf("GC percent rose from %d to %d after a large handover, heap goal %d bytes", before, got, s[0].Value.Uint64())
+	}
+	runtime.KeepAlive(state)
+}

@@ -4,12 +4,14 @@ import (
 	"os"
 	"runtime"
 	"runtime/debug"
+	"runtime/metrics"
 	"sync"
 	"time"
 )
 
 const (
 	startGCPercent = 800
+	startHeapGoal  = 32 << 20
 	startHold      = time.Second
 )
 
@@ -17,14 +19,15 @@ var startHeld sync.Once
 
 type startMark struct{ _ *byte }
 
-// HoldForStart lets the heap grow to 32 MB before the first collection, for
-// the second in which a client starts and draws its first frame. A collection
-// in that time finds little to free and delays the frame. The first
-// collection ends the hold too: a client that needs more than 32 MB so early
-// has a large live heap, and nine times that heap is no limit. Only the first
-// call in a process does anything, so an attach that is tried again does not
-// take the raised percent for the normal one. Nothing changes when the person
-// set GOGC or GOMEMLIMIT.
+// HoldForStart raises the GC target for the first frame of a client. A
+// collection during startup usually finds little to free. A live upgrade
+// can already have collected a large heap while reading the window state.
+// In that case the raised percentage can set a much higher goal than the
+// 32 MiB minimum. Keep the original setting if that happens.
+//
+// The first collection or a one-second timeout restores the previous
+// percentage. A retry never extends the hold. GOGC and GOMEMLIMIT take
+// precedence.
 func HoldForStart() {
 	if os.Getenv("GOGC") != "" || os.Getenv("GOMEMLIMIT") != "" {
 		return
@@ -34,6 +37,12 @@ func HoldForStart() {
 
 func holdForStart() {
 	normal := debug.SetGCPercent(startGCPercent)
+	goal := []metrics.Sample{{Name: "/gc/heap/goal:bytes"}}
+	metrics.Read(goal)
+	if goal[0].Value.Uint64() > startHeapGoal {
+		debug.SetGCPercent(normal)
+		return
+	}
 	end := sync.OnceFunc(func() {
 		debug.SetGCPercent(normal)
 		Request()
