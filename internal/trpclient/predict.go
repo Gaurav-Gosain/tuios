@@ -2,7 +2,9 @@ package trpclient
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -50,10 +52,17 @@ const (
 )
 
 type prediction struct {
-	x, y  int
-	ch    string
-	seq   uint64
-	acked time.Time
+	x, y int
+	ch   string
+	id   uint64
+}
+
+type echoStep struct {
+	id, seq uint64
+	line    string
+	typed   int
+	key     bool
+	acked   time.Time
 }
 
 type predictor struct {
@@ -65,6 +74,10 @@ type predictor struct {
 	shown     bool
 	acked     uint64
 	control   uint64
+	line      string
+	typed     int
+	steps     []echoStep
+	lastStep  uint64
 }
 
 func (b *bridge) showPredictions() bool {
@@ -159,12 +172,7 @@ func (b *bridge) writeMessage(pane string, data []byte) error {
 		case tuiosession.MsgPTYResized:
 			var p tuiosession.PTYResizedPayload
 			if m.ParsePayload(&p) == nil && p.Width > 0 && p.Height > 0 {
-				pre = pr.clear(pre)
-				if pr.term == nil {
-					pr.term = newPredictTerm(p.Width, p.Height)
-				} else {
-					pr.term.Resize(p.Width, p.Height)
-				}
+				pre = pr.resize(p.Width, p.Height)
 			}
 		case tuiosession.MsgTerminalState, tuiosession.MsgPTYFrame:
 			var p tuiosession.TerminalStatePayload
@@ -263,13 +271,13 @@ func (b *bridge) checkPredictions() {
 	for _, name := range names {
 		pr := b.predictorFor(name)
 		pr.mu.Lock()
-		if len(pr.preds) > 0 {
+		if len(pr.steps) > 0 {
 			before := pr.shown
 			out := pr.settle(pr.restore(nil), b.acked(name), b.grace(), show)
 			if len(out) > 0 && (before || pr.shown) {
 				_ = b.writeRemote(func() error { return tuiosession.WritePTYOutput(b.remote, name, out) })
 			}
-			open = open || len(pr.preds) > 0
+			open = open || len(pr.steps) > 0
 		}
 		pr.mu.Unlock()
 	}
@@ -278,42 +286,141 @@ func (b *bridge) checkPredictions() {
 	}
 }
 
+func (pr *predictor) resize(w, h int) []byte {
+	out := pr.clear(nil)
+	if pr.term == nil {
+		pr.term = newPredictTerm(w, h)
+		return out
+	}
+	pr.confirmed = pr.confirmed && pr.inPlace()
+	pr.term.Resize(w, h)
+	pr.mark()
+	return out
+}
+
+func (pr *predictor) textTo(x int) string {
+	var b strings.Builder
+	for i := range x {
+		if c := pr.term.CellAt(i, pr.py); c != nil && c.Content != "" {
+			b.WriteString(c.Content)
+		} else {
+			b.WriteByte(' ')
+		}
+	}
+	return b.String()
+}
+
+func (pr *predictor) mark() {
+	pos := pr.term.CursorPosition()
+	pr.px, pr.py = pos.X, pos.Y
+	pr.line = pr.textTo(pos.X)
+}
+
+func (pr *predictor) inPlace() bool {
+	pos := pr.term.CursorPosition()
+	return pos.Y == pr.py && pr.textTo(pos.X) == pr.line
+}
+
+func (pr *predictor) begin() {
+	if len(pr.steps) > 0 {
+		return
+	}
+	if !pr.confirmed || !pr.inPlace() {
+		pr.confirmed, pr.typed = false, 0
+	}
+	pr.mark()
+}
+
+func (pr *predictor) expected() (line string, typed int) {
+	if n := len(pr.steps); n > 0 {
+		return pr.steps[n-1].line, pr.steps[n-1].typed
+	}
+	return pr.line, pr.typed
+}
+
+func (pr *predictor) expect(seq uint64, line string, typed int, key bool) {
+	pr.lastStep++
+	pr.steps = append(pr.steps, echoStep{id: pr.lastStep, seq: seq, line: line, typed: typed, key: key})
+}
+
+func (pr *predictor) follow(now time.Time, grace time.Duration) bool {
+	pos := pr.term.CursorPosition()
+	if pos.Y != pr.py {
+		return false
+	}
+	got, at := pr.textTo(pos.X), -1
+	for i, s := range pr.steps {
+		if s.line == got && (s.seq <= pr.acked || at < 0 && got != pr.line) {
+			at = i
+		}
+	}
+	switch {
+	case at < 0 && got != pr.line:
+		return false
+	case at >= 0 && (pr.confirmed || pr.steps[at].seq <= pr.acked):
+		s := pr.steps[at]
+		pr.confirmed = pr.confirmed || s.key
+		pr.line, pr.typed = s.line, s.typed
+		pr.steps = slices.Delete(pr.steps, 0, at+1)
+		n := 0
+		for n < len(pr.preds) && pr.preds[n].id <= s.id {
+			n++
+		}
+		pr.preds = slices.Delete(pr.preds, 0, n)
+	}
+	if len(pr.steps) == 0 || pr.steps[0].seq > pr.acked {
+		return true
+	}
+	first := &pr.steps[0]
+	if first.acked.IsZero() {
+		first.acked = now
+	}
+	return now.Sub(first.acked) <= grace
+}
+
+func (pr *predictor) distrust(out []byte) []byte {
+	pr.confirmed, pr.typed = false, 0
+	return pr.clear(out)
+}
+
 func (pr *predictor) predict(data []byte, seq uint64, show bool) []byte {
 	if pr.term == nil {
 		return nil
 	}
 	if len(data) == 1 && (data[0] == 0x7f || data[0] == 0x08) {
-		if n := len(pr.preds); n > 0 && pr.preds[n-1].x == pr.px-1 && pr.preds[n-1].y == pr.py {
-			out := pr.restore(nil)
-			pr.preds = pr.preds[:n-1]
-			pr.px--
-			return pr.draw(out, show)
+		pr.begin()
+		line, typed := pr.expected()
+		if typed == 0 {
+			return nil
 		}
-		return pr.clear(nil)
+		out := pr.restore(nil)
+		_, size := utf8.DecodeLastRuneInString(line)
+		pr.expect(seq, line[:len(line)-size], typed-1, false)
+		pr.px--
+		if n := len(pr.preds); n > 0 && pr.preds[n-1].x == pr.px {
+			pr.preds = pr.preds[:n-1]
+		}
+		return pr.draw(out, show)
 	}
 	if !printable(data) {
-		out := pr.clear(nil)
-		pr.confirmed = false
 		pr.control = seq
-		return out
+		return pr.distrust(nil)
 	}
 	if pr.control > pr.acked {
 		return nil
 	}
-	if len(pr.preds) == 0 {
-		pos := pr.term.CursorPosition()
-		pr.px, pr.py = pos.X, pos.Y
-		if !pr.canPredict() {
-			return nil
-		}
+	if len(pr.steps) == 0 && !pr.canPredict() {
+		return nil
 	}
+	pr.begin()
 	w := pr.term.Width()
 	for _, r := range string(data) {
-		if pr.px >= w-1 || len(pr.preds) >= maxPredictions || !pr.blankFrom(pr.px) {
-			out := pr.clear(nil)
-			return out
+		if pr.px >= w-1 || len(pr.steps) >= maxPredictions || !pr.blankFrom(max(pr.px, pr.term.CursorPosition().X)) {
+			return pr.clear(nil)
 		}
-		pr.preds = append(pr.preds, prediction{x: pr.px, y: pr.py, ch: string(r), seq: seq})
+		line, typed := pr.expected()
+		pr.expect(seq, line+string(r), typed+1, true)
+		pr.preds = append(pr.preds, prediction{x: pr.px, y: pr.py, ch: string(r), id: pr.lastStep})
 		pr.px++
 	}
 	return pr.draw(pr.restore(nil), show)
@@ -356,34 +463,11 @@ func printable(data []byte) bool {
 
 func (pr *predictor) settle(out []byte, acked uint64, grace time.Duration, show bool) []byte {
 	pr.acked = acked
-	if pr.term == nil || len(pr.preds) == 0 {
-		pr.preds = pr.preds[:0]
+	if pr.term == nil || len(pr.steps) == 0 && !pr.confirmed {
 		return out
 	}
-	now := time.Now()
-	keep := pr.preds[:0]
-	wrong := false
-	for _, p := range pr.preds {
-		c := pr.term.CellAt(p.x, p.y)
-		echoed := c != nil && c.Content == p.ch
-		pr.confirmed = pr.confirmed || echoed && p.seq <= acked
-		if echoed && pr.confirmed {
-			continue
-		}
-		if !echoed && p.seq <= acked {
-			if p.acked.IsZero() {
-				p.acked = now
-			} else if now.Sub(p.acked) > grace {
-				wrong = true
-			}
-		}
-		keep = append(keep, p)
-	}
-	pr.preds = keep
-	if wrong || pr.term.CursorPosition().Y != pr.py {
-		out = pr.clear(out)
-		pr.confirmed = false
-		return out
+	if !pr.follow(time.Now(), grace) {
+		return pr.distrust(out)
 	}
 	return pr.draw(out, show)
 }
@@ -419,7 +503,7 @@ func (pr *predictor) restore(out []byte) []byte {
 
 func (pr *predictor) clear(out []byte) []byte {
 	out = pr.restore(out)
-	pr.preds = pr.preds[:0]
+	pr.preds, pr.steps = pr.preds[:0], pr.steps[:0]
 	return out
 }
 

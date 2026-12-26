@@ -39,6 +39,7 @@ func TestPredictionBackspaceRestoresRealCursor(t *testing.T) {
 	for _, term := range []vt.Terminal{client, pr.term} {
 		_, _ = term.Write([]byte("abc> "))
 	}
+	pr.mark()
 	pos := client.CursorPosition()
 	_, _ = client.Write(pr.predict([]byte("x"), 1, true))
 	if c := client.CellAt(pos.X, pos.Y); c == nil || c.Content != "x" {
