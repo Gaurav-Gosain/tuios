@@ -258,7 +258,7 @@ func TestStreamPaneSnapshotCharged(t *testing.T) {
 	if _, verr := ctl.call(t, "resize", map[string]any{"session": streamSession, "window": w1, "width": 1200, "height": 100}); verr != nil {
 		t.Fatalf("resize: %v", verr)
 	}
-	spType(t, ctl, w1, `awk 'BEGIN{for(i=0;i<300;i++){s="";for(j=0;j<1200;j++)s=s "\033[3" (j%8) "mx";print s}; print "\033[0mFILLED"}'`+"\n")
+	spType(t, ctl, w1, `awk 'BEGIN{for(i=0;i<300;i++){s="";for(j=0;j<1200;j++)s=s "\033[3" (j%8) "mx";print s}; print "\033[0mFIL" "LED"}'`+"\n")
 	spWait(t, ctl, w1, "FILLED")
 
 	slow := startPhoneLink(t, base)
