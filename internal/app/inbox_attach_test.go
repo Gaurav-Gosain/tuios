@@ -21,3 +21,17 @@ func TestAttachQuestionHint(t *testing.T) {
 		t.Fatal("snapshot repeated the hint")
 	}
 }
+
+func TestOpenInboxDismissesOnlyAttachHint(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	m.Inbox.Live = false
+	m.ShowNotification("Keep this notice", "info", m.Settings.NotificationDuration)
+	m.applyInboxSnapshot(InboxSnapshotMsg{Items: []session.AttentionItem{askItem("1", "here", "w-1", "yes", "no")}})
+	if len(m.Notifications) != 2 {
+		t.Fatalf("expected a notice and a hint, got %v", m.Notifications)
+	}
+	m.OpenInbox("")
+	if !m.ShowInbox || len(m.Notifications) != 1 || lastNote(m) != "Keep this notice" {
+		t.Fatalf("opening the Inbox left %v", m.Notifications)
+	}
+}

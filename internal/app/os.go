@@ -1698,6 +1698,7 @@ type NotifTarget struct {
 	// an alert does not stay after what it announced is over. See
 	// clearClosedInboxAlerts.
 	InboxItems string
+	inboxHint  bool
 }
 
 // LogMessage represents a log entry with timestamp and level.

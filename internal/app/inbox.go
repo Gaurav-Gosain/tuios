@@ -525,7 +525,9 @@ func (m *OS) applyInboxSnapshot(msg InboxSnapshotMsg) {
 		for _, it := range st.Items {
 			if it.Kind == session.AttentionAsk && it.RequestID != "" && m.inboxAttached(it) {
 				text := "Inbox " + m.pressFor("prefix_inbox", "") + "  Question pending"
-				m.ShowNotificationFrom(text, "info", m.Settings.NotificationDuration, NotifTarget{SessionID: it.Session, WindowID: it.Window})
+				m.ShowNotificationFrom(text, "info", m.Settings.NotificationDuration, NotifTarget{
+					SessionID: it.Session, WindowID: it.Window, InboxItems: it.ID, inboxHint: true,
+				})
 				break
 			}
 		}
@@ -1213,6 +1215,9 @@ func (m *OS) openInbox(filter, focus string) {
 	}
 	st := &m.Inbox
 	m.ShowInbox = true
+	m.Notifications = slices.DeleteFunc(m.Notifications, func(n Notification) bool {
+		return n.Target != nil && n.Target.inboxHint
+	})
 	m.staleRights()
 	m.retrySketch()
 	st.agents.on = true
