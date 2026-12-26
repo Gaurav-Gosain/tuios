@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/perf"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -545,6 +546,19 @@ func pprofHeldIn(addr string, sites []string) (uint64, error) {
 	return total, nil
 }
 
+// TestProfiledDaemonOwnsItsSocket holds startup after pprof binds, before
+// a detached session could start a competing daemon without profiling.
+func TestProfiledDaemonOwnsItsSocket(t *testing.T) {
+	requireReal(t, "the profile and daemon sockets belong to one process")
+	base := t.TempDir()
+	killDaemon(t, base)
+	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "daemon_start_delay=500ms"))
+	addr := startDaemonWithPprof(t, base)
+	if !daemonAnswers(base) {
+		t.Fatalf("ASSERTION: the profile at %s is ready before the daemon accepts connections", addr)
+	}
+}
+
 func startDaemonWithPprof(t *testing.T, base string) string {
 	t.Helper()
 	pinPreV080Looks(t, base)
@@ -566,11 +580,14 @@ func startDaemonWithPprof(t *testing.T, base string) string {
 	})
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		if _, err := pprofHeapInUse(addr); err == nil {
-			return addr
+		owner := daemonPid(base)
+		if owner == daemon.Process.Pid {
+			if _, err := pprofHeapInUse(addr); err == nil {
+				return addr
+			}
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the daemon never served /debug/pprof on %s", addr)
+			t.Fatalf("daemon %d never became ready with pprof at %s (socket owner %d)", daemon.Process.Pid, addr, owner)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
