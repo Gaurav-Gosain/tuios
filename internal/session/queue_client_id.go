@@ -2,6 +2,7 @@ package session
 
 import (
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -12,7 +13,10 @@ import (
 
 const queueClientIDMax = 128
 
-const queueDedupKeep = 256
+const (
+	queueDedupKeep = 256
+	queueDedupMost = 4096
+)
 
 const queueDedupAge = 7 * 24 * time.Hour
 
@@ -24,6 +28,10 @@ type queueDedupKey struct {
 
 func newQueueDedupKey(o queueOrigin, target, id string) queueDedupKey {
 	return queueDedupKey{kind: o.kind, peer: o.peer, window: o.window, target: target, id: id}
+}
+
+func (k queueDedupKey) caller() queueDedupKey {
+	return queueDedupKey{kind: k.kind, peer: k.peer, window: k.window}
 }
 
 type queueDedup struct {
@@ -61,10 +69,30 @@ func (q *queueDedup) keepLocked(key queueDedupKey, e queueDedupEntry) {
 	}
 	q.seen[key] = e
 	q.order = append(q.order, key)
-	for len(q.order) > queueDedupKeep {
-		delete(q.seen, q.order[0])
-		q.order = q.order[1:]
+	for len(q.order) > 0 && e.at.Sub(q.seen[q.order[0]].at) >= queueDedupAge {
+		q.dropLocked(0)
 	}
+	held := make(map[queueDedupKey]int)
+	for _, k := range q.order {
+		held[k.caller()]++
+	}
+	most := key.caller()
+	if held[most] <= queueDedupKeep {
+		if len(q.order) <= queueDedupMost {
+			return
+		}
+		for _, k := range q.order {
+			if c := k.caller(); held[c] > held[most] {
+				most = c
+			}
+		}
+	}
+	q.dropLocked(slices.IndexFunc(q.order, func(k queueDedupKey) bool { return k.caller() == most }))
+}
+
+func (q *queueDedup) dropLocked(i int) {
+	delete(q.seen, q.order[i])
+	q.order = slices.Delete(q.order, i, i+1)
 }
 
 func (k queueDedupKey) client() *logClient {

@@ -695,7 +695,7 @@
       },
       {
         "name": "client_id",
-        "description": "The client's own name for this message, at most 128 bytes. Use a random id. A second call from the same sender with the same client_id for the same pane queues nothing and answers as the first did, with duplicate true. The daemon keeps the last 256 for 7 days, also after a restart. It does not go with host."
+        "description": "The client's own name for this message, at most 128 bytes. Use a random id. A second call from the same sender with the same client_id for the same pane queues nothing and answers as the first did, with duplicate true. The daemon keeps the last 256 of each sender for 7 days, also after a restart. It does not go with host."
       },
       {
         "name": "host",
