@@ -22,6 +22,24 @@ func breakPath(t *testing.T, path string) (repair func()) {
 	}
 }
 
+func checkSyncRetry(t *testing.T, owed bool, again syncRetry, want time.Duration) {
+	t.Helper()
+	pending := want != 0
+	if owed != pending || again.pause != want || (again.timer != nil) != pending {
+		t.Fatalf("owed %v, timer set %v, retry delay %v, want %v", owed, again.timer != nil, again.pause, want)
+	}
+}
+
+func checkRetriedFile(t *testing.T, path, want string, syncs int32) {
+	t.Helper()
+	if syncs != 2 {
+		t.Errorf("got %d fsyncs, want one for the file and one for its folder", syncs)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != want {
+		t.Errorf("read %q, %v, want %q", data, err, want)
+	}
+}
+
 // TestAFailedLateSyncIsTriedAgain: the flush after an upgrade fails. The saver
 // owes it until it worked, waits between the tries, and has no timer after.
 func TestAFailedLateSyncIsTriedAgain(t *testing.T) {
@@ -29,31 +47,30 @@ func TestAFailedLateSyncIsTriedAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		syncs := countSyncs(t)
 		f := &fileSaver{}
+		check := func(want time.Duration) {
+			t.Helper()
+			f.wait()
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			checkSyncRetry(t, f.owed, f.again, want)
+		}
 		f.stopSyncing()
 		f.save(path, []byte("new"))
 		f.wait()
 		repair := breakPath(t, path)
 		f.syncAgain()
-		f.wait()
-		if !f.owed || f.again.pause != syncRetryFirst {
-			t.Fatalf("owed %v, the next try after %v", f.owed, f.again.pause)
-		}
+		check(syncRetryFirst)
 		time.Sleep(syncRetryFirst)
 		synctest.Wait()
-		f.wait()
-		if !f.owed || f.again.pause != 2*syncRetryFirst {
-			t.Fatalf("after the second failure: owed %v, the next try after %v", f.owed, f.again.pause)
+		check(2 * syncRetryFirst)
+		if n := syncs.Load(); n != 0 {
+			t.Fatalf("setup: %d fsyncs of a broken path", n)
 		}
 		repair()
-		if *syncs != 0 {
-			t.Fatalf("setup: %d fsyncs of a broken path", *syncs)
-		}
 		time.Sleep(2 * syncRetryFirst)
 		synctest.Wait()
-		f.wait()
-		if f.owed || *syncs == 0 || f.again.timer != nil || f.again.pause != 0 {
-			t.Errorf("owed %v after %d fsyncs, timer %v", f.owed, *syncs, f.again.timer)
-		}
+		check(0)
+		checkRetriedFile(t, path, "new", syncs.Load())
 	})
 }
 
@@ -71,15 +88,21 @@ func TestAFailedLateSyncOfASessionIsTriedAgain(t *testing.T) {
 		s := &Session{}
 		s.setName("work")
 		repair := breakPath(t, path)
+		check := func(want time.Duration) {
+			t.Helper()
+			s.persistMu.Lock()
+			defer s.persistMu.Unlock()
+			checkSyncRetry(t, s.syncOwed.Load(), s.again, want)
+		}
 		s.syncState()
-		if !s.syncOwed.Load() || s.again.pause != syncRetryFirst {
-			t.Fatalf("owed %v, the next try after %v", s.syncOwed.Load(), s.again.pause)
+		check(syncRetryFirst)
+		if n := syncs.Load(); n != 0 {
+			t.Fatalf("setup: %d fsyncs of a broken path", n)
 		}
 		repair()
 		time.Sleep(syncRetryFirst)
 		synctest.Wait()
-		if s.syncOwed.Load() || *syncs == 0 || s.again.timer != nil {
-			t.Errorf("owed %v after %d fsyncs, timer %v", s.syncOwed.Load(), *syncs, s.again.timer)
-		}
+		check(0)
+		checkRetriedFile(t, path, "{}", syncs.Load())
 	})
 }
