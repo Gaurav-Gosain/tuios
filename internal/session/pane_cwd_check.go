@@ -98,8 +98,8 @@ func (s *Session) publishLiveFactsSoon() {
 				time.Sleep(wait)
 			}
 		}
-		s.liveFactsPushQueued.Store(false)
 		s.liveFactsPushedAt.Store(int64(max(time.Since(liveFactsEpoch), 1)))
+		s.liveFactsPushQueued.Store(false)
 		s.PublishLiveFacts()
 	}()
 }
