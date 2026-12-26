@@ -52,10 +52,7 @@ func TestQuietPaneReadsAreNotHeld(t *testing.T) {
 	if p.readsHeld() {
 		t.Fatal("a pane with no subscribers holds its reads")
 	}
-	p.subscribersMu.Lock()
-	sub := newSubscriber()
-	p.subscribers["c"] = sub
-	p.subscribersMu.Unlock()
+	sub := p.subscribeSub("c", 0, false)
 	if !p.readsHeld() {
 		t.Fatal("a live subscriber does not hold reads")
 	}
