@@ -221,6 +221,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	defer d.prevMu.Unlock()
 	d.serve()
 	d.plugins.refreshDock()
+	go d.followRestoredTranscripts()
 	d.resumeDelegations()
 	d.resumeQueues()
 	d.continueResumes()
@@ -492,6 +493,7 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 }
 
 func (s *Session) adoptState(st *SessionState, rec handoffSession) {
+	s.transcripts.restore(rec.Transcripts, rec.PastTranscripts)
 	s.stateMu.Lock()
 	st.Name = s.Name()
 	s.state = st
@@ -517,12 +519,10 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 			s.setAgentClaim(w.ID, claim)
 		}
 		if a.PID > 1 || a.Gone {
-			h := harnessProc{pid: a.PID, start: a.Start, timed: a.Timed, gone: a.Gone}
-			h.exe.Dev, h.exe.Ino = a.Dev, a.Ino
 			if s.agentHarnessPIDs == nil {
 				s.agentHarnessPIDs = make(map[string]harnessProc)
 			}
-			s.agentHarnessPIDs[w.ID] = h
+			s.agentHarnessPIDs[w.ID] = a.restore()
 		}
 		if a.SharedOwner != "" {
 			if s.agentSharedGuards == nil {

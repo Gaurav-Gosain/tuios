@@ -42,7 +42,7 @@ var handoffFields = []struct {
 	}},
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
 		workspaceTrail returnTo tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
-		agentSharedGuards completionSeen protocolPanes`, map[string]string{
+		agentSharedGuards completionSeen protocolPanes transcripts`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `agentPlacementMu fileClipMu agentDirsMu attachMu optionApplyMu persistMu ptysMu spawning zoomSyncMu
 			cwdCacheMu stopResurrection stateMu afterUnlock exitedAloneMu recountMu wakes stateWake stateWakeMu
 			eventSink eventSinkMu paneMarkSink stateSink stateSinkMu pushMu sizeMu activeMu config harnessNamedMu
@@ -56,7 +56,7 @@ var handoffFields = []struct {
 		"counts or paces the saves of this process": `savedVersion saveFailed noSync syncOwed again history discardHistory transientSave mustSave didSave
 			savedWindows stateDirty saveStale saverWakes usedMarked liveFactsPushQueued liveFactsPushedAt`,
 		"worked out again from the state and the panes": `warmNext places cwdCache cwdReadAt stopped renumberedAt existed hadPanes panesAt selfEmptied gaps
-			closeUpPending exitedAlone offerProbe harnessNamed transcripts`,
+			closeUpPending exitedAlone offerProbe harnessNamed`,
 		"lost, and back with the next report of the agent": "agentDirs talked askShows agentSubagents subagentShownAt agentHolds agentTurns completionAt",
 		"lost": "preselect layoutCycle fileClip",
 	}},
@@ -161,6 +161,17 @@ var handoffFields = []struct {
 	}},
 	{agentClaim{}, "source harness auto sawProcess heardAt workAt quietAt turnAt command", map[string]string{
 		"lost, and back with the next report of the agent": `identity misses blocker prior event herdrAt herdrAnchors screenWins promptHold holdFg finishSince subagent`,
+	}},
+	{transcriptJoin{}, "windowID harness session format leaf reader exact owner", map[string]string{
+		"a lock or a timer":                "activityMu docTimer debounce",
+		"worked out again":                 "doc watched docSize docMod",
+		"paces the events of this process": "activityCursor docEventAt missing announced",
+	}},
+	{conversationFile{}, "path harness format", nil},
+	{agentTranscriptState{}, "joins past", map[string]string{
+		"a lock":           "mu",
+		"made new":         "watcher",
+		"worked out again": "nextTry viewTry",
 	}},
 	{sharedGuard{}, "harness owner history", map[string]string{
 		"lost, and back with the next report of the agent": "armedAt",

@@ -687,8 +687,7 @@ func (s *Session) handoffRecord() handoffSession {
 			rec.Agents = make(map[string]handoffAgent)
 		}
 		a := handoffAgent{
-			PID: h.pid, Start: h.start, Dev: h.exe.Dev, Ino: h.exe.Ino, Timed: h.timed, Gone: h.gone,
-			Source: c.source, Auto: c.auto, SawProcess: c.sawProcess,
+			handoffProc: h.handoffState(), Source: c.source, Auto: c.auto, SawProcess: c.sawProcess,
 			SharedHarness: g.harness, SharedOwner: g.owner, History: slices.Clone(g.history),
 		}
 		if w.AgentState == AgentStateWorking && c.source == AgentSourceReport && w.AgentStateAt != 0 {
@@ -708,6 +707,7 @@ func (s *Session) handoffRecord() handoffSession {
 	rec.ReturnTo = maps.Clone(s.returnTo)
 	rec.WorkspaceTrail = slices.Clone(s.workspaceTrail)
 	s.stateMu.RUnlock()
+	rec.Transcripts, rec.PastTranscripts = s.transcripts.handoffState()
 	s.ptysMu.RLock()
 	rec.ReportColors = handoffReportColors{Bg: s.reportBgHex, Fg: s.reportFgHex, Palette: s.reportPalHex}
 	s.ptysMu.RUnlock()

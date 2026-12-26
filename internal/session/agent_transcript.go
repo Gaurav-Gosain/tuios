@@ -142,18 +142,24 @@ func (s *Session) joinTranscriptFile(windowID, harnessID, format, path string, e
 		s.transcripts.joins = make(map[string]*transcriptJoin)
 	}
 	s.transcripts.joins[windowID] = j
+	s.transcripts.mu.Unlock()
+	s.followTranscript(j)
+	return nil
+}
+
+func (s *Session) followTranscript(j *transcriptJoin) {
+	s.transcripts.mu.Lock()
 	watcher := s.transcripts.watcher
 	s.transcripts.mu.Unlock()
-
 	if watcher != nil {
-		if err := watcher.Watch(abs, s.transcriptWatchKey(windowID), func() { s.onTranscriptChanged(windowID) }); err == nil {
+		id := j.windowID
+		if err := watcher.Watch(j.reader.Path(), s.transcriptWatchKey(id), func() { s.onTranscriptChanged(id) }); err == nil {
 			s.transcripts.mu.Lock()
 			j.watched = true
 			s.transcripts.mu.Unlock()
 		}
 	}
-	s.readAgentTranscript(windowID)
-	return nil
+	s.readAgentTranscript(j.windowID)
 }
 
 func setTranscriptLeaf(j *transcriptJoin, leaf *string) bool {

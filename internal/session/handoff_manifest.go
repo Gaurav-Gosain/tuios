@@ -35,10 +35,7 @@ type handoffHeader struct {
 }
 
 type handoffAgent struct {
-	PID                        int
-	Start                      uint64
-	Dev, Ino                   uint64
-	Timed, Gone                bool
+	handoffProc
 	Source                     AgentSource
 	Auto, SawProcess           bool
 	SharedHarness, SharedOwner string
@@ -53,18 +50,20 @@ type handoffWorking struct {
 }
 
 type handoffSession struct {
-	Agents          map[string]handoffAgent `json:"agents,omitempty"`
-	CompletionSeen  map[string]uint64       `json:"completion_seen,omitempty"`
-	State           *SessionState           `json:"state"`
-	ID              string                  `json:"id"`
-	StartDir        string                  `json:"start_dir,omitempty"`
-	WindowStartDirs map[string]string       `json:"window_start_dirs,omitempty"`
-	LastUsed        int64                   `json:"last_used,omitempty"`
-	Created         int64                   `json:"created,omitempty"`
-	LastActive      int64                   `json:"last_active,omitempty"`
-	ReturnTo        map[int]int             `json:"return_to,omitempty"`
-	WorkspaceTrail  []int                   `json:"workspace_trail,omitempty"`
-	ReportColors    handoffReportColors     `json:"report_colors,omitzero"`
+	Agents          map[string]handoffAgent        `json:"agents,omitempty"`
+	CompletionSeen  map[string]uint64              `json:"completion_seen,omitempty"`
+	Transcripts     map[string]handoffTranscript   `json:"transcripts,omitempty"`
+	PastTranscripts map[string][]handoffTranscript `json:"past_transcripts,omitempty"`
+	State           *SessionState                  `json:"state"`
+	ID              string                         `json:"id"`
+	StartDir        string                         `json:"start_dir,omitempty"`
+	WindowStartDirs map[string]string              `json:"window_start_dirs,omitempty"`
+	LastUsed        int64                          `json:"last_used,omitempty"`
+	Created         int64                          `json:"created,omitempty"`
+	LastActive      int64                          `json:"last_active,omitempty"`
+	ReturnTo        map[int]int                    `json:"return_to,omitempty"`
+	WorkspaceTrail  []int                          `json:"workspace_trail,omitempty"`
+	ReportColors    handoffReportColors            `json:"report_colors,omitzero"`
 }
 
 type handoffReportColors struct {
