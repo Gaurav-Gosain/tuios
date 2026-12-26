@@ -44,12 +44,25 @@ func (s State) Mark(window string) uint64 {
 
 var marks atomic.Uint64
 
+type refreshMask uint8
+
+const (
+	refreshAgents refreshMask = 1 << iota
+	refreshAttention
+	refreshSessions
+	refreshHosts
+	refreshAll = refreshAgents | refreshAttention | refreshSessions | refreshHosts
+)
+
+const defaultWatchSettle = 150 * time.Millisecond
+
 // Model keeps the lists an app shows up to date from one daemon. Watch
 // keeps it live: an Inbox event changes the items in place, and an event
 // that changes the agents, sessions or machines reads those lists again.
 type Model struct {
 	r       *dc.Remote
 	changed func()
+	settle  time.Duration
 
 	mu sync.Mutex
 	st State
@@ -61,7 +74,7 @@ func NewModel(r *dc.Remote, changed func()) *Model {
 	if changed == nil {
 		changed = func() {}
 	}
-	return &Model{r: r, changed: changed}
+	return &Model{r: r, changed: changed, settle: defaultWatchSettle}
 }
 
 // Fresh reports whether the lists are from after the event stream opened, so
@@ -81,29 +94,58 @@ func (m *Model) State() State {
 
 // Refresh reads every list again.
 func (m *Model) Refresh() error {
+	return m.refresh(refreshAll)
+}
+
+func (m *Model) refresh(mask refreshMask) error {
+	if mask == 0 {
+		return nil
+	}
 	m.mu.Lock()
 	opened := m.st.Opened
 	m.mu.Unlock()
-	agents, err := m.r.Agents()
-	var items []dc.AttentionItem
-	if err == nil {
+
+	var (
+		agents   []dc.Agent
+		items    []dc.AttentionItem
+		sessions []dc.SessionRow
+		hosts    []dc.HostReport
+		local    dc.HostReport
+		err      error
+	)
+	if mask&refreshAgents != 0 {
+		agents, err = m.r.Agents()
+	}
+	if err == nil && mask&refreshAttention != 0 {
 		items, err = m.attention()
 	}
-	var sessions []dc.SessionRow
-	if err == nil {
+	if err == nil && mask&refreshSessions != 0 {
 		sessions, err = m.r.Sessions()
 	}
-	var hosts []dc.HostReport
-	var local dc.HostReport
-	if err == nil {
+	if err == nil && mask&refreshHosts != 0 {
 		hosts, local, err = m.r.Hosts()
 	}
+
 	m.mu.Lock()
 	if err != nil {
 		m.st.Err = err.Error()
 	} else {
-		m.st.Agents, m.st.Items, m.st.Sessions, m.st.Hosts, m.st.Local, m.st.Err = agents, items, sessions, hosts, local, ""
-		m.st.Read = opened
+		if mask&refreshAgents != 0 {
+			m.st.Agents = agents
+		}
+		if mask&refreshAttention != 0 {
+			m.st.Items = items
+		}
+		if mask&refreshSessions != 0 {
+			m.st.Sessions = sessions
+		}
+		if mask&refreshHosts != 0 {
+			m.st.Hosts, m.st.Local = hosts, local
+		}
+		m.st.Err = ""
+		if mask == refreshAll {
+			m.st.Read = opened
+		}
 		m.st.Refreshed = time.Now()
 	}
 	m.mu.Unlock()
@@ -120,23 +162,107 @@ var WatchTypes = []string{
 
 // Watch keeps the model live until ctx ends. It reads every list again
 // each time the stream opens, since events from before it are lost.
+// Rapid refresh-triggering events are coalesced into a single scoped refresh
+// so bursts do not flood the daemon or the wire.
 func (m *Model) Watch(ctx context.Context) {
-	m.r.Watch(ctx, WatchTypes, func(ev dc.Event) {
-		if m.Apply(ev) {
-			_ = m.Refresh()
+	var (
+		mu        sync.Mutex
+		pending   refreshMask
+		immediate bool
+		wake      = make(chan struct{}, 1)
+		done      = make(chan struct{})
+	)
+	signal := func() {
+		select {
+		case wake <- struct{}{}:
+		default:
 		}
+	}
+	go func() {
+		defer close(done)
+		timer := time.NewTimer(time.Hour)
+		timer.Stop()
+		defer timer.Stop()
+		armed := false
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-wake:
+				mu.Lock()
+				imm := immediate
+				has := pending != 0
+				mu.Unlock()
+				if !has {
+					continue
+				}
+				if imm || m.settle <= 0 {
+					if armed {
+						if !timer.Stop() {
+							select {
+							case <-timer.C:
+							default:
+							}
+						}
+						armed = false
+					}
+					mu.Lock()
+					mask := pending
+					pending = 0
+					immediate = false
+					mu.Unlock()
+					if mask != 0 {
+						_ = m.refresh(mask)
+					}
+					continue
+				}
+				if !armed {
+					timer.Reset(m.settle)
+					armed = true
+				}
+			case <-timer.C:
+				armed = false
+				mu.Lock()
+				mask := pending
+				pending = 0
+				immediate = false
+				mu.Unlock()
+				if mask != 0 {
+					_ = m.refresh(mask)
+				}
+			}
+		}
+	}()
+
+	m.r.Watch(ctx, WatchTypes, func(ev dc.Event) {
+		mask := m.applyMask(ev)
+		if mask == 0 {
+			return
+		}
+		mu.Lock()
+		pending |= mask
+		if ev.Type == dc.WatchUp {
+			immediate = true
+		}
+		mu.Unlock()
+		signal()
 	})
+	<-done
 }
 
 // Apply takes one event. It reports whether the lists must be read again.
 func (m *Model) Apply(ev dc.Event) bool {
+	return m.applyMask(ev) != 0
+}
+
+func (m *Model) applyMask(ev dc.Event) refreshMask {
 	switch ev.Type {
 	case dc.WatchUp:
 		m.mu.Lock()
 		m.st.Opened = marks.Add(1)
 		m.mu.Unlock()
 		m.setUp(true)
-		return true
+		return refreshAll
 	case dc.EventTranscript:
 		m.mu.Lock()
 		grown := maps.Clone(m.st.Grown)
@@ -147,21 +273,31 @@ func (m *Model) Apply(ev dc.Event) bool {
 		m.st.Grown = grown
 		m.mu.Unlock()
 		m.changed()
-		return false
+		return 0
 	case dc.WatchDown:
 		m.setUp(false)
-		return false
+		return 0
 	case dc.EventAttention:
 		if ev.Attention == nil {
-			return true
+			return refreshAttention
 		}
 		m.mu.Lock()
 		m.st.Items = applyAttention(m.st.Items, ev.Action, *ev.Attention)
 		m.mu.Unlock()
 		m.changed()
-		return false
+		return 0
+	case dc.EventHostChanged:
+		return refreshHosts
+	case dc.EventSessionLabelled:
+		return refreshSessions
+	case dc.EventAgentState, dc.EventSessionCreated, dc.EventSessionClosed,
+		dc.EventWindowCreated, dc.EventWindowClosed, dc.EventWindowRetitled:
+		return refreshAgents | refreshSessions
 	}
-	return slices.Contains(WatchTypes, ev.Type)
+	if slices.Contains(WatchTypes, ev.Type) {
+		return refreshAll
+	}
+	return 0
 }
 
 func (m *Model) setUp(up bool) {
