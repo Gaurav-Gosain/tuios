@@ -23,6 +23,9 @@ func TestConfigProblemsAreVisibleOnceTheTUIIsUp(t *testing.T) {
 	o.Init()
 	o.Update(configCheckMsg{})
 
+	if o.renderSkipped {
+		t.Error("the frame with the notice is not drawn")
+	}
 	if len(o.LogMessages) <= logsBefore {
 		t.Error("config problems were not written to the in-app log")
 	}
@@ -51,6 +54,9 @@ func TestACleanConfigSaysNothing(t *testing.T) {
 	o.Update(configCheckMsg{})
 	if len(o.Notifications) != notificationsBefore {
 		t.Error("a clean config raised a notification")
+	}
+	if !o.renderSkipped {
+		t.Error("the check of a clean config drew a frame")
 	}
 	for _, line := range o.LogMessages[logsBefore:] {
 		if strings.HasPrefix(line.Message, "Config: ") {

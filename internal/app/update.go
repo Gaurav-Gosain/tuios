@@ -347,7 +347,7 @@ const configCheckDelay = 100 * time.Millisecond
 
 type configCheckMsg struct{}
 
-func (m *OS) reportConfigWarnings() {
+func (m *OS) reportConfigWarnings() (told bool) {
 	var warnings []string
 	if m.UserConfig != nil {
 		warnings = config.ConfigWarningsWithRegistry(m.UserConfig, m.KeybindRegistry)
@@ -371,7 +371,7 @@ func (m *OS) reportConfigWarnings() {
 				5*time.Second,
 			)
 		}
-		return
+		return len(m.ConfigNotices) > 0
 	}
 	for _, warning := range warnings {
 		m.LogWarn("Config: %s", warning)
@@ -381,6 +381,7 @@ func (m *OS) reportConfigWarnings() {
 		"warning",
 		5*time.Second,
 	)
+	return true
 }
 
 // Init initializes the TUIOS application and returns initial commands to run.
@@ -1208,7 +1209,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, listen
 
 	case configCheckMsg:
-		m.reportConfigWarnings()
+		m.renderSkipped = !m.reportConfigWarnings()
 		return m, nil
 
 	case screenReleaseMsg:
