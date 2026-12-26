@@ -6,6 +6,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+// TestRemoteResizeDoesNotWaitForSizeEcho checks that a sole remote client
+// sends the new size of its panes with its own resize, and that a client that
+// shares the session waits for the size the daemon settles. The size is read
+// over the client's own connection, so the daemon has taken each resize the
+// client sent before the read.
 func TestRemoteResizeDoesNotWaitForSizeEcho(t *testing.T) {
 	for _, tc := range []struct {
 		name             string
@@ -24,8 +29,8 @@ func TestRemoteResizeDoesNotWaitForSizeEcho(t *testing.T) {
 					t.Fatal(err)
 				}
 				_ = r.ctl.Close()
-				r.ctl = r.client
 			}
+			r.ctl = r.client
 			m := r.m
 			m.AttachedHost = "far"
 			m.sessionClients = 1
