@@ -115,3 +115,46 @@ func TestAWakeWithNoBoxToReadLeavesTheNoticeToTheHook(t *testing.T) {
 		t.Fatalf("the agent took %q", got)
 	}
 }
+
+func TestMailWakeRechecksLeasedNotice(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		commit bool
+	}{{"expires", false}, {"committed", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newMailPane(t, "claude", "claude-code", proofClaudeBox+proofReadLine)
+			w := &p.d.mailWake
+			w.mu.Lock()
+			grace := w.grace
+			w.grace = time.Hour
+			w.mu.Unlock()
+			p.mail("first")
+			_, fresh, token := p.d.agents.takeNotice(p.sess.ID, p.window, false, true)
+			if !fresh || token == 0 {
+				t.Fatal("expected a leased notice")
+			}
+			w.mu.Lock()
+			w.grace = grace
+			w.mu.Unlock()
+			p.fireWake(t)
+			if w.count.Load() != 1 || p.d.queue.count(p.window) != 0 {
+				t.Fatal("the wake must wait for the lease")
+			}
+			if tc.commit {
+				if !p.d.agents.commitNotice(p.window, token) {
+					t.Fatal("the lease could not be committed")
+				}
+				eventually(t, "the wake finishes", noticeLease+3*time.Second, func() bool {
+					return w.count.Load() == 0
+				})
+				if got := p.received(); got != "" {
+					t.Fatalf("a committed notice also woke the pane: %q", got)
+				}
+				return
+			}
+			eventually(t, "the expired notice wakes the pane", noticeLease+3*time.Second, func() bool {
+				return strings.Contains(p.received(), "1 unread tuios message.")
+			})
+		})
+	}
+}
