@@ -257,7 +257,6 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			if err := d.sendFrame(cs, pty.ID, screen); err != nil {
 				return
 			}
-			screen = nil
 		}
 		if resize.isResize() {
 			if err := d.sendMessage(cs, MsgPTYResized, &PTYResizedPayload{
