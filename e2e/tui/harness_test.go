@@ -166,6 +166,7 @@ func runE2E(m *testing.M) (code int) {
 	}
 	defer shortHold.Close()
 	testutil.ClearPaneEnv()
+	_ = os.Unsetenv("CODEX_THREAD_ID")
 	_ = os.Unsetenv("OMARCHY_PATH")
 	_ = os.Unsetenv("SWATCH_OMARCHY_DIR")
 	for _, key := range harnessDirKeys {
