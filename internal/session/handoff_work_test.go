@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -66,9 +67,16 @@ func freshNewsWorker(t *testing.T, old *Session, m *handoffManifest) (*Daemon, *
 	return next, s
 }
 
+// TestHandoffOpenTurn checks that an open turn holds its finish across an
+// upgrade, with the transcript in the manifest and from a daemon that wrote
+// none.
 func TestHandoffOpenTurn(t *testing.T) {
-	for _, state := range []AgentState{AgentStateIdle, AgentStateDone} {
-		t.Run(state.Name(), func(t *testing.T) {
+	for _, tc := range []struct {
+		state   AgentState
+		carried bool
+	}{{AgentStateIdle, false}, {AgentStateDone, false}, {AgentStateIdle, true}, {AgentStateDone, true}} {
+		state := tc.state
+		t.Run(fmt.Sprintf("%s/carried=%v", state.Name(), tc.carried), func(t *testing.T) {
 			d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1, AgentStallTimeout: -1})
 			s, lead, id := twoWindowSession(t, d, "crew")
 			l := newsLead{ref: PaneRef{Session: s.Name(), Window: lead}}
@@ -97,14 +105,17 @@ func TestHandoffOpenTurn(t *testing.T) {
 			if err != nil || strings.Contains(string(data), "private") || strings.Contains(string(data), ".jsonl") {
 				t.Fatal("The notice retained transcript data.")
 			}
+			if !tc.carried {
+				m.Sessions[0].Transcripts = nil
+			}
 			next, worker := freshNewsWorker(t, s, m)
 			b, _ := next.ends.take(l.key(), 0)
 			if b == nil || len(b.news) != 1 {
 				t.Fatal("The new daemon did not resume one finish.")
 			}
 			n := b.news[0]
-			if _, ok := worker.joinedConversation(id); ok || next.turnOpen(worker, before) {
-				t.Fatal("The new worker unexpectedly has a transcript.")
+			if _, ok := worker.joinedConversation(id); ok != tc.carried || next.turnOpen(worker, before) != tc.carried {
+				t.Fatalf("The new worker has a transcript: %v. Want %v.", ok, tc.carried)
 			}
 			if line, _, _, ok := next.newsLineOf(l, n); ok || !line.open {
 				t.Fatal("The new daemon announced the open tool step.")

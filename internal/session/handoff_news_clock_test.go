@@ -36,6 +36,7 @@ func TestHandoffRepeatedFinish(t *testing.T) {
 	newsState(t, s, id, AgentStateDone, "early")
 	d.flushAgentEnds()
 	m := newsManifest(t, d, s)
+	m.Sessions[0].Transcripts = nil
 	for _, state := range []AgentState{AgentStateDone, AgentStateIdle} {
 		t.Run(state.Name(), func(t *testing.T) {
 			next, worker := adoptClockWorker(t, s, m)
