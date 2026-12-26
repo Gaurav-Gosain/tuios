@@ -96,3 +96,19 @@ func TestRewritingAHostKeepsItsLinkPolicy(t *testing.T) {
 		t.Errorf("read back %+v", h)
 	}
 }
+
+func TestHostedGraceOverrides(t *testing.T) {
+	hosts := map[string]HostConfig{
+		"*":      {HostedGrace: "30m"},
+		"laptop": {HostedGrace: "10m"},
+		"desk":   {HostedGrace: "0"},
+	}
+	for peer, want := range map[string]time.Duration{"laptop": 10 * time.Minute, "desk": 0, "other": 30 * time.Minute} {
+		if got := LinkPolicyFor(hosts, peer).HostedGrace; got != want {
+			t.Errorf("%s: got %v, want %v", peer, got, want)
+		}
+	}
+	if got := LinkPolicyFor(nil, "other").HostedGrace; got != 24*time.Hour {
+		t.Errorf("Default grace = %v, want 24h", got)
+	}
+}

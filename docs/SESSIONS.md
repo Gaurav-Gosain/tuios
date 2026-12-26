@@ -1231,7 +1231,7 @@ may do here](CONFIGURATION.md#what-another-machine-may-do-here) for the table,
 ### Limits
 
 - **The window outlives a dropped link for a while.** When the link drops, the
-  other machine keeps the process running for its `hosted_grace` (ten minutes
+  other machine keeps the process running for its `hosted_grace` (24 hours
   unless its `[hosts]` table says otherwise, see [What another machine may do
   here](CONFIGURATION.md#what-another-machine-may-do-here)) and keeps its last
   64 KB of output. The window stays, its title bar reads

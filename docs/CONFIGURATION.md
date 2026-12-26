@@ -4427,7 +4427,7 @@ do there:
 addr = "laptop"                  # optional: without it nothing is dialled
 allow = ["list", "mail", "open", "write", "respond"]
 hold_mail = true
-hosted_grace = "10m"
+hosted_grace = "24h"
 
 [hosts."*"]                      # every machine with no table of its own
 allow = ["list", "mail"]
@@ -4564,11 +4564,12 @@ restart takes `files` away from that machine, its copies here stop.
 marked `held for NAME`, until you pass it on with `p` there (or
 `release-agent-message`). Mail to you is yours already and is not held.
 
-`hosted_grace` is how long a pane this machine runs for the other one (a
-window opened with `--host` there) outlives a dropped link, still running and
-keeping its last 64 KB of output, waiting to be reattached: a Go duration,
-`"0"` to end it with the link as before, 10 minutes when unset, at most 24
-hours. See [Limits](SESSIONS.md#limits).
+`hosted_grace` sets how long this machine keeps a pane open after the
+other machine loses its connection. The default and maximum are 24 hours.
+Use a Go duration such as `"30m"`. Set `"0"` to close the pane when the
+connection ends. The process keeps running during this period. TUIOS saves
+the last 64 KiB of output. When you close the window, the host ends
+the process as soon as it receives the request. See [Limits](SESSIONS.md#limits).
 
 Each field inherits from `[hosts."*"]`, which inherits from the default. The
 name is matched without regard to case. It is the one the other machine gives

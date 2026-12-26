@@ -257,8 +257,8 @@
     "p": "hosts.NAME.hosted_grace",
     "t": "string",
     "s": "hosts",
-    "d": "How long a pane that this machine runs for the other machine waits after the link drops, as a Go duration. 0 ends the pane with the link.",
-    "df": "1"
+    "d": "How long this machine keeps a remote pane after the link drops. Use a Go duration up to 24h. Set 0 to close the pane when the link drops.",
+    "df": "24h"
   },
   {
     "p": "hosts.NAME.files_roots",

@@ -234,8 +234,9 @@ The window stays in a session here, drawn and laid out here, titled
 `HOST:NAME`. A global session holds panes from several machines and asks which
 machine every new window runs on.
 
-When the link drops, the other machine keeps the process for a grace (ten
-minutes unless its owner set `hosted_grace`): `list-windows` shows
+When the link drops, the other machine keeps the process running for
+24 hours by default. Its owner can shorten this period with `hosted_grace`.
+During recovery, `list-windows` shows
 `host_link: "reconnecting"`, and `send-text` into it fails with
 `host_unreachable` until the link is back. What the process printed meanwhile
 arrives when it is. Wait rather than opening another window.

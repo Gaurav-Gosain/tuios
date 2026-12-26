@@ -7955,12 +7955,12 @@ owner opens no channel.
 ### A pane that outlives its link
 
 `open-pane` with `"resumable": true` asks the far daemon to keep the pane
-through a dropped connection. The far daemon decides for how long, from its
-own `hosted_grace` for the asking machine (ten minutes by default, `"0"` for
-none, at most a day), and says so in the reply:
+through a dropped connection. The far daemon uses its `hosted_grace` setting
+for the asking machine. The default and maximum are 24 hours. The value
+`"0"` disables recovery. The reply gives the duration in seconds.
 
 ```json
-{"id": 1, "result": {"type": "pane", "pane": "f2c1...", "calls_token": "...", "resume_token": "9e0a...", "grace": 600}}
+{"id": 1, "result": {"type": "pane", "pane": "f2c1...", "calls_token": "...", "resume_token": "9e0a...", "grace": 86400}}
 ```
 
 With no grace given there is no `resume_token`, and the pane ends with its
@@ -7974,7 +7974,7 @@ asking daemon reattaches on a new connection:
 ```
 
 `offset` is how many bytes of output it has received. The reply is
-`{"type":"pane","pane":...,"resumed":true,"gap":false,"start":18234,"grace":600}`,
+`{"type":"pane","pane":...,"resumed":true,"gap":false,"start":18234,"grace":86400}`,
 and after it the connection carries what was missed from `offset` on, then the
 live stream, exactly as after an open. `gap` is true when more was missed than
 the ring holds; the whole ring is sent then. `start` is the offset of the first

@@ -106,7 +106,7 @@ var DefaultLinkAllow = []string{LinkAllowList, LinkAllowMail, LinkAllowOpen, Lin
 
 // DefaultHostedGrace is how long a pane run here for another machine outlives
 // a dropped link when nothing says otherwise.
-const DefaultHostedGrace = 10 * time.Minute
+const DefaultHostedGrace = 24 * time.Hour
 
 // MaxHostedGrace bounds hosted_grace, so a typo of hours cannot leave a
 // process nobody can reach running for a week.
