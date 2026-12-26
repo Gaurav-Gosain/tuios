@@ -357,7 +357,11 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 		return line, AgentStateUnknown, n.at, true
 	case (w.AgentState == AgentStateDone || w.AgentState == AgentStateIdle) && n.finished && w.ShownWaitsOn() == "":
 		line.finished = true
-		line.text = "finished its turn." + newsQuote(" It said: ", w.AgentMessage)
+		line.text = "finished its turn."
+		if sum, _ := d.agents.unannounced(sess.ID, w.ID); sum.unread > 0 {
+			line.text += " It has " + plural.Count(sum.unread, "unread message") + "."
+		}
+		line.text += newsQuote(" It said: ", w.AgentMessage)
 	case w.AgentState == AgentStateErrored:
 		line.text = "stopped on an error." + newsQuote(" It said: ", w.AgentMessage)
 	case w.AgentState == AgentStateLimitReached:
