@@ -107,7 +107,7 @@ func (d *Daemon) verbApplyConfig(cs *connState, params json.RawMessage) (any, *v
 	if verr != nil {
 		return nil, verr
 	}
-	dropped := append(config.UnknownKeybindTables(lc), config.UnknownKeybindActions(lc)...)
+	dropped := append(config.UnknownKeybindTables(lc), config.UnknownKeybindActions(lc, cfg)...)
 	dropped = append(dropped, config.DroppedWarnings(config.DropUnreadableKeys(cfg, lc))...)
 	notices := config.StartupLayoutWarnings(lc, cfg)
 
