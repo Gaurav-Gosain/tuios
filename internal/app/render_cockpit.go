@@ -2124,7 +2124,11 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 			hints = append(hints, m.keyHints(config.ActionInboxDismiss, "dismiss")...)
 		}
 		if r.hasItem && !there && r.item.Kind == session.AttentionAsk && r.item.RequestID != "" && r.item.Access == nil {
-			hints = append(hints, overlay.Hint{Key: inboxAskKeys(r.item), Label: "answer"})
+			if m.inboxOnScreen(&r.item) && !m.inboxAnswerSettled(r.item, now) {
+				hints = append(hints, overlay.Hint{Key: "Wait", Label: "to answer"})
+			} else {
+				hints = append(hints, overlay.Hint{Key: inboxAskKeys(r.item), Label: "answer"})
+			}
 		}
 		if r.hasItem {
 			if key := optionKeys(m.inboxQuestionOptions(r.item)); key != "" && !there {
@@ -2752,7 +2756,8 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		if choiceRows {
 			question.Options = nil
 		}
-		detail = inboxAskDetail(question, inner+2)
+		ready := st.shown.key == inboxShownKey(it) && now.Sub(st.shown.since) >= inboxAnswerSettle
+		detail = inboxAskDetail(question, inner+2, ready)
 	} else if held {
 		detail = inboxApprovalDetail(it, inner+2)
 	} else if fn, ok := m.inboxRecapDetail(it); ok {
@@ -3139,6 +3144,18 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			c.text(x+1, yy, x+w-2, ckSeg{t: s, fg: ink})
 		}
 		yy++
+	}
+	if it.Kind == session.AttentionAsk && it.Access == nil && it.RequestID != "" && !far && !cut && !typing && m.inboxOnScreen(&it) && !m.inboxAnswerSettled(it, now) {
+		for i, b := range btns {
+			if len(b.action) == 1 && b.action[0] >= '1' && b.action[0] <= '9' {
+				btns[i].key = " "
+			}
+		}
+		due := st.shown.since.Add(inboxAnswerSettle)
+		if now.Before(due) && (st.ck.holdUntil.IsZero() || due.Before(st.ck.holdUntil)) {
+			st.ck.holdUntil = due
+			m.armCockpitHold(time.Until(due))
+		}
 	}
 	if typing && len(btns) > 0 && yy+1 < y1 {
 		bx := c.text(x+3, yy+1, x+w-2, ckSeg{t: " " + inboxTypingWords + " ", fg: chromekit.Readable(pal.Attention, l.cursor), bg: l.cursor, attrs: ckBold})

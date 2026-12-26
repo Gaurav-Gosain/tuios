@@ -28,6 +28,9 @@ func TestInboxAnswersAQuestionWithItsDigits(t *testing.T) {
 	if reachedSend(m) || !strings.Contains(lastNote(m), "just appeared") {
 		t.Fatalf("a question never drawn was answered: %q", lastNote(m))
 	}
+	_, _, _ = m.renderInbox()
+	settleShown(m)
+	m.cockpitSettleHold(m.Inbox.ck.holdUntil)
 	out, _, _ := m.renderInbox()
 	plain := ansi.Strip(out)
 	for _, want := range []string{"Asks", "Deploy to staging?", "2  no", "3  later", "answer"} {
@@ -35,7 +38,6 @@ func TestInboxAnswersAQuestionWithItsDigits(t *testing.T) {
 			t.Errorf("the question does not show %q:\n%s", want, plain)
 		}
 	}
-	settleShown(m)
 	numberEnter(m, 4)
 	if reachedSend(m) || !strings.Contains(lastNote(m), "takes 1 to 3") {
 		t.Fatalf("a digit the question does not take: %q", lastNote(m))

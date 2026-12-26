@@ -14,6 +14,7 @@ func TestSingleQuestionChoices(t *testing.T) {
 	m.OpenInbox("")
 	_, _, _ = m.renderInbox()
 	settleShown(m)
+	m.cockpitSettleHold(m.Inbox.ck.holdUntil)
 	out, _, _ := m.renderInbox()
 	plain := ansi.Strip(out)
 	for _, choice := range []string{"1  unit", "2  smoke"} {

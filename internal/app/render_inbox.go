@@ -416,7 +416,7 @@ func inboxAskKeys(it session.AttentionItem) string {
 	}
 }
 
-func inboxAskDetail(it session.AttentionItem, width int) []string {
+func inboxAskDetail(it session.AttentionItem, width int, ready bool) []string {
 	width = max(width-2, 8)
 	if !inboxPrintable(&it) {
 		return wrapPlain("  This question has characters this terminal cannot show, so it is not answered here.", width)
@@ -437,7 +437,11 @@ func inboxAskDetail(it session.AttentionItem, width int) []string {
 		if i >= 9 {
 			break
 		}
-		for _, l := range wrapPlain(strconv.Itoa(i+1)+"  "+printableTitle(o), width-2) {
+		key := " "
+		if ready {
+			key = strconv.Itoa(i + 1)
+		}
+		for _, l := range wrapPlain(key+"  "+printableTitle(o), width-2) {
 			lines = append(lines, "    "+l)
 		}
 	}
