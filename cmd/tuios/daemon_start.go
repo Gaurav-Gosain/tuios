@@ -20,7 +20,9 @@ const daemonStartLimit = 60 * time.Second
 
 var errDaemonUnreachable = errors.New("no daemon is running and one could not be started")
 
-func ensureDaemon() error {
+func ensureDaemon() error { return ensureDaemonWithNotice(true) }
+
+func ensureDaemonWithNotice(announce bool) error {
 	if err := session.CheckSocketEnv(); err != nil {
 		return err
 	}
@@ -28,8 +30,10 @@ func ensureDaemon() error {
 		return err
 	}
 
-	n, _ := fmt.Println("Starting tuios daemon...")
-	testknob.Wrote(n + 1)
+	if announce {
+		n, _ := fmt.Println("Starting tuios daemon...")
+		testknob.Wrote(n + 1)
+	}
 	if err := spawnDaemon(); err != nil {
 		return &diagnosticError{
 			What:  fmt.Sprintf("The tuios daemon could not be started: %v.", err),

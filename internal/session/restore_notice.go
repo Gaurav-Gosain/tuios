@@ -15,7 +15,7 @@ func ReportBeforeStart(w io.Writer, sessionName string) int {
 	infos, err := ListResurrectableInfos()
 	if err != nil || len(infos) == 0 {
 		if sessionName == "" {
-			_, _ = fmt.Fprintln(w, "No saved sessions to restore. Opening a new one.")
+			_, _ = fmt.Fprintln(w, "No saved sessions to restore. The tuios daemon starts a new session.")
 		}
 		return 0
 	}

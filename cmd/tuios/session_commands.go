@@ -61,8 +61,8 @@ func runAttach(sessionName string, createIfMissing bool) error {
 		if running, err := session.DaemonAvailable(); err != nil {
 			return err
 		} else if !running {
-			session.ReportBeforeStart(os.Stdout, sessionName)
-			if err := ensureDaemon(); err != nil {
+			saved := session.ReportBeforeStart(os.Stdout, sessionName)
+			if err := ensureDaemonWithNotice(saved > 0 || sessionName != ""); err != nil {
 				return err
 			}
 		}
