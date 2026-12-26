@@ -554,7 +554,7 @@ func (m *OS) renderReview() string {
 	inner := w - 2
 	rule := reviewInk(strings.Repeat(hzGlyph(), inner), pal.FgMute, pal.Surface)
 	body := make([]string, 0, h-2)
-	body = append(body, reviewPaint(m.reviewHeader(pal), inner, pal.Surface), rule)
+	body = append(body, reviewPaint(m.reviewHeader(pal, inner), inner, pal.Surface), rule)
 
 	listLines := m.reviewListLines(listW, paneH, pal)
 	defer func() { r.frameRows, r.frameRowsSet = nil, false }()
@@ -603,7 +603,7 @@ func vtGlyph() string {
 	return "│"
 }
 
-func (m *OS) reviewHeader(pal *chromekit.Palette) []reviewSeg {
+func (m *OS) reviewHeader(pal *chromekit.Palette, width int) []reviewSeg {
 	r := &m.review
 	d := r.diff
 	name, pane := r.who, ""
@@ -654,6 +654,15 @@ func (m *OS) reviewHeader(pal *chromekit.Palette) []reviewSeg {
 		segs = append(segs, reviewSeg{pal.Success, "  " + reviewLiveDot(true) + " live", true})
 	case r.live.off || d.Against != "":
 		dim(reviewLiveDot(false) + " not live")
+	}
+	if pane != "" && strings.HasSuffix(name, "-"+pane) {
+		used := 0
+		for _, seg := range segs {
+			used += ansi.StringWidth(seg.text)
+		}
+		if used > width {
+			segs = append(segs[:2], segs[3:]...)
+		}
 	}
 	r.follow.x0, r.follow.x1 = 0, 0
 	if who := r.reviewFollowing(); who != "" {
