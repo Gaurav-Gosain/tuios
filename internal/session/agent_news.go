@@ -457,12 +457,13 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 		line.text = "still works, but it sent no report for " + newsDuration(time.Duration(d.silent.ns.Load())) + ". Look at its pane."
 		return line, AgentStateUnknown, n.at, true
 	case (w.AgentState == AgentStateDone || w.AgentState == AgentStateIdle) && n.finished && w.ShownWaitsOn() == "":
-		if d.ends.reported(n.window, lead) {
+		sum, _ := d.agents.unannounced(sess.ID, w.ID)
+		if sum.unread == 0 && d.ends.reported(n.window, lead) {
 			return line, w.AgentState, at, false
 		}
 		line.finished = true
 		line.text = "finished its turn."
-		if sum, _ := d.agents.unannounced(sess.ID, w.ID); sum.unread > 0 {
+		if sum.unread > 0 {
 			line.text += " It has " + plural.Count(sum.unread, "unread message") + "."
 		}
 		line.text += newsQuote(" It said: ", w.AgentMessage)

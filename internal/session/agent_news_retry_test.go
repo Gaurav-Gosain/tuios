@@ -100,3 +100,29 @@ func TestNewsFromOldOutbox(t *testing.T) {
 		t.Errorf("ordinary mail changed: %s", got)
 	}
 }
+
+func TestWorkerReportKeepsUnreadNews(t *testing.T) {
+	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+	s, lead, id := twoWindowSession(t, d, "crew")
+	l := newsLead{ref: PaneRef{Session: s.Name(), Window: lead}}
+	s.setAgentParent(id, &agentParent{ref: l.ref, link: AgentLink{Root: l.ref, Depth: 1}})
+	c := &connState{}
+	c.paneBound.Store(&id)
+	newsState(t, s, id, AgentStateWorking, "")
+	if _, err := d.sendAgentMessage(c, sendAgentMessageParams{Session: s.Name(), From: id, To: lead, Text: "result"}, true); err != nil {
+		t.Fatal(err)
+	}
+	mustMail(t, d.agents, s.ID, AgentMessage{Kind: agentMsgDirect, To: id, Text: "follow up"})
+	d.agents.takeNotice(s.ID, id, false, false)
+	newsState(t, s, id, AgentStateDone, "answer")
+	check := func(want bool) {
+		t.Helper()
+		line, _, _, ok := d.newsLineOf(l, childNews{window: id, finished: true})
+		if ok != want || ok && !line.finished {
+			t.Errorf("finish notice = %t, want %t, line %+v", ok, want, line)
+		}
+	}
+	check(true)
+	d.agents.read(s.ID, readQuery{inbox: id})
+	check(false)
+}

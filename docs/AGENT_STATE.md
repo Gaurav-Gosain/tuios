@@ -5593,7 +5593,8 @@ to a delegated task also comes in its own message.
 
 tuios collects finished turns for one minute and sends one message to each lead.
 Errors, usage limits, questions, warnings and exits can send the message sooner.
-If a worker already mailed a lead during that turn, tuios skips the finish notice for that lead.
+If a lead receives mail from a worker during its turn, tuios skips the finish notice for that lead.
+The lead still gets the notice if the worker has unread mail.
 
 tuios checks each agent again before sending the message.
 If the link retries a message, tuios drops lines for states that no longer apply.
