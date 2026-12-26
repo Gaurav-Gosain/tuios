@@ -1,14 +1,13 @@
 package session
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
 )
-
-var handoffCarriedUnexported = map[string]bool{"relayed": true}
 
 // TestHandoffCarriesEveryEventCounter fails when the event hub gains a
 // last*Seq counter, or streamEvent an unexported field, that the handoff does
@@ -29,9 +28,37 @@ func TestHandoffCarriesEveryEventCounter(t *testing.T) {
 	}
 	ev := reflect.TypeOf(streamEvent{})
 	for i := range ev.NumField() {
-		if f := ev.Field(i); !f.IsExported() && !handoffCarriedUnexported[f.Name] {
+		if f := ev.Field(i); !f.IsExported() && f.Name != "relayed" && f.Name != "encoded" {
 			t.Errorf("streamEvent.%s is unexported, so the ring's JSON drops it in a live upgrade; carry it in handoffEvents", f.Name)
 		}
+	}
+}
+
+func TestHandoffRebuildsSharedEventJSON(t *testing.T) {
+	old := newEventHubSize(4)
+	first := old.subscribe(eventFilter{}, 1)
+	defer old.unsubscribe(first)
+	second := old.subscribe(eventFilter{}, 1)
+	defer old.unsubscribe(second)
+	old.publish(streamEvent{Type: EventAgentState, Window: "worker", State: "idle"})
+	if len(first.ch) != 1 || len(second.ch) != 1 {
+		t.Fatal("Both subscribers must receive the event.")
+	}
+	want := (<-first.ch).encoded
+	if len(want) == 0 || !bytes.Equal(want, (<-second.ch).encoded) {
+		t.Fatal("The subscribers did not receive the same encoded event.")
+	}
+	saved := old.handoffState()
+	if len(saved.Ring) != 1 || len(saved.Ring[0].encoded) != 0 {
+		t.Fatal("The ring must keep one event without the cached JSON.")
+	}
+	var events handoffEvents
+	roundTripJSON(t, saved, &events)
+	next := newEventHubSize(4)
+	next.restore(events)
+	got, err := appendEventLine(nil, next.ring[0])
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("Restored event = %q, want %q. Error = %v", got, want, err)
 	}
 }
 
