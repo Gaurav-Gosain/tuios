@@ -132,7 +132,7 @@ func (d *Daemon) childWaitEnded(window, why string) {
 	if wait := d.childWaits.end(window); wait != nil {
 		LogBasic("Child agent %s waits no more after %s: %s", shortWindowID(window), time.Since(wait.since).Round(100*time.Millisecond), why)
 		if wait.timedLead.Window != "" {
-			d.endApprovalMail(wait.timedLead, window)
+			go d.endApprovalMail(wait.timedLead, window)
 		}
 	}
 }

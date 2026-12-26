@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestClaudeApprovalCountdownMail(t *testing.T) {
@@ -25,7 +26,7 @@ func TestClaudeApprovalCountdownMail(t *testing.T) {
 	}
 	f.d.childWaitLook(f.window)
 	f.d.childWaitEnded(f.window, "it is working")
-	got := f.leadMail()
+	got := f.mailOf(2)
 	if len(got) != 2 || !strings.Contains(got[1].Text, "ended") {
 		t.Fatalf("want one notification and one end message, got %+v", got)
 	}
@@ -44,9 +45,38 @@ func TestClaudeApprovalCountdownEndsBeforeZero(t *testing.T) {
 	ev := SessionEvent{Type: EventAgentState, Window: f.window, State: AgentStateWorking.Name()}
 	f.d.noteChildWaitEvent(ev)
 	f.d.noteChildWaitEvent(ev)
-	got := f.leadMail()
+	got := f.mailOf(2)
 	if len(got) != 2 || !strings.Contains(got[1].Text, "ended") || strings.Contains(got[1].Text, "blocked") {
 		t.Fatalf("want one end message without guessing the answer: %+v", got)
+	}
+}
+
+// TestClaudeApprovalCountdownEndsWithAReport ends the wait the way a hook does,
+// under the state lock of the session that also holds the lead.
+//
+// Negative control: with endApprovalMail called without go in childWaitEnded,
+// the report never returns and every later read of the session waits.
+func TestClaudeApprovalCountdownEndsWithAReport(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "tool")
+	pty := f.sess.GetPTY(ptyIDOfWindow(t, f.sess, f.window))
+	paintPane(t, pty, countdownScreen(75))
+	f.d.childWaitLook(f.window)
+	f.mailOf(1)
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := f.sess.ApplyAgentReport(f.window, AgentReport{State: AgentStateWorking, Harness: "claude-code", Source: AgentSourceReport})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second * testDeadlineScale):
+		t.Fatal("the report did not return: the session waits for its own lock")
+	}
+	if got := f.mailOf(2); !strings.Contains(got[1].Text, "ended") {
+		t.Fatalf("want the end message, got %+v", got[1])
 	}
 }
 
