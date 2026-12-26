@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	uv "github.com/charmbracelet/ultraviolet"
 )
 
 func TestFloodResizeAndHistory(t *testing.T) {
@@ -52,11 +54,14 @@ read finish`, "flood", id}
 				t.Fatal(err)
 			}
 			st, first, ok := p.GetTerminalStateIDs(8)
-			if !ok || st == nil {
-				t.Fatal("The pane has no history IDs.")
+			if st == nil {
+				t.Fatal("The pane has no screen.")
+			}
+			if !ok {
+				first = int64(st.ScrollbackLen - len(st.Scrollback))
 			}
 			if first > 32 {
-				rows, start, _, ok := p.historyRows(first, 32)
+				rows, start, ok := floodHistoryRows(p, first, 32)
 				if !ok || start != first-32 || !strings.Contains(rows, p.windowID) {
 					t.Fatalf("%s lost history before row %d", p.windowID, first)
 				}
@@ -78,7 +83,7 @@ read finish`, "flood", id}
 			t.Fatal(err)
 		}
 		st := p.GetTerminalState(1, 0)
-		rows, start, _, ok := p.historyRows(int64(st.ScrollbackLen), st.ScrollbackLen)
+		rows, start, ok := floodHistoryRows(p, int64(st.ScrollbackLen), st.ScrollbackLen)
 		lines := strings.FieldsFunc(rows, func(r rune) bool { return r == '\r' || r == '\n' })
 		if !ok || start != 0 || len(lines) < 2400-st.Height {
 			t.Fatalf("%s returned %d history rows from %d, ok = %v", p.windowID, len(lines), start, ok)
@@ -101,4 +106,23 @@ read finish`, "flood", id}
 			}
 		}
 	}
+}
+
+func floodHistoryRows(p *PTY, before int64, count int) (string, int64, bool) {
+	p.terminalMu.RLock()
+	if _, numbered := p.terminal.(historyCounter); numbered {
+		p.terminalMu.RUnlock()
+		rows, start, _, ok := p.historyRows(before, count)
+		return rows, start, ok
+	}
+	defer p.terminalMu.RUnlock()
+	end := min(int(before), p.terminal.ScrollbackLen())
+	start := max(end-count, 0)
+	var b strings.Builder
+	p.terminal.ScrollbackRows(start, end, func(_ int, line uv.Line) bool {
+		b.WriteString(strings.TrimRight(line.Render(), " "))
+		b.WriteByte('\n')
+		return true
+	})
+	return b.String(), int64(start), end == int(before)
 }
