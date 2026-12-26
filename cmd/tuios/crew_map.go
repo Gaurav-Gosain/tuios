@@ -128,7 +128,7 @@ func (t *verbTarget) crew(name string, all, watch bool, show func(session.CrewMa
 		return show(session.CrewMap{
 			Type: "crew_map", Host: federation.LocalHostName, Untrusted: true,
 			Reason: "older_daemon",
-			Body:   "This machine runs an older tuios. Restart its daemon to see its agents.",
+			Body:   "This machine runs an older tuios. Run 'tuios daemon upgrade' to see its agents.",
 		})
 	}
 	if legacy {

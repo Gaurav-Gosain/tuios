@@ -114,7 +114,7 @@ func TestCrewOlderLocalDaemon(t *testing.T) {
 	if err != nil || len(views) != 1 || views[0].Host != "local" {
 		t.Fatalf("local host: %v %+v", err, views)
 	}
-	const message = "This machine runs an older tuios. Restart its daemon to see its agents."
+	const message = "This machine runs an older tuios. Run 'tuios daemon upgrade' to see its agents."
 	var out bytes.Buffer
 	if err := printCrew(&out, views[0], false); err != nil || out.String() != "local "+message+"\n" {
 		t.Fatalf("text: %v %q", err, out.String())
