@@ -1956,8 +1956,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.applyTCAgents(msg)
 
 	case tcProjectMsg:
-		m.applyTCProject(msg)
-		return m, nil
+		return m, m.applyTCProject(msg)
 
 	case tcFiledMsg:
 		return m, m.applyTCFiled(msg)

@@ -21,7 +21,7 @@ import (
 // Negative control, recorded in NEGATIVE_CONTROLS.md: before the change the
 // sheet says to try again.
 func TestNewAgentStartsBeforeTheAgentsAreRead(t *testing.T) {
-	base, work, term := startWithSlowAgentRead(t)
+	base, work, term := startWithKnob(t, "agents_read_hold_ms=4000")
 	dir := artifactDir(t)
 	windowManagementMode(t, term)
 	sendKeys(t, term, tuitest.Ctrl('b'), "i")
@@ -38,7 +38,7 @@ func TestNewAgentStartsBeforeTheAgentsAreRead(t *testing.T) {
 	alive(t, term, "after the starts")
 }
 
-func startWithSlowAgentRead(t *testing.T) (base, work string, term *tuitest.Terminal) {
+func startWithKnob(t *testing.T, hold string) (base, work string, term *tuitest.Terminal) {
 	t.Helper()
 	base = t.TempDir()
 	killDaemon(t, base)
@@ -59,7 +59,7 @@ func startWithSlowAgentRead(t *testing.T) (base, work string, term *tuitest.Term
 	}
 	term = startIn(t, base, startOpts{args: []string{"attach", "home"}, cols: 160, rows: 45, shippedLooks: true,
 		env: []string{"PATH=" + bin + string(os.PathListSeparator) + agentFreePath("/usr/bin", "/bin"), "TERM=xterm-256color", "COLORTERM=truecolor", "TUIOS_KITTY_GRAPHICS=0",
-			knob("agents_read_hold_ms=4000")}})
+			knob(hold)}})
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
 	}

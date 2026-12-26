@@ -23867,3 +23867,11 @@ is done. Run on 2026-12-26 on Linux, real backend:
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
 | The New agent sheet before the change | `cockpit_spawn.go` before the change, with the knob | "waiting for the New agent sheet waits for the agents", and the sheet says "Reading the folder and the agents. Try again in a moment." | **caught** |
+
+The knob `project_read_hold_ms=4000` holds the read of the project in the same
+way. `TestNewTaskWaitsForTheProject` presses enter in the New task sheet in
+that time. The card waits, and it then carries the project:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The New task sheet does not wait for the project | the `projectIn` case in `tcFile` cut | "waiting for the sheet waits for the project" | **caught** |

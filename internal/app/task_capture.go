@@ -21,6 +21,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -48,13 +49,15 @@ type taskCapture struct {
 	wires     draftWires
 	field     tcField
 	project   string
+	projectIn bool
 	noProject bool
 	stage     int
 	agents    []spawnAgent
 	agent     int
 	agentsErr string
 	agentsIn  bool
-	startWait bool
+	waiting   bool
+	waitStart bool
 	waitNonce string
 	machines  []string
 	machine   int
@@ -131,7 +134,7 @@ func (m *OS) tcLoad(s *taskCapture) tea.Cmd {
 		s.noProject = false
 	}
 	s.gen, s.host, s.session, s.agentsErr = m.tcOpenGen, m.AttachedHost, m.SessionName, ""
-	s.agentsIn, s.startWait = false, false
+	s.agentsIn, s.projectIn, s.waiting = false, false, false
 	s.ed.SetPreviewer(m.replyPreviewer())
 	c := m.newReplyMentions("", "")
 	if !m.BrowserClient && (!m.RemoteClient || m.SSHIsLoopback) && m.AttachedHost == "" {
@@ -148,11 +151,34 @@ func (m *OS) tcLoad(s *taskCapture) tea.Cmd {
 	if i := slices.Index(s.machines, picked); i >= 0 && s.machines != nil && picked != "" {
 		s.machine = i
 	}
-	project := tcProjectCmd(s.gen, c.dir)
-	if m.AttachedHost != "" {
-		project = m.tcHostProjectCmd(s.gen)
+	return m.tcReadCmd(s)
+}
+
+func (m *OS) tcReadCmd(s *taskCapture) tea.Cmd {
+	var agents, project tea.Cmd
+	if !s.agentsIn {
+		agents = m.tcAgentsCmd(s.gen)
 	}
-	return batchCmds(m.tcAgentsCmd(s.gen), project)
+	if !s.projectIn {
+		if m.AttachedHost != "" {
+			project = m.tcHostProjectCmd(s.gen)
+		} else {
+			project = tcProjectCmd(s.gen, s.wires.mentions.dir)
+		}
+		s.projectIn = project == nil
+	}
+	return batchCmds(agents, project)
+}
+
+func (m *OS) tcFileAfterWait(s *taskCapture) tea.Cmd {
+	if !s.waiting {
+		return nil
+	}
+	s.waiting, s.notice = false, ""
+	if !m.TaskCaptureOpen() {
+		return nil
+	}
+	return m.tcFile(s.waitStart, s.waitNonce)
 }
 
 func (m *OS) tcOpening(gen uint64) *taskCapture {
@@ -166,6 +192,7 @@ type tcProjectMsg struct {
 	gen  uint64
 	host string
 	url  string
+	err  error
 }
 
 func tcProjectCmd(gen uint64, dir string) tea.Cmd {
@@ -173,6 +200,9 @@ func tcProjectCmd(gen uint64, dir string) tea.Cmd {
 		return nil
 	}
 	return func() tea.Msg {
+		if hold := testknob.Millis("project_read_hold_ms"); hold > 0 {
+			time.Sleep(hold)
+		}
 		url, err := worktree.OriginURL(dir)
 		if err != nil || worktree.NormalizeRemote(url) == "" || strings.HasPrefix(worktree.NormalizeRemote(url), "file:") {
 			return tcProjectMsg{gen: gen}
@@ -190,20 +220,35 @@ func (m *OS) tcHostProjectCmd(gen uint64) tea.Cmd {
 	return func() tea.Msg {
 		var st session.DispatchStatus
 		raw, err := call("get-task-dispatch", params, 5*time.Second)
-		if err != nil || jsonx.Unmarshal(raw, &st) != nil || st.Board == nil {
-			return tcProjectMsg{gen: gen, host: host}
+		if err == nil {
+			err = jsonx.Unmarshal(raw, &st)
+		}
+		if err != nil || st.Board == nil {
+			return tcProjectMsg{gen: gen, host: host, err: err}
 		}
 		return tcProjectMsg{gen: gen, host: host, url: st.Board.Project}
 	}
 }
 
-func (m *OS) applyTCProject(msg tcProjectMsg) {
-	if s := m.tcOpening(msg.gen); s != nil && msg.host == m.AttachedHost {
-		s.project = msg.url
+func (m *OS) applyTCProject(msg tcProjectMsg) tea.Cmd {
+	s := m.tcOpening(msg.gen)
+	if s == nil {
+		return nil
 	}
+	if msg.host == m.AttachedHost {
+		s.project, s.projectIn = msg.url, true
+		if msg.err != nil && !s.noProject {
+			s.waiting, s.notice = false, "The project could not be read. Enter now adds the card to this session only."
+			return nil
+		}
+	}
+	return m.tcFileAfterWait(s)
 }
 
 func (s *taskCapture) projectLabel() string {
+	if !s.projectIn && !s.noProject {
+		return "looking"
+	}
 	if s.project == "" || s.noProject {
 		return "None, this session"
 	}
@@ -259,8 +304,11 @@ func (m *OS) tcAgentsCmd(gen uint64) tea.Cmd {
 
 func (m *OS) applyTCAgents(msg tcAgentsMsg) tea.Cmd {
 	s := m.tcOpening(msg.gen)
-	if s == nil || msg.host != m.AttachedHost {
+	if s == nil {
 		return nil
+	}
+	if msg.host != m.AttachedHost {
+		return m.tcFileAfterWait(s)
 	}
 	s.agentsErr, s.agentsIn = "", true
 	if msg.err != nil {
@@ -280,14 +328,7 @@ func (m *OS) applyTCAgents(msg tcAgentsMsg) tea.Cmd {
 			break
 		}
 	}
-	if !s.startWait {
-		return nil
-	}
-	s.startWait, s.notice = false, ""
-	if !m.TaskCaptureOpen() {
-		return nil
-	}
-	return m.tcFile(true, s.waitNonce)
+	return m.tcFileAfterWait(s)
 }
 
 func (m *OS) closeTaskCapture(keep bool) {
@@ -305,7 +346,7 @@ func (m *OS) TaskCapturePaste(text string) tea.Cmd {
 	if !m.TaskCaptureOpen() || s.field != tcTask {
 		return nil
 	}
-	s.notice, s.startWait = "", false
+	s.notice, s.waiting = "", false
 	return m.composerPasteCmd(s.ed, "", text)
 }
 
@@ -315,7 +356,7 @@ func (m *OS) TaskCaptureKey(msg tea.KeyPressMsg) tea.Cmd {
 	if !m.TaskCaptureOpen() {
 		return nil
 	}
-	s.notice, s.startWait = "", false
+	s.notice, s.waiting = "", false
 	key := msg.String()
 	switch key {
 	case "tab":
@@ -363,7 +404,7 @@ func (m *OS) TaskCaptureKey(msg tea.KeyPressMsg) tea.Cmd {
 	step := func(i, n int) int { return (i + d + n) % max(n, 1) }
 	switch s.field {
 	case tcProject:
-		if s.project != "" && d != 0 {
+		if (s.project != "" || !s.projectIn) && d != 0 {
 			s.noProject = !s.noProject
 		}
 	case tcStage:
@@ -417,6 +458,10 @@ func (m *OS) tcFile(start bool, nonce string) tea.Cmd {
 		s.notice = "Moved to " + printableTitle(m.SessionName) + " on " + cmp.Or(printableTitle(m.AttachedHost), "this machine") + ". The choices were read again: check them and press enter again."
 		return load
 	}
+	wait := func(why string) tea.Cmd {
+		s.waiting, s.waitStart, s.waitNonce, s.notice = true, start, nonce, why
+		return nil
+	}
 	parts, ok := s.ed.SubmitParts()
 	if !ok {
 		s.field = tcTask
@@ -434,12 +479,12 @@ func (m *OS) tcFile(start bool, nonce string) tea.Cmd {
 		s.notice, s.field = "The agents on "+cmp.Or(printableTitle(m.AttachedHost), "this machine")+" could not be read: "+s.agentsErr, tcAgent
 		return nil
 	case start && len(s.agents) == 0 && !s.agentsIn:
-		s.notice, s.startWait = "tuios looks for the agents on "+cmp.Or(printableTitle(m.AttachedHost), "this machine")+". The card starts when it finds one.", true
-		s.waitNonce = nonce
-		return nil
+		return wait("tuios looks for the agents on " + cmp.Or(printableTitle(m.AttachedHost), "this machine") + ". The card starts when it finds one.")
 	case start && len(s.agents) == 0:
 		s.notice, s.field = "No agent is installed on "+cmp.Or(printableTitle(m.AttachedHost), "this machine")+" to start.", tcAgent
 		return nil
+	case !s.projectIn && !s.noProject:
+		return wait("tuios looks for the project of this pane. Then it adds the card.")
 	}
 	sess := m.SessionName
 	project := ""
@@ -573,7 +618,7 @@ func (m *OS) applyTCFiled(msg tcFiledMsg) tea.Cmd {
 		m.tcOpenGen++
 		m.taskCapture, m.taskCaptureClosed = msg.s, false
 		msg.s.gen, msg.s.notice = m.tcOpenGen, "The card was not added: "+msg.err.Error()
-		return nil
+		return m.tcReadCmd(msg.s)
 	}
 	var open tea.Cmd
 	if pending != nil && m.tcPendingHolds(pending) {
