@@ -40,7 +40,7 @@ type caller struct {
 }
 
 func newCaller(rw io.ReadWriteCloser) *caller {
-	return &caller{rw: rw, br: bufio.NewReaderSize(rw, 64<<10)}
+	return &caller{rw: rw, br: bufio.NewReaderSize(rw, 8<<10)}
 }
 
 var errCallNotSent = errors.New("federation: the call was not sent")
@@ -146,6 +146,12 @@ func readBoundedLine(br *bufio.Reader, limit int) ([]byte, error) {
 }
 
 func lockOrDone(ctx context.Context, mu *sync.Mutex) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	if mu.TryLock() {
+		return true
+	}
 	got := make(chan struct{})
 	go func() {
 		mu.Lock()
