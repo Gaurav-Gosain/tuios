@@ -13,6 +13,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -183,10 +184,31 @@ func (m *Manager) HookStart(pid int) (uint64, bool) {
 	return st, ok
 }
 
+func startHookShell(cmd *exec.Cmd, start func(*exec.Cmd) error) error {
+	ready, release, err := os.Pipe()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = ready.Close() }()
+	defer func() { _ = release.Close() }()
+	cmd.ExtraFiles = []*os.File{ready}
+	cmd.Args[2] = "read -r _ <&3 || exit 1; exec 3<&-; " + cmd.Args[2]
+	if err := start(cmd); err != nil {
+		return err
+	}
+	_, _ = release.WriteString("\n")
+	return nil
+}
+
 func (m *Manager) start(cmd *exec.Cmd) (forget func(), err error) {
 	m.pidsMu.Lock()
 	defer m.pidsMu.Unlock()
-	if err = procprio.Start(cmd); err != nil {
+	if runtime.GOOS == "linux" && m.daemonEnv.Load() {
+		err = startHookShell(cmd, procprio.Start)
+	} else {
+		err = procprio.Start(cmd)
+	}
+	if err != nil {
 		return nil, err
 	}
 	pid := cmd.Process.Pid
