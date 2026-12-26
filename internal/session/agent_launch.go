@@ -392,6 +392,10 @@ func (d *Daemon) harnessKnown(sess *Session, windowID string) bool {
 }
 
 func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string, submitted func(), use inputUse) (string, string, int64, *promptGate) {
+	return d.typePromptWithClaim(sess, windowID, pastes, submitted, use, nil)
+}
+
+func (d *Daemon) typePromptWithClaim(sess *Session, windowID string, pastes []string, submitted func(), use inputUse, claim *noticeClaim) (string, string, int64, *promptGate) {
 	why, proof := d.agentInput(sess, windowID, use)
 	if why != "" {
 		return PromptNotSent, why, 0, nil
@@ -427,7 +431,13 @@ func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string
 		}
 		return newVerbError(ErrVerbAgentBlocked, held)
 	})
+	if claim != nil {
+		ctx = withMailGuard(ctx, func() bool { return d.wakeStillCurrent(sess.ID, windowID, claim) })
+	}
 	at, err := submitPastes(ctx, pty, pastes, d.inputProfileFor(sess, windowID))
+	if errors.Is(err, errStaleMail) {
+		before = errStaleMail.Message
+	}
 	if before != "" {
 		pty.ownText.CompareAndSwap(proof.keyAt+1, 0)
 		return PromptNotSent, before, 0, nil
@@ -446,7 +456,7 @@ func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string
 	taken, gone := d.waitPromptTaken(sess, pty, gate, stall)
 	if !taken && !gone && len(pastes) == 1 && proof.protocol == "" && d.ownTextInBox(sess, windowID) {
 		text := promptBody(pastes[0])
-		retry := withSubmitGuard(d.ctx, func() *verbError {
+		retry := withSubmitGuard(ctx, func() *verbError {
 			if gate.check(sess, pty.LastOutput) {
 				taken = true
 				return inputHeld("the agent already took the prompt")

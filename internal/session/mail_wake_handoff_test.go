@@ -19,20 +19,23 @@ func TestHandoffGivesBackOnlyAnUntypedWake(t *testing.T) {
 	}{
 		{"before queuePrompt", "", 0, 3, 3, 1},
 		{"waiting", queueWaiting, 0, 3, 3, 1},
-		{"typed and not sent", queueStalled, 7, 7, 3, 1},
-		{"being typed", queueDelivering, 7, 7, 7, 0},
+		{"typed and not sent", queueStalled, 7, 3, 3, 1},
+		{"being typed", queueDelivering, 7, 3, 7, 0},
 		{"hook announced later mail", queueWaiting, 0, 9, 9, 1},
 		{"hook announced later mail over a stalled wake", queueStalled, 7, 9, 9, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := &Daemon{}
-			e := &queueEntry{state: tc.state, claimed: tc.claimed}
+			e := &queueEntry{state: tc.state}
+			if tc.claimed != 0 {
+				e.claim = &noticeClaim{id: tc.claimed}
+			}
 			if tc.state != "" {
 				e.id = "q1"
 				d.queue.panes = map[string]*paneQueue{"w": {entries: []*queueEntry{e}}}
 			}
 			d.mailWake.panes = map[string]*mailWakePane{"w": {
-				sid: "s", entry: e, was: 3,
+				sid: "s", entry: e,
 				covered: []mailWakeSender{{id: 7, origin: origin, finished: delegateDone}},
 			}}
 			mail := handoffMail{Noticed: map[string]handoffNotice{"w": {ID: tc.mark}}}

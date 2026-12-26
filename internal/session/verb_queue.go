@@ -362,6 +362,7 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 
 	q := &d.queue
 	var cancelled []string
+	var wakes []*queueEntry
 	var stalledIn []string
 	found, refused := false, false
 	holder := ""
@@ -393,6 +394,10 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 				cancelled = append(cancelled, e.id)
 				if e.state == queueStalled {
 					stalledIn = append(stalledIn, window)
+				}
+				if e.mailWake && e.done != nil {
+					e.state = wakeCancelled
+					wakes = append(wakes, e)
 				}
 			}
 			if len(gone) > 0 {
@@ -428,6 +433,9 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 	}
 	if !p.All && refused {
 		return nil, verbErrDetail(ErrVerbForbidden, "cancel-queued of "+echoName(p.ID)+" is refused: it is being typed now, or it was queued by someone the caller may not speak for", "Nothing was dropped. A pane drops only what it queued, and the person's own entries need the attached client's nonce. An entry being typed cannot be taken back.")
+	}
+	for _, e := range wakes {
+		e.done(wakeCancelled)
 	}
 	if len(cancelled) > 0 {
 		LogBasic("Cancelled queued %s in session %s", strings.Join(cancelled, ","), sess.Name())

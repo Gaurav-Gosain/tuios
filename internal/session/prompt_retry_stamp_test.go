@@ -8,21 +8,17 @@ import (
 )
 
 func TestRetryKeepsTheFirstSubmission(t *testing.T) {
-	t.Run("cancel", checkRetryStamp)
+	t.Run("cancel", func(t *testing.T) { checkRetryStamp(t, false) })
+	t.Run("read before retry", func(t *testing.T) { checkRetryStamp(t, true) })
 	t.Run("late completion", checkLateCompletion)
 }
 
-func checkRetryStamp(t *testing.T) {
+func checkRetryStamp(t *testing.T, read bool) {
 	t.Helper()
 	p := newMailPane(t, "codex", "codex", submitCodexBox+proofReadLine)
 	p.d.promptStallOverride = 400 * time.Millisecond
-	target, _ := findWindowState(p.sess.GetState(), p.window)
-	e := &queueEntry{mailWake: true, origin: queueOrigin{kind: queueByShell}, text: "next"}
-	e.recheck = func() (string, func(), bool) { return "next", func() {}, true }
-	res, err := p.d.queuePrompt(p.sess, target, e)
-	if err != nil {
-		t.Fatal(err)
-	}
+	id, e := queueRetryMail(t, p, "next")
+	q := &p.d.queue
 	stamp := func() int64 {
 		p.d.queue.mu.Lock()
 		defer p.d.queue.mu.Unlock()
@@ -33,10 +29,26 @@ func checkRetryStamp(t *testing.T) {
 	})
 	first := stamp()
 	paintPane(t, p.pty, "› next\r\n  ? for shortcuts")
+	if read {
+		p.readNewest(t, id)
+		eventually(t, "the retry ended", 2*time.Second, func() bool {
+			q.mu.Lock()
+			defer q.mu.Unlock()
+			return e.state != queueDelivering
+		})
+		if _, err := p.pty.Write([]byte("!")); err != nil {
+			t.Fatal(err)
+		}
+		eventually(t, "the reader drained all input", time.Second, func() bool { return strings.HasSuffix(p.received(), "!") })
+		if strings.Count(p.received(), "\r") != 1 {
+			t.Fatalf("retried after a read: %q", p.received())
+		}
+		return
+	}
 	eventually(t, "the verified retry", 2*time.Second, func() bool {
 		return strings.HasSuffix(p.received(), "\r\r")
 	})
-	if _, err := p.d.verbCancelQueued(&connState{}, mustJSON(map[string]any{"session": "proof", "id": res.ID})); err == nil || err.Code != ErrVerbForbidden {
+	if _, err := p.d.verbCancelQueued(&connState{}, mustJSON(map[string]any{"session": "proof", "id": e.id})); err == nil || err.Code != ErrVerbForbidden {
 		t.Fatalf("cancel during delivery: %v", err)
 	}
 	if got := stamp(); got != first {
@@ -76,4 +88,31 @@ func checkLateCompletion(t *testing.T) {
 	if status != PromptSent || strings.Count(p.received(), "\r") != 1 {
 		t.Fatalf("late completion: %s, input %q", status, p.received())
 	}
+}
+
+func queueRetryMail(t *testing.T, p *mailPane, text string) (uint64, *queueEntry) {
+	t.Helper()
+	p.d.SetMailWake(true)
+	p.d.mailWake.mu.Lock()
+	p.d.mailWake.grace = time.Hour
+	p.d.mailWake.mu.Unlock()
+	q := &p.d.queue
+	q.mu.Lock()
+	rest := q.rest
+	q.rest = time.Hour
+	q.mu.Unlock()
+	m, _ := p.d.agents.send(p.sess.ID, AgentMessage{Kind: agentMsgDirect, From: p.lead, To: p.window, Text: text})
+	p.d.noteMailSent(p.sess.ID, p.window, m.ID, queueOrigin{kind: queueByShell})
+	p.fireWake(t)
+	e := p.queuedWake(t)
+	q.mu.Lock()
+	recheck := e.recheck
+	e.recheck = func() (string, func(), bool) {
+		_, undo, ok := recheck()
+		return text, undo, ok
+	}
+	q.rest = rest
+	q.armLocked(p.d, p.window, q.panes[p.window], 0)
+	q.mu.Unlock()
+	return m.ID, e
 }
