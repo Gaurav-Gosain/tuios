@@ -25,6 +25,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/localclient"
+	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -329,6 +330,7 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 		return err
 	}
 
+	memtrim.HoldForStart()
 	defer app.SweepKittyTempMedia()
 	var windowState json.RawMessage
 	if took := handover.Taken(); took != nil {
