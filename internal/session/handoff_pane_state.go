@@ -157,15 +157,31 @@ func (t *shellTrack) handoffState(plain, origin func(int) int) shellRecord {
 	h := t.shellRecord
 	h.StartedLine, h.PromptLine, h.ExpectingLine = plain(h.StartedLine), plain(h.PromptLine), plain(h.ExpectingLine)
 	h.PromptTop, h.StartedPrompt = origin(h.PromptTop), origin(h.StartedPrompt)
+	h.LastExitZero = exitZero(h.LastExit)
 	h.History = slices.Clone(h.History)
 	for i := range h.History {
-		h.History[i].PromptOrigin = origin(h.History[i].PromptOrigin)
+		c := &h.History[i]
+		c.PromptOrigin, c.ExitZero = origin(c.PromptOrigin), exitZero(c.Exit)
 	}
 	return h
+}
+
+func exitZero(code *int) bool { return code != nil && *code == 0 }
+
+func restoreExitCode(code *int, zero bool) *int {
+	if code == nil && zero {
+		return new(0)
+	}
+	return code
 }
 
 func (t *shellTrack) restore(h shellRecord) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	h.LastExit = restoreExitCode(h.LastExit, h.LastExitZero)
+	for i := range h.History {
+		c := &h.History[i]
+		c.Exit = restoreExitCode(c.Exit, c.ExitZero)
+	}
 	t.shellRecord = h
 }

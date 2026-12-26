@@ -228,6 +228,7 @@ func TestHandoffRecordsComeBackWhole(t *testing.T) {
 		in.Line.Known = true
 		in.Resume.Token = strings.Repeat("0a", 16)
 		in.ProgStatus = []progstatus.Record{}
+		in.Shell.LastExitZero, in.Shell.History[0].ExitZero = false, false
 		p := &PTY{marks: vt.NewSemanticMarkerList(4)}
 		defer p.kittyReplay.close()
 		p.restoreLive(in)

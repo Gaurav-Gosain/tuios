@@ -19,6 +19,7 @@ type shellCommandRecord struct {
 	Seq          uint64
 	Cmdline      string
 	Exit         *int
+	ExitZero     bool
 	Started      time.Time
 	Duration     time.Duration
 	Cwd          string
@@ -55,6 +56,7 @@ type shellRecord struct {
 	Seq          uint64
 	LastCmdline  string
 	LastExit     *int
+	LastExitZero bool
 	LastDuration time.Duration
 	LastAt       time.Time
 
