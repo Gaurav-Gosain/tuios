@@ -3,6 +3,7 @@
 package session
 
 import (
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -11,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 )
 
 // TestOnlyTheHolderOfTheLockIsTheDaemon: kill-server signals the process that
@@ -78,19 +81,36 @@ func TestALookAtTheLockDoesNotStopADaemonThatStarts(t *testing.T) {
 // one answers does not wait for the lock. If it did, it would take over when
 // that daemon stops, and a daemon would run after kill-server.
 func TestAStartGivesUpBesideADaemonThatAnswers(t *testing.T) {
-	sock := filepath.Join(t.TempDir(), "t.sock")
+	sock := filepath.Join(testutil.RuntimeDir(t), "t.sock")
 	running, err := acquireStartLock(sock)
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := net.Listen("unix", sock)
+	defer func() { _ = running.Close() }()
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: sock, Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.AfterFunc(startLockWait/4, func() { _ = l.Close(); _ = running.Close() })
-	if late, err := acquireStartLock(sock); err == nil {
-		_ = late.Close()
-		t.Fatal("a second daemon waited for the first one to stop, and took its place")
+	defer func() { _ = l.Close() }()
+	result := make(chan error, 1)
+	go func() {
+		late, err := acquireStartLock(sock)
+		if late != nil {
+			_ = late.Close()
+		}
+		result <- err
+	}()
+	if err := l.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := l.Accept()
+	if err != nil {
+		t.Fatalf("the second daemon did not probe the listener: %v", err)
+	}
+	_ = conn.Close()
+	unlockFile(running)
+	if err := <-result; !errors.Is(err, ErrDaemonStarting) {
+		t.Fatalf("the second daemon returned %v after the probe, want %v", err, ErrDaemonStarting)
 	}
 }
 
