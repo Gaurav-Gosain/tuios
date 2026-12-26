@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
@@ -35,9 +34,10 @@ func (k queueDedupKey) caller() queueDedupKey {
 }
 
 type queueDedup struct {
-	mu    sync.Mutex
-	seen  map[queueDedupKey]queueDedupEntry
-	order []queueDedupKey
+	mu     sync.Mutex
+	seen   map[queueDedupKey]queueDedupEntry
+	order  []queueDedupKey
+	counts map[queueDedupKey]int
 }
 
 type queueDedupEntry struct {
@@ -56,9 +56,6 @@ func (q *queueDedup) once(key queueDedupKey, now time.Time, queue func() (queued
 	if verr != nil {
 		return res, false, verr
 	}
-	if known {
-		q.order = sortx.DeleteFunc(q.order, func(k queueDedupKey) bool { return k == key })
-	}
 	q.keepLocked(key, queueDedupEntry{res: res, at: now})
 	return res, false, nil
 }
@@ -67,30 +64,42 @@ func (q *queueDedup) keepLocked(key queueDedupKey, e queueDedupEntry) {
 	if q.seen == nil {
 		q.seen = make(map[queueDedupKey]queueDedupEntry)
 	}
+	if _, known := q.seen[key]; known {
+		q.dropLocked(slices.Index(q.order, key))
+	}
+	if q.counts == nil {
+		q.counts = make(map[queueDedupKey]int)
+	}
+	caller := key.caller()
+	q.counts[caller]++
 	q.seen[key] = e
 	q.order = append(q.order, key)
 	for len(q.order) > 0 && e.at.Sub(q.seen[q.order[0]].at) >= queueDedupAge {
 		q.dropLocked(0)
 	}
-	held := make(map[queueDedupKey]int)
-	for _, k := range q.order {
-		held[k.caller()]++
-	}
-	most := key.caller()
-	if held[most] <= queueDedupKeep {
+	maxCount := q.counts[caller]
+	if maxCount <= queueDedupKeep {
 		if len(q.order) <= queueDedupMost {
 			return
 		}
-		for _, k := range q.order {
-			if c := k.caller(); held[c] > held[most] {
-				most = c
-			}
+		for _, n := range q.counts {
+			maxCount = max(maxCount, n)
 		}
 	}
-	q.dropLocked(slices.IndexFunc(q.order, func(k queueDedupKey) bool { return k.caller() == most }))
+	q.dropLocked(slices.IndexFunc(q.order, func(k queueDedupKey) bool {
+		if q.counts[caller] == maxCount {
+			return k.caller() == caller
+		}
+		return q.counts[k.caller()] == maxCount
+	}))
 }
 
 func (q *queueDedup) dropLocked(i int) {
+	caller := q.order[i].caller()
+	q.counts[caller]--
+	if q.counts[caller] == 0 {
+		delete(q.counts, caller)
+	}
 	delete(q.seen, q.order[i])
 	q.order = slices.Delete(q.order, i, i+1)
 }
@@ -117,8 +126,9 @@ func (q *queueDedup) restore(clients []*logClient) {
 	defer q.mu.Unlock()
 	for _, c := range clients {
 		k := queueDedupKey{kind: c.Kind, peer: c.Peer, window: c.Window, target: c.Target, id: c.ID}
-		if _, known := q.seen[k]; !known {
-			q.keepLocked(k, queueDedupEntry{res: queuedResult{ID: c.Prompt, Position: c.Position, Queued: c.Position}, at: time.Unix(0, c.At)})
+		at := time.Unix(0, c.At)
+		if prev, known := q.seen[k]; !known || at.After(prev.at) {
+			q.keepLocked(k, queueDedupEntry{res: queuedResult{ID: c.Prompt, Position: c.Position, Queued: c.Position}, at: at})
 		}
 	}
 }
