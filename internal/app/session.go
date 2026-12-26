@@ -1215,63 +1215,24 @@ func (m *OS) RestoreTerminalStates() error {
 	drawsImages := m.drawsImages()
 	client := m.DaemonClient
 	scrollback := m.SnapshotScrollback
-	if len(items) > 1 {
-		haves := make([]int, len(items))
-		for i, it := range items {
-			haves[i] = m.snapshotHave(it.w)
-		}
-		directApply := !drawsImages && m.streamTap == nil
-		var wg sync.WaitGroup
-		for i := range items {
-			w := items[i].w
-			ptyID := w.PTYID
-			have := haves[i]
-			wg.Go(func() {
-				if drawsImages {
-					items[i].state, items[i].graphics, items[i].sixels, items[i].err = client.GetTerminalStateWithGraphics(ptyID, scrollback, have)
-					return
-				}
-				st, err := client.GetTerminalState(ptyID, scrollback, have)
-				items[i].state, items[i].err = st, err
-				if directApply && err == nil && st != nil && w.Terminal != nil {
-					w.ResizeEmulatorToSnapshot(st.Width, st.Height)
-					w.DiscardPendingOutput()
-					w.LockIO()
-					session.ApplyTerminalState(w.Terminal, st)
-					w.NoteDaemonHistory(st.ScrollbackBase, st.ScrollbackEpoch, st.ScrollbackNumbered)
-					w.UnlockIO()
-					w.SeedAnnouncedSize(st.Width, st.Height)
-				}
-			})
-		}
-		wg.Wait()
-		if directApply {
-			for _, it := range items {
-				w := it.w
-				if it.err != nil {
-					m.LogError("Failed to get terminal state for PTY %s: %v", shortID(w.PTYID), it.err)
-					continue
-				}
-				state := it.state
-				if state != nil && w.Terminal != nil {
-					if m.RestoredStreamSeq == nil {
-						m.RestoredStreamSeq = make(map[string]int64)
-					}
-					m.RestoredStreamSeq[w.PTYID] = state.Seq
-					m.LogInfo("Restored terminal state for window %s (%dx%d, %d scrollback lines)",
-						shortID(w.ID), state.Width, state.Height, state.ScrollbackLen)
-				}
+	direct := !drawsImages && m.streamTap == nil
+	var wg sync.WaitGroup
+	for i := range items {
+		it := &items[i]
+		have := m.snapshotHave(it.w)
+		wg.Go(func() {
+			if drawsImages {
+				it.state, it.graphics, it.sixels, it.err = client.GetTerminalStateWithGraphics(it.w.PTYID, scrollback, have)
+				return
 			}
-			return nil
-		}
-	} else if len(items) == 1 {
-		have := m.snapshotHave(items[0].w)
-		if drawsImages {
-			items[0].state, items[0].graphics, items[0].sixels, items[0].err = client.GetTerminalStateWithGraphics(items[0].w.PTYID, scrollback, have)
-		} else {
-			items[0].state, items[0].err = client.GetTerminalState(items[0].w.PTYID, scrollback, have)
-		}
+			it.state, it.err = client.GetTerminalState(it.w.PTYID, scrollback, have)
+			if direct && it.err == nil && it.state != nil {
+				it.w.ResizeEmulatorToSnapshot(it.state.Width, it.state.Height)
+				applyPaneState(it.w, it.state)
+			}
+		})
 	}
+	wg.Wait()
 
 	for _, it := range items {
 		w := it.w
@@ -1281,10 +1242,14 @@ func (m *OS) RestoreTerminalStates() error {
 		}
 		state := it.state
 		if state != nil && w.Terminal != nil {
-			w.ResizeEmulatorToSnapshot(state.Width, state.Height)
-			m.replaySixels(w, state, it.sixels)
-			m.restoreTerminalContent(w, state)
-			m.replayKittyGraphics(w, it.graphics)
+			if direct {
+				m.notePaneState(w, state)
+			} else {
+				w.ResizeEmulatorToSnapshot(state.Width, state.Height)
+				m.replaySixels(w, state, it.sixels)
+				m.restoreTerminalContent(w, state)
+				m.replayKittyGraphics(w, it.graphics)
+			}
 			if m.RestoredStreamSeq == nil {
 				m.RestoredStreamSeq = make(map[string]int64)
 			}
@@ -1356,23 +1321,30 @@ func (m *OS) restoreTerminalContent(w *terminal.Window, state *session.TerminalS
 		return
 	}
 
-	w.DiscardPendingOutput()
-
 	m.tapSnapshot(w.PTYID, state)
+	applyPaneState(w, state)
+	m.notePaneState(w, state)
+}
 
+func applyPaneState(w *terminal.Window, state *session.TerminalState) {
+	w.DiscardPendingOutput()
 	w.LockIO()
-	session.ApplyTerminalState(w.Terminal, state)
-	w.NoteDaemonHistory(state.ScrollbackBase, state.ScrollbackEpoch, state.ScrollbackNumbered)
+	if w.Terminal != nil {
+		session.ApplyTerminalState(w.Terminal, state)
+		w.NoteDaemonHistory(state.ScrollbackBase, state.ScrollbackEpoch, state.ScrollbackNumbered)
+	}
 	w.UnlockIO()
+	w.SetAltScreen(state.IsAltScreen)
+	w.MarkContentDirty()
+}
 
+func (m *OS) notePaneState(w *terminal.Window, state *session.TerminalState) {
 	if state.IsAltScreen {
 		m.LogInfo("Restored alt screen mode for window %s", shortID(w.ID))
 	}
 	if len(state.Modes) > 0 {
 		m.LogInfo("Restored %d terminal modes for window %s", len(state.Modes), shortID(w.ID))
 	}
-
-	w.SetAltScreen(state.IsAltScreen)
 	m.LogInfo("Set window IsAltScreen=%v for window %s", state.IsAltScreen, shortID(w.ID))
 
 	if renderTraceEnabled {
@@ -1382,9 +1354,6 @@ func (m *OS) restoreTerminalContent(w *terminal.Window, state *session.TerminalS
 		}
 		traceSync(w, state.IsAltScreen, false, state.Width, state.Height, note)
 	}
-
-	w.MarkContentDirty()
-
 }
 
 // SetupPTYOutputHandlers sets up PTY output handlers for all daemon-mode windows.
