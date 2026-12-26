@@ -56,6 +56,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			ui := theme.UIPtr()
 			key := welcomeKey{
 				w: contentW, h: contentH, theme: theme.Generation(), depth: theme.Depth(),
+				ground: packColor8(m.railGround()),
 				colors: [4]uint32{packColor8(ui.Accent), packColor8(ui.AccentBright), packColor8(ui.FgDim), packColor8(ui.Card)},
 				simple: m.Settings.Simple, ascii: m.Settings.UseASCIIOnly, nerd: !m.Settings.NerdFontsOff(),
 				logo: m.Settings.WelcomeLogo, chip: m.welcomePresetChip(), border: getNormalBorder(&m.Settings),
@@ -699,7 +700,7 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 	avail := contentW - boxCols
 	availRows := max(contentH-boxRows, 1)
 
-	ui := welcomeUI()
+	ui := m.welcomeUI()
 	titleText := asciiArt
 	if avail < artCols || availRows < artRows+belowArtRows {
 		titleText = "TUIOS"
@@ -795,6 +796,7 @@ type welcomeKey struct {
 	w, h   int
 	theme  uint64
 	depth  chromekit.Depth
+	ground uint32
 	colors [4]uint32
 	simple bool
 	ascii  bool

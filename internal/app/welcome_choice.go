@@ -40,13 +40,13 @@ func (m *OS) welcomeChoices() []welcomeChoice {
 	return []welcomeChoice{welcomeSimple, welcomeKeyboard, tmux}
 }
 
-func welcomeUI() *chromekit.Palette {
-	base := theme.UIPtr()
+func (m *OS) welcomeUI() *chromekit.Palette {
+	base := m.groundUIPtr()
 	if base.Depth == chromekit.Depth16 {
 		return base
 	}
 	ui := *base
-	ground := theme.RailGround()
+	ground := m.railGround()
 	for _, ink := range []*color.Color{&ui.Accent, &ui.AccentBright, &ui.Fg, &ui.FgDim} {
 		*ink = theme.Readable(*ink, ground)
 	}

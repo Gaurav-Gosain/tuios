@@ -32,38 +32,57 @@ func TestWelcomeReadsOnEveryTheme(t *testing.T) {
 		}
 		m := newNarrowOS(t, 120, 40)
 		m.welcomeAsk = true
-		layer := splashLayer(t, m)
-		ground := theme.RailGround()
+		checkWelcomeContrast(t, id, m, theme.RailGround())
+	}
+}
 
-		worst := map[string]float64{}
-		for _, row := range strings.Split(layer.GetContent(), "\n") {
-			w := ansi.StringWidth(row)
-			if w == 0 {
+func TestWelcomeFollowsTheHostBackgroundWithoutATheme(t *testing.T) {
+	prev := theme.CurrentThemeID()
+	t.Cleanup(func() { _ = theme.Initialize(prev) })
+	if err := theme.Initialize(theme.NoneID); err != nil {
+		t.Fatal(err)
+	}
+	m := newNarrowOS(t, 80, 24)
+	for _, ask := range []bool{true, false} {
+		m.welcomeAsk = ask
+		for _, bg := range []color.RGBA{{30, 30, 46, 255}, {239, 241, 245, 255}} {
+			m.setHostBg(bg)
+			checkWelcomeContrast(t, fmt.Sprintf("question=%v", ask), m, bg)
+		}
+	}
+}
+
+func checkWelcomeContrast(t *testing.T, id string, m *OS, ground color.Color) {
+	t.Helper()
+	layer := splashLayer(t, m)
+	worst := map[string]float64{}
+	for _, row := range strings.Split(layer.GetContent(), "\n") {
+		w := ansi.StringWidth(row)
+		if w == 0 {
+			continue
+		}
+		buf := uv.NewScreenBuffer(w, 1)
+		buf.Method = ansi.GraphemeWidth
+		uv.NewStyledString(row).Draw(buf, uv.Rect(0, 0, w, 1))
+		for x := range w {
+			cell := buf.CellAt(x, 0)
+			if cell == nil || strings.TrimSpace(cell.Content) == "" || cell.Style.Fg == nil {
 				continue
 			}
-			buf := uv.NewScreenBuffer(w, 1)
-			buf.Method = ansi.GraphemeWidth
-			uv.NewStyledString(row).Draw(buf, uv.Rect(0, 0, w, 1))
-			for x := range w {
-				cell := buf.CellAt(x, 0)
-				if cell == nil || strings.TrimSpace(cell.Content) == "" || cell.Style.Fg == nil {
-					continue
-				}
-				bg := color.Color(ground)
-				if cell.Style.Bg != nil {
-					bg = cell.Style.Bg
-				}
-				kind, floor := "text", theme.ContrastFloor
-				if r := []rune(cell.Content)[0]; !unicode.IsLetter(r) && !unicode.IsDigit(r) {
-					kind, floor = "mark", theme.MarkFloor
-				}
-				got := theme.ContrastRatio(cell.Style.Fg, bg)
-				if got < floor {
-					if w, ok := worst[kind]; !ok || got < w {
-						worst[kind] = got
-						t.Errorf("%s: %s %q in %s on %s measures %.2f:1, under %.1f:1",
-							id, kind, cell.Content, welcomeHex(cell.Style.Fg), welcomeHex(bg), got, floor)
-					}
+			bg := ground
+			if cell.Style.Bg != nil {
+				bg = cell.Style.Bg
+			}
+			kind, floor := "text", theme.ContrastFloor
+			if r := []rune(cell.Content)[0]; !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+				kind, floor = "mark", theme.MarkFloor
+			}
+			got := theme.ContrastRatio(cell.Style.Fg, bg)
+			if got < floor {
+				if w, ok := worst[kind]; !ok || got < w {
+					worst[kind] = got
+					t.Errorf("%s: %s %q in %s on %s measures %.2f:1, under %.1f:1",
+						id, kind, cell.Content, welcomeHex(cell.Style.Fg), welcomeHex(bg), got, floor)
 				}
 			}
 		}
