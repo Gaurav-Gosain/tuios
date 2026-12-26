@@ -130,3 +130,18 @@ echo '{"id":2,"result":{"rateLimits":{"secondary":{"usedPercent":0,"windowDurati
 		t.Fatalf("live reset: %+v", rows)
 	}
 }
+
+func TestQuotaOutputLimit(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PATH", home)
+	for _, name := range []string{"claude", "agy"} {
+		if err := os.WriteFile(filepath.Join(home, name), []byte("#!/bin/sh\necho 'Current session: 45% used'\nprintf 'Gemini\\tWeekly\\t20%%\\n'\n/usr/bin/head -c 1200000 /dev/zero\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var c Cache
+	rows, _ := c.Plans(t.Context())
+	if len(rows) != 0 {
+		t.Fatal(rows)
+	}
+}

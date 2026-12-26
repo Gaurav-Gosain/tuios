@@ -1,8 +1,10 @@
 package quota
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -342,17 +344,38 @@ func read(ctx context.Context, h string, cached []Reading) []Reading {
 		}
 		return codexLogs(home, cached)
 	}
+	return readUsage(ctx, home, h)
+}
+
+type usageOutput struct {
+	buf    bytes.Buffer
+	cancel context.CancelFunc
+}
+
+func (out *usageOutput) Write(p []byte) (int, error) {
+	if out.buf.Len()+len(p) > 1<<20 {
+		out.cancel()
+		return 0, io.ErrShortWrite
+	}
+	return out.buf.Write(p)
+}
+
+func readUsage(ctx context.Context, home, h string) []Reading {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	args := []string{"agy", "usage"}
 	if h == "claude-code" {
 		args = []string{"claude", "-p", "/usage", "--strict-mcp-config"}
 	}
 	cmd := usageCommand(ctx, home, args...)
-	data, err := cmd.Output()
+	out := &usageOutput{cancel: cancel}
+	cmd.Stdout = out
+	err := cmd.Run()
 	childproc.KillGroup(cmd)
-	if err != nil {
+	if err != nil || ctx.Err() != nil {
 		return nil
 	}
-	return parse(h, ansiRE().ReplaceAllString(string(data), ""))
+	return parse(h, ansiRE().ReplaceAllString(out.buf.String(), ""))
 }
 
 func usageCommand(ctx context.Context, home string, args ...string) *exec.Cmd {
