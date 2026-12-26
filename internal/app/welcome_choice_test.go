@@ -21,3 +21,20 @@ func TestWelcomeShowsTheTmuxPrefixItWillSave(t *testing.T) {
 		}
 	}
 }
+
+func TestWelcomeFitsBesideTheSidebar(t *testing.T) {
+	m := newNarrowOS(t, 80, 24)
+	m.welcomeAsk = true
+	m.presetHint = &presetSuggestion{}
+	box := ansi.Strip(m.welcomeBox(64, 22))
+	for _, want := range []string{"Click", "Ctrl+B", "tmux keys  ", "tmux pane", "tmux window"} {
+		if !strings.Contains(box, want) {
+			t.Errorf("welcome lost %q beside the sidebar", want)
+		}
+	}
+	for _, row := range strings.Split(box, "\n") {
+		if strings.HasPrefix(row, "╭") && !strings.HasSuffix(row, "╮") {
+			t.Errorf("clipped welcome border %q", row)
+		}
+	}
+}

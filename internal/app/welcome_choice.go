@@ -21,8 +21,8 @@ type welcomeChoice struct {
 }
 
 var (
-	welcomeSimple   = welcomeChoice{"simple", "Simple controls", "Click buttons to open, split and close panes."}
-	welcomeKeyboard = welcomeChoice{"keyboard", "Keyboard", "Press Ctrl+B, then a key. Window mode moves panes."}
+	welcomeSimple   = welcomeChoice{"simple", "Simple controls", "Click to open, split or close a pane."}
+	welcomeKeyboard = welcomeChoice{"keyboard", "Keyboard", "Press Ctrl+B or use window mode."}
 	welcomeTmux     = welcomeChoice{"tmux", "tmux keys", ""}
 )
 
@@ -80,8 +80,13 @@ func (m *OS) welcomeQuestionLines(width int, ui *chromekit.Palette) []string {
 		}
 		lines = append(lines, line)
 	}
-	lines = append(lines, "", coloredText(ui.FgDim, "Press 1, 2 or 3, or click a choice. Esc keeps the keyboard."))
-	lines = append(lines, "", coloredText(ui.FgDim, ansi.Truncate(tmuxGlossary, width, "…")))
+	hint := "Press 1, 2 or 3, or click. Esc keeps keyboard controls."
+	glossary := tmuxGlossary
+	if width < ansi.StringWidth(glossary) {
+		glossary = "A window is a tmux pane. A workspace is a tmux window."
+	}
+	lines = append(lines, "", coloredText(ui.FgDim, ansi.Truncate(hint, width, "…")))
+	lines = append(lines, "", coloredText(ui.FgDim, ansi.Truncate(glossary, width, "…")))
 	return lines
 }
 
