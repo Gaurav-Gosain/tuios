@@ -350,10 +350,10 @@ func runSetWindow(sessionName, windowTarget string, name *string, minimized *boo
 	return nil
 }
 
-func runSendText(sessionName, windowTarget, text string, enter, allowBlocked, jsonOutput bool) error {
+func runSendText(sessionName, windowTarget, text string, enter, submit, allowBlocked, jsonOutput bool) error {
 	t, err := dialTarget(sessionName, windowTarget)
 	if err != nil {
-		return err
+		return reportVerbError(err, jsonOutput)
 	}
 	defer t.Close()
 
@@ -365,12 +365,23 @@ func runSendText(sessionName, windowTarget, text string, enter, allowBlocked, js
 	if allowBlocked {
 		params["allow_blocked"] = true
 	}
-	if enter {
+	if enter || submit {
 		params["submit"] = true
+	}
+	if submit {
+		params["wait"] = true
 	}
 	raw, err := t.client.Call("send-text", t.params(params))
 	if err != nil {
-		return t.explain("send-text", err)
+		return reportVerbError(t.explain("send-text", err), jsonOutput)
+	}
+	if submit {
+		var res struct {
+			Taken bool `json:"taken"`
+		}
+		if jsonx.Unmarshal(raw, &res) != nil || !res.Taken {
+			return errors.New("The daemon did not confirm delivery. Check the pane before you send the prompt again.")
+		}
 	}
 	if jsonOutput {
 		var pretty any
@@ -380,6 +391,10 @@ func runSendText(sessionName, windowTarget, text string, enter, allowBlocked, js
 		return printJSON(pretty)
 	}
 	if id := promptIDOf(raw); id != "" {
+		if submit {
+			fmt.Printf("The prompt was typed and taken.\n%s", answerHint(sessionName, windowTarget, id, true))
+			return nil
+		}
 		fmt.Printf("Typed the text %s%s.\n%s", plainLine(id), t.on(), answerHint(sessionName, windowTarget, id, true))
 	}
 	return nil

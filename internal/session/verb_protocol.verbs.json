@@ -5362,7 +5362,11 @@
       },
       {
         "name": "submit",
-        "description": "Paste the text and submit it with the Enter key of the harness in the pane, after a short wait for the paste to be taken in, as ask-agent does."
+        "description": "Paste the text and press the Enter key for the program in the pane."
+      },
+      {
+        "name": "wait",
+        "description": "With submit, wait for an idle agent to take the prompt. The agent must have an empty input box. Omit paste and allow_blocked."
       },
       {
         "name": "allow_blocked",
@@ -5372,7 +5376,11 @@
     "returns": [
       {
         "name": "id",
-        "description": "With submit, for a pane that runs an agent: the ID of the prompt. Give it to read-agent as answer_to to get the answer to this prompt."
+        "description": "With submit, the ID of the prompt for read-agent with answer_to."
+      },
+      {
+        "name": "taken",
+        "description": "With wait, true when the agent takes the prompt. If tuios cannot confirm delivery, it returns prompt_stalled."
       },
       {
         "name": "window",
@@ -5382,7 +5390,7 @@
     "examples": [
       "{\"id\":1,\"verb\":\"send-text\",\"params\":{\"session\":\"work\",\"text\":\"echo hi\\n\"}}",
       "{\"id\":1,\"verb\":\"send-text\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"text\":\"line one\\nline two\",\"paste\":true}}",
-      "{\"id\":1,\"verb\":\"send-text\",\"params\":{\"session\":\"work\",\"text\":\"Fix the test\\nthen commit\",\"submit\":true}}"
+      "{\"id\":1,\"verb\":\"send-text\",\"params\":{\"session\":\"work\",\"text\":\"echo ready\",\"submit\":true}}"
     ]
   },
   "session-info": {

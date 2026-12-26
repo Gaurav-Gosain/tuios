@@ -160,14 +160,53 @@ func (d *Daemon) watchNotedPrompt(sess *Session, pty *PTY, gate *promptGate, id 
 	if !gate.proves() {
 		return
 	}
-	d.goTracked(func() {
-		switch taken, gone := d.waitPromptTaken(sess, pty, gate, d.promptStall()); {
-		case taken:
-			d.queue.sent.took(id)
-		case !gone && d.ctx.Err() == nil:
-			d.queue.sent.stalled(id)
-		}
-	})
+	d.goTracked(func() { d.waitNotedPrompt(sess, pty, gate, id) })
+}
+
+func (d *Daemon) waitNotedPrompt(sess *Session, pty *PTY, gate *promptGate, id string) (taken, gone bool) {
+	taken, gone = d.waitPromptTaken(sess, pty, gate, d.promptStall())
+	switch {
+	case taken:
+		d.queue.sent.took(id)
+	case !gone && d.ctx.Err() == nil:
+		d.queue.sent.stalled(id)
+	}
+	return taken, gone
+}
+
+func (d *Daemon) confirmPrompt(sess *Session, proof mailProof, gate *promptGate, id string) *verbError {
+	pty := proof.pty
+	taken, gone := d.waitNotedPrompt(sess, pty, gate, id)
+	if taken {
+		return nil
+	}
+	if gone || pty.IsExited() {
+		return newVerbError(ErrVerbPromptStalled, "The pane closed before tuios could confirm delivery. Check the agent before you send the prompt again.")
+	}
+	box := d.inspectPromptBox(sess, gate.windowID, proof, false)
+	if box.literal != "" && pty.humanKeyAt.Load() == proof.keyAt {
+		hint := strings.Clone(box.literal)
+		pty.stalledHint.Store(&hint)
+	}
+	return verbErrCmdVerb(ErrVerbPromptStalled, "tuios sent Enter but could not confirm that the agent took prompt "+id+". "+box.state(),
+		"tuios capture-pane "+paneArgs(sess, gate.windowID), "capture-pane", "Check the pane before you send the prompt again.")
+}
+
+func (d *Daemon) promptBoxState(sess *Session, proof mailProof) string {
+	return d.inspectPromptBox(sess, proof.pty.windowID, proof, false).state()
+}
+
+func (box promptBox) state() string {
+	switch {
+	case box.Form:
+		return "The pane shows a question."
+	case box.Draft:
+		return "The input box contains text."
+	case box.Known && !box.Cut:
+		return "The input box is empty."
+	default:
+		return "tuios cannot see the full input box."
+	}
 }
 
 func (p *sentPrompt) floor() int64 {

@@ -28,6 +28,8 @@ type promptGate struct {
 	harness      string
 	late         bool
 	taken        string
+	clear        func() bool
+	retry        *mailProof
 }
 
 func (d *Daemon) newPromptGate(sess *Session, windowID string) *promptGate {
@@ -40,6 +42,10 @@ func (d *Daemon) newPromptGate(sess *Session, windowID string) *promptGate {
 	w := &st.Windows[i]
 	g.startSeq = w.CompletionSeq
 	g.startState = w.AgentState
+	if d.paneProtocol(windowID) != "" {
+		g.outputCounts = false
+		return g
+	}
 	g.outputCounts = d.outputShowsTaking(sess, w)
 	pty, err := d.resolvePTYForTarget(sess, windowID)
 	if err != nil {
@@ -59,6 +65,9 @@ func (g *promptGate) screenShowsTaken() bool {
 	if v, _ := screenVerdict(g.pty, g.harness, g.reg); !v.ok || v.state != AgentStateWorking {
 		return false
 	}
+	if g.clear != nil {
+		return g.clear()
+	}
 	box := readBox(g.pty, g.harness, g.reg)
 	return box.Known && !box.Draft
 }
@@ -67,6 +76,31 @@ func (d *Daemon) outputShowsTaking(sess *Session, w *WindowState) bool {
 	harnessID := firstNonEmpty(w.AgentHarness, sess.agentClaimFor(w.ID).harness)
 	reg := d.agentMatcher.registry
 	return reg == nil || harnessID == "" || !reg.CanProveWorking(harnessID)
+}
+
+func (d *Daemon) refreshPromptGate(sess *Session, g *promptGate, p mailProof) {
+	if !p.guarded {
+		return
+	}
+	sess.withWindowState(g.windowID, func(w WindowState, ok bool) {
+		if ok {
+			g.startState, g.startSeq = w.AgentState, w.CompletionSeq
+		}
+	})
+	if p.protocol != "" || d.agentMatcher.registry.HasBoxRule(p.harness) {
+		g.clear = func() bool {
+			box := d.readPromptBox(sess, g.windowID, p)
+			return box.Known && !box.Draft && !box.Form && !box.Cut
+		}
+	}
+}
+
+func (g *promptGate) pasteEcho(sess *Session) bool {
+	if g.clear == nil {
+		return false
+	}
+	source := sess.agentClaimFor(g.windowID).source
+	return (source == AgentSourceDetect || source == AgentSourceScreen) && !g.clear()
 }
 
 func (g *promptGate) markSubmitted(at time.Time) {
@@ -92,6 +126,9 @@ func (g *promptGate) observe(ev streamEvent) {
 }
 
 func (g *promptGate) check(sess *Session, last func() int64) bool {
+	if g.taken == AgentStateWorking.Name() && g.pasteEcho(sess) {
+		g.taken = ""
+	}
 	if g.taken != "" {
 		return true
 	}
@@ -99,7 +136,7 @@ func (g *promptGate) check(sess *Session, last func() int64) bool {
 	if i, err := findWindowStateIndex(st.Windows, g.windowID); err == nil {
 		w := st.Windows[i]
 		switch {
-		case w.AgentState == AgentStateWorking:
+		case w.AgentState == AgentStateWorking && (w.AgentStateAt >= g.submittedAt || g.clear == nil && g.startState == AgentStateWorking) && !g.pasteEcho(sess):
 			g.taken = w.AgentState.Name()
 		case g.late:
 		case w.AgentState == AgentStateNeedsInput && g.startState != AgentStateNeedsInput:
@@ -113,7 +150,7 @@ func (g *promptGate) check(sess *Session, last func() int64) bool {
 	if g.taken == "" && g.screenShowsTaken() {
 		g.taken = "screen"
 	}
-	if g.taken == "" && !g.late && g.outputCounts && last != nil && last() > g.submittedAt {
+	if g.taken == "" && !g.late && g.outputCounts && last != nil && last() > g.submittedAt && (g.clear == nil || g.clear()) {
 		g.taken = "output"
 	}
 	return g.taken != ""

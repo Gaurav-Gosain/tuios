@@ -32,7 +32,7 @@ func AgentOnlyCall(verb string, params any) bool {
 	if verbHas(verb, ruleAgent) {
 		return true
 	}
-	if verb != "wait-for" {
+	if verb != "wait-for" && verb != "send-text" {
 		return false
 	}
 	raw, err := jsonx.Marshal(params)
@@ -41,8 +41,15 @@ func AgentOnlyCall(verb string, params any) bool {
 	}
 	var p struct {
 		Condition string `json:"condition"`
+		Wait      bool   `json:"wait"`
 	}
-	return jsonx.Unmarshal(raw, &p) == nil && slices.Contains(agentWaitConditions, p.Condition)
+	if jsonx.Unmarshal(raw, &p) != nil {
+		return false
+	}
+	if verb == "send-text" {
+		return p.Wait
+	}
+	return slices.Contains(agentWaitConditions, p.Condition)
 }
 
 func (d *Daemon) agentsEnabled() bool { return !d.agentsOff.Load() }

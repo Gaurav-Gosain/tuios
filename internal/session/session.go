@@ -1274,8 +1274,10 @@ type PTY struct {
 	offered      atomic.Pointer[SavedProgram]
 	humanKeyAt   atomic.Int64
 	humanDraftAt atomic.Int64
+	stalledHint  atomic.Pointer[string]
 	ownText      atomic.Int64
 	ownTextAt    atomic.Int64
+	priorDraft   atomic.Pointer[mailProof]
 	draftWatch   atomic.Pointer[func()]
 	boxSeen      atomic.Pointer[string]
 
@@ -4203,10 +4205,15 @@ func (p *PTY) unsubscribe(clientID string, only *ptySubscriber) int64 {
 // prompt's Enter, so the input does not join the prompt. See delivery_hold.go.
 func (p *PTY) Write(data []byte) (int, error) {
 	p.deliveryHold.wait()
-	return p.writeNow(data)
+	return p.writeNow(data, nil, nil)
 }
 
-func (p *PTY) writeNow(data []byte) (int, error) {
+func (p *PTY) writeHuman(data []byte, asked bool) (int, error) {
+	p.deliveryHold.wait()
+	return p.writeNow(data, nil, func() { p.noteHumanKeyAt(data, asked) })
+}
+
+func (p *PTY) writeNow(data []byte, check func() *verbError, after func()) (written int, err error) {
 	if p.pty == nil {
 		return 0, errfmt.Errorf("PTY not available")
 	}
@@ -4222,11 +4229,22 @@ func (p *PTY) writeNow(data []byte) (int, error) {
 	}
 	p.inputMu.Lock()
 	defer p.inputMu.Unlock()
+	if check != nil {
+		if verr := check(); verr != nil {
+			return 0, verr
+		}
+	}
+	if after != nil {
+		defer func() {
+			if written > 0 {
+				after()
+			}
+		}()
+	}
 	p.noteLine(data)
 	if _, remote := p.pty.(*remotePane); remote || len(data) <= largeFrame {
 		return p.pty.Write(data)
 	}
-	written := 0
 	for written < len(data) {
 		n, err := p.pty.Write(data[written:min(written+largeFrame, len(data))])
 		written += n

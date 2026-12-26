@@ -212,6 +212,18 @@ func (d *Daemon) mailWakeLook(window string) {
 		w.mu.Unlock()
 		return
 	}
+	target, ok := findWindowStatePtr(sess.GetState(), window)
+	if !ok {
+		return
+	}
+	if target.AgentState == AgentStateUnknown && !d.agentReady(target, fanReadyStates) && d.paneProtocol(window) == "" {
+		if _, front := d.agentInFront(sess, *target); front && sess.scanPaneForAgent(target.PTYID, d.agentMatcher.registry) {
+			target, ok = findWindowStatePtr(sess.GetState(), window)
+			if !ok {
+				return
+			}
+		}
+	}
 	var answers []mailWakeSender
 	for _, s := range senders {
 		if s.finished != "" && s.id > mark {
@@ -235,10 +247,6 @@ func (d *Daemon) mailWakeLook(window string) {
 			}
 		}
 		w.mu.Unlock()
-		return
-	}
-	target, ok := findWindowStatePtr(sess.GetState(), window)
-	if !ok {
 		return
 	}
 	if !d.agentReady(target, fanReadyStates) {

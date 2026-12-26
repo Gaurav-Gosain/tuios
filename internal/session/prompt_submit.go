@@ -84,6 +84,12 @@ func submitPastes(ctx context.Context, pane promptPane, pastes []string, in harn
 
 type submitGuardKey struct{}
 
+type pasteGuardKey struct{}
+
+func withPasteGuard(ctx context.Context, check func(bool) *verbError) context.Context {
+	return context.WithValue(ctx, pasteGuardKey{}, check)
+}
+
 func withSubmitGuard(ctx context.Context, check func() *verbError) context.Context {
 	return context.WithValue(ctx, submitGuardKey{}, check)
 }
@@ -97,40 +103,82 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 		defer release()
 		pane = held
 	}
+	check, _ := ctx.Value(pasteGuardKey{}).(func(bool) *verbError)
+	bracketed := func() bool { return in.BracketedPaste && pane.BracketedPasteOn() }
 	if in.FocusBeforeSubmit && pane.FocusReportingOn() {
+		if check != nil && len(pastes) > 0 {
+			if verr := check(bracketed()); verr != nil {
+				return time.Time{}, verr
+			}
+		}
 		if _, err := pane.Write([]byte(focusInReport)); err != nil {
 			return time.Time{}, errfmt.Errorf("failed to report focus: %w", err)
 		}
 	}
-	bracket := in.BracketedPaste && pane.BracketedPasteOn()
 	for _, text := range pastes {
 		body := promptBody(text)
 		if body == "" && len(pastes) > 1 {
 			continue
 		}
+		bracket := bracketed()
 		if bracket {
 			body = bracketedPasteStart + body + bracketedPasteEnd
 		}
 		pastedAt := time.Now()
 		if body != "" {
-			if _, err := pane.Write([]byte(body)); err != nil {
+			err := writePromptBytes(pane, []byte(body), func() *verbError {
+				if check != nil {
+					if verr := check(bracket); verr != nil {
+						return verr
+					}
+					if now := bracketed(); now != bracket {
+						if verr := check(now); verr != nil {
+							return verr
+						}
+						return inputHeld("the paste mode changed")
+					}
+				}
+				pastedAt = time.Now()
+				return nil
+			})
+			if err != nil {
 				return time.Time{}, errfmt.Errorf("failed to write the prompt: %w", err)
 			}
+			check = nil
 		}
 		if err := waitPasteTaken(ctx, pane, pastedAt, quiet, maxWait); err != nil {
 			return time.Time{}, err
 		}
 	}
-	if check, ok := ctx.Value(submitGuardKey{}).(func() *verbError); ok && check != nil {
-		if verr := check(); verr != nil {
-			return time.Time{}, errfmt.Errorf("the prompt was pasted and not submitted: %w", verr)
+	var submittedAt time.Time
+	err := writePromptBytes(pane, []byte(in.SubmitKey), func() *verbError {
+		if check, _ := ctx.Value(submitGuardKey{}).(func() *verbError); check != nil {
+			if verr := check(); verr != nil {
+				return verr
+			}
 		}
-	}
-	submittedAt := time.Now()
-	if _, err := pane.Write([]byte(in.SubmitKey)); err != nil {
+		submittedAt = time.Now()
+		return nil
+	})
+	if err != nil {
+		if submittedAt.IsZero() {
+			return time.Time{}, errfmt.Errorf("the prompt was pasted and not submitted: %w", err)
+		}
 		return time.Time{}, errfmt.Errorf("failed to submit the prompt: %w", err)
 	}
 	return submittedAt, nil
+}
+
+func writePromptBytes(pane promptPane, data []byte, check func() *verbError) error {
+	if h, ok := pane.(heldPTY); ok {
+		_, err := h.writeNow(data, check, nil)
+		return err
+	}
+	if verr := check(); verr != nil {
+		return verr
+	}
+	_, err := pane.Write(data)
+	return err
 }
 
 func promptBody(text string) string {

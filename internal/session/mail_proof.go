@@ -1,10 +1,17 @@
 package session
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
@@ -68,15 +75,20 @@ const (
 	inputResume
 	inputOwn
 	inputResumeEnded
+	inputSubmit
 )
 
 type mailProof struct {
-	pty     *PTY
-	keyAt   int64
-	harness string
-	front   bool
-	rest    bool
-	unseen  bool
+	pty      *PTY
+	keyAt    int64
+	stamp    int64
+	harness  string
+	front    bool
+	rest     bool
+	unseen   bool
+	guarded  bool
+	protocol string
+	prompt   string
 }
 
 func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string, mailProof) {
@@ -110,7 +122,12 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 		}
 		return "", p
 	}
-	if hid == "" && use != inputMail {
+	p.protocol = d.paneProtocol(window)
+	if use == inputSubmit && p.protocol == "" && !d.agentMatcher.registry.HasBoxRule(hid) {
+		return mailHeldBox, p
+	}
+	p.guarded = use == inputMail || use == inputSubmit || use == inputOwn
+	if hid == "" && !p.guarded {
 		return "", p
 	}
 	if use == inputQueued || use == inputLaunch {
@@ -123,7 +140,7 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 		}
 	}
 	rest := fanReadyStates[target.AgentState.Name()]
-	if target.AgentState == AgentStateNeedsInput || (use == inputMail || use == inputOwn) && !rest {
+	if target.AgentState == AgentStateNeedsInput || p.guarded && !rest {
 		return mailHeldPrompt, p
 	}
 	if use == inputRaw || use == inputKeys {
@@ -135,20 +152,34 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 	p.rest = rest
 	pid, front := d.agentInFront(sess, target)
 	p.front = front && use != inputLaunch && use != inputQueued
-	if !front && (use == inputMail || use == inputAsk || use == inputOwn) {
+	if !front && (p.guarded || use == inputAsk) {
 		return mailHeldGone, p
 	}
+	if p.guarded && p.protocol != "" {
+		box := protocolBox(pty)
+		switch {
+		case box.Form:
+			return mailHeldScreen, p
+		case box.Draft:
+			return mailHeldDraft, p
+		case !box.Known:
+			return mailHeldBox, p
+		}
+		return "", p
+	}
 	reg := d.agentMatcher.registry
-	if _, blocked := screenBlocked(pty, hid, reg); blocked {
+	if v, blocked := screenBlocked(pty, hid, reg); blocked {
 		return mailHeldScreen, p
+	} else if p.guarded && v.ok && !fanReadyStates[v.state.Name()] {
+		return "the agent is not at rest", p
 	}
 	reported := rest && (claim.source == AgentSourceProgram ||
 		claim.source == AgentSourceReport && (target.AgentState == AgentStateDone || target.AgentSessionID != ""))
 	typed := p.keyAt > 0 && !(reported && p.keyAt <= target.AgentStateAt && pty.humanDraftAt.Load() < p.keyAt) && !keyBeforeStart(p.keyAt, pid)
 	typed = typed && front
-	direct := use != inputMail && use != inputQueued
+	direct := !p.guarded && use != inputQueued
 	p.unseen = !front || !typed && (use == inputLaunch || reported && direct)
-	if d.paneProtocol(window) != "" || !reg.HasBoxRule(hid) {
+	if p.protocol != "" || !reg.HasBoxRule(hid) {
 		unsent := pty.humanDraftAt.Load() >= p.keyAt && p.keyAt > target.AgentStateAt
 		if typed && (use != inputQueued || unsent) {
 			return mailHeldKeys, p
@@ -171,13 +202,159 @@ func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string,
 			return mailHeldSmall, p
 		}
 		return mailHeldBox, p
-	case box.Cut && typed:
+	case box.Cut && (typed || use == inputSubmit):
 		return mailHeldCut, p
 	}
 	return "", p
 }
 
+func (d *Daemon) sameDraft(sess *Session, window string, proof mailProof, text string) bool {
+	pty := proof.pty
+	if proof.protocol != "" || !pty.ownsText() || pty.ownTextAt.Load() != proof.stamp {
+		return false
+	}
+	if why, now := d.agentInput(sess, window, inputOwn); why != "" || now.pty != pty || now.keyAt != proof.keyAt || now.harness != proof.harness || now.protocol != "" {
+		return false
+	}
+	proof.prompt = text
+	box := d.inspectPromptBox(sess, window, proof, true)
+	return box.Draft && !box.Cut && box.single && box.line != "" && box.line == text
+}
+
+type promptBox struct {
+	harness.Box
+	line    string
+	single  bool
+	literal string
+}
+
+func (b promptBox) changed(p mailProof) bool {
+	if p.prompt == "" || !b.Draft || b.literal != "" {
+		return false
+	}
+	if b.line == "" {
+		return !b.Cut
+	}
+	text := strings.TrimRight(p.prompt, " \t\n")
+	if b.line == text {
+		return false
+	}
+	if count, ok := strings.CutPrefix(b.line, "[Pasted Content "); ok {
+		if number, ok := strings.CutSuffix(count, " chars]"); ok {
+			if chars, err := strconv.Atoi(number); err == nil {
+				return chars != utf8.RuneCountInString(p.prompt)
+			}
+		}
+	}
+	if strings.HasSuffix(b.line, "]") && (strings.HasPrefix(b.line, "[Pasted Content ") || strings.HasPrefix(b.line, "[Pasted text #")) {
+		return len(text) <= len(b.line) && !strings.Contains(text, "\n")
+	}
+	return true
+}
+
+type draftLayout struct {
+	text      string
+	width     int
+	positions []int
+}
+
+func (l draftLayout) wraps(line, rest, part string) bool {
+	if end := strings.IndexFunc(part, unicode.IsSpace); end >= 0 {
+		part = part[:end]
+	}
+	if part == "" || l.width <= 3 {
+		return false
+	}
+	room := l.width - 3 - ansi.StringWidth(line)
+	spaces := len(rest) - len(strings.TrimLeft(rest, " "))
+	if spaces == 0 && room > 3 {
+		return false
+	}
+	return spaces+ansi.StringWidth(part) > room
+}
+
+func (l draftLayout) continuation(line string, shown []string, start int) int {
+	rest, ok := strings.CutPrefix(l.text, line)
+	if !ok || line == "" {
+		return 0
+	}
+	for i := start + 1; i < len(shown) && rest != ""; i++ {
+		gap := l.positions[i] - l.positions[i-1]
+		part := strings.TrimPrefix(shown[i], "  ")
+		if strings.HasPrefix(rest, "\n") {
+			for range gap {
+				if rest, ok = strings.CutPrefix(rest, "\n"); !ok {
+					return 0
+				}
+			}
+		} else {
+			if gap != 1 || !l.wraps(line, rest, part) {
+				return 0
+			}
+			rest = strings.TrimLeft(rest, " ")
+		}
+		if rest, ok = strings.CutPrefix(rest, part); !ok || part == "" {
+			return 0
+		}
+		if rest == "" {
+			return i - start
+		}
+		line = part
+	}
+	return 0
+}
+
+func (l draftLayout) draftLine(reg *harness.Registry, hid string, tail, shown []string, below int, sent []string) (string, bool) {
+	for i := len(shown) - 1; i >= 0; i-- {
+		row := strings.TrimSpace(shown[i])
+		sign, n := utf8.DecodeRuneInString(row)
+		closing := ""
+		if hid == "omp" && strings.HasPrefix(row, "╰─") {
+			n = len("╰─")
+			if i > 0 && strings.HasPrefix(shown[i-1], "╭") && strings.HasSuffix(shown[i-1], "╮") && strings.HasSuffix(row[n:], "─╯") {
+				closing = "─╯"
+			}
+		} else if !strings.ContainsRune("›»❯>┃", sign) {
+			continue
+		}
+		if len(row) == n {
+			continue
+		}
+		raw, visible := tail[i], shown[i]
+		empty := visible[:strings.IndexRune(visible, sign)+n] + closing
+		tail[i], shown[i] = empty, empty
+		box := reg.ReadMailBox(hid, tail, shown, below, sent...)
+		tail[i], shown[i] = raw, visible
+		line := strings.TrimRight(strings.TrimSuffix(row[n:], closing), " ")
+		line = strings.TrimPrefix(line, " ")
+		if box.Known && !box.Draft && !box.Cut && !box.Form {
+			return line, true
+		}
+		if rows := l.continuation(line, shown, i); rows > 0 {
+			end := i + 1 + rows
+			rawBox := slices.Concat(tail[:i], []string{empty}, tail[end:])
+			visibleBox := slices.Concat(shown[:i], []string{empty}, shown[end:])
+			box = reg.ReadMailBox(hid, rawBox, visibleBox, below, sent...)
+			if box.Known && !box.Draft && !box.Cut && !box.Form {
+				return l.text, false
+			}
+		}
+		if hid == "codex" && (sign == '›' || sign == '»') || hid == "claude-code" && sign == '❯' {
+			return "", false
+		}
+	}
+	return "", false
+}
+
 func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use inputUse, allowBlocked bool) (mailProof, *verbError) {
+	if use == inputSubmit {
+		why, proof := d.agentInput(sess, window, use)
+		if why == "" {
+			proof.pty.ownText.Store(0)
+			sess.talked.Store(window, d.mayActAsHuman(cs))
+		}
+		return proof, inputHeld(why)
+	}
 	if use != inputAsk && d.mayActAsHuman(cs) {
 		if pty, err := d.resolvePTYForTarget(sess, window); err == nil {
 			pty.ownText.Store(0)
@@ -193,7 +370,7 @@ func (d *Daemon) agentTyping(cs *connState, sess *Session, window string, use in
 		return mailProof{}, nil
 	}
 	if why == "" && use != inputKeys {
-		proof.pty.noteOwnText(proof.keyAt)
+		proof.stamp = proof.pty.noteOwnText(proof.keyAt)
 		sess.talked.Store(proof.pty.windowID, false)
 	}
 	return proof, inputHeld(why)
@@ -204,6 +381,22 @@ func (d *Daemon) typingLost(sess *Session, window string, p mailProof) *verbErro
 		return nil
 	}
 	return inputHeld(d.mailProofLost(sess, window, p))
+}
+
+func (d *Daemon) beforePaste(sess *Session, window string, use inputUse, p mailProof) string {
+	if p.pty == nil {
+		return ""
+	}
+	why, now := d.agentInput(sess, window, use)
+	switch {
+	case why != "":
+		return why
+	case p.pty != now.pty || p.harness != now.harness || p.protocol != now.protocol || p.front && !now.front:
+		return mailHeldGone
+	case now.keyAt != p.keyAt:
+		return mailHeldTyping
+	}
+	return ""
 }
 
 func inputHeld(why string) *verbError {
@@ -229,19 +422,48 @@ func (d *Daemon) mailProofLost(sess *Session, window string, p mailProof) string
 	if p.pty.humanKeyAt.Load() != p.keyAt {
 		return mailHeldKey
 	}
+	if p.stamp != 0 && (!p.pty.ownsText() || p.pty.ownTextAt.Load() != p.stamp) {
+		return mailHeldDraft
+	}
 	if p.harness == "" && !p.front {
 		return ""
 	}
 	if p.harness != firstNonEmpty(target.AgentHarness, claim.harness) || target.AgentState == AgentStateNeedsInput {
 		return mailHeldDialog
 	}
+	if p.guarded && p.protocol != d.paneProtocol(window) {
+		return mailHeldGone
+	}
+	if p.guarded && p.protocol != "" {
+		box := protocolBox(p.pty)
+		if !fanReadyStates[target.AgentState.Name()] || !box.Known {
+			return mailHeldDialog
+		}
+		if box.Draft && p.prompt != "" {
+			width, _ := p.pty.Size()
+			text := agentproto.PromptText(p.prompt, width)
+			if strings.Contains(text, "\t") {
+				text = diffview.ExpandTabs("> "+text, nil)[2:]
+			}
+			if box.line != strings.TrimRight(text, " \t") {
+				return mailHeldDraft
+			}
+		}
+		if _, front := d.agentInFront(sess, target); !front {
+			return mailHeldGone
+		}
+		return ""
+	}
 	reg := d.agentMatcher.registry
-	if _, blocked := screenBlocked(p.pty, p.harness, reg); blocked {
+	if v, blocked := screenBlocked(p.pty, p.harness, reg); blocked || p.guarded && v.ok && !fanReadyStates[v.state.Name()] {
 		return mailHeldDialog
 	}
 	echo := !reg.HasBoxRule(p.harness) && (claim.source == AgentSourceDetect || claim.source == AgentSourceScreen)
 	if d.paneProtocol(window) == "" && reg.HasBoxRule(p.harness) {
-		box := d.readMailBox(sess, window, p.pty, p.harness)
+		box := d.inspectPromptBox(sess, window, p, p.prompt != "")
+		if box.changed(p) {
+			return mailHeldDraft
+		}
 		if box.Form || !box.Known && !p.unseen {
 			return mailHeldDialog
 		}
@@ -264,7 +486,7 @@ func (d *Daemon) agentInFront(sess *Session, w WindowState) (pid int, front bool
 		return 0, false
 	}
 	if d.paneProtocol(w.ID) != "" {
-		return info.pid, true
+		return info.pid, info.atShell() && len(info.argv) >= 2 && info.argv[1] == "agent-proto"
 	}
 	det, known := d.agentMatcher.identifyDetail(info)
 	if w.AgentHarness != "" {
@@ -279,13 +501,96 @@ func keyBeforeStart(keyAt int64, pid int) bool {
 }
 
 func (d *Daemon) readMailBox(sess *Session, window string, pty *PTY, hid string) harness.Box {
-	_, rows := pty.Size()
-	tail, shown, below := pty.tailShownBelow(rows)
-	box := d.agentMatcher.registry.ReadMailBox(hid, tail, shown, below, d.activity.prompts(sess.ID, window)...)
+	return d.readPromptBox(sess, window, mailProof{pty: pty, harness: hid})
+}
+
+func (d *Daemon) readPromptBox(sess *Session, window string, p mailProof) harness.Box {
+	return d.inspectPromptBox(sess, window, p, false).Box
+}
+
+func (d *Daemon) inspectPromptBox(sess *Session, window string, p mailProof, compare bool) promptBox {
+	pty, hid := p.pty, p.harness
+	if d.paneProtocol(window) != "" {
+		return protocolBox(pty)
+	}
+	width, rows := pty.Size()
+	var layout draftLayout
+	if compare && p.prompt != "" {
+		layout = draftLayout{text: strings.TrimRight(p.prompt, " \t\n"), width: width, positions: make([]int, rows)}
+	}
+	tail, shown, below := pty.tailShownAt(rows, layout.positions)
+	reg := d.agentMatcher.registry
+	sent := d.activity.prompts(sess.ID, window)
+	box := promptBox{Box: reg.ReadMailBox(hid, tail, shown, below, sent...)}
+	if compare && p.prompt != "" && box.Draft && !box.Cut {
+		box.line, box.single = layout.draftLine(reg, hid, tail, shown, below, sent)
+	}
 	if box.Known {
 		pty.noteBoxSeen(hid)
+		at := pty.humanDraftAt.Load()
+		typed := at != 0 && at == pty.humanKeyAt.Load()
+		stalled := pty.stalledHint.Load()
+		if !box.Draft && (typed || p.prompt != "" || stalled != nil) {
+			hint := visibleBoxHint(hid, shown)
+			if hint != "" && hint == strings.TrimSpace(p.prompt) {
+				box.literal = hint
+			}
+			if stalled != nil && *stalled != hint && !box.Cut {
+				pty.stalledHint.CompareAndSwap(stalled, nil)
+			}
+			box.Draft = hint != "" && (typed || box.literal != "" || stalled != nil && *stalled == hint)
+		}
 	}
 	return box
+}
+
+func visibleBoxHint(hid string, shown []string) string {
+	for i := len(shown) - 1; i >= 0; i-- {
+		row := strings.TrimSpace(shown[i])
+		switch hid {
+		case "crush", "antigravity":
+			if rest, ok := strings.CutPrefix(row, ">"); ok {
+				return strings.TrimSpace(rest)
+			}
+		case "codex", "letta":
+			if strings.HasPrefix(row, "›") || strings.HasPrefix(row, "»") {
+				return strings.TrimSpace(strings.TrimLeft(row, "›»"))
+			}
+		case "omp":
+			if len(shown)-i > 3 {
+				return ""
+			}
+			if strings.Contains(row, " to change thinking effort") || strings.Contains(row, " to see ") && strings.Contains(row, " running agent") {
+				return strings.TrimSpace(strings.Trim(row, "╰─╯❯▐▌▎"))
+			}
+		case "opencode":
+			if len(shown)-i > 7 {
+				return ""
+			}
+			if rest, ok := strings.CutPrefix(row, "┃"); ok && strings.HasPrefix(strings.TrimSpace(rest), "Ask anything…") {
+				return strings.TrimSpace(rest)
+			}
+		default:
+			return ""
+		}
+	}
+	return ""
+}
+
+func protocolBox(pty *PTY) promptBox {
+	tail, shown, _ := pty.tailShownBelow(1)
+	if len(tail) != 1 {
+		return promptBox{}
+	}
+	switch {
+	case strings.HasPrefix(tail[0], "answer>"):
+		return promptBox{Box: harness.Box{Form: true}}
+	case tail[0] == "> type a prompt" && shown[0] == ">":
+		return promptBox{Box: harness.Box{Known: true}}
+	case strings.HasPrefix(shown[0], "> "):
+		return promptBox{Box: harness.Box{Known: true, Draft: true}, line: shown[0][2:]}
+	}
+	return promptBox{}
 }
 
 func readBox(pty *PTY, hid string, reg *harness.Registry) harness.Box {

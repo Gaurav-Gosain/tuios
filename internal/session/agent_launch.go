@@ -397,22 +397,41 @@ func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string
 		return PromptNotSent, why, 0, nil
 	}
 	pty := proof.pty
-	pty.noteOwnText(proof.keyAt)
+	if len(pastes) == 0 {
+		return PromptNotSent, mailHeldBox, 0, nil
+	}
+	proof.stamp = pty.noteOwnText(proof.keyAt)
 	clean := make([]string, len(pastes))
 	for i, paste := range pastes {
 		clean[i], _ = invisible.StripHidden(paste)
 	}
 	pastes = clean
+	if (proof.guarded || use == inputQueued) && len(pastes) == 1 {
+		proof.prompt = promptBody(pastes[0])
+	}
 	gate := d.newPromptGate(sess, windowID)
+	before := ""
+	ctx := withPasteGuard(d.ctx, func(bracket bool) *verbError {
+		before = d.beforePaste(sess, windowID, use, proof)
+		if before == "" && use == inputMail && !bracket && strings.Contains(promptBody(pastes[0]), "\n") {
+			before = "the agent turned off bracketed paste"
+		}
+		return inputHeld(before)
+	})
 	held := ""
-	ctx := withSubmitGuard(d.ctx, func() *verbError {
+	ctx = withSubmitGuard(ctx, func() *verbError {
 		held = d.mailProofLost(sess, windowID, proof)
 		if held == "" {
+			d.refreshPromptGate(sess, gate, proof)
 			return nil
 		}
 		return newVerbError(ErrVerbAgentBlocked, held)
 	})
 	at, err := submitPastes(ctx, pty, pastes, d.inputProfileFor(sess, windowID))
+	if before != "" {
+		pty.ownText.CompareAndSwap(proof.keyAt+1, 0)
+		return PromptNotSent, before, 0, nil
+	}
 	if held != "" {
 		return PromptStalled, held, time.Now().UnixNano(), gate
 	}
@@ -425,16 +444,37 @@ func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string
 	}
 	stall := d.promptStall()
 	taken, gone := d.waitPromptTaken(sess, pty, gate, stall)
+	if !taken && !gone && len(pastes) == 1 && proof.protocol == "" && d.ownTextInBox(sess, windowID) {
+		text := promptBody(pastes[0])
+		retry := withSubmitGuard(d.ctx, func() *verbError {
+			if gate.check(sess, pty.LastOutput) {
+				taken = true
+				return inputHeld("the agent already took the prompt")
+			}
+			if !d.sameDraft(sess, windowID, proof, text) {
+				return inputHeld(mailHeldDraft)
+			}
+			proof.guarded = true
+			d.refreshPromptGate(sess, gate, proof)
+			return nil
+		})
+		if again, err := submitPastes(retry, pty, nil, d.inputProfileFor(sess, windowID)); err == nil {
+			at = again
+			gate.markSubmitted(at)
+			taken, gone = d.waitPromptTaken(sess, pty, gate, stall)
+			if use == inputQueued && !taken && !gone {
+				proof.prompt = text
+				gate.retry = &proof
+			}
+		}
+	}
 	switch {
 	case gone:
 		return PromptNotSent, "The agent's window closed as the prompt was typed.", at.UnixNano(), nil
-	case !taken && use != inputOwn && d.ownTextInBox(sess, windowID):
-		status, note, again, next := d.typePromptWhile(sess, windowID, nil, submitted, inputOwn)
-		if status == PromptNotSent {
-			return PromptStalled, note, at.UnixNano(), gate
-		}
-		return status, note, again, next
 	case !taken:
+		if use == inputLaunch && len(pastes) == 1 {
+			proof.rememberDraft(promptBody(pastes[0]))
+		}
 		return PromptStalled, "The prompt was typed and Enter was sent, and the agent showed no sign of taking it within " + stall.String() + ". Look at the pane before sending it again: it may be in the input box, waiting for Enter.", at.UnixNano(), gate
 	}
 	return PromptSent, "", at.UnixNano(), gate
