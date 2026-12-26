@@ -78,9 +78,12 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 			return inputHeld(mailHeldTyping)
 		}
 		if protocol != "" {
-			tail, shown, _ := pty.tailShownBelow(1)
-			if len(tail) != 1 || shown[0] != ">" || !strings.HasPrefix(tail[0], "> working") {
-				return inputHeld("the pane does not show a running turn")
+			box := protocolBox(pty)
+			if box.Form {
+				return inputHeld(mailHeldScreen)
+			}
+			if box.Draft {
+				return inputHeld(mailHeldDraft)
 			}
 			return nil
 		}

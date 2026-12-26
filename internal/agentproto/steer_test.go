@@ -54,3 +54,26 @@ func TestSteerActiveTurn(t *testing.T) {
 	notify(p, "turn/completed", map[string]any{"turn": map[string]any{"id": "busy", "status": "completed"}})
 	<-done
 }
+
+func TestTurnRequestCannotAnswerAQuestion(t *testing.T) {
+	a := newFakeAgent()
+	var out bytes.Buffer
+	s := Session{Agent: a, work: workTurn, Out: &out, r: newRenderer(), perms: []*Permission{{}}}
+	for _, text := range []string{"", "1"} {
+		var parser keyParser
+		keys := parser.feed(TurnInput(text))
+		if len(keys) != 1 {
+			t.Fatal(keys)
+		}
+		s.onKey(context.Background(), keys[0], nil)
+		if len(a.cancels) > 0 || len(s.perms) != 1 || len(s.buf) > 0 {
+			t.Fatal("the request changed a question")
+		}
+	}
+	s.perms = nil
+	var parser keyParser
+	s.onKey(context.Background(), parser.feed(TurnInput(""))[0], nil)
+	if len(a.cancels) != 1 {
+		t.Fatal("the running turn received no stop")
+	}
+}
