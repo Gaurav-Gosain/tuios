@@ -395,7 +395,7 @@ func (r *handoffRun) prepare() error {
 	r.undo = append(r.undo, d.resumeFinishes)
 	d.flushAgentEnds()
 	if len(d.ends.waiting()) != 0 {
-		return errors.New("Agent notices still need space in the outbox. Check the host connection and retry the upgrade.")
+		return errors.New("agent notices still need space in the outbox. Check the host connection and retry the upgrade")
 	}
 	if !d.prepareSavedState() {
 		return d.saveRefusal()
@@ -595,7 +595,7 @@ func (r *handoffRun) commit() error {
 	if !d.requiredSavesReady(time.Now().Add(saveReplyWait)) {
 		late = d.saveRefusal()
 	} else if !r.bin.accepts.AgentNews && !d.outbox.legacyNewsReady() {
-		late = errors.New("The previous version cannot send all queued notices. Wait for delivery or select a newer version.")
+		late = errors.New("the previous version cannot send all queued notices. Wait for delivery or select a newer version")
 	} else if !d.mailUnchanged(r.mailID) {
 		late = errHandoffMail
 	} else if !d.log.handOver(time.Now().Add(saveReplyWait)) {

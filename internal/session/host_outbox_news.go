@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-var errNewsWaiting = errors.New("TUIOS will check the notices again before delivery.")
+var errNewsWaiting = errors.New("TUIOS will check the notices again before delivery")
 
 func (o *hostOutbox) newsEntryLocked(id uint64) *outboxEntry {
 	for i := range o.entries {
@@ -57,7 +57,7 @@ func (o *hostOutbox) sendNews(id uint64) (json.RawMessage, error) {
 			if unsent {
 				o.unselectNews(e)
 			}
-			return nil, errors.New("TUIOS could not save the notices. It will retry delivery.")
+			return nil, errors.New("TUIOS could not save the notices. It will retry delivery")
 		}
 
 		raw, checked := o.d.currentNews(e)
