@@ -55,7 +55,7 @@ func startPoolOn(t *testing.T, buildCap int, back bool, buildBin string) poolPai
 	base, origin := fanFixture(t)
 	t.Setenv("TUIOS_WORKTREE_DIR", "")
 	claudeDir, _ := poolAgentBin(t)
-	t.Setenv("PATH", claudeDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", claudeDir+string(os.PathListSeparator)+pathWithout(t, "codex"))
 	remote := remoteMachine(t)
 	p := poolPair{base: base, remote: remote}
 
