@@ -43,7 +43,8 @@ type handoffQueueEntry struct {
 	Conv     string `json:"conv,omitempty"`
 	Sender   string `json:"sender,omitempty"`
 
-	Expect *paneExpect `json:"expect,omitempty"`
+	Expect    *paneExpect `json:"expect,omitempty"`
+	Submitted int64       `json:"submitted,omitempty"`
 }
 
 type handoffQueuePart struct {
@@ -159,7 +160,7 @@ func (e *queueEntry) handoffRecord() handoffQueueEntry {
 	o := e.origin
 	rec := handoffQueueEntry{
 		ID: e.id, Text: []byte(e.text), By: e.by, From: e.from, At: e.at, Size: e.size,
-		Stalled: e.state != queueWaiting, Asks: e.asks, Restored: e.restored, Conv: e.conv, Sender: e.sender, Expect: e.expect,
+		Stalled: e.state != queueWaiting, Asks: e.asks, Restored: e.restored, Conv: e.conv, Sender: e.sender, Expect: e.expect, Submitted: e.submitted,
 		Origin: handoffQueueOrigin{
 			Kind: o.kind, Window: o.window, Session: o.session, Hosted: o.hosted,
 			Outside: o.outside, Peer: o.peer, Keyed: o.keyed, Conn: o.conn,
@@ -200,7 +201,7 @@ func (q *agentQueues) restorePaneLocked(rec *handoffQueuePane) {
 				kind: o.Kind, window: o.Window, session: o.Session, hosted: o.Hosted,
 				outside: o.Outside, peer: o.Peer, keyed: o.Keyed, conn: o.Conn,
 			},
-			asks: r.Asks, restored: r.Restored, conv: r.Conv, sender: r.Sender, expect: r.Expect,
+			asks: r.Asks, restored: r.Restored, conv: r.Conv, sender: r.Sender, expect: r.Expect, submitted: r.Submitted,
 		}
 		switch {
 		case r.Asks != "":
