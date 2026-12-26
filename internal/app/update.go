@@ -2147,14 +2147,10 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.announceUpgradeFollowed()
 		}
 
-		if m.IsDaemonSession && m.DaemonClient != nil {
-			m.DaemonClient.SetOwnLayoutReserve(m.OwnLayoutReserve())
-			_ = m.DaemonClient.NotifyTerminalSize(msg.Width, msg.Height)
-		}
-
+		sizeChanged := oldWidth != msg.Width || oldHeight != msg.Height
+		soloResize := m.reportViewportSize(msg.Width, msg.Height, sizeChanged)
 		if m.RestoredFromState {
 			m.RestoredFromState = false
-			sizeChanged := oldWidth != msg.Width || oldHeight != msg.Height
 			if sizeChanged {
 				if m.IsDaemonSession && m.AutoTiling {
 					m.LogInfo("[RESIZE] Daemon mode restore: tiling to %dx%d (was %dx%d)",
@@ -2164,6 +2160,9 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 						m.EffectiveHeight = msg.Height
 					}
 					m.TileAllWindows()
+					if soloResize {
+						m.SyncDaemonPTYDimensions()
+					}
 				} else if m.AutoTiling {
 					m.LogInfo("[RESIZE] Retiling restored session to fit new terminal size (%dx%d -> %dx%d)",
 						oldWidth, oldHeight, msg.Width, msg.Height)
@@ -2192,6 +2191,9 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 		if m.AutoTiling {
 			m.TileAllWindows()
+			if soloResize {
+				m.SyncDaemonPTYDimensions()
+			}
 		} else if msg.Width < oldWidth || msg.Height < oldHeight {
 			m.ClampWindowsToView()
 		}
@@ -3372,4 +3374,23 @@ func isPersonInput(msg tea.Msg) bool {
 		return true
 	}
 	return false
+}
+
+func (m *OS) reportViewportSize(width, height int, sizeChanged bool) bool {
+	c := m.DaemonClient
+	if !m.IsDaemonSession || c == nil {
+		return false
+	}
+	reserve := m.OwnLayoutReserve()
+	c.SetOwnLayoutReserve(reserve)
+	if c.NotifyTerminalSize(width, height) != nil {
+		return false
+	}
+	if !sizeChanged || m.AttachedHost == "" || !m.AutoTiling || m.sessionClients != 1 ||
+		c.IsViewOnly() || !c.SessionSizedBySelf() {
+		return false
+	}
+	m.EffectiveWidth, m.EffectiveHeight = session.SoloLayoutSize(width, height)
+	m.SessionReserve = reserve
+	return true
 }

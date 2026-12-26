@@ -30,6 +30,11 @@ const (
 	minClientHeight = 6
 )
 
+// SoloLayoutSize is the size all policies use for a single sizing client.
+func SoloLayoutSize(w, h int) (int, int) {
+	return clampClientSize(w, h)
+}
+
 func clampClientSize(w, h int) (int, int) {
 	return max(w, minClientWidth), max(h, minClientHeight)
 }
