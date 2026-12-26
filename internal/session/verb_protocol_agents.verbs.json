@@ -703,7 +703,7 @@
       },
       {
         "name": "expect",
-        "description": "Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. The queue checks the agent and conversation again before delivery. If the pane closes or the agent leaves, the Inbox shows the failure."
+        "description": "Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. The queue checks the agent and conversation again before delivery. If the pane closes or the agent leaves, the Inbox reports a failure only when the daemon knows the message is unsent."
       }
     ],
     "returns": [

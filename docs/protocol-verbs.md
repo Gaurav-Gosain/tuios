@@ -4210,7 +4210,7 @@ Queue a message for the agent in a pane, typed as a prompt once the agent has be
 | `from` | string |  |  | The window the message is from. From a pane, its own; omit it there. human needs human_nonce. |
 | `client_id` | string |  |  | Use a random ID of at most 128 bytes. Reuse it for a retry from the same sender to the same pane. The reply includes duplicate set to true. The daemon keeps up to 256 IDs per sender for 7 days across restarts. It keeps at most 4096 IDs in total. Omit client_id with host. |
 | `host` | string |  |  | A machine from [hosts]: queue for a pane there. This daemon passes the message to that machine's daemon over the link, where it is queued by link:THIS-MACHINE and typed. Session and window name the pane there. Only a caller outside every pane may send one; the far machine's policy for this one must allow write, and files for a block or an image. |
-| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. The queue checks the agent and conversation again before delivery. If the pane closes or the agent leaves, the Inbox shows the failure. |
+| `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the agent in front. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. The queue checks the agent and conversation again before delivery. If the pane closes or the agent leaves, the Inbox reports a failure only when the daemon knows the message is unsent. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -5545,7 +5545,7 @@ Send literal text to a window's PTY. From a pane, window is required.
 
 | Result field | Type | Description |
 |---|---|---|
-| `id` | string | With submit, the ID of the prompt for read-agent with answer_to. |
+| `id` | string | With submit, the daemon returns a prompt ID only for nonblank text sent to an agent. Use this ID as answer_to in read-agent. |
 | `taken` | bool | With wait, true when the agent takes the prompt. If tuios cannot confirm delivery, it returns prompt_stalled. |
 | `window` | string | The window id of the pane that got the text. |
 

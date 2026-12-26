@@ -5392,7 +5392,7 @@
     "returns": [
       {
         "name": "id",
-        "description": "With submit, the ID of the prompt for read-agent with answer_to."
+        "description": "With submit, the daemon returns a prompt ID only for nonblank text sent to an agent. Use this ID as answer_to in read-agent."
       },
       {
         "name": "taken",

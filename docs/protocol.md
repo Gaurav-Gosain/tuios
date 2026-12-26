@@ -4049,24 +4049,35 @@ Response (shortened):
 
 ### send-text
 
-Send literal text to a window's PTY. Unlike send-keys the text is written to the
-PTY verbatim with no key parsing, so it is always safe and always goes straight
-to the daemon owned PTY. Include a trailing newline to submit a line.
+By default, the daemon writes `text` to the window's PTY without parsing
+keys. Include a trailing newline to submit a line.
 
-Params: `session` (optional), `window` (optional), `text` (required),
-`paste` (optional, default false), `submit` (optional, default false).
+Use `session` and `window` to select the pane. Use `expect` to set conditions
+on the pane. The optional flags `paste`, `submit`, `wait` and `allow_blocked`
+default to false.
 
 With `paste`, the text goes in as a paste. Control characters other than tab,
 line feed and carriage return are removed. The text is wrapped in the
 bracketed paste delimiters when the program in the pane turned bracketed
 paste on. The tmux shim's `paste-buffer` uses it.
 
-With `submit: true`, the text is typed the way `ask-agent` types a prompt: as
-one paste, in bracketed paste delimiters when the program in the pane has
-bracketed paste on, then a short wait for the paste to be taken in, then the
-Enter key of the harness in the pane. When the pane runs an agent, the result
-has `id`. Give the `id` to [`read-agent`](#read-agent) as
-`answer_to`.
+With `submit: true`, the daemon pastes the text once. It uses bracketed
+paste when the program enables it. After a short pause, the daemon presses
+the program's Enter key. By default, it returns without waiting for the
+agent to take the prompt. The result includes a prompt `id` only for
+nonblank text sent to an agent. Pass the `id` to [`read-agent`](#read-agent)
+as `answer_to`.
+
+Set `wait: true` with `submit: true` to wait for the agent to take the
+prompt. Omit `paste` and `allow_blocked`. The agent must be `idle` or
+`done` with an empty input box. The daemon rejects a prompt that is blank
+after it filters the paste. Multiline prompts require bracketed paste.
+The daemon returns `taken: true` when the agent takes the prompt.
+If the daemon cannot confirm delivery, it returns `prompt_stalled`.
+Check the pane before you send the prompt again.
+
+The CLI sets both `submit` and `wait` with `--submit` and checks for
+`taken: true`. With `--enter`, it sets `submit` and omits `wait`.
 
 Request:
 
