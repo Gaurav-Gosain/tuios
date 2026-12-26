@@ -327,9 +327,6 @@ func remoteText(line uv.Line, buf []vt.TextCell) []vt.TextCell {
 	buf = buf[:0]
 	for i := range line {
 		c := &line[i]
-		if c.Width == 0 && c.Content == "" {
-			continue
-		}
 		buf = append(buf, vt.TextCell{Content: []byte(c.Content), Width: c.Width})
 	}
 	return buf

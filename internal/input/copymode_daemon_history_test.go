@@ -521,3 +521,28 @@ func TestLineSelectionEndsOnAnUnloadedPage(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchColumnOnDaemonPage(t *testing.T) {
+	d := newDaemonPane(t, 5000, 10)
+	_, _ = d.Write([]byte("界文 ab zebra\r\n" + daemonLines(11, 2000)))
+	o, w := paneOnDaemon(t, d, 1000, pagesOf(d))
+	w.PTYDataChan = make(chan struct{}, 1)
+	w.ScrollbackLine(10)
+	select {
+	case <-w.PTYDataChan:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the client did not load the history page")
+	}
+
+	w.EnterCopyMode()
+	typeCopyKeys(o, w, "/zebra", "enter")
+	want := terminal.SearchMatch{Line: 10, StartX: 8, EndX: 13}
+	if got := w.CopyMode.SearchMatches; len(got) != 1 || got[0] != want {
+		t.Fatalf("search found %+v, want %+v", got, want)
+	}
+	typeCopyKeys(o, w, "v4l")
+	_, cmd := HandleCopyModeKey(key("y"), o, w)
+	if got := clipboardOf(t, cmd); got != "zebra" {
+		t.Fatalf("copied %q, want zebra", got)
+	}
+}
