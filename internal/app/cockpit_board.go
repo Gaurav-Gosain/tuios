@@ -480,7 +480,7 @@ func (m *OS) applySpawnPrompt(msg spawnPromptMsg) tea.Cmd {
 		m.spawnFollowTask(s)
 	}
 	if msg.of.start {
-		return m.spawnStart()
+		return m.spawnStartAs(s.startNonce)
 	}
 	return nil
 }

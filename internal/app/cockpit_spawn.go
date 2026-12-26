@@ -31,6 +31,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -81,6 +82,7 @@ type spawnSheet struct {
 	folderEd                   *composer.Model
 	folderItems                []spawnItem
 	startWhenRead              bool
+	startNonce                 string
 	field                      spawnField
 	agents                     []spawnAgent
 	agent                      int
@@ -199,7 +201,7 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 	ck.spawnGen++
 	s.gen = ck.spawnGen
 	s.folder = m.spawnFolder()
-	s.startWhenRead = false
+	s.startWhenRead, s.placing = false, false
 	s.folderItems = m.spawnFolderItems(s.folder)
 	m.spawnWireTask(s)
 	m.spawnSeen(s)
@@ -263,16 +265,17 @@ func (m *OS) applySpawnPlaced(msg spawnPlacedMsg) tea.Cmd {
 		s.place, s.placeErr = nil, printableTitle(why)
 		if msg.start {
 			s.starting, s.field, s.notice = false, spMachine, "No machine can start the agent now. Pick a machine, or fix one."
+			return nil
 		}
-		return nil
+		return m.spawnStartAfterWait(s)
 	}
 	s.place, s.placeErr = msg.ans, ""
 	if !msg.start {
-		return nil
+		return m.spawnStartAfterWait(s)
 	}
 	s.starting = false
 	s.placed, s.placedHost, s.placedTaskHost = true, msg.ans.Host, msg.ans.TaskHost
-	return m.spawnStart()
+	return m.spawnStartAs(s.startNonce)
 }
 
 func (m *OS) spawnWireTask(s *spawnSheet) {
@@ -592,6 +595,9 @@ func spawnLoadAvg() (float64, bool) {
 
 func spawnInfoCmd(gen uint64, folder string) tea.Cmd {
 	return func() tea.Msg {
+		if hold := testknob.Millis("agents_read_hold_ms"); hold > 0 {
+			time.Sleep(hold)
+		}
 		msg := spawnInfoMsg{gen: gen, folder: folder}
 		if reg, _ := harness.Load(harness.UserDir()); reg != nil {
 			for _, id := range reg.IDs() {
@@ -690,11 +696,32 @@ func (m *OS) applySpawnInfo(msg spawnInfoMsg) tea.Cmd {
 	if s.base.Empty() && s.head != "" {
 		s.base.SetText(s.head)
 	}
+	return batchCmds(m.spawnPlaceCmd(s, false), m.spawnStartAfterWait(s))
+}
+
+const (
+	spawnReadsAgents  = "tuios looks for the agents and reads the folder. The agent starts when that is done."
+	spawnFindsMachine = "tuios looks for the machine with the most room. The agent starts when that is done."
+)
+
+func (m *OS) spawnWait(s *spawnSheet, nonce, why string) tea.Cmd {
+	s.startNonce = nonce
+	s.startWhenRead, s.field, s.notice, s.list = true, spStart, why, false
+	return nil
+}
+
+func (s *spawnSheet) spawnStopWait() {
 	if s.startWhenRead {
-		s.startWhenRead = false
-		return batchCmds(m.spawnPlaceCmd(s, false), m.spawnStart())
+		s.startWhenRead, s.notice = false, ""
 	}
-	return m.spawnPlaceCmd(s, false)
+}
+
+func (m *OS) spawnStartAfterWait(s *spawnSheet) tea.Cmd {
+	if !s.startWhenRead || !s.read {
+		return nil
+	}
+	s.spawnStopWait()
+	return m.spawnStartAs(s.startNonce)
 }
 
 func (s *spawnSheet) spawnCanWorktree() bool {
@@ -763,6 +790,7 @@ func (m *OS) CockpitSpawnPaste(text string) tea.Cmd {
 	if ed == nil {
 		return nil
 	}
+	s.spawnStopWait()
 	defer m.spawnFollowTask(s)
 	if ed == s.task {
 		return m.composerPasteCmd(ed, "", text)
@@ -778,6 +806,7 @@ func (m *OS) CockpitSpawnKey(msg tea.KeyPressMsg) tea.Cmd {
 	if s == nil {
 		return nil
 	}
+	s.spawnStopWait()
 	before, field := s.agentID(), s.field
 	cmd := m.spawnKey(s, msg)
 	cmd = batchCmds(cmd, m.spawnFolderLeft(s, field))
@@ -1282,7 +1311,9 @@ func (s *spawnSheet) spec(i int) string {
 	return cmd
 }
 
-func (m *OS) spawnStart() tea.Cmd {
+func (m *OS) spawnStart() tea.Cmd { return m.spawnStartAs(m.inboxNonce()) }
+
+func (m *OS) spawnStartAs(nonce string) tea.Cmd {
 	s := m.Inbox.ck.spawn
 	if s == nil {
 		return nil
@@ -1297,11 +1328,11 @@ func (m *OS) spawnStart() tea.Cmd {
 		if !ok {
 			return nil
 		}
-		s.startWhenRead = true
+		s.startWhenRead, s.startNonce, s.notice = true, nonce, spawnReadsAgents
 		return cmd
 	}
 	if r := s.reading; r != nil && s.task.Text() == r.title {
-		r.start = true
+		r.start, s.startNonce = true, nonce
 		return fail(spStart, spawnReadsPrompt)
 	}
 	if _, ok := s.task.Submit(); !ok {
@@ -1311,15 +1342,18 @@ func (m *OS) spawnStart() tea.Cmd {
 	branch := strings.TrimSpace(s.branch.Text())
 	if s.anyPicked() && !s.anyHere() && !s.placed {
 		switch {
-		case s.starting || s.placing:
+		case s.starting:
 			return fail(spStart, "This sheet is starting its agents. Wait for the result.")
 		case !s.read:
-			return fail(spStart, "Reading the folder and the agents. Try again in a moment.")
+			return m.spawnWait(s, nonce, spawnReadsAgents)
+		case s.placing:
+			return m.spawnWait(s, nonce, spawnFindsMachine)
 		case task == "":
 			return fail(spTask, "Write the task first.")
 		case len(s.agents) == 0:
 			return fail(spAgent, "No agent is known on this machine.")
 		}
+		s.startNonce = nonce
 		s.starting, s.notice = true, "Finding the machine with the most room."
 		return m.spawnPlaceCmd(s, true)
 	}
@@ -1331,7 +1365,7 @@ func (m *OS) spawnStart() tea.Cmd {
 	case s.starting:
 		return fail(spStart, "This sheet is starting its agents. Wait for the result.")
 	case !s.read:
-		return fail(spStart, "Reading the folder and the agents. Try again in a moment.")
+		return m.spawnWait(s, nonce, spawnReadsAgents)
 	case task == "":
 		return fail(spTask, "Write the task first.")
 	case len(ckDraftImages(s.task)) > 0 && s.host() != "":
@@ -1417,7 +1451,7 @@ func (m *OS) spawnStart() tea.Cmd {
 	default:
 		m.ShowNotification("Starting "+s.agents[s.agent].cmd+" in a new worktree"+where+".", "info", m.Settings.NotificationDuration)
 	}
-	call, nonce, card := m.inboxCaller(), m.inboxNonce(), s.card
+	call, card := m.inboxCaller(), s.card
 	parts, stashIn := s.task.Parts(), m.SessionName
 	elsewhere := ""
 	if card != nil && host != card.host {
@@ -1543,6 +1577,7 @@ func (m *OS) applySpawnStarted(msg spawnStartedMsg) {
 
 func (m *OS) spawnClick(x, y int) tea.Cmd {
 	s := m.Inbox.ck.spawn
+	s.spawnStopWait()
 	field := s.field
 	cmd := m.spawnClickAt(s, x, y)
 	return batchCmds(cmd, m.spawnFolderLeft(s, field))

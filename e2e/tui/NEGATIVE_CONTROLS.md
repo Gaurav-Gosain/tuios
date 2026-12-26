@@ -23856,3 +23856,14 @@ waited a fixed time. Each control breaks what a wait asks for. Run on
 | A dock component runs each second | `refresh = "1s"` for the `once` component | `TestDockIdleCostWithComponentsStaysLow`: "made 530 context switches (budget 200)". The test before the change passes | **caught** |
 | No dialog shows that it waits | `pal.Wait` is always false in `dialogUI` | `TestEveryDialogWaitsForQuiet`: "nothing shows that the dialog waits" for each dialog. The test before the change does not say it for the prompt | **caught** |
 | Start does not wait for the card's prompt | the `s.reading` check in `spawnStart` cut | `TestAnAgentGetsTheCardsPrompt`: "the agent started with \"Far session card\" before the prompt was read" | **caught** |
+
+## A start before the agents are read
+
+The knob `agents_read_hold_ms=4000` holds the read of the installed agents.
+`TestNewAgentStartsBeforeTheAgentsAreRead` presses ctrl+enter in the New
+agent sheet in that time. The press waits, and the agent starts when the read
+is done. Run on 2026-12-26 on Linux, real backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The New agent sheet before the change | `cockpit_spawn.go` before the change, with the knob | "waiting for the New agent sheet waits for the agents", and the sheet says "Reading the folder and the agents. Try again in a moment." | **caught** |

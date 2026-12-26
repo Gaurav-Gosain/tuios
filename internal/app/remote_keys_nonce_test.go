@@ -120,3 +120,38 @@ func TestSignedCallsRefuseKeysThePersonDidNotPress(t *testing.T) {
 		})
 	}
 }
+
+// TestAStartThatWaitsKeepsWhoPressed starts an agent for a card before the
+// list of agents came. The start happens later, with no key, so the sheet must
+// remember if the person pressed. A key from send-keys must not sign the card,
+// also when the person moves the mouse before the start.
+func TestAStartThatWaitsKeepsWhoPressed(t *testing.T) {
+	spawn := signedPaths()[len(signedPaths())-1]
+	for _, origin := range []string{"person", "send-keys"} {
+		m := inboxOS(t, zeroSettle())
+		rec := &signedCalls{}
+		m.SetInboxVerbCaller(rec.call, func() string { return "nonce-1" })
+		spawn.setup(t, m)
+		s := m.Inbox.ck.spawn
+		s.read = false
+		prev := getInputHandler()
+		SetInputHandler(func(_ tea.Msg, o *OS) (tea.Model, tea.Cmd) { return o, o.spawnStart() })
+		key := tea.KeyPressMsg{Code: 'x', Text: "x"}
+		if origin == "person" {
+			m.Update(key)
+		} else {
+			m.Update(RemoteKeyMsg{Key: key})
+		}
+		SetInputHandler(func(_ tea.Msg, o *OS) (tea.Model, tea.Cmd) { return o, nil })
+		m.Update(tea.MouseMotionMsg{X: 1, Y: 1})
+		SetInputHandler(prev)
+		if !s.startWhenRead {
+			t.Fatalf("%s: the sheet does not wait, it says %q", origin, s.notice)
+		}
+		s.read = true
+		runSignedCmd(m.spawnStartAfterWait(s))
+		if signed := len(rec.verbs) != 0; signed != (origin == "person") {
+			t.Errorf("a waiting start from %s: signed calls %v", origin, rec.verbs)
+		}
+	}
+}
