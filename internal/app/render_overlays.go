@@ -58,7 +58,7 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 				w: contentW, h: contentH, theme: theme.Generation(), depth: theme.Depth(),
 				ground: packColor8(m.railGround()),
 				colors: [4]uint32{packColor8(ui.Accent), packColor8(ui.AccentBright), packColor8(ui.FgDim), packColor8(ui.Card)},
-				simple: m.Settings.Simple, ascii: m.Settings.UseASCIIOnly, nerd: !m.Settings.NerdFontsOff(),
+				tmux:   m.currentPreset() == "tmux", simple: m.Settings.Simple, ascii: m.Settings.UseASCIIOnly, nerd: !m.Settings.NerdFontsOff(),
 				logo: m.Settings.WelcomeLogo, chip: m.welcomePresetChip(), border: getNormalBorder(&m.Settings),
 			}
 			if m.welcome.key != key || m.welcome.box == "" {
@@ -713,9 +713,13 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 		parts = append(parts, "", coloredText(ui.AccentBright, "Terminal UI Operating System"))
 	}
 
+	newPane := "new window"
+	if m.currentPreset() == "tmux" && !m.Settings.Simple {
+		newPane = "Open the first pane"
+	}
 	hints := make([]string, 0, 4)
 	hintList := []overlay.Hint{
-		{Key: "n", Label: "new window"},
+		{Key: "n", Label: newPane},
 		{Key: "N", Label: "new session"},
 		{Key: "?", Label: "help"},
 		{Key: ",", Label: "settings"},
@@ -736,9 +740,13 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 	if m.WelcomeQuestionShown() {
 		parts = append(parts, "", lipgloss.JoinVertical(lipgloss.Left, m.welcomeQuestionLines(avail, ui)...))
 	} else {
+		rows := packHints(hints, avail)
+		if m.currentPreset() == "tmux" && len(hints) == 4 && strings.Contains(rows, "\n") {
+			rows = packHints(hints[:2], avail) + "\n" + packHints(hints[2:], avail)
+		}
 		parts = append(parts, "", lipgloss.NewStyle().
 			Align(lipgloss.Center).
-			Render(packHints(hints, avail)))
+			Render(rows))
 	}
 
 	content := lipgloss.JoinVertical(lipgloss.Center, squeezeLines(parts, availRows)...)
@@ -752,7 +760,7 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 	box := boxStyle.Render(content)
 	if lipgloss.Width(box) > contentW || lipgloss.Height(box) > contentH {
 		box = foregroundStyle(ui.FgDim).MaxWidth(contentW).
-			Render("n new window")
+			Render("n " + newPane)
 	}
 
 	return lipgloss.Place(
@@ -799,6 +807,7 @@ type welcomeKey struct {
 	ground uint32
 	colors [4]uint32
 	simple bool
+	tmux   bool
 	ascii  bool
 	nerd   bool
 	logo   string
