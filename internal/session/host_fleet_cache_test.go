@@ -157,3 +157,44 @@ func TestHostFleetLiveCacheAvoidsRedundantNetworkCalls(t *testing.T) {
 		t.Fatalf("local agent row mismatch: %v", row)
 	}
 }
+
+func TestHostFleetCacheSkipsInFlightAndDirtyRefresh(t *testing.T) {
+	f := &hostFleet{
+		hosts: map[string]*fleetHost{
+			"mac": {
+				name:        "mac",
+				events:      fleetEventsLive,
+				sessionsOut: []remoteSessionRow{{Name: "s0"}},
+				sessionsAt:  time.Now(),
+				agents:      []remoteAgentRow{{Session: "s0", WindowID: "w1"}},
+				agentsAt:    time.Now(),
+			},
+		},
+	}
+	if _, ok := f.liveSessions("mac"); !ok {
+		t.Fatal("expected clean liveSessions hit")
+	}
+	if _, ok := f.liveAgents("mac"); !ok {
+		t.Fatal("expected clean liveAgents hit")
+	}
+
+	// While a refresh is in flight over the network, do not serve stale cache.
+	f.hosts["mac"].refreshing = 1
+	if _, ok := f.liveSessions("mac"); ok {
+		t.Fatal("liveSessions must miss while refresh is in flight")
+	}
+	if _, ok := f.liveAgents("mac"); ok {
+		t.Fatal("liveAgents must miss while refresh is in flight")
+	}
+	f.hosts["mac"].refreshing = 0
+
+	// After a failed refresh leaves dirty set, do not serve stale cache.
+	f.hosts["mac"].sessionsDirty = true
+	f.hosts["mac"].agentsDirty = true
+	if _, ok := f.liveSessions("mac"); ok {
+		t.Fatal("liveSessions must miss when sessionsDirty is set")
+	}
+	if _, ok := f.liveAgents("mac"); ok {
+		t.Fatal("liveAgents must miss when agentsDirty is set")
+	}
+}

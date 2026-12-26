@@ -80,9 +80,12 @@ type fleetHost struct {
 	agents      []remoteAgentRow
 	agentsAt    time.Time
 
-	refreshTimer *time.Timer
-	refreshAt    time.Time
-	wantAgents   bool
+	refreshTimer  *time.Timer
+	refreshAt     time.Time
+	refreshing    int
+	wantAgents    bool
+	sessionsDirty bool
+	agentsDirty   bool
 }
 
 func newHostFleet(d *Daemon) *hostFleet {
@@ -422,8 +425,10 @@ func (f *hostFleet) refreshDelay(h *fleetHost, event string) time.Duration {
 func (f *hostFleet) scheduleRefresh(h *fleetHost, delay time.Duration, wantAgents bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	h.sessionsDirty = true
 	if wantAgents || h.agentsAt.IsZero() {
 		h.wantAgents = true
+		h.agentsDirty = true
 	}
 	at := time.Now().Add(delay)
 	if h.refreshTimer != nil {
@@ -440,6 +445,9 @@ func (f *hostFleet) scheduleRefresh(h *fleetHost, delay time.Duration, wantAgent
 		live := f.hosts[h.name] == h
 		fetchAg := h.wantAgents || h.agentsAt.IsZero()
 		h.wantAgents = false
+		if live {
+			h.refreshing++
+		}
 		f.mu.Unlock()
 		if !live {
 			return
@@ -449,6 +457,13 @@ func (f *hostFleet) scheduleRefresh(h *fleetHost, delay time.Duration, wantAgent
 }
 
 func (f *hostFleet) refresh(h *fleetHost, fetchAgents bool) {
+	defer func() {
+		f.mu.Lock()
+		if h.refreshing > 0 {
+			h.refreshing--
+		}
+		f.mu.Unlock()
+	}()
 	ctx, cancel := context.WithTimeout(f.d.ctx, fleetCallBudget)
 	defer cancel()
 	var (
@@ -469,9 +484,19 @@ func (f *hostFleet) refresh(h *fleetHost, fetchAgents bool) {
 	wg.Wait()
 	if sessErr == nil {
 		f.storeSessions(h.name, sessRows)
+	} else {
+		f.mu.Lock()
+		h.sessionsDirty = true
+		f.mu.Unlock()
 	}
-	if fetchAgents && agErr == nil {
-		f.storeAgents(h.name, agRows)
+	if fetchAgents {
+		if agErr == nil {
+			f.storeAgents(h.name, agRows)
+		} else {
+			f.mu.Lock()
+			h.agentsDirty = true
+			f.mu.Unlock()
+		}
 	}
 	f.publishChanged(h.name, "")
 }
@@ -488,6 +513,7 @@ func (f *hostFleet) storeSessions(host string, rows []remoteSessionListRow) {
 	defer f.mu.Unlock()
 	if h := f.hosts[host]; h != nil {
 		h.sessions, h.sessionsOut, h.sessionsAt = rows, out, time.Now()
+		h.sessionsDirty = false
 		h.seenAt = h.sessionsAt
 	}
 }
@@ -499,7 +525,7 @@ func (f *hostFleet) liveSessions(host string) ([]remoteSessionRow, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	h := f.hosts[host]
-	if h == nil || h.events != fleetEventsLive || h.sessionsAt.IsZero() || h.refreshTimer != nil {
+	if h == nil || h.events != fleetEventsLive || h.sessionsAt.IsZero() || h.refreshTimer != nil || h.refreshing > 0 || h.sessionsDirty {
 		return nil, false
 	}
 	return h.sessionsOut, true
@@ -512,7 +538,7 @@ func (f *hostFleet) liveAgents(host string) ([]remoteAgentRow, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	h := f.hosts[host]
-	if h == nil || h.events != fleetEventsLive || h.agentsAt.IsZero() || h.refreshTimer != nil || h.wantAgents {
+	if h == nil || h.events != fleetEventsLive || h.agentsAt.IsZero() || h.refreshTimer != nil || h.refreshing > 0 || h.wantAgents || h.agentsDirty {
 		return nil, false
 	}
 	return h.agents, true
@@ -529,6 +555,7 @@ func (f *hostFleet) storeAgents(host string, rows []remoteAgentRow) {
 	defer f.mu.Unlock()
 	if h := f.hosts[host]; h != nil {
 		h.agents, h.agentsAt = rows, time.Now()
+		h.agentsDirty = false
 		h.seenAt = h.agentsAt
 	}
 }

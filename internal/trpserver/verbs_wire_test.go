@@ -43,4 +43,30 @@ func TestHoldsConnectionAndRequestZeroDoubleJSON(t *testing.T) {
 	if req.ID != 1 || req.Verb != "list-agents" || string(req.Params) != `{"all":true,"all_sessions":true}` {
 		t.Fatalf("unexpected request: %+v (%s)", req, string(req.Params))
 	}
+
+	// Pretty-printed multi-line JSON params and control characters in verb name must still emit a single valid NDJSON line.
+	c3, c4 := net.Pipe()
+	defer func() { _ = c3.Close(); _ = c4.Close() }()
+	d2 := &daemonConn{conn: c3}
+	go func() {
+		_ = d2.request("bad\x01verb", []byte("{\n  \"all\": true\n}"))
+		_ = c3.Close()
+	}()
+	var buf2 bytes.Buffer
+	_, _ = buf2.ReadFrom(c4)
+	rawLine := buf2.Bytes()
+	if bytes.Count(rawLine, []byte{'\n'}) != 1 || rawLine[len(rawLine)-1] != '\n' {
+		t.Fatalf("request must be a single NDJSON line, got %q", string(rawLine))
+	}
+	var req2 struct {
+		ID     int             `json:"id"`
+		Verb   string          `json:"verb"`
+		Params json.RawMessage `json:"params"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(rawLine), &req2); err != nil {
+		t.Fatalf("bad JSON for multiline/control case %q: %v", string(rawLine), err)
+	}
+	if req2.Verb != "bad\x01verb" || string(req2.Params) != `{"all":true}` {
+		t.Fatalf("unexpected multiline/control request: %+v (%s)", req2, string(req2.Params))
+	}
 }

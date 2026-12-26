@@ -172,15 +172,10 @@ func (s *Server) watchToken(lc *linkConn, id session.SessionID, ts *tokenScope) 
 func (s *Server) watchKey(lc *linkConn, id session.SessionID, cs *clientSession) {
 	t := time.NewTicker(s.tokenEvery)
 	defer t.Stop()
-	var (
-		hasStat  bool
-		lastSize int64
-		lastMod  time.Time
-		lastMode fs.FileMode
-	)
+	var lastInfo fs.FileInfo
 	if s.authPath != "" {
 		if fi, err := os.Stat(s.authPath); err == nil {
-			hasStat, lastSize, lastMod, lastMode = true, fi.Size(), fi.ModTime(), fi.Mode()
+			lastInfo = fi
 		}
 	}
 	for {
@@ -191,12 +186,12 @@ func (s *Server) watchKey(lc *linkConn, id session.SessionID, cs *clientSession)
 		}
 		if s.authPath != "" {
 			if fi, err := os.Stat(s.authPath); err == nil {
-				if hasStat && fi.Size() == lastSize && fi.ModTime().Equal(lastMod) && fi.Mode() == lastMode && time.Since(fi.ModTime()) >= 2*time.Second {
+				if lastInfo != nil && os.SameFile(lastInfo, fi) && fi.Size() == lastInfo.Size() && fi.ModTime().Equal(lastInfo.ModTime()) && fi.Mode() == lastInfo.Mode() && time.Since(fi.ModTime()) >= 2*time.Second {
 					continue
 				}
-				hasStat, lastSize, lastMod, lastMode = true, fi.Size(), fi.ModTime(), fi.Mode()
+				lastInfo = fi
 			} else {
-				hasStat = false
+				lastInfo = nil
 			}
 		}
 		p, err := s.scfg.Authorizer.Authorize(cs.principal.Key, lc.c.RemoteAddr())

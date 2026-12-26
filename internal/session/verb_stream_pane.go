@@ -563,12 +563,18 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				}
 			}
 		}
-		// Pane became visible or received live input: re-subscribe cleanly.
+		// Pane became visible or received live input: re-check scoped access and re-subscribe cleanly.
+		if scoped {
+			lastRecheck = time.Now()
+			if verr := ps.recheck(); verr != nil {
+				return &paneExit{reason: "refused: " + verr.Message}
+			}
+		}
 		curW, curH := ps.pty.Size()
 		if ps.pty.outputSeqNow() == ps.pos && curW == ps.cols && curH == ps.rows {
 			if sub, ok := ps.pty.subscribeAt(ps.subID, ps.pos, false); ok {
 				ps.setSub(sub)
-				return nil
+				return ps.writeCell()
 			}
 		}
 		_ = ps.pty.flushVT(ps.d.ctx)

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"strconv"
 	"sync"
 	"time"
 
@@ -67,16 +66,43 @@ func dialDaemon(socketPath string) (*daemonConn, error) {
 	return &daemonConn{conn: conn, br: bufio.NewReaderSize(conn, 64<<10)}, nil
 }
 
+func isPlainJSONName(s string) bool {
+	for i := range len(s) {
+		c := s[i]
+		if c < 0x20 || c > 0x7e || c == '"' || c == '\\' {
+			return false
+		}
+	}
+	return true
+}
+
 func (d *daemonConn) request(name string, params []byte) error {
 	params = bytes.TrimSpace(params)
 	if len(params) == 0 {
 		params = []byte("{}")
 	} else if !json.Valid(params) {
 		return errors.New("params is not valid JSON")
+	} else if bytes.IndexAny(params, "\r\n") >= 0 {
+		var compact bytes.Buffer
+		compact.Grow(len(params))
+		if err := json.Compact(&compact, params); err != nil {
+			return errors.New("params is not valid JSON")
+		}
+		params = compact.Bytes()
 	}
 	line := make([]byte, 0, 32+len(name)+len(params))
 	line = append(line, `{"id":1,"verb":`...)
-	line = strconv.AppendQuote(line, name)
+	if isPlainJSONName(name) {
+		line = append(line, '"')
+		line = append(line, name...)
+		line = append(line, '"')
+	} else {
+		enc, err := jsonx.Marshal(name)
+		if err != nil {
+			return err
+		}
+		line = append(line, enc...)
+	}
 	line = append(line, `,"params":`...)
 	line = append(line, params...)
 	line = append(line, "}\n"...)
