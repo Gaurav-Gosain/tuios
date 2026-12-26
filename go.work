@@ -38,28 +38,28 @@ replace tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b => ./swatch
 
 replace tuios.dev/trp v0.0.0-20261223001110-fec000638166 => ./trp
 
-replace tuios.dev/cellstr v0.0.0-20261223100344-d35495a7d640 => ./cellstr
-
-replace tuios.dev/cell v0.0.0-20261223234512-a5b4b8b1cc5e => ./cell
-
-replace tuios.dev/plot v0.2.3-0.20261223234558-aa63f2ae7ed3 => ./plot
-
 replace tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6 => ./shot
 
-replace tuios.dev/sketch v0.4.1-0.20261223234610-b54b39cece46 => ./sketch
+replace tuios.dev/cell v0.0.0-20261226010725-61fe6f48e0e8 => ./cell
 
-replace tuios.dev/tml v0.1.2-0.20261223234513-482699fe4c40 => ./tml
+replace tuios.dev/cellstr v0.0.0-20261225222017-2e40ed587d74 => ./cellstr
 
-replace tuios.dev/vt v0.3.4-0.20261225055014-4c4f551bb18d => ./vt
+replace tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff => ./glint
 
-replace tuios.dev/glint v0.0.0-20261225071551-6f7a33052927 => ./glint
+replace tuios.dev/harness v0.0.0-20261225235226-a08f8a0bcb03 => ./harness
 
-replace tuios.dev/loom v0.2.3-0.20261225092553-4833b2e835e2 => ./loom
+replace tuios.dev/loom v0.2.3-0.20261226010820-2680fd033672 => ./loom
 
-replace tuios.dev/ui v0.0.0-20261225092537-5c0a8e6c6643 => ./ui
+replace tuios.dev/plot v0.2.3-0.20261226010740-beba74522487 => ./plot
 
-replace tuios.dev/ui/chart v0.0.0-20261225092547-670aa8e39040 => ./ui/chart
+replace tuios.dev/sketch v0.4.1-0.20261226010759-2a2b0f8c23fa => ./sketch
 
-replace tuios.dev/ui/cli v0.0.0-20261225092607-7307aae09790 => ./ui/cli
+replace tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 => ./tml
 
-replace tuios.dev/harness v0.0.0-20261225141354-18dca5895ac0 => ./harness
+replace tuios.dev/ui v0.0.0-20261226010740-beba74522487 => ./ui
+
+replace tuios.dev/ui/chart v0.0.0-20261226010759-2a2b0f8c23fa => ./ui/chart
+
+replace tuios.dev/ui/cli v0.0.0-20261226010846-e932e60cf0eb => ./ui/cli
+
+replace tuios.dev/vt v0.3.4-0.20261226010740-beba74522487 => ./vt
