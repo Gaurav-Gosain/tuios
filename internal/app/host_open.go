@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
 const hostOpenWait = time.Minute
@@ -106,6 +107,9 @@ func (m *OS) dialHostOpen(p *hostOpenPending) {
 	p.dialing = true
 	d := m.hostDialFor(p.host, p.name, false, false)
 	d.screens = m.switchFrameScreens(p.host, p.name)
+	if len(d.screens) == 0 {
+		d.screens = []string{session.VisibleWorkspaceScreens}
+	}
 	ch := m.sessionCreateChan()
 	gen, host := p.gen, p.host
 	go func() {

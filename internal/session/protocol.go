@@ -1024,6 +1024,10 @@ type UnsubscribePTYPayload struct {
 
 // GetTerminalStatePayload requests terminal state for a PTY.
 type GetTerminalStatePayload struct {
+	// Visible asks for the screens on the current workspace before the client
+	// knows any PTY IDs. Older daemons reject the empty PTY ID and the client
+	// then requests each missing screen after attach.
+	Visible            bool   `json:"visible,omitempty"`
 	PTYID              string `json:"pty_id"`
 	IncludeScrollback  bool   `json:"include_scrollback,omitempty"`
 	MaxScrollbackLines int    `json:"max_scrollback_lines,omitempty"` // 0 = default (1000)

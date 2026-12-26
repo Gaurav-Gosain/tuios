@@ -4,6 +4,48 @@ import (
 	"time"
 )
 
+// VisibleWorkspaceScreens requests the visible panes when no previous
+// visit has supplied their PTY IDs. Use it alone in EarlyScreens.
+const VisibleWorkspaceScreens = ""
+
+type visibleScreenBatch struct {
+	Screens [][]byte
+}
+
+func (s *Session) visibleScreens() *visibleScreenBatch {
+	s.stateMu.RLock()
+	var ids []string
+	for _, w := range s.state.Windows {
+		if !w.Minimized && w.Workspace == s.state.CurrentWorkspace && w.PTYID != "" {
+			ids = append(ids, w.PTYID)
+			if len(ids) == 16 {
+				break
+			}
+		}
+	}
+	s.stateMu.RUnlock()
+
+	batch := &visibleScreenBatch{}
+	left := 1 << 20
+	for _, id := range ids {
+		pty := s.GetPTY(id)
+		if pty == nil {
+			continue
+		}
+		st, _ := pty.terminalStatePacked(-1, 0, false)
+		if st == nil {
+			continue
+		}
+		data, err := encodePayload(&TerminalStatePayload{PTYID: id, State: st})
+		if err != nil || len(data) > left {
+			break
+		}
+		batch.Screens = append(batch.Screens, data)
+		left -= len(data)
+	}
+	return batch
+}
+
 func (c *TUIClient) sendEarlyScreens() error {
 	ids := c.EarlyScreens
 	c.EarlyScreens = nil
@@ -12,7 +54,7 @@ func (c *TUIClient) sendEarlyScreens() error {
 	}
 	c.earlyScreens = make(map[string]chan *Message, len(ids))
 	for _, id := range ids {
-		msg, err := NewMessage(MsgGetTerminalState, &GetTerminalStatePayload{PTYID: id, Packed: true})
+		msg, err := NewMessage(MsgGetTerminalState, &GetTerminalStatePayload{PTYID: id, Packed: true, Visible: id == VisibleWorkspaceScreens})
 		if err != nil {
 			return err
 		}
@@ -47,14 +89,16 @@ func (c *TUIClient) TakeEarlyScreens(wait time.Duration) map[string]*TerminalSta
 			if resp.Type != MsgTerminalState {
 				continue
 			}
-			var p TerminalStatePayload
-			if err := resp.ParsePayload(&p); err != nil || p.PTYID != id || p.State == nil {
-				continue
+			if id == VisibleWorkspaceScreens {
+				var batch visibleScreenBatch
+				if resp.ParsePayload(&batch) == nil {
+					for _, data := range batch.Screens {
+						takeScreen(out, "", &Message{Type: MsgTerminalState, Payload: data})
+					}
+				}
+			} else {
+				takeScreen(out, id, resp)
 			}
-			if err := p.State.CheckPacked(); err != nil {
-				continue
-			}
-			out[id] = p.State
 		case <-timeout.C:
 			c.dropEarlyScreens(pending)
 			return out
@@ -75,4 +119,12 @@ func (c *TUIClient) dropEarlyScreens(pending map[string]chan *Message) {
 			}
 		}
 	}
+}
+
+func takeScreen(out map[string]*TerminalState, want string, resp *Message) {
+	var p TerminalStatePayload
+	if resp.ParsePayload(&p) != nil || p.PTYID == "" || (want != "" && want != p.PTYID) || p.State == nil || p.State.CheckPacked() != nil {
+		return
+	}
+	out[p.PTYID] = p.State
 }

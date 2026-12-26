@@ -912,6 +912,10 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 		return errfmt.Errorf("invalid get terminal state payload: %w", err)
 	}
 
+	if payload.Visible && payload.PTYID == "" && msg.ReqID != 0 {
+		return d.reply(cs, msg, MsgTerminalState, session.visibleScreens())
+	}
+
 	pty := session.GetPTY(payload.PTYID)
 	if pty == nil {
 		return d.replyError(cs, msg, ErrCodePTYNotFound, fmt.Sprintf("PTY %s not found", payload.PTYID))
