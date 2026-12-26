@@ -63,15 +63,15 @@ type copyRow struct {
 	Relay            *session.TransferRelay `json:"relay"`
 }
 
-func (r copyRow) ended() bool {
+func (r *copyRow) ended() bool {
 	return r.State == "done" || r.State == "failed" || r.State == "cancelled"
 }
 
-func (r copyRow) shownName() string { return shown(r.Name) }
+func (r *copyRow) shownName() string { return shown(r.Name) }
 
-func (r copyRow) shownWhere() string { return shown(r.where()) }
+func (r *copyRow) shownWhere() string { return shown(r.where()) }
 
-func (r copyRow) where() string {
+func (r *copyRow) where() string {
 	p := r.Final
 	if p == "" {
 		p = r.Target
@@ -85,7 +85,7 @@ func (r copyRow) where() string {
 	return r.Dst.Host + ":" + p
 }
 
-func (r copyRow) host() string {
+func (r *copyRow) host() string {
 	if r.Src.Host != "" {
 		return r.Src.Host
 	}
@@ -116,7 +116,7 @@ func exitForCode(code string) int {
 	return exitCopyFailed
 }
 
-func rowExit(r copyRow, explicit bool) int {
+func rowExit(r *copyRow, explicit bool) int {
 	switch r.State {
 	case "done":
 		if r.Skipped > 0 || r.Denied > 0 || r.ConflictsLeft > 0 || (!explicit && r.ConflictsSkipped > 0) {
@@ -159,13 +159,13 @@ const (
 type follower struct {
 	ctl      *session.VerbClient
 	ids      []string
-	rows     map[string]copyRow
+	rows     map[string]*copyRow
 	out      copyOutput
 	stdout   io.Writer
 	stderr   io.Writer
 	explicit bool
 	files    map[string][]fileNote
-	ask      func(r copyRow) bool
+	ask      func(r *copyRow) bool
 
 	mu        sync.Mutex
 	events    chan json.RawMessage
@@ -180,7 +180,7 @@ type follower struct {
 	ratesEMA  map[string]float64
 	screen    sync.Mutex
 	paused    atomic.Bool
-	pal       chromekit.Palette
+	pal       *chromekit.Palette
 	width     int
 	status    *transferStatus
 }
@@ -191,7 +191,7 @@ type fileNote struct {
 
 func newFollower(ctl *session.VerbClient, out copyOutput, explicit bool) *follower {
 	f := &follower{
-		ctl: ctl, rows: map[string]copyRow{}, out: out, explicit: explicit,
+		ctl: ctl, rows: map[string]*copyRow{}, out: out, explicit: explicit,
 		stdout: os.Stdout, stderr: os.Stderr,
 		files: map[string][]fileNote{}, lastPlain: map[string]time.Time{}, lastState: map[string]string{},
 		lastJSON: map[string]time.Time{}, asked: map[string]bool{}, said: map[string]bool{}, ratesEMA: map[string]float64{},
@@ -200,7 +200,7 @@ func newFollower(ctl *session.VerbClient, out copyOutput, explicit bool) *follow
 	if out == outTerminal || out == outPlain {
 		p := colorprofile.Detect(os.Stderr, os.Environ())
 		theme.SetColorProfile(p)
-		f.pal = theme.UI()
+		f.pal = theme.UIPtr()
 		f.stderr = &colorprofile.Writer{Forward: os.Stderr, Profile: p}
 		if w, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil && w > 20 {
 			f.width = w
@@ -234,7 +234,7 @@ func (f *follower) subscribe() {
 	}()
 }
 
-func (f *follower) add(r copyRow) {
+func (f *follower) add(r *copyRow) {
 	f.mu.Lock()
 	f.ids = append(f.ids, r.ID)
 	f.rows[r.ID] = r
@@ -318,7 +318,7 @@ func (f *follower) event(line json.RawMessage) {
 	}
 	switch {
 	case ev.Transfer != nil:
-		f.update(*ev.Transfer)
+		f.update(ev.Transfer)
 	case ev.File != nil:
 		f.mu.Lock()
 		_, mine := f.rows[ev.File.ID]
@@ -341,7 +341,7 @@ func (f *follower) event(line json.RawMessage) {
 	}
 }
 
-func (f *follower) update(r copyRow) {
+func (f *follower) update(r *copyRow) {
 	f.mu.Lock()
 	old, mine := f.rows[r.ID]
 	if !mine || (old.ended() && !r.ended()) {
@@ -367,7 +367,7 @@ func (f *follower) update(r copyRow) {
 	}
 }
 
-func (f *follower) jsonRow(r copyRow, was string) {
+func (f *follower) jsonRow(r *copyRow, was string) {
 	switch {
 	case r.State != was && r.State == "waiting":
 		f.emit(map[string]any{"event": "waiting", "id": r.ID, "host": r.host(), "retry_in_ms": r.RetryInMs, "message": r.Error})
@@ -401,14 +401,14 @@ func (f *follower) jsonRow(r copyRow, was string) {
 	}
 }
 
-func withRelay(r copyRow, ev map[string]any) map[string]any {
+func withRelay(r *copyRow, ev map[string]any) map[string]any {
 	if r.Relay != nil {
 		ev["relay"] = r.Relay
 	}
 	return ev
 }
 
-func (f *follower) sayRelay(r copyRow, said bool) {
+func (f *follower) sayRelay(r *copyRow, said bool) {
 	if r.Relay == nil || said {
 		return
 	}
@@ -417,7 +417,7 @@ func (f *follower) sayRelay(r copyRow, said bool) {
 	}
 }
 
-func (f *follower) plainRow(r copyRow, was string) {
+func (f *follower) plainRow(r *copyRow, was string) {
 	if r.State != was && !r.ended() && r.State != "queued" && r.State != "verifying" {
 		f.mu.Lock()
 		key := r.ID + "\x00" + r.State
@@ -448,7 +448,7 @@ func (f *follower) plainRow(r copyRow, was string) {
 	}
 }
 
-func stateWords(r copyRow) string {
+func stateWords(r *copyRow) string {
 	switch r.State {
 	case "queued":
 		return "waits for its turn"
@@ -470,7 +470,7 @@ func stateWords(r copyRow) string {
 	return r.State
 }
 
-func (f *follower) rateText(r copyRow) string {
+func (f *follower) rateText(r *copyRow) string {
 	f.mu.Lock()
 	rate := f.ratesEMA[r.ID]
 	f.mu.Unlock()
@@ -543,7 +543,7 @@ func (f *follower) refresh() {
 			Transfers []copyRow `json:"transfers"`
 		}
 		if jsonx.Unmarshal(raw, &out) == nil && len(out.Transfers) == 1 {
-			f.update(out.Transfers[0])
+			f.update(&out.Transfers[0])
 		}
 	}
 }
@@ -553,7 +553,7 @@ func (f *follower) answerConflicts() {
 		return
 	}
 	f.mu.Lock()
-	var waiting []copyRow
+	var waiting []*copyRow
 	for _, id := range f.ids {
 		if r := f.rows[id]; r.State == "conflict" && len(r.Conflicts) > 0 {
 			key := r.ID + "\x00" + r.Conflicts[0].Rel
@@ -574,7 +574,7 @@ func (f *follower) answerConflicts() {
 					Transfers []copyRow `json:"transfers"`
 				}
 				if jsonx.Unmarshal(raw, &out) == nil && len(out.Transfers) == 1 {
-					f.update(out.Transfers[0])
+					f.update(&out.Transfers[0])
 				}
 			}
 		}
@@ -625,7 +625,7 @@ func (f *follower) draw(final bool) {
 		f.width = w
 	}
 	f.mu.Lock()
-	var rows []copyRow
+	var rows []*copyRow
 	waiting := 0
 	for _, id := range f.ids {
 		r := f.rows[id]
@@ -668,16 +668,16 @@ func (f *follower) draw(final bool) {
 	_, _ = io.WriteString(f.stderr, b.String())
 }
 
-func (f *follower) style(c color.Color) lipgloss.Style {
+func (f *follower) paint(c color.Color, s string) string {
 	if c == nil {
-		return lipgloss.NewStyle()
+		return lipgloss.NewStyle().Render(s)
 	}
-	return lipgloss.NewStyle().Foreground(c)
+	return lipgloss.NewStyle().Foreground(c).Render(s)
 }
 
-func (f *follower) dim(s string) string { return f.style(f.pal.FgDim).Render(s) }
+func (f *follower) dim(s string) string { return f.paint(f.pal.FgDim, s) }
 
-func (f *follower) block(r copyRow) []string {
+func (f *follower) block(r *copyRow) []string {
 	pal := f.pal
 	name := r.shownName()
 	if r.Kind == "dir" {
@@ -688,11 +688,11 @@ func (f *follower) block(r copyRow) []string {
 	barW := max(min(f.width-66, 44), 10)
 	switch r.State {
 	case "waiting":
-		return append(lines, "  "+f.style(pal.Warning).Render(stateWords(r)))
+		return append(lines, "  "+f.paint(pal.Warning, stateWords(r)))
 	case "paused", "queued":
 		return append(lines, "  "+f.dim(capitalize(stateWords(r))+"."))
 	case "conflict":
-		return append(lines, "  "+f.style(pal.Warning).Render(capitalize(stateWords(r))+"."))
+		return append(lines, "  "+f.paint(pal.Warning, capitalize(stateWords(r))+"."))
 	}
 	if r.Kind == "dir" {
 		now := ""
@@ -710,7 +710,7 @@ func (f *follower) block(r copyRow) []string {
 	return append(append(lines, "  "+f.bar(r.Done, r.Size, barW)), f.relayLines(r)...)
 }
 
-func (f *follower) relayLines(r copyRow) []string {
+func (f *follower) relayLines(r *copyRow) []string {
 	lines := relayNote(r, max(f.width-3, 10))
 	for i, l := range lines {
 		lines[i] = "  " + l
@@ -718,7 +718,7 @@ func (f *follower) relayLines(r copyRow) []string {
 	return lines
 }
 
-func (f *follower) rateLine(r copyRow) string {
+func (f *follower) rateLine(r *copyRow) string {
 	if r.State == "verifying" {
 		return "  " + f.dim("checks")
 	}
@@ -736,7 +736,7 @@ func (f *follower) bar(done, size int64, width int) string {
 	} else {
 		fill = width
 	}
-	return "[" + f.style(f.pal.Accent).Render(strings.Repeat("#", fill)) + f.style(f.pal.FgMute).Render(strings.Repeat("-", width-fill)) + "]"
+	return "[" + f.paint(f.pal.Accent, strings.Repeat("#", fill)) + f.paint(f.pal.FgMute, strings.Repeat("-", width-fill)) + "]"
 }
 
 func (f *follower) summary() int {
@@ -775,7 +775,7 @@ func (f *follower) summary() int {
 	return code
 }
 
-func (f *follower) notes(r copyRow) {
+func (f *follower) notes(r *copyRow) {
 	files := f.files[r.ID]
 	var skipped, left, failed []fileNote
 	for _, n := range files {
@@ -826,7 +826,7 @@ func (f *follower) notes(r copyRow) {
 	}
 }
 
-func doneLine(r copyRow) string {
+func doneLine(r *copyRow) string {
 	copied := r.FilesDone - r.Same
 	check := ""
 	if r.Verified || (r.Kind == "dir" && copied > 0) {
@@ -851,7 +851,7 @@ func doneLine(r copyRow) string {
 	return line
 }
 
-func copyFailText(r copyRow) string {
+func copyFailText(r *copyRow) string {
 	msg := shown(r.Error)
 	if msg == "" {
 		msg = shown(r.Code)

@@ -100,12 +100,24 @@ func on(bg color.Color) lipgloss.Style {
 	return lipgloss.NewStyle().Background(bg)
 }
 
+func plain(bg color.Color, text string) string {
+	return on(bg).Render(text)
+}
+
+func paint(bg, fg color.Color, text string) string {
+	return on(bg).Foreground(fg).Render(text)
+}
+
+func paintBold(bg, fg color.Color, text string) string {
+	return on(bg).Foreground(fg).Bold(true).Render(text)
+}
+
 func fill(s string, width int, bg color.Color) string {
 	w := lipgloss.Width(s)
 	if w >= width {
 		return s
 	}
-	return s + on(bg).Render(strings.Repeat(" ", width-w))
+	return s + plain(bg, strings.Repeat(" ", width-w))
 }
 
 func cursor(ch string, bg, fg color.Color) string {

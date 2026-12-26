@@ -202,16 +202,16 @@ func (m *Model) historyKey(msg tea.KeyPressMsg) {
 	}
 }
 
-func (m *Model) renderHistorySearch(width int, in inks) []string {
+func (m *Model) renderHistorySearch(width int, in *inks) []string {
 	s := m.hsearch
 	st := &in.st
 	bg := in.surface
-	pad := on(bg).Render(strings.Repeat(" ", gutter))
-	dim := on(bg).Foreground(st.readable(st.Dim, bg))
-	out := []string{fill(pad+dim.Render("history: ")+on(bg).Foreground(st.readable(st.Text, bg)).Render(s.query)+cursor(" ", bg, in.text), width, bg)}
+	pad := plain(bg, strings.Repeat(" ", gutter))
+	dimFg := st.readable(st.Dim, bg)
+	out := []string{fill(pad+paint(bg, dimFg, "history: ")+paint(bg, st.readable(st.Text, bg), s.query)+cursor(" ", bg, in.text), width, bg)}
 	matches := m.historyMatches()
 	if len(matches) == 0 {
-		return append(out, fill(pad+dim.Render("No message sent before holds that."), width, bg))
+		return append(out, fill(pad+paint(bg, dimFg, "No message sent before holds that."), width, bg))
 	}
 	sel := min(s.sel, len(matches)-1)
 	top := max(0, min(sel-historyRows+1, len(matches)-historyRows))
@@ -223,8 +223,8 @@ func (m *Model) renderHistorySearch(width int, in inks) []string {
 		if more {
 			line += " …"
 		}
-		row := on(ground).Foreground(st.readable(st.Muted, ground)).Render(strconv.Itoa(len(m.hist)-matches[i])+" ") +
-			on(ground).Foreground(st.readable(st.Text, ground)).Render(line)
+		row := paint(ground, st.readable(st.Muted, ground), strconv.Itoa(len(m.hist)-matches[i])+" ") +
+			paint(ground, st.readable(st.Text, ground), line)
 		out = append(out, pad+st.row(ansi.Truncate(row, width-gutter, "…"), width-gutter, selected, bg))
 	}
 	return out

@@ -45,7 +45,7 @@ func writeHostRoute(w io.Writer, host string, c *federation.RouteCheck) {
 	}
 }
 
-func relayNote(r copyRow, width int) []string {
+func relayNote(r *copyRow, width int) []string {
 	if r.Relay == nil {
 		return nil
 	}

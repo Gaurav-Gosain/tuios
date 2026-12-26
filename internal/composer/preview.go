@@ -129,7 +129,7 @@ func (m *Model) PreviewBoxes() []Box {
 	return out
 }
 
-func (m *Model) renderStrip(width int, in inks) []string {
+func (m *Model) renderStrip(width int, in *inks) []string {
 	var imgs []*block
 	for _, c := range m.cells {
 		if c.block != nil && c.block.img != nil {
@@ -140,17 +140,17 @@ func (m *Model) renderStrip(width int, in inks) []string {
 		return nil
 	}
 	mode := m.previewMode()
-	dim := on(in.surface).Foreground(in.st.readable(in.st.Dim, in.surface))
-	pad := on(in.surface).Render(strings.Repeat(" ", gutter))
+	dimFg := in.st.readable(in.st.Dim, in.surface)
+	pad := plain(in.surface, strings.Repeat(" ", gutter))
 	if mode == PreviewText {
 		out := make([]string, 0, min(len(imgs), maxThumbs)+1)
 		for i, b := range imgs {
 			if i == maxThumbs {
-				out = append(out, fill(pad+dim.Render("+"+strconv.Itoa(len(imgs)-maxThumbs)+" more"), width, in.surface))
+				out = append(out, fill(pad+paint(in.surface, dimFg, "+"+strconv.Itoa(len(imgs)-maxThumbs)+" more"), width, in.surface))
 				break
 			}
 			line := "Image #" + strconv.Itoa(b.n) + " · " + b.img.measureWords() + " · " + byteSize(int64(len(b.img.Data)))
-			out = append(out, fill(pad+dim.Render(ansi.Truncate(line, width-gutter, "…")), width, in.surface))
+			out = append(out, fill(pad+paint(in.surface, dimFg, ansi.Truncate(line, width-gutter, "…")), width, in.surface))
 		}
 		return out
 	}
@@ -169,7 +169,7 @@ func (m *Model) renderStrip(width int, in inks) []string {
 		}
 		if shown > 0 {
 			for r := range rows {
-				rows[r].WriteString(on(in.surface).Render(" "))
+				rows[r].WriteString(plain(in.surface, " "))
 			}
 			col++
 		}
@@ -177,7 +177,7 @@ func (m *Model) renderStrip(width int, in inks) []string {
 		if mode == PreviewCells {
 			cells = m.preview.Cells(b.img, cols, h)
 		}
-		blank := on(in.field).Render(strings.Repeat(" ", cols))
+		blank := plain(in.field, strings.Repeat(" ", cols))
 		for r := range ThumbRows {
 			if r < len(cells) {
 				rows[r].WriteString(cells[r])
@@ -186,7 +186,7 @@ func (m *Model) renderStrip(width int, in inks) []string {
 			}
 		}
 		label := ansi.Truncate("#"+strconv.Itoa(b.n), cols, "")
-		rows[ThumbRows].WriteString(dim.Render(label + strings.Repeat(" ", cols-ansi.StringWidth(label))))
+		rows[ThumbRows].WriteString(paint(in.surface, dimFg, label+strings.Repeat(" ", cols-ansi.StringWidth(label))))
 		if mode == PreviewPixels {
 			m.places = append(m.places, Placement{Image: b.img, Row: 0, Col: col, Cols: cols, Rows: h})
 		}
@@ -194,7 +194,7 @@ func (m *Model) renderStrip(width int, in inks) []string {
 		shown++
 	}
 	if more := len(imgs) - shown; more > 0 {
-		rows[1].WriteString(dim.Render(" +" + strconv.Itoa(more) + " more"))
+		rows[1].WriteString(paint(in.surface, dimFg, " +"+strconv.Itoa(more)+" more"))
 	}
 	out := make([]string, len(rows))
 	for r := range rows {
@@ -203,16 +203,14 @@ func (m *Model) renderStrip(width int, in inks) []string {
 	return out
 }
 
-func (m *Model) renderImageView(width int, in inks) []string {
+func (m *Model) renderImageView(width int, in *inks) []string {
 	p := m.pager
 	img := p.block.img
-	head := on(in.surface).Foreground(in.st.readable(in.st.Text, in.surface)).Bold(true).
-		Render("Image #" + strconv.Itoa(p.block.n))
-	head += on(in.surface).Foreground(in.st.readable(in.st.Dim, in.surface)).
-		Render(" · " + img.measureWords() + " · " + byteSize(int64(len(img.Data))))
+	dimFg := in.st.readable(in.st.Dim, in.surface)
+	head := paintBold(in.surface, in.st.readable(in.st.Text, in.surface), "Image #"+strconv.Itoa(p.block.n)) +
+		paint(in.surface, dimFg, " · "+img.measureWords()+" · "+byteSize(int64(len(img.Data))))
 	out := []string{fill(ansi.Truncate(head, width, "…"), width, in.surface)}
-	dim := on(in.surface).Foreground(in.st.readable(in.st.Dim, in.surface))
-	pad := on(in.surface).Render(strings.Repeat(" ", gutter))
+	pad := plain(in.surface, strings.Repeat(" ", gutter))
 	mode := m.previewMode()
 	if mode == PreviewText {
 		p.viewCols, p.viewRows = 0, 0
@@ -221,7 +219,7 @@ func (m *Model) renderImageView(width int, in inks) []string {
 			line += " Press o to open the image."
 		}
 		for _, l := range wrapWords(line, width-gutter) {
-			out = append(out, fill(pad+dim.Render(l), width, in.surface))
+			out = append(out, fill(pad+paint(in.surface, dimFg, l), width, in.surface))
 		}
 		return out
 	}
@@ -231,7 +229,7 @@ func (m *Model) renderImageView(width int, in inks) []string {
 	if mode == PreviewCells {
 		cells = m.preview.Cells(img, cols, rows)
 	}
-	blank := on(in.field).Render(strings.Repeat(" ", cols))
+	blank := plain(in.field, strings.Repeat(" ", cols))
 	for r := range rows {
 		line := blank
 		if r < len(cells) {

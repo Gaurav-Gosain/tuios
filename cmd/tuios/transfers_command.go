@@ -158,7 +158,8 @@ func runTransfersList(jsonOut bool) error {
 	})
 	_, _ = fmt.Fprintln(&colorprofile.Writer{Forward: os.Stdout, Profile: p}, rendered)
 	told := map[string]bool{}
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		if r.Relay == nil || r.ended() || told[r.Relay.Host] {
 			continue
 		}
@@ -194,7 +195,7 @@ func runTransfersControl(verb, done string, ids []string, jsonOut bool) error {
 		if !jsonOut {
 			var r copyRow
 			_ = jsonx.Unmarshal(raw, &r)
-			fmt.Printf("The copy %s of %s %s.\n", r.ID, r.shownName(), doneWord(done, r))
+			fmt.Printf("The copy %s of %s %s.\n", r.ID, r.shownName(), doneWord(done, &r))
 		}
 	}
 	if jsonOut {
@@ -206,7 +207,7 @@ func runTransfersControl(verb, done string, ids []string, jsonOut bool) error {
 	return nil
 }
 
-func doneWord(done string, r copyRow) string {
+func doneWord(done string, r *copyRow) string {
 	if r.ended() && !strings.Contains(done, "cancel") {
 		return "ended already (" + r.State + ")"
 	}
@@ -238,7 +239,8 @@ func runTransfersWait(ids []string, jsonOut, quiet bool) error {
 	for _, id := range ids {
 		want[id] = true
 	}
-	for _, r := range rows {
+	for i := range rows {
+		r := &rows[i]
 		if len(ids) == 0 && r.ended() {
 			continue
 		}

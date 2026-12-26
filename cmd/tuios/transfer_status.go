@@ -24,7 +24,7 @@ func newTransferStatus() *transferStatus {
 	return &transferStatus{w: os.Stderr}
 }
 
-func transferReport(rows []copyRow) progstatus.Report {
+func transferReport(rows []*copyRow) progstatus.Report {
 	r := progstatus.Report{ID: transferStatusID, App: "tuios", Title: "tuios cp", Progress: progstatus.NoProgress}
 	var size, done int64
 	ended, failed := 0, 0
@@ -64,7 +64,7 @@ func transferReport(rows []copyRow) progstatus.Report {
 	return r
 }
 
-func (s *transferStatus) report(rows []copyRow, final bool) {
+func (s *transferStatus) report(rows []*copyRow, final bool) {
 	if s == nil {
 		return
 	}
@@ -81,7 +81,7 @@ func (f *follower) reportStatus(final bool) {
 		return
 	}
 	f.mu.Lock()
-	rows := make([]copyRow, 0, len(f.ids))
+	rows := make([]*copyRow, 0, len(f.ids))
 	for _, id := range f.ids {
 		rows = append(rows, f.rows[id])
 	}

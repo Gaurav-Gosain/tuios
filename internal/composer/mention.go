@@ -179,21 +179,20 @@ func (m *Model) PickMention(i int) bool {
 	return true
 }
 
-func (m *Model) renderMentions(width, row int, in inks) []string {
+func (m *Model) renderMentions(width, row int, in *inks) []string {
 	items := m.mentions()
 	if m.mention == nil {
 		return nil
 	}
 	st := &in.st
 	bg := in.surface
-	pad := on(bg).Render(strings.Repeat(" ", gutter))
+	pad := plain(bg, strings.Repeat(" ", gutter))
 	m.mention.row = -1
 	if len(items) == 0 {
-		dim := on(bg).Foreground(st.readable(st.Dim, bg))
-		return []string{fill(pad+dim.Render("No pane, agent or file matches."), width, bg)}
+		return []string{fill(pad+paint(bg, st.readable(st.Dim, bg), "No pane, agent or file matches."), width, bg)}
 	}
 	sel := min(m.mention.sel, len(items)-1)
-	marker := on(bg).Foreground(st.readable(st.Accent, bg)).Bold(true).Render(st.arrow("›", ">")) + on(bg).Render(" ")
+	marker := paintBold(bg, st.readable(st.Accent, bg), st.arrow("›", ">")) + plain(bg, " ")
 	top := max(0, min(sel-mentionRows+1, len(items)-mentionRows))
 	m.mention.row, m.mention.top = row, top
 	out := make([]string, 0, mentionRows)
@@ -201,12 +200,11 @@ func (m *Model) renderMentions(width, row int, in inks) []string {
 		it := items[i]
 		selected := i == sel
 		ground := st.ground(selected, bg)
-		s := on(ground)
 		badge := mentionBadges[it.Kind]
-		row := s.Foreground(st.readable(st.Muted, ground)).Render(badge+strings.Repeat(" ", 6-len(badge))) +
-			s.Foreground(st.readable(st.Text, ground)).Render(it.Label)
+		row := paint(ground, st.readable(st.Muted, ground), badge+strings.Repeat(" ", 6-len(badge))) +
+			paint(ground, st.readable(st.Text, ground), it.Label)
 		if it.Note != "" {
-			row += s.Foreground(st.readable(st.Dim, ground)).Render("  " + it.Note)
+			row += paint(ground, st.readable(st.Dim, ground), "  "+it.Note)
 		}
 		row = ansi.Truncate(row, width-gutter, "…")
 		lead := pad

@@ -9,8 +9,8 @@ import (
 )
 
 func TestCopyHeadingUsesTerminalForeground(t *testing.T) {
-	f := follower{pal: theme.UI(), width: 80}
-	r := copyRow{State: "running", Name: "notes.tar", Dst: session.Endpoint{Host: "build", Path: "/notes.tar"}}
+	f := follower{pal: theme.UIPtr(), width: 80}
+	r := &copyRow{State: "running", Name: "notes.tar", Dst: session.Endpoint{Host: "build", Path: "/notes.tar"}}
 	want := lipgloss.NewStyle().Bold(true).Render("notes.tar") + "  to build:/notes.tar"
 	if got := f.block(r)[0]; got != want {
 		t.Fatalf("heading = %q, want %q", got, want)

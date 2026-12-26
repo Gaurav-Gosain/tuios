@@ -333,7 +333,7 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 		fl.subscribe()
 	}
 	if policy == "ask" {
-		fl.ask = func(r copyRow) bool { return askConflicts(fl, r) }
+		fl.ask = func(r *copyRow) bool { return askConflicts(fl, r) }
 	}
 
 	place := "auto"
@@ -348,7 +348,7 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 		place = "into"
 	}
 	code := 0
-	var started []copyRow
+	var started []*copyRow
 	for _, s := range srcs {
 		params := map[string]any{
 			"src":      s.ep,
@@ -385,8 +385,8 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 		if err := jsonx.Unmarshal(raw, &r); err != nil {
 			return err
 		}
-		started = append(started, r)
-		fl.add(r)
+		started = append(started, &r)
+		fl.add(&r)
 	}
 	if len(started) == 0 {
 		return &statusError{code: code}
@@ -543,7 +543,7 @@ func keepOrCancel(sigs <-chan os.Signal) bool {
 	}
 }
 
-func askConflicts(fl *follower, r copyRow) bool {
+func askConflicts(fl *follower, r *copyRow) bool {
 	answered := false
 	cancel := func(why string) bool {
 		_, _ = fmt.Fprintln(os.Stderr)

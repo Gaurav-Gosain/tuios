@@ -76,7 +76,7 @@ func (m *Model) pagerKey(msg tea.KeyPressMsg) Event {
 	return EventNone
 }
 
-func (m *Model) renderPager(width int, in inks) []string {
+func (m *Model) renderPager(width int, in *inks) []string {
 	p := m.pager
 	textW := width - gutter
 	if p.lines == nil || p.width != textW {
@@ -86,19 +86,17 @@ func (m *Model) renderPager(width int, in inks) []string {
 	p.top = min(max(p.top, 0), max(len(p.lines)-page, 0))
 	end := min(p.top+page, len(p.lines))
 
-	head := on(in.surface).Foreground(in.st.readable(in.st.Text, in.surface)).Bold(true).
-		Render("Pasted text #" + strconv.Itoa(p.block.n))
+	head := paintBold(in.surface, in.st.readable(in.st.Text, in.surface), "Pasted text #"+strconv.Itoa(p.block.n))
 	where := " · " + p.block.measureWords()
 	if len(p.lines) > page {
 		where += " · rows " + strconv.Itoa(p.top+1) + " to " + strconv.Itoa(end) + " of " + strconv.Itoa(len(p.lines))
 	}
-	head += on(in.surface).Foreground(in.st.readable(in.st.Dim, in.surface)).Render(where)
+	head += paint(in.surface, in.st.readable(in.st.Dim, in.surface), where)
 	out := make([]string, 0, page+1)
 	out = append(out, fill(ansi.Truncate(head, width, "…"), width, in.surface))
-	text := on(in.field).Foreground(in.text)
-	pad := on(in.field).Render(strings.Repeat(" ", gutter))
+	pad := plain(in.field, strings.Repeat(" ", gutter))
 	for _, l := range p.lines[p.top:end] {
-		out = append(out, fill(pad+text.Render(l), width, in.field))
+		out = append(out, fill(pad+paint(in.field, in.text, l), width, in.field))
 	}
 	return out
 }

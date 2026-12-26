@@ -85,10 +85,10 @@ func (m *Model) render(width int, st Styles, surface color.Color) []string {
 	m.places = m.places[:0]
 	m.caretOK = false
 	if m.pager != nil && m.pager.block.img != nil {
-		return m.renderImageView(width, in)
+		return m.renderImageView(width, &in)
 	}
 	if m.pager != nil {
-		return m.renderPager(width, in)
+		return m.renderPager(width, &in)
 	}
 	textW := width - gutter - 1
 	m.width = textW
@@ -97,7 +97,7 @@ func (m *Model) render(width int, st Styles, surface color.Color) []string {
 	}
 	rows := m.rows(m.width)
 	cr := rowOf(rows, m.cur)
-	out := m.renderStrip(width, in)
+	out := m.renderStrip(width, &in)
 	limit := m.textRows(len(out))
 	shown := min(len(rows), limit)
 	m.top = min(max(m.top, cr-shown+1), cr)
@@ -115,20 +115,20 @@ func (m *Model) render(width int, st Styles, surface color.Color) []string {
 	m.caretOK = true
 	m.rowLine = len(out)
 	sel := m.selectedBlock()
-	in.blank = on(in.field).Render("  ")
+	in.blank = plain(in.field, "  ")
 	for r := m.top; r < m.top+shown; r++ {
 		var b strings.Builder
-		b.WriteString(m.gutterMark(r, len(rows), shown, in))
+		b.WriteString(m.gutterMark(r, len(rows), shown, &in))
 		if len(m.cells) == 0 {
 			b.WriteString(cursor(" ", in.field, in.text))
 			if m.opt.Placeholder != "" {
 				ph := ansi.Truncate(m.opt.Placeholder, textW, "…")
-				b.WriteString(on(in.field).Foreground(in.mute).Render(ph))
+				b.WriteString(paint(in.field, in.mute, ph))
 			}
 		} else if r == cr {
-			m.renderRow(&b, cursorRow, true, textW, sel, in)
+			m.renderRow(&b, cursorRow, true, textW, sel, &in)
 		} else {
-			m.renderRow(&b, rows[r], false, textW, sel, in)
+			m.renderRow(&b, rows[r], false, textW, sel, &in)
 		}
 		out = append(out, fill(b.String(), width, in.field))
 	}
@@ -137,9 +137,9 @@ func (m *Model) render(width int, st Styles, surface color.Color) []string {
 			out = append(out, fill(in.blank, width, in.field))
 		}
 	}
-	out = append(out, m.renderMentions(width, len(out), in)...)
+	out = append(out, m.renderMentions(width, len(out), &in)...)
 	if m.hsearch != nil {
-		out = append(out, m.renderHistorySearch(width, in)...)
+		out = append(out, m.renderHistorySearch(width, &in)...)
 	}
 	line, ink := m.notice, st.Warning
 	if line == "" {
@@ -148,22 +148,21 @@ func (m *Model) render(width int, st Styles, surface color.Color) []string {
 	if line != "" {
 		fg := st.readable(ink, surface)
 		for _, l := range wrapWords(line, width-gutter) {
-			out = append(out, fill(on(surface).Render(strings.Repeat(" ", gutter))+
-				on(surface).Foreground(fg).Render(l), width, surface))
+			out = append(out, fill(plain(surface, strings.Repeat(" ", gutter))+
+				paint(surface, fg, l), width, surface))
 		}
 	}
 	return out
 }
 
-func (m *Model) gutterMark(r, rows, shown int, in inks) string {
-	style := on(in.field)
+func (m *Model) gutterMark(r, rows, shown int, in *inks) string {
 	switch {
 	case r == 0:
-		return style.Foreground(in.key).Bold(true).Render(in.st.Sigil + " ")
+		return paintBold(in.field, in.key, in.st.Sigil+" ")
 	case r == m.top && m.top > 0:
-		return style.Foreground(in.mute).Render(in.st.arrow("↑", "^") + " ")
+		return paint(in.field, in.mute, in.st.arrow("↑", "^")+" ")
 	case r == m.top+shown-1 && r < rows-1:
-		return style.Foreground(in.mute).Render(in.st.arrow("↓", "v") + " ")
+		return paint(in.field, in.mute, in.st.arrow("↓", "v")+" ")
 	}
 	return in.blank
 }
@@ -175,35 +174,38 @@ func arrowKeys(ascii bool) string {
 	return "↑↓"
 }
 
-func (m *Model) renderRow(b *strings.Builder, row vline, hasCursor bool, textW int, sel *block, in inks) {
-	plainStyle := on(in.field).Foreground(in.text)
-	spanStyle := on(in.span).Foreground(in.spanText)
-	if in.st.Plain {
-		spanStyle = on(in.field).Foreground(in.text).Reverse(true)
-	}
+func (m *Model) renderRow(b *strings.Builder, row vline, hasCursor bool, textW int, sel *block, in *inks) {
 	lo, hi, selecting := m.Selection()
-	textStyle, inRun := plainStyle, false
+	inRun := false
 	var run strings.Builder
 	flush := func() {
-		if run.Len() > 0 {
-			b.WriteString(textStyle.Render(run.String()))
-			run.Reset()
+		if run.Len() == 0 {
+			return
 		}
+		if !inRun {
+			b.WriteString(paint(in.field, in.text, run.String()))
+		} else if in.st.Plain {
+			b.WriteString(on(in.field).Foreground(in.text).Reverse(true).Render(run.String()))
+		} else {
+			b.WriteString(paint(in.span, in.spanText, run.String()))
+		}
+		run.Reset()
 	}
 	for i := row.start; i < row.end; i++ {
 		c := m.cells[i]
 		inSpan := selecting && i >= lo && i < hi
 		if inSpan != inRun {
 			flush()
-			inRun, textStyle = inSpan, plainStyle
-			if inSpan {
-				textStyle = spanStyle
-			}
+			inRun = inSpan
 		}
 		if hasCursor && i == m.cur {
 			flush()
 			if inSpan {
-				b.WriteString(spanStyle.Bold(true).Underline(true).Render(cursorText(c)))
+				s := on(in.span).Foreground(in.spanText)
+				if in.st.Plain {
+					s = on(in.field).Foreground(in.text).Reverse(true)
+				}
+				b.WriteString(s.Bold(true).Underline(true).Render(cursorText(c)))
 			} else {
 				b.WriteString(m.caretAt(cursorText(c), selecting, in))
 			}
@@ -239,7 +241,7 @@ func cursorText(c cell) string {
 	return c.s
 }
 
-func renderBlock(bl *block, maxW int, selected, skipOpen bool, in inks) string {
+func renderBlock(bl *block, maxW int, selected, skipOpen bool, in *inks) string {
 	ground, text, num, dim := in.block, in.blockText, in.blockNum, in.blockDim
 	if selected {
 		ground = in.selected
@@ -247,23 +249,22 @@ func renderBlock(bl *block, maxW int, selected, skipOpen bool, in inks) string {
 		num = in.st.readable(in.st.Key, ground)
 		dim = in.st.readable(in.st.Dim, ground)
 	}
-	st := on(ground)
 	var s string
 	if ansi.StringWidth(bl.label) > maxW {
 		label := ansi.Truncate(bl.label, maxW, "…")
 		if skipOpen {
 			label = label[1:]
 		}
-		s = st.Foreground(text).Render(label)
+		s = paint(ground, text, label)
 	} else {
 		head, tail, _ := strings.Cut(bl.label, "#")
 		if skipOpen {
 			head = head[1:]
 		}
 		numEnd := strings.IndexByte(tail, ' ')
-		s = st.Foreground(text).Render(head) +
-			st.Foreground(num).Bold(true).Render("#"+tail[:numEnd]) +
-			st.Foreground(dim).Render(tail[numEnd:])
+		s = paint(ground, text, head) +
+			paintBold(ground, num, "#"+tail[:numEnd]) +
+			paint(ground, dim, tail[numEnd:])
 	}
 	if selected {
 		s = in.st.underline(s)
@@ -405,7 +406,7 @@ func (o Options) hints(k hintsKey) []Hint {
 	)
 }
 
-func (m *Model) caretAt(ch string, selecting bool, in inks) string {
+func (m *Model) caretAt(ch string, selecting bool, in *inks) string {
 	if selecting {
 		return on(in.field).Foreground(in.text).Bold(true).Underline(true).Render(ch)
 	}
