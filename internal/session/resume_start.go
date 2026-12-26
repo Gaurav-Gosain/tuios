@@ -3,7 +3,6 @@ package session
 import (
 	"cmp"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"tuios.dev/vt"
 )
 
@@ -431,7 +431,7 @@ func (d *Daemon) resumeKept(it AttentionItem) bool {
 
 func (d *Daemon) continueResumes() {
 	items, _, _ := d.attention.list(attentionQuery{kinds: map[string]bool{AttentionResume: true}})
-	slices.SortStableFunc(items, func(a, b AttentionItem) int {
+	sortx.SortStableFunc(items, func(a, b AttentionItem) int {
 		return cmp.Or(strings.Compare(a.Session, b.Session), strings.Compare(a.Name, b.Name))
 	})
 	for _, it := range items {
