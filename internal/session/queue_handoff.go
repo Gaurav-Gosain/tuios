@@ -144,8 +144,16 @@ func (q *agentQueues) handoffState() handoffQueue {
 				continue
 			}
 			entry := e.handoffRecord()
-			if entry.Expect != nil && !entry.Stalled && entry.Asks == "" {
-				entry.Asks = asksChat
+			if entry.Submitted == nil && !e.submissionUnknown && e.state != queueDelivering {
+				entry.Submitted = new(int64)
+			}
+			if e.state == queueWaiting {
+				switch {
+				case e.box != nil || e.submitted > 0 || e.submissionUnknown:
+					entry.Asks = asksTyped
+				case entry.Expect != nil:
+					entry.Asks = asksChat
+				}
 			}
 			rec.Entries = append(rec.Entries, entry)
 		}
@@ -195,18 +203,32 @@ func (q *agentQueues) restore(in handoffQueue) {
 	}
 	for i := range in.Panes {
 		pane := &in.Panes[i]
-		pane.clearLegacyHolds()
+		q.prepareHandoffEntries(pane)
 		q.restorePaneLocked(pane)
 	}
 }
 
-func (p *handoffQueuePane) clearLegacyHolds() {
+func (q *agentQueues) prepareHandoffEntries(p *handoffQueuePane) {
 	for i := range p.Entries {
 		e := &p.Entries[i]
-		if e.Expect != nil && !e.Stalled && e.Asks == asksChat {
+		if e.Stalled {
+			continue
+		}
+		if e.Expect != nil && e.Asks == asksChat {
 			e.Asks = ""
 		}
+		if i == 0 && e.Asks == "" && q.mayHaveTyped(e) {
+			e.Asks = asksTyped
+		}
 	}
+}
+
+func (q *agentQueues) mayHaveTyped(e *handoffQueueEntry) bool {
+	if e.Submitted != nil {
+		return *e.Submitted > 0
+	}
+	sent, found := q.sent.get(e.ID)
+	return !found || sent.Stalled || sent.Took || sent.At != 0
 }
 
 func (q *agentQueues) restorePaneLocked(rec *handoffQueuePane) {

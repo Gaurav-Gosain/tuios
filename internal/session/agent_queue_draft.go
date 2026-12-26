@@ -244,7 +244,7 @@ func (q *agentQueues) ownTextLocked(d *Daemon, sess *Session, target *WindowStat
 	}
 	if e.taken = e.submitted > 0; e.taken {
 		q.sent.took(e.id)
-	} else {
+	} else if !e.submissionUnknown {
 		q.sent.dropped(e.id, "its text left the prompt box")
 	}
 	gone := q.removeLocked(target.ID, pq, func(x *queueEntry) bool { return x == e })
