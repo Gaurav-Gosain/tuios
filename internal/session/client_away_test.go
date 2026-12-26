@@ -491,7 +491,7 @@ func TestAwayClearedOnLiveInteractionNeverShowsOldScreen(t *testing.T) {
 				t.Fatal("live interaction did not flush dirty MsgStateSync")
 			}
 
-			pty.feedReads([]byte("AFTER_WAKE_LIVE"))
+			pty.injectStream([]byte("AFTER_WAKE_LIVE"))
 			deadline := time.After(3 * time.Second)
 			for {
 				select {
