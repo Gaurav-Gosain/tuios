@@ -491,11 +491,11 @@ Snapshot capture and apply per 200x50 pane, through the real path `PTY.GetTermin
 | Cursor shape, DECSC (save cursor) per screen, scroll region, charsets | Yes | `vt/snapshot/state.go:56-68`, `:157-158` |
 | Parser mid-sequence | Yes | `vt/snapshot/state.go:193` |
 | Open grapheme cluster | **Not today.** A known gap, and the handoff format must close it (PR 3), because a quiesce can split a cluster | `internal/session/snapshot_complete_wire_test.go:298-304` |
-| Kitty and sixel image pixels | **No.** Only the id bookkeeping is carried | `vt/snapshot/state.go:85`, `vt/kitty_guest_images.go:76-81` |
+| Kitty and sixel image pixels | Yes. The pane record carries the pictures the daemon keeps for a client that attaches, within the same byte limit | `internal/session/kitty_replay.go`, `internal/session/handoff_pane_state.go` |
 | Reverse video (DECSCNM), ANSI modes other than IRM and LNM | Not implemented or not carried on the pure Go emulator | `docs/REHYDRATION.md:660-673` |
 | Terminal size | The kernel winsize lives in the PTY and survives. Carry the daemon's `width`/`height` so the emulator matches. No SIGWINCH (window size change signal) is needed | |
 
-Kitty images: a pane showing images loses them until the program redraws. The handoff could send one row-and-back resize to graphics panes, the trick used after a dropped link (`docs/REHYDRATION.md:652-656`). Proposal: do this only for panes with live kitty placements.
+Pictures: a client that attaches after the upgrade gets each picture of a pane from the new daemon, as it did from the old one. The program does not have to draw again. A daemon that is older than this field ignores it. After such a downgrade, a pane shows no pictures until its program draws them again.
 
 ### 4.4 Idle and event-driven budgets
 

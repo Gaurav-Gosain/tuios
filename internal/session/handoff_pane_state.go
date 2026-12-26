@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"tuios.dev/progstatus"
 	"tuios.dev/vt"
+	"tuios.dev/vt/snapshot"
 )
 
 const handoffHistoryRows = 1000
@@ -23,6 +24,7 @@ type handoffLive struct {
 	Resume     *handoffResume
 	Line       handoffLine
 	Offered    *SavedProgram
+	Pictures   kittyReplayRecord
 
 	OutputSeq   int64
 	Ring        []byte
@@ -44,8 +46,8 @@ type handoffPlace struct {
 }
 
 func (p *PTY) handoffCapture() (*TerminalState, handoffLive) {
-	state := p.GetTerminalStatePacked(handoffHistoryRows, 0)
-	live := handoffLive{Title: p.Title(), IconName: p.IconName(), Place: p.place.handoffState(), ProgStatus: p.progStatus.Records(), Resume: p.resume.handoffState(), Line: p.line.handoffState(), Offered: p.offered.Load()}
+	state := p.handoffScreen()
+	live := handoffLive{Title: p.Title(), IconName: p.IconName(), Place: p.place.handoffState(), ProgStatus: p.progStatus.Records(), Resume: p.resume.handoffState(), Line: p.line.handoffState(), Offered: p.offered.Load(), Pictures: p.kittyReplay.handoffState()}
 	sortx.SortFunc(live.ProgStatus, func(a, b progstatus.Record) int { return cmp.Compare(a.Seq, b.Seq) })
 
 	dropped, origin := 0, 0
@@ -79,6 +81,19 @@ func (p *PTY) handoffCapture() (*TerminalState, handoffLive) {
 	return state, live
 }
 
+func (p *PTY) handoffScreen() *TerminalState {
+	p.terminalMu.RLock()
+	if p.terminal == nil {
+		p.terminalMu.RUnlock()
+		return nil
+	}
+	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), handoffHistoryRows, 0)
+	state.Seq = p.vtSeq
+	p.terminalMu.RUnlock()
+	finish()
+	return state
+}
+
 func (p *PTY) restoreLive(live handoffLive) {
 	if live.Title != "" {
 		title := live.Title
@@ -97,6 +112,7 @@ func (p *PTY) restoreLive(live handoffLive) {
 	p.resume = restoreResume(live.Resume)
 	p.line.restore(live.Line, time.Now())
 	p.offered.Store(live.Offered)
+	p.kittyReplay.restore(live.Pictures)
 	p.statusSeen = true
 	for _, r := range live.ProgStatus {
 		p.progStatus.ApplyFrom(progstatus.Report{

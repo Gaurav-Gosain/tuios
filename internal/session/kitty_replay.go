@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -49,38 +50,65 @@ type KittyReplay struct {
 }
 
 type kittyReplayEntry struct {
-	body        []byte
-	image       uint32
-	place       uint32
-	cover       string
-	act         vt.KittyGraphicsAction
-	placeholder bool
-	sixel       uint32
-	alt         bool
-	row         int64
-	col         int
+	Body        []byte
+	Image       uint32
+	Place       uint32
+	Cover       string
+	Act         vt.KittyGraphicsAction
+	Placeholder bool
+	Sixel       uint32
+	Alt         bool
+	Row         int64
+	Col         int
 	seq         uint64
 }
 
+type kittyReplayRecord struct {
+	Entries           []kittyReplayEntry
+	Chunks, ChunkKeep bool
+	ChunkImage        uint32
+	ChunkAct          vt.KittyGraphicsAction
+	ChunkCover        string
+	First             int64
+	Boxes             map[uint64][2]int
+	SixelID           uint32
+	Marked            bool
+}
+
 type kittyReplayLog struct {
-	kept              atomic.Bool
-	mu                sync.Mutex
-	closed            bool
-	entries           []kittyReplayEntry
-	bytes             int
-	chunks, chunkKeep bool
-	chunkImage        uint32
-	chunkAct          vt.KittyGraphicsAction
-	chunkCover        string
-	first             int64
-	boxes             map[[2]uint32][2]int
-	sixelID           uint32
-	sixels            int
-	marked            bool
-	elsewhere         bool
-	pics              []*viewerPicture
-	reads             rateBudget
-	inflate           rateBudget
+	kept atomic.Bool
+	mu   sync.Mutex
+	kittyReplayRecord
+	closed    bool
+	bytes     int
+	sixels    int
+	elsewhere bool
+	pics      []*viewerPicture
+	reads     rateBudget
+	inflate   rateBudget
+}
+
+func (l *kittyReplayLog) handoffState() kittyReplayRecord {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	r := l.kittyReplayRecord
+	r.Entries, r.Boxes = slices.Clone(r.Entries), maps.Clone(r.Boxes)
+	return r
+}
+
+func (l *kittyReplayLog) restore(r kittyReplayRecord) {
+	l.mu.Lock()
+	entries := r.Entries
+	r.Entries = nil
+	l.kittyReplayRecord = r
+	for _, e := range entries {
+		if e.Sixel != 0 {
+			l.sixels++
+		}
+		l.add(e, nil, true)
+	}
+	l.mu.Unlock()
+	trimKittyReplayLogs()
 }
 
 var kittyReplayLogs struct {
@@ -119,39 +147,43 @@ func (l *kittyReplayLog) notePlaceholderLocked(cmd *vt.KittyCommand, at kittyRep
 		return false
 	}
 	l.drop(func(e *kittyReplayEntry) bool {
-		return e.placeholder && e.alt == at.alt && e.image == cmd.ImageID && e.place == cmd.PlacementID
+		return e.Placeholder && e.Alt == at.alt && e.Image == cmd.ImageID && e.Place == cmd.PlacementID
 	})
 	body := fmt.Appendf(nil, "Ga=p,i=%d,C=1,q=2", cmd.ImageID)
 	if cmd.PlacementID != 0 {
 		body = fmt.Appendf(body, ",p=%d", cmd.PlacementID)
 	}
-	if box, ok := l.boxes[[2]uint32{cmd.ImageID, cmd.PlacementID}]; ok {
+	if box, ok := l.Boxes[kittyBoxKey(cmd)]; ok {
 		body = fmt.Appendf(body, ",c=%d,r=%d", box[0], box[1])
 	}
-	return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, place: cmd.PlacementID, act: vt.KittyActionPlace, placeholder: true, alt: at.alt, row: at.row, col: at.col}, nil, true)
+	return l.add(kittyReplayEntry{Body: body, Image: cmd.ImageID, Place: cmd.PlacementID, Act: vt.KittyActionPlace, Placeholder: true, Alt: at.alt, Row: at.row, Col: at.col}, nil, true)
+}
+
+func kittyBoxKey(cmd *vt.KittyCommand) uint64 {
+	return uint64(cmd.ImageID)<<32 | uint64(cmd.PlacementID)
 }
 
 func (l *kittyReplayLog) noteBox(cmd *vt.KittyCommand) {
 	if !cmd.Virtual || cmd.ImageID == 0 || cmd.Columns <= 0 || cmd.Rows <= 0 {
 		return
 	}
-	if l.boxes == nil || len(l.boxes) >= maxKittyReplayBoxes {
-		l.boxes = make(map[[2]uint32][2]int)
+	if l.Boxes == nil || len(l.Boxes) >= maxKittyReplayBoxes {
+		l.Boxes = make(map[uint64][2]int)
 	}
-	l.boxes[[2]uint32{cmd.ImageID, cmd.PlacementID}] = [2]int{cmd.Columns, cmd.Rows}
+	l.Boxes[kittyBoxKey(cmd)] = [2]int{cmd.Columns, cmd.Rows}
 }
 
 func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyReplayPos) bool {
-	if at.first > l.first {
-		l.first = at.first
-		l.drop(func(e *kittyReplayEntry) bool { return !e.alt && e.row < at.first })
+	if at.first > l.First {
+		l.First = at.first
+		l.drop(func(e *kittyReplayEntry) bool { return !e.Alt && e.Row < at.first })
 	}
-	if l.chunks {
-		l.chunks = cmd.More
-		if !l.chunkKeep {
+	if l.Chunks {
+		l.Chunks = cmd.More
+		if !l.ChunkKeep {
 			return false
 		}
-		return l.add(kittyReplayEntry{body: body, image: l.chunkImage, act: l.chunkAct, alt: at.alt, row: at.row, col: at.col, cover: l.chunkCover}, nil, false)
+		return l.add(kittyReplayEntry{Body: body, Image: l.ChunkImage, Act: l.ChunkAct, Alt: at.alt, Row: at.row, Col: at.col, Cover: l.ChunkCover}, nil, false)
 	}
 	body = byNumber(cmd, body)
 	l.noteBox(cmd)
@@ -171,14 +203,14 @@ func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyR
 		}
 		cover := coverKey(cmd, body, at)
 		if cmd.More {
-			l.chunks, l.chunkKeep, l.chunkImage, l.chunkAct = true, keep, cmd.ImageID, cmd.Action
-			l.chunkCover = cover
+			l.Chunks, l.ChunkKeep, l.ChunkImage, l.ChunkAct = true, keep, cmd.ImageID, cmd.Action
+			l.ChunkCover = cover
 		}
 		if cmd.ImageID != 0 {
 			l.dropImage(cmd.ImageID, at.alt)
 		}
 		if cover != "" {
-			l.drop(func(e *kittyReplayEntry) bool { return e.cover == cover })
+			l.drop(func(e *kittyReplayEntry) bool { return e.Cover == cover })
 		}
 		if !keep {
 			return false
@@ -186,14 +218,14 @@ func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyR
 		if owned {
 			spare = nil
 		}
-		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col, cover: cover}, spare, owned)
+		return l.add(kittyReplayEntry{Body: body, Image: cmd.ImageID, Act: cmd.Action, Alt: at.alt, Row: at.row, Col: at.col, Cover: cover}, spare, owned)
 	case vt.KittyActionPlace:
 		if cmd.PlacementID != 0 {
 			l.drop(func(e *kittyReplayEntry) bool {
-				return e.act == vt.KittyActionPlace && e.alt == at.alt && e.image == cmd.ImageID && e.place == cmd.PlacementID
+				return e.Act == vt.KittyActionPlace && e.Alt == at.alt && e.Image == cmd.ImageID && e.Place == cmd.PlacementID
 			})
 		}
-		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, place: cmd.PlacementID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col}, nil, false)
+		return l.add(kittyReplayEntry{Body: body, Image: cmd.ImageID, Place: cmd.PlacementID, Act: cmd.Action, Alt: at.alt, Row: at.row, Col: at.col}, nil, false)
 	case vt.KittyActionDelete:
 		switch cmd.Delete {
 		case vt.KittyDeleteAll, vt.KittyDeleteAllFree, 0:
@@ -207,11 +239,11 @@ func (l *kittyReplayLog) noteLocked(cmd *vt.KittyCommand, body []byte, at kittyR
 		case vt.KittyDeleteIDRange, vt.KittyDeleteIDRangeFree:
 			lo, hi := uint32(max(cmd.SourceX, 0)), uint32(max(cmd.SourceY, 0))
 			l.drop(func(e *kittyReplayEntry) bool {
-				return e.alt == at.alt && e.image >= lo && e.image <= hi && e.image != 0
+				return e.Alt == at.alt && e.Image >= lo && e.Image <= hi && e.Image != 0
 			})
 			return false
 		}
-		return l.add(kittyReplayEntry{body: body, image: cmd.ImageID, act: cmd.Action, alt: at.alt, row: at.row, col: at.col}, nil, false)
+		return l.add(kittyReplayEntry{Body: body, Image: cmd.ImageID, Act: cmd.Action, Alt: at.alt, Row: at.row, Col: at.col}, nil, false)
 	}
 	return false
 }
@@ -312,9 +344,9 @@ func (l *kittyReplayLog) spend(n int64) bool {
 }
 
 func (l *kittyReplayLog) uploadBuffer(id uint32, alt bool) []byte {
-	for _, e := range l.entries {
-		if e.image == id && e.alt == alt && (e.act == vt.KittyActionTransmit || e.act == vt.KittyActionTransmitPlace) {
-			return e.body
+	for _, e := range l.Entries {
+		if e.Image == id && e.Alt == alt && (e.Act == vt.KittyActionTransmit || e.Act == vt.KittyActionTransmitPlace) {
+			return e.Body
 		}
 	}
 	return nil
@@ -324,19 +356,19 @@ func (l *kittyReplayLog) add(e kittyReplayEntry, spare []byte, owned bool) bool 
 	if l.closed {
 		return false
 	}
-	if len(e.body) > kittyReplayPaneBytes {
-		l.chunkKeep = false
-		if e.image != 0 {
-			l.dropImage(e.image, e.alt)
+	if len(e.Body) > kittyReplayPaneBytes {
+		l.ChunkKeep = false
+		if e.Image != 0 {
+			l.dropImage(e.Image, e.Alt)
 		}
 		return false
 	}
 	switch {
 	case owned:
-	case cap(spare) >= len(e.body):
-		e.body = append(spare[:0], e.body...)
+	case cap(spare) >= len(e.Body):
+		e.Body = append(spare[:0], e.Body...)
 	default:
-		e.body = slices.Clone(e.body)
+		e.Body = slices.Clone(e.Body)
 	}
 	kittyReplayLogs.mu.Lock()
 	kittyReplayLogs.seq++
@@ -345,24 +377,24 @@ func (l *kittyReplayLog) add(e kittyReplayEntry, spare []byte, owned bool) bool 
 		kittyReplayLogs.logs = make(map[*kittyReplayLog]struct{})
 	}
 	kittyReplayLogs.logs[l] = struct{}{}
-	kittyReplayLogs.bytes += len(e.body)
+	kittyReplayLogs.bytes += len(e.Body)
 	kittyReplayLogs.mu.Unlock()
-	l.entries = append(l.entries, e)
+	l.Entries = append(l.Entries, e)
 	l.kept.Store(true)
-	l.bytes += len(e.body)
-	for l.bytes > kittyReplayPaneBytes && len(l.entries) > 0 {
+	l.bytes += len(e.Body)
+	for l.bytes > kittyReplayPaneBytes && len(l.Entries) > 0 {
 		l.dropFirst()
 	}
 	return true
 }
 
 func (l *kittyReplayLog) dropFirst() {
-	if l.entries[0].sixel != 0 {
+	if l.Entries[0].Sixel != 0 {
 		l.sixels--
 	}
-	n := len(l.entries[0].body)
-	l.entries[0] = kittyReplayEntry{}
-	l.entries = l.entries[1:]
+	n := len(l.Entries[0].Body)
+	l.Entries[0] = kittyReplayEntry{}
+	l.Entries = l.Entries[1:]
 	l.bytes -= n
 	kittyReplayLogs.mu.Lock()
 	kittyReplayLogs.bytes -= n
@@ -371,10 +403,10 @@ func (l *kittyReplayLog) dropFirst() {
 
 func (l *kittyReplayLog) drop(match func(*kittyReplayEntry) bool) {
 	freed := 0
-	l.entries = sortx.DeleteFunc(l.entries, func(e kittyReplayEntry) bool {
+	l.Entries = sortx.DeleteFunc(l.Entries, func(e kittyReplayEntry) bool {
 		if match(&e) {
-			freed += len(e.body)
-			if e.sixel != 0 {
+			freed += len(e.Body)
+			if e.Sixel != 0 {
 				l.sixels--
 			}
 			return true
@@ -391,11 +423,11 @@ func (l *kittyReplayLog) drop(match func(*kittyReplayEntry) bool) {
 }
 
 func (l *kittyReplayLog) dropImage(id uint32, alt bool) {
-	l.drop(func(e *kittyReplayEntry) bool { return e.image == id && e.alt == alt })
+	l.drop(func(e *kittyReplayEntry) bool { return e.Image == id && e.Alt == alt })
 }
 
 func (l *kittyReplayLog) dropScreen(alt bool) {
-	l.drop(func(e *kittyReplayEntry) bool { return e.alt == alt })
+	l.drop(func(e *kittyReplayEntry) bool { return e.Alt == alt })
 }
 
 func (l *kittyReplayLog) clearScreen(alt bool) {
@@ -414,7 +446,7 @@ func (l *kittyReplayLog) close() {
 	l.mu.Lock()
 	l.closed = true
 	l.drop(func(*kittyReplayEntry) bool { return true })
-	l.chunks = false
+	l.Chunks = false
 	l.mu.Unlock()
 	kittyReplayLogs.mu.Lock()
 	delete(kittyReplayLogs.logs, l)
@@ -429,21 +461,21 @@ func (l *kittyReplayLog) replay(alt bool, top, first int64) []KittyReplay {
 	defer l.mu.Unlock()
 	if !alt {
 		l.dropScreen(true)
-		l.drop(func(e *kittyReplayEntry) bool { return e.row < first })
+		l.drop(func(e *kittyReplayEntry) bool { return e.Row < first })
 	}
-	if len(l.entries) == 0 {
+	if len(l.Entries) == 0 {
 		return nil
 	}
-	out := make([]KittyReplay, 0, len(l.entries))
-	for _, e := range l.entries {
-		if e.alt != alt || e.sixel != 0 {
+	out := make([]KittyReplay, 0, len(l.Entries))
+	for _, e := range l.Entries {
+		if e.Alt != alt || e.Sixel != 0 {
 			continue
 		}
-		row := int(e.row)
+		row := int(e.Row)
 		if !alt {
-			row = int(e.row - top)
+			row = int(e.Row - top)
 		}
-		out = append(out, KittyReplay{Body: slices.Clone(e.body), Row: row, Col: e.col})
+		out = append(out, KittyReplay{Body: slices.Clone(e.Body), Row: row, Col: e.Col})
 	}
 	return out
 }
@@ -464,8 +496,8 @@ func trimKittyReplayLogs() {
 		var oldestSeq uint64
 		for _, l := range logs {
 			l.mu.Lock()
-			if len(l.entries) > 0 && (oldest == nil || l.entries[0].seq < oldestSeq) {
-				oldest, oldestSeq = l, l.entries[0].seq
+			if len(l.Entries) > 0 && (oldest == nil || l.Entries[0].seq < oldestSeq) {
+				oldest, oldestSeq = l, l.Entries[0].seq
 			}
 			l.mu.Unlock()
 		}
@@ -473,7 +505,7 @@ func trimKittyReplayLogs() {
 			return
 		}
 		oldest.mu.Lock()
-		if len(oldest.entries) > 0 {
+		if len(oldest.Entries) > 0 {
 			oldest.dropFirst()
 		}
 		oldest.mu.Unlock()
@@ -529,19 +561,19 @@ func (l *kittyReplayLog) shiftRows(alt bool, top int64, y, n int, area uv.Rectan
 		top = 0
 	}
 	moved := func(e *kittyReplayEntry) (int, bool) {
-		row := int(e.row - top)
-		return row, e.alt == alt && e.sixel == 0 && row >= y && row < area.Max.Y &&
-			e.col >= area.Min.X && e.col < area.Max.X
+		row := int(e.Row - top)
+		return row, e.Alt == alt && e.Sixel == 0 && row >= y && row < area.Max.Y &&
+			e.Col >= area.Min.X && e.Col < area.Max.X
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.drop(func(e *kittyReplayEntry) bool {
 		row, ok := moved(e)
-		return ok && e.act == vt.KittyActionPlace && (row+n >= area.Max.Y || row < y-n)
+		return ok && e.Act == vt.KittyActionPlace && (row+n >= area.Max.Y || row < y-n)
 	})
-	for i := range l.entries {
-		if _, ok := moved(&l.entries[i]); ok {
-			l.entries[i].row += int64(n)
+	for i := range l.Entries {
+		if _, ok := moved(&l.Entries[i]); ok {
+			l.Entries[i].Row += int64(n)
 		}
 	}
 }
@@ -566,43 +598,43 @@ func (l *kittyReplayLog) noteSixel(cmd *vt.SixelCommand, at kittyReplayPos) uint
 }
 
 func (l *kittyReplayLog) noteSixelLocked(cmd *vt.SixelCommand, at kittyReplayPos) uint32 {
-	if at.first > l.first {
-		l.first = at.first
-		l.drop(func(e *kittyReplayEntry) bool { return !e.alt && e.row < at.first })
+	if at.first > l.First {
+		l.First = at.first
+		l.drop(func(e *kittyReplayEntry) bool { return !e.Alt && e.Row < at.first })
 	}
 	n := len(cmd.RawSequence)
 	if n > kittyReplayPaneBytes || !l.spend(int64(n)) {
 		return 0
 	}
 	used := make(map[uint32]bool, l.sixels)
-	for _, e := range l.entries {
-		if e.sixel != 0 {
-			used[e.sixel] = true
+	for _, e := range l.Entries {
+		if e.Sixel != 0 {
+			used[e.Sixel] = true
 		}
 	}
 	var id uint32
 	for range vt.SixelMaxID {
-		l.sixelID = l.sixelID%vt.SixelMaxID + 1
-		if !used[l.sixelID] {
-			id = l.sixelID
+		l.SixelID = l.SixelID%vt.SixelMaxID + 1
+		if !used[l.SixelID] {
+			id = l.SixelID
 			break
 		}
 	}
 	if id == 0 {
 		return 0
 	}
-	if !l.add(kittyReplayEntry{body: cmd.RawSequence, sixel: id, alt: at.alt, row: at.row, col: at.col}, nil, true) {
+	if !l.add(kittyReplayEntry{Body: cmd.RawSequence, Sixel: id, Alt: at.alt, Row: at.row, Col: at.col}, nil, true) {
 		return 0
 	}
 	l.sixels++
-	l.marked = true
+	l.Marked = true
 	return id
 }
 
 func (l *kittyReplayLog) markedSixels() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.marked
+	return l.Marked
 }
 
 func (l *kittyReplayLog) hasSixels() bool {
@@ -617,11 +649,11 @@ func (l *kittyReplayLog) sixelReplay(shown map[uint32]bool) []SixelReplay {
 	if l.sixels == 0 {
 		return nil
 	}
-	l.drop(func(e *kittyReplayEntry) bool { return e.sixel != 0 && !shown[e.sixel] })
+	l.drop(func(e *kittyReplayEntry) bool { return e.Sixel != 0 && !shown[e.Sixel] })
 	var out []SixelReplay
-	for _, e := range l.entries {
-		if e.sixel != 0 {
-			out = append(out, SixelReplay{ID: e.sixel, Data: slices.Clone(e.body)})
+	for _, e := range l.Entries {
+		if e.Sixel != 0 {
+			out = append(out, SixelReplay{ID: e.Sixel, Data: slices.Clone(e.Body)})
 		}
 	}
 	return out

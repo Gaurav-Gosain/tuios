@@ -20,7 +20,7 @@ var handoffFields = []struct {
 }{
 	{PTY{}, `ID windowID pty proc procStart terminal width height output outputSeq resizeMarks exited exitCode exitSignal
 		keepOpen closeOnExit askedW askedH spawnW spawnH vtSeq vtResizes line offered humanKeyAt humanDraftAt
-		ownText ownTextAt lastOutput progStatus resume title iconName place marks shell`, map[string]string{
+		ownText ownTextAt lastOutput progStatus resume title iconName place marks shell kittyReplay`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `largeSlot largeSlotOnce inputMu reap gate readMu resumed respMu termCloseMu vtQueueMu vtQueueCond vtDone ctx cancel
 			terminalMu outputMu subscribersMu paceWake exitedMu exitedCh resumeMu vtWriteChan hasFocus streamMu
 			leaseTimer winsizeMu winsizeTimer vtChanged onExit exitedAlone emit draftWatch screenSettleMu screenSettle
@@ -39,7 +39,6 @@ var handoffFields = []struct {
 		"lost, and back with the next report of the program":        "answered boxSeen agentProgress lastProgress agentNotify progStatusOutside runClaim dnd",
 		"local fault history and the stopped state of the emulator": "vtFaults vtFrozen",
 		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq",
-		"lost: the pictures drawn before the upgrade":               "kittyReplay",
 	}},
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
 		workspaceTrail returnTo tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
@@ -102,6 +101,16 @@ var handoffFields = []struct {
 	}},
 	{protocolTurns{}, "panes", map[string]string{
 		"a lock": "mu",
+	}},
+	{kittyReplayLog{}, "kittyReplayRecord kept bytes sixels", map[string]string{
+		"set when the pane closes":          "closed",
+		"a lock":                            "mu",
+		"set again from the pane":           "elsewhere",
+		"belongs to a client":               "pics",
+		"counts the output of this process": "reads inflate",
+	}},
+	{kittyReplayEntry{}, "Body Image Place Cover Act Placeholder Sixel Alt Row Col", map[string]string{
+		"given again in the order of the list": "seq",
 	}},
 	{shellTrack{}, "shellRecord", map[string]string{
 		"a lock": "mu",
@@ -195,7 +204,7 @@ func TestEveryDaemonFieldIsCarriedOrNamed(t *testing.T) {
 			t.Errorf("streamEvent.%s is unexported, so the ring's JSON drops it in a live upgrade; carry it in handoffEvents", f.Name)
 		}
 	}
-	for _, v := range []any{shellRecord{}, shellCommandRecord{}, eventCounters{}, resizeMark{}, childWaitRecord{}, protocolHistory{}} {
+	for _, v := range []any{shellRecord{}, shellCommandRecord{}, eventCounters{}, resizeMark{}, childWaitRecord{}, protocolHistory{}, kittyReplayRecord{}} {
 		typ := reflect.TypeOf(v)
 		for i := range typ.NumField() {
 			if f := typ.Field(i); !f.IsExported() {
@@ -216,6 +225,7 @@ func TestHandoffRecordsComeBackWhole(t *testing.T) {
 		in.Resume.Token = strings.Repeat("0a", 16)
 		in.ProgStatus = []progstatus.Record{}
 		p := &PTY{marks: vt.NewSemanticMarkerList(4)}
+		defer p.kittyReplay.close()
 		p.restoreLive(in)
 		_, out := p.handoffCapture()
 		sameRecord(t, in, out)
@@ -318,6 +328,10 @@ func fillRecord(v reflect.Value, n *int) {
 	case reflect.Slice:
 		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
 		fillRecord(v.Index(0), n)
+	case reflect.Array:
+		for i := range v.Len() {
+			fillRecord(v.Index(i), n)
+		}
 	case reflect.Map:
 		key, val := reflect.New(v.Type().Key()).Elem(), reflect.New(v.Type().Elem()).Elem()
 		fillRecord(key, n)

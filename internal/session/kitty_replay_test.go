@@ -29,8 +29,8 @@ func TestKittyReplayLogStaysBounded(t *testing.T) {
 			cmd, body := replayUpload(7, 64<<10)
 			l.note(cmd, body, at)
 		}
-		if len(l.entries) != 1 || l.bytes > 65<<10 {
-			t.Fatalf("500 frames of one image left %d entries, %d bytes", len(l.entries), l.bytes)
+		if len(l.Entries) != 1 || l.bytes > 65<<10 {
+			t.Fatalf("500 frames of one image left %d entries, %d bytes", len(l.Entries), l.bytes)
 		}
 	})
 
@@ -110,8 +110,8 @@ func TestKittyReplayLogStaysBounded(t *testing.T) {
 			t.Fatalf("a cleared alternate screen replays %d commands", len(got))
 		}
 		l.clearScreen(false)
-		if l.bytes != 0 || len(l.entries) != 0 {
-			t.Fatalf("a cleared main screen keeps %d entries, %d bytes", len(l.entries), l.bytes)
+		if l.bytes != 0 || len(l.Entries) != 0 {
+			t.Fatalf("a cleared main screen keeps %d entries, %d bytes", len(l.Entries), l.bytes)
 		}
 	})
 }
@@ -126,7 +126,7 @@ func TestClosedKittyReplayIgnoresLatePictures(t *testing.T) {
 	kittyReplayLogs.mu.Lock()
 	_, registered := kittyReplayLogs.logs[&l]
 	kittyReplayLogs.mu.Unlock()
-	if registered || len(l.entries) != 0 || l.bytes != 0 {
+	if registered || len(l.Entries) != 0 || l.bytes != 0 {
 		t.Fatal("A late picture restored the closed replay log.")
 	}
 }
