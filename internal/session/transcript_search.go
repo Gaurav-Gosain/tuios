@@ -34,7 +34,7 @@ type viewPane struct {
 	due      bool
 }
 
-func (s *Session) viewDue(windowID string, stateAt int64, now time.Time) (due, later bool) {
+func (s *Session) viewDue(windowID string, stateAt int64, now time.Time) (due bool, nextDue time.Time) {
 	s.transcripts.mu.Lock()
 	defer s.transcripts.mu.Unlock()
 	if s.transcripts.viewTry == nil {
@@ -46,19 +46,22 @@ func (s *Session) viewDue(windowID string, stateAt int64, now time.Time) (due, l
 		s.transcripts.viewTry[windowID] = v
 	}
 	if v.step > len(viewSearchSteps) {
-		return false, false
+		return false, time.Time{}
 	}
 	if now.Before(v.next) {
-		return false, true
+		return false, v.next
 	}
 	if v.step < len(viewSearchSteps) {
 		v.next = now.Add(viewSearchSteps[v.step])
 	}
 	v.step++
-	return true, v.step <= len(viewSearchSteps)
+	if v.step <= len(viewSearchSteps) {
+		return true, v.next
+	}
+	return true, time.Time{}
 }
 
-func (d *Daemon) viewPanes(reg *harness.Registry, now time.Time) (panes []viewPane, anyDue, later bool) {
+func (d *Daemon) viewPanes(reg *harness.Registry, now time.Time) (panes []viewPane, anyDue bool, nextDue time.Time) {
 	for _, sess := range d.manager.AllSessions() {
 		type win struct {
 			id, pty, harness string
@@ -85,24 +88,26 @@ func (d *Daemon) viewPanes(reg *harness.Registry, now time.Time) (panes []viewPa
 			}
 			sess.transcripts.mu.Unlock()
 			if !p.exact {
-				due, more := sess.viewDue(w.id, w.stateAt, now)
+				due, next := sess.viewDue(w.id, w.stateAt, now)
 				p.due = due
 				anyDue = anyDue || due
-				later = later || more
+				if !next.IsZero() && (nextDue.IsZero() || next.Before(nextDue)) {
+					nextDue = next
+				}
 			}
 			panes = append(panes, p)
 		}
 	}
-	return panes, anyDue, later
+	return panes, anyDue, nextDue
 }
 
-func (d *Daemon) searchViewTranscripts(reg *harness.Registry) bool {
+func (d *Daemon) searchViewTranscripts(reg *harness.Registry) time.Time {
 	if reg == nil {
-		return false
+		return time.Time{}
 	}
-	panes, anyDue, later := d.viewPanes(reg, time.Now())
+	panes, anyDue, nextDue := d.viewPanes(reg, time.Now())
 	if !anyDue {
-		return later
+		return nextDue
 	}
 	type groupKey struct{ harness, cwd string }
 	dueGroups := map[groupKey]bool{}
@@ -158,7 +163,7 @@ func (d *Daemon) searchViewTranscripts(reg *harness.Registry) bool {
 			joinedBy[best] = p
 		}
 	}
-	return later
+	return nextDue
 }
 
 type viewFile struct {

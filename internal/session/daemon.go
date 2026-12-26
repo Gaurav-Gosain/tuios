@@ -2179,6 +2179,7 @@ func (d *Daemon) agentMonitor() {
 			d.wakes.detectTicks.Add(1)
 			active := d.wakes.detect.Take()
 			var pending bool
+			var nextDue time.Time
 			if d.agentsOff.Load() {
 				if d.machineOfferOff.Load() {
 					asleep = true
@@ -2186,7 +2187,7 @@ func (d *Daemon) agentMonitor() {
 				}
 				pending = d.sshOfferScan(stepTicks)
 			} else {
-				pending = d.agentDetectScan(stepTicks)
+				pending, nextDue = d.agentDetectScan(stepTicks)
 			}
 			if active || pending {
 				quiet, stepTicks = 0, 1
@@ -2195,16 +2196,28 @@ func (d *Daemon) agentMonitor() {
 			}
 			quiet += stepTicks
 			if quiet >= quietTicks {
+				if !nextDue.IsZero() {
+					wait := max(time.Until(nextDue), d.agentDetectInterval)
+					stepTicks = max(quietTicks, 2)
+					timer.Reset(wait)
+					continue
+				}
 				asleep = true
 				continue
 			}
 			stepTicks = min(stepTicks*2, quietTicks-quiet)
-			timer.Reset(time.Duration(stepTicks) * d.agentDetectInterval)
+			wait := time.Duration(stepTicks) * d.agentDetectInterval
+			if !nextDue.IsZero() {
+				if rem := time.Until(nextDue); rem > 0 && rem < wait {
+					wait = max(rem, d.agentDetectInterval)
+				}
+			}
+			timer.Reset(wait)
 		}
 	}
 }
 
-func (d *Daemon) agentDetectScan(stepTicks int32) bool {
+func (d *Daemon) agentDetectScan(stepTicks int32) (bool, time.Time) {
 	quietTicks := detectQuietTicks(d.agentDetectInterval)
 	reg := d.agentMatcher.registry
 	now := time.Now().UnixNano()
@@ -2231,10 +2244,8 @@ func (d *Daemon) agentDetectScan(stepTicks int32) bool {
 			pending = true
 		}
 	}
-	if d.searchViewTranscripts(reg) {
-		pending = true
-	}
-	return pending
+	nextDue := d.searchViewTranscripts(reg)
+	return pending, nextDue
 }
 
 func (d *Daemon) sshOfferScan(stepTicks int32) bool {

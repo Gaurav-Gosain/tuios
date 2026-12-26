@@ -114,3 +114,41 @@ func TestDaemonIdleArmsNoTimers(t *testing.T) {
 		time.Sleep(interval / 2)
 	}
 }
+
+func TestDaemonIdleWithAgentPaneSleepsBetweenTranscriptRetries(t *testing.T) {
+	t.Setenv("SHELL", "/bin/sh")
+	prevBound := agentDetectQuietBound
+	agentDetectQuietBound = 300 * time.Millisecond
+	t.Cleanup(func() { agentDetectQuietBound = prevBound })
+	const interval = 100 * time.Millisecond
+
+	d, _ := startTestDaemonWith(t, &DaemonConfig{
+		AgentDetectInterval: interval, AgentStallTimeout: time.Minute,
+		CleanupEvery: time.Minute,
+	})
+	sess, err := d.manager.CreateSession("idle-agent", &SessionConfig{}, 80, 24)
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	win, err := sess.AddDaemonWindow("Agent", nil)
+	if err != nil {
+		t.Fatalf("AddDaemonWindow: %v", err)
+	}
+	if _, _, err := sess.ApplyAgentReport(win.ID, AgentReport{
+		State:   AgentStateDone,
+		Source:  AgentSourceReport,
+		Harness: "codex",
+	}); err != nil {
+		t.Fatalf("ApplyAgentReport: %v", err)
+	}
+
+	counters := []idleCounters{
+		{"agent monitor", &d.wakes.detectTicks},
+	}
+	waitIdleSettled(t, counters, 6*interval, 15*time.Second)
+	before := d.wakes.detectTicks.Load()
+	time.Sleep(15 * interval)
+	if n := d.wakes.detectTicks.Load() - before; n != 0 {
+		t.Fatalf("agent monitor woke %d times in %v while waiting for next transcript retry, want 0", n, 15*interval)
+	}
+}
