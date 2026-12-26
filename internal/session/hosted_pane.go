@@ -45,7 +45,6 @@ type hostedPane struct {
 	connMu sync.Mutex
 	conn   net.Conn
 	orphan *time.Timer
-	ending bool
 	closed bool
 
 	onEnd func()
@@ -315,14 +314,6 @@ func (hp *hostedPane) keepWinsize() {
 
 func (hp *hostedPane) close() {
 	hp.closeOnce.Do(func() {
-		if hp.stop != nil {
-			close(hp.stop)
-		}
-		hp.calls.close()
-		if hp.cmd != nil && hp.cmd.Process != nil && !hp.hasExited() {
-			killPaneTree(hp.cmd.Process, hp.exited)
-		}
-		_ = hp.pty.Close()
 		hp.connMu.Lock()
 		hp.closed = true
 		c := hp.conn
@@ -335,6 +326,14 @@ func (hp *hostedPane) close() {
 		if c != nil {
 			_ = c.Close()
 		}
+		if hp.stop != nil {
+			close(hp.stop)
+		}
+		hp.calls.close()
+		if hp.cmd != nil && hp.cmd.Process != nil && !hp.hasExited() {
+			killPaneTree(hp.cmd.Process, hp.exited)
+		}
+		_ = hp.pty.Close()
 		if hp.onEnd != nil {
 			hp.onEnd()
 		}

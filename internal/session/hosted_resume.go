@@ -149,7 +149,7 @@ func (hp *hostedPane) dropConn() {
 func (hp *hostedPane) detach(c net.Conn) {
 	_ = c.Close()
 	hp.connMu.Lock()
-	if hp.conn != c && hp.conn != nil {
+	if hp.conn != c {
 		hp.connMu.Unlock()
 		return
 	}
@@ -158,22 +158,28 @@ func (hp *hostedPane) detach(c net.Conn) {
 		hp.connMu.Unlock()
 		return
 	}
-	if hp.grace <= 0 || hp.ending {
+	if hp.grace <= 0 {
+		hp.closed = true
 		hp.connMu.Unlock()
 		hp.close()
 		return
 	}
 	if hp.orphan == nil {
 		grace := hp.grace
-		hp.orphan = time.AfterFunc(grace, func() {
+		var timer *time.Timer
+		timer = time.AfterFunc(grace, func() {
 			hp.connMu.Lock()
-			still := hp.conn == nil && !hp.closed
+			still := hp.orphan == timer && hp.conn == nil && !hp.closed
+			if still {
+				hp.closed = true
+			}
 			hp.connMu.Unlock()
 			if still {
 				LogBasic("Pane %s ended: its owner did not come back within %s", shortID(hp.id), grace)
 				hp.close()
 			}
 		})
+		hp.orphan = timer
 		LogBasic("Pane %s lost its owner's connection and waits %s to be reattached", shortID(hp.id), grace)
 	}
 	hp.connMu.Unlock()
@@ -187,7 +193,7 @@ func (hp *hostedPane) ended() bool {
 
 func (hp *hostedPane) end() {
 	hp.connMu.Lock()
-	hp.ending = true
+	hp.closed = true
 	hp.connMu.Unlock()
 	hp.close()
 }
