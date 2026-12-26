@@ -23,6 +23,7 @@ func TestStartWaitsForTheListOfAgents(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
 		agents        []spawnAgent
+		err           error
 		remote, typed bool
 		filed         bool
 		nonce, notice string
@@ -31,6 +32,7 @@ func TestStartWaitsForTheListOfAgents(t *testing.T) {
 		{name: "the key was not the person's", agents: []spawnAgent{{id: "claude-code", cmd: "claude"}}, remote: true, filed: true},
 		{name: "another key came first", agents: []spawnAgent{{id: "claude-code", cmd: "claude"}}, typed: true},
 		{name: "no agent is installed", notice: "No agent is installed on this machine to start."},
+		{name: "the list ends with an error", err: errors.New("no answer in time"), notice: "The agents on this machine could not be read: no answer in time"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := &OS{Settings: config.Global, SessionName: "home"}
@@ -59,7 +61,7 @@ func TestStartWaitsForTheListOfAgents(t *testing.T) {
 			if tc.typed {
 				m.TaskCaptureKey(tea.KeyPressMsg{Code: 'x', Text: "x"})
 			}
-			cmd := m.applyTCAgents(tcAgentsMsg{gen: 1, agents: tc.agents})
+			cmd := m.applyTCAgents(tcAgentsMsg{gen: 1, agents: tc.agents, err: tc.err})
 			if cmd != nil {
 				cmd()
 			}
