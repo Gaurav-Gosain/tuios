@@ -456,3 +456,68 @@ func TestUnreadHistoryCountsALineOnce(t *testing.T) {
 		t.Fatalf("%d lines are unread, the count says %d", missing, got)
 	}
 }
+
+// TestLineSelectionEndsOnAnUnloadedPage checks a copy requested before
+// and after each page arrives. A clipped pane shows only half the stream.
+func TestLineSelectionEndsOnAnUnloadedPage(t *testing.T) {
+	first := "    indented first row"
+	last := strings.Repeat("a", 20) + "界文Z"
+	d := newDaemonPane(t, 2000, 0)
+	_, _ = d.Write([]byte(first + "\r\n" + daemonLines(1, 400) + last + "\r\n" + daemonLines(401, 1000)))
+	_, w := paneOnDaemon(t, d, 100, pagesOf(d))
+	w.SetStreamOwnsSize(true)
+	w.ResizeVisual(22, 22)
+	w.PTYDataChan = make(chan struct{}, 1)
+	w.EnterCopyMode()
+	cm := w.CopyMode
+	moveToTop(cm, w)
+
+	check := func(selectRow func(), want string) {
+		t.Helper()
+		w.RLockIO()
+		selectRow()
+		_, pending := takeSelection(cm, w)
+		w.RUnlockIO()
+		if pending == nil {
+			t.Fatal("the selection did not need a history page")
+		}
+		select {
+		case <-w.PTYDataChan:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the history page did not arrive")
+		}
+		deferred, err := pending.Text(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		cached, read := windowSelection(w)
+		if read != nil {
+			t.Fatal("the selection still needs a history page")
+		}
+		compare := func(name, got string) {
+			t.Helper()
+			if got != want {
+				t.Errorf("%s copy got %d bytes ending in %q, want %d bytes", name, len(got), got[max(0, len(got)-30):], len(want))
+			}
+		}
+		compare("deferred", deferred)
+		compare("cached", cached)
+	}
+
+	check(func() { enterVisualLine(cm, w) }, first)
+	check(func() {
+		for range 20 {
+			movePageDown(cm, w)
+		}
+		updateVisualEnd(cm, w)
+	}, first+"\n"+copiedLines(1, 400)+"\n"+last)
+
+	for _, state := range []terminal.CopyModeState{terminal.CopyModeVisualChar, terminal.CopyModeVisualBlock} {
+		cm.State = state
+		cm.VisualStart = terminal.Position{X: 4}
+		cm.VisualEnd = terminal.Position{X: 11}
+		if got, _ := windowSelection(w); got != "indented" {
+			t.Errorf("selection %v copied %q, want indented", state, got)
+		}
+	}
+}

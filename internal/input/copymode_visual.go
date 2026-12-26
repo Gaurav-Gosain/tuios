@@ -55,8 +55,8 @@ func updateVisualEnd(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 }
 
 type selectionShape struct {
-	block      bool
-	start, end terminal.Position
+	block, line bool
+	start, end  terminal.Position
 }
 
 func shapeOfSelection(cm *terminal.CopyMode) selectionShape {
@@ -68,7 +68,7 @@ func shapeOfSelection(cm *terminal.CopyMode) selectionShape {
 	if start.Y > end.Y || (start.Y == end.Y && start.X > end.X) {
 		start, end = end, start
 	}
-	return selectionShape{start: start, end: end}
+	return selectionShape{line: cm.State == terminal.CopyModeVisualLine, start: start, end: end}
 }
 
 func (s selectionShape) writeRows(text *strings.Builder, grid terminal.CopyGrid, from int) {
@@ -97,10 +97,10 @@ func (s selectionShape) writeRow(text *strings.Builder, y int, cells []uv.Cell, 
 		cells = cells[:len(cells)-1]
 	}
 	lo, hi := 0, len(cells)-1
-	if y == s.start.Y {
+	if !s.line && y == s.start.Y {
 		lo = s.start.X
 	}
-	if y == s.end.Y {
+	if !s.line && y == s.end.Y {
 		hi = min(hi, s.end.X)
 	}
 	if !wraps {
@@ -206,7 +206,7 @@ func getLineContentBounds(_ *terminal.CopyMode, grid terminal.CopyGrid, absY int
 	}
 
 	if len(cells) == 0 {
-		return 0, 0
+		return 0, grid.LastContentCol()
 	}
 
 	startX := 0
