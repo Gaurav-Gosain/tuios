@@ -1,14 +1,17 @@
 package session
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"maps"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -240,6 +243,42 @@ func TestABoardHoldsItsAgentsToTheOneThatSetIt(t *testing.T) {
 	}
 	if pane.OpenerLimit == nil || pane.OpenerLimit.Level != harness.PermissionAsk || pane.AgentStart.Level > harness.PermissionAsk {
 		t.Errorf("the board started codex as %+v, in a pane with the limit %+v", pane.AgentStart, pane.OpenerLimit)
+	}
+}
+
+// TestABoardIsHeldOnlyWhenItsPresetWasChecked: a plugin is not held to the mode
+// of an agent above it, so tuios takes a wide preset from it. The board must
+// then start that preset.
+//
+// Negative control: with the limit of every caller in the preset, each start of
+// the board is refused.
+func TestABoardIsHeldOnlyWhenItsPresetWasChecked(t *testing.T) {
+	d, _, _, _ := childModeFixture(t)
+	agent := exec.Command(filepath.Join(fakeAgentBin(t), "claude"), "--permission-mode", "default")
+	agent.Env = append(os.Environ(), "TUIOS_TEST_CALL_SOCKET=none", "TUIOS_TEST_CALL_LEAVES="+strconv.Itoa(os.Getpid()))
+	if err := agent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = agent.Process.Kill(); _ = agent.Wait() })
+	_, _, start, live := readProcLink(agent.Process.Pid)
+	cs := &connState{clientID: "plugin", peerPID: agent.Process.Pid, peerStart: start, peerStartOK: live, done: make(chan struct{})}
+	cs.pluginBound.Store(new("p"))
+	if o := d.openerOf(cs); o.limit == nil || o.limit.Level != harness.PermissionAsk || o.holds != nil {
+		t.Fatalf("the plugin opens panes as %+v, want the limit of claude and no hold", o)
+	}
+	params := json.RawMessage(`{"session":"a","action":"preset","agent":"claude","permission_mode":"bypassPermissions"}`)
+	if _, verr := d.verbSetTaskDispatch(cs, params); verr != nil {
+		t.Fatal(verr.Message)
+	}
+	d.dispatch.mu.Lock()
+	defer d.dispatch.mu.Unlock()
+	if len(d.dispatch.f.Boards) != 1 {
+		t.Fatalf("%d boards have a preset, want 1", len(d.dispatch.f.Boards))
+	}
+	for _, b := range d.dispatch.f.Boards {
+		if b.Preset == nil || b.Preset.PermissionMode != "bypassPermissions" || b.Preset.Limit != nil {
+			t.Errorf("the board has the preset %+v, want bypassPermissions with no limit", b.Preset)
+		}
 	}
 }
 
