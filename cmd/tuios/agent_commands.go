@@ -280,7 +280,7 @@ func senderPane(from string) string {
 
 func runSendAgentMessage(sessionName, to, from, subject, text string, replyTo uint64, attachments []string, jsonOutput bool) error {
 	if from != "" && from == os.Getenv(envvars.PaneID) {
-		if host, sess, window, err := resolveTarget(sessionName, to); err == nil && host != "" && sess != "" && window != "" {
+		if host, sess, window, err := resolveTarget(sessionName, to); err == nil && host != "" && sess != "" && window != "" && window != session.AgentInboxHuman {
 			return queueAgentMessage(host, sess, window, from, subject, text, replyTo, attachments, jsonOutput)
 		}
 	}
@@ -322,6 +322,10 @@ func runSendAgentMessage(sessionName, to, from, subject, text string, replyTo ui
 	if err != nil {
 		return reportVerbError(t.explain("send-agent-message", err), jsonOutput)
 	}
+	return printSentAgentMessage(t, raw, jsonOutput)
+}
+
+func printSentAgentMessage(t *verbTarget, raw json.RawMessage, jsonOutput bool) error {
 	warnUnsaved(raw)
 	if jsonOutput {
 		return printVerbResultOn(t, raw, jsonOutput)
@@ -395,22 +399,24 @@ func queueAgentMessage(host, sess, window, from, subject, text string, replyTo u
 	if err != nil {
 		return reportVerbError(err, jsonOutput)
 	}
-	if jsonOutput {
-		return printVerbResult(raw, true)
-	}
+	return printHostMail(host, raw, jsonOutput)
+}
+
+func printHostMail(host string, raw json.RawMessage, jsonOutput bool) error {
 	var res struct {
-		Queued    bool   `json:"queued"`
-		Saved     bool   `json:"saved"`
-		Warning   string `json:"warning"`
-		MessageID uint64 `json:"message_id"`
-		Waiting   int    `json:"waiting"`
+		Queued  bool   `json:"queued"`
+		Saved   bool   `json:"saved"`
+		Warning string `json:"warning"`
+		Waiting int    `json:"waiting"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
 	if !res.Queued {
-		fmt.Printf("message %d delivered to %s:%s\n", res.MessageID, host, sess)
-		return nil
+		return printSentAgentMessage(&verbTarget{host: host}, raw, jsonOutput)
+	}
+	if jsonOutput {
+		return printVerbResult(raw, true)
 	}
 	fmt.Printf("The message waits here for %s (%d waiting).\n", host, res.Waiting)
 	if res.Saved {
