@@ -197,4 +197,29 @@ func TestHostFleetCacheSkipsInFlightAndDirtyRefresh(t *testing.T) {
 	if _, ok := f.liveAgents("mac"); ok {
 		t.Fatal("liveAgents must miss when agentsDirty is set")
 	}
+
+	// A slow direct fetch from an older generation must not overwrite rows or clear dirty.
+	oldSessGen, oldAgGen := f.gens("mac")
+	f.hosts["mac"].sessionsGen++
+	f.hosts["mac"].agentsGen++
+	f.storeSessionsIfGen("mac", []remoteSessionListRow{{Name: "stale"}}, oldSessGen)
+	f.storeAgentsIfGen("mac", []remoteAgentRow{{Session: "stale"}}, oldAgGen)
+	if !f.hosts["mac"].sessionsDirty || f.hosts["mac"].sessionsOut[0].Name != "s0" {
+		t.Fatalf("stale storeSessionsIfGen clobbered cache: dirty=%v rows=%+v", f.hosts["mac"].sessionsDirty, f.hosts["mac"].sessionsOut)
+	}
+	if !f.hosts["mac"].agentsDirty || f.hosts["mac"].agents[0].Session != "s0" {
+		t.Fatalf("stale storeAgentsIfGen clobbered cache: dirty=%v rows=%+v", f.hosts["mac"].agentsDirty, f.hosts["mac"].agents)
+	}
+
+	// Cache entries older than fleetLiveCacheTTL must miss so non-event fields refresh.
+	f.hosts["mac"].sessionsDirty = false
+	f.hosts["mac"].agentsDirty = false
+	f.hosts["mac"].sessionsAt = time.Now().Add(-fleetLiveCacheTTL - time.Millisecond)
+	f.hosts["mac"].agentsAt = time.Now().Add(-fleetLiveCacheTTL - time.Millisecond)
+	if _, ok := f.liveSessions("mac"); ok {
+		t.Fatal("expired liveSessions must miss")
+	}
+	if _, ok := f.liveAgents("mac"); ok {
+		t.Fatal("expired liveAgents must miss")
+	}
 }

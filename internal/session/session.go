@@ -1239,8 +1239,9 @@ type PTY struct {
 	focusReporting bool
 	hasFocus       func() bool
 
-	streamMu sync.Mutex
-	vtClosed bool
+	streamMu  sync.Mutex
+	vtClosed  bool
+	resizeSeq atomic.Uint64
 
 	askedW, askedH int
 	leases         map[string]paneLease
@@ -4433,6 +4434,7 @@ func (p *PTY) resizeStreamLocked(width, height int) error {
 	if unchanged {
 		return nil
 	}
+	p.resizeSeq.Add(1)
 	LogBasic("PTY %s resized %dx%d -> %dx%d", shortID(p.ID), oldW, oldH, width, height)
 
 	if !p.vtClosed {

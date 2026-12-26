@@ -77,6 +77,8 @@ type paneStream struct {
 	hidden       atomic.Bool
 	shownWake    chan struct{}
 	leaseWake    chan struct{}
+	rightsCh     <-chan struct{}
+	resizeSeq    uint64
 	viewerReport ViewerReport
 	viewerSess   *Session
 	leaseMu      sync.Mutex
@@ -141,8 +143,9 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 		return nil, mapResolveErr(err, sess)
 	}
 	win := state.Windows[idx]
+	_, rightsCh := d.manager.rights.watch()
 	ps := &paneStream{d: d, cs: cs, sess: sess, window: win.ID, pty: pty, subID: cs.clientID,
-		fit: p.Fit || p.Yield, yield: p.Yield, repaint: p.Repaint, rowIDs: p.RowIDs, images: p.Images, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), quit: make(chan struct{}), shownWake: make(chan struct{}, 1), leaseWake: make(chan struct{}, 1), owner: d.viewerOwner(cs, p.Yield)}
+		fit: p.Fit || p.Yield, yield: p.Yield, repaint: p.Repaint, rowIDs: p.RowIDs, images: p.Images, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), quit: make(chan struct{}), shownWake: make(chan struct{}, 1), leaseWake: make(chan struct{}, 1), rightsCh: rightsCh, owner: d.viewerOwner(cs, p.Yield)}
 	if p.LeaseCols > 0 {
 		if verr := ps.admitLease(p.LeaseCols, p.LeaseRows); verr != nil {
 			return nil, verr
@@ -160,6 +163,7 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 			ps.setSub(sub)
 			ps.pos = *p.FromSeq
 			ps.cols, ps.rows = pty.sizeAt(ps.pos)
+			ps.resizeSeq = pty.resizeSeq.Load()
 		}
 	}
 	snapshot := ps.sub == nil
@@ -249,6 +253,7 @@ func (ps *paneStream) snapshotSubscribe() *verbError {
 		return newVerbError(ErrVerbBusy, "the daemon has no memory free for a snapshot of the pane now. Nothing was sent. Try again in a few seconds")
 	}
 	for attempt := 0; ; attempt++ {
+		rseq := ps.pty.resizeSeq.Load()
 		st, first, ids, gfx := ps.pty.streamState(paneStreamScrollback, ps.images)
 		if st == nil {
 			release()
@@ -274,6 +279,7 @@ func (ps *paneStream) snapshotSubscribe() *verbError {
 			ps.snapFirst, ps.snapIDs, ps.gfx = first, ids, gfx
 			ps.pos = st.Seq
 			ps.cols, ps.rows = st.Width, st.Height
+			ps.resizeSeq = rseq
 			return nil
 		}
 		if ps.pty.ctx.Err() != nil {
@@ -417,6 +423,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 	armLease()
 
 	exitCh := ps.pty.exitedChan()
+	ptyExited := false
 	exitTimer := time.NewTimer(time.Hour)
 	exitTimer.Stop()
 	defer exitTimer.Stop()
@@ -432,7 +439,10 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 		exitArmed = true
 	}
 
-	_, rightsCh := ps.d.manager.rights.watch()
+	rightsCh := ps.rightsCh
+	if rightsCh == nil {
+		_, rightsCh = ps.d.manager.rights.watch()
+	}
 	lastRecheck := time.Now()
 	scoped := ps.cs.viaLink || ps.cs.scope.Load() != nil || ps.cs.paneView.Load() != nil
 
@@ -463,6 +473,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				return nil
 			}
 			ps.cols, ps.rows = c.width, c.height
+			ps.resizeSeq = ps.pty.resizeSeq.Load()
 			if ps.repaint {
 				return ps.resnap()
 			}
@@ -510,6 +521,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				}
 			}
 		}
+		dropped := len(out) > 0
 		out = out[:0]
 		if trimArmed {
 			if !trim.Stop() {
@@ -521,6 +533,9 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 			trimArmed = false
 		}
 		if ps.sub != nil {
+			if ps.sub.out.Len() > 0 {
+				dropped = true
+			}
 			ps.pty.unsubscribeSub(ps.subID, ps.sub)
 			ps.sub = nil
 		}
@@ -555,10 +570,23 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				armLease()
 			case <-exitCh:
 				exitCh = nil
+				ptyExited = true
 				armExit()
 			case <-exitTC:
 				exitArmed = false
 				if ps.pty.IsExited() {
+					if scoped {
+						lastRecheck = time.Now()
+						if verr := ps.recheck(); verr != nil {
+							return &paneExit{reason: "refused: " + verr.Message}
+						}
+					}
+					curW, curH := ps.pty.Size()
+					if dropped || ps.pty.outputSeqNow() != ps.pos || curW != ps.cols || curH != ps.rows || ps.pty.resizeSeq.Load() != ps.resizeSeq {
+						if err := ps.writeFinalSnap(); err != nil {
+							return err
+						}
+					}
 					return ps.exitReason()
 				}
 			}
@@ -571,7 +599,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 			}
 		}
 		curW, curH := ps.pty.Size()
-		if ps.pty.outputSeqNow() == ps.pos && curW == ps.cols && curH == ps.rows {
+		if !dropped && ps.pty.outputSeqNow() == ps.pos && curW == ps.cols && curH == ps.rows && ps.pty.resizeSeq.Load() == ps.resizeSeq {
 			if sub, ok := ps.pty.subscribeAt(ps.subID, ps.pos, false); ok {
 				ps.setSub(sub)
 				return ps.writeCell()
@@ -641,14 +669,18 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 			ps.sub.out.Trim()
 		case <-exitCh:
 			exitCh = nil
+			ptyExited = true
 			armExit()
 		case <-exitTC:
 			exitArmed = false
-			if ps.pty.IsExited() && ps.sub.out.Len() == 0 {
-				if err := flush(); err != nil {
-					return err
+			if ps.pty.IsExited() {
+				if ps.sub.out.Len() == 0 {
+					if err := flush(); err != nil {
+						return err
+					}
+					return ps.exitReason()
 				}
-				return ps.exitReason()
+				armExit()
 			}
 		case <-ps.sub.out.Wake():
 			if scoped && time.Since(lastRecheck) >= accessRecheckAfter {
@@ -671,7 +703,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				if !ok {
 					break
 				}
-				if exitArmed {
+				if ptyExited {
 					armExit()
 				}
 				if err := take(c); err != nil {
@@ -1084,6 +1116,35 @@ func (ps *paneStream) setLease(cols, rows int, now bool) error {
 	err := ps.pty.SetViewerLease(ps.subID, l)
 	ps.signalLease()
 	return err
+}
+
+func (ps *paneStream) writeFinalSnap() error {
+	_ = ps.pty.flushVT(ps.d.ctx)
+	w, h := ps.pty.Size()
+	release, ok := ps.d.readBudgetFor(ps.cs).acquire(int64(paneStreamScrollback+h)*int64(w)*snapCellBytes, readBudgetWait)
+	if !ok {
+		return nil
+	}
+	rseq := ps.pty.resizeSeq.Load()
+	st, first, ids, gfx := ps.pty.streamState(paneStreamScrollback, ps.images)
+	if st == nil {
+		release()
+		return nil
+	}
+	pictures, room := ps.d.readBudgetFor(ps.cs).acquire(gfx.size(), readBudgetWait)
+	if !room {
+		release()
+		return nil
+	}
+	ps.snap, ps.snapRelease = st, func() {
+		release()
+		pictures()
+	}
+	ps.snapFirst, ps.snapIDs, ps.gfx = first, ids, gfx
+	ps.pos = st.Seq
+	ps.cols, ps.rows = st.Width, st.Height
+	ps.resizeSeq = rseq
+	return ps.writeSnap()
 }
 
 func (ps *paneStream) signalLease() {

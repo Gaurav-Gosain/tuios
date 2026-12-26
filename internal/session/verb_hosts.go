@@ -377,9 +377,10 @@ func (d *Daemon) hostSessionsEntryFor(ctx context.Context, cs *connState, r fede
 	if r.Status != federation.StatusUp {
 		err = &federation.UnreachableError{Host: r.Host, Status: r.Status, Reason: r.Reason}
 	} else {
+		sessGen, _ := d.fleet.gens(r.Host)
 		rows, err = d.fetchHostSessions(ctx, r.Host)
 		if err == nil {
-			d.fleet.storeSessions(r.Host, rows)
+			d.fleet.storeSessionsIfGen(r.Host, rows, sessGen)
 		}
 	}
 	if err != nil {
@@ -588,9 +589,11 @@ func (d *Daemon) hostAgentsEntryFor(ctx context.Context, r federation.HostReport
 	e.Events, _ = d.fleet.mode(host)
 	var err error
 	var rows []remoteAgentRow
+	var agGen uint64
 	if r.Status != federation.StatusUp {
 		err = &federation.UnreachableError{Host: host, Status: r.Status, Reason: r.Reason}
 	} else {
+		_, agGen = d.fleet.gens(host)
 		rows, err = d.fetchHostAgents(ctx, host, all)
 	}
 	if err != nil {
@@ -601,7 +604,7 @@ func (d *Daemon) hostAgentsEntryFor(ctx context.Context, r federation.HostReport
 		return e
 	}
 	if !all {
-		d.fleet.storeAgents(host, rows)
+		d.fleet.storeAgentsIfGen(host, rows, agGen)
 	}
 	e.Agents, e.Session = rows, soleSession(rows)
 	return e
