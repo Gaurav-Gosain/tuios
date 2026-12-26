@@ -111,7 +111,7 @@ func (m *mux) alive(quiet time.Duration) bool {
 	if last == 0 {
 		return true
 	}
-	return time.Since(time.Unix(0, last)) < quiet
+	return time.Duration(heartbeatTick()-last) < quiet
 }
 
 func (m *mux) Done() <-chan struct{} { return m.done }
@@ -240,7 +240,7 @@ func (m *mux) run() error {
 			m.stop(err)
 			return err
 		}
-		m.lastRead.Store(time.Now().UnixNano())
+		m.lastRead.Store(heartbeatTick())
 		switch f.Type {
 		case frameOpen:
 			m.handleOpen(f.Stream, f.Payload)
