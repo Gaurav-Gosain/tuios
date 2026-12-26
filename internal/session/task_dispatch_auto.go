@@ -45,6 +45,7 @@ type autoCard struct {
 	sess                                  *Session
 	board, id, title, project, harness, m string
 	at                                    int64
+	from                                  *TaskFrom
 }
 
 func autoKey(session, id string) string { return session + "\x00" + id }
@@ -108,7 +109,7 @@ func (d *Daemon) autoPass() {
 			if tk.Holder != "" && tk.Dispatched && tk.Stage != TaskStageDone {
 				held[autoKey(sess.Name(), tk.ID)] = true
 			} else if tk.Holder == "" && tk.Blocked == nil && !tk.AskFirst && (tk.Stage == TaskStageTodo || tk.Stage == TaskStagePlan) {
-				cards := append(open[board], autoCard{sess, board, tk.ID, tk.Title, tk.Project, tk.Harness, tk.Machine, tk.At})
+				cards := append(open[board], autoCard{sess, board, tk.ID, tk.Title, tk.Project, tk.Harness, tk.Machine, tk.At, tk.From})
 				for i := len(cards) - 1; i > 0 && cards[i-1].at > cards[i].at; i-- {
 					cards[i-1], cards[i] = cards[i], cards[i-1]
 				}
@@ -159,7 +160,7 @@ func (d *Daemon) autoPass() {
 				p.LocalOrigin = d.autoOrigin(c.sess)
 			}
 			a.mu.Unlock()
-			ans, verr := d.placeAgent(autoConn(nil), p)
+			ans, verr := d.placeAgent(autoConn(nil, nil), p)
 			a.mu.Lock()
 			if verr != nil {
 				if notInstalledAnywhere(ans.Machines) {
@@ -278,8 +279,8 @@ func (d *Daemon) autoOrigin(sess *Session) string {
 	return origin
 }
 
-func autoConn(limit *AgentStart) *connState {
-	return &connState{startLimit: limit, clientID: "tuios dispatch", done: make(chan struct{})}
+func autoConn(limit *AgentStart, holds *childLimit) *connState {
+	return &connState{startLimit: limit, startHolds: holds, clientID: "tuios dispatch", done: make(chan struct{})}
 }
 
 const autoStartBudget = 6 * time.Minute
@@ -307,6 +308,13 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 	if d.dispatch.blocked(c.board, DispatchAuto, time.Now()) != "" {
 		return
 	}
+	limit, holds := d.cardLimits(c, preset)
+	mode, args, refused := d.cardMode(c, agent, preset, holds)
+	if refused != "" {
+		d.blockCard(c, refused)
+		return
+	}
+	conn := autoConn(limit, holds)
 	call := func(verb string, params map[string]any) (map[string]any, *verbError) {
 		var raw []byte
 		var err error
@@ -319,7 +327,7 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 			case "remove-worktree":
 				h = (*Daemon).verbRemoveWorktree
 			}
-			res, verr := h(d, autoConn(preset.Limit), raw)
+			res, verr := h(d, conn, raw)
 			if verr != nil {
 				return nil, verr
 			}
@@ -377,7 +385,10 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 	}()
 	params = map[string]any{"session": wt["session"], "agent": agent, "task": c.id, "task_session": c.sess.Name(), "task_mail": true}
 	if c.harness == "" {
-		params["model"], params["effort"], params["permission_mode"] = preset.Model, preset.Effort, preset.PermissionMode
+		params["model"], params["effort"], params["permission_mode"] = preset.Model, preset.Effort, mode
+	}
+	if len(args) > 0 {
+		params["args"] = args
 	}
 	if place.Host != "" {
 		params["task_host"] = place.TaskHost

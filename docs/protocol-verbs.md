@@ -6088,7 +6088,7 @@ Change task dispatch. mode sets a board to manual, pull or auto: in pull, an age
 | `action` | string | yes |  | What to change. One of `mode`, `pause`, `resume`, `quiet`, `preset`, `cap` or `verify`. |
 | `mode` | string |  |  | With mode: the board's new mode. One of `manual`, `pull` or `auto`. |
 | `quiet` | string |  |  | With quiet: a span of local time such as 22:00-07:00, or off. |
-| `agent` | string |  |  | With preset or mode auto: the agent auto starts. A card's own agent comes first. |
+| `agent` | string |  |  | With preset or mode auto: the agent auto starts. A card's own agent comes first, in no wider permission mode than the preset. |
 | `model` | string |  |  | With preset: as start-agent takes it. |
 | `effort` | string |  |  | With preset: as start-agent takes it. |
 | `permission_mode` | string |  |  | With preset: as start-agent takes it. Omit for the agent's own default. |

@@ -288,6 +288,7 @@ func (d *Daemon) verbAddTask(cs *connState, params json.RawMessage) (any, *verbE
 	if verr != nil {
 		return nil, verr
 	}
+	from := d.taskFromOf(cs, caller.by)
 	var row TaskRow
 	err := sess.mutateState(func(st *SessionState) error {
 		if len(st.Tasks) >= taskMaxCards {
@@ -306,6 +307,7 @@ func (d *Daemon) verbAddTask(cs *connState, params json.RawMessage) (any, *verbE
 			Project:  project,
 			Harness:  harnessName,
 			AskFirst: p.AskFirst,
+			From:     from,
 			Machine:  machine,
 		}
 		if wt := st.Worktree; wt != nil && wt.Group != "" {

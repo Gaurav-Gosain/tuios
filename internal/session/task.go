@@ -107,6 +107,9 @@ type TaskState struct {
 	// on after a release or a finish, so the event says how a dispatched
 	// card ended.
 	Dispatched bool `json:"dispatched,omitempty"`
+	// From is the caller that added the card, nil for the person. An agent
+	// that dispatch starts for the card holds no more than that caller.
+	From *TaskFrom `json:"from,omitempty"`
 	// By is who added the card (see taskCaller), and At when.
 	By      string     `json:"by"`
 	At      int64      `json:"at"`
@@ -131,6 +134,12 @@ type TaskState struct {
 	// History is every change to the card, oldest first, at most
 	// taskMaxHistory entries: the first is kept and the oldest after it go.
 	History []TaskEvent `json:"history,omitempty"`
+}
+
+// TaskFrom is the caller that added a card. Limit is the permission mode that it
+// ran in then.
+type TaskFrom struct {
+	Limit *AgentStart `json:"limit,omitempty"`
 }
 
 // TaskBlock says why a card is stuck, who said so and when.

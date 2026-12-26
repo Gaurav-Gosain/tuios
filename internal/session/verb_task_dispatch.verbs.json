@@ -86,7 +86,7 @@
       },
       {
         "name": "agent",
-        "description": "With preset or mode auto: the agent auto starts. A card's own agent comes first."
+        "description": "With preset or mode auto: the agent auto starts. A card's own agent comes first, in no wider permission mode than the preset."
       },
       {
         "name": "model",
