@@ -71,8 +71,7 @@ func tokenize(src string) Tokens {
 	var types []int
 	var texts []string
 	var starts []int
-	var stack []int
-	state := S_INITIAL
+	var state common.LexerState
 	p := 0
 	nextNl := -1
 
@@ -91,16 +90,6 @@ func tokenize(src string) Tokens {
 		texts = append(texts, text)
 		starts = append(starts, s)
 		p = e
-	}
-	push := func(s int) {
-		stack = append(stack, state)
-		state = s
-	}
-	pop := func() {
-		if len(stack) > 0 {
-			state = stack[len(stack)-1]
-			stack = stack[:len(stack)-1]
-		}
 	}
 	eol := func(q int) int {
 		if nextNl < q {
@@ -159,7 +148,7 @@ func tokenize(src string) Tokens {
 	}
 	begin := func(typ int, length int, next int) {
 		emit(typ, p, p+length)
-		push(next)
+		state.Push(next)
 	}
 	keyword := func(lit string, typ int, next int) bool {
 		if !word(lit) {
@@ -167,7 +156,7 @@ func tokenize(src string) Tokens {
 		}
 		emit(typ, p, p+len(lit))
 		if next >= 0 {
-			push(next)
+			state.Push(next)
 		}
 		return true
 	}
@@ -391,12 +380,12 @@ func tokenize(src string) Tokens {
 				typ, st = T_acc_descr, S_acc_descr
 			}
 			emit(typ, p, common.SkipSpace(src, q+1))
-			push(st)
+			state.Push(st)
 			return true
 		}
 		if descr && c == 123 {
 			p = common.SkipSpace(src, q+1)
-			push(S_acc_descr_multiline)
+			state.Push(S_acc_descr_multiline)
 			return true
 		}
 		return false
@@ -515,7 +504,7 @@ func tokenize(src string) Tokens {
 			}
 			if w > a && ci(w, "as") && isSpace(code(w+2)) {
 				emit(T_ACTOR, p, a)
-				push(S_ALIAS)
+				state.Push(S_ALIAS)
 				return true
 			}
 		}
@@ -534,26 +523,26 @@ func tokenize(src string) Tokens {
 			}
 			if cut > p {
 				emitText(T_ACTOR, p, cut, js.Trim(src[p:cut]))
-				pop()
+				state.Pop()
 				return true
 			}
 		}
 		if code(b) == 60 {
 			emit(T_INVALID, p, eol(p))
-			pop()
+			state.Pop()
 			return true
 		}
 		if c != 10 {
 			e := eol(p)
 			emitText(T_INVALID, p, e, js.Trim(src[p:e]))
-			pop()
+			state.Pop()
 			return true
 		}
 		return false
 	}
 
 	step := func() bool {
-		switch state {
+		switch state.Current {
 		case S_INITIAL:
 			initial()
 			return true
@@ -567,8 +556,8 @@ func tokenize(src string) Tokens {
 				p = eol(p)
 				return true
 			}
-			pop()
-			pop()
+			state.Pop()
+			state.Pop()
 			if word("as") {
 				begin(T_AS, 2, S_LINE)
 			} else {
@@ -584,7 +573,7 @@ func tokenize(src string) Tokens {
 				return true
 			}
 			emit(T_restOfLine, p, lineRun(p))
-			pop()
+			state.Pop()
 			return true
 		case S_CONFIG:
 			if code(p) != 125 {
@@ -598,25 +587,25 @@ func tokenize(src string) Tokens {
 			w := common.SkipSpace(src, p+1)
 			alias := w > p+1 && ci(w, "as") && isSpace(code(w+2))
 			emit(T_CONFIG_END, p, p+1)
-			pop()
+			state.Pop()
 			if alias {
-				push(S_ALIAS)
+				state.Push(S_ALIAS)
 			} else {
-				pop()
+				state.Pop()
 			}
 			return true
 		case S_acc_title, S_acc_descr:
 			typ := T_acc_descr_value
-			if state == S_acc_title {
+			if state.Current == S_acc_title {
 				typ = T_acc_title_value
 			}
 			emit(typ, p, eol(p))
-			pop()
+			state.Pop()
 			return true
 		}
 		if code(p) == 125 {
 			p++
-			pop()
+			state.Pop()
 		} else {
 			q := common.IndexFrom(src, "}", p)
 			if q == -1 {
@@ -636,7 +625,7 @@ func tokenize(src string) Tokens {
 		}
 	}
 
-	switch state {
+	switch state.Current {
 	case S_INITIAL, S_ALIAS:
 		emit(T_NEWLINE, n, n)
 	case S_LINE:

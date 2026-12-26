@@ -202,3 +202,23 @@ func Accessibility(src string, p int, out *ScanTokens, first int) int {
 	}
 	return q + 1
 }
+
+// LexerState tracks nested lexer states. Each grammar starts in state zero.
+type LexerState struct {
+	Current int
+	stack   []int
+}
+
+// Push saves the current state and enters next.
+func (s *LexerState) Push(next int) {
+	s.stack = append(s.stack, s.Current)
+	s.Current = next
+}
+
+// Pop restores the previous state if one exists.
+func (s *LexerState) Pop() {
+	if n := len(s.stack); n > 0 {
+		s.Current = s.stack[n-1]
+		s.stack = s.stack[:n-1]
+	}
+}

@@ -50,12 +50,11 @@ var AT_END = [...]int{
 var directionNames = [4]string{"TB", "BT", "RL", "LR"}
 
 type lexer struct {
-	src   string
-	n     int
-	toks  Tokens
-	stack []int
-	state int
-	p     int
+	src  string
+	n    int
+	toks Tokens
+	common.LexerState
+	p int
 
 	dirNext   int
 	lineEnd   int
@@ -71,18 +70,6 @@ func (l *lexer) emit(typ int, s, e int) bool {
 	l.toks.starts = append(l.toks.starts, s)
 	l.p = e
 	return true
-}
-
-func (l *lexer) push(s int) {
-	l.stack = append(l.stack, l.state)
-	l.state = s
-}
-
-func (l *lexer) pop() {
-	if len(l.stack) > 0 {
-		l.state = l.stack[len(l.stack)-1]
-		l.stack = l.stack[:len(l.stack)-1]
-	}
 }
 
 //go:noinline
@@ -119,7 +106,7 @@ func (l *lexer) space(leaves bool) {
 		return
 	}
 	if leaves {
-		l.pop()
+		l.Pop()
 	}
 	l.emit(T_NEWLINE, l.p, k+1)
 }
@@ -172,15 +159,15 @@ func (l *lexer) common(c rune) bool {
 	d := l.code(p + 1)
 	switch c {
 	case 34:
-		l.push(S_string)
+		l.Push(S_string)
 		l.p++
 		return true
 	case 126:
-		l.push(S_generic)
+		l.Push(S_generic)
 		l.p++
 		return true
 	case 96:
-		l.push(S_bqstring)
+		l.Push(S_bqstring)
 		l.p++
 		return true
 	case 95:
@@ -334,16 +321,16 @@ func (l *lexer) initial(c rune) bool {
 		if d == 58 {
 			if title {
 				l.emit(T_acc_title, p, common.SkipSpace(l.src, q+1))
-				l.push(S_accTitle)
+				l.Push(S_accTitle)
 			} else {
 				l.emit(T_acc_descr, p, common.SkipSpace(l.src, q+1))
-				l.push(S_accDescr)
+				l.Push(S_accDescr)
 			}
 			return true
 		}
 		if d == 123 && !title {
 			l.p = common.SkipSpace(l.src, q+1)
-			l.push(S_accDescrMultiline)
+			l.Push(S_accDescrMultiline)
 			return true
 		}
 	case 99:
@@ -355,14 +342,14 @@ func (l *lexer) initial(c rune) bool {
 		}
 		if strings.HasPrefix(src[p:], "call") && util.IsSpace(l.code(p+4)) {
 			l.p = common.SkipSpace(l.src, p+4)
-			l.push(S_callbackName)
+			l.Push(S_callbackName)
 			return true
 		}
 		if l.kw("classDef") {
 			return l.emit(T_CLASSDEF, p, p+8)
 		}
 		if l.kw("class") {
-			l.push(S_cls)
+			l.Push(S_cls)
 			return l.emit(T_CLASS, p, p+5)
 		}
 	case 91:
@@ -375,7 +362,7 @@ func (l *lexer) initial(c rune) bool {
 		}
 	case 110:
 		if l.kw("namespace") {
-			l.push(S_namespace)
+			l.Push(S_namespace)
 			return l.emit(T_NAMESPACE, p, p+9)
 		}
 	case 44:
@@ -389,7 +376,7 @@ func (l *lexer) initial(c rune) bool {
 func (l *lexer) step(c rune) bool {
 	src := l.src
 	p := l.p
-	switch l.state {
+	switch l.Current {
 	case S_INITIAL:
 		return l.initial(c)
 
@@ -397,11 +384,11 @@ func (l *lexer) step(c rune) bool {
 		if util.IsSpace(c) {
 			l.space(true)
 		} else if c == 125 {
-			l.pop()
-			l.pop()
+			l.Pop()
+			l.Pop()
 			l.emit(T_STRUCT_STOP, p, p+1)
 		} else if c == 123 {
-			l.push(S_classBody)
+			l.Push(S_classBody)
 			l.emit(T_STRUCT_START, p, p+1)
 		} else {
 			return l.common(c)
@@ -409,10 +396,10 @@ func (l *lexer) step(c rune) bool {
 
 	case S_classBody:
 		if c == 34 {
-			l.push(S_string)
+			l.Push(S_string)
 			l.p++
 		} else if c == 125 {
-			l.pop()
+			l.Pop()
 			l.emit(T_STRUCT_STOP, p, p+1)
 		} else if c == 91 && strings.HasPrefix(src[p+1:], "*]") {
 			l.emit(T_EDGE_STATE, p, p+3)
@@ -436,12 +423,12 @@ func (l *lexer) step(c rune) bool {
 		if util.IsSpace(c) {
 			l.space(true)
 		} else if c == 123 {
-			l.push(S_namespaceBody)
+			l.Push(S_namespaceBody)
 			l.emit(T_STRUCT_START, p, p+1)
 		} else if c == 125 {
-			l.pop()
+			l.Pop()
 		} else if c == 110 && l.kw("namespace") {
-			l.push(S_namespace)
+			l.Push(S_namespace)
 			l.emit(T_NAMESPACE, p, p+9)
 		} else {
 			return l.common(c)
@@ -451,15 +438,15 @@ func (l *lexer) step(c rune) bool {
 		if util.IsSpace(c) {
 			l.space(false)
 		} else if c == 125 {
-			l.pop()
+			l.Pop()
 			l.emit(T_STRUCT_STOP, p, p+1)
 		} else if c == 110 && l.kw("namespace") {
-			l.push(S_namespace)
+			l.Push(S_namespace)
 			l.emit(T_NAMESPACE, p, p+9)
 		} else if c == 91 && strings.HasPrefix(src[p+1:], "*]") {
 			l.emit(T_EDGE_STATE, p, p+3)
 		} else if c == 99 && l.kw("class") {
-			l.push(S_cls)
+			l.Push(S_cls)
 			l.emit(T_CLASS, p, p+5)
 		} else {
 			return l.common(c)
@@ -467,7 +454,7 @@ func (l *lexer) step(c rune) bool {
 
 	case S_string:
 		if c == 34 {
-			l.pop()
+			l.Pop()
 			l.p++
 		} else {
 			l.emit(T_STR, p, l.until(`"`))
@@ -475,12 +462,12 @@ func (l *lexer) step(c rune) bool {
 
 	case S_generic:
 		if c == 34 {
-			l.push(S_string)
+			l.Push(S_string)
 			l.p++
 		} else if l.keyword(c) {
 			break
 		} else if c == 126 {
-			l.pop()
+			l.Pop()
 			l.p++
 		} else {
 			l.emit(T_GENERICTYPE, p, l.until("~"))
@@ -488,15 +475,15 @@ func (l *lexer) step(c rune) bool {
 
 	case S_bqstring:
 		if c == 34 {
-			l.push(S_string)
+			l.Push(S_string)
 			l.p++
 		} else if l.keyword(c) {
 			break
 		} else if c == 126 {
-			l.push(S_generic)
+			l.Push(S_generic)
 			l.p++
 		} else if c == 96 {
-			l.pop()
+			l.Pop()
 			l.p++
 		} else {
 			l.emit(T_BQUOTE_STR, p, l.until("`"))
@@ -505,11 +492,11 @@ func (l *lexer) step(c rune) bool {
 	case S_callbackName:
 		if c == 40 {
 			q := common.SkipSpace(l.src, p+1)
-			l.pop()
+			l.Pop()
 			if l.code(q) == 41 {
 				l.p = q + 1
 			} else {
-				l.push(S_callbackArgs)
+				l.Push(S_callbackArgs)
 				l.p++
 			}
 		} else {
@@ -518,23 +505,23 @@ func (l *lexer) step(c rune) bool {
 
 	case S_callbackArgs:
 		if c == 41 {
-			l.pop()
+			l.Pop()
 			l.p++
 		} else {
 			l.emit(T_CALLBACK_ARGS, p, l.until(")"))
 		}
 
 	case S_accTitle, S_accDescr:
-		if l.state == S_accTitle {
+		if l.Current == S_accTitle {
 			l.emit(T_acc_title_value, p, l.until("\n"))
 		} else {
 			l.emit(T_acc_descr_value, p, l.until("\n"))
 		}
-		l.pop()
+		l.Pop()
 
 	case S_accDescrMultiline:
 		if c == 125 {
-			l.pop()
+			l.Pop()
 			l.p++
 		} else {
 			l.emit(T_acc_descr_multiline_value, p, l.until("}"))
@@ -548,7 +535,7 @@ func tokenize(src string) Tokens {
 	t := &l.toks
 	for {
 		if l.p >= l.n {
-			t.types = append(t.types, AT_END[l.state])
+			t.types = append(t.types, AT_END[l.Current])
 			t.texts = append(t.texts, "")
 			t.starts = append(t.starts, l.n)
 			break

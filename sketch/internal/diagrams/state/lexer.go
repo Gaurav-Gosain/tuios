@@ -118,8 +118,7 @@ func finder(match func(src string, from int) int, src string) func(q int) int {
 func tokenize(src string) Tokens {
 	n := len(src)
 	toks := &Tokens{}
-	var stack []int
-	state := S_INITIAL
+	var state common.LexerState
 	p := 0
 	errorText := ""
 
@@ -149,16 +148,6 @@ func tokenize(src string) Tokens {
 	emitText := func(typ int, text string, s, e int) {
 		toks.add(typ, text, s)
 		p = e
-	}
-	push := func(s int) {
-		stack = append(stack, state)
-		state = s
-	}
-	pop := func() {
-		if len(stack) > 0 {
-			state = stack[len(stack)-1]
-			stack = stack[:len(stack)-1]
-		}
 	}
 	word := func(w string, q int) bool { return ciAt(src, q, w) }
 	wsEnd := func(q int) int { return wsEndAt(src, q) }
@@ -281,7 +270,7 @@ func tokenize(src string) Tokens {
 
 	for {
 		if p >= n {
-			switch state {
+			switch state.Current {
 			case S_INITIAL:
 				emit(T_NL, n, n)
 			case S_acc_title:
@@ -307,9 +296,9 @@ func tokenize(src string) Tokens {
 		}
 
 		c := code(p)
-		switch state {
+		switch state.Current {
 		case S_INITIAL, S_struct:
-			root := state == S_INITIAL
+			root := state.Current == S_INITIAL
 			lc := c | 32
 			if root {
 				if lc == 99 && word("click", p) && !isWord(code(p+5)) {
@@ -365,7 +354,7 @@ func tokenize(src string) Tokens {
 					e := wsEnd(p + 5)
 					if e > p+5 {
 						emit(T_scale, p, e)
-						push(S_SCALE)
+						state.Push(S_SCALE)
 						continue
 					}
 				}
@@ -373,7 +362,7 @@ func tokenize(src string) Tokens {
 					e := wsEnd(p + 5)
 					if e > p+5 {
 						emit(T_style, p, e)
-						push(S_STYLE)
+						state.Push(S_STYLE)
 						continue
 					}
 				}
@@ -381,7 +370,7 @@ func tokenize(src string) Tokens {
 					e := wsEnd(p + 5)
 					if e > p+5 {
 						p = e
-						push(S_STATE)
+						state.Push(S_STATE)
 						continue
 					}
 					if root && word("diagram", p+5) {
@@ -407,10 +396,10 @@ func tokenize(src string) Tokens {
 					if e > from {
 						if def {
 							emit(T_classDef, p, e)
-							push(S_CLASSDEF)
+							state.Push(S_CLASSDEF)
 						} else {
 							emit(T_class, p, e)
-							push(S_CLASS)
+							state.Push(S_CLASS)
 						}
 						continue
 					}
@@ -423,16 +412,16 @@ func tokenize(src string) Tokens {
 					if d == 58 {
 						if title {
 							emit(T_acc_title, p, wsEnd(q+1))
-							push(S_acc_title)
+							state.Push(S_acc_title)
 						} else {
 							emit(T_acc_descr, p, wsEnd(q+1))
-							push(S_acc_descr)
+							state.Push(S_acc_descr)
 						}
 						continue
 					}
 					if d == 123 && !title {
 						p = wsEnd(q + 1)
-						push(S_acc_descr_multiline)
+						state.Push(S_acc_descr_multiline)
 						continue
 					}
 				}
@@ -440,7 +429,7 @@ func tokenize(src string) Tokens {
 			if root {
 				if c == 123 {
 					emit(T_STRUCT_START, p, p+1)
-					push(S_struct)
+					state.Push(S_struct)
 					continue
 				}
 			} else {
@@ -451,7 +440,7 @@ func tokenize(src string) Tokens {
 				}
 				if c == 125 {
 					emit(T_STRUCT_STOP, p, p+1)
-					pop()
+					state.Pop()
 					continue
 				}
 				if c == 10 {
@@ -463,7 +452,7 @@ func tokenize(src string) Tokens {
 				e := wsEnd(p + 4)
 				if e > p+4 {
 					emit(T_note, p, e)
-					push(S_NOTE)
+					state.Push(S_NOTE)
 					continue
 				}
 			}
@@ -553,12 +542,12 @@ func tokenize(src string) Tokens {
 					typ = T_FORK
 				}
 				emitText(typ, js.Trim(src[p:at]), p, at+length)
-				pop()
+				state.Pop()
 				continue
 			}
 			if c == 34 {
 				p++
-				push(S_STATE_STRING)
+				state.Push(S_STATE_STRING)
 				continue
 			}
 			q := p
@@ -569,19 +558,19 @@ func tokenize(src string) Tokens {
 				e := wsEnd(q + 2)
 				if e > q+2 {
 					emit(T_AS, p, e)
-					push(S_STATE_ID)
+					state.Push(S_STATE_ID)
 					continue
 				}
 			}
 			if c == 10 {
 				p++
-				pop()
+				state.Pop()
 				continue
 			}
 			if c == 123 {
 				emit(T_STRUCT_START, p, p+1)
-				pop()
-				push(S_struct)
+				state.Pop()
+				state.Push(S_struct)
 				continue
 			}
 			if isWord(c) {
@@ -609,7 +598,7 @@ func tokenize(src string) Tokens {
 		case S_STATE_STRING:
 			if c == 34 {
 				p++
-				pop()
+				state.Pop()
 				continue
 			}
 			close := common.IndexFrom(src, `"`, p)
@@ -629,7 +618,7 @@ func tokenize(src string) Tokens {
 				j++
 			}
 			if emitId(p, j) {
-				pop()
+				state.Pop()
 			}
 			continue
 
@@ -645,25 +634,25 @@ func tokenize(src string) Tokens {
 			q := wsEnd(p)
 			if q > p && word("width", q) && !isWord(code(q+5)) {
 				p = q + 5
-				pop()
+				state.Pop()
 				continue
 			}
 			return finish(T_ERROR)
 
 		case S_acc_title:
 			emit(T_acc_title_value, p, eol(p))
-			pop()
+			state.Pop()
 			continue
 
 		case S_acc_descr:
 			emit(T_acc_descr_value, p, eol(p))
-			pop()
+			state.Pop()
 			continue
 
 		case S_acc_descr_multiline:
 			if c == 125 {
 				p++
-				pop()
+				state.Pop()
 				continue
 			}
 			close := common.IndexFrom(src, "}", p)
@@ -688,13 +677,13 @@ func tokenize(src string) Tokens {
 			} else {
 				emit(T_CLASSDEF_ID, p, e)
 			}
-			pop()
-			push(S_CLASSDEFID)
+			state.Pop()
+			state.Push(S_CLASSDEFID)
 			continue
 
 		case S_CLASSDEFID:
 			emit(T_CLASSDEF_STYLEOPTS, p, eol(p))
-			pop()
+			state.Pop()
 			continue
 
 		case S_CLASS:
@@ -711,13 +700,13 @@ func tokenize(src string) Tokens {
 				j = e
 			}
 			emit(T_CLASSENTITY_IDS, p, j)
-			pop()
-			push(S_CLASS_STYLE)
+			state.Pop()
+			state.Push(S_CLASS_STYLE)
 			continue
 
 		case S_CLASS_STYLE:
 			emit(T_STYLECLASS, p, eol(p))
-			pop()
+			state.Pop()
 			continue
 
 		case S_STYLE:
@@ -730,32 +719,32 @@ func tokenize(src string) Tokens {
 				return finish(T_ERROR)
 			}
 			emit(T_STYLE_IDS, p, e)
-			pop()
-			push(S_STYLEDEF_STYLES)
+			state.Pop()
+			state.Push(S_STYLEDEF_STYLES)
 			continue
 
 		case S_STYLEDEF_STYLES:
 			emit(T_STYLEDEF_STYLEOPTS, p, eol(p))
-			pop()
+			state.Pop()
 			continue
 
 		case S_NOTE:
 			if word("left of", p) && !isWord(code(p+7)) {
 				emit(T_left_of, p, p+7)
-				pop()
-				push(S_NOTE_ID)
+				state.Pop()
+				state.Push(S_NOTE_ID)
 				continue
 			}
 			if word("right of", p) && !isWord(code(p+8)) {
 				emit(T_right_of, p, p+8)
-				pop()
-				push(S_NOTE_ID)
+				state.Pop()
+				state.Push(S_NOTE_ID)
 				continue
 			}
 			if c == 34 {
 				p++
-				pop()
-				push(S_FLOATING_NOTE)
+				state.Pop()
+				state.Push(S_FLOATING_NOTE)
 				continue
 			}
 			return finish(T_ERROR)
@@ -774,8 +763,8 @@ func tokenize(src string) Tokens {
 				return finish(T_ERROR)
 			}
 			if emitId(p, j) {
-				pop()
-				push(S_NOTE_TEXT)
+				state.Pop()
+				state.Push(S_NOTE_TEXT)
 			}
 			continue
 
@@ -798,7 +787,7 @@ func tokenize(src string) Tokens {
 						text = js.Trim(src[from:j])
 					}
 					emitText(T_NOTE_TEXT, text, p, j)
-					pop()
+					state.Pop()
 					continue
 				}
 			}
@@ -815,15 +804,15 @@ func tokenize(src string) Tokens {
 				return finish(T_ERROR)
 			}
 			emitText(T_NOTE_TEXT, js.Trim(src[p:e]), p, e+8)
-			pop()
+			state.Pop()
 			continue
 
 		case S_FLOATING_NOTE:
 			q := wsEnd(p)
 			if word("as", q) {
 				emit(T_AS, p, wsEnd(q+2))
-				pop()
-				push(S_FLOATING_NOTE_ID)
+				state.Pop()
+				state.Push(S_FLOATING_NOTE_ID)
 				continue
 			}
 			if c == 34 {
@@ -839,7 +828,7 @@ func tokenize(src string) Tokens {
 
 		case S_FLOATING_NOTE_ID:
 			if emitId(p, eol(p)) {
-				pop()
+				state.Pop()
 			}
 			continue
 		}

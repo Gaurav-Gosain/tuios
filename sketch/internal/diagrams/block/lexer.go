@@ -48,12 +48,11 @@ func isWordAt(src string, q int) bool {
 }
 
 type lexer struct {
-	src   string
-	n     int
-	out   Tokens
-	stack []int
-	state int
-	p     int
+	src string
+	n   int
+	out Tokens
+	common.LexerState
+	p int
 }
 
 //go:noinline
@@ -67,20 +66,6 @@ func (l *lexer) put(typ int, text string, end int) bool {
 
 //go:noinline
 func (l *lexer) emit(typ int, end int) bool { return l.put(typ, l.src[l.p:end], end) }
-
-//go:noinline
-func (l *lexer) push(s int) {
-	l.stack = append(l.stack, l.state)
-	l.state = s
-}
-
-//go:noinline
-func (l *lexer) pop() {
-	if len(l.stack) > 0 {
-		l.state = l.stack[len(l.stack)-1]
-		l.stack = l.stack[:len(l.stack)-1]
-	}
-}
 
 func (l *lexer) ws(q int) int {
 	for q < l.n {
@@ -125,10 +110,10 @@ func (l *lexer) keyword(text string) bool {
 //go:noinline
 func (l *lexer) quote() bool {
 	if common.ByteAt(l.src, l.p+1) == 96 {
-		l.push(S_md_string)
+		l.Push(S_md_string)
 		l.p += 2
 	} else {
-		l.push(S_string)
+		l.Push(S_string)
 		l.p++
 	}
 	return true
@@ -195,7 +180,7 @@ func (l *lexer) link() bool {
 	a := common.ByteAt(l.src, q)
 	b := common.ByteAt(l.src, q+1)
 	if (a == 45 && (b == 45 || b == 46)) || (a == 61 && b == 61) {
-		l.push(S_LLABEL)
+		l.Push(S_LLABEL)
 		return l.emit(T_START_LINK, l.ws(q+2))
 	}
 	return false
@@ -208,7 +193,7 @@ func (l *lexer) lineState(typ int) bool {
 	} else {
 		e += l.p
 	}
-	l.pop()
+	l.Pop()
 	return l.emit(typ, e)
 }
 
@@ -225,7 +210,7 @@ func (l *lexer) idList(typ, next int) bool {
 		}
 		k = to
 	}
-	l.state = next
+	l.Current = next
 	return l.emit(typ, k)
 }
 
@@ -268,10 +253,10 @@ func (l *lexer) initial(c int) bool {
 			q = l.ws(from)
 			if q > from {
 				if def {
-					l.push(S_CLASSDEF)
+					l.Push(S_CLASSDEF)
 					return l.emit(T_CLASSDEF, q)
 				}
-				l.push(S_CLASS)
+				l.Push(S_CLASS)
 				return l.emit(T_CLASS, q)
 			}
 		}
@@ -290,7 +275,7 @@ func (l *lexer) initial(c int) bool {
 		} else if l.startsWith("style", l.p) {
 			q = l.ws(l.p + 5)
 			if q > l.p+5 {
-				l.push(S_STYLE_STMNT)
+				l.Push(S_STYLE_STMNT)
 				return l.emit(T_STYLE, q)
 			}
 		}
@@ -310,18 +295,18 @@ func (l *lexer) initial(c int) bool {
 		if l.startsWith("accTitle", l.p) {
 			q = l.ws(l.p + 8)
 			if common.ByteAt(l.src, q) == 58 {
-				l.push(S_acc_title)
+				l.Push(S_acc_title)
 				return l.emit(T_acc_title, l.ws(q+1))
 			}
 		} else if l.startsWith("accDescr", l.p) {
 			q = l.ws(l.p + 8)
 			d := common.ByteAt(l.src, q)
 			if d == 58 {
-				l.push(S_acc_descr)
+				l.Push(S_acc_descr)
 				return l.emit(T_acc_descr, l.ws(q+1))
 			}
 			if d == 123 {
-				l.push(S_acc_descr_multiline)
+				l.Push(S_acc_descr_multiline)
 				l.p = l.ws(q + 1)
 				return true
 			}
@@ -332,7 +317,7 @@ func (l *lexer) initial(c int) bool {
 		}
 	case 45:
 		if common.ByteAt(l.src, l.p+1) == 41 {
-			l.push(S_NODE)
+			l.Push(S_NODE)
 			return l.emit(T_NODE_DSTART, l.p+2)
 		}
 		return l.link()
@@ -340,7 +325,7 @@ func (l *lexer) initial(c int) bool {
 		return l.link()
 	case 60:
 		if common.ByteAt(l.src, l.p+1) == 91 {
-			l.push(S_BLOCK_ARROW)
+			l.Push(S_BLOCK_ARROW)
 			return l.emit(T_BLOCK_ARROW_START, l.p+2)
 		}
 		return l.link()
@@ -355,20 +340,20 @@ func (l *lexer) initial(c int) bool {
 				w = 3
 			}
 		}
-		l.push(S_NODE)
+		l.Push(S_NODE)
 		return l.emit(T_NODE_DSTART, l.p+w)
 	case 41, 123:
-		l.push(S_NODE)
+		l.Push(S_NODE)
 		if common.ByteAt(l.src, l.p+1) == c {
 			return l.emit(T_NODE_DSTART, l.p+2)
 		}
 		return l.emit(T_NODE_DSTART, l.p+1)
 	case 62:
-		l.push(S_NODE)
+		l.Push(S_NODE)
 		return l.emit(T_NODE_DSTART, l.p+1)
 	case 91:
 		d := common.ByteAt(l.src, l.p+1)
-		l.push(S_NODE)
+		l.Push(S_NODE)
 		if d == 91 || d == 124 || d == 40 || d == 92 || d == 47 {
 			return l.emit(T_NODE_DSTART, l.p+2)
 		}
@@ -447,14 +432,14 @@ func (l *lexer) nodeEnd(c int) bool {
 	if w == 0 {
 		return false
 	}
-	l.pop()
+	l.Pop()
 	return l.emit(T_NODE_DEND, l.p+w)
 }
 
 func (l *lexer) arrowDir(c int) bool {
 	if c == 41 {
-		l.pop()
-		l.pop()
+		l.Pop()
+		l.Pop()
 		return l.put(T_BLOCK_ARROW_END, "]>", l.ws(l.p+1))
 	}
 	from := l.ws(l.p)
@@ -474,11 +459,11 @@ func (l *lexer) arrowDir(c int) bool {
 }
 
 func tokenize(src string) Tokens {
-	l := &lexer{src: src, n: len(src), state: S_INITIAL}
+	l := &lexer{src: src, n: len(src)}
 	for {
 		if l.p >= l.n {
 			typ := -1
-			switch l.state {
+			switch l.Current {
 			case S_INITIAL:
 				typ = T_EOF
 			case S_string:
@@ -506,13 +491,13 @@ func tokenize(src string) Tokens {
 		c := int(l.src[l.p])
 		ok := true
 
-		switch l.state {
+		switch l.Current {
 		case S_INITIAL:
 			ok = l.initial(c)
 
 		case S_string:
 			if c == 34 {
-				l.pop()
+				l.Pop()
 				l.p++
 			} else {
 				e := strings.IndexByte(l.src[l.p:], '"')
@@ -527,7 +512,7 @@ func tokenize(src string) Tokens {
 			if c == 96 {
 				ok = common.ByteAt(l.src, l.p+1) == 34
 				if ok {
-					l.pop()
+					l.Pop()
 					l.p += 2
 				}
 			} else if c == 34 {
@@ -554,7 +539,7 @@ func tokenize(src string) Tokens {
 				q := l.ws(l.p + 2)
 				ok = common.ByteAt(l.src, q) == 40
 				if ok {
-					l.push(S_ARROW_DIR)
+					l.Push(S_ARROW_DIR)
 					l.p = q + 1
 				}
 			} else {
@@ -570,13 +555,13 @@ func tokenize(src string) Tokens {
 					l.quote()
 				} else {
 					l.emit(T_LINK_LABEL, l.p+1)
-					l.push(S_string)
+					l.Push(S_string)
 				}
 			} else {
 				e := l.linkEnd(l.ws(l.p))
 				ok = e >= 0
 				if ok {
-					l.pop()
+					l.Pop()
 					l.emit(T_LINK, l.ws(e))
 				}
 			}
@@ -595,7 +580,7 @@ func tokenize(src string) Tokens {
 			}
 			ok = k > l.p && q > k
 			if ok {
-				l.state = S_CLASSDEFID
+				l.Current = S_CLASSDEFID
 				l.emit(typ, q)
 			}
 
@@ -622,7 +607,7 @@ func tokenize(src string) Tokens {
 
 		case S_acc_descr_multiline:
 			if c == 125 {
-				l.pop()
+				l.Pop()
 				l.p++
 			} else {
 				e := strings.IndexByte(l.src[l.p:], '}')

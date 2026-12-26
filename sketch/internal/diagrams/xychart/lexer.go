@@ -61,12 +61,11 @@ var SINGLE = func() (out [128]uint8) {
 }()
 
 type lexer struct {
-	src   string
-	n     int
-	toks  Tokens
-	stack []int
-	state int
-	p     int
+	src  string
+	n    int
+	toks Tokens
+	common.LexerState
+	p int
 }
 
 func (l *lexer) code(q int) rune { return common.RuneAt(l.src, q) }
@@ -77,18 +76,6 @@ func (l *lexer) emit(typ int, s, e int) {
 	l.toks.texts = append(l.toks.texts, l.src[s:e])
 	l.toks.starts = append(l.toks.starts, s)
 	l.p = e
-}
-
-func (l *lexer) push(s int) {
-	l.stack = append(l.stack, l.state)
-	l.state = s
-}
-
-func (l *lexer) pop() {
-	if len(l.stack) > 0 {
-		l.state = l.stack[len(l.stack)-1]
-		l.stack = l.stack[:len(l.stack)-1]
-	}
 }
 
 func (l *lexer) lineEnd(q int) int {
@@ -124,24 +111,24 @@ func tokenize(src string) Tokens {
 		p := l.p
 		c := l.code(p)
 
-		if l.state == S_string {
+		if l.Current == S_string {
 			if c == 34 {
 				l.p++
-				l.pop()
+				l.Pop()
 			} else {
 				l.emit(T_STR, p, l.until('"', p))
 			}
 			continue
 		}
-		if l.state == S_acc_title || l.state == S_acc_descr {
-			l.emit(AT_END[l.state], p, l.lineEnd(p))
-			l.pop()
+		if l.Current == S_acc_title || l.Current == S_acc_descr {
+			l.emit(AT_END[l.Current], p, l.lineEnd(p))
+			l.Pop()
 			continue
 		}
-		if l.state == S_acc_descr_multiline {
+		if l.Current == S_acc_descr_multiline {
 			if c == 125 {
 				l.p++
-				l.pop()
+				l.Pop()
 			} else {
 				l.emit(T_acc_descr_multiline_value, p, l.until('}', p))
 			}
@@ -158,13 +145,13 @@ func tokenize(src string) Tokens {
 			continue
 		}
 		if c == 10 || c == 13 {
-			if (l.state == S_axis_data || l.state == S_data) && (c == 10 || next == 10) {
+			if (l.Current == S_axis_data || l.Current == S_data) && (c == 10 || next == 10) {
 				if c == 10 {
 					l.emit(T_NEWLINE, p, p+1)
 				} else {
 					l.emit(T_NEWLINE, p, p+2)
 				}
-				l.pop()
+				l.Pop()
 				continue
 			}
 			e := p + 1
@@ -190,16 +177,16 @@ func tokenize(src string) Tokens {
 					if d == 58 {
 						if descr {
 							l.emit(T_acc_descr, p, common.SkipSpace(l.src, k+1))
-							l.push(S_acc_descr)
+							l.Push(S_acc_descr)
 						} else {
 							l.emit(T_acc_title, p, common.SkipSpace(l.src, k+1))
-							l.push(S_acc_title)
+							l.Push(S_acc_title)
 						}
 						continue
 					}
 					if d == 123 && descr {
 						l.p = common.SkipSpace(l.src, k+1)
-						l.push(S_acc_descr_multiline)
+						l.Push(S_acc_descr_multiline)
 						continue
 					}
 				}
@@ -215,13 +202,13 @@ func tokenize(src string) Tokens {
 			}
 			if l.keyword("x-axis") {
 				l.emit(T_X_AXIS, p, p+6)
-				l.push(S_axis_data)
+				l.Push(S_axis_data)
 				continue
 			}
 		case 121:
 			if l.keyword("y-axis") {
 				l.emit(T_Y_AXIS, p, p+6)
-				l.push(S_axis_data)
+				l.Push(S_axis_data)
 				continue
 			}
 		case 118:
@@ -237,38 +224,38 @@ func tokenize(src string) Tokens {
 		case 108:
 			if l.keyword("line") {
 				l.emit(T_LINE, p, p+4)
-				l.push(S_data)
+				l.Push(S_data)
 				continue
 			}
 		case 98:
 			if l.keyword("bar") {
 				l.emit(T_BAR, p, p+3)
-				l.push(S_data)
+				l.Push(S_data)
 				continue
 			}
 		}
 
 		if c == 91 {
-			if l.state == S_axis_data {
-				l.push(S_axis_band_data)
-			} else if l.state == S_data {
-				l.push(S_data_inner)
+			if l.Current == S_axis_data {
+				l.Push(S_axis_band_data)
+			} else if l.Current == S_data {
+				l.Push(S_data_inner)
 			}
 			l.emit(T_SQUARE_BRACES_START, p, p+1)
 			continue
 		}
 		if c == 93 {
-			if l.state == S_data_inner || l.state == S_axis_band_data {
-				l.pop()
+			if l.Current == S_data_inner || l.Current == S_axis_band_data {
+				l.Pop()
 			}
 			l.emit(T_SQUARE_BRACES_END, p, p+1)
 			continue
 		}
-		if l.state == S_axis_data && c == 45 && next == 45 && l.code(p+2) == 62 {
+		if l.Current == S_axis_data && c == 45 && next == 45 && l.code(p+2) == 62 {
 			l.emit(T_ARROW_DELIMITER, p, p+3)
 			continue
 		}
-		if l.state == S_axis_data || l.state == S_data_inner {
+		if l.Current == S_axis_data || l.Current == S_data_inner {
 			q := p
 			if c == 43 || c == 45 {
 				q = p + 1
@@ -290,12 +277,12 @@ func tokenize(src string) Tokens {
 		}
 		if c == 96 && common.WordAt(src, p, BROKEN_RULE) {
 			l.p += len(BROKEN_RULE)
-			l.pop()
+			l.Pop()
 			continue
 		}
 		if c == 34 {
 			l.p++
-			l.push(S_string)
+			l.Push(S_string)
 			continue
 		}
 		if util.IsLetter(c) {
@@ -328,7 +315,7 @@ func tokenize(src string) Tokens {
 		t.starts = append(t.starts, l.p)
 		return *t
 	}
-	t.types = append(t.types, AT_END[l.state], T_END)
+	t.types = append(t.types, AT_END[l.Current], T_END)
 	t.texts = append(t.texts, "", "")
 	t.starts = append(t.starts, n, n)
 	return *t

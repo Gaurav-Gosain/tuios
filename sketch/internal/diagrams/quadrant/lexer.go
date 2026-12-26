@@ -60,11 +60,10 @@ var SINGLE = func() (out [128]uint8) {
 }()
 
 type lexer struct {
-	src                string
-	n                  int
-	toks               Tokens
-	stack              []int
-	state              int
+	src  string
+	n    int
+	toks Tokens
+	common.LexerState
 	p                  int
 	spaceFrom, spaceTo int
 	dashFrom, dashTo   int
@@ -80,18 +79,6 @@ func (l *lexer) emit(typ int, s, e int) {
 	l.toks.texts = append(l.toks.texts, l.src[s:e])
 	l.toks.starts = append(l.toks.starts, s)
 	l.p = e
-}
-
-func (l *lexer) push(s int) {
-	l.stack = append(l.stack, l.state)
-	l.state = s
-}
-
-func (l *lexer) pop() {
-	if len(l.stack) > 0 {
-		l.state = l.stack[len(l.stack)-1]
-		l.stack = l.stack[:len(l.stack)-1]
-	}
 }
 
 func (l *lexer) until(ch byte, q int) int {
@@ -142,18 +129,18 @@ lexing:
 			next = 0xdc00
 		}
 
-		switch l.state {
+		switch l.Current {
 		case S_INITIAL:
 
 		case S_title, S_acc_title, S_acc_descr:
-			l.emit(AT_END[l.state], p, l.lineEnd(p))
-			l.pop()
+			l.emit(AT_END[l.Current], p, l.lineEnd(p))
+			l.Pop()
 			continue
 
 		case S_acc_descr_multiline:
 			if c == 125 {
 				l.p++
-				l.pop()
+				l.Pop()
 			} else {
 				l.emit(T_acc_descr_multiline_value, p, l.until('}', p))
 			}
@@ -162,7 +149,7 @@ lexing:
 		case S_string:
 			if c == 34 {
 				l.p++
-				l.pop()
+				l.Pop()
 			} else {
 				l.emit(T_STR, p, l.until('"', p))
 			}
@@ -171,7 +158,7 @@ lexing:
 		case S_md_string:
 			if c == 96 && next == 34 {
 				l.p += 2
-				l.pop()
+				l.Pop()
 				continue
 			}
 			if c != 96 && c != 34 {
@@ -191,7 +178,7 @@ lexing:
 					e++
 				}
 				l.emit(T_class_name, p, e)
-				l.pop()
+				l.Pop()
 				continue
 			}
 			break lexing
@@ -199,12 +186,12 @@ lexing:
 		case S_point_start:
 			if e := l.coordinate(p); e != -1 {
 				l.emit(T_point_x, p, e)
-				l.push(S_point_x)
+				l.Push(S_point_x)
 				continue
 			}
 			if k := common.SkipSpace(l.src, p); l.code(k) == 93 {
 				l.p = l.spaces(k + 1)
-				l.pop()
+				l.Pop()
 				continue
 			}
 			break lexing
@@ -212,7 +199,7 @@ lexing:
 		case S_point_x:
 			if k := common.SkipSpace(l.src, p); l.code(k) == 44 {
 				l.p = common.SkipSpace(l.src, k+1)
-				l.state = S_point_y
+				l.Current = S_point_y
 				continue
 			}
 			break lexing
@@ -220,7 +207,7 @@ lexing:
 		case S_point_y:
 			if e := l.coordinate(p); e != -1 {
 				l.emit(T_point_y, p, e)
-				l.pop()
+				l.Pop()
 				continue
 			}
 			break lexing
@@ -242,7 +229,7 @@ lexing:
 		lower := c | 32
 		if lower == 116 && common.WordAt(src, p, "title") && !util.IsWord(l.code(p+5)) {
 			l.emit(T_title, p, p+5)
-			l.push(S_title)
+			l.Push(S_title)
 			continue
 		}
 		if lower == 97 && common.WordAt(src, p, "acc") {
@@ -253,16 +240,16 @@ lexing:
 				if d == 58 {
 					if descr {
 						l.emit(T_acc_descr, p, common.SkipSpace(l.src, k+1))
-						l.push(S_acc_descr)
+						l.Push(S_acc_descr)
 					} else {
 						l.emit(T_acc_title, p, common.SkipSpace(l.src, k+1))
-						l.push(S_acc_title)
+						l.Push(S_acc_title)
 					}
 					continue
 				}
 				if d == 123 && descr {
 					l.p = common.SkipSpace(l.src, k+1)
-					l.push(S_acc_descr_multiline)
+					l.Push(S_acc_descr_multiline)
 					continue
 				}
 			}
@@ -320,16 +307,16 @@ lexing:
 		if c == 34 {
 			if next == 96 {
 				l.p += 2
-				l.push(S_md_string)
+				l.Push(S_md_string)
 			} else {
 				l.p++
-				l.push(S_string)
+				l.Push(S_string)
 			}
 			continue
 		}
 		if c == 58 && next == 58 && l.code(p+2) == 58 {
 			l.p += 3
-			l.push(S_class_name)
+			l.Push(S_class_name)
 			continue
 		}
 		if c == 58 || util.IsSpace(c) {
@@ -348,7 +335,7 @@ lexing:
 				}
 				if l.code(l.gapTo) == 91 {
 					l.emit(T_point_start, p, common.SkipSpace(l.src, l.gapTo+1))
-					l.push(S_point_start)
+					l.Push(S_point_start)
 					continue
 				}
 			}
@@ -392,8 +379,8 @@ lexing:
 		t.starts = append(t.starts, l.p)
 		return *t
 	}
-	if l.state < len(AT_END) {
-		t.types = append(t.types, AT_END[l.state])
+	if l.Current < len(AT_END) {
+		t.types = append(t.types, AT_END[l.Current])
 		t.texts = append(t.texts, "")
 		t.starts = append(t.starts, n)
 	}

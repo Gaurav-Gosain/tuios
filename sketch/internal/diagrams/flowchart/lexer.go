@@ -156,9 +156,8 @@ type lexer struct {
 	types  []int
 	texts  []string
 	starts []int
-	stack  []int
-	state  int
-	p      int
+	common.LexerState
+	p int
 
 	firstGraph bool
 	dirNext    int
@@ -184,20 +183,6 @@ func (l *lexer) emit(typ int, s, e int) {
 	l.texts = append(l.texts, l.src[s:e])
 	l.starts = append(l.starts, s)
 	l.p = e
-}
-
-//go:noinline
-func (l *lexer) push(s int) {
-	l.stack = append(l.stack, l.state)
-	l.state = s
-}
-
-//go:noinline
-func (l *lexer) pop() {
-	if len(l.stack) > 0 {
-		l.state = l.stack[len(l.stack)-1]
-		l.stack = l.stack[:len(l.stack)-1]
-	}
 }
 
 func (l *lexer) at(re *lazyre.Regexp, q int) int {
@@ -252,10 +237,10 @@ func (l *lexer) invisAhead(q int) bool {
 
 func (l *lexer) quote() {
 	if l.code(l.p+1) == 96 {
-		l.push(S_md_string)
+		l.Push(S_md_string)
 		l.p += 2
 	} else {
-		l.push(S_string)
+		l.Push(S_string)
 		l.p++
 	}
 }
@@ -276,46 +261,46 @@ func (l *lexer) opener(c rune) bool {
 	d := l.code(l.p + 1)
 	if c == 40 {
 		if d == 45 {
-			l.push(S_ellipseText)
+			l.Push(S_ellipseText)
 			l.emit(T_ELLIPSE_START, l.p, l.p+2)
 		} else if d == 91 {
-			l.push(S_text)
+			l.Push(S_text)
 			l.emit(T_STADIUMSTART, l.p, l.p+2)
 		} else if d == 40 && l.code(l.p+2) == 40 {
-			l.push(S_text)
+			l.Push(S_text)
 			l.emit(T_DOUBLECIRCLESTART, l.p, l.p+3)
 		} else {
-			l.push(S_text)
+			l.Push(S_text)
 			l.emit(T_PS, l.p, l.p+1)
 		}
 		return true
 	}
 	if c == 91 {
 		if d == 91 {
-			l.push(S_text)
+			l.Push(S_text)
 			l.emit(T_SUBROUTINESTART, l.p, l.p+2)
 		} else if d == 40 {
-			l.push(S_text)
+			l.Push(S_text)
 			l.emit(T_CYLINDERSTART, l.p, l.p+2)
 		} else if d == 47 {
-			l.push(S_trapText)
+			l.Push(S_trapText)
 			l.emit(T_TRAPSTART, l.p, l.p+2)
 		} else if d == 92 {
-			l.push(S_trapText)
+			l.Push(S_trapText)
 			l.emit(T_INVTRAPSTART, l.p, l.p+2)
 		} else {
-			l.push(S_text)
+			l.Push(S_text)
 			l.emit(T_SQS, l.p, l.p+1)
 		}
 		return true
 	}
 	if c == 124 {
-		l.push(S_text)
+		l.Push(S_text)
 		l.emit(T_PIPE, l.p, l.p+1)
 		return true
 	}
 	if c == 123 {
-		l.push(S_text)
+		l.Push(S_text)
 		l.emit(T_DIAMOND_START, l.p, l.p+1)
 		return true
 	}
@@ -326,7 +311,7 @@ func (l *lexer) opener(c rune) bool {
 func (l *lexer) graph(length int) {
 	if l.firstGraph {
 		l.firstGraph = false
-		l.push(S_dir)
+		l.Push(S_dir)
 	}
 	l.emit(T_GRAPH, l.p, l.p+length)
 }
@@ -363,7 +348,7 @@ func (l *lexer) link(c rune) bool {
 			return true
 		}
 		if e = startLinkEnd(l.src, l.p); e >= 0 {
-			l.push(S_edgeText)
+			l.Push(S_edgeText)
 			l.emit(T_START_LINK, l.p, e)
 			return true
 		}
@@ -372,7 +357,7 @@ func (l *lexer) link(c rune) bool {
 			return true
 		}
 		if e = l.at(RE_DOTTED_START, l.p); e >= 0 {
-			l.push(S_dottedEdgeText)
+			l.Push(S_dottedEdgeText)
 			l.emit(T_START_LINK, l.p, e)
 			return true
 		}
@@ -382,7 +367,7 @@ func (l *lexer) link(c rune) bool {
 			return true
 		}
 		if e = l.at(RE_THICK_START, l.p); e >= 0 {
-			l.push(S_thickEdgeText)
+			l.Push(S_thickEdgeText)
 			l.emit(T_START_LINK, l.p, e)
 			return true
 		}
@@ -401,24 +386,24 @@ func (l *lexer) initial(c rune) bool {
 	case 97:
 		if strings.HasPrefix(l.src[l.p:], "acc") {
 			if e = l.at(RE_ACC_TITLE, l.p); e >= 0 {
-				l.push(S_acc_title)
+				l.Push(S_acc_title)
 				l.emit(T_acc_title, l.p, e)
 				return true
 			}
 			if e = l.at(RE_ACC_DESCR, l.p); e >= 0 {
-				l.push(S_acc_descr)
+				l.Push(S_acc_descr)
 				l.emit(T_acc_descr, l.p, e)
 				return true
 			}
 			if e = l.at(RE_ACC_DESCR_ML, l.p); e >= 0 {
-				l.push(S_acc_descr_multiline)
+				l.Push(S_acc_descr_multiline)
 				l.p = e
 				return true
 			}
 		}
 	case 64:
 		if l.code(l.p+1) == 123 {
-			l.push(S_shapeData)
+			l.Push(S_shapeData)
 			l.types = append(l.types, T_SHAPE_DATA)
 			l.texts = append(l.texts, "")
 			l.starts = append(l.starts, l.p)
@@ -427,7 +412,7 @@ func (l *lexer) initial(c rune) bool {
 		}
 	case 99:
 		if e = l.at(RE_CALL, l.p); e >= 0 {
-			l.push(S_callbackname)
+			l.Push(S_callbackname)
 			l.p = e
 			return true
 		}
@@ -440,7 +425,7 @@ func (l *lexer) initial(c rune) bool {
 			return true
 		}
 		if e = l.at(RE_CLICK, l.p); e >= 0 {
-			l.push(S_click)
+			l.Push(S_click)
 			l.p = e
 			return true
 		}
@@ -646,7 +631,7 @@ func (l *lexer) initial(c rune) bool {
 	case 124, 123:
 		return l.opener(c)
 	case 62:
-		l.push(S_text)
+		l.Push(S_text)
 		l.emit(T_TAGEND, l.p, l.p+1)
 		return true
 	case 94:
@@ -700,7 +685,7 @@ func (l *lexer) edgeText(c rune, linkRe *lazyre.Regexp, a, b rune) bool {
 	if d == a || d == b {
 		e := l.at(linkRe, l.p)
 		if e >= 0 {
-			l.pop()
+			l.Pop()
 			l.emit(T_LINK, l.p, e)
 			return true
 		}
@@ -739,7 +724,6 @@ func tokenize(src string) Tokens {
 		types:      make([]int, 0, guess),
 		texts:      make([]string, 0, guess),
 		starts:     make([]int, 0, guess),
-		state:      S_INITIAL,
 		firstGraph: true,
 		dirNext:    strings.Index(src, "direction"),
 		atNext:     strings.Index(src, "@"),
@@ -751,7 +735,7 @@ func tokenize(src string) Tokens {
 	for {
 		if l.p >= l.n {
 			typ := -1
-			switch l.state {
+			switch l.Current {
 			case S_INITIAL:
 				typ = T_EOF
 			case S_acc_title:
@@ -776,17 +760,17 @@ func tokenize(src string) Tokens {
 		c := l.code(l.p)
 		ok := true
 
-		switch l.state {
+		switch l.Current {
 		case S_INITIAL:
 			ok = l.initial(c)
 
 		case S_string:
 			if c == 34 {
 				if l.code(l.p+1) == 96 {
-					l.push(S_md_string)
+					l.Push(S_md_string)
 					l.p += 2
 				} else {
-					l.pop()
+					l.Pop()
 					l.p++
 				}
 			} else {
@@ -800,7 +784,7 @@ func tokenize(src string) Tokens {
 		case S_md_string:
 			if c == 96 {
 				if l.code(l.p+1) == 34 {
-					l.pop()
+					l.Pop()
 					l.p += 2
 				} else {
 					ok = false
@@ -825,15 +809,15 @@ func tokenize(src string) Tokens {
 				e = l.n
 			}
 			typ := T_acc_descr_value
-			if l.state == S_acc_title {
+			if l.Current == S_acc_title {
 				typ = T_acc_title_value
 			}
-			l.pop()
+			l.Pop()
 			l.emit(typ, l.p, e)
 
 		case S_acc_descr_multiline:
 			if c == 125 {
-				l.pop()
+				l.Pop()
 				l.p++
 			} else {
 				e := common.IndexFrom(l.src, "}", l.p)
@@ -848,16 +832,16 @@ func tokenize(src string) Tokens {
 			if c == 34 {
 				l.quote()
 			} else if e = l.at(RE_NODIR, l.p); e >= 0 {
-				l.pop()
+				l.Pop()
 				l.emit(T_NODIR, l.p, e)
 			} else if e = l.at(RE_DIR, l.p); e >= 0 {
-				l.pop()
+				l.Pop()
 				l.emit(T_DIR, l.p, e)
 			} else if e = l.at(RE_DIR_SYM, l.p); e >= 0 {
-				l.pop()
+				l.Pop()
 				l.emit(T_DIR, l.p, e)
 			} else if e = l.at(RE_DIR_V, l.p); e >= 0 {
-				l.pop()
+				l.Pop()
 				l.emit(T_DIR, l.p, e)
 			} else {
 				ok = l.invisLink() || l.opener(c)
@@ -871,7 +855,7 @@ func tokenize(src string) Tokens {
 			case 40, 91, 123:
 				l.opener(c)
 			case 93:
-				l.pop()
+				l.Pop()
 				if d == 41 {
 					l.emit(T_STADIUMEND, l.p, l.p+2)
 				} else if d == 93 {
@@ -880,7 +864,7 @@ func tokenize(src string) Tokens {
 					l.emit(T_SQE, l.p, l.p+1)
 				}
 			case 41:
-				l.pop()
+				l.Pop()
 				if d == 93 {
 					l.emit(T_CYLINDEREND, l.p, l.p+2)
 				} else if d == 41 && l.code(l.p+2) == 41 {
@@ -889,10 +873,10 @@ func tokenize(src string) Tokens {
 					l.emit(T_PE, l.p, l.p+1)
 				}
 			case 124:
-				l.pop()
+				l.Pop()
 				l.emit(T_PIPE, l.p, l.p+1)
 			case 125:
-				l.pop()
+				l.Pop()
 				l.emit(T_DIAMOND_STOP, l.p, l.p+1)
 			default:
 				if (c == 126 || l.isSpace(c)) && l.invisLink() {
@@ -916,7 +900,7 @@ func tokenize(src string) Tokens {
 			} else if (c == 126 || l.isSpace(c)) && l.invisLink() {
 				break
 			} else if (c == 45 || c == 47 || c == 41) && d == 41 {
-				l.pop()
+				l.Pop()
 				l.emit(T_ELLIPSE_END, l.p, l.p+2)
 			} else if c == 40 || c == 91 || c == 123 {
 				l.opener(c)
@@ -954,7 +938,7 @@ func tokenize(src string) Tokens {
 				if d == 45 || d == 91 || (d == 40 && l.code(l.p+2) == 40) {
 					l.opener(c)
 				} else if d == 93 {
-					l.pop()
+					l.Pop()
 					l.emit(T_TRAPEND, l.p, l.p+2)
 				} else {
 					l.opener(c)
@@ -963,21 +947,21 @@ func tokenize(src string) Tokens {
 				l.opener(c)
 			case 92:
 				if d == 93 {
-					l.pop()
+					l.Pop()
 					l.emit(T_TRAPEND, l.p, l.p+2)
 				} else {
 					l.emit(T_TEXT, l.p, l.p+1)
 				}
 			case 47:
 				if d == 93 {
-					l.pop()
+					l.Pop()
 					l.emit(T_INVTRAPEND, l.p, l.p+2)
 				} else {
 					l.emit(T_TEXT, l.p, l.p+1)
 				}
 			case 93, 41:
 				if d == 93 {
-					l.pop()
+					l.Pop()
 					l.emit(T_TRAPEND, l.p, l.p+2)
 				} else {
 					ok = false
@@ -986,7 +970,7 @@ func tokenize(src string) Tokens {
 				ok = false
 			default:
 				if (c == 63 || c == 61) && d == 93 {
-					l.pop()
+					l.Pop()
 					l.emit(T_TRAPEND, l.p, l.p+2)
 					break
 				}
@@ -1012,7 +996,7 @@ func tokenize(src string) Tokens {
 			if c == 34 {
 				l.quote()
 			} else if l.isSpace(c) {
-				l.pop()
+				l.Pop()
 				l.p += l.size(l.p)
 			} else {
 				q := l.p + l.size(l.p)
@@ -1025,11 +1009,11 @@ func tokenize(src string) Tokens {
 		case S_callbackname:
 			if c == 40 {
 				e := l.at(RE_EMPTY_CALL, l.p)
-				l.pop()
+				l.Pop()
 				if e >= 0 {
 					l.p = e
 				} else {
-					l.push(S_callbackargs)
+					l.Push(S_callbackargs)
 					l.p++
 				}
 			} else {
@@ -1042,7 +1026,7 @@ func tokenize(src string) Tokens {
 
 		case S_callbackargs:
 			if c == 41 {
-				l.pop()
+				l.Pop()
 				l.p++
 			} else {
 				e := common.IndexFrom(l.src, ")", l.p)
@@ -1054,10 +1038,10 @@ func tokenize(src string) Tokens {
 
 		case S_shapeData:
 			if c == 34 {
-				l.push(S_shapeDataStr)
+				l.Push(S_shapeDataStr)
 				l.emit(T_SHAPE_DATA, l.p, l.p+1)
 			} else if c == 125 {
-				l.pop()
+				l.Pop()
 				l.p++
 			} else if c == 94 {
 				ok = false
@@ -1075,7 +1059,7 @@ func tokenize(src string) Tokens {
 
 		case S_shapeDataStr:
 			if c == 34 {
-				l.pop()
+				l.Pop()
 				l.emit(T_SHAPE_DATA, l.p, l.p+1)
 			} else {
 				e := common.IndexFrom(l.src, `"`, l.p)

@@ -114,12 +114,11 @@ func isWordAt(src string, q int) bool {
 }
 
 type lexer struct {
-	src   string
-	n     int
-	out   Tokens
-	stack []int
-	state int
-	p     int
+	src string
+	n   int
+	out Tokens
+	common.LexerState
+	p int
 
 	dirStarts [4][]int
 	dirEnds   [4][]int
@@ -134,20 +133,6 @@ func (l *lexer) emit(typ, s, e int) {
 	l.out.texts = append(l.out.texts, l.src[s:e])
 	l.out.starts = append(l.out.starts, s)
 	l.p = e
-}
-
-//go:noinline
-func (l *lexer) push(s int) {
-	l.stack = append(l.stack, l.state)
-	l.state = s
-}
-
-//go:noinline
-func (l *lexer) pop() {
-	if len(l.stack) > 0 {
-		l.state = l.stack[len(l.stack)-1]
-		l.stack = l.stack[:len(l.stack)-1]
-	}
 }
 
 func (l *lexer) lineBreak(q int) int {
@@ -220,17 +205,17 @@ func (l *lexer) initial(c int) bool {
 	}
 	if lower == 97 && common.ByteAt(l.src, l.p+1)|32 == 99 && common.ByteAt(l.src, l.p+2)|32 == 99 {
 		if e := matchAcc(l.src, l.p, "acctitle", ':'); e >= 0 {
-			l.push(S_acc_title)
+			l.Push(S_acc_title)
 			l.emit(T_acc_title, l.p, e)
 			return true
 		}
 		if e := matchAcc(l.src, l.p, "accdescr", ':'); e >= 0 {
-			l.push(S_acc_descr)
+			l.Push(S_acc_descr)
 			l.emit(T_acc_descr, l.p, e)
 			return true
 		}
 		if e := matchAcc(l.src, l.p, "accdescr", '{'); e >= 0 {
-			l.push(S_acc_descr_multiline)
+			l.Push(S_acc_descr_multiline)
 			l.p = e
 			return true
 		}
@@ -271,7 +256,7 @@ func (l *lexer) initial(c int) bool {
 		if q-l.p <= LONGEST_KEYWORD {
 			if kw, ok := keyword(strings.ToLower(l.src[l.p:q])); ok {
 				if kw == T_STYLE || kw == T_CLASSDEF || kw == T_CLASS {
-					l.push(S_style)
+					l.Push(S_style)
 				}
 				l.emit(kw, l.p, q)
 				return true
@@ -319,7 +304,7 @@ func (l *lexer) initial(c int) bool {
 		}
 		return true
 	case 34:
-		l.push(S_string)
+		l.Push(S_string)
 		l.p++
 		return true
 	case 44:
@@ -358,11 +343,11 @@ func (l *lexer) style(c int) bool {
 		l.p++
 		return true
 	case 34:
-		l.push(S_string)
+		l.Push(S_string)
 		l.p++
 		return true
 	case 10:
-		l.pop()
+		l.Pop()
 		l.p++
 		return true
 	case 44:
@@ -373,20 +358,20 @@ func (l *lexer) style(c int) bool {
 }
 
 func tokenize(src string) Tokens {
-	l := &lexer{src: src, n: len(src), state: S_INITIAL, lineEnd: -1}
+	l := &lexer{src: src, n: len(src), lineEnd: -1}
 	l.dirStarts, l.dirEnds, l.anyDir = directions(src)
 
 	for l.p < l.n {
 		c := int(l.src[l.p])
 		ok := true
-		switch l.state {
+		switch l.Current {
 		case S_INITIAL:
 			ok = l.initial(c)
 		case S_style:
 			ok = l.style(c)
 		case S_string:
 			if c == 34 {
-				l.pop()
+				l.Pop()
 				l.p++
 			} else if e := strings.IndexByte(l.src[l.p:], '"'); e >= 0 {
 				l.emit(T_qString, l.p, l.p+e)
@@ -394,14 +379,14 @@ func tokenize(src string) Tokens {
 				l.emit(T_qString, l.p, l.n)
 			}
 		case S_acc_title:
-			l.pop()
+			l.Pop()
 			l.emit(T_acc_title_value, l.p, l.lineBreak(l.p))
 		case S_acc_descr:
-			l.pop()
+			l.Pop()
 			l.emit(T_acc_descr_value, l.p, l.lineBreak(l.p))
 		case S_acc_descr_multiline:
 			if c == 125 {
-				l.pop()
+				l.Pop()
 				l.p++
 			} else if e := strings.IndexByte(l.src[l.p:], '}'); e >= 0 {
 				l.emit(T_acc_descr_multiline_value, l.p, l.p+e)
@@ -418,7 +403,7 @@ func tokenize(src string) Tokens {
 	}
 
 	last := -1
-	switch l.state {
+	switch l.Current {
 	case S_INITIAL:
 		last = T_EOF
 	case S_string:

@@ -92,8 +92,7 @@ func keywordLength(src string, p int, word string) int {
 func tokenize(src string) Tokens {
 	n := len(src)
 	var out Tokens
-	var stack []int
-	state := S_INITIAL
+	var state common.LexerState
 	p := 0
 
 	emit := func(typ, s, e int) {
@@ -107,12 +106,9 @@ func tokenize(src string) Tokens {
 		c := int(src[p])
 		start := p
 		q := p
-		if state == S_escaped_text {
+		if state.Current == S_escaped_text {
 			if c == 34 && common.ByteAt(src, p+1) != 34 {
-				if len(stack) > 0 {
-					state = stack[len(stack)-1]
-					stack = stack[:len(stack)-1]
-				}
+				state.Pop()
 				emit(T_DQUOTE, p, p+1)
 				continue
 			}
@@ -128,14 +124,13 @@ func tokenize(src string) Tokens {
 			}
 			emit(T_ESCAPED_TEXT, p, q)
 		} else {
-			if state == S_INITIAL && c|32 == 115 {
+			if state.Current == S_INITIAL && c|32 == 115 {
 				length := keywordLength(src, p, "sankey-beta")
 				if length == 0 {
 					length = keywordLength(src, p, "sankey")
 				}
 				if length > 0 {
-					stack = append(stack, state)
-					state = S_csv
+					state.Push(S_csv)
 					emit(T_SANKEY, p, p+length)
 					continue
 				}
@@ -153,8 +148,7 @@ func tokenize(src string) Tokens {
 				continue
 			}
 			if c == 34 {
-				stack = append(stack, state)
-				state = S_escaped_text
+				state.Push(S_escaped_text)
 				emit(T_DQUOTE, p, p+1)
 				continue
 			}
@@ -173,7 +167,7 @@ func tokenize(src string) Tokens {
 		}
 	}
 
-	if state == S_escaped_text {
+	if state.Current == S_escaped_text {
 		emit(T_ESCAPED_TEXT, n, n)
 	} else {
 		emit(T_EOF, n, n)
