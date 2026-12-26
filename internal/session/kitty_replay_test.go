@@ -115,3 +115,18 @@ func TestKittyReplayLogStaysBounded(t *testing.T) {
 		}
 	})
 }
+
+func TestClosedKittyReplayIgnoresLatePictures(t *testing.T) {
+	var l kittyReplayLog
+	defer l.close()
+	cmd, body := replayUpload(7, 64)
+	l.note(cmd, body, kittyReplayPos{})
+	l.close()
+	l.note(cmd, body, kittyReplayPos{})
+	kittyReplayLogs.mu.Lock()
+	_, registered := kittyReplayLogs.logs[&l]
+	kittyReplayLogs.mu.Unlock()
+	if registered || len(l.entries) != 0 || l.bytes != 0 {
+		t.Fatal("A late picture restored the closed replay log.")
+	}
+}

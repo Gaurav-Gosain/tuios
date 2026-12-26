@@ -65,6 +65,7 @@ type kittyReplayEntry struct {
 type kittyReplayLog struct {
 	kept              atomic.Bool
 	mu                sync.Mutex
+	closed            bool
 	entries           []kittyReplayEntry
 	bytes             int
 	chunks, chunkKeep bool
@@ -320,6 +321,9 @@ func (l *kittyReplayLog) uploadBuffer(id uint32, alt bool) []byte {
 }
 
 func (l *kittyReplayLog) add(e kittyReplayEntry, spare []byte, owned bool) bool {
+	if l.closed {
+		return false
+	}
 	if len(e.body) > kittyReplayPaneBytes {
 		l.chunkKeep = false
 		if e.image != 0 {
@@ -408,6 +412,7 @@ func (l *kittyReplayLog) close() {
 		return
 	}
 	l.mu.Lock()
+	l.closed = true
 	l.drop(func(*kittyReplayEntry) bool { return true })
 	l.chunks = false
 	l.mu.Unlock()
