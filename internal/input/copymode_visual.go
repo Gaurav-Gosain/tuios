@@ -80,11 +80,11 @@ func (s selectionShape) writeRows(text *strings.Builder, grid terminal.CopyGrid,
 		}
 		if from <= bulkEnd {
 			fromCol := 0
-			if from == s.start.Y {
+			if !s.line && from == s.start.Y {
 				fromCol = s.start.X
 			}
 			endCol := -1
-			if bulkEnd == s.end.Y {
+			if !s.line && bulkEnd == s.end.Y {
 				endCol = s.end.X
 			}
 			grid.Text().AppendScrollbackSelection(text, from, fromCol, bulkEnd, endCol)
