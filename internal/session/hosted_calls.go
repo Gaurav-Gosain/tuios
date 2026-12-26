@@ -45,11 +45,11 @@ type hostedCalls struct {
 	closed bool
 }
 
-func (h *hostedCalls) readyLocked() chan struct{} {
-	if h.ready == nil {
-		h.ready = make(chan struct{})
+func (h *hostedCalls) wakeLocked() {
+	if h.ready != nil {
+		close(h.ready)
+		h.ready = nil
 	}
-	return h.ready
 }
 
 func (h *hostedCalls) attach(ch *hostedCallChannel) bool {
@@ -62,12 +62,7 @@ func (h *hostedCalls) attach(ch *hostedCallChannel) bool {
 		_ = h.ch.conn.Close()
 	}
 	h.ch = ch
-	ready := h.readyLocked()
-	select {
-	case <-ready:
-	default:
-		close(ready)
-	}
+	h.wakeLocked()
 	return true
 }
 
@@ -81,17 +76,25 @@ func (h *hostedCalls) detach(ch *hostedCallChannel) {
 
 func (h *hostedCalls) current(wait time.Duration) *hostedCallChannel {
 	h.mu.Lock()
-	ch, ready := h.ch, h.readyLocked()
-	h.mu.Unlock()
-	if ch != nil || wait <= 0 {
-		return ch
-	}
-	select {
-	case <-ready:
-	case <-time.After(wait):
-	}
-	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.ch != nil || h.closed || wait <= 0 {
+		return h.ch
+	}
+	timeout := time.After(wait)
+	for h.ch == nil && !h.closed {
+		if h.ready == nil {
+			h.ready = make(chan struct{})
+		}
+		ready := h.ready
+		h.mu.Unlock()
+		select {
+		case <-ready:
+		case <-timeout:
+			h.mu.Lock()
+			return h.ch
+		}
+		h.mu.Lock()
+	}
 	return h.ch
 }
 
@@ -99,6 +102,7 @@ func (h *hostedCalls) close() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.closed = true
+	h.wakeLocked()
 	if h.ch != nil {
 		_ = h.ch.conn.Close()
 		h.ch = nil
