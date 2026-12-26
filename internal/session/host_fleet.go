@@ -74,13 +74,15 @@ type fleetHost struct {
 	cursor   uint64
 	cursorOK bool
 
-	sessions   []remoteSessionListRow
-	sessionsAt time.Time
-	agents     []remoteAgentRow
-	agentsAt   time.Time
+	sessions    []remoteSessionListRow
+	sessionsOut []remoteSessionRow
+	sessionsAt  time.Time
+	agents      []remoteAgentRow
+	agentsAt    time.Time
 
 	refreshTimer *time.Timer
 	refreshAt    time.Time
+	wantAgents   bool
 }
 
 func newHostFleet(d *Daemon) *hostFleet {
@@ -335,7 +337,7 @@ func (f *hostFleet) follow(ctx context.Context, h *fleetHost) error {
 		f.d.attention.hostFresh(h.name)
 	}
 	f.setMode(h, fleetEventsLive, "")
-	f.scheduleRefresh(h, 0)
+	f.scheduleRefresh(h, 0, true)
 
 	for {
 		line, err := fc.readLine()
@@ -404,7 +406,8 @@ func (f *hostFleet) note(h *fleetHost, ev fleetEvent) {
 		}
 		f.d.events.publish(relay)
 	}
-	f.scheduleRefresh(h, f.refreshDelay(h, ev.Type))
+	wantAgents := ev.Type != EventSessionCreated && ev.Type != EventWindowCreated
+	f.scheduleRefresh(h, f.refreshDelay(h, ev.Type), wantAgents)
 }
 
 func (f *hostFleet) refreshDelay(h *fleetHost, event string) time.Duration {
@@ -416,9 +419,12 @@ func (f *hostFleet) refreshDelay(h *fleetHost, event string) time.Duration {
 	return max(fleetRefreshDelay, time.Until(h.sessionsAt.Add(listingPushGap)))
 }
 
-func (f *hostFleet) scheduleRefresh(h *fleetHost, delay time.Duration) {
+func (f *hostFleet) scheduleRefresh(h *fleetHost, delay time.Duration, wantAgents bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if wantAgents || h.agentsAt.IsZero() {
+		h.wantAgents = true
+	}
 	at := time.Now().Add(delay)
 	if h.refreshTimer != nil {
 		if at.Before(h.refreshAt) && h.refreshTimer.Stop() {
@@ -432,22 +438,40 @@ func (f *hostFleet) scheduleRefresh(h *fleetHost, delay time.Duration) {
 		f.mu.Lock()
 		h.refreshTimer = nil
 		live := f.hosts[h.name] == h
+		fetchAg := h.wantAgents || h.agentsAt.IsZero()
+		h.wantAgents = false
 		f.mu.Unlock()
 		if !live {
 			return
 		}
-		f.refresh(h)
+		f.refresh(h, fetchAg)
 	})
 }
 
-func (f *hostFleet) refresh(h *fleetHost) {
+func (f *hostFleet) refresh(h *fleetHost, fetchAgents bool) {
 	ctx, cancel := context.WithTimeout(f.d.ctx, fleetCallBudget)
 	defer cancel()
-	if rows, err := f.d.fetchHostSessions(ctx, h.name); err == nil {
-		f.storeSessions(h.name, rows)
+	var (
+		wg       sync.WaitGroup
+		sessRows []remoteSessionListRow
+		sessErr  error
+		agRows   []remoteAgentRow
+		agErr    error
+	)
+	wg.Go(func() {
+		sessRows, sessErr = f.d.fetchHostSessions(ctx, h.name)
+	})
+	if fetchAgents {
+		wg.Go(func() {
+			agRows, agErr = f.d.fetchHostAgents(ctx, h.name, false)
+		})
 	}
-	if rows, err := f.d.fetchHostAgents(ctx, h.name, false); err == nil {
-		f.storeAgents(h.name, rows)
+	wg.Wait()
+	if sessErr == nil {
+		f.storeSessions(h.name, sessRows)
+	}
+	if fetchAgents && agErr == nil {
+		f.storeAgents(h.name, agRows)
 	}
 	f.publishChanged(h.name, "")
 }
@@ -459,12 +483,39 @@ func (f *hostFleet) storeSessions(host string, rows []remoteSessionListRow) {
 	if len(rows) > fleetMaxSessions {
 		rows = rows[:fleetMaxSessions]
 	}
+	out := sessionRowsOut(rows)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if h := f.hosts[host]; h != nil {
-		h.sessions, h.sessionsAt = rows, time.Now()
+		h.sessions, h.sessionsOut, h.sessionsAt = rows, out, time.Now()
 		h.seenAt = h.sessionsAt
 	}
+}
+
+func (f *hostFleet) liveSessions(host string) ([]remoteSessionRow, bool) {
+	if f == nil {
+		return nil, false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	h := f.hosts[host]
+	if h == nil || h.events != fleetEventsLive || h.sessionsAt.IsZero() || h.refreshTimer != nil {
+		return nil, false
+	}
+	return h.sessionsOut, true
+}
+
+func (f *hostFleet) liveAgents(host string) ([]remoteAgentRow, bool) {
+	if f == nil {
+		return nil, false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	h := f.hosts[host]
+	if h == nil || h.events != fleetEventsLive || h.agentsAt.IsZero() || h.refreshTimer != nil || h.wantAgents {
+		return nil, false
+	}
+	return h.agents, true
 }
 
 func (f *hostFleet) storeAgents(host string, rows []remoteAgentRow) {

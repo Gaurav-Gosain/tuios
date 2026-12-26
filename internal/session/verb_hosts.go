@@ -325,35 +325,72 @@ func (d *Daemon) verbListHostSessions(cs *connState, params json.RawMessage) (an
 	if verr := d.checkHostParam(p.Host); verr != nil {
 		return nil, verr
 	}
+	if d.federation == nil {
+		return map[string]any{"type": "host_session_list", "hosts": entries}, nil
+	}
 
 	ctx, cancel := context.WithTimeout(d.ctx, federationVerbBudget)
 	defer cancel()
-	for _, a := range d.federationAnswers(ctx, p.Host, "list-sessions", nil) {
-		e := hostSessionsEntry{Host: a.Host, Status: a.Report.Status, Reason: a.Report.Reason, Detail: a.Report.Detail}
-		if cs != nil && cs.viaLink {
-			e.Reason = linkSafeReason(e.Status, e.Reason)
+	var reports []federation.HostReport
+	for _, r := range d.federation.Reports(ctx) {
+		if p.Host == "" || r.Host == p.Host {
+			reports = append(reports, r)
 		}
-		e.Events, _ = d.fleet.mode(a.Host)
-		var rows []remoteSessionListRow
-		err := a.Err
-		if err == nil {
-			rows, err = decodeHostSessions(a.Result)
-			if err == nil {
-				d.fleet.storeSessions(a.Host, rows)
-			}
-		}
-		if err != nil {
-			e.Error, e.Code = hostListingErrorText(err, "session list")
-			if cached, at := d.fleet.cachedSessions(a.Host); !at.IsZero() {
-				e.Result, e.Stale, e.FetchedAt = sessionRowsOut(cached), true, at.Unix()
-			}
-			entries = append(entries, e)
-			continue
-		}
-		e.Result = sessionRowsOut(rows)
-		entries = append(entries, e)
 	}
+	remote := make([]hostSessionsEntry, len(reports))
+	var wg sync.WaitGroup
+	for i, r := range reports {
+		if r.Status == federation.StatusUp {
+			if cached, ok := d.fleet.liveSessions(r.Host); ok {
+				e := hostSessionsEntry{
+					Host:          r.Host,
+					Status:        r.Status,
+					Reason:        r.Reason,
+					Detail:        r.Detail,
+					Result:        cached,
+					hostFreshness: hostFreshness{Events: fleetEventsLive},
+				}
+				if cs != nil && cs.viaLink {
+					e.Reason = linkSafeReason(e.Status, e.Reason)
+				}
+				remote[i] = e
+				continue
+			}
+		}
+		wg.Go(func() {
+			remote[i] = d.hostSessionsEntryFor(ctx, cs, r)
+		})
+	}
+	wg.Wait()
+	entries = append(entries, remote...)
 	return map[string]any{"type": "host_session_list", "hosts": entries}, nil
+}
+
+func (d *Daemon) hostSessionsEntryFor(ctx context.Context, cs *connState, r federation.HostReport) hostSessionsEntry {
+	e := hostSessionsEntry{Host: r.Host, Status: r.Status, Reason: r.Reason, Detail: r.Detail}
+	if cs != nil && cs.viaLink {
+		e.Reason = linkSafeReason(e.Status, e.Reason)
+	}
+	e.Events, _ = d.fleet.mode(r.Host)
+	var rows []remoteSessionListRow
+	var err error
+	if r.Status != federation.StatusUp {
+		err = &federation.UnreachableError{Host: r.Host, Status: r.Status, Reason: r.Reason}
+	} else {
+		rows, err = d.fetchHostSessions(ctx, r.Host)
+		if err == nil {
+			d.fleet.storeSessions(r.Host, rows)
+		}
+	}
+	if err != nil {
+		e.Error, e.Code = hostListingErrorText(err, "session list")
+		if cached, at := d.fleet.cachedSessions(r.Host); !at.IsZero() {
+			e.Result, e.Stale, e.FetchedAt = sessionRowsOut(cached), true, at.Unix()
+		}
+		return e
+	}
+	e.Result = sessionRowsOut(rows)
+	return e
 }
 
 var errHostAnswerUnreadable = errors.New("the host sent a listing this build cannot read")
@@ -523,6 +560,19 @@ func (d *Daemon) verbListHostAgents(cs *connState, params json.RawMessage) (any,
 	remote := make([]hostAgentsEntry, len(reports))
 	var wg sync.WaitGroup
 	for i, r := range reports {
+		if !p.All && p.Host == "" && r.Status == federation.StatusUp {
+			if cached, ok := d.fleet.liveAgents(r.Host); ok {
+				remote[i] = hostAgentsEntry{
+					Host:          r.Host,
+					Status:        r.Status,
+					Reason:        r.Reason,
+					Agents:        cached,
+					Session:       soleSession(cached),
+					hostFreshness: hostFreshness{Events: fleetEventsLive},
+				}
+				continue
+			}
+		}
 		wg.Go(func() {
 			remote[i] = d.hostAgentsEntryFor(ctx, r, p.All)
 		})
@@ -582,24 +632,6 @@ func (d *Daemon) checkHostParam(name string) *verbError {
 	return nil
 }
 
-func (d *Daemon) federationAnswers(ctx context.Context, host, verb string, params any) []federation.Answer {
-	if d.federation == nil {
-		return nil
-	}
-	if host == "" {
-		return d.federation.CallAll(ctx, verb, params)
-	}
-	a := federation.Answer{Host: host}
-	for _, r := range d.federation.Reports(ctx) {
-		if r.Host == host {
-			a.Report = r
-			break
-		}
-	}
-	a.Result, a.Err = d.federation.Call(ctx, host, verb, params)
-	return []federation.Answer{a}
-}
-
 func federationErrorText(err error) (string, string) {
 	if err == nil {
 		return "", ""
@@ -647,13 +679,62 @@ func localSessionRows(infos []SessionInfo) []remoteSessionRow {
 }
 
 func localAgentRows(result any) []remoteAgentRow {
-	raw, err := jsonx.Marshal(result)
-	if err != nil {
+	m, ok := result.(map[string]any)
+	if !ok {
 		return nil
 	}
-	rows, err := decodeHostAgents(raw, "")
-	if err != nil {
-		return nil
+	fallback, _ := m["session"].(string)
+	rawAgents, ok := m["agents"].([]map[string]any)
+	if !ok {
+		raw, err := jsonx.Marshal(result)
+		if err != nil {
+			return nil
+		}
+		rows, err := decodeHostAgents(raw, "")
+		if err != nil {
+			return nil
+		}
+		return rows
+	}
+	rows := make([]remoteAgentRow, 0, len(rawAgents))
+	for _, a := range rawAgents {
+		sess, _ := a["session"].(string)
+		if sess == "" {
+			sess = fallback
+		}
+		winID, _ := a["window_id"].(string)
+		name, _ := a["name"].(string)
+		state, _ := a["state"].(string)
+		msg, _ := a["message"].(string)
+		harness, _ := a["harness_id"].(string)
+		unread, _ := a["unread"].(int)
+		seen, _ := a["seen"].(int)
+		ready, _ := a["ready"].(bool)
+		since, _ := a["agent_state_at"].(int64)
+		cwd, _ := a["cwd"].(string)
+		blockedBy, _ := a["blocked_by"].(string)
+		compSeq, _ := a["completion_seq"].(uint64)
+		finUnread, _ := a["finished_unread"].(bool)
+		group, _ := a["group"].(string)
+		queued, _ := a["queued"].(int)
+		rows = append(rows, remoteAgentRow{
+			Session:        sess,
+			WindowID:       winID,
+			Name:           name,
+			State:          state,
+			Message:        msg,
+			HarnessID:      harness,
+			Unread:         unread,
+			Seen:           seen,
+			Ready:          ready,
+			Since:          since,
+			Cwd:            cwd,
+			BlockedBy:      blockedBy,
+			CompletionSeq:  compSeq,
+			FinishedUnread: finUnread,
+			Group:          group,
+			Queued:         min(max(queued, 0), config.MaxQueueMax),
+		})
 	}
 	return rows
 }
