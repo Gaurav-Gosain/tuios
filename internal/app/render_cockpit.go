@@ -2474,7 +2474,10 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 		if m.drawThreadCopy(c, t, x, w, base-room, room, top) {
 			return
 		}
-		lines := m.threadBody(e, w, room+up, now, r.hasItem && m.inboxRecapFor(r.item))
+		sameQuestion := r.hasItem && cardTop < bodyBot && r.item.Kind == session.AttentionAsk &&
+			r.item.Summary == e.Message && m.inboxOnScreen(&r.item) && !m.inboxCut(r.item) &&
+			(t == nil || t.recap == nil || recapEmpty(t.recap))
+		lines := m.threadBody(e, w, room+up, now, sameQuestion || r.hasItem && m.inboxRecapFor(r.item))
 		var hits []string
 		if t != nil && len(t.hits) == len(lines) {
 			hits = t.hits
@@ -2686,6 +2689,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	far := there || asks
 	st.ck.cardRoom = max(y1-y0-base-2, 0)
 	var detail, inset []string
+	choiceRows := false
 	var planDetail func(int) []string
 	plain := it.Kind == session.AttentionApproval && st.approvals.answer.reason == nil && inboxPrintable(&it)
 	cut, asked := false, false
@@ -2734,7 +2738,21 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			detail = fn(inner + 2)
 		}
 	} else if it.Kind == session.AttentionAsk && it.RequestID != "" {
-		detail = inboxAskDetail(it, inner+2)
+		question := it
+		typing, _ := m.inboxTypingHeld(it, now)
+		choiceRows = !typing && it.Given == nil && len(r.batch) == 0 &&
+			it.Access == nil && it.Secret == nil && pk == nil && !far && inboxPrintable(&it) &&
+			len(it.Options) > 0 && len(it.Options) <= 9 && st.approvals.answer.reason == nil
+		for _, o := range it.Options {
+			if ckWidth(ckSeg{t: printableTitle(o)}) > min(inner-5, 24) || strings.ContainsAny(o, "\r\n") {
+				choiceRows = false
+				break
+			}
+		}
+		if choiceRows {
+			question.Options = nil
+		}
+		detail = inboxAskDetail(question, inner+2)
 	} else if held {
 		detail = inboxApprovalDetail(it, inner+2)
 	} else if fn, ok := m.inboxRecapDetail(it); ok {
@@ -2915,7 +2933,9 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 	}
 	buttonHeight := 2
 	widthOf := func(b btn) int { return ckWidth(ckSeg{t: " " + b.key + "  " + b.label + " "}) }
-	if wraps {
+	if choiceRows {
+		buttonHeight = len(btns) + 1
+	} else if wraps {
 		used := 0
 		for _, b := range btns {
 			width := widthOf(b)
@@ -3137,7 +3157,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			if labelBg == pal.Accent {
 				labelInk = pal.PillFg
 			}
-			if bx+widthOf(b) > x+w-2 {
+			if choiceRows && bx != x+3 || bx+widthOf(b) > x+w-2 {
 				if !wraps || yy+2 >= y1 {
 					break
 				}
