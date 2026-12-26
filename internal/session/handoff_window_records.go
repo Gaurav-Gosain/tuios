@@ -66,6 +66,10 @@ func (d *Daemon) handoffWindowRecords(dr *handoffDaemon) {
 	}
 	dr.ProtocolPanes = stringSyncMap(&d.protocolPanes)
 	dr.PaneCreators = stringSyncMap(&d.paneCreators)
+	dr.ChildWaits, dr.ProtocolTurns = d.childWaits.handoffState(), d.protoTurns.handoffState()
+	d.leadMailMu.Lock()
+	dr.LeadMail = maps.Clone(d.leadMail)
+	d.leadMailMu.Unlock()
 	movedWindows.Range(func(k, v any) bool {
 		id, _ := k.(string)
 		m, _ := v.(*movedFrom)
@@ -98,6 +102,13 @@ func (d *Daemon) restoreWindowRecords(dr handoffDaemon) {
 		}
 		d.plugins.mu.Unlock()
 	}
+	d.childWaits.restore(dr.ChildWaits, func(window string, pause *childPause) {
+		d.childPauseOver(window, "it went on before the upgrade", pause)
+	})
+	d.protoTurns.restore(dr.ProtocolTurns)
+	d.leadMailMu.Lock()
+	d.leadMail = dr.LeadMail
+	d.leadMailMu.Unlock()
 	for id, protocol := range dr.ProtocolPanes {
 		d.markProtocolPane(id, protocol)
 	}

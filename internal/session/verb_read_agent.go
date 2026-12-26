@@ -358,8 +358,34 @@ type protocolTurns struct {
 }
 
 type protocolHistory struct {
-	current string
-	turns   []ReadAgentTurn
+	Current string          `json:"current,omitempty"`
+	Turns   []ReadAgentTurn `json:"turns,omitempty"`
+}
+
+func (p *protocolTurns) handoffState() map[string]protocolHistory {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	out := make(map[string]protocolHistory, len(p.panes))
+	for window, h := range p.panes {
+		out[window] = protocolHistory{Current: h.Current, Turns: slices.Clone(h.Turns)}
+	}
+	return out
+}
+
+func (p *protocolTurns) restore(panes map[string]protocolHistory) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.panes = make(map[string]*protocolHistory, len(panes))
+	for window, h := range panes {
+		for i := range h.Turns {
+			h.Turns[i].joinSelf()
+		}
+		p.panes[window] = &h
+	}
+}
+
+func (t *ReadAgentTurn) joinSelf() {
+	t.keys, t.asks = []string{t.Key}, []transcriptview.Ask{{Text: t.Question, At: t.AskedAt}}
 }
 
 func (d *Daemon) noteProtocolTurn(window string, r *agentproto.TurnRecord) {
@@ -371,7 +397,7 @@ func (d *Daemon) noteProtocolTurn(window string, r *agentproto.TurnRecord) {
 		Key: printableClaim(r.Key, 64), Harness: d.protocolHarness(window), Conversation: printableClaim(r.Conversation, 128),
 		Question: attentionText(r.Question, 4*activityTextMax), AskedAt: now, Detail: printableLine(oneline.Clip(r.Detail)),
 	}
-	t.keys, t.asks = []string{t.Key}, []transcriptview.Ask{{Text: t.Question, At: now}}
+	t.joinSelf()
 	if r.Stop != "" {
 		answer, cut := oneline.KeepEnd(strings.TrimSpace(transcriptText(r.Answer)), transcriptview.LongTextMax)
 		t.EndedAt, t.Answer, t.CutChars = now, strings.Clone(answer), max(r.CutFront, 0)+cut
@@ -397,10 +423,10 @@ func (p *protocolTurns) add(window string, t ReadAgentTurn) {
 	}
 	h := p.panes[window]
 	if h == nil {
-		h = &protocolHistory{current: t.Conversation}
+		h = &protocolHistory{Current: t.Conversation}
 		p.panes[window] = h
 	}
-	turns := h.turns
+	turns := h.Turns
 	matchIdx := -1
 	for idx, o := range turns {
 		if o.Key == t.Key {
@@ -416,7 +442,7 @@ func (p *protocolTurns) add(window string, t ReadAgentTurn) {
 		turns[i] = t
 	} else {
 		if t.End == "" {
-			h.current = t.Conversation
+			h.Current = t.Conversation
 		}
 		turns = append(turns, t)
 	}
@@ -427,14 +453,14 @@ func (p *protocolTurns) add(window string, t ReadAgentTurn) {
 			break
 		}
 	}
-	h.turns = turns
+	h.Turns = turns
 }
 
 func (p *protocolTurns) read(window string) ([]ReadAgentTurn, string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if h := p.panes[window]; h != nil {
-		return slices.Clone(h.turns), h.current
+		return slices.Clone(h.Turns), h.Current
 	}
 	return nil, ""
 }

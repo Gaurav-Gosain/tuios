@@ -24,13 +24,18 @@ const (
 )
 
 type childWait struct {
-	key       string
-	may       bool
-	since     time.Time
-	timedLead PaneRef
-	expired   bool
-	forPerson bool
-	pause     *childPause
+	childWaitRecord
+	pause *childPause
+}
+
+type childWaitRecord struct {
+	Key       string    `json:"key,omitempty"`
+	May       bool      `json:"may,omitempty"`
+	Since     time.Time `json:"since,omitzero"`
+	TimedLead PaneRef   `json:"timed_lead,omitzero"`
+	Expired   bool      `json:"expired,omitempty"`
+	ForPerson bool      `json:"for_person,omitempty"`
+	Paused    bool      `json:"paused,omitempty"`
 }
 
 type childWaitTable struct {
@@ -43,7 +48,7 @@ func (t *childWaitTable) known(window, key string, may bool) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	w := t.waits[window]
-	return w != nil && w.key == key && w.may == may
+	return w != nil && w.Key == key && w.May == may
 }
 
 func (t *childWaitTable) tell(window string, p childPrompt, lead PaneRef) bool {
@@ -51,26 +56,26 @@ func (t *childWaitTable) tell(window string, p childPrompt, lead PaneRef) bool {
 	defer t.mu.Unlock()
 	w := t.waits[window]
 	if p.expired() {
-		if w == nil || w.key != p.key || w.timedLead.Window == "" {
+		if w == nil || w.Key != p.key || w.TimedLead.Window == "" {
 			return false
 		}
-		w.timedLead, w.expired = PaneRef{}, true
+		w.TimedLead, w.Expired = PaneRef{}, true
 		return true
 	}
 	if w == nil {
 		if t.waits == nil {
 			t.waits = make(map[string]*childWait)
 		}
-		w = &childWait{since: time.Now()}
+		w = &childWait{childWaitRecord: childWaitRecord{Since: time.Now()}}
 		t.waits[window] = w
 		t.count.Add(1)
-	} else if w.key == p.key && (w.expired || w.may == p.may) {
+	} else if w.Key == p.key && (w.Expired || w.May == p.may) {
 		return false
 	}
-	w.key, w.may, w.expired, w.forPerson = p.key, p.may, false, p.forPerson()
-	w.timedLead = PaneRef{}
+	w.Key, w.May, w.Expired, w.ForPerson = p.key, p.may, false, p.forPerson()
+	w.TimedLead = PaneRef{}
 	if p.clock != "" {
-		w.timedLead = lead
+		w.TimedLead = lead
 	}
 	return true
 }
@@ -84,10 +89,14 @@ func (t *childWaitTable) pauseWait(window string, over func(*childPause)) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if w := t.waits[window]; w != nil && w.pause == nil {
-		pause := new(childPause)
-		pause.timer = time.AfterFunc(childEndSettle, func() { over(pause) })
-		w.pause = pause
+		w.startPause(over)
 	}
+}
+
+func (w *childWait) startPause(over func(*childPause)) {
+	pause := new(childPause)
+	pause.timer = time.AfterFunc(childEndSettle, func() { over(pause) })
+	w.pause = pause
 }
 
 func (t *childWaitTable) goOn(window string) {
@@ -102,8 +111,8 @@ func (t *childWaitTable) goOn(window string) {
 	}
 	w.pause.timer.Stop()
 	w.pause = nil
-	if !w.forPerson {
-		w.key = ""
+	if !w.ForPerson {
+		w.Key = ""
 	}
 }
 
@@ -111,7 +120,7 @@ func (t *childWaitTable) again(window string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if w := t.waits[window]; w != nil {
-		w.key = ""
+		w.Key = ""
 	}
 }
 
@@ -143,6 +152,32 @@ func (t *childWaitTable) holds(window string) bool {
 	return w != nil && w.pause == nil
 }
 
+func (t *childWaitTable) handoffState() map[string]childWaitRecord {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	out := make(map[string]childWaitRecord, len(t.waits))
+	for window, w := range t.waits {
+		rec := w.childWaitRecord
+		rec.Paused = w.pause != nil
+		out[window] = rec
+	}
+	return out
+}
+
+func (t *childWaitTable) restore(waits map[string]childWaitRecord, over func(string, *childPause)) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.waits = make(map[string]*childWait, len(waits))
+	for window, rec := range waits {
+		w := &childWait{childWaitRecord: rec}
+		if rec.Paused {
+			w.startPause(func(pause *childPause) { over(window, pause) })
+		}
+		t.waits[window] = w
+	}
+	t.count.Store(int32(len(waits))) //nolint:gosec // one for each pane at most
+}
+
 func (d *Daemon) noteChildWaitEvent(ev SessionEvent) {
 	switch ev.Type {
 	case EventWindowClosed:
@@ -153,11 +188,7 @@ func (d *Daemon) noteChildWaitEvent(ev SessionEvent) {
 		d.trustedRepos.windowClosed(ev.Window)
 	case EventAgentState, eventAttentionDetail:
 		if ev.State != AgentStateNeedsInput.Name() {
-			d.childWaits.pauseWait(ev.Window, func(pause *childPause) {
-				if d.ctx.Err() == nil {
-					d.childWaitEnded(ev.Window, "it is "+ev.State, pause)
-				}
-			})
+			d.childWaits.pauseWait(ev.Window, func(pause *childPause) { d.childPauseOver(ev.Window, "it is "+ev.State, pause) })
 			return
 		}
 		d.childWaits.goOn(ev.Window)
@@ -172,11 +203,17 @@ func (d *Daemon) noteChildWaitEvent(ev SessionEvent) {
 	}
 }
 
+func (d *Daemon) childPauseOver(window, why string, pause *childPause) {
+	if d.ctx.Err() == nil {
+		d.childWaitEnded(window, why, pause)
+	}
+}
+
 func (d *Daemon) childWaitEnded(window, why string, pause *childPause) {
 	if wait := d.childWaits.end(window, pause); wait != nil {
-		LogBasic("Child agent %s waits no more after %s: %s", shortWindowID(window), time.Since(wait.since).Round(100*time.Millisecond), why)
-		if wait.timedLead.Window != "" {
-			go d.endApprovalMail(wait.timedLead, window)
+		LogBasic("Child agent %s waits no more after %s: %s", shortWindowID(window), time.Since(wait.Since).Round(100*time.Millisecond), why)
+		if wait.TimedLead.Window != "" {
+			go d.endApprovalMail(wait.TimedLead, window)
 		}
 	}
 }

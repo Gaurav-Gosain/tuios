@@ -38,7 +38,7 @@ var handoffFields = []struct {
 		"read again from the pane, the config or the session":       "vtSize sessionID home host cmd debug ownShell expectsMarks statusSeen focusReporting sshOffer recording logging",
 		"lost, and back with the next report of the program":        "answered boxSeen agentProgress lastProgress agentNotify progStatusOutside runClaim dnd",
 		"local fault history and the stopped state of the emulator": "vtFaults vtFrozen",
-		"a draft check for the old pane":                            "priorDraft stalledHint",
+		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq",
 		"lost: the pictures drawn before the upgrade":               "kittyReplay",
 	}},
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
@@ -63,7 +63,7 @@ var handoffFields = []struct {
 	}},
 	{Daemon{}, `manager listener linkListener linkHumanListener herdrListener prev keeper lastHandoff events remoteHolds
 		plugins agents attention holds log buffers queue mailWake protocolPanes reviewNotes startLock paneCreators
-		programOffers ends`, map[string]string{
+		programOffers ends childWaits protoTurns leadMail`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `slowCmds sigCh x11HoldsMu acceptWG handoffArgs handoffMu requests sessionOrderMu prevMu keeperMu ctx cancel
 			clientsMu hostFocusMu readBudgetOnce peerConnsMu layoutMu pendingRequestsMu hooks agentHooks hostDial
 			hostDialStreams hostSwitchesMu federationMu hostsWatcher configMu setLinkAllow pluginAsksMu notify
@@ -78,21 +78,30 @@ var handoffFields = []struct {
 			dispatchReady execTimeout askWait dropKeepAge dropKeepBytes hostHeartbeat hostHeartbeatTimeout
 			hostCallTimeout silent agentDetectInterval agentMatcher agentsOff machineOfferOff taskAutoOff lifecycleOff
 			agentMaxDepth machineCap attachLimit openedKeep newsRank resumeAgents rig`,
-		"read again from its file": "dispatch outbox transfers conversations trustedRepos access olderRan",
+		"read again from its file": "dispatch outbox transfers conversations trustedRepos access olderRan queueDedup",
 		"belongs to a connection, which ends": `x11Holds acceptPaused herdrConns clients hostRelays openConns openLinkConns openHerdrConns openPeerConns
 			peerConns refusalsTold connRefusals connRefusedLog latest viewerLead attachCount pendingRequests hostedPanes
-			hostedPanesShut linkFiles uploads bundles personBudget peerBudget slowLine prompts tml`,
+			hostedPanesShut askTurns linkFiles uploads bundles personBudget peerBudget slowLine prompts tml`,
 		"a job that the upgrade waits for, refuses or ends": `execRunning adopting pipes recordings panePipes fanReserved fanVerifies setups execGroups paneJob verifies
 			verifyPeers`,
 		"worked out again": `auto pluginAsks reviewEngines turnMarks reviewEditCache prs attachSweep prLinks ports portWatch usage
 			goneHooks oom pool pendingResumes resumes delegates mailAsks`,
-		"lost": `artifacts herdrSeqs herdrWorkspaceMeta herdrEvents activityReports pluginConfirm queueDedup responds
-			activity protoTurns pastes replyHistory childWaits leadMail askTurns reviewReverts shipAsks stash`,
+		"lost": `artifacts herdrSeqs herdrWorkspaceMeta herdrEvents activityReports pluginConfirm responds
+			activity pastes replyHistory reviewReverts shipAsks stash`,
 	}},
 	{agentEndTable{}, "deferred changed reports", map[string]string{
 		"a lock, a timer or a callback, made new": "mu sending nextAlarm tell",
 		"a batch that the upgrade flushes":        "leads batch batchAt closed",
 		"lost":                                    "starting at reads closers limits",
+	}},
+	{childWaitTable{}, "waits count", map[string]string{
+		"a lock": "mu",
+	}},
+	{childWait{}, "childWaitRecord", map[string]string{
+		"a timer, made new for a wait that is paused": "pause",
+	}},
+	{protocolTurns{}, "panes", map[string]string{
+		"a lock": "mu",
 	}},
 	{shellTrack{}, "shellRecord", map[string]string{
 		"a lock": "mu",
@@ -186,7 +195,7 @@ func TestEveryDaemonFieldIsCarriedOrNamed(t *testing.T) {
 			t.Errorf("streamEvent.%s is unexported, so the ring's JSON drops it in a live upgrade; carry it in handoffEvents", f.Name)
 		}
 	}
-	for _, v := range []any{shellRecord{}, shellCommandRecord{}, eventCounters{}, resizeMark{}} {
+	for _, v := range []any{shellRecord{}, shellCommandRecord{}, eventCounters{}, resizeMark{}, childWaitRecord{}, protocolHistory{}} {
 		typ := reflect.TypeOf(v)
 		for i := range typ.NumField() {
 			if f := typ.Field(i); !f.IsExported() {
@@ -238,6 +247,20 @@ func TestHandoffRecordsComeBackWhole(t *testing.T) {
 		d := &Daemon{}
 		d.restoreBuffers(in)
 		sameRecord(t, in, d.handoffBuffers())
+	})
+	t.Run("child waits", func(t *testing.T) {
+		var in map[string]childWaitRecord
+		fillRecord(reflect.ValueOf(&in).Elem(), &n)
+		var waits childWaitTable
+		waits.restore(in, func(string, *childPause) {})
+		sameRecord(t, in, waits.handoffState())
+	})
+	t.Run("protocol turns", func(t *testing.T) {
+		var in map[string]protocolHistory
+		fillRecord(reflect.ValueOf(&in).Elem(), &n)
+		var turns protocolTurns
+		turns.restore(in)
+		sameRecord(t, in, turns.handoffState())
 	})
 	t.Run("notices", func(t *testing.T) {
 		var in handoffNotice

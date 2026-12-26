@@ -10,10 +10,11 @@ import (
 	"testing"
 )
 
-const handoffLayout = "5:9ae1427732223456"
+const handoffLayout = "5:5239bb2ee870a2e6"
 
 var sharedHandoffTypes = []reflect.Type{
 	reflect.TypeFor[shellRecord](), reflect.TypeFor[shellCommandRecord](), reflect.TypeFor[eventCounters](), reflect.TypeFor[resizeMark](),
+	reflect.TypeFor[childWaitRecord](), reflect.TypeFor[protocolHistory](),
 }
 
 // TestHandoffLayoutMovesWithTheVersion flags changes to the manifest so both

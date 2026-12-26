@@ -1,0 +1,94 @@
+package session
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
+)
+
+func upgradeWindowRecords(t *testing.T, d *Daemon) {
+	t.Helper()
+	var out, in handoffDaemon
+	d.handoffWindowRecords(&out)
+	roundTripJSON(t, out, &in)
+	d.childWaits, d.protoTurns, d.leadMail = childWaitTable{}, protocolTurns{}, nil
+	d.restoreWindowRecords(in)
+}
+
+// TestAnUpgradeDoesNotTellTheLeadTwice: a child waits on a prompt while the
+// daemon is upgraded. The lead has the message already, so a look at the same
+// prompt sends no second one, and the wait still ends with the prompt.
+func TestAnUpgradeDoesNotTellTheLeadTwice(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "two")
+	f.let("tools")
+	f.d.childWaitLook(f.window)
+	f.mailOf(1)
+	upgradeWindowRecords(t, f.d)
+	if !f.d.childWaits.holds(f.window) {
+		t.Error("the wait of the child is gone after the upgrade")
+	}
+	f.d.childWaitLook(f.window)
+	if got := f.leadMail(); len(got) != 1 {
+		t.Errorf("%d messages for one prompt: %+v", len(got), got)
+	}
+}
+
+// TestAnUpgradeEndsAPausedWait: the child went on just before the upgrade, so
+// its wait is in the pause before its end. The new daemon ends the wait, and
+// the next prompt with the same words reaches the lead.
+func TestAnUpgradeEndsAPausedWait(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "two")
+	f.let("tools")
+	f.d.childWaitLook(f.window)
+	f.mailOf(1)
+	f.d.childWaits.pauseWait(f.window, func(*childPause) {})
+	upgradeWindowRecords(t, f.d)
+	if f.d.childWaits.holds(f.window) || f.d.childWaits.count.Load() != 1 {
+		t.Fatal("the paused wait did not come back paused")
+	}
+	for end := time.Now().Add(2 * childEndSettle * testDeadlineScale); f.d.childWaits.count.Load() != 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the paused wait never ended after the upgrade")
+		}
+	}
+}
+
+// TestAnUpgradeKeepsTheMailThreadOfALead: the messages about the answers of
+// one lead stay one thread for the person.
+func TestAnUpgradeKeepsTheMailThreadOfALead(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "two")
+	f.let("tools")
+	result(t, f.answer(f.lead, "approve", f.promptID()))
+	f.d.leadMailMu.Lock()
+	want := f.d.leadMail[f.lead]
+	f.d.leadMailMu.Unlock()
+	upgradeWindowRecords(t, f.d)
+	if got := f.d.leadMail[f.lead]; got != want || want == 0 {
+		t.Errorf("the thread is %d after the upgrade, want %d", got, want)
+	}
+}
+
+// TestAnUpgradeKeepsTheAnswersOfAProtocolAgent: an agent that speaks a
+// protocol has no file with its conversation, so the daemon holds its answers.
+func TestAnUpgradeKeepsTheAnswersOfAProtocolAgent(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "s")
+	w := sess.GetState().Windows[0]
+	d.markProtocolPane(w.ID, "acp")
+	turn := agentproto.TurnRecord{Conversation: "garden", Key: "a", Question: "What blooms?"}
+	d.noteProtocolTurn(w.ID, &turn)
+	turn.Stop, turn.Answer = agentproto.StopFinished, "Roses."
+	d.noteProtocolTurn(w.ID, &turn)
+	d.noteProtocolTurn(w.ID, &agentproto.TurnRecord{Conversation: "garden", Key: "b", Question: "What bakes?"})
+	before, now := d.protoTurns.read(w.ID)
+	upgradeWindowRecords(t, d)
+	if after, then := d.protoTurns.read(w.ID); then != now || !reflect.DeepEqual(after, before) {
+		t.Errorf("the turns are %+v in %q after the upgrade, want %+v in %q", after, then, before, now)
+	}
+	got := readTurns(t, callP(dialVerb(t, sp), t, "read-agent", map[string]any{"session": "s", "window": w.ID, "turn": "a"}))
+	if len(got) != 1 || got[0]["answer"] != "Roses." {
+		t.Errorf("read-agent gives %v", got)
+	}
+}

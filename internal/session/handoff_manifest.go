@@ -121,6 +121,9 @@ type handoffDaemon struct {
 	ProtocolPanes map[string]string            `json:"protocol_panes,omitempty"`
 	PaneCreators  map[string]string            `json:"pane_creators,omitempty"`
 	MovedWindows  map[string]handoffMovedFrom  `json:"moved_windows,omitempty"`
+	ChildWaits    map[string]childWaitRecord   `json:"child_waits,omitempty"`
+	ProtocolTurns map[string]protocolHistory   `json:"protocol_turns,omitempty"`
+	LeadMail      map[string]uint64            `json:"lead_mail,omitempty"`
 }
 
 type handoffFarHold struct {
