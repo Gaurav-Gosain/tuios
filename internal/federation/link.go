@@ -627,7 +627,7 @@ func (l *link) serve(ctx context.Context, m linkStreams, x11Off string, closed <
 	case <-l.probe:
 	default:
 	}
-	go l.heartbeat(ctx, m, closed, closeAll)
+	go l.heartbeat(ctx, m, closed, closeAll, newSleepWatch().slept)
 
 	select {
 	case <-muxDone:

@@ -45,7 +45,7 @@ func resumerOf(m linkStreams) Resumer {
 
 type sleepWatch struct{ last time.Time }
 
-func newSleepWatch() sleepWatch { return sleepWatch{last: time.Now()} }
+func newSleepWatch() *sleepWatch { return &sleepWatch{last: time.Now()} }
 
 func (w *sleepWatch) slept() bool {
 	now := time.Now()
@@ -74,10 +74,9 @@ func (m *mux) quietCheckIn(interval time.Duration) time.Duration {
 	return max(left, time.Second)
 }
 
-func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struct{}, tearDown func()) {
+func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struct{}, tearDown func(), slept func() bool) {
 	var p pinger
 	defer p.close()
-	clock := newSleepWatch()
 	t := time.NewTimer(l.opts.Heartbeat)
 	defer t.Stop()
 	misses := 0
@@ -97,7 +96,7 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			asked = true
 			t.Stop()
 		}
-		woke := clock.slept()
+		woke := slept()
 		if res != nil && woke {
 			l.logf("host %s: the computer woke from sleep, so the link connects again and resumes its session.", l.host.Name)
 			res.Reconnect()
@@ -134,7 +133,7 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 		}
 		if res != nil {
 			if down := res.Down(); down < resumeGrace {
-				if down == 0 {
+				if down == 0 && !woke {
 					l.logf("host %s: a ping got no answer, so the link connects again and resumes its session.", l.host.Name)
 					res.Reconnect()
 				} else if down >= quietDown && !shownDown {
