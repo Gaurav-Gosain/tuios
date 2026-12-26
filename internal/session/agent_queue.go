@@ -481,6 +481,10 @@ func (a *attentionStore) openQueueFailures(sessionName string, ev SessionEvent, 
 	if a == nil || len(notices) == 0 {
 		return
 	}
+	if ev.Type == EventWindowClosed && len(notices) > 1 {
+		summary := strconv.Itoa(len(notices)) + " queued messages did not reach the agent because the pane closed."
+		notices = []AttentionItem{{Kind: AttentionNotice, Window: ev.Window, Queued: notices[0].Queued, Summary: summary}}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, it := range notices {

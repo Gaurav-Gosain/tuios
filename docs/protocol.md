@@ -1809,9 +1809,10 @@ has no queue until something is queued. For one that does:
   gives the reason in `waits`. After ten minutes the Inbox shows
   "A queued message waits because " and the reason. A draft has its own
   notice. The notice closes when the message leaves the queue.
-- If the pane closes or the agent leaves before submission, the Inbox
-  shows a failure for each unsent message. The notice names the sender.
-  A message with an unknown outcome gets no failure notice.
+- If a pane closes with unsent messages, the Inbox shows one notice.
+  The notice names the sender for one message or gives the count for several messages.
+  If the agent leaves an open pane, the Inbox names the sender of each unsent message in a separate notice.
+  The Inbox excludes messages with an unknown outcome.
 - `[agents.queue] max` is read at start and again when the config file
   changes.
 - One message per rest holds across an emptied queue: a message queued just
@@ -3917,8 +3918,8 @@ Use `expect` with `window` on `send-keys`, `send-text`, `paste-buffer`,
 - The queue checks the agent and conversation before it types and before
   it sends Enter again. If the check fails before delivery, the message
   waits in the queue with the state `asks`. The Inbox asks the person
-  what to do. If the agent leaves or the pane closes, the Inbox shows
-  which sender lost a message.
+  what to do. If the pane closes, the Inbox reports all unsent messages in one notice.
+  If the agent leaves an open pane, the Inbox reports each unsent message separately.
 - `respond` accepts only `harness` and `agent_session_id`. Use `prompt_id`
   to identify the question.
 

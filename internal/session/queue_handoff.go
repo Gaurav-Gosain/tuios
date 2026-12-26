@@ -309,7 +309,7 @@ func (d *Daemon) resumeQueues() {
 	}
 	for _, window := range gone {
 		_, dropped, notices := q.dropWindow(window)
-		d.attention.openQueueFailures(of[window], SessionEvent{Window: window}, notices)
+		d.attention.openQueueFailures(of[window], SessionEvent{Type: EventWindowClosed, Window: window}, notices)
 		endQueued(dropped)
 	}
 	q.mu.Lock()
