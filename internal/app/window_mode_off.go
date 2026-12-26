@@ -1,6 +1,9 @@
 package app
 
 import (
+	"fmt"
+	"time"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
@@ -31,4 +34,45 @@ func (m *OS) NoteWindowModeOff() {
 	m.windowModeNoted = true
 	m.ShowNotification("Window mode is off. Press "+config.KeyLabel(m.Settings.LeaderKey)+" for window actions.",
 		"info", m.Settings.NotificationDuration)
+}
+
+func (m *OS) clearPaneHint() {
+	if m.paneHint != "" {
+		m.ClearNotification(m.paneHint)
+		m.paneHint = ""
+	}
+}
+
+func (m *OS) typingHint() string {
+	if m.paneEntered || m.LearnMode || m.WindowModeOff() || m.Mode != WindowManagementMode || m.GetFocusedWindow() == nil {
+		return ""
+	}
+	key := m.pressFor("enter_terminal_mode", "")
+	if key == "" {
+		return ""
+	}
+	return "Press " + config.KeyLabel(key) + " to type in the pane."
+}
+
+func (m *OS) noteWindowCreated(count int) {
+	text := fmt.Sprintf("Window created (%d total)", count)
+	if hint := m.typingHint(); hint != "" {
+		m.clearPaneHint()
+		if m.GetRenderWidth() <= 90 {
+			text = fmt.Sprintf("%s  (%d)", hint, count)
+		} else {
+			text = hint + "  " + text
+		}
+		m.paneHint = text
+	}
+	m.showAmbientNotification(text, "info", 2*time.Second)
+}
+
+// NoteUnusedLetter shows the typing key until the first entry into a pane.
+func (m *OS) NoteUnusedLetter() {
+	if hint := m.typingHint(); hint != "" {
+		m.clearPaneHint()
+		m.paneHint = hint
+		m.ShowNotification(hint, "info", m.Settings.NotificationDuration)
+	}
 }

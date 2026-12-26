@@ -2284,7 +2284,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 					m.ShowNotification(note, "info", 2*time.Second)
 				} else if newMade == oldMade {
 				} else if newWindowCount > oldWindowCount {
-					m.showAmbientNotification(fmt.Sprintf("Window created (%d total)", newWindowCount), "info", 2*time.Second)
+					m.noteWindowCreated(newWindowCount)
 				} else if newWindowCount < oldWindowCount {
 					m.showAmbientNotification(fmt.Sprintf("Window closed (%d remaining)", newWindowCount), "info", 2*time.Second)
 				}

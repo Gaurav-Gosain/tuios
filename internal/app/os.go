@@ -354,6 +354,8 @@ type OS struct {
 	LockHeld               bool
 	nest                   bool
 	windowModeNoted        bool
+	paneEntered            bool
+	paneHint               string
 	keyModes               []string
 	HelpScrollOffset       int  // Scroll offset for help menu
 	HelpCategory           int  // Current help category index (for left/right navigation)

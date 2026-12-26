@@ -1,6 +1,8 @@
 package input
 
 import (
+	"unicode"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 )
@@ -86,6 +88,9 @@ func HandleWindowManagementModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea
 		return requestQuit(o)
 
 	default:
+		if !o.ProcessingRemoteKeys && msg.Mod&^tea.ModShift == 0 && unicode.IsLetter(msg.Code) {
+			o.NoteUnusedLetter()
+		}
 		return o, nil
 	}
 }

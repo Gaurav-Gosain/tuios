@@ -54,6 +54,7 @@ type sidebarStateFile struct {
 	HostSessionOrder       map[string][]string `json:"host_session_order,omitempty"`
 	Socket                 string              `json:"socket,omitempty"`
 	ReleaseNotes           string              `json:"release_notes,omitempty"`
+	PaneEntered            bool                `json:"pane_entered,omitempty"`
 	FilesMachineHint       bool                `json:"files_machine_hint,omitempty"`
 	UpgradeSkipped         string              `json:"upgrade_skipped,omitempty"`
 	NoticesSeen            []string            `json:"notices_seen,omitempty"`
@@ -76,6 +77,7 @@ func (m *OS) loadSidebarState() {
 			m.noticesSeen[k] = true
 		}
 	}
+	m.paneEntered = st.PaneEntered
 	m.filesMachineHintDone = st.FilesMachineHint
 	if len(st.Order) > 0 {
 		m.SidebarOrder = st.Order
@@ -183,6 +185,7 @@ func (m *OS) saveSidebarState() {
 			if m.releaseNotesSeen == "" {
 				m.releaseNotesSeen = disk.ReleaseNotes
 			}
+			m.paneEntered = m.paneEntered || disk.PaneEntered
 			m.filesMachineHintDone = m.filesMachineHintDone || disk.FilesMachineHint
 			if m.upgradeSkipped == "" {
 				m.upgradeSkipped = disk.UpgradeSkipped
@@ -253,6 +256,7 @@ func (m *OS) saveSidebarState() {
 		HostSessionOrder:       m.SidebarHostSessionOrder,
 		Socket:                 m.sidebarStateSocket,
 		ReleaseNotes:           m.releaseNotesSeen,
+		PaneEntered:            m.paneEntered,
 		FilesMachineHint:       m.filesMachineHintDone,
 		UpgradeSkipped:         m.upgradeSkipped,
 		NoticesSeen:            collapsedRepoList(m.noticesSeen),

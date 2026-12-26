@@ -149,6 +149,13 @@ func (m *OS) ChooseMode(to Mode, cause ModeCause) {
 		to = TerminalMode
 	}
 	m.setChoice(to, cause, true)
+	if to == TerminalMode && !m.paneEntered && !m.LearnMode && m.GetFocusedWindow() != nil {
+		m.paneEntered = true
+		m.clearPaneHint()
+		if m.Client != ClientUnknown {
+			m.saveSidebarState()
+		}
+	}
 }
 
 func (m *OS) setChoice(to Mode, cause ModeCause, spend bool) {
