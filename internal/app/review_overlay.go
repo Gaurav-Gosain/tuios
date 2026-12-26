@@ -555,6 +555,9 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 				break
 			}
 		}
+		if e := r.currentFile(); e == nil || e.path != prevPath {
+			r.cursor, r.scroll = 0, 0
+		}
 		m.reviewLiveKeep(anchor)
 		m.reviewFollowRead()
 	} else {
