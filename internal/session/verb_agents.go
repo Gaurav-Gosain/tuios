@@ -240,6 +240,11 @@ func (d *Daemon) agentRows(sess *Session, all bool, unread map[string]int, now i
 			"subagent_list":    subagentListOut(w.AgentSubagentList),
 			"program_status":   programStatusList(w.ProgramStatus),
 		})
+		if !ended {
+			if cmd := d.runningTool(sess, w); cmd != nil {
+				agents[len(agents)-1]["running"] = cmd.description(time.Unix(0, now))
+			}
+		}
 		if ended || w.HostEnded != "" {
 			agents[len(agents)-1]["exited"] = true
 		}

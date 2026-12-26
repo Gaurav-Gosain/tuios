@@ -74,6 +74,7 @@ type agentRow struct {
 	LastState  string        `json:"last_state"`
 	Reason     string        `json:"reason"`
 	WaitsOn    string        `json:"waits_on"`
+	Running    string        `json:"running"`
 	LastHeard  int64         `json:"last_heard_at"`
 	Message    string        `json:"message"`
 	Source     string        `json:"source"`
@@ -232,7 +233,11 @@ func printAgentList(w io.Writer, raw json.RawMessage, all bool, on string) error
 		if roles {
 			row = append(row, plainLine(a.Role))
 		}
-		rows = append(rows, append(row, unread, plainLine(a.Message)))
+		note := plainLine(a.Message)
+		if a.Running != "" {
+			note = strings.TrimSpace(plainLine(a.Running) + "  " + note)
+		}
+		rows = append(rows, append(row, unread, note))
 	}
 	headers := []string{"ID", "NAME", "STATE", "HARNESS", "SOURCE"}
 	if linked {

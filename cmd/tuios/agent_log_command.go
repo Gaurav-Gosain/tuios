@@ -59,6 +59,7 @@ type agentLogRecap struct {
 }
 
 type agentLogResult struct {
+	Running string          `json:"running"`
 	Entries []agentLogEntry `json:"entries"`
 	LastSeq uint64          `json:"last_seq"`
 	Recap   *agentLogRecap  `json:"recap"`
@@ -133,12 +134,15 @@ func printAgentLog(w io.Writer, raw json.RawMessage) error {
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
-	if len(res.Entries) == 0 {
+	if len(res.Entries) == 0 && res.Running == "" {
 		fmt.Fprintln(w, "No activity recorded for this pane. It fills from the harness's hooks: see 'tuios integration install'.")
 		return nil
 	}
 	for _, e := range res.Entries {
 		fmt.Fprintf(w, "%s  %-9s %s\n", time.Unix(0, e.At).Format("15:04:05"), agentLogLabel(e), agentLogDetail(e))
+	}
+	if res.Running != "" {
+		fmt.Fprintf(w, "Now: working  %s\n", plainLine(res.Running))
 	}
 	return nil
 }
@@ -296,6 +300,6 @@ func printAgentRecap(w io.Writer, raw json.RawMessage, now time.Time) error {
 	if rc.LastSaid != "" {
 		fmt.Fprintf(w, "Last said: %s\n", plainLine(rc.LastSaid))
 	}
-	fmt.Fprintf(w, "Now: %s\n", plainLine(rc.State))
+	fmt.Fprintf(w, "Now: %s\n", strings.TrimSpace(plainLine(rc.State)+"  "+plainLine(res.Running)))
 	return nil
 }

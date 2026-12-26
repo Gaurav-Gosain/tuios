@@ -792,6 +792,9 @@ func (d *Daemon) verbAgentActivity(cs *connState, params json.RawMessage) (any, 
 		"last_seq":  lastSeq,
 		"untrusted": true,
 	}
+	if cmd := d.runningTool(sess, w); cmd != nil {
+		out["running"] = cmd.description(d.evidenceNow())
+	}
 	if p.Recap {
 		since := p.Since
 		if len(all) > 0 && all[0].At > since && (since == 0 || dropped) {

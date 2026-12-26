@@ -431,6 +431,15 @@ func (d *Daemon) newsLineOf(lead newsLead, n childNews) (line newsLine, state Ag
 		if max(w.AgentStateAt, claim.heardAt, claim.workAt) > n.at {
 			return line, state, 0, false
 		}
+		if cmd := d.runningTool(sess, w); cmd != nil {
+			limit := d.commandLimit(sess, w.ID, cmd.target)
+			now := d.evidenceNow()
+			if limit == 0 || time.Duration(quietTick(now)-cmd.start) < limit {
+				return line, state, 0, false
+			}
+			line.text = "may need help. It runs " + newsQuote("", cmd.target) + " for " + newsDuration(time.Duration(quietTick(now)-cmd.start)) + ". Check its pane."
+			return line, AgentStateUnknown, n.at, true
+		}
 		line.text = "still works, but it sent no report for " + newsDuration(time.Duration(d.silent.ns.Load())) + ". Look at its pane."
 		return line, AgentStateUnknown, n.at, true
 	case (w.AgentState == AgentStateDone || w.AgentState == AgentStateIdle) && n.finished && w.ShownWaitsOn() == "":

@@ -1806,6 +1806,18 @@ foreground processes, the current transcript and the screen.
 A matching command or an open Poll call from the live agent can confirm work.
 A process alone does not confirm a tool call.
 
+For a confirmed command, `list-agents` and `agent-log` show its name and elapsed time.
+For example, a pane can show `working` and `runs make test for 12 minutes`.
+The JSON field `running` contains the same text.
+
+A command can also hang.
+For each command, tuios finds the median duration of up to seven recent successful runs in the pane's activity log.
+It uses the longer of that duration and `silent_after`.
+After three times that interval, the command alone no longer confirms progress.
+If no other evidence confirms progress, the lead gets a warning.
+With no previous run, tuios uses three times `silent_after`.
+Setting `silent_after` to `off` turns off these warnings.
+
 When no evidence confirms the work, `list-agents` shows `unknown` and gives
 the reason.
 

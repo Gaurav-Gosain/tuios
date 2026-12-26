@@ -9,7 +9,22 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
+type commandWork struct {
+	target string
+	start  int64
+	seq    uint64
+	owner  harnessProc
+}
+
+func (c *commandWork) description(now time.Time) string {
+	return "runs " + attentionText(printableLine(c.target), activityTextMax) + " for " + newsDuration(max(0, time.Duration(quietTick(now)-c.start)))
+}
+
 func (s *Session) confirmWork(id, hid string, at int64) {
+	s.confirmActivity(id, hid, at, nil)
+}
+
+func (s *Session) confirmActivity(id, hid string, at int64, command *commandWork) {
 	s.stateMu.Lock()
 	claim, ok := s.agentClaims[id]
 	i, err := findWindowStateIndex(s.state.Windows, id)
@@ -18,12 +33,13 @@ func (s *Session) confirmWork(id, hid string, at int64) {
 		return
 	}
 	w := &s.state.Windows[i]
-	if w.AgentState != AgentStateWorking || w.AgentHarness != hid {
+	if w.AgentState != AgentStateWorking || w.AgentHarness != hid || command != nil && command.start < claim.turnAt {
 		s.stateMu.Unlock()
 		return
 	}
 	now := time.Now()
 	claim.quietAt = at
+	claim.command = command
 	claim.workAt = now.Add(quietTime(at).Sub(now)).UnixNano()
 	s.setAgentClaim(id, claim)
 	silent := w.AgentReason == AgentReasonSilent
@@ -78,6 +94,82 @@ func (a *activityStore) latestWork(sessionID, window string) AgentActivityEntry 
 	return AgentActivityEntry{}
 }
 
+func (a *activityStore) usualCommandTime(session, window, target string) time.Duration {
+	if a == nil {
+		return 0
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	r := a.rings[activityKey{session, window}]
+	if r == nil {
+		return 0
+	}
+	var samples []time.Duration
+	var end int64
+	for i := len(r.entries) - 1; i >= 0 && len(samples) < 7; i-- {
+		e := &r.entries[(r.start+i)%len(r.entries)]
+		switch e.Kind {
+		case ActivityPrompt, ActivityTurnEnd, ActivityToolFailed:
+			end = 0
+		case ActivityToolDone:
+			if e.Target == target && slices.Contains(shellTools, e.Tool) && (e.OK == nil || *e.OK) {
+				end = e.recorded
+			}
+		case ActivityTool:
+			if e.Target == target && slices.Contains(shellTools, e.Tool) {
+				if e.recorded > 0 && end > e.recorded {
+					samples = append(samples, time.Duration(end-e.recorded))
+				}
+				end = 0
+			}
+		}
+	}
+	if len(samples) == 0 {
+		return 0
+	}
+	slices.Sort(samples)
+	return samples[len(samples)/2]
+}
+
+func (d *Daemon) commandLimit(s *Session, window, target string) time.Duration {
+	after := time.Duration(d.silent.ns.Load())
+	if after <= 0 {
+		return 0
+	}
+	usual := d.activity.usualCommandTime(s.ID, window, target)
+	return 3 * max(after, usual)
+}
+
+func liveShellTool(s *Session, w WindowState, e AgentActivityEntry, owner harnessProc, turn int64) *commandWork {
+	if e.Kind != ActivityTool || e.recorded == 0 || e.recorded < turn || e.Target == "" || !slices.Contains(shellTools, e.Tool) {
+		return nil
+	}
+	if k := w.AgentFlags; !owner.timed && !owner.gone && k != nil && k.PID > 1 && k.Start != 0 && k.Harness == w.AgentHarness && (owner.pid <= 1 || owner.pid == k.PID) {
+		owner = harnessProc{pid: k.PID, start: k.Start, timed: true}
+	}
+	if !owner.timed || owner.exited() || !runningCommand(s.GetPTY(w.PTYID), owner, e.Target) {
+		return nil
+	}
+	return &commandWork{target: e.Target, start: e.recorded, seq: e.Seq, owner: owner}
+}
+
+func (d *Daemon) runningTool(s *Session, w WindowState) *commandWork {
+	if w.AgentState != AgentStateWorking || w.ShownWaitsOn() != "" {
+		return nil
+	}
+	s.stateMu.RLock()
+	owner, claim := s.agentHarnessPIDs[w.ID], s.agentClaims[w.ID]
+	s.stateMu.RUnlock()
+	last := d.activity.latestWork(s.ID, w.ID)
+	if c := claim.command; c != nil && c.seq == last.Seq && c.start >= claim.turnAt {
+		if !owner.exited() && !c.owner.exited() && runningCommand(s.GetPTY(w.PTYID), c.owner, c.target) {
+			return c
+		}
+		return nil
+	}
+	return liveShellTool(s, w, last, owner, claim.turnAt)
+}
+
 func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 	id, hid := s.agentHarnessOf(ptyID)
 	reg := d.agentMatcher.registry
@@ -88,46 +180,52 @@ func (d *Daemon) scanQuietPane(s *Session, ptyID string, cutoff int64) bool {
 	if owner.exited() {
 		return false
 	}
-	if hid != "claude-code" && hid != "codex" {
-		return s.scanStalledPane(ptyID, reg)
-	}
 	var w WindowState
 	s.withWindowState(id, func(cur WindowState, _ bool) { w = cur })
 	if w.AgentState == AgentStateWorking {
-		if at := d.workEvidence(s, w, owner, claim.turnAt, cutoff); at > cutoff {
+		if at, cmd := d.workEvidence(s, w, owner, claim.turnAt, cutoff); at > cutoff {
 			if p := s.GetPTY(ptyID); reg != nil && p != nil && (claim.workAt == 0 || p.outputTick.Load() >= claim.quietAt) {
 				if _, blocked := screenBlocked(p, hid, reg); blocked {
 					return s.scanStalledPane(ptyID, reg)
 				}
 			}
-			s.confirmWork(id, hid, at)
+			if cmd != nil {
+				if limit := d.commandLimit(s, id, cmd.target); limit > 0 && time.Duration(at-cmd.start) >= limit {
+					return true
+				}
+			}
+			s.confirmActivity(id, hid, at, cmd)
 			return true
 		}
 	}
 	return s.scanStalledPane(ptyID, reg)
 }
 
-func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, turn, cutoff int64) int64 {
+func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, turn, cutoff int64) (int64, *commandWork) {
 	lastTool := d.activity.latestWork(s.ID, w.ID)
-	if owner.timed && lastTool.Kind == ActivityTool && lastTool.recorded >= turn && lastTool.recorded != 0 {
-		if lastTool.Tool == "Poll" || slices.Contains(shellTools, lastTool.Tool) && lastTool.Target != "" && runningCommand(s.GetPTY(w.PTYID), owner, lastTool.Target) {
-			return quietTick(time.Now())
-		}
+	if cmd := liveShellTool(s, w, lastTool, owner, turn); cmd != nil {
+		return quietTick(d.evidenceNow()), cmd
+	}
+	if w.AgentHarness != "claude-code" && w.AgentHarness != "codex" {
+		return 0, nil
+	}
+	if owner.timed && lastTool.Kind == ActivityTool && lastTool.recorded >= turn && lastTool.recorded != 0 && lastTool.Tool == "Poll" {
+		return quietTick(d.evidenceNow()), nil
 	}
 	c, ok := s.joinedConversation(w.ID)
 	if !ok || !isCurrent(&w, c) || !d.frontWrote(s, &w)(c) {
-		return 0
+		return 0, nil
 	}
 	page, err := transcriptview.Read(c.path, transcriptview.Options{Format: c.format, Limit: 1})
 	if err != nil || len(page.Entries) == 0 {
-		return 0
+		return 0, nil
 	}
 	last := page.Entries[len(page.Entries)-1]
-	now := time.Now()
+	now := d.evidenceNow()
 	age := now.Sub(time.UnixMilli(last.At))
 	at := quietTick(now.Add(-age))
 	if at < turn || age < 0 {
-		return 0
+		return 0, nil
 	}
 	if last.Kind == transcriptview.KindToolCall && last.Status == transcriptview.StatusRunning {
 		if at <= cutoff && slices.Contains(shellTools, last.Tool) {
@@ -135,15 +233,15 @@ func (d *Daemon) workEvidence(s *Session, w WindowState, owner harnessProc, turn
 				owner = s.transcriptReporter(w.ID)
 			}
 			if owner.timed && !owner.exited() && runningCommand(s.GetPTY(w.PTYID), owner, last.Target) {
-				return quietTick(time.Now())
+				return quietTick(now), &commandWork{target: last.Target, start: at, seq: lastTool.Seq, owner: owner}
 			}
 		}
-		return at
+		return at, nil
 	}
 	if last.Role == transcriptview.RoleAssistant && last.Stage == transcriptview.StageProgress {
-		return at
+		return at, nil
 	}
-	return 0
+	return 0, nil
 }
 
 func runningCommand(pty *PTY, owner harnessProc, command string) bool {
@@ -151,8 +249,16 @@ func runningCommand(pty *PTY, owner harnessProc, command string) bool {
 		return false
 	}
 	pid, ok := freshForegroundPGID(pty.ShellPID())
-	if !ok || pid <= 1 || pid != owner.pid && !selfOrAncestor(pid, owner.pid) {
+	if !ok || pid <= 1 {
 		return false
+	}
+	if pid != owner.pid && !selfOrAncestor(pid, owner.pid) {
+		if !selfOrAncestor(owner.pid, pid) {
+			return false
+		}
+		if _, alive := procinfo.RunningStart(pid); alive && matchesShellCommand(readProcessInfo(pid).argv, command) {
+			return true
+		}
 	}
 	info := foregroundInfo{pid: pid, group: foregroundGroup(pid, agentGroupWalkLimit, agentGroupWalkDepth)}
 	return commandInGroup(info, command, owner.pid)
@@ -166,13 +272,19 @@ func commandInGroup(info foregroundInfo, command string, owner int) bool {
 		if _, ok := procinfo.RunningStart(child.pid); !ok || owner != info.pid && !selfOrAncestor(owner, child.pid) {
 			continue
 		}
-		if strings.Join(child.argv, " ") == command {
-			return true
-		}
-		if len(child.argv) >= 3 && loginShells[agentBaseName(child.argv[0])] &&
-			(child.argv[1] == "-c" || child.argv[1] == "-lc") && child.argv[2] == command {
+		if matchesShellCommand(child.argv, command) {
 			return true
 		}
 	}
 	return false
+}
+
+func matchesShellCommand(argv []string, command string) bool {
+	if command == "" || len(argv) == 0 {
+		return false
+	}
+	if strings.Join(argv, " ") == command {
+		return true
+	}
+	return len(argv) >= 3 && loginShells[agentBaseName(argv[0])] && (argv[1] == "-c" || argv[1] == "-lc") && argv[2] == command
 }
