@@ -73,6 +73,10 @@ func (t *GhosttyTerminal) RowPadded(y int) bool {
 func (t *GhosttyTerminal) ScrollbackPadded(index int) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	return t.scrollbackPaddedLocked(index)
+}
+
+func (t *GhosttyTerminal) scrollbackPaddedLocked(index int) bool {
 	t.flushRestoreLocked()
 	if t.closed.Load() || index < 0 || index >= t.scrollbackLenLocked() || t.width <= 0 {
 		return false

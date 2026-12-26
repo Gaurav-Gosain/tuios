@@ -149,9 +149,9 @@ func (t *GhosttyTerminal) AppendScrollbackSelection(buf *strings.Builder, fromLi
 		return
 	}
 	t.ScrollbackRows(fromLine, endLine+1, func(i int, line uv.Line) bool {
-		wrapped, known := t.ScrollbackSoftWrapped(i)
+		wrapped, known := t.scrollbackSoftWrappedLocked(i)
 		wraps := i < endLine && known && wrapped
-		if wraps && t.ScrollbackPadded(i) && len(line) > 0 {
+		if wraps && t.scrollbackPaddedLocked(i) && len(line) > 0 {
 			line = line[:len(line)-1]
 		}
 		lo := 0
