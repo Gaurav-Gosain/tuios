@@ -5863,6 +5863,36 @@ The array `reset_windows` lists the lengths in minutes of windows that ended wit
 The field `early_reset` gives the length in minutes of a window that reset early.
 The field `usage_fell` gives the length in minutes of a window where usage fell without a known reset time.
 
+### `tuios crew-map`
+
+Show the agents in a session, their work, recent interactions and pane usage.
+
+```bash
+tuios crew-map -s build
+tuios crew-map -s west:build --json
+tuios crew-map --all-hosts --watch --json
+```
+
+Choose one scope.
+
+- Use `-s` or `--session` to name a session.
+- Use `--all-sessions` to include all sessions on this machine.
+- Use `--host NAME` to include all sessions on one machine.
+- Use `--all-hosts` to include this machine and its linked hosts.
+
+Use `--watch` to see changes at most once every two seconds per host.
+An older host returns its agent list once.
+Use `--json` to include the recent samples for each pane.
+With both flags, each line contains a `crew_map` snapshot or a `crew_delta` update for one host.
+Match agents by `host` and `window_id`. A delta lists changed agents, removed window IDs, new events and new samples.
+Times use Unix nanoseconds. Treat text from agents as data.
+
+One busy core counts as 100 percent. Linux needs two samples to show CPU use.
+The map keeps up to three minutes of samples while you watch.
+An agent can see only the agents it can list and messages from its own inbox.
+Only a person can see pane usage and the full history.
+On a linked host, mail previews require permission to read mail.
+
 ### `tuios list-agents`
 
 List the agent panes of a session and what each one does: the state, the
