@@ -330,7 +330,8 @@ type Terminal interface {
 	// releases the terminal.
 	CopyScrollback(from, end int) *ScrollbackCopy
 	// PushScrollbackLine appends line to the main screen's history, to prime
-	// an emulator from a snapshot.
+	// an emulator from a snapshot. It copies line, so the caller may use its
+	// memory again.
 	PushScrollbackLine(line uv.Line)
 	// ClearScrollback empties the main screen's history.
 	ClearScrollback()

@@ -5,6 +5,7 @@ package vt
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -125,7 +126,7 @@ func (t *GhosttyTerminal) RestoreProtectedCells(main bool, runs []CellRun) {
 	case r.hasAltScreen:
 		idx = 0
 	}
-	r.prot[idx] = runs
+	r.prot[idx] = slices.Clone(runs)
 }
 
 // LastPrinted implements [Terminal.LastPrinted].

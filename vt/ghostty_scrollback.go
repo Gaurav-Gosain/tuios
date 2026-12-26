@@ -3,6 +3,8 @@
 package vt
 
 import (
+	"slices"
+
 	uv "github.com/charmbracelet/ultraviolet"
 	gh "go.mitchellh.com/libghostty"
 )
@@ -302,7 +304,7 @@ func (t *GhosttyTerminal) PushScrollbackLine(line uv.Line) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	r := t.pendingRestore()
-	r.scrollback = append(r.scrollback, line)
+	r.scrollback = append(r.scrollback, slices.Clone(line))
 }
 
 type ghosttyLockedReader struct{ t *GhosttyTerminal }
