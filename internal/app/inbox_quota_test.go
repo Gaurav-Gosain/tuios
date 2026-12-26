@@ -199,3 +199,23 @@ func TestQuotaResetLine(t *testing.T) {
 		t.Fatalf("reset missing: %s", frame)
 	}
 }
+
+func TestQuotaPollOnlyWhenVisible(t *testing.T) {
+	for _, tc := range []struct {
+		width, height  int
+		board, visible bool
+	}{{48, 24, false, false}, {80, 12, false, false}, {160, 40, true, false}, {80, 24, false, true}} {
+		m := inboxOS(t, zeroSettle())
+		m.Width, m.Height = tc.width, tc.height
+		m.Windows[0].AgentHarness, m.Windows[0].AgentState = "codex", "idle"
+		m.Inbox.call = func(string, map[string]any, time.Duration) (json.RawMessage, error) { return nil, nil }
+		m.OpenInbox("")
+		m.Inbox.ck.board = tc.board
+		gen := m.Inbox.agents.quotaGen
+		m.InboxAgentsTick()
+		if (m.Inbox.agents.quotaGen != gen) != tc.visible {
+			t.Errorf("poll at %+v: generation %d to %d", tc, gen, m.Inbox.agents.quotaGen)
+		}
+		m.CloseInbox()
+	}
+}

@@ -87,6 +87,11 @@ func (m *OS) InboxAgentsTick() tea.Cmd {
 			return nil
 		}
 	}
+	res := m.viewReserve()
+	if !quotaFits(m.GetRenderWidth(), m.GetRenderHeight()-res.Top-res.Bottom) ||
+		m.Inbox.ck.img != nil || m.kanbanOn() && m.kanbanDrawable() || m.cockpitEmptyLines(m.cockpitRows()) != nil {
+		return tick
+	}
 	return batchCmds(tick, m.fetchQuota())
 }
 

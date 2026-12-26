@@ -119,6 +119,8 @@ func quotaModel(r quota.Reading) string {
 
 func quotaPercent(w *quota.Window) string { return strconv.Itoa(int(w.Used+0.5)) + "%" }
 
+func quotaFits(width, height int) bool { return width >= 50 && height >= 16 }
+
 func (l ckLook) quotaInk(used float64) color.Color {
 	switch {
 	case used >= quotaFull:
@@ -192,7 +194,7 @@ func (l ckLook) quotaSegs(rows []quota.Reading, meters, short bool) []ckSeg {
 
 func (m *OS) drawQuota(c *ckCanvas, l ckLook, y, top int) int {
 	rows := m.quotaShown(m.quotaClock())
-	if c.h < 16 || c.w < 50 || len(rows) == 0 {
+	if !quotaFits(c.w, c.h) || len(rows) == 0 {
 		return 0
 	}
 	room := c.w - 4
