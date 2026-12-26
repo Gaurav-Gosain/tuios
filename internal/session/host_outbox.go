@@ -220,6 +220,11 @@ func (o *hostOutbox) enqueue(e outboxEntry) (outboxEntry, int, *verbError) {
 	o.nextID++
 	e.ID, e.QueuedAt = o.nextID, time.Now().UnixNano()
 	e = e.withDeliveryID()
+	if e.News != nil {
+		relay := *e.News
+		relay.Unsent = true
+		e.News = &relay
+	}
 	o.entries = append(o.entries, e)
 	e.saveRequested = o.saveLocked()
 	o.mu.Unlock()
@@ -338,6 +343,12 @@ func (o *hostOutbox) flush(host string) {
 		}
 		var remote *federation.RemoteError
 		switch {
+		case errors.Is(err, errNewsWaiting):
+			o.mu.Lock()
+			if e := o.newsEntryLocked(next.ID); e != nil {
+				e.retryAt = time.Now().Add(newsGather)
+			}
+			o.mu.Unlock()
 		case err == nil:
 			LogBasic("Delivered queued message %d to %s", next.ID, host)
 			o.remove(next.ID, nil)
@@ -375,7 +386,13 @@ func (o *hostOutbox) remove(id uint64, failed *outboxFailure) (found bool) {
 			continue
 		}
 		found, copies = true, e.Copies
-		o.entries = append(o.entries[:i], o.entries[i+1:]...)
+		if rest := e.remainingNews(); rest != nil {
+			o.nextID++
+			rest.ID = o.nextID
+			o.entries[i] = *rest
+		} else {
+			o.entries = append(o.entries[:i], o.entries[i+1:]...)
+		}
 		if failed != nil {
 			fails := append(o.failures[e.Host], *failed)
 			if len(fails) > outboxMaxFailures {
@@ -479,6 +496,9 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 	}
 	e.Copies = copies
 
+	if news != nil {
+		return d.queueForHost(e, "agent news")
+	}
 	if d.outbox.busy(host) {
 		return d.queueForHost(e, "earlier mail waits")
 	}

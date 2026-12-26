@@ -76,9 +76,10 @@ type newsFact struct {
 }
 
 type newsRelay struct {
-	As    string     `json:"as,omitempty"`
-	Keyed bool       `json:"keyed,omitempty"`
-	Facts []newsFact `json:"facts"`
+	Unsent bool       `json:"unsent,omitempty"`
+	As     string     `json:"as,omitempty"`
+	Keyed  bool       `json:"keyed,omitempty"`
+	Facts  []newsFact `json:"facts"`
 }
 
 func newsRank(mode string) int32 {
@@ -743,16 +744,21 @@ func newsWords(lines []newsLine, observed time.Time) string {
 	return b.String()
 }
 
-func (d *Daemon) currentNews(e outboxEntry) (json.RawMessage, *leadBatch) {
+func (d *Daemon) currentNews(e outboxEntry) (json.RawMessage, *newsRelay) {
 	if d.agentsOff.Load() || d.newsRank.Load() == 0 {
 		return nil, nil
 	}
 	lead := newsLead{host: e.Host, ref: PaneRef{Window: e.To, Session: e.Session}, asks: true, as: e.News.As, keyed: e.News.Keyed}
 	var lines []newsLine
-	var later *leadBatch
+	selected := &newsRelay{As: e.News.As, Keyed: e.News.Keyed}
 	for _, f := range e.News.Facts {
+		if f.Deferred {
+			selected.Facts = append(selected.Facts, f)
+			continue
+		}
 		if f.State == AgentStateNone && f.Ended != "" {
 			if d.leadMayRead(lead, f.Session) {
+				selected.Facts = append(selected.Facts, f)
 				lines = append(lines, newsLine{name: AgentName(f.Name, 40), args: lead.args(f.Session, f.Window), text: "ended: " + f.Ended + ". Recorded at " + time.Unix(0, f.At).UTC().Format(time.RFC3339) + "."})
 			}
 			continue
@@ -762,23 +768,29 @@ func (d *Daemon) currentNews(e outboxEntry) (json.RawMessage, *leadBatch) {
 		if !d.ends.currentFact(f, state, at, line.turn) || d.ends.wasTold(lead.reader(), f.Window, at) {
 			continue
 		}
-		if line.open || f.Deferred && ok {
-			if later == nil {
-				later = &leadBatch{lead: lead}
-			}
-			later.addNews(n)
-		} else if ok {
+		switch {
+		case line.open && !e.News.Unsent:
+			return nil, e.News
+		case line.open:
+			f.Deferred = true
+		case ok:
 			lines = append(lines, line)
+		default:
+			continue
 		}
+		selected.Facts = append(selected.Facts, f)
+	}
+	if len(lines) == 0 && e.News.Unsent && len(selected.Facts) != 0 {
+		return nil, e.News
 	}
 	var fields map[string]json.RawMessage
 	if len(lines) == 0 || jsonx.Unmarshal(e.Params, &fields) != nil || fields == nil {
-		return nil, later
+		return nil, nil
 	}
 	subject, body := formatNews(lines, nil, time.Now())
 	fields["subject"] = mustJSON(cutUTF8(subject, agentMsgMaxSubject))
 	fields["text"] = mustJSON(cutUTF8(body, agentMsgMaxText))
-	return mustJSON(fields), later
+	return mustJSON(fields), selected
 }
 
 func (d *Daemon) mailFarLead(lead newsLead, subject, body string, relay *newsRelay, last bool) {
