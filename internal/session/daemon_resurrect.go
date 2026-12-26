@@ -173,7 +173,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			w.AgentSessionID = ""
 			w.AgentSessionHarness = ""
 			w.AgentFlags = nil
-			w.AgentLaunch, w.AgentStart = nil, nil
+			w.AgentLaunch, w.AgentStart, w.OpenerLimit = nil, nil, nil
 		}
 
 		cp := *w
@@ -325,6 +325,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			if start := saved[st.Windows[i].ID].AgentStart; start != nil {
 				st.Windows[i].AgentStart = start.idle(true)
 			}
+			st.Windows[i].OpenerLimit = saved[st.Windows[i].ID].OpenerLimit
 		}
 		return nil
 	})

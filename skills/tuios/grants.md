@@ -147,8 +147,10 @@ comes only from the person.
 An agent that you start through tuios (`start-agent`, `fan`, `new-window`) never
 gets a wider permission mode than your own. Your mode is the narrowest of these:
 
-- the options that tuios started the agent of your pane with. After a daemon
-  restart they hold again when that agent is resumed in the pane
+- the mode of the agent that opened your pane. It holds for as long as the pane
+  is open, and after a daemon restart. A person who opens a pane sets no limit
+- the options that tuios started the agent of your pane with. They end with that
+  agent. They hold again when that agent is resumed in the pane
 - the command line of your process, and of each agent above it
 - the mode that your running session shows
 

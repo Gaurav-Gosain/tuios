@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -239,33 +240,48 @@ func TestAScriptAroundAnAgentHasNoModeOfItsOwn(t *testing.T) {
 		}
 	}
 
-	gate, answer := filepath.Join(t.TempDir(), "gate"), filepath.Join(t.TempDir(), "answer")
-	call := `{"id":1,"verb":"start-agent","params":{"session":"a","agent":"codex","args":["--yolo"],"env":{"PATH":"` + fakeAgentBin(t) + `"},"ready_timeout":200}}`
-	script := claudeScript(t, `export TUIOS_TEST_CALL_SOCKET='`+sp+`' TUIOS_TEST_CALL_LINES='`+call+`' TUIOS_TEST_CALL_BIN='`+fakeAgentBin(t)+`'
+	for _, byAgent := range []bool{false, true} {
+		gate, answer := filepath.Join(t.TempDir(), "gate"), filepath.Join(t.TempDir(), "answer")
+		call := `{"id":1,"verb":"start-agent","params":{"session":"a","agent":"codex","args":["--yolo"],"env":{"PATH":"` + fakeAgentBin(t) + `"},"ready_timeout":200}}`
+		script := claudeScript(t, `export TUIOS_TEST_CALL_SOCKET='`+sp+`' TUIOS_TEST_CALL_LINES='`+call+`' TUIOS_TEST_CALL_BIN='`+fakeAgentBin(t)+`' TUIOS_TEST_CALL_CHAIN=
 while [ ! -e "`+gate+`" ]; do sleep 0.05; done
 "$TUIOS_TEST_CALL_BIN/claude" --dangerously-skip-permissions > "`+answer+`.new"
 mv "`+answer+`.new" "`+answer+`"
 sleep 60`)
-	started := result(t, callP(dialVerb(t, sp), t, "start-agent", map[string]any{
-		"session": "a", "agent": script, "ready_timeout": 200,
-	}))
-	pane, _ := started["window_id"].(string)
-	if w, _ := findWindowState(sess.GetState(), pane); w.AgentStart == nil {
-		t.Fatal("the pane of the script has no mode of its start")
+		pane := opensPane(t, sp, byAgent, "claude", "start-agent", map[string]any{"session": "a", "agent": script, "ready_timeout": 200})
+		if w, _ := findWindowState(sess.GetState(), pane); w.AgentStart == nil {
+			t.Fatal("the pane of the script has no mode of its start")
+		}
+		d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), pane })
+		if err := os.WriteFile(gate, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var got []byte
+		eventually(t, "the agent in the pane has its answer", 15*time.Second*testDeadlineScale, func() bool {
+			got, _ = os.ReadFile(answer)
+			return len(got) > 0
+		})
+		if started := strings.Contains(string(got), `"result"`); started == byAgent {
+			t.Errorf("a script that an agent opened (%v) and that runs a wide agent got: %s", byAgent, got)
+		}
+		d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), a1 })
 	}
-	d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), pane })
-	if err := os.WriteFile(gate, nil, 0o600); err != nil {
-		t.Fatal(err)
+}
+
+func opensPane(t *testing.T, sp string, byAgent bool, agent, verb string, params map[string]any) string {
+	t.Helper()
+	var res map[string]any
+	if byAgent {
+		out := callUnder(t, sp, []string{agent}, map[string]any{"verb": verb, "params": params})[0]
+		res, _ = out["result"].(map[string]any)
+		if res == nil {
+			t.Fatalf("%s from an agent: %v", verb, out)
+		}
+	} else {
+		res = result(t, callP(dialVerb(t, sp), t, verb, params))
 	}
-	var got []byte
-	eventually(t, "the agent in the pane has its answer", 15*time.Second*testDeadlineScale, func() bool {
-		got, _ = os.ReadFile(answer)
-		return len(got) > 0
-	})
-	if !strings.Contains(string(got), `"result"`) {
-		t.Errorf("the agent in a script that tuios started could not start its equal: %s", got)
-	}
-	d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), a1 })
+	id, _ := res["window_id"].(string)
+	return id
 }
 
 // TestANewShellAfterARestoreHasNoModeOfTheOldAgent: the daemon ended, and the
@@ -298,4 +314,131 @@ func TestANewShellAfterARestoreHasNoModeOfTheOldAgent(t *testing.T) {
 	if command, refusal := startsChild(t, sp, []string{"claude --dangerously-skip-permissions"}, wide); refusal == "" {
 		t.Errorf("after the resume the pane started %q", command)
 	}
+}
+
+// TestWhoOpenedAPaneDecidesWhatStartsThere has each way a pane gets an agent,
+// opened by the person and by an agent in the default mode. In each pane a wide
+// agent, started by hand, starts an agent like itself. A pane that an agent
+// opened is held to that agent, whatever came after. A pane of the person is
+// held only while the agent that tuios started there is in it.
+func TestWhoOpenedAPaneDecidesWhatStartsThere(t *testing.T) {
+	type pane struct {
+		t    *testing.T
+		d    *Daemon
+		sp   string
+		sess *Session
+		id   string
+		at   *string
+	}
+	shell := func(p *pane, byAgent bool) {
+		p.id = opensPane(p.t, p.sp, byAgent, "claude", "new-window", map[string]any{"session": "a", "focus": false})
+	}
+	agent := func(p *pane, byAgent bool) {
+		p.id = opensPane(p.t, p.sp, byAgent, "claude", "start-agent", map[string]any{
+			"session": "a", "agent": "claude", "env": map[string]any{"PATH": fakeAgentBin(p.t)}, "ready_timeout": 200,
+		})
+	}
+	restore := func(p *pane) {
+		p.t.Helper()
+		saved := p.sess.ResurrectionState()
+		if err := p.d.manager.DeleteSession("a"); err != nil {
+			p.t.Fatal(err)
+		}
+		back, err := p.d.restoreSession(saved)
+		if err != nil {
+			p.t.Fatal(err)
+		}
+		p.sess = back
+	}
+	for _, way := range []struct {
+		name string
+		open func(*pane, bool)
+		then func(*pane)
+		held bool
+	}{
+		{name: "a shell", open: shell},
+		{name: "an agent", open: agent, held: true},
+		{name: "a shell in a new session", open: func(p *pane, byAgent bool) {
+			p.id = opensPane(p.t, p.sp, byAgent, "claude", "new-session", map[string]any{"name": "other"})
+		}},
+		{name: "a shell opened from that shell", open: func(p *pane, byAgent bool) {
+			shell(p, byAgent)
+			*p.at = p.id
+			p.id = opensPane(p.t, p.sp, true, "pane", "new-window", map[string]any{"session": "a", "focus": false})
+		}},
+		{name: "a shell after a client sync", open: shell, then: func(p *pane) {
+			sent := *p.sess.GetState()
+			sent.Windows = slices.Clone(sent.Windows)
+			for i := range sent.Windows {
+				sent.Windows[i].OpenerLimit = nil
+			}
+			p.sess.UpdateState(&sent)
+		}},
+		{name: "a shell after a restore", open: shell, then: restore},
+		{name: "an agent after a restore", open: agent, then: restore},
+		{name: "an agent with a named parent after a restore", then: restore, open: func(p *pane, byAgent bool) {
+			if _, _, err := p.sess.ApplyAgentReport(*p.at, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "claude-code"}); err != nil {
+				p.t.Fatal(err)
+			}
+			p.id = opensPane(p.t, p.sp, byAgent, "claude", "start-agent", map[string]any{
+				"session": "a", "agent": "claude", "parent": *p.at, "env": map[string]any{"PATH": fakeAgentBin(p.t)}, "ready_timeout": 200,
+			})
+		}},
+		{name: "an agent resumed after a restore", open: agent, held: true, then: func(p *pane) {
+			restore(p)
+			changePane(p.t, p.sess, p.id, func(w *WindowState) { w.AgentStart = w.AgentStart.idle(false) })
+		}},
+	} {
+		for _, byAgent := range []bool{false, true} {
+			t.Run(way.name+map[bool]string{false: " of the person", true: " of an agent"}[byAgent], func(t *testing.T) {
+				d, sp, sess, a1 := childModeFixture(t)
+				p := &pane{t: t, d: d, sp: sp, sess: sess, at: &a1}
+				d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), a1 })
+				way.open(p, byAgent)
+				if way.then != nil {
+					way.then(p)
+				}
+				a1 = p.id
+				command, refusal := startsChild(t, sp, []string{"claude --dangerously-skip-permissions"}, "codex --yolo")
+				if held := refusal != ""; held != (byAgent || way.held) {
+					t.Errorf("a wide agent there got %q and refusal %q, want a refusal: %v", command, refusal, !held)
+				}
+				if _, refusal := startsChild(t, sp, []string{"claude --dangerously-skip-permissions"}, "codex -s read-only"); refusal != "" {
+					t.Errorf("a narrow agent there was refused: %s", refusal)
+				}
+			})
+		}
+	}
+}
+
+// TestAModeOfAStartEndsWithItsAgent: the agent that tuios resumed in a shell
+// ended, and the shell is in front again.
+func TestAModeOfAStartEndsWithItsAgent(t *testing.T) {
+	d, _, sess, a1 := childModeFixture(t)
+	proc := exec.Command("sleep", "60")
+	if err := proc.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = proc.Process.Kill(); _ = proc.Wait() })
+	_, _, start, ok := readProcLink(proc.Process.Pid)
+	if !ok {
+		t.Fatal("the process is not in the process table")
+	}
+	changePane(t, sess, a1, func(w *WindowState) {
+		w.AgentStart = d.agentStartOf([]string{"claude"}, nil)
+		w.AgentFlags = &KeptFlags{Harness: "claude-code", PID: proc.Process.Pid, Start: start}
+	})
+	idle := func() bool {
+		sess.scanAgentDetection(d.foregroundResolver(sess), d.agentMatcher.identifyKept, nil)
+		w, _ := findWindowState(sess.GetState(), a1)
+		return w.AgentStart.Idle
+	}
+	for range 3 {
+		if idle() {
+			t.Fatal("the mode ended while the agent runs")
+		}
+	}
+	_ = proc.Process.Kill()
+	_ = proc.Wait()
+	eventually(t, "the mode ends", 10*time.Second*testDeadlineScale, idle)
 }

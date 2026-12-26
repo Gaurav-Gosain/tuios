@@ -342,16 +342,20 @@ func TestAResumedAgentHasTheModeOfItsStart(t *testing.T) {
 		name         string
 		typed, text  bool
 		fails, holds bool
+		leaves       bool
 	}{
 		{name: "in its pane", holds: true},
 		{name: "typed", typed: true, holds: true},
 		{name: "in a new pane", typed: true, text: true, holds: true},
 		{name: "typed and failed", typed: true, fails: true},
+		{name: "typed and left", typed: true, leaves: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEndedCrew(t)
 			id, pty := e.shell("ui", bash, tc.typed)
-			changePane(t, e.sess, id, func(w *WindowState) { w.AgentStart = &AgentStart{Harness: "claude-code", Idle: true} })
+			changePane(t, e.sess, id, func(w *WindowState) {
+				w.AgentStart, w.OpenerLimit = &AgentStart{Harness: "claude-code", Idle: true}, &AgentStart{Harness: "codex"}
+			})
 			if tc.text {
 				e.write(pty, "echo some text")
 				waitPaneHolds(t, e.c, "crew", id, "echo some text")
@@ -364,11 +368,17 @@ func TestAResumedAgentHasTheModeOfItsStart(t *testing.T) {
 				t.Fatalf("the agent is in pane %s, and the old pane is %s", fresh, id)
 			}
 			eventually(t, "the agent runs", 5*time.Second, func() bool { return e.starts("ui") == 1 })
+			if tc.leaves {
+				e.end("ui", "0")
+			}
 			eventually(t, "the mode of the start", 8*time.Second, func() bool {
 				w, _ := findWindowState(e.sess.GetState(), fresh)
 				_, row := e.offer(fresh)
 				return w.AgentStart != nil && w.AgentStart.Idle == !tc.holds && row == tc.fails
 			})
+			if w, _ := findWindowState(e.sess.GetState(), fresh); w.OpenerLimit == nil || w.OpenerLimit.Harness != "codex" {
+				t.Errorf("the limit of the opener is %+v", w.OpenerLimit)
+			}
 			if w, _ := findWindowState(e.sess.GetState(), id); tc.text && (w.AgentStart == nil || !w.AgentStart.Idle) {
 				t.Errorf("the old pane, with only a shell, has %+v", w.AgentStart)
 			}

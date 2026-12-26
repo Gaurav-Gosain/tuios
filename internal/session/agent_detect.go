@@ -569,6 +569,12 @@ func (s *Session) detectionPass(st *SessionState, readings map[string]detectRead
 			}
 			out.labels++
 		}
+		if !detected && running && info.atShell() && fg == "" && startLeft(w) {
+			if write {
+				w.AgentStart = w.AgentStart.idle(true)
+			}
+			out.labels++
+		}
 		if g, ok := s.agentSharedGuards[w.ID]; ok && g.armedAt < r.at && !detected && running && info.atShell() && fg == "" {
 			out.bookkeeping = true
 			if write {

@@ -297,6 +297,10 @@ type WindowState struct {
 	// No agent of the pane starts a child wider than it. Daemon-owned: a client
 	// sync can neither set nor clear it.
 	AgentStart *AgentStart `json:"agent_start,omitempty"`
+	// OpenerLimit is the permission mode that held the agent which opened this
+	// pane, and nil when the person did. Nothing in the pane starts an agent
+	// wider than it, for as long as the pane is there. Daemon-owned.
+	OpenerLimit *AgentStart `json:"opener_limit,omitempty"`
 	// AgentMeta is what the pane reported about its agent through
 	// set-agent-meta (model, context, cost, a summary), in the order the keys
 	// first arrived. Daemon-owned like AgentState, display only, and cleared

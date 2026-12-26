@@ -594,23 +594,24 @@ func (d *Daemon) typeResumeAs(sess *Session, target string, want []string, newSh
 		}
 		return plan, err
 	}
-	sess.noteStartTyped(plan.window)
+	sess.setStartIdle(plan.window, false)
 	sess.noteLaunchTyped(plan.window)
 	d.attention.closeResume(sess.Name(), plan.window.ID, AttentionClosedResolved)
 	d.goTracked(func() { d.watchTypedResume(sess, pty, plan.window, ran) })
 	return plan, nil
 }
 
-func (s *Session) noteStartTyped(window *WindowState) {
+func (s *Session) setStartIdle(window *WindowState, idle bool) {
 	if window.AgentStart == nil {
 		return
 	}
 	_ = s.mutateState(func(st *SessionState) error {
 		idx, err := findWindowStateIndex(st.Windows, window.ID)
-		if err == nil {
-			st.Windows[idx].AgentStart = st.Windows[idx].AgentStart.idle(false)
+		if err != nil || st.Windows[idx].PTYID != window.PTYID {
+			return errResumeChanged
 		}
-		return err
+		st.Windows[idx].AgentStart = st.Windows[idx].AgentStart.idle(idle)
+		return nil
 	})
 }
 

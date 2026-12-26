@@ -176,7 +176,7 @@ func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
 		}
 	}
 	w.AgentKind, w.AgentSessionID, w.AgentSessionHarness, w.AgentFlags = cw.AgentKind, cw.AgentSessionID, cw.AgentSessionHarness, cw.AgentFlags
-	w.AgentLaunch, w.AgentStart = cw.AgentLaunch, cw.AgentStart
+	w.AgentLaunch, w.AgentStart, w.OpenerLimit = cw.AgentLaunch, cw.AgentStart, cw.OpenerLimit
 	w.AgentState, w.AgentMessage, w.AgentHarness, w.AgentStateAt = cw.AgentState, cw.AgentMessage, cw.AgentHarness, cw.AgentStateAt
 	w.AgentReason = ""
 	if cw.AgentState != AgentStateNone || cw.AgentMessage != "" || cw.AgentHarness != "" || cw.AgentStateAt != 0 {

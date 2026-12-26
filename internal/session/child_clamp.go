@@ -113,6 +113,14 @@ func (s *AgentStart) idle(idle bool) *AgentStart {
 	return &next
 }
 
+func startLeft(w *WindowState) bool {
+	if w.AgentStart == nil || w.AgentStart.Idle || w.AgentFlags == nil || w.AgentFlags.PID <= 1 {
+		return false
+	}
+	_, _, start, live := readProcLink(w.AgentFlags.PID)
+	return !live || start != w.AgentFlags.Start
+}
+
 func (d *Daemon) agentStartOf(argv, env []string) *AgentStart {
 	if len(argv) > 1 && argv[1] == protocolCommand {
 		at := slices.Index(argv, "--")
@@ -174,7 +182,7 @@ func (d *Daemon) callerLimit(cs *connState, pa *paneAuth) (limit AgentStart, fro
 	if start != nil && (start.Idle || start.Mode == "" && slices.Contains(chain.wrappers, pane.ShellPID)) {
 		start = nil
 	}
-	if len(agents) == 0 && start == nil {
+	if len(agents) == 0 && start == nil && pane.OpenerLimit == nil {
 		agents = chain.helpers
 	}
 	for _, p := range agents {
@@ -183,6 +191,9 @@ func (d *Daemon) callerLimit(cs *connState, pa *paneAuth) (limit AgentStart, fro
 	}
 	if start != nil {
 		note(*start, true, "the agent that tuios started in this pane")
+	}
+	if l := pane.OpenerLimit; l != nil {
+		note(*l, true, "the agent that opened this pane")
 	}
 	if !ok || sess == nil {
 		return limit, from, ok

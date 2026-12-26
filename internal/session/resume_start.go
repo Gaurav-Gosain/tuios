@@ -276,7 +276,7 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan *resumePlan) (resumePlan, e
 		}
 		d.notifyPTYClosed(sess.ID, id)
 	}
-	opener := &paneOpener{startedBy: old.StartedBy, link: old.AgentLink, far: old.LinkLead, depth: old.ChainDepth}
+	opener := &paneOpener{startedBy: old.StartedBy, link: old.AgentLink, far: old.LinkLead, depth: old.ChainDepth, limit: old.OpenerLimit}
 	win, err := d.startWindow(opener, sess, opts, onExit)
 	if errors.Is(err, errSplitNotTiled) {
 		opts.Split = nil
@@ -355,6 +355,7 @@ func (d *Daemon) watchTypedResume(sess *Session, pty *PTY, before *WindowState, 
 			continue
 		}
 		if code == 0 || code == exitInterrupted {
+			sess.setStartIdle(before, true)
 			return
 		}
 		d.reopenResume(sess, before, code)
