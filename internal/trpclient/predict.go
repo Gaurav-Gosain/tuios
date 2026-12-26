@@ -63,6 +63,8 @@ type predictor struct {
 	px, py    int
 	confirmed bool
 	shown     bool
+	acked     uint64
+	control   uint64
 }
 
 func (b *bridge) showPredictions() bool {
@@ -224,6 +226,7 @@ func (b *bridge) typed(name string, data []byte, seq uint64) {
 	show := b.showPredictions()
 	pr.mu.Lock()
 	defer pr.mu.Unlock()
+	pr.acked = b.acked(name)
 	out := pr.predict(data, seq, show)
 	if len(out) > 0 {
 		_ = b.writeRemote(func() error { return tuiosession.WritePTYOutput(b.remote, name, out) })
@@ -291,7 +294,11 @@ func (pr *predictor) predict(data []byte, seq uint64, show bool) []byte {
 	if !printable(data) {
 		out := pr.clear(nil)
 		pr.confirmed = false
+		pr.control = seq
 		return out
+	}
+	if pr.control > pr.acked {
+		return nil
 	}
 	if len(pr.preds) == 0 {
 		pos := pr.term.CursorPosition()
@@ -348,6 +355,7 @@ func printable(data []byte) bool {
 }
 
 func (pr *predictor) settle(out []byte, acked uint64, grace time.Duration, show bool) []byte {
+	pr.acked = acked
 	if pr.term == nil || len(pr.preds) == 0 {
 		pr.preds = pr.preds[:0]
 		return out
@@ -357,11 +365,12 @@ func (pr *predictor) settle(out []byte, acked uint64, grace time.Duration, show 
 	wrong := false
 	for _, p := range pr.preds {
 		c := pr.term.CellAt(p.x, p.y)
-		if c != nil && c.Content == p.ch {
-			pr.confirmed = true
+		echoed := c != nil && c.Content == p.ch
+		pr.confirmed = pr.confirmed || echoed && p.seq <= acked
+		if echoed && pr.confirmed {
 			continue
 		}
-		if p.seq <= acked {
+		if !echoed && p.seq <= acked {
 			if p.acked.IsZero() {
 				p.acked = now
 			} else if now.Sub(p.acked) > grace {
