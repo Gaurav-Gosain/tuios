@@ -41,6 +41,7 @@ func TestDaemonServesPprof(t *testing.T) {
 			if heap == 0 {
 				t.Fatal("the daemon reports an in-use heap of 0 bytes")
 			}
+			waitUntil(t, "the daemon listens on its socket", uiTimeout, func() (bool, string) { return daemonAnswers(base), "no answer" })
 			return
 		}
 		if time.Now().After(deadline) {
