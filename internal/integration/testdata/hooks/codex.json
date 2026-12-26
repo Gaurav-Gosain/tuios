@@ -7,7 +7,7 @@
   {
     "name": "SessionStart after a compaction",
     "payload": {"session_id": "th-1", "transcript_path": "/home/u/.codex/sessions/rollout.jsonl", "cwd": "/src", "hook_event_name": "SessionStart", "model": "gpt-5", "permission_mode": "default", "source": "compact"},
-    "want": {"agent_cwd": "/src", "state": "idle", "session_start": true, "agent_session_id": "th-1", "transcript_path": "/home/u/.codex/sessions/rollout.jsonl"}
+    "want": {"agent_cwd": "/src", "state": "idle", "agent_session_id": "th-1", "transcript_path": "/home/u/.codex/sessions/rollout.jsonl"}
   },
   {
     "name": "UserPromptSubmit",

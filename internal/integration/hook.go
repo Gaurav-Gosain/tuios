@@ -86,8 +86,8 @@ type Report struct {
 	// SessionStart marks the report of a conversation starting or resuming.
 	// For a harness that runs every conversation from one server process,
 	// it is the only report that lets a different conversation take a pane
-	// over. See Manifest.SharedServer in internal/harness. For every harness it
-	// says that the rest it reports ends no turn.
+	// over. See Manifest.SharedServer in internal/harness. It also says
+	// that the rest it reports ends no turn. A Codex compaction does not set it.
 	SessionStart   bool   `json:"session_start,omitempty"`
 	TranscriptPath string `json:"transcript_path,omitempty"`
 	// TranscriptLeaf is Pi's selected tree entry. A present empty string
@@ -295,7 +295,7 @@ func skip(harness, event, why string) Decision {
 
 //go:noinline
 func send(harness, event string, r Report) Decision {
-	if r.State == "idle" && (event == "SessionStart" || event == "sessionStart") {
+	if harness != Codex && r.State == "idle" && (event == "SessionStart" || event == "sessionStart") {
 		r.SessionStart = true
 	}
 	return Decision{Harness: harness, Event: event, Report: &r}
