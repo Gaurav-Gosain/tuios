@@ -3,7 +3,7 @@
 # window and waits until it is ready. For a Linux runner with KVM, or a Mac, and
 # the Android SDK in ANDROID_HOME. QA_PORT, QA_CORES and QA_RAM are for a
 # machine that does other work too: the serial is emulator-QA_PORT. The tablet lies on its long side, 1280 by 853 dp, and is dark. The
-# phone is light. The tablet has no camera: the emulator ended with it. QA_GPU
+# phone is light, and on a runner it has the same size in dp with fewer pixels. The tablet has no camera: the emulator ended with it. QA_GPU
 # is the way to draw: with swiftshader the emulator crashes after some minutes.
 set -euo pipefail
 
@@ -21,6 +21,7 @@ tablet) camera=none width=1920 height=1280 density=240 profile=pixel_tablet nigh
 esac
 
 sdk=${ANDROID_HOME:?}
+[ "$kind" = phone ] && [ -z "$mac" ] && width=720 height=1560 density=280
 tools=$sdk/cmdline-tools/latest/bin
 image="system-images;android-$api;google_apis;$abi"
 export ANDROID_AVD_HOME=${ANDROID_AVD_HOME:-$HOME/.android/avd}

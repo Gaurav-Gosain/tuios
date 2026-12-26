@@ -159,6 +159,9 @@ func TestPlansOnlyKnownSteps(t *testing.T) {
 	if len(one)+len(two) != len(steps)+3 || two[2].name != "pane" || len(part(plan(false, false), "2")) != len(plan(false, false)) {
 		t.Errorf("the halves have %d and %d steps", len(one), len(two))
 	}
+	if got := named(smokeSteps); got[0].name != "start" || len(got) != 5 {
+		t.Errorf("the smoke run has %d steps", len(got))
+	}
 	if len(plan(false, true)) != len(steps) {
 		t.Error("the full walk leaves out a step")
 	}

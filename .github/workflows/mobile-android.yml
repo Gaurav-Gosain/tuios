@@ -2,9 +2,12 @@ name: mobile-android
 
 # Builds tuios-mobile for the Android emulator, runs it on a phone and on a
 # tablet against a tuios daemon of the test, drives it with qa/droid and keeps
-# pictures and a clip of each step. A push to the branch mobile-android runs the
-# quick part, a push to mobile-android-full runs the whole walk in two halves. The emulator
-# needs KVM, which the Linux runners have.
+# pictures of each step. The phone does a short smoke run: start, pair, answer a
+# question, open a pane, back. A phone on a free runner is too slow for more, so
+# the whole walk of the phone is for qa/droid/mac.sh. On the tablet a push to the
+# branch mobile-android runs the quick part, and a push to mobile-android-full
+# runs the whole walk in two halves. The emulator needs KVM, which the Linux
+# runners have.
 on:
   workflow_dispatch:
   push:
@@ -73,17 +76,19 @@ jobs:
   walk:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.walk == 'smoke' && 20 || 60 }}
     strategy:
       fail-fast: false
       matrix:
-        device: [phone, tablet]
-        part: ${{ fromJSON(github.ref == 'refs/heads/mobile-android-full' && '[1, 2]' || '[1]') }}
+        include: >-
+          ${{ fromJSON(github.ref == 'refs/heads/mobile-android-full'
+          && '[{"device":"phone","walk":"smoke","part":1},{"device":"tablet","walk":"full","part":1},{"device":"tablet","walk":"full","part":2}]'
+          || '[{"device":"phone","walk":"smoke","part":1},{"device":"tablet","walk":"quick","part":1}]') }}
     env:
       TUIOS_DEVICE: ${{ matrix.device }}
       TUIOS_PART: ${{ matrix.part }}
       TUIOS_SLOW: "1"
-      TUIOS_WALK: ${{ github.ref == 'refs/heads/mobile-android-full' && 'full' || 'quick' }}
+      TUIOS_WALK: ${{ matrix.walk }}
       TUIOS_SHOTS: ${{ github.workspace }}/shots/${{ matrix.device }}-${{ matrix.part }}
     steps:
       - uses: actions/checkout@v7

@@ -72,6 +72,17 @@ var lentSteps = []string{
 	"turn", "new-agent", "files", "file-scroll", "address", "back", "link-lost", "more", "crowd",
 }
 
+// smokeSteps show in a few minutes that the app works on a slow emulator.
+var smokeSteps = []string{"start", "pair", "answer", "pane", "back"}
+
+func named(names []string) []step {
+	var out []step
+	for _, name := range names {
+		out = append(out, steps[slices.IndexFunc(steps, func(s step) bool { return s.name == name })])
+	}
+	return out
+}
+
 // plan returns the steps to go.
 func plan(lent, full bool) []step {
 	var out []step
@@ -83,13 +94,11 @@ func plan(lent, full bool) []step {
 		}
 		return out
 	}
-	for _, name := range lentSteps {
-		out = append(out, steps[slices.IndexFunc(steps, func(s step) bool { return s.name == name })])
-		if name == "close-pane" && !full {
-			break
-		}
+	names := lentSteps
+	if !full {
+		names = names[:slices.Index(names, "close-pane")+1]
 	}
-	return out
+	return named(names)
 }
 
 // part returns one half of the full walk, for a runner with little time. Both
@@ -113,16 +122,21 @@ func TestWalk(t *testing.T) {
 	d := Connect(t)
 	device := cmp.Or(os.Getenv("TUIOS_DEVICE"), "device")
 	full := os.Getenv("TUIOS_WALK") == "full"
+	smoke := os.Getenv("TUIOS_WALK") == "smoke"
+	todo := part(plan(lent, full), os.Getenv("TUIOS_PART"))
+	if smoke {
+		todo = named(smokeSteps)
+	}
 	w := &walk{Device: d, saw: map[string]bool{}}
 	report := []string{"## " + device + " " + cmp.Or(os.Getenv("TUIOS_WALK"), "quick"), "", "| Step | Result | Time |", "|---|---|---|"}
-	for i, s := range part(plan(lent, full), os.Getenv("TUIOS_PART")) {
+	for i, s := range todo {
 		name, began := fmt.Sprintf("%02d-%s", i+1, s.name), time.Now()
 		ok := t.Run(s.name, func(t *testing.T) {
 			d.t = t
 			if w.m != nil {
 				w.m.t = t
 			}
-			if s.name != "motion" && s.name != "feel" && !lent {
+			if s.name != "motion" && s.name != "feel" && !lent && !smoke {
 				defer w.film(name, true)()
 			}
 			defer func() {
@@ -1169,7 +1183,10 @@ func (w *walk) below(label string) (Node, bool) {
 		w.Drag(w.width/3, w.high*7/10, w.width/3, w.high*3/10, 250*time.Millisecond)
 		time.Sleep(700 * time.Millisecond)
 		if now, _ := w.Screen(); same(nodes, now) {
-			break
+			n, _, err := w.look(0, func(n Node) bool {
+				return n.Press && strings.HasPrefix(cmp.Or(n.Text, n.Desc), label) && n.At.Y2 < w.high-w.high/40
+			})
+			return n, err == nil
 		}
 	}
 	return Node{}, false
@@ -1332,33 +1349,14 @@ func (w *walk) notify() {
 	w.Shot("notify-shade")
 	w.shell("cmd", "statusbar", "collapse")
 
-	w.shell("locksettings", "set-disabled", "false")
-	defer func() {
-		w.shell("input", "keyevent", "KEYCODE_WAKEUP")
-		w.shell("wm", "dismiss-keyguard")
-		w.shell("locksettings", "set-disabled", "true")
-		w.Open()
-	}()
-	w.shell("input", "keyevent", "KEYCODE_SLEEP")
-	time.Sleep(2 * time.Second)
-	w.m.asks("nightly", "go build ./...")
-	w.eventually("a notification for a question while the screen is locked", 20*time.Second, func() bool { asks, _ := w.notes(); return len(asks) == len(old)+2 })
-	w.shell("input", "keyevent", "KEYCODE_WAKEUP")
-	if !w.Has("nightly", 15*time.Second) {
-		w.t.Error("the lock screen does not show which agent asks")
+	for _, lock := range []string{"swipe", "pin"} {
+		w.lockScreen(lock)
 	}
-	w.settle()
-	w.Shot("notify-lock-screen")
-	if nodes, err := w.Screen(); err == nil {
-		w.t.Logf("the lock screen:%s", words(nodes))
-	}
+	w.Open()
 
 	w.m.run("close-window", "-s", "shop", w.m.id("asker"))
-	w.m.run("close-window", "-s", "shop", w.m.id("nightly"))
 	w.eventually("the notification goes when the question ends on the computer", 15*time.Second, func() bool { asks, _ := w.notes(); return len(asks) == len(old) })
 
-	w.shell("wm", "dismiss-keyguard")
-	w.Open()
 	w.shop("beta")
 	w.m.agent("beta", "needs_input", "question", "Which lamp is next?")
 	for range 8 {
@@ -1374,6 +1372,49 @@ func (w *walk) notify() {
 	w.m.agent("builder", "done", "", "The shop is ready")
 	w.Key("HOME")
 	w.eventually("the live card goes when the work ends", 30*time.Second, func() bool { _, live := w.notes(); return len(live) == 0 })
+}
+
+// lockScreen lets an agent ask while the screen is off and locked. The locked
+// screen names the agent. Behind a PIN it does not show the command.
+func (w *walk) lockScreen(lock string) {
+	const pin = "2580"
+	name, command := "nightly-"+lock, "go build ./..."
+	w.shell("locksettings", "set-disabled", "false")
+	if lock == "pin" {
+		w.shell("locksettings", "set-pin", pin)
+	}
+	defer func() {
+		w.m.run("close-window", "-s", "shop", w.m.id(name))
+		if lock == "pin" {
+			w.shell("locksettings", "clear", "--old", pin)
+		}
+		w.shell("input", "keyevent", "KEYCODE_WAKEUP")
+		w.shell("wm", "dismiss-keyguard")
+		w.shell("locksettings", "set-disabled", "true")
+	}()
+	old, _ := w.notes()
+	w.shell("input", "keyevent", "KEYCODE_SLEEP")
+	time.Sleep(3 * time.Second)
+	w.m.asks(name, command)
+	w.eventually("a notification for a question behind the "+lock+" lock", 20*time.Second, func() bool { asks, _ := w.notes(); return len(asks) > len(old) })
+	w.shell("input", "keyevent", "KEYCODE_WAKEUP")
+	if !w.Has(name, 15*time.Second) {
+		w.t.Errorf("the lock screen (%s) does not show which agent asks", lock)
+	}
+	w.settle()
+	w.Shot("notify-lock-screen-" + lock)
+	nodes, err := w.Screen()
+	if err != nil {
+		w.t.Errorf("the lock screen (%s): %v", lock, err)
+		return
+	}
+	w.t.Logf("the lock screen (%s):%s", lock, words(nodes))
+	if lock == "pin" && strings.Contains(words(nodes), command) {
+		w.t.Error("the locked screen shows the command")
+	}
+	if err := os.WriteFile(filepath.Join(w.shots, "android-lock-"+lock+".txt"), []byte(w.shell("dumpsys", "notification", "--noredact")), 0o644); err != nil {
+		w.t.Log(err)
+	}
 }
 
 // eventually is until, and the step goes on when it fails.

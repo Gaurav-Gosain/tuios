@@ -35,11 +35,12 @@ var (
 	adbTool  = cmp.Or(os.Getenv("TUIOS_ADB"), "adb")
 )
 
+// packageOf returns the app to test. TUIOS_PACKAGE names another one.
 func packageOf(lent bool) string {
 	if lent {
 		return lentPackage
 	}
-	return "dev.tuios.mobile"
+	return cmp.Or(os.Getenv("TUIOS_PACKAGE"), "dev.tuios.mobile")
 }
 
 // Device is an Android device with the app on it.
