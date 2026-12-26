@@ -1335,6 +1335,7 @@ func TestCockpitReplyAreaAndImageView(t *testing.T) {
 			t.Fatalf("create session %s: %v\n%s", s, err, out)
 		}
 	}
+	runStandInAgent(t, func(args ...string) (string, error) { return tuiosCLI(t, base, args...) }, "docs", "0")
 	for _, args := range [][]string{
 		{"set-window", "-s", "docs", "-w", "0", "--name", "docs-cli"},
 		{"set-agent-state", "idle", "-s", "docs", "-w", "docs-cli", "--harness", "claude-code"},

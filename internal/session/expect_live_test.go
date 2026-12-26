@@ -1,9 +1,14 @@
 package session
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/harness"
 )
 
 func TestExpectReportedAgentInFront(t *testing.T) {
@@ -27,6 +32,59 @@ func TestExpectReportedAgentInFront(t *testing.T) {
 			params["text"] = "queued reply"
 			result(t, callP(c, t, "queue-prompt", params))
 		})
+	}
+}
+
+// TestExpectAgentBehindAShell: an agent that a subshell started has a shell in
+// front of it, and it still gets the reply. An agent from the person's own list
+// has a name and no known harness, and it is not taken for another agent.
+func TestExpectAgentBehindAShell(t *testing.T) {
+	d, _, sess, _, _, b := queueFixture(t)
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash is not on PATH")
+	}
+	dir := t.TempDir()
+	script := filepath.Join(dir, "agent.sh")
+	if err := os.WriteFile(script, []byte("read -r reply\necho got-$reply\nsleep 60\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(bash, filepath.Join(dir, "claude")); err != nil {
+		t.Fatal(err)
+	}
+	w, _ := findWindowState(sess.GetState(), b)
+	front := func() (foregroundInfo, bool) { return d.foregroundResolver(sess)(w.PTYID) }
+	runInPane(t, d, sess, b, "("+filepath.Join(dir, "claude")+" "+script+"; :)")
+	eventually(t, "the subshell runs the agent", 5*time.Second, func() bool {
+		info, running := front()
+		_, known := d.agentMatcher.identifyDetail(info)
+		return running && !info.atShell() && plainShell(info) && known
+	})
+	putAgent(t, sess, b, "claude-code", "", AgentStateDone)
+	if verr := d.expectRefusal(sess, b, &paneExpect{Harness: "claude-code", AtRest: true}); verr != nil {
+		t.Errorf("the agent behind a subshell is refused: %v", verr)
+	}
+	if d.expectRefusal(sess, b, &paneExpect{Harness: "codex"}) == nil {
+		t.Error("another agent behind the subshell was accepted")
+	}
+}
+
+func TestExpectAgentFromTheList(t *testing.T) {
+	d, _, sess, _, _, b := queueFixture(t)
+	name := ""
+	for _, n := range defaultAgentBinaries {
+		if id, _, ok := d.agentMatcher.registry.IdentifyDetail(harness.ProcInfo{Comm: n, Argv: []string{n}}); !ok && id == "" {
+			name = n
+			break
+		}
+	}
+	if name == "" {
+		t.Skip("each listed agent has a manifest")
+	}
+	agentInPane(t, d, sess, b, name, "sleep 60\n")
+	putAgent(t, sess, b, name, "", AgentStateDone)
+	if verr := d.expectRefusal(sess, b, &paneExpect{Harness: name, AtRest: true}); verr != nil {
+		t.Errorf("%s is refused: %v", name, verr)
 	}
 }
 

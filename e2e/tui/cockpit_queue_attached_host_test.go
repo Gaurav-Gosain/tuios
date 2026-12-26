@@ -19,6 +19,7 @@ import (
 // thread drops its echo; the reply stays queued after the agent rests.
 func TestCockpitQueueWhileAttachedThroughAHost(t *testing.T) {
 	f := startGlobalFleet(t)
+	runStandInAgent(t, func(args ...string) (string, error) { return cliWithin(t, f.alpha, f.env, args...) }, "far", "0")
 	for _, args := range [][]string{
 		{"set-window", "-s", "far", "-w", "0", "--name", "far-fix"},
 		{"set-agent-state", "working", "-s", "far", "-w", "far-fix", "--harness", "claude-code"},
@@ -62,7 +63,7 @@ func TestCockpitQueueWhileAttachedThroughAHost(t *testing.T) {
 	}
 	if err := term.WaitFor(func(_ tuitest.Screen) bool {
 		out, _ := cliWithin(t, f.alpha, f.env, "capture-pane", "-s", "far", "-w", "far-fix")
-		return strings.Contains(out, "Check the far build.")
+		return strings.Contains(out, "sent: Check the far build.")
 	}, uiTimeout); err != nil {
 		out, _ := cliWithin(t, f.alpha, f.env, "capture-pane", "-s", "far", "-w", "far-fix")
 		t.Fatalf("ASSERTION: the queued reply was never typed on alpha at rest: %v\n%s", err, out)

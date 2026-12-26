@@ -43,6 +43,7 @@ func TestCockpitThreadReadsATranscriptThatCameLate(t *testing.T) {
 		}
 	}
 	cli("set-window", "-s", "api", "-w", "0", "--name", "fresh")
+	runStandInAgent(t, func(args ...string) (string, error) { return tuiosCLI(t, base, args...) }, "api", "fresh")
 	cli("set-agent-state", "idle", "-s", "api", "-w", "fresh", "--harness", "claude-code", "-m", "Ready for a task.")
 
 	term := startIn(t, base, startOpts{args: []string{"attach", "home"}, cols: 140, rows: 44, shippedLooks: true,

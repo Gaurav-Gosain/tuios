@@ -20,6 +20,7 @@ func TestActsOnWhatThePersonSaw(t *testing.T) {
 	}{
 		"same agent":     {calls: 1},
 		"another agent":  {&session.VerbCallError{Code: session.ErrVerbConditionFailed, Message: "another agent is in the pane now", Hint: &session.VerbHint{Param: "expect.harness"}}, 1, "The agent in the pane of worker changed."},
+		"a shell":        {&session.VerbCallError{Code: session.ErrVerbConditionFailed, Message: "the pane shows a shell prompt", Hint: &session.VerbHint{Param: "expect.harness"}}, 1, "The pane of worker shows a shell prompt."},
 		"a question":     {&session.VerbCallError{Code: session.ErrVerbConditionFailed, Message: "the agent asks a question now", Hint: &session.VerbHint{Param: "expect.no_question"}}, 1, "worker asks a question now."},
 		"an old machine": {&session.VerbCallError{Code: session.ErrVerbInvalidParams, Message: "verb send-text has no parameter expect"}, 2, ""},
 	} {

@@ -18,6 +18,7 @@ import (
 // machine's queue; cancel drops nothing on alpha, as it ran here.
 func TestCockpitReplyEchoOnAHost(t *testing.T) {
 	f := startGlobalFleet(t)
+	runStandInAgent(t, func(args ...string) (string, error) { return cliWithin(t, f.alpha, f.env, args...) }, "far", "0")
 	for _, args := range [][]string{
 		{"set-window", "-s", "far", "-w", "0", "--name", "far-fix"},
 		{"set-agent-state", "working", "-s", "far", "-w", "far-fix", "--harness", "claude-code"},

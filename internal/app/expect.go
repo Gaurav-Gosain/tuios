@@ -58,6 +58,9 @@ func paneChanged(who string, err error) string {
 		if e.Message == "tuios cannot confirm the agent in front" {
 			return "tuios cannot confirm that " + who + " is in front."
 		}
+		if e.Message == "the pane shows a shell prompt" {
+			return "The pane of " + who + " shows a shell prompt."
+		}
 		return "The agent in the pane of " + who + " changed."
 	case "expect.agent_session_id":
 		return who + " has another conversation now."

@@ -123,6 +123,7 @@ func TestTRPRemoteThreadWithNoAttach(t *testing.T) {
 	}
 	r := newTRPThreadRig(t, 12500*time.Microsecond, trpPersonAllow)
 	mustCLI(t, r.far, "send-text", "-s", "work", "cd "+repo+"\n")
+	runStandInAgent(t, func(args ...string) (string, error) { return tuiosCLI(t, r.far, args...) }, "work", "header-fix")
 	size := mustCLI(t, r.far, "session-info", "-s", "work", "--json")
 
 	term, host := r.clientOut(t, 200, 80)

@@ -105,10 +105,15 @@ func (d *Daemon) expectRefusal(sess *Session, window string, x *paneExpect) *ver
 		if !running {
 			return expectFailed(condition, "no program is in front")
 		}
-		if plainShell(info) {
+		shell := plainShell(info)
+		if shell && info.group == nil {
+			info.group = foregroundGroup(info.pid, agentGroupWalkLimit, agentGroupWalkDepth)
+		}
+		det, known := d.agentMatcher.identifyDetail(info)
+		if shell && (!known || det.tier == identityHint) {
 			return expectFailed(condition, "the pane shows a shell prompt")
 		}
-		if det, known := d.agentMatcher.identifyDetail(info); known && target.AgentHarness != "" && det.harness != target.AgentHarness {
+		if known && det.harness != "" && target.AgentHarness != "" && det.harness != target.AgentHarness {
 			return expectFailed(condition, "another agent is in front")
 		}
 	}

@@ -28,6 +28,7 @@ func TestCockpitReplyEditorStdout(t *testing.T) {
 			t.Fatalf("create session %s: %v\n%s", s, err, out)
 		}
 	}
+	runStandInAgent(t, func(args ...string) (string, error) { return tuiosCLI(t, base, args...) }, "docs", "0")
 	for _, args := range [][]string{
 		{"set-window", "-s", "docs", "-w", "0", "--name", "docs-cli"},
 		{"set-agent-state", "idle", "-s", "docs", "-w", "docs-cli", "--harness", "claude-code"},
@@ -123,7 +124,7 @@ func replySendNowOrQueue(t *testing.T, term *tuitest.Terminal, base string) {
 	deadline := time.Now().Add(uiTimeout)
 	for {
 		pane = cli("capture-pane", "capture-pane", "-s", "docs", "-w", "docs-cli")
-		if strings.Count(pane, now) >= 2 {
+		if strings.Contains(pane, "sent: echo "+now) {
 			break
 		}
 		if time.Now().After(deadline) {

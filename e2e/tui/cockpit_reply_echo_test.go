@@ -29,7 +29,9 @@ import (
 //   - cancel takes the echo away and leaves the message queued.
 //
 // The agent is a Claude Code pane whose transcript the test writes, as the
-// harness would. [agents.queue] max = 1 makes the second queued reply a
+// harness would. A stand-in program draws the prompt box and reads the keys: at
+// a bare shell prompt a reply would run as a command, so the daemon refuses it
+// there. [agents.queue] max = 1 makes the second queued reply a
 // refusal. Frames before and after each step go under artifactDir.
 func TestCockpitReplyEchoes(t *testing.T) {
 	base, path := echoThreadBase(t, "[agents.queue]\nmax = 1\n")
@@ -137,6 +139,7 @@ func echoThreadBase(t *testing.T, extra string) (string, string) {
 	if out, err := tuiosCLI(t, base, "set-window", "-s", "api", "-w", "0", "--name", "header-fix"); err != nil {
 		t.Fatalf("name the pane: %v\n%s", err, out)
 	}
+	runStandInAgent(t, func(args ...string) (string, error) { return tuiosCLI(t, base, args...) }, "api", "header-fix")
 	hook := exec.Command(tuiosBin, "agent-hook", "claude-code", "--session", "api", "--window", "header-fix")
 	hook.Dir = workDirIn(t, base)
 	hook.Env = append(os.Environ(), "SHELL=/bin/sh")
@@ -151,6 +154,21 @@ func echoThreadBase(t *testing.T, extra string) (string, string) {
 		t.Fatalf("set-agent-state: %v\n%s", err, out)
 	}
 	return base, path
+}
+
+func runStandInAgent(t *testing.T, cli func(args ...string) (string, error), session, window string) {
+	t.Helper()
+	script := filepath.Join(t.TempDir(), "box.sh")
+	if err := os.WriteFile(script, []byte(draftBoxScript), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli("send-text", "-s", session, "-w", window, "bash "+script+"\n"); err != nil {
+		t.Fatalf("start the stand-in agent: %v\n%s", err, out)
+	}
+	waitUntil(t, "the stand-in agent draws its box", uiTimeout, func() (bool, string) {
+		out, _ := cli("capture-pane", "-s", session, "-w", window)
+		return strings.Contains(out, "fakebox ready"), out
+	})
 }
 
 func startEchoClient(t *testing.T, base string) *tuitest.Terminal {
