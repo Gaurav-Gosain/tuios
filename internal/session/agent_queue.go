@@ -76,10 +76,11 @@ type queueEntry struct {
 	client   *logClient
 	expect   *paneExpect
 
-	typing    bool
-	submitted int64
-	box       *PTY
-	retry     *mailProof
+	typing            bool
+	submitted         int64
+	submissionUnknown bool
+	box               *PTY
+	retry             *mailProof
 }
 
 func (e *queueEntry) byPerson() bool {
@@ -458,7 +459,7 @@ func (q *agentQueues) dropTargetLocked(window string, pq *paneQueue, why string)
 	pq.delivering = false
 	gone = q.removeLocked(window, pq, func(*queueEntry) bool { return true })
 	for _, e := range gone {
-		if e.mailWake || e.submitted != 0 {
+		if e.mailWake || e.submitted != 0 || e.submissionUnknown {
 			continue
 		}
 		q.sent.dropped(e.id, why)

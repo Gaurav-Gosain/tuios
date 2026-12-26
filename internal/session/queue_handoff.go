@@ -44,7 +44,7 @@ type handoffQueueEntry struct {
 	Sender   string `json:"sender,omitempty"`
 
 	Expect    *paneExpect `json:"expect,omitempty"`
-	Submitted int64       `json:"submitted,omitempty"`
+	Submitted *int64      `json:"submitted,omitempty"`
 }
 
 type handoffQueuePart struct {
@@ -121,6 +121,7 @@ func (q *agentQueues) submitted(e *queueEntry) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	e.submitted = time.Now().UnixNano()
+	e.submissionUnknown = false
 	q.typedLocked(e)
 }
 
@@ -164,11 +165,14 @@ func (e *queueEntry) handoffRecord() handoffQueueEntry {
 	o := e.origin
 	rec := handoffQueueEntry{
 		ID: e.id, Text: []byte(e.text), By: e.by, From: e.from, At: e.at, Size: e.size,
-		Stalled: e.state != queueWaiting, Asks: e.asks, Restored: e.restored, Conv: e.conv, Sender: e.sender, Expect: e.expect, Submitted: e.submitted,
+		Stalled: e.state != queueWaiting, Asks: e.asks, Restored: e.restored, Conv: e.conv, Sender: e.sender, Expect: e.expect,
 		Origin: handoffQueueOrigin{
 			Kind: o.kind, Window: o.window, Session: o.session, Hosted: o.hosted,
 			Outside: o.outside, Peer: o.peer, Keyed: o.keyed, Conn: o.conn,
 		},
+	}
+	if e.submitted > 0 || e.state == queueStalled && !e.submissionUnknown {
+		rec.Submitted = new(e.submitted)
 	}
 	for _, p := range e.parts {
 		rec.Parts = append(rec.Parts, handoffQueuePart{Kind: p.Kind, Text: []byte(p.Text), N: p.N, Data: p.Data})
@@ -216,7 +220,12 @@ func (q *agentQueues) restorePaneLocked(rec *handoffQueuePane) {
 				kind: o.Kind, window: o.Window, session: o.Session, hosted: o.Hosted,
 				outside: o.Outside, peer: o.Peer, keyed: o.Keyed, conn: o.Conn,
 			},
-			asks: r.Asks, restored: r.Restored, conv: r.Conv, sender: r.Sender, expect: r.Expect, submitted: r.Submitted,
+			asks: r.Asks, restored: r.Restored, conv: r.Conv, sender: r.Sender, expect: r.Expect,
+		}
+		if r.Submitted != nil {
+			e.submitted = *r.Submitted
+		} else {
+			e.submissionUnknown = r.Stalled && r.Asks == "" || r.Asks == asksTyped
 		}
 		switch {
 		case r.Asks != "":
