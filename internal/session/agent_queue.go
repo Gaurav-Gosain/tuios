@@ -849,7 +849,7 @@ func queueStalledSummary(w *WindowState) string {
 	if name == "" {
 		name = "the agent"
 	}
-	return "Your queued message was typed, but " + name + " did not take it. Look at the pane."
+	return "tuios cannot confirm that " + name + " received the queued message. Check the pane before you send it again."
 }
 
 func (a *attentionStore) openQueueStalled(sessionName string, w *WindowState) string {

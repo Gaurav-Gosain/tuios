@@ -139,3 +139,14 @@ func TestExpectNoSecondPaste(t *testing.T) {
 		})
 	}
 }
+
+func TestExpectStallNotice(t *testing.T) {
+	w := WindowState{ID: "w", CustomName: "worker"}
+	got := queueStalledSummary(&w)
+	if strings.Contains(got, "Your") || !strings.Contains(got, "cannot confirm") || !strings.Contains(got, "worker") {
+		t.Errorf("stall notice: %q", got)
+	}
+	if got := queueHeldSummary(mailHeldBox); strings.Contains(got, "Your queued message") {
+		t.Errorf("held notice: %q", got)
+	}
+}

@@ -537,7 +537,7 @@ func (a *attentionStore) openNotice(sessionName string, w *WindowState, summary 
 	})
 }
 
-const queueHeldPrefix = "Your queued message waits: "
+const queueHeldPrefix = "A queued message waits because "
 
 func queueHeldSummary(why string) string {
 	next := "Look at the pane."

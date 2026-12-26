@@ -145,7 +145,7 @@ func (s *stallStage) stalledNotices() []string {
 	}
 	var ids []string
 	for _, it := range res.Items {
-		if it.Window == s.win && it.Kind == "notice" && strings.Contains(it.Summary, "did not take it") {
+		if it.Window == s.win && it.Kind == "notice" && strings.HasPrefix(it.Summary, "tuios cannot confirm that ") && strings.Contains(it.Summary, "received the queued message") {
 			ids = append(ids, it.ID)
 		}
 	}

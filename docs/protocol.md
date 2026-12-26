@@ -1793,19 +1793,22 @@ has no queue until something is queued. For one that does:
 - `get-agent-state` and `list-agents` report `queued` as the pane's queue
   length, and the synced window state carries a non-zero `agent_queued` while
   something waits. A client that does not know the field drops it.
-- An Inbox notice may carry the summary "Your queued message was typed,
-  but NAME did not take it. Look at the pane.", for a queued message that is
-  not mail and that the agent showed no sign of taking. It is a `notice`
-  item. It also closes, and the stalled
-  message leaves the queue, when the pane shows within ten minutes that it
-  took the message after all: it turns `working`, or its screen shows a turn
-  running with its input box empty. A finished turn or a `needs_input` does
-  not drop the message, since it may still be in the box.
-- An entry of `list-queued` has `waits`, the reason, while tuios holds it for
-  a menu, a prompt, a pane that is too small or text in the prompt box. After
-  ten minutes the pane gets an Inbox notice that starts with "Your queued
-  message waits: " and holds the reason. A draft has its own notice. The
-  notice closes when the message is typed or leaves the queue.
+- If tuios cannot confirm delivery, the Inbox asks the person to check
+  the pane before sending the message again. A `notice` says "tuios cannot
+  confirm that NAME received the queued message. Check the pane before
+  you send it again." If the agent takes the message within ten minutes,
+  the notice closes. The message can still be in the input box when a
+  turn ends or the agent asks a question.
+- An upgrade can interrupt a delivery. If a message may already be in
+  the pane, the queue asks the person before it types the message again.
+  A pane timestamp alone does not confirm delivery.
+- When a menu, a prompt or a small pane delays delivery, `list-queued`
+  gives the reason in `waits`. After ten minutes the Inbox shows
+  "A queued message waits because " and the reason. A draft has its own
+  notice. The notice closes when the message leaves the queue.
+- If the pane closes or the agent leaves before submission, the Inbox
+  shows a failure for each unsent message. The notice names the sender.
+  A message with an unknown outcome gets no failure notice.
 - `[agents.queue] max` is read at start and again when the config file
   changes.
 - One message per rest holds across an emptied queue: a message queued just
@@ -7113,14 +7116,14 @@ is grouped in this order, oldest first inside each group:
 | `errored` | A pane goes to `errored`. | The pane leaves `errored`. |
 | `resume` | A restore brings back a pane with a conversation its harness can resume, with `daemon.resume_agents` on `ask`. The summary is the command. | `resume-agent` types it, or the pane goes to `working` or `needs_input` (an agent is running there again). |
 | `finished` | A pane's `completion_seq` goes up as it comes to rest. | An attached client focuses the pane, the agent starts another turn (`working`), blocks, or errors. |
-| `notice` | A queued message waits for ten minutes behind a draft of the person, a menu or a small pane, or an agent did not take it. It asks nothing: a client raises no alert for it and does not count it as waiting for the person. | The message is typed or leaves the queue, the agent changes state, or the pane closes. |
+| `notice` | A queued message waits, fails or lacks confirmation. The client raises no alert. | A change to the pane clears a temporary notice. A failure notice remains after the pane closes. |
 | `outbox` | `send-agent-message` with `host` is kept here because that machine's link is down, or a kept message was refused there. One item per machine, with `for_host`; `count` is the messages waiting, and the summary says how many and the last refusal. | Everything waiting was delivered and nothing was refused, or `dismiss-attention`, which also discards what waits. |
 
-Every item also closes when its pane closes (mail excepted: the message is
-still unread), when its session ends, and on `dismiss-attention`. A pane has at
-most one blocking item, one errored item and one finished item, so a harness
-repeating itself or a fan of agents moving together updates rows rather than
-adding them, and an update that changes nothing publishes nothing.
+Items close when their session ends or the person uses `dismiss-attention`.
+Closing a pane keeps unread mail and notices about messages that failed.
+A pane can have one blocking item, one error and one finished item.
+Reports of the same kind update those items. An unchanged item produces
+no event.
 
 A blocking or errored item follows the pane's latest report, not only its state
 changes. A pane that stays on `needs_input` and reports a new `blocked_by` or
