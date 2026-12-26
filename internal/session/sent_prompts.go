@@ -178,6 +178,9 @@ func (d *Daemon) confirmPrompt(sess *Session, proof mailProof, gate *promptGate,
 	pty := proof.pty
 	taken, gone := d.waitNotedPrompt(sess, pty, gate, id)
 	if taken {
+		if gate.taken == "screen" {
+			sess.scanPaneForAgent(pty.ID, gate.reg)
+		}
 		return nil
 	}
 	if gone || pty.IsExited() {
