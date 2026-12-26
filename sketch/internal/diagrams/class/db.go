@@ -58,12 +58,12 @@ type nodeSet struct {
 
 type ClassDb struct {
 	Direction    string
-	Classes      *orderedMap[*ClassNode]
+	Classes      *common.OrderedMap[*ClassNode]
 	Relations    []*ClassRelation
-	Notes        *orderedMap[*ClassNote]
-	Namespaces   *orderedMap[*NamespaceNode]
+	Notes        *common.OrderedMap[*ClassNote]
+	Namespaces   *common.OrderedMap[*NamespaceNode]
 	Interfaces   []ClassInterface
-	StyleClasses *orderedMap[*StyleClass]
+	StyleClasses *common.OrderedMap[*StyleClass]
 	Title        string
 	AccTitle     string
 	AccDescr     string
@@ -75,10 +75,10 @@ type ClassDb struct {
 func NewClassDb() *ClassDb {
 	return &ClassDb{
 		Direction:    "TB",
-		Classes:      newOrderedMap[*ClassNode](),
-		Notes:        newOrderedMap[*ClassNote](),
-		Namespaces:   newOrderedMap[*NamespaceNode](),
-		StyleClasses: newOrderedMap[*StyleClass](),
+		Classes:      common.NewOrderedMap[*ClassNode](),
+		Notes:        common.NewOrderedMap[*ClassNote](),
+		Namespaces:   common.NewOrderedMap[*NamespaceNode](),
+		StyleClasses: common.NewOrderedMap[*StyleClass](),
 		withCssClass: map[string]*nodeSet{},
 	}
 }
@@ -319,9 +319,9 @@ func (db *ClassDb) addNamespace(id string, label string) string {
 			node = &NamespaceNode{
 				ID:       current,
 				Label:    nodeLabel,
-				Classes:  newOrderedMap[*ClassNode](),
-				Notes:    newOrderedMap[*ClassNote](),
-				Children: newOrderedMap[*NamespaceNode](),
+				Classes:  common.NewOrderedMap[*ClassNode](),
+				Notes:    common.NewOrderedMap[*ClassNote](),
+				Children: common.NewOrderedMap[*NamespaceNode](),
 				Parent:   parentId,
 				Explicit: leaf,
 			}

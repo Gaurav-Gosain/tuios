@@ -137,10 +137,10 @@ func throwFlow(message string, code types.PeleErrorCode) {
 
 type FlowDb struct {
 	Direction        *string
-	Nodes            *orderedMap[*FlowNode]
+	Nodes            *common.OrderedMap[*FlowNode]
 	Edges            []*FlowEdge
 	Subgraphs        []*FlowSubgraph
-	Classes          *orderedMap[*FlowClassDef]
+	Classes          *common.OrderedMap[*FlowClassDef]
 	Tooltips         map[string]string
 	DefaultEdgeStyle []string
 	// HasDefaultEdgeStyle tells a default style that was set from none.
@@ -160,8 +160,8 @@ type FlowDb struct {
 
 func NewFlowDb(options FlowDbOptions) *FlowDb {
 	return &FlowDb{
-		Nodes:          newOrderedMap[*FlowNode](),
-		Classes:        newOrderedMap[*FlowClassDef](),
+		Nodes:          common.NewOrderedMap[*FlowNode](),
+		Classes:        common.NewOrderedMap[*FlowClassDef](),
 		Tooltips:       map[string]string{},
 		subgraphLookup: map[string]*FlowSubgraph{},
 		members:        map[string]bool{},

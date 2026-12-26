@@ -17,9 +17,9 @@ func labelType(typ string) string {
 
 type ErDb struct {
 	direction      string
-	entities       *orderedMap[*ErEntity]
+	entities       *common.OrderedMap[*ErEntity]
 	relationships  []*ErRelationship
-	classes        *orderedMap[*ErClassDef]
+	classes        *common.OrderedMap[*ErClassDef]
 	subgraphs      []*ErSubgraph
 	title          string
 	accTitle       string
@@ -31,8 +31,8 @@ type ErDb struct {
 func NewErDb() *ErDb {
 	return &ErDb{
 		direction:      "TB",
-		entities:       newOrderedMap[*ErEntity](),
-		classes:        newOrderedMap[*ErClassDef](),
+		entities:       common.NewOrderedMap[*ErEntity](),
+		classes:        common.NewOrderedMap[*ErClassDef](),
 		subgraphLookup: map[string]*ErSubgraph{},
 		claimed:        map[string]bool{},
 	}

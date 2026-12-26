@@ -86,8 +86,7 @@ func buildErGraph(model *ErDb) ErGraph {
 	}
 
 	moved := map[string]string{}
-	for _, name := range model.entities.keys {
-		entity := model.entities.m[name]
+	for name, entity := range model.entities.All {
 		if subgraphIds[name] {
 			moved[entity.id] = name
 			continue

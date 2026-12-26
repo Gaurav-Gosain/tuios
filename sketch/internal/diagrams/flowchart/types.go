@@ -83,37 +83,3 @@ type DocItem struct {
 	Value  string
 	IsList bool
 }
-
-type orderedMap[V any] struct {
-	keys []string
-	m    map[string]V
-}
-
-func newOrderedMap[V any]() *orderedMap[V] { return &orderedMap[V]{m: map[string]V{}} }
-
-func (o *orderedMap[V]) Get(k string) (V, bool) {
-	v, ok := o.m[k]
-	return v, ok
-}
-
-func (o *orderedMap[V]) Set(k string, v V) {
-	if _, ok := o.m[k]; !ok {
-		o.keys = append(o.keys, k)
-	}
-	o.m[k] = v
-}
-
-func (o *orderedMap[V]) Has(k string) bool {
-	_, ok := o.m[k]
-	return ok
-}
-
-func (o *orderedMap[V]) Values() []V {
-	out := make([]V, 0, len(o.keys))
-	for _, k := range o.keys {
-		out = append(out, o.m[k])
-	}
-	return out
-}
-
-func (o *orderedMap[V]) Len() int { return len(o.keys) }

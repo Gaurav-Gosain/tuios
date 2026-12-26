@@ -98,7 +98,7 @@ func buildClassGraph(model *ClassDb, hierarchical bool) ClassGraph {
 		return -1
 	}
 
-	for _, ns := range model.Namespaces.Values() {
+	for _, ns := range model.Namespaces.All {
 		if !hierarchical && !ns.Explicit {
 			continue
 		}
@@ -115,7 +115,7 @@ func buildClassGraph(model *ClassDb, hierarchical bool) ClassGraph {
 	}
 
 	colorIndex := 0
-	for _, classNode := range model.Classes.Values() {
+	for _, classNode := range model.Classes.All {
 		parentId := declaredAncestor(classNode.Parent)
 		classAt[classNode.ID] = len(nodes)
 		nodes = append(nodes, &GraphNode{
@@ -130,7 +130,7 @@ func buildClassGraph(model *ClassDb, hierarchical bool) ClassGraph {
 		colorIndex++
 	}
 
-	for _, note := range model.Notes.Values() {
+	for _, note := range model.Notes.All {
 		parentId := declaredAncestor(note.Parent)
 		target := -1
 		if note.Class != nil {

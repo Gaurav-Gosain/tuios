@@ -275,7 +275,7 @@ func buildFlowGraph(model *FlowDb, defaultCurve string) FlowGraph {
 		byID[sg.ID] = node
 	}
 
-	for _, vertex := range model.Nodes.Values() {
+	for _, vertex := range model.Nodes.All {
 		if hidden[vertex.ID] {
 			continue
 		}
