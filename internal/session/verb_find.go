@@ -88,16 +88,11 @@ func searchRowText(line uv.Line) string {
 	return strings.TrimRight(vt.StripSixelMarkers(line.String()), " ")
 }
 
-func (p *PTY) scanLines(deadline time.Time, fn func(row int, line string) bool) (bottom int, complete bool) {
-	p.terminalMu.RLock()
+func (p *PTY) scanScreenLocked() (screen []string, sbLen, trimmed0 int) {
 	term := p.terminal
-	if term == nil {
-		p.terminalMu.RUnlock()
-		return -1, true
-	}
-	sbLen := term.ScrollbackLen()
+	sbLen = term.ScrollbackLen()
 	width, height := term.Width(), term.Height()
-	screen := make([]string, 0, height)
+	screen = make([]string, 0, height)
 	var b strings.Builder
 	for y := range height {
 		b.Reset()
@@ -114,14 +109,94 @@ func (p *PTY) scanLines(deadline time.Time, fn func(row int, line string) bool) 
 		}
 		screen = append(screen, strings.TrimRight(b.String(), " "))
 	}
-	trimmed0 := 0
 	if p.marks != nil {
 		trimmed0 = p.marks.Trimmed()
 	}
+	return screen, sbLen, trimmed0
+}
+
+func (p *PTY) scanLiteralLines(deadline time.Time, query string, caseSensitive bool, fn func(row int, line string) bool) (bottom int, complete bool) {
+	p.terminalMu.RLock()
+	term := p.terminal
+	if term == nil {
+		p.terminalMu.RUnlock()
+		return -1, true
+	}
+	screen, sbLen, trimmed0 := p.scanScreenLocked()
 	p.terminalMu.RUnlock()
 
-	bottom = sbLen + height - 1
-	for y := height - 1; y >= 0; y-- {
+	bottom = sbLen + len(screen) - 1
+	for y := len(screen) - 1; y >= 0; y-- {
+		if !fn(sbLen+y, screen[y]) {
+			return bottom, true
+		}
+	}
+	type hitRow struct {
+		row  int
+		text string
+	}
+	var hitIdx []int
+	var hits []hitRow
+	next := sbLen
+	for next > 0 {
+		if time.Now().After(deadline) {
+			return bottom, false
+		}
+		p.terminalMu.RLock()
+		term = p.terminal
+		if term == nil {
+			p.terminalMu.RUnlock()
+			return bottom, true
+		}
+		dropped := 0
+		if p.marks != nil {
+			dropped = p.marks.Trimmed() - trimmed0
+		}
+		hi := min(next-dropped, term.ScrollbackLen())
+		if hi <= 0 {
+			p.terminalMu.RUnlock()
+			return bottom, true
+		}
+		lo := max(hi-searchChunkRows, 0)
+		hitIdx = hitIdx[:0]
+		lastIdx := -1
+		term.SearchScrollback(lo, hi, query, caseSensitive, func(idx, _, _ int) bool {
+			if idx != lastIdx {
+				hitIdx = append(hitIdx, idx)
+				lastIdx = idx
+			}
+			return true
+		})
+		hits = hits[:0]
+		for _, idx := range hitIdx {
+			hits = append(hits, hitRow{
+				row:  idx + dropped,
+				text: searchRowText(term.ScrollbackLine(idx)),
+			})
+		}
+		p.terminalMu.RUnlock()
+		for _, h := range slices.Backward(hits) {
+			if !fn(h.row, h.text) {
+				return bottom, true
+			}
+		}
+		next = lo + dropped
+	}
+	return bottom, true
+}
+
+func (p *PTY) scanLines(deadline time.Time, fn func(row int, line string) bool) (bottom int, complete bool) {
+	p.terminalMu.RLock()
+	term := p.terminal
+	if term == nil {
+		p.terminalMu.RUnlock()
+		return -1, true
+	}
+	screen, sbLen, trimmed0 := p.scanScreenLocked()
+	p.terminalMu.RUnlock()
+
+	bottom = sbLen + len(screen) - 1
+	for y := len(screen) - 1; y >= 0; y-- {
 		if !fn(sbLen+y, screen[y]) {
 			return bottom, true
 		}
@@ -205,7 +280,8 @@ func (d *Daemon) verbSearchPanes(cs *connState, params json.RawMessage) (any, *v
 	if !p.Regex {
 		pattern = regexp.QuoteMeta(pattern)
 	}
-	if smartCaseInsensitive(p.Case, p.Query) {
+	insensitive := smartCaseInsensitive(p.Case, p.Query)
+	if insensitive {
 		pattern = "(?i)" + pattern
 	}
 	re, err := regexp.Compile(pattern)
@@ -232,7 +308,7 @@ func (d *Daemon) verbSearchPanes(cs *connState, params json.RawMessage) (any, *v
 		}
 		searched++
 		found := 0
-		bottom, complete := pane.pty.scanLines(time.Now().Add(searchPaneBudget), func(row int, line string) bool {
+		visit := func(row int, line string) bool {
 			if line == "" {
 				return true
 			}
@@ -258,7 +334,14 @@ func (d *Daemon) verbSearchPanes(cs *connState, params json.RawMessage) (any, *v
 			})
 			found++
 			return true
-		})
+		}
+		var bottom int
+		var complete bool
+		if p.Regex {
+			bottom, complete = pane.pty.scanLines(time.Now().Add(searchPaneBudget), visit)
+		} else {
+			bottom, complete = pane.pty.scanLiteralLines(time.Now().Add(searchPaneBudget), p.Query, !insensitive, visit)
+		}
 		if !complete {
 			truncated = true
 		}

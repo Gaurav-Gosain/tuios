@@ -90,18 +90,6 @@ func (l *searchLine) fromScreen(term terminal.CopyText, y int, fold bool) {
 	l.end(width)
 }
 
-func (l *searchLine) fromHistory(cells []vt.TextCell, width, pad int, fold bool) {
-	l.reset(fold)
-	for x := range cells {
-		l.add(cells[x].Content, cells[x].Width, x)
-	}
-	next := len(cells)
-	for ; next < width && pad > 0; next, pad = next+1, pad-1 {
-		l.add(space, 1, next)
-	}
-	l.end(next)
-}
-
 func (l *searchLine) find(query []byte, absLine int, out []terminal.SearchMatch) []terminal.SearchMatch {
 	at := 0
 	for at <= len(l.text) {
@@ -119,13 +107,6 @@ func (l *searchLine) find(query []byte, absLine int, out []terminal.SearchMatch)
 		at = stop
 	}
 	return out
-}
-
-func searchPad(query string, width int) int {
-	if strings.Trim(query, " ") == "" {
-		return width
-	}
-	return utf8.RuneCountInString(query)
 }
 
 func narrowedLines(cm *terminal.CopyMode, gen uint64, sbLen int) ([]int, bool) {
@@ -175,10 +156,7 @@ func executeSearch(cm *terminal.CopyMode, grid terminal.CopyGrid, maxSearchMatch
 		}
 	}
 
-	search := func(i, width int, cells []vt.TextCell) []terminal.SearchMatch {
-		line.fromHistory(cells, width, searchPad(query, width), fold)
-		return line.find(q, i, nil)
-	}
+	rawQuery := cm.SearchQuery()
 	only, narrowed := narrowedLines(cm, gen, scrollbackLen)
 	var block [][]terminal.SearchMatch
 	for end := scrollbackLen; end > 0 && total < maxSearchMatches; {
@@ -199,16 +177,23 @@ func executeSearch(cm *terminal.CopyMode, grid terminal.CopyGrid, maxSearchMatch
 			from = candidates[n-1]
 		}
 		block = block[:0]
-		term.ScrollbackText(from, end, func(i, width int, cells []vt.TextCell) bool {
+		lastLine := -1
+		candPos := len(candidates) - 1
+		term.SearchScrollback(from, end, rawQuery, cm.CaseSensitive, func(i, startCol, endCol int) bool {
 			if narrowed {
-				last := len(candidates) - 1
-				if last < 0 || i != candidates[last] {
+				for candPos >= 0 && candidates[candPos] < i {
+					candPos--
+				}
+				if candPos < 0 || candidates[candPos] != i {
 					return true
 				}
-				candidates = candidates[:last]
 			}
-			if found := search(i, width, cells); len(found) > 0 {
-				block = append(block, found)
+			m := terminal.SearchMatch{Line: i, StartX: startCol, EndX: endCol}
+			if i == lastLine && len(block) > 0 {
+				block[len(block)-1] = append(block[len(block)-1], m)
+			} else {
+				block = append(block, []terminal.SearchMatch{m})
+				lastLine = i
 			}
 			return true
 		})

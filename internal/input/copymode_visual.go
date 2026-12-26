@@ -72,6 +72,25 @@ func shapeOfSelection(cm *terminal.CopyMode) selectionShape {
 }
 
 func (s selectionShape) writeRows(text *strings.Builder, grid terminal.CopyGrid, from int) {
+	if !s.block && grid.Text() != nil {
+		sbLen := grid.ScrollbackLen()
+		bulkEnd := min(s.end.Y, sbLen-1)
+		for bulkEnd >= from && bulkEnd < s.end.Y && selectionRowWraps(grid, bulkEnd) {
+			bulkEnd--
+		}
+		if from <= bulkEnd {
+			fromCol := 0
+			if from == s.start.Y {
+				fromCol = s.start.X
+			}
+			endCol := -1
+			if bulkEnd == s.end.Y {
+				endCol = s.end.X
+			}
+			grid.Text().AppendScrollbackSelection(text, from, fromCol, bulkEnd, endCol)
+			from = bulkEnd + 1
+		}
+	}
 	for y := from; y <= s.end.Y; y++ {
 		wraps := !s.block && y < s.end.Y && selectionRowWraps(grid, y)
 		s.writeRow(text, y, selectionRowCells(grid, y), wraps, wraps && selectionRowPadded(grid, y))

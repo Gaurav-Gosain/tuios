@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
@@ -1198,37 +1199,100 @@ func (m *OS) RestoreTerminalStates() error {
 		return nil
 	}
 
+	type fetched struct {
+		w        *terminal.Window
+		state    *session.TerminalState
+		graphics []session.KittyReplay
+		sixels   []session.SixelReplay
+		err      error
+	}
+	items := make([]fetched, 0, len(m.Windows))
 	for _, w := range m.Windows {
 		if w.DaemonMode && w.PTYID != "" {
-			var state *session.TerminalState
-			var graphics []session.KittyReplay
-			var sixels []session.SixelReplay
-			var err error
-			if m.drawsImages() {
-				state, graphics, sixels, err = m.DaemonClient.GetTerminalStateWithGraphics(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
-			} else {
-				state, err = m.DaemonClient.GetTerminalState(w.PTYID, m.SnapshotScrollback, m.snapshotHave(w))
-			}
-			if err != nil {
-				m.LogError("Failed to get terminal state for PTY %s: %v", shortID(w.PTYID), err)
-				continue
-			}
-
-			if state != nil && w.Terminal != nil {
-				w.ResizeEmulatorToSnapshot(state.Width, state.Height)
-				m.replaySixels(w, state, sixels)
-				m.restoreTerminalContent(w, state)
-				m.replayKittyGraphics(w, graphics)
-				if m.RestoredStreamSeq == nil {
-					m.RestoredStreamSeq = make(map[string]int64)
+			items = append(items, fetched{w: w})
+		}
+	}
+	drawsImages := m.drawsImages()
+	client := m.DaemonClient
+	scrollback := m.SnapshotScrollback
+	if len(items) > 1 {
+		haves := make([]int, len(items))
+		for i, it := range items {
+			haves[i] = m.snapshotHave(it.w)
+		}
+		directApply := !drawsImages && m.streamTap == nil
+		var wg sync.WaitGroup
+		for i := range items {
+			w := items[i].w
+			ptyID := w.PTYID
+			have := haves[i]
+			wg.Go(func() {
+				if drawsImages {
+					items[i].state, items[i].graphics, items[i].sixels, items[i].err = client.GetTerminalStateWithGraphics(ptyID, scrollback, have)
+					return
 				}
-				m.RestoredStreamSeq[w.PTYID] = state.Seq
-				m.LogInfo("Restored terminal state for window %s (%dx%d, %d scrollback lines)",
-					shortID(w.ID), state.Width, state.Height, state.ScrollbackLen)
-
-				w.SeedAnnouncedSize(state.Width, state.Height)
-
+				st, err := client.GetTerminalState(ptyID, scrollback, have)
+				items[i].state, items[i].err = st, err
+				if directApply && err == nil && st != nil && w.Terminal != nil {
+					w.ResizeEmulatorToSnapshot(st.Width, st.Height)
+					w.DiscardPendingOutput()
+					w.LockIO()
+					session.ApplyTerminalState(w.Terminal, st)
+					w.NoteDaemonHistory(st.ScrollbackBase, st.ScrollbackEpoch, st.ScrollbackNumbered)
+					w.UnlockIO()
+					w.SeedAnnouncedSize(st.Width, st.Height)
+				}
+			})
+		}
+		wg.Wait()
+		if directApply {
+			for _, it := range items {
+				w := it.w
+				if it.err != nil {
+					m.LogError("Failed to get terminal state for PTY %s: %v", shortID(w.PTYID), it.err)
+					continue
+				}
+				state := it.state
+				if state != nil && w.Terminal != nil {
+					if m.RestoredStreamSeq == nil {
+						m.RestoredStreamSeq = make(map[string]int64)
+					}
+					m.RestoredStreamSeq[w.PTYID] = state.Seq
+					m.LogInfo("Restored terminal state for window %s (%dx%d, %d scrollback lines)",
+						shortID(w.ID), state.Width, state.Height, state.ScrollbackLen)
+				}
 			}
+			return nil
+		}
+	} else if len(items) == 1 {
+		have := m.snapshotHave(items[0].w)
+		if drawsImages {
+			items[0].state, items[0].graphics, items[0].sixels, items[0].err = client.GetTerminalStateWithGraphics(items[0].w.PTYID, scrollback, have)
+		} else {
+			items[0].state, items[0].err = client.GetTerminalState(items[0].w.PTYID, scrollback, have)
+		}
+	}
+
+	for _, it := range items {
+		w := it.w
+		if it.err != nil {
+			m.LogError("Failed to get terminal state for PTY %s: %v", shortID(w.PTYID), it.err)
+			continue
+		}
+		state := it.state
+		if state != nil && w.Terminal != nil {
+			w.ResizeEmulatorToSnapshot(state.Width, state.Height)
+			m.replaySixels(w, state, it.sixels)
+			m.restoreTerminalContent(w, state)
+			m.replayKittyGraphics(w, it.graphics)
+			if m.RestoredStreamSeq == nil {
+				m.RestoredStreamSeq = make(map[string]int64)
+			}
+			m.RestoredStreamSeq[w.PTYID] = state.Seq
+			m.LogInfo("Restored terminal state for window %s (%dx%d, %d scrollback lines)",
+				shortID(w.ID), state.Width, state.Height, state.ScrollbackLen)
+
+			w.SeedAnnouncedSize(state.Width, state.Height)
 		}
 	}
 

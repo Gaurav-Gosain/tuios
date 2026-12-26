@@ -1,6 +1,8 @@
 package terminal
 
 import (
+	"strings"
+
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
 )
@@ -15,7 +17,8 @@ type CopyText interface {
 	Height() int
 	ScrollbackLen() int
 	ScrollbackLine(index int) uv.Line
-	ScrollbackText(from, end int, fn func(index, width int, cells []vt.TextCell) bool)
+	SearchScrollback(from, end int, query string, caseSensitive bool, fn func(line, startCol, endCol int) bool)
+	AppendScrollbackSelection(buf *strings.Builder, fromLine, fromCol, endLine, endCol int)
 	ScrollbackGeneration() uint64
 	RowSoftWrapped(y int) (wrapped, known bool)
 	ScrollbackSoftWrapped(index int) (wrapped, known bool)
@@ -95,8 +98,12 @@ func (p *paneText) ScrollbackSoftWrapped(index int) (wrapped, known bool) {
 	return p.w.ScrollbackSoftWrapped(index)
 }
 
-func (p *paneText) ScrollbackText(from, end int, fn func(index, width int, cells []vt.TextCell) bool) {
-	p.w.ScrollbackText(from, end, fn)
+func (p *paneText) SearchScrollback(from, end int, query string, caseSensitive bool, fn func(line, startCol, endCol int) bool) {
+	p.w.SearchScrollback(from, end, query, caseSensitive, fn)
+}
+
+func (p *paneText) AppendScrollbackSelection(buf *strings.Builder, fromLine, fromCol, endLine, endCol int) {
+	p.w.AppendScrollbackSelection(buf, fromLine, fromCol, endLine, endCol)
 }
 
 // ScrollOffset is how many lines the window is scrolled back.

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	uv "github.com/charmbracelet/ultraviolet"
+	"tuios.dev/vt/snapshot"
 )
 
 const (
@@ -20,22 +21,38 @@ const ErrVerbNoRowIDs = "no_row_ids"
 
 type historyCounter interface{ HistoryDropped() int64 }
 
+func snapshotScrollbackFirst(sbLen, maxScrollback int) int {
+	if maxScrollback == 0 {
+		maxScrollback = DefaultStateScrollback
+	}
+	if maxScrollback < 0 {
+		return sbLen
+	}
+	if sbLen > maxScrollback {
+		return sbLen - maxScrollback
+	}
+	return 0
+}
+
 // GetTerminalStateIDs is GetTerminalState for a stream: it also returns the
 // id of the first history row the state carries, and false when the pane's
 // emulator gives no ids.
 func (p *PTY) GetTerminalStateIDs(maxScrollback int) (*TerminalState, int64, bool) {
 	p.terminalMu.RLock()
-	defer p.terminalMu.RUnlock()
 	if p.terminal == nil {
+		p.terminalMu.RUnlock()
 		return nil, 0, false
 	}
-	state := TerminalStateOf(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, 0)
+	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, 0)
 	state.Seq = p.vtSeq
 	hc, ok := p.terminal.(historyCounter)
-	if !ok {
-		return state, 0, false
+	var first int64
+	if ok {
+		first = hc.HistoryDropped() + int64(snapshotScrollbackFirst(state.ScrollbackLen, maxScrollback))
 	}
-	return state, hc.HistoryDropped() + int64(state.ScrollbackLen-len(state.Scrollback)), true
+	p.terminalMu.RUnlock()
+	finish()
+	return state, first, ok
 }
 
 func (ps *paneStream) writeHistoryID() error {

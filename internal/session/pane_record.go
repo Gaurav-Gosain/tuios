@@ -339,7 +339,7 @@ func (r *paneRecorder) end(reason string) {
 
 func (r *paneRecorder) subscribe() *verbError {
 	for attempt := 0; ; attempt++ {
-		st := r.pty.GetTerminalState(recordScrollback, 0)
+		st := r.pty.GetTerminalStatePacked(recordScrollback, 0)
 		if st == nil {
 			return newVerbError(ErrVerbInternal, "record-pane: the pane has no terminal to record")
 		}

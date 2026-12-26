@@ -466,7 +466,8 @@ func newViewTerm(w, h int) vt.Terminal {
 }
 
 func keyframe(t vt.Terminal) []byte {
-	st := snapshot.Capture(t, t.Width(), t.Height(), -1, 0)
+	st, finish := snapshot.CapturePacked(t, t.Width(), t.Height(), -1, 0)
+	finish()
 	return append([]byte("\x1bc"), snapshot.Replay(st)...)
 }
 

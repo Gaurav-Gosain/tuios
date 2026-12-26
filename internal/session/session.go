@@ -4506,16 +4506,24 @@ func (p *PTY) GetTerminalStatePacked(maxScrollback, have int) *TerminalState {
 	return state
 }
 
-func (p *PTY) terminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, paneGraphics) {
+func (p *PTY) captureTerminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, func(), paneGraphics) {
 	p.terminalMu.RLock()
 	if p.terminal == nil {
 		p.terminalMu.RUnlock()
-		return nil, paneGraphics{}
+		return nil, func() {}, paneGraphics{}
 	}
 	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have)
 	state.Seq = p.vtSeq
 	gfx := p.graphicsLocked(nil, graphics)
 	p.terminalMu.RUnlock()
+	return state, finish, gfx
+}
+
+func (p *PTY) terminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, paneGraphics) {
+	state, finish, gfx := p.captureTerminalStatePacked(maxScrollback, have, graphics)
+	if state == nil {
+		return nil, gfx
+	}
 	finish()
 	if gfx.remap {
 		_ = RemapSixelMarkers(state, gfx.keep)

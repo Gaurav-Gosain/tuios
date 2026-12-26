@@ -16,14 +16,16 @@ const allowHistory = "//tuios:allow-history"
 var historyDirs = []string{"internal/app", "internal/input"}
 
 var historyMethods = map[string]bool{
-	"ScrollbackLen":         true,
-	"ScrollbackLine":        true,
-	"ScrollbackRows":        true,
-	"ScrollbackText":        true,
-	"ScrollbackSoftWrapped": true,
-	"ScrollbackPadded":      true,
-	"ScrollbackGeneration":  true,
-	"CopyScrollback":        true,
+	"ScrollbackLen":             true,
+	"ScrollbackLine":            true,
+	"ScrollbackRows":            true,
+	"ScrollbackText":            true,
+	"SearchScrollback":          true,
+	"AppendScrollbackSelection": true,
+	"ScrollbackSoftWrapped":     true,
+	"ScrollbackPadded":          true,
+	"ScrollbackGeneration":      true,
+	"CopyScrollback":            true,
 }
 
 // TestPaneHistoryIsReadThroughTheWindow is the history lint. The client's

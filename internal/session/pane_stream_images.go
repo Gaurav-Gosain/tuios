@@ -6,6 +6,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"tuios.dev/vt"
+	"tuios.dev/vt/snapshot"
 )
 
 const (
@@ -19,19 +20,25 @@ func (p *PTY) streamState(maxScrollback int, images bool) (*TerminalState, int64
 		return st, first, ids, paneGraphics{}
 	}
 	p.terminalMu.RLock()
-	defer p.terminalMu.RUnlock()
 	if p.terminal == nil {
+		p.terminalMu.RUnlock()
 		return nil, 0, false, paneGraphics{}
 	}
-	st := TerminalStateOf(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, 0)
+	st, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, 0)
 	st.Seq = p.vtSeq
-	gfx := p.graphicsLocked(st, true)
+	gfx := p.graphicsLocked(nil, true)
 	gfx.numbers = p.terminal.KittyGuestImagesState()
 	hc, ok := p.terminal.(historyCounter)
-	if !ok {
-		return st, 0, false, gfx
+	var first int64
+	if ok {
+		first = hc.HistoryDropped() + int64(snapshotScrollbackFirst(st.ScrollbackLen, maxScrollback))
 	}
-	return st, hc.HistoryDropped() + int64(st.ScrollbackLen-len(st.Scrollback)), true, gfx
+	p.terminalMu.RUnlock()
+	finish()
+	if gfx.remap {
+		_ = RemapSixelMarkers(st, gfx.keep)
+	}
+	return st, first, ok, gfx
 }
 
 func (p *PTY) imageCell() [2]int {

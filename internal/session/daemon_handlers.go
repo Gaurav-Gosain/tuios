@@ -929,13 +929,34 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 	if payload.IncludeScrollback {
 		maxScrollback = payload.MaxScrollbackLines
 	}
-	var state *TerminalState
-	var graphics paneGraphics
 	if payload.Packed {
-		state, graphics = pty.terminalStatePacked(maxScrollback, payload.HaveScrollback, payload.Graphics)
-	} else {
-		state, graphics = pty.terminalState(maxScrollback, payload.HaveScrollback, payload.Graphics)
+		state, finish, graphics := pty.captureTerminalStatePacked(maxScrollback, payload.HaveScrollback, payload.Graphics)
+		send := func() error {
+			if state != nil {
+				finish()
+				if graphics.remap {
+					_ = RemapSixelMarkers(state, graphics.keep)
+				}
+			}
+			return d.reply(cs, msg, MsgTerminalState, &TerminalStatePayload{
+				PTYID:    payload.PTYID,
+				State:    state,
+				Graphics: graphics.kitty,
+				Sixels:   graphics.sixels,
+			})
+		}
+		if msg.ReqID != 0 {
+			if d.goTracked(func() {
+				if err := send(); err != nil {
+					debugLog("[DAEMON] async terminal state reply for %s: %v", shortID(payload.PTYID), err)
+				}
+			}) {
+				return nil
+			}
+		}
+		return send()
 	}
+	state, graphics := pty.terminalState(maxScrollback, payload.HaveScrollback, payload.Graphics)
 	return d.reply(cs, msg, MsgTerminalState, &TerminalStatePayload{
 		PTYID:    payload.PTYID,
 		State:    state,
