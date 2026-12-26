@@ -126,8 +126,8 @@ func stringSyncMap(m *sync.Map) map[string]string {
 	var out map[string]string
 	m.Range(func(k, v any) bool {
 		key, _ := k.(string)
-		val, _ := v.(string)
-		if key == "" {
+		val, ok := v.(string)
+		if !ok || key == "" {
 			return true
 		}
 		if out == nil {

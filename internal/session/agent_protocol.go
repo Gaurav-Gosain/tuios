@@ -1,6 +1,7 @@
 package session
 
 import (
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,6 +36,9 @@ func (d *Daemon) protocolPTYExited(sess *Session, windowID, ptyID string) {
 
 func (d *Daemon) paneProtocol(windowID string) string {
 	if v, ok := d.protocolPanes.Load(windowID); ok {
+		if child, ok := v.(shellProtocol); ok {
+			return child.protocol
+		}
 		p, _ := v.(string)
 		return p
 	}
@@ -84,4 +88,63 @@ func (d *Daemon) protocolArgv(protocol, harness, resume string, agentArgv []stri
 	}
 	out = append(out, "--")
 	return append(out, argv...), nil
+}
+
+type shellProtocol struct {
+	protocol string
+	pid      int
+	done     <-chan struct{}
+}
+
+func (d *Daemon) followShellProtocol(cs *connState, sess *Session, target string) {
+	if cs == nil || cs.done == nil || cs.peerPID <= 1 || cs.viaLink {
+		return
+	}
+	w, ok := findWindowStateByTarget(sess, target)
+	if !ok || d.paneProtocol(w.ID) != "" {
+		return
+	}
+	info, running := d.foregroundResolver(sess)(w.PTYID)
+	if !running || info.pid != cs.peerPID || len(info.argv) < 3 || info.argv[1] != "agent-proto" {
+		return
+	}
+	protocol := ""
+	for i, arg := range info.argv[2:] {
+		if arg == "--" {
+			break
+		}
+		if arg == "--protocol" && i+3 < len(info.argv) {
+			protocol = info.argv[i+3]
+			break
+		}
+		if value, ok := strings.CutPrefix(arg, "--protocol="); ok {
+			protocol = value
+			break
+		}
+	}
+	if agentproto.CheckProtocol(protocol) != nil {
+		return
+	}
+	exe, err := d.toolBinary()
+	if err != nil {
+		return
+	}
+	bin, err := os.Stat(exe)
+	if err != nil {
+		return
+	}
+	proc, err := os.Stat(info.exe)
+	if err != nil || !os.SameFile(bin, proc) {
+		return
+	}
+	child := shellProtocol{protocol, info.pid, cs.done}
+	if _, loaded := d.protocolPanes.LoadOrStore(w.ID, child); loaded {
+		return
+	}
+	go func() {
+		<-child.done
+		if d.protocolPanes.CompareAndDelete(w.ID, child) {
+			d.protoTurns.forget(w.ID)
+		}
+	}()
 }

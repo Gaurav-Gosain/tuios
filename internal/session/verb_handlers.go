@@ -1661,6 +1661,9 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 		}
 		return nil, mapResolveErr(err, sess)
 	}
+	if applied && p.Activity == nil && p.Harness != "" && state != AgentStateNone {
+		d.followShellProtocol(cs, sess, target)
+	}
 	recorded := false
 	if p.Activity != nil && windowID != "" && guard == "" && !refusedAsForeign(reason) {
 		d.recordAgentActivity(sess, windowID, p.Activity, effective)

@@ -700,8 +700,12 @@ func (d *Daemon) agentInFront(sess *Session, w WindowState) (pid int, front bool
 	if !running {
 		return 0, false
 	}
-	if d.paneProtocol(w.ID) != "" {
-		return info.pid, info.atShell() && len(info.argv) >= 2 && info.argv[1] == "agent-proto"
+	if v, ok := d.protocolPanes.Load(w.ID); ok {
+		own := info.atShell()
+		if child, manual := v.(shellProtocol); manual {
+			own = child.pid == info.pid
+		}
+		return info.pid, own && len(info.argv) >= 2 && info.argv[1] == "agent-proto"
 	}
 	if plainShell(info) {
 		return 0, false
