@@ -66,11 +66,7 @@ func (s *Shim) selectDirection(target *pane, dir byte) error {
 	return err
 }
 
-func (s *Shim) lastPane(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) lastPane(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -97,10 +93,10 @@ func (s *Shim) lastPane(name string, args []string) (string, []string, error) {
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) stepWindow(name string, args []string, step int) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
+func (s *Shim) stepWindow(p Parsed) (string, []string, error) {
+	step := 1
+	if p.cmd == "previous-window" {
+		step = -1
 	}
 	v, err := s.loadView()
 	if err != nil {
@@ -149,19 +145,7 @@ func (s *Shim) stepWindow(name string, args []string, step int) (string, []strin
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) nextWindow(name string, args []string) (string, []string, error) {
-	return s.stepWindow(name, args, 1)
-}
-
-func (s *Shim) previousWindow(name string, args []string) (string, []string, error) {
-	return s.stepWindow(name, args, -1)
-}
-
-func (s *Shim) breakPane(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) breakPane(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -213,11 +197,7 @@ func (s *Shim) breakPane(name string, args []string) (string, []string, error) {
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) joinPane(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) joinPane(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -263,18 +243,11 @@ func (s *Shim) joinPane(name string, args []string) (string, []string, error) {
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) swapPane(name string, args []string) (string, []string, error) {
-	if _, err := parseFlags(name, specs[name], args); err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) swapPane(Parsed) (string, []string, error) {
 	return OutcomeUnsupported, nil, errors.New("swap-pane: not supported, tuios places panes itself")
 }
 
-func (s *Shim) renameSession(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) renameSession(p Parsed) (string, []string, error) {
 	if len(p.Args) != 1 {
 		return OutcomeError, nil, errors.New("rename-session: give exactly one new name")
 	}

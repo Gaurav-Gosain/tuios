@@ -253,11 +253,7 @@ func (s *Shim) topBuffer() (string, error) {
 	return top.name, nil
 }
 
-func (s *Shim) loadBuffer(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) loadBuffer(p Parsed) (string, []string, error) {
 	if len(p.Args) != 1 {
 		return OutcomeError, nil, errors.New("load-buffer: give one path, or - for the standard input")
 	}
@@ -299,11 +295,7 @@ func (s *Shim) loadBuffer(name string, args []string) (string, []string, error) 
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) setBuffer(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) setBuffer(p Parsed) (string, []string, error) {
 	var detail []string
 	if p.Has('w') {
 		detail = append(detail, "set-buffer -w (copy to the clipboard) ignored")
@@ -313,12 +305,12 @@ func (s *Shim) setBuffer(name string, args []string) (string, []string, error) {
 	}
 	data := p.Args[0]
 	buf, _ := p.Value('b')
-	newBuf := buf == "" && err == nil
+	newBuf := buf == ""
 	if newBuf {
-		buf, err = s.newBufferName()
-	}
-	if err != nil {
-		return OutcomeError, detail, err
+		var err error
+		if buf, err = s.newBufferName(); err != nil {
+			return OutcomeError, detail, err
+		}
 	}
 	if p.Has('a') && !newBuf {
 		if s.daemonBuffers() {
@@ -346,13 +338,10 @@ func pasteText(data string, raw bool, sep string) string {
 	return vt.SanitizePaste(data)
 }
 
-func (s *Shim) pasteBuffer(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) pasteBuffer(p Parsed) (string, []string, error) {
 	buf, named := p.Value('b')
 	if !named {
+		var err error
 		if buf, err = s.topBuffer(); err != nil {
 			return OutcomeError, nil, err
 		}
@@ -410,13 +399,10 @@ func (s *Shim) pasteBuffer(name string, args []string) (string, []string, error)
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) deleteBuffer(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) deleteBuffer(p Parsed) (string, []string, error) {
 	buf, named := p.Value('b')
 	if !named {
+		var err error
 		if buf, err = s.topBuffer(); err != nil {
 			return OutcomeError, nil, err
 		}

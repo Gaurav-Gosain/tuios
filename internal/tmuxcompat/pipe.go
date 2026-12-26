@@ -2,16 +2,7 @@ package tmuxcompat
 
 import "errors"
 
-func init() {
-	commands["pipe-pane"] = (*Shim).pipePane
-	specs["pipe-pane"] = spec{bools: "IOo", values: "t"}
-}
-
-func (s *Shim) pipePane(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) pipePane(p Parsed) (string, []string, error) {
 	if len(p.Args) > 1 {
 		return OutcomeError, nil, errors.New("too many arguments")
 	}

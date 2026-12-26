@@ -111,12 +111,14 @@ func SplitCommands(words []string) [][]string {
 }
 
 type spec struct {
+	run    func(*Shim, Parsed) (string, []string, error)
 	bools  string
 	values string
 }
 
 // Parsed is one command's flags and positional arguments.
 type Parsed struct {
+	cmd   string
 	flags map[byte]bool
 	vals  map[byte][]string
 	// Args are the positional arguments, after the flags or after "--".
@@ -148,7 +150,7 @@ func (e errUnknownFlag) Error() string {
 }
 
 func parseFlags(cmd string, sp spec, args []string) (Parsed, error) {
-	p := Parsed{flags: map[byte]bool{}, vals: map[byte][]string{}}
+	p := Parsed{cmd: cmd, flags: map[byte]bool{}, vals: map[byte][]string{}}
 	i := 0
 	for i < len(args) {
 		a := args[i]

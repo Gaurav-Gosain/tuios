@@ -137,11 +137,7 @@ func (s *Shim) envTarget(p Parsed) (string, error) {
 	return envScope(sv), nil
 }
 
-func (s *Shim) showEnvironment(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) showEnvironment(p Parsed) (string, []string, error) {
 	if len(p.Args) > 1 {
 		return OutcomeError, nil, errors.New("show-environment: give at most one variable")
 	}
@@ -200,11 +196,7 @@ func escapeDoubleQuoted(v string) string {
 	return b.String()
 }
 
-func (s *Shim) setEnvironment(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) setEnvironment(p Parsed) (string, []string, error) {
 	if len(p.Args) == 0 {
 		return OutcomeError, nil, errors.New("empty variable name")
 	}

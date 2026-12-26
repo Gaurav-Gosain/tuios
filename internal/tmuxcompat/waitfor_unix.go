@@ -76,11 +76,7 @@ func sockets(dir string, kind byte) []string {
 	return out
 }
 
-func (s *Shim) waitFor(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) waitFor(p Parsed) (string, []string, error) {
 	if len(p.Args) != 1 {
 		return OutcomeError, nil, errors.New("wait-for: give one channel")
 	}

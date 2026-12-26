@@ -13,11 +13,7 @@ type timeoutCaller interface {
 
 const popupWait = 24 * time.Hour
 
-func (s *Shim) displayPopup(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) displayPopup(p Parsed) (string, []string, error) {
 	if p.Has('C') {
 		return OutcomeUnsupported, nil, errors.New("display-popup -C: not supported, a tuios popup closes when its command exits")
 	}

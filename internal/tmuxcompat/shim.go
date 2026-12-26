@@ -81,96 +81,50 @@ type Shim struct {
 	depth       int
 }
 
-type handler func(s *Shim, name string, args []string) (string, []string, error)
-
-var commands = map[string]handler{
-	"split-window":        (*Shim).splitWindow,
-	"new-window":          (*Shim).newWindow,
-	"send-keys":           (*Shim).sendKeys,
-	"capture-pane":        (*Shim).capturePane,
-	"display-message":     (*Shim).displayMessage,
-	"list-panes":          (*Shim).listPanes,
-	"list-windows":        (*Shim).listWindows,
-	"list-sessions":       (*Shim).listSessions,
-	"has-session":         (*Shim).hasSession,
-	"kill-pane":           (*Shim).killPane,
-	"clear-history":       (*Shim).clearHistory,
-	"kill-window":         (*Shim).killWindow,
-	"select-pane":         (*Shim).selectPane,
-	"select-window":       (*Shim).selectWindow,
-	"rename-window":       (*Shim).renameWindow,
-	"respawn-pane":        (*Shim).respawnPane,
-	"load-buffer":         (*Shim).loadBuffer,
-	"set-buffer":          (*Shim).setBuffer,
-	"paste-buffer":        (*Shim).pasteBuffer,
-	"delete-buffer":       (*Shim).deleteBuffer,
-	"list-clients":        (*Shim).listClients,
-	"detach-client":       (*Shim).detachClient,
-	"show-options":        (*Shim).showOptions,
-	"show-window-options": (*Shim).showOptions,
-	"new-session":         (*Shim).newSession,
-	"last-pane":           (*Shim).lastPane,
-	"next-window":         (*Shim).nextWindow,
-	"previous-window":     (*Shim).previousWindow,
-	"break-pane":          (*Shim).breakPane,
-	"join-pane":           (*Shim).joinPane,
-	"move-pane":           (*Shim).joinPane,
-	"swap-pane":           (*Shim).swapPane,
-	"rename-session":      (*Shim).renameSession,
-	"show-buffer":         (*Shim).showBuffer,
-	"save-buffer":         (*Shim).saveBuffer,
-	"list-buffers":        (*Shim).listBuffers,
-	"show-environment":    (*Shim).showEnvironment,
-	"set-environment":     (*Shim).setEnvironment,
-	"wait-for":            (*Shim).waitFor,
-	"display-popup":       (*Shim).displayPopup,
-}
-
 var specs = map[string]spec{
-	"split-window":        {bools: "bdfhvPZ", values: "celpFt"},
-	"new-window":          {bools: "dP", values: "ceFnt"},
-	"send-keys":           {bools: "HlR", values: "Nt"},
-	"capture-pane":        {bools: "eJNpq", values: "ESt"},
-	"display-message":     {bools: "Nlpv", values: "cdtF"},
-	"list-panes":          {bools: "as", values: "Ft"},
-	"list-windows":        {bools: "a", values: "Ft"},
-	"list-sessions":       {values: "F"},
-	"has-session":         {values: "t"},
-	"kill-pane":           {values: "t"},
-	"clear-history":       {bools: "H", values: "t"},
-	"kill-window":         {values: "t"},
-	"select-pane":         {bools: "DLRUZ", values: "tTP"},
-	"select-window":       {values: "t"},
-	"rename-window":       {values: "t"},
-	"respawn-pane":        {bools: "k", values: "cet"},
-	"load-buffer":         {bools: "w", values: "bt"},
-	"set-buffer":          {bools: "aw", values: "btn"},
-	"paste-buffer":        {bools: "dpr", values: "bst"},
-	"delete-buffer":       {values: "b"},
-	"list-clients":        {values: "Ft"},
-	"detach-client":       {bools: "a", values: "st"},
-	"show-options":        {bools: "AgHpqsvw", values: "t"},
-	"show-window-options": {bools: "gv", values: "t"},
+	"pipe-pane":           {run: (*Shim).pipePane, bools: "IOo", values: "t"},
+	"split-window":        {run: (*Shim).splitWindow, bools: "bdfhvPZ", values: "celpFt"},
+	"new-window":          {run: (*Shim).newWindow, bools: "dP", values: "ceFnt"},
+	"send-keys":           {run: (*Shim).sendKeys, bools: "HlR", values: "Nt"},
+	"capture-pane":        {run: (*Shim).capturePane, bools: "eJNpq", values: "ESt"},
+	"display-message":     {run: (*Shim).displayMessage, bools: "Nlpv", values: "cdtF"},
+	"list-panes":          {run: (*Shim).listPanes, bools: "as", values: "Ft"},
+	"list-windows":        {run: (*Shim).listWindows, bools: "a", values: "Ft"},
+	"list-sessions":       {run: (*Shim).listSessions, values: "F"},
+	"has-session":         {run: (*Shim).hasSession, values: "t"},
+	"kill-pane":           {run: (*Shim).killPane, values: "t"},
+	"clear-history":       {run: (*Shim).clearHistory, bools: "H", values: "t"},
+	"kill-window":         {run: (*Shim).killWindow, values: "t"},
+	"select-pane":         {run: (*Shim).selectPane, bools: "DLRUZ", values: "tTP"},
+	"select-window":       {run: (*Shim).selectWindow, values: "t"},
+	"rename-window":       {run: (*Shim).renameWindow, values: "t"},
+	"respawn-pane":        {run: (*Shim).respawnPane, bools: "k", values: "cet"},
+	"load-buffer":         {run: (*Shim).loadBuffer, bools: "w", values: "bt"},
+	"set-buffer":          {run: (*Shim).setBuffer, bools: "aw", values: "btn"},
+	"paste-buffer":        {run: (*Shim).pasteBuffer, bools: "dpr", values: "bst"},
+	"delete-buffer":       {run: (*Shim).deleteBuffer, values: "b"},
+	"list-clients":        {run: (*Shim).listClients, values: "Ft"},
+	"detach-client":       {run: (*Shim).detachClient, bools: "a", values: "st"},
+	"show-options":        {run: (*Shim).showOptions, bools: "AgHpqsvw", values: "t"},
+	"show-window-options": {run: (*Shim).showOptions, bools: "gv", values: "t"},
 	"set-option":          {bools: "aFgopqsuUw", values: "t"},
 	"set-window-option":   {bools: "aFgoqu", values: "t"},
 	"new-session":         {bools: "AdDEPX", values: "cefFnstxy"},
-	"last-pane":           {bools: "Z", values: "t"},
-	"next-window":         {values: "t"},
-	"previous-window":     {values: "t"},
-	"break-pane":          {bools: "dP", values: "Fnst"},
-	"join-pane":           {bools: "bdfhv", values: "lst"},
-	"move-pane":           {bools: "bdfhv", values: "lst"},
-	"swap-pane":           {bools: "dDUZ", values: "st"},
-	"rename-session":      {values: "t"},
-	"show-buffer":         {values: "b"},
-	"save-buffer":         {bools: "a", values: "b"},
-	"list-buffers":        {values: "Ff"},
-	"show-environment":    {bools: "ghs", values: "t"},
-	"set-environment":     {bools: "Fghru", values: "t"},
-	"run-shell":           {bools: "bC", values: "cdt"},
-	"if-shell":            {bools: "bF", values: "t"},
-	"wait-for":            {bools: "LSU"},
-	"display-popup":       {bools: "BCE", values: "bcdehsStTwxy"},
+	"last-pane":           {run: (*Shim).lastPane, bools: "Z", values: "t"},
+	"next-window":         {run: (*Shim).stepWindow, values: "t"},
+	"previous-window":     {run: (*Shim).stepWindow, values: "t"},
+	"break-pane":          {run: (*Shim).breakPane, bools: "dP", values: "Fnst"},
+	"join-pane":           {run: (*Shim).joinPane, bools: "bdfhv", values: "lst"},
+	"move-pane":           {run: (*Shim).joinPane, bools: "bdfhv", values: "lst"},
+	"swap-pane":           {run: (*Shim).swapPane, bools: "dDUZ", values: "st"},
+	"rename-session":      {run: (*Shim).renameSession, values: "t"},
+	"show-buffer":         {run: (*Shim).showBuffer, values: "b"},
+	"save-buffer":         {run: (*Shim).saveBuffer, bools: "a", values: "b"},
+	"list-buffers":        {run: (*Shim).listBuffers, values: "Ff"},
+	"show-environment":    {run: (*Shim).showEnvironment, bools: "ghs", values: "t"},
+	"set-environment":     {run: (*Shim).setEnvironment, bools: "Fghru", values: "t"},
+	"wait-for":            {run: (*Shim).waitFor, bools: "LSU"},
+	"display-popup":       {run: (*Shim).displayPopup, bools: "BCE", values: "bcdehsStTwxy"},
 }
 
 var textCommands = []string{"send-keys", "split-window", "new-window", "respawn-pane", "set-buffer", "new-session",
@@ -197,7 +151,7 @@ func redact(argv []string) []string {
 			out = append(out, ";")
 		}
 		name, lookupErr := lookupCommand(cmd[0])
-		_, answered := commands[name]
+		answered := specs[name].run != nil || name == "new-session"
 		switch {
 		case lookupErr != nil:
 			out = append(out, "<unknown command>")
@@ -316,8 +270,15 @@ func (s *Shim) runOne(word string, args []string) (string, []string, error) {
 		}
 		return OutcomeUnsupported, nil, err
 	}
-	if h, ok := commands[name]; ok {
-		o, d, err := h(s, name, args)
+	if name == "new-session" {
+		return s.newSession(name, args)
+	}
+	if sp := specs[name]; sp.run != nil {
+		p, err := parseFlags(name, sp, args)
+		if err != nil {
+			return OutcomeUnsupported, nil, err
+		}
+		o, d, err := sp.run(s, p)
 		if _, ok := errors.AsType[errUnknownFlag](err); ok {
 			return OutcomeUnsupported, d, err
 		}
@@ -467,11 +428,7 @@ func (s *Shim) printNew(id, format, cwd string) []string {
 	return detail
 }
 
-func (s *Shim) splitWindow(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) splitWindow(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -497,11 +454,7 @@ func (s *Shim) splitWindow(name string, args []string) (string, []string, error)
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) newWindow(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) newWindow(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -566,11 +519,7 @@ func (s *Shim) newWindow(name string, args []string) (string, []string, error) {
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) sendKeys(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) sendKeys(p Parsed) (string, []string, error) {
 	var detail []string
 	if p.Has('R') {
 		detail = append(detail, "send-keys -R (reset the terminal) ignored")
@@ -640,11 +589,7 @@ func captureLine(val string, dash int) (int, error) {
 	return n, nil
 }
 
-func (s *Shim) capturePane(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) capturePane(p Parsed) (string, []string, error) {
 	if !p.Has('p') {
 		return OutcomeUnsupported, nil, errors.New("capture-pane: only -p (print) is supported")
 	}
@@ -700,11 +645,7 @@ func (s *Shim) capturePane(name string, args []string) (string, []string, error)
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) displayMessage(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) displayMessage(p Parsed) (string, []string, error) {
 	format := strings.Join(p.Args, " ")
 	if f, ok := p.Value('F'); ok {
 		if format != "" {
@@ -742,11 +683,7 @@ func (s *Shim) displayMessage(name string, args []string) (string, []string, err
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) listPanes(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) listPanes(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -791,11 +728,7 @@ func (s *Shim) listPanes(name string, args []string) (string, []string, error) {
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) listWindows(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) listWindows(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -841,11 +774,7 @@ func (s *Shim) listWindows(name string, args []string) (string, []string, error)
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) listSessions(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) listSessions(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -863,11 +792,7 @@ func (s *Shim) listSessions(name string, args []string) (string, []string, error
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) hasSession(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) hasSession(p Parsed) (string, []string, error) {
 	tv, _ := p.Value('t')
 	sess := tv
 	if before, _, ok := strings.Cut(tv, ":"); ok {
@@ -889,11 +814,7 @@ func (s *Shim) hasSession(name string, args []string) (string, []string, error) 
 	return OutcomeOK, nil, errfmt.Errorf("can't find session: %s", sess)
 }
 
-func (s *Shim) killPane(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) killPane(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -909,11 +830,7 @@ func (s *Shim) killPane(name string, args []string) (string, []string, error) {
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) clearHistory(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) clearHistory(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -929,11 +846,7 @@ func (s *Shim) clearHistory(name string, args []string) (string, []string, error
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) killWindow(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) killWindow(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -951,11 +864,7 @@ func (s *Shim) killWindow(name string, args []string) (string, []string, error) 
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) selectPane(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) selectPane(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -989,11 +898,7 @@ func (s *Shim) selectPane(name string, args []string) (string, []string, error) 
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) selectWindow(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) selectWindow(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -1009,11 +914,7 @@ func (s *Shim) selectWindow(name string, args []string) (string, []string, error
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) renameWindow(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) renameWindow(p Parsed) (string, []string, error) {
 	if len(p.Args) != 1 {
 		return OutcomeError, nil, errors.New("rename-window: give exactly one new name")
 	}
@@ -1032,11 +933,7 @@ func (s *Shim) renameWindow(name string, args []string) (string, []string, error
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) respawnPane(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) respawnPane(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err

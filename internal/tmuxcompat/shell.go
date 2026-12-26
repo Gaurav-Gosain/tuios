@@ -14,8 +14,8 @@ import (
 const maxShellDepth = 10
 
 func init() {
-	commands["run-shell"] = (*Shim).runShell
-	commands["if-shell"] = (*Shim).ifShell
+	specs["run-shell"] = spec{run: (*Shim).runShell, bools: "bC", values: "cdt"}
+	specs["if-shell"] = spec{run: (*Shim).ifShell, bools: "bF", values: "t"}
 }
 
 type statusError struct {
@@ -71,11 +71,7 @@ func (s *Shim) runCommands(line string) (string, []string, error) {
 	return outcome, detail, nil
 }
 
-func (s *Shim) runShell(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) runShell(p Parsed) (string, []string, error) {
 	if len(p.Args) > 1 {
 		return OutcomeError, nil, errors.New("too many arguments")
 	}
@@ -123,11 +119,7 @@ func (s *Shim) runShell(name string, args []string) (string, []string, error) {
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) ifShell(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) ifShell(p Parsed) (string, []string, error) {
 	if len(p.Args) < 2 {
 		return OutcomeError, nil, errors.New("too few arguments")
 	}

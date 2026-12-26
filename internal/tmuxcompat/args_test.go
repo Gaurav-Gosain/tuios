@@ -171,3 +171,23 @@ func TestShimSocketPathsCompareResolved(t *testing.T) {
 		t.Error("another path is taken as the shim's socket")
 	}
 }
+
+func TestDispatchFlagErrors(t *testing.T) {
+	s := &Shim{}
+	for _, tc := range []struct{ cmd, arg, want string }{
+		{"splitw", "-?", "split-window: unknown flag -?"},
+		{"show-window-options", "-t", "show-window-options: -t needs a value"},
+		{"next-window", "-t", "next-window: -t needs a value"},
+		{"previous-window", "-?", "previous-window: unknown flag -?"},
+		{"swap-pane", "-?", "swap-pane: unknown flag -?"},
+		{"wait-for", "-?", "wait-for: unknown flag -?"},
+		{"pipe-pane", "-t", "pipe-pane: -t needs a value"},
+		{"run-shell", "-t", "run-shell: -t needs a value"},
+		{"if-shell", "-?", "if-shell: unknown flag -?"},
+	} {
+		outcome, detail, err := s.runOne(tc.cmd, []string{tc.arg})
+		if outcome != OutcomeUnsupported || detail != nil || err == nil || err.Error() != tc.want {
+			t.Errorf("%s %s: got %q, %v, %v, want unsupported with %q", tc.cmd, tc.arg, outcome, detail, err, tc.want)
+		}
+	}
+}

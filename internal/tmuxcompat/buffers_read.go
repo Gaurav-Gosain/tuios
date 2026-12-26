@@ -34,11 +34,7 @@ func (s *Shim) bufferOrError(p Parsed) (string, error) {
 	return data, nil
 }
 
-func (s *Shim) showBuffer(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) showBuffer(p Parsed) (string, []string, error) {
 	data, err := s.bufferOrError(p)
 	if err != nil {
 		return OutcomeError, nil, err
@@ -47,11 +43,7 @@ func (s *Shim) showBuffer(name string, args []string) (string, []string, error) 
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) saveBuffer(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) saveBuffer(p Parsed) (string, []string, error) {
 	if len(p.Args) != 1 {
 		return OutcomeError, nil, errors.New("save-buffer: give one path, or - for the standard output")
 	}
@@ -88,11 +80,7 @@ func (s *Shim) saveBuffer(name string, args []string) (string, []string, error) 
 	return OutcomeOK, nil, nil
 }
 
-func (s *Shim) listBuffers(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) listBuffers(p Parsed) (string, []string, error) {
 	list, err := s.buffers()
 	if err != nil {
 		return OutcomeError, nil, err

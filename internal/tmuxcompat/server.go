@@ -13,11 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-func (s *Shim) listClients(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) listClients(p Parsed) (string, []string, error) {
 	v, err := s.loadView()
 	if err != nil {
 		return OutcomeError, nil, err
@@ -59,11 +55,7 @@ func (s *Shim) listClients(name string, args []string) (string, []string, error)
 	return outcomeFor(detail), detail, nil
 }
 
-func (s *Shim) detachClient(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) detachClient(p Parsed) (string, []string, error) {
 	if len(p.Args) > 0 {
 		return OutcomeUnsupported, nil, errors.New("detach-client: the shim does not run a command on detach")
 	}
@@ -195,13 +187,9 @@ func (s *Shim) historyLimit() string {
 	return strconv.Itoa(config.DefaultScrollbackLines)
 }
 
-func (s *Shim) showOptions(name string, args []string) (string, []string, error) {
-	p, err := parseFlags(name, specs[name], args)
-	if err != nil {
-		return OutcomeUnsupported, nil, err
-	}
+func (s *Shim) showOptions(p Parsed) (string, []string, error) {
 	if len(p.Args) > 1 {
-		return OutcomeError, nil, errfmt.Errorf("%s: give at most one option", name)
+		return OutcomeError, nil, errfmt.Errorf("%s: give at most one option", p.cmd)
 	}
 	valueOnly := p.Has('v')
 	if len(p.Args) == 1 {
@@ -229,7 +217,7 @@ func (s *Shim) showOptions(name string, args []string) (string, []string, error)
 	}
 	scope := byte('g')
 	switch {
-	case name == "show-window-options" || p.Has('w'):
+	case p.cmd == "show-window-options" || p.Has('w'):
 		scope = 'w'
 	case p.Has('s'):
 		scope = 's'
