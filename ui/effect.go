@@ -59,7 +59,6 @@ func (f *Frame) shadeID(id uint16) uint16 {
 type lipKey struct {
 	g, under token.Ground
 	st, us   token.State
-	bottom   bool
 }
 
 // Lips draws the half-block edges of surface r on ground g: ▄ in the
