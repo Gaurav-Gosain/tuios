@@ -422,6 +422,17 @@ func (s *Session) endHold() {
 }
 
 func (s *Session) onKey(ctx context.Context, k key, turns chan turnResult) bool {
+	if k.kind == keySteer || k.kind == keyStop {
+		if len(s.perms) > 0 || len(s.buf) != 0 || s.work != workTurn {
+			s.write(s.r.line("The pane changed. Check the pane before you try again."))
+			return false
+		}
+		if k.kind == keySteer {
+			s.steer(ctx, k.text)
+			return false
+		}
+		k.kind = keyCtrlC
+	}
 	if len(s.perms) > 0 {
 		return s.permissionKey(k)
 	}
@@ -466,6 +477,23 @@ func (s *Session) onKey(ctx context.Context, k key, turns chan turnResult) bool 
 		s.startTurn(ctx, text, turns)
 	}
 	return false
+}
+
+func (s *Session) steer(ctx context.Context, text string) {
+	agent, ok := s.Agent.(interface {
+		Steer(context.Context, string) error
+	})
+	if !ok || strings.TrimSpace(text) == "" {
+		s.write(s.r.line("The agent cannot take this message now. Use the queue."))
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := agent.Steer(ctx, text); err != nil {
+		s.write(s.r.line("The agent did not confirm the message. Check the turn before you try again."))
+		return
+	}
+	s.write(s.r.prompt(text))
 }
 
 func (s *Session) permissionKey(k key) bool {

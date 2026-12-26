@@ -218,6 +218,21 @@ func (c *Codex) Prompt(ctx context.Context, text string) (TurnResult, error) {
 	}
 }
 
+// Steer adds text only to the current turn.
+func (c *Codex) Steer(ctx context.Context, text string) error {
+	c.mu.Lock()
+	thread, turn := c.thread, c.turn
+	c.mu.Unlock()
+	if turn == "" {
+		return errfmt.Errorf("the agent has no active turn")
+	}
+	return c.conn.Call(ctx, "turn/steer", map[string]any{
+		"threadId":       thread,
+		"expectedTurnId": turn,
+		"input":          []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}},
+	}, nil)
+}
+
 // Cancel sends turn/interrupt for the running turn.
 func (c *Codex) Cancel() {
 	c.mu.Lock()

@@ -18,6 +18,8 @@ const (
 	keyCtrlD
 	keyCtrlU
 	keyPaste
+	keySteer
+	keyStop
 )
 
 type key struct {
@@ -27,18 +29,29 @@ type key struct {
 }
 
 const (
+	steerStart = "\x1b[>200~"
+	stopTurn   = "\x1b[>201~"
 	pasteStart = "\x1b[200~"
 	pasteEnd   = "\x1b[201~"
 )
 
+// TurnInput encodes a correction for the running turn. Empty text requests a stop.
+func TurnInput(text string) []byte {
+	if text == "" {
+		return []byte(stopTurn)
+	}
+	return []byte(steerStart + text + pasteEnd)
+}
+
 const maxPaste = 1 << 20
 
 type keyParser struct {
-	state   int
-	seq     []byte
-	pending []byte
-	paste   bytes.Buffer
-	tail    []byte
+	state     int
+	seq       []byte
+	pending   []byte
+	pasteKind keyKind
+	paste     bytes.Buffer
+	tail      []byte
 }
 
 const (
@@ -72,7 +85,7 @@ func (p *keyParser) feed(b []byte) []key {
 				p.tail = p.tail[:0]
 				s := strings.ReplaceAll(strings.ToValidUTF8(string(text), ""), "\r\n", "\n")
 				s = strings.ReplaceAll(s, "\r", "\n")
-				out = append(out, key{kind: keyPaste, text: s})
+				out = append(out, key{kind: p.pasteKind, text: s})
 				p.paste.Reset()
 				p.state = stGround
 			}
@@ -88,11 +101,19 @@ func (p *keyParser) feed(b []byte) []key {
 		case stCSI:
 			p.seq = append(p.seq, c)
 			if c >= 0x40 && c <= 0x7e {
-				if string(p.seq) == pasteStart {
+				switch string(p.seq) {
+				case stopTurn:
+					out = append(out, key{kind: keyStop})
+					p.state = stGround
+				case pasteStart, steerStart:
+					p.pasteKind = keyPaste
+					if string(p.seq) == steerStart {
+						p.pasteKind = keySteer
+					}
 					p.state = stPaste
 					p.paste.Reset()
 					p.tail = p.tail[:0]
-				} else {
+				default:
 					p.state = stGround
 				}
 				p.seq = p.seq[:0]
