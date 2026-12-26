@@ -30,7 +30,8 @@ func TestScrollbackTextMatchesDecodedLines(t *testing.T) {
 		case 4:
 			fmt.Fprintf(&b, "\x1b[38;2;10;200;100mrgb\x1b[m\tcol\t%d\r\n", i)
 		case 5:
-			b.WriteString(strings.Repeat(" ", 40) + "\r\n")
+			b.WriteString(strings.Repeat(" ", 40))
+			b.WriteString("\r\n")
 		}
 	}
 	if _, err := e.WriteString(b.String()); err != nil {

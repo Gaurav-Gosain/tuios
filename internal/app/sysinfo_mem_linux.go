@@ -55,7 +55,7 @@ func parseMemInfoPercent(r io.Reader) (float64, bool) {
 			*dst = v
 		}
 	}
-	if total == 0 {
+	if s.Err() != nil || total == 0 {
 		return 0, false
 	}
 	if !hasAvail {

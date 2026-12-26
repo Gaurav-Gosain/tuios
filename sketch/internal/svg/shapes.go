@@ -380,9 +380,7 @@ func DrawShape(shape string, w, h float64, a, line string) string {
 		wv := wave(w-8, h-8, a)
 		var out strings.Builder
 		for i := 0; i < 3; i++ {
-			out.WriteString(`<g transform="translate(` + js.Int((1-i)*4) + `,` + js.Int((i-1)*4) + `)">`)
-			out.WriteString(wv)
-			out.WriteString(`</g>`)
+			WriteStrings(&out, `<g transform="translate(`, js.Int((1-i)*4), `,`, js.Int((i-1)*4), `)">`, wv, `</g>`)
 		}
 		return out.String()
 	case "bow-rect":

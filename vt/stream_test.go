@@ -26,7 +26,8 @@ func TestStreamSimpleLinesEquivalence(t *testing.T) {
 		case 3:
 			fmt.Fprintf(&b, "\x1b[1;38;2;40;180;50m+\t\tadd(%d)\x1b[0m\r\n", i)
 		case 4:
-			b.WriteString(strings.Repeat("x", 40) + "\r\n")
+			b.WriteString(strings.Repeat("x", 40))
+			b.WriteString("\r\n")
 		case 5:
 			b.WriteString("   \t   \r\n")
 		case 6:
