@@ -2120,7 +2120,7 @@ var stateResendSnapshotTaken atomic.Pointer[func()]
 
 type pushSends struct {
 	toSender func()
-	toPeers  func()
+	toPeers  func() bool
 	fp       uint64
 }
 
@@ -2166,8 +2166,7 @@ func (s *Session) deliverPush(snap *SessionState, pushSeq uint64, prepare func(s
 		return
 	}
 	s.broadcastFP = sends.fp
-	s.broadcastFPSet = true
-	sends.toPeers()
+	s.broadcastFPSet = sends.toPeers()
 }
 
 var statePushSnapshotTaken atomic.Pointer[func()]

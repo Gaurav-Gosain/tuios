@@ -400,6 +400,7 @@ type connState struct {
 	lastActivity   time.Time
 	lastInput      atomic.Int64
 	attachSeq      uint64
+	attachSnapshot uint64
 	repliedSession string
 	agentRefused   atomic.Bool
 	forwardedHook  atomic.Bool
