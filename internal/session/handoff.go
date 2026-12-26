@@ -381,6 +381,9 @@ func (r *handoffRun) prepare() error {
 
 	r.undo = append(r.undo, d.resumeFinishes)
 	d.flushAgentEnds()
+	if len(d.ends.waiting()) != 0 {
+		return errors.New("Agent notices still need space in the outbox. Check the host connection and retry the upgrade.")
+	}
 	if !d.prepareSavedState() {
 		return d.saveRefusal()
 	}
@@ -801,7 +804,7 @@ func (d *Daemon) mailUnchanged(id uint64) bool {
 		return false
 	}
 	defer d.ends.sending.Unlock()
-	return len(d.ends.waiting()) == 0 && d.agents.highestID() == id
+	return len(d.ends.waiting()) == 0 && !d.outbox.file.pending() && d.agents.highestID() == id
 }
 
 func (d *Daemon) capturePendingStores(dr *handoffDaemon) {

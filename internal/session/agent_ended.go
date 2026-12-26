@@ -82,6 +82,7 @@ func (l *AgentLaunch) agentArgv(program string) []string {
 }
 
 type agentEnd struct {
+	at                    int64
 	session, window, name string
 	why                   string
 	resume                bool
@@ -96,6 +97,7 @@ type leadBatch struct {
 	urgent bool
 	alarm  uint64
 	timer  *time.Timer
+	due    time.Time
 }
 
 type agentEndTable struct {
@@ -154,7 +156,9 @@ func (t *agentEndTable) add(lead newsLead, now time.Time, ends []agentEnd, n chi
 	}
 	b := t.batchLocked(lead, now)
 	if len(ends) > 0 {
-		b.ends = append(b.ends, ends...)
+		for _, e := range ends {
+			b.addEnd(e)
+		}
 	} else {
 		b.addNews(n)
 	}
@@ -176,7 +180,22 @@ func (t *agentEndTable) add(lead newsLead, now time.Time, ends []agentEnd, n chi
 	t.armLocked(b, wait)
 }
 
+func (b *leadBatch) addEnd(e agentEnd) {
+	if b.lead.host != "" {
+		for i, old := range b.ends {
+			if old.window == e.window {
+				if old.at <= e.at {
+					b.ends[i] = e
+				}
+				return
+			}
+		}
+	}
+	b.ends = append(b.ends, e)
+}
+
 func (t *agentEndTable) armLocked(b *leadBatch, wait time.Duration) {
+	b.due = time.Now().Add(wait)
 	if b.timer != nil && b.timer.Stop() {
 		b.timer.Reset(wait)
 		return
@@ -417,7 +436,7 @@ func (d *Daemon) agentEnded(sess *Session, w *WindowState, why string, tellLead 
 		return
 	}
 	e := agentEnd{
-		session: sess.Name(), window: w.ID, name: windowNameOrID(*w), why: why,
+		session: sess.Name(), window: w.ID, name: windowNameOrID(*w), why: why, at: time.Now().UnixNano(),
 		resume: resumable, risky: o.risky, left: o.left,
 	}
 	for _, lead := range d.newsLeads(childLinkOf(w)) {

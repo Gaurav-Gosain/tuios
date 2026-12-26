@@ -65,6 +65,7 @@ type newsLine struct {
 }
 
 type newsFact struct {
+	process  bool
 	Window   string     `json:"window"`
 	State    AgentState `json:"state"`
 	At       int64      `json:"at"`
@@ -227,7 +228,7 @@ func (b *leadBatch) addNews(n childNews) {
 		return
 	}
 	n.finished = n.finished || b.news[i].finished
-	if b.news[i].gone != "" {
+	if b.lead.host == "" && b.news[i].gone != "" {
 		n.gone = b.news[i].gone
 	}
 	b.news[i] = n
@@ -580,12 +581,15 @@ func (d *Daemon) tellLead(lead newsLead, alarm uint64) {
 	relay := &newsRelay{As: lead.as, Keyed: lead.keyed}
 	for _, e := range b.ends {
 		if i := b.newsAt(e.window); i >= 0 {
+			if lead.host != "" && e.at != 0 && b.news[i].at > e.at && b.news[i].gone == "" {
+				continue
+			}
 			b.news[i].window = ""
 		}
 		switch {
 		case !d.leadMayRead(lead, e.session):
 		case lead.host != "":
-			relay.Facts = append(relay.Facts, newsFact{Window: e.window, Session: e.session, Name: e.name, Ended: e.why, State: AgentStateNone, At: time.Now().UnixNano()})
+			relay.Facts = append(relay.Facts, newsFact{Window: e.window, Session: e.session, Name: e.name, Ended: e.why, State: AgentStateNone, At: e.at, process: true})
 			lines = append(lines, newsLine{name: AgentName(e.name, 40), args: lead.args(e.session, e.window), text: "ended: " + e.why + "."})
 		default:
 			ends = append(ends, e)
@@ -795,16 +799,40 @@ func (d *Daemon) currentNews(e outboxEntry) (json.RawMessage, *newsRelay) {
 
 func (d *Daemon) mailFarLead(lead newsLead, subject, body string, relay *newsRelay, last bool) {
 	params := map[string]string{"session": lead.ref.Session, "to": lead.ref.Window, "from": taskByDaemon, "subject": cutUTF8(subject, agentMsgMaxSubject), "text": cutUTF8(body, agentMsgMaxText)}
+	var verr *verbError
 	if last {
 		params["from_host"] = linkSelfName(d.hostedPaneHostName())
-		_, _ = d.queueForHost(outboxEntry{Host: lead.host, Session: lead.ref.Session, To: lead.ref.Window, Params: mustJSON(params), News: relay}, "an upgrade starts")
+		_, verr = d.queueForHost(outboxEntry{Host: lead.host, Session: lead.ref.Session, To: lead.ref.Window, Params: mustJSON(params), News: relay}, "an upgrade starts")
+	} else {
+		_, verr = d.sendAgentMessageToHost(nil, lead.host, lead.ref.Session, lead.ref.Window, taskByDaemon, mustJSON(params), relay)
+	}
+	if verr == nil {
 		return
 	}
-	d.goTracked(func() {
-		if _, verr := d.sendAgentMessageToHost(nil, lead.host, lead.ref.Session, lead.ref.Window, taskByDaemon, mustJSON(params), relay); verr != nil {
-			LogBasic("News for %s on %s was not sent: %s", shortWindowID(lead.ref.Window), lead.host, verr.Message)
+	if verr.Code == ErrVerbRateLimited {
+		d.ends.retryNews(lead, relay)
+		return
+	}
+	LogBasic("News for %s on %s was not sent: %s", shortWindowID(lead.ref.Window), lead.host, verr.Message)
+}
+
+func (t *agentEndTable) retryNews(lead newsLead, relay *newsRelay) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed {
+		return
+	}
+	b := t.batchLocked(lead, time.Now())
+	for _, f := range relay.Facts {
+		if f.process {
+			b.addEnd(agentEnd{window: f.Window, session: f.Session, name: f.Name, why: f.Ended, at: f.At})
+			continue
 		}
-	})
+		b.addNews(childNews{window: f.Window, session: f.Session, name: f.Name, gone: f.Ended, at: f.At, finished: finishState(f.State)})
+	}
+	if b.timer == nil || time.Until(b.due) > newsGather {
+		t.armLocked(b, newsGather)
+	}
 }
 
 func (d *Daemon) linkLeadOf(cs *connState, p *linkLeadParam, news string) (*LinkLead, string, *verbError) {

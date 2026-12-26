@@ -497,7 +497,13 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 	e.Copies = copies
 
 	if news != nil {
-		return d.queueForHost(e, "agent news")
+		if _, _, verr := d.outbox.enqueue(e); verr != nil {
+			return nil, verr
+		}
+		if d.outbox.hostUp(host) {
+			d.outbox.kick(host)
+		}
+		return nil, nil
 	}
 	if d.outbox.busy(host) {
 		return d.queueForHost(e, "earlier mail waits")

@@ -144,3 +144,40 @@ func TestNewsLateTimerLeavesNextBatchAlone(t *testing.T) {
 		}
 	})
 }
+
+func TestNewsRetryJoinsRoutineFinish(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var table agentEndTable
+		var batch *leadBatch
+		lead := newsLead{ref: PaneRef{Window: "lead"}, host: "home"}
+		table.tell = func(l newsLead, alarm uint64) {
+			batch, _ = table.take(l.key(), alarm)
+		}
+		table.add(lead, time.Now(), nil, childNews{window: "finished", finished: true})
+		table.retryNews(lead, &newsRelay{Facts: []newsFact{{Window: "failed", State: AgentStateErrored}}})
+		time.Sleep(newsGather + time.Millisecond)
+		synctest.Wait()
+		if batch == nil || len(batch.news) != 2 || !batch.urgent {
+			t.Fatal("the failure waited for the routine finish")
+		}
+	})
+}
+
+func TestNewsRetryKeepsEarlierAlarm(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var table agentEndTable
+		var batch *leadBatch
+		lead := newsLead{ref: PaneRef{Window: "lead"}, host: "home"}
+		table.tell = func(l newsLead, alarm uint64) {
+			batch, _ = table.take(l.key(), alarm)
+		}
+		table.add(lead, time.Now(), nil, childNews{window: "question"})
+		time.Sleep(newsGather - time.Second)
+		table.retryNews(lead, &newsRelay{Facts: []newsFact{{Window: "failed", State: AgentStateErrored}}})
+		time.Sleep(time.Second + time.Millisecond)
+		synctest.Wait()
+		if batch == nil || len(batch.news) != 2 {
+			t.Fatal("the retry delayed the first question")
+		}
+	})
+}
