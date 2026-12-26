@@ -24,13 +24,14 @@ type Codex struct {
 	emit    func(Event)
 	version string
 
-	mu        sync.Mutex
-	thread    string
-	turn      string
-	items     map[string]Tool
-	completed map[string]bool
-	result    chan TurnResult
-	early     []codexNotification
+	mu            sync.Mutex
+	thread        string
+	turn          string
+	items         map[string]Tool
+	completed     map[string]bool
+	result        chan TurnResult
+	early         []codexNotification
+	cancelPending bool
 }
 
 // NewCodex speaks the app-server protocol to a Codex whose stdout is r and
@@ -169,6 +170,7 @@ func (c *Codex) Prompt(ctx context.Context, text string) (TurnResult, error) {
 	defer func() {
 		c.mu.Lock()
 		c.turn, c.result, c.early = "", nil, nil
+		c.cancelPending = false
 		c.mu.Unlock()
 	}()
 	var res struct {
@@ -201,7 +203,11 @@ func (c *Codex) Prompt(ctx context.Context, text string) (TurnResult, error) {
 		c.mu.Lock()
 	}
 	c.early = nil
+	cancel := c.cancelPending
 	c.mu.Unlock()
+	if cancel {
+		c.Cancel()
+	}
 	select {
 	case r := <-ch:
 		return r, nil
@@ -216,6 +222,9 @@ func (c *Codex) Prompt(ctx context.Context, text string) (TurnResult, error) {
 func (c *Codex) Cancel() {
 	c.mu.Lock()
 	thread, turn := c.thread, c.turn
+	if turn == "" && c.early != nil {
+		c.cancelPending = true
+	}
 	c.mu.Unlock()
 	if turn == "" {
 		return
