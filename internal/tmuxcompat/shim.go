@@ -316,6 +316,24 @@ func logText(err error) string {
 
 func (s *Shim) println(line string) { fmt.Fprintln(s.Stdout, line) }
 
+func (s *Shim) targetPane(p Parsed) (*pane, error) {
+	v, err := s.loadView()
+	if err != nil {
+		return nil, err
+	}
+	tv, _ := p.Value('t')
+	return v.resolvePane(tv, s.callerPane(v))
+}
+
+func (s *Shim) targetWindow(p Parsed) (*sessionView, int, error) {
+	v, err := s.loadView()
+	if err != nil {
+		return nil, 0, err
+	}
+	tv, _ := p.Value('t')
+	return v.resolveWindow(tv, s.callerPane(v))
+}
+
 func (s *Shim) callerPane(v *view) *pane {
 	if s.attached != nil {
 		if sv := s.attached(v); sv != nil {
@@ -429,12 +447,7 @@ func (s *Shim) printNew(id, format, cwd string) []string {
 }
 
 func (s *Shim) splitWindow(p Parsed) (string, []string, error) {
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	target, err := v.resolvePane(tv, s.callerPane(v))
+	target, err := s.targetPane(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}
@@ -535,12 +548,7 @@ func (s *Shim) sendKeys(p Parsed) (string, []string, error) {
 		}
 		runs = repeatRuns(runs, count)
 	}
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, detail, err
-	}
-	tv, _ := p.Value('t')
-	target, err := v.resolvePane(tv, s.callerPane(v))
+	target, err := s.targetPane(p)
 	if err != nil {
 		return OutcomeError, detail, err
 	}
@@ -593,12 +601,7 @@ func (s *Shim) capturePane(p Parsed) (string, []string, error) {
 	if !p.Has('p') {
 		return OutcomeUnsupported, nil, errors.New("capture-pane: only -p (print) is supported")
 	}
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	target, err := v.resolvePane(tv, s.callerPane(v))
+	target, err := s.targetPane(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}
@@ -815,12 +818,7 @@ func (s *Shim) hasSession(p Parsed) (string, []string, error) {
 }
 
 func (s *Shim) killPane(p Parsed) (string, []string, error) {
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	target, err := v.resolvePane(tv, s.callerPane(v))
+	target, err := s.targetPane(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}
@@ -831,12 +829,7 @@ func (s *Shim) killPane(p Parsed) (string, []string, error) {
 }
 
 func (s *Shim) clearHistory(p Parsed) (string, []string, error) {
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	target, err := v.resolvePane(tv, s.callerPane(v))
+	target, err := s.targetPane(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}
@@ -847,12 +840,7 @@ func (s *Shim) clearHistory(p Parsed) (string, []string, error) {
 }
 
 func (s *Shim) killWindow(p Parsed) (string, []string, error) {
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	sv, ws, err := v.resolveWindow(tv, s.callerPane(v))
+	sv, ws, err := s.targetWindow(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}
@@ -865,12 +853,7 @@ func (s *Shim) killWindow(p Parsed) (string, []string, error) {
 }
 
 func (s *Shim) selectPane(p Parsed) (string, []string, error) {
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	target, err := v.resolvePane(tv, s.callerPane(v))
+	target, err := s.targetPane(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}
@@ -899,12 +882,7 @@ func (s *Shim) selectPane(p Parsed) (string, []string, error) {
 }
 
 func (s *Shim) selectWindow(p Parsed) (string, []string, error) {
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	sv, ws, err := v.resolveWindow(tv, s.callerPane(v))
+	sv, ws, err := s.targetWindow(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}
@@ -918,12 +896,7 @@ func (s *Shim) renameWindow(p Parsed) (string, []string, error) {
 	if len(p.Args) != 1 {
 		return OutcomeError, nil, errors.New("rename-window: give exactly one new name")
 	}
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	sv, ws, err := v.resolveWindow(tv, s.callerPane(v))
+	sv, ws, err := s.targetWindow(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}
@@ -934,12 +907,7 @@ func (s *Shim) renameWindow(p Parsed) (string, []string, error) {
 }
 
 func (s *Shim) respawnPane(p Parsed) (string, []string, error) {
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	target, err := v.resolvePane(tv, s.callerPane(v))
+	target, err := s.targetPane(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}

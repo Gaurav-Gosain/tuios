@@ -29,12 +29,7 @@ func (s *Shim) displayPopup(p Parsed) (string, []string, error) {
 	if !p.Has('E') {
 		detail = append(detail, "display-popup without -E: the popup closes when its command exits")
 	}
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, detail, err
-	}
-	tv, _ := p.Value('t')
-	target, err := v.resolvePane(tv, s.callerPane(v))
+	target, err := s.targetPane(p)
 	if err != nil {
 		return OutcomeError, detail, err
 	}

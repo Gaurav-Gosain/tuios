@@ -356,12 +356,7 @@ func (s *Shim) pasteBuffer(p Parsed) (string, []string, error) {
 	if !found {
 		return OutcomeError, nil, errfmt.Errorf("no buffer %s", buf)
 	}
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	target, err := v.resolvePane(tv, s.callerPane(v))
+	target, err := s.targetPane(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}

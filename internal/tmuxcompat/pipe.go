@@ -6,12 +6,7 @@ func (s *Shim) pipePane(p Parsed) (string, []string, error) {
 	if len(p.Args) > 1 {
 		return OutcomeError, nil, errors.New("too many arguments")
 	}
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	target, err := v.resolvePane(tv, s.callerPane(v))
+	target, err := s.targetPane(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}

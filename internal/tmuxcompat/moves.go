@@ -67,12 +67,7 @@ func (s *Shim) selectDirection(target *pane, dir byte) error {
 }
 
 func (s *Shim) lastPane(p Parsed) (string, []string, error) {
-	v, err := s.loadView()
-	if err != nil {
-		return OutcomeError, nil, err
-	}
-	tv, _ := p.Value('t')
-	sv, ws, err := v.resolveWindow(tv, s.callerPane(v))
+	sv, ws, err := s.targetWindow(p)
 	if err != nil {
 		return OutcomeError, nil, err
 	}
