@@ -231,6 +231,7 @@ var settingLabels = map[string]string{
 	"motion.confetti":                           "Confetti",
 	"appearance.zoom_borderless":                "Borderless zoom",
 	"appearance.zoom_follows_focus":             "Zoom follows focus",
+	"appearance.scroll_zoom_follows_focus":      "Zoom follows focus in scrolling columns",
 	"appearance.window_button_zoom":             "Tiled zoom button",
 	"appearance.zoom_max_width":                 "Zoom width",
 	"appearance.alt_drag":                       "Alt-drag to move",

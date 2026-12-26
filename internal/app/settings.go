@@ -552,6 +552,7 @@ var (
 		"appearance.zoom_peek_columns",
 		"appearance.zoom_borderless",
 		"appearance.zoom_follows_focus",
+		"appearance.scroll_zoom_follows_focus",
 		"appearance.window_button_zoom",
 		"appearance.zoom_max_width",
 		"appearance.kitty_placeholders",

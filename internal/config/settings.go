@@ -960,6 +960,10 @@ type Settings struct {
 	// move is the statement of which pane.
 	ZoomFollowsFocus bool `opt:"appearance.zoom_follows_focus,keep"`
 
+	// ScrollZoomFollowsFocus lets ZoomFollowsFocus move a partial zoom
+	// between columns in the scrolling layout.
+	ScrollZoomFollowsFocus bool `opt:"appearance.scroll_zoom_follows_focus,keep"`
+
 	// AnimationSpeed is the percent window animations run at: 100 is as
 	// shipped, 200 twice as fast, 50 half as fast.
 	AnimationSpeed int `opt:"appearance.animation_speed"`
@@ -1278,6 +1282,7 @@ func DefaultSettings() Settings {
 		ThemeTransitionMs:           ThemeTransitionMsDefault,
 		WorkspaceTransition:         WorkspaceTransitionSlide,
 		ZoomFollowsFocus:            true,
+		ScrollZoomFollowsFocus:      true,
 		WindowButtonZoom:            true,
 		DimUnfocused:                0,
 		DimForeground:               true,

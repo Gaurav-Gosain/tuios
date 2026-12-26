@@ -246,6 +246,10 @@ has been still for a moment, to the next column in the way it was going. One
 notch is then one column. A finger on tuios-web snaps it when the finger
 lifts, to the nearest column. The default is `false`.
 
+By default, the zoom moves with focus and resizes both columns.
+To keep their widths as you move between columns, set
+[`appearance.scroll_zoom_follows_focus`](CONFIGURATION.md#keep-the-zoom-on-one-column) to `false`.
+
 ### Column commands
 
 These have no default keybinding. Run them from the command palette, or bind the

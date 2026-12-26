@@ -4982,6 +4982,26 @@ These options are in the [option reference](config-options.md): [`appearance.til
 
 The layout a new session starts in is [`startup.layout`](config-options.md#startup.layout). See [The startup table](#the-startup-table). Each workspace starts with the master-stack options, and the layout keys change the workspace on screen. See [Master-stack](LAYOUT_MODES.md#master-stack-layout).
 
+#### Keep the zoom on one column
+
+By default, the zoom moves to the pane you focus.
+In the scrolling layout, this resizes both columns.
+Set [`appearance.scroll_zoom_follows_focus`](config-options.md#appearance.scroll_zoom_follows_focus) to `false` to keep the zoom on the original column.
+You can also change this option under Advanced on the settings page.
+
+```toml
+[appearance]
+scroll_zoom_follows_focus = false
+```
+
+Press `z` to widen a column. Move focus to another column.
+The view scrolls and both columns keep their widths.
+Return to the first column and press `z` to restore its width.
+
+This option defaults to `true`. It applies to tiled columns when `zoom_size` is below 100.
+Full-screen zoom, borderless zoom, floating panes and other layouts still use [`appearance.zoom_follows_focus`](config-options.md#appearance.zoom_follows_focus).
+If you turn off `zoom_follows_focus`, the zoom stays on the original pane in every layout.
+
 ### Dock
 
 These options are in the [option reference](config-options.md): [`appearance.dockbar_position`](config-options.md#appearance.dockbar_position), [`appearance.dock_workspace_tabs`](config-options.md#appearance.dock_workspace_tabs), [`appearance.dock_workspace_tab_format`](config-options.md#appearance.dock_workspace_tab_format), [`appearance.dock_workspace_label_max`](config-options.md#appearance.dock_workspace_label_max), [`appearance.dock_workspace_tooltip`](config-options.md#appearance.dock_workspace_tooltip), [`appearance.dock_pill_caps`](config-options.md#appearance.dock_pill_caps), [`appearance.dock_compact`](config-options.md#appearance.dock_compact), [`appearance.dock_mode_icon_window`](config-options.md#appearance.dock_mode_icon_window), [`appearance.dock_mode_icon_terminal`](config-options.md#appearance.dock_mode_icon_terminal), [`appearance.dock_mode_icon_tiling`](config-options.md#appearance.dock_mode_icon_tiling), [`appearance.dock_mode_split_letter`](config-options.md#appearance.dock_mode_split_letter), [`appearance.show_clock`](config-options.md#appearance.show_clock), [`appearance.clock_format`](config-options.md#appearance.clock_format), [`appearance.show_cpu`](config-options.md#appearance.show_cpu), [`appearance.show_ram`](config-options.md#appearance.show_ram), [`appearance.hide_clock`](config-options.md#appearance.hide_clock).

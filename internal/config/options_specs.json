@@ -880,6 +880,13 @@
     "default": "true"
   },
   {
+    "path": "appearance.scroll_zoom_follows_focus",
+    "type": "bool",
+    "section": "appearance",
+    "description": "Move a partial zoom with focus in the scrolling layout when zoom_follows_focus is on. Turn this off to keep column widths fixed.",
+    "default": "true"
+  },
+  {
     "path": "appearance.zoom_borderless",
     "type": "bool",
     "section": "appearance",

@@ -278,7 +278,8 @@ func (m *OS) zoomUsesLayout(w *terminal.Window) bool {
 // happened rather than cutting between two arrangements.
 //
 // appearance.zoom_follows_focus turns it off, for anyone who would rather the
-// zoom stayed on the pane they put it on.
+// zoom stayed on the pane they put it on. The scrolling layout can also
+// keep a partial zoom in its column as focus moves along the strip.
 func (m *OS) ZoomFollowsFocus(i int) bool {
 	if !m.Settings.ZoomFollowsFocus || i < 0 || i >= len(m.Windows) {
 		return false
@@ -289,6 +290,9 @@ func (m *OS) ZoomFollowsFocus(i int) bool {
 	}
 	zw := m.zoomedWindow()
 	if zw == nil || zw == w {
+		return false
+	}
+	if m.UseScrollingLayout && !m.Settings.ScrollZoomFollowsFocus && m.zoomUsesLayout(zw) && !w.IsFloating {
 		return false
 	}
 	m.settleSizes(func() {
