@@ -236,7 +236,7 @@ jobs:
           LANE_PROFILE=native SPLIT="./internal/app ./internal/session" ONLY=rest LOG="$RUNNER_TEMP/unit.log" \
             scripts/go-test-lanes.sh "${parallel[@]}" -count=1 -timeout 20m -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' -- ./...
         env:
-          WARM: ${{ steps.toolchain.outputs.build-hit }}
+          WARM: ${{ steps.toolchain.outputs.build-warm }}
           HOME: ${{ runner.temp }}/home
           XDG_CONFIG_HOME: ${{ runner.temp }}/home/config
           XDG_DATA_HOME: ${{ runner.temp }}/home/data

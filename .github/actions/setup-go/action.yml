@@ -8,9 +8,9 @@ inputs:
     description: The job kind. Compatible jobs share the native build cache.
     required: true
 outputs:
-  build-hit:
-    description: The build cache matches this Go version and its week, its day for e2e, or its Go files for lint.
-    value: ${{ steps.build.outputs.cache-hit }}
+  build-warm:
+    description: A build cache of this Go version was found, of these Go files or of an earlier commit of main.
+    value: ${{ steps.build.outputs.cache-matched-key != '' }}
 runs:
   using: composite
   steps:
@@ -36,17 +36,12 @@ runs:
         # Capture the epoch once. A job can finish in a different ISO week.
         version=$(go env GOVERSION)
         epoch=$version-$(date -u +%G-W%V)
-        # Every shard of the end-to-end suite waits for the e2e build, so its
-        # cache is of the same day. The other build caches are of the week.
-        build_epoch=$epoch
-        if [ "$kind" = e2e ]; then build_epoch=$version-$(date -u +%F); fi
-        # golangci-lint checks a package again when it or a package it imports
-        # changed. So its cache is of the Go files, and each push to main that
-        # changes one writes a new one.
-        if [ "$kind" = lint ]; then
-          files=$(git -C "$GITHUB_WORKSPACE" ls-files -s -- '*.go' '*go.mod' '*go.sum' go.work go.work.sum .golangci.yml scripts/tool-versions.env | sha256sum)
-          build_epoch=$version-${files:0:16}
-        fi
+        # Go and golangci-lint build and check a package again when it or a
+        # package it imports changed. So a build cache is of the Go files, and
+        # each push to main that changes one writes a new one. The last job of
+        # ci.yml deletes the older ones.
+        files=$(git -C "$GITHUB_WORKSPACE" ls-files -s -- '*.go' '*go.mod' '*go.sum' go.work go.work.sum .golangci.yml scripts/tool-versions.env | sha256sum)
+        build_epoch=$version-${files:0:16}
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "epoch=$epoch" >> "$GITHUB_OUTPUT"
         echo "build_epoch=$build_epoch" >> "$GITHUB_OUTPUT"

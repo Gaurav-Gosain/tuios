@@ -121,11 +121,6 @@ jobs:
     name: lint
     needs: changes
     if: needs.changes.outputs.go == 'true'
-    # The job that deletes the older Go caches on main needs actions: write.
-    # Every other job of the lint workflow reads only.
-    permissions:
-      contents: read
-      actions: write
     uses: ./.github/workflows/lint.yml
     with:
       vet: ${{ needs.changes.outputs.vet }}
@@ -232,3 +227,28 @@ jobs:
             exit 1
           fi
           echo "Every job passed or was not needed."
+
+  old-caches:
+    name: Delete the older Go caches
+    # Each push to main that changes a Go file writes a new cache of each kind,
+    # about 3 GB together, and the repository holds 10 GB. So only the newest
+    # cache of a kind stays. The job comes after every job that writes one.
+    # Only this job can write to the caches, and it runs no code of the
+    # repository.
+    needs: [lint, go-test, ghostty-vt, learn-web]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the newest of each kind
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list --key ci-v1- --ref refs/heads/main --limit 1000 --json id,key,createdAt --jq 'group_by(.key | sub("-go[0-9].*"; ""))[] | sort_by(.createdAt)[:-1][] | "\(.id) \(.key)"' |
+            while read -r id key; do
+              echo "Delete $key"
+              gh cache delete "$id" || echo "::notice title=Go caches::$key is already gone."
+            done

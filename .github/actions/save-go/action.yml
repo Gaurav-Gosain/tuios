@@ -8,7 +8,7 @@ runs:
   using: composite
   steps:
     # One writer per kind on main. An exact hit needs no upload. A miss
-    # seeds the current toolchain and ISO week, even across midnight UTC.
+    # writes the build cache of these Go files, or the modules of this week.
     - id: pack
       if: github.ref == 'refs/heads/main' && runner.os == 'Linux' && runner.arch == 'X64'
       shell: bash
