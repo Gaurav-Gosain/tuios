@@ -95,3 +95,32 @@ func TestCrewWatchEndOutput(t *testing.T) {
 		t.Fatal(data.String())
 	}
 }
+
+func TestCrewOlderLocalDaemon(t *testing.T) {
+	c, server := net.Pipe()
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	target := verbTarget{client: daemonclient.New(c, bufio.NewReader(c))}
+	go func() {
+		defer server.Close()
+		_, _ = bufio.NewReader(server).ReadString('\n')
+		fmt.Fprintln(server, `{"error":{"code":"unknown_verb","message":"unknown verb crew-map"}}`)
+	}()
+	var views []session.CrewMap
+	err := target.crew("", true, true, func(v session.CrewMap) error {
+		views = append(views, v)
+		return nil
+	})
+	if err != nil || len(views) != 1 || views[0].Host != "local" {
+		t.Fatalf("local host: %v %+v", err, views)
+	}
+	const message = "This machine runs an older tuios. Restart its daemon to see its agents."
+	var out bytes.Buffer
+	if err := printCrew(&out, views[0], false); err != nil || out.String() != "local "+message+"\n" {
+		t.Fatalf("text: %v %q", err, out.String())
+	}
+	out.Reset()
+	if err := printCrew(&out, views[0], true); err != nil || !strings.Contains(out.String(), `"host":"local"`) || !strings.Contains(out.String(), message) {
+		t.Fatalf("JSON: %v %q", err, out.String())
+	}
+}

@@ -2074,7 +2074,7 @@ Over a link, these verbs need `list`.
 
 ### Agents and messages
 
-[`list-agents`](protocol-verbs.md#list-agents), [`read-agent`](protocol-verbs.md#read-agent), [`get-agent-state`](protocol-verbs.md#get-agent-state), [`set-agent-state`](protocol-verbs.md#set-agent-state), [`explain-agent-detect`](protocol-verbs.md#explain-agent-detect), [`agent-hook-event`](protocol-verbs.md#agent-hook-event), [`agent-statusline-event`](protocol-verbs.md#agent-statusline-event), [`explain-agent-screen`](protocol-verbs.md#explain-agent-screen), [`send-agent-message`](protocol-verbs.md#send-agent-message), [`read-agent-messages`](protocol-verbs.md#read-agent-messages), [`ask-agent`](protocol-verbs.md#ask-agent), [`ask-human`](protocol-verbs.md#ask-human), [`set-agent-meta`](protocol-verbs.md#set-agent-meta), [`set-agent-session`](protocol-verbs.md#set-agent-session), [`report-agent-activity`](protocol-verbs.md#report-agent-activity), [`agent-mail-notice`](protocol-verbs.md#agent-mail-notice), [`artifact-list`](protocol-verbs.md#artifact-list), [`agent-transcript`](protocol-verbs.md#agent-transcript), [`start-agent`](protocol-verbs.md#start-agent), [`resume-agent`](protocol-verbs.md#resume-agent), [`agent-activity`](protocol-verbs.md#agent-activity), [`resolve-pane`](protocol-verbs.md#resolve-pane), [`pane-grants`](protocol-verbs.md#pane-grants), [`set-pane-grants`](protocol-verbs.md#set-pane-grants), [`set-lead-answers`](protocol-verbs.md#set-lead-answers), [`let-lead-answer`](protocol-verbs.md#let-lead-answer), [`request-access`](protocol-verbs.md#request-access), [`access-question`](protocol-verbs.md#access-question), [`list-access`](protocol-verbs.md#list-access), [`remove-access`](protocol-verbs.md#remove-access), [`trusted-repos`](protocol-verbs.md#trusted-repos), [`restrict-connection`](protocol-verbs.md#restrict-connection), [`list-conversations`](protocol-verbs.md#list-conversations), [`forget-conversation`](protocol-verbs.md#forget-conversation).
+[`list-agents`](protocol-verbs.md#list-agents), [`crew-map`](protocol-verbs.md#crew-map), [`read-agent`](protocol-verbs.md#read-agent), [`get-agent-state`](protocol-verbs.md#get-agent-state), [`set-agent-state`](protocol-verbs.md#set-agent-state), [`explain-agent-detect`](protocol-verbs.md#explain-agent-detect), [`agent-hook-event`](protocol-verbs.md#agent-hook-event), [`agent-statusline-event`](protocol-verbs.md#agent-statusline-event), [`explain-agent-screen`](protocol-verbs.md#explain-agent-screen), [`send-agent-message`](protocol-verbs.md#send-agent-message), [`read-agent-messages`](protocol-verbs.md#read-agent-messages), [`ask-agent`](protocol-verbs.md#ask-agent), [`ask-human`](protocol-verbs.md#ask-human), [`set-agent-meta`](protocol-verbs.md#set-agent-meta), [`set-agent-session`](protocol-verbs.md#set-agent-session), [`report-agent-activity`](protocol-verbs.md#report-agent-activity), [`agent-mail-notice`](protocol-verbs.md#agent-mail-notice), [`artifact-list`](protocol-verbs.md#artifact-list), [`agent-transcript`](protocol-verbs.md#agent-transcript), [`start-agent`](protocol-verbs.md#start-agent), [`resume-agent`](protocol-verbs.md#resume-agent), [`agent-activity`](protocol-verbs.md#agent-activity), [`resolve-pane`](protocol-verbs.md#resolve-pane), [`pane-grants`](protocol-verbs.md#pane-grants), [`set-pane-grants`](protocol-verbs.md#set-pane-grants), [`set-lead-answers`](protocol-verbs.md#set-lead-answers), [`let-lead-answer`](protocol-verbs.md#let-lead-answer), [`request-access`](protocol-verbs.md#request-access), [`access-question`](protocol-verbs.md#access-question), [`list-access`](protocol-verbs.md#list-access), [`remove-access`](protocol-verbs.md#remove-access), [`trusted-repos`](protocol-verbs.md#trusted-repos), [`restrict-connection`](protocol-verbs.md#restrict-connection), [`list-conversations`](protocol-verbs.md#list-conversations), [`forget-conversation`](protocol-verbs.md#forget-conversation).
 
 ### The Inbox, the queue and review
 
@@ -2551,7 +2551,7 @@ What a restricted connection may call:
 |---|---|---|---|
 | open | `hello`, `list-verbs`, `unsubscribe`, `restrict-connection`, `artifact-list`, `list-keys`, `pane-grants`, `tml-get`, `tml-validate`, `check-hold`, `list-holds`, `trp-pin`, `rex-pane`, `request-access`, `restrict-to-grants` (refused once the connection is restricted) | allowed | allowed |
 | across sessions | `list-sessions`, `list-clients`, `list-attention`, `list-slow-commands`, `list-conversations`, `list-worktrees`, `list-hosts`, `list-host-sessions`, `list-host-agents`, `list-rex`, `list-themes`, `list-glyphs`, `list-hooks`, `get-keep-awake`, `list-recordings`, `list-pipe-panes`, `list-routes`, `search-panes` | `forbidden` | allowed |
-| read one session | `session-info`, `list-windows`, `get-window`, `list-workspaces`, `layout-tree`, `capture-pane`, `get-agent-state`, `list-agents`, `wait-for`, `subscribe`, `peek-prompt`, `read-agent`, `read-agent-messages`, `explain-agent-screen`, `list-options`, `get-option`, `stash-list`, `stash-get`, `ssh-agent-path`, `display-env`, `agent-activity`, `agent-message-receipts`, `checkpoint-diff`, `command-history`, `time-marks`, `compare-fan`, `get-approval`, `get-note`, `get-task`, `get-task-attachment`, `get-task-dispatch`, `list-checkpoints`, `list-ports`, `list-queued`, `list-tasks`, `review-diff`, `ship-status`, `stream-pane`, `report-viewer`, `tml-list`, `list-programs`, `pane-history`, `pane-usage` | session in reach | allowed |
+| read one session | `session-info`, `list-windows`, `get-window`, `list-workspaces`, `layout-tree`, `capture-pane`, `get-agent-state`, `list-agents`, `crew-map`, `wait-for`, `subscribe`, `peek-prompt`, `read-agent`, `read-agent-messages`, `explain-agent-screen`, `list-options`, `get-option`, `stash-list`, `stash-get`, `ssh-agent-path`, `display-env`, `agent-activity`, `agent-message-receipts`, `checkpoint-diff`, `command-history`, `time-marks`, `compare-fan`, `get-approval`, `get-note`, `get-task`, `get-task-attachment`, `get-task-dispatch`, `list-checkpoints`, `list-ports`, `list-queued`, `list-tasks`, `review-diff`, `ship-status`, `stream-pane`, `report-viewer`, `tml-list`, `list-programs`, `pane-history`, `pane-usage` | session in reach | allowed |
 | own pane's record | `set-agent-state`, `set-agent-meta`, `set-agent-session`, `report-agent-activity`, `agent-hook-event`, `agent-statusline-event`, `report-program-status`, `agent-mail-notice`, `ask-human`, `askpass`, `prompt`, `mark-recording` | own pane only | allowed |
 | mail and stash | `send-agent-message`, `stash-put`, `take-hold`, `release-hold` | session in reach, sent as the own pane | allowed |
 | type into a pane | `send-text`, `send-keys`, `ask-agent`, `respond`, `run`, `cancel-queued`, `clear-history`, `queue-prompt`, `restore-checkpoint`, `review-note`, `send-review`, `set-note`, `ship-commit`, `ship-merge`, `ship-pr`, `ship-push`, `tml-close`, `tml-open`, `tml-patch`, `tml-replace` | session in reach | `forbidden` |
@@ -2569,7 +2569,7 @@ Under `own`:
   is checked as it is written, so a session that joins the reach later is
   streamed from then on. Events that name no session, and events relayed
   from linked hosts, are not written.
-- `all_sessions` on `list-agents` and `list-tasks`, `any_session` on
+- `all_sessions` on `list-agents`, `crew-map` and `list-tasks`, `any_session` on
   `wait-for` and `hosts` on `subscribe` are refused.
 - `select` is refused on every verb but `list-agents`, where it reads only the
   caller's own session: a selector reaches every session.
@@ -7087,6 +7087,25 @@ display only (see [Agent metadata](AGENT_STATE.md#what-feeds-it)).
 Wire compatibility: the metadata rides the window state as an additive field
 (`agent_meta`). An older client drops it and draws nothing, and an older daemon
 answers the verb with `unknown_verb`.
+
+### crew-map
+
+Use [`crew-map`](protocol-verbs.md#crew-map) to read the agents, their work
+and recent events in one session. Set `all_sessions` to `true` to include
+every session on this machine. Omit `session` when you use `all_sessions`.
+
+A linked person needs `list` access to read the map. Without `mail` access,
+the map omits `mail`, `question` and `answer` events.
+
+Set `watch` to `true` to receive `crew_delta` records after the initial
+`crew_map` snapshot. Match agents by `host` and `window_id`.
+Each update lists changed agents, removed window IDs, new events and new
+samples. Use `unsubscribe` to stop the watch.
+
+If the session ends, the daemon sends a final `subscription-ended` record
+with `reason` set to `session_closed`. If the agent features turn off, the
+reason is `agents_disabled`. If the caller loses access to the map, the
+reason is `access_changed`. The `body` field explains why the watch ended.
 
 ### list-conversations
 

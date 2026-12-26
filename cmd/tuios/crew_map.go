@@ -123,7 +123,14 @@ func readCrew(host, name string, all, watch bool, show func(session.CrewMap) err
 func (t *verbTarget) crew(name string, all, watch bool, show func(session.CrewMap) error) error {
 	params := map[string]any{"session": name, "all_sessions": all, "watch": watch}
 	raw, err := t.client.Call("crew-map", params)
-	legacy := t.host != "" && daemonclient.VerbErrCode(err) == session.ErrVerbUnknownVerb
+	legacy := daemonclient.VerbErrCode(err) == session.ErrVerbUnknownVerb
+	if legacy && t.host == "" {
+		return show(session.CrewMap{
+			Type: "crew_map", Host: federation.LocalHostName, Untrusted: true,
+			Reason: "older_daemon",
+			Body:   "This machine runs an older tuios. Restart its daemon to see its agents.",
+		})
+	}
 	if legacy {
 		delete(params, "watch")
 		raw, err = t.client.Call("list-agents", params)
@@ -186,7 +193,7 @@ func printCrew(w io.Writer, view session.CrewMap, jsonOutput bool) error {
 		return err
 	}
 	host := plainLine(view.Host)
-	if view.Type == session.EventSubscriptionEnded {
+	if view.Type == session.EventSubscriptionEnded || view.Reason == "older_daemon" {
 		_, err := fmt.Fprintln(w, host, plainLine(cmp.Or(view.Body, view.Reason)))
 		return err
 	}

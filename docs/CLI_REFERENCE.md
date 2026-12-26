@@ -5881,7 +5881,9 @@ Choose one scope.
 - Use `--all-hosts` to include this machine and its linked hosts.
 
 Use `--watch` to see changes at most once every two seconds per host.
-An older host returns its agent list once.
+An older linked host returns its agent list once.
+If the local daemon lacks `crew-map`, the command lists this machine with a restart message.
+In JSON, the record has `reason` set to `older_daemon` and the message in `body`.
 Use `--json` to include the recent samples for each pane.
 With both flags, each host sends a `crew_map` snapshot followed by `crew_delta` updates.
 Each line contains one record.
