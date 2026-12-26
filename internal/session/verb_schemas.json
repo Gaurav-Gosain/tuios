@@ -26,7 +26,7 @@
   },
   {
     "n": "agent-mail-notice",
-    "p": "session;window;reset:bool=false;lease:bool=false;commit:int;harness;agent_session_id;harness_pid:int;cwd",
+    "p": "session;window;reset:bool=false;lease:bool=false;inline:bool=false;commit:int;harness;agent_session_id;harness_pid:int;cwd",
     "r": "window_id;unread:int;notice;lease:int;committed:bool;reason{foreign_session|foreign_harness|foreign_pane}"
   },
   {

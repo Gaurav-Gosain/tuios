@@ -24,6 +24,7 @@ type noticeMark struct {
 	lease      uint64
 	leaseTo    uint64
 	leaseUntil time.Time
+	whole      []uint64
 }
 
 const noticeLease = 3 * time.Second
@@ -90,10 +91,11 @@ func (b *agentBus) takeNotice(sid, inbox string, reset, lease bool) (mailSummary
 	}
 	now := time.Now()
 	m := b.noticed[inbox]
-	if !reset && s.newest <= s.mark {
+	if len(m.whole) != 0 && now.Before(m.leaseUntil) || !reset && s.newest <= s.mark {
 		return s, false, 0
 	}
 	m.sid = sid
+	m.whole = nil
 	if !lease {
 		m.id = max(m.id, s.newest)
 		b.noteLocked(inbox, m)
@@ -106,16 +108,27 @@ func (b *agentBus) takeNotice(sid, inbox string, reset, lease bool) (mailSummary
 }
 
 func (b *agentBus) commitNotice(inbox string, token uint64) bool {
+	_, _, ok := b.commitNoticeRead(inbox, token)
+	return ok
+}
+
+func (b *agentBus) commitNoticeRead(inbox string, token uint64) ([]uint64, int64, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	m, ok := b.noticed[inbox]
 	if !ok || token == 0 || m.lease != token {
-		return false
+		return nil, 0, false
 	}
+	var marked []uint64
+	var at int64
+	if len(m.whole) > 0 {
+		marked, at = b.markReadLocked(m.sid, inbox, m.whole)
+	}
+	m.whole = nil
 	m.id = max(m.id, m.leaseTo)
 	m.lease, m.leaseTo, m.leaseUntil = 0, 0, time.Time{}
 	b.noteLocked(inbox, m)
-	return true
+	return marked, at, true
 }
 
 func (b *agentBus) forgetNotices(sid, window string) {
@@ -251,6 +264,7 @@ func (d *Daemon) verbAgentMailNotice(cs *connState, params json.RawMessage) (any
 		Window         string `json:"window"`
 		Reset          bool   `json:"reset"`
 		Lease          bool   `json:"lease"`
+		Inline         bool   `json:"inline"`
 		Commit         uint64 `json:"commit"`
 		Harness        string `json:"harness"`
 		AgentSessionID string `json:"agent_session_id"`
@@ -279,8 +293,13 @@ func (d *Daemon) verbAgentMailNotice(cs *connState, params json.RawMessage) (any
 		"window_id": windowID,
 	}
 	if p.Commit != 0 {
-		mail, held := d.agents.commitNotice(windowID, p.Commit), d.commitHeldNotice(windowID, p.Commit)
+		whole, at, mail := d.agents.commitNoticeRead(windowID, p.Commit)
+		held := d.commitHeldNotice(windowID, p.Commit)
 		out["committed"] = mail || held
+		if len(whole) > 0 {
+			d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{ReadIDs: whole, ReadAt: at}, "")
+			d.noteMailQuestionRead(windowID)
+		}
 		return out, nil
 	}
 	if p.Harness != "" {
@@ -303,6 +322,11 @@ func (d *Daemon) verbAgentMailNotice(cs *connState, params json.RawMessage) (any
 	notice := ""
 	if fresh {
 		notice = mailNoticeText(sum, sess.Name(), windowID)
+		if p.Inline && token != 0 && p.Harness == harnessClaude && cs != nil && !cs.viaLink {
+			if pa := d.paneAuthority(cs); pa != nil && pa.plugin == "" && !pa.hosted && pa.window == windowID && d.paneReads(pa, sess.Name()) {
+				notice = d.hookMail(sess, state.Windows[idx], sum, token, notice)
+			}
+		}
 	}
 	if state.Windows[idx].Host == "" && (cs == nil || !cs.viaLink) {
 		folder := func() string { return cmp.Or(p.Cwd, sess.windowCwd(windowID)) }
@@ -374,4 +398,33 @@ func (b *agentBus) stillUnread(sid, inbox string, claim *noticeClaim) bool {
 		}
 	}
 	return unread == claim.unread
+}
+
+func (d *Daemon) hookMail(sess *Session, w WindowState, sum mailSummary, token uint64, fallback string) string {
+	if sum.unread < 1 || sum.unread > 4 {
+		return fallback
+	}
+	msgs := d.agents.unreadFor(sess.ID, w.ID)
+	if len(msgs) != sum.unread {
+		return fallback
+	}
+	for _, m := range msgs {
+		if m.ID > sum.newest || len(m.Attachments) > 0 || !d.mailSenderMayType(m.ID, sess, w) {
+			return fallback
+		}
+	}
+	text, whole := composeTypedMail(msgs, sum.unread, sess.Name(), w.ID, "", d.liveLeadOf(w.ID), fallback)
+	if len(whole) != len(msgs) || len(text) > 2048 {
+		return fallback
+	}
+	b := d.agents
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	m := b.noticed[w.ID]
+	if m.lease != token || m.sid != sess.ID {
+		return fallback
+	}
+	m.whole = whole
+	b.noticed[w.ID] = m
+	return text
 }

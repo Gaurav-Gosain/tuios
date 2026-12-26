@@ -25,6 +25,7 @@ type handoffMailbox struct {
 }
 
 type handoffNotice struct {
+	Whole      []uint64  `json:"whole,omitempty"`
 	ID         uint64    `json:"id,omitempty"`
 	Session    string    `json:"session,omitempty"`
 	SID        string    `json:"sid,omitempty"`
@@ -97,7 +98,7 @@ func (b *agentBus) handoffState() handoffMail {
 	if len(b.noticed) > 0 {
 		m.Noticed = make(map[string]handoffNotice, len(b.noticed))
 		for inbox, n := range b.noticed {
-			m.Noticed[inbox] = handoffNotice{ID: n.id, Session: b.box(n.sid).name, SID: n.sid, Lease: n.lease, LeaseTo: n.leaseTo, LeaseUntil: n.leaseUntil}
+			m.Noticed[inbox] = handoffNotice{Whole: n.whole, ID: n.id, Session: b.box(n.sid).name, SID: n.sid, Lease: n.lease, LeaseTo: n.leaseTo, LeaseUntil: n.leaseUntil}
 		}
 	}
 	m.Deliveries = b.deliveries.archivedNotIn(b.boxes)
@@ -123,7 +124,7 @@ func (b *agentBus) restore(m handoffMail, ids map[string]string) {
 		if b.noticed == nil {
 			b.noticed = map[string]noticeMark{}
 		}
-		b.noticed[inbox] = noticeMark{id: n.ID, sid: cmp.Or(n.SID, ids[n.Session]), lease: n.Lease, leaseTo: n.LeaseTo, leaseUntil: n.LeaseUntil}
+		b.noticed[inbox] = noticeMark{whole: n.Whole, id: n.ID, sid: cmp.Or(n.SID, ids[n.Session]), lease: n.Lease, leaseTo: n.LeaseTo, leaseUntil: n.LeaseUntil}
 	}
 	b.deliveries.rebuildFromBoxes(b.boxes, m.Deliveries, true)
 }

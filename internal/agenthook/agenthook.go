@@ -103,7 +103,7 @@ type agentHookOutcome struct {
 	Error             string         `json:"error,omitempty"`
 	Hold              *approvalTrace `json:"hold,omitempty"`
 	StatusLineFlushed bool           `json:"status_line_flushed,omitempty"`
-	MailNotice        string         `json:"mail_notice,omitempty"`
+	MailNotice        string         `json:"-"`
 	MailError         string         `json:"mail_error,omitempty"`
 	MailLease         uint64         `json:"mail_lease,omitempty"`
 	MailCommitted     bool           `json:"mail_committed,omitempty"`
@@ -221,8 +221,8 @@ func writeContext(out agentHookOutcome, w io.Writer) bool {
 	if out.Context == integration.ContextJSON {
 		text = integration.ContextJSONOutput(out.Event, strings.TrimSuffix(text, "\n"))
 	}
-	_, err := io.WriteString(w, text)
-	return err == nil && out.MailNotice != ""
+	n, err := io.WriteString(w, text)
+	return err == nil && n == len(text) && out.MailNotice != ""
 }
 
 func mayNotice(out agentHookOutcome) bool {
@@ -238,6 +238,9 @@ func mayNotice(out agentHookOutcome) bool {
 
 func fetchMailNotice(out *agentHookOutcome, client Caller) {
 	params := map[string]any{"session": out.Session, "window": out.Window, "lease": true, "harness": out.Harness}
+	if out.Harness == "claude-code" {
+		params["inline"] = true
+	}
 	if out.Event == "SessionStart" {
 		params["reset"] = true
 	}
@@ -251,6 +254,10 @@ func fetchMailNotice(out *agentHookOutcome, client Caller) {
 		}
 	}
 	raw, err := client.Call("agent-mail-notice", params)
+	if old, ok := errors.AsType[codedError](err); ok && old.ErrorCode() == "invalid_params" && params["inline"] == true {
+		delete(params, "inline")
+		raw, err = client.Call("agent-mail-notice", params)
+	}
 	if err != nil {
 		out.MailError = err.Error()
 		return

@@ -1,6 +1,6 @@
 {
   "agent-mail-notice": {
-    "description": "Answer with one line that tells a pane's agent about its unread mail, once per message. tuios agent-hook calls it for a harness that adds a hook's output to the agent's context. The line for mail holds a count, the senders' names cut to letters, digits and . _ - : @, and the read-agent-messages command to run. It never holds a subject or a body. A message is announced once: the call marks the unread mail it describes as announced, and the next call answers with an empty notice until newer mail arrives. One more line comes when another pane holds the checkout that the agent works in: once per hold, with the name of the holder and never its reason.",
+    "description": "Answer with one line that tells a pane's agent about its unread mail, once per message. tuios agent-hook calls it for a harness that adds a hook's output to the agent's context. The line for mail holds a count, the senders' names cut to letters, digits and . _ - : @, and the read-agent-messages command to run. By default the notice omits subjects and message text. A message is announced once: the call marks the unread mail it describes as announced, and the next call answers with an empty notice until newer mail arrives. One more line comes when another pane holds the checkout that the agent works in: once per hold, with the name of the holder and never its reason.",
     "params": [
       {
         "name": "session",
@@ -17,6 +17,10 @@
       {
         "name": "lease",
         "description": "Mark the mail announced for 3 seconds only, and answer with a lease token. The mail is announced for good when the caller sends the token back in commit. A hook that missed its deadline sends nothing back, and the next call announces the mail again."
+      },
+      {
+        "name": "inline",
+        "description": "With a lease, allow the Claude Code hook to include up to four short messages. A commit marks those messages as read."
       },
       {
         "name": "commit",

@@ -146,7 +146,7 @@ var handoffFields = []struct {
 		"worked out again":                        "stamped questions",
 	}},
 	{queueOrigin{}, "kind window session hosted outside peer keyed conn", nil},
-	{noticeMark{}, "id sid lease leaseTo leaseUntil", map[string]string{
+	{noticeMark{}, "id sid lease leaseTo leaseUntil whole", map[string]string{
 		"a pending claim that the mail wake resolves": "claim",
 	}},
 	{queueEntry{}, "id text by from origin at state parts size typed asks restored conv sender expect submitted submissionUnknown", map[string]string{

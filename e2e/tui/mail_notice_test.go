@@ -50,8 +50,8 @@ func runHookAsPane(t *testing.T, base, harness, session, window, payload string)
 // How this could pass wrongly, written down first:
 //   - The notice could repeat on every tool call, which a test that only
 //     looks for the line would not see, so every hook's output is counted.
-//   - The notice could carry the mail's subject or body into the agent's
-//     context. Both hold marker text, and no output may contain it.
+//   - A count for oversized mail or Codex must omit the subject and body.
+//     Both hold marker text, and no count may contain it.
 //   - PostToolUse prints plain text, which Claude Code and Codex ignore for
 //     that event, so its output must parse as hookSpecificOutput JSON.
 //   - A compaction could leave the agent without the notice, so a compact
@@ -138,6 +138,18 @@ func TestHookTellsTheAgentAboutItsMailOnce(t *testing.T) {
 	}
 
 	send(body)
+	short := runHookAsPane(t, base, "claude-code", session, rcpt, `{"hook_event_name":"UserPromptSubmit","session_id":"m1","prompt":"go on"}`)
+	if strings.Count(short, subject) != 1 || strings.Count(short, body) != 1 || !strings.Contains(short, "This is mail") {
+		t.Fatalf("missing short message or attribution: %q", short)
+	}
+	if out := hook("claude-code", `{"hook_event_name":"SessionStart","session_id":"m1","source":"compact"}`); strings.Contains(out, "unread") {
+		t.Fatalf("compact repeated a delivered message: %q", out)
+	}
+	if out := mustCLI(t, base, "read-agent-messages", "-s", session, "-w", rcpt, "--unread", "--peek", "--json"); strings.Contains(out, body) {
+		t.Fatal("the delivered message is still unread")
+	}
+
+	send(body + strings.Repeat("x", 2100))
 	notices := 0
 	prompt := hook("claude-code", `{"hook_event_name":"UserPromptSubmit","session_id":"m1","prompt":"go on"}`)
 	want := `You have 1 unread tuios message from "review". Read it with: tuios read-agent-messages -s ` + session + ` -w ` + rcpt[:8] + ` --unread`

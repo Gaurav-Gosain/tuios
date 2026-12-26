@@ -30,6 +30,10 @@ func (b *agentBus) unreadFor(sid, inbox string) []AgentMessage {
 func (b *agentBus) markRead(sid, inbox string, ids []uint64) (marked []uint64, at int64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.markReadLocked(sid, inbox, ids)
+}
+
+func (b *agentBus) markReadLocked(sid, inbox string, ids []uint64) (marked []uint64, at int64) {
 	at = time.Now().UnixNano()
 	for _, m := range b.box(sid).msgs {
 		if m.To == inbox && waitsToBeRead(m) && slices.Contains(ids, m.ID) {
