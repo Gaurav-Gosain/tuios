@@ -28,8 +28,8 @@ func TestQuota(t *testing.T) {
 	write(filepath.Join(home, "claude"), `#!/bin/sh
 [ "$*" = "-p /usage --strict-mcp-config" ] || exit 1
 echo run >> calls
-echo 'Current session: 0% used, resets 4pm (Asia/Dubai)'
-echo 'Current week (all models): 20% used, resets Dec 23, 12pm (Asia/Dubai)'
+echo 'Current session: 0% used, resets 4pm'
+echo 'Current week (all models): 20% used, resets Dec 23, 12pm'
 `)
 	write(filepath.Join(home, "agy"), `#!/bin/sh
 [ "$*" = "usage" ] || exit 1
@@ -198,15 +198,15 @@ echo "Current session: 42% used"
 }
 
 func TestClaudeLineWithElapsedTimeHasAReset(t *testing.T) {
-	rows := parse("claude-code", "Current session: 71% used · 4h 35m of 5h · resets Dec 24, 12:10pm (Asia/Dubai)\nCurrent week (all models): 36% used · day 1 of 7 · resets Dec 30, 12pm (Asia/Dubai)\nCurrent week (Fable): 0% used · resets Dec 30, 12pm (Asia/Dubai)")
+	at := time.Date(2026, 12, 24, 7, 45, 0, 0, time.UTC)
+	rows := parseAt("claude-code", "Current session: 71% used · 4h 35m of 5h · resets Dec 24, 12:10pm (Asia/Dubai)\nCurrent week (all models): 36% used · day 1 of 7 · resets Dec 30, 12pm (Asia/Dubai)\nCurrent week (Fable): 0% used · resets Dec 30, 12pm (Asia/Dubai)", at)
 	if len(rows) != 1 || rows[0].Short.Used != 71 || rows[0].Week.Used != 36 {
 		t.Fatalf("rows: %+v", rows)
 	}
-	at := time.Date(2026, 12, 24, 11, 45, 0, 0, time.Local)
 	if got := resetTime(rows[0].Short.Reset, at); !got.Equal(at.Add(25 * time.Minute)) {
 		t.Errorf("session reset %q reads as %v", rows[0].Short.Reset, got)
 	}
-	if got := resetTime(rows[0].Week.Reset, at); got.Day() != 30 || got.Hour() != 12 {
+	if got := resetTime(rows[0].Week.Reset, at); !got.Equal(time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC)) {
 		t.Errorf("week reset %q reads as %v", rows[0].Week.Reset, got)
 	}
 }

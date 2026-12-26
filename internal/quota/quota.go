@@ -434,8 +434,11 @@ var claudeLineRE = sync.OnceValue(func() *regexp.Regexp {
 })
 
 func parse(h, output string) []Reading {
+	return parseAt(h, output, time.Now())
+}
+
+func parseAt(h, output string, now time.Time) []Reading {
 	var rows []Reading
-	now := time.Now()
 	for line := range strings.SplitSeq(output, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.ContainsAny(line, "\x1b\x00\r") || len(line) > 512 {
@@ -451,7 +454,7 @@ func parse(h, output string) []Reading {
 			pct = m[2]
 			week = strings.HasPrefix(strings.ToLower(m[1]), "week")
 			if i := strings.Index(strings.ToLower(line), "resets "); i >= 0 {
-				reset, _, _ = strings.Cut(line[i+7:], "(")
+				reset = claudeReset(line[i+7:], now)
 			}
 		} else {
 			f := strings.Split(line, "\t")

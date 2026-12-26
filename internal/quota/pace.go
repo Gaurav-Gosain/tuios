@@ -5,6 +5,26 @@ import (
 	"time"
 )
 
+func claudeReset(s string, at time.Time) string {
+	clock, suffix, zoned := strings.Cut(s, "(")
+	if !zoned {
+		return clock
+	}
+	zone, _, ok := strings.Cut(suffix, ")")
+	if !ok || zone == "" {
+		return ""
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return ""
+	}
+	reset := resetTime(strings.TrimSpace(clock), at.In(loc))
+	if reset.IsZero() {
+		return ""
+	}
+	return reset.Format(time.RFC3339)
+}
+
 func resetTime(s string, at time.Time) time.Time {
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
 		return t

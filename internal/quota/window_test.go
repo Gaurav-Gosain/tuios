@@ -22,12 +22,23 @@ func TestAntigravityQuotaWindows(t *testing.T) {
 }
 
 func TestClaudeQuotaReset(t *testing.T) {
-	r := parse("claude-code", "Current session: 58% used, resets 4pm (Asia/Dubai)")[0]
-	r.At = time.Date(2026, 12, 26, 15, 59, 0, 0, time.FixedZone("local", 4*60*60))
+	at := time.Date(2026, 12, 26, 15, 59, 0, 0, time.FixedZone("local", 4*60*60))
+	r := parseAt("claude-code", "Current session: 58% used, resets 4pm (Asia/Dubai)", at)[0]
 	if line := r.Text(r.At.Add(time.Minute)); strings.Contains(line, "%") || !strings.Contains(line, "no new reading") {
 		t.Fatal(line)
 	}
 	if line := r.Text(r.At); !strings.Contains(line, "58%") {
 		t.Fatal(line)
+	}
+}
+
+func TestClaudeQuotaDubaiFromUTC(t *testing.T) {
+	at := time.Date(2026, 12, 26, 11, 59, 0, 0, time.UTC)
+	r := parseAt("claude-code", "Current session: 58% used, resets 4pm (Asia/Dubai)", at)[0]
+	if r.Current(r.At).Short == nil || r.Current(r.At.Add(time.Minute)).Short != nil {
+		t.Fatalf("Dubai deadline at noon UTC: %s", r.Text(r.At.Add(time.Minute)))
+	}
+	if got := claudeReset("4pm (Unknown/Zone)", at); got != "" {
+		t.Fatalf("assumed a deadline for an unknown zone: %s", got)
 	}
 }
