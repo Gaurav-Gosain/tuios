@@ -5,13 +5,6 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-func cellContent(cell *uv.Cell) string {
-	if cell != nil {
-		return cell.Content
-	}
-	return ""
-}
-
 func moveLeft(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 	if cm.CursorX > 0 {
 		cm.CursorX--
@@ -75,320 +68,94 @@ func wrapDown(cm *terminal.CopyMode, grid terminal.CopyGrid) bool {
 	return true
 }
 
-func moveWordForward(cm *terminal.CopyMode, grid terminal.CopyGrid) {
-	maxWidth := grid.LastContentCol()
-	maxIterations := 1000
+const wordMotionLimit = 1000
 
-	cell := getCellAtCursor(cm, grid)
-	currentType := getCharType(cellContent(cell))
+func wordMotion(move func(*terminal.CopyMode, terminal.CopyGrid, bool), big bool) copyMotion {
+	return repeated(func(cm *terminal.CopyMode, grid terminal.CopyGrid) {
+		move(cm, grid, big)
+	})
+}
 
-	for range maxIterations {
-		cell := getCellAtCursor(cm, grid)
-		charType := getCharType(cellContent(cell))
+func wordType(cell *uv.Cell, big bool) int {
+	if cell == nil || cell.Content == " " || cell.Content == "\t" {
+		return 0
+	}
+	if big {
+		return 1
+	}
+	return getCharType(cell.Content)
+}
 
-		if charType != currentType || charType == 0 {
-			break
-		}
+func advanceWord(cm *terminal.CopyMode, grid terminal.CopyGrid, maxX int) bool {
+	if cm.CursorX >= maxX {
+		return wrapDown(cm, grid)
+	}
+	cm.CursorX++
+	return true
+}
 
-		if cm.CursorX >= maxWidth {
-			if !wrapDown(cm, grid) {
+func moveWordForward(cm *terminal.CopyMode, grid terminal.CopyGrid, big bool) {
+	maxX := grid.LastContentCol()
+	current := wordType(getCellAtCursor(cm, grid), big)
+	if current != 0 {
+		for range wordMotionLimit {
+			if wordType(getCellAtCursor(cm, grid), big) != current || !advanceWord(cm, grid, maxX) {
 				break
 			}
-		} else {
-			cm.CursorX++
 		}
 	}
-
-	for range maxIterations {
-		cell := getCellAtCursor(cm, grid)
-		charType := getCharType(cellContent(cell))
-
-		if charType != 0 {
+	for range wordMotionLimit {
+		if wordType(getCellAtCursor(cm, grid), big) != 0 || !advanceWord(cm, grid, maxX) {
 			break
-		}
-
-		if cm.CursorX >= maxWidth {
-			if !wrapDown(cm, grid) {
-				break
-			}
-		} else {
-			cm.CursorX++
 		}
 	}
 }
 
-func moveWordBackward(cm *terminal.CopyMode, grid terminal.CopyGrid) {
-	maxWidth := grid.LastContentCol()
-	maxIterations := 1000
-
-	if cm.CursorX > 0 {
-		cm.CursorX--
-	} else if cm.CursorY > 0 || cm.ScrollOffset > 0 {
-		moveUp(cm, grid)
-		cm.CursorX = maxWidth
-	} else {
-		return
-	}
-
-	for range maxIterations {
-		cell := getCellAtCursor(cm, grid)
-		charType := getCharType(cellContent(cell))
-
-		if charType != 0 {
-			break
-		}
-
+func moveWordBackward(cm *terminal.CopyMode, grid terminal.CopyGrid, big bool) {
+	maxX := grid.LastContentCol()
+	for range wordMotionLimit + 1 {
 		if cm.CursorX > 0 {
 			cm.CursorX--
 		} else if cm.CursorY > 0 || cm.ScrollOffset > 0 {
 			moveUp(cm, grid)
-			cm.CursorX = maxWidth
+			cm.CursorX = maxX
 		} else {
 			return
 		}
+		if wordType(getCellAtCursor(cm, grid), big) != 0 {
+			break
+		}
 	}
 
-	cell := getCellAtCursor(cm, grid)
-	var currentContent string
-	if cell != nil {
-		currentContent = cell.Content
-	}
-	currentType := getCharType(currentContent)
-
-	for range maxIterations {
+	current := wordType(getCellAtCursor(cm, grid), big)
+	for range wordMotionLimit {
 		if cm.CursorX == 0 {
 			break
 		}
-
-		prevX := cm.CursorX - 1
-		absY := getAbsoluteY(cm, grid)
-		var prevCell *uv.Cell
-
-		scrollbackLen := grid.ScrollbackLen()
-		if absY < scrollbackLen {
-			line := grid.ScrollbackLine(absY)
-			if line != nil && prevX < len(line) {
-				prevCell = &line[prevX]
-			}
-		} else {
-			screenY := absY - scrollbackLen
-			prevCell = grid.Text().CellAt(prevX, screenY)
-		}
-
-		var prevContent string
-		if prevCell != nil {
-			prevContent = prevCell.Content
-		}
-		prevType := getCharType(prevContent)
-
-		if prevType != currentType {
+		prev := wordType(getCellAtCol(cm, grid, cm.CursorX-1), big)
+		if big && prev == 0 || !big && prev != current {
 			break
 		}
-
 		cm.CursorX--
 	}
 }
 
-func moveWordEnd(cm *terminal.CopyMode, grid terminal.CopyGrid) {
-	maxWidth := grid.LastContentCol()
-	maxIterations := 1000
-
-	if cm.CursorX < maxWidth {
-		cm.CursorX++
-	} else {
+func moveWordEnd(cm *terminal.CopyMode, grid terminal.CopyGrid, big bool) {
+	maxX := grid.LastContentCol()
+	if cm.CursorX >= maxX {
 		wrapDown(cm, grid)
 		return
 	}
-
-	for range maxIterations {
-		cell := getCellAtCursor(cm, grid)
-
-		if cell != nil && cell.Content != "" && cell.Content != " " && cell.Content != "\t" {
+	cm.CursorX++
+	for range wordMotionLimit {
+		if wordType(getCellAtCursor(cm, grid), big) != 0 || !advanceWord(cm, grid, maxX) {
 			break
-		}
-
-		if cm.CursorX >= maxWidth {
-			if !wrapDown(cm, grid) {
-				break
-			}
-		} else {
-			cm.CursorX++
 		}
 	}
-
-	for range maxIterations {
-		nextX := cm.CursorX + 1
-		if nextX > maxWidth {
+	for range wordMotionLimit {
+		if cm.CursorX >= maxX || wordType(getCellAtCol(cm, grid, cm.CursorX+1), big) == 0 {
 			break
 		}
-
-		absY := getAbsoluteY(cm, grid)
-		var nextCell *uv.Cell
-
-		scrollbackLen := grid.ScrollbackLen()
-		if absY < scrollbackLen {
-			line := grid.ScrollbackLine(absY)
-			if line != nil && nextX < len(line) {
-				nextCell = &line[nextX]
-			}
-		} else {
-			screenY := absY - scrollbackLen
-			nextCell = grid.Text().CellAt(nextX, screenY)
-		}
-
-		if nextCell == nil || nextCell.Content == "" || nextCell.Content == " " || nextCell.Content == "\t" {
-			break
-		}
-
-		cm.CursorX++
-	}
-}
-
-func moveWordForwardBig(cm *terminal.CopyMode, grid terminal.CopyGrid) {
-	maxWidth := grid.LastContentCol()
-	maxIterations := 1000
-
-	for range maxIterations {
-		cell := getCellAtCursor(cm, grid)
-		if cell == nil || cell.Content == " " || cell.Content == "\t" {
-			break
-		}
-
-		if cm.CursorX >= maxWidth {
-			if !wrapDown(cm, grid) {
-				break
-			}
-		} else {
-			cm.CursorX++
-		}
-	}
-
-	for range maxIterations {
-		cell := getCellAtCursor(cm, grid)
-
-		if cell != nil && cell.Content != " " && cell.Content != "\t" {
-			break
-		}
-
-		if cm.CursorX >= maxWidth {
-			if !wrapDown(cm, grid) {
-				break
-			}
-		} else {
-			cm.CursorX++
-		}
-	}
-}
-
-func moveWordBackwardBig(cm *terminal.CopyMode, grid terminal.CopyGrid) {
-	maxWidth := grid.LastContentCol()
-	maxIterations := 1000
-
-	if cm.CursorX > 0 {
-		cm.CursorX--
-	} else if cm.CursorY > 0 || cm.ScrollOffset > 0 {
-		moveUp(cm, grid)
-		cm.CursorX = maxWidth
-	} else {
-		return
-	}
-
-	for range maxIterations {
-		cell := getCellAtCursor(cm, grid)
-
-		if cell != nil && cell.Content != " " && cell.Content != "\t" {
-			break
-		}
-
-		if cm.CursorX > 0 {
-			cm.CursorX--
-		} else if cm.CursorY > 0 || cm.ScrollOffset > 0 {
-			moveUp(cm, grid)
-			cm.CursorX = maxWidth
-		} else {
-			return
-		}
-	}
-
-	for range maxIterations {
-		if cm.CursorX == 0 {
-			break
-		}
-
-		prevX := cm.CursorX - 1
-		absY := getAbsoluteY(cm, grid)
-		var prevCell *uv.Cell
-
-		scrollbackLen := grid.ScrollbackLen()
-		if absY < scrollbackLen {
-			line := grid.ScrollbackLine(absY)
-			if line != nil && prevX < len(line) {
-				prevCell = &line[prevX]
-			}
-		} else {
-			screenY := absY - scrollbackLen
-			prevCell = grid.Text().CellAt(prevX, screenY)
-		}
-
-		if prevCell == nil || prevCell.Content == " " || prevCell.Content == "\t" {
-			break
-		}
-
-		cm.CursorX--
-	}
-}
-
-func moveWordEndBig(cm *terminal.CopyMode, grid terminal.CopyGrid) {
-	maxWidth := grid.LastContentCol()
-	maxIterations := 1000
-
-	if cm.CursorX < maxWidth {
-		cm.CursorX++
-	} else {
-		wrapDown(cm, grid)
-		return
-	}
-
-	for range maxIterations {
-		cell := getCellAtCursor(cm, grid)
-
-		if cell != nil && cell.Content != " " && cell.Content != "\t" {
-			break
-		}
-
-		if cm.CursorX >= maxWidth {
-			if !wrapDown(cm, grid) {
-				break
-			}
-		} else {
-			cm.CursorX++
-		}
-	}
-
-	for range maxIterations {
-		nextX := cm.CursorX + 1
-		if nextX > maxWidth {
-			break
-		}
-
-		absY := getAbsoluteY(cm, grid)
-		var nextCell *uv.Cell
-
-		scrollbackLen := grid.ScrollbackLen()
-		if absY < scrollbackLen {
-			line := grid.ScrollbackLine(absY)
-			if line != nil && nextX < len(line) {
-				nextCell = &line[nextX]
-			}
-		} else {
-			screenY := absY - scrollbackLen
-			nextCell = grid.Text().CellAt(nextX, screenY)
-		}
-
-		if nextCell == nil || nextCell.Content == " " || nextCell.Content == "\t" {
-			break
-		}
-
 		cm.CursorX++
 	}
 }
