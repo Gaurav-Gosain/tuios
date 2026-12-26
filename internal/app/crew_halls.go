@@ -205,7 +205,7 @@ func (p *crewPen) hallLead(x, y, w, h int) {
 	half := w
 	if _, _, measured := p.mod.load(ids); measured && w >= 50 {
 		half = w - w/2
-		p.graph(x+half, y+2, w-half-2, 4, p.sum(ids, crewBuckets, true), p.total, p.l.pal.Busy)
+		p.graph(x+half, y+2, w-half-2, 4, ids, crewBuckets, true, p.total, p.l.pal.Busy)
 	}
 	t, ink := p.saying(n)
 	p.put(x+2, y+1, x+w-2, ckSeg{t: ckTrunc(t, w-4), fg: ink})
@@ -374,7 +374,7 @@ func (p *crewPen) hallCrew(c crewColumn, x, y, w, y1 int, from crewPoint, belt i
 		p.put(x+2, y+2, x+w-2, ckSeg{t: ckTrunc(p.second(n), w-4), fg: p.l.pal.FgMute})
 		p.counts(x+2, y+3, x+w-14, 2, ids)
 		if _, _, measured := p.mod.load(ids); measured {
-			p.graph(x+w-12, y+3, 10, 1, p.sum(ids, 10, true), p.group, p.l.pal.Busy)
+			p.graph(x+w-12, y+3, 10, 1, ids, 10, true, p.group, p.l.pal.Busy)
 		}
 		p.loadEdge(x, y+h-1, w, ids, p.group, true)
 	}

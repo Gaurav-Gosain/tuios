@@ -1,6 +1,7 @@
 package app
 
 import (
+	"image"
 	"image/color"
 	"slices"
 	"strconv"
@@ -83,6 +84,8 @@ type crewPen struct {
 	full  float64
 	group float64
 	total float64
+	cell  image.Point
+	png   crewPNGPool
 }
 
 func (p *crewPen) measure() {
@@ -155,6 +158,10 @@ func (p *crewPen) begin(m *OS, c *ckCanvas, l ckLook, top int, now time.Time) {
 		p.at = max(p.at, h.sampled)
 	}
 	mp.boxes, mp.routes = mp.boxes[:0], map[int][]crewPoint{}
+	p.cell = m.crewCurveCell()
+	for _, cv := range mp.curves {
+		cv.used = false
+	}
 }
 
 func (p *crewPen) mix(a, b color.Color, t float64) color.Color {
@@ -332,7 +339,11 @@ func (p *crewPen) sum(ids []int, n int, cpu bool) []float64 {
 	return out
 }
 
-func (p *crewPen) graph(x, y, w, h int, vals []float64, full float64, ink color.Color) {
+func (p *crewPen) graph(x, y, w, h int, ids []int, n int, cpu bool, full float64, ink color.Color) {
+	vals := p.sum(ids, n, cpu)
+	if p.curve(x, y, w, h, ids, n, cpu, vals, full, ink) {
+		return
+	}
 	bars := &crewBars
 	if p.l.ascii {
 		bars = &crewBarsText
@@ -572,7 +583,7 @@ func (p *crewPen) agentCard(i, x, y, w, h int, on bool) {
 	if h > 3 && len(lines) < 2 {
 		room := w - 4
 		if n.usage != nil && n.measured && w >= 30 {
-			p.graph(x+w-14, y+2, 12, 1, p.sum([]int{i}, 12, true), p.full, p.l.pal.Busy)
+			p.graph(x+w-14, y+2, 12, 1, []int{i}, 12, true, p.full, p.l.pal.Busy)
 			room -= 14
 		}
 		p.put(x+2, y+2, x+2+room, ckSeg{t: ckTrunc(p.second(n), room), fg: p.l.pal.FgMute})

@@ -129,6 +129,15 @@ func (c *ckCanvas) text(x, y, limit int, segs ...ckSeg) int {
 	return x
 }
 
+func (c *ckCanvas) cluster(x, y int, s string, fg color.Color) bool {
+	if x < 0 || y < 0 || x >= c.w || y >= c.h {
+		return false
+	}
+	cell := &c.buf.Row(y)[x]
+	*cell = c.tab.TextCell(s, 1, c.tab.Style(kcell.Style{Fg: cellconv.Color(fg), Bg: c.tab.StyleOf(cell.Style).Bg}))
+	return true
+}
+
 func (c *ckCanvas) textR(right, y int, segs ...ckSeg) int {
 	x := right - ckWidth(segs...)
 	c.text(x, y, right, segs...)

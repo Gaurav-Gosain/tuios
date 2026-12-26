@@ -2897,6 +2897,10 @@ use of the processor and the memory. The number is a share of one core. An
 agent that waits for you comes first in its crew. A crew that does not fit is
 one line, or the map counts it under the others.
 
+In Kitty and Ghostty the graphs are smooth curves. Other terminals show them
+as bars. [`appearance.kitty_placeholders`](config-options.md#appearance.kitty_placeholders)
+set to `off` shows bars in each terminal.
+
 `j` and `k` go to the card below or above, `h` goes back along the line and
 `l` goes on. Every agent has a place on this way. The other keys do what they
 do in the list. `r`, `w` and the keys that answer an approval go to the list

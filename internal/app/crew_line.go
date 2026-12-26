@@ -436,14 +436,14 @@ func (p *crewPen) subCard(k, x, y, w, h int) {
 	if h >= 9 {
 		p.counts(x+2, y+h-6, x+w-2, 2, ids)
 		if measured {
-			p.graph(x+2, y+h-4, w-4, 2, p.sum(ids, crewBuckets, true), p.group, p.l.pal.Busy)
+			p.graph(x+2, y+h-4, w-4, 2, ids, crewBuckets, true, p.group, p.l.pal.Busy)
 		}
 		p.put(x+2, y+h-2, x+w-2, ckSeg{t: place, fg: p.l.pal.FgMute})
 	} else if h >= 6 {
 		p.counts(x+2, y+3, x+w-2, 2, ids)
 		p.put(x+2, y+4, x+w-2, ckSeg{t: place, fg: p.l.pal.FgMute})
 		if measured {
-			p.graph(x+w-14, y+4, 12, 1, p.sum(ids, 12, true), p.group, p.l.pal.Busy)
+			p.graph(x+w-14, y+4, 12, 1, ids, 12, true, p.group, p.l.pal.Busy)
 		}
 	}
 	p.loadEdge(x, y+h-1, w, ids, p.group, true)
@@ -459,7 +459,7 @@ func (p *crewPen) leadCard(x, y, w, h int) {
 	p.put(x+2, y+2, x+w-2, ckSeg{t: ckTrunc(p.second(n), w-4), fg: p.l.pal.FgMute})
 	p.counts(x+2, y+h-6, x+w-2, 2, ids)
 	if _, _, measured := p.mod.load(ids); measured {
-		p.graph(x+2, y+h-4, w-4, 2, p.sum(ids, crewBuckets, true), p.total, p.l.pal.Busy)
+		p.graph(x+2, y+h-4, w-4, 2, ids, crewBuckets, true, p.total, p.l.pal.Busy)
 	}
 	p.put(x+2, y+h-2, x+w-2, ckSeg{t: ckTrunc(p.m.ckMachine(n.e.Host), w-4), fg: p.l.pal.FgMute})
 	p.loadEdge(x, y+h-1, w, ids, p.total, true)
@@ -664,14 +664,14 @@ func (p *crewPen) detail(x, y, w, end int) {
 		ids := []int{p.sel}
 		if n.measured {
 			p.heading(x, y, w, "Processor", strconv.Itoa(int(n.cpu+0.5))+"%")
-			p.graph(x, y+1, w, 3, p.sum(ids, crewBuckets, true), max(p.full, n.cpu*1.1), pal.Busy)
+			p.graph(x, y+1, w, 3, ids, crewBuckets, true, max(p.full, n.cpu*1.1), pal.Busy)
 			p.put(x, y+4, x+w, ckSeg{t: "3 min ago", fg: pal.FgMute})
 			p.putR(x+w, y+4, ckSeg{t: "now", fg: pal.FgMute})
 			y += 6
 		}
 		if y+4 <= end {
 			p.heading(x, y, w, "Memory", crewMemory(n.mem))
-			p.graph(x, y+1, w, 2, p.sum(ids, crewBuckets, false), float64(n.mem)*1.3+1, pal.FgDim)
+			p.graph(x, y+1, w, 2, ids, crewBuckets, false, float64(n.mem)*1.3+1, pal.FgDim)
 			y += 4
 		}
 	}

@@ -15,6 +15,8 @@ import (
 type placeholderPic struct {
 	id         uint32
 	up, placed bool
+	stale      bool
+	dead       bool
 	placedAt   image.Point
 	box        image.Point
 }

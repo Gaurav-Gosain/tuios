@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"image"
 	"image/color"
 	"os"
 	"slices"
@@ -251,6 +252,7 @@ type ckFrameKey struct {
 	tml, art             uint64
 	link                 ckLinkRun
 	crew                 uint64
+	cell                 image.Point
 }
 
 func (m *OS) renderCockpit() (string, int, int, int) {
@@ -279,7 +281,7 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 		open: st.threads.open, daemon: m.IsDaemonSession, keys: m.KeybindRegistry, hosts: m.federationGen,
 		depth: l.pal.Depth, ascii: l.ascii, nerd: l.nerd, snoozes: st.life.ShowSnoozed,
 		tml: m.tml.gen + m.tml.setGen<<32, art: ck.art.gen,
-		link: ck.linkHover, crew: ck.mp.rowsKey(),
+		link: ck.linkHover, crew: ck.mp.rowsKey(), cell: m.crewCurveCell(),
 	}
 	if e, ok := m.cockpitAgent(); ok {
 		if t := st.threads.byKey[agentKey(e)]; t != nil {

@@ -48,6 +48,7 @@ func (m *OS) flushReplyPreviewForFrame() {
 		want = append(want, pl)
 	}
 	want = m.threadImagePlacements(want)
+	want = m.crewCurvePlacements(want)
 	want = m.kbPreviewPlacements(want)
 	if m.previewResizing() {
 		want = nil
@@ -128,7 +129,14 @@ func (p *replyPreview) flushPlaceholders(buf []byte, want []previewPlacement) []
 		}
 	}
 	for k, ph := range p.ph {
-		if drawn[k] || !ph.up {
+		if drawn[k] {
+			continue
+		}
+		if ph.dead {
+			delete(p.ph, k)
+			delete(p.pics, k)
+		}
+		if !ph.up {
 			continue
 		}
 		buf = fmt.Appendf(buf, "\x1b_Ga=d,d=I,i=%d,q=2\x1b\\", ph.id)
@@ -142,9 +150,9 @@ func (p *replyPreview) sendPlaceholder(buf []byte, k previewKey, ph *placeholder
 	if !ph.up && !pic.sendable() {
 		return buf
 	}
-	if !ph.up {
+	if !ph.up || ph.stale {
 		buf = appendPictureTransmit(buf, ph.id, pic)
-		ph.up, ph.placed = true, false
+		ph.up, ph.placed, ph.stale = true, false, false
 	}
 	cols, rows := ph.cells(k)
 	if !ph.placed || ph.placedAt != image.Pt(cols, rows) {

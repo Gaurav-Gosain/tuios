@@ -33,6 +33,7 @@ type ckMap struct {
 	hallTo   int
 	reach    int
 	spanAt   int
+	curves   map[previewKey]*crewCurve
 }
 
 func (mp *ckMap) changed() { mp.gen++ }
@@ -106,6 +107,7 @@ func (m *OS) drawMap(c *ckCanvas, l ckLook, y0, y1, top int, now time.Time) {
 	default:
 		p.drawLine(y0, y1)
 	}
+	p.dropCurves()
 	p.drawPulses()
 	p.glide(y0, y1)
 	p.flush()
@@ -161,7 +163,7 @@ func (p *crewPen) floor(y int, machines bool) int {
 			if cores == 0 {
 				full = max(cpu*1.3, 1600)
 			}
-			p.graph(x, y, 12, 1, p.sum(ids, 12, true), full, pal.Busy)
+			p.graph(x, y, 12, 1, ids, 12, true, full, pal.Busy)
 			x += bar
 		}
 		x = p.put(x, y, 0, after...) + 3

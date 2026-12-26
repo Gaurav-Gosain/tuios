@@ -724,7 +724,7 @@ func (p *crewPen) timeCard(k, x, y, w, room int) {
 	}
 	p.counts(x+2, at, x+w-2, 2, ids)
 	if graph > 0 {
-		p.graph(x+2, at+1, w-4, graph, p.sum(ids, crewBuckets, true), p.group, p.l.pal.Busy)
+		p.graph(x+2, at+1, w-4, graph, ids, crewBuckets, true, p.group, p.l.pal.Busy)
 	}
 	p.put(x+2, y+h-2, x+w-2, ckSeg{t: ckTrunc(p.m.ckMachine(n.e.Host), w-4), fg: p.l.pal.FgMute})
 	p.loadEdge(x, y+h-1, w, ids, p.group, true)

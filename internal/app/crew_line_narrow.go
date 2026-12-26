@@ -118,7 +118,7 @@ func (p *crewPen) headCard(i int, ids []int, x, y, w, h int) {
 	}
 	_, _, measured := p.mod.load(ids)
 	if h > 3 && measured {
-		p.graph(x+2, y+2, w-4, 1, p.sum(ids, crewBuckets, true), full, p.l.pal.Busy)
+		p.graph(x+2, y+2, w-4, 1, ids, crewBuckets, true, full, p.l.pal.Busy)
 	}
 	p.loadEdge(x, y+h-1, w, ids, full, true)
 }
@@ -312,7 +312,7 @@ func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
 		at++
 	}
 	if n.measured && at < end {
-		p.graph(x+2, at, 18, 1, p.sum([]int{i}, crewBuckets, true), p.full, pal.Busy)
+		p.graph(x+2, at, 18, 1, []int{i}, crewBuckets, true, p.full, pal.Busy)
 		if words := "last 3 min"; w >= 24+len(words) {
 			p.put(x+22, at, x+w-2, ckSeg{t: words, fg: pal.FgMute})
 		}
