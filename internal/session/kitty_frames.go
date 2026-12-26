@@ -651,6 +651,12 @@ func (p *PTY) enqueueFrame(clientID string, sub *ptySubscriber, f *queuedFrame) 
 }
 
 func (p *PTY) enqueue(clientID string, sub *ptySubscriber, c ptyChunk, end int64) bool {
+	if c.frame == nil && c.pic == nil && !c.isResize() && sub.queued.Load() == 0 {
+		if fn := sub.directSend.Load(); fn != nil && (*fn)(p.ID, c.data) {
+			sub.sent.Store(end)
+			return true
+		}
+	}
 	n := c.size()
 	if sub.queued.Load()+n > maxSubscriberQueue {
 		sub.gapped.Store(true)

@@ -24,15 +24,21 @@ func (p *PTY) Quiesce(ctx context.Context) error {
 	}
 	p.readMu.Unlock()
 
-	ack := make(chan struct{})
 	p.streamMu.Lock()
 	p.terminalMu.Lock()
 	p.frozen.Store(true)
 	p.terminalMu.Unlock()
-	if p.vtClosed {
+	if p.vtWriteChan == nil {
 		p.streamMu.Unlock()
-		ack = p.vtDone
+	} else if p.vtClosed {
+		p.streamMu.Unlock()
+		select {
+		case <-p.vtDone:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	} else {
+		ack := make(chan struct{})
 		select {
 		case p.vtWriteChan <- vtChunk{ack: ack}:
 		case <-ctx.Done():
@@ -40,11 +46,11 @@ func (p *PTY) Quiesce(ctx context.Context) error {
 			return ctx.Err()
 		}
 		p.streamMu.Unlock()
-	}
-	select {
-	case <-ack:
-	case <-ctx.Done():
-		return ctx.Err()
+		select {
+		case <-ack:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 
 	if p.terminal != nil {

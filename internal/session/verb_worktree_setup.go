@@ -490,7 +490,7 @@ func settleSetupOutput(sess *Session, window string) {
 	}
 	p.streamMu.Lock()
 	defer p.streamMu.Unlock()
-	if p.vtClosed {
+	if p.vtClosed || p.vtWriteChan == nil {
 		return
 	}
 	ack := make(chan struct{})

@@ -16,6 +16,8 @@ func (l *sendLock) Lock() { l.lock(false) }
 
 func (l *sendLock) LockSmall() { l.lock(true) }
 
+func (l *sendLock) TryLock() bool { return l.state.CompareAndSwap(0, 1) }
+
 func (l *sendLock) lock(small bool) {
 	if l.state.CompareAndSwap(0, 1) {
 		return

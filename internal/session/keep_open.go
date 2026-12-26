@@ -112,12 +112,10 @@ func (p *PTY) queueExitNote() (int64, bool) {
 	seq := p.appendToBuffer(data)
 	p.outputMu.Unlock()
 	p.broadcast(ptyChunk{data: data}, seq)
-	select {
-	case p.vtWriteChan <- vtChunk{data: data, seq: seq}:
+	if p.sendVT(p.ctx, vtChunk{data: data, seq: seq}) {
 		return seq, true
-	case <-p.ctx.Done():
-		return 0, false
 	}
+	return 0, false
 }
 
 func exitNoteText(p *PTY) string {

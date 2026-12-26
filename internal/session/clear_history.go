@@ -93,16 +93,8 @@ func (p *PTY) ClearHistory(ctx context.Context, screen bool) error {
 	p.streamMu.Lock()
 	defer p.streamMu.Unlock()
 	if !p.vtClosed {
-		ack := make(chan struct{})
-		select {
-		case p.vtWriteChan <- vtChunk{ack: ack}:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-		select {
-		case <-ack:
-		case <-ctx.Done():
-			return ctx.Err()
+		if err := p.flushVT(ctx); err != nil {
+			return err
 		}
 	}
 	p.terminalMu.Lock()
@@ -130,10 +122,7 @@ func (p *PTY) ClearHistory(ctx context.Context, screen bool) error {
 		p.terminalMu.Unlock()
 		return nil
 	}
-	select {
-	case p.vtWriteChan <- vtChunk{data: data, seq: seq}:
-	case <-p.ctx.Done():
-	}
+	p.sendVT(p.ctx, vtChunk{data: data, seq: seq})
 	return nil
 }
 

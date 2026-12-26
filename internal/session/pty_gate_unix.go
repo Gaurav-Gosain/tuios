@@ -5,6 +5,8 @@ package session
 import (
 	"errors"
 	"os"
+	"sync/atomic"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
@@ -16,6 +18,8 @@ type readGate struct {
 	waiter       func(master, wake int) (woken bool, err error)
 	release      func()
 	slot         *epollSlot
+	woken        atomic.Bool
+	wakeFile     atomic.Pointer[os.File]
 }
 
 func newReadGate(pty paneIO) *readGate {
@@ -68,6 +72,10 @@ func (g *readGate) wait(pty paneIO) (bool, error) {
 }
 
 func (g *readGate) wake() {
+	g.woken.Store(true)
+	if f := g.wakeFile.Load(); f != nil {
+		_ = f.SetReadDeadline(time.Unix(0, 1))
+	}
 	_, _ = g.wakeW.Write([]byte{0})
 }
 

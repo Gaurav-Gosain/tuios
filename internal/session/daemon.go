@@ -986,70 +986,132 @@ func (d *Daemon) onSessionCreated(s *Session) {
 		d.goTracked(func() { d.sendPaneMark(sessionID, ptyID, windowID, mark) })
 	})
 	s.SetEventSink(func(ev SessionEvent) {
-		name := s.Name()
-		if ev.Type == EventWindowClosed {
-			d.paneCreators.Delete(ev.Window)
-			forgetMovedWindow(ev.Window)
-			d.protoTurns.forget(ev.Window)
-		}
-		if ev.Type == EventWindowCreated && ev.PTYID != "" {
-			ptyID := ev.PTYID
-			d.goTracked(func() { s.replayProgramStatus(ptyID) })
-		}
-		if ev.Type == eventProgramStatus {
-			if s.applyProgramStatus(ev.Window, ev.PTYID, !d.agentsOff.Load(), d.agentMatcher.isHarnessID) {
-				if d.agentDetectInterval > 0 {
-					s.scanAgentDetection(d.foregroundResolver(s), d.agentMatcher.identifyKept, nil)
-				}
-				if reg := d.agentMatcher.registry; reg != nil {
-					s.scanPaneForAgent(ev.PTYID, reg)
-				}
-			}
+		if ev.Type == EventOutput {
+			d.handleOutputEvent(s, ev.PTYID, ev.Window, ev.Bytes)
 			return
 		}
-		if ev.Type == EventOutput && d.agentsOff.Load() {
-			if pty := s.GetPTY(ev.PTYID); pty != nil {
-				pty.takeAgentProgress()
-				pty.takeAgentNotify()
-				s.noteCwdOnOutput(pty)
-				pty.remoteForeground()
+		d.handleSessionEvent(s, sessionID, ev)
+	})
+	d.openMailbox(s)
+	if !d.adopting.Load() {
+		if s.config == nil || s.config.restoreID == "" {
+			d.agents.archive.forget(name)
+			d.forgetQueuedSession(name)
+		}
+		d.events.publish(streamEvent{Type: EventSessionCreated, Session: name})
+	}
+}
+
+const outputEventInterval = 50 * time.Millisecond
+
+func (d *Daemon) handleOutputEvent(s *Session, ptyID, window string, nbytes int) {
+	pty := s.GetPTY(ptyID)
+	now := int64(0)
+	if pty != nil {
+		if d.agentsOff.Load() {
+			pty.takeAgentProgress()
+			pty.takeAgentNotify()
+			s.noteCwdOnOutput(pty)
+			pty.remoteForeground()
+		} else {
+			if state, ok := pty.takeAgentProgress(); ok && !pty.ProgramStatusSeen() {
+				s.applyPaneProgress(ptyID, window, state, d.agentMatcher.registry)
 			}
-		} else if ev.Type == EventOutput {
-			if pty := s.GetPTY(ev.PTYID); pty != nil {
-				if state, ok := pty.takeAgentProgress(); ok && !pty.ProgramStatusSeen() {
-					s.applyPaneProgress(ev.PTYID, ev.Window, state, d.agentMatcher.registry)
-				}
-				if n, ok := pty.takeAgentNotify(); ok {
-					s.applyAgentNotify(ev.PTYID, n, d.agentMatcher.registry)
-				}
-				s.noteCwdOnOutput(pty)
-				pty.remoteForeground()
-				if d.agentDetectInterval > 0 && pty.probeAgentExitDue(time.Now().UnixNano()) {
-					s.reconcileAgentOnOutput(ev.PTYID, d.foregroundResolver(s), d.agentMatcher.identifyDetail)
-				}
-				reg := d.agentMatcher.registry
-				if reg != nil {
-					ptyID, window := ev.PTYID, ev.Window
-					if !pty.hasScreenLook() {
-						pty.setScreenLook(func() {
-							if n, ok := pty.takeAgentNotify(); ok {
-								s.applyAgentNotify(ptyID, n, reg)
-							}
-							s.readTranscriptOnOutput(ptyID)
-							s.scanPaneForAgent(ptyID, reg)
-							d.noteChildScreen(window)
-							if d.agentDetectInterval > 0 {
-								s.reconcileAgentOnOutput(ptyID, d.foregroundResolver(s), d.agentMatcher.identifyDetail)
-							}
-						})
+			if n, ok := pty.takeAgentNotify(); ok {
+				s.applyAgentNotify(ptyID, n, d.agentMatcher.registry)
+			}
+			s.noteCwdOnOutput(pty)
+			pty.remoteForeground()
+			now = pty.LastOutput()
+			if now == 0 {
+				now = time.Now().UnixNano()
+			}
+			if d.agentDetectInterval > 0 && pty.probeAgentExitDue(now) {
+				s.reconcileAgentOnOutput(ptyID, d.foregroundResolver(s), d.agentMatcher.identifyDetail)
+			}
+			reg := d.agentMatcher.registry
+			if reg != nil {
+				if !pty.hasScreenLook() {
+					pty.setScreenLook(func() {
+						if n, ok := pty.takeAgentNotify(); ok {
+							s.applyAgentNotify(ptyID, n, reg)
+						}
+						s.readTranscriptOnOutput(ptyID)
+						s.scanPaneForAgent(ptyID, reg)
+						d.noteChildScreen(window)
+						if d.agentDetectInterval > 0 && pty.probeAgentExitDue(time.Now().UnixNano()) {
+							s.reconcileAgentOnOutput(ptyID, d.foregroundResolver(s), d.agentMatcher.identifyDetail)
+						}
+					})
+					flush := func() {
+						if pending := pty.pendingOutputBytes.Swap(0); pending > 0 {
+							pty.lastOutputEmit.Store(time.Now().UnixNano())
+							d.events.publish(streamEvent{
+								Type:    EventOutput,
+								Session: s.Name(),
+								Window:  window,
+								PTYID:   ptyID,
+								Bytes:   int(pending),
+							})
+						}
 					}
-					if pty.screenScanDue(time.Now().UnixNano()) {
-						pty.runScreenLook()
-					}
-					pty.armScreenSettle()
+					pty.outputFlush.Store(&flush)
 				}
+				if pty.screenScanDue(now) {
+					pty.runScreenLook()
+				}
+				pty.armScreenSettleAt(now)
 			}
 		}
+		if pty.portHint.Swap(false) {
+			d.portWatch.poke(s, window, ptyID, portWatchHintDelay)
+		}
+		if pty.screenLookSet.Load() {
+			if now == 0 {
+				now = time.Now().UnixNano()
+			}
+			last := pty.lastOutputEmit.Load()
+			if last > 0 && now-last < int64(outputEventInterval) {
+				pty.pendingOutputBytes.Add(int64(nbytes))
+				return
+			}
+			pty.lastOutputEmit.Store(now)
+			if pending := pty.pendingOutputBytes.Swap(0); pending > 0 {
+				nbytes += int(pending)
+			}
+		}
+	}
+	d.events.publish(streamEvent{
+		Type:    EventOutput,
+		Session: s.Name(),
+		Window:  window,
+		PTYID:   ptyID,
+		Bytes:   nbytes,
+	})
+}
+
+func (d *Daemon) handleSessionEvent(s *Session, sessionID string, ev SessionEvent) {
+	name := s.Name()
+	if ev.Type == EventWindowClosed {
+		d.paneCreators.Delete(ev.Window)
+		forgetMovedWindow(ev.Window)
+		d.protoTurns.forget(ev.Window)
+	}
+	if ev.Type == EventWindowCreated && ev.PTYID != "" {
+		ptyID := ev.PTYID
+		d.goTracked(func() { s.replayProgramStatus(ptyID) })
+	}
+	if ev.Type == eventProgramStatus {
+		if s.applyProgramStatus(ev.Window, ev.PTYID, !d.agentsOff.Load(), d.agentMatcher.isHarnessID) {
+			if d.agentDetectInterval > 0 {
+				s.scanAgentDetection(d.foregroundResolver(s), d.agentMatcher.identifyKept, nil)
+			}
+			if reg := d.agentMatcher.registry; reg != nil {
+				s.scanPaneForAgent(ev.PTYID, reg)
+			}
+		}
+		return
+	}
 		if ev.Type == EventTranscript {
 			if !d.agentsOff.Load() {
 				d.events.publish(streamEvent{Type: EventTranscript, Session: name, Window: ev.Window, Cursor: ev.Cursor})
@@ -1154,15 +1216,6 @@ func (d *Daemon) onSessionCreated(s *Session) {
 			DurationMS: ev.DurationMS,
 			CommandSeq: ev.CommandSeq,
 		})
-	})
-	d.openMailbox(s)
-	if !d.adopting.Load() {
-		if s.config == nil || s.config.restoreID == "" {
-			d.agents.archive.forget(name)
-			d.forgetQueuedSession(name)
-		}
-		d.events.publish(streamEvent{Type: EventSessionCreated, Session: name})
-	}
 }
 
 func (d *Daemon) onSessionRenamed(s *Session, old string) {

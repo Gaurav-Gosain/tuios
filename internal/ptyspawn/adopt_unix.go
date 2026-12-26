@@ -48,6 +48,7 @@ func Adopt(fd int, slaveName string) (*AdoptedPty, error) {
 		return nil, errfmt.Errorf("adopt pty fd %d: %w", fd, err)
 	}
 	unix.CloseOnExec(fd)
+	_ = unix.SetNonblock(fd, true)
 	return &AdoptedPty{master: os.NewFile(uintptr(fd), "/dev/ptmx"), slaveName: slaveName}, nil
 }
 
@@ -62,6 +63,9 @@ func (p *AdoptedPty) Close() error { return p.master.Close() }
 
 // SlaveName is the path of the terminal the program runs on.
 func (p *AdoptedPty) SlaveName() string { return p.slaveName }
+
+// Master returns the underlying master file of the adopted PTY.
+func (p *AdoptedPty) Master() *os.File { return p.master }
 
 // Control runs fn with the master descriptor.
 func (p *AdoptedPty) Control(fn func(fd uintptr)) error {

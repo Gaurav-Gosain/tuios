@@ -149,8 +149,5 @@ func (p *PTY) injectStream(data []byte) {
 	if p.vtClosed {
 		return
 	}
-	select {
-	case p.vtWriteChan <- vtChunk{data: data, seq: seq, notice: true}:
-	case <-p.ctx.Done():
-	}
+	p.sendVT(p.ctx, vtChunk{data: data, seq: seq, notice: true})
 }

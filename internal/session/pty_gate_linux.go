@@ -3,10 +3,15 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"io"
+	"os"
 	"sync"
 	"sync/atomic"
+	"syscall"
+	"time"
+	"unsafe"
 
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
 	"golang.org/x/sys/unix"
@@ -38,6 +43,8 @@ type epollWatch struct {
 type epollMux struct {
 	next    int32
 	epfd    int
+	epFile  *os.File
+	epRaw   syscall.RawConn
 	mu      sync.Mutex
 	slots   map[int32]epollWatch
 	watched atomic.Int64
@@ -59,6 +66,14 @@ func sharedEpollMux() *epollMux {
 			epfd:  fd,
 			slots: make(map[int32]epollWatch),
 		}
+		if unix.SetNonblock(fd, true) == nil {
+			if f := os.NewFile(uintptr(fd), "epoll-mux"); f != nil {
+				if rc, err := f.SyscallConn(); err == nil {
+					m.epFile = f
+					m.epRaw = rc
+				}
+			}
+		}
 		m.loops.Add(1)
 		go m.loop()
 		sharedMuxInst = m
@@ -66,11 +81,44 @@ func sharedEpollMux() *epollMux {
 	return sharedMuxInst
 }
 
+func (m *epollMux) waitEvents(events []unix.EpollEvent) (int, error) {
+	if m.epRaw == nil {
+		return unix.EpollWait(m.epfd, events, -1)
+	}
+	var n int
+	var werr error
+	err := m.epRaw.Read(func(fd uintptr) bool {
+		r1, _, errno := unix.RawSyscall6(
+			unix.SYS_EPOLL_PWAIT,
+			fd,
+			uintptr(unsafe.Pointer(&events[0])),
+			uintptr(len(events)),
+			0, 0, 0,
+		)
+		if errno != 0 {
+			if errno == unix.EINTR {
+				return false
+			}
+			werr = errno
+			return true
+		}
+		if r1 == 0 {
+			return false
+		}
+		n = int(r1)
+		return true
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, werr
+}
+
 func (m *epollMux) loop() {
 	var events [64]unix.EpollEvent
 	fired := make([]*epollSlot, 0, 64)
 	for {
-		n, err := unix.EpollWait(m.epfd, events[:], -1)
+		n, err := m.waitEvents(events[:])
 		if err != nil {
 			if errors.Is(err, unix.EINTR) {
 				continue
@@ -198,6 +246,113 @@ func newLinuxGateWaiter(wake int) (func(master, wake int) (bool, error), func(),
 		slot.notify()
 	}
 	return waiter, release, slot, nil
+}
+
+func (g *readGate) runLoopCtx(ctx context.Context, pty paneIO, fn func(wait func(<-chan struct{}) (bool, error), read func([]byte) (int, error))) bool {
+	if m, ok := pty.(interface{ Master() *os.File }); ok {
+		if f := m.Master(); f != nil && f.SetReadDeadline(time.Time{}) == nil {
+			if rc, err := f.SyscallConn(); err == nil {
+				g.wakeFile.Store(f)
+				defer g.wakeFile.Store(nil)
+				stop := context.AfterFunc(ctx, g.wake)
+				defer stop()
+				var pollFD [1]unix.PollFd
+				var zeroTS unix.Timespec
+				wait := func(done <-chan struct{}) (bool, error) {
+					if g.woken.Load() {
+						return false, nil
+					}
+					var ready bool
+					err := rc.Read(func(fd uintptr) bool {
+						if g.woken.Load() {
+							return true
+						}
+						pollFD[0] = unix.PollFd{Fd: int32(fd), Events: unix.POLLIN} //nolint:gosec
+						r1, _, errno := unix.RawSyscall6(
+							unix.SYS_PPOLL,
+							uintptr(unsafe.Pointer(&pollFD[0])),
+							1,
+							uintptr(unsafe.Pointer(&zeroTS)),
+							0, 0, 0,
+						)
+						if errno == unix.EINTR {
+							return false
+						}
+						if errno != 0 || r1 > 0 {
+							ready = true
+							return true
+						}
+						return false
+					})
+					if g.woken.Load() {
+						return false, nil
+					}
+					if errors.Is(err, os.ErrDeadlineExceeded) {
+						return !g.woken.Load(), nil
+					}
+					if err != nil {
+						return false, err
+					}
+					return ready, nil
+				}
+				read := func(buf []byte) (int, error) {
+					var n int
+					var rerr error
+					cerr := rc.Control(func(fd uintptr) {
+						for {
+							r1, _, errno := unix.RawSyscall(unix.SYS_READ, fd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
+							if errno == unix.EINTR {
+								continue
+							}
+							if errno == unix.EAGAIN || errno == unix.EWOULDBLOCK {
+								n, rerr = 0, nil
+								return
+							}
+							if errno != 0 {
+								n, rerr = 0, errno
+								return
+							}
+							n = int(r1)
+							if n == 0 && len(buf) > 0 {
+								rerr = io.EOF
+								return
+							}
+							for n >= 2048 && n < len(buf) && !g.woken.Load() {
+								pollFD[0] = unix.PollFd{Fd: int32(fd), Events: unix.POLLIN} //nolint:gosec
+								k, _, perrno := unix.RawSyscall6(
+									unix.SYS_PPOLL,
+									uintptr(unsafe.Pointer(&pollFD[0])),
+									1,
+									uintptr(unsafe.Pointer(&zeroTS)),
+									0, 0, 0,
+								)
+								if perrno != 0 || k == 0 || pollFD[0].Revents&unix.POLLIN == 0 {
+									break
+								}
+								m, _, merr := unix.RawSyscall(unix.SYS_READ, fd, uintptr(unsafe.Pointer(&buf[n])), uintptr(len(buf)-n))
+								if merr == unix.EINTR {
+									continue
+								}
+								if merr == 0 && m > 0 {
+									n += int(m)
+									continue
+								}
+								break
+							}
+							return
+						}
+					})
+					if cerr != nil {
+						return 0, cerr
+					}
+					return n, rerr
+				}
+				fn(wait, read)
+				return true
+			}
+		}
+	}
+	return g.runLoop(pty, fn)
 }
 
 //go:noinline

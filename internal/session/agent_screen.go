@@ -123,28 +123,62 @@ func (p *PTY) screenScanDue(now int64) bool {
 }
 
 func (p *PTY) hasScreenLook() bool {
-	p.screenSettleMu.Lock()
-	defer p.screenSettleMu.Unlock()
-	return p.screenLook != nil
+	return p.screenLookSet.Load()
 }
 
 func (p *PTY) setScreenLook(f func()) {
 	p.screenSettleMu.Lock()
-	defer p.screenSettleMu.Unlock()
 	p.screenLook = f
+	p.screenLookSet.Store(f != nil)
+	p.screenSettleMu.Unlock()
 }
 
 func (p *PTY) armScreenSettle() {
-	p.screenSettleMu.Lock()
-	defer p.screenSettleMu.Unlock()
-	if p.screenLook == nil {
+	p.armScreenSettleAt(time.Now().UnixNano())
+}
+
+func (p *PTY) armScreenSettleAt(now int64) {
+	if !p.screenLookSet.Load() {
 		return
 	}
+	p.settleAt.Store(now)
+	if p.settleArmed.Load() {
+		return
+	}
+	p.screenSettleMu.Lock()
+	defer p.screenSettleMu.Unlock()
+	if p.screenLook == nil || p.settleArmed.Load() {
+		return
+	}
+	p.settleArmed.Store(true)
 	if p.screenSettle == nil {
-		p.screenSettle = time.AfterFunc(screenSettleDelay, p.runScreenLook)
+		p.screenSettle = time.AfterFunc(screenSettleDelay, p.onScreenSettle)
 		return
 	}
 	p.screenSettle.Reset(screenSettleDelay)
+}
+
+func (p *PTY) onScreenSettle() {
+	p.screenSettleMu.Lock()
+	if !p.settleArmed.Load() || p.screenSettle == nil {
+		p.screenSettleMu.Unlock()
+		return
+	}
+	elapsed := time.Now().UnixNano() - p.settleAt.Load()
+	if rem := screenSettleDelay - time.Duration(elapsed); rem > 0 {
+		p.screenSettle.Reset(rem)
+		p.screenSettleMu.Unlock()
+		return
+	}
+	p.settleArmed.Store(false)
+	f := p.screenLook
+	p.screenSettleMu.Unlock()
+	if flush := p.outputFlush.Load(); flush != nil {
+		(*flush)()
+	}
+	if f != nil {
+		f()
+	}
 }
 
 func (p *PTY) runScreenLook() {
@@ -159,6 +193,7 @@ func (p *PTY) runScreenLook() {
 func (p *PTY) stopScreenSettle() {
 	p.screenSettleMu.Lock()
 	defer p.screenSettleMu.Unlock()
+	p.settleArmed.Store(false)
 	if p.screenSettle != nil {
 		p.screenSettle.Stop()
 		p.screenSettle = nil

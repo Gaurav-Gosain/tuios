@@ -3,6 +3,7 @@
 package session
 
 import (
+	"context"
 	"syscall"
 
 	"golang.org/x/sys/unix"
@@ -15,6 +16,10 @@ func newLinuxGateWaiter(int) (func(master, wake int) (bool, error), func(), *epo
 }
 
 func (g *readGate) runLoop(paneIO, func(func(<-chan struct{}) (bool, error), func([]byte) (int, error))) bool {
+	return false
+}
+
+func (g *readGate) runLoopCtx(context.Context, paneIO, func(func(<-chan struct{}) (bool, error), func([]byte) (int, error))) bool {
 	return false
 }
 

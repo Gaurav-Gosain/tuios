@@ -2,6 +2,7 @@ package session
 
 import (
 	"net"
+	"runtime"
 	"runtime/debug"
 	"sync"
 	"sync/atomic"
@@ -23,7 +24,10 @@ const (
 const streamBatchKeep = 32 * 1024
 
 func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
+	installDirectSend(cs, sub)
 	defer func() {
+		detachDirectSend(sub)
+		sub.directState.Store(0)
 		pty.unsubscribeSub(cs.clientID, sub)
 		cs.mu.Lock()
 		if cs.ptySubscriptions[pty.ID] == sub {
@@ -48,6 +52,7 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 	}
 
 	var windowStart time.Time
+	var deadlineSet time.Time
 	windowBytes := 0
 	var hold *time.Timer
 	var trim *time.Timer
@@ -64,11 +69,20 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			return
 		default:
 		}
+		if sub.directState.Load() != 2 {
+			for !sub.directState.CompareAndSwap(0, 2) {
+				runtime.Gosched()
+			}
+		}
 		chunk, ok, closed := queue.Pop()
 		if closed {
 			return
 		}
 		if !ok {
+			sub.directState.Store(0)
+			if queue.Len() > 0 {
+				continue
+			}
 			var trimC <-chan time.Time
 			if queue.Oversized() || cap(batch) > streamBatchKeep {
 				if trim == nil {
@@ -153,10 +167,14 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			}
 			piece := out[:n]
 			out = out[n:]
-			_ = cs.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+			now := time.Now()
+			if now.Sub(deadlineSet) >= time.Second {
+				_ = cs.conn.SetWriteDeadline(now.Add(5 * time.Second))
+				deadlineSet = now
+			}
 			err := WritePTYOutput(cs.conn, pty.ID, piece)
 			cs.sendMu.Unlock()
-			if now := time.Now(); now.Sub(windowStart) >= streamFrameInterval {
+			if now.Sub(windowStart) >= streamFrameInterval {
 				windowStart, windowBytes = now, len(piece)
 			} else {
 				windowBytes += len(piece)
@@ -182,6 +200,8 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			}
 		}
 		if sub.frames.Load() && pty.framesWanted(sub, flooding) {
+			detachDirectSend(sub)
+			sub.directState.Store(0)
 			next := d.streamFrames(cs, pty, sub)
 			if next == nil {
 				return
@@ -192,16 +212,20 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			}
 			cs.mu.Unlock()
 			queue, sub = &next.out, next
+			installDirectSend(cs, sub)
 			flood = floodMeter{}
 			continue
 		}
 		if q, next := pty.resumeAfterGap(cs.clientID, sub); q != nil {
+			detachDirectSend(sub)
+			sub.directState.Store(0)
 			cs.mu.Lock()
 			if cs.ptySubscriptions[pty.ID] == sub {
 				cs.ptySubscriptions[pty.ID] = next
 			}
 			cs.mu.Unlock()
 			queue, sub = q, next
+			installDirectSend(cs, sub)
 		}
 	}
 }

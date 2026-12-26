@@ -1222,7 +1222,10 @@ type PTY struct {
 	resumeMu    sync.Mutex
 	closeOnExit bool
 
-	vtWriteChan    chan vtChunk
+	vtWriteChan chan vtChunk
+	vtSize      [2]int
+	vtFaults    []time.Time
+	vtFrozen    bool
 	pictures       viewerPictures
 	screenStopped  atomic.Bool
 	recording      atomic.Bool
@@ -1291,9 +1294,15 @@ type PTY struct {
 
 	sshOffer sshOfferCheck
 
-	screenSettleMu sync.Mutex
-	screenSettle   *time.Timer
-	screenLook     func()
+	screenSettleMu     sync.Mutex
+	screenSettle       *time.Timer
+	screenLook         func()
+	screenLookSet      atomic.Bool
+	settleArmed        atomic.Bool
+	settleAt           atomic.Int64
+	lastOutputEmit     atomic.Int64
+	pendingOutputBytes atomic.Int64
+	outputFlush        atomic.Pointer[func()]
 
 	agentProgress atomic.Int64
 	lastProgress  atomic.Int64
@@ -2453,8 +2462,8 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		spawnW:      width,
 		spawnH:      height,
 		paceWake:    make(chan struct{}, 1),
-		vtWriteChan: make(chan vtChunk, 16),
 		vtDone:      make(chan struct{}),
+		vtSize:      [2]int{width, height},
 		onExit:      sp.onExit,
 		exitedAlone: s.notePaneExitedAlone,
 		ownShell:    len(sp.command) == 0 && !sp.closeOnExit && sp.host == "",
@@ -2515,7 +2524,9 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 }
 
 func (pty *PTY) startPTY() {
-	go pty.vtWriter()
+	if pty.vtWriteChan != nil {
+		go pty.vtWriter()
+	}
 
 	go pty.readOutput()
 
@@ -3927,11 +3938,13 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 var maxSubscriberQueue int64 = 8 << 20
 
 type ptySubscriber struct {
-	out    ptyQueue
-	sent   atomic.Int64
-	queued atomic.Int64
-	gapped atomic.Bool
-	missed bool
+	out         ptyQueue
+	sent        atomic.Int64
+	queued      atomic.Int64
+	gapped      atomic.Bool
+	missed      bool
+	directState atomic.Int32
+	directSend  atomic.Pointer[func(ptyID string, data []byte) bool]
 
 	framesWaiting     atomic.Int32
 	skipped           atomic.Int64
@@ -4024,6 +4037,9 @@ func (p *PTY) subscriberFor(clientID string) *ptySubscriber {
 }
 
 func (p *PTY) resumeAfterGap(clientID string, cur *ptySubscriber) (*ptyQueue, *ptySubscriber) {
+	if !cur.gapped.Load() {
+		return nil, nil
+	}
 	p.subscribersMu.Lock()
 	defer p.subscribersMu.Unlock()
 	sub, ok := p.subscribers[clientID]
@@ -4411,10 +4427,7 @@ func (p *PTY) resizeStreamLocked(width, height int) error {
 		p.resizeMarks = append(p.resizeMarks, resizeMark{seq: p.outputSeq, width: width, height: height})
 		p.outputMu.Unlock()
 		p.broadcast(ptyChunk{width: width, height: height}, 0)
-		select {
-		case p.vtWriteChan <- vtChunk{width: width, height: height}:
-		case <-p.ctx.Done():
-		}
+		p.sendVT(p.ctx, vtChunk{width: width, height: height})
 	}
 
 	p.winsizeMu.Lock()
@@ -4778,7 +4791,11 @@ func (p *PTY) readOutput() {
 		p.noteReadEnd()
 		p.streamMu.Lock()
 		p.vtClosed = true
-		close(p.vtWriteChan)
+		if p.vtWriteChan != nil {
+			close(p.vtWriteChan)
+		} else if p.vtDone != nil {
+			close(p.vtDone)
+		}
 		p.streamMu.Unlock()
 		p.rawLog.Close()
 		if p.gate != nil {
@@ -4786,7 +4803,7 @@ func (p *PTY) readOutput() {
 		}
 	}()
 
-	if p.gate != nil && p.gate.runLoop(p.pty, p.readOutputLoop) {
+	if p.gate != nil && p.gate.runLoopCtx(p.ctx, p.pty, p.readOutputLoop) {
 		return
 	}
 	var wait func(<-chan struct{}) (bool, error)
@@ -4859,7 +4876,7 @@ func (p *PTY) readOutputLoop(wait func(<-chan struct{}) (bool, error), read func
 		}
 
 		reportGroup := p.readerReportGroup(data)
-		if portHintIn(data) {
+		if !p.portHint.Load() && portHintIn(data) {
 			p.portHint.Store(true)
 		}
 
@@ -4882,9 +4899,7 @@ func (p *PTY) readOutputLoop(wait func(<-chan struct{}) (bool, error), read func
 			rb = nil
 		}
 
-		select {
-		case p.vtWriteChan <- vtChunk{data: data, seq: seq, group: reportGroup, buf: rb, pics: pics}:
-		case <-p.ctx.Done():
+		if !p.sendVT(p.ctx, vtChunk{data: data, seq: seq, group: reportGroup, buf: rb, pics: pics}) {
 			p.streamMu.Unlock()
 			return
 		}
@@ -4911,6 +4926,9 @@ type ptyReadBuf [16 * 1024]byte
 var ptyReadBufs = sync.Pool{New: func() any { return new(ptyReadBuf) }}
 
 func (p *PTY) readsHeld() bool {
+	if p.subscriberCount.Load() == 0 {
+		return false
+	}
 	p.subscribersMu.RLock()
 	defer p.subscribersMu.RUnlock()
 	for _, sub := range p.subscribers {
@@ -5046,46 +5064,80 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks
 	return callbacks
 }
 
+func (p *PTY) sendVT(ctx context.Context, chunk vtChunk) bool {
+	if p.vtWriteChan == nil {
+		p.feedChunk(chunk)
+		return true
+	}
+	select {
+	case p.vtWriteChan <- chunk:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func (p *PTY) flushVT(ctx context.Context) error {
+	if p.vtWriteChan == nil {
+		return nil
+	}
+	ack := make(chan struct{})
+	select {
+	case p.vtWriteChan <- vtChunk{ack: ack}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-ack:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (p *PTY) feedChunk(chunk vtChunk) {
+	if chunk.ack != nil {
+		close(chunk.ack)
+		return
+	}
+	if p.vtSize[0] == 0 && p.vtSize[1] == 0 {
+		p.terminalMu.Lock()
+		if p.terminal != nil {
+			p.vtSize = [2]int{p.terminal.Width(), p.terminal.Height()}
+		}
+		p.terminalMu.Unlock()
+	}
+	resize := chunk.width > 0 && chunk.height > 0
+	if resize {
+		p.vtSize = [2]int{chunk.width, chunk.height}
+	}
+	if len(chunk.pics) > 0 {
+		p.kittyReplay.handPictures(chunk.pics)
+	}
+	focusOn, fault, stack := p.feedVT(chunk, p.vtFrozen)
+	if len(chunk.pics) > 0 {
+		p.kittyReplay.leavePictures(chunk.pics)
+	}
+	if chunk.buf != nil {
+		ptyReadBufs.Put(chunk.buf)
+	}
+	if fault != nil {
+		p.vtFaults, p.vtFrozen = p.vtFault(chunk, fault, stack, p.vtFaults, p.vtSize)
+		return
+	}
+	if resize {
+		return
+	}
+	p.noteFocusReporting(focusOn)
+	p.flushProgramStatus()
+}
+
 func (p *PTY) vtWriter() {
 	if p.vtDone != nil {
 		defer close(p.vtDone)
 	}
-	var size [2]int
-	p.terminalMu.Lock()
-	if p.terminal != nil {
-		size = [2]int{p.terminal.Width(), p.terminal.Height()}
-	}
-	p.terminalMu.Unlock()
-	var faults []time.Time
-	frozen := false
 	for chunk := range p.vtWriteChan {
-		if chunk.ack != nil {
-			close(chunk.ack)
-			continue
-		}
-		resize := chunk.width > 0 && chunk.height > 0
-		if resize {
-			size = [2]int{chunk.width, chunk.height}
-		}
-		if len(chunk.pics) > 0 {
-			p.kittyReplay.handPictures(chunk.pics)
-		}
-		focusOn, fault, stack := p.feedVT(chunk, frozen)
-		if len(chunk.pics) > 0 {
-			p.kittyReplay.leavePictures(chunk.pics)
-		}
-		if chunk.buf != nil {
-			ptyReadBufs.Put(chunk.buf)
-		}
-		if fault != nil {
-			faults, frozen = p.vtFault(chunk, fault, stack, faults, size)
-			continue
-		}
-		if resize {
-			continue
-		}
-		p.noteFocusReporting(focusOn)
-		p.flushProgramStatus()
+		p.feedChunk(chunk)
 	}
 }
 
