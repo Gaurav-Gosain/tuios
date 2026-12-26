@@ -55,6 +55,12 @@ func (w *sleepWatch) slept() bool {
 	return wall-mono > sleepJump
 }
 
+var heartbeatOrigin = time.Now()
+
+func heartbeatTick() int64 {
+	return int64(time.Since(heartbeatOrigin)) + 1
+}
+
 func (m *mux) readSince(start int64) bool {
 	return m.blocked.Load() > 0 || m.lastRead.Load() > start
 }
@@ -67,7 +73,7 @@ func (m *mux) quietCheckIn(interval time.Duration) time.Duration {
 	if last == 0 {
 		return 0
 	}
-	left := time.Until(time.Unix(0, last).Add(interval))
+	left := interval - time.Duration(heartbeatTick()-last)
 	if left <= 0 {
 		return 0
 	}
@@ -107,7 +113,7 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 				continue
 			}
 		}
-		start := time.Now().UnixNano()
+		start := heartbeatTick()
 		a := p.ping(ctx, m, l.opts.HeartbeatTimeout)
 		ok := a.ok
 		l.noteHello(a.load, a.rtt)
