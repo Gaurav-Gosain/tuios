@@ -2,6 +2,7 @@ package main
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -29,5 +30,13 @@ func TestStartAgentEnvOmitsPathForAnotherMachine(t *testing.T) {
 				t.Fatalf("startAgentEnv(host %q) = %v, want %v", tt.host, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestStartAgentWithoutAnAgentShowsHowToChooseOne(t *testing.T) {
+	cmd := newStartAgentCommand()
+	err := cmd.RunE(cmd, nil)
+	if err == nil || !strings.Contains(err.Error(), "tuios start-agent ") || !strings.Contains(err.Error(), "--preset") {
+		t.Fatalf("want an example and the preset option, got %v", err)
 	}
 }

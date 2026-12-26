@@ -33,7 +33,10 @@ func newStartAgentCommand() *cobra.Command {
 			if dash := c.ArgsLenAtDash(); dash >= 0 {
 				positional, extra = args[:dash], args[dash:]
 			}
-			if len(positional) == 0 && preset != "" {
+			if len(positional) == 0 {
+				if preset == "" {
+					return errors.New("start-agent needs an agent or a preset. Try 'tuios start-agent claude' or 'tuios start-agent --preset NAME'")
+				}
 				positional = []string{""}
 			}
 			if len(positional) != 1 {
