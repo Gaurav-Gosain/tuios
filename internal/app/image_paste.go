@@ -92,7 +92,7 @@ func (m *OS) RequestPaste() tea.Cmd {
 		return m.RequestHostPaste()
 	}
 	clip := m.imageClipboardHere()
-	w := m.GetFocusedWindow()
+	w := m.InputWindow()
 	if clip == nil || w == nil {
 		return m.RequestHostPaste()
 	}
@@ -101,7 +101,7 @@ func (m *OS) RequestPaste() tea.Cmd {
 
 // RequestImagePaste is the paste_image action.
 func (m *OS) RequestImagePaste() tea.Cmd {
-	w := m.GetFocusedWindow()
+	w := m.InputWindow()
 	if w == nil {
 		return nil
 	}
@@ -120,7 +120,7 @@ func (m *OS) RequestImagePaste() tea.Cmd {
 // PasteImageOnEmptyPaste looks for an image after the host terminal sent an
 // empty bracketed paste. It says nothing when there is none.
 func (m *OS) PasteImageOnEmptyPaste() tea.Cmd {
-	w := m.GetFocusedWindow()
+	w := m.InputWindow()
 	if w == nil || m.imagePasteReason() != "" || m.imagePaste.keyProbeOff {
 		return nil
 	}
@@ -195,7 +195,12 @@ func (m *OS) applyImageProbe(msg imageProbeMsg) tea.Cmd {
 		m.imagePaste.keyProbeOff = true
 	}
 	if msg.fallback {
-		return m.RequestHostPaste()
+		w := m.windowByID(msg.window)
+		if w == nil {
+			m.sayNotSent()
+			return nil
+		}
+		return m.requestHostPaste(inputTarget{Host: m.AttachedHost, Session: m.SessionName, Pane: w.ID, PTY: w.PTYID})
 	}
 	if msg.data == nil && msg.err == nil {
 		return nil

@@ -16,9 +16,11 @@ import (
 // which Bubble Tea reads as its input. Bubble Tea can cancel a read of the
 // pipe at once, as it can a read of the terminal.
 type Reader struct {
-	scan *Scanner
-	open func() (io.Reader, error)
-	file *os.File
+	targets targets
+	route   *Target
+	scan    *Scanner
+	open    func() (io.Reader, error)
+	file    *os.File
 
 	pr, pw *os.File
 	data   chan chunk
@@ -29,6 +31,8 @@ type Reader struct {
 	src       io.Reader
 	srcDone   chan struct{}
 	first     chan struct{}
+	initial   *Target
+	partial   atomic.Pointer[Target]
 	source    int
 	paused    bool
 	closed    bool
@@ -38,6 +42,7 @@ type Reader struct {
 }
 
 type chunk struct {
+	target *Target
 	b      []byte
 	err    error
 	paused bool
@@ -218,8 +223,12 @@ func (r *Reader) read(src io.Reader, done chan struct{}, first <-chan struct{}, 
 		}
 	}
 	if len(rest) > 0 {
+		target := r.partial.Load()
+		if target == nil {
+			target = r.initial
+		}
 		select {
-		case r.data <- chunk{b: rest}:
+		case r.data <- chunk{b: rest, target: target}:
 		case <-r.quit:
 			return
 		}
@@ -227,9 +236,12 @@ func (r *Reader) read(src io.Reader, done chan struct{}, first <-chan struct{}, 
 	var bufs [2][4096]byte
 	for i := 0; ; i ^= 1 {
 		n, err := src.Read(bufs[i][:])
-		if n > 0 {
+		for data := bufs[i][:n]; len(data) > 0; {
+			target, size := r.targets.take(len(data))
+			part := data[:size]
+			data = data[size:]
 			select {
-			case r.data <- chunk{b: bufs[i][:n]}:
+			case r.data <- chunk{b: part, target: target}:
 			case <-r.quit:
 				return
 			}
@@ -301,7 +313,7 @@ func (r *Reader) pump() {
 				}
 				continue
 			}
-			out = r.scan.Feed(time.Now(), c.b, out)
+			out = r.feed(time.Now(), c, out)
 		case now := <-tick:
 			out = r.scan.Expire(now, out)
 		}

@@ -228,7 +228,7 @@ func (m *OS) pasteBufferNamed(name, window string, version uint64) tea.Cmd {
 
 type pasteHold struct {
 	pending    int
-	keys       []tea.Msg
+	keys       []queuedInput
 	chooserGen uint64
 }
 
@@ -238,7 +238,7 @@ func (m *OS) holdKeyForPaste(msg tea.Msg) bool {
 	}
 	switch msg.(type) {
 	case tea.KeyPressMsg, tea.KeyReleaseMsg, tea.PasteMsg, tea.PasteStartMsg, tea.PasteEndMsg:
-		m.pasteHold.keys = append(m.pasteHold.keys, msg)
+		m.pasteHold.keys = append(m.pasteHold.keys, queuedInput{msg, m.targetFor(msg)})
 		return true
 	}
 	return false
@@ -256,7 +256,7 @@ func (m *OS) releasePasteHold() tea.Cmd {
 		if handler == nil {
 			continue
 		}
-		_, cmd := handler(msg, m)
+		_, cmd := m.dispatchInput(handler, msg.msg, msg.target)
 		cmds = append(cmds, cmd)
 	}
 	if len(m.pasteHold.keys) == 0 {
@@ -311,7 +311,7 @@ func isNoBufferErr(err error) bool {
 // PasteIntoFocused pastes text into the focused pane, and into the panes
 // multifocus types into with it. It reports whether the focused pane took it.
 func (m *OS) PasteIntoFocused(text string) bool {
-	w := m.GetFocusedWindow()
+	w := m.InputWindow()
 	if w == nil {
 		return false
 	}

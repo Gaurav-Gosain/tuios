@@ -900,6 +900,7 @@ func (m *OS) View() tea.View {
 		view.WindowTitle = m.hostTitle()
 	}
 
+	m.stageTarget()
 	if m.screen != nil {
 		m.screen.Flush(view, composed)
 	} else if cur := cursorState(view.Cursor); composed || cur != m.frameRate.lastCursor {

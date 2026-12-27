@@ -2,9 +2,14 @@ package session
 
 import "bytes"
 
+// IsPasteFrame reports whether data has the delimiters that the daemon
+// interprets only at the boundaries of a single input message.
+func IsPasteFrame(data []byte) bool {
+	return bytes.HasPrefix(data, []byte(bracketedPasteStart)) && bytes.HasSuffix(data, []byte(bracketedPasteEnd))
+}
+
 func pasteForPane(data []byte, bracketed bool) []byte {
-	if bracketed || len(data) < len(bracketedPasteStart)+len(bracketedPasteEnd) ||
-		!bytes.HasPrefix(data, []byte(bracketedPasteStart)) || !bytes.HasSuffix(data, []byte(bracketedPasteEnd)) {
+	if bracketed || !IsPasteFrame(data) {
 		return data
 	}
 	text := data[len(bracketedPasteStart) : len(data)-len(bracketedPasteEnd)]

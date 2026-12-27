@@ -2101,6 +2101,9 @@ func (c *TUIClient) handleMessage(msg *Message) {
 	case MsgError:
 		var payload ErrorPayload
 		if err := msg.ParsePayload(&payload); err == nil {
+			if payload.Code == ErrCodePTYNotFound && payload.Message == InputPaneGone {
+				c.pasteRefused("", InputPaneGone)
+			}
 			debugLog("[CLIENT] daemon error %d: %s", payload.Code, payload.Message)
 		}
 

@@ -59,10 +59,19 @@ func (m *OS) ClipboardReadUnsupportedReason() string {
 // It is the one way in: the paste key and the pane menu's Paste row both call
 // it, so neither can offer a paste the other has already found impossible.
 func (m *OS) RequestHostPaste() tea.Cmd {
+	at := m.inputTarget()
+	if m.keyTarget != nil {
+		at = *m.keyTarget
+	}
+	return m.requestHostPaste(at)
+}
+
+func (m *OS) requestHostPaste(at inputTarget) tea.Cmd {
 	if reason := m.ClipboardReadUnsupportedReason(); reason != "" {
 		m.ShowNotification(reason, "warning", m.Settings.NotificationDuration)
 		return nil
 	}
+	m.pasteTarget = &at
 	m.pasteSeq++
 	m.pastePending = true
 	m.pasteAskedAt, m.pasteFor = time.Now(), m.dialogNow().question()

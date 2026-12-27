@@ -9,7 +9,7 @@ import (
 
 // HandleTerminalModeKey handles keyboard input in terminal mode
 func HandleTerminalModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	focusedWindow := o.GetFocusedWindow()
+	focusedWindow := o.InputWindow()
 
 	if out, cmd, ok := routeOverlayKey(msg, o); ok {
 		return out, cmd
@@ -110,7 +110,7 @@ func typeIntoPane(msg tea.KeyPressMsg, o *app.OS, nvimNavigation bool) (*app.OS,
 	if typeIntoRailPane(msg, o) {
 		return o, nil
 	}
-	focusedWindow := o.GetFocusedWindow()
+	focusedWindow := o.InputWindow()
 	if o.DrawsTML(focusedWindow) {
 		recordTerminalKey(o, msg)
 		o.NotePaneKey()
@@ -133,7 +133,7 @@ func typeIntoPane(msg tea.KeyPressMsg, o *app.OS, nvimNavigation bool) (*app.OS,
 			} else {
 				o.KeyWentToPane()
 			}
-			if !nvimNavigation {
+			if !nvimNavigation && focusedWindow == o.GetFocusedWindow() {
 				for _, w := range o.MultifocusPeers() {
 					if peer, _ := paneKeyBytes(host, w, o, false); len(peer) > 0 {
 						_ = w.SendInput(peer)

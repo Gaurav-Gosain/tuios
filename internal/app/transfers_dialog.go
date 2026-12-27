@@ -421,7 +421,7 @@ type dropSentMsg struct {
 // the paste waits for the answer. Otherwise it returns nil and the paste goes
 // through as it always did. A pane on this machine is never touched.
 func (m *OS) DropPaste(text string) tea.Cmd {
-	w := m.GetFocusedWindow()
+	w := m.InputWindow()
 	if w == nil || !m.IsDaemonSession || m.imagePasteReason() != "" || m.notThePersonsKey() {
 		return nil
 	}

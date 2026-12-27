@@ -33,7 +33,10 @@ type HostInput interface {
 }
 
 // UseHostInput makes h the reader of the client's terminal.
-func (m *OS) UseHostInput(h HostInput) { m.hostInput = h }
+func (m *OS) UseHostInput(h HostInput) {
+	m.hostInput = h
+	m.startTarget()
+}
 
 func (m *OS) releaseScreen() {
 	m.screen.Release()

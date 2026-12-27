@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bytes"
 	"errors"
 	"net"
 	"time"
@@ -20,6 +19,7 @@ var ErrPasteTooLarge = errors.New("the paste is larger than the daemon takes")
 
 // What the person is shown when a paste did not reach the pane, by why.
 const (
+	InputPaneGone         = "The pane closed. Select another pane and type again."
 	PasteRefusedForbidden = "This pane does not allow pastes."
 	PasteRefusedTooLarge  = "The paste is too large."
 	PasteRefusedBusy      = "The daemon was busy. Try again."
@@ -59,6 +59,8 @@ func (c *TUIClient) pasteRefused(ptyID, message string) {
 
 func refusalMessage(code int) string {
 	switch code {
+	case ErrCodePTYNotFound:
+		return InputPaneGone
 	case ErrCodeForbidden:
 		return PasteRefusedForbidden
 	case ErrCodeInvalidMessage:
@@ -90,12 +92,12 @@ func (c *TUIClient) writeInputLocked(ptyID string, data []byte) error {
 
 // TakeHeldInput returns, for each pane, the input that waited behind a large
 // paste when the connection ended. The daemon did not get it.
-func (c *TUIClient) TakeHeldInput() map[string][]byte {
+func (c *TUIClient) TakeHeldInput() map[string][][]byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := make(map[string][]byte, len(c.inputHolds))
+	out := make(map[string][][]byte, len(c.inputHolds))
 	for id, hold := range c.inputHolds {
-		if held := bytes.Join(hold.queue, nil); len(held) > 0 {
+		if held := hold.queue; len(held) > 0 {
 			out[id] = held
 		}
 	}

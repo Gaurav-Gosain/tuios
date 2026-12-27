@@ -202,12 +202,13 @@ func (m *OS) handleFollowTick(msg followTickMsg) tea.Cmd {
 }
 
 func (m *OS) startSwap(f *pendingFollow) tea.Cmd {
-	st := &handover.State{Version: session.HandoverVersion, App: m.WindowState(), Keys: m.hostInput.Rest()}
+	st := &handover.State{Version: session.HandoverVersion, Keys: m.hostInput.Rest()}
 	var ok bool
 	if st.Mode, st.Clear, ok = m.lendScreen(); !ok {
 		m.standDown(f)
 		return m.followWait(followSlowEvery)
 	}
+	st.App = m.WindowState()
 	sw := handover.NewSwap()
 	m.swap = sw
 	args, env := m.windowCommand(m.followExec(f.target))
@@ -434,7 +435,7 @@ func (m *OS) dialHostSoon() tea.Cmd {
 func (m *OS) holdInput() tea.Cmd {
 	m.hostInput.Pause()
 	if m.heldFor == nil {
-		at := m.inputTarget()
+		at := m.visibleTarget()
 		m.heldFor = &at
 	}
 	m.inputHeld = true

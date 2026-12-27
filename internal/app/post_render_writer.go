@@ -447,6 +447,7 @@ func (f *FrameHookFile) WriteOutside(p []byte) { f.hw.WriteOutside(p) }
 //
 // The hook also keeps a parked host cursor hidden. See cursor_park.go.
 func (m *OS) ConnectFrameWriter(w FrameWriter) {
+	m.frameWriter = w
 	park := m.connectCursorPark(w)
 	w.SetFrameWritten(m.frameWritten.note)
 	w.SetFrameHook(func(frame []byte) ([]byte, []byte) {

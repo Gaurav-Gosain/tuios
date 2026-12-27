@@ -11,7 +11,8 @@ func forwardPasteToFocused(o *app.OS, text string) bool {
 }
 
 func handleClipboardPaste(o *app.OS) {
-	if o.GetFocusedWindow() == nil {
+	w := o.ClipboardWindow()
+	if w == nil {
 		return
 	}
 
@@ -20,12 +21,12 @@ func handleClipboardPaste(o *app.OS) {
 		return
 	}
 
-	if o.GetFocusedWindow().CopyModeVisible() {
+	if w.CopyModeVisible() {
 		o.ShowNotification("Cannot paste in copy mode. Exit copy mode first.", "warning", o.Settings.NotificationDuration)
 		return
 	}
 
-	if !forwardPasteToFocused(o, o.ClipboardContent) {
+	if !o.PasteIntoWindow(w, o.ClipboardContent) {
 		o.ShowNotification("Paste failed", "error", o.Settings.NotificationDuration)
 		return
 	}

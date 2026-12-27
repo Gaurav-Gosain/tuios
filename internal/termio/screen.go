@@ -47,6 +47,7 @@ type Screen struct {
 	shown                 cell.Buffer
 	view                  *tea.View
 	framed                bool
+	drawn                 func()
 
 	last            *tea.View
 	closed          bool
@@ -225,6 +226,10 @@ func (s *Screen) Flush(v tea.View, framed bool) {
 	s.framed = s.framed || framed
 }
 
+// AfterFrame stages a callback with this frame. The writer calls it only
+// after writing the frame, or the last frame that supersedes it.
+func (s *Screen) AfterFrame(drawn func()) { s.drawn = drawn }
+
 // Commit writes what changed since the last Commit: the modes, the cells of
 // the frame staged last, and the cursor. Called once a flush is due (Bubble
 // Tea's flush message), so everything composed before it goes out in one
@@ -256,9 +261,9 @@ func (s *Screen) Commit() {
 	case s.out.over(len(out)):
 		s.cf.enc.Invalidate()
 		out, query = s.encode([]byte(ansi.SetModeAltScreenSaveCursor), staleView(v), v, true)
-		s.keyboardQueries -= s.out.enqueue(out, query, true)
+		s.keyboardQueries -= s.out.enqueue(out, query, true, s.drawn)
 	case len(out) > 0 || s.framed:
-		s.out.enqueue(out, query, false)
+		s.out.enqueue(out, query, false, s.drawn)
 	}
 	if query {
 		s.keyboardQueries++

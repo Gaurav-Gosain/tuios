@@ -892,6 +892,10 @@ type foreignSessionsChangedMsg struct{}
 // one somebody writes. One comparison, once, is the whole cost, and it answers
 // nil without allocating for a client whose rail has no files section.
 func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if report, ok := msg.(tea.ModeReportMsg); ok && report.Mode != nil && m.takeTarget(report.Mode.Mode()) {
+		m.renderSkipped = true
+		return m, nil
+	}
 	m.noteStateChange(msg)
 	m.noteProgramOutput(msg)
 	defer m.settleNest()
@@ -2105,7 +2109,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			return m, batchCmds(shakeCmd, m.armScreensaver())
 		}
 		m.frameRate.paneKey = false
-		newModel, cmd := handler(input, m)
+		newModel, cmd := m.dispatchInput(handler, input, m.targetFor(input))
 		if shakeCmd != nil {
 			cmd = batchCmds(cmd, shakeCmd)
 		}

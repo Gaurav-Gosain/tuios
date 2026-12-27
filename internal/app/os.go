@@ -250,6 +250,11 @@ type OS struct {
 	inputDrained     bool
 	inputHoldGen     int
 	heldFor          *inputTarget
+	partialTarget    *inputTarget
+	stagedTarget     *inputTarget
+	readTarget       *inputTarget
+	keyTarget        *inputTarget
+	pasteTarget      *inputTarget
 	unsent           unsentInput
 	dropped          *droppedInput
 	swap             *handover.Swap
@@ -510,6 +515,7 @@ type OS struct {
 	arriving              bool
 	lastInteractionRender time.Time
 	frameWritten          frameWrittenClock
+	frameWriter           FrameWriter
 	frameShown            func() bool
 	pointerMotionPending  bool
 	motionSettle          motionSettle
@@ -833,7 +839,7 @@ type OS struct {
 	// Zero means the terminal never answered, which is not the same as a refusal.
 	KeyboardFlags      int
 	hostGrantedAllKeys bool
-	paneKeysDown       map[rune]string
+	paneKeysDown       map[rune]inputTarget
 	hostKey            tea.KeyPressMsg
 	hold               holdMode
 	optionAdviceShown  bool

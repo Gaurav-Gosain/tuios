@@ -37,6 +37,7 @@ type windowState struct {
 	Agents     *agentsState          `json:"agents,omitempty"`
 	Reply      *draftState           `json:"reply,omitempty"`
 	Target     *inputTarget          `json:"target,omitempty"`
+	Partial    *inputTarget          `json:"partial,omitempty"`
 	Unsent     *unsentState          `json:"unsent,omitempty"`
 }
 
@@ -108,11 +109,14 @@ func (m *OS) WindowState() json.RawMessage {
 		Multi:      multi,
 		RailScroll: m.SidebarScroll[:], RailFocus: m.SidebarFocused && !m.sidebarFocusSecondary, RailCursor: m.SidebarCursor,
 	}
-	at := m.inputTarget()
+	at := m.visibleTarget()
 	if m.heldFor != nil {
 		at = *m.heldFor
 	}
 	st.Target, st.Unsent = &at, m.unsent.state()
+	if m.inputDrained && m.hostInput != nil && len(m.hostInput.Rest()) > 0 {
+		st.Partial = m.readTarget
+	}
 	for _, w := range m.Windows {
 		if w.CopyMode != nil && len(w.CopyMode.Marks) != 0 {
 			if st.Marks == nil {
@@ -204,6 +208,7 @@ func (m *OS) TakeWindowState(raw json.RawMessage) {
 		m.lastSession = lastSession{host: st.LastHost, name: st.LastName}
 	}
 	m.heldFor = st.Target
+	m.partialTarget = st.Partial
 	if st.Unsent != nil {
 		m.unsent.put(st.Unsent)
 	}

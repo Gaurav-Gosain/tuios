@@ -12,7 +12,7 @@ func forwardKeyReleaseToFocused(msg tea.KeyReleaseMsg, o *app.OS) bool {
 	if !pressed {
 		return false
 	}
-	window := o.GetFocusedWindow()
+	window := o.InputWindow()
 	if o.SidebarSessionFocused() && !o.AnyOverlayOpen() {
 		window = o.SidebarSessionWindow()
 	} else if o.Mode != app.TerminalMode {

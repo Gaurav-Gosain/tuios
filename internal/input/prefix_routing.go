@@ -184,7 +184,7 @@ func isReservedTerminalChord(msg tea.KeyPressMsg) bool {
 }
 
 func forwardKeyToFocusedWindow(msg tea.KeyPressMsg, o *app.OS) {
-	focused := o.GetFocusedWindow()
+	focused := o.InputWindow()
 	if focused == nil {
 		return
 	}

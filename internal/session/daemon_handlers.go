@@ -515,7 +515,7 @@ func (d *Daemon) handleInput(cs *connState, msg *Message) error {
 			session.TouchActive()
 			cs.lastInput.Store(time.Now().UnixNano())
 		} else {
-			debugLog("[DEBUG] PTY %s not found for input", shortID(ptyID))
+			return d.replyError(cs, msg, ErrCodePTYNotFound, InputPaneGone)
 		}
 	}
 
