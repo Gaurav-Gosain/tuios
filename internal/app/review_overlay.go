@@ -969,7 +969,7 @@ func (m *OS) reviewNoteCmd(action string, params map[string]any) tea.Cmd {
 			return msg
 		}
 		if action != "remove" && len(res.Notes) == 0 {
-			msg.Err = errors.New("The daemon returned no notes.")
+			msg.Err = errors.New("the daemon returned no notes")
 			return msg
 		}
 		msg.Notes = res.Notes
