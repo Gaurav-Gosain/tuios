@@ -75,3 +75,24 @@ func TestForwardKeyReleaseToPane(t *testing.T) {
 		})
 	}
 }
+
+func TestKeyReleaseAfterHandoff(t *testing.T) {
+	app.SetInputHandler(HandleInput)
+	before, _, _ := inputPair(t)
+	before.KeyboardFlags = hostReportsEvents
+	_, _ = before.Windows[0].Terminal.Write([]byte(pushEventTypes))
+	before.Update(tea.KeyPressMsg{Code: 'a', Text: "a"})
+
+	after, a, b := inputPair(t)
+	after.KeyboardFlags = hostReportsEvents
+	for _, w := range after.Windows {
+		_, _ = w.Terminal.Write([]byte(pushEventTypes))
+	}
+	after.FocusedWindow = 1
+	after.TakeWindowState(before.WindowState())
+	after.Update(tea.KeyReleaseMsg{Code: 'a'})
+	after.Update(tea.KeyReleaseMsg{Code: 'a'})
+	if a.String() != "\x1b[97;1:3u" || b.Len() != 0 {
+		t.Fatalf("release in A %q B %q", a, b)
+	}
+}
