@@ -78,10 +78,7 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 	from := crewPoint{x + lw - 1, y0 + 1}
 	for _, st := range stops[first:last] {
 		g := mod.crews[st.crew]
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if ok, n := p.lineOn(g.all()...); ok {
-			ink, rank = p.l.pal.AccentBright, n
-		}
+		ink, rank := p.routeStyle(g.all())
 		py := y
 		if st.h > 1 {
 			py++
@@ -114,11 +111,7 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 func (p *crewPen) crewBeside(k, x, y0, y1 int, from crewPoint, alone bool) {
 	mp := &p.m.Inbox.ck.mp
 	g := p.mod.crews[k]
-	on := p.l.pal.AccentBright
-	ink, rank := p.lineInk(), uint8(crewLineLow)
-	if p.sel >= 0 && slices.Contains(g.members, p.sel) {
-		ink, rank = on, crewLineOn
-	}
+	ink, rank := p.lineStyle(p.sel >= 0 && slices.Contains(g.members, p.sel))
 	inner := p.w - 4 - x
 	if inner >= 76 {
 		w := (inner - 3) / 2
@@ -152,7 +145,6 @@ func (p *crewPen) crewBeside(k, x, y0, y1 int, from crewPoint, alone bool) {
 
 func (p *crewPen) stack(ids []int, x, w, y, y1 int, from crewPoint) int {
 	mp := &p.m.Inbox.ck.mp
-	on := p.l.pal.AccentBright
 	rows := y1 - y
 	if len(ids) == 0 || rows < 1 {
 		return y
@@ -213,10 +205,7 @@ func (p *crewPen) stack(ids []int, x, w, y, y1 int, from crewPoint) int {
 	}
 	nameW = min(nameW, max(w/2-2, 12))
 	leg := func(yy, end int, hot bool) []crewPoint {
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if hot {
-			ink, rank = on, crewLineOn
-		}
+		ink, rank := p.lineStyle(hot)
 		pts := []crewPoint{from, {x, from.y}, {x, yy}, {end, yy}}
 		p.path(0, rank, ink, pts...)
 		return pts

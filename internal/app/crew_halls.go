@@ -22,12 +22,7 @@ type crewColumn struct {
 	ids  []int
 }
 
-func (c crewColumn) all() []int {
-	if c.head < 0 {
-		return c.ids
-	}
-	return append([]int{c.head}, c.ids...)
-}
+func (c crewColumn) all() []int { return crewIDs(c.head, c.ids) }
 
 func (mod *crewModel) columnKey(c crewColumn) string {
 	g := mod.crews[c.crew]
@@ -146,11 +141,7 @@ func (p *crewPen) hallWindow(cols []crewColumn, room int) (first, last, w int) {
 func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
 	mp := &p.m.Inbox.ck.mp
 	at := p.mod.lead
-	on := p.l.pal.AccentBright
-	ink, rank := p.lineInk(), uint8(crewLineLow)
-	if at >= 0 && p.onWay[at] {
-		ink, rank = on, crewLineOn
-	}
+	ink, rank := p.lineStyle(p.onWay[at])
 	if tall {
 		const yw, lx, lh = 38, 46, 8
 		h := p.youCard(2, y0, yw, 40)
@@ -308,10 +299,8 @@ func (p *crewPen) hall(host string, x, y, w, h int) {
 func (p *crewPen) hallCrew(c crewColumn, x, y, w, y1 int, from crewPoint, belt int, net uint8, tall bool) int {
 	mp := &p.m.Inbox.ck.mp
 	g := p.mod.crews[c.crew]
-	ink, rank := p.lineInk(), uint8(crewLineLow)
-	if ok, r := p.lineOn(c.all()...); ok {
-		ink, rank = p.l.pal.AccentBright, r
-	}
+	ids := c.all()
+	ink, rank := p.routeStyle(ids)
 	if tall {
 		y++
 	}
@@ -325,7 +314,6 @@ func (p *crewPen) hallCrew(c crewColumn, x, y, w, y1 int, from crewPoint, belt i
 		return p.stack(c.ids, x, w-2, y+1, y1, crewPoint{x, y})
 	}
 	n := &p.mod.nodes[c.head]
-	ids := c.all()
 	if y1-y < 5 {
 		p.path(net, rank, ink, from, crewPoint{from.x, belt}, crewPoint{x, belt}, crewPoint{x, y}, crewPoint{x + 1, y})
 		p.agentLine(c.head, x, y, w, 20, c.head == p.sel)

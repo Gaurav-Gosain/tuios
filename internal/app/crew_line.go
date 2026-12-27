@@ -176,15 +176,6 @@ func crewShortLabel(g crewGroup) string {
 	return "From the lead"
 }
 
-func (p *crewPen) lineOn(ids ...int) (bool, uint8) {
-	for _, i := range ids {
-		if p.onWay[i] {
-			return true, crewLineOn
-		}
-	}
-	return false, crewLineLow
-}
-
 func (p *crewPen) markWay() {
 	p.onWay = map[int]bool{}
 	for i := p.sel; i >= 0; i = p.mod.nodes[i].up {
@@ -195,7 +186,6 @@ func (p *crewPen) markWay() {
 func (p *crewPen) members(ids []int, rows, cols int, open bool, xs [2]int, w, spine, y int, gone bool) int {
 	mp := &p.m.Inbox.ck.mp
 	cards, h, lines, more := p.bench(ids, rows, cols, open)
-	on := p.l.pal.AccentBright
 	nameW := 10
 	for _, i := range lines {
 		nameW = max(nameW, ansi.StringWidth(p.titleOf(&p.mod.nodes[i])))
@@ -214,10 +204,7 @@ func (p *crewPen) members(ids []int, rows, cols int, open bool, xs [2]int, w, sp
 				end++
 			}
 		}
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if i >= 0 && p.onWay[i] {
-			ink, rank = on, crewLineOn
-		}
+		ink, rank := p.lineStyle(p.onWay[i])
 		leg := []crewPoint{{spine, y - 1}, {spine, py}, {end, py}}
 		p.path(0, rank, ink, leg...)
 		if i < 0 {
@@ -283,7 +270,6 @@ func (p *crewPen) lineWide(y0, y1 int) {
 	s := p.shape(y1-y0-1, cols)
 
 	p.markWay()
-	on := p.l.pal.AccentBright
 	hy := p.youCard(x1, y0, w1, y1-y0)
 	next := y0 + hy + 1
 	lp := crewPoint{x1 + w1 - 1, y0 + 1}
@@ -297,10 +283,7 @@ func (p *crewPen) lineWide(y0, y1 int) {
 		if y1-y0 < 40 {
 			lh = crewSubMost - 1
 		}
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if ok, r := p.lineOn(mod.lead); ok {
-			ink, rank = on, r
-		}
+		ink, rank := p.lineStyle(p.onWay[mod.lead])
 		tx := x1 + w1/2
 		leg := []crewPoint{{tx, y0 + hy - 1}, {tx, next}}
 		p.path(0, rank, ink, leg...)
@@ -321,10 +304,7 @@ func (p *crewPen) lineWide(y0, y1 int) {
 		if g.fromYou {
 			from, tr, net = yp, yours, 2
 		}
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if ok, n := p.lineOn(g.all()...); ok {
-			ink, rank = on, n
-		}
+		ink, rank := p.routeStyle(g.all())
 		end := spine
 		if g.head >= 0 {
 			end = x2
@@ -349,10 +329,7 @@ func (p *crewPen) lineWide(y0, y1 int) {
 			mp.routes[g.head] = legs
 			belt = []crewPoint{{x2 + w2 - 1, yy}, {spine, yy}}
 			hot := p.sel >= 0 && p.sel != g.head && p.onWay[g.head]
-			ink, rank = p.lineInk(), crewLineLow
-			if hot {
-				ink, rank = on, crewLineOn
-			}
+			ink, rank = p.lineStyle(hot)
 			p.path(0, rank, ink, belt...)
 		} else if subs {
 			p.text(x2+1, yy, spine, " "+p.crewLabel(g)+" ", p.l.pal.FgMute)

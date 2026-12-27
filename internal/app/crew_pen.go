@@ -8,9 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -102,6 +101,7 @@ func (p *crewPen) measure() {
 	p.group = crewStep(p.group)
 }
 
+//go:noinline
 func (p *crewPen) leads() []int {
 	return append([]int{p.mod.lead}, p.mod.under(p.mod.lead)...)
 }
@@ -192,6 +192,7 @@ func (p *crewPen) put(x, y, limit int, segs ...ckSeg) int {
 	return end
 }
 
+//go:noinline
 func (p *crewPen) text(x, y, limit int, t string, ink color.Color) int {
 	return p.put(x, y, limit, ckSeg{t: t, fg: ink})
 }
@@ -307,7 +308,7 @@ func (p *crewPen) flush() {
 			if c.mask == 0 || c.lock {
 				continue
 			}
-			p.c.text(x, y, 0, ckSeg{t: p.strokeGlyph(c.stroke, c.mask), fg: c.ink})
+			p.c.cluster(x, y, p.strokeGlyph(c.stroke, c.mask), c.ink)
 		}
 	}
 }
@@ -472,6 +473,22 @@ func (p *crewPen) edgeInk(n *crewNode) color.Color {
 
 func (p *crewPen) lineInk() color.Color { return p.mix(p.l.edge, p.l.pal.FgMute, 0.3) }
 
+func (p *crewPen) lineStyle(on bool) (color.Color, uint8) {
+	if on {
+		return p.l.pal.AccentBright, crewLineOn
+	}
+	return p.lineInk(), crewLineLow
+}
+
+func (p *crewPen) routeStyle(ids []int) (color.Color, uint8) {
+	for _, i := range ids {
+		if p.onWay[i] {
+			return p.lineStyle(true)
+		}
+	}
+	return p.lineStyle(false)
+}
+
 func (p *crewPen) card(i, x, y, w, h int, on bool) {
 	n := &p.mod.nodes[i]
 	ink, rank := p.edgeInk(n), uint8(crewLineCard)
@@ -489,6 +506,7 @@ func (p *crewPen) card(i, x, y, w, h int, on bool) {
 	p.box(i, x, y, w, h)
 }
 
+//go:noinline
 func (p *crewPen) box(i, x, y, w, h int) {
 	ck := &p.m.Inbox.ck
 	ck.mp.boxes = append(ck.mp.boxes, crewPlaceBox{node: i, x0: x, y0: y, x1: x + w, y1: y + h})
@@ -514,6 +532,7 @@ func (p *crewPen) nameInk(n *crewNode, on, bold bool) ckSeg {
 	return s
 }
 
+//go:noinline
 func (p *crewPen) markName(x, y, end int) {
 	p.c.mark(p.l.pal, x, y, end-x, 1, ckOn)
 }

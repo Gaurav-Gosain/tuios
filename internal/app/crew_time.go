@@ -558,10 +558,7 @@ func (p *crewPen) drawTime(y0, y1 int) {
 		if a.wide && b.h > 1 {
 			yb = y + 1
 		}
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if ok, r := p.lineOn(g.all()...); ok {
-			ink, rank = pal.AccentBright, r
-		}
+		ink, rank := p.routeStyle(g.all())
 		if a.wide {
 			rail := a.l0 - 1
 			if !g.fromYou && mod.lead >= 0 {
@@ -635,7 +632,7 @@ func (p *crewPen) timeTop(a *crewAxis, y int) int {
 	mp := &p.m.Inbox.ck.mp
 	pal := &p.l.pal
 	wait := p.waiting()
-	ink, rank := p.lineInk(), uint8(crewLineCard)
+	ink := p.lineInk()
 	words := "Nothing waits for you"
 	var mark []ckSeg
 	if len(wait) > 0 {
@@ -649,7 +646,7 @@ func (p *crewPen) timeTop(a *crewAxis, y int) int {
 	asks := lead >= 0 && p.asks(lead)
 	if a.wide {
 		yo, yl = y+1, y+4
-		p.frame(2, y, a.lw, 3, rank, ink)
+		p.frame(2, y, a.lw, 3, crewLineCard, ink)
 		p.put(3, y, 0, ckSeg{t: " You ", fg: pal.Fg, attrs: ckBold})
 		p.mutedRight(1+a.lw, y, " "+p.now.Format("15:04")+" ")
 		p.put(4, yo, a.lw, append(mark, ckSeg{t: words, fg: pal.Fg})...)
@@ -673,10 +670,7 @@ func (p *crewPen) timeTop(a *crewAxis, y int) int {
 	a.rows[lead] = yl
 	mp.routes[lead] = []crewPoint{{a.l1, yo}, {a.l1, yl}}
 	if a.wide {
-		ink, rank = p.lineInk(), crewLineLow
-		if p.onWay[lead] {
-			ink, rank = pal.AccentBright, crewLineOn
-		}
+		ink, rank := p.lineStyle(p.onWay[lead])
 		p.headCard(lead, p.leads(), 2, y+3, a.lw, 4, headSmall)
 		p.path(2, rank, ink, crewPoint{1 + a.lw, yl}, crewPoint{a.l0 - 1, yl})
 		p.drawBelt(a, yl, p.beltOf(a, lead))
@@ -771,10 +765,7 @@ func (p *crewPen) timeRow(a *crewAxis, i, yb, y, end int) int {
 	a.rows[i] = y
 	belt := p.beltOf(a, i)
 	if x := min(a.at(n.start), a.l1-1); a.seen(n.start) && (belt[x-a.l0] != crewClasses || belt[x-a.l0+1] != crewClasses) {
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if p.onWay[i] {
-			ink, rank = p.l.pal.AccentBright, crewLineOn
-		}
+		ink, rank := p.lineStyle(p.onWay[i])
 		p.seg(x, yb, crewDown, 1, 0, ink)
 		if y > yb+1 {
 			p.path(1, rank, ink, crewPoint{x, yb + 1}, crewPoint{x, y}, crewPoint{x + 1, y})
