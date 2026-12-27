@@ -47,9 +47,7 @@ func TestCheckedSendDuringDeliveryHold(t *testing.T) {
 		_, err := p.d.verbSendText(&connState{}, params)
 		finished <- err
 	}()
-	eventually(t, "first empty box check", time.Second, func() bool {
-		return len(p.d.queue.sent.typedInto(p.window)) == 1
-	})
+	eventually(t, "first empty box check", time.Second, aSenderWaitsForTheHold)
 	paintPane(t, p.pty, "› a draft\r\n  ? for shortcuts")
 	release()
 	if err := <-finished; err == nil || err.Code != ErrVerbAgentBlocked || p.received() != "" || len(p.d.queue.sent.typedInto(p.window)) != 0 {

@@ -2,8 +2,10 @@ package session
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"io"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -92,4 +94,9 @@ func submitPromptTimed(ctx context.Context, pane promptPane, text string, in har
 func historyStateOf(t vt.Terminal, lines int) *TerminalState {
 	r := snapshot.CaptureHistory(t, lines)
 	return r.State(r.Len())
+}
+
+func aSenderWaitsForTheHold() bool {
+	buf := make([]byte, 4<<20)
+	return bytes.Contains(buf[:runtime.Stack(buf, true)], []byte("(*deliveryHold).wait("))
 }
