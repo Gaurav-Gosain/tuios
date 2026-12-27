@@ -107,16 +107,12 @@ func (d *Daemon) verbKeepDraft(cs *connState, params json.RawMessage) (any, *ver
 	return map[string]any{"id": it.ID}, nil
 }
 
-// keptDraft is a draft that the agent holds while the messages are delivered.
-// A live upgrade hands it to the new daemon.
 type keptDraft struct {
 	Window, Harness, Conv, Key string
 	PID                        int
 	KeyAt                      int64
 }
 
-// keptDraftSummary tells the person where the text is when tuios cannot put it
-// back. Claude Code puts its own kept draft back, so this is for Codex.
 const keptDraftSummary = "Your text is in the Codex cut buffer. Press Ctrl+Y in the empty prompt box."
 
 const keptDraftNotice = "kept-draft"
@@ -125,8 +121,6 @@ func keptDraftKey(session, window string) string {
 	return attentionItemKey(&AttentionItem{Kind: AttentionNotice, Session: session, Window: window, Queued: keptDraftNotice})
 }
 
-// openKeptDraft has its own key, so the next turn and the next draft notice
-// leave it open. It closes when the person dismisses it or the pane closes.
 func (a *attentionStore) openKeptDraft(name string, w *WindowState) {
 	if a == nil {
 		return
@@ -170,7 +164,6 @@ func (d *Daemon) restoreKeptDraft(sess *Session, pty *PTY, kept *keptDraft, upgr
 			continue
 		}
 		if upgraded && d.mailWake.on.Load() {
-			// The new daemon queues the mail again after a pause.
 			if sum, _ := d.agents.unannounced(sess.ID, window); sum.pending > 0 {
 				continue
 			}
@@ -195,7 +188,6 @@ func (d *Daemon) restoreKeptDraft(sess *Session, pty *PTY, kept *keptDraft, upgr
 				return draftChanged()
 			}
 			why, p := d.agentInput(sess, window, inputSubmit)
-			// Claude Code puts the draft back by itself after a prompt.
 			over = why == mailHeldDraft && kept.Harness == "claude-code"
 			if why != "" || p.protocol != "" || p.pty != pty || p.keyAt != kept.KeyAt || p.conv != kept.Conv || p.harness != kept.Harness {
 				return draftChanged()
@@ -218,7 +210,6 @@ func (d *Daemon) restoreKeptDraft(sess *Session, pty *PTY, kept *keptDraft, upgr
 	}
 }
 
-// resumeKeptDrafts continues what the daemon before a live upgrade started.
 func (d *Daemon) resumeKeptDrafts() {
 	for _, sess := range d.manager.AllSessions() {
 		for _, pty := range sess.allPTYs() {

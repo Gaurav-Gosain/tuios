@@ -74,12 +74,11 @@ func isMouseReport(data []byte) bool {
 }
 
 type draftGate struct {
-	pty   *PTY
-	keyAt int64
-	draft bool
-	known bool
-	own   bool
-	// mailAt is when the oldest message that still waits was sent.
+	pty    *PTY
+	keyAt  int64
+	draft  bool
+	known  bool
+	own    bool
 	mailAt int64
 }
 
@@ -451,9 +450,6 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 	return true, changed
 }
 
-// draftSurfaceIn is how long until the notice. Mail can wait for its turn to
-// wake the agent before it enters the queue, and that wait counts too. The time
-// after the last key counts in full, so the notice does not appear mid-word.
 func draftSurfaceIn(e *queueEntry, g draftGate, now time.Time) time.Duration {
 	wait := draftSurfaceFor()
 	if !e.mailWake || g.mailAt == 0 {
@@ -683,8 +679,6 @@ func (d *Daemon) refreshDraft(window string, since int64) {
 	}
 }
 
-// refreshOffer updates an open draft notice after the text in the box changes.
-// It does not reopen a notice that the person dismissed.
 func (a *attentionStore) refreshOffer(name, window string, offer draftOffer) {
 	if a == nil {
 		return
