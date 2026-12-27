@@ -10,7 +10,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
@@ -51,33 +50,8 @@ func TestKilledSessionsReleaseTheirTranscriptJoins(t *testing.T) {
 	art := &atArtifact{t: t, name: "transcript-release.txt"}
 	t.Cleanup(art.save)
 
-	env := os.Environ()
-	for _, key := range xdgKeys {
-		env = append(env, key+"="+xdgDir(base, key))
-	}
-	env = append(env, "SHELL=/bin/sh", "ENV=", "PS1="+perfPromptMark+"$ ")
-	addr := fmt.Sprintf("127.0.0.1:%d", freePort(t))
-	daemon := exec.Command(tuiosBin, "daemon", "--pprof", addr)
-	daemon.Env = env
-	daemon.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := daemon.Start(); err != nil {
-		t.Fatalf("start daemon: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = daemon.Process.Kill()
-		_, _ = daemon.Process.Wait()
-	})
+	addr, pid := startProfiledDaemon(t, base)
 	profile := fmt.Sprintf("http://%s/debug/pprof/heap?gc=1&debug=1", addr)
-	deadline := time.Now().Add(15 * time.Second)
-	for {
-		if _, err := httpGet(profile); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the daemon never served /debug/pprof on %s", addr)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
 
 	heap := func() int64 {
 		t.Helper()
@@ -126,7 +100,7 @@ func TestKilledSessionsReleaseTheirTranscriptJoins(t *testing.T) {
 		if runtime.GOOS != "linux" {
 			return 0, false
 		}
-		proc := fmt.Sprintf("/proc/%d", daemon.Process.Pid)
+		proc := fmt.Sprintf("/proc/%d", pid)
 		fds, err := os.ReadDir(filepath.Join(proc, "fd"))
 		if err != nil {
 			t.Fatalf("list the daemon's descriptors: %v", err)
