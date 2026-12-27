@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -28,7 +29,8 @@ func (m *OS) swapWindows(index1, index2 int, dur time.Duration) error {
 	window1 := m.Windows[index1]
 	window2 := m.Windows[index2]
 
-	if m.UseScrollingLayout {
+	ws := window1.Workspace
+	if m.UseScrollingLayout || (ws != m.CurrentWorkspace && cmp.Or(m.WorkspaceLayoutMode[ws], m.sessionLayoutMode) == LayoutModeScrolling) {
 		return m.swapScrollingWindows(window1, window2, dur, true)
 	}
 

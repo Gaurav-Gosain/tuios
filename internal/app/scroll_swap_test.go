@@ -64,3 +64,18 @@ func TestScrollingSwapRevealsFocusedPane(t *testing.T) {
 		}
 	}
 }
+
+func TestScrollingSwapRefusesInactiveStrip(t *testing.T) {
+	for _, mode := range []string{LayoutModeBSP, LayoutModeMasterStack} {
+		m := modeOS(t, mode, false, 0, 3, 120, 40)
+		focused, a, b := m.Windows[0], m.Windows[1], m.Windows[2]
+		a.Workspace, b.Workspace = 2, 2
+		m.WorkspaceLayoutMode = map[int]string{1: mode, 2: LayoutModeScrolling}
+		if err := m.SwapWindowsByID(a.ID, b.ID); err == nil {
+			t.Errorf("%s accepted a swap on an inactive strip", mode)
+		}
+		if m.CurrentWorkspace != 1 || m.GetFocusedWindow() != focused || m.Windows[1] != a || m.Windows[2] != b {
+			t.Errorf("%s changed the workspace, focus or pane order", mode)
+		}
+	}
+}
