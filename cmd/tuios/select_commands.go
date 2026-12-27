@@ -118,7 +118,8 @@ func runSendAgentMessageSelect(selector, from, subject, text string, attachments
 	var res struct {
 		Results []struct {
 			selectedRow
-			MessageID uint64 `json:"message_id"`
+			Wait      *session.AgentWait `json:"wait,omitempty"`
+			MessageID uint64             `json:"message_id"`
 		} `json:"results"`
 		Sent   int `json:"sent"`
 		Failed int `json:"failed"`
@@ -129,6 +130,7 @@ func runSendAgentMessageSelect(selector, from, subject, text string, attachments
 	for _, r := range res.Results {
 		if r.OK {
 			fmt.Printf("message %d queued for %s\n", r.MessageID, r.who())
+			printAgentWait(os.Stdout, r.Wait)
 		} else {
 			fmt.Printf("not sent to %s: %s\n", r.who(), r.failure())
 		}

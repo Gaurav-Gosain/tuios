@@ -32,6 +32,7 @@ const (
 
 // ReadAgentResult is the reply of read-agent.
 type ReadAgentResult struct {
+	Wait       *AgentWait `json:"wait,omitempty"`
 	finishedAt int64
 	Type       string `json:"type"`
 	Session    string `json:"session"`
@@ -598,7 +599,7 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 	}
 	out := &ReadAgentResult{
 		Type: "agent_read", Session: sess.Name(), Window: w.ID, Name: firstNonEmpty(windowLabelOf(&w), shortWindowID(w.ID)),
-		State: w.ShownAgentState().Name(), Turns: []ReadAgentTurn{}, Untrusted: true,
+		Wait: d.queue.draftWait(w.ID), State: w.ShownAgentState().Name(), Turns: []ReadAgentTurn{}, Untrusted: true,
 	}
 	switch {
 	case p.Turn != "":

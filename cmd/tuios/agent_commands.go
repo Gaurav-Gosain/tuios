@@ -325,18 +325,25 @@ func runSendAgentMessage(sessionName, to, from, subject, text string, replyTo ui
 	return printSentAgentMessage(t, raw, jsonOutput)
 }
 
+func printAgentWait(w io.Writer, wait *session.AgentWait) {
+	if wait != nil && wait.Code == "prompt_box_text" {
+		fmt.Fprintln(w, "waits: text in the prompt box since "+time.UnixMilli(wait.Since).Format("15:04"))
+	}
+}
+
 func printSentAgentMessage(t *verbTarget, raw json.RawMessage, jsonOutput bool) error {
 	warnUnsaved(raw)
 	if jsonOutput {
 		return printVerbResultOn(t, raw, jsonOutput)
 	}
 	var res struct {
-		MessageID      uint64 `json:"message_id"`
-		Kind           string `json:"kind"`
-		ToName         string `json:"to_name"`
-		To             string `json:"to"`
-		ThreadID       uint64 `json:"thread_id"`
-		ReplyToMissing bool   `json:"reply_to_missing"`
+		Wait           *session.AgentWait `json:"wait,omitempty"`
+		MessageID      uint64             `json:"message_id"`
+		Kind           string             `json:"kind"`
+		ToName         string             `json:"to_name"`
+		To             string             `json:"to"`
+		ThreadID       uint64             `json:"thread_id"`
+		ReplyToMissing bool               `json:"reply_to_missing"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
@@ -350,6 +357,7 @@ func printSentAgentMessage(t *verbTarget, raw json.RawMessage, jsonOutput bool) 
 	} else {
 		fmt.Printf("message %d delivered to %s (%s)%s%s\n", res.MessageID, orNone(plainLine(res.ToName)), shortWindowID(res.To), t.on(), thread)
 	}
+	printAgentWait(os.Stdout, res.Wait)
 	if res.ReplyToMissing {
 		fmt.Println("the message you answered has been dropped from the ring. The reply stands, and it starts the thread from the id you named.")
 	}

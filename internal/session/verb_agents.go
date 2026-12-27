@@ -400,6 +400,9 @@ func (d *Daemon) sendAgentMessageSelect(cs *connState, p sendAgentMessageParams)
 			row["ok"] = true
 			row["message_id"] = res["message_id"]
 			row["thread_id"] = res["thread_id"]
+			if wait := res["wait"]; wait != nil {
+				row["wait"] = wait
+			}
 		}
 		results = append(results, row)
 	}
@@ -614,13 +617,17 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	if stored.Kind == agentMsgDirect && stored.To == AgentInboxHuman {
 		d.wakeSettled(sess, stored.From)
 	}
+	var wait *AgentWait
 	if stored.Kind == agentMsgDirect {
 		if origin, ok := d.mailOriginOf(cs, stored.VerifiedHuman); ok {
 			d.noteMailSent(sess.ID, stored.To, stored.ID, origin)
+			if mailOnly == nil && !viaLink {
+				wait = d.mailDraftWait(sess, stored.To)
+			}
 		}
 	}
 
-	return map[string]any{
+	out := map[string]any{
 		"type":             "agent_message_sent",
 		"session":          sess.Name(),
 		"message_id":       stored.ID,
@@ -638,7 +645,11 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		"claimed_human":    stored.ClaimedHuman,
 		"held":             stored.Held,
 		"held_for":         stored.HeldFor,
-	}, nil
+	}
+	if wait != nil {
+		out["wait"] = wait
+	}
+	return out, nil
 }
 
 func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) (any, *verbError) {
