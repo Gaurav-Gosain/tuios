@@ -115,9 +115,44 @@ type keptDraft struct {
 	KeyAt                      int64
 }
 
+// keptDraftSummary tells the person where the text is when tuios cannot put it
+// back. Claude Code puts its own kept draft back, so this is for Codex.
+const keptDraftSummary = "Your text is in the Codex cut buffer. Press Ctrl+Y in the empty prompt box."
+
+const keptDraftNotice = "kept-draft"
+
+func keptDraftKey(session, window string) string {
+	return attentionItemKey(&AttentionItem{Kind: AttentionNotice, Session: session, Window: window, Queued: keptDraftNotice})
+}
+
+// openKeptDraft has its own key, so the next turn and the next draft notice
+// leave it open. It closes when the person dismisses it or the pane closes.
+func (a *attentionStore) openKeptDraft(name string, w *WindowState) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.upsertLocked(AttentionItem{
+		Kind: AttentionNotice, Session: name, Window: w.ID, Queued: keptDraftNotice,
+		Workspace: w.Workspace, Harness: w.AgentHarness, noPush: true,
+		Name:    attentionText(windowLabelOf(w), attentionMaxSummary),
+		Summary: keptDraftSummary,
+	})
+}
+
 func (d *Daemon) restoreKeptDraft(sess *Session, pty *PTY, kept *keptDraft, upgraded bool) {
 	defer pty.keepingDraft.Store(false)
 	window := kept.Window
+	giveUp := func() {
+		pty.keptDraft.Store(nil)
+		if kept.Harness != "codex" || pty.IsExited() {
+			return
+		}
+		if w, ok := findWindowStatePtr(sess.GetState(), window); ok && w.PTYID == pty.ID && w.AgentHarness == kept.Harness {
+			d.attention.openKeptDraft(sess.Name(), w)
+		}
+	}
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -128,7 +163,7 @@ func (d *Daemon) restoreKeptDraft(sess *Session, pty *PTY, kept *keptDraft, upgr
 		}
 		w, ok := findWindowStatePtr(sess.GetState(), window)
 		if !ok || pty.IsExited() || pty.humanKeyAt.Load() != kept.KeyAt || w.PTYID != pty.ID || w.AgentSessionID != kept.Conv || w.AgentHarness != kept.Harness || d.agentsOff.Load() {
-			pty.keptDraft.Store(nil)
+			giveUp()
 			return
 		}
 		if d.queue.count(window) > 0 || d.askTurns.busy(window) {

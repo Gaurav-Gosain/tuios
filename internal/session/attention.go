@@ -761,6 +761,7 @@ func (a *attentionStore) closeWindow(sessionName, window string) {
 	for _, kind := range []string{AttentionApproval, AttentionErrored, AttentionFinished, AttentionResume, AttentionCommand, AttentionNotice} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
+	a.closeKeyLocked(keptDraftKey(sessionName, window), AttentionClosedWindow)
 	a.releaseChildrenOfLocked(window)
 	for _, id := range a.sortedIDsLocked() {
 		if it := a.items[id]; it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
@@ -778,6 +779,7 @@ func (a *attentionStore) closeExited(sessionName, window string) {
 	for _, kind := range []string{AttentionApproval, AttentionPlan, AttentionQuestion, AttentionNotice} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
+	a.closeKeyLocked(keptDraftKey(sessionName, window), AttentionClosedWindow)
 	a.releaseChildrenOfLocked(window)
 	for _, id := range a.sortedIDsLocked() {
 		if it := a.items[id]; it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
