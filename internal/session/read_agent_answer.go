@@ -16,6 +16,7 @@ const (
 	PromptAnswerStopped  = "stopped"
 	PromptAnswerGone     = "gone"
 	PromptAnswerUnclear  = "unclear"
+	PromptAnswerUnknown  = "unknown"
 )
 
 // What shows that the agent took a prompt.
@@ -174,7 +175,13 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 		return is(PromptAnswerQueued, false, "The text waits in the queue. tuios types it when the agent comes to rest.")
 	}
 
+	if p.Dropped != "" {
+		return is(PromptAnswerGone, true, "The prompt left the queue. Check the pane before you send it again.")
+	}
 	turns, i, verr := d.turnsSince(sess, w, p)
+	if i == ambiguousTurn {
+		return is(PromptAnswerUnknown, true, "The conversation does not identify this prompt. Run tuios read-agent --list to check the turns.")
+	}
 	age := time.Since(time.Unix(0, p.At))
 	if i < 0 {
 		look := " To see the pane, run tuios capture-pane " + paneArgs(sess, w.ID)
@@ -283,6 +290,14 @@ func (d *Daemon) inConversation(sess *Session, window string, t ReadAgentTurn) b
 func (d *Daemon) turnsSince(sess *Session, w *WindowState, p sentPrompt) ([]ReadAgentTurn, int, *verbError) {
 	floor := p.floor()
 	turns, _, verr := d.conversationTurns(sess, w, "", true, func(turns []ReadAgentTurn) bool {
+		if p.Position.Path != "" {
+			for _, turn := range turns {
+				if turn.path == p.Position.Path && len(turn.asks) > 0 {
+					return turn.asks[0].Offset <= p.Position.Offset
+				}
+			}
+			return false
+		}
 		return len(turns) > 0 && turns[0].AskedAt > 0 && turns[0].AskedAt < floor
 	})
 	if verr != nil {

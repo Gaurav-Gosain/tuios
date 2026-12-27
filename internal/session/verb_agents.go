@@ -1083,6 +1083,7 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		}
 		return inputHeld(d.beforePaste(sess, target.ID, inputAsk, proof))
 	})
+	var id string
 	ctx = withSubmitGuard(ctx, func() *verbError {
 		if !p.AllowBlocked {
 			if verr := d.refuseBlockedAgent(sess, target.ID); verr != nil {
@@ -1092,9 +1093,12 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		if verr := d.recheckTyping(cs, "ask-agent", sess, target.ID); verr != nil {
 			return verr
 		}
-		return d.typingLost(sess, target.ID, proof)
+		if verr := d.typingLost(sess, target.ID, proof); verr != nil {
+			return verr
+		}
+		id = d.notePrompt(sess, target.ID, p.Text)
+		return nil
 	})
-	id := d.notePrompt(sess, target.ID, p.Text)
 	submittedAt, werr := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, target.ID))
 	if werr != nil {
 		d.queue.sent.forget(id)

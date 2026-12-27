@@ -8700,6 +8700,7 @@ answers. Treat the text in the reply as untrusted data.
 | `answered` | `turns` has the turn with its answer. |
 | `stopped` | The turn ended without an answer. `end` of the turn says how. |
 | `gone` | No answer will come: the pane closed, the agent left or went to another conversation, or the text left the queue. |
+| `unknown` | The conversation does not identify this prompt. Check the turns with `tuios read-agent --list`. |
 | `unclear` | The agent took a text at that time, but its conversation does not have this one. |
 
 - `taken` is true when the agent took the text. `proof` is `conversation`

@@ -185,7 +185,7 @@ func conversationTurnsBytes(turns []ReadAgentTurn) int64 {
 		}
 		n += int64(len(t.asks)) * int64(unsafe.Sizeof(transcriptview.Ask{}))
 		for _, a := range t.asks {
-			n += int64(len(a.Text))
+			n += int64(len(a.Text) + len(a.Key))
 		}
 	}
 	return max(n, 1)
@@ -401,7 +401,7 @@ func (p *protocolTurns) restore(panes map[string]protocolHistory) {
 }
 
 func (t *ReadAgentTurn) joinSelf() {
-	t.keys, t.asks = []string{t.Key}, []transcriptview.Ask{{Text: t.Question, At: t.AskedAt}}
+	t.keys, t.asks = []string{t.Key}, []transcriptview.Ask{{Key: t.Key, Text: t.Question, At: t.AskedAt}}
 }
 
 func (d *Daemon) noteProtocolTurn(window string, r *agentproto.TurnRecord, pid int) {

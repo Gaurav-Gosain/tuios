@@ -834,7 +834,7 @@ func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (
 		if claim == nil {
 			return queueRefused, "the mail claim ended", 0, nil
 		}
-		status, note, at, gate := d.typePromptGuarded(sess, target.ID, []string{text}, submitted, inputMail, claim, nil)
+		status, note, at, gate := d.typePromptGuarded(sess, target.ID, []string{text}, submitted, inputMail, claim, nil, "")
 		if status == PromptNotSent {
 			undo()
 		}
@@ -845,8 +845,7 @@ func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (
 		d.attention.openQueueFailed(sess.Name(), target, err.Error())
 		return queueRefused, "a pasted block could not be saved: " + err.Error(), 0, nil
 	}
-	d.queue.sent.typing(e.id, strings.Join(pastes, ""), time.Now())
-	return d.typePromptGuarded(sess, target.ID, pastes, submitted, inputQueued, nil, e.expect)
+	return d.typePromptGuarded(sess, target.ID, pastes, submitted, inputQueued, nil, e.expect, e.id)
 }
 
 func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target *WindowState) string {

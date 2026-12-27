@@ -4152,8 +4152,9 @@ tuios read-agent -w api --answer-to q3-7f2a41 --wait
 
 `tuios tell-agent`, `tuios queue`, `tuios send-text --submit` and `tuios send-text --enter` print an ID for the
 text that they send. The JSON result of `tuios ask-agent` has it as `id`. With
-`--answer-to`, tuios looks for that text in the conversation of the agent, at
-the time it was typed. An older answer to the same text is never printed.
+`--answer-to`, tuios checks the position in the conversation before it sends the text.
+It ignores earlier records, even if the ID matches. Without a position, it checks the text and time.
+If more than one prompt or record matches, tuios returns `unknown` without an answer.
 
 | Status | What it means | Exit status |
 | --- | --- | --- |
@@ -4162,6 +4163,7 @@ the time it was typed. An older answer to the same text is never printed.
 | `working` | The agent took the text and works on it. | 2 |
 | `not-taken` | The text was typed. The agent has not taken it. It can still be in the input box. | 2, or 3 when time does not help |
 | `asks` | The agent waits on a prompt. Read it with `tuios peek-prompt`. | 3 |
+| `unknown` | The conversation does not identify this prompt. Check the turns with `tuios read-agent --list`. | 3 |
 | `unclear` | The agent took a text, but its conversation does not have this one. | 3 |
 | `stopped` | The turn ended without an answer. | 4 |
 | `gone` | The pane closed, the agent left, or the text left the queue before it was typed. | 4 |

@@ -151,6 +151,8 @@ func (d *Daemon) sendOwnText(sess *Session, target *WindowState, pq *paneQueue, 
 		}
 		if gate != nil {
 			d.refreshPromptGate(sess, gate, *retry)
+		} else {
+			d.markPrompt(sess, window, e.id, retry.prompt)
 		}
 		q.mu.Lock()
 		defer q.mu.Unlock()

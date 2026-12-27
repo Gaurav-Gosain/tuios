@@ -410,6 +410,7 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 				return true
 			})
 			for _, e := range gone {
+				q.sent.dropped(e.id, "someone cancelled it")
 				cancelled = append(cancelled, e.id)
 				if e.state == queueStalled {
 					stalledIn = append(stalledIn, window)

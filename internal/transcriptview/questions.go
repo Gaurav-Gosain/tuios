@@ -82,9 +82,11 @@ type Question struct {
 // Ask is one prompt that went into a turn. Cut is a prompt with its end left
 // out.
 type Ask struct {
-	Text string
-	At   int64
-	Cut  bool
+	Key    string
+	Offset int64
+	Text   string
+	At     int64
+	Cut    bool
 }
 
 // ReadQuestions reads the newest questions of the conversation at path, oldest
@@ -344,7 +346,7 @@ func (t *turnReader) ask(e *Entry, first bool) {
 	if skip {
 		return
 	}
-	text, one := questionLine(said), Ask{Text: said, At: e.At, Cut: e.Truncated || e.raw != nil && e.raw.textCut}
+	text, one := questionLine(said), Ask{Key: e.Key, Offset: e.rec.off, Text: said, At: e.At, Cut: e.Truncated || e.raw != nil && e.raw.textCut}
 	key := cmp.Or(e.Key, e.ID)
 	t.start, t.gap = nil, false
 	if q := t.cur; t.open(e) {

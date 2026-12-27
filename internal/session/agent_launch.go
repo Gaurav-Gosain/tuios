@@ -401,10 +401,10 @@ func (d *Daemon) harnessKnown(sess *Session, windowID string) bool {
 }
 
 func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string, submitted func(), use inputUse) (string, string, int64, *promptGate) {
-	return d.typePromptGuarded(sess, windowID, pastes, submitted, use, nil, nil)
+	return d.typePromptGuarded(sess, windowID, pastes, submitted, use, nil, nil, "")
 }
 
-func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []string, submitted func(), use inputUse, claim *noticeClaim, x *paneExpect) (string, string, int64, *promptGate) {
+func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []string, submitted func(), use inputUse, claim *noticeClaim, x *paneExpect, promptID string) (string, string, int64, *promptGate) {
 	why, proof := d.agentInput(sess, windowID, use)
 	if why != "" {
 		return PromptNotSent, why, 0, nil
@@ -439,6 +439,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 	})
 	held := ""
 	ctx = withSubmitGuard(ctx, func() *verbError {
+		if promptID != "" {
+			d.markPrompt(sess, windowID, promptID, strings.Join(pastes, ""))
+		}
 		held = d.mailProofLost(sess, windowID, proof)
 		if verr := d.expectSubmit(sess, windowID, x); verr != nil && held == "" {
 			held = verr.Message + ", so the text is typed and is not sent"
@@ -492,6 +495,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 				return inputHeld(mailHeldDraft)
 			}
 			proof.guarded = true
+			if promptID != "" {
+				d.markPrompt(sess, windowID, promptID, text)
+			}
 			d.refreshPromptGate(sess, gate, proof)
 			return nil
 		})
