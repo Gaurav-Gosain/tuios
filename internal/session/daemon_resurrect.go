@@ -18,6 +18,7 @@ func hasWindow(windows []WindowState, id string) bool {
 
 func clearLiveAgent(w *WindowState) {
 	w.AgentState = AgentStateNone
+	w.AgentLastActivity, w.AgentActivityAt = "", 0
 	w.AgentMessage = ""
 	w.AgentKind = ""
 	w.AgentStateAt = 0

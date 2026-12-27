@@ -857,7 +857,7 @@ func (m *OS) foreignSessionRefreshPlan() (after time.Duration, refresh bool) {
 	if m.DaemonClient == nil {
 		return foreignSessionRefreshIdle, false
 	}
-	if m.SidebarActive() || m.gotoPicker.open || m.dockTabsReadListing() {
+	if m.SidebarActive() || m.gotoPicker.open || m.dockTabsReadListing() || m.ShowInbox && m.hasResumeLead() {
 		return foreignSessionRefreshActive, true
 	}
 	if m.DaemonClient.SessionCount() <= 1 {

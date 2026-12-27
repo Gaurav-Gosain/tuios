@@ -117,6 +117,8 @@ func StateFingerprint(s *SessionState) uint64 {
 		h.flag(w.Unplaced)
 		h.str(string(w.AgentState))
 		h.str(w.AgentMessage)
+		h.str(w.AgentLastActivity)
+		h.i64(w.AgentActivityAt)
 		h.num(int(w.AgentStateAt))
 		h.str(w.AgentHarness)
 		h.num(int(w.CompletionSeq))
@@ -233,6 +235,7 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.str(l.Window)
 			h.flag(l.Pinned)
 			h.str(l.As)
+			h.str(l.Run)
 			h.str(l.News)
 		}
 		h.num(w.ChainDepth)

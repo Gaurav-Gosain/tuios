@@ -230,7 +230,13 @@ type AttentionItem struct {
 	AgentSessionID string `json:"agent_session_id,omitempty"`
 	// Ended is, on a resume item, why the agent ended with no request, in
 	// words. An item that an older daemon made after a restart has none.
-	Ended string `json:"ended,omitempty"`
+	Ended        string `json:"ended,omitempty"`
+	EndedAt      int64  `json:"ended_at,omitempty"`
+	LastActivity string `json:"last_activity,omitempty"`
+	LeadRun      string `json:"lead_run,omitempty"`
+	LeadMachine  string `json:"lead_machine,omitempty"`
+	LeadAs       string `json:"lead_as,omitempty"`
+	AgentResume  bool   `json:"agent_resume,omitempty"`
 	// Batch is the same on the resume items of agents that ended together. A
 	// client can show them as one.
 	Batch string `json:"batch,omitempty"`

@@ -167,7 +167,13 @@ type AttentionItem struct {
 	NewPane bool `json:"new_pane,omitempty"`
 	// Ended is, on a resume item, why the agent ended with no request, in
 	// words. An item that an older daemon made after a restart has none.
-	Ended string `json:"ended,omitempty"`
+	Ended        string `json:"ended,omitempty"`
+	EndedAt      int64  `json:"ended_at,omitempty"`
+	LastActivity string `json:"last_activity,omitempty"`
+	LeadRun      string `json:"lead_run,omitempty"`
+	LeadMachine  string `json:"lead_machine,omitempty"`
+	LeadAs       string `json:"lead_as,omitempty"`
+	AgentResume  bool   `json:"agent_resume,omitempty"`
 	// Batch is the same on the resume items of agents that ended together. A
 	// client can show them as one.
 	Batch string `json:"batch,omitempty"`
@@ -542,6 +548,8 @@ func attentionSame(a, b AttentionItem) bool {
 		a.HeldEdit == b.HeldEdit && a.EditLines == b.EditLines &&
 		samePaneRef(a.Parent, b.Parent) && samePaneRef(a.Root, b.Root) &&
 		a.WithParentUntil == b.WithParentUntil && a.AgentSessionID == b.AgentSessionID &&
+		a.EndedAt == b.EndedAt && a.LastActivity == b.LastActivity && a.AgentResume == b.AgentResume &&
+		a.LeadRun == b.LeadRun && a.LeadMachine == b.LeadMachine && a.LeadAs == b.LeadAs && slices.Equal(a.RiskyFlags, b.RiskyFlags) &&
 		a.Talked == b.Talked && a.Ended == b.Ended && a.NewPane == b.NewPane && slices.Equal(a.LeftOut, b.LeftOut) && a.Batch == b.Batch && a.WaitsFor == b.WaitsFor &&
 		(a.Rex == nil) == (b.Rex == nil) && (a.Rex == nil || *a.Rex == *b.Rex)
 }
@@ -825,6 +833,12 @@ func (a *attentionStore) openResume(it AttentionItem) {
 	it.Kind = AttentionResume
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if it.Ended == "" && it.AgentSessionID != "" {
+		cur := a.openOrSnoozedLocked(attentionItemKey(&it))
+		if cur != nil && cur.AgentSessionID == it.AgentSessionID && cur.Harness == it.Harness && cur.Ended != "" {
+			return
+		}
+	}
 	a.upsertLocked(it)
 }
 
@@ -1264,8 +1278,21 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 		}
 		key := attentionItemKey(&it)
 		if id, dup := a.byKey[key]; dup {
-			if it.Kind != AttentionResume || a.items[id].AgentSessionID != it.AgentSessionID {
+			if it.Kind != AttentionResume || a.items[id].AgentSessionID != it.AgentSessionID || a.items[id].Harness != it.Harness {
 				continue
+			}
+			cur := a.items[id]
+			if cur.EndedAt > 0 && it.EndedAt > 0 && cur.EndedAt != it.EndedAt {
+				continue
+			}
+			if it.EndedAt == 0 {
+				it.EndedAt = cur.EndedAt
+			}
+			if it.LastActivity == "" {
+				it.LastActivity = cur.LastActivity
+			}
+			if it.LeadRun == "" {
+				it.LeadRun, it.LeadMachine, it.LeadAs = cur.LeadRun, cur.LeadMachine, cur.LeadAs
 			}
 			delete(a.items, id)
 			delete(a.byKey, key)

@@ -6,6 +6,7 @@ internal/session/access_recovery.go
 internal/session/access_verbs.go
 internal/session/agent_depth.go
 internal/session/agent_parent.go
+internal/session/agent_resume.go
 internal/session/agent_state.go
 internal/session/agent_turns.go
 internal/session/agents_switch.go
@@ -31,9 +32,11 @@ internal/session/pane_grants.go
 internal/session/pane_log.go
 internal/session/pane_record.go
 internal/session/plugin_grants.go
+internal/session/resume_display.go
 internal/session/session.go
 internal/session/session_ops.go
 internal/session/session_place.go
+internal/session/shell_commands.go
 internal/session/sync_retry.go
 internal/session/task_verify.go
 internal/session/transfer.go

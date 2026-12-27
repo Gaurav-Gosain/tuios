@@ -117,3 +117,13 @@ func TestValidateAgreesWithTheKeybindReport(t *testing.T) {
 			strings.Join(ConfigWarnings(cfg), "\n"))
 	}
 }
+
+func TestEndedMinusYieldsToExistingBinding(t *testing.T) {
+	for _, body := range []string{`inbox_filter = ["-"]`, `inbox_clear_ended = []`} {
+		cfg := loadFromTOML(t, "[keybindings.inbox]\n"+body+"\n")
+		got := NewKeybindRegistry(cfg).Action(TableInbox, "-")
+		if got == ActionInboxClearEnded || strings.HasPrefix(body, "inbox_filter") && got != ActionInboxFilter {
+			t.Fatal(body, got)
+		}
+	}
+}

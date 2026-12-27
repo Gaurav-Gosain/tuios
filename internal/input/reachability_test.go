@@ -147,8 +147,9 @@ func reachQuickLookGIFInsideOS(t *testing.T) *app.OS {
 }
 
 var reachActionOS = map[string]func(*testing.T) *app.OS{
-	"quick_look_inside/play_pause":         reachQuickLookGIFInsideOS,
-	"inbox/" + config.ActionInboxKeepDraft: reachInboxDraftOS,
+	"quick_look_inside/play_pause":          reachQuickLookGIFInsideOS,
+	"inbox/" + config.ActionInboxKeepDraft:  reachInboxDraftOS,
+	"inbox/" + config.ActionInboxClearEnded: reachEndedOS,
 }
 
 func reachQuickLookInsideOS(t *testing.T) *app.OS {

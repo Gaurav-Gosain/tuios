@@ -225,7 +225,7 @@ func generateAgentBindings(registry *config.KeybindRegistry, s *config.Settings)
 		config.ActionInboxPeek, config.ActionInboxGo, config.ActionInboxWrite, config.ActionInboxNewAgent, config.ActionInboxCompare, config.ActionInboxArtifact,
 		config.ActionInboxBoard, config.ActionInboxBoardLayout, config.ActionInboxMap, config.ActionInboxViewList, config.ActionInboxTake, config.ActionInboxShip,
 		config.ActionInboxStagePrev, config.ActionInboxStageNext,
-		config.ActionInboxDismiss, config.ActionInboxResume, config.ActionInboxPassOn, config.ActionInboxLetLead, config.ActionInboxTrustRepo, config.ActionInboxFilter,
+		config.ActionInboxDismiss, config.ActionInboxClearEnded, config.ActionInboxResume, config.ActionInboxPassOn, config.ActionInboxLetLead, config.ActionInboxTrustRepo, config.ActionInboxFilter,
 		config.ActionInboxSelect, config.ActionInboxMailbox, config.ActionInboxReview, config.ActionInboxSnooze,
 		config.ActionInboxKeepDraft, config.ActionInboxSettle, config.ActionInboxUndo, config.ActionInboxShowSnoozed, config.ActionInboxMark, config.ActionInboxMarkAll,
 		config.ActionInboxViewPane, config.ActionInboxOpen, config.ActionInboxBack,

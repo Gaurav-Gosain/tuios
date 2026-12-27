@@ -483,7 +483,7 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 			n.exitOnce.Do(func() { close(n.exit) })
 		}
 		pty.exitedMu.Lock()
-		pty.exited, pty.exitCode = true, rec.ExitCode
+		pty.exited, pty.exitCode, pty.exitedAt = true, rec.ExitCode, rec.ExitedAt
 		pty.exitedMu.Unlock()
 		pty.exitSignal.Store(int32(rec.ExitSignal)) //nolint:gosec // a signal number
 	} else if rec.PID > 0 {

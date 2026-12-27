@@ -406,6 +406,14 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 			owner := s.agentHarnessPIDs[w.ID].pid
 			w.setConversation(firstNonEmpty(r.Harness, next.harness), r.SessionID, owner > 1 && r.HarnessPID > 1 && owner != r.HarnessPID)
 		}
+		if r.SessionStart {
+			w.AgentLastActivity, w.AgentActivityAt = "", 0
+		}
+		if r.Source == AgentSourceReport && r.SessionID != "" && r.SessionID == w.AgentSessionID && r.Harness == resumeHarnessOf(w) && (r.State == AgentStateWorking || r.State == AgentStateDone) {
+			if line := activityExcerpt(message); line != "" {
+				w.AgentLastActivity, w.AgentActivityAt = line, w.AgentStateAt
+			}
+		}
 		if r.HarnessIsCaller || r.harnessGone || r.SessionID != "" && r.HarnessPID > 1 {
 			s.setAgentHarnessPID(w.ID, r.HarnessPID, r.HarnessIsCaller, r.harnessGone)
 		}

@@ -1670,6 +1670,7 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 		if cs != nil && !cs.viaLink {
 			p.Activity.reporterPID = cs.peerPID
 		}
+		p.Activity.conversation, p.Activity.harness = p.AgentSessionID, p.Harness
 		d.recordAgentActivity(sess, windowID, p.Activity, effective)
 		recorded = true
 	} else if created {
@@ -1821,6 +1822,7 @@ func (d *Daemon) verbReportAgentActivity(cs *connState, params json.RawMessage) 
 	}
 	recorded := false
 	if reason == "" {
+		p.Activity.conversation, p.Activity.harness = p.AgentSessionID, p.Harness
 		recorded = d.recordAgentActivity(sess, windowID, p.Activity, state)
 	}
 	out := map[string]any{

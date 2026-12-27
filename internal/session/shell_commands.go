@@ -260,6 +260,7 @@ func (t *shellTrack) finishLocked(code *int, now time.Time) SessionEvent {
 		Cmdline:    t.LastCmdline,
 		DurationMS: t.LastDuration.Milliseconds(),
 		CommandSeq: t.Seq,
+		commandAt:  now.UnixNano(),
 		fullScreen: fullScreen,
 	}
 	if code != nil {

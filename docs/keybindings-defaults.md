@@ -272,6 +272,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `b` | `inbox_board` | Agents view: show the task board, or the agents again |
 | `B` | `inbox_board_layout` | Agents view: show the board as columns or as a list. On the map, go to the next layout |
 | `.` | `inbox_child` | Agents view: select the next agent a card in the thread started or sent mail to. Enter opens its thread |
+| `-` | `inbox_clear_ended` | Agents view: hide ended agents with a running lead |
 | `q` | `inbox_close` | Agents view: close |
 | `C` | `inbox_code_copy` | Agents view: copy the code of the lowest code block on screen |
 | `(` | `inbox_code_left` | Agents view: scroll the lowest wide code block on screen to the left |

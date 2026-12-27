@@ -149,6 +149,7 @@ type TUIClient struct {
 	localSessions []string
 	localGen      uint64
 	listingReqID  uint64
+	liveRuns      map[string]string
 
 	refreshInFlight atomic.Bool
 	refreshAgain    atomic.Bool
@@ -1301,6 +1302,7 @@ func (c *TUIClient) handleDisconnect(err error) {
 	if err != nil {
 		c.lostErr.Store(&err)
 	}
+	c.forgetLiveRuns(c.nextReqID.Load())
 	_ = c.Close()
 	c.disconnectOnce.Do(func() {
 		c.multiClientMu.RLock()
@@ -2516,7 +2518,38 @@ func (c *TUIClient) RefreshSessionList() ([]SessionInfo, error) {
 	return c.listingRoundTrip(listMsg, "list sessions")
 }
 
-func (c *TUIClient) listingRoundTrip(msg *Message, what string) ([]SessionInfo, error) {
+// LiveAgentRun returns the pane title when the latest listing confirms the conversation is running.
+func (c *TUIClient) LiveAgentRun(run string) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	select {
+	case <-c.done:
+		return "", false
+	default:
+	}
+	title, ok := c.liveRuns[run]
+	return title, ok
+}
+
+func (c *TUIClient) forgetLiveRuns(req uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if req < c.listingReqID {
+		return
+	}
+	c.listingReqID = req
+	if len(c.liveRuns) > 0 {
+		c.liveRuns = nil
+		c.cacheGen.Add(1)
+	}
+}
+
+func (c *TUIClient) listingRoundTrip(msg *Message, what string) (result []SessionInfo, err error) {
+	defer func() {
+		if err != nil {
+			c.forgetLiveRuns(msg.ReqID)
+		}
+	}()
 	stamp := c.listingStamp()
 	resp, err := c.sendAndWaitResponse(msg, MsgSessionList, MsgError)
 	if err != nil {
@@ -2561,6 +2594,19 @@ func (c *TUIClient) applySessionListing(sessions []SessionInfo, sinceGen, reqID 
 		sessions = appendUnlisted(sessions, c.availableSessions, c.localSessions)
 	}
 	changed := !listingsAgree(c.availableSessions, sessions)
+	var runs map[string]string
+	for _, s := range sessions {
+		for _, w := range s.Windows {
+			if w.AgentRun != "" {
+				if runs == nil {
+					runs = make(map[string]string)
+				}
+				runs[w.AgentRun] = w.Title
+			}
+		}
+	}
+	changed = changed || len(runs) != len(c.liveRuns)
+	c.liveRuns = runs
 	c.availableSessions = sessions
 	c.mu.Unlock()
 	if changed {
@@ -2813,7 +2859,7 @@ func (c *TUIClient) sendAndWaitMatching(msg *Message, accept func(*Message) bool
 }
 
 func windowSummariesAgree(a, b WindowSummary) bool {
-	return a.ID == b.ID && a.Title == b.Title &&
+	return a.ID == b.ID && a.Title == b.Title && a.AgentRun == b.AgentRun &&
 		a.AgentState == b.AgentState && a.AgentStateAt == b.AgentStateAt &&
 		a.AgentHarness == b.AgentHarness && a.AgentMessage == b.AgentMessage &&
 		a.AgentKind == b.AgentKind && a.AgentReason == b.AgentReason && a.AgentWaitsOn == b.AgentWaitsOn &&

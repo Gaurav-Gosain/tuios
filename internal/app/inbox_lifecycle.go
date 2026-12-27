@@ -50,11 +50,13 @@ func nextMorning(now time.Time) time.Time {
 }
 
 type inboxLifecycle struct {
+	tracksLead     bool
 	Snoozed        []session.AttentionItem
 	ShowSnoozed    bool
 	pickFor        string
 	closeAfterPick bool
 	undo           []inboxUndoEntry
+	hiddenEnded    map[endedKey]bool
 	walk           inboxFinishedWalk
 	asked          map[string]time.Time
 }
@@ -130,6 +132,7 @@ func (m *OS) settleInboxUnreadAsk(windowID, id string) {
 }
 
 type inboxUndoEntry struct {
+	ended                 []endedKey
 	id                    string
 	who                   string
 	at                    time.Time
@@ -296,12 +299,16 @@ func (m *OS) rememberInboxUndo(id, who string) {
 	if id == "" {
 		return
 	}
+	m.pushInboxUndo(inboxUndoEntry{id: id, who: who})
+}
+
+func (m *OS) pushInboxUndo(entry inboxUndoEntry) {
 	life := &m.Inbox.life
-	now := time.Now()
+	entry.at = time.Now()
 	life.undo = sortx.DeleteFunc(life.undo, func(u inboxUndoEntry) bool {
-		return u.id == id || now.Sub(u.at) >= m.inboxUndoWindow()
+		return entry.id != "" && u.id == entry.id || entry.at.Sub(u.at) >= m.inboxUndoWindow()
 	})
-	life.undo = append(life.undo, inboxUndoEntry{id: id, who: who, at: now})
+	life.undo = append(life.undo, entry)
 	if len(life.undo) > inboxUndoMax {
 		life.undo = life.undo[len(life.undo)-inboxUndoMax:]
 	}
@@ -420,11 +427,19 @@ func (m *OS) InboxUndo() (tea.Cmd, bool) {
 		m.ShowNotification("Nothing to undo in the last "+units.Duration(m.inboxUndoWindow())+".", "warning", m.Settings.NotificationDuration)
 		return nil, true
 	}
-	if !m.inboxCanMark("Undoing") {
+	u := life.undo[len(life.undo)-1]
+	if len(u.ended) == 0 && !m.inboxCanMark("Undoing") {
 		return nil, true
 	}
-	u := life.undo[len(life.undo)-1]
 	life.undo = life.undo[:len(life.undo)-1]
+	if len(u.ended) > 0 {
+		for _, k := range u.ended {
+			delete(life.hiddenEnded, k)
+		}
+		m.cockpitTouchRows()
+		m.cockpitSync()
+		return nil, true
+	}
 	if u.window != "" {
 		return m.settleCmd(sidebarAgentEntry{SessionID: u.session, WindowID: u.window, Title: u.who}, "unsettle", u.item), true
 	}

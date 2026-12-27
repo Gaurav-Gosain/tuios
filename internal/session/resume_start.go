@@ -296,6 +296,7 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan *resumePlan) (resumePlan, e
 			if from, err := findWindowStateIndex(st.Windows, old.ID); err == nil && st.Windows[from].AgentSessionID == old.AgentSessionID {
 				w := &st.Windows[from]
 				w.AgentSessionID, w.AgentSessionHarness, w.AgentFlags, w.AgentLaunch = "", "", nil, nil
+				w.AgentLastActivity, w.AgentActivityAt = "", 0
 				w.CustomName, w.Title = "", ""
 			}
 			return nil
@@ -341,12 +342,16 @@ func (d *Daemon) watchTypedResume(sess *Session, pty *PTY, before *WindowState, 
 			return
 		}
 		code := -1
+		var at int64
 		switch facts := pty.ShellFacts(); {
 		case facts.Seen && facts.CommandSeq == seq:
 			continue
 		case facts.Seen:
 			if facts.LastExit != nil {
 				code = *facts.LastExit
+				if facts.CommandSeq == seq+1 && !facts.LastAt.IsZero() {
+					at = facts.LastAt.UnixNano()
+				}
 			}
 		case !shellHoldsForeground(pty, before):
 			left = true
@@ -357,12 +362,12 @@ func (d *Daemon) watchTypedResume(sess *Session, pty *PTY, before *WindowState, 
 		if code == 0 || code == exitInterrupted {
 			return
 		}
-		d.reopenResume(sess, before, code)
+		d.reopenResume(sess, before, code, at)
 		return
 	}
 }
 
-func (d *Daemon) reopenResume(sess *Session, before *WindowState, code int) {
+func (d *Daemon) reopenResume(sess *Session, before *WindowState, code int, at int64) {
 	back := *before
 	err := sess.mutateState(func(st *SessionState) error {
 		idx, err := findWindowStateIndex(st.Windows, before.ID)
@@ -381,7 +386,7 @@ func (d *Daemon) reopenResume(sess *Session, before *WindowState, code int) {
 		return nil
 	})
 	if err == nil {
-		d.agentEnded(sess, &back, noStartWords(code), false)
+		d.agentEndedAt(sess, &back, noStartWords(code), false, at)
 	}
 }
 

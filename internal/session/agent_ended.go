@@ -464,7 +464,7 @@ func (d *Daemon) keepEndedAgent(sess *Session, p *PTY, tell bool) bool {
 	}
 	led := p.keepOpen != nil && p.keepOpen.direct != nil && p.keepOpen.direct.Led
 	failed := p.neverStarted()
-	if p.ExitSignal() == 0 && !led && !failed {
+	if p.ExitSignal() == 0 && !led && !failed && (p.keepOpen == nil || p.keepOpen.direct == nil || resumeLaunchOf(w) == nil) {
 		return false
 	}
 	if !led && w.AgentSessionID == "" {
@@ -475,17 +475,25 @@ func (d *Daemon) keepEndedAgent(sess *Session, p *PTY, tell bool) bool {
 	if failed && p.ExitSignal() == 0 {
 		why = noStartWords(code)
 	}
-	d.agentEnded(sess, w, why, led && tell)
+	d.agentEndedAt(sess, w, why, led && tell, p.exitTime())
 	return led || w.AgentSessionID != ""
 }
 
 func (d *Daemon) agentEnded(sess *Session, w *WindowState, why string, tellLead bool) {
+	d.agentEndedAt(sess, w, why, tellLead, 0)
+}
+
+func (d *Daemon) agentEndedAt(sess *Session, w *WindowState, why string, tellLead bool, at int64) {
 	if !d.agentsEnabled() {
 		return
 	}
 	o, resumable := d.recordedOffer(sess.Name(), w)
 	if resumable && d.resumeAgents != resumeModeOff {
 		it := d.resumeItem(o)
+		it.EndedAt = at
+		if strings.HasPrefix(why, "it did not start") || at > 0 && w.AgentActivityAt > at {
+			it.LastActivity = ""
+		}
 		if it.Ended = why; len(o.left) == 0 {
 			it.Batch = d.ends.batchOf(w.ID, time.Now())
 		}
@@ -549,7 +557,7 @@ func (d *Daemon) noteShellAgentEnd(sess *Session, ev SessionEvent) {
 		return
 	}
 	w, ok := findWindowStatePtr(sess.GetState(), ev.Window)
-	if !ok || w.AgentLaunch == nil || !w.AgentLaunch.Led || w.AgentSessionID == "" || !agentWasLive(w) {
+	if !ok || w.AgentLaunch == nil || !w.AgentLaunch.Led && resumeLaunchOf(w) == nil || w.AgentSessionID == "" || !agentWasLive(w) {
 		return
 	}
 	code := *ev.ExitCode
@@ -558,7 +566,14 @@ func (d *Daemon) noteShellAgentEnd(sess *Session, ev SessionEvent) {
 		if pty == nil || !shellHoldsForeground(pty, w) {
 			return
 		}
-		d.agentEnded(sess, w, d.whyAgentEnded(code, 0), true)
+		cur, ok := findWindowStatePtr(sess.GetState(), ev.Window)
+		if !ok || cur.PTYID != w.PTYID || cur.AgentSessionID != w.AgentSessionID || cur.AgentLaunch != w.AgentLaunch || ev.PTYID != "" && ev.PTYID != w.PTYID {
+			return
+		}
+		if ev.CommandSeq != 0 && pty.ShellFacts().CommandSeq != ev.CommandSeq {
+			return
+		}
+		d.agentEndedAt(sess, w, d.whyAgentEnded(code, 0), w.AgentLaunch.Led, ev.commandAt)
 	}()
 }
 

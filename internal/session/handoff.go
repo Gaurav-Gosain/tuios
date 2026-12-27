@@ -740,6 +740,7 @@ func (p *PTY) handoffRecord(sess *Session, window string) (handoffPane, bool) {
 	p.streamMu.Unlock()
 	if code, exited := p.ExitStatus(); exited {
 		rec.Exited, rec.ExitCode, rec.ExitSignal = true, code, p.ExitSignal()
+		rec.ExitedAt = p.exitTime()
 	}
 	return rec, true
 }

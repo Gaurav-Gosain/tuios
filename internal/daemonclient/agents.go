@@ -14,6 +14,7 @@ type AgentParent struct {
 // LinkLead names the pane that started a worker over a machine link.
 // An unpinned machine name is a claim. No field grants any rights.
 type LinkLead struct {
+	Run     string `json:"run,omitempty"`
 	Machine string `json:"machine"`
 	Window  string `json:"window"`
 	Pinned  bool   `json:"pinned"`

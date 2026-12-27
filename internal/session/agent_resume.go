@@ -44,17 +44,19 @@ const (
 )
 
 type resumeOffer struct {
-	session   string
-	window    string
-	workspace int
-	name      string
-	harness   string
-	sessionID string
-	argv      []string
-	risky     []string
-	left      []string
-	program   *SavedProgram
-	batch     string
+	session           string
+	window            string
+	workspace         int
+	name              string
+	harness           string
+	sessionID         string
+	argv              []string
+	risky             []string
+	left              []string
+	program           *SavedProgram
+	batch             string
+	activity          string
+	lead, machine, as string
 }
 
 func (o resumeOffer) what() string {
@@ -115,7 +117,9 @@ func (d *Daemon) recordedOffer(sessionName string, w *WindowState) (resumeOffer,
 	if err != nil {
 		return resumeOffer{}, false
 	}
+	lead, machine, as := resumeLead(w)
 	return resumeOffer{
+		activity: w.AgentLastActivity, lead: lead, machine: machine, as: as,
 		session:   sessionName,
 		window:    w.ID,
 		workspace: w.Workspace,
@@ -228,6 +232,9 @@ func resumeLaunchOf(w *WindowState) *AgentLaunch {
 }
 
 func (w *WindowState) setConversation(hid, id string, replaced bool) {
+	if replaced || w.AgentSessionID != id || w.AgentSessionHarness != hid {
+		w.AgentLastActivity, w.AgentActivityAt = "", 0
+	}
 	if replaced || w.AgentSessionID != "" && (w.AgentSessionID != id || w.AgentSessionHarness != hid) {
 		if l := w.AgentLaunch; l != nil && l.Harness == hid {
 			unproven := *l
@@ -342,6 +349,7 @@ func (d *Daemon) resumeItem(o resumeOffer) AttentionItem {
 		LeftOut:    o.left,
 
 		AgentSessionID: o.sessionID,
+		LastActivity:   o.activity, LeadRun: o.lead, LeadMachine: o.machine, LeadAs: o.as,
 	}
 }
 
@@ -611,6 +619,7 @@ func (s *Session) noteLaunchTyped(window *WindowState) {
 			return errResumeChanged
 		}
 		w.AgentFlags = nil
+		w.AgentLastActivity, w.AgentActivityAt = "", 0
 		if l := w.AgentLaunch; l != nil {
 			typed := *l
 			typed.Typed = true

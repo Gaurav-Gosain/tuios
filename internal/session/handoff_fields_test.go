@@ -18,7 +18,7 @@ var handoffFields = []struct {
 	carried string
 	left    map[string]string
 }{
-	{PTY{}, `ID windowID pty proc procStart terminal width height output outputSeq resizeMarks exited exitCode exitSignal
+	{PTY{}, `ID windowID pty proc procStart terminal width height output outputSeq resizeMarks exited exitCode exitedAt exitSignal
 		keepOpen closeOnExit askedW askedH spawnW spawnH vtSeq vtResizes line offered humanKeyAt humanDraftAt
 		ownText ownTextAt keptDraft lastOutput progStatus resume title iconName place marks shell kittyReplay`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `largeSlot largeSlotOnce inputMu reap gate readMu resumed respMu termCloseMu vtQueueMu vtQueueCond vtDone ctx cancel

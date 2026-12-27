@@ -688,6 +688,11 @@
     "r": 1
   },
   {
+    "n": "inbox_clear_ended",
+    "d": "Agents view: hide ended agents with a running lead",
+    "r": 1
+  },
+  {
     "n": "inbox_reply",
     "d": "Agents view: reply to the agent or the mail",
     "r": 1

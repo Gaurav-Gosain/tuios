@@ -537,7 +537,7 @@ func (m *OS) applyInboxSnapshot(msg InboxSnapshotMsg) {
 }
 
 func resumesProgram(it session.AttentionItem) bool {
-	return it.Kind == session.AttentionResume && it.AgentSessionID == ""
+	return it.Kind == session.AttentionResume && !isAgentResume(it)
 }
 
 func (m *OS) announceResumes(items []session.AttentionItem) {
@@ -698,6 +698,7 @@ func (m *OS) inboxItem(id string) (session.AttentionItem, bool) {
 }
 
 func (m *OS) inboxChanged() {
+	m.refreshEnded()
 	m.Inbox.Gen++
 	m.Inbox.anySecret = slices.ContainsFunc(m.Inbox.Items, func(it session.AttentionItem) bool { return it.Secret != nil })
 	m.clampInboxSelection()
@@ -1215,6 +1216,9 @@ func (m *OS) openInbox(filter, focus string, probe bool) {
 	}
 	st := &m.Inbox
 	m.ShowInbox = true
+	if m.hasResumeLead() {
+		m.foreignSessionReplan = true
+	}
 	m.Notifications = slices.DeleteFunc(m.Notifications, func(n Notification) bool {
 		return n.Target != nil && n.Target.inboxHint
 	})
