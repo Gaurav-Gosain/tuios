@@ -653,6 +653,10 @@ func (d *Daemon) refreshDraft(window string, since int64) {
 	changed := n != pq.draftCount
 	pq.draftCount = n
 	q.mu.Unlock()
+	if n > 0 && !changed {
+		d.attention.refreshOffer(sess.Name(), window, d.draftOffer(sess, target))
+		return
+	}
 	if n == 0 {
 		d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
 		return
@@ -663,6 +667,23 @@ func (d *Daemon) refreshDraft(window string, since int64) {
 			d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
 		}
 	}
+}
+
+// refreshOffer updates an open draft notice after the text in the box changes.
+// It does not reopen a notice that the person dismissed.
+func (a *attentionStore) refreshOffer(name, window string, offer draftOffer) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, ok := a.byKey[attentionKey(AttentionNotice, name, window, 0)]
+	if !ok || !a.items[id].DraftNotice() {
+		return
+	}
+	next := *a.items[id]
+	next.CanKeepDraft, next.offer = offer.pid > 0, offer
+	a.upsertLocked(next)
 }
 
 func (a *attentionStore) openDeliveryNotice(name string, w *WindowState, n int, summary string, offer draftOffer) {
