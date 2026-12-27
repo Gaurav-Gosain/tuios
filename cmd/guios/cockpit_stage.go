@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
@@ -20,7 +19,7 @@ type ckStage struct {
 	file, hunk int
 	cursor     bool
 	busy       bool
-	undo       []json.RawMessage
+	undo       []review.StageUndo
 }
 
 func (s *ckStage) setIndex(x *review.Index) { s.index, s.marks = x, nil }
@@ -96,13 +95,12 @@ func (a *App) stageAt(ag client.Agent, d *ckDiff, fi, hi int, unstage, whole boo
 		return
 	}
 	f := d.files[fi]
-	var hunk *review.Hunk
+	hunk := -1
 	if !whole {
 		if hi < 0 || hi >= len(f.Hunks) {
 			return
 		}
-		h := f.Hunks[hi]
-		hunk = &h
+		hunk = hi
 		d.stage.file, d.stage.hunk, d.stage.cursor = fi, hi, true
 	}
 	action, done := "stage", locales.CockpitFileStaged()
@@ -118,15 +116,19 @@ func (a *App) stageAt(ag client.Agent, d *ckDiff, fi, hi int, unstage, whole boo
 	sess, win := ag.Session, ag.Window
 	go func() {
 		params := map[string]any{"session": sess, "window": win, "action": action, "path": f.Path}
+		stage := func(params map[string]any) (review.StageUndo, error) {
+			var res struct {
+				Undo review.StageUndo `json:"undo"`
+			}
+			err := cl.VerbInto("review-stage", params, true, &res)
+			return res.Undo, err
+		}
+		var undo review.StageUndo
 		var err error
-		if hunk != nil {
-			err = review.StageParams(reviewDiffFiles(cl), sess, win, f.Path, hunk, unstage, params)
-		}
-		var res struct {
-			Undo json.RawMessage `json:"undo"`
-		}
-		if err == nil {
-			err = cl.VerbInto("review-stage", params, true, &res)
+		if hunk >= 0 {
+			undo, err = review.StageHunk(reviewDiffFiles(cl), stage, &review.File{Path: f.Path, Hunks: f.Hunks}, hunk, params)
+		} else {
+			undo, err = stage(params)
 		}
 		index, _ := review.ReadIndex(reviewDiffFiles(cl), sess, win)
 		a.update(func() {
@@ -136,8 +138,8 @@ func (a *App) stageAt(ag client.Agent, d *ckDiff, fi, hi int, unstage, whole boo
 				a.toast(stageError(err))
 				return
 			}
-			if len(res.Undo) > 0 {
-				d.stage.undo = append(d.stage.undo, res.Undo)
+			if len(undo.Entries) > 0 {
+				d.stage.undo = append(d.stage.undo, undo)
 			}
 			a.toast(done)
 		})
