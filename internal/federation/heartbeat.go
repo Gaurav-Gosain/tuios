@@ -80,6 +80,18 @@ func (m *mux) quietCheckIn(interval time.Duration) time.Duration {
 	return max(left, time.Second)
 }
 
+func (l *link) takeProbes() (view, retry bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	select {
+	case <-l.probe:
+	default:
+	}
+	view, retry = l.viewProbe, l.retryProbe
+	l.viewProbe, l.retryProbe = false, false
+	return view, retry
+}
+
 func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struct{}, tearDown func(), slept func() bool) {
 	var p pinger
 	defer p.close()
@@ -115,7 +127,18 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			}
 		}
 		start := heartbeatTick()
+		traffic := streamActivity(m)
 		a := p.ping(ctx, m, l.opts.HeartbeatTimeout)
+		select {
+		case <-ctx.Done():
+			return
+		case <-closed:
+			return
+		case <-m.Done():
+			return
+		default:
+		}
+		view, retry := l.takeProbes()
 		ok := a.ok
 		l.noteHello(a.load, a.rtt)
 		l.noteVersion(a.version)
@@ -123,7 +146,7 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			l.noteMailHeld(a.held)
 			l.noteGroups(a.groups)
 		}
-		if ok || m.readSince(start) {
+		if ok || m.readSince(start) || (view && streamActivity(m) != traffic) {
 			misses = 0
 			if shownDown {
 				shownDown = false
@@ -137,7 +160,12 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			firstProbe = start
 		}
 		misses++
-		if !woke && !asked && misses < heartbeatMisses {
+		if view && !shownDown {
+			shownDown = true
+			l.set(StatusReconnecting, "The host does not answer. tuios is connecting again and keeps the open work.", "")
+		}
+		forced := woke || retry || (asked && !view)
+		if !forced && misses < heartbeatMisses {
 			t.Reset(heartbeatRetry)
 			continue
 		}

@@ -255,7 +255,7 @@ func (m *OS) TakeWindowState(raw json.RawMessage) {
 
 func (m *OS) openTakenAgents(a *agentsState) {
 	if !m.ShowInbox {
-		m.openInbox(a.Filter, "")
+		m.openInbox(a.Filter, "", false)
 		if !m.ShowInbox {
 			return
 		}

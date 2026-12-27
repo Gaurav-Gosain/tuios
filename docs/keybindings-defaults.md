@@ -312,6 +312,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `P` | `inbox_pin` | Agents view: pin the agent under the cursor to the top of its group, or unpin it |
 | `}` | `inbox_prompt_next` | Agents view: show the thread's next prompt at the top |
 | `{` | `inbox_prompt_prev` | Agents view: show the thread's previous prompt at the top |
+| `f5` | `inbox_refresh` | Refresh the selected conversation |
 | `tab` | `inbox_region_next` | Agents view: focus the next region: list, focus, reply, side column |
 | `shift+tab` | `inbox_region_prev` | Agents view: focus the region before |
 | `X` | `inbox_reject` | Agents view: reject the held approval, or keep the plan planning |

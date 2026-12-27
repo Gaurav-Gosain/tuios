@@ -70,7 +70,7 @@ func (c *Client) OpenLink(ctx context.Context, open federation.StreamOpen) (net.
 	if err != nil {
 		return nil, err
 	}
-	return &linkConn{streamConn: streamConn{Stream: st, conn: conn}}, nil
+	return &linkConn{c: c, streamConn: streamConn{Stream: st, conn: conn}}, nil
 }
 
 // LinkAddr is the TRP server of a host link: TRPAddr, with DefaultPort when
@@ -237,6 +237,16 @@ type resumableConn struct {
 	conn transport.Conn
 }
 
+func (r *resumableConn) Read(p []byte) (int, error) {
+	n, err := r.Conn.Read(p)
+	if n > 0 {
+		r.c.linkActivity.Add(1)
+	}
+	return n, err
+}
+
+func (l hostLink) LinkActivity() uint64 { return l.c.linkActivity.Load() }
+
 func (r *resumableConn) LocalAddr() net.Addr  { return r.conn.LocalAddr() }
 func (r *resumableConn) RemoteAddr() net.Addr { return r.conn.RemoteAddr() }
 
@@ -297,6 +307,7 @@ var ErrLinkRefused = errors.New("the TRP server refused the link stream")
 
 type linkConn struct {
 	streamConn
+	c    *Client
 	once sync.Once
 	err  error
 }
@@ -306,7 +317,11 @@ func (l *linkConn) Read(p []byte) (int, error) {
 	if l.err != nil {
 		return 0, l.err
 	}
-	return l.Stream.Read(p)
+	n, err := l.Stream.Read(p)
+	if n > 0 {
+		l.c.linkActivity.Add(1)
+	}
+	return n, err
 }
 
 func (l *linkConn) CloseWrite() error { return l.Stream.CloseWrite() }

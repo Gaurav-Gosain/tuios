@@ -737,7 +737,7 @@ func (m *OS) inboxPopAsk(it session.AttentionItem) bool {
 	if !m.Inbox.paneKeyAt.IsZero() && now.Sub(m.Inbox.paneKeyAt) < inboxPopQuiet {
 		return false
 	}
-	m.OpenInbox(session.AttentionAsk)
+	m.openInbox(session.AttentionAsk, "", false)
 	m.inboxLandOn(it.ID)
 	m.Inbox.poppedAt = now
 	return true
@@ -1197,7 +1197,7 @@ func (m *OS) syncInboxSelectedID() {
 
 // OpenInbox shows the Inbox, narrowed to one kind or to none.
 func (m *OS) OpenInbox(filter string) {
-	m.openInbox(filter, "")
+	m.openInbox(filter, "", true)
 }
 
 // OpenInboxOnFocused shows the Inbox with the cursor on the agent of the
@@ -1206,10 +1206,10 @@ func (m *OS) OpenInbox(filter string) {
 // agent, it opens as OpenInbox does. A popup the Inbox takes in still puts
 // the cursor on the agent that asks.
 func (m *OS) OpenInboxOnFocused() {
-	m.openInbox("", m.focusedAgentKey())
+	m.openInbox("", m.focusedAgentKey(), true)
 }
 
-func (m *OS) openInbox(filter, focus string) {
+func (m *OS) openInbox(filter, focus string, probe bool) {
 	if m.refuseAgentsOff() {
 		return
 	}
@@ -1238,6 +1238,8 @@ func (m *OS) openInbox(filter, focus string) {
 	st.ck.placed, st.ck.holdUntil = nil, time.Time{}
 	st.ck.layoutRefused = ""
 	st.threads.open = false
+	st.threads.probe = probe
+	st.threads.openGen++
 	m.cockpitTouch()
 	m.cockpitRows()
 	m.cockpitClamp()
@@ -1332,6 +1334,7 @@ func (m *OS) CloseInbox() {
 	m.stopThreadWatch()
 	m.personLinksIdle()
 	m.Inbox.threads.open = false
+	m.Inbox.threads.probe = false
 	m.Inbox.Peek = nil
 	m.Inbox.life.pickFor, m.Inbox.life.closeAfterPick = "", false
 	m.Inbox.reply.editor = nil

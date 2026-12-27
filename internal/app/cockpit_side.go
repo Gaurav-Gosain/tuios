@@ -336,6 +336,9 @@ func (m *OS) drawCheckpoints(c *ckCanvas, l ckLook, e sidebarAgentEntry, x, y, w
 	drawSideSection(c, l, x, y, w, "Checkpoints", count)
 	y++
 	switch {
+	case e.Host != "" && m.ckLinkDown(e.Host) && (cp == nil || cp.list == nil):
+		c.text(x, y, x+w, ckSeg{t: ckTrunc(printableTitle(e.Host)+" is not connected.", w), fg: pal.FgMute})
+		return y + 1
 	case cp == nil || (cp.loading && cp.list == nil):
 		c.text(x, y, x+w, ckSeg{t: "Reading...", fg: pal.FgMute})
 		return y + 1

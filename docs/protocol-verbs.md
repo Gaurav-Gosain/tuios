@@ -2965,6 +2965,7 @@ List sessions on this machine and on every configured host. Hosts that do not an
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `host` | string |  |  | One host by name, or "local" for this machine. Omit for every host. |
+| `cached` | bool |  |  | Set this to true to read saved sessions without waiting for the hosts. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -5071,6 +5072,7 @@ Dial the link to one host again now. The backoff starts again from one second. I
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `host` | string |  |  | A host by name from the [hosts] config table, or "local" for this machine, which has no link and is reported up. |
+| `probe` | string |  |  | Supply a host name here instead of host to check an active link. This check does not request a sign-in. |
 
 | Result field | Type | Description |
 |---|---|---|

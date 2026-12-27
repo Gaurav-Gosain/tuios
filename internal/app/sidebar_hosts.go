@@ -172,16 +172,31 @@ func (m *OS) federationRefreshPlan() (after time.Duration, refresh bool) {
 }
 
 func refreshFederationCmd(routes bool) tea.Cmd {
+	return federationSnapshotCmd(routes, 0)
+}
+
+type cachedThreadHostsMsg struct {
+	openGen uint64
+	hosts   []FederationHost
+}
+
+func federationSnapshotCmd(routes bool, openGen uint64) tea.Cmd {
 	return func() tea.Msg {
+		var failed tea.Msg = FederationHostsMsg{}
+		var params map[string]any
+		if openGen != 0 {
+			failed = nil
+			params = map[string]any{"cached": true}
+		}
 		client, err := session.DialVerbClient()
 		if err != nil {
-			return FederationHostsMsg{}
+			return failed
 		}
 		defer func() { _ = client.Close() }()
 
-		raw, err := client.Call("list-host-sessions", nil)
+		raw, err := client.Call("list-host-sessions", params)
 		if err != nil {
-			return FederationHostsMsg{}
+			return failed
 		}
 		var res struct {
 			Hosts []struct {
@@ -208,7 +223,7 @@ func refreshFederationCmd(routes bool) tea.Cmd {
 			} `json:"hosts"`
 		}
 		if jsonx.Unmarshal(raw, &res) != nil {
-			return FederationHostsMsg{}
+			return failed
 		}
 
 		msg := FederationHostsMsg{}
@@ -216,7 +231,12 @@ func refreshFederationCmd(routes bool) tea.Cmd {
 		queued := map[string]int{}
 		signIn := map[string]string{}
 		signInRefused := map[string]bool{}
-		reports, pushes, local := hostStatusReports(client, routes)
+		var reports []federation.HostReport
+		var pushes bool
+		var local federation.Load
+		if openGen == 0 {
+			reports, pushes, local = hostStatusReports(client, routes)
+		}
 		msg.Local = local
 		loads := map[string]federation.HostReport{}
 		msg.Pushed = pushes
@@ -235,7 +255,10 @@ func refreshFederationCmd(routes bool) tea.Cmd {
 				msg.Configured++
 			}
 			fh := FederationHost{Name: h.Host, Status: h.Status, Reason: h.Reason, LastOK: lastOK[h.Host], Queued: queued[h.Host], ApprovalURL: signIn[h.Host], ApprovalRefused: signInRefused[h.Host], Muted: loads[h.Host].Muted, Route: loads[h.Host].Route}
-			fh.Listed = h.Status == string(federation.StatusUp) && h.Error == "" && !h.Stale
+			if r, ok := loads[h.Host]; ok && r.Status != federation.Status(h.Status) {
+				fh.Status, fh.Reason = string(r.Status), r.Reason
+			}
+			fh.Listed = fh.Status == h.Status && h.Status == string(federation.StatusUp) && h.Error == "" && !h.Stale
 			if r := loads[h.Host]; r.Cores > 0 {
 				fh.Cores, fh.Load1, fh.RTTMillis, fh.LoadOK = r.Cores, r.Load1, r.RTTMillis, r.LoadKnown()
 			}
@@ -257,6 +280,12 @@ func refreshFederationCmd(routes bool) tea.Cmd {
 				})
 			}
 			msg.Snapshot.Hosts = append(msg.Snapshot.Hosts, fh)
+		}
+		if openGen != 0 {
+			if msg.Configured == 0 {
+				return nil
+			}
+			return cachedThreadHostsMsg{openGen, msg.Snapshot.Hosts}
 		}
 		return msg
 	}

@@ -474,6 +474,21 @@ func (m *Manager) link(name string) *link {
 	return s.link
 }
 
+// Probe asks the current heartbeat to check a host for an open view.
+// A check never wakes a disconnected link or requests a sign-in.
+func (m *Manager) Probe(host string) {
+	l := m.link(host)
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.status == StatusUp && !l.viewProbe {
+		l.viewProbe = true
+		poke(l.probe)
+	}
+}
+
 // Retry asks a host's link to dial again now instead of at the end of its
 // backoff, and to keep its redial quick for a while if it waits for a
 // Tailscale sign-in. It is what a person asks for when they open the sign-in

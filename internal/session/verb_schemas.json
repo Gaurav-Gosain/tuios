@@ -527,7 +527,7 @@
   },
   {
     "n": "list-host-sessions",
-    "p": "host",
+    "p": "host;cached:bool",
     "r": "hosts:[]string"
   },
   {
@@ -947,7 +947,7 @@
   },
   {
     "n": "retry-host",
-    "p": "host",
+    "p": "host;probe",
     "r": "host;status;approval_url;approval_refused:bool"
   },
   {

@@ -2314,6 +2314,10 @@
       {
         "name": "host",
         "description": "One host by name, or \"local\" for this machine. Omit for every host."
+      },
+      {
+        "name": "cached",
+        "description": "Set this to true to read saved sessions without waiting for the hosts."
       }
     ],
     "returns": [
@@ -4949,6 +4953,10 @@
       {
         "name": "host",
         "description": "A host by name from the [hosts] config table, or \"local\" for this machine, which has no link and is reported up."
+      },
+      {
+        "name": "probe",
+        "description": "Supply a host name here instead of host to check an active link. This check does not request a sign-in."
       }
     ],
     "returns": [

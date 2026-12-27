@@ -111,9 +111,10 @@ type Client struct {
 	node  transport.NodeID
 	err   error
 
-	connMu sync.Mutex
-	lostAt time.Time
-	moves  atomic.Uint64
+	connMu       sync.Mutex
+	lostAt       time.Time
+	moves        atomic.Uint64
+	linkActivity atomic.Uint64
 
 	nextID   atomic.Uint64
 	pmu      sync.Mutex
@@ -289,6 +290,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	default:
 		close(c.up)
 	}
+	c.linkActivity.Add(1)
 	c.lostAt = time.Time{}
 	c.mu.Unlock()
 	if old != nil && old != conn {
@@ -577,6 +579,7 @@ func (c *Client) readControl(ctl *control) {
 		if err != nil {
 			return
 		}
+		c.linkActivity.Add(1)
 		if f.Type != frame.TypeVerbResult {
 			continue
 		}

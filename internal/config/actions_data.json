@@ -888,6 +888,11 @@
     "r": 1
   },
   {
+    "n": "inbox_refresh",
+    "d": "Refresh the selected conversation",
+    "r": 1
+  },
+  {
     "n": "inbox_expand",
     "d": "Agents view: show every line of every card in the thread, or fold them again",
     "r": 1

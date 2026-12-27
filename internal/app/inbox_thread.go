@@ -127,13 +127,15 @@ type threadBodyKey struct {
 }
 
 type threadsState struct {
-	byKey    map[string]*agentThread
-	order    []string
-	watchKey string
-	stop     context.CancelFunc
-	events   chan tea.Msg
-	open     bool
-	copy     *ckThreadCopy
+	probe             bool
+	openGen, cacheGen uint64
+	byKey             map[string]*agentThread
+	order             []string
+	watchKey          string
+	stop              context.CancelFunc
+	events            chan tea.Msg
+	open              bool
+	copy              *ckThreadCopy
 }
 
 type threadPageMsg struct {
@@ -153,9 +155,15 @@ type threadRecapMsg struct {
 	err           error
 }
 
-type threadGrewMsg struct{ key string }
+type threadGrewMsg struct {
+	key    string
+	events <-chan tea.Msg
+}
 
-type threadWatchEnded struct{ key string }
+type threadWatchEnded struct {
+	key    string
+	events <-chan tea.Msg
+}
 
 func threadTranscriptHarness(h string) bool {
 	switch h {
@@ -221,8 +229,16 @@ func (m *OS) InboxThreadFetch() tea.Cmd {
 	e, ok := m.cockpitAgent()
 	if !ok {
 		m.stopThreadWatch()
+		if m.federationGen != 0 {
+			ts.probe = false
+		} else if ts.probe && ts.cacheGen != ts.openGen && m.DaemonClient != nil && m.inboxNonce() != "" {
+			ts.cacheGen = ts.openGen
+			return federationSnapshotCmd(false, ts.openGen)
+		}
 		return nil
 	}
+	probe := ts.probe
+	ts.probe = false
 	t := m.thread(e)
 	var cmds []tea.Cmd
 	if !t.echoAsked {
@@ -237,6 +253,13 @@ func (m *OS) InboxThreadFetch() tea.Cmd {
 				t.gen++
 			}
 			return batchCmds(cmds...)
+		}
+		if probe && !m.ckLinkDown(e.Host) {
+			call := m.inboxCaller()
+			cmds = append(cmds, func() tea.Msg {
+				_, _ = call("retry-host", map[string]any{"probe": e.Host}, threadReadTimeout)
+				return nil
+			})
 		}
 		cmds = append(cmds, m.personWatch(e.Host))
 		if !t.read && t.err != "" {
@@ -269,6 +292,24 @@ func (m *OS) InboxThreadFetch() tea.Cmd {
 	return batchCmds(cmds...)
 }
 
+func (m *OS) refreshThread() tea.Cmd {
+	if !m.threadShown() {
+		return nil
+	}
+	m.Inbox.threads.probe = true
+	cmd := m.InboxThreadFetch()
+	e, ok := m.cockpitAgent()
+	if !ok || !m.threadReadsTranscript(e) || e.Host != "" && m.inboxNonce() == "" {
+		return cmd
+	}
+	t := m.Inbox.threads.byKey[agentKey(e)]
+	if t == nil || t.loading || !t.read {
+		return cmd
+	}
+	t.loading = true
+	return batchCmds(cmd, m.threadPageCmd(t, t.cursor))
+}
+
 func (m *OS) threadFetchOnNews() tea.Cmd {
 	if !m.threadShown() {
 		return nil
@@ -276,10 +317,13 @@ func (m *OS) threadFetchOnNews() tea.Cmd {
 	m.cockpitSync()
 	e, ok := m.cockpitAgent()
 	if !ok {
+		if m.federationGen != 0 {
+			m.Inbox.threads.probe = false
+		}
 		return nil
 	}
 	t := m.Inbox.threads.byKey[agentKey(e)]
-	if t != nil && (!t.fallback || t.loading || e.StateAt == t.fallbackAt) {
+	if !m.Inbox.threads.probe && t != nil && (!t.fallback || t.loading || e.StateAt == t.fallbackAt) {
 		return nil
 	}
 	return m.InboxThreadFetch()
@@ -518,13 +562,13 @@ func (m *OS) startThreadWatch(t *agentThread) tea.Cmd {
 		}, threadReadTimeout); err != nil {
 			return
 		}
-		ch <- threadGrewMsg{key: key}
+		ch <- threadGrewMsg{key: key, events: ch}
 		for ctx.Err() == nil {
 			if _, err := client.ReadEventLine(0); err != nil {
 				return
 			}
 			select {
-			case ch <- threadGrewMsg{key: key}:
+			case ch <- threadGrewMsg{key: key, events: ch}:
 			default:
 			}
 		}
@@ -537,7 +581,7 @@ func listenThread(stop <-chan struct{}, ch <-chan tea.Msg, key string) tea.Cmd {
 		select {
 		case msg, ok := <-ch:
 			if !ok {
-				return threadWatchEnded{key: key}
+				return threadWatchEnded{key: key, events: ch}
 			}
 			return msg
 		case <-stop:
@@ -556,7 +600,7 @@ func (m *OS) stopThreadWatch() {
 
 func (m *OS) applyThreadGrew(msg threadGrewMsg) tea.Cmd {
 	ts := &m.Inbox.threads
-	if ts.watchKey != msg.key || ts.events == nil {
+	if ts.watchKey != msg.key || ts.events == nil || (msg.events != nil && msg.events != ts.events) {
 		return nil
 	}
 	listen := listenThread(m.stopSignal(), ts.events, msg.key)
@@ -573,7 +617,7 @@ func (m *OS) applyThreadGrew(msg threadGrewMsg) tea.Cmd {
 }
 
 func (m *OS) applyThreadWatchEnded(msg threadWatchEnded) {
-	if ts := &m.Inbox.threads; ts.watchKey == msg.key {
+	if ts := &m.Inbox.threads; ts.watchKey == msg.key && (msg.events == nil || msg.events == ts.events) {
 		ts.stop, ts.events, ts.watchKey = nil, nil, ""
 	}
 }
@@ -667,12 +711,11 @@ func (m *OS) threadBodyLines(e sidebarAgentEntry, t *agentThread, width, room in
 		return out
 	}
 	if m.threadReadsTranscript(e) {
-		if t.linkErr && m.ckLinkDown(e.Host) {
-			if len(t.entries) == 0 {
-				note(hostOfflineText(e.Host))
-				return out
-			}
-		} else if t.err != "" {
+		if t.linkErr && len(t.entries) == 0 && m.ckLinkDown(e.Host) {
+			note(hostOfflineText(e.Host))
+			return out
+		}
+		if t.err != "" && !(t.linkErr && len(t.entries) > 0) {
 			note(t.err)
 			return out
 		}

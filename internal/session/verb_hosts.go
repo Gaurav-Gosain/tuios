@@ -274,10 +274,17 @@ func linkSafeReason(status federation.Status, reason string) string {
 
 func (d *Daemon) verbRetryHost(_ *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Host string `json:"host"`
+		Probe string `json:"probe"`
+		Host  string `json:"host"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
+	}
+	if p.Probe != "" {
+		if p.Host != "" {
+			return nil, newVerbError(ErrVerbInvalidParams, "Specify either host or probe.")
+		}
+		p.Host = p.Probe
 	}
 	if p.Host == "" {
 		return nil, newVerbError(ErrVerbInvalidParams, "retry-host needs a host")
@@ -288,7 +295,11 @@ func (d *Daemon) verbRetryHost(_ *connState, params json.RawMessage) (any, *verb
 	if verr := d.checkHostParam(p.Host); verr != nil {
 		return nil, verr
 	}
-	d.federation.Retry(p.Host)
+	if p.Probe != "" {
+		d.federation.Probe(p.Host)
+	} else {
+		d.federation.Retry(p.Host)
+	}
 	out := map[string]any{"type": "host_retry", "host": p.Host}
 	if r, ok := d.federation.Report(p.Host); ok {
 		out["status"] = r.Status
@@ -304,7 +315,8 @@ func (d *Daemon) verbRetryHost(_ *connState, params json.RawMessage) (any, *verb
 
 func (d *Daemon) verbListHostSessions(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Host string `json:"host"`
+		Cached bool   `json:"cached"`
+		Host   string `json:"host"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -331,6 +343,22 @@ func (d *Daemon) verbListHostSessions(cs *connState, params json.RawMessage) (an
 
 	ctx, cancel := context.WithTimeout(d.ctx, federationVerbBudget)
 	defer cancel()
+	if p.Cached {
+		for _, name := range d.federation.Table().Names() {
+			if p.Host != "" && p.Host != name {
+				continue
+			}
+			r, ok := d.federation.Report(name)
+			if !ok {
+				continue
+			}
+			rows, at := d.fleet.cachedSessions(name)
+			if !at.IsZero() {
+				entries = append(entries, hostSessionsEntry{Host: name, Status: r.Status, Result: sessionRowsOut(rows), hostFreshness: hostFreshness{Stale: true, FetchedAt: at.Unix()}})
+			}
+		}
+		return map[string]any{"type": "host_session_list", "hosts": entries}, nil
+	}
 	var reports []federation.HostReport
 	for _, r := range d.federation.Reports(ctx) {
 		if p.Host == "" || r.Host == p.Host {

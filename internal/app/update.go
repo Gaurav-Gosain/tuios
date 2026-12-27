@@ -1864,6 +1864,15 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.renderSkipped = false
 		return m, m.threadFetchOnNews()
 
+	case cachedThreadHostsMsg:
+		ts := &m.Inbox.threads
+		if !m.threadShown() || !ts.probe || ts.openGen != msg.openGen || m.federationGen != 0 {
+			return m, nil
+		}
+		m.FederationHosts = msg.hosts
+		m.federationGen++
+		m.sidebarCache.invalidate()
+		return m, m.threadFetchOnNews()
 	case FederationHostsMsg:
 		m.applyFederationSnapshot(msg)
 		m.sidebarCache.invalidate()

@@ -878,6 +878,9 @@ func (m *OS) CockpitMove(delta int) {
 		}
 		at = min(max(at+delta, 0), len(sel)-1)
 	}
+	if ck.idx != sel[at] {
+		m.Inbox.threads.probe = true
+	}
 	m.cockpitSetCursor(sel[at])
 	m.Inbox.ck.pending = ""
 	m.cockpitTouch()
@@ -1272,6 +1275,7 @@ func (m *OS) CockpitOpenFocus(open bool) tea.Cmd {
 		return nil
 	}
 	m.Inbox.threads.open = open
+	m.Inbox.threads.probe = open
 	m.cockpitTouch()
 	if open {
 		return m.InboxThreadFetch()
@@ -1334,6 +1338,9 @@ func (m *OS) CockpitClick(x, y int) (tea.Cmd, bool) {
 			now := time.Now()
 			double := ck.lastClickKey == h.key && now.Sub(ck.lastClick) <= m.DoubleClickWindow()
 			ck.lastClick, ck.lastClickKey = now, h.key
+			if ck.key != h.key {
+				m.Inbox.threads.probe = true
+			}
 			m.cockpitSelectKey(h.key)
 			m.cockpitReplyFollow()
 			if double {
@@ -1698,6 +1705,8 @@ func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
 		return cmd, true
 	}
 	switch action {
+	case config.ActionInboxRefresh:
+		return m.refreshThread(), true
 	case config.ActionInboxSort:
 		if m.Inbox.ck.board {
 			return nil, false
