@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
+	"tuios.dev/vt"
 )
 
 func recordedPane(t *testing.T, file string, index int) string {
@@ -161,6 +162,38 @@ func TestDraftLooksLikeAHint(t *testing.T) {
 			p.waiting(t)
 			if got := p.received(); got != "" {
 				t.Fatalf("the draft received %q", got)
+			}
+		})
+	}
+}
+
+func TestDraftHoldRecordedScreens(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, tc := range []struct {
+		harness, file string
+		frame         int
+		empty, draft  string
+	}{
+		{"codex", "codex-0.179.0", 1, "› Ask Codex to do anything", "› h"},
+		{"claude-code", "claude-code-idle", 0, "❯", "❯ h"},
+		{"opencode", "opencode-idle", 0, "Ask anything… \"Fix a TODO in the codebase\"", "h"},
+		{"gemini-cli", "gemini-cli-idle", 0, "", ""},
+	} {
+		t.Run(tc.harness, func(t *testing.T) {
+			p := &PTY{terminal: vt.NewEmulator(132, 40)}
+			screen := recordedPane(t, tc.file, tc.frame)
+			paintPane(t, p, screen)
+			rows, shown := p.tailShown(40)
+			if b := reg.ReadMailBox(tc.harness, rows, shown, 0); b.Draft || b.Known != (tc.harness != "gemini-cli") {
+				t.Errorf("idle screen: %+v", b)
+			}
+			if tc.draft == "" {
+				return
+			}
+			paintPane(t, p, strings.Replace(screen, tc.empty, tc.draft, 1))
+			rows, shown = p.tailShown(40)
+			if b := reg.ReadMailBox(tc.harness, rows, shown, 0); !b.Known || !b.Draft {
+				t.Errorf("one letter in the prompt box: %+v", b)
 			}
 		})
 	}
