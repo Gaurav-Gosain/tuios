@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
 )
 
 const hostAddRowLabel = "Add a machine"
@@ -265,6 +266,7 @@ func hostTestCmd(hosts []federation.Host) tea.Cmd {
 		table, _ := federation.NewTable(hosts)
 		mgr := federation.New(table, federation.Options{
 			Dial:            federation.SSHDialer(os.Getenv("TUIOS_SSH")),
+			DialStreams:     trpclient.DialLink,
 			ClientName:      "tuios-settings",
 			VerbProtocol:    session.VerbProtocolVersion,
 			MinVerbProtocol: session.MinVerbProtocolVersion,
