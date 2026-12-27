@@ -193,9 +193,9 @@ func (d DaemonDiagnosis) Explain() string {
 
 	case DaemonPermissionDenied:
 		return fmt.Sprintf("Permission denied connecting to the TUIOS daemon socket at %s.\n"+
-			"Most likely cause: the socket belongs to another user, or its directory permissions changed.\n"+
-			"Fix: check 'ls -l %s'. If it belongs to another user, set XDG_RUNTIME_DIR to a directory you own. If it is yours, remove it and run '"+tuiosCmd("new")+"'.",
-			d.SocketPath, d.SocketPath)
+			"A sandbox can block the connection. Another user can own the socket, or the directory permissions can prevent access.\n"+
+			"Fix: ask the person who runs the sandbox to allow access to this socket. Otherwise, check the socket owner and directory permissions.",
+			d.SocketPath)
 
 	default:
 		reason := "unknown error"

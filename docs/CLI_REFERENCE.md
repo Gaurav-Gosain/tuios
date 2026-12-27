@@ -9629,7 +9629,7 @@ There are three distinct versions of this, and they have different fixes:
 | --- | --- | --- |
 | "is not running" | No socket exists. The daemon has never run, or was stopped. | `tuios new` |
 | "a stale socket is left over at ..." | The daemon crashed without cleaning up. | `tuios kill-server`, which removes it |
-| "Permission denied ... socket" | The socket belongs to another user, or its mode changed. | Check `ls -l` on the path; set `XDG_RUNTIME_DIR` to a directory you own |
+| "Permission denied ... socket" | A sandbox or file permissions can block the connection. | Ask for access to the socket in the sandbox. Check the socket owner and directory permissions. |
 
 ### Two daemons on one machine
 
