@@ -803,6 +803,11 @@
     "r": 1
   },
   {
+    "n": "inbox_keep_draft",
+    "d": "Keep the text and deliver the messages",
+    "r": 1
+  },
+  {
     "n": "inbox_settle",
     "d": "Agents view: settle the agent, or every marked one. Put away until it needs you",
     "r": 1

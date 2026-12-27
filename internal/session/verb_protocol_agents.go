@@ -31,6 +31,7 @@ func agentWorkVerbs() map[string]verbEntry {
 		{name: "set-fan-verdict", scope: scopeLaunch, link: needWrite, rules: ruleAgent, handler: (*Daemon).verbSetFanVerdict,
 			keeps: "it ends the reach of the judge that calls it, and it returns only the verdict of the caller"},
 		{name: "judge-fan", scope: scopeLaunch, link: needOpen | needWrite, rules: ruleAgent, handler: (*Daemon).verbJudgeFan},
+		{name: "keep-draft", scope: scopeDeny, link: needWrite, rules: ruleAgent | ruleTypes | ruleTypesNow, handler: (*Daemon).verbKeepDraft},
 		{name: "keep-fan", scope: scopeDeny, link: needWrite, rules: ruleAgent, handler: (*Daemon).verbKeepFan},
 		{name: "mark-attention", scope: scopeDeny, link: needWrite, rules: ruleAgent, handler: (*Daemon).verbMarkAttention},
 		{name: "agent-activity", scope: scopeRead, link: needList, rules: ruleAgent, handler: (*Daemon).verbAgentActivity},

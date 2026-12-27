@@ -489,6 +489,28 @@
       "{\"id\":1,\"verb\":\"judge-fan\",\"params\":{\"session\":\"api-fan-retry\"}}"
     ]
   },
+  "keep-draft": {
+    "description": "Keep the text in a pane and deliver the messages that wait. Only a client attached to that session can do this.",
+    "params": [
+      {
+        "name": "id",
+        "description": "The ID of an open notice with can_keep_draft set to true."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply."
+      }
+    ],
+    "returns": [
+      {
+        "name": "id",
+        "description": "The ID of the notice."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"keep-draft\",\"params\":{\"id\":\"17\",\"human_nonce\":\"<from the attach reply>\"}}"
+    ]
+  },
   "keep-fan": {
     "description": "Keep one attempt of a fan and remove the others: each sibling's worktree and session go, the way remove-worktree removes them, each on its own. A sibling with uncommitted changes is left in place unless stash or force says what to do with them. Files git ignores are deleted with a worktree and never stashed: compare-fan with detail lists them. Branches are never deleted. With merge, the kept attempt's branch is first merged into its base, as ship-merge does.",
     "params": [
@@ -812,6 +834,10 @@
       }
     ],
     "returns": [
+      {
+        "name": "wait",
+        "description": "When text in the prompt box delays delivery, code is prompt_box_text. The since field gives the start time in Unix milliseconds."
+      },
       {
         "name": "session",
         "description": "The pane's session."

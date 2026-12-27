@@ -32,6 +32,7 @@ var InboxWorkActions = map[string]bool{
 	config.ActionInboxSnooze:      true,
 	config.ActionInboxUndo:        true,
 	config.ActionInboxSettle:      true,
+	config.ActionInboxKeepDraft:   true,
 	config.ActionInboxShowSnoozed: true,
 	config.ActionInboxDenyReason:  true,
 	config.ActionInboxDetailDown:  true,
@@ -49,6 +50,8 @@ func (m *OS) InboxWorkAction(action string) (cmd tea.Cmd, handled bool) {
 		return m.InboxSnooze()
 	case config.ActionInboxUndo:
 		return m.InboxUndo()
+	case config.ActionInboxKeepDraft:
+		return m.InboxKeepDraft()
 	case config.ActionInboxSettle:
 		return m.InboxSettle()
 	case config.ActionInboxShowSnoozed:

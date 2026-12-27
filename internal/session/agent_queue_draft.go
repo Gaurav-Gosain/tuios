@@ -583,14 +583,14 @@ func (d *Daemon) refreshDraft(window string, since int64) {
 		return
 	}
 	if changed {
-		d.attention.openDraft(sess.Name(), target, n)
+		d.attention.openDraft(sess.Name(), target, n, d.draftOffer(sess, target))
 		if !q.draftHeld(window) {
 			d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
 		}
 	}
 }
 
-func (a *attentionStore) openDraft(name string, w *WindowState, n int) {
+func (a *attentionStore) openDraft(name string, w *WindowState, n int, offer draftOffer) {
 	if a == nil {
 		return
 	}
@@ -600,7 +600,7 @@ func (a *attentionStore) openDraft(name string, w *WindowState, n int) {
 		Kind: AttentionNotice, Session: name, Window: w.ID,
 		Workspace: w.Workspace, Harness: w.AgentHarness,
 		Name:    attentionText(windowLabelOf(w), attentionMaxSummary),
-		Summary: DraftSummary(n), Count: n,
+		Summary: DraftSummary(n), Count: n, CanKeepDraft: offer.pid > 0, offer: offer,
 	})
 }
 

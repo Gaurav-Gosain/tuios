@@ -2163,6 +2163,12 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 	} else if ok && r.item.Given != nil {
 		hints = m.ckGivenHints(r.item)
 	} else if ok {
+		if r.item.DraftNotice() {
+			hints = append(hints, m.keyHints(config.ActionInboxGo, "open pane")...)
+			if m.canKeepDraft(r.item) {
+				hints = append(hints, m.keyHints(config.ActionInboxKeepDraft, "Keep the text and deliver")...)
+			}
+		}
 		reviewFirst = len(r.batch) == 0 && r.group == ckReview && (r.agent >= 0 || r.item.Window != "")
 		if reviewFirst {
 			hints = append(hints, m.keyHints(config.ActionInboxReview, "review")...)
@@ -2211,7 +2217,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		if t := m.cockpitThread(); t != nil && t.pill != "" {
 			goLabel = "open agent"
 		}
-		if len(r.batch) == 0 && !(there && r.item.Window == "") {
+		if len(r.batch) == 0 && !(there && r.item.Window == "") && !r.item.DraftNotice() {
 			hints = append(hints, m.keyHints(config.ActionInboxGo, goLabel)...)
 		}
 		if label := m.settleLabel(r); label != "" {

@@ -22,6 +22,7 @@ type exampleOutcome struct {
 }
 
 var exampleOutcomes = map[string]exampleOutcome{
+	"keep-draft#0":           {errCode: ErrVerbNotHuman, why: "the fixture has no attached client"},
 	"swap-window#0":          {errCode: ErrVerbInvalidParams, why: "the fixture's session floats its panes, so there is no layout to swap in"},
 	"env-approve#0":          {errCode: ErrVerbInvalidParams, why: "the example names a .tuios-env file that the fixture does not have"},
 	"rex-close#0":            {errCode: ErrVerbHostUnreachable, why: "no Rex server runs for the fixture"},

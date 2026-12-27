@@ -5299,13 +5299,24 @@ next prompt. A message is not typed while either is true:
 If you press a key or a menu opens while the message is typed, tuios does not
 press Enter, and the message is marked `stalled`.
 
-While your draft holds a message, the agents view shows "Waits: your draft is
-in the prompt box" on the agent's row, and `get-agent-state` reports
-`draft_held`. Send or clear the draft, and the message is typed 3 seconds
-after your last key. A draft that holds a message for 10 minutes opens a
-notice in the Inbox. A notice raises no alert, sends no push and is not in the
-count of what needs you. Nothing is dropped for waiting. The daemon log says
-when a message starts to wait, and why.
+While text holds a message, `list-agents --json` and `get-agent-state --json` report
+`draft_held`. After 10 seconds, the rail and the agents view show the count.
+The Inbox shows a quiet notice. Press Enter on the notice to focus the pane.
+The notice closes when the wait ends. The queue keeps the messages until it can deliver them.
+
+In the attached session, press Ctrl+K for **Keep the text and deliver** when the notice offers it.
+Claude Code uses Ctrl+S to keep the draft.
+For a single line in Codex, tuios uses Ctrl+A and Ctrl+K.
+This replaces the previous entry in the Codex cut buffer.
+These keys require the default bindings in the agent.
+The queue waits for an empty box before it types.
+When the queue empties and the agent rests, tuios restores the draft with Ctrl+S in Claude Code or Ctrl+Y in Codex.
+If you type in the pane, tuios stops the automatic restore.
+Check the prompt box before you restore the draft yourself.
+
+For a pane with a known delay, `send-agent-message` and `read-agent` show when the wait started.
+Their JSON replies include `wait.code` with value `prompt_box_text`.
+The `wait.since` field gives the time in Unix milliseconds.
 
 tuios can retry Enter for a queued prompt or mail. It never pastes the
 message again. The agent must be at rest in the same pane. The input box

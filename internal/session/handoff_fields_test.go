@@ -38,7 +38,7 @@ var handoffFields = []struct {
 		"read again from the pane, the config or the session":       "vtSize sessionID home host cmd debug ownShell expectsMarks statusSeen focusReporting sshOffer recording logging",
 		"lost, and back with the next report of the program":        "answered boxSeen agentProgress lastProgress agentNotify progStatusOutside runClaim dnd",
 		"local fault history and the stopped state of the emulator": "vtFaults vtFrozen",
-		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq stoppingTurn",
+		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq stoppingTurn keepingDraft",
 	}},
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
 		workspaceTrail returnTo crew tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs

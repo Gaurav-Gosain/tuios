@@ -160,7 +160,7 @@ func queueWaitsForTheDraft(t *testing.T, term *tuitest.Terminal, base string) {
 	}
 
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return showsWait(s) && strings.Contains(s.Text(), "1 to review")
+		return strings.Contains(s.Text(), "1 message back.") && strings.Contains(s.Text(), "1 to review")
 	}, 20*time.Second); err != nil {
 		t.Fatalf("the held draft never moved to Review: %v\n%s", err, term.Snapshot())
 	}
