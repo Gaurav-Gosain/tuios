@@ -69,6 +69,9 @@ if (scenario === "failed send") {
   checkpoint.write('{"verb":"before-retry"}\n');
   await once(checkpoint, "data");
   checkpoint.destroy();
+} else if (scenario === "before the next model call") {
+  // Pi awaits these handlers, then calls the model with what is queued.
+  await Promise.all(handlers.get("tool_result").map(fn => fn({}, ctx)));
 } else if (scenario === "lost commit" || scenario === "commit error") {
   await tool();
   await sleep(LEASE);
@@ -181,6 +184,7 @@ func TestPiExtensionCommitsMailOnlyOnceDelivered(t *testing.T) {
 		{scenario: "overlapping tool calls", before: 1, session: "s1"},
 		{scenario: "lost commit", before: 1, session: "s1", dropped: 1},
 		{scenario: "commit error", before: 1, session: "s1"},
+		{scenario: "before the next model call", before: 1, session: "s1"},
 	} {
 		t.Run(tc.scenario, func(t *testing.T) {
 			t.Parallel()
