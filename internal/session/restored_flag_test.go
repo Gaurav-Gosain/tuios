@@ -11,7 +11,7 @@ import (
 // with "unexpected response" instead of opening.
 func TestClearingTheRestoredMarkDoesNotPushState(t *testing.T) {
 	tmpDir := t.TempDir()
-	defer useResurrectionDir(tmpDir)()
+	t.Cleanup(useResurrectionDir(tmpDir))
 
 	sess := newTestSession(t)
 	sess.MarkRestored()

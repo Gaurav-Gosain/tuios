@@ -88,7 +88,7 @@ func TestAnIdleSessionDoesNotWakeTheSaver(t *testing.T) {
 // the operations that change a session actually raise the flag it reads.
 func TestSessionMutationsMarkTheStateDirty(t *testing.T) {
 	tmpDir := t.TempDir()
-	defer useResurrectionDir(tmpDir)()
+	t.Cleanup(useResurrectionDir(tmpDir))
 
 	sess := newTestSession(t)
 

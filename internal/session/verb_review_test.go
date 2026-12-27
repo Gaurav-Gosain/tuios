@@ -358,6 +358,10 @@ func TestReviewNotesSurviveARestart(t *testing.T) {
 	}
 
 	var back reviewNoteStore
+	t.Cleanup(func() {
+		back.submit(true)
+		back.file.wait()
+	})
 	back.load(path, func(w string) bool { return w == "w-live" })
 	notes, base := back.list(root, "w-live")
 	if len(notes) != 1 || notes[0].ID != kept.ID || notes[0].Text != "keep" || base != "origin/main" {
