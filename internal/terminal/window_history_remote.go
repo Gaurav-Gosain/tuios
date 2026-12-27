@@ -5,7 +5,6 @@ import (
 	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
-	"tuios.dev/vt"
 	"tuios.dev/vt/snapshot"
 )
 
@@ -321,13 +320,4 @@ func (w *Window) UnreadHistory() int {
 		return 0
 	}
 	return span.n - w.remote.Load().held(span.first, span.n)
-}
-
-func remoteText(line uv.Line, buf []vt.TextCell) []vt.TextCell {
-	buf = buf[:0]
-	for i := range line {
-		c := &line[i]
-		buf = append(buf, vt.TextCell{Content: []byte(c.Content), Width: c.Width})
-	}
-	return buf
 }

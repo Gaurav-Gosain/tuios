@@ -1,9 +1,7 @@
 package terminal
 
 import (
-	"bytes"
 	"strings"
-	"unicode/utf8"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
@@ -116,66 +114,6 @@ func (w *Window) ScrollbackRows(from, end int, fn func(index int, line uv.Line) 
 	})
 }
 
-var sixelLead = []byte(vt.SixelMarkerLead)
-
-func searchLineMatches(lineIdx, width int, cells []vt.TextCell, query []byte, fold, padSpaces bool, fn func(line, startCol, endCol int) bool) bool {
-	var text []byte
-	var cellOfByte []int32
-	var cols []int32
-	add := func(content []byte, cw, col int) {
-		if cw == 0 {
-			return
-		}
-		k := int32(len(cols))
-		cols = append(cols, int32(col))
-		if len(content) == 0 || bytes.HasPrefix(content, sixelLead) {
-			text = append(text, ' ')
-			cellOfByte = append(cellOfByte, k)
-			return
-		}
-		if len(content) == 1 && content[0] < utf8.RuneSelf {
-			ch := content[0]
-			if fold && ch >= 'A' && ch <= 'Z' {
-				ch += 'a' - 'A'
-			}
-			text = append(text, ch)
-			cellOfByte = append(cellOfByte, k)
-			return
-		}
-		s := string(content)
-		if fold {
-			s = vt.FoldSearch(s)
-		}
-		text = append(text, s...)
-		for range len(s) {
-			cellOfByte = append(cellOfByte, k)
-		}
-	}
-	for col, tc := range cells {
-		add(tc.Content, tc.Width, col)
-	}
-	nextCol := len(cells)
-	if padSpaces {
-		for ; nextCol < width; nextCol++ {
-			add([]byte{' '}, 1, nextCol)
-		}
-	}
-	cols = append(cols, int32(nextCol))
-	for at := 0; at <= len(text); {
-		idx := bytes.Index(text[at:], query)
-		if idx < 0 {
-			break
-		}
-		start := at + idx
-		stop := start + len(query)
-		if !fn(lineIdx, int(cols[cellOfByte[start]]), int(cols[cellOfByte[stop-1]+1])) {
-			return false
-		}
-		at = stop
-	}
-	return true
-}
-
 // SearchScrollback searches history lines [from, end) for query and invokes fn
 // for each match with its history line index and half-open column span. It
 // takes no lock, as ScrollbackText.
@@ -186,18 +124,12 @@ func (w *Window) SearchScrollback(from, end int, query string, caseSensitive boo
 	span := w.remoteLines()
 	extra := span.n
 	if from < extra {
-		fold := !caseSensitive
-		q := query
-		if fold {
-			q = vt.FoldSearch(q)
-		}
-		qBytes := []byte(q)
-		padSpaces := strings.ContainsRune(q, ' ')
-		var buf []vt.TextCell
+		m := vt.NewLineMatcher(query, caseSensitive)
+		var line uv.Line
+		cell := func(x int) *uv.Cell { return &line[x] }
 		for i := max(from, 0); i < min(end, extra); i++ {
-			line, _, _, _ := w.remote.Load().line(w, span.first+int64(i), span.local, false)
-			buf = remoteText(line, buf)
-			if !searchLineMatches(i, len(line), buf, qBytes, fold, padSpaces, fn) {
+			line, _, _, _ = w.remote.Load().line(w, span.first+int64(i), span.local, false)
+			if !m.Match(i, len(line), len(line), cell, fn) {
 				return
 			}
 		}
@@ -208,51 +140,6 @@ func (w *Window) SearchScrollback(from, end int, query string, caseSensitive boo
 	w.Terminal.SearchScrollback(max(from-extra, 0), end-extra, query, caseSensitive, func(i, startCol, endCol int) bool {
 		return fn(i+extra, startCol, endCol)
 	})
-}
-
-func appendUVSelectionLine(buf *strings.Builder, line uv.Line, lo, hi int, wraps, padded bool) {
-	if wraps && padded && len(line) > 0 {
-		line = line[:len(line)-1]
-	}
-	if lo < 0 {
-		lo = 0
-	}
-	if hi < 0 || hi >= len(line) {
-		hi = len(line) - 1
-	}
-	if !wraps {
-		last := len(line) - 1
-		for last >= 0 && (line[last].Content == "" || line[last].Content == " ") {
-			last--
-		}
-		if hi > last {
-			hi = last
-		}
-	}
-	for lo > 0 && lo <= hi && line[lo].Width == 0 && line[lo].Content == "" && line[lo-1].Width > 1 {
-		lo--
-	}
-	covered := 0
-	for x := lo; x <= hi; x++ {
-		c := line[x]
-		if covered > 0 {
-			covered--
-			if c.Content == "" {
-				continue
-			}
-		}
-		if c.Content == "" {
-			buf.WriteByte(' ')
-			continue
-		}
-		buf.WriteString(c.Content)
-		if c.Width > 1 {
-			covered = c.Width - 1
-		}
-	}
-	if !wraps {
-		buf.WriteByte('\n')
-	}
 }
 
 // AppendScrollbackSelection writes the selected text across history lines
@@ -276,7 +163,7 @@ func (w *Window) AppendScrollbackSelection(buf *strings.Builder, fromLine, fromC
 			if i == endLine {
 				hi = endCol
 			}
-			appendUVSelectionLine(buf, line, lo, hi, wraps, wraps && padded)
+			vt.WriteSelectedLine(buf, line, lo, hi, wraps, wraps && padded)
 		}
 	}
 	if endLine < extra {

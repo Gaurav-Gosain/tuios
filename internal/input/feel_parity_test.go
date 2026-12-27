@@ -47,6 +47,90 @@ func loadRealRecordings(t *testing.T) []recordingFixture {
 	return out
 }
 
+type searchLine struct {
+	text    []byte
+	cell    []int32
+	cols    []int32
+	fold    bool
+	scratch []byte
+}
+
+func (l *searchLine) reset(fold bool) {
+	l.text, l.cell, l.cols = l.text[:0], l.cell[:0], l.cols[:0]
+	l.fold = fold
+}
+
+func (l *searchLine) add(content []byte, width, col int) {
+	if width == 0 {
+		return
+	}
+	k := int32(len(l.cols))
+	l.cols = append(l.cols, int32(col))
+	if len(content) == 1 && content[0] < utf8.RuneSelf {
+		c := content[0]
+		if l.fold && 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		l.text = append(l.text, c)
+		l.cell = append(l.cell, k)
+		return
+	}
+	if len(content) == 0 || bytes.HasPrefix(content, sixelLead) {
+		l.text = append(l.text, ' ')
+		l.cell = append(l.cell, k)
+		return
+	}
+	if l.fold {
+		l.text = vt.AppendSearchFold(l.text, content)
+	} else {
+		l.text = append(l.text, content...)
+	}
+	for len(l.cell) < len(l.text) {
+		l.cell = append(l.cell, k)
+	}
+}
+
+var sixelLead = []byte(vt.SixelMarkerLead)
+
+func (l *searchLine) end(next int) {
+	l.cols = append(l.cols, int32(next))
+}
+
+var space = []byte{' '}
+
+func (l *searchLine) fromScreen(term terminal.CopyText, y int, fold bool) {
+	l.reset(fold)
+	width := term.Width()
+	for x := range width {
+		if c := term.CellAt(x, y); c != nil {
+			l.scratch = append(l.scratch[:0], c.Content...)
+			l.add(l.scratch, c.Width, x)
+		} else {
+			l.add(space, 1, x)
+		}
+	}
+	l.end(width)
+}
+
+func (l *searchLine) find(query []byte, absLine int, out []terminal.SearchMatch) []terminal.SearchMatch {
+	at := 0
+	for at <= len(l.text) {
+		idx := bytes.Index(l.text[at:], query)
+		if idx < 0 {
+			break
+		}
+		start := at + idx
+		stop := start + len(query)
+		out = append(out, terminal.SearchMatch{
+			Line:   absLine,
+			StartX: int(l.cols[l.cell[start]]),
+			EndX:   int(l.cols[l.cell[stop-1]+1]),
+		})
+		at = stop
+	}
+	return out
+}
+
 func referenceCopyModeSearch(w *terminal.Window, rawQuery string, caseSensitive bool, maxMatches int) []terminal.SearchMatch {
 	if rawQuery == "" {
 		return nil

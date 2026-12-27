@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"strings"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -42,61 +41,13 @@ func (g *copyGrid) ScrollbackLen() int { return max(g.src.rowCount()-g.h, 0) }
 func (g *copyGrid) ScrollbackLine(i int) uv.Line { return g.src.rowCells(i) }
 
 func (g *copyGrid) SearchScrollback(from, end int, query string, caseSensitive bool, fn func(line, startCol, endCol int) bool) {
-	if query == "" {
-		return
-	}
-	fold := !caseSensitive
-	q := query
-	if fold {
-		q = vt.FoldSearch(q)
-	}
-	qBytes := []byte(q)
-	padSpaces := strings.ContainsRune(q, ' ')
+	m := vt.NewLineMatcher(query, caseSensitive)
+	var line []uv.Cell
+	cell := func(x int) *uv.Cell { return &line[x] }
 	for i := max(from, 0); i < min(end, g.ScrollbackLen()); i++ {
-		cells := g.src.rowCells(i)
-		var text []byte
-		var cellOfByte []int32
-		var cols []int32
-		add := func(content string, cw, col int) {
-			if cw == 0 {
-				return
-			}
-			k := int32(len(cols))
-			cols = append(cols, int32(col))
-			if content == "" {
-				text = append(text, ' ')
-				cellOfByte = append(cellOfByte, k)
-				return
-			}
-			if fold {
-				content = vt.FoldSearch(content)
-			}
-			text = append(text, content...)
-			for range len(content) {
-				cellOfByte = append(cellOfByte, k)
-			}
-		}
-		for col, c := range cells {
-			add(c.Content, c.Width, col)
-		}
-		nextCol := len(cells)
-		if padSpaces {
-			for ; nextCol < g.w; nextCol++ {
-				add(" ", 1, nextCol)
-			}
-		}
-		cols = append(cols, int32(nextCol))
-		for at := 0; at <= len(text); {
-			idx := bytes.Index(text[at:], qBytes)
-			if idx < 0 {
-				break
-			}
-			start := at + idx
-			stop := start + len(qBytes)
-			if !fn(i, int(cols[cellOfByte[start]]), int(cols[cellOfByte[stop-1]+1])) {
-				return
-			}
-			at = stop
+		line = g.src.rowCells(i)
+		if !m.Match(i, len(line), g.w, cell, fn) {
+			return
 		}
 	}
 }
@@ -105,49 +56,14 @@ func (g *copyGrid) AppendScrollbackSelection(buf *strings.Builder, fromLine, fro
 	fromLine = max(fromLine, 0)
 	endLine = min(endLine, g.ScrollbackLen()-1)
 	for i := fromLine; i <= endLine; i++ {
-		cells := g.src.rowCells(i)
-		wraps := i < endLine && g.src.rowMore(i)
-		lo := 0
+		lo, hi := 0, -1
 		if i == fromLine {
 			lo = fromCol
 		}
-		hi := len(cells) - 1
-		if i == endLine && endCol >= 0 && endCol < hi {
+		if i == endLine {
 			hi = endCol
 		}
-		if !wraps {
-			last := len(cells) - 1
-			for last >= 0 && (cells[last].Content == "" || cells[last].Content == " ") {
-				last--
-			}
-			if hi > last {
-				hi = last
-			}
-		}
-		for lo > 0 && lo <= hi && cells[lo].Width == 0 && cells[lo].Content == "" && cells[lo-1].Width > 1 {
-			lo--
-		}
-		covered := 0
-		for x := lo; x <= hi; x++ {
-			c := cells[x]
-			if covered > 0 {
-				covered--
-				if c.Content == "" {
-					continue
-				}
-			}
-			if c.Content == "" {
-				buf.WriteByte(' ')
-				continue
-			}
-			buf.WriteString(c.Content)
-			if c.Width > 1 {
-				covered = c.Width - 1
-			}
-		}
-		if !wraps {
-			buf.WriteByte('\n')
-		}
+		vt.WriteSelectedLine(buf, g.src.rowCells(i), lo, hi, i < endLine && g.src.rowMore(i), false)
 	}
 }
 

@@ -266,77 +266,6 @@ func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) ([]byte, boo
 	return dst, asciiCols
 }
 
-type searchMatchScratch struct {
-	cells      []TextCell
-	text       []byte
-	cellOfByte []int32
-	cols       []int32
-}
-
-func emitSearchLineMatches(sc *searchMatchScratch, data, query []byte, lineIdx int, fold, padSpaces bool, fn func(line, startCol, endCol int) bool) bool {
-	width, n := binary.Uvarint(data)
-	if n <= 0 {
-		return true
-	}
-	sc.cells = appendTextCells(sc.cells[:0], data[n:], int(width))
-	sc.text = sc.text[:0]
-	sc.cellOfByte = sc.cellOfByte[:0]
-	sc.cols = sc.cols[:0]
-	addCell := func(content []byte, cw, col int) {
-		if cw == 0 {
-			return
-		}
-		k := int32(len(sc.cols))
-		sc.cols = append(sc.cols, int32(col))
-		if len(content) == 1 && content[0] < utf8.RuneSelf {
-			ch := content[0]
-			if fold {
-				ch = foldASCIIByte(ch)
-			}
-			sc.text = append(sc.text, ch)
-			sc.cellOfByte = append(sc.cellOfByte, k)
-			return
-		}
-		if len(content) == 0 || isSixelMarkerBytes(content) {
-			sc.text = append(sc.text, ' ')
-			sc.cellOfByte = append(sc.cellOfByte, k)
-			return
-		}
-		before := len(sc.text)
-		if fold {
-			sc.text = AppendSearchFold(sc.text, content)
-		} else {
-			sc.text = append(sc.text, content...)
-		}
-		for range len(sc.text) - before {
-			sc.cellOfByte = append(sc.cellOfByte, k)
-		}
-	}
-	for col, tc := range sc.cells {
-		addCell(tc.Content, tc.Width, col)
-	}
-	nextCol := len(sc.cells)
-	if padSpaces {
-		for ; nextCol < int(width); nextCol++ {
-			addCell(spaceByteSlice, 1, nextCol)
-		}
-	}
-	sc.cols = append(sc.cols, int32(nextCol))
-	for at := 0; at <= len(sc.text); {
-		idx := bytes.Index(sc.text[at:], query)
-		if idx < 0 {
-			break
-		}
-		start := at + idx
-		stop := start + len(query)
-		if !fn(lineIdx, int(sc.cols[sc.cellOfByte[start]]), int(sc.cols[sc.cellOfByte[stop-1]+1])) {
-			return false
-		}
-		at = stop
-	}
-	return true
-}
-
 // SearchScrollback searches main screen history lines [from, end) for query
 // without decoding cells or allocating per-cell slices. Cold compressed chunks
 // whose 2-gram bloom mask cannot contain query are skipped without LZ4
@@ -352,20 +281,17 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 		return
 	}
 	fold := !caseSensitive
-	var q []byte
-	var filterQ []byte
-	if fold {
-		q = AppendSearchFold(nil, []byte(query))
-		filterQ = q
-	} else {
-		q = []byte(query)
+	m := newLineMatcher(query, fold)
+	q := m.query
+	filterQ := q
+	if !fold {
+		filterQ = nil
 		if utf8.Valid(q) {
 			var foldStack [128]byte
 			filterQ = AppendSearchFold(foldStack[:0], q)
 		}
 	}
 	_, qBits, nBits := queryGramMask(filterQ)
-	padSpaces := bytes.IndexByte(q, ' ') >= 0
 
 	sp := sbDataPool.Get().(*[]byte)
 	decBuf := *sp
@@ -381,7 +307,7 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 	decChunk := -1
 	var lineStack [512]byte
 	lineBuf := lineStack[:0]
-	var sc searchMatchScratch
+	var cells []TextCell
 
 	for i := from; i < end; {
 		ci, li := sb.locate(i)
@@ -402,7 +328,7 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 			data := raw[start:stop]
 			start = stop
 			var asciiCols bool
-			lineBuf, asciiCols = extractSearchLineBytes(lineBuf[:0], data, fold, padSpaces)
+			lineBuf, asciiCols = extractSearchLineBytes(lineBuf[:0], data, fold, m.pad)
 			if idx := bytes.Index(lineBuf, q); idx >= 0 {
 				if asciiCols {
 					for at := idx; ; {
@@ -416,8 +342,12 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 						}
 						at = stopCol + next
 					}
-				} else if !emitSearchLineMatches(&sc, data, q, i, fold, padSpaces, fn) {
-					return
+				} else {
+					width, n := lineWidth(data)
+					cells = appendTextCells(cells[:0], data[n:], width)
+					if !m.matchText(i, width, cells, fn) {
+						return
+					}
 				}
 			}
 			i++
@@ -603,72 +533,6 @@ func appendSelectionWholeLine(out, data []byte, wraps, padded bool) []byte {
 	return append(out, '\n')
 }
 
-func appendSelectionPartialLine(out, data []byte, lo, hi int, wraps, padded bool) []byte {
-	width, n := binary.Uvarint(data)
-	if n <= 0 {
-		if !wraps {
-			return append(out, '\n')
-		}
-		return out
-	}
-	limit := int(width)
-	if wraps && padded && limit > 0 {
-		limit--
-	}
-	cells := appendTextCells(nil, data[n:], int(width))
-	if lo < 0 {
-		lo = 0
-	}
-	if hi >= limit {
-		hi = limit - 1
-	}
-	if !wraps {
-		last := len(cells) - 1
-		if last >= limit {
-			last = limit - 1
-		}
-		for last >= 0 && (len(cells[last].Content) == 0 || (len(cells[last].Content) == 1 && cells[last].Content[0] == ' ')) {
-			last--
-		}
-		if hi > last {
-			hi = last
-		}
-	}
-	for lo > 0 && lo <= hi && lo < len(cells) && cells[lo].Width == 0 && len(cells[lo].Content) == 0 && cells[lo-1].Width > 1 {
-		lo--
-	}
-	covered := 0
-	for x := lo; x <= hi; x++ {
-		if x >= len(cells) {
-			if covered > 0 {
-				covered--
-				continue
-			}
-			out = append(out, ' ')
-			continue
-		}
-		tc := cells[x]
-		if covered > 0 {
-			covered--
-			if len(tc.Content) == 0 {
-				continue
-			}
-		}
-		if len(tc.Content) == 0 {
-			out = append(out, ' ')
-			continue
-		}
-		out = append(out, tc.Content...)
-		if tc.Width > 1 {
-			covered = tc.Width - 1
-		}
-	}
-	if !wraps {
-		out = append(out, '\n')
-	}
-	return out
-}
-
 // AppendScrollbackSelection writes the selected text across main screen
 // history lines [fromLine, endLine] inclusive into buf without decoding cells.
 // Soft-wrapped lines are joined, padding before wide characters is dropped,
@@ -737,11 +601,13 @@ func (e *Emulator) AppendScrollbackSelection(buf *strings.Builder, fromLine, fro
 				if i == fromLine {
 					lo = fromCol
 				}
-				hi := 1<<30 - 1
-				if i == endLine && endCol >= 0 {
+				hi := -1
+				if i == endLine {
 					hi = endCol
 				}
-				outBuf = appendSelectionPartialLine(outBuf, data, lo, hi, wraps, padded)
+				buf.Write(outBuf)
+				outBuf = outBuf[:0]
+				WriteSelectedLine(buf, sb.decodeLine(data), lo, hi, wraps, padded)
 			} else {
 				outBuf = appendSelectionWholeLine(outBuf, data, wraps, padded)
 			}
