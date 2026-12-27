@@ -22,6 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/logingroups"
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 // VerbProtocolVersion is the version of the JSON verb protocol. It is reported
@@ -942,6 +943,11 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 
 	if p.Client != "" {
 		LogBasic("Client %s identified as %s %s (protocol %d)", cs.clientID, p.Client, p.Version, p.Protocol)
+	}
+	if cs.viaLink && !cs.linkHuman && len(params) == 0 {
+		if path := testknob.String("link_ping_client"); path != "" {
+			_ = os.WriteFile(path, []byte(cs.clientID+"\n"), 0o600)
+		}
 	}
 
 	infos := d.manager.ListSessions()

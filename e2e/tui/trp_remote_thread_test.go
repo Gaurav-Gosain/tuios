@@ -104,13 +104,12 @@ func openAgents(t *testing.T, term *tuitest.Terminal) time.Time {
 // machine and works with an agent of another machine from there. Nothing
 // attaches to the far session.
 //
-//   - The conversation, its picture and a line the agent writes later show.
+//   - The conversation and its picture show. A fresh line arrives on each open.
 //   - A reply waits in the queue of the far machine.
 //   - A call the far hook holds is answered with a and Enter.
 //   - v shows the far change.
-//   - The far session has no client, and the connections of the view end after
-//     it closes. The hub opens one connection of its own 15 s after the link
-//     starts, for its heartbeat, and keeps it.
+//   - The far session stays detached and keeps its size. After each close,
+//     only the original hub connections and its heartbeat may remain.
 //
 // The log says how long the first thread takes at 25 ms round trip.
 //
@@ -121,13 +120,23 @@ func TestTRPRemoteThreadWithNoAttach(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "README"), []byte("hello\nfarPadding is two rows\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	ping := filepath.Join(t.TempDir(), "heartbeat")
+	setKnobs(t, "link_ping_client="+ping)
 	r := newTRPThreadRig(t, 12500*time.Microsecond, trpPersonAllow)
 	mustCLI(t, r.far, "send-text", "-s", "work", "cd "+repo+"\n")
 	runStandInAgent(t, func(args ...string) (string, error) { return tuiosCLI(t, r.far, args...) }, "work", "header-fix")
-	size := mustCLI(t, r.far, "session-info", "-s", "work", "--json")
+	size := r.farSize(t, "before opening")
+	checkSession := func(when string) {
+		t.Helper()
+		if got := r.farSize(t, when); got != size {
+			t.Fatalf("the thread changed the far session %s: got %+v, want %+v", when, got, size)
+		}
+	}
 
+	r.env = append(r.env, "TUIOS_KITTY_GRAPHICS=1")
 	term, host := r.clientOut(t, 200, 80)
-	before := r.farClients(t)
+	hub := r.farClients(t)
+	t.Logf("Original hub connections %v", hub)
 	start := openAgents(t, term)
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(s.Text(), "Now fix the padding.") }, uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "remote-thread-missing")
@@ -139,14 +148,34 @@ func TestTRPRemoteThreadWithNoAttach(t *testing.T) {
 		return len(hostPictures(t, []byte(host.String()))) > 0, term.Snapshot()
 	})
 	saveCockpitFrames(t, term, "remote-thread-200", hostPictures(t, []byte(host.String()))...)
-	opened := newClients(before, r.farClients(t))
-	if len(opened) == 0 {
-		t.Fatal("the far daemon lists no new connection with the thread open, so this test cannot see one close")
+	heartbeat := strings.TrimSpace(waitFileHas(t, ping, "the hub did not ping the far daemon", uiTimeout, func(s string) bool {
+		return strings.HasSuffix(s, "\n")
+	}))
+	hub[heartbeat] = true
+	checkOpen := func() {
+		t.Helper()
+		now := r.farClients(t)
+		if !now[heartbeat] {
+			t.Fatalf("the far daemon does not list the heartbeat %s among %v", heartbeat, now)
+		}
+		opened := newClients(hub, now)
+		t.Logf("Hub heartbeat %s, view connections %v", heartbeat, opened)
+		if len(opened) == 0 {
+			t.Fatal("the far daemon lists no new connection with the thread open, so this test cannot see one close")
+		}
+		checkSession("with the thread open")
 	}
+	checkOpen()
 
-	appendTranscript(t, r.path, map[string]any{"type": "assistant", "uuid": "live1", "isSidechain": false, "timestamp": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
-		"message": map[string]any{"role": "assistant", "content": []any{map[string]any{"type": "text", "text": "The far tests pass now."}}}})
-	waitText(t, term, "a line the far agent wrote later", "The far tests pass now.")
+	freshLine := func(id, text string) {
+		t.Helper()
+		appendTranscript(t, r.path, map[string]any{"type": "assistant", "uuid": id, "isSidechain": false, "timestamp": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+			"message": map[string]any{"role": "assistant", "content": []any{map[string]any{"type": "text", "text": text}}}})
+		waitText(t, term, "a line the far agent wrote later", text)
+		t.Logf("The thread shows %q", text)
+	}
+	const first = "The far tests pass now."
+	freshLine("live1", first)
 
 	sendReply(t, term, "Check the far build.")
 	waitText(t, term, "the reply in the thread", "Queued, typed when it rests")
@@ -169,32 +198,60 @@ func TestTRPRemoteThreadWithNoAttach(t *testing.T) {
 	}
 	saveCockpitFrames(t, term, "remote-review-200")
 	sendKeys(t, term, tuitest.Esc)
-	waitText(t, term, "the thread after the review", "The far tests pass now.")
+	waitText(t, term, "the thread after the review", first)
 
-	if got := mustCLI(t, r.far, "session-info", "-s", "work", "--json"); farSize(t, got) != farSize(t, size) {
-		t.Fatalf("ASSERTION: the thread changed the far session:\nbefore %s\nafter  %s", size, got)
-	}
-	sendKeys(t, term, tuitest.Esc)
-	waitUntil(t, "the connections to the far machine stay open after the view closed", 60*time.Second, func() (bool, string) {
-		out := mustCLI(t, r.far, "list-clients", "--json")
-		now := r.farClients(t)
-		for _, id := range opened {
-			if now[id] {
-				return false, id + " is still there:\n" + out
+	closeThread := func(line string) {
+		t.Helper()
+		checkSession("before closing")
+		sendKeys(t, term, tuitest.Esc)
+		waitGone(t, term, "the agents view", line)
+		checkSession("after closing")
+		waitUntil(t, "the connections to the far machine stay open after the view closed", 60*time.Second, func() (bool, string) {
+			now := r.farClients(t)
+			if left := newClients(hub, now); len(left) != 0 {
+				return false, "still connected: " + strings.Join(left, ", ")
 			}
-		}
-		return len(newClients(before, now)) <= 1, "more than the heartbeat of the hub is there:\n" + out
-	})
+			t.Logf("Remaining hub connections %v", now)
+			return true, ""
+		})
+		checkSession("after the view connections closed")
+	}
+	closeThread(first)
+
+	openAgents(t, term)
+	waitText(t, term, "the reopened thread", first)
+	const second = "The second build passed too."
+	freshLine("live2", second)
+	checkOpen()
+	closeThread(second)
 }
 
-func farSize(t *testing.T, info string) string {
+type farThreadSize struct {
+	Policy        string `json:"window_size"`
+	Width         int    `json:"width"`
+	Height        int    `json:"height"`
+	SessionWidth  int    `json:"session_width"`
+	SessionHeight int    `json:"session_height"`
+}
+
+func (r trpThreadRig) farSize(t *testing.T, when string) farThreadSize {
 	t.Helper()
-	var m map[string]any
-	if err := json.Unmarshal([]byte(info), &m); err != nil {
-		t.Fatalf("session-info: %v\n%s", err, info)
+	out := mustCLI(t, r.far, "session-info", "-s", "work", "--json")
+	var info struct {
+		farThreadSize
+		Attached *bool `json:"tui_attached"`
 	}
-	b, _ := json.Marshal([]any{m["window_size"], m["attached"], m["client_attached"], m["has_client"], m["width"], m["height"]})
-	return string(b)
+	if err := json.Unmarshal([]byte(out), &info); err != nil {
+		t.Fatalf("session-info: %v\n%s", err, out)
+	}
+	if info.Attached == nil || *info.Attached {
+		t.Fatalf("the far session must report tui_attached=false %s: %s", when, out)
+	}
+	if info.SessionWidth <= 0 || info.SessionHeight <= 0 {
+		t.Fatalf("the far session has no valid session_width or session_height %s: %s", when, out)
+	}
+	t.Logf("Far session %s: tui_attached=false %+v", when, info.farThreadSize)
+	return info.farThreadSize
 }
 
 // TestTRPRemoteThreadSlowThenOffline shows the agent of a host 800 ms away,
