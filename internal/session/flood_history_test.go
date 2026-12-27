@@ -46,6 +46,7 @@ read finish`, "flood", id}
 			t.Fatal(err)
 		}
 	}
+	const snapshotRows = 8
 	deadline := time.Now().Add(90 * time.Second)
 	for round := 0; ; round++ {
 		complete := true
@@ -53,17 +54,17 @@ read finish`, "flood", id}
 			if err := p.Resize(48+round%3*8, 10+round%4); err != nil {
 				t.Fatal(err)
 			}
-			st, first, ok := p.GetTerminalStateIDs(8)
+			st, first, ok := p.GetTerminalStateIDs(snapshotRows)
 			if st == nil {
 				t.Fatal("The pane has no screen.")
 			}
 			if !ok {
-				first = int64(st.ScrollbackLen - len(st.Scrollback))
+				first = int64(snapshotScrollbackFirst(st.ScrollbackLen, snapshotRows))
 			}
 			if first > 32 {
 				rows, start, ok := floodHistoryRows(p, first, 32)
 				if !ok || start != first-32 || !strings.Contains(rows, p.windowID) {
-					t.Fatalf("%s lost history before row %d", p.windowID, first)
+					t.Fatalf("%s lost history before row %d (snapshot %dx%d, history %d, start %d, ok %v, bytes %d)", p.windowID, first, st.Width, st.Height, st.ScrollbackLen, start, ok, len(rows))
 				}
 			}
 			if !bytes.Contains(SnapshotVT(st), []byte(p.windowID+"-2399")) {
