@@ -74,4 +74,12 @@ func TestKeepDraftRefusesChangedInput(t *testing.T) {
 	if got := p.received(); got != "" {
 		t.Fatalf("typed after the edit: %q", got)
 	}
+	eventually(t, "the offer follows the new text", 6*time.Second, func() bool {
+		p.d.surfaceDraft(p.window)
+		items = attentionOf(p.d, p.window)
+		return len(items) == 1 && items[0].CanKeepDraft
+	})
+	if r := callP(c, t, "keep-draft", map[string]any{"id": items[0].ID, "human_nonce": tui.HumanNonce()}); r["error"] != nil {
+		t.Fatalf("the offer did not follow the new text: %v", r["error"])
+	}
 }
