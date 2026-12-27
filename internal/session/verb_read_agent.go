@@ -599,7 +599,7 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 	}
 	out := &ReadAgentResult{
 		Type: "agent_read", Session: sess.Name(), Window: w.ID, Name: firstNonEmpty(windowLabelOf(&w), shortWindowID(w.ID)),
-		Wait: d.queue.draftWait(w.ID), State: w.ShownAgentState().Name(), Turns: []ReadAgentTurn{}, Untrusted: true,
+		Wait: d.queue.deliveryWait(w.ID), State: w.ShownAgentState().Name(), Turns: []ReadAgentTurn{}, Untrusted: true,
 	}
 	switch {
 	case p.Turn != "":

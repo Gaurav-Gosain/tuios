@@ -173,11 +173,11 @@ func queueWaitsForTheDraft(t *testing.T, term *tuitest.Terminal, base string) {
 		t.Fatalf("ASSERTION: the queued message was typed into the person's draft\n%s", term.Snapshot())
 	}
 
-	if err := term.SendKeys(tuitest.Esc); err != nil {
+	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), waits) }, uiTimeout); err != nil {
-		t.Fatalf("the agents view never closed: %v\n%s", err, term.Snapshot())
+	if err := term.WaitForText("❯ "+draft, uiTimeout); err != nil {
+		t.Fatalf("Enter did not open the pane with its draft: %v\n%s", err, term.Snapshot())
 	}
 	cleared := time.Now()
 	if err := term.SendKeys(tuitest.Ctrl('u')); err != nil {

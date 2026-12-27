@@ -836,7 +836,7 @@
     "returns": [
       {
         "name": "wait",
-        "description": "When text in the prompt box delays delivery, code is prompt_box_text. The since field gives the start time in Unix milliseconds."
+        "description": "The code is prompt_box_text for a draft or pane_too_small when the pane is too small for delivery. The since field gives the start time in Unix milliseconds."
       },
       {
         "name": "session",

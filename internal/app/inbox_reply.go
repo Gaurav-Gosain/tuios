@@ -818,17 +818,36 @@ func (m *OS) sidebarAgentQueuedFigure(e sidebarAgentEntry) string {
 	return strconv.Itoa(e.Queued) + " queued"
 }
 
-func (m *OS) sidebarAgentQueuedFigures(e sidebarAgentEntry) []string {
-	full := m.sidebarAgentQueuedFigure(e)
-	if full == "" {
-		return nil
-	}
-	if e.DraftHeld && m.Inbox.Live {
+func (m *OS) deliveryNotice(e sidebarAgentEntry) (session.AttentionItem, bool) {
+	if e.Queued > 0 && m.Inbox.Live {
 		for _, it := range m.Inbox.Items {
-			if it.Window == e.WindowID && it.Host == e.Host && it.Session == e.SessionID && it.DraftNotice() && it.Count > 0 {
-				return []string{"text holds " + strconv.Itoa(it.Count)}
+			if it.Window == e.WindowID && it.Host == e.Host && it.Session == e.SessionID && it.DeliveryNotice() && it.Count > 0 {
+				return it, true
 			}
 		}
 	}
-	return []string{full, strconv.Itoa(e.Queued) + "q"}
+	return session.AttentionItem{}, false
+}
+
+func deliveryFigures(it session.AttentionItem) []string {
+	n := strconv.Itoa(it.Count)
+	wait := n + " wait: "
+	if it.Count == 1 {
+		wait = "1 waits: "
+	}
+	if it.DraftNotice() {
+		return []string{wait + "text in box", wait + "box text", wait + "text", n + " held"}
+	}
+	return []string{wait + "too small", wait + "small", n + " held"}
+}
+
+func (m *OS) sidebarAgentQueuedFigures(e sidebarAgentEntry) ([]string, bool) {
+	full := m.sidebarAgentQueuedFigure(e)
+	if full == "" {
+		return nil, false
+	}
+	if it, ok := m.deliveryNotice(e); ok {
+		return deliveryFigures(it), true
+	}
+	return []string{full, strconv.Itoa(e.Queued) + "q"}, false
 }

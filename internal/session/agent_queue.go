@@ -66,6 +66,7 @@ type queueEntry struct {
 	waits    string
 	waitAt   time.Time
 	asked    bool
+	smallN   int
 
 	asks     string
 	question *queueQuestion
@@ -386,6 +387,7 @@ func (d *Daemon) publishQueued(windows ...string) {
 			st.Windows[idx].AgentDraftHeld = held
 			return nil
 		})
+		d.syncSmallNotice(sess, window)
 		if !d.queue.draftHeld(window) {
 			d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
 		}
@@ -629,7 +631,9 @@ func (d *Daemon) deliverQueued(window string) {
 	}
 	head := pq.entries[0]
 	if rest.unknown {
-		head.waitsFor(queueUnknown)
+		if head.waitsFor(queueUnknown) {
+			go d.publishQueued(window)
+		}
 	} else if head.waits == queueUnknown {
 		head.waitsFor("")
 	}
@@ -758,7 +762,9 @@ func (d *Daemon) deliverQueued(window string) {
 			e.state = queueWaiting
 			tell = mailUnproven(note) && d.mailHeldLocked(e)
 			wait := q.quietFor()
-			if e.told {
+			if paneTooSmall(note) {
+				wait = min(wait, 2*time.Second)
+			} else if e.told {
 				wait = max(wait, mailHeldLook)
 			}
 			q.armLocked(d, window, pq, wait)

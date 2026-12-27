@@ -1173,8 +1173,8 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		ck.hits = append([]ckHit{{x0: cx, y0: top + y, x1: rx - 2, y1: top + y + 1, kind: ckHitAction, action: "artrow:" + r.key}}, ck.hits...)
 		rx = cx
 	}
-	if r.item.DraftNotice() && r.item.Count > 0 && r.lines == 1 {
-		c.text(ex+2, y, rx-1, ckSeg{t: draftLabel(r.item, rx-ex-3), fg: ink(pal.Attention), attrs: ckBold})
+	if r.item.DeliveryNotice() && r.item.Count > 0 && r.lines == 1 {
+		c.text(ex+2, y, rx-1, ckSeg{t: deliveryLabel(r.item, rx-ex-3), fg: ink(pal.Attention), attrs: ckBold})
 		return
 	}
 	if r.inline {
@@ -1206,26 +1206,23 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 	m.drawRowLine2(c, l, r, e, nx, y+1, right, ink)
 }
 
-func draftLabel(it session.AttentionItem, width int) string {
+func deliveryLabel(it session.AttentionItem, width int) string {
 	if width >= ansi.StringWidth(it.Summary) {
 		return it.Summary
 	}
-	text := "Text holds " + strconv.Itoa(it.Count)
-	noun := " messages"
-	if it.Count == 1 {
-		noun = " message"
+	for _, label := range deliveryFigures(it) {
+		if len(label) <= width {
+			return label
+		}
 	}
-	if len(text+noun) <= width {
-		return text + noun
-	}
-	return ckTrunc(text, max(0, width))
+	return ckTrunc(it.Summary, max(0, width))
 }
 
 func (m *OS) drawRowLine2(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, x, y, right int, ink func(color.Color) color.Color) {
 	pal := l.pal
 	verb, rest, verbInk, rightSegs := m.ckRowLine2(l, r, e)
-	if r.item.DraftNotice() && r.item.Count > 0 {
-		c.text(x, y, right, ckSeg{t: draftLabel(r.item, right-x), fg: ink(pal.Attention), attrs: ckBold})
+	if r.item.DeliveryNotice() && r.item.Count > 0 {
+		c.text(x, y, right, ckSeg{t: deliveryLabel(r.item, right-x), fg: ink(pal.Attention), attrs: ckBold})
 		return
 	}
 	rx2 := right
@@ -1670,7 +1667,7 @@ func ckItemVerb(it session.AttentionItem) (verb, rest string) {
 	case session.AttentionQuestion, session.AttentionAsk:
 		return "Asks", sum
 	case session.AttentionNotice:
-		if it.DraftNotice() {
+		if it.DeliveryNotice() {
 			return ckDraftVerb, sum
 		}
 		return "Notice", sum
@@ -2163,10 +2160,10 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 	} else if ok && r.item.Given != nil {
 		hints = m.ckGivenHints(r.item)
 	} else if ok {
-		if r.item.DraftNotice() {
+		if r.item.DeliveryNotice() {
 			hints = append(hints, m.keyHints(config.ActionInboxGo, "open pane")...)
 			if m.canKeepDraft(r.item) {
-				hints = append(hints, m.keyHints(config.ActionInboxKeepDraft, "Keep the text and deliver")...)
+				hints = append(hints, m.keyHints(config.ActionInboxKeepDraft, "keep text and deliver")...)
 			}
 		}
 		reviewFirst = len(r.batch) == 0 && r.group == ckReview && (r.agent >= 0 || r.item.Window != "")
@@ -2217,7 +2214,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		if t := m.cockpitThread(); t != nil && t.pill != "" {
 			goLabel = "open agent"
 		}
-		if len(r.batch) == 0 && !(there && r.item.Window == "") && !r.item.DraftNotice() {
+		if len(r.batch) == 0 && !(there && r.item.Window == "") && !r.item.DeliveryNotice() {
 			hints = append(hints, m.keyHints(config.ActionInboxGo, goLabel)...)
 		}
 		if label := m.settleLabel(r); label != "" {

@@ -5304,7 +5304,11 @@ While text holds a message, `list-agents --json` and `get-agent-state --json` re
 The Inbox shows a quiet notice. Press Enter on the notice to focus the pane.
 The notice closes when the wait ends. The queue keeps the messages until it can deliver them.
 
-In the attached session, press Ctrl+K for **Keep the text and deliver** when the notice offers it.
+If the pane is too small to show the prompt box, the same views show the reason after 10 seconds.
+Press Enter on the notice to open the pane.
+Make the pane larger so tuios can check the prompt box.
+
+For a draft in the attached session, press Ctrl+K when the notice offers **keep text and deliver**.
 Claude Code uses Ctrl+S to keep the draft.
 For a single line in Codex, tuios uses Ctrl+A and Ctrl+K.
 This replaces the previous entry in the Codex cut buffer.
@@ -5315,7 +5319,7 @@ If you type in the pane, tuios stops the automatic restore.
 Check the prompt box before you restore the draft yourself.
 
 For a pane with a known delay, `send-agent-message` and `read-agent` show when the wait started.
-Their JSON replies include `wait.code` with value `prompt_box_text`.
+The JSON field `wait.code` is `prompt_box_text` for a draft or `pane_too_small` for a pane that is too small.
 The `wait.since` field gives the time in Unix milliseconds.
 
 tuios can retry Enter for a queued prompt or mail. It never pastes the

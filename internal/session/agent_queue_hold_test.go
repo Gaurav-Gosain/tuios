@@ -9,7 +9,7 @@ import (
 )
 
 // TestAHeldQueueSaysWhyAndEnds: a queued prompt that waits for the prompt box
-// names the reason in list-queued, asks the person after ten minutes, and is
+// names the reason in list-queued, shows a notice after a delay, and is
 // typed when the box is back. The wait ends with the agent too.
 //
 // Negative control: with waitsFor cut from deliverQueued, no reason is listed.
@@ -44,10 +44,14 @@ func TestAHeldQueueSaysWhyAndEnds(t *testing.T) {
 				return len(e) == 1 && e[0]["waits"] == tc.why
 			})
 			if asked := heldQuestions(d, b); asked != 0 {
-				t.Errorf("%d questions at once, want none before ten minutes", asked)
+				t.Errorf("%d questions at once, want none before the delay", asked)
 			}
 			d.queue.mu.Lock()
-			d.queue.panes[b].entries[0].waitAt = time.Now().Add(-queueUnknownSurface)
+			delay := queueUnknownSurface
+			if tc.why == mailHeldSmall {
+				delay = queueDraftSurface
+			}
+			d.queue.panes[b].entries[0].waitAt = time.Now().Add(-delay)
 			d.queue.mu.Unlock()
 			eventually(t, "the Inbox asks the person", 5*time.Second, func() bool { return heldQuestions(d, b) == 1 })
 			if data, _ := os.ReadFile(got); len(data) != 0 {
@@ -81,7 +85,7 @@ func heldQuestions(d *Daemon, window string) (n int) {
 	d.attention.mu.Lock()
 	defer d.attention.mu.Unlock()
 	for _, it := range d.attention.items {
-		if it.Window == window && strings.HasPrefix(it.Summary, queueHeldPrefix) {
+		if it.Window == window && (strings.HasPrefix(it.Summary, queueHeldPrefix) || it.Summary == "The pane is too small to deliver 1 message.") {
 			n++
 		}
 	}

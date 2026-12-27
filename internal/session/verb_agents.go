@@ -622,7 +622,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		if origin, ok := d.mailOriginOf(cs, stored.VerifiedHuman); ok {
 			d.noteMailSent(sess.ID, stored.To, stored.ID, origin)
 			if mailOnly == nil && !viaLink {
-				wait = d.mailDraftWait(sess, stored.To)
+				wait = d.mailDeliveryWait(sess, stored.To)
 			}
 		}
 	}

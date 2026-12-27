@@ -153,7 +153,7 @@ var handoffFields = []struct {
 		"settled by the upgrade before it writes": "typing taken disabled",
 		"carried with the mail, as a wake":        "mailWake claim",
 		"proof of the draft in the old pane":      "retry",
-		"worked out again":                        "heldAt told waits waitAt asked question marked",
+		"worked out again":                        "heldAt told waits waitAt asked smallN question marked",
 	}},
 	{paneQueue{}, "session sid entries bytes", map[string]string{
 		"made again by resumeQueues": "delivering timer surface watched",
