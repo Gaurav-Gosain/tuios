@@ -224,7 +224,9 @@ type AttentionItem struct {
 	ForHost string `json:"for_host,omitempty"`
 	// Count is how many unread messages a mail item stands for, or how many
 	// turns a finished item stands for.
-	Count int `json:"count,omitempty"`
+	Count        int  `json:"count,omitempty"`
+	CanKeepDraft bool `json:"can_keep_draft,omitempty"`
+	offer        draftOffer
 	// Seen is how many of a mail item's unread messages the recipient looked
 	// at with a peek and did not read. It is part of Count, never added to it,
 	// and absent while none is seen.
@@ -521,7 +523,7 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 }
 
 func attentionSame(a, b AttentionItem) bool {
-	return a.noPush == b.noPush && a.Kind == b.Kind && a.Workspace == b.Workspace && a.Harness == b.Harness &&
+	return a.CanKeepDraft == b.CanKeepDraft && a.offer == b.offer && a.noPush == b.noPush && a.Kind == b.Kind && a.Workspace == b.Workspace && a.Harness == b.Harness &&
 		a.Name == b.Name && a.Summary == b.Summary && a.Count == b.Count && a.Seen == b.Seen &&
 		a.CompletionSeq == b.CompletionSeq && a.Window == b.Window &&
 		a.RequestID == b.RequestID && a.Expires == b.Expires && a.Stale == b.Stale &&

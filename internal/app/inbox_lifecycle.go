@@ -266,6 +266,8 @@ func (m *OS) applyInboxMarked(msg InboxMarkedMsg) {
 
 func inboxMarkFailWords(action string) string {
 	switch action {
+	case "keep-draft":
+		return "Check the prompt box"
 	case "snooze":
 		return "The snooze did not go through"
 	case "wake":
@@ -629,4 +631,24 @@ func (m *OS) SidebarAgentSnooze(sessionID, windowID string) (tea.Cmd, bool) {
 	m.Inbox.life.pickFor = id
 	m.Inbox.life.closeAfterPick = true
 	return nil, true
+}
+
+func (m *OS) canKeepDraft(it session.AttentionItem) bool {
+	return it.DraftNotice() && it.CanKeepDraft && it.Host == "" && m.AttachedHost == "" && m.SessionName == it.Session
+}
+
+func (m *OS) InboxKeepDraft() (tea.Cmd, bool) {
+	r, ok := m.cockpitSelected()
+	if !ok || m.InboxAgentsMarks() > 0 || !m.canKeepDraft(r.item) {
+		return nil, false
+	}
+	nonce := m.inboxNonce()
+	if nonce == "" || m.notThePersonsKey() {
+		return nil, true
+	}
+	call := m.inboxCaller()
+	return func() tea.Msg {
+		_, err := call("keep-draft", map[string]any{"id": r.item.ID, "human_nonce": nonce}, 5*time.Second)
+		return InboxMarkedMsg{Action: "keep-draft", Err: err}
+	}, true
 }

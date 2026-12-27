@@ -18,7 +18,9 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 	pal := l.pal
 	right := x + w
 	when := "typed at once"
-	if e.State == "working" {
+	if e.DraftHeld {
+		when = "waits for an empty box"
+	} else if e.State == "working" {
 		when = "typed when it rests"
 	}
 	label, key := pal.FgDim, chromekit.ReadableAt(pal.AccentBright, l.panel, chromekit.MarkFloor)

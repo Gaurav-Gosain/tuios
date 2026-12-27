@@ -433,6 +433,11 @@
     "r": "judge_session;group;window_id"
   },
   {
+    "n": "keep-draft",
+    "p": "*id;*human_nonce",
+    "r": "id"
+  },
+  {
     "n": "keep-fan",
     "p": "*session;stash:bool=false;force:bool=false;merge:bool=false;merge_mode=merge{merge|squash|ff-only};into;group;repo_root;fan_id;siblings:[]string;ignored:object",
     "r": "kept;branch;group;removed:[]object;left:int;merge:object"
@@ -794,7 +799,7 @@
   {
     "n": "read-agent",
     "p": "session;window;list:int=0;turn;earlier:bool=false;answer_to;wait{answer|taken};timeout:int=300000",
-    "r": "session;window;name;state;prompt:object;open_turn:object;later_turn:object;note;turns:[]object;untrusted:bool"
+    "r": "wait:object;session;window;name;state;prompt:object;open_turn:object;later_turn:object;note;turns:[]object;untrusted:bool"
   },
   {
     "n": "read-agent-messages",
@@ -1014,7 +1019,7 @@
   {
     "n": "send-agent-message",
     "p": "session;to;from;from_host;delivery_id;subject;text;parts:[]object;reply_to:int;attachments:[]string;human_nonce;host;select;confirm",
-    "r": "results:[]object;sent:int;failed:int;message_id:int;queued:bool;saved:bool;warning;queue_id:int;waiting:int;kind{message|notice};to;to_name;from;sent_at:int;reply_to:int;thread_id:int;reply_to_missing:bool;origin;origin_host;verified_human:bool;claimed_human:bool;held:bool;held_for"
+    "r": "wait:object;results:[]object;sent:int;failed:int;message_id:int;queued:bool;saved:bool;warning;queue_id:int;waiting:int;kind{message|notice};to;to_name;from;sent_at:int;reply_to:int;thread_id:int;reply_to_missing:bool;origin;origin_host;verified_human:bool;claimed_human:bool;held:bool;held_for"
   },
   {
     "n": "send-keys",

@@ -759,7 +759,7 @@ func (d *Daemon) inspectPromptBox(sess *Session, window string, p mailProof, com
 	}
 	width, rows := pty.Size()
 	var layout draftLayout
-	if hid == "opencode" || compare && p.prompt != "" {
+	if hid == "opencode" || compare {
 		layout = draftLayout{text: strings.TrimRight(p.prompt, " \t\n"), width: width, positions: make([]int, rows)}
 	}
 	tail, shown, below := pty.tailShownAt(rows, layout.positions)
@@ -773,7 +773,7 @@ func (d *Daemon) inspectPromptBox(sess *Session, window string, p mailProof, com
 			box.Box = reg.ReadMailBox(hid, tail, shown, below, sent...)
 		}
 	}
-	if compare && p.prompt != "" && box.Draft && !box.Cut {
+	if compare && box.Draft && !box.Cut {
 		box.line, box.single = layout.draftLine(reg, hid, tail, shown, below, sent)
 		if box.line == "" {
 			box.content = layout.content(reg, hid, tail, shown, below, sent)
