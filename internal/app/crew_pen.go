@@ -308,7 +308,7 @@ func (p *crewPen) flush() {
 			if c.mask == 0 || c.lock {
 				continue
 			}
-			p.c.cluster(x, y, p.strokeGlyph(c.stroke, c.mask), c.ink)
+			p.c.cluster(x, y, p.strokeGlyph(c.stroke, c.mask), ckColor(c.ink))
 		}
 	}
 }
