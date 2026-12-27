@@ -138,7 +138,7 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 	held, counted := pane.(heldPTY)
 	pasted, typed := false, uint64(0)
 	alone := func() *verbError {
-		if counted && pasted && held.typedSeq.Load() != typed {
+		if counted && pasted && held.p.typedSeq.Load() != typed {
 			return errOtherTyped
 		}
 		return nil
@@ -176,7 +176,7 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 				return nil
 			}, func() {
 				if counted {
-					pasted, typed = true, held.typedSeq.Load()
+					pasted, typed = true, held.p.typedSeq.Load()
 				}
 			})
 			if err != nil {
@@ -215,7 +215,7 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 
 func writePromptBytes(pane promptPane, data []byte, check func() *verbError, after func()) error {
 	if h, ok := pane.(heldPTY); ok {
-		_, err := h.writeNow(data, check, after)
+		_, err := h.p.writeNow(data, check, after)
 		return err
 	}
 	if verr := check(); verr != nil {

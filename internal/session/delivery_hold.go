@@ -70,9 +70,13 @@ type deliveryHolder interface {
 	holdForDelivery() (promptPane, func())
 }
 
-type heldPTY struct{ *PTY }
+type heldPTY struct{ p *PTY }
 
-func (h heldPTY) Write(data []byte) (int, error) { return h.writeNow(data, nil, nil) }
+func (h heldPTY) BracketedPasteOn() bool { return h.p.BracketedPasteOn() }
+func (h heldPTY) FocusReportingOn() bool { return h.p.FocusReportingOn() }
+func (h heldPTY) LastOutput() int64      { return h.p.LastOutput() }
+
+func (h heldPTY) Write(data []byte) (int, error) { return h.p.writeNow(data, nil, nil) }
 
 func (p *PTY) holdForDelivery() (promptPane, func()) {
 	return heldPTY{p}, p.deliveryHold.take()
