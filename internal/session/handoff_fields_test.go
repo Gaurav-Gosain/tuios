@@ -157,7 +157,7 @@ var handoffFields = []struct {
 	}},
 	{paneQueue{}, "session sid entries bytes", map[string]string{
 		"made again by resumeQueues": "delivering timer surface watched",
-		"worked out again":           "draftSince ownTries",
+		"worked out again":           "draftSince draftCount ownTries",
 	}},
 	{agentClaim{}, "source harness auto sawProcess heardAt workAt quietAt turnAt command", map[string]string{
 		"lost, and back with the next report of the agent": `identity misses blocker prior event herdrAt herdrAnchors screenWins promptHold holdFg finishSince subagent`,

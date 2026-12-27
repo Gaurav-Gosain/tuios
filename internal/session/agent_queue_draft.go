@@ -2,6 +2,7 @@ package session
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unsafe"
@@ -14,14 +15,15 @@ import (
 
 const queueTypingQuiet = 3 * time.Second
 
-const queueDraftSurface = 10 * time.Minute
+const queueDraftSurface = 10 * time.Second
+
+const queueUnknownSurface = 10 * time.Minute
 
 const queueDraftLook = screenSettleDelay
 
 const ownTextTries = 3
 
-// DraftHeldSummary is the Inbox notice for a queue a draft held for
-// queueDraftSurface. The agents view shows it as "Waits: ...".
+// DraftHeldSummary is the short explanation before the Inbox notice appears.
 const DraftHeldSummary = "your draft is in the prompt box"
 
 func draftSurfaceFor() time.Duration {
@@ -420,7 +422,8 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 	}
 	if g.draft && pq.draftSince == 0 {
 		pq.draftSince = now.UnixNano()
-		pq.surface = time.AfterFunc(draftSurfaceFor(), func() { d.surfaceDraft(window) })
+		since := pq.draftSince
+		pq.surface = time.AfterFunc(draftSurfaceFor(), func() { d.refreshDraft(window, since) })
 		changed = true
 		pq.entries[0].waitsFor(mailHeldDraft)
 		LogBasic("Queued %s waits in window %s: %s", pq.entries[0].id, shortWindowID(window), mailHeldDraft)
@@ -460,6 +463,7 @@ func (q *agentQueues) unholdLocked(pq *paneQueue) bool {
 
 func (q *agentQueues) endDraftLocked(pq *paneQueue) {
 	pq.draftSince = 0
+	pq.draftCount = 0
 	if pq.surface != nil {
 		pq.surface.Stop()
 		pq.surface = nil
@@ -479,7 +483,7 @@ func (e *queueEntry) waitsFor(why string) (changed bool) {
 }
 
 func (e *queueEntry) askNow() bool {
-	if e.mailWake || e.asked || e.waitAt.IsZero() || time.Since(e.waitAt) < draftSurfaceFor() {
+	if e.mailWake || e.asked || e.waitAt.IsZero() || time.Since(e.waitAt) < queueUnknownSurface {
 		return false
 	}
 	e.asked = true
@@ -512,12 +516,26 @@ func (d *Daemon) nudgeQueued(window string) {
 }
 
 func (d *Daemon) surfaceDraft(window string) {
-	q := &d.queue
-	q.mu.Lock()
-	pq := q.panes[window]
-	held := pq != nil && pq.draftSince != 0
-	q.mu.Unlock()
-	if !held {
+	d.refreshDraft(window, 0)
+}
+
+const draftPrefix = "Text in the prompt box holds "
+
+func DraftSummary(n int) string {
+	if n == 1 {
+		return draftPrefix + "1 message back."
+	}
+	return draftPrefix + strconv.Itoa(n) + " messages back."
+}
+
+func isDraftSummary(s string) bool { return s == DraftHeldSummary || strings.HasPrefix(s, draftPrefix) }
+
+func (it AttentionItem) DraftNotice() bool {
+	return it.Kind == AttentionNotice && isDraftSummary(it.Summary)
+}
+
+func (d *Daemon) refreshDraft(window string, since int64) {
+	if d.ctx.Err() != nil {
 		return
 	}
 	sess := d.sessionHolding(window)
@@ -528,8 +546,62 @@ func (d *Daemon) surfaceDraft(window string) {
 	if !ok {
 		return
 	}
-	LogBasic("A draft held the queue for window %s for %s", shortWindowID(window), draftSurfaceFor())
-	d.attention.openNotice(sess.Name(), target, DraftHeldSummary)
+	sum, _ := d.agents.unannounced(sess.ID, window)
+	gate := d.readDraftGate(sess, target)
+	q := &d.queue
+	q.mu.Lock()
+	pq := q.panes[window]
+	if pq == nil || pq.draftSince == 0 || since != 0 && since != pq.draftSince {
+		q.mu.Unlock()
+		return
+	}
+	since = pq.draftSince
+	if !gate.draft || !d.agentReady(target, fanReadyStates) {
+		q.unholdLocked(pq)
+		q.armLocked(d, window, pq, queueDraftLook)
+		q.mu.Unlock()
+		d.publishQueued(window)
+		return
+	}
+	n := 0
+	for _, e := range pq.entries {
+		if e.mailWake {
+			n += sum.pending
+		} else {
+			n++
+		}
+	}
+	if pq.surface != nil {
+		pq.surface.Stop()
+	}
+	pq.surface = time.AfterFunc(2*time.Second, func() { d.refreshDraft(window, since) })
+	changed := n != pq.draftCount
+	pq.draftCount = n
+	q.mu.Unlock()
+	if n == 0 {
+		d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
+		return
+	}
+	if changed {
+		d.attention.openDraft(sess.Name(), target, n)
+		if !q.draftHeld(window) {
+			d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
+		}
+	}
+}
+
+func (a *attentionStore) openDraft(name string, w *WindowState, n int) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.upsertLocked(AttentionItem{
+		Kind: AttentionNotice, Session: name, Window: w.ID,
+		Workspace: w.Workspace, Harness: w.AgentHarness,
+		Name:    attentionText(windowLabelOf(w), attentionMaxSummary),
+		Summary: DraftSummary(n), Count: n,
+	})
 }
 
 func (a *attentionStore) openNotice(sessionName string, w *WindowState, summary string) {

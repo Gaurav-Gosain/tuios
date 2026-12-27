@@ -99,6 +99,7 @@ type paneQueue struct {
 	bytes      int
 	timer      *time.Timer
 	draftSince int64
+	draftCount int
 	surface    *time.Timer
 	watched    *PTY
 	ownTries   int
@@ -386,7 +387,7 @@ func (d *Daemon) publishQueued(windows ...string) {
 			return nil
 		})
 		if !d.queue.draftHeld(window) {
-			d.attention.closeNotice(sess.Name(), window, DraftHeldSummary)
+			d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
 		}
 		if !d.queue.askedAbout(window) {
 			d.attention.closeQueueHeld(sess.Name(), window)
@@ -437,8 +438,11 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 			return
 		}
 		pq.session = sessionName
-		if len(pq.entries) > 0 && !fanReadyStates[ev.State] && pq.entries[0].waitsFor("") {
-			go d.publishQueued(ev.Window)
+		if len(pq.entries) > 0 && !fanReadyStates[ev.State] {
+			changed := pq.entries[0].waitsFor("")
+			if q.unholdLocked(pq) || changed {
+				go d.publishQueued(ev.Window)
+			}
 		}
 		switch ev.State {
 		case AgentStateNone.Name():

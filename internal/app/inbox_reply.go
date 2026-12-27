@@ -823,5 +823,12 @@ func (m *OS) sidebarAgentQueuedFigures(e sidebarAgentEntry) []string {
 	if full == "" {
 		return nil
 	}
+	if e.DraftHeld && m.Inbox.Live {
+		for _, it := range m.Inbox.Items {
+			if it.Window == e.WindowID && it.Host == e.Host && it.Session == e.SessionID && it.DraftNotice() && it.Count > 0 {
+				return []string{"text holds " + strconv.Itoa(it.Count)}
+			}
+		}
+	}
 	return []string{full, strconv.Itoa(e.Queued) + "q"}
 }

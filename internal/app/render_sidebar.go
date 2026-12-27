@@ -2738,6 +2738,9 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal *chromeki
 
 	nameStyle := sidebarStyle(rowBg, fg)
 	timeFg := pal.FgMute
+	if e.DraftHeld {
+		timeFg = pal.Attention
+	}
 	if sidebarAttention(e.State) {
 		nameStyle = nameStyle.Bold(true)
 		timeFg = sidebarStateColor(e.State, e.DoneSeen, pal)

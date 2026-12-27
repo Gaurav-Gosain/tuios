@@ -42,6 +42,7 @@ type mailSummary struct {
 	mark       uint64
 	firstNewAt int64
 	unread     int
+	pending    int
 	senders    []string
 	more       int
 	newest     uint64
@@ -58,6 +59,9 @@ func (b *agentBus) unreadSummaryLocked(sid, inbox string) mailSummary {
 			continue
 		}
 		s.unread++
+		if m.ID > s.mark {
+			s.pending++
+		}
 		s.newest = max(s.newest, m.ID)
 		if m.ID > s.mark && (s.firstNewAt == 0 || m.SentAt < s.firstNewAt) {
 			s.firstNewAt = m.SentAt
