@@ -135,10 +135,12 @@ func IndexChange(ctx context.Context, dir, mode, path string, context int, maxUn
 	return &one[0], nil
 }
 
-// HunkByHeader finds the hunk of f whose header is exactly header.
+// HunkByHeader finds the hunk of f whose header is exactly header. A byte that
+// is not UTF-8 is read as JSON writes it, because header came through JSON.
 func (f *File) HunkByHeader(header string) *Hunk {
+	header = string([]rune(header))
 	for i := range f.Hunks {
-		if f.Hunks[i].Header == header {
+		if string([]rune(f.Hunks[i].Header)) == header {
 			return &f.Hunks[i]
 		}
 	}

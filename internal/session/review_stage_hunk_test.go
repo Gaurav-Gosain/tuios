@@ -492,12 +492,13 @@ func TestStageHunkAfterTheFileChanged(t *testing.T) {
 }
 
 // TestStageHunkAsGitAdd stages every hunk of a file that git add would write
-// in another form than the bytes on the disk.
+// in another form than the bytes on the disk, or whose header is not UTF-8.
 func TestStageHunkAsGitAdd(t *testing.T) {
 	base := stageLines(40)
 	for name, c := range map[string]struct{ attr, first, work, add string }{
 		"ident":    {"ident", "$Id$", "$Id: 0123456789012345678901234567890123456789 $", "add"},
 		"encoding": {"working-tree-encoding=ISO-8859-1", "first", "first", "caf\xe9"},
+		"header":   {"-text", "caf\xe9", "caf\xe9", "add"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := testutil.GitRepo(t)
