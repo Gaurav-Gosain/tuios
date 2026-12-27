@@ -37,7 +37,7 @@ func defaultFileIconDir() fileIcon {
 	return fileIconDir
 }
 
-//go:generate go run gen_file_icons.go
+//go:generate go run make_file_icons.go
 
 var iconTablesOnce sync.Once
 var iconsByName, iconsByExtension map[string]fileIcon
