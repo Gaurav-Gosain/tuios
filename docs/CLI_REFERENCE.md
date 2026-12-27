@@ -4167,7 +4167,7 @@ If more than one prompt or record matches, tuios returns `unknown` without an an
 | `working` | The agent took the text and works on it. | 2 |
 | `not-taken` | The text was typed. The agent has not taken it. It can still be in the input box. | 2, or 3 when time does not help |
 | `asks` | The agent waits on a prompt. Read it with `tuios peek-prompt`. | 3 |
-| `unknown` | The conversation does not identify this prompt. Check the turns with `tuios read-agent --list`. | 3 |
+| `unknown` | The conversation does not identify this prompt. Check the turns with `tuios read-agent --list 10`. | 3 |
 | `unclear` | The agent took a text, but its conversation does not have this one. | 3 |
 | `stopped` | The turn ended without an answer. | 4 |
 | `gone` | The pane closed, the agent left, or the text left the queue before it was typed. | 4 |

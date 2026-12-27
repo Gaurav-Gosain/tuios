@@ -621,6 +621,9 @@ func TestAnswerWithoutPosition(t *testing.T) {
 	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "other", "same", "unrelated"))
 	for _, id := range ids {
 		got := d.promptAnswer(sess, id, waitForAnswer)
+		if !strings.Contains(got.Note, "tuios read-agent "+paneArgs(sess, w)+" --list 10") {
+			t.Errorf("missing command to list the turns: %q", got.Note)
+		}
 		if got.Prompt.Status != PromptAnswerUnknown || len(got.Turns) != 0 || got.Open != nil || got.Prompt.Proof == PromptProofRecord {
 			t.Errorf("prompt %s has no position: %+v", id, got)
 		}

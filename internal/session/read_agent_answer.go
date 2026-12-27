@@ -180,7 +180,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	}
 	turns, i, verr := d.turnsSince(sess, w, p)
 	if i == ambiguousTurn {
-		return is(PromptAnswerUnknown, true, "The conversation does not identify this prompt. Run tuios read-agent --list to check the turns.")
+		return is(PromptAnswerUnknown, true, "The conversation does not identify this prompt. To check the turns, run tuios read-agent "+paneArgs(sess, w.ID)+" --list 10")
 	}
 	age := time.Since(time.Unix(0, p.At))
 	if i < 0 {
