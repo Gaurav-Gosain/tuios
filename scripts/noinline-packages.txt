@@ -204,7 +204,6 @@ tuios.dev/ui/agent
 tuios.dev/ui/chart
 github.com/adrg/xdg
 github.com/anmitsu/go-shlex
-github.com/epilande/go-devicons
 
 # Request-time codecs and formatting (verbs, CLI, archives, URLs, PEM/X.509).
 encoding/json/...
