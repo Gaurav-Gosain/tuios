@@ -1288,6 +1288,7 @@ type PTY struct {
 	humanKeyAt   atomic.Int64
 	humanDraftAt atomic.Int64
 	keepingDraft atomic.Bool
+	keptDraft    atomic.Pointer[keptDraft]
 	stalledHint  atomic.Pointer[string]
 	ownText      atomic.Int64
 	ownTextAt    atomic.Int64
