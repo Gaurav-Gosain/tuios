@@ -5317,6 +5317,7 @@ The queue waits for an empty box before it types.
 When the queue empties and the agent rests, tuios restores the draft with Ctrl+S in Claude Code or Ctrl+Y in Codex.
 A live upgrade of the daemon does not stop this.
 If you type in the pane, tuios stops the automatic restore. Claude Code then restores its own draft after the next prompt.
+For Codex, the Inbox shows a notice: the text is in the cut buffer, and Ctrl+Y in the empty prompt box brings it back.
 
 For a pane with a known delay, `send-agent-message` and `read-agent` show when the wait started.
 The JSON field `wait.code` is `prompt_box_text` for a draft or `pane_too_small` for a pane that is too small.

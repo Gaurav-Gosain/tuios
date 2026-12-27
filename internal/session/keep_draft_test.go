@@ -83,3 +83,41 @@ func TestKeepDraftRefusesChangedInput(t *testing.T) {
 		t.Fatalf("the offer did not follow the new text: %v", r["error"])
 	}
 }
+
+func TestKeepDraftSaysWhereTheTextIs(t *testing.T) {
+	full := "printf '\\033[?2004h\\033[2J\\033[H› h\\r\\n  ? for shortcuts\\r\\n'\n"
+	p := newMailPane(t, "codex", "codex", "stty raw -echo\n"+full+"cat > \"$out\"\n")
+	p.typed("h")
+	p.mail("first")
+	eventually(t, "draft", 5*time.Second, func() bool { return p.d.queue.draftHeld(p.window) })
+	p.d.surfaceDraft(p.window)
+	items := attentionOf(p.d, p.window)
+	if len(items) != 1 || !items[0].CanKeepDraft {
+		t.Fatal(items)
+	}
+	tui := attachTUI(t, p.d.manager.SocketPath(), "proof")
+	if _, err := p.d.verbKeepDraft(nil, []byte(fmt.Sprintf(`{"id":%q,"human_nonce":%q}`, items[0].ID, tui.HumanNonce()))); err != nil {
+		t.Fatal(err)
+	}
+	p.pty.noteHumanKey([]byte("i"))
+	told := func() bool {
+		for _, it := range attentionOf(p.d, p.window) {
+			if it.Summary == keptDraftSummary && !it.NeedsYou() {
+				return true
+			}
+		}
+		return false
+	}
+	eventually(t, "the notice names the cut buffer", 3*time.Second, told)
+	if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "codex"}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if !told() {
+		t.Fatal("the next turn closed the notice")
+	}
+	p.d.attention.closeWindow("proof", p.window)
+	if told() {
+		t.Fatal("the notice outlived its pane")
+	}
+}
