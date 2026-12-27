@@ -429,6 +429,24 @@ func (s *ScrollingLayout) ScrollToFocusedColumn(screenWidth int) {
 	s.reveal(screenWidth, scrollPeek)
 }
 
+// SwapWindows exchanges two slots without moving column widths or other rows.
+func (s *ScrollingLayout) SwapWindows(a, b int) bool {
+	if a == b {
+		return false
+	}
+	i, j := s.ColumnContaining(a), s.ColumnContaining(b)
+	if i < 0 || j < 0 {
+		return false
+	}
+	focus := s.GetFocusedWindowID()
+	left, right := s.Columns[i].WindowIDs, s.Columns[j].WindowIDs
+	left[slices.Index(left, a)], right[slices.Index(right, b)] = b, a
+	if focus == a || focus == b {
+		s.FocusColumnContaining(focus)
+	}
+	return true
+}
+
 // ColumnContaining is the index of the column holding a window, or -1.
 //
 // It reports without moving the focus, which is what a caller asking where a

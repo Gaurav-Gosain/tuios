@@ -743,15 +743,8 @@ func (e *engine) swap(a, b string) error {
 	case ArrangeModeScroll:
 		sl, ids := e.ti.Strip(ArrangeTiled(e.wins), e.focus)
 		ia, ib := slices.Index(ids, a)+1, slices.Index(ids, b)+1
-		for ci := range sl.Columns {
-			for j, n := range sl.Columns[ci].WindowIDs {
-				switch n {
-				case ia:
-					sl.Columns[ci].WindowIDs[j] = ib
-				case ib:
-					sl.Columns[ci].WindowIDs[j] = ia
-				}
-			}
+		if !sl.SwapWindows(ia, ib) {
+			return errors.New("choose two tiled panes in the scrolling layout")
 		}
 		e.set("scroll_columns", ArrangeColumns(sl, ids))
 		return e.flush()

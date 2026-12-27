@@ -10,7 +10,7 @@ import (
 
 // SwapWindowsInstant swaps the positions of two windows instantly without animation
 func (m *OS) SwapWindowsInstant(index1, index2 int) {
-	m.swapWindows(index1, index2, 0)
+	_ = m.swapWindows(index1, index2, 0)
 }
 
 func (m *OS) destinationOf(w *terminal.Window) (x, y, width, height int) {
@@ -20,13 +20,17 @@ func (m *OS) destinationOf(w *terminal.Window) (x, y, width, height int) {
 	return w.X, w.Y, w.Width, w.Height
 }
 
-func (m *OS) swapWindows(index1, index2 int, dur time.Duration) {
+func (m *OS) swapWindows(index1, index2 int, dur time.Duration) error {
 	if index1 < 0 || index1 >= len(m.Windows) || index2 < 0 || index2 >= len(m.Windows) {
-		return
+		return errfmt.Errorf("choose two panes to swap")
 	}
 
 	window1 := m.Windows[index1]
 	window2 := m.Windows[index2]
+
+	if m.UseScrollingLayout {
+		return m.swapScrollingWindows(window1, window2, dur, true)
+	}
 
 	x1, y1, w1, h1 := m.destinationOf(window1)
 	x2, y2, w2, h2 := m.destinationOf(window2)
@@ -38,7 +42,7 @@ func (m *OS) swapWindows(index1, index2 int, dur time.Duration) {
 		m.animateWindow(window1, x2, y2, w2, h2, dur)
 		m.animateWindow(window2, x1, y1, w1, h1, dur)
 		m.finishSwap(index1, index2)
-		return
+		return nil
 	}
 	m.CancelSnapAnimation(window1)
 	m.CancelSnapAnimation(window2)
@@ -60,6 +64,28 @@ func (m *OS) swapWindows(index1, index2 int, dur time.Duration) {
 	window2.InvalidateCache()
 
 	m.finishSwap(index1, index2)
+	return nil
+}
+
+// A drop keeps the strip under the pointer. Keys and commands reveal the
+// focused pane even when its new slot was off screen.
+func (m *OS) swapScrollingWindows(a, b *terminal.Window, dur time.Duration, reveal bool) error {
+	if !m.AutoTiling || a.IsFloating || b.IsFloating || a.Minimized || b.Minimized ||
+		a.IsPopup || b.IsPopup || a.Workspace != m.CurrentWorkspace || b.Workspace != m.CurrentWorkspace {
+		return errfmt.Errorf("choose two tiled panes on the current workspace")
+	}
+	sl := m.GetOrCreateScrollingLayout()
+	if !sl.SwapWindows(m.GetWindowIntID(a.ID), m.GetWindowIntID(b.ID)) {
+		return errfmt.Errorf("choose two different panes in the scrolling layout")
+	}
+	if fw := m.GetFocusedWindow(); reveal && (fw == a || fw == b) {
+		sl = m.GetOrCreateScrollingLayout()
+		sl.FocusColumnContaining(m.GetWindowIntID(fw.ID))
+		sl.ScrollToFocusedColumn(m.ScrollingViewWidth())
+	}
+	m.scrollingSetPositions(dur)
+	m.SyncStateToDaemon()
+	return nil
 }
 
 func (m *OS) finishSwap(index1, index2 int) {
@@ -86,6 +112,14 @@ func (m *OS) SwapWindowsWithOriginal(draggedIndex, targetIndex int, origX, origY
 
 	draggedWindow := m.Windows[draggedIndex]
 	targetWindow := m.Windows[targetIndex]
+
+	if m.UseScrollingLayout {
+		draggedWindow.IsBeingManipulated = false
+		if err := m.swapScrollingWindows(draggedWindow, targetWindow, m.Settings.GetFastAnimationDuration(), false); err != nil {
+			m.ReturnToDragSlot(draggedWindow)
+		}
+		return
+	}
 
 	targetX, targetY, targetW, targetH := targetWindow.X, targetWindow.Y, targetWindow.Width, targetWindow.Height
 
@@ -175,7 +209,7 @@ func (m *OS) SwapWindow(dir Direction) {
 	targetIndex := m.findAdjacentWindow(focusedWindow, dir)
 
 	if targetIndex >= 0 {
-		m.swapWindows(m.FocusedWindow, targetIndex, m.Settings.GetFastAnimationDuration())
+		_ = m.swapWindows(m.FocusedWindow, targetIndex, m.Settings.GetFastAnimationDuration())
 	}
 }
 
@@ -247,10 +281,8 @@ func (m *OS) SwapWindowDown() {
 	m.SwapWindow(DirDown)
 }
 
-// SwapWindowsByID swaps two panes by window id and leaves the focus on the
-// first, at the place the second held. It is herdr's pane.swap, which the
-// daemon routes here because the split tree lives in the client: the daemon
-// picks the pair, and the client moves them.
+// SwapWindowsByID swaps two panes by ID. A scrolling swap keeps the focused
+// pane and reveals its new slot.
 func (m *OS) SwapWindowsByID(source, target string) error {
 	si, ti := m.windowIndexByID(source), m.windowIndexByID(target)
 	if si < 0 {
@@ -260,9 +292,14 @@ func (m *OS) SwapWindowsByID(source, target string) error {
 		return errfmt.Errorf("no pane %s to swap", target)
 	}
 	if si == ti {
+		return errfmt.Errorf("choose two different panes to swap")
+	}
+	if err := m.swapWindows(si, ti, m.Settings.GetFastAnimationDuration()); err != nil {
+		return err
+	}
+	if m.UseScrollingLayout {
 		return nil
 	}
-	m.swapWindows(si, ti, m.Settings.GetFastAnimationDuration())
 	m.FocusWindow(ti)
 	return nil
 }

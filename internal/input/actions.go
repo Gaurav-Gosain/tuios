@@ -613,22 +613,14 @@ func handleToggleFloating(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 func handleSwapLeft(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.AutoTiling && o.FocusedWindow >= 0 {
-		if o.UseScrollingLayout {
-			o.ScrollingMoveColumnLeft()
-		} else {
-			o.SwapWindowLeft()
-		}
+		o.SwapWindowLeft()
 	}
 	return o, nil
 }
 
 func handleSwapRight(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.AutoTiling && o.FocusedWindow >= 0 {
-		if o.UseScrollingLayout {
-			o.ScrollingMoveColumnRight()
-		} else {
-			o.SwapWindowRight()
-		}
+		o.SwapWindowRight()
 	}
 	return o, nil
 }

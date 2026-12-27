@@ -1,8 +1,10 @@
 package session
 
 import (
+	"cmp"
 	"errors"
 	"maps"
+	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
@@ -119,10 +121,77 @@ type paneSize struct {
 	cols, rows int
 }
 
+func (s *SessionState) scrollingWorkspace(ws int) bool {
+	return cmp.Or(s.WorkspaceLayoutModes[ws], s.LayoutMode) == ArrangeModeScroll
+}
+
+func (e *layoutEdit) strip(ws int) (*layout.ScrollingLayout, []string) {
+	st := e.state
+	ti := ArrangeTree{WS: ws, Grid: e.box}
+	ti.LS.Scroll.Columns = st.WorkspaceScrollColumns[ws]
+	if g := st.PaneGeometry; g != nil {
+		ti.LS.Scroll.ColumnWidth = g.ScrollColumnWidth
+		ti.LS.Gap = g.PaneGap
+		if g.SharedBorders {
+			ti.LS.Gap = max(1, ti.LS.Gap)
+		}
+	}
+	focus := st.WorkspaceFocus[ws]
+	if ws == st.CurrentWorkspace {
+		focus = st.FocusedWindowID
+		if st.ScrollStrip != nil {
+			ti.LS.Scroll.ViewportX = &st.ScrollStrip.ViewportX
+		}
+	}
+	var rows []WindowRow
+	for i := range st.Windows {
+		if w := &st.Windows[i]; w.Workspace == ws && tiledPane(w) {
+			rows = append(rows, WindowRow{ID: w.ID})
+		}
+	}
+	return ti.Strip(rows, focus)
+}
+
+func (e *layoutEdit) swap(ws int, a, b string) (int, error) {
+	if !e.state.scrollingWorkspace(ws) {
+		e.tree(ws).SwapWindows(e.leaf(a), e.leaf(b))
+		return ws, nil
+	}
+	sl, ids := e.strip(ws)
+	if !sl.SwapWindows(slices.Index(ids, a)+1, slices.Index(ids, b)+1) {
+		return 0, errors.New("choose two tiled panes in the scrolling layout")
+	}
+	cols := maps.Clone(e.state.WorkspaceScrollColumns)
+	if cols == nil {
+		cols = make(map[int][]SerializedScrollColumn)
+	}
+	cols[ws] = ArrangeColumns(sl, ids)
+	e.state.WorkspaceScrollColumns = cols
+	if ws == e.state.CurrentWorkspace && (e.state.FocusedWindowID == a || e.state.FocusedWindowID == b) {
+		sl.ScrollToFocusedColumn(e.box.W)
+		e.state.ScrollStrip = &ScrollStripState{ViewportX: sl.ViewportX}
+	}
+	return ws, nil
+}
+
+func (e *layoutEdit) rectangles(ws int, tree *layout.BSPTree) map[int]layout.Rect {
+	if !e.state.scrollingWorkspace(ws) {
+		return tree.ApplyLayout(e.box, 0)
+	}
+	sl, ids := e.strip(ws)
+	sl.ClampViewport(e.box.W)
+	rects := make(map[int]layout.Rect, len(ids))
+	for n, r := range sl.ComputePositions(e.box.W, e.box.H, e.box.Y) {
+		r.X += e.box.X
+		rects[e.leaf(ids[n-1])] = r
+	}
+	return rects
+}
+
 func (e *layoutEdit) place() []paneSize {
 	var sizes []paneSize
 	for ws, t := range e.trees {
-		rects := t.ApplyLayout(e.box, 0)
+		rects := e.rectangles(ws, t)
 		zoomed := ""
 		for i := range e.state.Windows {
 			if w := &e.state.Windows[i]; w.Workspace == ws && w.Zoomed {
