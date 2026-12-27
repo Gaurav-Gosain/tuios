@@ -94,6 +94,9 @@ type Player struct {
 // New starts a run. The mug renders on other goroutines; Wait blocks until
 // it is ready, and frames before that leave the mug out.
 func New(st Style) *Player {
+	if st.Colors256 {
+		paletteOnce.Do(initPalette256)
+	}
 	p := &Player{st: st, done: make(chan struct{}), rnd: rng{0xc0ffee}}
 	p.card = toRGB(st.Card)
 	p.text = toRGB(st.Text)

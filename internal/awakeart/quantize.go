@@ -3,6 +3,7 @@ package awakeart
 import (
 	"image/color"
 	"math"
+	"sync"
 )
 
 var cube = [6]float64{0, 95.0 / 255, 135.0 / 255, 175.0 / 255, 215.0 / 255, 1}
@@ -33,7 +34,11 @@ type entry struct {
 	k lab
 }
 
-var palette256 = func() (greys, colours []entry) {
+var paletteOnce sync.Once
+var greys256, colours256 []entry
+
+func initPalette256() {
+	greys, colours := make([]entry, 0, 30), make([]entry, 0, 210)
 	add := func(list *[]entry, c rgb) { *list = append(*list, entry{c, oklab(c)}) }
 	for i := range 24 {
 		v := float64(8+10*i) / 255
@@ -50,10 +55,8 @@ var palette256 = func() (greys, colours []entry) {
 			}
 		}
 	}
-	return greys, colours
+	greys256, colours256 = greys, colours
 }
-
-var greys256, colours256 = palette256()
 
 func (p *Player) out(c rgb) color.Color {
 	if !p.st.Colors256 {
