@@ -341,6 +341,22 @@ func printAgentWait(w io.Writer, wait *session.AgentWait) {
 	fmt.Fprintln(w, "waits: "+why+" since "+time.UnixMilli(wait.Since).Format("15:04"))
 }
 
+func printQueuedAgentMessage(id uint64, to string, wait *session.AgentWait) {
+	if wait == nil {
+		fmt.Printf("message %d queued for %s\n", id, to)
+		return
+	}
+	since := time.UnixMilli(wait.Since).Format("15:04")
+	reason := "Delivery is pending."
+	switch wait.Code {
+	case "prompt_box_text":
+		reason = "Text in the prompt box has blocked delivery since " + since + "."
+	case "pane_too_small":
+		reason = "The pane has been too small for delivery since " + since + "."
+	}
+	fmt.Printf("Message %d queued for %s. %s\n", id, to, reason)
+}
+
 func printSentAgentMessage(t *verbTarget, raw json.RawMessage, jsonOutput bool) error {
 	warnUnsaved(raw)
 	if jsonOutput {
@@ -365,9 +381,13 @@ func printSentAgentMessage(t *verbTarget, raw json.RawMessage, jsonOutput bool) 
 	if res.To == "" {
 		fmt.Printf("notice %d posted to the session%s%s\n", res.MessageID, t.on(), thread)
 	} else {
-		fmt.Printf("message %d delivered to %s (%s)%s%s\n", res.MessageID, orNone(plainLine(res.ToName)), shortWindowID(res.To), t.on(), thread)
+		to := orNone(plainLine(res.ToName)) + " (" + shortWindowID(res.To) + ")" + t.on() + thread
+		if res.Wait != nil {
+			printQueuedAgentMessage(res.MessageID, to, res.Wait)
+		} else {
+			fmt.Printf("message %d delivered to %s\n", res.MessageID, to)
+		}
 	}
-	printAgentWait(os.Stdout, res.Wait)
 	if res.ReplyToMissing {
 		fmt.Println("the message you answered has been dropped from the ring. The reply stands, and it starts the thread from the id you named.")
 	}

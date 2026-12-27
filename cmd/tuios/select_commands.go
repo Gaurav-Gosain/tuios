@@ -129,8 +129,7 @@ func runSendAgentMessageSelect(selector, from, subject, text string, attachments
 	}
 	for _, r := range res.Results {
 		if r.OK {
-			fmt.Printf("message %d queued for %s\n", r.MessageID, r.who())
-			printAgentWait(os.Stdout, r.Wait)
+			printQueuedAgentMessage(r.MessageID, r.who(), r.Wait)
 		} else {
 			fmt.Printf("not sent to %s: %s\n", r.who(), r.failure())
 		}
