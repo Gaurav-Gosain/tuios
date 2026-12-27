@@ -313,27 +313,32 @@ func (m *muxConn) CloseWithError(code uint64, msg string) error {
 	p := binary.BigEndian.AppendUint64(nil, code)
 	p = append(p, msg...)
 	_ = m.nc.SetWriteDeadline(time.Now().Add(time.Second))
-	_ = m.writeFrame(true, muxClose, 0, p)
+	_, _ = m.writeFrame(true, muxClose, 0, p)
 	m.shutdown(&CloseError{Code: code, Reason: msg})
 	return nil
 }
 
-func (m *muxConn) writeFrame(urgent bool, t muxType, id uint32, payload []byte) error {
+func (m *muxConn) writeFrame(urgent bool, t muxType, id uint32, payload []byte) (int, error) {
 	b := appendMuxFrame(make([]byte, 0, muxHeaderSize+len(payload)), t, id, payload)
-	return m.writeRaw(urgent, b)
+	n, err := m.writeRaw(urgent, b)
+	return max(0, n-muxHeaderSize), err
 }
 
-func (m *muxConn) writeRaw(urgent bool, b []byte) error {
+func (m *muxConn) writeRaw(urgent bool, b []byte) (int, error) {
 	m.wl.lock(urgent)
 	defer m.wl.unlock()
 	select {
 	case <-m.done:
-		return m.err()
+		return 0, m.err()
 	default:
 	}
-	if _, err := m.nc.Write(b); err != nil {
+	n, err := m.nc.Write(b)
+	if n < len(b) && err == nil {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
 		m.shutdown(err)
-		return err
+		return n, err
 	}
 	if b[0] == byte(muxData) {
 		m.armPing()
@@ -341,7 +346,7 @@ func (m *muxConn) writeRaw(urgent bool, b []byte) error {
 			m.bulkWrote.Store(true)
 		}
 	}
-	return nil
+	return n, nil
 }
 
 func (m *muxConn) queueControl(t muxType, id uint32, payload []byte) {
@@ -359,7 +364,7 @@ func (m *muxConn) controlLoop() {
 		case <-m.done:
 			return
 		case b := <-m.control:
-			if m.writeRaw(true, b) != nil {
+			if _, err := m.writeRaw(true, b); err != nil {
 				return
 			}
 		}
@@ -384,7 +389,7 @@ func (m *muxConn) OpenStream(ctx context.Context) (Stream, error) {
 	s := newMuxStream(m, id, true)
 	m.streams[id] = s
 	m.mu.Unlock()
-	if err := m.writeFrame(true, muxOpen, id, nil); err != nil {
+	if _, err := m.writeFrame(true, muxOpen, id, nil); err != nil {
 		return nil, err
 	}
 	return s, nil
@@ -405,7 +410,8 @@ func (m *muxConn) SendDatagram(b []byte) error {
 	if len(b) > muxMaxPayload {
 		return errors.New("trp: datagram is too large")
 	}
-	return m.writeFrame(true, muxDatagram, 0, b)
+	_, err := m.writeFrame(true, muxDatagram, 0, b)
+	return err
 }
 
 func (m *muxConn) ReceiveDatagram(ctx context.Context) ([]byte, error) {
@@ -795,12 +801,9 @@ func (s *muxStream) writeChunk(p []byte) (int, error) {
 			s.m.mu.Unlock()
 			bulk := s.bulk
 			s.mu.Unlock()
-			err := s.m.writeFrame(!bulk, muxData, s.id, p[:n])
+			written, err := s.m.writeFrame(!bulk, muxData, s.id, p[:n])
 			s.sendMu.Unlock()
-			if err != nil {
-				return 0, err
-			}
-			return n, nil
+			return written, err
 		}
 		s.m.mu.Unlock()
 		deadline := s.wdl
@@ -829,7 +832,7 @@ func (s *muxStream) CloseWrite() error {
 	done := s.finishedLocked()
 	bulk := s.bulk
 	s.mu.Unlock()
-	err := s.m.writeFrame(!bulk, muxFin, s.id, nil)
+	_, err := s.m.writeFrame(!bulk, muxFin, s.id, nil)
 	if done {
 		s.m.forget(s)
 	}
