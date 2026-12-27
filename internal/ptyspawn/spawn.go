@@ -1,9 +1,9 @@
 // Package ptyspawn is the one door every PTY-backed process in tuios goes
 // through. Allocating the pty, giving the child its controlling terminal, and
-// starting it are one operation here, because they have one failure mode that
-// has to be handled in one place.
+// starting it are one operation here, so both kinds of transient failure
+// have one retry limit.
 //
-// That failure mode is a transient EPERM from the kernel's controlling-terminal
+// One failure is a transient EPERM from the kernel's controlling-terminal
 // grab (ioctl TIOCSCTTY in the forked child). Captured under strace on Linux
 // 7.2, the child is a clean session leader (setsid succeeded) holding the
 // freshly opened slave at fd 0, no LSM is filtering, and the identical grab on a
@@ -13,8 +13,9 @@
 //
 // It is treated the way EINTR is treated: retried, bounded, and never quietly.
 // The retry allocates a new pty rather than reusing the refused one, because the
-// refusal is about that index. A persistent EPERM still surfaces at the bound,
-// and no other error is ever retried.
+// refusal is about that index. The other failure is a transient
+// ENOENT opening the new /dev/pts/N slave. A concurrent lookup can briefly
+// hide the new entry in devpts. A persistent error still surfaces at the bound.
 //
 // The daemon path and the standalone path both call Spawn, so both get the
 // same retry. A separate copy per path can miss the refusal, and the result is
@@ -25,6 +26,8 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -33,7 +36,7 @@ import (
 	"github.com/charmbracelet/x/xpty"
 )
 
-// Attempts bounds the retries of a spawn refused with EPERM. Two retries is
+// Attempts bounds the number of attempts to allocate and start a pane. Two retries is
 // already one more than any captured refusal needed: in every strace capture
 // the second attempt succeeded.
 const Attempts = 3
@@ -76,6 +79,19 @@ func newPty(width, height int, logf func(string, ...any)) (xpty.Pty, error) {
 	return hostPty(width, height, logf)
 }
 
+func missingSlave(err error) bool {
+	var e *os.PathError
+	if !errors.As(err, &e) || e.Op != "open" || !errors.Is(e, syscall.ENOENT) {
+		return false
+	}
+	name, ok := strings.CutPrefix(e.Path, "/dev/pts/")
+	if !ok {
+		return false
+	}
+	_, err = strconv.ParseUint(name, 10, 32)
+	return err == nil
+}
+
 // Spawn allocates a PTY of the given size, builds the command with build,
 // configures it to take that PTY as its controlling terminal, and starts it.
 //
@@ -103,6 +119,13 @@ func SpawnTTY(width, height, cellWidth, cellHeight int, build func(tty string) *
 	for attempt := 1; ; attempt++ {
 		pty, err := newPty(width, height, logf)
 		if err != nil {
+			if attempt < Attempts && missingSlave(err) {
+				if logf != nil {
+					logf("[PTY] %v. Retry with a new PTY after attempt %d.", err, attempt)
+				}
+				time.Sleep(time.Duration(attempt) * time.Millisecond)
+				continue
+			}
 			return nil, nil, errfmt.Errorf("failed to create PTY: %w", err)
 		}
 		if ws, ok := pty.(WinsizeSetter); ok {

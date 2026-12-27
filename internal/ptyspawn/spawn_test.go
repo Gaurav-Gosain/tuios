@@ -3,6 +3,7 @@ package ptyspawn
 import (
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"syscall"
 	"testing"
@@ -83,5 +84,45 @@ func TestNonEPERMIsNotRetried(t *testing.T) {
 	}
 	if len(*seen) != 1 {
 		t.Fatalf("a non-EPERM error was attempted %d times, want exactly 1", len(*seen))
+	}
+}
+
+func TestMissingPTYSlave(t *testing.T) {
+	for _, tc := range []struct {
+		path            string
+		failures, calls int
+	}{
+		{"/dev/pts/0", 1, 2},
+		{"/dev/pts/12", Attempts, Attempts},
+		{"/dev/ptmx", 1, 1},
+		{"/dev/pts/ptmx", 1, 1},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			old := NewGuestPty
+			t.Cleanup(func() { NewGuestPty = old })
+			calls := 0
+			NewGuestPty = func(w, h int) (xpty.Pty, error) {
+				calls++
+				if calls <= tc.failures {
+					return nil, &os.PathError{Op: "open", Path: tc.path, Err: syscall.ENOENT}
+				}
+				return hostPty(w, h, nil)
+			}
+			p, cmd, err := Spawn(80, 24, trueCommand, nil)
+			if err == nil {
+				defer p.Close()
+				_ = cmd.Wait()
+			}
+			if calls != tc.calls {
+				t.Fatalf("Got %d attempts. Want %d. The last error was %v.", calls, tc.calls, err)
+			}
+			if tc.failures < tc.calls {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if !errors.Is(err, syscall.ENOENT) {
+				t.Fatalf("Got %v. Want ENOENT.", err)
+			}
+		})
 	}
 }
