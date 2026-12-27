@@ -108,10 +108,7 @@ func newRigSized(t *testing.T, panes, cols, rows int, opts ...func(*rig)) *rig {
 	ctl.StartReadLoop()
 	t.Cleanup(func() { _ = ctl.Close() })
 
-	if err := boot.Detach(); err != nil {
-		t.Fatalf("bootstrap detach: %v", err)
-	}
-	_ = boot.Close()
+	boot.DetachAndClose()
 
 	r := &rig{t: t, daemon: d, ctl: ctl, session: name, cols: cols, rows: rows}
 	for _, opt := range opts {

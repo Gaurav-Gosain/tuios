@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -18,13 +19,34 @@ import (
 // ApplyStateSyncFrom, the client retiles but the daemon keeps the stale layout,
 // and the wait for the tiled layout times out.
 func TestAStaleDaemonLayoutIsReplacedByTheRetile(t *testing.T) {
+	checkRetile(t, false)
+}
+
+// TestRetileWhileTheSizeOwnerLeaves holds the resize until the retile has
+// gone out. The next client sets exactly the same size, but the daemon has
+// advanced the layout generation and keeps the old rectangles until the
+// model takes the resize and pushes again.
+func TestRetileWhileTheSizeOwnerLeaves(t *testing.T) {
+	checkRetile(t, true)
+}
+
+func checkRetile(t *testing.T, leave bool) {
+	t.Helper()
 	prevMotion := config.Global.Motion
 	config.Global.Motion = config.MotionNone
 	t.Cleanup(func() { config.Global.Motion = prevMotion })
 
 	r := newRigSized(t, 3, holderCols, holderRows)
+	if n := r.client.AttachClientCount(); n != 2 {
+		t.Fatalf("the bootstrap client was still attached: %d clients", n)
+	}
 	r.m.UseBSPLayout = true
 	r.tile()
+	owner := r.ctl
+	if leave {
+		r.ctl = joinClient(t, r.session, holderCols, holderRows)
+		r.watchSessionResize()
+	}
 	daemon := trackDaemon(r)
 
 	tiled := windowRects(r.m)
@@ -64,6 +86,9 @@ func TestAStaleDaemonLayoutIsReplacedByTheRetile(t *testing.T) {
 	}
 
 	first := daemon.get()
+	if leave {
+		owner.DetachAndClose()
+	}
 	first.Windows[0].Title = "agent working"
 	if err := r.m.ApplyStateSync(first); err != nil {
 		t.Fatalf("apply the first broadcast: %v", err)
@@ -72,6 +97,23 @@ func TestAStaleDaemonLayoutIsReplacedByTheRetile(t *testing.T) {
 		t.Fatalf("the client kept the daemon's stale layout: %s", rects(r.m))
 	}
 	t.Logf("shells resized by the broadcast that carried the stale layout: %v", resized)
+	if !r.client.PredatesOwnPush(first) {
+		t.Fatal("the client did not push the retile")
+	}
+	if leave {
+		select {
+		case ev := <-r.m.ClientEventChan:
+			if ev.Width != holderCols || ev.Height != holderRows || ev.Generation <= r.m.layoutGenApplied {
+				t.Fatalf("expected a newer generation at the same size, got %+v", ev)
+			}
+			r.m.Update(clientEventMsg(ev))
+			if r.m.layoutGenPushed != ev.Generation {
+				t.Fatalf("the client pushed generation %d, want %d", r.m.layoutGenPushed, ev.Generation)
+			}
+		case <-time.After(rigWait):
+			t.Fatal("the client did not hear that the size owner left")
+		}
+	}
 	daemon.waitFor(t, "the daemon to hold the client's retiled layout", func(st *session.SessionState) bool {
 		return sameRects(stateRects(st), tiled)
 	})
