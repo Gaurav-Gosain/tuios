@@ -390,7 +390,7 @@ const verbsCheckedAgain = `
 	file-find file-list file-mkdir file-preview-run file-preview file-read file-remove file-rename file-stat file-trash
 	file-untrash file-walk finish-task focus-window forget-conversation get-agent-state get-approval
 	get-keep-awake get-note get-option get-task-attachment get-task-dispatch get-task get-window hello
-	host-speed-test judge-fan keep-fan layout-template layout-tree list-access list-agents list-attention
+	host-speed-test judge-fan keep-draft keep-fan layout-template layout-tree list-access list-agents list-attention
 	list-buffers list-checkpoints list-clients list-conversations list-dock-components list-glyphs list-holds
 	list-hooks list-host-agents list-host-sessions list-hosts list-keys list-options list-pipe-panes list-ports
 	list-programs list-push list-queued list-recordings list-rex list-routes list-sessions list-slow-commands
