@@ -74,6 +74,7 @@ func stillHeld(t *testing.T, pending <-chan map[string]any, why string) {
 // Negative control: with the edit_sha check removed from answer, the allow
 // without edit_sha is applied and the hook gets once.
 func TestEditIsHeldAndAnsweredByDigest(t *testing.T) {
+	t.Chdir(t.TempDir())
 	d, sp := startTestDaemon(t)
 	enableRiskyApprovals(t, d, 30*time.Second, nil)
 	sess, a, b := riskSession(t, d)
@@ -152,6 +153,7 @@ func TestEditIsHeldAndAnsweredByDigest(t *testing.T) {
 // another body ends the first hold. The digest of the first body allows
 // neither hold: the old one has ended, and the new one is another edit.
 func TestEditCannotBeSwappedWhileHeld(t *testing.T) {
+	t.Chdir(t.TempDir())
 	d, sp := startTestDaemon(t)
 	enableRiskyApprovals(t, d, 30*time.Second, nil)
 	sess, a, _ := riskSession(t, d)
@@ -229,6 +231,7 @@ func TestRiskyEditNeedsTheAcknowledgement(t *testing.T) {
 // make it read as something else, a body that is not the call the line and
 // the risk rules read, and edit fields on a plan are all refused.
 func TestEditRequestRefusals(t *testing.T) {
+	t.Chdir(t.TempDir())
 	d, sp := startTestDaemon(t)
 	enableRiskyApprovals(t, d, 30*time.Second, nil)
 	sess, a, _ := riskSession(t, d)
