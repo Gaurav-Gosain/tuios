@@ -45,6 +45,10 @@ var changesNoRights = map[string]string{
 	"Daemon.verbPrompt":           "From is the sender of a prompt",
 	"Daemon.sendAgentMessage":     "From is the sender of a message",
 	"Daemon.prepareHandoff":       "From is the version before the upgrade",
+	"Daemon.typeFirstPrompt":      "From is the sender of a prompt in the crew map",
+	"Daemon.crewSnapshot":         "From is the sender of a message in the crew map",
+	"agentBus.crewMail":           "From is the sender of a message in the crew map",
+	"crewTasks":                   "From is the sender of a card in the crew map",
 }
 
 func sourceOf(t *testing.T) map[string]*ast.FuncDecl {

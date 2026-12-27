@@ -25,7 +25,7 @@ func openHiddenStream(t *testing.T, p *PTY, id string, images bool, cs *connStat
 	server, client := net.Pipe()
 	cs.conn, cs.done = server, make(chan struct{})
 	ps := &paneStream{
-		d: &Daemon{ctx: t.Context()}, cs: cs, images: images, pty: p,
+		d: &Daemon{ctx: t.Context(), manager: NewManager()}, cs: cs, images: images, pty: p,
 		subID: id, cols: p.width, rows: p.height, quit: make(chan struct{}),
 		shownWake: make(chan struct{}, 1), rightsCh: make(chan struct{}),
 	}

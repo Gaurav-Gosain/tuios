@@ -239,6 +239,7 @@ func TestAShortVerbChecksOnce(t *testing.T) {
 	d, _, a1, _, _ := scopeFixture(t)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
 	d.manager.grants.set(a1, new(Grants))
+	d.settle()
 	cs := &connState{}
 	a := d.admission("capture-pane")
 	if verr := d.accessTaken(cs, a); verr != nil {
