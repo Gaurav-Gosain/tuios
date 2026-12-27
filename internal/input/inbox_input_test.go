@@ -1,7 +1,9 @@
 package input
 
 import (
+	"encoding/json"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -70,5 +72,21 @@ func TestInboxKeysAreRebindable(t *testing.T) {
 	}
 	if got := o.KeybindRegistry.GetInboxKeys(config.ActionMailFocusPane); len(got) != 1 || got[0] != "p" {
 		t.Errorf("the mailbox's focus key reads back as %v", got)
+	}
+}
+
+func TestInboxKeepDraftKey(t *testing.T) {
+	o := reachInboxDraftOS(t)
+	called := false
+	o.SetInboxVerbCaller(func(verb string, params map[string]any, _ time.Duration) (json.RawMessage, error) {
+		if verb != "keep-draft" || params["id"] != "1" || params["human_nonce"] != "attached" {
+			t.Fatal(verb, params)
+		}
+		called = true
+		return nil, nil
+	}, func() string { return "attached" })
+	pressRun(t, o, "ctrl+k")
+	if !called {
+		t.Fatal("Ctrl+K did not keep the draft")
 	}
 }
