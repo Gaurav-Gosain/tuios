@@ -3252,16 +3252,25 @@ type YieldedDefault struct {
 
 func yieldTakenDefaults(section string, target, defaults map[string][]string) []YieldedDefault {
 	var out []YieldedDefault
+	var presses map[string][]string
 	for action := range yieldingDefaults {
 		if _, named := target[action]; named {
 			continue
 		}
 		for _, key := range defaults[action] {
-			for other, keys := range target {
-				if other == action || !slices.ContainsFunc(keys, func(k string) bool { return sameKeyPress(k, key) }) {
-					continue
+			if presses == nil {
+				presses = make(map[string][]string, len(target))
+				for other, keys := range target {
+					for _, k := range keys {
+						presses[other] = append(presses[other], keySpellings(k)...)
+					}
 				}
-				out = append(out, YieldedDefault{Section: section, Action: action, Key: key, TakenBy: other})
+			}
+			aliases := keySpellings(key)
+			for other, keys := range presses {
+				if slices.ContainsFunc(aliases, func(k string) bool { return slices.Contains(keys, k) }) {
+					out = append(out, YieldedDefault{Section: section, Action: action, Key: key, TakenBy: other})
+				}
 			}
 		}
 	}
