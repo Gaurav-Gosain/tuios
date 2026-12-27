@@ -45,7 +45,16 @@ jobs:
             exit 1
           fi
           sed -i 's/vendorHash = "sha256-[^"]*";/vendorHash = pkgs.lib.fakeHash;/' tuios.nix
-          actual=$(nix build .#tuios --no-link 2>&1 | sed -n 's/.*got: *\(sha256-[^ ]*\).*/\1/p' | head -1)
+          log=$(mktemp)
+          actual=""
+          for attempt in 1 2 3; do
+            nix build .#tuios --no-link > "$log" 2>&1 || true
+            actual=$(sed -n 's/.*got: *\(sha256-[^ ]*\).*/\1/p' "$log" | head -1)
+            [ -n "$actual" ] && break
+            echo "Attempt $attempt: Nix printed no hash. The end of its output:"
+            tail -40 "$log"
+            sleep $((attempt * 10))
+          done
           git checkout -- tuios.nix
           if [ -z "$actual" ]; then
             echo "::error::Nix did not report a hash. Run 'nix build .#tuios' to see why."
