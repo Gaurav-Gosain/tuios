@@ -7,7 +7,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/termio"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // PostRenderWriter wraps the client's terminal (stdout) to intercept bubbletea's
@@ -31,16 +33,18 @@ import (
 // program writes to; on a real file it is also a term.File, so Bubble Tea
 // sees a terminal.
 type PostRenderWriter struct {
-	out       io.Writer
-	file      *os.File
-	mu        sync.Mutex
-	pending   []byte
-	muted     bool
-	frameHook FrameHook
-	frameOwed bool
-	written   func()
-	erased    []func(kept bool) []byte
-	repaint   pictureRepaint
+	out        io.Writer
+	file       *os.File
+	mu         sync.Mutex
+	pending    []byte
+	muted      bool
+	handed     *termio.Handed
+	mapNewline bool
+	frameHook  FrameHook
+	frameOwed  bool
+	written    func()
+	erased     []func(kept bool) []byte
+	repaint    pictureRepaint
 }
 
 // FrameHook runs on each frame the renderer writes. out is the frame to send
@@ -96,10 +100,21 @@ type postRenderFile struct {
 	w *PostRenderWriter
 }
 
-func (f *postRenderFile) Read(p []byte) (int, error)  { return f.f.Read(p) }
-func (f *postRenderFile) Write(p []byte) (int, error) { return f.w.Write(p) }
-func (f *postRenderFile) Close() error                { return f.f.Close() }
-func (f *postRenderFile) Fd() uintptr                 { return f.f.Fd() }
+func (f *postRenderFile) Read(p []byte) (int, error) { return f.f.Read(p) }
+
+// Bubble Tea sees the input pipe and expects the terminal to turn LF into
+// CR LF. The local console is raw, so do that for the renderer's bytes only.
+func (f *postRenderFile) Write(p []byte) (int, error) {
+	if !f.w.mapNewline || !bytes.Contains(p, []byte("\n")) {
+		return f.w.Write(p)
+	}
+	if _, err := f.w.Write(bytes.ReplaceAll(p, []byte("\n"), []byte("\r\n"))); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+func (f *postRenderFile) Close() error { return f.f.Close() }
+func (f *postRenderFile) Fd() uintptr  { return f.f.Fd() }
 
 func (w *PostRenderWriter) writeOut(buf []byte) (n int, err error) {
 	if w.file != nil {
@@ -174,11 +189,23 @@ func (w *PostRenderWriter) Write(p []byte) (n int, err error) {
 	return w.write(p, true)
 }
 
+// On handover the old window already owns the alternate screen and one
+// keyboard stack entry. Suppress startup writes until Bubble Tea enters the
+// alternate screen, then replace that entry before its first frame pushes one.
 func (w *PostRenderWriter) write(p []byte, frame bool) (n int, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	if w.muted {
+	size := len(p)
+	h := w.handed
+	if h != nil && frame {
+		if _, body, ok := bytes.Cut(p, []byte(ansi.SetModeAltScreenSaveCursor)); ok {
+			p = append([]byte(ansi.ResetModifyOtherKeys+ansi.PopKittyKeyboard(1)), h.Clear...)
+			p = append(p, body...)
+			w.handed = nil
+		}
+	}
+	if w.muted || w.handed != nil {
 		if !frame && len(w.pending)+len(p) <= mutedMax {
 			w.pending = append(w.pending, p...)
 		}
@@ -227,7 +254,10 @@ func (w *PostRenderWriter) write(p []byte, frame bool) (n int, err error) {
 	if frame && w.written != nil {
 		w.written()
 	}
-	return len(p), nil
+	if h != nil {
+		h.Drawn()
+	}
+	return size, nil
 }
 
 func (w *PostRenderWriter) writeRepaint() {

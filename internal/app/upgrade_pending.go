@@ -160,7 +160,7 @@ func (m *OS) tellFollowWaits(f *pendingFollow) {
 }
 
 func (m *OS) takesOver(t followTarget) bool {
-	return t.seamless && handover.Possible && m.screen != nil && m.hostInput != nil && m.windowCommand != nil
+	return t.seamless && handover.Possible && (m.screen != nil || m.stringConsole != nil) && m.hostInput != nil && m.windowCommand != nil
 }
 
 func (m *OS) followWait(d time.Duration) tea.Cmd {
@@ -172,7 +172,7 @@ func (m *OS) followWait(d time.Duration) tea.Cmd {
 
 func (m *OS) handleFollowTick(msg followTickMsg) tea.Cmd {
 	f := m.follow
-	if f == nil || f.gen != msg.gen {
+	if m.swap != nil || f == nil || f.gen != msg.gen {
 		return nil
 	}
 	if !f.catchUp && !f.offline && !m.followsHere() {
@@ -225,6 +225,10 @@ func (m *OS) handleSwap(msg swapMsg) tea.Cmd {
 	}
 	m.swap = nil
 	m.takeLentScreen()
+	var redraw tea.Cmd
+	if m.stringConsole != nil {
+		redraw = tea.ClearScreen
+	}
 	f.paused = false
 	if !m.inputHeld {
 		m.resumeInput()
@@ -236,11 +240,11 @@ func (m *OS) handleSwap(msg swapMsg) tea.Cmd {
 			"warning", 2*m.Settings.NotificationWarningDuration)
 	}
 	if f.offline {
-		return m.followWait(followRetry)
+		return tea.Batch(redraw, m.followWait(followRetry))
 	}
 	m.followTried = f.target.version
 	m.follow = nil
-	return nil
+	return redraw
 }
 
 // EndSwap stops a change to another build that has not finished. It is nil
@@ -344,7 +348,7 @@ func (m *OS) followKeysHeld() bool {
 		m.ScriptMode || (m.TapeRecorder != nil && m.TapeRecorder.IsRecording()) {
 		return true
 	}
-	return m.screen != nil && m.screen.Released()
+	return m.screen != nil && m.screen.Released() || m.stringConsole != nil && m.stringConsole.released
 }
 
 func (m *OS) followPointerHeld() bool {

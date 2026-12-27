@@ -1215,6 +1215,10 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.renderSkipped = !m.reportConfigWarnings()
 		return m, nil
 
+	case stringWindowDrawnMsg:
+		msg.drawn()
+		return m, nil
+
 	case screenReleaseMsg:
 		m.releaseScreen()
 		return m, nil
