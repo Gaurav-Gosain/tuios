@@ -34,7 +34,7 @@ func TestFinalHiddenPictureAndText(t *testing.T) {
 		d:   &Daemon{ctx: t.Context(), manager: NewManager()},
 		cs:  &connState{conn: server, done: make(chan struct{})},
 		pty: p, subID: "picture", images: true, cols: 40, rows: 6,
-		quit: make(chan struct{}), shownWake: make(chan struct{}, 1), rightsCh: make(chan struct{}),
+		shownWake: make(chan struct{}, 1), rightsCh: make(chan struct{}),
 	}
 	ps.setSub(p.subscribeSub(ps.subID, 0, true))
 	if err := ps.show([]byte{PaneHidden}); err != nil {
