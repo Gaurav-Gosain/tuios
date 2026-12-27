@@ -404,17 +404,12 @@ func describeRow(line uv.Line) string {
 	return b.String()
 }
 
-func hasMarker(line uv.Line) bool {
-	return slices.ContainsFunc(line, func(c uv.Cell) bool { return IsSixelMarker(c.Content) })
-}
-
 // TestLineMatcherFindsWhatEachCopyFound runs the shared matcher against the
 // three matchers it replaced: the one for stored rows, the one for a window's
-// remote rows and the one for a preview. The preview's did not read an image
-// cell as a blank, so rows with one are left out for it.
+// remote rows and the one for a preview.
 func TestLineMatcherFindsWhatEachCopyFound(t *testing.T) {
 	rng := rand.New(rand.NewPCG(1, 2))
-	hits, previews := 0, 0
+	hits := 0
 	for round := range 40000 {
 		width := 1 + rng.IntN(24)
 		line := randomCells(rng, rng.IntN(width+1))
@@ -444,17 +439,16 @@ func TestLineMatcherFindsWhatEachCopyFound(t *testing.T) {
 		if !slices.Equal(got, window) || !slices.Equal(text, window) || more != oldMore {
 			t.Fatalf("row %s, query %q, case %v: got %v and %v, want %v", describeRow(line), query, caseSensitive, got, text, window)
 		}
-		if !hasMarker(line) {
-			previews++
-			oldGridMatches(round, width, line, []byte(q), !caseSensitive, pad, collect(&grid))
-			if !slices.Equal(got, grid) {
-				t.Fatalf("row %s, query %q, case %v: got %v, want %v", describeRow(line), query, caseSensitive, got, grid)
-			}
+		var preview []lineHit
+		NewPreviewMatcher(query, caseSensitive).Match(round, len(line), width, func(x int) *uv.Cell { return &line[x] }, collect(&preview))
+		oldGridMatches(round, width, line, []byte(q), !caseSensitive, pad, collect(&grid))
+		if !slices.Equal(preview, grid) {
+			t.Fatalf("row %s, query %q, case %v: got %v, want %v", describeRow(line), query, caseSensitive, preview, grid)
 		}
 		hits += len(got)
 	}
-	if hits < 1000 || previews < 1000 {
-		t.Fatalf("the rows gave %d matches and %d previews, too few to compare", hits, previews)
+	if hits < 1000 {
+		t.Fatalf("the rows gave %d matches, too few to compare", hits)
 	}
 }
 

@@ -41,7 +41,10 @@ func (g *copyGrid) ScrollbackLen() int { return max(g.src.rowCount()-g.h, 0) }
 func (g *copyGrid) ScrollbackLine(i int) uv.Line { return g.src.rowCells(i) }
 
 func (g *copyGrid) SearchScrollback(from, end int, query string, caseSensitive bool, fn func(line, startCol, endCol int) bool) {
-	m := vt.NewLineMatcher(query, caseSensitive)
+	if query == "" {
+		return
+	}
+	m := vt.NewPreviewMatcher(query, caseSensitive)
 	var line []uv.Cell
 	cell := func(x int) *uv.Cell { return &line[x] }
 	for i := max(from, 0); i < min(end, g.ScrollbackLen()); i++ {

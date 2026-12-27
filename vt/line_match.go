@@ -15,18 +15,27 @@ var spaceByteSlice = []byte{' '}
 // finds it, for a host that holds lines the emulator does not. It keeps its
 // buffers from line to line, so one matcher serves a whole search.
 type LineMatcher struct {
-	query      []byte
-	fold       bool
-	pad        bool
-	text       []byte
-	cellOfByte []int32
-	cols       []int32
+	query          []byte
+	fold           bool
+	pad            bool
+	literalMarkers bool
+	text           []byte
+	cellOfByte     []int32
+	cols           []int32
 }
 
 // NewLineMatcher returns a matcher for query.
 func NewLineMatcher(query string, caseSensitive bool) *LineMatcher {
 	m := newLineMatcher(query, !caseSensitive)
 	return &m
+}
+
+// NewPreviewMatcher searches file text. A sixel marker in a file is
+// literal text, even when a terminal would display an image at that cell.
+func NewPreviewMatcher(query string, caseSensitive bool) *LineMatcher {
+	m := NewLineMatcher(query, caseSensitive)
+	m.literalMarkers = true
+	return m
 }
 
 func newLineMatcher(query string, fold bool) LineMatcher {
@@ -81,7 +90,7 @@ func (m *LineMatcher) add(content []byte, width, col int) {
 		return
 	}
 	switch {
-	case len(content) == 0 || isSixelMarkerBytes(content):
+	case len(content) == 0 || !m.literalMarkers && isSixelMarkerBytes(content):
 		m.text = append(m.text, ' ')
 	case m.fold:
 		m.text = AppendSearchFold(m.text, content)
