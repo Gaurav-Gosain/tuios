@@ -40,7 +40,7 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 	}
 	y := y0
 	if mod.lead >= 0 {
-		p.headCard(mod.lead, append([]int{mod.lead}, mod.under(mod.lead)...), x, y, lw, h)
+		p.headCard(mod.lead, p.leads(), x, y, lw, h, headSmall)
 		mp.routes[mod.lead] = []crewPoint{{x, y0}, {x, y0 + 1}}
 		y += h
 	} else {
@@ -87,7 +87,7 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 		leg := []crewPoint{trunk, {x, py}, {x + 3, py}}
 		p.path(0, rank, ink, leg...)
 		if g.head >= 0 {
-			p.headCard(g.head, g.all(), x+3, y, lw-3, st.h)
+			p.headCard(g.head, g.all(), x+3, y, lw-3, st.h, headSmall)
 			mp.routes[g.head] = leg
 		} else {
 			e := p.put(x+4, y, x+lw, ckSeg{t: crewShortLabel(g), fg: p.l.pal.FgDim})
@@ -107,20 +107,6 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 		p.mails(x, y+1, lw, y1-y-1, 2)
 	}
 	p.crewBeside(focus, x+lw+3, y0, y1, from, false)
-}
-
-func (p *crewPen) headCard(i int, ids []int, x, y, w, h int) {
-	p.card(i, x, y, w, h, i == p.sel)
-	p.counts(x+2, y+1, x+w-2, 1, ids)
-	full := p.group
-	if i == p.mod.lead {
-		full = p.total
-	}
-	_, _, measured := p.mod.load(ids)
-	if h > 3 && measured {
-		p.graph(x+2, y+2, w-4, 1, ids, crewBuckets, true, full, p.l.pal.Busy)
-	}
-	p.loadEdge(x, y+h-1, w, ids, full, true)
 }
 
 func (p *crewPen) crewBeside(k, x, y0, y1 int, from crewPoint, alone bool) {

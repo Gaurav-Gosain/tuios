@@ -675,7 +675,7 @@ func (p *crewPen) timeTop(a *crewAxis, y int) int {
 		if p.onWay[lead] {
 			ink, rank = pal.AccentBright, crewLineOn
 		}
-		p.headCard(lead, p.leads(), 2, y+3, a.lw, 4)
+		p.headCard(lead, p.leads(), 2, y+3, a.lw, 4, headSmall)
 		p.path(2, rank, ink, crewPoint{1 + a.lw, yl}, crewPoint{a.l0 - 1, yl})
 		p.drawBelt(a, yl, p.beltOf(a, lead))
 		return y + 8
@@ -702,42 +702,14 @@ func (p *crewPen) timeName(a *crewAxis, i, x, y int) {
 	p.box(i, x-1, y, p.w-1-x, 1)
 }
 
-func (p *crewPen) timeCard(k, x, y, w, room int) {
-	g := p.mod.crews[k]
-	n := &p.mod.nodes[g.head]
-	ids := g.all()
-	t, ink := p.saying(n)
-	lines := []ckSeg{{t: ckTrunc(t, w-4), fg: ink}}
-	if s := p.second(n); s != "" && room >= 8 {
-		lines = append(lines, ckSeg{t: ckTrunc(s, w-4), fg: p.l.pal.FgMute})
-	}
-	graph := 0
-	if _, _, measured := p.mod.load(ids); measured {
-		graph = min(max(room-len(lines)-4, 0), 2)
-	}
-	h := min(len(lines)+graph+4, room)
-	p.card(g.head, x, y, w, h, g.head == p.sel)
-	at := y + 1
-	for _, s := range lines {
-		p.put(x+2, at, x+w-2, s)
-		at++
-	}
-	p.counts(x+2, at, x+w-2, 2, ids)
-	if graph > 0 {
-		p.graph(x+2, at+1, w-4, graph, ids, crewBuckets, true, p.group, p.l.pal.Busy)
-	}
-	p.put(x+2, y+h-2, x+w-2, ckSeg{t: ckTrunc(p.m.ckMachine(n.e.Host), w-4), fg: p.l.pal.FgMute})
-	p.loadEdge(x, y+h-1, w, ids, p.group, true)
-}
-
 func (p *crewPen) timeCrew(a *crewAxis, b crewBlock, y, yb int, focus bool) {
 	g := p.mod.crews[b.crew]
 	full := a.wide && b.h > 1
 	switch {
 	case g.head >= 0 && full && focus && b.h >= crewSubMin:
-		p.timeCard(b.crew, 2, y, a.lw, b.h-1)
+		p.headCard(g.head, g.all(), 2, y, a.lw, b.h-1, headTime)
 	case g.head >= 0 && full:
-		p.headCard(g.head, g.all(), 2, y, a.lw, min(b.h, 4))
+		p.headCard(g.head, g.all(), 2, y, a.lw, min(b.h, 4), headSmall)
 	case g.head >= 0:
 		p.timeName(a, g.head, 2, yb)
 	default:

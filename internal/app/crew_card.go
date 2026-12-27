@@ -1,0 +1,82 @@
+package app
+
+type crewHead uint8
+
+const (
+	headSmall crewHead = iota
+	headLine
+	headHall
+	headTime
+)
+
+// Time supplies the available rows. Other layouts supply the final height.
+func (p *crewPen) headCard(i int, ids []int, x, y, w, h int, kind crewHead) {
+	n := &p.mod.nodes[i]
+	lead := i == p.mod.lead
+	full := p.group
+	if lead {
+		full = p.total
+	}
+	_, _, measured := p.mod.load(ids)
+	lines, graph := 2, 0
+	if kind == headTime {
+		if h < 8 || p.second(n) == "" {
+			lines = 1
+		}
+		if measured {
+			graph = min(max(h-lines-4, 0), 2)
+		}
+		h = min(h, lines+graph+4)
+	}
+	p.card(i, x, y, w, h, i == p.sel)
+	left, right := x+2, x+w-2
+	inner := right
+	if kind == headHall && lead && measured && w >= 50 {
+		half := w - w/2
+		inner = x + half - 2
+		p.graph(x+half, y+2, w-half-2, 4, ids, crewBuckets, true, full, p.l.pal.Busy)
+	}
+	if h >= 5 {
+		t, ink := p.saying(n)
+		p.put(left, y+1, right, ckSeg{t: ckTrunc(t, w-4), fg: ink})
+		if lines == 2 {
+			p.put(left, y+2, inner, ckSeg{t: ckTrunc(p.second(n), inner-left), fg: p.l.pal.FgMute})
+		}
+	}
+	placeY, placeW := y+h-2, w-4
+	switch {
+	case h <= 4:
+		p.counts(left, y+1, right, 1, ids)
+		if h == 4 && measured {
+			p.graph(left, y+2, w-4, 1, ids, crewBuckets, true, full, p.l.pal.Busy)
+		}
+	case kind == headHall && !lead:
+		p.counts(left, y+3, right-12, 2, ids)
+		if measured {
+			p.graph(right-10, y+3, 10, 1, ids, 10, true, full, p.l.pal.Busy)
+		}
+	case kind == headHall:
+		p.counts(left, y+4, inner, 3, ids)
+	case kind == headTime:
+		p.counts(left, y+1+lines, right, 2, ids)
+	case h >= 9:
+		p.counts(left, y+h-6, right, 2, ids)
+		graph = 2
+	default:
+		p.counts(left, y+3, right, 2, ids)
+		placeY = y + 4
+	}
+	if graph > 0 && measured {
+		p.graph(left, placeY-graph, w-4, graph, ids, crewBuckets, true, full, p.l.pal.Busy)
+	}
+	if h >= 5 && (kind != headHall || lead) {
+		if kind == headLine && !lead {
+			placeW -= 14
+		}
+		p.put(left, placeY, right, ckSeg{t: ckTrunc(p.m.ckMachine(n.e.Host), placeW), fg: p.l.pal.FgMute})
+		if kind == headLine && h < 9 && measured {
+			p.graph(right-12, placeY, 12, 1, ids, 12, true, full, p.l.pal.Busy)
+		}
+	}
+	p.loadEdge(x, y+h-1, w, ids, full, true)
+}

@@ -161,7 +161,7 @@ func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
 		leg := []crewPoint{{2 + yw - 1, y0 + 1}, {lx, y0 + 1}}
 		p.path(0, rank, ink, leg...)
 		mp.routes[at] = leg
-		p.hallLead(lx, y0, lw, lh)
+		p.headCard(at, p.leads(), lx, y0, lw, lh, headHall)
 		p.latest(lx+lw+4, y0, p.w-2, lh)
 		return y0 + max(h, lh), crewPoint{lx + lw/2, y0 + lh - 1}, you
 	}
@@ -195,24 +195,6 @@ func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
 	}
 	p.path(0, rank, ink, crewPoint{e + 1, y0}, crewPoint{e + 3, y0})
 	return y0 + 1, crewPoint{e + 3, y0}, you
-}
-
-func (p *crewPen) hallLead(x, y, w, h int) {
-	i := p.mod.lead
-	n := &p.mod.nodes[i]
-	ids := p.leads()
-	p.card(i, x, y, w, h, i == p.sel)
-	half := w
-	if _, _, measured := p.mod.load(ids); measured && w >= 50 {
-		half = w - w/2
-		p.graph(x+half, y+2, w-half-2, 4, ids, crewBuckets, true, p.total, p.l.pal.Busy)
-	}
-	t, ink := p.saying(n)
-	p.put(x+2, y+1, x+w-2, ckSeg{t: ckTrunc(t, w-4), fg: ink})
-	p.put(x+2, y+2, x+half-2, ckSeg{t: ckTrunc(p.second(n), half-4), fg: p.l.pal.FgMute})
-	p.counts(x+2, y+4, x+half-2, 3, ids)
-	p.put(x+2, y+6, x+w-2, ckSeg{t: ckTrunc(p.m.ckMachine(n.e.Host), w-4), fg: p.l.pal.FgMute})
-	p.loadEdge(x, y+h-1, w, ids, p.total, true)
 }
 
 func (p *crewPen) latest(x, y, right, h int) {
@@ -365,19 +347,7 @@ func (p *crewPen) hallCrew(c crewColumn, x, y, w, y1 int, from crewPoint, belt i
 	leg := []crewPoint{from, {from.x, belt}, {ex, belt}, {ex, y}}
 	p.path(net, rank, ink, leg...)
 	mp.routes[c.head] = leg
-	if h < 5 {
-		p.headCard(c.head, ids, x, y, w, h)
-	} else {
-		p.card(c.head, x, y, w, h, c.head == p.sel)
-		t, tone := p.saying(n)
-		p.put(x+2, y+1, x+w-2, ckSeg{t: ckTrunc(t, w-4), fg: tone})
-		p.put(x+2, y+2, x+w-2, ckSeg{t: ckTrunc(p.second(n), w-4), fg: p.l.pal.FgMute})
-		p.counts(x+2, y+3, x+w-14, 2, ids)
-		if _, _, measured := p.mod.load(ids); measured {
-			p.graph(x+w-12, y+3, 10, 1, ids, 10, true, p.group, p.l.pal.Busy)
-		}
-		p.loadEdge(x, y+h-1, w, ids, p.group, true)
-	}
+	p.headCard(c.head, ids, x, y, w, h, headHall)
 	return p.stack(c.ids, x, w-2, y+h, y1, crewPoint{x, y + h - 1})
 }
 

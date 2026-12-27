@@ -303,7 +303,7 @@ func (p *crewPen) lineWide(y0, y1 int) {
 		leg := []crewPoint{{tx, y0 + hy - 1}, {tx, next}}
 		p.path(0, rank, ink, leg...)
 		mp.routes[mod.lead] = leg
-		p.leadCard(x1, next, w1, lh)
+		p.headCard(mod.lead, p.leads(), x1, next, w1, lh, headLine)
 		lp = crewPoint{x1 + w1 - 1, next + 1}
 		next += lh + 1
 	}
@@ -343,7 +343,7 @@ func (p *crewPen) lineWide(y0, y1 int) {
 			if k == s.focus {
 				h = min(r, crewSubMost)
 			}
-			p.subCard(k, x2, yy-1, w2, h)
+			p.headCard(g.head, g.all(), x2, yy-1, w2, h, headLine)
 			mp.routes[g.head] = legs
 			belt = []crewPoint{{x2 + w2 - 1, yy}, {spine, yy}}
 			hot := p.sel >= 0 && p.sel != g.head && p.onWay[g.head]
@@ -421,48 +421,6 @@ func (p *crewPen) crewLine(k, x, y, right int) {
 		p.counts(x+37, y, end-2, 3, ids)
 	}
 	p.box(i, x+1, y, right-x-1, 1)
-}
-
-func (p *crewPen) subCard(k, x, y, w, h int) {
-	g := p.mod.crews[k]
-	n := &p.mod.nodes[g.head]
-	ids := g.all()
-	p.card(g.head, x, y, w, h, g.head == p.sel)
-	t, ink := p.saying(n)
-	p.put(x+2, y+1, x+w-2, ckSeg{t: ckTrunc(t, w-4), fg: ink})
-	p.put(x+2, y+2, x+w-2, ckSeg{t: ckTrunc(p.second(n), w-4), fg: p.l.pal.FgMute})
-	place := ckTrunc(p.m.ckMachine(n.e.Host), w-18)
-	_, _, measured := p.mod.load(ids)
-	if h >= 9 {
-		p.counts(x+2, y+h-6, x+w-2, 2, ids)
-		if measured {
-			p.graph(x+2, y+h-4, w-4, 2, ids, crewBuckets, true, p.group, p.l.pal.Busy)
-		}
-		p.put(x+2, y+h-2, x+w-2, ckSeg{t: place, fg: p.l.pal.FgMute})
-	} else if h >= 6 {
-		p.counts(x+2, y+3, x+w-2, 2, ids)
-		p.put(x+2, y+4, x+w-2, ckSeg{t: place, fg: p.l.pal.FgMute})
-		if measured {
-			p.graph(x+w-14, y+4, 12, 1, ids, 12, true, p.group, p.l.pal.Busy)
-		}
-	}
-	p.loadEdge(x, y+h-1, w, ids, p.group, true)
-}
-
-func (p *crewPen) leadCard(x, y, w, h int) {
-	i := p.mod.lead
-	n := &p.mod.nodes[i]
-	ids := p.leads()
-	p.card(i, x, y, w, h, i == p.sel)
-	t, ink := p.saying(n)
-	p.put(x+2, y+1, x+w-2, ckSeg{t: ckTrunc(t, w-4), fg: ink})
-	p.put(x+2, y+2, x+w-2, ckSeg{t: ckTrunc(p.second(n), w-4), fg: p.l.pal.FgMute})
-	p.counts(x+2, y+h-6, x+w-2, 2, ids)
-	if _, _, measured := p.mod.load(ids); measured {
-		p.graph(x+2, y+h-4, w-4, 2, ids, crewBuckets, true, p.total, p.l.pal.Busy)
-	}
-	p.put(x+2, y+h-2, x+w-2, ckSeg{t: ckTrunc(p.m.ckMachine(n.e.Host), w-4), fg: p.l.pal.FgMute})
-	p.loadEdge(x, y+h-1, w, ids, p.total, true)
 }
 
 func (p *crewPen) hostCores(host string) int {
