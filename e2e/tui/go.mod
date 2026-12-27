@@ -23,7 +23,7 @@ require (
 	golang.org/x/term v0.49.0
 	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6
 	tuios.dev/trp v0.0.0-20261227022917-7716210fccf4
-	tuios.dev/vt v0.3.4-0.20261227004708-8739b3d31c81
+	tuios.dev/vt v0.3.4-0.20261227052336-03d97e18037c
 )
 
 require (
@@ -43,7 +43,6 @@ require (
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/dlclark/regexp2/v2 v2.2.1 // indirect
 	github.com/ebitengine/purego v0.11.2 // indirect
-	github.com/epilande/go-devicons v0.0.0-20250505162540-0661cab71a28 // indirect
 	github.com/fsnotify/fsnotify v1.10.1 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
