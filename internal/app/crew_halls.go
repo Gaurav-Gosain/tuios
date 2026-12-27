@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
@@ -180,18 +182,14 @@ func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
 	mp.routes[at] = leg
 	x += 4
 	g, gi := p.l.ckMark(n.e.State, n.e.DoneSeen)
-	name := p.nameInk(n)
-	if p.sel == at {
-		name.fg = on
-	}
-	name.t = ckTrunc(p.titleOf(n), max(p.w-x-10, 4))
+	name := p.name(n, max(p.w-x-10, 4), p.sel == at, true)
 	e := p.put(x, y0, p.w-4, ckSeg{t: g + " ", fg: gi}, name)
 	if p.sel == at {
-		p.c.mark(p.l.pal, x+2, y0, e-x-2, 1, ckOn)
+		p.markName(x+2, y0, e)
 	}
 	p.box(at, x-1, y0, e-x+2, 1)
 	if t, _ := p.saying(n); p.w-e > 24 {
-		e = p.put(e+2, y0, p.w-6, ckSeg{t: ckTrunc(t, min(p.w-e-10, 48)), fg: p.l.pal.FgMute})
+		e = p.text(e+2, y0, p.w-6, ckTrunc(t, min(p.w-e-10, 48)), p.l.pal.FgMute)
 	}
 	p.path(0, rank, ink, crewPoint{e + 1, y0}, crewPoint{e + 3, y0})
 	return y0 + 1, crewPoint{e + 3, y0}, you
@@ -209,7 +207,7 @@ func (p *crewPen) latest(x, y, right, h int) {
 			return
 		}
 		p.mail(e, x, y+1+k, 6+names, 1, k == 0 && p.at-e.at < int64(crewPulseFresh))
-		p.put(x+7+names, y+1+k, right, ckSeg{t: ckTrunc(crewEventText(e), w-7-names), fg: p.l.pal.FgMute})
+		p.text(x+7+names, y+1+k, right, ckTrunc(crewEventText(e), w-7-names), p.l.pal.FgMute)
 	}
 }
 
@@ -284,16 +282,16 @@ func (p *crewPen) hall(host string, x, y, w, h int) {
 			ids = append(ids, i)
 		}
 	}
-	pal := p.l.pal
+	pal := &p.l.pal
 	p.frame(x, y, w, h, 0, p.l.edge)
 	p.put(x+2, y, x+w-2, ckSeg{t: " " + ckTrunc(p.m.ckMachine(host), w-8) + " ", fg: pal.Fg, attrs: ckBold})
 	end, b := x+w-2, y+h-1
 	cpu, mem, measured := p.mod.load(ids)
 	if mem > 0 {
-		end = p.putR(end, b, ckSeg{t: " " + crewMemory(mem) + " ", fg: pal.FgMute}) - 1
+		end = p.mutedRight(end, b, " "+crewMemory(mem)+" ") - 1
 	}
 	if !measured {
-		p.putR(end, b, ckSeg{t: " " + plural.Count(len(ids), "agent") + " ", fg: pal.FgMute})
+		p.mutedRight(end, b, " "+plural.Count(len(ids), "agent")+" ")
 		return
 	}
 	words, share := crewCores(cpu), 0.0
@@ -323,7 +321,7 @@ func (p *crewPen) hallCrew(c crewColumn, x, y, w, y1 int, from crewPoint, belt i
 			label = "Works for " + p.titleOf(&p.mod.nodes[g.head])
 		}
 		p.path(net, rank, ink, from, crewPoint{from.x, belt}, crewPoint{x, belt}, crewPoint{x, y})
-		p.put(x+2, y, x+w, ckSeg{t: ckTrunc(label, w-2), fg: p.l.pal.FgDim})
+		p.text(x+2, y, x+w, ckTrunc(label, w-2), p.l.pal.FgDim)
 		return p.stack(c.ids, x, w-2, y+1, y1, crewPoint{x, y})
 	}
 	n := &p.mod.nodes[c.head]
@@ -340,7 +338,7 @@ func (p *crewPen) hallCrew(c crewColumn, x, y, w, y1 int, from crewPoint, belt i
 	case room >= 12:
 		h = 4
 	}
-	ex := x + min(5+ckWidth(ckSeg{t: p.titleOf(n)})+1, w-5)
+	ex := x + min(5+ansi.StringWidth(p.titleOf(n))+1, w-5)
 	if from.x > ex && from.x <= min(ex+4, x+w-5) {
 		ex = from.x
 	}
@@ -393,8 +391,8 @@ func (p *crewPen) hallAside(first, last, y int) {
 	}
 	if last < len(mp.cols) {
 		ids, words := side(mp.cols[last:])
-		x := p.w - 4 - p.countWidth(ids, 2) - 2 - ckWidth(ckSeg{t: words})
-		e := p.put(x, y, 0, ckSeg{t: words, fg: p.l.pal.FgDim})
+		x := p.w - 4 - p.countWidth(ids, 2) - 2 - ansi.StringWidth(words)
+		e := p.text(x, y, 0, words, p.l.pal.FgDim)
 		p.counts(e+2, y, p.w-4, 2, ids)
 		p.putR(p.w-2, y, ckSeg{t: p.l.g(right), fg: p.l.pal.AccentBright, attrs: ckBold})
 		hit(mp.cols[last], x, p.w-2)

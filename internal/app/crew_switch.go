@@ -136,11 +136,7 @@ func (p *crewPen) glide(y0, y1 int) {
 		on := b.node == p.sel
 		if h < 3 {
 			g, ink := p.l.ckMark(n.e.State, n.e.DoneSeen)
-			name := p.nameInk(n)
-			name.t = ckTrunc(p.titleOf(n), 20)
-			if on {
-				name.fg = p.l.pal.AccentBright
-			}
+			name := p.name(n, 20, on, true)
 			p.wipe(x, y, min(ckWidth(name)+4, p.w-x), 1)
 			p.put(x+1, y, min(x+w, p.w-1), ckSeg{t: g + " ", fg: ink}, name)
 			return

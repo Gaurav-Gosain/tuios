@@ -38,9 +38,9 @@ func (p *crewPen) headCard(i int, ids []int, x, y, w, h int, kind crewHead) {
 	}
 	if h >= 5 {
 		t, ink := p.saying(n)
-		p.put(left, y+1, right, ckSeg{t: ckTrunc(t, w-4), fg: ink})
+		p.text(left, y+1, right, ckTrunc(t, w-4), ink)
 		if lines == 2 {
-			p.put(left, y+2, inner, ckSeg{t: ckTrunc(p.second(n), inner-left), fg: p.l.pal.FgMute})
+			p.text(left, y+2, inner, ckTrunc(p.second(n), inner-left), p.l.pal.FgMute)
 		}
 	}
 	placeY, placeW := y+h-2, w-4
@@ -73,7 +73,7 @@ func (p *crewPen) headCard(i int, ids []int, x, y, w, h int, kind crewHead) {
 		if kind == headLine && !lead {
 			placeW -= 14
 		}
-		p.put(left, placeY, right, ckSeg{t: ckTrunc(p.m.ckMachine(n.e.Host), placeW), fg: p.l.pal.FgMute})
+		p.text(left, placeY, right, ckTrunc(p.m.ckMachine(n.e.Host), placeW), p.l.pal.FgMute)
 		if kind == headLine && h < 9 && measured {
 			p.graph(right-12, placeY, 12, 1, ids, 12, true, full, p.l.pal.Busy)
 		}

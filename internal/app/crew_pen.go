@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -190,6 +192,16 @@ func (p *crewPen) put(x, y, limit int, segs ...ckSeg) int {
 	return end
 }
 
+func (p *crewPen) text(x, y, limit int, t string, ink color.Color) int {
+	return p.put(x, y, limit, ckSeg{t: t, fg: ink})
+}
+
+func (p *crewPen) mutedRight(right, y int, t string) int {
+	x := right - ansi.StringWidth(t)
+	p.text(x, y, right, t, p.l.pal.FgMute)
+	return x
+}
+
 func (p *crewPen) putR(right, y int, segs ...ckSeg) int {
 	x := right - ckWidth(segs...)
 	p.put(x, y, right, segs...)
@@ -366,7 +378,7 @@ func (p *crewPen) graph(x, y, w, h int, ids []int, n int, cpu bool, full float64
 			if v <= 0.004*full {
 				tone = p.l.edge
 			}
-			p.put(x+i, y+j, 0, ckSeg{t: bars[k], fg: tone})
+			p.text(x+i, y+j, 0, bars[k], tone)
 		}
 	}
 }
@@ -425,7 +437,7 @@ func (p *crewPen) loadEdge(x, y, w int, ids []int, full float64, crew bool) {
 	}
 	end := x + w - 2
 	if mem > 0 {
-		end = p.putR(end, y, ckSeg{t: " " + crewMemory(mem) + " ", fg: p.l.pal.FgMute}) - 1
+		end = p.mutedRight(end, y, " "+crewMemory(mem)+" ") - 1
 	}
 	if !measured {
 		return
@@ -446,7 +458,7 @@ func (p *crewPen) loadEdge(x, y, w int, ids []int, full float64, crew bool) {
 }
 
 func (p *crewPen) edgeInk(n *crewNode) color.Color {
-	pal := p.l.pal
+	pal := &p.l.pal
 	switch n.class {
 	case crewNeeds:
 		return p.mix(p.l.canvas, pal.Attention, 0.8)
@@ -472,7 +484,7 @@ func (p *crewPen) card(i, x, y, w, h int, on bool) {
 	p.frame(x, y, w, h, rank, ink)
 	end := p.titleLine(n, x+1, y, w-2)
 	if on {
-		p.c.mark(p.l.pal, x+4, y, end-x-4, 1, ckOn)
+		p.markName(x+4, y, end)
 	}
 	p.box(i, x, y, w, h)
 }
@@ -483,12 +495,44 @@ func (p *crewPen) box(i, x, y, w, h int) {
 	ck.hits = append(ck.hits, ckHit{x0: x, y0: p.top + y, x1: x + w, y1: p.top + y + h, kind: ckHitRow, key: p.mod.nodes[i].row.key})
 }
 
-func (p *crewPen) nameInk(n *crewNode) ckSeg {
-	s := ckSeg{fg: p.l.pal.Fg, attrs: ckBold}
-	if n.class == crewQuiet {
+func (p *crewPen) name(n *crewNode, width int, on, bold bool) ckSeg {
+	s := p.nameInk(n, on, bold)
+	s.t = ckTrunc(p.titleOf(n), width)
+	return s
+}
+
+func (p *crewPen) nameInk(n *crewNode, on, bold bool) ckSeg {
+	s := ckSeg{fg: p.l.pal.Fg}
+	if on {
+		s.fg = p.l.pal.AccentBright
+	} else if n.class == crewQuiet {
 		s.fg = p.l.pal.FgDim
 	}
+	if bold {
+		s.attrs = ckBold
+	}
 	return s
+}
+
+func (p *crewPen) markName(x, y, end int) {
+	p.c.mark(p.l.pal, x, y, end-x, 1, ckOn)
+}
+
+func (p *crewPen) rowNumber(i, right, y int) int {
+	n := &p.mod.nodes[i]
+	num := ckSeg{fg: p.l.pal.FgMute}
+	switch {
+	case !p.quiet(i) && n.measured:
+		num.t = strconv.Itoa(int(n.cpu+0.5)) + "%"
+		if n.cpu >= 100 {
+			num.fg, num.attrs = p.l.pal.Fg, ckBold
+		}
+	case n.at > 0:
+		num.t = p.age(n.at)
+	default:
+		return right
+	}
+	return p.putR(right, y, num)
 }
 
 func (p *crewPen) titleOf(n *crewNode) string {
@@ -506,20 +550,20 @@ func (p *crewPen) titleLine(n *crewNode, x, y, w int) int {
 	}
 	right := strings.TrimSpace(ckHarness(n.e.Harness) + " " + since)
 	name := p.titleOf(n)
-	if ckWidth(ckSeg{t: name})+ckWidth(ckSeg{t: right})+7 > w {
+	if ansi.StringWidth(name)+ansi.StringWidth(right)+7 > w {
 		right = since
 	}
 	room := w
 	if right != "" {
-		room = p.putR(x+w, y, ckSeg{t: " " + right + " ", fg: p.l.pal.FgMute}) - x
+		room = p.mutedRight(x+w, y, " "+right+" ") - x
 	}
-	s := p.nameInk(n)
+	s := p.nameInk(n, false, true)
 	s.t = ckTrunc(name, room-5) + " "
 	return p.put(x, y, x+room, ckSeg{t: " " + g + " ", fg: ink}, s) - 1
 }
 
 func (p *crewPen) saying(n *crewNode) (string, color.Color) {
-	pal := p.l.pal
+	pal := &p.l.pal
 	switch n.class {
 	case crewNeeds:
 		if n.last != "" {
@@ -578,7 +622,7 @@ func (p *crewPen) agentCard(i, x, y, w, h int, on bool) {
 		lines = crewWrap(t, w-4, max(h-2, 1))
 	}
 	for k, line := range lines {
-		p.put(x+2, y+1+k, x+w-2, ckSeg{t: line, fg: ink})
+		p.text(x+2, y+1+k, x+w-2, line, ink)
 	}
 	if h > 3 && len(lines) < 2 {
 		room := w - 4
@@ -586,7 +630,7 @@ func (p *crewPen) agentCard(i, x, y, w, h int, on bool) {
 			p.graph(x+w-14, y+2, 12, 1, []int{i}, 12, true, p.full, p.l.pal.Busy)
 			room -= 14
 		}
-		p.put(x+2, y+2, x+2+room, ckSeg{t: ckTrunc(p.second(n), room), fg: p.l.pal.FgMute})
+		p.text(x+2, y+2, x+2+room, ckTrunc(p.second(n), room), p.l.pal.FgMute)
 	}
 	p.loadEdge(x, y+h-1, w, []int{i}, p.full, false)
 }
@@ -594,37 +638,22 @@ func (p *crewPen) agentCard(i, x, y, w, h int, on bool) {
 func (p *crewPen) agentLine(i, x, y, w, nameW int, on bool) {
 	n := &p.mod.nodes[i]
 	g, ink := p.l.ckMark(n.e.State, n.e.DoneSeen)
-	s := p.nameInk(n)
-	if !on {
-		s.attrs = 0
-	} else {
-		s.fg = p.l.pal.AccentBright
-	}
-	right := x + w - 2
-	if n.measured && n.class != crewQuiet && n.class != crewReview {
-		r := ckSeg{t: strconv.Itoa(int(n.cpu+0.5)) + "%", fg: p.l.pal.FgMute}
-		if n.cpu >= 100 {
-			r.fg, r.attrs = p.l.pal.Fg, ckBold
-		}
-		right = p.putR(right, y, r)
-	} else if n.at > 0 {
-		right = p.putR(right, y, ckSeg{t: p.age(n.at), fg: p.l.pal.FgMute})
-	}
+	right := p.rowNumber(i, x+w-2, y)
 	right = min(right, x+w-6) - 2
 	if right-x-6-nameW < 10 {
 		nameW = right - x - 4
 	}
-	s.t = ckTrunc(p.titleOf(n), min(nameW, right-x-4))
+	s := p.name(n, min(nameW, right-x-4), on, on)
 	p.put(x+2, y, right, ckSeg{t: g + " ", fg: ink}, s)
 	if at := x + 4 + nameW + 2; right-at >= 10 {
 		t, tone := p.saying(n)
 		if n.class != crewNeeds && n.class != crewStopped {
 			tone = p.l.pal.FgMute
 		}
-		p.put(at, y, right, ckSeg{t: ckTrunc(t, right-at), fg: tone})
+		p.text(at, y, right, ckTrunc(t, right-at), tone)
 	}
 	if on {
-		p.c.mark(p.l.pal, x+2, y, w-4, 1, ckOn)
+		p.markName(x+2, y, x+w-2)
 	}
 	p.box(i, x+1, y, w-2, 1)
 }

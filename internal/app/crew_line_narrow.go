@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
@@ -90,7 +92,7 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 			p.headCard(g.head, g.all(), x+3, y, lw-3, st.h, headSmall)
 			mp.routes[g.head] = leg
 		} else {
-			e := p.put(x+4, y, x+lw, ckSeg{t: crewShortLabel(g), fg: p.l.pal.FgDim})
+			e := p.text(x+4, y, x+lw, crewShortLabel(g), p.l.pal.FgDim)
 			p.counts(e+1, y, x+lw, 1, g.members)
 			p.box(g.members[0], x+4, y, lw-4, 1)
 		}
@@ -100,7 +102,7 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 		y += st.h
 	}
 	if n := len(stops) - (last - first); n > 0 {
-		p.put(x+4, y, x+lw, ckSeg{t: strconv.Itoa(n) + " more " + plural.Word(n, "crew", "crews"), fg: p.l.pal.FgMute})
+		p.text(x+4, y, x+lw, strconv.Itoa(n)+" more "+plural.Word(n, "crew", "crews"), p.l.pal.FgMute)
 		y++
 	}
 	if y1-y >= 5 {
@@ -206,7 +208,7 @@ func (p *crewPen) stack(ids []int, x, w, y, y1 int, from crewPoint) int {
 	nameW := 10
 	for _, i := range show {
 		if tall[i] == 1 {
-			nameW = max(nameW, ckWidth(ckSeg{t: p.titleOf(&p.mod.nodes[i])}))
+			nameW = max(nameW, ansi.StringWidth(p.titleOf(&p.mod.nodes[i])))
 		}
 	}
 	nameW = min(nameW, max(w/2-2, 12))
@@ -236,7 +238,7 @@ func (p *crewPen) stack(ids []int, x, w, y, y1 int, from crewPoint) int {
 	}
 	if len(hidden) > 0 {
 		leg(y, x+3, false)
-		e := p.put(x+4, y, x+w, ckSeg{t: strconv.Itoa(len(hidden)) + " more", fg: p.l.pal.FgDim})
+		e := p.text(x+4, y, x+w, strconv.Itoa(len(hidden))+" more", p.l.pal.FgDim)
 		p.counts(e+3, y, x+w, 2, hidden)
 		y++
 	}
@@ -275,13 +277,13 @@ func (p *crewPen) openRows(i, w int) int {
 
 func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
 	n := &p.mod.nodes[i]
-	pal := p.l.pal
+	pal := &p.l.pal
 	if place {
 		p.card(i, x, y, w, h, true)
 	} else {
 		p.frame(x, y, w, h, crewLineOn, pal.AccentBright)
 		e := p.titleLine(n, x+1, y, w-2)
-		p.c.mark(pal, x+4, y, e-x-4, 1, ckOn)
+		p.markName(x+4, y, e)
 	}
 	end := y + h - 1
 	t, ink := p.saying(n)
@@ -290,17 +292,17 @@ func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
 	}
 	at := y + 1
 	for _, line := range crewWrap(t, w-4, max(min(p.openLines(i), end-at-1), 1)) {
-		p.put(x+2, at, x+w-2, ckSeg{t: line, fg: ink})
+		p.text(x+2, at, x+w-2, line, ink)
 		at++
 	}
 	for _, line := range crewWrap(p.second(n), w-4, min(3, end-at-1)) {
-		p.put(x+2, at, x+w-2, ckSeg{t: line, fg: pal.FgDim})
+		p.text(x+2, at, x+w-2, line, pal.FgDim)
 		at++
 	}
 	if n.measured && at < end {
 		p.graph(x+2, at, 18, 1, []int{i}, crewBuckets, true, p.full, pal.Busy)
 		if words := "last 3 min"; w >= 24+len(words) {
-			p.put(x+22, at, x+w-2, ckSeg{t: words, fg: pal.FgMute})
+			p.text(x+22, at, x+w-2, words, pal.FgMute)
 		}
 		at++
 	}
@@ -315,8 +317,8 @@ func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
 		if e.a == i {
 			who = "to " + e.to
 		}
-		q := p.put(x+2, at, x+w-8, ckSeg{t: ckTrunc(who, 20), fg: pal.FgDim})
-		p.put(q+2, at, x+w-2, ckSeg{t: ckTrunc(crewEventText(e), x+w-4-q), fg: pal.FgMute})
+		q := p.text(x+2, at, x+w-8, ckTrunc(who, 20), pal.FgDim)
+		p.text(q+2, at, x+w-2, ckTrunc(crewEventText(e), x+w-4-q), pal.FgMute)
 		at++
 	}
 	p.loadEdge(x, y+h-1, w, []int{i}, p.full, false)
