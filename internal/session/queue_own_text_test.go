@@ -141,6 +141,10 @@ func TestQueueChecksTheDraftBeforeFirstEnter(t *testing.T) {
 
 func TestOwnTextTakenBeforeQueuedPrompt(t *testing.T) {
 	p := newMailPane(t, "claude", "claude-code", "stty raw -echo\n"+proofClaudeBox+"cat > \"$out\"\n")
+	eventually(t, "the initial prompt box is empty", 5*time.Second, func() bool {
+		box := p.d.readMailBox(p.sess, p.window, p.pty, "claude-code")
+		return box.Known && !box.Draft && !box.Cut && !box.Form
+	})
 	raw := jsonParams(map[string]any{"session": "proof", "window": p.window, "text": "earlier"})
 	if _, err := p.d.verbSendText(&connState{paneOnly: true}, []byte(raw)); err != nil {
 		t.Fatal(err)
