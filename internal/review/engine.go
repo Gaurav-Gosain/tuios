@@ -684,7 +684,7 @@ func (e *Engine) checkAttrs(ctx context.Context, top string, changes []change, s
 	if len(paths) == 0 {
 		return nil
 	}
-	cmd := repoGit(ctx, top, "check-attr", "-z", "--stdin", "diff", "filter", "text", "eol")
+	cmd := repoGit(ctx, top, "check-attr", "-z", "--stdin", "diff", "filter", "text", "eol", "ident", "working-tree-encoding")
 	cmd.Env = gitEnv(cmd.Env, nil)
 	cmd.Stdin = strings.NewReader(strings.Join(paths, "\x00") + "\x00")
 	out, err := cmd.Output()
@@ -707,7 +707,7 @@ func (e *Engine) checkAttrs(ctx context.Context, top string, changes []change, s
 			if val == "unset" {
 				sides[i].binary = true
 			}
-		case "filter":
+		case "filter", "ident", "working-tree-encoding":
 			if val != "unset" {
 				return errEngineFallback
 			}

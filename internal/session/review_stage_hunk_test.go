@@ -491,6 +491,37 @@ func TestStageHunkAfterTheFileChanged(t *testing.T) {
 	}
 }
 
+// TestStageHunkAsGitAdd stages every hunk of a file that git add would write
+// in another form than the bytes on the disk.
+func TestStageHunkAsGitAdd(t *testing.T) {
+	base := stageLines(40)
+	for name, c := range map[string]struct{ attr, first, work, add string }{
+		"ident":    {"ident", "$Id$", "$Id: 0123456789012345678901234567890123456789 $", "add"},
+		"encoding": {"working-tree-encoding=ISO-8859-1", "first", "first", "caf\xe9"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := testutil.GitRepo(t)
+			if err := os.WriteFile(filepath.Join(root, ".gitattributes"), []byte("*.txt "+c.attr+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for i := range base {
+				base[i] = strconv.Itoa(i)
+			}
+			s := newStageRepo(t, root, stageText(stageSwap(base, 0, 0, c.first)), stageText(stageSwap(stageSwap(base, 30, 0, c.add), 0, 0, c.work)))
+			for i := range s.hunks {
+				if _, err := s.press(i, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := s.entry()
+			s.git("add", stageTestFile)
+			if want := s.entry(); len(s.hunks) != 1 || got != want {
+				t.Fatalf("%d hunks give %q, git add gives %q", len(s.hunks), got, want)
+			}
+		})
+	}
+}
+
 // TestStageHunkRandom stages and unstages random hunks of random edits, some
 // of them staged in part first. TUIOS_STAGE_SEED is the first seed, and
 // TUIOS_STAGE_RUNS sets how many run. In a file of only two different lines a
