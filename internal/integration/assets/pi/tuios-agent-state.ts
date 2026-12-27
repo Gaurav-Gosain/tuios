@@ -305,7 +305,9 @@ export default function (pi) {
     }
   };
   pi.on("tool_result", (_event, ctx) => {
-    if (tui && process.env.TUIOS_PANE_ID) void mailAfterTool(ctx);
+    // Pi waits for this handler before its next model call, so a notice taken
+    // here reaches that call. Without the wait it comes one tool call late.
+    if (tui && process.env.TUIOS_PANE_ID) return mailAfterTool(ctx);
   });
   pi.on("agent_settled", (_event, ctx) => {
     if (tui && ctx?.isIdle?.() !== false) report("agent_settled", ctx, {});
