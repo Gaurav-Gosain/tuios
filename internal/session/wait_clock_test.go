@@ -114,3 +114,36 @@ func TestStepClockKeepsEveryWait(t *testing.T) {
 		}
 	})
 }
+
+func TestSignInWaitsForTheFullInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var gate idleGate
+		wait := func() time.Duration { return gate.signInWait("w", true, time.Now()) }
+		if got := wait(); got != signInSettle {
+			t.Fatalf("The first sign-in wait is %v. It must be %v.", got, signInSettle)
+		}
+		time.Sleep(signInSettle - time.Nanosecond)
+		if got := wait(); got != time.Nanosecond {
+			t.Fatalf("The sign-in wait has %v left. It must have 1 ns left.", got)
+		}
+		time.Sleep(time.Nanosecond)
+		if got := wait(); got != 0 {
+			t.Fatalf("The sign-in wait has %v left at the deadline.", got)
+		}
+	})
+}
+
+func TestAnUnreadPromptWaitsForTheFullInterval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var d Daemon
+		w := WindowState{AgentStateAt: time.Now().UnixNano()}
+		time.Sleep(childUnreadAfter - time.Nanosecond)
+		if !d.promptUnsettled(w) {
+			t.Fatal("The prompt settled before the deadline.")
+		}
+		time.Sleep(time.Nanosecond)
+		if d.promptUnsettled(w) {
+			t.Fatal("The prompt is still unsettled at the deadline.")
+		}
+	})
+}
