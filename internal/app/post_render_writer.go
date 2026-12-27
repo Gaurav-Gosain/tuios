@@ -102,8 +102,6 @@ type postRenderFile struct {
 
 func (f *postRenderFile) Read(p []byte) (int, error) { return f.f.Read(p) }
 
-// Bubble Tea sees the input pipe and expects the terminal to turn LF into
-// CR LF. The local console is raw, so do that for the renderer's bytes only.
 func (f *postRenderFile) Write(p []byte) (int, error) {
 	if !f.w.mapNewline || !bytes.Contains(p, []byte("\n")) {
 		return f.w.Write(p)
@@ -189,9 +187,6 @@ func (w *PostRenderWriter) Write(p []byte) (n int, err error) {
 	return w.write(p, true)
 }
 
-// On handover the old window already owns the alternate screen and one
-// keyboard stack entry. Suppress startup writes until Bubble Tea enters the
-// alternate screen, then replace that entry before its first frame pushes one.
 func (w *PostRenderWriter) write(p []byte, frame bool) (n int, err error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()

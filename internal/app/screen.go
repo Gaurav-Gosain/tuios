@@ -36,8 +36,6 @@ type HostInput interface {
 // UseHostInput makes h the reader of the client's terminal.
 func (m *OS) UseHostInput(h HostInput) { m.hostInput = h }
 
-// A stringConsole owns the terminal mode while Bubble Tea draws the frames.
-// Bubble Tea reads the pausable input pipe, so it cannot set the mode itself.
 type stringConsole struct {
 	file     *os.File
 	saved    ttymode.Mode
