@@ -523,6 +523,23 @@ func TestStageHunkAsGitAdd(t *testing.T) {
 	}
 }
 
+// TestStageHunkOfManyHunks has so many hunks that the diff with the wide
+// context is over the cap of lines.
+func TestStageHunkOfManyHunks(t *testing.T) {
+	base := stageLines(9000)
+	work := slices.Clone(base)
+	for i := 30; i < len(work); i += 60 {
+		work[i] = "changed"
+	}
+	s := newStageRepo(t, testutil.GitRepo(t), stageText(base), stageText(work))
+	for _, unstage := range []bool{false, true} {
+		if _, err := s.press(70, unstage); err != nil {
+			t.Fatal(err)
+		}
+		s.check("press", map[int]bool{70: !unstage})
+	}
+}
+
 // TestStageHunkOfATypeChange has a link that became a file. Its lines alone
 // would leave the text of the file in the index as the target of a link.
 func TestStageHunkOfATypeChange(t *testing.T) {

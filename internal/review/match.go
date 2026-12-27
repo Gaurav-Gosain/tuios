@@ -347,6 +347,15 @@ func (h *Hunk) unread() bool {
 	return h.Rows > 0 && len(h.Lines) < h.Rows || slices.ContainsFunc(h.Lines, func(l Line) bool { return l.Op == "" })
 }
 
+func stageDiffs(call DiffCall, sess, win, path string, unstage bool, lines int) (x, through *File, err error) {
+	u, err := IndexFiles(call, sess, win, IndexUnstaged, path, lines)
+	if err != nil || !unstage {
+		return u[path], nil, err
+	}
+	s, err := IndexFiles(call, sess, win, IndexStaged, path, lines)
+	return s[path], u[path], err
+}
+
 // StageParams fills the hunk, lines and context of a review-stage call for
 // the numbered hunk of f, a file of the pane's whole diff. It reads the index
 // diff the action works on again, so the hunk header matches the index as it
@@ -354,18 +363,14 @@ func (h *Hunk) unread() bool {
 // The hunk can be in more than one hunk of that diff. The params are for the
 // first of them: see StageHunk.
 func StageParams(call DiffCall, sess, win string, f *File, hunk int, unstage bool, params map[string]any) error {
-	path := f.Path
-	u, err := IndexFiles(call, sess, win, IndexUnstaged, path, stageContext)
+	lines := stageContext
+	x, through, err := stageDiffs(call, sess, win, f.Path, unstage, lines)
+	if err == nil && (x != nil && x.Truncated || through != nil && through.Truncated) {
+		lines = markContext
+		x, through, err = stageDiffs(call, sess, win, f.Path, unstage, lines)
+	}
 	if err != nil {
 		return err
-	}
-	x, through := u[path], (*File)(nil)
-	if unstage {
-		s, err := IndexFiles(call, sess, win, IndexStaged, path, stageContext)
-		if err != nil {
-			return err
-		}
-		x, through = s[path], u[path]
 	}
 	for _, f := range []*File{f, x, through} {
 		if f != nil && (f.Truncated || slices.ContainsFunc(f.Hunks, func(h Hunk) bool { return h.unread() })) {
@@ -377,7 +382,7 @@ func StageParams(call DiffCall, sess, win string, f *File, hunk int, unstage boo
 		return ErrNothingToStage
 	}
 	p := picked[0]
-	params["hunk"], params["context"] = p.hunk.Header, stageContext
+	params["hunk"], params["context"] = p.hunk.Header, lines
 	delete(params, "lines")
 	if len(p.lines) < len(p.hunk.Changes()) {
 		params["lines"] = p.lines
