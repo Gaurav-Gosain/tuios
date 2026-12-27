@@ -22,7 +22,7 @@ permissions:
 jobs:
   vendor-hash:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -65,3 +65,9 @@ jobs:
             exit 1
           fi
           echo "vendorHash is current: $pinned"
+
+      # The fake hash above stops before the package builds. This builds it as
+      # a person does with nix profile, tests included, in the sandbox of Nix,
+      # which has only the tools that tuios.nix names (#3232).
+      - name: Build the package and run its tests
+        run: nix build .#tuios --no-link --print-build-logs
