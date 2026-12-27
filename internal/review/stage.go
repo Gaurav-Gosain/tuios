@@ -67,8 +67,8 @@ func IndexOptions(ctx context.Context, dir, mode string) (Options, error) {
 // returns nil when the file has no change in that diff.
 //
 // The listing runs over the whole tree, as review-diff's does, so a rename is
-// seen as one. The hunks are read for the one file, which gives the same
-// hunks as the whole diff for any file that is not a rename. An untracked
+// seen as one. The hunks are read for the one file, by Build as review-diff
+// reads them, because git diff can place a change at other lines. An untracked
 // file larger than maxUntracked bytes is not read, so it has no change here.
 func IndexChange(ctx context.Context, dir, mode, path string, context int, maxUntracked int64) (*File, error) {
 	opt, err := IndexOptions(ctx, dir, mode)
@@ -115,6 +115,19 @@ func IndexChange(ctx context.Context, dir, mode, path string, context int, maxUn
 		return &f, nil
 	}
 	one := []File{f}
+	if engineFits(opt) {
+		opt.Paths, opt.Context, opt.MaxUntracked = []string{f.Path}, context, maxUntracked
+		d, err := Build(ctx, opt)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range d.Files {
+			if g.Path == f.Path {
+				one[0].Hunks, one[0].Truncated = g.Hunks, g.Truncated
+			}
+		}
+		return &one[0], nil
+	}
 	unified := append(append([]string{}, common...), fmt.Sprintf("-U%d", max(context, 0)), "--src-prefix=a/", "--dst-prefix=b/", opt.Base.SHA, tree, "--", ":(literal)"+f.Path)
 	if _, err := streamUnified(ctx, dir, unified, one, DefaultLimits); err != nil {
 		return nil, err
