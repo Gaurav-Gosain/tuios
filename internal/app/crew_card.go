@@ -28,7 +28,7 @@ func (p *crewPen) headCard(i int, ids []int, x, y, w, h int, kind crewHead) {
 		}
 		h = min(h, lines+graph+4)
 	}
-	p.card(i, x, y, w, h, i == p.sel)
+	p.card(i, x, y, w, h, true)
 	left, right := x+2, x+w-2
 	inner := right
 	if kind == headHall && lead && measured && w >= 50 {
@@ -79,4 +79,34 @@ func (p *crewPen) headCard(i int, ids []int, x, y, w, h int, kind crewHead) {
 		}
 	}
 	p.loadEdge(x, y+h-1, w, ids, full, true)
+}
+
+type crewBlock struct {
+	crew, h, total int
+	ids            []int
+	more           []int
+}
+
+// Keep the focused crew visible. Reserve a row for the count of hidden crews.
+func visibleCrews(list []crewBlock, focus, rows int) ([]crewBlock, int) {
+	first, last, used := focus, focus+1, list[focus].h
+	total := 0
+	for _, b := range list {
+		total += b.h
+	}
+	if total > rows {
+		rows--
+	}
+	for grew := true; grew; {
+		grew = false
+		if last < len(list) && used+list[last].h <= rows {
+			used += list[last].h
+			last, grew = last+1, true
+		}
+		if first > 0 && used+list[first-1].h <= rows {
+			used += list[first-1].h
+			first, grew = first-1, true
+		}
+	}
+	return list[first:last], len(list) - (last - first)
 }

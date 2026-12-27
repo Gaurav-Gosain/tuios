@@ -489,13 +489,16 @@ func (p *crewPen) routeStyle(ids []int) (color.Color, uint8) {
 	return p.lineStyle(false)
 }
 
-func (p *crewPen) card(i, x, y, w, h int, on bool) {
+func (p *crewPen) card(i, x, y, w, h int, place bool) {
+	on := i == p.sel
 	n := &p.mod.nodes[i]
 	ink, rank := p.edgeInk(n), uint8(crewLineCard)
 	if on {
 		ink, rank = p.l.pal.AccentBright, crewLineOn-1
 	}
-	if f, ok := p.m.Inbox.ck.mp.flash[n.key]; ok {
+	if !place {
+		rank = crewLineOn
+	} else if f, ok := p.m.Inbox.ck.mp.flash[n.key]; ok {
 		ink = p.mix(p.flashInk(f), ink, f.gone(p.now))
 	}
 	p.frame(x, y, w, h, rank, ink)
@@ -503,7 +506,9 @@ func (p *crewPen) card(i, x, y, w, h int, on bool) {
 	if on {
 		p.markName(x+4, y, end)
 	}
-	p.box(i, x, y, w, h)
+	if place {
+		p.box(i, x, y, w, h)
+	}
 }
 
 //go:noinline
@@ -632,9 +637,9 @@ func (p *crewPen) stateWords(n *crewNode) string {
 	return "idle"
 }
 
-func (p *crewPen) agentCard(i, x, y, w, h int, on bool) {
+func (p *crewPen) agentCard(i, x, y, w, h int) {
 	n := &p.mod.nodes[i]
-	p.card(i, x, y, w, h, on)
+	p.card(i, x, y, w, h, true)
 	t, ink := p.saying(n)
 	lines := []string{ckTrunc(t, w-4)}
 	if p.asks(i) {

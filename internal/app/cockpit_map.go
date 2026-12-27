@@ -93,6 +93,7 @@ func (m *OS) drawMap(c *ckCanvas, l ckLook, y0, y1, top int, now time.Time) {
 		p.flush()
 		return
 	}
+	p.markWay()
 	layout := m.crewLayout()
 	strip := y0
 	y0 += p.floor(y0, layout != config.AgentsMapMachines)

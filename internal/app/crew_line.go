@@ -183,7 +183,7 @@ func (p *crewPen) markWay() {
 	}
 }
 
-func (p *crewPen) members(ids []int, rows, cols int, open bool, xs [2]int, w, spine, y int, gone bool) int {
+func (p *crewPen) members(ids []int, rows, cols int, open bool, xs [2]int, w, spine, y int, belt []crewPoint) int {
 	mp := &p.m.Inbox.ck.mp
 	cards, h, lines, more := p.bench(ids, rows, cols, open)
 	nameW := 10
@@ -210,9 +210,9 @@ func (p *crewPen) members(ids []int, rows, cols int, open bool, xs [2]int, w, sp
 		if i < 0 {
 			return
 		}
-		mp.routes[i] = leg
+		mp.routes[i] = append(slices.Clone(belt), leg[1:]...)
 		if tall > 1 {
-			p.agentCard(i, x, ty, w, tall, i == p.sel)
+			p.agentCard(i, x, ty, w, tall)
 			return
 		}
 		p.agentLine(i, x, ty, w, nameW, i == p.sel)
@@ -269,7 +269,6 @@ func (p *crewPen) lineWide(y0, y1 int) {
 	xs := [2]int{x3, spine + 2}
 	s := p.shape(y1-y0-1, cols)
 
-	p.markWay()
 	hy := p.youCard(x1, y0, w1, y1-y0)
 	next := y0 + hy + 1
 	lp := crewPoint{x1 + w1 - 1, y0 + 1}
@@ -304,7 +303,8 @@ func (p *crewPen) lineWide(y0, y1 int) {
 		if g.fromYou {
 			from, tr, net = yp, yours, 2
 		}
-		ink, rank := p.routeStyle(g.all())
+		ids := g.all()
+		ink, rank := p.routeStyle(ids)
 		end := spine
 		if g.head >= 0 {
 			end = x2
@@ -325,7 +325,7 @@ func (p *crewPen) lineWide(y0, y1 int) {
 			if k == s.focus {
 				h = min(r, crewSubMost)
 			}
-			p.headCard(g.head, g.all(), x2, yy-1, w2, h, headLine)
+			p.headCard(g.head, ids, x2, yy-1, w2, h, headLine)
 			mp.routes[g.head] = legs
 			belt = []crewPoint{{x2 + w2 - 1, yy}, {spine, yy}}
 			hot := p.sel >= 0 && p.sel != g.head && p.onWay[g.head]
@@ -334,12 +334,7 @@ func (p *crewPen) lineWide(y0, y1 int) {
 		} else if subs {
 			p.text(x2+1, yy, spine, " "+p.crewLabel(g)+" ", p.l.pal.FgMute)
 		}
-		p.members(g.members, r-1, cols, k == s.focus, xs, w, spine, yy+1, g.gone)
-		for _, i := range g.members {
-			if leg := mp.routes[i]; leg != nil {
-				mp.routes[i] = append(slices.Clone(belt), leg[1:]...)
-			}
-		}
+		p.members(g.members, r-1, cols, k == s.focus, xs, w, spine, yy+1, belt)
 		yy += r
 	}
 	if s.drop > 0 {
@@ -427,6 +422,16 @@ func (p *crewPen) waiting() []int {
 	return out
 }
 
+func (p *crewPen) youFrame(x, y, w, h int, rank uint8, waiting bool) {
+	ink := p.lineInk()
+	if waiting {
+		ink = p.mix(p.l.canvas, p.l.pal.Attention, 0.8)
+	}
+	p.frame(x, y, w, h, rank, ink)
+	p.put(x+1, y, 0, ckSeg{t: " You ", fg: p.l.pal.Fg, attrs: ckBold})
+	p.mutedRight(x+w-1, y, " "+p.now.Format("15:04")+" ")
+}
+
 func (p *crewPen) youCard(x, y, w, room int) int {
 	wait := p.waiting()
 	h, most, tall := 3, min(len(wait), 3, max((room-20)/2, 1)), 1
@@ -447,13 +452,7 @@ func (p *crewPen) youCard(x, y, w, room int) int {
 			h++
 		}
 	}
-	ink := p.lineInk()
-	if len(wait) > 0 {
-		ink = p.mix(p.l.canvas, p.l.pal.Attention, 0.8)
-	}
-	p.frame(x, y, w, h, crewLineCard+1, ink)
-	p.put(x+1, y, 0, ckSeg{t: " You ", fg: p.l.pal.Fg, attrs: ckBold})
-	p.mutedRight(x+w-1, y, " "+p.now.Format("15:04")+" ")
+	p.youFrame(x, y, w, h, crewLineCard+1, len(wait) > 0)
 	if most == 0 {
 		p.text(x+2, y+1, x+w-2, "Nothing waits for you", p.l.pal.FgDim)
 		return h
@@ -481,19 +480,24 @@ func (p *crewPen) youCard(x, y, w, room int) int {
 	return h
 }
 
-func (p *crewPen) mails(x, y, w, h, room int) {
-	if h < 3 || len(p.mod.events) == 0 {
+func (p *crewPen) mails(x, y, w, h, step int) {
+	if len(p.mod.events) == 0 || step == 1 && w < 50 || step > 1 && h < 3 {
 		return
 	}
 	p.heading(x, y, w, "Latest", "")
-	at := y + 1
 	for k, e := range p.mod.events {
-		if at+1 >= y+h {
-			break
+		at := y + 1 + k*step
+		if at+min(step, 2) > y+h {
+			return
 		}
 		hot := k == 0 && p.at-e.at < int64(crewPulseFresh)
-		p.mail(e, x, at, w, 2, hot)
-		at += room
+		if step == 1 {
+			names := min(w/2-3, 36)
+			p.mail(e, x, at, 6+names, 1, hot)
+			p.text(x+7+names, at, x+w, ckTrunc(crewEventText(e), w-7-names), p.l.pal.FgMute)
+		} else {
+			p.mail(e, x, at, w, 2, hot)
+		}
 	}
 }
 

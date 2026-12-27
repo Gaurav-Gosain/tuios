@@ -9,15 +9,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
-type crewStop struct {
-	crew int
-	h    int
-}
-
 func (p *crewPen) lineNarrow(y0, y1 int) {
 	mod := p.mod
 	mp := &p.m.Inbox.ck.mp
-	p.markWay()
 	focus := p.focusCrew()
 	if len(mod.crews) == 0 {
 		return
@@ -49,36 +43,19 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 		y += p.youCard(x, y, lw, min(room, 22))
 	}
 	trunk := crewPoint{x, y - 1}
-	stops := make([]crewStop, len(mod.crews))
-	total := 0
+	stops := make([]crewBlock, len(mod.crews))
 	for k, g := range mod.crews {
-		stops[k] = crewStop{k, h}
+		stops[k].crew, stops[k].h = k, h
 		if g.head < 0 {
 			stops[k].h = 1
 		}
-		total += stops[k].h
 	}
-	first, last := focus, focus+1
-	used := stops[focus].h
-	free := y1 - y
-	if total > free {
-		free--
-	}
-	for grew := true; grew; {
-		grew = false
-		if last < len(stops) && used+stops[last].h <= free {
-			used += stops[last].h
-			last, grew = last+1, true
-		}
-		if first > 0 && used+stops[first-1].h <= free {
-			used += stops[first-1].h
-			first, grew = first-1, true
-		}
-	}
+	stops, hidden := visibleCrews(stops, focus, y1-y)
 	from := crewPoint{x + lw - 1, y0 + 1}
-	for _, st := range stops[first:last] {
+	for _, st := range stops {
 		g := mod.crews[st.crew]
-		ink, rank := p.routeStyle(g.all())
+		ids := g.all()
+		ink, rank := p.routeStyle(ids)
 		py := y
 		if st.h > 1 {
 			py++
@@ -86,7 +63,7 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 		leg := []crewPoint{trunk, {x, py}, {x + 3, py}}
 		p.path(0, rank, ink, leg...)
 		if g.head >= 0 {
-			p.headCard(g.head, g.all(), x+3, y, lw-3, st.h, headSmall)
+			p.headCard(g.head, ids, x+3, y, lw-3, st.h, headSmall)
 			mp.routes[g.head] = leg
 		} else {
 			e := p.text(x+4, y, x+lw, crewShortLabel(g), p.l.pal.FgDim)
@@ -98,7 +75,7 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 		}
 		y += st.h
 	}
-	if n := len(stops) - (last - first); n > 0 {
+	if n := hidden; n > 0 {
 		p.text(x+4, y, x+lw, strconv.Itoa(n)+" more "+plural.Word(n, "crew", "crews"), p.l.pal.FgMute)
 		y++
 	}
@@ -109,7 +86,6 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 }
 
 func (p *crewPen) crewBeside(k, x, y0, y1 int, from crewPoint, alone bool) {
-	mp := &p.m.Inbox.ck.mp
 	g := p.mod.crews[k]
 	ink, rank := p.lineStyle(p.sel >= 0 && slices.Contains(g.members, p.sel))
 	inner := p.w - 4 - x
@@ -118,12 +94,7 @@ func (p *crewPen) crewBeside(k, x, y0, y1 int, from crewPoint, alone bool) {
 		spine := x + 2 + w + 1
 		belt := []crewPoint{from, {x, from.y}, {x, y0}, {spine, y0}}
 		p.path(0, rank, ink, belt...)
-		e := p.members(g.members, y1-y0-1, 2, true, [2]int{x + 2, spine + 2}, w, spine, y0+1, g.gone)
-		for _, i := range g.members {
-			if leg := mp.routes[i]; leg != nil {
-				mp.routes[i] = append(slices.Clone(belt), leg[1:]...)
-			}
-		}
+		e := p.members(g.members, y1-y0-1, 2, true, [2]int{x + 2, spine + 2}, w, spine, y0+1, belt)
 		if p.sel >= 0 && y1-e >= 7 {
 			p.openCard(p.sel, x+2, e+1, p.w-4-x, min(10, y1-e-1), false)
 		}
@@ -220,7 +191,7 @@ func (p *crewPen) stack(ids []int, x, w, y, y1 int, from crewPoint) int {
 			if i == p.sel {
 				p.openCard(i, x+2, y, w, h, true)
 			} else {
-				p.agentCard(i, x+2, y, w, h, false)
+				p.agentCard(i, x+2, y, w, h)
 			}
 		}
 		y += h
@@ -267,13 +238,7 @@ func (p *crewPen) openRows(i, w int) int {
 func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
 	n := &p.mod.nodes[i]
 	pal := &p.l.pal
-	if place {
-		p.card(i, x, y, w, h, true)
-	} else {
-		p.frame(x, y, w, h, crewLineOn, pal.AccentBright)
-		e := p.titleLine(n, x+1, y, w-2)
-		p.markName(x+4, y, e)
-	}
+	p.card(i, x, y, w, h, place)
 	end := y + h - 1
 	t, ink := p.saying(n)
 	if n.class == crewWorks || n.class == crewReview || n.class == crewQuiet {

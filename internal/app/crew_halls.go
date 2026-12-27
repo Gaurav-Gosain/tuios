@@ -147,7 +147,7 @@ func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
 		h := p.youCard(2, y0, yw, 40)
 		you = crewPoint{2 + yw/2, y0 + h - 1}
 		if at < 0 {
-			p.latest(2+yw+4, y0, p.w-2, h)
+			p.mails(2+yw+4, y0, p.w-2-(2+yw+4), h, 1)
 			return y0 + h, you, you
 		}
 		lw := min(66, p.w-2-lx)
@@ -155,7 +155,7 @@ func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
 		p.path(0, rank, ink, leg...)
 		mp.routes[at] = leg
 		p.headCard(at, p.leads(), lx, y0, lw, lh, headHall)
-		p.latest(lx+lw+4, y0, p.w-2, lh)
+		p.mails(lx+lw+4, y0, p.w-2-(lx+lw+4), lh, 1)
 		return y0 + max(h, lh), crewPoint{lx + lw/2, y0 + lh - 1}, you
 	}
 	wait := p.waiting()
@@ -186,26 +186,9 @@ func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
 	return y0 + 1, crewPoint{e + 3, y0}, you
 }
 
-func (p *crewPen) latest(x, y, right, h int) {
-	w := right - x
-	if w < 50 || len(p.mod.events) == 0 {
-		return
-	}
-	p.heading(x, y, w, "Latest", "")
-	names := min(w/2-3, 36)
-	for k, e := range p.mod.events {
-		if k >= h-1 {
-			return
-		}
-		p.mail(e, x, y+1+k, 6+names, 1, k == 0 && p.at-e.at < int64(crewPulseFresh))
-		p.text(x+7+names, y+1+k, right, ckTrunc(crewEventText(e), w-7-names), p.l.pal.FgMute)
-	}
-}
-
 func (p *crewPen) drawHalls(y0, y1 int) {
 	mp := &p.m.Inbox.ck.mp
 	mod := p.mod
-	p.markWay()
 	mp.cols = mp.columns()
 	tall := p.w >= 120 && y1-y0 >= 34
 	y, lead, you := p.hallTop(y0, tall)
