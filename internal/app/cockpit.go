@@ -1838,6 +1838,9 @@ func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
 	case config.ActionInboxJumpBack:
 		return m.CockpitJumpBack()
 	case config.ActionInboxGo:
+		if r, ok := m.cockpitSelected(); ok && r.item.DraftNotice() {
+			return m.CockpitGo(), true
+		}
 		if cmd, ok := m.cockpitChildGo(); ok {
 			return cmd, true
 		}

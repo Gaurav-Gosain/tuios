@@ -1423,6 +1423,9 @@ func (m *OS) InboxActivate() tea.Cmd {
 		}
 	}
 	m.inboxJump(it)
+	if w := m.GetFocusedWindow(); it.DraftNotice() && w != nil && w.ID == it.Window {
+		return m.EnterTerminalMode()
+	}
 	return nil
 }
 

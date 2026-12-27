@@ -47,7 +47,7 @@ func TestAHeldQueueSaysWhyAndEnds(t *testing.T) {
 				t.Errorf("%d questions at once, want none before ten minutes", asked)
 			}
 			d.queue.mu.Lock()
-			d.queue.panes[b].entries[0].waitAt = time.Now().Add(-queueDraftSurface)
+			d.queue.panes[b].entries[0].waitAt = time.Now().Add(-queueUnknownSurface)
 			d.queue.mu.Unlock()
 			eventually(t, "the Inbox asks the person", 5*time.Second, func() bool { return heldQuestions(d, b) == 1 })
 			if data, _ := os.ReadFile(got); len(data) != 0 {

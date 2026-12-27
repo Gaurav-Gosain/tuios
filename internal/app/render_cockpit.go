@@ -1173,6 +1173,10 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		ck.hits = append([]ckHit{{x0: cx, y0: top + y, x1: rx - 2, y1: top + y + 1, kind: ckHitAction, action: "artrow:" + r.key}}, ck.hits...)
 		rx = cx
 	}
+	if r.item.DraftNotice() && r.item.Count > 0 && r.lines == 1 {
+		c.text(ex+2, y, rx-1, ckSeg{t: draftLabel(r.item, rx-ex-3), fg: ink(pal.Attention), attrs: ckBold})
+		return
+	}
 	if r.inline {
 		m.drawRowLine2(c, l, r, e, nx+nameW, y, rx-1, ink)
 		return
@@ -1202,9 +1206,28 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 	m.drawRowLine2(c, l, r, e, nx, y+1, right, ink)
 }
 
+func draftLabel(it session.AttentionItem, width int) string {
+	if width >= ansi.StringWidth(it.Summary) {
+		return it.Summary
+	}
+	text := "Text holds " + strconv.Itoa(it.Count)
+	noun := " messages"
+	if it.Count == 1 {
+		noun = " message"
+	}
+	if len(text+noun) <= width {
+		return text + noun
+	}
+	return ckTrunc(text, max(0, width))
+}
+
 func (m *OS) drawRowLine2(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, x, y, right int, ink func(color.Color) color.Color) {
 	pal := l.pal
 	verb, rest, verbInk, rightSegs := m.ckRowLine2(l, r, e)
+	if r.item.DraftNotice() && r.item.Count > 0 {
+		c.text(x, y, right, ckSeg{t: draftLabel(r.item, right-x), fg: ink(pal.Attention), attrs: ckBold})
+		return
+	}
 	rx2 := right
 	need := ckLine2Need(verb, rest)
 	if r.hasItem && r.group != ckReview && r.item.Kind == session.AttentionApproval {
@@ -1647,7 +1670,7 @@ func ckItemVerb(it session.AttentionItem) (verb, rest string) {
 	case session.AttentionQuestion, session.AttentionAsk:
 		return "Asks", sum
 	case session.AttentionNotice:
-		if it.Summary == session.DraftHeldSummary {
+		if it.DraftNotice() {
 			return ckDraftVerb, sum
 		}
 		return "Notice", sum
