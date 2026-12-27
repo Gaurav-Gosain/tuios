@@ -217,3 +217,22 @@ func TestPromptLongQuestion(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptProtocolTruncation(t *testing.T) {
+	var sent sentPrompts
+	prefix := strings.Repeat("a", 117)
+	sent.add(sentPrompt{ID: "one"})
+	sent.typingAt("one", prefix+" first", time.UnixMilli(1000), promptPosition{Protocol: true})
+	turn := ReadAgentTurn{Key: "turn", Question: prefix + "...", AskedAt: 1001}
+	turn.joinSelf()
+	if got := answeringTurn(sent.snapshot(), "one", []ReadAgentTurn{turn}, true); got != 0 {
+		t.Fatalf("lost the answer to a truncated question: %d", got)
+	}
+	sent.add(sentPrompt{ID: "two"})
+	sent.typingAt("two", prefix+" second", time.UnixMilli(1000), promptPosition{Protocol: true})
+	for _, id := range []string{"one", "two"} {
+		if got := answeringTurn(sent.snapshot(), id, []ReadAgentTurn{turn}, true); got != ambiguousTurn {
+			t.Errorf("matched indistinguishable prompt %s to turn %d", id, got)
+		}
+	}
+}

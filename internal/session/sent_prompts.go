@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
@@ -100,6 +101,9 @@ func (s *sentPrompts) typingAt(id, text string, at time.Time, pos promptPosition
 	text, _ = invisible.StripHidden(text)
 	text = promptBody(text)
 	first, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	if pos.Protocol {
+		first = agentproto.RecordQuestion(text)
+	}
 	words, first := promptWords(text), promptWords(first)
 	cut := len(words) > sentWordsMax
 	var digest [sha256.Size]byte

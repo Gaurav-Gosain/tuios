@@ -75,7 +75,7 @@ func (m *finalMessage) trim() {
 
 func (s *Session) beginRecord(text string) *TurnRecord {
 	s.final = finalMessage{}
-	s.turn = TurnRecord{Key: rand.Text(), Conversation: s.conversation, Question: firstLine(text)}
+	s.turn = TurnRecord{Key: rand.Text(), Conversation: s.conversation, Question: RecordQuestion(text)}
 	s.turn.Controls = []string{"stop-turn"}
 	if _, ok := s.Agent.(turnSteerer); ok {
 		s.turn.Controls = append(s.turn.Controls, "steer-agent")

@@ -537,7 +537,7 @@ func (s *Session) startTurn(ctx context.Context, text string, turns chan turnRes
 		s.feed.resync()
 	}
 	s.toolPhase = nil
-	s.activity(Activity{Event: ActivityPrompt, Text: firstLine(text), Turn: s.beginRecord(text)})
+	s.activity(Activity{Event: ActivityPrompt, Text: RecordQuestion(text), Turn: s.beginRecord(text)})
 	go func() {
 		res, err := s.Agent.Prompt(ctx, text)
 		turns <- turnResult{res: res, err: err}
@@ -671,7 +671,8 @@ func lastParagraph(text string) string {
 	return summary
 }
 
-func firstLine(s string) string {
+// RecordQuestion returns the first line as a protocol pane records it.
+func RecordQuestion(s string) string {
 	for l := range strings.SplitSeq(clean(s), "\n") {
 		if l = oneLine(l); l != "" {
 			return ansi.Truncate(l, 120, "...")
