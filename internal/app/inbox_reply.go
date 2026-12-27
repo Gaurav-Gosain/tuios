@@ -831,14 +831,15 @@ func (m *OS) deliveryNotice(e sidebarAgentEntry) (session.AttentionItem, bool) {
 
 func deliveryFigures(it session.AttentionItem) []string {
 	n := strconv.Itoa(it.Count)
-	wait := n + " wait: "
+	messages := n + " messages"
 	if it.Count == 1 {
-		wait = "1 waits: "
+		messages = "1 message"
 	}
+	reason := "Pane too small"
 	if it.DraftNotice() {
-		return []string{wait + "text in box", wait + "box text", wait + "text", n + " held"}
+		reason = "Draft in prompt box"
 	}
-	return []string{wait + "too small", wait + "small", n + " held"}
+	return []string{reason + ", " + messages + " held", messages + " held", n + " held"}
 }
 
 func (m *OS) sidebarAgentQueuedFigures(e sidebarAgentEntry) ([]string, bool) {

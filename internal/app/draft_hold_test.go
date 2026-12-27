@@ -21,8 +21,8 @@ func TestDraftHoldsMail(t *testing.T) {
 		count               int
 		draft               bool
 	}{
-		{"draft", session.DraftSummary(3), "3 wait: ", 3, true},
-		{"small", session.SmallPaneSummary(2), "2 wait: ", 2, false},
+		{"draft", session.DraftSummary(3), "3 messages held", 3, true},
+		{"small", session.SmallPaneSummary(2), "2 messages held", 2, false},
 	} {
 		for _, width := range []int{80, 200} {
 			m := inboxOS(t, zeroSettle())
@@ -41,8 +41,11 @@ func TestDraftHoldsMail(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if got := deliveryLabel(it, 12); got != fmt.Sprintf("%d held", tc.count) {
+				t.Errorf("short delivery label: %q", got)
+			}
 			row, view := ansi.Strip(rail), ansi.Strip(frame)
-			if !strings.Contains(row, tc.rail) || tc.draft && !strings.Contains(row, "text") || !tc.draft && !strings.Contains(row, "small") || ansi.StringWidth(rail) > 27 ||
+			if !strings.Contains(row, tc.rail) || ansi.StringWidth(rail) > 27 ||
 				!strings.Contains(view, "open pane") || strings.Contains(view, "keep text and deliver") != tc.draft ||
 				!strings.Contains(view, tc.summary) && !strings.Contains(view, tc.rail) {
 				t.Errorf("%d: %s\n%s", width, row, view)
