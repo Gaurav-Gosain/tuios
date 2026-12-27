@@ -397,6 +397,10 @@ func attentionKey(kind, session, window string, thread uint64) string {
 	return class + "\x00" + session + "\x00" + window
 }
 
+func deliveryNoticeKey(session, window string) string {
+	return attentionKey("delivery", session, window, 0)
+}
+
 func attentionItemKey(it *AttentionItem) string {
 	switch it.Kind {
 	case AttentionOutbox:
@@ -416,6 +420,9 @@ func attentionItemKey(it *AttentionItem) string {
 	case AttentionErrored, AttentionNotice:
 		if it.Kind == AttentionNotice && it.Queued != "" {
 			return "queue\x00" + it.Session + "\x00" + it.Window + "\x00" + it.Queued
+		}
+		if it.DeliveryNotice() || it.Kind == AttentionNotice && strings.HasPrefix(it.Summary, queueHeldPrefix) {
+			return deliveryNoticeKey(it.Session, it.Window)
 		}
 		if it.Session == "" && it.Window == "" {
 			return "notice\x00" + it.Name
@@ -663,6 +670,9 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 	}
 
 	a.closeKeyLocked(attentionKey(AttentionNotice, sessionName, ev.Window, 0), AttentionClosedResolved)
+	if !fanReadyStates[state] {
+		a.closeKeyLocked(deliveryNoticeKey(sessionName, ev.Window), AttentionClosedResolved)
+	}
 	if state != AgentStateNeedsInput.Name() {
 		a.closeKeyLocked(attentionKey(AttentionApproval, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
@@ -761,6 +771,7 @@ func (a *attentionStore) closeWindow(sessionName, window string) {
 	for _, kind := range []string{AttentionApproval, AttentionErrored, AttentionFinished, AttentionResume, AttentionCommand, AttentionNotice} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
+	a.closeKeyLocked(deliveryNoticeKey(sessionName, window), AttentionClosedWindow)
 	a.closeKeyLocked(keptDraftKey(sessionName, window), AttentionClosedWindow)
 	a.releaseChildrenOfLocked(window)
 	for _, id := range a.sortedIDsLocked() {
@@ -779,6 +790,7 @@ func (a *attentionStore) closeExited(sessionName, window string) {
 	for _, kind := range []string{AttentionApproval, AttentionPlan, AttentionQuestion, AttentionNotice} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
+	a.closeKeyLocked(deliveryNoticeKey(sessionName, window), AttentionClosedWindow)
 	a.closeKeyLocked(keptDraftKey(sessionName, window), AttentionClosedWindow)
 	a.releaseChildrenOfLocked(window)
 	for _, id := range a.sortedIDsLocked() {
@@ -837,20 +849,19 @@ func (a *attentionStore) openHeldPrompt(sessionName string, w WindowState) strin
 }
 
 func (a *attentionStore) closeHeldPrompt(sessionName, window, summary string) {
-	a.closeSummary(AttentionQuestion, sessionName, window, func(s string) bool { return s == summary })
+	a.closeSummary(AttentionQuestion, attentionKey(AttentionQuestion, sessionName, window, 0), func(s string) bool { return s == summary })
 }
 
 func (a *attentionStore) closeNotice(sessionName, window, summary string) {
-	a.closeSummary(AttentionNotice, sessionName, window, func(s string) bool { return s == summary })
+	a.closeSummary(AttentionNotice, attentionKey(AttentionNotice, sessionName, window, 0), func(s string) bool { return s == summary })
 }
 
-func (a *attentionStore) closeSummary(kind, sessionName, window string, mine func(summary string) bool) {
+func (a *attentionStore) closeSummary(kind, key string, mine func(summary string) bool) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	key := attentionKey(kind, sessionName, window, 0)
 	if id, ok := a.snoozedKey[key]; ok {
 		if it := a.snoozed[id]; it.Kind == kind && mine(it.Summary) {
 			a.dropSnoozedLocked(id, AttentionClosedResolved)

@@ -105,3 +105,38 @@ func TestSmallPaneReadAgent(t *testing.T) {
 		t.Fatalf("read-agent did not explain the wait: %v", reply)
 	}
 }
+
+func TestDeliveryNoticeSurvivesReadyReports(t *testing.T) {
+	for _, summary := range []string{DraftSummary(1), SmallPaneSummary(1), queueHeldSummary(mailHeldBox)} {
+		a := newAttentionStore(func(streamEvent) {}, func() uint64 { return 0 })
+		w := &WindowState{ID: "agent"}
+		a.openDeliveryNotice("work", w, 1, summary, draftOffer{})
+		a.openNotice("work", w, "Another notice")
+		for _, state := range []AgentState{AgentStateIdle, AgentStateDone, AgentStateWorking} {
+			a.noteAgentState("work", SessionEvent{Window: w.ID, State: state.Name()})
+			found := false
+			for _, it := range a.items {
+				if it.Kind == AttentionNotice && it.Summary == summary {
+					found = true
+				}
+			}
+			if found != (state != AgentStateWorking) {
+				t.Errorf("after %s: %q present = %v", state, summary, found)
+			}
+		}
+	}
+}
+
+func TestMailWaitWithoutABoxGetsANotice(t *testing.T) {
+	p := newMailPane(t, "claude", "claude-code", "printf '\\033[?2004h'\n"+proofReadLine)
+	p.mail("first")
+	eventually(t, "the lead is told", 5*time.Second, p.toldLead(mailHeldBox))
+	q := &p.d.queue
+	q.mu.Lock()
+	q.panes[p.window].entries[0].waitAt = time.Now().Add(-queueUnknownSurface)
+	q.mu.Unlock()
+	p.d.deliverQueued(p.window)
+	if heldQuestions(p.d, p.window) != 1 {
+		t.Fatal("the Inbox does not show the wait")
+	}
+}

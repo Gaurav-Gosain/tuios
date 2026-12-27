@@ -496,7 +496,7 @@ func (e *queueEntry) waitsFor(why string) (changed bool) {
 }
 
 func (e *queueEntry) askNow() bool {
-	if e.mailWake || paneTooSmall(e.waits) || e.asked || e.waitAt.IsZero() || time.Since(e.waitAt) < queueUnknownSurface {
+	if paneTooSmall(e.waits) || e.asked || e.waitAt.IsZero() || time.Since(e.waitAt) < queueUnknownSurface {
 		return false
 	}
 	e.asked = true
@@ -593,7 +593,7 @@ func (d *Daemon) syncSmallNotice(sess *Session, window string) {
 	e := q.panes[window].smallWait()
 	q.mu.Unlock()
 	if e == nil {
-		d.attention.closeSummary(AttentionNotice, sess.Name(), window, isSmallSummary)
+		d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isSmallSummary)
 		return
 	}
 	target, ok := findWindowStatePtr(sess.GetState(), window)
@@ -623,7 +623,7 @@ func (d *Daemon) syncSmallNotice(sess *Session, window string) {
 			return
 		}
 	}
-	d.attention.closeSummary(AttentionNotice, sess.Name(), window, isSmallSummary)
+	d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isSmallSummary)
 }
 
 func (d *Daemon) refreshDraft(window string, since int64) {
@@ -668,13 +668,13 @@ func (d *Daemon) refreshDraft(window string, since int64) {
 		return
 	}
 	if n == 0 {
-		d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
+		d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isDraftSummary)
 		return
 	}
 	if changed {
 		d.attention.openDeliveryNotice(sess.Name(), target, n, DraftSummary(n), d.draftOffer(sess, target))
 		if !q.draftHeld(window) {
-			d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
+			d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isDraftSummary)
 		}
 	}
 }
@@ -685,7 +685,7 @@ func (a *attentionStore) refreshOffer(name, window string, offer draftOffer) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	id, ok := a.byKey[attentionKey(AttentionNotice, name, window, 0)]
+	id, ok := a.byKey[deliveryNoticeKey(name, window)]
 	if !ok || !a.items[id].DraftNotice() {
 		return
 	}
@@ -745,5 +745,5 @@ func (a *attentionStore) openQueueHeld(sessionName string, w *WindowState, why s
 }
 
 func (a *attentionStore) closeQueueHeld(sessionName, window string) {
-	a.closeSummary(AttentionNotice, sessionName, window, func(s string) bool { return strings.HasPrefix(s, queueHeldPrefix) })
+	a.closeSummary(AttentionNotice, deliveryNoticeKey(sessionName, window), func(s string) bool { return strings.HasPrefix(s, queueHeldPrefix) })
 }

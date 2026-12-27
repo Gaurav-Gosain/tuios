@@ -389,7 +389,7 @@ func (d *Daemon) publishQueued(windows ...string) {
 		})
 		d.syncSmallNotice(sess, window)
 		if !d.queue.draftHeld(window) {
-			d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
+			d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isDraftSummary)
 		}
 		if !d.queue.askedAbout(window) {
 			d.attention.closeQueueHeld(sess.Name(), window)
@@ -689,6 +689,9 @@ func (d *Daemon) deliverQueued(window string) {
 			d.tellMailHeld(sess, target, mailHeldDraft)
 		}
 		return
+	}
+	if changed {
+		go d.publishQueued(window)
 	}
 	if on, mail := q.log.state(); unready == "" && !e.marked && on && (mail || !e.mailWake) {
 		q.markLocked(window, e)

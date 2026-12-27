@@ -46,7 +46,7 @@ func TestMailBehindAHalfTypedLineAlarmsNobody(t *testing.T) {
 		t.Fatal(err)
 	}
 	eventually(t, "the mail arrives", 10*time.Second, func() bool { return strings.HasSuffix(p.received(), "\r") })
-	eventually(t, "the notice leaves", 5*time.Second, func() bool { return len(attentionOf(p.d, p.window)) == 0 })
+	eventually(t, "the notice leaves before the agent accepts the mail", 2*time.Second, func() bool { return len(attentionOf(p.d, p.window)) == 0 })
 }
 
 // TestTextThatTuiosTypedIsSentOn: the agent swallows Enter, so the text that
