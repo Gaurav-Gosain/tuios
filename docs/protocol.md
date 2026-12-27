@@ -2199,7 +2199,7 @@ printf '{"verb":"subscribe","params":{"types":["bell","window-exit"]}}\n' | nc -
 | `no_notes` | `send-review` found no unsent review notes for the pane. Nothing was typed. |
 | `hunk_changed` | `review-stage` or `review-revert` did not find the file or the hunk in the diff now. Nothing was changed. Read the diff again with the same `index` and `context`. |
 | `index_changed` | `review-stage` did not undo the call: the index changed after it. Nothing was changed. |
-| `whole_file_only` | `review-stage` stages a rename, a binary file or a file past the diff caps only whole, and `review-revert` does not revert one. Nothing was changed. Leave `hunk` and `lines` out to stage it. |
+| `whole_file_only` | `review-stage` stages a rename, a binary file, a file that became a link or a submodule (or the reverse), or a file past the diff caps only whole, and `review-revert` does not revert one. Nothing was changed. Leave `hunk` and `lines` out to stage it. |
 | `agent_writing` | `review-revert` refused: an agent that made a line of the hunk works now. Nothing was changed. Revert it once the agent is at rest, or send it a note. |
 | `revert_changed` | `review-revert` did not undo a revert: the file changed since, or the daemon no longer keeps that revert. Nothing was changed. |
 | `no_checkpoint` | The pane has no checkpoint by that number, or none at all. Nothing was read or changed. The hint lists the numbers it has. |

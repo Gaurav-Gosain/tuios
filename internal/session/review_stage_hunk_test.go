@@ -523,6 +523,32 @@ func TestStageHunkAsGitAdd(t *testing.T) {
 	}
 }
 
+// TestStageHunkOfATypeChange has a link that became a file. Its lines alone
+// would leave the text of the file in the index as the target of a link.
+func TestStageHunkOfATypeChange(t *testing.T) {
+	root := testutil.GitRepo(t)
+	path := filepath.Join(root, stageTestFile)
+	if err := os.Symlink("target", path); err != nil {
+		t.Skip(err)
+	}
+	testutil.Git(t, root, "add", "-A")
+	testutil.Git(t, root, "commit", "-q", "-m", "link")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	s := &stageRepo{t: t, root: root}
+	s.write("text\n")
+	files, err := s.diff(map[string]any{})
+	if err != nil || len(files) != 1 || len(files[0].Hunks) != 1 {
+		t.Fatalf("%v %v", files, err)
+	}
+	s.whole = files[0]
+	before := s.entry()
+	if _, err := s.press(0, false); err == nil || s.entry() != before {
+		t.Fatalf("stage: %v, the index has %q", err, s.entry())
+	}
+}
+
 // TestStageHunkRandom stages and unstages random hunks of random edits, some
 // of them staged in part first. TUIOS_STAGE_SEED is the first seed, and
 // TUIOS_STAGE_RUNS sets how many run. In a file of only two different lines a

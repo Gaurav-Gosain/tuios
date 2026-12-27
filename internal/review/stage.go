@@ -158,6 +158,19 @@ func (h *Hunk) Changes() []int {
 	return out
 }
 
+// TypeChanged says that one side of f is a link or a submodule and the other
+// is not. A patch of its lines does not carry that.
+func (f *File) TypeChanged() bool {
+	kind := func(mode string) string {
+		if strings.Trim(mode, "0") == "" {
+			return ""
+		}
+		return mode[:min(3, len(mode))]
+	}
+	a, b := kind(f.oldMode), kind(f.newMode)
+	return a != "" && b != "" && a != b
+}
+
 func (f *File) indexLacks(unstage bool) bool {
 	if unstage {
 		return f.Status == StatusDeleted
