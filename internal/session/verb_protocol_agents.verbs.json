@@ -795,6 +795,10 @@
         "description": "Read one turn with its key from the list. File keys include the conversation ID. A turn keeps its key after compaction."
       },
       {
+        "name": "earlier",
+        "description": "Include earlier messages from the agent in each turn. Omit the list parameter."
+      },
+      {
         "name": "answer_to",
         "description": "Read the answer to one prompt. Give the ID that send-text with submit, queue-prompt or ask-agent returned. Not with list or turn."
       },
@@ -826,7 +830,7 @@
       },
       {
         "name": "prompt",
-        "description": "With answer_to: id, status, taken, proof, sent_at (Unix milliseconds) and final. The status is queued, not-taken, working, asks, answered, stopped, gone or unclear. The proof is conversation when the text is in the record of the agent, and state when only the agent state changed. final means that the status does not change by itself. turns has the answer only when the status is answered."
+        "description": "With answer_to: id, status, taken, proof, sent_at (Unix milliseconds) and final. The status is queued, not-taken, working, asks, answered, stopped, gone, unclear or unknown. An unknown status means the record does not identify the prompt. The proof is conversation when the text is in the record of the agent, and state when only the agent state changed. final means that the status does not change by itself. turns has the answer only when the status is answered."
       },
       {
         "name": "open_turn",
@@ -842,7 +846,7 @@
       },
       {
         "name": "turns",
-        "description": "Finished turns, oldest first. Each has a key, harness, conversation and question. The question includes the sender for tuios mail. When started_by names a source, question gives the previous question for context. unsure indicates an uncertain start. continued means the turn continued after a compaction. The end is answered, stopped, compacted, failed, length, no-message or not-sure. A turn can include detail, answer and cut_chars. Times in asked_at, ended_at and said_at use Unix milliseconds."
+        "description": "Finished turns, oldest first. Each has a key, harness, conversation and question. The question includes the sender for tuios mail. When started_by names a source, question gives the previous question for context. unsure indicates an uncertain start. continued means the turn continued after a compaction. The end is answered, stopped, compacted, failed, length, no-message or not-sure. A turn can include detail, earlier, answer and cut_chars. Times in asked_at, ended_at and said_at use Unix milliseconds."
       },
       {
         "name": "untrusted",

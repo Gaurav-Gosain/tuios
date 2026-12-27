@@ -4113,6 +4113,9 @@ Use `--list` to find keys from this pane, including earlier conversations.
 Copy the full key to `--turn`. A turn that continued after a compaction
 keeps its key.
 
+Use `--earlier` to include earlier messages from the agent in the same turn.
+You can combine it with `--turn` or `--answer-to`. Protocol panes supply only the final answer.
+
 tuios keeps the last 256 KiB of a long answer. It searches the last 32 MiB
 of each file. For a longer turn, it looks further back for the question.
 Protocol panes keep up to 16 turns and 1 MiB of answers until the daemon
@@ -4128,6 +4131,7 @@ tuios read-agent [window] [flags]
 - `-w, --window <id-or-name>`: Target window (default: focused)
 - `--list <n>`: Print the last N finished turns, one line each, 1 to 50
 - `--turn <key>`: Print the turn with this key, as `--list` prints it
+- `--earlier`: Include earlier messages from the agent in each turn
 - `--answer-to <id>`: Print the answer to this prompt only, or its state
 - `--wait`: With `--answer-to`, wait until the answer is there or no answer will come
 - `--timeout <ms>`: With `--wait`, the longest wait (default 300000)

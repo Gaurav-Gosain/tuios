@@ -735,3 +735,62 @@ func checkLinkedAnswers(t *testing.T, precision time.Duration) {
 		}
 	}
 }
+
+func TestReadAgentEarlierMessages(t *testing.T) {
+	d, _, sess, c, _, w := queueFixture(t)
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	early := func(id, text string) string {
+		return recLine(t, map[string]any{"type": "assistant", "message": map[string]any{"id": id, "stop_reason": "tool_use", "content": []any{map[string]any{"type": "text", "text": text}}}})
+	}
+	body := ccRecord(t, "one", "previous", "other turn") + ccRecord(t, "two", "now", "") + early("a", "start API_KEY=abcdef123456") + early("b", "middle")
+	_, final, _ := strings.Cut(ccRecord(t, "two", "now", "finished"), "\n")
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, body+final)
+	read := func(earlier bool) map[string]any {
+		rows := readTurns(t, callP(c, t, "read-agent", map[string]any{"session": "work", "window": w, "turn": convA + ".two", "earlier": earlier}))
+		if len(rows) != 1 || rows[0]["answer"] != "finished" || strings.Contains(jsonParams(rows[0]), "thought") {
+			t.Fatalf("wrong answer: %v", rows)
+		}
+		return rows[0]
+	}
+	if read(false)["earlier"] != nil {
+		t.Fatal("default includes earlier messages")
+	}
+	row := read(true)
+	if got := fmt.Sprint(row["earlier"]); got != "[start API_KEY=[redacted] middle]" {
+		t.Fatalf("earlier messages: %v", row)
+	}
+	if read(false)["earlier"] != nil {
+		t.Fatal("cache exposed earlier messages")
+	}
+}
+
+func TestReadAgentOpenWithTool(t *testing.T) {
+	d, _, sess, c, _, w := queueFixture(t)
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	reportAs(t, sess, w, AgentStateWorking, "claude-code")
+	body := ccRecord(t, "one", "check", "") + recLine(t, map[string]any{"type": "assistant", "timestamp": "2026-12-23T10:00:01Z", "message": map[string]any{"id": "a", "stop_reason": "tool_use", "content": []any{map[string]any{"type": "text", "text": "checking"}, map[string]any{"type": "tool_use", "id": "t", "name": "Bash", "input": map[string]any{"command": "echo"}}}}})
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, body)
+	r := result(t, callP(c, t, "read-agent", map[string]any{"session": "work", "window": w, "earlier": true}))
+	open := r["open_turn"].(map[string]any)
+	if strings.Count(jsonParams(open), "checking") != 1 {
+		t.Errorf("last message must appear once: %v", open)
+	}
+}
+
+func TestReadAgentCodexEarlier(t *testing.T) {
+	d, _, sess, c, _, w := queueFixture(t)
+	agentInPane(t, d, sess, w, "codex", "sleep 600\n")
+	reportAs(t, sess, w, AgentStateWorking, "codex")
+	item := func(kind string, fields map[string]any) string {
+		return recLine(t, map[string]any{"timestamp": "2026-12-23T10:00:00Z", "type": kind, "payload": fields})
+	}
+	say := func(role, stage, text string) string {
+		return item("response_item", map[string]any{"type": "message", "role": role, "id": "id-" + text, "phase": stage, "content": []any{map[string]any{"type": "output_text", "text": text}}})
+	}
+	body := item("event_msg", map[string]any{"type": "task_started", "turn_id": "t1"}) + say("user", "", "question") + say("assistant", "commentary", "checking") + say("assistant", "commentary", "tested") + say("assistant", "final_answer", "done") + item("event_msg", map[string]any{"type": "task_complete", "turn_id": "t1", "last_agent_message": "done"})
+	joinRecord(t, sess, w, "codex", "codex-rollout", convA, body)
+	rows := readTurns(t, callP(c, t, "read-agent", map[string]any{"session": "work", "window": w, "earlier": true, "turn": convA + ".t1"}))
+	if len(rows) != 1 || fmt.Sprint(rows[0]["earlier"]) != "[checking tested]" || rows[0]["answer"] != "done" {
+		t.Errorf("wrong Codex output: %v", rows)
+	}
+}

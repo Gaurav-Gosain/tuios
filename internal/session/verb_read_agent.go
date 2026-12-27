@@ -74,6 +74,8 @@ type ReadAgentTurn struct {
 	// not-sure, and empty for a turn that is open.
 	End    string `json:"end"`
 	Detail string `json:"detail,omitempty"`
+	// Earlier holds the agent messages before the last one, in record order.
+	Earlier []string `json:"earlier,omitempty"`
 	// Answer is the final message. A list leaves it out. CutChars is how many
 	// characters of a very long one are left out before it.
 	Answer   string `json:"answer,omitempty"`
@@ -179,6 +181,9 @@ func conversationTurnsBytes(turns []ReadAgentTurn) int64 {
 		t := &turns[i]
 		n += int64(len(t.Key) + len(t.Harness) + len(t.Conversation) + len(t.Question) +
 			len(t.Started) + len(t.End) + len(t.Detail) + len(t.Answer) + len(t.Said) + len(t.path))
+		for _, text := range t.Earlier {
+			n += int64(len(text) + 16)
+		}
 		n += int64(len(t.keys)) * 16
 		for _, k := range t.keys {
 			n += int64(len(k))
@@ -294,7 +299,7 @@ func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTu
 			}
 			out[i] = ReadAgentTurn{
 				Key: questionKey(id, q.Key), Harness: c.harness, Conversation: id, Question: q.Text, AskedAt: q.AskedAt, EndedAt: q.EndedAt,
-				End: q.End, Detail: printableLine(oneline.Clip(q.Detail)), Answer: q.Answer, CutChars: q.CutFront, keys: keys, asks: q.Asks, path: c.path,
+				End: q.End, Detail: printableLine(oneline.Clip(q.Detail)), Earlier: q.Earlier, Answer: q.Answer, CutChars: q.CutFront, keys: keys, asks: q.Asks, path: c.path,
 				Started: q.Started, Unsure: q.Unsure, Continued: q.Continued,
 			}
 			if q.End != transcriptview.EndAnswered {
@@ -514,12 +519,28 @@ func (d *Daemon) noteReadFinish(cs *connState, window string, at int64) {
 	}
 }
 
+func (r *ReadAgentResult) showEarlier(show bool) *ReadAgentResult {
+	if !show {
+		for i := range r.Turns {
+			r.Turns[i].Earlier = nil
+		}
+		if r.Open != nil {
+			r.Open.Earlier = nil
+		}
+		if r.Later != nil {
+			r.Later.Earlier = nil
+		}
+	}
+	return r
+}
+
 func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
 		Window  string `json:"window"`
 		List    int    `json:"list"`
 		Turn    string `json:"turn"`
+		Earlier bool   `json:"earlier"`
 
 		AnswerTo string `json:"answer_to"`
 		Wait     string `json:"wait"`
@@ -529,6 +550,8 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		return nil, verr
 	}
 	switch {
+	case p.List > 0 && p.Earlier:
+		return nil, invalidParam("earlier", "Choose a turn before you request earlier messages. Omit list.")
 	case p.List < 0 || p.List > readAgentMaxList:
 		return nil, invalidParam("list", "list is 1 to "+strconv.Itoa(readAgentMaxList)+" finished turns")
 	case p.List > 0 && p.Turn != "":
@@ -542,7 +565,7 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 	case p.Timeout < 0:
 		return nil, invalidParam("timeout", "timeout is milliseconds and cannot be negative")
 	case p.AnswerTo != "":
-		return d.readAnswer(cs, p.Session, p.Window, p.AnswerTo, p.Wait, p.Timeout)
+		return d.readAnswer(cs, p.Session, p.Window, p.AnswerTo, p.Wait, p.Timeout, p.Earlier)
 	}
 	sess, verr := d.resolveVerbSession(cs, p.Session)
 	if verr != nil {
@@ -589,7 +612,7 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		} else {
 			out.Turns = turns[i : i+1]
 		}
-		return out, nil
+		return out.showEarlier(p.Earlier), nil
 	case p.List > 0:
 		out.finished(turns, want, func(t ReadAgentTurn) bool { return true })
 		for i := range out.Turns {
@@ -617,7 +640,7 @@ func (d *Daemon) verbReadAgent(cs *connState, params json.RawMessage) (any, *ver
 		out.Note = strings.TrimSpace(out.Note + " tuios searches the last 32 MiB of each file. Older turns can be missing.")
 	}
 	d.crewInteraction(cs, sess, "read", w.ID, "")
-	return out, nil
+	return out.showEarlier(p.Earlier), nil
 }
 
 func pickKey(turns []ReadAgentTurn, key string) int {

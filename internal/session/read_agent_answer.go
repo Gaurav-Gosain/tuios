@@ -59,7 +59,7 @@ func noPromptError(id, session string) *verbError {
 	return verbErrParam(ErrVerbInvalidParams, "tuios knows no prompt "+echoName(id)+" in session "+echoName(session), "answer_to", "Nothing was read. The daemon keeps the last 256 prompts and forgets them when it restarts. Name the session of the pane with -s. To see the turns of the agent, run tuios read-agent with --list.")
 }
 
-func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, timeout int) (any, *verbError) {
+func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, timeout int, earlier bool) (any, *verbError) {
 	p, known := d.queue.sent.get(id)
 	home := d.sessionHoldingWindow(p.Window)
 	if home == nil && known {
@@ -89,7 +89,7 @@ func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, tim
 	told := func(out *ReadAgentResult) (any, *verbError) {
 		d.crewInteraction(cs, sess, "read", p.Window, "")
 		d.noteReadFinish(cs, p.Window, out.finishedAt)
-		return out, nil
+		return out.showEarlier(earlier), nil
 	}
 	defer read()
 	if wait == "" {

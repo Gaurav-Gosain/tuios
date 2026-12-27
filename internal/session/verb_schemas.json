@@ -793,7 +793,7 @@
   },
   {
     "n": "read-agent",
-    "p": "session;window;list:int=0;turn;answer_to;wait{answer|taken};timeout:int=300000",
+    "p": "session;window;list:int=0;turn;earlier:bool=false;answer_to;wait{answer|taken};timeout:int=300000",
     "r": "session;window;name;state;prompt:object;open_turn:object;later_turn:object;note;turns:[]object;untrusted:bool"
   },
   {

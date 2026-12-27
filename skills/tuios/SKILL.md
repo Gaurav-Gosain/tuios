@@ -38,7 +38,7 @@ command. It opens the window manager.
 | I want to | Run |
 | --- | --- |
 | See the agents and their states | `tuios list-agents -s "$TUIOS_SESSION"` |
-| Read the last finished answer of an agent | `tuios read-agent -s "$TUIOS_SESSION" -w worker`. Check that the question in it is yours |
+| Read the last finished answer of an agent | `tuios read-agent -s "$TUIOS_SESSION" -w worker`. Check that the question in it is yours. Add `--earlier` to include earlier messages from the same turn. |
 | Give an agent work, and get the answer to it | `tuios tell-agent -s "$TUIOS_SESSION" worker 'Fix the retry test.'` prints an ID. Then `tuios read-agent -s "$TUIOS_SESSION" -w worker --answer-to ID --wait` |
 | List the panes in your session, including the sidebar pane | `tuios list-windows -s "$TUIOS_SESSION" --rail` |
 | Run a command in a new pane, and get its exit code | `tuios new-window -s "$TUIOS_SESSION" tests --cwd "$PWD" --no-focus --keep-open --wait -- ./run-tests.sh` |

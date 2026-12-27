@@ -21,6 +21,7 @@ type readAgentOptions struct {
 	window  string
 	list    int
 	turn    string
+	earlier bool
 	json    bool
 
 	answerTo string
@@ -45,6 +46,8 @@ func newReadAgentCommand() *cobra.Command {
 				return errors.New("--list is 1 to 50")
 			}
 			switch {
+			case o.earlier && o.list > 0:
+				return errors.New("omit --list to read earlier messages")
 			case o.answerTo != "" && (o.list > 0 || o.turn != ""):
 				return errors.New("give --answer-to without --list and --turn")
 			case o.answerTo == "" && (o.wait || c.Flags().Changed("timeout")):
@@ -61,6 +64,7 @@ func newReadAgentCommand() *cobra.Command {
 	addWindowFlag(cmd, &o.window)
 	cmd.Flags().IntVar(&o.list, "list", 0, "Print the last N finished turns, one line each, 1 to 50")
 	cmd.Flags().StringVar(&o.turn, "turn", "", "Print the turn with this key, as --list prints it")
+	cmd.Flags().BoolVar(&o.earlier, "earlier", false, "Include earlier messages from the agent in each turn")
 	cmd.Flags().StringVar(&o.answerTo, "answer-to", "", "Print the answer to the text with this ID, or what became of the text")
 	cmd.Flags().BoolVar(&o.wait, "wait", false, "With --answer-to: wait for the answer")
 	cmd.Flags().IntVar(&o.timeout, "timeout", 300000, "With --wait: milliseconds to wait")
@@ -70,6 +74,9 @@ func newReadAgentCommand() *cobra.Command {
 
 func runReadAgent(o readAgentOptions, w io.Writer) error {
 	params := map[string]any{"window": o.window}
+	if o.earlier {
+		params["earlier"] = true
+	}
 	if o.list > 0 {
 		params["list"] = o.list
 	}
@@ -163,6 +170,9 @@ func readAgentContext(t session.ReadAgentTurn) []string {
 	}
 	if t.Detail != "" {
 		lines = append(lines, "detail: "+plainLine(t.Detail))
+	}
+	for _, text := range t.Earlier {
+		lines = append(lines, "earlier message: "+strings.TrimRight(plainText(text), "\n"))
 	}
 	return lines
 }

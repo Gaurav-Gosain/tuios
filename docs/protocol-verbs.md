@@ -4297,6 +4297,7 @@ Read the newest finished answer and its question. Check that the question is you
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
 | `list` | int |  | `0` | List 1 to 50 finished turns without answers. The list can include earlier conversations in the same pane. |
 | `turn` | string |  |  | Read one turn with its key from the list. File keys include the conversation ID. A turn keeps its key after compaction. |
+| `earlier` | bool |  | `false` | Include earlier messages from the agent in each turn. Omit the list parameter. |
 | `answer_to` | string |  |  | Read the answer to one prompt. Give the ID that send-text with submit, queue-prompt or ask-agent returned. Not with list or turn. |
 | `wait` | string |  |  | With answer_to: wait for the answer (answer), or only until the agent took the prompt (taken). The wait also ends when the prompt needs a look or no answer will come. One of `answer` or `taken`. |
 | `timeout` | int |  | `300000` | With wait: the longest wait in milliseconds, at most one day. At the end of it the call returns the status as it is then. |
@@ -4307,11 +4308,11 @@ Read the newest finished answer and its question. Check that the question is you
 | `window` | string | The pane's window id. |
 | `name` | string | The pane's name. |
 | `state` | string | The state of the pane now. |
-| `prompt` | object | With answer_to: id, status, taken, proof, sent_at (Unix milliseconds) and final. The status is queued, not-taken, working, asks, answered, stopped, gone or unclear. The proof is conversation when the text is in the record of the agent, and state when only the agent state changed. final means that the status does not change by itself. turns has the answer only when the status is answered. |
+| `prompt` | object | With answer_to: id, status, taken, proof, sent_at (Unix milliseconds) and final. The status is queued, not-taken, working, asks, answered, stopped, gone, unclear or unknown. An unknown status means the record does not identify the prompt. The proof is conversation when the text is in the record of the agent, and state when only the agent state changed. final means that the status does not change by itself. turns has the answer only when the status is answered. |
 | `open_turn` | object | The latest open turn. For files, said and said_at give the latest message and its time. Do not use it as an answer. |
 | `later_turn` | object | The latest turn that ended without an answer after the selected answer. It has the same fields as a finished turn. |
 | `note` | string | The search limits or the reason why tuios found no answer. |
-| `turns` | []object | Finished turns, oldest first. Each has a key, harness, conversation and question. The question includes the sender for tuios mail. When started_by names a source, question gives the previous question for context. unsure indicates an uncertain start. continued means the turn continued after a compaction. The end is answered, stopped, compacted, failed, length, no-message or not-sure. A turn can include detail, answer and cut_chars. Times in asked_at, ended_at and said_at use Unix milliseconds. |
+| `turns` | []object | Finished turns, oldest first. Each has a key, harness, conversation and question. The question includes the sender for tuios mail. When started_by names a source, question gives the previous question for context. unsure indicates an uncertain start. continued means the turn continued after a compaction. The end is answered, stopped, compacted, failed, length, no-message or not-sure. A turn can include detail, earlier, answer and cut_chars. Times in asked_at, ended_at and said_at use Unix milliseconds. |
 | `untrusted` | bool | Always true: the text is the agent's. |
 
 ```json
