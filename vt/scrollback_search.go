@@ -607,7 +607,7 @@ func (e *Emulator) AppendScrollbackSelection(buf *strings.Builder, fromLine, fro
 				}
 				buf.Write(outBuf)
 				outBuf = outBuf[:0]
-				WriteSelectedLine(buf, sb.decodeLine(data), lo, hi, wraps, padded)
+				writePartialLine(buf, data, lo, hi, wraps, padded)
 			} else {
 				outBuf = appendSelectionWholeLine(outBuf, data, wraps, padded)
 			}
@@ -621,4 +621,19 @@ func (e *Emulator) AppendScrollbackSelection(buf *strings.Builder, fromLine, fro
 	if len(outBuf) > 0 {
 		buf.Write(outBuf)
 	}
+}
+
+func writePartialLine(buf *strings.Builder, data []byte, lo, hi int, wraps, padded bool) {
+	width, n := lineWidth(data)
+	var scratch [192]TextCell
+	cells := appendTextCells(scratch[:0], data[max(n, 0):], width)
+	if !wraps {
+		width = len(cells)
+	}
+	writeSelectedLine(buf, width, lo, hi, wraps, padded, func(x int) ([]byte, int) {
+		if x >= len(cells) {
+			return nil, 1
+		}
+		return cells[x].Content, cells[x].Width
+	})
 }

@@ -130,20 +130,30 @@ func (m *LineMatcher) find(index, n, width int, fn func(line, startCol, endCol i
 // of the line. A line that wraps goes on in the next one, so it keeps its
 // blanks and gets no newline, and with padded its last column is no text.
 func WriteSelectedLine(buf *strings.Builder, line uv.Line, lo, hi int, wraps, padded bool) {
-	if wraps && padded && len(line) > 0 {
-		line = line[:len(line)-1]
+	writeSelectedLine(buf, len(line), lo, hi, wraps, padded, func(x int) (string, int) {
+		return line[x].Content, line[x].Width
+	})
+}
+
+func writeSelectedLine[T string | []byte](buf *strings.Builder, n, lo, hi int, wraps, padded bool, cell func(int) (T, int)) {
+	if wraps && padded && n > 0 {
+		n--
 	}
-	if hi < 0 || hi >= len(line) {
-		hi = len(line) - 1
+	if hi < 0 || hi >= n {
+		hi = n - 1
 	}
 	if !wraps {
-		last := len(line) - 1
-		for last >= 0 && (line[last].Content == "" || line[last].Content == " ") {
+		last := n - 1
+		for last >= 0 {
+			text, _ := cell(last)
+			if len(text) != 0 && (len(text) != 1 || text[0] != ' ') {
+				break
+			}
 			last--
 		}
 		hi = min(hi, last)
 	}
-	WriteSelectedCells(buf, line, lo, hi)
+	writeSelectedCells(buf, max(lo, 0), hi, cell)
 	if !wraps {
 		buf.WriteByte('\n')
 	}
@@ -152,26 +162,35 @@ func WriteSelectedLine(buf *strings.Builder, line uv.Line, lo, hi int, wraps, pa
 // WriteSelectedCells writes the text of columns lo to hi of a line to buf. A
 // wide character is written whole when lo is its second column.
 func WriteSelectedCells(buf *strings.Builder, line uv.Line, lo, hi int) {
-	lo, hi = max(lo, 0), min(hi, len(line)-1)
-	for lo > 0 && lo <= hi && line[lo].Width == 0 && line[lo].Content == "" && line[lo-1].Width > 1 {
-		lo--
+	writeSelectedCells(buf, max(lo, 0), min(hi, len(line)-1), func(x int) (string, int) {
+		return line[x].Content, line[x].Width
+	})
+}
+
+func writeSelectedCells[T string | []byte](buf *strings.Builder, lo, hi int, cell func(int) (T, int)) {
+	if lo > 0 && lo <= hi {
+		text, width := cell(lo)
+		_, prev := cell(lo - 1)
+		if width == 0 && len(text) == 0 && prev > 1 {
+			lo--
+		}
 	}
 	covered := 0
 	for x := lo; x <= hi; x++ {
-		c := &line[x]
+		text, width := cell(x)
 		if covered > 0 {
 			covered--
-			if c.Content == "" {
+			if len(text) == 0 {
 				continue
 			}
 		}
-		if c.Content == "" {
+		if len(text) == 0 {
 			buf.WriteByte(' ')
 			continue
 		}
-		buf.WriteString(c.Content)
-		if c.Width > 1 {
-			covered = c.Width - 1
+		buf.Write([]byte(text))
+		if width > 1 {
+			covered = width - 1
 		}
 	}
 }
