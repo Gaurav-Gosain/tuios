@@ -228,7 +228,7 @@ func startFarRig(t *testing.T, viaHost bool, knobs, ready string, prepare func(f
 	clientLog := filepath.Join(t.TempDir(), "client.log")
 	host := newKittyHost()
 	args := []string{"connect", srv.uri("/work"), "--log", clientLog}
-	termEnv := []string{"TUIOS_SIXEL_GRAPHICS=0", "SSH_AUTH_SOCK="}
+	termEnv := []string{"TUIOS_KITTY_GRAPHICS=1", "TUIOS_SIXEL_GRAPHICS=0", "SSH_AUTH_SOCK="}
 	if viaHost {
 		args = []string{"attach", "--host", "far", "work"}
 		termEnv = append(termEnv, env...)

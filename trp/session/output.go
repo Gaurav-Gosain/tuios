@@ -242,7 +242,8 @@ type PaneOutputServe struct {
 	// that goes on the stream. It may block, which holds the stream at the
 	// reference until the server has sent the image bytes, and it may name a
 	// later image that draws over this one, so a client that cannot keep up
-	// skips frames in place of falling behind.
+	// skips frames in place of falling behind. A zero ImageRef omits an
+	// unavailable image without delaying the output after it.
 	Image func(ImageRef) ImageRef
 	// InputAck, when set, is called before each PaneOutput frame. When it
 	// returns true, an InputAck with that seq goes on the stream in the same
@@ -282,6 +283,10 @@ func ServePaneOutputRefs(ctx context.Context, st transport.Stream, s PaneOutputS
 			}
 			if s.Image != nil {
 				ref = s.Image(ref)
+				if len(ref.Hash) == 0 {
+					done++
+					continue
+				}
 			} else if s.Ref != nil {
 				s.Ref(ref)
 			}

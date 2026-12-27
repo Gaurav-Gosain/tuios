@@ -2,7 +2,10 @@ package trpserver
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
+	"io"
+	"net"
 	"testing"
 
 	"tuios.dev/trp/session"
@@ -95,4 +98,53 @@ func TestBudgetDropsAnotherPanesFrames(t *testing.T) {
 func sha(b []byte) []byte {
 	s := sha256.Sum256(b)
 	return s[:]
+}
+
+// The stream has taken the reference and the text after it from the ring.
+// Make the next frame evict that image before the stream looks up its pixels.
+func TestEvictedFrameDoesNotHoldPaneOutput(t *testing.T) {
+	const pane, keys, tail = "gif", "a=T,f=32", "\x1b[uGIF-2"
+	ring := session.NewOutputRing(1024)
+	a := &attachment{cs: &clientSession{}, rings: map[string]*session.OutputRing{pane: ring}}
+	ring.Dropped = a.images.drop
+	first := frameOf(1, 255)
+	a.images.budget = len(first)
+	hash, ok := a.addImage(pane, keys, ring, first)
+	if !ok {
+		t.Fatal("The first frame did not fit.")
+	}
+	ring.AddRef(imageRef(pane, keys, hash))
+	_, _ = ring.Write([]byte(tail))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	lc := &linkConn{ctx: ctx}
+	reader, writer := net.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	serve := session.PaneOutputServe{Pane: pane, Ring: ring, Image: func(ref session.ImageRef) session.ImageRef {
+		if _, ok := a.addImage(pane, keys, ring, frameOf(2, 255)); !ok || a.images.get(hash) != nil {
+			t.Error("The second frame did not evict the first frame.")
+		}
+		return a.imageFor(lc, ref)
+	}}
+	done := make(chan error, 1)
+	go func() {
+		done <- session.ServePaneOutputRefs(ctx, &pipeStream{Conn: writer}, serve)
+		_ = writer.Close()
+	}()
+	out, err := session.ReadPaneOutput(&pipeStream{Conn: reader})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out.Ref = func(ref session.ImageRef) {
+		t.Errorf("The client must wait for an evicted image %x before it can show the text.", ref.Hash)
+	}
+	got := make([]byte, len(tail))
+	if _, err := io.ReadFull(out, got); err != nil || string(got) != tail {
+		t.Fatalf("Got %q and %v. Want %q.", got, err, tail)
+	}
+	cancel()
+	if err := <-done; err != context.Canceled {
+		t.Fatal(err)
+	}
 }
