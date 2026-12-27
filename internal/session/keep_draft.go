@@ -73,6 +73,7 @@ func (d *Daemon) verbKeepDraft(cs *connState, params json.RawMessage) (any, *ver
 	if it.Harness == "codex" {
 		keep, restore = "\x01\x0b", "\x19"
 	}
+	kept := &keptDraft{Window: it.Window, Harness: it.Harness, Conv: it.offer.conv, Key: restore, PID: it.offer.pid, KeyAt: it.offer.keyAt}
 	_, release := pty.holdForDelivery()
 	defer release()
 	n, err := pty.writeNow([]byte(keep), func() *verbError {
@@ -92,8 +93,9 @@ func (d *Daemon) verbKeepDraft(cs *connState, params json.RawMessage) (any, *ver
 			return draftChanged()
 		}
 		return nil
-	}, nil)
+	}, func() { pty.keptDraft.Store(kept) })
 	if err != nil || n != len(keep) {
+		pty.keptDraft.Store(nil)
 		pty.keepingDraft.Store(false)
 		if v, ok := err.(*verbError); ok {
 			return nil, v
@@ -101,12 +103,21 @@ func (d *Daemon) verbKeepDraft(cs *connState, params json.RawMessage) (any, *ver
 		return nil, draftChanged()
 	}
 	d.nudgeQueued(it.Window)
-	go d.restoreKeptDraft(sess, pty, it, restore)
+	go d.restoreKeptDraft(sess, pty, kept, false)
 	return map[string]any{"id": it.ID}, nil
 }
 
-func (d *Daemon) restoreKeptDraft(sess *Session, pty *PTY, it AttentionItem, key string) {
+// keptDraft is a draft that the agent holds while the messages are delivered.
+// A live upgrade hands it to the new daemon.
+type keptDraft struct {
+	Window, Harness, Conv, Key string
+	PID                        int
+	KeyAt                      int64
+}
+
+func (d *Daemon) restoreKeptDraft(sess *Session, pty *PTY, kept *keptDraft, upgraded bool) {
 	defer pty.keepingDraft.Store(false)
+	window := kept.Window
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
 	for {
@@ -115,45 +126,70 @@ func (d *Daemon) restoreKeptDraft(sess *Session, pty *PTY, it AttentionItem, key
 			return
 		case <-ticker.C:
 		}
-		w, ok := findWindowStatePtr(sess.GetState(), it.Window)
-		if !ok || pty.IsExited() || pty.humanKeyAt.Load() != it.offer.keyAt || w.PTYID != it.offer.ptyID || w.AgentSessionID != it.offer.conv || w.AgentHarness != it.Harness || d.agentsOff.Load() {
+		w, ok := findWindowStatePtr(sess.GetState(), window)
+		if !ok || pty.IsExited() || pty.humanKeyAt.Load() != kept.KeyAt || w.PTYID != pty.ID || w.AgentSessionID != kept.Conv || w.AgentHarness != kept.Harness || d.agentsOff.Load() {
+			pty.keptDraft.Store(nil)
 			return
 		}
-		if d.queue.count(it.Window) > 0 || d.askTurns.busy(it.Window) {
+		if d.queue.count(window) > 0 || d.askTurns.busy(window) {
 			continue
+		}
+		if upgraded && d.mailWake.on.Load() {
+			// The new daemon queues the mail again after a pause.
+			if sum, _ := d.agents.unannounced(sess.ID, window); sum.pending > 0 {
+				continue
+			}
 		}
 		rest := d.readPaneRest(sess, w)
 		q := &d.queue
 		q.mu.Lock()
-		ready, _, _ := q.restLocked(rest, q.typed[it.Window].at, time.Now())
+		ready, _, _ := q.restLocked(rest, q.typed[window].at, time.Now())
 		q.mu.Unlock()
 		if !ready {
 			continue
 		}
+		over := false
 		_, release := pty.holdForDelivery()
-		_, _ = pty.writeNow([]byte(key), func() *verbError {
-			current, ok := findWindowStatePtr(sess.GetState(), it.Window)
-			if !ok || current.AgentStateAt != w.AgentStateAt || d.queue.count(it.Window) > 0 || d.askTurns.busy(it.Window) {
+		n, _ := pty.writeNow([]byte(kept.Key), func() *verbError {
+			current, ok := findWindowStatePtr(sess.GetState(), window)
+			if !ok || current.AgentStateAt != w.AgentStateAt || d.queue.count(window) > 0 || d.askTurns.busy(window) {
 				return draftChanged()
 			}
 			pid, front := d.agentInFront(sess, *current)
-			if !front || pid != it.offer.pid {
+			if !front || pid != kept.PID {
 				return draftChanged()
 			}
-			why, p := d.agentInput(sess, it.Window, inputSubmit)
-			if why != "" || p.protocol != "" || p.pty != pty || p.keyAt != it.offer.keyAt || p.conv != it.offer.conv || p.harness != it.Harness {
+			why, p := d.agentInput(sess, window, inputSubmit)
+			// Claude Code puts the draft back by itself after a prompt.
+			over = why == mailHeldDraft && kept.Harness == "claude-code"
+			if why != "" || p.protocol != "" || p.pty != pty || p.keyAt != kept.KeyAt || p.conv != kept.Conv || p.harness != kept.Harness {
 				return draftChanged()
 			}
-			box := d.readMailBox(sess, it.Window, pty, it.Harness)
+			box := d.readMailBox(sess, window, pty, kept.Harness)
 			if !box.Known || box.Cut || box.Draft || box.Form || box.Blocked {
 				return draftChanged()
 			}
 			return nil
 		}, func() {
+			pty.keptDraft.Store(nil)
 			pty.ownText.Store(0)
 			pty.priorDraft.Store(nil)
 		})
 		release()
-		return
+		if n > 0 || over {
+			pty.keptDraft.Store(nil)
+			return
+		}
+	}
+}
+
+// resumeKeptDrafts continues what the daemon before a live upgrade started.
+func (d *Daemon) resumeKeptDrafts() {
+	for _, sess := range d.manager.AllSessions() {
+		for _, pty := range sess.allPTYs() {
+			if kept := pty.keptDraft.Load(); kept != nil && pty.keepingDraft.CompareAndSwap(false, true) {
+				go d.restoreKeptDraft(sess, pty, kept, true)
+			}
+		}
 	}
 }

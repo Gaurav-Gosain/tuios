@@ -5315,8 +5315,8 @@ This replaces the previous entry in the Codex cut buffer.
 These keys require the default bindings in the agent.
 The queue waits for an empty box before it types.
 When the queue empties and the agent rests, tuios restores the draft with Ctrl+S in Claude Code or Ctrl+Y in Codex.
-If you type in the pane, tuios stops the automatic restore.
-Check the prompt box before you restore the draft yourself.
+A live upgrade of the daemon does not stop this.
+If you type in the pane, tuios stops the automatic restore. Claude Code then restores its own draft after the next prompt.
 
 For a pane with a known delay, `send-agent-message` and `read-agent` show when the wait started.
 The JSON field `wait.code` is `prompt_box_text` for a draft or `pane_too_small` for a pane that is too small.

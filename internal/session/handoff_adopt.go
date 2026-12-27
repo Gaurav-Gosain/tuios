@@ -224,6 +224,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	go d.followRestoredTranscripts()
 	d.resumeDelegations()
 	d.resumeQueues()
+	d.resumeKeptDrafts()
 	d.continueResumes()
 	for i, w := range m.Daemon.MailWakes {
 		m.Daemon.MailWakes[i].SID = cmp.Or(w.SID, ids[w.Session])
