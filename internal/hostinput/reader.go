@@ -360,7 +360,10 @@ func (f *readyFile) Read(p []byte) (int, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		f.target = s.drawn
-		s.read += n
+		if n > 0 && len(s.queued) > 0 {
+			f.target = s.queued[0].target
+		}
+		s.advance(n)
 		return n, err
 	}
 	defer s.mu.Unlock()
@@ -371,9 +374,13 @@ func (f *readyFile) Read(p []byte) (int, error) {
 		f.target = b.target
 	}
 	n, err := f.File.Read(p)
+	s.advance(n)
+	return n, err
+}
+
+func (s *targets) advance(n int) {
 	s.read += n
-	if len(s.queued) > 0 && s.read == s.queued[0].end {
+	for len(s.queued) > 0 && s.queued[0].end <= s.read {
 		s.queued = s.queued[1:]
 	}
-	return n, err
 }

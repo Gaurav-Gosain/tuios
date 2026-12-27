@@ -158,3 +158,45 @@ func TestDrawWhileAReadWaits(t *testing.T) {
 		t.Fatalf("read %d for %v, count %d", n, f.target, r.targets.read)
 	}
 }
+
+type lateFile struct {
+	*os.File
+	before func()
+}
+
+func (f *lateFile) Read(p []byte) (int, error) {
+	if f.before != nil {
+		f.before()
+		f.before = nil
+	}
+	return f.File.Read(p)
+}
+
+// TestInputArrivesAndADrawFollowsWhileAReadWaits: the waiting read takes the
+// bytes that the draw counted. The next read must still get its input.
+func TestInputArrivesAndADrawFollowsWhileAReadWaits(t *testing.T) {
+	src, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	defer w.Close()
+	r := &Reader{file: src}
+	r.Drawn(Target{Pane: "a"})
+	f := readyFile{targets: &r.targets, File: &lateFile{src, func() {
+		if _, err := w.WriteString("x"); err != nil {
+			t.Error(err)
+		}
+		r.Drawn(Target{Pane: "b"})
+	}}}
+	var data [8]byte
+	if n, err := f.Read(data[:]); n != 1 || err != nil || f.target.Pane != "a" {
+		t.Fatalf("first read: %d for %v, %v", n, f.target, err)
+	}
+	if _, err := w.WriteString("yz"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.Read(data[:]); n != 2 || err != nil || f.target.Pane != "b" {
+		t.Fatalf("second read: %d for %v, %v", n, f.target, err)
+	}
+}
