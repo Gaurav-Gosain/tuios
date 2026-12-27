@@ -42,6 +42,7 @@ type childWaitTable struct {
 	mu    sync.Mutex
 	waits map[string]*childWait
 	count atomic.Int32
+	clock *waitClock
 }
 
 func (t *childWaitTable) known(window, key string, may bool) bool {
@@ -89,13 +90,13 @@ func (t *childWaitTable) pauseWait(window string, over func(*childPause)) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if w := t.waits[window]; w != nil && w.pause == nil {
-		w.startPause(over)
+		w.startPause(t.clock, over)
 	}
 }
 
-func (w *childWait) startPause(over func(*childPause)) {
+func (w *childWait) startPause(clock *waitClock, over func(*childPause)) {
 	pause := new(childPause)
-	pause.timer = time.AfterFunc(childEndSettle, func() { over(pause) })
+	pause.timer = clock.AfterFunc(childEndSettle, func() { over(pause) })
 	w.pause = pause
 }
 
@@ -171,7 +172,7 @@ func (t *childWaitTable) restore(waits map[string]childWaitRecord, over func(str
 	for window, rec := range waits {
 		w := &childWait{childWaitRecord: rec}
 		if rec.Paused {
-			w.startPause(func(pause *childPause) { over(window, pause) })
+			w.startPause(t.clock, func(pause *childPause) { over(window, pause) })
 		}
 		t.waits[window] = w
 	}
@@ -262,8 +263,8 @@ func blankLines(lines []string) bool {
 	return !slices.ContainsFunc(lines, func(l string) bool { return strings.TrimSpace(l) != "" })
 }
 
-func promptUnsettled(w WindowState) bool {
-	return time.Since(time.Unix(0, w.AgentStateAt)) < childUnreadAfter
+func (d *Daemon) promptUnsettled(w WindowState) bool {
+	return d.clock.Since(time.Unix(0, w.AgentStateAt)) < childUnreadAfter
 }
 
 func (d *Daemon) childWaitRouted(window string, last bool) bool {
@@ -305,7 +306,7 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 		return true
 	}
 	if blocked != harness.PromptKindAuth && len(p.options) == 0 && blankLines(p.lines) {
-		if promptUnsettled(w) {
+		if d.promptUnsettled(w) {
 			return false
 		}
 		p.may, p.mayDeny, p.partial, p.unread = false, false, false, true
@@ -335,8 +336,8 @@ func (d *Daemon) childWaitRouted(window string, last bool) bool {
 	if !limited && !d.attention.limitParentHold(sess.Name(), window, hold) && !last {
 		return false
 	}
-	if full == nil && p.forPerson() && !p.expired() && promptUnsettled(w) {
-		time.AfterFunc(childUnreadAfter-time.Since(time.Unix(0, w.AgentStateAt)), func() {
+	if full == nil && p.forPerson() && !p.expired() && d.promptUnsettled(w) {
+		d.clock.AfterFunc(childUnreadAfter-d.clock.Since(time.Unix(0, w.AgentStateAt)), func() {
 			if d.ctx.Err() == nil {
 				d.childWaitLook(window)
 			}

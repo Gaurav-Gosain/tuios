@@ -68,7 +68,7 @@ var handoffFields = []struct {
 			hostDialStreams hostSwitchesMu federationMu hostsWatcher configMu setLinkAllow pluginAsksMu notify
 			hostedPanesMu approvalPeer hostedPeer hookStarts hookProc execGroupsMu toolBin dialFiles buffersOnce
 			uploadsMu leadMailMu fanVerifyStageMu shipMu wg wgMu wgClosed shutdownOnce wakes agentsSwitchMu
-			evidenceClock transcriptWatcher`,
+			clock transcriptWatcher`,
 		"read again from the config, the flags or the environment": `warmShells instance handoffRefusalWhy windowSize singleClient worktreePath sshAgent display agentAlerts
 			hooksWaiting federation fleet federationProblems configPath pluginsWaiting dirEnv approvalsWaiting
 			hostsWaiting grantsWidenedAtStart linkPolicies linkTableNames awake rex rexDir respondFromShell approvals
@@ -94,7 +94,7 @@ var handoffFields = []struct {
 		"lost":                                    "starting at reads closers limits",
 	}},
 	{childWaitTable{}, "waits count", map[string]string{
-		"a lock": "mu",
+		"a lock, or the clock of the daemon": "mu clock",
 	}},
 	{childWait{}, "childWaitRecord", map[string]string{
 		"a timer, made new for a wait that is paused": "pause",

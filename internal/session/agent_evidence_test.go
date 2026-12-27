@@ -39,7 +39,7 @@ func detectionRow(t *testing.T, sp string, verb, session, windowID string) map[s
 func TestEvidenceAgeUnderAFakeClock(t *testing.T) {
 	d, sp := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
 	var now atomic.Int64
-	d.evidenceClock = func() time.Time { return time.Unix(0, now.Load()) }
+	d.clock = &waitClock{now: func() time.Time { return time.Unix(0, now.Load()) }}
 
 	sess := makeSessionWithWindow(t, d, "age")
 	winID := sess.GetState().Windows[0].ID
@@ -115,7 +115,7 @@ func TestListAgentsNamesAHintedPaneHint(t *testing.T) {
 func TestEvidenceAgeFollowsOutputForAnInferredState(t *testing.T) {
 	d, sp := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
 	var now atomic.Int64
-	d.evidenceClock = func() time.Time { return time.Unix(0, now.Load()) }
+	d.clock = &waitClock{now: func() time.Time { return time.Unix(0, now.Load()) }}
 	sess := makeSessionWithWindow(t, d, "printing")
 	winID := sess.GetState().Windows[0].ID
 	ptyID := ptyIDOfWindow(t, sess, winID)

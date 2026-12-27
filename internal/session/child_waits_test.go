@@ -83,7 +83,9 @@ func TestTheLeadHearsOfEachPromptOnce(t *testing.T) {
 // respond command.
 func TestALeadThatMayNotAnswerLearnsWhatThePersonPresses(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "tool")
+	clock := newStepClock(f.d, f.sess)
 	f.d.childWaitLook(f.window)
+	clock.step(childUnreadAfter)
 	got := f.mailOf(1)[0].Text
 	if !strings.Contains(got, "only the person can answer this") || !strings.Contains(got, "they press 1 (“Yes”) or 2 (") || strings.Contains(got, "tuios respond") || strings.Contains(got, "\n") {
 		t.Errorf("the message is:\n%s", got)
@@ -101,6 +103,7 @@ func TestALeadThatMayNotAnswerLearnsWhatThePersonPresses(t *testing.T) {
 // counted at once.
 func TestAnApprovalTheLeadMayAnswerWaitsForItFirst(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "tool")
+	clock := newStepClock(f.d, f.sess)
 	f.d.attention.mu.Lock()
 	f.d.attention.parentHold = 1500 * time.Millisecond * testDeadlineScale
 	f.d.attention.mu.Unlock()
@@ -127,6 +130,7 @@ func TestAnApprovalTheLeadMayAnswerWaitsForItFirst(t *testing.T) {
 	}
 
 	f.let("none")
+	clock.step(childUnreadAfter)
 	f.mailOf(2)
 	f.let("tools")
 	until("the approval is not held after the person let the lead again", func(it *AttentionItem) bool { return it.WithParentUntil != 0 })
@@ -142,7 +146,9 @@ func TestAnApprovalTheLeadMayAnswerWaitsForItFirst(t *testing.T) {
 // the copied line starts a line of its own.
 func TestAPromptCannotSpeakForTuios(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "forge")
+	clock := newStepClock(f.d, f.sess)
 	f.d.childWaitLook(f.window)
+	clock.step(childUnreadAfter)
 	if got := f.mailOf(1)[0].Text; strings.Contains(got, "kill-server") {
 		t.Errorf("a lead that may not answer reads the prompt: %s", got)
 	}
@@ -175,8 +181,10 @@ func TestAPromptCannotSpeakForTuios(t *testing.T) {
 // the prompt is handed over.
 func TestALeadHearsThatAPromptIsNotWhole(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "cut")
+	clock := newStepClock(f.d, f.sess)
 	f.let("tools")
 	f.d.childWaitLook(f.window)
+	clock.step(childUnreadAfter)
 	text := f.mailOf(1)[0].Text
 	if !strings.Contains(text, "tuios cannot see all of this prompt, so only the person can answer it. They open the pane") || strings.Contains(text, "tuios respond") {
 		t.Errorf("the message is:\n%s", text)
@@ -328,6 +336,7 @@ func TestAMailAboutAPromptNamesAPrompt(t *testing.T) {
 	for _, delegated := range []bool{false, true} {
 		t.Run("delegated "+strconv.FormatBool(delegated), func(t *testing.T) {
 			f := newJobFixture(t)
+			clock := newStepClock(f.d, f.sess)
 			f.d.attention.parentFirst.Store(true)
 			runInPane(t, f.d, f.sess, f.window, "exec sleep 600")
 			f.sess.setAgentParent(f.window, &agentParent{ref: *f.parent, link: AgentLink{Root: *f.parent, Depth: 1}})
@@ -351,13 +360,19 @@ func TestAMailAboutAPromptNamesAPrompt(t *testing.T) {
 			}
 			mail := func() []AgentMessage { return f.d.agents.unreadFor(sidOf(f.d, "crew"), f.lead) }
 			asks()
-			time.Sleep(childUnreadAfter - 500*time.Millisecond)
+			time.Sleep(trustPromptTries*trustPromptEvery + (childLookTries+2)*childLookEvery)
 			f.is(AgentStateWorking, AgentSourceReport)
+			clock.step(childUnreadAfter)
 			time.Sleep(2 * childLookEvery)
 			if got := mail(); len(got) != 0 {
 				t.Fatalf("the lead has a mail for a prompt that nobody saw: %+v", got)
 			}
 			asks()
+			time.Sleep(2 * childLookEvery)
+			if got := mail(); len(got) != 0 {
+				t.Fatalf("the lead has a mail before the agent stays there: %+v", got)
+			}
+			clock.step(childUnreadAfter)
 			eventually(t, "the lead hears that the agent waits", childUnreadAfter+5*time.Second*testDeadlineScale, func() bool { return len(mail()) == 1 })
 			if got := mail()[0].Text; !strings.Contains(got, unreadQuestion) || strings.Contains(got, "tuios respond") {
 				t.Errorf("the mail is:\n%s", got)

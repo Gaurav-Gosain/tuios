@@ -36,7 +36,7 @@ func TestNewsOfRunningCommand(t *testing.T) {
 	activity(ActivityTool, start)
 	inbox := &endedCrew{t: t, d: d, c: dialVerb(t, sp), sess: s, lead: lead}
 	var clock atomic.Int64
-	d.evidenceClock = func() time.Time { return time.Unix(0, clock.Load()) }
+	d.clock = &waitClock{now: func() time.Time { return time.Unix(0, clock.Load()) }}
 	check := func(age time.Duration, want string) {
 		t.Helper()
 		now := start.Add(age + time.Second)

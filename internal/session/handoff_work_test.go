@@ -175,7 +175,7 @@ func TestHandoffRunningCommand(t *testing.T) {
 	}
 	next, worker := freshNewsWorker(t, s, m)
 	next.silent.ns.Store(int64(10 * time.Minute))
-	next.evidenceClock = func() time.Time { return now }
+	next.clock = &waitClock{now: func() time.Time { return now }}
 	if next.activity.has(worker.ID, w.ID) {
 		t.Fatal("The new daemon replayed the activity log.")
 	}

@@ -298,7 +298,7 @@ type Daemon struct {
 	usage          usageCache
 	crewMeter      crewMeter
 
-	evidenceClock func() time.Time
+	clock *waitClock
 
 	transcriptWatcher *lazyTranscriptWatcher
 

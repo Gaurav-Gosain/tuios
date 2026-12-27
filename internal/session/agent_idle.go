@@ -30,6 +30,7 @@ type idleGate struct {
 	seen    map[string]harnessSeen
 	timers  map[string]*time.Timer
 	signIns map[string]time.Time
+	clock   *waitClock
 }
 
 func (g *idleGate) signInWait(windowID string, asks bool, now time.Time) time.Duration {
@@ -47,7 +48,7 @@ func (g *idleGate) signInWait(windowID string, asks bool, now time.Time) time.Du
 		since = now
 		g.signIns[windowID] = now
 	}
-	return max(signInSettle-now.Sub(since), 0)
+	return max(signInSettle-g.clock.Since(since), 0)
 }
 
 func (g *idleGate) noteHarnessSeen(windowID, harness string, now time.Time) {
@@ -122,7 +123,7 @@ func (g *idleGate) schedule(windowID string, after time.Duration, look func()) {
 	if t := g.timers[windowID]; t != nil {
 		t.Stop()
 	}
-	g.timers[windowID] = time.AfterFunc(after, look)
+	g.timers[windowID] = g.clock.AfterFunc(after, look)
 }
 
 func (g *idleGate) forget(windowID string) {
