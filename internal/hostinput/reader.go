@@ -354,6 +354,15 @@ type readyFile struct {
 func (f *readyFile) Read(p []byte) (int, error) {
 	s := f.targets
 	s.mu.Lock()
+	if waiting(f.File) == 0 {
+		s.mu.Unlock()
+		n, err := f.File.Read(p)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		f.target = s.drawn
+		s.read += n
+		return n, err
+	}
 	defer s.mu.Unlock()
 	f.target = s.drawn
 	if len(s.queued) > 0 {

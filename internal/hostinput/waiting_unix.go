@@ -4,10 +4,9 @@ package hostinput
 
 import (
 	"golang.org/x/sys/unix"
-	"os"
 )
 
-func waiting(f *os.File) int {
+func waiting(f interface{ Fd() uintptr }) int {
 	n, _ := unix.IoctlGetInt(int(f.Fd()), fionread)
 	return n
 }

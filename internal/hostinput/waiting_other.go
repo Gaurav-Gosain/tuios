@@ -2,8 +2,6 @@
 
 package hostinput
 
-import "os"
-
-func waiting(*os.File) int { return 0 }
+func waiting(interface{ Fd() uintptr }) int { return 0 }
 
 const waitsForReadiness = false

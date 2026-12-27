@@ -121,3 +121,40 @@ func TestDrawDuringRead(t *testing.T) {
 		t.Fatalf("read for %v, visible %v, count %d", f.target, r.Visible(), r.targets.read)
 	}
 }
+
+// TestDrawWhileAReadWaits: the input that was ready is gone when the read
+// starts. The read waits without holding back a draw.
+func TestDrawWhileAReadWaits(t *testing.T) {
+	src, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	defer w.Close()
+	r := &Reader{file: src}
+	r.Drawn(Target{Pane: "a"})
+	f := readyFile{File: src, targets: &r.targets}
+	read := make(chan int)
+	go func() {
+		var data [1]byte
+		n, _ := f.Read(data[:])
+		read <- n
+	}()
+	time.Sleep(50 * time.Millisecond)
+	drawn := make(chan struct{})
+	go func() {
+		r.Drawn(Target{Pane: "b"})
+		close(drawn)
+	}()
+	select {
+	case <-drawn:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the read holds the draw back")
+	}
+	if _, err := w.WriteString("x"); err != nil {
+		t.Fatal(err)
+	}
+	if n := <-read; n != 1 || f.target.Pane != "b" || r.targets.read != 1 {
+		t.Fatalf("read %d for %v, count %d", n, f.target, r.targets.read)
+	}
+}
