@@ -46,20 +46,20 @@ replace tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67 => ./cell
 
 replace tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081 => ./cellstr
 
-replace tuios.dev/loom v0.2.3-0.20261227004728-c1865a1b9f90 => ./loom
-
 replace tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81 => ./plot
-
-replace tuios.dev/sketch v0.4.1-0.20261227004719-fb25b7d0871c => ./sketch
 
 replace tuios.dev/ui v0.0.0-20261227004708-8739b3d31c81 => ./ui
 
 replace tuios.dev/ui/chart v0.0.0-20261227004719-fb25b7d0871c => ./ui/chart
-
-replace tuios.dev/ui/cli v0.0.0-20261227004737-536f66cf452c => ./ui/cli
 
 replace tuios.dev/trp v0.0.0-20261227022917-7716210fccf4 => ./trp
 
 replace tuios.dev/harness v0.0.0-20261227035210-3ff32e39acba => ./harness
 
 replace tuios.dev/vt v0.3.4-0.20261227062517-c7086eb0440f => ./vt
+
+replace tuios.dev/loom v0.2.3-0.20261227085455-0cf3976df785 => ./loom
+
+replace tuios.dev/sketch v0.4.1-0.20261227071120-6b77e8ce70c6 => ./sketch
+
+replace tuios.dev/ui/cli v0.0.0-20261227085517-326fa5698301 => ./ui/cli
