@@ -2591,8 +2591,12 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case ReviewDiffMsg:
-		if msg.Live && msg.Gen == m.review.gen && m.review.editor != nil {
-			m.review.live.reading = false
+		if msg.Gen == m.review.gen && m.review.editor != nil {
+			if msg.Live {
+				m.review.live.reading = false
+			} else {
+				m.review.loading = false
+			}
 			return m, m.reviewLiveRead()
 		}
 		m.applyReviewDiff(msg)

@@ -99,6 +99,8 @@ const (
 type reviewEditor struct {
 	kind                    reviewEditorKind
 	draft                   string
+	saving                  bool
+	saveErr                 string
 	automated               bool
 	noteID                  string
 	path, side, quote, hunk string
@@ -138,6 +140,7 @@ type reviewState struct {
 	query         reviewQuery
 	diff          *reviewDiffResult
 	notes         []review.Note
+	notesVersion  uint64
 	files         []reviewFileEntry
 	file          int
 	listFocus     bool
@@ -214,10 +217,11 @@ func (m *OS) reviewOpensUncommitted() bool {
 type ReviewDiffMsg struct {
 	// Live marks a read the live review made: it keeps the place, and says
 	// nothing while it runs. See review_live.go.
-	Live  bool
-	Gen   uint64
-	Query reviewQuery
-	Diff  *reviewDiffResult
+	Live         bool
+	notesVersion uint64
+	Gen          uint64
+	Query        reviewQuery
+	Diff         *reviewDiffResult
 	// Fan is the pane's fan, read when the review opened; nil when it is in
 	// none or it was not asked.
 	Fan      *reviewFanResult
@@ -434,13 +438,13 @@ func (m *OS) CloseReview() {
 
 func (m *OS) reviewLoadCmd(q reviewQuery, probeFan bool) tea.Cmd {
 	call := m.reviewCaller()
-	gen := m.review.gen
+	gen, notesVersion := m.review.gen, m.review.notesVersion
 	params := reviewQueryParams(q)
 	if q.Against == "" {
 		params["origins"], params["paged"] = true, true
 	}
 	return func() tea.Msg {
-		msg := ReviewDiffMsg{Gen: gen, Query: q, ProbeFan: probeFan}
+		msg := ReviewDiffMsg{Gen: gen, Query: q, ProbeFan: probeFan, notesVersion: notesVersion}
 		res, err := reviewDiffCall(call, params)
 		if err != nil {
 			msg.Err = err
@@ -537,7 +541,9 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 	r.diff = msg.Diff
 	r.reviewKeepPages(prev)
 	r.hunks, r.stageMarks = nil, nil
-	r.notes = msg.Diff.Notes
+	if msg.notesVersion == r.notesVersion {
+		r.notes = msg.Diff.Notes
+	}
 	r.query = msg.Query
 	if r.query.Window == "" {
 		r.query.Window = msg.Diff.Window
@@ -545,7 +551,6 @@ func (m *OS) applyReviewDiff(msg ReviewDiffMsg) {
 	if msg.ProbeFan {
 		r.fan = msg.Fan
 	}
-	r.editor = nil
 	r.rebuildFiles()
 	if samePlace {
 		r.file = 0
@@ -664,7 +669,7 @@ func (r *reviewState) notesOn(path string) []int {
 func (m *OS) ReviewClose() tea.Cmd {
 	r := &m.review
 	if r.editor != nil {
-		r.editor = nil
+		m.ReviewEditorCancel()
 		return nil
 	}
 	if r.backToCompare && r.compare != nil {
@@ -963,6 +968,10 @@ func (m *OS) reviewNoteCmd(action string, params map[string]any) tea.Cmd {
 			msg.Err = err
 			return msg
 		}
+		if action != "remove" && len(res.Notes) == 0 {
+			msg.Err = errors.New("The daemon returned no notes.")
+			return msg
+		}
 		msg.Notes = res.Notes
 		return msg
 	}
@@ -973,10 +982,22 @@ func (m *OS) applyReviewNotes(msg ReviewNotesMsg) {
 	if msg.Gen != r.gen || !r.open {
 		return
 	}
-	if msg.Err != nil {
-		m.reviewNotify("The note was not saved: "+reviewErrorText(msg.Err), "error", m.Settings.NotificationDuration*2)
+	if msg.Action == "remove" {
+		if msg.Err != nil {
+			m.reviewNotify("Could not remove the note. "+reviewErrorText(msg.Err), "error", m.Settings.NotificationDuration*2)
+			return
+		}
+	} else if ed := r.editor; ed != nil && ed.saving {
+		ed.saving = false
+		if msg.Err != nil {
+			ed.saveErr = "Could not save the note. Press Enter to try again. " + reviewErrorText(msg.Err)
+			return
+		}
+		r.editor = nil
+	} else {
 		return
 	}
+	r.notesVersion++
 	r.notes = msg.Notes
 	path := ""
 	if e := r.currentFile(); e != nil {
@@ -1054,6 +1075,7 @@ func (m *OS) applyReviewSent(msg ReviewSentMsg) {
 		return
 	}
 	if msg.Gen == r.gen {
+		r.notesVersion++
 		now := time.Now().UnixNano()
 		for i := range r.notes {
 			if slices.Contains(msg.IDs, r.notes[i].ID) {
@@ -1126,7 +1148,7 @@ func (m *OS) ReviewBasePrompt() {
 // ReviewEditorType appends typed text to the open editor.
 func (m *OS) ReviewEditorType(text string) {
 	ed := m.review.editor
-	if ed == nil || text == "" {
+	if ed == nil || ed.saving || text == "" {
 		return
 	}
 	if m.ProcessingRemoteKeys {
@@ -1147,7 +1169,7 @@ func (m *OS) ReviewEditorType(text string) {
 // ReviewEditorBackspace removes the last rune of the editor's text.
 func (m *OS) ReviewEditorBackspace() {
 	ed := m.review.editor
-	if ed == nil || ed.draft == "" {
+	if ed == nil || ed.saving || ed.draft == "" {
 		return
 	}
 	if m.ProcessingRemoteKeys {
@@ -1161,7 +1183,7 @@ func (m *OS) ReviewEditorBackspace() {
 // rule of DropLastWord.
 func (m *OS) ReviewEditorDeleteWord() {
 	ed := m.review.editor
-	if ed == nil || ed.draft == "" {
+	if ed == nil || ed.saving || ed.draft == "" {
 		return
 	}
 	if m.ProcessingRemoteKeys {
@@ -1172,7 +1194,9 @@ func (m *OS) ReviewEditorDeleteWord() {
 
 // ReviewEditorCancel drops what the editor holds.
 func (m *OS) ReviewEditorCancel() {
-	m.review.editor = nil
+	if ed := m.review.editor; ed != nil && !ed.saving {
+		m.review.editor = nil
+	}
 }
 
 // ReviewEditorSubmit saves what the editor holds: a note, a base to diff
@@ -1180,7 +1204,7 @@ func (m *OS) ReviewEditorCancel() {
 func (m *OS) ReviewEditorSubmit() tea.Cmd {
 	r := &m.review
 	ed := r.editor
-	if ed == nil {
+	if ed == nil || ed.saving {
 		return nil
 	}
 	text := strings.TrimSpace(ed.draft)
@@ -1208,15 +1232,17 @@ func (m *OS) ReviewEditorSubmit() tea.Cmd {
 		return nil
 	}
 	if ed.automated || m.ProcessingRemoteKeys {
-		r.editor = nil
-		m.reviewNotify("A note that send-keys typed is not saved: "+reviewRemoteRefusal, "error", m.Settings.NotificationDuration)
+		ed.saveErr = "A remote key cannot save a note. Use your keyboard."
+		if ed.automated {
+			ed.saveErr = "A remote key changed the note. Press Esc and type the note again."
+		}
 		return nil
 	}
 	nonce, ok := m.reviewNonce()
 	if !ok {
 		return nil
 	}
-	r.editor = nil
+	ed.saving, ed.saveErr = true, ""
 	if ed.noteID != "" {
 		params := map[string]any{"id": ed.noteID, "text": text, "human_nonce": nonce}
 		if ed.toChanged {

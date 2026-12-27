@@ -157,7 +157,7 @@ func (m *OS) ReviewEditorAt() bool {
 
 func (m *OS) reviewNextReceiver() {
 	ed := m.review.editor
-	if ed == nil || ed.kind != reviewEditNote {
+	if ed == nil || ed.saving || ed.kind != reviewEditNote {
 		return
 	}
 	if m.ProcessingRemoteKeys {
