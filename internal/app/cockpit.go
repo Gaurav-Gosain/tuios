@@ -463,7 +463,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		if r.agent >= 0 {
 			e = list[r.agent]
 		}
-		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached" || e.waitsOnJob())
+		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached" || e.DraftHeld || e.waitsOnJob())
 		if (g == ckIdle || g == ckSettled) && !chainWaits || g == ckSnoozed || r.kind == ckRowNote || r.attempt || !m.ckHasLine2(r, e) {
 			return 1
 		}
@@ -1838,7 +1838,7 @@ func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
 	case config.ActionInboxJumpBack:
 		return m.CockpitJumpBack()
 	case config.ActionInboxGo:
-		if r, ok := m.cockpitSelected(); ok && r.item.DraftNotice() {
+		if r, ok := m.cockpitSelected(); ok && r.item.DeliveryNotice() {
 			return m.CockpitGo(), true
 		}
 		if cmd, ok := m.cockpitChildGo(); ok {

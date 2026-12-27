@@ -326,9 +326,19 @@ func runSendAgentMessage(sessionName, to, from, subject, text string, replyTo ui
 }
 
 func printAgentWait(w io.Writer, wait *session.AgentWait) {
-	if wait != nil && wait.Code == "prompt_box_text" {
-		fmt.Fprintln(w, "waits: text in the prompt box since "+time.UnixMilli(wait.Since).Format("15:04"))
+	if wait == nil {
+		return
 	}
+	var why string
+	switch wait.Code {
+	case "prompt_box_text":
+		why = "text in the prompt box"
+	case "pane_too_small":
+		why = "pane too small"
+	default:
+		return
+	}
+	fmt.Fprintln(w, "waits: "+why+" since "+time.UnixMilli(wait.Since).Format("15:04"))
 }
 
 func printSentAgentMessage(t *verbTarget, raw json.RawMessage, jsonOutput bool) error {

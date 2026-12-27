@@ -471,6 +471,9 @@ func (q *agentQueues) endDraftLocked(pq *paneQueue) {
 }
 
 func (e *queueEntry) waitsFor(why string) (changed bool) {
+	if paneTooSmall(why) != paneTooSmall(e.waits) {
+		e.waitAt, e.asked, e.smallN = time.Time{}, false, 0
+	}
 	switch {
 	case why == mailHeldDraft || why != mailHeldScreen && !mailUnproven(why):
 		e.waitAt, e.asked = time.Time{}, false
@@ -483,7 +486,7 @@ func (e *queueEntry) waitsFor(why string) (changed bool) {
 }
 
 func (e *queueEntry) askNow() bool {
-	if e.mailWake || e.asked || e.waitAt.IsZero() || time.Since(e.waitAt) < queueUnknownSurface {
+	if e.mailWake || paneTooSmall(e.waits) || e.asked || e.waitAt.IsZero() || time.Since(e.waitAt) < queueUnknownSurface {
 		return false
 	}
 	e.asked = true
@@ -534,6 +537,85 @@ func (it AttentionItem) DraftNotice() bool {
 	return it.Kind == AttentionNotice && isDraftSummary(it.Summary)
 }
 
+const smallPanePrefix = "The pane is too small to deliver "
+
+func SmallPaneSummary(n int) string {
+	if n == 1 {
+		return smallPanePrefix + "1 message."
+	}
+	return smallPanePrefix + strconv.Itoa(n) + " messages."
+}
+
+func isSmallSummary(s string) bool { return strings.HasPrefix(s, smallPanePrefix) }
+
+func (it AttentionItem) DeliveryNotice() bool {
+	return it.Kind == AttentionNotice && (isDraftSummary(it.Summary) || isSmallSummary(it.Summary))
+}
+
+func paneTooSmall(why string) bool { return why == mailHeldSmall || why == mailHeldCut }
+
+func (pq *paneQueue) smallWait() *queueEntry {
+	if pq != nil && pq.draftSince == 0 && len(pq.entries) > 0 {
+		e := pq.entries[0]
+		if paneTooSmall(e.waits) && (e.state == queueWaiting || e.state == queueDelivering) {
+			return e
+		}
+	}
+	return nil
+}
+
+func (pq *paneQueue) pendingCount(mail int) int {
+	n := 0
+	for _, e := range pq.entries {
+		if e.mailWake {
+			n += mail
+			mail = 0
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
+func (d *Daemon) syncSmallNotice(sess *Session, window string) {
+	q := &d.queue
+	q.mu.Lock()
+	e := q.panes[window].smallWait()
+	q.mu.Unlock()
+	if e == nil {
+		d.attention.closeSummary(AttentionNotice, sess.Name(), window, isSmallSummary)
+		return
+	}
+	target, ok := findWindowStatePtr(sess.GetState(), window)
+	if !ok {
+		return
+	}
+	sum, _ := d.agents.unannounced(sess.ID, window)
+	q.mu.Lock()
+	pq := q.panes[window]
+	if pq.smallWait() != e || time.Since(e.waitAt) < draftSurfaceFor() {
+		q.mu.Unlock()
+		return
+	}
+	n := pq.pendingCount(sum.pending)
+	changed := e.smallN != n
+	e.smallN = n
+	q.mu.Unlock()
+	if !changed {
+		return
+	}
+	if n > 0 {
+		d.attention.openDeliveryNotice(sess.Name(), target, n, SmallPaneSummary(n), draftOffer{})
+		q.mu.Lock()
+		active := q.panes[window].smallWait() != nil
+		q.mu.Unlock()
+		if active {
+			return
+		}
+	}
+	d.attention.closeSummary(AttentionNotice, sess.Name(), window, isSmallSummary)
+}
+
 func (d *Daemon) refreshDraft(window string, since int64) {
 	if d.ctx.Err() != nil {
 		return
@@ -563,14 +645,7 @@ func (d *Daemon) refreshDraft(window string, since int64) {
 		d.publishQueued(window)
 		return
 	}
-	n := 0
-	for _, e := range pq.entries {
-		if e.mailWake {
-			n += sum.pending
-		} else {
-			n++
-		}
-	}
+	n := pq.pendingCount(sum.pending)
 	if pq.surface != nil {
 		pq.surface.Stop()
 	}
@@ -583,14 +658,14 @@ func (d *Daemon) refreshDraft(window string, since int64) {
 		return
 	}
 	if changed {
-		d.attention.openDraft(sess.Name(), target, n, d.draftOffer(sess, target))
+		d.attention.openDeliveryNotice(sess.Name(), target, n, DraftSummary(n), d.draftOffer(sess, target))
 		if !q.draftHeld(window) {
 			d.attention.closeSummary(AttentionNotice, sess.Name(), window, isDraftSummary)
 		}
 	}
 }
 
-func (a *attentionStore) openDraft(name string, w *WindowState, n int, offer draftOffer) {
+func (a *attentionStore) openDeliveryNotice(name string, w *WindowState, n int, summary string, offer draftOffer) {
 	if a == nil {
 		return
 	}
@@ -600,7 +675,7 @@ func (a *attentionStore) openDraft(name string, w *WindowState, n int, offer dra
 		Kind: AttentionNotice, Session: name, Window: w.ID,
 		Workspace: w.Workspace, Harness: w.AgentHarness,
 		Name:    attentionText(windowLabelOf(w), attentionMaxSummary),
-		Summary: DraftSummary(n), Count: n, CanKeepDraft: offer.pid > 0, offer: offer,
+		Summary: summary, Count: n, CanKeepDraft: offer.pid > 0, offer: offer,
 	})
 }
 
@@ -630,8 +705,6 @@ func queueHeldSummary(why string) string {
 		next = "Close the menu in the pane."
 	case mailHeldScreen:
 		next = "Answer or close it in the pane."
-	case mailHeldSmall:
-		next = "Make the pane larger."
 	case mailHeldDisk:
 		next = "Make sure that the disk has free space."
 	}

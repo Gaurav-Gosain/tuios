@@ -157,7 +157,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	if !open {
 		return is(PromptAnswerGone, true, "The pane closed.")
 	}
-	out.Wait = d.queue.draftWait(w.ID)
+	out.Wait = d.queue.deliveryWait(w.ID)
 	out.Name, out.State = firstNonEmpty(windowLabelOf(w), out.Name), w.ShownAgentState().Name()
 	here, asks := isAgentWindow(*w), w.AgentState == AgentStateNeedsInput
 	stillAsks := asks && !d.answeredJustNow(sess, w)
