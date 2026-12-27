@@ -56,6 +56,7 @@ func TestExpectQueueHandoff(t *testing.T) {
 			want := ""
 			if change == "same conversation" {
 				want = bracketedPasteStart + "for first" + bracketedPasteEnd + "\r"
+				eventually(t, "the queued prompt and Enter arrive", time.Second, func() bool { return p.received() == want })
 			} else if !expectQueueState(p, queueAsks) {
 				t.Error("the daemon did not hold the entry for the person")
 			}
