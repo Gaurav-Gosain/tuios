@@ -431,3 +431,22 @@ func TestPaneCallsNeedsTheToken(t *testing.T) {
 		t.Fatalf("pane-calls with a wrong token was answered %v, want forbidden", resp)
 	}
 }
+
+// TestAPaneOnAnotherMachineCallsBeforeItsWindowIsAdded: the program of a new
+// pane calls tuios while the owner still adds the window. The call waits for
+// the window and is not refused.
+//
+// Negative control: with the owner serving calls before it adds the window,
+// the first call answers window_not_found.
+func TestAPaneOnAnotherMachineCallsBeforeItsWindowIsAdded(t *testing.T) {
+	hub, far := startHubAndFar(t)
+	waitForHostUp(t, hub, "build")
+	windowSpawnedHook = func(*PTY) { time.Sleep(500 * time.Millisecond) }
+	t.Cleanup(func() { windowSpawnedHook = nil })
+	_, _, pty := hostedHelperWindow(t, hub, far, "global", []hostedHelperCall{
+		{Verb: "read-agent-messages", Params: json.RawMessage(`{"to":"$PANE"}`)},
+	})
+	if text := waitForPaneText(t, pty, "DONE", paneBudget); !strings.Contains(text, "R0:OK") {
+		t.Errorf("the pane printed %q, want R0:OK", text)
+	}
+}
