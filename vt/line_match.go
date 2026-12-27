@@ -9,6 +9,8 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
+var spaceByteSlice = []byte{' '}
+
 // LineMatcher finds a text in lines of cells as [Terminal.SearchScrollback]
 // finds it, for a host that holds lines the emulator does not. It keeps its
 // buffers from line to line, so one matcher serves a whole search.

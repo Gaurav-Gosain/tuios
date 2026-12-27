@@ -1,3 +1,5 @@
+//go:build !js
+
 package vt
 
 import (
@@ -168,48 +170,6 @@ type snapCellTok struct {
 	n     uint16
 	width uint8
 	style uint32
-}
-
-type snapLinkCacheEntry struct {
-	link uv.Link
-	used bool
-}
-
-func readLinkCached(data []byte, i int, seen []uv.Link, cache *[8]snapLinkCacheEntry) (uv.Link, []uv.Link, int, bool) {
-	k, m := binary.Uvarint(data[i:])
-	if m <= 0 {
-		return uv.Link{}, seen, i, false
-	}
-	i += m
-	switch {
-	case k == 0:
-		return uv.Link{}, seen, i, true
-	case k == 1:
-		url, next, ok := readString(data, i)
-		if !ok {
-			return uv.Link{}, seen, i, false
-		}
-		params, next, ok := readString(data, next)
-		if !ok {
-			return uv.Link{}, seen, i, false
-		}
-		h := uint32(len(url)*31 + len(params)*17)
-		if len(url) > 0 {
-			h ^= uint32(url[len(url)-1]) * 13
-		}
-		slot := &cache[h&7]
-		var l uv.Link
-		if slot.used && slot.link.URL == string(url) && slot.link.Params == string(params) {
-			l = slot.link
-		} else {
-			l = uv.Link{URL: string(url), Params: string(params)}
-			*slot = snapLinkCacheEntry{link: l, used: true}
-		}
-		return l, append(seen, l), next, true
-	case k-2 < uint64(len(seen)):
-		return seen[k-2], seen, i, true
-	}
-	return uv.Link{}, seen, i, false
 }
 
 func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (blob, wraps, pads []byte, ok bool) {
@@ -517,8 +477,6 @@ func holdsControlBytes(s []byte) bool {
 	}
 	return false
 }
-
-var spaceByteSlice = []byte{' '}
 
 func appendEncodedContentBytes(buf, content []byte) []byte {
 	if len(content) == 1 && content[0] < utf8.RuneSelf {
