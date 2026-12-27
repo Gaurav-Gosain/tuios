@@ -35,7 +35,12 @@ var reviewFixedKeys = map[string]bool{
 	"tab": true, "enter": true, "c": true, "C": true, "e": true, "x": true,
 	"S": true, "s": true, "h": true, "l": true, "left": true, "right": true,
 	"u": true, "b": true, "w": true, "r": true, "esc": true, "q": true,
+	"f": true, "@": true, "X": true, "o": true, "O": true,
 }
+
+// ReviewOwnKey reports whether key is one of the review overlay's own keys.
+// The overlay reads no other key, so a key that is missing here does nothing.
+func ReviewOwnKey(key string) bool { return reviewFixedKeys[key] }
 
 // ReviewProblem is a [keybindings.review] key that the review overlay also
 // reads itself.

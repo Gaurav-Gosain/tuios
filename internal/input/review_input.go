@@ -130,6 +130,9 @@ func handleReviewInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.ReviewEdge(true)
 		return o, nil
 	}
+	if !config.ReviewOwnKey(key) {
+		return o, nil
+	}
 	switch key {
 	case "ctrl+d", "space":
 		o.ReviewPage(1)
