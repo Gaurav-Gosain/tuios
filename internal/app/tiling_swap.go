@@ -69,8 +69,6 @@ func (m *OS) swapWindows(index1, index2 int, dur time.Duration) error {
 	return nil
 }
 
-// A drop keeps the strip under the pointer. Keys and commands reveal the
-// focused pane even when its new slot was off screen.
 func (m *OS) swapScrollingWindows(a, b *terminal.Window, dur time.Duration, reveal bool) error {
 	if !m.AutoTiling || a.IsFloating || b.IsFloating || a.Minimized || b.Minimized ||
 		a.IsPopup || b.IsPopup || a.Workspace != m.CurrentWorkspace || b.Workspace != m.CurrentWorkspace {

@@ -58,7 +58,7 @@ var handoffFields = []struct {
 		"worked out again from the state and the panes": `warmNext places cwdCache cwdReadAt stopped renumberedAt existed hadPanes panesAt selfEmptied gaps
 			closeUpPending exitedAlone offerProbe harnessNamed`,
 		"lost, and back with the next report of the agent": "agentDirs talked askShows agentSubagents subagentShownAt agentHolds agentTurns completionAt",
-		"lost": "preselect layoutCycle fileClip",
+		"lost": "preselect layoutCycle fileClip startingWindows",
 	}},
 	{Daemon{}, `manager listener linkListener linkHumanListener herdrListener prev keeper lastHandoff events remoteHolds
 		plugins agents attention holds log buffers queue mailWake protocolPanes reviewNotes startLock paneCreators

@@ -9,7 +9,6 @@ const (
 	headTime
 )
 
-// Time supplies the available rows. Other layouts supply the final height.
 func (p *crewPen) headCard(i int, ids []int, x, y, w, h int, kind crewHead) {
 	n := &p.mod.nodes[i]
 	lead := i == p.mod.lead
@@ -87,7 +86,6 @@ type crewBlock struct {
 	more           []int
 }
 
-// Keep the focused crew visible. Reserve a row for the count of hidden crews.
 func visibleCrews(list []crewBlock, focus, rows int) ([]crewBlock, int) {
 	first, last, used := focus, focus+1, list[focus].h
 	total := 0
