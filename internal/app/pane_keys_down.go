@@ -10,10 +10,8 @@ func (m *OS) NotePaneKeyDown(code rune, windowID string) {
 	if m.paneKeysDown == nil {
 		m.paneKeysDown = map[rune]inputTarget{}
 	}
-	at := m.inputTarget()
-	if m.keyTarget != nil {
-		at = *m.keyTarget
-	}
+	at := m.eventTarget()
+	at.Peers = nil
 	at.Pane = windowID
 	m.paneKeysDown[code] = at
 }

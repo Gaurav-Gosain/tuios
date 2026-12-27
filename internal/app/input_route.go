@@ -169,6 +169,11 @@ func (m *OS) inputTarget() inputTarget {
 	}
 	if w != nil {
 		at.Pane, at.PTY = w.ID, w.PTYID
+		if !at.Sidebar {
+			for _, peer := range m.MultifocusPeers() {
+				at.Peers = append(at.Peers, hostinput.Peer{Pane: peer.ID, PTY: peer.PTYID})
+			}
+		}
 	}
 	return at
 }
@@ -179,7 +184,7 @@ func (m *OS) routeHeldInput() {
 	}
 	was, now := *m.heldFor, m.inputTarget()
 	m.heldFor = nil
-	if (was.Reply != "" || now.Reply != "") && was != now {
+	if (was.Reply != "" || now.Reply != "") && !was.Equal(now) {
 		m.dropInput()
 	}
 }
@@ -276,7 +281,7 @@ func (m *OS) stageTarget() {
 		return
 	}
 	at := m.inputTarget()
-	if m.stagedTarget != nil && *m.stagedTarget == at {
+	if m.stagedTarget != nil && m.stagedTarget.Equal(at) {
 		return
 	}
 	m.stagedTarget = &at
@@ -321,7 +326,7 @@ func (m *OS) dispatchInput(handler InputHandler, msg tea.Msg, t *inputTarget) (t
 	m.keyTarget = t
 	defer func() { m.keyTarget = prev }()
 	if t.Reply != "" || t.Sidebar || m.SidebarSessionFocused() {
-		if *t != m.inputTarget() {
+		if !t.Equal(m.inputTarget()) {
 			m.sayNotSent()
 			return m, nil
 		}
@@ -343,6 +348,39 @@ func (m *OS) InputWindow() *terminal.Window {
 		return m.GetFocusedWindow()
 	}
 	return m.resolveTarget(t)
+}
+
+func (m *OS) eventTarget() inputTarget {
+	if m.keyTarget != nil {
+		return *m.keyTarget
+	}
+	return m.inputTarget()
+}
+
+func (m *OS) InputPeers(w *terminal.Window) []*terminal.Window {
+	return m.inputPeers(w, m.keyTarget)
+}
+
+func (m *OS) inputPeers(w *terminal.Window, at *inputTarget) []*terminal.Window {
+	if at == nil {
+		if w == m.GetFocusedWindow() {
+			return m.MultifocusPeers()
+		}
+		return nil
+	}
+	if w.ID != at.Pane {
+		return nil
+	}
+	var peers []*terminal.Window
+	for _, id := range at.Peers {
+		peer := m.windowByID(id.Pane)
+		if peer == nil || peer.PTYID != id.PTY {
+			m.sayNotSent()
+			continue
+		}
+		peers = append(peers, peer)
+	}
+	return peers
 }
 
 func (m *OS) ClipboardWindow() *terminal.Window {

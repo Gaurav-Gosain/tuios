@@ -334,6 +334,14 @@ func (m *OS) PasteIntoFocused(text string) bool {
 // characters, so text holding ESC[201~ cannot end the bracketed paste early
 // and have the rest run as typed input.
 func (m *OS) PasteIntoWindow(w *terminal.Window, text string) bool {
+	return m.pasteIntoWindow(w, text, m.keyTarget)
+}
+
+func (m *OS) PasteClipboardIntoWindow(w *terminal.Window) bool {
+	return m.pasteIntoWindow(w, m.ClipboardContent, m.pasteTarget)
+}
+
+func (m *OS) pasteIntoWindow(w *terminal.Window, text string, at *inputTarget) bool {
 	if m.DrawsTML(w) {
 		if !m.TMLPaste(w, text) {
 			m.ShowNotification("Select a text field in the surface first.", "warning", m.Settings.NotificationDuration)
@@ -348,10 +356,8 @@ func (m *OS) PasteIntoWindow(w *terminal.Window, text string) bool {
 		return false
 	}
 	ok := w.Paste(text) == nil
-	if w == m.GetFocusedWindow() {
-		for _, peer := range m.MultifocusPeers() {
-			_ = peer.Paste(text)
-		}
+	for _, peer := range m.inputPeers(w, at) {
+		_ = peer.Paste(text)
 	}
 	return ok
 }

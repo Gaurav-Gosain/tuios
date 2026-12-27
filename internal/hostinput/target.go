@@ -3,6 +3,7 @@ package hostinput
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 )
@@ -16,6 +17,16 @@ type Target struct {
 	Reply   string `json:"reply,omitempty"`
 	PTY     string `json:"pty,omitempty"`
 	Sidebar bool   `json:"sidebar,omitempty"`
+	Peers   []Peer `json:"peers,omitempty"`
+}
+
+type Peer struct {
+	Pane string `json:"pane"`
+	PTY  string `json:"pty,omitempty"`
+}
+
+func (t Target) Equal(u Target) bool {
+	return t.Host == u.Host && t.Session == u.Session && t.Pane == u.Pane && t.PTY == u.PTY && t.Reply == u.Reply && t.Sidebar == u.Sidebar && slices.Equal(t.Peers, u.Peers)
 }
 
 type boundary struct {
@@ -39,7 +50,7 @@ func (r *Reader) Drawn(t Target) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.drawn != nil {
-		if *s.drawn == t {
+		if s.drawn.Equal(t) {
 			return
 		}
 		if r.file != nil {

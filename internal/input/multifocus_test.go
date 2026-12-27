@@ -8,6 +8,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/hostinput"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"tuios.dev/vt"
 )
@@ -357,5 +358,36 @@ func TestMultifocusSkipsMembersOffScreen(t *testing.T) {
 	}
 	if got := hidden.String(); got != "" {
 		t.Errorf("the minimized member got %q", got)
+	}
+}
+
+func TestDrawnMultifocus(t *testing.T) {
+	app.SetInputHandler(HandleInput)
+	for _, change := range []string{"focus", "expand", "remove", "replace"} {
+		t.Run(change, func(t *testing.T) {
+			o, sent := multifocusHarness(t)
+			o.KeybindRegistry = config.NewKeybindRegistry(config.DefaultConfig())
+			o.UseHostInput(&hostinput.Reader{})
+			switch change {
+			case "focus":
+				o.FocusedWindow = 1
+			case "expand":
+				o.MultifocusSet["c"] = true
+			case "remove":
+				o.MultifocusSet = nil
+			case "replace":
+				o.Windows[1].PTYID = "other"
+			}
+			o.Update(tea.KeyPressMsg{Text: "中文", Code: '中'})
+			o.Update(tea.PasteMsg{Content: "p"})
+			o.Update(tea.ClipboardMsg{Content: "q", Selection: 'c'})
+			want := "中文pq"
+			if change == "replace" {
+				want = ""
+			}
+			if sent[0].String() != "中文\x1b[200~p\x1b[201~\x1b[200~q\x1b[201~" || sent[1].String() != want || sent[2].Len() != 0 {
+				t.Fatalf("A %q B %q C %q", sent[0], sent[1], sent[2])
+			}
+		})
 	}
 }

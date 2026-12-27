@@ -26,7 +26,7 @@ func handleClipboardPaste(o *app.OS) {
 		return
 	}
 
-	if !o.PasteIntoWindow(w, o.ClipboardContent) {
+	if !o.PasteClipboardIntoWindow(w) {
 		o.ShowNotification("Paste failed", "error", o.Settings.NotificationDuration)
 		return
 	}

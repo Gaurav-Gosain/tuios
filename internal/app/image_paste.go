@@ -62,6 +62,7 @@ func (m *OS) imagePasteReason() string {
 }
 
 type imageProbeMsg struct {
+	target      inputTarget
 	window      string
 	mode        imagePasteMode
 	data        []byte
@@ -96,7 +97,13 @@ func (m *OS) RequestPaste() tea.Cmd {
 	if clip == nil || w == nil {
 		return m.RequestHostPaste()
 	}
-	return probeImageCmd(clip, w.ID, imagePasteKey)
+	at := m.eventTarget()
+	probe := probeImageCmd(clip, w.ID, imagePasteKey)
+	return func() tea.Msg {
+		msg := probe().(imageProbeMsg)
+		msg.target = at
+		return msg
+	}
 }
 
 // RequestImagePaste is the paste_image action.
@@ -195,12 +202,11 @@ func (m *OS) applyImageProbe(msg imageProbeMsg) tea.Cmd {
 		m.imagePaste.keyProbeOff = true
 	}
 	if msg.fallback {
-		w := m.windowByID(msg.window)
-		if w == nil {
+		if m.resolveTarget(&msg.target) == nil {
 			m.sayNotSent()
 			return nil
 		}
-		return m.requestHostPaste(inputTarget{Host: m.AttachedHost, Session: m.SessionName, Pane: w.ID, PTY: w.PTYID})
+		return m.requestHostPaste(msg.target)
 	}
 	if msg.data == nil && msg.err == nil {
 		return nil
