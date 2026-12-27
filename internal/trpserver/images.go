@@ -614,8 +614,6 @@ func (a *attachment) imageFor(lc *linkConn, ref session.ImageRef) session.ImageR
 	return ref
 }
 
-// sendImage reports false if the ring evicted the pixels after the stream
-// read the reference. A client that already holds the image can still use it.
 func (a *attachment) sendImage(lc *linkConn, ref session.ImageRef) (<-chan struct{}, bool) {
 	cs := a.cs
 	s := &cs.sends
