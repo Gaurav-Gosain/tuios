@@ -23,6 +23,10 @@ const (
 // no line on that side of the index.
 var ErrNothingToStage = errors.New("nothing to change")
 
+// ErrHunkChanged is the error of a stage or an unstage of a hunk whose lines
+// are not in the working file any more as they were shown.
+var ErrHunkChanged = errors.New("the lines of this hunk changed after the diff was read. Read the diff again")
+
 var errHunkNotRead = errors.New("this hunk is too large to change alone. Change the whole file")
 
 const (
@@ -390,6 +394,46 @@ type StageUndo struct {
 // StageCall runs review-stage with params and returns the undo of its result.
 type StageCall func(params map[string]any) (StageUndo, error)
 
+func findShown(call DiffCall, query map[string]any, f *File, hunk int) (*File, int, error) {
+	q := maps.Clone(query)
+	q["paths"] = []string{f.Path}
+	if f.OldPath != "" {
+		q["paths"] = []string{f.Path, f.OldPath}
+	}
+	files, err := call(q)
+	if err != nil {
+		return nil, 0, err
+	}
+	i := slices.IndexFunc(files, func(g File) bool { return g.Path == f.Path })
+	if i < 0 {
+		return nil, 0, ErrHunkChanged
+	}
+	now, h := &files[i], &f.Hunks[hunk]
+	if now.Truncated || h.unread() {
+		return nil, 0, errHunkNotRead
+	}
+	at := -1
+	for i := range now.Hunks {
+		n := &now.Hunks[i]
+		if !slices.EqualFunc(n.Lines, h.Lines, func(a, b Line) bool {
+			return a.Op == b.Op && a.Text == b.Text && a.NoNewline == b.NoNewline
+		}) {
+			continue
+		}
+		if n.OldStart == h.OldStart && n.NewStart == h.NewStart {
+			return now, i, nil
+		}
+		if at >= 0 {
+			return nil, 0, ErrHunkChanged
+		}
+		at = i
+	}
+	if at < 0 {
+		return nil, 0, ErrHunkChanged
+	}
+	return now, at, nil
+}
+
 // StageHunk stages the numbered hunk of f, a file of the pane's whole diff, or
 // unstages it: every line of an index diff that is at a change of the hunk in
 // the working file, or between the first and the last line of the hunk. Removed
@@ -399,7 +443,11 @@ type StageCall func(params map[string]any) (StageUndo, error)
 // diff, and equal lines can move in that diff after a call, so this makes
 // calls until no line of the hunk is left on that side. The undo takes all of
 // them back, and when one fails the calls before it are undone.
-func StageHunk(diff DiffCall, stage StageCall, f *File, hunk int, params map[string]any) (StageUndo, error) {
+//
+// query is the review-diff call that showed f. The file is read again with it
+// before each call and after the last one. When the lines of the hunk are not
+// there any more the error is ErrHunkChanged, and nothing stays changed.
+func StageHunk(diff DiffCall, stage StageCall, query map[string]any, f *File, hunk int, params map[string]any) (StageUndo, error) {
 	sess, _ := params["session"].(string)
 	win, _ := params["window"].(string)
 	p := maps.Clone(params)
@@ -407,7 +455,10 @@ func StageHunk(diff DiffCall, stage StageCall, f *File, hunk int, params map[str
 	var undo StageUndo
 	for n := 0; n <= len(f.Hunks[hunk].Lines); n++ {
 		var u StageUndo
-		err := StageParams(diff, sess, win, f, hunk, params["action"] == "unstage", p)
+		now, at, err := findShown(diff, query, f, hunk)
+		if err == nil {
+			err = StageParams(diff, sess, win, now, at, params["action"] == "unstage", p)
+		}
 		if n > 0 && errors.Is(err, ErrNothingToStage) {
 			break
 		}

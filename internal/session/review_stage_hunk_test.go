@@ -146,7 +146,7 @@ func (s *stageRepo) press(hunk int, unstage bool) (review.StageUndo, error) {
 	if unstage {
 		action = "unstage"
 	}
-	return review.StageHunk(s.diff, s.stage, &s.whole, hunk, map[string]any{"session": "s", "window": "w", "action": action})
+	return review.StageHunk(s.diff, s.stage, map[string]any{}, &s.whole, hunk, map[string]any{"session": "s", "window": "w", "action": action})
 }
 
 func (s *stageRepo) entry() string { return s.git("ls-files", "-s", "--", stageTestFile) }
@@ -402,7 +402,7 @@ func TestStageHunkInPieces(t *testing.T) {
 		}
 		return s.stage(params)
 	}
-	if _, err := review.StageHunk(s.diff, fail, &s.whole, 0, map[string]any{"action": "stage"}); err == nil {
+	if _, err := review.StageHunk(s.diff, fail, map[string]any{}, &s.whole, 0, map[string]any{"action": "stage"}); err == nil {
 		t.Fatal("the second piece failed and no error came back")
 	}
 	if got := s.entry(); got != part {
@@ -437,6 +437,57 @@ func TestStageHunkChangedAfterItsStage(t *testing.T) {
 		} else if out := s.git("diff"); out != "" || s.entry() == staged {
 			t.Fatalf("stage left:\n%s", out)
 		}
+	}
+}
+
+// TestStageHunkAfterTheFileChanged stages and unstages a hunk that was read
+// before the file changed. Lines that were not shown must not go in or out. A
+// hunk that only moved is still the one that was shown.
+func TestStageHunkAfterTheFileChanged(t *testing.T) {
+	base := stageLines(40)
+	shown := stageSwap(base, 19, 1, "shown")
+	top := func(lines []string) []string { return append(slices.Repeat([]string{"top"}, 10), lines...) }
+	for name, c := range map[string]struct {
+		work []string
+		ok   bool
+	}{
+		"other text":         {stageSwap(base, 19, 1, "unseen"), false},
+		"a line more":        {stageSwap(shown, 21, 0, "unseen"), false},
+		"another change":     {stageSwap(base, 21, 1, "unseen"), false},
+		"moved":              {top(shown), true},
+		"moved, and another": {top(stageSwap(shown, 9, 1, "unseen")), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStageRepo(t, testutil.GitRepo(t), stageText(base), stageText(shown))
+			clean := s.entry()
+			s.write(stageText(c.work))
+			_, err := s.press(0, false)
+			if c.ok {
+				if got := s.git("diff", "--cached", "-U0"); err != nil || !strings.Contains(got, "+shown") || strings.Contains(got, "unseen") || strings.Contains(got, "+top") {
+					t.Fatalf("stage: %v\n%s", err, got)
+				}
+				return
+			}
+			if !errors.Is(err, review.ErrHunkChanged) || s.entry() != clean {
+				t.Fatalf("stage: %v\n%s", err, s.git("diff", "--cached"))
+			}
+			s.git("add", stageTestFile)
+			staged := s.entry()
+			if _, err := s.press(0, true); !errors.Is(err, review.ErrHunkChanged) || s.entry() != staged {
+				t.Fatalf("unstage: %v\n%s", err, s.git("diff", "--cached"))
+			}
+		})
+	}
+	s := newStageRepo(t, testutil.GitRepo(t), stageText(base), stageText(shown))
+	clean := s.entry()
+	late := func(params map[string]any) (review.StageUndo, error) {
+		if params["action"] == "stage" {
+			s.write(stageText(stageSwap(base, 19, 1, "unseen")))
+		}
+		return s.stage(params)
+	}
+	if _, err := review.StageHunk(s.diff, late, map[string]any{}, &s.whole, 0, map[string]any{"action": "stage"}); !errors.Is(err, review.ErrHunkChanged) || s.entry() != clean {
+		t.Fatalf("a change between the read and the stage: %v\n%s", err, s.git("diff", "--cached"))
 	}
 }
 

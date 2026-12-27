@@ -158,7 +158,7 @@ func (m *OS) reviewStageCmd(params map[string]any, f *review.File, hunk int, don
 		params["session"], params["window"] = r.diff.Session, r.diff.Window
 	}
 	call := m.reviewCaller()
-	gen := r.gen
+	gen, query := r.gen, reviewQueryParams(r.query)
 	r.staging = true
 	return func() tea.Msg {
 		msg := ReviewStagedMsg{Gen: gen, Done: done}
@@ -177,7 +177,7 @@ func (m *OS) reviewStageCmd(params map[string]any, f *review.File, hunk int, don
 		var undo review.StageUndo
 		var err error
 		if hunk >= 0 {
-			undo, err = review.StageHunk(reviewDiffFiles(call), stage, f, hunk, params)
+			undo, err = review.StageHunk(reviewDiffFiles(call), stage, query, f, hunk, params)
 		} else {
 			undo, err = stage(params)
 		}

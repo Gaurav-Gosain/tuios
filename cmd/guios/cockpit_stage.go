@@ -113,7 +113,7 @@ func (a *App) stageAt(ag client.Agent, d *ckDiff, fi, hi int, unstage, whole boo
 		done = locales.CockpitHunkStaged()
 	}
 	d.stage.busy = true
-	sess, win := ag.Session, ag.Window
+	sess, win, query := ag.Session, ag.Window, d.query(ag)
 	go func() {
 		params := map[string]any{"session": sess, "window": win, "action": action, "path": f.Path}
 		stage := func(params map[string]any) (review.StageUndo, error) {
@@ -126,7 +126,7 @@ func (a *App) stageAt(ag client.Agent, d *ckDiff, fi, hi int, unstage, whole boo
 		var undo review.StageUndo
 		var err error
 		if hunk >= 0 {
-			undo, err = review.StageHunk(reviewDiffFiles(cl), stage, &review.File{Path: f.Path, Hunks: f.Hunks}, hunk, params)
+			undo, err = review.StageHunk(reviewDiffFiles(cl), stage, query, &review.File{Path: f.Path, OldPath: f.OldPath, Hunks: f.Hunks}, hunk, params)
 		} else {
 			undo, err = stage(params)
 		}

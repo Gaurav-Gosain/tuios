@@ -52,6 +52,7 @@ type diffLinePick struct {
 }
 type ckFile struct {
 	Path      string        `json:"path"`
+	OldPath   string        `json:"old_path"`
 	Status    string        `json:"status"`
 	Added     int           `json:"added"`
 	Removed   int           `json:"removed"`
@@ -126,6 +127,17 @@ func (a *App) ckTasksChanged() {
 	}
 }
 
+func (d *ckDiff) query(ag client.Agent) map[string]any {
+	params := map[string]any{"session": ag.Session, "window": ag.Window}
+	if d.scope == scopeUncommitted {
+		params["uncommitted"] = true
+	}
+	if d.against != "" {
+		params["base"] = d.against
+	}
+	return params
+}
+
 func (a *App) fetchAgentChanges(ag client.Agent) {
 	cl := a.cockpitClient()
 	t := &a.ck.tabs
@@ -144,13 +156,7 @@ func (a *App) fetchAgentChanges(ag client.Agent) {
 	d.fetched = d.scope
 	d.gen++
 	gen := d.gen
-	params := map[string]any{"session": ag.Session, "window": ag.Window}
-	if d.scope == scopeUncommitted {
-		params["uncommitted"] = true
-	}
-	if d.against != "" {
-		params["base"] = d.against
-	}
+	params := d.query(ag)
 	go func() {
 		var out struct {
 			Base     string   `json:"base"`
