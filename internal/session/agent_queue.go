@@ -620,6 +620,10 @@ func (d *Daemon) deliverQueued(window string) {
 	var asks, unready string
 	if rest.ready {
 		gate = d.readDraftGate(sess, target)
+		if gate.draft {
+			sum, _ := d.agents.unannounced(sess.ID, window)
+			gate.mailAt = sum.firstNewAt
+		}
 		seen, asks, unready = d.lookAtHead(sess, target)
 	}
 

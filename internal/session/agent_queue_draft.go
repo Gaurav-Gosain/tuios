@@ -79,6 +79,8 @@ type draftGate struct {
 	draft bool
 	known bool
 	own   bool
+	// mailAt is when the oldest message that still waits was sent.
+	mailAt int64
 }
 
 func (p *PTY) noteOwnText(keyAt int64) int64 {
@@ -423,7 +425,7 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 	if g.draft && pq.draftSince == 0 {
 		pq.draftSince = now.UnixNano()
 		since := pq.draftSince
-		pq.surface = time.AfterFunc(draftSurfaceFor(), func() { d.refreshDraft(window, since) })
+		pq.surface = time.AfterFunc(draftSurfaceIn(pq.entries[0], g, now), func() { d.refreshDraft(window, since) })
 		changed = true
 		pq.entries[0].waitsFor(mailHeldDraft)
 		LogBasic("Queued %s waits in window %s: %s", pq.entries[0].id, shortWindowID(window), mailHeldDraft)
@@ -447,6 +449,18 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 		pq.timer.Stop()
 	}
 	return true, changed
+}
+
+// draftSurfaceIn is how long until the notice. Mail can wait for its turn to
+// wake the agent before it enters the queue, and that wait counts too. The time
+// after the last key counts in full, so the notice does not appear mid-word.
+func draftSurfaceIn(e *queueEntry, g draftGate, now time.Time) time.Duration {
+	wait := draftSurfaceFor()
+	if !e.mailWake || g.mailAt == 0 {
+		return wait
+	}
+	waited := now.Sub(time.Unix(0, max(g.mailAt, g.keyAt)))
+	return min(wait, max(0, wait-waited))
 }
 
 func (q *agentQueues) unholdLocked(pq *paneQueue) bool {
