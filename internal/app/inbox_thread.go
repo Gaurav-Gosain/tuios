@@ -73,6 +73,7 @@ type agentThread struct {
 	loading                 bool
 	again                   bool
 	err                     string
+	linkErr                 bool
 	recapKey                string
 	recap                   *session.AgentActivityRecap
 	fallback                bool
@@ -332,6 +333,11 @@ func (m *OS) applyThreadPage(msg threadPageMsg) tea.Cmd {
 	t.loading = false
 	t.gen++
 	if msg.err != nil {
+		t.linkErr = t.host != "" && (threadUnreachable(msg.err) || errors.Is(msg.err, os.ErrDeadlineExceeded))
+		if t.linkErr && t.again && m.Inbox.threads.watchKey == t.key {
+			t.again, t.loading = false, true
+			return m.threadPageCmd(t, t.cursor)
+		}
 		t.read = true
 		t.err = threadReadError(msg.err, m.hostOr(t.host))
 		if threadNoTranscript(msg.err) && !msg.after {
@@ -341,7 +347,7 @@ func (m *OS) applyThreadPage(msg threadPageMsg) tea.Cmd {
 		}
 		return nil
 	}
-	t.read, t.err = true, ""
+	t.read, t.err, t.linkErr = true, "", false
 	if !msg.after || msg.reset {
 		t.entries, t.cards = nil, nil
 	}
@@ -420,13 +426,17 @@ func hostOfflineText(host string) string {
 	return printableTitle(host) + " is not connected. The conversation shows when the link is back. To see why, run 'tuios hosts'."
 }
 
+func threadUnreachable(err error) bool {
+	connect, down := errors.AsType[*session.HostConnectError](err)
+	return session.VerbErrCode(err) == session.ErrVerbHostUnreachable || (down && connect.Code == session.ErrVerbHostUnreachable)
+}
+
 func threadReadError(err error, host string) string {
 	daemon := "The daemon"
 	if host != "" {
 		daemon = "tuios on " + printableTitle(host)
 	}
-	connect, down := errors.AsType[*session.HostConnectError](err)
-	if host != "" && (session.VerbErrCode(err) == session.ErrVerbHostUnreachable || (down && connect.Code == session.ErrVerbHostUnreachable)) {
+	if host != "" && threadUnreachable(err) {
 		return hostOfflineText(host)
 	}
 	if host != "" && errors.Is(err, os.ErrDeadlineExceeded) {
@@ -657,7 +667,12 @@ func (m *OS) threadBodyLines(e sidebarAgentEntry, t *agentThread, width, room in
 		return out
 	}
 	if m.threadReadsTranscript(e) {
-		if t.err != "" {
+		if t.linkErr && m.ckLinkDown(e.Host) {
+			if len(t.entries) == 0 {
+				note(hostOfflineText(e.Host))
+				return out
+			}
+		} else if t.err != "" {
 			note(t.err)
 			return out
 		}

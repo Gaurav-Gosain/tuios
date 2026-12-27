@@ -2298,6 +2298,11 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 }
 
 func (m *OS) cockpitNote(r ckRow, e sidebarAgentEntry) string {
+	if e.Host != "" && m.ckLinkDown(e.Host) {
+		if t := m.Inbox.threads.byKey[agentKey(e)]; t != nil && t.read && (t.err == "" || t.linkErr && len(t.entries) > 0) {
+			return printableTitle(e.Host) + " is not connected."
+		}
+	}
 	sessionName, windowID, host := e.SessionID, e.WindowID, e.Host
 	if r.agent < 0 {
 		if !r.hasItem {

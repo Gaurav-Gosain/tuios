@@ -86,6 +86,7 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 	t := time.NewTimer(l.opts.Heartbeat)
 	defer t.Stop()
 	misses := 0
+	var firstProbe int64
 	res := resumerOf(m)
 	shownDown := false
 	for {
@@ -132,6 +133,9 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			t.Reset(l.opts.Heartbeat)
 			continue
 		}
+		if misses == 0 {
+			firstProbe = start
+		}
 		misses++
 		if !woke && !asked && misses < heartbeatMisses {
 			t.Reset(heartbeatRetry)
@@ -142,7 +146,9 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 				if down == 0 && !woke {
 					l.logf("host %s: a ping got no answer, so the link connects again and resumes its session.", l.host.Name)
 					res.Reconnect()
-				} else if down >= quietDown && !shownDown {
+				}
+				silent := misses >= heartbeatMisses && time.Duration(heartbeatTick()-firstProbe) >= quietDown
+				if !shownDown && (down >= quietDown || silent) {
 					shownDown = true
 					l.set(StatusReconnecting, "The host does not answer. tuios is connecting again and keeps the open work.", "")
 				}
