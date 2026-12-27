@@ -594,6 +594,9 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 	sess.saveSoonWith(msg.To)
 	stored, sent := d.sendMail(sess, msg)
 	if !sent {
+		if msg.To != "" && !d.agents.closedInboxAt(sess.ID, msg.To).IsZero() {
+			return nil, verbErrParam(ErrVerbWindowNotFound, "The pane closed. The message was not sent", "to", "Choose an open pane and send the message again.")
+		}
 		return nil, noMailboxError(sess)
 	}
 

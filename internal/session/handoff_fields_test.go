@@ -176,11 +176,12 @@ var handoffFields = []struct {
 	{sharedGuard{}, "harness owner history", map[string]string{
 		"lost, and back with the next report of the agent": "armedAt",
 	}},
-	{agentMailbox{}, "sid name msgs bytes evicted evictedUnread evictedUnreadGone", map[string]string{
+	{agentMailbox{}, "closed sid name msgs bytes evicted evictedUnread evictedUnreadGone", map[string]string{
 		"counts the sends of this process": "buckets",
-		"lost":                             "closed evictedThread evictedOrder",
+		"lost":                             "evictedThread evictedOrder",
 	}},
 	{agentBus{}, "deliveries boxes nextID noticed leaseSeq", map[string]string{
+		"settled before the snapshot":   "pendingCloses closesDone",
 		"a lock":                        "mu",
 		"read again from its file":      "log archive",
 		"a call that waits, which ends": "asks",

@@ -14,6 +14,7 @@ type handoffEvents struct {
 }
 
 type handoffMailbox struct {
+	Closed            []closedInbox     `json:"closed,omitempty"`
 	SID               string            `json:"sid,omitempty"`
 	Msgs              []*AgentMessage   `json:"msgs,omitempty"`
 	Bytes             int               `json:"bytes,omitempty"`
@@ -75,7 +76,7 @@ func (b *agentBus) handoffState() handoffMail {
 	defer b.mu.Unlock()
 	m := handoffMail{NextID: b.nextID, LeaseSeq: b.leaseSeq, Boxes: make(map[string]handoffMailbox, len(b.boxes))}
 	for sid, mb := range b.boxes {
-		box := handoffMailbox{SID: sid, Bytes: mb.bytes, Evicted: mb.evicted, EvictedUnread: maps.Clone(mb.evictedUnread), EvictedUnreadGone: mb.evictedUnreadGone}
+		box := handoffMailbox{Closed: slices.Clone(mb.closed), SID: sid, Bytes: mb.bytes, Evicted: mb.evicted, EvictedUnread: maps.Clone(mb.evictedUnread), EvictedUnreadGone: mb.evictedUnreadGone}
 		for _, msg := range mb.msgs {
 			c := *msg
 			c.Attachments = slices.Clone(msg.Attachments)
@@ -109,7 +110,7 @@ func (b *agentBus) restore(m handoffMail, ids map[string]string) {
 			}
 			continue
 		}
-		b.boxes[sid] = &agentMailbox{sid: sid, name: name, msgs: box.Msgs, bytes: box.Bytes, evicted: box.Evicted, evictedUnread: box.EvictedUnread, evictedUnreadGone: box.EvictedUnreadGone, buckets: map[string]*sendBucket{}}
+		b.boxes[sid] = &agentMailbox{closed: slices.Clone(box.Closed), sid: sid, name: name, msgs: box.Msgs, bytes: box.Bytes, evicted: box.Evicted, evictedUnread: box.EvictedUnread, evictedUnreadGone: box.EvictedUnreadGone, buckets: map[string]*sendBucket{}}
 	}
 	for inbox, n := range m.Noticed {
 		if b.noticed == nil {
