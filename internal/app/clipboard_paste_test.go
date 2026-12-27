@@ -36,7 +36,7 @@ func TestBrowserPasteSaysWhyInsteadOfWaiting(t *testing.T) {
 	if !strings.Contains(msg, "ctrl+v") {
 		t.Fatalf("the message does not say what to do instead: %q", msg)
 	}
-	if m.pastePending {
+	if m.pastePending() {
 		t.Fatalf("a browser client is waiting for a reply it will never get")
 	}
 }
@@ -71,7 +71,7 @@ func TestAnsweredPasteIsNotReported(t *testing.T) {
 	m.RequestHostPaste()
 	seq := m.pasteSeq
 
-	m.NotePasteArrived()
+	m.ClaimPasteReply("text", 0)
 	_, _ = m.Update(PasteTimeoutMsg{Seq: seq})
 	if msg := lastMessage(m); msg != "" {
 		t.Fatalf("a paste that worked also reported a failure: %q", msg)
@@ -115,5 +115,18 @@ func TestBrowserPaneMenuDimsPaste(t *testing.T) {
 		if it.Action == "paste_clipboard" && menu.selectable(i) {
 			t.Fatalf("the dimmed browser paste row can still be clicked")
 		}
+	}
+}
+
+func TestPasteDeadlinesBelongToRequests(t *testing.T) {
+	m := &OS{Settings: config.DefaultSettings(), RemoteClient: true}
+	_ = m.requestHostPaste(inputTarget{Pane: "a"})
+	first := m.pasteSeq
+	_ = m.requestHostPaste(inputTarget{Pane: "b"})
+	if !m.ClaimPasteReply("second", m.pasteSeq) || m.pasteTarget.Pane != "b" || !m.pastePending() {
+		t.Fatal("the second reply consumed the first request")
+	}
+	if m.pasteTimedOut(PasteTimeoutMsg{Seq: m.pasteSeq}) || !m.pasteTimedOut(PasteTimeoutMsg{Seq: first}) || m.pastePending() {
+		t.Fatal("only the first request should time out")
 	}
 }

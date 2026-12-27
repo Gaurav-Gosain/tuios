@@ -2054,7 +2054,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case tea.KeyPressMsg, tea.KeyReleaseMsg, tea.MouseClickMsg, tea.MouseMotionMsg,
-		tea.MouseReleaseMsg, tea.MouseWheelMsg, tea.ClipboardMsg,
+		tea.MouseReleaseMsg, tea.MouseWheelMsg, tea.ClipboardMsg, NativePasteMsg,
 		tea.PasteMsg, tea.PasteStartMsg, tea.PasteEndMsg, StripTouchMsg:
 		switch mm := msg.(type) {
 		case tea.KeyPressMsg:

@@ -704,7 +704,7 @@ func (d *dialogKeysOS) paste(text string, clipboard bool) {
 	d.t.Helper()
 	var msg tea.Msg = tea.PasteMsg{Content: text}
 	if clipboard {
-		d.pasteAskedAt, d.pasteFor = time.Now(), d.dialogNow().question()
+		_ = d.RequestHostPaste()
 		msg = tea.ClipboardMsg{Content: text, Selection: 'c'}
 	}
 	if _, cmd := fuzzInput(msg, d.OS); cmd != nil {

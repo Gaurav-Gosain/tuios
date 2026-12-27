@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,7 +11,7 @@ const hostPasteTimeout = 2 * time.Second
 
 // PasteTimeoutMsg fires when a clipboard query has gone unanswered for
 // hostPasteTimeout. Seq names the request it belongs to, so a reply that already
-// landed, or a newer request, makes it a no-op.
+// landed makes it a no-op.
 type PasteTimeoutMsg struct {
 	Seq uint64
 }
@@ -66,16 +67,29 @@ func (m *OS) RequestHostPaste() tea.Cmd {
 	return m.requestHostPaste(at)
 }
 
+type pasteRequest struct {
+	seq     uint64
+	asked   time.Time
+	dialog  dialogID
+	target  inputTarget
+	pending bool
+}
+
+type NativePasteMsg struct {
+	Seq     uint64
+	Content string
+}
+
 func (m *OS) requestHostPaste(at inputTarget) tea.Cmd {
 	if reason := m.ClipboardReadUnsupportedReason(); reason != "" {
 		m.ShowNotification(reason, "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	m.pasteTarget = &at
+	now := time.Now()
+	m.pastes = slices.DeleteFunc(m.pastes, func(q pasteRequest) bool { return now.Sub(q.asked) > hostPasteReplyWindow })
 	m.pasteSeq++
-	m.pastePending = true
-	m.pasteAskedAt, m.pasteFor = time.Now(), m.dialogNow().question()
 	seq := m.pasteSeq
+	m.pastes = append(m.pastes, pasteRequest{seq: seq, asked: now, dialog: m.dialogNow().question(), target: at, pending: true})
 
 	if m.nativeClipboardAllowed() {
 		if tool := DetectClipboardTool(); tool != nil {
@@ -85,7 +99,7 @@ func (m *OS) requestHostPaste(at inputTarget) tea.Cmd {
 					if err != nil {
 						return PasteTimeoutMsg{Seq: seq}
 					}
-					return tea.ClipboardMsg{Content: text, Selection: 'c'}
+					return NativePasteMsg{Seq: seq, Content: text}
 				},
 				m.tickUntilStop(hostPasteTimeout, func(time.Time) tea.Msg { return PasteTimeoutMsg{Seq: seq} }),
 			)
@@ -100,10 +114,8 @@ func (m *OS) requestHostPaste(at inputTarget) tea.Cmd {
 
 const hostPasteReplyWindow = time.Minute
 
-// NotePasteArrived records that the terminal answered, which disarms the
-// timeout. Called from the clipboard message handler.
-func (m *OS) NotePasteArrived() {
-	m.pastePending = false
+func (m *OS) pastePending() bool {
+	return slices.ContainsFunc(m.pastes, func(q pasteRequest) bool { return q.pending })
 }
 
 // ClaimPasteReply reports whether a clipboard reply answers a query tuios
@@ -118,21 +130,35 @@ func (m *OS) NotePasteArrived() {
 // A reply also answers nothing when another dialog is on top now than when
 // tuios asked, or when that dialog closed.
 //
-// An empty reply does not use the query up. It pastes nothing, and some
+// An empty terminal reply does not use the query up. It pastes nothing, and some
 // terminals answer at once with an empty clipboard before the real answer
 // arrives.
-func (m *OS) ClaimPasteReply(content string) bool {
-	asked := m.pasteAskedAt
-	if content != "" {
-		m.pasteAskedAt = time.Time{}
+func (m *OS) ClaimPasteReply(content string, seq uint64) bool {
+	m.pasteTarget = nil
+	for i, q := range m.pastes {
+		if seq != 0 && q.seq != seq {
+			continue
+		}
+		if content != "" || seq != 0 {
+			m.pastes = slices.Delete(m.pastes, i, i+1)
+		} else {
+			m.pastes[i].pending = false
+		}
+		if time.Since(q.asked) > hostPasteReplyWindow || q.dialog != m.dialogNow().question() {
+			return false
+		}
+		m.pasteTarget = &q.target
+		return true
 	}
-	return !asked.IsZero() && time.Since(asked) <= hostPasteReplyWindow && m.pasteFor == m.dialogNow().question()
+	return false
 }
 
 func (m *OS) pasteTimedOut(msg PasteTimeoutMsg) bool {
-	if !m.pastePending || msg.Seq != m.pasteSeq {
-		return false
+	for i, q := range m.pastes {
+		if q.seq == msg.Seq && q.pending {
+			m.pastes[i].pending = false
+			return true
+		}
 	}
-	m.pastePending = false
-	return true
+	return false
 }

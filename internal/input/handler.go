@@ -31,6 +31,11 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		return o, nil
 	}
 
+	var pasteSeq uint64
+	if reply, ok := msg.(app.NativePasteMsg); ok {
+		pasteSeq = reply.Seq
+		msg = tea.ClipboardMsg{Content: reply.Content, Selection: 'c'}
+	}
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		result, cmd = HandleKeyPress(msg, o)
@@ -206,8 +211,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		}
 		return o, nil
 	case tea.ClipboardMsg:
-		o.NotePasteArrived()
-		if !o.ClaimPasteReply(msg.Content) {
+		if !o.ClaimPasteReply(msg.Content, pasteSeq) {
 			return o, nil
 		}
 		if cmd, onTop := o.DialogPaste(msg.Content); onTop {

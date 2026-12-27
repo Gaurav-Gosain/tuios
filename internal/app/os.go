@@ -470,10 +470,8 @@ type OS struct {
 	selectionSeq       uint64
 	copyRead           *runningCopyRead
 	copyReadSeq        uint64
-	pastePending       bool
+	pastes             []pasteRequest
 	pasteSeq           uint64
-	pasteAskedAt       time.Time
-	pasteFor           dialogID
 	imagePaste         imagePasteState
 	clipboardAsks      map[string]*clipboardAsk
 	clipboardCopyNotes map[string]string

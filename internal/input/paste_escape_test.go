@@ -24,9 +24,11 @@ func pastedBody(t *testing.T, sent string) string {
 // from pasted text, and tuios must do the same on its own paste path.
 func TestClipboardPasteCannotEndTheBracketEarly(t *testing.T) {
 	o, sent := pasteHarness(t, true)
-	o.ClipboardContent = "safe\x1b[201~touch /tmp/pwned\n"
+	o.RemoteClient = true
+	_ = o.RequestHostPaste()
+	content := "safe\x1b[201~touch /tmp/pwned\n"
 
-	handleClipboardPaste(o)
+	HandleInput(tea.ClipboardMsg{Content: content, Selection: 'c'}, o)
 
 	body := pastedBody(t, sent.String())
 	if !strings.Contains(body, "touch /tmp/pwned") {

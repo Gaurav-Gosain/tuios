@@ -94,3 +94,18 @@ func TestDrawnPane(t *testing.T) {
 		})
 	}
 }
+
+func TestOverlappingMousePastes(t *testing.T) {
+	o, a, b := inputPair(t)
+	for i := range 2 {
+		if _, _, ok := handleTerminalMouseBinding(tea.MouseClickMsg{Button: tea.MouseMiddle, X: 10, Y: 10}, o, i); !ok {
+			t.Fatal("missing request", i)
+		}
+	}
+	for _, text := range []string{"", "first", "second", "extra"} {
+		HandleInput(tea.ClipboardMsg{Content: text, Selection: 'c'}, o)
+	}
+	if a.String() != "first" || b.String() != "second" {
+		t.Fatalf("A %q B %q", a, b)
+	}
+}

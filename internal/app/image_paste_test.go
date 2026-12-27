@@ -265,7 +265,7 @@ func driveImagePaste(t *testing.T, m *OS, cmd tea.Cmd) []tea.Msg {
 		switch msg.(type) {
 		case imageProbeMsg, ImagePastedMsg:
 			_, next := m.Update(msg)
-			if !m.pastePending {
+			if !m.pastePending() {
 				queue = append(queue, next)
 			}
 		}
@@ -302,7 +302,7 @@ func TestThePasteKeyStillPastesTextWhenTheClipboardHoldsText(t *testing.T) {
 		if len(*calls) != 0 || typed.Len() != 0 {
 			t.Errorf("types %v: the image was pasted (%d calls, %q typed)", types, len(*calls), typed.String())
 		}
-		if !m.pastePending {
+		if !m.pastePending() {
 			t.Errorf("types %v: the paste key did not ask for the text (%d messages)", types, len(seen))
 		}
 	}
@@ -457,13 +457,13 @@ func TestASlowClipboardToolDoesNotHoldUpATextPaste(t *testing.T) {
 		t.Fatalf("a slow type ask gave %#v, want the text paste", msg)
 	}
 	_, _ = m.Update(probe)
-	if !m.pastePending {
+	if !m.pastePending() {
 		t.Fatal("the text paste was not asked for")
 	}
 	f.ran = nil
-	m.pastePending = false
+	m.pastes = nil
 	_ = m.RequestPaste()
-	if len(f.ran) != 0 || !m.pastePending {
+	if len(f.ran) != 0 || !m.pastePending() {
 		t.Errorf("the next press asked the slow tool again (%v)", f.ran)
 	}
 }
@@ -485,10 +485,10 @@ func TestThePasteKeyWaitsForASlowOsascriptOnlyWithoutText(t *testing.T) {
 	}
 
 	f.types, f.ran = []string{"image/png", "text/plain"}, nil
-	m.pastePending = false
+	m.pastes = nil
 	start := time.Now()
 	driveImagePaste(t, m, m.RequestPaste())
-	if !m.pastePending {
+	if !m.pastePending() {
 		t.Error("the paste key did not paste the text")
 	}
 	if waited := time.Since(start); waited >= f.slowInfo || slices.ContainsFunc(f.ran, func(l string) bool { return strings.HasPrefix(l, "osascript") }) {

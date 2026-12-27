@@ -358,7 +358,7 @@ func (m *OS) followPointerHeld() bool {
 }
 
 func (m *OS) followCopying(online bool) bool {
-	if m.pastePending || m.pendingCopy != "" || len(m.clipboardAsks) > 0 || m.transfers.dialog != nil {
+	if m.pastePending() || m.pendingCopy != "" || len(m.clipboardAsks) > 0 || m.transfers.dialog != nil {
 		return true
 	}
 	if online {
