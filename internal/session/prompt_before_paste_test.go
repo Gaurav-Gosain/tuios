@@ -96,8 +96,14 @@ func TestPasteDoesNotSubmitADifferentDraft(t *testing.T) {
 			if tc.submit {
 				want, code = want+"\r", ErrVerbPromptStalled
 			}
-			if err == nil || err.Code != code || p.received() != want {
-				t.Fatalf("input %d bytes, error %v, want %d bytes and %s", len(p.received()), err, len(want), code)
+			if err == nil || err.Code != code {
+				t.Fatalf("error %v, want %s", err, code)
+			}
+			if tc.submit {
+				eventually(t, "the program writes Enter to its file", 2*time.Second, func() bool { return len(p.received()) >= len(want) })
+			}
+			if got := p.received(); got != want {
+				t.Fatalf("input %d bytes, want %d", len(got), len(want))
 			}
 		})
 	}
