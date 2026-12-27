@@ -159,7 +159,11 @@ func TestTheInboxShowsAMachineThatMayAnswer(t *testing.T) {
 }
 
 func (f *questionFixture) line() *AttentionItem {
-	items, _, _ := f.d.attention.list(attentionQuery{})
+	return givenLineIn(f.d.attention)
+}
+
+func givenLineIn(store *attentionStore) *AttentionItem {
+	items, _, _ := store.list(attentionQuery{})
 	for _, it := range items {
 		if it.Given != nil {
 			return &it
@@ -217,10 +221,13 @@ func TestTheLineStaysAsLongAsTheRight(t *testing.T) {
 		t.Fatal(err)
 	}
 	load := func(inherited []byte) *AttentionItem {
-		f.d.attention = newAttentionStore(f.d.events.publish, f.d.events.currentSeq)
-		f.d.attention.loadKeeping(path, f.d.attentionLive, f.d.attentionWaiting, inherited)
-		f.d.dropGivenLines()
-		return f.line()
+		store := newAttentionStore(func(streamEvent) {}, nil)
+		store.frozen = true
+		restored := &Daemon{attention: store}
+		restored.SetLinkPolicies(f.d.linkPoliciesInForce())
+		store.loadKeeping(path, f.d.attentionLive, f.d.attentionWaiting, inherited)
+		restored.dropGivenLines()
+		return givenLineIn(store)
 	}
 	for what, inherited := range map[string][]byte{"a restart": nil, "an upgrade": saved} {
 		if it := load(inherited); it == nil || it.Summary != want.Summary || it.Given.ID != want.Given.ID {
