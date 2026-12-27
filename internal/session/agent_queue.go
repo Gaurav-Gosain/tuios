@@ -174,7 +174,10 @@ func (q *agentQueues) unstampLocked(window string) {
 	}
 }
 
+const queueUnknown = "tuios cannot confirm that the agent is at rest"
+
 type paneRest struct {
+	unknown    bool
 	ready      bool
 	stateAt    int64
 	outputRest bool
@@ -183,6 +186,7 @@ type paneRest struct {
 
 func (d *Daemon) readPaneRest(sess *Session, target *WindowState) paneRest {
 	r := paneRest{ready: d.agentReady(target, fanReadyStates), stateAt: target.AgentStateAt}
+	r.unknown = !r.ready && target.AgentState == AgentStateUnknown
 	if r.ready && d.outputShowsTaking(sess, target) {
 		r.outputRest = true
 		if pty, err := d.resolvePTYForTarget(sess, target.ID); err == nil {
@@ -193,6 +197,9 @@ func (d *Daemon) readPaneRest(sess *Session, target *WindowState) paneRest {
 }
 
 func (q *agentQueues) restLocked(r paneRest, stamp int64, now time.Time) (ready bool, wait time.Duration, look bool) {
+	if r.unknown {
+		return false, q.quietFor(), true
+	}
 	if !r.ready {
 		return false, 0, false
 	}
@@ -277,6 +284,9 @@ func (d *Daemon) queuePrompt(sess *Session, target *WindowState, e *queueEntry) 
 	pq.bytes += e.size
 	q.bytes += e.size
 	q.total.Add(1)
+	if len(pq.entries) == 1 && rest.unknown {
+		e.waitsFor(queueUnknown)
+	}
 	res := queuedResult{ID: e.id, Position: len(pq.entries), Queued: len(pq.entries)}
 	if !e.mailWake {
 		rec := e.handoffRecord()
@@ -556,6 +566,27 @@ func (d *Daemon) forgetQueuedSession(name string) {
 	}
 }
 
+func (d *Daemon) rescanQueueTarget(sess *Session, w *WindowState) {
+	if w.AgentHarness != "claude-code" || d.paneProtocol(w.ID) != "" {
+		return
+	}
+	pty := sess.GetPTY(w.PTYID)
+	if pty == nil || pty.IsExited() {
+		return
+	}
+	box := d.readMailBox(sess, w.ID, pty, w.AgentHarness)
+	if !box.Known || box.Form || box.Draft || box.Cut {
+		return
+	}
+	reg := d.agentMatcher.registry
+	if v, _ := screenVerdict(pty, w.AgentHarness, reg); !v.ok || v.state != AgentStateIdle {
+		return
+	}
+	if _, front := d.agentInFront(sess, *w); front {
+		sess.scanPaneForAgent(w.PTYID, reg)
+	}
+}
+
 func (d *Daemon) deliverQueued(window string) {
 	if d.ctx.Err() != nil {
 		return
@@ -570,6 +601,14 @@ func (d *Daemon) deliverQueued(window string) {
 		return
 	}
 	rest := d.readPaneRest(sess, target)
+	if rest.unknown {
+		d.rescanQueueTarget(sess, target)
+		target, ok = findWindowStatePtr(sess.GetState(), window)
+		if !ok {
+			return
+		}
+		rest = d.readPaneRest(sess, target)
+	}
 	var gate draftGate
 	var seen *queueEntry
 	var asks, unready string
@@ -583,6 +622,12 @@ func (d *Daemon) deliverQueued(window string) {
 	if q.closed || d.agentsOff.Load() || pq == nil || pq.delivering || len(pq.entries) == 0 || pq.entries[0].state != queueWaiting {
 		q.mu.Unlock()
 		return
+	}
+	head := pq.entries[0]
+	if rest.unknown {
+		head.waitsFor(queueUnknown)
+	} else if head.waits == queueUnknown {
+		head.waitsFor("")
 	}
 	if d.askTurns.busy(window) {
 		q.unmarkLocked(window, pq.entries[0])

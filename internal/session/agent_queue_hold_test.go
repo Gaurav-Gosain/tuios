@@ -169,3 +169,27 @@ func TestQueueWaitsForAnUnsentLineOfAnUnreadBox(t *testing.T) {
 	state(AgentStateDone)
 	check("an answered question", "")
 }
+
+func TestQueueAfterClaudeInterrupt(t *testing.T) {
+	_, sess, c, b, pty, got := startQueueClaudeStandIn(t, "stty raw -echo\n"+proofClaudeBox+queueClaudeModal+"cat > \"$out\"\n")
+	pty.setScreenLook(nil)
+	sess.idle.forget(b)
+	reportAs(t, sess, b, AgentStateWorking, "claude-code")
+	result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "after-stop"}))
+	pastStartupGrace(sess, b, "claude-code")
+	if sess.applyStallHeuristic(time.Now().Add(time.Minute), time.Second, func(string) int64 { return 0 }, func(string) bool { return false }) == 0 || agentStateOf(t, sess, b) != AgentStateUnknown {
+		t.Fatal("Claude did not go quiet")
+	}
+	eventually(t, "unknown state has a wait reason", 3*time.Second, func() bool {
+		e := queuedEntries(t, c, b)
+		return len(e) == 1 && e[0]["waits"] == queueUnknown
+	})
+	if data, _ := os.ReadFile(got); len(data) > 0 {
+		t.Fatalf("typed into menu: %q", data)
+	}
+	paintPane(t, pty, "∷ Interrupted · What should Claude do instead?\r\n"+proofBox+"\r\n❯\r\n"+proofBox+"\r\n")
+	eventually(t, "typed once at the empty box", 5*time.Second, func() bool {
+		data, _ := os.ReadFile(got)
+		return strings.Count(string(data), "after-stop") == 1 && strings.HasSuffix(string(data), "\r")
+	})
+}
