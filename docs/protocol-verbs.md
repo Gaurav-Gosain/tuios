@@ -95,6 +95,7 @@ It also has more about the verbs that need it.
 - [`hello`](#hello)
 - [`host-speed-test`](#host-speed-test)
 - [`judge-fan`](#judge-fan)
+- [`keep-draft`](#keep-draft)
 - [`keep-fan`](#keep-fan)
 - [`kill-session`](#kill-session)
 - [`layout-template`](#layout-template)
@@ -2489,6 +2490,23 @@ Start an agent that judges the attempts of a fan. It runs in a new session of it
 {"id":1,"verb":"judge-fan","params":{"session":"api-fan-retry"}}
 ```
 
+### `keep-draft`
+
+Keep the text in a pane and deliver the messages that wait. Only a client attached to that session can do this.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | The ID of an open notice with can_keep_draft set to true. |
+| `human_nonce` | string | yes |  | The nonce from the attach reply. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `id` | string | The ID of the notice. |
+
+```json
+{"id":1,"verb":"keep-draft","params":{"id":"17","human_nonce":"<from the attach reply>"}}
+```
+
 ### `keep-fan`
 
 Keep one attempt of a fan and remove the others: each sibling's worktree and session go, the way remove-worktree removes them, each on its own. A sibling with uncommitted changes is left in place unless stash or force says what to do with them. Files git ignores are deleted with a worktree and never stashed: compare-fan with detail lists them. Branches are never deleted. With merge, the kept attempt's branch is first merged into its base, as ship-merge does.
@@ -4304,6 +4322,7 @@ Read the newest finished answer and its question. Check that the question is you
 
 | Result field | Type | Description |
 |---|---|---|
+| `wait` | object | The code is prompt_box_text for a draft or pane_too_small when the pane is too small for delivery. The since field gives the start time in Unix milliseconds. |
 | `session` | string | The pane's session. |
 | `window` | string | The pane's window id. |
 | `name` | string | The pane's name. |
@@ -5454,6 +5473,7 @@ Leave a message in a session's agent ring, addressed to one window's inbox or, w
 
 | Result field | Type | Description |
 |---|---|---|
+| `wait` | object | The code is prompt_box_text for a draft or pane_too_small when the pane is too small for delivery. The since field gives the start time in Unix milliseconds. |
 | `results` | []object | With select: one row per pane, in session order: session, window, name, ok, and message_id and thread_id when it was sent or error (code, message, hint) when it was not. One message counts once per session for the sender's limit. Each recipient still has a separate loop check. |
 | `sent` | int | With select: how many panes the message reached. |
 | `failed` | int | With select: how many panes refused it. |

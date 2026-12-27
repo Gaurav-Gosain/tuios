@@ -293,6 +293,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `enter` | `inbox_go` | Agents view: go to the agent's pane and close the view, or open the mail |
 | `?` | `inbox_help` | Agents view: show every key |
 | `ctrl+o` | `inbox_jump_back` | Agents view: go back to the thread you opened another agent from |
+| `ctrl+k` | `inbox_keep_draft` | Keep the text and deliver the messages |
 | `G`, `end` | `inbox_last` | Agents view: last row |
 | `Y` | `inbox_let_lead` | Agents view: let the lead agent answer the prompt of an agent that it started |
 | `<` | `inbox_list_narrower` | Agents view: make the list narrower |

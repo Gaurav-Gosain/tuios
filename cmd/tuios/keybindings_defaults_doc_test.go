@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"os"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -20,12 +19,9 @@ const keybindingDefaultsDoc = "../../docs/keybindings-defaults.md"
 // added, moved or removed fails here until the page is written again with
 // -update.
 //
-// Some default keys differ on macOS, so the page is the Linux one and the
-// test runs on Linux only.
+// The page lists the Linux defaults on every platform.
 func TestKeybindingDefaultsDocMatchesKeymaps(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the page shows the Linux keys")
-	}
+	defer config.ForceMacOSHost(false)()
 	want := renderKeybindingDefaultsDoc()
 	if *updateDocs {
 		if err := os.WriteFile(keybindingDefaultsDoc, []byte(want), 0o644); err != nil {
