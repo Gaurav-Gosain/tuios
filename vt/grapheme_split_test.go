@@ -1,6 +1,7 @@
 package vt_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,11 +20,30 @@ import (
 // from.
 func TestEmulator_GraphemeSplitKeepsWidth(t *testing.T) {
 	const cols, rows = 12, 3
+	const insert = "abcdef한글ij\r\x1b[4h"
+	const margins = insert + "\x1b[?69h\x1b[3;8s"
 	for _, tc := range []struct {
 		name string
 		in   string
 	}{
 		{"presentation selector", "ab❤️❤️❤️cd"},
+		{"insert before a wide cell", insert + "\x1b[7G❤️"},
+		{"insert inside margins", margins + "\x1b[4G❤️"},
+		{"insert just left of margins", margins + "\x1b[2G❤️"},
+		{"insert right of margins", margins + "\x1b[9G❤️"},
+		{"insert at the last column", insert + "\x1b[12G❤️z"},
+		{"insert up to the right margin", margins + "\x1b[7G❤️"},
+		{"insert at the right margin", margins + "\x1b[8G❤️z"},
+		{"insert on the next row", margins + "\x1b[2;3H한글\x1b[1;8H❤️"},
+		{"insert without wrapping", margins + "\x1b[?7l\x1b[8G❤️"},
+		{"insert on alternate screen", "\x1b[?1049h" + insert + "❤️"},
+		{"insert before protected text", "\x1b[1\"q\x1b[32m" + insert + "\x1b[0\"q\x1b[m❤️\x1b[?2K"},
+		{"insert protected text", insert + "\x1b[1\"q❤️\x1b[?2K"},
+		{"insert ZWJ sequence", insert + "❤️\u200d🔥"},
+		{"insert skin tone", insert + "☝🏻"},
+		{"insert flag", insert + "🇦🇪"},
+		{"insert combining mark", insert + "e\u0301"},
+		{"insert text selector", insert + "⌚\ufe0e"},
 		{"keycap", "1️⃣x"},
 		{"selector at the right margin", "0123456789a❤️z"},
 		{"selector at the last two columns", "0123456789❤️z"},
@@ -50,14 +70,19 @@ func TestEmulator_GraphemeSplitKeepsWidth(t *testing.T) {
 				for y := range rows {
 					for x := range cols {
 						w, g := whole.CellAt(x, y), split.CellAt(x, y)
-						if w.Content != g.Content || w.Width != g.Width {
-							t.Errorf("split at byte %d: cell (%d,%d) is %q width %d, want %q width %d",
-								at, x, y, g.Content, g.Width, w.Content, w.Width)
+						if !diffEqualCell(w, g) {
+							t.Errorf("split at byte %d: cell (%d,%d) is %+v, want %+v", at, x, y, g, w)
 						}
 					}
 				}
+				if got, want := split.ProtectedCells(false), whole.ProtectedCells(false); !slices.Equal(got, want) {
+					t.Errorf("split at byte %d: protected cells %v, want %v", at, got, want)
+				}
 				if got := split.CursorPosition(); got != wantCursor {
 					t.Errorf("split at byte %d: cursor at %v, want %v", at, got, wantCursor)
+				}
+				if got, want := split.CursorPendingWrap(), whole.CursorPendingWrap(); got != want {
+					t.Errorf("split at byte %d: pending wrap %v, want %v", at, got, want)
 				}
 				split.Close()
 			}

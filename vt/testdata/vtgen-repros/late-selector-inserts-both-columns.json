@@ -1,0 +1,49 @@
+{
+  "why": "the same bytes split at different boundaries drew a different screen: cell (12,0)\n  whole    \"한\" w=2 fg=38 bg=\u003cnil\u003e attrs=28 ul=0\n  split    \" \" w=1 fg=\u003cnil\u003e bg=\u003cnil\u003e attrs=0 ul=0",
+  "split_seed": 8545474353575535795,
+  "script": [
+    {
+      "Kind": "erase",
+      "Bytes": "",
+      "BytesQuoted": "\\x9b3\\\"q\\x1b[?J",
+      "Desc": "DECSCA character protection with parameter 3, then DECSED selective erase in display with the parameter omitted, using eight-bit controls",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "csi",
+      "Bytes": "\u001b[4;03",
+      "Desc": "truncated CSI, no final byte (reduced from \\e[4;0;33)",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "text",
+      "Bytes": "hello",
+      "Desc": "plain ASCII",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "text",
+      "Bytes": "한글한글한글",
+      "Desc": "hangul x3",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "margin",
+      "Bytes": "\u001b[?69h\u001b[51;0s\u001b[0r",
+      "Desc": "enable DECLRMM, then DECSLRM left and right margins 51 and 0, then DECSTBM top and bottom margins 0 and 0 (reduced from \\e[?69h\\e[51;0s\\e[0;0r)",
+      "Cols": 0,
+      "Rows": 0
+    },
+    {
+      "Kind": "text",
+      "Bytes": "❤️",
+      "Desc": "a base with an emoji presentation selector",
+      "Cols": 0,
+      "Rows": 0
+    }
+  ]
+}

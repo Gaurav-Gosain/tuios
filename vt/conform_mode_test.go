@@ -32,6 +32,11 @@ func TestConform_InsertReplaceMode(t *testing.T) {
 			want:   "世abcd",
 			cursor: "2,0",
 		}, {
+			name:   "IRM preserves a wide neighbor when a selector widens the base",
+			split:  []string{"한abcd\r\x1b[4h❤", "\ufe0f"},
+			want:   "❤️한ab",
+			cursor: "2,0",
+		}, {
 			name: "IRM inserts in the middle of a line",
 			in:   "abcdef\x1b[1;4H\x1b[4hZ",
 			want: "abcZde",
