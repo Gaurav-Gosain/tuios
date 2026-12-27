@@ -433,17 +433,19 @@ func soleClientMode(term *tuitest.Terminal) string {
 	if err != nil {
 		return ""
 	}
-	attached, mine := 0, false
+	attached, mine := 0, ""
 	for _, c := range list.Clients {
 		if c.Session != "" {
 			attached++
-			mine = mine || c.PID == term.Pid()
+			if c.PID == term.Pid() {
+				mine = c.Session
+			}
 		}
 	}
-	if attached != 1 || !mine {
+	if attached != 1 || mine == "" {
 		return ""
 	}
-	return daemonClientMode(base)
+	return daemonClientModeIn(base, mine)
 }
 
 func waitMode(t *testing.T, term *tuitest.Terminal, mode, notice string) {

@@ -72,7 +72,11 @@ func clientMode(t *testing.T, base string) string {
 }
 
 func daemonClientMode(base string) string {
-	res, err := clientQuery(base, "GetSessionInfo")
+	return daemonClientModeIn(base, "")
+}
+
+func daemonClientModeIn(base, name string) string {
+	res, err := clientQuery(base, name, "GetSessionInfo")
 	if err != nil {
 		return ""
 	}
@@ -83,7 +87,7 @@ func daemonClientMode(base string) string {
 	return mode
 }
 
-func clientQuery(base, command string) (map[string]any, error) {
+func clientQuery(base, name, command string) (map[string]any, error) {
 	conn, err := net.DialTimeout("unix", frameSocket(base), uiTimeout)
 	if err != nil {
 		return nil, err
@@ -96,7 +100,7 @@ func clientQuery(base, command string) (map[string]any, error) {
 		p any
 	}{
 		{session.MsgHello, &session.HelloPayload{Version: "e2e", Protocol: session.ProtocolVersion, Width: 100, Height: 30}},
-		{session.MsgExecuteCommand, &session.ExecuteCommandPayload{CommandType: command, RequestID: id}},
+		{session.MsgExecuteCommand, &session.ExecuteCommandPayload{SessionName: name, CommandType: command, RequestID: id}},
 	} {
 		msg, err := session.NewMessage(m.t, m.p)
 		if err != nil {
