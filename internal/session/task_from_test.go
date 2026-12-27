@@ -102,6 +102,28 @@ func TestACardIsHeldToTheBoardAndToItsWriter(t *testing.T) {
 	}
 }
 
+// TestACardKeepsTheModeAndTheRightsOfItsWriter: a card holds both what its
+// writer may do and the mode that the writer ran in. When the person takes
+// grants from the writer, the card loses them and its mode stays.
+func TestACardKeepsTheModeAndTheRightsOfItsWriter(t *testing.T) {
+	d, sp, sess, writer := childModeFixture(t)
+	setGrantsAsPerson(t, d, writer, "read", "write", "mail", "task")
+	result(t, callUnder(t, sp, []string{"claude --permission-mode plan"}, map[string]any{"verb": "add-task", "params": map[string]any{"session": "a", "title": "x"}})[0])
+	card := func(when string, want Grants) {
+		t.Helper()
+		f := sess.GetState().Tasks[0].From
+		if f == nil || f.Window != writer || f.most() != want {
+			t.Fatalf("%s: the card keeps %+v, want %s of %s", when, f, want, writer)
+		}
+		if f.Limit == nil || f.Limit.Level != harness.PermissionReadOnly {
+			t.Fatalf("%s: the card keeps the mode %+v of its writer", when, f.Limit)
+		}
+	}
+	card("added", GrantRead|GrantWrite|GrantMail|GrantTask)
+	setGrantsAsPerson(t, d, writer, "read")
+	card("the writer lost grants", GrantRead)
+}
+
 // TestNoCardStartsWiderThanItsLimits goes through every harness, every preset of
 // a claude board and every mode of a writer. What tuios starts is never wider
 // than the lower of the two, and a card is refused only when its agent has no
