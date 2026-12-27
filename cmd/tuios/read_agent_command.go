@@ -103,6 +103,7 @@ func printReadAgent(w io.Writer, raw json.RawMessage, host string, list bool) er
 		name += " on " + plainLine(host)
 	}
 	fmt.Fprintln(w, name+": state "+plainLine(res.State))
+	printAgentWait(w, res.Wait)
 	label := "finished turn"
 	if res.Prompt != nil {
 		fmt.Fprintln(w, answerStatus(res.Prompt))
