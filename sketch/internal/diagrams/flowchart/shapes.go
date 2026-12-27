@@ -1,5 +1,7 @@
 package flowchart
 
+import "sync"
+
 // Mermaid's documented shape names: the short name first, then its aliases.
 var SHAPES = [][]string{
 	{"rect", "proc", "process", "rectangle", "squareRect"},
@@ -97,8 +99,12 @@ var SYNTAX = map[string]string{
 	"diamond": "diam",
 }
 
-var canonical = func() map[string]string {
-	c := map[string]string{}
+var canonicalShapes = sync.OnceValue(func() map[string]string {
+	n := len(INTERNAL)
+	for _, names := range SHAPES {
+		n += len(names)
+	}
+	c := make(map[string]string, n)
 	for _, names := range SHAPES {
 		for _, name := range names {
 			c[name] = names[0]
@@ -108,11 +114,11 @@ var canonical = func() map[string]string {
 		c[name] = name
 	}
 	return c
-}()
+})
 
 // IsValidShape is whether name is a shape flowcharts draw, by any of its names.
 func IsValidShape(name string) bool {
-	_, ok := canonical[name]
+	_, ok := canonicalShapes()[name]
 	return ok
 }
 
@@ -124,7 +130,7 @@ func CanonicalShape(name string) string {
 	if v, ok := SYNTAX[name]; ok {
 		return v
 	}
-	if v, ok := canonical[name]; ok {
+	if v, ok := canonicalShapes()[name]; ok {
 		return v
 	}
 	return "rect"

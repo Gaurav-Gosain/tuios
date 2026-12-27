@@ -3,6 +3,7 @@ package text
 import (
 	"math"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"tuios.dev/sketch/internal/js"
@@ -62,18 +63,19 @@ var tagStyles = map[string]int{
 
 const shift = Sub | Sup
 
-var htmlTags = func() map[string]bool {
-	out := map[string]bool{}
-	for _, tag := range strings.Fields("a abbr address article aside audio b bdi bdo big blockquote body br button caption center cite code col " +
+var htmlTags = sync.OnceValue(func() map[string]bool {
+	tags := strings.Fields("a abbr address article aside audio b bdi bdo big blockquote body br button caption center cite code col " +
 		"colgroup data dd del details dfn dialog div dl dt em embed fieldset figcaption figure font footer form h1 h2 " +
 		"h3 h4 h5 h6 head header hr html i iframe img input ins kbd label legend li link main map mark meta meter nav " +
 		"noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script section select " +
 		"small source span strike strong style sub summary sup table tbody td template textarea tfoot th thead time " +
-		"title tr track tt u ul var video wbr") {
+		"title tr track tt u ul var video wbr")
+	out := make(map[string]bool, len(tags))
+	for _, tag := range tags {
 		out[tag] = true
 	}
 	return out
-}()
+})
 
 var (
 	reBreak = lazyre.New(`(?i)<br[` + js.S + `]*/?>|\\n|\n`)
@@ -350,7 +352,7 @@ func inline(line *[]Span, source string, markdown bool, base int, open *openTags
 						style = style | bit
 					}
 				}
-				if bit != 0 || htmlTags[tag] {
+				if bit != 0 || htmlTags()[tag] {
 					i += loc[1]
 					continue
 				}
@@ -720,9 +722,9 @@ func (l Label) Plain() []string {
 		for _, span := range line {
 			switch {
 			case span.Style&Sub != 0:
-				out[i] += shifted(span.Text, subscripts, "_")
+				out[i] += shifted(span.Text, subscripts(), "_")
 			case span.Style&Sup != 0:
-				out[i] += shifted(span.Text, superscripts, "^")
+				out[i] += shifted(span.Text, superscripts(), "^")
 			default:
 				out[i] += span.Text
 			}
@@ -737,13 +739,15 @@ var (
 		"⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻᴬᴮᴰᴱᴳᴴᴵᴶᴷᴸᴹᴺᴼᴾᴿᵀᵁⱽᵂ")
 )
 
-func scriptTable(from, to string) map[rune]rune {
-	table := map[rune]rune{}
-	shifted := []rune(to)
-	for i, r := range []rune(from) {
-		table[r] = shifted[i]
-	}
-	return table
+func scriptTable(from, to string) func() map[rune]rune {
+	return sync.OnceValue(func() map[rune]rune {
+		shifted := []rune(to)
+		table := make(map[rune]rune, len(shifted))
+		for i, r := range []rune(from) {
+			table[r] = shifted[i]
+		}
+		return table
+	})
 }
 
 func shifted(text string, table map[rune]rune, mark string) string {
