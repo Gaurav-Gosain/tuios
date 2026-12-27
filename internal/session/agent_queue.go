@@ -766,7 +766,7 @@ func (d *Daemon) deliverQueued(window string) {
 			e.state = queueWaiting
 			tell = mailUnproven(note) && d.mailHeldLocked(e)
 			wait := q.quietFor()
-			if paneTooSmall(note) {
+			if paneTooSmall(note) || paneTooSmall(e.waits) {
 				wait = min(wait, 2*time.Second)
 			} else if e.told {
 				wait = max(wait, mailHeldLook)
