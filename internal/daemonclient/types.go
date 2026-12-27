@@ -284,6 +284,8 @@ type AttentionItem struct {
 	// Count is how many unread messages a mail item stands for, or how many
 	// turns a finished item stands for.
 	Count int `json:"count,omitempty"`
+	// CanKeepDraft is true when keep-draft can take the item.
+	CanKeepDraft bool `json:"can_keep_draft,omitempty"`
 	// Seen is how many of a mail item's unread messages the recipient looked
 	// at with a peek and did not read. It is part of Count, never added to it,
 	// and absent while none is seen.
