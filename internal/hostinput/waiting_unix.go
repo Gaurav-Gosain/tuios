@@ -11,3 +11,5 @@ func waiting(f *os.File) int {
 	n, _ := unix.IoctlGetInt(int(f.Fd()), fionread)
 	return n
 }
+
+const waitsForReadiness = true

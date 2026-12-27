@@ -65,24 +65,6 @@ func (r *Reader) Visible() *Target {
 	return s.drawn
 }
 
-func (s *targets) take(n int) (*Target, int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	t := s.drawn
-	if len(s.queued) > 0 {
-		b := s.queued[0]
-		t = b.target
-		n = min(n, b.end-s.read)
-		if n == b.end-s.read {
-			s.queued = s.queued[1:]
-		}
-	}
-	s.read += n
-	return t, n
-}
-
-// Like the drain report, a route change travels through the decoder in
-// order. Only the local pipe carries it. No marker is needed per key.
 func (s *targets) mark(t *Target, out []byte) []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -104,8 +86,6 @@ func (r *Reader) TakeTarget(mode int) *Target {
 	return t
 }
 
-// A split rune, escape sequence or bracketed paste belongs to its first
-// byte. A key after the final byte can already belong to another frame.
 func (r *Reader) feed(now time.Time, c chunk, out []byte) []byte {
 	s := r.scan
 	if r.route == nil && c.target != nil && c.target == r.initial {

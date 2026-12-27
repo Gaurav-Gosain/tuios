@@ -19,7 +19,7 @@ type Reader struct {
 	targets targets
 	route   *Target
 	scan    *Scanner
-	open    func() (io.Reader, error)
+	ready   *readyFile
 	file    *os.File
 
 	pr, pw *os.File
@@ -57,29 +57,32 @@ const (
 // New starts a Reader on the terminal f. It reads f through a cancelable
 // reader, so Pause can stop it while another program has the terminal.
 func New(f *os.File, l Limits) (*Reader, error) {
-	return start(func() (io.Reader, error) { return cancelreader.NewReader(f) }, f, l, false, nil)
+	return start(nil, f, l, false, nil)
 }
 
 // NewPaused opens the terminal without consuming any queued input. Resume
 // starts the first read. rest is what the Reader before this one held, and
 // comes ahead of what the terminal has.
 func NewPaused(f *os.File, rest []byte, l Limits) (*Reader, error) {
-	return start(func() (io.Reader, error) { return cancelreader.NewReader(f) }, f, l, true, rest)
+	return start(nil, f, l, true, rest)
 }
 
 // NewPipe starts a Reader on r, the input of a terminal that is not this
 // process's, such as an SSH channel. Pause does nothing on it.
 func NewPipe(r io.Reader, l Limits) (*Reader, error) {
-	return start(func() (io.Reader, error) { return r, nil }, nil, l, false, nil)
+	return start(r, nil, l, false, nil)
 }
 
-func start(open func() (io.Reader, error), f *os.File, l Limits, paused bool, rest []byte) (*Reader, error) {
+func start(src io.Reader, f *os.File, l Limits, paused bool, rest []byte) (*Reader, error) {
 	pr, pw, err := os.Pipe()
 	if err != nil {
 		return nil, err
 	}
-	r := &Reader{scan: NewScanner(l), open: open, file: f, pr: pr, pw: pw,
+	r := &Reader{scan: NewScanner(l), src: src, file: f, pr: pr, pw: pw,
 		data: make(chan chunk), quit: make(chan struct{}), done: make(chan struct{})}
+	if f != nil && waitsForReadiness {
+		r.ready = &readyFile{File: f, targets: &r.targets}
+	}
 	if paused {
 		r.paused = true
 		r.first = make(chan struct{})
@@ -199,6 +202,16 @@ func (r *Reader) Close() {
 	_ = r.pw.Close()
 }
 
+func (r *Reader) open() (io.Reader, error) {
+	if r.ready != nil {
+		return cancelreader.NewReader(r.ready)
+	}
+	if r.file != nil {
+		return cancelreader.NewReader(r.file)
+	}
+	return r.src, nil
+}
+
 func (r *Reader) startSource(rest []byte) error {
 	src, err := r.open()
 	if err != nil {
@@ -236,12 +249,15 @@ func (r *Reader) read(src io.Reader, done chan struct{}, first <-chan struct{}, 
 	var bufs [2][4096]byte
 	for i := 0; ; i ^= 1 {
 		n, err := src.Read(bufs[i][:])
-		for data := bufs[i][:n]; len(data) > 0; {
-			target, size := r.targets.take(len(data))
-			part := data[:size]
-			data = data[size:]
+		if n > 0 {
+			var target *Target
+			if r.ready != nil {
+				target = r.ready.target
+			} else {
+				target = r.Visible()
+			}
 			select {
-			case r.data <- chunk{b: part, target: target}:
+			case r.data <- chunk{b: bufs[i][:n], target: target}:
 			case <-r.quit:
 				return
 			}
@@ -327,4 +343,28 @@ func (r *Reader) pump() {
 			out = nil
 		}
 	}
+}
+
+type readyFile struct {
+	cancelreader.File
+	targets *targets
+	target  *Target
+}
+
+func (f *readyFile) Read(p []byte) (int, error) {
+	s := f.targets
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f.target = s.drawn
+	if len(s.queued) > 0 {
+		b := s.queued[0]
+		p = p[:min(len(p), b.end-s.read)]
+		f.target = b.target
+	}
+	n, err := f.File.Read(p)
+	s.read += n
+	if len(s.queued) > 0 && s.read == s.queued[0].end {
+		s.queued = s.queued[1:]
+	}
+	return n, err
 }

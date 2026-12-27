@@ -77,3 +77,47 @@ func TestDrawSeparatesQueuedInput(t *testing.T) {
 		})
 	}
 }
+
+type drawDuringRead struct {
+	*os.File
+	reader *Reader
+	t      *testing.T
+	done   chan struct{}
+}
+
+func (f drawDuringRead) Read(p []byte) (int, error) {
+	n, err := f.File.Read(p)
+	if f.reader.targets.mu.TryLock() {
+		f.reader.targets.mu.Unlock()
+		f.t.Error("a draw can split a read from its target")
+	}
+	go func() {
+		f.reader.Drawn(Target{Pane: "b"})
+		close(f.done)
+	}()
+	return n, err
+}
+
+func TestDrawDuringRead(t *testing.T) {
+	src, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	defer w.Close()
+	r := &Reader{file: src}
+	r.Drawn(Target{Pane: "a"})
+	done := make(chan struct{})
+	f := readyFile{File: drawDuringRead{src, r, t, done}, targets: &r.targets}
+	if _, err = w.WriteString("x"); err != nil {
+		t.Fatal(err)
+	}
+	var data [1]byte
+	if n, err := f.Read(data[:]); err != nil || n != 1 {
+		t.Fatalf("read %d: %v", n, err)
+	}
+	<-done
+	if f.target.Pane != "a" || r.Visible().Pane != "b" || r.targets.read != 1 {
+		t.Fatalf("read for %v, visible %v, count %d", f.target, r.Visible(), r.targets.read)
+	}
+}
