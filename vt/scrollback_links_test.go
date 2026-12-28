@@ -15,7 +15,8 @@ func ringLinks(t *testing.T, sb *Scrollback) (bytes, rows int) {
 		data := sb.lineBytes(i)
 		seen := []uv.Link{}
 		_, at := lineWidth(data)
-		for ok := true; at < len(data); {
+		for at < len(data) {
+			var ok bool
 			switch data[at] {
 			case sbStyle:
 				_, at, ok = readStyle(data, at+1)

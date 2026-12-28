@@ -717,7 +717,7 @@ type DaemonConfig struct {
 	// ConfigError says why the config file did not load. The daemon then keeps
 	// what panes and agents hold, because an empty table is not what the
 	// person wrote. See UnreadDaemonConfig.
-	ConfigError error
+	ConfigError string
 	// RecapTestPatterns is [agents.recap] test_patterns: the commands an
 	// agent-activity recap reads as a test run. Nil means the defaults.
 	RecapTestPatterns []string
@@ -878,9 +878,9 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.SetApprovalPolicy(cfg.Approvals)
 	d.activity = newActivityStore(d.events.publish)
 	d.SetRecapTestPatterns(cfg.RecapTestPatterns)
-	if cfg.ConfigError != nil {
+	if cfg.ConfigError != "" {
 		d.configUnread.Store(true)
-		logPrintf("%s The error: %v", configUnreadNote, cfg.ConfigError)
+		logPrintf("%s The error: %s", configUnreadNote, cfg.ConfigError)
 	}
 	d.SetLinkPolicies(cfg.LinkPolicies)
 	d.manager.SetPanePermissions(cfg.Permissions)

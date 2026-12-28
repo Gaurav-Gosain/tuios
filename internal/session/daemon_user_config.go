@@ -13,7 +13,7 @@ import (
 // its last run, and goes on to watch the file.
 func UnreadDaemonConfig(err error) *DaemonConfig {
 	cfg := DaemonConfigFromUser(nil)
-	cfg.ConfigError = err
+	cfg.ConfigError = err.Error()
 	if path, err := config.GetConfigPath(); err == nil {
 		cfg.ConfigPath = path
 	}

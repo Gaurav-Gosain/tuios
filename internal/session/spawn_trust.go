@@ -43,18 +43,6 @@ func (d *Daemon) procLink() procLinkFunc {
 	return readProcLink
 }
 
-func (d *Daemon) startedByDaemon(cs *connState) bool {
-	if cs == nil || cs.peerPID <= 0 {
-		return false
-	}
-	start := uint64(0)
-	if cs.peerStartOK {
-		start = cs.peerStart
-	}
-	w := d.spawnRootOf(cs.peerPID, start, true)
-	return (w.found && (w.root.kind == spawnDaemon || w.root.kind == spawnHook)) || d.inDaemonGroup(cs.peerPID)
-}
-
 func (d *Daemon) startExecGroup(cmd *exec.Cmd) error {
 	d.execGroupsMu.Lock()
 	defer d.execGroupsMu.Unlock()

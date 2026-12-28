@@ -403,7 +403,8 @@ func appendWithoutLinks(out, data []byte) []byte {
 	}
 	out = append(out, data[:i]...)
 	for i < len(data) {
-		next, ok := i, true
+		var next int
+		var ok bool
 		switch data[i] {
 		case sbStyle:
 			_, next, ok = readStyle(data, i+1)
