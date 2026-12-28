@@ -695,7 +695,7 @@ other one with the error `plugin_id_shadowed`.
 A command such as `tuios plugins install` that runs in a tuios pane asks the person first:
 
 1. The command asks the daemon, and waits.
-2. Each attached client of this machine shows a dialog. The dialog shows the plugin, where it comes from, what it runs, its grants and the pane that asks.
+2. Each attached client of this machine shows a dialog. The dialog shows the plugin, its folder, what it runs, its grants and the pane that asks. When the command names a source, the dialog shows that name and says that tuios did not check it.
 3. The person presses Down, then Enter, to say yes. Any other answer is no.
 4. The command makes the change, and prints the result.
 

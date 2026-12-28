@@ -42,7 +42,23 @@ type PluginTrustAsk struct {
 	Change string `json:"change"`
 	// Folder is the folder the manifest was read from.
 	Folder string `json:"folder,omitempty"`
+	// Claimed is where the command that asks says that the folder comes from.
+	// tuios did not check it.
+	Claimed string `json:"claimed,omitempty"`
 	PluginApprovalAsk
+
+	manifest string
+}
+
+func (a *PluginTrustAsk) pin() (*pluginPin, string) {
+	got, err := pinPlugin(a.Folder)
+	if err != nil {
+		return nil, "tuios cannot read the plugin folder to show it (" + strings.TrimSuffix(err.Error(), ".") + "). Run the command from a terminal outside tuios"
+	}
+	if got.id != a.ID || got.manifest != a.manifest {
+		return nil, "The plugin changed while tuios read it. Run the command again"
+	}
+	return &got, ""
 }
 
 type pluginConfirmGrant struct {
@@ -146,6 +162,21 @@ func (d *Daemon) pluginConfirmed(cs *connState, method string, params json.RawMe
 	return false, method + " is refused: the plugin " + g.pluginID + " changed after the person said yes, so " + what + ". Nothing was changed. Run the command again, so the person sees the plugin as it is now"
 }
 
+func (d *Daemon) pluginStillConfirmed(cs *connState, params json.RawMessage, p *herdrplugin.Plugin) *herdrError {
+	if cs == nil || !cs.viaLink && d.mayActAsHuman(cs) {
+		return nil
+	}
+	var in struct {
+		Token string `json:"confirm_token"`
+	}
+	if jsonx.Unmarshal(params, &in) == nil {
+		if g, ok := d.pluginConfirm.get(in.Token); ok && (g.pin == nil || g.pin.holds(p)) {
+			return nil
+		}
+	}
+	return herdrErr("forbidden", "the plugin changed after the person said yes. Nothing was changed. Run the command again, so the person sees the plugin as it is now")
+}
+
 func (d *Daemon) verbPluginConfirm(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Change   string `json:"change"`
@@ -192,11 +223,9 @@ func (d *Daemon) verbPluginConfirm(cs *connState, params json.RawMessage) (any, 
 	}
 	var pin *pluginPin
 	if pinnedChanges[p.Change] {
-		got, err := pinPlugin(ask.Folder)
-		if err != nil {
-			return nil, refuse("tuios cannot read the plugin folder to show it (" + strings.TrimSuffix(err.Error(), ".") + "). Run the command from a terminal outside tuios")
+		if pin, why = ask.pin(); why != "" {
+			return nil, refuse(why)
 		}
-		pin = &got
 	}
 	if why := d.pluginDialogRefusal(); why != "" {
 		return nil, refuse(why)
@@ -222,14 +251,13 @@ func (d *Daemon) pluginTrustAsk(change, id, path, source string) (PluginTrustAsk
 		if id != "" && id != p.PluginID {
 			return ask, "The folder holds the plugin " + p.PluginID + ", not " + id
 		}
-		ask.Folder = p.PluginRoot
-		src := "folder " + p.PluginRoot
-		if source != "" && askLinePrintable(source) {
-			src = source
+		ask.Folder, ask.manifest = p.PluginRoot, herdrplugin.TrustHash("", p, p.Grants)
+		if askLinePrintable(source) {
+			ask.Claimed = source
 		}
-		ask.PluginApprovalAsk = PluginApprovalAsk{ID: p.PluginID, Name: p.Name, Version: p.Version, Source: src,
+		ask.PluginApprovalAsk = PluginApprovalAsk{ID: p.PluginID, Name: p.Name, Version: p.Version, Source: "folder " + p.PluginRoot,
 			Trust: p.Trust, Grants: slices.Clone(p.Grants), Runs: herdrplugin.RunsLines(p),
-			Report: herdrplugin.Report(p, strings.HasPrefix(src, "the tuios release"))}
+			Report: herdrplugin.Report(p, false)}
 		return ask, ""
 	}
 	e := herdrplugin.Find(d.plugins.entries(true), id)
@@ -238,7 +266,7 @@ func (d *Daemon) pluginTrustAsk(change, id, path, source string) (PluginTrustAsk
 	}
 	ask.PluginApprovalAsk = pluginAskOf(*e)
 	if e.Plugin != nil {
-		ask.Folder = e.Plugin.PluginRoot
+		ask.Folder, ask.manifest = e.Plugin.PluginRoot, herdrplugin.TrustHash("", e.Plugin, e.Plugin.Grants)
 	}
 	return ask, ""
 }

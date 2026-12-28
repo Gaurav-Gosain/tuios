@@ -303,6 +303,9 @@ func (d *Daemon) herdrPluginLink(cs *connState, params json.RawMessage) (any, *h
 	if perr != nil {
 		return nil, fromPluginErr(perr)
 	}
+	if herr := d.pluginStillConfirmed(cs, params, p); herr != nil {
+		return nil, herr
+	}
 	enable := in.Enabled == nil || *in.Enabled
 	dir := p.PluginRoot
 	if herr := d.writePlugins(func(path string) error {

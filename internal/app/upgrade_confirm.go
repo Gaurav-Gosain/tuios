@@ -158,6 +158,11 @@ func (m *OS) renderPluginConfirm() (string, overlay.Geometry, []overlayRowHit) {
 		name = a.ID
 	}
 	pluginAskLines(&a.PluginApprovalAsk, inner, true, pal, line)
+	if a.Claimed != "" {
+		for _, l := range wrapPlain("The command says that it comes from "+printableRunes(a.Claimed)+". tuios did not check this.", inner) {
+			line(l, pal.Warn)
+		}
+	}
 	line("", pal.FgDim)
 	for _, l := range wrapPlain(askingPane(*it)+" asks to "+a.Change+" this plugin."+askingName(*it), inner) {
 		line(l, pal.Fg)
