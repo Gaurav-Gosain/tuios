@@ -40,6 +40,17 @@ var internalEnvVars = map[string]string{
 	"TUIOS_INTEGRATION_ID":       "a marker in the files tuios integration install writes",
 	"TUIOS_INTEGRATION_VERSION":  "a marker in the files tuios integration install writes",
 	"TUIOS_PANE":                 "a prefix that plugin commands match, not a variable",
+	"TUIOS_ADB":                  "Android tests use it to find adb",
+	"TUIOS_APK":                  "Android tests use it to find the test app",
+	"TUIOS_APP":                  "simulator tests use it to start the app",
+	"TUIOS_FORGET_KEY":           "only builds with the devicetest tag read it",
+	"TUIOS_LENT":                 "Android tests use it on borrowed devices",
+	"TUIOS_LENT_UNDO":            "Android tests record how to restore a borrowed device",
+	"TUIOS_PACKAGE":              "Android tests use it to select the app",
+	"TUIOS_SHOTS":                "mobile tests use it for screenshots",
+	"TUIOS_SIM":                  "iOS tests use it to select a simulator by name",
+	"TUIOS_SIM_ID":               "iOS tests use it to select a simulator by identifier",
+	"TUIOS_XCTESTRUN":            "iOS tests use it to start the interface test",
 	"TUIOS_MOBILE_DEVICE":        "a developer sets it to start the phone app on an emulator",
 }
 
