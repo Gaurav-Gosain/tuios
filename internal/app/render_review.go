@@ -193,7 +193,7 @@ func reviewNoteLines(n review.Note, to string, placed bool, width int, now time.
 	case n.Outdated:
 		label = "outdated note, line " + strconv.Itoa(n.Line)
 		if n.Quote != "" {
-			label += " \"" + reviewText(n.Quote) + "\""
+			label += " `" + reviewText(n.Quote) + "`"
 		}
 	case n.IsHunk():
 		label = "note (hunk)"
