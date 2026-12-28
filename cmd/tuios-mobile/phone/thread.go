@@ -1,10 +1,12 @@
+//go:build mygo0
+
 package phone
 
 import (
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -29,7 +31,7 @@ func (a *App) threadScreen(c *ui.Context, s *Style, r Route, alone bool) {
 				ts.msgs = filterThread(msgs, r.Window)
 				ts.err = ""
 				if err != nil {
-					ts.err = err.Error()
+					ts.err = refusedWords(r.Machine, "mail", err)
 				}
 			}
 			a.redraw()
@@ -79,6 +81,16 @@ func (a *App) answerable(r Row) *answerTo {
 }
 
 func (a *App) composer(c *ui.Context, s *Style, r Route, ag *dc.Agent, ans *answerTo, sent func()) {
+	right := messageRight("")
+	if ag != nil {
+		right = messageRight(ag.Harness)
+	}
+	if ans != nil {
+		right = "respond"
+	}
+	if a.lacks(c, s, r.Machine, right) {
+		return
+	}
 	key := "thread-" + r.key()
 	d := a.draft(key)
 	m := a.mediaFor(r)
@@ -165,6 +177,7 @@ func (a *App) messageBox(c *ui.Context, s *Style, d *string, hint string, can bo
 		send := ui.ButtonBase(c.Key("send")).Size(48, 48).Radius(24).Background(bg).Center().Label("Send").Children(func() {
 			Icon(c, "arrow-up", 20, fg)
 		})
+		s.press(send)
 		if send.Clicked() && ready && (m == nil || m.busy == "" && !m.consent) && submit(*d) {
 			if m != nil {
 				m.notice = ""

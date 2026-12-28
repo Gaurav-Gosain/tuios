@@ -26,7 +26,7 @@ done
 # shellcheck source-path=SCRIPTDIR source=lib.sh
 . "$(dirname "$0")/lib.sh"
 
-ended="No answer in 1 minute. Answer in the pane."
+ended="No answer in 1 minute. Answer in the terminal."
 
 step=1
 build

@@ -37,3 +37,19 @@ func TestTypingWithoutALinkIsKept(t *testing.T) {
 		t.Fatalf("too many keys: %d bytes wait and %d are late", w, l)
 	}
 }
+
+// TestDiscardTakesAllTheKeys: a command and then a long paste without a link are
+// one text. Discard takes all of it, and nothing goes when the link is back.
+func TestDiscardTakesAllTheKeys(t *testing.T) {
+	p := &livePane{changed: func() {}}
+	p.Send([]byte("rm -r build\r"))
+	p.Send(make([]byte, holdInputMax))
+	if w, l := p.Unsent(); w != 0 || l != holdInputMax+12 || string(p.late[:11]) != "rm -r build" {
+		t.Fatalf("%d bytes go by themselves and %d wait for the person", w, l)
+	}
+	p.DropUnsent()
+	p.sendHeld(nil)
+	if w, l := p.Unsent(); w != 0 || l != 0 || len(p.input) != 0 {
+		t.Fatalf("Discard left %d and %d bytes, and %d on their way", w, l, len(p.input))
+	}
+}

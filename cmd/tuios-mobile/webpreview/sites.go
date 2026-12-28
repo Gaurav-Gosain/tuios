@@ -167,21 +167,7 @@ func (g *Gateway) tunnel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (g *Gateway) dialSite(ctx context.Context, host string) (net.Conn, error) {
-	ips, err := g.lookup(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	err = errNotPublic
-	for _, ip := range ips {
-		if ip = ip.Unmap(); !public(ip) || beside(ctx, ip) {
-			continue
-		}
-		var c net.Conn
-		if c, err = g.dialIP(ctx, netip.AddrPortFrom(ip, 443)); err == nil {
-			return c, nil
-		}
-	}
-	return nil, err
+	return dialPublic(ctx, host, g.lookup, g.dialIP)
 }
 
 func lookupSite(ctx context.Context, host string) ([]netip.Addr, error) {

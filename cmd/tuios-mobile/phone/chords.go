@@ -3,7 +3,7 @@ package phone
 import (
 	"strings"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
@@ -24,7 +24,7 @@ var chordKeys = func() map[ui.Key]string {
 	return m
 }()
 
-func chordOf(ev ui.InputEvent) string {
+func chordOf(ev ui.KeyEvent) string {
 	if ev.Mods&(ui.Ctrl|ui.Alt) == 0 || ev.Mods&ui.Super != 0 {
 		return ""
 	}
@@ -35,25 +35,33 @@ func chordOf(ev ui.InputEvent) string {
 	return appui.ChordOf(ev.Mods&ui.Ctrl != 0, ev.Mods&ui.Alt != 0, ev.Mods&ui.Shift != 0, name)
 }
 
-func (a *App) chordAction(ev ui.InputEvent) string {
-	if ev.Kind != ui.InputKeyDown {
-		return ""
-	}
+func (a *App) chordAction(ev ui.KeyEvent) string {
 	k := chordOf(ev)
-	if a.Set.DisabledShortcuts[k] {
+	if a.Settings().DisabledShortcuts[k] {
 		return ""
 	}
 	return appui.ChordAction(appui.DefaultChords, k)
 }
 
-func (a *App) chords(c *ui.Context) {
+func (a *App) chords(r func() Route) { a.listen(false, r) }
+
+func (a *App) chordsAnywhere() { a.listen(true, func() Route { return Route{} }) }
+
+func (a *App) listen(anywhere bool, r func() Route) {
 	for id, keys := range appui.DefaultChords {
+		if anywhere != (id == actionInbox || id == actionSettings || id == actionAttention) {
+			continue
+		}
 		for _, k := range keys {
 			mods, key, ok := parseChord(k)
-			if !ok || a.Set.DisabledShortcuts[k] {
+			if !ok {
 				continue
 			}
-			c.OnWindowShortcut(mods, key, func() { a.runAction(a.chordRoute(), id) })
+			ui.Shortcut(mods, key, func() {
+				if !a.Settings().DisabledShortcuts[k] {
+					a.runAction(r(), id)
+				}
+			})
 		}
 	}
 }
@@ -78,16 +86,4 @@ func parseChord(chord string) (ui.Modifiers, ui.Key, bool) {
 		}
 	}
 	return 0, 0, false
-}
-
-func (a *App) chordRoute() Route {
-	if r := a.top(); r != nil {
-		return *r
-	}
-	return Route{}
-}
-
-func (a *App) keyBarShown() bool {
-	on := a.lay.KeyBar || a.Set.KeyBar == KeyBarAlways
-	return on != a.barFlip
 }

@@ -10,8 +10,8 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/Gaurav-Gosain/mygo"
-	"github.com/Gaurav-Gosain/mygo/plugins/imagepicker"
+	"github.com/Gaurav-Gosain/mygo/v2"
+	"github.com/Gaurav-Gosain/mygo/v2/plugins/imagepicker"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp"
 )
@@ -54,8 +54,62 @@ func Pick(limit int) ([][]byte, error) {
 	return images, nil
 }
 
+// Shoot shows the camera and prepares the picture that it takes. It gives
+// nothing when the person goes back.
+func Shoot() ([]byte, error) {
+	path, err := imagepicker.Capture(context.Background())
+	if err != nil || path == "" {
+		return nil, err
+	}
+	defer os.Remove(path)
+	return prepare(path)
+}
+
+// The kinds of Clip.
+const (
+	ClipPicture = "picture"
+	ClipFile    = "file"
+)
+
+// Clip says what the clipboard holds: a picture, a file, or nothing that a
+// message can take. It reads only the kinds, so the system asks nothing.
+func Clip() string {
+	var out struct{ Kind string }
+	if err := mygo.Native("tuiosmedia").Call(context.Background(), "clip", nil, &out); err != nil {
+		return ""
+	}
+	return out.Kind
+}
+
+// Paste copies what the clipboard holds into files of the app, and returns
+// their paths.
+func Paste() ([]string, error) {
+	var out struct{ Paths []string }
+	err := mygo.Native("tuiosmedia").Call(context.Background(), "paste", nil, &out)
+	return out.Paths, err
+}
+
+// Pictures prepares the pictures at paths, and removes these files. It fails
+// when one of them is not a picture.
+func Pictures(paths []string) ([][]byte, error) {
+	defer func() {
+		for _, p := range paths {
+			_ = os.Remove(p)
+		}
+	}()
+	var out [][]byte
+	for _, p := range paths {
+		data, err := prepare(p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, data)
+	}
+	return out, nil
+}
+
 func prepare(path string) ([]byte, error) {
-	if runtime.GOOS == "android" {
+	if runtime.GOOS == "android" || runtime.GOOS == "ios" {
 		tmp, err := os.CreateTemp("", "picture-*.png")
 		if err != nil {
 			return nil, err

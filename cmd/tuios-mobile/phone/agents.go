@@ -1,10 +1,12 @@
+//go:build mygo0
+
 package phone
 
 import (
 	"slices"
 	"strings"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -78,23 +80,6 @@ func BuildAgents(ms []Machine, filter, q string) AgentList {
 	return l
 }
 
-func itemOf(items []dc.AttentionItem, ag dc.Agent) *dc.AttentionItem {
-	var snoozed *dc.AttentionItem
-	for i := range items {
-		it := &items[i]
-		if it.Session != ag.Session || it.Window != ag.Window || it.Host != ag.Host {
-			continue
-		}
-		if appui.NeedsItem(it) && it.Kind != dc.AttentionMail {
-			return it
-		}
-		if it.SnoozedUntil != 0 {
-			snoozed = it
-		}
-	}
-	return snoozed
-}
-
 func (a *App) agents(c *ui.Context, s *Style) {
 	l := BuildAgents(a.snap.Machines, a.filter, a.query)
 	if a.searching {
@@ -166,6 +151,9 @@ func (a *App) downMachines(c *ui.Context, s *Style) {
 		words, dot := m.Name+" is not connected.", s.Err
 		if m.Status.State == dc.TransportConnecting {
 			words, dot = "Connecting to "+m.Name+".", s.Text3
+			if m.Status.Text == reconnecting {
+				words = reconnecting + " to " + m.Name + "."
+			}
 		}
 		if len(m.State.Agents) > 0 {
 			words += " Its agents show as they were."
@@ -183,45 +171,32 @@ func (a *App) agentRow(c *ui.Context, s *Style, r Row, g appui.Group, sel, last,
 	if worker {
 		label = "Open conversation with " + r.Name() + " on " + r.Machine
 	}
-	el := ui.Row(c.Key("agent-"+talkRoute(r).key())).Gap(12).Padding(12, 0, 0, 0).AlignItems(ui.Start).Label(label).Children(func() {
-		s.Tile(c, r.Harness(), appui.PhoneTile, s.groupDot(r, g), s.Ground)
-		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				name := s.Txt(c, r.Name(), s.Type.RowName, s.Text).Grow(1).Basis(0)
-				if worker {
-					name.Wrap()
-				} else {
-					name.SingleLine().Ellipsis("...")
-				}
-				if age := Age(a.now(), r.Since, false); age != "" {
-					s.Txt(c, age, appui.Font{Size: 14, Line: 21, Weight: 400}, s.Text3).FontFeatures("tnum")
-				}
-			})
-			if task := r.Task(); task != "" {
-				s.Txt(c, task, s.Type.RowLine, s.Text2).Wrap().MaxLines(2)
-			}
-			line := meta(r.Session(), r.Machine)
-			if worker && r.Agent.LinkLead != nil && !r.Agent.LinkLead.Pinned {
-				line += " · Unverified link"
-			}
-			sub := s.Txt(c, line, s.Type.Meta, s.Text3)
+	el := s.listRow(c, ui.Row(c.Key("agent-"+talkRoute(r).key())), sel, last || review, func(under ui.Color) { s.Tile(c, r.Harness(), appui.PhoneTile, s.groupDot(r, g), under) }, func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			name := s.Txt(c, r.Name(), s.Type.RowName, s.Text).Grow(1).Basis(0)
 			if worker {
-				sub.Wrap()
+				name.Wrap()
 			} else {
-				sub.SingleLine().Ellipsis("...")
+				name.SingleLine().Ellipsis("...")
 			}
-			ui.Box(c).Height(12)
-			if !sel && !last && !review {
-				s.Hairline(c, 0)
+			if age := Age(a.now(), r.Since, false); age != "" {
+				s.Txt(c, age, appui.Font{Size: 14, Line: 21, Weight: 400}, s.Text3).FontFeatures("tnum")
 			}
 		})
-	})
-	if sel {
-		el.Background(s.Sel).Radius(appui.PhoneSelRadius).Margin(0, -12).Padding(12, 12, 0, 12)
-		if !s.Dark {
-			el.Shadow(0, 4, 14, -4, ui.RGBA(20, 20, 30, 0.10))
+		if task := r.Task(); task != "" {
+			s.Txt(c, task, s.Type.RowLine, s.Text2).Wrap().MaxLines(2)
 		}
-	}
+		line := meta(r.Session(), r.Machine)
+		if worker && r.Agent.LinkLead != nil && !r.Agent.LinkLead.Pinned {
+			line += " · Unverified link"
+		}
+		sub := s.Txt(c, line, s.Type.Meta, s.Text3)
+		if worker {
+			sub.Wrap()
+		} else {
+			sub.SingleLine().Ellipsis("...")
+		}
+	}).Label(label)
 	if review {
 		ui.Row(c.Key("review-"+r.Key())).Margin(0, 0, 12, 40).Children(func() {
 			if s.Pill(c, "Review request", btnSecondary, 48).Clicked() {
@@ -234,7 +209,7 @@ func (a *App) agentRow(c *ui.Context, s *Style, r Row, g appui.Group, sel, last,
 	}
 	if el.Clicked() {
 		if worker {
-			a.Back()
+			a.leavePage()
 			a.Open(talkRoute(r), false)
 			return
 		}

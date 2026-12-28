@@ -4,15 +4,15 @@
 // or a free window. The app hides its key bar with a keyboard, shows
 // hover and right click with a pointer, and lays out for the window it has.
 //
-// It is a MyGo plugin, Kotlin on Android (mygo-plugin.json). Elsewhere
-// Watch reports nothing.
+// It is a MyGo plugin, Kotlin on Android and Swift on iOS
+// (mygo-plugin.json). Elsewhere Watch reports nothing.
 package hwinput
 
 import (
 	"context"
 	"encoding/json"
 
-	"github.com/Gaurav-Gosain/mygo"
+	"github.com/Gaurav-Gosain/mygo/v2"
 )
 
 const pluginID = "tuioshwinput"

@@ -24,6 +24,7 @@ type savedTalk struct {
 }
 type savedLine struct {
 	ID, Role, Text string
+	By             string `json:",omitempty"`
 	At             int64
 	Truncated      bool
 }
@@ -33,6 +34,9 @@ func (s savedTalk) route() Route {
 }
 
 func (a *App) loadTalks() {
+	if a.Hooks.Kept == nil {
+		return
+	}
 	data := a.Hooks.Kept(keptTalks)
 	var saved []savedTalk
 	if len(data) <= maxSavedBytes && json.Unmarshal(data, &saved) == nil && len(saved) <= maxSavedTalks {
@@ -46,14 +50,14 @@ func (a *App) savedIndex(r Route) int {
 	})
 }
 
-func (a *App) restoreTalk(t *talk, r Route) {
-	i := a.savedIndex(r)
+func (a *App) restoreTalk(t *talk) {
+	i := a.savedIndex(t.r)
 	if i < 0 {
 		return
 	}
 	var p appui.Page
 	for _, l := range a.savedTalks[i].Lines {
-		p.Entries = append(p.Entries, appui.Entry{ID: l.ID, Role: l.Role, Kind: transcriptview.KindText, Text: l.Text, At: l.At, Truncated: l.Truncated})
+		p.Entries = append(p.Entries, appui.Entry{ID: l.ID, Role: l.Role, Kind: transcriptview.KindText, Text: l.Text, By: l.By, At: l.At, Truncated: l.Truncated})
 	}
 	t.conv.Take(p)
 	t.saved = true
@@ -64,7 +68,7 @@ func (a *App) promoteTalk(r Route) {
 	if i < 0 {
 		return
 	}
-	a.savedTalks[i].used = a.frame
+	a.savedTalks[i].used = a.talkUses
 	if i > 0 {
 		s := a.savedTalks[i]
 		copy(a.savedTalks[1:i+1], a.savedTalks[:i])
@@ -89,7 +93,7 @@ func (a *App) saveTalk(t *talk) {
 		if e.Kind != transcriptview.KindText || e.Image != nil || e.Role != transcriptview.RoleUser && e.Role != transcriptview.RoleAssistant || strings.TrimSpace(e.Text) == "" {
 			continue
 		}
-		s.Lines = append(s.Lines, savedLine{e.ID, e.Role, e.Text, e.At, e.Truncated})
+		s.Lines = append(s.Lines, savedLine{e.ID, e.Role, e.Text, e.By, e.At, e.Truncated})
 	}
 	if len(s.Lines) != 0 {
 		s.used = t.used
@@ -124,8 +128,18 @@ func (a *App) writeTalks() {
 		}
 		data = append(data, encoded...)
 	}
-	if err := a.Hooks.Keep(keptTalks, append(data, ']')); err != nil {
-		a.toast, a.toastAt = "The device cannot save conversations. Free some space and try again.", a.now()
+	if err := a.Hooks.Keep(keptTalks, append(data, ']')); err != nil && a.talkWarningAt == 0 {
+		a.talkWarningAt = len(a.pending) + 1
+	}
+}
+
+func (a *App) advanceTalkWarning() {
+	if a.talkWarningAt == 0 {
+		return
+	}
+	a.talkWarningAt--
+	if a.talkWarningAt == 0 {
+		a.say("The device cannot save conversations. Free some space and try again.", nil)
 	}
 }
 
@@ -166,15 +180,21 @@ func (s *savedTalk) fit(budget int) []byte {
 	return data
 }
 
-func (a *App) syncTalks() {
+// forgetTalks removes the conversations of a machine that the person forgot. A
+// machine that is only absent keeps them, because it can come back under another
+// name (see machineRenamed).
+func (a *App) forgetTalks(machine string) {
 	for k, t := range a.talks {
-		if a.machineOf(t.r.Machine) == nil {
+		if t.r.Machine == machine {
 			delete(a.talks, k)
 		}
 	}
-	n := len(a.savedTalks)
-	a.savedTalks = slices.DeleteFunc(a.savedTalks, func(s savedTalk) bool { return a.machineOf(s.Machine) == nil })
-	if len(a.savedTalks) != n || a.talksDirty {
+	a.savedTalks = slices.DeleteFunc(a.savedTalks, func(s savedTalk) bool { return s.Machine == machine })
+	a.writeTalks()
+}
+
+func (a *App) syncTalks() {
+	if a.talksDirty {
 		a.writeTalks()
 	}
 	cloned := false

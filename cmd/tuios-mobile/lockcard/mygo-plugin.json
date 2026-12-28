@@ -1,0 +1,14 @@
+{
+  "mobile": {
+    "id": "tuioslock",
+    "android": {
+      "sources": [
+        "android/*.kt"
+      ],
+      "class": "LockCardPlugin",
+      "application": [
+        "        <receiver android:name=\"dev.mygo.LockCardReceiver\" android:exported=\"false\" />"
+      ]
+    }
+  }
+}

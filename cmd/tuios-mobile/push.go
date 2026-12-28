@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo"
+	"github.com/Gaurav-Gosain/mygo/v2"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/upush"
@@ -405,7 +405,7 @@ func (p *pusher) Status() string {
 				name = d.Name
 			}
 		}
-		fmt.Fprintf(&b, "Pushes come through %s from %s.", cmp.Or(name, "the push app"), strings.Join(ok, ", "))
+		fmt.Fprintf(&b, "Notifications come through %s from %s.", cmp.Or(name, "the push app"), strings.Join(ok, ", "))
 	}
 	for _, e := range errs {
 		if b.Len() > 0 {

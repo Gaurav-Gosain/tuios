@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package phone
 
 import (
@@ -6,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -131,6 +133,7 @@ func (a *App) updateFold(c *ui.Context, s *Style, t *talk, key string, updates [
 		Icon(c, chevron(open), 16, s.Text3).Shrink(0)
 		s.Txt(c, label, fontSubhead, s.Text2).Wrap()
 	})
+	s.press(head)
 	if head.Clicked() {
 		a.unfold(t, key)
 	}

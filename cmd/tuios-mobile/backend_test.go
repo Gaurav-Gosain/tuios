@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/dial"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
 // TestOldMachinesLoad: machines.json from before the app kept every address
@@ -71,6 +73,18 @@ func TestAdviceNamesTheNetwork(t *testing.T) {
 	}
 	if got := tail.advice(dial.FaultUnreachable); got != "Turn on Tailscale on this device, or join the same Wi-Fi network as studio." {
 		t.Errorf("with a Tailscale address: %q", got)
+	}
+}
+
+// TestAMachineWithoutADaemon: the app says in words that tuios does not run, and
+// never shows the state of the link as the program names it.
+func TestAMachineWithoutADaemon(t *testing.T) {
+	for status, want := range map[federation.Status]string{federation.StatusNoDaemon: "tuios is not running on devbox.", federation.StatusDisconnected: ""} {
+		c := &conn{b: &backend{changed: func() {}}, m: saved{Name: "devbox"}}
+		c.failed(fmt.Errorf("list: %w", &federation.UnreachableError{Host: "computer", Status: status}), "")
+		if c.advice != want || c.status.Text != "Not connected" {
+			t.Errorf("%s: %q, %q", status, c.advice, c.status.Text)
+		}
 	}
 }
 

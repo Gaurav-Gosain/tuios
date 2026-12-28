@@ -1,286 +1,281 @@
 package phone
 
 import (
-	"context"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-func (a *App) machines(c *ui.Context, s *Style, compact bool) {
-	a.screenTitle(c, s, "Machines", func() {
-		if s.IconButton(c.Key("add"), "plus", "Pair a machine", 48, true).Clicked() {
-			a.Open(Route{Kind: routePair}, a.lay.Regions > 1)
+// readWidth is the most a page of text and rows takes of a wide window.
+const readWidth = 600
+
+// machineIn follows the machine of a page. It has only a name after the person
+// forgot it.
+func (a *App) machineIn(name string) func() Machine {
+	return func() Machine {
+		a.on()
+		if m := a.machineOf(name); m != nil {
+			return *m
 		}
-	})
-	ui.Scroll(c.Key("machines")).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Children(func() {
-			if len(a.snap.Machines) == 0 {
-				a.noMachines(c, s)
-				return
-			}
-			for _, m := range a.snap.Machines {
-				a.machineRow(c, s, m)
-			}
-			ui.Row(c).Padding(24, 0, 0, 0).Gap(12).Wrap().Children(func() {
-				if s.Pill(c.Key("pair"), "Pair a machine", btnPrimary, 48).Clicked() {
-					a.Open(Route{Kind: routePair}, a.lay.Regions > 1)
-				}
-				if s.Pill(c.Key("addr"), "Type an address", btnSecondary, 48).Clicked() {
-					a.Open(Route{Kind: routeAdd}, a.lay.Regions > 1)
-				}
+		return Machine{Name: name}
+	}
+}
+
+func (a *App) machinePage(r Route) {
+	of := a.machineIn(r.Machine)
+	forget := func() {
+		row(s.PaddingTop(28)).Children(func() {
+			button("Forget this machine", lookDanger, func() { a.askForget(r.Machine) })
+		})
+	}
+	a.sub(fixed(r.Machine), func() {
+		ui.Show(func() bool {
+			m := of()
+			return a.lay.Get().Width >= appui.Expanded && m.Up() && m.Rights.May != nil
+		}, func() {
+			a.columns(func() { section("Connection", ""); a.machineFacts(of); forget() }, func() { a.machineRights(of) })
+		}, func() {
+			column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(8)).Children(func() {
+				a.machineFacts(of)
+				a.machineRights(of)
+				forget()
 			})
 		})
 	})
 }
 
-func (a *App) machineRow(c *ui.Context, s *Style, m Machine) {
-	dot := s.Text3
-	switch m.Status.State {
-	case dc.TransportUp:
-		dot = s.Ok
-	case dc.TransportDown:
-		dot = s.Err
-	}
-	el := ui.Row(c.Key("m-"+m.Name)).Gap(12).Padding(12, 0, 0, 0).AlignItems(ui.Start).Children(func() {
-		ui.Box(c).Size(appui.PhoneTile, appui.PhoneTile).Radius(appui.TileRadius(appui.PhoneTile)).Background(s.Fill2).Center().Children(func() {
-			Icon(c, "laptop", 16, s.Text2)
-			ui.Box(c).Absolute().Top(-3).Right(-3).Size(12, 12).Radius(6).Background(dot).Border(2, s.Ground)
+func (a *App) machineFacts(of func() Machine) {
+	ui.Show(func() bool { return !of().Up() }, func() {
+		a.lostLink(of)
+		ui.Box().Style(s.Height(16), s.NoShrink(true))
+	})
+	card(func() {
+		ui.Show(func() bool { return of().Up() }, func() {
+			fact("Status", func() string { return machineState(of()) }, nil)
+			hairline(18)
 		})
-		ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-			ui.Row(c).Gap(8).Children(func() {
-				s.Txt(c, m.Name, s.Type.RowName, s.Text).SingleLine().Ellipsis("...").Shrink(1)
-				s.Txt(c, m.Via, s.Type.RowLine, s.Text3).Grow(1).Basis(0)
-				if n := m.State.Inbox.Count(); n > 0 {
-					s.Txt(c, itoa(n)+" waiting", s.Type.Meta, s.Text3)
-				}
-			})
-			line := machineLine(m)
-			if m.Advice != "" {
-				line += ". " + m.Advice
+		ui.Show(func() bool { return of().Over() != "" }, func() {
+			fact("Connected over", func() string { return overWords(of()) }, nil)
+			hairline(18)
+		})
+		fact(func() string {
+			if len(of().Addrs) > 1 {
+				return "Addresses"
 			}
-			s.Txt(c, line, s.Type.RowLine, s.Text2).Wrap().MaxLines(4)
-			ui.Box(c).Height(12)
-			s.Hairline(c, 0)
+			return "Address"
+		}, func() string { return strings.Join(of().Addrs, "\n") }, nil)
+		ui.Show(func() bool { return of().Status.DaemonVersion != "" }, func() {
+			hairline(18)
+			fact("tuios", func() string {
+				if v := of().Status.DaemonVersion; v != "dev" {
+					return v
+				}
+				return "Test build"
+			}, nil)
+		})
+		hairline(18)
+		fact("Projects", func() string { return strconv.Itoa(len(of().State.Sessions)) }, nil)
+		hairline(18)
+		fact("Agents", func() string { return strconv.Itoa(agentsIn(of())) }, nil)
+	})
+	ui.Show(func() bool { return a.tailnetWarning(of()) != "" }, func() {
+		txt(func() string { return a.tailnetWarning(of()) }, font.Line, tone.Text2).Style(s.PaddingTop(12))
+	})
+	ui.Show(func() bool { return of().Status.Detail != "" }, func() { a.details(func() string { return of().Status.Detail }) })
+}
+
+// details keeps the exact words of a problem behind one touch, to read or to
+// copy for somebody who helps.
+func (a *App) details(words func() string) {
+	open := ui.NewSignal(false)
+	column(s.Gap(4), s.PaddingTop(8), s.Align(s.Stretch)).Children(func() {
+		tap("Details", func() { open.Set(!open.Peek()) }).Expanded(open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.AlignSelf(s.Start), s.Gap(6), s.MinHeight(touch), s.PaddingRight(12), s.Radius(controlRadius)).Children(func() {
+			txt("Details", font.Section, tone.Text2)
+			ui.Show(open, func() { Icon("chevron-down", 18, tone.Text3) }, func() { Icon("chevron-right", 18, tone.Text3) })
+		})
+		ui.Show(open, func() {
+			row(s.Gap(4), s.Align(s.Start), s.Padding(4, 4, 4, 16), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well)).Children(func() {
+				mono(words, fontCode, tone.Text2).Selectable().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingY(14))
+				iconButton("copy", "Copy the details", func() { a.copy(ui.Untrack(words)) })
+			})
 		})
 	})
-	if el.Clicked() {
-		a.Open(Route{Kind: routeMachine, Machine: m.Name, Title: m.Name}, a.lay.Regions > 1)
-	}
 }
 
-func machineLine(m Machine) string {
-	if m.Status.Text != "" {
-		return m.Status.Text
-	}
-	switch m.Status.State {
-	case dc.TransportUp:
-		return "Connected"
-	case dc.TransportConnecting:
-		return "Connecting"
-	}
-	return "Not connected"
-}
-
-func (a *App) machineScreen(c *ui.Context, s *Style, r Route, alone bool) {
-	var m *Machine
-	for i := range a.snap.Machines {
-		if a.snap.Machines[i].Name == r.Machine {
-			m = &a.snap.Machines[i]
+// holdMachine gives el the menu of a machine. face draws what the menu shows of
+// it.
+func (a *App) holdMachine(el ui.Element, of func() Machine, face func()) ui.Element {
+	return a.onHold(el, ui.Untrack(of).Name, face, func() []act {
+		m := of()
+		out := []act{{icon: "laptop", name: "Open the machine", run: func() {
+			a.Open(Route{Kind: routeMachine, Machine: m.Name, Title: m.Name}, a.isWide())
+		}}}
+		if m.Status.State == dc.TransportDown {
+			out = append(out, act{icon: "refresh-cw", name: "Try again", run: func() { a.B.Retry(m.Name) }})
 		}
-	}
-	a.header(c, s, r.Machine, "", alone, nil)
-	if m == nil {
-		return
-	}
-	body := ui.Scroll(c.Key("machine-" + r.Machine)).Grow(1).Basis(0)
-	retryUntil := ui.Local(body, "retry", func() time.Time { return time.Time{} })
-	if m.Status.State != dc.TransportDown {
-		*retryUntil = time.Time{}
-	}
-	body.Children(func() {
-		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).Gap(0).Children(func() {
-			a.group(c, s, func() {
-				a.field(c, s, "Status", machineLine(*m))
-				if over := m.Over(); over != "" {
-					a.field(c, s, "Connected over", over)
-				}
-				label := "Address"
-				if len(m.Addrs) > 1 {
-					label = "Addresses"
-				}
-				a.field(c, s, label, strings.Join(m.Addrs, "\n")).MaxLines(2 * len(m.Addrs))
-				if m.Status.DaemonVersion != "" {
-					a.field(c, s, "tuios", m.Status.DaemonVersion)
-				}
-				a.field(c, s, "Sessions", itoa(len(m.State.Sessions)))
-				a.field(c, s, "Agents", itoa(len(m.State.Agents)))
-			})
-			if m.Status.State == dc.TransportDown {
-				if m.Advice != "" {
-					s.Txt(c, m.Advice, s.Type.RowLine, s.Text).Wrap().Padding(8, 4)
-				}
-				label := "Try again"
-				left := retryUntil.Sub(a.now())
-				if left > 0 {
-					label = "Connecting"
-					c.After(left)
-				}
-				if s.Pill(c.Key("retry"), label, btnPrimary, 48).Disabled(left > 0).Margin(8, 0).AlignSelf(ui.Start).Clicked() {
-					*retryUntil = a.now().Add(time.Second)
-					c.Invalidate()
-					a.B.Retry(m.Name)
-				}
+		if len(m.Addrs) > 0 {
+			out = append(out, act{icon: "copy", name: "Copy the address", run: func() { a.copy(m.Addrs[0]) }})
+		}
+		return append(out, act{icon: "trash-2", name: "Forget this machine", danger: true, run: func() { a.askForget(m.Name) }})
+	})
+}
+
+func (a *App) askForget(name string) {
+	a.askSure("Forget "+name+"?", "To connect again, you must add this machine again.", "Forget", func() {
+		if err := a.B.Forget(name); err != nil {
+			a.Toast("Could not forget " + name + ". Try again.")
+			return
+		}
+		a.later(func() {
+			a.forgetTalks(name)
+			if r, ok := a.peekTop(); ok && r.Kind == routeMachine && r.Machine == name {
+				a.back()
 			}
-			if m.Status.Detail != "" {
-				s.Txt(c, m.Status.Detail, s.Type.Meta, s.Text3).Wrap().Padding(8, 4)
-			}
-			ui.Row(c).Padding(24, 0, 0, 0).Children(func() {
-				if s.Pill(c.Key("forget"), "Forget this machine", btnDanger, 48).Clicked() {
-					name := m.Name
-					a.askSure("Forget "+name+"?", "You must pair this machine again to connect.", "Forget", func() {
-						if err := a.B.Forget(name); err != nil {
-							a.Toast("Could not forget " + name + ". Try again.")
-							return
-						}
-						a.pending <- func() {
-							if top := a.top(); top != nil && top.Kind == routeMachine && top.Machine == name {
-								a.Back()
-							}
-						}
-						a.redraw()
-					})
-				}
-			})
 		})
 	})
 }
 
-func (a *App) group(c *ui.Context, s *Style, rows func()) {
-	g := ui.Column(c).Radius(16).Background(s.Raised).Margin(8, 0)
-	if !s.Dark {
-		g.Shadow(0, 1, 3, 0, ui.RGBA(20, 20, 30, 0.06)).Border(1, s.Line)
-	}
-	g.Children(rows)
-}
-
-func (a *App) field(c *ui.Context, s *Style, label, value string) (v ui.Element) {
-	ui.Row(c.Key("f-"+label)).MinHeight(52).Padding(14, 16).Gap(12).AlignItems(ui.Center).Children(func() {
-		s.Txt(c, label, s.Type.RowName, s.Text).Shrink(0)
-		v = s.Txt(c, value, s.Type.RowLine, s.Text2).Grow(1).Basis(0).TextAlign(ui.End).Wrap().MaxLines(2)
-	})
-	return v
-}
-
-type addState struct {
-	addr, user string
-	busy       bool
-	err        string
-	stop       context.CancelFunc
-	gen        int
-}
-
-func (a *App) addScreen(c *ui.Context, s *Style, alone bool) {
-	a.header(c, s, "Type an address", "", alone, nil)
-	st := &a.add
-	ui.Scroll(c.Key("add")).Grow(1).Basis(0).Children(func() {
-		ui.Column(c).Padding(8, appui.PhoneMargin, 24, appui.PhoneMargin).MaxWidth(formWidth).Gap(16).Children(func() {
-			ui.Column(c).Gap(8).Children(func() {
-				a.input(c, s, "Address", &st.addr, "192.168.1.20 or studio.local", ui.KeyboardURL)
-				s.Txt(c, "A name or an IP address. Add :PORT when SSH does not use port 22.", s.Type.Meta, s.Text3).Wrap()
-			})
-			ui.Column(c).Gap(8).Children(func() {
-				a.input(c, s, "User", &st.user, "me", ui.KeyboardDefault)
-				s.Txt(c, "Your user name on the machine. An address that starts with tuios:// needs no user.", s.Type.Meta, s.Text3).Wrap()
-			})
-			if st.err != "" {
-				a.problem(c.Key("problem"), s, st.err)
-			}
-			ui.Row(c).Gap(12).Wrap().Children(func() {
-				label := "Connect"
-				if st.busy {
-					label = "Connecting"
-				}
-				if s.Pill(c.Key("connect"), label, btnPrimary, 48).Disabled(st.busy || strings.TrimSpace(st.addr) == "").Clicked() {
-					a.startAdd()
-				}
-				if st.busy && s.Pill(c.Key("cancel"), "Cancel", btnGhost, 48).Clicked() {
-					st.stop()
-					st.gen++
-					st.busy = false
-				}
-			})
-			a.group(c, s, func() {
-				ui.Column(c).Padding(16).Gap(10).Children(func() {
-					s.Txt(c, "Let this device in", s.Type.RowName, s.Text)
-					s.Txt(c, "tuios pair does this for you. To do it by hand, add this line to ~/.ssh/authorized_keys on the machine.", s.Type.RowLine, s.Text2).Wrap()
-					line := keyLine(a.B.DeviceName(), a.B.PublicKey())
-					ui.Box(c).Padding(14, 16).Radius(12).Background(s.Well).Children(func() {
-						s.Mono(c, line, appui.Font{Size: 12, Line: 18, Weight: 400}, s.Text).Wrap().Selectable()
+// lostLink says why a machine does not answer and what to do, in one card.
+func (a *App) lostLink(of func() Machine) {
+	card(func() {
+		column(s.Padding(16, 18, 18, 18), s.Gap(14)).Children(func() {
+			row(s.Gap(12), s.Align(s.Start)).Children(func() {
+				ui.Show(func() bool { return of().Status.State == dc.TransportDown }, func() {
+					Icon("circle-alert", 20, tone.Need).Style(s.MarginTop(1), s.AlignSelf(s.Start))
+				}, func() { ui.Spinner().Style(s.Size(s.Px(18)), s.MarginTop(2), s.AlignSelf(s.Start)) })
+				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
+					txt(func() string { return awayWords(of()) }, font.Name, tone.Text)
+					ui.Show(func() bool { return whyAway(of()) != "" }, func() {
+						txt(func() string { return whyAway(of()) }, font.Line, tone.Text2)
 					})
-					if s.Pill(c.Key("copy"), "Copy the line", btnSecondary, 48).AlignSelf(ui.Start).Clicked() && a.Hooks.Copy != nil {
-						a.Hooks.Copy(line)
-						a.Toast("Copied the line.")
-					}
+					ui.Show(func() bool { return a.lastSeen(of()) != "" }, func() {
+						txt(func() string { a.clock.Get(); return a.lastSeen(of()) }, font.Line, tone.Text2)
+					})
 				})
 			})
-			s.Txt(c, "For a machine that runs tuios server --listen, type tuios://HOST:PORT?pin=PIN. Run tuios server pin on the machine to see the pin.", s.Type.Meta, s.Text3).Wrap()
+			ui.Show(func() bool { return of().PairAgain }, func() {
+				button("Pair again", lookMain, a.goTo(routePair, "Add a machine"))
+				a.retryButton(lookPlain, func() []Machine { return []Machine{of()} })
+			}, func() {
+				ui.Show(func() bool { return of().SignIn && a.Hooks.Tailnet != nil }, func() {
+					button("Sign in with Tailscale", lookMain, a.goTo(routeTailscale, "Tailscale"))
+					a.retryButton(lookPlain, func() []Machine { return []Machine{of()} })
+				}, func() {
+					a.retryButton(lookMain, func() []Machine { return []Machine{of()} })
+				})
+			})
 		})
 	})
 }
 
-func keyLine(device, key string) string {
-	return "command=\"tuios stdio-proxy --as " + device + "\",restrict " + strings.TrimSpace(key)
+// awayWords says what is wrong with a machine that is away. A machine that
+// refuses this device does answer.
+func awayWords(m Machine) string {
+	switch {
+	case m.Status.State != dc.TransportDown:
+		return "Connecting to " + m.Name
+	case m.NoRoute:
+		return m.Name + " does not answer"
+	}
+	return m.Name + " is not connected"
 }
 
-func (a *App) startAdd() {
-	st := &a.add
-	addr, user := strings.TrimSpace(st.addr), strings.TrimSpace(st.user)
-	if isPairLink(addr) {
-		*st = addState{}
-		a.Open(Route{Kind: routePair}, a.lay.Regions > 1)
-		a.startPair(addr, "")
-		return
+// whyAway is the reason that a machine is away with the next step, or empty
+// while the app connects.
+func whyAway(m Machine) string {
+	switch {
+	case m.Up() || m.Status.State != dc.TransportDown:
+		return ""
+	case m.Advice != "":
+		return m.Advice
 	}
-	if name, host, ok := strings.Cut(addr, "@"); ok && !strings.Contains(addr, "://") {
-		addr = host
-		if user == "" {
-			user = name
-		}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	st.gen++
-	st.busy, st.err, st.stop = true, "", cancel
-	gen := st.gen
-	go func() {
-		defer cancel()
-		name, err := a.B.Add(ctx, addr, user)
-		a.pending <- func() {
-			if st.gen != gen {
-				return
-			}
-			st.busy = false
-			if err != nil {
-				st.err = err.Error()
-				return
-			}
-			*st = addState{gen: gen}
-			a.SetTab(TabMachines)
-			a.toast, a.toastAt = "Connected to "+name+".", a.now()
-			a.askNotify()
-		}
-		a.redraw()
-	}()
+	return m.Status.Text
 }
 
-func (a *App) input(c *ui.Context, s *Style, label string, v *string, ph string, kb ui.KeyboardType) {
-	s.Txt(c, label, s.Type.Section, s.Text2)
-	ui.Row(c).Height(52).Radius(26).Background(s.Well).Padding(0, 20).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c.Key(label), v).Label(label).Placeholder(ph).PlaceholderColor(s.Text3).Padding(0).Font(UIFont).FontSize(16).TextColor(s.Text).
-			Background(ui.Color{}).Border(0, ui.Color{}).Autocorrect(false).Capitalize(ui.CapitalizeNone).Keyboard(kb).Grow(1).Basis(0)
+// retryButton connects to the machines that are away. It says so for a second
+// at least, so that a retry that fails at once still shows.
+func (a *App) retryButton(look look, away func() []Machine) ui.Element {
+	held := ui.NewSignal(false)
+	busy := func() bool {
+		if held.Get() {
+			return true
+		}
+		for _, m := range away() {
+			if m.Status.State == dc.TransportDown {
+				return false
+			}
+		}
+		return true
+	}
+	return button(func() string {
+		if busy() {
+			return "Connecting"
+		}
+		return "Try again"
+	}, look, func() {
+		held.Set(true)
+		a.after(time.Second, func() { held.Set(false) })
+		for _, m := range ui.Untrack(away) {
+			if !m.Up() {
+				a.B.Retry(m.Name)
+			}
+		}
+	}).Disabled(busy)
+}
+
+func machineState(m Machine) string {
+	if m.Status.RTTMillis > 0 {
+		return "Connected, " + strconv.Itoa(m.Status.RTTMillis) + " ms"
+	}
+	return "Connected"
+}
+
+func overWords(m Machine) string {
+	way := m.wayWords()
+	if way == "" || m.Addr == "" {
+		return m.Over()
+	}
+	way = strings.TrimPrefix(way, "over ")
+	return strings.ToUpper(way[:1]) + way[1:] + ", " + strings.TrimPrefix(m.Addr, "tuios://")
+}
+
+// fact is a row with a name and a value. The value goes under the name when
+// both do not fit on one line.
+func fact[V ui.StringValue](name V, value func() string, clr *s.Color) {
+	ink := tone.Text2
+	if clr != nil {
+		ink = *clr
+	}
+	row(s.MinHeight(52), s.Padding(14, 18), s.GapX(16), s.GapY(4), s.Wrap(true), s.Justify(s.SpaceBetween)).Children(func() {
+		txt(name, font.Name, tone.Text)
+		txt(value, font.Line, ink).Style(s.MinWidth(0))
 	})
+}
+
+// seenAgo says how long ago the app read the agents of a machine.
+func seenAgo(now, at time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	n, unit := 0, ""
+	switch d := now.Sub(at); {
+	case d < time.Minute:
+		return "seen just now"
+	case d < time.Hour:
+		n, unit = int(d/time.Minute), "minute"
+	case d < 24*time.Hour:
+		n, unit = int(d/time.Hour), "hour"
+	default:
+		n, unit = int(d/(24*time.Hour)), "day"
+	}
+	if n > 1 {
+		unit += "s"
+	}
+	return "seen " + strconv.Itoa(n) + " " + unit + " ago"
 }

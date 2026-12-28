@@ -8,10 +8,32 @@
       "arm64"
     ],
     "notificationIcon": "icon.png",
+    "receiveSharedText": true,
     "cleartextHosts": [
       "*.preview.localhost"
     ]
   },
+  "ios": {
+    "darkIcon": "icon.png",
+    "extensions": [
+      {
+        "path": "dist/TuiosCard.appex"
+      }
+    ],
+    "infoPlist": {
+      "NSPhotoLibraryAddUsageDescription": "tuios adds a picture to Photos when you choose Save Image.",
+      "NSCameraUsageDescription": "tuios scans the code that tuios pair shows, and takes the pictures that you send to your machines.",
+      "NSLocalNetworkUsageDescription": "tuios connects to your machines on this network."
+    }
+  },
+  "fileAssociations": [
+    {
+      "ext": ["txt", "md", "log", "json", "csv", "pdf", "png", "jpg", "zip"],
+      "name": "File",
+      "mimeType": "*/*",
+      "role": "Viewer"
+    }
+  ],
   "urlSchemes": [
     "tuios"
   ],

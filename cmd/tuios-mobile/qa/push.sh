@@ -114,7 +114,7 @@ until phones | grep -q "phone-"; do
 	[ "$(date +%s)" -gt "$end" ] && fail "the phone registers with the computer"
 	sleep 1
 done
-see "Pushes come through QA push from 10.0.2.2." 20 || fail "Settings says where the pushes come through"
+see "Notifications come through QA push from 10.0.2.2." 20 || fail "Settings says where the pushes come through"
 shot "$out/1-settings-push.png"
 pass "the phone registers for pushes"
 

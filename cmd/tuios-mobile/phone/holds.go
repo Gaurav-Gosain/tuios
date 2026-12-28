@@ -65,12 +65,12 @@ func (a *App) Ended(r Row) string {
 		return ""
 	}
 	h, ok := a.holds[holdKey(r.Machine, r.Item.ID)]
-	if !ok {
+	if !ok || h.Since != r.Item.Since {
 		return ""
 	}
 	if a.now().UnixNano() >= h.Expires-int64(2*time.Second) {
 		mins := max(1, int((time.Duration(h.Expires-h.Since)+30*time.Second)/time.Minute))
-		return "No answer in " + plural(mins, "minute", "minutes") + ". Answer in the pane."
+		return "No answer in " + plural(mins, "minute", "minutes") + ". Answer in the terminal."
 	}
 	return "The agent asks in its pane now. Answer there."
 }

@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo"
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/webpreview"
@@ -35,6 +35,7 @@ type previews struct {
 	dir    string
 	win    func() *mygo.Window
 	redraw func()
+	asks   func(machine string) (done func(request string))
 
 	mu    sync.Mutex
 	key   []byte
@@ -63,7 +64,12 @@ func (p *previews) askAccess(machine, access string) (string, error) {
 		return "", err
 	}
 	var out struct {
-		Status string `json:"status"`
+		Status  string `json:"status"`
+		Request string `json:"request_id"`
+	}
+	if p.asks != nil {
+		done := p.asks(machine)
+		defer func() { done(out.Request) }()
 	}
 	err = r.CallHuman("request-access", map[string]any{"access": access}, &out)
 	return out.Status, err
@@ -284,7 +290,7 @@ func (w *webPage) follow(to, away string) {
 	}
 }
 
-func (w *webPage) View(c *ui.Context) ui.Element { return ui.WebView(c, w.v) }
+func (w *webPage) View() ui.Element { return ui.WebView(w.v) }
 
 func (w *webPage) State() phone.PageState {
 	w.mu.Lock()

@@ -50,8 +50,11 @@ It shows what your agents need from you and lets you answer:
   the app starts again, and goes one time when the link is back. The app
   asks before it sends a message again if it cannot tell that the first
   one arrived. An answer goes only to the question that it was for.
-- **Notifications** for each request that is not on the screen: approvals,
-  plans and questions. A tap opens that request. A short approval that
+- **Notifications** for each request while the app is not in front: approvals,
+  plans and questions. A finished turn that you asked for and problems have
+  their own switches, which are off. Mail and notices never notify. When you
+  turn a switch on, a request that is open already sends nothing. Hold an agent,
+  or use the button of its notification, to mute it on this device. A tap opens that request. A short approval that
   matches no risk rule has Allow once, Reject and Reject with reason. A
   risky or long one has no Allow once. A question has its answers when the
   machine can take them. The notification goes when another device answers.
@@ -83,6 +86,11 @@ Edit the text in the message box. Tap **Send** when you are ready.
 
 The phone keeps the pane size and follows the cursor. Drag sideways to read other columns.
 Pinch to change the text size.
+Drag one or two fingers to scroll a pane or the program in it.
+Swipe left or right to go to the next pane, and with two fingers to go to the next session.
+Hold a word, then drag, to select text.
+Drag a request in the Inbox to the right to allow it, or to the left to reject it.
+Lift the finger when the row says "Release". Drag the row back to cancel.
 
 To resize the pane, open the pane menu and select **Resize pane to fit this device**.
 This can change the pane size on a desktop that uses `window_size latest`.

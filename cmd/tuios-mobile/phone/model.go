@@ -3,11 +3,13 @@ package phone
 import (
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/arrange"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
@@ -22,10 +24,56 @@ type Machine struct {
 	// Via names the transport in use, "tuios://" or "SSH", and Addr the
 	// address in use. Both are empty while the phone is not connected.
 	Via, Addr string
-	Status    dc.TransportStatus
+	// Way says how the packets go, in plain words: direct, through Tailscale,
+	// or relayed by it. It is empty when it is not known.
+	Way string
+	// Inside is whether the packets go through the Tailscale of the app.
+	Inside bool
+	Status dc.TransportStatus
 	// Advice says what to do about a failed connection, in plain words.
 	Advice string
 	State  appui.State
+	Rights Rights
+	// Seen is when the machine last answered, or zero when it never did.
+	Seen time.Time
+	// NoRoute is set when no address of the machine answers: it is off,
+	// asleep or on another network. Advice says what to do.
+	NoRoute bool
+	// SignIn is set when a sign-in with Tailscale in this app may reach it.
+	SignIn bool
+	// PairAgain is set when the machine refuses the key of this device, or
+	// is not the one it was.
+	PairAgain bool
+}
+
+// Rights are what the computer lets this device do: the names of the allow
+// list of the device.
+type Rights struct {
+	// May holds true for a right the device has and false for one it lacks.
+	// A right that is not in it is not known.
+	May map[string]bool
+	// Table is the config table that holds the allow list, as [hosts.tab].
+	Table string
+}
+
+func (s Snapshot) machine(name string) *Machine {
+	for i := range s.Machines {
+		if s.Machines[i].Name == name {
+			return &s.Machines[i]
+		}
+	}
+	return nil
+}
+
+// Missing returns the rights of want that the device lacks.
+func (r Rights) Missing(want ...string) []string {
+	var out []string
+	for _, w := range want {
+		if may, known := r.May[w]; known && !may {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // Up reports whether the phone is connected to the machine.
@@ -40,6 +88,20 @@ func (m Machine) Over() string {
 		return m.Via
 	}
 	return m.Via + ", " + strings.TrimPrefix(m.Addr, "tuios://")
+}
+
+func (m Machine) wayWords() string {
+	switch {
+	case m.Via == "":
+		return ""
+	case m.Via != "SSH" && m.Way == "":
+		return "direct"
+	case m.Via != "SSH":
+		return m.Way
+	case m.Way == "" || m.Way == "direct":
+		return "over SSH"
+	}
+	return m.Way + " over SSH"
 }
 
 // ErrNameInUse says that the computer has another device of this name.
@@ -102,10 +164,19 @@ type Backend interface {
 	// Transcript reads a page of an agent's conversation: the newest page,
 	// or the one after or before a cursor of an earlier page.
 	Transcript(machine, session, window, after, before string) (appui.Page, error)
+	// TranscriptImage reads the bytes of an image in an agent's
+	// conversation. id is the ID of the image's entry.
+	TranscriptImage(machine, session, window, id string) ([]byte, error)
 	// Thread reads an agent's messages, the oldest first.
 	Thread(machine, session string) ([]dc.Message, error)
 	// Call runs a daemon verb on a computer and decodes its reply into out.
 	Call(machine, verb string, params map[string]any, out any) error
+	// CallAs is Call for the run of the daemon that t names. Another run gives
+	// dc.ErrOtherDaemon, and nothing is sent.
+	CallAs(t Target, verb string, params map[string]any, out any) error
+	// Conditions says whether the run of the daemon that t names compares the
+	// if_ parameters when it makes a change. One look serves a whole run.
+	Conditions(t Target) (bool, error)
 	// Windows lists the panes of a session.
 	Windows(machine, session string) ([]dc.WindowRow, error)
 	// Layout reads the tiled layout of a session's workspace.
@@ -137,6 +208,9 @@ type Backend interface {
 	Dismiss(machine, id string) error
 	// Forget removes a computer.
 	Forget(machine string) error
+	// AskRights asks the computer for the rights of this device again and
+	// waits for the answer.
+	AskRights(machine string) Rights
 	// Refresh reads every list again.
 	Refresh()
 	// PublicKey is this phone's public key line.
@@ -146,12 +220,15 @@ type Backend interface {
 	// Queue queues a message, typed as a prompt when the agent comes to
 	// rest. It never answers a prompt. It returns the queue entry's id.
 	Queue(machine string, q dc.QueuedPrompt) (string, error)
-	// Queued lists the messages waiting in a pane's queue.
-	Queued(machine, session, window string) ([]Queued, error)
-	// Unqueue drops a message from a pane's queue.
-	Unqueue(machine, session, window, id string) error
-	// SendNow types text into the pane at once and submits it.
-	SendNow(machine, session, window, text string) error
+	// Queued lists the messages waiting in a pane's queue. It, Unqueue and
+	// SendNow give dc.ErrOtherDaemon, as CallAs does.
+	Queued(t Target) ([]Queued, error)
+	// Unqueue drops a message from a pane's queue. It stays, with
+	// dc.ErrVerbConditionFailed, when the pane is not as x says.
+	Unqueue(t Target, id string, x dc.Expect) error
+	// SendNow types text into the pane at once and submits it, while the pane is
+	// as x says.
+	SendNow(t Target, text string, x dc.Expect) error
 }
 
 // Queued is a message that waits in a pane's queue.
@@ -160,6 +237,18 @@ type Queued struct {
 	Preview string `json:"preview"`
 	By      string `json:"by"`
 	State   string `json:"state"`
+	// Daemon names the run of the daemon that gave ID, or is empty when it is
+	// not known. Each run counts its messages from one.
+	Daemon string `json:"-"`
+}
+
+// key names the message, also after the daemon counted from one again.
+func (q Queued) key() string { return q.Daemon + "/" + q.ID }
+
+// same reports whether x is the same message as q, and not another one that
+// got its number.
+func (q Queued) same(x Queued) bool {
+	return q.ID == x.ID && q.Daemon == x.Daemon && q.Preview == x.Preview
 }
 
 // Pane is a pane the phone shows.
@@ -169,12 +258,19 @@ type Pane interface {
 	Send(b []byte)
 	// Err is why the pane stopped, or empty.
 	Err() string
+	// Closed says that the pane is gone from the computer, or that its
+	// program ended.
+	Closed() bool
+	// Refusal is why the machine did not take the last typing, or nil. The
+	// pane still shows its program.
+	Refusal() error
 	// Fit asks the computer to show the pane at cols by rows, the grid
-	// that fits the phone's screen. The computer does this only while no
-	// TUI client shows the pane's session: with one, the pane keeps that
-	// client's size and the phone pans it sideways. Zero gives the size
-	// back.
+	// that fits its room on the screen. The device that a person used last
+	// decides the size (Used). Zero gives the size back.
 	Fit(cols, rows int)
+	// Used says that a person opened or touched the pane here. Keys that
+	// Send types say so too.
+	Used()
 	// Unsent counts the bytes typed while the pane was not connected: those
 	// that go out when it connects, and those that are too old or too many
 	// and wait for SendUnsent or DropUnsent.
@@ -184,25 +280,8 @@ type Pane interface {
 	Close()
 }
 
-// Tree is a session's tiled layout: a leaf names a pane, a split two
-// children.
-type Tree struct {
-	Pane  string
-	Row   bool
-	Ratio float64
-	A, B  *Tree
-}
-
-// Leaves are the panes of t in order.
-func (t *Tree) Leaves() []string {
-	if t == nil {
-		return nil
-	}
-	if t.A == nil && t.B == nil {
-		return []string{t.Pane}
-	}
-	return append(t.A.Leaves(), t.B.Leaves()...)
-}
+// Tree is a session's tiled layout.
+type Tree = arrange.Tree
 
 // Row is one line of a list: an agent, an Inbox item, or both.
 type Row struct {
@@ -212,21 +291,39 @@ type Row struct {
 	State   string
 	// Since is when the row's state began, unix nanoseconds.
 	Since int64
+	// Daemon names the run of the daemon that an answer from a notification or
+	// the live card is for. It is empty when it is not known.
+	Daemon string
 }
 
 // Name is what to call the row.
 func (r Row) Name() string {
 	switch {
-	case r.Agent != nil && r.Agent.Name != "":
+	case r.Agent != nil && r.Agent.Name != "" && !defaultTitle(r.Agent.Name, r.Agent.Window):
 		return r.Agent.Name
-	case r.Item != nil && r.Item.Name != "":
+	case r.Item != nil && r.Item.Name != "" && !isPaneID(r.Item):
 		return r.Item.Name
-	case r.Agent != nil:
-		return r.Agent.Window
+	case r.Harness() != "":
+		return programName(r.Harness())
+	case r.Session() != "":
+		return r.Session()
 	case r.Item != nil && r.Item.Kind == dc.AttentionMail:
 		return "Mail"
 	}
 	return "Agent"
+}
+
+// isPaneID reports whether the name of it is only the id of its pane, which says
+// nothing to a person.
+func isPaneID(it *dc.AttentionItem) bool {
+	if len(it.Window) < 8 {
+		return false
+	}
+	at, id, ok := strings.Cut(it.Name, "/")
+	if !ok {
+		at, id = "", it.Name
+	}
+	return (at == "" || at == it.Session) && len(id) >= 8 && strings.HasPrefix(it.Window, id)
 }
 
 // Session is the row's session.
@@ -262,11 +359,16 @@ func (r Row) Harness() string {
 	return ""
 }
 
+var silentReasons = []string{"no_output", "no_state", "sign_in_pending", "silent"}
+
 // Line is the row's second line: the question, the error, or the activity.
 func (r Row) Line() string {
 	if r.Item != nil && r.Item.Summary != "" {
 		if r.Item.Kind == dc.AttentionApproval {
 			return "Allow " + summary(r.Item)
+		}
+		if r.Item.Kind == dc.AttentionResume {
+			return appui.TextOf(r.Machine, r.Name(), r.Item).Body
 		}
 		return r.Item.Summary
 	}
@@ -274,7 +376,7 @@ func (r Row) Line() string {
 		if r.Agent.Message != "" {
 			return r.Agent.Message
 		}
-		if r.Agent.Reason != "" {
+		if !slices.Contains(silentReasons, r.Agent.Reason) {
 			return r.Agent.Reason
 		}
 	}
@@ -344,6 +446,7 @@ func (b Inbox) Search(q string) Inbox {
 	out.Waiting = need
 	out.Working = keep(b.Working)
 	out.Failed = keep(b.Failed)
+	out.Done, out.Ready = keep(b.Done), keep(b.Ready)
 	out.Snoozed = keep(b.Snoozed)
 	return out
 }
@@ -354,7 +457,7 @@ func (b Inbox) Without(hide func(Row) bool) Inbox {
 		return slices.DeleteFunc(slices.Clone(rows), hide)
 	}
 	out := b
-	out.Waiting, out.Working, out.Failed = drop(b.Waiting), drop(b.Working), drop(b.Failed)
+	out.Waiting, out.Working, out.Failed, out.Done, out.Ready = drop(b.Waiting), drop(b.Working), drop(b.Failed), drop(b.Done), drop(b.Ready)
 	if b.Decision != nil && hide(*b.Decision) {
 		out.Decision = nil
 		out.Approvals--
@@ -375,9 +478,18 @@ type Inbox struct {
 	Waiting   []Row
 	Working   []Row
 	Failed    []Row
+	// Done are the agents that finished a turn the person has not seen, the
+	// last one first. They are not in Count.
+	Done []Row
+	// Ready are the other agents: they wait for their next task. The last one
+	// used is first.
+	Ready []Row
 	// Snoozed are the items the person snoozed, the soonest to wake first.
 	// They are not in Count.
 	Snoozed []Row
+	// Notices are what a machine says about itself, as that its memory is low.
+	// No agent waits, so they are not in Count.
+	Notices []Row
 }
 
 // Count is how many things wait for the person.
@@ -387,6 +499,10 @@ func (b Inbox) Count() int {
 		n++
 	}
 	return n
+}
+
+func (b Inbox) blank() bool {
+	return b.Count() == 0 && len(b.Working) == 0
 }
 
 // BuildInbox merges the Inbox of each machine the filter lets through
@@ -436,14 +552,21 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 			b.Waiting = append(b.Waiting, r)
 		}
 		for _, n := range in.Failed {
-			if awake(n) {
-				b.Failed = append(b.Failed, row(n))
+			switch r := row(n); {
+			case !awake(n):
+			case r.Agent == nil && r.Item != nil && r.Item.Harness == "":
+				r.Item = m.namesPanes(r.Item)
+				b.Notices = append(b.Notices, r)
+			default:
+				b.Failed = append(b.Failed, r)
 			}
 		}
 		for _, i := range in.Working {
 			ag := st.Agents[i]
-			b.Working = append(b.Working, Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt})
+			b.Working = append(b.Working, Row{Machine: m.Name, Agent: &ag, State: dc.AgentWorking, Since: ag.StateAt})
 		}
+		b.Done = append(b.Done, doneRows(m)...)
+		b.Notices = append(b.Notices, noticeRows(m)...)
 		for i := range st.Items {
 			it := st.Items[i]
 			if it.SnoozedUntil == 0 || it.Kind == dc.AttentionFinished || it.Kind == dc.AttentionOutbox {
@@ -458,6 +581,7 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 			b.Snoozed = append(b.Snoozed, r)
 		}
 	}
+	b.Ready = readyRows(ms, filter, b, decisions)
 	slices.SortStableFunc(b.Snoozed, func(x, y Row) int { return cmp64(wakeAt(x.Item), wakeAt(y.Item)) })
 	slices.SortStableFunc(decisions, func(x, y Row) int { return cmp64(x.Item.Since, y.Item.Since) })
 	b.Approvals = len(decisions)
@@ -467,7 +591,90 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 		b.Waiting = append(decisions[1:], b.Waiting...)
 	}
 	slices.SortStableFunc(b.Working, func(x, y Row) int { return cmp64(x.Since, y.Since) })
+	slices.SortStableFunc(b.Done, func(x, y Row) int { return cmp64(y.Since, x.Since) })
 	return b
+}
+
+// readyRows are the agents that no other section of b has.
+func readyRows(ms []Machine, filter string, b Inbox, decisions []Row) []Row {
+	taken := map[string]bool{}
+	for _, rows := range [][]Row{decisions, b.Waiting, b.Working, b.Failed, b.Done, b.Snoozed} {
+		for _, r := range rows {
+			taken[rowPane(r)] = true
+		}
+	}
+	var out []Row
+	for _, m := range ms {
+		if filter != "" && m.Name != filter {
+			continue
+		}
+		for _, ag := range m.State.Agents {
+			if isAgent(ag) && !taken[paneKey(m.Name, ag.Session, ag.Window)] {
+				out = append(out, Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt})
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(x, y Row) int { return cmp64(y.Since, x.Since) })
+	return out
+}
+
+// isAgent reports whether a pane of a machine has an agent. A shell that nothing
+// is known of has none.
+func isAgent(ag dc.Agent) bool {
+	return ag.Host == "" && (ag.Harness != "" || ag.State != "" && ag.State != "none" && ag.State != dc.AgentIdle)
+}
+
+func doneRows(m Machine) []Row {
+	open := map[string]bool{}
+	for _, it := range m.State.Items {
+		if it.Kind != dc.AttentionFinished && !appui.IsNotice(&it) && it.Window != "" && it.Host == "" {
+			open[it.Session+"\x00"+it.Window] = true
+		}
+	}
+	var out []Row
+	for _, ag := range m.State.Agents {
+		if ag.Host == "" && !open[ag.Session+"\x00"+ag.Window] && appui.GroupOf(ag, nil) == appui.GroupDone {
+			out = append(out, Row{Machine: m.Name, Agent: &ag, State: ag.State, Since: ag.StateAt})
+		}
+	}
+	return out
+}
+
+func noticeRows(m Machine) []Row {
+	var out []Row
+	for i := range m.State.Items {
+		if it := m.State.Items[i]; appui.IsNotice(&it) && it.SnoozedUntil == 0 && it.Host == "" {
+			out = append(out, Row{Machine: m.Name, Item: m.namesPanes(&it), Since: it.Since})
+		}
+	}
+	return out
+}
+
+var rawID = regexp.MustCompile(`/[0-9a-f]{8}\b`)
+
+// namesPanes writes the names of the lists into a notice. The machine puts the
+// start of its id for a pane without a name.
+func (m Machine) namesPanes(it *dc.AttentionItem) *dc.AttentionItem {
+	words := rawID.ReplaceAllStringFunc(it.Summary, func(id string) string {
+		id = id[1:]
+		for i := range m.State.Agents {
+			if ag := &m.State.Agents[i]; ag.Host == "" && strings.HasPrefix(ag.Window, id) {
+				switch {
+				case ag.Name != "" && !defaultTitle(ag.Name, ag.Window):
+					return "/" + ag.Name
+				case ag.Harness != "":
+					return "/" + programName(ag.Harness)
+				}
+			}
+		}
+		return "/Shell"
+	})
+	if words == it.Summary {
+		return it
+	}
+	out := *it
+	out.Summary = words
+	return &out
 }
 
 func wakeAt(it *dc.AttentionItem) int64 {
@@ -536,23 +743,6 @@ func pad2(n int) string {
 		return "0" + itoa(n)
 	}
 	return itoa(n)
-}
-
-// Decision is the decision card's words for an approval: "Allow Bash?"
-// and the command.
-func Decision(it *dc.AttentionItem) (title, command string) {
-	if it == nil {
-		return "", ""
-	}
-	s := summary(it)
-	tool, rest, ok := strings.Cut(s, ":")
-	if ok && !strings.ContainsAny(tool, " \t") && tool != "" {
-		return "Allow " + tool + "?", strings.TrimSpace(rest)
-	}
-	if s == "" {
-		return "Allow this action?", ""
-	}
-	return "Allow this action?", s
 }
 
 func summary(it *dc.AttentionItem) string {

@@ -1,8 +1,19 @@
 {
   "mobile": {
     "id": "tuiosmedia",
+    "ios": {
+      "sources": [
+        "ios/*.swift"
+      ],
+      "class": "PromptMediaPlugin",
+      "frameworks": [
+        "ImageIO"
+      ]
+    },
     "android": {
-      "sources": ["android/*.kt"],
+      "sources": [
+        "android/*.kt"
+      ],
       "class": "PromptMediaPlugin"
     }
   }

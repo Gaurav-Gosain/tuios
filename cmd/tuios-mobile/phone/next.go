@@ -40,10 +40,3 @@ func hasPane(rows []Row, key string) bool {
 	}
 	return false
 }
-
-func (a *App) openInPlace(r Route) {
-	if n := len(a.stack); n > 0 && a.stack[n-1].Kind == routePane && a.lay.Regions <= 1 {
-		a.stack = a.stack[:n-1]
-	}
-	a.Open(r, a.lay.Regions > 1)
-}

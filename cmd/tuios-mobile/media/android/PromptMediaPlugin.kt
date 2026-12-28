@@ -1,11 +1,18 @@
 package dev.mygo
 
 import android.app.Activity
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
+import android.webkit.MimeTypeMap
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -39,8 +46,64 @@ class PromptMediaPlugin : MyGoPlugin {
                     reply.failure(PluginFailure("DecodeFailed"))
                 }
             }.start()
+            "clip" -> reply.success(JSONObject().put("kind", clipKind()))
+            "paste" -> paste(reply)
             else -> reply.failure(PluginFailure("NoMethod", method))
         }
+    }
+
+    private val clipboard
+        get() = PluginHost.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+
+    private val words = setOf(
+        ClipDescription.MIMETYPE_TEXT_PLAIN,
+        ClipDescription.MIMETYPE_TEXT_HTML,
+        ClipDescription.MIMETYPE_TEXT_URILIST,
+        ClipDescription.MIMETYPE_TEXT_INTENT,
+    )
+
+    // The description alone shows no note of the system that the app read the
+    // clipboard.
+    private fun clipKind(): String {
+        val about = clipboard.primaryClipDescription ?: return ""
+        val types = (0 until about.mimeTypeCount).map { about.getMimeType(it) }
+        return when {
+            types.any { it.startsWith("image/") } -> "picture"
+            types.any { it !in words } -> "file"
+            else -> ""
+        }
+    }
+
+    private fun paste(reply: PluginReply) {
+        val clip = clipboard.primaryClip
+        val all = (0 until (clip?.itemCount ?: 0)).mapNotNull { clip?.getItemAt(it)?.uri }.filter { it.scheme == "content" }
+        val picture = clip?.description?.hasMimeType("image/*") ?: false
+        Thread {
+            try {
+                val images = if (picture) all.filter { PluginHost.context.contentResolver.getType(it)?.startsWith("image/") ?: false } else all
+                val uris = images.ifEmpty { all }
+                val base = File(PluginHost.context.cacheDir, "paste/${System.nanoTime()}")
+                val paths = JSONArray()
+                uris.forEachIndexed { i, uri ->
+                    val dir = File(base, i.toString()).apply { mkdirs() }
+                    val to = File(dir, nameOf(uri))
+                    PluginHost.context.contentResolver.openInputStream(uri)?.use { from -> to.outputStream().use { from.copyTo(it) } }
+                    if (to.exists()) paths.put(to.absolutePath)
+                }
+                reply.success(JSONObject().put("paths", paths))
+            } catch (e: Exception) {
+                reply.failure(PluginFailure("PasteFailed"))
+            }
+        }.start()
+    }
+
+    private fun nameOf(uri: Uri): String {
+        val files = PluginHost.context.contentResolver
+        val name = files.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        val plain = File(name.orEmpty()).name
+        if (plain.isNotEmpty() && plain != "." && plain != "..") return plain
+        val ext = files.getType(uri)?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
+        return if (ext == null) "file" else "file.$ext"
     }
 
     private fun dictate(reply: PluginReply) {

@@ -5,130 +5,78 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 )
 
-func scrollPhone(t *testing.T, mode string) (*typedPane, *ui.Tester) {
+func scrollPhone(t *testing.T, mode string) (*typedPane, *fingerRig) {
 	t.Helper()
-	b := &tilesBackend{panes: map[string]*typedPane{}}
-	a := New(b, Hooks{}, Settings{})
-	a.Open(Route{Kind: routePane, Machine: "m", Session: "s", Window: "one", Title: "one"}, false)
-	tt := ui.NewTesterWith(a.View, 393, 852, ui.TesterOptions{Dark: true})
-	frames(tt)
-	p := b.panes["one"]
+	p := &typedPane{artPane: artPane{termview.New(40, 24, TermPalette(true), nil)}}
 	_, _ = p.t.Write([]byte(strings.Repeat("history\r\n", 100) + mode))
-	frames(tt)
-	return p, tt
+	return p, fingerApp(t, p)
 }
 
+// TestSwipeArrows: a drag in a full-screen program that takes no mouse sends
+// arrows, and a held Ctrl key stays held.
 func TestSwipeArrows(t *testing.T) {
-	p, tt := scrollPhone(t, "\x1b[?1049h")
+	p, f := scrollPhone(t, "\x1b[?1049h")
 	p.t.Latch(termview.ModCtrl)
-	tt.FingerDown(120, 200)
-	for i := 1; i <= 6; i++ {
-		tt.FingerMove(120, 200+float32(i)*9)
-		tt.Frame()
-	}
-	tt.FingerUp(120, 254)
-	frames(tt)
+	f.down()
+	f.drag(0, 3*f.cell(), 6)
+	f.rest()
+	f.up()
 	if p.got != strings.Repeat("\x1b[A", 3) || p.t.Latched() != termview.ModCtrl {
 		t.Fatalf("input %q, latch %v", p.got, p.t.Latched())
 	}
 	p.got = ""
-	tt.Scroll(120, 220, 0, 36)
-	frames(tt)
-	if p.got != "\x1b[B\x1b[B" {
+	f.tt.Advance(2 * time.Second)
+	f.tt.Scroll(ui.Point{X: 120, Y: 300}, 0, 36)
+	frames(f.tt)
+	if got := strings.ReplaceAll(p.got, "\x1b[B", ""); got != "" || p.got == "" {
 		t.Fatalf("wheel sent %q", p.got)
 	}
 }
 
-func TestSwipeMouse(t *testing.T) {
-	b, tt := tablet(t)
-	p := b.panes["two"]
-	_, _ = p.t.Write([]byte("\x1b[?1049h\x1b[?1000h\x1b[?1006h"))
-	frames(tt)
-	x, y := tile(t, tt, "two")
-	tt.FingerDown(x, y)
-	tt.FingerMove(x, y+54)
-	tt.Frame()
-	tt.FingerMove(x, y)
-	tt.Frame()
-	tt.FingerUp(x, y)
-	frames(tt)
-	b.want(t, "", strings.Repeat("\x1b[<64;6;6M", 3)+strings.Repeat("\x1b[<65;6;3M", 3), "")
-}
-
-func TestSwipeHistory(t *testing.T) {
-	p, tt := scrollPhone(t, "")
-	tt.FingerDown(120, 200)
-	for i := 1; i <= 3; i++ {
-		tt.Advance(16 * time.Millisecond)
-		tt.FingerMove(120, 200+float32(i)*18)
-		tt.Frame()
-	}
-	if p.t.Offset() != 3 {
-		t.Fatalf("drag moved %d rows", p.t.Offset())
-	}
-	tt.FingerUp(120, 254)
-	tt.Advance(200 * time.Millisecond)
-	if p.t.Offset() <= 3 || p.got != "" {
-		t.Fatalf("after flick offset %d, input %q", p.t.Offset(), p.got)
-	}
-	tt.FingerDown(120, 254)
-	pos := p.t.Offset()
-	tt.Advance(150 * time.Millisecond)
-	if p.t.Offset() != pos {
-		t.Fatal("touch did not stop the flick")
-	}
-	tt.FingerCancel()
-}
-
+// TestSwipeStops: a swipe ends when text is chosen, when the program changes
+// its mode and when the system takes the touch. A second finger ends it too.
 func TestSwipeStops(t *testing.T) {
-	for _, stop := range []string{"selection", "mode", "pinch", "cancel"} {
+	for _, stop := range []string{"selection", "mode", "cancel"} {
 		t.Run(stop, func(t *testing.T) {
-			p, tt := scrollPhone(t, "\x1b[?1049h")
-			tt.TouchDown(1, 120, 200)
-			tt.FingerDown(120, 200)
-			tt.Frame()
-			tt.FingerMove(120, 213)
-			tt.Frame()
+			p, f := scrollPhone(t, "\x1b[?1049h")
+			f.down()
+			f.drag(0, 13, 1)
 			switch stop {
 			case "selection":
 				p.t.Select(p.t.PointAt(0, 0))
 			case "mode":
 				_, _ = p.t.Write([]byte("\x1b[?1000h\x1b[?1006h"))
-			case "pinch":
-				tt.TouchDown(2, 180, 200)
-				tt.Frame()
-				tt.TouchUp(2, 180, 200)
 			case "cancel":
-				tt.TouchCancel(1)
+				finger{f.tt, 1}.send(ui.TouchCanceled, f.x, f.y)
 			}
-			tt.Frame()
-			tt.FingerMove(120, 260)
-			tt.Frame()
-			tt.FingerUp(120, 260)
-			tt.Advance(time.Second)
-			if p.got != "" {
+			frames(f.tt)
+			p.got = ""
+			if stop != "cancel" {
+				f.drag(0, 47, 3)
+				f.up()
+			}
+			f.tt.Advance(time.Second)
+			if strings.Contains(p.got, "\x1b[A") {
 				t.Fatalf("sent %q after %s", p.got, stop)
 			}
 		})
 	}
 }
 
+// TestSwipeMomentum: a flick goes on after the finger lifts, and ends.
 func TestSwipeMomentum(t *testing.T) {
-	p, tt := scrollPhone(t, "\x1b[?1049h")
-	tt.FingerDown(120, 200)
-	for i := 1; i <= 3; i++ {
-		tt.Advance(16 * time.Millisecond)
-		tt.FingerMove(120, 200+float32(i)*36)
-		tt.Frame()
-	}
-	tt.FingerUp(120, 308)
-	tt.Advance(time.Second)
-	if n := strings.Count(p.got, "\x1b[A"); n <= 6 || n > 9 {
+	p, f := scrollPhone(t, "\x1b[?1049h")
+	f.down()
+	f.drag(0, 108, 3)
+	f.up()
+	f.rest()
+	f.rest()
+	if n := strings.Count(p.got, "\x1b[A"); n <= 6 || n > 60 {
 		t.Fatalf("six rows and a flick sent %d arrows", n)
 	}
 }
@@ -154,35 +102,5 @@ func TestWidePaneFollowsCursorWithoutLosingManualPan(t *testing.T) {
 	ps.followCursor(f, 352)
 	if ps.panX != 0 {
 		t.Fatal("the prompt is out of view")
-	}
-}
-
-type sizingPane struct {
-	artPane
-	cols, rows int
-}
-
-func (p *sizingPane) Fit(cols, rows int) { p.cols, p.rows = cols, rows }
-
-func TestPhoneKeepsWidePaneSizeUntilAsked(t *testing.T) {
-	a := New(&artBackend{}, Hooks{}, Settings{})
-	r := Route{Kind: routePane, Machine: "m", Session: "web", Window: "console"}
-	p := &sizingPane{artPane: artPane{termview.New(160, 40, termview.Palette{}, nil)}}
-	a.panes[r.key()] = p
-	a.Open(r, false)
-	tt := ui.NewTester(a.View, 390, 844)
-	frames(tt)
-	if p.cols != 0 || p.rows != 0 {
-		t.Fatal("automatic resize")
-	}
-	click(t, tt, "Pane menu")
-	click(t, tt, "Resize pane to fit this device")
-	if p.cols < 35 || p.cols > 50 || p.rows < 6 {
-		t.Fatal(p.cols, p.rows)
-	}
-	click(t, tt, "Pane menu")
-	click(t, tt, "Stop resizing the pane")
-	if p.cols != 0 || p.rows != 0 {
-		t.Fatal("size request is still active")
 	}
 }

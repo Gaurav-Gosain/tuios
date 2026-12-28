@@ -16,21 +16,26 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo"
-	"github.com/Gaurav-Gosain/mygo/plugins/camera"
-	"github.com/Gaurav-Gosain/mygo/plugins/permissionflow"
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2"
+	"github.com/Gaurav-Gosain/mygo/v2/plugins/camera"
+	"github.com/Gaurav-Gosain/mygo/v2/plugins/permissionflow"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/fold"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/hwinput"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/lockcard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/media"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/viewer"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/pairclient"
 )
 
@@ -40,13 +45,23 @@ var started = time.Now()
 
 func main() {
 	log.SetPrefix("tuios-mobile: ")
-	mygo.App.WhenReady(start)
+	shared := &incoming{}
+	mygo.App.OnOpenFile(shared.add)
+	mygo.App.OnOpenShare(func(s mygo.IncomingShare) { shared.words(s.Text) })
+	first := &touches{}
+	mygo.App.OnOpenURL(first.links.take)
+	mygo.App.OnNotificationClick(first.notes.take)
+	mygo.App.OnNotificationAction(func(id, action, text string) { first.actions.take(picked{id, action, text}) })
+	if runtime.GOOS == "ios" {
+		livecard.OnAnswer(func(ask, answer string) { first.answers.take(picked{id: ask, action: answer}) })
+	}
+	mygo.App.WhenReady(func() { start(shared, first) })
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func start() {
+func start(shared *incoming, first *touches) {
 	log.Printf("ready after %d ms", time.Since(started).Milliseconds())
 	if err := phone.RegisterFonts(); err != nil {
 		log.Printf("fonts: %v", err)
@@ -54,13 +69,19 @@ func start() {
 	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
 		dir = os.TempDir()
+	} else if runtime.GOOS == "ios" {
+		if err := takeOver(dir); err != nil {
+			log.Printf("the folder of the test app: %v", err)
+		}
 	}
 	set := loadSettings(dir)
 	themeSource(set)
+	mygo.Haptics.SetEnabled(!set.NoHaptics)
 
 	var win *mygo.Window
 	var once sync.Once
 	var note *notifier
+	var follow cardOwner
 	var push *pusher
 	var app *phone.App
 	redraw := func() {
@@ -70,23 +91,29 @@ func start() {
 		if note != nil {
 			go note.sync()
 		}
+		if follow != nil {
+			go follow.sync()
+		}
 		if push != nil {
 			push.kick()
 		}
 	}
-	b, err := newBackend(dir, redraw)
+	b, err := newBackendOn(dir, redraw, newNode(dir))
 	if err != nil {
 		log.Fatal(err)
 	}
+	b.watchRoute()
 	log.Printf("public key: %s", b.PublicKey())
 
-	var allowed atomic.Bool
+	var allowed, known, lowered, asking atomic.Bool
+	allowed.Store(true)
 	checkNotify := func() {
+		lowered.Store(livecard.Lowered())
 		st, err := permissionflow.Check(permissionflow.Notifications)
 		allowed.Store(st == permissionflow.Granted || errors.Is(err, errors.ErrUnsupported))
-		if app != nil {
-			app.Redraw()
-		}
+		known.Store(true)
+		log.Printf("notify: the system says %v (%v)", st, err)
+		redraw()
 	}
 	go checkNotify()
 	gate := newCameraGate(func() {
@@ -102,18 +129,23 @@ func start() {
 
 	var cam *camera.Camera
 	hooks := phone.Hooks{
-		Pick: media.Pick, Dictate: media.Dictate,
+		Tailnet: b.tailscale(),
+		Pick:    media.Pick,
+		Clip:    clipKind,
 		AskNotify: func() {
+			asking.Store(true)
+			redraw()
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 				defer cancel()
 				if _, err := permissionflow.Request(ctx, permissionflow.Notifications); err != nil {
 					log.Printf("notify: ask: %v", err)
 				}
+				asking.Store(false)
 				checkNotify()
 			}()
 		},
-		NotifyBlocked: func() bool { return !allowed.Load() },
+		NotifyBlocked: func() bool { return !allowed.Load() && !asking.Load() },
 		NotifySettings: func() {
 			if err := permissionflow.OpenSettings(permissionflow.Notifications); err != nil {
 				log.Printf("notify: settings: %v", err)
@@ -137,13 +169,33 @@ func start() {
 			if note != nil {
 				go note.sync()
 			}
+			if follow != nil {
+				go follow.sync()
+			}
 		},
+		LiveCard:    livecard.Here(),
+		CardInWords: runtime.GOOS == "android",
+		CardLowered: lowered.Load,
+		RaiseCard: func() {
+			if err := livecard.Raise(); err != nil {
+				log.Printf("live card: settings: %v", err)
+			}
+		},
+		OneForm: !lockcard.Here(),
 		Version: appVersion,
 		Copy:    func(s string) { mygo.Clipboard.WriteText(s) },
+		Feel:    playFeel,
+		KeepOn:  screenKeeper(),
+		LowBattery: func() bool {
+			b := mygo.Power.Battery()
+			return b.LowPower || !b.Charging && b.Level >= 0 && b.Level <= 0.2
+		},
 		SaveSettings: func(s phone.Settings) {
 			saveSettings(dir, s)
+			mygo.Haptics.SetEnabled(!s.NoHaptics)
 			themeSource(s)
 			go note.sync()
+			go follow.sync()
 			if push != nil {
 				go push.sync()
 			}
@@ -154,7 +206,7 @@ func start() {
 			}
 			return push.Status()
 		},
-		Scan: func(c *ui.Context, found func(string)) ui.Element {
+		Scan: func(found func(string)) ui.Element {
 			if cam == nil {
 				cam, err = camera.New(win, camera.Options{OnCode: func(code camera.Code) {
 					found(code.Text)
@@ -167,9 +219,9 @@ func start() {
 				}
 			}
 			if cam == nil {
-				return ui.Box(c)
+				return ui.Box()
 			}
-			return ui.WebView(c, cam)
+			return ui.WebView(cam)
 		},
 		Camera:    gate.state,
 		AskCamera: gate.ask,
@@ -185,24 +237,125 @@ func start() {
 			}
 		},
 	}
-	newPreviews(b, dir, func() *mygo.Window { return win }, func() {
+	pages := newPreviews(b, dir, func() *mygo.Window { return win }, func() {
 		if app != nil {
 			app.Redraw()
 		}
-	}).hooks(&hooks)
-	app = phone.New(b, hooks, set)
-	mygo.App.OnOpenURL(func(url string) {
-		log.Printf("open %s", strings.SplitN(url, "?", 2)[0])
-		if pairclient.IsLink(url) {
-			app.OpenLink(url)
+	})
+	pages.asks = func(machine string) func(string) { return note.ask(machine) }
+	pages.hooks(&hooks)
+	if runtime.GOOS == "ios" {
+		hooks.KeepRunning = mygo.Power.KeepRunning
+		hooks.PushStatus, hooks.AskWeb, hooks.OpenPage = nil, nil, nil
+	} else {
+		hooks.Dictate = media.Dictate
+	}
+	store, err := b.openFiles(func() {
+		if app != nil {
+			app.FilesChanged()
 		}
 	})
-	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifications && allowed.Load() })
+	if err != nil {
+		log.Printf("files: %v", err)
+	} else {
+		own := fileDevice{Store: store, private: dir}
+		hooks.Paste = own.paste
+		hooks.Files, hooks.SavePicture, hooks.SharePicture = own, own.savePicture, own.sharePicture
+		if viewer.Here() {
+			hooks.CanOpen, hooks.DrawPicture, hooks.DrawPDF = true, viewer.Picture, viewer.PDF
+		}
+	}
+	if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+		hooks.Shoot = media.Shoot
+	}
+	hooks.Working = func(words string) func() { return mygo.Power.KeepRunning(words) }
+	app = phone.New(b, hooks, set)
+	if store != nil {
+		shared.ready(fileDevice{Store: store, private: dir}, app.Incoming, app.IncomingText)
+		mygo.App.OnDidBecomeActive(store.Wake)
+	}
+	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifies() && allowed.Load() })
+	note.wants = func(machine string, it *dc.AttentionItem) bool { return app.Settings().AlertsFor(machine, it) }
+	note.muted = app.Mute
+	if runtime.GOOS == "ios" {
+		note.most = alertRoom + 1
+	}
+	hush := func(k phone.AgentKey) bool {
+		set := app.Settings()
+		return !set.Notifications || set.Mutes(k.Machine, k.Window)
+	}
+	note.known, note.lock = known.Load, func() phone.LockRule { return app.Settings().Lock }
+	wants := func() bool { return livecard.Here() && !app.Settings().NoLiveCard }
+	face := cardFace{ask: note.askOf, look: func() (livecard.Look, bool) { s := app.Settings(); return s.LiveCardLook, s.Grey }}
+	face.work = newCardWork(b, func() { follow.sync() })
+	cards, begin := wants, func() {}
+	if runtime.GOOS == "ios" {
+		note.awake = func() func() { return mygo.Power.KeepRunning("Sending your answer") }
+		note.handled = func(ask string) {
+			go func() {
+				if err := livecard.Answered(ask); err != nil {
+					log.Printf("live card: %v", err)
+				}
+			}()
+		}
+		k := newKeeper(b, app, systemActivity{}, wants, note.lock, b.Hold, func(keys []byte) {
+			if err := writeKept(dir, "livecard", keys); err != nil {
+				log.Printf("live card: %v", err)
+			}
+		})
+		k.face, k.moved, k.hush = face, note.sync, hush
+		kept, _ := os.ReadFile(filepath.Join(dir, "livecard.json"))
+		follow = k
+		begin = func() { k.begin(kept) }
+	} else {
+		cards = func() bool { return wants() && allowed.Load() }
+		f := newFollower(b, app, systemCard{}, cards, note.lock, b.Hold)
+		f.face, f.moved, f.hush = face, note.sync, hush
+		follow = f
+	}
+	note.answered, note.moved = follow.answered, follow.sync
+	note.cards, note.holds = cards, follow.holds
+	go begin()
+	note.live = func(hide bool) {
+		if hide {
+			go follow.hide()
+			return
+		}
+		go func() { app.OpenFollowed(whenKnown(b, follow.opens)) }()
+	}
+	if runtime.GOOS == "ios" {
+		livecard.OnHide(func() { note.live(true) })
+	}
+	first.links.ready(func(url string) {
+		log.Printf("open %s", strings.SplitN(url, "?", 2)[0])
+		switch {
+		case pairclient.IsLink(url):
+			app.OpenLink(url)
+		case url == livecard.Link:
+			note.live(false)
+		}
+	})
 	note.watch()
-	push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
-	go push.sync()
-	mygo.App.OnDidResignActive(func() { b.SetAway(true) })
-	mygo.App.OnDidBecomeActive(func() { b.SetAway(false) })
+	first.notes.ready(note.tapped)
+	first.actions.ready(func(p picked) { note.action(p.id, p.action, p.text) })
+	first.answers.ready(func(p picked) { note.cardAnswer(p.id, p.action) })
+	if runtime.GOOS != "ios" {
+		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
+		go push.sync()
+	}
+	tell := func(away bool) {
+		b.SetAway(away)
+		app.SetAway(away)
+		go follow.setAway(away)
+	}
+	leaves, comes := func() { tell(true) }, func() { tell(false) }
+	if runtime.GOOS == "ios" {
+		p := newPresence(func() func() { return mygo.Power.KeepRunning("Agents at work") }, b.held, tell, afterOnMain)
+		leaves, comes = p.leaves, p.comes
+		mygo.Power.OnSuspend(leaves)
+	}
+	mygo.App.OnDidResignActive(leaves)
+	mygo.App.OnDidBecomeActive(comes)
 	mygo.Network.OnChanged(func(mygo.NetworkStatus) { go b.networkChanged() })
 
 	win = mygo.NewWindow(mygo.WindowOptions{
@@ -233,6 +386,46 @@ func start() {
 	once.Do(func() { log.Printf("first window after %d ms", time.Since(started).Milliseconds()) })
 }
 
+func afterOnMain(d time.Duration, fn func()) (stop func()) {
+	stopped := false
+	t := time.AfterFunc(d, func() {
+		mygo.RunOnMain(func() {
+			if !stopped {
+				fn()
+			}
+		})
+	})
+	return func() {
+		stopped = true
+		t.Stop()
+	}
+}
+
+func whenKnown(b phone.Backend, opens func() phone.AgentKey) phone.AgentKey {
+	for start := time.Now(); time.Since(start) < openWait; time.Sleep(100 * time.Millisecond) {
+		k := opens()
+		if k.Window == "" && time.Since(start) > time.Second {
+			break
+		}
+		for _, m := range b.Snapshot().Machines {
+			if m.Name != k.Machine {
+				continue
+			}
+			for _, ag := range m.State.Agents {
+				if ag.Session == k.Session && ag.Window == k.Window {
+					return k
+				}
+			}
+			if m.State.Fresh() {
+				return k
+			}
+		}
+	}
+	return phone.AgentKey{}
+}
+
+const openWait = 8 * time.Second
+
 func writeKept(dir, name string, data []byte) error {
 	path := filepath.Join(dir, name+".json")
 	f, err := os.CreateTemp(dir, name+"-*.tmp")
@@ -249,7 +442,7 @@ func writeKept(dir, name string, data []byte) error {
 }
 
 func loadSettings(dir string) phone.Settings {
-	s := phone.Settings{Notifications: true}
+	s := phone.Settings{Notifications: true, FitPanes: true}
 	if data, err := os.ReadFile(filepath.Join(dir, "settings.json")); err == nil {
 		_ = json.Unmarshal(data, &s)
 	}
@@ -260,6 +453,17 @@ func saveSettings(dir string, s phone.Settings) {
 	data, _ := json.MarshalIndent(s, "", "  ")
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), data, 0o600); err != nil {
 		log.Printf("save settings: %v", err)
+	}
+}
+
+func playFeel(f phone.Feel) {
+	switch f {
+	case phone.FeelDone:
+		mygo.Haptics.Success()
+	case phone.FeelWrong:
+		mygo.Haptics.Error()
+	default:
+		mygo.Haptics.Selection()
 	}
 }
 

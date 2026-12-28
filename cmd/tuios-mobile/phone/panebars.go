@@ -1,0 +1,290 @@
+package phone
+
+import (
+	"cmp"
+	"errors"
+	"slices"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
+)
+
+// ErrInputFull says that the phone refused the entire new input.
+var ErrInputFull = errors.New("The phone could not keep new input. Try a smaller paste.")
+
+const (
+	unsentWide  = 560
+	unsentLeast = 225
+)
+
+type paneFind struct {
+	open  *ui.Signal[bool]
+	query *ui.Signal[string]
+	found *ui.Signal[findCount]
+	at    *termview.Match
+	field *ui.TextInputElement
+}
+
+type findCount struct{ total, now int }
+
+func newPaneFind() paneFind {
+	return paneFind{open: ui.NewSignal(false), query: ui.NewSignal(""), found: ui.NewSignal(findCount{now: -1})}
+}
+
+func (n findCount) words(query string) string {
+	switch {
+	case query == "":
+		return ""
+	case n.total == 0:
+		return "No match"
+	case n.now >= 0:
+		return itoa(n.now+1) + " of " + itoa(n.total)
+	}
+	if n.total == 1 {
+		return "1 match"
+	}
+	return itoa(n.total) + " matches"
+}
+
+func (v *paneView) ground() s.Color { return tone.Pane }
+
+func (v *paneView) bars() ui.Element {
+	bars, scale := column(s.NoShrink(true), s.Background(v.ground)), textScale()
+	size := bars.Size()
+	ui.Watch(func() trayLift {
+		if !v.chosen() {
+			return trayLift{}
+		}
+		return trayLift{key: v.r.key(), h: size.Get().Height}
+	}, func(now, _ trayLift) {
+		if now.key != "" {
+			v.a.term.strips.Set(now)
+		}
+	})
+	bars.Children(func() {
+		ui.Show(func() bool {
+			err := v.p.state.Get().err
+			return err != "" && (err != Offline || v.a.tightTyping())
+		}, v.lostLine)
+		ui.Show(func() bool {
+			v.a.on()
+			refused := v.p.state.Get().refusal != "" && !v.inputFull()
+			return refused || v.a.viewOnly(v.r.Machine) && v.chosen()
+		}, func() {
+			column(s.Padding(4, 12, 8, 12)).KeepFocus().Children(func() {
+				v.a.typingRefused(v.r.Machine, func() error {
+					v.p.state.Get()
+					return v.p.Refusal()
+				})
+			})
+		})
+		ui.Show(v.inputFull, func() {
+			row(s.PaddingX(12), s.Gap(8)).KeepFocus().Children(func() {
+				txt(ErrInputFull.Error(), font.Small, tone.Need).Role(ui.RoleStatus).Style(s.Grow(1), s.Basis(0))
+				ui.Show(func() bool { return v.p.state.Get().late == 0 }, func() {
+					column().Children(func() {
+						ui.Show(func() bool { return v.p.state.Get().saved }, func() {
+							button("Discard copy", lookQuiet, func() { v.dismissInputLimit(true) })
+						})
+						button("OK", lookPlain, func() { v.dismissInputLimit(false) })
+					})
+				})
+			})
+		})
+		ui.Show(func() bool { return v.p.state.Get().waiting > 0 }, func() {
+			txt("Your typing waits for the connection.", font.Small, tone.Need).Role(ui.RoleStatus).Style(s.Padding(4, 12))
+		})
+		ui.Show(func() bool { return v.p.state.Get().late > 0 }, func() {
+			ui.DynamicOn(func() unsentForm {
+				w, grown := size.Get().Width, max(1, scale())
+				wide := w >= unsentWide*grown
+				low := v.a.lay.Get().Short || v.a.halfFolded() || v.win.Get().Height-v.room.Get().Bottom < 400*grown
+				return unsentForm{v.a.tightTyping() && wide, wide, low || w < unsentLeast*grown}
+			}, v.unsent)
+		})
+		ui.Show(v.find.open, v.findBar)
+	})
+	return bars
+}
+
+func (v *paneView) lostLine() {
+	txt(func() string {
+		h := v.p.state.Get()
+		switch {
+		case h.err != Offline:
+			return h.err
+		case h.waiting > 0:
+			return Offline
+		}
+		return Offline + " Retrying."
+	}, font.Small, tone.Need).Role(ui.RoleStatus).Style(s.Padding(6, 10))
+}
+
+func (v *paneView) inputFull() bool {
+	return v.p.state.Get().refusal != "" && errors.Is(v.p.Refusal(), ErrInputFull)
+}
+
+func (v *paneView) dismissInputLimit(discardCopy bool) {
+	if owner, ok := v.p.Pane.(inputOwner); ok {
+		owner.DismissInputLimit(discardCopy)
+	} else {
+		v.p.DropUnsent()
+	}
+	v.p.check()
+}
+
+func (v *paneView) discardInput() {
+	v.p.DropUnsent()
+	v.p.check()
+}
+
+type unsentForm struct{ tight, wide, low bool }
+
+func (v *paneView) unsent(form unsentForm) {
+	lost := func() bool {
+		h := v.p.state.Get()
+		return h.err != "" || h.noRetry
+	}
+	size := func(before, after string) string {
+		n := v.p.state.Get().late
+		if n < 4096 {
+			return ""
+		}
+		return before + itoa((n+1023)/1024) + " KB" + after
+	}
+	warning := func() string {
+		return cmp.Or(v.p.state.Get().notice, "Your typing waits for you") + size(" (", ")") + ". Check the pane before you send."
+	}
+	send := func() {
+		v.p.SendUnsent()
+		v.p.check()
+	}
+	buttons := func() {
+		button("Discard", lookQuiet, v.discardInput)
+		button("Send now", lookPlain, send).Disabled(lost)
+	}
+	if form.tight {
+		row(s.Padding(4, 14), s.Gap(8)).KeepFocus().Children(func() {
+			txt(warning, font.Small, tone.Need).Role(ui.RoleStatus).Style(s.Grow(1), s.Basis(0))
+			buttons()
+		})
+		return
+	}
+	words := func() {
+		ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
+		txt(warning, font.Small, tone.Text2).Role(ui.RoleStatus).Style(s.Grow(1), s.Basis(0))
+	}
+	box := s.Of(s.Margin(4, 12, 8, 12), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well))
+	if form.wide {
+		row(box, s.Padding(8, 16), s.Gap(10)).KeepFocus().Children(func() {
+			words()
+			buttons()
+		})
+		return
+	}
+	if form.low {
+		pops(tap(warning, nil).KeepFocus(), func(m *ui.Menu) {
+			m.Item("Send now").Disabled(ui.Untrack(lost)).OnClick(send)
+			m.Item("Discard").OnClick(v.discardInput)
+		}).Style(box, s.Direction(s.Horizontal), s.Align(s.Center), s.MinHeight(touch), s.PaddingX(8), s.Gap(6)).Children(func() {
+			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
+			txt(func() string {
+				if notice := v.p.state.Get().notice; notice != "" {
+					return notice + size(" (", ")") + "."
+				}
+				return "Text waits" + size(", ", "")
+			}, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0))
+			Icon("chevron-down", 14, tone.Text3)
+		})
+		return
+	}
+	column(box, s.Padding(12, 16), s.Gap(10)).KeepFocus().Children(func() {
+		row(s.Gap(10)).Children(words)
+		row(s.Gap(8), s.Wrap(true), s.Justify(s.End)).Children(buttons)
+	})
+}
+
+func (a *App) openFind(r Route) {
+	v := a.viewIn(r)
+	if v == nil {
+		return
+	}
+	if v.find.open.Peek() {
+		v.find.field.Focus()
+		return
+	}
+	v.find.at = nil
+	v.find.query.Set("")
+	v.find.found.Set(findCount{now: -1})
+	v.find.open.Set(true)
+}
+
+func (v *paneView) closeFind() {
+	v.find.open.Set(false)
+	v.find.at = nil
+	v.unselect()
+	v.focus()
+}
+
+func (v *paneView) findStep(older bool) {
+	f, t := &v.find, v.p.Term()
+	ms := t.Find(f.query.Peek())
+	if len(ms) == 0 {
+		f.at = nil
+		f.found.Set(findCount{now: -1})
+		return
+	}
+	i := -1
+	if f.at != nil {
+		i = slices.IndexFunc(ms, func(m termview.Match) bool { return m.Row == f.at.Row && m.Col == f.at.Col })
+	}
+	switch {
+	case i < 0 && older:
+		i = len(ms) - 1
+	case i < 0:
+		i = 0
+	case older:
+		i = (i - 1 + len(ms)) % len(ms)
+	default:
+		i = (i + 1) % len(ms)
+	}
+	m := ms[i]
+	f.at = &m
+	f.found.Set(findCount{total: len(ms), now: i})
+	t.Show(m)
+	v.box.Repaint()
+}
+
+func (v *paneView) findBar() {
+	f := &v.find
+	ui.Shortcut(0, ui.KeyBack, v.closeFind)
+	ui.Shortcut(0, ui.KeyEscape, v.closeFind)
+	ui.Watch(f.query.Get, func(now, was string) {
+		if now != was {
+			if f.at != nil {
+				v.unselect()
+			}
+			f.at = nil
+			f.found.Set(findCount{total: len(v.p.Term().Find(now)), now: -1})
+		}
+	})
+	words := func() string { return f.found.Get().words(f.query.Get()) }
+	round := func(icon, label string, fn func()) {
+		tap(label, fn).KeepFocus().Style(s.MinWidth(touch), s.MinHeight(48), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(icon, 20, tone.Text) })
+	}
+	row(s.Margin(4, 12, 8, 12), s.MinHeight(48), s.NoShrink(true), s.Radius(24), s.Background(tone.Well), s.Padding(0, 4, 0, 16), s.Gap(2)).Children(func() {
+		Icon("search", 18, tone.Text3)
+		f.field = pillText("Find in pane", "Find in pane", f.query).ReturnKey(ui.ReturnSearch).OnSubmit(func() { v.findStep(true) })
+		f.field.AutoFocus()
+		f.field.Style(s.Height(inputHeight(48)), s.Padding(10, 0, 10, 10))
+		ui.Show(func() bool { return words() != "" }, func() {
+			line(words, font.Small, tone.Text3).Role(ui.RoleStatus).Style(s.FontFeatures("cv11, ss01, tnum"), s.PaddingX(4), s.NoShrink(true))
+		})
+		round("chevron-up", "Previous match", func() { v.findStep(true) })
+		round("chevron-down", "Next match", func() { v.findStep(false) })
+		round("x", "Close the search", v.closeFind)
+	})
+}

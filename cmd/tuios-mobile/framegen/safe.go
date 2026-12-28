@@ -1,3 +1,5 @@
+//go:build mygo0
+
 package main
 
 import (
@@ -5,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/mygo/ui"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -19,11 +21,11 @@ func (f *fixture) Prompt(string, string, string) (dc.Prompt, error)        { ret
 func (f *fixture) Answer(string, string, string, dc.PromptAnswer) (dc.PromptResult, error) {
 	return dc.PromptResult{SettledBy: "state"}, f.answer
 }
-func (f *fixture) Mail(string, string, string, string) error             { return nil }
-func (f *fixture) Queue(string, dc.QueuedPrompt) (string, error)         { return "", nil }
-func (f *fixture) Queued(string, string, string) ([]phone.Queued, error) { return f.queued, nil }
-func (f *fixture) Unqueue(string, string, string, string) error          { return nil }
-func (f *fixture) SendNow(string, string, string, string) error          { return nil }
+func (f *fixture) Mail(string, string, string, string) error     { return nil }
+func (f *fixture) Queue(string, dc.QueuedPrompt) (string, error) { return "", nil }
+func (f *fixture) Queued(phone.Target) ([]phone.Queued, error)   { return f.queued, nil }
+func (f *fixture) Unqueue(phone.Target, string, dc.Expect) error { return nil }
+func (f *fixture) SendNow(phone.Target, string, dc.Expect) error { return nil }
 
 func (f *fixture) item(i int, fn func(it *dc.AttentionItem)) {
 	st := &f.machines[0].State
@@ -67,16 +69,16 @@ func safeShots(click func(tt *ui.Tester, name string)) []shot {
 	long := func(a *phone.App, f *fixture) {
 		f.item(0, func(it *dc.AttentionItem) {
 			it.Summary = "approve Bash: " + strings.SplitN(longCommand(), "\n", 2)[0] + "…"
-			it.AlwaysScope = []string{"Bash(./scripts/migrate.sh:*)"}
+			it.AlwaysScope = []string{"Bash(./scripts/migrate.sh:*) in .claude/settings.local.json"}
 		})
 		f.approval = dc.Approval{Target: longCommand()}
 		sheet(a, f, 0)
 	}
 	risk := func(a *phone.App, f *fixture) {
 		f.item(0, func(it *dc.AttentionItem) {
-			it.Summary, it.Risk = "approve Bash: rm -rf build/ && make release", []string{"rm-recursive"}
+			it.Summary, it.Risk = "approve Bash: rm -rf build/ && make release", []string{"recursive delete"}
 		})
-		f.approval = dc.Approval{Risk: []dc.RiskReason{{Rule: "rm-recursive", Why: "The command deletes a folder and all files in it."}}}
+		f.approval = dc.Approval{Risk: []dc.RiskReason{{Rule: "recursive delete", Why: "deletes a tree of files without asking"}}}
 		sheet(a, f, 0)
 	}
 	held := func(f *fixture) {

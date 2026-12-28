@@ -1,0 +1,34 @@
+{
+  "mobile": {
+    "id": "tuioslive",
+    "ios": {
+      "sources": [
+        "ios/*.swift"
+      ],
+      "class": "LiveCardPlugin",
+      "frameworks": [
+        "ActivityKit",
+        "AppIntents"
+      ],
+      "infoPlist": {
+        "NSSupportsLiveActivities": true
+      }
+    },
+    "android": {
+      "sources": [
+        "android/*.kt"
+      ],
+      "class": "LiveCardPlugin",
+      "permissions": [
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_CONNECTED_DEVICE",
+        "CHANGE_NETWORK_STATE",
+        "POST_PROMOTED_NOTIFICATIONS"
+      ],
+      "application": [
+        "        <service android:name=\"dev.mygo.LiveCardService\" android:exported=\"false\" android:foregroundServiceType=\"connectedDevice\" />",
+        "        <receiver android:name=\"dev.mygo.LiveCardReceiver\" android:exported=\"false\" />"
+      ]
+    }
+  }
+}
