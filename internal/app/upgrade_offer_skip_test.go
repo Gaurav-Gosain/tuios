@@ -96,3 +96,14 @@ func TestUpgradeOfferNotNowStillAsksNextTime(t *testing.T) {
 		t.Fatalf("after Not now the next client made %d toasts, want 1", upgradeToasts(next))
 	}
 }
+
+func TestUpgradePaneCount(t *testing.T) {
+	for n, want := range map[int]string{1: "1 pane keeps running", 2: "2 panes keep running"} {
+		check := upgradeCheckResult{Checked: true, Live: true, Panes: n}
+		m := &OS{upgradeOffer: upgradeOffer{phase: offerAsk, kind: offerUpgrade, check: check}}
+		rows := m.upgradeOfferRows()
+		if got := rows[len(rows)-1].value; got != want {
+			t.Errorf("Panes: %q, want %q", got, want)
+		}
+	}
+}

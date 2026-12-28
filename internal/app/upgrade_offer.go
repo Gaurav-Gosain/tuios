@@ -468,7 +468,7 @@ func (m *OS) upgradeOfferRows() []offerRow {
 	if o.phase == offerAsk && o.check.Live {
 		switch {
 		case o.check.Checked:
-			rows = append(rows, offerRow{"Panes", fmt.Sprintf("%d keep running", o.check.Panes)})
+			rows = append(rows, offerRow{"Panes", plural.CountAs(o.check.Panes, "pane keeps running", "panes keep running")})
 		default:
 			rows = append(rows, offerRow{"Panes", "Not listed. If one cannot move, nothing changes."})
 		}

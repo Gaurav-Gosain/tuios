@@ -23,9 +23,9 @@ const (
 )
 
 var keybindHints = []overlay.Hint{
+	{Key: "/", Label: "filter"},
 	{Key: "tab", Label: "section"},
 	{Key: hintListMove, Label: "move"},
-	{Key: "/", Label: "filter"},
 	{Key: "ctrl+r", Label: "record"},
 	{Key: "ctrl+d", Label: "unbind"},
 	{Key: "esc", Label: "close"},
@@ -69,6 +69,7 @@ func (m *OS) keybindOverlay() *listOverlay {
 		},
 	}
 	if m.KeybindTab == KeybindTabBindings {
+		cfg.Hints = keybindHints[1:]
 		cfg.Search = true
 		cfg.QueryParts = m.keybinds.lists[KeybindTabBindings].Query.Parts
 	} else {

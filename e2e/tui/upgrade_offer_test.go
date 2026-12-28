@@ -129,12 +129,12 @@ func TestUpgradeOfferUpgradesTheDaemon(t *testing.T) {
 			clickText(t, term, "an older version")
 			if err := term.WaitFor(func(s tuitest.Screen) bool {
 				txt := s.Text()
-				return strings.Contains(txt, "Upgrade the daemon?") && strings.Contains(txt, "keep running")
+				return strings.Contains(txt, "Upgrade the daemon?") && strings.Contains(txt, "1 pane keeps running")
 			}, uiTimeout); err != nil {
 				t.Fatalf("ASSERTION: the dialog never showed what the upgrade moves: %v\n%s", err, term.Snapshot())
 			}
 			dialog := term.Screen().Text()
-			for _, want := range []string{olderVersion, newerVersion, filepath.Base(filepath.Dir(newer)) + "/tuios", "Skip this version", "Not now", "Upgrade", "1 keep running"} {
+			for _, want := range []string{olderVersion, newerVersion, filepath.Base(filepath.Dir(newer)) + "/tuios", "Skip this version", "Not now", "Upgrade", "1 pane keeps running"} {
 				if !strings.Contains(dialog, want) {
 					t.Errorf("ASSERTION: the dialog lacks %q:\n%s", want, dialog)
 				}
@@ -157,7 +157,7 @@ func TestUpgradeOfferUpgradesTheDaemon(t *testing.T) {
 
 			col, row, _ := dockHasDot(term.Screen())
 			mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
-			if err := term.WaitForText("1 keep running", uiTimeout); err != nil {
+			if err := term.WaitForText("1 pane keeps running", uiTimeout); err != nil {
 				t.Fatalf("ASSERTION: a click on the dot did not open the dialog: %v\n%s", err, term.Snapshot())
 			}
 			dialogReady(t)

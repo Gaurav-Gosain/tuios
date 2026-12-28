@@ -97,3 +97,17 @@ func TestOverlaySurvivesAMissingRegistry(t *testing.T) {
 		t.Errorf("a model with no registry has no bindings, got %d", len(rows))
 	}
 }
+
+func TestKeybindFilterHintOnlyOutsideBindings(t *testing.T) {
+	m := keybindOS(t)
+	for _, tab := range []int{KeybindTabBindings, KeybindTabConflicts} {
+		m.KeybindSetTab(tab)
+		found := false
+		for _, h := range m.keybindOverlay().Hints {
+			found = found || h.Key == "/"
+		}
+		if found != (tab != KeybindTabBindings) {
+			t.Errorf("tab %d: slash hint visible = %v", tab, found)
+		}
+	}
+}

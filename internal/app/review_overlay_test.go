@@ -388,3 +388,11 @@ func TestEmptyReviewBaseHintFits(t *testing.T) {
 		}
 	}
 }
+
+func TestOutdatedNoteQuotesSource(t *testing.T) {
+	n := review.Note{Outdated: true, Line: 1, Quote: `palette = "amber"`, Text: "Use ice."}
+	got := reviewNoteLines(n, "", false, 80, time.Time{})
+	if !strings.Contains(got[0], "line 1 `palette = \"amber\"`") {
+		t.Errorf("outdated note: %s", got[0])
+	}
+}
