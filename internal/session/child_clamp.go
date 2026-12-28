@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
@@ -122,6 +123,9 @@ func (d *Daemon) agentArgv(argv []string) (agent []string, protocol, clear bool)
 			return agent, true, clear
 		}
 		name, _, inline := strings.Cut(argv[i], "=")
+		if name == "--"+agentproto.QueueTicketsFlag {
+			continue
+		}
 		if !slices.Contains(protocolFlags, name) {
 			break
 		}
