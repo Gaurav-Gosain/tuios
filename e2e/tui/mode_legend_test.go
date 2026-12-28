@@ -248,14 +248,14 @@ var copyLegendItems = []legendItem{
 	{key: "y", label: "yank"},
 	{key: "ctrl+g", label: "edit"},
 	{key: "s", label: "hints"},
-	{key: "q/enter/esc", short: []string{"q/↵/esc"}, label: "quit"},
+	{key: "q/enter/esc", short: []string{"q/⏎/esc"}, label: "quit"},
 	{key: "ctrl+c", short: []string{"^c"}, label: "quit"},
 }
 
 var copySearchLegendItems = []legendItem{
 	{key: "type", label: "search"},
 	{key: "n/N", label: "next"},
-	{key: "enter", short: []string{"↵"}, label: "done"},
+	{key: "enter", short: []string{"⏎"}, label: "done"},
 	{key: "esc", label: "cancel"},
 	{key: "ctrl+c", short: []string{"^c"}, label: "quit"},
 }
@@ -265,7 +265,7 @@ var copyVisualLegendItems = []legendItem{
 	{key: "w/b/e", label: "word"},
 	{key: "%", label: "bracket"},
 	{key: "y", label: "yank"},
-	{key: "enter", short: []string{"↵"}, label: "yank and quit"},
+	{key: "enter", short: []string{"⏎"}, label: "yank and quit"},
 	{key: "esc", label: "cancel"},
 	{key: "ctrl+c", short: []string{"^c"}, label: "quit"},
 }

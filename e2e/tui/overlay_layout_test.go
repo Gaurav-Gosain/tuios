@@ -505,7 +505,7 @@ func checkWhichKeyFramed(t *testing.T, term *tuitest.Terminal) {
 // shortened in the documented order: modifiers first (ctrl+r is ^r), then the
 // hints of least weight as a whole, and "esc close" always keeps its label.
 //
-// The footer is "↵ go   @ # ! filter   ctrl+r rename   ctrl+d delete   esc
+// The footer is "⏎ go   @ # ! filter   ctrl+r rename   ctrl+d delete   esc
 // close" with each key in a chip, 73 cells. At 58 columns the panel's body is
 // 54 wide: the short modifiers and dropping "^d delete" are enough. At 50 and
 // 46 "^r rename" goes too.

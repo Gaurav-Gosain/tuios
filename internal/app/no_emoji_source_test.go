@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -76,7 +77,7 @@ func loadEmojiRunes(t *testing.T) map[rune]string {
 		t.Fatal(err)
 	}
 	out[0xFE0F] = "Emoji_Presentation selector"
-	out[0x23CE] = "second return glyph; use overlay.EnterGlyph"
+	out[0x21B5] = "missing in common terminal fonts; use overlay.EnterGlyph"
 	if len(out) < 1000 {
 		t.Fatalf("read %d emoji code points; the data file is not what this test expects", len(out))
 	}
@@ -94,6 +95,8 @@ func loadEmojiRunes(t *testing.T) map[rune]string {
 // in emojiSourceAllowed.
 func TestNoEmojiInSourceStrings(t *testing.T) {
 	emoji := loadEmojiRunes(t)
+	desktop := maps.Clone(emoji)
+	delete(desktop, 0x21B5)
 	root := moduleRoot(t)
 	fset := token.NewFileSet()
 	var bad []string
@@ -117,7 +120,11 @@ func TestNoEmojiInSourceStrings(t *testing.T) {
 			if _, ok := emojiSourceAllowed[rel]; ok {
 				return nil
 			}
-			hits, err := emojiLiteralHits(fset, path, rel, emoji)
+			banned := emoji
+			if strings.HasPrefix(rel, "cmd/guios") {
+				banned = desktop
+			}
+			hits, err := emojiLiteralHits(fset, path, rel, banned)
 			if err != nil {
 				return err
 			}

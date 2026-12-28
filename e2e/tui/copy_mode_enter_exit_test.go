@@ -46,7 +46,7 @@ func TestEnterLeavesCopyMode(t *testing.T) {
 
 	enterCopyModeHere(t, term, "copy mode again")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(s.Text(), "q/↵/esc") || strings.Contains(s.Text(), "q/enter/esc")
+		return strings.Contains(s.Text(), "q/⏎/esc") || strings.Contains(s.Text(), "q/enter/esc")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the copy mode legend does not name the exit key\n%s", term.Snapshot())
 	}

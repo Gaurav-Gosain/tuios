@@ -34,10 +34,10 @@ func TestCockpitSendNowKeys(t *testing.T) {
 	_ = term.WaitStable(uiTimeout)
 	text := term.Screen().Text()
 	switch {
-	case runtime.GOOS == "darwin" && (strings.Contains(text, "alt+↵ send now") || !hintIn(text, "↵ send now")):
-		t.Fatalf("ASSERTION: on a Mac the hint does not name ⌥↵ or ⌃↵ for send now\n%s", term.Snapshot())
-	case runtime.GOOS != "darwin" && !strings.Contains(text, "alt+↵ send now"):
-		t.Fatalf("ASSERTION: the hint does not name alt+↵ for send now\n%s", term.Snapshot())
+	case runtime.GOOS == "darwin" && (strings.Contains(text, "alt+⏎ send now") || !hintIn(text, "⏎ send now")):
+		t.Fatalf("ASSERTION: on a Mac the hint does not name ⌥⏎ or ⌃⏎ for send now\n%s", term.Snapshot())
+	case runtime.GOOS != "darwin" && !strings.Contains(text, "alt+⏎ send now"):
+		t.Fatalf("ASSERTION: the hint does not name alt+⏎ for send now\n%s", term.Snapshot())
 	}
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func sendWith(t *testing.T, term *tuitest.Terminal, text, seq string) {
 
 func sendNowHint() string {
 	if runtime.GOOS == "darwin" {
-		return "↵ send now"
+		return "⏎ send now"
 	}
-	return "alt+↵ send now"
+	return "alt+⏎ send now"
 }

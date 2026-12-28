@@ -5466,7 +5466,7 @@ the reply editor under the Inbox list:
   Reply to api (done 4m)
   › make the backoff jitter configurable. The failing run:
     [Pasted text #1 · 42 lines]
-  ↵ send  ctrl+j new line  ctrl+z undo  esc close
+  ⏎ send  ctrl+j new line  ctrl+z undo  esc close
 ```
 
 The editor keeps line breaks and grows to 8 rows, then scrolls. `ctrl+j`,
