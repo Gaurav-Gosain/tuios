@@ -183,7 +183,7 @@ func resultEntry(toolID, text string, failed bool) Entry {
 	e.Report = testReport(text)
 	original := len(text)
 	body := text
-	if head, cut := headLines(text, ResultLines); failed && (cut || len(head) > rawTextMax) {
+	if head, cut := headLines(text, ResultLines); failed && (cut || len(head) > TextMax) {
 		body = FailureOutput(text)
 	}
 	text, cutLines := headLines(body, ResultLines)
