@@ -16,8 +16,8 @@ require (
 	golang.org/x/net v0.65.0
 	tailscale.com v1.106.4
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
-	tuios.dev/trp v0.0.0-20261228051728-d67aec8be5f4
-	tuios.dev/vt v0.3.4-0.20261228031507-de83f6bf94fe
+	tuios.dev/trp v0.0.0-20261228062154-d87a036994c9
+	tuios.dev/vt v0.3.4-0.20261228062154-d87a036994c9
 )
 
 require (
