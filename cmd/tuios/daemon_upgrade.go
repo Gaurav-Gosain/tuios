@@ -392,6 +392,10 @@ func upgradeLive(say func(string, ...any), binary string) (upgradeOutcome, error
 		say(" %d attached %s dropped. tuios clients on this machine reattach by themselves.", o.Clients, plural.Word(o.Clients, "client was", "clients were"))
 	}
 	say("\n")
+	if o.Handoff != nil && o.Handoff.HistoryOmitted > 0 {
+		n := o.Handoff.HistoryOmitted
+		say("The upgrade skipped %d older scrollback %s.\n", n, plural.Word(n, "row", "rows"))
+	}
 	return o, nil
 }
 

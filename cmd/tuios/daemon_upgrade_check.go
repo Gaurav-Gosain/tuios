@@ -16,6 +16,7 @@ import (
 )
 
 type upgradeCheck struct {
+	oldHistory  bool
 	Checked     bool     `json:"checked"`
 	Live        bool     `json:"live"`
 	From        string   `json:"from"`
@@ -48,6 +49,9 @@ func runDaemonUpgradeCheck(out io.Writer, binary string, asJSON bool) error {
 		fmt.Fprintln(out, "The daemon cannot list its panes before an upgrade. If one cannot be handed over, the upgrade stops and changes nothing.")
 	default:
 		fmt.Fprintf(out, "A live upgrade cannot start now: %s.\n", strings.TrimSuffix(c.Reason, "."))
+	}
+	if c.Live && c.oldHistory {
+		fmt.Fprintln(out, "The running daemon sends only the last 1,000 scrollback rows per pane. Save older output before you upgrade.")
 	}
 	for _, b := range c.Blocked {
 		fmt.Fprintf(out, "  %s\n", b)
@@ -110,6 +114,7 @@ func checkDaemonUpgrade(binary string) (upgradeCheck, error) {
 		c.Reason = "the daemon predates live upgrades"
 		return c, nil
 	}
+	c.oldHistory = writes < 5
 	raw, err = client.Call("daemon-upgrade-check", map[string]any{})
 	if verr, ok := errors.AsType[*session.VerbCallError](err); ok && verr.Code == session.ErrVerbUnknownVerb {
 		c.Live = true

@@ -140,3 +140,15 @@ func TestUpgradeAndItsCheckRefuseTheSameOldDaemon(t *testing.T) {
 		t.Fatalf("check: live=%v %q; upgrade: %q", c.Live, c.Reason, refused.reason)
 	}
 }
+
+func TestUpgradeCheckWarnsAboutOldScrollbackLimit(t *testing.T) {
+	serveOldDaemon(t, "0.13.3", "daemon-upgrade")
+	bin := tuiosReading(t, "[2,5]")
+	var out strings.Builder
+	if err := runDaemonUpgradeCheck(&out, bin, false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "1,000 scrollback rows per pane") {
+		t.Fatalf("missing scrollback warning: %s", out.String())
+	}
+}
