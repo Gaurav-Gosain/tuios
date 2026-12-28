@@ -175,7 +175,12 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 		keys := row(s.NoShrink(true), s.PaddingX(panelTop))
 		b.size = keys.Size()
 		b.pages = ui.NewMemo(b.paged)
-		keys.Style(s.MinHeight(func() float32 { return appui.KeyBarHeight + b.dotRoom() }), s.PaddingBottom(b.dotRoom))
+		keys.Style(s.MinHeight(func() float32 {
+			if singleLineInput() {
+				return touch + b.dotRoom()
+			}
+			return appui.KeyBarHeight + b.dotRoom()
+		}), s.PaddingBottom(b.dotRoom))
 		b.box = ui.NewMemo(func() trayBox { return b.plan(a.term.bar.tray.Get()) })
 		b.grow = ui.AnimateTo(func() float32 { return b.box.Get().h }, overSpring).Get
 		panel.Style(s.Position(s.Absolute), s.Left(panelEdge), s.Right(panelEdge), s.Bottom(panelUnder), s.Top(func() float32 { return panelTop - b.grow() }), s.Radius(panelCorner), raisedStyle)
@@ -212,7 +217,7 @@ func (b *barView) ground() s.Color {
 }
 
 // roomy says that the keys of the app have room for their names.
-func (b *barView) roomy() bool { return b.keyWidth() >= keyNamed }
+func (b *barView) roomy() bool { return !singleLineInput() && b.keyWidth() >= keyNamed }
 
 func (b *barView) health() paneHealth {
 	b.a.on()
@@ -274,7 +279,7 @@ func (b *barView) room() float32 {
 	if w == 0 && !b.a.wide() {
 		w = b.win.Get().Width - 2*panelEdge
 	}
-	return w - 2*panelTop
+	return w - 2*panelTop - b.pendingWidth()
 }
 
 func (b *barView) keyWidth() float32 {
@@ -307,7 +312,24 @@ func (b *barView) paged() keyPages {
 	return keyPages{per, count, strings.Join(names, " ")}
 }
 
+func (b *barView) pendingWidth() float32 {
+	if singleLineInput() && b.health().late > 0 {
+		return 116
+	}
+	return 0
+}
+
 func (b *barView) parts() {
+	ui.DynamicOn(func() *paneView {
+		if b.pendingWidth() > 0 {
+			return b.a.viewIn(b.at.Get().Route)
+		}
+		return nil
+	}, func(v *paneView) {
+		if v != nil {
+			v.pendingButton(true).Style(s.Width(b.pendingWidth))
+		}
+	})
 	ui.Box().Style(columnStyle, s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(touch), s.Position(s.Relative)).Children(func() {
 		ui.DynamicOn(b.pages.Get, func(n keyPages) {
 			if n.per == 0 {

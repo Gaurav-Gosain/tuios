@@ -233,7 +233,7 @@ func (a *App) stagePage(st *stage, root bool) {
 		return k.Machine == st.at.Machine && k.Session == st.at.Session && slices.Contains(view.Peek().panes(), k.Window)
 	}
 	a.term.page = func(r Route) menuPage { return p.panePage(r.Window, false) }
-	loud := func() bool { return !a.tightTyping() }
+	loud := func() bool { return !a.tightTyping() && !a.shortInput() }
 	empty := func() bool {
 		a.on()
 		return st.loaded && view.Get().pane == ""

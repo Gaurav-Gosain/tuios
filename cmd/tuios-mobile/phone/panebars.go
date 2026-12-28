@@ -97,7 +97,12 @@ func (v *paneView) bars() ui.Element {
 		ui.Show(func() bool { return v.p.state.Get().waiting > 0 }, func() {
 			txt("Your typing waits for the connection.", font.Small, tone.Need).Role(ui.RoleStatus).Style(s.Padding(4, 12))
 		})
-		ui.Show(func() bool { return v.p.state.Get().late > 0 }, func() {
+		ui.Show(func() bool {
+			return v.p.state.Get().late > 0 && v.a.shortInput() && !(singleLineInput() && v.a.barFor(v.r))
+		}, func() {
+			v.pendingButton(false).Style(s.MarginX(8))
+		})
+		ui.Show(func() bool { return v.p.state.Get().late > 0 && !v.a.shortInput() }, func() {
 			ui.DynamicOn(func() unsentForm {
 				w, grown := size.Get().Width, max(1, scale())
 				wide := w >= unsentWide*grown
@@ -108,6 +113,85 @@ func (v *paneView) bars() ui.Element {
 		ui.Show(v.find.open, v.findBar)
 	})
 	return bars
+}
+
+func keyboardLeaves(height float32) bool {
+	c := ui.Current()
+	in := c.SafeArea().Get()
+	return in.Bottom >= keyboardRoom && c.Size().Get().Height-in.Top-in.Bottom < height
+}
+
+func (a *App) shortInput() bool {
+	return singleLineInput() || !a.lay.Get().Short && keyboardLeaves(310)
+}
+func singleLineInput() bool { return keyboardLeaves(150) }
+
+func (v *paneView) pendingButton(beside bool) ui.Element {
+	state := v.p.state
+	count := func() string {
+		n := state.Get().late
+		if n >= 4096 {
+			return itoa((n+1023)/1024) + " KB"
+		}
+		return itoa(n) + " B"
+	}
+	notice := func() string { return cmp.Or(state.Get().notice, "Text waits") + " (" + count() + ")" }
+	warning := func() string {
+		h := state.Get()
+		label := cmp.Or(h.notice, "Your typing waits for you")
+		if h.late >= 4096 {
+			label += " (" + count() + ")"
+		}
+		return label + ". Check the pane before you send."
+	}
+	open := ui.NewSignal(false)
+	ui.DialogBase(open, func(back, panel ui.Element) {
+		back.Style(s.Justify(s.End), s.Padding(func() s.Edges {
+			in := v.room.Get()
+			return s.Edges{Top: in.Top + 2, Bottom: in.Bottom + 2, Left: in.Left + 6, Right: in.Right + 6}
+		}))
+		close := func() { open.Set(false) }
+		blocked := func() bool {
+			h := state.Get()
+			return h.err != "" || h.noRetry || h.closed || h.late == 0 || !v.chosen()
+		}
+		panel.Label(warning).Style(columnStyle, s.Width(s.Fill), s.MaxWidth(680), s.Justify(s.SpaceBetween), s.Dynamic(func() s.Attr {
+			if beside {
+				return s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Background(tone.Sheet), s.Radius(18))
+			}
+			return s.Height(s.Fill)
+		})).Children(func() {
+			fontSize := textSize(font.Small)
+			txt(notice, font.Small, tone.Need).Role(ui.RoleStatus).Style(s.MinWidth(0), s.Shrink(1), s.Padding(2, 10), s.Background(tone.Sheet), s.Radius(16), s.FontSize(func() float32 {
+				if beside {
+					return min(19, fontSize())
+				}
+				return fontSize()
+			}))
+			row(s.Gap(6), s.Justify(s.End), s.NoShrink(true), s.Padding(2, 6), s.Background(tone.Sheet), s.Radius(18)).Children(func() {
+				iconButton("x", "Cancel", close)
+				iconButton("trash-2", "Discard", func() { close(); v.discardInput() })
+				button("Send now", lookPlain, func() {
+					v.p.check()
+					if !ui.Untrack(blocked) {
+						close()
+						v.p.SendUnsent()
+						v.p.check()
+					}
+				}).Disabled(blocked).Style(s.Padding(4, 10))
+			})
+		})
+	})
+	return tap(warning, func() { open.Set(true) }).KeepFocus().Style(s.MinHeight(touch), s.Radius(controlRadius), s.Background(tone.Well), s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
+		Icon("circle-alert", 18, tone.Need)
+		if beside {
+			size := textSize(font.Small)
+			txt(count, font.Small, tone.Need).Style(s.FontSize(func() float32 { return min(19, size()) }))
+			return
+		}
+		txt(notice, font.Small, tone.Need).Style(s.Shrink(1))
+		Icon("chevron-right", 16, tone.Text2)
+	})
 }
 
 func (v *paneView) lostLine() {

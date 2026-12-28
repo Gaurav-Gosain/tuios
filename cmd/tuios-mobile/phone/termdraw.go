@@ -220,7 +220,8 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	}
 	ps.fitCols = int((avail + w) / (w10 * size))
 	lift := ui.Untrack(func() float32 { return v.a.lifted(v.r) }) + v.over.LayoutBounds().H
-	ps.fitRows = int((rect.H + h + lift - 2*termPad) / (termLine * size))
+	pad := min(float32(termPad), max(0, (rect.H-termLine*size-1)/2))
+	ps.fitRows = int((rect.H + h + lift - 2*pad) / (termLine * size))
 	whole := rect
 	if over := max(0, ui.Untrack(func() float32 { return v.a.covered(v.r) })-termPad/2); rect.H-over > 2*termPad+termLine*size {
 		rect.Y, rect.H = rect.Y+over, rect.H-over
@@ -241,10 +242,10 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	ps.followCursor(f, avail)
 	x := rect.X + termPad - ps.panX
 	used := usedRows(f)
-	overflow := cellH*float32(used) > rect.H-2*termPad
+	overflow := cellH*float32(used) > rect.H-2*pad
 	back := t.Offset() > 0
-	fit := int((rect.H - 2*termPad) / cellH)
-	y := rect.Y + termPad
+	fit := int((rect.H - 2*pad) / cellH)
+	y := rect.Y + pad
 	ps.shownFrom, ps.shownTo = 0, 0
 	ps.view.auto, ps.view.most = 0, 0
 	if overflow {
@@ -258,7 +259,7 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 		if back {
 			top = 0
 		}
-		y = rect.Y + rect.H - termPad - (float32(fit)+top)*cellH
+		y = rect.Y + rect.H - pad - (float32(fit)+top)*cellH
 		ps.shownFrom = int(top + 0.5)
 		ps.shownTo = ps.shownFrom + fit
 	}
