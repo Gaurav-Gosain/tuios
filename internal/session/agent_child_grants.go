@@ -74,6 +74,8 @@ func (d *Daemon) grantSource(pa *paneAuth) string {
 		from = "because the last access change was not saved"
 	case w.GrantsBy == grantsByPerson:
 		from = "which the person set"
+	case w.GrantsBy == grantsByBefore:
+		from = "which it had before the update of tuios"
 	case w.GrantsBy == grantsByOpener && w.StartedBy != nil:
 		from = "because pane " + shortWindowID(w.StartedBy.Window) + ", which started it, got less"
 	case strings.HasPrefix(w.GrantsBy, "token:"):

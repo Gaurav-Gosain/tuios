@@ -39,6 +39,7 @@ var changesNoRights = map[string]string{
 	"Daemon.restoreWindowRecords": "loadStores settles after it",
 	"Daemon.setLimits":            "proposeLimits calls it, and keepLimits goes on with proposeLimits",
 	"paneGrantTable.setPolicy":    "NewDaemon calls it, and no pane runs yet",
+	"SessionState.keepOldGrants":  "it changes what is read from the disk or the old daemon, and both settle after it",
 	"SessionState.dropAccess":     "it changes what is read from the disk, and settleRestored follows",
 	"paneLimits.saved":            "it writes the limits, not a pane",
 	"Daemon.viewToken":            "it is the token of a device, not a pane",

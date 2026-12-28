@@ -129,6 +129,19 @@ type standing struct {
 	cut, moved   bool
 }
 
+func grantsStay(by string) bool { return by == grantsByPerson || by == grantsByBefore }
+
+func (st *SessionState) keepOldGrants() {
+	if st.SaysGrantsBy {
+		return
+	}
+	for i := range st.Windows {
+		if w := &st.Windows[i]; w.GrantsBy == "" && w.Host == "" {
+			w.GrantsBy = grantsByBefore
+		}
+	}
+}
+
 func (n *standing) above() []string { return append(slices.Clone(n.parents), n.under.Panes...) }
 
 func (n *standing) keepTo(most Grants) bool {
@@ -150,7 +163,7 @@ func cardStanding(sess *Session, id string) string { return "card\x00" + sess.ID
 
 func (d *Daemon) windowStanding(sess *Session, w *WindowState) *standing {
 	n := &standing{sess: sess, window: w.ID, parents: parentsOf(*w, d.creatorOf(w.ID)), under: w.Under.value(), read: rightsOf(w)}
-	n.person = w.GrantsBy == grantsByPerson && !n.under.Follows
+	n.person = grantsStay(w.GrantsBy) && !n.under.Follows
 	n.child = w.AgentLink != nil || w.LinkLead != nil
 	if l := w.LinkLead; l != nil && l.Stated {
 		n.moved = n.under.join(HeldUnder{Links: []OverLink{{Machine: l.Machine, Pinned: l.Pinned, Pair: l.Pair}}})

@@ -528,7 +528,8 @@ type WindowState struct {
 	// to give it back while this is set. Daemon-owned like Grants, and saved.
 	LostGrants []string `json:"lost_grants,omitempty"`
 	// GrantsBy says who set Grants after the pane started: person, or the id of
-	// a pane. Empty is nobody. Daemon-owned like Grants, and saved.
+	// a pane. Empty is nobody, and before is a tuios that did not write it down.
+	// Daemon-owned like Grants, and saved.
 	GrantsBy string `json:"grants_by,omitempty"`
 	// Under is what else holds the grants of this pane down: the link that it
 	// was started over, and the panes above it that closed. Daemon-owned like
@@ -948,6 +949,10 @@ type SessionState struct {
 	// misinterpreted. Absent (0) means pre-versioning state, which is a
 	// structural subset of the current schema and loads fine.
 	ResurrectionVersion int `json:"resurrection_version,omitempty"`
+	// SaysGrantsBy is set when a tuios that writes GrantsBy saved this state or
+	// handed it over. Without it, an empty GrantsBy tells nothing, and every
+	// pane keeps the grants it has. See keepOldGrants.
+	SaysGrantsBy bool `json:"says_grants_by,omitempty"`
 	// MessageLog is stamped on every save by a tuios that keeps the message
 	// log. An older tuios drops it, so a file without it was last saved by
 	// one, which may have typed a prompt that the log still holds.
@@ -3250,7 +3255,7 @@ func (s *Session) ResurrectionState() *SessionState {
 	if len(state.Windows) > 0 {
 		s.refreshWorktree(state.Windows[0].Cwd)
 	}
-	state.SessionID = s.ID
+	state.SessionID, state.SaysGrantsBy = s.ID, true
 	state.StartDir = s.StartDir()
 	state.KittyGraphics, state.SixelGraphics = s.GraphicsCapabilities()
 	state.LastUsed = 0

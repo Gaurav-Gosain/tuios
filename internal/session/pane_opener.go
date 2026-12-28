@@ -213,7 +213,7 @@ func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, 
 	rules, born := table.rules(), d.knownLocked()[opts.id]
 	if o.again != nil {
 		was, w, _ := d.standingAgain(sess, *o.again)
-		opts.Grants, opts.grantsBy, born.person = nil, w.GrantsBy, w.GrantsBy == grantsByPerson
+		opts.Grants, opts.grantsBy, born.person = nil, w.GrantsBy, grantsStay(w.GrantsBy)
 		if was.explicit {
 			opts.Grants = &was.held
 		}

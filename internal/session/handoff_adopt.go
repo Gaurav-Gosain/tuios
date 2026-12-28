@@ -370,6 +370,7 @@ func checkAdoptable(m *handoffManifest) error {
 func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adoptFallback) ([]*PTY, []func(), error) {
 	st := rec.State
 	cleanResumeState(st)
+	st.keepOldGrants()
 	width, height := st.Width, st.Height
 	if width <= 0 {
 		width = 80

@@ -291,6 +291,7 @@ func loadResurrectionState(sessionName string, daemon bool) (_ *SessionState, dr
 			return nil, false, err
 		}
 	}
+	state.keepOldGrants()
 	return &state, doubt, nil
 }
 

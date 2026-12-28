@@ -80,7 +80,7 @@ func (d *Daemon) bearAgain(sess *Session, w WindowState) func(ptyID, dir string)
 		if n.explicit {
 			ask.asked = &n.held
 		}
-		if w.GrantsBy != grantsByPerson {
+		if !grantsStay(w.GrantsBy) {
 			ask.caps = d.capsOver(n)
 		}
 		table.add(w.ID, ptyID, sess.Name(), table.rules().rights(ask))

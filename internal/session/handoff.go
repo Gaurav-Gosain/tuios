@@ -736,6 +736,7 @@ func handoffWallTime(tick int64, now time.Time) int64 {
 
 func (s *Session) handoffRecord() handoffSession {
 	st := s.liveState(false)
+	st.SaysGrantsBy = true
 	rec := handoffSession{
 		Crew:            s.crew.snapshot(),
 		CrewBegan:       s.crew.starts(),

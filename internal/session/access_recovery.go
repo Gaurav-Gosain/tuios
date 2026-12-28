@@ -186,6 +186,7 @@ const (
 	grantsLostDefault    = "default"
 	grantsByPerson       = "person"
 	grantsByOpener       = "opener"
+	grantsByBefore       = "before"
 	giveAccessYes        = "Yes"
 )
 
