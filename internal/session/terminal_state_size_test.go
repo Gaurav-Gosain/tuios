@@ -9,7 +9,8 @@ import (
 )
 
 // TestAPaneOfLinksFitsInOneMessage: a state larger than one message makes
-// every attach to the session fail, so the daemon must send less of it.
+// every attach to the session fail, so the daemon must send less of it. Ghostty
+// itself keeps no link on this many cells.
 func TestAPaneOfLinksFitsInOneMessage(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -51,7 +52,7 @@ func TestAPaneOfLinksFitsInOneMessage(t *testing.T) {
 				if len(got.State.Screen) != tc.rows || got.State.Screen[0][0].Content != "x" {
 					t.Errorf("ASSERTION: packed %v: the screen lost its text", packed)
 				}
-				if packed && got.State.Screen[0][0].LinkURL == "" {
+				if packed && e.CellAt(0, 0).Link.URL != "" && got.State.Screen[0][0].LinkURL == "" {
 					t.Error("ASSERTION: the top of the screen lost its link")
 				}
 			}
