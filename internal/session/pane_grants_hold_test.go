@@ -790,3 +790,31 @@ func TestAPaneSetMultifocusOnlyNamesPanesItMayTypeInto(t *testing.T) {
 	resp = callP(c, t, "run-command", map[string]any{"session": "a", "command": "SetMultifocus", "args": []string{"no-such-window"}})
 	wantForbidden(t, "SetMultifocus naming a window that does not exist", resp)
 }
+
+func TestApplyingHostClearsOnlyItsWait(t *testing.T) {
+	t.Setenv("TUIOS_SSH", "/bin/false")
+	for _, tc := range []struct {
+		name, extra string
+	}{
+		{"only host", ""},
+		{"another host", "[hosts.build]\naddr = \"build.invalid\"\n"},
+		{"link policy", "allow = [\"list\", \"respond\"]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, sp := startPairingDaemon(t)
+			reloadConfig(t, d, "[hosts.forge]\naddr = \"forge.invalid\"\n"+tc.extra)
+			if !inboxTellsOfAWait(t, d) {
+				t.Fatal("the new host must wait for apply-config")
+			}
+			got := result(t, callP(dialVerb(t, sp), t, "apply-config", map[string]any{"host": "forge"}))
+			want := tc.extra != ""
+			if got["still_waiting"] != want || inboxTellsOfAWait(t, d) != want {
+				t.Errorf("after apply: still_waiting = %v, inbox = %v, want %v", got["still_waiting"], inboxTellsOfAWait(t, d), want)
+			}
+			d.onConfigFileChanged(nil, nil)
+			if d.configWaiting() != want || inboxTellsOfAWait(t, d) != want {
+				t.Errorf("after reload: waiting = %v, inbox = %v, want %v", d.configWaiting(), inboxTellsOfAWait(t, d), want)
+			}
+		})
+	}
+}

@@ -209,8 +209,9 @@ func (d *Daemon) applyOneHost(cfg *config.UserConfig, name string) *verbError {
 	if d.federation == nil {
 		return newVerbError(ErrVerbCommandFailed, "this daemon dials no hosts")
 	}
+	fileHosts := HostsFromConfig(cfg)
 	var want *federation.Host
-	for _, h := range HostsFromConfig(cfg) {
+	for _, h := range fileHosts {
 		if strings.TrimSpace(h.Name) == name {
 			h := h
 			want = &h
@@ -230,6 +231,16 @@ func (d *Daemon) applyOneHost(cfg *config.UserConfig, name string) *verbError {
 		hosts = append(hosts, *want)
 	}
 	d.ApplyHosts(hosts)
+	if d.hostsWaiting.Load() {
+		_, policies := narrowedLinkPolicies(d.linkPoliciesInForce(), cfg.Hosts)
+		table := d.federation.Table()
+		waiting := slices.ContainsFunc(fileHosts, func(h federation.Host) bool {
+			active, err := table.Lookup(strings.TrimSpace(h.Name))
+			return err != nil || !federation.SameHost(active, h)
+		})
+		d.hostsWaiting.Store(len(policies) > 0 || waiting)
+		d.noteConfigWaiting()
+	}
 	logPrintf("[FEDERATION] Host %s was applied by the person", name)
 	return nil
 }
