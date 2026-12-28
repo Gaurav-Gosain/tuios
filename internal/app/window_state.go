@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -418,42 +417,22 @@ func (m *OS) putPaneScrolls(views map[string]paneScroll) {
 	}
 }
 
-type keptCopyMode struct {
-	mode  terminal.CopyMode
-	lines int
-}
-
-func (m *OS) copyModes() map[string]keptCopyMode {
-	out := make(map[string]keptCopyMode)
+func (m *OS) copyModes() map[string]terminal.CopyView {
+	out := make(map[string]terminal.CopyView)
 	for _, w := range m.Windows {
 		if w.InCopyMode() {
-			out[w.ID] = keptCopyMode{mode: *w.CopyMode, lines: w.ScrollbackLenSync()}
+			out[w.ID] = w.CopyView()
 		}
 	}
 	return out
 }
 
-func (m *OS) putCopyModes(kept map[string]keptCopyMode) {
+func (m *OS) putCopyModes(kept map[string]terminal.CopyView) {
 	for id, k := range kept {
 		w := m.windowByID(id)
 		if w == nil || !w.InCopyMode() {
 			continue
 		}
-		moved := w.ScrollbackLenSync() - k.lines
-		cm, now := k.mode, w.CopyMode
-		cm.CursorX, cm.CursorY, cm.ScrollOffset = now.CursorX, now.CursorY, now.ScrollOffset
-		cm.VisualStart.Y += moved
-		cm.VisualEnd.Y += moved
-		if moved != 0 {
-			cm.SearchMatches, cm.CurrentMatch, cm.SearchCache = nil, 0, terminal.SearchCache{}
-			cm.Marks = maps.Clone(cm.Marks)
-			for r, at := range cm.Marks {
-				at.Y += moved
-				cm.Marks[r] = at
-			}
-		}
-		w.CopyMode = &cm
-		w.InvalidateCache()
-		w.MarkContentDirty()
+		w.RestoreCopyView(k)
 	}
 }

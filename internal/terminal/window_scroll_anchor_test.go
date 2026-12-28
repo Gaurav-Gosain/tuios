@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -36,7 +37,7 @@ import (
 //     amount this whole file exists to cancel.
 //   - The clamp's upper end (min(..., sbLen)) removed: NOTHING FAILS, and the
 //     control is reported as invalid rather than left looking pinned. An anchor
-//     is recorded as scrollbackLen-offset from an offset every caller already
+//     is recorded as top-offset from an offset every caller already
 //     clamps to the length, so it is never negative and the upper end is never
 //     the binding one. It is kept as defense against a future caller that does
 //     not clamp.
@@ -73,17 +74,6 @@ func scrollBackTo(w *Window, offset int) {
 	w.RecordScrollAnchor()
 }
 
-// TestASaturatedRingKeepsTheOffsetInRange is the honest limit of the anchor.
-//
-// A ring at its maximum evicts a line for every line it takes, so the history
-// stops getting longer and the anchored line is destroyed without anything
-// observable saying so. The pane cannot be held on content that no longer
-// exists. What is still promised is that the offset stays a row the ring
-// actually holds, and that the pane is not thrown back to live output.
-//
-// See the note on ApplyScrollAnchor. The drift that resumes past this point is
-// filed rather than fixed, because neither emulator backend reports the count
-// of lines pushed.
 func TestASaturatedRingKeepsTheOffsetInRange(t *testing.T) {
 	w := anchorWindow(t, "anchor-saturated")
 	w.SetScrollbackMaxLines(40)
@@ -251,5 +241,99 @@ func TestScrollingBackDownToLiveDropsTheAnchor(t *testing.T) {
 	if w.ScrollbackOffset != 0 {
 		t.Fatalf("the pane was dragged back to offset %d after returning to live output",
 			w.ScrollbackOffset)
+	}
+}
+
+func TestCopyViewAcrossOutput(t *testing.T) {
+	for _, reuse := range []bool{true, false} {
+		for _, limit := range []int{80, 400} {
+			t.Run(fmt.Sprintf("reuse=%t/limit=%d", reuse, limit), func(t *testing.T) {
+				makeWindow := func(id string) *Window {
+					w := anchorWindow(t, id)
+					if _, ok := w.Terminal.ScrollbackBase(); !ok {
+						t.Skip("history has no row numbers")
+					}
+					w.SetScrollbackMaxLines(limit)
+					printLines(t, w, "OLD", 150)
+					return w
+				}
+				w := makeWindow("old")
+				w.EnterCopyMode()
+				w.ScrollbackOffset = 50
+				cm := w.CopyMode
+				cm.State, cm.ScrollOffset, cm.CursorX, cm.CursorY = CopyModeVisualLine, 50, 1, 5
+				cm.VisualStart = Position{Y: w.ScrollbackLen() - 47}
+				cm.VisualEnd = Position{X: 6, Y: w.ScrollbackLen() - 45}
+				cm.Marks = map[rune]Position{'a': cm.VisualStart}
+				w.RecordScrollAnchor()
+				top := w.TopRowNumber() - 50
+				view := w.CopyView()
+				selected := func() string {
+					var text strings.Builder
+					w.AppendScrollbackSelection(&text, w.CopyMode.VisualStart.Y, 0, w.CopyMode.VisualEnd.Y, 6)
+					return text.String()
+				}
+				want := selected()
+				if want == "" {
+					t.Fatal("empty selection")
+				}
+				if !reuse {
+					w = makeWindow("rebuilt")
+				}
+				printLines(t, w, "NEW", 20)
+				if !reuse {
+					w.EnterCopyMode()
+					w.CopyMode.CursorX, w.CopyMode.CursorY = 1, 5
+					w.RestoreCopyView(view)
+				}
+				check := func() {
+					t.Helper()
+					cm := w.CopyMode
+					if w.TopRowNumber()-w.ScrollbackOffset != top || cm.ScrollOffset != w.ScrollbackOffset || cm.CursorX != 1 || cm.CursorY != 5 {
+						t.Fatalf("viewport moved to %d, cursor at %d,%d", w.TopRowNumber()-w.ScrollbackOffset, cm.CursorX, cm.CursorY)
+					}
+					if !cm.State.InVisual() || selected() != want || cm.Marks['a'] != cm.VisualStart {
+						t.Fatalf("selection %q, want %q", selected(), want)
+					}
+				}
+				w.ApplyScrollAnchor()
+				check()
+				printLines(t, w, "MORE", 4)
+				w.RLockIO()
+				w.HoldScrollAnchorAt(w.ScrollbackLen())
+				w.RUnlockIO()
+				w.RecordScrollAnchor()
+				w.ApplyScrollAnchor()
+				check()
+				printLines(t, w, "EVICT", limit)
+				w.ApplyScrollAnchor()
+				if w.ScrollbackOffset != w.ScrollbackLen() || w.HasSelection() {
+					t.Fatal("expired selection points at replacement text")
+				}
+			})
+		}
+	}
+}
+
+func TestCopyViewAtScreen(t *testing.T) {
+	w := anchorWindow(t, "at-screen")
+	printLines(t, w, "OLD", 60)
+	w.EnterCopyMode()
+	cm := w.CopyMode
+	cm.State = CopyModeVisualChar
+	cm.VisualStart = Position{Y: w.ScrollbackLen() + 2}
+	cm.VisualEnd = Position{X: 1, Y: w.ScrollbackLen() + 2}
+	w.RecordScrollAnchor()
+	printLines(t, w, "NEW", 7)
+	w.ApplyScrollAnchor()
+	if w.ScrollbackOffset != 7 || !w.HasSelection() {
+		t.Fatal("selection on screen followed output")
+	}
+	w.ExitCopyMode()
+	w.RecordScrollAnchor()
+	printLines(t, w, "NEW", 3)
+	w.ApplyScrollAnchor()
+	if w.ScrollbackOffset != 0 || w.InCopyMode() {
+		t.Fatal("pane did not follow live output")
 	}
 }
