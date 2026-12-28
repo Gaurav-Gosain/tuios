@@ -238,6 +238,30 @@ func TestShellTrackTellsPromptMarksOnly(t *testing.T) {
 			wantEvents: 2,
 		},
 		{
+			name: "fish sends a delayed blank prompt after two commands",
+			steps: []step{
+				{mark: at(vt.MarkerCommandExecuted, 1)}, {mark: at(vt.MarkerCommandFinished, 2)},
+				{mark: at(vt.MarkerPromptStart, 3)}, {mark: at(vt.MarkerCommandStart, 4)},
+				{mark: at(vt.MarkerCommandExecuted, 5), expect: true}, {mark: at(vt.MarkerCommandFinished, 6)},
+				{mark: at(vt.MarkerPromptStart, 7)}, {mark: at(vt.MarkerCommandStart, 8)},
+				{mark: at(vt.MarkerPromptStart, 10), expect: true}, {mark: at(vt.MarkerCommandStart, 11)},
+			},
+			wantPrompt:   true,
+			wantCommands: true,
+			wantEvents:   2,
+		},
+		{
+			name: "a delayed blank line before a command in fish",
+			steps: []step{
+				{mark: at(vt.MarkerCommandExecuted, 4)}, {mark: at(vt.MarkerCommandFinished, 5)},
+				{mark: at(vt.MarkerPromptStart, 6)}, {mark: at(vt.MarkerCommandStart, 7)},
+				{mark: at(vt.MarkerPromptStart, 9), expect: true}, {mark: at(vt.MarkerCommandStart, 10)},
+			},
+			wantPrompt:   true,
+			wantCommands: true,
+			wantEvents:   1,
+		},
+		{
 			name:       "a prompt redrawn in place is not a command",
 			steps:      []step{{mark: at(vt.MarkerPromptStart, 3)}, {mark: at(vt.MarkerCommandStart, 3)}, {mark: at(vt.MarkerPromptStart, 3), expect: true}},
 			wantPrompt: true,

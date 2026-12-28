@@ -259,7 +259,7 @@ func (t *shellTrack) running() bool {
 func (t *shellTrack) expect() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.Expecting = true
+	t.Expecting = !t.Commands
 	t.ExpectingLine = t.PromptLine
 }
 
