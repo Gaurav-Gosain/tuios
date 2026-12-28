@@ -83,8 +83,9 @@ the tested ones.
 | `expand_respond` | Admin does not give respond |
 | `covers_respond`, `covers_admin` | A pane gives respond or admin only when it holds it |
 | `covers_trans`, `covers_refl`, `covers_meet` | What a pane holds covers what it gives on |
-| `pane_stays_in_scope` | Outside the mail rule, a pane without admin reaches through a verb that names a session only its own session, a session of its fan group (with read for a read, with fan for the rest), or the attempts it judges |
-| `write_outside_needs_fan` | Outside the mail rule, a pane without admin types into, or leaves mail in, another session only with fan, and only in its fan group. This is also the reach of respond |
+| `answers_only_own_child` | A pane answers a question without the respond grant only in a pane that it started. It never answers an approval this way |
+| `pane_stays_in_scope` | Outside the mail rule and the question rule, a pane without admin reaches through a verb that names a session only its own session, a session of its fan group (with read for a read, with fan for the rest), or the attempts it judges |
+| `write_outside_needs_fan` | Outside the mail rule and the question rule, a pane without admin types into, or leaves mail in, another session only with fan, and only in its fan group. This is also the reach of respond |
 | `holdMail_verb`, `holdMail_needs_mail` | The mail rule holds only `send-agent-message`, `list-agents`, `take-hold` and `release-hold`, and only for a pane that holds mail. It types into nothing |
 | `mail_sent_as_itself` | Mail the mail rule passes is sent as the caller's own pane |
 | `tasks_and_reports_stay_home` | A task write and a report of a pane without admin stay in its own session |
@@ -103,7 +104,8 @@ the tested ones.
 
 `pane_stays_in_scope` leaves out the mail rule, which lets a pane with mail
 leave mail in any session, list the agents of every session, and take and
-release a hold, which names no session. It leaves
+release a hold, which names no session. It leaves out the question rule too.
+That rule lets a pane answer a question of a pane that it started. It leaves
 out the own tree rule too. That rule lets a pane
 with fan close a pane of its tree in any session, and wait on its tree with
 `wait-for --select`. The `wait-for` handler refuses `select` with a session,
@@ -126,6 +128,7 @@ a window or `any_session`, so such a wait reaches no other session.
   of the test daemon has the same folder.
 - The typing rule when the agent features are off, and a prompt that is
   still on the screen after its state changed (`promptStillShown`).
+- The setting `questions_to_parent`. In the model it is on, as by default.
 - What the person lets a lead pane answer (`set-lead-answers`), in `respond`
   and in the typing rule. No pane of the test daemon has it.
 - The mail of an agent to the agent that started it (`holdMailToLead`). The

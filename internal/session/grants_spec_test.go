@@ -520,6 +520,24 @@ var gsRegressions = []struct {
 	json string
 }{
 	{
+		name: "an agent answers the question of the agent it started",
+		want: "allow",
+		edit: func(c *gsCase) { gsAnswersChild(c, "p3", false) },
+		json: gsLaunchedFromCase,
+	},
+	{
+		name: "an agent answers the approval of the agent it started",
+		want: "forbidden",
+		edit: func(c *gsCase) { gsAnswersChild(c, "p3", true) },
+		json: gsLaunchedFromCase,
+	},
+	{
+		name: "an agent answers the question of an agent that another one started",
+		want: "forbidden",
+		edit: func(c *gsCase) { gsAnswersChild(c, "p4", false) },
+		json: gsLaunchedFromCase,
+	},
+	{
 		name: "a pane reads the session its own session launched",
 		want: "allow",
 		json: gsLaunchedFromCase,
@@ -557,6 +575,13 @@ var gsRegressions = []struct {
 		edit: func(c *gsCase) { gsStartedAgentOpens(c, "", "s1") },
 		json: gsLaunchedFromCase,
 	},
+}
+
+func gsAnswersChild(c *gsCase, startedBy string, approval bool) {
+	child := &c.State.Panes[10]
+	child.StartedBy, child.NeedsInput, child.Approval = startedBy, true, approval
+	c.State.Panes[3].Grants = agentChildGrants.Names()
+	c.Calls = []gsCall{{Caller: gsCaller{Pane: "p3"}, Verb: "respond", Target: gsTarget{Session: child.Session, Window: child.ID}}}
 }
 
 func gsStartedAgentOpens(c *gsCase, startedBy, session string) {

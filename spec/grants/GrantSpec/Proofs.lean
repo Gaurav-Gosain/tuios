@@ -195,17 +195,41 @@ theorem holdMail_needs_mail {s : State} {pa : PaneAuth} {v : String} {t : Target
   · cases h
   · rename_i hc; simp_all
 
-/-- The path of checkGrants for a pane without admin when the own tree rule
-does not apply: the call either passes the gate untouched or is held to the
+/-- The question rule (childQuestion) holds only respond. -/
+theorem childQuestion_none {s : State} {pa : PaneAuth} {v : String} {t : Target}
+    (h : v ≠ "respond") : s.childQuestion pa v t = none := by
+  unfold State.childQuestion; simp [h]
+
+/-- The question rule passes a respond only to a pane that the caller started
+and that waits on a question, never on an approval. -/
+theorem answers_only_own_child {s : State} {pa : PaneAuth} {v : String} {t t' : Target}
+    (h : s.childQuestion pa v t = some t') :
+    v = "respond" ∧ ∃ p : Pane, p.id ≠ pa.window ∧ p.startedBy = pa.window ∧ p.needsInput = true ∧
+      p.approval = false ∧ t'.session = p.session ∧ t'.window = p.id := by
+  unfold State.childQuestion at h
+  split at h
+  · rename_i hv
+    split at h
+    · rename_i p _
+      split at h
+      · rename_i hp
+        cases h
+        exact ⟨hv.1, p, hp.1, hp.2.2.1, hp.2.2.2.1, hp.2.2.2.2, rfl, rfl⟩
+      · cases h
+    · cases h
+  · cases h
+
+/-- The path of checkGrants for a pane without admin when the question rule
+and the own tree rule do not apply: the call either passes the gate untouched or is held to the
 gate's reach. -/
 theorem checkGrants_reach {s : State} {c : Caller} {pa : PaneAuth} {v : String} {t t' : Target}
-    (ha : s.auth c = some pa) (hn : pa.grants.admin = false) (ht : s.holdToOwnTree pa v t = none)
-    (hm : s.holdMail pa v t = none) (h : s.checkGrants c v t = .ok t') :
+    (ha : s.auth c = some pa) (hn : pa.grants.admin = false) (hq : s.childQuestion pa v t = none)
+    (ht : s.holdToOwnTree pa v t = none) (hm : s.holdMail pa v t = none) (h : s.checkGrants c v t = .ok t') :
     (s.grantGate pa v = .ok .pass ∧ t' = t) ∨
       ∃ f, s.grantGate pa v = .ok (.reach f) ∧ (t'.session = "" ∨ f t'.session = true) := by
   unfold State.checkGrants at h
   rw [ha] at h
-  simp only [hn, Bool.false_eq_true, ↓reduceIte, ht, hm] at h
+  simp only [hn, Bool.false_eq_true, ↓reduceIte, hq, ht, hm] at h
   split at h
   · cases h
   · split at h
@@ -223,18 +247,18 @@ theorem checkGrants_reach {s : State} {c : Caller} {pa : PaneAuth} {v : String} 
           · rw [holdTyping_keeps h]; exact r
           · cases h; exact r
 
-/-- The session boundary. A pane without admin, outside its own tree rule
-and the mail rule, reaches through a verb that names a session only its own session, a session
+/-- The session boundary. A pane without admin, outside its own tree rule,
+the mail rule and the question rule, reaches through a verb that names a session only its own session, a session
 of its fan group (with read for a read, with fan otherwise), or the attempts
 it judges. -/
 theorem pane_stays_in_scope {s : State} {c : Caller} {pa : PaneAuth} {v : String} {t t' : Target}
-    (ha : s.auth c = some pa) (hn : pa.grants.admin = false) (ht : s.holdToOwnTree pa v t = none)
-    (hm : s.holdMail pa v t = none)
+    (ha : s.auth c = some pa) (hn : pa.grants.admin = false) (hq : s.childQuestion pa v t = none)
+    (ht : s.holdToOwnTree pa v t = none) (hm : s.holdMail pa v t = none)
     (hk : sessionKind (verbInfo v).grant = true) (h : s.checkGrants c v t = .ok t') :
     t'.session = "" ∨ t'.session = pa.session ∨
       (s.inScope pa.session t'.session = true ∧ ((verbInfo v).grant = .read ∨ pa.grants.expand.fan = true)) ∨
       s.judgeReaches pa t'.session = true := by
-  rcases checkGrants_reach ha hn ht hm h with ⟨hp, _⟩ | ⟨f, hg, hr⟩
+  rcases checkGrants_reach ha hn hq ht hm h with ⟨hp, _⟩ | ⟨f, hg, hr⟩
   · exact absurd hp (gate_of_sessionKind hk)
   · rcases hr with hr | hr
     · exact Or.inl hr
@@ -243,17 +267,18 @@ theorem pane_stays_in_scope {s : State} {c : Caller} {pa : PaneAuth} {v : String
 /-- Writing outside the pane's own session needs fan: a pane without admin
 types into, or leaves mail in, another session only with fan, and only in
 its fan group, unless the mail rule holds the call (holdMail_verb,
-holdMail_needs_mail: a send-agent-message from a pane with mail). respond is a write verb, so this is also the reach of
+holdMail_needs_mail: a send-agent-message from a pane with mail) or the
+question rule holds it (answers_only_own_child). respond is a write verb, so this is also the reach of
 respond that the respond row of skills/tuios/grants.md, the grant table of
 docs/protocol.md and the respond verb doc state. -/
 theorem write_outside_needs_fan {s : State} {c : Caller} {pa : PaneAuth} {v : String} {t t' : Target}
-    (ha : s.auth c = some pa) (hn : pa.grants.admin = false) (ht : s.holdToOwnTree pa v t = none)
-    (hm : s.holdMail pa v t = none)
+    (ha : s.auth c = some pa) (hn : pa.grants.admin = false) (hq : s.childQuestion pa v t = none)
+    (ht : s.holdToOwnTree pa v t = none) (hm : s.holdMail pa v t = none)
     (hk : (verbInfo v).grant = .mail ∨ (verbInfo v).grant = .write) (h : s.checkGrants c v t = .ok t')
     (hs : t'.session ≠ "") (ho : t'.session ≠ pa.session) :
     pa.grants.expand.fan = true ∧ s.inScope pa.session t'.session = true := by
   have hk' : sessionKind (verbInfo v).grant = true := by rcases hk with hk | hk <;> simp [hk, sessionKind]
-  rcases checkGrants_reach ha hn ht hm h with ⟨hp, _⟩ | ⟨f, hg, hr⟩
+  rcases checkGrants_reach ha hn hq ht hm h with ⟨hp, _⟩ | ⟨f, hg, hr⟩
   · exact absurd hp (gate_of_sessionKind hk')
   · rcases hr with hr | hr
     · exact absurd hr hs
@@ -268,8 +293,9 @@ theorem tasks_and_reports_stay_home {s : State} {c : Caller} {pa : PaneAuth} {v 
     (hk : (verbInfo v).grant = .task ∨ (verbInfo v).grant = .self) (h : s.checkGrants c v t = .ok t') :
     t'.session = "" ∨ t'.session = pa.session := by
   have hk' : sessionKind (verbInfo v).grant = true := by rcases hk with hk | hk <;> simp [hk, sessionKind]
+  have hq : s.childQuestion pa v t = none := childQuestion_none (by intro e; subst e; simp [verbInfo] at hk)
   have hm : s.holdMail pa v t = none := holdMail_none_of_kind (by rcases hk with hk | hk <;> simp [hk])
-  rcases checkGrants_reach ha hn ht hm h with ⟨hp, _⟩ | ⟨f, hg, hr⟩
+  rcases checkGrants_reach ha hn hq ht hm h with ⟨hp, _⟩ | ⟨f, hg, hr⟩
   · exact absurd hp (gate_of_sessionKind hk')
   · rcases hr with hr | hr
     · exact Or.inl hr
@@ -287,8 +313,9 @@ theorem admin_verbs_need_admin {s : State} {c : Caller} {pa : PaneAuth} {v : Str
   cases ht : s.holdToOwnTree pa v t with
   | some r => right; right; simp
   | none =>
+    have hq : s.childQuestion pa v t = none := childQuestion_none (by intro e; subst e; simp [verbInfo] at hk)
     have hm : s.holdMail pa v t = none := holdMail_none_of_kind (by rcases hk with hk | hk <;> simp [hk])
-    rcases checkGrants_reach ha hn ht hm h with ⟨hp, _⟩ | ⟨f, hg, hr⟩
+    rcases checkGrants_reach ha hn hq ht hm h with ⟨hp, _⟩ | ⟨f, hg, hr⟩
     · left
       unfold State.grantGate at hp
       rcases hk with hk | hk <;> simp only [hk] at hp <;> (repeat' split at hp) <;> simp_all
@@ -372,9 +399,11 @@ theorem checkGrants_ownTree {s : State} {c : Caller} {pa : PaneAuth} {v : String
     {r : Except Refusal Target}
     (ha : s.auth c = some pa) (hn : pa.grants.admin = false) (ht : s.holdToOwnTree pa v t = some r) :
     s.checkGrants c v t = r := by
+  have hq : s.childQuestion pa v t = none := childQuestion_none (by
+    intro e; subst e; unfold State.holdToOwnTree at ht; simp at ht)
   unfold State.checkGrants
   rw [ha]
-  simp only [hn, Bool.false_eq_true, ↓reduceIte, ht]
+  simp only [hn, Bool.false_eq_true, ↓reduceIte, hq, ht]
 
 /-- A fan holder closes only its own descendants. A pane without admin that
 may close a window closes the window the call names, and that window is
@@ -385,7 +414,7 @@ theorem fan_closes_only_its_tree {s : State} {c : Caller} {pa : PaneAuth} {t t' 
     ∃ w, s.closeTarget pa t = some w ∧ t'.window = w.id ∧ w.id ≠ pa.window ∧ Desc s pa.window w.id := by
   cases ht : s.holdToOwnTree pa "close-window" t with
   | none =>
-    rcases checkGrants_reach ha hn ht (holdMail_none (by simp) (by simp) (by simp) (by simp)) h with ⟨hp, _⟩ | ⟨f, hg, _⟩
+    rcases checkGrants_reach ha hn (childQuestion_none (by simp)) ht (holdMail_none (by simp) (by simp) (by simp) (by simp)) h with ⟨hp, _⟩ | ⟨f, hg, _⟩
     · simp [State.grantGate, verbInfo, transferVerb] at hp
     · simp [State.grantGate, verbInfo, transferVerb] at hg
   | some r =>
@@ -661,6 +690,8 @@ theorem types_only_into_no_more {s : State} {c : Caller} {pa : PaneAuth} {v : St
   have hnt : s.holdToOwnTree pa v t = none := by
     unfold State.holdToOwnTree
     rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+  have hq : s.childQuestion pa v t = none :=
+    childQuestion_none (by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp)
   have htv : typingVerb v = true := by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   have hd : (verbInfo v).session = true := by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
   have hm : s.holdMail pa v t = none :=
@@ -668,7 +699,7 @@ theorem types_only_into_no_more {s : State} {c : Caller} {pa : PaneAuth} {v : St
       (by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp) (by rcases hv with rfl | rfl | rfl | rfl | rfl | rfl <;> simp)
   unfold State.checkGrants at h
   rw [ha] at h
-  simp only [hn, Bool.false_eq_true, ↓reduceIte, hnt, hm] at h
+  simp only [hn, Bool.false_eq_true, ↓reduceIte, hq, hnt, hm] at h
   split at h
   · cases h
   · split at h
@@ -725,7 +756,8 @@ theorem reports_only_for_own_pane {s : State} {c : Caller} {pa : PaneAuth} {v : 
   · simp only [htv, Bool.false_eq_true, ↓reduceIte] at h
     exact holdOwnRecord_window hr h
   · have hm : s.holdMail pa v t = none := holdMail_none_of_kind (by simp [hk])
-    rw [hnt] at h
+    have hq : s.childQuestion pa v t = none := childQuestion_none (by intro e; subst e; simp [verbInfo] at hk)
+    rw [hq, hnt] at h
     simp only [hm] at h
     split at h
     · cases h

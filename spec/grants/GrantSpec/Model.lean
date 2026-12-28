@@ -529,6 +529,21 @@ def State.ownChildApproval (s : State) (pa : PaneAuth) (verb : String) (t : Targ
      | some p => p.id != pa.window && p.link.isSome && p.startedBy == pa.window && p.needsInput && p.approval
      | none => false)
 
+/-- leadRespondParams: a respond to a pane that the caller started, while that
+pane waits on a question. The caller answers it without the respond grant and
+in any session, as the mail about the question tells it to. An approval is not
+a question. The daemon can turn this off (questions_to_parent). Then the
+respond rule alone holds the call. -/
+def State.childQuestion (s : State) (pa : PaneAuth) (verb : String) (t : Target) : Option Target :=
+  if verb = "respond" ∧ t.window ≠ "" then
+    match (s.targetSession pa t.session).bind (fun x => s.paneIn? x.name t.window) with
+    | some p =>
+      if p.id ≠ pa.window ∧ p.link.isSome = true ∧ p.startedBy = pa.window ∧ p.needsInput = true ∧ p.approval = false then
+        some { t with session := p.session, window := p.id }
+      else none
+    | none => none
+  else none
+
 /-- checkGrants: a call from a pane, held to what the pane holds. -/
 def State.checkGrants (s : State) (c : Caller) (verb : String) (t : Target) : Except Refusal Target :=
   match s.auth c with
@@ -538,7 +553,9 @@ def State.checkGrants (s : State) (c : Caller) (verb : String) (t : Target) : Ex
       if typingVerb verb then s.holdTyping pa verb t
       else if (verbInfo verb).grant = .self then s.holdOwnRecord pa t
       else .ok t
-    else match s.holdToOwnTree pa verb t with
+    else match s.childQuestion pa verb t with
+    | some t' => .ok t'
+    | none => match s.holdToOwnTree pa verb t with
       | some r => r
       | none =>
         if readsBuffers verb && !pa.grants.expand.read then .error .forbidden
