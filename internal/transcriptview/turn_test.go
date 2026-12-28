@@ -80,3 +80,38 @@ func TestTurnPartsFromResults(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCockpitTurnGroupsTools(t *testing.T) {
+	steps := []Step{
+		{Kind: KindToolCall, Tool: "Edit"},
+		{Kind: KindToolCall, Tool: "WebSearch"},
+		{Kind: KindToolCall, Tool: "AskUserQuestion"},
+		{Kind: KindToolCall, Tool: "Agent"},
+		{Kind: KindText, Role: RoleAssistant},
+	}
+	desktop := CockpitTurns(steps, true)[0]
+	if got := desktop.Summary(); got != "Edited 1 file, searched once and used 2 tools" || !desktop.Hidden(steps, 2) {
+		t.Fatalf("desktop summary %q, question hidden %v", got, desktop.Hidden(steps, 2))
+	}
+	phone := Turns(steps, true)[0]
+	if got := phone.Summary(); got != "Changed 1 file, used the web once and 2 other actions" || phone.Hidden(steps, 2) {
+		t.Fatalf("phone summary %q, question hidden %v", got, phone.Hidden(steps, 2))
+	}
+}
+
+func TestCockpitTurnKeepsErrorsBeforeAnAnswer(t *testing.T) {
+	steps := []Step{
+		{Role: RoleUser, Kind: KindText, Text: "check"},
+		{Kind: KindToolCall, Tool: "Read"},
+		{Role: RoleAssistant, Kind: KindError, Text: "error during work"},
+		{Role: RoleAssistant, Kind: KindText, Text: "answer"},
+	}
+	desktop := CockpitTurns(steps, true)[0]
+	if desktop.Folds() || desktop.Failed != 1 || desktop.Summary() != "Read 1 file (1 failed)" {
+		t.Fatalf("desktop summary %q, folds %v", desktop.Summary(), desktop.Folds())
+	}
+	phone := Turns(steps, true)[0]
+	if !phone.Folds() || phone.Failed != 0 || phone.Hidden(steps, 2) {
+		t.Fatalf("phone summary %q, folds %v, error hidden %v", phone.Summary(), phone.Folds(), phone.Hidden(steps, 2))
+	}
+}

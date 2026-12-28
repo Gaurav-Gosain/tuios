@@ -343,7 +343,7 @@ func ckTurns(e sidebarAgentEntry, entries []threadEntry, results map[string]thre
 		}
 		steps[i] = transcriptview.Step{Role: en.Role, Kind: en.Kind, Tool: en.Tool, Status: en.Status, Text: en.Text, Edit: en.Diff != nil, Image: en.Image != nil, Chart: chart, At: en.At}
 	}
-	turns := transcriptview.Turns(steps, e.State != string(session.AgentStateWorking))
+	turns := transcriptview.CockpitTurns(steps, e.State != string(session.AgentStateWorking))
 	turnOf := make([]int, len(entries))
 	for k, tn := range turns {
 		for i := tn.Start; i < tn.End; i++ {
@@ -613,6 +613,9 @@ func ckRelPath(root, p string) string {
 }
 
 func ckRelTarget(root, tool, target string) string {
+	if tool == "AskUserQuestion" {
+		return ""
+	}
 	if transcriptview.ShellTool(tool) || !filepath.IsAbs(strings.TrimSpace(target)) {
 		return target
 	}

@@ -39,23 +39,41 @@ const (
 // ToolAction is the action of a call to tool. edit says the call carries a
 // diff, which makes it an edit whatever its name.
 func ToolAction(tool string, edit bool) Action {
+	return toolAction(tool, edit, false)
+}
+
+func toolAction(tool string, edit, cockpit bool) Action {
 	if edit {
 		return ActionEdit
 	}
-	if ShellTool(tool) {
+	if !cockpit && ShellTool(tool) {
 		return ActionCommand
 	}
-	switch strings.ToLower(tool) {
+	name := strings.ToLower(tool)
+	switch name {
 	case "edit", "multiedit", "write", "notebookedit",
-		"apply_patch", "replace", "write_file", "edit_file", "search_replace", "create", "create_file", "str_replace", "strreplace", "smart_edit":
+		"apply_patch", "replace", "write_file", "edit_file", "search_replace", "create", "str_replace":
 		return ActionEdit
 	case "bash", "shell", "exec_command", "local_shell", "run_shell_command", "run_terminal_cmd", "powershell":
 		return ActionCommand
 	case "read", "ls", "notebookread",
 		"read_file", "read_many_files", "list_directory", "view", "view_image":
 		return ActionRead
-	case "grep", "glob", "file_search", "codebase_search",
+	case "grep", "glob",
 		"grep_search", "search_file_content":
+		return ActionSearch
+	}
+	if cockpit {
+		switch name {
+		case "websearch", "web_search", "google_web_search":
+			return ActionSearch
+		}
+		return ActionOther
+	}
+	switch name {
+	case "create_file", "strreplace", "smart_edit":
+		return ActionEdit
+	case "file_search", "codebase_search":
 		return ActionSearch
 	case "websearch", "web_search", "google_web_search", "search_web", "webfetch", "web_fetch", "read_web_page", "read_url_content", "fetch", "open_page":
 		return ActionWeb
@@ -108,6 +126,7 @@ func (s *Step) prompt() bool {
 
 // Turn is a run of steps: a prompt and the work after it.
 type Turn struct {
+	cockpit bool
 	// Start and End bound the turn's steps, steps[Start:End]. Start is the
 	// prompt, or the first step for a thread that starts inside a turn.
 	Start, End int
@@ -154,6 +173,9 @@ func (t *Turn) Work() int {
 // answer and a plan stay, every other step hides.
 func (t *Turn) Hidden(steps []Step, i int) bool {
 	s := &steps[i]
+	if t.cockpit {
+		return i != t.Answer && !(i == t.Start && s.prompt()) && s.Kind != KindPlan && !s.Chart && !(s.Role == RoleUser && s.Image)
+	}
 	switch s.Kind {
 	case KindPlan, KindError, KindCompact, KindLimit, KindHelper:
 		return false
@@ -169,9 +191,18 @@ func (t *Turn) Hidden(steps []Step, i int) bool {
 // Turns splits steps into turns. resting says the agent is not working, so
 // the last turn is finished once it ends on an answer.
 func Turns(steps []Step, resting bool) []Turn {
+	return turns(steps, resting, false)
+}
+
+// CockpitTurns groups calls and folds steps as the desktop thread displays them.
+func CockpitTurns(steps []Step, resting bool) []Turn {
+	return turns(steps, resting, true)
+}
+
+func turns(steps []Step, resting, cockpit bool) []Turn {
 	var out []Turn
 	for i := 0; i < len(steps); {
-		t := Turn{Start: i, Answer: -1}
+		t := Turn{Start: i, Answer: -1, cockpit: cockpit}
 		type target struct {
 			action Action
 			name   string
@@ -190,14 +221,14 @@ func Turns(steps []Step, resting bool) []Turn {
 			case s.interrupted():
 				t.Interrupted = true
 			case s.Kind == KindError || s.Kind == KindLimit:
-				if j+1 == len(steps) || steps[j+1].prompt() {
+				if cockpit && s.Kind == KindError || j+1 == len(steps) || steps[j+1].prompt() {
 					t.Failed++
 				}
 			case s.Kind == KindThinking:
 				t.Thoughts++
 			case s.Chart:
 			case s.Kind == KindToolCall:
-				a := ToolAction(s.Tool, s.Edit)
+				a := toolAction(s.Tool, s.Edit, cockpit)
 				t.Calls[a]++
 				key := target{a, s.Target}
 				changed, known := seen[key]
@@ -303,6 +334,9 @@ func (t *Turn) Summary() string {
 func (t *Turn) actionWords(a Action, n int) string {
 	switch a {
 	case ActionEdit:
+		if t.cockpit {
+			return "edited " + plural.CountAs(n, "file", "files")
+		}
 		words := "changed " + plural.CountAs(n, "file", "files")
 		if t.Calls[a] > n {
 			words += ", " + plural.CountAs(t.Calls[a], "edit", "edits")
