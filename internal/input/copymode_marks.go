@@ -25,6 +25,9 @@ func takeMarkChar(keyStr string, cm *terminal.CopyMode, grid terminal.CopyGrid, 
 	if len(keyStr) != 1 || !isMarkLetter(rune(keyStr[0])) {
 		return
 	}
+	if w, ok := grid.(*terminal.Window); ok {
+		cm.RebaseMarks(w.TopRowNumber() - w.ScrollbackLen())
+	}
 	r := rune(keyStr[0])
 	if !jump {
 		if cm.Marks == nil {

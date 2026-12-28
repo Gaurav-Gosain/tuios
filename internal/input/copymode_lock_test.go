@@ -1,6 +1,8 @@
 package input
 
 import (
+	"fmt"
+	"strings"
 	"sync"
 	"testing"
 
@@ -77,4 +79,113 @@ func TestCopyModeKeyAgainstConcurrentPTYWriter(t *testing.T) {
 	}
 
 	wg.Wait()
+}
+
+func rollingHistory(t *testing.T) *terminal.Window {
+	t.Helper()
+	w := newCopyModeWindow(t, "rolling")
+	if _, ok := w.Terminal.ScrollbackBase(); !ok {
+		t.Skip("history has no row numbers")
+	}
+	w.SetScrollbackMaxLines(50)
+	for i := range 100 {
+		w.WriteOutput(fmt.Appendf(nil, "row-%03d\r\n", i))
+	}
+	return w
+}
+
+func TestCopyWithOutputBeforeEnter(t *testing.T) {
+	for _, busy := range []bool{false, true} {
+		for _, y := range []int{19, 30} {
+			t.Run(fmt.Sprintf("busy=%t/row=%d", busy, y), func(t *testing.T) {
+				w := rollingHistory(t)
+				cm := w.CopyMode
+				cm.State = terminal.CopyModeVisualLine
+				cm.VisualStart = terminal.Position{Y: y}
+				cm.VisualEnd = terminal.Position{X: 6, Y: y + 2}
+				cm.ScrollOffset = w.ScrollbackLen() - y
+				w.ScrollbackOffset = cm.ScrollOffset
+				w.RecordScrollAnchor()
+				want, _ := takeSelection(cm, w)
+				if want == "" {
+					t.Fatal("empty selection")
+				}
+				if !busy {
+					w.ApplyScrollAnchor()
+				}
+				w.LockIO()
+				_, err := w.Terminal.Write([]byte(strings.Repeat("new\r\n", 20)))
+				if busy {
+					w.ApplyScrollAnchor()
+				}
+				w.UnlockIO()
+				if err != nil {
+					t.Fatal(err)
+				}
+				fx := &copyModeEffects{}
+				dispatchCopyModeKey(key("enter"), config.ActionCopyModeExit, w, fx, &config.Settings{})
+				if y < 20 {
+					if fx.setClipboard || fx.read != nil {
+						t.Fatalf("expired selection copied %q", fx.clipboard)
+					}
+				} else if !fx.setClipboard || fx.clipboard != want {
+					t.Fatalf("copied %q, want %q", fx.clipboard, want)
+				}
+			})
+		}
+	}
+}
+
+func TestCopyMarkWhileFollowingOutput(t *testing.T) {
+	w := rollingHistory(t)
+	cm := w.CopyMode
+	cm.ScrollOffset, w.ScrollbackOffset, cm.CursorY = 20, 20, 2
+	w.RecordScrollAnchor()
+	mark := func(jump bool) {
+		fx := &copyModeEffects{}
+		armMark(cm, jump, fx)
+		takeMarkChar("a", cm, w, fx, &config.Settings{})
+	}
+	row := func() int { return w.TopRowNumber() - cm.ScrollOffset + cm.CursorY }
+	mark(false)
+	want := row()
+	cm.ScrollOffset, w.ScrollbackOffset = 0, 0
+	w.RecordScrollAnchor()
+	w.WriteOutput([]byte(strings.Repeat("new\r\n", 20)))
+	w.ApplyScrollAnchor()
+	if w.ScrollbackOffset != 0 {
+		t.Fatal("the mark stopped the pane from following output")
+	}
+	mark(true)
+	if row() != want {
+		t.Fatalf("jumped to row %d, want %d", row(), want)
+	}
+	w.RecordScrollAnchor()
+	cm.ScrollOffset, w.ScrollbackOffset = 0, 0
+	w.RecordScrollAnchor()
+	w.WriteOutput([]byte(strings.Repeat("new\r\n", 20)))
+	mark(true)
+	if _, ok := cm.Marks['a']; ok {
+		t.Fatal("the mark outlived its row")
+	}
+}
+
+func TestCopySelectionStartsOnTheRowsUsedByTheKey(t *testing.T) {
+	w := rollingHistory(t)
+	cm := w.CopyMode
+	cm.CursorY = 2
+	dispatchCopyModeKey(key("V"), config.ActionCopyModeSelectLine, w, &copyModeEffects{}, &config.Settings{})
+	want, _ := takeSelection(cm, w)
+	if want == "" {
+		t.Fatal("empty selection")
+	}
+	w.WriteOutput([]byte(strings.Repeat("new\r\n", 20)))
+	w.RecordScrollAnchor()
+	if got, _ := windowSelection(w); got != want {
+		t.Fatalf("copied %q, want %q", got, want)
+	}
+	w.WriteOutput([]byte(strings.Repeat("new\r\n", 50)))
+	if got, read := windowSelection(w); got != "" || read != nil || w.HasSelection() {
+		t.Fatalf("expired selection copied %q", got)
+	}
 }

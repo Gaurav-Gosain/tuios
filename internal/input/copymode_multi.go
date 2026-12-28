@@ -155,11 +155,15 @@ func multiCopySearchMisses(windows []*terminal.Window) map[string]bool {
 
 func collectMultiCopy(o *app.OS, windows []*terminal.Window) (panes []app.MultiCopyPane, reads map[int]app.CopySource, skipped int, selected []*terminal.Window) {
 	for _, w := range windows {
-		if !w.HasSelection() || o.MultiCopyParked(w.ID) {
+		if o.MultiCopyParked(w.ID) {
 			skipped++
 			continue
 		}
 		text, read := windowSelection(w)
+		if !w.HasSelection() {
+			skipped++
+			continue
+		}
 		if read != nil {
 			if reads == nil {
 				reads = make(map[int]app.CopySource)

@@ -601,7 +601,9 @@ type CopyMode struct {
 	LastCharSearchTill bool // true for till (t/T), false for find (f/F)
 
 	// Marks are the positions set with m, by letter, in absolute coordinates.
-	Marks map[rune]Position
+	Marks           map[rune]Position
+	marksFirst      int
+	marksFirstKnown bool
 
 	// Count prefix (e.g., 10j means move down 10 times)
 	PendingCount   int       // Accumulated count (0 means no count)

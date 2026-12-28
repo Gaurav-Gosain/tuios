@@ -50,7 +50,8 @@ func windowSelection(window *terminal.Window) (string, *selectionRead) {
 	}
 	window.RLockIO()
 	defer window.RUnlockIO()
-	if window.Terminal == nil {
+	window.HoldScrollAnchorAt(window.ScrollbackLen())
+	if window.Terminal == nil || !window.HasSelection() {
 		return "", nil
 	}
 	return takeSelection(window.CopyMode, window)

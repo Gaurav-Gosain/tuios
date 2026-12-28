@@ -80,6 +80,7 @@ func (w *Window) anchoredOffset(top, n int) int {
 	if first != a.first {
 		if cm := w.CopyMode; cm != nil {
 			cm.moveHistoryOrigin(a.first - first)
+			cm.RebaseMarks(first)
 			cm.CursorY = max(0, cm.CursorY-max(0, first-a.line))
 		}
 		a.first = first
@@ -103,6 +104,17 @@ func (cm *CopyMode) moveHistoryOrigin(shift int) {
 	}
 	cm.SearchOrigin.Line = max(0, cm.SearchOrigin.Line+shift)
 	cm.SearchMatches, cm.CurrentMatch, cm.SearchCache = nil, 0, SearchCache{}
+}
+
+// RebaseMarks keeps marks relative to the oldest retained row, even when
+// the viewport follows live output and has no scroll anchor.
+func (cm *CopyMode) RebaseMarks(first int) {
+	shift := cm.marksFirst - first
+	known := cm.marksFirstKnown
+	cm.marksFirst, cm.marksFirstKnown = first, true
+	if !known || shift == 0 {
+		return
+	}
 	for key, pos := range cm.Marks {
 		pos.Y += shift
 		if pos.Y < 0 {
@@ -129,6 +141,19 @@ func (w *Window) HoldScrollAnchorAt(sbLen int) {
 // A busy writer can leave the scrollbar length known before any row numbers.
 // Keep the requested offset until an update or draw can resolve it.
 func (w *Window) RecordScrollAnchor() {
+	w.recordScrollAnchor(w.RowNumbersSync)
+}
+
+// RecordScrollAnchorLocked records the rows a copy command just used.
+// The caller holds the I/O lock until the new selection has an anchor.
+func (w *Window) RecordScrollAnchorLocked() {
+	w.recordScrollAnchor(func() (int, int) {
+		top := w.TopRowNumber()
+		return top - w.ScrollbackLen(), top
+	})
+}
+
+func (w *Window) recordScrollAnchor(numbers func() (int, int)) {
 	if w == nil {
 		return
 	}
@@ -141,10 +166,13 @@ func (w *Window) RecordScrollAnchor() {
 		w.scrollAnchor = scrollAnchor{}
 		return
 	}
-	first, top := w.RowNumbersSync()
+	first, top := numbers()
 	if first == top && w.ScrollbackOffset > 0 {
 		w.scrollAnchor = scrollAnchor{active: true, pending: true}
 		return
+	}
+	if cm := w.CopyMode; cm != nil && len(cm.Marks) != 0 && !cm.marksFirstKnown {
+		cm.RebaseMarks(first)
 	}
 	w.scrollAnchor = scrollAnchor{first: first, line: top - w.ScrollbackOffset, active: true}
 }

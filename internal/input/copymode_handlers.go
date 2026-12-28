@@ -155,7 +155,9 @@ func copyKey(msg tea.KeyPressMsg, o *app.OS) string {
 func dispatchCopyModeKey(msg tea.KeyPressMsg, action string, window *terminal.Window, fx *copyModeEffects, s *config.Settings) {
 	window.RLockIO()
 	defer window.RUnlockIO()
+	window.HoldScrollAnchorAt(window.ScrollbackLen())
 	runCopyModeKey(msg, action, window.CopyMode, window, fx, s)
+	window.RecordScrollAnchorLocked()
 }
 
 func runCopyModeKey(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode, grid terminal.CopyGrid, fx *copyModeEffects, s *config.Settings) {
