@@ -265,7 +265,10 @@ jobs:
               go build -tags ghostty -trimpath -ldflags "$ldflags $(GOARCH="$arch" scripts/ldflags.sh)" -o tuios ./cmd/tuios
             # The runner is arm64. Rosetta runs the x86_64 binary.
             arch -"$label" ./tuios --version
-            tar czf "tuios-ghostty_${version}_Darwin_${label}.tar.gz" tuios README.md LICENSE*
+            mkdir -p licenses/sketch
+            cp sketch/LICENSE licenses/sketch/LICENSE
+            cp sketch/raster/fonts/NOTICE licenses/sketch/NOTICE
+            tar czf "tuios-ghostty_${version}_Darwin_${label}.tar.gz" tuios README.md LICENSE* licenses
             rm tuios
           done
           # GoReleaser wrote checksums.txt before these archives existed. tuios
