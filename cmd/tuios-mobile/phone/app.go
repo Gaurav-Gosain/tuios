@@ -135,6 +135,7 @@ type App struct {
 	Now func() time.Time
 
 	set     atomic.Pointer[Settings]
+	navSeq  atomic.Uint64
 	pending chan func()
 	post    atomic.Pointer[func(func())]
 	due     atomic.Bool
@@ -239,6 +240,12 @@ func New(b Backend, h Hooks, set Settings) *App {
 	for t := range a.routers {
 		a.visited[t] = ui.NewSignal(Tab(t) == TabHome)
 		a.routers[t] = ui.NewRouter("/")
+		a.routers[t].BeforeNavigate = func(e ui.NavigationEvent) bool {
+			if a.tab.Peek() == Tab(t) && (e.Kind == ui.NavigateBack || e.Kind == ui.NavigateForward) {
+				a.beginNavigation()
+			}
+			return true
+		}
 	}
 	a.asking = newAsking()
 	a.loadUnsent()

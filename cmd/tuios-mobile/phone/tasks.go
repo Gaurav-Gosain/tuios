@@ -432,6 +432,7 @@ func (a *App) startCard(c appui.Card) {
 		a.offerAccess(c.Machine, appui.Grant{Missing: missing, Table: m.Rights.Table})
 		return
 	}
+	turn := a.beginNavigation()
 	key, st, begun := c.Key(), m.State, a.now()
 	a.change(func() { a.tasks.moved[key] = appui.ColWorking })
 	go func() {
@@ -441,7 +442,9 @@ func (a *App) startCard(c appui.Card) {
 		if err != nil || choices.Problem(c.Machine, n) != "" || choices.Warning(n) != "" {
 			a.later(func() {
 				delete(a.tasks.moved, key)
-				a.newFor(c)
+				if turn == a.navSeq.Load() {
+					a.newFor(c)
+				}
 			})
 			return
 		}

@@ -242,27 +242,13 @@ func (a *App) idle() {
 }
 
 func (a *App) openPlace(p workplace) {
-	show := func(name string) {
-		a.Open(Route{Kind: routeSession, Machine: p.machine, Session: name, Title: name}, false)
-	}
 	if p.session != "" {
-		show(p.session)
+		a.Open(Route{Kind: routeSession, Machine: p.machine, Session: p.session, Title: p.session}, false)
 		return
 	}
-	if !a.may(p.machine, "open") {
-		return
+	if a.may(p.machine, "open") {
+		a.createSession(p.machine, map[string]any{}, "The terminal did not open")
 	}
-	go func() {
-		out, err := a.B.Do(p.machine, "new-session", map[string]any{})
-		if err != nil {
-			a.fail(p.machine, "The terminal did not open", err)
-			return
-		}
-		a.B.Refresh()
-		if name, _ := out["session"].(string); name != "" {
-			a.later(func() { show(name) })
-		}
-	}()
 }
 
 func (a *App) lostTitle() string {

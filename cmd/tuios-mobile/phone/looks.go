@@ -106,7 +106,11 @@ func (a *App) LooksAt(machine, session, window string) bool {
 // OpenAlert shows the thing that a notification is about, over Home. It is safe
 // on any goroutine.
 func (a *App) OpenAlert(r Row) {
+	turn := a.navSeq.Add(1)
 	a.later(func() {
+		if turn != a.navSeq.Load() {
+			return
+		}
 		a.newOpen.Set(false)
 		a.wantAsk = nil
 		if r.Item == nil {

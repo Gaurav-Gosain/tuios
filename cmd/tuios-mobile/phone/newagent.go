@@ -928,6 +928,7 @@ func (a *App) openTerminal(p place, command []string) {
 	if m == nil {
 		return
 	}
+	turn, fromNew := a.beginNavigation(), a.newOpen.Peek()
 	st := m.State
 	go func() {
 		r := Route{Kind: routePane, Machine: p.Machine, Title: path.Base(cmp.Or(p.Folder, "home"))}
@@ -957,8 +958,10 @@ func (a *App) openTerminal(p place, command []string) {
 		}
 		r.Session, r.Window = cmp.Or(out.Session, r.Session), out.Window
 		a.later(func() {
-			a.newOpen.Set(false)
-			a.Open(r, false)
+			if turn == a.navSeq.Load() && fromNew == a.newOpen.Peek() {
+				a.newOpen.Set(false)
+				a.showPage(r, false)
+			}
 			a.B.Refresh()
 		})
 	}()

@@ -12,7 +12,7 @@ import (
 type dialog struct {
 	title, note, ok, value string
 	input, risky           bool
-	run                    func(string)
+	run, submit            func(string)
 	why                    *whyNot
 }
 
@@ -49,6 +49,10 @@ func (a *App) dialogs() {
 				return
 			}
 			a.dialog.Set(nil)
+			if q.submit != nil {
+				q.submit(v)
+				return
+			}
 			go q.run(v)
 		}
 		tight := tightOver()

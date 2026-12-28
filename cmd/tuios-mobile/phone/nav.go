@@ -97,9 +97,22 @@ func (a *App) peekTop() (Route, bool) {
 	return a.routeAt(path)
 }
 
+func (a *App) beginNavigation() uint64 {
+	turn := a.navSeq.Add(1)
+	if a.wantAsk != nil {
+		a.change(func() { a.wantAsk = nil })
+	}
+	return turn
+}
+
 // Open shows a page over the main screen in use. With replace it takes the
 // place of the page shown now, as a list beside its page does.
 func (a *App) Open(r Route, replace bool) {
+	a.beginNavigation()
+	a.showPage(r, replace)
+}
+
+func (a *App) showPage(r Route, replace bool) {
 	a.used()
 	a.swiped.Set("")
 	rt := a.routers[a.tab.Peek()]
@@ -117,6 +130,7 @@ func (a *App) Open(r Route, replace bool) {
 // SetTab shows a main screen as the person left it. The tab in use goes back to
 // its first page.
 func (a *App) SetTab(t Tab) {
+	a.beginNavigation()
 	a.swiped.Set("")
 	if t == a.tab.Peek() {
 		if rt := a.routers[t]; ui.Untrack(rt.CanGoBack) {
@@ -150,6 +164,8 @@ func (a *App) back() bool {
 		rt.Back()
 	case t != TabHome:
 		a.SetTab(TabHome)
+	case a.wantAsk != nil:
+		a.beginNavigation()
 	default:
 		return false
 	}

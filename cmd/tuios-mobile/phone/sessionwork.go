@@ -57,15 +57,26 @@ func (a *App) newSession(machine string) {
 	if !a.may(machine, "open") {
 		return
 	}
-	a.askName("New project on "+machine, "Create", "", func(v string) {
-		out, ok := a.do(machine, "new-session", map[string]any{"name": v}, "The project did not start")
+	a.dialog.Set(&dialog{title: "New project on " + machine, ok: "Create", input: true, submit: func(v string) {
+		a.createSession(machine, map[string]any{"name": v}, "The project did not start")
+	}})
+}
+
+func (a *App) createSession(machine string, params map[string]any, fail string) {
+	turn := a.beginNavigation()
+	go func() {
+		out, ok := a.do(machine, "new-session", params, fail)
 		if !ok {
 			return
 		}
 		if name, _ := out["session"].(string); name != "" {
-			a.later(func() { a.Open(Route{Kind: routeSession, Machine: machine, Session: name, Title: name}, false) })
+			a.later(func() {
+				if turn == a.navSeq.Load() {
+					a.showPage(Route{Kind: routeSession, Machine: machine, Session: name, Title: name}, false)
+				}
+			})
 		}
-	})
+	}()
 }
 
 func (a *App) renameSession(t Target) {
