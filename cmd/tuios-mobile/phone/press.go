@@ -213,8 +213,8 @@ func (a *App) swipes(key string, first, second act, row func()) ui.Element {
 				under := s.Of(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Background(bg))
 				ui.Box().Style(under, s.Left(swipeTile), s.Right(0))
 				ui.Box().Style(under, s.Left(0), s.Width(swipeTile), lit(armed.Get))
-				swipeFace(second, tone.Fill2, tone.Text, do(second)).Style(lit(func() bool { return !armed.Get() }))
-				swipeFace(first, bg, fg, do(first))
+				swipeFace(second, tone.Fill2, tone.Text, do(second), shown, swipeTile, held.Get).Style(lit(func() bool { return !armed.Get() }))
+				swipeFace(first, bg, fg, do(first), shown, open, held.Get)
 			})
 		})
 		ui.Box().Style(s.Width(s.Fill)).Draggable(at, ui.DraggableOptions{
@@ -283,10 +283,12 @@ func lit(on func() bool) s.Attr {
 	})
 }
 
-func swipeFace(x act, bg, fg s.Color, do func()) ui.Element {
+func swipeFace(x act, bg, fg s.Color, do func(), shown *ui.Signal[ui.Point], edge float32, dragging func() bool) ui.Element {
+	reveal := func() float32 { return min(1, max(0, 1+(-shown.Get().X-edge)/8)) }
+	hidden := func() bool { return dragging() || reveal() == 0 }
 	return ui.ButtonBase().Style(s.Direction(s.Vertical), s.Width(swipeTile), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Background(bg), s.Overflow(s.Clip),
-		s.Pressed(s.Opacity(pressLight))).Label(x.name).OnClick(do).Children(func() {
-		column(s.Width(swipeTile), s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
+		s.Pressed(s.Opacity(pressLight))).Label(x.name).IgnoreInput(hidden).AccessHidden(hidden).OnClick(do).Children(func() {
+		column(ui.LiveOpacity(reveal), s.Width(swipeTile), s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Children(func() {
 			Icon(x.icon, 20, fg)
 			line(x.name, font.Small, fg)
 		})
