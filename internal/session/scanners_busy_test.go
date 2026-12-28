@@ -30,6 +30,9 @@ func TestPatch02ScannersParity(t *testing.T) {
 		t.Fatalf("alt screen enter missed: saw=%v alt=%v", saw, s.alt)
 	}
 	_, saw = s.scan([]byte("\x1b["), 32)
+	if saw {
+		t.Fatal("partial alt screen exit triggered gfxScanner")
+	}
 	_, saw = s.scan([]byte("?1049l"), 38)
 	if saw || s.alt {
 		t.Fatalf("split alt screen exit missed: saw=%v alt=%v", saw, s.alt)

@@ -456,7 +456,7 @@ func portHintIn(data []byte) bool {
 		}
 		if k[0] == '[' {
 			if hasDoubleColon < 0 {
-				if bytes.Index(data, doubleColonBytes) >= 0 {
+				if bytes.Contains(data, doubleColonBytes) {
 					hasDoubleColon = 1
 				} else {
 					hasDoubleColon = 0
@@ -467,7 +467,7 @@ func portHintIn(data []byte) bool {
 			}
 		} else if k[0] == '1' || k[0] == '0' {
 			if hasDotZeroDot < 0 {
-				if bytes.Index(data, dotZeroDotBytes) >= 0 {
+				if bytes.Contains(data, dotZeroDotBytes) {
 					hasDotZeroDot = 1
 				} else {
 					hasDotZeroDot = 0

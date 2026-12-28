@@ -143,8 +143,6 @@ func TestCommandCaptureRunIsLinear(t *testing.T) {
 	writeTerm(t, term, tail)
 	runtime.ReadMemStats(&after)
 
-	// One C costs a few allocations. A walk back to the B costs one per
-	// marker passed, about cMarks*cMarks/2 for the run.
 	const perMark = 16
 	if mallocs := after.Mallocs - before.Mallocs; mallocs > perMark*cMarks {
 		t.Errorf("writing %d C marks after one B made %d allocations, want at most %d", cMarks, mallocs, perMark*cMarks)

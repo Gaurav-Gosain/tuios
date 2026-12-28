@@ -41,18 +41,18 @@ const DefaultScrollbackSize = 10000
 // The ring keeps at most 8 MiB of link addresses. Past that the oldest lines
 // lose their links and keep their text.
 type Scrollback struct {
-	chunks     []sbChunk
-	headOff    int
-	length     int
-	maxLines   int
-	onTrim     func(int)
+	chunks        []sbChunk
+	headOff       int
+	length        int
+	maxLines      int
+	onTrim        func(int)
 	customTrim    bool
 	holdTrims     bool
 	heldTrims     int
 	discard       bool
 	deferCompress bool
 	base          int64
-	epoch      uint64
+	epoch         uint64
 
 	colors   []color.Color
 	colorIdx map[color.Color]uint32

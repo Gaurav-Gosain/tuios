@@ -107,7 +107,7 @@ func (p *PTY) scanNestProbes(data []byte) {
 	if sessionID == "" {
 		return
 	}
-	if len(p.probeTail) == 0 && bytes.Index(data, nestProbeMarkerBytes) < 0 {
+	if len(p.probeTail) == 0 && !bytes.Contains(data, nestProbeMarkerBytes) {
 		p.keepNestProbeTail(data)
 		return
 	}
