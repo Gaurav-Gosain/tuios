@@ -24,6 +24,9 @@ import (
 // "No pane matches" and the test fails at "the search found logs".
 func TestNavigatorFindsTextInTheScrollback(t *testing.T) {
 	base, logs := navigatorSessions(t)
+	if o, err := tuiosCLI(t, base, "new-window", navDecoy, "-s", "work", "--no-focus"); err != nil {
+		t.Fatalf("new-window: %v\n%s", err, o)
+	}
 	if o, err := tuiosCLI(t, base, "send-text", "-s", "work", "-w", "logs", "seq 1 120"); err != nil {
 		t.Fatalf("send-text: %v\n%s", err, o)
 	}

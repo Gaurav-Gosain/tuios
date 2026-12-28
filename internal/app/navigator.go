@@ -837,29 +837,19 @@ func (m *OS) navigatorSearchRows() []navRow {
 				if !strings.Contains(line, lq) {
 					continue
 				}
-				score := 0
-
-				for at := 0; at <= len(line)-len(lq); {
-					k := strings.Index(line[at:], lq)
-					if k < 0 {
-						break
-					}
-					if r, ok := mt.FindRun(lq, line, at+k); ok {
-						score = max(score, 2*r.Score)
-					}
-					_, size := utf8.DecodeRuneInString(line[at+k:])
-					at += k + max(size, 1)
-				}
+				score := navRunScore(&mt, lq, line)
 				if !found || score > best {
 					best, found = score, true
 					row.Snippet = strings.TrimSpace(p.Text[i])
 				}
 				break
 			}
-			if !found {
+			if row.Snippet == "" {
 				if snip, ok := m.navDeepSnippet(q, s, &s.Panes[pi]); ok {
-					row.Snippet = snip
-					found = true
+					if score := navRunScore(&mt, lq, strings.ToLower(snip)); !found || score > best {
+						best, found = score, true
+						row.Snippet = snip
+					}
 				}
 			}
 			if found {
@@ -873,6 +863,22 @@ func (m *OS) navigatorSearchRows() []navRow {
 		rows[i] = h.row
 	}
 	return rows
+}
+
+func navRunScore(mt *fuzzy.Matcher, lq, line string) int {
+	score := 0
+	for at := 0; at <= len(line)-len(lq); {
+		k := strings.Index(line[at:], lq)
+		if k < 0 {
+			break
+		}
+		if r, ok := mt.FindRun(lq, line, at+k); ok {
+			score = max(score, 2*r.Score)
+		}
+		_, size := utf8.DecodeRuneInString(line[at+k:])
+		at += k + max(size, 1)
+	}
+	return score
 }
 
 func (m *OS) navSearch() bool { return strings.TrimSpace(m.navigator.list.Query.String()) != "" }
