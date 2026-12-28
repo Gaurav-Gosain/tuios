@@ -2,10 +2,14 @@ package session
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 func fromAnOldTuios(t *testing.T, st *SessionState) *SessionState {
@@ -122,5 +126,71 @@ func TestAnUpdateTakesNothingFromPanesThatRun(t *testing.T) {
 				t.Errorf("an agent that started after the update holds %s", held)
 			}
 		})
+	}
+}
+
+// TestAConfigThatDoesNotLoadTakesNothing: the daemon starts, and config.toml
+// has an error. A pane that came over a pinned link keeps its grants, the
+// limits are those of the last run, and the Inbox says what happened. When the
+// person applies the repaired file, its limits count.
+func TestAConfigThatDoesNotLoadTakesNothing(t *testing.T) {
+	d, _, _, _, _ := rightsFixture(t)
+	list, open, write := config.LinkAllowList, config.LinkAllowOpen, config.LinkAllowWrite
+	hosts := func(words ...string) map[string]config.HostConfig {
+		return map[string]config.HostConfig{"hub": {Allow: words, Pair: "one"}}
+	}
+	d.SetLinkPolicies(hosts(list, open, write))
+	id := startsOver(t, d, &connState{clientID: "far", viaLink: true, linkPeer: "hub", linkPane: "lead", linkPaneAgent: true, linkPinned: true, linkPair: "one"}, "far")
+	wantHeld(t, d, "at its birth", id, agentChildGrants)
+
+	broken := func() {
+		d.configUnread.Store(true)
+		d.SetLinkPolicies(nil)
+	}
+	restored(t, d, "far", broken)
+	wantHeld(t, d, "the file does not load", id, agentChildGrants)
+	d.noteConfigUnread()
+	said := func() bool {
+		for _, it := range openItems(t, d.attention) {
+			if it.Name == configUnreadNotice {
+				return true
+			}
+		}
+		return false
+	}
+	if !said() {
+		t.Error("the Inbox does not say that the file does not load")
+	}
+
+	cfg := config.DefaultConfig()
+	cfg.Hosts = hosts(list, open, write)
+	d.applyUserConfig(cfg, false)
+	wantHeld(t, d, "the file loads again and waits for the person", id, agentChildGrants)
+	d.applyUserConfig(cfg, true)
+	wantHeld(t, d, "the person applied the file", id, agentChildGrants)
+	if said() {
+		t.Error("the Inbox still says that the file does not load")
+	}
+	cfg.Hosts = hosts(list, open)
+	d.applyUserConfig(cfg, true)
+	wantHeld(t, d, "the person took write from the link", id, GrantRead|GrantFan)
+}
+
+// TestAnUnreadConfigKeepsTheLimitsOfTheLastRun: the person has mode open, and
+// the next start does not read the file.
+func TestAnUnreadConfigKeepsTheLimitsOfTheLastRun(t *testing.T) {
+	before, _ := startTestDaemon(t)
+	l := before.limitsInForce()
+	l.paneRules = rulesOf(config.PermissionsConfig{Mode: "open"}.Resolve())
+	before.proposeLimits(l, true)
+
+	cfg := UnreadDaemonConfig(errors.New("line 3 has no value"))
+	next := NewDaemon(cfg)
+	next.checkGrantsSinceLastRun()
+	if next.limitsInForce().limitsAgents() {
+		t.Error("the start with a broken file limits agents that mode open does not limit")
+	}
+	if cfg.ConfigPath == "" || !strings.HasSuffix(cfg.ConfigPath, ".toml") {
+		t.Errorf("the daemon does not know its config file: %q", cfg.ConfigPath)
 	}
 }

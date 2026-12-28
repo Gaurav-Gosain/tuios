@@ -1128,7 +1128,7 @@ func foregroundDaemonConfig() *session.DaemonConfig {
 	if userConfig, err := config.LoadDaemonUserConfig(); err == nil {
 		daemonCfg = session.DaemonConfigFromUser(userConfig)
 	} else {
-		daemonCfg = session.DaemonConfigFromUser(nil)
+		daemonCfg = session.UnreadDaemonConfig(err)
 	}
 	daemonCfg.Version = version
 	daemonCfg.HostDialStreams = trpclient.DialLink

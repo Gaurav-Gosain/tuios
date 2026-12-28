@@ -66,6 +66,10 @@ func (d *Daemon) checkGrantsSinceLastRun() {
 		if prev.Worktree == nil {
 			prev.Worktree = &now.worktree
 		}
+		if d.configUnread.Load() {
+			d.setLimits(prev.limits())
+			return
+		}
 		if _, wider := prev.limits().narrow(now); wider {
 			d.grantsWidenedAtStart.Store(true)
 			logPrintf("%s Panes on the default hold %s.", grantsWidenedNote, now.pane.String())
@@ -82,14 +86,27 @@ func (d *Daemon) keepLimits(was *savedLimits) {
 	}
 	file := d.limitsInForce()
 	d.setLimits(was.limits())
-	d.proposeLimits(file, false)
+	if !d.configUnread.Load() {
+		d.proposeLimits(file, false)
+	}
 	d.noteConfigWaiting()
 }
 
 const (
 	configWidenedNotice = "config.toml"
 	configWaitsNotice   = "config.toml change waits"
+	configUnreadNotice  = "config.toml does not load"
 )
+
+const configUnreadNote = "config.toml has an error, so tuios started without it. Panes and agents keep their grants. Repair the file, then run tuios config apply in a terminal outside tuios."
+
+func (d *Daemon) noteConfigUnread() {
+	if d.configUnread.Load() {
+		d.attention.noteConfigNotice(configUnreadNotice, configUnreadNote)
+		return
+	}
+	d.attention.closeConfigNotice(configUnreadNotice)
+}
 
 const configWaitsNote = "Run tuios config apply in a terminal outside tuios. The change gives panes, other machines or a notification address more, or adds a command to run. So it waits for you."
 

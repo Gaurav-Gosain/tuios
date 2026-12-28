@@ -72,7 +72,7 @@ func run(tuiosPath string) error {
 	if uc, err := config.LoadUserConfig(); err == nil {
 		cfg = session.DaemonConfigFromUser(uc)
 	} else {
-		cfg = session.DaemonConfigFromUser(nil)
+		cfg = session.UnreadDaemonConfig(err)
 	}
 	cfg.Version = version
 	cfg.Foreground = term.IsTerminal(os.Stderr.Fd())

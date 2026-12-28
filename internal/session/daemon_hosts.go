@@ -154,13 +154,19 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	pluginsWait := d.plugins != nil && d.plugins.apply(cfg.Plugins, byPerson)
 	d.pluginsWaiting.Store(pluginsWait)
 	if byPerson {
+		d.configUnread.Store(false)
 		d.SetLinkPolicies(cfg.Hosts)
 		d.ApplyHosts(HostsFromConfig(cfg))
 		d.hostsWaiting.Store(false)
 		d.noteConfigWaiting()
+		d.noteConfigUnread()
 		return
 	}
 	policyWaits := d.reloadLinkPolicies(cfg.Hosts)
+	if !policyWaits && d.configUnread.Swap(false) {
+		d.settle()
+		d.noteConfigUnread()
+	}
 	hostsWait := d.reloadHosts(HostsFromConfig(cfg))
 	d.hostsWaiting.Store(policyWaits || hostsWait)
 	d.noteConfigWaiting()

@@ -275,7 +275,7 @@ func (d *Daemon) settleOnce() (cuts []rightsCut, stale bool) {
 		if most := savedGrants(n.under.Most); most != nil {
 			n.keepTo(*most)
 		}
-		if n.child && !n.explicit && rules.limitsAgents() {
+		if n.child && !n.explicit && rules.limitsAgents() && !d.configUnread.Load() {
 			n.keepTo(rules.child)
 		}
 	}
@@ -336,6 +336,9 @@ func (n *standing) takeOver(all map[string]*standing) {
 }
 
 func (d *Daemon) keepToLinks(n *standing) {
+	if d.configUnread.Load() {
+		return
+	}
 	for i, l := range n.under.Links {
 		gives, last := d.linkGives(l), savedGrants(l.Gives)
 		if !n.person && !l.Raised {
@@ -360,8 +363,12 @@ func (d *Daemon) capsOver(n *standing) (caps []Grants) {
 		}
 	}
 	for _, l := range n.under.Links {
-		if !l.Raised {
+		switch last := savedGrants(l.Gives); {
+		case l.Raised:
+		case !d.configUnread.Load():
 			caps = append(caps, d.linkGives(l))
+		case last != nil:
+			caps = append(caps, *last)
 		}
 	}
 	if most := savedGrants(n.under.Most); most != nil {

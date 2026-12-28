@@ -140,6 +140,7 @@ type Daemon struct {
 	approvalsWaiting     atomic.Bool
 	hostsWaiting         atomic.Bool
 	grantsWidenedAtStart atomic.Bool
+	configUnread         atomic.Bool
 
 	hostedPanes     map[string]*hostedPane
 	hostedPanesMu   sync.Mutex
@@ -713,6 +714,10 @@ type DaemonConfig struct {
 	// it: what each machine linked to this one may do here. Nil gives every
 	// link the built-in default. See link_policy.go.
 	LinkPolicies map[string]config.HostConfig
+	// ConfigError says why the config file did not load. The daemon then keeps
+	// what panes and agents hold, because an empty table is not what the
+	// person wrote. See UnreadDaemonConfig.
+	ConfigError error
 	// RecapTestPatterns is [agents.recap] test_patterns: the commands an
 	// agent-activity recap reads as a test run. Nil means the defaults.
 	RecapTestPatterns []string
@@ -873,6 +878,10 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.SetApprovalPolicy(cfg.Approvals)
 	d.activity = newActivityStore(d.events.publish)
 	d.SetRecapTestPatterns(cfg.RecapTestPatterns)
+	if cfg.ConfigError != nil {
+		d.configUnread.Store(true)
+		logPrintf("%s The error: %v", configUnreadNote, cfg.ConfigError)
+	}
 	d.SetLinkPolicies(cfg.LinkPolicies)
 	d.manager.SetPanePermissions(cfg.Permissions)
 	d.SetQueueMax(cfg.QueueMax)
@@ -1419,6 +1428,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 		d.offerLostAccess(sess)
 	}
 	d.noteHostProblems(d.configProblems())
+	d.noteConfigUnread()
 	d.agents.loadDeliveries()
 	d.outbox.load(outboxPath())
 	d.loadMessages(inherited)

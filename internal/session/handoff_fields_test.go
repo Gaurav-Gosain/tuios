@@ -71,7 +71,7 @@ var handoffFields = []struct {
 			clock transcriptWatcher birthMu births settleWaits scopeOfPeer`,
 		"read again from the config, the flags or the environment": `warmShells instance handoffRefusalWhy windowSize singleClient worktreePath sshAgent display agentAlerts
 			hooksWaiting federation fleet federationProblems configPath pluginsWaiting dirEnv approvalsWaiting
-			hostsWaiting limitsWaiting grantsWidenedAtStart linkPolicies linkTableNames awake rex rexDir respondFromShell approvals
+			hostsWaiting limitsWaiting configUnread grantsWidenedAtStart linkPolicies linkTableNames awake rex rexDir respondFromShell approvals
 			recapTests selfPID sharedProcess acpVersion checkpoints agentPresets replyMarkers mailCommands
 			promptStallOverride version disableAutoRestore foreground logFile agentStallTimeout cleanupEvery prPollEvery
 			dispatchReady execTimeout askWait dropKeepAge dropKeepBytes hostHeartbeat hostHeartbeatTimeout
