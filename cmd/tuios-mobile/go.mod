@@ -17,7 +17,7 @@ require (
 	tailscale.com v1.106.4
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261228064922-948c0d415e7f
-	tuios.dev/vt v0.3.4-0.20261228064922-948c0d415e7f
+	tuios.dev/vt v0.3.4-0.20261228070044-b23044235933
 )
 
 require (
