@@ -337,3 +337,27 @@ func TestCopyViewAtScreen(t *testing.T) {
 		t.Fatal("pane did not follow live output")
 	}
 }
+
+func TestFirstScrollWithBusyWriter(t *testing.T) {
+	for _, cached := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cached-%t", cached), func(t *testing.T) {
+			w := anchorWindow(t, "busy")
+			w.SetScrollbackMaxLines(500)
+			printLines(t, w, "OLD", 650)
+			if n := w.ScrollbackLenSync(); n != 500 {
+				t.Fatalf("history length %d", n)
+			}
+			if cached {
+				w.RowNumbersSync()
+			}
+			w.LockIO()
+			scrollBackTo(w, 3)
+			w.ApplyScrollAnchor()
+			w.UnlockIO()
+			w.ApplyScrollAnchor()
+			if w.ScrollbackOffset != 3 || w.CopyMode.ScrollOffset != 3 {
+				t.Fatalf("first scroll moved to %d, want 3", w.ScrollbackOffset)
+			}
+		})
+	}
+}

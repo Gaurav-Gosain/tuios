@@ -3,8 +3,8 @@ package terminal
 import "maps"
 
 type scrollAnchor struct {
-	first, line int
-	active      bool
+	first, line     int
+	active, pending bool
 }
 
 // CopyView keeps a client's selection and viewport across a pane rebuild.
@@ -74,6 +74,9 @@ func (w *Window) setAnchoredOffset(offset int) {
 func (w *Window) anchoredOffset(top, n int) int {
 	a := &w.scrollAnchor
 	first := top - n
+	if a.pending {
+		a.first, a.line, a.pending = first, top-w.ScrollbackOffset, false
+	}
 	if first != a.first {
 		if cm := w.CopyMode; cm != nil {
 			cm.moveHistoryOrigin(a.first - first)
@@ -123,6 +126,8 @@ func (w *Window) HoldScrollAnchorAt(sbLen int) {
 
 // RecordScrollAnchor records a new row only when the user scrolls or starts
 // selecting on the live screen. Output between updates must not move it.
+// A busy writer can leave the scrollbar length known before any row numbers.
+// Keep the requested offset until an update or draw can resolve it.
 func (w *Window) RecordScrollAnchor() {
 	if w == nil {
 		return
@@ -137,6 +142,10 @@ func (w *Window) RecordScrollAnchor() {
 		return
 	}
 	first, top := w.RowNumbersSync()
+	if first == top && w.ScrollbackOffset > 0 {
+		w.scrollAnchor = scrollAnchor{active: true, pending: true}
+		return
+	}
 	w.scrollAnchor = scrollAnchor{first: first, line: top - w.ScrollbackOffset, active: true}
 }
 
@@ -145,5 +154,5 @@ func (w *Window) ScrollAnchorLine() (int, bool) {
 	if w == nil {
 		return 0, false
 	}
-	return w.scrollAnchor.line, w.scrollAnchor.active
+	return w.scrollAnchor.line, w.scrollAnchor.active && !w.scrollAnchor.pending
 }
