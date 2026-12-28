@@ -28,7 +28,7 @@ var handoffFields = []struct {
 		"belongs to a client, which attaches again": `outputTaps subscribers subscriberCount hiddenStreams resizeSeq pictures paneMarks leases noClients zoomed leadOwner leaseAt
 			cellWidth cellHeight graphicsAt gfx`,
 		"counts or paces the output of this process": `largeSince unbroadcast reads framesSkipped streamsCut framed framedLogAt framesSent framesPaced
-			framesUnpaced deferCompressRefs holding holdSpent holds holdsRanOut heldNanos terminalTook spentAt framesRead spentFrames
+			framesUnpaced holding holdSpent holds holdsRanOut heldNanos terminalTook spentAt framesRead spentFrames
 			pacingReportAt pacingReported outputTick textClock lastAgentProbe lastScreenScan lastDetectScan detectSkips
 			spawnedAt winsizeWritten winsizeKeep faultNotices chunkGroup progStatusDirty portHint cwdCheck probeTail
 			probeJoin lastOutputEmit pendingOutputBytes outputFlushArmed screenLookSet settleArmed settleAt

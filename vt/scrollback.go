@@ -41,18 +41,17 @@ const DefaultScrollbackSize = 10000
 // The ring keeps at most 8 MiB of link addresses. Past that the oldest lines
 // lose their links and keep their text.
 type Scrollback struct {
-	chunks        []sbChunk
-	headOff       int
-	length        int
-	maxLines      int
-	onTrim        func(int)
-	customTrim    bool
-	holdTrims     bool
-	heldTrims     int
-	discard       bool
-	deferCompress bool
-	base          int64
-	epoch         uint64
+	chunks     []sbChunk
+	headOff    int
+	length     int
+	maxLines   int
+	onTrim     func(int)
+	customTrim bool
+	holdTrims  bool
+	heldTrims  int
+	discard    bool
+	base       int64
+	epoch      uint64
 
 	colors   []color.Color
 	colorIdx map[color.Color]uint32
@@ -315,28 +314,10 @@ func (sb *Scrollback) tailChunk() *sbChunk {
 		}
 	}
 	sb.chunks = append(sb.chunks, nc)
-	if !sb.deferCompress {
-		if ci := len(sb.chunks) - 1 - sbHotChunks; ci >= 0 {
-			sb.chunks[ci].compress()
-		}
+	if ci := len(sb.chunks) - 1 - sbHotChunks; ci >= 0 {
+		sb.chunks[ci].compress()
 	}
 	return &sb.chunks[len(sb.chunks)-1]
-}
-
-// SetDeferCompress defers LZ4 compression of sealed chunks while a pane floods.
-// Turning it off compresses any cold chunks left uncompressed so idle memory
-// stays the same.
-func (sb *Scrollback) SetDeferCompress(deferCompress bool) {
-	sb.deferCompress = deferCompress
-	if deferCompress {
-		return
-	}
-	coldEnd := len(sb.chunks) - sbHotChunks
-	for ci := 0; ci < coldEnd; ci++ {
-		if !sb.chunks[ci].compressed {
-			sb.chunks[ci].compress()
-		}
-	}
 }
 
 func (sb *Scrollback) finishPush(c *sbChunk, f rowFlag) {

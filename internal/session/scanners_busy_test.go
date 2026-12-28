@@ -87,10 +87,9 @@ func TestPatch02ScannersParity(t *testing.T) {
 	}
 }
 
-func TestHandoffHistoryDuringDeferredCompressFlood(t *testing.T) {
+func TestHandoffHistoryAfterAFlood(t *testing.T) {
 	emu := vt.NewEmulator(50, 10)
 	emu.SetScrollbackMaxLines(2048)
-	emu.SetScrollbackDeferCompress(true)
 	var buf bytes.Buffer
 	for i := range handoffHistoryRows + 600 {
 		fmt.Fprintf(&buf, "\x1b[33m[%04d]\x1b[0m handoff-line-%04d\r\n", i, i)

@@ -102,26 +102,6 @@ func (p *PTY) frameSeq() (seq int64, ok, open bool) {
 	return seq, true, open
 }
 
-func (p *PTY) syncDeferScrollbackCompress() {
-	p.terminalMu.Lock()
-	if d, ok := p.terminal.(interface{ SetScrollbackDeferCompress(bool) }); ok {
-		d.SetScrollbackDeferCompress(p.deferCompressRefs.Load() > 0)
-	}
-	p.terminalMu.Unlock()
-}
-
-func (p *PTY) incDeferScrollbackCompress() {
-	if p.deferCompressRefs.Add(1) == 1 {
-		p.syncDeferScrollbackCompress()
-	}
-}
-
-func (p *PTY) decDeferScrollbackCompress() {
-	if p.deferCompressRefs.Add(-1) == 0 {
-		p.syncDeferScrollbackCompress()
-	}
-}
-
 func (d *Daemon) streamFrames(cs *connState, pty *PTY, sub *ptySubscriber) *ptySubscriber {
 	sub.gapped.Store(true)
 	if dropQueued(sub) {
@@ -129,8 +109,6 @@ func (d *Daemon) streamFrames(cs *connState, pty *PTY, sub *ptySubscriber) *ptyS
 	}
 	pty.wakePacer()
 	pty.noteFramed()
-	pty.incDeferScrollbackCompress()
-	defer pty.decDeferScrollbackCompress()
 
 	tick := time.NewTicker(frameInterval)
 	defer tick.Stop()

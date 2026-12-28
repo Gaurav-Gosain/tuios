@@ -928,14 +928,6 @@ func (e *Emulator) ReleaseScrollbackCache() {
 	sb.cacheMu.Unlock()
 }
 
-// SetScrollbackDeferCompress defers LZ4 compression of sealed scrollback chunks
-// while a pane floods, then compresses them when turned off.
-func (e *Emulator) SetScrollbackDeferCompress(deferCompress bool) {
-	if sb := e.scrs[0].Scrollback(); sb != nil {
-		sb.SetDeferCompress(deferCompress)
-	}
-}
-
 // RestoreAltScreenMode restores the alternate screen mode state.
 // This is used when reconnecting to a daemon session to restore the emulator state
 // without re-sending the escape sequences that would trigger the mode change.
