@@ -264,3 +264,22 @@ func checkButtonLayoutWidths(t *testing.T, s config.Settings, tiling, hovered bo
 		}
 	}
 }
+
+func TestTitleCentersOnWholeBorder(t *testing.T) {
+	for _, side := range []string{"left", "right", "hidden"} {
+		s := buttonLayoutSettings("dots", side)
+		s.HideWindowButtons = side == "hidden"
+		s.WindowTitleAlign = "center"
+		m := &OS{Settings: s}
+		for _, width := range []int{39, 40} {
+			win := &terminal.Window{ID: "w", CustomName: "Galaxy", Width: width, Height: 8}
+			row, _ := drawTopBorder(t, m, win, false)
+			t.Log(string(row))
+			left, _, found := strings.Cut(string(row), win.CustomName)
+			want := (width - lipgloss.Width(win.CustomName)) / 2
+			if !found || lipgloss.Width(left) != want || lipgloss.Width(string(row)) != width {
+				t.Errorf("%s at width %d: %s", side, width, string(row))
+			}
+		}
+	}
+}
