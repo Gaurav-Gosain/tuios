@@ -3,12 +3,16 @@ package arrange
 import (
 	"fmt"
 	"math/rand/v2"
+	"os"
 	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 )
+
+func TestMain(m *testing.M) { os.Exit(testutil.RunIsolated(m)) }
 
 func name(id int) string { return fmt.Sprint("p", id) }
 
