@@ -69,6 +69,9 @@ func (a *App) newSheet() {
 		}
 		panel.Label("New agent").Style(columnStyle, motion, s.Dynamic(func() s.Attr {
 			if a.inMiddle() {
+				if a.newBeside() {
+					return s.Of(dialog, s.Direction(s.Horizontal), s.Align(s.Center))
+				}
 				return dialog
 			}
 			return s.Of(s.Width(s.Fill), s.Height(s.Percent(detent()*100)), s.PaddingBottom(safe.Get().Bottom), s.Background(tone.Sheet), s.Radius(radius), s.Shadow(s.BoxShadow{Y: -2, Blur: 16, Color: s.RGBA(0, 0, 0, 0.18)}))
@@ -81,6 +84,9 @@ func (a *App) newSheet() {
 		})
 		a.newBody(s.Dynamic(func() s.Attr {
 			if a.inMiddle() {
+				if a.newBeside() {
+					return s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(a.newRoom()()))
+				}
 				return s.Shrink(1)
 			}
 			return s.Of(s.Grow(1), s.Basis(0))
@@ -129,6 +135,9 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 		return !typing() || !cramped() && room()-low.Get()-headRoom() >= need
 	}
 	box := func() float32 {
+		if a.newBeside() {
+			return room()
+		}
 		h := room() - low.Get()
 		if hasHead() {
 			h -= headRoom()
@@ -144,7 +153,12 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 		return max(h, least())
 	}
 
-	top := column(s.NoShrink(true), s.PaddingX(margin), s.PaddingTop(func() float32 {
+	top := column(s.NoShrink(true), s.PaddingX(func() float32 {
+		if a.newBeside() {
+			return 0
+		}
+		return margin
+	}), s.PaddingTop(func() float32 {
 		if a.inMiddle() && !hasHead() && !cramped() {
 			return 8
 		}
@@ -176,7 +190,12 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 	})
 	review := func() bool { return f.card != nil && f.choosing() && f.text.Get() != visible.Get() }
 	start := func(brief bool) ui.Element { return a.startButton(v, brief, in, review) }
-	foot := column(s.NoShrink(true), s.PaddingX(margin)).KeepFocus().Children(func() {
+	foot := column(s.NoShrink(true), s.PaddingX(func() float32 {
+		if a.newBeside() {
+			return 10
+		}
+		return margin
+	})).KeepFocus().Children(func() {
 		ui.Show(typing, func() { a.newLine(v, cramped, hasHead, start) }, func() {
 			ui.Show(func() bool { return !f.choosing() }, func() { a.newFoot(v, start) })
 		})
@@ -630,6 +649,10 @@ func (a *App) moreList(v *ui.Memo[newView]) {
 	})
 }
 
+func (a *App) newBeside() bool {
+	return a.inMiddle() && a.keyboardUp() && a.newRoom()() < 2*(touch+12)
+}
+
 // newLine is the one line over the keyboard. Its words leave when the room is
 // small: first the name of the agent, then the folder. Start never leaves.
 func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start func(bool) ui.Element) {
@@ -640,6 +663,9 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 	)
 	room := func() float32 {
 		w := size.Get().Width
+		if a.newBeside() {
+			return 0
+		}
 		if a.inMiddle() {
 			w = a.dialogWidth(tight(), size.Get(), safe.Get()) - 8
 		}
@@ -653,7 +679,7 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 		return w
 	}
 	short := func() float32 { return 24 + min(words(a.folderName(v)), 60*a.scale()) }
-	more := func() bool { return rest() >= 58+short()+plus+8 }
+	more := func() bool { return a.newBeside() || rest() >= 58+short()+plus+8 }
 	left := func() float32 {
 		if more() {
 			return rest() - plus - 8
@@ -678,7 +704,7 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 	}
 	compact := func() bool { return inline() && !where() }
 	gap := func() float32 {
-		if compact() {
+		if compact() || a.newBeside() {
 			return 4
 		}
 		return 8
@@ -730,7 +756,12 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 			ui.Show(more, func() { iconButton("plus", "More", func() { f.choose(f.more) }).Style(s.Size(s.Px(plus), s.Px(48))) })
 			ui.Show(copies, func() { a.copySwitch(false) })
 			ui.Box().Style(s.Grow(1), s.MarginLeft(func() float32 { return -gap() }))
-			start(true).Style(s.PaddingX(18), s.PaddingY(func() float32 {
+			start(true).Style(s.PaddingX(func() float32 {
+				if a.newBeside() {
+					return 10
+				}
+				return 18
+			}), s.PaddingY(func() float32 {
 				if cramped() {
 					return 4
 				}
