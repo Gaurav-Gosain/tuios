@@ -230,12 +230,12 @@ func (m *OS) takePaneOutput(now time.Time) (open, changed bool, due tea.Cmd) {
 	}
 	if wait := m.paneCadenceWait(now); wait > 0 {
 		if now.Sub(m.frameRate.lastAnswered) < answerWindow {
-			changed = m.markFocusedTerminalsWithNewContent()
+			return true, m.MarkTerminalsWithNewContent(), nil
 		}
 		if m.anyPaneOutput() {
 			due = m.armFrameDue(wait)
 		}
-		return false, changed, due
+		return false, false, due
 	}
 	changed = m.MarkTerminalsWithNewContent()
 	if changed {
