@@ -27,6 +27,7 @@ const (
 type paneLine struct {
 	mu      sync.Mutex
 	touched bool
+	escape  byte
 	ended   bool
 	openAt  time.Time
 	watch   atomic.Pointer[func()]
@@ -35,6 +36,7 @@ type paneLine struct {
 type handoffLine struct {
 	Known   bool
 	Touched bool
+	Escape  byte
 	Ended   bool
 	OpenAt  time.Time
 }
@@ -46,6 +48,7 @@ func (l *paneLine) note(data []byte, ran, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.touched = true
+	l.escape = inputEscape(l.escape, data)
 	if l.ended && ran.After(l.openAt) {
 		l.openAt = time.Time{}
 	}
@@ -62,8 +65,9 @@ func (l *paneLine) read() (touched, ended bool, openAt time.Time) {
 }
 
 func (l *paneLine) handoffState() handoffLine {
-	touched, ended, openAt := l.read()
-	return handoffLine{Known: true, Touched: touched, Ended: ended, OpenAt: openAt}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return handoffLine{Known: true, Touched: l.touched, Ended: l.ended, OpenAt: l.openAt, Escape: l.escape}
 }
 
 func (l *paneLine) restore(h handoffLine, now time.Time) {
@@ -72,6 +76,7 @@ func (l *paneLine) restore(h handoffLine, now time.Time) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.escape = h.Escape
 	l.touched, l.ended, l.openAt = h.Touched, h.Ended, h.OpenAt
 }
 

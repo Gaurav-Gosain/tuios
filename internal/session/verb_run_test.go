@@ -252,3 +252,53 @@ func TestRunRefusesAPaneWithoutIntegration(t *testing.T) {
 		t.Fatalf("last-command-output on a pane with no marks: code %q, want %q", code, ErrVerbNoShellIntegration)
 	}
 }
+
+func TestRunLeavesPendingInputAlone(t *testing.T) {
+	const prompt = "\r\n\x1b]133;A\a$ \x1b]133;B\a"
+	for _, tc := range []struct {
+		name, screen string
+		keys         []string
+		refuse       bool
+	}{
+		{"draft", prompt + "echo d; ", nil, true},
+		{"cursor at start", prompt + "echo d; \r\x1b[2C", nil, true},
+		{"leading space", prompt + " echo d\r\x1b[2C", nil, true},
+		{"wrapped", prompt + "echo d\r\n", nil, true},
+		{"escape", prompt, []string{"\x1b"}, true},
+		{"partial arrow", prompt, []string{"\x1b[", "1;"}, true},
+		{"left", prompt, []string{"\x1b", "[D"}, false},
+		{"cancel", prompt, []string{"\x1b", "\x03"}, false},
+		{"erase", prompt + "ab\b\b\x1b[K", []string{"ab", "\x15"}, false},
+		{"missing mark", "\r\n\x1b]133;A\a$ ", nil, false},
+		{"right prompt", prompt + "\x1b[999G\x1b[5Dright\r\x1b[2C", nil, false},
+		{"fish suggestion", prompt + "\x1b[90mecho d\x1b[m\r\x1b[2C", nil, false},
+		{"zsh suggestion", prompt + "\x1b[38;5;244mecho d\x1b[m\r\x1b[2C", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, sp := startTestDaemon(t)
+			sess := makeSessionWithWindow(t, d, "work")
+			c := dialVerb(t, sp)
+			openFakeShell(t, c, "build")
+			w := waitForWindowField(t, c, "build", "at_prompt", true)
+			p := sess.GetPTY(w["pty_id"].(string))
+			for _, keys := range tc.keys {
+				p.noteLine([]byte(keys))
+			}
+			p.terminalMu.Lock()
+			_, err := p.terminal.Write([]byte(tc.screen))
+			p.terminalMu.Unlock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := p.typedSeq.Load()
+			resp := c.call(t, `{"id":1,"verb":"run","params":{"session":"work","window":"build","command":"echo probe","timeout":2000}}`)
+			if tc.refuse {
+				if errCode(t, resp) != ErrVerbNotAtPrompt || p.typedSeq.Load() != before {
+					t.Fatalf("want not_at_prompt without a write, got %v", resp)
+				}
+			} else if got := result(t, resp); got["output"] != "probe" || got["exit_code"] != float64(0) {
+				t.Fatalf("want probe and status 0, got %v", got)
+			}
+		})
+	}
+}

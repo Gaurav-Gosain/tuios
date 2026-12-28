@@ -129,7 +129,7 @@ var handoffFields = []struct {
 		"a callback":                         "onChange",
 		"counts the changes of this process": "gen",
 	}},
-	{paneLine{}, "touched ended openAt", map[string]string{
+	{paneLine{}, "touched ended openAt escape", map[string]string{
 		"a lock or a callback": "mu watch",
 	}},
 	{paneResume{}, "token rec last", map[string]string{

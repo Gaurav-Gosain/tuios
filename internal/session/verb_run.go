@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"maps"
@@ -13,6 +14,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
+	"tuios.dev/vt"
 )
 
 const captureLastCommand = "last-command-output"
@@ -22,6 +26,74 @@ const waitCommandFinished = "command-finished"
 const defaultRunTimeout = defaultWaitTimeout
 
 var runFirstPromptWait = 3 * time.Second
+
+func inputEscape(state byte, data []byte) byte {
+	if i := bytes.LastIndexByte(data, '\x1b'); i >= 0 {
+		state, data = '\x1b', data[i+1:]
+	}
+	for _, b := range data {
+		switch {
+		case state == '\x1b' && (b == '[' || b == 'O'):
+			state = b
+		case (state == '[' || state == 'O') && b >= 0x20 && b <= 0x3f:
+		default:
+			return 0
+		}
+	}
+	return state
+}
+
+func (p *PTY) runHasInput() bool {
+	p.line.mu.Lock()
+	escape := p.line.escape
+	p.line.mu.Unlock()
+	if escape != 0 {
+		return true
+	}
+	p.terminalMu.RLock()
+	defer p.terminalMu.RUnlock()
+	term := p.terminal
+	if term == nil || term.SemanticMarkers() == nil {
+		return false
+	}
+	marks := term.SemanticMarkers().Markers()
+	if len(marks) == 0 || marks[len(marks)-1].Type != vt.MarkerCommandStart {
+		return false
+	}
+	m, at := marks[len(marks)-1], term.CursorPosition()
+	row := m.AbsLine - term.ScrollbackLen()
+	if row > at.Y || row == at.Y && m.Col > at.X {
+		return false
+	}
+	width := term.Width()
+	first, end := -1, 0
+	for y := max(row, 0); y <= at.Y; y++ {
+		start := 0
+		if y == row {
+			start = m.Col
+		}
+		for x := start; x < width; x++ {
+			c := term.MainCellAt(x, y)
+			if c == nil || c.Content == "" || c.Content == " " {
+				continue
+			}
+			if y < at.Y || x < at.X {
+				return true
+			}
+			if c.Style.Attrs&uv.AttrFaint != 0 || c.Style.Fg == ansi.BrightBlack || c.Style.Fg == ansi.IndexedColor(8) {
+				continue
+			}
+			if fg, ok := c.Style.Fg.(ansi.IndexedColor); ok && fg >= 232 {
+				continue
+			}
+			if first < 0 {
+				first = x
+			}
+			end = x + c.Width
+		}
+	}
+	return first >= 0 && (first == at.X || end < width-1)
+}
 
 func shellStarting(f ShellFacts) bool {
 	return !f.Seen || (!f.AtPrompt && f.Running == "" && !f.PromptOnly && f.CommandSeq == 0)
@@ -308,6 +380,12 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 	defer cancel()
 	pty.shell.expect()
 	defer pty.shell.stopExpecting()
+	ctx = withPasteGuard(ctx, func(bool) *verbError {
+		if pty.runHasInput() {
+			return verbErrDetail(ErrVerbNotAtPrompt, "The shell has pending input.", "Press Ctrl+C to cancel the line. To erase the text, press Ctrl+E, then Ctrl+U.")
+		}
+		return nil
+	})
 	ctx = withSubmitGuard(ctx, func() *verbError { return d.recheckTyping(cs, "run", sess, w.ID) })
 	if _, err := submitPrompt(ctx, pty, p.Command, harness.DefaultInputProfile()); err != nil {
 		return nil, promptWriteError(err)
