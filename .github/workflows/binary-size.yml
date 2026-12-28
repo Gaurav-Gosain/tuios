@@ -1,7 +1,7 @@
 name: Binary size
 
 # Builds the tuios binary the way the release does (CGO_ENABLED=0, -trimpath,
-# -ldflags "-s -w") for linux/amd64, darwin/arm64 and windows/amd64, prints its
+# -ldflags "-s -w") for linux/amd64, darwin/amd64, darwin/arm64 and windows/amd64, prints its
 # size, and fails when it is over the ceiling in scripts/binary-size.sh. On a pull
 # request it also compares each size with main's last measured size, in the
 # job summary and in one comment on the pull request. docs/perf.md, "Binary
@@ -49,7 +49,7 @@ jobs:
           SIZE_OUT: ${{ runner.temp }}/size/sizes.txt
         run: |
           mkdir -p "$(dirname "$SIZE_OUT")"
-          scripts/binary-size.sh linux/amd64 darwin/arm64 windows/amd64 | tee -a "$GITHUB_STEP_SUMMARY"
+          scripts/binary-size.sh linux/amd64 darwin/amd64 darwin/arm64 windows/amd64 | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
 
       # Main's artifacts are the sizes a pull request is compared with. The

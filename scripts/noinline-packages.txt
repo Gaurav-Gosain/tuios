@@ -157,7 +157,8 @@ github.com/Gaurav-Gosain/tuios/internal/gitstate
 charm.land/lipgloss/v2/table
 
 # Accessibility announcements, font parsing, image decoding and mosaics, and
-# SSH/QUIC handshake or setup code. Per-packet QUIC/SSH/TRP streams stay off.
+# SSH/QUIC handshake or setup code. Per-packet QUIC and TRP streams stay
+# inlined.
 github.com/Gaurav-Gosain/tuios/internal/a11y/...
 golang.org/x/image/...
 tuios.dev/shot/mosaic
@@ -333,3 +334,13 @@ github.com/Gaurav-Gosain/tuios/internal/overlay
 github.com/Gaurav-Gosain/tuios/internal/textedit
 tuios.dev/ui
 tuios.dev/vt/snapshot
+
+# The SSH library. An echo of one byte and of 4 KiB and a bulk stream over
+# loopback stay within 1 us of the inlined build.
+golang.org/x/crypto/ssh
+
+# The look of menus and panels, measured with the frame benchmarks.
+github.com/Gaurav-Gosain/tuios/internal/chromekit
+github.com/Gaurav-Gosain/tuios/internal/kitlook
+github.com/Gaurav-Gosain/tuios/internal/kitpanel
+tuios.dev/ui/token
