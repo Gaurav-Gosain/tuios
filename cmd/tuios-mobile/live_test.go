@@ -5,11 +5,8 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
-
-	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )

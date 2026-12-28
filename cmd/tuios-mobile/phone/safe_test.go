@@ -4,7 +4,6 @@ package phone
 
 import (
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
