@@ -368,3 +368,23 @@ func TestReviewCompareRefreshOnlyWhileShown(t *testing.T) {
 		t.Error("the rows were read with the review the view was opened from on screen")
 	}
 }
+
+func TestEmptyReviewBaseHintFits(t *testing.T) {
+	m, f := reviewOS(t)
+	m.Width, m.Height = 80, 24
+	f.diff = map[string]any{"type": "review_diff", "base": "HEAD", "uncommitted": true}
+	openReviewed(t, m)
+	for _, tc := range []struct {
+		uncommitted bool
+		want        string
+	}{
+		{false, "No uncommitted changes. Press b to set a base."},
+		{true, "No uncommitted changes. Press u to use the base."},
+	} {
+		m.review.query.Uncommitted = tc.uncommitted
+		lines := reviewFrameText(t, m)
+		if rowWith(lines, tc.want) < 0 {
+			t.Errorf("expected %q in the empty review:\n%s", tc.want, strings.Join(lines, "\n"))
+		}
+	}
+}

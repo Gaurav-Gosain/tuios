@@ -847,7 +847,10 @@ func (m *OS) reviewDiffLines(width, paneH int, look *reviewLook) []string {
 			if r.diff.Against != "" {
 				text = "No difference between the two attempts."
 			} else if r.diff.Uncommitted {
-				text = "No uncommitted changes. u shows the changes since the base."
+				text = "No uncommitted changes. Press b to set a base."
+				if r.query.Uncommitted {
+					text = "No uncommitted changes. Press u to use the base."
+				}
 			}
 			out[i] = reviewPaint([]reviewSeg{{pal.FgDim, " " + text, false}}, width, pal.Surface)
 			continue
