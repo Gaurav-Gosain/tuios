@@ -278,3 +278,79 @@ func TestWhichKeyKeepsALayoutWithNoColumns(t *testing.T) {
 		t.Errorf("a layout with no columns was not kept")
 	}
 }
+
+func TestWhichKeyKeepsLabelsAboveDock(t *testing.T) {
+	for _, preset := range config.Presets() {
+		for _, dock := range []string{"top", "bottom"} {
+			t.Run(preset+"/"+dock, func(t *testing.T) {
+				profile := ""
+				if dock == "bottom" {
+					profile = "profile = \"simple\"\n"
+				}
+				cfg, err := config.ParseUserConfig([]byte(profile + "[keybindings]\npreset = \"" + preset + "\""))
+				if err != nil {
+					t.Fatal(err)
+				}
+				m := NewOS(OSOptions{UserConfig: cfg, KeybindRegistry: config.NewKeybindRegistry(cfg), Client: ClientLocal})
+				config.ApplyAppearanceConfig(cfg, &m.Settings)
+				m.Settings.DockbarPosition = dock
+				m.IsDaemonSession = true
+				m.PrefixActive = true
+				m.LastPrefixTime = time.Now().Add(-time.Hour)
+				for _, seen := range []bool{false, true} {
+					m.SidebarAgentsSeen = seen
+					for _, size := range [][2]int{{80, 24}, {200, 50}, {90, 20}, {120, 40}, {60, 18}, {80, 25}} {
+						m.Width, m.Height = size[0], size[1]
+						m.EffectiveWidth, m.EffectiveHeight = m.Width, m.Height
+						r := m.viewReserve()
+						_, groups := m.whichKeyMenu()
+						before, more := layoutWhichKey(groups, m.Width-8, m.Height-r.Top-5)
+						for _, pos := range config.WhichKeyPositions {
+							m.Settings.WhichKeyPosition = pos
+							checkWhichKeyMenu(t, m, before, more)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+func checkWhichKeyMenu(t *testing.T, m *OS, before []wkColumn, more int) {
+	t.Helper()
+	r := m.viewReserve()
+	for _, layer := range m.renderOverlays() {
+		if layer.GetID() != "whichkey" {
+			continue
+		}
+		if layer.GetX() < 0 || layer.GetX()+layer.Width() > m.Width ||
+			layer.GetY() < r.Top || layer.GetY()+layer.Height() > m.Height-r.Bottom {
+			t.Errorf("%dx%d %s seen=%v: menu at (%d,%d) size %dx%d exceeds the usable screen", m.Width, m.Height, m.Settings.WhichKeyPosition, m.SidebarAgentsSeen, layer.GetX(), layer.GetY(), layer.Width(), layer.Height())
+		}
+		if m.Width == 80 && m.Height == 24 && len(m.whichKeyCache.cols) != 3 {
+			t.Errorf("%s seen=%v: got %d columns, want three", m.Settings.WhichKeyPosition, m.SidebarAgentsSeen, len(m.whichKeyCache.cols))
+		}
+		if m.whichKeyCache.more > more {
+			t.Errorf("%dx%d: hid %d bindings, previously hid %d", m.Width, m.Height, m.whichKeyCache.more, more)
+		}
+		plain := " " + strings.Join(strings.Fields(ansi.Strip(layer.GetContent())), " ")
+		for _, col := range before {
+			for _, line := range col.lines {
+				b := line.bind
+				if b == nil {
+					continue
+				}
+				width := col.width() - col.keyW - whichKeyKeyGap
+				if b.Submenu {
+					width--
+				}
+				label := strings.TrimSuffix(ansi.Truncate(b.Description, width, "…"), "…")
+				if !strings.Contains(plain, " "+b.Key+" "+label) {
+					t.Errorf("%dx%d %s seen=%v: lost %q for %s", m.Width, m.Height, m.Settings.WhichKeyPosition, m.SidebarAgentsSeen, label, b.Key)
+				}
+			}
+		}
+		return
+	}
+	t.Fatal("the prefix menu did not open")
+}

@@ -478,7 +478,8 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		if room := m.ViewContentWidth(); overlayWidth+4 <= room {
 			regionX, regionW = m.viewReserve().Left, room
 		}
-		screen := overlay.Rect{X0: 0, Y0: m.viewReserve().Top, X1: renderWidth, Y1: renderHeight}
+		reserve := m.viewReserve()
+		screen := overlay.Rect{X0: 0, Y0: reserve.Top, X1: renderWidth, Y1: renderHeight - reserve.Bottom}
 		left, right := regionX+2, regionX+regionW-2
 		top, bottom := 1, renderHeight-2
 		var corner overlay.Rect

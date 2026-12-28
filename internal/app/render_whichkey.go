@@ -327,13 +327,17 @@ func (m *OS) whichKeyLayout(title string, groups []config.KeybindingGroup, maxRo
 	if m.Settings.WhichKeyPosition == "center" {
 		beside = max(min(beside, m.modalRoomWidth()-8), 1)
 	}
-	key := whichKeySignature(title, groups, full, beside, maxRows)
+	room := m.ViewUsableHeight()
+	key := whichKeySignature(title, groups, full, beside, maxRows, room)
 	if c := &m.whichKeyCache; c.valid && c.key == key {
 		return c.cols, c.more
 	}
 	cols, more := layoutWhichKey(groups, beside, maxRows)
 	if beside < full && (more > 0 || wkCut(cols)) {
 		cols, more = layoutWhichKey(groups, full, maxRows)
+	}
+	if len(cols) > 3 && wkCut(cols) {
+		cols = wkThreeColumns(groups, cols, more, full, maxRows, room-2)
 	}
 	m.whichKeyCache = whichKeyCache{key: key, cols: cols, more: more, valid: true}
 	return cols, more
@@ -442,6 +446,58 @@ func (m *OS) swapHint(width int) string {
 	return hint
 }
 
+func wkThreeColumns(groups []config.KeybindingGroup, current []wkColumn, more, width, maxRows, rows int) []wkColumn {
+	minWidth := make(map[*config.Keybinding]int)
+	for _, c := range current {
+		for _, line := range c.lines {
+			if b := line.bind; b != nil {
+				minWidth[b] = min(wkDescWidth(b), c.width()-c.keyW-whichKeyKeyGap)
+			}
+		}
+	}
+	visible := trimGroups(groups, len(minWidth))
+	for h := maxRows + 1; h <= rows+len(visible)-1; h++ {
+		cols, ok := packFlow(visible, 3, h)
+		if !ok {
+			continue
+		}
+		for i := range cols {
+			cols[i].measure()
+		}
+		cutTo(cols, width)
+		if wkWidth(cols) <= width && wkFitColumns(cols, more, rows, minWidth) {
+			return cols
+		}
+	}
+	return current
+}
+
+func wkFitColumns(cols []wkColumn, more, rows int, minWidth map[*config.Keybinding]int) bool {
+	for i := range cols {
+		c := &cols[i]
+		excess := len(c.lines) - rows
+		if i == len(cols)-1 && more > 0 {
+			excess++
+		}
+		lines := c.lines[:0]
+		for _, line := range c.lines {
+			if excess > 0 && line.bind == nil && line.header == "" {
+				excess--
+				continue
+			}
+			if line.bind != nil && c.width()-c.keyW-whichKeyKeyGap < minWidth[line.bind] {
+				return false
+			}
+			lines = append(lines, line)
+		}
+		if excess > 0 {
+			return false
+		}
+		c.lines = lines
+	}
+	return true
+}
+
 func (m *OS) renderWhichKey() (string, int, int) {
 	title, groups := m.whichKeyMenu()
 	if m.LockHeld {
@@ -455,6 +511,7 @@ func (m *OS) renderWhichKey() (string, int, int) {
 		maxRows = 1
 	}
 	cols, more := m.whichKeyLayout(title, groups, maxRows)
+	room := m.ViewUsableHeight()
 
 	pal := m.overlayUI()
 	bg := pal.Surface
@@ -534,17 +591,22 @@ func (m *OS) renderWhichKey() (string, int, int) {
 	look := chromekit.CurrentLook()
 	inEdge := look.Title == token.TitleEdge && pal.Framed
 	lines := []string{blank}
+	showTitle := room <= 3 || len(body)+3 <= room
+	showRule := room <= 3 || len(body)+4 <= room
 	if inEdge {
-		lines = append(lines, blank)
-	} else {
-		lines = append(lines,
-			pad+chromekit.Fill(whichKeyTitleText(name, contentWidth, look.Title, bg, pal), contentWidth, bg)+pad,
-			pad+overlay.Rule(contentWidth, bg, pal)+pad)
+		if showTitle {
+			lines = append(lines, blank)
+		}
+	} else if showTitle {
+		lines = append(lines, pad+chromekit.Fill(whichKeyTitleText(name, contentWidth, look.Title, bg, pal), contentWidth, bg)+pad)
+		if showRule {
+			lines = append(lines, pad+overlay.Rule(contentWidth, bg, pal)+pad)
+		}
 	}
 	for _, l := range body {
 		lines = append(lines, pad+l+pad)
 	}
-	if inEdge {
+	if inEdge && showRule {
 		lines = append(lines, blank)
 	}
 	lines = append(lines, blank)
