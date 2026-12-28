@@ -26,5 +26,6 @@ TestRailGitJJProblems jj
 TestRailJJRepoRow jj
 TestReviewJJConflict jj
 TestReviewJJStack jj
+TestRunIgnoresMarksThatTheCommandPrints fish zsh
 TestShipJJRefusals jj
 TestWorktreeJJSession jj
