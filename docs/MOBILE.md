@@ -40,8 +40,8 @@ Names can differ on other phones.
 
 ## Build for iPhone
 
-These steps still need a device test. You need a Mac with Xcode and Go 1.27.5,
-a free Apple Account and an iPhone with iOS 17 or later.
+You need a Mac with Xcode and Go 1.27.5, a free Apple Account and an iPhone with
+iOS 17 or later. The build is tested. The installation still needs a device test.
 
 ### Set up signing
 
@@ -63,7 +63,8 @@ Extract it on your Mac. Edit `cmd/tuios-mobile/mygo.json`.
 - In `ios`, add `team` with your team ID and `distribution` with the value `"development"`.
   Keep `extensions`.
 
-Open Terminal in the extracted folder. Run each command in order. Stop if a command fails.
+Open Terminal on the Mac, in the extracted folder. Do not use SSH: macOS then hides
+the profiles from the build. Run each command in order. Stop if a command fails.
 
 ```sh
 cd cmd/tuios-mobile
