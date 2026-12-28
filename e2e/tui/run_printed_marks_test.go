@@ -31,7 +31,15 @@ func TestRunIgnoresMarksThatTheCommandPrints(t *testing.T) {
 	} {
 		shell := tc.shell
 		t.Run(tc.name, func(t *testing.T) {
-			path := siShellPath(t, shell)
+			path := ""
+			switch shell {
+			case "bash":
+				path = siShellPath(t, "bash")
+			case "zsh":
+				path = siShellPath(t, "zsh")
+			case "fish":
+				path = siShellPath(t, "fish")
+			}
 			sess := "marks-" + tc.name
 			files := map[string]string{".zshenv": siZshenv}
 			if tc.file != "" {
