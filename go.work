@@ -62,4 +62,4 @@ replace tuios.dev/ui/cli v0.0.0-20261227085517-326fa5698301 => ./ui/cli
 
 replace tuios.dev/vt v0.3.4-0.20261228031507-de83f6bf94fe => ./vt
 
-replace tuios.dev/trp v0.0.0-20261228042054-d686f90c9215 => ./trp
+replace tuios.dev/trp v0.0.0-20261228051728-d67aec8be5f4 => ./trp
