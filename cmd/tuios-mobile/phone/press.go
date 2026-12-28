@@ -172,16 +172,15 @@ func (a *App) swipes(key string, first, second act, row func()) ui.Element {
 	at, shown := ui.NewSignal(ui.Point{}), ui.NewSignal(ui.Point{})
 	held, armed := ui.NewSignal(false), ui.NewSignal(false)
 	const open = 2 * swipeTile
+	var rest, start ui.Point
 	bounds := &ui.Rect{X: -open, W: open}
 	box := ui.Box().Style(s.Width(s.Fill), s.Overflow(s.Clip))
 	off := ui.NewMemo(func() bool { return held.Get() || shown.Get().X < -0.5 || at.Get().X < 0 })
 	close := func() { at.Set(ui.Point{}) }
-	ui.Watch(func() float32 { return box.Size().Get().Width }, func(w, _ float32) {
-		if w > open {
-			bounds.X, bounds.W = -w, w
-		}
-	})
-	ui.Watch(func() bool { return held.Get() && -shown.Get().X > box.Size().Get().Width*swipeAll }, func(on, was bool) {
+	ui.Watch(func() bool {
+		width := box.Size().Get().Width
+		return held.Get() && -shown.Get().X > max(-start.X, width*swipeAll)
+	}, func(on, was bool) {
 		if on != was && held.Peek() {
 			a.feel(FeelStep)
 			armed.Set(on)
@@ -219,9 +218,10 @@ func (a *App) swipes(key string, first, second act, row func()) ui.Element {
 			})
 		})
 		ui.Box().Style(s.Width(s.Fill)).Draggable(at, ui.DraggableOptions{
-			Axis: s.Horizontal, Bounds: bounds, Animation: sheetSpring, Shown: shown, Dragging: held,
+			Axis: s.Horizontal, Bounds: bounds, Rigid: true, Animation: sheetSpring, Shown: shown, Dragging: held,
 			Snap: func(p ui.Point) ui.Point {
-				if armed.Peek() || p.X > -open/2 {
+				returning := rest.X == 0 && start.X < 0 && shown.Peek().X >= start.X
+				if returning || armed.Peek() || p.X > -open/2 {
 					return ui.Point{}
 				}
 				return ui.Point{X: -open}
@@ -232,6 +232,33 @@ func (a *App) swipes(key string, first, second act, row func()) ui.Element {
 					first.run()
 				}
 			},
+		}).OnPointer(func(ev ui.PointerEvent) {
+			if ev.Button != 0 {
+				return
+			}
+			w := max(open, box.Size().Peek().Width)
+			bounds.X, bounds.W = -w, w
+			switch ev.Kind {
+			case ui.PointerPress:
+				start = shown.Peek()
+				if dest := at.Peek(); dest.X == 0 || dest.X == -open {
+					rest = dest
+				}
+			case ui.PointerMove:
+				if ev.Pointer == ui.PointerTouch && ev.Window == (ui.Point{}) {
+					bounds.X, bounds.W = shown.Peek().X, 0
+				}
+			case ui.PointerCancel:
+				armed.Set(false)
+				if start != rest {
+					from, to := start, rest
+					ui.Current().Post(func() {
+						if !held.Peek() && at.Peek() == from {
+							at.Set(to)
+						}
+					})
+				}
+			}
 		}).Children(func() {
 			row()
 			ui.Show(func() bool { return at.Get().X < 0 && !held.Get() }, func() {
