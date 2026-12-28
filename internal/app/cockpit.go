@@ -1,9 +1,9 @@
 package app
 
 import (
-	"cmp"
 	"image/color"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -83,6 +83,12 @@ type ckRow struct {
 	rest    bool
 	inline  bool
 }
+
+type ckEndedRows []ckRow
+
+func (r ckEndedRows) Len() int           { return len(r) }
+func (r ckEndedRows) Less(i, j int) bool { return r[i].item.EndedAt > r[j].item.EndedAt }
+func (r ckEndedRows) Swap(i, j int)      { r[i], r[j] = r[j], r[i] }
 
 func (r ckRow) selectable() bool {
 	return r.kind == ckRowAgent || r.kind == ckRowItem || r.kind == ckRowCard
@@ -432,7 +438,9 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		}
 		groups[g] = append(groups[g], ckRow{kind: kind, group: g, agent: idx, item: it, hasItem: true, key: "i:" + it.ID})
 	}
-	slices.SortStableFunc(groups[ckEnded], func(a, b ckRow) int { return cmp.Compare(b.item.EndedAt, a.item.EndedAt) })
+	if ended := groups[ckEnded]; len(ended) > 1 {
+		sort.Stable(ckEndedRows(ended))
+	}
 	if !searching {
 		groups[ckNeeds] = groupEnded(groups[ckNeeds])
 	}

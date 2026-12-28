@@ -529,8 +529,6 @@ func generateCopyModeBindings(registry *config.KeybindRegistry, s *config.Settin
 		enter = append(enter, s.LeaderKey+", "+key)
 	}
 	out := copyModeKeys(registry, enter...)
-	at := min(len(enter), 1)
-	out = slices.Insert(out, at, copyModeMotionBindings(registry)...)
 	for _, row := range []struct{ action, desc string }{
 		{config.ActionCopyModeExit, "Leave copy mode"},
 		{config.ActionCopyModeSinglePane, "Multi copy mode: keep copy mode on this pane only"},
@@ -567,8 +565,7 @@ var copyModeMotionRows = []struct {
 	{actions: []string{config.ActionCopyModeRepeatCharSearch, config.ActionCopyModeRepeatCharSearchBack}, desc: "Repeat the last f/F/t/T forward/back"},
 }
 
-func copyModeMotionBindings(registry *config.KeybindRegistry) []HelpBinding {
-	var out []HelpBinding
+func appendCopyModeMotions(out []HelpBinding, registry *config.KeybindRegistry) []HelpBinding {
 	for _, row := range copyModeMotionRows {
 		var first, second []string
 		if row.lead != "" {
@@ -599,8 +596,14 @@ func copyModeMotionBindings(registry *config.KeybindRegistry) []HelpBinding {
 
 func copyModeKeys(registry *config.KeybindRegistry, enter ...string) []HelpBinding {
 	var out []HelpBinding
+	if registry != nil {
+		out = make([]HelpBinding, 0, 2*len(copyModeMotionRows)+16)
+	}
 	if len(enter) > 0 {
 		out = append(out, HelpBinding{Keys: enter, Description: "Enter copy mode", Category: "Copy Mode"})
+	}
+	if registry != nil {
+		out = appendCopyModeMotions(out, registry)
 	}
 	for _, row := range []struct {
 		actions []string
@@ -1025,22 +1028,22 @@ func helpBindingRow(b HelpBinding, keyColW int, showCategoryTag bool, pal *chrom
 		text = helpKeysText(keys)
 	}
 	text = overlay.Truncate(text, keyColW)
-	key := overlay.BoldText(bg, chromekit.Readable(pal.AccentBright, bg), true,
+	key := spanSGR(chromekit.Readable(pal.AccentBright, bg), bg, true,
 		chromekit.Fill(text, keyColW, bg))
 
 	tag := ""
 	tagW := 0
 	if showCategoryTag && b.Category != "" {
 		label := helpTabLabel(b.Category)
-		tag = overlay.Text(bg, chromekit.Structure(bg), label)
+		tag = spanSGR(chromekit.Structure(bg), bg, false, label)
 		tagW = lipgloss.Width(label) + kitColumnGap
 	}
 
 	desc := overlay.Truncate(b.Description, max(width-keyColW-kitColumnGap-tagW, 1))
-	line := key + overlay.PlainText(bg, strings.Repeat(" ", kitColumnGap)) + overlay.Text(bg, pal.Fg, desc)
+	line := key + spanSGR(nil, bg, false, strings.Repeat(" ", kitColumnGap)) + spanSGR(pal.Fg, bg, false, desc)
 	if tag != "" {
 		if gap := width - lipgloss.Width(line) - lipgloss.Width(tag); gap >= kitColumnGap {
-			line += overlay.PlainText(bg, strings.Repeat(" ", gap)) + tag
+			line += spanSGR(nil, bg, false, strings.Repeat(" ", gap)) + tag
 		}
 	}
 	return line

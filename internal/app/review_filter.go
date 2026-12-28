@@ -313,9 +313,9 @@ func (m *OS) reviewWhoMenuLine(width int, pal *chromekit.Palette) string {
 			bg = cur
 		}
 		if dot != "" {
-			segs = append(segs, reviewSeg{nil, reviewSGR(chromekit.Readable(dotInk, bg), bg, true, dot), false})
+			segs = append(segs, reviewSeg{nil, spanSGR(chromekit.Readable(dotInk, bg), bg, true, dot), false})
 		}
-		segs = append(segs, reviewSeg{nil, reviewSGR(chromekit.Readable(ink, bg), bg, true, text), false})
+		segs = append(segs, reviewSeg{nil, spanSGR(chromekit.Readable(ink, bg), bg, true, text), false})
 		x += w
 	}
 	counts := r.reviewWhoCounts()

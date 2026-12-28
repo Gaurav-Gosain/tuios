@@ -131,6 +131,9 @@ func (m *OS) ckRowMarked(r ckRow) (bool, bool) {
 }
 
 func (m *OS) markedShown() int {
+	if m.InboxAgentsMarks() == 0 {
+		return 0
+	}
 	n := 0
 	for _, k := range m.cockpitShownMarkKeys() {
 		if m.Inbox.agents.marks[k] {

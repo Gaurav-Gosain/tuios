@@ -69,20 +69,20 @@ func reviewPaint(segs []reviewSeg, width int, bg color.Color) string {
 			if ansi.StringWidth(ell) >= room {
 				text = ansi.Truncate(sg.text, room, "")
 			}
-			b.WriteString(reviewSGR(sg.fg, bg, sg.bold, text))
+			b.WriteString(spanSGR(sg.fg, bg, sg.bold, text))
 			used += ansi.StringWidth(text)
 			break
 		}
-		b.WriteString(reviewSGR(sg.fg, bg, sg.bold, sg.text))
+		b.WriteString(spanSGR(sg.fg, bg, sg.bold, sg.text))
 		used += w
 	}
 	if used < width {
-		b.WriteString(reviewSGR(nil, bg, false, strings.Repeat(" ", width-used)))
+		b.WriteString(spanSGR(nil, bg, false, strings.Repeat(" ", width-used)))
 	}
 	return b.String()
 }
 
-func reviewSGR(fg, bg color.Color, bold bool, text string) string {
+func spanSGR(fg, bg color.Color, bold bool, text string) string {
 	if strings.ContainsAny(text, "\t\r\n") {
 		s := lipgloss.NewStyle().Foreground(fg).Bold(bold)
 		if bg != nil {
