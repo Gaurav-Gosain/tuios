@@ -46,11 +46,12 @@ type Scrollback struct {
 	length     int
 	maxLines   int
 	onTrim     func(int)
-	customTrim bool
-	holdTrims  bool
-	heldTrims  int
-	discard    bool
-	base       int64
+	customTrim    bool
+	holdTrims     bool
+	heldTrims     int
+	discard       bool
+	deferCompress bool
+	base          int64
 	epoch      uint64
 
 	colors   []color.Color
@@ -314,10 +315,28 @@ func (sb *Scrollback) tailChunk() *sbChunk {
 		}
 	}
 	sb.chunks = append(sb.chunks, nc)
-	if ci := len(sb.chunks) - 1 - sbHotChunks; ci >= 0 {
-		sb.chunks[ci].compress()
+	if !sb.deferCompress {
+		if ci := len(sb.chunks) - 1 - sbHotChunks; ci >= 0 {
+			sb.chunks[ci].compress()
+		}
 	}
 	return &sb.chunks[len(sb.chunks)-1]
+}
+
+// SetDeferCompress defers LZ4 compression of sealed chunks while a pane floods.
+// Turning it off compresses any cold chunks left uncompressed so idle memory
+// stays the same.
+func (sb *Scrollback) SetDeferCompress(deferCompress bool) {
+	sb.deferCompress = deferCompress
+	if deferCompress {
+		return
+	}
+	coldEnd := len(sb.chunks) - sbHotChunks
+	for ci := 0; ci < coldEnd; ci++ {
+		if !sb.chunks[ci].compressed {
+			sb.chunks[ci].compress()
+		}
+	}
 }
 
 func (sb *Scrollback) finishPush(c *sbChunk, f rowFlag) {
@@ -437,6 +456,13 @@ func (sb *Scrollback) dropOldest(n int) {
 			sb.spareEnds = sb.chunks[0].ends[:0]
 			sb.spareWraps = sb.chunks[0].wraps[:0]
 		}
+		for k := range dropChunks {
+			if !sb.chunks[k].compressed && cap(sb.chunks[k].data) >= 4096 && cap(sb.chunks[k].data) <= 1<<20 {
+				sp := sbDataPool.Get().(*[]byte)
+				*sp = sb.chunks[k].data[:0]
+				sbDataPool.Put(sp)
+			}
+		}
 		remain := len(sb.chunks) - dropChunks
 		copy(sb.chunks, sb.chunks[dropChunks:])
 		clear(sb.chunks[remain:])
@@ -454,9 +480,6 @@ func (sb *Scrollback) dropOldest(n int) {
 func (c *sbChunk) compress() {
 	if c.compressed || len(c.data) == 0 {
 		return
-	}
-	if !c.gramReady {
-		c.buildGramMask()
 	}
 	if comp := lz4Compress(c.data); comp != nil {
 		old := c.data
@@ -617,23 +640,6 @@ func (sb *Scrollback) encodeCells(buf []byte, cells []cell, tab *cellTables, wid
 	clear(sb.lineLinks)
 	sb.lineLinks = sb.lineLinks[:0]
 	for i := 0; i < len(cells); i++ {
-		if id == 0 {
-			j := i
-			for j < len(cells) && cells[j].plainASCII() {
-				j++
-			}
-			if j > i {
-				n := len(buf)
-				buf = slices.Grow(buf, j-i)[:n+j-i]
-				for k, c := range cells[i:j] {
-					buf[n+k] = byte(c.r ^ runeBias)
-				}
-				i = j
-			}
-			if i == len(cells) {
-				break
-			}
-		}
 		c := cells[i]
 		if c.style != id {
 			id = c.style
@@ -658,6 +664,19 @@ func (sb *Scrollback) encodeCells(buf []byte, cells []cell, tab *cellTables, wid
 				link = s.link
 				buf = sb.appendLink(buf, link)
 			}
+		}
+		if c.sameStyleASCII(id) {
+			j := i + 1
+			for j < len(cells) && cells[j].sameStyleASCII(id) {
+				j++
+			}
+			n := len(buf)
+			buf = slices.Grow(buf, j-i)[:n+j-i]
+			for k, cc := range cells[i:j] {
+				buf[n+k] = byte(cc.r ^ runeBias)
+			}
+			i = j - 1
+			continue
 		}
 		if w := c.width(); w != 1 {
 			buf = append(buf, sbCell, uint8(min(w, 255)))

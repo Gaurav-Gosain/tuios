@@ -36,14 +36,27 @@ func (p *PTY) picturesFor(segs []gfxSeg, saw bool) bool {
 		return readers
 	}
 	for _, sg := range segs {
-		if bytes.Contains(sg.b, sixelStart) {
+		if hasSixelStart(sg.b) {
 			return true
 		}
 	}
 	return false
 }
 
-var sixelStart = []byte("\x1bP")
+func hasSixelStart(b []byte) bool {
+	for i := 1; i < len(b); {
+		j := bytes.IndexByte(b[i:], 'P')
+		if j < 0 {
+			return false
+		}
+		k := i + j
+		if b[k-1] == 0x1b {
+			return true
+		}
+		i = k + 1
+	}
+	return false
+}
 
 func (p *PTY) keepPictures() {
 	var before *TerminalState

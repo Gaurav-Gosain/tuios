@@ -440,12 +440,42 @@ func (p *portPane) busyPane() bool {
 	return false
 }
 
+var (
+	doubleColonBytes = []byte("::")
+	dotZeroDotBytes  = []byte(".0.")
+)
+
 func portHintIn(data []byte) bool {
 	hasColon := bytes.IndexByte(data, ':') >= 0
+	hasDoubleColon := -1
+	hasDotZeroDot := -1
 	for _, k := range portHintKeys {
 		isPort := k[0] == 'p' || k[0] == 'P'
 		if !isPort && !hasColon {
 			continue
+		}
+		if k[0] == '[' {
+			if hasDoubleColon < 0 {
+				if bytes.Index(data, doubleColonBytes) >= 0 {
+					hasDoubleColon = 1
+				} else {
+					hasDoubleColon = 0
+				}
+			}
+			if hasDoubleColon == 0 {
+				continue
+			}
+		} else if k[0] == '1' || k[0] == '0' {
+			if hasDotZeroDot < 0 {
+				if bytes.Index(data, dotZeroDotBytes) >= 0 {
+					hasDotZeroDot = 1
+				} else {
+					hasDotZeroDot = 0
+				}
+			}
+			if hasDotZeroDot == 0 {
+				continue
+			}
 		}
 		i := bytes.Index(data, k)
 		for i >= 0 {

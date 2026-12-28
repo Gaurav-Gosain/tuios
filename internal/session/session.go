@@ -1233,6 +1233,7 @@ type PTY struct {
 	streamsCut                             atomic.Int64
 	framed, framedLogAt                    atomic.Int64
 	framesSent, framesPaced, framesUnpaced atomic.Int64
+	deferCompressRefs                      atomic.Int32
 	paceWake                               chan struct{}
 	holding                                atomic.Bool
 	holdSpent                              bool

@@ -109,8 +109,33 @@ const maxCUP = 16
 
 const maxFileCmd = 4096
 
+func hasGfxOrScreenEsc(data []byte) bool {
+	for i := 0; i < len(data); {
+		j := bytes.IndexByte(data[i:], 0x1b)
+		if j < 0 {
+			return false
+		}
+		k := i + j
+		if k+1 >= len(data) {
+			return true
+		}
+		switch data[k+1] {
+		case '[':
+			if k+2 >= len(data) || data[k+2] == '?' {
+				return true
+			}
+			i = k + 2
+		case '_', 'c':
+			return true
+		default:
+			i = k + 1
+		}
+	}
+	return false
+}
+
 func (s *gfxScanner) scan(data []byte, end int64) (segs []gfxSeg, saw bool) {
-	if s.state == gfxGround && len(s.carry) == 0 && len(s.mode) == 0 && bytes.IndexByte(data, 0x1b) < 0 {
+	if s.state == gfxGround && len(s.carry) == 0 && len(s.mode) == 0 && !hasGfxOrScreenEsc(data) {
 		s.keepTail(data)
 		if len(data) == 0 {
 			return s.segs[:0], false

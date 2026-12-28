@@ -30,12 +30,11 @@ func addTrigram(mask *[32]uint64, a, b, c byte) {
 	mask[h>>6] |= 1 << (h & 63)
 }
 
-func (c *sbChunk) buildGramMask() {
+func buildGramMaskFrom(raw []byte, ends []uint32) [32]uint64 {
 	var mask [32]uint64
 	var lineBuf [512]byte
-	raw := c.data
 	var start uint32
-	for _, end := range c.ends {
+	for _, end := range ends {
 		line, _ := extractSearchLineBytes(lineBuf[:0], raw[start:end], true, false)
 		start = end
 		if len(line) < 3 {
@@ -48,8 +47,7 @@ func (c *sbChunk) buildGramMask() {
 			a, b = b, ch
 		}
 	}
-	c.gramMask = mask
-	c.gramReady = true
+	return mask
 }
 
 func queryGramMask(q []byte) ([32]uint64, [16]uint16, int) {
@@ -313,12 +311,37 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 		ci, li := sb.locate(i)
 		c := &sb.chunks[ci]
 		limit := min(len(c.ends), li+(end-i))
-		if nBits > 0 && c.gramReady && !chunkMayMatch(&c.gramMask, &qBits, nBits) {
+		skip := false
+		needGram := false
+		if nBits > 0 {
+			sb.cacheMu.Lock()
+			if c.gramReady {
+				skip = !chunkMayMatch(&c.gramMask, &qBits, nBits)
+			} else if len(c.ends) == sbChunkLines {
+				needGram = true
+			}
+			sb.cacheMu.Unlock()
+		}
+		if skip {
 			i += limit - li
 			continue
 		}
 		var raw []byte
 		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
+		if needGram {
+			mask := buildGramMaskFrom(raw, c.ends)
+			sb.cacheMu.Lock()
+			if !c.gramReady {
+				c.gramMask = mask
+				c.gramReady = true
+			}
+			skip = !chunkMayMatch(&c.gramMask, &qBits, nBits)
+			sb.cacheMu.Unlock()
+			if skip {
+				i += limit - li
+				continue
+			}
+		}
 		var start uint32
 		if li > 0 {
 			start = c.ends[li-1]
