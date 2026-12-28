@@ -151,7 +151,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.initDisplayFollow()
 
 	stats := m.Daemon.Stats
-	stats.ManifestBytes = m.Size
+	stats.ManifestBytes = m.Size + stats.HistoryBytes
 	lines := d.manager.scrollbackLines
 	if lines <= 0 {
 		lines = vt.DefaultScrollbackSize
@@ -160,7 +160,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	for _, s := range m.Sessions {
 		colors[s.ID] = s.ReportColors
 	}
-	terms, err := applyHandoffPanes(m.Panes, colors, lines, &stats)
+	terms, err := applyHandoffPanes(m.Panes, colors, lines, &stats, mf)
 	if err != nil {
 		return err
 	}
@@ -259,18 +259,24 @@ type adoptedPane struct {
 
 const handoffGCPercent = 25
 
-func applyHandoffPanes(panes []handoffPane, colors map[string]handoffReportColors, lines int, stats *HandoffStats) ([]vt.Terminal, error) {
+func applyHandoffPanes(panes []handoffPane, colors map[string]handoffReportColors, lines int, stats *HandoffStats, manifest io.ReaderAt) ([]vt.Terminal, error) {
 	t0 := time.Now()
 	stats.ApplyHeapStart = heapInuse()
 	prevGC := debug.SetGCPercent(handoffGCPercent)
 	stopSampling := sampleHeapInuse(&stats.ApplyPeakHeapInuse)
 	terms := make([]vt.Terminal, len(panes))
+	omitted := make([]int, len(panes))
+	deadline := t0.Add(adoptWatchdogTimeout() / 2)
 	err := forEachBounded(len(panes), min(runtime.GOMAXPROCS(0), 4), func(i int) error {
 		t := vt.NewWithScrollback(panes[i].Width, panes[i].Height, lines)
 		scrollclear.Apply(t)
 		colors[panes[i].Session].applyTo(t)
 		if st := panes[i].State; st != nil {
-			ApplyTerminalState(t, st)
+			if panes[i].History != nil && historyBudget() > 0 {
+				panes[i].restoreHistory(manifest, t, lines, deadline)
+			}
+			panes[i].applyState(t)
+			omitted[i] = max(0, st.ScrollbackLen-t.ScrollbackLen())
 			panes[i].Live.vtSeq = st.Seq
 			panes[i].State = nil
 		}
@@ -278,6 +284,12 @@ func applyHandoffPanes(panes []handoffPane, colors map[string]handoffReportColor
 		return nil
 	})
 	stopSampling()
+	for _, n := range omitted {
+		stats.HistoryOmitted += int64(n)
+	}
+	if stats.HistoryOmitted > 0 {
+		LogBasic("The live upgrade left out %d older history rows.", stats.HistoryOmitted)
+	}
 	stats.ApplyHeapEnd = heapInuse()
 	debug.SetGCPercent(prevGC)
 	stats.ApplyMS = msSince(t0)

@@ -97,6 +97,7 @@ type handoffPane struct {
 	CloseOnExit bool
 	State       *TerminalState
 	Live        handoffLive
+	History     *handoffHistory
 }
 
 type handoffDaemon struct {

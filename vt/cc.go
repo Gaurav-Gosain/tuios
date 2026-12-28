@@ -139,3 +139,25 @@ func (e *Emulator) reverseIndex() {
 func (e *Emulator) backspace() {
 	e.moveCursor(-1, 0)
 }
+
+// MainWraps returns the main screen's wrap and wide character padding flags
+// while an alternate screen covers it.
+func (e *Emulator) MainWraps() (wraps, pads []bool) {
+	b := e.scrs[0].buf
+	wraps, pads = make([]bool, b.Height()), make([]bool, b.Height())
+	for y := range wraps {
+		wraps[y], pads[y] = b.SoftWrapped(y), b.padded(y)
+	}
+	return wraps, pads
+}
+
+// RestoreMainWraps restores the flags from MainWraps after RestoreSoftWraps.
+func (e *Emulator) RestoreMainWraps(wraps, pads []bool) {
+	b := e.scrs[0].buf
+	for y := range min(b.Height(), len(wraps)) {
+		b.setSoftWrapped(y, wraps[y])
+		if wraps[y] && y < len(pads) && pads[y] {
+			b.setPadded(y)
+		}
+	}
+}

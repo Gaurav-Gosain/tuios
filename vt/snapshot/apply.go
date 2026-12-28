@@ -95,47 +95,9 @@ func Apply(t vt.Terminal, state *State) error {
 	}
 
 	skip := scrollbackHeld(t, state)
-	var uvStyles []uv.Style
-	var uvLinks []uv.Link
-	var rawFg, rawUl []color.Color
-	prepareDirect := func() {
-		if uvStyles != nil {
-			return
-		}
-		uvStyles = make([]uv.Style, len(styles))
-		uvLinks = make([]uv.Link, len(styles))
-		rawFg = make([]color.Color, len(styles))
-		rawUl = make([]color.Color, len(styles))
-		for i := range styles {
-			uvStyles[i] = styles[i].style
-			uvLinks[i] = styles[i].link
-			rawFg[i] = colorFromWire(nil, styles[i].raw.FgColor)
-			rawUl[i] = colorFromWire(nil, styles[i].raw.UlColor)
-		}
-	}
-
-	sbHandled := false
-	if snapbridge.ApplyScrollback != nil {
-		prepareDirect()
-		var err error
-		sbHandled, err = snapbridge.ApplyScrollback(t, state.PackedScrollback, skip, uvStyles, uvLinks, rawFg, rawUl)
-		if err != nil {
-			dropped = append(dropped, fmt.Errorf("snapshot scrollback dropped: %w", err))
-		}
-	}
-	if !sbHandled {
-		var sbLine uv.Line
-		if err := walkPacked(state.PackedScrollback, len(styles), func(y int, row []packedCell) error {
-			if y >= skip {
-				if cap(sbLine) < len(row) {
-					sbLine = make(uv.Line, len(row))
-				}
-				t.PushScrollbackLine(packedLine(row, styles, sbLine[:len(row)]))
-			}
-			return nil
-		}); err != nil {
-			dropped = append(dropped, fmt.Errorf("snapshot scrollback dropped: %w", err))
-		}
+	direct := directStyles{styles: styles}
+	if err := direct.appendHistory(t, state.PackedScrollback, skip); err != nil {
+		dropped = append(dropped, fmt.Errorf("snapshot scrollback dropped: %w", err))
 	}
 	if state.ScrollbackNumbered {
 		t.SetScrollbackBase(state.ScrollbackBase + int64(state.ScrollbackLen-t.ScrollbackLen()))
@@ -144,8 +106,8 @@ func Apply(t vt.Terminal, state *State) error {
 	var line uv.Line
 	grid := func(blob []byte, main bool, set func(x, y int, c *uv.Cell)) bool {
 		if snapbridge.ApplyScreen != nil {
-			prepareDirect()
-			rows, handled, err := snapbridge.ApplyScreen(t, main, blob, state.Width, state.Height, uvStyles, uvLinks, rawFg, rawUl)
+			direct.prepare()
+			rows, handled, err := snapbridge.ApplyScreen(t, main, blob, state.Width, state.Height, direct.uvStyles, direct.uvLinks, direct.rawFg, direct.rawUl)
 			if handled {
 				if err != nil {
 					dropped = append(dropped, fmt.Errorf("snapshot cells dropped: %w", err))
@@ -255,4 +217,47 @@ func packedLine(row []packedCell, styles []wireStyle, line uv.Line) uv.Line {
 		}
 	}
 	return line
+}
+
+type directStyles struct {
+	styles       []wireStyle
+	uvStyles     []uv.Style
+	uvLinks      []uv.Link
+	rawFg, rawUl []color.Color
+}
+
+func (d *directStyles) prepare() {
+	if d.uvStyles != nil {
+		return
+	}
+	d.uvStyles = make([]uv.Style, len(d.styles))
+	d.uvLinks = make([]uv.Link, len(d.styles))
+	d.rawFg = make([]color.Color, len(d.styles))
+	d.rawUl = make([]color.Color, len(d.styles))
+	for i, s := range d.styles {
+		d.uvStyles[i] = s.style
+		d.uvLinks[i] = s.link
+		d.rawFg[i] = colorFromWire(nil, s.raw.FgColor)
+		d.rawUl[i] = colorFromWire(nil, s.raw.UlColor)
+	}
+}
+
+func (d *directStyles) appendHistory(t vt.Terminal, blob []byte, skip int) error {
+	if snapbridge.ApplyScrollback != nil {
+		d.prepare()
+		handled, err := snapbridge.ApplyScrollback(t, blob, skip, d.uvStyles, d.uvLinks, d.rawFg, d.rawUl)
+		if handled || err != nil {
+			return err
+		}
+	}
+	var line uv.Line
+	return walkPacked(blob, len(d.styles), func(y int, row []packedCell) error {
+		if y >= skip {
+			if cap(line) < len(row) {
+				line = make(uv.Line, len(row))
+			}
+			t.PushScrollbackLine(packedLine(row, d.styles, line[:len(row)]))
+		}
+		return nil
+	})
 }
