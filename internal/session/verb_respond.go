@@ -252,6 +252,20 @@ func (d *Daemon) resolvePromptWindow(cs *connState, sessionName, window string) 
 	return sess, &st.Windows[i], nil
 }
 
+func (d *Daemon) refreshRedrawnPrompt(sess *Session, w *WindowState) {
+	reg := d.agentMatcher.registry
+	if reg == nil || d.agentsOff.Load() || w.AgentState == AgentStateNeedsInput || !sess.agentClaimFor(w.ID).leftPrompt {
+		return
+	}
+	pty := sess.GetPTY(w.PTYID)
+	if pty == nil || !pty.settleArmed.Load() {
+		return
+	}
+	if _, blocked := screenBlocked(pty, w.AgentHarness, reg); blocked {
+		sess.lookAtPane(w.PTYID, reg, paneLook{screen: true})
+	}
+}
+
 func (d *Daemon) verbPeekPrompt(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Session string `json:"session"`
@@ -264,6 +278,7 @@ func (d *Daemon) verbPeekPrompt(cs *connState, params json.RawMessage) (any, *ve
 	if verr != nil {
 		return nil, verr
 	}
+	d.refreshRedrawnPrompt(sess, w)
 	look, verr := d.lookAtPrompt(sess, w.ID)
 	if verr != nil {
 		return nil, verr

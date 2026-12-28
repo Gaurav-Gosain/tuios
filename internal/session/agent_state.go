@@ -613,12 +613,14 @@ func (s *Session) releaseAgentBlockerOverride(windowID string) bool {
 		if !held || !claim.blocker {
 			return errNoBlockerRelease
 		}
+		leftPrompt := w.AgentState == AgentStateNeedsInput && claim.source == AgentSourceScreen
 		w.AgentState = claim.prior.state
 		w.AgentMessage, w.AgentKind = claim.prior.message, claim.prior.kind
 		w.AgentHarness = claim.prior.harness
 		w.AgentStateAt = time.Now().UnixNano()
 		s.setAgentClaim(w.ID, agentClaim{
 			source:       claim.prior.source,
+			leftPrompt:   leftPrompt,
 			harness:      claim.prior.harness,
 			auto:         claim.auto,
 			sawProcess:   claim.sawProcess,
