@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"net"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,11 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"tuios.dev/trp/session"
+	"tuios.dev/trp/transport"
+
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
 // TestRaceTriesTheNextAddress: the first address that works wins, a failure
@@ -73,6 +79,15 @@ func TestFaultOf(t *testing.T) {
 		{errors.Join(dns, refused), FaultRefused},
 		{errors.Join(dns, refused, stranger), FaultHostKey},
 		{errors.Join(dns, stranger, auth), FaultAuth},
+		{fmt.Errorf("dial: %w", session.ErrRefused), FaultAuth},
+		{fmt.Errorf("dial: %w", transport.ErrPinMismatch), FaultHostKey},
+		{&HelloError{&daemonclient.ProtocolMismatchError{ClientProtocol: 1, DaemonProtocol: 2}}, FaultVersion},
+		{&HelloError{context.DeadlineExceeded}, FaultNoTuios},
+		{fmt.Errorf("list: %w", daemonclient.ErrNoHello), FaultNoTuios},
+		{fmt.Errorf("list: %w", &federation.UnreachableError{Host: "computer", Status: federation.StatusNoDaemon}), FaultNoDaemon},
+		{&federation.UnreachableError{Host: "computer", Status: federation.StatusNoBinary}, FaultNoProgram},
+		{&federation.UnreachableError{Host: "computer", Status: federation.StatusIncompatible}, FaultVersion},
+		{&federation.UnreachableError{Host: "computer", Status: federation.StatusUnreachable}, ""},
 	} {
 		if got := FaultOf(c.err); got != c.want {
 			t.Errorf("FaultOf(%v) = %q, want %q", c.err, got, c.want)
@@ -173,7 +188,7 @@ func TestSignInChecksTheHostKeyOnEachAddress(t *testing.T) {
 // TestLinkTriesTheLastGoodAddressFirst: the address of a connection that
 // worked moves to the front, and a failure keeps the order.
 func TestLinkTriesTheLastGoodAddressFirst(t *testing.T) {
-	w := &sshWay{addrs: []string{"a:22", "b:22", "c:22"}}
+	w := &way{addrs: []string{"a:22", "b:22", "c:22"}}
 	w.note("b:22", nil)
 	if got := strings.Join(w.order(), " "); got != "b:22 a:22 c:22" {
 		t.Errorf("order %s", got)

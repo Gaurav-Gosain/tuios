@@ -63,7 +63,7 @@ func (d *fakeDaemon) serve(c net.Conn) {
 		}
 		out := map[string]any{"id": req.ID, "result": res}
 		if fault != nil {
-			out = map[string]any{"id": req.ID, "error": map[string]any{"code": fault.Code, "message": fault.Message}}
+			out = map[string]any{"id": req.ID, "error": map[string]any{"code": fault.Code, "message": fault.Message, "hint": fault.Hint}}
 		}
 		data, _ := json.Marshal(out)
 		if _, err := c.Write(append(data, '\n')); err != nil {
@@ -133,6 +133,78 @@ func TestAnotherDaemonRunGetsNoUnsureMessage(t *testing.T) {
 	}
 }
 
+// TestAConditionIsNeverDropped: an older daemon refuses the call for its
+// condition, and it does not get the call without it.
+func TestAConditionIsNeverDropped(t *testing.T) {
+	params := map[string]any{"session": "s", "if_session_id": "s1", "if_no_question": true}
+	for code, hint := range map[string]*VerbHint{
+		"invalid_params":       {Param: "if_session_id", Accepted: []string{"session"}},
+		ErrVerbConditionFailed: {Param: "if_session_id"},
+	} {
+		for _, call := range []func(*Remote) error{
+			func(r *Remote) error { return r.CallAs("", "kill-session", params, nil) },
+			func(r *Remote) error { return r.CallHumanAs("", "cancel-queued", params, nil) },
+		} {
+			d := &fakeDaemon{t: t, reply: func(*fakeDaemon, string, map[string]any) (any, *VerbCallError, bool) {
+				return nil, &VerbCallError{Code: code, Message: "no", Hint: hint}, false
+			}}
+			if err := call(NewRemote(d, "test")); VerbErrCode(err) != code || d.sent() != 1 || d.calls[0]["if_session_id"] != "s1" {
+				t.Errorf("%s: the daemon got %v and gave %v", code, d.calls, err)
+			}
+		}
+	}
+}
+
+// TestOneLookForEachRun: the app asks each run of the daemon once if it compares
+// conditions. A run without the error code, or without a name, does not.
+func TestOneLookForEachRun(t *testing.T) {
+	codes := []map[string]any{{"code": "invalid_params"}, {"code": ErrVerbConditionFailed}, {"code": "timeout"}}
+	d := &fakeDaemon{t: t, instance: "one", reply: func(d *fakeDaemon, verb string, _ map[string]any) (any, *VerbCallError, bool) {
+		if verb == "leave" {
+			return nil, nil, true
+		}
+		return map[string]any{"error_codes": codes}, nil, false
+	}}
+	r := NewRemote(d, "test")
+	look := func(run string, want bool, sent int) {
+		t.Helper()
+		if got, err := r.KnowsConditions(run); got != want || err != nil || d.sent() != sent {
+			t.Errorf("run %q: %v, %v after %d calls, want %v after %d", run, got, err, d.sent(), want, sent)
+		}
+	}
+	next := func(run string, now ...map[string]any) {
+		d.mu.Lock()
+		d.instance, codes = run, now
+		d.mu.Unlock()
+		_ = r.Call("leave", nil, nil)
+	}
+	look("one", true, 1)
+	look("one", true, 1)
+	look("", true, 1)
+	if _, err := r.KnowsConditions("two"); !errors.Is(err, ErrOtherDaemon) || d.sent() != 1 {
+		t.Errorf("another run: %v after %d calls", err, d.sent())
+	}
+	next("older", map[string]any{"code": "invalid_params"})
+	look("older", false, 3)
+	look("older", false, 3)
+	next("", map[string]any{"code": ErrVerbConditionFailed})
+	look("", false, 5)
+}
+
+// TestAListNamesItsRun: a list says which run of the daemon gave it.
+func TestAListNamesItsRun(t *testing.T) {
+	d := &fakeDaemon{t: t, instance: "second", reply: func(*fakeDaemon, string, map[string]any) (any, *VerbCallError, bool) {
+		return map[string]any{}, nil, false
+	}}
+	r := NewRemote(d, "test")
+	if run, err := r.CallRun("", "list-queued", nil, nil); run != "second" || err != nil {
+		t.Fatalf("run %q and %v", run, err)
+	}
+	if _, err := r.CallRun("first", "list-queued", nil, nil); !errors.Is(err, ErrOtherDaemon) || d.sent() != 1 {
+		t.Fatalf("%d sends and %v", d.sent(), err)
+	}
+}
+
 // TestTheFirstAnswerStands: an answer that comes second is reported as such,
 // the same answer twice is no error, and a changed request is named.
 func TestTheFirstAnswerStands(t *testing.T) {
@@ -164,5 +236,27 @@ func TestQueuePictureOrder(t *testing.T) {
 	parts, _ := json.Marshal(p["parts"])
 	if p["text"] != nil || p["client_id"] != "c1" || string(parts) != `[{"kind":"text","text":" caption "},{"data":"AQ==","kind":"image","n":1},{"data":"Ag==","kind":"image","n":2}]` {
 		t.Fatal(p)
+	}
+}
+
+// TestACallForOneRunOfTheDaemon: a call that names a run of the daemon goes to
+// no other run, on the shared connection and on the one of the person.
+func TestACallForOneRunOfTheDaemon(t *testing.T) {
+	d := &fakeDaemon{t: t, instance: "second", reply: func(*fakeDaemon, string, map[string]any) (any, *VerbCallError, bool) {
+		return map[string]any{}, nil, false
+	}}
+	r := NewRemote(d, "test")
+	params := map[string]any{"session": "s"}
+	for name, call := range map[string]func(run string) error{
+		"shared": func(run string) error { return r.CallAs(run, "kill-session", params, nil) },
+		"person": func(run string) error { return r.CallHumanAs(run, "cancel-queued", params, nil) },
+	} {
+		before := d.sent()
+		if err := call("first"); !errors.Is(err, ErrOtherDaemon) || d.sent() != before {
+			t.Errorf("%s: %d sends and %v", name, d.sent()-before, err)
+		}
+		if err := call("second"); err != nil || d.sent() != before+1 {
+			t.Errorf("%s: %d sends and %v", name, d.sent()-before, err)
+		}
 	}
 }

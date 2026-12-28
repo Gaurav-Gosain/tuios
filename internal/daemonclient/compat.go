@@ -38,6 +38,9 @@ type DaemonHandshake struct {
 	// takes a pane's token with pane-grants. False for a daemon from before
 	// pane grants.
 	PaneGrants bool `json:"pane_grants"`
+	// Expect says the verbs that act on a pane take expect, the state of the
+	// pane that the caller saw. An older daemon refuses the parameter.
+	Expect bool `json:"expect"`
 	// OS is the daemon's GOOS. Empty for a daemon from before it was sent.
 	OS string `json:"os"`
 	// Instance names this run of the daemon. It is another after a restart

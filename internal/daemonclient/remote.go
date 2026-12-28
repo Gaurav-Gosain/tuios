@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -22,19 +24,38 @@ type Remote struct {
 	mu sync.Mutex
 	vc *VerbClient
 
+	conditionsRun string
+	conditions    bool
+
 	hmu   sync.Mutex
 	human *VerbClient
 	nonce string
+
+	redial chan struct{}
 }
 
 // NewRemote returns a Remote that opens its connections on t and announces
 // clientVersion in each hello. It opens nothing until the first call.
 func NewRemote(t Transport, clientVersion string) *Remote {
-	return &Remote{t: t, version: clientVersion}
+	return &Remote{t: t, version: clientVersion, redial: make(chan struct{}, 1)}
 }
 
 // Transport returns the transport the Remote opens its connections on.
 func (r *Remote) Transport() Transport { return r.t }
+
+// Instance names the run of the daemon that answered the last Call, or is
+// empty when it is not known.
+func (r *Remote) Instance() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.vc == nil {
+		return ""
+	}
+	if d := r.vc.Daemon(); d != nil {
+		return d.Instance
+	}
+	return ""
+}
 
 const remoteDialTimeout = 20 * time.Second
 
@@ -43,21 +64,84 @@ func (r *Remote) dial(ctx context.Context, human bool) (*VerbClient, error) {
 	if err != nil {
 		return nil, &verbNotSentError{err}
 	}
-	return NewConn(conn, r.version)
+	vc, err := NewConn(conn, r.version)
+	if m, ok := errors.AsType[*ProtocolMismatchError](err); ok && m.DaemonProtocol == 0 && IsConnectionGone(m.Cause) {
+		return nil, &verbNotSentError{errfmt.Errorf("%w: %w", ErrNoHello, m.Cause)}
+	}
+	return vc, err
 }
+
+// ErrNoHello says the connection to the daemon ended before the daemon
+// answered the hello.
+var ErrNoHello = errors.New("the connection closed before tuios answered")
 
 // Call runs one verb on the shared connection and decodes its result into
 // out, when out is not nil. A connection that broke is dropped, and the
 // call goes again on a new one only when the daemon never got it.
 func (r *Remote) Call(verb string, params, out any) error {
-	raw, err := r.callRaw(verb, params)
-	if err != nil || out == nil {
-		return err
-	}
-	return jsonx.Unmarshal(raw, out)
+	return r.CallAs("", verb, params, out)
 }
 
-func (r *Remote) callRaw(verb string, params any) (json.RawMessage, error) {
+// CallAs is Call for one run of the daemon. When instance is not empty and
+// another run answers, it gives ErrOtherDaemon and sends nothing. The daemon
+// compares the if_ parameters when it makes the change, and an older daemon
+// refuses the call for them. KnowsConditions tells the two apart.
+func (r *Remote) CallAs(instance, verb string, params, out any) error {
+	_, err := r.CallRun(instance, verb, params, out)
+	return err
+}
+
+// CallRun is CallAs that also gives the run of the daemon that answered, for a
+// list whose numbers mean nothing in another run.
+func (r *Remote) CallRun(instance, verb string, params, out any) (string, error) {
+	raw, run, err := r.callRaw(instance, verb, params)
+	if err != nil || out == nil {
+		return run, err
+	}
+	return run, jsonx.Unmarshal(raw, out)
+}
+
+// KnowsConditions says whether the run instance of the daemon compares the if_
+// parameters: if_session_id, if_holder, if_stage_at and if_no_question. The
+// daemon tells it once for each run, and one that gives no name for its run is
+// older than they are.
+func (r *Remote) KnowsConditions(instance string) (bool, error) {
+	r.mu.Lock()
+	run, knows := r.conditionsRun, r.conditions
+	if r.vc == nil || run == "" || r.vc.Daemon() == nil || r.vc.Daemon().Instance != run {
+		run = ""
+	}
+	r.mu.Unlock()
+	if run != "" && (instance == "" || instance == run) {
+		return knows, nil
+	}
+	var out struct {
+		Codes []struct {
+			Code string `json:"code"`
+		} `json:"error_codes"`
+	}
+	run, err := r.CallRun(instance, "list-verbs", map[string]any{"verb": "cancel-queued"}, &out)
+	if err != nil {
+		return false, err
+	}
+	knows = false
+	for _, c := range out.Codes {
+		knows = knows || run != "" && c.Code == ErrVerbConditionFailed
+	}
+	r.mu.Lock()
+	r.conditionsRun, r.conditions = run, knows
+	r.mu.Unlock()
+	return knows, nil
+}
+
+func otherRun(instance string, d *DaemonHandshake) error {
+	if instance == "" || d != nil && d.Instance == instance {
+		return nil
+	}
+	return ErrOtherDaemon
+}
+
+func (r *Remote) callRaw(instance, verb string, params any) (json.RawMessage, string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for attempt := 0; ; attempt++ {
@@ -66,21 +150,28 @@ func (r *Remote) callRaw(verb string, params any) (json.RawMessage, error) {
 			vc, err := r.dial(ctx, false)
 			cancel()
 			if err != nil {
-				return nil, err
+				return nil, "", err
 			}
 			r.vc = vc
 		}
-		raw, err := r.vc.Call(verb, params)
+		if err := otherRun(instance, r.vc.Daemon()); err != nil {
+			return nil, "", err
+		}
+		raw, err := r.vc.Call(verb, forDaemon(r.vc.Daemon(), params))
 		if err == nil {
-			return raw, nil
+			run := ""
+			if d := r.vc.Daemon(); d != nil {
+				run = d.Instance
+			}
+			return raw, run, nil
 		}
 		if _, ok := errors.AsType[*VerbCallError](err); ok && !VerbNotSent(err) {
-			return nil, err
+			return nil, "", err
 		}
 		_ = r.vc.Close()
 		r.vc = nil
 		if attempt > 0 || !VerbNotSent(err) {
-			return nil, err
+			return nil, "", err
 		}
 	}
 }
@@ -93,6 +184,11 @@ func (r *Remote) callRaw(verb string, params any) (json.RawMessage, error) {
 // or when the link that carried it ends.
 func (r *Remote) CallHuman(verb string, params map[string]any, out any) error {
 	return r.callHuman(verb, params, out, nil)
+}
+
+// CallHumanAs is CallHuman for one run of the daemon, as CallAs is Call.
+func (r *Remote) CallHumanAs(instance, verb string, params map[string]any, out any) error {
+	return r.callHuman(verb, params, out, func(d *DaemonHandshake) error { return otherRun(instance, d) })
 }
 
 func (r *Remote) callHuman(verb string, params map[string]any, out any, before func(d *DaemonHandshake) error) error {
@@ -113,7 +209,7 @@ func (r *Remote) callHuman(verb string, params map[string]any, out any, before f
 				return err
 			}
 		}
-		raw, err := r.human.Call(verb, p)
+		raw, err := r.human.Call(verb, forDaemon(r.human.Daemon(), p))
 		if err == nil {
 			if out == nil {
 				return nil
@@ -192,6 +288,9 @@ type PromptAnswer struct {
 	PromptID string
 	// Risk are the risk rules the person saw and accepted.
 	Risk []string
+	// Instance, when set, is the only run of the daemon the answer may go to.
+	// Another run gives ErrOtherDaemon, and nothing is sent.
+	Instance string
 }
 
 // PromptResult is what came of an answer.
@@ -219,13 +318,13 @@ func (r *Remote) Answer(sess, window string, a PromptAnswer) (PromptResult, erro
 		params["risk_ack"] = a.Risk
 	}
 	var res PromptResult
-	err := r.CallHuman("respond", params, &res)
+	err := r.CallHumanAs(a.Instance, "respond", params, &res)
 	return res, err
 }
 
-// ErrOtherDaemon says that the daemon is not the run that a message went to
-// before, so it cannot tell whether it has the message.
-var ErrOtherDaemon = errors.New("the daemon started again since the message was sent")
+// ErrOtherDaemon says that the daemon is not the run that a call is for: it
+// started again since then.
+var ErrOtherDaemon = errors.New("the daemon started again")
 
 // QueuedPrompt is a message for an agent's queue. The daemon takes a second
 // message of the same ID as the first one, while the same run of the daemon
@@ -241,6 +340,8 @@ type QueuedPrompt struct {
 	// Sending runs right before each send with the run of the daemon that
 	// gets the message. An error stops the send.
 	Sending func(instance string) error
+	// Expect names the agent that the message is for.
+	Expect Expect
 }
 
 // QueuePrompt queues a message as the person and returns the entry's id.
@@ -260,21 +361,18 @@ func (r *Remote) QueuePrompt(q QueuedPrompt) (string, error) {
 	if q.ID != "" {
 		params["client_id"] = q.ID
 	}
+	params = q.Expect.On(params)
 	var out struct {
 		ID string `json:"id"`
 	}
 	err := r.callHuman("queue-prompt", params, &out, func(d *DaemonHandshake) error {
-		instance := ""
-		if d != nil {
-			instance = d.Instance
+		if err := otherRun(q.Instance, d); err != nil || q.Sending == nil {
+			return err
 		}
-		if q.Instance != "" && q.Instance != instance {
-			return ErrOtherDaemon
+		if d == nil {
+			return q.Sending("")
 		}
-		if q.Sending != nil {
-			return q.Sending(instance)
-		}
-		return nil
+		return q.Sending(d.Instance)
 	})
 	return out.ID, err
 }
@@ -310,9 +408,18 @@ const (
 	WatchDown = "watch-down"
 )
 
+// Redial makes a Watch that waits to dial again dial now. An app calls it when
+// its link is up again.
+func (r *Remote) Redial() {
+	select {
+	case r.redial <- struct{}{}:
+	default:
+	}
+}
+
 // Watch follows the daemon's events of the given types until ctx ends,
-// dialing again after a lost connection, with a wait that grows to 15 s.
-// It calls fn on its own goroutine.
+// dialing again after a lost connection, with a wait that grows to 15 s
+// (Redial ends the wait). It calls fn on its own goroutine.
 func (r *Remote) Watch(ctx context.Context, types []string, fn func(Event)) {
 	wait := time.Second
 	for ctx.Err() == nil {
@@ -331,9 +438,11 @@ func (r *Remote) Watch(ctx context.Context, types []string, fn func(Event)) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-r.redial:
+			wait = time.Second
 		case <-time.After(wait):
+			wait = min(wait*2, 15*time.Second)
 		}
-		wait = min(wait*2, 15*time.Second)
 	}
 }
 
@@ -347,7 +456,7 @@ func (r *Remote) watchOnce(ctx context.Context, types []string, fn func(Event)) 
 	defer vc.Close()
 	stop := context.AfterFunc(ctx, func() { _ = vc.Close() })
 	defer stop()
-	if _, err := vc.Call("subscribe", map[string]any{"types": types}); err != nil {
+	if err := subscribe(vc, types); err != nil {
 		return false, err
 	}
 	fn(Event{Type: WatchUp})
@@ -362,6 +471,21 @@ func (r *Remote) watchOnce(ctx context.Context, types []string, fn func(Event)) 
 		}
 		ev.Raw = append(json.RawMessage(nil), line...)
 		fn(ev)
+	}
+}
+
+func subscribe(vc *VerbClient, types []string) error {
+	for {
+		_, err := vc.Call("subscribe", map[string]any{"types": types})
+		ve, ok := errors.AsType[*VerbCallError](err)
+		if !ok || ve.Code != "invalid_params" || ve.Hint == nil || len(ve.Hint.Accepted) == 0 {
+			return err
+		}
+		known := slices.DeleteFunc(slices.Clone(types), func(t string) bool { return !slices.Contains(ve.Hint.Accepted, t) })
+		if len(known) == 0 || len(known) == len(types) {
+			return err
+		}
+		types = known
 	}
 }
 
@@ -401,10 +525,30 @@ func (r *Remote) Close() error {
 
 // SessionRow is one session as list-sessions gives it.
 type SessionRow struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Dir        string `json:"dir"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Dir is the name of the folder, for a label. It is no path.
+	Dir string `json:"dir"`
+	// Cwd is the folder. An older daemon does not send it.
+	Cwd        string `json:"cwd"`
 	LastActive int64  `json:"last_active"`
+}
+
+// Folder is the path of the folder of the session, or nothing when the daemon
+// did not send a path.
+func (s SessionRow) Folder() string {
+	for _, p := range []string{s.Cwd, s.Dir} {
+		if WholePath(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+// WholePath says if p names a place from the root of a machine. The machine can
+// have another system than this one.
+func WholePath(p string) bool {
+	return strings.HasPrefix(p, "/") || len(p) > 2 && p[1] == ':' && (p[2] == '\\' || p[2] == '/')
 }
 
 // Sessions lists the daemon's sessions.

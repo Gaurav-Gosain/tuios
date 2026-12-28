@@ -256,6 +256,9 @@ func (l hostLink) Down() time.Duration { return l.c.Down() }
 
 func (l hostLink) Kind() string { return l.c.Kind() }
 
+// Link returns the host link for this client.
+func (c *Client) Link() federation.StreamLink { return hostLink{c} }
+
 type hostLink struct{ c *Client }
 
 func (l hostLink) OpenStream(ctx context.Context, info federation.StreamOpen) (io.ReadWriteCloser, error) {
@@ -327,24 +330,8 @@ func (l *linkConn) Read(p []byte) (int, error) {
 func (l *linkConn) CloseWrite() error { return l.Stream.CloseWrite() }
 
 func readLinkAnswer(r io.Reader) error {
-	br := byteReader{r: r}
-	t, err := binary.ReadUvarint(&br)
+	e, err := readAnswer(r)
 	if err != nil {
-		return err
-	}
-	n, err := binary.ReadUvarint(&br)
-	if err != nil {
-		return err
-	}
-	if frame.Type(t) != frame.TypeError || n > maxLinkAnswer {
-		return errfmt.Errorf("%w: the first frame is not an answer", ErrLinkRefused)
-	}
-	body := make([]byte, n)
-	if _, err := io.ReadFull(r, body); err != nil {
-		return err
-	}
-	var e session.ErrorMsg
-	if err := e.Decode(body); err != nil {
 		return err
 	}
 	if e.Code == session.CodeOK {
@@ -359,6 +346,29 @@ func readLinkAnswer(r io.Reader) error {
 		return &federation.LinkRefusal{Reason: reason, Err: ErrLinkRefused}
 	}
 	return errfmt.Errorf("%w: %s", ErrLinkRefused, reason)
+}
+
+func readAnswer(r io.Reader) (session.ErrorMsg, error) {
+	var e session.ErrorMsg
+	br := byteReader{r: r}
+	t, err := binary.ReadUvarint(&br)
+	if err != nil {
+		return e, err
+	}
+	n, err := binary.ReadUvarint(&br)
+	if err != nil {
+		return e, err
+	}
+	if frame.Type(t) != frame.TypeError || n > maxLinkAnswer {
+		return e, errfmt.Errorf("%w: the first frame is not an answer", ErrLinkRefused)
+	}
+	body := make([]byte, n)
+	if _, err := io.ReadFull(r, body); err != nil {
+		return e, err
+	}
+	err = e.Decode(body)
+	e.Message = trplink.CleanReason(e.Message)
+	return e, err
 }
 
 type byteReader struct{ r io.Reader }

@@ -28,17 +28,25 @@ type LinkLead struct {
 
 // Agent is one row of list-agents.
 type Agent struct {
-	Parent         *AgentParent   `json:"parent,omitempty"`
-	StartedBy      *PaneRef       `json:"started_by,omitempty"`
-	LinkLead       *LinkLead      `json:"link_lead,omitempty"`
-	Window         string         `json:"window_id"`
-	Session        string         `json:"session"`
-	Name           string         `json:"name"`
-	Harness        string         `json:"harness_id"`
-	State          string         `json:"state"`
-	StateAt        int64          `json:"agent_state_at"` // unix nanoseconds
-	Message        string         `json:"message"`
-	Reason         string         `json:"reason"`
+	Parent    *AgentParent `json:"parent,omitempty"`
+	StartedBy *PaneRef     `json:"started_by,omitempty"`
+	LinkLead  *LinkLead    `json:"link_lead,omitempty"`
+	Window    string       `json:"window_id"`
+	Session   string       `json:"session"`
+	Name      string       `json:"name"`
+	Harness   string       `json:"harness_id"`
+	// AgentSessionID is the conversation of the agent, or empty when the
+	// harness does not tell it.
+	AgentSessionID string `json:"agent_session_id"`
+	State          string `json:"state"`
+	StateAt        int64  `json:"agent_state_at"` // unix nanoseconds
+	Message        string `json:"message"`
+	Reason         string `json:"reason"`
+	LastHeard      int64  `json:"last_heard_at"` // unix nanoseconds
+	// QuietSince is when a working agent said something last, when it has been
+	// quiet for so long that the daemon does not know its state. It is 0 for
+	// every other agent. appui sets it.
+	QuietSince     int64          `json:"quiet_since,omitempty"`
 	Cwd            string         `json:"cwd"`
 	Source         string         `json:"source"`
 	Confidence     string         `json:"confidence"`
@@ -55,6 +63,16 @@ type Agent struct {
 	SubagentList   []SubagentInfo `json:"subagent_list"`
 	// Program is the pane's OSC 7501 records, as list-agents sends them.
 	Program []map[string]any `json:"program_status"`
+	// Context says how full the context of the agent is, nil when the harness
+	// does not say it.
+	Context *AgentContext `json:"context"`
+}
+
+// AgentContext is how much of its context an agent used.
+type AgentContext struct {
+	Tokens  int64 `json:"tokens"`
+	Window  int64 `json:"window"`
+	Percent *int  `json:"percent"`
 }
 
 // SubagentInfo is one subagent of an agent's pane, as list-agents reports it
@@ -81,6 +99,7 @@ const (
 	AgentNeedsInput = "needs_input"
 	AgentErrored    = "errored"
 	AgentIdle       = "idle"
+	AgentUnknown    = "unknown"
 )
 
 // HostReport is a linked machine as list-hosts reports it. Every field but
@@ -303,6 +322,9 @@ type ApprovalReply struct {
 	// PlanSHA and EditSHA are the digests of the plan or the edit the
 	// person read, as Approval gave them. An allow of either needs its own.
 	PlanSHA, EditSHA string
+	// Instance, when set, is the only run of the daemon the answer may go to.
+	// Another run gives ErrOtherDaemon, and nothing is sent.
+	Instance string
 }
 
 // ReplyApproval answers a held approval as the person. An allow names the
@@ -334,11 +356,11 @@ func (r *Remote) Decide(it AttentionItem, a ApprovalReply) error {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
 	}
-	if err := r.CallHuman("reply-approval", p, &out); err != nil {
+	if err := r.CallHumanAs(a.Instance, "reply-approval", p, &out); err != nil {
 		return err
 	}
 	if out.Applied != nil && !*out.Applied && out.Decision == a.Decision && a.Message != "" {
-		return errors.New("Someone already answered. The daemon did not send your message.") //nolint:staticcheck // ST1005: the screen shows these sentences as they are
+		return ErrMessageLate
 	}
 	return answerStands(out.Applied, out.Decision, out.Reason, a.Decision)
 }
@@ -357,6 +379,10 @@ func (r *Remote) AnswerAsk(it AttentionItem, answer string) error {
 	}
 	return answerStands(out.Applied, out.Answer, out.Reason, answer)
 }
+
+// ErrMessageLate says that another device gave the same answer first, so the
+// words that came with this one go nowhere.
+var ErrMessageLate = errors.New("Someone already answered. The daemon did not send your message.") //nolint:staticcheck // ST1005: the screen shows these sentences as they are
 
 func answerStands(applied *bool, stands, reason, want string) error {
 	switch {

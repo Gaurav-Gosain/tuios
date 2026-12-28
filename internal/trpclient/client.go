@@ -36,6 +36,11 @@ import (
 type Options struct {
 	// Addr is the server, as host:port.
 	Addr string
+	// Dial, when set, opens each connection in place of the client's own
+	// dialer: the first one, and the one after a loss. It picks among several
+	// addresses of the server, and checks the pin on each. quic asks for a
+	// QUIC connection and nothing else.
+	Dial func(ctx context.Context, quic bool) (transport.Conn, error)
 	// Pin is the pin of the server key. The client refuses a server with
 	// another key.
 	Pin transport.Pin
@@ -75,6 +80,10 @@ type Options struct {
 	// Zero means 10 seconds. Each failed try doubles the wait, up to 5
 	// minutes.
 	UpgradeAfter time.Duration
+	// Beat is how often the client pings the server. A server that is silent
+	// for two beats is lost, and the client connects again. Zero means
+	// session.HeartbeatInterval.
+	Beat time.Duration
 }
 
 // ErrSessionLost reports a resume the server refused because it no longer
@@ -104,6 +113,7 @@ type Client struct {
 	conn  transport.Conn
 	caps  uint64
 	ctl   *control
+	rest  bool
 	up    chan struct{}
 	down  chan struct{}
 	token []byte
@@ -147,6 +157,9 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 		bridges:  map[uint64]*bridge{},
 		links:    map[*linkresume.Conn]struct{}{},
 		cleanup:  func() {},
+	}
+	if c.interval == 0 {
+		c.interval = opts.Beat
 	}
 	c.signers = opts.Signers
 	if c.signers == nil && len(opts.Token) == 0 {
@@ -232,10 +245,21 @@ func (c *Client) panes() []session.PaneSeq {
 	return out
 }
 
+func (c *Client) open(ctx context.Context, quic bool) (transport.Conn, error) {
+	switch {
+	case c.opts.Dial != nil:
+		conn, err := c.opts.Dial(ctx, quic)
+		return conn, cleanErr(err)
+	case quic:
+		return dial(ctx, &transport.Dialer{Pin: c.opts.Pin, NoTCP: true}, c.opts.Addr)
+	}
+	return dial(ctx, c.dialer, c.opts.Addr)
+}
+
 func (c *Client) connect(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	conn, err := dial(ctx, c.dialer, c.opts.Addr)
+	conn, err := c.open(ctx, false)
 	if err != nil {
 		if errors.Is(err, transport.ErrPinMismatch) {
 			return errfmt.Errorf("the key of the server at %s does not match the pin %s. Someone may be in the path, or the server has a new key. Check the server with 'tuios server pin' and run 'tuios connect --forget %s' if you trust the new key: %w", c.opts.Addr, c.opts.Pin, c.opts.Addr, err)
@@ -285,6 +309,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	c.mu.Lock()
 	old := c.conn
 	c.conn, c.ctl, c.token, c.sid, c.caps, c.node = conn, ctl, cs.ResumeToken, cs.ID, cs.Caps, cs.Node
+	setRest(ctl, c.rest)
 	select {
 	case <-c.up:
 	default:
@@ -419,6 +444,23 @@ func (c *Client) Down() time.Duration {
 	return time.Since(c.lostAt)
 }
 
+// Rest makes the pings slow while nobody looks at the program. A lost server
+// shows after two beats of session.HeartbeatInterval then.
+func (c *Client) Rest(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.rest = on
+	if c.ctl != nil {
+		setRest(c.ctl, on)
+	}
+}
+
+func setRest(ctl any, on bool) {
+	if r, ok := ctl.(interface{ Rest(on bool) }); ok {
+		r.Rest(on)
+	}
+}
+
 // Reconnect drops the connection now, so the client connects again and
 // resumes the session. A heartbeat that got no answer calls it. It does
 // nothing while the client has no connection.
@@ -464,32 +506,53 @@ func (c *Client) upgrade(tcp transport.Conn) {
 }
 
 func (c *Client) moveToQUIC(tcp transport.Conn) bool {
-	d := &transport.Dialer{Pin: c.opts.Pin, NoTCP: true}
 	ctx, cancel := context.WithTimeout(c.ctx, upgradeDial)
 	defer cancel()
-	qc, err := dial(ctx, d, c.opts.Addr)
+	qc, err := c.open(ctx, true)
 	if err != nil {
 		return false
 	}
-	c.connMu.Lock()
-	defer c.connMu.Unlock()
-	c.mu.Lock()
-	same := c.conn == tcp
-	c.mu.Unlock()
-	if !same || tcp.Context().Err() != nil {
-		_ = qc.CloseWithError(session.CodeOK, "")
+	switch err := c.move(ctx, tcp, qc); {
+	case errors.Is(err, errMoved), errors.Is(err, ErrSessionLost):
 		return true
-	}
-	if err := c.establish(ctx, qc); err != nil {
-		if errors.Is(err, ErrSessionLost) {
-			c.fail(err)
-			return true
-		}
+	case err != nil:
 		return false
 	}
 	c.opts.Logf("trp: moved the session to %s from TCP to QUIC", c.opts.Addr)
 	return true
 }
+
+var errMoved = errors.New("the session has another connection by now")
+
+func (c *Client) move(ctx context.Context, from, to transport.Conn) error {
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	c.mu.Lock()
+	same := c.conn == from
+	c.mu.Unlock()
+	if !same || from.Context().Err() != nil {
+		_ = to.CloseWithError(session.CodeOK, "")
+		return errMoved
+	}
+	err := c.establish(ctx, to)
+	if errors.Is(err, ErrSessionLost) {
+		c.fail(err)
+	}
+	return err
+}
+
+// MoveTo moves the session to conn, another connection to the same server,
+// while the one it has still works. The link streams go on. When it fails,
+// conn is closed and the session stays where it is.
+func (c *Client) MoveTo(ctx context.Context, conn transport.Conn) error {
+	c.mu.Lock()
+	from := c.conn
+	c.mu.Unlock()
+	return c.move(ctx, from, conn)
+}
+
+// Done is closed when the client ended: after Close, or when it gave up.
+func (c *Client) Done() <-chan struct{} { return c.ctx.Done() }
 
 func (c *Client) failLinks(err error) {
 	c.pmu.Lock()
