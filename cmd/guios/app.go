@@ -961,7 +961,7 @@ func (a *App) termOptions(id string, conn *gated) terminal.Options {
 				go conn.FetchHistory(t)
 			}
 		},
-		OpenLink: func(link string) bool { return a.openLink(id, link) },
+		OpenLink: func(link string) bool { return a.openPaneLink(id, link) },
 		OnPaste: func(d transfer.Data) bool {
 			if a.viewerBlocks(id) || a.pasteImage(id, d) {
 				return true
@@ -1173,6 +1173,17 @@ func vibrancyFor(s settings.Settings) mygo.Vibrancy {
 
 var lineSuffix = regexp.MustCompile(`(:\d+){1,2}$`)
 
+func (a *App) openPaneLink(id, link string) bool {
+	if a.openLink(id, link) {
+		return true
+	}
+	if hints.OpenableScheme(link) {
+		return false
+	}
+	a.toast(locales.LinkNoFile(link))
+	return true
+}
+
 func (a *App) openLink(id, link string) bool {
 	if h := a.hostOf(id); h.remote() {
 		if u, err := url.Parse(link); err == nil && strings.Contains(link, "://") {
@@ -1199,6 +1210,10 @@ func (a *App) openLink(id, link string) bool {
 	}
 	if scheme != "" {
 		return a.openSchemeLink(id, link, scheme)
+	}
+	if name, _, found := strings.Cut(link, ":"); found && !strings.ContainsAny(name, "/\\") {
+		a.toast(locales.LinkRefused(name))
+		return true
 	}
 	return false
 }
@@ -1229,8 +1244,15 @@ func linkScheme(link string) string {
 	return strings.ToLower(u.Scheme)
 }
 
+func networkPath(goos, path string) bool {
+	return goos == "windows" && len(path) > 1 && strings.ContainsRune("/\\", rune(path[0])) && strings.ContainsRune("/\\", rune(path[1]))
+}
+
 func (a *App) resolvePath(id, link string) string {
 	path := lineSuffix.ReplaceAllString(link, "")
+	if networkPath(runtime.GOOS, path) {
+		return ""
+	}
 	if strings.HasPrefix(path, "~/") || runtime.GOOS == "windows" && strings.HasPrefix(path, `~`) {
 		path = filepath.Join(proto.Home(), path[2:])
 	}

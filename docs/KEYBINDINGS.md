@@ -307,14 +307,18 @@ drag when the pointer moves more than the drag threshold
 
 After the drop, the pane has the focus and the mode does not change.
 
-tuios quotes the path for the program in the pane. It knows sh, bash, rbash,
-zsh, dash, ksh, ksh93, mksh, lksh, oksh, loksh, pdksh, posh, yash, ash, hush,
-fish, nu, csh, PowerShell, elvish and cmd. Other programs get POSIX single
-quotes, except a name with a backslash before a quote or another backslash, or
-ending in a backslash, which gets its quotes and backslashes written outside
-the single quotes, so fish behind tmux or script reads it as a POSIX shell
-does. A folder path ends in `/`. A space follows the path, so you can
-type the next word. Hold `Alt` when you release a folder to type a cd to it.
+tuios quotes the path for the program in the pane:
+
+- sh, bash, zsh, dash, ksh and the other POSIX shells, fish, nu, csh, tcsh,
+  PowerShell, elvish and cmd each get their own quotes.
+- An agent, such as claude or codex, gets the path as text for its prompt. No
+  shell reads it, so a name such as `what's up!.png` is fine. A character that
+  changes the direction of text shows as its code.
+- Any other program, such as tmux or an editor, can have any shell behind it.
+  It gets quotes that every one of these shells reads the same way.
+
+A name that starts with `-` gets `./` in front. A folder path ends in `/`. A
+space follows the path, so you can type the next word. Hold `Alt` when you release a folder to type a cd to it.
 The path goes in as a paste. A program that turned on bracketed paste gets it
 as one paste.
 
@@ -325,6 +329,9 @@ why.
 - The pane runs ssh or mosh, or its shell reports a folder on another machine.
 - The file is in a listing from another machine.
 - The name holds a line break or a control character.
+- The name holds characters that the shell in the pane, or one of the shells
+  that can be behind the program, cannot take safely. An example is a name with
+  both `'` and `"` in a pane that runs tmux. Rename the file, or type the path.
 - The pane is in copy mode.
 
 A drag onto a pane never copies or moves the file. To turn the drag off, set

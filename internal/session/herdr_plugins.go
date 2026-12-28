@@ -70,7 +70,13 @@ func (d *Daemon) herdrPluginCall(cs *connState, method string, params json.RawMe
 func fromPluginErr(e *herdrplugin.Error) *herdrError { return herdrErr(e.Code, e.Msg) }
 
 func (d *Daemon) herdrPluginTrust(cs *connState, method string, params json.RawMessage) *herdrError {
-	if cs == nil || (!cs.viaLink && d.mayActAsHuman(cs)) {
+	if cs == nil {
+		return nil
+	}
+	if !cs.viaLink && d.mayActAsHuman(cs) {
+		if method != "plugin.restart" && d.mayBePane(cs) {
+			return herdrErr("forbidden", doubtText(method+" is refused")+". Nothing was changed")
+		}
 		return nil
 	}
 	ok, why := d.pluginConfirmed(cs, method, params)
@@ -296,6 +302,9 @@ func (d *Daemon) herdrPluginLink(cs *connState, params json.RawMessage) (any, *h
 	p, perr := herdrplugin.Load(in.Path)
 	if perr != nil {
 		return nil, fromPluginErr(perr)
+	}
+	if herr := d.pluginStillConfirmed(cs, params, p); herr != nil {
+		return nil, herr
 	}
 	enable := in.Enabled == nil || *in.Enabled
 	dir := p.PluginRoot
@@ -663,12 +672,11 @@ func (d *Daemon) herdrPluginPaneOpen(cs *connState, params json.RawMessage) (any
 		return nil, herdrFromVerb(verr, "plugin_pane_open_failed")
 	}
 	if e.Plugin.Format == herdrplugin.FormatTuios {
-		g := d.manager.grants.defaults()
-		if grants != nil {
-			g = *grants
+		rules := d.manager.grants.rules()
+		if grants == nil {
+			grants = &rules.pane
 		}
-		g = g.expand() & grantsFromNames(e.Plugin.Held).expand() &^ GrantUI
-		grants = &g
+		grants = rules.rights(birthAsk{asked: grants, caps: []Grants{grantsFromNames(e.Plugin.Held)}}).held
 	}
 	focus := in.Focus || popup || placement == herdrplugin.PlacementZoomed
 	opts := NewWindowOptions{
@@ -810,7 +818,7 @@ func (d *Daemon) herdrPluginPaneClose(cs *connState, params json.RawMessage) (an
 func (d *Daemon) herdrPopupClose(cs *connState, _ json.RawMessage) (any, *herdrError) {
 	var sess *Session
 	var win WindowState
-	if window, _ := d.placePaneWindow(cs); window != "" {
+	if _, window := d.peerPane(cs).pane(); window != "" {
 		if s := d.sessionHoldingWindow(window); s != nil {
 			if w, ok := findWindowState(s.GetState(), window); ok && w.Popup && !w.Scratch {
 				sess, win = s, w

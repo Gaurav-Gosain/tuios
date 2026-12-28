@@ -527,9 +527,11 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 	mail, wakes := d.snapshotMail()
 	dr := handoffDaemon{
 		SocketPath:   d.manager.SocketPath(),
+		Limits:       d.limitsInForce().saved(),
 		Listeners:    map[string]int{},
 		LockFD:       -1,
 		PaneTokenKey: d.manager.paneTokenKey,
+		PaneProofs:   d.manager.paneProofs,
 		Events:       d.events.handoffState(),
 		Mail:         mail,
 		MailWakes:    wakes,
@@ -734,6 +736,7 @@ func handoffWallTime(tick int64, now time.Time) int64 {
 
 func (s *Session) handoffRecord() handoffSession {
 	st := s.liveState(false)
+	st.SaysGrantsBy = true
 	rec := handoffSession{
 		Crew:            s.crew.snapshot(),
 		CrewBegan:       s.crew.starts(),

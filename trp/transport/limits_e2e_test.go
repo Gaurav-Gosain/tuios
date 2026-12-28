@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -104,8 +105,8 @@ func TestE2EServerTakesOneStreamBeforeAdmit(t *testing.T) {
 	}
 }
 
-// The listener closes a connection over the per-address cap before the TLS
-// handshake.
+// An address that has all its places gets no more until one of them is past its
+// four seconds, and a dial that waits for that gets in.
 func TestE2EListenerCapsPendingPerHost(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -131,7 +132,7 @@ func TestE2EListenerCapsPendingPerHost(t *testing.T) {
 	d := &Dialer{Pin: id.Pin(), NoQUIC: true}
 	ok := 0
 	var conns []Conn
-	for range 6 {
+	for range 3 {
 		c, err := d.Dial(ctx, ln.Addr().String())
 		if err == nil {
 			ok++
@@ -141,10 +142,25 @@ func TestE2EListenerCapsPendingPerHost(t *testing.T) {
 	if ok != 3 {
 		t.Fatalf("%d connections from one address got through, want 3", ok)
 	}
-	sc := <-held
-	Admit(sc)
-	if _, err := d.Dial(ctx, ln.Addr().String()); err != nil {
-		t.Fatalf("an admitted connection still holds its slot: %v", err)
+	if _, err := d.dialOnce(ctx, ln.Addr().String()); !errors.Is(err, ErrDialRefused) {
+		t.Fatalf("a dial over the cap gives %v, want ErrDialRefused", err)
+	}
+	c, err := d.Dial(ctx, ln.Addr().String())
+	if err != nil {
+		t.Fatalf("a dial over the cap never got a place: %v", err)
+	}
+	conns = append(conns, c)
+	open := 0
+	for range 4 {
+		sc := <-held
+		select {
+		case <-sc.Context().Done():
+		case <-time.After(300 * time.Millisecond):
+			open++
+		}
+	}
+	if open != 3 {
+		t.Fatalf("%d connections from one address stay open, want 3", open)
 	}
 	for _, c := range conns {
 		_ = c.CloseWithError(0, "")

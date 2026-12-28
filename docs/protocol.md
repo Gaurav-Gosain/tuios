@@ -2529,6 +2529,10 @@ and no error; under `own` it then reaches no session at all. Over a link the
 kernel's answer is the local proxy's, and tokens are never good there, so a
 restricted link connection reaches nothing under `own`.
 
+A connection that proves a pane also has only the grants of that pane, for as
+long as it is open. A verb that the pane may not call is refused with
+`forbidden`, also for a client that runs outside every pane.
+
 A later call may narrow further (turn on `read_only`, or go from `all` to
 `own`) and never widen: lifting `read_only`, going back to `all`, or naming
 another pane is refused with `forbidden`, and the connection keeps the
@@ -2582,6 +2586,12 @@ Under `own`:
   set to the caller's pane, and a different `from` is refused.
   `read-agent-messages` may name only the caller's own inbox in `to`.
 
+- `artifact-list` gives only what was shown in a session in reach.
+- `get-task-dispatch` gives the boards of the sessions in reach, and the board
+  of the project of the caller's folder without `verify`, `preset` and `note`.
+- `set-task-dispatch` changes only the board of a session in reach. `project`,
+  `resume`, `quiet` and `cap` are refused. `pause` is allowed.
+
 This scopes what goes through a restricted connection. A process in a pane can
 still open a connection of its own with the tuios CLI and not restrict it; a
 harness's shell tool can do that. What the restriction bounds is the MCP
@@ -2626,6 +2636,45 @@ A pane can never hand out more than it holds. From a pane that does not hold
 and a `grants` the caller does not hold is `forbidden`. `admin` cannot give
 `respond`. A link or a pane run for another machine cannot give `respond`.
 
+An agent that another agent started, with the grants that tuios gives it, may
+also call `new-window` for a terminal in its own session. So may a pane that it
+opened this way. The new pane holds the caller's own grants and folder limit,
+never access that the person gave on request. `[agents] max_depth` counts it.
+The pane opens at the cap too, but tuios starts no agent there.
+This does not apply under `mode = "strict"`, or to grants that the person set.
+
+tuios reads what the caller holds when the new pane starts, not when the call
+arrives. A caller that lost a grant in between gives only what is left. When a pane
+loses grants, the panes that it opened, the agents that report to it, and the
+ones that they opened, lose them too. This also goes past a pane that closed:
+what it opened holds no more than that pane held last. tuios keeps this over a
+restart and a crash, as long as a saved session has a pane that it opened. A task card follows the
+pane that added it in the same way. When the pane gets grants back, or the
+default gets wider, the panes below it get no more than before.
+
+When the person gives a pane more than the pane above it holds, it keeps
+that. It then does not follow the panes above it.
+
+Over a link, a pane gets no more than the link allows here, also with `grants`
+in the call and under `mode = "open"`. `list` gives `read`. `write` gives
+`write` and `task`. `mail`, `open` and `files` give `mail`, `fan` and
+`files`. All five together give `admin`. A pane that an agent on the other
+machine starts gets no more than an agent here gives its own child.
+When the person allows a link less, or pairs its machine again, each pane that
+was opened over that link is cut to the new policy at once. A pane that the
+person gave more loses only what the link lost. It keeps the grants that did not
+come from the link. The answer of the command and the log name the panes that
+lost grants. If the person allows the link more later, those panes get nothing
+back. `set-pane-grants` gives a pane more.
+
+When `[hosts]` becomes empty in config.toml, each link loses at once what the
+default policy does not give. When the file does not load, the links keep their
+policies and no pane loses grants.
+
+From a pane without `admin`, `start-agent`, `new-worktree` and `fan` take
+only a repository in the folder of that pane, or the repository of its
+session's tuios worktree. A `.git` that is a link counts where the real repository is.
+
 A pane cannot gain grants by typing either. What is typed into a pane runs
 with that pane's grants, so a pane without `admin` that calls `send-text`,
 `send-keys`, `run` or `ask-agent` on any pane but its own is also held to the
@@ -2659,23 +2708,38 @@ How a connection is placed in a pane, strongest first:
    walked up to a pane's shell or matched by its controlling terminal, as
    `request-approval` does. A process does not change panes, so the answer is
    kept for the connection once it names one.
-2. For a process the kernel places inside the daemon's panes but in no pane
-   yet, the `TUIOS_PANE_ID` in its environment, when it names a pane the
-   daemon is still creating. Every local pane is entered in the grant table
-   before its process starts, so a process never runs before its grants hold.
-3. Where the daemon cannot read the peer's pid (Windows, the BSDs), the pane
-   id and token the connection presents with `pane-grants`. The `tuios` CLI
-   does this on every connection it opens from a pane. The token is the
+   A pane that is still being created counts too. Every local pane is entered
+   in the grant table before its process starts, so a process never runs
+   before its grants hold.
+2. For a process that the kernel places in no pane, and where the daemon
+   cannot read the peer's pid (Windows, the BSDs), the pane id and token the
+   connection presents with `pane-grants`. The `tuios` CLI does this on every
+   connection it opens from a pane there, and on Linux and macOS when it does
+   not run on the terminal of the pane, as in tmux. It first calls
+   `pane-grants` with `prove_pane` and sends the token only when `proof`
+   matches it. On Linux and macOS the daemon also reads the id and the token from
+   the environment of the process that connects. The token is the
    `restrict-connection` token: an HMAC of the window id under a key picked at
-   daemon start, so it names one pane and cannot be made for another.
+   daemon start, so it names one pane and cannot be made for another. The saved
+   session holds hashes of the last eight tokens of each pane, and no token.
 
 The daemon places a connection when it accepts it, and pins the process with
-its start time. A connection whose process has exited, or whose pid now names
-another process, is held to the `grants` list of `[agents.permissions]` in no
-session. So is a process the kernel places inside the daemon's panes and in
-none of them, such as a process the daemon starts outside every pane shell
-(a hook, git, or what ssh runs); under `open` it holds `admin`, as a pane on
-the default does. A process placed only by its environment is not held.
+its start time. A connection holds nothing, also not `read`, when its process
+has exited, when its pid now names another process or cannot be read, and when
+its pane is closed. This is the same under `open` and `strict`. A process that
+the daemon starts outside every pane shell, such as git or what ssh runs, holds
+nothing too. A hook, a herdr plugin and a line of `exec` hold the default in no
+session.
+
+`TUIOS_PANE_ID` in the environment is a hint, because any process can set it.
+It places a process in no pane. `TUIOS_WINDOW_ID` is the same. A process that
+names an open pane and has no valid token of it holds nothing. A token from
+before a daemon restart stays valid when the restart brings the pane back. When
+the variables point to no open pane, they say nothing, and the process counts as
+one outside every pane.
+
+A connection speaks for one pane for as long as it is open. A token of
+another pane on it is `forbidden`.
 
 A connection on a link socket whose process runs inside a pane of this
 daemon, or was started by the daemon, is refused with `forbidden` for every
@@ -2690,6 +2754,14 @@ call only the verbs every pane may.
 
 Params:
 
+- `prove_pane`: ask for `proof` that this daemon gave the token of the pane
+  with this id. It is the SHA-256, in hex, of `tuios-pane-proof`, a zero byte
+  and the token. It is absent when no such pane is open.
+- `proof_start`: with `prove_pane`, the first 16 or more characters of the
+  proof that the caller expects. The daemon answers with that proof when it
+  belongs to a token of the pane, also one from before a daemon restart. Else
+  the answer has no proof. Without `proof_start`, the proof is that of the
+  token the pane has now.
 - `pane_id`, `pane_token`: the caller's `$TUIOS_PANE_ID` and
   `$TUIOS_PANE_TOKEN`. Used only where the kernel places the caller in no
   pane; a `pane_id` that disagrees with the kernel is `forbidden`, and so is a
@@ -2714,7 +2786,7 @@ A refusal:
 {"error": {"code": "forbidden",
  "message": "send-text is refused for this pane: writing into the pane's own session needs the write grant",
  "hint": {"verb": "request-access", "command": "tuios request-access write --reason '<why you need it>'",
-  "detail": "Pane 7f3c1a2b holds read, the grants it was given. Nothing was done. To ask the person for it, run tuios request-access write --reason '<why you need it>'. They see your reason and answer in tuios. Do not try another verb or another process to do the same thing. The person can also run tuios set-pane-grants -w 7f3c1a2b --grants <names> in a terminal outside tuios."}}}
+  "detail": "Pane 7f3c1a2b holds read, the grants it got at its start. Nothing was done. To ask the person for it, run tuios request-access write --reason '<why you need it>'. They see your reason and answer in tuios. Do not try another verb or another process to do the same thing. The person can also run tuios set-pane-grants -w 7f3c1a2b --grants <names> in a terminal outside tuios."}}}
 ```
 
 The daemon log records every refusal. For a pane without `admin`, a verb that
@@ -2742,6 +2814,10 @@ widen itself. Refused over a link and for a window on another machine. The
 change applies to the pane's next call; `TUIOS_PANE_GRANTS` in the running
 process is not rewritten. The grants are saved with the window and hold again
 after a restore.
+
+A limit is on the disk before the result comes, for this pane and for each pane
+below it. When tuios cannot save it, the result carries `warning`. It names the
+sessions that are saved and the ones that are not.
 
 Result:
 
@@ -3769,7 +3845,8 @@ pane's window id. Each artifact has `id`, `kind` (`tml` or `screenshot`),
 and `value`. A `screenshot` adds `path` and `format`. The daemon keeps the
 last 20 of each pane, for the last 128 panes that showed something, until it
 restarts. A pane reads its own list with no grant. Another pane's list needs
-the `read` grant and the pane's session in scope.
+the `read` grant, and gives only the artifacts that the pane showed while it
+was in a session in scope.
 
 ### tml-validate
 
@@ -9299,7 +9376,7 @@ they make anything: a refusal names `task` in its hint.
 | `block-task` | Mark the card stuck with `reason`, or lift it with `clear` | `task`; only the card it holds | `write` | `task_changed` |
 | `release-task` | Let the card go and keep its stage | `task`; only the card it holds | `write` | `task_changed` |
 | `remove-task` | Remove the card and its history | refused | `write` | `task_removed` with `id` |
-| `get-task-dispatch` | The dispatch settings: `paused`, `stopped` (why all dispatch stopped on its own), `quiet`, `quiet_now`, `boards` (each with `board`, `project` or `session`, `mode`, `failures`, `stopped`), and `board` for the board `project` or `session` names; with no `project`, `window` names a window of the session whose folder's origin is the project | `read` | `list` | `task_dispatch` |
+| `get-task-dispatch` | The dispatch settings: `paused`, `stopped` (why all dispatch stopped on its own), `quiet`, `quiet_now`, `boards` (each with `board`, `project` or `session`, `mode`, `failures`, `stopped`), and `board` for the board `project` or `session` names; with no `project`, `window` names a window of the session whose folder's origin is the project. A pane without the `admin` grant gets the boards of the sessions in its reach, and the board of its folder's project without `verify`, `preset` and `note` | `read` | `list` | `task_dispatch` |
 | `set-task-dispatch` | `action`: `mode` (with `mode` `manual`, `pull` or `auto`, for the board `project` or `session` names; auto needs a preset), `preset` (`agent`, `model`, `effort`, `permission_mode`, `machine`), `cap` (`cap`, `machine_cap`), `pause`, `resume` (lifts the pause and every stop), `quiet` (with `quiet`, such as `22:00-07:00`, or `off`) or `verify` (with `verify`, a shell line or `off`, and `verify_timeout` in seconds) | `pause` only; `verify` is refused; the rest need `admin` | refused, except for the person on a client attached through the link (`human_nonce`) | `task_dispatch` |
 
 A row also carries the card's lifecycle: `attempts` (times it went back to

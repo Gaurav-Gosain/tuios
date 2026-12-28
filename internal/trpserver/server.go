@@ -14,6 +14,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -31,6 +32,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/linkresume"
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
 	"github.com/Gaurav-Gosain/tuios/internal/trplink"
@@ -80,7 +82,20 @@ type Server struct {
 const (
 	keyFile   = "server_key"
 	tokenFile = "token_key"
+	knownFile = "known_addresses"
 )
+
+const (
+	pendingFloor = 512
+	pendingUnit  = 4 << 20
+)
+
+func pendingFor(memory int64) int {
+	if memory <= 0 {
+		return transport.DefaultMaxPending / 2
+	}
+	return int(min(max(memory/pendingUnit, pendingFloor), transport.DefaultMaxPending))
+}
 
 // New loads the server key, or makes it on the first run, and listens.
 func New(cfg Config) (*Server, error) {
@@ -115,7 +130,11 @@ func New(cfg Config) (*Server, error) {
 		}
 		auth.Path = filepath.Join(home, ".ssh", "authorized_keys")
 	}
-	ln, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{NoQUIC: testknob.String("trp_no_quic") == "1"})
+	ln, err := transport.Listen(cfg.Listen, id, transport.ListenOptions{
+		NoQUIC:     testknob.String("trp_no_quic") == "1",
+		MaxPending: pendingFor(tuiosession.MachineMemory()),
+		KnownPath:  filepath.Join(trpinfo.Dir(), knownFile),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -134,8 +153,15 @@ func New(cfg Config) (*Server, error) {
 		s.tokens = trptoken.Open()
 	}
 	s.tokenEvery = time.Second
-	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks | session.CapImageDeflate | linkresume.Cap | trplink.CapHostAttach, CapsFor: linkOnlyCaps, Node: id.Node()}
+	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, Known: func(t session.Token) bool { return auth.Holds(t) || s.tokenLives(t) }, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks | session.CapImageDeflate | linkresume.Cap | trplink.CapHostAttach, CapsFor: linkOnlyCaps, Node: id.Node()}
 	return s, nil
+}
+
+func (s *Server) tokenLives(t session.Token) bool {
+	recs, err := s.tokens.List(time.Now())
+	return err == nil && slices.ContainsFunc(recs, func(r trptoken.Record) bool {
+		return t.BoundToPrincipal(session.Principal{Token: r.ID})
+	})
 }
 
 // Addr is the address the server listens on, over UDP and TCP.
@@ -488,7 +514,7 @@ type clientSession struct {
 	current  *linkConn
 	lost     time.Time
 	attaches map[uint64]*attachment
-	inputs   map[inputKey]*session.InputState
+	inputs   map[inputKey]*inputEntry
 	inputsMu sync.Mutex
 	sends    imageSends
 	forwards int
@@ -496,13 +522,20 @@ type clientSession struct {
 	ended    bool
 }
 
+const maxInputStates = 4096
+
 type inputKey struct {
 	attach uint64
 	pane   string
 }
 
+type inputEntry struct {
+	session.InputState
+	closed bool
+}
+
 func newClientSession(s *Server, p session.Principal, q *quota) *clientSession {
-	cs := &clientSession{s: s, principal: p, token: scopeOf(p), linkID: rand.Text(), q: q, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*session.InputState{}}
+	cs := &clientSession{s: s, principal: p, token: scopeOf(p), linkID: rand.Text(), q: q, attaches: map[uint64]*attachment{}, inputs: map[inputKey]*inputEntry{}}
 	if p.Command != "" {
 		k, _ := linkCommand(p.Command)
 		cs.linkPeer, cs.linkPair = k.peer, k.pair
@@ -581,13 +614,41 @@ func (cs *clientSession) end() {
 }
 
 func (cs *clientSession) inputState(attach uint64, pane string) *session.InputState {
+	cs.mu.Lock()
+	live := maps.Clone(cs.attaches)
+	cs.mu.Unlock()
 	cs.inputsMu.Lock()
 	defer cs.inputsMu.Unlock()
 	k := inputKey{attach, pane}
 	st := cs.inputs[k]
 	if st == nil {
-		st = &session.InputState{}
+		if len(cs.inputs) >= maxInputStates {
+			maps.DeleteFunc(cs.inputs, func(k inputKey, st *inputEntry) bool { return st.closed || live[k.attach] == nil })
+		}
+		if len(cs.inputs) >= maxInputStates {
+			return nil
+		}
+		st = &inputEntry{}
 		cs.inputs[k] = st
 	}
-	return st
+	st.closed = false
+	return &st.InputState
+}
+
+func (cs *clientSession) inputApplied(attach uint64, pane string) uint64 {
+	cs.inputsMu.Lock()
+	st := cs.inputs[inputKey{attach, pane}]
+	cs.inputsMu.Unlock()
+	if st == nil {
+		return 0
+	}
+	return st.Applied()
+}
+
+func (cs *clientSession) paneClosed(attach uint64, pane string) {
+	cs.inputsMu.Lock()
+	defer cs.inputsMu.Unlock()
+	if st := cs.inputs[inputKey{attach, pane}]; st != nil {
+		st.closed = true
+	}
 }

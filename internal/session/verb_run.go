@@ -277,7 +277,7 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 	if !pty.runClaim.CompareAndSwap(false, true) {
 		return nil, verbErrCmd(ErrVerbNotAtPrompt, "another run is typing or running in window "+echoName(windowLabelFor(w)), "tuios wait-for command-finished "+paneArgs(sess, w.ID)+" --command-seq "+strconv.FormatUint(facts.CommandSeq, 10), "Nothing was typed. Wait for that command to finish, then run again, or run in another pane.")
 	}
-	defer pty.runClaim.Store(false)
+	defer pty.endRun()
 	if verr := d.recheckTyping(cs, "run", sess, w.ID); verr != nil {
 		return nil, verr
 	}
@@ -408,19 +408,22 @@ func windowLabelFor(w WindowState) string {
 }
 
 func runArgsLine(pty *PTY, args []string) (string, *verbError) {
-	goos, program := runtime.GOOS, ForegroundProgram(pty.ShellPID())
+	target := pastequote.Target{GOOS: runtime.GOOS, Program: ForegroundProgram(pty.ShellPID())}
 	if info, _, remote := pty.remoteForeground(); remote {
-		goos, program = "", agentBaseName(info.comm)
+		target = pastequote.Target{Program: agentBaseName(info.comm)}
+		if rp, ok := pty.pty.(*remotePane); ok {
+			target.Dir, _ = rp.Cwd()
+		}
 	}
-	return quoteRunArgs(pastequote.DialectFor(goos, program), args)
+	return quoteRunArgs(target.Dialect(), args)
 }
 
 func quoteRunArgs(d pastequote.Dialect, args []string) (string, *verbError) {
 	words := make([]string, len(args))
 	for i, a := range args {
-		text, refusal := pastequote.Word(d, a)
-		if refusal != "" {
-			return "", invalidParam("args", "word "+strconv.Itoa(i+1)+" cannot reach the command as one argument in the shell of this pane. Nothing was typed. Put the whole command line in one word")
+		text, why := pastequote.Word(d, a)
+		if why != "" {
+			return "", invalidParam("args", "word "+strconv.Itoa(i+1)+" "+why+". Nothing was typed. Put the whole command line in one word")
 		}
 		words[i] = text
 	}

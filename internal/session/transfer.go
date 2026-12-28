@@ -351,6 +351,7 @@ func transferTestHold(id string) {
 	}
 }
 
+//go:noinline
 func transferEnded(state string) bool {
 	return state == transferDone || state == transferFailed || state == transferCancelled
 }
@@ -554,6 +555,7 @@ type transferError struct {
 
 func (e *transferError) Error() string { return e.msg }
 
+//go:noinline
 func permanent(code, msg string) error { return &transferError{code: code, msg: msg} }
 
 func classify(err error) error {

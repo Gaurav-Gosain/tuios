@@ -61,7 +61,7 @@ func shipVerbs() map[string]verbEntry {
 
 func (d *Daemon) shipTarget(cs *connState, sessionName, window string) (*Session, *WindowState, reviewRepo, *verbError) {
 	if sessionName == "" && window == "" {
-		if fromPane, own := d.peerPane(cs); fromPane && own != "" {
+		if fromPane, own := d.peerPane(cs).pane(); fromPane && own != "" {
 			sessionName, window = d.sessionOfWindow(own), own
 		}
 	}
@@ -104,7 +104,7 @@ func shipGitFailed(ctx context.Context, err error) *verbError {
 func (d *Daemon) shipPaneRefusal(cs *connState, verb string, target *WindowState) *verbError {
 	if pa := d.paneAuthority(cs); pa != nil && !pa.hosted && !pa.grants.Has(GrantAdmin) {
 		if why := d.typingRefusal(pa, target, true); why != "" {
-			return grantForbidden(verb, pa, why+". "+verb+" changes the files that pane's agent works on")
+			return d.grantForbidden(verb, pa, why+". "+verb+" changes the files that pane's agent works on")
 		}
 	}
 	return nil
@@ -522,7 +522,7 @@ func (d *Daemon) shipOutboundGate(cs *connState, verb, cli string, o shipOutboun
 }
 
 func (d *Daemon) shipAskPerson(cs *connState, verb string, o shipOutbound, p shipPushParams, token string) (string, *verbError) {
-	fromPane, own := d.peerPane(cs)
+	fromPane, own := d.peerPane(cs).pane()
 	if !fromPane || own == "" {
 		own = o.target.ID
 	}

@@ -74,7 +74,7 @@ func (d *Daemon) verbNewSession(cs *connState, params json.RawMessage) (any, *ve
 		})
 	}
 
-	if _, _, verr := d.childWindowBound(cs, "new-session", p.Cwd); verr != nil {
+	if verr := d.childWindowBound(cs, "new-session", p.Cwd); verr != nil {
 		return nil, verr
 	}
 	cfg := callerSessionConfig(cs)

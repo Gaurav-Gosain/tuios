@@ -813,8 +813,8 @@ the answer is `agent_pane_busy`. `kind` is a harness that tuios knows, by
 herdr's name or tuios's (`claude`, `codex`, `gemini` and the rest). The
 answer is `agent_started` with the agent record and the `argv` typed. tuios
 then finds the agent by its process, as for an agent that you start. The
-arguments are quoted for the pane's shell: sh, bash, zsh and the other POSIX
-shells, or fish. In any other shell, an argument that needs quoting fails
+arguments are quoted for the pane's shell. An argument that the shell cannot
+take safely fails
 with `invalid_agent_argument`, and nothing is typed. A `kind` that herdr
 does not start fails in the command line, with exit code 2. herdr's
 `agent start` command waits until the agent is at rest (`idle` or `done`), and
@@ -5742,6 +5742,16 @@ it waited is dropped, and one that waited while more mail came has all of it.
   file stands in shell quotes when it needs them. "Your
   lead" is there only when the connection that sent the mail proved it is the
   pane that started this agent.
+- **A lead on another machine.** The daemon of that machine says which pane
+  sent the mail. It finds the pane from the process that called, and never from
+  what the process says. On a link that `tuios pair` made, such mail reads "your
+  lead". On any other link the machine gives its own name, so the person of the
+  worker's machine decides. The first time that an agent there starts an agent
+  here, tuios asks "Let agents on laptop lead agents here?". After Yes, the mail
+  reads "your lead". Before that, and after No, it names the machine and says
+  that it is news. Yes holds for the key of that link. A machine that uses the
+  name with another key asks again. To take it back, open Settings, Daemon,
+  Access. `list-agents --json` shows the machine and the pane in `link_lead`.
 - **The length.** At most 4 KiB of mail is typed, with its names, subjects and
   fences. A longer message is cut, and mail that does not fit is left out. The
   prompt ends with the command that reads the rest. A message typed in
@@ -5752,6 +5762,10 @@ it waited is dropped, and one that waited while more mail came has all of it.
   pane whose program tuios does not know or that takes no bracketed paste, a
   Claude Code pane that may run that command with no question, and mail from a
   pane that may not type into the recipient.
+- **An agent behind a protocol.** A pane that runs an agent through `tuios
+  agent-proto`, such as Codex, gets mail from its lead as its next prompt. The
+  prompt has the full text, up to 128 KiB, and says that the mail is from its
+  lead. Mail from any other sender gives the fixed line.
 - **A prompt and your line come first.** The daemon looks at the pane again
   right before it types, and once more before it presses Enter. A permission
   prompt, a question, text that you have not sent and a key you pressed in the
@@ -6168,7 +6182,7 @@ When tuios spawns a pane it exports the environment a state-reporting shim needs
 | `TUIOS_PANE_ID`   | The pane's window id                             |
 | `TUIOS_WINDOW_ID` | The pane's window id (alias of `TUIOS_PANE_ID`)  |
 | `TUIOS_SESSION`   | The session name                                 |
-| `TUIOS_PANE_TOKEN` | Proves `TUIOS_PANE_ID` to `restrict-connection` and `pane-grants` where the kernel cannot name the caller's pane. Good for one pane of one daemon start |
+| `TUIOS_PANE_TOKEN` | Proves `TUIOS_PANE_ID` to `restrict-connection` and `pane-grants` where the kernel cannot name the caller's pane. Good for one pane while the pane is open, also after a daemon restart |
 | `TUIOS_PANE_GRANTS` | What the pane may do through tuios as it starts, comma separated (`read,write,fan`, `admin`, `none`). `tuios pane-grants` gives the current answer. See [What a pane may do](#what-a-pane-may-do) |
 | `TUIOS_PANE_TTY` | The path of the pane's terminal. `tuios attach` reads it to tell a pane of tuios from a program that only has the pane's variables |
 
@@ -6375,7 +6389,9 @@ on the hub of that link, are the same adversary one hop away.
 Out of scope: another user (the socket is `0700`), root, a changed tuios binary,
 and a process of the same user that deliberately leaves its pane, for example
 through a service manager (`systemd-run`, `launchctl`), a scheduler, `setsid`
-with a cleaned environment, or an edit to the person's shell startup files or
+with a cleaned environment (but see
+[A program that was started from a pane](#a-program-that-was-started-from-a-pane)),
+or an edit to the person's shell startup files or
 tuios config that has something outside tuios run it later. Same-user code outside every pane is, as
 far as tuios can tell, the person. The checks below stop an agent acting as the
 person through tuios, not a determined local attacker.
@@ -6406,6 +6422,59 @@ process does not, which is where a client runs when it is built into the same
 binary. Windows and the BSDs do not give this build the peer's pid, so there
 every caller is treated as outside a pane and the attach nonce is the only
 proof, as before.
+
+### A program that was started from a pane
+
+On Linux, a daemon that runs as a systemd user service gives each pane a scope
+of its own, and a process keeps that scope when it leaves the pane. So the
+daemon can see that a program was started from a pane, also after the pane
+closed, after a live upgrade and after a restart of the daemon.
+
+That is a sign and no proof. An agent that left its pane has the scope, and so
+has a terminal, an editor or `guios` that you started from a pane. tuios
+treats such a program as the person for everything except these actions, which
+change access. It refuses them, and says how to do them:
+
+- `set-pane-grants`, `set-lead-answers`, `let-lead-answer` and
+  `remove-access`;
+- to start a pane with more than the default grants, with `grants` or with a
+  preset. It can start a pane without `grants`, or with fewer;
+- to add or remove a trusted repository, and to approve a `.tuios-env` file;
+- to make an agent token (`trp-token-create`);
+- `tuios config apply`, and a change of `agents.enabled`;
+- to set the verify command of a task board;
+- to install, update, build, uninstall, link, unlink, approve, deny, enable or
+  disable a plugin;
+- Yes in the dialog of a request for access, a plugin change or a live
+  upgrade. No is accepted.
+
+`tuios daemon upgrade` from such a program asks in a dialog, as it does from a
+pane.
+
+Some coding agents run their commands in a cgroup that they make, outside the
+scope of the pane and outside every systemd unit. A daemon that is a systemd
+user service refuses the same actions for a process in such a cgroup.
+
+To do one of these, open a terminal from the desktop or over SSH, and do it
+there.
+
+This check does not hold everywhere:
+
+- It is for the daemon of this machine. A daemon on another machine sees only
+  the link, and its link policy decides.
+- On macOS, Windows and the BSDs, in a container, and for a daemon that is not
+  a systemd user service, panes have no scope. There, a process that leaves
+  its pane with `setsid` and a clean environment counts as the person for
+  every action. On Linux with systemd, `tuios daemon install-service` makes
+  the daemon a service.
+- When the user manager does not answer, the panes stay in the unit of the
+  daemon. The daemon then refuses these actions for every process in its unit.
+- A process can leave the scope too. It can ask the user manager for another
+  one with `systemd-run`, or have a scheduler or your shell startup files run
+  a command later. tuios does not stop that.
+- The scope is made just after the pane starts. A process that the shell
+  starts in that first moment can stay in the unit of the daemon. The daemon
+  refuses these actions for it too, but only when systemd started the daemon.
 
 ### Each way in, and what stops it
 
@@ -6846,6 +6915,8 @@ tuios wait-for agent-state --select "parent:$TUIOS_PANE_ID" --until idle,done --
   `tuios fan --grants` and `tuios new-window --grants`, or the `grants` param
   of those verbs.
 - Or the ones `tuios set-pane-grants` gave it later.
+- Or, for an agent that another agent started, `read`, `write`, `fan` and
+  `task`. See [Agents that an agent starts](#agents-that-an-agent-starts).
 - Or else the default of `[agents.permissions]` in config.toml:
 
 ```toml
@@ -6862,8 +6933,11 @@ unknown grant is dropped, so a typo never turns the protection off. A change
 to the table that gives less reaches every pane on the default at its next
 call. A change that gives more waits for `tuios config apply` from a terminal
 outside tuios, or a daemon restart, since a process in a pane can write
-config.toml. `tuios pane-grants` says when one waits, and a start that finds
-wider grants than the last run says so in the Inbox.
+config.toml. tuios compares what each pane gets in the end, so
+`mode = "strict"` with `grants = ["admin"]` waits too. `tuios pane-grants`
+says when a change waits. A live upgrade keeps the limits in force, and such a
+change still waits after it. A start that finds wider grants than the last run says so in
+the Inbox.
 
 A pane can never give more than it holds. A pane without `admin` that starts
 an agent without `--grants` gives it its own grants, a pane can change only
@@ -6879,6 +6953,29 @@ tuios set-pane-grants --grants read,write && exec claude
 The grants are saved with the window, so a restored pane holds what it held,
 and `tuios list-windows --json` shows `grants` on every pane that was given
 its own.
+
+### Agents that an agent starts
+
+An agent that another agent starts with `tuios start-agent`, `tuios fan` or
+`tuios delegate` holds `read`, `write`, `fan` and `task`. So does an agent that
+is the command of a new pane, and the agent of a task card that an agent added
+to a board in `auto` mode. It works in its own
+session and starts agents of its own. It can also send mail to the agent that
+started it, in any session. This also holds for an agent that an agent on another
+machine starts here.
+
+Your own rules win:
+
+- `--grants`, or `grants` in a preset, sets the grants of that agent. An agent on
+  another machine cannot give more than this list that way.
+- A `mode` in `[agents.permissions]` sets the default for every pane, these
+  agents included. `mode = "open"` gives them `admin`.
+- An agent that you start yourself, from a shell in a pane or outside tuios, is
+  not limited.
+
+Agents that run already keep what they hold. When such an agent needs more, it
+asks you with `tuios request-access`. You can also run `tuios set-pane-grants` in
+a terminal outside tuios.
 
 ### A refusal
 
@@ -6898,13 +6995,63 @@ active one, and an event stream carries only the sessions the pane may read.
 
 The kernel's record of the caller's pid comes first, walked up to a pane's
 shell or matched by its terminal, the same test [How a process is placed](#how-a-process-is-placed)
-describes; a process in a pane that is still being created is placed by the
-`TUIOS_PANE_ID` in its environment, since every pane's grants are in force
-before its process starts. On Windows and the BSDs, where the daemon cannot
-read the pid, the CLI presents `TUIOS_PANE_ID` and `TUIOS_PANE_TOKEN` on
-every connection it opens from a pane, and the daemon holds that connection to
-the pane the token proves. A process there that strips both from its
-environment is treated as the person.
+describes. `TUIOS_PANE_ID` in the environment proves nothing. The token in
+`TUIOS_PANE_TOKEN` proves the pane while the pane is open. A token from before a
+daemon restart still proves its pane when the restart brings the pane back. On Linux and macOS the
+daemon reads both from the environment of the process, so a program in tmux in a
+pane belongs to that pane. The CLI also presents them when it does not run on
+the terminal of the pane, and on every connection from a pane on Windows and the
+BSDs, where the daemon cannot read the pid. It first asks the daemon to prove
+that it gave the token, so no other daemon gets it. A process on the BSDs that
+strips both from its environment is treated as the person.
+
+On Windows tuios can know that a caller is in a pane and not in which one,
+until the caller shows its token. Such a caller holds only what every open pane
+holds. With no limited pane that is the default. These are the limits:
+
+- A limited pane that closed still counts until the daemon restarts, because a
+  program can live longer than its pane. A program without a token can then hold
+  less than its own pane.
+- The daemon log can say that the daemon could not hold its processes in a job
+  object. Every local caller without a token then counts as a caller in a pane.
+  Your own commands hold only what every open pane holds. A limited pane that
+  closed does not count then.
+
+There are three kinds of caller:
+
+| Caller | What it holds |
+| --- | --- |
+| The person | Everything. The process that opened the connection is outside every pane and still runs. |
+| A pane | The grants of that pane, while the pane is open. |
+| Nobody | Nothing, also not `read`. |
+
+A caller is nobody in these cases:
+
+- The process that opened the connection has ended, or tuios cannot read it.
+- Its pane is closed, or the program of the pane has ended.
+- It names an open pane in `TUIOS_PANE_ID` or `TUIOS_WINDOW_ID` and does not
+  prove it. The token is missing, is wrong or belongs to another pane.
+- Its token proves one pane, and `TUIOS_PANE_ID` or `TUIOS_WINDOW_ID` names
+  another open pane.
+- The daemon started it outside every pane, as it starts git or an ssh proxy
+  command.
+
+A hook, a herdr plugin and a line of the `exec` verb are programs that the daemon
+starts for you. They hold the default, as a new pane does. The same is true for a
+hook that your own client runs. tuios knows each of them by its process, and not
+by a name or a variable.
+
+A program in tmux can live longer than the pane that tmux began in. Its token is
+then worth nothing. A new command in that tmux counts by its own process, so your
+commands there keep working. A daemon restart keeps the last eight tokens of a
+pane. A live upgrade keeps the token itself, also from v0.12 and v0.13. After more
+restarts, or after a restart from a version that saved no tokens, a command in
+that tmux is nobody, and its refusal names the pane. Programs in the tmux keep
+running. To repair it:
+
+1. Detach from tmux in that pane.
+2. In the pane, run `tmux set-environment -g TUIOS_PANE_TOKEN "$TUIOS_PANE_TOKEN"`.
+3. Attach to tmux again and open a new tmux window.
 
 A pane on another machine is held by that machine, and a call over a link by
 the link's policy (see [CONFIGURATION.md](CONFIGURATION.md#what-another-machine-may-do-here)).

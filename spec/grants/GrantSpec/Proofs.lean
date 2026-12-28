@@ -276,21 +276,26 @@ theorem tasks_and_reports_stay_home {s : State} {c : Caller} {pa : PaneAuth} {v 
     · exact Or.inr (gate_home_reach hk hg hr)
 
 /-- The verbs that need admin: a pane without admin passes one only as a
-copy with files, or as a close of a pane of its own tree. -/
+copy with files, as a new window that an agent another agent started opens in
+its own session, or as a close of a pane of its own tree. -/
 theorem admin_verbs_need_admin {s : State} {c : Caller} {pa : PaneAuth} {v : String} {t t' : Target}
     (ha : s.auth c = some pa) (hn : pa.grants.admin = false)
     (hk : (verbInfo v).grant = .deny ∨ (verbInfo v).grant = .global) (h : s.checkGrants c v t = .ok t') :
-    (transferVerb v = true ∧ pa.grants.expand.files = true) ∨ s.holdToOwnTree pa v t ≠ none := by
+    (transferVerb v = true ∧ pa.grants.expand.files = true) ∨
+      (v = "new-window" ∧ pa.worker = true ∧ (t'.session = "" ∨ t'.session = pa.session)) ∨
+      s.holdToOwnTree pa v t ≠ none := by
   cases ht : s.holdToOwnTree pa v t with
-  | some r => right; simp
+  | some r => right; right; simp
   | none =>
-    left
     have hm : s.holdMail pa v t = none := holdMail_none_of_kind (by rcases hk with hk | hk <;> simp [hk])
-    rcases checkGrants_reach ha hn ht hm h with ⟨hp, _⟩ | ⟨f, hg, _⟩
-    · unfold State.grantGate at hp
-      rcases hk with hk | hk <;> simp only [hk] at hp <;> split at hp <;> simp_all
-    · unfold State.grantGate at hg
-      rcases hk with hk | hk <;> simp only [hk] at hg <;> split at hg <;> simp_all
+    rcases checkGrants_reach ha hn ht hm h with ⟨hp, _⟩ | ⟨f, hg, hr⟩
+    · left
+      unfold State.grantGate at hp
+      rcases hk with hk | hk <;> simp only [hk] at hp <;> (repeat' split at hp) <;> simp_all
+    · right; left
+      unfold State.grantGate at hg
+      rcases hk with hk | hk <;> simp only [hk] at hg <;> (repeat' split at hg) <;> cases hg <;>
+        simp_all
 
 /-! ## Lookups -/
 

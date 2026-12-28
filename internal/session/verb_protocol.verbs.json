@@ -1147,7 +1147,7 @@
       },
       {
         "name": "grants",
-        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
+        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. An agent that another agent starts then holds read, write, fan and task, unless [agents.permissions] sets a mode. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
       }
     ],
     "returns": [
@@ -1513,7 +1513,7 @@
       },
       {
         "name": "grants",
-        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
+        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. An agent that another agent starts then holds read, write, fan and task, unless [agents.permissions] sets a mode. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
       },
       {
         "name": "setup",
@@ -2028,6 +2028,18 @@
       {
         "name": "x11_hold",
         "description": "Ask for the X display this machine keeps for the peer. The daemon sends the display listeners after the reply and keeps the number while the connection stays open. When the connection closes, it refuses X connections to the number until the next link or until hosted_grace ends."
+      },
+      {
+        "name": "pane",
+        "description": "The window id of the pane on the other machine that opened the connection, as the daemon there found it. Mail and starts on this connection come from that pane. Empty for a caller outside every pane."
+      },
+      {
+        "name": "pane_agent",
+        "description": "An agent runs in pane, so an agent started over this connection has that pane as its lead."
+      },
+      {
+        "name": "key",
+        "description": "The secret that the other machine keeps for its link to this one, as 64 hex digits. Send it only with pane, and only when the name is not pinned. The person here lets this key lead agents, and another key with the same name asks again."
       }
     ],
     "returns": [
@@ -3285,7 +3297,7 @@
       },
       {
         "name": "pane_token",
-        "description": "The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane of one daemon start."
+        "description": "The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane, also after a daemon restart."
       },
       {
         "name": "peer_pid",
@@ -3302,12 +3314,24 @@
       {
         "name": "plugin_token",
         "description": "The plugin's $TUIOS_PLUGIN_TOKEN, which proves plugin_id. It is good for one plugin of one daemon start."
+      },
+      {
+        "name": "prove_pane",
+        "description": "Ask for proof that this daemon gave the token of the pane with this id, before the caller sends that token. The answer holds only proof. Nothing else about the caller changes."
+      },
+      {
+        "name": "proof_start",
+        "description": "With prove_pane: the first 16 or more characters of the proof that the caller expects. The daemon then answers with that proof when it belongs to a token of the pane, also one from before a daemon restart. It answers with no proof otherwise. Without it, the proof is that of the token the pane has now."
       }
     ],
     "returns": [
       {
         "name": "pane",
         "description": "Whether the caller runs in a pane of this daemon. When false, no pane grants apply to it: the person's own CLI and client keep full rights."
+      },
+      {
+        "name": "proof",
+        "description": "With prove_pane: the SHA-256 of tuios-pane-proof, a zero byte and the pane's token, in hex. It is absent when no such pane is open. Send the token only when the proof matches it."
       },
       {
         "name": "restart_needed",
@@ -3323,7 +3347,7 @@
       },
       {
         "name": "via",
-        "description": "How the pane was found: pid from the kernel, env from the process's TUIOS_PANE_ID while the pane was being created, token from pane_token."
+        "description": "How the pane was found: pid from the kernel, token from the pane's token. For a caller that is in no pane that tuios can name, window is unknown."
       },
       {
         "name": "grants",
@@ -4825,7 +4849,7 @@
       },
       {
         "name": "pane_token",
-        "description": "The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane of one daemon start."
+        "description": "The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane, also after a daemon restart."
       }
     ],
     "returns": [
@@ -6729,7 +6753,7 @@
       },
       {
         "name": "grants",
-        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
+        "description": "What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. An agent that another agent starts then holds read, write, fan and task, unless [agents.permissions] sets a mode. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it."
       },
       {
         "name": "repo_url",

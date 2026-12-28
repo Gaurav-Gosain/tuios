@@ -498,9 +498,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 			return nil, senderNotFound(err, sess)
 		}
 		msg.From, msg.FromLabel = id, label
-		if pa := d.paneAuthority(cs); pa != nil && pa.window == id {
-			msg.FromProven = true
-		}
+		msg.FromProven = id != "" && d.paneAuthority(cs).provenPane() == id
 	}
 
 	if msg.From == AgentInboxHuman && !viaLink && !d.mayActAsHuman(cs) {
@@ -528,6 +526,10 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		return nil, verbErrParam(ErrVerbLoopRefused, "a pane cannot send a message to itself", "to", "Sender and recipient resolve to the same window. Write a note to a file instead of into your own inbox.")
 	}
 
+	if viaLink {
+		d.markLeadLink(cs, sess.GetState(), &msg)
+	}
+
 	if viaLink && msg.To != AgentInboxHuman && d.linkPolicy(cs).HoldMail {
 		msg.HeldFor, msg.HeldForLabel = msg.To, msg.ToLabel
 		msg.Held = true
@@ -540,7 +542,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		if mailOnly != nil {
 			if why := d.mailAttachmentRefusal(mailOnly, path); why != "" {
 				LogBasic("Pane %s refused send-agent-message: attachment %s: %s", shortWindowID(mailOnly.window), echoName(path), why)
-				return nil, grantForbidden("send-agent-message", mailOnly, "attachment "+echoName(path)+": "+why)
+				return nil, d.grantForbidden("send-agent-message", mailOnly, "attachment "+echoName(path)+": "+why)
 			}
 		}
 		if (viaLink || (cs != nil && cs.paneOnly)) && !d.stash.owns(sess.ID, path) {
@@ -688,6 +690,7 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 		To: held.HeldFor, ToLabel: held.HeldForLabel,
 		Subject: held.Subject, Text: held.Text, ReplyTo: held.ReplyTo,
 		Attachments: held.Attachments, Origin: held.Origin, OriginHost: held.OriginHost,
+		OriginPane: held.OriginPane, LeadLink: held.LeadLink,
 		VerifiedHuman: held.VerifiedHuman, ClaimedHuman: held.ClaimedHuman,
 		ReleasedFrom: held.ID,
 	}
@@ -795,6 +798,10 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 	q.live = func(id string) bool { return live[id] }
 
 	res := d.agents.read(sess.ID, q)
+	for i := range res.Messages {
+		m := &res.Messages[i]
+		m.FromLead = q.inbox != "" && m.To == q.inbox && m.LeadLink == LeadLinkPinned
+	}
 	if lead := d.liveLeadOf(q.inbox); lead != "" {
 		for i := range res.Messages {
 			if res.Messages[i].FromProven && res.Messages[i].From == lead {

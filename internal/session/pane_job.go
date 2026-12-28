@@ -8,6 +8,7 @@ import (
 type paneJob struct {
 	pidOf  func(net.Conn) int
 	member func(pid int) (in, ok bool)
+	works  bool
 }
 
 func (j *paneJob) fromPane(conn net.Conn) bool {

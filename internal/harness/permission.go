@@ -3,6 +3,7 @@ package harness
 import (
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // PermissionLevel ranks a permission mode. A higher level asks the person
@@ -49,6 +50,9 @@ type Permission struct {
 	// Level is the mode's rank. For a mode the table does not know it is
 	// the harness default, and Known is false.
 	Level PermissionLevel
+	// Floor is the narrowest reading of the command line. It is below Level
+	// when two options name the same thing with different values.
+	Floor PermissionLevel
 	// Named is true when the command line or the environment names a mode,
 	// false when the harness starts at its default.
 	Named bool
@@ -72,6 +76,7 @@ type permissionHarness struct {
 	env     []permissionRow
 	combine func(axes map[string]PermissionLevel) PermissionLevel
 	steps   []permissionStep
+	helpers []string
 }
 
 type permissionStep struct {
@@ -118,6 +123,7 @@ var permissionTable = map[string]permissionHarness{
 		),
 		combine: codexLevel,
 		steps:   []permissionStep{{PermissionReadOnly, []string{"--sandbox", "read-only"}}},
+		helpers: []string{"codex-linux-sandbox", "codex-execve-wrapper", "apply_patch", "applypatch"},
 	},
 	"copilot": {
 		def: PermissionAsk,
@@ -200,11 +206,16 @@ func PermissionOf(id string, argv []string, env func(string) (string, bool)) (p 
 	if !ok {
 		return Permission{}, false
 	}
-	p = Permission{Level: h.def, Known: true}
-	axes := map[string]PermissionLevel{}
+	p = Permission{Level: h.def, Floor: h.def, Known: true}
+	axes, floor := map[string]PermissionLevel{}, map[string]PermissionLevel{}
 	var shown []string
 	note := func(row permissionRow, as string) {
-		axes[row.axis] = row.level
+		if l, ok := axes[row.axis]; !ok || row.level > l {
+			axes[row.axis] = row.level
+		}
+		if l, ok := floor[row.axis]; !ok || row.level < l {
+			floor[row.axis] = row.level
+		}
 		p.Named = true
 		shown = append(shown, as)
 	}
@@ -218,6 +229,9 @@ func PermissionOf(id string, argv []string, env func(string) (string, bool)) (p 
 			continue
 		}
 		name, value, inline := strings.Cut(tok, "=")
+		if tok[1] != '-' && len(tok) > 2 && slices.Contains(options, tok[:2]) {
+			name, value, inline = tok[:2], strings.TrimPrefix(tok[2:], "="), true
+		}
 		if slices.Contains(options, name) {
 			if !inline {
 				if i+1 >= len(argv) {
@@ -226,15 +240,18 @@ func PermissionOf(id string, argv []string, env func(string) (string, bool)) (p 
 				i++
 				value = argv[i]
 			}
-			value = strings.Trim(value, `"'`)
-			if k := strings.IndexByte(value, '='); k > 0 {
-				value = value[:k+1] + strings.Trim(value[k+1:], `"'`)
+			value = trimSetting(value)
+			key, set, assigned := strings.Cut(value, "=")
+			if assigned {
+				key = trimSetting(key)
+				value = key + "=" + trimSetting(set)
 			}
 			row, found := findPermissionRow(h.rows, name+"="+value)
 			switch {
 			case found:
 				note(row, name+" "+value)
-			case name == "--config" || name == "-c":
+			case assigned && !slices.ContainsFunc(h.rows, func(r permissionRow) bool { return strings.HasPrefix(r.token, name+"="+key+"=") }):
+			case !assigned && (name == "--config" || name == "-c"):
 			default:
 				p.Known, p.Named = false, true
 				shown = append(shown, name+" "+value)
@@ -253,17 +270,32 @@ func PermissionOf(id string, argv []string, env func(string) (string, bool)) (p 
 		}
 	}
 	if len(axes) > 0 {
-		if h.combine != nil {
-			p.Level = h.combine(axes)
-		} else {
-			p.Level = PermissionReadOnly
-			for _, l := range axes {
-				p.Level = max(p.Level, l)
-			}
-		}
+		p.Level, p.Floor = h.level(axes), h.level(floor)
 	}
 	p.Mode = strings.Join(shown, " ")
 	return p, true
+}
+
+func trimSetting(s string) string {
+	return strings.TrimFunc(s, func(r rune) bool { return r == '"' || r == '\'' || unicode.IsSpace(r) })
+}
+
+func (h permissionHarness) level(axes map[string]PermissionLevel) PermissionLevel {
+	if h.combine != nil {
+		return h.combine(axes)
+	}
+	level := PermissionReadOnly
+	for _, l := range axes {
+		level = max(level, l)
+	}
+	return level
+}
+
+// PermissionHelper reports whether argv is a program that harness id starts
+// under its own name to run one command, such as Codex's sandbox. Its command
+// line says nothing about the mode of the agent.
+func PermissionHelper(id string, argv []string) bool {
+	return len(argv) > 0 && slices.Contains(permissionTable[id].helpers, BaseName(argv[0]))
 }
 
 func findPermissionRow(rows []permissionRow, token string) (permissionRow, bool) {

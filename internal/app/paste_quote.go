@@ -1,23 +1,29 @@
 package app
 
-import "github.com/Gaurav-Gosain/tuios/internal/pastequote"
+import (
+	"runtime"
+	"strings"
 
-type pasteDialect = pastequote.Dialect
-
-const (
-	dialectPOSIX   = pastequote.POSIX
-	dialectUnknown = pastequote.Unknown
-	dialectFish    = pastequote.Fish
-	dialectNu      = pastequote.Nu
-	dialectDoubled = pastequote.Doubled
-	dialectCmd     = pastequote.Cmd
-	dialectCsh     = pastequote.Csh
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
-func pasteDialectOf(program string) pasteDialect { return pastequote.DialectOf(program) }
-
-func quoteDropPath(d pasteDialect, path string) (text, refusal string) {
-	return pastequote.Path(d, path)
+func (m *OS) paneDialect(w *terminal.Window) pastequote.Dialect {
+	t := pastequote.Target{Program: w.ForegroundCmd, Dir: remoteFolder(w.Cwd), Agent: w.AgentHarness != ""}
+	if m.paneIsLocal(w) {
+		t.GOOS, t.Program = runtime.GOOS, paneProgram(w)
+	} else if v, ok := m.attachedView(); ok && w.Host == "" {
+		t.GOOS = v.OS
+	}
+	return t.Dialect()
 }
 
-func pastePathText(path string) string { return pastequote.Text(path) }
+func quotePaths(d pastequote.Dialect, paths []string) (text, refusal string) {
+	quoted := make([]string, len(paths))
+	for i, p := range paths {
+		if quoted[i], refusal = pastequote.Path(d, p); refusal != "" {
+			return "", refusal
+		}
+	}
+	return strings.Join(quoted, " "), ""
+}

@@ -346,7 +346,7 @@ func herdrDecode(params json.RawMessage, p any, required ...string) *herdrError 
 func herdrFromVerb(verr *verbError, fail string) *herdrError {
 	msg := verr.Message
 	if verr.Hint != nil && verr.Hint.Detail != "" && verr.Code == ErrVerbForbidden {
-		msg += " " + verr.Hint.Detail
+		msg = withDetail(msg, verr.Hint.Detail)
 	}
 	if verr.Hint != nil && verr.Hint.Command != "" && verr.Code == ErrVerbNeedsClient {
 		msg = strings.TrimSuffix(msg, ".") + ". Attach one with " + verr.Hint.Command + ", then try again"
@@ -747,7 +747,7 @@ func (d *Daemon) herdrPaneGet(cs *connState, in *herdrIn) (*herdrResult, *herdrE
 func (d *Daemon) herdrPaneCurrent(cs *connState, in *herdrIn) (*herdrResult, *herdrError) {
 	id := in.CallerPaneID
 	if id == "" {
-		if fromPane, window := d.peerPane(cs); fromPane {
+		if fromPane, window := d.peerPane(cs).pane(); fromPane {
 			id = window
 		}
 	}

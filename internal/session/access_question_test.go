@@ -223,7 +223,7 @@ func TestTheLineStaysAsLongAsTheRight(t *testing.T) {
 	load := func(inherited []byte) *AttentionItem {
 		store := newAttentionStore(func(streamEvent) {}, nil)
 		store.frozen = true
-		restored := &Daemon{attention: store}
+		restored := &Daemon{attention: store, manager: NewManager()}
 		restored.SetLinkPolicies(f.d.linkPoliciesInForce())
 		store.loadKeeping(path, f.d.attentionLive, f.d.attentionWaiting, inherited)
 		restored.dropGivenLines()

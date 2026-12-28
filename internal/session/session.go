@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -295,6 +296,14 @@ type WindowState struct {
 	// AgentLaunch are the options start-agent gave the pane's agent, for a
 	// resume to give again.
 	AgentLaunch *AgentLaunch `json:"agent_launch,omitempty"`
+	// AgentStart is the permission mode that tuios started the pane's agent in.
+	// No agent of the pane starts a child wider than it. Daemon-owned: a client
+	// sync can neither set nor clear it.
+	AgentStart *AgentStart `json:"agent_start,omitempty"`
+	// OpenerLimit is the permission mode that held the agent which opened this
+	// pane, and nil when the person did. Nothing in the pane starts an agent
+	// wider than it, for as long as the pane is there. Daemon-owned.
+	OpenerLimit *AgentStart `json:"opener_limit,omitempty"`
 	// AgentMeta is what the pane reported about its agent through
 	// set-agent-meta (model, context, cost, a summary), in the order the keys
 	// first arrived. Daemon-owned like AgentState, display only, and cleared
@@ -471,6 +480,10 @@ type WindowState struct {
 	// this copy, and it is saved so a restored pane holds what it held.
 	// Older peers and older state read it as absent, which is the default.
 	Grants []string `json:"grants,omitempty"`
+	// PaneProofs are hashes of the tokens this pane had, newest first. Only
+	// the saved state holds them, so a token from before a restart still
+	// proves its pane after it. See pane_token.go.
+	PaneProofs []string `json:"pane_proofs,omitempty"`
 	// LeadAnswers is which prompts of its own child agents this pane may
 	// answer: startup, tools or both. Only the person sets it, with
 	// set-lead-answers, and a child does not inherit it. Daemon-owned like
@@ -488,9 +501,15 @@ type WindowState struct {
 	// pane. Daemon-owned like StartedBy, and saved, so a restored or handed
 	// over pane keeps it. See agent_parent.go.
 	AgentLink *AgentLink `json:"agent_link,omitempty"`
+	// OpenedBy is the pane that asked for this one, when that can be another
+	// pane than StartedBy, which names the pane it reports to. When either
+	// loses grants, so does this pane. Daemon-owned like StartedBy, and saved.
+	OpenedBy string `json:"opened_by,omitempty"`
 	// LinkLead is set on an agent pane that an agent on another machine
-	// started over a link: the pane that gets its news. Daemon-owned like
-	// AgentLink, and saved. See agent_news.go.
+	// started over a link. It names that agent's pane, which gets the news of
+	// this one, and mail from it can be marked. It gives no power over this
+	// pane, unlike AgentLink. Daemon-owned like StartedBy, and saved. See
+	// lead_link.go and agent_news.go.
 	LinkLead *LinkLead `json:"link_lead,omitempty"`
 	// ChainDepth is how many panes lead from a pane nobody started to this
 	// one, along StartedBy: 1 for a pane that such a pane started. Every
@@ -508,6 +527,14 @@ type WindowState struct {
 	// saved: grant names, or "default". The pane has no access. The Inbox offers
 	// to give it back while this is set. Daemon-owned like Grants, and saved.
 	LostGrants []string `json:"lost_grants,omitempty"`
+	// GrantsBy says who set Grants after the pane started: person, or the id of
+	// a pane. Empty is nobody, and before is a tuios that did not write it down.
+	// Daemon-owned like Grants, and saved.
+	GrantsBy string `json:"grants_by,omitempty"`
+	// Under is what else holds the grants of this pane down: the link that it
+	// was started over, and the panes above it that closed. Daemon-owned like
+	// Grants, and saved.
+	Under *HeldUnder `json:"under,omitempty"`
 }
 
 // Delegation is the record of a task one agent handed to a child agent with
@@ -922,6 +949,10 @@ type SessionState struct {
 	// misinterpreted. Absent (0) means pre-versioning state, which is a
 	// structural subset of the current schema and loads fine.
 	ResurrectionVersion int `json:"resurrection_version,omitempty"`
+	// SaysGrantsBy is set when a tuios that writes GrantsBy saved this state or
+	// handed it over. Without it, an empty GrantsBy tells nothing, and every
+	// pane keeps the grants it has. See keepOldGrants.
+	SaysGrantsBy bool `json:"says_grants_by,omitempty"`
 	// MessageLog is stamped on every save by a tuios that keeps the message
 	// log. An older tuios drops it, so a file without it was last saved by
 	// one, which may have typed a prompt that the log still holds.
@@ -1443,6 +1474,7 @@ type Session struct {
 	noSync       atomic.Bool
 	syncOwed     atomic.Bool
 	again        syncRetry
+	restoring    atomic.Bool
 	startDir     atomic.Pointer[string]
 
 	ptys                     map[string]*PTY
@@ -1744,11 +1776,12 @@ type SessionConfig struct {
 	// PaneToken returns the token a pane with the given window id is started
 	// with, exported as TUIOS_PANE_TOKEN. The manager stamps it with its own.
 	// Nil, or an empty answer, leaves the variable unset. See pane_token.go.
-	PaneToken func(windowID string) string
-	grants    *paneGrantTable
-	warm      *warmPool
-	paneLife  *paneLifetime
-	history   *HistoryPolicy
+	PaneToken   func(windowID string) string
+	savedProofs func(windowID string) []string
+	grants      *paneGrantTable
+	warm        *warmPool
+	paneLife    *paneLifetime
+	history     *HistoryPolicy
 	// Global creates the session as a global one. See SessionState.Global.
 	Global bool
 	// Space creates the session in a space. See SessionState.Space. A restore
@@ -1759,6 +1792,7 @@ type SessionConfig struct {
 	// from the state file for the reason Space is. See SessionState.Rank.
 	Rank                          int
 	restoreID                     string
+	restoring                     bool
 	restoreCreated, restoreActive time.Time
 }
 
@@ -1919,6 +1953,7 @@ func NewSession(name string, cfg *SessionConfig, width, height int) (*Session, e
 	}
 
 	session.setName(name)
+	session.restoring.Store(cfg != nil && cfg.restoring)
 
 	session.stateDirty.init()
 	session.saveStale.init()
@@ -2219,12 +2254,12 @@ func (s *Session) CreatePTY(windowID string, width, height int, onExit func(ptyI
 	return s.createPTY(width, height, ptySpawn{windowID: windowID, onExit: onExit})
 }
 
-func (s *Session) restorePTYWithGrants(windowID string, width, height int, cwd string, grants *Grants, history *savedHistory, workspace int, onExit func(ptyID string)) (*PTY, error) {
-	return s.createPTY(width, height, ptySpawn{windowID: windowID, cwd: cwd, restored: &restoreSpec{history: history, savedCwd: cwd}, onExit: onExit, grants: grants, workspace: workspace})
+func (s *Session) restorePTY(windowID string, width, height int, cwd string, bear func(ptyID, dir string) error, history *savedHistory, workspace int, onExit func(ptyID string)) (*PTY, error) {
+	return s.createPTY(width, height, ptySpawn{windowID: windowID, cwd: cwd, restored: &restoreSpec{history: history, savedCwd: cwd}, onExit: onExit, bear: bear, workspace: workspace})
 }
 
-func (s *Session) restorePlaceholderPTY(windowID string, width, height int, cwd, kind, uri string, workspace int, onExit func(ptyID string)) (*PTY, error) {
-	return s.createPTY(width, height, ptySpawn{windowID: windowID, cwd: cwd, command: PlaceholderCommand(kind, uri), onExit: onExit, workspace: workspace})
+func (s *Session) restorePlaceholderPTY(windowID string, width, height int, cwd, kind, uri string, workspace int, bear func(ptyID, dir string) error, onExit func(ptyID string)) (*PTY, error) {
+	return s.createPTY(width, height, ptySpawn{windowID: windowID, cwd: cwd, command: PlaceholderCommand(kind, uri), onExit: onExit, bear: bear, workspace: workspace})
 }
 
 type ptySpawn struct {
@@ -2247,25 +2282,21 @@ type ptySpawn struct {
 	shellIntegration      string
 	cellWidth, cellHeight int
 	warm                  *warmShell
+	bear                  func(ptyID, dir string) error
 }
 
 func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	defer s.holdPaneLife()()
-	if sp.grants == nil && sp.host == "" && sp.windowID != "" {
-		sp.grants = s.recordedGrants(sp.windowID)
-	}
 	var startDir string
 	if sp.host == "" && sp.cwd != "" {
 		if info, err := os.Stat(sp.cwd); err == nil && info.IsDir() {
 			startDir = sp.cwd
 		}
 	}
+	noted := ""
 	if sp.restored == nil && sp.host == "" && sp.windowID != "" && !sp.noStartDir {
-		dir := s.StartDir()
-		if startDir != "" {
-			dir = startDir
-		}
-		s.noteStartDir(sp.windowID, dir)
+		noted = cmp.Or(startDir, s.StartDir())
+		s.noteStartDir(sp.windowID, noted)
 	}
 
 	shell, missingShell := s.resolveShell()
@@ -2320,9 +2351,17 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 	id := uuid.New().String()
 	ctx, cancel := context.WithCancel(context.Background())
 
+	if sp.bear != nil {
+		if err := sp.bear(id, noted); err != nil {
+			cancel()
+			return nil, err
+		}
+	}
 	if sp.host == "" && sp.windowID != "" && s.config != nil && s.config.grants != nil {
 		table := s.config.grants
-		table.add(sp.windowID, id, s.Name(), sp.grants)
+		if sp.bear == nil {
+			table.add(sp.windowID, id, s.Name(), table.rules().rights(birthAsk{asked: cmp.Or(sp.grants, s.recordedGrants(sp.windowID))}))
+		}
 		exit := sp.onExit
 		sp.onExit = func(ptyID string) {
 			table.remove(sp.windowID, ptyID)
@@ -3185,7 +3224,10 @@ func (s *Session) ResurrectionState() *SessionState {
 	state := s.GetState()
 	now := time.Now()
 	for i := range state.Windows {
-		state.Windows[i].ProgramResume = nil
+		state.Windows[i].ProgramResume, state.Windows[i].PaneProofs = nil, nil
+		if s.config != nil && s.config.savedProofs != nil && state.Windows[i].Host == "" {
+			state.Windows[i].PaneProofs = s.config.savedProofs(state.Windows[i].ID)
+		}
 		ptyID := state.Windows[i].PTYID
 		if ptyID == "" {
 			continue
@@ -3213,7 +3255,7 @@ func (s *Session) ResurrectionState() *SessionState {
 	if len(state.Windows) > 0 {
 		s.refreshWorktree(state.Windows[0].Cwd)
 	}
-	state.SessionID = s.ID
+	state.SessionID, state.SaysGrantsBy = s.ID, true
 	state.StartDir = s.StartDir()
 	state.KittyGraphics, state.SixelGraphics = s.GraphicsCapabilities()
 	state.LastUsed = 0
@@ -4540,7 +4582,10 @@ func (p *PTY) captureTerminalStatePacked(maxScrollback, have int, graphics bool)
 }
 
 func (p *PTY) terminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, paneGraphics) {
-	state, finish, gfx := p.captureTerminalStatePacked(maxScrollback, have, graphics)
+	return finishPacked(p.captureTerminalStatePacked(maxScrollback, have, graphics))
+}
+
+func finishPacked(state *TerminalState, finish func(), gfx paneGraphics) (*TerminalState, paneGraphics) {
 	if state == nil {
 		return nil, gfx
 	}

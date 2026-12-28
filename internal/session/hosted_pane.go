@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -30,8 +31,11 @@ type hostedPane struct {
 	closeOnce sync.Once
 
 	window     string
+	x11Display string
 	callsToken string
-	calls      hostedCalls
+
+	openerLimit *AgentStart
+	calls       hostedCalls
 
 	grace       time.Duration
 	resumeToken string
@@ -85,6 +89,8 @@ type hostedPaneSpec struct {
 	Resumable  bool          `json:"resumable,omitempty"`
 	Resume     *hostedResume `json:"resume,omitempty"`
 	KittyMedia bool          `json:"kitty_media,omitempty"`
+
+	openerLimit *AgentStart
 }
 
 type hostedResume struct {
@@ -105,7 +111,7 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration, ex
 	if shell == "" {
 		shell = (&Session{config: &SessionConfig{PreferredShell: d.manager.PreferredShell}}).getShell()
 	}
-	hp := &hostedPane{id: uuid.New().String(), stop: make(chan struct{}), exited: make(chan struct{})}
+	hp := &hostedPane{id: uuid.New().String(), stop: make(chan struct{}), exited: make(chan struct{}), openerLimit: spec.openerLimit}
 	if grace > 0 {
 		hp.grace = grace
 		hp.resumeToken = newHostedCallsToken()
@@ -113,6 +119,11 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration, ex
 	if hostedWindowIDPattern().MatchString(spec.Window) {
 		hp.window = spec.Window
 		hp.callsToken = newHostedCallsToken()
+	}
+	for _, kv := range extraEnv {
+		if display, ok := strings.CutPrefix(kv, "DISPLAY="); ok {
+			hp.x11Display = display
+		}
 	}
 	env := append(hostedPaneEnv(d, spec, hp), extraEnv...)
 
@@ -173,6 +184,9 @@ func (d *Daemon) registerHostedPane(spec hostedPaneSpec, grace time.Duration, ex
 			delete(d.hostedPanes, id)
 		}
 		d.hostedPanesMu.Unlock()
+		if hp.x11Display != "" {
+			d.dropIdleX11Holds()
+		}
 		if warm != nil {
 			_ = os.Remove(warm.envFile)
 		}

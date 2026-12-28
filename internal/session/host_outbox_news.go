@@ -91,7 +91,7 @@ func (o *hostOutbox) sendNews(id uint64) (json.RawMessage, error) {
 		if !active {
 			return nil, errNewsWaiting
 		}
-		reply, err := o.call(e.Host, raw)
+		reply, err := o.call(e.Host, e.Pane, raw)
 		if err == nil {
 			lead := e.newsLead().key()
 			for _, f := range checked.Facts {

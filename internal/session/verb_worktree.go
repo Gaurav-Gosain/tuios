@@ -98,16 +98,16 @@ func (d *Daemon) worktreeSessionNames() []string {
 	return out
 }
 
-func repoRootParam(dir string) (string, *verbError) {
+func repoRootParam(dir string) (root, store string, verr *verbError) {
 	dir = strings.TrimSpace(dir)
 	if dir == "" {
-		return "", invalidParam("repo", "repo is required: a directory inside the git repository")
+		return "", "", invalidParam("repo", "repo is required: a directory inside the git repository")
 	}
-	root, err := worktree.Root(dir)
+	root, store, err := worktree.RootAndStore(dir)
 	if err != nil {
-		return "", verbErrParam(ErrVerbGitFailed, err.Error(), "repo", "repo must be a directory inside a git repository, in its main checkout or in one of its worktrees.")
+		return "", "", verbErrParam(ErrVerbGitFailed, err.Error(), "repo", "repo must be a directory inside a git repository, in its main checkout or in one of its worktrees.")
 	}
-	return root, nil
+	return root, store, nil
 }
 
 // SetWorktreePath sets [worktree] path, the template new worktrees are placed
@@ -138,8 +138,8 @@ func worktreeAgentName(branch string, command []string) string {
 	return branch[strings.LastIndex(branch, "/")+1:]
 }
 
-func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessionName string, command, env []string, grants *Grants, setup setupSpec, record func(*WorktreeInfo), onAgent func(*Session, WindowState)) (map[string]any, *verbError) {
-	template := d.worktreeTemplate()
+func (d *Daemon) createWorktreeSession(cs *connState, at heldRepo, branch, base, sessionName, verb string, command, env []string, grants *Grants, setup setupSpec, record func(*WorktreeInfo), onAgent func(*Session, WindowState)) (map[string]any, *verbError) {
+	root, template := at.root, d.worktreeTemplate()
 	path, verr := worktreePathFor(template, root, branch)
 	if verr != nil {
 		return nil, verr
@@ -152,7 +152,7 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 			info.Setup = &WorktreeSetup{Command: setup.Command, Async: setup.Async, State: SetupPending, Agent: SetupAgentWaiting, Shell: len(command) == 0}
 		}
 	}
-	sess, info, created, hookErr, verr := d.makeWorktreeSession(cs, root, path, branch, base, sessionName, withSetup)
+	sess, info, created, hookErr, verr := d.makeWorktreeSession(cs, verb, at, path, branch, base, sessionName, withSetup)
 	if verr != nil {
 		return nil, verr
 	}
@@ -171,6 +171,8 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 			Grants:  grants,
 			Name:    worktreeAgentName(branch, command),
 			launch:  d.launchOf("", command, false),
+
+			verb: verb, startsAgent: len(command) > 0, madeFolder: true,
 		}, onExit)
 		if err == nil {
 			d.noteTrustUse(sess, win.ID, trust)
@@ -178,7 +180,11 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 		return win, err
 	}
 	agentFailed := func(err error) *verbError {
-		return verbErrDetail(ErrVerbInternal, "the worktree and session were created but the first window could not start: "+err.Error(), "Both are kept. Open a window in the session with: tuios new-window -s "+sessionName+" --cwd "+path)
+		why := err.Error()
+		if verr, ok := errors.AsType[*verbError](err); ok {
+			why = verr.Message
+		}
+		return verbErrDetail(ErrVerbInternal, "the worktree and session were created but the first window could not start: "+why, "Both are kept. Open a window in the session with: tuios new-window -s "+sessionName+" --cwd "+path)
 	}
 	out := map[string]any{
 		"session":        sess.Name(),
@@ -240,8 +246,9 @@ func (d *Daemon) createWorktreeSession(cs *connState, root, branch, base, sessio
 	return out, nil
 }
 
-func (d *Daemon) makeWorktreeSession(cs *connState, root, path, branch, base, sessionName string, record func(*WorktreeInfo)) (sess *Session, info *WorktreeInfo, created bool, hookErr string, verr *verbError) {
+func (d *Daemon) makeWorktreeSession(cs *connState, verb string, at heldRepo, path, branch, base, sessionName string, record func(*WorktreeInfo)) (sess *Session, info *WorktreeInfo, created bool, hookErr string, verr *verbError) {
 	var err error
+	root := at.root
 	if _, err := os.Lstat(path); err == nil {
 		return nil, nil, false, "", verbErrParam(ErrVerbGitFailed, path+" already exists", "branch", "A worktree for this branch is already there. Attach to its session, or remove it with remove-worktree first.")
 	}
@@ -263,6 +270,11 @@ func (d *Daemon) makeWorktreeSession(cs *connState, root, path, branch, base, se
 	created, err = worktree.Add(root, path, branch, base)
 	if err != nil {
 		return nil, nil, false, "", verbErrParam(ErrVerbGitFailed, err.Error(), "branch", "git refused to add the worktree. The repository is as it was.")
+	}
+
+	if verr := d.stillBound(cs, verb, at, path); verr != nil {
+		undoAdd(path, branch, created, verr)
+		return nil, nil, false, "", verr
 	}
 
 	sess, err = d.manager.CreateSession(sessionName, callerSessionConfig(cs), defaultVerbSessionWidth, defaultVerbSessionHeight)
@@ -290,6 +302,20 @@ func (d *Daemon) makeWorktreeSession(cs *connState, root, path, branch, base, se
 
 	hookErr = d.runWorktreeHook(sess.Name(), info, created)
 	return sess, info, created, hookErr, nil
+}
+
+func undoAdd(path, branch string, created bool, verr *verbError) {
+	root, err := worktree.Root(path)
+	if err == nil {
+		err = worktree.Remove(root, path, true)
+	}
+	if err != nil {
+		verr.Hint.Detail += " tuios could not remove the new worktree " + echoName(path) + "."
+		return
+	}
+	if created {
+		_ = worktree.DeleteBranch(root, branch)
+	}
 }
 
 func unignoredWorktreeWarning(template, root, path string) string {
@@ -369,10 +395,11 @@ func (d *Daemon) verbNewWorktree(cs *connState, params json.RawMessage) (any, *v
 			return nil, verr
 		}
 	}
-	root, cloned, verr := d.resolveRepoSource(cs, "new-worktree", p.repoSource, nil)
+	at, cloned, verr := d.resolveRepoSource(cs, "new-worktree", p.repoSource, nil)
 	if verr != nil {
 		return nil, verr
 	}
+	root := at.root
 	if p.NewBranch {
 		path, verr := worktreePathFor(d.worktreeTemplate(), root, branch)
 		if verr != nil {
@@ -396,7 +423,7 @@ func (d *Daemon) verbNewWorktree(cs *connState, params json.RawMessage) (any, *v
 		agentSess *Session
 		agentWin  string
 	)
-	out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), strings.TrimSpace(p.Name), command, nil, d.childDefaultGrants(cs), setup, record, func(sess *Session, win WindowState) {
+	out, verr := d.createWorktreeSession(cs, at, branch, strings.TrimSpace(p.Base), strings.TrimSpace(p.Name), "new-worktree", command, nil, nil, setup, record, func(sess *Session, win WindowState) {
 		if prompt == "" {
 			return
 		}
@@ -906,10 +933,11 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 		}
 		return nil
 	}
-	root, cloned, verr := d.resolveRepoSource(cs, "fan", p.repoSource, resolveAgents)
+	at, cloned, verr := d.resolveRepoSource(cs, "fan", p.repoSource, resolveAgents)
 	if verr != nil {
 		return nil, verr
 	}
+	root := at.root
 	if launches == nil {
 		if verr := resolveAgents(); verr != nil {
 			return nil, verr
@@ -971,7 +999,7 @@ func (d *Daemon) verbFan(cs *connState, params json.RawMessage) (any, *verbError
 		onAgent := func(sess *Session, win WindowState) {
 			go d.deliverFanPrompt(sess, win.ID, launch.harness, prompt, readyTimeout)
 		}
-		out, verr := d.createWorktreeSession(cs, root, branch, strings.TrimSpace(p.Base), "", launch.argv, launch.withPath(env), grants, setup, func(info *WorktreeInfo) {
+		out, verr := d.createWorktreeSession(cs, at, branch, strings.TrimSpace(p.Base), "", "fan", launch.argv, launch.withPath(env), grants, setup, func(info *WorktreeInfo) {
 			info.Group = stem
 			info.FanID = fanID
 			info.LaunchedFrom = launchedFrom

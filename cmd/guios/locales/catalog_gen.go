@@ -7586,6 +7586,16 @@ func (msgs Messages) HostInstallDetail(host string) string {
 	return Catalog.Format(msgs.locale, "hostInstallDetail", map[string]any{"host": host})
 }
 
+// LinkNoFile says "There is no file {path} from the pane's folder, and it is not a web link."
+// in the language the app shows.
+func LinkNoFile(path string) string { return In(i18n.Locale()).LinkNoFile(path) }
+
+// LinkNoFile says "There is no file {path} from the pane's folder, and it is not a web link."
+// in the language of msgs.
+func (msgs Messages) LinkNoFile(path string) string {
+	return Catalog.Format(msgs.locale, "linkNoFile", map[string]any{"path": path})
+}
+
 // LinkRefused says "guios opens only web and mail links, not {scheme} ones"
 // in the language the app shows.
 func LinkRefused(scheme string) string { return In(i18n.Locale()).LinkRefused(scheme) }

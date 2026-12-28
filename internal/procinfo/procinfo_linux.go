@@ -44,6 +44,19 @@ func StartTime(pid int) (uint64, bool) {
 	return statStart(stat)
 }
 
+// LiveStart returns the start time only for a process that has not ended. An
+// ended process keeps its pid until its parent reads its exit.
+func LiveStart(pid int) (uint64, bool) {
+	stat, ok := Stat(pid)
+	if !ok {
+		return 0, false
+	}
+	if state, ok := statToken(stat, 3); !ok || strings.ContainsAny(state, "ZXx") {
+		return 0, false
+	}
+	return statStart(stat)
+}
+
 // RunningStart returns the start time only for a process that can make progress.
 func RunningStart(pid int) (uint64, bool) {
 	stat, ok := Stat(pid)

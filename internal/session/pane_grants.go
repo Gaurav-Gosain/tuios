@@ -2,12 +2,13 @@ package session
 
 import (
 	"encoding/json"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 
-	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -100,6 +101,8 @@ func (g Grants) Covers(o Grants) bool { return o.expand()&^g.expand() == 0 }
 
 // Names lists the grants in g as they were given, in documented order. The
 // empty set is an empty list.
+//
+//go:noinline
 func (g Grants) Names() []string {
 	out := []string{}
 	for _, n := range config.PaneGrantNames {
@@ -121,16 +124,12 @@ func (g Grants) String() string {
 	return strings.Join(g.Names(), ",")
 }
 
-type panePolicy struct {
-	strict bool
-	grants Grants
-}
-
 type paneGrantEntry struct {
 	ptyID   string
 	session string
 	grants  *Grants
 	lead    leadKinds
+	held    *atomic.Pointer[Grants]
 }
 
 type paneExtra struct {
@@ -140,13 +139,14 @@ type paneExtra struct {
 }
 
 type paneGrantTable struct {
-	rights        *rightsClock
-	mu            sync.RWMutex
-	panes         map[string]paneGrantEntry
-	extra         map[string][]paneExtra
-	explicit      int
-	policy        atomic.Pointer[panePolicy]
-	restartNeeded atomic.Bool
+	rights       *rightsClock
+	mu           sync.RWMutex
+	panes        map[string]paneGrantEntry
+	extra        map[string][]paneExtra
+	explicit     int
+	policy       atomic.Pointer[paneRules]
+	keepLimits   bool
+	closedLimits []Grants
 }
 
 func newPaneGrantTable() *paneGrantTable {
@@ -154,39 +154,26 @@ func newPaneGrantTable() *paneGrantTable {
 }
 
 func (t *paneGrantTable) setPolicy(r config.ResolvedPermissions) {
-	if t == nil {
-		return
+	if t != nil {
+		t.policy.Store(new(rulesOf(r)))
+		t.rights.bump()
 	}
-	t.policy.Store(&panePolicy{strict: r.Strict, grants: grantsFromNames(r.Grants)})
-	t.rights.bump()
 }
 
-func (t *paneGrantTable) strict() bool {
-	if t == nil {
-		return false
-	}
-	p := t.policy.Load()
-	return p != nil && p.strict
-}
-
-func (t *paneGrantTable) defaults() Grants {
-	if t == nil {
-		return GrantAdmin
-	}
-	if p := t.policy.Load(); p != nil && p.strict {
-		return p.grants
-	}
-	return GrantAdmin
-}
-
-func (t *paneGrantTable) strictDefaults() Grants {
+func (t *paneGrantTable) rules() paneRules {
 	if t != nil {
 		if p := t.policy.Load(); p != nil {
-			return p.grants
+			return *p
 		}
 	}
-	return grantsFromNames(config.DefaultStrictGrants)
+	return rulesOf(config.PermissionsConfig{}.Resolve())
 }
+
+func (t *paneGrantTable) strict() bool { return t.rules().strict }
+
+func (t *paneGrantTable) defaults() Grants { return t.rules().pane }
+
+func (t *paneGrantTable) strictDefaults() Grants { return t.rules().unplaced }
 
 func (t *paneGrantTable) mayMatter() bool {
 	if t == nil {
@@ -197,13 +184,43 @@ func (t *paneGrantTable) mayMatter() bool {
 	}
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	return t.explicit > 0
+	return t.explicit > 0 || len(t.closedLimits) > 0
 }
 
-func (t *paneGrantTable) add(windowID, ptyID, session string, g *Grants) {
+func (t *paneGrantTable) shared() Grants {
+	common := t.defaults()
+	if t == nil {
+		return common
+	}
+	hold := func(g Grants) {
+		if !g.Covers(common) {
+			common = common.expand() & g.expand()
+		}
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for _, e := range t.panes {
+		if e.grants != nil {
+			hold(*e.grants)
+		}
+	}
+	for _, g := range t.closedLimits {
+		hold(g)
+	}
+	return common
+}
+
+func (t *paneGrantTable) keepClosedLimits() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.keepLimits = true
+}
+
+func (t *paneGrantTable) add(windowID, ptyID, session string, born bornRights) {
 	if t == nil || windowID == "" {
 		return
 	}
+	g := born.held
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	old := t.panes[windowID]
@@ -218,7 +235,16 @@ func (t *paneGrantTable) add(windowID, ptyID, session string, g *Grants) {
 		g = &c
 		t.explicit++
 	}
-	t.panes[windowID] = paneGrantEntry{ptyID: ptyID, session: session, grants: g, lead: old.lead}
+	if old.held == nil {
+		old.held = new(atomic.Pointer[Grants])
+	}
+	old.held.Store(g)
+	t.panes[windowID] = paneGrantEntry{ptyID: ptyID, session: session, grants: g, lead: old.lead, held: old.held}
+}
+
+func (t *paneGrantTable) held(windowID string) *atomic.Pointer[Grants] {
+	e, _ := t.lookup(windowID)
+	return e.held
 }
 
 func (t *paneGrantTable) remove(windowID, ptyID string) {
@@ -230,9 +256,21 @@ func (t *paneGrantTable) remove(windowID, ptyID string) {
 	if old, ok := t.panes[windowID]; ok && old.ptyID == ptyID {
 		if old.grants != nil {
 			t.explicit--
+			if t.keepLimits && !old.grants.Covers(GrantAdmin) && !slices.Contains(t.closedLimits, *old.grants) {
+				t.closedLimits = append(t.closedLimits, *old.grants)
+			}
 		}
 		delete(t.panes, windowID)
 	}
+}
+
+func (t *paneGrantTable) windows() []string {
+	if t == nil {
+		return nil
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	return slices.Collect(maps.Keys(t.panes))
 }
 
 func (t *paneGrantTable) lookup(windowID string) (paneGrantEntry, bool) {
@@ -248,6 +286,18 @@ func (t *paneGrantTable) lookup(windowID string) (paneGrantEntry, bool) {
 func (t *paneGrantTable) effective(windowID string) (Grants, bool) {
 	g, explicit := t.base(windowID)
 	return g | t.extraOf(windowID).grants, explicit
+}
+
+func (t *paneGrantTable) extraSaved(windowID string) (g Grants) {
+	if t == nil {
+		return 0
+	}
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	for _, p := range t.extra[windowID] {
+		g |= p.grants
+	}
+	return g
 }
 
 func (t *paneGrantTable) extraOf(windowID string) paneExtra {
@@ -308,6 +358,7 @@ func (t *paneGrantTable) set(windowID string, g *Grants) bool {
 		t.explicit++
 	}
 	e.grants = g
+	e.held.Store(g)
 	t.panes[windowID] = e
 	return true
 }
@@ -339,30 +390,6 @@ func (s *Session) recordedGrants(windowID string) *Grants {
 // SetPanePermissions replaces [agents.permissions] for every pane.
 func (m *Manager) SetPanePermissions(r config.ResolvedPermissions) {
 	m.grants.setPolicy(r)
-	m.grants.restartNeeded.Store(false)
-}
-
-func policyDefaults(r config.ResolvedPermissions) Grants {
-	if !r.Strict {
-		return GrantAdmin
-	}
-	return grantsFromNames(r.Grants)
-}
-
-func (d *Daemon) reloadPanePermissions(r config.ResolvedPermissions) {
-	t := d.manager.grants
-	cur, want := t.defaults(), policyDefaults(r)
-	if cur.Covers(want) {
-		t.setPolicy(r)
-		t.restartNeeded.Store(false)
-		d.recordAppliedGrants(t.inForce())
-		return
-	}
-	kept := cur.expand() & want.expand()
-	t.setPolicy(config.ResolvedPermissions{Strict: true, Grants: kept.Names()})
-	t.restartNeeded.Store(true)
-	d.recordAppliedGrants(t.inForce())
-	logPrintf("The new [agents.permissions] gives panes more than before. Panes on the default now hold %s. The rest applies after tuios config apply from outside tuios, or a daemon restart.", kept.String())
 }
 
 // PanePermissionsFromConfig reads [agents.permissions].
@@ -383,6 +410,7 @@ type paneAuth struct {
 	plugin    string
 	panes     []string
 	again     bool
+	unproved  string
 }
 
 func (d *Daemon) addressesHostedPane(verb string, params json.RawMessage) bool {
@@ -458,6 +486,10 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 	if cs == nil {
 		return nil
 	}
+	nobody := &paneAuth{window: unplacedWindow, via: "pid"}
+	if !cs.viaLink && !cs.paneOnly && d.peerChanged(cs) {
+		return nobody
+	}
 	if ta := cs.tokenBound.Load(); ta != nil {
 		return d.tokenPaneAuth(ta)
 	}
@@ -467,23 +499,22 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 	if pa := d.pluginAuthority(cs); pa != nil {
 		return pa
 	}
-	if cs.paneBound.Load() == nil && d.approvalPeer.Load() == nil && !d.connFromPane(cs) {
-		return nil
-	}
-	if cs.paneBound.Load() == nil && cs.panePlaced.Load() == nil && d.peerChanged(cs) {
-		return &paneAuth{window: unplacedWindow, via: "pid", grants: d.manager.grants.strictDefaults()}
-	}
-	window, via := d.placePaneWindow(cs)
-	if window == "" {
-		if id := d.hostedPaneOfPeer(cs); id != "" {
-			return &paneAuth{window: "hosted:" + id, via: "pid", grants: d.manager.grants.defaults(), hosted: true}
-		}
-		if d.connFromPane(cs) && cs.fromPaneWhy != paneOriginEnv {
-			return &paneAuth{window: unplacedWindow, via: "pid", grants: d.manager.grants.defaults()}
-		}
-		return nil
-	}
 	table := d.manager.grants
+	by := d.peerPane(cs)
+	switch {
+	case by.kind == callerPerson:
+		return nil
+	case by.kind == callerNobody:
+		nobody.unproved = d.unprovedPane(cs)
+		return nobody
+	case by.kind == callerProgram:
+		return &paneAuth{window: unplacedWindow, via: by.via, grants: table.defaults()}
+	case by.kind == callerSomePane:
+		return &paneAuth{window: unplacedWindow, via: by.via, grants: table.shared()}
+	case by.hosted != "":
+		return &paneAuth{window: "hosted:" + by.hosted, via: by.via, grants: table.defaults(), hosted: true}
+	}
+	window := by.window
 	g, explicit := table.effective(window)
 	base, _ := table.base(window)
 	session, sessionID := "", ""
@@ -495,34 +526,15 @@ func (d *Daemon) paneAuthority(cs *connState) *paneAuth {
 			session = e.session
 		}
 	}
-	return &paneAuth{window: window, session: session, sessionID: sessionID, via: via, grants: g, explicit: explicit, extra: g &^ base}
+	return &paneAuth{window: window, session: session, sessionID: sessionID, via: by.via, grants: g, explicit: explicit, extra: g &^ base}
 }
 
 func (pa *paneAuth) own() Grants { return pa.grants &^ pa.extra }
 
-const unplacedWindow = "unknown"
-
-func (d *Daemon) placePaneWindow(cs *connState) (window, via string) {
-	if w := cs.paneBound.Load(); w != nil {
-		return *w, "token"
-	}
-	if w := cs.panePlaced.Load(); w != nil {
-		return *w, "pid"
-	}
-	fromPane, win := d.peerPane(cs)
-	via = "pid"
-	if win == "" && fromPane && d.approvalPeer.Load() == nil && cs.peerPID > 0 && !d.startedByDaemon(cs) {
-		if id, ok := procinfo.EnvVar(cs.peerPID, envvars.PaneID); ok && id != "" {
-			if _, known := d.manager.grants.lookup(id); known {
-				return id, "env"
-			}
-		}
-	}
-	if win != "" {
-		cs.panePlaced.Store(&win)
-	}
-	return win, via
-}
+const (
+	unplacedWindow   = "unknown"
+	refreshTmuxToken = `tmux set-environment -g TUIOS_PANE_TOKEN "$TUIOS_PANE_TOKEN"`
+)
 
 func grantKind(verb string) scopeKind {
 	e := verbRegistry()[verb]
@@ -535,7 +547,7 @@ func grantKind(verb string) scopeKind {
 	return scopeDeny
 }
 
-func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
+func (d *Daemon) grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 	if pa.via == viaToken {
 		return verbErrDetail(ErrVerbForbidden, verb+" is refused for agent token "+strings.TrimPrefix(pa.window, "token:")+": "+why, "The token holds "+pa.grants.String()+". Nothing was done. The person sets what a token may do when they make it, with tuios server token create. Ask them for a new token if you need more.")
 	}
@@ -548,24 +560,36 @@ func grantForbidden(verb string, pa *paneAuth, why string) *verbError {
 			"Pane grants do not travel over a link, so the link policy holds the call. "+
 			"To let such calls answer prompts, add \"respond\" to allow in "+pa.linkTable+" in the config on this machine.")
 	}
+	if pa.unproved != "" {
+		pane := shortWindowID(pa.unproved)
+		return hintedVerbError(ErrVerbForbidden, verb+" is refused: this shell has no valid token for pane "+pane, &VerbHint{
+			Detail: "The shell started in pane " + pane + ", in a tmux that is older than the last restart of tuios. Nothing was done. " +
+				"Programs in that tmux keep running. To repair it, detach from tmux in pane " + pane + ". Then run this command in the pane: " + refreshTmuxToken + ". " +
+				"Then attach to tmux again and open a new tmux window. If you do not use tmux, start the program again in pane " + pane + ".",
+		})
+	}
+	if pa.window == unplacedWindow && pa.grants == 0 {
+		return hintedVerbError(ErrVerbForbidden, verb+" is refused: tuios cannot tell which pane this process belongs to", &VerbHint{
+			Verb:    "pane-grants",
+			Command: "tuios pane-grants",
+			Detail:  "Nothing was done. The process that opened the connection has ended, or its pane is closed. Run the command again in an open pane, or in a terminal outside tuios.",
+		})
+	}
 	target := "-w " + shortWindowID(pa.window)
 	if pa.session != "" {
 		target = "-s " + shquote.Word(pa.session) + " " + target
 	}
-	source := "the default of [agents.permissions]"
-	if pa.explicit {
-		source = "the grants it was given"
-	}
+	source := d.grantSource(pa)
 	if access := neededAccess(why); access != "" && pa.inPane() && !pa.hosted && pa.via != "env" {
-		return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, requestAccessCommand(access), "request-access", "Pane "+shortWindowID(pa.window)+" holds "+pa.grants.String()+", "+source+". Nothing was done. "+
+		return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, requestAccessCommand(access), "request-access", "Pane "+shortWindowID(pa.window)+" holds "+source+" Nothing was done. "+
 			"To ask the person for it, run "+requestAccessCommand(access)+". They see your reason and answer in tuios. "+
 			"Do not try another verb or another process to do the same thing. "+
 			"The person can also run tuios set-pane-grants "+target+" --grants <names> in a terminal outside tuios.")
 	}
-	return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, "tuios pane-grants", "pane-grants", "Pane "+shortWindowID(pa.window)+" holds "+pa.grants.String()+", "+source+". Nothing was done. "+
+	return verbErrCmdVerb(ErrVerbForbidden, verb+" is refused for this pane: "+why, "tuios pane-grants", "pane-grants", "Pane "+shortWindowID(pa.window)+" holds "+source+" Nothing was done. "+
 		"What a pane may do is the person's decision. Do not try another verb or another process to do the same thing. "+
 		"Tell the person what you needed and why. "+
-		"The person runs tuios set-pane-grants "+target+" --grants <names> in a terminal outside tuios, because no pane holds respond. "+
+		"The person runs tuios set-pane-grants "+target+" --grants <names> in a terminal outside tuios. A pane cannot give itself more. "+
 		"Or they set [agents.permissions] in config.toml.")
 }
 
@@ -580,14 +604,14 @@ func (d *Daemon) checkGrantsAt(cs *connState, verb string, params json.RawMessag
 	if cs != nil && cs.viaLink && grantKind(verb) == scopeSelf {
 		if pa := d.linkTypingAuthority(cs); pa != nil && !pa.grants.Has(GrantRespond) {
 			LogBasic("Link %s refused %s: it reports for a pane on this machine", cs.clientID, verb)
-			return nil, grantForbidden(verb, pa, "it reports for a pane on this machine, and only that pane, the person, or a caller allowed to answer prompts reports for it")
+			return nil, d.grantForbidden(verb, pa, "it reports for a pane on this machine, and only that pane, the person, or a caller allowed to answer prompts reports for it")
 		}
 		return params, nil
 	}
 	if cs == nil || cs.viaLink || cs.paneOnly {
 		return params, nil
 	}
-	if cs.paneBound.Load() == nil && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !verbHas(verb, ruleTypes) && grantKind(verb) != scopeSelf {
+	if !paneIsBound(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !verbHas(verb, ruleTypes) && grantKind(verb) != scopeSelf && !d.callerIsNobody(cs) {
 		return params, nil
 	}
 	pa := d.paneAuthority(cs)
@@ -620,7 +644,7 @@ func (d *Daemon) checkTokenGrants(cs *connState, verb string, pa *paneAuth, para
 func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, params json.RawMessage) (json.RawMessage, *verbError) {
 	deny := func(why string) *verbError {
 		LogBasic("Pane %s%s (%s) refused %s: %s", shortWindowID(pa.window), pa.plugin, pa.grants.String(), verb, why)
-		return grantForbidden(verb, pa, why)
+		return d.grantForbidden(verb, pa, why)
 	}
 	if pa.plugin != "" {
 		return d.checkPluginGrants(cs, verb, pa, params, deny)
@@ -652,6 +676,11 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 	if readsBuffers(verb) && !pa.grants.Has(GrantRead) {
 		return nil, deny(verb + " reads the paste buffers, which needs the read grant")
 	}
+	if verb == "send-agent-message" {
+		if out, verr, ok := d.holdMailToLead(pa, params); ok {
+			return out, verr
+		}
+	}
 	if pa.grants.Has(GrantMail) && pa.inPane() && pa.session != "" {
 		switch verb {
 		case "send-agent-message":
@@ -682,7 +711,18 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 		if verbHas(verb, ruleTransfer) {
 			return nil, deny(verb + " copies files, which needs the files grant")
 		}
-		return nil, deny(verb + " needs the admin grant")
+		if verb != "new-window" || !d.isLimitedWorker(pa) {
+			return nil, deny(verb + " needs the admin grant")
+		}
+		if why := ownWindowProblem(params); why != "" {
+			return nil, deny(why)
+		}
+		reach = func(target string) string {
+			if target == pa.session {
+				return ""
+			}
+			return "session " + echoName(target) + " is not the pane's own session, and opening a pane there needs the admin grant"
+		}
 	case scopeSelf:
 		reach = func(target string) string {
 			if target == pa.session {
@@ -740,7 +780,13 @@ func (d *Daemon) checkPaneGrants(cs *connState, verb string, pa *paneAuth, param
 		if !pa.grants.Has(GrantWrite) && !pa.grants.Has(GrantFan) {
 			return nil, deny(verb + " needs the write grant")
 		}
-		reach = func(target string) string { return d.paneWriteReach(pa, target) }
+		reach = func(target string) string {
+			why := d.paneWriteReach(pa, target)
+			if why != "" && verb == "send-agent-message" && target != pa.session && !d.sessionInScope(pa.session, target) {
+				return "session " + echoName(target) + " is not the pane's own session or in its fan group, and mail to an agent there, other than the agent that started this one, needs the mail grant"
+			}
+			return why
+		}
 	default:
 		return nil, deny(verb + " needs the admin grant")
 	}
@@ -764,7 +810,7 @@ func (d *Daemon) holdLinkTyping(cs *connState, verb string, params json.RawMessa
 	cs.paneView.Store(pa)
 	deny := func(why string) *verbError {
 		LogBasic("Link %s (%s) refused %s: %s", cs.clientID, pa.window, verb, why)
-		return grantForbidden(verb, pa, why)
+		return d.grantForbidden(verb, pa, why)
 	}
 	return d.holdTypingTarget(cs, verb, pa, params, deny)
 }
@@ -1063,7 +1109,7 @@ func (d *Daemon) recheckTyping(cs *connState, verb string, sess *Session, window
 	}
 	if why := d.typingRefusal(pa, target, false); why != "" {
 		LogBasic("Pane %s (%s) refused %s: %s", shortWindowID(pa.window), pa.grants.String(), verb, why)
-		return grantForbidden(verb, pa, why)
+		return d.grantForbidden(verb, pa, why)
 	}
 	return nil
 }
@@ -1180,7 +1226,7 @@ func (d *Daemon) checkGrantMessage(cs *connState, t MessageType) *verbError {
 	if t == MsgHello || t == MsgPing || cs == nil || cs.viaLink || cs.paneOnly {
 		return nil
 	}
-	if cs.paneBound.Load() == nil && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() {
+	if !paneIsBound(cs) && cs.pluginBound.Load() == nil && cs.tokenBound.Load() == nil && !d.manager.grants.mayMatter() && !d.nativePluginsRun() && !d.callerIsNobody(cs) {
 		return nil
 	}
 	pa := d.paneAuthority(cs)
@@ -1189,10 +1235,10 @@ func (d *Daemon) checkGrantMessage(cs *connState, t MessageType) *verbError {
 	}
 	LogBasic("Pane %s (%s) refused binary message %d", shortWindowID(pa.window), pa.grants.String(), t)
 	if t == MsgExecuteCommand {
-		return grantForbidden("run-command", pa, "run-command runs a window-manager command through the client protocol, which needs the admin grant. "+
+		return d.grantForbidden("run-command", pa, "run-command runs a window-manager command through the client protocol, which needs the admin grant. "+
 			"To read one window, use tuios get-window or list-windows, which need read")
 	}
-	return grantForbidden("attach", pa, "the client protocol (attach, input, windows) needs the admin grant")
+	return d.grantForbidden("attach", pa, "the client protocol (attach, input, windows) needs the admin grant")
 }
 
 func (d *Daemon) paneMayRespond(cs *connState, target string) bool {
@@ -1220,17 +1266,23 @@ func (d *Daemon) launchGrants(cs *connState, requested []string) (*Grants, *verb
 	}
 	pa := d.paneAuthority(cs)
 	if pa == nil {
+		if want != nil && !d.manager.grants.defaults().Covers(*want) && d.mayBePane(cs) {
+			LogBasic("Client %s (pid %d) refused grants %s: it may have started in a pane", cs.clientID, cs.peerPID, want)
+			verr := doubtError(ErrVerbForbidden, "more than the default grants for a new pane is refused")
+			verr.Hint.Param = "grants"
+			return nil, verr
+		}
 		return want, nil
 	}
 	if want == nil {
 		if pa.grants.Has(GrantAdmin) {
-			return d.clampDefaultGrants(pa), nil
+			return d.manager.grants.rules().rights(birthAsk{caps: []Grants{pa.own()}}).held, nil
 		}
 		g := pa.own()
 		return &g, nil
 	}
 	if !pa.own().Covers(*want) {
-		return nil, hintedVerbError(ErrVerbForbidden, "grants: a pane cannot give more than it holds, and this one holds "+pa.own().String(), &VerbHint{
+		return nil, hintedVerbError(ErrVerbForbidden, "grants: a pane cannot give more than it holds, and this one holds "+pa.own().String()+"."+onRequestNote(pa), &VerbHint{
 			Param:   "grants",
 			Verb:    "pane-grants",
 			Command: "tuios pane-grants",
@@ -1255,9 +1307,20 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 		PluginToken string `json:"plugin_token"`
 		PeerPID     *int   `json:"peer_pid"`
 		PeerStart   uint64 `json:"peer_start"`
+		ProvePane   string `json:"prove_pane"`
+		ProofStart  string `json:"proof_start"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
+	}
+	if p.ProvePane != "" {
+		out := map[string]any{"type": "pane_grants"}
+		if d.paneIsOpen(p.ProvePane) {
+			if proof := d.manager.proofOf(p.ProvePane, p.ProofStart); proof != "" {
+				out["proof"] = proof
+			}
+		}
+		return out, nil
 	}
 	if p.PluginID != "" || p.PluginToken != "" {
 		if p.PeerPID != nil || p.PaneID != "" || p.PaneToken != "" {
@@ -1286,9 +1349,6 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 			return nil, verr
 		}
 		if via == "token" {
-			if prev := cs.paneBound.Load(); prev != nil && *prev != window {
-				return nil, verbErrParam(ErrVerbForbidden, "this connection already presented another pane's token", "pane_id", "A connection is placed in one pane for as long as it is open. Nothing was changed.")
-			}
 			cs.paneBound.Store(&window)
 		}
 	}
@@ -1328,10 +1388,11 @@ func (d *Daemon) verbPaneGrants(cs *connState, params json.RawMessage) (any, *ve
 
 func (d *Daemon) peerGrants(caller *connState, pid int, start uint64) map[string]any {
 	probe := &connState{clientID: "peer " + strconv.Itoa(pid), peerPID: pid}
+	probe.peerEnv, probe.peerEnvOK = procinfo.Environ(pid)
 	if start != 0 {
 		probe.peerStart, probe.peerStartOK = start, true
 	} else {
-		probe.peerStart, probe.peerStartOK = procinfo.StartTime(pid)
+		probe.peerStart, probe.peerStartOK = procinfo.LiveStart(pid)
 	}
 	out := map[string]any{
 		"type":           "pane_grants",
@@ -1339,6 +1400,7 @@ func (d *Daemon) peerGrants(caller *connState, pid int, start uint64) map[string
 		"mode":           d.permissionMode(),
 		"default_grants": d.manager.grants.defaults().Names(),
 	}
+	d.bindPeerPaneToken(probe)
 	pa := d.paneAuthority(probe)
 	if pa == nil {
 		out["pane"] = false
@@ -1419,19 +1481,36 @@ func (d *Daemon) verbSetPaneGrants(cs *connState, params json.RawMessage) (any, 
 	if want != nil {
 		next = *want
 	}
-	if caller != nil {
-		if w.ID != caller.window && !caller.grants.Has(GrantAdmin) {
-			return nil, grantForbidden("set-pane-grants", caller, "a pane without the admin grant may change only its own grants")
-		}
-		if !caller.own().Covers(next) {
-			return nil, grantForbidden("set-pane-grants", caller, "a pane cannot give more than it holds")
-		}
-	}
 	prev, prevExplicit := d.manager.grants.effective(w.ID)
-	if !d.manager.grants.set(w.ID, want) {
+	asks := &paneOpener{}
+	if caller != nil {
+		asks = &paneOpener{auth: caller, grants: d.manager.grants.held(caller.window)}
+	}
+	extra := d.openerExtra(asks)
+	d.birthMu.Lock()
+	caller = d.openerNow(asks, extra)
+	switch {
+	case caller == nil:
+	case w.ID != caller.window && !caller.grants.Has(GrantAdmin):
+		verr = d.grantForbidden("set-pane-grants", caller, "a pane without the admin grant may change only its own grants")
+	case !caller.own().Covers(next):
+		verr = d.grantForbidden("set-pane-grants", caller, "a pane cannot give more than it holds")
+	}
+	setBy := grantsByPerson
+	if caller != nil {
+		setBy = caller.window
+	}
+	given := verr == nil && d.setGrantsLocked(sess, w.ID, want, setBy)
+	if given {
+		next, _ = d.manager.grants.base(w.ID)
+	}
+	d.birthMu.Unlock()
+	if verr != nil {
+		return nil, verr
+	}
+	if !given {
 		return nil, verbErrParamOnly(ErrVerbPTYNotFound, "window "+shortWindowID(w.ID)+" has no process of this daemon to hold grants", "window")
 	}
-	sess.saveGrants(w.ID, want)
 	d.offerLostAccess(sess)
 	d.noteGrantsSet(w.ID, want, caller == nil)
 	by := "the person"

@@ -16,52 +16,97 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
-type appliedGrants struct {
-	Strict bool     `json:"strict"`
-	Grants []string `json:"grants"`
+type savedLimits struct {
+	Strict   bool     `json:"strict"`
+	Grants   []string `json:"grants"`
+	Agents   []string `json:"agent_grants"`
+	Unplaced []string `json:"unplaced_grants"`
+	MaxDepth int      `json:"max_depth"`
+	Worktree *string  `json:"worktree_path,omitempty"`
+}
+
+func (l paneLimits) saved() *savedLimits {
+	s := &savedLimits{Strict: l.strict, Grants: l.pane.Names(), Agents: l.child.Names(), Unplaced: l.unplaced.Names(), MaxDepth: l.depth, Worktree: &l.worktree}
+	if !l.strict {
+		s.Grants = s.Unplaced
+	}
+	return s
+}
+
+func (s *savedLimits) limits() paneLimits {
+	l := paneLimits{paneRules{strict: s.Strict, pane: GrantAdmin, child: GrantAdmin, unplaced: grantsFromNames(s.Grants)}, s.MaxDepth, ""}
+	if s.Strict {
+		l.pane = l.unplaced
+	}
+	if s.Agents != nil {
+		l.child, l.unplaced = grantsFromNames(s.Agents), grantsFromNames(s.Unplaced)
+	}
+	if s.Worktree != nil {
+		l.worktree = *s.Worktree
+	}
+	return l
 }
 
 func appliedGrantsPath() string {
 	return filepath.Join(getResurrectionDir(), "grants", "applied.json")
 }
 
-func (d *Daemon) recordAppliedGrants(r config.ResolvedPermissions) {
-	data, err := jsonx.Marshal(appliedGrants{Strict: r.Strict, Grants: r.Grants})
-	if err != nil {
-		return
+func (d *Daemon) recordLimits() {
+	if data, err := jsonx.Marshal(d.limitsInForce().saved()); err == nil {
+		_ = atomicfile.WritePrivate(appliedGrantsPath(), data, false)
 	}
-	_ = atomicfile.WritePrivate(appliedGrantsPath(), data, false)
 }
 
-func (t *paneGrantTable) inForce() config.ResolvedPermissions {
-	if !t.strict() {
-		return config.ResolvedPermissions{Grants: t.strictDefaults().Names()}
-	}
-	return config.ResolvedPermissions{Strict: true, Grants: t.defaults().Names()}
-}
-
-const grantsWidenedNote = "Panes on the default hold more than when tuios last ran, because config.toml changed. Check [agents.permissions] if you did not change it."
+const grantsWidenedNote = "Panes or agents hold more than when tuios last ran, because config.toml changed. Check [agents.permissions], agents.max_depth and [worktree] path if you did not do this."
 
 func (d *Daemon) checkGrantsSinceLastRun() {
-	now := d.manager.grants.inForce()
-	if data, err := os.ReadFile(appliedGrantsPath()); err == nil {
-		var prev appliedGrants
-		if jsonx.Unmarshal(data, &prev) == nil {
-			was := policyDefaults(config.ResolvedPermissions{Strict: prev.Strict, Grants: prev.Grants})
-			if !was.Covers(policyDefaults(now)) {
-				d.grantsWidenedAtStart.Store(true)
-				logPrintf("%s Before: %s. Now: %s.", grantsWidenedNote, was.String(), policyDefaults(now).String())
-				d.attention.noteConfigNotice(configWidenedNotice, grantsWidenedNote)
-			}
+	var prev savedLimits
+	if data, err := os.ReadFile(appliedGrantsPath()); err == nil && jsonx.Unmarshal(data, &prev) == nil {
+		now := d.limitsInForce()
+		if prev.Worktree == nil {
+			prev.Worktree = &now.worktree
+		}
+		if d.configUnread.Load() {
+			d.setLimits(prev.limits())
+			return
+		}
+		if _, wider := prev.limits().narrow(now); wider {
+			d.grantsWidenedAtStart.Store(true)
+			logPrintf("%s Panes on the default hold %s.", grantsWidenedNote, now.pane.String())
+			d.attention.noteConfigNotice(configWidenedNotice, grantsWidenedNote)
 		}
 	}
-	d.recordAppliedGrants(now)
+	d.recordLimits()
+}
+
+func (d *Daemon) keepLimits(was *savedLimits) {
+	if was == nil {
+		d.checkGrantsSinceLastRun()
+		return
+	}
+	file := d.limitsInForce()
+	d.setLimits(was.limits())
+	if !d.configUnread.Load() {
+		d.proposeLimits(file, false)
+	}
+	d.noteConfigWaiting()
 }
 
 const (
 	configWidenedNotice = "config.toml"
 	configWaitsNotice   = "config.toml change waits"
+	configUnreadNotice  = "config.toml does not load"
 )
+
+const configUnreadNote = "config.toml has an error, so tuios started without it. Panes and agents keep their grants. Repair the file, then run tuios config apply in a terminal outside tuios."
+
+func (d *Daemon) noteConfigUnread() {
+	if d.configUnread.Load() {
+		d.attention.noteConfigNotice(configUnreadNotice, configUnreadNote)
+		return
+	}
+	d.attention.closeConfigNotice(configUnreadNotice)
+}
 
 const configWaitsNote = "Run tuios config apply in a terminal outside tuios. The change gives panes, other machines or a notification address more, or adds a command to run. So it waits for you."
 
@@ -121,11 +166,15 @@ func (d *Daemon) verbApplyConfig(cs *connState, params json.RawMessage) (any, *v
 		logPrintf("config.toml was applied in full by the person")
 	}
 	after := d.configSnapshot()
+	changes := describeConfigChanges(before, after)
+	if cut := d.takeLinkCuts(); cut != "" {
+		changes = append(changes, cut)
+	}
 	out := map[string]any{
 		"type":           "config_applied",
 		"mode":           after.mode,
 		"default_grants": after.grants,
-		"changes":        describeConfigChanges(before, after),
+		"changes":        changes,
 		"still_waiting":  d.configWaiting(),
 		"dropped_keys":   dropped,
 		"notices":        notices,
@@ -191,10 +240,11 @@ type configSnapshot struct {
 	hosts  map[string]federation.Host
 	links  map[string]config.HostConfig
 	hooks  []string
+	limits paneLimits
 }
 
 func (d *Daemon) configSnapshot() configSnapshot {
-	s := configSnapshot{mode: d.permissionMode(), grants: d.manager.grants.defaults().Names(), hosts: map[string]federation.Host{}}
+	s := configSnapshot{limits: d.limitsInForce(), mode: d.permissionMode(), grants: d.manager.grants.defaults().Names(), hosts: map[string]federation.Host{}}
 	if d.federation != nil {
 		t := d.federation.Table()
 		for _, n := range t.Names() {
@@ -215,6 +265,20 @@ func describeConfigChanges(before, after configSnapshot) []string {
 	if before.mode != after.mode || !slices.Equal(before.grants, after.grants) {
 		out = append(out, fmt.Sprintf("Panes on the default: mode %s, grants %s. Before: mode %s, grants %s.",
 			after.mode, grantWords(after.grants), before.mode, grantWords(before.grants)))
+	}
+	if a, b := after.limits, before.limits; a != b {
+		if a.child != b.child && (len(out) == 0 || a.child != a.pane) {
+			out = append(out, "Agents that an agent starts: grants "+grantWords(a.child.Names())+". Before: "+grantWords(b.child.Names())+".")
+		}
+		if a.depth != b.depth {
+			out = append(out, fmt.Sprintf("agents.max_depth is %d. Before: %d.", a.depth, b.depth))
+		}
+		if a.worktree != b.worktree {
+			out = append(out, fmt.Sprintf("[worktree] path is %q. Before: %q.", a.worktree, b.worktree))
+		}
+		if len(out) == 0 {
+			out = append(out, "Programs in a pane that tuios cannot name: grants "+grantWords(a.unplaced.Names())+". Before: "+grantWords(b.unplaced.Names())+".")
+		}
 	}
 	nKeys := make([]string, 0, len(after.hosts))
 	for k := range after.hosts {

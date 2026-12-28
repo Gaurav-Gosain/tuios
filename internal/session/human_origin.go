@@ -25,12 +25,17 @@ const (
 	paneOriginGroup      = "it runs in a process group or session that this daemon started"
 )
 
-func (d *Daemon) pinPeer(cs *connState) {
-	if cs == nil || cs.peerPID <= 0 || cs.peerPID == os.Getpid() {
-		return
+func (d *Daemon) pinPeer(cs *connState) (panesKnown bool) {
+	if cs == nil {
+		return true
 	}
-	cs.peerStart, cs.peerStartOK = procinfo.StartTime(cs.peerPID)
+	cs.peerUnread = peerPIDSupported && cs.peerPID <= 0 && isLocalSocket(cs.conn)
+	if cs.peerPID <= 0 || cs.peerPID == os.Getpid() {
+		return d.births.wait()
+	}
+	cs.peerStart, cs.peerStartOK = procinfo.LiveStart(cs.peerPID)
 	cs.peerEnv, cs.peerEnvOK = procinfo.Environ(cs.peerPID)
+	panesKnown = d.births.wait()
 	d.bindPeerPluginToken(cs)
 	if cs.pluginBound.Load() == nil {
 		if p := d.pluginOfPeer(cs); p != nil && p.Format == herdrplugin.FormatTuios {
@@ -38,14 +43,18 @@ func (d *Daemon) pinPeer(cs *connState) {
 			cs.pluginBound.Store(&id)
 		}
 	}
-	d.connFromPane(cs)
+	if d.connFromPane(cs) && !cs.viaLink {
+		d.peerPane(cs)
+		d.bindPeerPaneToken(cs)
+	}
+	return panesKnown
 }
 
 func (d *Daemon) peerChanged(cs *connState) bool {
 	if cs == nil || cs.peerPID <= 0 || cs.peerPID == os.Getpid() {
 		return false
 	}
-	now, ok := procinfo.StartTime(cs.peerPID)
+	now, ok := procinfo.LiveStart(cs.peerPID)
 	if !ok {
 		return true
 	}
@@ -81,6 +90,11 @@ func (d *Daemon) paneOriginWith(pid int, env procinfo.Env, envOK bool) (bool, st
 	}
 	for _, name := range []string{envvars.PaneID, envvars.WindowID} {
 		if id, ok := env.Get(name); envOK && ok && id != "" && d.holdsWindow(id) {
+			return true, paneOriginEnv
+		}
+	}
+	if envOK {
+		if _, claims := d.paneClaim(env); claims {
 			return true, paneOriginEnv
 		}
 	}
@@ -136,6 +150,9 @@ func (d *Daemon) connFromPane(cs *connState) bool {
 	if cs == nil {
 		return false
 	}
+	if paneIsBound(cs) {
+		return true
+	}
 	if j := d.paneJob; j != nil && !cs.viaLink && isLocalSocket(cs.conn) {
 		return j.fromPane(cs.conn)
 	}
@@ -173,5 +190,5 @@ func (d *Daemon) mayActAsHuman(cs *connState) bool {
 	if cs.pluginBound.Load() != nil || cs.tokenBound.Load() != nil {
 		return false
 	}
-	return !d.connFromPane(cs)
+	return !cs.peerUnread && !d.connFromPane(cs) && !d.peerChanged(cs)
 }

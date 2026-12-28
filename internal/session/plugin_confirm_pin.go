@@ -20,6 +20,7 @@ const (
 )
 
 type pluginPin struct {
+	id       string
 	manifest string
 	files    map[string]string
 	outputs  []string
@@ -32,7 +33,7 @@ func pinPlugin(root string) (pluginPin, error) {
 	if perr != nil {
 		return pluginPin{}, errors.New(perr.Msg)
 	}
-	pin := pluginPin{manifest: herdrplugin.TrustHash("", p, p.Grants), files: map[string]string{}, outputs: buildOutputs(p)}
+	pin := pluginPin{id: p.PluginID, manifest: herdrplugin.TrustHash("", p, p.Grants), files: map[string]string{}, outputs: buildOutputs(p)}
 	var total int64
 	err := filepath.WalkDir(p.PluginRoot, func(path string, de fs.DirEntry, err error) error {
 		if err != nil {
@@ -78,6 +79,10 @@ func pinPlugin(root string) (pluginPin, error) {
 		return pluginPin{}, err
 	}
 	return pin, nil
+}
+
+func (pin *pluginPin) holds(p *herdrplugin.Plugin) bool {
+	return p != nil && pin.id == p.PluginID && pin.manifest == herdrplugin.TrustHash("", p, p.Grants)
 }
 
 func buildOutputs(p *herdrplugin.Plugin) []string {

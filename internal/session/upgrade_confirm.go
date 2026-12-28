@@ -52,7 +52,7 @@ func (d *Daemon) dialogClients(shows func(*connState) bool) int {
 	d.clientsMu.RUnlock()
 	n := 0
 	for _, cs := range attached {
-		if d.mayActAsHuman(cs) {
+		if d.mayActAsHuman(cs) && !d.mayBePane(cs) {
 			n++
 		}
 	}
@@ -80,7 +80,7 @@ func (d *Daemon) confirmUpgrade(cs *connState, bin handoffBinary, closeExited []
 		Options: []string{upgradeAnswerNo, upgradeAnswerYes},
 		Upgrade: &UpgradeAsk{Binary: bin.path, Version: bin.accepts.Version, CloseExited: closeExited},
 	}
-	_, window := d.peerPane(cs)
+	_, window := d.peerPane(cs).pane()
 	if _, ok := d.placeOnPane(window, &item); window == "" || !ok {
 		if all := d.manager.AllSessions(); len(all) > 0 {
 			item.Session = all[0].Name()

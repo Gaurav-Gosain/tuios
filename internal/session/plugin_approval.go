@@ -145,6 +145,9 @@ func (d *Daemon) herdrPluginApprove(cs *connState, params json.RawMessage) (any,
 	case in.Allow && slices.Contains(e.Plugin.Grants, "admin") && !in.Admin:
 		return nil, herdrErr("plugin_admin_not_typed", "plugin "+id+" asks for the admin grant. Type admin to give it, or deny the plugin")
 	}
+	if herr := d.pluginStillConfirmed(cs, params, e.Plugin); herr != nil {
+		return nil, herr
+	}
 	path := d.plugins.pluginDirs().ApprovalsPath()
 	var err error
 	if in.Allow {

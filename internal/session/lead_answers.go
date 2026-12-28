@@ -101,12 +101,13 @@ func (t *paneGrantTable) setLead(windowID string, k leadKinds) bool {
 	return true
 }
 
+//go:noinline
 func isOwnChild(window string, target WindowState) bool {
 	return window != "" && target.ID != window && target.AgentLink != nil && target.StartedBy != nil && target.StartedBy.Window == window
 }
 
 func (pa *paneAuth) provenPane() string {
-	if !pa.inPane() || pa.hosted || pa.via == "env" || pa.via == viaToken {
+	if !pa.inPane() || pa.hosted || pa.via != "pid" && pa.via != "token" {
 		return ""
 	}
 	return pa.window
@@ -146,7 +147,8 @@ func (d *Daemon) leadRespondParams(pa *paneAuth, params json.RawMessage) (out js
 	if err != nil || !isOwnChild(pa.window, windows[i]) {
 		return nil, nil, false
 	}
-	if d.leadKindsFor(pa, &windows[i]) == 0 {
+	question := d.attention.parentFirst.Load() && parentMayRespond(pa, windows[i])
+	if d.leadKindsFor(pa, &windows[i]) == 0 && !question {
 		if why := d.childApprovalRefusal(pa.window, &windows[i]); why != "" {
 			return nil, childApprovalForbidden(why, ""), true
 		}

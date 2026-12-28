@@ -244,7 +244,7 @@ func Locate(dir string) (gitdir, commondir, root string, ok bool) {
 }
 
 func commonDirOf(gitdir string) string {
-	data, err := os.ReadFile(filepath.Join(gitdir, "commondir"))
+	data, err := ReadSmall(filepath.Join(gitdir, "commondir"))
 	if err != nil {
 		return gitdir
 	}
@@ -282,13 +282,13 @@ func resolveRef(gitdir, commondir, root, ref string) string {
 		return reftableRef(gitdir, commondir, root, ref)
 	}
 	for _, base := range []string{gitdir, commondir} {
-		if data, err := os.ReadFile(filepath.Join(base, filepath.FromSlash(ref))); err == nil {
+		if data, err := ReadSmall(filepath.Join(base, filepath.FromSlash(ref))); err == nil {
 			if sha := strings.TrimSpace(string(data)); sha != "" {
 				return sha
 			}
 		}
 	}
-	f, err := os.Open(filepath.Join(commondir, "packed-refs"))
+	f, err := Open(filepath.Join(commondir, "packed-refs"))
 	if err != nil {
 		return ""
 	}
@@ -309,7 +309,7 @@ func resolveRef(gitdir, commondir, root, ref string) string {
 }
 
 func upstreamOf(commondir, branch string) string {
-	f, err := os.Open(filepath.Join(commondir, "config"))
+	f, err := Open(filepath.Join(commondir, "config"))
 	if err != nil {
 		return ""
 	}

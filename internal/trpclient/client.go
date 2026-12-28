@@ -259,6 +259,18 @@ func (c *Client) open(ctx context.Context, quic bool) (transport.Conn, error) {
 func (c *Client) connect(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
+	for start := time.Now(); ; {
+		err := c.connectOnce(ctx)
+		if !errors.Is(err, transport.ErrDialRefused) {
+			return err
+		}
+		if time.Since(start) >= transport.BusyFor || !transport.BusyPause(ctx) {
+			return errfmt.Errorf("the server at %s is busy with other new connections. Try again in a minute: %w", c.opts.Addr, err)
+		}
+	}
+}
+
+func (c *Client) connectOnce(ctx context.Context) error {
 	conn, err := c.open(ctx, false)
 	if err != nil {
 		if errors.Is(err, transport.ErrPinMismatch) {

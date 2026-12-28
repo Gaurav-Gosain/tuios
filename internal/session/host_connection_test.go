@@ -70,6 +70,10 @@ func (f *farSide) breakLink() {
 }
 
 func (f *farSide) dialer(dialFar func() (net.Conn, error)) federation.Dialer {
+	return f.openDialer(func(federation.StreamOpen) (net.Conn, error) { return dialFar() })
+}
+
+func (f *farSide) openDialer(dialFar func(federation.StreamOpen) (net.Conn, error)) federation.Dialer {
 	return func(_ context.Context, _ federation.Host) (federation.Transport, error) {
 		hubR, remoteW, err := os.Pipe()
 		if err != nil {
@@ -86,7 +90,7 @@ func (f *farSide) dialer(dialFar func() (net.Conn, error)) federation.Dialer {
 		f.dials++
 		f.mu.Unlock()
 		go func() {
-			_ = federation.ServeProxyFor(remote, remote, func(federation.StreamOpen) (net.Conn, error) { return dialFar() })
+			_ = federation.ServeProxyFor(remote, remote, dialFar)
 			_ = remote.Close()
 		}()
 		return hub, nil

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -144,7 +145,7 @@ func TestARevokeWaitsForTheDisk(t *testing.T) {
 	if took := time.Since(began); took < saveReplyWait {
 		t.Errorf("the revoke answered after %v, before the wait for the disk ended", took)
 	}
-	if res["warning"] != takenAwayUnsafe {
+	if !warns(res, takenAwayUnsafe, "the access list") {
 		t.Errorf("the reply does not say that the change is not on disk: %v", res["warning"])
 	}
 	if f.holds(second, GrantWrite) {
@@ -211,7 +212,7 @@ func TestATakenSettingIsOnDiskWhenTheReplyComes(t *testing.T) {
 	f.sess.persistMu.Lock()
 	res := lead("none")
 	f.sess.persistMu.Unlock()
-	if res["warning"] != takenAwayUnsafe {
+	if !warns(res, takenAwayUnsafe, "session crew") {
 		t.Errorf("the reply does not say that the change is not on disk: %v", res["warning"])
 	}
 }
@@ -298,7 +299,7 @@ func TestFailedRevokeDoesNotRestoreOldGrant(t *testing.T) {
 	s.file.write = func(string, []byte) error { return errors.New("read-only file") }
 	s.file.mu.Unlock()
 	res := result(t, f.person("remove-access", map[string]any{"id": id}))
-	if res["warning"] != takenAwayLocked {
+	if !warns(res, takenAwayLocked, "the access list") {
 		t.Fatalf("missing warning: %v", res)
 	}
 	f.d.readAccess(false)
@@ -328,7 +329,7 @@ func TestReductionRetryWarnsUntilSaved(t *testing.T) {
 	f.sess.signalHold.Store(time.Now().Add(time.Minute).UnixNano())
 	defer f.sess.signalHold.Store(0)
 	for range 2 {
-		if res := set("none"); res["warning"] != takenAwayLocked {
+		if res := set("none"); !warns(res, takenAwayLocked, "session crew") {
 			t.Fatalf("missing warning: %v", res)
 		}
 	}
@@ -416,6 +417,9 @@ func TestUpgradeIncludesEndNoticesAndDetectsLateMail(t *testing.T) {
 	d, _ := startTestDaemon(t)
 	sess := makeSessionWithWindow(t, d, "crew")
 	lead := PaneRef{Window: sess.GetState().Windows[0].ID}
+	if _, _, err := sess.ApplyAgentReport(lead.Window, AgentReport{State: AgentStateIdle, Source: AgentSourceReport, Harness: "antigravity"}); err != nil {
+		t.Fatal(err)
+	}
 	end := agentEnd{session: "crew", window: "worker", name: "worker", why: "exited"}
 	d.ends.add(newsLead{ref: lead}, time.Now(), []agentEnd{end}, childNews{})
 	before := d.agents.highestID()
@@ -432,4 +436,9 @@ func TestUpgradeIncludesEndNoticesAndDetectsLateMail(t *testing.T) {
 	if _, ok := adopted.firstUnread(sess.ID, lead.Window, 0); !ok {
 		t.Fatal("the new daemon missed the end notice")
 	}
+}
+
+func warns(res map[string]any, what, lost string) bool {
+	warning, _ := res["warning"].(string)
+	return strings.HasPrefix(warning, what) && strings.Contains(warning, "Not saved: ") && strings.Contains(warning, lost)
 }

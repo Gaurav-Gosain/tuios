@@ -513,7 +513,7 @@ func GenerateTapeScript(tmpl LayoutTemplate) string {
 			if line, ok := cdLine(dir); ok {
 				fmt.Fprintf(&sb, "Type %q\nEnter\n", line)
 			} else {
-				sb.WriteString("# No cd: the folder name holds a quote, a backslash or a control character.\n")
+				sb.WriteString("# No cd: the folder name holds quotes or marks that shells read in different ways.\n")
 			}
 		}
 		if w.Command != "" {

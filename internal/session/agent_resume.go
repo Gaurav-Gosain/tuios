@@ -602,10 +602,25 @@ func (d *Daemon) typeResumeAs(sess *Session, target string, want []string, newSh
 		}
 		return plan, err
 	}
+	sess.setStartIdle(plan.window, false)
 	sess.noteLaunchTyped(plan.window)
 	d.attention.closeResume(sess.Name(), plan.window.ID, AttentionClosedResolved)
 	d.goTracked(func() { d.watchTypedResume(sess, pty, plan.window, ran) })
 	return plan, nil
+}
+
+func (s *Session) setStartIdle(window *WindowState, idle bool) {
+	if window.AgentStart == nil {
+		return
+	}
+	_ = s.mutateState(func(st *SessionState) error {
+		idx, err := findWindowStateIndex(st.Windows, window.ID)
+		if err != nil || st.Windows[idx].PTYID != window.PTYID {
+			return errResumeChanged
+		}
+		st.Windows[idx].AgentStart = st.Windows[idx].AgentStart.idle(idle)
+		return nil
+	})
 }
 
 func (s *Session) noteLaunchTyped(window *WindowState) {
@@ -773,7 +788,7 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 	if _, statErr := os.Stat(c.Cwd); statErr != nil {
 		c.Cwd = ""
 	}
-	win, verr, err := d.addWindowFor(cs, "resume-agent", sess, NewWindowOptions{Cwd: c.Cwd, Workspace: ws, Focus: true},
+	win, verr, err := d.addWindowFor(cs, "resume-agent", sess, NewWindowOptions{Cwd: c.Cwd, Workspace: ws, Focus: true, startsAgent: true},
 		func(ptyID string) { d.notifyPTYClosed(sess.ID, ptyID) })
 	if verr != nil {
 		return plan, verr
@@ -905,7 +920,7 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan *resumePlan) error {
 	defer close(added)
 	spawn := ptySpawn{
 		windowID: w.ID, workspace: w.Workspace, cwd: firstNonEmpty(w.Cwd, sess.windowStartDir(w.ID)),
-		command: argv, direct: direct, grants: savedGrants(w.Grants), noStartDir: true,
+		command: argv, direct: direct, bear: d.bearAgain(sess, *w), noStartDir: true,
 		onExit: func(id string) { <-added; d.notifyPTYClosed(sess.ID, id) },
 	}
 	if direct != nil {
@@ -937,7 +952,7 @@ func (d *Daemon) restartAgent(sess *Session, old *PTY, plan *resumePlan) error {
 				continue
 			}
 			clearLiveAgent(pane)
-			pane.AgentFlags = nil
+			pane.AgentFlags, pane.AgentStart = nil, pane.AgentStart.idle(false)
 			delete(sess.agentHarnessPIDs, w.ID)
 			pane.PTYID = fresh.ID
 			pane.ShellPID = fresh.ShellPID()

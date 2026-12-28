@@ -9,6 +9,18 @@ type semanticOSC struct {
 	mark      SemanticMarkerType
 	freshLine bool
 	exitCode  int
+	key       string
+}
+
+const maxSemanticKey = 64
+
+func semanticKey(opts [][]byte) string {
+	for _, o := range opts {
+		if v, ok := bytes.CutPrefix(o, []byte("tuios=")); ok && len(v) <= maxSemanticKey {
+			return string(v)
+		}
+	}
+	return ""
 }
 
 func parseSemanticOSC(payload []byte) (semanticOSC, bool) {
@@ -16,7 +28,7 @@ func parseSemanticOSC(payload []byte) (semanticOSC, bool) {
 	if len(parts) < 2 || len(parts[1]) != 1 {
 		return semanticOSC{}, false
 	}
-	cmd := semanticOSC{exitCode: -1}
+	cmd := semanticOSC{exitCode: -1, key: semanticKey(parts[2:])}
 	switch parts[1][0] {
 	case 'L':
 		cmd.freshLine = true

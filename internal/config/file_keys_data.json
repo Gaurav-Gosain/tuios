@@ -466,7 +466,7 @@
     "p": "agents.permissions.mode",
     "t": "string",
     "s": "agents",
-    "d": "open gives a pane started with no grants of its own the admin grant. strict gives it grants. Any other value reads as strict.",
+    "d": "open gives a pane started with no grants of its own the admin grant. strict gives it grants. Any other value reads as strict. When the file sets no mode, an agent that another agent starts holds read, write, fan and task.",
     "df": "open",
     "a": [
       "open",

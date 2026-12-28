@@ -137,7 +137,7 @@ func (m *OS) RunProgram(e applist.Entry) tea.Cmd {
 // the name the shell resolves is the file that was listed. A name that would
 // need quoting falls back to the quoted path, which is unambiguous if uglier.
 func (m *OS) TypeProgram(e applist.Entry) tea.Cmd {
-	return m.typeCommandLine(e.Name, e.CommandLine()+" ")
+	return m.typeProgramLine(e, " ")
 }
 
 // RunCommandLine runs e with the arguments typed after its name in the
@@ -157,7 +157,16 @@ func (m *OS) RunCommandLine(e applist.Entry, args string) tea.Cmd {
 	if cmd, ok := m.runGUIProgram(e, strings.Fields(args)...); ok {
 		return cmd
 	}
-	return m.typeCommandLine(e.Name, e.CommandLine()+" "+args+"\r")
+	return m.typeProgramLine(e, " "+args+"\r")
+}
+
+func (m *OS) typeProgramLine(e applist.Entry, rest string) tea.Cmd {
+	line := e.CommandLine()
+	if line == "" {
+		m.ShowNotification("tuios did not type the command. It holds quotes or marks that shells read in different ways. Type the command in the pane.", "warning", m.Settings.NotificationDuration*2)
+		return nil
+	}
+	return m.typeCommandLine(e.Name, line+rest)
 }
 
 func (m *OS) typeCommandLine(name, line string) tea.Cmd {

@@ -8,8 +8,8 @@ import (
 )
 
 func TestRunArgsReachTheCommandWholeInEachShell(t *testing.T) {
-	args := []string{"printf", "[%s]", `notes\';touch PROBE;#.txt`, "it's", "", "a b"}
-	want := `[notes\';touch PROBE;#.txt][it's][][a b]`
+	args := []string{"printf", "[%s]", `notes\';touch PROBE;#.txt`, "it's", "", "a b", `C:/";touch PROBE;#`, "c:/$(touch PROBE)"}
+	want := `[notes\';touch PROBE;#.txt][it's][][a b][C:/";touch PROBE;#][c:/$(touch PROBE)]`
 	for _, shell := range []string{"fish", "bash", "zsh", "dash"} {
 		bin, err := exec.LookPath(shell)
 		if err != nil {

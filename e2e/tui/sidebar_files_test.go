@@ -1140,23 +1140,22 @@ func TestRailFileDragIntoPane(t *testing.T) {
 // TestPastedPathReadsBackBehindTmux types names with the path picker into
 // shells running behind tmux, where tuios reads tmux as the pane's program and
 // cannot see the shell. fish reads \' and \\ inside single quotes as escapes,
-// so in POSIX quotes a name with a backslash before a quote or another
-// backslash, or ending in a backslash, reads back as another path, and the
-// rest of the name becomes words on the command line.
+// and PowerShell and nushell read no escape there. No quotes mean the same in
+// all of them for a name with a backslash before a quote or another backslash,
+// or ending in a backslash.
 //
 // The rules:
-//   - In fish behind tmux, each such name, picked, reads back exactly as it
-//     is on disk, and after Enter no file named MARKER exists (the first name
-//     would write it if fish read its tail as commands). The first name
-//     dragged from the rail onto the pane reads back as its full path, with
-//     no MARKER.
+//   - In fish and in bash behind tmux, each such name, picked, is not typed.
+//     A notice says why, the command line stays as it was, and after Enter no
+//     file named MARKER exists (the first name would write it if the shell
+//     read its tail as commands).
 //   - In fish behind tmux, a name with only a quote and one with a lone
 //     backslash read back exactly, and the second keeps its POSIX form on the
-//     command line. A path picked under ~/ reads back expanded.
+//     command line. A path picked under ~/ reads back expanded. The name with
+//     the quote, dragged from the rail onto the pane, reads back as its full
+//     path.
 //   - In sh, a shell tuios names, before tmux starts, the three names read
 //     back exactly and the command line holds each one's POSIX form.
-//   - In bash behind the same tmux, the three names read back exactly, with
-//     no MARKER.
 //
 // How this could pass wrongly, written down first:
 //   - tmux drops the keys typed before it has its answers from the terminal,
@@ -1320,6 +1319,27 @@ func TestPastedPathReadsBackBehindTmux(t *testing.T) {
 		t.Logf("%s read back %s", shell, want)
 	}
 
+	refused := func(shell string, f fixture, prompt func()) {
+		t.Helper()
+		sendKeys(t, term, tuitest.Ctrl('l'))
+		if err := term.WaitFor(func(s tuitest.Screen) bool { return !screenHasLine(s, "<>") }, uiTimeout); err != nil {
+			t.Fatalf("setup: %s did not clear the screen:\n%s", shell, term.Snapshot())
+		}
+		pick(filter(f))()
+		if err := term.WaitForText("marks that shells read in", uiTimeout); err != nil {
+			t.Errorf("%s, %q: no notice says why it was not typed:\n%s", shell, f.name, term.Snapshot())
+		}
+		sendKeys(t, term, tuitest.Enter)
+		if err := term.WaitFor(func(s tuitest.Screen) bool { return screenHasLine(s, "<>") }, uiTimeout); err != nil {
+			t.Errorf("%s, %q: the command line did not stay as it was:\n%s", shell, f.name, term.Snapshot())
+			sendKeys(t, term, tuitest.Ctrl('c'))
+		}
+		prompt()
+		if !noMarker() {
+			t.Errorf("%s, %q: after Enter a file named MARKER exists", shell, f.name)
+		}
+	}
+
 	lines := 0
 	shPrompt := func() {
 		t.Helper()
@@ -1380,11 +1400,11 @@ func TestPastedPathReadsBackBehindTmux(t *testing.T) {
 	readBack("fish behind tmux", fixture{"~/pickhome/qq home.txt", "qq home"}, pick(fromHome), "",
 		"<"+filepath.Join(home, "qq home.txt")+">", fishPrompt)
 	for _, f := range misread {
-		readBack("fish behind tmux", f, pick(filter(f)), "", "<"+f.name+">", fishPrompt)
+		refused("fish behind tmux", f, fishPrompt)
 	}
 	frame("fish-read-back")
 
-	dragged := misread[0]
+	dragged := kept[0]
 	drag := func() {
 		t.Helper()
 		sendKeys(t, term, tuitest.Ctrl('l'), printf)
@@ -1395,12 +1415,12 @@ func TestPastedPathReadsBackBehindTmux(t *testing.T) {
 		}
 		leaveTerminalMode(t, term)
 		toggleSidebarViaPalette(t, term)
-		if err := term.WaitForText(dragged.filter+`\'`, uiTimeout); err != nil {
+		if err := term.WaitForText(dragged.name, uiTimeout); err != nil {
 			t.Fatalf("setup: the rail did not list %q: %v\n%s", dragged.name, err, term.Snapshot())
 		}
 		enterTerminalMode(t, term)
 		scr := term.Screen()
-		col, row, _ := findOnGrid(scr, dragged.filter+`\'`)
+		col, row, _ := findOnGrid(scr, dragged.name)
 		cols, rows := scr.Size()
 		paneCol, paneRow := cols*3/4, rows/2
 		if col > cols/2 {
@@ -1428,7 +1448,7 @@ func TestPastedPathReadsBackBehindTmux(t *testing.T) {
 		const bashProbe = "echo READY-$((40+%d))"
 		ready(bashProbe, 3)
 		for _, f := range misread {
-			readBack("bash behind tmux", f, pick(filter(f)), "", "<"+f.name+">", func() { t.Helper(); ready(bashProbe, 2) })
+			refused("bash behind tmux", f, func() { t.Helper(); ready(bashProbe, 2) })
 		}
 		frame("bash-read-back")
 	}

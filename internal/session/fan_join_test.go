@@ -80,6 +80,8 @@ func TestFanRefusesJoiningAnotherGroup(t *testing.T) {
 	lead := makeSessionWithWindow(t, r.d, "lead")
 	other := makeSessionWithWindow(t, r.d, "other")
 	mine := fakeFan(t, r.d, admin, r.repo, "fan/retry", 2, "lead")
+	lead.noteStartDir(r.win("lead"), r.repo)
+	other.noteStartDir(r.win("other"), r.repo)
 	setStrict(r.d, "read", "fan")
 	group := func() int { return len(r.d.fanSiblings(r.d.manager.GetSession(mine[0]).Worktree())) }
 
@@ -161,6 +163,7 @@ type fanRestoreRig struct {
 func newFanRestoreRig(t *testing.T) *fanRestoreRig {
 	r := newFanJoinRig(t)
 	other := makeSessionWithWindow(t, r.d, "other")
+	other.noteStartDir(r.win("other"), r.repo)
 	setStrict(r.d, "read", "fan")
 	return &fanRestoreRig{r, other}
 }

@@ -234,7 +234,7 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan *resumePlan) (resumePlan, e
 	}
 	opts := NewWindowOptions{
 		Title: old.Title, Name: old.CustomName, Cwd: firstNonEmpty(old.Cwd, sess.windowStartDir(old.ID)),
-		Workspace: old.Workspace, id: fresh.ID, Grants: savedGrants(old.Grants), modeChecked: true,
+		Workspace: old.Workspace, id: fresh.ID, agentStart: old.AgentStart.idle(false),
 		Split: &SplitPlacement{Target: old.ID, Side: side, Place: d.findTUIClient(sess.ID) == nil},
 	}
 	undo := func() {}
@@ -276,7 +276,7 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan *resumePlan) (resumePlan, e
 		}
 		d.notifyPTYClosed(sess.ID, id)
 	}
-	opener := &paneOpener{startedBy: old.StartedBy, link: old.AgentLink, far: old.LinkLead, depth: old.ChainDepth}
+	opener := d.openerAgain(*old)
 	win, err := d.startWindow(opener, sess, opts, onExit)
 	if errors.Is(err, errSplitNotTiled) {
 		opts.Split = nil
@@ -360,6 +360,7 @@ func (d *Daemon) watchTypedResume(sess *Session, pty *PTY, before *WindowState, 
 			continue
 		}
 		if code == 0 || code == exitInterrupted {
+			sess.setStartIdle(before, true)
 			return
 		}
 		d.reopenResume(sess, before, code, at)
@@ -381,7 +382,7 @@ func (d *Daemon) reopenResume(sess *Session, before *WindowState, code int, at i
 		if code < 0 && sess.agentClaims[w.ID].source == AgentSourceReport {
 			return errResumeChanged
 		}
-		w.AgentLaunch, w.AgentFlags = before.AgentLaunch, before.AgentFlags
+		w.AgentLaunch, w.AgentFlags, w.AgentStart = before.AgentLaunch, before.AgentFlags, before.AgentStart
 		back = *w
 		return nil
 	})

@@ -153,6 +153,13 @@ type AgentMessage struct {
 	// agent-message-receipts checks, so a machine is told about the mail it
 	// sent itself and no other machine's.
 	OriginLink string `json:"origin_link,omitempty"`
+	// OriginPane is the pane that sent the message, as the daemon of its
+	// machine stated it, and never what the sender said. Empty when that
+	// daemon stated none. LeadLink says that this pane started the recipient,
+	// and how well that is proven: see LeadLinkPinned. Both are set by the
+	// daemon at send time from the connection, like Origin.
+	OriginPane string `json:"origin_pane,omitempty"`
+	LeadLink   string `json:"lead_link,omitempty"`
 	// VerifiedHuman and ClaimedHuman say how far a message from human can be
 	// believed, and at most one is set. VerifiedHuman means the send carried
 	// the nonce of a client attached to this session at the time, which is the
@@ -168,7 +175,7 @@ type AgentMessage struct {
 	FromProven bool `json:"from_proven,omitempty"`
 	// FromLead is set on a read, never stored: From is the pane that started
 	// the reader (start-agent's parent link), that pane is still live, and the
-	// send was proven to come from it. Mail from your lead directs your work
+	// send was proven to come from it. Over a link, LeadLink is LeadLinkPinned. Mail from your lead directs your work
 	// within the task you were started for; it grants nothing.
 	FromLead     bool `json:"from_lead,omitempty"`
 	ClaimedHuman bool `json:"claimed_human,omitempty"`

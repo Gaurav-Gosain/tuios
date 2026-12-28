@@ -2057,7 +2057,7 @@
     "path": "agents.max_depth",
     "type": "int",
     "section": "agents",
-    "description": "The deepest pane that a chain of agents may start. A pane that you open is at depth 0, and an agent that it starts is at depth 1. The daemon refuses a start past this depth, whatever grants the caller holds. 0 sets no cap. The daemon reads it when it starts and when the file changes.",
+    "description": "The deepest pane that a chain of agents may start. A pane that you open is at depth 0, and an agent that it starts is at depth 1. The daemon refuses to start an agent past this depth, whatever grants the caller holds. A plain shell still opens there. 0 sets no cap. The daemon reads it when it starts and when the file changes. A higher cap in the file waits for tuios config apply.",
     "default": "",
     "max": 8,
     "zero": 1
@@ -3595,7 +3595,7 @@
     "path": "worktree.path",
     "type": "string",
     "section": "worktree",
-    "description": "Where new worktrees go, as a template of {{ repo_path }}, {{ repo }} and {{ branch }}, with | slug to make one folder name. A relative path starts at repo_path. Empty puts them under $XDG_DATA_HOME/tuios/worktrees",
+    "description": "Where new worktrees go, as a template of {{ repo_path }}, {{ repo }} and {{ branch }}, with | slug to make one folder name. A relative path starts at repo_path. Empty puts them under $XDG_DATA_HOME/tuios/worktrees. A new path in the file waits for tuios config apply",
     "default": ""
   },
   {

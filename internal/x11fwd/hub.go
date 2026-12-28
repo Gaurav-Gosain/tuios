@@ -149,11 +149,13 @@ func untrustedCookie(display, xauthority string) ([]byte, error) {
 
 // Serve relays one X connection that arrived from the far side. It checks the
 // fake cookie, swaps in the real one, and copies bytes both ways until either
-// end closes. A wrong cookie gets a failed setup reply and the stream ends.
+// end closes. A stream that sends no setup request is closed after a short
+// time. A wrong cookie gets a failed setup reply and the stream ends.
 func (h *Hub) Serve(stream io.ReadWriteCloser) {
 	defer func() { _ = stream.Close() }()
+	late := time.AfterFunc(setupWait, func() { _ = stream.Close() })
 	req, err := readSetup(stream)
-	if err != nil {
+	if !late.Stop() || err != nil {
 		return
 	}
 	if !req.matches(h.fake) {

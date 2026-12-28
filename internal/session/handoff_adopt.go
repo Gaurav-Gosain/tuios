@@ -96,6 +96,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.manager.SetSocketPath(socketPath)
 	if len(m.Daemon.PaneTokenKey) > 0 {
 		d.manager.paneTokenKey = m.Daemon.PaneTokenKey
+		d.manager.paneProofs = m.Daemon.PaneProofs
 	}
 	d.events.restore(m.Daemon.Events)
 	ids := make(map[string]string, len(m.Sessions))
@@ -369,6 +370,7 @@ func checkAdoptable(m *handoffManifest) error {
 func (d *Daemon) adoptSession(rec handoffSession, panes []adoptedPane, fb *adoptFallback) ([]*PTY, []func(), error) {
 	st := rec.State
 	cleanResumeState(st)
+	st.keepOldGrants()
 	width, height := st.Width, st.Height
 	if width <= 0 {
 		width = 80
@@ -477,7 +479,7 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 
 	if s.config != nil && s.config.grants != nil && w.ID != "" {
 		table := s.config.grants
-		table.add(w.ID, rec.ID, s.Name(), savedGrants(w.Grants))
+		table.add(w.ID, rec.ID, s.Name(), table.rules().rights(birthAsk{asked: savedGrants(w.Grants)}))
 		table.setLead(w.ID, savedLeadKinds(w.LeadAnswers))
 		exit := onExit
 		onExit = func(ptyID string) {

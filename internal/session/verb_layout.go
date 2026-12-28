@@ -897,7 +897,7 @@ func (d *Daemon) verbRunCommand(cs *connState, params json.RawMessage) (any, *ve
 
 	if daemonOwnedCommands[p.Command] || !d.hasTUIClient(sess) || d.runsAction(sess, p.Command, p.Args) {
 		onExit := func(ptyID string) { d.notifyPTYClosed(sess.ID, ptyID) }
-		data, err := d.executeDaemonCommandEnv(sess, p.Command, p.Args, NewWindowOptions{caller: cs}, onExit)
+		data, err := d.executeDaemonCommandEnv(sess, p.Command, p.Args, NewWindowOptions{caller: cs, verb: "run-command"}, onExit)
 		if err != nil {
 			return nil, mapResolveErr(err, sess)
 		}

@@ -35,7 +35,7 @@ func (d *Daemon) resolveAgentParent(cs *connState, verb, named string) (*agentPa
 	}
 	pa := d.paneAuthority(cs)
 	if pa != nil && (!pa.inPane() || pa.hosted) {
-		return nil, grantForbidden(verb, pa, "only a pane of this machine, or the person, may name a parent")
+		return nil, d.grantForbidden(verb, pa, "only a pane of this machine, or the person, may name a parent")
 	}
 	sess, w, verr := d.findParentWindow(named)
 	if verr != nil {
@@ -43,7 +43,7 @@ func (d *Daemon) resolveAgentParent(cs *connState, verb, named string) (*agentPa
 	}
 	if pa != nil && w.ID != pa.window {
 		if why := d.parentRefusal(pa, sess, w); why != "" {
-			return nil, grantForbidden(verb, pa, why)
+			return nil, d.grantForbidden(verb, pa, why)
 		}
 	}
 	if !isAgentWindow(*w) {
@@ -137,7 +137,7 @@ func (d *Daemon) agentLinkRef(ref PaneRef) map[string]any {
 
 func (d *Daemon) addAgentLink(row map[string]any, w *WindowState) {
 	if l := w.LinkLead; l != nil {
-		row["link_lead"] = LinkLead{Machine: l.Machine, Window: l.Window, Pinned: l.Pinned}
+		row["link_lead"] = LinkLead{Machine: l.Machine, Window: l.Window, Pinned: l.Stated && (l.Pinned || d.linkMayLead(l.Machine, l.Key))}
 	}
 	l := w.AgentLink
 	if l == nil || w.StartedBy == nil {

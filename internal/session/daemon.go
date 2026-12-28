@@ -140,6 +140,7 @@ type Daemon struct {
 	approvalsWaiting     atomic.Bool
 	hostsWaiting         atomic.Bool
 	grantsWidenedAtStart atomic.Bool
+	configUnread         atomic.Bool
 
 	hostedPanes     map[string]*hostedPane
 	hostedPanesMu   sync.Mutex
@@ -174,13 +175,14 @@ type Daemon struct {
 	activity      *activityStore
 	recapTests    atomic.Pointer[[]string]
 	approvalPeer  atomic.Pointer[peerPlacer]
+	scopeOfPeer   func(pid int) bool
 	hostedPeer    func(cs *connState) string
 	hookStarts    func(pid int) (uint64, bool)
 	hookProc      func(pid int) (ppid int, start uint64, ok bool)
 	selfPID       int
 	sharedProcess bool
 	execGroupsMu  sync.Mutex
-	execGroups    map[int]struct{}
+	execGroups    map[int]uint64
 
 	protocolPanes sync.Map
 	protoTurns    protocolTurns
@@ -210,6 +212,7 @@ type Daemon struct {
 
 	trustedRepos trustedRepoStore
 	access       accessStore
+	linkKeys     linkKeys
 	ends         agentEndTable
 	newsRank     atomic.Int32
 	resumes      resumeQueue
@@ -283,6 +286,7 @@ type Daemon struct {
 	verifies      taskVerifies
 	verifyPeers   sync.Map
 	agentMaxDepth atomic.Int32
+	limitsWaiting atomic.Bool
 	machineCap    atomic.Int64
 	pool          poolState
 	attachLimit   atomic.Pointer[attachLimits]
@@ -293,6 +297,15 @@ type Daemon struct {
 	wakes          idleWakes
 	agentsSwitchMu sync.Mutex
 	paneCreators   sync.Map
+	birthMu        sync.Mutex
+	births         paneBirths
+	standings      map[string]*standing
+	settleWaits    atomic.Bool
+	asleep         map[string]time.Time
+	closedData     []byte
+	closedFile     fileSaver
+	cuts           cutSessions
+	linkCuts       []rightsCut
 	ports          portsCache
 	portWatch      portWatch
 	usage          usageCache
@@ -351,7 +364,9 @@ type pendingRequest struct {
 }
 
 type connState struct {
-	dirWatch dirWatchSlot
+	dirWatch   dirWatchSlot
+	startLimit *AgentStart
+	startHolds *childLimit
 
 	conn     net.Conn
 	clientID string
@@ -435,6 +450,9 @@ type connState struct {
 	linkKeyed           bool
 	linkPair            string
 	linkID              string
+	linkPane            string
+	linkPaneAgent       bool
+	linkKey             string
 	linkAgentSock       string
 	linkX11Display      string
 	linkX11Auth         string
@@ -452,9 +470,13 @@ type connState struct {
 	fromPaneWhy  string
 	peerStart    uint64
 	peerStartOK  bool
+	peerUnread   bool
+	byClient     bool
 	peerEnv      procinfo.Env
 	peerEnvOK    bool
 	paneOnly     bool
+	taskFrom     *TaskFrom
+	taskCard     string
 	scope        atomic.Pointer[connScope]
 	paneBound    atomic.Pointer[string]
 	panePlaced   atomic.Pointer[string]
@@ -692,6 +714,10 @@ type DaemonConfig struct {
 	// it: what each machine linked to this one may do here. Nil gives every
 	// link the built-in default. See link_policy.go.
 	LinkPolicies map[string]config.HostConfig
+	// ConfigError says why the config file did not load. The daemon then keeps
+	// what panes and agents hold, because an empty table is not what the
+	// person wrote. See UnreadDaemonConfig.
+	ConfigError error
 	// RecapTestPatterns is [agents.recap] test_patterns: the commands an
 	// agent-activity recap reads as a test run. Nil means the defaults.
 	RecapTestPatterns []string
@@ -852,6 +878,10 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.SetApprovalPolicy(cfg.Approvals)
 	d.activity = newActivityStore(d.events.publish)
 	d.SetRecapTestPatterns(cfg.RecapTestPatterns)
+	if cfg.ConfigError != nil {
+		d.configUnread.Store(true)
+		logPrintf("%s The error: %v", configUnreadNote, cfg.ConfigError)
+	}
 	d.SetLinkPolicies(cfg.LinkPolicies)
 	d.manager.SetPanePermissions(cfg.Permissions)
 	d.SetQueueMax(cfg.QueueMax)
@@ -1109,6 +1139,10 @@ func (d *Daemon) handleSessionEvent(s *Session, sessionID string, ev SessionEven
 		d.paneCreators.Delete(ev.Window)
 		forgetMovedWindow(ev.Window)
 		d.protoTurns.forget(ev.Window)
+		d.settleSoon()
+	}
+	if ev.Type == EventWindowCreated && !d.births.has(ev.Window) {
+		d.settleSoon()
 	}
 	if ev.Type == EventWindowCreated && ev.PTYID != "" {
 		ptyID := ev.PTYID
@@ -1258,6 +1292,7 @@ func (d *Daemon) onSessionRenamed(s *Session, old string) {
 
 func (d *Daemon) onSessionDeleted(s *Session) {
 	d.noteSessionNews(s)
+	d.settleSoon()
 	d.wakes.sessionsChanged()
 	d.agentForgetSession(s.ID)
 	d.displayForgetSession(s.ID)
@@ -1378,18 +1413,22 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 	if inherited != nil {
 		notes = inherited.ReviewNotes
 		d.attention.loadKeeping(attentionPath(), d.attentionLive, d.attentionWaiting, inherited.Attention)
+		d.keepLimits(inherited.Limits)
 	} else {
 		d.attention.load(attentionPath(), d.attentionLive)
 		d.checkGrantsSinceLastRun()
 		d.attention.saveNow()
 		d.readAccess(false)
 	}
+	d.readSleepingSessions()
+	d.settle()
 	d.reopenAccess()
 	d.dropGivenLines()
 	for _, sess := range d.manager.AllSessions() {
 		d.offerLostAccess(sess)
 	}
 	d.noteHostProblems(d.configProblems())
+	d.noteConfigUnread()
 	d.agents.loadDeliveries()
 	d.outbox.load(outboxPath())
 	d.loadMessages(inherited)
@@ -1531,6 +1570,9 @@ func (d *Daemon) Run() error {
 
 	protectDaemon()
 	d.paneJob = holdChildrenInJob()
+	if d.paneJob != nil && d.paneJob.works {
+		d.manager.grants.keepClosedLimits()
+	}
 	if err := d.Start(); err != nil {
 		LogError("The daemon could not start: %v", err)
 		return err
@@ -1866,7 +1908,10 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 		peerPID:          peerPID(conn),
 	}
 	cs.peerUID, cs.peerUIDOK = peerUID(conn)
-	d.pinPeer(cs)
+	if known := d.pinPeer(cs); !known && d.inUnknownPane(cs) {
+		_ = conn.Close()
+		return
+	}
 	if viaLink && d.connFromPane(cs) {
 		d.logPeerRefusal("Refused a connection from a pane on a link socket. The link sockets are for the link proxy, and %d slots are kept for it.", maxLinkConnections)
 		d.refuseConnectionAs(conn, ErrVerbForbidden, ErrCodeForbidden, errLinkFromPane)
@@ -2000,7 +2045,7 @@ func (d *Daemon) serveConnection(cs *connState, br *bufio.Reader) {
 			if forbidden, ok := errors.AsType[*FrameForbiddenError](err); ok {
 				text := forbidden.Err.Message
 				if forbidden.Err.Hint != nil {
-					text += " " + forbidden.Err.Hint.Detail
+					text = withDetail(text, forbidden.Err.Hint.Detail)
 				}
 				_ = d.replyError(cs, &Message{ReqID: forbidden.ReqID}, ErrCodeForbidden, text)
 				continue

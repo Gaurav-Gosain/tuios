@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -212,13 +213,19 @@ type NewWindowOptions struct {
 	Rail                  string
 	RailWidth, RailHeight int
 	id                    string
+	under                 *HeldUnder
 	stdout                *os.File
 	extraFiles            []*os.File
 	keepOpen              bool
 	direct                *directAgent
 	launch                *AgentLaunch
+	agentStart            *AgentStart
 	opener                *paneOpener
-	modeChecked           bool
+	verb                  string
+	grantsBy              string
+	startsAgent           bool
+	madeFolder            bool
+	bear                  func(opts *NewWindowOptions, ptyID, dir string) error
 	closeOnExit           bool
 	// Env is KEY=VALUE pairs the process gets on top of the daemon's own
 	// environment, from a caller that passed its own (fan, start-agent). The
@@ -368,12 +375,29 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		}
 	}
 
-	pty, err := s.createPTY(ptyWidth, ptyHeight, ptySpawn{
+	spawn := ptySpawn{
 		windowID: windowID, cwd: cwd, command: opts.Command, env: opts.Env, host: opts.Host,
 		onExit: onExit, stdout: opts.stdout, extraFiles: opts.extraFiles, grants: opts.Grants, keepOpen: opts.keepOpen, direct: opts.direct,
 		workspace: opts.Workspace, noStartDir: noStartDir, closeOnExit: opts.closeOnExit,
 		shellIntegration: opts.ShellIntegration,
-	})
+	}
+	if opts.bear != nil {
+		spawn.bear = func(ptyID, dir string) error { return opts.bear(&opts, ptyID, dir) }
+	}
+	s.stateMu.RLock()
+	first := s.state == nil || len(s.state.Windows) == 0
+	s.stateMu.RUnlock()
+	var detected *WorktreeInfo
+	if first {
+		detectIn := cwd
+		if detectIn == "" && opts.Host == "" {
+			detectIn, _ = os.Getwd()
+		}
+		if info, main, ok := worktree.DetectWithin(detectIn, worktreeDetectWait); ok {
+			detected = &WorktreeInfo{Info: info, Main: main}
+		}
+	}
+	pty, err := s.createPTY(ptyWidth, ptyHeight, spawn)
 	if err != nil {
 		return WindowState{}, err
 	}
@@ -384,18 +408,6 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 	}
 	if windowSpawnedHook != nil {
 		windowSpawnedHook(pty)
-	}
-
-	first := len(s.GetState().Windows) == 0
-	var detected *WorktreeInfo
-	if first {
-		detectIn := cwd
-		if detectIn == "" {
-			detectIn, _ = pty.ProcessCwd()
-		}
-		if info, main, ok := worktree.DetectEither(detectIn); ok {
-			detected = &WorktreeInfo{Info: info, Main: main}
-		}
 	}
 
 	var win WindowState
@@ -480,8 +492,9 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		}
 		opts.opener.mark(&win)
 		if opts.Host == "" {
-			win.Grants = grantNamesPtr(opts.Grants)
+			win.Grants, win.GrantsBy, win.Under = grantNamesPtr(opts.Grants), opts.grantsBy, opts.under
 			win.AgentLaunch = opts.launch
+			win.AgentStart = opts.agentStart
 			if opts.direct != nil {
 				win.AgentFlags = opts.direct.flags
 				win.AgentLaunch = opts.direct.launch
@@ -531,6 +544,8 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 	}
 	return win, nil
 }
+
+const worktreeDetectWait = 2 * time.Second
 
 var windowSpawnedHook func(*PTY)
 

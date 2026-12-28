@@ -6,7 +6,7 @@
 // over TCP, with a small stream multiplexer on top, for networks that block
 // UDP. A Dialer races the two: it starts QUIC, starts TCP 250 ms later unless
 // QUIC is up, keeps the winner, and remembers a failed QUIC attempt per host for
-// 24 hours.
+// a minute. The time grows with each failure in a row, up to 24 hours.
 //
 // The server proves its identity with a pinned key and no certificate
 // authority: the client knows the SHA-256 of the server's public key (a Pin)

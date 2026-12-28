@@ -25,7 +25,7 @@ type artifactRec struct {
 	id, kind, title string
 	at              time.Time
 	window          string
-	session         string
+	sessions        []string
 	target          string
 	open            bool
 	reason          string
@@ -66,15 +66,24 @@ func (l *artifactLog) add(rec *artifactRec) {
 	}
 }
 
-func (l *artifactLog) sessionOf(window string) string {
+func (l *artifactLog) moveWindow(window, sessionID string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, r := range l.byWindow[window] {
-		if r.session != "" {
-			return r.session
+		if r.open && !slices.Contains(r.sessions, sessionID) {
+			r.sessions = append(r.sessions, sessionID)
 		}
 	}
-	return ""
+}
+
+func (d *Daemon) artifactInScope(own string, r *artifactRec) bool {
+	for _, id := range r.sessions {
+		sess := d.manager.GetSessionByID(id)
+		if sess == nil || !d.sessionInScope(own, sess.Name()) {
+			return false
+		}
+	}
+	return len(r.sessions) > 0
 }
 
 func (l *artifactLog) update(window, id string, fn func(*artifactRec)) {
@@ -97,7 +106,7 @@ func (d *Daemon) recordTMLOpened(s *tmlSurface, target string) {
 		return
 	}
 	d.artifacts.add(&artifactRec{id: s.id, kind: ArtifactTML, title: s.title, at: time.Now(), window: s.caller,
-		session: sess.Name(), target: target, open: true})
+		sessions: []string{sess.ID}, target: target, open: true})
 }
 
 func (d *Daemon) recordTMLClosed(s *tmlSurface) {
@@ -116,8 +125,12 @@ func (d *Daemon) recordScreenshot(cs *connState, path, format string) {
 	if ref == nil {
 		return
 	}
+	sess := d.sessionHoldingWindow(ref.Window)
+	if sess == nil {
+		return
+	}
 	d.artifacts.add(&artifactRec{id: "shot-" + newTMLSurfaceID()[4:], kind: ArtifactScreenshot, title: filepath.Base(path),
-		at: time.Now(), window: ref.Window, session: ref.Session, path: path, format: format})
+		at: time.Now(), window: ref.Window, sessions: []string{sess.ID}, path: path, format: format})
 }
 
 func (d *Daemon) verbArtifactList(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -130,20 +143,12 @@ func (d *Daemon) verbArtifactList(cs *connState, params json.RawMessage) (any, *
 	if p.Window == "" {
 		return nil, invalidParam("window", "window is the id of the pane whose artifacts to list")
 	}
-	if pa := d.paneAuthority(cs); pa != nil && pa.window != p.Window && !pa.grants.Has(GrantAdmin) {
-		if !pa.grants.Has(GrantRead) {
-			return nil, grantForbidden("artifact-list", pa, "artifact-list for another pane needs the read grant")
-		}
-		owner := d.artifacts.sessionOf(p.Window)
-		if sess := d.sessionHoldingWindow(p.Window); sess != nil {
-			owner = sess.Name()
-		}
-		if owner == "" {
-			return nil, grantForbidden("artifact-list", pa, "the pane is gone, and its session is not known")
-		}
-		if !d.sessionInScope(pa.session, owner) {
-			return nil, grantForbidden("artifact-list", pa, "the pane is in session "+echoName(owner)+", which is not the pane's own session or in its fan group")
-		}
+	pa := d.paneAuthority(cs)
+	if pa != nil && (pa.window == p.Window || pa.grants.Has(GrantAdmin)) {
+		pa = nil
+	}
+	if pa != nil && !pa.grants.Has(GrantRead) {
+		return nil, d.grantForbidden("artifact-list", pa, "artifact-list for another pane needs the read grant")
 	}
 	d.artifacts.mu.Lock()
 	recs := make([]artifactRec, 0, len(d.artifacts.byWindow[p.Window]))
@@ -152,6 +157,30 @@ func (d *Daemon) verbArtifactList(cs *connState, params json.RawMessage) (any, *
 		recs = append(recs, *r)
 	}
 	d.artifacts.mu.Unlock()
+	hold := func(own string, deny func(why string) *verbError) *verbError {
+		recs = slices.DeleteFunc(recs, func(r artifactRec) bool { return !d.artifactInScope(own, &r) })
+		if len(recs) > 0 {
+			return nil
+		}
+		sess := d.sessionHoldingWindow(p.Window)
+		if sess == nil {
+			return deny("the pane is gone, and it showed nothing in the pane's own session or its fan group")
+		}
+		if !d.sessionInScope(own, sess.Name()) {
+			return deny("the pane is in session " + echoName(sess.Name()) + ", which is not the pane's own session or in its fan group")
+		}
+		return nil
+	}
+	if pa != nil {
+		if verr := hold(pa.session, func(why string) *verbError { return d.grantForbidden("artifact-list", pa, why) }); verr != nil {
+			return nil, verr
+		}
+	}
+	if sc := d.heldToSession(cs); sc != nil && sc.window != p.Window {
+		if verr := hold(d.sessionNameByID(sc.sessionID), func(why string) *verbError { return scopeForbidden("artifact-list", why) }); verr != nil {
+			return nil, verr
+		}
+	}
 	list := make([]map[string]any, 0, len(recs))
 	for _, r := range recs {
 		item := map[string]any{"id": r.id, "kind": r.kind, "title": r.title, "at": r.at.UnixNano(), "window_id": r.window}

@@ -140,3 +140,58 @@ func TestAuthorizedKeysALineThatDoesNotParseStillHoldsItsKey(t *testing.T) {
 		t.Error("a later line let in a key that an unreadable first line holds")
 	}
 }
+
+// TestAuthorizedKeysSplitALineAsSSHD puts a line with an unusual byte before a
+// second line of the same key. The want column is what OpenSSH 10 does with the
+// same file: the line that sshd takes, or "" for a file that lets the key in by
+// no line. The server may refuse where sshd takes a line. It must never take
+// another line.
+func TestAuthorizedKeysSplitALineAsSSHD(t *testing.T) {
+	pub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ssh.NewPublicKey(pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bare := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key)))
+	name, blob, _ := strings.Cut(bare, " ")
+	held := "command=\"/bin/true\",restrict "
+	split := func(s string) string { return held + name + " " + blob[:20] + s + blob[20:] + " first" }
+	for _, c := range []struct{ what, line, want string }{
+		{"form feed in the key", split("\f"), "first"},
+		{"vertical tab in the key", split("\v"), "first"},
+		{"carriage return in the key", split("\r"), "first"},
+		{"zero byte after the key", held + bare + "\x00", "none"},
+		{"zero byte in the command", "command=\"a\x00b\" " + bare + " first", "second"},
+		{"form feed before the line", "\f" + bare + " first", "second"},
+		{"no-break space before the line", "\xc2\xa0" + bare + " first", "second"},
+		{"quote in the command", "command=\"tuios\"\" stdio-proxy\" " + bare + " first", "second"},
+		{"line longer than 64 KiB", held + bare + " first" + strings.Repeat(" ", 70000) + "x", "long"},
+	} {
+		for _, later := range []string{bare + " second", ""} {
+			p := filepath.Join(t.TempDir(), "authorized_keys")
+			if err := os.WriteFile(p, []byte(c.line+"\n"+later+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got, err := (&AuthorizedKeys{Path: p, Commands: true}).Authorize(key, nil)
+			if err != nil {
+				if c.want != "second" {
+					t.Errorf("%s: the key was refused, want line 1", c.what)
+				}
+				continue
+			}
+			switch c.want {
+			case "second":
+				if got.Comment != "second" || got.Command != "" {
+					t.Errorf("%s: the server took line 1 (%q), and sshd skips it", c.what, got.Command)
+				}
+			default:
+				if got.Command != "/bin/true" {
+					t.Errorf("%s: the command is %q, want the forced command of line 1", c.what, got.Command)
+				}
+			}
+		}
+	}
+}

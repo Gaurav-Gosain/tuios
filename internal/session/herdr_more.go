@@ -301,7 +301,7 @@ const herdrClientTitleMax = 256
 func herdrClientTitle(clear bool) func(*Daemon, *connState, *herdrIn) (*herdrResult, *herdrError) {
 	return func(d *Daemon, cs *connState, in *herdrIn) (*herdrResult, *herdrError) {
 		var sess *Session
-		if fromPane, window := d.peerPane(cs); fromPane {
+		if fromPane, window := d.peerPane(cs).pane(); fromPane {
 			sess = d.sessionHoldingWindow(window)
 		}
 		if sess == nil || d.findTUIClient(sess.ID) == nil {

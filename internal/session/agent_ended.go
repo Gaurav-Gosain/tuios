@@ -779,11 +779,15 @@ func (a *attentionStore) resumeOpen(sessionName, window string) bool {
 }
 
 func (d *Daemon) agentMayResume(cs *connState, plan *resumePlan, env []string) *verbError {
-	if pa := d.paneAuthority(cs); pa == nil || !pa.inPane() || plan.program != nil {
+	pa := d.paneAuthority(cs)
+	if pa == nil || !pa.inPane() || plan.program != nil {
 		return nil
 	}
-	if _, ok := d.callerAgent(cs); !ok {
+	if _, _, ok := d.callerLimit(cs, pa); !ok && !d.callerActsAsAgent(cs) {
 		return nil
+	}
+	if verr := d.depthLimit(d.paneChainDepth(plan.window.ID), "resume-agent"); verr != nil {
+		return verr
 	}
 	if len(plan.left) > 0 {
 		return resumeForPerson("tuios omits " + strings.Join(plan.left, ", "))
@@ -814,7 +818,7 @@ func (d *Daemon) memoryRefusal(cs *connState, verb string, anyway bool) *verbErr
 	if !ok || !mem.low() {
 		return nil
 	}
-	if _, agent := d.callerAgent(cs); !agent {
+	if !d.callerIsAgent(cs) {
 		return nil
 	}
 	if verb == "start-agent" {

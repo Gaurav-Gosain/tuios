@@ -257,7 +257,7 @@ func (d *Daemon) promptFrom(cs *connState) string {
 	if pa := d.pluginAuthority(cs); pa != nil {
 		return "plugin " + pa.plugin
 	}
-	if fromPane, own := d.peerPane(cs); fromPane {
+	if fromPane, own := d.peerPane(cs).pane(); fromPane {
 		return "pane " + shortID(own)
 	}
 	return "a command"

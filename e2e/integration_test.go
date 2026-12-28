@@ -20,12 +20,12 @@ import (
 func TestSessionIntegrationEndToEnd(t *testing.T) {
 	e := newEnv(t)
 	home := t.TempDir()
-	qwenDir := filepath.Join(home, ".qwen")
-	if err := os.MkdirAll(qwenDir, 0o755); err != nil {
+	droidDir := filepath.Join(home, ".factory")
+	if err := os.MkdirAll(droidDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	user := `{"general": {"vimMode": true}}`
-	if err := os.WriteFile(filepath.Join(qwenDir, "settings.json"), []byte(user), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(droidDir, "settings.json"), []byte(user), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	withHome := func(extra ...string) []string {
@@ -43,16 +43,16 @@ func TestSessionIntegrationEndToEnd(t *testing.T) {
 		return string(out)
 	}
 
-	run("", withHome(), "integration", "install", "qwen")
-	settings, err := os.ReadFile(filepath.Join(qwenDir, "settings.json"))
+	run("", withHome(), "integration", "install", "droid")
+	settings, err := os.ReadFile(filepath.Join(droidDir, "settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(settings), "agent-hook qwen --integration 1") || !strings.Contains(string(settings), `"vimMode": true`) {
+	if !strings.Contains(string(settings), "agent-hook-event") || !strings.Contains(string(settings), `"vimMode": true`) {
 		t.Fatalf("settings.json after install:\n%s", settings)
 	}
 	var statuses []map[string]any
-	if err := json.Unmarshal([]byte(run("", withHome(), "integration", "status", "qwen", "--json")), &statuses); err != nil {
+	if err := json.Unmarshal([]byte(run("", withHome(), "integration", "status", "droid", "--json")), &statuses); err != nil {
 		t.Fatal(err)
 	}
 	if len(statuses) != 1 || statuses[0]["installed"] != true || statuses[0]["current"] != true || statuses[0]["reports"] != "session" {
@@ -72,18 +72,30 @@ func TestSessionIntegrationEndToEnd(t *testing.T) {
 		t.Fatalf("list-windows gave no window_id: %v", wins[0])
 	}
 
-	payload := `{"hook_event_name":"SessionStart","session_id":"qw-e2e","source":"startup"}`
-	explain := run(payload, withHome("TUIOS_PANE_ID="+win, "TUIOS_SESSION=work"), "agent-hook", "qwen", "--integration", "1", "--explain")
+	payload := `{"hook_event_name":"SessionStart","session_id":"droid-e2e","source":"startup"}`
+	in, out := filepath.Join(home, "payload"), filepath.Join(home, "explain")
+	if err := os.WriteFile(in, []byte(payload), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.mustRun("send-text", "-s", "work", "-w", win, "'"+e.bin+"' agent-hook droid --integration 1 --explain <'"+in+"' >'"+out+".tmp' 2>&1; mv '"+out+".tmp' '"+out+"'\n")
+	explain := ""
+	for deadline := time.Now().Add(20 * time.Second); explain == ""; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the hook in the pane never ended")
+		}
+		b, _ := os.ReadFile(out)
+		explain = string(b)
+	}
 	if !strings.Contains(explain, `"applied":true`) {
 		t.Fatalf("agent-hook --explain: %s", explain)
 	}
 	got := c.result(2, "get-agent-state", map[string]any{"session": "work", "window": win}, 5*time.Second)
-	if got["agent_session_id"] != "qw-e2e" || got["state"] != "none" {
+	if got["agent_session_id"] != "droid-e2e" || got["state"] != "none" {
 		t.Fatalf("get-agent-state after the hook: %v", got)
 	}
 
-	run("", withHome(), "integration", "uninstall", "qwen")
-	settings, _ = os.ReadFile(filepath.Join(qwenDir, "settings.json"))
+	run("", withHome(), "integration", "uninstall", "droid")
+	settings, _ = os.ReadFile(filepath.Join(droidDir, "settings.json"))
 	if strings.Contains(string(settings), "agent-hook") || !strings.Contains(string(settings), `"vimMode": true`) {
 		t.Fatalf("settings.json after uninstall:\n%s", settings)
 	}

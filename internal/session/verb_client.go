@@ -2,6 +2,7 @@ package session
 
 import (
 	"bufio"
+	"crypto/hmac"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/daemonsock"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 // VerbClient is the verb protocol client. See daemonclient.VerbClient.
@@ -85,7 +87,7 @@ func dialVerbClientAt(socketPath, clientVersion string, deadline time.Time) (*Ve
 		return nil, err
 	}
 	c.SetRedial(func() (*VerbClient, error) { return DialVerbClientAt(socketPath, clientVersion) })
-	if err := presentPaneToken(c, peerPIDSupported, os.Getenv, socketPath); err != nil {
+	if err := presentPaneToken(c, peerPIDSupported && processOnPaneTerminal(), os.Getenv, socketPath); err != nil {
 		_ = c.Close()
 		return nil, err
 	}
@@ -105,11 +107,23 @@ func presentPaneToken(c *VerbClient, kernelPlaces bool, getenv func(string) stri
 		return nil
 	}
 	id, tok := getenv(envvars.PaneID), getenv(envvars.PaneToken)
-	if id == "" || tok == "" {
+	if id == "" || tok == "" || !sameSocket(getenv(envvars.Socket), socketPath) || !daemonKnowsToken(c, id, tok) {
 		return nil
 	}
 	_, _ = c.Call("pane-grants", map[string]any{"pane_id": id, "pane_token": tok})
 	return nil
+}
+
+func daemonKnowsToken(c *VerbClient, id, token string) bool {
+	want := paneTokenProof(token)
+	raw, err := c.Call("pane-grants", map[string]any{"prove_pane": id, "proof_start": want[:proofStartLen]})
+	if err != nil {
+		return false
+	}
+	var out struct {
+		Proof string `json:"proof"`
+	}
+	return jsonx.Unmarshal(raw, &out) == nil && hmac.Equal([]byte(out.Proof), []byte(want))
 }
 
 func sameSocket(a, b string) bool {

@@ -6,8 +6,9 @@
 // OOMPolicy=stop then stops the whole unit: one pane's runaway grep takes
 // the daemon and every other pane with it. install-service writes
 // OOMPolicy=continue for that, and this package goes further: each pane's
-// process tree gets a scope of its own (tuios-pane-<pid>.scope, in the
-// daemon's slice), so its memory is counted and its OOM handled on its own.
+// process tree gets a scope of its own (tuios-pane-<daemon>-<pid>.scope, in
+// the daemon's slice, where <daemon> stands for the daemon's socket), so its
+// memory is counted and its OOM handled on its own.
 // The scope has OOMPolicy=continue too, so an OOM kill takes the one process
 // and the pane's shell stays.
 //
@@ -27,11 +28,21 @@
 // cgroup is not a .service under user@), or on a system without one. A manager
 // that is not there or that refuses is logged once and turns it off for the
 // daemon's life, so a machine without a user manager pays one failed connect.
+//
+// A process keeps the scope of its pane when it leaves the pane's terminal
+// and process tree, and also after a live upgrade or a restart of the daemon.
+// MayHold reads it for that. It is a sign and no proof: a terminal that the
+// person started from a pane has the scope too, and a process can ask the
+// user manager to move it out.
 package panescope
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -41,6 +52,11 @@ import (
 // Env is set in a pane that Place will put in a scope of its own. Marker has
 // the values.
 const Env = envvars.PaneScope
+
+const (
+	namePrefix = "tuios-pane-"
+	nameSuffix = ".scope"
+)
 
 const (
 	soon  = "1"
@@ -95,6 +111,81 @@ func Unit() string { return unit() }
 // pids. A pane without a scope has none.
 func Scopes(pids ...int) []string { return scopes(pids) }
 
+var owner atomic.Pointer[string]
+
+// Own names the daemon that this process is, by the path of its socket. The
+// scopes that Place makes carry a short mark of it, so the daemon that takes
+// over the socket after an upgrade or a restart still knows them. Call it
+// before the first Place.
+func Own(socketPath string) {
+	sum := sha256.Sum256([]byte(socketPath))
+	mark := hex.EncodeToString(sum[:4])
+	owner.Store(&mark)
+}
+
+// Name is the scope that Place makes for a pane with the first process pid.
+func Name(pid int) string { return scopeName(ownMark(), pid) }
+
+func ownMark() string {
+	if mark := owner.Load(); mark != nil {
+		return *mark
+	}
+	return ""
+}
+
+func scopeName(mark string, pid int) string {
+	if mark != "" {
+		mark += "-"
+	}
+	return namePrefix + mark + strconv.Itoa(pid) + nameSuffix
+}
+
+func isScopeOf(name string, pid int) bool {
+	return strings.HasPrefix(name, namePrefix) && strings.HasSuffix(name, "-"+strconv.Itoa(pid)+nameSuffix)
+}
+
+type place struct {
+	mark    string
+	service bool
+	unit    string
+}
+
+func (p place) mayHold(path string, known bool) bool {
+	if !known {
+		return p.service
+	}
+	for part := range strings.SplitSeq(path, "/") {
+		rest, ok := strings.CutPrefix(part, namePrefix)
+		if !ok {
+			continue
+		}
+		if rest, ok = strings.CutSuffix(rest, nameSuffix); !ok {
+			continue
+		}
+		mark, _, marked := strings.Cut(rest, "-")
+		if (marked && mark == p.mark) || (!marked && p.service) {
+			return true
+		}
+	}
+	if p.unit != "" && (path == p.unit || strings.HasPrefix(path, p.unit+"/")) {
+		return true
+	}
+	return p.service && !inUnit(path)
+}
+
+func inUnit(path string) bool {
+	in := false
+	for part := range strings.SplitSeq(path, "/") {
+		switch {
+		case strings.HasPrefix(part, "user@") && strings.HasSuffix(part, ".service"):
+			in = false
+		case strings.HasSuffix(part, ".service"), strings.HasSuffix(part, nameSuffix):
+			in = true
+		}
+	}
+	return in
+}
+
 // Place puts the process pid, a pane's first process, in a scope of its own
 // when the daemon runs as a systemd user service, and with it what it started
 // before the scope stood. It returns at once. A pane that has its scope only
@@ -108,5 +199,19 @@ func Place(pid int, logf func(string, ...any)) {
 	if !ok {
 		return
 	}
-	place(pid, slice, logf)
+	enqueue(pid, slice, logf)
 }
+
+// MayHold says whether the process pid may have started in a pane of this
+// daemon. It is true for a process in the scope of one of its panes, open or
+// closed. For a daemon that runs as a systemd user service it is also true
+// for a process that the daemon's own unit holds, for one in a scope of an
+// older tuios, whose name has no daemon in it, for one whose cgroup cannot be
+// read, and for one in a cgroup that is no unit of systemd. A coding agent can
+// run its commands in such a cgroup. A terminal from the desktop and a login
+// over SSH are always in a unit.
+//
+// False means only that nothing says so. That is always the case where Place
+// does nothing: on a system other than Linux, in a container, and for a
+// daemon that is no service.
+func MayHold(pid int) bool { return mayHold(pid) }

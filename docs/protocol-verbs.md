@@ -1335,7 +1335,7 @@ Hand a task to a child agent: start it with start-agent, linked to its parent an
 | `ready_timeout` | int |  | `120000` | Milliseconds to wait for the child to be ready for its prompt. |
 | `env` | object |  |  | Environment variables for the agent, as start-agent takes them. |
 | `low_memory` | bool |  | `false` | Start the agent also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it. |
-| `grants` | []string |  |  | What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
+| `grants` | []string |  |  | What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. An agent that another agent starts then holds read, write, fan and task, unless [agents.permissions] sets a mode. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -1690,7 +1690,7 @@ Fan a prompt out across several agents. Creates count worktrees and sessions, st
 | `effort` | string |  |  | The effort for every agent, one of each harness's [launch] efforts. |
 | `permission_mode` | string |  |  | The permission mode for every agent, one of each harness's [launch] permissions. From an agent pane it is held to the caller's own mode. |
 | `low_memory` | bool |  | `false` | Start the agents also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it. |
-| `grants` | []string |  |  | What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
+| `grants` | []string |  |  | What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. An agent that another agent starts then holds read, write, fan and task, unless [agents.permissions] sets a mode. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
 | `setup` | string |  |  | A shell line to run with sh -c in each new worktree, in a window named setup, before the agent or shell starts. It holds no grants. Omit for [worktree] setup in config.toml. An empty string runs none. |
 | `setup_async` | bool |  |  | Start the agent at once beside the setup. Omit for [worktree] setup_async. Without it the agent waits for the setup to pass, and a failed setup removes the new worktree and the branch it made when nothing in them is anyone's work. A failed async setup keeps both. |
 | `repo_url` | string |  |  | The repository by its origin URL, for a caller on another machine. This daemon finds its own checkout whose origin is the same repository. Pass repo or repo_url, not both. |
@@ -2666,6 +2666,9 @@ The connection stays open after the reply.
 | `x11_display` | string |  |  | The DISPLAY of the X11 display stdio-proxy opened for this link, such as localhost:10.0. A pane opened over this connection gets it when the peer has the x11 capability. |
 | `x11_authority` | string |  |  | The Xauthority file that holds the cookie for x11_display. A pane opened over this connection gets it as XAUTHORITY. |
 | `x11_hold` | bool |  |  | Ask for the X display this machine keeps for the peer. The daemon sends the display listeners after the reply and keeps the number while the connection stays open. When the connection closes, it refuses X connections to the number until the next link or until hosted_grace ends. |
+| `pane` | string |  |  | The window id of the pane on the other machine that opened the connection, as the daemon there found it. Mail and starts on this connection come from that pane. Empty for a caller outside every pane. |
+| `pane_agent` | bool |  |  | An agent runs in pane, so an agent started over this connection has that pane as its lead. |
+| `key` | string |  |  | The secret that the other machine keeps for its link to this one, as 64 hex digits. Send it only with pane, and only when the name is not pinned. The person here lets this key lead agents, and another key with the same name asks again. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -3771,19 +3774,22 @@ Say what the caller may do through tuios: the pane it runs in and the grants tha
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `pane_id` | string |  |  | The caller's pane, normally $TUIOS_PANE_ID. Used only when the kernel places the caller in no pane, and then only with the matching pane_token. When the kernel places the caller, a different pane_id is refused. |
-| `pane_token` | string |  |  | The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane of one daemon start. |
+| `pane_token` | string |  |  | The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane, also after a daemon restart. |
 | `peer_pid` | int |  |  | Answer for the process with this pid instead of the caller, placed the way a caller is. The tmux shim's pane holder asks this for the process on its own socket before it replaces the pane's command. The answer echoes peer_pid. A pane without admin asking about a process in another pane is told only pane and admin. Not with pane_id or pane_token, and refused over a link. |
 | `peer_start` | int |  |  | With peer_pid: the process's start time as the asker read it when the process connected. A process with another start time now is not the one that connected, and is answered as one that cannot be read. |
 | `plugin_id` | string |  |  | The native plugin the caller belongs to, normally $TUIOS_PLUGIN_ID. Only with plugin_token, and only alone. It places this connection in that plugin for as long as it is open, held to the plugin's grants. A caller the kernel places in another plugin is refused. |
 | `plugin_token` | string |  |  | The plugin's $TUIOS_PLUGIN_TOKEN, which proves plugin_id. It is good for one plugin of one daemon start. |
+| `prove_pane` | string |  |  | Ask for proof that this daemon gave the token of the pane with this id, before the caller sends that token. The answer holds only proof. Nothing else about the caller changes. |
+| `proof_start` | string |  |  | With prove_pane: the first 16 or more characters of the proof that the caller expects. The daemon then answers with that proof when it belongs to a token of the pane, also one from before a daemon restart. It answers with no proof otherwise. Without it, the proof is that of the token the pane has now. |
 
 | Result field | Type | Description |
 |---|---|---|
 | `pane` | bool | Whether the caller runs in a pane of this daemon. When false, no pane grants apply to it: the person's own CLI and client keep full rights. |
+| `proof` | string | With prove_pane: the SHA-256 of tuios-pane-proof, a zero byte and the pane's token, in hex. It is absent when no such pane is open. Send the token only when the proof matches it. |
 | `restart_needed` | bool | True when config.toml gives panes more than they hold now. A reload applies only what narrows [agents.permissions]; the rest applies after a daemon restart. |
 | `window` | string | The caller's pane. |
 | `session` | string | The session of the caller's pane. |
-| `via` | string | How the pane was found: pid from the kernel, env from the process's TUIOS_PANE_ID while the pane was being created, token from pane_token. One of `pid`, `env` or `token`. |
+| `via` | string | How the pane was found: pid from the kernel, token from the pane's token. For a caller that is in no pane that tuios can name, window is unknown. One of `pid` or `token`. |
 | `grants` | []string | The grants the pane holds now. admin implies read, write, mail, fan, files and task; respond is never implied. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task` or `admin`. |
 | `explicit` | bool | True when the pane was given grants of its own, false when it holds the default. |
 | `mode` | string | [agents.permissions] mode: open gives a pane started with no grants admin, strict gives it default_grants. One of `open` or `strict`. |
@@ -4984,7 +4990,7 @@ Give up authority on this connection for as long as it is open. scope own reache
 | `scope` | string |  | `own` | own restricts every call to the caller's own session and fan group. all leaves the sessions alone, for read_only by itself. One of `own` or `all`. |
 | `read_only` | bool |  | `false` | Refuse send-text, send-keys, ask-agent, respond and fan. The caller may still report its own pane's state and meta and leave mail. |
 | `pane_id` | string |  |  | The caller's pane, normally $TUIOS_PANE_ID. Used only when the kernel places the caller in no pane, and then only with the matching pane_token. When the kernel places the caller, a different pane_id is refused. |
-| `pane_token` | string |  |  | The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane of one daemon start. |
+| `pane_token` | string |  |  | The pane's $TUIOS_PANE_TOKEN, which proves pane_id. It is good for one pane, also after a daemon restart. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -6111,7 +6117,7 @@ Change task dispatch. mode sets a board to manual, pull or auto: in pull, an age
 | `action` | string | yes |  | What to change. One of `mode`, `pause`, `resume`, `quiet`, `preset`, `cap` or `verify`. |
 | `mode` | string |  |  | With mode: the board's new mode. One of `manual`, `pull` or `auto`. |
 | `quiet` | string |  |  | With quiet: a span of local time such as 22:00-07:00, or off. |
-| `agent` | string |  |  | With preset or mode auto: the agent auto starts. A card's own agent comes first. |
+| `agent` | string |  |  | With preset or mode auto: the agent auto starts. A card's own agent comes first, in no wider permission mode than the preset. |
 | `model` | string |  |  | With preset: as start-agent takes it. |
 | `effort` | string |  |  | With preset: as start-agent takes it. |
 | `permission_mode` | string |  |  | With preset: as start-agent takes it. Omit for the agent's own default. |
@@ -6530,7 +6536,7 @@ Start an agent in a new pane of a session and answer once it is ready for a prom
 | `low_memory` | bool |  | `false` | Start the agent also when memory is low. Without it a call from an agent is refused with not_ready while memory is low. A call from the person is never refused for it. |
 | `news` | string |  |  | Which agent gets mail when this one finishes a turn, stops on an error or a limit, goes silent or ends: parent, root (also the first agent of the chain) or off. Omit for agents.mail.news. When that setting is off, this one changes nothing. One of `parent`, `root` or `off`. |
 | `link_lead` | object |  |  | Over a link only: the agent pane on the calling machine that starts this agent, with session, window (the full id) and as (the name of this machine there). The news of the agent goes to it as mail, when this machine has the other one in its [hosts] table. The tuios command sends it. |
-| `grants` | []string |  |  | What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
+| `grants` | []string |  |  | What the new pane may do through tuios: read, write, mail, fan, respond, files, task, admin, or none. Omit for the default of [agents.permissions], or, from a pane without admin, the calling pane's own grants. An agent that another agent starts then holds read, write, fan and task, unless [agents.permissions] sets a mode. A pane may give only what it holds, and admin does not include respond. A window on another machine holds what that machine gives it. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
 | `repo_url` | string |  |  | The repository by its origin URL, for a caller on another machine. This daemon finds its own checkout whose origin is the same repository. Pass repo or repo_url, not both. |
 | `repos_root` | string |  |  | With repo_url, the directory on this machine to look under, and to clone into. Absolute, or starting with ~/. Omit to look under ~/src, ~/dev, ~/code, ~/projects, ~/repos, ~/git, ~/work, ~/go/src, the home directory itself and tuios's own clone directory. |
 | `clone` | bool |  | `false` | With repo_url, clone the repository when no checkout is found. Only https, ssh and git URLs are cloned. |

@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -69,6 +68,17 @@ var ErrTokenRefused = errors.New("trp: the server does not accept this agent tok
 // ErrNotAuthorized reports a key the server does not accept.
 var ErrNotAuthorized = errors.New("trp: this key is not in authorized_keys")
 
+// ErrKeysUnreadable reports that the server could not read authorized_keys,
+// so it cannot tell whether a key is in it. It wraps ErrNotAuthorized and has
+// the same text, because the client gets that text.
+var ErrKeysUnreadable error = keysUnreadable{}
+
+type keysUnreadable struct{}
+
+func (keysUnreadable) Error() string { return ErrNotAuthorized.Error() }
+
+func (keysUnreadable) Unwrap() error { return ErrNotAuthorized }
+
 var allowedKeyOptions = map[string]bool{
 	"no-agent-forwarding": true,
 	"no-x11-forwarding":   true,
@@ -89,8 +99,9 @@ type AuthorizedKeys struct {
 	// line has an option the server does not apply, such as from= or
 	// expiry-time=, the key is refused, even where sshd would skip the line
 	// and take a later one. A later line never grants a key more than its
-	// first line. A line that does not parse refuses every key it names,
-	// since sshd may read it.
+	// first line. The server splits a line as sshd does. A line that sshd
+	// cannot read refuses every key it names, so a typing mistake in a
+	// restricted line never leaves the key to a wider one.
 	Commands bool
 
 	mu   sync.Mutex
@@ -115,15 +126,14 @@ const maxAuthorizedKeys = 1 << 20
 
 func parseAuthorizedKeys(data []byte, commands bool) []authorizedKey {
 	var out []authorizedKey
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(make([]byte, 0, 4096), 64<<10)
-	for sc.Scan() {
-		line := bytes.TrimSpace(sc.Bytes())
+	for line := range bytes.SplitSeq(data, []byte{'\n'}) {
+		line, _, _ = bytes.Cut(line, []byte{0})
+		line = bytes.TrimLeft(line, " \t")
 		if len(line) == 0 || line[0] == '#' {
 			continue
 		}
-		pub, comment, opts, _, err := ssh.ParseAuthorizedKey(line)
-		if err != nil {
+		pub, comment, opts, ok := readKeyLine(line)
+		if !ok {
 			for _, blob := range keysInLine(line) {
 				out = append(out, authorizedKey{blob: blob, refused: true})
 			}
@@ -140,6 +150,69 @@ func parseAuthorizedKeys(data []byte, commands bool) []authorizedKey {
 		out = append(out, k)
 	}
 	return out
+}
+
+func readKeyLine(line []byte) (ssh.PublicKey, string, []string, bool) {
+	if pub, comment, ok := readKey(line); ok {
+		return pub, comment, nil, true
+	}
+	opts, rest := cutOptions(line)
+	pub, comment, ok := readKey(bytes.TrimLeft(rest, " \t"))
+	return pub, comment, opts, ok
+}
+
+func cutOptions(line []byte) ([]string, []byte) {
+	var opts []string
+	add := func(o []byte) {
+		if len(o) > 0 {
+			opts = append(opts, string(o))
+		}
+	}
+	quoted, start := false, 0
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == '\\' && i+1 < len(line) && line[i+1] == '"':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == ',':
+			add(line[start:i])
+			start = i + 1
+		case c == ' ' || c == '\t':
+			add(line[start:i])
+			return opts, line[i:]
+		}
+	}
+	return opts, nil
+}
+
+func readKey(s []byte) (ssh.PublicKey, string, bool) {
+	name, rest := cutBlank(s)
+	enc, comment := cutBlank(bytes.TrimLeft(rest, " \t"))
+	enc = bytes.Map(func(r rune) rune {
+		if r == '\v' || r == '\f' || r == '\r' {
+			return -1
+		}
+		return r
+	}, enc)
+	blob := make([]byte, base64.StdEncoding.DecodedLen(len(enc)))
+	n, err := base64.StdEncoding.Strict().Decode(blob, enc)
+	if err != nil {
+		return nil, "", false
+	}
+	pub, err := ssh.ParsePublicKey(blob[:n])
+	if err != nil || string(name) != pub.Type() {
+		return nil, "", false
+	}
+	return pub, string(bytes.TrimSpace(comment)), true
+}
+
+func cutBlank(s []byte) ([]byte, []byte) {
+	if i := bytes.IndexAny(s, " \t"); i >= 0 {
+		return s[:i], s[i:]
+	}
+	return s, nil
 }
 
 func lineOptions(opts []string, commands bool) (authorizedKey, bool) {
@@ -192,7 +265,10 @@ func unquoteOption(v string) (string, bool) {
 	v = v[1 : len(v)-1]
 	var b strings.Builder
 	for i := 0; i < len(v); i++ {
-		if v[i] == '\\' && i+1 < len(v) && v[i+1] == '"' {
+		switch {
+		case v[i] == '"':
+			return "", false
+		case v[i] == '\\' && i+1 < len(v) && v[i+1] == '"':
 			i++
 		}
 		b.WriteByte(v[i])
@@ -226,7 +302,7 @@ func (a *AuthorizedKeys) load() ([]authorizedKey, error) {
 func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, _ net.Addr) (Principal, error) {
 	keys, err := a.load()
 	if err != nil {
-		return Principal{}, ErrNotAuthorized
+		return Principal{}, ErrKeysUnreadable
 	}
 	blob := key.Marshal()
 	for _, k := range keys {
@@ -238,6 +314,20 @@ func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, _ net.Addr) (Principal, er
 		}
 	}
 	return Principal{}, ErrNotAuthorized
+}
+
+// Holds reports whether the key that t was minted for may still sign in.
+func (a *AuthorizedKeys) Holds(t Token) bool {
+	keys, err := a.load()
+	if err != nil {
+		return false
+	}
+	for _, k := range keys {
+		if sha256.Sum256(k.blob) == t.KeyHash {
+			return !k.refused
+		}
+	}
+	return false
 }
 
 // DefaultAuthorizedKeys is the current user's ~/.ssh/authorized_keys.

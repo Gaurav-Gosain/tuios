@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
@@ -534,7 +533,7 @@ func (d *Daemon) verbRequestApproval(cs *connState, params json.RawMessage) (any
 	if isPlan && !policy.Plans {
 		return approvalResult("", approvalOutcome{Reason: approvalEndDisabled}), nil
 	}
-	if fromPane, own := d.peerPane(cs); fromPane && own != w.ID {
+	if fromPane, own := d.peerPane(cs).pane(); fromPane && own != w.ID {
 		return nil, verbErrParam(ErrVerbForbidden, "request-approval from inside a pane may only hold that pane's own prompt", "window", "Nothing was held. The hook finds its pane from TUIOS_PANE_ID; a process in one pane cannot open an approval for another.")
 	}
 	if w.AgentState != AgentStateNeedsInput {
@@ -785,50 +784,6 @@ func (d *Daemon) paneInFrontOfPerson(sess *Session, window string) bool {
 
 type peerPlacer func(cs *connState) (fromPane bool, window string)
 
-func (d *Daemon) peerPane(cs *connState) (bool, string) {
-	if place := d.approvalPeer.Load(); place != nil {
-		return (*place)(cs)
-	}
-	return d.peerPaneWindow(cs)
-}
-
-func (d *Daemon) peerPaneWindow(cs *connState) (bool, string) {
-	if !d.connFromPane(cs) {
-		return false, ""
-	}
-	if d.peerChanged(cs) {
-		return true, ""
-	}
-	pid := cs.peerPID
-	shells := d.localPaneShells()
-	chain := []int{pid}
-	for cur, depth := pid, 0; depth < paneOriginMaxDepth; depth++ {
-		ppid, _, ok := readProcLineage(cur)
-		if !ok || ppid <= 1 {
-			break
-		}
-		chain = append(chain, ppid)
-		cur = ppid
-	}
-	if m, ok := matchPaneByProcess(shells, 0, chain); ok {
-		return true, m.pane.windowID
-	}
-	if _, tty, ok := readProcLineage(pid); ok && tty != 0 {
-		for _, sh := range shells {
-			if _, shTTY, ok := readProcLineage(sh.shellPID); ok && shTTY == tty {
-				return true, sh.windowID
-			}
-		}
-	}
-	if d.startedByDaemon(cs) {
-		return true, ""
-	}
-	if id, ok := procinfo.EnvVar(pid, envvars.PaneID); ok && id != "" && d.holdsWindow(id) {
-		return true, id
-	}
-	return true, ""
-}
-
 func watchPeerGone(conn net.Conn) (<-chan struct{}, func()) {
 	gone := make(chan struct{})
 	finished := make(chan struct{})
@@ -858,7 +813,7 @@ func watchPeerProcess(pid int) (<-chan struct{}, func()) {
 	gone := make(chan struct{})
 	quit := make(chan struct{})
 	finished := make(chan struct{})
-	start, ok := procinfo.StartTime(pid)
+	start, ok := procinfo.LiveStart(pid)
 	go func() {
 		defer close(finished)
 		tick := time.NewTicker(peerProcessPoll)
@@ -869,7 +824,7 @@ func watchPeerProcess(pid int) (<-chan struct{}, func()) {
 				return
 			case <-tick.C:
 			}
-			if now, alive := procinfo.StartTime(pid); !ok || !alive || now != start {
+			if now, alive := procinfo.LiveStart(pid); !ok || !alive || now != start {
 				close(gone)
 				return
 			}

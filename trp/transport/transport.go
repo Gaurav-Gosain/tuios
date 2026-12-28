@@ -158,6 +158,12 @@ type CloseError struct {
 	Remote bool
 }
 
+// Is reports a connection that the server closed because it was busy as
+// ErrDialRefused.
+func (e *CloseError) Is(target error) bool {
+	return target == ErrDialRefused && e.Remote && (e.Code == CodeBusy || e.Reason == busyReason)
+}
+
 func (e *CloseError) Error() string {
 	who := "local"
 	if e.Remote {

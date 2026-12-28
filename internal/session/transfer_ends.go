@@ -718,6 +718,7 @@ func (e fileEnd) freeName(ctx context.Context, path string) (string, error) {
 	return "", permanent(ErrVerbFileExists, "no free name for "+path)
 }
 
+//go:noinline
 func (e fileEnd) call(ctx context.Context, verb string, params any, out any) error {
 	return e.callTimeout(ctx, verb, params, out, 30*time.Second)
 }

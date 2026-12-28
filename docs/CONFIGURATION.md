@@ -2265,8 +2265,10 @@ tuios does not change your files:
 - **fish 4** and **nushell** send the marks themselves, so tuios adds nothing.
 - Other shells start as they are.
 
-When your own setup already sends a mark, for example from a prompt theme or
-your own `precmd`, tuios does not send that mark again.
+When your own setup already sends the marks for the prompt, for example from a
+prompt theme or your own `precmd`, tuios does not send them again. tuios always
+sends its own marks for the start and the end of a command. They hold a random
+key, so `tuios run` can tell them from marks that a command prints.
 
 The files are in `$XDG_STATE_HOME/tuios/shell-integration`, by default
 `~/.local/state/tuios/shell-integration`. tuios writes them once and checks
@@ -3730,14 +3732,25 @@ max_depth = 2
 - A pane that you open is at depth 0. A pane that a pane opens is one deeper.
 - A shell pane counts like an agent pane. An agent cannot open a shell and
   start the count again from there.
-- The daemon refuses `start-agent`, a preset, `delegate`, `fan` and
-  `new-worktree` with a command when the new pane would be deeper than the
-  cap. The grants of the caller do not change this. Nothing is started, and
-  the error names the depth and the cap.
+- The daemon refuses each verb that starts an agent past the cap:
+  `start-agent`, a preset, `delegate`, `fan`, `judge-fan`, `resume-agent` and
+  `new-worktree` with a command. It also refuses `new-window` and the other
+  verbs when their command is an agent that tuios knows. The grants of the
+  caller do not change this. Nothing is started, and the error names the depth
+  and the cap.
+- At the cap an agent can still open a plain shell, for a build or a log. The
+  shell holds no more grants than the agent.
+- tuios does not stop a program that is typed by hand into such a shell. The
+  program only gets the grants of the shell.
+- A board in `auto` mode starts an agent for each task card. The agent of a
+  card that a pane added is one deeper than that pane. It holds no more grants
+  than the pane holds when the agent starts. For a pane that closed, what it
+  held last counts.
 - `0`, the default, sets no cap. A chain still stops at 8 agents.
-- The daemon reads the value when it starts and when the file changes.
-- Each machine holds its own cap. A start over a link to another machine
-  starts at depth 0 there.
+- The daemon reads the value when it starts and when the file changes. A
+  higher cap, or no cap, waits for `tuios config apply`.
+- Each machine holds its own cap. An agent that an agent on another machine
+  starts here is at depth 1.
 
 ## Show a hooked agent that stops reporting
 
@@ -4087,7 +4100,8 @@ ready_timeout = 180000
   [AGENT_STATE.md](AGENT_STATE.md#queued-messages).
 - `[agents.mail]` `wake` types mail into an agent at rest that has mail
   nobody told it about, through the delivery queue. A known agent gets the
-  text of the mail, marked as mail and not as a request from you. Any other
+  text of the mail, marked as mail and not as a request from you. An agent
+  behind a protocol, such as Codex, gets the text only from its lead. Any other
   program gets one line with the count and the command that reads the mail.
   It is true by default. Set it to false to stop it. The daemon reads it at start. A file
   change turns it off at once. Turning it on again waits for `tuios config
@@ -4348,6 +4362,10 @@ nothing but the right to report about itself. Any other `mode` is read as
 warnings, and both fail toward less. `admin` never includes `respond`, and no
 default gives it, so listing `respond` here is how you let every pane answer
 prompts for you.
+
+With no `mode` in the file, an agent that another agent starts holds `read`,
+`write`, `fan` and `task`, and it can mail the agent that started it. Every other
+pane holds `admin`. To give those agents `admin` too, write `mode = "open"`.
 
 `files` lets a pane copy files without `admin`. A copy may start when each
 end on this machine is inside the pane's folder (its worktree, else its
@@ -4702,7 +4720,7 @@ Most of the file applies live. These parts do not:
 | `scrollback_lines` | Panes opened afterwards |
 | Custom theme files | See [Custom themes](#custom-themes) |
 
-The daemon also follows the file for `[hosts]`, `[agents]`, `[notify]` and `preferred_shell`. Removing a host closes its link at once. A change that gives panes or other machines more waits for `tuios config apply`. This covers a new host, a wider `[agents.permissions]` and a wider link policy. See [Changes that wait](https://tuios.dev/docs/agents#changes-that-wait).
+The daemon also follows the file for `[hosts]`, `[agents]`, `[notify]` and `preferred_shell`. Removing a host closes its link at once. A change that gives panes or other machines more waits for `tuios config apply`. This covers a new host, a wider `[agents.permissions]`, a higher `max_depth`, a new `[worktree] path` and a wider link policy. See [Changes that wait](https://tuios.dev/docs/agents#changes-that-wait).
 
 ### Changing a setting at runtime
 
@@ -5795,7 +5813,7 @@ drag_and_drop_desktop = true
 
 ## The `[worktree]` table
 
-`[worktree] path` sets where `tuios worktree new`, **New worktree...** on the rail and `tuios fan` put a worktree. The value is a path template. Empty is the default. See [Where a worktree goes](https://tuios.dev/docs/worktrees#where-a-worktree-goes).
+`[worktree] path` sets where `tuios worktree new`, **New worktree...** on the rail and `tuios fan` put a worktree. The value is a path template. Empty is the default. A new path in the file waits for `tuios config apply` from a terminal outside tuios, or a daemon restart. A change to empty applies at once. See [Where a worktree goes](https://tuios.dev/docs/worktrees#where-a-worktree-goes).
 
 ```toml
 [worktree]
@@ -5938,7 +5956,7 @@ TUIOS does not change your files:
 - **bash** starts with `--rcfile` set to a file that reads your `~/.bashrc` and then adds the marks. Your `PS1`, `PROMPT_COMMAND`, traps and `set -e` stay as they are. This needs bash 4.4 or newer.
 - **fish 4** and **nushell** send the marks themselves, so TUIOS adds nothing. Other shells start as they are.
 
-When your own prompt already sends a mark, TUIOS does not send that mark again. A shell starts less than 1 ms slower. To turn it off:
+When your own prompt already sends the prompt marks, TUIOS does not send them again. TUIOS always sends its own marks for the start and the end of a command. A shell starts less than 1 ms slower. To turn it off:
 
 ```toml
 [shell]
@@ -6159,7 +6177,7 @@ forward_x11 = true
 
 - The link opens a display on the host, such as `localhost:10.0`. A pane that you open on the host after the link is up gets `DISPLAY` and `XAUTHORITY` for it.
 - The host listens on its loopback address only. It takes the first free display from 10, as sshd does.
-- When the link drops, the host keeps the display number and refuses each X connection to it. The redial gets the same number, so a pane that outlived the drop shows its X programs again. The host releases the number after `hosted_grace`.
+- When the link drops, the host keeps the display number and refuses each X connection to it. The redial gets the same number, so a pane that outlived the drop shows its X programs again. The host releases the number when `hosted_grace` is over and no pane from before the drop still runs.
 - The host gets a fake cookie. This machine checks it on each X connection and uses the real cookie for its own X server. The real cookie never leaves this machine.
 - `forward_x11` alone forwards in untrusted mode, as `ssh -X` does. tuios asks your X server for an untrusted cookie with `xauth`, so a program on the host cannot read other windows. This needs `xauth` on this machine.
 - Some programs do not work in untrusted mode. Set `forward_x11_trusted = true` to forward with your own cookie, as `ssh -Y` does. A program on the host can then read your screen and your keys. Use it only for a host that you trust.

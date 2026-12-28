@@ -95,7 +95,6 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	d.manager.SetProgramResume(cfg.Daemon.ProgramResumeOn())
 	d.manager.SetScrollbackLines(cfg.Appearance.ScrollbackLines)
 	d.manager.SetNewWindowInheritCwd(newWindowInheritCwd(cfg))
-	d.SetWorktreePath(cfg.Worktree.Path)
 	d.setups.waiting.Store(!d.setups.applyConfig(cfg.Worktree.Setup, cfg.Worktree.SetupAsync, byPerson))
 	d.reloadHooks(cfg, byPerson)
 	if d.buffers != nil {
@@ -145,27 +144,29 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	}
 	d.SetCheckpoints(cfg.Agents.Checkpoints)
 	d.SetAgentPresets(cfg.Agents.Presets)
-	d.setAgentMaxDepth(cfg.Agents.MaxDepth)
 	d.replyMarkers.Store(cfg.Agents.ReplyMarkersOn())
 	d.taskAutoOff.Store(!cfg.Tasks.AutoStageOn())
 	d.lifecycleOff.Store(!cfg.Tasks.LifecycleOn())
 	d.machineCap.Store(int64(max(cfg.Tasks.MachineCap, 0)))
 	d.setAttachLimits(cfg.Tasks)
 	d.notify.reload(cfg.Notify, byPerson)
-	perms := PanePermissionsFromConfig(cfg.Agents.Permissions)
+	d.proposeLimits(configLimits(cfg), byPerson)
 	pluginsWait := d.plugins != nil && d.plugins.apply(cfg.Plugins, byPerson)
 	d.pluginsWaiting.Store(pluginsWait)
 	if byPerson {
-		d.manager.SetPanePermissions(perms)
+		d.configUnread.Store(false)
 		d.SetLinkPolicies(cfg.Hosts)
 		d.ApplyHosts(HostsFromConfig(cfg))
 		d.hostsWaiting.Store(false)
-		d.recordAppliedGrants(perms)
 		d.noteConfigWaiting()
+		d.noteConfigUnread()
 		return
 	}
-	d.reloadPanePermissions(perms)
 	policyWaits := d.reloadLinkPolicies(cfg.Hosts)
+	if !policyWaits && d.configUnread.Swap(false) {
+		d.settle()
+		d.noteConfigUnread()
+	}
 	hostsWait := d.reloadHosts(HostsFromConfig(cfg))
 	d.hostsWaiting.Store(policyWaits || hostsWait)
 	d.noteConfigWaiting()
@@ -180,7 +181,7 @@ func (d *Daemon) noteConfigWaiting() {
 }
 
 func (d *Daemon) configWaiting() bool {
-	return d.manager.grants.restartNeeded.Load() || d.hostsWaiting.Load() || d.notify.waitingApply() || d.pluginsWaiting.Load() || d.approvalsWaiting.Load() || d.setups.waiting.Load() || d.hooksWaiting.Load()
+	return d.limitsWaiting.Load() || d.hostsWaiting.Load() || d.notify.waitingApply() || d.pluginsWaiting.Load() || d.approvalsWaiting.Load() || d.setups.waiting.Load() || d.hooksWaiting.Load()
 }
 
 func (d *Daemon) reloadHosts(hosts []federation.Host) (waits bool) {

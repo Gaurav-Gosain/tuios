@@ -6,6 +6,12 @@ import (
 	"strconv"
 )
 
+func containerMemory() int64 {
+	b, _ := os.ReadFile("/sys/fs/cgroup/memory.max")
+	n, _ := strconv.ParseInt(string(bytes.TrimSpace(b)), 10, 64)
+	return n
+}
+
 func readOOMKills() (uint64, bool) {
 	b, err := os.ReadFile("/proc/vmstat")
 	if err != nil {

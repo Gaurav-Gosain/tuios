@@ -314,9 +314,9 @@ parent closes, its children keep the link, marked `gone`.
 
 The person can set a lower cap with `agents.max_depth` in `config.toml`. A
 pane that the person opens is at depth 0, and each pane that a pane opens is
-one deeper. A shell pane counts too. A start past the cap is refused, whatever
-grants you hold. Then do the work in your own pane, or tell your parent what
-you need.
+one deeper. A shell pane counts too. An agent start past the cap is refused,
+whatever grants you hold. You can still open a plain shell there, for a build
+or a log. Do the work in your own pane, or tell your parent what you need.
 
 ### Headless, over a protocol
 

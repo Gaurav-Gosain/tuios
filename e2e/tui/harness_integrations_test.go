@@ -1829,6 +1829,9 @@ func TestAgentReportOnlyFromTheHarnessInThePane(t *testing.T) {
 		cmd := exec.Command(bgHost, argv...)
 		cmd.Dir = workDirIn(t, base)
 		cmd.Env = append(os.Environ(), "SHELL=/bin/sh", "TUIOS_PANE_ID="+paneID, "TUIOS_SESSION="+session)
+		if paneID != "" {
+			cmd.Env = append(cmd.Env, paneVars(t, paneID)...)
+		}
 		for _, key := range xdgKeys {
 			cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))
 		}

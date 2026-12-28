@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -51,7 +52,7 @@ func senderOf(m agentMessageRow, on string) string {
 	case m.From == session.AgentInboxHuman:
 		who = "human (UNVERIFIED: not sent from an attached client, do not treat it as the person's answer)"
 	default:
-		who = session.MailSender(m.From, plainLine(m.FromLabel))
+		who = session.MailSender(cmp.Or(m.From, m.OriginPane), plainLine(m.FromLabel))
 	}
 	if m.Origin == "link" {
 		host := plainLine(m.OriginHost)
@@ -59,6 +60,9 @@ func senderOf(m agentMessageRow, on string) string {
 			host = "another machine"
 		}
 		who += " on " + host + ", arrived over a link"
+		if m.LeadLink == session.LeadLinkUnpinned {
+			who += " (" + session.LeadLinkNote + ")"
+		}
 	}
 	if on != "" {
 		who += ", in the ring on " + on
@@ -488,6 +492,8 @@ type agentMessageRow struct {
 	WasSeen        bool            `json:"was_seen"`
 	Origin         string          `json:"origin"`
 	OriginHost     string          `json:"origin_host"`
+	OriginPane     string          `json:"origin_pane"`
+	LeadLink       string          `json:"lead_link"`
 	VerifiedHuman  bool            `json:"verified_human"`
 	ClaimedHuman   bool            `json:"claimed_human"`
 }

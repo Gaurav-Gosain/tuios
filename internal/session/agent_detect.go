@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
@@ -363,6 +364,14 @@ func foregroundProcess(shellPid int) (foregroundInfo, bool) {
 	return info, true
 }
 
+func shellUnderOtherName(exe string) bool {
+	switch pastequote.DialectOf(exe) {
+	case pastequote.POSIX, pastequote.Unknown:
+		return false
+	}
+	return true
+}
+
 type harnessProc struct {
 	pid   int
 	start uint64
@@ -566,6 +575,12 @@ func (s *Session) detectionPass(st *SessionState, readings map[string]detectRead
 					w.AgentLaunch = nil
 				}
 				w.AgentFlags = &KeptFlags{Harness: det.harness, Flags: det.flags, Left: det.left, SessionID: w.AgentSessionID, PID: det.proc.pid, Start: det.start}
+			}
+			out.labels++
+		}
+		if !detected && running && info.atShell() && fg == "" && startLeft(w) {
+			if write {
+				w.AgentStart = w.AgentStart.idle(true)
 			}
 			out.labels++
 		}
@@ -860,6 +875,9 @@ func ForegroundProgram(shellPid int) string {
 	info, ok := foregroundProcess(shellPid)
 	if !ok {
 		return ""
+	}
+	if exe := agentBaseName(readExe(info.pid)); shellUnderOtherName(exe) {
+		return exe
 	}
 	if name := agentBaseName(info.comm); name != "" {
 		return name

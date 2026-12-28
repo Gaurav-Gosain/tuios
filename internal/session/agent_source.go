@@ -78,7 +78,7 @@ type herdrAnchor struct {
 }
 
 func (a herdrAnchor) alive() bool {
-	st, ok := procinfo.StartTime(a.pid)
+	st, ok := procinfo.LiveStart(a.pid)
 	return ok && st == a.start
 }
 

@@ -3550,7 +3550,11 @@ gets a new worktree on a branch named from its title (`task/fix-the-retry`;
 `-2` and on when that branch, its folder or its session exists, so your own
 branch is never checked out), on the machine `--machine` names: `here` (the
 default), `any` (picked as [Any machine](#any-machine) picks), or a linked
-machine. A card's own `--machine` and `--harness` come first. The agent holds
+machine. A card's own `--machine` and `--harness` come first. An agent that a
+card names gets no wider permission mode than the preset of the board. The same
+holds for a card that an agent wrote: what starts for it is never wider than
+the mode of that agent. When the agent has no mode that narrow, tuios blocks
+the card and says why, and the board goes on. The agent holds
 the card from the start and gets it as mail from tuios; nothing is typed into
 its pane. At most `cap` agents run at once (default 3), and `--machine-cap` on
 one machine (default 2); each machine's `[tasks] machine_cap` still holds.

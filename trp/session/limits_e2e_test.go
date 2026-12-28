@@ -129,7 +129,10 @@ func TestE2EPreAuthMemoryIsBounded(t *testing.T) {
 	for r.pending.Load() > 0 && time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
+	ctx = ctx10(t)
+	start := time.Now()
 	c, err := r.dialer().Dial(ctx, r.l.Addr().String())
+	t.Logf("a real client dialed after the attack in %v", time.Since(start))
 	if err != nil {
 		t.Fatalf("a real client cannot dial after the attack: %v", err)
 	}

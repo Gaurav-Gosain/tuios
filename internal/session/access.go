@@ -119,6 +119,8 @@ type accessRecord struct {
 	Hand    bool              `json:"hand,omitempty"`
 	Count   int               `json:"count,omitempty"`
 	Asked   bool              `json:"asked,omitempty"`
+	Key     string            `json:"key,omitempty"`
+	Changed bool              `json:"changed,omitempty"`
 	Prompts map[string]string `json:"prompts,omitempty"`
 	At      int64             `json:"at"`
 
@@ -236,6 +238,8 @@ func (r *accessRecord) words(here, at string) accessWords {
 		return leadAccessWords[r.Access]
 	case AccessMachine:
 		return machineAccessWords(r.Access, r.Machine, here, at)
+	case AccessLinkLead:
+		return linkLeadWords(r.Machine)
 	}
 	if r.Set {
 		return accessWords{wants: setGrantWords(r.Access)}
@@ -256,7 +260,7 @@ func setGrantWords(names string) string {
 
 func (r *accessRecord) answers() []string {
 	switch {
-	case r.Kind == AccessMachine:
+	case r.fromMachine():
 		return []string{"No", "Yes"}
 	case r.Offer && !r.proc().timed:
 		return []string{"Not now", "Always for this lead"}
@@ -272,12 +276,16 @@ func (r *accessRecord) answers() []string {
 
 func (r *accessRecord) scopeOf(answer int) string {
 	switch {
-	case r.Kind == AccessMachine || answer == len(r.answers())-1:
+	case r.fromMachine() || answer == len(r.answers())-1:
 		return AccessAlways
 	case r.Offer:
 		return AccessOnce
 	}
 	return AccessAgent
+}
+
+func (r *accessRecord) fromMachine() bool {
+	return r.Kind == AccessMachine || r.Kind == AccessLinkLead
 }
 
 func accessPath() string {
@@ -323,6 +331,7 @@ func (s *accessStore) requestLocked(request string) *accessRecord {
 	return nil
 }
 
+//go:noinline
 func (s *accessStore) dropLocked(match func(*accessRecord) bool) bool {
 	n := len(s.records)
 	s.records = sortx.DeleteFunc(s.records, match)
@@ -364,6 +373,9 @@ func (d *Daemon) accessItemAt(r *accessRecord, here, at string) AttentionItem {
 		}
 		item.Access.NameWarnings = []string{"Each machine that calls itself " + r.Machine + " gets this."}
 		item.Access.Warning = "Say Yes only if you just " + used + "that machine."
+	}
+	if r.Changed {
+		item.Access.Warning = "Another key had this name before. Say Yes only if you moved or set up " + r.Machine + " again. The old key then loses this access."
 	}
 	if r.Window == "" {
 		return item
@@ -773,18 +785,35 @@ func (d *Daemon) noteGrantsSet(window string, want *Grants, byPerson bool) {
 }
 
 func (d *Daemon) resetGrants(window string) {
-	sess := d.sessionHoldingWindow(window)
-	if sess == nil || !d.manager.grants.set(window, nil) {
-		return
+	if sess := d.sessionHoldingWindow(window); sess != nil {
+		d.birthMu.Lock()
+		defer d.birthMu.Unlock()
+		d.setGrantsLocked(sess, window, nil, "")
 	}
-	sess.saveGrants(window, nil)
 }
 
-func (s *Session) saveGrants(window string, g *Grants) {
+func (d *Daemon) setGrantsLocked(sess *Session, window string, g *Grants, by string) bool {
+	if !d.manager.grants.set(window, g) {
+		return false
+	}
+	follows := false
+	if w, ok := findWindowState(sess.GetState(), window); ok && by == grantsByPerson {
+		now, _ := d.manager.grants.base(window)
+		follows = !slices.ContainsFunc(d.capsOver(d.windowStanding(sess, &w)), func(most Grants) bool { return !most.Covers(now) })
+	}
+	sess.saveGrants(window, g, by, follows)
+	d.settleLocked()
+	return true
+}
+
+func (s *Session) saveGrants(window string, g *Grants, by string, follows bool) {
 	_ = s.mutateState(func(st *SessionState) error {
 		for i := range st.Windows {
 			if st.Windows[i].ID == window {
-				st.Windows[i].Grants, st.Windows[i].LostGrants = grantNamesPtr(g), nil
+				st.Windows[i].Grants, st.Windows[i].LostGrants, st.Windows[i].GrantsBy = grantNamesPtr(g), nil, by
+				under := st.Windows[i].Under.value()
+				under.Follows = follows
+				st.Windows[i].Under = under.saved()
 			}
 		}
 		return nil
@@ -818,6 +847,10 @@ func (d *Daemon) accessEntries() []AccessEntry {
 	}
 	for _, r := range s.records {
 		if r.State == accessCounted {
+			continue
+		}
+		if r.Kind == AccessLinkLead {
+			add(r.ID, *r, nil, r.Machine)
 			continue
 		}
 		if r.Kind == AccessMachine {

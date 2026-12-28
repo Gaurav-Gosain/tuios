@@ -1146,10 +1146,10 @@ func (d *Daemon) tmlReach(cs *connState, s *tmlSurface, verb string, write bool)
 		return nil
 	}
 	if !d.sessionInScope(pa.session, target) {
-		return grantForbidden(verb, pa, "the surface is in session "+echoName(target)+", which is not the pane's own session or in its fan group")
+		return d.grantForbidden(verb, pa, "the surface is in session "+echoName(target)+", which is not the pane's own session or in its fan group")
 	}
 	if !write && !pa.grants.Has(GrantRead) {
-		return grantForbidden(verb, pa, verb+" needs the read grant")
+		return d.grantForbidden(verb, pa, verb+" needs the read grant")
 	}
 	return nil
 }

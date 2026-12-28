@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -194,6 +195,12 @@ func fakeAgentBin(t *testing.T) string {
 
 func callAsChildProcess(t *testing.T, sp, command string, calls ...map[string]any) []map[string]any {
 	t.Helper()
+	return callUnder(t, sp, []string{command}, calls...)
+}
+
+func callUnder(t *testing.T, sp string, chain []string, calls ...map[string]any) []map[string]any {
+	t.Helper()
+	command := chain[0]
 	words := strings.Fields(command)
 	bin := fakeAgentBin(t)
 	name := words[0]
@@ -203,8 +210,8 @@ func callAsChildProcess(t *testing.T, sp, command string, calls ...map[string]an
 		if err := os.Symlink(self, name); err != nil {
 			t.Fatal(err)
 		}
-	} else {
-		name = filepath.Join(bin, name)
+	} else if !filepath.IsAbs(name) {
+		name = filepath.Join(bin, strings.TrimSuffix(name, "-linux-sandbox"))
 	}
 	var lines []string
 	for i, c := range calls {
@@ -216,7 +223,11 @@ func callAsChildProcess(t *testing.T, sp, command string, calls ...map[string]an
 		lines = append(lines, string(b))
 	}
 	cmd := exec.Command(name, words[1:]...)
-	cmd.Env = append(os.Environ(), "TUIOS_TEST_CALL_SOCKET="+sp, "TUIOS_TEST_CALL_LINES="+strings.Join(lines, "\n"))
+	if words[0] == fakeHelperName {
+		cmd.Args[0] = fakeHelperName
+	}
+	cmd.Env = append(os.Environ(), "TUIOS_TEST_CALL_SOCKET="+sp, "TUIOS_TEST_CALL_LINES="+strings.Join(lines, "\n"),
+		"TUIOS_TEST_CALL_BIN="+bin, "TUIOS_TEST_CALL_CHAIN="+strings.Join(chain[1:], "\n"))
 	raw, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("the caller process failed: %v\n%s", err, raw)
@@ -237,9 +248,50 @@ func callAsChildProcess(t *testing.T, sp, command string, calls ...map[string]an
 
 var fakeParentNames = []string{"claude", "codex"}
 
-const fakeCallerName = "plain-caller"
+const (
+	fakeCallerName = "plain-caller"
+	fakeHelperName = "codex-linux-sandbox"
+	fakeOrphan     = "orphan "
+)
 
 func runFakeCaller(socket string) int {
+	if parent, _ := strconv.Atoi(os.Getenv("TUIOS_TEST_CALL_LEAVES")); parent > 0 {
+		for os.Getppid() == parent {
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+	next, rest, _ := strings.Cut(os.Getenv("TUIOS_TEST_CALL_CHAIN"), "\n")
+	if next == "" {
+		return makeFakeCalls(socket)
+	}
+	command, orphan := strings.CutPrefix(next, fakeOrphan)
+	words := strings.Fields(command)
+	program := words[0]
+	if program == fakeHelperName {
+		program = "codex"
+	}
+	if !filepath.IsAbs(program) {
+		program = filepath.Join(os.Getenv("TUIOS_TEST_CALL_BIN"), program)
+	}
+	cmd := &exec.Cmd{
+		Path: program, Args: words, Stdout: os.Stdout, Stderr: os.Stderr,
+		Env: append(os.Environ(), "TUIOS_TEST_CALL_CHAIN="+rest, "TUIOS_TEST_CALL_LEAVES="),
+	}
+	if orphan {
+		cmd.Env = append(cmd.Env, "TUIOS_TEST_CALL_LEAVES="+strconv.Itoa(os.Getpid()))
+	}
+	err := cmd.Start()
+	if err == nil && !orphan {
+		err = cmd.Wait()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+func makeFakeCalls(socket string) int {
 	conn, err := net.DialTimeout("unix", socket, 3*time.Second)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

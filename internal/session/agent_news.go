@@ -122,7 +122,7 @@ func (d *Daemon) newsLeads(l childLink) []newsLead {
 			out = append(out, newsLead{ref: l.root, asks: true})
 		}
 		return out
-	case l.far != nil:
+	case l.far != nil && l.far.Session != "":
 		return []newsLead{{ref: PaneRef{Session: l.far.Session, Window: l.far.Window}, host: l.far.Machine, as: l.far.As, asks: true, keyed: l.far.Pinned}}
 	}
 	return nil
@@ -911,12 +911,12 @@ func (d *Daemon) linkLeadOf(cs *connState, p *linkLeadParam, news string) (*Link
 		as = ""
 	}
 	cs.mu.Lock()
-	peer, pinned := cs.linkPeer, cs.linkPinned
+	peer, pinned, pair := cs.linkPeer, cs.linkPinned, cs.linkPair
 	cs.mu.Unlock()
 	if peer == "" {
 		return nil, "The other machine gave no name, so no news of this agent reaches you. Wait for it with tuios wait-for agent-state.", nil
 	}
-	lead := &LinkLead{Machine: peer, Session: p.Session, Window: p.Window, Pinned: pinned, As: as, News: news}
+	lead := &LinkLead{Machine: peer, Session: p.Session, Window: p.Window, Pinned: pinned, Pair: pairDigest(pair), As: as, News: news}
 	if len(p.Run) == 32 && hostItemIDPattern().MatchString(p.Run) {
 		lead.Run = p.Run
 	}

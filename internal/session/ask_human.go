@@ -71,8 +71,7 @@ func (a *attentionStore) openAskEnding(it AttentionItem, waiting bool, onEnd fun
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	outside, secrets := 0, 0
-	for _, id := range a.sortedIDsLocked() {
-		cur := a.items[id]
+	for id, cur := range a.openItemsLocked() {
 		if cur.Kind != AttentionAsk || cur.Session != it.Session || cur.Access != nil || it.Access != nil || cur.Queued != "" || it.Queued != "" {
 			continue
 		}
@@ -88,7 +87,10 @@ func (a *attentionStore) openAskEnding(it AttentionItem, waiting bool, onEnd fun
 	if (it.Window == "" && outside >= askMaxOutside) || secrets >= askMaxSecrets {
 		return nil, errAskTooMany
 	}
-	if len(a.items) >= attentionMaxItems && !a.evictOldestLocked() {
+	asked := it
+	asked.Kind = AttentionAsk
+	if !a.makeRoomLocked(&asked) {
+		a.noteFullLocked(&asked)
 		return nil, errAskTooMany
 	}
 	if a.asks == nil {
@@ -288,7 +290,7 @@ func (d *Daemon) verbAskHuman(cs *connState, params json.RawMessage) (any, *verb
 	if p.Timeout > 0 {
 		timeout = min(time.Duration(p.Timeout)*time.Millisecond, MaxAskWait)
 	}
-	fromPane, own := d.peerPane(cs)
+	fromPane, own := d.peerPane(cs).pane()
 
 	if p.RequestID != "" {
 		if p.Question != "" || len(p.Options) > 0 {
@@ -461,6 +463,9 @@ func (d *Daemon) verbAnswerAsk(cs *connState, params json.RawMessage) (any, *ver
 		}
 		if !p.UpgradeDialog {
 			return nil, verbErrParam(ErrVerbNotHuman, "a live upgrade, a plugin change or a request for access is confirmed only by a key pressed in its dialog", "upgrade_dialog", "Nothing was answered. Answer it in the dialog that a tuios client attached to this machine shows.")
+		}
+		if _, options, open := d.attention.askQuestion(p.RequestID); open && slices.Index(options, p.Answer) != 0 && d.mayBePane(cs) {
+			return nil, doubtError(ErrVerbNotHuman, "the answer is refused")
 		}
 	}
 	by := shellAnswerer

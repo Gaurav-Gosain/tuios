@@ -2,7 +2,6 @@ package gitstate
 
 import (
 	"io"
-	"os"
 	"path/filepath"
 	"strings"
 )
@@ -10,7 +9,7 @@ import (
 const headLimit = 4096
 
 func readFirstLine(path string) (string, error) {
-	f, err := os.Open(path)
+	f, err := Open(path)
 	if err != nil {
 		return "", err
 	}

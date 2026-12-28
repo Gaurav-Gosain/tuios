@@ -56,7 +56,7 @@ var handoffFields = []struct {
 		"counts or paces the saves of this process": `savedVersion saveFailed noSync syncOwed again history discardHistory transientSave mustSave didSave
 			savedWindows stateDirty saveStale saverWakes usedMarked liveFactsPushQueued liveFactsPushedAt`,
 		"worked out again from the state and the panes": `warmNext places cwdCache cwdReadAt stopped renumberedAt existed hadPanes panesAt selfEmptied gaps
-			closeUpPending exitedAlone offerProbe harnessNamed`,
+			closeUpPending exitedAlone offerProbe harnessNamed restoring`,
 		"lost, and back with the next report of the agent": "agentDirs talked askShows agentSubagents subagentShownAt agentHolds agentTurns completionAt",
 		"lost": "preselect layoutCycle fileClip startingWindows",
 	}},
@@ -68,25 +68,25 @@ var handoffFields = []struct {
 			hostDialStreams hostSwitchesMu federationMu hostsWatcher configMu setLinkAllow pluginAsksMu notify
 			hostedPanesMu approvalPeer hostedPeer hookStarts hookProc execGroupsMu toolBin dialFiles buffersOnce
 			uploadsMu leadMailMu fanVerifyStageMu shipMu wg wgMu wgClosed shutdownOnce wakes agentsSwitchMu
-			clock transcriptWatcher`,
+			clock transcriptWatcher birthMu births settleWaits scopeOfPeer`,
 		"read again from the config, the flags or the environment": `warmShells instance handoffRefusalWhy windowSize singleClient worktreePath sshAgent display agentAlerts
 			hooksWaiting federation fleet federationProblems configPath pluginsWaiting dirEnv approvalsWaiting
-			hostsWaiting grantsWidenedAtStart linkPolicies linkTableNames awake rex rexDir respondFromShell approvals
+			hostsWaiting limitsWaiting configUnread grantsWidenedAtStart linkPolicies linkTableNames awake rex rexDir respondFromShell approvals
 			recapTests selfPID sharedProcess acpVersion checkpoints agentPresets replyMarkers mailCommands
 			promptStallOverride version disableAutoRestore foreground logFile agentStallTimeout cleanupEvery prPollEvery
 			dispatchReady execTimeout askWait dropKeepAge dropKeepBytes hostHeartbeat hostHeartbeatTimeout
 			hostCallTimeout silent agentDetectInterval agentMatcher agentsOff machineOfferOff taskAutoOff lifecycleOff
 			agentMaxDepth machineCap attachLimit openedKeep newsRank resumeAgents rig`,
-		"read again from its file": "dispatch outbox transfers conversations trustedRepos access olderRan queueDedup stash",
+		"read again from its file": "dispatch outbox transfers conversations trustedRepos access olderRan queueDedup stash linkKeys closedFile closedData asleep",
 		"belongs to a connection, which ends": `x11Holds acceptPaused herdrConns clients hostRelays openConns openLinkConns openHerdrConns openPeerConns
 			peerConns refusalsTold connRefusals connRefusedLog latest viewerLead attachCount pendingRequests hostedPanes
 			hostedPanesShut askTurns linkFiles uploads bundles personBudget peerBudget slowLine prompts tml`,
 		"a job that the upgrade waits for, refuses or ends": `execRunning adopting pipes recordings panePipes fanReserved fanVerifies setups execGroups paneJob verifies
 			verifyPeers`,
 		"worked out again": `auto pluginAsks reviewEngines turnMarks reviewEditCache prs attachSweep prLinks ports portWatch usage
-			goneHooks oom pool crewMeter pendingResumes resumes delegates mailAsks`,
+			goneHooks oom pool crewMeter pendingResumes resumes delegates mailAsks standings`,
 		"lost": `artifacts herdrSeqs herdrWorkspaceMeta herdrEvents activityReports pluginConfirm responds
-			activity pastes reviewReverts shipAsks`,
+			activity pastes reviewReverts shipAsks linkCuts cuts`,
 	}},
 	{agentEndTable{}, "deferred changed reports", map[string]string{
 		"a lock, a timer or a callback, made new": "mu sending nextAlarm tell",
@@ -117,7 +117,8 @@ var handoffFields = []struct {
 		"given again in the order of the list": "seq",
 	}},
 	{shellTrack{}, "shellRecord", map[string]string{
-		"a lock": "mu",
+		"a lock":                       "mu",
+		"belongs to a run, which ends": "dropped",
 	}},
 	{eventHub{}, "eventCounters ring ringStart", map[string]string{
 		"a lock": "mu",

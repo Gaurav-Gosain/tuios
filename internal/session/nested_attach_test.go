@@ -185,6 +185,7 @@ func TestProbeRelayedIntoOwnPaneIsRefused(t *testing.T) {
 	for _, mode := range []string{"attach-probe", "attach-served-probe"} {
 		t.Run(mode, func(t *testing.T) {
 			d, sp := startTestDaemon(t)
+			d.sharedProcess = true
 			sess, _, b := twoWindowSession(t, d, "relay")
 			out := filepath.Join(t.TempDir(), "out")
 			relay := relayIntoPane(t, d, sess, b)
@@ -205,6 +206,7 @@ func TestProbeRelayedIntoOwnPaneIsRefused(t *testing.T) {
 func TestLateProbeDetachesTheClient(t *testing.T) {
 	skipWithoutPeerPID(t)
 	d, sp := startTestDaemonSized(t, config.WindowSizeSmallest)
+	d.sharedProcess = true
 	sess, _, b := twoWindowSession(t, d, "late")
 
 	exe, err := os.Executable()
@@ -266,6 +268,7 @@ func TestLateProbeDetachesTheClient(t *testing.T) {
 func TestProbeRelayedIntoOtherSessionIsAllowed(t *testing.T) {
 	skipWithoutPeerPID(t)
 	d, sp := startTestDaemon(t)
+	d.sharedProcess = true
 	sess, _, b := twoWindowSession(t, d, "carrier")
 	makeSessionWithWindow(t, d, "shown")
 	out := filepath.Join(t.TempDir(), "out")
@@ -309,7 +312,7 @@ func TestDetachedPaneProcessWithoutTerminalIsRefused(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
 	cmd := exec.Command("/bin/sh", "-c", helperCommand(t, sp, out, "attach", "orphan")+" &")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Env = append(os.Environ(), "TUIOS_PANE_ID="+b, helperDetachEnv+"=1")
+	cmd.Env = append(os.Environ(), "TUIOS_PANE_ID="+b, "TUIOS_PANE_TOKEN="+d.manager.PaneToken(b), helperDetachEnv+"=1")
 	if err := cmd.Run(); err != nil {
 		t.Fatalf("sh: %v", err)
 	}

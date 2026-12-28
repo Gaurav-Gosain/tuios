@@ -93,6 +93,52 @@ func TestLinkX11ReserveKeepsTheNumberAcrossALinkDrop(t *testing.T) {
 	}
 }
 
+// TestTheXDisplayStaysWithAPaneThatOutlivesTheHold: a pane keeps the grace it
+// started with, so a grace that got shorter must not free the display number
+// that the pane still has in its DISPLAY.
+func TestTheXDisplayStaysWithAPaneThatOutlivesTheHold(t *testing.T) {
+	for _, grace := range []string{"0", "50ms"} {
+		t.Run(grace, func(t *testing.T) {
+			d, sp := startTestDaemon(t)
+			d.SetLinkPolicies(map[string]config.HostConfig{"desk": {Allow: []string{"x11"}, HostedGrace: grace}})
+			n, ls, release, err := LinkX11Reserve(sp, federation.StreamOpen{From: "desk"}, "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, l := range ls {
+				_ = l.Close()
+			}
+			spec := hostedPaneSpec{Width: 80, Height: 24, Command: []string{"/bin/sh", "-c", "sleep 60"}}
+			hp, err := d.registerHostedPane(spec, time.Minute, []string{"DISPLAY=localhost:" + strconv.Itoa(n) + ".0"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(hp.close)
+			release()
+			addr := "127.0.0.1:" + strconv.Itoa(6000+n)
+			for end := time.Now().Add(500 * time.Millisecond); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+				if l, err := net.Listen("tcp4", addr); err == nil {
+					_ = l.Close()
+					t.Fatalf("ASSERTION: %s was free while a pane still used it", addr)
+				}
+			}
+			hp.close()
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				l, err := net.Listen("tcp4", addr)
+				if err == nil {
+					_ = l.Close()
+					return
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("the daemon still holds %s after the last pane ended: %v", addr, err)
+				}
+				time.Sleep(20 * time.Millisecond)
+			}
+		})
+	}
+}
+
 // TestLinkX11ReserveCarriesThePairID: a paired device gets its kept X
 // display only with the pair id of its table.
 func TestLinkX11ReserveCarriesThePairID(t *testing.T) {

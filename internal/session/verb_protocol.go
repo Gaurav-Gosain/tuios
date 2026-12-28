@@ -653,6 +653,9 @@ func (d *Daemon) admitVerb(cs *connState, verb string, params json.RawMessage) (
 	if verr != nil {
 		return verbEntry{}, nil, verr
 	}
+	if verr := d.checkAccessCaller(cs, verb, admitted); verr != nil {
+		return verbEntry{}, nil, verr
+	}
 	return entry, admitted, nil
 }
 

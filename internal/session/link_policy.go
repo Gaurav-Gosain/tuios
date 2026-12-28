@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
+	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
 const linkPolicyVerb = "link-peer"
@@ -138,10 +139,45 @@ func (d *Daemon) storeLinkPolicies(policies, file map[string]config.HostConfig) 
 			names[strings.ToLower(k)] = h.Pair
 		}
 	}
-	d.linkTableNames.Store(&names)
-	d.linkPolicies.Store(&t)
-	d.rightsChanged()
-	d.dropGivenLines()
+	d.putLinkPolicies(&t, &names)
+}
+
+func (d *Daemon) putLinkPolicies(policies *linkPolicyTable, names *map[string]string) {
+	defer d.dropGivenLines()
+	d.birthMu.Lock()
+	defer d.birthMu.Unlock()
+	d.linkTableNames.Store(names)
+	d.linkPolicies.Store(policies)
+	defer d.rightsChanged()
+	if cuts := d.settleLocked(); len(cuts) > 0 {
+		logPrintf("[FEDERATION] %s", linkCutLine(cuts))
+		d.linkCuts = append(d.linkCuts, cuts...)
+		d.linkCuts = d.linkCuts[max(0, len(d.linkCuts)-200):]
+	}
+}
+
+func (d *Daemon) takeLinkCuts() string {
+	d.birthMu.Lock()
+	defer d.birthMu.Unlock()
+	cuts := d.linkCuts
+	d.linkCuts = nil
+	if len(cuts) == 0 {
+		return ""
+	}
+	return linkCutLine(cuts)
+}
+
+func linkCutLine(cuts []rightsCut) string {
+	const most = 20
+	names := make([]string, 0, most+1)
+	for i, c := range cuts {
+		if i == most {
+			names = append(names, "and "+plural.CountAs(len(cuts)-most, "more", "more"))
+			break
+		}
+		names = append(names, c.String())
+	}
+	return "A narrower link policy took grants from " + plural.CountAs(len(cuts), "pane", "panes") + ": " + strings.Join(names, ", ") + "."
 }
 
 type pinRefusal int
@@ -162,18 +198,21 @@ func (d *Daemon) pinnedRefusal(cs *connState) (string, pinRefusal) {
 	if !pinned || peer == "" {
 		return "", pinOK
 	}
+	return peer, d.pinCheck(peer, func(want string) bool { return subtle.ConstantTimeCompare([]byte(want), []byte(pair)) == 1 })
+}
+
+func (d *Daemon) pinCheck(peer string, same func(pair string) bool) pinRefusal {
 	t := d.linkTableNames.Load()
 	if t == nil {
-		return peer, pinNoTable
+		return pinNoTable
 	}
-	want, ok := (*t)[strings.ToLower(peer)]
-	if !ok {
-		return peer, pinNoTable
+	switch want, ok := (*t)[strings.ToLower(peer)]; {
+	case !ok:
+		return pinNoTable
+	case !same(want):
+		return pinOtherPairing
 	}
-	if subtle.ConstantTimeCompare([]byte(want), []byte(pair)) != 1 {
-		return peer, pinOtherPairing
-	}
-	return peer, pinOK
+	return pinOK
 }
 
 //go:noinline
@@ -357,6 +396,9 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		X11Display  string `json:"x11_display"`
 		X11Auth     string `json:"x11_authority"`
 		X11Hold     bool   `json:"x11_hold"`
+		Pane        string `json:"pane"`
+		PaneAgent   bool   `json:"pane_agent"`
+		Key         string `json:"key"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -374,6 +416,12 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	if len(p.Link) > 64 {
 		return nil, invalidParam("link", "a link id has at most 64 bytes")
 	}
+	if p.Pane != "" && !validLinkPane(p.Pane) {
+		return nil, invalidParam("pane", "a pane is a window id: at most 64 letters, digits, dots, dashes and underscores")
+	}
+	if p.Key != "" && !validLinkKey(p.Key) {
+		return nil, invalidParam("key", "a link key is 64 hex digits")
+	}
 	cs.mu.Lock()
 	if cs.linkPeerSet || cs.linkServed {
 		cs.mu.Unlock()
@@ -384,6 +432,10 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 	cs.linkPinned = p.Pinned
 	cs.linkPair = p.Pair
 	cs.linkID = p.Link
+	cs.linkPane, cs.linkPaneAgent = p.Pane, p.Pane != "" && p.PaneAgent
+	if !p.Pinned {
+		cs.linkKey = linkKeyDigest(p.Key)
+	}
 	cs.linkAgentSock = p.SSHAuthSock
 	cs.linkCloseToken = rand.Text()
 	cs.takeover = func(br *bufio.Reader) { d.serveConnection(cs, br) }

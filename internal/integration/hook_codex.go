@@ -74,7 +74,10 @@ func withModel(r Report, p fields) Report {
 	return r
 }
 
-const codexTurnContextMax = 8 << 20
+const (
+	codexTurnContextMax = 8 << 20
+	codexTurnContext    = `"type":"turn_context"`
+)
 
 func codexAutoReviews(path string) bool {
 	if path == "" {
@@ -89,7 +92,7 @@ func codexAutoReviews(path string) bool {
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	line := lastTurnContext(f, info.Size())
+	line := lastLineWith(f, info.Size(), codexTurnContext)
 	if line == nil {
 		return false
 	}
@@ -120,8 +123,8 @@ func codexAutoReviews(path string) bool {
 	return false
 }
 
-func lastTurnContext(r io.ReaderAt, size int64) []byte {
-	marker := []byte(`"type":"turn_context"`)
+func lastLineWith(r io.ReaderAt, size int64, text string) []byte {
+	marker := []byte(text)
 	for window := int64(64 << 10); ; window *= 4 {
 		window = min(window, size, codexTurnContextMax)
 		buf := make([]byte, window)

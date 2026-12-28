@@ -125,7 +125,7 @@ func (s *accessStore) fullForLocked(r *accessRecord) bool {
 		if o.Window == r.Window && o.Unsure == r.Unsure && strings.EqualFold(o.Machine, r.Machine) {
 			own++
 		}
-		if o.Kind != AccessMachine {
+		if !o.fromMachine() {
 			continue
 		}
 		machines++
@@ -139,7 +139,7 @@ func (s *accessStore) fullForLocked(r *accessRecord) bool {
 	if open >= accessMaxOpen || own >= accessMaxPerPane {
 		return true
 	}
-	return r.Kind == AccessMachine && (link >= accessMaxPerLink || machines >= accessMaxMachines || (r.Unsure && unpinned >= accessMaxUnpinned))
+	return r.fromMachine() && (link >= accessMaxPerLink || machines >= accessMaxMachines || (r.Unsure && unpinned >= accessMaxUnpinned))
 }
 
 func (d *Daemon) accessPlaceFreedLocked() {
@@ -443,9 +443,7 @@ func (d *Daemon) confirmMachine(request, answer, shown, by string, yes bool, pol
 	}
 	a := d.answerAccessLocked(r, answer, shown, by, nil)
 	if yes && !a.applied {
-		d.linkPolicies.Store(table)
-		d.linkTableNames.Store(names)
-		d.rightsChanged()
+		d.putLinkPolicies(table, names)
 	}
 	return a
 }
@@ -486,6 +484,9 @@ func (d *Daemon) answerAccessLocked(r *accessRecord, answer, shown, by string, p
 		LogBasic("Access %s for %s not given: its pane has closed", r.Access, who)
 	default:
 		r.State, r.Scope = AccessAllowed, scope
+		if r.Kind == AccessLinkLead {
+			s.replaceLinkLeadLocked(r)
+		}
 		if scope != AccessOnce {
 			r.Prompts = nil
 		}

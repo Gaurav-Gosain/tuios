@@ -257,7 +257,10 @@ func (d *Daemon) serveHerdr(conn net.Conn) {
 		return
 	}
 	defer d.herdrConns.give(cs.peerPID)
-	d.pinPeer(cs)
+	if known := d.pinPeer(cs); !known && d.inUnknownPane(cs) {
+		return
+	}
+	_ = conn.SetDeadline(time.Now().Add(herdrIOTimeout))
 	release, ok := d.admitPeerWith(cs, func(why string) {
 		writeHerdr(conn, herdrRefusedID(conn), nil, "rate_limited", why)
 	})
@@ -365,7 +368,7 @@ func (d *Daemon) herdrCall(cs *connState, req herdrRequest) (any, string, string
 		}
 	}
 	if req.Method == "notification.show" {
-		fromPane, window := d.peerPane(cs)
+		fromPane, window := d.peerPane(cs).pane()
 		if !fromPane || window == "" {
 			return nil, "forbidden", "the caller runs in no pane of this tuios"
 		}
@@ -481,7 +484,7 @@ func herdrHarness(agent string) string {
 }
 
 func (d *Daemon) herdrPane(cs *connState, method, paneID string) (window string, outside bool, code, msg string) {
-	fromPane, window := d.peerPane(cs)
+	fromPane, window := d.peerPane(cs).pane()
 	if !fromPane || window == "" {
 		if cs != nil && (cs.viaLink || cs.paneOnly) {
 			return "", false, "forbidden", "a pane report from another machine is refused"

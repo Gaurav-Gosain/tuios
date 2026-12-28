@@ -3,6 +3,8 @@ package session
 import (
 	"errors"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 )
 
 // TypeAtPromptPayload is the body of MsgTypeAtPrompt. It names a directory,
@@ -18,20 +20,22 @@ type TypeAtPromptPayload struct {
 // CdLine is the command that moves a shell to dir, without the Enter, or
 // false when dir must not be typed at all.
 //
-// The directory is single-quoted, which is correct for a POSIX shell. The
-// shell in a pane is not always one: fish reads \' inside single quotes as an
-// escaped quote, so the POSIX escape for a quote ends the quoting there and
-// the rest of the name runs as commands. No single quoting is right for every
-// shell, so a folder whose name holds a quote, a backslash or a control
-// character is refused. A relative path is refused too.
+// The shell in a pane can be any shell, so the directory is quoted in the form
+// that all of them read the same way. A folder whose name has no such form is
+// refused, and so is one with a quote or a backslash. A relative path is refused
+// too.
 func CdLine(dir string) (string, bool) {
-	if dir == "" || !strings.HasPrefix(dir, "/") || strings.ContainsAny(dir, `'\`) {
+	if !strings.HasPrefix(dir, "/") || strings.ContainsAny(dir, `'\`) {
 		return "", false
 	}
-	if strings.ContainsFunc(dir, func(r rune) bool { return r < 0x20 || r == 0x7f || (r >= 0x80 && r <= 0x9f) }) {
+	text, refusal := pastequote.Path(pastequote.Unknown, dir)
+	if refusal != "" {
 		return "", false
 	}
-	return "cd '" + dir + "'", true
+	if text == dir {
+		text = "'" + dir + "'"
+	}
+	return "cd " + text, true
 }
 
 // PromptTypedPayload is the body of MsgPromptTyped.

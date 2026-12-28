@@ -3,6 +3,7 @@ package transcriptview
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -48,6 +49,26 @@ func TestOpenCodeServiceRules(t *testing.T) {
 		}
 		if n := f.hits.Load(); n != 0 {
 			t.Fatalf("%d requests carried the password to a port another user holds", n)
+		}
+		if runCount(runs) != 1 || len(p.Entries) == 0 {
+			t.Fatalf("the export ran %d times and gave %d entries, want once, with the session", runCount(runs), len(p.Entries))
+		}
+	})
+	t.Run("a daemon with the id of every unmapped user", func(t *testing.T) {
+		f := newFakeOpenCode(t, page)
+		was := overflowUIDFile
+		t.Cleanup(func() { overflowUIDFile = was })
+		overflowUIDFile = filepath.Join(t.TempDir(), "overflowuid")
+		if err := os.WriteFile(overflowUIDFile, []byte(strconv.Itoa(os.Getuid())+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		runs := countingExport(t, "")
+		p, err := read(writeService(t, f.srv.URL, f.pid, 0o600))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := f.hits.Load(); n != 0 {
+			t.Fatalf("ASSERTION: %d requests carried the password to a port whose owner the socket table cannot name", n)
 		}
 		if runCount(runs) != 1 || len(p.Entries) == 0 {
 			t.Fatalf("the export ran %d times and gave %d entries, want once, with the session", runCount(runs), len(p.Entries))

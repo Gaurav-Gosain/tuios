@@ -184,12 +184,12 @@ func silentManager(t *testing.T, base string, manager *quietManager) {
 	}
 	manager.answer()
 	for i, a := range agents {
-		scope := fmt.Sprintf("tuios-pane-%d.scope", a.pane)
+		scope := fmt.Sprintf("-%d.scope", a.pane)
 		waitUntil(t, fmt.Sprintf("agent %d is in its scope", i), 45*time.Second, func() (bool, string) {
 			if manager.real != "" {
 				for _, pid := range append([]int{a.pane}, a.pids...) {
 					raw, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", pid))
-					if filepath.Base(strings.TrimSpace(string(raw))) != scope {
+					if unit := filepath.Base(strings.TrimSpace(string(raw))); !strings.HasPrefix(unit, "tuios-pane-") || !strings.HasSuffix(unit, scope) {
 						return false, fmt.Sprintf("process %d is in %s", pid, raw)
 					}
 				}

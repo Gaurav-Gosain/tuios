@@ -366,7 +366,7 @@ func TestPaneGrantsEnvAndTableFollowTheProcess(t *testing.T) {
 		t.Error("a pane given nothing does not say it holds the open default")
 	}
 
-	m.grants.add(win.ID, "second-pty", "env", nil)
+	m.grants.add(win.ID, "second-pty", "env", bornRights{})
 	if got, explicit := m.grants.effective(win.ID); got != g || !explicit {
 		t.Errorf("after a second process the window holds %v (explicit %v), want read,write", got, explicit)
 	}
@@ -454,7 +454,7 @@ func TestTheClientPresentsItsPaneWhereTheKernelCannot(t *testing.T) {
 	d, sp, a1, _, b1 := scopeFixture(t)
 	setStrict(d, "read")
 	d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
-	env := map[string]string{"TUIOS_PANE_ID": a1, "TUIOS_PANE_TOKEN": d.manager.PaneToken(a1)}
+	env := map[string]string{"TUIOS_PANE_ID": a1, "TUIOS_PANE_TOKEN": d.manager.PaneToken(a1), "TUIOS_SOCKET": sp}
 	getenv := func(k string) string { return env[k] }
 
 	kernel, err := DialVerbClientAt(sp, "test")

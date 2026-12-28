@@ -165,6 +165,59 @@ link-only line can open host link streams and nothing more. When
 the line of a key changes or goes away, the server ends each session of that
 key. The client then connects again with what the new line allows.
 
+**A flood of connections.** Anyone who can reach the port can open connections
+that prove no key. The server holds places for them:
+
+- Half of the places are only for known addresses. An address is known for 30
+  days after a client there proved a key. It is one IPv4 address, or one IPv6
+  /64. The server knows at most 256 of them and forgets the oldest one first.
+  The list is in the file `known_addresses` beside the server key, with mode
+  0600. It does not sign anyone in.
+- The other half is for all other clients. A client that shows the resume token
+  of its session moves to the first half.
+- A client has 4 seconds in its place to prove its key. With no flood, it has 30
+  seconds.
+- One address holds at most 8 places in each half.
+- Anyone can write a false address on a QUIC packet. A connection therefore holds
+  no place until it proves its address. A TCP connection has proved it. A QUIC
+  connection proves it when its handshake ends, or with one more round trip.
+- The server asks a QUIC client for that round trip in two cases only. Another
+  connection from the same address has not proved it yet, or half of all places
+  are taken. Connections without a proof count for that half.
+- When all places of a half are taken, the network with the most places gives one
+  up, and in it the address with the most. It gives up the oldest one that is
+  past its 4 seconds. A network is a /16, or a /48 for IPv6.
+- A client from a network or an address that has fewer places does not wait for
+  those 4 seconds. It gets the newest place of the crowd.
+- When the crowd has nothing to give, the client gets the oldest place that is
+  past its 4 seconds.
+- An address that closes connections without a key counts as a larger crowd for
+  the next 30 seconds.
+- Else the server refuses the client. A refused client loses nothing. The tuios
+  client tries again for 20 seconds.
+- After 8 wrong keys, an address must wait before the next one. The wait grows
+  to 30 seconds. A known address waits only for its own wrong keys.
+
+The places can cost 100 MB of memory while a flood goes on, and connections
+without a proof 50 MB more. A machine with less
+than 4 GB has fewer places, and at least 512.
+
+A flood from other addresses does not keep out a client at a known address. This
+has limits:
+
+- A client at a new address can have to wait while a flood goes on. It gets in at
+  once while the flood comes from fewer networks than half of the places.
+- An attacker in the same /16 or the same /48 as a client at a new address can
+  keep that client out for longer than 20 seconds. Try again, or sign in from a
+  place that you used before.
+- Someone behind the same address as you shares its places and its wrong keys.
+- When you need more than 4 seconds for a passphrase or a hardware key during a
+  flood, the server can close the connection. Then connect again.
+
+A client from before this change does not try again when you connect. It shows
+`CONNECTION_REFUSED` or says that the server may be busy. A client that lost its
+connection does try again.
+
 **What a client can do.** The server runs no verb before the client proves
 its key. After that, the client can do what the user can do in a tuios
 client on the server: read and type into every pane, run every verb, and

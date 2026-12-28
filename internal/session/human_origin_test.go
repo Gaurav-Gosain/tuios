@@ -118,31 +118,80 @@ func TestHelperSocketCaller(t *testing.T) {
 			time.Sleep(time.Minute)
 		}
 		_ = c.Close()
-	case "hold":
-		holdConnections(sock, out, os.Getenv(helperArgsEnv))
-		return
-	default:
+	case "host-verb":
 		conn, err := net.DialTimeout("unix", sock, 3*time.Second)
 		if err != nil {
 			result = "dial: " + err.Error()
 			break
 		}
-		_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+		c := NewTUIClient()
+		c.conn = conn
+		br := c.reader()
+		if _, err := openHostConnectionOn(conn, br, "build"); err != nil {
+			result = "open: " + err.Error()
+			break
+		}
+		_ = conn.SetDeadline(time.Now().Add(15 * time.Second))
 		if _, err := conn.Write([]byte(os.Getenv(helperArgsEnv) + "\n")); err != nil {
 			result = "write: " + err.Error()
 			break
 		}
-		line, err := bufio.NewReader(conn).ReadString('\n')
+		line, err := br.ReadString('\n')
 		if err != nil {
 			result = "read: " + err.Error()
 			break
 		}
 		result = line
 		_ = conn.Close()
+	case "attach-call":
+		name, req, _ := strings.Cut(os.Getenv(helperArgsEnv), "\n")
+		conn, err := net.DialTimeout("unix", sock, 3*time.Second)
+		if err != nil {
+			result = "dial: " + err.Error()
+			break
+		}
+		c := NewTUIClient()
+		c.conn = conn
+		if err := c.handshake("test", 80, 24, nil); err != nil {
+			result = "handshake: " + err.Error()
+			break
+		}
+		if _, err := c.AttachSession(name, false, 80, 24); err != nil {
+			result = "attach: " + err.Error()
+			break
+		}
+		result = helperSend(sock, strings.ReplaceAll(req, "NONCE", c.HumanNonce()))
+		_ = c.Close()
+	case "hold":
+		holdConnections(sock, out, os.Getenv(helperArgsEnv))
+		return
+	default:
+		var got []string
+		for req := range strings.SplitSeq(os.Getenv(helperArgsEnv), "\n") {
+			got = append(got, strings.TrimSpace(helperSend(sock, req)))
+		}
+		result = strings.Join(got, "\n")
 	}
 	if err := os.WriteFile(out+".tmp", []byte(result), 0o600); err == nil {
 		_ = os.Rename(out+".tmp", out)
 	}
+}
+
+func helperSend(sock, req string) string {
+	conn, err := net.DialTimeout("unix", sock, 3*time.Second)
+	if err != nil {
+		return "dial: " + err.Error()
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err := conn.Write([]byte(req + "\n")); err != nil {
+		return "write: " + err.Error()
+	}
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		return "read: " + err.Error()
+	}
+	return line
 }
 
 func helperCommand(t *testing.T, sock, out, mode, args string) string {
@@ -168,6 +217,37 @@ func waitHelper(t *testing.T, out string) string {
 	}
 	t.Fatal("the helper process wrote nothing")
 	return ""
+}
+
+func detachedCall(t *testing.T, sock, mode, args string, extra ...string) map[string]any {
+	t.Helper()
+	return detachedCalls(t, sock, mode, args, extra...)[0]
+}
+
+func detachedCalls(t *testing.T, sock, mode, args string, extra ...string) []map[string]any {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "out")
+	cmd := exec.Command("/bin/sh", "-c", helperCommand(t, sock, out, mode, args)+" &")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "TUIOS_PANE_ID=") && !strings.HasPrefix(kv, "TUIOS_WINDOW_ID=") && !strings.HasPrefix(kv, "TUIOS_SOCKET=") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	cmd.Env = append(append(cmd.Env, extra...), helperDetachEnv+"=1")
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("sh: %v", err)
+	}
+	raw := waitHelper(t, out)
+	var all []map[string]any
+	for line := range strings.SplitSeq(strings.TrimSpace(raw), "\n") {
+		var resp map[string]any
+		if err := json.Unmarshal([]byte(line), &resp); err != nil {
+			t.Fatalf("helper said %q", raw)
+		}
+		all = append(all, resp)
+	}
+	return all
 }
 
 // TestPeerPIDIsTheCaller checks the kernel's record: a connection made from
@@ -218,29 +298,10 @@ func TestADetachedProcessWithAPaneEnvironmentCannotSendAsHuman(t *testing.T) {
 
 	run := func(envName, paneID string) map[string]any {
 		t.Helper()
-		out := filepath.Join(t.TempDir(), "out")
-		cmd := exec.Command("/bin/sh", "-c", helperCommand(t, sp, out, "send", req)+" &")
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-		env := []string{}
-		for _, kv := range os.Environ() {
-			if !strings.HasPrefix(kv, "TUIOS_PANE_ID=") && !strings.HasPrefix(kv, "TUIOS_WINDOW_ID=") && !strings.HasPrefix(kv, "TUIOS_SOCKET=") {
-				env = append(env, kv)
-			}
+		if paneID == "" {
+			return detachedCall(t, sp, "send", req)
 		}
-		if paneID != "" {
-			env = append(env, envName+"="+paneID)
-		}
-		env = append(env, helperDetachEnv+"=1")
-		cmd.Env = env
-		if err := cmd.Run(); err != nil {
-			t.Fatalf("sh: %v", err)
-		}
-		var resp map[string]any
-		raw := waitHelper(t, out)
-		if err := json.Unmarshal([]byte(raw), &resp); err != nil {
-			t.Fatalf("helper said %q", raw)
-		}
-		return resp
+		return detachedCall(t, sp, "send", req, envName+"="+paneID)
 	}
 
 	for name, value := range map[string]string{"TUIOS_PANE_ID": b, "TUIOS_WINDOW_ID": b, "TUIOS_SOCKET": sp} {

@@ -9,7 +9,7 @@ func (d *Daemon) askerOf(cs *connState) string {
 	cs.mu.Lock()
 	id, kind, tui := cs.clientID, cs.kind, cs.isTUIClient
 	cs.mu.Unlock()
-	if inPane, window := d.peerPane(cs); inPane {
+	if inPane, window := d.peerPane(cs).pane(); inPane {
 		if window == "" {
 			return "a process in a pane that cannot be placed (client " + id + ")"
 		}

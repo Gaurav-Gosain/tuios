@@ -104,10 +104,12 @@ type handoffDaemon struct {
 	AgentNews    handoffNews         `json:"agent_news,omitzero"`
 	Attention    json.RawMessage     `json:"attention,omitempty"`
 	ReviewNotes  json.RawMessage     `json:"review_notes,omitempty"`
+	Limits       *savedLimits        `json:"limits,omitempty"`
 	SocketPath   string              `json:"socket_path"`
 	Listeners    map[string]int      `json:"listeners"`
 	LockFD       int                 `json:"lock_fd"`
 	PaneTokenKey []byte              `json:"pane_token_key,omitempty"`
+	PaneProofs   map[string][]string `json:"pane_proofs,omitempty"`
 	Events       handoffEvents       `json:"events"`
 	Mail         handoffMail         `json:"mail"`
 	MailWakes    []handoffWake       `json:"mail_wakes,omitempty"`

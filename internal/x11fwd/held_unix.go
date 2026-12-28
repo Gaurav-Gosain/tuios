@@ -64,11 +64,16 @@ func (h *Held) refuseLocked() {
 	h.refusing = true
 	for _, l := range h.listeners {
 		_ = l.SetDeadline(time.Time{})
+		deferSilent(l, 0)
 		h.wg.Go(func() {
 			for {
 				c, err := l.Accept()
-				if err != nil {
+				if errors.Is(err, net.ErrClosed) || errors.Is(err, os.ErrDeadlineExceeded) {
 					return
+				}
+				if err != nil {
+					time.Sleep(50 * time.Millisecond)
+					continue
 				}
 				_ = c.Close()
 			}

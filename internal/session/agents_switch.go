@@ -137,11 +137,10 @@ func (d *Daemon) callerPaneRef(cs *connState) *PaneRef {
 	if pa == nil || pa.hosted || pa.window == "" || pa.window == unplacedWindow {
 		return nil
 	}
-	sess := d.sessionHoldingWindow(pa.window)
-	if sess == nil {
+	if _, ok := d.windowOf(pa.window); !ok {
 		return nil
 	}
-	return &PaneRef{Session: sess.Name(), Window: pa.window}
+	return &PaneRef{Session: pa.session, Window: pa.window}
 }
 
 func (d *Daemon) callerWorkspaceIn(cs *connState, sess *Session) int {

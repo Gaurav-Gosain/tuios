@@ -18,8 +18,9 @@ import (
 // made. The person naming gen1 as the parent is refused the same way, so the
 // cap holds the new pane, not the caller. A shell pane in between does not
 // start the count again: a shell that a depth 0 pane opened is at depth 1,
-// and its start-agent and fan are refused. Once the file says 2, the same
-// start from the person passes, so a change to the file applies at once.
+// and its start-agent and fan are refused. A file that says 2 gives panes more,
+// so it changes nothing until the person runs tuios config apply. Then the same
+// start from the person passes.
 //
 // Negative control: with depthRefusal returning nil, gen0 opens and
 // START_EXIT=0 appears in the shell.
@@ -96,10 +97,20 @@ func TestAgentsMaxDepthRefusesADeeperStart(t *testing.T) {
 	}
 
 	saveConfigLikeAnEditor(t, base, "[agents]\nmax_depth = 2\n")
-	waitUntil(t, "a start at depth 2 to pass once agents.max_depth is 2", configWatchTimeout, func() (bool, string) {
-		out, err := handoffCLI(t, base, 60*time.Second, "start-agent", "-s", sess, agent+" 0", "--name", "byperson", "--parent", gen1, "--no-wait")
-		return err == nil, out
+	waitUntil(t, "the daemon to hold the wider agents.max_depth", configWatchTimeout, func() (bool, string) {
+		log, _ := os.ReadFile(filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log"))
+		return strings.Contains(string(log), "It waits for tuios config apply"), string(log)
 	})
+	start := []string{"start-agent", "-s", sess, agent + " 0", "--name", "byperson", "--parent", gen1, "--no-wait"}
+	if out, err := handoffCLI(t, base, 60*time.Second, start...); err == nil || !strings.Contains(out, "agents.max_depth is 1") {
+		t.Errorf("ASSERTION: a file that gives panes more applied with no word of the person: %v\n%s", err, out)
+	}
+	if out, err := handoffCLI(t, base, 60*time.Second, "config", "apply"); err != nil {
+		t.Fatalf("config apply: %v\n%s", err, out)
+	}
+	if out, err := handoffCLI(t, base, 60*time.Second, start...); err != nil {
+		t.Errorf("ASSERTION: a start at depth 2 was refused once agents.max_depth is 2: %v\n%s", err, out)
+	}
 	if r := linkRows(t, base, map[string]any{"session": sess, "all": true})["byperson"]; r.Depth != 2 {
 		t.Errorf("ASSERTION: the start under gen1 is at depth %d, want 2", r.Depth)
 	}

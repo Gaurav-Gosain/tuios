@@ -606,7 +606,7 @@ a binary of main (dc6d566fb), and this branch with one change each.
 | Main | `TestShellIntegrationZshByDefault` | `run "true": exit 1: ... has not sent OSC 133 marks` | **caught** |
 | Main | `TestShellIntegrationNarrowPaneKeepsOnePrompt` | `the narrowed pane shows the prompt 2 times, want 1` | **caught** |
 | Main | `TestShellIntegrationOff` | the run refusal passes, as it must; the doctor check fails (main has no `integration` field) | not a control of the option |
-| Main | `TestShellIntegrationLeavesAMarkingSetupAlone` | passes: main adds no marks to count | not a control |
+| The scripts add no C and D beside the user's own | `TestShellIntegrationLeavesAMarkingSetupAlone` | the pane sends 2 C marks, want 4 | **caught** |
 | `shellIntegrationFor` always true | `TestShellIntegrationOff` | `run in a pane with integration off exited 0, want a refusal for no marks` | **caught** |
 | The scripts send every mark, with no look at the user's setup | `TestShellIntegrationLeavesAMarkingSetupAlone` | bash and zsh: `the pane sent 4 C marks, want 2, one set: map[A:6 B:3 C:4 D:6]` | **caught** |
 
@@ -712,14 +712,18 @@ the test's folder. Repeat from `e2e/tui` with
 ## A pasted path reads back in fish behind tmux
 
 `TestPastedPathReadsBackBehindTmux` types names with the path picker into fish
-running behind tmux, where tuios reads tmux as the pane's program, and drags
-the first of them from the rail onto the same pane. A name with a backslash
-before a quote or another backslash, or ending in a backslash, must read back
-exactly as it is on disk, and the first one must not write MARKER. A name with
-only a quote, one with a lone backslash (whose command line must stay its
-POSIX form) and a path picked under `~/` must read back too. In sh, before
+running behind tmux, where tuios reads tmux as the pane's program. A name with
+a backslash before a quote or another backslash, or ending in a backslash,
+must not be typed there or in bash behind the same tmux: a notice says why,
+the command line stays as it was, and the first one must not write MARKER. A
+name with only a quote, one with a lone backslash (whose command line must
+stay its POSIX form) and a path picked under `~/` must read back, and so must
+the name with the quote dragged from the rail onto the pane. In sh, before
 tmux starts, the three names must read back with their POSIX form on the
-command line, and in bash behind the same tmux they must read back exactly.
+command line.
+
+The run below is from before tuios refused the three names. The test then
+wanted them to read back exactly.
 
 Run on 2026-11-02 on Linux (fish 4.9.3, tmux 3.8, bash 5.3.20). The control is
 a binary of main (6093c1b41), where every program tuios does not know gets
@@ -21500,7 +21504,7 @@ Run on 2026-11-22 on Linux, real backend, against main at 6389da637.
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestAttachOnAHostSaysWhatItWaitsFor$' .
 ## A pane refused more grants is told what works
 
-`TestAPaneRefusedMoreGrantsIsToldWhatWorks` runs under strict with the read grant. The pane runs `tuios set-pane-grants --grants read,write` and is refused. The refusal must say to run set-pane-grants in a terminal outside tuios, that no pane holds respond, and that [agents.permissions] in config.toml is the other way. The refusal must stay about as long as before, so the start of it stays on the screen in the narrow panes of `TestHerdrSocketAPI` and `TestStrictModeHoldsEveryPane`.
+`TestAPaneRefusedMoreGrantsIsToldWhatWorks` runs under strict with the read grant. The pane runs `tuios set-pane-grants --grants read,write` and is refused. The refusal must say to run set-pane-grants in a terminal outside tuios, that a pane cannot give itself more, and that [agents.permissions] in config.toml is the other way. The refusal must stay about as long as before, so the start of it stays on the screen in the narrow panes of `TestHerdrSocketAPI` and `TestStrictModeHoldsEveryPane`.
 
 Run on 2026-11-22 on Linux, real backend, against main at c15ba94b0.
 
@@ -23645,6 +23649,12 @@ Repeat from `e2e/tui`:
 prompt in an attached client. The lead answers that prompt with the command it
 got, and is refused on the next one. The unit tests are in
 `internal/session/hand_prompt_test.go` and hold one row of the threat list each.
+## Marks that a command prints
+
+`TestRunIgnoresMarksThatTheCommandPrints` runs commands in bash, zsh and fish
+that print the end mark of a command, or a whole mark cycle, and then fail with
+status 3. `run` reports 3 and keeps the first line of the output. An `exec` of
+a new shell reports no success.
 
 Run on 2026-12-23 on Linux, real backend:
 
@@ -23884,6 +23894,10 @@ that time. The card waits, and it then carries the project:
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
 | The New task sheet does not wait for the project | the `projectIn` case in `tcFile` cut | "waiting for the sheet waits for the project" | **caught** |
+| The binary before this change | the marks carry no key | each shell: "exits 0, want 3" after a printed end mark, and "exits 1, want 3" with "lost its first line" after a printed cycle | **caught** |
+
+Repeat from `e2e/tui`:
+`TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/old/tuios go test -count=1 -v -run '^TestRunIgnoresMarks' .`.
 
 ## A bound user action is not reported
 

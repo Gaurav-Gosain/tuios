@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 
+	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/adrg/xdg"
 )
 
@@ -93,7 +94,7 @@ func OriginURL(dir string) (string, error) {
 }
 
 func originFromConfig(path string) string {
-	f, err := os.Open(path)
+	f, err := gitstate.Open(path)
 	if err != nil {
 		return ""
 	}

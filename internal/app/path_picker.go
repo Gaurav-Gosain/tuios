@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/textedit"
@@ -442,7 +443,7 @@ func (m *OS) PathPickerAccept() {
 	}
 }
 
-func pathPickerText(d pasteDialect, origin, walked, tail string) (text, refusal string) {
+func pathPickerText(d pastequote.Dialect, origin, walked, tail string) (text, refusal string) {
 	rel := walked
 	if tail != "" {
 		if rel != "" {
@@ -452,25 +453,25 @@ func pathPickerText(d pasteDialect, origin, walked, tail string) (text, refusal 
 	}
 	switch origin {
 	case "/":
-		return quoteDropPath(d, "/"+rel)
+		return pastequote.Path(d, "/"+rel)
 	case "~":
 		if rel == "" {
 			return "~/", ""
 		}
 		switch d {
-		case dialectPOSIX, dialectUnknown, dialectFish, dialectCsh:
-			text, refusal = quoteDropPath(d, rel)
+		case pastequote.POSIX, pastequote.Unknown, pastequote.Fish, pastequote.Csh:
+			text, refusal = pastequote.Path(d, rel)
 			if refusal != "" {
 				return "", refusal
 			}
 			return "~/" + text, ""
 		}
-		return quoteDropPath(d, "~/"+rel)
+		return pastequote.Path(d, "~/"+rel)
 	}
 	if rel == "" {
 		return "", ""
 	}
-	return quoteDropPath(d, rel)
+	return pastequote.Path(d, rel)
 }
 
 // PathPickerClick handles a press at a screen cell. A press on a row picks it,

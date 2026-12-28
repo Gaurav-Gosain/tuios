@@ -654,6 +654,14 @@ func (d *Daemon) delegateMakeWorktree(cs *connState, cwd, role string) (*delegat
 	if err != nil {
 		return nil, invalidParam("cwd", echoName(cwd)+" is not in a git checkout, so no worktree can be made from it")
 	}
+	at := heldRepo{root: root}
+	if !d.unlimited(cs) {
+		bound, verr := d.boundRepo(cs, "delegate", cwd)
+		if verr != nil {
+			return nil, verr
+		}
+		at, root, cwd = bound, bound.root, realPath(cwd)
+	}
 	base, err := worktree.HeadCommit(cwd)
 	if err != nil {
 		return nil, invalidParam("cwd", echoName(cwd)+" has no commit to start a worktree from")
@@ -665,10 +673,10 @@ func (d *Daemon) delegateMakeWorktree(cs *connState, cwd, role string) (*delegat
 	if verr != nil {
 		return nil, verr
 	}
-	if _, _, verr := d.childWindowBound(cs, "delegate", path); verr != nil {
+	if verr := d.childWindowBound(cs, "delegate", path); verr != nil {
 		return nil, verr
 	}
-	sess, _, _, _, verr := d.makeWorktreeSession(cs, root, path, branch, base, "", nil)
+	sess, _, _, _, verr := d.makeWorktreeSession(cs, "delegate", at, path, branch, base, "", nil)
 	if verr != nil {
 		return nil, verr
 	}

@@ -9,7 +9,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 )
 
-const codexServerCommand = "app-server"
+const (
+	codexServerCommand = "app-server"
+	protocolCommand    = "agent-proto"
+)
 
 func (s *Session) protocolPane(id string) bool {
 	panes := s.protocolPanes.Load()
@@ -76,7 +79,7 @@ func (d *Daemon) protocolArgv(protocol, harness, resume string, agentArgv []stri
 		return nil, hintedVerbError(ErrVerbInternal, "could not find the tuios binary to run the protocol pane: "+err.Error(), nil)
 	}
 	argv := agentArgv
-	out := []string{exe, "agent-proto", "--protocol", protocol}
+	out := []string{exe, protocolCommand, "--protocol", protocol}
 	if protocol == agentproto.ProtocolCodex {
 		out = append(out, "--"+agentproto.QueueTicketsFlag)
 	}

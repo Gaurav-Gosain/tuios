@@ -592,7 +592,7 @@ func (d *Daemon) handleCreatePTY(cs *connState, msg *Message) error {
 	}
 
 	debugLog("[DEBUG] Creating PTY %dx%d for session %s", width, height, session.Name())
-	pty, err := session.CreatePTY(payload.WindowID, width, height, onExit)
+	pty, err := d.startBarePTY(cs, session, payload.WindowID, width, height, onExit)
 	if err != nil {
 		debugLog("[DEBUG] handleCreatePTY: failed to create PTY: %v", err)
 		return d.replyError(cs, msg, ErrCodeInternal, fmt.Sprintf("failed to create PTY: %v", err))
@@ -929,38 +929,66 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 	if payload.IncludeScrollback {
 		maxScrollback = payload.MaxScrollbackLines
 	}
-	if payload.Packed {
-		state, finish, graphics := pty.captureTerminalStatePacked(maxScrollback, payload.HaveScrollback, payload.Graphics)
-		send := func() error {
-			if state != nil {
-				finish()
-				if graphics.remap {
-					_ = RemapSixelMarkers(state, graphics.keep)
-				}
-			}
-			return d.reply(cs, msg, MsgTerminalState, &TerminalStatePayload{
-				PTYID:    payload.PTYID,
-				State:    state,
-				Graphics: graphics.kitty,
-				Sixels:   graphics.sixels,
-			})
+	encode := captureStateReply(pty, payload, maxScrollback)
+	send := func() error {
+		reply, err := encode()
+		if err != nil {
+			return err
 		}
-		if msg.ReqID != 0 {
-			if d.goTracked(func() {
-				if err := send(); err != nil {
-					debugLog("[DAEMON] async terminal state reply for %s: %v", shortID(payload.PTYID), err)
-				}
-			}) {
-				return nil
-			}
-		}
-		return send()
+		return d.replyEncoded(cs, msg, reply)
 	}
-	state, graphics := pty.terminalState(maxScrollback, payload.HaveScrollback, payload.Graphics)
-	return d.reply(cs, msg, MsgTerminalState, &TerminalStatePayload{
-		PTYID:    payload.PTYID,
-		State:    state,
-		Graphics: graphics.kitty,
-		Sixels:   graphics.sixels,
+	if payload.Packed && msg.ReqID != 0 && d.goTracked(func() {
+		if err := send(); err != nil {
+			debugLog("[DAEMON] async terminal state reply for %s: %v", shortID(payload.PTYID), err)
+		}
+	}) {
+		return nil
+	}
+	return send()
+}
+
+func captureStateReply(pty *PTY, asked GetTerminalStatePayload, maxScrollback int) func() (*Message, error) {
+	if !asked.Packed {
+		return func() (*Message, error) { return terminalStateReply(pty, asked, maxScrollback) }
+	}
+	state, finish, graphics := pty.captureTerminalStatePacked(maxScrollback, asked.HaveScrollback, asked.Graphics)
+	return func() (*Message, error) {
+		return stateReply(pty, asked, func() (*TerminalState, paneGraphics) { return finishPacked(state, finish, graphics) })
+	}
+}
+
+func terminalStateReply(pty *PTY, asked GetTerminalStatePayload, maxScrollback int) (*Message, error) {
+	return stateReply(pty, asked, func() (*TerminalState, paneGraphics) {
+		return pty.readState(asked, maxScrollback, asked.Graphics)
 	})
+}
+
+func (p *PTY) readState(asked GetTerminalStatePayload, maxScrollback int, graphics bool) (*TerminalState, paneGraphics) {
+	if asked.Packed {
+		return p.terminalStatePacked(maxScrollback, asked.HaveScrollback, graphics)
+	}
+	return p.terminalState(maxScrollback, asked.HaveScrollback, graphics)
+}
+
+func stateReply(pty *PTY, asked GetTerminalStatePayload, first func() (*TerminalState, paneGraphics)) (*Message, error) {
+	for size := 0; ; size++ {
+		read := first
+		if size > 0 {
+			read = func() (*TerminalState, paneGraphics) { return pty.readState(asked, -1, asked.Graphics && size < 2) }
+		}
+		state, graphics := read()
+		if size > 1 {
+			state.DropLinks()
+		}
+		reply, err := NewMessage(MsgTerminalState, &TerminalStatePayload{
+			PTYID:    asked.PTYID,
+			State:    state,
+			Graphics: graphics.kitty,
+			Sixels:   graphics.sixels,
+		})
+		if err != nil || size > 1 || len(reply.Payload) <= maxFrameBytes-2-reqIDLen {
+			return reply, err
+		}
+		LogBasic("Pane %s: its picture is %d bytes, over the limit of one message. Sent without its history, or without links and images", shortID(asked.PTYID), len(reply.Payload))
+	}
 }

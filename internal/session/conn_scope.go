@@ -85,8 +85,6 @@ func (d *Daemon) verbRestrictConnection(cs *connState, params json.RawMessage) (
 		next.window, next.via = window, via
 		if sess := d.sessionHoldingWindow(window); sess != nil {
 			next.sessionID = sess.ID
-		} else {
-			next.window, next.via = "", ""
 		}
 	}
 	cs.scope.Store(next)
@@ -110,6 +108,16 @@ func (d *Daemon) verbRestrictConnection(cs *connState, params json.RawMessage) (
 	return res, nil
 }
 
+func (d *Daemon) heldToSession(cs *connState) *connScope {
+	if cs == nil {
+		return nil
+	}
+	if sc := cs.scope.Load(); sc != nil && sc.own {
+		return sc
+	}
+	return nil
+}
+
 func scopeName(s *connScope) string {
 	if s.own {
 		return ScopeOwn
@@ -122,19 +130,34 @@ func scopeWidenError(param, msg string) *verbError {
 }
 
 func (d *Daemon) placeCaller(cs *connState, paneID, token string) (window, via string, verr *verbError) {
-	if !cs.viaLink && !cs.paneOnly {
-		if _, win := d.peerPane(cs); win != "" {
+	local := !cs.viaLink && !cs.paneOnly
+	if local {
+		if by := d.peerPane(cs); by.window != "" {
+			win := by.window
 			if paneID != "" && paneID != win {
 				return "", "", verbErrParam(ErrVerbForbidden, "pane_id names another pane than the one this process runs in", "pane_id", "The daemon reads the caller's pane from the kernel, and that answer wins. Omit pane_id, or pass the caller's own.")
 			}
-			return win, "pid", nil
+			return win, by.via, nil
 		}
 	}
 	if paneID == "" {
 		return "", "", nil
 	}
+	if local && !d.tokenMayPlace(cs) {
+		return "", "", hintedVerbError(ErrVerbForbidden, "pane_token cannot place this connection in a pane", &VerbHint{
+			Param:  "pane_token",
+			Detail: "The process that opened the connection has ended, or it belongs to another pane or to a plugin. Open a new connection from the pane itself.",
+		})
+	}
 	if cs.viaLink || !d.manager.VerifyPaneToken(paneID, token) {
-		return "", "", verbErrParam(ErrVerbForbidden, "pane_token does not prove pane_id", "pane_token", "Pass the TUIOS_PANE_TOKEN of the pane named by TUIOS_PANE_ID, from the same pane's environment. A token is good for one pane of one daemon start.")
+		return "", "", verbErrParam(ErrVerbForbidden, "pane_token does not prove pane_id", "pane_token", "Pass the TUIOS_PANE_TOKEN of the pane named by TUIOS_PANE_ID, from the same pane's environment. A token is good for one pane, also after a daemon restart.")
+	}
+	if !d.paneIsOpen(paneID) {
+		cs.paneBound.Store(&paneID)
+		return "", "", hintedVerbError(ErrVerbForbidden, "the pane of this pane_token is closed", &VerbHint{
+			Param:  "pane_token",
+			Detail: "A token is good while its pane is open. This connection now counts as one from a closed pane.",
+		})
 	}
 	return paneID, "token", nil
 }
@@ -172,6 +195,9 @@ func (d *Daemon) callerSession(cs *connState) *Session {
 	if cs == nil {
 		return nil
 	}
+	if d.peerChanged(cs) || paneIsBound(cs) && d.peerPane(cs).window == "" {
+		return nil
+	}
 	if sc := cs.scope.Load(); sc != nil {
 		if sc.sessionID == "" {
 			return nil
@@ -184,14 +210,11 @@ func (d *Daemon) callerSession(cs *connState) *Session {
 		}
 		return d.manager.GetSessionByID(ta.sessionID)
 	}
-	if w := cs.paneBound.Load(); w != nil {
-		return d.sessionHoldingWindow(*w)
-	}
-	if cs.viaLink || cs.paneOnly || cs.peerPID <= 0 {
+	if !paneIsBound(cs) && (cs.viaLink || cs.paneOnly || cs.peerPID <= 0) {
 		return nil
 	}
-	if _, win := d.peerPane(cs); win != "" {
-		return d.sessionHoldingWindow(win)
+	if by := d.peerPane(cs); by.window != "" {
+		return d.sessionHoldingWindow(by.window)
 	}
 	return nil
 }
@@ -246,6 +269,9 @@ func (d *Daemon) scopeSessionNames(own string) []string {
 func (d *Daemon) eventInScope(cs *connState, ev streamEvent) bool {
 	if ev.Type == EventGap {
 		return true
+	}
+	if d.callerIsNobody(cs) {
+		return false
 	}
 	if ev.PluginUI != nil {
 		return !cs.viaLink && d.mayActAsHuman(cs)

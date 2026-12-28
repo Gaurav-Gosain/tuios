@@ -164,7 +164,7 @@ func (d *Daemon) verbDetachClient(cs *connState, params json.RawMessage) (any, *
 }
 
 func (d *Daemon) detachDefaultSession(cs *connState) (*Session, *verbError) {
-	if fromPane, window := d.peerPane(cs); fromPane && window != "" {
+	if fromPane, window := d.peerPane(cs).pane(); fromPane && window != "" {
 		if sess := d.sessionHoldingWindow(window); sess != nil {
 			return sess, nil
 		}

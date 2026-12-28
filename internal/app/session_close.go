@@ -117,6 +117,7 @@ func (t sessionToll) Line() string {
 	return strings.Join(parts, ", ")
 }
 
+//go:noinline
 func countOf(n int, noun string) string {
 	if n == 1 {
 		return "1 " + noun

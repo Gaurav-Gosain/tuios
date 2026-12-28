@@ -130,6 +130,11 @@ other work. `status` in `--json` is `allowed`, `refused` or `open`.
 - `--grants` when the pane was started: `tuios start-agent`, `tuios fan` and
   `tuios new-window` take it.
 - Or `tuios set-pane-grants` later.
+- Or, for an agent that another agent started with `start-agent`, `fan` or
+  `delegate`: `read`, `write`, `fan` and `task`. It also mails the agent that
+  started it, in any session (`send-agent-message -s SESSION -w LEAD_ID`).
+  For a build or a log, it opens a pane in its own session with
+  `tuios new-window`. That pane holds the same grants and the same folder limit.
 - Or else the default of `[agents.permissions]` in config.toml: `admin` under
   `mode = "open"` (the default), and the `grants` list under `mode = "strict"`
   (`read`, `write` and `fan` when unset). A change to the file that gives
@@ -137,20 +142,31 @@ other work. `status` in `--json` is `allowed`, `refused` or `open`.
   who applies it with `tuios config apply` outside tuios.
 
 A pane can never give more than it holds. A pane without `admin` that starts an
-agent without `--grants` gives it its own grants. A pane with `admin` gives the
-default, without the grants it does not hold itself. A pane changes only its own
+agent without `--grants` gives it its own grants. An agent with `admin` gives
+`read`, `write`, `fan` and `task`, unless the person set a `mode` in
+`[agents.permissions]`. Give more with `--grants` only when the work needs it, such
+as `--grants admin` for a worker that opens windows in other sessions. A pane changes only its own
 grants unless it holds `admin`, and `admin` cannot give `respond`, so `respond`
 comes only from the person.
 
 ## A child agent never runs wider than you
 
 An agent that you start through tuios (`start-agent`, `fan`, `new-window`) never
-gets a wider permission mode than your own. tuios reads your mode from your
-command line. It knows the modes of Claude Code (`--permission-mode`,
-`--dangerously-skip-permissions`), Codex (`--sandbox`, `--ask-for-approval`,
-`--yolo`), Copilot and Gemini CLI. A child that asks for a wider mode is refused
-with `forbidden`, and nothing starts. A child that names no mode starts in your
-mode when its default is wider:
+gets a wider permission mode than your own. Your mode is the narrowest of these:
+
+- the mode of the agent that opened your pane. It holds for as long as the pane
+  is open, and after a daemon restart. A person who opens a pane sets no limit
+- the options that tuios started the agent of your pane with. They end with that
+  agent. They hold again when that agent is resumed in the pane
+- the command line of your process, and of each agent above it
+- the mode that your running session shows
+
+A second agent that you start by hand in your pane, or a mode that you change in
+the session, never makes it wider. tuios knows the modes of Claude Code
+(`--permission-mode`, `--dangerously-skip-permissions`), Codex (`--sandbox`,
+`--ask-for-approval`, `--yolo`), Copilot and Gemini CLI. A child that asks for a
+wider mode is refused with `forbidden`, and nothing starts. A child that names no
+mode starts in your mode when its default is wider:
 
 ```sh
 # You run claude --permission-mode plan.

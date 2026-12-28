@@ -4,6 +4,7 @@ import (
 	"math"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // StateFingerprint reduces a session state to a 64-bit value that changes when
@@ -153,6 +154,15 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.str(l.Protocol)
 			h.num(l.ServerAt)
 		}
+		for _, s := range []*AgentStart{w.AgentStart, w.OpenerLimit} {
+			h.flag(s != nil)
+			if s != nil {
+				h.str(s.Harness)
+				h.str(s.Mode)
+				h.num(int(s.Level))
+				h.flag(s.Idle)
+			}
+		}
 		h.num(len(w.AgentMeta))
 		for _, t := range w.AgentMeta {
 			h.str(t.Key)
@@ -228,6 +238,17 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.num(l.Depth)
 			h.str(l.News)
 		}
+		h.str(w.OpenedBy)
+		h.flag(w.Under != nil)
+		if u := w.Under; u != nil {
+			h.str(strings.Join(u.Panes, " "))
+			h.str(strings.Join(u.Most, " "))
+			for _, l := range u.Links {
+				h.str(l.Machine)
+				h.str(l.Pair)
+				h.str(strings.Join(l.Gives, " "))
+			}
+		}
 		h.flag(w.LinkLead != nil)
 		if l := w.LinkLead; l != nil {
 			h.str(l.Machine)
@@ -237,6 +258,9 @@ func StateFingerprint(s *SessionState) uint64 {
 			h.str(l.As)
 			h.str(l.Run)
 			h.str(l.News)
+			h.flag(l.Stated)
+			h.str(l.Pair)
+			h.str(l.Key)
 		}
 		h.num(w.ChainDepth)
 		h.flag(w.Delegation != nil)

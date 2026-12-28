@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,7 +37,7 @@ func (d *Daemon) transferGrantStart(cs *connState, src, dst *Endpoint, o *transf
 	}
 	deny := func(why string) *verbError {
 		LogBasic("Pane %s (%s) refused transfer-start: %s", shortWindowID(pa.window), pa.grants.String(), why)
-		return grantForbidden("transfer-start", pa, why)
+		return d.grantForbidden("transfer-start", pa, why)
 	}
 	if !pa.grants.Has(GrantFiles) {
 		return deny("copying files needs the files grant")
@@ -114,45 +115,41 @@ func tooWideFolder(dir string) bool {
 const noFolderReason = "the pane has no folder the files grant can reach. It reaches the folder a pane started in, or its session's tuios worktree, " +
 	"and never the home folder, a folder above it, or a folder another user owns. Start the pane in a project folder or a worktree, then give it files"
 
-func (d *Daemon) childWindowBound(cs *connState, verb, cwd string) (bound string, bounded bool, verr *verbError) {
+func (d *Daemon) childWindowBound(cs *connState, verb, cwd string) *verbError {
 	pa := d.paneAuthority(cs)
 	if pa == nil || pa.grants.Has(GrantAdmin) {
-		return "", false, nil
+		return nil
 	}
+	_, verr := d.folderBound(pa, verb, cwd)
+	return verr
+}
+
+func (d *Daemon) folderBound(pa *paneAuth, verb, cwd string) (bound string, verr *verbError) {
 	bound = d.paneFolder(pa)
 	if cwd != "" && (bound == "" || !pathUnder(realPath(cwd), bound)) {
-		where := "this pane has no folder of its own"
-		if bound != "" {
-			where = "this pane's folder is " + echoName(bound)
-		}
-		return "", true, grantForbidden(verb, pa, echoName(cwd)+" is outside the folder of the pane that asks, and "+where+
-			". A pane without admin starts windows only inside its own folder")
+		return "", d.outsideFolder(pa, verb, cwd, bound)
 	}
-	return bound, true, nil
+	return bound, nil
+}
+
+func (d *Daemon) outsideFolder(pa *paneAuth, verb, dir, bound string) *verbError {
+	where := "this pane has no folder of its own"
+	if bound != "" {
+		where = "this pane's folder is " + echoName(bound)
+	}
+	return d.grantForbidden(verb, pa, echoName(dir)+" is outside the folder of the pane that asks, and "+where+
+		". A pane without admin starts windows only inside its own folder")
 }
 
 func (d *Daemon) addWindowFor(cs *connState, verb string, sess *Session, opts NewWindowOptions, onExit func(ptyID string)) (WindowState, *verbError, error) {
-	if opts.Host == "" {
-		bound, bounded, verr := d.childWindowBound(cs, verb, opts.Cwd)
-		if verr != nil {
-			return WindowState{}, verr, nil
-		}
-		opts.Bounded, opts.Bound = bounded, bound
-		if opts.Grants == nil {
-			opts.Grants = d.childDefaultGrants(cs)
-		}
-		if !opts.modeChecked {
-			argv, verr := d.clampChildMode(cs, verb, "", opts.Command, opts.Env, false)
-			if verr != nil {
-				return WindowState{}, verr, nil
-			}
-			opts.Command = argv
-		}
-	}
 	o := opts.opener
 	if o == nil {
 		o = d.openerOf(cs)
 	}
+	opts.verb = verb
 	win, err := d.startWindow(o, sess, opts, onExit)
+	if verr, ok := errors.AsType[*verbError](err); ok {
+		return win, verr, nil
+	}
 	return win, nil, err
 }

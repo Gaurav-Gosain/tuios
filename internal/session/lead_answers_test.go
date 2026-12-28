@@ -339,3 +339,31 @@ func TestOneRuleSaysWhoTheParentIs(t *testing.T) {
 		}
 	}
 }
+
+// TestAParentWithFewGrantsAnswersAQuestion: a started agent holds no respond
+// grant. It still answers a question of the agent that it started, as the mail
+// about that question tells it to. No other pane with these grants does, and
+// neither does the parent when questions go to the person.
+//
+// Negative control: with question false in leadRespondParams, the parent is
+// refused.
+func TestAParentWithFewGrantsAnswersAQuestion(t *testing.T) {
+	f := newLeadFixture(t, "claude-code", "question")
+	few := agentChildGrants
+	f.d.manager.grants.set(f.lead, &few)
+	w, err := f.sess.AddDaemonWindow("sibling", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.d.manager.grants.set(w.ID, &few)
+	f.linkChild(w.ID, f.lead)
+	ask := func(caller string) map[string]any {
+		return f.as(caller, "respond", map[string]any{"session": "crew", "window": f.window, "action": "choose", "value": "1"})
+	}
+	f.refused("a sibling", ask(w.ID), ErrVerbForbidden, "respond grant")
+	f.d.attention.parentFirst.Store(false)
+	f.refused("a parent when the person answers", ask(f.lead), ErrVerbForbidden)
+	f.d.attention.parentFirst.Store(true)
+	result(t, ask(f.lead))
+	eventually(t, "the child reads the answer", 5*time.Second*testDeadlineScale, func() bool { return f.received() == "1" })
+}

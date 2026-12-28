@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -312,7 +313,12 @@ func (m *OS) applyImagePasted(msg ImagePastedMsg) tea.Cmd {
 		m.ShowNotification("Cannot paste in copy mode. Exit copy mode first.", "warning", m.Settings.NotificationDuration)
 		return nil
 	}
-	if err := w.Paste(pastePathText(msg.Path)); err != nil {
+	text, refusal := pastequote.Path(m.paneDialect(w), msg.Path)
+	if refusal != "" {
+		m.ShowNotification("The image was saved but its path was not pasted. "+refusal, "error", m.Settings.NotificationDuration*2)
+		return nil
+	}
+	if err := w.Paste(text); err != nil {
 		m.ShowNotification("The image was saved but its path was not pasted: "+err.Error(), "error", m.Settings.NotificationDuration*2)
 		return nil
 	}

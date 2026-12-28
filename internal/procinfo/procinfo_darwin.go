@@ -4,9 +4,15 @@ package procinfo
 
 import (
 	"net"
+	"slices"
 	"time"
 
 	"golang.org/x/sys/unix"
+)
+
+const (
+	procStopped = 4
+	procZombie  = 5
 )
 
 // PeerPID returns the pid of the process on the other end of a unix socket,
@@ -32,12 +38,16 @@ func PeerPID(conn net.Conn) int {
 
 // StartTime returns when process pid started, in microseconds since the
 // epoch, and false when it cannot be read.
-func StartTime(pid int) (uint64, bool) { return procStart(pid, false) }
+func StartTime(pid int) (uint64, bool) { return procStart(pid) }
+
+// LiveStart returns the start time only for a process that has not ended. An
+// ended process keeps its pid until its parent reads its exit.
+func LiveStart(pid int) (uint64, bool) { return procStart(pid, procZombie) }
 
 // RunningStart excludes stopped and zombie processes (SSTOP and SZOMB).
-func RunningStart(pid int) (uint64, bool) { return procStart(pid, true) }
+func RunningStart(pid int) (uint64, bool) { return procStart(pid, procStopped, procZombie) }
 
-func procStart(pid int, running bool) (uint64, bool) {
+func procStart(pid int, without ...int8) (uint64, bool) {
 	if pid <= 0 {
 		return 0, false
 	}
@@ -45,7 +55,7 @@ func procStart(pid int, running bool) (uint64, bool) {
 	if err != nil || kp == nil || int(kp.Proc.P_pid) != pid {
 		return 0, false
 	}
-	if running && (kp.Proc.P_stat == 4 || kp.Proc.P_stat == 5) {
+	if slices.Contains(without, kp.Proc.P_stat) {
 		return 0, false
 	}
 	tv := kp.Proc.P_starttime

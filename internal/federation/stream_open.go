@@ -27,6 +27,20 @@ type StreamOpen struct {
 	// claim any name, which is why only a pinned name is a boundary. Empty
 	// from a hub that predates it.
 	From string `json:"from,omitempty"`
+	// Pane is the window id of the pane of the hub that asked for this
+	// connection, and PaneAgent says that an agent runs in it. The hub finds
+	// the pane from the process that asked, never from what that process
+	// says. Empty for a caller outside every pane, for one the hub places
+	// only by its environment, and from a hub that predates it. It is worth
+	// what From is worth: only on a pinned link can the far side rely on the
+	// machine that states it.
+	Pane      string `json:"pane,omitempty"`
+	PaneAgent bool   `json:"pane_agent,omitempty"`
+	// Key is a secret that the hub keeps for this one host and states with a
+	// pane. The far side keeps a digest of it when the person there lets the
+	// agents of this machine lead agents, so another machine that claims From
+	// does not get what the person allowed. Empty from a hub that predates it.
+	Key string `json:"key,omitempty"`
 	// Bulk marks a stream that carries file bytes: it writes small frames,
 	// waits behind every other stream for the pipe, and keeps to a window the
 	// reader grants in credit frames. Only a hub that speaks credit frames

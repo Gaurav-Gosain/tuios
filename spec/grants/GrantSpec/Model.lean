@@ -60,6 +60,10 @@ def Grants.covers (g o : Grants) : Bool := o.expand.le g.expand
 
 def Grants.adminOnly : Grants := { admin := true }
 
+/-- agentChildGrants: what an agent that another agent starts holds when the
+person set no mode. -/
+def Grants.agentChild : Grants := { read := true, write := true, fan := true, task := true }
+
 /-- What a verb does, for a restricted connection and for a pane
 (scopeKind in conn_scope.go). -/
 inductive Kind where
@@ -261,6 +265,9 @@ structure PaneAuth where
   session : String
   sessionId : String
   grants : Grants
+  /-- isLimitedWorker: a pane that another pane started and that holds exactly
+  the grants of such an agent, while no mode is set. -/
+  worker : Bool
   deriving Repr
 
 /-- paneAuthority: none for the person. -/
@@ -269,7 +276,8 @@ def State.auth (s : State) (c : Caller) : Option PaneAuth :=
   else match s.pane? c.pane with
     | some p =>
       let id := match s.session? p.session with | some x => x.id | none => ""
-      some ⟨p.id, p.session, id, s.effective p.id⟩
+      let worker := !s.config.strict && p.grants == some Grants.agentChild && p.startedBy != ""
+      some ⟨p.id, p.session, id, s.effective p.id, worker⟩
     | none => none
 
 /-- sameFan. -/
@@ -489,7 +497,10 @@ def State.grantGate (s : State) (pa : PaneAuth) (verb : String) : Except Refusal
   match (verbInfo verb).grant with
   | .open_ | .bufferRead => .ok .pass
   | .bufferWrite => if g.write then .ok .pass else .error .forbidden
-  | .deny | .global => if transferVerb verb && g.files then .ok .pass else .error .forbidden
+  | .deny | .global =>
+    if transferVerb verb && g.files then .ok .pass
+    else if verb = "new-window" ∧ pa.worker = true then .ok (.reach (· == pa.session))
+    else .error .forbidden
   | .self => .ok (.reach (· == pa.session))
   | .read =>
     if !g.read then .error .forbidden

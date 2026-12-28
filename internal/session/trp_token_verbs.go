@@ -80,7 +80,7 @@ var tokenVerbParams = map[string]map[string]tokenParam{
 }
 
 func (d *Daemon) holdTokenParams(verb string, pa *paneAuth, params json.RawMessage) *verbError {
-	deny := func(why string) *verbError { return grantForbidden(verb, pa, why) }
+	deny := func(why string) *verbError { return d.grantForbidden(verb, pa, why) }
 	roles, ok := tokenVerbParams[verb]
 	if !ok {
 		return deny("an agent token without the admin grant cannot call " + verb)

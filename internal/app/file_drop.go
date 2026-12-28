@@ -228,17 +228,12 @@ func (m *OS) judgeDropPaths(w *terminal.Window, paths []string) dropVerdict {
 	if v.Refusal != "" || len(paths) == 0 {
 		return v
 	}
-	d := pasteDialectOf(v.Program)
-	quoted := make([]string, 0, len(paths))
-	for _, p := range paths {
-		text, refusal := quoteDropPath(d, p)
-		if refusal != "" {
-			v.Refusal = refusal
-			return v
-		}
-		quoted = append(quoted, text)
+	text, refusal := quotePaths(m.paneDialect(w), paths)
+	if refusal != "" {
+		v.Refusal = refusal
+		return v
 	}
-	v.Text = strings.Join(quoted, " ") + " "
+	v.Text = text + " "
 	return v
 }
 
@@ -332,13 +327,6 @@ func paneProgram(w *terminal.Window) string {
 		return strings.ToLower(filepath.Base(name))
 	}
 	return strings.ToLower(w.ForegroundCmd)
-}
-
-func (m *OS) paneDialect(w *terminal.Window) pasteDialect {
-	if m.paneIsLocal(w) {
-		return pasteDialectOf(paneProgram(w))
-	}
-	return pasteDialectOf(strings.ToLower(w.ForegroundCmd))
 }
 
 func (m *OS) fileDragLabel() string {

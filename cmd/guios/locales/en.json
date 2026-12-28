@@ -1234,6 +1234,7 @@
       }
     }
   },
+  "linkNoFile": "There is no file {path} from the pane's folder, and it is not a web link.",
   "linkRefused": "guios opens only web and mail links, not {scheme} ones",
   "@linkRefused": {
     "placeholders": {

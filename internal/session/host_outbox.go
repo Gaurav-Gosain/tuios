@@ -43,6 +43,7 @@ type outboxEntry struct {
 	retryAt       time.Time
 	QueuedAt      int64    `json:"queued_at"`
 	Sender        string   `json:"sender,omitempty"`
+	Pane          string   `json:"pane,omitempty"`
 	Copies        []string `json:"copies,omitempty"`
 }
 
@@ -94,7 +95,7 @@ func newHostOutbox(d *Daemon) *hostOutbox {
 	return o
 }
 
-func (o *hostOutbox) call(host string, params json.RawMessage) (json.RawMessage, error) {
+func (o *hostOutbox) call(host, pane string, params json.RawMessage) (json.RawMessage, error) {
 	o.mu.Lock()
 	fail := o.failCall
 	o.mu.Unlock()
@@ -105,7 +106,13 @@ func (o *hostOutbox) call(host string, params json.RawMessage) (json.RawMessage,
 	}
 	ctx, cancel := context.WithTimeout(o.d.ctx, outboxDeliverBudget)
 	defer cancel()
-	raw, err := o.d.federation.Call(ctx, host, "send-agent-message", params)
+	send := func(params json.RawMessage) (json.RawMessage, error) {
+		if pane != "" && o.d.holdsWindow(pane) {
+			return o.d.callHostAsPane(ctx, host, pane, false, "send-agent-message", params, outboxDeliverBudget)
+		}
+		return o.d.federation.Call(ctx, host, "send-agent-message", params)
+	}
+	raw, err := send(params)
 	var remote *federation.RemoteError
 	if errors.As(err, &remote) {
 		if tryLater(remote.Code) {
@@ -115,7 +122,7 @@ func (o *hostOutbox) call(host string, params json.RawMessage) (json.RawMessage,
 			var fields map[string]json.RawMessage
 			if jsonx.Unmarshal(params, &fields) == nil && fields["delivery_id"] != nil {
 				delete(fields, "delivery_id")
-				return o.d.federation.Call(ctx, host, "send-agent-message", fields)
+				return send(mustJSON(fields))
 			}
 		}
 	}
@@ -496,6 +503,7 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 		return nil, verr
 	}
 	e.Copies = copies
+	e.Pane, _ = d.statedPane(cs)
 
 	if news != nil {
 		if _, _, verr := d.outbox.enqueue(e); verr != nil {

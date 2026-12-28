@@ -38,11 +38,27 @@ type ListenOptions struct {
 	NoQUIC bool
 	NoTCP  bool
 	// MaxPending caps the connections not admitted yet. Zero means
-	// DefaultMaxPending. A connection over the cap is closed at once.
+	// DefaultMaxPending. Half of them are only for addresses that signed in
+	// before, and the other half is for the rest. A client keeps its place
+	// for four seconds to prove its key. When all places of a half are taken,
+	// the network and then the address with the most places pays with its
+	// oldest place that is past its four seconds. It pays before that when
+	// the network or the address of the new client has fewer. When it has
+	// nothing to give, the oldest place past its four seconds goes. Else the
+	// listener refuses the new client, which costs that client no more than a
+	// retry. A network is a /16, or a /48 for IPv6. A QUIC connection holds no
+	// place before it proves its address. When another one from its address
+	// has no proof yet, or half of all places are taken, the client proves it
+	// with one more round trip.
 	MaxPending int
-	// MaxPendingPerHost caps them per IP address, or per /56 for IPv6.
-	// Zero means DefaultMaxPendingPerHost.
+	// MaxPendingPerHost caps them per IP address, or per /56 for IPv6. A new
+	// one over the cap closes the oldest one of the same address if that one
+	// is past its four seconds. Zero means DefaultMaxPendingPerHost.
 	MaxPendingPerHost int
+	// KnownPath is a file that keeps the addresses that signed in during the
+	// last 30 days, so they keep the places of their own after a restart.
+	// Empty keeps the list in memory.
+	KnownPath string
 }
 
 // Listen serves the identity on addr. With port 0 it picks one port that is
@@ -55,7 +71,7 @@ func Listen(addr string, id *Identity, opts ListenOptions) (*Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &Listener{id: id, gate: newGate(opts.MaxPending, opts.MaxPendingPerHost), conns: make(chan Conn, muxAcceptQueue), done: make(chan struct{})}
+	l := &Listener{id: id, gate: newGate((opts.MaxPending+1)/2, opts.MaxPendingPerHost, newKnownStore(opts.KnownPath)), conns: make(chan Conn, muxAcceptQueue), done: make(chan struct{})}
 	tries := 1
 	if port == "0" {
 		tries = 20
@@ -101,9 +117,10 @@ func (l *Listener) bind(host, port string, opts ListenOptions) error {
 			}
 			return err
 		}
+		waitForData(tl)
 	}
 	if udp != nil {
-		tr := &quic.Transport{Conn: udp, VerifySourceAddress: func(net.Addr) bool { return l.gate.busy() }}
+		tr := &quic.Transport{Conn: udp, VerifySourceAddress: l.gate.wantsRetry, ConnContext: l.enterQUIC, MaxTokenAge: time.Nanosecond}
 		ql, err := tr.ListenEarly(l.id.serverTLS(), quicConfig())
 		if err != nil {
 			_ = tr.Close()
@@ -148,31 +165,57 @@ func (l *Listener) deliver(c Conn) {
 	}
 }
 
+func (l *Listener) enterQUIC(ctx context.Context, info *quic.ClientInfo) (context.Context, error) {
+	var t *ticket
+	if info.AddrVerified {
+		t = l.gate.enter(info.RemoteAddr, false)
+	} else {
+		t = l.gate.enterUnproved(info.RemoteAddr)
+	}
+	if t == nil {
+		return nil, errBusy
+	}
+	t.releaseOnClose(ctx)
+	return context.WithValue(ctx, ticketKey{}, t), nil
+}
+
 func (l *Listener) acceptQUIC() {
 	for {
 		c, err := l.ql.Accept(context.Background())
 		if err != nil {
 			return
 		}
-		t := l.gate.enter(c.RemoteAddr())
-		if t == nil {
-			_ = c.CloseWithError(0, "the server is busy")
+		t := ticketOf(c.Context())
+		shut := func() { _ = c.CloseWithError(CodeBusy, busyReason) }
+		if !t.onEvict(shut) {
+			go shut()
 			continue
 		}
-		t.releaseOnClose(c.Context())
+		t.proveAfter(c.HandshakeComplete(), c.Context())
 		l.deliver(&quicConn{c: c, ticket: t, probe: newStallProbe(c)})
 	}
 }
 
 func (l *Listener) acceptTCP() {
 	cfg := l.id.serverTLS()
+	var pause time.Duration
 	for {
 		nc, err := l.tl.Accept()
-		if err != nil {
+		if errors.Is(err, net.ErrClosed) {
 			return
 		}
-		t := l.gate.enter(nc.RemoteAddr())
-		if t == nil {
+		if err != nil {
+			pause = min(max(2*pause, 5*time.Millisecond), time.Second)
+			select {
+			case <-l.done:
+				return
+			case <-time.After(pause):
+			}
+			continue
+		}
+		pause = 0
+		t := l.gate.enter(nc.RemoteAddr(), true)
+		if !t.onEvict(func() { _ = nc.Close() }) || t == nil {
 			_ = nc.Close()
 			continue
 		}
@@ -184,13 +227,18 @@ func (l *Listener) acceptTCP() {
 			cancel()
 			if err != nil || tc.ConnectionState().NegotiatedProtocol != ALPN {
 				_ = nc.Close()
-				t.fail()
+				t.stalled(err)
 				t.end(false)
 				return
 			}
 			m := newMuxConn(tc, tc, false)
 			m.ticket = t
 			t.releaseOnClose(m.ctx)
+			shut := m.closeBusy
+			if !t.onEvict(shut) {
+				shut()
+				return
+			}
 			l.deliver(m)
 		}()
 	}
@@ -208,6 +256,7 @@ func (l *Listener) Close() error {
 		}
 	})
 	l.wg.Wait()
+	l.gate.store.saved.Wait()
 	return nil
 }
 

@@ -455,6 +455,7 @@ func (d *Daemon) startFanVerify(opener *paneOpener, sess *Session, dir, command 
 		Env:        env,
 		Grants:     &none,
 		extraFiles: extras,
+		madeFolder: true,
 	}, onExit)
 	if w != nil {
 		_ = w.Close()

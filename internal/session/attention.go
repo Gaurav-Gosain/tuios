@@ -2,6 +2,7 @@ package session
 
 import (
 	"cmp"
+	"iter"
 	"os"
 	"path/filepath"
 	"slices"
@@ -115,6 +116,8 @@ const (
 )
 
 const attentionMaxItems = 1024
+
+const attentionCrowd = attentionMaxItems / 8
 
 const attentionMailPerSender = 32
 
@@ -468,6 +471,7 @@ func (a *attentionStore) noteOutbox(host string, waiting int, fails []outboxFail
 	a.upsertLocked(it)
 }
 
+//go:noinline
 func attentionEvent(action string, it AttentionItem) streamEvent {
 	return streamEvent{
 		Type:      EventAttention,
@@ -526,9 +530,14 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 		a.deferWarningLocked(next)
 		return
 	}
-	if len(a.items) >= attentionMaxItems && !a.evictOldestLocked() {
+	if !a.makeRoomLocked(&next) {
+		a.noteFullLocked(&next)
 		return
 	}
+	a.openLocked(key, next)
+}
+
+func (a *attentionStore) openLocked(key string, next AttentionItem) {
 	a.nextID++
 	a.rev++
 	next.ID = strconv.FormatUint(a.nextID, 10)
@@ -599,6 +608,7 @@ func (a *attentionStore) closeWithLocked(id, reason string, fill func(*Attention
 	if it.WithParentUntil != 0 {
 		a.armParentLocked()
 	}
+	a.dropFullNoticeLocked()
 	return true
 }
 
@@ -619,27 +629,141 @@ func attentionWaits(kind string) bool {
 	return false
 }
 
-func (a *attentionStore) evictOldestLocked() bool {
-	first := func(it, than *AttentionItem) bool {
-		itDone, thanDone := it.Kind == AttentionFinished, than.Kind == AttentionFinished
-		if itDone != thanDone {
-			return itDone
+func attentionSource(it *AttentionItem) string {
+	switch {
+	case it.Rex != nil:
+		return "rex\x00" + it.Rex.Server
+	case it.Root != nil:
+		return "root\x00" + it.Root.Window
+	}
+	return "session\x00" + it.Session
+}
+
+func attentionNotice(it *AttentionItem) bool {
+	return it.Kind == AttentionErrored && it.Session == "" && it.Window == ""
+}
+
+func (a *attentionStore) fullLocked() bool {
+	n := len(a.items)
+	if _, ok := a.byKey[attentionItemKey(&AttentionItem{Kind: AttentionErrored, Name: attentionFullName})]; ok {
+		n--
+	}
+	return n >= attentionMaxItems
+}
+
+func (a *attentionStore) makeRoomLocked(next *AttentionItem) bool {
+	if !a.fullLocked() && (next.Kind != AttentionMail || a.mailLocked() < attentionMaxItems/2) {
+		return true
+	}
+	victim := a.payerLocked(next)
+	return victim != nil && a.closeLocked(victim.ID, AttentionClosedEvicted)
+}
+
+func (a *attentionStore) mailLocked() int {
+	n := 0
+	for _, it := range a.items {
+		if it.Kind == AttentionMail {
+			n++
+		}
+	}
+	return n
+}
+
+func (a *attentionStore) payerLocked(next *AttentionItem) *AttentionItem {
+	type sender struct {
+		source, window string
+		waits          bool
+	}
+	sources, senders, mail, mails := map[string]int{}, map[sender]int{}, 0, map[string]int{}
+	senderOf := func(it *AttentionItem) sender {
+		return sender{attentionSource(it), it.Window, attentionWaits(it.Kind)}
+	}
+	for _, it := range a.items {
+		if !attentionNotice(it) {
+			sources[attentionSource(it)]++
+			senders[senderOf(it)]++
+		}
+		if it.Kind == AttentionMail {
+			mail++
+			mails[attentionSource(it)]++
+		}
+	}
+	own := attentionSource(next)
+	after := sources[own] + 1
+	crowds := func(it *AttentionItem) bool { return sources[attentionSource(it)] > attentionCrowd }
+	mailRoom := attentionMaxItems / 2
+	if next.Kind == AttentionMail {
+		mailRoom = attentionCrowd
+	}
+	pays := func(it *AttentionItem) bool {
+		source := attentionSource(it)
+		switch {
+		case it.Kind == AttentionMail && next.Kind == AttentionMail:
+			return mail >= mailRoom && mails[source] > 1 && (source == own || mails[source] > mails[own]+1)
+		case next.Kind == AttentionMail && mail >= attentionMaxItems/2:
+			return false
+		case it.Kind == AttentionMail && mail <= mailRoom:
+			return false
+		case next.Kind == AttentionMail && mail < mailRoom:
+			return true
+		case !attentionWaits(it.Kind):
+			return source == own || sources[source] >= after
+		}
+		return sources[source] > after && (crowds(it) || attentionWaits(next.Kind) || next.Kind == AttentionMail)
+	}
+	before := func(it, than *AttentionItem) bool {
+		waits := attentionWaits(it.Kind)
+		size := cmp.Compare(sources[attentionSource(it)], sources[attentionSource(than)])
+		switch crowd := crowds(it); {
+		case crowd != crowds(than):
+			return crowd
+		case crowd && size != 0:
+			return size > 0
+		case waits != attentionWaits(than.Kind):
+			return !waits
+		case size != 0:
+			return size > 0
+		}
+		if n := cmp.Compare(senders[senderOf(it)], senders[senderOf(than)]); n != 0 {
+			return n > 0
+		}
+		if done := it.Kind == AttentionFinished; done != (than.Kind == AttentionFinished) {
+			return done
+		}
+		if waits || it.Kind == AttentionMail {
+			return it.Since > than.Since
 		}
 		return it.Since < than.Since
 	}
 	var victim *AttentionItem
 	for _, it := range a.items {
-		if attentionWaits(it.Kind) {
-			continue
-		}
-		if victim == nil || first(it, victim) {
+		if !attentionNotice(it) && pays(it) && (victim == nil || before(it, victim)) {
 			victim = it
 		}
 	}
-	if victim == nil {
-		return false
+	return victim
+}
+
+const attentionFullName = "Inbox"
+
+func (a *attentionStore) noteFullLocked(next *AttentionItem) {
+	notice := AttentionItem{
+		Kind:    AttentionErrored,
+		Name:    attentionFullName,
+		Summary: "The Inbox was full and did not show some new items. Look at the panes that need input, and dismiss old items.",
 	}
-	return a.closeLocked(victim.ID, AttentionClosedEvicted)
+	key := attentionItemKey(&notice)
+	if _, ok := a.byKey[key]; ok {
+		return
+	}
+	LogBasic("The Inbox holds %d items and is full. A new item is not shown: kind %s, session %s, window %s. Later ones are not logged until the notice in the Inbox closes", len(a.items), next.Kind, next.Session, shortWindowID(next.Window))
+	a.openLocked(key, notice)
+}
+
+func (a *attentionStore) dropFullNoticeLocked() {
+	if len(a.items) <= attentionMaxItems-attentionCrowd {
+		a.closeKeyLocked(attentionItemKey(&AttentionItem{Kind: AttentionErrored, Name: attentionFullName}), AttentionClosedResolved)
+	}
 }
 
 func (a *attentionStore) openMailFromLocked(window string) int {
@@ -798,8 +922,8 @@ func (a *attentionStore) closeWindow(sessionName, window string) {
 	a.closeKeyLocked(deliveryNoticeKey(sessionName, window), AttentionClosedWindow)
 	a.closeKeyLocked(keptDraftKey(sessionName, window), AttentionClosedWindow)
 	a.releaseChildrenOfLocked(window)
-	for _, id := range a.sortedIDsLocked() {
-		if it := a.items[id]; it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
+	for id, it := range a.openItemsLocked() {
+		if it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
 			a.closeLocked(id, AttentionClosedWindow)
 		}
 	}
@@ -818,8 +942,8 @@ func (a *attentionStore) closeExited(sessionName, window string) {
 	a.closeKeyLocked(deliveryNoticeKey(sessionName, window), AttentionClosedWindow)
 	a.closeKeyLocked(keptDraftKey(sessionName, window), AttentionClosedWindow)
 	a.releaseChildrenOfLocked(window)
-	for _, id := range a.sortedIDsLocked() {
-		if it := a.items[id]; it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
+	for id, it := range a.openItemsLocked() {
+		if it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
 			a.closeLocked(id, AttentionClosedWindow)
 		}
 	}
@@ -926,8 +1050,8 @@ func (a *attentionStore) closeResumesOf(harnessID, conversation string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, id := range a.sortedIDsLocked() {
-		if match(a.items[id]) {
+	for id, it := range a.openItemsLocked() {
+		if match(it) {
 			a.closeLocked(id, AttentionClosedResolved)
 		}
 	}
@@ -945,14 +1069,24 @@ func (a *attentionStore) closeSession(sessionName string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.forgetWarningsLocked(sessionName, "")
-	for _, id := range a.sortedIDsLocked() {
-		if a.items[id].Session == sessionName {
+	for id, it := range a.openItemsLocked() {
+		if it.Session == sessionName {
 			a.closeLocked(id, AttentionClosedSession)
 		}
 	}
 	for _, id := range a.snoozedIDsLocked() {
 		if a.snoozed[id].Session == sessionName {
 			a.dropSnoozedLocked(id, AttentionClosedSession)
+		}
+	}
+}
+
+func (a *attentionStore) openItemsLocked() iter.Seq2[string, *AttentionItem] {
+	return func(yield func(string, *AttentionItem) bool) {
+		for _, id := range a.sortedIDsLocked() {
+			if it := a.items[id]; it != nil && !yield(id, it) {
+				return
+			}
 		}
 	}
 }

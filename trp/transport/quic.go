@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
 	"sync"
 	"time"
@@ -54,8 +55,9 @@ func (q *quicConn) AcceptStream(ctx context.Context) (Stream, error) {
 	return quicStream{s, q.probe}, nil
 }
 
-func (q *quicConn) admit() { q.ticket.end(true) }
-func (q *quicConn) fail()  { q.ticket.fail() }
+func (q *quicConn) admit()         { q.ticket.end(true) }
+func (q *quicConn) fail()          { q.ticket.fail() }
+func (q *quicConn) place() *ticket { return q.ticket }
 
 func (q *quicConn) SendDatagram(b []byte) error { return mapQUICErr(q.c.SendDatagram(b)) }
 
@@ -171,6 +173,9 @@ func mapQUICErr(err error) error {
 	if ae := (*quic.ApplicationError)(nil); errors.As(err, &ae) {
 		return &CloseError{Code: uint64(ae.ErrorCode), Reason: ae.ErrorMessage, Remote: ae.Remote}
 	}
+	if te := (*quic.TransportError)(nil); errors.As(err, &te) && te.Remote && (te.ErrorCode == quic.ConnectionRefused || te.ErrorCode == quic.ApplicationErrorErrorCode) {
+		return fmt.Errorf("%w: %w", ErrDialRefused, err)
+	}
 	if errors.Is(err, quic.Err0RTTRejected) {
 		return ErrEarlyRejected
 	}
@@ -238,7 +243,7 @@ func dialQUIC(ctx context.Context, n Network, addr string, tlsConf *tls.Config) 
 	c, err := tr.DialEarly(ctx, raddr, tlsConf, quicConfig())
 	if err != nil {
 		closeTransport(tr)
-		return nil, err
+		return nil, mapQUICErr(err)
 	}
 	return &quicConn{c: c, tr: tr, udp: udp, probe: newStallProbe(c), net: n}, nil
 }

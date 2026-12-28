@@ -112,7 +112,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	}
 
 	d.sessionOrderMu.Lock()
-	sess, err := d.manager.CreateSession(state.Name, &SessionConfig{restoreID: state.SessionID, Space: state.Space, Rank: d.restoredRankLocked(state.Rank), Global: state.Global}, width, height)
+	sess, err := d.manager.CreateSession(state.Name, &SessionConfig{restoreID: state.SessionID, restoring: true, Space: state.Space, Rank: d.restoredRankLocked(state.Rank), Global: state.Global}, width, height)
 	d.sessionOrderMu.Unlock()
 	if err != nil {
 		return nil, nil, err
@@ -174,12 +174,16 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			w.AgentSessionID = ""
 			w.AgentSessionHarness = ""
 			w.AgentFlags = nil
-			w.AgentLaunch = nil
+			w.AgentLaunch, w.AgentStart, w.OpenerLimit = nil, nil, nil
 		}
 
 		cp := *w
 		saved[w.ID] = &cp
 		w.ProgramResume = nil
+		if w.Host == "" {
+			d.manager.keepProofs(w.ID, w.PaneProofs)
+		}
+		w.PaneProofs = nil
 
 		clearLiveAgent(w)
 
@@ -190,9 +194,9 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		case w.Host != "":
 			pty, err = sess.restoreRemotePTY(w.ID, w.Host, ptyWidth, ptyHeight, w.Cwd, w.Workspace, onExit)
 		case w.Kind != "" && w.Kind != "terminal":
-			pty, err = sess.restorePlaceholderPTY(w.ID, ptyWidth, ptyHeight, w.Cwd, w.Kind, w.URI, w.Workspace, onExit)
+			pty, err = sess.restorePlaceholderPTY(w.ID, ptyWidth, ptyHeight, w.Cwd, w.Kind, w.URI, w.Workspace, d.bearAgain(sess, *w), onExit)
 		default:
-			pty, err = sess.restorePTYWithGrants(w.ID, ptyWidth, ptyHeight, w.Cwd, savedGrants(w.Grants), history[w.ID], w.Workspace, onExit)
+			pty, err = sess.restorePTY(w.ID, ptyWidth, ptyHeight, w.Cwd, d.bearAgain(sess, *w), history[w.ID], w.Workspace, onExit)
 		}
 		if err != nil {
 			LogError("Dropping restored window %s, its shell could not be respawned: %v", shortID(w.ID), err)
@@ -222,6 +226,8 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	leads := make(map[string]leadKinds)
 	startedBy := make(map[string]*PaneRef)
 	agentLinks := make(map[string]*AgentLink)
+	openedBy := make(map[string]string)
+	unders := make(map[string]*HeldUnder)
 	linkLeads := make(map[string]*LinkLead)
 	chainDepths := make(map[string]int)
 	delegations := make(map[string]*Delegation)
@@ -245,6 +251,12 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		}
 		if w.AgentLink != nil {
 			agentLinks[w.ID] = w.AgentLink
+		}
+		if w.OpenedBy != "" {
+			openedBy[w.ID] = w.OpenedBy
+		}
+		if w.Under != nil {
+			unders[w.ID] = w.Under
 		}
 		if w.LinkLead != nil {
 			linkLeads[w.ID] = w.LinkLead
@@ -321,6 +333,15 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			return nil
 		})
 	}
+	_ = sess.mutateState(func(st *SessionState) error {
+		for i := range st.Windows {
+			if start := saved[st.Windows[i].ID].AgentStart; start != nil {
+				st.Windows[i].AgentStart = start.idle(true)
+			}
+			st.Windows[i].OpenerLimit, st.Windows[i].GrantsBy = saved[st.Windows[i].ID].OpenerLimit, saved[st.Windows[i].ID].GrantsBy
+		}
+		return nil
+	})
 	if len(grants) > 0 {
 		_ = sess.mutateState(func(st *SessionState) error {
 			for i := range st.Windows {
@@ -337,7 +358,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			sess.saveLeadAnswers(id, k)
 		}
 	}
-	if len(startedBy) > 0 || len(agentLinks) > 0 || len(linkLeads) > 0 || len(chainDepths) > 0 || len(delegations) > 0 {
+	if len(startedBy) > 0 || len(agentLinks) > 0 || len(chainDepths) > 0 || len(openedBy) > 0 || len(unders) > 0 || len(linkLeads) > 0 || len(delegations) > 0 {
 		_ = sess.mutateState(func(st *SessionState) error {
 			for i := range st.Windows {
 				if ref, ok := startedBy[st.Windows[i].ID]; ok {
@@ -345,6 +366,12 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 				}
 				if link, ok := agentLinks[st.Windows[i].ID]; ok {
 					st.Windows[i].AgentLink = link
+				}
+				if by, ok := openedBy[st.Windows[i].ID]; ok {
+					st.Windows[i].OpenedBy = by
+				}
+				if u, ok := unders[st.Windows[i].ID]; ok {
+					st.Windows[i].Under = u
 				}
 				if lead, ok := linkLeads[st.Windows[i].ID]; ok {
 					st.Windows[i].LinkLead = lead
@@ -359,6 +386,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 			return nil
 		})
 	}
+	d.settleRestored(sess, state.Windows, kept)
 	return sess, offers, nil
 }
 

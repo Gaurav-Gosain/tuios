@@ -119,11 +119,11 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 
 	cwd, cloned := p.Cwd, false
 	if p.named() || p.ReposRoot != "" || p.Clone {
-		root, didClone, verr := d.resolveRepoSource(cs, "start-agent", p.repoSource, resolveAgent)
+		at, didClone, verr := d.resolveRepoSource(cs, "start-agent", p.repoSource, resolveAgent)
 		if verr != nil {
 			return nil, verr
 		}
-		cwd, cloned = root, didClone
+		cwd, cloned = at.root, didClone
 	}
 	if launch.argv == nil {
 		if verr := resolveAgent(); verr != nil {
@@ -144,7 +144,7 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 	if argv, verr = d.clampChildMode(cs, "start-agent", launch.harness, argv, env, p.Protocol != ""); verr != nil {
 		return nil, verr
 	}
-	if _, _, verr := d.childWindowBound(cs, "start-agent", cwd); verr != nil {
+	if verr := d.childWindowBound(cs, "start-agent", cwd); verr != nil {
 		return nil, verr
 	}
 	started := d.launchOf(launch.harness, argv, led)
@@ -238,8 +238,8 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 			direct.flags = &KeptFlags{Harness: launch.harness, Flags: d.agentMatcher.registry.KeptFlags(launch.harness, argv)}
 		}
 	}
-	opener := d.openerOf(cs).under(parent)
-	opener.far = far
+	opener := d.openerUnder(d.openerOf(cs), parent)
+	opener.toldBy(far, cs != nil && cs.linkHuman)
 	win, bverr, err := d.addAgentWindow(cs, sess, NewWindowOptions{
 		Title:       p.Name,
 		Name:        p.Name,
@@ -251,10 +251,10 @@ func (d *Daemon) verbStartAgent(cs *connState, params json.RawMessage) (any, *ve
 		direct:      direct,
 		launch:      started,
 		opener:      opener,
+		startsAgent: true,
 		id:          windowID,
 		Env:         env,
 		Grants:      grants,
-		modeChecked: true,
 	}, onExit)
 	if bverr != nil {
 		return nil, bverr

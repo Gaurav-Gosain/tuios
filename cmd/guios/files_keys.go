@@ -100,7 +100,9 @@ func (a *App) fileRowAction(s *proto.Session, it fileItem, id string) {
 			}
 			if t := a.termFor(id); t != nil {
 				a.focusTerminal()
-				t.Send([]byte(shellQuote(it.path)))
+				if text, ok := a.quoteFor(id, it.path); ok {
+					t.Send([]byte(text))
+				}
 			}
 		})
 	case "file_send":

@@ -161,7 +161,7 @@ func TestNewsWaitsForQueuedResult(t *testing.T) {
 	d.outbox.mu.Unlock()
 	e = send("Second")
 	check(true)
-	if _, err := d.outbox.call(e.Host, e.Params); err != nil {
+	if _, err := d.outbox.call(e.Host, e.Pane, e.Params); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := d.outbox.sendNow(e); err != nil {

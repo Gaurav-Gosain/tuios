@@ -9,6 +9,7 @@
 package proto
 
 import (
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 
 	"encoding/json"
@@ -642,6 +643,29 @@ func (p *Pane) defaultTitle(t string) bool {
 
 // Browser reports whether the pane is a browser's, not a terminal's.
 func (p *Pane) Browser() bool { return p.URL != "" }
+
+// PasteDialect is the quoting of a path that is pasted in the pane, which runs
+// on goos. Off Windows it names no shell: the shell at the prompt can be another
+// one than the session's, and Process can be a name that a person or a program
+// gave the pane. A running agent counts, because no shell reads its prompt.
+func (p *Pane) PasteDialect(goos string) pastequote.Dialect {
+	if p.Host != "" {
+		goos = ""
+	}
+	t := pastequote.Target{GOOS: goos, Dir: p.Dir}
+	running := pastequote.DialectOf(p.Process)
+	if p.Running && p.Agent != "" && (running == pastequote.Agent || running == pastequote.Unknown) {
+		return pastequote.Agent
+	}
+	switch {
+	case t.Dialect() != pastequote.Windows:
+	case p.Running:
+		t.Program = p.Process
+	default:
+		t.Program = p.Shell
+	}
+	return t.Dialect()
+}
 
 // WorkDir is where the pane works: the foreground program's directory,
 // else the shell's.

@@ -34,7 +34,7 @@ func reftableStamp(gitdir, commondir string) string {
 		dirs = append(dirs, commondir)
 	}
 	for _, dir := range dirs {
-		f, err := os.Open(filepath.Join(dir, "reftable", "tables.list"))
+		f, err := Open(filepath.Join(dir, "reftable", "tables.list"))
 		if err != nil {
 			b.WriteString("-\x00")
 			continue

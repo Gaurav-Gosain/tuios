@@ -8,6 +8,18 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
+// UnreadDaemonConfig is the config of a daemon whose config file does not load.
+// The daemon starts with its defaults, keeps the grants and the limits from
+// its last run, and goes on to watch the file.
+func UnreadDaemonConfig(err error) *DaemonConfig {
+	cfg := DaemonConfigFromUser(nil)
+	cfg.ConfigError = err
+	if path, err := config.GetConfigPath(); err == nil {
+		cfg.ConfigPath = path
+	}
+	return cfg
+}
+
 // DaemonConfigFromUser maps the parts of the user's config file the daemon
 // owns onto the daemon's own config: the [daemon] section, the [hosts] table
 // and the hooks the daemon fires.

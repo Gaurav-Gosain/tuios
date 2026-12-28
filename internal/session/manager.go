@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
+	"github.com/Gaurav-Gosain/tuios/internal/panescope"
 	"github.com/google/uuid"
 	"golang.org/x/sync/semaphore"
 )
@@ -68,6 +69,8 @@ type Manager struct {
 	askpassOff          atomic.Bool
 	askpassAgentsOn     atomic.Pointer[func() bool]
 	paneTokenKey        []byte
+	paneProofsMu        sync.Mutex
+	paneProofs          map[string][]string
 	grants              *paneGrantTable
 	rights              rightsClock
 	paneLife            paneLifetime
@@ -340,9 +343,12 @@ func (m *Manager) HostName() string {
 	return h
 }
 
-// SetSocketPath pins the socket path. The daemon pins the one it listens on.
+// SetSocketPath pins the socket path. The daemon pins the one it listens on,
+// also when it takes over in a live upgrade. The scopes of its panes carry a
+// mark of that path.
 func (m *Manager) SetSocketPath(path string) {
 	m.socketPath.Store(path)
+	panescope.Own(path)
 }
 
 // SocketPath returns the configured socket path.
@@ -387,6 +393,7 @@ func (m *Manager) CreateSession(name string, cfg *SessionConfig, width, height i
 	}
 	if cfg.PaneToken == nil {
 		cfg.PaneToken = m.PaneToken
+		cfg.savedProofs = m.savedProofs
 	}
 	if cfg.ReturnWhenEmpty == nil {
 		cfg.ReturnWhenEmpty = m.ReturnWhenEmpty

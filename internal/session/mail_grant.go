@@ -126,7 +126,7 @@ func mailListingRow(row map[string]any) map[string]any {
 
 func (d *Daemon) mailOnlyPane(cs *connState, session string) *paneAuth {
 	pa := listingPane(cs)
-	if pa == nil || !pa.grants.Has(GrantMail) || d.paneWriteReach(pa, session) == "" {
+	if pa == nil || d.paneWriteReach(pa, session) == "" {
 		return nil
 	}
 	return pa

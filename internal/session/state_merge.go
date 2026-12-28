@@ -176,7 +176,7 @@ func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
 		}
 	}
 	w.AgentKind, w.AgentSessionID, w.AgentSessionHarness, w.AgentFlags = cw.AgentKind, cw.AgentSessionID, cw.AgentSessionHarness, cw.AgentFlags
-	w.AgentLaunch = cw.AgentLaunch
+	w.AgentLaunch, w.AgentStart, w.OpenerLimit = cw.AgentLaunch, cw.AgentStart, cw.OpenerLimit
 	w.AgentLastActivity, w.AgentActivityAt = cw.AgentLastActivity, cw.AgentActivityAt
 	w.AgentState, w.AgentMessage, w.AgentHarness, w.AgentStateAt = cw.AgentState, cw.AgentMessage, cw.AgentHarness, cw.AgentStateAt
 	w.AgentReason = ""
@@ -196,10 +196,11 @@ func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
 	w.AgentWaitsOn = cw.AgentWaitsOn
 	w.ProgramStatus, w.Grants = cw.ProgramStatus, cw.Grants
 	w.LeadAnswers = cw.LeadAnswers
+	w.PaneProofs = cw.PaneProofs
 	w.ProgramResume = cw.ProgramResume
 	w.StartedBy, w.AgentLink, w.Delegation = cw.StartedBy, cw.AgentLink, cw.Delegation
-	w.ChainDepth, w.LinkLead = cw.ChainDepth, cw.LinkLead
-	w.LostGrants = cw.LostGrants
+	w.ChainDepth, w.LinkLead, w.OpenedBy = cw.ChainDepth, cw.LinkLead, cw.OpenedBy
+	w.LostGrants, w.GrantsBy, w.Under = cw.LostGrants, cw.GrantsBy, cw.Under
 }
 
 func keepDaemonZoom(incoming, canonical *SessionState) {

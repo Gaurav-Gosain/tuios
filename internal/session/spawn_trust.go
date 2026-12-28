@@ -62,9 +62,9 @@ func (d *Daemon) startExecGroup(cmd *exec.Cmd) error {
 		return err
 	}
 	if d.execGroups == nil {
-		d.execGroups = make(map[int]struct{})
+		d.execGroups = make(map[int]uint64)
 	}
-	d.execGroups[cmd.Process.Pid] = struct{}{}
+	d.execGroups[cmd.Process.Pid], _ = procinfo.StartTime(cmd.Process.Pid)
 	return nil
 }
 
@@ -74,22 +74,35 @@ func (d *Daemon) forgetExecGroup(pgid int) {
 	d.execGroupsMu.Unlock()
 }
 
-func (d *Daemon) inDaemonGroup(pid int) bool {
-	if d.sharedProcess || pid <= 0 {
-		return false
-	}
+func (d *Daemon) inExecGroup(pid int) bool {
 	pgid, sid, ok := procGroupOf(pid)
 	if !ok {
 		return false
 	}
 	d.execGroupsMu.Lock()
-	_, isExec := d.execGroups[pgid]
-	if _, ok := d.execGroups[sid]; ok {
-		isExec = true
+	defer d.execGroupsMu.Unlock()
+	return d.leadsExecLocked(pgid) || d.leadsExecLocked(sid)
+}
+
+func (d *Daemon) leadsExecLocked(pid int) bool {
+	start, known := d.execGroups[pid]
+	if !known {
+		return false
 	}
-	d.execGroupsMu.Unlock()
-	if isExec {
+	now, runs := procinfo.StartTime(pid)
+	return !runs || now == start
+}
+
+func (d *Daemon) inDaemonGroup(pid int) bool {
+	if d.sharedProcess || pid <= 0 {
+		return false
+	}
+	if d.inExecGroup(pid) {
 		return true
+	}
+	pgid, sid, ok := procGroupOf(pid)
+	if !ok {
+		return false
 	}
 	hookStart := d.hookStarts
 	if hookStart == nil {
