@@ -714,13 +714,17 @@ func (a *attentionStore) openNotice(sessionName string, w *WindowState, summary 
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	name := attentionText(windowLabelOf(w), attentionMaxSummary)
+	if summary == uncertainPrompt {
+		name = uncertainLabel(name, w.ID)
+	}
 	a.upsertLocked(AttentionItem{
 		Kind:      AttentionNotice,
 		Session:   sessionName,
 		Window:    w.ID,
 		Workspace: w.Workspace,
 		Harness:   w.AgentHarness,
-		Name:      attentionText(windowLabelOf(w), attentionMaxSummary),
+		Name:      name,
 		Summary:   attentionText(summary, attentionMaxSummary),
 	})
 }

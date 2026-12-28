@@ -141,6 +141,7 @@ func (a *attentionStore) snoozeLocked(id string, until int64) (AttentionItem, *v
 	undo := *it
 	undo.SnoozedUntil = 0
 	a.rememberUndoLocked(undo, AttentionClosedSnoozed)
+	a.fillWarningsLocked()
 	a.armWakeLocked()
 	if held {
 		a.armParentLocked()
@@ -164,6 +165,10 @@ func (a *attentionStore) wakeLocked(id string) (AttentionItem, bool) {
 		return AttentionItem{}, false
 	}
 	it.SnoozedUntil = 0
+	if a.deferOnWakeLocked(*it) {
+		a.armWakeLocked()
+		return *it, true
+	}
 	a.rev++
 	it.Seq = a.rev
 	a.items[it.ID] = it
@@ -188,6 +193,10 @@ func (a *attentionStore) wakeOnChangeLocked(key string, next AttentionItem) bool
 	a.takeSnoozedLocked(id)
 	next.ID, next.Since, next.held, next.read = cur.ID, cur.Since, cur.held, cur.read
 	next.SnoozedUntil = 0
+	if a.deferOnWakeLocked(next) {
+		a.armWakeLocked()
+		return true
+	}
 	a.rev++
 	next.Seq = a.rev
 	it := next
@@ -377,6 +386,9 @@ func (a *attentionStore) restore(id string) (AttentionItem, *verbError) {
 	}
 	a.rev++
 	it.Seq = a.rev
+	if a.deferOnWakeLocked(it) {
+		return it, nil
+	}
 	item := it
 	a.items[id] = &item
 	a.byKey[key] = id

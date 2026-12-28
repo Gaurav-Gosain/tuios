@@ -12,6 +12,7 @@ const answerMax = 256 << 10
 // recorded it. A turn_end carries the whole record, so the answer never has to
 // be joined to its question later.
 type TurnRecord struct {
+	QueueDraft string `json:"queue_draft,omitempty"`
 	// Key names the question, and Conversation the conversation it is in.
 	Key          string `json:"key"`
 	Conversation string `json:"conversation,omitempty"`

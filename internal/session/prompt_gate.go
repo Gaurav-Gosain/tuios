@@ -29,6 +29,7 @@ type promptGate struct {
 	late         bool
 	taken        string
 	clear        func() bool
+	confirm      func() bool
 	retry        *mailProof
 }
 
@@ -131,6 +132,9 @@ func (g *promptGate) observe(ev streamEvent) {
 }
 
 func (g *promptGate) check(sess *Session, last func() int64) bool {
+	if g.confirm != nil {
+		return g.confirm()
+	}
 	if g.taken == AgentStateWorking.Name() && g.pasteEcho(sess) {
 		g.taken = ""
 	}

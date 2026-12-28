@@ -110,6 +110,8 @@ type handoffRun struct {
 	state int
 	timer *time.Timer
 
+	needsReceipts bool
+	needsLegacy   bool
 	panes         int
 	mailID        uint64
 	manifestBytes int64
@@ -198,6 +200,21 @@ func (d *Daemon) prepareHandoff(req handoffRequest) (*handoffRun, error) {
 		run.bin.close()
 		d.handoffMu.Unlock()
 		return nil, errBinaryReplaced(run.bin.path)
+	}
+	if !run.bin.accepts.QueueReceipts && d.needsQueueReceipts() {
+		run.bin.close()
+		d.handoffMu.Unlock()
+		return nil, errQueueReceipts
+	}
+	if !run.bin.accepts.QueueWarnings && d.attention.needsQueueWarnings() {
+		run.bin.close()
+		d.handoffMu.Unlock()
+		return nil, errQueueWarnings
+	}
+	if !run.bin.accepts.LegacyQueue && needsLegacyQueue(d.queue.sent.handoff()) {
+		run.bin.close()
+		d.handoffMu.Unlock()
+		return nil, errLegacyQueue
 	}
 	err = run.chooseFallback()
 	if err == nil {
@@ -427,6 +444,15 @@ func (r *handoffRun) prepare() error {
 	if err := r.writeManifest(sessions, refs); err != nil {
 		return errfmt.Errorf("writing the handoff manifest: %w", err)
 	}
+	if r.needsReceipts && !r.bin.accepts.QueueReceipts {
+		return errQueueReceipts
+	}
+	if !r.bin.accepts.QueueWarnings && d.attention.needsQueueWarnings() {
+		return errQueueWarnings
+	}
+	if r.needsLegacy && !r.bin.accepts.LegacyQueue {
+		return errLegacyQueue
+	}
 	return nil
 }
 
@@ -522,6 +548,8 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		r.fds = append(r.fds, dr.FallbackFD)
 	}
 	d.handoffWindowRecords(&dr)
+	r.needsReceipts = dr.needsQueueReceipts()
+	r.needsLegacy = needsLegacyQueue(dr.Queue.Sent)
 	for name, l := range d.namedListeners() {
 		var fd int
 		if !listenerFD(l, func(n int) { fd = n }) {
@@ -629,7 +657,13 @@ func (r *handoffRun) commit() error {
 		r.bin = bin
 	}
 	var late error
-	if !d.requiredSavesReady(time.Now().Add(saveReplyWait)) {
+	if r.needsReceipts && !r.bin.accepts.QueueReceipts {
+		late = errQueueReceipts
+	} else if !r.bin.accepts.QueueWarnings && d.attention.needsQueueWarnings() {
+		late = errQueueWarnings
+	} else if r.needsLegacy && !r.bin.accepts.LegacyQueue {
+		late = errLegacyQueue
+	} else if !d.requiredSavesReady(time.Now().Add(saveReplyWait)) {
 		late = d.saveRefusal()
 	} else if !r.bin.accepts.AgentNews && !d.outbox.legacyNewsReady() {
 		late = errors.New("the previous version cannot send all queued notices. Wait for delivery or select a newer version")

@@ -2,19 +2,120 @@ package session
 
 import (
 	"cmp"
+	"errors"
 	"maps"
+	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const queueTypingWait = 5 * time.Second
 
+var errLegacyQueue = errors.New("this version cannot track a pending prompt in an older Codex pane. Check the pane or use a newer version")
+
+func needsLegacyQueue(sent []sentPrompt) bool {
+	for _, p := range sent {
+		if p.Pinned && p.Position.legacy() {
+			return true
+		}
+	}
+	return false
+}
+
+var errQueueWarnings = errors.New("this version cannot keep a Codex warning. Check the conversation and dismiss the warning, or use a newer version")
+
+var errQueueReceipts = errors.New("this version cannot preserve queued Codex prompts or their receipts. Use a version that supports Codex queue receipts")
+
+func (p *sentPrompt) needsReceipt() bool {
+	return p.Pinned || p.Expired || p.Position.Ticket != ""
+}
+
+func (d *Daemon) needsQueueReceipts() bool {
+	q := &d.queue
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for window, pq := range q.panes {
+		if d.paneProtocol(window) == agentproto.ProtocolCodex {
+			for _, e := range pq.entries {
+				if !e.mailWake {
+					return true
+				}
+			}
+		}
+	}
+	q.sent.mu.Lock()
+	defer q.sent.mu.Unlock()
+	for _, p := range q.sent.list {
+		if p.needsReceipt() {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *handoffDaemon) needsQueueReceipts() bool {
+	for i := range d.Queue.Sent {
+		if d.Queue.Sent[i].needsReceipt() {
+			return true
+		}
+	}
+	for _, pane := range d.Queue.Panes {
+		if d.ProtocolPanes[pane.Window] == agentproto.ProtocolCodex {
+			return true
+		}
+	}
+	return false
+}
+
+func (d *handoffDaemon) prepareLegacyQueue() map[string]string {
+	h := &d.Queue
+	if h.Receipts {
+		return nil
+	}
+	notices := make(map[string]string)
+	for _, stamp := range h.Typed {
+		if d.ProtocolPanes[stamp.Window] == agentproto.ProtocolCodex {
+			notices[stamp.Window] = uncertainPrompt
+		}
+	}
+	tickets := make(map[string]bool)
+	for i := range h.Sent {
+		p := &h.Sent[i]
+		if p.Position.Ticket != "" {
+			tickets[p.ID] = true
+			if p.Pinned {
+				delete(notices, p.Window)
+			}
+		}
+		if n := promptNumber(p.ID); p.Pinned && n != 0 && n <= h.Seq && h.Seq-n >= sentPromptsKept {
+			p.Expired = true
+			p.Words, p.First = "", ""
+			notices[p.Window] = "The previous version may have discarded some prompt IDs. Check the Codex conversation before you send a prompt again."
+		}
+	}
+	for _, pane := range h.Panes {
+		if d.ProtocolPanes[pane.Window] != agentproto.ProtocolCodex {
+			continue
+		}
+		for i := range pane.Entries {
+			e := &pane.Entries[i]
+			if e.Stalled && e.Asks == "" && !tickets[e.ID] {
+				e.Asks = asksTyped
+				delete(notices, pane.Window)
+			}
+		}
+	}
+	return notices
+}
+
 type handoffQueue struct {
-	Seq   uint64              `json:"seq,omitempty"`
-	Panes []handoffQueuePane  `json:"panes,omitempty"`
-	Typed []handoffQueueTyped `json:"typed,omitempty"`
-	Sent  []sentPrompt        `json:"sent,omitempty"`
+	Receipts bool                `json:"receipts,omitempty"`
+	Seq      uint64              `json:"seq,omitempty"`
+	Panes    []handoffQueuePane  `json:"panes,omitempty"`
+	Typed    []handoffQueueTyped `json:"typed,omitempty"`
+	Sent     []sentPrompt        `json:"sent,omitempty"`
 
 	Mailing map[string]string `json:"mailing,omitempty"`
 }
@@ -129,7 +230,7 @@ func (q *agentQueues) submitted(e *queueEntry) {
 func (q *agentQueues) handoffState() handoffQueue {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	out := handoffQueue{Seq: q.seq, Sent: q.sent.snapshot(), Mailing: maps.Clone(q.mailing)}
+	out := handoffQueue{Receipts: true, Seq: q.seq, Sent: q.sent.handoff(), Mailing: maps.Clone(q.mailing)}
 	stamps := make(map[string]typedStamp, len(q.typed))
 	for window, st := range q.typed {
 		stamps[window] = st
@@ -137,7 +238,7 @@ func (q *agentQueues) handoffState() handoffQueue {
 	for window, pq := range q.panes {
 		rec := handoffQueuePane{Window: window, Session: pq.session, SID: pq.sid}
 		for _, e := range pq.entries {
-			if e.submitted > 0 && e.state == queueDelivering {
+			if e.delivery == nil && e.submitted > 0 && e.state == queueDelivering {
 				stamps[window] = typedStamp{at: e.submitted, session: pq.session}
 				continue
 			}
@@ -192,7 +293,7 @@ func (e *queueEntry) handoffRecord() handoffQueueEntry {
 }
 
 func (r *handoffQueueEntry) saveSubmission(e *queueEntry) {
-	if e.submissionUnknown || e.state == queueDelivering && e.submitted == 0 {
+	if e.submissionUnknown || e.state == queueDelivering && e.submitted == 0 && e.delivery == nil {
 		r.SubmissionUnknown = true
 		return
 	}
@@ -204,7 +305,14 @@ func (q *agentQueues) restore(in handoffQueue) {
 	defer q.mu.Unlock()
 	q.seq, q.mailing = in.Seq, in.Mailing
 	for _, p := range in.Sent {
-		q.sent.add(p)
+		if p.Expired {
+			q.sent.add(p)
+		}
+	}
+	for _, p := range in.Sent {
+		if !p.Expired {
+			q.sent.add(p)
+		}
 	}
 	for _, st := range in.Typed {
 		q.stampLocked(st.Window, st.Session, st.At)
@@ -264,12 +372,24 @@ func (q *agentQueues) restorePaneLocked(rec *handoffQueuePane) {
 			e.state = queueAsks
 		case r.Stalled:
 			e.state = queueStalled
+			if p, ok := q.sent.get(e.id); ok && (p.Position.Ticket != "" || p.Position.legacy()) {
+				e.delivery = newProtocolDelivery(p.Position)
+				if e.submitted == 0 {
+					e.submissionUnknown = true
+				}
+				if !p.Position.legacy() {
+					q.sent.stalled(e.id)
+				}
+			}
 		}
 		for _, p := range r.Parts {
 			e.parts = append(e.parts, queuePart{Kind: p.Kind, Text: string(p.Text), N: p.N, Data: p.Data})
 		}
 		for _, s := range r.Typed {
 			e.typed = append(e.typed, string(s))
+		}
+		if e.delivery != nil && e.delivery.pos.legacy() {
+			q.restoreLegacyQuestion(rec.Window, e)
 		}
 		pq.entries = append(pq.entries, e)
 		pq.bytes += e.size
@@ -285,6 +405,21 @@ func (q *agentQueues) restorePaneLocked(rec *handoffQueuePane) {
 	q.panes[rec.Window] = pq
 }
 
+func (q *agentQueues) restoreLegacyQuestion(window string, e *queueEntry) {
+	p, ok := q.sent.get(e.id)
+	if !ok || !p.Pinned || !p.Expired || p.Window != window || p.At == 0 || p.First != "" {
+		return
+	}
+	text := e.text
+	if len(e.parts) != 0 {
+		if len(e.typed) == 0 {
+			return
+		}
+		text = strings.Join(e.typed, "")
+	}
+	q.sent.typingAt(e.id, text, time.Unix(0, p.At), p.Position)
+}
+
 func (d *Daemon) resumeQueues() {
 	type stalledEntry struct {
 		window  string
@@ -293,7 +428,7 @@ func (d *Daemon) resumeQueues() {
 		at      int64
 	}
 	q := &d.queue
-	var gone, windows []string
+	var gone, windows, protocol []string
 	var stalled []stalledEntry
 	q.mu.Lock()
 	of := map[string]string{}
@@ -315,6 +450,10 @@ func (d *Daemon) resumeQueues() {
 	q.mu.Lock()
 	for window, pq := range q.panes {
 		if len(pq.entries) > 0 && pq.entries[0].state == queueStalled && pq.entries[0].unwatch == nil {
+			if pq.entries[0].delivery != nil {
+				protocol = append(protocol, window)
+				continue
+			}
 			s := stalledEntry{window: window, e: pq.entries[0], unwatch: make(chan struct{}), at: q.typed[window].at}
 			s.e.unwatch = s.unwatch
 			stalled = append(stalled, s)
@@ -343,6 +482,13 @@ func (d *Daemon) resumeQueues() {
 			summary = d.attention.openQueueStalled(sess.Name(), target)
 		}
 		go d.watchStalledQueue(sess, s.window, s.e, s.unwatch, gate, summary)
+	}
+	for _, window := range protocol {
+		if sess := d.sessionHolding(window); sess != nil {
+			if w, ok := findWindowStatePtr(sess.GetState(), window); ok {
+				d.resumeProtocolQueue(sess, w)
+			}
+		}
 	}
 	d.publishQueued(windows...)
 }

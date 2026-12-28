@@ -96,7 +96,7 @@ func TestEnterNeedsProofToHold(t *testing.T) {
 			case "mouse":
 				extra = "\x1b[<0;1;1M"
 			}
-			outcome, why, _, _ := p.d.typePromptGuarded(p.sess, p.window, []string{enterRuleText}, nil, use, nil, nil, "")
+			outcome, why, _, _ := p.d.typePromptGuarded(p.sess, p.window, []string{enterRuleText}, nil, use, nil, nil, "", nil)
 			<-typed
 			want := paste + extra
 			if tc.held == "" {

@@ -409,6 +409,12 @@ func activityEntryOf(r *AgentActivityReport) AgentActivityEntry {
 }
 
 func (d *Daemon) recordAgentActivity(sess *Session, windowID string, r *AgentActivityReport, state AgentState) bool {
+	if r.Turn != nil && r.Turn.QueueDraft != "" {
+		if d.paneProtocol(windowID) == agentproto.ProtocolCodex {
+			d.queue.protocolReceipt(windowID, r.Turn, r.reporterPID)
+		}
+		return true
+	}
 	e := activityEntryOf(r)
 	m := activityMetaFor(e, r.Model, state)
 	if r.conversation != "" {

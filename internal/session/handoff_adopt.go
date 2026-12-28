@@ -104,6 +104,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	}
 	d.agents.restore(m.Daemon.Mail, ids)
 	d.restoreHolds(m.Daemon.Holds)
+	queueNotices := m.Daemon.prepareLegacyQueue()
 	d.queue.restore(m.Daemon.Queue)
 	d.restoreBuffers(m.Daemon.Buffers)
 	d.restoreWindowRecords(m.Daemon)
@@ -217,6 +218,13 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.checkRestoredHolds()
 	d.loadStores(&m.Daemon)
 	d.syncInheritedSaves()
+	for window, notice := range queueNotices {
+		if sess := d.sessionHolding(window); sess != nil {
+			if w, ok := findWindowStatePtr(sess.GetState(), window); ok {
+				d.attention.openNotice(sess.Name(), w, notice)
+			}
+		}
+	}
 	d.prevMu.Lock()
 	defer d.prevMu.Unlock()
 	d.serve()

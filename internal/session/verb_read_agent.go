@@ -420,6 +420,23 @@ func (d *Daemon) noteProtocolTurn(window string, r *agentproto.TurnRecord, pid i
 		Key: printableClaim(r.Key, 64), Harness: d.protocolHarness(window), Conversation: printableClaim(r.Conversation, 128),
 		Question: attentionText(r.Question, 4*activityTextMax), AskedAt: now, Detail: printableLine(oneline.Clip(r.Detail)),
 	}
+	queued := strings.HasPrefix(t.Key, "qs.")
+	finishOnly := false
+	if queued {
+		if r.QueueDraft != "" || r.Key != t.Key || r.Conversation != t.Conversation || pid <= 0 || t.Conversation == "" {
+			return
+		}
+		if p, ok := d.queue.sent.byTicket(t.Key); ok {
+			if p.Window != window || !p.Position.matches(t) {
+				return
+			}
+		} else {
+			if r.Stop == "" {
+				return
+			}
+			finishOnly = true
+		}
+	}
 	t.joinSelf()
 	if r.Stop != "" {
 		answer, cut := oneline.KeepEnd(strings.TrimSpace(transcriptText(r.Answer)), transcriptview.LongTextMax)
@@ -435,12 +452,24 @@ func (d *Daemon) noteProtocolTurn(window string, r *agentproto.TurnRecord, pid i
 			t.End = transcriptview.EndAnswered
 		}
 	}
-	d.protoTurns.add(window, t)
+	d.protoTurns.record(window, t, finishOnly)
+	if queued && !finishOnly {
+		d.queue.protocolReceipt(window, r, pid)
+	} else if !queued {
+		d.legacyReceipt(window)
+	}
 }
 
 func (p *protocolTurns) add(window string, t ReadAgentTurn) {
+	p.record(window, t, false)
+}
+
+func (p *protocolTurns) record(window string, t ReadAgentTurn, finishOnly bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if finishOnly && p.panes[window] == nil {
+		return
+	}
 	if p.panes == nil {
 		p.panes = make(map[string]*protocolHistory)
 	}
@@ -458,12 +487,18 @@ func (p *protocolTurns) add(window string, t ReadAgentTurn) {
 		}
 	}
 	if i := matchIdx; i >= 0 {
+		if strings.HasPrefix(t.Key, "qs.") && (turns[i].reporterPID != t.reporterPID || turns[i].Conversation != t.Conversation) {
+			return
+		}
 		if turns[i].End != "" || t.End == "" {
 			return
 		}
 		t.AskedAt, t.asks = turns[i].AskedAt, turns[i].asks
 		turns[i] = t
 	} else {
+		if finishOnly {
+			return
+		}
 		if t.End == "" {
 			h.Current = t.Conversation
 		}

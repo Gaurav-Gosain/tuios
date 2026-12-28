@@ -153,6 +153,7 @@ var handoffFields = []struct {
 		"settled by the upgrade before it writes": "typing taken disabled",
 		"carried with the mail, as a wake":        "mailWake claim",
 		"proof of the draft in the old pane":      "retry",
+		"rebuilt from the saved prompt position":  "delivery",
 		"worked out again":                        "heldAt told waits waitAt asked smallN question marked",
 	}},
 	{paneQueue{}, "session sid entries bytes", map[string]string{
@@ -220,7 +221,7 @@ func TestEveryDaemonFieldIsCarriedOrNamed(t *testing.T) {
 			t.Errorf("streamEvent.%s is unexported, so the ring's JSON drops it in a live upgrade; carry it in handoffEvents", f.Name)
 		}
 	}
-	for _, v := range []any{shellRecord{}, shellCommandRecord{}, eventCounters{}, resizeMark{}, childWaitRecord{}, protocolHistory{}, protocolControls{}, kittyReplayRecord{}} {
+	for _, v := range []any{shellRecord{}, shellCommandRecord{}, eventCounters{}, resizeMark{}, childWaitRecord{}, protocolHistory{}, protocolControls{}, sentPrompt{}, promptPosition{}, kittyReplayRecord{}} {
 		typ := reflect.TypeOf(v)
 		for i := range typ.NumField() {
 			if f := typ.Field(i); !f.IsExported() {

@@ -89,10 +89,17 @@ func runListAttention(sessionName, host string, kinds []string, selector string,
 
 func printAttentionList(w io.Writer, raw json.RawMessage, now time.Time) error {
 	var res struct {
-		Items []attentionRow `json:"items"`
+		Items    []attentionRow `json:"items"`
+		Warnings []attentionRow `json:"warnings"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
+	}
+	if err := printQueueWarnings(w, res.Warnings); err != nil {
+		return err
+	}
+	if len(res.Items) == 0 && len(res.Warnings) > 0 {
+		return nil
 	}
 	if len(res.Items) == 0 {
 		fmt.Fprintln(w, "Nothing is waiting for you.")

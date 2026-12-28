@@ -24,6 +24,10 @@ const (
 )
 
 type promptPosition struct {
+	Staged   bool   `json:"staged,omitempty"`
+	Ticket   string `json:"ticket,omitempty"`
+	PID      int    `json:"pid,omitempty"`
+	Thread   string `json:"thread,omitempty"`
 	Path     string `json:"path,omitempty"`
 	Offset   int64  `json:"offset,omitempty"`
 	After    string `json:"after,omitempty"`
@@ -31,6 +35,8 @@ type promptPosition struct {
 }
 
 type sentPrompt struct {
+	Expired  bool              `json:"expired,omitempty"`
+	Pinned   bool              `json:"pinned,omitempty"`
 	Digest   [sha256.Size]byte `json:"digest,omitzero"`
 	Position promptPosition    `json:"position,omitzero"`
 	ID       string            `json:"id"`
@@ -56,20 +62,56 @@ func promptWords(text string) string {
 	return strings.Join(strings.Fields(pasteMark().ReplaceAllString(transcriptText(text), " ")), " ")
 }
 
+func promptNumber(id string) uint64 {
+	n, _, _ := strings.Cut(strings.TrimPrefix(id, "q"), "-")
+	seq, _ := strconv.ParseUint(n, 10, 64)
+	return seq
+}
+
 func (s *sentPrompts) add(p sentPrompt) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.list = append(s.list, &p)
-	if over := len(s.list) - sentPromptsKept; over > 0 {
-		s.list = slices.Delete(s.list, 0, over)
+	i := len(s.list)
+	n := promptNumber(p.ID)
+	for i > 0 && n != 0 && !s.list[i-1].Expired && promptNumber(s.list[i-1].ID) > n {
+		i--
 	}
+	s.list = slices.Insert(s.list, i, &p)
+	oldest := len(s.list) - sentPromptsKept - 1
+	if oldest < 0 || s.list[oldest].Expired {
+		return
+	}
+	if old := s.list[oldest]; old.Pinned {
+		old.Expired = true
+		old.Words = ""
+		if !old.Position.legacy() {
+			old.First = ""
+		}
+	} else {
+		s.list = slices.Delete(s.list, oldest, oldest+1)
+	}
+}
+
+func (s *sentPrompts) pin(p sentPrompt) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := s.indexLocked(p.ID); i >= 0 {
+		s.list[i].Pinned = true
+		return
+	}
+	p.Pinned, p.Expired = true, true
+	s.list = slices.Insert(s.list, 0, &p)
 }
 
 func (s *sentPrompts) update(id string, f func(*sentPrompt)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := s.indexLocked(id); i >= 0 {
-		f(s.list[i])
+		p := s.list[i]
+		f(p)
+		if p.Expired && !p.Pinned {
+			s.list = slices.Delete(s.list, i, i+1)
+		}
 	}
 }
 
@@ -113,8 +155,12 @@ func (s *sentPrompts) typingAt(id, text string, at time.Time, pos promptPosition
 	}
 	first = first[:min(len(first), sentWordsMax)]
 	s.update(id, func(p *sentPrompt) {
-		p.Words, p.First, p.Cut, p.Digest = words, first, cut, digest
-		p.At, p.Position = at.UnixNano(), pos
+		if !p.Expired {
+			p.Words, p.First, p.Cut, p.Digest = words, first, cut, digest
+		} else if pos.legacy() {
+			p.First = first
+		}
+		p.At, p.Position, p.Pinned = at.UnixNano(), pos, pos.Ticket != "" || pos.legacy()
 	})
 }
 
@@ -151,12 +197,28 @@ func (s *sentPrompts) get(id string) (sentPrompt, bool) {
 	return sentPrompt{}, false
 }
 
+func (s *sentPrompts) byTicket(ticket string) (sentPrompt, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.list {
+		if p.Position.Ticket == ticket {
+			return *p, true
+		}
+	}
+	return sentPrompt{}, false
+}
+
 func (s *sentPrompts) typedInto(window string) []sentPrompt {
+	return s.typedFor(window, "")
+}
+
+func (s *sentPrompts) typedFor(window, legacyID string) []sentPrompt {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []sentPrompt
 	for _, p := range s.list {
-		if p.Window == window && p.At > 0 {
+		private := legacyID != "" && p.ID == legacyID && p.Pinned && p.Position.legacy()
+		if (!p.Expired || private) && p.Window == window && p.At > 0 {
 			out = append(out, *p)
 		}
 	}
@@ -165,6 +227,10 @@ func (s *sentPrompts) typedInto(window string) []sentPrompt {
 }
 
 func (s *sentPrompts) snapshot() []sentPrompt {
+	return slices.DeleteFunc(s.handoff(), func(p sentPrompt) bool { return p.Expired })
+}
+
+func (s *sentPrompts) handoff() []sentPrompt {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]sentPrompt, len(s.list))
@@ -262,7 +328,7 @@ type promptRecord struct {
 
 func (p *sentPrompt) accepts(r promptRecord, protocol bool, indices map[string]int) bool {
 	pos := p.Position
-	if p.Dropped != "" || r.words == "" || (r.ask.At != 0 || pos == (promptPosition{})) && r.ask.At < p.floor() {
+	if pos.Ticket != "" || protocol && strings.HasPrefix(r.ask.Key, "qs.") || p.Dropped != "" || r.words == "" || (r.ask.At != 0 || pos == (promptPosition{})) && r.ask.At < p.floor() {
 		return false
 	}
 	if protocol {
@@ -300,6 +366,10 @@ func (r promptRecord) assign(matches []int, i int) {
 	}
 }
 
+func (p promptPosition) matches(t ReadAgentTurn) bool {
+	return !p.Staged && p.Ticket != "" && p.Ticket == t.Key && p.PID > 0 && p.PID == t.reporterPID && p.Thread != "" && p.Thread == t.Conversation
+}
+
 func answeringTurn(sent []sentPrompt, id string, turns []ReadAgentTurn, protocol bool) int {
 	byID := make(map[string]int, len(sent))
 	matches := make([]int, len(sent))
@@ -309,6 +379,21 @@ func answeringTurn(sent []sentPrompt, id string, turns []ReadAgentTurn, protocol
 	want, ok := byID[id]
 	if !ok || sent[want].Dropped != "" {
 		return -1
+	}
+	if pos := sent[want].Position; pos.Ticket != "" {
+		if !protocol {
+			return -1
+		}
+		found := -1
+		for i, t := range turns {
+			if pos.matches(t) {
+				if found >= 0 {
+					return ambiguousTurn
+				}
+				found = i
+			}
+		}
+		return found
 	}
 	indices := make(map[string]int)
 	var records []promptRecord

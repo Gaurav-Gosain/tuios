@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -164,16 +165,32 @@ func runQueueList(w io.Writer, sessionName, window string, jsonOutput bool) erro
 		return printVerbResultOn(t, raw, true)
 	}
 	var res struct {
-		Session string     `json:"session"`
-		Entries []queueRow `json:"entries"`
+		Session  string         `json:"session"`
+		Entries  []queueRow     `json:"entries"`
+		Warnings []attentionRow `json:"warnings"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
-	return printQueueRows(w, res.Session+t.on(), res.Entries)
+	return printQueueRows(w, res.Session+t.on(), res.Entries, res.Warnings)
 }
 
-func printQueueRows(w io.Writer, where string, rows []queueRow) error {
+func printQueueWarnings(w io.Writer, warnings []attentionRow) error {
+	for _, it := range warnings {
+		if _, err := fmt.Fprintf(w, "%s/%s  %s\n", plainLine(it.Session), plainLine(it.Name), plainLine(it.Summary)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func printQueueRows(w io.Writer, where string, rows []queueRow, warnings []attentionRow) error {
+	if err := printQueueWarnings(w, warnings); err != nil {
+		return err
+	}
+	if len(rows) == 0 && len(warnings) > 0 {
+		return nil
+	}
 	if len(rows) == 0 {
 		_, err := fmt.Fprintf(w, "Nothing is queued in session %s.\n", plainLine(where))
 		return err
@@ -195,7 +212,9 @@ func printQueueRows(w io.Writer, where string, rows []queueRow) error {
 		return err
 	}
 	for _, r := range rows {
-		if r.Waits != "" {
+		if r.Waits != "" && !slices.ContainsFunc(warnings, func(it attentionRow) bool {
+			return it.Queued != "" && it.Queued == r.ID && it.Window == r.Window && it.Summary == r.Waits
+		}) {
 			if _, err := fmt.Fprintf(w, "%s waits: %s.\n", plainLine(r.ID), strings.TrimSuffix(plainLine(r.Waits), ".")); err != nil {
 				return err
 			}

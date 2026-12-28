@@ -68,6 +68,7 @@ type Session struct {
 	replyID string
 	final   finalMessage
 	turn    TurnRecord
+	draft   *queueDraft
 
 	conversation string
 	unrecorded   bool
@@ -132,8 +133,9 @@ type holdResult struct {
 }
 
 type turnResult struct {
-	res TurnResult
-	err error
+	unconfirmed bool
+	res         TurnResult
+	err         error
 }
 
 // Run runs the session until the person quits or the agent is gone. It
@@ -153,7 +155,8 @@ func (s *Session) Run(ctx context.Context) int {
 	}
 	keys := make(chan []key, 64)
 	go func() {
-		var p keyParser
+		_, codex := s.Agent.(*Codex)
+		p := keyParser{codex: codex}
 		buf := make([]byte, 4096)
 		for {
 			n, err := s.In.Read(buf)
@@ -271,6 +274,7 @@ func (s *Session) drain() {
 func (s *Session) onEvent(ev Event) {
 	switch e := ev.(type) {
 	case *Permission:
+		s.draft = nil
 		s.perms = append(s.perms, e)
 		if len(s.perms) == 1 {
 			s.showPermission()
@@ -295,6 +299,7 @@ func (s *Session) onEvent(ev Event) {
 		s.toolActivity(e)
 		s.write(s.r.event(e))
 	case AgentState:
+		s.draft = nil
 		s.onAgentState(e.State)
 	case Withdrawn:
 		s.onWithdrawn(e.Permission)
@@ -422,6 +427,10 @@ func (s *Session) endHold() {
 }
 
 func (s *Session) onKey(ctx context.Context, k key, turns chan turnResult) bool {
+	if s.queueKey(ctx, k, turns) {
+		return false
+	}
+	s.draft = nil
 	if k.kind == keySteer || k.kind == keyStop {
 		id, text, ok := strings.Cut(k.text, "\n")
 		if !ok || id == "" || id != s.turn.Key || len(s.perms) > 0 || len(s.buf) != 0 || s.work != workTurn {
@@ -528,16 +537,37 @@ func (s *Session) permissionKey(k key) bool {
 }
 
 func (s *Session) startTurn(ctx context.Context, text string, turns chan turnResult) {
+	s.launchTurn(ctx, text, turns, "")
+}
+
+func (s *Session) launchTurn(ctx context.Context, text string, turns chan turnResult, ticket string) {
 	s.work, _ = s.work.after(evPrompt)
 	s.reply.Reset()
 	s.write(s.r.prompt(text))
-	s.report("working", "", "", "")
-	s.recordConversation()
+	if ticket == "" {
+		s.report("working", "", "", "")
+		s.recordConversation()
+	}
 	if s.feed != nil && len(s.meta) > 0 {
 		s.feed.resync()
 	}
 	s.toolPhase = nil
-	s.activity(Activity{Event: ActivityPrompt, Text: RecordQuestion(text), Turn: s.beginRecord(text)})
+	open := s.beginRecord(text)
+	if ticket != "" {
+		open.Key, s.turn.Key = ticket, ticket
+		c := s.Agent.(*Codex)
+		c.preparePrompt()
+		go func() {
+			confirmed := false
+			res, err := c.prompt(ctx, text, func() {
+				confirmed = true
+				s.activity(Activity{Event: ActivityPrompt, Text: open.Question, Turn: open})
+			})
+			turns <- turnResult{res: res, err: err, unconfirmed: !confirmed}
+		}()
+		return
+	}
+	s.activity(Activity{Event: ActivityPrompt, Text: open.Question, Turn: open})
 	go func() {
 		res, err := s.Agent.Prompt(ctx, text)
 		turns <- turnResult{res: res, err: err}
@@ -575,7 +605,9 @@ func (s *Session) endTurn(t turnResult) {
 	if res.Stop != StopFinished {
 		end.Text = oneLine(firstOf(res.Detail, "turn "+res.Stop))
 	}
-	s.activity(end)
+	if !t.unconfirmed {
+		s.activity(end)
+	}
 }
 
 func (s *Session) setMeta(tokens map[string]string) {

@@ -72,7 +72,7 @@ func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, tim
 			return nil, verr
 		}
 	}
-	if !known || home == nil || home.ID != sess.ID {
+	if !known || p.Expired || home == nil || home.ID != sess.ID {
 		return nil, noPromptError(id, sess.Name())
 	}
 	if window != "" && window != p.Window {
@@ -180,6 +180,9 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 		return is(PromptAnswerGone, true, "The prompt left the queue. Check the pane before you send it again.")
 	}
 	turns, i, verr := d.turnsSince(sess, w, p)
+	if p.Position.legacy() && i >= 0 && !p.Position.legacySource(turns[i]) {
+		i = -1
+	}
 	if i == ambiguousTurn {
 		return is(PromptAnswerUnknown, true, "The conversation does not identify this prompt. To check the turns, run tuios read-agent "+paneArgs(sess, w.ID)+" --list 10")
 	}
@@ -191,9 +194,16 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 			return is(PromptAnswerGone, true, "The agent left the pane, and its conversation does not have the text.")
 		case asks:
 			return is(PromptAnswerAsks, stillAsks, peek)
+		case p.Position.legacy() && d.readDraftGate(sess, w).draft:
+			said.Taken, said.Proof = false, ""
+			return is(PromptAnswerNotTaken, p.Stalled, legacyDraft+look)
+		case p.Stalled && p.Position.Ticket != "":
+			return is(PromptAnswerUnknown, true, "The queued prompt stalled. The pane did not confirm a turn for this prompt."+look)
 		case p.Stalled:
 			return is(PromptAnswerNotTaken, true, "tuios typed the text, but the agent shows no sign that it took it. The text can still be in the input box."+look)
-		case p.Took && verr == nil && d.readDraftGate(sess, w).draft:
+		case p.Position.Ticket != "" && !p.Took:
+			return is(PromptAnswerUnknown, false, "The pane has not confirmed a turn for this prompt.")
+		case p.Position.Ticket == "" && p.Took && verr == nil && d.readDraftGate(sess, w).draft:
 			said.Taken, said.Proof = false, ""
 			return is(PromptAnswerNotTaken, age >= answerRecordLag, "The input box holds text, and the conversation of the agent does not have yours. It can still be in the box."+look)
 		case !p.Took:
