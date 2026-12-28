@@ -222,7 +222,7 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 
 ### Apps
 - **Desktop App (experimental)**: guios shows the sessions, panes and agents of the daemon in one window, on macOS, Linux and Windows ([docs](cmd/guios/README.md))
-- **Phone App (experimental)**: tuios-mobile shows the Inbox on Android. Answer approvals and open panes from the phone ([docs](cmd/tuios-mobile/README.md))
+- **[Phone app (early alpha)](docs/MOBILE.md)**. Install the Android app or build it for iPhone. See the [developer guide](cmd/tuios-mobile/README.md).
 
 ### Tiling
 - **BSP Tiling**: Binary Space Partitioning with spiral layout
