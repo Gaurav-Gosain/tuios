@@ -13,8 +13,11 @@ import (
 
 const flashTestMs = 1000
 
+const samplerPause = 20 * time.Millisecond
+
 type flashFrame struct {
 	at           time.Duration
+	paused       time.Duration
 	peak         int
 	lit          int
 	refLo, refHi int
@@ -76,8 +79,9 @@ func sampleFlashMid(t *testing.T, term *tuitest.Terminal, r0, r1, ref int, relea
 	cols, _ := term.Screen().Size()
 	var mid tuitest.Screen
 	type raw struct {
-		at    time.Duration
-		cells [][]tuitest.Color
+		at     time.Duration
+		paused time.Duration
+		cells  [][]tuitest.Color
 	}
 	var frames []raw
 	grounds := func(s tuitest.Screen) [][]tuitest.Color {
@@ -104,8 +108,13 @@ func sampleFlashMid(t *testing.T, term *tuitest.Terminal, r0, r1, ref int, relea
 	pre := grounds(term.Screen())
 	release()
 	start := time.Now()
-	lastChange := start
+	lastChange, lastLook := start, start
+	var paused time.Duration
 	for time.Since(start) < 3*flashTestMs*time.Millisecond {
+		if gap := time.Since(lastLook); gap > samplerPause {
+			paused += gap
+		}
+		lastLook = time.Now()
 		s := term.Screen()
 		if mid == nil && time.Since(start) >= flashTestMs*time.Millisecond/2 {
 			mid = s
@@ -113,7 +122,7 @@ func sampleFlashMid(t *testing.T, term *tuitest.Terminal, r0, r1, ref int, relea
 		cells := grounds(s)
 		waiting := len(frames) == 0 && same(cells, pre) && time.Since(start) < flashTestMs*time.Millisecond
 		if !waiting && (len(frames) == 0 || !same(cells, frames[len(frames)-1].cells)) {
-			frames = append(frames, raw{at: time.Since(start), cells: cells})
+			frames = append(frames, raw{at: time.Since(start), paused: paused, cells: cells})
 			lastChange = time.Now()
 		}
 		if time.Since(start) > flashTestMs*time.Millisecond && time.Since(lastChange) > 400*time.Millisecond {
@@ -129,7 +138,7 @@ func sampleFlashMid(t *testing.T, term *tuitest.Terminal, r0, r1, ref int, relea
 	}
 	out := make([]flashFrame, 0, len(frames))
 	for _, f := range frames {
-		ff := flashFrame{at: f.at, peak: -1, refLo: -1, refHi: -1}
+		ff := flashFrame{at: f.at, paused: f.paused, peak: -1, refLo: -1, refHi: -1}
 		best := settled
 		var art strings.Builder
 		ff.mask = make([][]bool, len(f.cells))
@@ -206,7 +215,7 @@ func checkSmoothSweep(t *testing.T, frames []flashFrame, textStart, textEnd int)
 	}
 	var worst time.Duration
 	for i := 1; i < len(lit); i++ {
-		worst = max(worst, lit[i].at-lit[i-1].at)
+		worst = max(worst, lit[i].at-lit[i-1].at-(lit[i].paused-lit[i-1].paused))
 	}
 	if worst > 120*time.Millisecond {
 		t.Errorf("the sweep stalled for %v between two frames", worst)

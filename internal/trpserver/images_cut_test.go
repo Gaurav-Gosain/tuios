@@ -60,29 +60,38 @@ func feedUnterminated(size int) {
 	}
 }
 
+func appendUnterminated(size int) []byte {
+	data := append([]byte("\x1b_Ga=T,f=100;"), bytes.Repeat([]byte("QUFB"), size/4)...)
+	var hold []byte
+	for off := 0; off < len(data); off += 4096 {
+		hold = append(hold, data[off:min(off+4096, len(data))]...)
+	}
+	return hold
+}
+
 // TestImageCutCostIsLinear is a perf budget. A program in a pane prints one
 // APC that never ends, and the PTY hands it to the server in 4 KiB reads.
-// The cutter must take time in proportion to the bytes: the cost per byte
-// of 8 MiB may be at most 3 times the cost per byte of 1 MiB. A cutter that
-// copies and scans its whole hold on each read costs about 8 times as much
-// per byte at 8 MiB, and took 2.9 s for it.
+// The cutter must take time in proportion to the bytes. The yardstick is a
+// plain append of the same reads, which has the same memory traffic, so the
+// size of the CPU cache does not count. A cutter that copies and scans its
+// whole hold on each read takes over 100 times as long as the append.
 func TestImageCutCostIsLinear(t *testing.T) {
 	if testing.Short() {
 		t.Skip("timing budget")
 	}
-	perByte := func(size int) float64 {
-		best := time.Duration(1 << 62)
-		for range 3 {
-			start := time.Now()
-			feedUnterminated(size)
-			best = min(best, time.Since(start))
-		}
-		return float64(best) / float64(size)
+	const size = 8 << 20
+	feed, plain := time.Duration(1<<62), time.Duration(1<<62)
+	for range 5 {
+		start := time.Now()
+		appendUnterminated(size)
+		plain = min(plain, time.Since(start))
+		start = time.Now()
+		feedUnterminated(size)
+		feed = min(feed, time.Since(start))
 	}
-	small, large := perByte(1<<20), perByte(8<<20)
-	t.Logf("cost per byte: %.2f ns at 1 MiB, %.2f ns at 8 MiB", small, large)
-	if large > 3*small {
-		t.Fatalf("8 MiB of one APC cost %.2f ns per byte, over 3 times the %.2f ns at 1 MiB: the cutter is not linear", large, small)
+	t.Logf("8 MiB of one APC: %v in the cutter, %v in a plain append", feed, plain)
+	if feed > 10*plain {
+		t.Fatalf("8 MiB of one APC took %v, over 10 times the %v of a plain append: the cutter is not linear", feed, plain)
 	}
 }
 
