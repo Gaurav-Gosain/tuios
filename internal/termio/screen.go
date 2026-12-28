@@ -60,11 +60,11 @@ type Screen struct {
 	saved    ttymode.Mode
 	handed   *Handed
 
-	environ   []string
-	profile   colorprofile.Profile
-	output    Output
-	graphemes bool
-	sideways  bool
+	environ    []string
+	profile    colorprofile.Profile
+	output     Output
+	graphemes  bool
+	skipScroll bool
 }
 
 // Output says how the bytes reach the terminal, which decides how the diff
@@ -355,10 +355,9 @@ func (s *Screen) Resized() {
 	s.cf.enc.Invalidate()
 }
 
-// Sideways says whether the frames staged from now on move sideways, as a
-// workspace slide does. No row of such a frame moved up or down, so the diff
-// skips the scroll optimizer, which hashes every row to look for one.
-func (s *Screen) Sideways(v bool) { s.sideways = v }
+// SkipScroll disables host scrolling for frames with independently placed
+// graphics or a horizontal slide. Host scroll commands also move graphics.
+func (s *Screen) SkipScroll(v bool) { s.skipScroll = v }
 
 func (s *Screen) diff(buf *cell.Buffer) {
 	w, h := buf.W, buf.H
@@ -384,7 +383,7 @@ func (s *Screen) diff(buf *cell.Buffer) {
 	if changed == 0 {
 		return
 	}
-	if s.sideways {
+	if s.skipScroll {
 		s.cf.enc.Caps &^= cell.CapScroll
 	} else {
 		s.cf.enc.Caps = encoderCaps(s.environ, s.output, s.profile)

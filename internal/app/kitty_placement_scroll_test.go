@@ -1,13 +1,17 @@
 package app
 
 import (
+	"bytes"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	"github.com/Gaurav-Gosain/tuios/internal/termio"
+	"github.com/charmbracelet/colorprofile"
 	"tuios.dev/vt"
 )
 
@@ -195,5 +199,96 @@ func TestKittyPlacementScrolledOffTheAltScreenIsDropped(t *testing.T) {
 	writePane(t, win, "\n")
 	if _, ok := placementRows(t, m, win)[7]; ok {
 		t.Fatal("an image scrolled off the top of the alternate screen is still placed")
+	}
+}
+
+func TestHostScrollWithKittyPlacement(t *testing.T) {
+	for _, kind := range []string{"image", "remote video"} {
+		t.Run(kind, func(t *testing.T) {
+			m, win := newScrollKittyOS(t, 0)
+			other := newTestWindow(t, "other-0001", 82, 26)
+			other.Workspace = win.Workspace + 1
+			m.Windows = append(m.Windows, other)
+			m.installPassthroughs(other)
+
+			var host, graphics bytes.Buffer
+			m.UseScreen(&host, []string{"TERM=xterm-kitty"}, colorprofile.TrueColor, termio.Output{Raw: true})
+			t.Cleanup(m.CloseScreen)
+			kp := m.KittyPassthrough
+			kp.hostOut = &graphics
+			scroll := regexp.MustCompile("\x1b\\[[0-9]*[ST]")
+			offset := 0
+			draw := func(wantScroll bool) {
+				t.Helper()
+				pane := m.Windows[m.FocusedWindow]
+				m.CurrentWorkspace = pane.Workspace
+				host.Reset()
+				graphics.Reset()
+				var lines strings.Builder
+				for y := 1; y <= 22; y++ {
+					fmt.Fprintf(&lines, "\x1b[%d;1HDocument line %02d", y, y+offset)
+				}
+				writePane(t, pane, lines.String())
+				pane.MarkContentDirty()
+				m.renderSkipped = false
+				_ = m.View()
+				m.screen.Commit()
+				m.screen.Sync()
+				if got := scroll.Match(host.Bytes()); got != wantScroll {
+					t.Errorf("offset %d: host scroll = %t, want %t, output %q", offset, got, wantScroll, host.Bytes())
+				}
+				offset += 3
+			}
+
+			draw(false)
+			draw(true)
+			if kind == "image" {
+				placeScrollTestImage(t, other, 19, 10, 20)
+			} else {
+				kp.remoteVideo[other.ID] = map[uint32]*remoteVideoState{
+					kp.getOrAllocateHostID(other.ID, 19): {guestX: 20, guestY: 10, cols: 2, rows: 2},
+				}
+			}
+			draw(true)
+			placeScrollTestImage(t, win, 7, 10, 20)
+			draw(false)
+			writePane(t, win, "\x1b_Ga=d,d=I,i=7,q=2\x1b\\")
+			draw(true)
+
+			m.FocusedWindow = 1
+			draw(false)
+			if !bytes.Contains(graphics.Bytes(), []byte("a=p")) {
+				t.Fatal("the host did not place the image on the new workspace")
+			}
+			draw(false)
+			m.Resizing = true
+			draw(true)
+			m.Resizing = false
+			draw(false)
+			m.FocusedWindow = 0
+			draw(true)
+			m.FocusedWindow = 1
+			draw(false)
+			writePane(t, other, "\x1b_Ga=d,d=I,i=19,q=2\x1b\\")
+			draw(true)
+			if kp.HasPlacements() {
+				t.Error("the host still tracks an image after the last deletion")
+			}
+		})
+	}
+}
+
+func TestDeleteRemoteVideoPlacement(t *testing.T) {
+	for _, target := range []string{"i,i=19", "I,i=19", "a", "A"} {
+		t.Run(target, func(t *testing.T) {
+			m, win := newScrollKittyOS(t, 0)
+			kp := m.KittyPassthrough
+			id := kp.getOrAllocateHostID(win.ID, 19)
+			kp.remoteVideo[win.ID] = map[uint32]*remoteVideoState{id: {cols: 2, rows: 2}}
+			writePane(t, win, "\x1b_Ga=d,d="+target+",q=2\x1b\\")
+			if kp.HasPlacements() {
+				t.Error("the video placement survived deletion")
+			}
+		})
 	}
 }

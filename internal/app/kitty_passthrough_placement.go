@@ -417,6 +417,32 @@ func (kp *KittyPassthrough) HasPlacements() bool {
 	return false
 }
 
+func (kp *KittyPassthrough) hasVisiblePlacements() bool {
+	if kp == nil {
+		return false
+	}
+	kp.mu.Lock()
+	defer kp.mu.Unlock()
+	if !kp.enabled || kp.overlayActive {
+		return false
+	}
+	for _, placements := range kp.placements {
+		for _, p := range placements {
+			if !p.Hidden {
+				return true
+			}
+		}
+	}
+	for _, ids := range kp.remoteVideo {
+		for _, st := range ids {
+			if !st.hidden {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // SetOverlayActive is called every frame with whether a full-screen overlay
 // (help, command palette, etc.) is showing. Entering an overlay hides the
 // self-placed video images (a=d with d=i, which drops the placement but keeps

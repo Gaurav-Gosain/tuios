@@ -1380,10 +1380,20 @@ func (kp *KittyPassthrough) forwardDelete(cmd *vt.KittyCommand, windowID string)
 	switch cmd.Delete {
 	case vt.KittyDeleteAll, 0:
 		kp.deleteAllWindowPlacements(windowID)
+		if ids := kp.remoteVideo[windowID]; len(ids) > 0 {
+			for hostID := range ids {
+				kp.deleteOnePlacement(&PassthroughPlacement{HostImageID: hostID})
+			}
+			delete(kp.remoteVideo, windowID)
+			kp.forgetFrameHashes(windowID)
+		}
 
 	case vt.KittyDeleteByID:
 		if hostID, ok := kp.imageIDMap[windowID][cmd.ImageID]; ok {
 			kp.deleteImagePlacements(windowID, hostID, cmd.PlacementID)
+			if cmd.PlacementID == 0 {
+				delete(kp.remoteVideo[windowID], hostID)
+			}
 			kp.forgetFrameHashes(windowID)
 			kittyPassthroughLog("forwardDelete: deleted guestID=%d (hostID=%d)", cmd.ImageID, hostID)
 		}
@@ -1392,6 +1402,7 @@ func (kp *KittyPassthrough) forwardDelete(cmd *vt.KittyCommand, windowID string)
 		if hostID, ok := kp.imageIDMap[windowID][cmd.ImageID]; ok {
 			left := cmd.PlacementID != 0 && kp.deleteImagePlacements(windowID, hostID, cmd.PlacementID)
 			if !left {
+				delete(kp.remoteVideo[windowID], hostID)
 				for k := range kp.placements[windowID] {
 					if k.host == hostID {
 						kp.dropPlacement(windowID, k)

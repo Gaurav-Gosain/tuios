@@ -912,6 +912,9 @@ func (m *OS) View() tea.View {
 
 	if !m.renderSkipped {
 		m.flushGraphicsForView()
+		if m.screen != nil {
+			m.screen.SkipScroll(m.wsSlide.running() || m.KittyPassthrough.hasVisiblePlacements())
+		}
 		if !composed && m.PostRenderWriter != nil {
 			m.PostRenderWriter.FlushIfDrawn()
 		}
