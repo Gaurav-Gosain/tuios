@@ -434,10 +434,7 @@ func askedText(s string) (text string, local, skip bool) {
 			return "", false, true
 		}
 	}
-	if _, name, ok := strings.Cut(s, "<command-name>"); ok && strings.HasPrefix(s, "<command-") {
-		name, _, _ = strings.Cut(name, "</command-name>")
-		_, args, _ := strings.Cut(s, "<command-args>")
-		args, _, _ = strings.Cut(args, "</command-args>")
+	if name, args, ok := slashCommand(s); ok {
 		s, local = strings.TrimSpace(name+" "+args), true
 	}
 	return s, local, false

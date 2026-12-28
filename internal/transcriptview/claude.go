@@ -22,7 +22,10 @@ type ccRecord struct {
 	UUID        string `json:"uuid"`
 	IsSummary   bool   `json:"isCompactSummary"`
 	IsAPIError  bool   `json:"isApiErrorMessage"`
-	Attachment  struct {
+	Origin      struct {
+		Kind string `json:"kind"`
+	} `json:"origin"`
+	Attachment struct {
 		Type   string    `json:"type"`
 		Prompt ccContent `json:"prompt"`
 	} `json:"attachment"`
@@ -129,10 +132,21 @@ func (c *ccResultContent) UnmarshalJSON(b []byte) error {
 }
 
 type ccToolUseResult struct {
-	FilePath        string    `json:"filePath"`
-	Type            string    `json:"type"`
-	StructuredPatch []ccPatch `json:"structuredPatch"`
-	File            struct {
+	NumMatches        *int           `json:"numMatches"`
+	NumFiles          *int           `json:"numFiles"`
+	Results           []any          `json:"results"`
+	Answers           map[string]any `json:"answers"`
+	AgentID           string         `json:"agentId"`
+	Status            string         `json:"status"`
+	TotalDurationMS   int64          `json:"totalDurationMs"`
+	TotalToolUseCount int            `json:"totalToolUseCount"`
+	ExitCode          *int           `json:"exitCode"`
+	DurationMS        int64          `json:"durationMs"`
+	FilePath          string         `json:"filePath"`
+	Type              string         `json:"type"`
+	StructuredPatch   []ccPatch      `json:"structuredPatch"`
+	File              struct {
+		NumLines   *int `json:"numLines"`
 		Dimensions struct {
 			OriginalWidth  int `json:"originalWidth"`
 			OriginalHeight int `json:"originalHeight"`
@@ -228,6 +242,14 @@ func claudeLine(r *reader, line []byte, off int64) (decoded, bool) {
 			return decoded{entries: []Entry{{ID: offID(off, 0), Kind: kindTurnEnd, At: parseAt(rec.Timestamp)}}}, true
 		}
 	}
+	if !r.opts.marks && !rec.IsSidechain && (rec.Type == "system" || rec.IsSummary || rec.IsAPIError || rec.Type == "progress") {
+		obj, _ := parseObj(line)
+		e, ok := claudeEvent(&rec, obj)
+		if ok {
+			e.ID, e.At = offID(off, 0), parseAt(rec.Timestamp)
+			return decoded{entries: []Entry{e}}, true
+		}
+	}
 	return decoded{entries: r.recordEntries(&rec, off)}, true
 }
 
@@ -261,6 +283,9 @@ func (r *reader) recordEntries(rec *ccRecord, off int64) []Entry {
 			}
 		} else if e.Role == RoleUser {
 			e.Key = rec.UUID
+			if e.Kind == KindText && (rec.Origin.Kind == "task-notification" || rec.Origin.Kind == "auto-continuation") {
+				e.By = ByNotice
+			}
 		}
 		out = append(out, e)
 		if b.Type == "tool_result" {
@@ -287,7 +312,7 @@ const resultImagesMax = 8
 func resultImages(out []Entry, rec *ccRecord, b *ccBlock, id string, at int64) []Entry {
 	imgs := b.Content.images
 	for _, src := range imgs[:min(len(imgs), resultImagesMax)] {
-		e := Entry{ID: id + "." + strconv.Itoa(src.at), At: at, Role: RoleTool, Kind: KindText, Text: "[image]", ToolID: b.ToolUseID}
+		e := Entry{ID: id + "." + strconv.Itoa(src.at), At: at, Role: RoleTool, Kind: KindText, Text: "[image]", ToolID: cleanToolID(b.ToolUseID)}
 		if src.Type == "base64" && imageType(src.MediaType) {
 			e.Image = &Image{MediaType: src.MediaType}
 			if dim := rec.ToolUseResult.File.Dimensions; len(imgs) == 1 && dim.OriginalWidth > 0 && dim.OriginalHeight > 0 {
@@ -340,17 +365,53 @@ func rawText(s string) *rawEntry {
 }
 
 func (r *reader) toolResult(rec *ccRecord, b *ccBlock) Entry {
-	e := Entry{Role: RoleTool, Kind: KindToolResult, ToolID: b.ToolUseID, Status: StatusOK}
 	content := b.Content.text
-	if b.IsError {
-		e.Status = StatusError
-		if reason, ok := declined(content); ok {
-			e.Status, content = StatusDeclined, reason
+	reason, denied := declined(content)
+	if b.IsError && denied {
+		content = reason
+	}
+	e := resultEntry(b.ToolUseID, content, b.IsError && !denied)
+	if b.IsError && denied {
+		e.Status = StatusDeclined
+	}
+	u := rec.ToolUseResult
+	e.Created = u.Type == "create"
+	if u.File.NumLines != nil {
+		e.OutputLines = u.File.NumLines
+	}
+	e.Questions = answers(u.Answers)
+	if u.NumMatches != nil || u.NumFiles != nil {
+		e.Matches = &Matches{Places: u.NumMatches, Files: u.NumFiles}
+	}
+	if u.Results != nil {
+		count := 0
+		for _, part := range u.Results {
+			o := asObj(part)
+			if o.str("url") != "" {
+				count++
+			}
+			for _, item := range o.list("content") {
+				if asObj(item).str("url") != "" {
+					count++
+				}
+			}
+		}
+		if count > 0 || len(u.Results) == 0 {
+			e.Matches = &Matches{Web: &count}
 		}
 	}
-	text, cutLines := headLines(content, ResultLines)
-	text, cutBytes := cutString(text, rawTextMax)
-	e.raw = &rawEntry{text: text, textCut: cutLines || cutBytes}
+	if u.AgentID != "" || u.TotalToolUseCount > 0 {
+		e.Helper = &Helper{ID: u.AgentID, State: u.Status, Steps: u.TotalToolUseCount, DurationMS: u.TotalDurationMS}
+	}
+	e.ExitCode = rec.ToolUseResult.ExitCode
+	if e.ExitCode != nil && *e.ExitCode != 0 && e.Status != StatusDeclined {
+		e.Status = StatusError
+	}
+	if b.IsError && e.ExitCode == nil && strings.HasPrefix(content, "Exit code ") {
+		line, _, _ := strings.Cut(content, "\n")
+		e.commandResult("Exit code: " + line[len("Exit code "):])
+	}
+	e.DurationMS = rec.ToolUseResult.DurationMS
 	if e.Status == StatusOK && agentchart.IsResult(content) {
 		e.raw.drew = content
 	}
@@ -391,16 +452,21 @@ func (r *reader) toolCall(b *ccBlock) Entry {
 	raw := &rawEntry{}
 	raw.tool, _ = cutString(oneLine(b.Name), 4*toolMax)
 	raw.target, _ = cutString(oneLine(target(b.Name, in)), 4*targetMax)
-	e := Entry{Role: RoleAssistant, Kind: KindToolCall, ToolID: b.ID, raw: raw}
+	e := Entry{Role: RoleAssistant, Kind: KindToolCall, ToolID: cleanToolID(b.ID), raw: raw}
 	var args jobj
-	if strings.Contains(b.Name, "tuios_") {
+	action := ToolAction(b.Name, false)
+	if strings.Contains(b.Name, "tuios_") || action == ActionWait || action == ActionQuestion || action == ActionHelper {
 		args, _ = parseObj(b.Input)
+		toolDetails(&e, b.Name, args)
 	}
 	raw.calls = AgentCallsOf(b.Name, in.Command, args)
 	if agentchart.IsCall(b.Name) {
 		raw.ask = b.Input
 	}
 	switch b.Name {
+	case "Bash":
+		raw.command, raw.textCut = cutString(in.Command, longRawMax)
+		raw.description = in.Description
 	case "TodoWrite":
 		e.Kind = KindTodos
 		for _, t := range in.Todos[:min(len(in.Todos), todosMax)] {
@@ -640,4 +706,46 @@ func hunks(ops []diffOp, ctx, skip int) []Hunk {
 		start = hi
 	}
 	return out
+}
+
+func claudeEvent(rec *ccRecord, obj jobj) (Entry, bool) {
+	switch {
+	case rec.IsSummary:
+		return compact(rec.Message.Content.text(), nil), true
+	case rec.Subtype == "compact_boundary":
+		return compact("", obj.obj("compactMetadata")), true
+	case rec.IsAPIError:
+		return harnessError(rec.Message.Content.text(), obj), true
+	case rec.Subtype == "api_error":
+		err := obj.obj("error")
+		msg := err.str("message")
+		if msg == "" {
+			msg = err.obj("error").str("message")
+		}
+		if msg == "" {
+			msg = obj.str("content", "error")
+		}
+		e := harnessError(msg, err)
+		if delay := number(obj["retryInMs"]); delay != nil && *delay > 0 {
+			if e.Event == nil {
+				e.Event = &Event{}
+			}
+			e.Event.Next = "Retry in " + (time.Duration(*delay) * time.Millisecond).String() + "."
+		}
+		return e, msg != ""
+	case rec.Type == "progress" && obj.obj("data").str("type") == "agent_progress":
+		data := obj.obj("data")
+		h := &Helper{ID: data.str("agentId")}
+		for _, part := range data.obj("message").obj("message").list("content") {
+			b := asObj(part)
+			switch b.str("type") {
+			case "tool_use":
+				h.LastStep = b.str("name") + " " + targetOf(b.obj("input"))
+			case "text":
+				h.LastStep = b.str("text")
+			}
+		}
+		return Entry{Kind: KindHelper, Role: RoleTool, ToolID: cleanToolID(obj.str("parentToolUseID")), Helper: h}, h.LastStep != ""
+	}
+	return Entry{}, false
 }

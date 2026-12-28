@@ -55,9 +55,14 @@ func geminiLine(r *reader, line []byte, off int64) (decoded, bool) {
 				add("c"+itoa(i)+tc.str("id"), e)
 			}
 		}
+	case "compression", "compaction":
+		add("compact", compact(m.str("summary", "content"), m.obj("info")))
 	case "error":
 		for i, e := range genaiEntries(m["content"], RoleAssistant) {
-			e.Kind = KindError
+			if e.raw == nil {
+				continue
+			}
+			e = harnessError(e.raw.text, m)
 			add("t"+itoa(i), e)
 		}
 	}
@@ -75,9 +80,13 @@ func gmCall(tc jobj) []Entry {
 	default:
 		return out
 	}
-	res := resultEntry(id, genaiResponseText(tc["result"]), failed)
+	text := genaiResponseText(tc["result"])
+	res := resultEntry(id, text, failed)
+	if ShellTool(name) {
+		res.commandResult(text)
+	}
 	res.raw.diff = fileDiffOf(tc["resultDisplay"])
-	return append(out, res)
+	return appendPictures(append(out, res), id, tc.list("result"))
 }
 
 func gmClass(name string) toolClass {
@@ -117,7 +126,7 @@ func genaiEntries(v any, role string) []Entry {
 				return []Entry{e}
 			}
 		} else if p["inlineData"] != nil || p["fileData"] != nil {
-			return []Entry{{Role: role, Kind: KindText, Text: "[image]"}}
+			return []Entry{picture(role, "", p)}
 		}
 	}
 	return nil

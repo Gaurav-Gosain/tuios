@@ -113,7 +113,10 @@ const (
 	KindTodos      = "todos"
 	// KindError is an error the harness wrote into the conversation: a
 	// failed request, a refused model, a turn cut short. Its Text says what.
-	KindError = "error"
+	KindError   = "error"
+	KindLimit   = "limit"
+	KindCompact = "compact"
+	KindHelper  = "helper"
 	// KindInterrupt marks where the person stopped the agent. It has no
 	// text: Claude Code writes the stop into the conversation as the
 	// person's words, and they are not a prompt.
@@ -140,7 +143,7 @@ const (
 
 const (
 	kindTurnEnd = "turn_end"
-	kindCompact = "compact"
+	kindCompact = KindCompact
 	kindUnknown = "unknown"
 
 	kindTaskStart = "task_start"
@@ -160,15 +163,31 @@ type Entry struct {
 	Role string `json:"role"`
 	Kind string `json:"kind"`
 	Text string `json:"text,omitempty"`
+	// By says who wrote an entry of the user's role when the record says that
+	// it was not the person: ByNotice. Read it with WrittenBy, which also knows
+	// what only the text shows.
+	By string `json:"by,omitempty"`
 	// Truncated says text, plan or the result was cut.
 	Truncated bool   `json:"truncated,omitzero"`
 	Tool      string `json:"tool,omitempty"`
 	Target    string `json:"target,omitempty"`
-	Status    string `json:"status,omitempty"`
-	ToolID    string `json:"tool_id,omitempty"`
-	Diff      *Diff  `json:"diff,omitempty"`
-	Plan      string `json:"plan,omitempty"`
-	Todos     []Todo `json:"todos,omitempty"`
+	// Command preserves the shell input when the one-line target differs.
+	Command     string      `json:"command,omitempty"`
+	Description string      `json:"description,omitempty"`
+	Created     bool        `json:"created,omitzero"`
+	ExitCode    *int        `json:"exit_code,omitempty"`
+	DurationMS  int64       `json:"duration_ms,omitzero"`
+	Event       *Event      `json:"event,omitempty"`
+	Questions   []Exchange  `json:"questions,omitempty"`
+	Helper      *Helper     `json:"helper,omitempty"`
+	Matches     *Matches    `json:"matches,omitempty"`
+	OutputLines *int        `json:"output_lines,omitzero"`
+	Report      *TestReport `json:"report,omitempty"`
+	Status      string      `json:"status,omitempty"`
+	ToolID      string      `json:"tool_id,omitempty"`
+	Diff        *Diff       `json:"diff,omitempty"`
+	Plan        string      `json:"plan,omitempty"`
+	Todos       []Todo      `json:"todos,omitempty"`
 	// Image is set on the "[image]" text entry of an image a client can
 	// fetch with ReadImage, by the entry's ID. The data stays in the
 	// transcript, so a page carries only its media type. An image a tool
@@ -204,17 +223,19 @@ type Entry struct {
 }
 
 type rawEntry struct {
-	whole   string
-	text    string
-	textCut bool
-	tool    string
-	target  string
-	plan    string
-	todos   []Todo
-	diff    *diffSrc
-	calls   []AgentCall
-	ask     []byte
-	drew    string
+	ask                  []byte
+	drew                 string
+	encoded              string
+	whole                string
+	text                 string
+	textCut              bool
+	tool                 string
+	target               string
+	command, description string
+	plan                 string
+	todos                []Todo
+	diff                 *diffSrc
+	calls                []AgentCall
 }
 
 type diffSrc struct {
@@ -312,7 +333,8 @@ type Options struct {
 	// bytes, so one read is enough. Nil reads until Limit.
 	Enough func([]Entry) bool
 
-	marks bool
+	marks   bool
+	imageID string
 	// Clean makes a string safe to show. It is applied to every string that
 	// leaves this package, before it is cut to its bound. Nil leaves strings
 	// as they are, which only a test should do.
@@ -547,6 +569,9 @@ func (r *reader) back(to cursorPos, id string, atEnd bool) (Page, error) {
 		r.trimmed = false
 		entries := r.decode(lines, base, decodeBounds{before: before, keepLast: r.opts.Limit + 1})
 		if len(entries) >= r.opts.Limit || start == 0 || window >= scanMax || r.opts.Enough != nil && r.opts.Enough(entries) {
+			if r.opts.imageID != "" {
+				return Page{Entries: entries}, nil
+			}
 			keep := len(entries) - min(len(entries), r.opts.Limit)
 			foldResults(entries[keep:])
 			total := 0
@@ -755,13 +780,14 @@ func (r *reader) entrySize(e *Entry) int {
 }
 
 func (r *reader) finish(e *Entry) {
+	r.cleanDetails(e)
 	raw := e.raw
 	if raw == nil {
 		return
 	}
 	e.raw = nil
 	switch e.Kind {
-	case KindText, KindThinking, KindError, kindTaskEnd:
+	case KindText, KindThinking, KindError, KindLimit, KindCompact, kindTaskEnd:
 		var cut bool
 		if r.opts.LongText && e.Role == RoleAssistant && e.Kind != KindThinking {
 			r.finishLong(e, raw)
@@ -791,6 +817,16 @@ func (r *reader) finish(e *Entry) {
 			target = ControlPictures(target)
 		}
 		e.Target, _ = r.clean(target, targetMax)
+	}
+	if raw.command != "" {
+		cmd, cut := r.clean(raw.command, LongTextMax)
+		if cmd != e.Target {
+			e.Command = cmd
+		}
+		e.Truncated = e.Truncated || cut || raw.textCut
+	}
+	if raw.description != "" {
+		e.Description, _ = r.clean(oneLine(raw.description), targetMax)
 	}
 	for _, t := range raw.todos {
 		text, _ := r.clean(t.Text, targetMax)
@@ -878,6 +914,7 @@ func foldResults(entries []Entry) {
 		}
 		res := &entries[j]
 		e.Status = res.Status
+		e.Created = e.Created || res.Created
 		if e.raw == nil || res.raw == nil || e.raw.diff == nil || res.raw.diff == nil {
 			continue
 		}

@@ -72,6 +72,9 @@ func opencodeRead(path string, opts Options) (Page, error) {
 	for _, m := range msgs {
 		entries = append(entries, openCodeMessage(asObj(m))...)
 	}
+	if opts.imageID != "" {
+		return Page{Entries: entries}, nil
+	}
 	foldResults(entries)
 	total, keep := 0, 0
 	for i := len(entries) - 1; i >= 0; i-- {
@@ -461,9 +464,11 @@ func openCodeMessage(m jobj) []Entry {
 				}
 			}
 		}
-		if e, ok := textEntry(RoleAssistant, KindError, m.obj("error").str("message")); ok {
-			add("err", e)
+		if msg := m.obj("error").str("message"); msg != "" {
+			add("err", harnessError(msg, m.obj("error")))
 		}
+	case "compaction":
+		add("compact", compact(m.str("summary"), m))
 	case "shell":
 		call := callEntry("shell", id, classOther, jobj{"command": m.str("command")})
 		for j, e := range call {
@@ -471,7 +476,9 @@ func openCodeMessage(m jobj) []Entry {
 		}
 		if st := m.str("status"); st != "" && st != "running" {
 			exit, _ := m["exit"].(float64)
-			add("r", resultEntry(id, "", st != "exited" || exit != 0))
+			e := resultEntry(id, m.str("output"), st != "exited" || exit != 0)
+			e.ExitCode = number(m["exit"])
+			add("r", e)
 		}
 	}
 	return out
@@ -497,6 +504,17 @@ func openCodeTool(c jobj) []Entry {
 		}
 	}
 	res := resultEntry(id, text, status == "error")
+	res.ExitCode = number(st.obj("metadata")["exit"])
+	if start, end := number(c.obj("time")["ran"]), number(c.obj("time")["completed"]); start != nil && end != nil && *end > *start {
+		res.DurationMS = int64(*end - *start)
+	}
+	if name == "task" {
+		meta := st.obj("metadata")
+		res.Helper = &Helper{ID: meta.str("sessionId", "sessionID"), State: status, DurationMS: res.DurationMS}
+	}
+	if start, end := number(st.obj("time")["start"]), number(st.obj("time")["end"]); start != nil && end != nil && *end > *start {
+		res.DurationMS = int64(*end - *start)
+	}
 	for _, f := range st.obj("metadata").list("files") {
 		f := asObj(f)
 		if files := parseUnified(f.str("patch"), f.str("file")); len(files) > 0 {
@@ -504,7 +522,7 @@ func openCodeTool(c jobj) []Entry {
 			break
 		}
 	}
-	return append(out, res)
+	return appendPictures(append(out, res), id, st.list("content"))
 }
 
 func openCodeClass(name string) toolClass {

@@ -252,7 +252,7 @@ func piLine(r *reader, line []byte, off int64) (decoded, bool) {
 					}
 				case "image":
 					flush()
-					out = append(out, Entry{Role: role, Kind: KindText, raw: rawText("[image]")})
+					out = append(out, picture(role, "", b))
 				case "toolCall":
 					flush()
 					if role == RoleAssistant {
@@ -274,13 +274,17 @@ func piLine(r *reader, line []byte, off int64) (decoded, bool) {
 				if text == "" {
 					text = "The turn stopped: " + m.str("stopReason")
 				}
-				if e, ok := textEntry(role, KindError, text); ok {
-					out = append(out, e)
-				}
+				out = append(out, harnessError(text, m))
 			}
 		case "toolResult":
 			failed, _ := m["isError"].(bool)
-			out = append(out, resultEntry(m.str("toolCallId"), blockText(m["content"]), failed))
+			text := blockText(m["content"])
+			e := resultEntry(m.str("toolCallId"), text, failed)
+			if ShellTool(m.str("toolName")) && failed {
+				e.commandResult(text)
+			}
+			out = append(out, e)
+			out = appendPictures(out, m.str("toolCallId"), m.list("content"))
 		case "bashExecution":
 			id := rec.str("id") + "-bash"
 			calls := callEntry("bash", id, classOther, jobj{"command": m.str("command")})
@@ -291,6 +295,7 @@ func piLine(r *reader, line []byte, off int64) (decoded, bool) {
 				text = "Command cancelled\n" + text
 			}
 			result := resultEntry(id, text, cancelled || !hasCode || code != 0)
+			result.ExitCode = number(m["exitCode"])
 			result.raw.textCut = result.raw.textCut || m["truncated"] == true
 			for i := range calls {
 				calls[i].Role, calls[i].Status = RoleUser, result.Status
@@ -298,7 +303,9 @@ func piLine(r *reader, line []byte, off int64) (decoded, bool) {
 			out = append(out, calls...)
 			out = append(out, result)
 		}
-	case "compaction", "branch_summary":
+	case "compaction":
+		out = append(out, compact(rec.str("summary"), rec))
+	case "branch_summary":
 		if e, ok := textEntry(RoleAssistant, KindText, rec.str("summary")); ok {
 			out = append(out, e)
 		}
