@@ -39,8 +39,8 @@ detect_os() {
         Linux*)     OS="Linux";;
         Darwin*)    OS="Darwin";;
         CYGWIN*|MINGW*|MSYS*) OS="Windows";;
-        FreeBSD*)   OS="FreeBSD";;
-        OpenBSD*)   OS="OpenBSD";;
+        FreeBSD*)   OS="Freebsd";;
+        OpenBSD*)   OS="Openbsd";;
         *)          OS="UNKNOWN";;
     esac
     echo "$OS"
@@ -54,7 +54,7 @@ detect_arch() {
         amd64)   echo "x86_64";;
         arm64)   echo "arm64";;
         aarch64) echo "arm64";;
-        armv7l)  echo "armv7";;
+        armv7l|armv8l)  echo "armv7";;
         armv6l)  echo "armv6";;
         i386|i686) echo "i386";;
         *)       echo "unknown";;
