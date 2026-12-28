@@ -1216,16 +1216,22 @@ func (m *OS) RestoreTerminalStates() error {
 	client := m.DaemonClient
 	scrollback := m.SnapshotScrollback
 	direct := !drawsImages && m.streamTap == nil
+	var early map[string]*session.TerminalState
+	if client.EarlyHistory {
+		early = client.TakeEarlyScreens(earlyScreensWait)
+	}
 	var wg sync.WaitGroup
 	for i := range items {
 		it := &items[i]
 		have := m.snapshotHave(it.w)
 		wg.Go(func() {
-			if drawsImages {
+			if st := early[it.w.PTYID]; st != nil && scrollback == 0 && have == 0 {
+				it.state = st
+			} else if drawsImages {
 				it.state, it.graphics, it.sixels, it.err = client.GetTerminalStateWithGraphics(it.w.PTYID, scrollback, have)
-				return
+			} else {
+				it.state, it.err = client.GetTerminalState(it.w.PTYID, scrollback, have)
 			}
-			it.state, it.err = client.GetTerminalState(it.w.PTYID, scrollback, have)
 			if direct && it.err == nil && it.state != nil {
 				it.w.ResizeEmulatorToSnapshot(it.state.Width, it.state.Height)
 				applyPaneState(it.w, it.state)

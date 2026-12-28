@@ -135,6 +135,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.tokenEvery = time.Second
 	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks | session.CapImageDeflate | linkresume.Cap | trplink.CapHostAttach, CapsFor: linkOnlyCaps, Node: id.Node()}
+	s.scfg.Caps |= trplink.CapVisibleScreens
 	return s, nil
 }
 

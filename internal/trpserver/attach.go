@@ -214,6 +214,9 @@ func (a *attachment) ring(pane string) *session.OutputRing {
 	defer a.mu.Unlock()
 	r := a.rings[pane]
 	if r == nil {
+		if a.ended() {
+			return nil
+		}
 		size := PaneRing
 		if !a.cs.q.memory.Take(size) {
 			size = minPaneRing
@@ -285,6 +288,18 @@ func (a *attachment) readDaemon() {
 		if err := a.out.Add(trplink.Message{Data: buf.Bytes(), Pane: pane, PaneSeq: at}); err != nil {
 			a.close(err)
 			return
+		}
+		if pane == "" && a.stateSync && m.Type == tuiosession.MsgTerminalState {
+			for id, state := range m.VisibleScreens(true) {
+				r := a.ring(id)
+				if r == nil {
+					a.close(errAttachMemory)
+					return
+				}
+				if r.End() == 0 {
+					a.view(id).primeEarly(state)
+				}
+			}
 		}
 	}
 }

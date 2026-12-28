@@ -158,10 +158,30 @@ func (b *bridge) writeImage(name, keys string, data []byte) error {
 	})
 }
 
+func (pr *predictor) prime(st *tuiosession.TerminalState) {
+	screen := *st
+	screen.PackedScrollback, screen.Scrollback = nil, nil
+	pr.term = newPredictTerm(st.Width, st.Height)
+	if snapshot.Apply(pr.term, &screen) != nil {
+		pr.term = nil
+	}
+}
+
 func (b *bridge) writeMessage(pane string, data []byte) error {
 	var pr *predictor
 	if pane != "" {
 		pr = b.predictorFor(pane)
+	} else if b.c.opts.Predict != PredictOff && replacesScreen(data) {
+		if m, err := tuiosession.ReadMessage(bytes.NewReader(data)); err == nil {
+			for id, st := range m.VisibleScreens(true) {
+				p := b.predictorFor(id)
+				p.mu.Lock()
+				if p.term == nil && st.Width > 0 && st.Height > 0 {
+					p.prime(st)
+				}
+				p.mu.Unlock()
+			}
+		}
 	}
 	if pr == nil {
 		return b.writeRemote(func() error { _, err := b.remote.Write(data); return err })
@@ -180,10 +200,7 @@ func (b *bridge) writeMessage(pane string, data []byte) error {
 			var p tuiosession.TerminalStatePayload
 			if m.ParsePayload(&p) == nil && p.State != nil && p.State.Width > 0 && p.State.Height > 0 {
 				pre = pr.clear(pre)
-				pr.term = newPredictTerm(p.State.Width, p.State.Height)
-				if snapshot.Apply(pr.term, p.State) != nil {
-					pr.term = nil
-				}
+				pr.prime(p.State)
 			}
 		case tuiosession.MsgPTYClosed:
 			pre = pr.distrust(pre)

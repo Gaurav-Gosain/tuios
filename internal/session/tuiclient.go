@@ -64,6 +64,8 @@ type TUIClient struct {
 	// EarlyScreens names panes whose visible screens are asked for right
 	// after an EarlyAttach, in the same flight. See TakeEarlyScreens.
 	EarlyScreens []string
+	// EarlyHistory asks for full default snapshots instead of previews.
+	EarlyHistory bool
 	earlyScreens map[string]chan *Message
 	earlySent    *earlyAttachSent
 	// OnHostLinked, when set, is called by ConnectThroughHost once this
@@ -568,6 +570,11 @@ func (c *TUIClient) takeAttachReply(resp *Message) (*SessionState, error) {
 	c.rig.Store(payload.Rig)
 	if err := validateSessionState(payload.State); err != nil {
 		return nil, errfmt.Errorf("attach: the session state the daemon sent was refused: %w", err)
+	}
+	if c.EarlyHistory && (payload.State == nil || len(payload.State.Windows) == 0) {
+		c.dropEarlyScreens(c.earlyScreens)
+		c.earlyScreens = nil
+		c.EarlyHistory = false
 	}
 	c.NoteSession(payload.SessionName)
 	c.noteSizePolicy(payload.Policy)

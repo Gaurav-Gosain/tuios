@@ -229,9 +229,10 @@ func runConnect(arg string, o connectOptions) error {
 	}
 	name := "tuios://" + target.Addr()
 	session.SetRemoteDaemon(&session.RemoteDaemon{
-		Name:   name,
-		Attach: client.Attach,
-		Verb:   func() (net.Conn, error) { return client.VerbConn(), nil },
+		VisibleScreens: client.VisibleScreens(),
+		Name:           name,
+		Attach:         client.Attach,
+		Verb:           func() (net.Conn, error) { return client.VerbConn(), nil },
 		Daemon: func() (net.Conn, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()

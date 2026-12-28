@@ -32,6 +32,9 @@ const MaxPart = 1000 << 10
 // server then attached as a local client, so no peer may use it again.
 const CapHostAttach uint64 = 1 << 18
 
+// CapVisibleScreens indicates that the relay primes pane views from a batch.
+const CapVisibleScreens uint64 = 1 << 19
+
 // ErrOutboxFull reports more unacknowledged bytes than the outbox may keep.
 // The attach cannot go on without a gap, so it ends.
 var ErrOutboxFull = errors.New("trp: the peer did not acknowledge the attach in time")

@@ -72,14 +72,18 @@ func (p *PTY) drewPictureLately() bool {
 	return at != 0 && time.Since(time.Unix(0, at)) <= frameGraphicsQuiet
 }
 
-func (p *PTY) frameState() (state *TerminalState, open bool) {
+func (p *PTY) frameState() (*TerminalState, bool) {
+	return p.captureFrame(-1)
+}
+
+func (p *PTY) captureFrame(history int) (state *TerminalState, open bool) {
 	p.terminalMu.RLock()
 	if p.terminal == nil {
 		p.terminalMu.RUnlock()
 		return nil, false
 	}
 	open = p.terminal.IsSyncActive()
-	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), -1, 0)
+	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), history, 0)
 	state.Seq = p.vtSeq
 	gfx := p.graphicsLocked(nil, false)
 	p.terminalMu.RUnlock()
@@ -103,6 +107,10 @@ func (d *Daemon) streamFrames(cs *connState, pty *PTY, sub *ptySubscriber) *ptyS
 	last, prev := int64(-1), int64(-1)
 	var sent *TerminalState
 	var sentAt time.Time
+	history := -1
+	if sub.initialFrame {
+		history = DefaultStateScrollback
+	}
 	quiet, held := 0, 0
 	ending := false
 	send := func(state *TerminalState) bool {
@@ -123,7 +131,7 @@ func (d *Daemon) streamFrames(cs *connState, pty *PTY, sub *ptySubscriber) *ptyS
 				return sub
 			}
 		}
-		state, open := pty.frameState()
+		state, open := pty.captureFrame(history)
 		if state == nil {
 			return nil
 		}

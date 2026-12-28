@@ -15,6 +15,7 @@ import (
 // of another machine over TRP, so the attach and every verb client of the
 // process go there.
 type RemoteDaemon struct {
+	VisibleScreens bool
 	// Name names the daemon in messages, such as tuios://buildbox.
 	Name string
 	// Attach opens a connection for the attach protocol.
@@ -41,6 +42,10 @@ func (c *TUIClient) connectRemote(r *RemoteDaemon, version string, width, height
 	c.conn = conn
 	c.br = nil
 	c.viaHost = r.Name
+	if r.VisibleScreens && c.EarlyAttach != nil && len(c.EarlyScreens) == 0 {
+		c.EarlyScreens = []string{VisibleWorkspaceScreens}
+		c.EarlyHistory = true
+	}
 	c.handshaking = true
 	err = c.handshake(version, width, height, caps)
 	c.handshaking = false

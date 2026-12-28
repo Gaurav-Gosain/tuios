@@ -394,8 +394,12 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 		client.StartDir, _ = os.Getwd()
 	}
 	width, height := hostTerminalSize()
-	if host == "" {
+	if host == "" || sessionName != "" {
 		client.EarlyAttach = &session.EarlyAttach{Name: sessionName, CreateNew: createNew}
+		if host != "" {
+			client.EarlyScreens = []string{session.VisibleWorkspaceScreens}
+			client.EarlyHistory = true
+		}
 	}
 
 	var wait *hostWait

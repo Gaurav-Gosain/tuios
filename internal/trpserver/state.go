@@ -48,6 +48,7 @@ type paneView struct {
 	lastOut  time.Time
 	ackOut   uint64
 	ackSeq   uint64
+	primed   bool
 	resized  bool
 	inState  bool
 	notify   chan struct{}
@@ -152,16 +153,32 @@ func (v *paneView) resize(w, h int) {
 	v.wakeLocked()
 }
 
+func (v *paneView) primeEarly(st *tuiosession.TerminalState) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if !v.primed {
+		v.primeLocked(st)
+	}
+}
+
 func (v *paneView) prime(st *tuiosession.TerminalState) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.primeLocked(st)
+}
+
+func (v *paneView) primeLocked(st *tuiosession.TerminalState) {
 	if st == nil || st.Width <= 0 || st.Height <= 0 {
 		return
 	}
-	v.mu.Lock()
-	defer v.mu.Unlock()
+	screenOnly := *st
+	screenOnly.PackedScrollback = nil
+	screenOnly.Scrollback = nil
+	v.primed = true
 	if v.term == nil || v.term.Width() != st.Width || v.term.Height() != st.Height {
 		v.term = newViewTerm(st.Width, st.Height)
 	}
-	if err := snapshot.Apply(v.term, st); err != nil {
+	if err := snapshot.Apply(v.term, &screenOnly); err != nil {
 		v.term = nil
 		return
 	}

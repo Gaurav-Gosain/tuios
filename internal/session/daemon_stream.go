@@ -24,7 +24,10 @@ const (
 const streamBatchKeep = 32 * 1024
 
 func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
-	installDirectSend(cs, sub)
+	initialFrame := sub.initialFrame
+	if !initialFrame {
+		installDirectSend(cs, sub)
+	}
 	defer func() {
 		detachDirectSend(sub)
 		sub.directState.Store(0)
@@ -93,10 +96,19 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 			}
 			continue
 		}
-		if sub.awaySkipped.Load() {
+		if initialFrame || sub.awaySkipped.Load() {
 			detachDirectSend(sub)
 			sub.directState.Store(0)
-			next := d.resyncAfterAway(cs, pty, sub)
+			var next *ptySubscriber
+			if initialFrame && !sub.pictures.Load() {
+				next = d.streamFrames(cs, pty, sub)
+				if next == sub {
+					continue
+				}
+			} else {
+				next = d.resyncAfterAway(cs, pty, sub)
+			}
+			initialFrame = false
 			if next == nil {
 				return
 			}

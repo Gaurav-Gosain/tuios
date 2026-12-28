@@ -3970,13 +3970,14 @@ func (s *Session) buildEnvFor(windowID string, workspace int, restored bool, ext
 var maxSubscriberQueue int64 = 8 << 20
 
 type ptySubscriber struct {
-	out         ptyQueue
-	sent        atomic.Int64
-	queued      atomic.Int64
-	gapped      atomic.Bool
-	missed      bool
-	directState atomic.Int32
-	directSend  atomic.Pointer[func(ptyID string, data []byte) bool]
+	out          ptyQueue
+	sent         atomic.Int64
+	queued       atomic.Int64
+	gapped       atomic.Bool
+	missed       bool
+	initialFrame bool
+	directState  atomic.Int32
+	directSend   atomic.Pointer[func(ptyID string, data []byte) bool]
 
 	framesWaiting     atomic.Int32
 	skipped           atomic.Int64

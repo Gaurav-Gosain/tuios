@@ -834,6 +834,7 @@ func (d *Daemon) handleSubscribePTY(cs *connState, msg *Message) error {
 	sub.pictures.Store(pty.streamsGraphics())
 	sub.away.Store(&cs.awayFlag)
 	sub.frames.Store(frames)
+	sub.initialFrame = payload.FromSnapshot && sub.missed && frames && !sub.pictures.Load()
 	sub.acks.Store(acks)
 	sub.gfxHold.Store(cs.features.Has(FeatureGraphicsHold))
 	if reader := mediaReaderFor(cs); reader == mediaFarReader {
@@ -914,7 +915,17 @@ func (d *Daemon) handleGetTerminalState(cs *connState, msg *Message) error {
 	}
 
 	if payload.Visible && payload.PTYID == "" && msg.ReqID != 0 {
-		return d.reply(cs, msg, MsgTerminalState, session.visibleScreens())
+		send := func() error {
+			return d.reply(cs, msg, MsgTerminalState, session.visibleScreens(payload.IncludeScrollback))
+		}
+		if payload.IncludeScrollback && d.goTracked(func() {
+			if err := send(); err != nil {
+				debugLog("[DAEMON] visible screens reply: %v", err)
+			}
+		}) {
+			return nil
+		}
+		return send()
 	}
 
 	pty := session.GetPTY(payload.PTYID)

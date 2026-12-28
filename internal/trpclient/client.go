@@ -251,7 +251,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	c.mu.Lock()
 	token := c.token
 	c.mu.Unlock()
-	caps := uint64(session.CapOutputAcks | session.CapImageDeflate)
+	caps := uint64(session.CapOutputAcks | session.CapImageDeflate | trplink.CapVisibleScreens)
 	if c.opts.StateSync {
 		caps |= session.CapStateSync
 	}
@@ -325,6 +325,13 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 		b.connected(conn)
 	}
 	return nil
+}
+
+// VisibleScreens reports whether the relay understands batched pane snapshots.
+func (c *Client) VisibleScreens() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.caps&trplink.CapVisibleScreens != 0
 }
 
 func (c *Client) stateSyncOn() bool {
