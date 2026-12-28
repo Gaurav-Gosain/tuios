@@ -61,7 +61,6 @@ var DefaultGestures = map[string][]string{
 	"prev_window":      {GestureSwipeRight},
 	"next_session":     {GestureSwipe2Left},
 	"prev_session":     {GestureSwipe2Right},
-	"gui_inbox":        {GestureEdgeDown},
 	"copy_mode":        {GestureLongPress},
 	"gui_font_bigger":  {GesturePinchOut},
 	"gui_font_smaller": {GesturePinchIn},

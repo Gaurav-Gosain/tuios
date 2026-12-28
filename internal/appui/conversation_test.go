@@ -2,6 +2,7 @@ package appui
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -61,10 +62,10 @@ func TestConversationBlocks(t *testing.T) {
 // TestMarkTellsWhenToRead: growth marks only its own pane, and a stream
 // that opens again marks every pane, since what it missed is not told.
 func TestMarkTellsWhenToRead(t *testing.T) {
-	m := NewModel(nil, nil)
+	m := NewMobileModel(nil, nil)
 	m.Apply(dc.Event{Type: dc.WatchUp})
 	one, two := m.State().Mark("one"), m.State().Mark("two")
-	if m.Apply(dc.Event{Type: dc.EventTranscript, Window: "one"}) {
+	if m.Apply(dc.Event{Type: dc.EventTranscript, Window: "one"}) != 0 {
 		t.Error("a line in a conversation makes the app read every list again")
 	}
 	if st := m.State(); st.Mark("one") == one || st.Mark("two") != two {
@@ -74,5 +75,131 @@ func TestMarkTellsWhenToRead(t *testing.T) {
 	m.Apply(dc.Event{Type: dc.WatchUp})
 	if st := m.State(); st.Mark("one") == one || st.Mark("two") == two {
 		t.Error("a stream that opens again does not mark the panes")
+	}
+}
+
+func TestBlocksKeepUnchangedSteps(t *testing.T) {
+	var c Conversation
+	c.Take(Page{Entries: []Entry{
+		{ID: "a", Kind: "tool_call", ToolID: "r", Tool: "Read", Target: "a.go", Status: "running"},
+		{ID: "b", Kind: "tool_call", ToolID: "s", Tool: "Read", Target: "b.go", Status: "running"},
+		{ID: "c", Kind: "text", Role: "assistant", Text: "Next"},
+		{ID: "d", Kind: "tool_call", ToolID: "x", Tool: "Bash", Target: "cmd", Status: "running"},
+	}})
+	before := c.Blocks()
+	c.Take(Page{Entries: []Entry{
+		{ID: "p", Kind: "text", Role: "tool", ToolID: "r", Image: &transcriptview.Image{MediaType: "image/png"}},
+		{ID: "r1", Kind: "tool_result", ToolID: "r", Text: "ok", Status: "ok"},
+	}})
+	after := c.Blocks()
+	if len(after) != 3 || len(after[0].Images) != 1 || len(after[0].Steps[0].Images) != 1 || len(after[0].Steps[1].Images) != 0 || after[0].Steps[0].Status != "ok" {
+		t.Fatal(after)
+	}
+	if &before[2].Steps[0] != &after[2].Steps[0] || after[1].Signature != before[1].Signature || after[0].Signature == before[0].Signature {
+		t.Fatal("wrong block invalidated")
+	}
+	c.Take(Page{Entries: []Entry{{ID: "r1", Kind: "tool_result", ToolID: "r", Text: "no", Status: "ok"}}})
+	now := c.Blocks()
+	if now[0].Signature == after[0].Signature || now[0].Steps[0].Result.Text != "no" {
+		t.Fatal("same length update was lost")
+	}
+	c.TakeOlder(Page{Entries: []Entry{{ID: "0", Kind: "tool_call", Tool: "Read", Target: "a.go"}}})
+	older := c.Blocks()
+	if older[0].Key != "a" || older[0].Summary() != "Read 2 files" || older[2].Signature != now[2].Signature {
+		t.Fatal(older)
+	}
+}
+
+func TestBlockRetryAndUpdates(t *testing.T) {
+	var c Conversation
+	c.Take(Page{Entries: []Entry{
+		{ID: "1", Kind: "tool_call", ToolID: "a", Tool: "Bash", Target: "go test ./...", Status: "error"},
+		{ID: "2", Kind: "tool_call", ToolID: "b", Tool: "Bash", Target: "go test ./...", Status: "running"},
+		{ID: "3", Kind: "tool_call", ToolID: "c", Tool: "Agent", Status: "running", Helper: &transcriptview.Helper{Name: "docs"}},
+	}})
+	c.Blocks()
+	c.Take(Page{Entries: []Entry{
+		{ID: "4", Kind: "tool_result", ToolID: "b", Status: "ok"},
+		{ID: "5", Kind: "helper", ToolID: "c", Helper: &transcriptview.Helper{LastStep: "Read notes"}},
+		{ID: "6", Kind: "tool_result", ToolID: "c", Status: "ok", Helper: &transcriptview.Helper{State: "completed"}},
+	}})
+	b := c.Blocks()[0]
+	turn := b.Turn()
+	if h := b.Steps[2].Helper; h == nil || h.Name != "docs" || h.LastStep != "Read notes" || h.State != "completed" || turn.FixedBy[0] != 1 {
+		t.Fatalf("helper %+v turn %+v", h, turn)
+	}
+}
+
+func TestBlocksBeforeTheFirstPage(t *testing.T) {
+	var c Conversation
+	c.Blocks()
+	if c.Loaded() {
+		t.Fatal("looking for blocks marked an empty conversation as loaded")
+	}
+	c.Take(Page{Older: "page1"})
+	if c.Older() != "page1" {
+		t.Fatal("lost the cursor for older entries")
+	}
+}
+
+func TestTurnRetryAcrossChanges(t *testing.T) {
+	var c Conversation
+	c.Take(Page{Entries: []Entry{
+		{ID: "cmd", Kind: "tool_call", ToolID: "a", Tool: "Bash", Target: "make", Status: "error"},
+		{ID: "check", Kind: "tool_call", Tool: "Read", Target: "a.go"},
+		{ID: "edit", Kind: "tool_call", Tool: "Edit", Diff: &transcriptview.Diff{File: "a.go"}},
+	}})
+	if c.Blocks()[0].Failure != "1 failed" {
+		t.Fatal("failure missing")
+	}
+	c.Take(Page{Entries: []Entry{
+		{ID: "retry", Kind: "tool_call", ToolID: "b", Tool: "Bash", Target: "make", Status: "running"},
+		{ID: "ok", Kind: "tool_result", ToolID: "b", Status: "ok"},
+		{ID: "done", Kind: "text", Role: "assistant", Text: "Done"},
+	}})
+	turn := c.Turns(true)[0]
+	if !turn.Folds() || turn.FixedBy[0] != 3 || c.Blocks()[0].Failure != "1 failed, then fixed" {
+		t.Fatal(turn)
+	}
+}
+
+func TestFailureInfo(t *testing.T) {
+	var c Conversation
+	c.Take(Page{Entries: []Entry{
+		{ID: "first", Kind: "tool_call", ToolID: "a", Tool: "Bash", Target: "make"},
+		{ID: "bad", Kind: "tool_result", ToolID: "a", Status: "error", Text: "starting\nerror: missing file\ntrace"},
+		{ID: "edit", Kind: "tool_call", Tool: "Edit", Diff: &transcriptview.Diff{File: "a.go"}},
+	}})
+	if line, fixed := c.FailureInfo(&c.Blocks()[0].Steps[0]); line != "error: missing file" || fixed {
+		t.Fatal(line, fixed)
+	}
+	c.Take(Page{Entries: []Entry{
+		{ID: "retry", Kind: "tool_call", ToolID: "b", Tool: "Bash", Target: "make", Status: "running"},
+		{ID: "ok", Kind: "tool_result", ToolID: "b", Status: "ok"},
+	}})
+	blocks := c.Blocks()
+	if line, fixed := c.FailureInfo(&blocks[0].Steps[0]); line != "error: missing file" || !fixed {
+		t.Fatal(line, fixed)
+	}
+	if line, fixed := c.FailureInfo(&blocks[2].Steps[0]); line != "" || fixed {
+		t.Fatal(line, fixed)
+	}
+}
+
+func TestTextBlockAllocations(t *testing.T) {
+	page := Page{Entries: make([]Entry, 300)}
+	for i := range page.Entries {
+		page.Entries[i] = Entry{ID: strconv.Itoa(i), Kind: transcriptview.KindText, Role: transcriptview.RoleAssistant, Text: "Check the change."}
+	}
+	var c Conversation
+	c.Take(page)
+	n := testing.AllocsPerRun(10, func() {
+		c.built, c.blocks = false, nil
+		if len(c.Blocks()) != len(page.Entries) {
+			t.Fatal("Each message needs one block.")
+		}
+	})
+	if n > 3 {
+		t.Fatalf("Building 300 text blocks made %.0f allocations. Check the initial capacity.", n)
 	}
 }

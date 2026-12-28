@@ -25,6 +25,9 @@ type State struct {
 	Up bool
 	// Read is the Opened that the lists were last read after. See Fresh.
 	Read uint64
+	// Daemon names the run of the daemon that gave Sessions, or is empty when
+	// it is not known.
+	Daemon string
 	// Refreshed is the time of the last successful list refresh.
 	Refreshed time.Time
 	// Err is the last error of a refresh, empty after one that worked.
@@ -33,7 +36,28 @@ type State struct {
 	// conversation of a pane, by its window id, grew last. See Mark.
 	Opened uint64
 	Grown  map[string]uint64
+	// Moved marks when the panes of a session, by its name, changed last: a
+	// pane opened, closed or moved, or their layout or a name did. See
+	// PanesMark.
+	Moved map[string]uint64
+	// Tasked marks when a task card changed last. See TasksMark.
+	Tasked uint64
+	// Ended holds the panes, by window id, that closed or whose program
+	// ended while the event stream was open.
+	Ended map[string]bool
+	// Gone holds the panes of Ended that closed.
+	Gone map[string]bool
 }
+
+// PanesMark names what a client knows of the panes of a session. A client
+// that read them at one mark reads them again when the mark is another.
+func (s State) PanesMark(session string) uint64 {
+	return max(s.Opened, s.Moved[session])
+}
+
+// TasksMark names what a client knows of the task cards of the machine. A
+// client that read them at one mark reads them again when the mark is another.
+func (s State) TasksMark() uint64 { return max(s.Opened, s.Tasked) }
 
 // Mark names what a client knows of the conversation in a pane: it changes
 // when the conversation grows, and each time the event stream opens, since

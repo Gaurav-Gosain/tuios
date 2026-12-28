@@ -36,6 +36,8 @@ func WidthClassOf(w float32) WidthClass {
 // height: a phone in landscape.
 const ShortHeight = 480
 
+const twoPanes = 700
+
 // Posture is how a foldable is held.
 type Posture int
 
@@ -118,6 +120,9 @@ func LayoutFor(w Window) Layout {
 		l.Nav = NavTabs
 	case Medium:
 		l.Nav, l.Regions, l.List = NavRail, 2, MediumList
+		if w.W >= twoPanes {
+			l.Panes = 2
+		}
 	case Expanded:
 		l.Nav, l.Regions, l.List, l.Panes = NavRail, 3, ListWidth, 0
 		l.Resize = true

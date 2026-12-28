@@ -7,6 +7,8 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	kcell "tuios.dev/cell"
+	"tuios.dev/progstatus"
 	"tuios.dev/vt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -23,15 +25,36 @@ type Term struct {
 
 	offset int
 	seen   int64
+	ends   int
 
 	sel     Selection
 	selOn   bool
 	latched Mods
+	locked  Mods
 
 	title string
 	ended string
 
-	changed func()
+	img images
+
+	gen         uint64
+	runCacheGen uint64
+	runCache    map[int64]cachedRow
+	cellTab     *kcell.Table
+	rowMap      vt.RowMap
+	rowBuf      []kcell.Cell
+
+	changed   func()
+	repainted func()
+}
+
+type cachedRow struct {
+	runs   []Run
+	hasImg bool
+}
+
+func (t *Term) invalidateLocked() {
+	t.gen++
 }
 
 // New returns a Term of cols by rows with the palette pal. changed, when
@@ -39,7 +62,17 @@ type Term struct {
 // goroutine that made it.
 func New(cols, rows int, pal Palette, changed func()) *Term {
 	t := &Term{emu: vt.NewEmulator(max(cols, 1), max(rows, 1)), pal: pal, changed: changed}
-	t.emu.SetCallbacks(vt.Callbacks{Title: func(s string) { t.title = s }})
+	t.emu.SetCallbacks(vt.Callbacks{
+		Title:     func(s string) { t.title = s },
+		AltScreen: func(bool) { t.dropPlaces(func(p *place) bool { return p.alt }) },
+		ProgramStatus: func(ev progstatus.Event) {
+			if ev.Reset {
+				t.clearPlaces(false)
+				t.clearPlaces(true)
+			}
+		},
+	})
+	t.hookImages()
 	return t
 }
 
@@ -53,8 +86,21 @@ func (t *Term) notify() {
 func (t *Term) SetPalette(p Palette) {
 	t.mu.Lock()
 	t.pal = p
+	t.invalidateLocked()
+	report := t.repainted
 	t.mu.Unlock()
+	if report != nil {
+		report()
+	}
 	t.notify()
+}
+
+// OnPalette sets a function that runs after SetPalette, so that a client can
+// send the daemon a new Report.
+func (t *Term) OnPalette(fn func()) {
+	t.mu.Lock()
+	t.repainted = fn
+	t.mu.Unlock()
 }
 
 // Apply feeds one frame of the pane's stream (daemonclient.PaneStream) to
@@ -82,16 +128,24 @@ func (t *Term) applyLocked(kind byte, payload []byte) bool {
 		was, kept := t.offset, t.emu.ScrollbackLen()
 		t.emu.ClearScrollback()
 		_, _ = t.emu.Write([]byte("\x1bc"))
+		t.resetImages()
 		_, _ = t.emu.Write(payload[12:])
 		t.offset, t.selOn = 0, false
+		t.emu.ReleaseScrollbackCache()
+		t.rowMap = vt.RowMap{}
 		if was > 0 && !t.emu.IsAltScreen() {
 			t.offset = min(was+max(0, t.emu.ScrollbackLen()-kept), t.emu.ScrollbackLen())
 		}
 		t.seen = t.historyLocked()
+		t.invalidateLocked()
+	case daemonclient.PaneFrameGraphics:
+		t.graphicsLocked(payload)
+		t.invalidateLocked()
 	case daemonclient.PaneFrameOutput:
 		if len(payload) > 8 {
 			_, _ = t.emu.Write(payload[8:])
 			t.keepViewLocked()
+			t.invalidateLocked()
 		}
 	case daemonclient.PaneFrameResize:
 		if len(payload) >= 12 {
@@ -99,6 +153,7 @@ func (t *Term) applyLocked(kind byte, payload []byte) bool {
 			if cols > 0 && rows > 0 {
 				t.emu.Resize(cols, rows)
 				t.keepViewLocked()
+				t.invalidateLocked()
 			}
 		}
 	case daemonclient.PaneFrameEnd:
@@ -120,6 +175,7 @@ func (t *Term) Write(p []byte) (int, error) {
 	t.mu.Lock()
 	n, err := t.emu.Write(p)
 	t.keepViewLocked()
+	t.invalidateLocked()
 	t.mu.Unlock()
 	t.notify()
 	return n, err
@@ -155,6 +211,7 @@ func (t *Term) Resize(cols, rows int) {
 	t.mu.Lock()
 	t.emu.Resize(cols, rows)
 	t.keepViewLocked()
+	t.invalidateLocked()
 	t.mu.Unlock()
 	t.notify()
 }
@@ -183,15 +240,58 @@ func (t *Term) ScrollBy(n int) {
 }
 
 func (t *Term) scrollLocked(n int) {
+	was := t.offset
 	if t.emu.IsAltScreen() {
 		t.offset = 0
 	} else {
 		t.offset = max(0, min(t.offset+n, t.emu.ScrollbackLen()))
 	}
+	if was > 0 && t.offset == 0 {
+		t.emu.ReleaseScrollbackCache()
+	}
+}
+
+// Trim drops frame caches and emulator scratch buffers that can be rebuilt on
+// the next paint, reducing memory for background panes.
+func (t *Term) Trim() {
+	t.mu.Lock()
+	t.runCache = nil
+	t.rowBuf = nil
+	t.cellTab = nil
+	t.rowMap = vt.RowMap{}
+	if t.offset == 0 {
+		t.emu.ReleaseScrollbackCache()
+	}
+	t.emu.ReleaseReflowScratch()
+	t.mu.Unlock()
 }
 
 // ScrollToBottom shows the live screen.
-func (t *Term) ScrollToBottom() { t.ScrollBy(-1 << 30) }
+func (t *Term) ScrollToBottom() {
+	t.mu.Lock()
+	t.ends++
+	t.mu.Unlock()
+	t.ScrollBy(-1 << 30)
+}
+
+// Ends counts the calls of ScrollToBottom, so that a painter with a position
+// of its own can go to the end too.
+func (t *Term) Ends() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.ends
+}
+
+// History is how many rows the view can scroll back: the scrollback, or none
+// on the alternate screen.
+func (t *Term) History() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.emu.IsAltScreen() {
+		return 0
+	}
+	return t.emu.ScrollbackLen()
+}
 
 // Offset is how many rows the view sits above the live screen.
 func (t *Term) Offset() int {

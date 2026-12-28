@@ -3,6 +3,7 @@ package appui
 import (
 	"slices"
 	"sort"
+	"strings"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
@@ -34,8 +35,24 @@ type Need struct {
 // snoozed, a finished turn, a notice, mail waiting for its machine, or a
 // question that the agent which started this one may still answer.
 func NeedsItem(it *dc.AttentionItem) bool {
-	return it.SnoozedUntil == 0 && it.WithParentUntil == 0 &&
-		it.Kind != dc.AttentionFinished && it.Kind != dc.AttentionNotice && it.Kind != dc.AttentionOutbox
+	return it.SnoozedUntil == 0 && it.WithParentUntil == 0 && !IsNotice(it) &&
+		it.Kind != dc.AttentionFinished && it.Kind != dc.AttentionOutbox
+}
+
+// DraftHeld is what tuios says of a queued message that waits because the
+// person has text in the prompt box.
+const DraftHeld = "your draft is in the prompt box"
+
+// IsNotice reports whether the item is about something that no agent waits
+// for. A tuios from before the kind AttentionNotice sent a queued message that
+// waits as a question, so those are known by their words.
+func IsNotice(it *dc.AttentionItem) bool {
+	if it.Kind != dc.AttentionQuestion || it.Queued != "" || it.RequestID != "" {
+		return it.Kind == dc.AttentionNotice
+	}
+	return it.Summary == DraftHeld ||
+		strings.HasPrefix(it.Summary, "Your queued message waits: ") ||
+		strings.HasPrefix(it.Summary, "Your queued message was typed, but ")
 }
 
 // WithParent reports whether the agent that started ag may still answer its
@@ -46,9 +63,10 @@ func WithParent(ag dc.Agent, items []dc.AttentionItem) bool {
 	})
 }
 
-// Needs merges the agents that wait or failed with the open Inbox items. An
-// item about an agent of this machine joins that agent's need. The list is
-// in tier order, the longest wait first within a tier.
+// Needs merges the agents that wait or failed with the open Inbox items. The
+// first item about an agent of this machine joins that agent's need, mail
+// last. Each other item is a need of its own. The list is in tier order, the
+// longest wait first within a tier.
 func Needs(agents []dc.Agent, items []dc.AttentionItem) []Need {
 	byKey := make(map[string]int, len(agents))
 	for i, ag := range agents {
@@ -64,11 +82,15 @@ func Needs(agents []dc.Agent, items []dc.AttentionItem) []Need {
 			out = append(out, Need{Agent: i, Tier: TierState, Since: ag.StateAt})
 		}
 	}
-	for i := range items {
-		it := &items[i]
-		if !NeedsItem(it) {
-			continue
+	order := make([]*dc.AttentionItem, 0, len(items))
+	for _, mail := range []bool{false, true} {
+		for i := range items {
+			if it := &items[i]; NeedsItem(it) && (it.Kind == dc.AttentionMail) == mail {
+				order = append(order, it)
+			}
 		}
+	}
+	for _, it := range order {
 		tier := TierItem
 		switch it.Kind {
 		case dc.AttentionMail:
@@ -88,16 +110,14 @@ func Needs(agents []dc.Agent, items []dc.AttentionItem) []Need {
 		}
 		if k, ok := at[idx]; ok {
 			n := &out[k]
-			if n.Item == nil {
-				n.Item = it
-			}
+			n.Item = it
 			n.Tier = min(n.Tier, tier)
 			if it.Since > 0 && (n.Since == 0 || it.Since < n.Since) {
 				n.Since = it.Since
 			}
+			delete(at, idx)
 			continue
 		}
-		at[idx] = len(out)
 		out = append(out, Need{Agent: idx, Item: it, Tier: tier, Since: it.Since})
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -145,7 +165,7 @@ func GroupOf(ag dc.Agent, it *dc.AttentionItem) Group {
 		return GroupWorking
 	case ag.Settled:
 		return GroupQuiet
-	case ag.State == agentDone || ag.FinishedUnread:
+	case ag.State == agentDone || ag.FinishedUnread && ag.State != dc.AgentUnknown:
 		return GroupDone
 	}
 	return GroupQuiet
@@ -160,7 +180,7 @@ func Snoozable(it *dc.AttentionItem) bool {
 		return false
 	}
 	switch it.Kind {
-	case dc.AttentionPlan, dc.AttentionAsk, dc.AttentionOutbox:
+	case dc.AttentionPlan, dc.AttentionAsk, dc.AttentionOutbox, dc.AttentionHeldMail:
 		return false
 	case dc.AttentionApproval:
 		return it.RequestID == ""
@@ -231,7 +251,7 @@ func BuildInbox(agents []dc.Agent, items []dc.AttentionItem) Inbox {
 }
 
 func failed(agents []dc.Agent, n Need) bool {
-	if n.Agent >= 0 && agents[n.Agent].State == dc.AgentErrored {
+	if n.Agent >= 0 && n.Tier == TierState && agents[n.Agent].State == dc.AgentErrored {
 		return true
 	}
 	return n.Item != nil && n.Item.Kind == dc.AttentionErrored
