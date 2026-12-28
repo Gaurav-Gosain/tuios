@@ -161,6 +161,7 @@ type App struct {
 	scale       func() float32
 	width       func() float32
 	note        *ui.Signal[notice]
+	talkMenu    *ui.Signal[bool]
 	noteN       int
 	// raised is what a long press holds up, and swiped the row that is open.
 	// touched is the last touch, felt the time of the last tick, and flight the
@@ -233,6 +234,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 	_ = RegisterFonts()
 	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), snap: b.Snapshot(), lit: map[string]int{}, term: newTerminals(),
 		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), leaving: ui.NewSignal(noTab), newOpen: ui.NewSignal(false), homeOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{}), raised: ui.NewSignal[*lift](nil), menus: newMenuSheet(), swiped: ui.NewSignal(""), flight: ui.NewSignal(head{}), big: ui.NewSignal[*bigPictures](nil), bigNow: ui.NewSignal(""), bigFrom: map[string]ui.Element{}, lamps: map[string]seenLamp{}}
+	a.talkMenu = ui.NewSignal(false)
 	a.set.Store(&set)
 	a.pair.typed, a.pair.name = ui.NewSignal(""), ui.NewSignal("")
 	a.add.addr, a.add.user = ui.NewSignal(""), ui.NewSignal("")

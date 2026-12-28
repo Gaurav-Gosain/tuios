@@ -374,7 +374,7 @@ func (a *App) talkHead(t *talk) {
 				tap("Terminal", terminal).Style(round).Children(func() { Icon("terminal", 21, tone.Text2) })
 			})
 		})
-		a.menu("Conversation menu", round, func() []choice {
+		a.conversationMenu(t, round, func() []choice {
 			out := []choice{
 				{icon: "file-pen", label: "Changes", run: a.over(r, routeReview)},
 				{icon: "history", label: "Checkpoints", run: a.over(r, routeCheckpoints)},

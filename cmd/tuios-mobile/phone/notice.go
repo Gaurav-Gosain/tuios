@@ -102,7 +102,7 @@ func (a *App) notices() {
 	safe := c.SafeArea()
 	talks := func() bool {
 		top, ok := a.top()
-		return ok && top.Kind == routeTalk && !c.PopoverMenuOpen()
+		return ok && top.Kind == routeTalk && !c.PopoverMenuOpen() && !a.talkMenu.Get()
 	}
 	size := c.Size()
 	stage := func() bool {
