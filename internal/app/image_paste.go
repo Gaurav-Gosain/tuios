@@ -150,7 +150,7 @@ func probeImageCmd(clip *imageClipboard, window string, mode imagePasteMode) tea
 				nothingWaits = !hasText || mode == imagePasteEmpty
 			}
 		}
-		slowStart := clip.backend == imageClipWSL
+		slowStart := clip.backend == imageClipWSL || clip.backend == imageClipWindows
 		types, err := clip.typesWithin(ctx, limit)
 		if err != nil && mode != imagePasteAction {
 			if (nothingWaits || slowStart) && !errors.Is(err, errClipTypesUnsupported) {

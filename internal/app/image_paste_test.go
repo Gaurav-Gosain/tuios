@@ -520,3 +520,27 @@ func TestAnEndlessClipboardIsCutOffAtTheLimit(t *testing.T) {
 		t.Errorf("an endless image typed %q and said %q", typed.String(), lastMessage(m))
 	}
 }
+
+func TestWindowsClipboardTimeoutAllowsTheNextImagePaste(t *testing.T) {
+	for _, name := range []string{"key", "empty"} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeClipboard{types: []string{"image/png"}, image: fakePNG, hang: true}
+			m, typed, calls := imagePasteOS(t, f)
+			env := f.env("windows", nil, "powershell")
+			m.imagePaste.detect = func() *imageClipboard { return detectImageClipboard(env) }
+			paste := m.PasteImageOnEmptyPaste
+			if name == "key" {
+				paste = m.RequestPaste
+			}
+			driveImagePaste(t, m, paste())
+			if m.pastePending != (name == "key") || len(*calls) != 0 {
+				t.Fatalf("after timeout, text pending %t, image calls %d", m.pastePending, len(*calls))
+			}
+			f.hang, m.pastePending = false, false
+			driveImagePaste(t, m, m.PasteImageOnEmptyPaste())
+			if len(*calls) != 1 || typed.Len() == 0 {
+				t.Fatalf("the next paste sent %d images and typed %q", len(*calls), typed.String())
+			}
+		})
+	}
+}
