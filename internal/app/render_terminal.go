@@ -7,7 +7,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -56,20 +55,20 @@ func (m *OS) marks() *markStyles {
 	}
 	m.markStyleCache = &markStyles{
 		markInputs: in,
-		selection:  m.selectionStyle(s),
+		selection:  m.readableMarkStyle(s.SelectionBg, s.SelectionFg, s.SelectionBold),
 		search:     markStyle(s.SearchBg, s.SearchFg, false),
 		match:      markStyle(s.MatchBg, s.MatchFg, true),
-		cursor:     markStyle(s.CopyCursorBg, s.CopyCursorFg, true),
+		cursor:     m.readableMarkStyle(s.CopyCursorBg, s.CopyCursorFg, true),
 	}
 	return m.markStyleCache
 }
 
-func (m *OS) selectionStyle(s *config.Settings) lipgloss.Style {
-	st := markStyle(s.SelectionBg, s.SelectionFg, s.SelectionBold)
-	if s.SelectionFg != "" {
+func (m *OS) readableMarkStyle(background, foreground string, bold bool) lipgloss.Style {
+	st := markStyle(background, foreground, bold)
+	if foreground != "" {
 		return st
 	}
-	bg := theme.ConfigColor(s.SelectionBg)
+	bg := theme.ConfigColor(background)
 	if bg == nil {
 		return st
 	}
