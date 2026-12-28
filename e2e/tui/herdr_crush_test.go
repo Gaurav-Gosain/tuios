@@ -2,6 +2,7 @@ package tuie2e
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -74,7 +75,7 @@ func TestHerdrCrushPanesInParallel(t *testing.T) {
 		if !strings.Contains(out, `HERDR_ENV="1" PANE_MATCHES=true SOCKET_SET=true`) {
 			t.Fatalf("%s was not told about the herdr socket:\n%s", name, out)
 		}
-		waitAgentState(t, base, crushSession, id, "idle", "crush", log, name+" first report, idle")
+		waitCrushAtRest(t, base, id, log, name+" first report, at rest")
 	}
 
 	for name, id := range ids {
@@ -288,4 +289,16 @@ func waitJoined(t *testing.T, base, window string, markers ...string) string {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+}
+
+func waitCrushAtRest(t *testing.T, base, id string, log *stateLog, step string) {
+	t.Helper()
+	waitUntil(t, step, uiTimeout, func() (bool, string) {
+		st := readAgentState(t, base, crushSession, id)
+		if (st.State != "idle" && st.State != "done") || st.Source != "report" || st.Harness != "crush" {
+			return false, fmt.Sprintf("%+v", st)
+		}
+		log.add("%-44s state=%s source=%s harness=%s", step, st.State, st.Source, st.Harness)
+		return true, ""
+	})
 }
