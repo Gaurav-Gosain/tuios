@@ -154,8 +154,10 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	pluginsWait := d.plugins != nil && d.plugins.apply(cfg.Plugins, byPerson)
 	d.pluginsWaiting.Store(pluginsWait)
 	if byPerson {
-		d.configUnread.Store(false)
 		d.SetLinkPolicies(cfg.Hosts)
+		if d.configUnread.Swap(false) {
+			d.settle()
+		}
 		d.ApplyHosts(HostsFromConfig(cfg))
 		d.hostsWaiting.Store(false)
 		d.noteConfigWaiting()

@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -174,6 +176,34 @@ func TestAConfigThatDoesNotLoadTakesNothing(t *testing.T) {
 	cfg.Hosts = hosts(list, open)
 	d.applyUserConfig(cfg, true)
 	wantHeld(t, d, "the person took write from the link", id, GrantRead|GrantFan)
+}
+
+// TestApplyAfterAConfigThatDidNotLoadKeepsALinkedPane: other panes open and
+// close while the person applies the repaired file.
+func TestApplyAfterAConfigThatDidNotLoadKeepsALinkedPane(t *testing.T) {
+	d, _, _, _, _ := rightsFixture(t)
+	cfg := config.DefaultConfig()
+	cfg.Hosts = map[string]config.HostConfig{"hub": {Allow: []string{config.LinkAllowList, config.LinkAllowOpen, config.LinkAllowWrite}, Pair: "one"}}
+	d.SetLinkPolicies(cfg.Hosts)
+	id := startsOver(t, d, &connState{clientID: "far", viaLink: true, linkPeer: "hub", linkPane: "lead", linkPaneAgent: true, linkPinned: true, linkPair: "one"}, "far")
+	for range 200 {
+		d.configUnread.Store(true)
+		d.SetLinkPolicies(nil)
+		var stop atomic.Bool
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			for !stop.Load() {
+				d.settle()
+			}
+		})
+		d.applyUserConfig(cfg, true)
+		stop.Store(true)
+		wg.Wait()
+		wantHeld(t, d, "the person applied the file on a busy daemon", id, agentChildGrants)
+		if t.Failed() {
+			return
+		}
+	}
 }
 
 // TestAnUnreadConfigKeepsTheLimitsOfTheLastRun: the person has mode open, and
