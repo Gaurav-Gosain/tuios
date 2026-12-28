@@ -5,6 +5,7 @@ import (
 	"compress/flate"
 	"encoding/gob"
 	"io"
+	"reflect"
 	"sync"
 	"time"
 )
@@ -33,7 +34,7 @@ func (b *visibleScreenBatch) snapshots() []TerminalStatePayload {
 	registerGobTypes()
 	var items []TerminalStatePayload
 	dec := gob.NewDecoder(lr)
-	if dec.Decode(&items) != nil || len(items) > 32 || dec.Decode(nil) != io.EOF || lr.N == 0 {
+	if dec.Decode(&items) != nil || len(items) > 32 || dec.DecodeValue(reflect.Value{}) != io.EOF || lr.N == 0 {
 		return nil
 	}
 	return items
