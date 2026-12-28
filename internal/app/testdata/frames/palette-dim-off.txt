@@ -229,7 +229,7 @@
   4-94 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   95-98 w1 fg=- bg=- ul=- a=0 u=0 link=""
   99-99 w1 fg=#cb6784 bg=- ul=- a=0 u=0 link=""
-23|│lin   ↑↓ move   ↵ run   # actions   esc close                                                     │
+23|│lin   ↑↓ move   ⏎ run   # actions   esc close                                                     │
   0-0 w1 fg=#cb6784 bg=- ul=- a=0 u=0 link=""
   1-3 w1 fg=i24 bg=- ul=- a=0 u=0 link=""
   4-6 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""

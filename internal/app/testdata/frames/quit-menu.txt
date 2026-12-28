@@ -130,7 +130,7 @@
   30-69 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
   70-91 w1 fg=#455467 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-17|                                     ↵ choose  q default  esc cancel  ntent content content
+17|                                     ⏎ choose  q default  esc cancel  ntent content content
   0-29 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   30-36 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
   37-37 w1 fg=#93e2d5 bg=#29293d ul=- a=1 u=0 link=""

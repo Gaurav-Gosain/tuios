@@ -76,7 +76,7 @@ func TestAccentHintsArePressable(t *testing.T) {
 	m := accentTestOS(t, 120, 30)
 	m.OpenAccentPicker(id)
 	lines, _ := accentFrame(t, m)
-	for i, want := range []string{"tab field", "↵ apply", "x clear", "esc cancel"} {
+	for i, want := range []string{"tab field", "⏎ apply", "x clear", "esc cancel"} {
 		r := accentHintRect(t, m, i)
 		row := []rune(lines[r.Y0])
 		if got := strings.Join(strings.Fields(string(row[r.X0:r.X1])), " "); got != want {
@@ -225,6 +225,14 @@ func TestAccentHarmonyKeepsTheHeldSaturationAndLightness(t *testing.T) {
 			if got := chromekit.Hex(m.AccentPicker.harmonyColor(j, count)); got != before[j] {
 				t.Fatalf("landing on chip %d moved chip %d from %s to %s", i, j, before[j], got)
 			}
+		}
+	}
+}
+
+func TestEnterLabelWidth(t *testing.T) {
+	for _, label := range []string{config.KeyLabel("enter"), config.KeyLabel("return"), overlay.EnterGlyph} {
+		if label != "⏎" || lipgloss.Width(label) != 1 {
+			t.Errorf("expected a one-cell Enter sign, got %q", label)
 		}
 	}
 }

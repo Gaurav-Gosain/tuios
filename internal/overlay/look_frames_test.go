@@ -126,7 +126,7 @@ func palettePanel(p *chromekit.Palette) string {
 	b = append(b, st(p.FgDim, p.Surface).Bold(true).Render("Window"))
 	b = append(b, row(p, "Reset the theme of this window", "", w, chromekit.RowState{Cursor: true}))
 	s, _ := kitpanel.Render(kitpanel.Panel{Title: "Command palette", Width: w, Body: len(b), Boxed: kitpanel.Boxed(p),
-		Hints: []overlay.Hint{{Key: "↑↓", Label: "move"}, {Key: "↵", Label: "run"}, {Key: "esc", Label: "close"}}}, p, true, b)
+		Hints: []overlay.Hint{{Key: "↑↓", Label: "move"}, {Key: "⏎", Label: "run"}, {Key: "esc", Label: "close"}}}, p, true, b)
 	return s
 }
 
@@ -143,7 +143,7 @@ func dialog(p *chromekit.Palette) string {
 		"",
 	}
 	s, _ := overlay.Dialog{Title: "Close window", Width: w, Body: strings.Join(body, "\n"),
-		Hints: []overlay.Hint{{Key: "↵", Label: "close"}, {Key: "esc", Label: "cancel"}}}.Render(p)
+		Hints: []overlay.Hint{{Key: "⏎", Label: "close"}, {Key: "esc", Label: "cancel"}}}.Render(p)
 	return s
 }
 
@@ -159,7 +159,7 @@ func tabsPanel(p *chromekit.Palette) string {
 	b = append(b, "")
 	b = append(b, overlay.KeyBadges([]string{"ctrl", "b"}, bg, p)+st(p.FgDim, bg).Render("  motion ")+overlay.Toggle(true, false, bg, p)+st(p.FgDim, bg).Render("  look ")+overlay.Cycler("full", true, bg, p))
 	s, _ := kitpanel.Render(kitpanel.Panel{Title: "Agents", Width: w, Tabs: []string{"Agents", "Panes", "Sessions"}, Body: len(b), Boxed: kitpanel.Boxed(p),
-		Hints: []overlay.Hint{{Key: "↵", Label: "open"}, {Key: "tab", Label: "next"}}}, p, true, b)
+		Hints: []overlay.Hint{{Key: "⏎", Label: "open"}, {Key: "tab", Label: "next"}}}, p, true, b)
 	return s
 }
 

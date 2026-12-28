@@ -131,7 +131,7 @@ func enterKey(ascii bool) string {
 	if ascii {
 		return "enter"
 	}
-	return "↵"
+	return "⏎"
 }
 
 func noColor(c color.Color) bool {

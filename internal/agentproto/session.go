@@ -815,7 +815,7 @@ func (s *Session) inputLine() string {
 
 // PromptText returns the visible part of a draft at the given pane width.
 func PromptText(draft string, width int) string {
-	text := strings.ReplaceAll(clean(draft), "\n", "↵")
+	text := strings.ReplaceAll(clean(draft), "\n", "⏎")
 	avail := width - 3
 	if w := ansi.StringWidth(text); avail > 0 && w > avail {
 		text = ansi.TruncateLeft(text, w-avail, "")

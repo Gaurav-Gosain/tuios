@@ -496,7 +496,7 @@ func numberedLabel(keys []string) string {
 }
 
 var keyNames = map[string]string{
-	"esc": "Esc", "escape": "Esc", "tab": "Tab", "enter": "↵", "return": "↵",
+	"esc": "Esc", "escape": "Esc", "tab": "Tab", "enter": "⏎", "return": "⏎",
 	"space": "Space", "backspace": "Backspace", "delete": "Delete", "insert": "Insert",
 	"home": "Home", "end": "End", "pgup": "PgUp", "pgdown": "PgDn",
 	"left": "←", "right": "→", "up": "↑", "down": "↓",

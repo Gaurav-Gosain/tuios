@@ -61,7 +61,7 @@ func TestProtocolDraftAfterSwallowedEnter(t *testing.T) {
 				if err := p.pty.Resize(20, 24); err != nil {
 					t.Fatal(err)
 				}
-				draw = "> cabcabcabc↵second"
+				draw = "> cabcabcabc⏎second"
 			case "mail":
 				draw = "> ${body%?????}"
 				if err := p.pty.Resize(180, 24); err != nil {

@@ -115,7 +115,7 @@ func EnterKey() string {
 // once, before the terminal's glyph mode is known, names the key with it, and
 // every hint strip draws it through hintKey, so it becomes "enter" in ASCII
 // mode like a key named with EnterKey.
-const EnterGlyph = "↵"
+const EnterGlyph = "⏎"
 
 // HintKey names a hint's key as every hint strip draws it: the return key
 // and the arrows become words in ASCII mode.

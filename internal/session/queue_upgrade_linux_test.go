@@ -35,7 +35,7 @@ func testRetainedCodex(t *testing.T, makeAdapter func(*codexQueueTest) codexAdap
 			const human = "human\n  界"
 			if state == "draft" {
 				h.feed(bracketedPasteStart + human + bracketedPasteEnd)
-				h.screen.until(t, "> human↵  界")
+				h.screen.until(t, "> human⏎  界")
 			}
 			if err := h.Report(t.Context(), "working", "", "", ""); err != nil {
 				t.Fatal(err)
@@ -67,7 +67,7 @@ func testRetainedCodex(t *testing.T, makeAdapter func(*codexQueueTest) codexAdap
 				next.d.unmarkProtocolPane("pane")
 				next.p.pty = rp
 				if state == "draft" {
-					paintPane(t, next.p, "> human↵  界")
+					paintPane(t, next.p, "> human⏎  界")
 				}
 				if state == "busy" {
 					paintPane(t, next.p, "> \x1b[2mworking, Ctrl+C cancels\x1b[0m")

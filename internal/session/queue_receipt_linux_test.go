@@ -235,9 +235,9 @@ func TestCodexQueueHumanDraft(t *testing.T) {
 			}
 			const human = "human\n  distinct 界"
 			h.feed(bracketedPasteStart + human + bracketedPasteEnd)
-			h.screen.until(t, "> human↵  distinct 界")
+			h.screen.until(t, "> human⏎  distinct 界")
 			h.feed(frame)
-			h.screen.until(t, "> human↵  distinct 界")
+			h.screen.until(t, "> human⏎  distinct 界")
 			h.feed("\r")
 			req := h.request("turn/start", human)
 			h.accept(req, "human")

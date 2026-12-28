@@ -289,14 +289,14 @@ func TestCodexQueueBusySplit(t *testing.T) {
 	h.feed(stage[:len(stage)-1])
 	h.feed(stage[len(stage)-1:])
 	if stage == bracketedPasteStart+body+bracketedPasteEnd {
-		h.screen.until(t, "> same↵  café 界")
+		h.screen.until(t, "> same⏎  café 界")
 		if enter := nextCodexEvent(t, h.wire); enter != "\r" {
 			t.Fatalf("expected Enter, got %q", enter)
 		} else {
 			h.feed(enter)
 		}
 		h.screen.until(t, "a turn is running")
-		h.screen.until(t, "> same↵  café 界")
+		h.screen.until(t, "> same⏎  café 界")
 		t.Log("the busy editor kept the draft after Enter")
 	} else {
 		h.screen.until(t, "working, Ctrl+C")
@@ -363,14 +363,14 @@ func TestCodexQueuePriorSignal(t *testing.T) {
 			h.feed(stage[:len(stage)-1])
 			h.feed(stage[len(stage)-1:])
 			if stage == bracketedPasteStart+body+bracketedPasteEnd {
-				h.screen.until(t, "> same↵  café 界")
+				h.screen.until(t, "> same⏎  café 界")
 				if enter := nextCodexEvent(t, h.wire); enter != "\r" {
 					t.Fatal(enter)
 				} else {
 					h.feed(enter)
 				}
 				h.screen.until(t, "a turn is running")
-				h.screen.until(t, "> same↵  café 界")
+				h.screen.until(t, "> same⏎  café 界")
 			} else {
 				if !strings.HasPrefix(stage, "\x1b[>200~queue/") || !strings.HasSuffix(stage, "\n"+body+bracketedPasteEnd) {
 					t.Fatalf("bad stage %q", stage)
