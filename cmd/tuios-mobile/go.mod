@@ -11,7 +11,7 @@ require (
 	golang.org/x/image v0.48.0
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261227194458-c43199fa5b44
-	tuios.dev/vt v0.3.4-0.20261227062517-c7086eb0440f
+	tuios.dev/vt v0.3.4-0.20261228031507-de83f6bf94fe
 )
 
 require (

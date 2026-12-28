@@ -188,5 +188,5 @@ tuios.dev/ui/chart v0.0.0-20261227004719-fb25b7d0871c h1:Z+d8HDkvA1oHD09TWc42b7m
 tuios.dev/ui/chart v0.0.0-20261227004719-fb25b7d0871c/go.mod h1:wk2njXWU8LHRE23YeoEnkCo1dnxC1y2EC9ne8zWu3Vc=
 tuios.dev/ui/cli v0.0.0-20261227085517-326fa5698301 h1:Rjdu3IkRT7VaaFslJxEfbdcNJnu/dATtwCuFWMbpAc4=
 tuios.dev/ui/cli v0.0.0-20261227085517-326fa5698301/go.mod h1:2v/QC0m8YfsHTnALlXbG/hnBtEHqVH6q1LjUysX0uA4=
-tuios.dev/vt v0.3.4-0.20261227062517-c7086eb0440f h1:Ygc44mXhlq8izNIykKHo4oOjZIPxm9galKl/vjJnojg=
-tuios.dev/vt v0.3.4-0.20261227062517-c7086eb0440f/go.mod h1:V7BIoF8roxD7b0m0x37z5nI0F5/DQNbwEgqt123Z9V4=
+tuios.dev/vt v0.3.4-0.20261228031507-de83f6bf94fe h1:DbvStfpVe/8Jo7c/qaHazbYn8txkAehkkx1n2LIGTA8=
+tuios.dev/vt v0.3.4-0.20261228031507-de83f6bf94fe/go.mod h1:V7BIoF8roxD7b0m0x37z5nI0F5/DQNbwEgqt123Z9V4=
