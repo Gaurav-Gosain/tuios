@@ -255,6 +255,15 @@ func (m *OS) hasSnap(w *terminal.Window) bool {
 	return m.renderCanvas != nil && pd.rect == paneContentRect(w).Intersect(m.renderCanvas.Bounds())
 }
 
+func (m *OS) holdPaneContent(w *terminal.Window) bool {
+	if w.SyncHoldContent == "" && m.hasSnap(w) {
+		pd := m.direct.draws[w.ID]
+		buf := kcell.Buffer{W: pd.snapCols, H: pd.snapRows, Cells: pd.snap, Tab: m.renderCanvas.Tab}
+		w.SyncHoldContent = m.renderCanvas.renderer.render(&buf)
+	}
+	return w.SyncHoldContent != ""
+}
+
 func (m *OS) directHeld(w *terminal.Window) bool {
 	h := &m.directHold
 	return h.drawn && h.pure && h.id == w.ID && h.rect == paneContentRect(w)

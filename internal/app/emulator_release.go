@@ -32,6 +32,11 @@ func (m *OS) releaseFrameBuffers() {
 	if m.screen != nil && !m.screen.ForgetFrame() {
 		return
 	}
+	for _, w := range m.Windows {
+		if w != nil {
+			m.holdPaneContent(w)
+		}
+	}
 	m.frameBuffersReleaseDue = false
 	m.renderCanvas = nil
 	m.canvasIsFrame = false

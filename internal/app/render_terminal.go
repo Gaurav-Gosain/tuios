@@ -264,7 +264,7 @@ func (m *OS) renderTerminal(window *terminal.Window, isFocused bool, inTerminalM
 		window.RLockIO()
 	}
 	defer window.RUnlockIO()
-	if window.SyncHoldContent != "" && screen.IsSyncActive() && window.SyncHoldFresh() {
+	if screen.IsSyncActive() && window.SyncHoldFresh() && m.holdPaneContent(window) {
 		if renderTraceEnabled {
 			traceRender(window, isFocused, inTerminalMode, entryDirty, "sync-hold-locked", window.SyncHoldContent)
 		}

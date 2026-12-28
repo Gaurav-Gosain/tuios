@@ -373,3 +373,45 @@ func TestDirectPaneHoldsAfterAnIdlePane(t *testing.T) {
 		t.Errorf("drew the half-drawn cells of an update opened after the pane sat idle:\n%s", got)
 	}
 }
+
+func TestDirectPaneHoldsSnapshotAcrossLayerChanges(t *testing.T) {
+	m, win := fastPathOS(t, "bottom")
+	m.UseScreen(io.Discard, []string{"TERM=xterm-256color"}, colorprofile.TrueColor, termio.Output{Raw: true})
+	paintCompleteFrame(t, win)
+	if got := cellsFrame(m, win); !strings.Contains(got, "OLDLINETWO") || !m.hasSnap(win) {
+		t.Fatalf("missing the complete pane snapshot:\n%s", got)
+	}
+	applyHalfUpdate(t, win)
+	m.PrefixActive = true
+	cellsFrame(m, win)
+	m.PrefixActive = false
+	if got := cellsFrame(m, win); strings.Contains(got, "NEWLINEONE") || !strings.Contains(got, "OLDLINETWO") {
+		t.Fatalf("the pane lost its complete frame after the prefix menu closed:\n%s", got)
+	}
+	closeUpdate(t, win)
+	if got := cellsFrame(m, win); !strings.Contains(got, "NEWLINETWO") {
+		t.Fatalf("the pane did not show the closed update:\n%s", got)
+	}
+}
+
+func TestDirectPaneHoldsThroughFrameRelease(t *testing.T) {
+	m, win := fastPathOS(t, "bottom")
+	m.UseScreen(io.Discard, []string{"TERM=xterm-256color"}, colorprofile.TrueColor, termio.Output{Raw: true})
+	paintCompleteFrame(t, win)
+	keyFrame(m)
+	if !m.hasSnap(win) {
+		t.Fatal("the pane has no snapshot")
+	}
+	m.releaseFrameBuffers()
+	if m.renderCanvas != nil || m.direct.draws[win.ID].snap != nil {
+		t.Fatal("the idle client kept its frame buffers")
+	}
+	applyHalfUpdate(t, win)
+	if got := cellsFrame(m, win); strings.Contains(got, "NEWLINEONE") || !strings.Contains(got, "OLDLINETWO") {
+		t.Fatalf("the pane lost its complete frame after the release:\n%s", got)
+	}
+	closeUpdate(t, win)
+	if got := cellsFrame(m, win); !strings.Contains(got, "NEWLINETWO") {
+		t.Fatalf("the pane did not show the closed update:\n%s", got)
+	}
+}
