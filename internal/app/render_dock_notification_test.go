@@ -228,3 +228,23 @@ func TestNotificationOutranksCopyModeHelp(t *testing.T) {
 		t.Error("the copy-mode help line did not come back after the message was dismissed")
 	}
 }
+
+func TestDockShowsPortConflictWhenItFits(t *testing.T) {
+	for _, width := range []int{80, 200} {
+		m := notifTestOS(t, width)
+		ask := portAsk{key: portSeenKey{window: m.Windows[0].ID, port: 8080}, host: "forge"}
+		m.portForwardDone(portForwardDoneMsg{ask: ask, local: 8081})
+		dock, _ := m.renderDockString()
+		_, content := dockRows(t, dock)
+		row := stripANSIForTrace(content)
+		t.Log(row)
+		if strings.Contains(row, "Port 8080 is in use here.") != (width == 200) || lipgloss.Width(row) > width {
+			t.Errorf("width %d: %q", width, row)
+		}
+		for _, choice := range []string{portChoiceOpen, portChoiceStop} {
+			if !strings.Contains(row, choice) {
+				t.Errorf("width %d: missing %q", width, choice)
+			}
+		}
+	}
+}

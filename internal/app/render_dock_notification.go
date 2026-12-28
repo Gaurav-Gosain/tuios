@@ -173,7 +173,7 @@ func (m *OS) notifStatus() (notifStatus, bool) {
 func noticeBurnOff() bool { return testknob.String("notice_burn") == "off" }
 
 func notifBudget(renderWidth int) int {
-	budget := min(renderWidth-config.NotificationDockReserve, config.NotificationMaxWidth)
+	budget := renderWidth - config.NotificationDockReserve
 	if budget < config.NotificationMinWidth {
 		budget = max(renderWidth-4, 8)
 	}
@@ -231,13 +231,6 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 
 	labels := m.notifChoices(s.msg.Target)
 	budget := notifBudget(renderWidth)
-	if len(labels) > 0 {
-		extra := 0
-		for _, l := range labels {
-			extra += 2 + lipgloss.Width(l)
-		}
-		budget = min(budget+extra, max(renderWidth-config.NotificationDockReserve, budget))
-	}
 	if avail > 0 {
 		budget = min(budget, max(avail-1, chromeW))
 	}

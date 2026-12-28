@@ -8,6 +8,7 @@ import (
 	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -127,7 +128,7 @@ func (m *OS) renderDockNotifTooltip() *lipgloss.Layer {
 
 	pal := theme.UIPtr()
 	renderW := m.GetRenderWidth()
-	width := max(min(notifBudget(renderW), renderW-2*tooltipPad), 8)
+	width := max(min(notifBudget(renderW), config.NotificationMaxWidth, renderW-2*tooltipPad), 8)
 	textW := width - 2*tooltipPad
 
 	lines := m.wrapCached(msg.Message, textW)
