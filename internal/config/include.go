@@ -134,8 +134,9 @@ func loadLayered(mainPath string, allowMissing bool) (*LayeredConfig, error) {
 	_, hasInclude := values[IncludeKey]
 
 	l := &layerLoader{lc: lc, seen: map[string]bool{}}
-	l.seen[realPath(mainPath)] = true
-	stack := []string{realPath(mainPath)}
+	real := realPath(mainPath)
+	l.seen[real] = true
+	stack := []string{real}
 	l.warnNested(mainPath, values)
 	if err := l.includes(mainPath, values, stack, 0); err != nil {
 		return nil, err
@@ -149,7 +150,7 @@ func loadLayered(mainPath string, allowMissing bool) (*LayeredConfig, error) {
 	}
 
 	delete(values, IncludeKey)
-	lc.Layers = append(lc.Layers, ConfigLayer{Path: mainPath, Real: realPath(mainPath), Kind: LayerMain, Data: data, Values: values})
+	lc.Layers = append(lc.Layers, ConfigLayer{Path: mainPath, Real: real, Kind: LayerMain, Data: data, Values: values})
 	lc.Layered = hasInclude || dirExists
 	return lc, nil
 }
