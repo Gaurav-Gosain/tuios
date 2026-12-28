@@ -173,11 +173,12 @@ func Lines(r *Report, window string) []Line {
 	}
 	switch {
 	case busy == 0:
-		out = append(out, Line{Kind: KindNote, Text: "No program stops. Each pane is at a shell prompt."})
+		out = append(out, Line{Kind: KindNote, Text: "Only the shells stop."})
 	case len(quiet) > 0:
 		out = append(out, Line{Kind: KindNote, Text: "Only shells in " + strings.Join(quiet, ", ") + "."})
 	}
-	out = append(out, Line{Kind: KindBlank}, Line{Kind: KindHeading, Text: "These come back"},
+	out = append(out, Line{Kind: KindWarn, Text: "Only saved history returns. Save drafts and output before you restart."},
+		Line{Kind: KindBlank}, Line{Kind: KindHeading, Text: "These come back"},
 		Line{Kind: KindBack, Text: "Each session, with its layout, its pane history and new shells."})
 	agents := 0
 	for _, s := range d.Sessions {
