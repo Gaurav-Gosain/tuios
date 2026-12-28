@@ -510,7 +510,10 @@ func (b *backend) OpenPane(machine, session, window string, changed func()) phon
 	p.may = func() error { return b.mayNotWrite(machine) }
 	p.up = func() bool {
 		c, err := b.conn(machine)
-		return err == nil && c.linkUp()
+		p.mu.Lock()
+		owner := p.owner
+		p.mu.Unlock()
+		return err == nil && c.linkUpFor(owner)
 	}
 	p.nudge = func() {
 		if c, err := b.conn(machine); err == nil {
@@ -1097,10 +1100,14 @@ func (c *conn) live() (*dc.Remote, *appui.MobileModel) {
 }
 
 func (c *conn) linkUp() bool {
+	return c.linkUpFor(nil)
+}
+
+func (c *conn) linkUpFor(owner *dc.Remote) bool {
 	c.mu.Lock()
-	t, mute := c.t, c.mute
+	t, mute, current := c.t, c.mute, c.r
 	c.mu.Unlock()
-	return !mute && t != nil && t.Status().State == dc.TransportUp
+	return (owner == nil || owner == current) && !mute && t != nil && t.Status().State == dc.TransportUp
 }
 
 const (
@@ -1790,6 +1797,7 @@ type livePane struct {
 
 	mu        sync.Mutex
 	ps        *dc.PaneStream
+	owner     *dc.Remote
 	err       string
 	closed    bool
 	fit, sent [2]int
@@ -1895,7 +1903,7 @@ func (p *livePane) closeStream(only *dc.PaneStream) {
 		p.mu.Unlock()
 		return
 	}
-	p.ps = nil
+	p.ps, p.owner = nil, nil
 	p.keepUnheardLocked()
 	p.mu.Unlock()
 	_ = ps.Close()
@@ -1990,7 +1998,7 @@ func (p *livePane) Send(b []byte) {
 	}
 	if len(p.late) > 0 || p.ps == nil || !up || len(p.held) > 0 {
 		p.holdLocked(b)
-		if up && p.kick != nil && (p.ps == nil || len(p.held) > 0) {
+		if p.kick != nil && (p.ps == nil && up || p.ps != nil && len(p.held) > 0) {
 			poke(p.kick)
 		}
 		p.mu.Unlock()
@@ -2277,6 +2285,9 @@ func (p *livePane) inputFrame(kind byte, payload []byte) {
 }
 
 func (p *livePane) sendHeld(ps *dc.PaneStream) {
+	if ps != nil && p.up != nil && !p.up() {
+		return
+	}
 	p.mu.Lock()
 	if len(p.held) == 0 {
 		p.mu.Unlock()
@@ -2431,7 +2442,7 @@ func leaseRefused(err error, params map[string]any) bool {
 	return leases && dc.VerbErrCode(err) == "forbidden" && slices.Contains(appui.MissingGrant(err).Missing, "write")
 }
 
-func (p *livePane) publishStream(ctx context.Context, ps *dc.PaneStream, fit [2]int, denied error, pauseSeq uint64, offsets bool) (used, ok bool) {
+func (p *livePane) publishStream(ctx context.Context, r *dc.Remote, ps *dc.PaneStream, fit [2]int, denied error, pauseSeq uint64, offsets bool) (used, ok bool) {
 	if b := p.b; b != nil {
 		b.mu.Lock()
 		defer b.mu.Unlock()
@@ -2444,7 +2455,8 @@ func (p *livePane) publishStream(ctx context.Context, ps *dc.PaneStream, fit [2]
 	if ctx.Err() != nil || p.parked {
 		return false, false
 	}
-	p.ps, p.err, p.sent, p.closed, p.resting = ps, "", fit, false, false
+	p.ps, p.owner = ps, r
+	p.err, p.sent, p.closed, p.resting = "", fit, false, false
 	p.offset, p.staleBusy, p.offsets = 0, 0, offsets
 	p.denied = denied
 	if denied == nil {
@@ -2482,7 +2494,7 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, pauseSeq uint64) (c
 	if err != nil {
 		return false, err
 	}
-	used, published := p.publishStream(ctx, ps, fit, denied, pauseSeq, reply.InputOffsets)
+	used, published := p.publishStream(ctx, r, ps, fit, denied, pauseSeq, reply.InputOffsets)
 	if !published {
 		_ = ps.Close()
 		return false, nil
@@ -2504,9 +2516,7 @@ func (p *livePane) stream(ctx context.Context, r *dc.Remote, pauseSeq uint64) (c
 			case <-renew.C:
 				p.sendFit(true)
 			case <-p.kick:
-				if p.up == nil || p.up() {
-					p.sendHeld(ps)
-				}
+				p.sendHeld(ps)
 			}
 		}
 	}()
