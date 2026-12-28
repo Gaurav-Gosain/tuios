@@ -20,6 +20,7 @@ const emojiDataPath = "testdata/unicode/emoji-data.txt"
 var emojiSourceAllowed = map[string]string{
 	"internal/harness/answers.go":        "matches option cursors agent CLIs draw",
 	"internal/harness/dialog_answers.go": "matches check marks agent CLIs draw",
+	"cmd/tuios-mobile/page/emoji.go":     "maps emoji names in Markdown documents to their characters",
 	"cmd/tuios-mobile/phone/ask.go":      "matches option cursors agent CLIs draw",
 	"harness/prompt.go":                  "matches prompt cursors agent CLIs draw",
 	"vt/vtgen/vtgen.go":                  "emulator width input",

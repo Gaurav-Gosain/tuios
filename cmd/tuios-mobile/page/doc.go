@@ -390,7 +390,7 @@ func (b *builder) inline(runs []run, n *html.Node, f flow) []run {
 		if attr(n, "type") == "checkbox" {
 			mark := "☐ "
 			if has(n, "checked") {
-				mark = "☑ "
+				mark = "✓ "
 			}
 			return append(runs, run{text: mark, look: f.look})
 		}
@@ -675,7 +675,7 @@ func language(n *html.Node) string {
 func (b *builder) list(n *html.Node, f flow) []block {
 	out := block{kind: list}
 	ordered := n.DataAtom == atom.Ol
-	at, style, bullet := 1, attr(n, "type"), []string{"•", "◦", "▪"}[min(f.bullets, 2)]
+	at, style, bullet := 1, attr(n, "type"), []string{"•", "◦", "■"}[min(f.bullets, 2)]
 	if v, err := strconv.Atoi(attr(n, "start")); err == nil {
 		at = v
 	}
