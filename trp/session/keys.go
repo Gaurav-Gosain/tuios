@@ -68,6 +68,17 @@ var ErrTokenRefused = errors.New("trp: the server does not accept this agent tok
 // ErrNotAuthorized reports a key the server does not accept.
 var ErrNotAuthorized = errors.New("trp: this key is not in authorized_keys")
 
+// ErrKeysUnreadable reports that the server could not read authorized_keys,
+// so it cannot tell whether a key is in it. It wraps ErrNotAuthorized and has
+// the same text, because the client gets that text.
+var ErrKeysUnreadable error = keysUnreadable{}
+
+type keysUnreadable struct{}
+
+func (keysUnreadable) Error() string { return ErrNotAuthorized.Error() }
+
+func (keysUnreadable) Unwrap() error { return ErrNotAuthorized }
+
 var allowedKeyOptions = map[string]bool{
 	"no-agent-forwarding": true,
 	"no-x11-forwarding":   true,
@@ -291,7 +302,7 @@ func (a *AuthorizedKeys) load() ([]authorizedKey, error) {
 func (a *AuthorizedKeys) Authorize(key ssh.PublicKey, _ net.Addr) (Principal, error) {
 	keys, err := a.load()
 	if err != nil {
-		return Principal{}, ErrNotAuthorized
+		return Principal{}, ErrKeysUnreadable
 	}
 	blob := key.Marshal()
 	for _, k := range keys {

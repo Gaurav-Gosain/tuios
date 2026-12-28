@@ -169,38 +169,42 @@ func (s *Server) watchToken(lc *linkConn, id session.SessionID, ts *tokenScope) 
 	}
 }
 
+const keyReadTries = 5
+
 func (s *Server) watchKey(lc *linkConn, id session.SessionID, cs *clientSession) {
 	t := time.NewTicker(s.tokenEvery)
 	defer t.Stop()
 	var (
 		lastInfo  fs.FileInfo
 		lastCtime int64
+		unread    int
 	)
-	if s.authPath != "" {
-		if fi, err := os.Stat(s.authPath); err == nil {
-			lastInfo, lastCtime = fi, fileCtimeNano(fi)
-		}
-	}
 	for {
 		select {
 		case <-lc.ctx.Done():
 			return
 		case <-t.C:
 		}
+		var info fs.FileInfo
+		var ctime int64
 		if s.authPath != "" {
 			if fi, err := os.Stat(s.authPath); err == nil {
-				ctime := fileCtimeNano(fi)
+				info, ctime = fi, fileCtimeNano(fi)
 				if lastInfo != nil && os.SameFile(lastInfo, fi) && fi.Size() == lastInfo.Size() && fi.ModTime().Equal(lastInfo.ModTime()) && fi.Mode() == lastInfo.Mode() && ctime == lastCtime && time.Since(fi.ModTime()) >= 2*time.Second {
 					continue
 				}
-				lastInfo, lastCtime = fi, ctime
-			} else {
-				lastInfo, lastCtime = nil, 0
 			}
 		}
 		p, err := s.scfg.Authorizer.Authorize(cs.principal.Key, lc.c.RemoteAddr())
 		if err == nil && samePrincipal(cs.principal, p) {
+			lastInfo, lastCtime, unread = info, ctime, 0
 			continue
+		}
+		if errors.Is(err, session.ErrKeysUnreadable) {
+			lastInfo = nil
+			if unread++; unread < keyReadTries {
+				continue
+			}
 		}
 		s.cfg.Logf("trp: the authorized_keys line of key %s changed or went away: the session ends", cs.principal.Fingerprint)
 		s.mu.Lock()
