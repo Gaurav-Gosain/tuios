@@ -807,19 +807,44 @@ func applyScreenDirect(term any, main bool, blob []byte, width, height int, styl
 		}
 		inBounds := y < height && y < len(g.rows)
 		limit := min(int(rowWidth), min(width, g.width))
-		freshRow := inBounds && !g.rows[y].live && g.prot == nil && g.tail == nil
+		directRow := inBounds && g.prot == nil && g.tail == nil
 		var rowCells []cell
+		wasLive := false
+		prevExt := 0
+		if directRow {
+			wasLive = g.rows[y].live
+			prevExt = g.ext[y]
+			if wasLive {
+				rowCells = g.rows[y].cells
+			}
+		}
 		maxExt := 0
 		allPlain := true
-		usedDirect := false
-		flushDirect := func() {
-			if usedDirect && maxExt > 0 {
-				gr := &g.rows[y]
-				gr.touch(0, maxExt)
-				gr.plain = allPlain
-				g.raiseExt(y, maxExt)
-				usedDirect = false
+		firstDiff := limit
+		lastDiff := 0
+		leaveDirect := func(x int) {
+			if !directRow {
+				return
 			}
+			gr := &g.rows[y]
+			if wasLive && x < prevExt {
+				clear(rowCells[x:prevExt])
+				if x < firstDiff {
+					firstDiff = x
+				}
+				if prevExt > lastDiff {
+					lastDiff = prevExt
+				}
+			}
+			if wasLive {
+				gr.wideLo, gr.wideHi = 0, 0
+			}
+			if firstDiff < lastDiff {
+				gr.touch(firstDiff, lastDiff)
+				gr.plain = allPlain
+			}
+			g.ext[y] = maxExt
+			directRow = false
 		}
 
 		for i := uint64(0); i < kept; {
@@ -839,7 +864,88 @@ func applyScreenDirect(term any, main bool, blob []byte, width, height int, styl
 			}
 			var runSID uint16
 			runSIDReady := false
-			for range run {
+			rem := int(run)
+			for rem > 0 {
+				if directRow && inBounds && int(i) < limit && r.pos+2 <= len(blob) && blob[r.pos] == 5 {
+					if !runSIDReady {
+						if sid, ok := resolveStyle(idx, y, maxExt); ok {
+							runSID = sid
+							runSIDReady = true
+						}
+					}
+					if runSIDReady {
+						x := int(i)
+						maxN := min(rem, limit-x)
+						startPos := r.pos
+						n := 0
+						for n < maxN && r.pos+2 <= len(blob) && blob[r.pos] == 5 {
+							ch := blob[r.pos+1]
+							if ch < 0x20 || ch >= 0x7f {
+								break
+							}
+							r.pos += 2
+							n++
+						}
+						if n > 0 {
+							if runSID == 0 {
+								for k := range n {
+									ch := blob[startPos+k*2+1]
+									cx := x + k
+									if ch == ' ' {
+										if wasLive && cx < prevExt && rowCells[cx] != (cell{}) {
+											rowCells[cx] = cell{}
+											if cx < firstDiff {
+												firstDiff = cx
+											}
+											if cx+1 > lastDiff {
+												lastDiff = cx + 1
+											}
+										}
+										continue
+									}
+									if rowCells == nil {
+										rowCells = g.makeLive(y)
+									}
+									cc := cell{r: uint32(ch) ^ runeBias}
+									if !wasLive || rowCells[cx] != cc {
+										rowCells[cx] = cc
+										if cx < firstDiff {
+											firstDiff = cx
+										}
+										if cx+1 > lastDiff {
+											lastDiff = cx + 1
+										}
+									}
+									maxExt = cx + 1
+								}
+							} else {
+								if rowCells == nil {
+									rowCells = g.makeLive(y)
+								}
+								for k := range n {
+									ch := blob[startPos+k*2+1]
+									cx := x + k
+									cc := cell{r: uint32(ch) ^ runeBias, style: runSID}
+									if !wasLive || rowCells[cx] != cc {
+										rowCells[cx] = cc
+										if cx < firstDiff {
+											firstDiff = cx
+										}
+										if cx+1 > lastDiff {
+											lastDiff = cx + 1
+										}
+									}
+								}
+								allPlain = false
+								maxExt = x + n
+							}
+							i += uint64(n)
+							rem -= n
+							continue
+						}
+					}
+				}
+				rem--
 				hdr, err := r.uvarint()
 				if err != nil {
 					return hasRows, true, err
@@ -866,9 +972,18 @@ func applyScreenDirect(term any, main bool, blob []byte, width, height int, styl
 					content, cw = spaceByteSlice, 1
 				}
 				if len(content) == 0 {
+					if directRow && wasLive && x < prevExt && rowCells[x] != (cell{}) {
+						rowCells[x] = cell{}
+						if x < firstDiff {
+							firstDiff = x
+						}
+						if x+1 > lastDiff {
+							lastDiff = x + 1
+						}
+					}
 					continue
 				}
-				if freshRow && cw == 1 {
+				if directRow && cw == 1 {
 					if len(content) == 1 && content[0] < utf8.RuneSelf {
 						if !runSIDReady {
 							if sid, ok := resolveStyle(idx, y, maxExt); ok {
@@ -878,16 +993,32 @@ func applyScreenDirect(term any, main bool, blob []byte, width, height int, styl
 						}
 						if runSIDReady {
 							if content[0] == ' ' && runSID == 0 {
+								if wasLive && x < prevExt && rowCells[x] != (cell{}) {
+									rowCells[x] = cell{}
+									if x < firstDiff {
+										firstDiff = x
+									}
+									if x+1 > lastDiff {
+										lastDiff = x + 1
+									}
+								}
 								continue
 							}
 							if rowCells == nil {
 								rowCells = g.makeLive(y)
 							}
 							cc := cell{r: uint32(content[0]) ^ runeBias, style: runSID}
-							rowCells[x] = cc
+							if !wasLive || rowCells[x] != cc {
+								rowCells[x] = cc
+								if x < firstDiff {
+									firstDiff = x
+								}
+								if x+1 > lastDiff {
+									lastDiff = x + 1
+								}
+							}
 							allPlain = allPlain && runSID == 0
 							maxExt = x + 1
-							usedDirect = true
 							continue
 						}
 					} else if !(len(content) >= 4 && content[0] == 0xf4 && IsKittyPlaceholder(string(content))) {
@@ -902,17 +1033,24 @@ func applyScreenDirect(term any, main bool, blob []byte, width, height int, styl
 								if rowCells == nil {
 									rowCells = g.makeLive(y)
 								}
-								rowCells[x] = cell{r: uint32(rv) ^ runeBias, style: runSID}
+								cc := cell{r: uint32(rv) ^ runeBias, style: runSID}
+								if !wasLive || rowCells[x] != cc {
+									rowCells[x] = cc
+									if x < firstDiff {
+										firstDiff = x
+									}
+									if x+1 > lastDiff {
+										lastDiff = x + 1
+									}
+								}
 								allPlain = false
 								maxExt = x + 1
-								usedDirect = true
 								continue
 							}
 						}
 					}
 				}
-				flushDirect()
-				freshRow = false
+				leaveDirect(x)
 				var s string
 				if len(content) == 1 && content[0] < utf8.RuneSelf {
 					s = asciiStr[content[0]]
@@ -927,8 +1065,28 @@ func applyScreenDirect(term any, main bool, blob []byte, width, height int, styl
 				scr.SetCell(x, y, &uvc)
 			}
 		}
-		flushDirect()
-		if inBounds && !freshRow && int(kept) < limit {
+		if directRow {
+			gr := &g.rows[y]
+			end := min(int(kept), limit)
+			if wasLive && end < prevExt {
+				clear(rowCells[end:prevExt])
+				if end < firstDiff {
+					firstDiff = end
+				}
+				if prevExt > lastDiff {
+					lastDiff = prevExt
+				}
+			}
+			if wasLive {
+				gr.wideLo, gr.wideHi = 0, 0
+			}
+			if firstDiff < lastDiff {
+				gr.touch(firstDiff, lastDiff)
+				gr.plain = allPlain
+			}
+			g.ext[y] = maxExt
+		}
+		if inBounds && !directRow && int(kept) < limit {
 			for x := int(kept); x < limit; x++ {
 				scr.SetCell(x, y, &uv.EmptyCell)
 			}

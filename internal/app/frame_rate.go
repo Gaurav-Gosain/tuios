@@ -210,9 +210,9 @@ func (m *OS) framePeriod() time.Duration {
 	return time.Second / time.Duration(fps)
 }
 
-func (m *OS) paneFrameWait(now time.Time) time.Duration {
+func (m *OS) paneCadenceWait(now time.Time) time.Duration {
 	last := m.frameRate.lastCompose
-	if last.IsZero() || now.Sub(m.frameRate.lastAnswered) < answerWindow {
+	if last.IsZero() {
 		return 0
 	}
 	period := m.framePeriod()
@@ -228,11 +228,14 @@ func (m *OS) takePaneOutput(now time.Time) (open, changed bool, due tea.Cmd) {
 	if m.frameNotShown() || m.motionSettle.inflight {
 		return false, false, nil
 	}
-	if wait := m.paneFrameWait(now); wait > 0 {
+	if wait := m.paneCadenceWait(now); wait > 0 {
+		if now.Sub(m.frameRate.lastAnswered) < answerWindow {
+			changed = m.markFocusedTerminalsWithNewContent()
+		}
 		if m.anyPaneOutput() {
 			due = m.armFrameDue(wait)
 		}
-		return false, false, due
+		return false, changed, due
 	}
 	changed = m.MarkTerminalsWithNewContent()
 	if changed {

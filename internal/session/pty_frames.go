@@ -90,6 +90,18 @@ func (p *PTY) frameState() (state *TerminalState, open bool) {
 	return state, open
 }
 
+func (p *PTY) frameSeq() (seq int64, ok, open bool) {
+	p.terminalMu.RLock()
+	if p.terminal == nil {
+		p.terminalMu.RUnlock()
+		return 0, false, false
+	}
+	seq = p.vtSeq
+	open = p.terminal.IsSyncActive()
+	p.terminalMu.RUnlock()
+	return seq, true, open
+}
+
 func (d *Daemon) streamFrames(cs *connState, pty *PTY, sub *ptySubscriber) *ptySubscriber {
 	sub.gapped.Store(true)
 	if dropQueued(sub) {
@@ -123,39 +135,64 @@ func (d *Daemon) streamFrames(cs *connState, pty *PTY, sub *ptySubscriber) *ptyS
 				return sub
 			}
 		}
-		state, open := pty.frameState()
-		if state == nil {
-			return nil
-		}
-		if open && held < 2 {
-			held++
+		if sub.waitsForDrawn(last, sentAt) && pty.graphicsAt.Load() == 0 {
+			seq, ok, open := pty.frameSeq()
+			if !ok {
+				return nil
+			}
+			if open && held < 2 {
+				held++
+			} else {
+				held = 0
+				moved := last < 0 || seq != last
+				if !ending {
+					if prev >= 0 && seq-prev < frameExitBytes {
+						quiet++
+					} else {
+						quiet = 0
+					}
+					prev = seq
+					ending = quiet >= frameQuietTurns || pty.drewPictureLately()
+				}
+				if ending && !moved && pty.ringHolds(last) {
+					break
+				}
+			}
 		} else {
-			held = 0
-			if resume, done := d.framePassedGraphics(cs, pty, sub, state, sent, last); done {
-				if resume < 0 {
-					return nil
-				}
-				last = resume
-				break
+			state, open := pty.frameState()
+			if state == nil {
+				return nil
 			}
-			moved := last < 0 || state.Seq != last
-			if moved && !sub.waitsForDrawn(last, sentAt) {
-				if !send(state) {
-					return nil
+			if open && held < 2 {
+				held++
+			} else {
+				held = 0
+				if resume, done := d.framePassedGraphics(cs, pty, sub, state, sent, last); done {
+					if resume < 0 {
+						return nil
+					}
+					last = resume
+					break
 				}
-				moved = false
-			}
-			if !ending {
-				if prev >= 0 && state.Seq-prev < frameExitBytes {
-					quiet++
-				} else {
-					quiet = 0
+				moved := last < 0 || state.Seq != last
+				if moved && !sub.waitsForDrawn(last, sentAt) {
+					if !send(state) {
+						return nil
+					}
+					moved = false
 				}
-				prev = state.Seq
-				ending = quiet >= frameQuietTurns || pty.drewPictureLately()
-			}
-			if ending && !moved && pty.ringHolds(last) {
-				break
+				if !ending {
+					if prev >= 0 && state.Seq-prev < frameExitBytes {
+						quiet++
+					} else {
+						quiet = 0
+					}
+					prev = state.Seq
+					ending = quiet >= frameQuietTurns || pty.drewPictureLately()
+				}
+				if ending && !moved && pty.ringHolds(last) {
+					break
+				}
 			}
 		}
 		select {
