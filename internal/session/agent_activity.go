@@ -318,8 +318,9 @@ type AgentActivityReport struct {
 	Text string `json:"text,omitempty"`
 	// Turn is the question of a protocol pane's prompt or turn_end, with its
 	// answer. read-agent reads it.
-	Turn        *agentproto.TurnRecord `json:"turn,omitempty"`
-	reporterPID int
+	Turn                  *agentproto.TurnRecord `json:"turn,omitempty"`
+	reporterPID           int
+	conversation, harness string
 	// Files are the files a tool call wrote.
 	Files []string `json:"files,omitempty"`
 	// OK says whether a finished tool call succeeded, nil when unknown.
@@ -408,8 +409,17 @@ func activityEntryOf(r *AgentActivityReport) AgentActivityEntry {
 }
 
 func (d *Daemon) recordAgentActivity(sess *Session, windowID string, r *AgentActivityReport, state AgentState) bool {
+	if r.Turn != nil && r.Turn.QueueDraft != "" {
+		if d.paneProtocol(windowID) == agentproto.ProtocolCodex {
+			d.queue.protocolReceipt(windowID, r.Turn, r.reporterPID)
+		}
+		return true
+	}
 	e := activityEntryOf(r)
 	m := activityMetaFor(e, r.Model, state)
+	if r.conversation != "" {
+		m.conversation, m.harness, m.last = r.conversation, r.harness, resumeActivity(e)
+	}
 	m.subagents = subagentChangeOf(r)
 	if subagentEvent(r.Event) || r.Event == ActivitySubagentUpdate {
 		got := sess.applyActivityMeta(windowID, m)
@@ -450,10 +460,11 @@ func (d *Daemon) dropRingOfClosedWindow(sess *Session, windowID string) {
 }
 
 type activityMeta struct {
-	keys      []string
-	values    []*string
-	model     string
-	subagents subagentChange
+	conversation, harness, last string
+	keys                        []string
+	values                      []*string
+	model                       string
+	subagents                   subagentChange
 }
 
 func activityMetaFor(e AgentActivityEntry, model string, state AgentState) activityMeta {
@@ -529,7 +540,7 @@ func clearNowAtRestLocked(before lifecycleSnapshot, st *SessionState) {
 
 func (s *Session) applyActivityMeta(windowID string, m activityMeta) subagentOutcome {
 	var got subagentOutcome
-	if len(m.keys) == 0 && m.model == "" && m.subagents.op == "" && !m.subagents.spawn {
+	if m.last == "" && len(m.keys) == 0 && m.model == "" && m.subagents.op == "" && !m.subagents.spawn {
 		return got
 	}
 	var expiry, flushAt int64
@@ -578,6 +589,10 @@ func (s *Session) applyActivityMeta(windowID string, m activityMeta) subagentOut
 				s.subagentShownAt = now
 				changed = true
 			}
+		}
+		if m.last != "" && m.conversation == w.AgentSessionID && m.harness == resumeHarnessOf(w) && w.AgentLastActivity != m.last {
+			w.AgentLastActivity, w.AgentActivityAt = m.last, now
+			changed = true
 		}
 		if !changed && len(cur) == len(w.AgentMeta) {
 			return errNoAgentMetaChange

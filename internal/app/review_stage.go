@@ -1,8 +1,8 @@
 package app
 
 import (
-	"encoding/json"
 	"errors"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -10,14 +10,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
 
-type reviewUndo struct {
-	Entries json.RawMessage `json:"entries"`
-	After   json.RawMessage `json:"after"`
-}
-
 type reviewUndoStep struct {
 	session, window string
-	undo            reviewUndo
+	undo            review.StageUndo
 	revert          *reviewRevertStep
 }
 
@@ -100,21 +95,20 @@ func (m *OS) ReviewStage(unstage, whole bool) tea.Cmd {
 		m.reviewNotify("Move to a changed file to stage it", "info", m.Settings.NotificationDuration)
 		return nil
 	}
-	var hunk *review.Hunk
-	done := "File "
+	hunk, done := -1, "File "
 	if !whole {
 		row, ok := m.reviewRowUnderCursor()
 		if !ok || row.hunk < 0 || row.hunk >= len(e.file.Hunks) {
 			m.reviewNotify("Move to a hunk to stage it", "info", m.Settings.NotificationDuration)
 			return nil
 		}
-		hunk, done = &e.file.Hunks[row.hunk], "Hunk "
+		hunk, done = row.hunk, "Hunk "
 	}
 	action := "stage"
 	if unstage {
 		action = "unstage"
 	}
-	return m.reviewStageCmd(map[string]any{"action": action, "path": e.file.Path}, hunk, done+action+"d")
+	return m.reviewStageCmd(map[string]any{"action": action, "path": e.file.Path}, reviewFileCopy(e.file), hunk, done+action+"d")
 }
 
 // ReviewUndoStage takes back the last stage or unstage made in this review.
@@ -135,10 +129,21 @@ func (m *OS) ReviewUndoStage() tea.Cmd {
 	if step.revert != nil {
 		return m.reviewRevertUndoCmd(step)
 	}
-	return m.reviewStageCmd(map[string]any{"action": "undo", "session": step.session, "window": step.window, "undo": step.undo}, nil, "Undone")
+	return m.reviewStageCmd(map[string]any{"action": "undo", "session": step.session, "window": step.window, "undo": step.undo}, nil, -1, "Undone")
 }
 
-func (m *OS) reviewStageCmd(params map[string]any, hunk *review.Hunk, done string) tea.Cmd {
+func reviewFileCopy(f *review.File) *review.File {
+	c := *f
+	c.Hunks = slices.Clone(f.Hunks)
+	for i := range c.Hunks {
+		if c.Hunks[i].Rows > 0 {
+			c.Hunks[i].Lines = slices.Clone(c.Hunks[i].Lines)
+		}
+	}
+	return &c
+}
+
+func (m *OS) reviewStageCmd(params map[string]any, f *review.File, hunk int, done string) tea.Cmd {
 	r := &m.review
 	nonce, ok := m.reviewNonce()
 	if !ok {
@@ -146,36 +151,39 @@ func (m *OS) reviewStageCmd(params map[string]any, hunk *review.Hunk, done strin
 	}
 	params["human_nonce"] = nonce
 	if r.staging {
-		m.queueReviewStage(func() tea.Cmd { return m.reviewStageCmd(params, hunk, done) })
+		m.queueReviewStage(func() tea.Cmd { return m.reviewStageCmd(params, f, hunk, done) })
 		return nil
 	}
 	if params["session"] == nil {
 		params["session"], params["window"] = r.diff.Session, r.diff.Window
 	}
 	call := m.reviewCaller()
-	gen := r.gen
+	gen, query := r.gen, reviewQueryParams(r.query)
 	r.staging = true
 	return func() tea.Msg {
 		msg := ReviewStagedMsg{Gen: gen, Done: done}
 		sess, _ := params["session"].(string)
 		win, _ := params["window"].(string)
-		if hunk != nil {
-			path, _ := params["path"].(string)
-			if err := review.StageParams(reviewDiffFiles(call), sess, win, path, hunk, params["action"] == "unstage", params); err != nil {
-				msg.Err = err
-				return msg
+		stage := func(params map[string]any) (review.StageUndo, error) {
+			raw, err := call("review-stage", params, reviewVerbTimeout)
+			var res struct {
+				Undo review.StageUndo `json:"undo"`
 			}
+			if err == nil {
+				err = jsonx.Unmarshal(raw, &res)
+			}
+			return res.Undo, err
 		}
-		raw, err := call("review-stage", params, reviewVerbTimeout)
-		var res struct {
-			Undo reviewUndo `json:"undo"`
-		}
-		if err == nil {
-			err = jsonx.Unmarshal(raw, &res)
+		var undo review.StageUndo
+		var err error
+		if hunk >= 0 {
+			undo, err = review.StageHunk(reviewDiffFiles(call), stage, query, f, hunk, params)
+		} else {
+			undo, err = stage(params)
 		}
 		msg.Err = err
 		if err == nil {
-			msg.Step = &reviewUndoStep{session: sess, window: win, undo: res.Undo}
+			msg.Step = &reviewUndoStep{session: sess, window: win, undo: undo}
 		}
 		return msg
 	}

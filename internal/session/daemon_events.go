@@ -167,6 +167,7 @@ type SessionEvent struct {
 
 	agentQuiet        bool
 	agentTalked       bool
+	commandAt         int64
 	fullScreen        bool
 	hookTitle         string
 	hookWorkspace     int

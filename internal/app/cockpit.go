@@ -3,6 +3,7 @@ package app
 import (
 	"image/color"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -29,12 +30,13 @@ const (
 	ckSnoozed
 	ckThere
 	ckAccess
+	ckEnded
 	ckGroups
 )
 
-var ckGroupTitles = [ckGroups]string{"Needs you", "Ready for review", "Working", "Idle", "Settled", "Snoozed", "Answer on", "Access you gave"}
+var ckGroupTitles = [ckGroups]string{"Needs you", "Ready for review", "Working", "Idle", "Settled", "Snoozed", "Answer on", "Access you gave", "Ended"}
 
-var ckGroupOrder = [ckGroups]int{ckNeeds, ckThere, ckAccess, ckReview, ckWorking, ckIdle, ckSettled, ckSnoozed}
+var ckGroupOrder = [ckGroups]int{ckNeeds, ckThere, ckAccess, ckReview, ckWorking, ckIdle, ckSettled, ckEnded, ckSnoozed}
 
 const ckSettleAfter = session.AgentSettleAfter
 
@@ -57,6 +59,7 @@ const (
 	ckRowFan
 	ckRowCard
 	ckRowBand
+	ckRowBatch
 )
 
 type ckRow struct {
@@ -81,12 +84,18 @@ type ckRow struct {
 	inline  bool
 }
 
+type ckEndedRows []ckRow
+
+func (r ckEndedRows) Len() int           { return len(r) }
+func (r ckEndedRows) Less(i, j int) bool { return r[i].item.EndedAt > r[j].item.EndedAt }
+func (r ckEndedRows) Swap(i, j int)      { r[i], r[j] = r[j], r[i] }
+
 func (r ckRow) selectable() bool {
 	return r.kind == ckRowAgent || r.kind == ckRowItem || r.kind == ckRowCard
 }
 
 func (r ckRow) cursorable() bool {
-	return r.selectable() || r.kind == ckRowHead && (r.folded || r.rest)
+	return r.selectable() || r.kind == ckRowBatch || r.kind == ckRowHead && (r.folded || r.rest)
 }
 
 func (ck *cockpitState) cursorOn(r ckRow, list []sidebarAgentEntry) bool {
@@ -121,6 +130,7 @@ type cockpitState struct {
 	needsOnly                    bool
 	chip                         int
 	groupN                       [ckGroups]int
+	ended                        []endedKey
 	colH                         int
 	oneLine                      bool
 	agents                       []sidebarAgentEntry
@@ -306,6 +316,7 @@ func (m *OS) cockpitRows() []ckRow {
 			ck.machines[e.Host]++
 		}
 	}
+	ck.ended = ck.ended[:0]
 	switch {
 	case ck.mp.on:
 		ck.rows = m.crewRows(list, now)
@@ -391,16 +402,27 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			g = ckWorking
 		case m.inboxThere(&it):
 			g = ckThere
+		case m.endedWithLead(it):
+			g = ckEnded
 		}
 		idx := -1
-		if it.Window != "" {
-			if i, ok := byKey[it.Host+"\x00"+it.Session+"\x00"+it.Window]; ok {
+		if i, ok := byKey[it.Host+"\x00"+it.Session+"\x00"+it.Window]; ok && it.Window != "" {
+			if !isAgentResume(it) {
 				idx = i
+				used[i] = true
+			} else if list[i].State != "working" && list[i].State != "needs_input" {
 				used[i] = true
 			}
 		}
 		if searching && idx < 0 && !m.ckItemMatches(it) {
 			continue
+		}
+		if g == ckEnded {
+			k := endedIdentity(it)
+			if st.life.hiddenEnded[k] {
+				continue
+			}
+			ck.ended = append(ck.ended, k)
 		}
 		if g == ckReview && idx >= 0 {
 			switch list[idx].State {
@@ -416,8 +438,11 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		}
 		groups[g] = append(groups[g], ckRow{kind: kind, group: g, agent: idx, item: it, hasItem: true, key: "i:" + it.ID})
 	}
+	if ended := groups[ckEnded]; len(ended) > 1 {
+		sort.Stable(ckEndedRows(ended))
+	}
 	if !searching {
-		groups[ckNeeds] = foldEnded(groups[ckNeeds])
+		groups[ckNeeds] = groupEnded(groups[ckNeeds])
 	}
 	kindFilter := st.Filter != ""
 	for i, e := range list {
@@ -463,8 +488,8 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		if r.agent >= 0 {
 			e = list[r.agent]
 		}
-		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached" || e.waitsOnJob())
-		if (g == ckIdle || g == ckSettled) && !chainWaits || g == ckSnoozed || r.kind == ckRowNote || r.attempt || !m.ckHasLine2(r, e) {
+		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached" || e.DraftHeld || e.waitsOnJob())
+		if (g == ckIdle || g == ckSettled) && !chainWaits || g == ckSnoozed || g == ckEnded || r.kind == ckRowNote || r.attempt || !m.ckHasLine2(r, e) {
 			return 1
 		}
 		return 2
@@ -493,7 +518,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 	ck.groupN = [ckGroups]int{}
 	for _, g := range ckGroupOrder {
 		items := ck.ckPinFirst(m.ckGatherFans(groups[g], list), list)
-		if len(items) == 0 || itemsOnly && g != ckNeeds && g != ckThere && g != ckAccess && g != ckSnoozed && g != ckReview {
+		if len(items) == 0 || itemsOnly && g != ckNeeds && g != ckThere && g != ckAccess && g != ckSnoozed && g != ckReview && (g != ckEnded || ck.needsOnly) {
 			continue
 		}
 		n := 0
@@ -506,7 +531,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		if n == 0 || !ck.chipKeeps(g) {
 			continue
 		}
-		if by != "" && g != ckNeeds && g != ckThere && g != ckAccess {
+		if by != "" && g != ckEnded && g != ckNeeds && g != ckThere && g != ckAccess {
 			bands = m.ckBandAdd(bands, by, g, items, itemsOnly, list)
 			continue
 		}
@@ -527,7 +552,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		rows = append(rows, head)
 		shown := 0
 		for _, r := range items {
-			if itemsOnly && !r.hasItem && r.kind != ckRowNote {
+			if itemsOnly && !r.itemOrBatch() && r.kind != ckRowNote {
 				continue
 			}
 			if r.selectable() && g != ckNeeds && ck.oneLine && !ck.opened[g] && shown >= ckFoldAt && !ck.cursorOn(r, list) {
@@ -619,7 +644,7 @@ func (m *OS) cockpitSettleHold(now time.Time) {
 
 func (m *OS) ckItemMatches(it session.AttentionItem) bool {
 	q := m.Inbox.agents.query
-	return q == "" || fuzzy.Match(q, inboxWho(it)+" "+m.inboxWhere(it)+" "+it.Summary)
+	return q == "" || fuzzy.Match(q, inboxWho(it)+" "+m.inboxWhere(it)+" "+agentRowText(it))
 }
 
 func (m *OS) ckGatherFans(items []ckRow, list []sidebarAgentEntry) []ckRow {
@@ -818,7 +843,7 @@ func (m *OS) cockpitSync() (ckRow, bool) {
 	if !ok {
 		return r, false
 	}
-	if r.hasItem {
+	if r.itemOrBatch() {
 		for i, row := range m.inboxRows() {
 			if row.item != nil && row.item.ID == r.item.ID {
 				st.Selected, st.SelectedID = i, r.item.ID
@@ -877,6 +902,9 @@ func (m *OS) CockpitMove(delta int) {
 			}
 		}
 		at = min(max(at+delta, 0), len(sel)-1)
+	}
+	if ck.idx != sel[at] {
+		m.Inbox.threads.probe = true
 	}
 	m.cockpitSetCursor(sel[at])
 	m.Inbox.ck.pending = ""
@@ -981,7 +1009,7 @@ func (m *OS) ckGroupTitle(g int) string {
 	return ckGroupTitles[g]
 }
 
-var ckGroupIDs = [ckGroups]string{"needs", "review", "working", "idle", "earlier", "snoozed", "there", "access"}
+var ckGroupIDs = [ckGroups]string{"needs", "review", "working", "idle", "earlier", "snoozed", "there", "access", "ended"}
 
 func (ck *cockpitState) ckFoldsToFile() map[string]bool {
 	var out map[string]bool
@@ -1272,6 +1300,7 @@ func (m *OS) CockpitOpenFocus(open bool) tea.Cmd {
 		return nil
 	}
 	m.Inbox.threads.open = open
+	m.Inbox.threads.probe = open
 	m.cockpitTouch()
 	if open {
 		return m.InboxThreadFetch()
@@ -1334,6 +1363,9 @@ func (m *OS) CockpitClick(x, y int) (tea.Cmd, bool) {
 			now := time.Now()
 			double := ck.lastClickKey == h.key && now.Sub(ck.lastClick) <= m.DoubleClickWindow()
 			ck.lastClick, ck.lastClickKey = now, h.key
+			if ck.key != h.key {
+				m.Inbox.threads.probe = true
+			}
 			m.cockpitSelectKey(h.key)
 			m.cockpitReplyFollow()
 			if double {
@@ -1698,6 +1730,8 @@ func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
 		return cmd, true
 	}
 	switch action {
+	case config.ActionInboxRefresh:
+		return m.refreshThread(), true
 	case config.ActionInboxSort:
 		if m.Inbox.ck.board {
 			return nil, false
@@ -1838,6 +1872,9 @@ func (m *OS) CockpitKey(action string) (tea.Cmd, bool) {
 	case config.ActionInboxJumpBack:
 		return m.CockpitJumpBack()
 	case config.ActionInboxGo:
+		if r, ok := m.cockpitSelected(); ok && r.item.DeliveryNotice() {
+			return m.CockpitGo(), true
+		}
 		if cmd, ok := m.cockpitChildGo(); ok {
 			return cmd, true
 		}

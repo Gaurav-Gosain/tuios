@@ -5,6 +5,8 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
@@ -20,12 +22,7 @@ type crewColumn struct {
 	ids  []int
 }
 
-func (c crewColumn) all() []int {
-	if c.head < 0 {
-		return c.ids
-	}
-	return append([]int{c.head}, c.ids...)
-}
+func (c crewColumn) all() []int { return crewIDs(c.head, c.ids) }
 
 func (mod *crewModel) columnKey(c crewColumn) string {
 	g := mod.crews[c.crew]
@@ -144,25 +141,21 @@ func (p *crewPen) hallWindow(cols []crewColumn, room int) (first, last, w int) {
 func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
 	mp := &p.m.Inbox.ck.mp
 	at := p.mod.lead
-	on := p.l.pal.AccentBright
-	ink, rank := p.lineInk(), uint8(crewLineLow)
-	if at >= 0 && p.onWay[at] {
-		ink, rank = on, crewLineOn
-	}
+	ink, rank := p.lineStyle(p.onWay[at])
 	if tall {
 		const yw, lx, lh = 38, 46, 8
 		h := p.youCard(2, y0, yw, 40)
 		you = crewPoint{2 + yw/2, y0 + h - 1}
 		if at < 0 {
-			p.latest(2+yw+4, y0, p.w-2, h)
+			p.mails(2+yw+4, y0, p.w-2-(2+yw+4), h, 1)
 			return y0 + h, you, you
 		}
 		lw := min(66, p.w-2-lx)
 		leg := []crewPoint{{2 + yw - 1, y0 + 1}, {lx, y0 + 1}}
 		p.path(0, rank, ink, leg...)
 		mp.routes[at] = leg
-		p.hallLead(lx, y0, lw, lh)
-		p.latest(lx+lw+4, y0, p.w-2, lh)
+		p.headCard(at, p.leads(), lx, y0, lw, lh, headHall)
+		p.mails(lx+lw+4, y0, p.w-2-(lx+lw+4), lh, 1)
 		return y0 + max(h, lh), crewPoint{lx + lw/2, y0 + lh - 1}, you
 	}
 	wait := p.waiting()
@@ -180,61 +173,22 @@ func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
 	mp.routes[at] = leg
 	x += 4
 	g, gi := p.l.ckMark(n.e.State, n.e.DoneSeen)
-	name := p.nameInk(n)
-	if p.sel == at {
-		name.fg = on
-	}
-	name.t = ckTrunc(p.titleOf(n), max(p.w-x-10, 4))
+	name := p.name(n, max(p.w-x-10, 4), p.sel == at, true)
 	e := p.put(x, y0, p.w-4, ckSeg{t: g + " ", fg: gi}, name)
 	if p.sel == at {
-		p.c.mark(p.l.pal, x+2, y0, e-x-2, 1, ckOn)
+		p.markName(x+2, y0, e)
 	}
 	p.box(at, x-1, y0, e-x+2, 1)
 	if t, _ := p.saying(n); p.w-e > 24 {
-		e = p.put(e+2, y0, p.w-6, ckSeg{t: ckTrunc(t, min(p.w-e-10, 48)), fg: p.l.pal.FgMute})
+		e = p.text(e+2, y0, p.w-6, ckTrunc(t, min(p.w-e-10, 48)), p.l.pal.FgMute)
 	}
 	p.path(0, rank, ink, crewPoint{e + 1, y0}, crewPoint{e + 3, y0})
 	return y0 + 1, crewPoint{e + 3, y0}, you
 }
 
-func (p *crewPen) hallLead(x, y, w, h int) {
-	i := p.mod.lead
-	n := &p.mod.nodes[i]
-	ids := p.leads()
-	p.card(i, x, y, w, h, i == p.sel)
-	half := w
-	if _, _, measured := p.mod.load(ids); measured && w >= 50 {
-		half = w - w/2
-		p.graph(x+half, y+2, w-half-2, 4, ids, crewBuckets, true, p.total, p.l.pal.Busy)
-	}
-	t, ink := p.saying(n)
-	p.put(x+2, y+1, x+w-2, ckSeg{t: ckTrunc(t, w-4), fg: ink})
-	p.put(x+2, y+2, x+half-2, ckSeg{t: ckTrunc(p.second(n), half-4), fg: p.l.pal.FgMute})
-	p.counts(x+2, y+4, x+half-2, 3, ids)
-	p.put(x+2, y+6, x+w-2, ckSeg{t: ckTrunc(p.m.ckMachine(n.e.Host), w-4), fg: p.l.pal.FgMute})
-	p.loadEdge(x, y+h-1, w, ids, p.total, true)
-}
-
-func (p *crewPen) latest(x, y, right, h int) {
-	w := right - x
-	if w < 50 || len(p.mod.events) == 0 {
-		return
-	}
-	p.heading(x, y, w, "Latest", "")
-	names := min(w/2-3, 36)
-	for k, e := range p.mod.events {
-		if k >= h-1 {
-			return
-		}
-		p.mail(e, x, y+1+k, 6+names, 1, k == 0 && p.at-e.at < int64(crewPulseFresh))
-		p.put(x+7+names, y+1+k, right, ckSeg{t: ckTrunc(crewEventText(e), w-7-names), fg: p.l.pal.FgMute})
-	}
-}
-
 func (p *crewPen) drawHalls(y0, y1 int) {
 	mp := &p.m.Inbox.ck.mp
 	mod := p.mod
-	p.markWay()
 	mp.cols = mp.columns()
 	tall := p.w >= 120 && y1-y0 >= 34
 	y, lead, you := p.hallTop(y0, tall)
@@ -302,16 +256,16 @@ func (p *crewPen) hall(host string, x, y, w, h int) {
 			ids = append(ids, i)
 		}
 	}
-	pal := p.l.pal
+	pal := &p.l.pal
 	p.frame(x, y, w, h, 0, p.l.edge)
 	p.put(x+2, y, x+w-2, ckSeg{t: " " + ckTrunc(p.m.ckMachine(host), w-8) + " ", fg: pal.Fg, attrs: ckBold})
 	end, b := x+w-2, y+h-1
 	cpu, mem, measured := p.mod.load(ids)
 	if mem > 0 {
-		end = p.putR(end, b, ckSeg{t: " " + crewMemory(mem) + " ", fg: pal.FgMute}) - 1
+		end = p.mutedRight(end, b, " "+crewMemory(mem)+" ") - 1
 	}
 	if !measured {
-		p.putR(end, b, ckSeg{t: " " + plural.Count(len(ids), "agent") + " ", fg: pal.FgMute})
+		p.mutedRight(end, b, " "+plural.Count(len(ids), "agent")+" ")
 		return
 	}
 	words, share := crewCores(cpu), 0.0
@@ -328,10 +282,8 @@ func (p *crewPen) hall(host string, x, y, w, h int) {
 func (p *crewPen) hallCrew(c crewColumn, x, y, w, y1 int, from crewPoint, belt int, net uint8, tall bool) int {
 	mp := &p.m.Inbox.ck.mp
 	g := p.mod.crews[c.crew]
-	ink, rank := p.lineInk(), uint8(crewLineLow)
-	if ok, r := p.lineOn(c.all()...); ok {
-		ink, rank = p.l.pal.AccentBright, r
-	}
+	ids := c.all()
+	ink, rank := p.routeStyle(ids)
 	if tall {
 		y++
 	}
@@ -341,11 +293,10 @@ func (p *crewPen) hallCrew(c crewColumn, x, y, w, y1 int, from crewPoint, belt i
 			label = "Works for " + p.titleOf(&p.mod.nodes[g.head])
 		}
 		p.path(net, rank, ink, from, crewPoint{from.x, belt}, crewPoint{x, belt}, crewPoint{x, y})
-		p.put(x+2, y, x+w, ckSeg{t: ckTrunc(label, w-2), fg: p.l.pal.FgDim})
+		p.text(x+2, y, x+w, ckTrunc(label, w-2), p.l.pal.FgDim)
 		return p.stack(c.ids, x, w-2, y+1, y1, crewPoint{x, y})
 	}
 	n := &p.mod.nodes[c.head]
-	ids := c.all()
 	if y1-y < 5 {
 		p.path(net, rank, ink, from, crewPoint{from.x, belt}, crewPoint{x, belt}, crewPoint{x, y}, crewPoint{x + 1, y})
 		p.agentLine(c.head, x, y, w, 20, c.head == p.sel)
@@ -358,26 +309,14 @@ func (p *crewPen) hallCrew(c crewColumn, x, y, w, y1 int, from crewPoint, belt i
 	case room >= 12:
 		h = 4
 	}
-	ex := x + min(5+ckWidth(ckSeg{t: p.titleOf(n)})+1, w-5)
+	ex := x + min(5+ansi.StringWidth(p.titleOf(n))+1, w-5)
 	if from.x > ex && from.x <= min(ex+4, x+w-5) {
 		ex = from.x
 	}
 	leg := []crewPoint{from, {from.x, belt}, {ex, belt}, {ex, y}}
 	p.path(net, rank, ink, leg...)
 	mp.routes[c.head] = leg
-	if h < 5 {
-		p.headCard(c.head, ids, x, y, w, h)
-	} else {
-		p.card(c.head, x, y, w, h, c.head == p.sel)
-		t, tone := p.saying(n)
-		p.put(x+2, y+1, x+w-2, ckSeg{t: ckTrunc(t, w-4), fg: tone})
-		p.put(x+2, y+2, x+w-2, ckSeg{t: ckTrunc(p.second(n), w-4), fg: p.l.pal.FgMute})
-		p.counts(x+2, y+3, x+w-14, 2, ids)
-		if _, _, measured := p.mod.load(ids); measured {
-			p.graph(x+w-12, y+3, 10, 1, ids, 10, true, p.group, p.l.pal.Busy)
-		}
-		p.loadEdge(x, y+h-1, w, ids, p.group, true)
-	}
+	p.headCard(c.head, ids, x, y, w, h, headHall)
 	return p.stack(c.ids, x, w-2, y+h, y1, crewPoint{x, y + h - 1})
 }
 
@@ -423,8 +362,8 @@ func (p *crewPen) hallAside(first, last, y int) {
 	}
 	if last < len(mp.cols) {
 		ids, words := side(mp.cols[last:])
-		x := p.w - 4 - p.countWidth(ids, 2) - 2 - ckWidth(ckSeg{t: words})
-		e := p.put(x, y, 0, ckSeg{t: words, fg: p.l.pal.FgDim})
+		x := p.w - 4 - p.countWidth(ids, 2) - 2 - ansi.StringWidth(words)
+		e := p.text(x, y, 0, words, p.l.pal.FgDim)
 		p.counts(e+2, y, p.w-4, 2, ids)
 		p.putR(p.w-2, y, ckSeg{t: p.l.g(right), fg: p.l.pal.AccentBright, attrs: ckBold})
 		hit(mp.cols[last], x, p.w-2)

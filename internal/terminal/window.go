@@ -222,8 +222,7 @@ type Window struct {
 	Clicks behavior.Clicks
 	// ScrollbackOffset mirrors CopyMode.ScrollOffset for rendering
 	ScrollbackOffset int // Number of lines scrolled back (0 = at bottom, viewing live output)
-	scrollAnchorLine int
-	scrollAnchored   bool
+	scrollAnchor     scrollAnchor
 	scrollOffsetSeen int
 	isAltScreen      atomic.Bool
 	// Opening marks a pane that has just been created and has not yet been

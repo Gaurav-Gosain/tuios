@@ -3,10 +3,7 @@ package session
 import "time"
 
 func (d *Daemon) evidenceNow() time.Time {
-	if d.evidenceClock != nil {
-		return d.evidenceClock()
-	}
-	return time.Now()
+	return d.clock.Now()
 }
 
 func (s *Session) evidenceStamp(w WindowState, claim agentClaim) int64 {

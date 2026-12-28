@@ -47,9 +47,7 @@ func TestCheckedSendDuringDeliveryHold(t *testing.T) {
 		_, err := p.d.verbSendText(&connState{}, params)
 		finished <- err
 	}()
-	eventually(t, "first empty box check", time.Second, func() bool {
-		return len(p.d.queue.sent.typedInto(p.window)) == 1
-	})
+	eventually(t, "first empty box check", time.Second, aSenderWaitsForTheHold)
 	paintPane(t, p.pty, "› a draft\r\n  ? for shortcuts")
 	release()
 	if err := <-finished; err == nil || err.Code != ErrVerbAgentBlocked || p.received() != "" || len(p.d.queue.sent.typedInto(p.window)) != 0 {
@@ -98,8 +96,14 @@ func TestPasteDoesNotSubmitADifferentDraft(t *testing.T) {
 			if tc.submit {
 				want, code = want+"\r", ErrVerbPromptStalled
 			}
-			if err == nil || err.Code != code || p.received() != want {
-				t.Fatalf("input %d bytes, error %v, want %d bytes and %s", len(p.received()), err, len(want), code)
+			if err == nil || err.Code != code {
+				t.Fatalf("error %v, want %s", err, code)
+			}
+			if tc.submit {
+				eventually(t, "the program writes Enter to its file", 2*time.Second, func() bool { return len(p.received()) >= len(want) })
+			}
+			if got := p.received(); got != want {
+				t.Fatalf("input %d bytes, want %d", len(got), len(want))
 			}
 		})
 	}

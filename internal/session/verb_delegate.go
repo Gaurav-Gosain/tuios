@@ -168,7 +168,7 @@ func (d *Daemon) delegateLook(window string, closedEv bool) {
 		}
 		q := d.delegateQuestionOf(sess, *w)
 		if blankLines(q.Lines) && q.Kind != harness.PromptKindAuth {
-			if promptUnsettled(*w) {
+			if d.promptUnsettled(*w) {
 				time.AfterFunc(childLookEvery, func() { d.delegateLook(window, false) })
 				return
 			}

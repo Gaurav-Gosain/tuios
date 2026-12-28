@@ -715,6 +715,7 @@ func TestGUIBridgeSnapshotCarriesTabsAndTitle(t *testing.T) {
 	b.mustCall(map[string]any{"cmd": "action", "name": "new_window"})
 	st := b.waitState(func(s *wireState) bool { return len(s.Windows) == 1 }, "one pane")
 	pty := st.Windows[0].PTY
+	b.waitFor(func() bool { return b.snaps[pty] > 0 }, uiTimeout, "the initial pane snapshot")
 	b.input(pty, "printf '\\033[3g\\033[1;13H\\033H\\033]2;GUI-TABS-TITLE\\007'; echo SET-$((6*7))\r")
 	b.waitFor(func() bool { return bytes.Contains(b.outputs[pty], []byte("SET-42")) }, shellTimeout, "the stops and title set")
 	_ = b.in.Close()

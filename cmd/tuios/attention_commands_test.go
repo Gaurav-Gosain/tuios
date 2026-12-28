@@ -48,3 +48,23 @@ func TestAttentionCountsKeepEveryRow(t *testing.T) {
 		}
 	}
 }
+
+func TestQueueNoticeFallback(t *testing.T) {
+	warnings := []attentionRow{{Session: "crew", Window: "a", Name: "same [a]", Summary: "The previous version may have sent a Codex prompt. Check the conversation before you send it again."}}
+	raw, err := json.Marshal(map[string]any{"warnings": warnings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var queue, inbox bytes.Buffer
+	if err := printAttentionList(&inbox, raw, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := printQueueRows(&queue, "crew", nil, warnings); err != nil {
+		t.Fatal(err)
+	}
+	want := "crew/same [a]  " + warnings[0].Summary + "\n"
+	t.Logf("queue ls and list-attention: %s", queue.String())
+	if queue.String() != want || inbox.String() != want {
+		t.Fatalf("queue=%q inbox=%q", queue.String(), inbox.String())
+	}
+}

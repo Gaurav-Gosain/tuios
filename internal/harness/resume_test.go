@@ -25,6 +25,7 @@ func TestResumeArgvBuildsTheCommand(t *testing.T) {
 		{"opencode", []string{"opencode", "--session", "3f2a-9c"}},
 		{"pi", []string{"pi", "--session", "3f2a-9c"}},
 		{"qoder", []string{"qodercli", "--resume", "3f2a-9c"}},
+		{"rovo", []string{"rovo", "run", "--restore", "3f2a-9c"}},
 		{"vibe", []string{"vibe", "--resume", "3f2a-9c"}},
 	} {
 		got, err := r.ResumeArgv(tc.harness, "3f2a-9c", nil)
@@ -136,6 +137,8 @@ func TestResumeKeepsOnlyListedFlags(t *testing.T) {
 		{"codex", []string{"codex", "-s", "danger-full-access", "--ask-for-approval=never", "-m", "o3"}, []string{"-s danger-full-access", "--ask-for-approval never"}},
 		{"codex", []string{"codex", "--sandbox", "workspace-write", "-a", "on-request"}, nil},
 		{"copilot", []string{"copilot", "--mode", "autopilot", "--allow-all-paths", "--model", "x"}, []string{"--mode autopilot", "--allow-all-paths"}},
+		{"rovo", []string{"/home/u/.local/share/rovo/generations/rovo-202612.18.1-4229ea141563/atlassian_cli_rovodev", "run", "--yolo"}, []string{"--yolo"}},
+		{"rovo", []string{"/home/u/.local/share/rovo/generations/rovo-202612.18.1-4229ea141563/atlassian_cli_rovodev", "run", "--restore", "old-id"}, nil},
 	} {
 		argv, err := r.ResumeArgv(tc.harness, "id-1", tc.started)
 		if got := r.RiskyFlags(tc.harness, argv); err != nil || !slices.Equal(got, tc.want) {

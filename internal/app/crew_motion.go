@@ -196,7 +196,7 @@ func (p *crewPen) drawPulses() {
 				if p.l.ascii {
 					g = "o"
 				}
-				p.put(at.x, at.y, 0, ckSeg{t: g, fg: ink})
+				p.text(at.x, at.y, 0, g, ink)
 				continue
 			}
 			c.ink = p.mix(ink, c.ink, float64(k)/float64(crewTrail+1))

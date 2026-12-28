@@ -10,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
 	"github.com/Gaurav-Gosain/tuios/internal/ttymode"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/term"
 )
 
 // UseScreen gives this client a screen that writes to out. environ is the
@@ -35,8 +36,42 @@ type HostInput interface {
 // UseHostInput makes h the reader of the client's terminal.
 func (m *OS) UseHostInput(h HostInput) { m.hostInput = h }
 
+type stringConsole struct {
+	file     *os.File
+	saved    ttymode.Mode
+	released bool
+}
+
+// UseStringConsole keeps Bubble Tea's renderer and lets the window pass its
+// terminal and unread keys to the next build.
+func (m *OS) UseStringConsole(file *os.File, given *termio.Handed) bool {
+	saved := ttymode.Get(file)
+	if saved == "" {
+		return false
+	}
+	if _, err := term.MakeRaw(file.Fd()); err != nil {
+		return false
+	}
+	if given != nil {
+		if given.Mode != "" {
+			saved = given.Mode
+		}
+		drawn := given.Drawn
+		given.Drawn = func() { go m.frameRate.program.Send(stringWindowDrawnMsg{drawn}) }
+		m.PostRenderWriter.handed = given
+	}
+	m.PostRenderWriter.mapNewline = true
+	m.stringConsole = &stringConsole{file: file, saved: saved}
+	return true
+}
+
 func (m *OS) releaseScreen() {
-	m.screen.Release()
+	if c := m.stringConsole; c != nil {
+		c.released = true
+		c.saved.Set(c.file)
+	} else {
+		m.screen.Release()
+	}
 	if m.hostInput != nil {
 		m.hostInput.Pause()
 	}
@@ -45,10 +80,14 @@ func (m *OS) releaseScreen() {
 const clearKittyPlacements = "\x1b_Ga=d,d=A,q=2\x1b\\"
 
 func (m *OS) lendScreen() (mode ttymode.Mode, clear []byte, ok bool) {
-	if m.screen == nil || m.PostRenderWriter == nil {
+	if m.PostRenderWriter == nil {
 		return "", nil, false
 	}
-	if mode, ok = m.screen.Lend(); !ok {
+	if c := m.stringConsole; c != nil && !c.released {
+		mode = c.saved
+	} else if m.screen == nil {
+		return "", nil, false
+	} else if mode, ok = m.screen.Lend(); !ok {
 		return "", nil, false
 	}
 	m.PostRenderWriter.Mute(true)
@@ -59,17 +98,22 @@ func (m *OS) lendScreen() (mode ttymode.Mode, clear []byte, ok bool) {
 }
 
 func (m *OS) takeLentScreen() {
-	if m.screen == nil || m.PostRenderWriter == nil {
+	if m.PostRenderWriter == nil {
 		return
 	}
 	m.PostRenderWriter.Mute(false)
-	m.screen.TakeBack()
+	if m.screen != nil {
+		m.screen.TakeBack()
+	}
 	m.MarkAllDirty()
 	m.renderSkipped = false
 }
 
 // CloseScreen puts the client's terminal back once its program has ended.
 func (m *OS) CloseScreen() {
+	if c := m.stringConsole; c != nil {
+		c.saved.Set(c.file)
+	}
 	if m.screen != nil {
 		m.takeLentScreen()
 		m.screen.Close()
@@ -107,8 +151,9 @@ func (m *OS) screenFrame() viewContent {
 }
 
 type (
-	screenReleaseMsg struct{}
-	screenBackMsg    struct{ inner tea.Msg }
+	screenReleaseMsg     struct{}
+	stringWindowDrawnMsg struct{ drawn func() }
+	screenBackMsg        struct{ inner tea.Msg }
 )
 
 func (m *OS) execProcess(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
@@ -117,7 +162,7 @@ func (m *OS) execProcess(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
 			c.Stdin = f
 		}
 	}
-	if m.screen == nil {
+	if m.screen == nil && m.stringConsole == nil {
 		return tea.ExecProcess(c, done)
 	}
 	return tea.Sequence(
@@ -127,6 +172,10 @@ func (m *OS) execProcess(c *exec.Cmd, done tea.ExecCallback) tea.Cmd {
 }
 
 func (m *OS) takeScreenBack() {
+	if c := m.stringConsole; c != nil && c.released {
+		_, _ = term.MakeRaw(c.file.Fd())
+		c.released = false
+	}
 	if m.hostInput != nil {
 		m.resumeInput()
 	}

@@ -1,12 +1,15 @@
 package session
 
 import (
+	"crypto/sha256"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
@@ -20,17 +23,32 @@ const (
 	planModeMark    = "/plan "
 )
 
+type promptPosition struct {
+	Staged   bool   `json:"staged,omitempty"`
+	Ticket   string `json:"ticket,omitempty"`
+	PID      int    `json:"pid,omitempty"`
+	Thread   string `json:"thread,omitempty"`
+	Path     string `json:"path,omitempty"`
+	Offset   int64  `json:"offset,omitempty"`
+	After    string `json:"after,omitempty"`
+	Protocol bool   `json:"protocol,omitempty"`
+}
+
 type sentPrompt struct {
-	ID      string `json:"id"`
-	Window  string `json:"window"`
-	Session string `json:"session"`
-	Words   string `json:"words,omitempty"`
-	First   string `json:"first,omitempty"`
-	Cut     bool   `json:"cut,omitempty"`
-	At      int64  `json:"at,omitempty"`
-	Took    bool   `json:"took,omitempty"`
-	Stalled bool   `json:"stalled,omitempty"`
-	Dropped string `json:"dropped,omitempty"`
+	Expired  bool              `json:"expired,omitempty"`
+	Pinned   bool              `json:"pinned,omitempty"`
+	Digest   [sha256.Size]byte `json:"digest,omitzero"`
+	Position promptPosition    `json:"position,omitzero"`
+	ID       string            `json:"id"`
+	Window   string            `json:"window"`
+	Session  string            `json:"session"`
+	Words    string            `json:"words,omitempty"`
+	First    string            `json:"first,omitempty"`
+	Cut      bool              `json:"cut,omitempty"`
+	At       int64             `json:"at,omitempty"`
+	Took     bool              `json:"took,omitempty"`
+	Stalled  bool              `json:"stalled,omitempty"`
+	Dropped  string            `json:"dropped,omitempty"`
 }
 
 type sentPrompts struct {
@@ -44,20 +62,56 @@ func promptWords(text string) string {
 	return strings.Join(strings.Fields(pasteMark().ReplaceAllString(transcriptText(text), " ")), " ")
 }
 
+func promptNumber(id string) uint64 {
+	n, _, _ := strings.Cut(strings.TrimPrefix(id, "q"), "-")
+	seq, _ := strconv.ParseUint(n, 10, 64)
+	return seq
+}
+
 func (s *sentPrompts) add(p sentPrompt) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.list = append(s.list, &p)
-	if over := len(s.list) - sentPromptsKept; over > 0 {
-		s.list = slices.Delete(s.list, 0, over)
+	i := len(s.list)
+	n := promptNumber(p.ID)
+	for i > 0 && n != 0 && !s.list[i-1].Expired && promptNumber(s.list[i-1].ID) > n {
+		i--
 	}
+	s.list = slices.Insert(s.list, i, &p)
+	oldest := len(s.list) - sentPromptsKept - 1
+	if oldest < 0 || s.list[oldest].Expired {
+		return
+	}
+	if old := s.list[oldest]; old.Pinned {
+		old.Expired = true
+		old.Words = ""
+		if !old.Position.legacy() {
+			old.First = ""
+		}
+	} else {
+		s.list = slices.Delete(s.list, oldest, oldest+1)
+	}
+}
+
+func (s *sentPrompts) pin(p sentPrompt) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := s.indexLocked(p.ID); i >= 0 {
+		s.list[i].Pinned = true
+		return
+	}
+	p.Pinned, p.Expired = true, true
+	s.list = slices.Insert(s.list, 0, &p)
 }
 
 func (s *sentPrompts) update(id string, f func(*sentPrompt)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := s.indexLocked(id); i >= 0 {
-		f(s.list[i])
+		p := s.list[i]
+		f(p)
+		if p.Expired && !p.Pinned {
+			s.list = slices.Delete(s.list, i, i+1)
+		}
 	}
 }
 
@@ -70,17 +124,44 @@ func (s *sentPrompts) indexLocked(id string) int {
 	return -1
 }
 
-func (s *sentPrompts) typing(id, text string, at time.Time) {
+func (d *Daemon) markPrompt(sess *Session, window, id, text string) {
+	var pos promptPosition
+	if d.paneProtocol(window) != "" {
+		pos.Protocol = true
+		if turns, _ := d.protoTurns.read(window); len(turns) != 0 {
+			pos.After = turns[len(turns)-1].Key
+		}
+	} else if f, ok := sess.joinedConversation(window); ok {
+		if info, err := os.Lstat(f.path); err == nil && info.Mode().IsRegular() {
+			pos.Path, pos.Offset = f.path, info.Size()
+		}
+	}
+	d.queue.sent.typingAt(id, text, time.Now(), pos)
+}
+
+func (s *sentPrompts) typingAt(id, text string, at time.Time, pos promptPosition) {
 	text, _ = invisible.StripHidden(text)
 	text = promptBody(text)
 	first, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	if pos.Protocol {
+		first = agentproto.RecordQuestion(text)
+	}
 	words, first := promptWords(text), promptWords(first)
 	cut := len(words) > sentWordsMax
+	var digest [sha256.Size]byte
 	if cut {
-		words = words[:sentWordsMax]
+		digest = sha256.Sum256([]byte(words))
+		words = strings.Clone(words[:sentWordsMax])
 	}
 	first = first[:min(len(first), sentWordsMax)]
-	s.update(id, func(p *sentPrompt) { p.Words, p.First, p.Cut, p.At = words, first, cut, at.UnixNano() })
+	s.update(id, func(p *sentPrompt) {
+		if !p.Expired {
+			p.Words, p.First, p.Cut, p.Digest = words, first, cut, digest
+		} else if pos.legacy() {
+			p.First = first
+		}
+		p.At, p.Position, p.Pinned = at.UnixNano(), pos, pos.Ticket != "" || pos.legacy()
+	})
 }
 
 func (s *sentPrompts) untyped(id string) {
@@ -116,12 +197,28 @@ func (s *sentPrompts) get(id string) (sentPrompt, bool) {
 	return sentPrompt{}, false
 }
 
+func (s *sentPrompts) byTicket(ticket string) (sentPrompt, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, p := range s.list {
+		if p.Position.Ticket == ticket {
+			return *p, true
+		}
+	}
+	return sentPrompt{}, false
+}
+
 func (s *sentPrompts) typedInto(window string) []sentPrompt {
+	return s.typedFor(window, "")
+}
+
+func (s *sentPrompts) typedFor(window, legacyID string) []sentPrompt {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []sentPrompt
 	for _, p := range s.list {
-		if p.Window == window && p.At > 0 {
+		private := legacyID != "" && p.ID == legacyID && p.Pinned && p.Position.legacy()
+		if (!p.Expired || private) && p.Window == window && p.At > 0 {
 			out = append(out, *p)
 		}
 	}
@@ -130,6 +227,10 @@ func (s *sentPrompts) typedInto(window string) []sentPrompt {
 }
 
 func (s *sentPrompts) snapshot() []sentPrompt {
+	return slices.DeleteFunc(s.handoff(), func(p sentPrompt) bool { return p.Expired })
+}
+
+func (s *sentPrompts) handoff() []sentPrompt {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]sentPrompt, len(s.list))
@@ -150,7 +251,7 @@ func (d *Daemon) notePrompt(sess *Session, window, text string) string {
 	id := d.promptIDLocked()
 	d.queue.mu.Unlock()
 	d.queue.sent.add(sentPrompt{ID: id, Window: window, Session: sess.ID})
-	d.queue.sent.typing(id, text, time.Now())
+	d.markPrompt(sess, window, id, text)
 	return id
 }
 
@@ -216,47 +317,129 @@ func (p *sentPrompt) floor() int64 {
 	return time.Unix(0, p.At).Truncate(time.Second).UnixMilli()
 }
 
-func (p *sentPrompt) asked(a transcriptview.Ask, firstOnly bool) bool {
-	got := promptWords(a.Text)
-	switch {
-	case got == "" || a.At < p.floor():
+const ambiguousTurn = -2
+
+type promptRecord struct {
+	turn  int
+	path  string
+	ask   transcriptview.Ask
+	words string
+}
+
+func (p *sentPrompt) accepts(r promptRecord, protocol bool, indices map[string]int) bool {
+	pos := p.Position
+	if pos.Ticket != "" || protocol && strings.HasPrefix(r.ask.Key, "qs.") || p.Dropped != "" || r.words == "" || (r.ask.At != 0 || pos == (promptPosition{})) && r.ask.At < p.floor() {
 		return false
-	case firstOnly:
-		return strings.HasPrefix(p.First, strings.TrimSuffix(got, "..."))
 	}
-	for _, got := range []string{got, strings.TrimPrefix(got, planModeMark)} {
-		if got == p.Words || p.Cut && strings.HasPrefix(got, p.Words) || a.Cut && strings.HasPrefix(p.Words, got) {
+	if protocol {
+		if pos.Path != "" || p.First != r.words {
+			return false
+		}
+		if pos.After != "" {
+			boundary, ok := indices[pos.After]
+			return ok && r.turn > boundary
+		}
+		return true
+	}
+	if pos.Protocol || pos.Path != "" && (pos.Path != r.path || r.ask.Offset < pos.Offset) {
+		return false
+	}
+	if r.ask.Cut {
+		return false
+	}
+	for _, text := range []string{r.words, strings.TrimPrefix(r.words, planModeMark)} {
+		if !p.Cut && p.Words == text {
+			return true
+		}
+		if p.Cut && len(text) > sentWordsMax && strings.HasPrefix(text, p.Words) && sha256.Sum256([]byte(text)) == p.Digest {
 			return true
 		}
 	}
 	return false
 }
 
-func answeringTurn(sent []sentPrompt, id string, turns []ReadAgentTurn, firstOnly bool) int {
-	turnOf := make(map[int]int)
-	for t := range turns {
-		for _, a := range turns[t].asks {
-			for i := len(sent) - 1; i >= 0; i-- {
-				if _, has := turnOf[i]; !has && sent[i].asked(a, firstOnly) {
-					turnOf[i] = t
-					break
+func (r promptRecord) assign(matches []int, i int) {
+	if matches[i] != -1 {
+		matches[i] = ambiguousTurn
+	} else {
+		matches[i] = r.turn
+	}
+}
+
+func (p promptPosition) matches(t ReadAgentTurn) bool {
+	return !p.Staged && p.Ticket != "" && p.Ticket == t.Key && p.PID > 0 && p.PID == t.reporterPID && p.Thread != "" && p.Thread == t.Conversation
+}
+
+func answeringTurn(sent []sentPrompt, id string, turns []ReadAgentTurn, protocol bool) int {
+	byID := make(map[string]int, len(sent))
+	matches := make([]int, len(sent))
+	for i, p := range sent {
+		byID[p.ID], matches[i] = i, -1
+	}
+	want, ok := byID[id]
+	if !ok || sent[want].Dropped != "" {
+		return -1
+	}
+	if pos := sent[want].Position; pos.Ticket != "" {
+		if !protocol {
+			return -1
+		}
+		found := -1
+		for i, t := range turns {
+			if pos.matches(t) {
+				if found >= 0 {
+					return ambiguousTurn
 				}
+				found = i
 			}
 		}
+		return found
 	}
-	for i := range sent {
-		for j := i + 1; j < len(sent); j++ {
-			a, hasA := turnOf[i]
-			b, hasB := turnOf[j]
-			if hasA && hasB && a > b && sent[i].Words == sent[j].Words {
-				turnOf[i], turnOf[j] = b, a
+	indices := make(map[string]int)
+	var records []promptRecord
+	for t, turn := range turns {
+		if protocol {
+			indices[turn.Key] = t
+		}
+		for _, a := range turn.asks {
+			r := promptRecord{t, turn.path, a, promptWords(a.Text)}
+			if i, known := byID[a.Key]; known {
+				if sent[i].accepts(r, protocol, indices) {
+					r.assign(matches, i)
+				}
+				continue
 			}
+			records = append(records, r)
 		}
 	}
-	for i, t := range turnOf {
-		if sent[i].ID == id {
-			return t
+	if matches[want] != -1 {
+		return matches[want]
+	}
+	keyed := slices.Clone(matches)
+	for _, r := range records {
+		candidate, previous := -1, -1
+		for i := range sent {
+			if keyed[i] != -1 || !sent[i].accepts(r, protocol, indices) {
+				continue
+			}
+			if matches[i] != -1 {
+				previous = i
+				continue
+			}
+			if candidate == -1 {
+				candidate = i
+				continue
+			}
+			if candidate >= 0 {
+				matches[candidate] = ambiguousTurn
+			}
+			matches[i], candidate = ambiguousTurn, ambiguousTurn
+		}
+		if candidate >= 0 {
+			r.assign(matches, candidate)
+		} else if candidate == -1 && previous >= 0 {
+			matches[previous] = ambiguousTurn
 		}
 	}
-	return -1
+	return matches[want]
 }

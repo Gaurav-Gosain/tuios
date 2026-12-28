@@ -272,6 +272,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `b` | `inbox_board` | Agents view: show the task board, or the agents again |
 | `B` | `inbox_board_layout` | Agents view: show the board as columns or as a list. On the map, go to the next layout |
 | `.` | `inbox_child` | Agents view: select the next agent a card in the thread started or sent mail to. Enter opens its thread |
+| `-` | `inbox_clear_ended` | Agents view: hide ended agents with a running lead |
 | `q` | `inbox_close` | Agents view: close |
 | `C` | `inbox_code_copy` | Agents view: copy the code of the lowest code block on screen |
 | `(` | `inbox_code_left` | Agents view: scroll the lowest wide code block on screen to the left |
@@ -293,6 +294,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `enter` | `inbox_go` | Agents view: go to the agent's pane and close the view, or open the mail |
 | `?` | `inbox_help` | Agents view: show every key |
 | `ctrl+o` | `inbox_jump_back` | Agents view: go back to the thread you opened another agent from |
+| `ctrl+k` | `inbox_keep_draft` | Keep the text and deliver the messages |
 | `G`, `end` | `inbox_last` | Agents view: last row |
 | `Y` | `inbox_let_lead` | Agents view: let the lead agent answer the prompt of an agent that it started |
 | `<` | `inbox_list_narrower` | Agents view: make the list narrower |
@@ -311,6 +313,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `P` | `inbox_pin` | Agents view: pin the agent under the cursor to the top of its group, or unpin it |
 | `}` | `inbox_prompt_next` | Agents view: show the thread's next prompt at the top |
 | `{` | `inbox_prompt_prev` | Agents view: show the thread's previous prompt at the top |
+| `f5` | `inbox_refresh` | Refresh the selected conversation |
 | `tab` | `inbox_region_next` | Agents view: focus the next region: list, focus, reply, side column |
 | `shift+tab` | `inbox_region_prev` | Agents view: focus the region before |
 | `X` | `inbox_reject` | Agents view: reject the held approval, or keep the plan planning |

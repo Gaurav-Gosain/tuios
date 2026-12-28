@@ -9,7 +9,7 @@ import (
 )
 
 // TestAHeldQueueSaysWhyAndEnds: a queued prompt that waits for the prompt box
-// names the reason in list-queued, asks the person after ten minutes, and is
+// names the reason in list-queued, shows a notice after a delay, and is
 // typed when the box is back. The wait ends with the agent too.
 //
 // Negative control: with waitsFor cut from deliverQueued, no reason is listed.
@@ -44,10 +44,14 @@ func TestAHeldQueueSaysWhyAndEnds(t *testing.T) {
 				return len(e) == 1 && e[0]["waits"] == tc.why
 			})
 			if asked := heldQuestions(d, b); asked != 0 {
-				t.Errorf("%d questions at once, want none before ten minutes", asked)
+				t.Errorf("%d questions at once, want none before the delay", asked)
 			}
 			d.queue.mu.Lock()
-			d.queue.panes[b].entries[0].waitAt = time.Now().Add(-queueDraftSurface)
+			delay := queueUnknownSurface
+			if tc.why == mailHeldSmall {
+				delay = queueDraftSurface
+			}
+			d.queue.panes[b].entries[0].waitAt = time.Now().Add(-delay)
 			d.queue.mu.Unlock()
 			eventually(t, "the Inbox asks the person", 5*time.Second, func() bool { return heldQuestions(d, b) == 1 })
 			if data, _ := os.ReadFile(got); len(data) != 0 {
@@ -81,7 +85,7 @@ func heldQuestions(d *Daemon, window string) (n int) {
 	d.attention.mu.Lock()
 	defer d.attention.mu.Unlock()
 	for _, it := range d.attention.items {
-		if it.Window == window && strings.HasPrefix(it.Summary, queueHeldPrefix) {
+		if it.Window == window && (strings.HasPrefix(it.Summary, queueHeldPrefix) || it.Summary == "The pane is too small to deliver 1 message.") {
 			n++
 		}
 	}
@@ -168,4 +172,28 @@ func TestQueueWaitsForAnUnsentLineOfAnUnreadBox(t *testing.T) {
 	state(AgentStateWorking)
 	state(AgentStateDone)
 	check("an answered question", "")
+}
+
+func TestQueueAfterClaudeInterrupt(t *testing.T) {
+	_, sess, c, b, pty, got := startQueueClaudeStandIn(t, "stty raw -echo\n"+proofClaudeBox+queueClaudeModal+"cat > \"$out\"\n")
+	pty.setScreenLook(nil)
+	sess.idle.forget(b)
+	reportAs(t, sess, b, AgentStateWorking, "claude-code")
+	result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "after-stop"}))
+	pastStartupGrace(sess, b, "claude-code")
+	if sess.applyStallHeuristic(time.Now().Add(time.Minute), time.Second, func(string) int64 { return 0 }, func(string) bool { return false }) == 0 || agentStateOf(t, sess, b) != AgentStateUnknown {
+		t.Fatal("Claude did not go quiet")
+	}
+	eventually(t, "unknown state has a wait reason", 3*time.Second, func() bool {
+		e := queuedEntries(t, c, b)
+		return len(e) == 1 && e[0]["waits"] == queueUnknown
+	})
+	if data, _ := os.ReadFile(got); len(data) > 0 {
+		t.Fatalf("typed into menu: %q", data)
+	}
+	paintPane(t, pty, "∷ Interrupted · What should Claude do instead?\r\n"+proofBox+"\r\n❯\r\n"+proofBox+"\r\n")
+	eventually(t, "typed once at the empty box", 5*time.Second, func() bool {
+		data, _ := os.ReadFile(got)
+		return strings.Count(string(data), "after-stop") == 1 && strings.HasSuffix(string(data), "\r")
+	})
 }

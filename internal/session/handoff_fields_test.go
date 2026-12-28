@@ -18,9 +18,9 @@ var handoffFields = []struct {
 	carried string
 	left    map[string]string
 }{
-	{PTY{}, `ID windowID pty proc procStart terminal width height output outputSeq resizeMarks exited exitCode exitSignal
+	{PTY{}, `ID windowID pty proc procStart terminal width height output outputSeq resizeMarks exited exitCode exitedAt exitSignal
 		keepOpen closeOnExit askedW askedH spawnW spawnH vtSeq vtResizes line offered humanKeyAt humanDraftAt
-		ownText ownTextAt lastOutput progStatus resume title iconName place marks shell kittyReplay`, map[string]string{
+		ownText ownTextAt keptDraft lastOutput progStatus resume title iconName place marks shell kittyReplay`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `largeSlot largeSlotOnce inputMu reap gate readMu resumed respMu termCloseMu vtQueueMu vtQueueCond vtDone ctx cancel
 			terminalMu outputMu subscribersMu paceWake exitedMu exitedCh resumeMu vtWriteChan hasFocus streamMu
 			leaseTimer winsizeMu winsizeTimer vtChanged onExit exitedAlone emit draftWatch screenSettleMu screenSettle
@@ -38,7 +38,7 @@ var handoffFields = []struct {
 		"read again from the pane, the config or the session":       "vtSize sessionID home host cmd debug ownShell expectsMarks statusSeen focusReporting sshOffer recording logging",
 		"lost, and back with the next report of the program":        "answered boxSeen agentProgress lastProgress agentNotify progStatusOutside runClaim dnd",
 		"local fault history and the stopped state of the emulator": "vtFaults vtFrozen",
-		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq stoppingTurn",
+		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq stoppingTurn keepingDraft",
 	}},
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
 		workspaceTrail returnTo crew tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
@@ -58,7 +58,7 @@ var handoffFields = []struct {
 		"worked out again from the state and the panes": `warmNext places cwdCache cwdReadAt stopped renumberedAt existed hadPanes panesAt selfEmptied gaps
 			closeUpPending exitedAlone offerProbe harnessNamed restoring`,
 		"lost, and back with the next report of the agent": "agentDirs talked askShows agentSubagents subagentShownAt agentHolds agentTurns completionAt",
-		"lost": "preselect layoutCycle fileClip",
+		"lost": "preselect layoutCycle fileClip startingWindows",
 	}},
 	{Daemon{}, `manager listener linkListener linkHumanListener herdrListener prev keeper lastHandoff events remoteHolds
 		plugins agents attention holds log buffers queue mailWake protocolPanes reviewNotes startLock paneCreators
@@ -68,7 +68,7 @@ var handoffFields = []struct {
 			hostDialStreams hostSwitchesMu federationMu hostsWatcher configMu setLinkAllow pluginAsksMu notify
 			hostedPanesMu approvalPeer hostedPeer hookStarts hookProc execGroupsMu toolBin dialFiles buffersOnce
 			uploadsMu leadMailMu fanVerifyStageMu shipMu wg wgMu wgClosed shutdownOnce wakes agentsSwitchMu
-			evidenceClock transcriptWatcher birthMu births settleWaits scopeOfPeer`,
+			clock transcriptWatcher birthMu births settleWaits scopeOfPeer`,
 		"read again from the config, the flags or the environment": `warmShells instance handoffRefusalWhy windowSize singleClient worktreePath sshAgent display agentAlerts
 			hooksWaiting federation fleet federationProblems configPath pluginsWaiting dirEnv approvalsWaiting
 			hostsWaiting limitsWaiting grantsWidenedAtStart linkPolicies linkTableNames awake rex rexDir respondFromShell approvals
@@ -94,7 +94,7 @@ var handoffFields = []struct {
 		"lost":                                    "starting at reads closers limits",
 	}},
 	{childWaitTable{}, "waits count", map[string]string{
-		"a lock": "mu",
+		"a lock, or the clock of the daemon": "mu clock",
 	}},
 	{childWait{}, "childWaitRecord", map[string]string{
 		"a timer, made new for a wait that is paused": "pause",
@@ -154,14 +154,15 @@ var handoffFields = []struct {
 		"settled by the upgrade before it writes": "typing taken disabled",
 		"carried with the mail, as a wake":        "mailWake claim",
 		"proof of the draft in the old pane":      "retry",
-		"worked out again":                        "heldAt told waits waitAt asked question marked",
+		"rebuilt from the saved prompt position":  "delivery",
+		"worked out again":                        "heldAt told waits waitAt asked smallN question marked",
 	}},
 	{paneQueue{}, "session sid entries bytes", map[string]string{
 		"made again by resumeQueues": "delivering timer surface watched",
-		"worked out again":           "draftSince ownTries",
+		"worked out again":           "draftSince draftCount ownTries",
 	}},
 	{agentClaim{}, "source harness auto sawProcess heardAt workAt quietAt turnAt command", map[string]string{
-		"lost, and back with the next report of the agent": `identity misses blocker prior event herdrAt herdrAnchors screenWins promptHold holdFg finishSince subagent`,
+		"lost, and back with the next report of the agent": `identity misses blocker leftPrompt prior event herdrAt herdrAnchors screenWins promptHold holdFg finishSince subagent`,
 	}},
 	{transcriptJoin{}, "windowID harness session format leaf reader exact owner", map[string]string{
 		"a lock or a timer":                "activityMu docTimer debounce",
@@ -177,11 +178,12 @@ var handoffFields = []struct {
 	{sharedGuard{}, "harness owner history", map[string]string{
 		"lost, and back with the next report of the agent": "armedAt",
 	}},
-	{agentMailbox{}, "sid name msgs bytes evicted evictedUnread evictedUnreadGone", map[string]string{
+	{agentMailbox{}, "closed sid name msgs bytes evicted evictedUnread evictedUnreadGone", map[string]string{
 		"counts the sends of this process": "buckets",
-		"lost":                             "closed evictedThread evictedOrder",
+		"lost":                             "evictedThread evictedOrder",
 	}},
 	{agentBus{}, "deliveries boxes nextID noticed leaseSeq", map[string]string{
+		"settled before the snapshot":   "pendingCloses closesDone",
 		"a lock":                        "mu",
 		"read again from its file":      "log archive",
 		"a call that waits, which ends": "asks",
@@ -220,7 +222,7 @@ func TestEveryDaemonFieldIsCarriedOrNamed(t *testing.T) {
 			t.Errorf("streamEvent.%s is unexported, so the ring's JSON drops it in a live upgrade; carry it in handoffEvents", f.Name)
 		}
 	}
-	for _, v := range []any{shellRecord{}, shellCommandRecord{}, eventCounters{}, resizeMark{}, childWaitRecord{}, protocolHistory{}, protocolControls{}, kittyReplayRecord{}} {
+	for _, v := range []any{shellRecord{}, shellCommandRecord{}, eventCounters{}, resizeMark{}, childWaitRecord{}, protocolHistory{}, protocolControls{}, sentPrompt{}, promptPosition{}, kittyReplayRecord{}} {
 		typ := reflect.TypeOf(v)
 		for i := range typ.NumField() {
 			if f := typ.Field(i); !f.IsExported() {

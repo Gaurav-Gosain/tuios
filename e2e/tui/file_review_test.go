@@ -498,12 +498,14 @@ func daemonReadBytes(t *testing.T, base string) int64 {
 //
 // files_min_free is off on build. It refuses a copy that would leave the disk
 // under 1 GiB, and on a runner with less than 17 GiB free this copy was refused
-// at the start, with nothing to cancel. The slow link writes only a few MiB.
+// at the start, with nothing to cancel. Throttle the upload on each link.
+// Disable compression so a few bytes on the wire cannot expand into a large
+// write of zeros on build.
 func TestACancelledCopyStopsReadingItsSource(t *testing.T) {
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	writeRemoteConfig(t, remote, "[hosts.\"*\"]\nfiles_roots = [\"~\"]\nfiles_min_free = \"0\"\n")
-	hubWithFileHost(t, base, remote, writeSlowFakeSSH(t, base, remote, 1<<20, 256<<10))
+	hubWithFileHost(t, base, remote, writeThrottledFakeSSH(t, base, remote, 1<<20, 256<<10, 0, true))
 
 	src := filepath.Join(base, "sparse.img")
 	f, err := os.Create(src)
@@ -518,15 +520,21 @@ func TestACancelledCopyStopsReadingItsSource(t *testing.T) {
 	c := dialFileVerbs(t, base)
 	var row transferRow
 	c.must("transfer-start", map[string]any{
-		"src": map[string]any{"path": src},
-		"dst": map[string]any{"host": "build", "path": filepath.Join(xdgDir(remote, "HOME"), "sparse.img")},
+		"src":      map[string]any{"path": src},
+		"dst":      map[string]any{"host": "build", "path": filepath.Join(xdgDir(remote, "HOME"), "sparse.img")},
+		"compress": false,
 	}, &row)
-	time.Sleep(time.Second)
+	waitUntil(t, "build acknowledges the first bytes", 20*time.Second, func() (bool, string) {
+		r := transferNow(t, base, row.ID)
+		return r.State == "running" && r.Rate > 0, fmt.Sprintf("%+v", r)
+	})
 	c.must("transfer-pause", map[string]any{"id": row.ID}, nil)
-	waitTransferState(t, base, row.ID, "paused", 20*time.Second)
+	paused := waitTransferState(t, base, row.ID, "paused", 20*time.Second)
 	c.must("transfer-resume", map[string]any{"id": row.ID}, nil)
-	waitTransferState(t, base, row.ID, "running", 20*time.Second)
-	time.Sleep(500 * time.Millisecond)
+	waitUntil(t, "the resumed copy moves bytes", 20*time.Second, func() (bool, string) {
+		r := transferNow(t, base, row.ID)
+		return r.State == "running" && r.ResumedFrom > 0 && r.Done > max(paused.Done, r.ResumedFrom), fmt.Sprintf("%+v", r)
+	})
 	c.must("transfer-cancel", map[string]any{"id": row.ID}, nil)
 	if r := waitTransferEnd(t, base, row.ID, 20*time.Second); r.State != "cancelled" {
 		t.Fatalf("the copy did not cancel: %+v", r)

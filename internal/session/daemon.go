@@ -310,7 +310,7 @@ type Daemon struct {
 	usage          usageCache
 	crewMeter      crewMeter
 
-	evidenceClock func() time.Time
+	clock *waitClock
 
 	transcriptWatcher *lazyTranscriptWatcher
 
@@ -1228,7 +1228,7 @@ func (d *Daemon) handleSessionEvent(s *Session, sessionID string, ev SessionEven
 	d.reviewNotes.noteSessionEvent(ev)
 	if ev.Type == EventWindowClosed {
 		d.agents.forgetNotices(sessionID, ev.Window)
-		d.agents.forgetInbox(sessionID, ev.Window, ev.hookTitle)
+		d.closeMailInbox(sessionID, ev.Window, ev.hookTitle)
 	}
 	d.noteMailWakeEvent(ev)
 	d.noteMailQuestionEvent(ev)

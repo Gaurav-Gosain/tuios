@@ -187,6 +187,7 @@ Read a worker's result from its mail and the files it names. For what it said, u
 
 ```sh
 tuios read-agent -s crew-api -w api-docs             # the last finished answer
+tuios read-agent -s crew-api -w api-docs --earlier   # include earlier messages from the same turn
 tuios read-agent -s crew-api -w api-docs --list 5    # the last turns, with their keys
 tuios read-agent -s crew-api -w api-docs --turn KEY  # one turn from the list
 tuios capture-pane -s crew-api -w api-docs --trim
@@ -197,6 +198,9 @@ Check the question before you use the answer. A background task, a hook or
 the harness can start a turn. When you see `started by`, the last question
 gives context. Use `--list` to find the original turn. Copy its full key to
 `--turn`. A turn that continued after a compaction keeps its key.
+
+Use `--earlier` with `--turn` or `--answer-to` to include earlier messages from the agent.
+Omit `--list` when you use `--earlier`.
 
 An open turn appears above the last answer. Wait with `wait-for agent-state`
 and read again. Check whether a later turn ended without an answer.

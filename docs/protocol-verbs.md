@@ -95,6 +95,7 @@ It also has more about the verbs that need it.
 - [`hello`](#hello)
 - [`host-speed-test`](#host-speed-test)
 - [`judge-fan`](#judge-fan)
+- [`keep-draft`](#keep-draft)
 - [`keep-fan`](#keep-fan)
 - [`kill-session`](#kill-session)
 - [`layout-template`](#layout-template)
@@ -2489,6 +2490,23 @@ Start an agent that judges the attempts of a fan. It runs in a new session of it
 {"id":1,"verb":"judge-fan","params":{"session":"api-fan-retry"}}
 ```
 
+### `keep-draft`
+
+Keep the text in a pane and deliver the messages that wait. Only a client attached to that session can do this.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | The ID of an open notice with can_keep_draft set to true. |
+| `human_nonce` | string | yes |  | The nonce from the attach reply. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `id` | string | The ID of the notice. |
+
+```json
+{"id":1,"verb":"keep-draft","params":{"id":"17","human_nonce":"<from the attach reply>"}}
+```
+
 ### `keep-fan`
 
 Keep one attempt of a fan and remove the others: each sibling's worktree and session go, the way remove-worktree removes them, each on its own. A sibling with uncommitted changes is left in place unless stash or force says what to do with them. Files git ignores are deleted with a worktree and never stashed: compare-fan with detail lists them. Branches are never deleted. With merge, the kept attempt's branch is first merged into its base, as ship-merge does.
@@ -2950,6 +2968,7 @@ List sessions on this machine and on every configured host. Hosts that do not an
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `host` | string |  |  | One host by name, or "local" for this machine. Omit for every host. |
+| `cached` | bool |  |  | Set this to true to read saved sessions without waiting for the hosts. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -4303,21 +4322,23 @@ Read the newest finished answer and its question. Check that the question is you
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
 | `list` | int |  | `0` | List 1 to 50 finished turns without answers. The list can include earlier conversations in the same pane. |
 | `turn` | string |  |  | Read one turn with its key from the list. File keys include the conversation ID. A turn keeps its key after compaction. |
+| `earlier` | bool |  | `false` | Include earlier messages from the agent in each turn. Omit the list parameter. |
 | `answer_to` | string |  |  | Read the answer to one prompt. Give the ID that send-text with submit, queue-prompt or ask-agent returned. Not with list or turn. |
 | `wait` | string |  |  | With answer_to: wait for the answer (answer), or only until the agent took the prompt (taken). The wait also ends when the prompt needs a look or no answer will come. One of `answer` or `taken`. |
 | `timeout` | int |  | `300000` | With wait: the longest wait in milliseconds, at most one day. At the end of it the call returns the status as it is then. |
 
 | Result field | Type | Description |
 |---|---|---|
+| `wait` | object | The code is prompt_box_text for a draft or pane_too_small when the pane is too small for delivery. The since field gives the start time in Unix milliseconds. |
 | `session` | string | The pane's session. |
 | `window` | string | The pane's window id. |
 | `name` | string | The pane's name. |
 | `state` | string | The state of the pane now. |
-| `prompt` | object | With answer_to: id, status, taken, proof, sent_at (Unix milliseconds) and final. The status is queued, not-taken, working, asks, answered, stopped, gone or unclear. The proof is conversation when the text is in the record of the agent, and state when only the agent state changed. final means that the status does not change by itself. turns has the answer only when the status is answered. |
+| `prompt` | object | With answer_to: id, status, taken, proof, sent_at (Unix milliseconds) and final. The status is queued, not-taken, working, asks, answered, stopped, gone, unclear or unknown. An unknown status means the record does not identify the prompt. The proof is conversation when the text is in the record of the agent, and state when only the agent state changed. final means that the status does not change by itself. turns has the answer only when the status is answered. |
 | `open_turn` | object | The latest open turn. For files, said and said_at give the latest message and its time. Do not use it as an answer. |
 | `later_turn` | object | The latest turn that ended without an answer after the selected answer. It has the same fields as a finished turn. |
 | `note` | string | The search limits or the reason why tuios found no answer. |
-| `turns` | []object | Finished turns, oldest first. Each has a key, harness, conversation and question. The question includes the sender for tuios mail. When started_by names a source, question gives the previous question for context. unsure indicates an uncertain start. continued means the turn continued after a compaction. The end is answered, stopped, compacted, failed, length, no-message or not-sure. A turn can include detail, answer and cut_chars. Times in asked_at, ended_at and said_at use Unix milliseconds. |
+| `turns` | []object | Finished turns, oldest first. Each has a key, harness, conversation and question. The question includes the sender for tuios mail. When started_by names a source, question gives the previous question for context. unsure indicates an uncertain start. continued means the turn continued after a compaction. The end is answered, stopped, compacted, failed, length, no-message or not-sure. A turn can include detail, earlier, answer and cut_chars. Times in asked_at, ended_at and said_at use Unix milliseconds. |
 | `untrusted` | bool | Always true: the text is the agent's. |
 
 ```json
@@ -5057,6 +5078,7 @@ Dial the link to one host again now. The backoff starts again from one second. I
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `host` | string |  |  | A host by name from the [hosts] config table, or "local" for this machine, which has no link and is reported up. |
+| `probe` | string |  |  | Supply a host name here instead of host to check an active link. This check does not request a sign-in. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -5459,6 +5481,7 @@ Leave a message in a session's agent ring, addressed to one window's inbox or, w
 
 | Result field | Type | Description |
 |---|---|---|
+| `wait` | object | The code is prompt_box_text for a draft or pane_too_small when the pane is too small for delivery. The since field gives the start time in Unix milliseconds. |
 | `results` | []object | With select: one row per pane, in session order: session, window, name, ok, and message_id and thread_id when it was sent or error (code, message, hint) when it was not. One message counts once per session for the sender's limit. Each recipient still has a separate loop check. |
 | `sent` | int | With select: how many panes the message reached. |
 | `failed` | int | With select: how many panes refused it. |

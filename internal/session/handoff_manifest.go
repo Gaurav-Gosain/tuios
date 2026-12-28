@@ -88,6 +88,7 @@ type handoffPane struct {
 	SpawnH      int
 	AskedW      int
 	AskedH      int
+	ExitedAt    int64
 	Exited      bool
 	ExitCode    int
 	ExitSignal  int
@@ -96,6 +97,7 @@ type handoffPane struct {
 	CloseOnExit bool
 	State       *TerminalState
 	Live        handoffLive
+	History     *handoffHistory
 }
 
 type handoffDaemon struct {

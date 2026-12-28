@@ -601,7 +601,11 @@ func (a *attachment) imageFor(lc *linkConn, ref session.ImageRef) session.ImageR
 	if h := a.coverFor(ref); h != nil {
 		ref.Hash = h
 	}
-	if sent := a.sendImage(lc, ref); sent != nil {
+	sent, ok := a.sendImage(lc, ref)
+	if !ok {
+		return session.ImageRef{}
+	}
+	if sent != nil {
 		select {
 		case <-sent:
 		case <-lc.ctx.Done():
@@ -610,7 +614,7 @@ func (a *attachment) imageFor(lc *linkConn, ref session.ImageRef) session.ImageR
 	return ref
 }
 
-func (a *attachment) sendImage(lc *linkConn, ref session.ImageRef) <-chan struct{} {
+func (a *attachment) sendImage(lc *linkConn, ref session.ImageRef) (<-chan struct{}, bool) {
 	cs := a.cs
 	s := &cs.sends
 	key := string(ref.Hash)
@@ -619,7 +623,7 @@ func (a *attachment) sendImage(lc *linkConn, ref session.ImageRef) <-chan struct
 	if s.held[key] {
 		s.mu.Unlock()
 		cs.s.cfg.Logf("trp: image %s is held by the client, sent by reference", short)
-		return nil
+		return nil, true
 	}
 	if s.sending == nil {
 		s.sending = map[*linkConn]map[string]chan struct{}{}
@@ -635,12 +639,12 @@ func (a *attachment) sendImage(lc *linkConn, ref session.ImageRef) <-chan struct
 	}
 	if on := s.sending[lc][key]; on != nil {
 		s.mu.Unlock()
-		return on
+		return on, true
 	}
 	data := a.images.get(ref.Hash)
 	if data == nil {
 		s.mu.Unlock()
-		return nil
+		return nil, false
 	}
 	pushed := make(chan struct{})
 	s.sending[lc][key] = pushed
@@ -665,7 +669,7 @@ func (a *attachment) sendImage(lc *linkConn, ref session.ImageRef) <-chan struct
 			cs.s.cfg.Logf("trp: sent image %s (%d bytes, %d on the wire) to the client", short, len(data), sent)
 		}
 	}()
-	return pushed
+	return pushed, true
 }
 
 func (cs *clientSession) pushImage(lc *linkConn, ref session.ImageRef, id uint64, data []byte) (bool, int) {

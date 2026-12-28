@@ -81,6 +81,9 @@ func (a *attachConn) ReconnectState() (time.Time, <-chan struct{}) {
 
 func (a *attachConn) Read(p []byte) (int, error) {
 	n, err := a.Conn.Read(p)
+	if n > 0 && a.b.c != nil {
+		a.b.c.linkActivity.Add(1)
+	}
 	return n, a.b.reason(err)
 }
 

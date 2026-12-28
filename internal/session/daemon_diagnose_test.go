@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
@@ -43,5 +44,18 @@ func TestDiagnoseCountsSavedSessions(t *testing.T) {
 	msg := d.Explain()
 	if !strings.Contains(msg, "2 saved sessions") || !strings.Contains(msg, "tuios attach") {
 		t.Errorf("message does not name the saved sessions or the command that reopens them:\n%s", msg)
+	}
+}
+
+func TestDaemonDenialExplainsSandbox(t *testing.T) {
+	for _, cause := range []error{syscall.EPERM, syscall.EACCES} {
+		d := DaemonDiagnosis{State: DaemonPermissionDenied, SocketPath: "/private/test.sock", Err: cause}
+		msg := d.Explain()
+		for _, want := range []string{"sandbox", "ask", "socket", d.SocketPath, "permissions"} {
+			if !strings.Contains(strings.ToLower(msg), want) || strings.Contains(msg, "remove it") {
+				t.Errorf("%v: need advice about %q without removing the socket: %s", cause, want, msg)
+				break
+			}
+		}
 	}
 }

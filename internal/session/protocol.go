@@ -799,7 +799,8 @@ type WindowSummary struct {
 	Rail bool `json:"rail,omitempty"`
 	// Note is the pane's return note (WindowState.Note). Additive and omitted
 	// when empty, which is what an older peer sends.
-	Note string `json:"note,omitempty" wire:"lines"`
+	Note     string `json:"note,omitempty" wire:"lines"`
+	AgentRun string `json:"agent_run,omitempty"`
 	// AgentParent is the agent pane that started this one, set only for a
 	// pane with an agent link (WindowState.AgentLink), so a rail watching
 	// another session can draw the child under its parent. Additive and

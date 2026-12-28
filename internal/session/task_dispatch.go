@@ -653,5 +653,9 @@ func (d *Daemon) mailFromDaemon(sess *Session, window, label, subject, text stri
 	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: sess.Name(), Window: stored.To})
+	if window == AgentInboxHuman {
+		d.attention.noteMail(stored)
+		return
+	}
 	d.noteMailSentAs(sess.ID, window, stored.ID, queueOrigin{kind: queueByShell}, "")
 }

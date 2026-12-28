@@ -857,7 +857,7 @@ func (m *OS) foreignSessionRefreshPlan() (after time.Duration, refresh bool) {
 	if m.DaemonClient == nil {
 		return foreignSessionRefreshIdle, false
 	}
-	if m.SidebarActive() || m.gotoPicker.open || m.dockTabsReadListing() {
+	if m.SidebarActive() || m.gotoPicker.open || m.dockTabsReadListing() || m.ShowInbox && m.hasResumeLead() {
 		return foreignSessionRefreshActive, true
 	}
 	if m.DaemonClient.SessionCount() <= 1 {
@@ -1213,6 +1213,10 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 	case configCheckMsg:
 		m.renderSkipped = !m.reportConfigWarnings()
+		return m, nil
+
+	case stringWindowDrawnMsg:
+		msg.drawn()
 		return m, nil
 
 	case screenReleaseMsg:
@@ -1860,6 +1864,15 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.renderSkipped = false
 		return m, m.threadFetchOnNews()
 
+	case cachedThreadHostsMsg:
+		ts := &m.Inbox.threads
+		if !m.threadShown() || !ts.probe || ts.openGen != msg.openGen || m.federationGen != 0 {
+			return m, nil
+		}
+		m.FederationHosts = msg.hosts
+		m.federationGen++
+		m.sidebarCache.invalidate()
+		return m, m.threadFetchOnNews()
 	case FederationHostsMsg:
 		m.applyFederationSnapshot(msg)
 		m.sidebarCache.invalidate()
@@ -2591,8 +2604,12 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 
 	case ReviewDiffMsg:
-		if msg.Live && msg.Gen == m.review.gen && m.review.editor != nil {
-			m.review.live.reading = false
+		if msg.Gen == m.review.gen && m.review.editor != nil {
+			if msg.Live {
+				m.review.live.reading = false
+			} else {
+				m.review.loading = false
+			}
 			return m, m.reviewLiveRead()
 		}
 		m.applyReviewDiff(msg)

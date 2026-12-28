@@ -12,6 +12,7 @@ const answerMax = 256 << 10
 // recorded it. A turn_end carries the whole record, so the answer never has to
 // be joined to its question later.
 type TurnRecord struct {
+	QueueDraft string `json:"queue_draft,omitempty"`
 	// Key names the question, and Conversation the conversation it is in.
 	Key          string `json:"key"`
 	Conversation string `json:"conversation,omitempty"`
@@ -75,7 +76,7 @@ func (m *finalMessage) trim() {
 
 func (s *Session) beginRecord(text string) *TurnRecord {
 	s.final = finalMessage{}
-	s.turn = TurnRecord{Key: rand.Text(), Conversation: s.conversation, Question: firstLine(text)}
+	s.turn = TurnRecord{Key: rand.Text(), Conversation: s.conversation, Question: RecordQuestion(text)}
 	s.turn.Controls = []string{"stop-turn"}
 	if _, ok := s.Agent.(turnSteerer); ok {
 		s.turn.Controls = append(s.turn.Controls, "steer-agent")

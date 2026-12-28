@@ -135,15 +135,23 @@ var retiredActions = map[string]bool{
 // UnknownKeybindActions returns a warning for each action name in a
 // keybinding table that no action has, such as copy_mode_wrod for
 // copy_mode_word_forward. The registry skips such a name without a word, so
-// its keys do nothing. Each warning names the file, the table and, when one
-// is close, the action that was meant. lc may be nil.
-func UnknownKeybindActions(lc *LayeredConfig) []string {
+// its keys do nothing. A user:NAME of an [[actions]] or command entry of cfg is
+// an action. Each warning names the file, the table and, when one is close, the
+// action that was meant. lc may be nil.
+func UnknownKeybindActions(lc *LayeredConfig, cfg *UserConfig) []string {
 	if lc == nil || len(lc.Layers) == 0 {
 		return nil
 	}
 	kb, ok := lc.Merged()["keybindings"].(map[string]any)
 	if !ok {
 		return nil
+	}
+	user := map[string]bool{}
+	for _, a := range cfg.UserActions(IsBuiltinAction) {
+		user[a.ActionName()] = true
+	}
+	for _, c := range cfg.Keybindings.Commands() {
+		user[UserActionPrefix+c.ResolvedName()] = true
 	}
 	var out []string
 	for _, table := range keybindActionTables() {
@@ -153,7 +161,7 @@ func UnknownKeybindActions(lc *LayeredConfig) []string {
 		}
 		var unknown []string
 		for name := range binds {
-			if !isBindableAction(table, name) && !retiredActions[name] {
+			if !isBindableAction(table, name) && !retiredActions[name] && !user[name] {
 				unknown = append(unknown, name)
 			}
 		}

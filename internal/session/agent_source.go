@@ -55,6 +55,7 @@ type agentClaim struct {
 	auto         bool
 	sawProcess   bool
 	blocker      bool
+	leftPrompt   bool
 	prior        agentPriorClaim
 	event        bool
 	herdrAt      int64

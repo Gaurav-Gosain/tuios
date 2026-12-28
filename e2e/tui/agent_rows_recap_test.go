@@ -50,6 +50,9 @@ func TestRichRowReplyAndRecap(t *testing.T) {
 		t.Fatalf("create the agent's session: %v\n%s", err, out)
 	}
 	recorded := startRecorder(t, base, "e2e-rows")
+	if out, err := tuiosCLI(t, base, "set-window", "-s", "e2e-rows", "--name", "pilot"); err != nil {
+		t.Fatalf("name the recorder: %v\n%s", err, out)
+	}
 	term := startIn(t, base, startOpts{args: []string{"attach", "e2e-rows"}})
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 1 }, bootTimeout); err != nil {
 		t.Fatalf("client never attached: %v\n%s", err, term.Snapshot())
@@ -105,7 +108,20 @@ func TestRichRowReplyAndRecap(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
-	waitText(t, term, "the queued figure on the row", "1 queued")
+	queued := func(s tuitest.Screen) bool {
+		_, rows := s.Size()
+		for y := 0; y < rows-1; y++ {
+			if _, rest, ok := strings.Cut(s.Line(y), "pilot"); ok && strings.Contains(rest, "1 queued") {
+				return true
+			}
+		}
+		return false
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return queued(s) && hintIn(dockRow(s), "Queued for")
+	}, uiTimeout); err != nil {
+		t.Fatalf("waiting for the badge and the queue confirmation: %v\n%s", err, term.Snapshot())
+	}
 	saveFrame(t, term, "rail-row-queued")
 	out, err := tuiosCLI(t, base, "queue", "ls", "-s", "e2e-rows")
 	if err != nil || !strings.Contains(out, "human") || !strings.Contains(out, "echo r9c1e") {
@@ -115,8 +131,13 @@ func TestRichRowReplyAndRecap(t *testing.T) {
 	if err := term.SendKeys("x"); err != nil {
 		t.Fatal(err)
 	}
-	waitText(t, term, "the drop in the dock", "Dropped 1 queued message", "u undoes")
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "1 queued") }, uiTimeout); err != nil {
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		dock := dockRow(s)
+		return hintIn(dock, "Dropped 1 queued message") && hintIn(dock, "u undoes")
+	}, uiTimeout); err != nil {
+		t.Fatalf("waiting for the drop and Undo in the dock: %v\n%s", err, term.Snapshot())
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return !queued(s) }, uiTimeout); err != nil {
 		t.Fatalf("the queued figure stayed after x dropped the reply: %v\n%s", err, term.Snapshot())
 	}
 	if out, err := tuiosCLI(t, base, "queue", "ls", "-s", "e2e-rows"); err != nil || strings.Contains(out, "echo r9c1e") {
@@ -125,7 +146,9 @@ func TestRichRowReplyAndRecap(t *testing.T) {
 	if err := term.SendKeys("u"); err != nil {
 		t.Fatal(err)
 	}
-	waitText(t, term, "the queued figure after the undo", "1 queued")
+	if err := term.WaitFor(queued, uiTimeout); err != nil {
+		t.Fatalf("the badge did not return after Undo: %v\n%s", err, term.Snapshot())
+	}
 	out, err = tuiosCLI(t, base, "queue", "ls", "-s", "e2e-rows")
 	if err != nil || !strings.Contains(out, "human") || !strings.Contains(out, "echo r9c1e") {
 		t.Fatalf("tuios queue ls = %q (%v) after u, want the reply waiting again as the person", out, err)
@@ -165,7 +188,7 @@ func TestRichRowReplyAndRecap(t *testing.T) {
 	}
 	hook(`{"hook_event_name":"UserPromptSubmit","session_id":"e2e-rows","prompt":"echo r9c1e"}`)
 	hook(`{"hook_event_name":"Stop","session_id":"e2e-rows","last_assistant_message":"Printed the reply."}`)
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "1 queued") }, uiTimeout); err != nil {
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return !queued(s) }, uiTimeout); err != nil {
 		t.Fatalf("the queued figure stayed after the reply was taken: %v\n%s", err, term.Snapshot())
 	}
 

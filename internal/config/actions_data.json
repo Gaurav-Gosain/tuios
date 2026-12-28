@@ -688,6 +688,11 @@
     "r": 1
   },
   {
+    "n": "inbox_clear_ended",
+    "d": "Agents view: hide ended agents with a running lead",
+    "r": 1
+  },
+  {
     "n": "inbox_reply",
     "d": "Agents view: reply to the agent or the mail",
     "r": 1
@@ -803,6 +808,11 @@
     "r": 1
   },
   {
+    "n": "inbox_keep_draft",
+    "d": "Keep the text and deliver the messages",
+    "r": 1
+  },
+  {
     "n": "inbox_settle",
     "d": "Agents view: settle the agent, or every marked one. Put away until it needs you",
     "r": 1
@@ -880,6 +890,11 @@
   {
     "n": "inbox_tab_next",
     "d": "Agents view: the focus's tab to the right. On the map, show less time",
+    "r": 1
+  },
+  {
+    "n": "inbox_refresh",
+    "d": "Refresh the selected conversation",
     "r": 1
   },
   {

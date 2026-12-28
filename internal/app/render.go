@@ -812,6 +812,9 @@ func (m *OS) chargeRenderCost(d time.Duration) {
 }
 
 func (m *OS) View() tea.View {
+	if m.stringConsole != nil && m.notDrawn && m.taken != nil {
+		return tea.View{DisableBracketedPasteMode: true}
+	}
 	if renderTraceEnabled {
 		m.traceFrame()
 	}

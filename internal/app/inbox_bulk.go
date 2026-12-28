@@ -48,19 +48,28 @@ func (m *OS) InboxAgentsToggleMark() {
 	if !ok {
 		return
 	}
-	k, ok := m.ckMarkKey(r)
+	marked, ok := m.ckRowMarked(r)
 	if !ok {
 		return
 	}
 	a := &m.Inbox.agents
 	a.marksGen++
-	if a.marks[k] {
-		delete(a.marks, k)
-	} else {
-		if a.marks == nil {
-			a.marks = make(map[string]bool)
+	if a.marks == nil {
+		a.marks = make(map[string]bool)
+	}
+	set := func(key string) {
+		if marked {
+			delete(a.marks, key)
+		} else {
+			a.marks[key] = true
 		}
-		a.marks[k] = true
+	}
+	if k, ok := m.ckMarkKey(r); ok {
+		set(k)
+	} else {
+		for _, it := range r.batch {
+			set(resumeMarkKey(it))
+		}
 	}
 	m.CockpitMove(1)
 }
@@ -91,21 +100,55 @@ func (m *OS) InboxAgentsMarkAll() {
 	}
 }
 
+const resumeMarkPrefix = "\x01"
+
+func resumeMarkKey(it session.AttentionItem) string {
+	return resumeMarkPrefix + it.ID
+}
+
 func (m *OS) ckMarkKey(r ckRow) (string, bool) {
 	switch {
 	case r.agent >= 0:
 		return agentKey(m.Inbox.ck.agents[r.agent]), true
 	case r.kind == ckRowItem && r.hasItem && r.item.Kind == session.AttentionResume:
-		return "\x01" + r.item.ID, true
+		return resumeMarkKey(r.item), true
 	}
 	return "", false
 }
 
+func (m *OS) ckRowMarked(r ckRow) (bool, bool) {
+	marks := m.Inbox.agents.marks
+	if len(r.batch) > 0 {
+		for _, it := range r.batch {
+			if !marks[resumeMarkKey(it)] {
+				return false, true
+			}
+		}
+		return true, true
+	}
+	k, ok := m.ckMarkKey(r)
+	return marks[k], ok
+}
+
 func (m *OS) markedShown() int {
+	if m.InboxAgentsMarks() == 0 {
+		return 0
+	}
 	n := 0
 	for _, k := range m.cockpitShownMarkKeys() {
 		if m.Inbox.agents.marks[k] {
 			n++
+		}
+	}
+	if n < 2 {
+		return n
+	}
+	for _, r := range m.cockpitRows() {
+		if len(r.batch) == 0 {
+			continue
+		}
+		if marked, _ := m.ckRowMarked(r); marked {
+			n -= len(r.batch) - 1
 		}
 	}
 	return n
@@ -474,7 +517,7 @@ func (m *OS) bulkSnoozeCmd(params func() map[string]any, words string) tea.Cmd {
 
 func (m *OS) bulkHints() []overlay.Hint {
 	var hints []overlay.Hint
-	resumes := len(m.markedResumes()) > 0
+	resumes := len(m.resumable(m.markedResumes())) > 0
 	if resumes {
 		hints = m.keyHints(config.ActionInboxResume, "resume marked")
 	}
@@ -515,14 +558,8 @@ type InboxBulkResumedMsg struct {
 func (m *OS) markedResumes() []session.AttentionItem {
 	a := &m.Inbox.agents
 	var out []session.AttentionItem
-	marked := map[string]bool{}
-	for _, r := range m.cockpitRows() {
-		if len(r.batch) > 0 && a.marks["\x01"+r.item.ID] {
-			marked[r.item.Batch] = true
-		}
-	}
 	for _, it := range m.shownResumes() {
-		if marked[it.Batch] || a.marks["\x01"+it.ID] || a.marks[agentKey(sidebarAgentEntry{SessionID: it.Session, WindowID: it.Window})] {
+		if a.marks[resumeMarkKey(it)] || a.marks[agentKey(sidebarAgentEntry{SessionID: it.Session, WindowID: it.Window})] {
 			out = append(out, it)
 		}
 	}
@@ -538,10 +575,6 @@ func (m *OS) shownResumes() []session.AttentionItem {
 			continue
 		}
 		seen[r.item.ID] = true
-		if len(r.batch) > 0 {
-			out = append(out, m.resumable(r.batch)...)
-			continue
-		}
 		if a.resuming[r.item.ID] {
 			continue
 		}
@@ -551,14 +584,19 @@ func (m *OS) shownResumes() []session.AttentionItem {
 }
 
 // InboxAgentsBulkResume resumes every marked row that offers a resume. The
-// view stays open, and the marks clear. With no marked offer it is
-// InboxResume on the row under the cursor.
+// view stays open, and the marks clear. Only fall back to the cursor if
+// no offer was marked. A marked offer can close before the key arrives.
 func (m *OS) InboxAgentsBulkResume() tea.Cmd {
 	if m.refuseBulkRemote() {
 		return nil
 	}
-	offers := m.markedResumes()
+	offers := m.resumable(m.markedResumes())
 	if len(offers) == 0 {
+		for key := range m.Inbox.agents.marks {
+			if strings.HasPrefix(key, resumeMarkPrefix) {
+				return nil
+			}
+		}
 		return m.InboxResume()
 	}
 	if m.AttachedHost != "" || m.DaemonClient == nil {
@@ -595,6 +633,7 @@ func (m *OS) resumeOffers(offers []session.AttentionItem) tea.Cmd {
 		a.resuming[it.ID] = true
 	}
 	a.marksGen++
+	m.cockpitTouchRows()
 	if len(skipped) > 0 {
 		m.ShowNotification("Not resumed: "+strings.Join(skipped, ", "), "warning", m.Settings.NotificationDuration*2)
 	}
@@ -697,6 +736,7 @@ func resumedWords(n, programs int) string {
 }
 
 func (m *OS) unmarkResuming(ids ...string) {
+	m.cockpitTouchRows()
 	a := &m.Inbox.agents
 	for _, id := range ids {
 		delete(a.resuming, id)
@@ -722,7 +762,13 @@ func (m *OS) pruneResuming(items []session.AttentionItem) {
 }
 
 func (m *OS) resumeAllHint() []overlay.Hint {
-	if len(m.shownResumes()) < 2 {
+	eligible := 0
+	for _, it := range m.shownResumes() {
+		if len(it.LeftOut) == 0 && it.Host == "" && m.resumeRowWords(it) == "" {
+			eligible++
+		}
+	}
+	if eligible < 2 {
 		return nil
 	}
 	return []overlay.Hint{{Key: m.inboxKeyOr(config.ActionInboxMarkAll, "*") + " " + m.inboxKeyOr(config.ActionInboxResume, "y"), Label: "resume all"}}

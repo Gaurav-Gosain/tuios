@@ -2727,10 +2727,7 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal *chromeki
 	}
 
 	label := plan.Right.Text
-	var queued []string
-	if e.Queued > 0 {
-		queued = m.sidebarAgentQueuedFigures(e)
-	}
+	queued, held := m.sidebarAgentQueuedFigures(e)
 	mail := ""
 	if n := m.agentMailUnreadFor(e.WindowID); n > 0 {
 		mail = sidebarMailGlyph() + " " + strconv.Itoa(n)
@@ -2738,6 +2735,9 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal *chromeki
 
 	nameStyle := sidebarStyle(rowBg, fg)
 	timeFg := pal.FgMute
+	if e.DraftHeld || held {
+		timeFg = pal.Attention
+	}
 	if sidebarAttention(e.State) {
 		nameStyle = nameStyle.Bold(true)
 		timeFg = sidebarStateColor(e.State, e.DoneSeen, pal)

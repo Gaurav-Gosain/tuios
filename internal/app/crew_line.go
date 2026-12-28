@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
@@ -174,15 +176,6 @@ func crewShortLabel(g crewGroup) string {
 	return "From the lead"
 }
 
-func (p *crewPen) lineOn(ids ...int) (bool, uint8) {
-	for _, i := range ids {
-		if p.onWay[i] {
-			return true, crewLineOn
-		}
-	}
-	return false, crewLineLow
-}
-
 func (p *crewPen) markWay() {
 	p.onWay = map[int]bool{}
 	for i := p.sel; i >= 0; i = p.mod.nodes[i].up {
@@ -190,13 +183,12 @@ func (p *crewPen) markWay() {
 	}
 }
 
-func (p *crewPen) members(ids []int, rows, cols int, open bool, xs [2]int, w, spine, y int, gone bool) int {
+func (p *crewPen) members(ids []int, rows, cols int, open bool, xs [2]int, w, spine, y int, belt []crewPoint) int {
 	mp := &p.m.Inbox.ck.mp
 	cards, h, lines, more := p.bench(ids, rows, cols, open)
-	on := p.l.pal.AccentBright
 	nameW := 10
 	for _, i := range lines {
-		nameW = max(nameW, ckWidth(ckSeg{t: p.titleOf(&p.mod.nodes[i])}))
+		nameW = max(nameW, ansi.StringWidth(p.titleOf(&p.mod.nodes[i])))
 	}
 	nameW = min(nameW, max(w/2-2, 12))
 	place := func(i, k, ty, tall int) {
@@ -212,18 +204,15 @@ func (p *crewPen) members(ids []int, rows, cols int, open bool, xs [2]int, w, sp
 				end++
 			}
 		}
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if i >= 0 && p.onWay[i] {
-			ink, rank = on, crewLineOn
-		}
+		ink, rank := p.lineStyle(p.onWay[i])
 		leg := []crewPoint{{spine, y - 1}, {spine, py}, {end, py}}
 		p.path(0, rank, ink, leg...)
 		if i < 0 {
 			return
 		}
-		mp.routes[i] = leg
+		mp.routes[i] = append(slices.Clone(belt), leg[1:]...)
 		if tall > 1 {
-			p.agentCard(i, x, ty, w, tall, i == p.sel)
+			p.agentCard(i, x, ty, w, tall)
 			return
 		}
 		p.agentLine(i, x, ty, w, nameW, i == p.sel)
@@ -239,7 +228,7 @@ func (p *crewPen) members(ids []int, rows, cols int, open bool, xs [2]int, w, sp
 	if more > 0 {
 		x, yy := xs[n%cols], ly+n/cols
 		place(-1, n, yy, 1)
-		e := p.put(x+2, yy, x+w-2, ckSeg{t: strconv.Itoa(more) + " more", fg: p.l.pal.FgDim})
+		e := p.text(x+2, yy, x+w-2, strconv.Itoa(more)+" more", p.l.pal.FgDim)
 		var hidden []int
 		for _, i := range ids {
 			if !slices.Contains(cards, i) && !slices.Contains(lines, i) {
@@ -280,8 +269,6 @@ func (p *crewPen) lineWide(y0, y1 int) {
 	xs := [2]int{x3, spine + 2}
 	s := p.shape(y1-y0-1, cols)
 
-	p.markWay()
-	on := p.l.pal.AccentBright
 	hy := p.youCard(x1, y0, w1, y1-y0)
 	next := y0 + hy + 1
 	lp := crewPoint{x1 + w1 - 1, y0 + 1}
@@ -295,15 +282,12 @@ func (p *crewPen) lineWide(y0, y1 int) {
 		if y1-y0 < 40 {
 			lh = crewSubMost - 1
 		}
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if ok, r := p.lineOn(mod.lead); ok {
-			ink, rank = on, r
-		}
+		ink, rank := p.lineStyle(p.onWay[mod.lead])
 		tx := x1 + w1/2
 		leg := []crewPoint{{tx, y0 + hy - 1}, {tx, next}}
 		p.path(0, rank, ink, leg...)
 		mp.routes[mod.lead] = leg
-		p.leadCard(x1, next, w1, lh)
+		p.headCard(mod.lead, p.leads(), x1, next, w1, lh, headLine)
 		lp = crewPoint{x1 + w1 - 1, next + 1}
 		next += lh + 1
 	}
@@ -319,10 +303,8 @@ func (p *crewPen) lineWide(y0, y1 int) {
 		if g.fromYou {
 			from, tr, net = yp, yours, 2
 		}
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if ok, n := p.lineOn(g.all()...); ok {
-			ink, rank = on, n
-		}
+		ids := g.all()
+		ink, rank := p.routeStyle(ids)
 		end := spine
 		if g.head >= 0 {
 			end = x2
@@ -343,31 +325,23 @@ func (p *crewPen) lineWide(y0, y1 int) {
 			if k == s.focus {
 				h = min(r, crewSubMost)
 			}
-			p.subCard(k, x2, yy-1, w2, h)
+			p.headCard(g.head, ids, x2, yy-1, w2, h, headLine)
 			mp.routes[g.head] = legs
 			belt = []crewPoint{{x2 + w2 - 1, yy}, {spine, yy}}
 			hot := p.sel >= 0 && p.sel != g.head && p.onWay[g.head]
-			ink, rank = p.lineInk(), crewLineLow
-			if hot {
-				ink, rank = on, crewLineOn
-			}
+			ink, rank = p.lineStyle(hot)
 			p.path(0, rank, ink, belt...)
 		} else if subs {
-			p.put(x2+1, yy, spine, ckSeg{t: " " + p.crewLabel(g) + " ", fg: p.l.pal.FgMute})
+			p.text(x2+1, yy, spine, " "+p.crewLabel(g)+" ", p.l.pal.FgMute)
 		}
-		p.members(g.members, r-1, cols, k == s.focus, xs, w, spine, yy+1, g.gone)
-		for _, i := range g.members {
-			if leg := mp.routes[i]; leg != nil {
-				mp.routes[i] = append(slices.Clone(belt), leg[1:]...)
-			}
-		}
+		p.members(g.members, r-1, cols, k == s.focus, xs, w, spine, yy+1, belt)
 		yy += r
 	}
 	if s.drop > 0 {
 		p.moreCrews(s, x2+1, y1-1, px-5)
 	}
 	for y := y0; y < y1; y++ {
-		p.put(px-3, y, 0, ckSeg{t: vtGlyph(), fg: p.l.edge})
+		p.text(px-3, y, 0, vtGlyph(), p.l.edge)
 	}
 	p.detail(px, y0, crewDetail, y1)
 }
@@ -383,7 +357,7 @@ func (p *crewPen) moreCrews(s crewShape, x, y, right int) {
 	if s.drop == 1 {
 		words = "1 more crew"
 	}
-	e := p.put(x, y, right, ckSeg{t: " " + words, fg: p.l.pal.FgDim})
+	e := p.text(x, y, right, " "+words, p.l.pal.FgDim)
 	p.counts(max(e+3, x+37), y, right, 3, ids)
 }
 
@@ -398,12 +372,7 @@ func (p *crewPen) crewLine(k, x, y, right int) {
 		n := &p.mod.nodes[i]
 		sign, ink := p.l.ckMark(n.e.State, n.e.DoneSeen)
 		mark = ckSeg{t: " " + sign + " ", fg: ink}
-		name = p.nameInk(n)
-		name.attrs = 0
-		name.t = ckTrunc(p.titleOf(n), 18)
-		if p.onWay[i] {
-			name.fg = p.l.pal.AccentBright
-		}
+		name = p.name(n, 18, p.onWay[i], false)
 	}
 	name.t += " "
 	words := strconv.Itoa(len(ids)) + " agents"
@@ -412,57 +381,15 @@ func (p *crewPen) crewLine(k, x, y, right int) {
 	}
 	p.put(x+1, y, x+24, mark, name)
 	if x+37 < right {
-		p.putR(x+34, y, ckSeg{t: words, fg: p.l.pal.FgMute})
+		p.mutedRight(x+34, y, words)
 		cpu, mem, measured := p.mod.load(ids)
 		end := right
 		if measured {
-			end = p.putR(right, y, ckSeg{t: crewCores(cpu) + "   " + ckPadLeft(crewMemory(mem), 6), fg: p.l.pal.FgMute})
+			end = p.mutedRight(right, y, crewCores(cpu)+"   "+ckPadLeft(crewMemory(mem), 6))
 		}
 		p.counts(x+37, y, end-2, 3, ids)
 	}
 	p.box(i, x+1, y, right-x-1, 1)
-}
-
-func (p *crewPen) subCard(k, x, y, w, h int) {
-	g := p.mod.crews[k]
-	n := &p.mod.nodes[g.head]
-	ids := g.all()
-	p.card(g.head, x, y, w, h, g.head == p.sel)
-	t, ink := p.saying(n)
-	p.put(x+2, y+1, x+w-2, ckSeg{t: ckTrunc(t, w-4), fg: ink})
-	p.put(x+2, y+2, x+w-2, ckSeg{t: ckTrunc(p.second(n), w-4), fg: p.l.pal.FgMute})
-	place := ckTrunc(p.m.ckMachine(n.e.Host), w-18)
-	_, _, measured := p.mod.load(ids)
-	if h >= 9 {
-		p.counts(x+2, y+h-6, x+w-2, 2, ids)
-		if measured {
-			p.graph(x+2, y+h-4, w-4, 2, ids, crewBuckets, true, p.group, p.l.pal.Busy)
-		}
-		p.put(x+2, y+h-2, x+w-2, ckSeg{t: place, fg: p.l.pal.FgMute})
-	} else if h >= 6 {
-		p.counts(x+2, y+3, x+w-2, 2, ids)
-		p.put(x+2, y+4, x+w-2, ckSeg{t: place, fg: p.l.pal.FgMute})
-		if measured {
-			p.graph(x+w-14, y+4, 12, 1, ids, 12, true, p.group, p.l.pal.Busy)
-		}
-	}
-	p.loadEdge(x, y+h-1, w, ids, p.group, true)
-}
-
-func (p *crewPen) leadCard(x, y, w, h int) {
-	i := p.mod.lead
-	n := &p.mod.nodes[i]
-	ids := p.leads()
-	p.card(i, x, y, w, h, i == p.sel)
-	t, ink := p.saying(n)
-	p.put(x+2, y+1, x+w-2, ckSeg{t: ckTrunc(t, w-4), fg: ink})
-	p.put(x+2, y+2, x+w-2, ckSeg{t: ckTrunc(p.second(n), w-4), fg: p.l.pal.FgMute})
-	p.counts(x+2, y+h-6, x+w-2, 2, ids)
-	if _, _, measured := p.mod.load(ids); measured {
-		p.graph(x+2, y+h-4, w-4, 2, ids, crewBuckets, true, p.total, p.l.pal.Busy)
-	}
-	p.put(x+2, y+h-2, x+w-2, ckSeg{t: ckTrunc(p.m.ckMachine(n.e.Host), w-4), fg: p.l.pal.FgMute})
-	p.loadEdge(x, y+h-1, w, ids, p.total, true)
 }
 
 func (p *crewPen) hostCores(host string) int {
@@ -495,6 +422,16 @@ func (p *crewPen) waiting() []int {
 	return out
 }
 
+func (p *crewPen) youFrame(x, y, w, h int, rank uint8, waiting bool) {
+	ink := p.lineInk()
+	if waiting {
+		ink = p.mix(p.l.canvas, p.l.pal.Attention, 0.8)
+	}
+	p.frame(x, y, w, h, rank, ink)
+	p.put(x+1, y, 0, ckSeg{t: " You ", fg: p.l.pal.Fg, attrs: ckBold})
+	p.mutedRight(x+w-1, y, " "+p.now.Format("15:04")+" ")
+}
+
 func (p *crewPen) youCard(x, y, w, room int) int {
 	wait := p.waiting()
 	h, most, tall := 3, min(len(wait), 3, max((room-20)/2, 1)), 1
@@ -515,15 +452,9 @@ func (p *crewPen) youCard(x, y, w, room int) int {
 			h++
 		}
 	}
-	ink := p.lineInk()
-	if len(wait) > 0 {
-		ink = p.mix(p.l.canvas, p.l.pal.Attention, 0.8)
-	}
-	p.frame(x, y, w, h, crewLineCard+1, ink)
-	p.put(x+1, y, 0, ckSeg{t: " You ", fg: p.l.pal.Fg, attrs: ckBold})
-	p.putR(x+w-1, y, ckSeg{t: " " + p.now.Format("15:04") + " ", fg: p.l.pal.FgMute})
+	p.youFrame(x, y, w, h, crewLineCard+1, len(wait) > 0)
 	if most == 0 {
-		p.put(x+2, y+1, x+w-2, ckSeg{t: "Nothing waits for you", fg: p.l.pal.FgDim})
+		p.text(x+2, y+1, x+w-2, "Nothing waits for you", p.l.pal.FgDim)
 		return h
 	}
 	yy := y + 1
@@ -532,11 +463,11 @@ func (p *crewPen) youCard(x, y, w, room int) int {
 		g, gi := p.l.ckMark(n.e.State, false)
 		right := x + w - 2
 		if n.at > 0 {
-			right = p.putR(right, yy, ckSeg{t: p.age(n.at), fg: p.l.pal.FgMute}) - 1
+			right = p.mutedRight(right, yy, p.age(n.at)) - 1
 		}
 		p.put(x+2, yy, right, ckSeg{t: g + " ", fg: gi}, ckSeg{t: ckTrunc(p.titleOf(n), right-x-4), fg: p.l.pal.Fg, attrs: ckBold})
 		for j, line := range asked[k] {
-			p.put(x+4, yy+1+j, x+w-2, ckSeg{t: line, fg: p.l.pal.FgDim})
+			p.text(x+4, yy+1+j, x+w-2, line, p.l.pal.FgDim)
 		}
 		end := yy + 1 + max(len(asked[k]), 1)
 		ck := &p.m.Inbox.ck
@@ -544,29 +475,34 @@ func (p *crewPen) youCard(x, y, w, room int) int {
 		yy = end
 	}
 	if len(wait) > most {
-		p.put(x+4, y+h-2, x+w-2, ckSeg{t: plural.CountAs(len(wait)-most, "more waits", "more wait") + " for you", fg: p.l.pal.FgMute})
+		p.text(x+4, y+h-2, x+w-2, plural.CountAs(len(wait)-most, "more waits", "more wait")+" for you", p.l.pal.FgMute)
 	}
 	return h
 }
 
-func (p *crewPen) mails(x, y, w, h, room int) {
-	if h < 3 || len(p.mod.events) == 0 {
+func (p *crewPen) mails(x, y, w, h, step int) {
+	if len(p.mod.events) == 0 || step == 1 && w < 50 || step > 1 && h < 3 {
 		return
 	}
 	p.heading(x, y, w, "Latest", "")
-	at := y + 1
 	for k, e := range p.mod.events {
-		if at+1 >= y+h {
-			break
+		at := y + 1 + k*step
+		if at+min(step, 2) > y+h {
+			return
 		}
 		hot := k == 0 && p.at-e.at < int64(crewPulseFresh)
-		p.mail(e, x, at, w, 2, hot)
-		at += room
+		if step == 1 {
+			names := min(w/2-3, 36)
+			p.mail(e, x, at, 6+names, 1, hot)
+			p.text(x+7+names, at, x+w, ckTrunc(crewEventText(e), w-7-names), p.l.pal.FgMute)
+		} else {
+			p.mail(e, x, at, w, 2, hot)
+		}
 	}
 }
 
 func (p *crewPen) mail(e crewLine, x, y, w, h int, hot bool) {
-	pal := p.l.pal
+	pal := &p.l.pal
 	tm, name, text := ckSeg{fg: pal.FgMute}, ckSeg{fg: pal.FgDim}, ckSeg{fg: pal.FgMute}
 	if hot {
 		tm.fg, name.fg, name.attrs, text.fg = pal.Fg, pal.Fg, ckBold, pal.FgDim
@@ -579,10 +515,10 @@ func (p *crewPen) mail(e crewLine, x, y, w, h int, hot bool) {
 	}
 	room := w - 6 - 3 - 1
 	a, b := e.from, e.to
-	wa, wb := ckWidth(ckSeg{t: a}), ckWidth(ckSeg{t: b})
+	wa, wb := ansi.StringWidth(a), ansi.StringWidth(b)
 	if wa+wb > room {
 		b = ckTrunc(b, max(8, room-wa))
-		a = ckTrunc(a, room-ckWidth(ckSeg{t: b}))
+		a = ckTrunc(a, room-ansi.StringWidth(b))
 	}
 	na, nb := name, name
 	na.t, nb.t = a, b
@@ -617,10 +553,10 @@ func crewEventText(e crewLine) string {
 
 func (p *crewPen) detail(x, y, w, end int) {
 	if p.sel < 0 {
-		p.put(x, y, x+w, ckSeg{t: "Select a card to see it here.", fg: p.l.pal.FgMute})
+		p.text(x, y, x+w, "Select a card to see it here.", p.l.pal.FgMute)
 		return
 	}
-	pal := p.l.pal
+	pal := &p.l.pal
 	n := &p.mod.nodes[p.sel]
 	g, ink := p.l.ckMark(n.e.State, n.e.DoneSeen)
 	state := p.stateWords(n)
@@ -629,9 +565,7 @@ func (p *crewPen) detail(x, y, w, end int) {
 	}
 	pill := ckSeg{t: " " + g + " " + state + " ", fg: ink, bg: p.mix(p.l.canvas, ink, 0.16), attrs: ckBold}
 	right := p.putR(x+w, y, pill)
-	name := p.nameInk(n)
-	name.fg, name.t = pal.Fg, ckTrunc(p.titleOf(n), right-x-1)
-	p.put(x, y, right, name)
+	p.put(x, y, right, ckSeg{t: ckTrunc(p.titleOf(n), right-x-1), fg: pal.Fg, attrs: ckBold})
 	facts := ckHarness(n.e.Harness)
 	for _, f := range []string{n.model, p.m.ckMachine(n.e.Host)} {
 		if f != "" {
@@ -641,7 +575,7 @@ func (p *crewPen) detail(x, y, w, end int) {
 	if n.context >= 0 {
 		facts += "  context " + strconv.Itoa(n.context) + "%"
 	}
-	p.put(x, y+1, x+w, ckSeg{t: ckTrunc(facts, w), fg: pal.FgMute})
+	p.text(x, y+1, x+w, ckTrunc(facts, w), pal.FgMute)
 	y += 3
 	text := func(title, s string, most int, tone ckSeg) {
 		if s == "" || y+2 > end {
@@ -665,8 +599,8 @@ func (p *crewPen) detail(x, y, w, end int) {
 		if n.measured {
 			p.heading(x, y, w, "Processor", strconv.Itoa(int(n.cpu+0.5))+"%")
 			p.graph(x, y+1, w, 3, ids, crewBuckets, true, max(p.full, n.cpu*1.1), pal.Busy)
-			p.put(x, y+4, x+w, ckSeg{t: "3 min ago", fg: pal.FgMute})
-			p.putR(x+w, y+4, ckSeg{t: "now", fg: pal.FgMute})
+			p.text(x, y+4, x+w, "3 min ago", pal.FgMute)
+			p.mutedRight(x+w, y+4, "now")
 			y += 6
 		}
 		if y+4 <= end {
@@ -700,7 +634,7 @@ func (p *crewPen) wayList(x, y, w, end int) int {
 	if y+2+2*len(chain) > end {
 		return y
 	}
-	pal := p.l.pal
+	pal := &p.l.pal
 	p.heading(x, y, w, "From you to this agent", "")
 	y++
 	dot := ckGlyph{"●", "●", "*"}
@@ -711,7 +645,7 @@ func (p *crewPen) wayList(x, y, w, end int) int {
 	p.put(x+1, y, x+w, ckSeg{t: p.l.g(dot), fg: pal.AccentBright}, ckSeg{t: " " + first, fg: pal.Fg})
 	for _, i := range chain {
 		n := &p.mod.nodes[i]
-		p.put(x+1, y+1, x+w, ckSeg{t: vtGlyph(), fg: pal.AccentBright})
+		p.text(x+1, y+1, x+w, vtGlyph(), pal.AccentBright)
 		y += 2
 		mark, ink := p.l.g(dot), pal.AccentBright
 		name := ckSeg{fg: pal.Fg}
@@ -723,7 +657,7 @@ func (p *crewPen) wayList(x, y, w, end int) int {
 				words = p.stateWords(n)
 			}
 		}
-		right := p.putR(x+w, y, ckSeg{t: words, fg: pal.FgMute}) - 2
+		right := p.mutedRight(x+w, y, words) - 2
 		name.t = " " + ckTrunc(p.titleOf(n), right-x-3)
 		p.put(x+1, y, right, ckSeg{t: mark, fg: ink}, name)
 	}
@@ -761,7 +695,7 @@ func (p *crewPen) talks(x, y, w, end int) {
 	if len(peers) == 0 {
 		return
 	}
-	pal := p.l.pal
+	pal := &p.l.pal
 	p.heading(x, y, w, "Talks with", "")
 	for k, q := range peers {
 		y++
@@ -769,12 +703,12 @@ func (p *crewPen) talks(x, y, w, end int) {
 			return
 		}
 		if y == end-1 && k < len(peers)-1 {
-			p.put(x, y, x+w, ckSeg{t: strconv.Itoa(len(peers)-k) + " more", fg: pal.FgMute})
+			p.text(x, y, x+w, strconv.Itoa(len(peers)-k)+" more", pal.FgMute)
 			return
 		}
-		p.put(x, y, x+16, ckSeg{t: ckTrunc(q.name, 15), fg: pal.FgDim})
+		p.text(x, y, x+16, ckTrunc(q.name, 15), pal.FgDim)
 		p.putR(x+19, y, ckSeg{t: strconv.Itoa(q.n), fg: pal.Fg, attrs: ckBold})
-		right := p.putR(x+w, y, ckSeg{t: p.clock(q.at), fg: pal.FgMute}) - 1
-		p.put(x+21, y, right, ckSeg{t: ckTrunc(q.title, right-x-21), fg: pal.FgMute})
+		right := p.mutedRight(x+w, y, p.clock(q.at)) - 1
+		p.text(x+21, y, right, ckTrunc(q.title, right-x-21), pal.FgMute)
 	}
 }

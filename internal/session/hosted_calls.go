@@ -339,6 +339,15 @@ func (d *Daemon) serveHostedCalls(s *Session, windowID string, p *remotePane) {
 	if p.callsToken == "" {
 		return
 	}
+	if added, ok := s.startingWindows.Load(windowID); ok {
+		select {
+		case <-added.(chan struct{}):
+		case <-p.done:
+			return
+		case <-d.ctx.Done():
+			return
+		}
+	}
 	for {
 		if p.isClosed() || d.ctx.Err() != nil {
 			return

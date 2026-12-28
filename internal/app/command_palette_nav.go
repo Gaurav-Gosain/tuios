@@ -15,6 +15,12 @@ func (m *OS) allPaletteItems() []CommandPaletteItem {
 	if m.PaletteItems == nil {
 		m.rebuildPaletteItems()
 	}
+	if m.ShowCommandPalette && m.PaletteKeybindItems == nil && m.KeybindRegistry != nil && !m.fileSearch && m.prompt.req == nil {
+		if keys, _ := splitPaletteKeybinds(m.paletteList.Query.String()); keys {
+			m.PaletteKeybindItems = getKeybindPaletteItems(m)
+			m.PaletteItems = append(m.PaletteItems, m.PaletteKeybindItems...)
+		}
+	}
 	return m.PaletteItems
 }
 
@@ -102,7 +108,7 @@ func (m *OS) OpenCommandPalette() tea.Cmd {
 		return nil
 	}
 	m.PaletteSessionItems = getSessionPaletteItems(m)
-	m.PaletteKeybindItems = getKeybindPaletteItems(m)
+	m.PaletteKeybindItems = nil
 	m.PaletteSettingItems = getSettingPaletteItems(m)
 	m.rebuildPaletteItems()
 	return nil

@@ -320,16 +320,22 @@ func linkLeadParams(host string) map[string]any {
 		return nil
 	}
 	var own struct {
-		Session string `json:"session"`
-		Window  string `json:"window_id"`
-		State   string `json:"state"`
+		Harness      string `json:"harness_id"`
+		Conversation string `json:"agent_session_id"`
+		Session      string `json:"session"`
+		Window       string `json:"window_id"`
+		State        string `json:"state"`
 	}
 	err := localVerbInto("get-agent-state", map[string]any{"session": os.Getenv(envvars.Session), "window": pane}, 5*time.Second, false, &own)
 	own.Session = cmp.Or(own.Session, os.Getenv(envvars.Session))
 	if err != nil || own.Window == "" || own.State == "" || own.State == "none" {
 		return nil
 	}
-	return map[string]any{"session": own.Session, "window": own.Window, "as": host}
+	lead := map[string]any{"session": own.Session, "window": own.Window, "as": host}
+	if run := session.AgentRunID(own.Window, own.Harness, own.Conversation); run != "" {
+		lead["run"] = run
+	}
+	return lead
 }
 
 func startAgentParams(o startAgentOptions, host string) map[string]any {

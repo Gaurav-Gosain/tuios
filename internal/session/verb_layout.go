@@ -767,8 +767,7 @@ func (d *Daemon) swapPanes(sess *Session, a, b *WindowState) *verbError {
 		return d.routeTape(sess, "swap_windows", "", []string{a.ID, b.ID})
 	}
 	err := sess.arrangeLayout(!d.hasTUIClient(sess), func(_ *SessionState, e *layoutEdit) (int, error) {
-		e.tree(a.Workspace).SwapWindows(e.leaf(a.ID), e.leaf(b.ID))
-		return a.Workspace, nil
+		return e.swap(a.Workspace, a.ID, b.ID)
 	})
 	if err != nil {
 		return mapResolveErr(err, sess)

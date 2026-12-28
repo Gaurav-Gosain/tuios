@@ -482,6 +482,7 @@ type OS struct {
 	cachedViewContent    viewContent
 	renderSkipped        bool
 	screen               *termio.Screen
+	stringConsole        *stringConsole
 	hostInput            HostInput
 	screenSeq            uint64
 	blank                struct {
@@ -1048,7 +1049,7 @@ type OS struct {
 	// that does not.
 	PaletteItems []CommandPaletteItem
 	// PaletteKeybindItems holds the one-row-per-action keybind entries, built
-	// when the palette opens. They are reached only behind the "#" token (see
+	// on the first action search. They are reached only behind the "#" token (see
 	// splitPaletteKeybinds): a few hundred rows in the palette's default list
 	// would bury the twenty commands it is actually for.
 	PaletteKeybindItems []CommandPaletteItem

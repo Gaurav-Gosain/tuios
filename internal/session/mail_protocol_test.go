@@ -110,7 +110,7 @@ func TestProtocolDraftAfterSwallowedEnter(t *testing.T) {
 				_, err := d.verbSendText(&connState{}, params)
 				finished <- err
 			}()
-			eventually(t, "the prompt waits to write", time.Second, func() bool { return len(d.queue.sent.typedInto(window)) == 1 })
+			eventually(t, "the prompt waits to write", time.Second, aSenderWaitsForTheHold)
 			want, code := bracketedPasteStart+text+bracketedPasteEnd, ErrVerbAgentBlocked
 			switch step {
 			case "hold":

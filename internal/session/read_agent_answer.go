@@ -16,6 +16,7 @@ const (
 	PromptAnswerStopped  = "stopped"
 	PromptAnswerGone     = "gone"
 	PromptAnswerUnclear  = "unclear"
+	PromptAnswerUnknown  = "unknown"
 )
 
 // What shows that the agent took a prompt.
@@ -58,7 +59,7 @@ func noPromptError(id, session string) *verbError {
 	return verbErrParam(ErrVerbInvalidParams, "tuios knows no prompt "+echoName(id)+" in session "+echoName(session), "answer_to", "Nothing was read. The daemon keeps the last 256 prompts and forgets them when it restarts. Name the session of the pane with -s. To see the turns of the agent, run tuios read-agent with --list.")
 }
 
-func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, timeout int) (any, *verbError) {
+func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, timeout int, earlier bool) (any, *verbError) {
 	p, known := d.queue.sent.get(id)
 	home := d.sessionHoldingWindow(p.Window)
 	if home == nil && known {
@@ -71,7 +72,7 @@ func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, tim
 			return nil, verr
 		}
 	}
-	if !known || home == nil || home.ID != sess.ID {
+	if !known || p.Expired || home == nil || home.ID != sess.ID {
 		return nil, noPromptError(id, sess.Name())
 	}
 	if window != "" && window != p.Window {
@@ -88,7 +89,7 @@ func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, tim
 	told := func(out *ReadAgentResult) (any, *verbError) {
 		d.crewInteraction(cs, sess, "read", p.Window, "")
 		d.noteReadFinish(cs, p.Window, out.finishedAt)
-		return out, nil
+		return out.showEarlier(earlier), nil
 	}
 	defer read()
 	if wait == "" {
@@ -156,6 +157,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	if !open {
 		return is(PromptAnswerGone, true, "The pane closed.")
 	}
+	out.Wait = d.queue.deliveryWait(w.ID)
 	out.Name, out.State = firstNonEmpty(windowLabelOf(w), out.Name), w.ShownAgentState().Name()
 	here, asks := isAgentWindow(*w), w.AgentState == AgentStateNeedsInput
 	stillAsks := asks && !d.answeredJustNow(sess, w)
@@ -174,7 +176,16 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 		return is(PromptAnswerQueued, false, "The text waits in the queue. tuios types it when the agent comes to rest.")
 	}
 
+	if p.Dropped != "" {
+		return is(PromptAnswerGone, true, "The prompt left the queue. Check the pane before you send it again.")
+	}
 	turns, i, verr := d.turnsSince(sess, w, p)
+	if p.Position.legacy() && i >= 0 && !p.Position.legacySource(turns[i]) {
+		i = -1
+	}
+	if i == ambiguousTurn {
+		return is(PromptAnswerUnknown, true, "The conversation does not identify this prompt. To check the turns, run tuios read-agent "+paneArgs(sess, w.ID)+" --list 10")
+	}
 	age := time.Since(time.Unix(0, p.At))
 	if i < 0 {
 		look := " To see the pane, run tuios capture-pane " + paneArgs(sess, w.ID)
@@ -183,9 +194,16 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 			return is(PromptAnswerGone, true, "The agent left the pane, and its conversation does not have the text.")
 		case asks:
 			return is(PromptAnswerAsks, stillAsks, peek)
+		case p.Position.legacy() && d.readDraftGate(sess, w).draft:
+			said.Taken, said.Proof = false, ""
+			return is(PromptAnswerNotTaken, p.Stalled, legacyDraft+look)
+		case p.Stalled && p.Position.Ticket != "":
+			return is(PromptAnswerUnknown, true, "The queued prompt stalled. The pane did not confirm a turn for this prompt."+look)
 		case p.Stalled:
 			return is(PromptAnswerNotTaken, true, "tuios typed the text, but the agent shows no sign that it took it. The text can still be in the input box."+look)
-		case p.Took && verr == nil && d.readDraftGate(sess, w).draft:
+		case p.Position.Ticket != "" && !p.Took:
+			return is(PromptAnswerUnknown, false, "The pane has not confirmed a turn for this prompt.")
+		case p.Position.Ticket == "" && p.Took && verr == nil && d.readDraftGate(sess, w).draft:
 			said.Taken, said.Proof = false, ""
 			return is(PromptAnswerNotTaken, age >= answerRecordLag, "The input box holds text, and the conversation of the agent does not have yours. It can still be in the box."+look)
 		case !p.Took:
@@ -283,6 +301,14 @@ func (d *Daemon) inConversation(sess *Session, window string, t ReadAgentTurn) b
 func (d *Daemon) turnsSince(sess *Session, w *WindowState, p sentPrompt) ([]ReadAgentTurn, int, *verbError) {
 	floor := p.floor()
 	turns, _, verr := d.conversationTurns(sess, w, "", true, func(turns []ReadAgentTurn) bool {
+		if p.Position.Path != "" {
+			for _, turn := range turns {
+				if turn.path == p.Position.Path && len(turn.asks) > 0 {
+					return turn.asks[0].Offset <= p.Position.Offset
+				}
+			}
+			return false
+		}
 		return len(turns) > 0 && turns[0].AskedAt > 0 && turns[0].AskedAt < floor
 	})
 	if verr != nil {

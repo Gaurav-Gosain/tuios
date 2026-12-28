@@ -197,9 +197,11 @@ func reviewStageChange(ctx context.Context, root string, p reviewStageParams, co
 	whole := p.Hunk == ""
 	var patch string
 	if !whole {
-		if f.Status == review.StatusRenamed || f.Binary || f.Truncated {
+		if f.Status == review.StatusRenamed || f.Binary || f.Truncated || f.TypeChanged() {
 			why := "is a rename"
 			switch {
+			case f.TypeChanged():
+				why = "changed between a file, a link and a submodule"
 			case f.Binary:
 				why = "is a binary file"
 			case f.Truncated:

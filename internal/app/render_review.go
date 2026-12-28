@@ -69,20 +69,20 @@ func reviewPaint(segs []reviewSeg, width int, bg color.Color) string {
 			if ansi.StringWidth(ell) >= room {
 				text = ansi.Truncate(sg.text, room, "")
 			}
-			b.WriteString(reviewSGR(sg.fg, bg, sg.bold, text))
+			b.WriteString(spanSGR(sg.fg, bg, sg.bold, text))
 			used += ansi.StringWidth(text)
 			break
 		}
-		b.WriteString(reviewSGR(sg.fg, bg, sg.bold, sg.text))
+		b.WriteString(spanSGR(sg.fg, bg, sg.bold, sg.text))
 		used += w
 	}
 	if used < width {
-		b.WriteString(reviewSGR(nil, bg, false, strings.Repeat(" ", width-used)))
+		b.WriteString(spanSGR(nil, bg, false, strings.Repeat(" ", width-used)))
 	}
 	return b.String()
 }
 
-func reviewSGR(fg, bg color.Color, bold bool, text string) string {
+func spanSGR(fg, bg color.Color, bold bool, text string) string {
 	if strings.ContainsAny(text, "\t\r\n") {
 		s := lipgloss.NewStyle().Foreground(fg).Bold(bold)
 		if bg != nil {
@@ -570,6 +570,9 @@ func (m *OS) renderReview() string {
 }
 
 func (m *OS) reviewStatusRule(width int, pal *chromekit.Palette) string {
+	if ed := m.review.editor; ed != nil && ed.saveErr != "" {
+		return reviewPaint([]reviewSeg{{pal.Warn, " " + reviewText(ed.saveErr), false}}, width, pal.Surface)
+	}
 	for i := len(m.Notifications) - 1; i >= 0 && m.review.statusID != ""; i-- {
 		last := m.Notifications[i]
 		if last.ID == m.review.statusID && !last.StartTime.Before(m.review.openedAt) && last.Message != "" {
@@ -1182,6 +1185,9 @@ func (m *OS) reviewFooter(width int, pal *chromekit.Palette) string {
 			return m.reviewPromptLine("Base: ", ed.draft, []overlay.Hint{{Key: overlay.EnterGlyph, Label: "diff from it (empty: the default)"}, {Key: "esc", Label: "cancel"}}, width, pal)
 		case reviewEditVerify:
 			return m.reviewPromptLine("Run in every attempt: ", ed.draft, []overlay.Hint{{Key: overlay.EnterGlyph, Label: "run"}, {Key: "esc", Label: "cancel"}}, width, pal)
+		}
+		if ed.saving {
+			return reviewPaint([]reviewSeg{{pal.FgDim, " Saving the note", false}}, width, pal.Surface)
 		}
 		hints := []overlay.Hint{{Key: overlay.EnterGlyph, Label: "save"}, {Key: "esc", Label: "drop"}}
 		if rs := m.reviewReceivers(); ed.draft == "" && len(rs) > 1 {

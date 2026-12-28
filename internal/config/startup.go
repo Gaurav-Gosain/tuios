@@ -63,7 +63,7 @@ func StartupLayoutWarnings(lc *LayeredConfig, cfg *UserConfig) []string {
 // both report them, so a person reads the same list from either.
 func KeyWarnings(lc *LayeredConfig, cfg *UserConfig) []string {
 	out := UnknownKeybindTables(lc)
-	out = append(out, UnknownKeybindActions(lc)...)
+	out = append(out, UnknownKeybindActions(lc, cfg)...)
 	out = append(out, StartupLayoutWarnings(lc, cfg)...)
 	return append(out, DroppedWarnings(DropUnreadableKeys(cfg, lc))...)
 }

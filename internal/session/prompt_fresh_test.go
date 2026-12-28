@@ -20,9 +20,7 @@ func TestCheckedSendIgnoresAnEarlierTurn(t *testing.T) {
 				_, err := p.d.verbSendText(&connState{}, params)
 				finished <- err
 			}()
-			eventually(t, "the sender is waiting for the hold", time.Second, func() bool {
-				return len(p.d.queue.sent.typedInto(p.window)) == 1
-			})
+			eventually(t, "the sender is waiting for the hold", time.Second, aSenderWaitsForTheHold)
 			report := func(next AgentState) {
 				t.Helper()
 				if _, ok, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: next, Source: AgentSourceReport, Harness: "codex"}); err != nil || !ok {

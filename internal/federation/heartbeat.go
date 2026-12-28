@@ -80,12 +80,25 @@ func (m *mux) quietCheckIn(interval time.Duration) time.Duration {
 	return max(left, time.Second)
 }
 
+func (l *link) takeProbes() (view, retry bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	select {
+	case <-l.probe:
+	default:
+	}
+	view, retry = l.viewProbe, l.retryProbe
+	l.viewProbe, l.retryProbe = false, false
+	return view, retry
+}
+
 func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struct{}, tearDown func(), slept func() bool) {
 	var p pinger
 	defer p.close()
 	t := time.NewTimer(l.opts.Heartbeat)
 	defer t.Stop()
 	misses := 0
+	var firstProbe int64
 	res := resumerOf(m)
 	shownDown := false
 	for {
@@ -114,7 +127,18 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			}
 		}
 		start := heartbeatTick()
+		traffic := streamActivity(m)
 		a := p.ping(ctx, m, l.opts.HeartbeatTimeout)
+		select {
+		case <-ctx.Done():
+			return
+		case <-closed:
+			return
+		case <-m.Done():
+			return
+		default:
+		}
+		view, retry := l.takeProbes()
 		ok := a.ok
 		l.noteHello(a.load, a.rtt)
 		l.noteVersion(a.version)
@@ -122,7 +146,7 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			l.noteMailHeld(a.held)
 			l.noteGroups(a.groups)
 		}
-		if ok || m.readSince(start) {
+		if ok || m.readSince(start) || (view && streamActivity(m) != traffic) {
 			misses = 0
 			if shownDown {
 				shownDown = false
@@ -132,8 +156,16 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			t.Reset(l.opts.Heartbeat)
 			continue
 		}
+		if misses == 0 {
+			firstProbe = start
+		}
 		misses++
-		if !woke && !asked && misses < heartbeatMisses {
+		if view && !shownDown {
+			shownDown = true
+			l.set(StatusReconnecting, "The host does not answer. tuios is connecting again and keeps the open work.", "")
+		}
+		forced := woke || retry || (asked && !view)
+		if !forced && misses < heartbeatMisses {
 			t.Reset(heartbeatRetry)
 			continue
 		}
@@ -142,7 +174,9 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 				if down == 0 && !woke {
 					l.logf("host %s: a ping got no answer, so the link connects again and resumes its session.", l.host.Name)
 					res.Reconnect()
-				} else if down >= quietDown && !shownDown {
+				}
+				silent := misses >= heartbeatMisses && time.Duration(heartbeatTick()-firstProbe) >= quietDown
+				if !shownDown && (down >= quietDown || silent) {
 					shownDown = true
 					l.set(StatusReconnecting, "The host does not answer. tuios is connecting again and keeps the open work.", "")
 				}

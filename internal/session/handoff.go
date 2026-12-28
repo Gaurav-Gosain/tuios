@@ -46,6 +46,12 @@ import (
 // notice held while its turn is still open. It uses AgentStateAt to detect
 // silence, so a working agent carries its latest activity there. New readers
 // restore the separate state and activity times from Working.
+//
+// Older history is optional in version 5. The pane still carries the newest
+// 1000 rows and their mark coordinates. History indexes compressed pages
+// beyond the end record, after space for every regular record at its maximum
+// size. The gap is sparse. An older reader stops at the end record. A fallback
+// or keeper can read the pages from the same descriptor, even on a downgrade.
 const (
 	HandoffVersion    = 5
 	MinHandoffVersion = 2
@@ -90,18 +96,22 @@ type handoffRequest struct {
 }
 
 type handoffRun struct {
-	d    *Daemon
-	req  handoffRequest
-	bin  handoffBinary
-	prev *prevBinary
-	file *os.File
-	fds  []int
-	undo []func()
+	d             *Daemon
+	req           handoffRequest
+	bin           handoffBinary
+	prev          *prevBinary
+	file          *os.File
+	history       *historyStore
+	legacyOmitted int64
+	fds           []int
+	undo          []func()
 
 	mu    sync.Mutex
 	state int
 	timer *time.Timer
 
+	needsReceipts bool
+	needsLegacy   bool
 	panes         int
 	mailID        uint64
 	manifestBytes int64
@@ -121,6 +131,9 @@ type HandoffStats struct {
 	Binary string `json:"binary,omitempty"`
 	// ManifestBytes is the size of the manifest.
 	ManifestBytes int64 `json:"manifest_bytes"`
+	// HistoryBytes counts the optional pages. HistoryOmitted counts rows the reader could not restore.
+	HistoryBytes   int64 `json:"history_bytes,omitempty"`
+	HistoryOmitted int64 `json:"history_omitted,omitempty"`
 	// PreflightMS is the run of the new binary before anything paused.
 	PreflightMS float64 `json:"preflight_ms"`
 	// QuiesceMS is stopping every pane, and CaptureMS writing the manifest.
@@ -155,6 +168,7 @@ type handoffPaneRef struct {
 	sess   *Session
 	pty    *PTY
 	window string
+	staged stagedHistory
 }
 
 func handoffDir() string {
@@ -187,6 +201,21 @@ func (d *Daemon) prepareHandoff(req handoffRequest) (*handoffRun, error) {
 		d.handoffMu.Unlock()
 		return nil, errBinaryReplaced(run.bin.path)
 	}
+	if !run.bin.accepts.QueueReceipts && d.needsQueueReceipts() {
+		run.bin.close()
+		d.handoffMu.Unlock()
+		return nil, errQueueReceipts
+	}
+	if !run.bin.accepts.QueueWarnings && d.attention.needsQueueWarnings() {
+		run.bin.close()
+		d.handoffMu.Unlock()
+		return nil, errQueueWarnings
+	}
+	if !run.bin.accepts.LegacyQueue && needsLegacyQueue(d.queue.sent.handoff()) {
+		run.bin.close()
+		d.handoffMu.Unlock()
+		return nil, errLegacyQueue
+	}
 	err = run.chooseFallback()
 	if err == nil {
 		err = run.prepare()
@@ -216,6 +245,13 @@ func (r *handoffRun) chooseFallback() error {
 
 func (r *handoffRun) prepare() error {
 	d := r.d
+	f, err := newHandoffFile(handoffDir())
+	if err != nil {
+		return errfmt.Errorf("making the handoff manifest: %w", err)
+	}
+	r.file = f
+	r.undo = append(r.undo, func() { _ = f.Close() })
+	staged := r.stageHistories()
 	savesBy := time.Now().Add(slowDiskWait)
 	r.undo = append(r.undo, d.syncAgain)
 	if err := d.savesReadyForUpgrade(savesBy); err != nil {
@@ -336,17 +372,11 @@ func (r *handoffRun) prepare() error {
 			if p.host != "" {
 				return remotePaneRefusal(sessions)
 			}
-			refs = append(refs, handoffPaneRef{sess: sess, pty: p, window: w.ID})
+			refs = append(refs, handoffPaneRef{sess: sess, pty: p, window: w.ID, staged: staged[p]})
 		}
 	}
 	r.panes = len(refs)
 
-	f, err := newHandoffFile(handoffDir())
-	if err != nil {
-		return errfmt.Errorf("making the handoff manifest: %w", err)
-	}
-	r.file = f
-	r.undo = append(r.undo, func() { _ = f.Close() })
 	hold := r.keptDescriptors(refs)
 	bin := keeperBinary(r.prev, hold)
 	restore := append([]string{bin}, d.handoffArgs(fdNum(f))...)
@@ -361,6 +391,14 @@ func (r *handoffRun) prepare() error {
 		return err
 	}
 
+	if historyOffset(len(sessions), len(refs)) > r.history.start {
+		_ = f.Truncate(0)
+		r.history = newHistoryStore(f, len(sessions), len(refs))
+		for i := range refs {
+			refs[i].staged = stagedHistory{}
+		}
+	}
+	r.history.deadline = time.Now().Add(handoffQuiesceTimeout)
 	ctx, cancel := context.WithTimeout(d.ctx, handoffQuiesceTimeout)
 	defer cancel()
 	quiesced := make([]*PTY, len(refs))
@@ -394,6 +432,9 @@ func (r *handoffRun) prepare() error {
 
 	r.undo = append(r.undo, d.resumeFinishes)
 	d.flushAgentEnds()
+	if !d.agents.waitForCloses(saveReplyWait) {
+		return errHandoffMail
+	}
 	if len(d.ends.waiting()) != 0 {
 		return errors.New("agent notices still need space in the outbox. Check the host connection and retry the upgrade")
 	}
@@ -402,6 +443,15 @@ func (r *handoffRun) prepare() error {
 	}
 	if err := r.writeManifest(sessions, refs); err != nil {
 		return errfmt.Errorf("writing the handoff manifest: %w", err)
+	}
+	if r.needsReceipts && !r.bin.accepts.QueueReceipts {
+		return errQueueReceipts
+	}
+	if !r.bin.accepts.QueueWarnings && d.attention.needsQueueWarnings() {
+		return errQueueWarnings
+	}
+	if r.needsLegacy && !r.bin.accepts.LegacyQueue {
+		return errLegacyQueue
 	}
 	return nil
 }
@@ -433,6 +483,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 	t0 := time.Now()
 	recs := make([][]byte, len(refs))
 	fds := make([]int, len(refs))
+	older := make([]int, len(refs))
 	for start := 0; start < len(refs); start += handoffWorkers {
 		end := min(start+handoffWorkers, len(refs))
 		if err := forEachBounded(end-start, handoffWorkers, func(i int) error {
@@ -442,8 +493,16 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 				return errfmt.Errorf("pane %s has no terminal device here", shortID(ref.window))
 			}
 			rec.State, rec.Live = ref.pty.handoffCapture()
+			if rec.State != nil {
+				older[start+i] = max(0, rec.State.ScrollbackLen-handoffHistoryRows)
+			}
+			rec.History = r.history.finish(ref.pty, ref.staged)
 			var err error
 			recs[start+i], err = encodeGob(rec)
+			if rec.History != nil && (err != nil || len(recs[start+i]) > handoffMaxRecord) {
+				rec.History = nil
+				recs[start+i], err = encodeGob(rec)
+			}
 			fds[start+i] = rec.FD
 			return err
 		}); err != nil {
@@ -454,10 +513,14 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 				return err
 			}
 			recs[i] = nil
+			r.legacyOmitted += int64(older[i])
 			r.fds = append(r.fds, fds[i])
 		}
 	}
 	r.stats.CaptureMS = msSince(t0)
+	if r.history != nil {
+		r.stats.HistoryBytes = r.history.used.Load()
+	}
 	r.stats.Binary = r.bin.path
 	r.stats.Panes = len(refs)
 
@@ -487,6 +550,8 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		r.fds = append(r.fds, dr.FallbackFD)
 	}
 	d.handoffWindowRecords(&dr)
+	r.needsReceipts = dr.needsQueueReceipts()
+	r.needsLegacy = needsLegacyQueue(dr.Queue.Sent)
 	for name, l := range d.namedListeners() {
 		var fd int
 		if !listenerFD(l, func(n int) { fd = n }) {
@@ -509,7 +574,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 	if err != nil {
 		return err
 	}
-	r.manifestBytes = n
+	r.manifestBytes = n + r.stats.HistoryBytes
 	if _, err := r.file.Seek(0, 0); err != nil {
 		return err
 	}
@@ -594,7 +659,13 @@ func (r *handoffRun) commit() error {
 		r.bin = bin
 	}
 	var late error
-	if !d.requiredSavesReady(time.Now().Add(saveReplyWait)) {
+	if r.needsReceipts && !r.bin.accepts.QueueReceipts {
+		late = errQueueReceipts
+	} else if !r.bin.accepts.QueueWarnings && d.attention.needsQueueWarnings() {
+		late = errQueueWarnings
+	} else if r.needsLegacy && !r.bin.accepts.LegacyQueue {
+		late = errLegacyQueue
+	} else if !d.requiredSavesReady(time.Now().Add(saveReplyWait)) {
 		late = d.saveRefusal()
 	} else if !r.bin.accepts.AgentNews && !d.outbox.legacyNewsReady() {
 		late = errors.New("the previous version cannot send all queued notices. Wait for delivery or select a newer version")
@@ -608,6 +679,9 @@ func (r *handoffRun) commit() error {
 		r.putBack()
 		d.handoffMu.Unlock()
 		return late
+	}
+	if !r.bin.accepts.HistoryPages && r.legacyOmitted > 0 {
+		LogBasic("The selected version skips %d older history rows.", r.legacyOmitted)
 	}
 	d.closeClientsForHandoff(r.bin.accepts.Version, r.bin.path)
 
@@ -739,6 +813,7 @@ func (p *PTY) handoffRecord(sess *Session, window string) (handoffPane, bool) {
 	p.streamMu.Unlock()
 	if code, exited := p.ExitStatus(); exited {
 		rec.Exited, rec.ExitCode, rec.ExitSignal = true, code, p.ExitSignal()
+		rec.ExitedAt = p.exitTime()
 	}
 	return rec, true
 }
@@ -827,7 +902,12 @@ func (d *Daemon) mailUnchanged(id uint64) bool {
 		return false
 	}
 	defer d.ends.sending.Unlock()
-	return len(d.ends.waiting()) == 0 && !d.outbox.file.pending() && d.agents.highestID() == id
+	if len(d.ends.waiting()) != 0 || d.outbox.file.pending() {
+		return false
+	}
+	d.agents.mu.Lock()
+	defer d.agents.mu.Unlock()
+	return d.agents.pendingCloses == 0 && d.agents.nextID == id
 }
 
 func (d *Daemon) capturePendingStores(dr *handoffDaemon) {

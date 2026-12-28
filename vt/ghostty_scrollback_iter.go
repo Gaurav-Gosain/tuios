@@ -3,7 +3,6 @@
 package vt
 
 import (
-	"bytes"
 	"strings"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -79,61 +78,9 @@ func (t *GhosttyTerminal) SearchScrollback(from, end int, query string, caseSens
 	if query == "" {
 		return
 	}
-	fold := !caseSensitive
-	q := query
-	if fold {
-		q = FoldSearch(q)
-	}
-	qBytes := []byte(q)
-	padSpaces := strings.ContainsRune(q, ' ')
+	m := newLineMatcher(query, !caseSensitive)
 	t.ScrollbackText(from, end, func(i, width int, cells []TextCell) bool {
-		var text []byte
-		var cellOfByte []int32
-		var cols []int32
-		add := func(content []byte, cw, col int) {
-			if cw == 0 {
-				return
-			}
-			k := int32(len(cols))
-			cols = append(cols, int32(col))
-			if len(content) == 0 || isSixelMarkerBytes(content) {
-				text = append(text, ' ')
-				cellOfByte = append(cellOfByte, k)
-				return
-			}
-			before := len(text)
-			if fold {
-				text = AppendSearchFold(text, content)
-			} else {
-				text = append(text, content...)
-			}
-			for range len(text) - before {
-				cellOfByte = append(cellOfByte, k)
-			}
-		}
-		for col, tc := range cells {
-			add(tc.Content, tc.Width, col)
-		}
-		nextCol := len(cells)
-		if padSpaces {
-			for ; nextCol < width; nextCol++ {
-				add(spaceByteSlice, 1, nextCol)
-			}
-		}
-		cols = append(cols, int32(nextCol))
-		for at := 0; at <= len(text); {
-			idx := bytes.Index(text[at:], qBytes)
-			if idx < 0 {
-				break
-			}
-			start := at + idx
-			stop := start + len(qBytes)
-			if !fn(i, int(cols[cellOfByte[start]]), int(cols[cellOfByte[stop-1]+1])) {
-				return false
-			}
-			at = stop
-		}
-		return true
+		return m.matchText(i, width, cells, fn)
 	})
 }
 
@@ -151,50 +98,14 @@ func (t *GhosttyTerminal) AppendScrollbackSelection(buf *strings.Builder, fromLi
 	t.ScrollbackRows(fromLine, endLine+1, func(i int, line uv.Line) bool {
 		wrapped, known := t.scrollbackSoftWrappedLocked(i)
 		wraps := i < endLine && known && wrapped
-		if wraps && t.scrollbackPaddedLocked(i) && len(line) > 0 {
-			line = line[:len(line)-1]
-		}
-		lo := 0
+		lo, hi := 0, -1
 		if i == fromLine {
-			lo = max(fromCol, 0)
+			lo = fromCol
 		}
-		hi := len(line) - 1
-		if i == endLine && endCol >= 0 && endCol < hi {
+		if i == endLine {
 			hi = endCol
 		}
-		if !wraps {
-			last := len(line) - 1
-			for last >= 0 && (line[last].Content == "" || line[last].Content == " ") {
-				last--
-			}
-			if hi > last {
-				hi = last
-			}
-		}
-		for lo > 0 && lo <= hi && line[lo].Width == 0 && line[lo].Content == "" && line[lo-1].Width > 1 {
-			lo--
-		}
-		covered := 0
-		for x := lo; x <= hi; x++ {
-			c := line[x]
-			if covered > 0 {
-				covered--
-				if c.Content == "" {
-					continue
-				}
-			}
-			if c.Content == "" {
-				buf.WriteByte(' ')
-				continue
-			}
-			buf.WriteString(c.Content)
-			if c.Width > 1 {
-				covered = c.Width - 1
-			}
-		}
-		if !wraps {
-			buf.WriteByte('\n')
-		}
+		WriteSelectedLine(buf, line, lo, hi, wraps, wraps && t.scrollbackPaddedLocked(i))
 		return true
 	})
 }

@@ -55,7 +55,8 @@ func (*stdio) attach(m *app.OS, prw *app.PostRenderWriter) ([]app.ProgramOption,
 			m.WindowDrawn()
 		}
 	}()
-	if runtime.GOOS == "windows" || !m.Settings.CellFramesFor(false) ||
+	own := m.Settings.CellFramesFor(false)
+	if runtime.GOOS == "windows" || (!own && (!handover.Possible || !m.IsDaemonSession)) ||
 		!term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		return nil, nil, none, func() {}
 	}
@@ -63,8 +64,7 @@ func (*stdio) attach(m *app.OS, prw *app.PostRenderWriter) ([]app.ProgramOption,
 	if err != nil {
 		return nil, nil, none, func() {}
 	}
-	env := os.Environ()
-	drawn = true
+
 	var given *termio.Handed
 	var typed []byte
 	if st := handover.Taken(); st != nil && handover.Holding() {
@@ -74,15 +74,25 @@ func (*stdio) attach(m *app.OS, prw *app.PostRenderWriter) ([]app.ProgramOption,
 			m.WindowDrawn()
 		}}
 	}
-	m.UseScreen(prw, env, colorprofile.Detect(os.Stdout, env), termio.Output{Raw: true, Console: os.Stdin, Handed: given})
+	if own {
+		env := os.Environ()
+		m.UseScreen(prw, env, colorprofile.Detect(os.Stdout, env), termio.Output{Raw: true, Console: os.Stdin, Handed: given})
+	}
 	var topts []tea.ProgramOption
 	in, err := hostinput.NewPaused(os.Stdin, typed, hostinput.DefaultLimits)
+	if !own && (err != nil || !m.UseStringConsole(os.Stdin, given)) {
+		if in != nil {
+			in.Close()
+		}
+		return nil, nil, none, func() {}
+	}
+	drawn = true
 	if err == nil {
 		m.StartWindowInput(in)
 		topts = append(topts, tea.WithInput(in.File()))
 	}
 	stop := func() {}
-	return []app.ProgramOption{app.WithOwnScreen(true), app.WithStartSize(w, h)}, topts,
+	return []app.ProgramOption{app.WithOwnScreen(own), app.WithStartSize(w, h)}, topts,
 		func(p *tea.Program) { stop = m.WatchScreenResize(p.Send) },
 		func() {
 			stop()

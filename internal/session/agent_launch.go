@@ -401,10 +401,10 @@ func (d *Daemon) harnessKnown(sess *Session, windowID string) bool {
 }
 
 func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string, submitted func(), use inputUse) (string, string, int64, *promptGate) {
-	return d.typePromptGuarded(sess, windowID, pastes, submitted, use, nil, nil)
+	return d.typePromptGuarded(sess, windowID, pastes, submitted, use, nil, nil, "", nil)
 }
 
-func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []string, submitted func(), use inputUse, claim *noticeClaim, x *paneExpect) (string, string, int64, *promptGate) {
+func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []string, submitted func(), use inputUse, claim *noticeClaim, x *paneExpect, promptID string, old *legacyPaste) (string, string, int64, *promptGate) {
 	why, proof := d.agentInput(sess, windowID, use)
 	if why != "" {
 		return PromptNotSent, why, 0, nil
@@ -432,6 +432,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 			return verr
 		}
 		before = d.beforePaste(sess, windowID, use, proof)
+		if before == "" && old != nil {
+			before = old.begin(d, sess, proof, bracket, strings.Join(pastes, ""))
+		}
 		if before == "" && use == inputMail && !bracket && strings.Contains(promptBody(pastes[0]), "\n") {
 			before = "the agent turned off bracketed paste"
 		}
@@ -439,6 +442,15 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 	})
 	held := ""
 	ctx = withSubmitGuard(ctx, func() *verbError {
+		if old != nil {
+			if !old.valid(d, sess, proof) {
+				held = mailHeldGone
+				return inputHeld(held)
+			}
+			gate.confirm = func() bool { return d.legacyTaken(windowID, promptID) }
+		} else if promptID != "" {
+			d.markPrompt(sess, windowID, promptID, strings.Join(pastes, ""))
+		}
 		held = d.mailProofLost(sess, windowID, proof)
 		if verr := d.expectSubmit(sess, windowID, x); verr != nil && held == "" {
 			held = verr.Message + ", so the text is typed and is not sent"
@@ -453,6 +465,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 		ctx = withMailGuard(ctx, func() bool { return d.wakeStillCurrent(sess.ID, windowID, claim) })
 	}
 	at, err := submitPastes(ctx, pty, pastes, d.inputProfileFor(sess, windowID))
+	if old != nil && old.entry.delivery != nil && err != nil {
+		return PromptStalled, legacyUnconfirmed, time.Now().UnixNano(), gate
+	}
 	if errors.Is(err, errStaleMail) {
 		before = errStaleMail.Message
 	}
@@ -492,6 +507,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 				return inputHeld(mailHeldDraft)
 			}
 			proof.guarded = true
+			if promptID != "" {
+				d.markPrompt(sess, windowID, promptID, text)
+			}
 			d.refreshPromptGate(sess, gate, proof)
 			return nil
 		})
@@ -506,6 +524,8 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 		}
 	}
 	switch {
+	case gone && old != nil:
+		return PromptStalled, legacyUnconfirmed, at.UnixNano(), gate
 	case gone:
 		return PromptNotSent, "The agent's window closed as the prompt was typed.", at.UnixNano(), nil
 	case !taken:

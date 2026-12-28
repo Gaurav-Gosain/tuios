@@ -431,6 +431,27 @@ func TestAgentHookAnswersAntigravityWithAnObject(t *testing.T) {
 	}
 }
 
+// TestAgentHookReadsRovosIndentedPayload: Rovo CLI writes its payload as
+// indented JSON, "{" alone on the first line and no newline at the end, so a
+// hook that read one line would see only "{". A Rovo hook's stdout can allow or
+// deny the tool call at on_tool_permission, so the hook prints nothing there.
+func TestAgentHookReadsRovosIndentedPayload(t *testing.T) {
+	payload := "{\n  \"session_id\": \"6f1c2b9e\",\n  \"transcript_path\": null,\n  \"cwd\": \"/home/u/src/app\",\n" +
+		"  \"timestamp\": \"2026-12-24T21:24:13.956894+00:00\",\n  \"hook_event_name\": \"on_tool_permission\",\n" +
+		"  \"attributes\": {\n    \"tool_input\": {\n      \"tool_name\": \"bash\",\n      \"tool_call_id\": \"call_01\",\n" +
+		"      \"args\": {\n        \"command\": \"rm -rf build\"\n      }\n    }\n  }\n}"
+	h := &hookRun{env: map[string]string{"TUIOS_PANE_ID": "w1"}}
+	h.run(t, Options{}, payload, "rovo")
+	r := h.daemon.reports()
+	if len(r) != 1 || r[0]["state"] != "needs_input" || r[0]["kind"] != "approval" ||
+		r[0]["message"] != "approve bash: rm -rf build" || r[0]["agent_session_id"] != "6f1c2b9e" {
+		t.Fatalf("reports = %v\n%s", r, h.stderr.String())
+	}
+	if h.stdout.Len() != 0 {
+		t.Fatalf("stdout = %q, want nothing, which Rovo reads as no decision", h.stdout.String())
+	}
+}
+
 // TestAgentHookFindsThePaneWithoutItsEnvironment is the scrubbed-environment
 // case: no TUIOS_PANE_ID, so the process's terminal session and ancestors go
 // to resolve-pane.

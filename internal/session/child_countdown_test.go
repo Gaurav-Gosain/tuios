@@ -9,12 +9,14 @@ import (
 
 func TestClaudeApprovalCountdownMail(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "tool")
+	clock := newStepClock(f.d, f.sess)
 	pty := f.sess.GetPTY(ptyIDOfWindow(t, f.sess, f.window))
 	for seconds := 100; seconds >= 0; seconds-- {
 		screen := countdownScreen(seconds)
 		paintPane(t, pty, screen)
 		f.d.childWaitLook(f.window)
 		if seconds == 100 {
+			clock.step(childUnreadAfter)
 			body := f.mailOf(1)[0].Text
 			if !strings.Contains(body, "Claude Code automatically blocks") || !strings.Contains(body, "1:40") {
 				t.Errorf("missing automatic block time: %q", body)
@@ -38,16 +40,21 @@ func countdownScreen(seconds int) string {
 
 func TestClaudeApprovalCountdownEndsBeforeZero(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "tool")
+	clock := newStepClock(f.d, f.sess)
 	pty := f.sess.GetPTY(ptyIDOfWindow(t, f.sess, f.window))
 	paintPane(t, pty, countdownScreen(75))
 	f.d.childWaitLook(f.window)
+	clock.step(childUnreadAfter)
 	f.mailOf(1)
 	ev := SessionEvent{Type: EventAgentState, Window: f.window, State: AgentStateWorking.Name()}
 	f.d.noteChildWaitEvent(ev)
 	f.d.noteChildWaitEvent(ev)
+	clock.step(childEndSettle - 3*time.Second)
+	time.Sleep(100 * time.Millisecond)
 	if got := f.leadMail(); len(got) != 1 {
 		t.Fatalf("the lead hears of the end before the prompt is surely gone: %+v", got)
 	}
+	clock.step(3 * time.Second)
 	got := f.mailOf(2)
 	if len(got) != 2 || !strings.Contains(got[1].Text, "ended") || strings.Contains(got[1].Text, "blocked") {
 		t.Fatalf("want one end message without guessing the answer: %+v", got)
@@ -61,9 +68,11 @@ func TestClaudeApprovalCountdownEndsBeforeZero(t *testing.T) {
 // the report never returns and every later read of the session waits.
 func TestClaudeApprovalCountdownEndsWithAReport(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "tool")
+	clock := newStepClock(f.d, f.sess)
 	pty := f.sess.GetPTY(ptyIDOfWindow(t, f.sess, f.window))
 	paintPane(t, pty, countdownScreen(75))
 	f.d.childWaitLook(f.window)
+	clock.step(childUnreadAfter)
 	f.mailOf(1)
 	done := make(chan error, 1)
 	go func() {
@@ -78,6 +87,8 @@ func TestClaudeApprovalCountdownEndsWithAReport(t *testing.T) {
 	case <-time.After(10 * time.Second * testDeadlineScale):
 		t.Fatal("the report did not return: the session waits for its own lock")
 	}
+	eventually(t, "the wait pauses", 5*time.Second, func() bool { return !f.d.childWaits.holds(f.window) })
+	clock.step(childEndSettle)
 	if got := f.mailOf(2); !strings.Contains(got[1].Text, "ended") {
 		t.Fatalf("want the end message, got %+v", got[1])
 	}

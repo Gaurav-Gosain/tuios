@@ -96,7 +96,11 @@ sleep 60
 			if err != nil {
 				t.Fatal(err)
 			}
-			eventually(t, "replacement command", 5*time.Second, func() bool { return strings.Contains(pty.CaptureContent(false, false), "rm -rf build") })
+			lines := strings.Split(tc.screen, `\r\n`)
+			eventually(t, "complete replacement prompt", 5*time.Second, func() bool {
+				screen := pty.CaptureContent(false, false)
+				return strings.Contains(screen, "rm -rf build") && strings.Contains(screen, lines[len(lines)-1])
+			})
 			after := peek(t, c, tc.id, a)
 			if after["prompt_id"] == id || after["answerable"] != true {
 				t.Errorf("second prompt: %v", after)
@@ -158,5 +162,57 @@ sleep 60
 	raw, _ := os.ReadFile(got)
 	if resp["error"] == nil || len(raw) > 0 {
 		t.Errorf("respond typed %q directly into a non-agent shell displaying fenced mail (resp=%v)", string(raw), resp)
+	}
+}
+
+func TestPeekPromptDuringRedraw(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess, a, _ := twoWindowSession(t, d, "redraw")
+	pty, err := d.resolvePTYForTarget(sess, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForQuiet(t, pty, screenSettleDelay+100*time.Millisecond, 5*time.Second)
+	if _, _, err := sess.ApplyAgentReport(a, AgentReport{State: AgentStateWorking, Source: AgentSourceScreen, Harness: "codex"}); err != nil {
+		t.Fatal(err)
+	}
+	const head = "Would you like to run the following command?\r\n$ "
+	const tail = "\r\n› 1. Yes, proceed (y)\r\n  2. No, and tell Codex what to do differently (esc)\r\nPress enter to confirm or esc to cancel\r\n"
+	reg := d.agentMatcher.registry
+	c := dialVerb(t, sp)
+	paintPane(t, pty, head+"echo one"+tail)
+	sess.scanPaneForAgent(pty.ID, reg)
+	before := peek(t, c, "redraw", a)
+	if before["answerable"] != true {
+		t.Fatal("missing first prompt")
+	}
+	paintPane(t, pty, head+"echo two")
+	pty.lastScreenScan.Store(pty.LastOutput())
+	sess.scanPaneForAgent(pty.ID, reg)
+	pty.settleArmed.Store(true)
+	defer pty.settleArmed.Store(false)
+	if part := peek(t, c, "redraw", a); part["state"] != "working" || part["answerable"] != false {
+		t.Fatalf("partial prompt: %v", part)
+	}
+	feedVT(t, pty, "\r\n  note line")
+	pty.lastOutput.Store(pty.lastScreenScan.Load() + int64(screenScanInterval))
+	if !pty.screenScanDue(pty.LastOutput()) {
+		t.Fatal("the middle fragment must trigger a scan")
+	}
+	sess.scanPaneForAgent(pty.ID, reg)
+	feedVT(t, pty, tail)
+	pty.lastOutput.Store(pty.lastScreenScan.Load() + int64(time.Millisecond))
+	if pty.screenScanDue(pty.LastOutput()) {
+		t.Fatal("the final fragment must fall within the scan interval")
+	}
+	after := peek(t, c, "redraw", a)
+	if after["answerable"] != true || after["prompt_id"] == before["prompt_id"] || after["state"] != "needs_input" {
+		t.Fatalf("replacement prompt: %v", after)
+	}
+	if _, _, err := sess.ApplyAgentReport(a, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "codex"}); err != nil {
+		t.Fatal(err)
+	}
+	if stale := peek(t, c, "redraw", a); stale["state"] != "working" || stale["answerable"] != false {
+		t.Fatalf("a new report supersedes the screen: %v", stale)
 	}
 }

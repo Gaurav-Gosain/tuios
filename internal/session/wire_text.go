@@ -111,8 +111,9 @@ func cleanWireValue(v reflect.Value, lines bool) {
 			return
 		}
 		out := reflect.MakeMapWithSize(t, v.Len())
-		for k, e := range v.Seq2() {
-			out.SetMapIndex(cleanWireCopy(k, lines), cleanWireCopy(e, lines))
+		it := v.MapRange()
+		for it.Next() {
+			out.SetMapIndex(cleanWireCopy(it.Key(), lines), cleanWireCopy(it.Value(), lines))
 		}
 		v.Set(out)
 	case reflect.Struct:

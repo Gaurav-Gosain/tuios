@@ -1,6 +1,8 @@
 package snapshot
 
 import (
+	"fmt"
+
 	uv "github.com/charmbracelet/ultraviolet"
 
 	"tuios.dev/vt"
@@ -46,8 +48,15 @@ func CaptureHistoryPage(t vt.Terminal, before int64, limit int) (page *HistoryPa
 	before = min(max(before, base), base+int64(n))
 	end := before - base
 	from := max(end-int64(max(limit, 0)), 0)
-	page = &HistoryPage{First: base + from, Base: base, End: base + int64(n), Epoch: t.ScrollbackEpoch()}
-	history := t.CopyScrollback(int(from), int(end))
+	return CaptureHistoryRange(t, int(from), int(end))
+}
+
+// CaptureHistoryRange copies history rows [from, end) for packing after the
+// terminal lock is released. An unnumbered terminal uses row indices.
+func CaptureHistoryRange(t vt.Terminal, from, end int) (page *HistoryPage, finish func()) {
+	base, _ := t.ScrollbackBase()
+	page = &HistoryPage{First: base + int64(from), Base: base, End: base + int64(t.ScrollbackLen()), Epoch: t.ScrollbackEpoch()}
+	history := t.CopyScrollback(from, end)
 	return page, func() {
 		p := newRowPacker()
 		page.Packed, page.Wraps, page.Pads, _ = packHistory(p, colorWireCache{}, history, nil)
@@ -66,4 +75,27 @@ func (p *HistoryPage) Lines(t vt.Terminal, fn func(number int64, line uv.Line, w
 		fn(p.First+int64(y), packedLine(row, styles, make(uv.Line, len(row))), wraps[y], pads[y])
 		return nil
 	})
+}
+
+// AppendTo primes a fresh terminal with the page's rows past skip, before
+// Apply restores the screen and the most recent rows. A write flushes the
+// pending restore on unnumbered backends before the next page replaces its
+// wrap flags. It also bounds the number of decoded rows held at once.
+func (p *HistoryPage) AppendTo(t vt.Terminal, skip int) error {
+	n := p.Len()
+	if skip < 0 || skip > n {
+		return fmt.Errorf("history page has %d rows, cannot skip %d", n, skip)
+	}
+	styles := directStyles{styles: resolveStyles(t, p.Styles)}
+	if err := styles.appendHistory(t, p.Packed, skip); err != nil {
+		return err
+	}
+	t.RestoreSoftWraps(nil, wrapFlags(p.Wraps, n)[skip:])
+	t.RestorePads(nil, wrapFlags(p.Pads, n)[skip:])
+	if _, numbered := t.ScrollbackBase(); !numbered {
+		if _, err := t.Write(nil); err != nil {
+			return fmt.Errorf("flushing history: %w", err)
+		}
+	}
+	return nil
 }

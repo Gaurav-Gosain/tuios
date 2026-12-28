@@ -362,6 +362,9 @@ func (m *OS) commandPaletteItems() []CommandPaletteItem {
 		return nil
 	}
 	cmds := m.UserConfig.Keybindings.Commands()
+	if len(cmds) == 0 {
+		return nil
+	}
 	dead := map[string]bool{}
 	if m.KeybindRegistry != nil {
 		for _, b := range m.KeybindRegistry.Bindings() {

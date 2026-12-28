@@ -1,14 +1,13 @@
 package app
 
 import (
-	"os"
+	"path/filepath"
+	"strings"
 	"sync"
-	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	devicons "github.com/epilande/go-devicons"
 )
 
 type fileIcon struct {
@@ -38,25 +37,40 @@ func defaultFileIconDir() fileIcon {
 	return fileIconDir
 }
 
-type dirEntryInfo struct {
-	name string
-	mode os.FileMode
+//go:generate go run make_file_icons.go
+
+var iconTablesOnce sync.Once
+var iconsByName, iconsByExtension map[string]fileIcon
+
+func readFileIcons(table string) map[string]fileIcon {
+	icons := make(map[string]fileIcon, strings.Count(table, "\n")+1)
+	for row := range strings.SplitSeq(table, "\n") {
+		key, rest, _ := strings.Cut(row, "\t")
+		glyph, hex, _ := strings.Cut(rest, "\t")
+		icons[key] = fileIcon{Glyph: glyph, Hex: hex}
+	}
+	return icons
 }
 
-func (d dirEntryInfo) Name() string       { return d.name }
-func (d dirEntryInfo) Size() int64        { return 0 }
-func (d dirEntryInfo) Mode() os.FileMode  { return d.mode }
-func (d dirEntryInfo) ModTime() time.Time { return time.Time{} }
-func (d dirEntryInfo) IsDir() bool        { return d.mode&os.ModeDir != 0 }
-func (d dirEntryInfo) Sys() any           { return nil }
-
 func fileIconFor(name string, dir bool) fileIcon {
-	var mode os.FileMode
-	if dir {
-		mode = os.ModeDir
+	iconTablesOnce.Do(func() {
+		iconsByName = readFileIcons(fileNames)
+		iconsByExtension = readFileIcons(fileExtensions)
+	})
+	if icon, ok := iconsByName[name]; ok {
+		return fileIconFit(icon)
 	}
-	s := devicons.IconForInfo(dirEntryInfo{name: name, mode: mode})
-	return fileIconFit(fileIcon{Glyph: s.Icon, Hex: s.Color})
+	ext := name
+	if strings.Contains(name, ".") {
+		ext = strings.TrimPrefix(filepath.Ext(name), ".")
+	}
+	if icon, ok := iconsByExtension[strings.ToLower(ext)]; ok {
+		return fileIconFit(icon)
+	}
+	if dir {
+		return fileIconFit(fileIcon{Glyph: "", Hex: "#61AFEF"})
+	}
+	return fileIconFit(fileIcon{Glyph: "", Hex: "#ABB2BF"})
 }
 
 func fileIconFit(icon fileIcon) fileIcon {

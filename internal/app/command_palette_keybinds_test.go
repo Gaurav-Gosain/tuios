@@ -134,3 +134,33 @@ func TestPaletteListsEveryAction(t *testing.T) {
 		}
 	}
 }
+
+func TestPaletteBuildsActionRowsOnDemand(t *testing.T) {
+	m := paletteOS(t)
+	m.OpenCommandPalette()
+	m.filteredPaletteItems()
+	if m.PaletteKeybindItems != nil {
+		t.Fatal("the empty palette built action rows")
+	}
+	for _, query := range []string{" #", "theme", "#", "theme"} {
+		m.paletteList.Query.Set(query)
+		rows := m.filteredPaletteItems()
+		keys, _ := splitPaletteKeybinds(query)
+		if keys {
+			if len(rows) == 0 || len(rows) != len(m.PaletteKeybindItems) {
+				t.Fatalf("%q returned %d rows for %d actions", query, len(rows), len(m.PaletteKeybindItems))
+			}
+			continue
+		}
+		found := false
+		for _, row := range rows {
+			if row.Keybind {
+				t.Fatal("a keybinding appeared in a text search")
+			}
+			found = found || row.Setting
+		}
+		if !found {
+			t.Fatal("the search did not find a theme setting")
+		}
+	}
+}

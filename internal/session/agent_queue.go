@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -44,6 +45,7 @@ type queueOrigin struct {
 }
 
 type queueEntry struct {
+	delivery *protocolDelivery
 	id       string
 	text     string
 	by       string
@@ -66,6 +68,7 @@ type queueEntry struct {
 	waits    string
 	waitAt   time.Time
 	asked    bool
+	smallN   int
 
 	asks     string
 	question *queueQuestion
@@ -99,6 +102,7 @@ type paneQueue struct {
 	bytes      int
 	timer      *time.Timer
 	draftSince int64
+	draftCount int
 	surface    *time.Timer
 	watched    *PTY
 	ownTries   int
@@ -174,7 +178,10 @@ func (q *agentQueues) unstampLocked(window string) {
 	}
 }
 
+const queueUnknown = "tuios cannot confirm that the agent is at rest"
+
 type paneRest struct {
+	unknown    bool
 	ready      bool
 	stateAt    int64
 	outputRest bool
@@ -183,6 +190,7 @@ type paneRest struct {
 
 func (d *Daemon) readPaneRest(sess *Session, target *WindowState) paneRest {
 	r := paneRest{ready: d.agentReady(target, fanReadyStates), stateAt: target.AgentStateAt}
+	r.unknown = !r.ready && target.AgentState == AgentStateUnknown
 	if r.ready && d.outputShowsTaking(sess, target) {
 		r.outputRest = true
 		if pty, err := d.resolvePTYForTarget(sess, target.ID); err == nil {
@@ -193,6 +201,9 @@ func (d *Daemon) readPaneRest(sess *Session, target *WindowState) paneRest {
 }
 
 func (q *agentQueues) restLocked(r paneRest, stamp int64, now time.Time) (ready bool, wait time.Duration, look bool) {
+	if r.unknown {
+		return false, q.quietFor(), true
+	}
 	if !r.ready {
 		return false, 0, false
 	}
@@ -277,6 +288,9 @@ func (d *Daemon) queuePrompt(sess *Session, target *WindowState, e *queueEntry) 
 	pq.bytes += e.size
 	q.bytes += e.size
 	q.total.Add(1)
+	if len(pq.entries) == 1 && rest.unknown {
+		e.waitsFor(queueUnknown)
+	}
 	res := queuedResult{ID: e.id, Position: len(pq.entries), Queued: len(pq.entries)}
 	if !e.mailWake {
 		rec := e.handoffRecord()
@@ -321,6 +335,9 @@ func (q *agentQueues) removeLocked(window string, pq *paneQueue, drop func(*queu
 	clear(pq.entries[len(kept):])
 	pq.entries = kept
 	for _, e := range gone {
+		if e.delivery != nil {
+			q.sent.update(e.id, func(p *sentPrompt) { p.Pinned = false })
+		}
 		pq.bytes -= e.size
 		q.bytes -= e.size
 		if e.marked || !e.mailWake {
@@ -375,8 +392,9 @@ func (d *Daemon) publishQueued(windows ...string) {
 			st.Windows[idx].AgentDraftHeld = held
 			return nil
 		})
+		d.syncSmallNotice(sess, window)
 		if !d.queue.draftHeld(window) {
-			d.attention.closeNotice(sess.Name(), window, DraftHeldSummary)
+			d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isDraftSummary)
 		}
 		if !d.queue.askedAbout(window) {
 			d.attention.closeQueueHeld(sess.Name(), window)
@@ -427,8 +445,14 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 			return
 		}
 		pq.session = sessionName
-		if len(pq.entries) > 0 && !fanReadyStates[ev.State] && pq.entries[0].waitsFor("") {
-			go d.publishQueued(ev.Window)
+		if len(pq.entries) > 0 && !fanReadyStates[ev.State] {
+			changed := false
+			if !pq.entries[0].legacyStalled() {
+				changed = pq.entries[0].waitsFor("")
+			}
+			if q.unholdLocked(pq) || changed {
+				go d.publishQueued(ev.Window)
+			}
 		}
 		switch ev.State {
 		case AgentStateNone.Name():
@@ -440,11 +464,14 @@ func (d *Daemon) noteQueueEvent(sessionName string, ev SessionEvent) {
 			return
 		case AgentStateWorking.Name():
 			if !pq.delivering && len(pq.entries) > 0 && pq.entries[0].state == queueStalled {
+				if pq.entries[0].delivery != nil {
+					break
+				}
 				if e := pq.entries[0]; e.box != nil && e.box.ownsText() {
 					e.state = queueWaiting
 					break
 				}
-				gone = q.removeLocked(ev.Window, pq, func(e *queueEntry) bool { return e.state == queueStalled })
+				gone = q.removeLocked(ev.Window, pq, func(e *queueEntry) bool { return e.state == queueStalled && e.delivery == nil })
 				for _, e := range gone {
 					if e.taken = e.submitted > 0; e.taken {
 						q.sent.took(e.id)
@@ -556,6 +583,27 @@ func (d *Daemon) forgetQueuedSession(name string) {
 	}
 }
 
+func (d *Daemon) rescanQueueTarget(sess *Session, w *WindowState) {
+	if w.AgentHarness != "claude-code" || d.paneProtocol(w.ID) != "" {
+		return
+	}
+	pty := sess.GetPTY(w.PTYID)
+	if pty == nil || pty.IsExited() {
+		return
+	}
+	box := d.readMailBox(sess, w.ID, pty, w.AgentHarness)
+	if !box.Known || box.Form || box.Draft || box.Cut {
+		return
+	}
+	reg := d.agentMatcher.registry
+	if v, _ := screenVerdict(pty, w.AgentHarness, reg); !v.ok || v.state != AgentStateIdle {
+		return
+	}
+	if _, front := d.agentInFront(sess, *w); front {
+		sess.scanPaneForAgent(w.PTYID, reg)
+	}
+}
+
 func (d *Daemon) deliverQueued(window string) {
 	if d.ctx.Err() != nil {
 		return
@@ -570,11 +618,23 @@ func (d *Daemon) deliverQueued(window string) {
 		return
 	}
 	rest := d.readPaneRest(sess, target)
+	if rest.unknown {
+		d.rescanQueueTarget(sess, target)
+		target, ok = findWindowStatePtr(sess.GetState(), window)
+		if !ok {
+			return
+		}
+		rest = d.readPaneRest(sess, target)
+	}
 	var gate draftGate
 	var seen *queueEntry
 	var asks, unready string
 	if rest.ready {
 		gate = d.readDraftGate(sess, target)
+		if gate.draft {
+			sum, _ := d.agents.unannounced(sess.ID, window)
+			gate.mailAt = sum.firstNewAt
+		}
 		seen, asks, unready = d.lookAtHead(sess, target)
 	}
 
@@ -583,6 +643,14 @@ func (d *Daemon) deliverQueued(window string) {
 	if q.closed || d.agentsOff.Load() || pq == nil || pq.delivering || len(pq.entries) == 0 || pq.entries[0].state != queueWaiting {
 		q.mu.Unlock()
 		return
+	}
+	head := pq.entries[0]
+	if rest.unknown {
+		if head.waitsFor(queueUnknown) {
+			go d.publishQueued(window)
+		}
+	} else if head.waits == queueUnknown {
+		head.waitsFor("")
 	}
 	if d.askTurns.busy(window) {
 		q.unmarkLocked(window, pq.entries[0])
@@ -632,6 +700,9 @@ func (d *Daemon) deliverQueued(window string) {
 			d.tellMailHeld(sess, target, mailHeldDraft)
 		}
 		return
+	}
+	if changed {
+		go d.publishQueued(window)
 	}
 	if on, mail := q.log.state(); unready == "" && !e.marked && on && (mail || !e.mailWake) {
 		q.markLocked(window, e)
@@ -688,7 +759,7 @@ func (d *Daemon) deliverQueued(window string) {
 		}
 		stalled = live && !e.mailWake
 		tell = live && e.mailWake
-		if kept {
+		if kept && e.delivery == nil {
 			e.box = gate.pty
 			if prompt != nil {
 				e.retry = prompt.retry
@@ -709,7 +780,9 @@ func (d *Daemon) deliverQueued(window string) {
 			e.state = queueWaiting
 			tell = mailUnproven(note) && d.mailHeldLocked(e)
 			wait := q.quietFor()
-			if e.told {
+			if paneTooSmall(note) || paneTooSmall(e.waits) {
+				wait = min(wait, 2*time.Second)
+			} else if e.told {
 				wait = max(wait, mailHeldLook)
 			}
 			q.armLocked(d, window, pq, wait)
@@ -732,7 +805,12 @@ func (d *Daemon) deliverQueued(window string) {
 	q.mu.Unlock()
 
 	if stalled {
-		summary := d.attention.openQueueStalled(sess.Name(), target)
+		var summary string
+		if e.delivery != nil && e.delivery.pos.legacy() {
+			summary = d.legacyNotice(sess, target, e, true)
+		} else {
+			summary = d.attention.openQueueStalled(sess.Name(), target)
+		}
 		go d.watchStalledQueue(sess, window, e, unwatch, prompt, summary)
 	}
 	if tell {
@@ -789,19 +867,43 @@ func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (
 		if claim == nil {
 			return queueRefused, "the mail claim ended", 0, nil
 		}
-		status, note, at, gate := d.typePromptGuarded(sess, target.ID, []string{text}, submitted, inputMail, claim, nil)
+		status, note, at, gate := d.typePromptGuarded(sess, target.ID, []string{text}, submitted, inputMail, claim, nil, "", nil)
 		if status == PromptNotSent {
 			undo()
 		}
 		return status, note, at, gate
 	}
-	pastes, err := d.composeQueued(sess, target, e)
+	protocol := d.paneProtocol(target.ID)
+	if e.delivery != nil {
+		return PromptStalled, legacyUnconfirmed, 0, nil
+	}
+	if !e.mailWake && e.repeatWarning() {
+		p, ok := d.queue.sent.get(e.id)
+		if p.Position.Ticket != "" || p.Position.legacy() && protocol != agentproto.ProtocolCodex || protocol == agentproto.ProtocolCodex && (!ok || !p.Position.Protocol) {
+			return PromptNotSent, legacyUnconfirmed, 0, nil
+		}
+	}
+	source := e
+	if !e.mailWake && protocol == agentproto.ProtocolCodex && len(e.parts) != 0 {
+		source = &queueEntry{text: e.text, parts: e.parts, typed: e.typed}
+	}
+	pastes, err := d.composeQueued(sess, target, source)
 	if err != nil {
 		d.attention.openQueueFailed(sess.Name(), target, err.Error())
 		return queueRefused, "a pasted block could not be saved: " + err.Error(), 0, nil
 	}
-	d.queue.sent.typing(e.id, strings.Join(pastes, ""), time.Now())
-	return d.typePromptGuarded(sess, target.ID, pastes, submitted, inputQueued, nil, e.expect)
+	if source != e {
+		d.queue.mu.Lock()
+		e.typed = source.typed
+		d.queue.mu.Unlock()
+	}
+	if d.paneProtocol(target.ID) != protocol {
+		return PromptNotSent, mailHeldGone, 0, nil
+	}
+	if !e.mailWake && protocol == agentproto.ProtocolCodex {
+		return d.typeProtocolQueued(sess, target, e, pastes, submitted)
+	}
+	return d.typePromptGuarded(sess, target.ID, pastes, submitted, inputQueued, nil, e.expect, e.id, nil)
 }
 
 func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target *WindowState) string {
@@ -881,15 +983,20 @@ const (
 )
 
 func (d *Daemon) watchStalledQueue(sess *Session, window string, e *queueEntry, unwatch <-chan struct{}, gate *promptGate, summary string) {
-	if gate == nil {
+	if e.delivery != nil {
+		if !d.waitProtocolReceipt(window, e.id, e.delivery, unwatch) {
+			return
+		}
+		gate = &promptGate{taken: "protocol"}
+	} else if gate == nil {
 		return
-	}
-	gate.late = true
-	if gate.pty == nil {
+	} else if gate.pty == nil {
+		gate.late = true
 		if !gate.check(sess, nil) {
 			return
 		}
 	} else {
+		gate.late = true
 		taken, gone, stopped := d.watchPromptGate(sess, gate.pty, gate, queueLateTake, queueLatePoll, unwatch)
 		if stopped {
 			LogBasic("Stopped watching window %s for its stalled queued %s: it left the queue", shortWindowID(window), e.id)
@@ -903,7 +1010,7 @@ func (d *Daemon) watchStalledQueue(sess *Session, window string, e *queueEntry, 
 	q.mu.Lock()
 	settled := false
 	if pq := q.panes[window]; pq != nil && !pq.delivering && len(pq.entries) > 0 && pq.entries[0] == e && e.state == queueStalled {
-		if e.submitted > 0 {
+		if e.submitted > 0 || e.delivery != nil {
 			q.sent.took(e.id)
 		}
 		q.removeLocked(window, pq, func(x *queueEntry) bool { return x == e })
@@ -917,12 +1024,16 @@ func (d *Daemon) watchStalledQueue(sess *Session, window string, e *queueEntry, 
 		return
 	}
 	LogBasic("Window %s took its stalled queued %s late, by %s", shortWindowID(window), e.id, gate.taken)
-	if e.done != nil && e.submitted > 0 {
+	if e.done != nil && (e.submitted > 0 || e.delivery != nil) {
 		e.done(PromptSent)
 	} else if e.done != nil {
 		e.done(queueRefused)
 	}
-	d.attention.closeNotice(sess.Name(), window, summary)
+	if e.delivery != nil && e.delivery.pos.legacy() {
+		d.attention.closeLegacy(sess.Name(), window, e.id)
+	} else {
+		d.attention.closeNotice(sess.Name(), window, summary)
+	}
 	d.publishQueued(window)
 }
 

@@ -1064,6 +1064,8 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 			}
 			return inputHeld(d.beforePaste(sess, window, use, proof))
 		})
+		target, ok := findWindowState(sess.GetState(), window)
+		var id string
 		ctx = withSubmitGuard(ctx, func() *verbError {
 			if verr := checkAccess(); verr != nil {
 				return verr
@@ -1078,24 +1080,23 @@ func (d *Daemon) verbSendText(cs *connState, params json.RawMessage) (any, *verb
 				return verr
 			}
 			d.refreshPromptGate(sess, gate, proof)
+			if ok && isAgentWindow(target) && strings.TrimSpace(p.Text) != "" {
+				id = d.notePrompt(sess, window, p.Text)
+			}
 			return nil
 		})
-		target, ok := findWindowState(sess.GetState(), window)
 		if p.Wait && (!ok || proof.pty != pty || target.PTYID != pty.ID || !fanReadyStates[gate.startState.Name()] || target.AgentState != gate.startState) {
 			return nil, inputHeld("the pane changed")
 		}
 		d.noteTyped(pty, []byte(p.Text+"\r"))
-		out, id := map[string]any{"type": "ok", "window": window}, ""
-		if ok && isAgentWindow(target) && strings.TrimSpace(p.Text) != "" {
-			id = d.notePrompt(sess, window, p.Text)
-			out["id"] = id
-		}
+		out := map[string]any{"type": "ok", "window": window}
 		at, err := submitPrompt(ctx, pty, p.Text, d.inputProfileFor(sess, window))
 		if err != nil {
 			d.queue.sent.forget(id)
 			return nil, ptyWriteError(err)
 		}
 		if id != "" {
+			out["id"] = id
 			gate.markSubmitted(at)
 			if p.Wait {
 				if verr := d.confirmPrompt(sess, proof, gate, id); verr != nil {
@@ -1669,6 +1670,7 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 		if cs != nil && !cs.viaLink {
 			p.Activity.reporterPID = cs.peerPID
 		}
+		p.Activity.conversation, p.Activity.harness = p.AgentSessionID, p.Harness
 		d.recordAgentActivity(sess, windowID, p.Activity, effective)
 		recorded = true
 	} else if created {
@@ -1820,6 +1822,7 @@ func (d *Daemon) verbReportAgentActivity(cs *connState, params json.RawMessage) 
 	}
 	recorded := false
 	if reason == "" {
+		p.Activity.conversation, p.Activity.harness = p.AgentSessionID, p.Harness
 		recorded = d.recordAgentActivity(sess, windowID, p.Activity, state)
 	}
 	out := map[string]any{

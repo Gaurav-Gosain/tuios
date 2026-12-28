@@ -13,7 +13,7 @@ func upgradeWindowRecords(t *testing.T, d *Daemon) {
 	var out, in handoffDaemon
 	d.handoffWindowRecords(&out)
 	roundTripJSON(t, out, &in)
-	d.childWaits, d.protoTurns, d.leadMail, d.replyHistory = childWaitTable{}, protocolTurns{}, nil, replyHistory{}
+	d.childWaits, d.protoTurns, d.leadMail, d.replyHistory = childWaitTable{clock: d.clock}, protocolTurns{}, nil, replyHistory{}
 	d.restoreWindowRecords(in)
 }
 
@@ -40,6 +40,7 @@ func TestAnUpgradeDoesNotTellTheLeadTwice(t *testing.T) {
 // the next prompt with the same words reaches the lead.
 func TestAnUpgradeEndsAPausedWait(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "two")
+	clock := newStepClock(f.d, f.sess)
 	f.let("tools")
 	f.d.childWaitLook(f.window)
 	f.mailOf(1)
@@ -48,11 +49,13 @@ func TestAnUpgradeEndsAPausedWait(t *testing.T) {
 	if f.d.childWaits.holds(f.window) || f.d.childWaits.count.Load() != 1 {
 		t.Fatal("the paused wait did not come back paused")
 	}
-	for end := time.Now().Add(2 * childEndSettle * testDeadlineScale); f.d.childWaits.count.Load() != 0; time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatal("the paused wait never ended after the upgrade")
-		}
+	clock.step(childEndSettle - 3*time.Second)
+	time.Sleep(100 * time.Millisecond)
+	if f.d.childWaits.count.Load() != 1 {
+		t.Fatal("the paused wait ended before its time")
 	}
+	clock.step(3 * time.Second)
+	eventually(t, "the paused wait ends after the upgrade", childEndSettle/2, func() bool { return f.d.childWaits.count.Load() == 0 })
 }
 
 // TestAnUpgradeKeepsTheMailThreadOfALead: the messages about the answers of

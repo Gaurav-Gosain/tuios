@@ -107,3 +107,56 @@ func TestUnknownKeybindActionIsNamed(t *testing.T) {
 	}
 	alive(t, term, "after config apply with an unknown action")
 }
+
+// TestBoundUserActionIsNotReported is issue #3230. A user:NAME bound in a
+// keybinding table works when an [[actions]] or a command entry has NAME, so
+// tuios config apply must not say that it is not an action.
+//
+// How this could pass wrongly: the warnings could be gone altogether. So the
+// same file binds user:helo, which no entry has, and user:broken, whose entry
+// tuios ignores, and both must be named.
+func TestBoundUserActionIsNotReported(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, `[keybindings.window_management]
+"user:hello" = ["f5"]
+"user:top" = ["f6"]
+"user:helo" = ["f7"]
+"user:broken" = ["f8"]
+
+[[actions]]
+name = "hello"
+run = ["true"]
+in = "silent"
+
+[[actions]]
+name = "broken"
+action = "no_such_action"
+
+[[keybindings.command]]
+key = "prefix+y"
+type = "shell"
+command = "true"
+description = "top"
+`)
+	killDaemon(t, base)
+
+	term := startIn(t, base, startOpts{args: []string{"new", "e2e-user-action"}})
+	if err := term.WaitForText(welcomeHint, bootTimeout); err != nil {
+		t.Fatalf("tuios never booted: %v\n%s", err, term.Snapshot())
+	}
+	out, err := tuiosCLI(t, base, "config", "apply")
+	if err != nil {
+		t.Fatalf("tuios config apply: %v\n%s", err, out)
+	}
+	for _, name := range []string{"user:helo", "user:broken"} {
+		if !strings.Contains(out, name+" is not an action") {
+			t.Fatalf("ASSERTION: tuios config apply does not name %s:\n%s", name, out)
+		}
+	}
+	for _, name := range []string{"user:hello", "user:top"} {
+		if strings.Contains(out, name+" is not an action") {
+			t.Fatalf("ASSERTION: tuios config apply names %s, a working action:\n%s", name, out)
+		}
+	}
+	alive(t, term, "after config apply with bound user actions")
+}

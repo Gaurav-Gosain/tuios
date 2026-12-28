@@ -175,7 +175,7 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 	if _, ok := msg.(tea.SuspendMsg); ok && m.RemoteClient {
 		return tea.ResumeMsg{}
 	}
-	if _, ok := msg.(tea.SuspendMsg); ok && m.screen != nil {
+	if _, ok := msg.(tea.SuspendMsg); ok && (m.screen != nil || m.stringConsole != nil) {
 		m.releaseScreen()
 	}
 

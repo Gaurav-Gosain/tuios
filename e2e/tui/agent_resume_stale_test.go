@@ -88,9 +88,17 @@ argv = ["echo", "resumed-{session_id}"]
 		t.Fatalf("open the Inbox: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		text := s.Text()
-		return strings.Contains(text, "echo resumed-"+convs["e2e-stale-c"]) &&
-			!strings.Contains(text, "echo resumed-"+convs["e2e-stale-a"]) && !strings.Contains(text, "echo resumed-"+convs["e2e-stale-b"])
+		_, rows := s.Size()
+		for r := 0; r+2 < rows; r++ {
+			if !strings.HasPrefix(strings.TrimSpace(fleetCol(s, r)), "Needs you  1 ") {
+				continue
+			}
+			_, place, ok := strings.Cut(s.Line(r+1), "echoer")
+			return ok && strings.HasPrefix(strings.TrimSpace(place), "e2e-stale-c ") &&
+				strings.Contains(fleetCol(s, r+2), "Resume  No recorded activity") &&
+				!strings.Contains(s.Text(), "echo resumed-")
+		}
+		return false
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the Inbox does not show the one offer left: %v\n%s", err, term.Snapshot())
 	}

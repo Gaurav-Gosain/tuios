@@ -14,40 +14,58 @@ import (
 
 const endedShown = 9
 
-func foldEnded(rows []ckRow) []ckRow {
-	first := map[string]int{}
-	out := rows[:0:0]
-	for _, r := range rows {
-		it := r.item
-		if !r.hasItem || it.Kind != session.AttentionResume || it.Batch == "" || it.Host != "" {
-			out = append(out, r)
-			continue
-		}
-		at, ok := first[it.Batch]
-		if !ok {
-			first[it.Batch] = len(out)
-			r.batch = []session.AttentionItem{it}
-			out = append(out, r)
-			continue
-		}
-		out[at].batch = append(out[at].batch, it)
+func (r ckRow) itemOrBatch() bool {
+	return r.hasItem || r.kind == ckRowBatch
+}
+
+func (r ckRow) resumeBatchID() string {
+	if !r.hasItem || r.agent >= 0 || r.item.Kind != session.AttentionResume || r.item.Host != "" || len(r.item.LeftOut) != 0 {
+		return ""
 	}
-	for _, at := range first {
-		r := &out[at]
-		if len(r.batch) < 2 {
-			r.batch = nil
+	return r.item.Batch
+}
+
+func groupEnded(rows []ckRow) []ckRow {
+	groups := map[string][]ckRow{}
+	for _, r := range rows {
+		if id := r.resumeBatchID(); id != "" {
+			groups[id] = append(groups[id], r)
+		}
+	}
+	if len(groups) == 0 {
+		return rows
+	}
+	out := make([]ckRow, 0, len(rows)+len(groups))
+	for _, r := range rows {
+		id := r.resumeBatchID()
+		if id == "" {
+			out = append(out, r)
 			continue
 		}
-		sortx.SortFunc(r.batch, func(a, b session.AttentionItem) int {
-			if risky := len(a.RiskyFlags) > 0; risky != (len(b.RiskyFlags) > 0) {
+		members := groups[id]
+		if len(members) == 0 {
+			continue
+		}
+		delete(groups, id)
+		if len(members) == 1 {
+			out = append(out, r)
+			continue
+		}
+		sortx.SortFunc(members, func(a, b ckRow) int {
+			if risky := len(a.item.RiskyFlags) > 0; risky != (len(b.item.RiskyFlags) > 0) {
 				if risky {
 					return -1
 				}
 				return 1
 			}
-			return strings.Compare(inboxWho(a), inboxWho(b))
+			return strings.Compare(inboxWho(a.item), inboxWho(b.item))
 		})
-		r.kind, r.agent, r.key = ckRowItem, -1, "b:"+r.batch[0].Batch
+		batch := make([]session.AttentionItem, len(members))
+		for i, member := range members {
+			batch[i] = member.item
+		}
+		out = append(out, ckRow{kind: ckRowBatch, group: r.group, agent: -1, key: "b:" + id, item: batch[0], batch: batch})
+		out = append(out, members...)
 	}
 	return out
 }
@@ -181,10 +199,19 @@ func (m *OS) endedOneDetail(it session.AttentionItem, width int) []string {
 	case failed:
 		add(printableTitle("The agent did not start"+rest) + ". Its pane shows why.")
 	case it.Ended != "":
-		add("The agent ended: " + printableTitle(it.Ended) + ".")
+		reason := printableTitle(it.Ended)
+		if rest, ok := strings.CutPrefix(reason, "it "); ok {
+			add("The agent " + rest + ".")
+		} else {
+			add(capitalize(reason) + ".")
+		}
 	}
 	if len(it.LeftOut) > 0 {
-		add("tuios omits an option of its first start. Resume all does not start this agent.")
+		which := "one option"
+		if len(it.LeftOut) > 1 {
+			which = "these options"
+		}
+		add("tuios cannot restore " + which + " of its first start: " + printableTitle(strings.Join(it.LeftOut, ", ")) + ".")
 	}
 	if it.NewPane {
 		add(resumeNewPaneWords)

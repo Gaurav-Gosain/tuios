@@ -200,7 +200,7 @@ jobs:
   nix-vendor-hash:
     name: nix-vendor-hash
     needs: [changes, suite]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.nix == 'true') }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' && (needs.changes.outputs.nix == 'true' || github.ref == 'refs/heads/main') }}
     uses: ./.github/workflows/nix-vendor-hash.yml
 
   # The one check of this workflow that the main ruleset and the merge queue

@@ -1721,24 +1721,25 @@ func getDefaultSidebarKeybinds() map[string][]string {
 // The actions of the Inbox, the prompt open over it and the mailbox, named
 // once so the input path, the key hints and the defaults cannot drift apart.
 const (
-	ActionInboxDown      = "inbox_down"
-	ActionInboxUp        = "inbox_up"
-	ActionInboxPageDown  = "inbox_page_down"
-	ActionInboxPageUp    = "inbox_page_up"
-	ActionInboxFirst     = "inbox_first"
-	ActionInboxLast      = "inbox_last"
-	ActionInboxGo        = "inbox_go"
-	ActionInboxPeek      = "inbox_peek"
-	ActionInboxDismiss   = "inbox_dismiss"
-	ActionInboxReply     = "inbox_reply"
-	ActionInboxResume    = "inbox_resume"
-	ActionInboxPassOn    = "inbox_pass_on"
-	ActionInboxLetLead   = "inbox_let_lead"
-	ActionInboxTrustRepo = "inbox_trust_repo"
-	ActionInboxFilter    = "inbox_filter"
-	ActionInboxSelect    = "inbox_select"
-	ActionInboxMailbox   = "inbox_mailbox"
-	ActionInboxClose     = "inbox_close"
+	ActionInboxDown       = "inbox_down"
+	ActionInboxUp         = "inbox_up"
+	ActionInboxPageDown   = "inbox_page_down"
+	ActionInboxPageUp     = "inbox_page_up"
+	ActionInboxFirst      = "inbox_first"
+	ActionInboxLast       = "inbox_last"
+	ActionInboxGo         = "inbox_go"
+	ActionInboxPeek       = "inbox_peek"
+	ActionInboxDismiss    = "inbox_dismiss"
+	ActionInboxClearEnded = "inbox_clear_ended"
+	ActionInboxReply      = "inbox_reply"
+	ActionInboxResume     = "inbox_resume"
+	ActionInboxPassOn     = "inbox_pass_on"
+	ActionInboxLetLead    = "inbox_let_lead"
+	ActionInboxTrustRepo  = "inbox_trust_repo"
+	ActionInboxFilter     = "inbox_filter"
+	ActionInboxSelect     = "inbox_select"
+	ActionInboxMailbox    = "inbox_mailbox"
+	ActionInboxClose      = "inbox_close"
 	// ActionInboxWrite opens the reply editor for the selected agent: tab,
 	// where the next words go. It took tab from inbox_agents, which
 	// switched the Inbox to the agents view before the Inbox became it.
@@ -1757,7 +1758,8 @@ const (
 	ActionInboxNewAgent    = "inbox_new_agent"
 	// ActionInboxSettle settles the selected agent, or every marked one: it
 	// goes to the Settled shelf until it needs the person again.
-	ActionInboxSettle = "inbox_settle"
+	ActionInboxSettle    = "inbox_settle"
+	ActionInboxKeepDraft = "inbox_keep_draft"
 	// ActionInboxCompare opens the comparison of the attempts of the fan
 	// under the cursor.
 	ActionInboxCompare = "inbox_compare"
@@ -1807,6 +1809,7 @@ const (
 	// The focus\'s tabs, every line of every thread card, and the group fold.
 	ActionInboxTabPrev = "inbox_tab_prev"
 	ActionInboxTabNext = "inbox_tab_next"
+	ActionInboxRefresh = "inbox_refresh"
 	ActionInboxExpand  = "inbox_expand"
 	ActionInboxFold    = "inbox_fold"
 	// ActionInboxPin pins the agent under the cursor to the top of its
@@ -1881,7 +1884,7 @@ const (
 )
 
 func getDefaultInboxKeybinds() map[string][]string {
-	return parseKeybindTable("inbox_down\tj\tdown\ninbox_up\tk\tup\ninbox_page_down\tpgdown\ninbox_page_up\tpgup\ninbox_first\tg\thome\ninbox_last\tG\tend\ninbox_go\tenter\ninbox_peek\tspace\ninbox_dismiss\td\tdelete\ninbox_reply\tr\ninbox_resume\ty\ninbox_pass_on\tp\ninbox_let_lead\tY\ninbox_trust_repo\tE\ninbox_filter\tf\ninbox_select\t/\ninbox_mailbox\tm\ninbox_close\tq\ninbox_escape\tesc\ninbox_write\ti\ninbox_region_next\ttab\ninbox_region_prev\tshift+tab\ninbox_next_needs\tN\ninbox_list_narrower\t<\ninbox_list_wider\t>\ninbox_side\tw\ninbox_zoom\tZ\ninbox_sort\ts\ninbox_view_pane\tctrl+]\ninbox_review\tv\ninbox_snooze\tz\ninbox_undo\tu\ninbox_show_snoozed\tS\ninbox_settle\tD\ninbox_deny_reason\tR\ninbox_new_agent\tn\ninbox_compare\tc\ninbox_board\tb\ninbox_map\tO\ninbox_take\tt\ninbox_ship\tM\ninbox_stage_prev\tH\tshift+left\ninbox_stage_next\tL\tshift+right\ninbox_board_layout\tB\ninbox_dispatch_mode\tctrl+t\ninbox_dispatch_pause\tctrl+x\ninbox_view_list\t\\\ninbox_artifact\to\ninbox_detail_down\tJ\tctrl+d\ninbox_detail_up\tK\tctrl+u\ninbox_allow\ta\ninbox_allow_always\tA\ninbox_reject\tX\ninbox_open\tl\tright\ninbox_back\th\tleft\ninbox_help\t?\ninbox_mark\tx\ninbox_mark_all\t*\ninbox_tab_prev\t[\ninbox_tab_next\t]\ninbox_expand\te\ninbox_fold\tF\ninbox_pin\tP\ninbox_code_wrap\tW\ninbox_code_left\t(\ninbox_code_right\t)\ninbox_code_copy\tC\ninbox_block_source\tV\ninbox_block_picture\tT\ninbox_prompt_prev\t{\ninbox_prompt_next\t}\ninbox_child\t.\ninbox_jump_back\tctrl+o")
+	return parseKeybindTable("inbox_down\tj\tdown\ninbox_up\tk\tup\ninbox_page_down\tpgdown\ninbox_page_up\tpgup\ninbox_first\tg\thome\ninbox_last\tG\tend\ninbox_go\tenter\ninbox_peek\tspace\ninbox_dismiss\td\tdelete\ninbox_clear_ended\t-\ninbox_reply\tr\ninbox_resume\ty\ninbox_pass_on\tp\ninbox_let_lead\tY\ninbox_trust_repo\tE\ninbox_filter\tf\ninbox_select\t/\ninbox_mailbox\tm\ninbox_close\tq\ninbox_escape\tesc\ninbox_write\ti\ninbox_region_next\ttab\ninbox_region_prev\tshift+tab\ninbox_next_needs\tN\ninbox_list_narrower\t<\ninbox_list_wider\t>\ninbox_side\tw\ninbox_zoom\tZ\ninbox_sort\ts\ninbox_view_pane\tctrl+]\ninbox_review\tv\ninbox_snooze\tz\ninbox_undo\tu\ninbox_show_snoozed\tS\ninbox_settle\tD\ninbox_keep_draft\tctrl+k\ninbox_deny_reason\tR\ninbox_new_agent\tn\ninbox_compare\tc\ninbox_board\tb\ninbox_map\tO\ninbox_take\tt\ninbox_ship\tM\ninbox_stage_prev\tH\tshift+left\ninbox_stage_next\tL\tshift+right\ninbox_board_layout\tB\ninbox_dispatch_mode\tctrl+t\ninbox_dispatch_pause\tctrl+x\ninbox_view_list\t\\\ninbox_artifact\to\ninbox_detail_down\tJ\tctrl+d\ninbox_detail_up\tK\tctrl+u\ninbox_allow\ta\ninbox_allow_always\tA\ninbox_reject\tX\ninbox_open\tl\tright\ninbox_back\th\tleft\ninbox_help\t?\ninbox_mark\tx\ninbox_mark_all\t*\ninbox_tab_prev\t[\ninbox_tab_next\t]\ninbox_refresh\tf5\ninbox_expand\te\ninbox_fold\tF\ninbox_pin\tP\ninbox_code_wrap\tW\ninbox_code_left\t(\ninbox_code_right\t)\ninbox_code_copy\tC\ninbox_block_source\tV\ninbox_block_picture\tT\ninbox_prompt_prev\t{\ninbox_prompt_next\t}\ninbox_child\t.\ninbox_jump_back\tctrl+o")
 }
 
 // The actions of the Copies panel, named once so the input path, the key
@@ -3195,9 +3198,11 @@ var yieldingDefaults = map[string]bool{
 	"inbox_back":           true,
 	"inbox_help":           true,
 	"inbox_mark":           true,
+	ActionInboxClearEnded:  true,
 	"inbox_mark_all":       true,
 	"inbox_tab_prev":       true,
 	"inbox_tab_next":       true,
+	"inbox_refresh":        true,
 	"inbox_expand":         true,
 	"inbox_fold":           true,
 	"inbox_code_wrap":      true,
@@ -3252,16 +3257,25 @@ type YieldedDefault struct {
 
 func yieldTakenDefaults(section string, target, defaults map[string][]string) []YieldedDefault {
 	var out []YieldedDefault
+	var presses map[string][]string
 	for action := range yieldingDefaults {
 		if _, named := target[action]; named {
 			continue
 		}
 		for _, key := range defaults[action] {
-			for other, keys := range target {
-				if other == action || !slices.ContainsFunc(keys, func(k string) bool { return sameKeyPress(k, key) }) {
-					continue
+			if presses == nil {
+				presses = make(map[string][]string, len(target))
+				for other, keys := range target {
+					for _, k := range keys {
+						presses[other] = append(presses[other], keySpellings(k)...)
+					}
 				}
-				out = append(out, YieldedDefault{Section: section, Action: action, Key: key, TakenBy: other})
+			}
+			aliases := keySpellings(key)
+			for other, keys := range presses {
+				if slices.ContainsFunc(aliases, func(k string) bool { return slices.Contains(keys, k) }) {
+					out = append(out, YieldedDefault{Section: section, Action: action, Key: key, TakenBy: other})
+				}
 			}
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
@@ -27,6 +28,7 @@ func (f *jobFixture) paints(rows ...string) {
 // the first look.
 func TestASignInScreenOfALoadIsNoSignIn(t *testing.T) {
 	f := newJobFixture(t)
+	clock := newStepClock(f.d, f.sess)
 	runInPane(t, f.d, f.sess, f.window, "exec sleep 600")
 	signIn := []string{"Welcome to Antigravity CLI", "", "Sign in with Google to continue."}
 	f.paints(signIn...)
@@ -34,17 +36,24 @@ func TestASignInScreenOfALoadIsNoSignIn(t *testing.T) {
 		t.Fatal("the first look at a sign-in screen asks the person")
 	}
 	f.screen(false)
-	time.Sleep(signInSettle + 500*time.Millisecond)
+	clock.step(signInSettle)
+	time.Sleep(500 * time.Millisecond)
 	if got := f.now().AgentState; got == AgentStateNeedsInput {
 		t.Fatal("the agent is at its prompt, and it reads needs_input")
 	}
 	began := time.Now()
 	f.paints(signIn...)
+	clock.step(signInSettle - 3*time.Second)
+	time.Sleep(300 * time.Millisecond)
+	if asks := f.now().AgentState == AgentStateNeedsInput; asks && clock.since(began) < signInSettle {
+		t.Fatal("a sign-in screen asks the person before it stays")
+	}
+	clock.step(3 * time.Second)
 	eventually(t, "a sign-in screen that stays asks the person", signInSettle+5*time.Second*testDeadlineScale, func() bool {
 		return f.now().AgentState == AgentStateNeedsInput
 	})
-	if w := f.now(); agentBlockedBy(w) != harness.PromptKindAuth || time.Since(began) < signInSettle {
-		t.Errorf("after %v the agent waits on %q", time.Since(began), agentBlockedBy(w))
+	if w := f.now(); agentBlockedBy(w) != harness.PromptKindAuth || clock.since(began) < signInSettle {
+		t.Errorf("after %v the agent waits on %q", clock.since(began), agentBlockedBy(w))
 	}
 }
 
@@ -55,6 +64,7 @@ func TestASignInScreenOfALoadIsNoSignIn(t *testing.T) {
 // Negative control: with goOn not called, the lead gets a mail after the gap.
 func TestALeadHearsOnceOfAPromptForThePerson(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "tool")
+	clock := newStepClock(f.d, f.sess)
 	report := func(state AgentState, kind string) {
 		t.Helper()
 		if _, _, err := f.sess.ApplyAgentReport(f.window, AgentReport{State: state, Kind: kind, Message: "Bash: ls", Source: AgentSourceReport, Harness: "claude-code"}); err != nil {
@@ -69,11 +79,14 @@ func TestALeadHearsOnceOfAPromptForThePerson(t *testing.T) {
 	if got := f.leadMail(); len(got) != 0 {
 		t.Fatalf("the lead has %d messages while the prompt comes and goes: %+v", len(got), got)
 	}
+	clock.step(childUnreadAfter)
 	f.mailOf(1)
 	report(AgentStateIdle, "")
 	time.Sleep(300 * time.Millisecond)
 	report(AgentStateNeedsInput, "approval")
-	time.Sleep(childUnreadAfter + time.Second)
+	time.Sleep(300 * time.Millisecond)
+	clock.step(childUnreadAfter)
+	time.Sleep((childLookTries + 2) * childLookEvery)
 	if got := f.leadMail(); len(got) != 1 {
 		t.Errorf("%d messages for one prompt that only the person answers: %+v", len(got), got)
 	}
@@ -151,24 +164,26 @@ func TestALimitIsToldOncePerReset(t *testing.T) {
 // Negative control: with the wait of goneLeft left at newsGather, the first
 // mail goes out before the end is known.
 func TestAnAgentThatEndsIsToldOnce(t *testing.T) {
-	var told atomic.Int32
-	ends := agentEndTable{tell: func(newsLead, uint64) { told.Add(1) }}
-	lead := newsLead{ref: PaneRef{Session: "crew", Window: "lead"}}
-	ends.add(lead, time.Now(), nil, childNews{window: "w", gone: goneLeft})
-	time.Sleep(newsGather + 500*time.Millisecond)
-	if n := told.Load(); n != 0 {
-		t.Fatal("the lead hears that the agent left before tuios knows why")
-	}
-	ends.add(lead, time.Now(), []agentEnd{{window: "w", why: "it was killed (signal 9)"}}, childNews{})
-	eventually(t, "the mail goes out", agentEndLongest*testDeadlineScale, func() bool { return told.Load() == 1 })
-	if b, _ := ends.take(lead.key(), 0); b == nil || len(b.ends) != 1 || len(b.news) != 1 {
-		t.Errorf("the one mail does not hold both: %+v", b)
-	}
-	ends.add(lead, time.Now(), []agentEnd{{window: "v", why: "it was killed (signal 9)"}}, childNews{})
-	began := time.Now()
-	ends.add(lead, began, nil, childNews{window: "v", gone: goneLeft})
-	eventually(t, "the mail about an end that is known goes out", agentEndLongest*testDeadlineScale, func() bool { return told.Load() == 2 })
-	if d := time.Since(began); d > agentEndLongest {
-		t.Errorf("an end that is known waits %v", d)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		var told atomic.Int32
+		ends := agentEndTable{tell: func(newsLead, uint64) { told.Add(1) }}
+		lead := newsLead{ref: PaneRef{Session: "crew", Window: "lead"}}
+		ends.add(lead, time.Now(), nil, childNews{window: "w", gone: goneLeft})
+		time.Sleep(newsGather + 500*time.Millisecond)
+		if n := told.Load(); n != 0 {
+			t.Fatal("the lead hears that the agent left before tuios knows why")
+		}
+		ends.add(lead, time.Now(), []agentEnd{{window: "w", why: "it was killed (signal 9)"}}, childNews{})
+		eventually(t, "the mail goes out", agentEndLongest*testDeadlineScale, func() bool { return told.Load() == 1 })
+		if b, _ := ends.take(lead.key(), 0); b == nil || len(b.ends) != 1 || len(b.news) != 1 {
+			t.Errorf("the one mail does not hold both: %+v", b)
+		}
+		ends.add(lead, time.Now(), []agentEnd{{window: "v", why: "it was killed (signal 9)"}}, childNews{})
+		began := time.Now()
+		ends.add(lead, began, nil, childNews{window: "v", gone: goneLeft})
+		eventually(t, "the mail about an end that is known goes out", agentEndLongest*testDeadlineScale, func() bool { return told.Load() == 2 })
+		if d := time.Since(began); d > agentEndLongest {
+			t.Errorf("an end that is known waits %v", d)
+		}
+	})
 }

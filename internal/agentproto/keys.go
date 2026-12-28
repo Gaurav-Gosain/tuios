@@ -47,6 +47,9 @@ func TurnInput(turn, text string) []byte {
 const maxPaste = 1 << 20
 
 type keyParser struct {
+	codex     bool
+	prefix    []byte
+	discard   int
 	state     int
 	seq       []byte
 	pending   []byte
@@ -64,8 +67,14 @@ const (
 )
 
 func (p *keyParser) feed(b []byte) []key {
-	var out []key
+	return p.decode(b, nil, p.codex)
+}
+
+func (p *keyParser) decode(b []byte, out []key, codex bool) []key {
 	for _, c := range b {
+		if codex && p.filterQueue(c, &out) {
+			continue
+		}
 		switch p.state {
 		case stPaste:
 			if p.paste.Len() < maxPaste+len(pasteEnd) {

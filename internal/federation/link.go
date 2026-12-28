@@ -174,15 +174,16 @@ type link struct {
 	settled     chan struct{}
 	settledOnce sync.Once
 
-	wake       chan struct{}
-	probe      chan struct{}
-	lastProbe  time.Time
-	asked      bool
-	lossNote   string
-	fresh      bool
-	eagerUntil time.Time
-	waiting    bool
-	ask        chan chan struct{}
+	wake                  chan struct{}
+	probe                 chan struct{}
+	lastProbe             time.Time
+	viewProbe, retryProbe bool
+	asked                 bool
+	lossNote              string
+	fresh                 bool
+	eagerUntil            time.Time
+	waiting               bool
+	ask                   chan chan struct{}
 }
 
 func newLink(h Host, opts Options) *link {
@@ -427,6 +428,8 @@ func (l *link) retry() {
 		recent = !l.lastProbe.IsZero() && now.Sub(l.lastProbe) < retryMinGap
 		if !recent {
 			l.lastProbe = now
+			l.retryProbe = true
+			poke(l.probe)
 		}
 	}
 	l.mu.Unlock()
@@ -434,9 +437,7 @@ func (l *link) retry() {
 	case recent && !up:
 		time.AfterFunc(retryMinGap-since, func() { poke(l.wake) })
 	case recent:
-	case up:
-		poke(l.probe)
-	default:
+	case !up:
 		poke(l.wake)
 	}
 }
@@ -624,11 +625,8 @@ func (l *link) serve(ctx context.Context, m linkStreams, x11Off string, closed <
 	if l.host.ForwardX11 {
 		l.offerX11(ctx, m, x11Off)
 	}
+	l.takeProbes()
 	l.set(StatusUp, "The host is answering.", "")
-	select {
-	case <-l.probe:
-	default:
-	}
 	go l.heartbeat(ctx, m, closed, closeAll, newSleepWatch().slept)
 
 	select {

@@ -294,13 +294,17 @@ func (mod *crewModel) order() []int {
 	return out
 }
 
-func (g crewGroup) all() []int {
-	if g.head < 0 {
-		return g.members
+func (g crewGroup) all() []int { return crewIDs(g.head, g.members) }
+
+//go:noinline
+func crewIDs(head int, members []int) []int {
+	if head < 0 {
+		return members
 	}
-	return append([]int{g.head}, g.members...)
+	return append([]int{head}, members...)
 }
 
+//go:noinline
 func (mod *crewModel) counts(ids []int) (n [crewClasses]int) {
 	for _, i := range ids {
 		n[mod.nodes[i].class]++
@@ -308,6 +312,7 @@ func (mod *crewModel) counts(ids []int) (n [crewClasses]int) {
 	return n
 }
 
+//go:noinline
 func (mod *crewModel) load(ids []int) (cpu float64, mem int64, measured bool) {
 	for _, i := range ids {
 		n := &mod.nodes[i]

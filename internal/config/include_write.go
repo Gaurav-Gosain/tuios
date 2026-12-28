@@ -128,7 +128,7 @@ func parseLayeredOpts(lc *LayeredConfig, skipKeybinds bool) (*UserConfig, error)
 	}
 	warnings := append([]string(nil), lc.Warnings...)
 	warnings = append(warnings, UnknownKeybindTables(lc)...)
-	warnings = append(warnings, UnknownKeybindActions(lc)...)
+	warnings = append(warnings, UnknownKeybindActions(lc, cfg)...)
 	cfg.LoadWarnings = append(warnings, StartupLayoutWarnings(lc, cfg)...)
 	return cfg, nil
 }

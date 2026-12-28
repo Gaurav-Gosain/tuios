@@ -359,7 +359,13 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 
 	added := make(chan struct{})
 	var addedOnce sync.Once
-	markAdded := func() { addedOnce.Do(func() { close(added) }) }
+	s.startingWindows.Store(windowID, added)
+	markAdded := func() {
+		addedOnce.Do(func() {
+			s.startingWindows.Delete(windowID)
+			close(added)
+		})
+	}
 	defer markAdded()
 	if onExit != nil {
 		exit := onExit

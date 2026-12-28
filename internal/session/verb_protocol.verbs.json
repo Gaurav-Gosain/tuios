@@ -2326,6 +2326,10 @@
       {
         "name": "host",
         "description": "One host by name, or \"local\" for this machine. Omit for every host."
+      },
+      {
+        "name": "cached",
+        "description": "Set this to true to read saved sessions without waiting for the hosts."
       }
     ],
     "returns": [
@@ -4973,6 +4977,10 @@
       {
         "name": "host",
         "description": "A host by name from the [hosts] config table, or \"local\" for this machine, which has no link and is reported up."
+      },
+      {
+        "name": "probe",
+        "description": "Supply a host name here instead of host to check an active link. This check does not request a sign-in."
       }
     ],
     "returns": [
@@ -5263,6 +5271,10 @@
       }
     ],
     "returns": [
+      {
+        "name": "wait",
+        "description": "The code is prompt_box_text for a draft or pane_too_small when the pane is too small for delivery. The since field gives the start time in Unix milliseconds."
+      },
       {
         "name": "results",
         "description": "With select: one row per pane, in session order: session, window, name, ok, and message_id and thread_id when it was sent or error (code, message, hint) when it was not. One message counts once per session for the sender's limit. Each recipient still has a separate loop check."

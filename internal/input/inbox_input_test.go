@@ -1,7 +1,9 @@
 package input
 
 import (
+	"encoding/json"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -70,5 +72,72 @@ func TestInboxKeysAreRebindable(t *testing.T) {
 	}
 	if got := o.KeybindRegistry.GetInboxKeys(config.ActionMailFocusPane); len(got) != 1 || got[0] != "p" {
 		t.Errorf("the mailbox's focus key reads back as %v", got)
+	}
+}
+
+func TestInboxKeepDraftKey(t *testing.T) {
+	o := reachInboxDraftOS(t)
+	called := false
+	o.SetInboxVerbCaller(func(verb string, params map[string]any, _ time.Duration) (json.RawMessage, error) {
+		if verb != "keep-draft" || params["id"] != "1" || params["human_nonce"] != "attached" {
+			t.Fatal(verb, params)
+		}
+		called = true
+		return nil, nil
+	}, func() string { return "attached" })
+	pressRun(t, o, "ctrl+k")
+	if !called {
+		t.Fatal("Ctrl+K did not keep the draft")
+	}
+}
+
+func reachEndedOS(t *testing.T) *app.OS { return endedKeyOS(t, "-") }
+
+func endedKeyOS(t *testing.T, key string) *app.OS {
+	t.Helper()
+	o := osWithBindings(t, func(k *config.KeybindingsConfig) {
+		if key != "-" {
+			k.Inbox[config.ActionInboxClearEnded] = []string{key}
+		}
+	})
+	o.Width, o.Height = 120, 40
+	run := session.AgentRunID("lead", "codex", "conversation")
+	o.DaemonClient = session.NewTUIClient()
+	o.DaemonClient.UpdateSessionCache([]session.SessionInfo{{Name: "other", Windows: []session.WindowSummary{{ID: "lead", AgentRun: run}}}})
+	o.Inbox.Live = true
+	o.Inbox.Items = []session.AttentionItem{{ID: "7", Kind: session.AttentionResume, Session: "local", Window: "child", AgentSessionID: "child-id", LeadRun: run, Ended: "it ended with exit status 1", Since: 1}}
+	o.OpenInbox("")
+	o.CockpitSync()
+	return o
+}
+
+func TestEndedKeyHidesAndRestoresTheRow(t *testing.T) {
+	for _, key := range []string{"-", "~"} {
+		o := endedKeyOS(t, key)
+		if got := o.KeybindRegistry.Action(config.TableInbox, "D"); got != config.ActionInboxSettle {
+			t.Fatal("settle changed", got)
+		}
+		if got := o.KeybindRegistry.Action(config.TableInbox, "d"); got != config.ActionInboxDismiss {
+			t.Fatal("dismiss changed", got)
+		}
+		if o.Inbox.SelectedID != "7" {
+			t.Fatal("missing offer", o.Inbox.SelectedID)
+		}
+		if key != "-" {
+			o, _ = HandleKeyPress(press("-"), o)
+			if o.Inbox.SelectedID != "7" {
+				t.Fatal("old key still active")
+			}
+		}
+		o, _ = HandleKeyPress(press(key), o)
+		o.CockpitSync()
+		if o.Inbox.SelectedID != "" || len(o.Inbox.Items) != 1 {
+			t.Fatal("clear", key, o.Inbox.SelectedID)
+		}
+		o, _ = HandleKeyPress(press("u"), o)
+		o.CockpitSync()
+		if o.Inbox.SelectedID != "7" {
+			t.Fatal("undo", o.Inbox.SelectedID)
+		}
 	}
 }

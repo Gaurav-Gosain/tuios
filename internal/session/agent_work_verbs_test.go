@@ -30,6 +30,7 @@ var agentWorkVerbTable = []struct {
 	{"queue-prompt", scopeWrite, []string{config.LinkAllowWrite}, true},
 	{"cancel-queued", scopeWrite, []string{config.LinkAllowWrite}, false},
 	{"verify-fan", scopeLaunch, []string{config.LinkAllowOpen, config.LinkAllowWrite}, false},
+	{"keep-draft", scopeDeny, []string{config.LinkAllowWrite}, true},
 	{"keep-fan", scopeDeny, []string{config.LinkAllowWrite}, false},
 	{"mark-attention", scopeDeny, []string{config.LinkAllowWrite}, false},
 	{"set-agent-quiet", scopeDeny, []string{config.LinkAllowWrite, config.LinkAllowRespond}, false},
@@ -122,6 +123,7 @@ func TestAgentWorkVerbsAreHeldToPaneGrants(t *testing.T) {
 	} {
 		wantForbidden(t, verb+" in another session", callP(c, t, verb, params))
 	}
+	wantForbidden(t, "keep-draft", callP(c, t, "keep-draft", map[string]any{"id": "1", "human_nonce": "x"}))
 	wantForbidden(t, "keep-fan", callP(c, t, "keep-fan", map[string]any{"session": "a"}))
 	wantForbidden(t, "mark-attention", callP(c, t, "mark-attention", map[string]any{"id": "1", "action": "wake", "human_nonce": "x"}))
 

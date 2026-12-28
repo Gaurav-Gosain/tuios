@@ -23898,3 +23898,13 @@ that time. The card waits, and it then carries the project:
 
 Repeat from `e2e/tui`:
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/old/tuios go test -count=1 -v -run '^TestRunIgnoresMarks' .`.
+
+## A bound user action is not reported
+
+`TestBoundUserActionIsNotReported` binds `user:NAME` to an `[[actions]]` entry,
+to a command entry, to no entry and to an entry that tuios ignores. Run on
+2026-12-26 on Linux, pure Go backend:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The warning does not ask for user actions | `!user[name]` in `UnknownKeybindActions` cut | "tuios config apply names user:hello, a working action" | **caught** |

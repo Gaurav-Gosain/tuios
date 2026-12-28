@@ -5,6 +5,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	uv "github.com/charmbracelet/ultraviolet"
+	"tuios.dev/vt"
 )
 
 func enterVisualChar(cm *terminal.CopyMode, grid terminal.CopyGrid) {
@@ -105,7 +106,7 @@ func (s selectionShape) writeRow(text *strings.Builder, y int, cells []uv.Cell, 
 			}
 			return &cells[x]
 		})
-		writeSelectionCells(text, cells, lo, min(hi, lastPrintedCell(cells)))
+		vt.WriteSelectedCells(text, cells, lo, min(hi, lastPrintedCell(cells)))
 		if y < s.end.Y {
 			text.WriteByte('\n')
 		}
@@ -125,7 +126,7 @@ func (s selectionShape) writeRow(text *strings.Builder, y int, cells []uv.Cell, 
 	if !wraps {
 		hi = min(hi, lastPrintedCell(cells))
 	}
-	writeSelectionCells(text, cells, lo, hi)
+	vt.WriteSelectedCells(text, cells, lo, hi)
 	if y < s.end.Y && !wraps {
 		text.WriteByte('\n')
 	}
@@ -185,32 +186,6 @@ func lastPrintedCell(cells []uv.Cell) int {
 		}
 	}
 	return -1
-}
-
-func writeSelectionCells(text *strings.Builder, cells []uv.Cell, lo, hi int) {
-	lo = max(lo, 0)
-	hi = min(hi, len(cells)-1)
-	for lo > 0 && lo <= hi && cells[lo].Width == 0 && cells[lo].Content == "" && cells[lo-1].Width > 1 {
-		lo--
-	}
-	covered := 0
-	for x := lo; x <= hi; x++ {
-		c := cells[x]
-		if covered > 0 {
-			covered--
-			if c.Content == "" {
-				continue
-			}
-		}
-		if c.Content == "" {
-			text.WriteByte(' ')
-			continue
-		}
-		text.WriteString(c.Content)
-		if c.Width > 1 {
-			covered = c.Width - 1
-		}
-	}
 }
 
 func getLineContentBounds(_ *terminal.CopyMode, grid terminal.CopyGrid, absY int) (int, int) {

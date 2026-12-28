@@ -61,7 +61,7 @@ type ReviewLiveChangedMsg struct {
 func (m *OS) reviewLiveTargets() (dirs, files []string, key string) {
 	r := &m.review
 	d := r.diff
-	if d == nil || d.Worktree == "" || d.Against != "" || r.host != "" {
+	if d == nil || d.Worktree == "" || d.Against != "" || r.host != "" || m.AttachedHost != "" {
 		return nil, nil, ""
 	}
 	root := d.Worktree

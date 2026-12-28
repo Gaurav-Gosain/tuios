@@ -4117,6 +4117,9 @@ Use `--list` to find keys from this pane, including earlier conversations.
 Copy the full key to `--turn`. A turn that continued after a compaction
 keeps its key.
 
+Use `--earlier` to include earlier messages from the agent in the same turn.
+You can combine it with `--turn` or `--answer-to`. Protocol panes supply only the final answer.
+
 tuios keeps the last 256 KiB of a long answer. It searches the last 32 MiB
 of each file. For a longer turn, it looks further back for the question.
 Protocol panes keep up to 16 turns and 1 MiB of answers until the daemon
@@ -4132,6 +4135,7 @@ tuios read-agent [window] [flags]
 - `-w, --window <id-or-name>`: Target window (default: focused)
 - `--list <n>`: Print the last N finished turns, one line each, 1 to 50
 - `--turn <key>`: Print the turn with this key, as `--list` prints it
+- `--earlier`: Include earlier messages from the agent in each turn
 - `--answer-to <id>`: Print the answer to this prompt only, or its state
 - `--wait`: With `--answer-to`, wait until the answer is there or no answer will come
 - `--timeout <ms>`: With `--wait`, the longest wait (default 300000)
@@ -4156,8 +4160,9 @@ tuios read-agent -w api --answer-to q3-7f2a41 --wait
 
 `tuios tell-agent`, `tuios queue`, `tuios send-text --submit` and `tuios send-text --enter` print an ID for the
 text that they send. The JSON result of `tuios ask-agent` has it as `id`. With
-`--answer-to`, tuios looks for that text in the conversation of the agent, at
-the time it was typed. An older answer to the same text is never printed.
+`--answer-to`, tuios checks the position in the conversation before it sends the text.
+It ignores earlier records, even if the ID matches. Without a position, it checks the text and time.
+If more than one prompt or record matches, tuios returns `unknown` without an answer.
 
 | Status | What it means | Exit status |
 | --- | --- | --- |
@@ -4166,6 +4171,7 @@ the time it was typed. An older answer to the same text is never printed.
 | `working` | The agent took the text and works on it. | 2 |
 | `not-taken` | The text was typed. The agent has not taken it. It can still be in the input box. | 2, or 3 when time does not help |
 | `asks` | The agent waits on a prompt. Read it with `tuios peek-prompt`. | 3 |
+| `unknown` | The conversation does not identify this prompt. Check the turns with `tuios read-agent --list 10`. | 3 |
 | `unclear` | The agent took a text, but its conversation does not have this one. | 3 |
 | `stopped` | The turn ended without an answer. | 4 |
 | `gone` | The pane closed, the agent left, or the text left the queue before it was typed. | 4 |
@@ -6216,7 +6222,8 @@ tuios agent-hook <harness> [event] [flags]
   the controlling terminal, then the parent processes.
 
 You do not run it by hand: `tuios integration install` writes the hooks that
-run it.
+run it. Rovo CLI's hooks you add yourself, as `tuios agent-hook rovo`: see
+[Rovo CLI](AGENT_STATE.md#rovo-cli).
 
 ### `tuios tmux-shim` and `tuios tmux`
 
@@ -9633,7 +9640,7 @@ There are three distinct versions of this, and they have different fixes:
 | --- | --- | --- |
 | "is not running" | No socket exists. The daemon has never run, or was stopped. | `tuios new` |
 | "a stale socket is left over at ..." | The daemon crashed without cleaning up. | `tuios kill-server`, which removes it |
-| "Permission denied ... socket" | The socket belongs to another user, or its mode changed. | Check `ls -l` on the path; set `XDG_RUNTIME_DIR` to a directory you own |
+| "Permission denied ... socket" | A sandbox or file permissions can block the connection. | Ask for access to the socket in the sandbox. Check the socket owner and directory permissions. |
 
 ### Two daemons on one machine
 

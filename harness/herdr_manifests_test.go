@@ -221,6 +221,10 @@ func TestHerdrManifestsIdentifyTheirProcesses(t *testing.T) {
 		{"a static binary named vibe is not claimed", ProcInfo{Comm: "vibe", Argv: []string{"vibe"}, Exe: "/usr/local/bin/vibe"}, ""},
 		{"a python script under a folder named vibe is not claimed", ProcInfo{Comm: "python3", Argv: []string{"python3", "/home/u/code/vibe/app.py"}, Exe: "/usr/bin/python3"}, ""},
 		{"a script named vibe outside mistral-vibe is not claimed", ProcInfo{Comm: "vibe", Argv: []string{"/usr/bin/python3", "/home/u/code/vibe/vibe"}, Exe: "/usr/bin/python3"}, ""},
+		{"rovo cli on macOS", ProcInfo{Comm: "atlassian_cli_ro", Argv: []string{"/Users/u/.local/share/rovo/generations/rovo-202612.18.1-4229ea141563/atlassian_cli_rovodev", "run"}, Exe: "/Users/u/.local/share/rovo/generations/rovo-202612.18.1-4229ea141563/atlassian_cli_rovodev"}, "rovo"},
+		{"rovo cli on linux", ProcInfo{Comm: "atlassian_cli_r", Argv: []string{"/home/u/.local/share/rovo/generations/rovo-202612.18.1-4229ea141563/atlassian_cli_rovodev", "run"}, Exe: "/home/u/.local/share/rovo/generations/rovo-202612.18.1-4229ea141563/atlassian_cli_rovodev"}, "rovo"},
+		{"rovo cli in an older install", ProcInfo{Comm: "atlassian_cli_r", Argv: []string{"/home/u/.local/share/rovo/current/atlassian_cli_rovodev", "run"}, Exe: "/home/u/.local/share/rovo/current/atlassian_cli_rovodev"}, "rovo"},
+		{"the rovo binary outside the rovo install is not claimed", ProcInfo{Comm: "atlassian_cli_r", Argv: []string{"/opt/acli/plugins/rovodev/atlassian_cli_rovodev", "run"}, Exe: "/opt/acli/plugins/rovodev/atlassian_cli_rovodev"}, ""},
 	} {
 		got, _, ok := r.IdentifyDetail(c.p)
 		if c.want == "" {

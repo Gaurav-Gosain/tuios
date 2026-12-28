@@ -580,28 +580,13 @@ func (e *Emulator) extendOpenGrapheme() {
 		}
 		rewriteKittyPlaceholder(&cell, left, e.kittyImageIDTranslator, &e.kittyPlaceholderMemo, e.openGrapheme.x, e.openGrapheme.y)
 	}
-	e.scr.SetCell(e.openGrapheme.x, e.openGrapheme.y, &cell)
-	e.markPrinted(e.openGrapheme.x, e.openGrapheme.y, width)
 	e.openGrapheme.baseRune = 0
 	e.openGrapheme.noJoin = false
 	e.openGrapheme.base = cluster
 	e.lastRune = 0
 	e.lastCluster, e.lastClusterWidth = cluster, width
-
-	if width != e.openGrapheme.width {
-		x, y := ox, oy
-		if x+width >= right {
-			e.parkedX, e.parkedY = x, y
-			e.atPhantom = e.autoWrapMode()
-			x = right - 1
-		} else {
-			e.parkedX = -1
-			e.atPhantom = false
-			x += width
-		}
-		e.scr.setCursor(x, y, false)
-		e.openGrapheme.width = width
-	}
+	e.placeGrapheme(ox, oy, right, e.openGrapheme.width, &cell)
+	e.openGrapheme.width = width
 }
 
 type printOutcome uint8
@@ -835,29 +820,30 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 	e.lastRune = 0
 	e.lastCluster, e.lastClusterWidth = content, width
 
-	if e.insertMode() {
-		e.scr.insertCellAt(x, y, cell.Width)
-	}
-
 	e.lastCellX, e.lastCellY = x, y
 	e.lastCellLeft, e.lastCellRight = left, right
-	e.scr.SetCell(x, y, &cell)
-	e.markPrinted(x, y, cell.Width)
+	e.placeGrapheme(x, y, right, 0, &cell)
+	return printedCell
+}
 
-	parked := x+cell.Width >= right
-	if parked {
-		e.parkedX, e.parkedY = x, y
-	} else {
-		e.parkedX = -1
+func (e *Emulator) placeGrapheme(x, y, right, previousWidth int, cell *uv.Cell) {
+	if cell.Width > previousWidth && e.insertMode() {
+		e.scr.insertCellAt(x, y, cell.Width-previousWidth)
 	}
-	if parked {
-		e.atPhantom = awm
+	e.scr.SetCell(x, y, cell)
+	e.markPrinted(x, y, cell.Width)
+	if cell.Width == previousWidth {
+		return
+	}
+
+	if x+cell.Width >= right {
+		e.parkedX, e.parkedY = x, y
+		e.atPhantom = e.autoWrapMode()
 		x = right - 1
 	} else {
+		e.parkedX = -1
 		e.atPhantom = false
 		x += cell.Width
 	}
-
 	e.scr.setCursor(x, y, false)
-	return printedCell
 }

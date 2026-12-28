@@ -114,10 +114,13 @@ func TestAResumeRowSaysWhatItDoes(t *testing.T) {
 		m.OpenInbox("")
 		frame, _, _ := m.renderInbox()
 		plain := strings.Join(strings.Fields(strings.NewReplacer("│", " ", "▌", " ").Replace(ansi.Strip(frame))), " ")
-		for _, want := range []string{"The agent did not start (exit status 3).", "Resume all does not start this agent.", "opens a new pane", "Omitted --deny-net."} {
+		for _, want := range []string{"The agent did not start (exit status 3).", "tuios cannot restore one option of its first start: --deny-net.", "opens a new pane"} {
 			if !strings.Contains(plain, want) {
 				t.Errorf("the row at %d does not say %q:\n%s", m.Width, want, ansi.Strip(frame))
 			}
+		}
+		if strings.Contains(plain, "claude --resume") {
+			t.Error("agent command on the card")
 		}
 		other := it
 		other.ID, other.Window = "2", "w-2"

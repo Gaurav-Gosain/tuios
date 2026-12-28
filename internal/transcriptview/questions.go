@@ -64,6 +64,8 @@ type Question struct {
 	// harness said about a turn that did not end with an answer.
 	End    string
 	Detail string
+	// Earlier holds the agent messages before the last one, in record order.
+	Earlier []string
 	// Answer is the final message. CutFront is how many characters of a very
 	// long one are left out before it.
 	Answer   string
@@ -77,14 +79,17 @@ type Question struct {
 	recorded, front        bool
 	message, stage, record string
 	texts                  []string
+	beforeSaid             int
 }
 
 // Ask is one prompt that went into a turn. Cut is a prompt with its end left
 // out.
 type Ask struct {
-	Text string
-	At   int64
-	Cut  bool
+	Key    string
+	Offset int64
+	Text   string
+	At     int64
+	Cut    bool
 }
 
 // ReadQuestions reads the newest questions of the conversation at path, oldest
@@ -305,6 +310,9 @@ func (t *turnReader) add(e *Entry, first bool) {
 		}
 		if t.cur != nil && !t.cur.ended && t.cur.End == "" {
 			if e.Kind == kindTaskEnd && e.said() != "" {
+				if e.Stage == StageFinal && strings.TrimSpace(e.said()) == strings.Join(t.cur.texts, "\n\n") {
+					t.cur.texts = nil
+				}
 				message := *e
 				message.Kind = KindText
 				t.cur.take(&message)
@@ -344,7 +352,7 @@ func (t *turnReader) ask(e *Entry, first bool) {
 	if skip {
 		return
 	}
-	text, one := questionLine(said), Ask{Text: said, At: e.At, Cut: e.Truncated || e.raw != nil && e.raw.textCut}
+	text, one := questionLine(said), Ask{Key: e.Key, Offset: e.rec.off, Text: said, At: e.At, Cut: e.Truncated || e.raw != nil && e.raw.textCut}
 	key := cmp.Or(e.Key, e.ID)
 	t.start, t.gap = nil, false
 	if q := t.cur; t.open(e) {
@@ -491,11 +499,15 @@ func (q *Question) take(e *Entry) {
 	if e.raw == nil {
 		q.Said, _ = oneline.KeepEnd(strings.TrimSpace(e.Text), saidMax)
 		q.SaidAt = e.At
+		q.beforeSaid = len(q.Earlier)
 	}
 	switch e.Stage {
 	case StageFailed:
 		q.Detail = e.said()
 	case StageProgress:
+		if e.raw == nil {
+			q.Earlier = append(q.Earlier, strings.TrimSpace(e.Text))
+		}
 	default:
 		q.texts = append(q.texts, strings.TrimSpace(e.said()))
 		q.CutFront += e.CutFront
@@ -503,6 +515,9 @@ func (q *Question) take(e *Entry) {
 }
 
 func (q *Question) work() {
+	if len(q.texts) > 0 {
+		q.Earlier = append(q.Earlier, strings.Join(q.texts, "\n\n"))
+	}
 	q.worked, q.Detail = true, ""
 	q.texts, q.CutFront, q.message, q.stage = nil, 0, "", ""
 }
@@ -536,5 +551,15 @@ func (q *Question) settle(end string) {
 	}
 	if q.End != EndAnswered {
 		q.CutFront = 0
+		q.Earlier = q.Earlier[:q.beforeSaid]
+	}
+	left := LongTextMax
+	for i := len(q.Earlier) - 1; i >= 0; i-- {
+		left -= len(q.Earlier[i]) + 1
+		if left < 0 {
+			tail, _ := oneline.KeepEnd(q.Earlier[i], max(0, left+len(q.Earlier[i])+1))
+			q.Earlier = append([]string{"[Earlier text omitted.]" + strings.Clone(tail)}, q.Earlier[i+1:]...)
+			break
+		}
 	}
 }

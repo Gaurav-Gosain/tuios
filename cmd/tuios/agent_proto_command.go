@@ -57,6 +57,8 @@ func newAgentProtoCommand() *cobra.Command {
 	cmd.Flags().StringVar(&o.cwd, "cwd", "", "The directory the conversation opens in (default: the current directory)")
 	cmd.Flags().IntVar(&o.acpVersion, "acp-version", 0, "The ACP version to ask for: 1, or 2, a draft of the spec (default 1)")
 	cmd.Flags().StringVar(&o.resume, "resume", "", "Open the conversation with this id again: an ACP session or a Codex thread")
+	cmd.Flags().Bool(agentproto.QueueTicketsFlag, false, "Accept queue tickets for Codex.")
+	_ = cmd.Flags().MarkHidden(agentproto.QueueTicketsFlag)
 	_ = cmd.MarkFlagRequired("protocol")
 	return cmd
 }

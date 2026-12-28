@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 )
@@ -272,8 +273,11 @@ func (d *Daemon) verbListQueued(cs *connState, params json.RawMessage) (any, *ve
 			if e.from != "" {
 				row["from"] = e.from
 			}
-			if e.waits != "" && e.state == queueWaiting {
+			if e.waits != "" && (e.state == queueWaiting || e.legacyStalled()) {
 				row["waits"] = e.waits
+				if e.legacyStalled() {
+					row["name"] = uncertainLabel(windowLabelOf(&w), w.ID)
+				}
 			}
 			if e.state == queueAsks {
 				row["waits"] = asksWords(e.asks) + ", so it asks you in the Inbox"
@@ -285,11 +289,19 @@ func (d *Daemon) verbListQueued(cs *connState, params json.RawMessage) (any, *ve
 		}
 	}
 	q.mu.Unlock()
-	return map[string]any{
+	out := map[string]any{
 		"type":    "queued_prompts",
 		"session": sess.Name(),
 		"entries": entries,
-	}, nil
+	}
+	var window string
+	if p.Window != "" {
+		window = windows[0].ID
+	}
+	if warnings := d.attention.queueWarnings(sess.Name(), window); len(warnings) > 0 {
+		out["warnings"] = warnings
+	}
+	return out, nil
 }
 
 type cancelQueuedParams struct {
@@ -383,7 +395,7 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 	var cancelled []string
 	var wakes []*queueEntry
 	var stalledIn []string
-	found, refused := false, false
+	var found, refused, uncertain bool
 	holder := ""
 	if len(windows) == 1 {
 		holder = windows[0]
@@ -407,9 +419,14 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 					refused = true
 					return false
 				}
+				if !e.mailWake && e.repeatWarning() && (e.delivery != nil || d.paneProtocol(window) == agentproto.ProtocolCodex) {
+					uncertain = true
+					return false
+				}
 				return true
 			})
 			for _, e := range gone {
+				q.sent.dropped(e.id, "someone cancelled it")
 				cancelled = append(cancelled, e.id)
 				if e.state == queueStalled {
 					stalledIn = append(stalledIn, window)
@@ -461,6 +478,9 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 	}
 	if !p.All && refused {
 		return nil, verbErrDetail(ErrVerbForbidden, "cancel-queued of "+echoName(p.ID)+" is refused: it is being typed now, or it was queued by someone the caller may not speak for", "Nothing was dropped. A pane drops only what it queued, and the person's own entries need the attached client's nonce. An entry being typed cannot be taken back.")
+	}
+	if !p.All && uncertain {
+		return nil, verbErrDetail(ErrVerbForbidden, "Codex may still start this prompt.", "The prompt stays in the queue. Check the pane before you send it again.")
 	}
 	for _, e := range wakes {
 		e.done(wakeCancelled)

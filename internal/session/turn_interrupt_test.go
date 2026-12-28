@@ -19,7 +19,7 @@ func TestManifestStopMatrix(t *testing.T) {
 		"aider": "", "amp": esc, "antigravity": esc, "claude-code": esc, "cline": esc, "codex": esc, "copilot": esc,
 		"crush": "", "cursor-agent": ctrlC, "devin": esc, "droid": esc, "gemini-cli": esc, "goose": ctrlC, "grok": "",
 		"hermes": ctrlC, "kilo": esc, "kimi": "", "kiro": "", "letta": esc, "maki": "", "omh": "", "omp": "",
-		"opencode": esc, "pi": esc, "qoder": esc, "qwen": esc, "vibe": esc,
+		"opencode": esc, "pi": esc, "qoder": esc, "qwen": esc, "rovo": "", "vibe": esc,
 	}
 	if len(keys) != len(reg.IDs()) {
 		t.Fatalf("expected %d manifests, got %v", len(keys), reg.IDs())

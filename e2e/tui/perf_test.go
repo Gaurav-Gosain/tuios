@@ -553,13 +553,22 @@ func TestProfiledDaemonOwnsItsSocket(t *testing.T) {
 	base := t.TempDir()
 	killDaemon(t, base)
 	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "daemon_start_delay=500ms"))
-	addr := startDaemonWithPprof(t, base)
+	addr, pid := startProfiledDaemon(t, base)
 	if !daemonAnswers(base) {
 		t.Fatalf("ASSERTION: the profile at %s is ready before the daemon accepts connections", addr)
+	}
+	if got := daemonPID(t, base); got != pid {
+		t.Fatalf("The daemon reports PID %d. The profiler runs in PID %d.", got, pid)
 	}
 }
 
 func startDaemonWithPprof(t *testing.T, base string) string {
+	t.Helper()
+	addr, _ := startProfiledDaemon(t, base)
+	return addr
+}
+
+func startProfiledDaemon(t *testing.T, base string) (string, int) {
 	t.Helper()
 	pinPreV080Looks(t, base)
 	env := os.Environ()
@@ -583,7 +592,7 @@ func startDaemonWithPprof(t *testing.T, base string) string {
 		owner := daemonPid(base)
 		if owner == daemon.Process.Pid {
 			if _, err := pprofHeapInUse(addr); err == nil {
-				return addr
+				return addr, owner
 			}
 		}
 		if time.Now().After(deadline) {

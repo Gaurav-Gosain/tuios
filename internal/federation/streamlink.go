@@ -50,6 +50,15 @@ func (s streamLinks) alive(time.Duration) bool {
 	}
 }
 
+func streamActivity(m linkStreams) uint64 {
+	if s, ok := m.(streamLinks); ok {
+		if a, ok := s.StreamLink.(interface{ LinkActivity() uint64 }); ok {
+			return a.LinkActivity()
+		}
+	}
+	return 0
+}
+
 func (streamLinks) readSince(int64) bool { return false }
 
 func (streamLinks) quietCheckIn(time.Duration) time.Duration { return 0 }

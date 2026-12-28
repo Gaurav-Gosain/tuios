@@ -770,7 +770,7 @@ func (m *OS) drawFleet(c *ckCanvas, l ckLook, w, y0, y1, top int) {
 	if !oneLine {
 		heads := 0
 		for _, r := range ck.rows {
-			if !r.selectable() && r.kind != ckRowChild {
+			if !r.selectable() && r.kind != ckRowChild && r.kind != ckRowBatch {
 				heads++
 			}
 		}
@@ -988,7 +988,7 @@ func (m *OS) ckRowMark(l ckLook, r ckRow, e sidebarAgentEntry) (string, color.Co
 		g, _ := l.ckItemMark(r.item)
 		return g, l.pal.FgDim
 	}
-	if r.hasItem && (r.agent < 0 || r.group == ckNeeds || r.group == ckSnoozed) {
+	if r.itemOrBatch() && (r.agent < 0 || r.group == ckNeeds || r.group == ckSnoozed) {
 		return l.ckItemMark(r.item)
 	}
 	return l.ckMark(e.State, e.DoneSeen)
@@ -1046,6 +1046,11 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 			title = inboxGroupTitle(f)
 		}
 		end := c.text(x+2, y, right, ckSeg{t: mark + title, fg: pal.FgDim, attrs: ckBold}, ckSeg{t: "  " + strconv.Itoa(r.count), fg: pal.FgMute})
+		if r.group == ckEnded && !ck.board && right-end >= 15 {
+			if name := m.endedLeadName(); name != "" {
+				end = c.text(end, y, right, ckSeg{t: "  ·  " + ckTrunc(name, right-end-11), fg: pal.FgDim})
+			}
+		}
 		if r.folded {
 			end = m.drawFoldMarks(c, l, r, end+2, y, right)
 		}
@@ -1116,13 +1121,26 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 	if r.agent >= 0 {
 		e = ck.agents[r.agent]
 	}
-	if k, ok := m.ckMarkKey(r); ok {
-		if m.Inbox.agents.marks[k] {
+	if marked, ok := m.ckRowMarked(r); ok {
+		if marked {
 			c.text(x+1, y, 0, ckSeg{t: l.g(ckGlyphMarked), fg: pal.AccentBright, attrs: ckBold})
 		}
 		ck.hits = append(ck.hits, ckHit{x0: x + 1, y0: top + y, x1: x + 2, y1: top + y + 1, kind: ckHitMark, key: r.key})
 	}
 	ck.hits = append(ck.hits, ckHit{x0: x, y0: top + y, x1: x + w, y1: top + y + r.lines, kind: ckHitRow, key: r.key})
+	if r.group == ckEnded && !ck.board {
+		nameX := x + 5
+		activityX := nameX + min(13, max(6, (w-8)/3))
+		limit := right
+		if stamp := endedClock(r.item.EndedAt, time.Now()); stamp != "" && right-activityX > len(stamp)+4 {
+			limit = c.textR(right, y, ckSeg{t: stamp, fg: pal.FgMute}) - 1
+		}
+		c.text(nameX, y, activityX-2, ckSeg{t: ckTrunc(inboxWho(r.item), activityX-nameX-2), fg: pal.FgDim, attrs: ckBold})
+		if activityX < limit {
+			c.text(activityX, y, limit, ckSeg{t: ckTrunc(agentRowText(r.item), limit-activityX), fg: pal.FgDim})
+		}
+		return
+	}
 	name, harness, place, wait := m.ckRowFacts(r, e)
 	g, gInk := m.ckRowMark(l, r, e)
 	nameInk := pal.Fg
@@ -1173,6 +1191,10 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		ck.hits = append([]ckHit{{x0: cx, y0: top + y, x1: rx - 2, y1: top + y + 1, kind: ckHitAction, action: "artrow:" + r.key}}, ck.hits...)
 		rx = cx
 	}
+	if r.item.DeliveryNotice() && r.item.Count > 0 && r.lines == 1 {
+		c.text(ex+2, y, rx-1, ckSeg{t: deliveryLabel(r.item, rx-ex-3), fg: ink(pal.Attention), attrs: ckBold})
+		return
+	}
 	if r.inline {
 		m.drawRowLine2(c, l, r, e, nx+nameW, y, rx-1, ink)
 		return
@@ -1202,9 +1224,25 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 	m.drawRowLine2(c, l, r, e, nx, y+1, right, ink)
 }
 
+func deliveryLabel(it session.AttentionItem, width int) string {
+	if width >= ansi.StringWidth(it.Summary) {
+		return it.Summary
+	}
+	for _, label := range deliveryFigures(it) {
+		if len(label) <= width {
+			return label
+		}
+	}
+	return ckTrunc(it.Summary, max(0, width))
+}
+
 func (m *OS) drawRowLine2(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, x, y, right int, ink func(color.Color) color.Color) {
 	pal := l.pal
 	verb, rest, verbInk, rightSegs := m.ckRowLine2(l, r, e)
+	if r.item.DeliveryNotice() && r.item.Count > 0 {
+		c.text(x, y, right, ckSeg{t: deliveryLabel(r.item, right-x), fg: ink(pal.Attention), attrs: ckBold})
+		return
+	}
 	rx2 := right
 	need := ckLine2Need(verb, rest)
 	if r.hasItem && r.group != ckReview && r.item.Kind == session.AttentionApproval {
@@ -1303,7 +1341,7 @@ func (m *OS) ckRowFacts(r ckRow, e sidebarAgentEntry) (name, harness, place, wai
 			wait = units.Waited(e.StateAt, now)
 		}
 	}
-	if r.hasItem {
+	if r.itemOrBatch() {
 		it := r.item
 		if r.agent < 0 {
 			name, harness = inboxWho(it), ckHarness(it.Harness)
@@ -1626,7 +1664,7 @@ func ckPRSegs(l ckLook, badge string, failed int) []ckSeg {
 }
 
 func ckItemVerb(it session.AttentionItem) (verb, rest string) {
-	sum := printableTitle(it.Summary)
+	sum := printableTitle(agentRowText(it))
 	if it.Given != nil {
 		return "Access", sum
 	}
@@ -1647,7 +1685,7 @@ func ckItemVerb(it session.AttentionItem) (verb, rest string) {
 	case session.AttentionQuestion, session.AttentionAsk:
 		return "Asks", sum
 	case session.AttentionNotice:
-		if it.Summary == session.DraftHeldSummary {
+		if it.DeliveryNotice() {
 			return ckDraftVerb, sum
 		}
 		return "Notice", sum
@@ -1845,7 +1883,7 @@ func (m *OS) drawCockpitStrip(c *ckCanvas, l ckLook, y, top int) int {
 	var widths []int
 	cur := 0
 	for _, r := range ck.rows {
-		if !r.selectable() {
+		if !r.selectable() && r.kind != ckRowBatch {
 			continue
 		}
 		chip, art := m.ckStripChip(l, r, r.key == sel.key)
@@ -1892,7 +1930,7 @@ func (m *OS) ckStripChip(l ckLook, r ckRow, cursor bool) (chip, art []ckSeg) {
 	}
 	name, _, _, _ := m.ckRowFacts(r, e)
 	g, gInk := l.ckMark(e.State, e.DoneSeen)
-	if r.hasItem {
+	if r.itemOrBatch() {
 		g, gInk = l.ckItemMark(r.item)
 	}
 	if m.ckArtFormRow(r, e) != "" {
@@ -2133,6 +2171,12 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 			hints = m.keyHints(config.ActionInboxResume, "resume all")
 		}
 	}
+	if m.canClearEnded() {
+		if ok && r.itemOrBatch() && m.inboxRight(&r.item) != rightRefused {
+			hints = append(hints, m.keyHints(config.ActionInboxDismiss, "dismiss")...)
+		}
+		hints = append(hints, m.keyHints(config.ActionInboxClearEnded, "clear ended")...)
+	}
 	if ok && r.kind == ckRowHead {
 		hints = append(hints, m.keyHints(config.ActionInboxFold, "open group")...)
 	} else if ok && r.kind == ckRowCard {
@@ -2140,6 +2184,12 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 	} else if ok && r.item.Given != nil {
 		hints = m.ckGivenHints(r.item)
 	} else if ok {
+		if r.item.DeliveryNotice() {
+			hints = append(hints, m.keyHints(config.ActionInboxGo, "open pane")...)
+			if m.canKeepDraft(r.item) {
+				hints = append(hints, m.keyHints(config.ActionInboxKeepDraft, "keep text and deliver")...)
+			}
+		}
 		reviewFirst = len(r.batch) == 0 && r.group == ckReview && (r.agent >= 0 || r.item.Window != "")
 		if reviewFirst {
 			hints = append(hints, m.keyHints(config.ActionInboxReview, "review")...)
@@ -2163,7 +2213,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 				hints = append(hints, m.keyHints(config.ActionInboxDenyReason, words[3])...)
 			}
 		}
-		if r.hasItem && m.inboxRight(&r.item) != rightRefused {
+		if !m.canClearEnded() && r.itemOrBatch() && m.inboxRight(&r.item) != rightRefused {
 			hints = append(hints, m.keyHints(config.ActionInboxDismiss, "dismiss")...)
 		}
 		if r.hasItem && !there && r.item.Kind == session.AttentionAsk && r.item.RequestID != "" && r.item.Access == nil {
@@ -2188,7 +2238,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 		if t := m.cockpitThread(); t != nil && t.pill != "" {
 			goLabel = "open agent"
 		}
-		if len(r.batch) == 0 && !(there && r.item.Window == "") {
+		if len(r.batch) == 0 && !(there && r.item.Window == "") && !r.item.DeliveryNotice() {
 			hints = append(hints, m.keyHints(config.ActionInboxGo, goLabel)...)
 		}
 		if label := m.settleLabel(r); label != "" {
@@ -2207,7 +2257,7 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 				hints = append(hints, m.keyHints(config.ActionInboxTrustRepo, "trust all")...)
 			}
 		}
-		if r.hasItem {
+		if r.itemOrBatch() {
 			switch {
 			case m.inboxOffersLead(r.item), m.inboxHandsLead(r.item) != "":
 				hints = append(hints, m.keyHints(config.ActionInboxLetLead, "let lead answer")...)
@@ -2272,6 +2322,11 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 }
 
 func (m *OS) cockpitNote(r ckRow, e sidebarAgentEntry) string {
+	if e.Host != "" && m.ckLinkDown(e.Host) {
+		if t := m.Inbox.threads.byKey[agentKey(e)]; t != nil && t.read && (t.err == "" || t.linkErr && len(t.entries) > 0) {
+			return printableTitle(e.Host) + " is not connected."
+		}
+	}
 	sessionName, windowID, host := e.SessionID, e.WindowID, e.Host
 	if r.agent < 0 {
 		if !r.hasItem {
@@ -2486,8 +2541,15 @@ func (m *OS) drawFocus(c *ckCanvas, l ckLook, x, y, w, y1, top int, now time.Tim
 		return
 	}
 	cardTop := bodyBot
-	if r.hasItem {
+	if r.itemOrBatch() {
 		cardTop = m.drawItemCard(c, l, r, x, w, bodyTop, bodyBot, top, now, fold)
+		if r.agent < 0 && len(r.batch) == 0 && isAgentResume(r.item) && cardTop-bodyTop >= 3 {
+			c.text(x, bodyTop, right, ckSeg{t: "Last activity", fg: pal.FgDim, attrs: ckBold})
+			for i, line := range cardPreview(wrapPlain(agentRowText(r.item), w), cardTop-bodyTop-2, "") {
+				c.text(x, bodyTop+1+i, right, ckSeg{t: line, fg: pal.Fg})
+			}
+			return
+		}
 	}
 	switch m.cockpitTab() {
 	case ckArtTab:
@@ -2669,6 +2731,10 @@ func (m *OS) ckApprovalDetail(it session.AttentionItem, where string, width int,
 
 func (m *OS) drawStatePill(c *ckCanvas, l ckLook, r ckRow, e sidebarAgentEntry, right, y int) int {
 	pal := l.pal
+	if r.group == ckEnded && !m.Inbox.ck.board {
+		words := strings.TrimSpace("Ended " + endedClock(r.item.EndedAt, time.Now()))
+		return c.textR(right, y, ckSeg{t: " " + words + " ", fg: pal.FgDim, bg: l.panel, attrs: ckBold})
+	}
 	g, ink := l.ckMark(e.State, e.DoneSeen)
 	words, bg := sidebarStateWords(e.State), l.panel
 	switch {
@@ -2814,8 +2880,10 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		if it.Kind == session.AttentionResume {
 			detail = m.endedOneDetail(it, inner)
 		}
-		for _, l := range wrapPlain(printableTitle(it.Summary), inner) {
-			detail = append(detail, "  "+l)
+		if !isAgentResume(it) {
+			for _, l := range wrapPlain(printableTitle(it.Summary), inner) {
+				detail = append(detail, "  "+l)
+			}
 		}
 		if warn := session.ResumeWarning(it.RiskyFlags); warn != "" {
 			for _, l := range wrapPlain(printableTitle(warn), inner) {

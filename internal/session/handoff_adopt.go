@@ -105,6 +105,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	}
 	d.agents.restore(m.Daemon.Mail, ids)
 	d.restoreHolds(m.Daemon.Holds)
+	queueNotices := m.Daemon.prepareLegacyQueue()
 	d.queue.restore(m.Daemon.Queue)
 	d.restoreBuffers(m.Daemon.Buffers)
 	d.restoreWindowRecords(m.Daemon)
@@ -152,7 +153,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.initDisplayFollow()
 
 	stats := m.Daemon.Stats
-	stats.ManifestBytes = m.Size
+	stats.ManifestBytes = m.Size + stats.HistoryBytes
 	lines := d.manager.scrollbackLines
 	if lines <= 0 {
 		lines = vt.DefaultScrollbackSize
@@ -161,7 +162,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	for _, s := range m.Sessions {
 		colors[s.ID] = s.ReportColors
 	}
-	terms, err := applyHandoffPanes(m.Panes, colors, lines, &stats)
+	terms, err := applyHandoffPanes(m.Panes, colors, lines, &stats, mf)
 	if err != nil {
 		return err
 	}
@@ -218,6 +219,13 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.checkRestoredHolds()
 	d.loadStores(&m.Daemon)
 	d.syncInheritedSaves()
+	for window, notice := range queueNotices {
+		if sess := d.sessionHolding(window); sess != nil {
+			if w, ok := findWindowStatePtr(sess.GetState(), window); ok {
+				d.attention.openNotice(sess.Name(), w, notice)
+			}
+		}
+	}
 	d.prevMu.Lock()
 	defer d.prevMu.Unlock()
 	d.serve()
@@ -225,6 +233,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	go d.followRestoredTranscripts()
 	d.resumeDelegations()
 	d.resumeQueues()
+	d.resumeKeptDrafts()
 	d.continueResumes()
 	for i, w := range m.Daemon.MailWakes {
 		m.Daemon.MailWakes[i].SID = cmp.Or(w.SID, ids[w.Session])
@@ -259,18 +268,24 @@ type adoptedPane struct {
 
 const handoffGCPercent = 25
 
-func applyHandoffPanes(panes []handoffPane, colors map[string]handoffReportColors, lines int, stats *HandoffStats) ([]vt.Terminal, error) {
+func applyHandoffPanes(panes []handoffPane, colors map[string]handoffReportColors, lines int, stats *HandoffStats, manifest io.ReaderAt) ([]vt.Terminal, error) {
 	t0 := time.Now()
 	stats.ApplyHeapStart = heapInuse()
 	prevGC := debug.SetGCPercent(handoffGCPercent)
 	stopSampling := sampleHeapInuse(&stats.ApplyPeakHeapInuse)
 	terms := make([]vt.Terminal, len(panes))
+	omitted := make([]int, len(panes))
+	deadline := t0.Add(adoptWatchdogTimeout() / 2)
 	err := forEachBounded(len(panes), min(runtime.GOMAXPROCS(0), 4), func(i int) error {
 		t := vt.NewWithScrollback(panes[i].Width, panes[i].Height, lines)
 		scrollclear.Apply(t)
 		colors[panes[i].Session].applyTo(t)
 		if st := panes[i].State; st != nil {
-			ApplyTerminalState(t, st)
+			if panes[i].History != nil && historyBudget() > 0 {
+				panes[i].restoreHistory(manifest, t, lines, deadline)
+			}
+			panes[i].applyState(t)
+			omitted[i] = max(0, st.ScrollbackLen-t.ScrollbackLen())
 			panes[i].Live.vtSeq = st.Seq
 			panes[i].State = nil
 		}
@@ -278,6 +293,12 @@ func applyHandoffPanes(panes []handoffPane, colors map[string]handoffReportColor
 		return nil
 	})
 	stopSampling()
+	for _, n := range omitted {
+		stats.HistoryOmitted += int64(n)
+	}
+	if stats.HistoryOmitted > 0 {
+		LogBasic("The live upgrade left out %d older history rows.", stats.HistoryOmitted)
+	}
 	stats.ApplyHeapEnd = heapInuse()
 	debug.SetGCPercent(prevGC)
 	stats.ApplyMS = msSince(t0)
@@ -483,7 +504,7 @@ func (s *Session) adoptPTY(rec handoffPane, w WindowState, onExit func(string), 
 			n.exitOnce.Do(func() { close(n.exit) })
 		}
 		pty.exitedMu.Lock()
-		pty.exited, pty.exitCode = true, rec.ExitCode
+		pty.exited, pty.exitCode, pty.exitedAt = true, rec.ExitCode, rec.ExitedAt
 		pty.exitedMu.Unlock()
 		pty.exitSignal.Store(int32(rec.ExitSignal)) //nolint:gosec // a signal number
 	} else if rec.PID > 0 {

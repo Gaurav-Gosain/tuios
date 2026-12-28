@@ -147,7 +147,9 @@ func reachQuickLookGIFInsideOS(t *testing.T) *app.OS {
 }
 
 var reachActionOS = map[string]func(*testing.T) *app.OS{
-	"quick_look_inside/play_pause": reachQuickLookGIFInsideOS,
+	"quick_look_inside/play_pause":          reachQuickLookGIFInsideOS,
+	"inbox/" + config.ActionInboxKeepDraft:  reachInboxDraftOS,
+	"inbox/" + config.ActionInboxClearEnded: reachEndedOS,
 }
 
 func reachQuickLookInsideOS(t *testing.T) *app.OS {
@@ -185,6 +187,20 @@ func reachCopyModeOS(t *testing.T) *app.OS {
 func reachInboxOS(t *testing.T) *app.OS {
 	t.Helper()
 	o := inboxInputOS(t)
+	o.OpenInbox("")
+	return o
+}
+
+func reachInboxDraftOS(t *testing.T) *app.OS {
+	t.Helper()
+	o := inboxInputOS(t)
+	o.SessionName = "local"
+	o.Windows[0].AgentHarness = "codex"
+	o.Windows[0].AgentState = "idle"
+	o.Inbox.Items = []session.AttentionItem{{
+		ID: "1", Kind: session.AttentionNotice, Session: o.SessionName, Window: "a", Since: 1,
+		Summary: session.DraftSummary(1), Count: 1, CanKeepDraft: true,
+	}}
 	o.OpenInbox("")
 	return o
 }

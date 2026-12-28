@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/hostsync"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/trpclient"
 )
 
 type daemonCaller func(ctx context.Context, verb string, params any) (json.RawMessage, error)
@@ -22,6 +23,7 @@ func readHostDaemon(ctx context.Context, t *syncTarget) {
 	table, _ := federation.NewTable([]federation.Host{t.Host})
 	m := federation.New(table, federation.Options{
 		Dial:            federation.SSHDialer(os.Getenv("TUIOS_SSH")),
+		DialStreams:     trpclient.DialLink,
 		ClientName:      "tuios-hosts-sync",
 		ClientVersion:   version,
 		VerbProtocol:    session.VerbProtocolVersion,

@@ -489,6 +489,28 @@
       "{\"id\":1,\"verb\":\"judge-fan\",\"params\":{\"session\":\"api-fan-retry\"}}"
     ]
   },
+  "keep-draft": {
+    "description": "Keep the text in a pane and deliver the messages that wait. Only a client attached to that session can do this.",
+    "params": [
+      {
+        "name": "id",
+        "description": "The ID of an open notice with can_keep_draft set to true."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce from the attach reply."
+      }
+    ],
+    "returns": [
+      {
+        "name": "id",
+        "description": "The ID of the notice."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"keep-draft\",\"params\":{\"id\":\"17\",\"human_nonce\":\"<from the attach reply>\"}}"
+    ]
+  },
   "keep-fan": {
     "description": "Keep one attempt of a fan and remove the others: each sibling's worktree and session go, the way remove-worktree removes them, each on its own. A sibling with uncommitted changes is left in place unless stash or force says what to do with them. Files git ignores are deleted with a worktree and never stashed: compare-fan with detail lists them. Branches are never deleted. With merge, the kept attempt's branch is first merged into its base, as ship-merge does.",
     "params": [
@@ -795,6 +817,10 @@
         "description": "Read one turn with its key from the list. File keys include the conversation ID. A turn keeps its key after compaction."
       },
       {
+        "name": "earlier",
+        "description": "Include earlier messages from the agent in each turn. Omit the list parameter."
+      },
+      {
         "name": "answer_to",
         "description": "Read the answer to one prompt. Give the ID that send-text with submit, queue-prompt or ask-agent returned. Not with list or turn."
       },
@@ -808,6 +834,10 @@
       }
     ],
     "returns": [
+      {
+        "name": "wait",
+        "description": "The code is prompt_box_text for a draft or pane_too_small when the pane is too small for delivery. The since field gives the start time in Unix milliseconds."
+      },
       {
         "name": "session",
         "description": "The pane's session."
@@ -826,7 +856,7 @@
       },
       {
         "name": "prompt",
-        "description": "With answer_to: id, status, taken, proof, sent_at (Unix milliseconds) and final. The status is queued, not-taken, working, asks, answered, stopped, gone or unclear. The proof is conversation when the text is in the record of the agent, and state when only the agent state changed. final means that the status does not change by itself. turns has the answer only when the status is answered."
+        "description": "With answer_to: id, status, taken, proof, sent_at (Unix milliseconds) and final. The status is queued, not-taken, working, asks, answered, stopped, gone, unclear or unknown. An unknown status means the record does not identify the prompt. The proof is conversation when the text is in the record of the agent, and state when only the agent state changed. final means that the status does not change by itself. turns has the answer only when the status is answered."
       },
       {
         "name": "open_turn",
@@ -842,7 +872,7 @@
       },
       {
         "name": "turns",
-        "description": "Finished turns, oldest first. Each has a key, harness, conversation and question. The question includes the sender for tuios mail. When started_by names a source, question gives the previous question for context. unsure indicates an uncertain start. continued means the turn continued after a compaction. The end is answered, stopped, compacted, failed, length, no-message or not-sure. A turn can include detail, answer and cut_chars. Times in asked_at, ended_at and said_at use Unix milliseconds."
+        "description": "Finished turns, oldest first. Each has a key, harness, conversation and question. The question includes the sender for tuios mail. When started_by names a source, question gives the previous question for context. unsure indicates an uncertain start. continued means the turn continued after a compaction. The end is answered, stopped, compacted, failed, length, no-message or not-sure. A turn can include detail, earlier, answer and cut_chars. Times in asked_at, ended_at and said_at use Unix milliseconds."
       },
       {
         "name": "untrusted",

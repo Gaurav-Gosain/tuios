@@ -265,6 +265,7 @@ func hostTestCmd(hosts []federation.Host) tea.Cmd {
 		table, _ := federation.NewTable(hosts)
 		mgr := federation.New(table, federation.Options{
 			Dial:            federation.SSHDialer(os.Getenv("TUIOS_SSH")),
+			DialStreams:     hostTestStreams,
 			ClientName:      "tuios-settings",
 			VerbProtocol:    session.VerbProtocolVersion,
 			MinVerbProtocol: session.MinVerbProtocolVersion,

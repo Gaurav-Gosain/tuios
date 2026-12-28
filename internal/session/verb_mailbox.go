@@ -230,11 +230,13 @@ func (b *agentBus) takeHeld(sid string, id uint64) (AgentMessage, bool) {
 }
 
 type agentBus struct {
-	deliveries deliveryStore
-	log        *messageLog
-	mu         sync.Mutex
-	boxes      map[string]*agentMailbox
-	nextID     uint64
+	deliveries    deliveryStore
+	log           *messageLog
+	mu            sync.Mutex
+	boxes         map[string]*agentMailbox
+	nextID        uint64
+	pendingCloses int
+	closesDone    chan struct{}
 
 	asks map[string]map[string]int
 
@@ -244,8 +246,9 @@ type agentBus struct {
 }
 
 type closedInbox struct {
-	id, name string
-	at       time.Time
+	ID   string    `json:"id"`
+	Name string    `json:"name,omitempty"`
+	At   time.Time `json:"at"`
 }
 
 type agentMailbox struct {
@@ -302,20 +305,20 @@ func (b *agentBus) closedInboxAt(sid, target string) time.Time {
 	var at time.Time
 	var id string
 	for _, old := range b.box(sid).closed {
-		if old.id == target {
-			return old.at
+		if old.ID == target {
+			return old.At
 		}
-		if old.name == target || strings.HasPrefix(old.id, target) {
-			if id != "" && id != old.id {
+		if old.Name == target || strings.HasPrefix(old.ID, target) {
+			if id != "" && id != old.ID {
 				return time.Time{}
 			}
-			id, at = old.id, old.at
+			id, at = old.ID, old.At
 		}
 	}
 	return at
 }
 
-func (b *agentBus) forgetInbox(sid, window, name string) {
+func (b *agentBus) forgetInbox(sid, window, name string) (unread map[string][]string) {
 	if b == nil || window == "" {
 		return
 	}
@@ -325,6 +328,20 @@ func (b *agentBus) forgetInbox(sid, window, name string) {
 	if mb == nil {
 		return
 	}
+	for _, old := range mb.closed {
+		if old.ID == window {
+			return nil
+		}
+	}
+	for _, m := range mb.msgs {
+		if m.To != window || !waitsToBeRead(m) || m.Origin != "" || !m.FromProven && !m.VerifiedHuman {
+			continue
+		}
+		if unread == nil {
+			unread = make(map[string][]string)
+		}
+		unread[m.From] = append(unread[m.From], "#"+strconv.FormatUint(m.ID, 10))
+	}
 	if len(mb.closed) >= agentMailboxMaxMessages {
 		mb.closed = slices.Delete(mb.closed, 0, 1)
 	}
@@ -332,6 +349,74 @@ func (b *agentBus) forgetInbox(sid, window, name string) {
 	if n, ok := mb.evictedUnread[window]; ok {
 		mb.evictedUnreadGone += n
 		delete(mb.evictedUnread, window)
+	}
+	if len(unread) > 0 {
+		if b.pendingCloses == 0 {
+			b.closesDone = make(chan struct{})
+		}
+		b.pendingCloses++
+	}
+	return unread
+}
+
+func (b *agentBus) finishClose() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.pendingCloses--
+	if b.pendingCloses == 0 {
+		close(b.closesDone)
+		b.closesDone = nil
+	}
+}
+
+func (b *agentBus) waitForCloses(wait time.Duration) bool {
+	b.mu.Lock()
+	done := b.closesDone
+	b.mu.Unlock()
+	if done == nil {
+		return true
+	}
+	select {
+	case <-done:
+		return true
+	case <-time.After(wait):
+		return false
+	}
+}
+
+func (d *Daemon) closeMailInbox(sid, window, name string) {
+	unread := d.agents.forgetInbox(sid, window, name)
+	if len(unread) == 0 {
+		return
+	}
+	if d.agentsOff.Load() || !d.goTracked(func() {
+		defer d.agents.finishClose()
+		d.notifyUnreadSenders(sid, window, unread)
+	}) {
+		d.agents.finishClose()
+	}
+}
+
+func (d *Daemon) notifyUnreadSenders(sid, window string, unread map[string][]string) {
+	s := d.manager.GetSessionByID(sid)
+	if s == nil || s.discardHistory.Load() || d.agentsOff.Load() {
+		return
+	}
+	for sender, ids := range unread {
+		dest, label := s, AgentInboxHuman
+		if sender != AgentInboxHuman {
+			dest = d.sessionHoldingWindow(sender)
+			if dest == nil {
+				continue
+			}
+			w, ok := findWindowStatePtr(dest.GetState(), sender)
+			if !ok {
+				continue
+			}
+			label = windowLabelOf(w)
+		}
+		body := "Pane " + shortWindowID(window) + " closed with unread mail from you (" + strings.Join(ids, ", ") + "). Check the recipient before you send it again."
+		d.mailFromDaemon(dest, sender, label, "The recipient closed with unread mail", body)
 	}
 }
 
@@ -456,6 +541,13 @@ func (b *agentBus) send(sid string, m AgentMessage) (AgentMessage, bool) {
 	if mb == nil {
 		LogError("A message for session %q was not sent: the session has no mailbox", cmp.Or(m.Session, sid))
 		return AgentMessage{}, false
+	}
+	if m.Kind == agentMsgDirect {
+		for _, old := range mb.closed {
+			if old.ID == m.To {
+				return AgentMessage{}, false
+			}
+		}
 	}
 	b.nextID++
 	m.ID = b.nextID

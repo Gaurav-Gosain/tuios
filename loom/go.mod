@@ -11,7 +11,7 @@ require (
 	tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67
 	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81
 	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6
-	tuios.dev/sketch v0.4.1-0.20261227004719-fb25b7d0871c
+	tuios.dev/sketch v0.4.1-0.20261227071120-6b77e8ce70c6
 	tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8
 	tuios.dev/ui v0.0.0-20261227004708-8739b3d31c81
 	tuios.dev/ui/chart v0.0.0-20261227004719-fb25b7d0871c

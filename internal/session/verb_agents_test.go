@@ -2,6 +2,7 @@ package session
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -527,4 +528,144 @@ func TestSendToClosedInboxNamesTimeWithoutOtherPanes(t *testing.T) {
 		t.Fatal(err)
 	}
 	result(t, callVerb(t, c, "send-agent-message", map[string]any{"session": "gone", "to": "recipient", "text": "hello"}))
+}
+
+func TestClosedPaneNotifiesMailSender(t *testing.T) {
+	d, sp, sender, recipient, other := mailFixture(t, "read", "write", "mail")
+	c := dialVerb(t, sp)
+	send := func(name, to string) {
+		result(t, callP(c, t, "send-agent-message", map[string]any{"session": name, "to": to, "text": "private message"}))
+	}
+	send("a", recipient)
+	send("b", other)
+	d.setApprovalPeer(nil)
+	person := dialVerb(t, sp)
+	result(t, callP(person, t, "read-agent-messages", map[string]any{"session": "a", "to": recipient}))
+	for name, id := range map[string]string{"a": recipient, "b": other} {
+		if _, err := d.manager.GetSession(name).CloseDaemonWindow(id, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eventually(t, "the sender receives a notice", 3*time.Second, func() bool {
+		for _, msg := range readAll(t, person, "a") {
+			if msg["from"] == taskByDaemon {
+				return true
+			}
+		}
+		return false
+	})
+	box := result(t, callP(person, t, "read-agent-messages", map[string]any{"session": "a", "to": sender, "unread": true}))
+	msgs, _ := box["messages"].([]any)
+	if len(msgs) != 1 {
+		t.Fatalf("want one notice for unread mail, got %v", box)
+	}
+	msg := msgs[0].(map[string]any)
+	body, _ := msg["text"].(string)
+	if msg["from"] != taskByDaemon || !strings.Contains(body, shortWindowID(other)) || !strings.Contains(body, "closed") || strings.Contains(body, "private message") {
+		t.Fatalf("notice: %v", msg)
+	}
+}
+
+func TestMailOnRecipientClose(t *testing.T) {
+	for _, mode := range []string{"unread", "read", "gone", "claimed", "link", "localHuman", "remoteHuman"} {
+		t.Run(mode, func(t *testing.T) {
+			d, sp, sender, target, _ := mailFixture(t, "read", "write", "mail")
+			s := d.manager.GetSession("a")
+			d.setApprovalPeer(nil)
+			c := dialVerb(t, sp)
+			send := func(peer *verbConn, from, nonce string) any {
+				p := map[string]any{"session": "a", "to": target, "text": "private body", "subject": "private subject"}
+				if from != "" {
+					p["from"] = from
+				}
+				if nonce != "" {
+					p["human_nonce"] = nonce
+				}
+				r := result(t, callP(peer, t, "send-agent-message", p))
+				if nonce != "" && r["verified_human"] != true {
+					t.Fatal("fixture is not verified")
+				}
+				return r["message_id"]
+			}
+			closePane := func(id string) {
+				if _, err := s.CloseDaemonWindow(id, "fixture"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := 0
+			dest := sender
+			var ids []any
+			switch mode {
+			case "localHuman", "remoteHuman":
+				sock := sp
+				if mode == "remoteHuman" {
+					sock = LinkHumanSocketPath(sp)
+				} else {
+					want = 1
+				}
+				peer := dialVerb(t, sock)
+				tui := attachTUI(t, sock, "a")
+				dest = AgentInboxHuman
+				ids = append(ids, send(peer, dest, tui.HumanNonce()))
+			case "claimed":
+				send(c, sender, "")
+			case "link":
+				send(dialLink(t, sp), sender, "")
+			default:
+				d.setApprovalPeer(func(*connState) (bool, string) { return true, sender })
+				pane := dialVerb(t, sp)
+				ids = append(ids, send(pane, "", ""), send(pane, "", ""))
+				d.setApprovalPeer(nil)
+				msgs := readAll(t, c, "a")
+				if len(msgs) != 2 || msgs[0]["from_proven"] != true || msgs[1]["from_proven"] != true {
+					t.Fatalf("expected two proven messages: %v", msgs)
+				}
+
+				switch mode {
+				case "read":
+					result(t, callP(c, t, "read-agent-messages", map[string]any{"session": "a", "to": target}))
+				case "gone":
+					closePane(sender)
+				default:
+					want = 1
+				}
+			}
+			closePane(target)
+			s.stateMu.Lock()
+			s.emit(SessionEvent{Type: EventWindowClosed, Window: target})
+			s.unlockState()
+			if _, ok := d.agents.send(s.ID, AgentMessage{Kind: agentMsgDirect, To: target, Text: "late"}); ok {
+				t.Error("late mail accepted")
+			}
+			if want > 0 {
+				eventually(t, "the sender receives a notice", 3*time.Second, func() bool {
+					for _, msg := range readAll(t, c, "a") {
+						if msg["from"] == taskByDaemon {
+							return true
+						}
+					}
+					return false
+				})
+			}
+			n := 0
+			for _, m := range readAll(t, c, "a") {
+				if m["from"] != taskByDaemon {
+					continue
+				}
+				n++
+				body := fmt.Sprint(m["text"])
+				if m["to"] != dest || strings.Contains(body, "private") || !strings.Contains(body, shortWindowID(target)) {
+					t.Errorf("unexpected notice: %v", m)
+				}
+				for _, id := range ids {
+					if !strings.Contains(body, fmt.Sprint("#", id)) {
+						t.Errorf("missing id %v: %v", id, m)
+					}
+				}
+			}
+			if n != want {
+				t.Errorf("got %d notices, want %d", n, want)
+			}
+		})
+	}
 }

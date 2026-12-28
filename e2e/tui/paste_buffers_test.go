@@ -262,6 +262,12 @@ func TestPasteBuffersKeepYanksAndPasteThem(t *testing.T) {
 	if err := term.SendKeys(tuitest.Ctrl('c')); err != nil {
 		t.Fatal(err)
 	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		_, below, ok := strings.Cut(s.Text(), "CATOFF")
+		return ok && shPrompt.MatchString(below)
+	}, shellTimeout); err != nil {
+		t.Fatalf("the shell prompt did not return after stopping cat: %v\n%s", err, term.Snapshot())
+	}
 	runInShell(t, term, `clear; printf '\033[?2004h'; echo CAT""ON; cat -v`, "CATON", shellTimeout)
 	if out, err := tuiosCLI(t, base, "paste-buffer", "-s", pbSession, "-b", "clibuf", "-d"); err != nil {
 		t.Fatalf("paste-buffer -d: %v\n%s", err, out)

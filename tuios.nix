@@ -31,9 +31,12 @@ pkgs.buildGo127Module rec {
   # instead of a failed download.
   env.GOTOOLCHAIN = "local";
 
-  # The checks run the cmd/tuios tests, and some of them call git to check
-  # branch names.
-  nativeCheckInputs = [ pkgs.git ];
+  # The checks run the cmd/tuios tests. Some of them call git to check branch
+  # names, and the restart plan reads the processes of a pane with ps.
+  nativeCheckInputs = [
+    pkgs.git
+    pkgs.unixtools.ps
+  ];
 
   nativeBuildInputs = [ pkgs.installShellFiles ];
 
@@ -75,5 +78,5 @@ pkgs.buildGo127Module rec {
   '';
 
   # This has to be updated each time dependencies are updated.
-  vendorHash = "sha256-FtoBVSVLvuxI/JU7unDax7USPp+bFIedfTE44kI9L44=";
+  vendorHash = "sha256-WuYGOj2xGSLPBCV1u2jg/2jJUpurPReOVrSFOqxQADU=";
 }

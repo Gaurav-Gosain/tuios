@@ -839,8 +839,8 @@ func TestReviewFileKeysFollowTheirBindings(t *testing.T) {
 // The frames, as text and PNG, are saved under artifactDir, and the cached
 // diff after each step is in cached.txt there.
 //
-// Negative control (NEGATIVE_CONTROLS.md): with review.IndexToWork returning
-// the index line as it is, the wait for the staged mark times out.
+// Negative control (NEGATIVE_CONTROLS.md): with the staged diff placed at the
+// lines of the index, not carried into the working file, the wait for the staged mark times out.
 func TestReviewOverlayStagesAHunk(t *testing.T) {
 	base := t.TempDir()
 	killDaemon(t, base)
@@ -861,6 +861,7 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 	changed := slices.Clone(lines)
 	changed[14] = "LINE 15"
 	changed[27] = "LINE 28"
+	changed = slices.Delete(changed, 15, 17)
 	changed = slices.Insert(changed, 1, "added at the top")
 	work := strings.Join(changed, "\n") + "\n"
 	if err := os.WriteFile(file, []byte(work), 0o644); err != nil {
@@ -930,7 +931,7 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 	sendKeys(t, term, "]", "a")
 	marks("a on the middle hunk", "-12,")
 	waitScreen(t, term, "the stage was not reported", "Hunk staged", "d unstage", "z undo")
-	cached("a on the middle hunk", "-line 15", "+LINE 15")
+	cached("a on the middle hunk", "-line 15", "-line 16", "-line 17", "+LINE 15")
 	saveArtifact(t, term, dir, "review-stage-hunk")
 	savePNG(t, term.Screen(), shot.XTermPalette(), dir, "review-stage-hunk")
 
@@ -940,7 +941,7 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 
 	sendKeys(t, term, "z")
 	marks("z after d", "-12,")
-	cached("z after d", "-line 15", "+LINE 15")
+	cached("z after d", "-line 15", "-line 16", "-line 17", "+LINE 15")
 
 	sendKeys(t, term, "z")
 	marks("z after a")
@@ -948,7 +949,7 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 
 	sendKeys(t, term, "A")
 	marks("A on the file", "-1,", "-12,", "-25,")
-	cached("A on the file", "+added at the top", "-line 15", "+LINE 15", "-line 28", "+LINE 28")
+	cached("A on the file", "+added at the top", "-line 15", "-line 16", "-line 17", "+LINE 15", "-line 28", "+LINE 28")
 	saveArtifact(t, term, dir, "review-stage-file")
 	savePNG(t, term.Screen(), shot.XTermPalette(), dir, "review-stage-file")
 
@@ -959,7 +960,7 @@ func TestReviewOverlayStagesAHunk(t *testing.T) {
 	sendKeys(t, term, "]", "a")
 	marks("a on the last hunk", "-25,")
 	cached("a on the last hunk", "-line 28", "+LINE 28")
-	changed[29] = "LINE 29"
+	changed[27] = "LINE 29"
 	work = strings.Join(changed, "\n") + "\n"
 	if err := os.WriteFile(file, []byte(work), 0o644); err != nil {
 		t.Fatal(err)

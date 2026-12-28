@@ -286,7 +286,7 @@ func (d *Daemon) neighbourOf(sess *Session, side layout.Side) (*WindowState, *Wi
 	if tiled {
 		box := sess.layoutBox()
 		e := newLayoutEdit(state, box)
-		byLeaf := e.tree(from.Workspace).ApplyLayout(box, 0)
+		byLeaf := e.rectangles(from.Workspace, e.tree(from.Workspace))
 		for wid, leaf := range e.ids {
 			if r, ok := byLeaf[leaf]; ok {
 				rects[wid] = r
@@ -344,8 +344,7 @@ func (d *Daemon) headlessSwapSide(sess *Session, side layout.Side) error {
 		return nil
 	}
 	return sess.arrangeLayout(!d.hasTUIClient(sess), func(_ *SessionState, e *layoutEdit) (int, error) {
-		e.tree(from.Workspace).SwapWindows(e.leaf(from.ID), e.leaf(to.ID))
-		return from.Workspace, nil
+		return e.swap(from.Workspace, from.ID, to.ID)
 	})
 }
 

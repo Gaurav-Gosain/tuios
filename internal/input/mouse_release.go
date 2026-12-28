@@ -196,37 +196,6 @@ func handleMouseRelease(msg tea.MouseReleaseMsg, o *app.OS) (*app.OS, tea.Cmd) {
 
 		if draggedWindow.IsFloating {
 			o.DraggedWindowIndex = -1
-		} else if o.UseScrollingLayout {
-			swapped := false
-			if dragDistance >= o.DragThreshold() {
-				if target := o.DropTargetAt(mouse.X, mouse.Y); target >= 0 {
-					sl := o.GetOrCreateScrollingLayout()
-					draggedIntID := o.GetWindowIntID(draggedWindow.ID)
-					targetIntID := o.GetWindowIntID(o.Windows[target].ID)
-					dragCol, targetCol := -1, -1
-					for ci, col := range sl.Columns {
-						for _, wid := range col.WindowIDs {
-							if wid == draggedIntID {
-								dragCol = ci
-							}
-							if wid == targetIntID {
-								targetCol = ci
-							}
-						}
-					}
-					if dragCol >= 0 && targetCol >= 0 && dragCol != targetCol {
-						sl.Columns[dragCol], sl.Columns[targetCol] = sl.Columns[targetCol], sl.Columns[dragCol]
-						sl.FocusedCol = targetCol
-						draggedWindow.IsBeingManipulated = false
-						o.ScrollingSetPositions()
-						swapped = true
-					}
-				}
-			}
-			if !swapped {
-				snapBack(o, draggedWindow)
-			}
-			o.DraggedWindowIndex = -1
 		} else if dragDistance >= o.DragThreshold() {
 			if drop, ok := o.TiledDropAt(mouse.X, mouse.Y); ok && drop.Dir != layout.PreselectionNone {
 				if !o.MoveWindowIntoSplit(draggedWindow, drop.Target, drop.Dir) {

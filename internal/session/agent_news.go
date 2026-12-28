@@ -917,6 +917,9 @@ func (d *Daemon) linkLeadOf(cs *connState, p *linkLeadParam, news string) (*Link
 		return nil, "The other machine gave no name, so no news of this agent reaches you. Wait for it with tuios wait-for agent-state.", nil
 	}
 	lead := &LinkLead{Machine: peer, Session: p.Session, Window: p.Window, Pinned: pinned, Pair: pairDigest(pair), As: as, News: news}
+	if len(p.Run) == 32 && hostItemIDPattern().MatchString(p.Run) {
+		lead.Run = p.Run
+	}
 	if d.newsRank.Load() == 0 || news == config.AgentNewsOff {
 		return lead, "", nil
 	}
@@ -927,6 +930,7 @@ func (d *Daemon) linkLeadOf(cs *connState, p *linkLeadParam, news string) (*Link
 }
 
 type linkLeadParam struct {
+	Run     string `json:"run"`
 	Session string `json:"session"`
 	Window  string `json:"window"`
 	As      string `json:"as"`

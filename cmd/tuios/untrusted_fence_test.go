@@ -165,3 +165,22 @@ func TestGetConfigSaysWhatAnUnsetMailOptionFollows(t *testing.T) {
 		t.Errorf("an unset option that follows nothing prints %q", got)
 	}
 }
+
+func TestReadAgentEarlierInFence(t *testing.T) {
+	if newReadAgentCommand().Flags().Lookup("earlier") == nil {
+		t.Fatal("missing --earlier")
+	}
+	raw, err := json.Marshal(session.ReadAgentResult{Name: "test", Turns: []session.ReadAgentTurn{{Question: "check", Earlier: []string{forgedBody}, Answer: "done", End: "answered"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	if err := printReadAgent(&b, raw, "", false); err != nil {
+		t.Fatal(err)
+	}
+	out := b.String()
+	first, last, closeAt := strings.Index(out, "earlier message: hello"), strings.Index(out, "done"), strings.LastIndex(out, session.UntrustedClose)
+	if first < 0 || last <= first || closeAt <= last || strings.Count(out, "\n"+session.UntrustedClose) != 1 {
+		t.Fatalf("unsafe or missing messages: %s", out)
+	}
+}

@@ -2,6 +2,7 @@ package session
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unsafe"
@@ -14,14 +15,15 @@ import (
 
 const queueTypingQuiet = 3 * time.Second
 
-const queueDraftSurface = 10 * time.Minute
+const queueDraftSurface = 10 * time.Second
+
+const queueUnknownSurface = 10 * time.Minute
 
 const queueDraftLook = screenSettleDelay
 
 const ownTextTries = 3
 
-// DraftHeldSummary is the Inbox notice for a queue a draft held for
-// queueDraftSurface. The agents view shows it as "Waits: ...".
+// DraftHeldSummary is the short explanation before the Inbox notice appears.
 const DraftHeldSummary = "your draft is in the prompt box"
 
 func draftSurfaceFor() time.Duration {
@@ -72,11 +74,12 @@ func isMouseReport(data []byte) bool {
 }
 
 type draftGate struct {
-	pty   *PTY
-	keyAt int64
-	draft bool
-	known bool
-	own   bool
+	pty    *PTY
+	keyAt  int64
+	draft  bool
+	known  bool
+	own    bool
+	mailAt int64
 }
 
 func (p *PTY) noteOwnText(keyAt int64) int64 {
@@ -151,6 +154,8 @@ func (d *Daemon) sendOwnText(sess *Session, target *WindowState, pq *paneQueue, 
 		}
 		if gate != nil {
 			d.refreshPromptGate(sess, gate, *retry)
+		} else {
+			d.markPrompt(sess, window, e.id, retry.prompt)
 		}
 		q.mu.Lock()
 		defer q.mu.Unlock()
@@ -418,7 +423,8 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 	}
 	if g.draft && pq.draftSince == 0 {
 		pq.draftSince = now.UnixNano()
-		pq.surface = time.AfterFunc(draftSurfaceFor(), func() { d.surfaceDraft(window) })
+		since := pq.draftSince
+		pq.surface = time.AfterFunc(draftSurfaceIn(pq.entries[0], g, now), func() { d.refreshDraft(window, since) })
 		changed = true
 		pq.entries[0].waitsFor(mailHeldDraft)
 		LogBasic("Queued %s waits in window %s: %s", pq.entries[0].id, shortWindowID(window), mailHeldDraft)
@@ -444,6 +450,15 @@ func (q *agentQueues) holdLocked(d *Daemon, window string, pq *paneQueue, g draf
 	return true, changed
 }
 
+func draftSurfaceIn(e *queueEntry, g draftGate, now time.Time) time.Duration {
+	wait := draftSurfaceFor()
+	if !e.mailWake || g.mailAt == 0 {
+		return wait
+	}
+	waited := now.Sub(time.Unix(0, max(g.mailAt, g.keyAt)))
+	return min(wait, max(0, wait-waited))
+}
+
 func (q *agentQueues) unholdLocked(pq *paneQueue) bool {
 	if pq.watched != nil {
 		pq.watched.draftWatch.Store(nil)
@@ -458,6 +473,7 @@ func (q *agentQueues) unholdLocked(pq *paneQueue) bool {
 
 func (q *agentQueues) endDraftLocked(pq *paneQueue) {
 	pq.draftSince = 0
+	pq.draftCount = 0
 	if pq.surface != nil {
 		pq.surface.Stop()
 		pq.surface = nil
@@ -465,6 +481,9 @@ func (q *agentQueues) endDraftLocked(pq *paneQueue) {
 }
 
 func (e *queueEntry) waitsFor(why string) (changed bool) {
+	if paneTooSmall(why) != paneTooSmall(e.waits) {
+		e.waitAt, e.asked, e.smallN = time.Time{}, false, 0
+	}
 	switch {
 	case why == mailHeldDraft || why != mailHeldScreen && !mailUnproven(why):
 		e.waitAt, e.asked = time.Time{}, false
@@ -477,7 +496,7 @@ func (e *queueEntry) waitsFor(why string) (changed bool) {
 }
 
 func (e *queueEntry) askNow() bool {
-	if e.mailWake || e.asked || e.waitAt.IsZero() || time.Since(e.waitAt) < draftSurfaceFor() {
+	if paneTooSmall(e.waits) || e.asked || e.waitAt.IsZero() || time.Since(e.waitAt) < queueUnknownSurface {
 		return false
 	}
 	e.asked = true
@@ -510,12 +529,105 @@ func (d *Daemon) nudgeQueued(window string) {
 }
 
 func (d *Daemon) surfaceDraft(window string) {
+	d.refreshDraft(window, 0)
+}
+
+const draftPrefix = "Text in the prompt box holds "
+
+func DraftSummary(n int) string {
+	if n == 1 {
+		return draftPrefix + "1 message back."
+	}
+	return draftPrefix + strconv.Itoa(n) + " messages back."
+}
+
+func isDraftSummary(s string) bool { return s == DraftHeldSummary || strings.HasPrefix(s, draftPrefix) }
+
+func (it AttentionItem) DraftNotice() bool {
+	return it.Kind == AttentionNotice && isDraftSummary(it.Summary)
+}
+
+const smallPanePrefix = "The pane is too small to deliver "
+
+func SmallPaneSummary(n int) string {
+	if n == 1 {
+		return smallPanePrefix + "1 message."
+	}
+	return smallPanePrefix + strconv.Itoa(n) + " messages."
+}
+
+func isSmallSummary(s string) bool { return strings.HasPrefix(s, smallPanePrefix) }
+
+func (it AttentionItem) DeliveryNotice() bool {
+	return it.Kind == AttentionNotice && (isDraftSummary(it.Summary) || isSmallSummary(it.Summary))
+}
+
+func paneTooSmall(why string) bool { return why == mailHeldSmall || why == mailHeldCut }
+
+func (pq *paneQueue) smallWait() *queueEntry {
+	if pq != nil && pq.draftSince == 0 && len(pq.entries) > 0 {
+		e := pq.entries[0]
+		if paneTooSmall(e.waits) && (e.state == queueWaiting || e.state == queueDelivering) {
+			return e
+		}
+	}
+	return nil
+}
+
+func (pq *paneQueue) pendingCount(mail int) int {
+	n := 0
+	for _, e := range pq.entries {
+		if e.mailWake {
+			n += mail
+			mail = 0
+		} else {
+			n++
+		}
+	}
+	return n
+}
+
+func (d *Daemon) syncSmallNotice(sess *Session, window string) {
 	q := &d.queue
 	q.mu.Lock()
-	pq := q.panes[window]
-	held := pq != nil && pq.draftSince != 0
+	e := q.panes[window].smallWait()
 	q.mu.Unlock()
-	if !held {
+	if e == nil {
+		d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isSmallSummary)
+		return
+	}
+	target, ok := findWindowStatePtr(sess.GetState(), window)
+	if !ok {
+		return
+	}
+	sum, _ := d.agents.unannounced(sess.ID, window)
+	q.mu.Lock()
+	pq := q.panes[window]
+	if pq.smallWait() != e || time.Since(e.waitAt) < draftSurfaceFor() {
+		q.mu.Unlock()
+		return
+	}
+	n := pq.pendingCount(sum.pending)
+	changed := e.smallN != n
+	e.smallN = n
+	q.mu.Unlock()
+	if !changed {
+		return
+	}
+	if n > 0 {
+		d.attention.openDeliveryNotice(sess.Name(), target, n, SmallPaneSummary(n), draftOffer{})
+		q.mu.Lock()
+		active := q.panes[window].smallWait() != nil
+		q.mu.Unlock()
+		if active {
+			return
+		}
+	}
+	d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isSmallSummary)
+}
+
+func (d *Daemon) refreshDraft(window string, since int64) {
+	if d.ctx.Err() != nil {
 		return
 	}
 	sess := d.sessionHolding(window)
@@ -526,8 +638,74 @@ func (d *Daemon) surfaceDraft(window string) {
 	if !ok {
 		return
 	}
-	LogBasic("A draft held the queue for window %s for %s", shortWindowID(window), draftSurfaceFor())
-	d.attention.openNotice(sess.Name(), target, DraftHeldSummary)
+	sum, _ := d.agents.unannounced(sess.ID, window)
+	gate := d.readDraftGate(sess, target)
+	q := &d.queue
+	q.mu.Lock()
+	pq := q.panes[window]
+	if pq == nil || pq.draftSince == 0 || since != 0 && since != pq.draftSince {
+		q.mu.Unlock()
+		return
+	}
+	since = pq.draftSince
+	if !gate.draft || !d.agentReady(target, fanReadyStates) {
+		q.unholdLocked(pq)
+		q.armLocked(d, window, pq, queueDraftLook)
+		q.mu.Unlock()
+		d.publishQueued(window)
+		return
+	}
+	n := pq.pendingCount(sum.pending)
+	if pq.surface != nil {
+		pq.surface.Stop()
+	}
+	pq.surface = time.AfterFunc(2*time.Second, func() { d.refreshDraft(window, since) })
+	changed := n != pq.draftCount
+	pq.draftCount = n
+	q.mu.Unlock()
+	if n > 0 && !changed {
+		d.attention.refreshOffer(sess.Name(), window, d.draftOffer(sess, target))
+		return
+	}
+	if n == 0 {
+		d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isDraftSummary)
+		return
+	}
+	if changed {
+		d.attention.openDeliveryNotice(sess.Name(), target, n, DraftSummary(n), d.draftOffer(sess, target))
+		if !q.draftHeld(window) {
+			d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isDraftSummary)
+		}
+	}
+}
+
+func (a *attentionStore) refreshOffer(name, window string, offer draftOffer) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	id, ok := a.byKey[deliveryNoticeKey(name, window)]
+	if !ok || !a.items[id].DraftNotice() {
+		return
+	}
+	next := *a.items[id]
+	next.CanKeepDraft, next.offer = offer.pid > 0, offer
+	a.upsertLocked(next)
+}
+
+func (a *attentionStore) openDeliveryNotice(name string, w *WindowState, n int, summary string, offer draftOffer) {
+	if a == nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.upsertLocked(AttentionItem{
+		Kind: AttentionNotice, Session: name, Window: w.ID,
+		Workspace: w.Workspace, Harness: w.AgentHarness,
+		Name:    attentionText(windowLabelOf(w), attentionMaxSummary),
+		Summary: summary, Count: n, CanKeepDraft: offer.pid > 0, offer: offer,
+	})
 }
 
 func (a *attentionStore) openNotice(sessionName string, w *WindowState, summary string) {
@@ -536,13 +714,17 @@ func (a *attentionStore) openNotice(sessionName string, w *WindowState, summary 
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	name := attentionText(windowLabelOf(w), attentionMaxSummary)
+	if summary == uncertainPrompt {
+		name = uncertainLabel(name, w.ID)
+	}
 	a.upsertLocked(AttentionItem{
 		Kind:      AttentionNotice,
 		Session:   sessionName,
 		Window:    w.ID,
 		Workspace: w.Workspace,
 		Harness:   w.AgentHarness,
-		Name:      attentionText(windowLabelOf(w), attentionMaxSummary),
+		Name:      name,
 		Summary:   attentionText(summary, attentionMaxSummary),
 	})
 }
@@ -556,8 +738,6 @@ func queueHeldSummary(why string) string {
 		next = "Close the menu in the pane."
 	case mailHeldScreen:
 		next = "Answer or close it in the pane."
-	case mailHeldSmall:
-		next = "Make the pane larger."
 	case mailHeldDisk:
 		next = "Make sure that the disk has free space."
 	}
@@ -569,5 +749,5 @@ func (a *attentionStore) openQueueHeld(sessionName string, w *WindowState, why s
 }
 
 func (a *attentionStore) closeQueueHeld(sessionName, window string) {
-	a.closeSummary(AttentionNotice, sessionName, window, func(s string) bool { return strings.HasPrefix(s, queueHeldPrefix) })
+	a.closeSummary(AttentionNotice, deliveryNoticeKey(sessionName, window), func(s string) bool { return strings.HasPrefix(s, queueHeldPrefix) })
 }

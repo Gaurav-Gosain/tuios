@@ -170,7 +170,13 @@ type AttentionItem struct {
 	NewPane bool `json:"new_pane,omitempty"`
 	// Ended is, on a resume item, why the agent ended with no request, in
 	// words. An item that an older daemon made after a restart has none.
-	Ended string `json:"ended,omitempty"`
+	Ended        string `json:"ended,omitempty"`
+	EndedAt      int64  `json:"ended_at,omitempty"`
+	LastActivity string `json:"last_activity,omitempty"`
+	LeadRun      string `json:"lead_run,omitempty"`
+	LeadMachine  string `json:"lead_machine,omitempty"`
+	LeadAs       string `json:"lead_as,omitempty"`
+	AgentResume  bool   `json:"agent_resume,omitempty"`
 	// Batch is the same on the resume items of agents that ended together. A
 	// client can show them as one.
 	Batch string `json:"batch,omitempty"`
@@ -227,7 +233,9 @@ type AttentionItem struct {
 	ForHost string `json:"for_host,omitempty"`
 	// Count is how many unread messages a mail item stands for, or how many
 	// turns a finished item stands for.
-	Count int `json:"count,omitempty"`
+	Count        int  `json:"count,omitempty"`
+	CanKeepDraft bool `json:"can_keep_draft,omitempty"`
+	offer        draftOffer
 	// Seen is how many of a mail item's unread messages the recipient looked
 	// at with a peek and did not read. It is part of Count, never added to it,
 	// and absent while none is seen.
@@ -349,15 +357,16 @@ type attentionStore struct {
 	hostMutedItems map[string]AttentionItem
 	muted          map[string]bool
 
-	snoozed       map[string]*AttentionItem
-	snoozedKey    map[string]string
-	hostSnoozed   map[string]*AttentionItem
-	wakeTimer     *time.Timer
-	wakeAt        int64
-	wakeGen       uint64
-	undo          []attentionUndo
-	now           func() time.Time
-	beforeRestore func()
+	pendingWarnings []AttentionItem
+	snoozed         map[string]*AttentionItem
+	snoozedKey      map[string]string
+	hostSnoozed     map[string]*AttentionItem
+	wakeTimer       *time.Timer
+	wakeAt          int64
+	wakeGen         uint64
+	undo            []attentionUndo
+	now             func() time.Time
+	beforeRestore   func()
 
 	parentFirst   atomic.Bool
 	leadMayAnswer func(window string) bool
@@ -398,6 +407,10 @@ func attentionKey(kind, session, window string, thread uint64) string {
 	return class + "\x00" + session + "\x00" + window
 }
 
+func deliveryNoticeKey(session, window string) string {
+	return attentionKey("delivery", session, window, 0)
+}
+
 func attentionItemKey(it *AttentionItem) string {
 	switch it.Kind {
 	case AttentionOutbox:
@@ -415,8 +428,14 @@ func attentionItemKey(it *AttentionItem) string {
 			return machineAllowedKey(it.Given)
 		}
 	case AttentionErrored, AttentionNotice:
+		if it.uncertainPrompt() && it.Queued == "" {
+			return uncertainKey(it.Session, it.Window)
+		}
 		if it.Kind == AttentionNotice && it.Queued != "" {
 			return "queue\x00" + it.Session + "\x00" + it.Window + "\x00" + it.Queued
+		}
+		if it.DeliveryNotice() || it.Kind == AttentionNotice && strings.HasPrefix(it.Summary, queueHeldPrefix) {
+			return deliveryNoticeKey(it.Session, it.Window)
 		}
 		if it.Session == "" && it.Window == "" {
 			return "notice\x00" + it.Name
@@ -507,6 +526,10 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 	if a.wakeOnChangeLocked(key, next) {
 		return
 	}
+	if len(a.items) >= attentionMaxItems && next.uncertainPrompt() {
+		a.deferWarningLocked(next)
+		return
+	}
 	if !a.makeRoomLocked(&next) {
 		a.noteFullLocked(&next)
 		return
@@ -530,7 +553,7 @@ func (a *attentionStore) openLocked(key string, next AttentionItem) {
 }
 
 func attentionSame(a, b AttentionItem) bool {
-	return a.noPush == b.noPush && a.Kind == b.Kind && a.Workspace == b.Workspace && a.Harness == b.Harness &&
+	return a.CanKeepDraft == b.CanKeepDraft && a.offer == b.offer && a.noPush == b.noPush && a.Kind == b.Kind && a.Workspace == b.Workspace && a.Harness == b.Harness &&
 		a.Name == b.Name && a.Summary == b.Summary && a.Count == b.Count && a.Seen == b.Seen &&
 		a.CompletionSeq == b.CompletionSeq && a.Window == b.Window &&
 		a.RequestID == b.RequestID && a.Expires == b.Expires && a.Stale == b.Stale &&
@@ -542,6 +565,8 @@ func attentionSame(a, b AttentionItem) bool {
 		a.HeldEdit == b.HeldEdit && a.EditLines == b.EditLines &&
 		samePaneRef(a.Parent, b.Parent) && samePaneRef(a.Root, b.Root) &&
 		a.WithParentUntil == b.WithParentUntil && a.AgentSessionID == b.AgentSessionID &&
+		a.EndedAt == b.EndedAt && a.LastActivity == b.LastActivity && a.AgentResume == b.AgentResume &&
+		a.LeadRun == b.LeadRun && a.LeadMachine == b.LeadMachine && a.LeadAs == b.LeadAs && slices.Equal(a.RiskyFlags, b.RiskyFlags) &&
 		a.Talked == b.Talked && a.Ended == b.Ended && a.NewPane == b.NewPane && slices.Equal(a.LeftOut, b.LeftOut) && a.Batch == b.Batch && a.WaitsFor == b.WaitsFor &&
 		(a.Rex == nil) == (b.Rex == nil) && (a.Rex == nil || *a.Rex == *b.Rex)
 }
@@ -572,6 +597,13 @@ func (a *attentionStore) closeWithLocked(id, reason string, fill func(*Attention
 		fill(&closed)
 	}
 	a.publish(attentionEvent(AttentionClosed, closed))
+	if reason == AttentionClosedEvicted {
+		if it.uncertainPrompt() {
+			a.deferWarningLocked(*it)
+		}
+	} else {
+		a.fillWarningsLocked()
+	}
 	a.changedLocked()
 	if it.WithParentUntil != 0 {
 		a.armParentLocked()
@@ -785,6 +817,9 @@ func (a *attentionStore) noteAgentState(sessionName string, ev SessionEvent) {
 	}
 
 	a.closeKeyLocked(attentionKey(AttentionNotice, sessionName, ev.Window, 0), AttentionClosedResolved)
+	if !fanReadyStates[state] {
+		a.closeKeyLocked(deliveryNoticeKey(sessionName, ev.Window), AttentionClosedResolved)
+	}
 	if state != AgentStateNeedsInput.Name() {
 		a.closeKeyLocked(attentionKey(AttentionApproval, sessionName, ev.Window, 0), AttentionClosedResolved)
 	}
@@ -880,9 +915,12 @@ func (a *attentionStore) closeWindow(sessionName, window string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.forgetWarningsLocked(sessionName, window)
 	for _, kind := range []string{AttentionApproval, AttentionErrored, AttentionFinished, AttentionResume, AttentionCommand, AttentionNotice} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
+	a.closeKeyLocked(deliveryNoticeKey(sessionName, window), AttentionClosedWindow)
+	a.closeKeyLocked(keptDraftKey(sessionName, window), AttentionClosedWindow)
 	a.releaseChildrenOfLocked(window)
 	for id, it := range a.openItemsLocked() {
 		if it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
@@ -897,9 +935,12 @@ func (a *attentionStore) closeExited(sessionName, window string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.forgetWarningsLocked(sessionName, window)
 	for _, kind := range []string{AttentionApproval, AttentionPlan, AttentionQuestion, AttentionNotice} {
 		a.closeKeyLocked(attentionKey(kind, sessionName, window, 0), AttentionClosedWindow)
 	}
+	a.closeKeyLocked(deliveryNoticeKey(sessionName, window), AttentionClosedWindow)
+	a.closeKeyLocked(keptDraftKey(sessionName, window), AttentionClosedWindow)
 	a.releaseChildrenOfLocked(window)
 	for id, it := range a.openItemsLocked() {
 		if it.Kind == AttentionAsk && it.Session == sessionName && it.Window == window {
@@ -933,6 +974,12 @@ func (a *attentionStore) openResume(it AttentionItem) {
 	it.Kind = AttentionResume
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if it.Ended == "" && it.AgentSessionID != "" {
+		cur := a.openOrSnoozedLocked(attentionItemKey(&it))
+		if cur != nil && cur.AgentSessionID == it.AgentSessionID && cur.Harness == it.Harness && cur.Ended != "" {
+			return
+		}
+	}
 	a.upsertLocked(it)
 }
 
@@ -957,20 +1004,19 @@ func (a *attentionStore) openHeldPrompt(sessionName string, w WindowState) strin
 }
 
 func (a *attentionStore) closeHeldPrompt(sessionName, window, summary string) {
-	a.closeSummary(AttentionQuestion, sessionName, window, func(s string) bool { return s == summary })
+	a.closeSummary(AttentionQuestion, attentionKey(AttentionQuestion, sessionName, window, 0), func(s string) bool { return s == summary })
 }
 
 func (a *attentionStore) closeNotice(sessionName, window, summary string) {
-	a.closeSummary(AttentionNotice, sessionName, window, func(s string) bool { return s == summary })
+	a.closeSummary(AttentionNotice, attentionKey(AttentionNotice, sessionName, window, 0), func(s string) bool { return s == summary })
 }
 
-func (a *attentionStore) closeSummary(kind, sessionName, window string, mine func(summary string) bool) {
+func (a *attentionStore) closeSummary(kind, key string, mine func(summary string) bool) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	key := attentionKey(kind, sessionName, window, 0)
 	if id, ok := a.snoozedKey[key]; ok {
 		if it := a.snoozed[id]; it.Kind == kind && mine(it.Summary) {
 			a.dropSnoozedLocked(id, AttentionClosedResolved)
@@ -1022,6 +1068,7 @@ func (a *attentionStore) closeSession(sessionName string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.forgetWarningsLocked(sessionName, "")
 	for id, it := range a.openItemsLocked() {
 		if it.Session == sessionName {
 			a.closeLocked(id, AttentionClosedSession)
@@ -1188,6 +1235,11 @@ func (q attentionQuery) matchHost(itemHost string) bool {
 const localAttentionHost = "local"
 
 func (a *attentionStore) list(q attentionQuery) ([]AttentionItem, map[string]int, uint64) {
+	items, counts, seq, _ := a.listWithWarnings(q)
+	return items, counts, seq
+}
+
+func (a *attentionStore) listWithWarnings(q attentionQuery) ([]AttentionItem, map[string]int, uint64, []AttentionItem) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	counts := make(map[string]int, len(AttentionKindNames))
@@ -1233,7 +1285,11 @@ func (a *attentionStore) list(q attentionQuery) ([]AttentionItem, map[string]int
 	if a.currentSeq != nil {
 		seq = a.currentSeq()
 	}
-	return out, counts, seq
+	var warnings []AttentionItem
+	if q.matchHost("") && (len(q.kinds) == 0 || q.kinds[AttentionNotice]) {
+		warnings = a.queueWarningsLocked(q.session, "")
+	}
+	return out, counts, seq, warnings
 }
 
 // SortAttention puts items in Inbox order: by kind in AttentionKindNames
@@ -1298,6 +1354,7 @@ func (a *attentionStore) encodeLocked() []byte {
 			f.Items = append(f.Items, *a.snoozed[id])
 		}
 	}
+	f.Items = append(f.Items, a.pendingWarnings...)
 	data, err := jsonx.Marshal(f)
 	if err != nil {
 		return nil
@@ -1348,9 +1405,16 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 			f = attentionFile{}
 		}
 	}
+	var warnings []AttentionItem
 	kept := make([]AttentionItem, 0, len(f.Items))
 	for _, it := range f.Items {
 		switch it.Kind {
+		case AttentionNotice:
+			if waiting != nil && it.uncertainPrompt() && live(it.Session, it.Window) {
+				it.Name = uncertainLabel(it.Name, it.Window)
+				warnings = append(warnings, it)
+			}
+			continue
 		case AttentionErrored, AttentionFinished, AttentionCommand:
 			if it.ID == "" || it.Given == nil && !live(it.Session, it.Window) {
 				continue
@@ -1377,14 +1441,32 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 	opened := len(a.items) > 0
 	a.nextID = max(a.nextID, f.NextID)
 	a.rev = max(a.rev, f.Rev)
-	for _, it := range kept {
-		if len(a.items)+len(a.snoozed) >= attentionMaxItems {
-			break
+	for _, it := range append(kept, warnings...) {
+		if it.uncertainPrompt() {
+			if it.ID == "" || it.SnoozedUntil == 0 && len(a.items) >= attentionMaxItems {
+				a.deferWarningLocked(it)
+				continue
+			}
+		} else if len(a.items)+len(a.snoozed) >= attentionMaxItems {
+			continue
 		}
 		key := attentionItemKey(&it)
 		if id, dup := a.byKey[key]; dup {
-			if it.Kind != AttentionResume || a.items[id].AgentSessionID != it.AgentSessionID {
+			if it.Kind != AttentionResume || a.items[id].AgentSessionID != it.AgentSessionID || a.items[id].Harness != it.Harness {
 				continue
+			}
+			cur := a.items[id]
+			if cur.EndedAt > 0 && it.EndedAt > 0 && cur.EndedAt != it.EndedAt {
+				continue
+			}
+			if it.EndedAt == 0 {
+				it.EndedAt = cur.EndedAt
+			}
+			if it.LastActivity == "" {
+				it.LastActivity = cur.LastActivity
+			}
+			if it.LeadRun == "" {
+				it.LeadRun, it.LeadMachine, it.LeadAs = cur.LeadRun, cur.LeadMachine, cur.LeadAs
 			}
 			delete(a.items, id)
 			delete(a.byKey, key)
@@ -1405,6 +1487,7 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 		a.items[item.ID] = &item
 		a.byKey[key] = item.ID
 	}
+	a.fillWarningsLocked()
 	a.armWakeLocked()
 	a.armParentLocked()
 	if opened || inherited != nil {
@@ -1469,6 +1552,12 @@ func (a *attentionStore) renameSession(old, newName string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	moved := false
+	for i := range a.pendingWarnings {
+		if a.pendingWarnings[i].Session == old {
+			a.pendingWarnings[i].Session = newName
+			moved = true
+		}
+	}
 	for id, it := range a.items {
 		if it.Session != old {
 			continue
@@ -1513,6 +1602,7 @@ func (a *attentionStore) closeAll(reason string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.pendingWarnings = nil
 	for _, id := range a.sortedIDsLocked() {
 		a.closeLocked(id, reason)
 	}

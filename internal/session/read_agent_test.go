@@ -478,3 +478,322 @@ func TestConversationFileReadCacheAndInvalidation(t *testing.T) {
 		t.Fatalf("post-append read: turns=%v whole=%v err=%v", turns3, whole3, err)
 	}
 }
+
+// Use real private link connections for enqueue, cancellation, and reads.
+// Set exact typing times and release synthetic transcript records independently.
+func TestLinkedRepeatedAnswers(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		send1, send2, ask1, ask2 int
+		reverse                  bool
+	}{
+		{"sameSecond", 100, 300, 0, 0, false},
+		{"reverseMillis", 100, 300, 110, 310, true},
+		{"latePrior", 900, 1100, 1120, 1220, false},
+		{"reverseWhole", 100, 300, 0, 0, true},
+		{"cancelMiddle", 100, 300, 110, 310, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, sp, sess, _, _, w := queueFixture(t)
+			reportAs(t, sess, w, AgentStateWorking, "claude-code")
+			link, delayed := dialLink(t, sp), dialLink(t, sp)
+			var ids []string
+			for i := 0; i < 3; i++ {
+				res := result(t, callP(link, t, "queue-prompt", map[string]any{"session": "work", "window": w, "text": "same"}))
+				ids = append(ids, res["id"].(string))
+			}
+			result(t, callP(link, t, "cancel-queued", map[string]any{"session": "work", "id": ids[1]}))
+			start := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+			at := func(ms int) time.Time { return start.Add(time.Duration(ms) * time.Millisecond) }
+			for i, ms := range map[int]int{0: tc.send1, 2: tc.send2} {
+				d.queue.sent.typing(ids[i], "same", at(ms))
+				d.queue.sent.took(ids[i])
+			}
+			path := writeTranscript(t, filepath.Join(t.TempDir(), "p"), convA+".jsonl", "")
+			if err := sess.JoinAgentTranscriptAs(w, "claude-code", "claude-code-jsonl", path, true); err != nil {
+				t.Fatal(err)
+			}
+			send := func(c *verbConn, i int) {
+				c.send(t, fmt.Sprintf(`{"id":%d,"verb":"read-agent","params":{"session":"work","window":%q,"answer_to":%q}}`, i+1, w, ids[i]))
+			}
+			check := func(c *verbConn, i int, want string) {
+				t.Helper()
+				reply := c.readResp(t)
+				if reply["id"] != float64(i+1) {
+					t.Fatalf("reply id %v", reply["id"])
+				}
+				turns := readTurns(t, reply)
+				got := ""
+				if len(turns) > 0 {
+					got = fmt.Sprint(turns[0]["answer"])
+				}
+				if i == 1 && result(t, reply)["prompt"].(map[string]any)["status"] != PromptAnswerGone {
+					t.Error("cancelled request remains active")
+				}
+				if got != want {
+					t.Errorf("request %d got %q, want %q", i+1, got, want)
+				}
+			}
+			appendReply := func(i, ms int, answer string) {
+				body := ccRecord(t, ids[i], "same", answer)
+				body = strings.ReplaceAll(body, "2026-12-23T10:00:00Z", at(ms).Format(time.RFC3339Nano))
+				body = strings.ReplaceAll(body, "2026-12-23T10:00:05Z", at(ms+10).Format(time.RFC3339Nano))
+				f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err = f.WriteString(body); err != nil {
+					t.Fatal(err)
+				}
+				if err = f.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			first, second := 0, 2
+			if tc.reverse {
+				first, second = 2, 0
+			}
+			asks := []int{tc.ask1, 0, tc.ask2}
+			answers := []string{"old", "", "new"}
+
+			appendReply(first, asks[first], answers[first])
+			send(delayed, first)
+			send(link, second)
+			check(link, second, "")
+			check(delayed, first, answers[first])
+			appendReply(second, asks[second], answers[second])
+			for _, i := range []int{2, 1, 0} {
+				send(link, i)
+				check(link, i, answers[i])
+			}
+		})
+	}
+}
+
+func TestCancelledStalledPrompt(t *testing.T) {
+	d, sp, s, _, _, w := queueFixture(t)
+	reportAs(t, s, w, AgentStateWorking, "claude-code")
+	link := dialLink(t, sp)
+	queue := func() string {
+		return result(t, callP(link, t, "queue-prompt", map[string]any{"session": "work", "window": w, "text": "same"}))["id"].(string)
+	}
+	a, b := queue(), queue()
+	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	d.queue.sent.typing(a, "same", at.Add(100*time.Millisecond))
+	d.queue.sent.stalled(a)
+	d.queue.mu.Lock()
+	d.queue.panes[w].entries[0].state = queueStalled
+	d.queue.mu.Unlock()
+	cancel := result(t, callP(link, t, "cancel-queued", map[string]any{"session": "work", "id": a}))
+	if cancel["queued"] != float64(1) {
+		t.Fatal(cancel)
+	}
+	d.queue.sent.typing(b, "same", at.Add(500*time.Millisecond))
+	d.queue.sent.took(b)
+	body := strings.ReplaceAll(ccRecord(t, b, "same", "new answer"), "10:00:00Z", "10:00:00.510Z")
+	joinRecord(t, s, w, "claude-code", "claude-code-jsonl", convA, body)
+	for _, id := range []string{a, b} {
+		r := readTurns(t, callP(link, t, "read-agent", map[string]any{"session": "work", "answer_to": id}))
+		if id == a && len(r) != 0 {
+			t.Errorf("cancelled item received %v", r)
+		}
+		if id == b && (len(r) != 1 || r[0]["answer"] != "new answer") {
+			t.Errorf("following item received %v", r)
+		}
+	}
+}
+
+func (s *sentPrompts) typing(id, text string, at time.Time) {
+	p, _ := s.get(id)
+	s.typingAt(id, text, at, promptPosition{Path: p.Position.Path})
+}
+
+func TestAnswerWithoutPosition(t *testing.T) {
+	d, _, sess, _, _, w := queueFixture(t)
+	reportAs(t, sess, w, AgentStateWorking, "claude-code")
+	start := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	var ids []string
+	for i := range 2 {
+		id := d.notePrompt(sess, w, "same")
+		d.queue.sent.typing(id, "same", start.Add(time.Duration(i)*time.Millisecond))
+		ids = append(ids, id)
+	}
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "other", "same", "unrelated"))
+	for _, id := range ids {
+		got := d.promptAnswer(sess, id, waitForAnswer)
+		if !strings.Contains(got.Note, "tuios read-agent "+paneArgs(sess, w)+" --list 10") {
+			t.Errorf("missing command to list the turns: %q", got.Note)
+		}
+		if got.Prompt.Status != PromptAnswerUnknown || len(got.Turns) != 0 || got.Open != nil || got.Prompt.Proof == PromptProofRecord {
+			t.Errorf("prompt %s has no position: %+v", id, got)
+		}
+	}
+}
+
+func TestAnswerProtocolPosition(t *testing.T) {
+	turns := []ReadAgentTurn{{Key: "prior", Question: "same"}, {Key: "first", Question: "same"}, {Key: "second", Question: "same"}}
+	for i := range turns {
+		turns[i].joinSelf()
+	}
+	sent := []sentPrompt{
+		{ID: "a", First: "same", Position: promptPosition{Protocol: true, After: "prior"}},
+		{ID: "b", First: "same", Position: promptPosition{Protocol: true, After: "first"}},
+	}
+	if got := answeringTurn(sent, "b", turns[:2], true); got != -1 {
+		t.Fatalf("second prompt has turn %d before its record", got)
+	}
+	for i, p := range sent {
+		if got := answeringTurn(sent, p.ID, turns, true); got != i+1 {
+			t.Errorf("prompt %s has turn %d, want %d", p.ID, got, i+1)
+		}
+	}
+	sent[1].Position = sent[0].Position
+	for _, p := range sent {
+		if got := answeringTurn(sent, p.ID, turns, true); got != ambiguousTurn {
+			t.Errorf("prompt %s has turn %d without a distinct position", p.ID, got)
+		}
+	}
+}
+
+func TestAnswerTranscriptPosition(t *testing.T) {
+	for _, delay := range []bool{false, true} {
+		t.Run(fmt.Sprintf("delayed=%v", delay), func(t *testing.T) {
+			d, _, sess, _, _, w := queueFixture(t)
+			reportAs(t, sess, w, AgentStateWorking, "claude-code")
+			path := writeTranscript(t, filepath.Join(t.TempDir(), "p"), convA+".jsonl", ccRecord(t, "prior", "same", "prior"))
+			if err := sess.JoinAgentTranscriptAs(w, "claude-code", "claude-code-jsonl", path, true); err != nil {
+				t.Fatal(err)
+			}
+			appendTurn := func(key string) {
+				f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0600)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body := strings.ReplaceAll(ccRecord(t, key, "same", key), "2026-12-23T10:00:00Z", time.Now().UTC().Format(time.RFC3339Nano))
+				_, err = f.WriteString(body)
+				if closeErr := f.Close(); err != nil || closeErr != nil {
+					t.Fatal(err, closeErr)
+				}
+			}
+			a := d.notePrompt(sess, w, "same")
+			if !delay {
+				appendTurn("first")
+			}
+			b := d.notePrompt(sess, w, "same")
+			if delay {
+				appendTurn("first")
+			}
+			appendTurn("second")
+			for id, want := range map[string]string{a: "first", b: "second"} {
+				got := d.promptAnswer(sess, id, waitForAnswer)
+				if delay {
+					if got.Prompt.Status != PromptAnswerUnknown || len(got.Turns) != 0 || got.Open != nil {
+						t.Errorf("ambiguous answer: %+v", got)
+					}
+				} else if len(got.Turns) != 1 || got.Turns[0].Answer != want {
+					t.Errorf("want %s, got %+v", want, got)
+				}
+			}
+		})
+	}
+}
+
+func TestLinkedQueueDoesNotReusePreviousRound(t *testing.T) {
+	for _, precision := range []time.Duration{time.Second, time.Millisecond} {
+		t.Run(precision.String(), func(t *testing.T) {
+			checkLinkedAnswers(t, precision)
+		})
+	}
+}
+
+func checkLinkedAnswers(t *testing.T, precision time.Duration) {
+	t.Helper()
+	d, _, sess, _, _, w := queueFixture(t)
+	reportAs(t, sess, w, AgentStateWorking, "claude-code")
+	link := &connState{clientID: "laptop", viaLink: true, done: make(chan struct{})}
+	start := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	var ids []string
+	var body string
+	for i, text := range []string{"count", "sort", "count", "sort"} {
+		res, verr := d.verbQueuePrompt(link, mustJSON(map[string]any{"session": "work", "window": w, "text": text}))
+		if verr != nil {
+			t.Fatal(verr.Message)
+		}
+		id := res.(map[string]any)["id"].(string)
+		ids = append(ids, id)
+		at := start.Add(time.Duration(i+1) * 100 * time.Millisecond)
+		d.queue.sent.typing(id, text, at)
+		d.queue.sent.took(id)
+		if i < 2 {
+			line := ccRecord(t, id, text, "old "+text)
+			line = strings.ReplaceAll(line, "2026-12-23T10:00:00Z", at.Add(time.Millisecond).Truncate(precision).Format(time.RFC3339Nano))
+			body += strings.ReplaceAll(line, "2026-12-23T10:00:05Z", at.Add(2*time.Millisecond).Format(time.RFC3339Nano))
+		}
+	}
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, body)
+	for i, id := range ids {
+		out := d.promptAnswer(sess, id, waitForAnswer)
+		if i < 2 && (len(out.Turns) != 1 || out.Turns[0].Key != convA+"."+id) || i >= 2 && len(out.Turns) != 0 {
+			t.Errorf("prompt %d: %s, turns %v", i, out.Prompt.Status, out.Turns)
+		}
+	}
+}
+
+func TestReadAgentEarlierMessages(t *testing.T) {
+	d, _, sess, c, _, w := queueFixture(t)
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	early := func(id, text string) string {
+		return recLine(t, map[string]any{"type": "assistant", "message": map[string]any{"id": id, "stop_reason": "tool_use", "content": []any{map[string]any{"type": "text", "text": text}}}})
+	}
+	body := ccRecord(t, "one", "previous", "other turn") + ccRecord(t, "two", "now", "") + early("a", "start API_KEY=abcdef123456") + early("b", "middle")
+	_, final, _ := strings.Cut(ccRecord(t, "two", "now", "finished"), "\n")
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, body+final)
+	read := func(earlier bool) map[string]any {
+		rows := readTurns(t, callP(c, t, "read-agent", map[string]any{"session": "work", "window": w, "turn": convA + ".two", "earlier": earlier}))
+		if len(rows) != 1 || rows[0]["answer"] != "finished" || strings.Contains(jsonParams(rows[0]), "thought") {
+			t.Fatalf("wrong answer: %v", rows)
+		}
+		return rows[0]
+	}
+	if read(false)["earlier"] != nil {
+		t.Fatal("default includes earlier messages")
+	}
+	row := read(true)
+	if got := fmt.Sprint(row["earlier"]); got != "[start API_KEY=[redacted] middle]" {
+		t.Fatalf("earlier messages: %v", row)
+	}
+	if read(false)["earlier"] != nil {
+		t.Fatal("cache exposed earlier messages")
+	}
+}
+
+func TestReadAgentOpenWithTool(t *testing.T) {
+	d, _, sess, c, _, w := queueFixture(t)
+	agentInPane(t, d, sess, w, "claude", "sleep 600\n")
+	reportAs(t, sess, w, AgentStateWorking, "claude-code")
+	body := ccRecord(t, "one", "check", "") + recLine(t, map[string]any{"type": "assistant", "timestamp": "2026-12-23T10:00:01Z", "message": map[string]any{"id": "a", "stop_reason": "tool_use", "content": []any{map[string]any{"type": "text", "text": "checking"}, map[string]any{"type": "tool_use", "id": "t", "name": "Bash", "input": map[string]any{"command": "echo"}}}}})
+	joinRecord(t, sess, w, "claude-code", "claude-code-jsonl", convA, body)
+	r := result(t, callP(c, t, "read-agent", map[string]any{"session": "work", "window": w, "earlier": true}))
+	open := r["open_turn"].(map[string]any)
+	if strings.Count(jsonParams(open), "checking") != 1 {
+		t.Errorf("last message must appear once: %v", open)
+	}
+}
+
+func TestReadAgentCodexEarlier(t *testing.T) {
+	d, _, sess, c, _, w := queueFixture(t)
+	agentInPane(t, d, sess, w, "codex", "sleep 600\n")
+	reportAs(t, sess, w, AgentStateWorking, "codex")
+	item := func(kind string, fields map[string]any) string {
+		return recLine(t, map[string]any{"timestamp": "2026-12-23T10:00:00Z", "type": kind, "payload": fields})
+	}
+	say := func(role, stage, text string) string {
+		return item("response_item", map[string]any{"type": "message", "role": role, "id": "id-" + text, "phase": stage, "content": []any{map[string]any{"type": "output_text", "text": text}}})
+	}
+	body := item("event_msg", map[string]any{"type": "task_started", "turn_id": "t1"}) + say("user", "", "question") + say("assistant", "commentary", "checking") + say("assistant", "commentary", "tested") + say("assistant", "final_answer", "done") + item("event_msg", map[string]any{"type": "task_complete", "turn_id": "t1", "last_agent_message": "done"})
+	joinRecord(t, sess, w, "codex", "codex-rollout", convA, body)
+	rows := readTurns(t, callP(c, t, "read-agent", map[string]any{"session": "work", "window": w, "earlier": true, "turn": convA + ".t1"}))
+	if len(rows) != 1 || fmt.Sprint(rows[0]["earlier"]) != "[checking tested]" || rows[0]["answer"] != "done" {
+		t.Errorf("wrong Codex output: %v", rows)
+	}
+}

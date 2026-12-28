@@ -66,7 +66,7 @@ func runTellAgent(w io.Writer, sessionName, window, text string, timeout int, js
 		return reportVerbError(t.explain("queue-prompt", err), jsonOutput)
 	}
 	id := promptIDOf(raw)
-	raw, res, err := callAnswer(t, window, id, tellWait(t.host, raw), timeout)
+	raw, res, err := callAnswer(t, window, id, tellWait(t.host, raw), timeout, false)
 	if err != nil {
 		if !jsonOutput {
 			fmt.Fprintf(os.Stderr, "The text is in the queue as %s. Do not send it again.\n", plainLine(id))
@@ -115,9 +115,12 @@ func exitWith(code int) error {
 	return &statusError{code: code}
 }
 
-func callAnswer(t *verbTarget, window, id, wait string, timeout int) (json.RawMessage, session.ReadAgentResult, error) {
+func callAnswer(t *verbTarget, window, id, wait string, timeout int, earlier bool) (json.RawMessage, session.ReadAgentResult, error) {
 	var res session.ReadAgentResult
 	params := map[string]any{"window": window, "answer_to": id}
+	if earlier {
+		params["earlier"] = true
+	}
 	limit := 30 * time.Second
 	if wait != "" {
 		params["wait"], params["timeout"] = wait, timeout
@@ -146,7 +149,7 @@ func runReadAnswer(o readAgentOptions, w io.Writer) error {
 	if o.wait {
 		wait = "answer"
 	}
-	raw, res, err := callAnswer(t, o.window, o.answerTo, wait, o.timeout)
+	raw, res, err := callAnswer(t, o.window, o.answerTo, wait, o.timeout, o.earlier)
 	if err != nil {
 		return reportVerbError(t.explain("read-agent", err), o.json)
 	}

@@ -75,3 +75,26 @@ func TestMailWaitsInASmallPane(t *testing.T) {
 		})
 	}
 }
+
+func TestMailRetriesAfterResizeBeforeRedraw(t *testing.T) {
+	p := newSmallClaude(t, 5, smallClaudeTop)
+	p.d.queue.quiet = 500 * time.Millisecond
+	p.mail("The build is red.")
+	eventually(t, "the lead is told the pane is too small", 5*time.Second, p.toldLead(mailHeldSmall))
+	if err := p.pty.Resize(43, 24); err != nil {
+		t.Fatal(err)
+	}
+	p.d.deliverQueued(p.window)
+	eventually(t, "the pane grew but the prompt box is still missing", 5*time.Second, func() bool {
+		q := &p.d.queue
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		pq := q.panes[p.window]
+		return pq != nil && len(pq.entries) == 1 && pq.entries[0].told && pq.entries[0].waits == mailHeldBox
+	})
+	paintPane(t, p.pty, proofBox+"\r\n❯\r\n"+proofBox)
+	eventually(t, "the agent takes its mail after the redraw", 10*time.Second, func() bool {
+		got := p.received()
+		return strings.Contains(got, "│ The build is red.") && strings.HasSuffix(got, "\r")
+	})
+}

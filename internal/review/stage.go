@@ -67,8 +67,8 @@ func IndexOptions(ctx context.Context, dir, mode string) (Options, error) {
 // returns nil when the file has no change in that diff.
 //
 // The listing runs over the whole tree, as review-diff's does, so a rename is
-// seen as one. The hunks are read for the one file, which gives the same
-// hunks as the whole diff for any file that is not a rename. An untracked
+// seen as one. The hunks are read for the one file, by Build as review-diff
+// reads them, because git diff can place a change at other lines. An untracked
 // file larger than maxUntracked bytes is not read, so it has no change here.
 func IndexChange(ctx context.Context, dir, mode, path string, context int, maxUntracked int64) (*File, error) {
 	opt, err := IndexOptions(ctx, dir, mode)
@@ -115,6 +115,19 @@ func IndexChange(ctx context.Context, dir, mode, path string, context int, maxUn
 		return &f, nil
 	}
 	one := []File{f}
+	if engineFits(opt) {
+		opt.Paths, opt.Context, opt.MaxUntracked = []string{f.Path}, context, maxUntracked
+		d, err := Build(ctx, opt)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range d.Files {
+			if g.Path == f.Path {
+				one[0].Hunks, one[0].Truncated = g.Hunks, g.Truncated
+			}
+		}
+		return &one[0], nil
+	}
 	unified := append(append([]string{}, common...), fmt.Sprintf("-U%d", max(context, 0)), "--src-prefix=a/", "--dst-prefix=b/", opt.Base.SHA, tree, "--", ":(literal)"+f.Path)
 	if _, err := streamUnified(ctx, dir, unified, one, DefaultLimits); err != nil {
 		return nil, err
@@ -122,10 +135,12 @@ func IndexChange(ctx context.Context, dir, mode, path string, context int, maxUn
 	return &one[0], nil
 }
 
-// HunkByHeader finds the hunk of f whose header is exactly header.
+// HunkByHeader finds the hunk of f whose header is exactly header. A byte that
+// is not UTF-8 is read as JSON writes it, because header came through JSON.
 func (f *File) HunkByHeader(header string) *Hunk {
+	header = string([]rune(header))
 	for i := range f.Hunks {
-		if f.Hunks[i].Header == header {
+		if string([]rune(f.Hunks[i].Header)) == header {
 			return &f.Hunks[i]
 		}
 	}
@@ -141,6 +156,19 @@ func (h *Hunk) Changes() []int {
 		}
 	}
 	return out
+}
+
+// TypeChanged says that one side of f is a link or a submodule and the other
+// is not. A patch of its lines does not carry that.
+func (f *File) TypeChanged() bool {
+	kind := func(mode string) string {
+		if strings.Trim(mode, "0") == "" {
+			return ""
+		}
+		return mode[:min(3, len(mode))]
+	}
+	a, b := kind(f.oldMode), kind(f.newMode)
+	return a != "" && b != "" && a != b
 }
 
 func (f *File) indexLacks(unstage bool) bool {

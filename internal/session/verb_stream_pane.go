@@ -88,7 +88,6 @@ type paneStream struct {
 	done         sync.Once
 	admitMu      sync.Mutex
 	in           paneInput
-	quit         chan struct{}
 	snapRelease  func()
 }
 
@@ -145,7 +144,7 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 	win := state.Windows[idx]
 	_, rightsCh := d.manager.rights.watch()
 	ps := &paneStream{d: d, cs: cs, sess: sess, window: win.ID, pty: pty, subID: cs.clientID,
-		fit: p.Fit || p.Yield, yield: p.Yield, repaint: p.Repaint, rowIDs: p.RowIDs, images: p.Images, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), quit: make(chan struct{}), shownWake: make(chan struct{}, 1), leaseWake: make(chan struct{}, 1), rightsCh: rightsCh, owner: d.viewerOwner(cs, p.Yield)}
+		fit: p.Fit || p.Yield, yield: p.Yield, repaint: p.Repaint, rowIDs: p.RowIDs, images: p.Images, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), shownWake: make(chan struct{}, 1), leaseWake: make(chan struct{}, 1), rightsCh: rightsCh, owner: d.viewerOwner(cs, p.Yield)}
 	if p.LeaseCols > 0 {
 		if verr := ps.admitLease(p.LeaseCols, p.LeaseRows); verr != nil {
 			return nil, verr
@@ -326,7 +325,6 @@ func (ps *paneStream) close() {
 		ps.setShownLocked(0)
 		ps.leased, ps.closed = false, true
 		ps.leaseMu.Unlock()
-		close(ps.quit)
 		ps.in.close()
 		ps.dropSnap()
 		LogBasic("Client %s stopped streaming pane %s", ps.cs.clientID, shortWindowID(ps.window))
@@ -574,6 +572,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				_, rightsCh = ps.d.manager.rights.watch()
 				lastRecheck = time.Now()
 				if verr := ps.recheck(); verr != nil {
+					ps.in.discard()
 					return &paneExit{reason: "refused: " + verr.Message}
 				}
 			case <-ps.leaseWake:
@@ -592,6 +591,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 					if scoped {
 						lastRecheck = time.Now()
 						if verr := ps.recheck(); verr != nil {
+							ps.in.discard()
 							return &paneExit{reason: "refused: " + verr.Message}
 						}
 					}
@@ -602,6 +602,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 		if scoped {
 			lastRecheck = time.Now()
 			if verr := ps.recheck(); verr != nil {
+				ps.in.discard()
 				return &paneExit{reason: "refused: " + verr.Message}
 			}
 		}
@@ -984,7 +985,7 @@ func (q *paneInput) push(at int64, data []byte) (accepted int64, waiting int, fi
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.closed {
-		return q.accepted, q.bytes, false, true
+		return q.accepted, q.bytes, false, false
 	}
 	if at >= 0 && at != q.accepted {
 		return q.accepted, q.bytes, false, false
@@ -1010,7 +1011,7 @@ func (q *paneInput) push(at int64, data []byte) (accepted int64, waiting int, fi
 func (q *paneInput) pop() ([][]byte, chan struct{}) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	if q.wake == nil {
+	if q.wake == nil && !q.closed {
 		q.wake = make(chan struct{}, 1)
 	}
 	frames := q.frames
@@ -1027,10 +1028,24 @@ func (q *paneInput) written(n int) {
 	}
 }
 
+func (q *paneInput) discard() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.closed = true
+	for _, data := range q.frames {
+		q.bytes -= len(data)
+	}
+	q.frames = nil
+}
+
 func (q *paneInput) close() {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.closed, q.frames, q.bytes = true, nil, 0
+	q.closed = true
+	if q.wake != nil {
+		close(q.wake)
+		q.wake = nil
+	}
 }
 
 func (ps *paneStream) admitInput() *verbError {
@@ -1058,13 +1073,11 @@ func (ps *paneStream) writeInput() {
 			}
 			ps.in.written(len(data))
 		}
-		if len(frames) > 0 {
-			continue
-		}
-		select {
-		case <-ps.quit:
+		if wake == nil {
 			return
-		case <-wake:
+		}
+		if len(frames) == 0 {
+			<-wake
 		}
 	}
 }

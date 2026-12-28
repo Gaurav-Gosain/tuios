@@ -277,7 +277,9 @@ type WindowState struct {
 	// agent exits, so the last conversation a pane ran can still be resumed,
 	// and it is replaced when another session reports into the pane. It is
 	// daemon-owned and never set by a client.
-	AgentSessionID string `json:"agent_session_id,omitempty"`
+	AgentSessionID    string `json:"agent_session_id,omitempty"`
+	AgentLastActivity string `json:"agent_last_activity,omitempty"`
+	AgentActivityAt   int64  `json:"agent_activity_at,omitempty"`
 	// AgentSessionHarness is the harness AgentSessionID belongs to, as the
 	// report that set the id named it. It is kept with the id rather than read
 	// from AgentHarness, because the harness attribution is cleared when the
@@ -1242,6 +1244,7 @@ type PTY struct {
 	debug bool
 
 	exited      bool
+	exitedAt    int64
 	exitedMu    sync.RWMutex
 	exitedCh    chan struct{}
 	exitCode    int
@@ -1313,6 +1316,8 @@ type PTY struct {
 	offered      atomic.Pointer[SavedProgram]
 	humanKeyAt   atomic.Int64
 	humanDraftAt atomic.Int64
+	keepingDraft atomic.Bool
+	keptDraft    atomic.Pointer[keptDraft]
 	stalledHint  atomic.Pointer[string]
 	ownText      atomic.Int64
 	ownTextAt    atomic.Int64
@@ -1436,6 +1441,7 @@ func (p *PTY) takeAgentProgress() (vt.ProgressState, bool) {
 // Session represents a persistent TUIOS session.
 // The daemon manages PTYs and stores state; the client runs the TUI.
 type Session struct {
+	startingWindows  sync.Map
 	crew             crewTrail
 	agentPlacementMu sync.Mutex
 
@@ -2950,17 +2956,24 @@ func (s *Session) liveBranches() map[string]string {
 	return out
 }
 
-func (s *Session) liveTitles() map[string]string {
+type paneListingFacts struct {
+	title string
+	live  bool
+}
+
+func (s *Session) listingPanes() map[string]paneListingFacts {
 	s.ptysMu.RLock()
 	defer s.ptysMu.RUnlock()
 
-	titles := make(map[string]string, len(s.ptys))
-	for id, pty := range s.ptys {
-		if t := pty.Title(); t != "" {
-			titles[id] = t
+	panes := make(map[string]paneListingFacts, len(s.ptys))
+	for id, p := range s.ptys {
+		live := p.host == "" && !p.IsExited()
+		if live && p.ownShell {
+			live = !p.ShellFacts().AtPrompt
 		}
+		panes[id] = paneListingFacts{title: p.Title(), live: live}
 	}
-	return titles
+	return panes
 }
 
 func (s *Session) snapshotStateLocked() *SessionState {
@@ -3781,7 +3794,7 @@ func (s *Session) Info() SessionInfo {
 }
 
 func (s *Session) windowSummaries() []WindowSummary {
-	live := s.liveTitles()
+	panes := s.listingPanes()
 	cwds := s.liveCwds()
 	branches := s.liveBranches()
 
@@ -3801,7 +3814,7 @@ func (s *Session) windowSummaries() []WindowSummary {
 		}
 		title := w.CustomName
 		if title == "" {
-			title = live[w.PTYID]
+			title = panes[w.PTYID].title
 		}
 		if title == "" {
 			title = w.Title
@@ -3813,7 +3826,12 @@ func (s *Session) windowSummaries() []WindowSummary {
 		if w.CustomName != "" {
 			fg = ""
 		}
+		var run string
+		if panes[w.PTYID].live && w.Host == "" && w.AgentState != AgentStateNone && w.AgentHarness == resumeHarnessOf(w) && !protocolAgentGone(w) {
+			run = AgentRunID(w.ID, w.AgentHarness, w.AgentSessionID)
+		}
 		out = append(out, WindowSummary{
+			AgentRun:       run,
 			ID:             w.ID,
 			Title:          title,
 			AgentState:     string(w.ShownAgentState()),
@@ -5416,6 +5434,7 @@ func (p *PTY) noteExit(code int) {
 		return
 	}
 	p.exited = true
+	p.exitedAt = time.Now().UnixNano()
 	p.exitCode = code
 	if p.keepOpen != nil {
 		p.keepOpen.direct.noteEnd(time.Now())

@@ -374,8 +374,6 @@ func TestRestartTheDaemonFromThePalette(t *testing.T) {
 		term = startIn(t, base, startOpts{cols: 100, rows: 40, args: []string{"--debug", "new", name}, out: wire})
 	})
 	pid := term.Pid()
-	other := attachIn(t, base, name, startOpts{cols: 100, rows: 40})
-	otherPid := other.Pid()
 
 	notice := "The daemon runs another version, dev."
 	if err := term.WaitForText(notice, bootTimeout); err != nil {
@@ -385,6 +383,8 @@ func TestRestartTheDaemonFromThePalette(t *testing.T) {
 		savePNG(t, term.Screen(), shot.XTermPalette(), frames, "restart-notice")
 	}
 
+	other := attachIn(t, base, name, startOpts{cols: 100, rows: 40})
+	otherPid := other.Pid()
 	copyExecutable(t, next, client)
 
 	openPaletteRow(t, term, "restart the daemon", "Restart the daemon")

@@ -172,7 +172,23 @@ func (m *OS) ReviewNextNew() bool {
 	return false
 }
 
-func (r *reviewState) reviewFreshCount() int { return len(r.follow.fresh) }
+func (r *reviewState) reviewFreshCount() int {
+	if len(r.follow.fresh) == 0 {
+		return 0
+	}
+	live := make(map[string]bool, len(r.follow.fresh))
+	for _, e := range r.files {
+		if e.file == nil {
+			continue
+		}
+		for _, h := range e.file.Hunks {
+			if k := reviewHunkKey(e.path, h); r.follow.fresh[k] && r.reviewHunkShown(h) {
+				live[k] = true
+			}
+		}
+	}
+	return len(live)
+}
 
 func reviewFreshWords(n int) string {
 	if n == 1 {

@@ -1,7 +1,10 @@
 package review
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 )
 
@@ -20,6 +23,17 @@ const (
 // no line on that side of the index.
 var ErrNothingToStage = errors.New("nothing to change")
 
+// ErrHunkChanged is the error of a stage or an unstage of a hunk whose lines
+// are not in the working file any more as they were shown.
+var ErrHunkChanged = errors.New("the lines of this hunk changed after the diff was read. Read the diff again")
+
+var errHunkNotRead = errors.New("this hunk is too large to change alone. Change the whole file")
+
+const (
+	markContext  = 3
+	stageContext = 20
+)
+
 // DiffCall runs review-diff with params and returns its files. A client
 // passes its own verb call, so the TUI and guios match hunks the same way.
 type DiffCall func(params map[string]any) ([]File, error)
@@ -32,9 +46,9 @@ type Index struct {
 
 // IndexFiles reads one index diff of the pane's worktree through call. mode
 // is IndexUnstaged or IndexStaged. path, when set, limits the diff to one
-// file.
-func IndexFiles(call DiffCall, sess, win, mode, path string) (map[string]*File, error) {
-	params := map[string]any{"session": sess, "window": win, "index": mode}
+// file. lines is the context around each change.
+func IndexFiles(call DiffCall, sess, win, mode, path string, lines int) (map[string]*File, error) {
+	params := map[string]any{"session": sess, "window": win, "index": mode, "context": lines}
 	if path != "" {
 		params["paths"] = []string{path}
 	}
@@ -51,11 +65,11 @@ func IndexFiles(call DiffCall, sess, win, mode, path string) (map[string]*File, 
 
 // ReadIndex reads both index diffs of the pane's worktree.
 func ReadIndex(call DiffCall, sess, win string) (*Index, error) {
-	u, err := IndexFiles(call, sess, win, IndexUnstaged, "")
+	u, err := IndexFiles(call, sess, win, IndexUnstaged, "", markContext)
 	if err != nil {
 		return nil, err
 	}
-	s, err := IndexFiles(call, sess, win, IndexStaged, "")
+	s, err := IndexFiles(call, sess, win, IndexStaged, "", markContext)
 	if err != nil {
 		return nil, err
 	}
@@ -69,130 +83,407 @@ func (x *Index) Marks(f *File) []HunkStage {
 		return nil
 	}
 	u, s := x.Unstaged[f.Path], x.Staged[f.Path]
+	areas := areasOf(f)
 	marks := make([]HunkStage, len(f.Hunks))
-	for i := range f.Hunks {
-		want := MatchKeys(&f.Hunks[i], false, nil)
-		if h, _ := Match(u, nil, want, false); h != nil {
-			marks[i] |= InWork
-		}
-		if h, _ := Match(s, u, want, true); h != nil {
-			marks[i] |= InIndex
+	mark := func(runs []placedRun, side HunkStage) {
+		for i := range runs {
+			own := runs[i].owners(areas)
+			for k, n := range own {
+				if len(runs[i].share(areas, own, k)) > 0 {
+					marks[n] |= side
+				}
+			}
 		}
 	}
+	mark(placeFile(u, nil), InWork)
+	mark(placeFile(s, u), InIndex)
 	return marks
 }
 
-// MatchKeys keys each changed line of h by its place in the working file:
-// 2*line for a removed line and 2*line+1 for an added one, mapped to the
-// line's index in h. With carry, h is a hunk of the staged diff, and its
-// positions are carried through u, the unstaged diff, into the working file.
-func MatchKeys(h *Hunk, carry bool, u *File) map[int]int {
-	keys := map[int]int{}
+type workSpan struct{ lo, hi int }
+
+func (s workSpan) meets(o workSpan) bool { return s.lo <= o.hi && o.lo <= s.hi }
+
+type changeRun struct{ from, to, at, adds int }
+
+func (h *Hunk) changeRuns() []changeRun {
+	var runs []changeRun
 	next := h.NewStart
 	if h.NewLines == 0 {
 		next++
 	}
-	for i, ln := range h.Lines {
-		pos, add := next, 0
-		switch ln.Op {
-		case OpAdd:
-			pos, add = ln.New, 1
-			next = ln.New + 1
-		case OpDelete:
-		default:
-			next = ln.New + 1
+	for i := 0; i < len(h.Lines); {
+		if op := h.Lines[i].Op; op != OpAdd && op != OpDelete {
+			next++
+			i++
 			continue
 		}
-		if carry {
-			pos = IndexToWork(u, pos)
+		r := changeRun{from: i, to: i, at: next}
+		for ; r.to < len(h.Lines); r.to++ {
+			op := h.Lines[r.to].Op
+			if op == OpAdd {
+				r.adds++
+			} else if op != OpDelete {
+				break
+			}
 		}
-		keys[2*pos+add] = i
+		runs = append(runs, r)
+		next += r.adds
+		i = r.to
 	}
-	return keys
+	return runs
 }
 
-// IndexToWork carries line pos of the index through u, the unstaged diff of
-// the same file, to its line in the working file.
-func IndexToWork(u *File, pos int) int {
+func (h *Hunk) slides(r changeRun) []int {
+	if r.adds != 0 && r.adds != r.to-r.from {
+		return nil
+	}
+	same := func(a, b int) bool {
+		return h.Lines[a].Text == h.Lines[b].Text && h.Lines[a].NoNewline == h.Lines[b].NoNewline
+	}
+	var out []int
+	for n := 1; r.from-n >= 0 && h.Lines[r.from-n].Op == OpContext && same(r.from-n, r.to-n); n++ {
+		out = append(out, -n)
+	}
+	for n := 0; r.to+n < len(h.Lines) && h.Lines[r.to+n].Op == OpContext && same(r.to+n, r.from+n); n++ {
+		out = append(out, n+1)
+	}
+	slices.SortStableFunc(out, func(a, b int) int { return max(a, -a) - max(b, -b) })
+	return out
+}
+
+type carrier struct {
+	u    *File
+	gone map[int]workSpan
+	kept map[int]int
+}
+
+func newCarrier(u *File) *carrier {
+	c := &carrier{u: u}
 	if u == nil {
-		return pos
+		return c
+	}
+	c.gone, c.kept = map[int]workSpan{}, map[int]int{}
+	for i := range u.Hunks {
+		h := &u.Hunks[i]
+		for _, r := range h.changeRuns() {
+			for _, ln := range h.Lines[r.from:r.to] {
+				if ln.Op == OpDelete {
+					c.gone[ln.Old] = workSpan{r.at, r.at + r.adds}
+				}
+			}
+		}
+		for _, ln := range h.Lines {
+			if ln.Op == OpContext {
+				c.kept[ln.Old] = ln.New
+			}
+		}
+	}
+	return c
+}
+
+func (c *carrier) line(n int) (at int, where workSpan) {
+	if at, ok := c.kept[n]; ok {
+		return at, workSpan{at, at + 1}
+	}
+	if s, ok := c.gone[n]; ok {
+		return 0, s
 	}
 	off := 0
-	for hi := range u.Hunks {
-		h := &u.Hunks[hi]
-		if h.OldLines == 0 && pos <= h.OldStart || pos < h.OldStart {
-			break
-		}
-		if pos < h.OldStart+h.OldLines {
-			next := h.NewStart
-			if h.NewLines == 0 {
-				next++
+	if c.u != nil {
+		for i := range c.u.Hunks {
+			h := &c.u.Hunks[i]
+			if n < h.OldStart || h.OldLines == 0 && n == h.OldStart {
+				break
 			}
-			for _, ln := range h.Lines {
-				if ln.Old == pos {
-					if ln.Op == OpContext {
-						return ln.New
-					}
-					return next
-				}
-				if ln.Op != OpDelete {
-					next = ln.New + 1
-				}
-			}
-			return pos + off
+			off += h.NewLines - h.OldLines
 		}
-		off += h.NewLines - h.OldLines
 	}
-	return pos + off
+	return n + off, workSpan{n + off, n + off + 1}
 }
 
-// Match finds the first hunk of x, an index diff of one file, that has a
-// line of want (MatchKeys of a hunk of the whole diff). It returns the hunk
-// and the indexes of its lines in want, sorted. carry is true when x is the
-// staged diff, and u is then the unstaged diff of the same file.
-func Match(x, u *File, want map[int]int, carry bool) (*Hunk, []int) {
+func (c *carrier) gaps(s workSpan) workSpan {
+	lo := 1
+	if s.lo > 1 {
+		at, where := c.line(s.lo - 1)
+		lo = where.lo
+		if at != 0 {
+			lo = at + 1
+		}
+	}
+	hi, where := c.line(s.hi)
+	if hi == 0 {
+		hi = where.hi
+	}
+	return workSpan{lo, max(lo, hi)}
+}
+
+type placedRun struct {
+	hunk  *Hunk
+	run   changeRun
+	span  workSpan
+	adds  []int
+	other []workSpan
+}
+
+func placeFile(x, u *File) []placedRun {
 	if x == nil {
-		return nil, nil
+		return nil
 	}
+	c := newCarrier(u)
+	var out []placedRun
 	for i := range x.Hunks {
-		var lines []int
-		for key, line := range MatchKeys(&x.Hunks[i], carry, u) {
-			if _, ok := want[key]; ok {
-				lines = append(lines, line)
+		h := &x.Hunks[i]
+		for _, r := range h.changeRuns() {
+			gaps := func(by int) workSpan { return c.gaps(workSpan{r.at + by, r.at + by + r.adds}) }
+			p := placedRun{hunk: h, run: r, span: gaps(0)}
+			for n := range r.adds {
+				w, _ := c.line(r.at + n)
+				p.adds = append(p.adds, w)
 			}
-		}
-		if len(lines) > 0 {
-			slices.Sort(lines)
-			return &x.Hunks[i], lines
+			for _, by := range h.slides(r) {
+				p.other = append(p.other, gaps(by))
+			}
+			out = append(out, p)
 		}
 	}
-	return nil, nil
+	return out
 }
 
-// StageParams fills the hunk and lines of a review-stage call for hunk, a
-// hunk of path in the pane's whole diff. It reads the index diff the action
-// works on again, so the hunk header matches the index as it is now. It
-// returns ErrNothingToStage when no line of hunk is on that side.
-func StageParams(call DiffCall, sess, win, path string, hunk *Hunk, unstage bool, params map[string]any) error {
-	u, err := IndexFiles(call, sess, win, IndexUnstaged, path)
+type hunkArea struct {
+	all  workSpan
+	runs []workSpan
+}
+
+func areasOf(f *File) []hunkArea {
+	areas := make([]hunkArea, len(f.Hunks))
+	for i := range f.Hunks {
+		h := &f.Hunks[i]
+		start := h.NewStart
+		if h.NewLines == 0 {
+			start++
+		}
+		areas[i].all = workSpan{start, start + h.NewLines}
+		for _, r := range h.changeRuns() {
+			areas[i].runs = append(areas[i].runs, workSpan{r.at, r.at + r.adds})
+		}
+	}
+	return areas
+}
+
+func (a *hunkArea) changes(s workSpan) bool { return slices.ContainsFunc(a.runs, s.meets) }
+
+func (a *hunkArea) covers(s workSpan) bool { return s.lo < a.all.hi && a.all.lo < s.hi }
+
+func (p *placedRun) owners(areas []hunkArea) []int {
+	for _, in := range []func(a *hunkArea, s workSpan) bool{(*hunkArea).changes, (*hunkArea).covers} {
+		var own []int
+		for i := range areas {
+			if in(&areas[i], p.span) {
+				own = append(own, i)
+			}
+		}
+		if len(own) > 0 {
+			return own
+		}
+	}
+	for _, s := range p.other {
+		for i := range areas {
+			if areas[i].changes(s) {
+				return []int{i}
+			}
+		}
+	}
+	return nil
+}
+
+func (p *placedRun) share(areas []hunkArea, own []int, k int) []int {
+	var out []int
+	add := 0
+	for i := p.run.from; i < p.run.to; i++ {
+		to := 0
+		if p.hunk.Lines[i].Op == OpAdd {
+			w := p.adds[add]
+			add++
+			for to+1 < len(own) && w >= areas[own[to+1]].all.lo {
+				to++
+			}
+		}
+		if to == k {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+type pickedHunk struct {
+	hunk  *Hunk
+	lines []int
+}
+
+func pick(areas []hunkArea, runs []placedRun, n int) []pickedHunk {
+	var out []pickedHunk
+	for i := range runs {
+		p := &runs[i]
+		own := p.owners(areas)
+		k := slices.Index(own, n)
+		if k < 0 {
+			continue
+		}
+		lines := p.share(areas, own, k)
+		if len(lines) == 0 {
+			continue
+		}
+		if last := len(out) - 1; last >= 0 && out[last].hunk == p.hunk {
+			out[last].lines = append(out[last].lines, lines...)
+		} else {
+			out = append(out, pickedHunk{p.hunk, lines})
+		}
+	}
+	return out
+}
+
+func (h *Hunk) unread() bool {
+	return h.Rows > 0 && len(h.Lines) < h.Rows || slices.ContainsFunc(h.Lines, func(l Line) bool { return l.Op == "" })
+}
+
+func stageDiffs(call DiffCall, sess, win, path string, unstage bool, lines int) (x, through *File, err error) {
+	u, err := IndexFiles(call, sess, win, IndexUnstaged, path, lines)
+	if err != nil || !unstage {
+		return u[path], nil, err
+	}
+	s, err := IndexFiles(call, sess, win, IndexStaged, path, lines)
+	return s[path], u[path], err
+}
+
+// StageParams fills the hunk, lines and context of a review-stage call for
+// the numbered hunk of f, a file of the pane's whole diff. It reads the index
+// diff the action works on again, so the hunk header matches the index as it
+// is now. It returns ErrNothingToStage when no line of the hunk is on that side.
+// The hunk can be in more than one hunk of that diff. The params are for the
+// first of them: see StageHunk.
+func StageParams(call DiffCall, sess, win string, f *File, hunk int, unstage bool, params map[string]any) error {
+	lines := stageContext
+	x, through, err := stageDiffs(call, sess, win, f.Path, unstage, lines)
+	if err == nil && (x != nil && x.Truncated || through != nil && through.Truncated) {
+		lines = markContext
+		x, through, err = stageDiffs(call, sess, win, f.Path, unstage, lines)
+	}
 	if err != nil {
 		return err
 	}
-	x := u[path]
-	if unstage {
-		s, err := IndexFiles(call, sess, win, IndexStaged, path)
-		if err != nil {
-			return err
+	for _, f := range []*File{f, x, through} {
+		if f != nil && (f.Truncated || slices.ContainsFunc(f.Hunks, func(h Hunk) bool { return h.unread() })) {
+			return errHunkNotRead
 		}
-		x = s[path]
 	}
-	h, lines := Match(x, u[path], MatchKeys(hunk, false, nil), unstage)
-	if h == nil {
+	picked := pick(areasOf(f), placeFile(x, through), hunk)
+	if len(picked) == 0 {
 		return ErrNothingToStage
 	}
-	params["hunk"] = h.Header
-	if len(lines) < len(h.Changes()) {
-		params["lines"] = lines
+	p := picked[0]
+	params["hunk"], params["context"] = p.hunk.Header, lines
+	delete(params, "lines")
+	if len(p.lines) < len(p.hunk.Changes()) {
+		params["lines"] = p.lines
 	}
 	return nil
+}
+
+// StageUndo is the undo object of a review-stage result.
+type StageUndo struct {
+	Entries json.RawMessage `json:"entries"`
+	After   json.RawMessage `json:"after"`
+}
+
+// StageCall runs review-stage with params and returns the undo of its result.
+type StageCall func(params map[string]any) (StageUndo, error)
+
+func findShown(call DiffCall, query map[string]any, f *File, hunk int) (*File, int, error) {
+	q := maps.Clone(query)
+	q["paths"] = []string{f.Path}
+	if f.OldPath != "" {
+		q["paths"] = []string{f.Path, f.OldPath}
+	}
+	files, err := call(q)
+	if err != nil {
+		return nil, 0, err
+	}
+	i := slices.IndexFunc(files, func(g File) bool { return g.Path == f.Path })
+	if i < 0 {
+		return nil, 0, ErrHunkChanged
+	}
+	now, h := &files[i], &f.Hunks[hunk]
+	if now.Truncated || h.unread() {
+		return nil, 0, errHunkNotRead
+	}
+	at := -1
+	for i := range now.Hunks {
+		n := &now.Hunks[i]
+		if !slices.EqualFunc(n.Lines, h.Lines, func(a, b Line) bool {
+			return a.Op == b.Op && a.Text == b.Text && a.NoNewline == b.NoNewline
+		}) {
+			continue
+		}
+		if n.OldStart == h.OldStart && n.NewStart == h.NewStart {
+			return now, i, nil
+		}
+		if at >= 0 {
+			return nil, 0, ErrHunkChanged
+		}
+		at = i
+	}
+	if at < 0 {
+		return nil, 0, ErrHunkChanged
+	}
+	return now, at, nil
+}
+
+// StageHunk stages the numbered hunk of f, a file of the pane's whole diff, or
+// unstages it: every line of an index diff that is at a change of the hunk in
+// the working file, or between the first and the last line of the hunk. Removed
+// lines go by the gap they leave, so the part of a run that is staged already
+// does not matter. params are those of review-stage with session, window and
+// action. A hunk that is staged in part can be more than one hunk of the index
+// diff, and equal lines can move in that diff after a call, so this makes
+// calls until no line of the hunk is left on that side. The undo takes all of
+// them back, and when one fails the calls before it are undone.
+//
+// query is the review-diff call that showed f. The file is read again with it
+// before each call and after the last one. When the lines of the hunk are not
+// there any more the error is ErrHunkChanged, and nothing stays changed.
+func StageHunk(diff DiffCall, stage StageCall, query map[string]any, f *File, hunk int, params map[string]any) (StageUndo, error) {
+	sess, _ := params["session"].(string)
+	win, _ := params["window"].(string)
+	p := maps.Clone(params)
+	p["path"] = f.Path
+	var undo StageUndo
+	for n := 0; n <= len(f.Hunks[hunk].Lines); n++ {
+		var u StageUndo
+		now, at, err := findShown(diff, query, f, hunk)
+		if err == nil {
+			err = StageParams(diff, sess, win, now, at, params["action"] == "unstage", p)
+		}
+		if n > 0 && errors.Is(err, ErrNothingToStage) {
+			break
+		}
+		if err == nil {
+			u, err = stage(p)
+		}
+		if err != nil {
+			if n > 0 {
+				back := maps.Clone(params)
+				back["action"], back["undo"] = "undo", undo
+				if _, uerr := stage(back); uerr != nil {
+					return undo, errors.Join(errors.New("a part of the hunk is changed in the index"), err, uerr)
+				}
+			}
+			return StageUndo{}, err
+		}
+		if n == 0 || !bytes.Equal(u.Entries, undo.After) {
+			undo.Entries = u.Entries
+		}
+		undo.After = u.After
+	}
+	return undo, nil
 }

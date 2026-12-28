@@ -18,17 +18,21 @@ func TestShellProtocolFollowsForegroundReporter(t *testing.T) {
 	d.toolBin = func() (string, error) { return "/bin/bash", nil }
 	runInPane(t, d, s, w, "cd "+dir+" && /bin/bash agent-proto --protocol codex -- worker")
 	pty := s.GetPTY(ptyIDOfWindow(t, s, w))
-	eventually(t, "the manual pane accepts paste", 3*time.Second, pty.BracketedPasteOn)
-	info, ok := d.foregroundResolver(s)(pty.ID)
-	if !ok || info.atShell() {
-		t.Fatal("expected a foreground child")
-	}
+	var info foregroundInfo
+	eventually(t, "the manual adapter is in front and accepts paste", 3*time.Second, func() bool {
+		var ok bool
+		info, ok = d.foregroundResolver(s)(pty.ID)
+		return ok && !info.atShell() && len(info.argv) > 1 && info.argv[1] == "agent-proto" && pty.BracketedPasteOn()
+	})
 	cs := &connState{peerPID: info.pid, done: make(chan struct{})}
 	if _, err := d.verbSetAgentState(cs, mustJSON(map[string]any{"session": "proof", "window": w, "state": "idle", "harness": "codex"})); err != nil {
 		t.Fatal(err)
 	}
 	if got := d.paneProtocol(w); got != "codex" {
 		t.Errorf("manual protocol = %q", got)
+	}
+	if d.understandsQueue(s, &WindowState{PTYID: pty.ID}, info.pid) {
+		t.Fatal("treated an unflagged adapter as a queue ticket reader")
 	}
 	if why, _ := d.mailProof(s, w); why != "" {
 		t.Errorf("mail held: %s", why)

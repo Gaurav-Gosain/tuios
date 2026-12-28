@@ -67,9 +67,10 @@ func (d *Daemon) verbListAttention(_ *connState, params json.RawMessage) (any, *
 		}
 		q.kinds[k] = true
 	}
-	items, counts, seq := d.attention.list(q)
+	items, counts, seq, warnings := d.attention.listWithWarnings(q)
 	if sel != nil {
 		items = d.selectAttention(items, sel)
+		warnings = d.selectAttention(warnings, sel)
 	}
 	withParent := 0
 	for _, it := range items {
@@ -85,6 +86,9 @@ func (d *Daemon) verbListAttention(_ *connState, params json.RawMessage) (any, *
 		"total":       len(items),
 		"seq":         seq,
 		"boot_id":     d.events.bootIdentity(),
+	}
+	if len(warnings) > 0 {
+		out["warnings"] = warnings
 	}
 	if last := d.lastHumanInput(); !last.IsZero() {
 		out["human_input_at"] = last.UnixNano()

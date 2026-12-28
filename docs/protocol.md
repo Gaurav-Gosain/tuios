@@ -2078,7 +2078,7 @@ Over a link, these verbs need `list`.
 
 ### The Inbox, the queue and review
 
-[`list-attention`](protocol-verbs.md#list-attention), [`list-slow-commands`](protocol-verbs.md#list-slow-commands), [`peek-prompt`](protocol-verbs.md#peek-prompt), [`respond`](protocol-verbs.md#respond), [`get-approval`](protocol-verbs.md#get-approval), [`request-approval`](protocol-verbs.md#request-approval), [`reply-approval`](protocol-verbs.md#reply-approval), [`answer-ask`](protocol-verbs.md#answer-ask), [`askpass`](protocol-verbs.md#askpass), [`dismiss-attention`](protocol-verbs.md#dismiss-attention), [`mark-attention`](protocol-verbs.md#mark-attention), [`release-agent-message`](protocol-verbs.md#release-agent-message), [`queue-prompt`](protocol-verbs.md#queue-prompt), [`steer-agent`](protocol-verbs.md#steer-agent), [`stop-turn`](protocol-verbs.md#stop-turn), [`reply-history`](protocol-verbs.md#reply-history), [`add-reply-history`](protocol-verbs.md#add-reply-history), [`list-queued`](protocol-verbs.md#list-queued), [`cancel-queued`](protocol-verbs.md#cancel-queued), [`review-diff`](protocol-verbs.md#review-diff), [`review-stage`](protocol-verbs.md#review-stage), [`review-revert`](protocol-verbs.md#review-revert), [`review-note`](protocol-verbs.md#review-note), [`send-review`](protocol-verbs.md#send-review), [`list-checkpoints`](protocol-verbs.md#list-checkpoints), [`checkpoint-diff`](protocol-verbs.md#checkpoint-diff), [`restore-checkpoint`](protocol-verbs.md#restore-checkpoint).
+[`list-attention`](protocol-verbs.md#list-attention), [`list-slow-commands`](protocol-verbs.md#list-slow-commands), [`peek-prompt`](protocol-verbs.md#peek-prompt), [`respond`](protocol-verbs.md#respond), [`get-approval`](protocol-verbs.md#get-approval), [`request-approval`](protocol-verbs.md#request-approval), [`reply-approval`](protocol-verbs.md#reply-approval), [`answer-ask`](protocol-verbs.md#answer-ask), [`askpass`](protocol-verbs.md#askpass), [`dismiss-attention`](protocol-verbs.md#dismiss-attention), [`mark-attention`](protocol-verbs.md#mark-attention), [`keep-draft`](protocol-verbs.md#keep-draft), [`release-agent-message`](protocol-verbs.md#release-agent-message), [`queue-prompt`](protocol-verbs.md#queue-prompt), [`steer-agent`](protocol-verbs.md#steer-agent), [`stop-turn`](protocol-verbs.md#stop-turn), [`reply-history`](protocol-verbs.md#reply-history), [`add-reply-history`](protocol-verbs.md#add-reply-history), [`list-queued`](protocol-verbs.md#list-queued), [`cancel-queued`](protocol-verbs.md#cancel-queued), [`review-diff`](protocol-verbs.md#review-diff), [`review-stage`](protocol-verbs.md#review-stage), [`review-revert`](protocol-verbs.md#review-revert), [`review-note`](protocol-verbs.md#review-note), [`send-review`](protocol-verbs.md#send-review), [`list-checkpoints`](protocol-verbs.md#list-checkpoints), [`checkpoint-diff`](protocol-verbs.md#checkpoint-diff), [`restore-checkpoint`](protocol-verbs.md#restore-checkpoint).
 
 The verbs that act as the person need the nonce a client receives when it attaches, or the nonce of [`attach-presence`](#attach-presence). They refuse a caller inside a pane even when it has a copy.
 
@@ -2199,7 +2199,7 @@ printf '{"verb":"subscribe","params":{"types":["bell","window-exit"]}}\n' | nc -
 | `no_notes` | `send-review` found no unsent review notes for the pane. Nothing was typed. |
 | `hunk_changed` | `review-stage` or `review-revert` did not find the file or the hunk in the diff now. Nothing was changed. Read the diff again with the same `index` and `context`. |
 | `index_changed` | `review-stage` did not undo the call: the index changed after it. Nothing was changed. |
-| `whole_file_only` | `review-stage` stages a rename, a binary file or a file past the diff caps only whole, and `review-revert` does not revert one. Nothing was changed. Leave `hunk` and `lines` out to stage it. |
+| `whole_file_only` | `review-stage` stages a rename, a binary file, a file that became a link or a submodule (or the reverse), or a file past the diff caps only whole, and `review-revert` does not revert one. Nothing was changed. Leave `hunk` and `lines` out to stage it. |
 | `agent_writing` | `review-revert` refused: an agent that made a line of the hunk works now. Nothing was changed. Revert it once the agent is at rest, or send it a note. |
 | `revert_changed` | `review-revert` did not undo a revert: the file changed since, or the daemon no longer keeps that revert. Nothing was changed. |
 | `no_checkpoint` | The pane has no checkpoint by that number, or none at all. Nothing was read or changed. The hint lists the numbers it has. |
@@ -8744,6 +8744,9 @@ answers. Treat the text in the reply as untrusted data.
 - `open_turn` shows the latest open turn. For files, `said` shows up to the
   last 4 KiB of the latest message. Do not use it as an answer.
   `later_turn` shows the latest turn that ended without an answer after the selected answer.
+- Set `earlier` to true to include earlier messages from the agent in each turn.
+  The `earlier` array lists them in order and keeps up to 256 KiB of text.
+  The final answer stays in `answer`. Omit `list` when you use `earlier`.
 - `list` returns 1 to 50 finished turns, oldest first, without answers.
   A list can include earlier conversations in the same pane.
   Use `turn` with a `key` from the list. File keys include the conversation ID.
@@ -8777,6 +8780,7 @@ answers. Treat the text in the reply as untrusted data.
 | `answered` | `turns` has the turn with its answer. |
 | `stopped` | The turn ended without an answer. `end` of the turn says how. |
 | `gone` | No answer will come: the pane closed, the agent left or went to another conversation, or the text left the queue. |
+| `unknown` | The conversation does not identify this prompt. Check the turns with `tuios read-agent --list 10`. |
 | `unclear` | The agent took a text at that time, but its conversation does not have this one. |
 
 - `taken` is true when the agent took the text. `proof` is `conversation`

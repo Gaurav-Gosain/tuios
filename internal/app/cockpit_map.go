@@ -93,6 +93,7 @@ func (m *OS) drawMap(c *ckCanvas, l ckLook, y0, y1, top int, now time.Time) {
 		p.flush()
 		return
 	}
+	p.markWay()
 	layout := m.crewLayout()
 	strip := y0
 	y0 += p.floor(y0, layout != config.AgentsMapMachines)
@@ -114,7 +115,7 @@ func (m *OS) drawMap(c *ckCanvas, l ckLook, y0, y1, top int, now time.Time) {
 }
 
 func (p *crewPen) floor(y int, machines bool) int {
-	pal := p.l.pal
+	pal := &p.l.pal
 	quota := p.m.quotaShown(p.now)
 	if !machines && len(quota) == 0 {
 		return 0
@@ -192,7 +193,7 @@ func (p *crewPen) empty(y0, y1 int) {
 	const w = 34
 	x, y := (p.w-w)/2, max((y0+y1)/2-5, y0)
 	if p.w < w+4 || y1-y0 < 10 {
-		p.put(2, y0, 0, ckSeg{t: "No agent works for you yet.", fg: p.l.pal.FgDim})
+		p.text(2, y0, 0, "No agent works for you yet.", p.l.pal.FgDim)
 		return
 	}
 	ink := p.lineInk()
@@ -203,7 +204,7 @@ func (p *crewPen) empty(y0, y1 int) {
 	if p.m.cockpitNarrowed() {
 		words = "No agent matches the search."
 	}
-	p.put(x+2, y+2, 0, ckSeg{t: words, fg: p.l.pal.FgDim})
+	p.text(x+2, y+2, 0, words, p.l.pal.FgDim)
 	p.frame(x+3, y+7, w-6, 3, crewLineCard, p.l.edge)
 	key := p.m.inboxKeyOr(config.ActionInboxNewAgent, "n")
 	p.put(x+5, y+8, 0, ckSeg{t: key, fg: p.l.pal.AccentBright, attrs: ckBold}, ckSeg{t: " starts an agent", fg: p.l.pal.FgDim})

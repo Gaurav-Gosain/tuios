@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
@@ -67,12 +69,12 @@ func (p *crewPen) axis(focus, rows int) crewAxis {
 	for i := range p.mod.nodes {
 		n := &p.mod.nodes[i]
 		t, _ := p.saying(n)
-		w := ckWidth(ckSeg{t: t})
+		w := ansi.StringWidth(t)
 		if !p.asks(i) {
 			w = min(w, 40)
 		}
 		text = max(text, w)
-		name = max(name, min(ckWidth(ckSeg{t: p.titleOf(n)}), 26))
+		name = max(name, min(ansi.StringWidth(p.titleOf(n)), 26))
 	}
 	if p.w >= 50 {
 		a.rw = 2 + text + 5
@@ -136,7 +138,7 @@ func (p *crewPen) timeText(a *crewAxis, i int) []string {
 }
 
 func (p *crewPen) ticks(a *crewAxis, y int) {
-	pal := p.l.pal
+	pal := &p.l.pal
 	step := crewTicks[len(crewTicks)-1]
 	form := "15:04"
 	for _, s := range crewTicks {
@@ -162,17 +164,11 @@ func (p *crewPen) ticks(a *crewAxis, y int) {
 			break
 		}
 		none = false
-		p.put(x, y, 0, ckSeg{t: s, fg: pal.FgMute})
+		p.text(x, y, 0, s, pal.FgMute)
 	}
 	if s := time.Unix(0, a.now-a.span).In(p.now.Location()).Format(form); none && a.l0+len(s) < a.l1-3 {
-		p.put(a.l0, y, 0, ckSeg{t: s, fg: pal.FgMute})
+		p.text(a.l0, y, 0, s, pal.FgMute)
 	}
-}
-
-type crewBlock struct {
-	crew, h int
-	ids     []int
-	more    []int
 }
 
 func (p *crewPen) timeHead(a *crewAxis, g crewGroup) int {
@@ -183,7 +179,7 @@ func (p *crewPen) timeHead(a *crewAxis, g crewGroup) int {
 }
 
 func (p *crewPen) timeRows(a *crewAxis, i int) int {
-	if a.wide && i == p.sel {
+	if a.wide && i == p.sel || !p.asks(i) || a.rw <= 2 {
 		return 1
 	}
 	return len(p.timeText(a, i))
@@ -297,15 +293,20 @@ func (p *crewPen) blocks(a *crewAxis, focus, rows int) (list []crewBlock, hidden
 	if a.wide {
 		steps = []int{5, 4, 1}
 	}
+	list = make([]crewBlock, len(mod.crews))
+	for k, g := range mod.crews {
+		b := &list[k]
+		b.crew, b.ids, b.total = k, mod.timeOrder(g.members), p.timeHead(a, g)
+		for _, i := range b.ids {
+			b.total += p.timeRows(a, i)
+		}
+	}
 	for _, other := range steps {
-		list = list[:0]
 		used := 0
 		for k, g := range mod.crews {
-			b := crewBlock{crew: k, h: other, ids: mod.timeOrder(g.members)}
-			total := p.timeHead(a, g)
-			for _, i := range b.ids {
-				total += p.timeRows(a, i)
-			}
+			b := &list[k]
+			b.h = other
+			total := b.total
 			switch {
 			case k == focus:
 				b.h = total + open
@@ -318,7 +319,6 @@ func (p *crewPen) blocks(a *crewAxis, focus, rows int) (list []crewBlock, hidden
 				b.h = min(other, total+1)
 			}
 			used += b.h
-			list = append(list, b)
 		}
 		if used <= rows {
 			break
@@ -329,27 +329,7 @@ func (p *crewPen) blocks(a *crewAxis, focus, rows int) (list []crewBlock, hidden
 		}
 	}
 	p.timeSpare(a, list, focus, least, rows)
-	first, last, used := focus, focus+1, list[focus].h
-	total := 0
-	for _, b := range list {
-		total += b.h
-	}
-	if total > rows {
-		rows--
-	}
-	for grew := true; grew; {
-		grew = false
-		if last < len(list) && used+list[last].h <= rows {
-			used += list[last].h
-			last, grew = last+1, true
-		}
-		if first > 0 && used+list[first-1].h <= rows {
-			used += list[first-1].h
-			first, grew = first-1, true
-		}
-	}
-	hidden = len(list) - (last - first)
-	list = list[first:last]
+	list, hidden = visibleCrews(list, focus, rows)
 	for i := range list {
 		b := &list[i]
 		room := b.h - 1
@@ -511,7 +491,7 @@ func (p *crewPen) timeMarks(a *crewAxis) {
 }
 
 func (p *crewPen) timeKey(y int) {
-	pal := p.l.pal
+	pal := &p.l.pal
 	line := func(c crewClass) ckSeg {
 		stroke, ink := p.strokeOf(c)
 		return ckSeg{t: strings.Repeat(p.strokeGlyph(stroke, crewLeft|crewRight), 2), fg: ink}
@@ -535,8 +515,7 @@ func (p *crewPen) timeKey(y int) {
 func (p *crewPen) drawTime(y0, y1 int) {
 	mp := &p.m.Inbox.ck.mp
 	mod := p.mod
-	pal := p.l.pal
-	p.markWay()
+	pal := &p.l.pal
 	focus := p.focusCrew()
 	a := p.axis(focus, y1-y0)
 	p.ticks(&a, y0)
@@ -556,10 +535,7 @@ func (p *crewPen) drawTime(y0, y1 int) {
 		if a.wide && b.h > 1 {
 			yb = y + 1
 		}
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if ok, r := p.lineOn(g.all()...); ok {
-			ink, rank = pal.AccentBright, r
-		}
+		ink, rank := p.routeStyle(g.all())
 		if a.wide {
 			rail := a.l0 - 1
 			if !g.fromYou && mod.lead >= 0 {
@@ -603,7 +579,7 @@ func (p *crewPen) drawTime(y0, y1 int) {
 		y += b.h
 	}
 	if hidden > 0 {
-		p.put(2, y1-1, 0, ckSeg{t: strconv.Itoa(hidden) + " more " + plural.Word(hidden, "crew", "crews"), fg: pal.FgMute})
+		p.text(2, y1-1, 0, strconv.Itoa(hidden)+" more "+plural.Word(hidden, "crew", "crews"), pal.FgMute)
 	}
 	p.timeTalk(&a)
 	p.timeMarks(&a)
@@ -631,13 +607,11 @@ func (p *crewPen) timeYou(a *crewAxis, wait []int) []crewClass {
 
 func (p *crewPen) timeTop(a *crewAxis, y int) int {
 	mp := &p.m.Inbox.ck.mp
-	pal := p.l.pal
+	pal := &p.l.pal
 	wait := p.waiting()
-	ink, rank := p.lineInk(), uint8(crewLineCard)
 	words := "Nothing waits for you"
 	var mark []ckSeg
 	if len(wait) > 0 {
-		ink = p.mix(p.l.canvas, pal.Attention, 0.8)
 		g, gi := p.l.ckMark("needs_input", false)
 		mark = []ckSeg{{t: g + " ", fg: gi}}
 		words = strconv.Itoa(len(wait)) + " " + plural.Word(len(wait), "waits", "wait") + " for you"
@@ -647,9 +621,7 @@ func (p *crewPen) timeTop(a *crewAxis, y int) int {
 	asks := lead >= 0 && p.asks(lead)
 	if a.wide {
 		yo, yl = y+1, y+4
-		p.frame(2, y, a.lw, 3, rank, ink)
-		p.put(3, y, 0, ckSeg{t: " You ", fg: pal.Fg, attrs: ckBold})
-		p.putR(1+a.lw, y, ckSeg{t: " " + p.now.Format("15:04") + " ", fg: pal.FgMute})
+		p.youFrame(2, y, a.lw, 3, crewLineCard, len(wait) > 0)
 		p.put(4, yo, a.lw, append(mark, ckSeg{t: words, fg: pal.Fg})...)
 		skip := 0
 		if asks {
@@ -671,11 +643,8 @@ func (p *crewPen) timeTop(a *crewAxis, y int) int {
 	a.rows[lead] = yl
 	mp.routes[lead] = []crewPoint{{a.l1, yo}, {a.l1, yl}}
 	if a.wide {
-		ink, rank = p.lineInk(), crewLineLow
-		if p.onWay[lead] {
-			ink, rank = pal.AccentBright, crewLineOn
-		}
-		p.headCard(lead, p.leads(), 2, y+3, a.lw, 4)
+		ink, rank := p.lineStyle(p.onWay[lead])
+		p.headCard(lead, p.leads(), 2, y+3, a.lw, 4, headSmall)
 		p.path(2, rank, ink, crewPoint{1 + a.lw, yl}, crewPoint{a.l0 - 1, yl})
 		p.drawBelt(a, yl, p.beltOf(a, lead))
 		return y + 8
@@ -685,49 +654,17 @@ func (p *crewPen) timeTop(a *crewAxis, y int) int {
 	return yl + p.timeLine(a, lead, yl)
 }
 
-func (p *crewPen) timeName(a *crewAxis, i, x, y int) {
-	n := &p.mod.nodes[i]
-	s := p.nameInk(n)
-	if i != p.sel && x > 2 {
-		s.attrs = 0
-	}
+func (p *crewPen) rowName(i, x, y, right, width int, bold bool) {
+	s := p.name(&p.mod.nodes[i], width, i == p.sel, bold || i == p.sel)
+	end := p.put(x, y, right, s)
 	if i == p.sel {
-		s.fg = p.l.pal.AccentBright
+		p.markName(x, y, end)
 	}
-	s.t = ckTrunc(p.titleOf(n), 2+a.lw-x)
-	e := p.put(x, y, 2+a.lw, s)
-	if i == p.sel {
-		p.c.mark(p.l.pal, x, y, e-x, 1, ckOn)
-	}
-	p.box(i, x-1, y, p.w-1-x, 1)
 }
 
-func (p *crewPen) timeCard(k, x, y, w, room int) {
-	g := p.mod.crews[k]
-	n := &p.mod.nodes[g.head]
-	ids := g.all()
-	t, ink := p.saying(n)
-	lines := []ckSeg{{t: ckTrunc(t, w-4), fg: ink}}
-	if s := p.second(n); s != "" && room >= 8 {
-		lines = append(lines, ckSeg{t: ckTrunc(s, w-4), fg: p.l.pal.FgMute})
-	}
-	graph := 0
-	if _, _, measured := p.mod.load(ids); measured {
-		graph = min(max(room-len(lines)-4, 0), 2)
-	}
-	h := min(len(lines)+graph+4, room)
-	p.card(g.head, x, y, w, h, g.head == p.sel)
-	at := y + 1
-	for _, s := range lines {
-		p.put(x+2, at, x+w-2, s)
-		at++
-	}
-	p.counts(x+2, at, x+w-2, 2, ids)
-	if graph > 0 {
-		p.graph(x+2, at+1, w-4, graph, ids, crewBuckets, true, p.group, p.l.pal.Busy)
-	}
-	p.put(x+2, y+h-2, x+w-2, ckSeg{t: ckTrunc(p.m.ckMachine(n.e.Host), w-4), fg: p.l.pal.FgMute})
-	p.loadEdge(x, y+h-1, w, ids, p.group, true)
+func (p *crewPen) timeName(a *crewAxis, i, x, y int) {
+	p.rowName(i, x, y, 2+a.lw, 2+a.lw-x, x == 2)
+	p.box(i, x-1, y, p.w-1-x, 1)
 }
 
 func (p *crewPen) timeCrew(a *crewAxis, b crewBlock, y, yb int, focus bool) {
@@ -735,9 +672,9 @@ func (p *crewPen) timeCrew(a *crewAxis, b crewBlock, y, yb int, focus bool) {
 	full := a.wide && b.h > 1
 	switch {
 	case g.head >= 0 && full && focus && b.h >= crewSubMin:
-		p.timeCard(b.crew, 2, y, a.lw, b.h-1)
+		p.headCard(g.head, g.all(), 2, y, a.lw, b.h-1, headTime)
 	case g.head >= 0 && full:
-		p.headCard(g.head, g.all(), 2, y, a.lw, min(b.h, 4))
+		p.headCard(g.head, g.all(), 2, y, a.lw, min(b.h, 4), headSmall)
 	case g.head >= 0:
 		p.timeName(a, g.head, 2, yb)
 	default:
@@ -745,7 +682,7 @@ func (p *crewPen) timeCrew(a *crewAxis, b crewBlock, y, yb int, focus bool) {
 		if a.wide {
 			label = p.crewLabel(g)
 		}
-		p.put(2, yb, 2+a.lw, ckSeg{t: ckTrunc(label, a.lw), fg: p.l.pal.FgDim})
+		p.text(2, yb, 2+a.lw, ckTrunc(label, a.lw), p.l.pal.FgDim)
 		if !focus {
 			p.box(g.members[0], 1, yb, a.lw, 1)
 		}
@@ -754,7 +691,7 @@ func (p *crewPen) timeCrew(a *crewAxis, b crewBlock, y, yb int, focus bool) {
 	case g.head >= 0 && p.asks(g.head) && b.h >= p.timeHead(a, g):
 		p.timeLine(a, g.head, yb)
 	case !focus && len(b.more) > 0 && len(b.ids) > 0:
-		e := p.put(a.r, yb, p.w-2, ckSeg{t: strconv.Itoa(len(b.more)) + " more", fg: p.l.pal.FgDim})
+		e := p.text(a.r, yb, p.w-2, strconv.Itoa(len(b.more))+" more", p.l.pal.FgDim)
 		p.counts(e+3, yb, p.w-2, 3, b.more)
 	case !focus && len(b.more) > 0:
 		p.counts(a.r, yb, p.w-2, 2, g.all())
@@ -765,38 +702,17 @@ func (p *crewPen) timeCrew(a *crewAxis, b crewBlock, y, yb int, focus bool) {
 
 func (p *crewPen) timeLine(a *crewAxis, i, y int) int {
 	n := &p.mod.nodes[i]
-	pal := p.l.pal
+	pal := &p.l.pal
 	on := i == p.sel
 	g, gi := p.l.ckMark(n.e.State, n.e.DoneSeen)
-	p.put(a.r, y, 0, ckSeg{t: g, fg: gi})
+	p.text(a.r, y, 0, g, gi)
 	if a.rw <= 2 {
 		return 1
 	}
 	if a.wide {
-		s := p.nameInk(n)
-		s.t = ckTrunc(p.titleOf(n), a.tx-a.r-4)
-		s.attrs = 0
-		if on {
-			s.fg, s.attrs = pal.AccentBright, ckBold
-		}
-		e := p.put(a.r+2, y, a.tx-1, s)
-		if on {
-			p.c.mark(pal, a.r+2, y, e-a.r-2, 1, ckOn)
-		}
+		p.rowName(i, a.r+2, y, a.tx-1, a.tx-a.r-4, false)
 	}
-	num := ckSeg{fg: pal.FgMute}
-	switch {
-	case !p.quiet(i) && n.measured:
-		num.t = strconv.Itoa(int(n.cpu+0.5)) + "%"
-		if n.cpu >= 100 {
-			num.fg, num.attrs = pal.Fg, ckBold
-		}
-	case n.at > 0:
-		num.t = p.age(n.at)
-	}
-	if num.t != "" {
-		p.putR(p.w-2, y, num)
-	}
+	p.rowNumber(i, p.w-2, y)
 	_, tone := p.saying(n)
 	switch {
 	case on && !p.asks(i):
@@ -806,7 +722,7 @@ func (p *crewPen) timeLine(a *crewAxis, i, y int) int {
 	}
 	lines := p.timeText(a, i)
 	for k, line := range lines {
-		p.put(a.tx, y+k, p.w-2, ckSeg{t: line, fg: tone})
+		p.text(a.tx, y+k, p.w-2, line, tone)
 	}
 	return max(len(lines), 1)
 }
@@ -822,10 +738,7 @@ func (p *crewPen) timeRow(a *crewAxis, i, yb, y, end int) int {
 	a.rows[i] = y
 	belt := p.beltOf(a, i)
 	if x := min(a.at(n.start), a.l1-1); a.seen(n.start) && (belt[x-a.l0] != crewClasses || belt[x-a.l0+1] != crewClasses) {
-		ink, rank := p.lineInk(), uint8(crewLineLow)
-		if p.onWay[i] {
-			ink, rank = p.l.pal.AccentBright, crewLineOn
-		}
+		ink, rank := p.lineStyle(p.onWay[i])
 		p.seg(x, yb, crewDown, 1, 0, ink)
 		if y > yb+1 {
 			p.path(1, rank, ink, crewPoint{x, yb + 1}, crewPoint{x, y}, crewPoint{x + 1, y})
@@ -850,7 +763,7 @@ func (p *crewPen) timeRow(a *crewAxis, i, yb, y, end int) int {
 	}
 	if i == p.sel && a.rw > 2 {
 		for _, line := range crewWrap(p.second(n), p.w-2-a.tx, min(2, end-y-h)) {
-			p.put(a.tx, y+h, p.w-2, ckSeg{t: line, fg: p.l.pal.FgDim})
+			p.text(a.tx, y+h, p.w-2, line, p.l.pal.FgDim)
 			h++
 		}
 	}
@@ -861,7 +774,7 @@ func (p *crewPen) timeTalk(a *crewAxis) {
 	if p.sel < 0 {
 		return
 	}
-	pal := p.l.pal
+	pal := &p.l.pal
 	row := func(i int, name string) (int, bool) {
 		if i < 0 && name == "You" {
 			i = crewYouRow

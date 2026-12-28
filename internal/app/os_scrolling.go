@@ -79,11 +79,11 @@ func (m *OS) ScrollingViewWidth() int {
 // ScrollingSetPositions applies the scrolling layout positions and dimensions,
 // sliding windows to their new positions.
 func (m *OS) ScrollingSetPositions() {
-	m.scrollingSetPositionsAnimated(true)
+	m.scrollingSetPositions(m.scrollDuration())
 }
 
 func (m *OS) scrollingSetPositionsInstant() {
-	m.scrollingSetPositionsAnimated(false)
+	m.scrollingSetPositions(0)
 }
 
 func (m *OS) scrollDuration() time.Duration {
@@ -96,7 +96,7 @@ func (m *OS) scrollDuration() time.Duration {
 	return 150 * time.Millisecond
 }
 
-func (m *OS) scrollingSetPositionsAnimated(animate bool) {
+func (m *OS) scrollingSetPositions(dur time.Duration) {
 	sl := m.GetOrCreateScrollingLayout()
 	viewW := m.ScrollingViewWidth()
 	leftMargin := m.PaneLeft()
@@ -105,7 +105,6 @@ func (m *OS) scrollingSetPositionsAnimated(animate bool) {
 
 	layouts := sl.ComputePositions(viewW, m.PaneHeight(), m.PaneTop())
 
-	dur := m.scrollDuration()
 	if m.layoutInstant {
 		dur = 0
 	}
@@ -113,6 +112,7 @@ func (m *OS) scrollingSetPositionsAnimated(animate bool) {
 	deferring := m.resizeDeferralActive()
 	borderless := m.panesBorderless()
 
+	animate := dur > 0
 	if animate && m.Settings.MotionLength(config.AspectScroll, config.DefaultAnimationDuration) <= 0 && m.scrollingPassResizes(layouts) {
 		animate = false
 	}
@@ -129,6 +129,7 @@ func (m *OS) scrollingSetPositionsAnimated(animate bool) {
 		if m.noteDragSlot(win, rect) {
 			continue
 		}
+		m.retargetPendingResize(win, rect.W, rect.H)
 		borderChanged := win.Tiled != borderless
 		if borderChanged {
 			win.Tiled = borderless

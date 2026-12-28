@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tuios.dev/acp"
@@ -21,6 +22,7 @@ type Codex struct {
 	// Resume is the id of the thread to open again. Empty starts a new one.
 	Resume  string
 	conn    *acp.Conn
+	output  codexOutput
 	emit    func(Event)
 	version string
 
@@ -34,6 +36,29 @@ type Codex struct {
 	cancelPending bool
 }
 
+type codexOutput struct {
+	dst    io.Writer
+	queued atomic.Pointer[queuedStart]
+}
+
+type queuedStart struct {
+	ctx context.Context
+}
+
+func (w *codexOutput) Write(data []byte) (int, error) {
+	if call := w.queued.Load(); call != nil {
+		if err := call.ctx.Err(); err != nil {
+			var header struct {
+				Method string `json:"method"`
+			}
+			if jsonx.Unmarshal(data, &header) != nil || header.Method == "turn/start" {
+				return 0, err
+			}
+		}
+	}
+	return w.dst.Write(data)
+}
+
 // NewCodex speaks the app-server protocol to a Codex whose stdout is r and
 // whose stdin is w. emit is called as for NewACP.
 func NewCodex(r io.Reader, w io.Writer, version string, emit func(Event)) *Codex {
@@ -42,7 +67,8 @@ func NewCodex(r io.Reader, w io.Writer, version string, emit func(Event)) *Codex
 		version: version,
 		items:   make(map[string]Tool),
 	}
-	c.conn = acp.NewConn(r, w, acp.ConnOptions{OmitVersion: true, OnNotify: c.onNotify, OnRequest: c.onRequest})
+	c.output.dst = w
+	c.conn = acp.NewConn(r, &c.output, acp.ConnOptions{OmitVersion: true, OnNotify: c.onNotify, OnRequest: c.onRequest})
 	return c
 }
 
@@ -163,9 +189,19 @@ func (c *Codex) Start(ctx context.Context, cwd string) (Info, error) {
 
 // Prompt sends turn/start and waits for turn/completed.
 func (c *Codex) Prompt(ctx context.Context, text string) (TurnResult, error) {
+	c.preparePrompt()
+	return c.prompt(ctx, text, nil)
+}
+
+func (c *Codex) preparePrompt() {
+	c.mu.Lock()
+	c.early = []codexNotification{}
+	c.mu.Unlock()
+}
+
+func (c *Codex) prompt(ctx context.Context, text string, accepted func()) (TurnResult, error) {
 	c.mu.Lock()
 	thread := c.thread
-	c.early = []codexNotification{}
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
@@ -178,16 +214,25 @@ func (c *Codex) Prompt(ctx context.Context, text string) (TurnResult, error) {
 			ID string `json:"id"`
 		} `json:"turn"`
 	}
+	if accepted != nil {
+		c.output.queued.Store(&queuedStart{ctx: ctx})
+	}
 	err := c.conn.Call(ctx, "turn/start", map[string]any{
 		"threadId": thread,
 		"input":    []any{map[string]any{"type": "text", "text": text, "text_elements": []any{}}},
 	}, &res)
+	if accepted != nil {
+		c.output.queued.Store(nil)
+	}
 	if err != nil {
 		return TurnResult{Stop: StopFailed, Detail: err.Error()}, err
 	}
 	if res.Turn.ID == "" {
 		err := errfmt.Errorf("turn/start: codex returned no turn id")
 		return TurnResult{Stop: StopFailed, Detail: err.Error()}, err
+	}
+	if accepted != nil {
+		accepted()
 	}
 	ch := make(chan TurnResult, 1)
 	c.mu.Lock()

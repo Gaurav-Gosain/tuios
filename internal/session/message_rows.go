@@ -28,6 +28,7 @@ const (
 )
 
 type logRow struct {
+	Protocol   *promptPosition    `json:"protocol,omitempty"`
 	Op         string             `json:"op"`
 	Session    string             `json:"sid,omitempty"`
 	Window     string             `json:"window,omitempty"`
@@ -73,6 +74,7 @@ func (r *logRow) frees() bool {
 }
 
 type savedMessages struct {
+	protocol   map[string]sentPrompt
 	bus        *agentBus
 	deliveries []deliveryRecord
 	wakes      map[string]*handoffWake
@@ -85,11 +87,12 @@ type savedMessages struct {
 
 func newSavedMessages() *savedMessages {
 	return &savedMessages{
-		bus:     newAgentBus(),
-		wakes:   map[string]*handoffWake{},
-		panes:   map[string]*handoffQueuePane{},
-		mailing: map[string]string{},
-		holds:   map[string]handoffHold{},
+		protocol: map[string]sentPrompt{},
+		bus:      newAgentBus(),
+		wakes:    map[string]*handoffWake{},
+		panes:    map[string]*handoffQueuePane{},
+		mailing:  map[string]string{},
+		holds:    map[string]handoffHold{},
 	}
 }
 
@@ -227,6 +230,18 @@ func (s *savedMessages) apply(r *logRow) {
 	case rowHandOver:
 		s.doubt()
 		clear(s.holds)
+	}
+	if r.Protocol != nil && r.Protocol.Protocol && (r.Protocol.Ticket != "" || r.Protocol.legacy()) && r.At > 0 {
+		id := r.Name
+		if r.Op == rowQueue && r.Entry != nil {
+			id = r.Entry.ID
+		}
+		if id != "" && (r.Op == rowQueue || r.Op == rowTyping) {
+			s.protocol[id] = sentPrompt{ID: id, Window: r.Window, Position: *r.Protocol, At: r.At, Pinned: true, Stalled: true}
+		}
+	}
+	if r.Op == rowEnd || r.Op == rowUntyped {
+		delete(s.protocol, r.Name)
 	}
 	s.last = r.Op
 }

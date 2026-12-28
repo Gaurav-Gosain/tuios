@@ -236,9 +236,14 @@ func (d *Daemon) takeSaved(s *savedMessages, names map[string]string) {
 		}
 		d.queue.mu.Lock()
 		for i := range p.Entries {
-			n, _, _ := strings.Cut(strings.TrimPrefix(p.Entries[i].ID, "q"), "-")
-			seq, _ := strconv.ParseUint(n, 10, 64)
-			d.queue.seq = max(d.queue.seq, seq)
+			d.queue.seq = max(d.queue.seq, promptNumber(p.Entries[i].ID))
+			entry := &p.Entries[i]
+			if prompt, ok := s.protocol[entry.ID]; ok && prompt.Window == window && entry.Asks == asksTyped {
+				prompt.Session = p.SID
+				d.queue.sent.forget(entry.ID)
+				d.queue.sent.add(prompt)
+				entry.Asks, entry.Stalled = "", true
+			}
 		}
 		d.queue.restorePaneLocked(p)
 		d.queue.mu.Unlock()
@@ -347,6 +352,7 @@ func (d *Daemon) wakeMessages(sess *Session, restored bool) {
 		}
 		if restored {
 			d.askForLostSenders(sess, w.ID)
+			d.resumeProtocolQueue(sess, &w)
 			d.publishQueued(w.ID)
 		}
 	}
@@ -398,7 +404,9 @@ func (d *Daemon) askForLostSenders(sess *Session, window string) {
 	entries := slices.Clone(pq.entries)
 	q.mu.Unlock()
 	for _, e := range entries {
-		q.sent.add(sentPrompt{ID: e.id, Window: window, Session: sess.ID})
+		if _, known := q.sent.get(e.id); !known {
+			q.sent.add(sentPrompt{ID: e.id, Window: window, Session: sess.ID})
+		}
 		o := e.origin
 		if d.disableAutoRestore || o.kind != "pane" || o.hosted || o.outside || d.sessionOfWindow(o.window) != "" {
 			continue
@@ -438,7 +446,13 @@ func (q *agentQueues) savedRows(mail bool) (rows []*logRow) {
 			if r.Asks == "" && (e.state != queueWaiting || e.box != nil || e.mayHaveSubmitted()) {
 				r.Asks = asksTyped
 			}
-			rows = append(rows, &logRow{Op: rowQueue, Session: pq.sid, Window: window, Entry: &r})
+			row := &logRow{Op: rowQueue, Session: pq.sid, Window: window, Entry: &r}
+			if e.delivery != nil {
+				if p, ok := q.sent.get(e.id); ok {
+					row.Protocol, row.At = &p.Position, p.At
+				}
+			}
+			rows = append(rows, row)
 		}
 	}
 	return rows

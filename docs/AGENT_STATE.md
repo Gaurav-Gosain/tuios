@@ -136,6 +136,7 @@ tuios gets an agent's state in one of these ways, best first:
 | Qwen Code | hook, screen, title | working, needs_input, idle, done | hook E2E, screen fixtures |
 | GitHub Copilot CLI | hook, screen | working, needs_input, idle, done | hook E2E |
 | Cursor Agent | hook, screen | working, needs_input, idle, done | hook E2E |
+| Rovo CLI | hook (added by hand, see [Rovo CLI](#rovo-cli)), process | working, needs_input, idle, done, errored | unit, a live run in a tuios pane |
 | Crush | herdr, a screen rule that reads and answers the permission dialog, session hook | working, needs_input (approval or question), idle, done | E2E with a real Crush, E2E with a stand-in |
 | Kiro CLI | herdr (herdr lists it as reporting by itself), screen, title | working, needs_input, idle | screen fixtures |
 | Command Code, Muse Code, Prime Agent | herdr (herdr lists them as reporting by themselves) | working, needs_input, idle | unit and E2E with a stand-in, not with the real agent |
@@ -4363,6 +4364,75 @@ where goose's own installers put it (`~/.local/bin`, or Homebrew's
 `block-goose-cli`) is recognised, because Homebrew's `goose` is a database
 migration tool.
 
+### Rovo CLI
+
+Rovo CLI (Atlassian's `rovo`) reports the pane's state through its event hooks,
+but `tuios integration install` does not write them. Rovo keeps its hooks in
+`~/.rovo/config.yml` and rewrites that file when a session starts: it drops
+comments, folds a long command onto more lines and adds keys of its own. It
+runs only the first entry of each event name, and it resets a file it cannot
+load to its defaults. So add the hooks yourself, with Rovo's `/hooks` command
+or in the file:
+
+```yaml
+eventHooks:
+  events:
+  - name: on_session_start
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_interactive_ready
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_user_prompt
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_tool_start
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_tool_permission
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_tool_end
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_complete
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_error
+    commands:
+    - command: tuios agent-hook rovo
+  - name: on_session_end
+    commands:
+    - command: tuios agent-hook rovo
+```
+
+When an event already has an entry, add `- command: tuios agent-hook rovo` to
+its `commands` list instead of a second entry, which Rovo would not run. Start
+Rovo again to load them. `tuios integration install rovo` says the same and
+writes nothing.
+
+| Rovo event | State |
+| ---------- | ----- |
+| `on_interactive_ready`, `on_session_start` | idle. The first fires when the TUI takes input, also after `--restore`; the second before the first prompt and in a headless run |
+| `on_user_prompt` | working, with the prompt as activity |
+| `on_tool_start` | working, with the tool as activity. `ask_user_questions` is needs_input (question) and `exit_plan_mode` needs_input (approval of the plan) |
+| `on_tool_permission` | needs_input (approval), naming the tool and what it acts on |
+| `on_tool_end` | working, when the pane waits on a prompt |
+| `on_complete` | done on `completed`, idle on `cancelled`, errored on `interrupted` |
+| `on_error` | errored |
+| `on_session_end` | none |
+
+The hook prints nothing. An `on_tool_permission` hook may allow or deny the
+tool call on its stdout, so Rovo asks in its pane as before, and the Inbox does
+not answer Rovo's prompts. The payload's `transcript_path` is not kept: for most
+events it names a temporary copy that Rovo deletes when the hook returns. tuios
+knows the pane by the binary Rovo's installer
+puts under `~/.local/share/rovo/generations/` (or `current/` in an older
+install), and resumes a conversation with `rovo run --restore <id>`. It has no
+screen rules for Rovo, so without the hooks a Rovo pane shows only that the
+agent runs. Measured on Rovo CLI 202612.18.1. The older Rovo Dev CLI (`acli
+rovodev`) is not recognised.
+
 Qwen Code reads a command hook's `timeout` of 1000 or more as milliseconds and
 a smaller one as seconds, where older releases read every value as
 milliseconds, so every timeout tuios writes there is 1000 or more:
@@ -5229,13 +5299,29 @@ next prompt. A message is not typed while either is true:
 If you press a key or a menu opens while the message is typed, tuios does not
 press Enter, and the message is marked `stalled`.
 
-While your draft holds a message, the agents view shows "Waits: your draft is
-in the prompt box" on the agent's row, and `get-agent-state` reports
-`draft_held`. Send or clear the draft, and the message is typed 3 seconds
-after your last key. A draft that holds a message for 10 minutes opens a
-notice in the Inbox. A notice raises no alert, sends no push and is not in the
-count of what needs you. Nothing is dropped for waiting. The daemon log says
-when a message starts to wait, and why.
+While text holds a message, `list-agents --json` and `get-agent-state --json` report
+`draft_held`. After 10 seconds, the rail and the agents view show the count.
+The Inbox shows a quiet notice. Press Enter on the notice to focus the pane.
+The notice closes when the wait ends. The queue keeps the messages until it can deliver them.
+
+If the pane is too small to show the prompt box, the same views show the reason after 10 seconds.
+Press Enter on the notice to open the pane.
+Make the pane larger so tuios can check the prompt box.
+
+For a draft in the attached session, press Ctrl+K when the notice offers **keep text and deliver**.
+Claude Code uses Ctrl+S to keep the draft.
+For a single line in Codex, tuios uses Ctrl+A and Ctrl+K.
+This replaces the previous entry in the Codex cut buffer.
+These keys require the default bindings in the agent.
+The queue waits for an empty box before it types.
+When the queue empties and the agent rests, tuios restores the draft with Ctrl+S in Claude Code or Ctrl+Y in Codex.
+A live upgrade of the daemon does not stop this.
+If you type in the pane, tuios stops the automatic restore. Claude Code then restores its own draft after the next prompt.
+For Codex, the Inbox shows a notice: the text is in the cut buffer, and Ctrl+Y in the empty prompt box brings it back.
+
+For a pane with a known delay, `send-agent-message` and `read-agent` show when the wait started.
+The JSON field `wait.code` is `prompt_box_text` for a draft or `pane_too_small` for a pane that is too small.
+The `wait.since` field gives the time in Unix milliseconds.
 
 tuios can retry Enter for a queued prompt or mail. It never pastes the
 message again. The agent must be at rest in the same pane. The input box

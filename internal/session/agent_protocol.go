@@ -80,6 +80,9 @@ func (d *Daemon) protocolArgv(protocol, harness, resume string, agentArgv []stri
 	}
 	argv := agentArgv
 	out := []string{exe, protocolCommand, "--protocol", protocol}
+	if protocol == agentproto.ProtocolCodex {
+		out = append(out, "--"+agentproto.QueueTicketsFlag)
+	}
 	if harness = strings.TrimSpace(harness); harness != "" {
 		out = append(out, "--harness", harness)
 	}
@@ -99,6 +102,24 @@ type shellProtocol struct {
 	done     <-chan struct{}
 }
 
+func adapterProtocol(argv []string) string {
+	if len(argv) < 3 || argv[1] != "agent-proto" {
+		return ""
+	}
+	for i, arg := range argv[2:] {
+		if arg == "--" {
+			break
+		}
+		if arg == "--protocol" && i+3 < len(argv) {
+			return argv[i+3]
+		}
+		if value, ok := strings.CutPrefix(arg, "--protocol="); ok {
+			return value
+		}
+	}
+	return ""
+}
+
 func (d *Daemon) followShellProtocol(cs *connState, sess *Session, target string) {
 	if cs == nil || cs.done == nil || cs.peerPID <= 1 || cs.viaLink {
 		return
@@ -108,23 +129,10 @@ func (d *Daemon) followShellProtocol(cs *connState, sess *Session, target string
 		return
 	}
 	info, running := d.foregroundResolver(sess)(w.PTYID)
-	if !running || info.pid != cs.peerPID || len(info.argv) < 3 || info.argv[1] != "agent-proto" {
+	if !running || info.pid != cs.peerPID {
 		return
 	}
-	protocol := ""
-	for i, arg := range info.argv[2:] {
-		if arg == "--" {
-			break
-		}
-		if arg == "--protocol" && i+3 < len(info.argv) {
-			protocol = info.argv[i+3]
-			break
-		}
-		if value, ok := strings.CutPrefix(arg, "--protocol="); ok {
-			protocol = value
-			break
-		}
-	}
+	protocol := adapterProtocol(info.argv)
 	if agentproto.CheckProtocol(protocol) != nil {
 		return
 	}
