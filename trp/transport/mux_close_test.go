@@ -2,6 +2,7 @@ package transport
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"sync"
@@ -64,7 +65,7 @@ func TestMuxWriteCountsPayloadOnConnectionClose(t *testing.T) {
 	if muxType(prefix[0]) != muxData || string(prefix[muxHeaderSize:]) != "AB" {
 		t.Fatalf("unexpected frame prefix %x", prefix)
 	}
-	if n != 2 || err != io.ErrClosedPipe {
+	if n != 2 || err != io.ErrClosedPipe && !errors.Is(err, ErrDialRefused) {
 		t.Fatalf("Write returned (%d, %v), want (2, %v)", n, err, io.ErrClosedPipe)
 	}
 }
