@@ -106,16 +106,14 @@ func titlePlainText(windowName, agentState string, col color.Color, focused bool
 	return nameStyle.Render(" ") + glyphStyle.Render(glyph) + nameStyle.Render(rest+" ")
 }
 
-func titleFill(align string, padding, autoBefore int) (before, after int) {
+func titleFill(align string, padding, center int) (before, after int) {
 	switch align {
 	case "left":
 		before = min(1, padding)
-	case "center":
-		before = padding / 2
 	case "right":
 		before = padding - min(1, padding)
 	default:
-		before = autoBefore
+		before = min(max(center, 0), padding)
 	}
 	return before, padding - before
 }
@@ -142,7 +140,12 @@ func layoutBorderRow(badge, pill string, width int, col color.Color, isTop bool,
 
 	pillLeft := pill != "" && s.WindowButtonPosition == config.WindowButtonPositionLeft
 	if s.WindowTitleAlign != "" && s.WindowTitleAlign != "auto" {
-		return alignedBorderRow(badge, pill, padding, pillLeft, st, fill, cornerLeft, cornerRight, s.WindowTitleAlign)
+		center := (padding + pillWidth) / 2
+		if pillLeft {
+			center -= pillWidth
+		}
+		before, after := titleFill(s.WindowTitleAlign, padding, center)
+		return alignedBorderRow(badge, pill, before, after, pillLeft, st, fill, cornerLeft, cornerRight)
 	}
 	middle := sgrRun(st, "", fill, padding, "")
 	if pillLeft {
@@ -157,9 +160,8 @@ func layoutBorderRow(badge, pill string, width int, col color.Color, isTop bool,
 	}
 }
 
-func alignedBorderRow(badge, pill string, padding int, pillLeft bool, st sgrStyle,
-	fill, cornerLeft, cornerRight, align string) buttonBorderRow {
-	before, after := titleFill(align, padding, 0)
+func alignedBorderRow(badge, pill string, before, after int, pillLeft bool, st sgrStyle,
+	fill, cornerLeft, cornerRight string) buttonBorderRow {
 	render := func(s string) string { return sgrRun(st, s, "", 0, "") }
 	run := func(n int) string {
 		if n <= 0 {
