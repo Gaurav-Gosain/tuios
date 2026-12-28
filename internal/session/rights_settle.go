@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // HeldUnder is what holds the grants of a pane or a task card down, apart from
@@ -313,7 +314,7 @@ func (d *Daemon) settleOnce() (cuts []rightsCut, stale bool) {
 		d.cuts.note(sess)
 	}
 	d.saveClosedLocked()
-	slices.SortFunc(cuts, func(a, b rightsCut) int { return strings.Compare(a.session+a.window, b.session+b.window) })
+	sortx.SortFunc(cuts, func(a, b rightsCut) int { return strings.Compare(a.session+a.window, b.session+b.window) })
 	return cuts, stale
 }
 

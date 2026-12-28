@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type fileSaver struct {
@@ -298,7 +299,7 @@ func (d *Daemon) saveTaken(sess *Session) (saves []takenSave) {
 			go save()
 		}
 	}
-	slices.SortFunc(saves, func(a, b takenSave) int { return strings.Compare(a.name, b.name) })
+	sortx.SortFunc(saves, func(a, b takenSave) int { return strings.Compare(a.name, b.name) })
 	return saves
 }
 

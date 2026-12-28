@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // Matches holds explicit search counts. A missing count differs from zero.
@@ -168,7 +169,7 @@ func answers(values jobj) []Exchange {
 			break
 		}
 	}
-	slices.SortFunc(out, func(a, b Exchange) int { return strings.Compare(a.ID, b.ID) })
+	sortx.SortFunc(out, func(a, b Exchange) int { return strings.Compare(a.ID, b.ID) })
 	return out
 }
 
