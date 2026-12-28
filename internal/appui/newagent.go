@@ -305,6 +305,12 @@ func (n NewAgent) Rights() []string {
 	return out
 }
 
+type startProblem string
+
+func (p startProblem) Error() string { return string(p) }
+
+const chooseAgent startProblem = "Choose an agent."
+
 // Problem says in plain words why n cannot start on machine, or "".
 func (c StartChoices) Problem(machine string, n NewAgent) string {
 	g, ok := c.Agent(n.Harness)
@@ -312,7 +318,7 @@ func (c StartChoices) Problem(machine string, n NewAgent) string {
 	case len(c.Agents) == 0:
 		return "No agent program is installed on " + machine + "."
 	case !ok:
-		return "Choose an agent."
+		return chooseAgent.Error()
 	case g.SignedIn == "no":
 		return g.Label() + " is not signed in on " + machine + ". Sign in there, or choose another agent."
 	case !path.IsAbs(n.Folder):
@@ -471,7 +477,7 @@ func (s StartedAgent) Listed(st State) bool {
 
 // ErrStartUnsure says that the machine did not confirm the start, so the agent
 // can run already.
-var ErrStartUnsure = errors.New("The machine did not confirm the start. Look at Agents before you start it again.")
+var ErrStartUnsure error = startProblem("The machine did not confirm the start. Look at Agents before you start it again.")
 
 const branchTries = 5
 
@@ -481,7 +487,7 @@ const branchTries = 5
 func (c StartChoices) Start(call Caller, st State, n NewAgent) (StartedAgent, error) {
 	g, ok := c.Agent(n.Harness)
 	if !ok {
-		return StartedAgent{}, errors.New("Choose an agent.")
+		return StartedAgent{}, chooseAgent
 	}
 	if n.Card == nil || n.Card.Blocked == nil {
 		return startAgent(call, st, g, n)
