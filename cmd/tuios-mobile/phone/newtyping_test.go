@@ -172,3 +172,32 @@ func TestNewShowsWholeLines(t *testing.T) {
 		}
 	}
 }
+
+func TestNewWithoutAProgramLeavesRoomToType(t *testing.T) {
+	d := device{"small", 320, 568, 24, 0, 16, 0}
+	r := openNew(t, d, func(b *phonetest.Backend) {
+		has := b.On["agent-readiness"]
+		b.On["agent-readiness"] = func(m string, p map[string]any) (any, error) {
+			if m == "devbox" {
+				return map[string]any{}, nil
+			}
+			return has(m, p)
+		}
+	})
+	r.SetPreferences(ui.Preferences{TextScale: 1.8})
+	r.shows("No agent program is installed on devbox.")
+	r.tap(newField)
+	for _, bottom := range []float32{253, 336} {
+		r.typing(bottom)
+		n, ok := r.AccessNamed(newField)
+		if b := n.Bounds; !ok || !r.Focused(newField) || b.H < 45 || b.Y < d.top || b.Y+b.H > d.h-bottom {
+			t.Errorf("keyboard %.0f, focus %v, field %+v", bottom, r.Focused(newField), b)
+		}
+	}
+	r.Type("Fix login")
+	r.settle()
+	r.tap("Choose another machine")
+	r.pick("Use laptop")
+	r.typing(d.bottom)
+	r.shows("62% left. Full again at 18:00.")
+}

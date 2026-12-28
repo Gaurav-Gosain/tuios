@@ -7,6 +7,8 @@ import (
 )
 
 const (
+	// dialogInset is the padding that ui.Dialog puts on each side of the panel.
+	dialogInset = 24
 	// grabber is the height of the grabber of a sheet.
 	grabber = 20
 	// sheetHead is the height of the title of a sheet.
@@ -146,7 +148,15 @@ func overKeyboard(tall float32) s.Attr {
 			edge = 8
 		}
 		return s.Px(min(h*tall, h-in.Top-in.Bottom-edge))
+	}), s.MarginTop(func() float32 {
+		if tight() {
+			return safe.Get().Top - dialogInset
+		}
+		return 0
 	}), s.MarginBottom(func() float32 {
+		if tight() {
+			return safe.Get().Bottom - dialogInset
+		}
 		if in := safe.Get().Bottom; in >= keyboardRoom {
 			return in
 		}

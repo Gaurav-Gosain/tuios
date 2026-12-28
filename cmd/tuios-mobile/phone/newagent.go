@@ -112,9 +112,10 @@ type newForm struct {
 	at   place
 	// pin is where the agent starts while the person chose nothing, from the
 	// moment that the form has work. It stays while its machine is away.
-	pin  place
-	pick string
-	card *appui.Card
+	pin   place
+	pick  string
+	card  *appui.Card
+	edits uint64
 	// back is what the box on Home had before New opened for a project or a
 	// card.
 	back   *pickOf
@@ -179,6 +180,7 @@ func (a *App) newFor(c appui.Card) {
 		f.text.Set(c.Title)
 	})
 	a.newOpen.Set(true)
+	edits := a.form.edits
 	fetch(a, c.Machine, func() (string, error) {
 		var out struct {
 			Prompt string `json:"prompt"`
@@ -186,7 +188,7 @@ func (a *App) newFor(c appui.Card) {
 		err := a.B.Call(c.Machine, "get-task", map[string]any{"session": c.Session, "id": c.ID}, &out)
 		return strings.TrimSpace(out.Prompt), err
 	}, func(prompt string, err error) {
-		if f := a.form; err == nil && prompt != "" && f.card != nil && f.card.Key() == c.Key() && f.text.Peek() == c.Title {
+		if f := a.form; err == nil && prompt != "" && f.card == &c && f.edits == edits && f.text.Peek() == c.Title {
 			f.text.Set(prompt)
 		}
 	})
@@ -734,6 +736,7 @@ func (a *App) startNew() {
 	if !a.newOpen.Peek() {
 		log.from = a.standing()
 	}
+	text, edits := f.text.Peek(), f.edits
 	st := a.machineOf(machine).State
 	a.change(func() { f.starting, f.note = true, "" })
 	go func() {
@@ -744,6 +747,7 @@ func (a *App) startNew() {
 				a.startFailed(machine, n, err)
 				return
 			}
+			log.aside = f.card != n.Card || n.Card != nil && (f.edits != edits || f.text.Peek() != text)
 			log.started, log.daemon, log.ran = got, st.Daemon, a.now()
 			a.started(log, n, images)
 		})

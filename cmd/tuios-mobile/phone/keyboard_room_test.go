@@ -61,3 +61,23 @@ func (r *rig) over(line float32, names ...string) {
 		}
 	}
 }
+
+func TestNewStaysAboveALandscapeKeyboard(t *testing.T) {
+	d := device{"land", 874, 402, 0, 62, 21, 62}
+	r := openNew(t, d)
+	r.SetPreferences(ui.Preferences{TextScale: 1.5})
+	r.shows("web")
+	r.write(newField, "Fix the login")
+	for _, bottom := range []float32{253, 21, 253} {
+		r.SetInsets(d.top, d.right, bottom, d.left)
+		r.settle()
+		for _, name := range []string{"New agent", "Start", "Close"} {
+			n, ok := r.AccessNamed(name)
+			if b := n.Bounds; !ok || b.Y < d.top || b.Y+b.H > d.h-bottom {
+				t.Errorf("%s has bounds %+v with %.0f points available", name, b, d.h-bottom)
+			}
+		}
+	}
+	r.tap("Agent: Claude")
+	r.sees("9% left, full again on Friday")
+}
