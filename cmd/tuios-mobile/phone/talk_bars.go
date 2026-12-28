@@ -74,13 +74,15 @@ func (b *talkBars) room() s.Edges {
 // leaves holds a part that small bars do not have, and keeps its height in tall.
 // It goes down by down while it fades.
 func (b *talkBars) leaves(tall *ui.Signal[float32], down float32) ui.Element {
-	hidden := func() bool { return b.small.Target() > 0 && b.small.Get() > 0 }
+	hidden := func() bool { return b.fades() == 0 }
+	var pressID uint64
+	ui.Watch(hidden, func(_, _ bool) { pressID++ })
 	el := column(s.NoShrink(true), s.Opacity(b.fades), slides(func() (float32, float32) {
 		if down > 0 {
 			return 0, b.small.Get() * down
 		}
 		return 0, -b.nameGone()
-	})).IgnoreInput(hidden).AccessHidden(hidden)
+	})).IgnoreInput(hidden).AccessHidden(hidden).PressKey(func() uint64 { return pressID })
 	size := el.Size()
 	ui.Watch(func() float32 { return size.Get().Height }, func(h, _ float32) { tall.Set(h) })
 	ui.OnCleanup(func() { tall.Set(0) })
