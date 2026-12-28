@@ -84,7 +84,7 @@ func (d *Daemon) cardLimits(c autoCard, preset DispatchPreset) (limit *AgentStar
 	if holds != nil {
 		limit = &holds.AgentStart
 	}
-	if c.harness == "" {
+	if c.harness == "" || preset.PermissionMode == "" {
 		return limit, holds
 	}
 	hid, argv, verr := d.presetArgv(preset.Agent, preset.PermissionMode)

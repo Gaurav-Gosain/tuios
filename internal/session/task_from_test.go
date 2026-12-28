@@ -125,13 +125,14 @@ func TestACardKeepsTheModeAndTheRightsOfItsWriter(t *testing.T) {
 }
 
 // TestNoCardStartsWiderThanItsLimits goes through every harness, every preset of
-// a claude board and every mode of a writer. What tuios starts is never wider
+// a claude board and every mode of a writer. A preset with no mode sets no
+// limit for a card that names its own agent. What tuios starts is never wider
 // than the lower of the two, and a card is refused only when its agent has no
 // mode that narrow.
 func TestNoCardStartsWiderThanItsLimits(t *testing.T) {
 	d, _ := startTestDaemon(t)
 	modes := map[string]harness.PermissionLevel{
-		"plan": harness.PermissionReadOnly, "": harness.PermissionAsk, "acceptEdits": harness.PermissionEdits,
+		"plan": harness.PermissionReadOnly, "": harness.PermissionFull, "acceptEdits": harness.PermissionEdits,
 		"auto": harness.PermissionAuto, "bypassPermissions": harness.PermissionFull,
 	}
 	ids := append(d.agentMatcher.registry.IDs(), "", "some-wrapper")
