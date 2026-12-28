@@ -120,7 +120,7 @@ type Run struct {
 	Strike bool
 	// Underline is the shape of the line under the text, and UnderlineColor
 	// its color, which is Fg when the program set none.
-	Underline      uv.UnderlineStyle
+	Underline      uv.Underline
 	UnderlineColor color.Color
 	// Link says that the program made the text a web link.
 	Link bool
