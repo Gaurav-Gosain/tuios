@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"runtime"
 	"strconv"
@@ -41,6 +42,15 @@ func inputEscape(state byte, data []byte) byte {
 		}
 	}
 	return state
+}
+
+func typeRunCommand(ctx context.Context, pane promptPane, command string) error {
+	for range 4 {
+		if _, err := submitPrompt(ctx, pane, command, harness.DefaultInputProfile()); !errors.Is(err, errPasteModeChanged) {
+			return err
+		}
+	}
+	return errPasteModeChanged
 }
 
 func (p *PTY) runHasInput() bool {
@@ -387,7 +397,7 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 		return nil
 	})
 	ctx = withSubmitGuard(ctx, func() *verbError { return d.recheckTyping(cs, "run", sess, w.ID) })
-	if _, err := submitPrompt(ctx, pty, p.Command, harness.DefaultInputProfile()); err != nil {
+	if err := typeRunCommand(ctx, pty, p.Command); err != nil {
 		return nil, promptWriteError(err)
 	}
 	LogBasic("run: typed a command in %s of %s", shortID(w.ID), sess.Name())

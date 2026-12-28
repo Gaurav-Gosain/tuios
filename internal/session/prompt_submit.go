@@ -82,6 +82,8 @@ func submitPastes(ctx context.Context, pane promptPane, pastes []string, in harn
 	return submitPastesStamped(ctx, pane, pastes, in, promptSubmitQuiet, promptSubmitMaxWait)
 }
 
+var errPasteModeChanged = inputHeld("the paste mode changed")
+
 var errOtherTyped = newVerbError(ErrVerbAgentBlocked, "Another sender typed in the pane before Enter. The text is in the prompt box and is not sent. Check the pane before you try again.")
 
 var errStaleMail = newVerbError(ErrVerbAgentBlocked, "The mail changed. Check the inbox before you try again.")
@@ -166,7 +168,7 @@ func submitPastesStamped(ctx context.Context, pane promptPane, pastes []string, 
 						if verr := check(now); verr != nil {
 							return verr
 						}
-						return inputHeld("the paste mode changed")
+						return errPasteModeChanged
 					}
 				}
 				if verr := checkMailGuard(ctx); verr != nil {

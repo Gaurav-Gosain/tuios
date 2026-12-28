@@ -48,6 +48,21 @@ func TestPasteModeAtWrite(t *testing.T) {
 	}
 }
 
+// TestRunFollowsAShellThatTurnsPasteModeOn: fish turns bracketed paste on a
+// moment after its prompt mark, so run types its command in the new mode.
+func TestRunFollowsAShellThatTurnsPasteModeOn(t *testing.T) {
+	p := &recordingPane{}
+	ctx := withPasteGuard(context.Background(), func(bool) *verbError {
+		p.bracketed = true
+		return nil
+	})
+	err := typeRunCommand(ctx, p, "echo hi")
+	got, _ := p.recorded()
+	if want := bracketedPasteStart + "echo hi" + bracketedPasteEnd + "\r"; err != nil || strings.Join(got, "") != want {
+		t.Fatalf("writes %q, error %v, want %q", got, err, want)
+	}
+}
+
 func TestHumanInputPrecedesTheGuardedWrite(t *testing.T) {
 	p := newMailPane(t, "codex", "codex", submitCodexBox+proofReadLine)
 	p.d.promptStallOverride = 100 * time.Millisecond
