@@ -12,8 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
-// compactRow is where the harness made the first part of a conversation
-// shorter. The summary that the agent keeps shows on a touch.
 func (a *App) compactRow(t *talk, key string, e appui.Entry) {
 	head, rest, _ := strings.Cut(transcriptview.EventWords(&e), "\n")
 	rest = strings.TrimSpace(rest)
@@ -29,8 +27,6 @@ func (a *App) compactRow(t *talk, key string, e appui.Entry) {
 	})
 }
 
-// asideRow is what came in the person's place: one line, and a touch shows the
-// rest.
 func (a *App) asideRow(t *talk, key string, e appui.Entry) {
 	open := a.isOpen(t, key)
 	n := e.Note()
@@ -60,7 +56,6 @@ func (a *App) asideRow(t *talk, key string, e appui.Entry) {
 	})
 }
 
-// pastError is an error of the service that the agent got over.
 func (a *App) pastError(t *talk, key string, e appui.Entry) {
 	open := a.isOpen(t, key)
 	head := oneLine(e.Text, 160)
@@ -85,8 +80,6 @@ func (a *App) pastError(t *talk, key string, e appui.Entry) {
 	})
 }
 
-// limitRow says that the agent came to the limit of its plan, and when it can go
-// on.
 func (a *App) limitRow(t *talk, e appui.Entry) {
 	column(raisedStyle, s.Radius(24), s.Padding(20), s.MarginX(-6), s.Gap(6)).Children(func() {
 		row(s.Gap(10)).Children(func() {
@@ -123,7 +116,6 @@ func (a *App) limitRow(t *talk, e appui.Entry) {
 	})
 }
 
-// askedWell shows what the agent asked, and what the person chose.
 func askedWell(st *appui.Step) {
 	column(s.Padding(14, 16), s.Gap(14)).Children(func() {
 		for _, q := range st.Questions {

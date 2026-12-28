@@ -280,7 +280,6 @@ func (r *talkRig) queueIs(list ...Queued) {
 	r.b.queue = list
 }
 
-// openQueue presses the line of the messages that wait.
 func (r *talkRig) openQueue() {
 	r.t.Helper()
 	for _, name := range []string{"1 message waits", "2 messages wait"} {

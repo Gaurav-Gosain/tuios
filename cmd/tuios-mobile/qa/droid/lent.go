@@ -23,27 +23,10 @@ import (
 	"unicode/utf16"
 )
 
-// A device that a person lends holds their life. With TUIOS_LENT the driver
-// keeps to these rules, and stops when it cannot:
-//
-//   - It installs, opens and removes only the package lentPackage. The app that
-//     the person uses, with their machines in it, is another package.
-//   - It touches and types only while that package is in front. When another
-//     app or the lock screen comes there, the walk ends and does not come back.
-//     It starts only from the home screen, and never unlocks the device.
-//   - It takes a picture or a clip, and reads the screen, only while no other
-//     app shows. The bars of Android and the keyboard are black in each
-//     picture, as they show notices, other apps and words of the person.
-//   - It reads the log of its own package only.
-//   - It writes down each setting before it changes it, and puts it back.
-
-// lentPackage is the app for the test on such a device.
 const lentPackage = "dev.tuios.mobile.qa"
 
-// setting is a setting of the device as it was.
 type setting struct{ space, name, value string }
 
-// undo returns the words for adb that put the setting back.
 func (s setting) undo() []string {
 	if s.value == "null" {
 		return []string{"shell", "settings", "delete", s.space, s.name}
@@ -51,8 +34,6 @@ func (s setting) undo() []string {
 	return []string{"shell", "settings", "put", s.space, s.name, s.value}
 }
 
-// borrow makes the device ready and returns what adb logcat needs to show the
-// log of the app only.
 func (d *Device) borrow(apk string) []string {
 	d.t.Helper()
 	if err := holds(apk, lentPackage); err != nil {
@@ -111,7 +92,6 @@ func (d *Device) borrow(apk string) []string {
 	return []string{"-T", "1", "--uid=" + found[1]}
 }
 
-// holds checks that the app in the file is the package and no other.
 func holds(apk, name string) error {
 	z, err := zip.OpenReader(apk)
 	if err != nil {
@@ -132,8 +112,6 @@ func holds(apk, name string) error {
 	return nil
 }
 
-// hasName reports whether a binary manifest has name as a whole string, in
-// UTF-8 or UTF-16.
 func hasName(manifest []byte, name string) bool {
 	wide := []byte{byte(len(name)), 0}
 	for _, c := range utf16.Encode([]rune(name)) {
@@ -144,8 +122,6 @@ func hasName(manifest []byte, name string) bool {
 	return bytes.Contains(manifest, wide) || bytes.Contains(manifest, narrow)
 }
 
-// reach makes a port of this computer reachable from the device and returns
-// the address for it.
 func (d *Device) reach(port string) string {
 	d.t.Helper()
 	if !lent {
@@ -164,9 +140,6 @@ var (
 	inFront     = regexp.MustCompile(`mCurrentFocus=(.*)`)
 )
 
-// strangers reads the windows that show, from front to back, and returns those
-// that a picture must not have. home is the app of the home screen: it may be
-// behind the app, which covers it.
 func strangers(windows, home string) ([]string, error) {
 	starts := windowStart.FindAllStringIndex(windows, -1)
 	var out []string
@@ -197,8 +170,6 @@ func ours(owner string) bool {
 	return owner == pkg || strings.HasSuffix(owner, ".permissioncontroller")
 }
 
-// alone reports an error when something other than the app shows on a lent
-// device. It waits a second for a window on its way out.
 func (d *Device) alone() error {
 	if !lent {
 		return nil
@@ -232,8 +203,6 @@ func (d *Device) stranger() error {
 	return nil
 }
 
-// onItsSide returns the turn that lays a screen of width by high on its side:
-// the one that the device had, or one quarter more.
 func onItsSide(turn, width, high int) int {
 	if (width > high) == (turn%2 == 0) {
 		return turn
@@ -241,7 +210,6 @@ func onItsSide(turn, width, high int) int {
 	return (turn + 1) % 4
 }
 
-// mine ends the walk when a touch or a key would not go to the app.
 func (d *Device) mine() {
 	d.t.Helper()
 	if !lent {
@@ -260,8 +228,6 @@ func (d *Device) mine() {
 	d.t.Fatalf("the test ends: %s", d.left)
 }
 
-// ask lets the test open the app when it is in front, or when the test took it
-// from there itself and the home screen shows.
 func (d *Device) ask() {
 	d.t.Helper()
 	if !lent || d.left == "" && d.free() {
@@ -270,8 +236,6 @@ func (d *Device) ask() {
 	d.mine()
 }
 
-// free reports whether the home screen of an unlocked device shows because the
-// test left it there.
 func (d *Device) free() bool {
 	if !d.may {
 		return false
@@ -303,7 +267,6 @@ func focused(out string) bool {
 
 var inset = regexp.MustCompile(`InsetsSource\b[^\n]*?type=(\S+)[^\n]*?[fF]rame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\][^\n]*?isible=(true|false)`)
 
-// privateParts returns the places of the bars of Android and the keyboard.
 func privateParts(displays string, keyboard bool) ([]Rect, error) {
 	var out []Rect
 	status, keys := false, false
@@ -336,7 +299,6 @@ func privateParts(displays string, keyboard bool) ([]Rect, error) {
 	return out, nil
 }
 
-// private returns the places that a picture of a lent device must not show.
 func (d *Device) private() ([]Rect, error) {
 	if !lent {
 		return nil, nil
@@ -370,8 +332,6 @@ func (d *Device) private() ([]Rect, error) {
 	return append(slices.DeleteFunc(parts, whole), small), nil
 }
 
-// touchRegion is the part of the keyboard's window that has the keys. Some
-// keyboards have a window as large as the screen.
 var touchRegion = regexp.MustCompile(`touchable region=SkRegion\(\((\d+),(\d+),(\d+),(\d+)\)\)`)
 
 func cover(picture []byte, hide []Rect) ([]byte, error) {
@@ -389,9 +349,6 @@ func cover(picture []byte, hide []Rect) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-// watch looks at the screen while a clip runs. The function that it returns
-// ends that and gives the places to cover, or the reason to throw the clip
-// away.
 func (d *Device) watch() func() ([]Rect, error) {
 	if !lent {
 		return func() ([]Rect, error) { return nil, nil }
@@ -437,9 +394,6 @@ func (d *Device) watch() func() ([]Rect, error) {
 	}
 }
 
-// row takes pictures one after the other until the returned function ends it.
-// It keeps them, with the milliseconds since the start in their names, only
-// when nothing else came on the screen in that time.
 func (d *Device) row(name string) func() {
 	type picture struct {
 		at  time.Duration
@@ -483,8 +437,6 @@ func (d *Device) row(name string) func() {
 	}
 }
 
-// again starts the app from new after a step that failed. The failure of a
-// touch in it ends only this function.
 func (d *Device) again() {
 	if lent {
 		if out, err := d.try("shell", "dumpsys window | grep mCurrentFocus"); d.left == "" && (err != nil || !focused(out)) && !d.free() {

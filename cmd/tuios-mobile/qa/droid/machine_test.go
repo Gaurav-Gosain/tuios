@@ -19,10 +19,7 @@ import (
 	"time"
 )
 
-// machine is a tuios daemon with folders of its own, and an SSH server that
-// lets the app in.
 type machine struct {
-	// t is the step that runs now, whole the test that the machine lives for.
 	t     testing.TB
 	whole testing.TB
 
@@ -114,7 +111,6 @@ func (m *machine) run(args ...string) string {
 	return string(out)
 }
 
-// pairing is a tuios pair that waits for a device.
 type pairing struct {
 	link   string
 	in     io.WriteCloser
@@ -124,8 +120,6 @@ type pairing struct {
 
 var checkCode = regexp.MustCompile(`Check: (\d{6})`)
 
-// pair runs tuios pair on the machine. reach gives the address that the device
-// has for a port here. The machine must listen.
 func (m *machine) pair(reach func(port string) string) *pairing {
 	m.t.Helper()
 	free, err := net.Listen("tcp", "127.0.0.1:0")
@@ -172,8 +166,6 @@ func (m *machine) pair(reach func(port string) string) *pairing {
 	return p
 }
 
-// accept waits until the device asks, lets it in and returns the code that the
-// machine shows.
 func (p *pairing) accept(t testing.TB, look func()) string {
 	t.Helper()
 	select {
@@ -196,7 +188,6 @@ func (p *pairing) accept(t testing.TB, look func()) string {
 
 var allowLine = regexp.MustCompile(`(?m)^allow = .*$`)
 
-// allow gives the paired device every right.
 func (m *machine) allow() {
 	m.t.Helper()
 	file := filepath.Join(m.dir, "config", "tuios", "config.toml")
@@ -214,8 +205,6 @@ func (m *machine) allow() {
 	m.run("config", "apply")
 }
 
-// listen starts the SSH server and returns its port. After unplug it starts
-// again on the same port.
 func (m *machine) listen() string {
 	m.t.Helper()
 	bin := os.Getenv("TUIOS_DEVHOST")
@@ -251,7 +240,6 @@ func (m *machine) listen() string {
 	return ""
 }
 
-// standInAgent is a program that looks like an agent: it repeats what it reads.
 const standInAgent = `#!/bin/sh
 if [ "$1" = auth ]; then echo '{"loggedIn": true}'; exit 0; fi
 bar=$(printf '%40s' '' | sed 's/ /─/g')
@@ -299,8 +287,6 @@ func (m *machine) id(name string) string {
 	return ""
 }
 
-// open adds a pane that runs a command, or a shell without one. It does nothing
-// when the pane is there.
 func (m *machine) open(name string, command ...string) {
 	m.t.Helper()
 	if m.has(name) {
@@ -327,8 +313,6 @@ func (m *machine) agent(name, state, kind, words string) {
 	m.run(args...)
 }
 
-// asks runs an agent whose hook asks to run a command. The answer goes to the
-// file answer-NAME.json.
 func (m *machine) asks(name, command string) {
 	m.t.Helper()
 	question, err := json.Marshal(map[string]any{"hook_event_name": "PermissionRequest", "session_id": name, "cwd": "/tmp", "tool_name": "Bash", "tool_input": map[string]any{"command": command}})
@@ -349,7 +333,6 @@ func (m *machine) answer(name string, within time.Duration) string {
 	return ""
 }
 
-// talks gives a pane the conversation of an agent.
 func (m *machine) talks(name string, turns int) {
 	m.t.Helper()
 	var file strings.Builder

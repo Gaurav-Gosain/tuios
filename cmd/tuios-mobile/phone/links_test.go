@@ -15,8 +15,6 @@ import (
 
 var errOldLink = errors.New("the old link closed")
 
-// lateBackend holds the first read of verb on devbox until finish closes, and has it fail
-// then.
 type lateBackend struct {
 	*phonetest.Backend
 	verb   string

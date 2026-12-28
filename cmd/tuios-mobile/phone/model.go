@@ -242,11 +242,8 @@ type Queued struct {
 	Daemon string `json:"-"`
 }
 
-// key names the message, also after the daemon counted from one again.
 func (q Queued) key() string { return q.Daemon + "/" + q.ID }
 
-// same reports whether x is the same message as q, and not another one that
-// got its number.
 func (q Queued) same(x Queued) bool {
 	return q.ID == x.ID && q.Daemon == x.Daemon && q.Preview == x.Preview
 }
@@ -313,8 +310,6 @@ func (r Row) Name() string {
 	return "Agent"
 }
 
-// isPaneID reports whether the name of it is only the id of its pane, which says
-// nothing to a person.
 func isPaneID(it *dc.AttentionItem) bool {
 	if len(it.Window) < 8 {
 		return false
@@ -595,7 +590,6 @@ func BuildInbox(ms []Machine, filter string) Inbox {
 	return b
 }
 
-// readyRows are the agents that no other section of b has.
 func readyRows(ms []Machine, filter string, b Inbox, decisions []Row) []Row {
 	taken := map[string]bool{}
 	for _, rows := range [][]Row{decisions, b.Waiting, b.Working, b.Failed, b.Done, b.Snoozed} {
@@ -618,8 +612,6 @@ func readyRows(ms []Machine, filter string, b Inbox, decisions []Row) []Row {
 	return out
 }
 
-// isAgent reports whether a pane of a machine has an agent. A shell that nothing
-// is known of has none.
 func isAgent(ag dc.Agent) bool {
 	return ag.Host == "" && (ag.Harness != "" || ag.State != "" && ag.State != "none" && ag.State != dc.AgentIdle)
 }
@@ -652,8 +644,6 @@ func noticeRows(m Machine) []Row {
 
 var rawID = regexp.MustCompile(`/[0-9a-f]{8}\b`)
 
-// namesPanes writes the names of the lists into a notice. The machine puts the
-// start of its id for a pane without a name.
 func (m Machine) namesPanes(it *dc.AttentionItem) *dc.AttentionItem {
 	words := rawID.ReplaceAllStringFunc(it.Summary, func(id string) string {
 		id = id[1:]

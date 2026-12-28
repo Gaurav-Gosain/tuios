@@ -10,8 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
-// openStep shows a step, or all changes of a turn, in full: a page of its own on
-// a phone, and beside the conversation on a tablet.
 func (a *App) openStep(t *talk, key string) {
 	if a.isWide() {
 		a.change(func() { t.beside = key })
@@ -22,8 +20,6 @@ func (a *App) openStep(t *talk, key string) {
 	a.Open(r, false)
 }
 
-// besideTalk reports whether a step shows beside the conversation. The list goes
-// away for that time.
 func (a *App) besideTalk() bool {
 	a.on()
 	top, over := a.top()
@@ -39,7 +35,6 @@ func (a *App) stepPage(r Route) {
 	a.stepFull(t, r.Label, func() { a.back() })
 }
 
-// stepFull is a step in full. The rows of a list keep a long output quick.
 func (a *App) stepFull(t *talk, key string, leave func()) {
 	ui.DynamicOn(func() uint64 {
 		a.on()
@@ -109,8 +104,6 @@ func (a *App) fullHead(title, result string, clr s.Color, copied string, leave f
 	})
 }
 
-// outputFull is all that a command wrote. After a failure it starts at the first
-// error, and the start and the end are one touch away.
 func (a *App) outputFull(t *talk, st *appui.Step, all, from string) {
 	var command [][]ui.Span
 	if stepAction(st) == transcriptview.ActionCommand {
@@ -177,7 +170,6 @@ func (a *App) outputFull(t *talk, st *appui.Step, all, from string) {
 	})
 }
 
-// fullLine is a line of output that wraps, so that all of it can be read.
 func fullLine(l string, failed bool) {
 	if l == "" {
 		l = " "
@@ -185,8 +177,6 @@ func fullLine(l string, failed bool) {
 	outputText(l, failed).Style(s.PaddingX(margin))
 }
 
-// askAbout puts the lines that the person chose over the message box, or the
-// ones that say what went wrong.
 func (a *App) askAbout(t *talk, box ui.Element, some func() string) {
 	safe := ui.Current().SafeArea()
 	column(s.NoShrink(true), s.Padding(8, margin, 0, margin), s.PaddingBottom(func() float32 { return max(12, safe.Get().Bottom) })).Children(func() {
@@ -203,7 +193,6 @@ func (a *App) askAbout(t *talk, box ui.Element, some func() string) {
 	})
 }
 
-// selected is the text that the person chose in box.
 func selected(box ui.Element) string {
 	var out []string
 	for _, p := range box.SelectedTexts() {
@@ -214,7 +203,6 @@ func selected(box ui.Element) string {
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
-// changesFull are the changes of steps, whole.
 func (a *App) changesFull(t *talk, steps []appui.Step) {
 	var shown []appui.Step
 	for _, st := range steps {
@@ -241,7 +229,6 @@ func (a *App) changesFull(t *talk, steps []appui.Step) {
 	a.askAbout(t, box, func() string { return stepFile(&shown[len(shown)-1]) })
 }
 
-// readsFull are the files that the agent read in a row, with their text.
 func (a *App) readsFull(t *talk, steps []appui.Step) {
 	box := column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Selectable()
 	box.Children(func() {

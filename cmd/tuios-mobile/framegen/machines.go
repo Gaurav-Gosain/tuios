@@ -31,7 +31,6 @@ func clicks(names ...string) func(*ui.Tester) {
 	}
 }
 
-// lens draws a code of squares, as the camera sees one.
 func lens(func(string)) ui.Element {
 	const n, cell = 29, 5
 	r := rand.New(rand.NewPCG(4, 2))

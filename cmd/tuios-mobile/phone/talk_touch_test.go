@@ -14,7 +14,6 @@ import (
 
 func (r *talkRig) at() ui.Point { return ui.Point{X: r.x, Y: r.y} }
 
-// drag moves the finger by dx and dy in steps of a frame.
 func (r *talkRig) drag(dx, dy float32, steps int) {
 	for range steps {
 		r.x += dx / float32(steps)
@@ -24,7 +23,6 @@ func (r *talkRig) drag(dx, dy float32, steps int) {
 	}
 }
 
-// near is the line under the finger, and where it is.
 func (r *talkRig) near() (string, float32) {
 	r.t.Helper()
 	for i := len(r.b.entries); i > 0; i-- {
@@ -196,7 +194,6 @@ func TestReadingBarsKeepPlace(t *testing.T) {
 	}
 }
 
-// marked is a conversation of n questions and answers.
 func marked(t *testing.T, n int, prep ...func(*talkBack)) *talkRig {
 	t.Helper()
 	return openTalk(t, 2*n, 393, 852, append(prep, func(b *talkBack) {

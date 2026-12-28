@@ -43,8 +43,6 @@ func (t *hostLink) status() daemonclient.TransportStatus {
 	return statusOf(t.addr, r)
 }
 
-// statusOf is the state of the link to addr. A link that dropped is connecting
-// until its next attempt fails.
 func statusOf(addr string, r federation.HostReport) daemonclient.TransportStatus {
 	st := daemonclient.TransportStatus{Name: addr, State: daemonclient.TransportConnecting, Text: "Connecting", Detail: r.Detail}
 	switch {
@@ -134,8 +132,6 @@ func (t *hostLink) Addr() string {
 	return addr
 }
 
-// Answered is when the computer last answered on this link, or zero when it did
-// not answer yet.
 func (t *hostLink) Answered() time.Time {
 	r, _ := t.mgr.Report(linkHostName)
 	at := max(r.LastOK, r.LoadAt)

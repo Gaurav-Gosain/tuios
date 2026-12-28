@@ -51,7 +51,6 @@ var (
 	longHome = regexp.MustCompile(`(^|, )(/home/|/Users/|/root/)`)
 )
 
-// keyboardHigh is the height of the keyboard of a phone.
 const keyboardHigh = 336
 
 func whole(b ui.Rect, top, end float32) bool { return b.H > 0 && b.Y >= top-1 && b.Y+b.H <= end+1 }

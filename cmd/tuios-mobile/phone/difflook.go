@@ -18,8 +18,6 @@ const (
 	diffMark = 0.24
 )
 
-// diffTone is how the lines of a change look: the ground of the line, the ground
-// of the words that changed in it, and its sign.
 func diffTone(op string) (tint, mark s.Color, sign string, ink s.Color) {
 	switch op {
 	case review.OpAdd:
@@ -30,8 +28,6 @@ func diffTone(op string) (tint, mark s.Color, sign string, ink s.Color) {
 	return s.Transparent, s.Transparent, " ", tone.Text3
 }
 
-// diffFace draws a line of a change in every place that shows one: its numbers,
-// its sign and its code. one leaves out the number of the old side.
 type diffFace struct {
 	line   review.Line
 	spans  []ui.Span
@@ -76,7 +72,6 @@ func (x diffFace) draw() {
 	code.Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 }
 
-// row is the line alone, to read and to choose text in.
 func (x diffFace) row() {
 	words := x.line.Text
 	switch x.line.Op {
@@ -96,8 +91,6 @@ func hunkDigits(hunks []review.Hunk) int {
 	return n
 }
 
-// changedWords are the parts of each line that changed against the line it
-// stands for.
 func changedWords(lines []review.Line) [][]diffview.Range {
 	kinds, out := make([]diffview.Kind, len(lines)), make([][]diffview.Range, len(lines))
 	for i, l := range lines {
@@ -118,7 +111,6 @@ func changedWords(lines []review.Line) [][]diffview.Range {
 	return out
 }
 
-// patchFile is the change of one file as git prints it.
 func patchFile(patch string) *review.File {
 	list, err := editor.ParsePatch(patch)
 	if err != nil || len(list) == 0 || len(list[0].Hunks) == 0 {
@@ -155,8 +147,6 @@ func patchFile(patch string) *review.File {
 	return f
 }
 
-// changesFace is the change of a file, over the whole width of its page. side is
-// the room that the page keeps at its edges.
 func (a *App) changesFace(patch string, side float32) {
 	f := patchFile(patch)
 	if f == nil {
@@ -186,7 +176,6 @@ func (a *App) changesFace(patch string, side float32) {
 	})
 }
 
-// stepHunks are the parts of a change that an agent made.
 func stepHunks(d *transcriptview.Diff) []review.Hunk {
 	out := make([]review.Hunk, len(d.Hunks))
 	for i, h := range d.Hunks {
@@ -214,11 +203,8 @@ func stepHunks(d *transcriptview.Diff) []review.Hunk {
 	return out
 }
 
-// diffLines shows the lines of a change, at most most of them, and returns how
-// many it shows. Each line stays on one row.
 func diffLines(d *transcriptview.Diff, most int) int { return stepLines(d, most, false) }
 
-// diffWhole shows all lines of a change as the page of changes does.
 func diffWhole(d *transcriptview.Diff) { stepLines(d, 1<<30, true) }
 
 func stepLines(d *transcriptview.Diff, most int, whole bool) int {

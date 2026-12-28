@@ -13,8 +13,6 @@ import (
 )
 
 const (
-	// reviewWide is the room from which the list of the files is beside the
-	// file.
 	reviewWide      = 700
 	reviewFilesWide = 288
 	noteWide        = 640
@@ -49,8 +47,6 @@ func (a *App) reviewFaceOf(st *reviewState) reviewFace {
 	return reviewReads
 }
 
-// changesPage is what an agent changed, file by file, with the notes of the
-// person on the lines. With r.N it is what changed since a checkpoint.
 func (a *App) changesPage(r Route) {
 	st := a.reviewOf(r)
 	a.followReview(st)
@@ -126,7 +122,6 @@ func (a *App) changesHead(st *reviewState) {
 	})
 }
 
-// smallHead is the head of a page with a line under its name.
 func (a *App) smallHead(title, sub func() string, buttons func()) {
 	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(4, 12, 4, 8)).Children(func() {
 		iconButton("chevron-left", "Back", func() { a.back() })
@@ -310,8 +305,6 @@ func (a *App) fileStep(st *reviewState, by int) {
 	})
 }
 
-// changedFile is the file that the person looks at. Each file stays where the
-// person left it.
 func (a *App) changedFile(st *reviewState, wide bool) {
 	ui.DynamicOn(func() string { a.on(); return st.cur }, func(name string) {
 		if name == "" {
@@ -410,10 +403,8 @@ func (a *App) changedFileHead(st *reviewState, name string, wide bool) {
 	})
 }
 
-// footRoom is the least width for the way through the files and Send in one line.
 const footRoom = 380
 
-// reviewFoot has the way through the files on a phone, and sends the notes.
 func (a *App) reviewFoot(st *reviewState, wide func() bool) {
 	have := func() (ready, open int) {
 		a.on()
@@ -603,8 +594,6 @@ func oldLine(n review.Note, gone bool) {
 	})
 }
 
-// noteSheet is where the person writes a note. It closes without a loss: words
-// that are not saved stay with the note.
 func (a *App) noteSheet(st *reviewState) {
 	at := func() reviewNote {
 		a.on()
@@ -630,8 +619,6 @@ func (a *App) noteSheet(st *reviewState) {
 type quoteForm int
 
 const (
-	// quoteAll is the line with the ones beside it, and quoteLine the line
-	// alone.
 	quoteAll quoteForm = iota
 	quoteLine
 	quoteNone
@@ -642,8 +629,6 @@ type noteSpace struct {
 	text  *ui.Memo[float32]
 }
 
-// noteRoom shares the room over the keyboard between the line of a note and its
-// text. The buttons always have their place.
 func noteRoom(buttons func() float32) noteSpace {
 	size, safe, tight, scale := ui.Current().Size(), ui.Current().SafeArea(), tightOver(), textScale()
 	rest := func() float32 {

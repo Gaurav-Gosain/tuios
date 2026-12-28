@@ -15,27 +15,18 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
 )
 
-// sentFile is a file that goes with a message. The app copies a file of this
-// device to the machine of the agent when the message goes. Of a file that is on
-// that machine already, only the path goes.
 type sentFile struct {
-	Name string `json:"name"`
-	// Path is where the file is: on this device, or on Machine when that is set.
+	Name    string `json:"name"`
 	Path    string `json:"path"`
 	Size    int64  `json:"size,omitempty"`
 	Machine string `json:"machine,omitempty"`
 	Folder  bool   `json:"folder,omitempty"`
-	// There is the path of the copy on the machine of the agent, and At when the
-	// app saw that it was complete.
-	There string `json:"there,omitempty"`
-	At    int64  `json:"at,omitempty"`
+	There   string `json:"there,omitempty"`
+	At      int64  `json:"at,omitempty"`
 }
 
-// trustThere is how long the app names a copy on a machine without a new one. The
-// machine removes such copies after a day.
 const trustThere = 20 * time.Hour
 
-// here reports whether the file must be copied from this device first.
 func (f sentFile) here() bool { return f.Machine == "" }
 
 func (f sentFile) taken() files.Taken { return files.Taken{Name: f.Name, Path: f.Path, Size: f.Size} }
@@ -69,7 +60,6 @@ func sizeOf(list []sentFile) (n int64) {
 	return n
 }
 
-// filesWords names the files of a message in a few words.
 func filesWords(list []sentFile) string {
 	if len(list) == 1 {
 		return list[0].Name
@@ -79,14 +69,12 @@ func filesWords(list []sentFile) string {
 
 var errFileName = errors.New("The name of this file has a character that a message cannot carry. Rename it first.")
 
-// plainPath reports whether p stays one line of a message.
 func plainPath(p string) bool {
 	return !strings.ContainsFunc(p, func(r rune) bool {
 		return r < ' ' || r >= 0x7f && r < 0xa0 || r == 0x2028 || r == 0x2029
 	})
 }
 
-// whole is the message with the paths of its files.
 func (u Unsent) whole() string {
 	if len(u.Files) == 0 {
 		return u.message()
@@ -102,26 +90,19 @@ func (u Unsent) whole() string {
 	return pathWords(u.message(), paths)
 }
 
-// needsCopies reports whether files of u are not on its machine yet, or are
-// there for so long that the machine can have removed them.
 func (u Unsent) needsCopies(now time.Time) bool {
 	return slices.ContainsFunc(u.Files, func(f sentFile) bool {
 		return f.here() && (f.There == "" || now.Sub(time.Unix(0, f.At)) > trustThere)
 	})
 }
 
-// carryStep is how far the app is with the copies of a message.
 type carryStep int
 
 const (
-	// carryAsks is while the app asks the machine where the files go.
 	carryAsks carryStep = iota + 1
-	// carryBegun is once the copies are on their way.
 	carryBegun
 )
 
-// copiesOf reports the copies of the files of u: their paths on the machine by
-// their paths here, how much is there, and why one stopped.
 func (a *App) copiesOf(u Unsent) (there map[string]string, done float64, why string, begun bool) {
 	there = map[string]string{}
 	var size, moved int64
@@ -144,8 +125,6 @@ func (a *App) copiesOf(u Unsent) (there map[string]string, done float64, why str
 	return there, done, why, begun
 }
 
-// carry brings the files of u to its machine before the message goes. It
-// reports whether the message can go now.
 func (a *App) carry(u Unsent) (Unsent, bool) {
 	if !u.needsCopies(a.now()) {
 		return u, true
@@ -211,7 +190,6 @@ func (a *App) carry(u Unsent) (Unsent, bool) {
 	return u, false
 }
 
-// carryWords says how far the files of u are, or nothing once they are there.
 func (a *App) carryWords(u Unsent) string {
 	if a.Hooks.Files == nil || !u.needsCopies(a.now()) {
 		return ""
@@ -223,7 +201,6 @@ func (a *App) carryWords(u Unsent) string {
 	return "Sending " + filesWords(u.Files) + ", " + strconv.Itoa(int(done*100)) + "%"
 }
 
-// endFiles removes the files of a message that is sent from this device.
 func (a *App) endFiles(u Unsent) {
 	delete(a.sends.carry, u.ID)
 	if list := takenOf(u.Files); len(list) > 0 && a.Hooks.Files != nil {
@@ -231,8 +208,6 @@ func (a *App) endFiles(u Unsent) {
 	}
 }
 
-// stopFiles stops the copies of a message that the person deleted. The files
-// stay on this device for Undo, until the app starts again.
 func (a *App) stopFiles(u Unsent) {
 	delete(a.sends.carry, u.ID)
 	if a.Hooks.Files == nil || len(u.Files) == 0 {
@@ -247,15 +222,10 @@ func (a *App) stopFiles(u Unsent) {
 	}()
 }
 
-// boxFill is the part of the page that the pictures and files of a message box
-// take at most. Then they scroll.
 const boxFill = 0.3
 
-// boxFillLeast is one row of them.
 const boxFillLeast = 84
 
-// fileChips are the files of a message that is not sent, each with its kind, its
-// name and its size. open gives what a touch on a file does, or nil.
 func (a *App) fileChips(list func() []sentFile, open func(sentFile) func(), remove func(i int)) {
 	all := ui.NewMemoFunc(func() []sentFile {
 		a.on()
@@ -292,8 +262,6 @@ func fileChip(f sentFile, open, remove func()) {
 	})
 }
 
-// opensFile is what a touch on the chip of f does, or nil. page says that a page
-// of the app can open over the box.
 func (a *App) opensFile(f sentFile, page bool) func() {
 	switch {
 	case !f.here() && !page:

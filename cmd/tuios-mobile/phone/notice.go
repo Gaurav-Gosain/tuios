@@ -12,7 +12,6 @@ const noticeFor = 4 * time.Second
 
 const undoWindow = 10 * time.Second
 
-// notice is the short line at the bottom, with Undo when it has one.
 type notice struct {
 	n    int
 	text string
@@ -23,12 +22,8 @@ type notice struct {
 // goroutine.
 func (a *App) Toast(text string) { a.later(func() { a.say(text, nil) }) }
 
-// offer shows what the app did, with a button that runs undo. It is safe on any
-// goroutine.
 func (a *App) offer(text string, undo func() error) { a.later(func() { a.say(text, undo) }) }
 
-// undone is what an undo returns when it worked and the person must know more
-// than that.
 type undone string
 
 func (u undone) Error() string { return string(u) }
@@ -60,8 +55,6 @@ func (a *App) sayWith(text, act string, undo func() error) {
 	})
 }
 
-// runUndo runs the undo of the notice n. A notice that came after it keeps its
-// own.
 func (a *App) runUndo(n int) {
 	if a.noteN != n {
 		return
@@ -89,14 +82,8 @@ func (a *App) runUndo(n int) {
 	}()
 }
 
-// noticeStyle is the look of what the app says over a page.
 var noticeStyle = s.Of(s.MinHeight(52), s.Radius(20), s.Background(tone.Text))
 
-// notices shows the notice at the bottom, over the tabs. In a conversation and in
-// a terminal it is under the title, because the newest message, the prompt and the
-// message box are below. On a phone it is as wide as the page, so that it covers
-// no half of a line. A menu opens under the title, so a notice goes to the bottom
-// while one shows.
 func (a *App) notices() {
 	c := ui.Current()
 	safe := c.SafeArea()

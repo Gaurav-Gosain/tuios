@@ -12,8 +12,8 @@ import (
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
-	_ "golang.org/x/image/bmp"  // ui.DecodeBitmap decodes BMP.
-	_ "golang.org/x/image/webp" // ui.DecodeBitmap decodes WebP.
+	_ "golang.org/x/image/bmp"
+	_ "golang.org/x/image/webp"
 )
 
 const (

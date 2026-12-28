@@ -13,21 +13,16 @@ import (
 )
 
 const (
-	tilePad  = 6
-	tileGap  = 4
-	tileHigh = 60
-	tileNeed = 66
-	trayHead = 44
-	// tileWords is the width of the longest name for each point of its size.
+	tilePad   = 6
+	tileGap   = 4
+	tileHigh  = 60
+	tileNeed  = 66
+	trayHead  = 44
 	tileWords = 5.35
 	keyWords  = 6.3
 	chordWide = 3.8
 	tileSide  = 8
-	// tileLeast is the part of its size that a name keeps, so that two names
-	// stand beside each other.
 	tileLeast = 0.85
-	// trayLines is how many lines of the pane stay over the open tray. A window
-	// with less room gets one row of actions.
 	trayLines = 6
 )
 
@@ -42,8 +37,6 @@ const (
 	kindKeys
 )
 
-// tray is what the panel shows over the keys: the actions, what follows the
-// prefix, or the keys that go with entry.
 type tray struct {
 	kind  trayKind
 	entry string
@@ -56,16 +49,12 @@ type trayLift struct {
 	h   float32
 }
 
-// trayForm is how tiles stand: per in each row, the name under the icon or
-// beside it.
 type trayForm struct {
 	per    int
 	beside bool
 	high   float32
-	// side is the room beside the name of a tile that has it there.
-	side float32
-	// first is how many tiles the row has before More, and 0 without it.
-	first int
+	side   float32
+	first  int
 }
 
 type trayBox struct {
@@ -75,17 +64,13 @@ type trayBox struct {
 	top  float32
 }
 
-// barAction is something that the person does with the pane. A key has a chord in
-// the place of its icon.
 type barAction struct {
 	icon, chord, label, note string
-	// full is the name for a person who does not see the icons.
-	full string
-	ids  []string
-	run  func(Route)
-	step func(Route) menuPage
-	// short keeps the action in a tray with room for one row.
-	short bool
+	full                     string
+	ids                      []string
+	run                      func(Route)
+	step                     func(Route) menuPage
+	short                    bool
 }
 
 func (x barAction) name() string {
@@ -152,7 +137,6 @@ func (a *App) goToLastPane(r Route) {
 	a.say("There is no last pane yet.", nil)
 }
 
-// tilesFor is the form that gives each name its whole width.
 func tilesFor(acts []barAction, width, scale float32, letters bool) trayForm {
 	if width <= 0 || len(acts) == 0 {
 		return trayForm{}
@@ -186,8 +170,6 @@ func tilesFor(acts []barAction, width, scale float32, letters bool) trayForm {
 	return form
 }
 
-// tilesInRoom is one row with the actions that a person needs most, and More. A
-// device that stands on the table gets each row that has room under its fold.
 func (b *barView) tilesInRoom(acts []barAction, width, scale float32) trayForm {
 	form := tilesInRow(acts, width, scale)
 	if form.first == 0 || !b.a.halfFolded() {
@@ -199,7 +181,6 @@ func (b *barView) tilesInRoom(acts []barAction, width, scale float32) trayForm {
 	return form
 }
 
-// tilesInRow is one row with the actions that a person needs most, and More.
 func tilesInRow(acts []barAction, width, scale float32) trayForm {
 	form := trayForm{high: tileOver(scale)}
 	fits := int((width + tileGap) / (tileNeed*scale + tileGap))
@@ -255,7 +236,6 @@ func tileGrid(form trayForm, n int, draw func(i int)) {
 	})
 }
 
-// tile is an action: an icon over its name, without a box of its own.
 func (a *App) tile(act barAction, form trayForm, letters bool, machine string, fn func()) ui.Element {
 	el := tap(act.name(), fn).Style(s.Direction(s.Vertical), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(5), s.Radius(14), s.Align(s.Center), s.Justify(s.Center))
 	if act.chord != "" {
@@ -297,7 +277,6 @@ func (a *App) tile(act barAction, form trayForm, letters bool, machine string, f
 	})
 }
 
-// plan is the tray t in the room that the window has.
 func (b *barView) plan(t tray) trayBox {
 	n := trayBox{tray: t}
 	acts, width, scale := b.acts(t), b.size.Get().Width-2*tilePad, b.scale()
@@ -319,7 +298,6 @@ func (b *barView) plan(t tray) trayBox {
 
 func (b *barView) headHigh(scale float32) float32 { return max(trayHead, font.Header.Line*scale+16) }
 
-// tight says that n leaves too few lines of the pane.
 func (b *barView) tight(n trayBox) bool {
 	if b.a.halfFolded() {
 		first := b.a.lay.Get().First
@@ -357,8 +335,6 @@ func (b *barView) acts(t tray) []barAction {
 	return b.actions
 }
 
-// open shows t over the keys. Where it leaves too little of the pane, it is a
-// page of the sheet.
 func (b *barView) open(t tray) {
 	a, r := b.a, b.route()
 	if a.term.bar.tray.Peek() == t {
@@ -378,7 +354,6 @@ func (b *barView) open(t tray) {
 	a.term.bar.tray.Set(t)
 }
 
-// asPage shows t in the sheet.
 func (b *barView) asPage(t tray) {
 	a, r := b.a, b.route()
 	a.shutTray()
@@ -403,8 +378,6 @@ func (b *barView) openTray() {
 	ui.Watch(func() float32 { return b.box.Get().h }, func(h, _ float32) { b.takes(func(n *barSize) { n.tray = h }) })
 }
 
-// trayFace is what the tray shows. It stands still while the panel rises over it
-// and goes down again, so that no action shows outside of the panel.
 func (b *barView) trayFace() {
 	ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(panelEdge), s.Right(panelEdge), s.Bottom(func() float32 { return panelUnder + b.size.Get().Height }),
 		s.Height(func() s.Length { return s.Px(b.grow()) }), s.Overflow(s.Clip)).Children(b.trayBody)
@@ -498,7 +471,6 @@ func (b *barView) liftPane(box *ui.Memo[trayBox]) {
 	ui.AfterFrame(func() { lift(box.Peek()) })
 }
 
-// trayTop is the title of a tray that another one leads to.
 func (b *barView) trayTop(title string, end func()) {
 	row(s.Height(func() s.Length { return s.Px(b.headHigh(b.scale())) }), s.NoShrink(true), s.Gap(2)).Children(func() {
 		tap("Back to the actions", func() { b.open(trayActions) }).Style(s.Size(s.Px(trayHead)), s.Radius(trayHead/2), s.Align(s.Center), s.Justify(s.Center)).Children(func() {

@@ -30,20 +30,14 @@ type terminals struct {
 
 	typing    *paneView
 	now, last *Route
-	// handed is when a pane lost the open keyboard, as one that goes does. A
-	// pane that is chosen just after it takes the keyboard.
-	handed time.Time
-	// taken is when a pane last got the focus for typing.
-	taken time.Time
+	handed    time.Time
+	taken     time.Time
 
-	// strips is how high the lines over the chosen pane are, such as the one of
-	// unsent text.
 	strips *ui.Signal[trayLift]
 
 	stage func(id string) bool
-	// page is the menu of a pane of the stage that shows.
-	page func(Route) menuPage
-	bar  keyBar
+	page  func(Route) menuPage
+	bar   keyBar
 }
 
 func newTerminals() *terminals {
@@ -273,8 +267,6 @@ func fitTo(p Pane, ps *paneState) {
 	}
 }
 
-// paneAlone says that a terminal has the whole width: a phone on its side has
-// no room for a list beside it.
 func (a *App) paneAlone() bool {
 	a.on()
 	top, over := a.top()

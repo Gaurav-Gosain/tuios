@@ -7,8 +7,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// paneWork is what the person loses when a pane closes: words for it, or none,
-// and the agent of it.
 type paneWork struct {
 	words string
 	agent dc.Expect
@@ -17,8 +15,6 @@ type paneWork struct {
 
 func (w paneWork) same(o paneWork) bool { return w.words == o.words && !w.agent.Other(o.agent) }
 
-// closing is what the machine compares as it closes a pane: nothing works there,
-// or the work is still the one that the person gave up.
 func (w paneWork) closing() dc.Expect {
 	if w.words == "" {
 		return dc.Expect{AtRest: true}
@@ -39,8 +35,6 @@ func (a *App) closePane(r Route) {
 	a.closeSeen(r, a.stageTarget(a.stageOf(r), r.Window), paneWork{})
 }
 
-// closeSeen closes a pane when it has no work, or the work in saw that the
-// person gave up. It asks again for other work. Call it on the main thread.
 func (a *App) closeSeen(r Route, t Target, saw paneWork) {
 	if w := a.workIn(r, dc.WindowRow{}); w.words != "" && !w.same(saw) {
 		a.askClose(r, t, w)
@@ -68,8 +62,6 @@ func (a *App) closeSeen(r Route, t Target, saw paneWork) {
 	}()
 }
 
-// workIn is the work in the pane at r, from what the app knows and from w, the
-// pane as the machine told it just now, when that is newer.
 func (a *App) workIn(r Route, w dc.WindowRow) paneWork {
 	row, name := a.paneRow(r), a.paneName(r)
 	out := paneWork{agent: a.sawAgent(r), asks: row.Item != nil}
@@ -142,8 +134,6 @@ func (a *App) shutPane(r Route, t Target, name, dir string, saw paneWork) {
 	})
 }
 
-// closeChanged shows the pane again and asks with what is in it now, because the
-// machine saw other work there as it had to close it.
 func (a *App) closeChanged(r Route, t Target, name string) {
 	ws, _ := a.B.Windows(r.Machine, r.Session)
 	var w dc.WindowRow

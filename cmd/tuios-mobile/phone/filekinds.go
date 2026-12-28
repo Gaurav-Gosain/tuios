@@ -24,7 +24,7 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/image/bmp"
-	_ "golang.org/x/image/tiff" // image.Decode reads TIFF.
+	_ "golang.org/x/image/tiff"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/page"

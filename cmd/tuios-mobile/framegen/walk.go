@@ -15,8 +15,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// walkShots are the states in which a walk through the app found something out of
-// reach: under the tabs, under the keyboard, or without its name.
 func walkShots() []shot {
 	const tabsHigh = 600
 	steps := func(names ...string) func(*ui.Tester) {

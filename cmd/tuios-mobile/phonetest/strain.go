@@ -21,7 +21,6 @@ var Unbroken = []string{
 	"fd9e4140b5529830208e04775c22f345d1a7c3b9",
 }
 
-// written are the fields with text of a person, an agent or a machine.
 var written = []string{
 	"Name", "Title", "DisplayName", "CustomName", "Message", "Reason", "Summary", "Text", "Target", "Command", "Description", "Plan", "Subject",
 	"Preview", "Label", "Detail", "Question", "Answer", "Options", "Header", "Advice", "Note", "Project", "FromName", "ToName", "Now", "Last",

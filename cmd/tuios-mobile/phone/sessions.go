@@ -29,8 +29,7 @@ type stage struct {
 	at      Route
 	id, was string
 	over    bool
-	// shows says whether the pane of an agent is on the screen.
-	shows func(AgentKey) bool
+	shows   func(AgentKey) bool
 
 	ws     []dc.WindowRow
 	titles map[string]string

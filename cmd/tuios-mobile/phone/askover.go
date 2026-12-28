@@ -13,22 +13,18 @@ import (
 )
 
 const (
-	overRoom = 480
-	askRest  = 45
-	askGrows = 235
-	askText  = 56
-	askLeast = 64
-	// askWhole is more height than a question has: its text does not scroll by
-	// itself, and the text and the answers scroll as one.
+	overRoom  = 480
+	askRest   = 45
+	askGrows  = 235
+	askText   = 56
+	askLeast  = 64
 	askWhole  = 1 << 20
 	askEdges  = 24
 	paneLeast = 340
-	// tileLess is how much smaller than the stage a pane is before it is a tile.
-	tileLess = 60
-	veilHigh = 28
+	tileLess  = 60
+	veilHigh  = 28
 )
 
-// noBreak is a space at which a line does not break.
 const noBreak = "\xc2\xa0"
 
 type overAsk struct {
@@ -37,12 +33,9 @@ type overAsk struct {
 }
 
 type askStage struct {
-	low func() float32
-	at  func(AgentKey) (askSpot, bool)
-	// bare says that no pane shows because the machine does not answer.
-	bare func() bool
-	// waits says that the panes are still on their way. A question waits for its
-	// pane then, so it does not show as a line first and as a card a moment later.
+	low   func() float32
+	at    func(AgentKey) (askSpot, bool)
+	bare  func() bool
 	waits func() bool
 }
 
@@ -51,8 +44,6 @@ type askSpot struct {
 	under, whole float32
 }
 
-// askOver shows the first question over the terminals of on, or under a
-// conversation that leaves the height of page for it.
 func (a *App) askOver(at func() Route, page func() float32, on *askStage) (full, shows func() bool) {
 	floats := on != nil
 	keys := a.keyboardUp
@@ -130,7 +121,6 @@ func (a *App) askOver(at func() Route, page func() float32, on *askStage) (full,
 			}
 			return askSpot{whole: p.whole}
 		}
-		// chosen is the pane that the person looks at.
 		chosen := func() askSpot {
 			if p, ok := on.at(here()); ok {
 				return p
@@ -320,18 +310,12 @@ func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool, 
 	return withMark(el, MarkPill)
 }
 
-// cardRoom is the width of a card that has room to say how many questions follow.
 const cardRoom = 350
 
-// lineLeast is the part of a pane that stays under the line of a question: its
-// last line. A pane with less room shows no question.
 const lineLeast = 2*termPad + termSize*termLine
 
-// lineRoom is the width that a window needs for a question line that says what
-// the agent asks.
 const lineRoom = 380
 
-// countRoom is the room for how many questions follow.
 const countRoom = 56
 
 func needDot() {
@@ -343,15 +327,12 @@ func (a *App) lightsAsk(el ui.Element, q *asked) {
 	a.lights(el, seenKey(r.Machine, r.Item.ID))
 }
 
-// askFull is the card of a question. While the person writes why not, the other
-// answers are away: the room is for the risk, the command and the reason.
 func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element {
 	size := ui.Current().Size()
 	asks := ui.Untrack(q.row).Row
 	why := ui.NewSignal(a.saysWhy == askID(asks))
 	var head, in ui.Element
 	below := ui.NewSignal(float32(0))
-	// bare says that the keyboard leaves room for the box of the answer alone.
 	bare := func() bool { return false }
 	answers := func() {
 		in = column(s.Padding(func() s.Edges {
@@ -465,15 +446,10 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 	return el
 }
 
-// nameLine is the height of one line of a name at text size 1.
 const nameLine = 22
 
-// nameRoom is the height of the Later button, which the first line of a name
-// stands beside.
 func (a *App) nameRoom() float32 { return max(touch, nameLine*a.scale()+20) }
 
-// askWho says whose question a card has, and how many more wait. In the
-// conversation of the same agent the title has the name already.
 func (a *App) askWho(q *asked, more func() int, narrow func() bool) {
 	name := func() string { return q.row().Name() }
 	others := func() string {

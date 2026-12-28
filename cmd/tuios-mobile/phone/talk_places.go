@@ -8,7 +8,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// foundPlace is a line that a search found.
 type foundPlace struct{ line, text string }
 
 type foundFile struct {
@@ -18,7 +17,6 @@ type foundFile struct {
 
 var foundLine = regexp.MustCompile(`^(.+?):(\d+)(?::(.*))?$`)
 
-// places are the results of a search, by file.
 func places(text string) []foundFile {
 	var out []foundFile
 	for l := range strings.Lines(text) {
@@ -40,8 +38,6 @@ func places(text string) []foundFile {
 	return out
 }
 
-// foundLines shows found places, at most most lines, and returns how many files
-// it shows.
 func foundLines(found []foundFile, target string, most int) int {
 	lines := 0
 	for i, f := range found {

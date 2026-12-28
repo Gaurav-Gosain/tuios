@@ -15,7 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// workFont is the type of the text for new work.
 var workFont = appui.Font{Size: 20, Line: 28, Weight: 400}
 
 const (
@@ -23,9 +22,6 @@ const (
 	chipRadius = 15
 )
 
-// newSheet is the sheet of New. Without a keyboard it shows the choices below
-// the text and Start at the bottom. Over the keyboard it shows the text and one
-// line with the choices and Start.
 func (a *App) newSheet() {
 	a.offersWhile(a.newOpen.Get)
 	size, safe, tight, typing := ui.Current().Size(), ui.Current().SafeArea(), tightOver(), keyboardOver()
@@ -94,17 +90,14 @@ func (a *App) newSheet() {
 	})
 }
 
-// choosing reports whether a choice shows in place of the text.
 func (f *newForm) choosing() bool { return f.agents.Get() || f.places.Get() || f.more.Get() }
 
-// shut goes back from a choice to the text.
 func (f *newForm) shut() {
 	f.agents.Set(false)
 	f.places.Set(false)
 	f.more.Set(false)
 }
 
-// choose shows one choice in place of the text, or the text again.
 func (f *newForm) choose(open *ui.Signal[bool]) {
 	on := !open.Peek()
 	f.shut()
@@ -215,8 +208,6 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 	})
 }
 
-// newRoom is the height that the title, the text and the line below it share
-// over the keyboard.
 func (a *App) newRoom() func() float32 {
 	size, safe, tight := ui.Current().Size(), ui.Current().SafeArea(), tightOver()
 	return func() float32 {
@@ -231,7 +222,6 @@ func (a *App) newRoom() func() float32 {
 	}
 }
 
-// newHead is the title, which leads back from a choice.
 func (a *App) newHead(v *ui.Memo[newView]) {
 	f := a.form
 	row(s.Gap(4), s.MinHeight(48)).Children(func() {
@@ -253,9 +243,6 @@ func (a *App) newHead(v *ui.Memo[newView]) {
 	})
 }
 
-// newText is the text box of New. tall is its height over the keyboard. It is
-// as high as its whole lines, so no line shows cut. While it is cramped the text
-// is smaller, so that two lines show.
 func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall func() float32) (in *ui.TextAreaElement) {
 	const label = "What do you need done?"
 	f, work, small, tight := a.form, textSize(workFont), textSize(font.Body), tightOver()
@@ -378,8 +365,6 @@ func (menuDraft) BoundsForRange(ui.TextInputRange) (ui.Rect, ui.TextInputRange, 
 }
 func (menuDraft) IndexForPoint(ui.Point) (int, bool) { return 0, false }
 
-// keepCaret shows the caret again when the box of a text area gets another
-// height, as when the keyboard comes up. MyGo does that after typing only.
 func keepCaret(in *ui.TextAreaElement) {
 	size := in.Size()
 	ui.Watch(func() float32 { return size.Get().Height }, func(_, _ float32) {
@@ -389,8 +374,6 @@ func keepCaret(in *ui.TextAreaElement) {
 	})
 }
 
-// newExtras are the pictures and files of the work, and the question before the first use
-// of the voice.
 func (a *App) newExtras(v *ui.Memo[newView]) {
 	f := a.form
 	column(s.PaddingX(12)).Children(func() {
@@ -416,15 +399,12 @@ func (a *App) newExtras(v *ui.Memo[newView]) {
 	ui.Show(func() bool { return v.Get().voice }, a.voiceQuestion)
 }
 
-// startWork starts the agent when there is work for it.
 func (a *App) startWork(v *ui.Memo[newView]) {
 	if ui.Untrack(func() bool { return a.somethingToDo(v) }) {
 		a.startNew()
 	}
 }
 
-// startButton is Start with its word. Without work it opens the agent alone, and
-// brief leaves out the name that shows beside it.
 func (a *App) startButton(v *ui.Memo[newView], brief bool, in *ui.TextAreaElement, review func() bool) ui.Element {
 	f := a.form
 	word := func(brief bool) func() string {
@@ -465,7 +445,6 @@ func (a *App) startButton(v *ui.Memo[newView], brief bool, in *ui.TextAreaElemen
 	})
 }
 
-// newChoices are the agent, the folder and the copy, one touch each.
 func (a *App) newChoices(v *ui.Memo[newView]) {
 	column(s.PaddingBottom(16)).Children(func() {
 		section("Agent", "").Style(s.PaddingTop(14))
@@ -504,7 +483,6 @@ func (a *App) newChoices(v *ui.Memo[newView]) {
 	})
 }
 
-// pickChip is a choice of a few that shows whole.
 func pickChip(label func() string, on func() bool, fn func()) ui.Element {
 	return tap(label, fn).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(9), s.MinHeight(44), s.MaxWidth(s.Percent(100)), s.NoShrink(false), s.Padding(6, 16), s.Radius(chipRadius), s.Background(func() s.Color {
 		if on() {
@@ -568,8 +546,6 @@ func (a *App) placeChips(v *ui.Memo[newView]) {
 	})
 }
 
-// terminalInstead opens a terminal in the folder of the form. With huge text it
-// scrolls with the choices, so that they keep their room.
 func (a *App) terminalInstead(v *ui.Memo[newView]) {
 	tap("Open a terminal instead", func() { a.openTerminal(v.Peek().place, nil) }).
 		Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.MinHeight(48), s.Radius(controlRadius), s.PaddingX(8), s.NoShrink(false), s.MinWidth(0)).Children(func() {
@@ -578,7 +554,6 @@ func (a *App) terminalInstead(v *ui.Memo[newView]) {
 	})
 }
 
-// newFoot is Start at the bottom, and what the person must know before it.
 func (a *App) newFoot(v *ui.Memo[newView], start func(bool) ui.Element) {
 	size := ui.Current().Size()
 	beside := func() bool { return size.Get().Width >= 600 && a.scale() < largeText || size.Get().Height < 480 }
@@ -612,8 +587,6 @@ func (a *App) machinesInChoice(v *ui.Memo[newView]) func() bool {
 	return func() bool { return a.keyboardUp() && len(v.Get().others) > 0 && room() < 220*a.scale() }
 }
 
-// newChoice shows a choice in place of the text. The text stays below it, with
-// the keyboard.
 func (a *App) newChoice(v *ui.Memo[newView]) {
 	f := a.form
 	ui.ScrollView().KeepFocus().OverlayShortcut(0, ui.KeyEscape, f.shut).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Radius(boxRadius), s.Background(tone.Sheet)).Children(func() {
@@ -653,8 +626,6 @@ func (a *App) newBeside() bool {
 	return a.inMiddle() && a.keyboardUp() && a.newRoom()() < 2*(touch+12)
 }
 
-// newLine is the one line over the keyboard. Its words leave when the room is
-// small: first the name of the agent, then the folder. Start never leaves.
 func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start func(bool) ui.Element) {
 	f, size, safe, tight, big := a.form, ui.Current().Size(), ui.Current().SafeArea(), tightOver(), textSize(font.Button)
 	words := func(t string) float32 { return float32(len([]rune(t))) * big() * 0.56 }
@@ -771,9 +742,6 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 	})
 }
 
-// homeBox is the text box on Home, with the folder, the agent and Start in it.
-// The text is the one of New. Without room beside the arrow the folder and the
-// agent get a line of their own, and there the name of the folder gets shorter.
 func (a *App) homeBox(v *ui.Memo[newView]) {
 	f, full, big := a.form, a.homeRoom(), textSize(font.Button)
 	a.holdPlace()
@@ -846,7 +814,6 @@ func pillStyle() s.Attr {
 
 func (v newView) agentWord() string { return cmp.Or(v.agent, "Agent") }
 
-// agentPill is the agent that does the work. A touch leads to the others.
 func (a *App) agentPill(v *ui.Memo[newView], named, arrow func() bool, fn func()) {
 	tap(func() string {
 		if v.Get().agent == "" {
@@ -862,10 +829,8 @@ func (a *App) agentPill(v *ui.Memo[newView], named, arrow func() bool, fn func()
 	})
 }
 
-// connectsWords is what New says while the link comes back by itself.
 const connectsWords = "tuios is connecting. Your text stays here."
 
-// nothingAnswers is New while no machine is connected.
 func (a *App) nothingAnswers(v *ui.Memo[newView]) {
 	away := ui.NewMemoFunc(func() []place {
 		a.on()
@@ -905,7 +870,6 @@ func (a *App) nothingAnswers(v *ui.Memo[newView]) {
 	})
 }
 
-// homeRoom is the width of Home, which is a list on a tablet.
 func (a *App) homeRoom() func() float32 {
 	size := ui.Current().Size()
 	return func() float32 {
@@ -919,15 +883,11 @@ func (a *App) homeRoom() func() float32 {
 	}
 }
 
-// somethingToDo reports whether the box on Home has work that can start. An
-// empty box is always there, so it starts nothing.
 func (a *App) somethingToDo(v *ui.Memo[newView]) bool {
 	n := v.Get()
 	return n.ready && (n.pictures+n.files > 0 || strings.TrimSpace(a.form.text.Get()) != "")
 }
 
-// folderPill is the folder that the agent starts in. A touch leads to the
-// others.
 func (a *App) folderPill(v *ui.Memo[newView], named, arrow func() bool, fn func()) ui.Element {
 	f := a.form
 	name := func() string { return a.folderName(v) }
@@ -956,7 +916,6 @@ func (a *App) folderName(v *ui.Memo[newView]) string {
 	return "Folder"
 }
 
-// startArrow is Start on Home.
 func (a *App) startArrow(v *ui.Memo[newView]) {
 	on := func() bool { return a.somethingToDo(v) }
 	tap(func() string {
@@ -979,18 +938,12 @@ func (a *App) startArrow(v *ui.Memo[newView]) {
 	})
 }
 
-// composerRow is the height under the text on Home, composerPills that height with
-// the pills on a row of their own, and composerPad the room over and under the
-// text.
 const (
 	composerRow   = 84
 	composerPills = composerRow + 54
 	composerPad   = 20
 )
 
-// roundText puts the room over and under a text around its text area. Inside, the
-// room moves with the text, and a line shows cut. A touch there is a touch on the
-// text.
 func roundText(area func() *ui.TextAreaElement) (in *ui.TextAreaElement) {
 	hold := column(s.PaddingTop(12), s.PaddingBottom(composerPad-12)).Children(func() { in = area() })
 	hold.OnPress(func(down bool) {
@@ -1001,8 +954,6 @@ func roundText(area func() *ui.TextAreaElement) (in *ui.TextAreaElement) {
 	return in
 }
 
-// composerHeight is the most that the text takes, so that Start stays in sight
-// over the keyboard. It is a number of whole lines, so that none shows cut.
 func (a *App) composerHeight(large func() bool, f appui.Font) func() s.Length {
 	room, size := sheetRoom(), textSize(f)
 	return func() s.Length {
@@ -1015,13 +966,10 @@ func (a *App) composerHeight(large func() bool, f appui.Font) func() s.Length {
 	}
 }
 
-// ownLine reports whether the button of the agent has a line of its own, as its
-// words do not fit beside the others.
 func (a *App) ownLine() bool {
 	return a.scale() >= largeText && a.lay.Get().Width == appui.Compact && !a.side.Get()
 }
 
-// plusOfNew is the box of New, as the menu of the plus fills it.
 func (a *App) plusOfNew() plusBox {
 	f := a.form
 	return plusBox{
@@ -1039,8 +987,6 @@ func (a *App) plusOfNew() plusBox {
 	}
 }
 
-// askVoice asks once before the voice of the person goes to the speech service
-// of the device.
 func (a *App) askVoice() {
 	if a.form.kept.Voice {
 		a.hear()
@@ -1082,19 +1028,14 @@ func (a *App) voiceQuestion() {
 	})
 }
 
-// notesAt is where the notes of New show.
 type notesAt int
 
 const (
-	// notesFoot is over Start at the bottom of New, where the page says by itself
-	// that no machine answers.
 	notesFoot notesAt = iota
 	notesLine
 	notesHome
 )
 
-// newNotes says near Start why the agent cannot start, or what the person must
-// know before.
 func (a *App) newNotes(v *ui.Memo[newView], at notesAt) {
 	words := func() string {
 		n := v.Get()
@@ -1173,8 +1114,6 @@ func (a *App) newNotes(v *ui.Memo[newView], at notesAt) {
 	})
 }
 
-// choiceRow is a row of a sheet: an icon, a name, small words after it and a
-// check when it is the one in use. Without on it leads somewhere.
 func choiceRow(icon string, name, words func() string, on func() bool, fn func()) ui.Element {
 	el := tap(func() string {
 		if w := words(); w != "" {
@@ -1221,8 +1160,6 @@ func (a *App) copyRow() {
 	})
 }
 
-// copySwitch is Work on a copy without an icon, with the line that says what it
-// does or in one line.
 func (a *App) copySwitch(whole bool) {
 	f := a.form
 	ui.SwitchBase(f.copy).Label("Work on a copy").Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.MinHeight(48), s.PaddingX(6), s.MarginX(-6), s.Radius(14), pressStyle).Children(func() {
@@ -1239,7 +1176,6 @@ func (a *App) copySwitch(whole bool) {
 	})
 }
 
-// copyWords say what the agent does to the files.
 func (a *App) copyWords() string {
 	a.on()
 	if p := a.placeOf(); a.form.copy.Get() && p.Folder != "" {
@@ -1248,7 +1184,6 @@ func (a *App) copyWords() string {
 	return "The agent changes your files"
 }
 
-// switchFace is the track and the knob of a switch.
 func switchFace(on func() bool) {
 	at := ui.AnimateTo(func() float32 {
 		if on() {
@@ -1269,14 +1204,12 @@ func switchFace(on func() bool) {
 	})
 }
 
-// agentRow is an agent program as the list shows it.
 type agentRow struct {
 	harness, name, words string
 	left                 float32
 	bar, out, on         bool
 }
 
-// label is the row as a screen reader says it.
 func (r agentRow) label() string {
 	if r.words == "" {
 		return r.name
@@ -1284,7 +1217,6 @@ func (r agentRow) label() string {
 	return r.name + ", " + r.words
 }
 
-// agentRows are the agent programs of the machine that the agent starts on.
 func (a *App) agentRows(v *ui.Memo[newView]) []agentRow {
 	a.on()
 	now := v.Get()
@@ -1308,7 +1240,6 @@ func (a *App) agentRows(v *ui.Memo[newView]) []agentRow {
 	return out
 }
 
-// agentList is the choice of who does the work.
 func (a *App) agentList(v *ui.Memo[newView]) {
 	rows := ui.NewMemoFunc(func() []agentRow { return a.agentRows(v) }, slices.Equal)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
@@ -1354,8 +1285,6 @@ func (a *App) agentChoice(r agentRow) {
 	})
 }
 
-// signIn opens the program of an agent in a terminal, where it asks the person
-// to sign in.
 func (a *App) signIn(harness string) {
 	p := ui.Untrack(a.newViewNow).place
 	o := a.form.offers[p.Machine]
@@ -1374,9 +1303,6 @@ func (a *App) openPlaces() {
 	a.form.places.Set(true)
 }
 
-// folderPage finds a folder: the last ones of each machine, a path that the
-// person types, or a look into the folders of a machine. The choices of New keep the
-// focus in its text, so the search takes it by itself.
 func (a *App) folderPage() {
 	f := a.form
 	browsing := ui.NewMemo(func() bool { a.on(); return f.browse.Machine != "" })
@@ -1463,7 +1389,6 @@ func (a *App) machineFolders(machine string) {
 	choiceRow("folder", fixed("All folders on "+machine), fixed(""), nil, func() { a.browseTo(place{Machine: machine}) })
 }
 
-// browsePage shows the folders in one folder of a machine.
 func (a *App) browsePage() {
 	f := a.form
 	at := ui.NewMemoFunc(func() folderList { a.on(); return f.browse }, func(x, y folderList) bool {
@@ -1525,7 +1450,6 @@ func (a *App) browsePage() {
 	})
 }
 
-// firstLines shows what happened to a new agent before its first answer.
 func (a *App) firstLines(r Route) {
 	steps := ui.NewMemoFunc(func() []step { a.on(); return a.firstSteps(r) }, slices.Equal)
 	ui.Show(func() bool { return len(steps.Get()) > 0 }, func() {
@@ -1551,7 +1475,6 @@ func (a *App) firstLines(r Route) {
 	})
 }
 
-// tryAgain is a button that connects to every machine again.
 func (a *App) tryAgain(l look) {
 	button("Try again", l, func() {
 		for _, m := range a.snap.Machines {

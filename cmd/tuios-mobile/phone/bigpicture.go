@@ -18,40 +18,28 @@ import (
 )
 
 const (
-	// bigSide is the most pixels on a side of a picture that fills the window:
-	// enough to read the text of a screenshot.
-	bigSide = 3072
-	// pullsShut is how far a finger pulls a picture down to close it.
+	bigSide   = 3072
 	pullsShut = 110
-	// throws is the least speed that goes to the next picture or closes one.
-	throws = 500
-	// tapsApart is the most time between the two touches of a double touch.
+	throws    = 500
 	tapsApart = 300 * time.Millisecond
-	// shutTime is the way of a picture back to its place.
-	shutTime = 220 * time.Millisecond
+	shutTime  = 220 * time.Millisecond
 )
 
 var shutMove = ui.Animation{Duration: shutTime, Ease: ui.EaseOut}
 
-// bigPicture is a picture that can fill the window.
 type bigPicture struct {
-	id, name string
-	// machine is where read reads it, and is empty for a picture of this device.
-	machine string
-	read    func() ([]byte, error)
-	// small shows until the whole picture is here.
+	id, name      string
+	machine       string
+	read          func() ([]byte, error)
 	small         func() *ui.Bitmap
 	width, height float32
 }
 
-// bigPictures are the pictures that a swipe goes through, and the first of them
-// to show.
 type bigPictures struct {
 	list []bigPicture
 	at   int
 }
 
-// bigShown is what the app has of a picture that fills the window.
 type bigShown struct {
 	data    []byte
 	picture page.Picture
@@ -61,36 +49,30 @@ type bigShown struct {
 
 func (b *bigShown) here() bool { return b != nil && b.picture.Has() }
 
-// bigState is the open viewer.
 type bigState struct {
-	a     *App
-	list  []bigPicture
-	at    *ui.Signal[int]
-	open  *ui.Signal[bool]
-	got   map[string]*bigShown
-	ver   *ui.Signal[int]
-	zoom  *zoomer
-	stage ui.Element
-	// grown goes from 0, where the picture has its place on the page, to 1. slide
-	// and pull are how far a finger moved it aside and down.
+	a                  *App
+	list               []bigPicture
+	at                 *ui.Signal[int]
+	open               *ui.Signal[bool]
+	got                map[string]*bigShown
+	ver                *ui.Signal[int]
+	zoom               *zoomer
+	stage              ui.Element
 	grown, slide, pull *ui.Animated
 	shutting, gone     bool
 	hold               grip
 }
 
 type grip struct {
-	on    bool
-	axis  s.Axis
-	taken bool
-	// tap says that the finger did not move since began.
+	on         bool
+	axis       s.Axis
+	taken      bool
 	tap        bool
 	began      time.Time
 	from, last ui.Point
 	speed      speed
 }
 
-// inPlace marks el as the place of a picture on a page: from there it grows, and
-// there it goes back. While it is large, its place is empty.
 func (a *App) inPlace(id string, el ui.Element) ui.Element {
 	a.bigFrom[id] = el
 	ui.OnCleanup(func() {
@@ -106,7 +88,6 @@ func (a *App) inPlace(id string, el ui.Element) ui.Element {
 	}))
 }
 
-// showPicture fills the window with the picture that has the id.
 func (a *App) showPicture(list []bigPicture, id string) {
 	for i, p := range list {
 		if p.id == id {
@@ -147,7 +128,6 @@ func (v *bigState) end() {
 	v.a.bigNow.Set("")
 }
 
-// shut moves the picture back to its place and closes the viewer.
 func (v *bigState) shut() {
 	if v.shutting {
 		return
@@ -225,13 +205,11 @@ func bigOf(data []byte) (page.Picture, error) {
 	return page.Picture{Still: bm, Width: float32(w), Height: float32(h)}, nil
 }
 
-// pictureGone reports whether the machine answered that it has no such picture.
 func pictureGone(err error) bool {
 	var said *dc.VerbCallError
 	return errors.As(err, &said) && (said.Code == session.ErrVerbInvalidParams || said.Code == session.ErrVerbNoTranscript)
 }
 
-// sizeOf is the size of the picture in its room, before a finger zooms it.
 func (v *bigState) sizeOf(p *bigPicture, room ui.Size) ui.Size {
 	w, h := p.width, p.height
 	if g := v.shown(p.id); g.here() {
@@ -247,7 +225,6 @@ func (v *bigState) sizeOf(p *bigPicture, room ui.Size) ui.Size {
 	return pictureIn(w, h, room)
 }
 
-// pose is where the picture i stands now.
 func (v *bigState) pose(i int, p *bigPicture) s.Attr {
 	room := v.stage.Size()
 	return s.Dynamic(func() s.Attr {
@@ -276,13 +253,10 @@ func (v *bigState) pose(i int, p *bigPicture) s.Attr {
 }
 
 const (
-	// bigGap is the room between two pictures.
-	bigGap = 24
-	// bigRound is the corner of a picture on a page.
+	bigGap   = 24
 	bigRound = 14
 )
 
-// place is where the picture stands on the page under the viewer.
 func (v *bigState) place(id string) (ui.Rect, bool) {
 	el, ok := v.a.bigFrom[id]
 	if !ok {
@@ -391,7 +365,6 @@ func (v *bigState) pictures() {
 	ui.Show(func() bool { p := v.now(); return p.small() == nil && !v.shown(p.id).here() }, v.empty)
 }
 
-// empty says why there is no picture yet.
 func (v *bigState) empty() {
 	column(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0), s.Padding(24), s.Gap(16), s.Align(s.Center), s.Justify(s.Center), s.Opacity(func() float32 { return max(0, min(1, v.grown.Get())) })).Children(func() {
 		ui.DynamicOn(func() error {
@@ -458,7 +431,6 @@ func (v *bigState) deedsAt(huge bool) {
 	}
 }
 
-// steps go to the picture before and to the next one. alone gives them a line.
 func (v *bigState) steps(alone bool) {
 	if len(v.list) < 2 {
 		return
@@ -488,7 +460,6 @@ func (v *bigState) give(to func(name string, data []byte) error, sorry string) {
 	}()
 }
 
-// fileNameOf is the name of a picture as a file, with the end that its data has.
 func fileNameOf(name string, data []byte) string {
 	if path.Ext(name) != "" {
 		return name

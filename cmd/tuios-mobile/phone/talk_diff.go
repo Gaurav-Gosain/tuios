@@ -17,8 +17,6 @@ import (
 
 var codeColors = readableCode()
 
-// readableCode are the colors of code. On the green and the red of a changed line
-// each one stays readable in the light theme.
 func readableCode() *markdown.CodeColors {
 	out := *markdown.DefaultCodeColors()
 	for i := range out.Tokens {
@@ -29,8 +27,6 @@ func readableCode() *markdown.CodeColors {
 	return &out
 }
 
-// readable makes a color of the light theme darker until small text in it has a
-// contrast of 4.5 on the strongest ground of a change.
 func readable(c s.Color) s.Color {
 	ink := col(appui.Light.Text)
 	for mix := float32(0); mix <= 1; mix += 0.05 {
@@ -61,8 +57,6 @@ func contrastOf(x, y s.Color) float64 {
 	return max(a, b) / min(a, b)
 }
 
-// codeColor is the color of a class of code, by the short name that the machine
-// sends. The answer of an agent has the same colors.
 func codeColor(class string) s.Color {
 	kind := syntax.TokenText
 	switch {
@@ -98,8 +92,6 @@ func codeColor(class string) s.Color {
 	return codeColors.Tokens[kind].Color
 }
 
-// lineSpans are the parts of a line of a change: its code in colors, and what
-// changed in it on a stronger ground.
 func lineSpans(l *transcriptview.DiffLine, mark s.Color) []ui.Span {
 	units := utf16.Encode([]rune(l.Text))
 	cuts := []int{0, len(units)}

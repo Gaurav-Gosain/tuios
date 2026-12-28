@@ -26,9 +26,6 @@ func (a *App) loadDrafts() {
 	}
 }
 
-// draft is the text of a box that the person did not send yet, by the key of the
-// box. The app keeps it when the page closes and when the app stops. Call
-// keepDrafts after each change of it.
 func (a *App) draft(k string) *ui.Signal[string] {
 	if a.drafts[k] == nil {
 		a.drafts[k] = ui.NewSignal("")
@@ -36,7 +33,6 @@ func (a *App) draft(k string) *ui.Signal[string] {
 	return a.drafts[k]
 }
 
-// keepDrafts writes the drafts a moment after the last change.
 func (a *App) keepDrafts() {
 	if a.draftsOff != nil {
 		a.draftsOff()
@@ -47,8 +43,6 @@ func (a *App) keepDrafts() {
 	a.draftsOff = a.after(draftSettle, func() { a.flushDrafts(draftRetry) })
 }
 
-// saveDrafts writes the drafts now. Call it before the last other copy of a text
-// goes, and leave that copy when it fails.
 func (a *App) saveDrafts() error {
 	if a.draftsOff != nil {
 		a.draftsOff()

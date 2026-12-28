@@ -12,16 +12,11 @@ import (
 )
 
 const (
-	// railWidth is the width of the navigation of a tablet.
-	railWidth = 88
-	// barRoom is the room a page leaves at its end for the tabs over it.
-	barRoom = 96
-	// keyboardRoom is the least inset at the bottom that is a keyboard.
+	railWidth    = 88
+	barRoom      = 96
 	keyboardRoom = 120
 )
 
-// shell is the frame of the app: the tabs or the rail, the four main screens,
-// the sheet of New, and the notices.
 func (a *App) shell() {
 	safe, all := ui.Current().SafeArea(), s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0))
 	ui.Box().Style(all, s.Background(tone.Ground)).ObserveInput(func(ev ui.InputEvent) {
@@ -68,8 +63,6 @@ func (a *App) shell() {
 	a.watchKeyboard()
 }
 
-// pages are the four main screens, one over the other. The one that goes stays
-// whole until the next one is over it, so a change never shows bare ground.
 func (a *App) pages() {
 	var light [tabCount]*ui.Animated
 	for t := range light {
@@ -107,8 +100,6 @@ func (a *App) pages() {
 	}
 }
 
-// draws reports whether a main screen is on the screen: the one in use, and for
-// a moment the one before it.
 func (a *App) draws(t Tab) bool { return a.tab.Get() == t || a.leaving.Get() == t }
 
 func (a *App) showsTabs() bool {
@@ -121,16 +112,11 @@ func (a *App) showsTabs() bool {
 	return !a.wide() && !(over && (r.full() || r.Kind == routeItem)) && ui.Current().SafeArea().Get().Bottom < keyboardRoom
 }
 
-// pageGap and pageRadius are the space around the page beside a list and its
-// corners. The page is a sheet of its own on the ground, so no line parts it
-// from the list.
 const (
 	pageGap    = 10
 	pageRadius = 30
 )
 
-// region is a main screen with its pages. On a tablet Home keeps its list
-// beside the page.
 func (a *App) region(t Tab) {
 	first := []func(){TabHome: a.home, TabProjects: a.projects, TabTerminal: a.terminal, TabMore: a.more}[t]
 	split := func() bool { return t == TabHome && a.homeSplit() }
@@ -189,17 +175,12 @@ func (a *App) region(t Tab) {
 	})
 }
 
-// hasList reports whether the window has room for a list beside a page. A phone
-// on its side with large text has the rail, but one column beside it.
 func (a *App) hasList() bool { return a.wide() && a.listWidth() > 0 }
 
-// homeSplit reports whether Home keeps its list beside the page.
 func (a *App) homeSplit() bool {
 	return a.hasList() && !a.alone() && !a.besideTalk() && !a.paneAlone()
 }
 
-// pageLeft is where the page starts that a notice belongs to: after the rail,
-// and after the list of Home.
 func (a *App) pageLeft() float32 {
 	switch {
 	case !a.wide():
@@ -210,8 +191,6 @@ func (a *App) pageLeft() float32 {
 	return railWidth
 }
 
-// pageName is what a screen reader calls the page at path. A page of panes has
-// the name of the pane that it shows, also after another one closed.
 func (a *App) pageName(path string) string {
 	a.on()
 	r, _ := a.routeAt(path)
@@ -225,8 +204,6 @@ func (a *App) pageName(path string) string {
 	return cmp.Or(r.Title, r.Session)
 }
 
-// pageTone is the color under a page: the ground, or the sheet beside the list of
-// Home.
 func (a *App) pageTone() s.Color {
 	if a.tab.Get() == TabHome && a.homeSplit() {
 		return tone.Pane
@@ -234,8 +211,6 @@ func (a *App) pageTone() s.Color {
 	return tone.Ground
 }
 
-// listWidth is the width of the list beside a page: up to the fold when the
-// device is held as a book.
 func (a *App) listWidth() float32 {
 	l := a.lay.Get()
 	if !l.First.Empty() && l.First.H > l.First.W && l.First.W > railWidth+200 {
@@ -268,8 +243,6 @@ func (a *App) tabBar() {
 	})
 }
 
-// barEdge is the space between the tabs and the edge of the screen: 28 pt over
-// the home indicator of an iPhone, and clear of the buttons of Android.
 func barEdge(inset float32) float32 {
 	if runtime.GOOS == "ios" && inset > 0 {
 		return 28
@@ -376,8 +349,6 @@ func (a *App) warmFonts() {
 	})
 }
 
-// newRoom is the width of a phone that has room for the word New beside the names
-// of the tabs.
 const newRoom = 380
 
 func (a *App) newNamed() func() bool {
@@ -385,7 +356,6 @@ func (a *App) newNamed() func() bool {
 	return func() bool { return a.scale() < largeText && size.Get().Width >= newRoom*a.scale() }
 }
 
-// newButton opens New. A long press offers the last starts.
 func (a *App) newButton() ui.Element {
 	named := a.newNamed()
 	face := func() {
@@ -399,7 +369,6 @@ func (a *App) newButton() ui.Element {
 	return a.onHold(tap("New", func() { a.newOpen.Set(true) }), "New", face, a.lastActs)
 }
 
-// tabWords is the width of the longest name of a tab for each point of its size.
 const tabWords = 3.9
 
 func (a *App) tabButton(t Tab) ui.Element {
@@ -450,8 +419,6 @@ func (a *App) rail() {
 	})
 }
 
-// canStart reports whether New has a machine to start on. Before that, the page
-// itself is the next step.
 func (a *App) canStart() bool {
 	a.on()
 	for _, m := range a.snap.Machines {
@@ -462,15 +429,11 @@ func (a *App) canStart() bool {
 	return false
 }
 
-// mainHead is the top of a main screen: a title, a line under it, buttons, and
-// the search button. The list under it scrolls under the tabs, and foot stays
-// over them.
 type mainHead struct {
 	title, sub    func() string
 	refresh       bool
 	buttons, foot func()
-	// noSearch is for a page that has a way to the search of its own.
-	noSearch bool
+	noSearch      bool
 }
 
 func (a *App) main(title, sub func() string, refresh bool, content func()) {
@@ -497,7 +460,6 @@ func (a *App) mainWith(h mainHead, content func()) {
 	})
 }
 
-// sub is a page over a main screen: Back, its name, and its content.
 func (a *App) sub(title func() string, content func()) {
 	row(s.Gap(4), s.MinHeight(56), s.NoShrink(true), s.Padding(4, margin, 4, 8)).Children(func() {
 		tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -532,8 +494,6 @@ func (a *App) scrollOver(refresh bool, foot, content func()) {
 	}
 }
 
-// lowerEdge is what stays at the lower edge of a page: a box or the main button. It
-// stands over the tabs and over the keyboard.
 func (a *App) lowerEdge(content func()) {
 	column(s.NoShrink(true), s.PaddingX(margin), s.PaddingBottom(func() float32 { return a.footRoom(12) })).Children(func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(-24), s.Height(24), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180})).IgnoreInput(true)
@@ -541,12 +501,8 @@ func (a *App) lowerEdge(content func()) {
 	})
 }
 
-// pinned reports whether the main button of a page stands at its lower edge, over
-// the tabs and the keyboard. A tablet has the room for it under the text.
 func (a *App) pinned() bool { return !a.wide() || a.keyboardUp() }
 
-// mainAtEdge shows the main button of a page at the lower edge while pinned. The
-// page shows it under its text at other times.
 func (a *App) mainAtEdge(foot func()) {
 	ui.Show(a.pinned, func() {
 		a.lowerEdge(func() {
@@ -557,8 +513,6 @@ func (a *App) mainAtEdge(foot func()) {
 	})
 }
 
-// overEdge is the room under a page. A scroll area that ends where the inset
-// starts goes on under it, so a page with a keyboard ends one point higher.
 func overEdge(inset float32) float32 {
 	if inset >= keyboardRoom {
 		return inset + 1
@@ -566,7 +520,6 @@ func overEdge(inset float32) float32 {
 	return inset
 }
 
-// footRoom is the room under a foot: the tabs when they show, or least.
 func (a *App) footRoom(least float32) float32 {
 	if a.showsTabs() {
 		return barRoom
@@ -574,8 +527,6 @@ func (a *App) footRoom(least float32) float32 {
 	return least
 }
 
-// columns puts groups side by side on a wide screen and under each other on a
-// phone.
 func (a *App) columns(left, right func()) {
 	ui.Box().Style(s.Direction(func() s.Axis {
 		if a.lay.Get().Width >= appui.Expanded {
@@ -594,7 +545,6 @@ func (a *App) columns(left, right func()) {
 	})
 }
 
-// pickOne is the page beside the list of Home before the person opens an agent.
 func (a *App) pickOne() {
 	ui.DynamicOn(a.first.Get, func(key string) {
 		for _, r := range questions(a.inbox.Peek()) {

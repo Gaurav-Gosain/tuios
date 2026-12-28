@@ -9,9 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// homeAsk is the view with the text box for new work. The box is the one of
-// New, with the same text, so a change of the view keeps it. It stands alone
-// where the keyboard leaves no room for a whole question.
 func (a *App) homeAsk() {
 	v := a.newViewMemo()
 	f := a.form
@@ -43,8 +40,6 @@ func (a *App) homeAsk() {
 	})
 }
 
-// offersWhile reads what the machines offer while on holds, and again when a
-// machine comes back or its connection was replaced.
 func (a *App) offersWhile(on func() bool) {
 	up := func() string {
 		if a.on(); !on() {

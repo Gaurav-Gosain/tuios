@@ -17,7 +17,6 @@ func (r *alertRig) with(set *phone.Settings) {
 		set.Muted = map[string]string{row.Machine + "\x00" + row.Window(): row.Name()}
 		r.n.sync()
 	}
-	// Start in the background. setFront would read the mutable rules asynchronously.
 	r.n.front = false
 }
 

@@ -11,8 +11,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// busyHelpers opens the list of n helpers. news gives each of them other work, as
-// a machine reports it many times in a minute.
 func busyHelpers(t *testing.T, n int, prep ...func(*phonetest.Backend)) (r *rig, news func()) {
 	t.Helper()
 	r = openBilling(t, thePhone, 1, append(prep, func(b *phonetest.Backend) { b.AddCrew(n) })...)

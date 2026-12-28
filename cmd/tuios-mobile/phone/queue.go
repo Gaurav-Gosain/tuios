@@ -16,18 +16,13 @@ import (
 
 const queueEvery = 3 * time.Second
 
-// talkQueue is the queue of messages that the machine holds for an agent.
 type talkQueue struct {
-	list []Queued
-	busy string
-	// opened is the link that the list came over. A list of an older link
-	// shows, and takes no action.
+	list   []Queued
+	busy   string
 	opened uint64
-	// round makes a read that is late give its place to a newer one.
-	round int
+	round  int
 }
 
-// followQueue reads the queue of the agent while its page shows.
 func (a *App) followQueue(t *talk) {
 	type need struct {
 		on     bool
@@ -72,7 +67,6 @@ func (a *App) readQueue(t *talk, round int) {
 	}()
 }
 
-// linkOf names the link to a machine that is up now.
 func (a *App) linkOf(machine string) uint64 {
 	if m := a.machineOf(machine); m != nil && m.Up() {
 		return m.State.Opened + 1
@@ -80,9 +74,6 @@ func (a *App) linkOf(machine string) uint64 {
 	return 0
 }
 
-// queueHas reports whether q, as it showed when the person chose it, is still
-// what waits for the agent. A number alone can name another message: each run
-// of a daemon counts from one.
 func (a *App) queueHas(t *talk, q Queued) bool {
 	return t.queue.opened == a.linkOf(t.r.Machine) && slices.ContainsFunc(t.queue.list, func(x Queued) bool { return x.same(q) })
 }
@@ -104,9 +95,6 @@ func (a *App) queueTarget(r Route, q Queued) Target {
 	return t
 }
 
-// unqueue takes a message out of the queue of the machine and gives its text
-// back. With now the text goes to the agent at once. The app does it only with
-// the whole text in hand, and never drops the last copy of it.
 func (a *App) unqueue(t *talk, q Queued, now bool) {
 	r := t.r
 	text := a.textOf(r, q)
@@ -182,7 +170,6 @@ func (a *App) unqueue(t *talk, q Queued, now bool) {
 	}()
 }
 
-// deleteQueued drops a message whose whole text the app does not have.
 func (a *App) deleteQueued(t *talk, q Queued) {
 	if !a.queueHas(t, q) {
 		a.say(queueMoved, nil)
@@ -221,21 +208,14 @@ func (a *App) unqueued(t *talk, q Queued, out queueOut) {
 	delete(a.sends.texts, queuedKey{t.r.key(), q.ID})
 }
 
-// queueOut is what became of a message that the app took out of a queue.
 type queueOut int
 
 const (
 	queueLeft queueOut = iota
 	queueStays
-	// queueUnsure is a cancel without an answer, for a message that is not
-	// surely in the queue now.
 	queueUnsure
 )
 
-// cancelQueued takes q out of the queue of the agent at t, after a look that
-// the machine still has it under this number. When the answer is lost it looks
-// again. The message stays when the pane is not as saw says. Call it on a
-// goroutine.
 func (a *App) cancelQueued(t Target, q Queued, saw dc.Expect) (queueOut, error) {
 	if _, err := a.conditions(t, "cancel-queued"); err != nil {
 		return queueStays, err
@@ -272,26 +252,18 @@ func (a *App) cancelQueued(t Target, q Queued, saw dc.Expect) (queueOut, error) 
 	return queueUnsure, err
 }
 
-// waiting is a message that the agent did not get yet: in the queue of its
-// machine, or still on this device.
 type waiting struct {
 	id, text, why string
-	// q is the message in the queue of the machine, when it is there.
-	q           Queued
-	pictures    int
-	files       string
-	here        bool
-	first, asks bool
-	// other is set when the agent that it is for left the terminal.
-	other bool
-	still bool
-	// old is a row from before the link broke.
-	old bool
-	// whole says that the app has the whole text, and now that it can go to
-	// the agent at once.
-	whole, now bool
-	// retries is set when the files of the message did not get to the machine.
-	retries bool
+	q             Queued
+	pictures      int
+	files         string
+	here          bool
+	first, asks   bool
+	other         bool
+	still         bool
+	old           bool
+	whole, now    bool
+	retries       bool
 }
 
 func queuedWhy(state string, asks bool) string {
@@ -333,7 +305,6 @@ func (a *App) waitingFor(t *talk) []waiting {
 	return out
 }
 
-// waitingRows is one line for the messages that wait, over the message box.
 func (a *App) waitingRows(t *talk) {
 	list := ui.NewMemoFunc(func() []waiting {
 		a.on()
@@ -364,9 +335,6 @@ func (a *App) waitingRows(t *talk) {
 	})
 }
 
-// waitsSheet shows the messages that wait. It goes with the last of them. The
-// conversation of an agent and its messages with others can lie over one another,
-// so only the page kind that is on top shows it.
 func (a *App) waitsSheet(t *talk, kind routeKind) {
 	ui.Show(func() bool { top, ok := a.top(); return ok && top.Kind == kind }, func() { a.waitsPanel(t) })
 }
@@ -452,8 +420,6 @@ func (a *App) waitingRow(t *talk, w waiting) {
 	})
 }
 
-// notGiven notes that the person took the first message of a new agent back, so
-// the steps of the start do not speak of it.
 func (a *App) notGiven(u Unsent, back bool) {
 	if log := a.form.logs[u.key()]; log != nil && u.Starts {
 		log.taken = back

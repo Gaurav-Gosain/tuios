@@ -89,9 +89,8 @@ type paneScroll struct {
 	mode           termview.WheelMode
 	x, y           int
 	rest, velocity float32
-	// way has the sign of the last movement. The wheel never turns against it.
-	way  float32
-	last time.Time
+	way            float32
+	last           time.Time
 }
 
 type wheelStep struct {
@@ -190,8 +189,6 @@ func (v *paneView) tick(pt *ui.Painter, rect ui.Rect) {
 	}
 }
 
-// dragged says that a finger moved a moment ago. A phone gives a frame that a
-// touch asks for one refresh late, so a drag asks for the next one in each.
 func (v *paneView) dragged(now time.Time) bool {
 	return len(v.ps.hand.fingers) > 0 && now.Sub(v.touched) < dragFrames
 }

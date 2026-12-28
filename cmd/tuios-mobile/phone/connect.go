@@ -13,7 +13,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// reach is whether the app has a machine to talk to.
 type reach int
 
 const (
@@ -21,12 +20,9 @@ const (
 	reachNone
 	reachSome
 	reachLost
-	// reachIdle is a machine that answers and has no agent.
 	reachIdle
 )
 
-// reachNow holds on to reachLost while the app tries again, so that Home does
-// not change its shape with each try.
 func (a *App) reachNow() reach {
 	a.on()
 	up, down, agents := 0, 0, 0
@@ -54,7 +50,6 @@ func (a *App) reachNow() reach {
 	return reachWaits
 }
 
-// alone reports whether Home has no list to show, only the next step.
 func (a *App) alone() bool {
 	switch a.reach.Get() {
 	case reachNone, reachIdle:
@@ -71,8 +66,6 @@ func (a *App) alone() bool {
 	return false
 }
 
-// stepTop is the room over a page that is one step: least on a phone, and more
-// on a tablet, where the page stands in the middle.
 func (a *App) stepTop(least float32) func() float32 {
 	size := ui.Current().Size()
 	return func() float32 {
@@ -104,7 +97,6 @@ func (a *App) homeAlone() {
 	ui.Show(func() bool { return a.reach.Get() == reachNone }, func() { a.mainAtEdge(a.firstMachine) })
 }
 
-// lead is the title of a page that is one step, with a sentence under it.
 func (a *App) lead(title, words func() string) {
 	column(s.Gap(6), s.PaddingBottom(20)).Children(func() {
 		txt(title, font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6))
@@ -112,14 +104,11 @@ func (a *App) lead(title, words func() string) {
 	})
 }
 
-// connect is Home before the app knows a machine: what to do on the machine,
-// and then here.
 func (a *App) connect() {
 	a.lead(fixed("Connect a machine"), fixed("Your agents run on it. Here you see their work and answer their questions."))
 	a.connectSteps(a.pinned)
 }
 
-// connectUnder is connect under the title of a page.
 func (a *App) connectUnder() {
 	column(s.Width(s.Fill), s.MaxWidth(600), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(0))).Children(func() {
 		column(s.Gap(4), s.PaddingTop(8), s.PaddingBottom(16)).Children(func() {
@@ -140,7 +129,6 @@ func (a *App) scanStep() {
 	}, font.Body, tone.Text)
 }
 
-// firstMachine is the button that adds the first machine.
 func (a *App) firstMachine() {
 	button(func() string {
 		a.on()
@@ -151,8 +139,6 @@ func (a *App) firstMachine() {
 	}, lookMain, a.goTo(routePair, "Add a machine"))
 }
 
-// connectSteps says what to do. Its main button is not here while the page has it
-// at its edge.
 func (a *App) connectSteps(edge func() bool) {
 	card(func() {
 		column(s.Padding(20), s.Gap(20)).Children(func() {
@@ -176,11 +162,8 @@ func (a *App) connectSteps(edge func() bool) {
 	})
 }
 
-// workplace is a project to work in, or a machine without one.
 type workplace struct{ machine, session string }
 
-// firstPlace is where the first work of a person most likely goes: the project
-// they used last, or else the first machine that answers.
 func (a *App) firstPlace() workplace {
 	a.on()
 	var first workplace
@@ -201,7 +184,6 @@ func (a *App) firstPlace() workplace {
 	return first
 }
 
-// idle is Home with a machine and no agent: the first work, or a terminal.
 func (a *App) idle() {
 	at := ui.NewMemo(a.firstPlace)
 	to := ui.NewMemo(func() place { a.on(); return a.nextPlace() })
@@ -273,8 +255,6 @@ func (a *App) lostTitle() string {
 	return "No machine is connected"
 }
 
-// lostLine is why no machine answers. The page of a machine has its own reason
-// when they differ.
 func (a *App) lostLine() string {
 	a.on()
 	if len(a.snap.Machines) == 1 {
@@ -288,7 +268,6 @@ func (a *App) lostLine() string {
 	return "They are asleep, off, or on another network."
 }
 
-// lostMachines are the machines while none answers, with one button for all.
 func (a *App) lostMachines() {
 	column(s.Gap(20)).Children(func() {
 		a.retryButton(lookMain, func() []Machine {
@@ -308,8 +287,6 @@ func (a *App) lostMachines() {
 	})
 }
 
-// lastRead is the time of the newest state that Home shows, or empty when it
-// shows none.
 func (a *App) lastRead() string {
 	a.on()
 	var at time.Time
@@ -327,14 +304,11 @@ func (a *App) lastRead() string {
 	return at.Format("15:04")
 }
 
-// away is a machine that does not answer while others do.
 type away struct {
 	name, words, line string
 	down              bool
 }
 
-// awayMachines are the machines that do not answer. One has a row that leads to
-// the reason and Try again. More of them share a row that shows them in a sheet.
 func (a *App) awayMachines() { a.awayBut(func(Machine) bool { return false }) }
 
 func (a *App) awayBut(shown func(Machine) bool) {

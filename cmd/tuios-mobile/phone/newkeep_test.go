@@ -11,8 +11,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// The first save stops before replacing the file. Each synctest.Wait lets
-// any later write finish, so independent writers finish in reverse order.
 type formStore struct {
 	release  chan struct{}
 	firstErr error

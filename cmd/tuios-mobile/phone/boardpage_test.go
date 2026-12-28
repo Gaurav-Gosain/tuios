@@ -39,7 +39,6 @@ func (r *rig) tabOf(col string) string {
 	return ""
 }
 
-// column shows a column of the board: a touch on its name on a phone.
 func (r *rig) column(name string) {
 	r.t.Helper()
 	if tab := r.tabOf(name); tab != "" {
@@ -59,8 +58,6 @@ func (r *rig) in(col, title string) {
 	r.shows(title)
 }
 
-// notIn fails when the person can see the card title. The columns beside the one
-// that shows are there too, out of sight.
 func (r *rig) notIn(title string) {
 	r.t.Helper()
 	for _, i := range r.AccessAll() {
@@ -81,7 +78,6 @@ func (r *rig) spot(name string) ui.Point {
 	return ui.Point{}
 }
 
-// carry lifts what is at from with a long touch and lets go at to.
 func (r *rig) carry(from ui.Point, to string) {
 	r.t.Helper()
 	r.FingerDown(from)

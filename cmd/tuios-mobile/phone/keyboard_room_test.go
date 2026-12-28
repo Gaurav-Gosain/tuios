@@ -47,7 +47,6 @@ func TestKeyboardLeavesTheButton(t *testing.T) {
 	}
 }
 
-// over fails when one of names is not whole above line, or not on the screen.
 func (r *rig) over(line float32, names ...string) {
 	r.t.Helper()
 	for _, name := range names {

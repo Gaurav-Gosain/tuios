@@ -17,7 +17,6 @@ func menuLook(m *ui.Menu) {
 
 func percent(v float32) string { return itoa(int(math.Round(float64(v)*100))) + "%" }
 
-// textRows are what a person does with the text of a pane.
 func (a *App) textRows(r Route) []menuRow {
 	p, v := a.openOf(r), a.viewIn(r)
 	if p == nil || v == nil {
@@ -27,7 +26,6 @@ func (a *App) textRows(r Route) []menuRow {
 		menuRow{icon: "search", name: "Find in pane", run: func() { a.openFind(r) }})
 }
 
-// chosenRows are the rows for the text that is selected.
 func (a *App) chosenRows(r Route) []menuRow {
 	p, v := a.openOf(r), a.viewIn(r)
 	if p == nil || v == nil || !p.Term().HasSelection() {
@@ -98,19 +96,14 @@ func (a *App) agentLinks(r Route) []menuRow {
 	return out
 }
 
-// openPaneMenu shows the sheet of the pane r.
 func (a *App) openPaneMenu(r Route) {
 	if page := a.term.page; page != nil {
 		a.openMenu(func() menuPage { return page(r) })
 	}
 }
 
-// paneActions is the row to the actions of the tray, in a menu without room for
-// them.
 const paneActions = "Pane actions"
 
-// openMoreActions shows the actions of the pane r that the tray has no room for:
-// the sheet of the pane, or the page of it with the actions.
 func (a *App) openMoreActions(r Route) {
 	page := a.term.page
 	if page == nil {
@@ -126,7 +119,6 @@ func (a *App) openMoreActions(r Route) {
 	a.openPaneMenu(r)
 }
 
-// pressMenu is the menu of a long press on a pane.
 func (a *App) pressMenu(r Route) menuPage {
 	var c menuPage
 	c.add(a.textRows(r)...)

@@ -118,8 +118,6 @@ func (a *App) emptyWords(title, words string) {
 	})
 }
 
-// emptyPage is a page with nothing on it yet: what it is, what comes first, and
-// the buttons that do it. Every page has the same one.
 func (a *App) emptyPage(title, words string, do func()) {
 	column(s.Width(s.Fill), s.MaxWidth(440)).Children(func() {
 		a.emptyWords(title, words)

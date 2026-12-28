@@ -5,8 +5,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// menuRow is one thing that a menu offers. One with a step opens a page of the
-// same menu, and one with on is a switch.
 type menuRow struct {
 	icon, name, line, value string
 	off, danger, here       bool
@@ -16,15 +14,12 @@ type menuRow struct {
 	size                    *sizeChoice
 }
 
-// sizeChoice makes something smaller and larger, or gives it back its own size.
 type sizeChoice struct {
 	now                 func() string
 	own                 func() bool
 	larger, less, reset func()
 }
 
-// menuPage is one page of a menu. A tablet shows it beside its button, and a
-// phone as a sheet from below, so that each thing is written once.
 type menuPage struct {
 	title, line string
 	tiles       []barAction
@@ -97,8 +92,6 @@ func (x menuRow) inMenu() {
 	})
 }
 
-// menuSheet is the sheet that shows the menus of a phone. pages are the page
-// that shows and those that Back returns to.
 type menuSheet struct {
 	open  *ui.Signal[bool]
 	turn  *ui.Signal[int]
@@ -122,7 +115,6 @@ func (n *menuSheet) back() {
 	n.open.Set(false)
 }
 
-// sheets says that menus come as a sheet: on a phone, also on its side.
 func (a *App) sheets() bool { return !a.isWide() || a.lay.Peek().Short }
 
 func (a *App) openMenu(page func() menuPage) {
@@ -130,8 +122,6 @@ func (a *App) openMenu(page func() menuPage) {
 	a.menus.open.Set(true)
 }
 
-// opens makes el the button of a menu. The button leaves the text focus where it
-// is, so that the keyboard stays while a menu shows beside it.
 func (a *App) opens(el ui.Element, page func() menuPage) ui.Element {
 	el.KeepFocus()
 	if !a.sheets() {

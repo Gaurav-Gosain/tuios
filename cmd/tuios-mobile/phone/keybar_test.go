@@ -364,7 +364,6 @@ func TestKeyBarOrder(t *testing.T) {
 	}
 }
 
-// touchKey is less than the width of the keys that stay beside each page.
 const touchKey = 28
 
 // TestTheKeysOfAnAgent: the first keys are those of a shell, so that no key

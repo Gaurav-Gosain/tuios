@@ -10,8 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// setting is a signal that follows one of the settings and keeps what the
-// person chooses.
 func setting[T comparable](a *App, get func(Settings) T, set func(*Settings, T)) *ui.Signal[T] {
 	v := ui.NewSignal(get(a.Settings()))
 	ui.Watch(func() T {
@@ -151,8 +149,6 @@ func (a *App) notifications() {
 	})
 }
 
-// shortcuts are the shortcuts of a keyboard in the order of the page, by the
-// ids of appui.DefaultChords.
 var shortcuts = []struct {
 	group string
 	items [][2]string
@@ -211,8 +207,6 @@ func (a *App) shortcutsPage() {
 	})
 }
 
-// setShortcut turns a shortcut on or off. The map of the settings before stays
-// as it is, because another goroutine may read it.
 func (x *Settings) setShortcut(chord string, on bool) {
 	off := make(map[string]bool, len(x.DisabledShortcuts)+1)
 	for k, v := range x.DisabledShortcuts {
@@ -226,7 +220,6 @@ func (x *Settings) setShortcut(chord string, on bool) {
 	x.DisabledShortcuts = off
 }
 
-// chordWords writes a chord as a keyboard shows it: Ctrl + Shift + C.
 func chordWords(chord string) string {
 	parts := strings.Split(chord, "+")
 	for i, p := range parts {
@@ -237,8 +230,6 @@ func chordWords(chord string) string {
 	return strings.Join(parts, " + ")
 }
 
-// choose is a setting with a few choices beside each other, or under each other
-// when the text is large and the screen narrow.
 func choose(label, note string, v *ui.Signal[int], options ...string) {
 	size, scale := ui.Current().Size(), textScale()
 	under := func() bool { return len(options) > 2 && scale() >= largeText && size.Get().Width < 600 }
@@ -283,7 +274,6 @@ func choose(label, note string, v *ui.Signal[int], options ...string) {
 	})
 }
 
-// toggle is a setting that is on or off. The whole row is the switch.
 func toggle(label, note string, v *ui.Signal[bool]) ui.Element {
 	return ui.SwitchBase(v).Label(label+", "+note).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(16), s.Padding(14, 18), s.MinHeight(56), s.NoShrink(true), pressStyle, dimStyle).Children(func() {
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {

@@ -14,16 +14,10 @@ type Frames struct {
 	Refresh time.Duration
 	Shown   int
 	Gaps    []time.Duration
-	// first is when the first frame showed, on the clock of the device.
-	first time.Duration
-	// slow are the frames from the touch on, when each of them took longer than
-	// a movement may. An emulator without a graphics card draws like that.
-	slow []time.Duration
+	first   time.Duration
+	slow    []time.Duration
 }
 
-// since leaves out the frames before a touch, and those that come at a slow,
-// steady pace before the first movement and after the last: the dot of an agent
-// at work draws all the time, also when nothing else moves.
 func (f Frames) since(touch time.Duration) Frames {
 	const slow = 45 * time.Millisecond
 	at, gaps := f.first, f.Gaps
@@ -54,8 +48,6 @@ var lastTouch = regexp.MustCompile(`lastUserActivityTime=(\d+)`)
 
 var layerName = regexp.MustCompile(`(?:RequestedLayerState\{)?(.*?#\d+)`)
 
-// layers returns the names of the app's layers on the screen, the one that it
-// draws to first.
 func layers(list string) []string {
 	var out []string
 	for line := range strings.Lines(list) {
@@ -72,8 +64,6 @@ func layers(list string) []string {
 	return out
 }
 
-// parseFrames reads the answer of SurfaceFlinger: the time of one refresh, and
-// for each frame when it was due, shown and ready, in nanoseconds.
 func parseFrames(out string) Frames {
 	var f Frames
 	var last int64
@@ -102,7 +92,6 @@ func parseFrames(out string) Frames {
 	return f
 }
 
-// late counts the frames that a refresh had to wait for.
 func (f Frames) late() int {
 	n := 0
 	for _, g := range f.Gaps {
@@ -113,7 +102,6 @@ func (f Frames) late() int {
 	return n
 }
 
-// took is the time from the first frame to the last.
 func (f Frames) took() time.Duration {
 	var all time.Duration
 	for _, g := range f.Gaps {

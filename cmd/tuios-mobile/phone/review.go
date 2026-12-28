@@ -30,8 +30,6 @@ const (
 	reviewFileFail = 3
 )
 
-// reviewNote is a note of the person on a line of a change. While Editing is
-// set its new words are a draft, so the note does not go with the others.
 type reviewNote struct {
 	review.Note
 	Editing bool `json:"editing,omitempty"`
@@ -74,8 +72,6 @@ type reviewRowKey struct {
 	note     string
 }
 
-// reviewRow is a row of a file. A row that differs from the one before under
-// its key is drawn again.
 type reviewRow struct {
 	reviewRowKey
 	h, l   int
@@ -124,8 +120,6 @@ type reviewState struct {
 	goal   *reviewGoal
 	notice string
 
-	// jump is the list of the files on a phone, and writes the sheet of the
-	// note with the id note.
 	jump, writes *ui.Signal[bool]
 	note         string
 }
@@ -161,7 +155,6 @@ func (a *App) readReview(r Route, paths []string) (reviewReply, error) {
 	return out, err
 }
 
-// reviewGate says why this device may not read the changes at r.
 func (a *App) reviewGate(r Route) *whyNot {
 	if g := a.grantOf(r.Machine, "write"); len(g.Missing) > 0 {
 		return missingGrant(r.Machine, r.Machine+" does not let this device read changes.", g)
@@ -169,8 +162,6 @@ func (a *App) reviewGate(r Route) *whyNot {
 	return nil
 }
 
-// followReview reads the changes as soon as their machine can give them, and
-// again after a fault.
 func (a *App) followReview(st *reviewState) {
 	ui.Watch(func() bool {
 		a.on()
@@ -276,8 +267,6 @@ func whyNoReview(r Route, err error) *whyNot {
 	return nil
 }
 
-// openChange opens the changes of the agent at r at one file, and at the lines
-// of d in it.
 func (a *App) openChange(r Route, d *transcriptview.Diff, name string) {
 	r.Kind, r.N, r.Label = routeReview, 0, ""
 	st := a.reviewOf(r)
@@ -409,8 +398,6 @@ func (a *App) stepFile(st *reviewState, by int) {
 	}
 }
 
-// settleReview makes the list of files and the file in it right after a change
-// of either, or of the notes. A file that has notes stays in the list.
 func (a *App) settleReview(st *reviewState) {
 	st.reachGoal()
 	st.shown = slices.Clone(st.files)
@@ -432,8 +419,6 @@ func (a *App) settleReview(st *reviewState) {
 	}
 }
 
-// fileRows are the rows of the file name: its lines, and each note under its
-// line. A note whose line is gone is at the top.
 func (a *App) fileRows(st *reviewState, name string) []reviewRow {
 	f := st.file(name)
 	if f == nil {
@@ -518,7 +503,6 @@ func inkFile(f *review.File) [][][]ui.Span {
 	return out
 }
 
-// inkLine is the code of a line in colors. The words in marks stand on mark.
 func inkLine(text string, toks []syntax.Token, marks []diffview.Range, mark s.Color) []ui.Span {
 	var out []ui.Span
 	put := func(from, to int, clr s.Color) {
@@ -598,8 +582,6 @@ func (a *App) loadNotes() {
 	}
 }
 
-// changeNotes changes the notes, and first on the device. It reports whether
-// the device keeps them.
 func (a *App) changeNotes(st *reviewState, fn func(n *reviewNotes)) bool {
 	k := reviewKey(st.r)
 	n := a.notes[k]
@@ -651,7 +633,6 @@ func (a *App) renameNotes(move func(string) string) {
 	}
 }
 
-// anchorNotes moves each note to where its line is now.
 func (a *App) anchorNotes(st *reviewState) {
 	type fix struct {
 		line int
@@ -715,7 +696,6 @@ func (a *App) writeNote(st *reviewState, id string) {
 	st.writes.Set(true)
 }
 
-// startNote writes a note on the line l of f, or goes on with the one there.
 func (a *App) startNote(st *reviewState, f *review.File, l review.Line) {
 	side, num := lineSide(l)
 	for _, n := range a.notes[reviewKey(st.r)].Notes {
@@ -778,8 +758,6 @@ func (a *App) removeNote(st *reviewState, id string) {
 	}
 }
 
-// closeNote is for a sheet that closed without Save. Words that the person
-// wrote stay with the note, which says that they are not saved.
 func (a *App) closeNote(st *reviewState, id string) {
 	n, ok := a.reviewNoteAt(st, id)
 	if !ok || !n.Editing {
@@ -811,8 +789,6 @@ func (a *App) askDeleteNote(st *reviewState, id string) {
 	})
 }
 
-// askDiscard is for words that are not saved. The note keeps the words that it
-// had before, if it had any.
 func (a *App) askDiscard(st *reviewState, n reviewNote) {
 	title, note := "Discard this note?", "Your words are not saved."
 	if n.Text != "" {
@@ -862,7 +838,6 @@ func revisionWords(r Route, base string) string {
 	return base + ", lines as in checkpoint " + itoa(r.N)
 }
 
-// sendNotes sends the saved notes to the agent as one message, once.
 func (a *App) sendNotes(st *reviewState) {
 	r := st.r
 	r.Kind, r.N, r.Label, r.Title = routeTalk, 0, "", a.nameAt(r)

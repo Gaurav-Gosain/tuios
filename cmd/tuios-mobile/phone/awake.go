@@ -7,31 +7,20 @@ import (
 )
 
 const (
-	// awakeFor is how long the screen stays on after a touch or a key in a
-	// conversation or a terminal.
-	awakeFor = 2 * time.Minute
-	// awakeLook is how often the app looks again whether the screen stays on,
-	// and at the battery.
+	awakeFor  = 2 * time.Minute
 	awakeLook = 30 * time.Second
 )
 
-// awake is what the app knows to keep the screen on.
 type awake struct {
-	// front is the conversation or the terminal in front, and shows has the
-	// other panes that show beside it.
 	front Route
 	shows func(AgentKey) bool
 	acted time.Time
 	on    bool
 	due   bool
-	// low is what the battery said at read.
-	low  bool
-	read time.Time
+	low   bool
+	read  time.Time
 }
 
-// stayAwake keeps the screen on while an agent in front works, and just after
-// the person did something there. On Home, at rest and with a low battery the
-// device does as it always does.
 func (a *App) stayAwake() {
 	if a.Hooks.KeepOn == nil {
 		return

@@ -53,8 +53,6 @@ func TestAHeldStartKeepsItsMachine(t *testing.T) {
 	}
 }
 
-// others are what can take the place of what a button acts on: a pane, a
-// request of the same agent, or the machine.
 var others = map[string]func(b *phonetest.Backend){
 	"pane": func(b *phonetest.Backend) {
 		b.Panes = []dc.WindowRow{{ID: "w1-next", DisplayName: "next"}, {ID: "w2-next", DisplayName: "other"}}
@@ -86,7 +84,6 @@ var others = map[string]func(b *phonetest.Backend){
 	"machine": func(b *phonetest.Backend) { b.Machines[0] = phonetest.Down(b.Machines[0]) },
 }
 
-// reads are the verbs that change nothing.
 var reads = regexp.MustCompile("^(list-|get-|read-|pane-usage|agent-readiness)")
 
 func (r *rig) buttons() []string {

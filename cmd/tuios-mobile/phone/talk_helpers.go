@@ -12,23 +12,16 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// helper is an agent that works for another one: in a pane of its own, or
-// inside the agent.
 type helper struct {
 	key, harness, name, words string
 	since                     int64
 	lamp                      lamp
-	// to is the conversation of a helper in a pane. One inside its agent has
-	// none.
-	to    Route
-	pane  bool
-	stops bool
-	// asks is set for a question that shows over the message box in its turn.
-	asks bool
+	to                        Route
+	pane                      bool
+	stops                     bool
+	asks                      bool
 }
 
-// helpersOf are the helpers of the agent at r that work or that need the person,
-// and then the ones that are done.
 func (a *App) helpersOf(r Route) []helper {
 	var out []helper
 	for _, h := range a.helpers(r) {
@@ -71,17 +64,12 @@ func (h helper) order() int {
 
 func (h helper) busy() bool { return h.order() < 2 }
 
-// crew counts the helpers of an agent by what they do.
 type crew struct {
 	needs, stopped, works, done int
-	// held are the ones whose question the line leaves to the bar over the
-	// message box.
-	held int
-	// one is the only helper that is not done.
-	one helper
+	held                        int
+	one                         helper
 }
 
-// crewOf counts helpers. bar says that a question shows over the message box.
 func crewOf(all []helper, bar bool) crew {
 	var c crew
 	for _, h := range all {
@@ -112,7 +100,6 @@ func crewOf(all []helper, bar bool) crew {
 
 func (c crew) busy() int { return c.needs + c.stopped + c.works }
 
-// first says how many helpers need the person, and with none how many stopped.
 func (c crew) first() (string, lamp) {
 	switch {
 	case c.needs > 0:
@@ -145,8 +132,6 @@ func (c crew) String() string {
 	return first + ", " + itoa(c.works) + " at work"
 }
 
-// helpersRow is one line at the end of the conversation for all who work for
-// the agent, whatever their number. A press shows them.
 func (a *App) helpersRow(t *talk) {
 	now := ui.NewMemo(func() crew { a.on(); return crewOf(a.helpersOf(t.r), t.asking.Get()) })
 	opensLine(func() string { return now.Get().String() }, t.helpers, func() {
@@ -198,8 +183,6 @@ func (a *App) helpersRow(t *talk) {
 	}).Style(s.MarginX(-8))
 }
 
-// opensLine is one quiet line that stands for a list of any length. A press
-// shows the list in a sheet.
 func opensLine(label func() string, open *ui.Signal[bool], content func()) ui.Element {
 	return tap(label, func() { open.Set(true) }).Expanded(open.Get).Style(foldStyle, s.MarginX(0), s.NoShrink(true)).Children(func() {
 		row(s.Gap(12), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(content)
@@ -207,7 +190,6 @@ func opensLine(label func() string, open *ui.Signal[bool], content func()) ui.El
 	})
 }
 
-// stateDot is the dot of a state, which breathes at work.
 func stateDot(l lamp) {
 	if l == lampWork {
 		breathes(8, l.color()).Style(s.NoShrink(true))
@@ -216,8 +198,6 @@ func stateDot(l lamp) {
 	ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(l.color()))
 }
 
-// helpersSheet lists the helpers: first who needs the person, then who works,
-// then who is done.
 func (a *App) helpersSheet(t *talk) {
 	now := ui.NewMemoFunc(func() []helper { a.on(); return a.helpersOf(t.r) }, slices.Equal)
 	a.sheet(t.helpers, "Helpers", 0.86, func() {
@@ -272,8 +252,6 @@ func (a *App) helpersSheet(t *talk) {
 	})
 }
 
-// helperRow is the row of one helper. It stays while the helper tells what it
-// does now, so that a scroll stays smooth and a button keeps its finger.
 func (a *App) helperRow(t *talk, now *ui.Memo[helper]) {
 	pane := now.Peek().pane
 	open := func() {
@@ -309,8 +287,6 @@ func (a *App) helperRow(t *talk, now *ui.Memo[helper]) {
 	}
 	size := ui.Current().Size()
 	large := func() bool { return a.scale() >= hugeText || size.Get().Width < 300*a.scale() }
-	// With large text or on a narrow screen the button goes below the words, so a card shows whose
-	// button it is.
 	at := func(big float32) func() float32 {
 		return func() float32 {
 			if large() {
@@ -346,8 +322,6 @@ func (a *App) helperRow(t *talk, now *ui.Memo[helper]) {
 	})
 }
 
-// helperUpdates are the messages between the agent and its helpers that came
-// before an answer.
 func (a *App) helperUpdates(t *talk, key string) {
 	ui.DynamicOn(func() int { a.on(); return len(t.mail.byReply[key]) }, func(n int) {
 		if n == 0 {
@@ -419,7 +393,6 @@ func (a *App) mailStep(t *talk, id string, w said, verbFirst bool, u helperUpdat
 	})
 }
 
-// settle shows the lines of a step that just ended, and closes them.
 func (a *App) settle(st *appui.Step, w said) {
 	on := ui.NewSignal(true)
 	ui.Current().After(0, func() { on.Set(false) })

@@ -40,8 +40,6 @@ const (
 	accessWaits   = "open"
 )
 
-// servers are the web servers in the panes of a machine, as a page follows
-// them.
 type servers struct {
 	r    Route
 	list []webServer
@@ -50,13 +48,10 @@ type servers struct {
 	loaded, busy, unsupported bool
 	failed                    string
 	probes                    map[webProbe]WebAnswer
-	// all are the ports of the panes, also those that are no web server.
-	all []webServer
-	now func()
-	// broke is why the page of one server did not load, and again loads it
-	// once more. Both are nil for the list.
-	broke func() error
-	again func()
+	all                       []webServer
+	now                       func()
+	broke                     func() error
+	again                     func()
 
 	asked  string
 	askErr error
@@ -73,8 +68,6 @@ func (a *App) OpenPreview(machine, session, window string) {
 
 func (a *App) canPreview() bool { return a.Hooks.AskWeb != nil && a.Hooks.OpenPage != nil }
 
-// followServers reads the web servers now and again while the page shows. The
-// page of one server asks no other server for its title.
 func (a *App) followServers(p *servers, titles bool, then func()) {
 	a.repeat(p.r.Machine, func(next func()) {
 		p.now = func() {
@@ -177,7 +170,6 @@ func whyNoPreview(machine string, err error) *whyNot {
 	return nil
 }
 
-// askForPages asks the person at the machine for the right to open its pages.
 func (a *App) askForPages(p *servers) {
 	if p.why == nil || len(p.why.missing) == 0 || a.Hooks.AskAccess == nil || p.asked == accessBusy {
 		return
@@ -249,7 +241,6 @@ func (a *App) serversFace(p *servers) previewFace {
 	return previewShows
 }
 
-// previewPage lists the web servers of the machine at r.
 func (a *App) previewPage(r Route) {
 	p := &servers{r: r, probes: map[webProbe]WebAnswer{}, now: func() {}}
 	a.followServers(p, true, nil)
@@ -278,7 +269,6 @@ func (a *App) previewPage(r Route) {
 	})
 }
 
-// sayWhy takes the place of a page that has nothing to show.
 func (a *App) sayWhy(w whyNot, again func(), more ...func()) {
 	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
 		column(s.MaxWidth(talkWidth), s.Padding(32, margin), s.Gap(12)).Children(func() {
@@ -302,8 +292,6 @@ func (a *App) sayWhy(w whyNot, again func(), more ...func()) {
 	})
 }
 
-// refusedPages is for a machine that lets this device open no page: the button
-// that asks the person at the machine, and what the answer was.
 func (a *App) refusedPages(p *servers) {
 	w, m := *p.why, p.r.Machine
 	quoted := make([]string, 0, len(w.missing))

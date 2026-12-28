@@ -244,8 +244,6 @@ func (r *askRig) page() Route {
 	return to
 }
 
-// allow reads a request to its end, as a person does, and returns the button that
-// allows it.
 func (r *askRig) allow(w, h float32) ui.AccessInfo {
 	r.t.Helper()
 	for range 60 {

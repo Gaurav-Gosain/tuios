@@ -27,11 +27,8 @@ var tabs = [tabCount]struct{ icon, label string }{
 	TabMore:     {"ellipsis", "More"},
 }
 
-// The pages of More that no older screen had.
 const (
 	routeActions routeKind = iota + 100
-	// routeItem shows a question, a message or an error itself. Label is the
-	// id of its item, empty for an agent that stopped.
 	routeItem
 	routeSettings
 	routeNotifications
@@ -39,17 +36,12 @@ const (
 	routeBoard
 	routeFiles
 	routeTransfers
-	// routeFile is a file of a machine. Label is its path, as it is the path
-	// of a folder for routeFiles.
 	routeFile
 	routeShortcuts
-	// routeStep is a step of a conversation in full. Label is its key.
 	routeStep
 	routeOutbox
 )
 
-// full reports whether the page takes the whole screen of a phone, without the
-// tabs.
 func (r Route) full() bool {
 	switch r.Kind {
 	case routePane, routeSession, routeTalk, routeThread, routeFile, routeStep, routeReview, routeCheckpoint, routePreviewPage:
@@ -60,7 +52,6 @@ func (r Route) full() bool {
 	return false
 }
 
-// path is where the routers keep r. Two routes to one thing have one path.
 func (a *App) path(r Route) string {
 	id := r
 	id.Title, id.Harness = "", ""
@@ -87,11 +78,8 @@ func (a *App) routeAt(path string) (Route, bool) {
 	return a.places[i], true
 }
 
-// top is the page over the current main screen, if there is one. A binding
-// that calls it follows it.
 func (a *App) top() (Route, bool) { return a.routeAt(a.routers[a.tab.Get()].Path()) }
 
-// peekTop is top for a handler.
 func (a *App) peekTop() (Route, bool) {
 	path := ui.Untrack(a.routers[a.tab.Peek()].Path)
 	return a.routeAt(path)
@@ -142,8 +130,6 @@ func (a *App) SetTab(t Tab) {
 	a.look()
 }
 
-// start shows a main screen with only r over it, so that Back goes to the main
-// screen.
 func (a *App) start(t Tab, r Route) {
 	a.swiped.Set("")
 	a.visited[t].Set(true)
@@ -154,8 +140,6 @@ func (a *App) start(t Tab, r Route) {
 	a.look()
 }
 
-// back goes to the page before, or to Home. It reports whether there was
-// somewhere to go.
 func (a *App) back() bool {
 	a.flight.Set(head{})
 	t := a.tab.Peek()
@@ -173,8 +157,6 @@ func (a *App) back() bool {
 	return true
 }
 
-// page builds a page. A new kind of page goes here, before anything leads to
-// it: TestEveryRouteHasAPage fails for a way to a page that is not here.
 func (a *App) page(r Route) {
 	switch r.Kind {
 	case routeActions:

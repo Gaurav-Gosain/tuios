@@ -8,8 +8,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// compose is the message box with what waits over it. In place of it the page
-// says why this device may not send. bars are nil on a page without them.
 func (a *App) compose(t *talk, bars *talkBars) {
 	r := t.r
 	safe := ui.Current().SafeArea()
@@ -53,19 +51,14 @@ func (a *App) compose(t *talk, bars *talkBars) {
 	})
 }
 
-// shutKind is how an agent ended.
 type shutKind int
 
 const (
 	shutNot shutKind = iota
-	// shutProgram is an agent whose program ended, in a pane that stays.
 	shutProgram
-	// shutPane is an agent whose pane is gone.
 	shutPane
 )
 
-// followClosed notes which agents of the open conversations ended. Only a new
-// list of the machine can say so, or take it back.
 func (a *App) followClosed() {
 	for _, t := range a.talks {
 		m := a.machineOf(t.r.Machine)
@@ -90,15 +83,10 @@ func (a *App) shutAt(r Route) shutKind {
 	return shutNot
 }
 
-// gone reports whether the pane at r is not on its machine any more.
 func (a *App) gone(r Route) bool { return a.shutAt(r) == shutPane }
 
-// closed reports whether no agent can get a message at r: its pane is gone, or
-// its program ended.
 func (a *App) closed(r Route) bool { return a.shutAt(r) != shutNot }
 
-// closedNote stands in place of the message box when the agent is closed. The
-// words that were in the box stay on the screen.
 func (a *App) closedNote(r Route) {
 	draft := a.draft(talkDraft + r.key())
 	column(s.Gap(10), s.Padding(16, 18), s.Margin(8, 0, 0, 0), s.Radius(24), raisedStyle).Children(func() {
@@ -178,12 +166,10 @@ func (a *App) messageBox(t *talk) {
 	})
 }
 
-// hintFits guesses if the hint stays on one line beside the buttons of the box.
 func (a *App) hintFits(hint string, page float32) bool {
 	return page == 0 || float32(len([]rune(hint)))*8.6*a.scale() <= page-190
 }
 
-// sendRadius is the corner of Send and Stop, in step with the corner of the box.
 const sendRadius = 21
 
 func roundIcon(name, label string, fn func()) ui.Element {
@@ -258,7 +244,6 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 
 const fieldPad = 11.5
 
-// fieldHeight is the most height of the text field: fewer lines on a short page.
 func (a *App) fieldHeight(t *talk) float32 {
 	lines := float32(3)
 	switch a.roomOf(t) {
@@ -272,8 +257,6 @@ func (a *App) fieldHeight(t *talk) float32 {
 	return 2*fieldPad + lines*font.Body.Line*a.scale()
 }
 
-// stopButton stops the work. It loses its word when the person types, to make
-// room for Send. Its sign shows without the word that the stop is on its way.
 func (a *App) stopButton(t *talk, writes func() bool) {
 	typed := func() bool {
 		return writes() || (a.hasPlus() || a.Hooks.Dictate != nil) && fewLetters(t.page().Width, a.scale())

@@ -29,22 +29,15 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// shot is one frame: what prep sets before the first frame, and what act does
-// after it.
 type shot struct {
-	name string
-	prep func(a *phone.App, b *phonetest.Backend)
-	act  func(tt *ui.Tester)
-	// hooks sets what the device can do.
+	name  string
+	prep  func(a *phone.App, b *phonetest.Backend)
+	act   func(tt *ui.Tester)
 	hooks func(h *phone.Hooks)
-	// asked says that the system asked the person about notifications.
 	asked bool
-	// keys says when the key bar shows.
-	keys phone.KeyBarMode
-	// files changes the files before the first frame.
+	keys  phone.KeyBarMode
 	files func(f *phonetest.Files)
-	// kept is the form of New that the device kept.
-	kept string
+	kept  string
 }
 
 type device struct {
@@ -95,8 +88,6 @@ func paneMenu(tt *ui.Tester) {
 	click(name)(tt)
 }
 
-// projectMenu opens the menu of the project: the title of a phone, and the three
-// dots of a tablet.
 func projectMenu(tt *ui.Tester) {
 	if _, ok := tt.AccessNamed("Project menu"); ok {
 		click("Project menu")(tt)
@@ -665,7 +656,6 @@ func many(b *phonetest.Backend) {
 	}
 }
 
-// shell is one pane with a prompt that uses the symbols of a Nerd Font.
 func shell(b *phonetest.Backend) {
 	b.Panes = []dc.WindowRow{{ID: "w1", DisplayName: "fish", Workspace: 1}}
 	b.Machines[0].State.Agents, b.Machines[0].State.Items, b.Machines[0].State.Inbox = nil, nil, appui.Inbox{}
@@ -701,7 +691,6 @@ func long(b *phonetest.Backend) {
 	}
 }
 
-// carry lifts a card with a long touch and holds it over a column.
 func carry(tt *ui.Tester, card, over string) {
 	at := func(name string) (p ui.Point) {
 		for _, i := range tt.AccessAll() {
@@ -720,7 +709,6 @@ func carry(tt *ui.Tester, card, over string) {
 	tt.FingerMove(ui.Point{X: to.X, Y: to.Y + 20})
 }
 
-// sample is a picture of a form with an error, to go with a message.
 func sample() []byte {
 	m := image.NewRGBA(image.Rect(0, 0, 240, 240))
 	fill := func(x0, y0, x1, y1 int, c color.Color) {
@@ -737,10 +725,8 @@ func sample() []byte {
 	return b.Bytes()
 }
 
-// textScale is the text size of the device.
 var textScale float64
 
-// settle draws until what the app reads on other goroutines is there.
 func settle(tt *ui.Tester) {
 	for range 6 {
 		tt.Advance(400 * time.Millisecond)
@@ -826,8 +812,6 @@ func hosts(n int, up bool) func(*phone.App, *phonetest.Backend) {
 	return func(_ *phone.App, b *phonetest.Backend) { b.AddMachines(n, up) }
 }
 
-// draw writes the frame to path, unless path is empty, and returns what is wrong
-// with its buttons.
 func draw(path string, d device, sh shot, dark bool) ([]string, error) {
 	b := phonetest.New()
 	store := phonetest.NewFiles()

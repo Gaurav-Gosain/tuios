@@ -31,9 +31,8 @@ type Card struct {
 }
 
 const (
-	onPage = "page"
-	onTalk = "talk"
-	// seesLines is how many lines of a command an open question shows.
+	onPage    = "page"
+	onTalk    = "talk"
 	seesLines = 3
 )
 
@@ -246,14 +245,11 @@ func (c Card) Faults(tt *ui.Tester, step func(name string)) []string {
 	return slices.Compact(out)
 }
 
-// text is the command as it shows.
 func (c Card) text(tt *ui.Tester) (ui.AccessInfo, bool) {
 	first, _, _ := strings.Cut(c.Command, "\n")
 	return last(tt, func(name string) bool { return strings.HasPrefix(name, first) })
 }
 
-// last is the last element on the screen that is names. A tablet shows the request
-// in the list of Home too, before its page.
 func last(tt *ui.Tester, is func(string) bool) (out ui.AccessInfo, ok bool) {
 	for _, n := range tt.AccessAll() {
 		if is(n.Name) {
@@ -273,7 +269,6 @@ func touch(tt *ui.Tester, name string) {
 	rest(tt)
 }
 
-// places are where the command and the lines about its risk are.
 func (c Card) places(tt *ui.Tester) []ui.Rect {
 	command, _ := named(tt, c.Command)
 	out := []ui.Rect{command.UnclippedBounds}
@@ -284,7 +279,6 @@ func (c Card) places(tt *ui.Tester) []ui.Rect {
 	return out
 }
 
-// shownLines are the points of each line about the risk that were on the screen.
 type shownLines map[string][]bool
 
 func (w shownLines) add(tt *ui.Tester, rules []string) {
@@ -303,13 +297,10 @@ func (w shownLines) add(tt *ui.Tester, rules []string) {
 	}
 }
 
-// all reports whether each point of the line was on the screen.
 func (w shownLines) all(rule string) bool {
 	return len(w[rule]) > 0 && !slices.Contains(w[rule], false)
 }
 
-// scrollsRisk reports whether the text is so large, or the screen so low, that the
-// lines about the risk can scroll with the command.
 func (c Card) scrollsRisk() bool { return c.Text >= 1.8 || c.H < 600 }
 
 func (c Card) unseen(tt *ui.Tester, read bool, was shownLines) (out []string) {

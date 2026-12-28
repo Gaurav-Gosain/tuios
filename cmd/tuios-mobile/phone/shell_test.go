@@ -65,7 +65,6 @@ func openSet(t *testing.T, d device, h phone.Hooks, set phone.Settings, prep ...
 
 func (r *rig) settle() { r.Advance(time.Second) }
 
-// until waits for work that is not on the main thread.
 func (r *rig) until(what string, ok func() bool) {
 	r.t.Helper()
 	for end := time.Now().Add(10 * time.Second); !ok(); r.settle() {
@@ -84,7 +83,6 @@ func (r *rig) tap(name string) {
 	r.settle()
 }
 
-// touch taps name, and scrolls down to it as a person does.
 func (r *rig) touch(name string) error {
 	phonetest.Reach(r.Tester, name, func(d time.Duration) { r.Advance(d) })
 	err := r.Click(name)
@@ -237,8 +235,6 @@ func showPane(r *rig) {
 	r.settle()
 }
 
-// onEach runs fn on each screen of the app at each size. A new screen goes in
-// screens, and gets these checks with it.
 func onEach(t *testing.T, fn func(t *testing.T, r *rig, d device)) {
 	for _, d := range devices {
 		for _, sc := range screens {
@@ -260,8 +256,6 @@ func touchable(i ui.AccessInfo) bool {
 	return false
 }
 
-// barKeys are the keys over the keyboard. On a phone they are as narrow as its
-// own keys.
 var barKeys = []string{"Stop", "Mode", "Ctrl", "Left", "Up", "Down", "Right", "Tab", "Esc", "Alt", "^C", "Home", "End", "PgUp", "PgDn", "Inbox", "Actions", "Keyboard"}
 
 func TestTouchTargets(t *testing.T) {

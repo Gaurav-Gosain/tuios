@@ -10,7 +10,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// previewShots are the web servers of a machine and the page of one.
 func previewShots() []shot {
 	var web *phonetest.Web
 	hooks := func(h *phone.Hooks) {

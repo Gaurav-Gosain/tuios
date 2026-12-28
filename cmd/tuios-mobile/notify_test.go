@@ -24,11 +24,10 @@ type alertRig struct {
 	t *testing.T
 	n *notifier
 
-	mu     sync.Mutex
-	m      phone.Machine
-	prompt dc.Prompt
-	fail   error
-	// sending runs as an answer goes to the machine.
+	mu      sync.Mutex
+	m       phone.Machine
+	prompt  dc.Prompt
+	fail    error
 	sending func()
 	sent    []string
 	tray    map[string]mygo.NotificationOptions
@@ -40,10 +39,8 @@ type alertRig struct {
 	opened  []phone.Row
 	kept    []string
 	dir     string
-	// run is the run of the daemon that the last answer was for.
-	run string
-	// hold keeps an answer on its way until it is closed.
-	hold chan struct{}
+	run     string
+	hold    chan struct{}
 }
 
 func (r *alertRig) Snapshot() phone.Snapshot {

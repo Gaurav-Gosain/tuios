@@ -1011,9 +1011,6 @@ func (b *backend) pause() {
 	log.Printf("links paused: the app is in the background")
 }
 
-// sendTime is how long the last words of the panes need to reach their
-// machines. A link that closes at once drops them, and the machine then keeps
-// the size of this device for a while.
 func sendTime(conns []*conn) time.Duration {
 	rtt := 0
 	for _, c := range conns {
@@ -1057,8 +1054,7 @@ type conn struct {
 	via    string
 	status dc.TransportStatus
 	advice string
-	// fault is why the last try to connect failed.
-	fault dial.Fault
+	fault  dial.Fault
 
 	askMu    sync.Mutex
 	rights   phone.Rights
@@ -1068,8 +1064,7 @@ type conn struct {
 	checking bool
 	mute     bool
 	nudged   time.Time
-	// sawDown says that a page drew the machine while its link was down.
-	sawDown bool
+	sawDown  bool
 }
 
 func (b *backend) start(m saved) *conn {
@@ -1310,7 +1305,6 @@ func (c *conn) failed(err error, detail string) {
 	c.b.changed()
 }
 
-// drawnDown reports once that a page drew the machine while its link was down.
 func (c *conn) drawnDown() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -1820,10 +1814,10 @@ type livePane struct {
 	nudge   func()
 	sentAt  time.Time
 	heardAt time.Time
-	recent  []byte // Input on this stream, including the write in progress.
-	heard   int    // Prefix followed by terminal output.
+	recent  []byte
+	heard   int
 	writing int
-	offset  int64 // Stream position at the end of recent.
+	offset  int64
 	may     func() error
 	denied  error
 	refusal error
@@ -2032,9 +2026,6 @@ func (p *livePane) Refusal() error {
 	return p.refusal
 }
 
-// holdLocked keeps input of a pane without a link. A little of it goes by itself
-// when the link is back soon. With too much, all of it waits for the person as
-// one text, so late and held never have text at the same time.
 func (p *livePane) holdLocked(b []byte) {
 	if len(p.late) > 0 || len(p.held)+len(b) > holdInputMax {
 		p.late = append(append(p.late, p.held...), b...)
@@ -2129,8 +2120,6 @@ func (p *livePane) DropUnsent() {
 	p.mu.Unlock()
 }
 
-// A single writer takes each batch under the lock. While it writes, input
-// collects behind it. A disconnect or refusal can claim both in one step.
 func (p *livePane) sendInput() {
 	for {
 		p.mu.Lock()
@@ -2204,8 +2193,6 @@ func (p *livePane) inputOrKeep(ps *dc.PaneStream, at int64, b []byte) {
 	}
 }
 
-// The order is the uncertain write, queued writes, then keys typed offline
-// or while waiting for a decision. None can rejoin automatic recovery.
 func (p *livePane) keepUnheardLocked() {
 	if p.heard < len(p.recent) || len(p.input) > 0 {
 		if p.notice == "" && p.hidden && p.heard < len(p.recent) {
@@ -2234,7 +2221,6 @@ func (p *livePane) followingFramesLocked(refused int64) {
 	}
 }
 
-// Output cannot confirm a write. A busy reply names the accepted prefix.
 func (p *livePane) inputFrame(kind byte, payload []byte) {
 	p.mu.Lock()
 	p.heardAt = time.Now()

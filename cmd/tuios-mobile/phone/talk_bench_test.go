@@ -12,7 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
-// longWork is a conversation of n steps in turns of 50.
 func longWork(n int, output string) []appui.Entry {
 	var entries []appui.Entry
 	for i := range n {

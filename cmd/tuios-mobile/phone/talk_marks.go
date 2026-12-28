@@ -16,19 +16,13 @@ const (
 	marksLeast  = 3
 )
 
-// messageMarks are the marks at the side of a conversation, one for each
-// message of the person: a finger on them goes from message to message.
 type messageMarks struct {
-	// keys are the messages of the person, and rows their places in the list.
-	keys []string
-	rows []int
-	// current is the message that the person went to last, previous the one
-	// whose neighbor above is still to load.
+	keys              []string
+	rows              []int
 	current, previous string
 	older             bool
 }
 
-// markDrag is a finger on the marks.
 type markDrag struct {
 	on   bool
 	pick string
@@ -47,8 +41,6 @@ func (t *talk) indexMarks(list []turn) {
 	}
 }
 
-// sameMessage reports whether the rows are parts of one message, such as a
-// picture and the words that went with it.
 func (t *talk) sameMessage(x, y turn) bool {
 	if x.kind != rowPicture && (x.kind != rowPrompt || y.kind != rowPicture) {
 		return false
@@ -57,7 +49,6 @@ func (t *talk) sameMessage(x, y turn) bool {
 	return p != nil && q != nil && p.entry.At > 0 && p.entry.At == q.entry.At
 }
 
-// messageAt is the message of the person that the list shows.
 func (t *talk) messageAt() int {
 	m := &t.marks
 	if i := slices.Index(m.keys, m.current); i >= 0 {
@@ -71,8 +62,6 @@ func (t *talk) messageAt() int {
 	return i - 1
 }
 
-// messageFrom is the next message of the person, or the one before. A message
-// that is above the page is the one before.
 func (t *talk) messageFrom(by int) int {
 	at := t.messageAt()
 	if first, _ := t.list.Visible(); by < 0 && at >= 0 && t.marks.rows[at] < first {
@@ -167,7 +156,6 @@ func (a *App) messageMarks(t *talk, turns *ui.Memo[[]turn]) {
 	})
 }
 
-// markTrack draws the marks and follows the finger on them.
 func (a *App) markTrack(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int], height func() float32) {
 	var fineY float32
 	fineAt := -1

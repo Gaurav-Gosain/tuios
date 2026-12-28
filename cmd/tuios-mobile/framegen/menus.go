@@ -11,8 +11,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// menuShots are the menus of a long press, and the menus that no other shot has
-// open.
 func menuShots() []shot {
 	on := func(t phone.Tab, prep ...func(*phonetest.Backend)) func(*phone.App, *phonetest.Backend) {
 		return func(a *phone.App, b *phonetest.Backend) {

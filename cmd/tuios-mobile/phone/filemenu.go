@@ -253,7 +253,6 @@ type outgoing struct {
 	taken   []files.Taken
 	machine string
 	row     fileRow
-	// to and say are what the person chose before it failed.
 	to, say string
 }
 
@@ -294,17 +293,13 @@ type target struct {
 	Agent files.Agent
 	Line  string
 	Lamp  lamp
-	// Fits says that the agent works in the project of the file.
-	Fits bool
+	Fits  bool
 }
 
 func (t target) key() string {
 	return strings.Join([]string{t.Agent.Machine, t.Agent.Session, t.Agent.Window}, "\x00")
 }
 
-// targets are the agents that can get what o has: first the ones that work in the
-// project of the file, then those that work or wait, and of these the ones on its
-// machine. A shell is not an agent.
 func (a *App) targets(o outgoing) []target {
 	var out []target
 	for _, m := range a.snap.Machines {
@@ -355,8 +350,6 @@ func (a *App) targets(o outgoing) []target {
 	return out
 }
 
-// startFor opens New with what o has. A file that is on a machine goes with its
-// path, to an agent on that machine.
 func (a *App) startFor(o outgoing) {
 	words := o.text
 	if o.row.Path != "" {
@@ -513,9 +506,6 @@ func pick2(fn func() (target, bool)) (target, bool) {
 	return t, ok
 }
 
-// give sends o to ag, and reports whether the sheet can close. Words and the
-// path of a file go through the messages that the device keeps until the machine
-// has them.
 func (a *App) give(o outgoing, ag files.Agent) bool {
 	words := ""
 	switch {
@@ -581,9 +571,6 @@ func (a *App) place(o outgoing, machine, dir string) {
 	})
 }
 
-// offerCancel says that copies began, and offers to stop them. A complete copy
-// stays: the machine also calls one complete when the same file was there, so the
-// app cannot know that the file is its own to remove.
 func (a *App) offerCancel(text, machine string, begun []files.Copy) {
 	a.later(func() { a.sayWith(text, "Cancel", a.takeBack(machine, begun)) })
 }

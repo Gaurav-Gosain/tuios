@@ -12,7 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// whileMore reads the cards and the limits of the agents while More is in use.
 func (a *App) whileMore() {
 	on := func() bool { return a.tab.Get() == TabMore }
 	reads := false
@@ -40,7 +39,6 @@ func (a *App) whileMore() {
 	a.offersWhile(on)
 }
 
-// boardWords is the line of the board on More: how the work stands.
 func (a *App) boardWords() string {
 	a.on()
 	if !a.tasksRead() {
@@ -61,14 +59,11 @@ func (a *App) boardWords() string {
 	return cmp.Or(strings.Join(parts, ", "), "No cards to do")
 }
 
-// limitRow is what is left of the limits of an agent program.
 type limitRow struct {
 	harness, name, words string
 	left                 float32
 }
 
-// limitRows are the limits that are known. A program with the same limits on
-// all machines has one row, and else one for each machine.
 func (a *App) limitRows() []limitRow {
 	a.on()
 	var out []limitRow
@@ -118,7 +113,6 @@ func (a *App) limitsPart() {
 	})
 }
 
-// quotaBar shows the part of a limit that is left, from 0 to 1.
 func quotaBar(left float32) {
 	ui.Box().Style(s.Height(4), s.Radius(2), s.MarginTop(6), s.Background(tone.Fill2)).Children(func() {
 		color := tone.Text2

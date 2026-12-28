@@ -14,15 +14,12 @@ import (
 )
 
 const (
-	askShort = 560
-	askTiny  = 330
-	askWidth = 720
-	// leastLines is how many lines of a command show at least. With less room the
-	// risk scrolls with the command, and only the buttons stay at the bottom.
+	askShort   = 560
+	askTiny    = 330
+	askWidth   = 720
 	leastLines = 3
-	// askGaps is the room over, between and below the parts of the page of a question.
-	askGaps  = 32 + 16 + 16 + 24
-	fromLead = 1
+	askGaps    = 32 + 16 + 16 + 24
+	fromLead   = 1
 
 	longRunes, longLines = 600, 12
 	stepsBefore          = 3
@@ -109,8 +106,6 @@ func (a *App) itemPage(to Route) {
 		sig   string
 		tight bool
 	}
-	// left is set after the lines about the risk left the text in one room. Their
-	// place changes the sizes that say where they stand, so they leave it only once.
 	left := false
 	ui.Watch(func() fit {
 		a.on()
@@ -127,8 +122,6 @@ func (a *App) itemPage(to Route) {
 		}
 		crowded.Set(v.tight)
 	})
-	// again shows the risk beside the buttons also when it stands in the text,
-	// while the person confirms.
 	again := func() {
 		ui.DynamicOn(func() bool { return !near() && crowded.Get() && harms() && q.confirms() }, func(on bool) {
 			if !on {
@@ -219,7 +212,6 @@ func (a *App) itemPage(to Route) {
 	a.footed(foot)
 }
 
-// tallOf keeps the height of el in to.
 func tallOf(el ui.Element, to *ui.Signal[float32]) {
 	size := el.Size()
 	ui.Watch(func() float32 { return size.Get().Height }, func(h, _ float32) {
@@ -229,8 +221,6 @@ func tallOf(el ui.Element, to *ui.Signal[float32]) {
 	})
 }
 
-// itemTail is the box for an answer and what else the person can do. The box stays
-// while roomy goes false. The rest makes room for it.
 func (a *App) itemTail(q *asked, roomy func() bool, leave func()) {
 	column(s.Gap(16)).Children(func() { q.reply(leave) })
 	ui.Show(roomy, func() { a.itemDeeds(q, leave) })

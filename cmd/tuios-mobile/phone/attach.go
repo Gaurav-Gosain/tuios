@@ -13,26 +13,20 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// attached is what goes with the next message to an agent: pictures, and
-// comments on what the agent did. The device keeps it as a draft, so that it is
-// there when the app starts again.
 type attached struct {
-	id       string
-	pics     []picture
-	files    []sentFile
-	comments []replyComment
-	// waits are the comments that came while the box was busy.
-	waits      []replyComment
-	busy, note string
-	asksVoice  bool
-	// harness is the agent that why is about: why it takes no pictures.
+	id           string
+	pics         []picture
+	files        []sentFile
+	comments     []replyComment
+	waits        []replyComment
+	busy, note   string
+	asksVoice    bool
 	harness, why string
 	checked      bool
 }
 
 func (x *attached) empty() bool { return len(x.pics) == 0 && len(x.files) == 0 && len(x.comments) == 0 }
 
-// attachedAt is what goes with the next message to the agent at r.
 func (a *App) attachedAt(r Route) *attached {
 	k := r.key()
 	if x := a.attach[k]; x != nil {
@@ -68,8 +62,6 @@ func (a *App) loadAttached(r Route, x *attached, u Unsent) {
 	}()
 }
 
-// setAttached keeps other pictures, files and comments for the next message to
-// the agent at r. It removes the files that leave from this device.
 func (a *App) setAttached(r Route, pics []picture, list []sentFile, comments []replyComment) {
 	x := a.attachedAt(r)
 	if x.busy != "" {
@@ -117,14 +109,12 @@ func (a *App) storeDraft(u *Unsent) error {
 	return a.out.change(u.ID, func(old *Unsent) { *old = *u })
 }
 
-// addComment puts a comment in the next message to the agent at r.
 func (a *App) addComment(r Route, c replyComment) {
 	x := a.attachedAt(r)
 	x.waits = append(x.waits, c)
 	a.addWaits(r, x)
 }
 
-// addWaits adds the comments that came while x was busy.
 func (a *App) addWaits(r Route, x *attached) {
 	if x.busy != "" || len(x.waits) == 0 {
 		return
@@ -134,7 +124,6 @@ func (a *App) addWaits(r Route, x *attached) {
 	a.setAttached(r, x.pics, x.files, list)
 }
 
-// plusOf is the message box of the agent at r, as the menu of the plus fills it.
 func (a *App) plusOf(r Route) plusBox {
 	x := a.attachedAt(r)
 	return plusBox{
@@ -156,8 +145,6 @@ func (a *App) plusOf(r Route) plusBox {
 	}
 }
 
-// speakTo writes what the person says in the message box. It asks once before
-// the voice goes to the speech service of the device.
 func (a *App) speakTo(r Route) {
 	x := a.attachedAt(r)
 	if x.busy != "" {
@@ -187,8 +174,6 @@ func (a *App) speakTo(r Route) {
 	})
 }
 
-// followPictures asks the machine whether the agent at r takes pictures, when
-// the next message has some.
 func (a *App) followPictures(r Route, x *attached) {
 	type need struct {
 		ask     bool
@@ -217,12 +202,8 @@ func (a *App) followPictures(r Route, x *attached) {
 	})
 }
 
-// noteLeast is the least width of a note over the message box. Its button goes
-// under it where there is less room.
 const noteLeast = 190
 
-// attachedRows are the comments, the questions and the notes over the text of
-// the message box.
 func (a *App) attachedRows(t *talk, x *attached) {
 	r := t.r
 	comments := ui.NewMemoFunc(func() []replyComment {
@@ -273,7 +254,6 @@ func (a *App) attachedRows(t *talk, x *attached) {
 	})
 }
 
-// commentsSheet shows the comments that go with the next message.
 func (a *App) commentsSheet(t *talk) {
 	x := a.attachedAt(t.r)
 	comments := ui.NewMemoFunc(func() []replyComment { a.on(); return x.comments }, slices.Equal)

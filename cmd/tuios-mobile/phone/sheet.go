@@ -7,38 +7,21 @@ import (
 )
 
 const (
-	// dialogInset is the padding that ui.Dialog puts on each side of the panel.
 	dialogInset = 24
-	// grabber is the height of the grabber of a sheet.
-	grabber = 20
-	// sheetHead is the height of the title of a sheet.
-	sheetHead = 72
-	// tightRoom is the room over the keyboard under which a sheet or a dialog
-	// leaves out what is not the text box and its button.
-	tightRoom = 260
-	// pullAway is the part of its height after which a dialog that is pulled
-	// down goes.
-	pullAway = 0.3
+	grabber     = 20
+	sheetHead   = 72
+	tightRoom   = 260
+	pullAway    = 0.3
 )
 
-// sheet shows content over the screen while open is true: a panel from the
-// bottom on a phone, a dialog on a tablet. Back, a touch outside and the button
-// at its top right close it. A phone's sheet is as high as its content, and at
-// most the part tall of the window. Then it scrolls. Over the keyboard it takes
-// all the room that is left.
 func (a *App) sheet(open *ui.Signal[bool], title string, tall float32, content func()) {
 	a.sheetAs(open, title, fixed(title), tall, content)
 }
 
-// sheetAs is a sheet whose title follows signals. label is its name for screen
-// readers.
 func (a *App) sheetAs(open *ui.Signal[bool], label string, title func() string, tall float32, content func()) {
 	a.sheetOver(open, label, title, tall, func() (func(), func()) { return nil, content })
 }
 
-// sheetOver is a sheet with a part that does not scroll, as a text box and its
-// button, which must stay over the keyboard. parts makes both each time the
-// sheet opens: the part that stays, and the rest, which scrolls below it.
 func (a *App) sheetOver(open *ui.Signal[bool], label string, title func() string, tall float32, parts func() (stays, rest func())) {
 	tight := tightOver()
 	a.sheetFrame(open, label, tall, func() bool { return false }, func(grow s.Attr, height *ui.Signal[float32]) {
@@ -62,12 +45,8 @@ func (a *App) sheetOver(open *ui.Signal[bool], label string, title func() string
 	})
 }
 
-// inMiddle reports whether sheets are dialogs in the middle of the window.
 func (a *App) inMiddle() bool { return a.wide() || a.side.Get() }
 
-// sheetFrame is the panel of a sheet or a dialog. body fills it, with grow on the
-// part that takes the room, and says how high its content is. While full it
-// takes all the room that it may have.
 func (a *App) sheetFrame(open *ui.Signal[bool], label string, tall float32, full func() bool, body func(grow s.Attr, height *ui.Signal[float32])) {
 	inMiddle := a.inMiddle
 	shown := func(wide bool) *ui.Signal[bool] {
@@ -108,8 +87,6 @@ func (a *App) sheetFrame(open *ui.Signal[bool], label string, tall float32, full
 	})
 }
 
-// pullsAway lets a finger pull a dialog down and throw it away, as a sheet of a
-// phone. One that is let go near its place springs back.
 func pullsAway(panel ui.Element, close func()) {
 	size, tall, gone := ui.Current().Size(), panel.Size(), false
 	panel.Draggable(nil, ui.DraggableOptions{
@@ -129,8 +106,6 @@ func pullsAway(panel ui.Element, close func()) {
 	})
 }
 
-// dialogWidth is the width of a dialog. A long one, for a window that the
-// keyboard leaves low, has room for its buttons in one line.
 func (a *App) dialogWidth(long bool, size ui.Size, in ui.Insets) float32 {
 	if long {
 		return min(size.Width-in.Left-in.Right-margin, 860)
@@ -138,8 +113,6 @@ func (a *App) dialogWidth(long bool, size ui.Size, in ui.Insets) float32 {
 	return min(560, size.Width-margin)
 }
 
-// overKeyboard keeps a dialog in the room over the keyboard. tall is the part
-// of the window that the dialog takes at most.
 func overKeyboard(tall float32) s.Attr {
 	size, safe, tight := ui.Current().Size(), ui.Current().SafeArea(), tightOver()
 	return s.Of(s.MaxHeight(func() s.Length {
@@ -164,14 +137,11 @@ func overKeyboard(tall float32) s.Attr {
 	}))
 }
 
-// keyboardOver reports whether the keyboard covers the bottom of the window.
 func keyboardOver() func() bool {
 	safe := ui.Current().SafeArea()
 	return func() bool { return safe.Get().Bottom >= keyboardRoom }
 }
 
-// tightOver reports whether the keyboard leaves room for a text box and its
-// button only, as on a phone on its side.
 func tightOver() func() bool {
 	size, safe := ui.Current().Size(), ui.Current().SafeArea()
 	return func() bool {
@@ -180,7 +150,6 @@ func tightOver() func() bool {
 	}
 }
 
-// sheetRoom is the height of what a sheet shows below its title.
 func sheetRoom() func() float32 {
 	size, safe, tight := ui.Current().Size(), ui.Current().SafeArea(), tightOver()
 	return func() float32 {

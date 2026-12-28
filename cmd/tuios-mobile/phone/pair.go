@@ -15,8 +15,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// pairState is the pairing that runs or ran last. It stays while the person
-// looks at another page.
 type pairState struct {
 	typed, name *ui.Signal[string]
 	link        string
@@ -75,15 +73,11 @@ const (
 
 func isPairLink(s string) bool { return strings.HasPrefix(strings.TrimSpace(s), "tuios://pair") }
 
-// scanSize is the height of the camera and the side of the square to aim with,
-// in a room this wide and a window this high.
 func scanSize(room, window float32) (camera, aim float32) {
 	camera = min(cameraSide, room, max(window-aboveCamera, cameraLeast))
 	return camera, min(aimSide, camera-aimMargin)
 }
 
-// pairPage is "Add a machine": scan or paste a code, compare it, and see
-// whether the machine answers.
 func (a *App) pairPage() {
 	p := &a.pair
 	if !p.busy && !p.fresh {
@@ -131,8 +125,6 @@ func (a *App) camera() CameraState {
 	return a.Hooks.Camera()
 }
 
-// pairShows reports whether the page to add a machine is what the person sees.
-// The camera runs only then.
 func (a *App) pairShows() bool {
 	r, over := a.top()
 	return over && r.Kind == routePair && !a.newOpen.Get()
@@ -240,8 +232,6 @@ func pairStep(n string, content func()) {
 	})
 }
 
-// scanner is the camera with a square to aim with, or why there is none. high
-// is its height.
 func (a *App) scanner(cam CameraState, high func() float32) {
 	if cam == CameraOff {
 		card(func() {
@@ -278,7 +268,6 @@ func (a *App) scanner(cam CameraState, high func() float32) {
 	})
 }
 
-// scanned takes a code that the camera read. It reads the same one many times.
 func (a *App) scanned(code string) {
 	p := &a.pair
 	if p.phase() != pairScans {
@@ -301,8 +290,6 @@ func (a *App) pairNote() string {
 	return a.pair.note
 }
 
-// problem is what went wrong, in a line that stays. It shows nothing while text
-// is empty.
 func (a *App) problem(text func() string) {
 	ui.Show(func() bool { return text() != "" }, func() {
 		row(s.Gap(10), s.Padding(14, 16), s.Radius(16), s.Background(tone.Well), s.Align(s.Start)).Role(ui.RoleStatus).Children(func() {
@@ -312,7 +299,6 @@ func (a *App) problem(text func() string) {
 	})
 }
 
-// pairOther are the ways without the camera: the link, a sign-in, an address.
 func (a *App) pairOther(cam CameraState) {
 	p, clip := &a.pair, ui.Current().Clipboard()
 	column(s.Gap(10)).Children(func() {
@@ -395,7 +381,6 @@ func (a *App) pairCompare() {
 	txt("If the codes are different, tap Cancel and do not accept.", font.Line, tone.Text2)
 }
 
-// pairWaits says what the pairing waits for, and stops it.
 func (a *App) pairWaits() {
 	row(s.Gap(12)).Children(func() {
 		ui.Spinner().Style(s.Size(s.Px(18)))
@@ -410,7 +395,6 @@ func (a *App) pairWaits() {
 	})
 }
 
-// pairHome ends the pairing on Home.
 func (a *App) pairHome() {
 	button("Open Home", lookMain, func() {
 		a.setSettings(func(set *Settings) { set.HomeAsked = true })
@@ -427,7 +411,6 @@ func checkWords(code string) string {
 	return code[:3] + " " + code[3:]
 }
 
-// machineHead is the name of a machine with its sign, over a page about it.
 func machineHead(name func() string, dot func() s.Color) {
 	row(s.Gap(14)).Children(func() {
 		ui.Box().Style(s.Size(s.Px(48)), s.Radius(appui.TileRadius(48)), s.Background(tone.Fill2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
@@ -529,7 +512,6 @@ func (a *App) pairFailed() {
 	})
 }
 
-// sendName tries the pairing again with the name that the person typed.
 func (a *App) sendName() {
 	p := &a.pair
 	if name := DeviceName(p.name.Peek()); name != "" {
@@ -557,7 +539,6 @@ func (a *App) nameAgain() {
 	})
 }
 
-// form is a field with its name over it and a line of help under it.
 func form(label, hint, help string, value *ui.Signal[string]) *ui.TextInputElement {
 	var in *ui.TextInputElement
 	column(s.Gap(8)).Children(func() {
@@ -597,9 +578,6 @@ func (a *App) onPair() bool {
 	return over && r.Kind == routePair
 }
 
-// startPair pairs with the machine of link, as part of a change. A pairing
-// that the person stopped or replaced changes nothing on the screen when its
-// answer comes.
 func (a *App) startPair(link, name string) {
 	p := &a.pair
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
@@ -654,8 +632,6 @@ func (a *App) paired(gen int, name string, got Paired, err error) {
 	p.waits = got.Waits
 }
 
-// saved shows a new machine: on the page that added it, or in a line when the
-// person looks at something else.
 func (a *App) saved(name string) {
 	p := &a.pair
 	p.reset()
@@ -683,8 +659,6 @@ func (a *App) pairFault(err error) {
 	p.fail = f
 }
 
-// renamedKey returns what moves a key of a text from the machine was to the
-// machine now. Texts have the machine first in their key, after their kind.
 func renamedKey(was, now string) func(string) string {
 	return func(k string) string {
 		for _, kind := range []string{"", "thread-", "sheet-", pageDraft} {
@@ -696,7 +670,6 @@ func renamedKey(was, now string) func(string) string {
 	}
 }
 
-// machineRenamed keeps what waits for a machine that has another name now.
 func (a *App) machineRenamed(was, now string) {
 	for _, u := range a.out.records() {
 		if u.Machine == was {

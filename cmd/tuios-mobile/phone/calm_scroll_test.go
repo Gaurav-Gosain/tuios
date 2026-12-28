@@ -14,8 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// calmTalk opens a conversation whose bars have all their parts: a plan under the
-// name and messages that wait over the message box.
 func calmTalk(t *testing.T, d device, scale float32, still bool) *rig {
 	t.Helper()
 	r := openBilling(t, d, scale, func(b *phonetest.Backend) {
@@ -27,7 +25,6 @@ func calmTalk(t *testing.T, d device, scale float32, still bool) *rig {
 	return r
 }
 
-// lines are the places of the lines of the conversation in the window.
 func (r *rig) lines() map[string]float32 {
 	out := map[string]float32{}
 	for _, x := range r.Texts() {
@@ -40,8 +37,6 @@ func (r *rig) lines() map[string]float32 {
 	return out
 }
 
-// moved is how far the lines went between two frames. All of them go the same
-// way, or the test fails.
 func (r *rig) moved(what string, was, now map[string]float32) float32 {
 	r.t.Helper()
 	low, high, n := float32(math.Inf(1)), float32(math.Inf(-1)), 0

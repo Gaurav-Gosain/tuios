@@ -19,23 +19,19 @@ import (
 )
 
 const (
-	keptNew = "new"
-	// offerFresh is how long the agents of a machine count as known.
+	keptNew    = "new"
 	offerFresh = time.Minute
 	keepAfter  = 500 * time.Millisecond
 	placesLong = 3
 )
 
-// place is a folder on a machine.
 type place struct{ Machine, Folder string }
 
-// lastStart is what the person chose for the last agent on a machine.
 type lastStart struct {
 	Harness, Folder string
 	Copy            bool
 }
 
-// keptForm is what the device keeps of the form of New.
 type keptForm struct {
 	Text    string
 	Machine string
@@ -44,7 +40,6 @@ type keptForm struct {
 	Voice   bool
 }
 
-// startOn is one of the last starts, the newest first.
 type startOn struct {
 	Machine string
 	lastStart
@@ -63,8 +58,6 @@ func (k *keptForm) started(at startOn) {
 	k.Last = append([]startOn{at}, k.Last[:min(len(k.Last), lastLong-1)]...)
 }
 
-// lastActs offers the last starts again. Each opens New with that agent and
-// that folder.
 func (a *App) lastActs() []act {
 	var out []act
 	for _, at := range a.form.kept.Last {
@@ -87,19 +80,14 @@ func (a *App) lastActs() []act {
 	return out
 }
 
-// offer is what a machine offers for a new agent.
 type offer struct {
 	appui.StartChoices
 	at      time.Time
 	loading bool
 	why     string
-	// lacks is what the machine must allow before it says what it offers.
-	lacks appui.Grant
+	lacks   appui.Grant
 }
 
-// newForm is the form of New. It outlives its sheet, so a text that is not
-// sent is there the next time. The main thread alone uses it. A view reads the
-// signals, and the other fields after App.on.
 type newForm struct {
 	text   *ui.Signal[string]
 	copy   *ui.Signal[bool]
@@ -108,16 +96,12 @@ type newForm struct {
 	more   *ui.Signal[bool]
 	query  *ui.Signal[string]
 
-	here place
-	at   place
-	// pin is where the agent starts while the person chose nothing, from the
-	// moment that the form has work. It stays while its machine is away.
-	pin   place
-	pick  string
-	card  *appui.Card
-	edits uint64
-	// back is what the box on Home had before New opened for a project or a
-	// card.
+	here   place
+	at     place
+	pin    place
+	pick   string
+	card   *appui.Card
+	edits  uint64
 	back   *pickOf
 	draft  string
 	pics   []picture
@@ -134,7 +118,6 @@ type newForm struct {
 	logs       map[string]*startLog
 }
 
-// pickOf is what the person picked for the next start.
 type pickOf struct {
 	at   place
 	pick string
@@ -167,7 +150,6 @@ func (a *App) NewIn(machine, folder string) {
 	a.newOpen.Set(true)
 }
 
-// newFor opens New for a task card.
 func (a *App) newFor(c appui.Card) {
 	a.change(func() {
 		f := a.form
@@ -194,7 +176,6 @@ func (a *App) newFor(c appui.Card) {
 	})
 }
 
-// aside keeps what the person picked on Home, while New is for something else.
 func (f *newForm) aside() {
 	if f.back == nil {
 		was := f.picked()
@@ -202,7 +183,6 @@ func (f *newForm) aside() {
 	}
 }
 
-// readOffers reads what each machine offers, when that is not known or old.
 func (a *App) readOffers() {
 	changed := false
 	for _, m := range a.snap.Machines {
@@ -215,8 +195,6 @@ func (a *App) readOffers() {
 	}
 }
 
-// beginNew runs when New opens: it starts in the folder that the person looks
-// at, and reads what each machine offers.
 func (a *App) beginNew() {
 	a.change(func() {
 		f := a.form
@@ -229,8 +207,6 @@ func (a *App) beginNew() {
 	a.readOffers()
 }
 
-// endNew runs when New closes. The text stays. The place of a card or of a
-// project goes with it. The box on Home has what it had before.
 func (a *App) endNew() {
 	a.change(func() {
 		f := a.form
@@ -284,7 +260,6 @@ func (a *App) caller(machine string) appui.Caller {
 	return func(verb string, params map[string]any, out any) error { return a.B.Call(machine, verb, params, out) }
 }
 
-// folderOf is the folder of an agent, or of its session.
 func (a *App) folderOf(machine, session, window string) string {
 	m := a.machineOf(machine)
 	if m == nil {
@@ -303,7 +278,6 @@ func (a *App) folderOf(machine, session, window string) string {
 	return ""
 }
 
-// placeHere is the folder of the page that the person looks at.
 func (a *App) placeHere() place {
 	r, over := a.peekTop()
 	if !over || r.Session == "" {
@@ -315,10 +289,6 @@ func (a *App) placeHere() place {
 	return place{}
 }
 
-// placeOf is where the new agent starts: what the person chose, or the place
-// that New opened with. It stays when its machine goes away, because only the
-// person changes the machine. An agent of a card starts on the machine of the
-// card.
 func (a *App) placeOf() place {
 	f := a.form
 	p := f.at
@@ -346,7 +316,6 @@ func (a *App) placeOf() place {
 	return p
 }
 
-// nextPlace is where New puts the agent when it opens now from Home.
 func (a *App) nextPlace() place {
 	if a.form.at.Machine != "" {
 		return a.placeOf()
@@ -354,9 +323,6 @@ func (a *App) nextPlace() place {
 	return a.likelyPlace()
 }
 
-// likelyPlace is the place on a machine that answers which the person most
-// likely wants: the page they came from, then the last start, then the project
-// that they used last.
 func (a *App) likelyPlace() place {
 	f := a.form
 	last := place{f.kept.Machine, f.kept.By[f.kept.Machine].Folder}
@@ -386,8 +352,6 @@ func (a *App) likelyPlace() place {
 	return place{}
 }
 
-// pinPlace keeps the place where the agent starts from now on, when the form
-// has work in it.
 func (a *App) pinPlace() {
 	f := a.form
 	if work := strings.TrimSpace(f.text.Peek()) != "" || len(f.pics) > 0; !work && !a.newOpen.Peek() {
@@ -397,8 +361,6 @@ func (a *App) pinPlace() {
 	}
 }
 
-// holdPlace pins the place as soon as the form has work, unless the machine of
-// the last start still connects.
 func (a *App) holdPlace() {
 	f := a.form
 	ui.Watch(func() bool {
@@ -415,8 +377,6 @@ func (a *App) foldersOn(m Machine) []string {
 	return appui.OpenFolders(m.State)
 }
 
-// placesNow are the folders that the form offers at once: the page, the last
-// start, then the last folder of each machine in turn.
 func (a *App) placesNow(chosen place) []place {
 	f := a.form
 	if f.card != nil {
@@ -447,7 +407,6 @@ func (a *App) placesNow(chosen place) []place {
 	return out
 }
 
-// chosen is the start as the form has it now.
 func (a *App) chosen() (machine string, c appui.StartChoices, n appui.NewAgent) {
 	f := a.form
 	p := a.placeOf()
@@ -462,7 +421,6 @@ func (a *App) chosen() (machine string, c appui.StartChoices, n appui.NewAgent) 
 	return p.Machine, c, c.Defaults(n, appui.NewAgent{Harness: last.Harness})
 }
 
-// newView is what the form shows, as plain values.
 type newView struct {
 	place
 	harness, agent string
@@ -474,18 +432,12 @@ type newView struct {
 	places         []place
 	ready, loading bool
 	starting, away bool
-	// connects is set while no machine is connected and one of them connects.
 	connects       bool
 	busy, said     string
 	voice, canCopy bool
-	// warns is set while note is a warning.
-	warns bool
-	// unplaced is set while the agent has no folder to start in, or its machine
-	// does not answer.
-	unplaced bool
-	// others are places on machines that have an agent program, when this one
-	// has none.
-	others []place
+	warns          bool
+	unplaced       bool
+	others         []place
 }
 
 func (a *App) newViewNow() newView {
@@ -560,7 +512,6 @@ func (a *App) newViewNow() newView {
 	return v
 }
 
-// withAgents are places on the machines beside not that can start an agent.
 func (a *App) withAgents(not string) []place {
 	var out []place
 	for _, m := range a.snap.Machines {
@@ -581,7 +532,6 @@ func (a *App) newViewMemo() *ui.Memo[newView] {
 	return ui.NewMemoFunc(a.newViewNow, func(x, y newView) bool { return reflect.DeepEqual(x, y) })
 }
 
-// programName is a name for a program that its machine did not name yet.
 func programName(h string) string {
 	switch h {
 	case "":
@@ -592,8 +542,6 @@ func programName(h string) string {
 	return strings.ToUpper(h[:1]) + h[1:]
 }
 
-// choosePlace has the agent start in p. A folder below "~" is in the home folder
-// of the machine.
 func (a *App) choosePlace(p place) {
 	f := a.form
 	if f.card != nil && p.Machine != f.card.Machine {
@@ -633,7 +581,6 @@ func (a *App) chooseAgent(harness string) {
 	a.form.agents.Set(false)
 }
 
-// keepForm keeps the form on the device soon.
 func (a *App) keepForm() {
 	if a.Hooks.Keep == nil || a.after == nil {
 		return
@@ -664,8 +611,6 @@ func (a *App) keepFormNow() {
 	}
 }
 
-// formWriter writes one snapshot at a time. While the device writes, only
-// the newest snapshot waits. The writer can finish while the app is away.
 type formWriter struct {
 	mu   sync.Mutex
 	busy bool
@@ -693,33 +638,22 @@ func (w *formWriter) run(write func()) {
 	}
 }
 
-// startLog is what happened to an agent that this app started, until its
-// conversation has a first step.
 type startLog struct {
 	place
-	started  appui.StartedAgent
-	daemon   string
-	agent    string
-	message  string
-	pictures int
-	// pics and files are what the form had, for Undo.
-	pics  []picture
-	files []sentFile
-	begun time.Time
-	// aside is set for a start from the board, which leaves the form and the
-	// page as they are.
-	aside bool
-	// from is the page that a start from Home left, so that a person who went on
-	// stays where they are.
-	from string
-	// ran, listed and given are when the program ran, when the machine saw the
-	// agent, and when it took the message.
+	started            appui.StartedAgent
+	daemon             string
+	agent              string
+	message            string
+	pictures           int
+	pics               []picture
+	files              []sentFile
+	begun              time.Time
+	aside              bool
+	from               string
 	ran, listed, given time.Time
-	// taken is set once the person deleted or edited the message.
-	taken bool
+	taken              bool
 }
 
-// startNew starts the agent of the form.
 func (a *App) startNew() {
 	v := ui.Untrack(a.newViewNow)
 	if !v.ready {
@@ -771,7 +705,6 @@ func (a *App) startFailed(machine string, n appui.NewAgent, err error) {
 	}
 }
 
-// started shows the conversation of a new agent and gives it the message.
 func (a *App) started(log *startLog, n appui.NewAgent, images [][]byte) {
 	f, got := a.form, log.started
 	r := Route{Kind: routeTalk, Machine: log.Machine, Session: got.Session, Window: got.Window, Title: got.Name, Harness: got.Harness}
@@ -812,7 +745,6 @@ func (a *App) started(log *startLog, n appui.NewAgent, images [][]byte) {
 	a.B.Refresh()
 }
 
-// standing is the page that the person looks at on Home.
 func (a *App) standing() string {
 	return tabs[a.tab.Peek()].label + ui.Untrack(a.routers[a.tab.Peek()].Path)
 }
@@ -865,7 +797,6 @@ func (a *App) undoStart(r Route, log *startLog, n appui.NewAgent, id string) err
 	return nil
 }
 
-// watchStarts notes when each new agent showed.
 func (a *App) watchStarts() {
 	for key, log := range a.form.logs {
 		m := a.machineOf(log.Machine)
@@ -879,15 +810,11 @@ func (a *App) watchStarts() {
 	}
 }
 
-// step is one line of what happened before the first answer of a new agent.
 type step struct {
 	words, took string
 	done        bool
 }
 
-// firstSteps are the lines for a conversation that has no step of its agent
-// yet. It is empty for an agent that this app did not start. A binding that
-// reads it calls App.on first.
 func (a *App) firstSteps(r Route) []step {
 	log := a.form.logs[r.key()]
 	if log == nil {
@@ -925,8 +852,6 @@ func (a *App) firstSteps(r Route) []step {
 	return append(out, step{"Gave it " + what, took(log.given), true}, step{words: log.agent + " reads " + what, took: Age(a.now(), log.given.UnixNano(), true)})
 }
 
-// openTerminal opens a new terminal in a folder. command runs in it, and nil is
-// a shell. Without a folder it opens in the home folder.
 func (a *App) openTerminal(p place, command []string) {
 	m := a.machineOf(p.Machine)
 	if m == nil {
@@ -971,7 +896,6 @@ func (a *App) openTerminal(p place, command []string) {
 	}()
 }
 
-// folderList is a folder that the person looks into to choose one.
 type folderList struct {
 	place
 	home, parent string
@@ -980,7 +904,6 @@ type folderList struct {
 	why          string
 }
 
-// browseTo reads the folders in p. An empty folder is the home folder.
 func (a *App) browseTo(p place) {
 	f := a.form
 	next := folderList{place: p, home: f.browse.home, loading: true}
@@ -1022,7 +945,6 @@ func (a *App) browseTo(p place) {
 	})
 }
 
-// tilde writes a folder below a home folder as people do: ~/src/web.
 func tilde(dir string) string {
 	for _, homes := range []string{"/home/", "/Users/"} {
 		if rest, ok := strings.CutPrefix(dir, homes); ok {

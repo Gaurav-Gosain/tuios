@@ -8,8 +8,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// picture is a picture that goes with a message. thumb is nil for data that the
-// device cannot draw.
 type picture struct {
 	id    int
 	data  []byte
@@ -18,8 +16,6 @@ type picture struct {
 
 const thumbSide = 72
 
-// pickPictures asks the person for pictures and calls done on the main thread
-// with have and the new ones. why is for the person.
 func (a *App) pickPictures(have []picture, done func(list []picture, why string)) {
 	room := maxPictures - len(have)
 	if room <= 0 {
@@ -37,7 +33,6 @@ func (a *App) pickPictures(have []picture, done func(list []picture, why string)
 	}()
 }
 
-// pictureStrip is the row of pictures of a message that is not sent.
 func (a *App) pictureStrip(list func() []picture, remove func(id int)) {
 	pics := ui.NewMemoFunc(func() []picture {
 		a.on()
@@ -70,7 +65,6 @@ func (a *App) pictureStrip(list func() []picture, remove func(id int)) {
 	})
 }
 
-// dictate hears the person and gives the words to done on the main thread.
 func (a *App) dictate(done func(words string)) {
 	go func() {
 		words, err := a.Hooks.Dictate()
@@ -83,7 +77,6 @@ func (a *App) dictate(done func(words string)) {
 
 func stripID(id int) string { return "own-" + strconv.Itoa(id) }
 
-// ownPictures are pictures of this device that are not sent.
 func ownPictures(list []picture) []bigPicture {
 	var out []bigPicture
 	for i, p := range list {

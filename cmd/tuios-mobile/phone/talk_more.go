@@ -15,8 +15,6 @@ import (
 
 const listEvery = 5 * time.Second
 
-// repeat runs fn now and again after each step while the page shows and the
-// machine is connected. fn calls next on the main thread when it is done.
 func (a *App) repeat(machine string, fn func(next func())) {
 	c := ui.Current()
 	round := 0
@@ -43,8 +41,6 @@ func newListPoll[T any](a *App, r Route, read func() ([]T, error), show func([]T
 	return func(active func() bool) { pollList(a, r, active, read, show) }
 }
 
-// pollList keeps one timer per visible page. Each new visit or connection
-// supersedes outstanding reads, including failures on the old connection.
 func pollList[T any](a *App, r Route, active func() bool, read func() ([]T, error), show func([]T, error)) {
 	link := func() uint64 {
 		a.on()
@@ -97,8 +93,6 @@ func (a *App) loadingLine() {
 	column(s.Width(s.Fill), s.PaddingTop(16)).Children(func() { waits("Loading", true) })
 }
 
-// messagesPage are the messages between the agent at r and the others: agents,
-// machines and the person.
 func (a *App) messagesPage(r Route) {
 	t := a.talkOf(r)
 	a.followQueue(t)
@@ -173,7 +167,6 @@ func filterThread(msgs []dc.Message, window string) []dc.Message {
 	return out
 }
 
-// checkpoint is a copy of the files that tuios keeps when an agent ends a turn.
 type checkpoint struct {
 	N     int    `json:"n"`
 	Kind  string `json:"kind"`
@@ -275,7 +268,6 @@ func (a *App) askRestore(r Route, k checkpoint, then func()) {
 	})
 }
 
-// helpers are the agents that the agent at r started, or that it leads.
 func (a *App) helpers(r Route) []Row {
 	for _, t := range a.teams() {
 		if paneKey(t.Lead.Machine, t.Lead.Agent.Session, t.Lead.Agent.Window) != r.key() {
@@ -290,33 +282,25 @@ func (a *App) helpers(r Route) []Row {
 	return nil
 }
 
-// helperUpdate is a message between an agent and one that works for it.
 type helperUpdate struct {
 	pane, name, text string
-	// sent is set for a message that the agent itself wrote.
-	sent bool
-	at   int64
+	sent             bool
+	at               int64
 }
 
 type helperMail struct {
 	startList startList
 
-	// The last successful lists live as long as the conversation, even
-	// when Back removes the page that read them.
 	messages    []dc.Message
 	checkpoints []checkpoint
 
-	busy  bool
-	round int
-	// on is set while the conversation shows and its machine answers, and
-	// again stops a read that waits after a failed one.
+	busy    bool
+	round   int
 	on      bool
 	again   func()
 	byReply map[string][]helperUpdate
 }
 
-// followHelpers reads what the agents that work for the agent of t told it, and
-// puts it over the reply that came after.
 func (a *App) followHelpers(t *talk) {
 	type need struct {
 		on    bool

@@ -19,8 +19,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// film is a move of the app: ready brings the screen to its start, and play
-// makes the move and takes a picture at each moment that matters.
 type film struct {
 	name  string
 	prep  func(*phone.App, *phonetest.Backend)
@@ -28,7 +26,6 @@ type film struct {
 	play  func(*ui.Tester, *phonetest.Backend, *phone.App, func())
 }
 
-// after takes a picture at fixed times after a move starts, in milliseconds.
 func after(start func(*ui.Tester), at ...int) func(*ui.Tester, *phonetest.Backend, *phone.App, func()) {
 	return func(tt *ui.Tester, _ *phonetest.Backend, _ *phone.App, shoot func()) {
 		shoot()
@@ -65,8 +62,6 @@ func finger(name string) func(*ui.Tester) {
 	}
 }
 
-// follow moves a finger from one point to another and takes a picture every few
-// steps.
 func follow(tt *ui.Tester, from, to ui.Point, steps, every int, shoot func()) {
 	for i := 1; i <= steps; i++ {
 		k := float32(i) / float32(steps)
@@ -250,8 +245,6 @@ func films() []film {
 	}
 }
 
-// shootFilms writes each film as one picture: its moments beside each other. The
-// look "still" is a device that asks for less motion.
 func shootFilms(out, only string) error {
 	looks := []string{"dark", "light", "still"}
 	for i := range len(looks) * len(devices[:2]) {

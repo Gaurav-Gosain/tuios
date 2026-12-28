@@ -383,7 +383,6 @@ func (s StartedAgent) Undo(call Caller, card *Card) (kept string, err error) {
 	return stays, err
 }
 
-// releasedStep is a line of a card's history.
 type releasedStep struct {
 	Action string `json:"action"`
 	By     string `json:"by"`
@@ -391,8 +390,6 @@ type releasedStep struct {
 	Reason string `json:"reason"`
 }
 
-// quit reports whether the daemon took the card from a pane because its agent
-// ended. No person or agent changed the card then.
 func (r releasedStep) quit(window string) bool {
 	return r.Action == "released" && r.By == "tuios" && r.Holder == window && r.Reason == "agent left"
 }
@@ -449,7 +446,6 @@ func (s StartedAgent) unchanged(call Caller) bool {
 	return w.Changes != nil && *w.Changes == 0 && w.Commits != nil && *w.Commits == 0
 }
 
-// empty reports whether no terminal but the one of the agent is in the session.
 func (s StartedAgent) empty(call Caller) bool {
 	var out struct {
 		Windows []struct {

@@ -20,26 +20,21 @@ import (
 const handNow = 6 * time.Second
 
 type filing struct {
-	a      *App
-	ver    *ui.Signal[uint64]
-	due    atomic.Bool
-	copies *ui.Memo[[]copyRow]
-	menu   *ui.Signal[*fileMenu]
-	open   *ui.Signal[bool]
-	homes  map[string]string
-	// found counts the home folders that the app knows, and seeks has the
-	// machines that it asked.
+	a       *App
+	ver     *ui.Signal[uint64]
+	due     atomic.Bool
+	copies  *ui.Memo[[]copyRow]
+	menu    *ui.Signal[*fileMenu]
+	open    *ui.Signal[bool]
+	homes   map[string]string
 	found   *ui.Signal[int]
 	seeks   map[string]bool
 	wanted  map[string]time.Time
 	telling map[string]bool
 	untold  map[string]string
-	// other has the groups whose agent left its terminal to another one, and
-	// anyway the agent that the person sends them to then.
-	other  map[string]bool
-	anyway map[string]files.Agent
-	// camera runs once the person let the app use the camera.
-	camera func()
+	other   map[string]bool
+	anyway  map[string]files.Agent
+	camera  func()
 }
 
 func newFiling(a *App) *filing {
@@ -81,8 +76,6 @@ func (f *filing) setHome(machine, home string) {
 	}
 }
 
-// findHome asks a machine for its home folder when the path dir does not show
-// where that is.
 func (f *filing) findHome(machine, dir string) {
 	if dir == "" || f.homes[machine] != "" || f.seeks[machine] || homeGuess.MatchString(dir) || f.a.Hooks.Files == nil {
 		return
@@ -198,8 +191,6 @@ func (f *filing) tell(c files.Copy) {
 	}()
 }
 
-// tellAnyway sends the message about files to the agent that is in the terminal
-// now, after the person saw that the one it was for left.
 func (f *filing) tellAnyway(c files.Copy) {
 	ag, _, _ := f.a.Hooks.Files.Given(c.Group)
 	r := Route{Machine: ag.Machine, Session: ag.Session, Window: ag.Window, Title: ag.Name}
@@ -210,7 +201,6 @@ func (f *filing) tellAnyway(c files.Copy) {
 	f.tell(c)
 }
 
-// pathWords is a message about files at paths of the machine of an agent.
 func pathWords(say string, paths []string) string {
 	say = strings.TrimSpace(say)
 	if say == "" && len(paths) > 0 {

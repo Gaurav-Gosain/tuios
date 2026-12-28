@@ -36,8 +36,6 @@ func pngOf(t testing.TB, w, h int) []byte {
 
 const openPicture = "Picture. Open"
 
-// withPictures opens a conversation with two pictures, one of the person and one
-// that a tool read.
 func withPictures(t *testing.T, d device, h phone.Hooks, ready ...func(*rig)) *rig {
 	t.Helper()
 	r := openWith(t, d, h, func(b *phonetest.Backend) {
@@ -88,7 +86,6 @@ func (r *rig) finger(p ui.Point) {
 	r.Advance(16 * time.Millisecond)
 }
 
-// swipes moves a finger in small steps, as the screen reports it.
 func (r *rig) swipes(from ui.Point, dx, dy float32) {
 	r.FingerDown(from)
 	for i := 1; i <= 20; i++ {

@@ -9,8 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
-// What the tests outside the package reach.
-
 func (a *App) May(machine string, rights ...string) bool       { return a.may(machine, rights...) }
 func (a *App) AskSure(title, note, ok string, run func())      { a.askSure(title, note, ok, run) }
 func (a *App) AskName(title, ok, value string, f func(string)) { a.askName(title, ok, value, f) }
@@ -33,7 +31,6 @@ func (a *App) OpenPair() { a.showPair() }
 func NextName(name string) string                    { return nextName(name) }
 func RenamedKey(was, now string) func(string) string { return renamedKey(was, now) }
 
-// RoutePane is the kind of the page of a pane, and the others of the changes.
 const (
 	RoutePane       = routePane
 	RouteReview     = routeReview
@@ -49,8 +46,6 @@ func PageComment(text string, port int, el PageElement) string {
 
 func (a *App) Set(fn func(*Settings)) { a.setSettings(fn) }
 
-// Pages are a page of each kind for an agent that asks something, and the
-// first page of each main screen, with a word for each.
 func Pages() map[string]func(*App) {
 	at := func(k routeKind, label string) func(*App) {
 		return func(a *App) {
@@ -67,7 +62,6 @@ func Pages() map[string]func(*App) {
 	}
 }
 
-// OpenFolds opens every fold of the conversation that shows.
 func (a *App) OpenFolds() {
 	t := a.talkHere()
 	a.change(func() {
@@ -83,17 +77,13 @@ func (a *App) OpenFolds() {
 	})
 }
 
-// Reading reports whether the bars of the conversation are small.
 func (a *App) Reading() bool { return a.talkHere().reading.Peek() }
 
-// ChatHeight is the height that the conversation which shows has.
 func (a *App) ChatHeight() float32 {
 	t := a.talkHere()
 	return t.list.Size().Peek().Height - t.bars.head.Peek() - t.bars.foot.Peek() + clearOfEdge
 }
 
-// KeyboardMoves changes the inset at the bottom to that of a keyboard in the
-// steps of a real one. step runs after each frame.
 func KeyboardMoves(tt *ui.Tester, from ui.Insets, to float32, step func(high float32)) {
 	const steps = 15
 	for i := range steps {
@@ -108,7 +98,6 @@ func KeyboardMoves(tt *ui.Tester, from ui.Insets, to float32, step func(high flo
 	}
 }
 
-// PicturesHere is how many pictures of the conversation which shows are here.
 func (a *App) PicturesHere() int {
 	n := 0
 	for _, p := range a.pictures {
@@ -119,7 +108,6 @@ func (a *App) PicturesHere() int {
 	return n
 }
 
-// DropPictures forgets them, and ShowPictures opens the first one large.
 func (a *App) DropPictures() {
 	for _, p := range a.pictures {
 		p.bitmap, p.failed = nil, true
@@ -131,8 +119,6 @@ func (a *App) ShowPictures() {
 	a.showPicture(list, list[0].id)
 }
 
-// BigPicture is the picture which fills the window: its place without a zoom,
-// and how many times larger it shows.
 func (a *App) BigPicture() (ui.Rect, float32) {
 	v := a.viewer
 	if v == nil {

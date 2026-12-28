@@ -28,14 +28,11 @@ func (a *App) unfold(t *talk, key string) {
 	a.change(func() { t.open[key] = !t.open[key] })
 }
 
-// A long message of the person shows its first foldedLines lines. One that is a
-// little longer shows whole: a fold must save more room than its button takes.
 const (
 	foldedLines = 12
 	foldsFrom   = 16
 )
 
-// linesOf is about how many lines text takes in a box room wide.
 func linesOf(text string, room, size float32) int {
 	perLine := max(1, int(room/(size*0.5)))
 	n := 0
@@ -150,7 +147,6 @@ func (a *App) codeBlock(b *markdown.CodeBlockView) {
 	box.Children(face)
 }
 
-// planNow is the list of steps that the agent gave itself.
 type planNow struct {
 	done, all, now int
 	words          string
@@ -194,7 +190,6 @@ func planOf(todos []transcriptview.Todo) planNow {
 	return p
 }
 
-// at is the step that the agent is at, or how many are done.
 func (p planNow) at() int {
 	if p.now >= 0 {
 		return p.now + 1
@@ -204,8 +199,6 @@ func (p planNow) at() int {
 
 func (p planNow) count() string { return itoa(p.at()) + " of " + itoa(p.all) }
 
-// planLine is the plan of the agent in one line over the conversation: a touch
-// shows all its steps.
 func (a *App) planLine(t *talk) {
 	plan := ui.NewMemo(func() planNow {
 		a.on()

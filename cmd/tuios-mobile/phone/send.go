@@ -13,32 +13,20 @@ import (
 )
 
 const (
-	sendAgain = 5 * time.Second
-	// sureFor is how long the app itself asks a machine again for a message that
-	// it did not confirm. A machine knows the last messages of a device only, so
-	// after that the person decides.
+	sendAgain   = 5 * time.Second
 	sureFor     = 10 * time.Minute
 	maxPictures = 8
-	// maxMessage is the longest message that a queue takes, and pictureRoom
-	// what the name of one picture takes of it.
 	maxMessage  = 16 << 10
 	pictureRoom = 280
 )
 
-// sends is what the app knows about messages on their way. The main thread
-// alone reads and writes it.
 type sends struct {
-	// after is when to try a message again, by its id.
 	after map[string]time.Time
 	wake  func()
-	// texts are the whole messages that wait in the queue of a machine, and
-	// kept counts them.
 	texts map[queuedKey]queuedText
 	kept  int
-	// carry has the messages whose files are on their way, by their id.
 	carry map[string]carryStep
-	// gen goes up each time a machine took a message.
-	gen int
+	gen   int
 }
 
 var (
@@ -47,23 +35,16 @@ var (
 	errNotSaved = errors.New("Not sent: the device cannot save the message. Free some space and try again.")
 )
 
-// message is what the person sends to an agent.
 type message struct {
 	Text     string
 	Images   [][]byte
 	Files    []sentFile
 	Comments []replyComment
-	// Starts is set for the first message of a new agent. It waits until the
-	// machine lists the agent.
-	Starts bool
-	// Draft is the draft on this device that this message is, or empty.
-	Draft string
-	// ID is the id of the message, or empty for a new one.
-	ID string
+	Starts   bool
+	Draft    string
+	ID       string
 }
 
-// send keeps m on the device and sends it to the agent at r as soon as its
-// machine can take it. Call it on the main thread. An error is for the person.
 func (a *App) send(r Route, m message) (id string, err error) {
 	m.Text = strings.TrimSpace(m.Text)
 	words := commentMessage(m.Comments, m.Text)
@@ -95,8 +76,6 @@ func (a *App) send(r Route, m message) (id string, err error) {
 	return u.ID, nil
 }
 
-// sendOnce sends a message again that the person decided on, after a machine
-// refused it or did not confirm it.
 func (a *App) sendOnce(id string) {
 	_ = a.out.change(id, func(u *Unsent) {
 		if u.State == sendAsks || u.State == sendRefused {
@@ -106,8 +85,6 @@ func (a *App) sendOnce(id string) {
 	a.redraw()
 }
 
-// sendAnyway sends a message to the agent that is in the pane now, after the
-// person saw that the one it was for left.
 func (a *App) sendAnyway(id string) {
 	_ = a.out.change(id, func(u *Unsent) {
 		if u.State != sendOther {
@@ -123,22 +100,16 @@ func (a *App) sendAnyway(id string) {
 
 func (u Unsent) to() dc.Expect { return dc.Expect{Harness: u.Harness, AgentSessionID: u.Talk} }
 
-// forOther reports whether the pane of u has surely another agent than the one
-// that u is for. Mail can be for a pane without an agent.
 func (u Unsent) forOther(m *Machine) bool {
 	now := agentAt(m, u.route())
 	return u.to().Other(now) || u.Harness == "" && now.Harness != ""
 }
 
-// unsentFor are the messages for the agent at r that its machine did not take
-// yet, the oldest first. A binding that reads them calls App.on first.
 func (a *App) unsentFor(r Route) []Unsent {
 	k := r.key()
 	return slices.DeleteFunc(a.out.all(), func(u Unsent) bool { return u.key() != k })
 }
 
-// pump sends the first message of each agent whose machine is connected. The
-// others of that agent wait for it.
 func (a *App) pump() {
 	if a.sends.wake != nil {
 		a.sends.wake()
@@ -185,11 +156,8 @@ func (a *App) pump() {
 	}
 }
 
-// stays reports whether u waits for the person, and no other message for it.
 func (u Unsent) stays() bool { return u.State == sendRefused || u.State == sendOther }
 
-// whenOther is the state of u when another agent is in its pane. The first one
-// can have a message that the machine did not confirm.
 func (u Unsent) whenOther() sendState {
 	if u.State == sendUnsure {
 		return sendAsks
@@ -201,7 +169,6 @@ func (u Unsent) listed(st appui.State) bool {
 	return appui.StartedAgent{Session: u.Session, Window: u.Window}.Listed(st)
 }
 
-// noRoom says why a message waits on a device that cannot save.
 const noRoom = "The device cannot save this message. Free some space. The app tries again."
 
 func (a *App) sendNow(u Unsent) {
@@ -306,8 +273,6 @@ func (a *App) pictureRefused(u Unsent, why string) {
 	})
 }
 
-// checkPictures says why the agent at r cannot take pictures, or "". It asks
-// the machine, so call it on a goroutine.
 func (a *App) checkPictures(r Route) string {
 	var out struct{ Images bool }
 	err := a.B.Call(r.Machine, "queue-prompt", map[string]any{"session": r.Session, "window": r.Window, "check_images": true}, &out)
@@ -323,8 +288,6 @@ func (a *App) checkPictures(r Route) string {
 	return "This machine cannot confirm picture support. Check the connection and the tuios version."
 }
 
-// unsentWhy says why u is not sent yet. first is set for the first message of
-// its agent.
 func (a *App) unsentWhy(u Unsent, first bool) string {
 	m := a.machineOf(u.Machine)
 	switch {

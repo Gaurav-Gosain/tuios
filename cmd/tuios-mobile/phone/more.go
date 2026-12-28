@@ -12,7 +12,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// action is something the app can do, for the search of all actions.
 type action struct {
 	group, icon, name, line, also string
 	run                           func()
@@ -22,8 +21,6 @@ func (a *App) goTo(kind routeKind, title string) func() {
 	return func() { a.Open(Route{Kind: kind, Title: title}, false) }
 }
 
-// actions are all the actions, in the order of their groups. words after a name
-// are other words that find it.
 func (a *App) actions() []action {
 	return []action{
 		{"Agents", "plus", "Start an agent", "", "new run task", func() { a.newOpen.Set(true) }},
@@ -39,8 +36,6 @@ func (a *App) actions() []action {
 	}
 }
 
-// settingActions are the single settings, which a search finds by their names.
-// Each opens the page that has it.
 func (a *App) settingActions() []action {
 	page := a.goTo(routeSettings, "Settings")
 	out := []action{
@@ -69,8 +64,6 @@ func (a *App) settingActions() []action {
 	return out
 }
 
-// things are the machines, the projects and the agents, which a search finds by
-// their names.
 func (a *App) things() []action {
 	var agents, projects, machines []action
 	for _, m := range a.snap.Machines {
@@ -165,8 +158,6 @@ func (a *App) machineRows() {
 	item{Icon: "plus", Name: fixed("Add a machine"), First: true, Tap: a.goTo(routePair, "Add a machine")}.show()
 }
 
-// machineItems are the rows of the machines, each with a line of words. While
-// many is true, only the first ones show.
 func (a *App) machineItems(many func() bool, words func(Machine) string) *ui.Memo[[]string] {
 	names := ui.NewMemoFunc(func() []string {
 		a.on()
@@ -206,8 +197,6 @@ func machineLamp(m Machine) lamp {
 	return lampOff
 }
 
-// machineWords is the line under the name of a machine: its agents, how the app
-// reaches it and how fast it answers, or why it does not.
 func machineWords(m Machine) string {
 	switch {
 	case m.Status.State == dc.TransportConnecting:
@@ -228,7 +217,6 @@ func machineWords(m Machine) string {
 	return strings.Join(parts, ", ")
 }
 
-// agentsIn counts the agents of a machine.
 func agentsIn(m Machine) int {
 	n := 0
 	for _, ag := range m.State.Agents {
@@ -277,7 +265,6 @@ func (a *App) actionsPage() {
 	})
 }
 
-// foundShown is how many things of one kind a search shows.
 const foundShown = 12
 
 func actionGroups(groups [][]action) {

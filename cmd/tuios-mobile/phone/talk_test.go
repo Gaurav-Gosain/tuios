@@ -17,7 +17,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// talkBack is a machine with one agent whose conversation grows.
 type talkBack struct {
 	Backend
 	mu      sync.Mutex
@@ -213,7 +212,6 @@ func newTalk(t testing.TB, entries int, w, h float32, h2 Hooks, prep ...func(*ta
 	return r
 }
 
-// openTalk is an app that shows a conversation at its last line.
 func openTalk(t testing.TB, entries int, w, h float32, prep ...func(*talkBack)) *talkRig {
 	t.Helper()
 	r := newTalk(t, entries, w, h, Hooks{}, prep...)
@@ -266,7 +264,6 @@ func (r *talkRig) wantAll(n int) {
 	}
 }
 
-// top is the first line that shows whole, and where.
 func (r *talkRig) top() (string, float32) {
 	r.t.Helper()
 	for _, s := range r.Texts() {
@@ -546,7 +543,6 @@ func TestLatestNeverMovesTheLayout(t *testing.T) {
 	}
 }
 
-// atWork makes the reader work since a minute.
 func atWork(b *talkBack) {
 	b.m.State.Agents[0].State, b.m.State.Agents[0].StateAt = dc.AgentWorking, talkNow.Add(-time.Minute).UnixNano()
 }

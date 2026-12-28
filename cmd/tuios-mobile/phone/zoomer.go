@@ -12,8 +12,6 @@ const (
 	tapZoom  = 2.5
 )
 
-// zoomer is a picture under the fingers. Two of them make it larger, one moves
-// it while it is larger than its room, and a double touch goes in and out.
 type zoomer struct {
 	room func() ui.Rect
 	fit  func() ui.Size
@@ -28,15 +26,12 @@ func newZoomer(room func() ui.Rect, fit func() ui.Size) *zoomer {
 
 func (z *zoomer) large() bool { return z.k.Target() > 1.01 }
 
-// held is the place nearest to x and y at which the picture has no gap in its
-// room.
 func (z *zoomer) held(k, x, y float32) (float32, float32) {
 	in, size := z.room(), z.fit()
 	mx, my := max(0, (size.Width*k-in.W)/2), max(0, (size.Height*k-in.H)/2)
 	return max(-mx, min(x, mx)), max(-my, min(y, my))
 }
 
-// at makes the picture k times its size around p, a place in the room.
 func (z *zoomer) at(p ui.Point, k float32) (float32, float32, float32) {
 	k = max(1, min(k, mostZoom))
 	in, was := z.room(), z.k.Peek()
@@ -79,7 +74,6 @@ func (z *zoomer) pose() s.Attr {
 	return s.Dynamic(func() s.Attr { return s.Of(s.Translate(z.x.Get(), z.y.Get()), s.Scale(z.k.Get())) })
 }
 
-// zooms is a box whose content follows the fingers.
 func zooms(fit func(room ui.Size) ui.Size, content func()) ui.Element {
 	box := ui.Box().Style(s.Grow(1), s.Overflow(s.Clip)).Role(ui.RoleImage)
 	z := newZoomer(box.Bounds, func() ui.Size { b := box.Bounds(); return fit(ui.Size{Width: b.W, Height: b.H}) })
@@ -102,8 +96,6 @@ func zooms(fit func(room ui.Size) ui.Size, content func()) ui.Element {
 	return box
 }
 
-// pictureIn is the size of a picture of w by h that is whole in room. A small
-// one gets a little larger, and stays sharp enough.
 func pictureIn(w, h float32, room ui.Size) ui.Size {
 	if w <= 0 || h <= 0 || room.Width <= 0 || room.Height <= 0 {
 		return ui.Size{}
@@ -112,7 +104,6 @@ func pictureIn(w, h float32, room ui.Size) ui.Size {
 	return ui.Size{Width: w * k, Height: h * k}
 }
 
-// speed is how fast a finger goes, in pixels a second.
 type speed struct {
 	x, y float32
 	at   time.Time

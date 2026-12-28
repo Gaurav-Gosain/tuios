@@ -17,9 +17,8 @@ type fakeActivity struct {
 	front, running bool
 	card           livecard.Card
 	ends           int
-	// slow is how many changes the system does not take in time.
-	slow  int
-	calls []string
+	slow           int
+	calls          []string
 }
 
 func (a *fakeActivity) Adopt() (bool, error) { return a.running, nil }

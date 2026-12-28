@@ -12,8 +12,6 @@ import (
 )
 
 const (
-	// stepSign is the width of the sign of a step, and stepIndent where its
-	// words start.
 	stepSign   = 22
 	stepIndent = stepSign + 12
 )
@@ -120,7 +118,6 @@ func foldSign(open func() bool) {
 	})
 }
 
-// workRow is the line of the whole work of a turn.
 func (a *App) workRow(t *talk, key string, w *turnWork) {
 	words := func() said {
 		a.clock.Get()
@@ -178,15 +175,11 @@ func stepIcon(st *appui.Step) string {
 	return name
 }
 
-// stepFace is how a step looks when it is closed.
 type stepFace struct {
-	words  said
-	result string
-	// why is the first error line of a failure that still stands.
-	why string
-	// under is what the person chose.
-	under string
-	// when is the time of a question.
+	words           said
+	result          string
+	why             string
+	under           string
 	when            int64
 	sign, resultClr s.Color
 }
@@ -230,7 +223,6 @@ func faceOfStep(x turn, at *talkRow) stepFace {
 	return f
 }
 
-// resultText shows a result: added lines in green and removed ones in red.
 func resultText(result string, clr s.Color) ui.Element {
 	return ui.RichText(func() {
 		for i, part := range strings.Split(result, " ") {
@@ -310,8 +302,6 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow) {
 	}
 }
 
-// stepLine is the line of a step. With large text its result goes under its
-// words.
 func (a *App) stepLine(x turn, at *talkRow, f stepFace, open func() bool) {
 	st := &at.steps[len(at.steps)-1]
 	since := st.At * int64(time.Millisecond)
@@ -352,8 +342,6 @@ func (a *App) stepLine(x turn, at *talkRow, f stepFace, open func() bool) {
 	})
 }
 
-// stepWords puts the words of a step beside its result, or over it with large
-// text, and what belongs to them under both.
 func (a *App) stepWords(words, result, under func()) {
 	large := ui.NewMemo(func() bool { return a.scale() >= largeText })
 	column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
@@ -383,7 +371,6 @@ func hasMore(at *talkRow) bool {
 	return st.Diff != nil || st.Target != "" || st.Command != "" || st.Result != nil && strings.TrimSpace(st.Result.Text) != ""
 }
 
-// ring is the sign of the step that runs: the only thing that moves.
 func ring(size float32, clr s.Color) {
 	const turnTime = 1100
 	ui.Box().Style(s.Size(s.Px(size))).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -398,7 +385,6 @@ func ring(size float32, clr s.Color) {
 	})
 }
 
-// workingRow says that the agent works while no step runs.
 func (a *App) workingRow(t *talk) {
 	words := func() string {
 		a.on()
@@ -413,7 +399,6 @@ func (a *App) workingRow(t *talk) {
 	})
 }
 
-// changedRow is what a finished turn changed, with a way to see all of it.
 func (a *App) changedRow(t *talk, key string, w *turnWork) {
 	files, _, _ := changedFiles(w.steps)
 	words, result := plural(len(files), "file changed", "files changed"), changedResult(w.steps)
@@ -446,7 +431,6 @@ func (a *App) changedRow(t *talk, key string, w *turnWork) {
 	})
 }
 
-// answerFoot is what a person does with an answer: copy it, or write about it.
 func (a *App) answerFoot(t *talk, e appui.Entry) {
 	button := func(name, label string, fn func()) {
 		tap(label, fn).Style(s.Size(s.Px(touch)), s.Radius(14), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(name, 19, tone.Text3) })
@@ -465,14 +449,12 @@ func (a *App) answerFoot(t *talk, e appui.Entry) {
 	})
 }
 
-// quote puts text over the message box. The next message is about it.
 func (a *App) quote(t *talk, text string) {
 	if text = strings.TrimSpace(text); text != "" {
 		a.addComment(t.r, replyComment{Quote: text})
 	}
 }
 
-// quoteHere is quote for the conversation that shows.
 func (a *App) quoteHere(text string) {
 	if t := a.talkHere(); t != nil {
 		a.quote(t, text)

@@ -5,33 +5,25 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// The views of Home, as the setting home_view keeps them.
 const (
 	viewNeedsYou = "needs-you"
 	viewAsk      = "ask"
 	viewProjects = "projects"
 )
 
-// homeView is a view of Home as the person chooses it.
 type homeView struct{ id, name, words string }
 
-// homeViews are the views that a person can choose. A view goes in here when it
-// is whole. A device that kept another one shows the first.
 var homeViews = []homeView{
 	{viewNeedsYou, "Needs you", "Questions are at the top. Your agents are below."},
 	{viewAsk, "Start work", "A text box is always ready for new work."},
 	{viewProjects, "By project", "Each project shows its own agents."},
 }
 
-// homeViewChoice is the views side by side, each with a small picture of
-// its layout. A touch chooses a view at once.
 func homeViewChoice(now func() string, choose func(id string)) {
 	scale := textScale()
 	ui.Show(func() bool { return scale() >= hugeText }, func() { homeViewRows(now, choose) }, func() { homeViewColumns(now, choose) })
 }
 
-// homeViewRows is the choice for large text: each view on its own row, with its
-// name and its words beside the picture.
 func homeViewRows(now func() string, choose func(id string)) {
 	column(s.Gap(12)).Children(func() {
 		for _, v := range homeViews {
@@ -77,7 +69,6 @@ func homeViewColumns(now func() string, choose func(id string)) {
 	})
 }
 
-// lowWindow tells whether the window is as low as a phone on its side.
 func lowWindow() func() bool {
 	size := ui.Current().Size()
 	return func() bool {
@@ -86,7 +77,6 @@ func lowWindow() func() bool {
 	}
 }
 
-// homePicture is a view of Home as simple shapes, in the colours of the app.
 func homePicture(id string, on func() bool) {
 	short := lowWindow()
 	ring := func() s.Color {
@@ -174,7 +164,6 @@ func picCard(content func()) {
 	column(s.Gap(6), s.Padding(7), s.Radius(9), s.NoShrink(true), raisedStyle).Children(content)
 }
 
-// picAgent is an agent as a dot in the colour of its state and a line.
 func picAgent(state s.Color, percent float32) {
 	row(s.Gap(5), s.NoShrink(true)).Children(func() {
 		ui.Box().Style(s.Size(s.Px(7)), s.Radius(4), s.NoShrink(true), s.Background(state))

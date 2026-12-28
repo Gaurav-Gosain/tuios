@@ -24,23 +24,17 @@ const (
 	ClipFile
 )
 
-// plusBox is a message box that takes pictures and files.
 type plusBox struct {
 	pics  func() []picture
 	files func() []sentFile
-	// from is the machine that gets the message, and the folder of its work.
-	from func() (machine, dir string)
-	busy func() bool
-	// begin shows that something is on its way into the box. end takes the new
-	// content, and what the person must know.
+	from  func() (machine, dir string)
+	busy  func() bool
 	begin func(words string)
 	end   func(pics []picture, list []sentFile, note string)
 }
 
-// hasPlus reports whether this device can put something into a message.
 func (a *App) hasPlus() bool { return a.Hooks.Pick != nil || a.Hooks.Files != nil }
 
-// plus opens the menu of what can go into the box.
 func (a *App) plus(b plusBox) {
 	if ui.Untrack(b.busy) {
 		return
@@ -55,7 +49,6 @@ func (a *App) plus(b plusBox) {
 	}})
 }
 
-// clipNow reads what the clipboard holds, off the main thread.
 func (a *App) clipNow() *ui.Signal[ClipKind] {
 	clip := ui.NewSignal(ClipNone)
 	if a.Hooks.Clip != nil {
@@ -68,8 +61,6 @@ func (a *App) clipNow() *ui.Signal[ClipKind] {
 	return clip
 }
 
-// plusRows shows the choices that work now, and follows the camera, the
-// clipboard and the machine.
 func (a *App) plusRows(b plusBox, machine, dir string, clip *ui.Signal[ClipKind], show func([]fileChoice)) {
 	type shape struct {
 		cam  CameraState
@@ -117,8 +108,6 @@ func (a *App) plusChoices(b plusBox, machine, dir string, clip ClipKind) []fileC
 	return list
 }
 
-// mayFiles reports whether machine lets this device use files. When it does
-// not, the app says how to allow it.
 func (a *App) mayFiles(machine string) bool { return machine == "" || a.may(machine, "files") }
 
 func (a *App) cameraFor() CameraState {
@@ -128,8 +117,6 @@ func (a *App) cameraFor() CameraState {
 	return a.Hooks.Camera()
 }
 
-// withCamera runs fn once the system lets the app use the camera. The system
-// asks the person at the first use, and not again.
 func (a *App) withCamera(fn func()) {
 	switch a.cameraFor() {
 	case CameraAsk:
@@ -150,7 +137,6 @@ func (a *App) withCamera(fn func()) {
 	}
 }
 
-// followCamera goes on after the person answered the question of the system.
 func (f *filing) followCamera() {
 	ui.Watch(func() CameraState { f.a.on(); return f.a.cameraFor() }, func(now, _ CameraState) {
 		fn := f.camera
@@ -176,7 +162,6 @@ const (
 	noPictureCame  = "The app could not add the picture. Try again."
 )
 
-// withPictures puts images behind have.
 func withPictures(have []picture, images [][]byte) []picture {
 	next := 0
 	for _, p := range have {
@@ -262,8 +247,6 @@ func (a *App) addFiles(b plusBox, words string, pick func() ([]files.Taken, erro
 	}()
 }
 
-// keepFiles puts files that came into the app into the box, when a message can
-// take them.
 func (a *App) keepFiles(b plusBox, got []files.Taken) {
 	var size int64
 	for _, f := range got {
@@ -293,7 +276,6 @@ func (a *App) keepFiles(b plusBox, got []files.Taken) {
 	}()
 }
 
-// addNamed puts the path of a file of a machine into the box.
 func (a *App) addNamed(b plusBox, f sentFile) {
 	list := b.files()
 	switch {
@@ -305,12 +287,8 @@ func (a *App) addNamed(b plusBox, f sentFile) {
 	}
 }
 
-// mostNamed is how many names the list of a folder shows. A search finds the
-// others.
 const mostNamed = 200
 
-// machineFiles shows the files of a machine, from the folder dir on. A touch on
-// one gives its path to add.
 func (a *App) machineFiles(machine, dir string, add func(sentFile)) *fileMenu {
 	pick := func(name, at string, folder bool) {
 		a.fs.hide()

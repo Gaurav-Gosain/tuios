@@ -602,8 +602,7 @@ const (
 	sendUnsure  sendState = "unsure"
 	sendAsks    sendState = "asks"
 	sendRefused sendState = "refused"
-	// sendOther is a message for an agent that left its pane to another one.
-	sendOther sendState = "other"
+	sendOther   sendState = "other"
 )
 
 // Unsent is a message that did not reach its agent yet, as far as the app
@@ -715,9 +714,6 @@ func (o *outbox) change(id string, fn func(u *Unsent)) error {
 	return o.store(list)
 }
 
-// settle notes how the sending of a message ended. It counts also when the device
-// cannot save it: the device then still has the message as one that goes, and the
-// app checks such a message after a start.
 func (o *outbox) settle(id string, fn func(u *Unsent)) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -732,7 +728,6 @@ func (o *outbox) settle(id string, fn func(u *Unsent)) {
 	}
 }
 
-// drop removes a draft, unless the device cannot save that.
 func (o *outbox) drop(id string) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()

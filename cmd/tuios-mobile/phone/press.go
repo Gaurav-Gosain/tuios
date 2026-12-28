@@ -10,20 +10,12 @@ import (
 )
 
 const (
-	// pressDepth is how far the sides of a thing go in under a finger, both
-	// together, in points. A small button gets smaller by more of its size
-	// than a wide row.
 	pressDepth = 9
 	pressLeast = 0.9
 	pressLight = 0.84
-	// pressShows is the least time that a press shows. A quick tap comes with
-	// its release in one frame, and must be seen too.
 	pressShows = 80 * time.Millisecond
 )
 
-// springy makes el answer a finger within one frame: it gets a little smaller
-// and lighter, and springs back. It paints only, and only while it moves.
-// also gets each press too, for a thing that acts while a finger holds it.
 func springy(el ui.Element, also ...func(down bool)) ui.Element {
 	c := ui.Current()
 	size, light := ui.NewAnimated(1, pressOut), ui.NewAnimated(1, quick)
@@ -56,15 +48,12 @@ func springy(el ui.Element, also ...func(down bool)) ui.Element {
 	})
 }
 
-// act is something a person can do with a thing: in the menu of a long press,
-// or behind a row that is swiped.
 type act struct {
 	icon, name, line string
 	danger           bool
 	run              func()
 }
 
-// lift is a thing that a long press holds up: a copy of it, and its menu.
 type lift struct {
 	of   ui.Element
 	from ui.Rect
@@ -73,10 +62,6 @@ type lift struct {
 	acts []act
 }
 
-// onHold gives el the menu of a long press, of the right button of a mouse, and
-// of the menu key. The menu shows face, a copy of the thing, over what acts
-// returns then. The thing itself is away while its copy shows. A thing with no
-// acts has no menu.
 func (a *App) onHold(el ui.Element, name string, face func(), acts func() []act) ui.Element {
 	return a.onHoldNow(el, fixed(name), face, acts)
 }
@@ -96,7 +81,6 @@ func (a *App) onHoldNow(el ui.Element, name func() string, face func(), acts fun
 	})).ContextMenu(func(*ui.Menu) { post(up) })
 }
 
-// isRaised says that the menu of el is open, so that el itself is over the page.
 func (a *App) isRaised(el ui.Element) bool {
 	l := a.raised.Get()
 	return l != nil && l.of == el
@@ -109,7 +93,6 @@ const (
 	liftEdge = 12
 )
 
-// liftOver shows the thing that is held up, and its menu below it.
 func (a *App) liftOver() {
 	size, safe := ui.Current().Size(), ui.Current().SafeArea()
 	ui.DynamicOn(a.raised.Get, func(l *lift) {
@@ -160,14 +143,9 @@ func (a *App) actRow(x act, first bool, away func()) {
 const (
 	swipeTile = 84
 	swipeFade = 36
-	// swipeAll is the part of a row after which a swipe does the first act.
-	swipeAll = 0.55
+	swipeAll  = 0.55
 )
 
-// swipes shows a row that a finger moves to the left, with the two acts that a
-// person needs most behind it. A swipe over the whole row does the first one,
-// and a tick says so before the finger lifts. key names the row: only one row
-// is open at a time. An act that answers a question must never be here.
 func (a *App) swipes(key string, first, second act, row func()) ui.Element {
 	at, shown := ui.NewSignal(ui.Point{}), ui.NewSignal(ui.Point{})
 	held, armed := ui.NewSignal(false), ui.NewSignal(false)
@@ -295,10 +273,6 @@ func swipeFace(x act, bg, fg s.Color, do func(), shown *ui.Signal[ui.Point], edg
 	})
 }
 
-// aim names what the buttons of the page in use act on: the pane, or the
-// question. It can change while a finger is down, and the press then does
-// nothing. A sheet, a dialog and a part that acts on something else names its
-// own with ui.Element.PressKey.
 func (a *App) aim(t Tab) string {
 	at := ui.Untrack(a.routers[t].Path)
 	r, over := a.routeAt(at)
@@ -322,7 +296,6 @@ func (a *App) aim(t Tab) string {
 	return at
 }
 
-// startAim names what Start acts on.
 func (a *App) startAim() string {
 	machine, _, n := a.chosen()
 	card := ""

@@ -114,8 +114,6 @@ func hostKey(path string) (ssh.Signer, error) {
 	return ssh.ParsePrivateKey(data)
 }
 
-// allowed reports whether the file at path holds key, and the command that it
-// forces for it.
 func allowed(path string, key ssh.PublicKey) (command string, ok bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {

@@ -19,10 +19,8 @@ type MobileModel struct {
 	reading sync.Mutex
 	narrow  bool
 	again   context.CancelFunc
-	// asking is set while a list of the items is on its way, and news are the
-	// changes of items that came since it was asked for.
-	asking bool
-	news   []itemNews
+	asking  bool
+	news    []itemNews
 }
 
 type itemNews struct {

@@ -239,7 +239,6 @@ func (a *App) readFolder(ctx context.Context, machine, dir string, hidden bool) 
 	return l
 }
 
-// noFiles is a page of files when the store of the device did not open.
 func (a *App) noFiles(r Route) {
 	a.sub(fixed(cmp.Or(r.Title, "Files")), func() {
 		txt("Files did not start on this device. Close the app and open it again.", font.Body, tone.Text2).Style(s.PaddingTop(24))
@@ -703,9 +702,6 @@ func (p *folderPage) foot() {
 	})
 }
 
-// toReceive is the button to the folder in which a machine takes files. The
-// machine makes the folder first when it is not there. When it does not, the
-// button says why.
 func (a *App) toReceive(machine, label string, open func(dir string)) {
 	busy, why := ui.NewSignal(false), ui.NewSignal("")
 	ui.Show(func() bool { return why.Get() != "" }, func() { txt(why, font.Line, tone.Err) })

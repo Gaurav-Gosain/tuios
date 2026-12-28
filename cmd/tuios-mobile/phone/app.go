@@ -139,9 +139,8 @@ type App struct {
 	pending chan func()
 	post    atomic.Pointer[func(func())]
 	due     atomic.Bool
-	// reads counts the reads of the backend.
-	reads  int
-	judged atomic.Pointer[seen]
+	reads   int
+	judged  atomic.Pointer[seen]
 
 	ver         *ui.Signal[uint64]
 	clock       *ui.Signal[int64]
@@ -163,46 +162,35 @@ type App struct {
 	note        *ui.Signal[notice]
 	talkMenu    *ui.Signal[bool]
 	noteN       int
-	// raised is what a long press holds up, and swiped the row that is open.
-	// touched is the last touch, felt the time of the last tick, and flight the
-	// row that becomes the head of a page now.
-	raised   *ui.Signal[*lift]
-	menus    menuSheet
-	swiped   *ui.Signal[string]
-	flight   *ui.Signal[head]
-	lamps    map[string]seenLamp
-	landed   func()
-	awake    awake
-	touched  ui.Point
-	felt     time.Time
-	noteOff  func()
-	noteUndo func() error
-	after    func(time.Duration, func()) func()
-	lay      *ui.Memo[appui.Layout]
-	// side is set for a phone on its side with large text. Pages have one
-	// column there, and sheets stay in the middle.
-	side  *ui.Memo[bool]
-	inbox *ui.Memo[Inbox]
-	folds *ui.Memo[folds]
-	// teamsOpen are the leads whose agents show on Home.
-	teamsOpen map[string]bool
-	lit       map[string]int
-	term      *terminals
+	raised      *ui.Signal[*lift]
+	menus       menuSheet
+	swiped      *ui.Signal[string]
+	flight      *ui.Signal[head]
+	lamps       map[string]seenLamp
+	landed      func()
+	awake       awake
+	touched     ui.Point
+	felt        time.Time
+	noteOff     func()
+	noteUndo    func() error
+	after       func(time.Duration, func()) func()
+	lay         *ui.Memo[appui.Layout]
+	side        *ui.Memo[bool]
+	inbox       *ui.Memo[Inbox]
+	folds       *ui.Memo[folds]
+	teamsOpen   map[string]bool
+	lit         map[string]int
+	term        *terminals
 
 	snap  Snapshot
 	links map[string]link
 	out   *outbox
 	sends sends
 
-	// talks are the conversations that the app holds, talkUses counts their
-	// use, and savedTalks are those on the device.
-	talks map[string]*talk
-	// stopped has the panes whose work got a Stop, and since when they worked.
-	stopped  map[[3]string]int64
-	attach   map[string]*attached
-	pictures talkPictures
-	// big are the pictures that fill the window, bigNow the one of them that
-	// shows, and bigFrom the places of pictures on the pages.
+	talks         map[string]*talk
+	stopped       map[[3]string]int64
+	attach        map[string]*attached
+	pictures      talkPictures
 	big           *ui.Signal[*bigPictures]
 	bigNow        *ui.Signal[string]
 	viewer        *bigState
@@ -212,20 +200,16 @@ type App struct {
 	talksDirty    bool
 	markdown      *markdown.Options
 	talkWarningAt int
-	// drafts are the texts in the message boxes, and flying the messages that
-	// left a queue and that no machine confirmed yet.
-	drafts map[string]*ui.Signal[string]
-	flying map[string]string
-	// notes are the notes on the lines of changes by reviewKey, also those on
-	// the device, and reviews the pages of changes that are open.
-	notes     map[string]reviewNotes
-	reviews   map[string]*reviewState
-	draftsOff func()
-	form      *newForm
-	known     stages
-	fs        *filing
-	tasks     tasks
-	seenAt    lastSeen
+	drafts        map[string]*ui.Signal[string]
+	flying        map[string]string
+	notes         map[string]reviewNotes
+	reviews       map[string]*reviewState
+	draftsOff     func()
+	form          *newForm
+	known         stages
+	fs            *filing
+	tasks         tasks
+	seenAt        lastSeen
 	asking
 }
 
@@ -308,25 +292,18 @@ func (a *App) View() {
 	c.Post(a.step)
 }
 
-// on makes the binding or the memo that calls it follow the app: it runs again
-// after each change and each new snapshot.
 func (a *App) on() { a.ver.Get() }
 
-// change runs fn, on the main thread, and shows what it changed.
 func (a *App) change(fn func()) {
 	fn()
 	a.ver.Update(func(n uint64) uint64 { return n + 1 })
 }
 
-// later runs fn on the main thread soon, as a change. It is safe on any
-// goroutine.
 func (a *App) later(fn func()) {
 	a.pending <- fn
 	a.redraw()
 }
 
-// soon runs fn on the main thread. It reads nothing again and shows no change,
-// so fn calls change when it has one. It is safe on any goroutine.
 func (a *App) soon(fn func()) {
 	if post := a.post.Load(); post != nil {
 		(*post)(fn)
@@ -373,9 +350,6 @@ func (a *App) step() {
 	a.look()
 }
 
-// beat moves the clock of the ages on: each second while the age of an agent
-// at work counts seconds, and else each quarter of a minute. It stops while the
-// app is out of sight.
 func (a *App) beat(c *ui.Context) {
 	var next func()
 	still := false
@@ -409,7 +383,6 @@ func (a *App) now() time.Time {
 // Settings are the settings in use. It is safe on any goroutine.
 func (a *App) Settings() Settings { return *a.set.Load() }
 
-// setSettings changes the settings and keeps them.
 func (a *App) setSettings(fn func(*Settings)) {
 	set := a.Settings()
 	fn(&set)
@@ -421,9 +394,6 @@ func (a *App) setSettings(fn func(*Settings)) {
 
 func (a *App) machineOf(name string) *Machine { return a.snap.machine(name) }
 
-// wide reports whether the window has the rail and shows a list beside the
-// page.
 func (a *App) wide() bool { return a.lay.Get().Nav != appui.NavTabs }
 
-// isWide is wide for a handler.
 func (a *App) isWide() bool { return a.lay.Peek().Nav != appui.NavTabs }

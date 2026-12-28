@@ -7,13 +7,11 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// picked is a text of the conversation from which the person takes a part.
 type picked struct {
 	text string
 	code bool
 }
 
-// holdText gives el, which shows text, the menu of a long press.
 func (a *App) holdText(el ui.Element, name string, text func() string, code bool, face func()) {
 	a.onHold(el, name, face, func() []act {
 		words := text()
@@ -30,13 +28,11 @@ func (a *App) holdText(el ui.Element, name string, text func() string, code bool
 	})
 }
 
-// talkHere is the conversation that shows.
 func (a *App) talkHere() *talk {
 	r, _ := a.peekTop()
 	return a.talks[r.key()]
 }
 
-// pickSheet shows a text whose parts the person can choose.
 func (a *App) pickSheet(t *talk) {
 	a.sheet(t.picks, "Select text", 0.86, func() {
 		now := t.pick.Peek()

@@ -17,8 +17,6 @@ const (
 	talkPictureWide  = 320
 )
 
-// talkPicture is a picture of a conversation, which the app reads from the
-// machine when its row shows.
 type talkPicture struct {
 	key    string
 	bitmap *ui.Bitmap
@@ -27,7 +25,6 @@ type talkPicture struct {
 	gone   bool
 }
 
-// talkPictures are the pictures used last, the newest at the end.
 type talkPictures []*talkPicture
 
 func (p *talkPictures) of(key string) *talkPicture {
@@ -74,7 +71,6 @@ type pictureFace struct {
 	w, h         float32
 }
 
-// talkPicture shows a picture small. A touch fills the window with it.
 func (a *App) talkPicture(t *talk, e appui.Entry, room func() float32) {
 	p := a.pictures.of(t.r.key() + "\x00" + e.ID)
 	id := t.pictureID(e.ID)
@@ -124,7 +120,6 @@ func (a *App) talkPicture(t *talk, e appui.Entry, room func() float32) {
 	})
 }
 
-// toolPictures are the pictures that the tools of a block gave back.
 func (a *App) toolPictures(t *talk, images []appui.Entry, end bool) {
 	if len(images) == 0 {
 		return
@@ -150,7 +145,6 @@ func (a *App) toolPictures(t *talk, images []appui.Entry, end bool) {
 
 func (t *talk) pictureID(entry string) string { return t.r.key() + "\x00" + entry }
 
-// talkPicturesOf are all pictures of a conversation, in its order.
 func (a *App) talkPicturesOf(t *talk) []bigPicture {
 	names := map[string]string{}
 	var out []bigPicture

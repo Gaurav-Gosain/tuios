@@ -52,7 +52,6 @@ func (b *receiptBack) Mark(machine string, p map[string]any) (string, error) {
 	return id, nil
 }
 
-// Snooze and Undo call Refresh after posting their UI callbacks.
 func (b *receiptBack) Refresh() { b.posted <- "mark" }
 
 func (b *receiptBack) attempt(call receiptAttempt) {
@@ -178,8 +177,6 @@ func (r *receiptRig) expect(ch <-chan string, want string) {
 	}
 }
 
-// Wait for the actual producer to finish posting. No frame or fake time
-// passes here, including when a slot opens in a full callback queue.
 func (r *receiptRig) post(key string) {
 	r.t.Helper()
 	n := len(r.a.pending)
@@ -194,7 +191,6 @@ func (r *receiptRig) post(key string) {
 	}
 }
 
-// Drain the asynchronous item read before taking a callback count.
 func (r *receiptRig) openMail(id string) {
 	r.t.Helper()
 	r.openItem(id)
@@ -214,8 +210,6 @@ func (r *receiptRig) openWriter() {
 	r.settle()
 }
 
-// Queue uses a conversation quote and the message box. Mail replies to
-// an Inbox item from a pane with no agent.
 func (r *receiptRig) sendFromPhone() {
 	r.t.Helper()
 	r.openWriter()
@@ -371,9 +365,6 @@ func (r *receiptRig) checkCalls(marks ...string) {
 	}
 }
 
-// A failed promotion at the start of step must not consume a callback
-// slot. The two real workers refill the first two slots as they open.
-// Both completions run in the same drain, before the next paint.
 func (r *receiptRig) fullFIFO(sendFirst bool) {
 	r.t.Helper()
 	a := r.a
@@ -438,8 +429,6 @@ func (r *receiptRig) fullFIFO(sendFirst bool) {
 	r.restored("i1")
 }
 
-// Advance ends in a 16 ms frame. Inspect the last frame before the
-// original deadline and the frame exactly at it.
 func (r *receiptRig) expire(n notice, due time.Time) {
 	r.t.Helper()
 	const frame = 16 * time.Millisecond

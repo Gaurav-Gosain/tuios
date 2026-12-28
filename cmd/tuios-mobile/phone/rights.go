@@ -134,8 +134,6 @@ func messageRight(harness string) string {
 	return "write"
 }
 
-// shortNotice is the longest notice that stays beside its button at a large
-// text size.
 const shortNotice = 12
 
 func (a *App) lookOnly(machine string, words func() string, grant func() appui.Grant) {

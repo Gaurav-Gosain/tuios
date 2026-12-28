@@ -32,15 +32,12 @@ type asking struct {
 	away      *ui.Signal[bool]
 	foot      *ui.Signal[float32]
 	askLift   *ui.Signal[trayLift]
-	// askCover is how much of the top of a pane the line of a question covers.
-	askCover *ui.Signal[trayLift]
-	writing  *ui.Signal[bool]
-	replying *ui.Signal[bool]
-	// saysWhy is the request for which the person opened the field for a
-	// reason. The field is open again when the card is built again.
-	saysWhy string
-	rescued map[string]rescue
-	first   *ui.Memo[string]
+	askCover  *ui.Signal[trayLift]
+	writing   *ui.Signal[bool]
+	replying  *ui.Signal[bool]
+	saysWhy   string
+	rescued   map[string]rescue
+	first     *ui.Memo[string]
 }
 
 func newAsking() asking {
@@ -506,11 +503,8 @@ func (a *App) leftWords(r Row, now string) []*ui.Signal[string] {
 	return out
 }
 
-// rescue is a reason that went to the message box because its request closed.
 type rescue struct{ words, was, now string }
 
-// giveBack returns the words of a request that is open again, when nobody
-// changed the message box since.
 func (a *App) giveBack() {
 	for k, moved := range a.rescued {
 		p := strings.Split(strings.TrimPrefix(k, replyMark), "\x00")

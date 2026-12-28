@@ -11,12 +11,8 @@ import (
 
 const keptSeen = "seen"
 
-// seenStep is how far the last answer of a connected machine moves before the
-// app writes it again.
 const seenStep = time.Minute
 
-// lastSeen is when each machine last answered, by its name, and what of it is
-// on the device.
 type lastSeen struct{ at, kept map[string]time.Time }
 
 func loadSeen(h Hooks) lastSeen {
@@ -28,8 +24,6 @@ func loadSeen(h Hooks) lastSeen {
 	return l
 }
 
-// noteSeen gives each machine of the snapshot the time of its last answer, and
-// keeps the times for the next start of the app.
 func (a *App) noteSeen() {
 	l := &a.seenAt
 	a.snap.Machines = slices.Clone(a.snap.Machines)
@@ -55,8 +49,6 @@ func (a *App) noteSeen() {
 	}
 }
 
-// lastSeen says when a machine that is away last answered, or nothing when it
-// is not away or never answered.
 func (a *App) lastSeen(m Machine) string {
 	if m.Status.State != dc.TransportDown || m.Seen.IsZero() {
 		return ""

@@ -66,8 +66,6 @@ type ItemText struct {
 	Next string
 }
 
-// askedBy says who asks with the name of the pane. The daemon sends the program
-// and the id of the pane, and no person knows a pane by its id.
 func askedBy(who, name string) string {
 	program, _, ok := strings.Cut(who, "pane ")
 	if name = strings.TrimSpace(name); !ok || name == "" {

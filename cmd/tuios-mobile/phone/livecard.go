@@ -414,8 +414,6 @@ func quietWords(at int64, loc *time.Location) string {
 	return "No news since " + time.Unix(0, at).In(loc).Format("15:04")
 }
 
-// silent is when the agent said something last, or 0 while there is news of it.
-// An agent whose helpers work is silent itself, and that is no news to tell.
 func (f followed) silent() int64 {
 	if runningHelpers(f.r.Agent) > 0 {
 		return 0
@@ -423,7 +421,6 @@ func (f followed) silent() int64 {
 	return f.r.Agent.QuietSince
 }
 
-// runningHelpers is how many helpers work inside the agent.
 func runningHelpers(ag *dc.Agent) int {
 	n := 0
 	for _, h := range ag.SubagentList {

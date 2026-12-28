@@ -54,8 +54,6 @@ func (y *typist) opens(what string) {
 	}
 }
 
-// lands types a word and gives the pane that got it. That pane must be on the
-// screen.
 func (y *typist) lands(word string) string {
 	y.t.Helper()
 	y.tt.Type("echo " + word)

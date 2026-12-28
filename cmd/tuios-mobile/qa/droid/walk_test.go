@@ -65,15 +65,12 @@ var steps = []step{
 	{"crowd", true, (*walk).crowd},
 }
 
-// lentSteps are the steps for the device of a person. The quick part ends with
-// "close-pane". What only a real device can show comes next.
 var lentSteps = []string{
 	"start", "pair", "pane", "close-pane",
 	"feel", "gestures", "long-press", "pinch", "motion", "tabs", "search", "home-views", "answer", "agent-states", "conversation", "terminal-scroll", "terminal-select",
 	"turn", "new-agent", "files", "file-scroll", "address", "back", "link-lost", "more", "crowd",
 }
 
-// smokeSteps show in a few minutes that the app works on a slow emulator.
 var smokeSteps = []string{"start", "pair", "answer", "pane", "back"}
 
 func named(names []string) []step {
@@ -84,7 +81,6 @@ func named(names []string) []step {
 	return out
 }
 
-// plan returns the steps to go.
 func plan(lent, full bool) []step {
 	var out []step
 	if !lent {
@@ -102,8 +98,6 @@ func plan(lent, full bool) []step {
 	return named(names)
 }
 
-// part returns one half of the full walk, for a runner with little time. Both
-// halves start with the steps that the others need.
 func part(all []step, which string) []step {
 	cut := slices.IndexFunc(all, func(s step) bool { return s.name == "long-press" })
 	switch {
@@ -198,8 +192,6 @@ func (w *walk) start() {
 	}
 }
 
-// dumps saves what Android says about the windows and layers while the app
-// rests. It names other apps, so a lent device never does this.
 func (w *walk) dumps() {
 	w.t.Helper()
 	time.Sleep(10 * time.Second)
@@ -214,14 +206,8 @@ func (w *walk) dumps() {
 	}
 }
 
-// emulatorHost is the address of the computer that runs the emulator, seen
-// from the emulator.
 const emulatorHost = "10.0.2.2"
 
-// camera says no when Android asks for the camera, and then allows it in the
-// settings of the device. The page must help after both. While the camera
-// shows, the screen never rests and Android gives no elements, so a picture is
-// all that there is of it. The camera is off again for the steps after this.
 func (w *walk) camera() {
 	if strings.TrimSpace(w.shell("pm has-feature android.hardware.camera.any || true")) != "true" {
 		w.t.Skip("this device has no camera")
@@ -292,7 +278,6 @@ func (w *walk) addMachine() {
 
 var sixDigits = regexp.MustCompile(`^\d{3} \d{3}$`)
 
-// address types an address where nothing answers. The page must say so.
 func (w *walk) address() {
 	w.root("More")
 	w.Tap("Add a machine")
@@ -312,12 +297,8 @@ func (w *walk) address() {
 	}
 }
 
-// badWords are words of a fault that a person must never see.
 var badWords = regexp.MustCompile(`(?i)not in this build|absolute path|unknown verb|nil pointer|invalid argument|unexpected end|(^|\s)error:`)
 
-// page waits until the screen is still, takes its picture and reads it for
-// faults. typing says that a keyboard on the screen is what the person asked
-// for.
 func (w *walk) page(name string, typing bool) []Node {
 	w.t.Helper()
 	time.Sleep(900 * time.Millisecond)
@@ -341,14 +322,12 @@ func (w *walk) page(name string, typing bool) []Node {
 	return nodes
 }
 
-// root goes back until the main screens are in reach, and opens one.
 func (w *walk) root(tab string) {
 	w.t.Helper()
 	w.tab(tab)
 	w.top()
 }
 
-// tab opens a tab and leaves the page as the tab shows it.
 func (w *walk) tab(tab string) {
 	w.t.Helper()
 	w.Open()
@@ -365,8 +344,6 @@ func (w *walk) tab(tab string) {
 	w.t.Fatalf("Back does not lead to the tab %s", tab)
 }
 
-// press touches a tab, and touches it again when the screen stays the same. An
-// app that just started on a slow emulator does not take the first touch.
 func (w *walk) press(n Node) {
 	w.t.Helper()
 	before, _ := w.Screen()
@@ -379,8 +356,6 @@ func (w *walk) press(n Node) {
 	}
 }
 
-// top leaves the pages that a tab still had open. A tablet shows the tabs beside
-// them.
 func (w *walk) top() {
 	w.t.Helper()
 	for range 6 {
@@ -400,7 +375,6 @@ func (w *walk) prefix(label string) Node {
 	})
 }
 
-// shop opens the terminals of the project, with one pane in front.
 func (w *walk) shop(name string) {
 	w.t.Helper()
 	w.root("Projects")
@@ -412,7 +386,6 @@ func (w *walk) shop(name string) {
 	w.terminal(name)
 }
 
-// shopFar is shop for a pane that is not in the part of the row that shows.
 func (w *walk) shopFar(name string) {
 	w.t.Helper()
 	w.root("Projects")
@@ -497,8 +470,6 @@ func (w *walk) until(what string, within time.Duration, ok func() bool) time.Dur
 	return time.Since(began)
 }
 
-// closePane closes a pane here and then one on the machine. The other side must
-// follow within a second.
 func (w *walk) closePane() {
 	for _, name := range []string{"gamma", "delta"} {
 		w.m.open(name)
@@ -600,7 +571,6 @@ func (w *walk) agentStates() {
 	w.page("agent-done", false)
 }
 
-// writer opens the conversation of an agent that has talked for a while.
 func (w *walk) writer() {
 	w.t.Helper()
 	const turns = 40
@@ -621,14 +591,12 @@ func (w *walk) writer() {
 	w.See(fmt.Sprintf("Answer %d", turns), 20*time.Second)
 }
 
-// note writes a measurement in the report.
 func (w *walk) note(format string, args ...any) {
 	line := fmt.Sprintf(format, args...)
 	w.t.Log(line)
 	w.felt = append(w.felt, "- "+line)
 }
 
-// fling scrolls a part of the screen up and down, and notes the frames.
 func (w *walk) fling(what string, at Rect) {
 	w.t.Helper()
 	x := at.X1 + (at.X2-at.X1)*2/3
@@ -648,8 +616,6 @@ func (w *walk) fling(what string, at Rect) {
 	w.note("Screen while the %s moves: %s. After 4 s of rest: %s", what, moving, w.rate())
 }
 
-// crowd measures the scroll of Home with thirty agents, and of a pane with much
-// output. It is the last step, because its panes stay.
 func (w *walk) crowd() {
 	for i := range 30 {
 		name := fmt.Sprintf("agent%02d", i+1)
@@ -668,15 +634,12 @@ func (w *walk) crowd() {
 	w.memory("with 30 agents and 20000 lines")
 }
 
-// allRows opens the group of Home that shows only its first rows.
 func (w *walk) allRows() {
 	w.t.Helper()
 	w.TapNode(w.Find("the button for the other rows", 5*time.Second, func(n Node) bool { return n.Press && strings.HasSuffix(n.Text, " more") }))
 	time.Sleep(time.Second)
 }
 
-// feel measures what a hand feels: even frames while things move, what the
-// keyboard is told, and the short buzz of a long press.
 func (w *walk) feel() {
 	w.memory("before scrolling")
 	w.writer()
@@ -737,7 +700,6 @@ func (w *walk) feel() {
 	w.memory("after scrolling, New, a menu and Settings")
 }
 
-// rate says how often the screen draws now, and what Android allows the app.
 func (w *walk) rate() string {
 	out, _ := w.try("shell", "dumpsys SurfaceFlinger | grep -E 'renderRate=|displayManagerPolicy='")
 	rate, most := renderRate.FindStringSubmatch(out), allowedRate.FindStringSubmatch(out)
@@ -752,12 +714,8 @@ var (
 	allowedRate = regexp.MustCompile(`render=\[[\d.]+ Hz, ([\d.]+) Hz\]`)
 )
 
-// gestures moves things with a finger: a row to the side, and a sheet down.
 var digits = regexp.MustCompile(`\d+`)
 
-// settle waits until the words of two screens after each other are the same. An
-// emulator without a graphics card draws a few frames in a second, so a new
-// page takes a while there. Clocks do not count.
 func (w *walk) settle() {
 	last := "?"
 	for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
@@ -773,11 +731,8 @@ func (w *walk) settle() {
 	}
 }
 
-// paneMemory is the most that the first panes may cost, in MB. They cost 77 when
-// each kept a picture of its round corners, and 5 without.
 const paneMemory = 35
 
-// memory notes and returns what the app holds, in MB.
 func (w *walk) memory(when string) int {
 	out := w.shell("dumpsys", "meminfo", pkg)
 	name := "memory-" + strings.Join(strings.FieldsFunc(when, func(r rune) bool { return r == ' ' || r == ',' }), "-") + ".txt"
@@ -800,7 +755,6 @@ func megabytes(kb string) int {
 
 var memoryPart = regexp.MustCompile(`(?m)^\s+(Java Heap|Native Heap|Code|Graphics|Private Other|System):\s+(\d+)`)
 
-// memoryParts returns the classes of the App Summary.
 func memoryParts(out string) []string {
 	var parts []string
 	for _, m := range memoryPart.FindAllStringSubmatch(out, -1) {
@@ -809,8 +763,6 @@ func memoryParts(out string) []string {
 	return parts
 }
 
-// builder is an agent at work. Its state ends after a while, so each step that
-// needs it says it again.
 func (w *walk) builder() {
 	w.t.Helper()
 	w.m.open("builder", "sh", "-c", "sleep 3600")
@@ -863,7 +815,6 @@ func (w *walk) gestures() {
 	}
 }
 
-// search looks for an agent, a project and a setting.
 func (w *walk) search() {
 	w.builder()
 	w.root("Home")
@@ -910,16 +861,12 @@ func (w *walk) conversation() {
 	w.page("talk-end", false)
 }
 
-// scroll drags over the middle of the screen: 1 shows what is above, -1 what is
-// below.
 func (w *walk) scroll(way int) {
 	x, y, by := w.width*2/3, w.high/2, w.high/5*way
 	w.Drag(x, y-by, x, y+by, 250*time.Millisecond)
 	time.Sleep(700 * time.Millisecond)
 }
 
-// scrollIn drags in the middle of an element: 1 shows what is above, -1 what is
-// below.
 func (w *walk) scrollIn(at Rect, way int) {
 	x, y := at.center()
 	by := (at.Y2 - at.Y1) / 3 * way
@@ -985,7 +932,6 @@ func (w *walk) turn() {
 	}
 }
 
-// longPress holds each kind of thing for a second. Something must happen.
 func (w *walk) longPress() {
 	for _, c := range []struct {
 		name, tab string
@@ -1058,7 +1004,6 @@ func (w *walk) newAgent() {
 	w.Key("BACK")
 }
 
-// folder opens the folder kinds of the project.
 func (w *walk) folder() {
 	w.t.Helper()
 	w.root("Projects")
@@ -1070,15 +1015,12 @@ func (w *walk) folder() {
 	w.Find("a file of the folder", 15*time.Second, func(n Node) bool { return n.Press && strings.HasPrefix(cmp.Or(n.Text, n.Desc), "book.ipynb, ") })
 }
 
-// listed reports whether the list of the folder is on the screen, and the
-// middle of it. On a tablet a file opens beside it.
 func (w *walk) listed() (int, bool) {
 	n, _, err := w.look(0, func(n Node) bool { return n.Press && strings.HasSuffix(cmp.Or(n.Text, n.Desc), " ago") })
 	x, _ := n.At.center()
 	return x, err == nil
 }
 
-// leave goes back from a file to the list.
 func (w *walk) leave() {
 	if _, ok := w.listed(); !ok {
 		w.Key("BACK")
@@ -1086,7 +1028,6 @@ func (w *walk) leave() {
 	}
 }
 
-// row finds the row of a file and drags the list until it shows.
 func (w *walk) row(name string) (Node, bool) {
 	is := func(n Node) bool {
 		return n.Press && strings.HasPrefix(cmp.Or(n.Text, n.Desc), name+", ") && n.At.Y2 < w.high-w.high/12
@@ -1158,7 +1099,6 @@ func (w *walk) fileScroll() {
 	}
 }
 
-// alike reports whether two pictures show the same in their middle part.
 func (w *walk) alike(one, two string) bool {
 	w.t.Helper()
 	var parts [2][]byte
@@ -1180,7 +1120,6 @@ func (w *walk) alike(one, two string) bool {
 	return bytes.Equal(parts[0], parts[1])
 }
 
-// below finds a row of a long page and drags the page until it shows.
 func (w *walk) below(label string) (Node, bool) {
 	w.t.Helper()
 	is := func(n Node) bool {
@@ -1236,7 +1175,6 @@ func (w *walk) more() {
 	w.page("settings-dark", false)
 }
 
-// backs opens pages over each other. Each Back must show the page before.
 func (w *walk) backs() {
 	w.root("Projects")
 	seen := [][]Node{w.page("back-0", false)}
@@ -1260,7 +1198,6 @@ func (w *walk) backs() {
 	w.page("back-by-swipe", false)
 }
 
-// motion opens and closes each kind of thing on a clip of its own.
 func (w *walk) motion() {
 	for _, c := range []struct{ name, tab, label string }{
 		{"sheet-new", "Home", "New"},
@@ -1292,8 +1229,6 @@ func (w *walk) motion() {
 
 var noteFacts = regexp.MustCompile(`key=(\S+?):? .*?channel=(\S+).*?flags=(\S+)`)
 
-// notes reads the notifications of the app that Android shows now. The live
-// card has a channel of its own, and the header of a group is not one of them.
 func notes(dump string) (questions, live []string) {
 	seen := map[string]bool{}
 	for line := range strings.Lines(dump) {
@@ -1319,8 +1254,6 @@ func (w *walk) notes() (questions, live []string) {
 	return notes(w.shell("dumpsys", "notification", "--noredact"))
 }
 
-// notify turns the notifications on, leaves the app and lets an agent ask. It
-// looks at the shade and at the lock screen, so it is not for a lent device.
 func (w *walk) notify() {
 	w.builder()
 	w.root("Home")
@@ -1385,8 +1318,6 @@ func (w *walk) notify() {
 	w.eventually("the live card goes when the work ends", 30*time.Second, func() bool { _, live := w.notes(); return len(live) == 0 })
 }
 
-// cards shows each form of the live card in the shade, closed and open. A closed
-// card has one row, so its facts need a sign between them.
 func (w *walk) cards() {
 	w.builder()
 	w.root("Home")
@@ -1435,8 +1366,6 @@ func (w *walk) cards() {
 	w.m.agent("builder", "done", "", "The shop is ready")
 }
 
-// shade takes a picture of the closed card and of the open one. With row, the
-// closed card must say it.
 func (w *walk) shade(name, row string) {
 	w.t.Helper()
 	w.Key("HOME")
@@ -1461,8 +1390,6 @@ func (w *walk) shade(name, row string) {
 	w.Shot(name + "-open")
 }
 
-// lockScreen lets an agent ask while the screen is off and locked. The locked
-// screen names the agent. Behind a PIN it does not show the command.
 func (w *walk) lockScreen(lock string) {
 	const pin = "2580"
 	name, command := "nightly-"+lock, "go build ./..."
@@ -1504,7 +1431,6 @@ func (w *walk) lockScreen(lock string) {
 	}
 }
 
-// eventually is until, and the step goes on when it fails.
 func (w *walk) eventually(what string, within time.Duration, ok func() bool) {
 	w.t.Helper()
 	for end := time.Now().Add(within); !ok(); time.Sleep(200 * time.Millisecond) {
@@ -1549,5 +1475,4 @@ func (w *walk) linkLost() {
 	w.page("link-back", false)
 }
 
-// film records a clip. A long one takes less room.
 func (w *walk) film(name string, long bool) func() { return w.Record(name, long) }

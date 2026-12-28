@@ -15,9 +15,6 @@ const (
 	MonoFont = "tuios Mono"
 )
 
-// tone holds the colours of the app. Each follows the light or the dark look
-// of the window and the set of colours that the person picked (Settings.Colors)
-// by itself, so no view reads the theme. themeOf says what each is.
 var tone = struct {
 	Ground, Pane, Raised, Sheet, Well s.Color
 	Text, Text2, Text3                s.Color
@@ -45,8 +42,6 @@ func col(c color.Color) s.Color {
 	return s.RGBA(n.R, n.G, n.B, float32(n.A)/255)
 }
 
-// themeOf is the MyGo theme for the controls that the app takes from MyGo, and
-// for the colours of tone.
 func themeOf(grey, dark bool) *ui.Theme {
 	t, k := ui.LightTheme(), appui.PhoneTokens(grey, dark)
 	if dark {
@@ -61,8 +56,6 @@ func themeOf(grey, dark bool) *ui.Theme {
 	return t
 }
 
-// font is the type of the app: names, buttons, fields and the text of an
-// agent are Body, the line under a name is Line, and nothing is under Tab.
 var font = struct {
 	Title, Card, Sheet, Empty, Name, Body, Button, Line, Section, Small, Tab, Header, Command appui.Font
 }{
@@ -72,36 +65,23 @@ var font = struct {
 	Tab: appui.Font{Size: 11, Line: 14, Weight: 500}, Header: appui.Font{Size: 17, Line: 22, Weight: 600}, Command: appui.PhoneType.Command,
 }
 
-// touch is the least size of what a finger touches.
 const touch = 44
 
 const (
 	leastScale = 0.85
 	mostScale  = 2
-	// largeText is the text size from which a name takes two lines in place
-	// of dots.
-	largeText = 1.25
-	// cramped is the text size from which a low sheet has no room for the
-	// actions beside its rows.
-	cramped = 1.15
-	// hugeText is the text size from which what stands side by side goes
-	// under each other.
-	hugeText = 1.5
+	largeText  = 1.25
+	cramped    = 1.15
+	hugeText   = 1.5
 )
 
-// fewLetters reports whether a line across a page this wide holds only a few words
-// at this text size.
 func fewLetters(width, scale float32) bool { return width > 0 && width < 300*scale }
 
-// textScale is how many times larger the person wants text, by the setting of
-// the device. Call it in a view: what it returns follows the setting.
 func textScale() func() float32 {
 	c := ui.Current()
 	return func() float32 { return min(max(c.Preferences().TextScale, leastScale), mostScale) }
 }
 
-// textSize is the size of f on this device. Titles are large already, so they
-// grow less, and the words of the tabs a little.
 func textSize(f appui.Font) func() float32 {
 	scale := textScale()
 	return func() float32 {
@@ -116,18 +96,14 @@ func textSize(f appui.Font) func() float32 {
 	}
 }
 
-// face is the look of a text in a role of the type. Every text takes its size
-// from here or from monoFace, never from a number.
 func face(f appui.Font) s.Attr {
 	return s.Of(s.Font(UIFont), s.FontSize(textSize(f)), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight), s.FontFeatures("cv11, ss01"))
 }
 
-// monoFace is face in the font of the terminal.
 func monoFace(f appui.Font) s.Attr {
 	return s.Of(s.Font(MonoFont), s.FontSize(textSize(f)), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight))
 }
 
-// shortLine keeps a text on one line that ends in dots. A large text takes two.
 func shortLine() s.Attr {
 	scale := textScale()
 	large := func() bool { return scale() >= largeText }
@@ -139,13 +115,11 @@ func shortLine() s.Attr {
 	}))
 }
 
-// inputHeight is the height of a text field of one line, and least or more.
 func inputHeight(least float32) func() s.Length {
 	size := textSize(font.Body)
 	return func() s.Length { return s.Px(max(least, size()*1.35+22)) }
 }
 
-// txt is a text in a role of the type. It wraps.
 func txt[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
 	el := ui.Text(v).Style(face(f), s.TextColor(c))
 	if Drawn != nil {
@@ -186,18 +160,14 @@ func withMark(el ui.Element, as Mark) ui.Element {
 // line of it. The checks of the frames use it.
 var Drawn func(el ui.Element, words func() string, line func() float32)
 
-// line is a text that stays on one line and ends in dots.
 func line[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
 	return txt(v, f, c).Style(shortLine())
 }
 
-// pathLine is a path on one line. When it is too long it is cut in its middle, so
-// that its start and its last folders show.
 func pathLine[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
 	return withMark(txt(v, f, c).Style(s.SingleLine(true), s.MaxLines(1)).TruncateMiddle(), MarkPath)
 }
 
-// mono is a text in the font of the terminal.
 func mono[V ui.StringValue](v V, f appui.Font, c s.Color) ui.Element {
 	el := ui.Text(v).Style(monoFace(f), s.TextColor(c))
 	if Drawn != nil {

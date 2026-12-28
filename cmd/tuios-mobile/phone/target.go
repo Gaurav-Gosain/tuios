@@ -144,8 +144,6 @@ const ifSession = "if_session_id"
 
 var hasNoWayBack = []string{"kill-session", "release-task", "finish-task", "block-task", "remove-task", "cancel-queued"}
 
-// conditions says whether the machine of t compares when it runs verbs. An older
-// one does not, and gets no verb whose effect stays.
 func (a *App) conditions(t Target, verbs ...string) (bool, error) {
 	knows, err := a.B.Conditions(t)
 	stays := slices.ContainsFunc(verbs, func(v string) bool { return slices.Contains(hasNoWayBack, v) })
@@ -189,7 +187,6 @@ func (a *App) actOn(t Target, verb string, params map[string]any) (Target, error
 	return now, err
 }
 
-// onCard returns the card from the last conditional change for Undo.
 func (a *App) onCard(t Target, c *appui.Card, steps []appui.VerbCall) (*appui.Card, error) {
 	var result *appui.Card
 	var card dc.Task

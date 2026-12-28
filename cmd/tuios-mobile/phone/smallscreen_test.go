@@ -13,7 +13,6 @@ import (
 
 var aSmallPhone = device{"small", 320, 568, 20, 0, 0, 0}
 
-// overTabs fails when the button name is not whole over the tabs.
 func overTabs(t *testing.T, r *rig, name string, high float32) {
 	t.Helper()
 	i, ok := r.AccessNamed(name)

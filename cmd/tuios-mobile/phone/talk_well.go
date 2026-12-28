@@ -12,15 +12,12 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
-// wellLines is how many lines an open step shows. All of them are on the page of
-// the step.
 const wellLines = 12
 
 func panel(content func()) ui.Element {
 	return column(s.Margin(0, 0, 10, stepIndent), s.Radius(14), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
 }
 
-// wideText keeps wide lines whole: they move sideways, and the page does not.
 func wideText(content func()) {
 	withMark(ui.Column().Style(columnStyle, s.Overflow(s.ScrollX)), MarkWide).Children(func() {
 		ui.Column().Style(columnStyle, s.NoShrink(true), s.MinWidth(s.Percent(100)), s.PaddingY(12)).Selectable().Children(content)
@@ -49,7 +46,6 @@ func (a *App) wellCopy(text string) {
 	tap("Copy", func() { a.copy(text) }).Style(s.Size(s.Px(touch)), s.Radius(12), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("copy", 18, tone.Text2) })
 }
 
-// liveWell shows the command that runs, unless the words say it already.
 func (a *App) liveWell(st *appui.Step, w said) {
 	if st.Diff != nil && len(st.Diff.Hunks) > 0 {
 		panel(func() { wideText(func() { diffLines(st.Diff, wellLines) }) }).AccessHidden(true)
@@ -84,8 +80,6 @@ func codeLine(text string, clr s.Color) {
 
 var errorLine = regexp.MustCompile(`^\s*(--- FAIL|FAIL|error|Error|panic:|E  |[^\s:]+\.\w+:\d+(:\d+)?: )`)
 
-// outputLine is a line of what a command wrote, with what passed in green and,
-// after a failure, what went wrong in red.
 func outputLine(l string, failed bool) {
 	outputText(l, failed).Style(s.NoWrap(true), s.PaddingX(16), s.MinHeight(fontCode.Line))
 }
@@ -104,7 +98,6 @@ func outputText(l string, failed bool) ui.Element {
 	return mono(l, fontCode, tone.Text2)
 }
 
-// stepWell is an open step.
 func (a *App) stepWell(t *talk, key string, at *talkRow) {
 	st := &at.steps[len(at.steps)-1]
 	full := func() { a.openStep(t, key) }
@@ -160,7 +153,6 @@ func thoughts(steps []appui.Step, clr s.Color) {
 	})
 }
 
-// outputOf is what a step gave back, whole and from its first error on.
 func outputOf(st *appui.Step) (all, from string) {
 	if st.Result == nil {
 		return "", ""
@@ -221,7 +213,6 @@ func (a *App) outputWell(t *talk, st *appui.Step, full func()) {
 	}
 }
 
-// fileRow is a file that an agent read. A touch opens it.
 func (a *App) fileRow(t *talk, st *appui.Step) {
 	name := stepFile(st)
 	at := a.filePath(t, name)
@@ -240,8 +231,6 @@ func (a *App) fileRow(t *talk, st *appui.Step) {
 	tap("Open "+name, func() { a.openTalkFile(t, at) }).Style(style).Children(content)
 }
 
-// filePath is the whole path of a file that the agent of t named, or nothing
-// when the app cannot open it.
 func (a *App) filePath(t *talk, name string) string {
 	if a.Hooks.Files == nil || name == "" {
 		return ""

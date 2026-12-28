@@ -32,18 +32,12 @@ type asked struct {
 	queue        *AskQueue
 	read         *askRead
 	sizes        *askSizes
-	// pane is set for a question over the terminals. Its pane can lose its
-	// connection before the machine does.
-	pane bool
-	// writes is set while the box for the answer has the focus.
-	writes *ui.Signal[bool]
-	// toWrite makes the next box for the answer take the focus.
-	toWrite bool
-	// arm is the first press of a request that needs two, as a.risk has it.
-	arm string
+	pane         bool
+	writes       *ui.Signal[bool]
+	toWrite      bool
+	arm          string
 }
 
-// up reports whether an answer to r can arrive now.
 func (q *asked) up(r Row) bool {
 	if !q.a.connected(r.Machine) {
 		return false
@@ -258,11 +252,8 @@ func (q *asked) press(id, mark string) {
 	q.sent(r.Row, v)
 }
 
-// againFor is how long the first press of a request that needs two counts.
 const againFor = 30 * time.Second
 
-// unarm forgets the first press arm, so that a person who left the request
-// presses twice again.
 func (a *App) unarm(arm string) {
 	if arm != "" && a.risk == arm {
 		a.change(func() { a.risk = "" })
@@ -511,8 +502,6 @@ func riskBox(lines []string) ui.Element {
 	})
 }
 
-// risks says why a request can do harm. It stands with the buttons, so that no
-// long command takes it off the screen while an answer is in reach.
 func (q *asked) risks() {
 	lines := func() string {
 		q.a.on()
@@ -540,7 +529,6 @@ func code(text string) {
 	well(func() { mono(strings.ReplaceAll(text, "\t", "    "), font.Command, tone.Text).Selectable() })
 }
 
-// codeOf shows what a request asks for, a shell command in colors.
 func codeOf(it *dc.AttentionItem, text string) {
 	if !runs(it) || strings.TrimSpace(text) == "" {
 		code(text)
@@ -636,8 +624,6 @@ func (q *asked) replyKind() replyKind {
 	return replyMessage
 }
 
-// reply is the box for the words of an answer. An answer cannot wait for a lost
-// machine, so then the box goes away, but never under words that the person wrote.
 func (q *asked) reply(leave func()) {
 	a := q.a
 	ui.DynamicOn(q.replyTo, func(to replyTo) {
@@ -906,11 +892,8 @@ func (a *App) noteAt(r Row) string {
 	return a.Ended(r)
 }
 
-// quietLeast is how long an agent at work says nothing before the app says so.
 const quietLeast = 2 * time.Minute
 
-// quietNote is what the app says about an agent at work without news: that its
-// helpers work, or for how long there is no news.
 func (a *App) quietNote(r Row) string {
 	if w := a.helping(r); w != "" {
 		return w
@@ -919,7 +902,6 @@ func (a *App) quietNote(r Row) string {
 	return silence(a.now(), r.Agent.QuietSince)
 }
 
-// helping says how many work for the agent, inside it and in other panes.
 func (a *App) helping(r Row) string {
 	n := runningHelpers(r.Agent)
 	for _, h := range a.helpers(pageOf(routeTalk, r)) {

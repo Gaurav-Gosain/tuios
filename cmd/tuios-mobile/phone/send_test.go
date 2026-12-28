@@ -14,7 +14,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// sendBack is a machine whose queue does what the test says.
 type sendBack struct {
 	Backend
 	mu    sync.Mutex
@@ -90,7 +89,6 @@ func (r *sendRig) add(text string) string {
 	return id
 }
 
-// until runs the app until ok.
 func (r *sendRig) until(what string, ok func() bool) {
 	r.t.Helper()
 	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {

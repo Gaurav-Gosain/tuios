@@ -34,22 +34,16 @@ func WatchLabels() (seen *Labels, stop func()) {
 	return seen, func() { phone.Drawn = nil }
 }
 
-// slack is the part of a point that rounding takes.
 const slack = 1
 
-// rowHigh is the height from which a thing to press is a card with its own text,
-// and not a button.
 const rowHigh = 90
 
 var pressed = []ui.AccessRole{ui.RoleButton, ui.RoleMenuButton, ui.RoleSwitch, ui.RoleTab, ui.RoleMenuItem, ui.RoleMenuItemCheckBox, ui.RoleMenuItemRadio}
 
-// inside is the part of the width of b that lies over r.
 func inside(b, r ui.Rect) float32 {
 	return (min(b.X+b.W, r.X+r.W) - max(b.X, r.X)) / b.W
 }
 
-// inRow reports whether n follows another button of its height closely, as in a
-// row of choices that scrolls.
 func inRow(all []ui.AccessInfo, n ui.AccessInfo) bool {
 	b := n.UnclippedBounds
 	return slices.ContainsFunc(all, func(o ui.AccessInfo) bool {
@@ -59,7 +53,6 @@ func inRow(all []ui.AccessInfo, n ui.AccessInfo) bool {
 	})
 }
 
-// natural is the width that el takes with all the room it wants.
 func natural(el ui.Element) float32 {
 	w, _ := el.MeasureWithin(1e4, 1e4)
 	return w

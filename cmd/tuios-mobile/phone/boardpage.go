@@ -14,14 +14,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// cardKey is what a card drags: its key.
 type cardKey string
 
-// finishedShown is how many finished cards show before "Show more".
 const finishedShown = 8
 
-// boardPage is the task board: one column at a time on a phone, all of them on a
-// tablet.
 func (a *App) boardPage() {
 	t := &a.tasks
 	t.shown++
@@ -85,7 +81,6 @@ func (a *App) boardPage() {
 	a.sheetOver(t.adding, "Add a card", fixed("Add a card"), 0.78, a.addParts)
 }
 
-// tasksRead reports whether each connected machine gave its cards.
 func (a *App) tasksRead() bool {
 	for _, m := range a.snap.Machines {
 		if t := a.tasks.by[m.Name]; m.Up() && (t == nil || !t.got) {
@@ -95,12 +90,10 @@ func (a *App) tasksRead() bool {
 	return true
 }
 
-// empty reports whether no column has a card.
 func (b boardView) empty() bool {
 	return !slices.ContainsFunc(b[:], func(l []cardView) bool { return len(l) > 0 })
 }
 
-// first is the column to show first under the filter. See appui.Board.First.
 func (b boardView) first() appui.Column {
 	var full appui.Board
 	for col, l := range b {
@@ -109,7 +102,6 @@ func (b boardView) first() appui.Column {
 	return full.First()
 }
 
-// boardNotes say which machines do not give their cards, one line each.
 func (a *App) boardNotes() {
 	notes := ui.NewMemoFunc(func() []string {
 		a.on()
@@ -149,8 +141,6 @@ func (a *App) boardNotes() {
 	})
 }
 
-// manyInSheet shows one item in its place. For more of them it shows one line
-// that opens them in a sheet, so that they never push the page away.
 func (a *App) manyInSheet(items *ui.Memo[[]string], title string, words func(n int) string, show func(string)) {
 	each := func() { ui.For(items, func(x string) string { return x }, show) }
 	ui.Show(func() bool { return len(items.Get()) > 1 }, func() {
@@ -161,8 +151,6 @@ func (a *App) manyInSheet(items *ui.Memo[[]string], title string, words func(n i
 	}, each)
 }
 
-// cardsLookOnly says that this device may not change the cards of a machine,
-// with the way to allow it. It shows nothing when the device may.
 func (a *App) cardsLookOnly(machine string) {
 	a.lookOnly(machine, func() string {
 		a.on()
@@ -173,8 +161,6 @@ func (a *App) cardsLookOnly(machine string) {
 	}, func() appui.Grant { a.on(); return a.grantOf(machine, "write") })
 }
 
-// noTasks is the board without a card. It leads to what comes first: a machine,
-// a machine that answers, or a card.
 func (a *App) noTasks() {
 	part := func(title, words string, do func()) func() {
 		return func() {
@@ -191,8 +177,6 @@ func (a *App) noTasks() {
 		})
 }
 
-// boardChip is a small round choice: a project, or the agent harness with its
-// agents.
 func boardChip(label, harness string, on func() bool, fn func()) ui.Element {
 	fg := func() s.Color {
 		if on() {
@@ -216,7 +200,6 @@ func boardChip(label, harness string, on func() bool, fn func()) ui.Element {
 	})
 }
 
-// filterChoice is a project or a team that the board can show alone.
 type filterChoice struct {
 	taskFilter
 	name, harness string
@@ -255,7 +238,6 @@ func (a *App) filterChoices() []filterChoice {
 	return out
 }
 
-// boardFilters are the projects and the teams beside the title of a tablet.
 func (a *App) boardFilters() {
 	f := a.tasks.filter
 	choices := ui.NewMemoFunc(a.filterChoices, slices.Equal)
@@ -269,7 +251,6 @@ func (a *App) boardFilters() {
 	})
 }
 
-// boardFilterButton is the same choice on a phone, as a menu.
 func (a *App) boardFilterButton() {
 	f := a.tasks.filter
 	choices := ui.NewMemoFunc(a.filterChoices, slices.Equal)
@@ -314,8 +295,6 @@ func (a *App) writeCard() {
 	t.adding.Set(true)
 }
 
-// takesCards makes el a place to drop cards of the board: col lights up while a
-// card that can go there is over it.
 func (a *App) takesCards(el ui.Element, col appui.Column) ui.Element {
 	can := func(k cardKey) bool {
 		c, ok := a.cardOf(string(k))
@@ -344,14 +323,11 @@ func (a *App) dropsHere(col appui.Column) bool {
 	return a.tasks.held.Get() != "" && a.tasks.over.Get() == int(col)
 }
 
-// columnMin is the least width of a column. The board scrolls sideways where the
-// five do not fit.
 const (
 	columnMin = 226
 	columnGap = 10
 )
 
-// wideBoard is every column side by side.
 func (a *App) wideBoard(view *ui.Memo[boardView]) {
 	size, safe, scale := ui.Current().Size(), ui.Current().SafeArea(), textScale()
 	width := func() s.Length {
@@ -401,13 +377,10 @@ func (a *App) wideBoard(view *ui.Memo[boardView]) {
 	withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.Grow(1), s.Basis(0), s.Align(s.Stretch), s.Gap(columnGap), s.Padding(8, margin, 28, margin)), MarkWide).Children(columns)
 }
 
-// waitDot marks the column of what waits for the person.
 func waitDot() {
 	ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
 }
 
-// narrowBoard is one column with the names of all above it. A swipe goes to the
-// next.
 func (a *App) narrowBoard(view *ui.Memo[boardView]) {
 	t := &a.tasks
 	large := func() bool { return a.scale() >= hugeText }
@@ -454,7 +427,6 @@ func (a *App) narrowBoard(view *ui.Memo[boardView]) {
 	})
 }
 
-// dropWords say what letting go does now.
 func (a *App) dropWords() string {
 	c, ok := a.cardOf(a.tasks.held.Get())
 	over := a.tasks.over.Get()
@@ -469,9 +441,6 @@ func (a *App) dropWords() string {
 	return "Let go to move it to " + appui.Column(over).String()
 }
 
-// columnTab is the name of a column with its count. All five fit beside each
-// other, so a card can go to any of them at once. With large text they are as
-// wide as their names, and the row moves sideways.
 func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column, large bool) ui.Element {
 	t := &a.tasks
 	on := func() bool { return t.col.Get() == int(col) }
@@ -516,7 +485,6 @@ func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column, large bool) 
 	})
 }
 
-// columnCards are the cards of a column, below each other.
 func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end float32) {
 	list := ui.NewMemoFunc(func() []cardView {
 		l := view.Get()[col]
@@ -555,8 +523,6 @@ func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end 
 	})
 }
 
-// taskCard is a card. A touch opens its agent, or the card itself while it has
-// none. Held, it goes to another column.
 func (a *App) taskCard(v cardView) {
 	t := &a.tasks
 	open := func() {
@@ -621,7 +587,6 @@ func (a *App) taskCard(v cardView) {
 	})
 }
 
-// taskFace is what a card says: the work, its project, and its agent.
 func (a *App) taskFace(v cardView) {
 	column(s.Padding(12, 14, 14, 16), s.Gap(2)).Children(func() {
 		column(s.PaddingRight(40), s.Gap(1)).Children(func() {
@@ -650,17 +615,12 @@ func (a *App) taskFace(v cardView) {
 	})
 }
 
-// columnIcon is the sign of a column in a menu. No card goes to Needs you.
 var columnIcon = [...]string{"clipboard-paste", "bot", "", "file-pen", "check"}
 
-// movesTo are the columns that a person can put a card in.
 var movesTo = []appui.Column{appui.ColToDo, appui.ColWorking, appui.ColReview, appui.ColDone}
 
-// canDelete reports whether a card can go: not while an agent works on it.
 func canDelete(c appui.Card) bool { return c.Holder == nil || c.Column() == appui.ColDone }
 
-// cardActs are what a person can do with a card now. The answer to a question is
-// on the page of the question, so the menu only leads there.
 func (a *App) cardActs(key string) []act {
 	c, ok := a.cardOf(key)
 	if !ok {
@@ -700,8 +660,6 @@ func (a *App) cardActs(key string) []act {
 	return out
 }
 
-// carried is how a card looks under the finger. On a phone it is small and below
-// the finger, so that it leaves the name of the column in sight.
 func (a *App) carried() []s.Attr {
 	look := []s.Attr{s.Opacity(1), s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: tone.Shadow})}
 	if a.isWide() {
@@ -725,7 +683,6 @@ func (a *App) cardWork(v cardView) {
 	}
 }
 
-// cardSheet is all of a card, and what the person can do with it.
 func (a *App) cardSheet() {
 	t := &a.tasks
 	card := func() appui.Card {
@@ -823,8 +780,6 @@ func (a *App) cardSheet() {
 	})
 }
 
-// addParts is the sheet of a new card: the text, which stays over the keyboard,
-// and the projects.
 func (a *App) addParts() (stays, rest func()) {
 	t := &a.tasks
 	stays = func() {
@@ -863,7 +818,6 @@ func (a *App) addParts() (stays, rest func()) {
 	}
 }
 
-// noProjects is the list of projects without one, with the way to the first.
 func (a *App) noProjects() {
 	up := ui.NewMemoFunc(func() []string { a.on(); return a.upMachines("") }, slices.Equal)
 	column(s.Gap(12), s.Align(s.Start), s.PaddingY(8)).Children(func() {

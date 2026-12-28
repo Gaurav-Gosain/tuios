@@ -80,8 +80,6 @@ func drawTextLines(pt *ui.Painter, cell ui.Rect, run termview.Run) {
 	}
 }
 
-// drawCursor draws the shape that the program asks for. It says if that hides
-// the character in the cell.
 func drawCursor(pt *ui.Painter, cell ui.Rect, cur *termview.Cursor, paint s.Color) bool {
 	thick := max(2, cell.H/12)
 	switch cur.Shape {
@@ -96,7 +94,6 @@ func drawCursor(pt *ui.Painter, cell ui.Rect, cur *termview.Cursor, paint s.Colo
 	return false
 }
 
-// runAt is the character in column x of a line. A blank cell has none.
 func runAt(line termview.Line, x int) (termview.Run, bool) {
 	for _, run := range line.Runs {
 		at := x - run.Col

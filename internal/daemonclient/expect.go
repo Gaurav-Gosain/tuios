@@ -61,9 +61,6 @@ func ExpectFailed(err error) string {
 	return name
 }
 
-// forDaemon leaves expect out for a daemon that is older than it, because that
-// one refuses the whole verb for a parameter that it does not know. It leaves
-// out one without a condition too.
 func forDaemon(d *DaemonHandshake, params any) any {
 	p, ok := params.(map[string]any)
 	if !ok {

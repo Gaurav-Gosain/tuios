@@ -31,7 +31,6 @@ func menuOf(name, label string, build func(m *ui.Menu)) ui.Element {
 	return pops(iconButton(name, label, nil), build)
 }
 
-// pops makes el the button of a short menu that shows beside it.
 func pops(el ui.Element, build func(m *ui.Menu)) ui.Element {
 	return el.PopoverMenuButton(func(m *ui.Menu) {
 		menuLook(m)
@@ -115,9 +114,6 @@ func (st *stage) scratch(n int) bool {
 	return slices.ContainsFunc(st.ws, func(w dc.WindowRow) bool { return w.Workspace == n && w.Scratch })
 }
 
-// titlePage is the menu of the title. A screen with room for one pane has the
-// actions of the project there, and the other terminals in a step when they are
-// many.
 func (p *stagePart) titlePage() menuPage {
 	if !ui.Untrack(p.phone) {
 		return p.terminalsPage()
@@ -183,7 +179,6 @@ func (a *App) showSession(r Route) {
 	a.look()
 }
 
-// limit says what this device may not do on machine.
 func (a *App) limit(machine string) []menuRow {
 	g := a.lastGrantOf(machine, "write", "open")
 	if len(g.Missing) == 0 {
@@ -234,11 +229,6 @@ func (p *stagePart) splitPage(id string) menuPage {
 	return c
 }
 
-// panePage is the menu of a pane. The sheet of a phone has the actions of the
-// tray at its top, and a low one keeps the rest on a page of its own, so that
-// the sheet does not scroll. With large text a low one has a page for the actions
-// too. A tablet has buttons for them, or split when it has
-// no room.
 func (p *stagePart) panePage(id string, split bool) menuPage {
 	a, r := p.a, p.st.route(id)
 	look := a.viewOnly(r.Machine)
@@ -288,7 +278,6 @@ func (p *stagePart) panePage(id string, split bool) menuPage {
 	return c
 }
 
-// placeOf says which of the panes of the project id is.
 func (p *stagePart) placeOf(id string) string {
 	ws := p.a.panes(p.st)
 	i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == id })
@@ -365,9 +354,6 @@ func tabInk(on func() bool) func() s.Color {
 	}
 }
 
-// inSight keeps el whole in its row at while on. The tabs of the row get their
-// names and their buttons a moment later, so it looks again when they grow.
-// After that the person can move the row away.
 func inSight(el ui.Element, on func() bool, at *ui.ScrollState) {
 	c, turn, holds := ui.Current(), 0, false
 	show := func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) }
@@ -394,7 +380,6 @@ func inSight(el ui.Element, on func() bool, at *ui.ScrollState) {
 	}
 }
 
-// sightFor is how long a row of tabs settles after another tab is chosen.
 const sightFor = 1500 * time.Millisecond
 
 func tabRow(ground s.Color, tabs func(at *ui.ScrollState), attrs ...s.Attr) ui.Element {
@@ -604,8 +589,6 @@ func (p *stagePart) frameOf(id string) (arrange.Rect, bool) {
 	return r, ok
 }
 
-// underStrips is where the content of the chosen pane starts: under its title and
-// under lines such as the one of unsent text.
 func (p *stagePart) underStrips() float32 {
 	v := p.view.Get()
 	h := p.a.stripsOver(p.st.route(v.pane)) + v.tree.Frames(v.box)[v.pane].Y

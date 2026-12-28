@@ -62,12 +62,8 @@ type paneView struct {
 	find             paneFind
 	over             ui.Element
 	room             ui.Reader[ui.Insets]
-	// ahead is how much larger the pane gets in the move that it is in. The
-	// program gets the size at the end of a move, once.
-	ahead func() (w, h float32)
-	// slides says that the pane moves with the keyboard. Its program gets the
-	// size after that.
-	slides func() bool
+	ahead            func() (w, h float32)
+	slides           func() bool
 }
 
 func (a *App) paneView(r Route, chosen, alone func() bool) ui.Element {
@@ -272,7 +268,6 @@ func (v *paneView) say(txt string) {
 	}
 }
 
-// InsertText types what the input method gives.
 func (v *paneView) InsertText(txt string, _ bool, _, _ int) {
 	v.compose = ""
 	v.box.Repaint()
@@ -285,10 +280,8 @@ func (v *paneView) InsertText(txt string, _ bool, _, _ int) {
 	}
 }
 
-// Keyboard asks for a keyboard that changes nothing that the person types.
 func (v *paneView) Keyboard() (autocorrect, capitalize bool) { return false, false }
 
-// Compose shows text that the input method did not commit yet at the cursor.
 func (v *paneView) Compose(txt string, _ int, _ bool, _, _ int) {
 	v.compose = txt
 	if txt != "" {
@@ -297,10 +290,8 @@ func (v *paneView) Compose(txt string, _ int, _ bool, _, _ int) {
 	v.box.Repaint()
 }
 
-// EndComposition drops the text that is not committed.
 func (v *paneView) EndComposition() { v.Compose("", 0, false, 0, 0) }
 
-// TextInputState tells the input method where the cursor is.
 func (v *paneView) TextInputState() ui.TextInputState {
 	b, k := v.box.Bounds(), v.ps.caret
 	return ui.TextInputState{Caret: ui.Rect{X: b.X + k.X, Y: b.Y + k.Y, W: k.W, H: k.H}, Multiline: true}

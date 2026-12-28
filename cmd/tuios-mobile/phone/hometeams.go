@@ -12,17 +12,13 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// folds says which agents show under their lead on Home. All keys are of panes.
 type folds struct {
-	// under holds the agents that have no row of their own.
 	under map[string]bool
-	// teams are the leads that have a line for their agents.
 	teams map[string]teamCount
 }
 
 type teamCount struct{ all, asks, stopped, work, quiet int }
 
-// words say first what the person has to look at.
 func (n teamCount) words() string {
 	var out []string
 	if n.asks > 0 {
@@ -45,9 +41,6 @@ func (n teamCount) words() string {
 
 func rowPane(r Row) string { return paneKey(r.Machine, r.Session(), r.Window()) }
 
-// foldTeams puts the agents of a lead under its row, so that a lead with twenty
-// agents is one thing on Home. An agent that waits or that stopped keeps its own
-// row, and so does one that still works when its lead does not.
 func foldTeams(b Inbox, teams []appui.Team) folds {
 	f := folds{under: map[string]bool{}, teams: map[string]teamCount{}}
 	rank, stopped := map[string]int{}, map[string]bool{}
@@ -93,13 +86,10 @@ func (f folds) equal(o folds) bool {
 	return maps.Equal(f.under, o.under) && maps.Equal(f.teams, o.teams)
 }
 
-// alone are the rows that show by themselves.
 func (f folds) alone(rows []Row) []Row {
 	return slices.DeleteFunc(slices.Clone(rows), func(r Row) bool { return f.under[rowPane(r)] })
 }
 
-// teamLine is the line under the row of a lead. A touch shows its agents below
-// it.
 func (a *App) teamLine(e entry) {
 	key := e.to.key()
 	n := func() teamCount { return a.folds.Get().teams[key] }

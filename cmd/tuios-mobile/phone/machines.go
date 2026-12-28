@@ -12,11 +12,8 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// readWidth is the most a page of text and rows takes of a wide window.
 const readWidth = 600
 
-// machineIn follows the machine of a page. It has only a name after the person
-// forgot it.
 func (a *App) machineIn(name string) func() Machine {
 	return func() Machine {
 		a.on()
@@ -90,8 +87,6 @@ func (a *App) machineFacts(of func() Machine) {
 	ui.Show(func() bool { return of().Status.Detail != "" }, func() { a.details(func() string { return of().Status.Detail }) })
 }
 
-// details keeps the exact words of a problem behind one touch, to read or to
-// copy for somebody who helps.
 func (a *App) details(words func() string) {
 	open := ui.NewSignal(false)
 	column(s.Gap(4), s.PaddingTop(8), s.Align(s.Stretch)).Children(func() {
@@ -108,8 +103,6 @@ func (a *App) details(words func() string) {
 	})
 }
 
-// holdMachine gives el the menu of a machine. face draws what the menu shows of
-// it.
 func (a *App) holdMachine(el ui.Element, of func() Machine, face func()) ui.Element {
 	return a.onHold(el, ui.Untrack(of).Name, face, func() []act {
 		m := of()
@@ -141,7 +134,6 @@ func (a *App) askForget(name string) {
 	})
 }
 
-// lostLink says why a machine does not answer and what to do, in one card.
 func (a *App) lostLink(of func() Machine) {
 	card(func() {
 		column(s.Padding(16, 18, 18, 18), s.Gap(14)).Children(func() {
@@ -174,8 +166,6 @@ func (a *App) lostLink(of func() Machine) {
 	})
 }
 
-// awayWords says what is wrong with a machine that is away. A machine that
-// refuses this device does answer.
 func awayWords(m Machine) string {
 	switch {
 	case m.Status.State != dc.TransportDown:
@@ -186,8 +176,6 @@ func awayWords(m Machine) string {
 	return m.Name + " is not connected"
 }
 
-// whyAway is the reason that a machine is away with the next step, or empty
-// while the app connects.
 func whyAway(m Machine) string {
 	switch {
 	case m.Up() || m.Status.State != dc.TransportDown:
@@ -198,8 +186,6 @@ func whyAway(m Machine) string {
 	return m.Status.Text
 }
 
-// retryButton connects to the machines that are away. It says so for a second
-// at least, so that a retry that fails at once still shows.
 func (a *App) retryButton(look look, away func() []Machine) ui.Element {
 	held := ui.NewSignal(false)
 	busy := func() bool {
@@ -245,8 +231,6 @@ func overWords(m Machine) string {
 	return strings.ToUpper(way[:1]) + way[1:] + ", " + strings.TrimPrefix(m.Addr, "tuios://")
 }
 
-// fact is a row with a name and a value. The value goes under the name when
-// both do not fit on one line.
 func fact[V ui.StringValue](name V, value func() string, clr *s.Color) {
 	ink := tone.Text2
 	if clr != nil {
@@ -258,7 +242,6 @@ func fact[V ui.StringValue](name V, value func() string, clr *s.Color) {
 	})
 }
 
-// seenAgo says how long ago the app read the agents of a machine.
 func seenAgo(now, at time.Time) string {
 	if at.IsZero() {
 		return ""

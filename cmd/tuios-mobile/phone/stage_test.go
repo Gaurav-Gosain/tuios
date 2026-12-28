@@ -34,8 +34,6 @@ func ask(b *phonetest.Backend, verb string, answer map[string]any, then ...func(
 	return a
 }
 
-// next runs the app until it asks: the work before the question is partly on the
-// main thread.
 func (a asked) next(r *rig) map[string]any {
 	r.t.Helper()
 	r.until("the app did not ask the machine", func() bool { return len(a.got) > 0 })

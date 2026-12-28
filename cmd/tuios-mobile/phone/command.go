@@ -18,8 +18,6 @@ var commandKinds = map[diffview.Class]syntax.TokenKind{
 	diffview.Preproc: syntax.TokenMeta, diffview.Tag: syntax.TokenTag, diffview.Attr: syntax.TokenAttribute,
 }
 
-// commandSpans are the lines of a shell command in colors. A script in a heredoc
-// has the colors of its own language, so the scanner needs the whole command.
 func commandSpans(cmd string) [][]ui.Span {
 	cmd = strings.TrimRight(cmd, "\n")
 	spans := diffview.CommandSpans(cmd)
@@ -42,7 +40,6 @@ func commandSpans(cmd string) [][]ui.Span {
 	return lines
 }
 
-// commandText is a whole command as one text that wraps.
 func commandText(cmd string) []ui.Span {
 	var out []ui.Span
 	for i, l := range commandSpans(cmd) {
@@ -58,8 +55,6 @@ func coded[V ui.SpansValue](spans V, f appui.Font) ui.Element {
 	return ui.Spans(spans).Style(monoFace(f), s.TextColor(tone.Text))
 }
 
-// prompted puts the sign of the shell before the first line of a command, and
-// keeps the others under it.
 func prompted(i int, l []ui.Span) []ui.Span {
 	sign := "  "
 	if i == 0 {

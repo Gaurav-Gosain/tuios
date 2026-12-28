@@ -9,15 +9,11 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// seen is what the person looks at now: the questions on the screen, those the
-// app knows, and the agent whose page is open.
 type seen struct {
 	lit, known map[string]bool
 	page       string
 }
 
-// lights counts key as on the screen while el shows in the window, so that no
-// notification tells the person what they look at.
 func (a *App) lights(el ui.Element, key string) {
 	in := el.InView(ui.InViewOptions{Amount: 0.5})
 	held := false
@@ -39,8 +35,6 @@ func (a *App) lights(el ui.Element, key string) {
 	ui.OnCleanup(func() { set(false) })
 }
 
-// look works out what the person looks at, and tells the notifications when it
-// changed.
 func (a *App) look() {
 	now := &seen{lit: map[string]bool{}, known: map[string]bool{}}
 	covered := a.newOpen.Peek()
@@ -130,8 +124,6 @@ func (a *App) OpenAlert(r Row) {
 	})
 }
 
-// wanted is a request that a notification asked for. The app waits for the link
-// of its machine.
 type wanted struct {
 	r          Row
 	late, said bool

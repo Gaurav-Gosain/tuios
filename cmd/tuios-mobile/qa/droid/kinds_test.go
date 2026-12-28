@@ -22,15 +22,11 @@ import (
 	"strings"
 )
 
-// fileKinds are the files of the folder kinds, one of each kind, in the order
-// in which the walk opens them.
 var fileKinds = []string{
 	"README.md", "page.html", "main.go", "notes.txt", "noending", ".dotfile", "server.log", "big.txt", "table.csv", "table.tsv", "data.json",
 	"book.ipynb", "photo.jpg", "shape.png", "moving.gif", "small.webp", "drawing.svg", "paper.pdf", "tone.wav", "font.ttf", "pack.zip", "pack.tar.gz", "raw.bin", "empty.txt",
 }
 
-// kinds writes one file of each kind into dir. Files of the repository come
-// from the checkout that the test runs in.
 func kinds(m *machine, dir string) {
 	m.t.Helper()
 	repo := func(name string) string {
@@ -149,7 +145,6 @@ func colors(w, h int, shift uint8) image.Image {
 	return img
 }
 
-// paper is a PDF of one page.
 func paper() string {
 	page := "BT /F1 36 Tf 72 700 Td (A page of paper) Tj ET"
 	objects := []string{

@@ -13,7 +13,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
-// slowDoor passes TCP connections to addr, with a wait on each piece both ways.
 func slowDoor(t *testing.T, addr string, wait time.Duration) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

@@ -22,8 +22,6 @@ const (
 	fromName  = "From devbox, A file or a folder. Only its path goes."
 )
 
-// plusRig is the conversation of an agent that works, on a device that keeps its
-// files over a restart.
 type plusRig struct {
 	*rig
 	d   device
@@ -70,7 +68,6 @@ func (p *plusRig) talk() {
 	p.until("the message box", func() bool { return p.named(plusName) })
 }
 
-// asked are the calls of the kind what for files.
 func (p *plusRig) asked(what string) []string {
 	return slices.DeleteFunc(slices.Clone(p.got.Calls()), func(c string) bool { return !strings.HasPrefix(c, what+" ") && c != what })
 }

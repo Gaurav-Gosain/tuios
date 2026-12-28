@@ -156,8 +156,6 @@ func (c *Conversation) Take(p Page) int {
 	return n
 }
 
-// refreshResults updates only the affected steps when no block can change
-// kind or position. Recheck failures in other blocks for a successful retry.
 func (c *Conversation) refreshResults() {
 	out := slices.Clone(c.blocks)
 	for i := range out {

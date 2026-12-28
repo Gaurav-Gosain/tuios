@@ -26,7 +26,6 @@ func (a *App) homeOutbox() {
 	})
 }
 
-// An outbox entry keeps only what the row shows. Pictures stay in the store.
 type outboxEntry struct {
 	id, title, where, text, state, files string
 	pictures                             int
@@ -94,8 +93,6 @@ func (a *App) outboxState(u Unsent) string {
 	return "Not sent yet."
 }
 
-// A name can belong to another pane. Require the saved destination and any
-// conversation ID that the device knew when it saved the message.
 func (u Unsent) reachable(m *Machine) bool {
 	if m == nil || !m.Up() || !m.State.Fresh() || u.State == sendOther || u.Window == "" || u.Session == "" {
 		return false

@@ -11,7 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
-// keptFiles are the files of the app on the device.
 type keptFiles struct {
 	mu    sync.Mutex
 	files map[string][]byte

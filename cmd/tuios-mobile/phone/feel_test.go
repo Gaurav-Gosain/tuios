@@ -16,7 +16,6 @@ import (
 
 const frame = 16 * time.Millisecond
 
-// starts returns the first thing on the screen whose name starts with name.
 func (r *rig) starts(name string) ui.AccessInfo {
 	r.t.Helper()
 	for _, i := range r.AccessAll() {
@@ -45,8 +44,6 @@ func (r *rig) drag(from, to ui.Point, steps int) {
 	}
 }
 
-// sleeping makes every agent idle, so nothing on the screen has a reason to
-// move.
 func sleeping(b *phonetest.Backend) {
 	for i := range b.Machines {
 		m := &b.Machines[i]

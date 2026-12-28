@@ -9,8 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// addState is the address that the person types. It stays while they look at
-// another page, and after a try that failed.
 type addState struct {
 	addr, user *ui.Signal[string]
 	busy       bool
@@ -19,8 +17,6 @@ type addState struct {
 	gen        int
 }
 
-// pairAt opens the page to connect to addr, which something else than the
-// person found.
 func (a *App) pairAt(addr string) {
 	a.clearAdd()
 	a.add.addr.Set(addr)
@@ -97,8 +93,6 @@ func keyLine(device, key string) string {
 	return "command=\"tuios stdio-proxy --as " + device + "\",restrict " + strings.TrimSpace(key)
 }
 
-// startAdd connects to the address that the person typed. A link of tuios pair
-// in its place starts the pairing.
 func (a *App) startAdd() {
 	st := &a.add
 	addr, user := strings.TrimSpace(st.addr.Peek()), strings.TrimSpace(st.user.Peek())
@@ -163,8 +157,6 @@ func (a *App) clearAdd() {
 	st.busy, st.err = false, ""
 }
 
-// showPair shows the page to add a machine over the main screen in use, with
-// nothing between them.
 func (a *App) showPair() {
 	a.start(a.tab.Peek(), Route{Kind: routePair, Title: "Add a machine"})
 }

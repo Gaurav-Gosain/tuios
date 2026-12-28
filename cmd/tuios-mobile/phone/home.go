@@ -13,28 +13,20 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// entry is a row of Home as it shows. It holds values only, so a row stays as
-// it is while nothing in it changed.
 type entry struct {
 	key, name, where, words, why string
-	// short is where without the machine, unless two machines have a project of
-	// that name.
-	short string
-	// asks is the question of an approval, and words then the thing that it is
-	// about.
-	asks    string
-	code    bool
-	waits   bool
-	harness string
-	lamp    lamp
-	since   int64
-	// quiet is when an agent at work said something last, while nothing
-	// works for it.
-	quiet int64
-	timer bool
-	past  bool
-	seen  string
-	to    Route
+	short                        string
+	asks                         string
+	code                         bool
+	waits                        bool
+	harness                      string
+	lamp                         lamp
+	since                        int64
+	quiet                        int64
+	timer                        bool
+	past                         bool
+	seen                         string
+	to                           Route
 }
 
 func entryOf(r Row) entry {
@@ -80,7 +72,6 @@ func itemRoute(r Row) Route {
 	return to
 }
 
-// routeOf is where a touch on r leads: to the thing itself (appui.TouchOf).
 func routeOf(r Row) Route {
 	if r.Session() == "" && r.Window() == "" {
 		return itemRoute(r)
@@ -118,7 +109,6 @@ func (a *App) shortPlace(r Row) string {
 	return name
 }
 
-// sessionsNamed is how many machines have a session with this name.
 func (a *App) sessionsNamed(name string) int {
 	n := 0
 	for _, m := range a.snap.Machines {
@@ -150,10 +140,6 @@ func equalEntries(x, y []entry) bool {
 	return true
 }
 
-// homeLine is the line under the title: "2 at work, 1 stopped, 1
-// finished". The agents that are ready count when nothing else does, because
-// their group is below. It is never empty, so that the page under it keeps its
-// place.
 func homeLine(b Inbox) string {
 	var parts []string
 	for _, p := range []struct {
@@ -170,12 +156,8 @@ func homeLine(b Inbox) string {
 	return cmp.Or(strings.Join(parts, ", "), "0 at work")
 }
 
-// homeTile is the size of the sign of an agent in a list.
 const homeTile = 40
 
-// homeRows are the agents of rows. A long press shows what a person can do with
-// one, and a swipe shows the two things that they do most. under draws what
-// belongs below a row, and nil is nothing.
 func (a *App) homeRows(rows *ui.Memo[[]entry], under func(entry)) {
 	a.workRows(rows, a.homeRow, func(r Route) { a.Open(r, a.isWide()) }, under)
 }

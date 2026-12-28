@@ -12,12 +12,9 @@ import (
 const (
 	liveKey    = "\x00live"
 	helpersKey = "\x00helpers"
-	// stepsShown is how many steps of the work in hand show. The ones before
-	// fold into one line.
 	stepsShown = 14
 )
 
-// rowKind says how a row of the conversation shows.
 type rowKind int
 
 const (
@@ -27,65 +24,42 @@ const (
 	rowPlan
 	rowError
 	rowStop
-	// rowCompact is where the harness made the conversation shorter, and
-	// rowLimit where the agent came to its limit.
 	rowCompact
 	rowLimit
-	// rowStep is a step, or equal steps in a row.
 	rowStep
-	// rowWork is the line of the whole work of a turn: a touch shows or hides
-	// its steps.
 	rowWork
-	// rowBefore stands for the first steps of long work.
 	rowBefore
-	// rowLive says that the agent works while no step runs.
 	rowLive
-	// rowChanged are the files that a turn changed.
 	rowChanged
-	// rowFoot has what to do with an answer.
 	rowFoot
-	// rowHelpers are the agents that work for this one.
 	rowHelpers
-	// rowAside is what came in the person's place: mail, or a notice.
 	rowAside
 )
 
-// turn is a row of the conversation. sig changes with its content, so that a
-// row stays as it is while nothing in it changed.
 type turn struct {
-	key  string
-	kind rowKind
-	sig  uint64
-	// runs is set for the step that runs now, waits for one that waits for the
-	// person, and last for the last step.
+	key               string
+	kind              rowKind
+	sig               uint64
 	runs, waits, last bool
 }
 
-// apart reports whether the row is no message: nothing new came with it.
 func (x turn) apart() bool {
 	return x.kind == rowLive || x.kind == rowHelpers || x.kind == rowFoot || x.kind == rowChanged || x.kind == rowAside
 }
 
-// begins reports whether the row starts a turn: a message of the person, or
-// what came in its place.
 func (x turn) begins() bool {
 	return x.kind == rowPrompt || x.kind == rowPicture || x.kind == rowAside
 }
 
-// talkRow is the content of a row.
 type talkRow struct {
-	entry appui.Entry
-	steps []appui.Step
-	// images are the pictures that the steps gave back.
+	entry  appui.Entry
+	steps  []appui.Step
 	images []appui.Entry
-	// fixed is set for a failed step whose command passed later.
-	fixed bool
-	work  *turnWork
-	// hidden is how many steps a rowBefore stands for.
+	fixed  bool
+	work   *turnWork
 	hidden int
 }
 
-// turnWork is what an agent did for one message.
 type turnWork struct {
 	steps      []appui.Step
 	start, end int64
@@ -98,14 +72,12 @@ type turnShape struct {
 	works, asks     bool
 }
 
-// rowMaker makes the rows of a conversation.
 type rowMaker struct {
 	t           *talk
 	works, asks bool
 	rows        []turn
 }
 
-// piece is a part of a turn before the app knows whether it shows.
 type piece struct {
 	row turn
 	at  *talkRow
@@ -113,7 +85,6 @@ type piece struct {
 
 var sigSeed = maphash.MakeSeed()
 
-// turns are the rows of the conversation as it is now.
 func (t *talk) turns(works, asks bool) []turn {
 	shape := turnShape{t.rowRevision, t.folds, works, asks}
 	if t.at != nil && t.shape == shape {
@@ -160,8 +131,6 @@ func (t *talk) turns(works, asks bool) []turn {
 	return t.rows
 }
 
-// keptTurn is a turn that ended. Its rows stay as they are until one of its
-// blocks or a fold changes.
 type keptTurn struct {
 	sig   uint64
 	folds int
@@ -169,7 +138,6 @@ type keptTurn struct {
 	at    []*talkRow
 }
 
-// keep is turn, but it makes the rows of an earlier turn only once.
 func (m *rowMaker) keep(blocks []appui.Block, last bool) {
 	if last || len(blocks) == 0 {
 		m.turn(blocks, last)
@@ -209,8 +177,6 @@ func (m *rowMaker) add(p piece) {
 	m.rows = append(m.rows, p.row)
 }
 
-// turn makes the rows of the work and of the answer after a message. The work
-// of a finished turn is one line, except when its last run failed.
 func (m *rowMaker) turn(blocks []appui.Block, last bool) {
 	fresh := last && (m.works || m.asks)
 	if len(blocks) == 1 && blocks[0].Kind == appui.BlockProse {
@@ -285,8 +251,6 @@ func (m *rowMaker) all(list []piece) {
 
 func lastID(steps []appui.Step) string { return steps[len(steps)-1].ID }
 
-// workLine adds the line of the work, and reports whether its steps show. open
-// says whether they do before the person touched the line.
 func (m *rowMaker) workLine(work *turnWork, done []piece, open bool) bool {
 	key := "work-" + lastID(work.steps)
 	if work.works {
@@ -297,8 +261,6 @@ func (m *rowMaker) workLine(work *turnWork, done []piece, open bool) bool {
 	return m.t.shows(key)
 }
 
-// long adds the pieces of long work: the first ones only when the person asks
-// for them.
 func (m *rowMaker) long(done []piece, fold int) {
 	at, lines := 0, 0
 	before := &talkRow{work: &turnWork{}}
@@ -324,7 +286,6 @@ func (m *rowMaker) long(done []piece, fold int) {
 	m.all(done[at:])
 }
 
-// pieces cuts the blocks of a turn into rows, equal steps joined.
 func (m *rowMaker) pieces(blocks []appui.Block, last bool) ([]piece, *turnWork) {
 	work := &turnWork{}
 	seen := func(at int64) {
@@ -393,9 +354,6 @@ func entryPiece(key string, kind rowKind, e appui.Entry) piece {
 	return piece{turn{key: key, kind: kind, sig: h.Sum64()}, &talkRow{entry: e}}
 }
 
-// joins reports whether st shows in one line with the steps before it: reads,
-// thoughts, and the same change, search or command again. The shared words
-// decide what can stand in one line.
 func joins(steps []appui.Step, st *appui.Step) bool {
 	was := &steps[len(steps)-1]
 	if st.Kind == transcriptview.KindThinking {
@@ -434,8 +392,6 @@ func lastRunFailed(steps []appui.Step) bool {
 	return false
 }
 
-// changedFiles are the files that the steps changed, each once, with the lines
-// that they added and removed.
 func changedFiles(steps []appui.Step) (files []string, added, removed int) {
 	for i := range steps {
 		st := &steps[i]
@@ -463,8 +419,6 @@ func stepsSig(steps []appui.Step) uint64 {
 	return h.Sum64()
 }
 
-// sigEntry writes what changes when an entry does: its name, its state and the
-// length of its text, and never the text itself.
 func sigEntry(h *maphash.Hash, e *appui.Entry) {
 	_, _ = h.WriteString(e.ID)
 	_, _ = h.WriteString(e.Status)
@@ -480,11 +434,8 @@ func sigEntry(h *maphash.Hash, e *appui.Entry) {
 	}
 }
 
-// shows reports whether the fold key is open: as the person left it, else as
-// the app opens it.
 func (t *talk) shows(key string) bool { return t.opens[key] != t.open[key] }
 
-// folded turns the fold key around.
 func (a *App) folded(t *talk, key string) {
 	if t.list != nil {
 		t.list.HoldPlace()
@@ -495,7 +446,6 @@ func (a *App) folded(t *talk, key string) {
 	})
 }
 
-// stepRowOf is the row of the step key, for the page that shows it in full.
 func (t *talk) stepRowOf(key string) *talkRow {
 	if x := t.at[key]; x != nil {
 		return x

@@ -180,9 +180,6 @@ func (s *savedTalk) fit(budget int) []byte {
 	return data
 }
 
-// forgetTalks removes the conversations of a machine that the person forgot. A
-// machine that is only absent keeps them, because it can come back under another
-// name (see machineRenamed).
 func (a *App) forgetTalks(machine string) {
 	for k, t := range a.talks {
 		if t.r.Machine == machine {

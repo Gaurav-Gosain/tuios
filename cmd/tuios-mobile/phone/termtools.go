@@ -28,9 +28,6 @@ type paneTools struct {
 	look       bool
 }
 
-// toolsOf says which tools show over the pane. The number of lines back comes
-// when the pane rests: one that changes in each frame of a scroll costs a new
-// layout each time, and nobody can read it.
 func (v *paneView) toolsOf(rect ui.Rect, f termview.Frame) paneTools {
 	ps := &v.ps
 	n := paneTools{w: rect.W, h: rect.H, look: ps.look}

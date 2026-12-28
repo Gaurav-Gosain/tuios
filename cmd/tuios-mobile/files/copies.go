@@ -42,8 +42,6 @@ const (
 // keeps this much of the files that it gets for its agents.
 const MostBytes = 256 << 20
 
-// keepThere is how long the app trusts that a file of a message is still on the
-// machine, which removes such files after a day.
 const keepThere = 20 * time.Hour
 
 // Agent is the pane of an agent that gets files.
@@ -370,7 +368,6 @@ func (s *Store) Drop(files []Taken) {
 	}
 }
 
-// owns reports whether p is a copy that the app made and may remove.
 func (s *Store) owns(p string) bool {
 	return slices.ContainsFunc([]string{"in", "out", "kept"}, func(d string) bool { return within(filepath.Join(s.o.Dir, d), p) })
 }

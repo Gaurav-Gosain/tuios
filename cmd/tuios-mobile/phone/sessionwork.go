@@ -158,8 +158,6 @@ func (a *App) endSession(t Target) {
 	}()
 }
 
-// askEnd asks before a project ends. It asks again when the project got other
-// terminals since the person read the question.
 func (a *App) askEnd(t Target, saw []dc.WindowRow, fail string) {
 	ids := func(ws []dc.WindowRow) []string {
 		var out []string

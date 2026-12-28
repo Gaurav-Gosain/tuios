@@ -11,26 +11,19 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// readingAfter and readingUntil are how far the person scrolls up before the
-// bars give their room to the text, and down before they come back.
 const (
 	readingAfter = 48
 	readingUntil = 16
-	// sideHeight is less than the height of a tablet. With large text, such a
-	// window has one column, as wide as oneColumn for the choice of the layout.
-	sideHeight = 500
-	oneColumn  = 480
+	sideHeight   = 500
+	oneColumn    = 480
 )
 
-// inColumn keeps content as wide as the text of a conversation.
 func (a *App) inColumn(content func()) {
 	row(s.Justify(s.Center), s.NoShrink(true), s.PaddingX(margin)).Children(func() {
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxWidth(talkWidth)).Children(content)
 	})
 }
 
-// talkPage is the conversation of one agent: its name, its plan, what was said
-// and done, and the message box.
 func (a *App) talkPage(r Route) {
 	t := a.talkOf(r)
 	a.followTalk(t)
@@ -39,7 +32,6 @@ func (a *App) talkPage(r Route) {
 	newSlide().draw(func() { a.talkSides(t) })
 }
 
-// talkSides is the conversation, and beside it a step that shows in full.
 func (a *App) talkSides(t *talk) {
 	row(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Align(s.Stretch)).Children(func() {
 		page := column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0))
@@ -64,8 +56,6 @@ func (a *App) talkSides(t *talk) {
 	})
 }
 
-// talkColumn is the conversation itself, beside a step that shows in full or
-// alone.
 func (a *App) talkColumn(t *talk) {
 	bars := newTalkBars(t)
 	askRoom := func() float32 { return max(0, t.page().Height-bars.head.Get()) }
@@ -98,8 +88,6 @@ func (a *App) talkColumn(t *talk) {
 	a.commentsSheet(t)
 }
 
-// talkFoot is what stands at the end of the page: the first steps of an agent that
-// starts, the questions and the message box.
 func (a *App) talkFoot(t *talk, askRoom func() float32) {
 	r, bars := t.r, t.bars
 	ui.Show(func() bool {
@@ -128,14 +116,11 @@ func (a *App) talkFoot(t *talk, askRoom func() float32) {
 	ui.Show(func() bool { return !asks() }, func() { a.compose(t, bars) }, func() { a.underAsk() })
 }
 
-// talkRoom is how much height the page of a conversation has for its text size.
 type talkRoom int
 
 const (
 	roomFull talkRoom = iota
-	// roomShort has room for the message box and little else.
 	roomShort
-	// roomLeast has room for the head and the message box.
 	roomLeast
 )
 
@@ -164,7 +149,6 @@ const (
 	faceAway
 	faceFailed
 	faceLoading
-	// faceStarts is an agent that starts: firstLines says how far it is.
 	faceStarts
 )
 
@@ -201,7 +185,6 @@ func (a *App) talkBody(t *talk) {
 	})
 }
 
-// talkInstead stands in place of the messages.
 func (a *App) talkInstead(t *talk, now talkState) {
 	switch now.face {
 	case faceStarts:
@@ -254,7 +237,6 @@ func (a *App) talkNotes(t *talk) {
 	})
 }
 
-// talkWords says what the agent does, in the words of Home, and where it runs.
 func (a *App) talkWords(t *talk) (string, lamp) {
 	r := t.r
 	row := a.rowAt(r)
@@ -303,12 +285,8 @@ func (a *App) talkWords(t *talk) (string, lamp) {
 	return say("Ready"), l
 }
 
-// contextLeast is the percent of the context that is left when the head begins
-// to say it.
 const contextLeast = 25
 
-// contextLeft says how much of its context the agent at r has left, when it is
-// little.
 func (a *App) contextLeft(r Route) string {
 	ag := a.rowAt(r).Agent
 	if ag == nil || ag.State == dc.AgentNeedsInput || ag.Context == nil || ag.Context.Percent == nil || !a.isUp(r.Machine) {
@@ -388,8 +366,6 @@ func (a *App) talkHead(t *talk) {
 	})
 }
 
-// agentChoices are more choices of the menu of an agent. A screen that adds
-// something to do with an agent puts it here.
 func (a *App) agentChoices(r Route) []choice {
 	var out []choice
 	if a.canPreview() {
@@ -402,7 +378,6 @@ func (a *App) agentChoices(r Route) []choice {
 	return out
 }
 
-// over opens another page about the agent at r.
 func (a *App) over(r Route, kind routeKind) func() {
 	return func() {
 		to := r
@@ -413,8 +388,6 @@ func (a *App) over(r Route, kind routeKind) func() {
 
 func (a *App) showTerminal(r Route) { a.over(r, routePane)() }
 
-// goesBack reports whether a page has something under it. On a tablet the list
-// of Home stays beside its first page.
 func (a *App) goesBack() bool {
 	t := a.tab.Get()
 	return !a.hasList() || t != TabHome || a.alone() || len(a.routers[t].History()) > 2
@@ -509,7 +482,6 @@ func (a *App) talkList(t *talk) {
 	})
 }
 
-// savedAge says how old a conversation is that comes from the device.
 func (a *App) savedAge(t *talk) string {
 	if !t.saved || len(t.conv.Entries) == 0 {
 		return ""
@@ -522,8 +494,6 @@ func (a *App) savedAge(t *talk) string {
 	return "Saved " + clockOf(a.now(), at) + ". "
 }
 
-// goToAnswer shows the start of the answer when a turn ends while the person
-// reads at the end.
 func (a *App) goToAnswer(t *talk, turns *ui.Memo[[]turn]) {
 	follows, ends := false, false
 	ui.Watch(func() [2]bool { a.on(); return [2]bool{a.works(t.r), t.list.AtEnd()} }, func(now, was [2]bool) {
@@ -562,10 +532,6 @@ func (a *App) goToAnswer(t *talk, turns *ui.Memo[[]turn]) {
 	})
 }
 
-// readingMode gives the room of the bars to the text while the person scrolls
-// back on a phone. A touch, or scrolling on, brings them back. The list learns
-// the height of a row when it comes into view, which moves the place of all
-// others: that is no scroll of the person.
 func (a *App) readingMode(t *talk, sc *ui.ScrollState) {
 	far, round, seen := float32(0), t.round, 0
 	ui.Watch(func() [2]float32 { return [2]float32{sc.Y(), sc.MaxY()} }, func(at, was [2]float32) {
@@ -628,8 +594,6 @@ func (a *App) toLatest(t *talk) {
 	}
 }
 
-// latestButton goes to the end, and counts what came while the person read
-// further up.
 func (a *App) latestButton(t *talk, turns *ui.Memo[[]turn]) {
 	seen := ui.NewSignal("")
 	ui.Watch(func() string {

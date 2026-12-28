@@ -29,8 +29,6 @@ type keptNotes struct {
 	Notes   []keptNote `json:"notes"`
 }
 
-// reviewRig is the changes of an agent on a device with a disk, that the test
-// can start again.
 type reviewRig struct {
 	*rig
 	d    device
@@ -86,7 +84,6 @@ func (r *reviewRig) look(n int) {
 	r.settle()
 }
 
-// line scrolls to the added line n of path and returns its name.
 func (r *reviewRig) line(path string, n int) string {
 	r.t.Helper()
 	name := fmt.Sprintf("Added line %d: %s", n, phonetest.AddedText(path, n))
@@ -132,7 +129,6 @@ func (r *reviewRig) kept() []keptNote {
 	return out
 }
 
-// arrived is the messages that the agent got.
 func (r *reviewRig) arrived() []string {
 	var out []string
 	for _, c := range r.b.Calls() {

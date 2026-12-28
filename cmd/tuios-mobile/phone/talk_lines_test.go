@@ -15,8 +15,6 @@ import (
 
 var thePhone = device{"phone", 393, 852, 59, 0, 34, 0}
 
-// crewLine is the line of n helpers, with a question over the message box or
-// without one.
 func crewLine(n int, asks bool) string {
 	lines := map[int][2]string{
 		1:  {"Helper parser-tests, Running go test ./internal/parse", "Helper parser-tests, Running go test ./internal/parse"},
@@ -30,8 +28,6 @@ func crewLine(n int, asks bool) string {
 	return lines[0]
 }
 
-// chat is the height of the conversation, which has the line of the helpers as
-// its last row.
 func (r *rig) chat() float32 {
 	r.a.ChatHeight()
 	r.settle()

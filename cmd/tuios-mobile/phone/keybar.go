@@ -96,8 +96,6 @@ func (a *App) flipKeyBar() {
 	a.term.bar.pick.Set(pick)
 }
 
-// keyBarShown says that the keys are on the screen. A tablet has them with its
-// keyboard: without one, the room is for the panes.
 func (a *App) keyBarShown() bool {
 	if pick := a.term.bar.pick.Get(); pick != barByNeed {
 		return pick == barShown
@@ -115,14 +113,13 @@ type barAt struct {
 }
 
 type barView struct {
-	a    *App
-	at   *ui.Memo[barAt]
-	win  ui.Reader[ui.Size]
-	safe ui.Reader[ui.Insets]
-	size ui.Reader[ui.Size]
-	box  *ui.Memo[trayBox]
-	grow func() float32
-	// shows is the open tray, and while the panel goes down the one that was open.
+	a     *App
+	at    *ui.Memo[barAt]
+	win   ui.Reader[ui.Size]
+	safe  ui.Reader[ui.Insets]
+	size  ui.Reader[ui.Size]
+	box   *ui.Memo[trayBox]
+	grow  func() float32
 	shows *ui.Signal[trayBox]
 	scale func() float32
 	page  *ui.Signal[int]
@@ -154,8 +151,6 @@ func (a *App) paneKeys(of func() (Route, bool)) {
 	})
 }
 
-// keyBar is one panel at the lower edge of the pane: the keys, and over them the
-// open tray. The panel gets higher with the tray, and nothing else moves.
 func (a *App) keyBar(at *ui.Memo[barAt]) {
 	c := ui.Current()
 	b := &barView{a: a, at: at, win: c.Size(), safe: c.SafeArea(), scale: textScale(), page: ui.NewSignal(0)}
@@ -207,8 +202,6 @@ func (b *barView) takes(set func(*barSize)) {
 
 func (b *barView) route() Route { return b.at.Peek().Route }
 
-// ground is the color around the panel. On a phone the sheet of the pane goes on
-// to the edge of the screen.
 func (b *barView) ground() s.Color {
 	if b.a.wide() {
 		return tone.Ground
@@ -216,7 +209,6 @@ func (b *barView) ground() s.Color {
 	return tone.Pane
 }
 
-// roomy says that the keys of the app have room for their names.
 func (b *barView) roomy() bool { return !singleLineInput() && b.keyWidth() >= keyNamed }
 
 func (b *barView) health() paneHealth {
@@ -238,9 +230,6 @@ func (b *barView) steers() bool {
 	return steers(b.agent())
 }
 
-// barKeys are the keys in order. The keys of an agent go after the first page of
-// a shell, so that no other key moves. While the agent works, Stop has the last
-// place of that page, one touch away, and Mode is the first key of the next.
 func (b *barView) barKeys() []termview.BarKey {
 	b.a.on()
 	keys := b.a.barOrder()
@@ -259,8 +248,6 @@ type keyPages struct {
 	entries    string
 }
 
-// pagesFor puts all keys on whole pages, so that no key is cut. The key of the
-// actions and the key of the keyboard stay beside each page.
 func pagesFor(n int, width float32) (per, count int) {
 	per = max(keysInRow, int(width/keyRoomy)-2)
 	count = (n + per - 1) / per
@@ -272,8 +259,6 @@ func pagesFor(n int, width float32) (per, count int) {
 	return min(per, n), count
 }
 
-// room is the width for the keys. On a phone it is known before the first
-// picture, so that no picture has an empty bar.
 func (b *barView) room() float32 {
 	w := b.size.Get().Width
 	if w == 0 && !b.a.wide() {
@@ -290,8 +275,6 @@ func (b *barView) keyWidth() float32 {
 	return min(b.room()/float32(n.per+2), keyRoomy)
 }
 
-// keyLeast is the least width of a key. On a phone the keys are as narrow as
-// those of its keyboard, so that the arrows stand on one page.
 func (b *barView) keyLeast() float32 {
 	w := b.keyWidth()
 	if w >= touch {
@@ -359,7 +342,6 @@ func (b *barView) parts() {
 	b.keyboardKey()
 }
 
-// dotRoom is the room under the keys for the dots.
 func (b *barView) dotRoom() float32 {
 	if b.pages.Get().count > 1 {
 		return dotRoom
@@ -367,8 +349,6 @@ func (b *barView) dotRoom() float32 {
 	return 0
 }
 
-// dots say that the keys have more pages. They stand under the middle of the
-// panel, clear of the keys.
 func (b *barView) dots(count int) {
 	if count < 2 {
 		return
@@ -400,8 +380,6 @@ var keyNames = map[string]string{
 
 func barLabel(k termview.BarKey) string { return cmp.Or(keyNames[k.Entry], k.Label) }
 
-// extraKey is a key that goes with a key of the bar. note says more than words,
-// which stand under the key.
 type extraKey struct {
 	words, note string
 	keys        []string
@@ -417,7 +395,6 @@ func (k extraKey) chord() string {
 	return strings.Join(out, " ")
 }
 
-// moreKeys are the keys that a long press on a key of the bar gives.
 var moreKeys = map[string][]extraKey{
 	"send:esc": {extra("Go back", "Two times, to go back in a conversation", "esc", "esc")},
 	"send:tab": {extra("Go back", "Go back, or change the mode of an agent", "shift+tab")},
@@ -443,8 +420,6 @@ func (b *barView) moreOf(el ui.Element, entry string) {
 
 var keyFont = appui.Font{Size: font.Line.Size, Line: font.Line.Line, Weight: font.Button.Weight}
 
-// face is a key: a name or an icon on the panel, without a box of its own. One
-// that is on has a quiet ground and the accent.
 func (b *barView) face(label string, on func() bool, fn, body func()) ui.Element {
 	return b.look(tap(label, fn), on, body)
 }
@@ -467,20 +442,15 @@ func keyInk(on func() bool) func() s.Color {
 	}
 }
 
-// keySize is the size of the names of the keys. It follows the text of the
-// device as far as a key has room, as the keys of the keyboard below do.
 func (b *barView) keySize() float32 {
 	return min(keyFont.Size*min(b.scale(), keyGrows), b.keyWidth()*0.41)
 }
 
-// signs are the keys that show an icon.
 var signs = map[string]string{
 	stopEntry: "circle-stop", actionInbox: "inbox",
 	"send:left": "arrow-left", "send:up": "arrow-up", "send:down": "arrow-down", "send:right": "arrow-right",
 }
 
-// fits is the size of the names on the page with keys, so that each name and
-// each key is whole.
 func (b *barView) fits(keys []termview.BarKey) func() float32 {
 	return ui.NewMemo(func() float32 {
 		size, room := b.keySize(), b.keyWidth()*float32(b.pages.Get().per)
@@ -564,8 +534,6 @@ func (b *barView) stopKey() {
 	}).Style(s.MinWidth(touch), s.MarginLeft(stopApart))
 }
 
-// repeats is a key that a tap presses once. A finger that holds it presses it
-// again after each step.
 func repeats(label string, step time.Duration, fn func()) ui.Element {
 	c := ui.Current()
 	var stop func()
@@ -612,7 +580,6 @@ func (b *barView) actionsKey() {
 	}).Style(s.Grow(0), s.NoShrink(true), s.MinWidth(b.keyWidth), s.PaddingLeft(b.wordSide), s.PaddingRight(b.wordSide))
 }
 
-// wordSide is the room at each side of a key with an icon and a name.
 func (b *barView) wordSide() float32 {
 	if b.roomy() {
 		return 12

@@ -12,7 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
-// talkMaker writes a conversation, one entry after the other.
 type talkMaker struct {
 	id  string
 	ago time.Duration
@@ -36,7 +35,6 @@ func (m *talkMaker) thinks(text string) {
 	m.add(appui.Entry{Role: "assistant", Kind: "thinking", Text: text})
 }
 
-// tool is a call and, unless it still runs, its result after the time took.
 func (m *talkMaker) tool(e appui.Entry, took time.Duration, r appui.Entry) {
 	e.Role, e.Kind, e.ToolID = "assistant", "tool_call", m.id+"t"+strconv.Itoa(len(m.out))
 	if e.Status == "" {
@@ -112,7 +110,6 @@ func passed(n int) string {
 	return b.String() + "ok  \tapi/payments\t0.41s"
 }
 
-// work is the work of the drawings: every kind of step of one turn.
 func (m *talkMaker) work() {
 	m.thinks("The callers import billing. I can move the payments out and keep an alias, so that no caller changes.")
 	m.wait(14 * time.Second)

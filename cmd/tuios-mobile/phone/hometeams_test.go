@@ -9,8 +9,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// withTeam gives billing-split agents of its own: three at work, one finished
-// and one that stopped.
 func withTeam(b *phonetest.Backend) {
 	m := &b.Machines[0]
 	lead := ""

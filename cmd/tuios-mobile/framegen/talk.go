@@ -22,7 +22,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-// talkOf opens the conversation of agent i of the first machine.
 func talkOf(i int, more ...func(b *phonetest.Backend)) func(*phone.App, *phonetest.Backend) {
 	return func(a *phone.App, b *phonetest.Backend) {
 		for _, fn := range more {
@@ -33,7 +32,6 @@ func talkOf(i int, more ...func(b *phonetest.Backend)) func(*phone.App, *phonete
 	}
 }
 
-// loaded waits for the conversation, which comes on a goroutine.
 func loaded(act ...func(*ui.Tester)) func(*ui.Tester) {
 	return func(tt *ui.Tester) {
 		for range 40 {
@@ -48,7 +46,6 @@ func loaded(act ...func(*ui.Tester)) func(*ui.Tester) {
 	}
 }
 
-// wait lets work that is not on the main thread end.
 func wait(tt *ui.Tester) {
 	for range 40 {
 		tt.Advance(20 * time.Millisecond)
@@ -196,7 +193,6 @@ func talkShots() []shot {
 	}
 }
 
-// drawn gives every picture of a conversation a plain look.
 func drawn(b *phonetest.Backend) {
 	img := image.NewRGBA(image.Rect(0, 0, 640, 400))
 	for _, x := range []struct {
@@ -218,7 +214,6 @@ func drawn(b *phonetest.Backend) {
 	b.Picture = out.Bytes()
 }
 
-// held presses a text for as long as a menu needs.
 func held(text string) func(*ui.Tester) {
 	return func(tt *ui.Tester) {
 		at, ok := tt.Find(text)
@@ -233,7 +228,6 @@ func held(text string) func(*ui.Tester) {
 	}
 }
 
-// ifShown does act on the part with this name, if this size of screen has it.
 func ifShown(name string, act func(string) func(*ui.Tester)) func(*ui.Tester) {
 	return func(tt *ui.Tester) {
 		_, named := tt.AccessNamed(name)
@@ -243,7 +237,6 @@ func ifShown(name string, act func(string) func(*ui.Tester)) func(*ui.Tester) {
 	}
 }
 
-// heldTab holds a finger on the first tab of a pane.
 func heldTab(tt *ui.Tester) {
 	for _, n := range tt.AccessAll() {
 		if n.Role == ui.RoleTab && n.Bounds.Y > 60 && n.Bounds.Y < 200 {
@@ -257,7 +250,6 @@ func heldTab(tt *ui.Tester) {
 	log.Print("no tab shows")
 }
 
-// startsWith touches the first part whose name starts with name.
 func startsWith(name string) func(*ui.Tester) {
 	return func(tt *ui.Tester) {
 		for _, x := range tt.Texts() {

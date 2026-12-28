@@ -11,7 +11,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// reviewShots are the pages of the changes of an agent.
 func reviewShots() []shot {
 	agent := func(change func(b *phonetest.Backend, r *phonetest.Repo)) func(a *phone.App, b *phonetest.Backend) {
 		return func(a *phone.App, b *phonetest.Backend) {

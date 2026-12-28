@@ -12,12 +12,8 @@ import (
 type tileForm int
 
 const (
-	// tileUnknown is until the first layout says how high the question is. A short
-	// command does not wait for it.
 	tileUnknown tileForm = iota
 	tileCard
-	// tileLine is a tile with too little room for the whole request. It has one
-	// line, and the question opens over the tiles.
 	tileLine
 )
 
@@ -34,8 +30,6 @@ func (z *askSizes) high() (float32, bool) {
 	return head + words + answers + askEdges, head > 0 && words > 0 && answers > 0
 }
 
-// tileFits chooses the form of the question of a tile. A request to allow
-// something stands there only when all of it has room without a scroll.
 func (q *asked) tileFits(room func() float32, small func() bool, large *ui.Signal[bool]) {
 	laid := ui.NewSignal(false)
 	z, a := q.sizes, q.a
@@ -77,7 +71,6 @@ func (q *asked) tileFits(room func() float32, small func() bool, large *ui.Signa
 	})
 }
 
-// askTile is the line of a question that its tile has no room for.
 func (a *App) askTile(q *asked, open func()) ui.Element {
 	words := func() string {
 		r := q.row()

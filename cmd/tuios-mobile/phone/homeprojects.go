@@ -7,8 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// homeProjects is the view with a card for each project. The count of the
-// questions stays over the tabs and leads to them.
 func (a *App) homeProjects() {
 	open := ui.NewSignal(false)
 	to := func(r Route) { a.Open(r, a.isWide()) }

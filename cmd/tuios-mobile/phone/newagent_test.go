@@ -18,7 +18,6 @@ import (
 
 const newField = "What do you need done?"
 
-// shows waits for text, as answers of a machine come on a goroutine.
 func (r *rig) shows(text string) {
 	r.t.Helper()
 	r.until(text+" shows", func() bool { return r.HasText(text) })
@@ -40,7 +39,6 @@ func openNew(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
 	return r
 }
 
-// last is the last call of verb with its params.
 type caught struct {
 	verb   string
 	params map[string]any
@@ -310,7 +308,6 @@ func TestNewLooksIntoFolders(t *testing.T) {
 	r.until("the sheet closes", func() bool { return !r.HasText("New agent") })
 }
 
-// read waits until a folder is there.
 func (r *rig) read() {
 	r.t.Helper()
 	r.until("the folder is there", func() bool { return !r.HasText("Reading the folder") })

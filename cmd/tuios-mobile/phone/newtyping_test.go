@@ -8,7 +8,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 )
 
-// typing puts the keyboard over the bottom of the window.
 func (r *rig) typing(high float32) {
 	r.t.Helper()
 	r.SetInsets(24, 0, high, 0)
@@ -30,8 +29,6 @@ func TestNewSignsInAnAgent(t *testing.T) {
 	r.until("the terminal opens", func() bool { return len(calls) == 1 })
 }
 
-// pick touches name in a choice that shows in place of the text, and scrolls to
-// it when the room is low.
 func (r *rig) pick(name string) {
 	r.t.Helper()
 	field, _ := r.AccessNamed("Start")

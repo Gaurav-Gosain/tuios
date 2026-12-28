@@ -37,7 +37,6 @@ type Store struct {
 
 	mu    sync.Mutex
 	notes map[string]note
-	// carry makes one call at a time start the copies of a message.
 	carry sync.Mutex
 }
 

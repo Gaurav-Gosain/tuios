@@ -24,8 +24,6 @@ var widths = []device{
 	aTablet,
 }
 
-// inside goes over the page that shows, and fails for each part that is left or
-// right of the window.
 func (r *rig) inside(page *phonetest.Page, d device) {
 	r.t.Helper()
 	var seen []string
@@ -48,8 +46,6 @@ func (r *rig) inside(page *phonetest.Page, d device) {
 	}
 }
 
-// eachSize runs fn for each width and text size. A page that another page covers
-// keeps its old layout, so each run opens the app again.
 func eachSize(t *testing.T, name string, fn func(t *testing.T, d device, page *phonetest.Page, size func(*rig))) {
 	for _, d := range widths {
 		for _, scale := range []float32{1, 1.3, 1.8} {
@@ -65,8 +61,6 @@ func eachSize(t *testing.T, name string, fn func(t *testing.T, d device, page *p
 	}
 }
 
-// farDown are the screens behind a button that is under the window with the
-// largest text, so the text gets its size after them.
 var farDown = []string{"board add", "picture", "key order", "notifications", "shortcuts"}
 
 // TestNothingIsWiderThanTheScreen: on each page, with a word of 300 letters, a

@@ -15,14 +15,8 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// sawIt is the condition of a verb that acts on a pane: the call carries a
-// dc.Expect with what the person saw.
 const sawIt = "expect"
 
-// actions are the verbs with which the app changes something, and for each the
-// parameter with which it names what the person saw. The machine compares it as
-// it acts. An empty one is an action that takes nothing away and that no other
-// work can be in the way of.
 var actions = map[string]string{
 	"send-keys":     sawIt,
 	"send-text":     sawIt,
@@ -155,12 +149,10 @@ func names(at ast.Node, word string) (ok bool) {
 	return ok
 }
 
-// failed is the answer of a machine that saw something else than the person.
 func failed(name string) error {
 	return &dc.VerbCallError{Code: dc.ErrVerbConditionFailed, Message: "no", Hint: &dc.VerbHint{Param: "expect." + name}}
 }
 
-// written is a message for the agent in w1, from a time without a link.
 func written(t *testing.T, was dc.Agent) (*sendRig, string, *[]dc.QueuedPrompt) {
 	t.Helper()
 	var got []dc.QueuedPrompt

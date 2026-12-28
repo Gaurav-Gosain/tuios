@@ -12,12 +12,10 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// keysSent takes the keys that the app sends to a machine.
 type keysSent struct {
 	mu   sync.Mutex
 	keys []string
-	// why is the condition that the machine finds broken.
-	why string
+	why  string
 }
 
 func (k *keysSent) on(b *phonetest.Backend) {
@@ -41,7 +39,6 @@ func (k *keysSent) all() string {
 	return strings.Join(k.keys, ", ")
 }
 
-// stopPlaces are the places of the app with a key that also answers a question.
 var stopPlaces = []struct {
 	name, key, not string
 	many           bool

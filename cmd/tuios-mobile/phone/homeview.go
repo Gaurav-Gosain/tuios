@@ -11,20 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
-// Home has three views, and the person picks one. A view only arranges parts:
-//
-//	homePage      the head line with the search and the choice of the view, the
-//	              machines that are away, a list, and a foot over the tabs
-//	homeQuestions the questions with their answers (questions says which, and in
-//	              what order, for every view)
-//	homeAgents    a group of agents with its label
-//	projectList   the projects with their agents, and the choice of a machine
-//	newComposer   the text box for new work
-//	homeNotices   what a machine says about itself
-//
-// A fix belongs in a part, so that every view has it.
-
-// drawHome draws the view with the id.
 func (a *App) drawHome(id string) {
 	switch id {
 	case viewAsk:
@@ -36,7 +22,6 @@ func (a *App) drawHome(id string) {
 	}
 }
 
-// homeNow is the view that the person picked. In a view it follows the setting.
 func (a *App) homeNow() string {
 	a.on()
 	id := a.Settings().HomeView
@@ -53,8 +38,6 @@ func (a *App) SetHome(id string) {
 	a.setSettings(func(set *Settings) { set.HomeView, set.HomeAsked = id, true })
 }
 
-// homeList is Home with something to show. A view that the person saw stays, so
-// that its place in the list, an open card and a text are there again.
 func (a *App) homeList() {
 	for _, v := range homeViews {
 		away := func() bool { return a.homeNow() != v.id }
@@ -70,8 +53,6 @@ func (a *App) homeList() {
 	}
 }
 
-// homePage is the frame of every view: the head line, then the content, which
-// scrolls. foot stays over the tabs, and nil is none.
 func (a *App) homePage(title, sub func() string, foot, content func()) {
 	if sub == nil {
 		sub = fixed("")
@@ -100,12 +81,10 @@ func (a *App) homePage(title, sub func() string, foot, content func()) {
 	})
 }
 
-// homeSheet lets the person pick a view. Home changes behind it at once.
 func (a *App) homeSheet() {
 	a.sheet(a.homeOpen, "Home", 0.92, func() { homeViewChoice(a.homeNow, a.SetHome) })
 }
 
-// homeQuestions are the questions that wait, in the order of every view.
 func (a *App) homeQuestions(label string) {
 	card := func(r Row) bool { return !a.hasList() && waitsForAnswer(r.Item) }
 	cards := ui.NewMemoFunc(func() []string {
@@ -122,18 +101,10 @@ func (a *App) homeQuestions(label string) {
 	column(s.Gap(8), s.MarginTop(8)).Children(a.copyCard)
 }
 
-// homeShown is how many agents of a long group show before the person asks for
-// all of them.
 const homeShown = 5
 
-// homeAgents is a group of agents with its label. A long one shows its first
-// agents and how many more there are.
 func (a *App) homeAgents(label string, pick func(Inbox) []Row) { a.homeGroup(label, homeShown, pick) }
 
-// homeGroup is a group of agents with its label, or without one right under a
-// title that says the same. It does not show while no agent is in it. The agents
-// of a lead show under it, see foldTeams. With most above 0 the group shows no
-// more agents than that until the person asks. Questions never hide.
 func (a *App) homeGroup(label string, most int, pick func(Inbox) []Row) {
 	open := ui.NewSignal(false)
 	all := ui.NewMemoFunc(func() []entry { return a.entries(a.folds.Get().alone(pick(a.inbox.Get()))) }, equalEntries)
@@ -173,8 +144,6 @@ func (a *App) homeGroup(label string, most int, pick func(Inbox) []Row) {
 	})
 }
 
-// homeNotices is what the machines say about themselves. No agent waits for an
-// answer, so they are quiet and no title counts them.
 func (a *App) homeNotices() {
 	rows := ui.NewMemoFunc(func() []entry { return a.noticeEntries(a.inbox.Get().Notices) }, equalEntries)
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
@@ -201,7 +170,6 @@ func (a *App) noticeEntries(rows []Row) []entry {
 	return out
 }
 
-// questionWords is how many agents wait, as the title of Home says it.
 func (a *App) questionWords() string {
 	switch n := len(questions(a.inbox.Get())); n {
 	case 0:
@@ -213,7 +181,6 @@ func (a *App) questionWords() string {
 	}
 }
 
-// homeNeedsYou is the view with the questions first.
 func (a *App) homeNeedsYou() {
 	a.homePage(a.questionWords, func() string {
 		b := a.inbox.Get()

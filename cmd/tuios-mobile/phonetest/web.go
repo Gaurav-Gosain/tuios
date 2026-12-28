@@ -24,10 +24,9 @@ type Port struct {
 
 // Web stands in for the web servers of a machine and for one page.
 type Web struct {
-	mu    sync.Mutex
-	in    WebState
-	calls []string
-	// page and button are on the screen while the page is.
+	mu           sync.Mutex
+	in           WebState
+	calls        []string
 	page, button ui.Element
 }
 

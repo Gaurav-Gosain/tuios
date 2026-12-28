@@ -7,8 +7,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// dialog is a question of the app itself: a name to type, a loss to confirm, or
-// a right to ask for. run gets the text, and is not on the main thread.
 type dialog struct {
 	title, note, ok, value string
 	input, risky           bool
@@ -16,18 +14,14 @@ type dialog struct {
 	why                    *whyNot
 }
 
-// askName asks for a name. run gets it, never empty, on a goroutine.
 func (a *App) askName(title, ok, value string, run func(string)) {
 	a.dialog.Set(&dialog{title: title, ok: ok, value: value, input: true, run: run})
 }
 
-// askSure asks before something that has no way back. run runs on a goroutine.
 func (a *App) askSure(title, note, ok string, run func()) {
 	a.dialog.Set(&dialog{title: title, note: note, ok: ok, risky: true, run: func(string) { run() }})
 }
 
-// titleSize is the size of a title that can be a sentence or a long name. It is
-// smaller while the device shows huge text on a phone.
 func titleSize() func() float32 {
 	size, small := textSize(font.Sheet), textSize(font.Header)
 	scale, window := textScale(), ui.Current().Size()
@@ -110,8 +104,6 @@ func (a *App) dialogs() {
 	})
 }
 
-// settingBox shows lines of a config or a command, with a button that copies
-// what the person needs of it.
 func (a *App) settingBox(w whyNot) {
 	text := strings.Join(w.setting, "\n")
 	clip := text
@@ -138,7 +130,6 @@ func (a *App) copy(text string) {
 	a.say("Copied", nil)
 }
 
-// pill is a text field of one line for a name, an address or a link.
 func pill(label, hint string, value *ui.Signal[string]) *ui.TextInputElement {
 	var in *ui.TextInputElement
 	box := row(s.MinHeight(52), s.NoShrink(true), s.Radius(26), s.Background(tone.Fill))

@@ -37,8 +37,6 @@ func TestEveryPageIsInReach(t *testing.T) {
 	}
 }
 
-// shellAgents adds a shell that said something and an agent without a name of its
-// own, as the machine lists them.
 func shellAgents(b *phonetest.Backend) {
 	st := &b.Machines[0].State
 	st.Agents = append([]dc.Agent{{Window: "9b0f7dc1aa", Session: "web", Name: "Terminal 9b0f7dc1", State: dc.AgentIdle, StateAt: phonetest.Ago(0)}}, st.Agents...)

@@ -13,7 +13,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 )
 
-// writing are the pages that have a text box only after a few touches.
 var writing = []screen{
 	{"home ask", func(r *rig) { r.b.AnswerStarts(); r.a.SetHome("ask") }},
 	{"name", func(r *rig) { r.a.AskName("New project", "Create", "", func(string) {}) }},
@@ -29,11 +28,8 @@ var writing = []screen{
 	}},
 }
 
-// mainButtons do what the page is for.
 var mainButtons = []string{"Send", "Stop", "Start", "Connect", "Try again", "Add", "Add card", "Create", "Save", "Save note"}
 
-// boxesOf names the text boxes on the screen, without the text of a file and the
-// terminal.
 func boxesOf(r *rig) (out []string) {
 	for _, n := range r.AccessAll() {
 		if n.Role == ui.RoleTextField && n.Name != "" && n.Bounds.H > 0 && !n.Offscreen && !n.ReadOnly && !strings.HasPrefix(n.Name, "Terminal") {
@@ -142,8 +138,6 @@ func (r *rig) pass(d time.Duration) {
 	}
 }
 
-// overTabs scrolls to the end of the page. Nothing to touch may stay under the
-// tabs or in the safe area.
 func (r *rig) overTabs(d device) {
 	r.t.Helper()
 	for range 6 {

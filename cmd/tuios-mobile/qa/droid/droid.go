@@ -37,7 +37,6 @@ var (
 	adbTool  = cmp.Or(os.Getenv("TUIOS_ADB"), "adb")
 )
 
-// packageOf returns the app to test. TUIOS_PACKAGE names another one.
 func packageOf(lent bool) string {
 	if lent {
 		return lentPackage
@@ -47,30 +46,22 @@ func packageOf(lent bool) string {
 
 // Device is an Android device with the app on it.
 type Device struct {
-	t     testing.TB
-	whole testing.TB
-	shots string
-	log   string
-	width int
-	high  int
-	asked int
-	// question and askedAt are of the last one. A slow emulator can leave it on
-	// the screen for some seconds after the touch.
+	t        testing.TB
+	whole    testing.TB
+	shots    string
+	log      string
+	width    int
+	high     int
+	asked    int
 	question string
 	askedAt  time.Time
-	// refuse leaves a question of Android about a right to the test.
-	refuse bool
-	// lies is how the device lies by itself, as user_rotation counts it.
-	lies int
-	kept []setting
-	// home is the app of the home screen of a lent device.
-	home string
-	// left says why the walk on a lent device must end.
-	left string
-	// touch is how long the last touch took.
-	touch time.Duration
-	// may says that the test itself took the app from the front.
-	may bool
+	refuse   bool
+	lies     int
+	kept     []setting
+	home     string
+	left     string
+	touch    time.Duration
+	may      bool
 }
 
 // Rect is a place on the screen, in pixels.
@@ -307,9 +298,6 @@ func (d *Device) look(within time.Duration, ok func(Node) bool) (Node, []Node, e
 	}
 }
 
-// permit answers a question of Android about a right with yes, after a picture
-// of it. It reports whether there was one. On a lent device the answer is no:
-// the camera would show the place where the person lives.
 func (d *Device) permit(nodes []Node) bool {
 	if i := slices.IndexFunc(nodes, func(n Node) bool { return n.Package == "android" && n.Press && n.is("Wait") }); i >= 0 && !lent {
 		d.t.Log("Android says that the app does not respond. The walk waits")
@@ -587,8 +575,6 @@ func (d *Device) Pinch(x, y, from, to int) {
 	}
 }
 
-// unturn gives the place on the touch screen, from 0 to 1 on each axis, of a
-// point on a screen of width by high that is turned by quarters.
 func unturn(x, y, width, high, quarters int) (float64, float64) {
 	across, down := float64(x)/float64(width), float64(y)/float64(high)
 	switch quarters {
@@ -607,8 +593,6 @@ var (
 	axisY = regexp.MustCompile(`ABS_MT_POSITION_Y.*?max (\d+)`)
 )
 
-// The parts of inputType in EditorInfo that a terminal must not have, and the
-// one that it needs.
 const (
 	inputCapitals      = 0x7000
 	inputCorrects      = 0x8000
@@ -630,7 +614,6 @@ func (d *Device) EditorKind() (int64, bool) {
 	return n, err == nil
 }
 
-// editorFaults says what the keyboard may do with text that a terminal gets.
 func editorFaults(kind int64) []string {
 	var out []string
 	for _, f := range []struct {
@@ -655,9 +638,6 @@ func (d *Device) Log() string {
 
 var crash = regexp.MustCompile(`FATAL EXCEPTION|Fatal signal|ANR in |panic: |fatal error: `)
 
-// crashes returns the lines of the log that say that the app fell over. The log
-// has the crashes of other apps too. Android names the app in the lines after a
-// crash, and the end of its name in the line of a signal.
 func crashes(log string) []string {
 	var out []string
 	lines := strings.Split(log, "\n")

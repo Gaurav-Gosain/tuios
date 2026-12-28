@@ -15,38 +15,30 @@ import (
 
 const pageDraft = "page-"
 
-// webView is a page of a web server that the app shows.
 type webView struct {
 	servers
-	page PreviewPage
-	// refused is why the page did not open.
+	page    PreviewPage
 	refused error
 	server  webServer
 	gone    bool
 
 	picking, finding bool
 	el               *PageElement
-	// tall is the height of the view when the person showed el. The view is
-	// smaller over the keyboard, and the page stays where it is.
-	tall     float32
-	comments *ui.Signal[bool]
-	to       string
-	offer    string
-	hidden   map[string]bool
+	tall             float32
+	comments         *ui.Signal[bool]
+	to               string
+	offer            string
+	hidden           map[string]bool
 }
 
 func (p *webView) port() string { return "port " + itoa(p.r.N) }
 
-// ask is what a page asks of the person, over the bar of the preview.
 type pageAsk struct {
 	words, yes, no string
 	host           string
 	file           bool
 }
 
-// webPage shows a page of the web server at port r.N of the machine. The way
-// to the server ends when the page closes, and when the person goes to another
-// tab.
 func (a *App) webPage(r Route) {
 	p := &webView{servers: servers{r: r, now: func() {}}, server: webServer{Session: r.Session, Window: r.Window, Port: r.N}, hidden: map[string]bool{}, comments: ui.NewSignal(false)}
 	shut := func() {
@@ -214,8 +206,6 @@ func (a *App) webBody(p *webView, state *ui.Memo[PageState], f previewFace) {
 	}
 }
 
-// pickLayer lies over the page while the person shows a part of it, so that
-// the page gets no touch. Then it shows the part.
 func (a *App) pickLayer(p *webView) {
 	ui.Show(func() bool { a.on(); return p.picking }, func() {
 		var down ui.Point
@@ -317,9 +307,6 @@ func (a *App) answerPage(p *webView, q pageAsk, yes bool) {
 	a.change(func() {})
 }
 
-// pageAsks shows what the page asks. The page decides when a question comes, so
-// it must not catch a touch that was for something else: the buttons take one
-// only after they stood still in sight for a while, with no finger on them.
 func (a *App) pageAsks(p *webView, state *ui.Memo[PageState]) {
 	size, safe := ui.Current().Size(), ui.Current().SafeArea()
 	ui.DynamicOn(func() pageAsk { a.on(); return a.askOfPage(p, state.Get()) }, func(q pageAsk) {
@@ -407,8 +394,6 @@ func (a *App) pageBar(p *webView, state *ui.Memo[PageState]) {
 	})
 }
 
-// commentAgents are the agents that a comment on the page can go to, the most
-// likely one first.
 func (a *App) commentAgents(p *webView) []dc.Agent {
 	m, r := a.machineOf(p.r.Machine), p.r
 	if m == nil {

@@ -15,18 +15,11 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// tasks is the task board of every machine. The main thread alone uses it. A
-// view reads the signals, and the other fields after App.on.
 type tasks struct {
-	// shown counts the pages that show the board. The cards are read only for
-	// them.
 	shown int
 	by    map[string]*machineTasks
-	// moved holds where a card goes while its machine is asked, by its key.
 	moved map[string]appui.Column
 
-	// col is the column that a phone shows. The board chooses it, as auto, until
-	// every machine gave its cards or the person picked one.
 	col    *ui.Signal[int]
 	auto   int
 	picked bool
@@ -39,36 +32,26 @@ type tasks struct {
 	adding *ui.Signal[bool]
 	text   *ui.Signal[string]
 	addTo  Target
-	// words are the whole texts of cards, by their key.
-	words map[string]string
-	// saving are new cards that their machine did not take yet.
+	words  map[string]string
 	saving []appui.Card
 	saved  int
 }
 
-// machineTasks are the cards of a machine, as it gave them at mark.
 type machineTasks struct {
 	mark          uint64
 	read, loading bool
-	// got is set once the machine gave its cards.
-	got   bool
-	cards []appui.Card
-	why   string
-	// failed counts the failed reads since the last good one, and again is when
-	// to read after one.
-	failed int
-	again  time.Time
-	// link is the connection of the last read.
-	link int
+	got           bool
+	cards         []appui.Card
+	why           string
+	failed        int
+	again         time.Time
+	link          int
 }
 
-// taskFilter keeps the cards of a project, or of the agents of a lead.
 type taskFilter struct{ Project, Lead string }
 
-// tasksAgain is the first wait after a failed read. Each further one doubles.
 const tasksAgain = 5 * time.Second
 
-// savingID begins the id of a card that its machine did not take yet.
 const savingID = "saving-"
 
 func newTasks() tasks {
@@ -77,15 +60,12 @@ func newTasks() tasks {
 		sheet: ui.NewSignal(false), card: ui.NewSignal(""), adding: ui.NewSignal(false), text: ui.NewSignal("")}
 }
 
-// freshTasks has the next look read again where the last read failed.
 func (a *App) freshTasks() {
 	for _, t := range a.tasks.by {
 		t.again, t.failed = time.Time{}, 0
 	}
 }
 
-// readTasks reads the cards of each machine that changed since the last time,
-// while a page shows them.
 func (a *App) readTasks() {
 	if a.tasks.shown == 0 {
 		return
@@ -127,7 +107,6 @@ func (a *App) tookTasks(machine string, cards []appui.Card, err error) {
 	}
 }
 
-// cards are the cards of every machine, with what their agents do now.
 func (a *App) taskCards() []appui.Card {
 	var out []appui.Card
 	for _, m := range a.snap.Machines {
@@ -169,7 +148,6 @@ func (a *App) cardOf(key string) (appui.Card, bool) {
 	return appui.Card{}, false
 }
 
-// projectOf is the name of the project of a card.
 func projectOf(c appui.Card) string {
 	if c.Project == "" {
 		return c.Session
@@ -177,7 +155,6 @@ func projectOf(c appui.Card) string {
 	return strings.TrimSuffix(path.Base(strings.ReplaceAll(c.Project, ":", "/")), ".git")
 }
 
-// cardWork is the button of a card.
 type cardWork int
 
 const (
@@ -191,8 +168,6 @@ func (w cardWork) String() string {
 	return [...]string{"", "Start an agent", "Answer", "Look at the changes"}[w]
 }
 
-// cardView is a card as it shows. It holds values only, so a card stays as it
-// is while nothing in it changed.
 type cardView struct {
 	key, title, where string
 	col               appui.Column
@@ -204,10 +179,8 @@ type cardView struct {
 	work              cardWork
 	to                Route
 	moving            bool
-	// saving is set while its machine did not take the new card yet.
-	saving bool
-	// locked is set when this device may not change the card.
-	locked bool
+	saving            bool
+	locked            bool
 }
 
 func (a *App) cardViewOf(c appui.Card, many bool) cardView {
@@ -279,8 +252,6 @@ func (a *App) cardViewOf(c appui.Card, many bool) cardView {
 	return v
 }
 
-// dayWords is a time as people say it: "at 14:20", "yesterday", "on Monday",
-// "on 2 January".
 func dayWords(now time.Time, at int64) string {
 	t := time.Unix(0, at).In(now.Location())
 	day := func(t time.Time) time.Time {
@@ -298,7 +269,6 @@ func dayWords(now time.Time, at int64) string {
 	return "on " + t.Format("2 January")
 }
 
-// teams are the leads with their agents, on every machine.
 func (a *App) teams() []appui.Team {
 	names := make([]string, len(a.snap.Machines))
 	for i, m := range a.snap.Machines {
@@ -311,7 +281,6 @@ func paneKey(machine, session, window string) string {
 	return Route{Machine: machine, Session: session, Window: window}.key()
 }
 
-// boardView are the cards in their columns, under the filter.
 type boardView [appui.Columns][]cardView
 
 func (a *App) boardNow() boardView {
@@ -345,7 +314,6 @@ func (a *App) boardNow() boardView {
 	return out
 }
 
-// moveCard puts a card in another column, or says why it cannot go there.
 func (a *App) moveCard(key string, to appui.Column) {
 	c, ok := a.cardOf(key)
 	if _, busy := a.tasks.moved[key]; !ok || busy {
@@ -388,8 +356,6 @@ func (a *App) moveCard(key string, to appui.Column) {
 	}()
 }
 
-// reread reads the cards of a machine now. The card key is then where the
-// machine has it. Call it on a goroutine.
 func (a *App) reread(machine, key string) {
 	cards, err := appui.ReadCards(machine, a.caller(machine))
 	a.later(func() {
@@ -404,21 +370,15 @@ func (a *App) reread(machine, key string) {
 	})
 }
 
-// settled ends the wait for a card.
 func (a *App) settled(key string) {
 	delete(a.tasks.moved, key)
 	a.tasks.saving = slices.DeleteFunc(a.tasks.saving, func(c appui.Card) bool { return c.Key() == key })
 }
 
-// cardsLocked reports whether this device may not change the cards of a
-// machine.
 func (a *App) cardsLocked(machine string) bool {
 	return len(a.lastGrantOf(machine, "write").Missing) > 0
 }
 
-// startCard starts an agent on a card with the choices of the last start on its
-// machine. Before the first start, and when these choices do not work, the
-// person makes them in New.
 func (a *App) startCard(c appui.Card) {
 	f := a.form
 	last, known := f.kept.By[c.Machine]
@@ -463,7 +423,6 @@ func (a *App) startCard(c appui.Card) {
 	}()
 }
 
-// cardText is what the agent of a card is to do. Call it on a goroutine.
 func (a *App) cardText(c appui.Card) string {
 	var out struct {
 		Prompt string `json:"prompt"`
@@ -474,8 +433,6 @@ func (a *App) cardText(c appui.Card) string {
 	return c.Title
 }
 
-// startWords say what a touch on Start does for a card, or "" when New asks
-// first.
 func (a *App) startWords(c appui.Card) string {
 	last, known := a.form.kept.By[c.Machine]
 	dir := a.folderOf(c.Machine, c.Session, "")
@@ -531,8 +488,6 @@ func (a *App) deleteCard(c appui.Card) {
 	}()
 }
 
-// sessionPlaces are the sessions that can get a new card. The one of the filter
-// is first, and the ones that this device may not change are last.
 func (a *App) sessionPlaces() []Target {
 	want := a.tasks.filter.Get().Project
 	var out []Target
@@ -559,7 +514,6 @@ func (a *App) sessionPlaces() []Target {
 	return out
 }
 
-// canAdd reports whether the project of the new card is there.
 func (a *App) canAdd() bool {
 	a.on()
 	_, ok := a.cardGoesTo()

@@ -15,8 +15,6 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-// lens is a camera that reads code each time it changes, and says whether it
-// runs.
 type lens struct {
 	code *ui.Signal[string]
 	on   int
@@ -36,8 +34,6 @@ func (l *lens) hooks() phone.Hooks {
 	}}
 }
 
-// pairing answers the pairings of a test: fail in their order, then a machine
-// named studio in state.
 type pairing struct {
 	fail  []error
 	hold  chan struct{}
@@ -80,7 +76,6 @@ func (r *rig) called(verb string) (out []string) {
 	return out
 }
 
-// into types text in a field.
 func (r *rig) into(name, text string) {
 	r.t.Helper()
 	f, ok := r.AccessByRole(ui.RoleTextField, name)
