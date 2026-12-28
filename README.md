@@ -30,11 +30,11 @@
 
 TUIOS is a modern terminal multiplexer and window manager built with Go. It provides a vim-like modal interface with multiple terminal panes, workspaces, BSP tiling, kitty graphics protocol support, and a command palette, all running inside your existing terminal. A daemon keeps sessions alive, reaches sessions on your other machines, and lets the coding agents in your panes report their state and message each other.
 
-Built on the Charm stack (Bubble Tea v2, Lipgloss v2), TUIOS features event-driven rendering for near-zero idle CPU usage, flicker-free kitty image passthrough, and comprehensive keyboard/mouse interaction.
+Built on the Charm stack (Bubble Tea v2, Lipgloss v2), TUIOS features event-driven rendering for low CPU use at idle, flicker-free kitty image passthrough, and comprehensive keyboard/mouse interaction.
 
 ## Documentation
 
-Full documentation is available at **[tuios.dev](https://tuios.dev)** (hosted) or in the [`docs/`](./docs/) folder. To try tuios without installing it, take the guided tour at **[tuios.dev/learn](https://tuios.dev/learn)**: the real app, compiled to WebAssembly, with a practice shell in every pane. Already installed it? Run `tuios tutor` for the same tour in your own terminal. It changes nothing on your machine.
+Read the documentation at **[tuios.dev](https://tuios.dev)** or in the [`docs/`](./docs/) folder. Try tuios in your browser at **[tuios.dev/learn](https://tuios.dev/learn)**. Run `tuios tutor` for the same tour in your terminal. The tutor uses a practice shell and saves your progress locally.
 
 What changed in v0.13.3 is in the [release notes](docs/release-notes/v0.13.3.md).
 
@@ -119,7 +119,7 @@ docker run -it --rm ghcr.io/gaurav-gosain/tuios:latest
 
 **[GitHub Releases](https://github.com/Gaurav-Gosain/tuios/releases)**: Pre-built binaries for Linux, macOS, Windows, FreeBSD and OpenBSD, with a `checksums.txt`. The `tuios-ghostty_*` archives are `tuios` built on the [libghostty-vt emulator](./docs/ghostty-vt.md), for Linux, macOS and Windows on amd64 and arm64.
 
-**Building from source** needs Go 1.27.3 or newer.
+To build `main` from source, use Go 1.27.3 or later. For a release, check the Go version in its `go.mod`.
 
 **Updating.** If you installed with the quick install script or a release
 binary, `tuios update` fetches the newest release and puts it in place
@@ -180,7 +180,7 @@ options, or see the [CLI reference](docs/CLI_REFERENCE.md#tuios-completion).
   </tr>
   <tr>
     <td width="50%"><a href="https://tuios.dev/docs/agent-inbox#reviewing-an-agents-changes"><img src="https://tuios.dev/shots/review.webp" width="400" alt="The tuios review view: a file list on the left and a highlighted diff on the right, with keys for notes, hunks and files."></a><br><b>Review.</b> Read an agent's changes and send notes back to it.</td>
-    <td width="50%"><a href="https://tuios.dev/docs/configuration"><img src="https://tuios.dev/shots/settings.webp" width="400" alt="The tuios settings page searched for theme. The Theme row carries a dot because it differs from the default."></a><br><b>Settings.</b> Every option on one page, applied at once.</td>
+    <td width="50%"><a href="https://tuios.dev/docs/configuration"><img src="https://tuios.dev/shots/settings.webp" width="400" alt="The tuios settings page searched for theme. The Theme row carries a dot because it differs from the default."></a><br><b>Settings.</b> Search the settings or browse by tab.</td>
   </tr>
 </table>
 
@@ -192,16 +192,16 @@ Each picture is a capture that tuios made of itself. Click one to read its docs 
 - **Modal Interface**: Vim-inspired Window Management and Terminal modes
 - **Command Palette**: Fuzzy-searchable action launcher (<kbd>Ctrl</kbd>+<kbd>P</kbd>)
 - **Launcher**: Fuzzy search everything on `$PATH` plus your installed desktop apps (<kbd>Alt</kbd>+<kbd>Space</kbd>), ranked by what you actually run. <kbd>Enter</kbd> starts it; <kbd>Tab</kbd> opens a shell with the command typed but not entered, so you can add arguments. App icons are drawn where the terminal supports kitty graphics.
-- **Pane Zoom**: Zoom any pane with <kbd>z</kbd> (WM mode) or <kbd>Prefix</kbd>+<kbd>z</kbd>. It takes 95% of the screen by default; set `appearance.zoom_size = 100` for fullscreen. A fullscreen zoom hides the shared borders, and the dockbar shows a **Z** indicator.
+- **Pane Zoom**: Zoom a pane with <kbd>z</kbd> in window mode or <kbd>Prefix</kbd>+<kbd>z</kbd>. By default, you can still see the edges of nearby panes. Set `appearance.zoom_size = 100` for full screen. A fullscreen zoom hides the shared borders, and the dockbar shows a **Z** indicator.
 - **Session Rail**: A sidebar with sessions, terminals, files, git state and agents, on by default on the right (`appearance.sidebar.enabled`)
 - **Settings Page**: Change options in the app with <kbd>Prefix</kbd>+<kbd>,</kbd>
 - **Popups**: `tuios popup -- fzf` runs a command in a floating pane that closes when it exits
 
 ### Agents
 The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
-- **Agent State**: Panes running a coding agent show whether it is working, waiting for you, done or errored, as a shape in the title and a row on the rail. `tuios integration install` wires 19 harnesses (Claude Code, Codex, Gemini CLI, opencode and more) to report it, and tuios detects 24 agent CLIs by their process and screen
+- **Agent State**: The pane title and the rail show when an agent works, needs input, finishes or reports an error. Run `tuios integration install claude-code` to enable reports. Codex, Gemini CLI, opencode and more work the same way. tuios also recognizes agents by their process and screen.
 - **Program Status (OSC 7501)**: Any program can say what it is doing with the Program Status Protocol, or with `tuios status working --app build --progress 40`. A build, a deploy script or `brew` then shows on the rail and in the Inbox like an agent. tuios also reports its panes to a terminal that reads the protocol, such as Rex ([docs](docs/PROGRAM_STATUS.md))
-- **Inbox**: <kbd>Prefix</kbd>+<kbd>i</kbd> lists everything waiting for you in every session and on every machine: approvals, questions, mail, errors, finished turns. <kbd>Prefix</kbd>+<kbd>o</kbd> jumps to the oldest. Answer a prompt from there without going to the pane, and with `[agents.approvals]` answer Claude Code, opencode, Kilo and Qwen Code permission requests with one key
+- **Inbox**: Press <kbd>Prefix</kbd>+<kbd>i</kbd> to open Agents. The Inbox lists approvals, questions, mail, errors and finished turns across sessions and machines. <kbd>Prefix</kbd>+<kbd>o</kbd> jumps to the oldest. Answer a prompt from there without going to the pane, and with `[agents.approvals]` answer Claude Code, opencode, Kilo and Qwen Code permission requests with one key
 - **Questions and Messages**: `tuios ask-human` puts a question with fixed answers in your Inbox. Agents mail each other with `tuios send-agent-message`, and `tuios ask-agent` asks one and waits for its answer. It never types into a pane waiting on a prompt, and replies from you are marked verified
 - **Helper Agents**: `tuios start-agent` starts a helper beside you, in its TUI or headless over ACP or the Codex app-server, and `tuios worktree new --agent` gives it a worktree of its own. `tuios fan` starts one prompt in several agents at once, to try different harnesses on the same task
 - **Resume**: After a daemon restart, the Inbox offers to resume each agent conversation that was running
@@ -278,7 +278,7 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 - **Screenshots**: `tuios screenshot` renders a pane to PNG, SVG, ANSI, HTML or text
 - **Dock Components**: Your own commands drawn in the dock, updated on events, from a running command, or by polling ([examples](examples/dock/README.md))
 - **Customizable Keybindings**: TOML configuration with Kitty protocol support
-- **Hooks**: Run shell commands on ten events, including window, workspace, attach and agent state changes ([docs](docs/HOOKS.md))
+- **Hooks**: Run shell commands when you attach, switch workspaces or open a pane, or when an agent changes state ([docs](docs/HOOKS.md))
 - **Mouse Support**: Wheel scrollback, drag-to-select with copy on release, double-click word and triple-click line, window drag, resize, scrollbar
 - **SSH Server Mode**: Remote terminal multiplexing
 - **Web Terminal Mode**: Browser-based access (separate `tuios-web` binary)
@@ -302,23 +302,24 @@ terminal window it started in. New panes are tiled. See
 
 ### Essential Keys
 
+Choose **Keyboard** on first start to use these shortcuts. Simple controls and tmux keys turn off window mode.
+The default prefix is <kbd>Ctrl</kbd>+<kbd>B</kbd>. Press it, release it, then press the next key.
+
 | Key | Action |
 |-----|--------|
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | **Command palette**: search and run any action |
 | <kbd>Alt</kbd>+<kbd>Space</kbd> | **Launcher**: search and start a program (<kbd>Enter</kbd> runs it, <kbd>Tab</kbd> types it out) |
-| <kbd>n</kbd> | New pane (Window Management mode) |
-| <kbd>i</kbd> / <kbd>Enter</kbd> | Enter Terminal mode |
-| <kbd>Prefix</kbd>+<kbd>Esc</kbd> or <kbd>Alt</kbd>+<kbd>Esc</kbd> | Back to Window Management mode (a bare <kbd>Esc</kbd> goes to the shell) |
-| <kbd>Prefix</kbd>+<kbd>d</kbd> | Detach in a daemon session, otherwise back to Window Management mode |
-| <kbd>z</kbd> (WM) or <kbd>Prefix</kbd>+<kbd>z</kbd> | Toggle pane zoom |
+| <kbd>Prefix</kbd>+<kbd>c</kbd> or <kbd>n</kbd> in window mode | Open a pane |
+| <kbd>i</kbd> / <kbd>Enter</kbd> | Switch from window mode to terminal mode |
+| <kbd>Prefix</kbd>+<kbd>Esc</kbd> or <kbd>Alt</kbd>+<kbd>Esc</kbd> | Return to window mode (a bare <kbd>Esc</kbd> goes to the shell) |
+| <kbd>Prefix</kbd>+<kbd>d</kbd> | Detach from a daemon session. In standalone mode, return to window mode. |
+| <kbd>z</kbd> in window mode or <kbd>Prefix</kbd>+<kbd>z</kbd> | Toggle pane zoom |
 | <kbd>Prefix</kbd>+<kbd>Space</kbd> | Toggle BSP tiling |
 | <kbd>Prefix</kbd>+<kbd>[</kbd> | Enter copy mode (vim scrollback) |
 | <kbd>Prefix</kbd>+<kbd>S</kbd> | Go to a session |
 | <kbd>Prefix</kbd>+<kbd>L</kbd> then <kbd>l</kbd>/<kbd>s</kbd> | Load/Save layout template |
 | <kbd>Prefix</kbd>+<kbd>?</kbd> | Help overlay |
 | <kbd>Prefix</kbd>+<kbd>q</kbd> | Open the quit menu in a daemon session. Detach leaves your programs running. |
-
-The **prefix key** is <kbd>Ctrl</kbd>+<kbd>B</kbd> by default (configurable).
 
 ### Daemon Mode
 
@@ -337,8 +338,8 @@ tuios kill-session mysession # Kill session
 
 # CLI:
 tuios layout list            # List saved layouts
-tuios layout delete mysetup  # Delete a layout
-tuios layout export mysetup  # Export as tape script
+tuios layout export mysetup  # Export a saved layout as a tape script
+# To remove the layout, run tuios layout delete mysetup
 ```
 
 ### Configuration
@@ -346,8 +347,10 @@ tuios layout export mysetup  # Export as tape script
 ```bash
 tuios config edit            # Edit config in $EDITOR
 tuios keybinds list          # List keybindings and their actions
-tuios list-themes            # List themes
-tuios list-options appearance.show_clock  # Check the clock setting
+tuios --list-themes          # List themes
+
+# With a running session
+tuios list-options appearance.show_clock  # Show the default clock setting
 ```
 
 Run `tuios list-options` to find the full paths that `tuios set-config` accepts.
@@ -372,7 +375,7 @@ TUIOS follows the Model-View-Update pattern on Bubble Tea v2. For details, see [
 
 ## Performance
 
-- **Event-driven rendering**: Zero CPU at idle. Renders only when PTY data arrives or interaction occurs.
+- **Event-driven rendering**: tuios draws nothing while nothing changes. Input, terminal output and animations trigger a redraw.
 - **Kitty graphics**: Flicker-free via image ID reuse. Tearing-free via mode 2026 sync + render cycle batching.
 - **Fast unfocused render**: Unfocused panes use emulator's built-in `Render()` instead of cell-by-cell, unless `appearance.dim_unfocused` needs each cell.
 - **Style caching**: LRU cache with sequence-based change detection (40-60% allocation reduction).
