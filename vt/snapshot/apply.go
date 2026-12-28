@@ -28,6 +28,9 @@ func Apply(t vt.Terminal, state *State) error {
 	}
 	var dropped []error
 	state.Pack()
+	if state.GuestColors != nil {
+		t.RestoreGuestColors(vt.GuestColors{})
+	}
 	styles := resolveStyles(t, state.Styles)
 
 	if state.Width > t.Width() || state.Height > t.Height() {
