@@ -401,7 +401,7 @@ func filesSideEntry(s *filesSide) (fileEntry, session.FileInfo, bool) {
 func (m *OS) filesJoin(name string) string { return m.filesJoinSide(m.filesCur(), name) }
 
 func (m *OS) filesJoinSide(s *filesSide, name string) string {
-	if s.host != "" || m.AttachedHost != "" {
+	if !m.filesLocal(s) {
 		if strings.Contains(s.Dir, "\\") {
 			return s.Dir + "\\" + name
 		}
@@ -463,7 +463,7 @@ func (m *OS) FilesParent() tea.Cmd {
 		return nil
 	}
 	parent, name := path.Dir(dir), path.Base(dir)
-	if s.host == "" && m.AttachedHost == "" {
+	if m.filesLocal(s) {
 		parent, name = filepath.Dir(dir), filepath.Base(dir)
 	}
 	if parent == dir {
@@ -637,10 +637,7 @@ func (m *OS) FilesEscape() {
 func (m *OS) filesSideMachine() (string, bool) { return m.filesMachineOf(m.filesCur()) }
 
 func (m *OS) filesMachineOf(s *filesSide) (string, bool) {
-	host := s.host
-	if host == "" {
-		host = m.AttachedHost
-	}
+	host := m.filesHostOf(s)
 	if host == "" {
 		return thisMachineShort(), true
 	}
@@ -700,7 +697,7 @@ func (m *OS) FilesEdit() tea.Cmd {
 	editor := m.Settings.SidebarEditor
 	host := m.filesCur().host
 	if host != "" || m.AttachedHost != "" {
-		other := host != "" && host != m.AttachedHost
+		other := host != m.AttachedHost
 		msg := remoteEditTarget(full, editor, false, other)
 		if msg.Note == "" {
 			m.CloseFilesView()
@@ -780,8 +777,6 @@ func (m *OS) filesLookTarget() (quickLookTarget, bool) {
 		t.refuse = "tuios cannot show a file on a host that you reach through another host."
 	case host != "":
 		t.host = host
-	case m.AttachedHost != "":
-		t.host = m.AttachedHost
 	}
 	return t, true
 }

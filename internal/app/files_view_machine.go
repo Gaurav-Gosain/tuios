@@ -95,9 +95,6 @@ func (m *OS) ChooseHostForFilesSide(item HostPickerItem) tea.Cmd {
 }
 
 func (m *OS) filesShowMachine(s *filesSide, host string) tea.Cmd {
-	if host == m.AttachedHost {
-		host = ""
-	}
 	dir := "~"
 	if s.Dir != "" {
 		dir = s.short(s.Dir)

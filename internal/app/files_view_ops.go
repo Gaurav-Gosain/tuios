@@ -84,14 +84,11 @@ type filesOpMsg struct {
 }
 
 func (m *OS) filesHostOf(s *filesSide) string {
-	if s.host != "" {
-		return s.host
-	}
-	return m.AttachedHost
+	return s.host
 }
 
 func (m *OS) filesLocal(s *filesSide) bool {
-	return s.host == "" && m.AttachedHost == ""
+	return s.host == ""
 }
 
 func (s *filesSide) marked(name string) bool { return s.marks[name] }
@@ -448,12 +445,9 @@ func (m *OS) filesSubmitChange(p filesPrompt, text string) tea.Cmd {
 			return nil
 		}
 		host, to := filesParseGoTo(text, s.host)
-		if host == "" {
-			host = m.AttachedHost
-		}
 		names := change.names
 		m.filesClearMarks(s)
-		local := host == "" && m.AttachedHost == ""
+		local := host == ""
 		if local {
 			to = expandHomeLocal(to)
 		}
@@ -483,9 +477,6 @@ func (m *OS) FilesTrash() tea.Cmd {
 	}
 	if !m.filesLocal(s) {
 		host := m.filesHostOf(s)
-		if s.host == "" {
-			host = ""
-		}
 		names := filesNames(targets)
 		m.filesClearMarks(s)
 		return m.filesFarTrash(host, filesSideDir(s), names)

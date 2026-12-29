@@ -43,6 +43,10 @@ func (m *OS) QuickLookOpenEditor() tea.Cmd {
 	if !ql.open || t.dir || t.up || t.path == "" {
 		return nil
 	}
+	if ql.files && t.host == "" && m.AttachedHost != "" {
+		m.ShowNotification("The editor cannot open this local file. Switch to a local session first.", "warning", m.Settings.NotificationDuration)
+		return nil
+	}
 	line := 0
 	if r := ql.res; quickLookText(r) && r.firstLine > 0 {
 		line = r.firstLine + ql.scroll
