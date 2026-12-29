@@ -234,6 +234,14 @@ main() {
         exit 1
     fi
 
+    case "$OS/$ARCH" in
+        Darwin/i386|Darwin/armv*|Windows/arm*|Freebsd/armv*|Openbsd/armv*)
+            print_error "No build of $BINARY_NAME is available for $OS/$ARCH."
+            print_info "Check the available builds at https://github.com/${REPO}/releases/latest."
+            exit 1
+            ;;
+    esac
+
     # Get latest version
     print_info "Fetching latest release..."
     VERSION=$(get_latest_version)

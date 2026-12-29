@@ -36,7 +36,7 @@ print_warning() {
 # Detect OS
 detect_os() {
     case "$(uname -s)" in
-        Linux*)     OS="Linux";;
+        Linux*)     if [ "$(uname -o 2>/dev/null)" = "Android" ]; then OS="Android"; else OS="Linux"; fi;;
         Darwin*)    OS="Darwin";;
         CYGWIN*|MINGW*|MSYS*) OS="Windows";;
         FreeBSD*)   OS="Freebsd";;
@@ -225,6 +225,14 @@ main() {
         print_error "Unsupported OS or architecture: $OS/$ARCH"
         exit 1
     fi
+
+    case "$OS/$ARCH" in
+        Android/*|Darwin/i386|Darwin/armv*|Windows/arm*|Freebsd/armv*|Openbsd/armv*)
+            print_error "No build of $BINARY_NAME is available for $OS/$ARCH."
+            print_info "Check the available builds at https://github.com/${REPO}/releases/latest."
+            exit 1
+            ;;
+    esac
 
     # Get latest version
     print_info "Fetching latest release..."
