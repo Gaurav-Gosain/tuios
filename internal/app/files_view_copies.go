@@ -74,7 +74,15 @@ func (m *OS) HandleFilesJobCall(msg filesJobCallMsg) tea.Cmd {
 		case msg.call.Err != nil:
 			j.failed[msg.call.Name] = transferCallFailed(msg.call)
 		case msg.call.Row != nil:
-			j.ids[msg.call.Name] = msg.call.Row.ID
+			id := msg.call.Row.ID
+			j.ids[msg.call.Name] = id
+			if i := m.transferRowIndex(id); i >= 0 && transferEnded(m.transfers.rows[i].State) {
+				if len(j.names) == 1 {
+					j.noticed = true
+				}
+				m.transfersChanged()
+				return m.filesJobMaybeEnded(j)
+			}
 		}
 	}
 	msg.call.Quiet = true
