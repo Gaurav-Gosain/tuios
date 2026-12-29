@@ -1,6 +1,9 @@
 package loom
 
-import "image"
+import (
+	"image"
+	"reflect"
+)
 
 // Part is one node of the document where the last Render placed it.
 type Part struct {
@@ -51,6 +54,39 @@ func (s *Surface) Parts() []Part {
 	}
 	walk(s.root, rect(0, 0, s.w, s.h), 0)
 	return out
+}
+
+// TableCellAt returns the zero-based source row and field under a cell of
+// the last Render. It excludes headers and the space between columns.
+func (s *Surface) TableCellAt(x, y int) (int, string, bool) {
+	if s == nil || s.root == nil {
+		return 0, "", false
+	}
+	path := s.hit(s.root, image.Pt(x, y), nil)
+	if len(path) == 0 {
+		return 0, "", false
+	}
+	w, ok := path[len(path)-1].w.(*tableWidget)
+	if !ok || y < w.bodyTop {
+		return 0, "", false
+	}
+	i, c := w.offset+y-w.bodyTop, w.colAt(x)
+	if i >= len(w.rows) || c < 0 || x >= w.xs[c]+w.widths[c] {
+		return 0, "", false
+	}
+	field := w.cols[c].field
+	if w.source == nil {
+		return i, field, true
+	}
+	row, ok := w.rows[i].(map[string]any)
+	if ok {
+		for j, v := range w.source {
+			if reflect.ValueOf(v) == reflect.ValueOf(row) {
+				return j, field, true
+			}
+		}
+	}
+	return 0, "", false
 }
 
 // PartAt returns the innermost node at a cell of the last Render, and false

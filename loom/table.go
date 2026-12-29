@@ -11,6 +11,7 @@ import (
 type tableWidget struct {
 	cols       []tableCol
 	rows       []any
+	source     []any
 	keyField   string
 	sort       SortSpec
 	selectable bool
@@ -69,6 +70,7 @@ func (s *Surface) buildTable(b *box, vars map[string]any) widget {
 	if !ok {
 		filter = s.str(n, "filter", vars)
 	}
+	source := rows
 	rows = filterRows(rows, filter)
 	if spec, ok := lookup(s.view.Sort, b); ok {
 		w.sort = spec
@@ -77,6 +79,9 @@ func (s *Surface) buildTable(b *box, vars map[string]any) widget {
 	}
 	if w.sort.Field != "" {
 		rows = sortRows(rows, w.sort)
+	}
+	if len(rows) != len(source) || w.sort.Field != "" {
+		w.source = source
 	}
 	w.rows = rows
 	if cur, ok := lookup(s.view.Cursor, b); ok {

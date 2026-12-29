@@ -58,3 +58,32 @@ func TestPartsNameWhatIsUnderACell(t *testing.T) {
 		}
 	}
 }
+
+func TestTableCellAt(t *testing.T) {
+	doc, _, err := tml.Check([]byte(`<tml version="1"><col pad="1 2"><table id="grades" sort="mark:desc" rows='[{"name":"June","mark":5},{"name":"May","mark":6},{"name":"June","mark":8}]'><column field="name" w="fill"/><column field="mark" align="right"/></table></col></tml>`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(doc, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := s.TableCellAt(2, 2); ok {
+		t.Fatal("Found a cell before rendering.")
+	}
+	s.view.Filter["grades"] = "June"
+	for _, w := range []int{60, 30} {
+		s.Render(w, 8)
+		for _, tc := range []struct {
+			x, y, row int
+			field     string
+		}{
+			{1, 2, 0, ""}, {2, 1, 0, ""}, {2, 2, 2, "name"}, {w - 3, 2, 2, "mark"}, {w - 3, 3, 0, "mark"}, {w - 3, 4, 0, ""}, {w, 2, 0, ""},
+		} {
+			r, f, ok := s.TableCellAt(tc.x, tc.y)
+			if r != tc.row || f != tc.field || ok != (tc.field != "") {
+				t.Fatalf("at (%d,%d) got %d %q %v\n%s", tc.x, tc.y, r, f, ok, s.Debug())
+			}
+		}
+	}
+}
