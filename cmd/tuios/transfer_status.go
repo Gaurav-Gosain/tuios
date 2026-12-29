@@ -24,10 +24,11 @@ func newTransferStatus() *transferStatus {
 	return &transferStatus{w: os.Stderr}
 }
 
-func transferReport(rows []*copyRow) progstatus.Report {
+func transferReport(rows []*copyRow, explicit bool) progstatus.Report {
 	r := progstatus.Report{ID: transferStatusID, App: "tuios", Title: "tuios cp", Progress: progstatus.NoProgress}
 	var size, done int64
 	ended, failed := 0, 0
+	partial, unchanged := false, false
 	for _, row := range rows {
 		size += row.Size
 		done += row.Done
@@ -37,6 +38,8 @@ func transferReport(rows []*copyRow) progstatus.Report {
 		if row.State == "failed" || row.State == "cancelled" {
 			failed++
 		}
+		partial = partial || rowExit(row, explicit) == exitCopyPartial
+		unchanged = unchanged || row.Same > 0 || row.ConflictsSkipped > 0
 	}
 	what := ""
 	if len(rows) == 1 {
@@ -50,6 +53,12 @@ func transferReport(rows []*copyRow) progstatus.Report {
 	case ended == len(rows) && failed > 0:
 		r.State = progstatus.Error
 		r.Msg = "The copy of " + what + " did not finish."
+	case ended == len(rows) && partial:
+		r.State = progstatus.Error
+		r.Msg = "The copy skipped some files. Check the copy report."
+	case ended == len(rows) && unchanged:
+		r.State = progstatus.Done
+		r.Msg = "The copy finished. Some files did not change."
 	case ended == len(rows):
 		r.State = progstatus.Done
 		r.Msg = "Copied " + what + "."
@@ -64,11 +73,11 @@ func transferReport(rows []*copyRow) progstatus.Report {
 	return r
 }
 
-func (s *transferStatus) report(rows []*copyRow, final bool) {
+func (s *transferStatus) report(r progstatus.Report, final bool) {
 	if s == nil {
 		return
 	}
-	seq := progstatus.Sequence(transferReport(rows))
+	seq := progstatus.Sequence(r)
 	if seq == s.sent || (!final && time.Since(s.at) < 250*time.Millisecond) {
 		return
 	}
@@ -86,5 +95,5 @@ func (f *follower) reportStatus(final bool) {
 		rows = append(rows, f.rows[id])
 	}
 	f.mu.Unlock()
-	f.status.report(rows, final)
+	f.status.report(transferReport(rows, f.explicit), final)
 }

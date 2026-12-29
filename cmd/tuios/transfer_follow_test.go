@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
+	"tuios.dev/progstatus"
 )
 
 func TestCopyHeadingUsesTerminalForeground(t *testing.T) {
@@ -81,6 +82,34 @@ func TestTheFollowerOfACopyEndsWithoutEvents(t *testing.T) {
 			}
 			if code := f.summary(); code != c.code || !strings.Contains(said.String(), c.says) {
 				t.Errorf("exit %d, want %d. It said:\n%s", code, c.code, said.String())
+			}
+		})
+	}
+}
+
+func TestTransferStatusDoesNotClaimSkippedFilesWereCopied(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		row      copyRow
+		explicit bool
+		want     progstatus.State
+	}{
+		{"unresolved conflict", copyRow{ConflictsLeft: 1}, false, progstatus.Error},
+		{"default skip", copyRow{ConflictsSkipped: 1}, false, progstatus.Error},
+		{"requested skip", copyRow{ConflictsSkipped: 1}, true, progstatus.Done},
+		{"identical", copyRow{Same: 1, FilesDone: 1}, false, progstatus.Done},
+		{"copied", copyRow{FilesDone: 1}, false, progstatus.Done},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			tc.row.State, tc.row.Name, tc.row.Target = "done", "notes", "/tmp/notes"
+			f := follower{ids: []string{"1"}, rows: map[string]*copyRow{"1": &tc.row},
+				explicit: tc.explicit, status: &transferStatus{w: &buf}}
+			f.reportStatus(true)
+			body := strings.TrimSuffix(strings.TrimPrefix(buf.String(), "\x1b]7501;"), "\x1b\\")
+			r, ok := progstatus.Parse([]byte(body), buf.Len())
+			if !ok || r.State != tc.want || strings.HasPrefix(r.Msg, "Copied ") != (tc.name == "copied") {
+				t.Errorf("status = %q, %q", r.State, r.Msg)
 			}
 		})
 	}
