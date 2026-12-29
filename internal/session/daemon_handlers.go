@@ -201,11 +201,9 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 		d.notifyClientJoined(session.ID, cs)
 	}
 
-	effectiveWidth, effectiveHeight, effectiveReserve := d.recalculateAndBroadcastSize(session.ID, cs.clientID)
+	effectiveWidth, effectiveHeight, _ := d.recalculateAndBroadcastSize(session.ID, cs.clientID)
 	if effectiveWidth == 0 || effectiveHeight == 0 {
-		effectiveWidth = payload.Width
-		effectiveHeight = payload.Height
-		session.Resize(effectiveWidth, effectiveHeight)
+		session.Resize(payload.Width, payload.Height)
 	}
 
 	session.ClearRestored()
@@ -216,11 +214,12 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 	}
 	session.forgetBroadcast()
 	state := session.GetState()
+	layout := session.layoutSnapshot()
 	if hook := attachSnapshotTaken.Load(); hook != nil {
 		(*hook)()
 	}
-	state.Width = effectiveWidth
-	state.Height = effectiveHeight
+	state.Width = layout.Width
+	state.Height = layout.Height
 
 	debugLog("[DEBUG] Session state: %d windows, %d PTYs", len(state.Windows), session.PTYCount())
 	for i, w := range state.Windows {
@@ -229,22 +228,21 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 
 	d.syncSessionCell(session.ID)
 
-	sizedBy := session.SizedBy()
 	err = d.sendAttachReply(cs, msg, &AttachedPayload{
 		SessionName:   session.Name(),
 		SessionID:     session.ID,
-		Width:         effectiveWidth,
-		Height:        effectiveHeight,
+		Width:         layout.Width,
+		Height:        layout.Height,
 		WindowCount:   len(state.Windows),
 		State:         state,
-		Reserve:       effectiveReserve,
-		Generation:    session.LayoutGeneration(),
+		Reserve:       layout.Reserve,
+		Generation:    layout.Generation,
 		HumanNonce:    humanNonce,
 		Rig:           d.rig,
-		Policy:        session.WindowSizePolicy(),
-		SizedBy:       sizedBy.Machine,
-		SizedByClient: sizedBy.Client,
-		SizedByKind:   sizedBy.Kind,
+		Policy:        layout.Policy,
+		SizedBy:       layout.SizedBy,
+		SizedByClient: layout.SizedByClient,
+		SizedByKind:   layout.SizedByKind,
 		ClientID:      cs.clientID,
 		ClientCount:   d.getSessionClientCount(session.ID),
 	})
@@ -295,18 +293,12 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 			}
 		})
 	}
-	if w, h := session.Size(); w > 0 && h > 0 {
-		if r := session.LayoutReserve(); w != effectiveWidth || h != effectiveHeight || r != effectiveReserve {
-			LogBasic("Session %s moved to %dx%d chrome %+v while %s was attaching; telling it directly",
-				session.Name(), w, h, r, cs.clientID)
-			_ = d.sendMessage(cs, MsgSessionResize, &SessionResizePayload{
-				Width:       w,
-				Height:      h,
-				ClientCount: d.getSessionClientCount(session.ID),
-				Reserve:     r,
-				Generation:  session.LayoutGeneration(),
-			})
-		}
+	current := session.layoutSnapshot()
+	if current.Width > 0 && current.Height > 0 && current != layout {
+		LogBasic("Session %s changed layout while %s was attaching. Sending generation %d.",
+			session.Name(), cs.clientID, current.Generation)
+		current.ClientCount = d.getSessionClientCount(session.ID)
+		_ = d.sendMessage(cs, MsgSessionResize, &current)
 	}
 	return nil
 }

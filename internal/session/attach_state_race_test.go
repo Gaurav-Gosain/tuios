@@ -229,3 +229,30 @@ func waitForHandlerIdle(t *testing.T, c *TUIClient) {
 		}
 	}
 }
+
+// TestAttachRepairsAMissedLayoutGeneration models a size owner leaving as
+// the daemon sends the attach reply. The new owner has the same size. Its
+// first push must carry the new generation even if it missed the broadcast.
+func TestAttachRepairsAMissedLayoutGeneration(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	makeSessionWithWindow(t, d, "geo")
+	sess := d.manager.GetSession("geo")
+	advance := func() {
+		w, h := sess.Size()
+		sess.SettleLayout(w, h, sess.LayoutReserve())
+	}
+	attachReplied.Store(&advance)
+	t.Cleanup(func() { attachReplied.Store(nil) })
+
+	c := attachTUI(t, sp, "geo")
+	c.StartReadLoop()
+	if _, err := c.RefreshSessionList(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := c.SessionLayoutGeneration(), sess.LayoutGeneration(); got != want {
+		t.Fatalf("the client has layout generation %d, want %d", got, want)
+	}
+	if !c.SessionSizedBySelf() {
+		t.Error("the client lost ownership of the session size")
+	}
+}

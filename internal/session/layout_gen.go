@@ -30,3 +30,18 @@ func (s *Session) keepRectsOfStaleLayout(state *SessionState) bool {
 	}
 	return kept
 }
+
+func (s *Session) layoutSnapshot() SessionResizePayload {
+	s.sizeMu.RLock()
+	defer s.sizeMu.RUnlock()
+	return SessionResizePayload{
+		Width:         s.width,
+		Height:        s.height,
+		Reserve:       s.reserve,
+		Generation:    s.layoutGen,
+		Policy:        s.sizePolicy,
+		SizedBy:       s.sizedBy.Machine,
+		SizedByClient: s.sizedBy.Client,
+		SizedByKind:   s.sizedBy.Kind,
+	}
+}
