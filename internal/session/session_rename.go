@@ -98,6 +98,14 @@ func (d *Daemon) followRenamedSession(verb string, params json.RawMessage) json.
 	if !renamed || sess == nil {
 		return params
 	}
+	switch verb {
+	case "send-agent-message", "queue-prompt", "list-queued", "cancel-queued",
+		"claim-task", "finish-task", "release-task", "attach-task", "list-attention":
+		var host string
+		if m["host"] != nil && jsonx.Unmarshal(m["host"], &host) == nil && host != "" && host != localAttentionHost {
+			return params
+		}
+	}
 	m["session"], _ = jsonx.Marshal(sess.Name())
 	out, err := jsonx.Marshal(m)
 	if err != nil {
