@@ -492,6 +492,7 @@ func (f *follower) rateText(r *copyRow) string {
 }
 
 func (f *follower) run(stop <-chan struct{}) {
+	defer f.reportStatus(true)
 	tick := time.NewTicker(200 * time.Millisecond)
 	defer tick.Stop()
 	poll := time.NewTicker(500 * time.Millisecond)
@@ -524,7 +525,6 @@ func (f *follower) run(stop <-chan struct{}) {
 		case line, ok := <-f.events:
 			if !ok {
 				f.draw(true)
-				f.reportStatus(true)
 				return
 			}
 			f.event(line)
@@ -534,7 +534,6 @@ func (f *follower) run(stop <-chan struct{}) {
 		break
 	}
 	f.draw(true)
-	f.reportStatus(true)
 }
 
 func (f *follower) refresh() {
@@ -821,6 +820,10 @@ func (f *follower) summary() int {
 		}
 		code = worseExit(code, rowExit(r, f.explicit))
 		if f.out == outJSON {
+			if r.ended() && f.lastState[id] == "" {
+				f.jsonRow(r, "")
+				f.lastState[id] = r.State
+			}
 			continue
 		}
 		switch r.State {

@@ -77,6 +77,11 @@ func (s *transferStatus) report(r progstatus.Report, final bool) {
 	if s == nil {
 		return
 	}
+	if final && r.State == progstatus.Working {
+		r.State = progstatus.Error
+		r.Progress = progstatus.NoProgress
+		r.Msg = "TUIOS could not confirm the copy. Check the result with tuios transfers."
+	}
 	seq := progstatus.Sequence(r)
 	if seq == s.sent || (!final && time.Since(s.at) < 250*time.Millisecond) {
 		return
