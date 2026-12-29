@@ -524,18 +524,30 @@ func barZones(n, w int) (left, step int) {
 	return left - (step-size)/2, step
 }
 
-func (e *Editor) gridAt(in string, x, y int) (int, bool) {
+func (e *Editor) gridAt(in string, x, y, c int) (int, int, bool) {
 	n, r, p := e.doc.Root().At(in), e.sc.rects[in], image.Pt(x, y)
 	if n == nil || !p.In(r) || !e.hasRows(n) {
-		return 0, false
+		return 0, c, false
 	}
 	list, _ := rowsIn(e.doc.Root(), n)
+	if n.Type == "table" {
+		row, key, ok := e.surf.TableCellAt(x, y)
+		if !ok || row >= len(list) {
+			return 0, 0, false
+		}
+		if l, ok := e.side.(*pasted); ok {
+			c = slices.IndexFunc(l.t.Columns, func(col rows.Column) bool { return col.Key == key })
+		} else {
+			c = slices.IndexFunc(columnsOf(n, list), func(col column) bool { return col.key == key })
+		}
+		return row, c, c >= 0
+	}
 	if len(list) == 0 {
-		return 0, true
+		return 0, c, true
 	}
 	if n.Type == "bar" && n.AttrString("dir") != "h" {
 		left, step := barZones(len(list), r.Dx())
-		return max(0, min((x-r.Min.X-left)/step, len(list)-1)), true
+		return max(0, min((x-r.Min.X-left)/step, len(list)-1)), c, true
 	}
 	best := 0
 	for i, s := range e.names(n, list, r) {
@@ -550,7 +562,7 @@ func (e *Editor) gridAt(in string, x, y int) (int, bool) {
 			best = i
 		}
 	}
-	return best, true
+	return best, c, true
 }
 
 func (e *Editor) names(n *tml.Node, list []record, r image.Rectangle) [][]image.Point {
@@ -580,8 +592,14 @@ func (e *Editor) openGridAt(x, y int) bool {
 	if n := e.doc.Root().At(u.in); !e.hasRows(n) || !image.Pt(x, y).In(u.r) {
 		return false
 	}
-	r, _ := e.gridAt(u.in, x, y)
+	r, c, ok := e.gridAt(u.in, x, y, -1)
+	if !ok {
+		return false
+	}
 	e.openGrid(u.in, r)
+	if c >= 0 && e.grid != nil {
+		e.grid.c = c
+	}
 	return true
 }
 
@@ -600,6 +618,12 @@ func (e *Editor) markRow(in string, n *tml.Node, list []record, row int, c token
 		return
 	}
 	at := names[row]
+	if n.Type == "table" && len(at) > 0 {
+		actual, _, ok := e.surf.TableCellAt(at[0].X, at[0].Y)
+		if !ok || actual != row {
+			return
+		}
+	}
 	if n.Type != "bar" || n.AttrString("dir") == "h" {
 		if len(at) == 0 || n.Type == "line" || n.Type == "area" {
 			return

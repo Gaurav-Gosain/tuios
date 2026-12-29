@@ -971,15 +971,15 @@ func (e *Editor) down(m ui.Mouse, t *target) {
 		}
 	}
 	if e.grid != nil && m.Button == ui.Left {
-		if r, ok := e.gridAt(e.grid.in, m.X-e.canvas.X, m.Y-e.canvas.Y); ok {
-			e.grid.jump(r, e.grid.c)
+		if r, c, ok := e.gridAt(e.grid.in, m.X-e.canvas.X, m.Y-e.canvas.Y, e.grid.c); ok {
+			e.grid.jump(r, c)
 			e.press = &pressed{x: m.X, y: m.Y, tile: -1, ptr: e.sel}
 			return
 		}
 	}
 	if l, ok := e.side.(*pasted); ok {
-		if r, ok := e.gridAt(l.in, m.X-e.canvas.X, m.Y-e.canvas.Y); ok {
-			l.jump(r, l.c)
+		if r, c, ok := e.gridAt(l.in, m.X-e.canvas.X, m.Y-e.canvas.Y, l.c); ok {
+			l.jump(r, c)
 		}
 		return
 	}

@@ -147,6 +147,10 @@ func (f *field) key(ev ui.Event) {
 }
 
 func (p *paint) field(f *field, x, y, w int) {
+	p.fieldAt(f, x, y, w, -1)
+}
+
+func (p *paint) fieldAt(f *field, x, y, w, first int) int {
 	starts := f.starts()
 	one := func(i int) string {
 		if i+1 >= len(starts) {
@@ -162,6 +166,9 @@ func (p *paint) field(f *field, x, y, w int) {
 	for from > 0 && used+ui.Width(one(from-1)) < w-1 {
 		from--
 		used += ui.Width(one(from))
+	}
+	if first >= 0 {
+		from, _ = slices.BinarySearch(starts, min(first, len(f.text)))
 	}
 	at := x
 	for i := from; i < len(starts) && at < x+w; i++ {
@@ -180,6 +187,7 @@ func (p *paint) field(f *field, x, y, w int) {
 	if at < x+w {
 		p.over(at, y, strings.Repeat(" ", x+w-at), p.h.ink, p.typeBg(), false)
 	}
+	return starts[from]
 }
 
 func isLive(s string) bool { return strings.Contains(strings.ReplaceAll(s, "{{", ""), "{") }

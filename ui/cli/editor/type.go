@@ -51,6 +51,11 @@ type typing struct {
 	bad  string
 	pull bool
 	then bool
+
+	table  bool
+	edited bool
+	box    cell.Rect
+	from   int
 }
 
 func wordy(n *tml.Node) bool {
@@ -403,7 +408,7 @@ func matchAt(g []glyph, i int, words []rune, first int, wraps bool) ([]image.Poi
 	return append(at, next), i, true
 }
 
-func (s *spot) has(p image.Point) bool {
+func (e *Editor) hitSpot(s *spot, p image.Point) bool {
 	if len(s.at) == 0 {
 		return false
 	}
@@ -411,7 +416,15 @@ func (s *spot) has(p image.Point) bool {
 	if s.tall {
 		return p.In(image.Rect(s.r.Min.X, s.r.Min.Y, max(end.X, s.r.Min.X+1), s.r.Min.Y+bigRows))
 	}
-	return slices.Contains(s.at, p) || slices.Contains(s.at, p.Sub(image.Pt(1, 0)))
+	if !slices.Contains(s.at, p) && !slices.Contains(s.at, p.Sub(image.Pt(1, 0))) {
+		return false
+	}
+	ptr, id, _ := strings.Cut(s.id, " ")
+	if row, field, ok := e.surf.TableCellAt(p.X, p.Y); ok {
+		return id == strconv.Itoa(row)+" "+field
+	}
+	n := e.doc.Root().At(ptr)
+	return n == nil || n.Type != "table"
 }
 
 func (s *spot) caret(p image.Point) int {
@@ -433,7 +446,7 @@ func (e *Editor) typeAt(x, y int, word bool) bool {
 	top := under[0].ptr
 	all, live := e.spots(top)
 	for i := range all {
-		if all[i].has(p) {
+		if e.hitSpot(&all[i], p) {
 			e.startTyping(top, &all[i])
 			if f := e.typing.f; !all[i].num {
 				if f.put(all[i].caret(p)); word {
@@ -512,6 +525,9 @@ func (e *Editor) startTyping(unit string, s *spot) {
 	e.menu, e.press, e.drag, e.focus = nil, nil, nil, onCanvas
 	e.note, e.bad, e.sel = "", false, unit
 	e.typing = &typing{unit: unit, id: s.id, was: s.text, f: newField(s.text), base: *e.doc, good: *e.doc, last: s.at[0], room: s.r.Max.X - s.at[0].X}
+	ptr, _, _ := strings.Cut(s.id, " ")
+	n := e.doc.Root().At(ptr)
+	e.typing.table = s.num && n != nil && n.Type == "table"
 	e.typing.f.all()
 }
 
@@ -537,6 +553,7 @@ func (e *Editor) spotNow() (spot, bool) {
 
 func (e *Editor) typed() {
 	t := e.typing
+	t.edited = t.table
 	*e.doc, t.bad = t.base, ""
 	if v := t.f.String(); v != t.was {
 		s, ok := e.spotNow()
@@ -623,14 +640,23 @@ func (e *Editor) typeMouse(m ui.Mouse) bool {
 	}
 	s, ok := e.spotNow()
 	p, f := image.Pt(m.X-e.canvas.X, m.Y-e.canvas.Y), t.f
+	onField := inRect(t.box, m.X, m.Y)
+	at := s.caret(p)
+	if onField {
+		at = t.from + m.X - t.box.X
+	}
 	switch {
 	case m.Action == ui.Motion:
-		if ok && (s.tall || slices.ContainsFunc(s.at, func(a image.Point) bool { return a.Y == p.Y })) {
-			f.at = min(s.caret(p), len(f.text))
+		if onField || ok && (s.tall || slices.ContainsFunc(s.at, func(a image.Point) bool { return a.Y == p.Y })) {
+			f.at = min(at, len(f.text))
 		}
 		return true
-	case ok && m.Button == ui.Left && s.has(p):
-		if f.put(s.caret(p)); m.Count == 2 {
+	case m.Button == ui.Left && (onField || ok && e.hitSpot(&s, p)):
+		if t.edited {
+			m.Count = 1
+			t.edited = false
+		}
+		if f.put(at); m.Count == 2 {
 			f.word(f.at)
 		} else if m.Count > 2 {
 			f.all()
@@ -646,13 +672,27 @@ func (p *paint) typeBg() token.RGB { return token.Mix(p.h.bg, p.h.line, 0.6) }
 func (e *Editor) drawTyping() {
 	t, p := e.typing, &e.p
 	s, ok := e.spotNow()
-	if !ok || len(s.at) != len(t.f.text)+1 {
+	t.box = cell.Rect{}
+	if !ok || len(s.at) != len(t.f.text)+1 || t.table && !e.hitSpot(&s, s.at[0]) {
 		x := t.last.X + e.canvas.X
 		w := min(max(t.room, 12), e.geo.pane.X+e.geo.pane.W-1-x)
-		p.field(t.f, x, t.last.Y+e.canvas.Y, w)
+		y := t.last.Y + e.canvas.Y
+		first := -1
+		if t.table && t.pull {
+			first = t.from
+		}
+		t.from = p.fieldAt(t.f, x, y, w, first)
+		if t.table {
+			t.box = cell.Rect{X: x, Y: y, W: w, H: 1}
+		}
 		return
 	}
 	t.last, t.room = s.at[0], s.r.Max.X-s.at[0].X
+	if t.table {
+		end := s.at[len(s.at)-1]
+		t.from = len(t.f.text)
+		t.box = cell.Rect{X: e.canvas.X + end.X, Y: e.canvas.Y + end.Y, W: 1, H: 1}
+	}
 	rows := 1
 	if s.tall {
 		rows = bigRows
