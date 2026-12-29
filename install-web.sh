@@ -301,27 +301,19 @@ install_unix() {
 
     print_success "Installed $BINARY_NAME to $INSTALL_DIR"
 
-    # Check if directory is in PATH
-    if [[ ":$PATH:" != *":$INSTALL_DIR:"* ]]; then
-        print_warning "$INSTALL_DIR is not in your PATH"
-        echo ""
-        print_info "Add it to your PATH by adding this line to your shell config:"
-        print_info "  export PATH=\"\$PATH:$INSTALL_DIR\""
-        echo ""
+    local installed="$INSTALL_DIR/$BINARY_NAME" current
+    current=$(command -v "$BINARY_NAME" || true)
+    if [[ ! "$current" -ef "$installed" ]]; then
+        if [[ -n "$current" ]]; then
+            print_warning "Your shell finds $current first."
+        else
+            print_warning "Your PATH does not include $INSTALL_DIR."
+        fi
+        print_info "Put $INSTALL_DIR first in your PATH."
+        print_info "  export PATH=\"$INSTALL_DIR:\$PATH\""
     fi
 
-    # Verify installation
-    if command -v "$BINARY_NAME" &> /dev/null; then
-        print_success "Installation complete!"
-        echo ""
-        print_info "Run '$BINARY_NAME --version' to verify"
-        echo ""
-        "$BINARY_NAME" --version
-    else
-        print_success "Binary installed at $INSTALL_DIR/$BINARY_NAME"
-        print_info "You may need to restart your shell or run:"
-        print_info "  source ~/.bashrc  # or ~/.zshrc, etc."
-    fi
+    "$installed" --version < /dev/null
 }
 
 # Run main installation
