@@ -544,7 +544,10 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 			text, kind = skippedAllText(name, 1, place), "info"
 		}
 		if filesCopyResult(row) == "partial" {
-			text, kind = "TUIOS did not copy all items from "+name+" to "+place+".", "warning"
+			kind = "warning"
+			if copied == 0 || skipped == 0 {
+				text = "TUIOS did not copy all items from " + name + " to " + place + "."
+			}
 		} else if row.Verified && (skipped == 0 || copied > 0) {
 			text += " Checked."
 		}

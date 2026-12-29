@@ -33,8 +33,8 @@ func TestACopyThatWasSkippedSaysSo(t *testing.T) {
 		"left":      {"file", "Skipped notes.md. It is already on build.", func(r *session.TransferRow) { r.ConflictsLeft = 1 }},
 		"same":      {"file", "Skipped notes.md. It is already on build.", func(r *session.TransferRow) { r.Same, r.FilesDone, r.Verified = 1, 1, true }},
 		"copied":    {"file", "Copied notes.md to build. Checked.", func(r *session.TransferRow) { r.FilesDone, r.Verified = 1, true }},
-		"some":      {"dir", "Copied 2 files of docs to build. Skipped 1 file that is already there.", func(r *session.TransferRow) { r.Files, r.FilesDone, r.ConflictsSkipped = 3, 2, 1 }},
-		"some same": {"dir", "Copied 1 file of docs to build. Skipped 2 files that are already there.", func(r *session.TransferRow) { r.Files, r.FilesDone, r.Same, r.ConflictsSkipped = 3, 2, 1, 1 }},
+		"some":      {"dir", "Copied 2 files of docs to build. Skipped 1 file that is already there. Check the destination.", func(r *session.TransferRow) { r.Files, r.FilesDone, r.ConflictsSkipped = 3, 2, 1 }},
+		"some same": {"dir", "Copied 1 file of docs to build. Skipped 2 files that are already there. Check the destination.", func(r *session.TransferRow) { r.Files, r.FilesDone, r.Same, r.ConflictsSkipped = 3, 2, 1, 1 }},
 		"all":       {"dir", "Skipped 3 files of docs. They are already on build.", func(r *session.TransferRow) { r.Files, r.ConflictsSkipped = 3, 3 }},
 	} {
 		m := newNarrowOS(t, 100, 30)
