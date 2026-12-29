@@ -15,7 +15,7 @@ func (m *OS) OpenPaneMenu() {
 		return
 	}
 	ax, ay := m.ScreenPoint(w.X+2, w.Y+1)
-	cm := &ContextMenu{Target: CtxTargetPane, WindowIndex: m.FocusedWindow, AnchorX: ax, AnchorY: ay}
+	cm := &ContextMenu{Target: CtxTargetPane, WindowIndex: m.FocusedWindow, paneID: w.ID, AnchorX: ax, AnchorY: ay}
 	cm.Title, cm.Items = m.paneMenu(m.FocusedWindow)
 	cm.home()
 	m.ContextMenu = cm

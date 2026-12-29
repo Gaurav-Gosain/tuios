@@ -67,6 +67,7 @@ func (m *OS) OpenContextMenu(x, y int) {
 
 	switch target {
 	case CtxTargetPane:
+		cm.paneID = m.Windows[windowIndex].ID
 		if t, ok := m.urlMenuAt(x, y); ok {
 			cm.URL = t
 			cm.Title, cm.Items = m.urlMenu(t)
@@ -277,6 +278,7 @@ func (m *OS) OpenSelectionMenu(x, y, windowIndex int) {
 		AnchorX:     x,
 		AnchorY:     y,
 	}
+	cm.paneID = m.GetFocusedWindowID()
 	cm.Title = "Selection"
 	cm.Items = m.menu("selection", 0)
 	cm.home()

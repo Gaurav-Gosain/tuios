@@ -106,6 +106,7 @@ type ContextMenu struct {
 	// WindowIndex is the pane or minimized window the menu was opened on, or -1
 	// for the desktop and the dock background.
 	WindowIndex int
+	paneID      string
 	// Workspace is the workspace pill the menu was opened on, or 0. A menu row
 	// runs after the menu has closed, so this is handed to the dispatch through
 	// menuWorkspace rather than read off the menu by the handler.
@@ -219,8 +220,15 @@ func (m *OS) ContextMenuSelectedAction() string {
 	if cm == nil || !cm.selectable(cm.List.Cursor) {
 		return ""
 	}
+	return m.takeMenuRow(cm, cm.List.Cursor)
+}
+
+func (m *OS) takeMenuRow(cm *ContextMenu, i int) string {
+	if w := m.GetFocusedWindow(); cm.paneID != "" && (w == nil || w.ID != cm.paneID) {
+		return ""
+	}
 	m.carryMenuTarget(cm)
-	return cm.Items[cm.List.Cursor].Action
+	return cm.Items[i].Action
 }
 
 func (m *OS) carryMenuTarget(cm *ContextMenu) {
@@ -284,8 +292,7 @@ func (m *OS) ContextMenuClick(x, y int) (action string, consumed bool) {
 	if idx < 0 {
 		return "", true
 	}
-	action = cm.Items[idx].Action
-	m.carryMenuTarget(cm)
+	action = m.takeMenuRow(cm, idx)
 	m.CloseContextMenu()
 	return action, true
 }

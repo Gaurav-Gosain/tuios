@@ -906,6 +906,7 @@ func (m *OS) openSidebarContextMenu(hit sidebarRowHit, x, y int) {
 		}
 		cm.Target = CtxTargetPane
 		cm.WindowIndex = idx
+		cm.paneID = m.Windows[idx].ID
 		cm.Title, cm.Items = m.paneMenu(idx)
 	default:
 		cm.Target = CtxTargetDesktop
