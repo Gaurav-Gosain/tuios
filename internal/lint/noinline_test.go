@@ -69,22 +69,23 @@ func TestEveryTuiosBuildReadsTheNoinlineList(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	linkFlags := func(goarch string) string {
+	linkFlags := func(goos, goarch string) string {
 		cmd := exec.Command("sh", "scripts/ldflags.sh")
 		cmd.Dir = root
-		cmd.Env = append(os.Environ(), "GOARCH="+goarch)
+		cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+goarch)
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("scripts/ldflags.sh for %s: %v", goarch, err)
+			t.Fatalf("scripts/ldflags.sh for %s/%s: %v", goos, goarch, err)
 		}
 		return strings.TrimSpace(string(out))
 	}
-	amd64Link := linkFlags("amd64")
-	if amd64Link == "" {
+	amd64Link := linkFlags("linux", "amd64")
+	darwinLink := linkFlags("darwin", "amd64")
+	if amd64Link == "" || darwinLink == "" {
 		t.Fatal("scripts/ldflags.sh prints nothing for amd64; the .goreleaser.yml check below assumes one flag")
 	}
 	for _, goarch := range []string{"arm64", "arm", "386"} {
-		if got := linkFlags(goarch); got != "" {
+		if got := linkFlags("linux", goarch); got != "" {
 			t.Errorf("scripts/ldflags.sh prints %q for %s, and .goreleaser.yml adds the flags only on amd64", got, goarch)
 		}
 	}
@@ -99,7 +100,11 @@ func TestEveryTuiosBuildReadsTheNoinlineList(t *testing.T) {
 		if !strings.Contains(block, "- GOFLAGS={{ .Env.TUIOS_GOFLAGS }}") {
 			t.Errorf(".goreleaser.yml: build %s has no GOFLAGS={{ .Env.TUIOS_GOFLAGS }} in its env", id)
 		}
-		if want := "- '{{ if eq .Arch \"amd64\" }}" + amd64Link + "{{ end }}'"; !strings.Contains(block, want) {
+		flags := amd64Link
+		if id == "tuios" {
+			flags = `{{ if eq .Os "darwin" }}` + darwinLink + "{{ else }}" + amd64Link + "{{ end }}"
+		}
+		if want := "- '{{ if eq .Arch \"amd64\" }}" + flags + "{{ end }}'"; !strings.Contains(block, want) {
 			t.Errorf(".goreleaser.yml: build %s has no %s in its ldflags, the flags scripts/ldflags.sh prints for amd64", id, want)
 		}
 	}

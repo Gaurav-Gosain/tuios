@@ -65,9 +65,8 @@ builds:
         goarch: arm
     ldflags:
       - -s -w
-      # scripts/ldflags.sh: -funcalign=16 on amd64. A template here, as the
-      # flag depends on the target.
-      - '{{ if eq .Arch "amd64" }}-funcalign=16{{ end }}'
+      # Match scripts/ldflags.sh on Intel Macs and other amd64 targets.
+      - '{{ if eq .Arch "amd64" }}{{ if eq .Os "darwin" }}-funcalign=8{{ else }}-funcalign=16{{ end }}{{ end }}'
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
       - -X main.date={{.Date}}

@@ -2439,8 +2439,10 @@ and Update.
 
 On amd64 the Go linker starts each function on a 32-byte boundary. tuios
 links about 44,000 functions, so the padding was about 0.7 MB of the file.
-Since 2026-12-08 every shipped amd64 build links with `-funcalign=16`, which
-`scripts/ldflags.sh` prints. A `-ldflags` on the go command line replaces
+The Intel Mac build uses `-funcalign=8` to stay under the 60 MB limit
+with the release notes. Other amd64 builds use `-funcalign=16`.
+The script `scripts/ldflags.sh` prints the flag for each target.
+A `-ldflags` on the go command line replaces
 one in GOFLAGS, so each build path that passes its own `-ldflags` adds
 `$(scripts/ldflags.sh)` to them: `scripts/binary-size.sh`, `just build`,
 `scripts/install.sh`, `scripts/guios-app.sh`, the Dockerfile, the darwin
