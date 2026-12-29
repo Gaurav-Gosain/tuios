@@ -112,8 +112,13 @@ sleep 60
 				before = after
 			}
 			resp := callVerb(t, c, "respond", map[string]any{"session": "identity", "window": a, "action": tc.action, "value": tc.value, "prompt_id": before["prompt_id"], "human_nonce": tui.HumanNonce(), "timeout": 350})
-			got, _ := os.ReadFile(filepath.Join(dir, "got"))
-			if string(got) != tc.key || result(t, resp)["settled_by"] != "timeout" || !strings.Contains(pty.CaptureContent(false, false), "12:00:03") {
+			if result(t, resp)["settled_by"] != "timeout" {
+				t.Fatalf("response %v", resp)
+			}
+			eventually(t, "the key and the tick after it", 5*time.Second, func() bool {
+				return strings.Contains(pty.CaptureContent(false, false), "12:00:03")
+			})
+			if got, _ := os.ReadFile(filepath.Join(dir, "got")); string(got) != tc.key {
 				t.Fatalf("received %q, response %v", got, resp)
 			}
 		})
