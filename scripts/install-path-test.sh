@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
-export HOME="$tmp/home"
+export HOME="$tmp/home \$5"
 mkdir -p "$HOME/.local/bin" "$tmp/old" "$tmp/unpack"
 export PATH="$tmp/old:$HOME/.local/bin:$PATH"
 
@@ -29,5 +29,7 @@ for script in install.sh install-web.sh; do
         echo "$output"
         [[ $output == *installed-version* && $output != *old-version* ]]
         [[ $output == *"$tmp/old/$BINARY_NAME"* ]]
+        printf -v entry '%q' "$HOME/.local/bin"
+        [[ $output == *"export PATH=$entry:"* ]]
     )
 done

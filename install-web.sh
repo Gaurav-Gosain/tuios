@@ -322,7 +322,7 @@ install_unix() {
             print_warning "Your PATH does not include $INSTALL_DIR."
         fi
         print_info "Put $INSTALL_DIR first in your PATH."
-        print_info "  export PATH=\"$INSTALL_DIR:\$PATH\""
+        print_info "  export PATH=$(printf '%q' "$INSTALL_DIR"):\"\$PATH\""
     fi
 
     "$installed" --version < /dev/null
