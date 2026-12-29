@@ -102,6 +102,8 @@ func (m *OS) filesJobRows(j *filesJob) (rows []session.TransferRow, ok bool) {
 		}
 		if i := m.transferRowIndex(id); i >= 0 {
 			rows = append(rows, m.transfers.rows[i])
+		} else {
+			ok = false
 		}
 	}
 	return rows, ok
@@ -122,11 +124,13 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 	}
 	j.noticed = true
 	done, whole, skipped, checked := 0, 0, 0, true
+	partial := false
 	var why string
 	for _, r := range rows {
 		switch r.State {
 		case "done":
 			whole++
+			partial = partial || filesCopyResult(r) == "partial"
 			copied, left := transferCounts(r)
 			skipped += left
 			if copied > 0 || left == 0 {
@@ -155,6 +159,9 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 		some = skippedSomeText(skipped)
 	}
 	switch {
+	case partial:
+		text := "TUIOS did not copy all items. Check the destination."
+		m.ShowNotification(strings.TrimSpace(text+" "+why), "warning", d*2)
 	case whole == len(j.names) && done == 0:
 		what := countOf(skipped, "file")
 		if len(j.names) == 1 && skipped == 1 {
@@ -204,13 +211,34 @@ func (m *OS) filesCopyJobs() []filesCopyJob {
 	return out
 }
 
+func filesCopyResult(r session.TransferRow) string {
+	if r.State != "done" {
+		return r.State
+	}
+	if r.Denied > 0 || r.Skipped > 0 || r.FailedFiles > 0 {
+		return "partial"
+	}
+	copied, skipped := transferCounts(r)
+	if copied == 0 && skipped > 0 {
+		return "skipped"
+	}
+	if r.ConflictsSkipped > 0 || r.ConflictsLeft > 0 {
+		return "partial"
+	}
+	return "done"
+}
+
 func (g filesCopyJob) state() string {
 	has := map[string]bool{}
 	if g.job != nil && len(g.job.failed) > 0 {
 		has["failed"] = true
 	}
+	pending := len(g.rows) == 0 || g.job != nil && len(g.rows) < len(g.job.names)
+	different := false
 	for _, r := range g.rows {
-		has[r.State] = true
+		pending = pending || !transferEnded(r.State)
+		different = different || r.ConflictsSkipped > 0 || r.ConflictsLeft > 0
+		has[filesCopyResult(r)] = true
 	}
 	for _, s := range []string{"conflict", "running", "verifying", "paused", "waiting", "queued", "failed", "cancelled"} {
 		if has[s] {
@@ -222,6 +250,15 @@ func (g filesCopyJob) state() string {
 			}
 			return s
 		}
+	}
+	if pending {
+		return "pending"
+	}
+	if has["partial"] || different && has["done"] {
+		return "partial"
+	}
+	if has["skipped"] && !has["done"] {
+		return "skipped"
 	}
 	return "done"
 }
@@ -343,24 +380,6 @@ func (m *OS) filesCopiesRows(h int) int {
 	return min(n, max(h/3, 3))
 }
 
-func filesStateWord(s string) string {
-	switch s {
-	case "running":
-		return "running"
-	case "paused":
-		return "paused"
-	case "asks":
-		return "asks"
-	case "waiting":
-		return "waiting"
-	case "queued":
-		return "queued"
-	case "failed", "cancelled":
-		return s
-	}
-	return "done"
-}
-
 func (m *OS) drawFilesCopies(c *ckCanvas, pal *chromekit.Palette, y, w, rows, top int) {
 	e := &m.explorer
 	e.copyHits = e.copyHits[:0]
@@ -372,7 +391,7 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal *chromekit.Palette, y, w, rows, to
 	}
 	x := c.text(1, y, w-1, ckSeg{t: "Copies", fg: pal.Fg, attrs: ckBold})
 	first := true
-	for _, s := range []string{"running", "paused", "asks", "waiting", "queued", "failed", "cancelled", "done"} {
+	for _, s := range []string{"running", "paused", "asks", "waiting", "queued", "pending", "failed", "cancelled", "partial", "skipped", "done"} {
 		if counts[s] == 0 {
 			continue
 		}
@@ -385,7 +404,7 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal *chromekit.Palette, y, w, rows, to
 		if s == "running" {
 			ink = pal.AccentBright
 		}
-		x = c.text(x, y, w-1, ckSeg{t: sep, fg: pal.FgMute}, ckSeg{t: strconv.Itoa(counts[s]) + " " + filesStateWord(s), fg: ink})
+		x = c.text(x, y, w-1, ckSeg{t: sep, fg: pal.FgMute}, ckSeg{t: strconv.Itoa(counts[s]) + " " + s, fg: ink})
 	}
 	ry := y + 1
 	barW := min(max(w/5, 10), 32)
@@ -434,8 +453,8 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal *chromekit.Palette, g filesCopy
 	if state == "paused" || state == "waiting" {
 		pauseWord = "go on"
 	}
-	live := !transferEnded(state)
-	if live {
+	switch state {
+	case "running", "paused", "asks", "queued", "waiting":
 		controls = []ckSeg{{t: pauseWord, fg: pal.AccentBright}, {t: "   "}, {t: "cancel", fg: pal.AccentBright}}
 	}
 	cw := ckWidth(controls...)
@@ -483,8 +502,8 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal *chromekit.Palette, g filesCopy
 		tail = []ckSeg{{t: "Waiting to reconnect", fg: pal.Warning}}
 	case "queued":
 		tail = []ckSeg{{t: "Queued", fg: pal.FgDim}}
-	case "cancelled":
-		tail = []ckSeg{{t: "cancelled", fg: pal.FgDim}}
+	case "cancelled", "pending", "partial", "skipped":
+		tail = []ckSeg{{t: state, fg: ink}}
 	case "done":
 		tail = []ckSeg{{t: g.doneText(), fg: pal.Success}}
 	case "failed":
@@ -548,11 +567,12 @@ func filesCopyPath(s string, width int) string {
 }
 
 func (m *OS) drawFilesCopyFile(c *ckCanvas, pal *chromekit.Palette, r session.TransferRow, y, w, barX, barW int) {
-	state, nameInk := r.State, pal.Fg
+	result := filesCopyResult(r)
+	state, nameInk := result, pal.Fg
 	switch state {
 	case "running", "verifying":
 		state = "running"
-	case "done", "paused":
+	case "done", "paused", "partial", "skipped":
 	case "failed", "cancelled":
 		nameInk = pal.FgDim
 	default:
@@ -572,13 +592,12 @@ func (m *OS) drawFilesCopyFile(c *ckCanvas, pal *chromekit.Palette, r session.Tr
 	if x < end {
 		c.text(x, y, end, ckSeg{t: filesCopyPath(printableTitle(r.Name), end-x), fg: nameInk})
 	}
-	switch r.State {
+	switch result {
+	case "partial", "skipped":
+		c.textR(w-1, y, ckSeg{t: state, fg: ink})
 	case "done":
 		t := "done"
-		switch copied, skipped := transferCounts(r); {
-		case skipped > 0 && copied == 0:
-			t = "skipped"
-		case r.Verified:
+		if r.Verified {
 			t = "sha256 matches"
 		}
 		c.textR(w-1, y, ckSeg{t: t, fg: pal.Success})
@@ -643,8 +662,10 @@ func filesStateGlyph(state string, pal *chromekit.Palette) (string, color.Color)
 		glyph, ascii, ink = "‖", "=", pal.Warning
 	case "asks":
 		glyph, ascii, ink = "?", "?", pal.Warning
-	case "queued", "waiting":
+	case "queued", "waiting", "skipped", "pending":
 		glyph, ascii, ink = "·", ".", pal.FgDim
+	case "partial":
+		glyph, ascii, ink = "!", "!", pal.Warning
 	case "done":
 		glyph, ascii, ink = "✓", "+", pal.Success
 	case "failed":
