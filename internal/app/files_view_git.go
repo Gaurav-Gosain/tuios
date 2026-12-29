@@ -591,12 +591,14 @@ func (m *OS) ReviewShowInFiles() tea.Cmd {
 		m.reviewNotify("The Files view shows the file on this machine only. This review is of another machine.", "info", m.Settings.NotificationDuration)
 		return nil
 	}
+	if r.host != "" && m.filesCaller() == nil {
+		m.reviewNotify("Files cannot reach this machine. Reconnect and try again.", "info", m.Settings.NotificationDuration)
+		return nil
+	}
 	full := filepath.Join(r.diff.Worktree, filepath.FromSlash(e.path))
-	origin := r.query.Window
+	host, origin := r.host, r.query.Window
 	m.CloseReview()
-	cmd := m.openFilesViewAt("", filepath.Dir(full), origin)
-	m.filesCur().pick = filepath.Base(full)
-	return cmd
+	return m.openFilesViewPick(host, filepath.Dir(full), filepath.Base(full), origin)
 }
 
 func (m *OS) filesCursorChanged() bool {
