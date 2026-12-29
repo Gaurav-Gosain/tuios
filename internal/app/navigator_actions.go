@@ -299,14 +299,19 @@ func (m *OS) navigatorClosePlan(r navRow, s *navSession) *closeElsewhere {
 		c.toll.Panes += s.Scratch
 		c.label = "Close session"
 		c.question = "Close " + in + "?"
-		params["if_session_id"] = s.SessionID
-		verb, done = "kill-session", "Closed "+in+"."
+		done = "Closed " + in + "."
 	}
 	machine, name, kind, attached := m.itemMachine(s.Host), s.Name, r.Kind, m.navOnAttachedMachine(s)
+	id := s.SessionID
 	c.run = func() tea.Cmd {
 		call, client := m.machineCaller(machine), m.DaemonClient
 		return func() tea.Msg {
-			_, err := callExpecting(call, verb, params, expect, navCloseTimeout)
+			var err error
+			if kind == navRowSession {
+				err = closeNamedSession(call, name, id, navCloseTimeout)
+			} else {
+				_, err = callExpecting(call, verb, params, expect, navCloseTimeout)
+			}
 			if why := paneChanged(who, err); why != "" {
 				err = errors.New(why + " Look at it, then close it again")
 			}

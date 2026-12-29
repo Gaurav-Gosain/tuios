@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -346,7 +347,7 @@ func (m *OS) SessionCloseActivate(idx int) tea.Cmd {
 		call, client := m.machineCaller(m.attachedMachine()), m.DaemonClient
 		label, ch := m.SessionLabel(target), m.sessionKillChan()
 		go func() {
-			_, err := call("kill-session", map[string]any{"session": target, "if_session_id": id}, sessionKillTimeout)
+			err := closeNamedSession(call, target, id, sessionKillTimeout)
 			if err == nil {
 				client.TryRefreshSessionList()
 			}
@@ -356,6 +357,34 @@ func (m *OS) SessionCloseActivate(idx int) tea.Cmd {
 	}
 	m.QuitSession()
 	return m.QuitCmd()
+}
+
+func closeNamedSession(call inboxVerbCall, name, id string, timeout time.Duration) error {
+	if id == "" {
+		return errors.New("TUIOS cannot verify the session. Select the session again.")
+	}
+	_, err := call("kill-session", map[string]any{"session": name, "if_session_id": id}, timeout)
+	e, ok := errors.AsType[*session.VerbCallError](err)
+	if !ok || e.Code != session.ErrVerbInvalidParams || e.Message != "verb kill-session has no parameter if_session_id" {
+		return err
+	}
+	raw, err := call("list-sessions", nil, timeout)
+	if err != nil {
+		return err
+	}
+	var list struct {
+		Sessions []session.SessionInfo `json:"sessions"`
+	}
+	if err := jsonx.Unmarshal(raw, &list); err != nil {
+		return err
+	}
+	for _, s := range list.Sessions {
+		if s.Name == name && s.ID == id {
+			_, err = call("kill-session", map[string]any{"session": name}, timeout)
+			return err
+		}
+	}
+	return errors.New("The session changed. Select the session again.")
 }
 
 // KillOtherSession ends a session this client is not attached to, by identity.
