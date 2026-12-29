@@ -2,6 +2,7 @@
 
 **Use this early alpha only on a test machine with tuios v0.14.0.**
 The app can lose drafts or send an incomplete command.
+If another agent uses the same pane, it can receive your reply. Check the recipient in the terminal before you send.
 Keep a separate copy of your text. Start with **Only look**.
 
 ## Install on Android
