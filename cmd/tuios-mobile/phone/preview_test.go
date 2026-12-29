@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -380,4 +381,39 @@ func (r *webRig) quick(name string) {
 	r.FingerDown(at)
 	r.FingerUp(at)
 	r.Advance(frame)
+}
+
+func TestPreviewStopsPollingWhileAway(t *testing.T) {
+	for _, where := range []string{"background", "other tab"} {
+		t.Run(where, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := openPreview(t, aPhone, nil)
+				r.shows("Harbor Coffee")
+				leave := func(away bool) {
+					if where == "background" {
+						r.a.SetAway(away)
+					} else if away {
+						r.a.SetTab(phone.TabProjects)
+					} else {
+						r.a.SetTab(phone.TabHome)
+					}
+					r.settle()
+				}
+				leave(true)
+				synctest.Wait()
+				before := len(r.called("list-ports"))
+				for range 3 {
+					r.Advance(6 * time.Second)
+					synctest.Wait()
+					r.settle()
+				}
+				synctest.Wait()
+				if n := len(r.called("list-ports")) - before; n != 0 {
+					t.Errorf("Preview made %d requests while hidden.", n)
+				}
+				leave(false)
+				r.until("Preview did not refresh on return", func() bool { return len(r.called("list-ports")) > before })
+			})
+		})
+	}
 }

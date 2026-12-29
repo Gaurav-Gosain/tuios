@@ -18,7 +18,11 @@ const listEvery = 5 * time.Second
 func (a *App) repeat(machine string, fn func(next func())) {
 	c := ui.Current()
 	round := 0
-	ui.Watch(func() bool { a.on(); return a.isUp(machine) }, func(up, _ bool) {
+	tab := a.tab.Peek()
+	ui.Watch(func() bool {
+		a.on()
+		return !a.away.Get() && a.tab.Get() == tab && a.isUp(machine)
+	}, func(up, _ bool) {
 		round++
 		if !up {
 			return
