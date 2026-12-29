@@ -357,3 +357,34 @@ func TestPlusFits(t *testing.T) {
 		p.rig.inside(page, d)
 	})
 }
+
+func TestPicturesWaitForTheMachineCheck(t *testing.T) {
+	pic := pngOf(t, 2400, 900)
+	answers := make(chan bool, 2)
+	defer close(answers)
+	p := plusAt(t, aPhone, phone.Hooks{Pick: func(int) ([][]byte, error) { return [][]byte{pic}, nil }}, func(b *phonetest.Backend) {
+		b.On["queue-prompt"] = func(string, map[string]any) (any, error) {
+			return map[string]any{"Images": <-answers}, nil
+		}
+	})
+	p.talk()
+	p.tap(plusName)
+	p.tap("Photos")
+	p.until("the picture check", func() bool { return len(p.called("queue-prompt")) > 0 })
+	p.settle()
+	send, ok := p.AccessNamed("Send")
+	answers <- false
+	if !ok || !send.Disabled {
+		t.Error("Send was available before the machine confirmed picture support.")
+	}
+	p.shows("This machine cannot confirm picture support. Check the connection and the tuios version.")
+	if !p.named("Remove the picture") || !p.named("Try again") {
+		t.Fatal("The app did not keep the picture for another try.")
+	}
+	answers <- true
+	p.tap("Try again")
+	p.until("the machine enables Send", func() bool {
+		send, ok := p.AccessNamed("Send")
+		return ok && !send.Disabled
+	})
+}

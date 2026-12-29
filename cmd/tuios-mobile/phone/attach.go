@@ -14,15 +14,19 @@ import (
 )
 
 type attached struct {
-	id           string
-	pics         []picture
-	files        []sentFile
-	comments     []replyComment
-	waits        []replyComment
-	busy, note   string
-	asksVoice    bool
+	id         string
+	pics       []picture
+	files      []sentFile
+	comments   []replyComment
+	waits      []replyComment
+	busy, note string
+	asksVoice  bool
+	check      *pictureSupport
+}
+
+type pictureSupport struct {
 	harness, why string
-	checked      bool
+	ready        bool
 }
 
 func (x *attached) empty() bool { return len(x.pics) == 0 && len(x.files) == 0 && len(x.comments) == 0 }
@@ -56,7 +60,7 @@ func (a *App) loadAttached(r Route, x *attached, u Unsent) {
 			pics[i] = picture{i, data, thumb}
 		}
 		a.later(func() {
-			x.pics, x.busy, x.checked = pics, "", false
+			x.pics, x.busy, x.check = pics, "", nil
 			a.addWaits(r, x)
 		})
 	}()
@@ -87,7 +91,7 @@ func (a *App) setAttached(r Route, pics []picture, list []sentFile, comments []r
 			if len(gone) > 0 && a.Hooks.Files != nil {
 				go a.Hooks.Files.Drop(gone)
 			}
-			x.id, x.pics, x.files, x.comments, x.checked = u.ID, pics, list, comments, false
+			x.id, x.pics, x.files, x.comments, x.check = u.ID, pics, list, comments, nil
 		})
 	}()
 }
@@ -181,23 +185,27 @@ func (a *App) followPictures(r Route, x *attached) {
 	}
 	ui.Watch(func() need {
 		a.on()
-		n := need{ask: len(x.pics) > 0 && !x.checked && a.isUp(r.Machine)}
+		var n need
 		if ag := a.rowAt(r).Agent; ag != nil {
 			n.harness = ag.Harness
 		}
+		n.ask = len(x.pics) > 0 && a.isUp(r.Machine) && (x.check == nil || x.check.harness != n.harness)
 		return n
 	}, func(n, _ need) {
 		if !n.ask {
 			return
 		}
+		check := &pictureSupport{harness: n.harness}
 		if n.harness == "" {
-			a.change(func() { x.checked, x.why = true, "This agent cannot take pictures. Remove them to send text." })
+			check.ready, check.why = true, "This agent cannot take pictures. Remove them to send text."
+		}
+		a.change(func() { x.check = check })
+		if check.ready {
 			return
 		}
-		a.change(func() { x.checked, x.harness, x.why = true, n.harness, "" })
 		go func() {
 			why := a.checkPictures(r)
-			a.later(func() { x.why = why })
+			a.later(func() { check.ready, check.why = true, why })
 		}()
 	})
 }
@@ -239,16 +247,22 @@ func (a *App) attachedRows(t *talk, x *attached) {
 			return ""
 		}
 		why := ""
-		if len(x.pics) > 0 {
-			why = x.why
+		if len(x.pics) > 0 && x.check != nil {
+			why = x.check.why
+			if !x.check.ready && a.isUp(r.Machine) {
+				why = "Checking picture support"
+			}
 		}
 		return cmp.Or(x.busy, x.note, why)
 	}
 	ui.Show(func() bool { return note() != "" }, func() {
 		row(s.Gap(8), s.Wrap(true), s.Justify(s.End), s.Padding(8, 8, 0, 8)).Children(func() {
 			txt(note, font.Small, tone.Text2).Role(ui.RoleStatus).Style(s.Grow(1), s.Basis(0), s.MinWidth(noteLeast))
-			ui.Show(func() bool { a.on(); return x.busy == "" && x.note == "" && x.why != "" && len(x.pics) > 0 }, func() {
-				button("Try again", lookQuiet, func() { a.change(func() { x.checked, x.why = false, "" }) }).Style(s.MinHeight(touch), s.Padding(8, 14))
+			ui.Show(func() bool {
+				a.on()
+				return x.busy == "" && x.note == "" && x.check != nil && x.check.why != "" && len(x.pics) > 0
+			}, func() {
+				button("Try again", lookQuiet, func() { a.change(func() { x.check = nil }) }).Style(s.MinHeight(touch), s.Padding(8, 14))
 			})
 		})
 	})

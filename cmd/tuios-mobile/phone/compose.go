@@ -113,7 +113,7 @@ func (a *App) messageBox(t *talk) {
 	hasText := ui.NewMemo(func() bool { return strings.TrimSpace(draft.Get()) != "" })
 	some := func() bool { a.on(); return hasText.Get() || !x.empty() }
 	ready := func() bool {
-		return some() && x.busy == "" && !x.asksVoice && (len(x.pics) == 0 || !a.isUp(r.Machine) || x.checked && x.why == "")
+		return some() && x.busy == "" && !x.asksVoice && (len(x.pics) == 0 || !a.isUp(r.Machine) || x.check != nil && x.check.ready && x.check.why == "")
 	}
 	send := func() {
 		if !ui.Untrack(ready) || a.closed(r) {
