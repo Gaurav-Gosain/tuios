@@ -101,9 +101,13 @@ func (m *OS) drawMap(c *ckCanvas, l ckLook, y0, y1, top int, now time.Time) {
 	case config.AgentsMapMachines:
 		p.drawHalls(y0, y1)
 	case config.AgentsMapTime:
-		p.drawTime(y0, y1)
-		if y0 > strip {
-			p.timeKey(strip)
+		if p.w < 24 || y1-y0 < 3 {
+			p.text(0, y0, 0, "Enlarge the window.", l.pal.Fg)
+		} else {
+			p.drawTime(y0, y1)
+			if y0 > strip {
+				p.timeKey(strip)
+			}
 		}
 	default:
 		p.drawLine(y0, y1)
