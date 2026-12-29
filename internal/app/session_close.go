@@ -361,7 +361,7 @@ func (m *OS) SessionCloseActivate(idx int) tea.Cmd {
 
 func closeNamedSession(call inboxVerbCall, name, id string, timeout time.Duration) error {
 	if id == "" {
-		return errors.New("TUIOS cannot verify the session. Select the session again.")
+		return errors.New("TUIOS cannot verify the session. Select the session again")
 	}
 	_, err := call("kill-session", map[string]any{"session": name, "if_session_id": id}, timeout)
 	e, ok := errors.AsType[*session.VerbCallError](err)
@@ -384,7 +384,7 @@ func closeNamedSession(call inboxVerbCall, name, id string, timeout time.Duratio
 			return err
 		}
 	}
-	return errors.New("The session changed. Select the session again.")
+	return errors.New("the session changed. Select the session again")
 }
 
 // KillOtherSession ends a session this client is not attached to, by identity.

@@ -859,7 +859,7 @@ func forEachBounded(n, workers int, fn func(i int) error) error {
 
 var (
 	errHandoffSave = errors.New("the daemon could not confirm all saves. Check the log and retry the live upgrade")
-	errHandoffMail = errors.New("Agent mail changed or a save is in progress. Run the live upgrade again")
+	errHandoffMail = errors.New("agent mail changed or a save is in progress. Run the live upgrade again")
 )
 
 func (d *Daemon) requiredSavesReady(deadline time.Time) bool {
