@@ -49,6 +49,8 @@ func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
 		}
 		if raw, err := call("show-buffer", map[string]any{"encoding": "base64"}); err == nil {
 			_ = jsonx.Unmarshal(raw, &res)
+		} else if !isNoBufferErr(err) {
+			return PasteBufferAppendedMsg{Err: err}
 		}
 		if res.DataB64 != "" {
 			if b, err := base64.StdEncoding.DecodeString(res.DataB64); err == nil {
