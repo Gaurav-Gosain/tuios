@@ -197,6 +197,7 @@ func (a *App) refuseTalk(t *talk, why *whyNot) {
 func (a *App) readTalk(t *talk, after, before string) {
 	t.busy = true
 	r := t.r
+	requested := a.sawAgent(r)
 	fetch(a, r.Machine, func() (appui.Page, error) {
 		return a.B.Transcript(r.Machine, r.Session, r.Window, after, before)
 	}, func(p appui.Page, err error) {
@@ -216,6 +217,10 @@ func (a *App) readTalk(t *talk, after, before string) {
 					a.change(func() { t.round++ })
 				}
 			})
+			return
+		}
+		if requested != a.sawAgent(t.r) {
+			t.again = true
 			return
 		}
 		a.takeTalk(t, p, after, before)
