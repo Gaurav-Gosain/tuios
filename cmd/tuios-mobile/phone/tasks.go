@@ -67,7 +67,7 @@ func (a *App) freshTasks() {
 }
 
 func (a *App) readTasks() {
-	if a.tasks.shown == 0 {
+	if a.tasks.shown == 0 || a.away.Peek() {
 		return
 	}
 	for _, m := range a.snap.Machines {

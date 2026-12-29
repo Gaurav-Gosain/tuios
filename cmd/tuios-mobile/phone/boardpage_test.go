@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -514,4 +515,36 @@ func TestDeleteLeavesAnotherCard(t *testing.T) {
 	r.tap("Delete the card")
 	r.until("the app says so", func() bool { return r.HasText("Not deleted: The card changed. Open it again and check who holds it.") })
 	gone.none(t)
+}
+
+func TestBoardReadsOnlyWhileVisible(t *testing.T) {
+	for _, where := range []string{"background", "other tab"} {
+		t.Run(where, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r := theBoard(t, aPhone)
+				r.shows("Refresh the login before it ends")
+				if where == "background" {
+					r.a.SetAway(true)
+				} else {
+					r.a.SetTab(phone.TabHome)
+				}
+				r.settle()
+				synctest.Wait()
+				before := len(r.called("list-tasks"))
+				r.b.ChangeTask("devbox", "t4", func(c *dc.Task) { c.Title = "Refresh the login now" })
+				r.a.Redraw()
+				r.settle()
+				synctest.Wait()
+				if n := len(r.called("list-tasks")) - before; n != 0 {
+					t.Errorf("The hidden board sent %d requests.", n)
+				}
+				if where == "background" {
+					r.a.SetAway(false)
+				} else {
+					r.a.SetTab(phone.TabMore)
+				}
+				r.shows("Refresh the login now")
+			})
+		})
+	}
 }

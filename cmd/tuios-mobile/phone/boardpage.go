@@ -20,9 +20,15 @@ const finishedShown = 8
 
 func (a *App) boardPage() {
 	t := &a.tasks
-	t.shown++
-	ui.OnCleanup(func() { t.shown-- })
-	ui.Current().Post(func() { a.change(func() { a.freshTasks(); a.readTasks() }) })
+	tab := a.tab.Peek()
+	ui.Show(func() bool {
+		r, ok := a.top()
+		return a.tab.Get() == tab && ok && r.Kind == routeBoard
+	}, func() {
+		t.shown++
+		ui.OnCleanup(func() { t.shown-- })
+		ui.Current().Post(func() { a.change(func() { a.freshTasks(); a.readTasks() }) })
+	})
 	view := ui.NewMemoFunc(a.boardNow, func(x, y boardView) bool { return reflect.DeepEqual(x, y) })
 	row(s.Gap(4), s.MinHeight(56), s.NoShrink(true), s.Padding(4, margin, 4, 8)).Children(func() {
 		tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {

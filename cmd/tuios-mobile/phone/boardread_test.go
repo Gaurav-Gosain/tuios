@@ -43,3 +43,26 @@ func TestBoardReadsAgain(t *testing.T) {
 		t.Errorf("the board has %+v", a.tasks.by["devbox"])
 	}
 }
+
+func TestBoardWaitsUntilTheAppReturns(t *testing.T) {
+	r := newSendRig(t, nil)
+	a := r.a
+	r.b.call = func(string, any) error { return nil }
+	a.tasks.shown = 1
+	a.readTasks()
+	(<-a.pending)()
+	a.SetAway(true)
+	r.b.set(func(m *Machine) { m.State.Tasked++ })
+	a.step()
+	board := a.tasks.by["devbox"]
+	if board.loading {
+		(<-a.pending)()
+		t.Error("The board read a change while the app was away.")
+	}
+	a.SetAway(false)
+	a.step()
+	if !board.loading {
+		t.Fatal("The board did not read the change on return.")
+	}
+	(<-a.pending)()
+}
