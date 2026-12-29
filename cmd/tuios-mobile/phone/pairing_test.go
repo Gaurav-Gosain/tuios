@@ -469,3 +469,36 @@ func TestATextMovesWithItsMachine(t *testing.T) {
 		}
 	}
 }
+
+func TestScannerPausesAndIgnoresLateCodes(t *testing.T) {
+	l := newLens("")
+	h := l.hooks()
+	scan := h.Scan
+	var found func(string)
+	h.Scan = func(fn func(string)) ui.Element {
+		found = fn
+		return scan(fn)
+	}
+	r := pairRig(t, aPhone, h, &pairing{})
+	late := found
+	r.a.SetAway(true)
+	r.settle()
+	if l.on != 0 {
+		t.Error("The scanner stayed open while the app was away.")
+	}
+	r.a.SetAway(false)
+	r.settle()
+	if l.on != 1 {
+		t.Fatal("The scanner did not start on return.")
+	}
+	late("tuios://pair?old")
+	r.settle()
+	if l.on != 1 {
+		t.Fatal("A late code from the old scanner stopped the current scan.")
+	}
+	l.code.Set("tuios://pair?new")
+	r.until("the new scan", func() bool { return len(r.called("pair")) > 0 })
+	if got := r.called("pair"); len(got) != 1 || !strings.HasPrefix(got[0], "tuios://pair?new ") {
+		t.Fatalf("The scanner used %q.", got)
+	}
+}

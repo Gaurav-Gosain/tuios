@@ -127,7 +127,7 @@ func (a *App) camera() CameraState {
 
 func (a *App) pairShows() bool {
 	r, over := a.top()
-	return over && r.Kind == routePair && !a.newOpen.Get()
+	return over && r.Kind == routePair && !a.newOpen.Get() && !a.away.Get()
 }
 
 type scanShape struct {
@@ -257,11 +257,20 @@ func (a *App) scanner(cam CameraState, high func() float32) {
 			return
 		}
 		ui.Show(a.pairShows, func() {
-			a.Hooks.Scan(func(code string) { a.later(func() { a.scanned(code) }) }).
-				Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0))
-			if a.Hooks.ScanDone != nil {
-				ui.OnCleanup(a.Hooks.ScanDone)
-			}
+			active := true
+			a.Hooks.Scan(func(code string) {
+				a.later(func() {
+					if active && !a.away.Peek() {
+						a.scanned(code)
+					}
+				})
+			}).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0))
+			ui.OnCleanup(func() {
+				active = false
+				if a.Hooks.ScanDone != nil {
+					a.Hooks.ScanDone()
+				}
+			})
 			aim := func() s.Length { return s.Px(min(aimSide, high()-aimMargin)) }
 			ui.Box().Label("Aim here").Role(ui.RoleImage).Style(s.Width(aim), s.Height(aim), s.Radius(24), s.BorderWidth(3), s.BorderColor(s.RGBA(255, 255, 255, 0.9)))
 		})
