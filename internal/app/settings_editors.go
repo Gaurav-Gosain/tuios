@@ -307,10 +307,31 @@ func (m *OS) removeEntryItem(path string) settingItem {
 			if !m.writeFileKey(path, func(cfg *config.UserConfig) error { return config.RemoveFileKeyEntry(cfg, path) }) {
 				return nil
 			}
+			m.forgetRemovedEntry(path)
 			m.popSettingsPage()
 			return m.persistSettings()
 		},
 	}
+}
+
+func (m *OS) forgetRemovedEntry(path string) {
+	parts := config.SplitFileKey(path)
+	n := len(parts) - 1
+	parent, name := parts[:n], parts[n]
+	t, _ := config.FileKeyType(config.JoinFileKey(parent...))
+	list := editorKindOf(t) == editorTables
+	removed, _ := strconv.Atoi(name)
+	m.settingsUndo = sortx.DeleteFunc(m.settingsUndo, func(e settingsUndoEntry) bool {
+		key := config.SplitFileKey(e.path)
+		if len(key) <= n || !slices.Equal(key[:n], parent) {
+			return false
+		}
+		if !list {
+			return key[n] == name
+		}
+		i, err := strconv.Atoi(key[n])
+		return err == nil && i >= removed
+	})
 }
 
 func entryLabel(cfg *config.UserConfig, path string, i int) string {
