@@ -31,6 +31,10 @@ import (
 // fixed p95 of 50 ms failed there about one run in three. The ceiling still
 // catches a label that waits in the draw path, which composes few frames.
 //
+// The counter probes before the burst check that the client can get CPU
+// time. A thread waiting in a write or on a timer does not wait in the run
+// queue. Once the first timed move goes out, every wait counts.
+//
 // How this could pass wrongly, written down first:
 //   - the label could be found at a stale spot that happens to match a later
 //     move. Every move goes to its own cell, so a label position names exactly
@@ -102,6 +106,25 @@ func TestDnDOverlayFollowsAFastDrag(t *testing.T) {
 		x, y := at(i)
 		index[[2]int{x + dc, y + dr}] = i
 	}
+
+	pid := term.Pid()
+	stats := filepath.Join(base, "tickstats")
+	var f0 uint64
+	before := schedOf(pid)
+	ready := 0
+	waitUntil(t, "the client cannot get CPU time before the drag", uiTimeout, func() (bool, string) {
+		f0 = sampleIdle(t, pid, stats).stats["composed"]
+		now := schedOf(pid)
+		use := now.sub(before)
+		before = now
+		if use.waited > starvedRatio*use.ran {
+			ready = 0
+		} else {
+			ready++
+		}
+		return ready >= 3, use.String()
+	})
+
 	sent := make([]time.Time, n+1)
 	var mu sync.Mutex
 	type seen struct {
@@ -132,9 +155,6 @@ func TestDnDOverlayFollowsAFastDrag(t *testing.T) {
 		}, 60*time.Second)
 	}()
 
-	pid := term.Pid()
-	stats := filepath.Join(base, "tickstats")
-	f0 := sampleIdle(t, pid, stats).stats["composed"]
 	t0 := time.Now()
 	c0 := cpuTicks(pid)
 	pace := time.NewTicker(time.Millisecond)
@@ -157,6 +177,7 @@ func TestDnDOverlayFollowsAFastDrag(t *testing.T) {
 		composed = sampleIdle(t, pid, stats).stats["composed"] - f0
 	}
 	window := time.Since(t0)
+	t.Logf("During the drag the client %s.", schedOf(pid).sub(before))
 	frameLimit := uint64(window/dndFramePeriod)*3/2 + 10
 	rate := float64(n) / sendTook.Seconds()
 
