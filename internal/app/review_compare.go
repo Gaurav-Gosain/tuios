@@ -221,6 +221,26 @@ func (m *OS) ReviewCompareBack() tea.Cmd {
 }
 
 func (m *OS) reviewAgentWindow(sessionName string) string {
+	r := &m.review
+	if r.host != "" {
+		if r.query.Session == sessionName && r.query.Window != "" {
+			return r.query.Window
+		}
+		if c := r.compare; c != nil && c.from.Session == sessionName && c.from.Window != "" {
+			return c.from.Window
+		}
+		for _, host := range m.FederationHosts {
+			if host.Name != r.host {
+				continue
+			}
+			for _, s := range host.Sessions {
+				if s.Name == sessionName && len(s.Agents) > 0 {
+					return s.Agents[0].ID
+				}
+			}
+		}
+		return ""
+	}
 	if sessionName == m.SessionName {
 		for _, w := range m.Windows {
 			if w != nil && (w.AgentHarness != "" || w.AgentState != "") {
