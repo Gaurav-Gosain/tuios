@@ -252,7 +252,7 @@ func (a *App) takeTalk(t *talk, p appui.Page, after, before string) {
 func (a *App) readOlder(t *talk) {
 	ui.Watch(func() string {
 		a.on()
-		if t.busy || t.failed != "" || t.conv.Older() == "" || !a.isUp(t.r.Machine) || !a.onTop(t.r) {
+		if t.busy || t.failed != "" || t.conv.Older() == "" || a.away.Get() || !a.isUp(t.r.Machine) || !a.onTop(t.r) {
 			return ""
 		}
 		first, last := t.list.Visible()

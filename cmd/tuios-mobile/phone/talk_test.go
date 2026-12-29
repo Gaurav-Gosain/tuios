@@ -682,3 +682,23 @@ func TestNoticeLeavesTheNewestMessage(t *testing.T) {
 		t.Fatalf("the notice is at %v", at)
 	}
 }
+
+func TestOlderMessagesWaitForTheForeground(t *testing.T) {
+	r := openTalk(t, 250, 393, 852)
+	c := r.talk()
+	r.b.set(func(m *Machine) { m.Status.State = dc.TransportDown })
+	r.a.Redraw()
+	r.settle()
+	r.scroll(-100000)
+	r.a.SetAway(true)
+	r.settle()
+	r.b.set(func(m *Machine) { m.Status.State = dc.TransportUp })
+	r.a.Redraw()
+	r.settle()
+	close(r.b.older)
+	if c.busy {
+		t.Error("The app requested older messages while it was away.")
+	}
+	r.a.SetAway(false)
+	r.until("older messages on return", func() bool { return len(c.conv.Entries) > appui.TranscriptPage })
+}
