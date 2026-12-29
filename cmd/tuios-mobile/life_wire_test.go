@@ -251,3 +251,76 @@ func (l *lifeLink) finish() {
 	c.cancel()
 	synctest.Wait()
 }
+
+type changingLink struct {
+	*lifeLink
+	stall   chan struct{}
+	retries int
+}
+
+func (l *changingLink) Retry() { l.retries++ }
+
+func (l *changingLink) Open(ctx context.Context, opts dc.OpenOptions) (net.Conn, error) {
+	if l.stall != nil {
+		<-l.stall
+		return nil, net.ErrClosed
+	}
+	return l.lifeLink.Open(ctx, opts)
+}
+
+func (l *changingLink) Close() error {
+	if l.stall != nil {
+		<-l.stall
+	}
+	return nil
+}
+
+func TestNetworkChangeRetriesOnlyTheCheckedLink(t *testing.T) {
+	for _, name := range []string{"same link", "replacement"} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				l := newLifeLink(t, nil)
+				defer l.finish()
+				old := &changingLink{lifeLink: l, stall: make(chan struct{})}
+				release := sync.OnceFunc(func() { close(old.stall) })
+				defer release()
+				c := l.b.conns[0]
+				c.t, c.r = old, dc.NewRemote(old, "test")
+				l.b.networkChanged()
+				synctest.Wait()
+				if old.retries != 1 || !c.checking {
+					t.Fatal("The network change did not check the original connection.")
+				}
+				next := &changingLink{lifeLink: l}
+				if name == "replacement" {
+					go c.adopt(c.ctx, &opened{t: next, r: dc.NewRemote(next, "test")})
+					synctest.Wait()
+					if c.t != next {
+						t.Fatal("The replacement connection did not start.")
+					}
+				}
+				time.Sleep(answerWait)
+				synctest.Wait()
+				if name == "same link" {
+					if old.retries != 2 || c.linkUp() {
+						t.Error("The app did not retry the stalled connection.")
+					}
+				} else if old.retries != 1 || next.retries != 0 || !c.linkUp() {
+					t.Errorf("After the switch, the old link had %d retries and the new link had %d.", old.retries, next.retries)
+				}
+				release()
+				synctest.Wait()
+				if !c.linkUp() || c.checking {
+					t.Error("The app still shows the connection as unavailable.")
+				}
+				if name == "replacement" {
+					l.b.networkChanged()
+					synctest.Wait()
+					if next.retries != 1 || c.checking || !c.linkUp() {
+						t.Error("The next network change did not check the new link exactly once.")
+					}
+				}
+			})
+		})
+	}
+}

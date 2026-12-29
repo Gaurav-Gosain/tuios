@@ -1160,9 +1160,11 @@ func (c *conn) awaitAnswer(t dc.Transport, r *dc.Remote) {
 	case <-time.After(answerWait):
 	}
 	if t.Status().State == dc.TransportUp {
+		if !c.checked(t, true) {
+			return
+		}
 		log.Printf("%s: no answer in %v, so the link connects again", c.name(), answerWait)
-		c.checked(t, true)
-		c.retry()
+		retryTransport(t)
 	}
 	look := time.NewTicker(100 * time.Millisecond)
 	defer look.Stop()
@@ -1179,11 +1181,11 @@ func (c *conn) awaitAnswer(t dc.Transport, r *dc.Remote) {
 	c.checked(t, false)
 }
 
-func (c *conn) checked(t dc.Transport, mute bool) {
+func (c *conn) checked(t dc.Transport, mute bool) bool {
 	c.mu.Lock()
 	if c.t != t {
 		c.mu.Unlock()
-		return
+		return false
 	}
 	was := c.mute
 	c.mute, c.checking = mute, mute
@@ -1191,13 +1193,13 @@ func (c *conn) checked(t dc.Transport, mute bool) {
 		c.checker = nil
 	}
 	c.mu.Unlock()
-	if was == mute {
-		return
+	if was != mute {
+		c.b.changed()
+		if !mute {
+			c.b.kickPanes()
+		}
 	}
-	c.b.changed()
-	if !mute {
-		c.b.kickPanes()
-	}
+	return true
 }
 
 func (c *conn) stop() {
@@ -1214,9 +1216,15 @@ func (c *conn) retry() {
 	c.mu.Lock()
 	t := c.t
 	c.mu.Unlock()
-	switch t := t.(type) {
-	case nil:
+	if t == nil {
 		poke(c.kick)
+		return
+	}
+	retryTransport(t)
+}
+
+func retryTransport(t dc.Transport) {
+	switch t := t.(type) {
 	case interface{ Retry() }:
 		t.Retry()
 	case interface{ Reconnect() }:
