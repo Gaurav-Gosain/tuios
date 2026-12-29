@@ -245,6 +245,15 @@ func (m *OS) OpenSessionCloseFor(sessionID string) tea.Cmd {
 	m.closeElsewhere = nil
 	m.SessionCloseWindow = ""
 	m.SessionCloseTarget = sessionID
+	m.closeSessionID = ""
+	if sessionID != "" && m.DaemonClient != nil {
+		for _, s := range m.DaemonClient.CachedSessions() {
+			if s.Name == sessionID {
+				m.closeSessionID = s.ID
+				break
+			}
+		}
+	}
 	m.closeList = listnav.State{Cursor: SessionCloseRowCancel}
 	m.SessionCloseWorktreeToll = nil
 	m.ShowSessionClose = true
@@ -259,6 +268,7 @@ func (m *OS) CloseSessionClose() {
 	m.ShowSessionClose = false
 	m.closeElsewhere = nil
 	m.SessionCloseTarget = ""
+	m.closeSessionID = ""
 	m.SessionCloseWorkspace = 0
 	m.SessionCloseWindow = ""
 	m.closeList = listnav.State{Cursor: SessionCloseRowCancel}
@@ -287,7 +297,7 @@ func (m *OS) SessionCloseCursor() int { return m.closeList.Cursor }
 // changes: it stays attached to what it was attached to, and the rail loses a
 // row when the daemon's next listing says so.
 func (m *OS) SessionCloseActivate(idx int) tea.Cmd {
-	target := m.SessionCloseTarget
+	target, id := m.SessionCloseTarget, m.closeSessionID
 	ws := m.SessionCloseWorkspace
 	win := m.SessionCloseWindow
 	elsewhere := m.closeElsewhere
@@ -329,7 +339,19 @@ func (m *OS) SessionCloseActivate(idx int) tea.Cmd {
 		return nil
 	}
 	if target != "" {
-		m.KillOtherSession(target)
+		if id == "" || m.DaemonClient == nil || target == m.sidebarCurrentSessionID() {
+			m.ShowNotification("TUIOS cannot verify the session. Select the session again.", "error", m.Settings.NotificationDuration)
+			return nil
+		}
+		call, client := m.machineCaller(m.attachedMachine()), m.DaemonClient
+		label, ch := m.SessionLabel(target), m.sessionKillChan()
+		go func() {
+			_, err := call("kill-session", map[string]any{"session": target, "if_session_id": id}, sessionKillTimeout)
+			if err == nil {
+				client.TryRefreshSessionList()
+			}
+			ch <- SessionKilledMsg{Label: label, Err: err}
+		}()
 		return nil
 	}
 	m.QuitSession()

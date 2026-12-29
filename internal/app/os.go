@@ -439,6 +439,7 @@ type OS struct {
 	// this client where it is.
 	ShowSessionClose   bool
 	SessionCloseTarget string
+	closeSessionID     string
 	// SessionCloseWorkspace turns the dialog into close_workspace's: it asks
 	// about the panes of this workspace, not the session. 0 is the session.
 	SessionCloseWorkspace int
