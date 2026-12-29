@@ -66,6 +66,7 @@ func (p *navPane) setText(text []string) {
 }
 
 type navSession struct {
+	SessionID      string
 	Host           string
 	Name           string
 	Title          string
@@ -650,11 +651,13 @@ func navLoadSession(ctx context.Context, c *session.VerbClient, host, name strin
 	}
 	{
 		var info struct {
+			ID      string            `json:"session_id"`
 			Names   map[string]string `json:"workspace_names"`
 			Bound   int               `json:"num_workspaces"`
 			Current int               `json:"current_workspace"`
 		}
 		if jsonx.Unmarshal(raw, &info) == nil {
+			s.SessionID = info.ID
 			s.Bound, s.Shown = info.Bound, info.Current
 			for k, v := range info.Names {
 				if n, err := strconv.Atoi(k); err == nil {

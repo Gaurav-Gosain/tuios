@@ -243,6 +243,10 @@ func (m *OS) NavigatorCloseSelected() tea.Cmd {
 		m.OpenSessionCloseForWindow(m.windowIndexByID(s.Panes[r.Pane].ID))
 		return nil
 	}
+	if r.Kind == navRowSession && s.SessionID == "" {
+		m.ShowNotification("The session ID is missing. Reopen the navigator and try again.", "error", m.Settings.NotificationDuration)
+		return nil
+	}
 	m.openCloseElsewhere(m.navigatorClosePlan(r, s))
 	return nil
 }
@@ -295,6 +299,7 @@ func (m *OS) navigatorClosePlan(r navRow, s *navSession) *closeElsewhere {
 		c.toll.Panes += s.Scratch
 		c.label = "Close session"
 		c.question = "Close " + in + "?"
+		params["if_session_id"] = s.SessionID
 		verb, done = "kill-session", "Closed "+in+"."
 	}
 	machine, name, kind, attached := m.itemMachine(s.Host), s.Name, r.Kind, m.navOnAttachedMachine(s)
