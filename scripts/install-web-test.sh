@@ -28,4 +28,19 @@ for pair in Linux:Linux Darwin:Darwin MINGW64_NT:Windows FreeBSD:Freebsd OpenBSD
         echo "$result $system $machine $name"
     done
 done
+
+(
+    source <(sed '/^main$/d' install-web.sh)
+    detect_os() { echo Linux; }
+    detect_arch() { echo x86_64; }
+    launched_from_windows() { return 1; }
+    get_latest_version() { echo v0.14.0; }
+    download_file() { :; }
+    verify_checksum() { :; }
+    tar() { :; }
+    install_unix() { :; }
+    output=$(main)
+    echo "$output"
+    [[ $output == *"tuios-web --random-password"* ]]
+)
 exit "$failures"

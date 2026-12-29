@@ -270,9 +270,10 @@ main() {
     fi
 
     echo ""
-    print_info "To start the web server, run: $BINARY_NAME"
-    print_info "Then open http://localhost:7681 in your browser"
-    print_info "For help, run: $BINARY_NAME --help"
+    print_info "Run $BINARY_NAME --random-password to start the web server."
+    print_info "Open http://localhost:7681 in your browser."
+    print_info "Enter the password that $BINARY_NAME prints."
+    print_info "Run $BINARY_NAME --help for more options."
 }
 
 install_unix() {
