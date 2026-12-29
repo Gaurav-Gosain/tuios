@@ -331,7 +331,12 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 		return err
 	case err := <-errc:
 		if errors.Is(err, transport.ErrStreamReset) {
-			return <-readc
+			select {
+			case err := <-readc:
+				return err
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		}
 		return err
 	}
