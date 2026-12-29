@@ -106,6 +106,9 @@ func (m *OS) drawCrewSwitch(c *ckCanvas, l ckLook, x, y, top, right int) int {
 }
 
 func (p *crewPen) wipe(x, y, w, h int) {
+	if max(x, 0) >= min(x+w, p.w) {
+		return
+	}
 	p.c.fill(x, y, w, h, p.l.canvas)
 	for j := max(y, 0); j < min(y+h, p.h); j++ {
 		clear(p.cells[j*p.w+max(x, 0) : j*p.w+min(x+w, p.w)])
