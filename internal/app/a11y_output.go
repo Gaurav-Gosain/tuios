@@ -58,39 +58,52 @@ func (o *a11yOutput) next(w *terminal.Window) (lines []string, more int) {
 			more += int(row - n)
 			break
 		}
-		if s := a11yWords(a11yRowText(term, n-base, held)); s != "" {
+		text, _ := a11yRowText(term, n-base, held, 0, false)
+		if s := a11yWords(text); s != "" {
 			lines = append(lines, s)
 		}
 	}
 	return lines, more
 }
 
-func a11yRowText(term vt.Terminal, idx int64, held int) string {
-	if idx < 0 {
-		return ""
+func a11yRowText(term vt.Terminal, idx int64, held, cursor int, visible bool) (string, int) {
+	y := int(idx) - held
+	var line uv.Line
+	cols := term.Width()
+	if idx < 0 || y >= term.Height() {
+		n := min(max(cursor, 0), cols)
+		return strings.Repeat(" ", n), n
 	}
-	if idx < int64(held) {
-		return lineText(term.ScrollbackLine(int(idx))) //tuios:allow-history new output lands in the client emulator, never in the daemon pages
-	}
-	y := int(idx - int64(held))
-	if y >= term.Height() {
-		return ""
+	if y < 0 {
+		line = term.ScrollbackLine(int(idx)) //tuios:allow-history new output lands in the client emulator, never in the daemon pages
+		if visible {
+			line = vt.ClipHistoryRow(line, cols)
+		} else {
+			cols = len(line)
+		}
 	}
 	var b strings.Builder
 	ci, _ := term.(cellIntoGrid)
 	var scratch uv.Cell
-	for x := range term.Width() {
-		writeCell(&b, readGridCell(term, ci, x, y, &scratch))
+	prefixBytes := 0
+	for x := range cols {
+		var c *uv.Cell
+		if y >= 0 {
+			c = readGridCell(term, ci, x, y, &scratch)
+		} else if x < len(line) {
+			c = &line[x]
+		}
+		if c != nil && x < cursor && x+c.Width > cursor {
+			cursor = x
+		}
+		writeCell(&b, c)
+		if x < cursor {
+			prefixBytes = b.Len()
+		}
 	}
-	return strings.TrimRight(b.String(), " ")
-}
-
-func lineText(line uv.Line) string {
-	var b strings.Builder
-	for i := range line {
-		writeCell(&b, &line[i])
-	}
-	return strings.TrimRight(b.String(), " ")
+	s := b.String()
+	keep := max(prefixBytes, len(strings.TrimRight(s, " ")))
+	return s[:keep], utf8.RuneCountInString(s[:prefixBytes])
 }
 
 func writeCell(b *strings.Builder, c *uv.Cell) {
@@ -120,15 +133,16 @@ func a11yScreenText(w *terminal.Window) (text string, caret int, top int64) {
 	}
 	rows := make([]string, term.Height())
 	for y := range rows {
-		rows[y] = a11yRowText(term, int64(held-w.ScrollbackOffset+y), held)
-		width := utf8.RuneCountInString(rows[y])
+		x := 0
+		if y == curY {
+			x = curX
+		}
+		row, offset := a11yRowText(term, int64(held-w.ScrollbackOffset+y), held, x, true)
+		rows[y] = row
 		if y < curY {
-			caret += width + 1
+			caret += utf8.RuneCountInString(row) + 1
 		} else if y == curY {
-			if width < curX {
-				rows[y] += strings.Repeat(" ", curX-width)
-			}
-			caret += curX
+			caret += offset
 		}
 	}
 	return strings.Join(rows, "\n"), caret, top

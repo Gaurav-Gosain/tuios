@@ -43,3 +43,25 @@ func TestA11yOutputReadsNewLines(t *testing.T) {
 		t.Fatalf("pane text %q caret %d", n.Text, n.Caret)
 	}
 }
+
+func TestA11yCaretCountsRunesBeforeTheCursor(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		row   string
+		caret int
+	}{
+		{"漢x\x1b[D", "漢x", 1},
+		{"e\u0301x\x1b[D", "e\u0301x", 2},
+		{"漢  ", "漢  ", 3},
+	} {
+		w := newTestWindow(t, "caret", 40, 6)
+		if _, err := w.Terminal.Write([]byte(tc.input)); err != nil {
+			t.Fatal(err)
+		}
+		text, caret, _ := a11yScreenText(w)
+		row, _, _ := strings.Cut(text, "\n")
+		if row != tc.row || caret != tc.caret {
+			t.Errorf("after %q got row %q and caret %d, want %q and %d", tc.input, row, caret, tc.row, tc.caret)
+		}
+	}
+}
