@@ -69,13 +69,22 @@ func TestASwitchBackToAHostSessionDrawsItAtOnce(t *testing.T) {
 	t.Logf("the far session was drawn %v after the click, before its attach answered", time.Since(clicked).Round(time.Millisecond))
 	saveFrame(t, term, "switch-back-before-attach")
 
-	if err := term.SendKeys("echo TYPED-$((7*6))-EARLY\r"); err != nil {
+	if err := term.SendKeys("echo "); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.Paste("TYPED-"); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.SendKeys("$((7*6))-EARLY\r"); err != nil {
 		t.Fatalf("type during the hold: %v", err)
 	}
 	stayTrue(t, "the typed keys wait while the attach is held", 300*time.Millisecond, func() (bool, string) {
 		out, _ := tuiosCLI(t, remote, "capture-pane", "-s", "far-shell")
 		return !strings.Contains(out, "TYPED-42-EARLY"), out
 	})
+	if out, _ := tuiosCLI(t, base, "capture-pane", "-s", "home"); strings.Contains(out, "TYPED-") {
+		t.Fatalf("The paste reached the previous session during the switch.\n%s", out)
+	}
 	if err := os.Remove(hold); err != nil {
 		t.Fatal(err)
 	}

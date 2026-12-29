@@ -31,7 +31,7 @@ type switchFrames struct {
 	preview *switchFrame
 	layer   *lipgloss.Layer
 	queue   bool
-	keys    []tea.KeyPressMsg
+	keys    []tea.Msg
 }
 
 const (
@@ -76,15 +76,14 @@ func (m *OS) endSwitch(landed bool) {
 
 func (m *OS) switchPreviewOn() bool { return m.switchFrames.preview != nil }
 
-// QueueSwitchKey keeps a key typed for a pane while a switch is in flight and
-// reports whether it did.
-func (m *OS) QueueSwitchKey(k tea.KeyPressMsg) bool {
+// QueueSwitchInput holds pane keys and pastes in order until the switch finishes.
+func (m *OS) QueueSwitchInput(msg tea.Msg) bool {
 	fs := &m.switchFrames
 	if !fs.queue {
 		return false
 	}
 	if len(fs.keys) < switchKeysMax {
-		fs.keys = append(fs.keys, k)
+		fs.keys = append(fs.keys, msg)
 	}
 	return true
 }

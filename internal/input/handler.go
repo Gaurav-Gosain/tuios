@@ -187,6 +187,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		if cmd, taken := pasteTakenByOverlay(o, msg.Content); taken {
 			return o, cmd
 		}
+		if o.Mode == app.TerminalMode && o.QueueSwitchInput(msg) {
+			return o, nil
+		}
 		if o.SidebarSessionFocused() {
 			if msg.Content != "" {
 				o.PasteSidebarSession(msg.Content)
