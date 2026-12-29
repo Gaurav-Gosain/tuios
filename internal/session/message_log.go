@@ -14,6 +14,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -455,7 +456,7 @@ func (l *messageLog) setMail(on bool) {
 	}
 	l.noMail = !on
 	if l.noMail {
-		l.pending = nil
+		l.pending = sortx.DeleteFunc(l.pending, (*logRow).isMail)
 	}
 	l.renewLocked()
 	l.again = l.again || l.renewing
