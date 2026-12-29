@@ -669,8 +669,8 @@ func (m *OS) filesArrivals(s *filesSide) []session.TransferRow {
 			if filesCopyResult(r) != "done" || !r.Verified && r.FilesDone == 0 {
 				continue
 			}
-			if filesHasName(s, r.Name) {
-				if r.Verified {
+			if i := slices.IndexFunc(s.Entries, func(e fileEntry) bool { return e.Name == r.Name }); i >= 0 {
+				if r.Verified && s.matchesArrival(i, r) {
 					if s.landed == nil {
 						s.landed = make(map[string]time.Time)
 					}
@@ -731,13 +731,18 @@ func (s *filesSide) isDir(dir string) bool {
 	return s.home != "" && (d == s.short(w) || s.short(d) == s.short(w))
 }
 
-func filesHasName(s *filesSide, name string) bool {
-	for _, en := range s.Entries {
-		if en.Name == name {
-			return true
-		}
+func (s *filesSide) matchesArrival(i int, r session.TransferRow) bool {
+	if r.Kind == "" {
+		return true
 	}
-	return false
+	if s.Entries[i].Dir != (r.Kind == "dir") {
+		return false
+	}
+	if i >= len(s.infos) || s.infos[i].Kind == "" {
+		return true
+	}
+	in := s.infos[i]
+	return in.Kind == r.Kind && (r.Kind != "file" || in.Size == r.Size)
 }
 
 func filesSizeText(n int64) string { return units.Bytes(n) }
