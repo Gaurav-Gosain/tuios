@@ -44,10 +44,6 @@ func (a *App) keepDrafts() {
 }
 
 func (a *App) saveDrafts() error {
-	if a.draftsOff != nil {
-		a.draftsOff()
-		a.draftsOff = nil
-	}
 	if a.Hooks.Keep == nil {
 		return nil
 	}
@@ -65,6 +61,10 @@ func (a *App) saveDrafts() error {
 }
 
 func (a *App) flushDrafts(retry time.Duration) {
+	if a.draftsOff != nil {
+		a.draftsOff()
+		a.draftsOff = nil
+	}
 	if a.saveDrafts() != nil {
 		a.draftsOff = a.after(retry, func() { a.flushDrafts(min(2*retry, time.Minute)) })
 	}

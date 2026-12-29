@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 func TestDraftRetryKeepsLatestText(t *testing.T) {
@@ -81,5 +83,35 @@ func TestDraftRetryKeepsLatestText(t *testing.T) {
 	restart("last edit")
 	if attempts != 8 || a.draftsOff != nil {
 		t.Fatalf("leaving the app made %d attempts", attempts)
+	}
+}
+
+func TestFailedEditKeepsPendingDraftSave(t *testing.T) {
+	h := (&keptFiles{}).hooks()
+	keep := h.Keep
+	full := false
+	h.Keep = func(name string, data []byte) error {
+		if name == keptDrafts && full {
+			return errors.New("full")
+		}
+		return keep(name, data)
+	}
+	r := newTalk(t, 0, 393, 852, h, func(b *talkBack) {
+		b.m.Status.State, b.m.State.Up = dc.TransportDown, false
+	})
+	id, err := r.a.send(readerAt, message{Text: "Earlier message"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := talkDraft + readerAt.key()
+	r.a.draft(key).Set("New draft")
+	r.a.keepDrafts()
+	full = true
+	r.a.editUnsent(r.talk(), id)
+	full = false
+	r.Advance(draftRetry + draftSettle)
+	again := New(r.b, h, Settings{})
+	if got := again.draft(key).Peek(); got != "New draft" || !again.out.has(id) {
+		t.Fatalf("The app restored draft %q and messages %v.", got, again.out.all())
 	}
 }
