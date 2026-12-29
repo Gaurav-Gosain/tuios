@@ -8,6 +8,15 @@ import (
 )
 
 func TestQueuedStateStaysWithItsAttach(t *testing.T) {
+	testQueuedStateStaysWithItsAttach(t, false)
+}
+
+func TestReturnStateStaysWithItsAttach(t *testing.T) {
+	testQueuedStateStaysWithItsAttach(t, true)
+}
+
+func testQueuedStateStaysWithItsAttach(t *testing.T, away bool) {
+	t.Helper()
 	for _, dest := range []string{"other", "start"} {
 		t.Run(dest, func(t *testing.T) {
 			d, path := startTestDaemon(t)
@@ -32,7 +41,14 @@ func TestQueuedStateStaysWithItsAttach(t *testing.T) {
 				}
 				d.broadcastToSession(s.ID, MsgStateSync, &StateSyncPayload{State: s.GetState(), TriggerType: trigger}, "")
 			}
+			if away {
+				c.send(t, MsgClientAway, &ClientAwayPayload{Away: true})
+				pingClient(t, c)
+			}
 			send("start", "before-switch")
+			if away {
+				c.send(t, MsgClientAway, &ClientAwayPayload{Away: false})
+			}
 			select {
 			case <-waiting:
 			case <-time.After(5 * time.Second * testDeadlineScale):
@@ -50,7 +66,7 @@ func TestQueuedStateStaysWithItsAttach(t *testing.T) {
 					t.Fatal(err)
 				}
 				switch p.TriggerType {
-				case "before-switch":
+				case "before-switch", "away_return":
 					t.Error("a queued snapshot reached a later attachment")
 				case "after-switch":
 					return

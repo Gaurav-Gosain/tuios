@@ -135,6 +135,7 @@ func (d *Daemon) setClientAway(cs *connState, away bool) {
 		dirtyListing bool
 		dirtyHosts   bool
 		sessionID    string
+		attachSeq    uint64
 	)
 	cs.mu.Lock()
 	was := cs.away
@@ -153,7 +154,7 @@ func (d *Daemon) setClientAway(cs *connState, away bool) {
 		dirtyState = cs.awayDirtyState && cs.attached && cs.sessionID != ""
 		dirtyListing = cs.awayDirtyListing && cs.attached && cs.listingPush
 		dirtyHosts = cs.awayDirtyHosts && cs.attached
-		sessionID = cs.sessionID
+		sessionID, attachSeq = cs.sessionID, cs.attachSeq
 		cs.awayDirtyState = false
 		cs.awayDirtyListing = false
 		cs.awayDirtyHosts = false
@@ -167,18 +168,18 @@ func (d *Daemon) setClientAway(cs *connState, away bool) {
 		sub.out.Signal()
 	}
 	if !away && was {
-		d.flushAwayReturn(cs, sessionID, dirtyState, dirtyListing, dirtyHosts)
+		d.flushAwayReturn(cs, sessionID, attachSeq, dirtyState, dirtyListing, dirtyHosts)
 	}
 }
 
-func (d *Daemon) flushAwayReturn(cs *connState, sessionID string, dirtyState, dirtyListing, dirtyHosts bool) {
+func (d *Daemon) flushAwayReturn(cs *connState, sessionID string, attachSeq uint64, dirtyState, dirtyListing, dirtyHosts bool) {
 	if dirtyState {
 		if sess := d.manager.GetSessionByID(sessionID); sess != nil {
 			if msg, err := NewMessage(MsgStateSync, &StateSyncPayload{
 				State:       sess.GetState(),
 				TriggerType: "away_return",
 			}); err == nil {
-				d.queueBroadcast(cs, msg, "awayReturnStateSync")
+				d.queueForAttach(cs, msg, "awayReturnStateSync", attachSeq)
 			}
 		}
 	}
