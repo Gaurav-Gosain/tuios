@@ -120,7 +120,7 @@ type explorerState struct {
 	hidden                bool
 	prompt                filesPrompt
 	input                 string
-	renaming              string
+	change                filesChange
 	clip                  *filesClip
 	undo                  []filesUndo
 	jobs                  []*filesJob
@@ -574,7 +574,7 @@ func (m *OS) FilesPromptCancel() {
 			m.filesPick(en.Name)
 		}
 	}
-	e.prompt, e.input, e.renaming = filesNoPrompt, "", ""
+	e.prompt, e.input, e.change = filesNoPrompt, "", filesChange{}
 	e.gen++
 }
 

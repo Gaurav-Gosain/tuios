@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -22,6 +23,31 @@ type filesClip struct {
 	host, dir string
 	local     bool
 	names     []string
+}
+
+type filesChange struct {
+	side      uint64
+	host, dir string
+	names     []string
+	isDir     map[string]bool
+}
+
+func filesTargetDirs(entries []fileEntry) map[string]bool {
+	dirs := make(map[string]bool, len(entries))
+	for _, en := range entries {
+		dirs[en.Name] = en.Dir
+	}
+	return dirs
+}
+
+func (m *OS) filesStartChange(prompt filesPrompt, input string, entries []fileEntry) {
+	e, s := &m.explorer, m.filesCur()
+	e.prompt, e.input = prompt, input
+	e.change = filesChange{
+		side: s.id, host: m.filesHostOf(s), dir: filesSideDir(s),
+		names: filesNames(entries), isDir: filesTargetDirs(entries),
+	}
+	e.gen++
 }
 
 type filesUndo struct {
@@ -153,8 +179,8 @@ func (m *OS) filesOther() *filesSide {
 // there. With one side it asks where, as : does.
 func (m *OS) FilesCopy(move bool) tea.Cmd {
 	s := m.filesCur()
-	names := filesNames(filesTargets(s))
-	if len(names) == 0 {
+	entries := filesTargets(s)
+	if len(entries) == 0 {
 		return nil
 	}
 	o := m.filesOther()
@@ -162,16 +188,15 @@ func (m *OS) FilesCopy(move bool) tea.Cmd {
 		return nil
 	}
 	if o == nil || filesSideDir(o) == "" {
-		e := &m.explorer
-		e.prompt, e.input = filesPromptCopy, ""
+		prompt := filesPromptCopy
 		if move {
-			e.prompt = filesPromptMove
+			prompt = filesPromptMove
 		}
-		e.gen++
+		m.filesStartChange(prompt, "", entries)
 		return nil
 	}
 	m.filesClearMarks(s)
-	return m.filesSend(m.filesHostOf(s), filesSideDir(s), m.filesLocal(s), names, m.filesHostOf(o), filesSideDir(o), m.filesLocal(o), move)
+	return m.filesSend(m.filesHostOf(s), filesSideDir(s), m.filesLocal(s), filesNames(entries), m.filesHostOf(o), filesSideDir(o), m.filesLocal(o), move)
 }
 
 func filesNames(entries []fileEntry) []string {
@@ -339,9 +364,7 @@ func (m *OS) FilesRename() {
 	if !ok || m.filesRefuseWrite(m.filesCur()) {
 		return
 	}
-	e := &m.explorer
-	e.prompt, e.input, e.renaming = filesPromptRename, en.Name, en.Name
-	e.gen++
+	m.filesStartChange(filesPromptRename, en.Name, []fileEntry{en})
 }
 
 // FilesNew asks for the name of a new file or folder.
@@ -349,18 +372,30 @@ func (m *OS) FilesNew() {
 	if m.filesRefuseWrite(m.filesCur()) {
 		return
 	}
-	e := &m.explorer
-	e.prompt, e.input = filesPromptNew, ""
-	e.gen++
+	m.filesStartChange(filesPromptNew, "", nil)
 }
 
 func (m *OS) filesSubmitChange(p filesPrompt, text string) tea.Cmd {
 	s := m.filesCur()
 	dir := filesSideDir(s)
+	change := m.explorer.change
+	m.explorer.change = filesChange{}
+	same := p == filesPromptNew
 	switch p {
 	case filesPromptRename:
-		old := m.explorer.renaming
-		m.explorer.renaming = ""
+		en, _, ok := filesSideEntry(s)
+		same = ok && len(change.names) == 1 && en.Name == change.names[0] && en.Dir == change.isDir[en.Name]
+	case filesPromptMove, filesPromptCopy:
+		current := filesTargets(s)
+		same = len(current) == len(change.names) && maps.Equal(change.isDir, filesTargetDirs(current))
+	}
+	if !same || s.id != change.side || m.filesHostOf(s) != change.host || dir != change.dir {
+		m.ShowNotification("The selection changed. Check the folder and try again.", "warning", m.Settings.NotificationDuration)
+		return nil
+	}
+	switch p {
+	case filesPromptRename:
+		old := change.names[0]
 		if text == "" || text == old {
 			return nil
 		}
@@ -414,7 +449,7 @@ func (m *OS) filesSubmitChange(p filesPrompt, text string) tea.Cmd {
 		if host == "" {
 			host = m.AttachedHost
 		}
-		names := filesNames(filesTargets(s))
+		names := change.names
 		m.filesClearMarks(s)
 		local := host == "" && m.AttachedHost == ""
 		if local {
