@@ -119,6 +119,10 @@ func (a *App) messageBox(t *talk) {
 		if !ui.Untrack(ready) || a.closed(r) {
 			return
 		}
+		if !t.saved && t.conv.Loaded() && t.seen != a.sawAgent(r) {
+			a.say("The app cannot confirm the recipient. Check the conversation before you reply.", nil)
+			return
+		}
 		to := r
 		to.Title = a.nameAt(r)
 		if ag := a.rowAt(r).Agent; ag != nil {

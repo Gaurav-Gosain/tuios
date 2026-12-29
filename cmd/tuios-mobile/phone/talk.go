@@ -21,6 +21,7 @@ const (
 
 type talk struct {
 	r                               Route
+	seen                            dc.Expect
 	conv                            appui.Conversation
 	list                            *ui.ListElement[turn, string]
 	marks                           messageMarks
@@ -222,6 +223,9 @@ func (a *App) readTalk(t *talk, after, before string) {
 		if requested != a.sawAgent(t.r) {
 			t.again = true
 			return
+		}
+		if !t.conv.Loaded() || p.Reset || t.saved && before == "" {
+			t.seen = requested
 		}
 		a.takeTalk(t, p, after, before)
 	})
