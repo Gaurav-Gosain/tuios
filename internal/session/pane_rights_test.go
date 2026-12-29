@@ -426,7 +426,7 @@ func TestACardGivesAnAgentWhatItsWriterHolds(t *testing.T) {
 			t.Fatalf("%v: %v", p, verr)
 		}
 	}
-	add := func(title string) (made map[string]WindowState) {
+	add := func(title string, wantRefusal bool) (made map[string]WindowState) {
 		t.Helper()
 		before := allWindows(d)
 		out, verr := callHandler(d, "add-task", map[string]any{"session": "a", "title": title})
@@ -434,27 +434,38 @@ func TestACardGivesAnAgentWhatItsWriterHolds(t *testing.T) {
 			t.Fatal(verr)
 		}
 		made = map[string]WindowState{}
-		card, slug := autoKey("a", out.(TaskRow).ID), strings.ReplaceAll(title, " ", "-")
-		eventually(t, "the start for "+title, 30*time.Second*testDeadlineScale, func() bool {
+		id := out.(TaskRow).ID
+		card, slug := autoKey("a", id), strings.ReplaceAll(title, " ", "-")
+		eventually(t, "the dispatch result for "+title, 30*time.Second*testDeadlineScale, func() bool {
 			for id, w := range allWindows(d) {
 				if _, old := before[id]; !old && strings.Contains(d.sessionOfWindow(id), slug) {
 					made[id] = w
 				}
 			}
 			d.auto.mu.Lock()
-			defer d.auto.mu.Unlock()
-			return len(made) > 0 && !d.auto.runs[card].starting
+			starting := d.auto.runs[card].starting
+			d.auto.mu.Unlock()
+			if starting {
+				return false
+			}
+			if !wantRefusal {
+				return len(made) > 0
+			}
+			return slices.ContainsFunc(GetLogEntries(0), func(e LogEntry) bool {
+				return strings.Contains(e.Message, "could not start task "+id+" in session a:") &&
+					strings.Contains(e.Message, "agents.max_depth")
+			})
 		})
 		return made
 	}
-	for _, w := range add("by the person") {
+	for _, w := range add("by the person", false) {
 		if w.Grants != nil || w.ChainDepth != 0 {
 			t.Errorf("the pane %q of the person holds %v at depth %d", w.CustomName, w.Grants, w.ChainDepth)
 		}
 	}
 	d.manager.grants.set(worker, &limits)
 	d.setApprovalPeer(as(worker, "tuios dispatch"))
-	made := add("by a pane")
+	made := add("by a pane", false)
 	if !slices.ContainsFunc(slices.Collect(maps.Values(made)), func(w WindowState) bool { return w.AgentLaunch != nil }) {
 		t.Fatalf("no agent started for the card: %d panes", len(made))
 	}
@@ -464,7 +475,8 @@ func TestACardGivesAnAgentWhatItsWriterHolds(t *testing.T) {
 		}
 	}
 	d.agentMaxDepth.Store(1)
-	for _, w := range add("too deep") {
+	ClearLogBuffer()
+	for _, w := range add("too deep", true) {
 		if w.AgentLaunch != nil {
 			t.Errorf("an agent started past max_depth, at depth %d", w.ChainDepth)
 		}
