@@ -84,7 +84,7 @@ func (a *App) outboxState(u Unsent) string {
 	case sendGoing, sendRefused:
 		return strings.TrimSpace(a.unsentWhy(u, true))
 	case sendOther:
-		return "Not sent. " + agentGone(u.Title)
+		return "Not sent. " + a.unsentWhy(u, true)
 	}
 	m := a.machineOf(u.Machine)
 	if m == nil || !m.Up() || u.Why != "" {

@@ -111,6 +111,9 @@ func (u Unsent) to() dc.Expect { return dc.Expect{Harness: u.Harness, AgentSessi
 
 func (u Unsent) forOther(m *Machine) bool {
 	now := agentAt(m, u.route())
+	if !u.Starts && !u.Mail && u.Harness != "" && u.Talk != now.AgentSessionID {
+		return true
+	}
 	return u.to().Other(now) || u.Harness == "" && now.Harness != ""
 }
 
@@ -305,6 +308,9 @@ func (a *App) unsentWhy(u Unsent, first bool) string {
 	case u.State == sendRefused:
 		return "Not sent. " + u.Why
 	case u.State == sendOther:
+		if !u.to().Other(agentAt(m, u.route())) {
+			return "The app cannot confirm the recipient. Check the conversation before you send this message."
+		}
 		return agentGone(u.Title)
 	case u.State == sendAsks:
 		return u.Machine + " did not confirm this message. " + u.Title + " can have it already. Check before you send it again."

@@ -183,8 +183,8 @@ func TestUnsentStaysWithItsAgent(t *testing.T) {
 		{"another harness", dc.Agent{Harness: "claude-code", AgentSessionID: "A"}, dc.Agent{Harness: "codex", AgentSessionID: "B"}, true},
 		{"another harness, no conversation known", dc.Agent{Harness: "claude-code"}, dc.Agent{Harness: "codex"}, true},
 		{"the same harness with a new conversation", dc.Agent{Harness: "claude-code", AgentSessionID: "A"}, dc.Agent{Harness: "claude-code", AgentSessionID: "B"}, true},
-		{"not known as the person wrote", dc.Agent{Harness: "claude-code"}, dc.Agent{Harness: "claude-code", AgentSessionID: "B"}, false},
-		{"not known now", dc.Agent{Harness: "claude-code", AgentSessionID: "A"}, dc.Agent{Harness: "claude-code"}, false},
+		{"not known as the person wrote", dc.Agent{Harness: "claude-code"}, dc.Agent{Harness: "claude-code", AgentSessionID: "B"}, true},
+		{"not known now", dc.Agent{Harness: "claude-code", AgentSessionID: "A"}, dc.Agent{Harness: "claude-code"}, true},
 		{"the same agent", dc.Agent{Harness: "claude-code", AgentSessionID: "A"}, dc.Agent{Harness: "claude-code", AgentSessionID: "A"}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -200,7 +200,11 @@ func TestUnsentStaysWithItsAgent(t *testing.T) {
 			if r.state(id) != sendOther || r.b.tries() != 0 {
 				t.Fatalf("the message is %q after %d sends", r.state(id), r.b.tries())
 			}
-			if why := r.a.unsentWhy(r.a.out.all()[0], true); why != "auth-refresh is no longer in this terminal." {
+			want := "auth-refresh is no longer in this terminal."
+			if c.was.Harness == c.now.Harness && (c.was.AgentSessionID == "" || c.now.AgentSessionID == "") {
+				want = "The app cannot confirm the recipient. Check the conversation before you send this message."
+			}
+			if why := r.a.unsentWhy(r.a.out.all()[0], true); why != want {
 				t.Errorf("says %q", why)
 			}
 			r.a.sendAnyway(id)
@@ -212,21 +216,20 @@ func TestUnsentStaysWithItsAgent(t *testing.T) {
 	}
 }
 
-// TestUnsentOfAnOldApp: a message that an older app kept has no conversation, so
-// its harness decides.
+// TestUnsentOfAnOldApp: a reply without a conversation ID needs confirmation
+// when the current agent has an ID, even if the harness matches.
 func TestUnsentOfAnOldApp(t *testing.T) {
 	const old = `[{"id":"phone-1","machine":"devbox","session":"web","window":"w1","title":"auth-refresh","harness":"claude-code","text":"one","at":1,"state":"waits"}]`
 	for _, now := range []string{"claude-code", "codex"} {
 		r := newSendRig(t, func(dc.QueuedPrompt) (string, error) { return "q1", nil })
 		r.a.out.load([]byte(old))
 		r.comes(dc.Agent{Harness: now, AgentSessionID: "B"})
-		if now == "codex" {
-			if r.state("phone-1") != sendOther || r.b.tries() != 0 {
-				t.Errorf("the message went to %s", now)
-			}
-			continue
+		if r.state("phone-1") != sendOther || r.b.tries() != 0 {
+			t.Errorf("the message went to %s", now)
 		}
-		r.until("sent", func() bool { return r.state("phone-1") == "" })
+		if got := r.a.out.all(); len(got) != 1 || got[0].Text != "one" {
+			t.Fatal("the app lost the reply")
+		}
 	}
 }
 
