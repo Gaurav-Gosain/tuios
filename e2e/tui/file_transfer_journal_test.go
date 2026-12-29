@@ -42,12 +42,34 @@ func daemonPID(t *testing.T, base string) int {
 	return hello.PID
 }
 
-// TestACopySurvivesADaemonRestart copies 96 MiB from build over a link of
-// 24 MB/s and kills the hub daemon with SIGKILL a third of the way in, as a
-// crash would. The next daemon must find the copy in its journal, go on from
-// the part the first one wrote, and put the original in place, checked. It
-// must also remove a part in that folder that is eight days old and belongs
-// to no copy, and keep one that is new.
+func savedRangeBytes(t *testing.T, base, id, dst string) int64 {
+	t.Helper()
+	path := filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "sessions", "transfers", id+".json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record struct {
+		Ranges map[string][]struct {
+			Done int64 `json:"done"`
+		} `json:"ranges"`
+	}
+	if err := json.Unmarshal(data, &record); err != nil {
+		t.Fatal(err)
+	}
+	var saved int64
+	for _, r := range record.Ranges[dst] {
+		saved += r.Done
+	}
+	return saved
+}
+
+// TestACopySurvivesADaemonRestart copies 96 MiB from build at 24 MiB/s per
+// carrier. It kills the hub daemon once a third has arrived and the journal
+// holds progress. The journal samples every 100 ms and can still be writing
+// when the daemon dies. The next daemon must resume from the last published
+// ranges and verify the file. It must also remove a part in that folder that
+// is eight days old and belongs to no copy, and keep one that is new.
 func TestACopySurvivesADaemonRestart(t *testing.T) {
 	base := t.TempDir()
 	remote := remoteMachine(t)
@@ -96,11 +118,11 @@ func TestACopySurvivesADaemonRestart(t *testing.T) {
 	for {
 		row = transferNow(t, base, id)
 		note(row, "")
-		if row.Done >= size/3 {
-			break
+		if row.State == "failed" || row.State == "done" || row.State == "cancelled" || time.Now().After(deadline) {
+			t.Fatalf("the test could not interrupt the copy after a third with a saved checkpoint: %+v", row)
 		}
-		if row.State == "failed" || time.Now().After(deadline) {
-			t.Fatalf("the copy never got a third of the way: %+v", row)
+		if row.Done >= size/3 && savedRangeBytes(t, base, id, dst) > 0 {
+			break
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -115,6 +137,7 @@ func TestACopySurvivesADaemonRestart(t *testing.T) {
 	cutSlowLink(t, base)
 	t.Logf("killed the hub daemon at %d of %d bytes", atKill, size)
 	partAtKill := partsIn(t, in)
+	saved := savedRangeBytes(t, base, id, dst)
 
 	if out, err := tuiosCLIEnv(t, base, env, "new", "again", "--detach"); err != nil {
 		t.Fatalf("start the hub daemon again: %v\n%s", err, out)
@@ -149,7 +172,7 @@ func TestACopySurvivesADaemonRestart(t *testing.T) {
 	}
 	left := partsIn(t, in)
 	saveTransferArtifact(t, "transfer-restart", map[string]any{
-		"killed_at": atKill, "size": size, "parts_at_kill": partAtKill, "parts_after": left,
+		"killed_at": atKill, "saved": saved, "size": size, "parts_at_kill": partAtKill, "parts_after": left,
 		"final": row, "sha256_want": want, "sha256_in_place": got, "timeline": timeline,
 	})
 	t.Logf("final row: %+v", row)
@@ -159,8 +182,11 @@ func TestACopySurvivesADaemonRestart(t *testing.T) {
 	if got != want {
 		t.Fatalf("ASSERTION: the file in place is not the original: %s, want %s", got, want)
 	}
-	if row.ResumedFrom < atKill/2 {
-		t.Fatalf("ASSERTION: the copy started over after the restart: resumed_from %d with %d bytes copied at the kill", row.ResumedFrom, atKill)
+	if saved == 0 {
+		t.Fatalf("the journal has no progress for %s after the copy wrote %d bytes", dst, atKill)
+	}
+	if row.ResumedFrom != saved {
+		t.Fatalf("the copy resumed at %d bytes, want the %d bytes in the journal", row.ResumedFrom, saved)
 	}
 	if slices.Contains(left, filepath.Base(stale)) {
 		t.Errorf("ASSERTION: the eight day old part with no copy is still there: %v", left)
