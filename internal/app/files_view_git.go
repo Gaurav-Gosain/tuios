@@ -598,7 +598,12 @@ func (m *OS) ReviewShowInFiles() tea.Cmd {
 	full := filepath.Join(r.diff.Worktree, filepath.FromSlash(e.path))
 	host, origin := r.host, r.query.Window
 	m.CloseReview()
-	return m.openFilesViewPick(host, filepath.Dir(full), filepath.Base(full), origin)
+	pick := filepath.Base(full)
+	cmd := m.openFilesViewPick(host, filepath.Dir(full), pick, origin)
+	if strings.HasPrefix(pick, ".") {
+		m.filesCur().hidden = true
+	}
+	return cmd
 }
 
 func (m *OS) filesCursorChanged() bool {
