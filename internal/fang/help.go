@@ -15,7 +15,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -59,14 +58,12 @@ func helpFn(c *cobra.Command, w *colorprofile.Writer, styles *Styles) {
 	_, _ = fmt.Fprintln(w, styles.Title.Render("usage"))
 	_, _ = fmt.Fprintln(w, blockStyle.Render(usage))
 	if len(examples) > 0 {
-		cw := blockStyle.GetWidth() - blockStyle.GetHorizontalPadding()
 		_, _ = fmt.Fprintln(w, styles.Title.Render("examples"))
-		for i, example := range examples {
-			if lipgloss.Width(example) > cw {
-				examples[i] = ansi.Truncate(example, cw, "…")
-			}
+		out, ok := w.Forward.(term.File)
+		line := exampleStyle(styles, ok && term.IsTerminal(out.Fd()))
+		for _, example := range examples {
+			_, _ = fmt.Fprintln(w, line.Render(example))
 		}
-		_, _ = fmt.Fprintln(w, blockStyle.Render(strings.Join(examples, "\n")))
 	}
 
 	groups, groupKeys := evalGroups(c)
@@ -214,32 +211,33 @@ func styleUsage(c *cobra.Command, styles *Program, complete bool) string {
 	return lipgloss.JoinHorizontal(lipgloss.Left, useLine...)
 }
 
+func exampleStyle(styles *Styles, terminal bool) lipgloss.Style {
+	line := styles.Codeblock.Base.UnsetMargins().UnsetPadding()
+	if terminal {
+		return line.TabWidth(4)
+	}
+	return line.TabWidth(lipgloss.NoTabConversion)
+}
+
 func styleExamples(c *cobra.Command, styles *Styles) []string {
 	if c.Example == "" {
 		return nil
 	}
 	usage := []string{}
 	examples := strings.Split(c.Example, "\n")
-	var indent bool
 	for i, line := range examples {
-		line = strings.TrimSpace(line)
-		if (i == 0 || i == len(examples)-1) && line == "" {
+		line = strings.TrimSuffix(line, "\r")
+		if (i == 0 || i == len(examples)-1) && strings.TrimSpace(line) == "" {
 			continue
 		}
-		s := styleExample(c, line, indent, &styles.Codeblock)
-		usage = append(usage, s)
-		indent = len(line) > 1 && (line[len(line)-1] == '\\' || line[len(line)-1] == '|')
+		usage = append(usage, styleExample(c, line, &styles.Codeblock))
 	}
-
 	return usage
 }
 
-func styleExample(c *cobra.Command, line string, indent bool, styles *Codeblock) string {
-	if strings.HasPrefix(line, "# ") {
-		return lipgloss.JoinHorizontal(
-			lipgloss.Left,
-			styles.Comment.Render(line),
-		)
+func styleExample(c *cobra.Command, line string, styles *Codeblock) string {
+	if strings.HasPrefix(strings.TrimLeft(line, " \t"), "# ") {
+		return styles.Comment.TabWidth(lipgloss.NoTabConversion).Render(line)
 	}
 
 	var isQuotedString bool
@@ -253,16 +251,7 @@ func styleExample(c *cobra.Command, line string, indent bool, styles *Codeblock)
 		isQuoteEnd := arg[len(arg)-1] == '"' || arg[len(arg)-1] == '\''
 		isFlag := arg[0] == '-'
 
-		switch i {
-		case 0:
-			args[i] = ""
-			if indent {
-				args[i] = styles.Program.DimmedArgument.Render("  ")
-				indent = false
-			}
-		default:
-			args[i] = styles.Program.DimmedArgument.Render(" ")
-		}
+		args[i], line, _ = strings.Cut(line, arg)
 
 		if isRedirecting {
 			args[i] += styles.Program.DimmedArgument.Render(arg)
@@ -345,10 +334,7 @@ func styleExample(c *cobra.Command, line string, indent bool, styles *Codeblock)
 		args[i] += styles.Program.Argument.Render(arg)
 	}
 
-	return lipgloss.JoinHorizontal(
-		lipgloss.Left,
-		args...,
-	)
+	return strings.Join(args, "") + line
 }
 
 // FlagUsage is f's help line. A flag whose value builds its own help line is

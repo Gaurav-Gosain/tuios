@@ -56,3 +56,18 @@ func renderHelp(root *cobra.Command) (err error) {
 	}()
 	return fang.Execute(context.Background(), root, fang.WithBeforeHelp(applyCmdDoc))
 }
+
+func TestHelpKeepsLongExamplesIntact(t *testing.T) {
+	example := "tuios run -- printf '%s' '" + strings.Repeat("a", 140) + "'"
+	cmd := &cobra.Command{Use: "tuios", Example: example + "\ntuios ls"}
+	var out bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&out)
+	cmd.SetArgs([]string{"--help"})
+	if err := renderHelp(cmd); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), example) {
+		t.Errorf("cannot copy the complete example from --help:\n%s", out.String())
+	}
+}
