@@ -115,7 +115,9 @@ func (a *App) messageBox(t *talk) {
 	ready := func() bool {
 		return some() && x.busy == "" && !x.asksVoice && (len(x.pics) == 0 || !a.isUp(r.Machine) || x.check != nil && x.check.ready && x.check.why == "")
 	}
-	send := func() {
+	confirm := ui.NewSignal(recipient{})
+	submit := func(accepted recipient) {
+		confirm.Set(recipient{})
 		if !ui.Untrack(ready) || a.closed(r) {
 			return
 		}
@@ -127,9 +129,27 @@ func (a *App) messageBox(t *talk) {
 				target = x.target
 			}
 		}
-		if !target.matches(r.Window, shown.agent) || r.Harness != "" && target.agent.Harness == "" ||
-			x.id != "" && target != x.target ||
-			!t.saved && a.isUp(r.Machine) && !target.matches(r.Window, a.sawAgent(r)) {
+		live := !t.saved && a.isUp(r.Machine)
+		now := recipient{r.Window, a.sawAgent(r)}
+		if x.id != "" && target == now && shown == now && x.target.agent.AgentSessionID == "" {
+			target = x.target
+		}
+		first := target
+		first.agent.AgentSessionID = now.agent.AgentSessionID
+		if live && (x.id == "" || target == x.target) && target.agent.Harness != "" && target.agent.AgentSessionID == "" &&
+			now.agent.AgentSessionID != "" && first == now && (shown == target || shown == now) {
+			if accepted == (recipient{}) {
+				a.say("The app cannot confirm the recipient. Check the conversation before you reply.", nil)
+				confirm.Set(now)
+				return
+			}
+			if accepted != now {
+				a.say("The recipient changed. Check the conversation before you reply.", nil)
+				return
+			}
+			target = now
+		} else if accepted != (recipient{}) || !target.matches(r.Window, shown.agent) ||
+			r.Harness != "" && target.agent.Harness == "" || x.id != "" && target != x.target || live && target != now {
 			a.say("The app cannot confirm the recipient. Check the conversation before you reply.", nil)
 			return
 		}
@@ -177,7 +197,13 @@ func (a *App) messageBox(t *talk) {
 				})
 			})
 		})
-		a.messageRow(t, x, draft, hint, stacked, add, works, some, ready, send)
+		ui.Show(func() bool { return confirm.Get().window != "" && some() }, func() {
+			txt(func() string {
+				return "Check the conversation ID for " + a.nameAt(r) + ". " + confirm.Get().agent.AgentSessionID
+			}, font.Line, tone.Text2).Style(s.MaxLines(3))
+			button("Confirm and send", lookPlain, func() { submit(confirm.Peek()) })
+		})
+		a.messageRow(t, x, draft, hint, stacked, add, works, some, ready, func() { submit(recipient{}) })
 	})
 }
 

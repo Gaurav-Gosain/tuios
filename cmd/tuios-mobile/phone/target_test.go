@@ -80,3 +80,83 @@ func TestReplyChecksTheLastSnapshot(t *testing.T) {
 		t.Fatal("the replacement agent received the reply")
 	}
 }
+
+type firstIDBack struct{ *talkBack }
+
+func (b firstIDBack) Queue(m string, q dc.QueuedPrompt) (string, error) {
+	b.note("recipient", q.Expect.AgentSessionID)
+	return b.talkBack.Queue(m, q)
+}
+
+func TestReplyConfirmsFirstID(t *testing.T) {
+	for _, change := range []bool{false, true} {
+		r := newTalk(t, 1, 320, 568, Hooks{})
+		r.a.B = firstIDBack{r.b}
+		r.a.start(TabHome, readerAt)
+		r.until("live page", func() bool { return r.talk().round > 0 && r.HasText(lineOf(1)) })
+		r.settle()
+		if err := r.Focus("Message reader"); err != nil {
+			t.Fatal(err)
+		}
+		r.Type("My first reply")
+		r.settle()
+		setID := func(id string) {
+			r.b.set(func(m *Machine) { m.State.Agents[0].AgentSessionID = id })
+			r.until("agent ID", func() bool { return r.a.sawAgent(readerAt).AgentSessionID == id })
+		}
+		setID("first")
+		r.tap("Send")
+		sent := func() bool { return r.b.called("queue My first reply") }
+		if sent() || len(r.a.out.all()) != 0 {
+			t.Fatal("sent before confirmation")
+		}
+		if change {
+			setID("second")
+		}
+		r.tap("Confirm and send")
+		if change {
+			if sent() || len(r.a.out.all()) != 0 || r.a.draft(talkDraft+readerAt.key()).Peek() != "My first reply" {
+				t.Fatal("lost draft after recipient changed")
+			}
+		} else {
+			r.until("one confirmation sends the reply", sent)
+			if !r.b.called("recipient first") {
+				t.Fatal("the reply has no confirmed ID")
+			}
+		}
+	}
+}
+
+func TestReplyFileBeforeFirstID(t *testing.T) {
+	h := (&keptFiles{}).hooks()
+	open := func(id string) *talkRig {
+		r := newTalk(t, 1, 393, 852, h, func(b *talkBack) { b.m.State.Agents[0].AgentSessionID = id })
+		r.a.B = firstIDBack{r.b}
+		r.a.start(TabHome, readerAt)
+		r.until("live page", func() bool { return r.talk().round > 0 && r.HasText(lineOf(1)) })
+		r.settle()
+		return r
+	}
+	r := open("")
+	r.a.change(func() {
+		r.a.setAttached(readerAt, nil, []sentFile{{Machine: readerAt.Machine, Path: "report.md", Name: "report.md"}}, nil)
+	})
+	x := r.a.attachedAt(readerAt)
+	r.until("attachment", func() bool { return x.busy == "" && x.id != "" })
+	r.settle()
+	r = open("first")
+	if err := r.Focus("Message reader"); err != nil {
+		t.Fatal(err)
+	}
+	r.Type("Review this")
+	r.settle()
+	r.tap("Send")
+	if r.b.called("recipient first") {
+		t.Fatal("sent before confirmation")
+	}
+	r.tap("Confirm and send")
+	r.until("reply and attachment", func() bool { return r.b.called("queue Review this\nreport.md") })
+	if !r.b.called("recipient first") {
+		t.Fatal("missing recipient")
+	}
+}
