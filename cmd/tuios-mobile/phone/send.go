@@ -41,6 +41,7 @@ type message struct {
 	Files    []sentFile
 	Comments []replyComment
 	Starts   bool
+	Saved    bool
 	Draft    string
 	ID       string
 }
@@ -62,6 +63,13 @@ func (a *App) send(r Route, m message) (id string, err error) {
 		return "", errTooLong
 	}
 	to := a.sawAgent(r)
+	if m.Saved {
+		if i := a.savedIndex(r); i >= 0 {
+			s := a.savedTalks[i]
+			to.Harness = cmp.Or(s.Harness, to.Harness)
+			to.AgentSessionID = cmp.Or(s.AgentSessionID, to.AgentSessionID)
+		}
+	}
 	u := Unsent{ID: cmp.Or(m.ID, "phone-"+rand.Text()), Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: cmp.Or(to.Harness, r.Harness), Talk: to.AgentSessionID,
 		Text: m.Text, Images: m.Images, Files: m.Files, Comments: m.Comments, Starts: m.Starts, At: a.now().UnixNano(), State: sendWaits, Mail: cmp.Or(to.Harness, r.Harness) == ""}
 	if m.Draft != "" {

@@ -19,6 +19,7 @@ const (
 
 type savedTalk struct {
 	Machine, Session, Window, Title, Harness string
+	AgentSessionID                           string `json:",omitempty"`
 	Lines                                    []savedLine
 	used                                     uint64
 }
@@ -87,7 +88,7 @@ func (a *App) saveTalk(t *talk) {
 	if i >= 0 {
 		a.savedTalks = slices.Delete(a.savedTalks, i, i+1)
 	}
-	s := savedTalk{Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness}
+	s := savedTalk{Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness, AgentSessionID: a.sawAgent(r).AgentSessionID}
 	entries := t.conv.Entries
 	for _, e := range entries[max(0, len(entries)-appui.TranscriptPage):] {
 		if e.Kind != transcriptview.KindText || e.Image != nil || e.Role != transcriptview.RoleUser && e.Role != transcriptview.RoleAssistant || strings.TrimSpace(e.Text) == "" {
@@ -207,7 +208,7 @@ func (a *App) syncTalks() {
 			if len(agents) == len(m.State.Agents) {
 				agents = slices.Clone(agents)
 			}
-			agents = append(agents, dc.Agent{Session: s.Session, Window: s.Window, Name: s.Title, Harness: s.Harness, State: dc.AgentIdle})
+			agents = append(agents, dc.Agent{Session: s.Session, Window: s.Window, Name: s.Title, Harness: s.Harness, AgentSessionID: s.AgentSessionID, State: dc.AgentIdle})
 		}
 		if len(agents) != len(m.State.Agents) {
 			if !cloned {

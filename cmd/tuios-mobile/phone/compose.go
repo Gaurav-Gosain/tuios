@@ -124,7 +124,7 @@ func (a *App) messageBox(t *talk) {
 		if ag := a.rowAt(r).Agent; ag != nil {
 			to.Harness = ag.Harness
 		}
-		m := message{Text: draft.Peek(), Files: x.files, Comments: x.comments, Draft: x.id}
+		m := message{Text: draft.Peek(), Files: x.files, Comments: x.comments, Draft: x.id, Saved: t.saved}
 		for _, p := range x.pics {
 			m.Images = append(m.Images, p.data)
 		}

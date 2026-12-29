@@ -164,3 +164,59 @@ func TestSavedTalkLimitsAndRemoval(t *testing.T) {
 		t.Fatal("the app keeps the words of a machine that the person forgot, or it deleted the wrong ones")
 	}
 }
+
+func TestOfflineReplyAfterRestartStaysWithTheConversation(t *testing.T) {
+	for _, tc := range []struct {
+		name, current string
+		online        bool
+	}{
+		{"same conversation", "original", false},
+		{"replacement", "replacement", false},
+		{"waiting for messages", "replacement", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := (&keptFiles{}).hooks()
+			first := newTalk(t, 3, 393, 852, h, func(b *talkBack) {
+				b.m.State.Agents[0].AgentSessionID = "original"
+			})
+			first.a.start(TabHome, readerAt)
+			first.until("the conversation", func() bool { return first.HasText(lineOf(3)) })
+
+			r := newTalk(t, 4, 393, 852, h, func(b *talkBack) {
+				b.m.Status.State, b.m.State.Up, b.m.State.Agents = dc.TransportDown, false, nil
+			})
+			gate := make(chan struct{})
+			defer close(gate)
+			r.a.B = &slowTalks{r.b, gate}
+			r.a.start(TabHome, readerAt)
+			r.until("the saved conversation", func() bool { return r.HasText(lineOf(3)) })
+			reconnect := func() {
+				r.b.set(func(m *Machine) {
+					m.Status.State, m.State.Up = dc.TransportUp, true
+					m.State.Agents = []dc.Agent{{Session: "web", Window: "w1", Name: "reader", Harness: "claude-code", AgentSessionID: tc.current}}
+				})
+				r.a.Redraw()
+				r.settle()
+			}
+			if tc.online {
+				reconnect()
+			}
+			if err := r.Focus("Message reader"); err != nil {
+				t.Fatal(err)
+			}
+			r.Type("Please finish the review")
+			r.settle()
+			r.tap("Send")
+			if !tc.online {
+				reconnect()
+			}
+			r.until("a decision on the message", func() bool {
+				list := r.a.out.all()
+				return r.b.called("queue Please finish the review") || len(list) == 1 && list[0].State == sendOther
+			})
+			if sent := r.b.called("queue Please finish the review"); sent != (tc.current == "original") {
+				t.Fatalf("The conversation is %q. The app queued the reply = %v.", tc.current, sent)
+			}
+		})
+	}
+}
