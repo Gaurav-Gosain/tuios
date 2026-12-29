@@ -112,8 +112,11 @@ func (p *PTY) readPrompt() promptRead {
 }
 
 func (p *PTY) quietFor(d time.Duration) bool {
-	last := p.LastOutput()
-	return last > 0 && time.Since(time.Unix(0, last)) >= d
+	last := min(p.LastOutput(), quietEpoch.UnixNano())
+	if tick := p.outputTick.Load(); tick != 0 {
+		last = tick
+	}
+	return last > 0 && time.Duration(quietTick(time.Now())-last) >= d
 }
 
 func (p *PTY) shellSettled() bool {
