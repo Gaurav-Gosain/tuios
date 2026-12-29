@@ -549,3 +549,30 @@ func TestCommentsAreOneLine(t *testing.T) {
 	r.settle()
 	r.lacks("Close")
 }
+
+func TestTakeBackAcrossRenameRestoresOneCopy(t *testing.T) {
+	h := (&keptFiles{}).hooks()
+	q := Queued{ID: "q1", Preview: "Check the tests"}
+	r := newTalk(t, 0, 393, 852, h, func(b *talkBack) { b.queue = []Queued{q} })
+	c := r.talk()
+	c.queue.list, c.queue.opened = []Queued{q}, r.a.linkOf(readerAt.Machine)
+	r.a.keepText(readerAt, "", q.ID, q.Preview)
+	r.a.unqueue(c, q, false)
+	r.b.set(func(m *Machine) {
+		m.State.Agents = []dc.Agent{{Window: "w1", Session: "shop", Harness: "claude-code"}}
+		m.State.Sessions = []dc.SessionRow{{ID: "s1", Name: "shop"}}
+	})
+	r.a.Redraw()
+	r.until("the queue reply", func() bool { return c.queue.busy == "" })
+	r.settle()
+	if c.r.Session != "shop" {
+		t.Fatal("The app did not follow the rename.")
+	}
+	key := talkDraft + c.r.key()
+	if got := r.a.draft(key).Peek(); got != q.Preview {
+		t.Fatalf("The message box has %q.", got)
+	}
+	if got := New(r.b, h, Settings{}).draft(key).Peek(); got != q.Preview {
+		t.Fatalf("The app restored %q after the rename.", got)
+	}
+}

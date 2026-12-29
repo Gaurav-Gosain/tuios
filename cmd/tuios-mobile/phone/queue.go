@@ -3,6 +3,7 @@ package phone
 import (
 	"cmp"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -133,7 +134,7 @@ func (a *App) unqueue(t *talk, q Queued, now bool) {
 		}
 		a.later(func() {
 			a.unqueued(t, q, out)
-			delete(a.flying, key)
+			maps.DeleteFunc(a.flying, func(k, _ string) bool { return a.drafts[k] == draft })
 			words := "Not sent. Your text is in the message box."
 			back := out != queueStays
 			switch {
