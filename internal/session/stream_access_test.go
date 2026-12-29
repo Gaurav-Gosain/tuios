@@ -113,10 +113,11 @@ func TestAStreamOfThePersonGoesOn(t *testing.T) {
 func TestAStreamChecksOnlyAfterAChange(t *testing.T) {
 	d, _, a1, _, _ := scopeFixture(t)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
-	d.manager.grants.set(a1, new(Grants))
+	setGrantsAsPerson(t, d, a1, "none")
 	cs := &connState{}
 	cs.paneView.Store(&paneAuth{window: a1})
 	s := d.streamAccess(cs, d.admission("subscribe"))
+	d.settle()
 	if verr := s.lost(); verr != nil {
 		t.Errorf("nothing changed, and the stream was checked again: %v", verr)
 	}
