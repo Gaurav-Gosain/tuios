@@ -172,6 +172,7 @@ func (o *Outbox) Ack(seq uint64) {
 		i++
 	}
 	o.bytes -= freed
+	clear(o.held[:i])
 	o.held = o.held[i:]
 	if o.budget != nil {
 		o.budget.Release(freed)
