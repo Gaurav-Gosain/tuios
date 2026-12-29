@@ -89,6 +89,18 @@ func (m *OS) reviewActAllowed(what string) bool {
 	return true
 }
 
+func (r *reviewState) reviewOnlyAgentChanges(h review.Hunk) bool {
+	for _, ln := range h.Lines {
+		if ln.Op == review.OpContext {
+			continue
+		}
+		if a, ok := r.reviewAuthorOf(ln.Origin); !ok || a.Kind != "agent" || ln.Unsure {
+			return false
+		}
+	}
+	return true
+}
+
 // ReviewRevert reverts the hunk under the cursor in the working file, or asks
 // first when the lines are the person's.
 func (m *OS) ReviewRevert() tea.Cmd {
@@ -109,7 +121,7 @@ func (m *OS) ReviewRevert() tea.Cmd {
 	}
 	step := reviewRevertStep{path: e.file.Path, line: reviewOpenLine(h, reviewRow{kind: reviewRowHunk}), lines: reviewHunkSize(h)}
 	main, _ := reviewMainOrigin(h.Lines)
-	if a, ok := r.reviewAuthorOf(main); ok && a.Kind == "agent" {
+	if a, ok := r.reviewAuthorOf(main); ok && a.Kind == "agent" && r.reviewOnlyAgentChanges(h) {
 		step.who = reviewText(a.Agent)
 		if a.Turn > 0 {
 			step.who += ", turn " + strconv.FormatUint(a.Turn, 10)
