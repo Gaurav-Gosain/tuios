@@ -273,6 +273,14 @@ main() {
 
     if [ "$OS" = "Windows" ]; then
         install_windows
+        local program="& '${WIN_DIR//\'/\'\'}\\$BINARY_NAME.exe'"
+        print_info "To start the web server, run this command in PowerShell."
+        printf '  %s --random-password\n' "$program"
+        print_info "Open http://localhost:7681 in your browser."
+        print_info "Enter the password that $BINARY_NAME prints."
+        print_info "For help, run this command in PowerShell."
+        printf '  %s --help\n' "$program"
+        return
     else
         install_unix
     fi

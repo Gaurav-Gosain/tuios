@@ -282,6 +282,12 @@ main() {
 
     if [ "$OS" = "Windows" ]; then
         install_windows
+        local program="& '${WIN_DIR//\'/\'\'}\\$BINARY_NAME.exe'"
+        print_info "To start TUIOS, run this command in PowerShell."
+        printf '  %s\n' "$program"
+        print_info "For help, run this command in PowerShell."
+        printf '  %s --help\n' "$program"
+        return
     else
         install_unix
     fi
