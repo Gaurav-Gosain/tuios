@@ -859,7 +859,7 @@ func forEachBounded(n, workers int, fn func(i int) error) error {
 
 var (
 	errHandoffSave = errors.New("the daemon could not confirm all saves. Check the log and retry the live upgrade")
-	errHandoffMail = errors.New("mail for an agent arrived during the live upgrade. Run the upgrade again")
+	errHandoffMail = errors.New("Agent mail changed or a save is in progress. Run the live upgrade again")
 )
 
 func (d *Daemon) requiredSavesReady(deadline time.Time) bool {
@@ -908,7 +908,10 @@ func (d *Daemon) mailUnchanged(id uint64) bool {
 	}
 	d.agents.mu.Lock()
 	defer d.agents.mu.Unlock()
-	return d.agents.pendingCloses == 0 && d.agents.nextID == id
+	a := &d.agents.archive
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return d.agents.pendingCloses == 0 && d.agents.nextID == id && !a.writing
 }
 
 func (d *Daemon) capturePendingStores(dr *handoffDaemon) {

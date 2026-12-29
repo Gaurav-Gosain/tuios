@@ -178,3 +178,25 @@ func TestReadAgentMessagesReadsTheArchive(t *testing.T) {
 		t.Error("the answer does not say it came from the archive")
 	}
 }
+
+func TestUpgradeWaitsForEvictedMail(t *testing.T) {
+	b := archivedBus(t)
+	d := &Daemon{agents: b, outbox: &hostOutbox{}}
+	for range agentMailboxMaxMessages {
+		mustMail(t, b, "s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "keep"})
+	}
+	func() {
+		b.archive.wmu.Lock()
+		defer b.archive.wmu.Unlock()
+		mustMail(t, b, "s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "next"})
+		if d.mailUnchanged(b.highestID()) {
+			t.Error("The upgrade can discard a pending archive write")
+		}
+	}()
+	if got := archived(t, b, "s"); len(got) != 1 || got[0].Text != "keep" {
+		t.Fatalf("Expected one archived message, got %v", got)
+	}
+	if !d.mailUnchanged(b.highestID()) {
+		t.Error("Mail still blocks the upgrade after the archive write")
+	}
+}
