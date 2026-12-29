@@ -698,7 +698,7 @@ func (d *Daemon) waitWindowIdle(sess *Session, pty *PTY, window string, idleMs i
 	}, defaultEventQueue)
 	defer d.events.unsubscribe(sub)
 
-	start := time.Now().UnixNano()
+	start := quietTick(time.Now())
 	reset := func(t *time.Timer, dur time.Duration) {
 		if !t.Stop() {
 			select {
@@ -709,8 +709,8 @@ func (d *Daemon) waitWindowIdle(sess *Session, pty *PTY, window string, idleMs i
 		t.Reset(dur)
 	}
 	remaining := func() time.Duration {
-		since := max(start, pty.LastOutput())
-		return idle - time.Since(time.Unix(0, since))
+		since := max(start, pty.outputTick.Load())
+		return idle - time.Duration(quietTick(time.Now())-since)
 	}
 
 	timer := time.NewTimer(idle)

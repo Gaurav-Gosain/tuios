@@ -48,8 +48,9 @@ func TestOutputHoldWindowIdleNotDelayed(t *testing.T) {
 	}()
 
 	time.Sleep(30 * time.Millisecond)
-	now1 := time.Now().UnixNano()
-	pty.lastOutput.Store(now1)
+	now1 := time.Now()
+	pty.outputTick.Store(quietTick(now1))
+	pty.lastOutput.Store(now1.UnixNano())
 	d.handleOutputEvent(sess, pty.ID, winID, 5)
 	if !pty.screenLookSet.Load() {
 		t.Fatal("expected output hold to be active")
@@ -57,6 +58,7 @@ func TestOutputHoldWindowIdleNotDelayed(t *testing.T) {
 
 	time.Sleep(20 * time.Millisecond)
 	write2 := time.Now()
+	pty.outputTick.Store(quietTick(write2))
 	pty.lastOutput.Store(write2.UnixNano())
 	d.handleOutputEvent(sess, pty.ID, winID, 7)
 
