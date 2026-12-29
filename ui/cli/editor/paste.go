@@ -268,8 +268,8 @@ func (l *pasted) list() []record {
 func cellValue(s string, number bool) json.RawMessage {
 	s = strings.TrimSpace(s)
 	if number {
-		if f, ok := rows.Number(s); ok {
-			return json.RawMessage(strconv.FormatFloat(f, 'f', -1, 64))
+		if _, ok := rows.Number(s); ok {
+			return gridNumberLiteral(s)
 		}
 	}
 	return jsonText(tml.Sanitize(s))

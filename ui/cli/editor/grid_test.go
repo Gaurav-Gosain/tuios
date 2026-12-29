@@ -48,6 +48,10 @@ func TestEditNumbers(t *testing.T) {
 	if string(e.Source()) != string(src) {
 		t.Fatalf("undo does not give the old file back:\n%s", e.Source())
 	}
+	h.Type("9007199254740993")
+	h.Press("enter")
+	has(`"time":"11 am","cups":9007199254740993}`)
+	h.Press("ctrl+z")
 	x, y = at(t, h, "+ Add a row")
 	h.Click(x, y)
 	h.Press("3", " ", "p", "m", "enter", "9", "enter", "4", " ", "p", "m", "enter", "1", ",", "2", "0", "0", "enter")

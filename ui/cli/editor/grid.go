@@ -212,15 +212,29 @@ func (g *grid) blank() record {
 	return r
 }
 
+func gridNumberLiteral(s string) json.RawMessage {
+	s = strings.TrimSpace(s)
+	start := strings.IndexAny(s, ".0123456789")
+	digits := strings.TrimLeft(strings.ReplaceAll(s[start:], ",", ""), "0")
+	if digits == "" || strings.ContainsAny(digits[:1], ".eE") {
+		digits = "0" + digits
+	}
+	if strings.Contains(s[:start], "-") {
+		digits = "-" + digits
+	}
+	digits = strings.ReplaceAll(digits, ".e", "e")
+	digits = strings.ReplaceAll(digits, ".E", "E")
+	return json.RawMessage(strings.TrimSuffix(digits, "."))
+}
+
 func (g *grid) put(v string) error {
 	c := g.cols[g.c]
 	raw := json.RawMessage(jsonText(v))
 	if c.number {
-		f, ok := rows.Number(v)
-		if !ok {
+		if _, ok := rows.Number(v); !ok {
 			return errHigh
 		}
-		raw = json.RawMessage(strconv.FormatFloat(f, 'f', -1, 64))
+		raw = gridNumberLiteral(v)
 	}
 	n := g.e.doc.Root().At(g.in)
 	list, ok := rowsIn(g.e.doc.Root(), n)
