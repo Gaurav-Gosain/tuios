@@ -440,7 +440,7 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal *chromekit.Palette, s *filesSide, b 
 			if showSize {
 				c.textR(sizeR, ry, ckSeg{t: units.Bytes(r.Size), fg: pal.FgDim})
 			}
-			if showMod {
+			if showMod && r.Verified {
 				c.textR(modR, ry, ckSeg{t: filesChecked(), fg: pal.Success})
 			}
 		case showSize:

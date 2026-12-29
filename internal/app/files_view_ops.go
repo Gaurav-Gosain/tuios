@@ -1,12 +1,14 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
 	"maps"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -635,14 +637,45 @@ func (m *OS) filesTransferLanded(row session.TransferRow) tea.Cmd {
 }
 
 func (m *OS) filesArrivals(s *filesSide) []session.TransferRow {
-	host := m.filesHostOf(s)
-	var out []session.TransferRow
+	host, now := m.filesHostOf(s), time.Now()
+	var rows []session.TransferRow
+	latest := make(map[string]int)
+	clear(s.landed)
 	for _, r := range m.transfers.rows {
-		if r.Dst.Host != host || !s.landsIn(r) || r.State == "cancelled" || r.State == "failed" {
+		if r.Dst.Host != host || r.State == "cancelled" || r.State == "failed" {
+			continue
+		}
+		r.Name = s.arrivalName(r)
+		if r.Name == "" {
 			continue
 		}
 		if r.State == "done" {
+			if age := now.Sub(time.UnixMilli(r.Ended)); age < 0 || age >= filesLandedFor {
+				continue
+			}
+			if i, ok := latest[r.Name]; ok {
+				if r.Ended > rows[i].Ended || r.Ended == rows[i].Ended && (!r.Verified || filesCopyResult(r) != "done") {
+					rows[i] = r
+				}
+				continue
+			}
+			latest[r.Name] = len(rows)
+		}
+		rows = append(rows, r)
+	}
+	out := rows[:0]
+	for _, r := range rows {
+		if r.State == "done" {
+			if filesCopyResult(r) != "done" || !r.Verified && r.FilesDone == 0 {
+				continue
+			}
 			if filesHasName(s, r.Name) {
+				if r.Verified {
+					if s.landed == nil {
+						s.landed = make(map[string]time.Time)
+					}
+					s.landed[r.Name] = time.UnixMilli(r.Ended)
+				}
 				continue
 			}
 		}
@@ -652,29 +685,8 @@ func (m *OS) filesArrivals(s *filesSide) []session.TransferRow {
 }
 
 func (m *OS) filesSettleLanded(s *filesSide) tea.Cmd {
-	now := time.Now()
-	for name, at := range s.landed {
-		if now.Sub(at) > filesLandedFor {
-			delete(s.landed, name)
-		}
-	}
-	host, dir := m.filesHostOf(s), filesSideDir(s)
-	missing := false
-	for _, r := range m.transfers.rows {
-		if r.State != "done" || r.Dst.Host != host || !s.landsIn(r) {
-			continue
-		}
-		if !filesHasName(s, r.Name) {
-			missing = true
-			continue
-		}
-		if _, ok := s.landed[r.Name]; !ok && now.Sub(time.UnixMilli(r.Ended)) < filesLandedFor {
-			if s.landed == nil {
-				s.landed = map[string]time.Time{}
-			}
-			s.landed[r.Name] = now
-		}
-	}
+	dir := filesSideDir(s)
+	missing := slices.ContainsFunc(m.filesArrivals(s), func(r session.TransferRow) bool { return r.State == "done" })
 	if !missing || s.settle >= filesSettleReads {
 		s.settle = 0
 		return nil
@@ -689,9 +701,22 @@ const (
 	filesSettleWait  = 400 * time.Millisecond
 )
 
-func (s *filesSide) landsIn(r session.TransferRow) bool {
-	p := path.Clean(r.Dst.Path)
-	return s.isDir(p) || s.isDir(path.Dir(p))
+func (s *filesSide) arrivalName(r session.TransferRow) string {
+	p := cmp.Or(r.Final, r.Target)
+	if p == "" {
+		if s.isDir(r.Dst.Path) || s.isDir(path.Dir(r.Dst.Path)) && path.Base(r.Dst.Path) == r.Name {
+			return r.Name
+		}
+		return ""
+	}
+	dir, name := path.Dir(p), path.Base(p)
+	if i := strings.LastIndexByte(p, '\\'); i >= 2 && p[1] == ':' && !strings.Contains(p, "/") {
+		dir, name = p[:max(3, i)], p[i+1:]
+	}
+	if s.isDir(dir) {
+		return name
+	}
+	return ""
 }
 
 func (s *filesSide) isDir(dir string) bool {
