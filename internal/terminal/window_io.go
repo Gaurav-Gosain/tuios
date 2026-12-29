@@ -220,7 +220,11 @@ func (w *Window) outputWriter() {
 				goto write
 			}
 			if more.epoch != epoch {
-				continue
+				if more.epoch != w.outputEpoch.Load() {
+					continue
+				}
+				epoch = more.epoch
+				batch = batch[:0]
 			}
 			if more.isResize() {
 				resize = more
