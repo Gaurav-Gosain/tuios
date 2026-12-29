@@ -115,3 +115,19 @@ func TestQueuedTextsFollowTheProject(t *testing.T) {
 		}
 	})
 }
+
+func TestPreviewDraftFollowsProjectRename(t *testing.T) {
+	h := (&keptFiles{}).hooks()
+	r := newTalk(t, 0, 393, 852, h)
+	page := readerAt
+	page.Kind, page.N = routePreviewPage, 5173
+	r.a.draft(pageDraft + page.key()).Set("Make the button taller")
+	r.a.keepDrafts()
+	r.a.sessionRenamed(page.Machine, page.Session, "shop")
+	r.settle()
+	page.Session = "shop"
+	again := New(r.b, h, Settings{})
+	if got := again.draft(pageDraft + page.key()).Peek(); got != "Make the button taller" {
+		t.Fatalf("The preview restored %q after the rename.", got)
+	}
+}

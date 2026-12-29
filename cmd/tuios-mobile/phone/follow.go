@@ -68,7 +68,7 @@ func (a *App) followNames() {
 
 func (a *App) moveSessions(machine string, now func(session, window string) string) {
 	key := func(k string) string {
-		for _, kind := range []string{talkDraft, replyMark, ""} {
+		for _, kind := range []string{talkDraft, replyMark, pageDraft, ""} {
 			rest, ok := strings.CutPrefix(k, kind+machine+"\x00")
 			if !ok {
 				continue
