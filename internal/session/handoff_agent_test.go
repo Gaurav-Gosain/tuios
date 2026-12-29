@@ -53,3 +53,34 @@ func TestHandoffResolvesShortHarnessBeforeRestoringClaim(t *testing.T) {
 		t.Errorf("state %s and harness %q after the refused report", w.AgentState.Name(), w.AgentHarness)
 	}
 }
+
+func TestGetAgentStateAfterLegacyHandoff(t *testing.T) {
+	t.Cleanup(useResurrectionDir(t.TempDir()))
+	t.Setenv("TUIOS_HARNESS_DIR", t.TempDir())
+	d := &Daemon{ctx: t.Context(), manager: NewManager(), agentMatcher: newAgentMatcher(nil)}
+	t.Cleanup(d.manager.Shutdown)
+
+	var rec handoffSession
+	roundTripJSON(t, handoffSession{
+		ID: "session-1",
+		State: &SessionState{
+			Name: "work", CurrentWorkspace: 1,
+			Windows: []WindowState{
+				{ID: "active", Workspace: 1, AgentHarness: "codex", AgentState: AgentStateWorking},
+				{ID: "past", Workspace: 1, AgentSessionHarness: "codex", AgentSessionID: "previous"},
+			},
+		},
+	}, &rec)
+	if _, _, err := d.adoptSession(rec, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[string]string{"active": "codex", "past": ""} {
+		out, verr := d.verbGetAgentState(nil, []byte(`{"session":"work","window":"`+id+`"}`))
+		if verr != nil {
+			t.Fatal(verr)
+		}
+		if got := out.(map[string]any)["harness_id"]; got != want {
+			t.Errorf("window %s: harness_id = %q, want %q", id, got, want)
+		}
+	}
+}
