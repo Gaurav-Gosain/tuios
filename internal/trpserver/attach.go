@@ -214,6 +214,9 @@ func (a *attachment) ring(pane string) *session.OutputRing {
 	defer a.mu.Unlock()
 	r := a.rings[pane]
 	if r == nil {
+		if a.ended() {
+			return nil
+		}
 		size := PaneRing
 		if !a.cs.q.memory.Take(size) {
 			size = minPaneRing
