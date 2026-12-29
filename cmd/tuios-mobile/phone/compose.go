@@ -119,7 +119,17 @@ func (a *App) messageBox(t *talk) {
 		if !ui.Untrack(ready) || a.closed(r) {
 			return
 		}
-		if !t.saved && t.conv.Loaded() && t.seen != a.sawAgent(r) {
+		shown := a.shownRecipient(t)
+		target, ok := a.draftTo[draft]
+		if !ok {
+			target = shown
+			if x.id != "" {
+				target = x.target
+			}
+		}
+		if !target.matches(r.Window, shown.agent) || r.Harness != "" && target.agent.Harness == "" ||
+			x.id != "" && target != x.target ||
+			!t.saved && a.isUp(r.Machine) && !target.matches(r.Window, a.sawAgent(r)) {
 			a.say("The app cannot confirm the recipient. Check the conversation before you reply.", nil)
 			return
 		}
@@ -128,7 +138,7 @@ func (a *App) messageBox(t *talk) {
 		if ag := a.rowAt(r).Agent; ag != nil {
 			to.Harness = ag.Harness
 		}
-		m := message{Text: draft.Peek(), Files: x.files, Comments: x.comments, Draft: x.id, Saved: t.saved}
+		m := message{Text: draft.Peek(), Files: x.files, Comments: x.comments, Draft: x.id, Saved: t.saved, reply: &target}
 		for _, p := range x.pics {
 			m.Images = append(m.Images, p.data)
 		}
@@ -137,8 +147,9 @@ func (a *App) messageBox(t *talk) {
 			return
 		}
 		a.change(func() { *x = attached{} })
+		delete(a.draftTo, draft)
 		draft.Set("")
-		a.keepDrafts()
+		a.flushDrafts(draftSettle)
 		a.toLatest(t)
 	}
 	hint := func() string {
@@ -194,7 +205,14 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 				return "Message"
 			}
 			return hint()
-		}).Autocorrect(true).Lines(1, 6).OnChange(a.keepDrafts)
+		}).Autocorrect(true).Lines(1, 6).OnChange(func() {
+			if strings.TrimSpace(draft.Peek()) == "" {
+				delete(a.draftTo, draft)
+			} else if _, ok := a.draftTo[draft]; !ok {
+				a.draftTo[draft] = a.shownRecipient(t)
+			}
+			a.keepDrafts()
+		})
 		field.Label(hint).Style(s.Grow(1), s.Basis(func() s.Length {
 			if stacked() {
 				return s.Percent(100)

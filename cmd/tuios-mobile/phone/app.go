@@ -201,6 +201,7 @@ type App struct {
 	markdown      *markdown.Options
 	talkWarningAt int
 	drafts        map[string]*ui.Signal[string]
+	draftTo       map[*ui.Signal[string]]recipient
 	flying        map[string]string
 	notes         map[string]reviewNotes
 	reviews       map[string]*reviewState

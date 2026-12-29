@@ -456,16 +456,31 @@ func (a *App) editUnsent(t *talk, id string) {
 	}
 	d := a.draft(talkDraft + t.r.key())
 	was := d.Peek()
+	previous, had := a.draftTo[d]
+	undo := func() {
+		d.Set(was)
+		if had {
+			a.draftTo[d] = previous
+		} else {
+			delete(a.draftTo, d)
+		}
+	}
+	to := recipient{all[i].Window, all[i].to()}
+	if had && was != "" && previous != to {
+		a.say("Clear the current draft before you edit this message.", nil)
+		return
+	}
+	a.draftTo[d] = to
 	d.Set(joinWords(all[i].message(), was))
 	if a.saveDrafts() != nil {
-		d.Set(was)
+		undo()
 		a.say(notKept, nil)
 		return
 	}
 	u, ok := a.out.take(id)
 	if !ok {
-		d.Set(was)
-		a.keepDrafts()
+		undo()
+		a.flushDrafts(draftRetry)
 		return
 	}
 	a.notGiven(u, true)

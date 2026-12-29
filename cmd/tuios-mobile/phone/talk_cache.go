@@ -62,6 +62,8 @@ func (a *App) restoreTalk(t *talk) {
 	}
 	t.conv.Take(p)
 	t.saved = true
+	s := a.savedTalks[i]
+	t.seen = dc.Expect{Harness: s.Harness, AgentSessionID: s.AgentSessionID}
 }
 
 func (a *App) promoteTalk(r Route) {
@@ -80,7 +82,7 @@ func (a *App) promoteTalk(r Route) {
 }
 
 func (a *App) saveTalk(t *talk) {
-	if a.Hooks.Keep == nil {
+	if a.Hooks.Keep == nil || t.conv.Loaded() && t.seen != a.sawAgent(t.r) {
 		return
 	}
 	r := t.r
@@ -88,7 +90,7 @@ func (a *App) saveTalk(t *talk) {
 	if i >= 0 {
 		a.savedTalks = slices.Delete(a.savedTalks, i, i+1)
 	}
-	s := savedTalk{Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness, AgentSessionID: a.sawAgent(r).AgentSessionID}
+	s := savedTalk{Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: t.seen.Harness, AgentSessionID: t.seen.AgentSessionID}
 	entries := t.conv.Entries
 	for _, e := range entries[max(0, len(entries)-appui.TranscriptPage):] {
 		if e.Kind != transcriptview.KindText || e.Image != nil || e.Role != transcriptview.RoleUser && e.Role != transcriptview.RoleAssistant || strings.TrimSpace(e.Text) == "" {

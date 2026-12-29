@@ -224,14 +224,14 @@ func (a *App) readTalk(t *talk, after, before string) {
 			t.again = true
 			return
 		}
-		if !t.conv.Loaded() || p.Reset || t.saved && before == "" {
-			t.seen = requested
-		}
 		a.takeTalk(t, p, after, before)
 	})
 }
 
 func (a *App) takeTalk(t *talk, p appui.Page, after, before string) {
+	if !t.conv.Loaded() || p.Reset || t.saved && before == "" {
+		t.seen = a.sawAgent(t.r)
+	}
 	t.why, t.failed = nil, ""
 	t.takes++
 	if !t.conv.Loaded() || p.Reset || t.saved || len(p.Entries) != 0 {

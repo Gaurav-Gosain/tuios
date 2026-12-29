@@ -6,23 +6,56 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
 const (
-	keptDrafts  = "drafts"
-	draftSettle = 500 * time.Millisecond
-	draftRetry  = 5 * time.Second
-	talkDraft   = "thread-"
+	keptDrafts   = "drafts"
+	draftSettle  = 500 * time.Millisecond
+	draftRetry   = 5 * time.Second
+	talkDraft    = "thread-"
+	draftAddress = "\x00recipient-"
+	draftFormat  = draftAddress + "v1"
 )
 
+type recipient struct {
+	window string
+	agent  dc.Expect
+}
+
+func (to recipient) matches(window string, now dc.Expect) bool {
+	return to.window != "" && to.window == window && to.agent == now.Agent()
+}
+
+func (a *App) shownRecipient(t *talk) recipient {
+	if t.conv.Loaded() {
+		return recipient{t.r.Window, t.seen}
+	}
+	return recipient{t.r.Window, a.sawAgent(t.r)}
+}
+
 func (a *App) loadDrafts() {
+	a.draftTo = map[*ui.Signal[string]]recipient{}
 	a.drafts, a.flying = map[string]*ui.Signal[string]{}, map[string]string{}
 	var kept map[string]string
 	if a.Hooks.Kept == nil || json.Unmarshal(a.Hooks.Kept(keptDrafts), &kept) != nil {
 		return
 	}
+	_, recorded := kept[draftFormat]
 	for k, v := range kept {
-		a.drafts[k] = ui.NewSignal(v)
+		if strings.HasPrefix(k, draftAddress) {
+			continue
+		}
+		d := ui.NewSignal(v)
+		a.drafts[k] = d
+		if strings.HasPrefix(k, talkDraft) {
+			var to recipient
+			if parts := strings.Split(kept[draftAddress+k], "\x00"); recorded && len(parts) == 3 {
+				to = recipient{parts[0], dc.Expect{Harness: parts[1], AgentSessionID: parts[2]}}
+			}
+			a.draftTo[d] = to
+		}
 	}
 }
 
@@ -51,6 +84,10 @@ func (a *App) saveDrafts() error {
 	for k, d := range a.drafts {
 		if v := joinWords(a.flying[k], d.Peek()); strings.TrimSpace(v) != "" {
 			now[k] = v
+			if to, ok := a.draftTo[d]; ok {
+				now[draftFormat] = ""
+				now[draftAddress+k] = to.window + "\x00" + to.agent.Harness + "\x00" + to.agent.AgentSessionID
+			}
 		}
 	}
 	data, err := json.Marshal(now)

@@ -14,6 +14,7 @@ import (
 )
 
 type attached struct {
+	target     recipient
 	id         string
 	pics       []picture
 	files      []sentFile
@@ -48,6 +49,7 @@ func (a *App) attachedAt(r Route) *attached {
 }
 
 func (a *App) loadAttached(r Route, x *attached, u Unsent) {
+	x.target = recipient{u.Window, u.to()}
 	x.id, x.files, x.comments = u.ID, u.Files, u.Comments
 	if len(u.Images) == 0 {
 		return
@@ -71,7 +73,14 @@ func (a *App) setAttached(r Route, pics []picture, list []sentFile, comments []r
 	if x.busy != "" {
 		return
 	}
-	u := Unsent{ID: x.id, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: r.Harness, Files: list, Comments: comments, State: sendDraft}
+	to := x.target
+	if x.id == "" {
+		var ok bool
+		if to, ok = a.draftTo[a.draft(talkDraft+r.key())]; !ok {
+			to = a.shownRecipient(a.talkOf(r))
+		}
+	}
+	u := Unsent{ID: x.id, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: to.agent.Harness, Talk: to.agent.AgentSessionID, Files: list, Comments: comments, State: sendDraft}
 	for _, p := range pics {
 		u.Images = append(u.Images, p.data)
 	}
@@ -91,6 +100,7 @@ func (a *App) setAttached(r Route, pics []picture, list []sentFile, comments []r
 			if len(gone) > 0 && a.Hooks.Files != nil {
 				go a.Hooks.Files.Drop(gone)
 			}
+			x.target = to
 			x.id, x.pics, x.files, x.comments, x.check = u.ID, pics, list, comments, nil
 		})
 	}()

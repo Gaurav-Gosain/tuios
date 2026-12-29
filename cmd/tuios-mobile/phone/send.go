@@ -42,6 +42,7 @@ type message struct {
 	Comments []replyComment
 	Starts   bool
 	Saved    bool
+	reply    *recipient
 	Draft    string
 	ID       string
 }
@@ -62,17 +63,18 @@ func (a *App) send(r Route, m message) (id string, err error) {
 	case size > maxMessage:
 		return "", errTooLong
 	}
-	to := a.sawAgent(r)
-	if m.Saved {
-		i := a.savedIndex(r)
-		if i < 0 || a.savedTalks[i].AgentSessionID == "" || a.savedTalks[i].Harness == "" {
-			return "", errors.New("The app cannot identify this saved conversation. Check the conversation in the terminal before you reply.")
-		}
-		s := a.savedTalks[i]
-		to = dc.Expect{Harness: s.Harness, AgentSessionID: s.AgentSessionID}
+	var to dc.Expect
+	if m.reply != nil {
+		to = m.reply.agent
+	} else {
+		to = a.sawAgent(r)
+		to.Harness = cmp.Or(to.Harness, r.Harness)
 	}
-	u := Unsent{ID: cmp.Or(m.ID, "phone-"+rand.Text()), Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: cmp.Or(to.Harness, r.Harness), Talk: to.AgentSessionID,
-		Text: m.Text, Images: m.Images, Files: m.Files, Comments: m.Comments, Starts: m.Starts, At: a.now().UnixNano(), State: sendWaits, Mail: cmp.Or(to.Harness, r.Harness) == ""}
+	if m.Saved && (to.AgentSessionID == "" || to.Harness == "") {
+		return "", errors.New("The app cannot identify this saved conversation. Check the conversation in the terminal before you reply.")
+	}
+	u := Unsent{ID: cmp.Or(m.ID, "phone-"+rand.Text()), Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: to.Harness, Talk: to.AgentSessionID,
+		Text: m.Text, Images: m.Images, Files: m.Files, Comments: m.Comments, Starts: m.Starts, At: a.now().UnixNano(), State: sendWaits, Mail: to.Harness == ""}
 	if m.Draft != "" {
 		err = a.out.change(m.Draft, func(old *Unsent) { *old = u })
 	} else {
@@ -111,8 +113,9 @@ func (u Unsent) to() dc.Expect { return dc.Expect{Harness: u.Harness, AgentSessi
 
 func (u Unsent) forOther(m *Machine) bool {
 	now := agentAt(m, u.route())
-	if !u.Starts && !u.Mail && u.Harness != "" && u.Talk != now.AgentSessionID {
-		return true
+	if !u.Starts && !u.Mail && u.Harness != "" && (now.Harness != "" || u.Talk != "") {
+		to := recipient{u.Window, u.to()}
+		return !to.matches(u.Window, now)
 	}
 	return u.to().Other(now) || u.Harness == "" && now.Harness != ""
 }
@@ -210,6 +213,13 @@ func (a *App) sendNow(u Unsent) {
 				a.later(func() { a.pictureRefused(u, why) })
 				return
 			}
+		}
+		if u.forOther(a.B.Snapshot().machine(u.Machine)) {
+			a.later(func() {
+				a.out.settle(u.ID, func(v *Unsent) { v.State = u.whenOther() })
+				a.redraw()
+			})
+			return
 		}
 		if u.Mail {
 			if err = going(""); err == nil {
