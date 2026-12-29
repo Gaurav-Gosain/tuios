@@ -1,7 +1,7 @@
 # TRP: the tuios remote protocol
 
 > **Experimental.** TRP is new and off by default. Its wire format and its
-> commands can change in a release. The host links of tuios stay on SSH.
+> commands can change in a release. Host links use SSH by default.
 
 TRP lets a tuios client on one machine use the daemon of another machine.
 It runs over QUIC on UDP. When UDP is blocked, it runs over TLS on TCP on the
@@ -31,9 +31,15 @@ calls of a process in a pane as calls from that pane.
 `tuios server` with no `--listen` does not start. Open UDP and TCP port 7878
 in the firewall if a client connects from another network.
 
-On the client, connect one time over the SSH host link to get the pin of the
-server. The host must be in the `[hosts]` table (see
-[CONFIGURATION.md](CONFIGURATION.md)):
+On the client, add the host to [the hosts table](CONFIGURATION.md#the-hosts-table).
+This example uses the name `build` for a machine at `buildbox`.
+
+```toml
+[hosts.build]
+addr = "buildbox"
+```
+
+Connect once over the SSH host link to get the server pin.
 
 ```bash
 tuios connect build
@@ -305,7 +311,10 @@ past that stays in the output.
 
 ## Limits
 
-- The host links, the rail and the host menus of tuios still use SSH.
+- Host links use SSH unless you set `transport = "trp"` in the host table.
+  Connect once over SSH before you change the transport.
+  For an SSH alias or a different port, set `trp_addr`.
+  See [the host settings](CONFIGURATION.md#the-hosts-table).
 - A client attaches to one machine. The client does not see the hosts of
   that machine.
 - The server keeps a session with no connection for 24 hours by default.

@@ -19,6 +19,9 @@ tells more about the options that need it.
 | [`[tape]`](#the-tape-table) | Project tapes |
 | [`[debug]`](#the-debug-table) | The keycast overlay |
 | [`[screenshot]`](#the-screenshot-table) | Capture format, frame and fonts |
+| [`[recording]`](#the-recording-table) | Frame rate and folder for screen recordings |
+| [`[rex]`](#the-rex-table) | How tuios and Rex keep panes in sync |
+| [`[awake]`](#the-awake-table) | How the client shows that it keeps the computer awake |
 | [`[screensaver]`](#the-screensaver-table) | The idle animation |
 | [`[review]`](#the-review-table) | How a review of an agent's changes opens |
 | [`[hints]`](#the-hints-table) | What hints mode labels, the label letters and how much the pane dims |
@@ -44,7 +47,7 @@ tells more about the options that need it.
 | [`[worktree]`](#the-worktree-table) | Where `tuios worktree new` puts a worktree |
 | [`[files]`](#the-files-table) | Copies of files from another machine |
 | [`[shell]`](#shell-prompt-marks-the-shell-table) | Shell integration and login shells |
-| [`[actions]`](#actions-and-menus-of-your-own-the-actions-and-menus-tables) | Actions of your own |
+| [`[[actions]]`](#actions-and-menus-of-your-own-the-actions-and-menus-tables) | Actions of your own |
 | [`[menus]`](#actions-and-menus-of-your-own-the-actions-and-menus-tables) | Menus of your own |
 | [`[tasks]`](#the-tasks-table) | The task board |
 | [`[plugins]`](#the-plugins-table) | Which plugins run |
@@ -648,7 +651,7 @@ a value outside the range moves to the nearer end.
 | Option | Default | Range | What it sets |
 |--------|---------|-------|--------------|
 | `[daemon] save_seconds` | 30 | 10 to 600 | The longest a session whose panes printed waits to be saved. It keeps each pane's folder current for a restore. A change to the layout is saved within 2 seconds either way. |
-| `[daemon] exec_timeout_seconds` | 30 | 0 to 3600 | How long a command run with `tuios exec` may take when the caller names no timeout. |
+| `[daemon] exec_timeout_seconds` | 30 | 0 to 3600 | The time limit for the `exec` verb when the caller omits the timeout. |
 | `[daemon] reconnect_seconds` | 15 | 0 to 300 | How long a client waits for a restarted daemon before it gives up. A daemon that stopped without saying so is waited on for at most 6 seconds. |
 | `[daemon] host_heartbeat_seconds` | 15 | 0 to 300 | How long a link to another machine may carry nothing before the daemon pings it. |
 | `[daemon] host_heartbeat_timeout_seconds` | 5 | 0 to 60 | How long one ping waits for its reply. Two misses in a row end the link. |
@@ -734,7 +737,7 @@ display = "follow"
 unset_env = ["OPENAI_API_KEY", "GEMINI_API_KEY"]
 ```
 
-- No new pane, agent, hook, plugin or `tuios exec` command gets a variable in the list from tuios. The daemon that starts at the next live upgrade does not have it.
+- tuios omits these variables from new panes, agents, hooks, plugins and commands that the `exec` verb runs. The daemon that starts at the next live upgrade does not have it.
 - A pane that is open keeps the variable. Close the pane and open a new one.
 - Your shell can set the variable again from its startup files. `tuios start-agent --env NAME`, the `env` of an agent preset and a `.tuios-env` file can set it too.
 - The list applies to this machine. A pane on another machine gets the environment of the daemon there, so put the name in the config file of that machine too.
@@ -2473,9 +2476,7 @@ component:
 
 ```toml
 [dock]
-left   = ["mode", "workspaces", "trail", "tape"]
-center = ["windows"]
-right  = ["transfers", "notifications", "copy-help", "cpu", "ram", "clock", "session-controls"]
+center = ["windows", "custom/branch"]
 
 [dock.clock]
 format = "15:04"
@@ -2486,7 +2487,7 @@ refresh  = "event:after-focus-change"
 on-click = "tuios new-window log -- git log --oneline -20"
 ```
 
-The lists above are the default: omit the whole table and the bar is unchanged.
+This example adds `custom/branch` to the default lists. Install the [branch script](../examples/dock/git-branch.sh) at the path in `command`.
 
 The clock draws hours and minutes (`15:04`) unless [`dock.clock.format`](config-options.md#dock.clock.format) or
 [`appearance.clock_format`](config-options.md#appearance.clock_format) sets another Go time layout. To show seconds, set
@@ -5738,7 +5739,10 @@ padding = 24
 
 ## The `[recording]` table
 
-`[recording]` sets how a screen recording takes its frames. <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>Ctrl</kbd>+<kbd>R</kbd> starts and stops a recording of the whole screen, and <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>Ctrl</kbd>+<kbd>Y</kbd> names the frame on the screen with a mark. The palette has both as "Start or stop a screen recording" and "Mark this frame of the screen recording".
+`[recording]` sets how tuios records the screen.
+Press `Ctrl+B T v` to start or stop a recording.
+Press `Ctrl+B T n` to mark the current frame.
+You can also find both actions in the command palette.
 
 These options are in the [option reference](config-options.md): [`recording.fps`](config-options.md#recording.fps), [`recording.directory`](config-options.md#recording.directory), [`recording.frames`](config-options.md#recording.frames), [`recording.badge`](config-options.md#recording.badge).
 
@@ -6063,9 +6067,7 @@ These options are in the [option reference](config-options.md): [`spotlight.enab
 
 ```toml
 [dock]
-left   = ["mode", "workspaces", "trail", "tape"]
-center = ["windows"]
-right  = ["transfers", "notifications", "copy-help", "cpu", "ram", "clock", "session-controls"]
+center = ["windows", "custom/branch"]
 
 [dock.clock]
 format = "15:04"
@@ -6076,9 +6078,9 @@ refresh  = "event:after-focus-change"
 on-click = "tuios new-window log -- git log --oneline -20"
 ```
 
-These lists are the default. A missing list uses the default. An empty list (`left = []`) draws nothing on that side.
+This example adds `custom/branch` to the default lists. A missing list uses the default. An empty list (`left = []`) draws nothing on that side.
 
-The built-in components are `mode`, `workspaces`, `trail`, `tape`, `windows`, `transfers`, `notifications`, `copy-help`, `cpu`, `ram`, `clock`, `session-controls`, `session`, `buttons` and `help`. Listing one lets it draw. It still needs its own condition, so `cpu` still needs `show_cpu`. `copy-help` shows the keys of copy mode, multi copy mode and hints mode while the mode is open. See [Mode keys in the dock](KEYBINDINGS.md#mode-keys-in-the-dock).
+The built-in components are `mode`, `workspaces`, `trail`, `tape`, `windows`, `transfers`, `notifications`, `copy-help`, `awake`, `cpu`, `ram`, `clock`, `session-controls`, `session`, `buttons` and `help`. Listing one lets it draw. It still needs its own condition, so `cpu` still needs `show_cpu`. `copy-help` shows the keys of copy mode, multi copy mode and hints mode while the mode is open. See [Mode keys in the dock](KEYBINDINGS.md#mode-keys-in-the-dock).
 
 `session-controls` shows an agents button when the session has an agent pane. The button opens the agents view, the same as `Ctrl+B i`. When agents wait for you, the button shows how many in the attention colour.
 

@@ -36,10 +36,14 @@ in your pane would lose to it. Press Enter to use the preset. Or run
 `tuios keybinds preset tmux`. `tuios keybinds preset` shows the preset in use,
 and `tuios keybinds preset list` shows them all.
 
-The welcome screen offers a preset when it finds a `~/.tmux.conf` (or
-`~/.config/tmux/tmux.conf`), a `~/.screenrc` or a `~/.config/zellij` folder.
-When your tmux.conf sets another prefix, such as `set -g prefix C-a`, the offer
-uses that leader. The offer changes nothing until you press `U` and Enter.
+On first start, press the number beside **tmux keys** to use the tmux preset.
+This choice turns off window mode. Press `Esc` to keep keyboard controls.
+If tuios finds `~/.tmux.conf` or `~/.config/tmux/tmux.conf`, it offers tmux first.
+The offer uses the prefix in that file, such as `Ctrl+A` for `set -g prefix C-a`.
+
+In window mode, press `U` to open the preset picker.
+tuios also looks for `~/.screenrc` and `~/.config/zellij` when it suggests a preset.
+Press `Enter` to apply the selected preset.
 
 | Preset | Leader | What it does |
 |---|---|---|
@@ -757,9 +761,8 @@ match, as `3/7`. Panes is the list. Preview shows the screen of the pane under
 the cursor, in the colors of that pane.
 
 A marked pane or workspace can be moved to a pane, a workspace or a session in
-the tree, in another session on the same machine too. The move uses the verbs
-of `tuios move-window`, `tuios set-workspace-name` and `tuios set-workspace-order`, so the keys and the CLI
-do the same. Before you press `p`, Preview says where it lands. A pane lands
+the tree, in another session on the same machine too. The navigator uses the daemon verbs `move-window`,
+`set-workspace-name` and `set-workspace-order`. Before you press `p`, Preview says where it lands. A pane lands
 beside the pane it is moved to, or on the workspace it is moved to, or on the
 workspace a session shows. A workspace moved to a session always lands as a new
 workspace in the first free slot of that session, with its name and all its
@@ -1693,8 +1696,8 @@ A `[[keybindings.command]]` entry is an action of this kind as well:
 `user:NAME` runs the command entry called NAME when no `[[actions]]` entry has
 that name.
 
-User actions are read from config.toml only. `tuios set-option`, which a pane
-can call, cannot add or change one. From inside a pane, `tuios actions run`
+tuios reads user actions from the configuration files.
+`tuios set-config` cannot add or change an action. From inside a pane, `tuios actions run`
 of a `run` action or a command key entry needs no respond grant. A built-in
 or plugin action needs the respond grant. A `silent` action or a `shell`
 entry needs it when the client is on a different machine, because the command
@@ -2007,8 +2010,8 @@ on the workspace in the multifocus set, so typing goes to all of them. See
 
 ```toml
 [keybindings.window_prefix]
-mark_pane = ["m"]
-join_marked_right = ["J"]
+mark_pane = ["M"]
+join_marked_right = ["j"]
 ```
 
 ## Menus nested under the leader
@@ -3209,7 +3212,12 @@ except the hunk and file motions and the stage keys, which are in
 | `a` | Stage the hunk under the cursor (`review_stage_hunk`) |
 | `d` | Unstage the hunk under the cursor (`review_unstage_hunk`) |
 | `A` / `D` | Stage or unstage the whole file (`review_stage_file`, `review_unstage_file`) |
-| `z` | Undo the last stage or unstage (`review_undo_stage`) |
+| `z` | Undo the last stage, unstage or revert (`review_undo_stage`) |
+| `X` | Revert the hunk in the working file. Press `y` if tuios asks you to confirm. |
+| `f` | Turn follow on or off. Moving the cursor stops follow. |
+| `@` | Filter by author. In an empty note, change the recipient. |
+| `o` | Open the file in your editor |
+| `O` | Show the file in Files |
 | `s` | One column, or the old and new sides next to each other where the diff column is wide enough (about 120 columns of screen) |
 | `h` / `l`, `left` / `right` | Scroll the focused panel sideways. In the diff, scroll the code. In the file list, scroll the paths to show the start of a long path |
 | `tab` | Focus the file list or the diff. A review opens on the diff, or on the list with `[review] focus = "files"` (see [CONFIGURATION.md](CONFIGURATION.md#where-a-review-opens)) |
@@ -3218,7 +3226,7 @@ except the hunk and file motions and the stage keys, which are in
 | `C` | A note on the whole hunk |
 | `e` | Edit the note under the cursor |
 | `x` | Resolve (remove) the note under the cursor |
-| `S` | Send every unsent note to the pane's agent as one message, typed when it is at rest |
+| `S` | Send each agent its unsent notes in one message. Notes you keep for yourself stay in the review. |
 | `u` | Switch between the changes since the base and the uncommitted ones only |
 | `b` | Diff from another base (a line, filled with the current one; empty for the default) |
 | `w` | The compare view, for a pane in a fan |
@@ -3235,8 +3243,8 @@ to stage the rest. The keys do nothing in a comparison of two attempts.
 The review also works with the mouse only. See
 [Reviewing in the client](AGENT_STATE.md#reviewing-in-the-client).
 
-In the note line and the other one-line prompts every printable key is text,
-a paste is typed as one line, `enter` saves and `esc` drops.
+Check the recipient before you type a note. Press `@` in an empty note to change the recipient.
+In a prompt, tuios pastes text on one line. Press `Enter` to save or `Esc` to cancel.
 
 `]`, `[`, `}` and `{` need Option on some layouts, AZERTY among them, where
 Option is often the Alt key that tuios reads. To move them, bind other keys in
@@ -3323,8 +3331,8 @@ the US aliases for every key, set this:
 keyboard_layout = "other"   # the default is "us"
 ```
 
-`tuios keybinds explain opt+&` shows a binding that the key runs through a US
-alias.
+Run `tuios keybinds explain 'opt+&'` to check for a US alias.
+The quotes keep the shell from interpreting `&`.
 
 #### A recipe for French AZERTY on macOS
 
@@ -3574,6 +3582,8 @@ repeat = ["terminal_focus_left", "terminal_focus_right", "focus_up",
           "focus_down"]
 
 [keybindings.prefix_mode]
+prefix_next_window = ["tab"]
+prefix_prev_window = ["shift+tab"]
 next_workspace = ["n"]
 prev_workspace = ["p"]
 ```

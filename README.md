@@ -149,14 +149,23 @@ PowerShell. Besides subcommands and flags, it completes values such as session
 names for `--session` and configured hosts for `--host`.
 
 ```bash
-# Bash (needs the bash-completion package)
-tuios completion bash > ~/.local/share/bash-completion/completions/tuios
+# Bash needs the bash-completion package.
+mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+tuios completion bash > "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/tuios"
+```
 
-# Zsh (the directory must be on your $fpath, before compinit runs)
-tuios completion zsh > "${fpath[1]}/_tuios"
+```zsh
+# Zsh
+mkdir -p ~/.zsh/completions
+tuios completion zsh > ~/.zsh/completions/_tuios
+```
 
+For Zsh, add `fpath=(~/.zsh/completions $fpath)` to `~/.zshrc` before you run `compinit`.
+
+```fish
 # Fish
-tuios completion fish > ~/.config/fish/completions/tuios.fish
+mkdir -p "$__fish_config_dir/completions"
+tuios completion fish > "$__fish_config_dir/completions/tuios.fish"
 ```
 
 ```powershell
