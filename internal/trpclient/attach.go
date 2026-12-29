@@ -755,6 +755,7 @@ func (b *bridge) detach(flushBy, endBy time.Time) {
 	}
 	_ = st.SetWriteDeadline(endBy)
 	_ = st.CloseWrite()
+	defer func() { _ = st.Close() }()
 	t := time.NewTimer(time.Until(endBy))
 	defer t.Stop()
 	select {

@@ -18,6 +18,7 @@ type stuckStream struct {
 	wdl     time.Time
 	wake    chan struct{}
 	writing chan struct{}
+	closed  bool
 }
 
 func (s *stuckStream) SetWriteDeadline(t time.Time) error {
@@ -56,6 +57,11 @@ func (s *stuckStream) Write(p []byte) (int, error) {
 	}
 }
 
+func (s *stuckStream) Close() error {
+	s.closed = true
+	return nil
+}
+
 func (s *stuckStream) CloseWrite() error { return nil }
 
 // TestDetachEndsWhenThePeerStopsReading: a write stuck on a peer that reads
@@ -82,6 +88,9 @@ func TestDetachEndsWhenThePeerStopsReading(t *testing.T) {
 	case <-done:
 	case <-time.After(5 * time.Second):
 		t.Fatal("detach still waits 5s after its 200ms deadline")
+	}
+	if !st.closed {
+		t.Error("The stream still accepts reads after the detach deadline.")
 	}
 	if err := <-wrote; err == nil {
 		t.Fatal("the stuck write reported success")
