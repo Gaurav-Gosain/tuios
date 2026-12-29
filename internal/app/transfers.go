@@ -543,8 +543,13 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 		case skipped > 0:
 			text, kind = skippedAllText(name, 1, place), "info"
 		}
-		if row.Verified && (skipped == 0 || copied > 0) {
+		if filesCopyResult(row) == "partial" {
+			text, kind = "TUIOS did not copy all items from "+name+" to "+place+".", "warning"
+		} else if row.Verified && (skipped == 0 || copied > 0) {
 			text += " Checked."
+		}
+		if row.Skipped > 0 {
+			text += " TUIOS skipped " + countOf(row.Skipped, "item") + "."
 		}
 		if skipped > 0 && copied > 0 {
 			text += skippedSomeText(skipped)
@@ -558,6 +563,9 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 				were = " was"
 			}
 			text += " " + countOf(row.Denied, "item") + were + " not copied. A linked machine may not read keys or credentials."
+		}
+		if kind == "warning" {
+			text += " Check the destination."
 		}
 		m.ShowNotification(text, kind, d)
 	case "failed":
