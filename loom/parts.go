@@ -81,7 +81,7 @@ func (s *Surface) TableCellAt(x, y int) (int, string, bool) {
 	row, ok := w.rows[i].(map[string]any)
 	if ok {
 		for j, v := range w.source {
-			if reflect.ValueOf(v) == reflect.ValueOf(row) {
+			if m, ok := v.(map[string]any); ok && reflect.ValueOf(m).Pointer() == reflect.ValueOf(row).Pointer() {
 				return j, field, true
 			}
 		}

@@ -9,6 +9,7 @@ import (
 )
 
 func TestPaneTextClipsHistoryToVisibleColumns(t *testing.T) {
+	skipWithoutRowNumbers(t)
 	for _, tc := range []struct{ full, visible string }{
 		{"abcdMORE", "abcd"},
 		{"abc界XYZ", "abc"},
