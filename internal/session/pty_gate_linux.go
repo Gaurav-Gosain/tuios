@@ -146,6 +146,7 @@ func (m *epollMux) loop() {
 		for _, slot := range fired {
 			slot.notify()
 		}
+		clear(fired)
 	}
 }
 
