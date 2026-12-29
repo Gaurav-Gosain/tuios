@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/hostinput"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -132,5 +133,36 @@ func TestWindowStateKeepsReplyDuringSecondReconnect(t *testing.T) {
 	after.stepTaken()
 	if ed := after.Inbox.reply.editor; ed == nil || ed.comp.Text() != "unfinished reply" || ed.window != "w-2" {
 		t.Fatal("second reconnect changed the draft or target")
+	}
+}
+
+func TestWindowInputKeepsFocusAcrossALateStateSync(t *testing.T) {
+	r := newRig(t, 2)
+	m := r.m
+	m.ChooseMode(TerminalMode, ModeCauseKey)
+	before := m.WindowState()
+	target := m.inputTarget()
+
+	daemon := trackDaemon(r)
+	m.FocusWindow(1 - m.FocusedWindow)
+	other := m.inputTarget()
+	m.SyncStateToDaemon()
+	daemon.waitFor(t, "the other pane to have focus", func(st *session.SessionState) bool {
+		return st.FocusedWindowID == other.Pane && !r.client.PredatesOwnPush(st)
+	})
+	late := daemon.get()
+
+	m.notDrawn = true
+	m.TakeWindowState(before)
+	m.inputHeld = true
+	m.WindowDrawn()
+	if got := m.inputTarget(); got != target {
+		t.Fatalf("the first frame restores %v, want %v", got, target)
+	}
+	if err := m.ApplyStateSync(late); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.inputTarget(); got != target {
+		t.Fatalf("a late update sends queued keys to %v, want %v", got, target)
 	}
 }

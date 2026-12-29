@@ -544,15 +544,32 @@ func TestKeysOfTheSwapStayWithTheirPane(t *testing.T) {
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) == 2 }, uiTimeout); err != nil {
 		t.Fatalf("the second pane is not on screen: %v\n%s", err, term.Snapshot())
 	}
+	hold := filepath.Join(f.base, "hold")
+	if err := os.WriteFile(hold, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wait := "while [ -n \"$TUIOS_HANDOVER\" ] && [ -f " + posixQuote(hold) + " ]; do sleep 0.02; done"
 	at := watchStart(t, term)
-	upgradeTo(t, f.base, wrapTuios(t, newer, slowTakeover))
+	upgradeTo(t, f.base, wrapTuios(t, newer, wait))
 	at()
 	mustCall(t, f.remote, "focus-window", map[string]any{"session": "far-focus", "window": other})
-	want := typeDuring(t, term, 0, func() error { awaitBuild(t, term, newer); return nil })
-	sameKeys(t, want, mine)
-	if got, _ := os.ReadFile(path); len(got) > 0 {
-		t.Errorf("ASSERTION: keys for the first pane went to the second one: %q", got)
+	const queued = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0"
+	if err := term.SendKeys(queued); err != nil {
+		t.Fatal(err)
 	}
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	want := queued + typeDuring(t, term, 0, func() error { awaitBuild(t, term, newer); return nil })
+	defer func() {
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Errorf("read the keys of the second pane: %v", err)
+		} else if len(got) > 0 {
+			t.Errorf("ASSERTION: keys for the first pane went to the second one: %q", got)
+		}
+	}()
+	sameKeys(t, want, mine)
 }
 
 func rawFile(t *testing.T, term *tuitest.Terminal, dir string) func() string {
@@ -631,8 +648,6 @@ func commonKeys(a, b string) int {
 	}
 	return row[len(b)]
 }
-
-const slowTakeover = "[ -n \"$TUIOS_HANDOVER\" ] && sleep 1"
 
 func wrapTuios(t *testing.T, bin, body string) string {
 	t.Helper()

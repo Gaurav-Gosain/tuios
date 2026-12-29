@@ -179,6 +179,7 @@ func (m *OS) routeHeldInput() {
 		mode := m.chosenMode()
 		if m.FocusPane(was.Pane) == nil && m.inputTarget() == was {
 			m.ChooseMode(mode, ModeCauseRestore)
+			m.SyncStateToDaemon()
 			return
 		}
 	}
