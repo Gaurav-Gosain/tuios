@@ -61,9 +61,22 @@ func newTMLBuildCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if in, err := os.Stat(args[0]); err == nil {
-				if out, err := os.Stat(output); err == nil && os.SameFile(in, out) {
+			if out, err := os.Stat(output); err == nil {
+				var in os.FileInfo
+				if args[0] == "-" {
+					if f, ok := cmd.InOrStdin().(*os.File); ok {
+						in, _ = f.Stat()
+					}
+				} else {
+					in, _ = os.Stat(args[0])
+				}
+				if in != nil && os.SameFile(in, out) {
 					return errfmt.Errorf("%s is the design. Choose a different output file", output)
+				}
+				if runner != "" {
+					if run, err := os.Stat(runner); err == nil && os.SameFile(run, out) {
+						return errfmt.Errorf("%s is the runner. Choose a different output file", output)
+					}
 				}
 			}
 			var data []byte
