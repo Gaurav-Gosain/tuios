@@ -129,16 +129,23 @@ func (d *Daemon) copyAttachments(cs *connState, paths []string) ([]string, *verb
 	return copies, nil
 }
 
-func syncCopies(copies []string) {
+func syncCopies(copies []string) bool {
+	saved := true
 	for _, path := range copies {
 		if path == "" {
 			continue
 		}
-		if err := atomicfile.Sync(path); err != nil {
+		f, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err == nil {
+			err = errors.Join(atomicfile.SyncOpened(f), f.Close())
+		}
+		if err != nil {
 			LogError("Failed to write %s to the disk: %v", path, err)
+			saved = false
 		}
 		atomicfile.SyncDir(filepath.Dir(filepath.Dir(path)))
 	}
+	return saved
 }
 
 func (o *hostOutbox) dropCopies(copies []string) {

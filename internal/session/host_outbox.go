@@ -543,7 +543,7 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 
 func (d *Daemon) queueForHost(e outboxEntry, why string) (any, *verbError) {
 	host := e.Host
-	syncCopies(e.Copies)
+	copiesSaved := syncCopies(e.Copies)
 	copies := e.Copies
 	e, waiting, verr := d.outbox.enqueue(e)
 	if verr != nil {
@@ -551,7 +551,7 @@ func (d *Daemon) queueForHost(e outboxEntry, why string) (any, *verbError) {
 		return nil, verr
 	}
 	LogBasic("Queued message %d for %s: %s", e.ID, host, why)
-	saved := e.saveRequested && d.outbox.file.savedBy(time.Now().Add(saveReplyWait))
+	saved := e.saveRequested && d.outbox.file.savedBy(time.Now().Add(saveReplyWait)) && copiesSaved
 	if d.outbox.hostUp(host) {
 		d.outbox.kick(host)
 	}
