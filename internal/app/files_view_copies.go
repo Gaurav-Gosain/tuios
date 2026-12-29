@@ -198,10 +198,13 @@ func (m *OS) filesCopyJobs() []filesCopyJob {
 
 func (g filesCopyJob) state() string {
 	has := map[string]bool{}
+	if g.job != nil && len(g.job.failed) > 0 {
+		has["failed"] = true
+	}
 	for _, r := range g.rows {
 		has[r.State] = true
 	}
-	for _, s := range []string{"conflict", "running", "verifying", "paused", "waiting", "queued", "failed"} {
+	for _, s := range []string{"conflict", "running", "verifying", "paused", "waiting", "queued", "failed", "cancelled"} {
 		if has[s] {
 			switch s {
 			case "conflict":
@@ -217,16 +220,21 @@ func (g filesCopyJob) state() string {
 
 func (g filesCopyJob) doneText() string {
 	copied, skipped := 0, 0
+	checked := true
 	for _, r := range g.rows {
 		c, s := transferCounts(r)
 		skipped += s
 		if c > 0 || s == 0 {
 			copied++
+			checked = checked && r.Verified
 		}
 	}
-	text := "done, checked"
+	text := "done"
+	if checked {
+		text += ", checked"
+	}
 	if g.job != nil && len(g.rows) > 1 {
-		text = countOf(copied, "file") + " done, checked"
+		text = countOf(copied, "file") + " " + text
 	}
 	switch {
 	case skipped == 0:
@@ -339,8 +347,8 @@ func filesStateWord(s string) string {
 		return "waiting"
 	case "queued":
 		return "queued"
-	case "failed":
-		return "failed"
+	case "failed", "cancelled":
+		return s
 	}
 	return "done"
 }
@@ -356,7 +364,7 @@ func (m *OS) drawFilesCopies(c *ckCanvas, pal *chromekit.Palette, y, w, rows, to
 	}
 	x := c.text(1, y, w-1, ckSeg{t: "Copies", fg: pal.Fg, attrs: ckBold})
 	first := true
-	for _, s := range []string{"running", "paused", "asks", "waiting", "queued", "failed", "done"} {
+	for _, s := range []string{"running", "paused", "asks", "waiting", "queued", "failed", "cancelled", "done"} {
 		if counts[s] == 0 {
 			continue
 		}
@@ -418,7 +426,7 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal *chromekit.Palette, g filesCopy
 	if state == "paused" || state == "waiting" {
 		pauseWord = "go on"
 	}
-	live := state != "done" && state != "failed"
+	live := !transferEnded(state)
 	if live {
 		controls = []ckSeg{{t: pauseWord, fg: pal.AccentBright}, {t: "   "}, {t: "cancel", fg: pal.AccentBright}}
 	}
@@ -463,8 +471,12 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal *chromekit.Palette, g filesCopy
 			}
 		}
 		tail = []ckSeg{{t: printableTitle(name) + " is there and is different", fg: pal.Warning}}
-	case "queued", "waiting":
-		tail = []ckSeg{{t: "queued: starts when a copy ends", fg: pal.FgDim}}
+	case "waiting":
+		tail = []ckSeg{{t: "Waiting to reconnect", fg: pal.Warning}}
+	case "queued":
+		tail = []ckSeg{{t: "Queued", fg: pal.FgDim}}
+	case "cancelled":
+		tail = []ckSeg{{t: "cancelled", fg: pal.FgDim}}
 	case "done":
 		tail = []ckSeg{{t: g.doneText(), fg: pal.Success}}
 	case "failed":
@@ -533,7 +545,7 @@ func (m *OS) drawFilesCopyFile(c *ckCanvas, pal *chromekit.Palette, r session.Tr
 	case "running", "verifying":
 		state = "running"
 	case "done", "paused":
-	case "failed":
+	case "failed", "cancelled":
 		nameInk = pal.FgDim
 	default:
 		state, nameInk = "queued", pal.FgDim
@@ -573,6 +585,8 @@ func (m *OS) drawFilesCopyFile(c *ckCanvas, pal *chromekit.Palette, r session.Tr
 		c.textR(w-1, y, ckSeg{t: "paused", fg: pal.FgDim})
 	case "failed":
 		c.textR(w-1, y, ckSeg{t: "stopped", fg: pal.Warn})
+	case "cancelled":
+		c.textR(w-1, y, ckSeg{t: "cancelled", fg: pal.FgDim})
 	default:
 		c.textR(w-1, y, ckSeg{t: "waits", fg: pal.FgMute})
 	}
@@ -627,6 +641,8 @@ func filesStateGlyph(state string, pal *chromekit.Palette) (string, color.Color)
 		glyph, ascii, ink = "✓", "+", pal.Success
 	case "failed":
 		glyph, ascii, ink = "✕", "x", pal.Warn
+	case "cancelled":
+		glyph, ascii, ink = "✕", "x", pal.FgDim
 	}
 	if chromekit.UseASCII() {
 		return ascii, ink
