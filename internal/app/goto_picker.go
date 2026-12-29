@@ -80,6 +80,7 @@ type gotoPickerState struct {
 	open        bool
 	list        listnav.State
 	killing     gotoRow
+	killShown   bool
 	tallest     int
 	rows        []gotoRow
 	filtered    []gotoRow
@@ -191,7 +192,12 @@ func gotoPickerKeys(m *OS, key string) (tea.Cmd, bool) {
 	g := &m.gotoPicker
 	if g.killing.node.ID != "" {
 		switch key {
-		case "y", "Y", "enter":
+		case "y", "Y":
+			if !g.killShown {
+				g.killing = gotoRow{}
+				m.ShowNotification("The session stays open. Enlarge the window and try again.", "warning", m.Settings.NotificationDuration)
+				return nil, true
+			}
 			r := g.killing
 			g.killing = gotoRow{}
 			if r.host == "" {
@@ -231,7 +237,7 @@ func gotoPickerKeys(m *OS, key string) (tea.Cmd, bool) {
 		case r.current:
 			m.ShowNotification("Cannot delete the current session", "warning", m.Settings.NotificationDuration)
 		default:
-			g.killing = r
+			g.killing, g.killShown = r, false
 		}
 	}
 	return nil, true

@@ -18,6 +18,7 @@ const (
 
 func (m *OS) renderGotoPicker() (string, overlay.Geometry, []overlayRowHit) {
 	g := &m.gotoPicker
+	g.killShown = false
 	rows := m.gotoFiltered()
 	visible := m.gotoVisible()
 	g.tallest = visible
@@ -53,10 +54,10 @@ func (m *OS) renderGotoPicker() (string, overlay.Geometry, []overlayRowHit) {
 			if g.killing.node.ID == "" {
 				return nil
 			}
-			pal := m.overlayUI()
 			ask := "Delete session " + printableTitle(gotoRowLabel(&g.killing)) + "? y yes, n no"
-			return []string{overlay.Text(pal.Surface, pal.Warning, overlay.Truncate(ask, width))}
+			return wrapPlain(ask, width)
 		},
+		DetailAt: func(int, int) { g.killShown = true },
 		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			return m.gotoPickerRow(&rows[i], selected, rowBg, pal, width)
 		},
