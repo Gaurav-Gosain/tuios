@@ -194,6 +194,7 @@ func (m *OS) reviewNotify(message, kind string, duration time.Duration) {
 }
 
 func (r *reviewState) clearDiff(listFocus bool) {
+	r.queued = nil
 	r.diff, r.notes, r.files, r.editor, r.loadErr = nil, nil, nil, nil, ""
 	r.hunks, r.xOff = nil, 0
 	r.index, r.stageMarks = nil, nil
