@@ -177,7 +177,8 @@ func TestDnDOverlayFollowsAFastDrag(t *testing.T) {
 		composed = sampleIdle(t, pid, stats).stats["composed"] - f0
 	}
 	window := time.Since(t0)
-	t.Logf("During the drag the client %s.", schedOf(pid).sub(before))
+	use := schedOf(pid).sub(before)
+	t.Logf("During the drag the client %s.", use)
 	frameLimit := uint64(window/dndFramePeriod)*3/2 + 10
 	rate := float64(n) / sendTook.Seconds()
 
@@ -211,6 +212,9 @@ func TestDnDOverlayFollowsAFastDrag(t *testing.T) {
 	}
 	if composed > frameLimit {
 		t.Errorf("the client composed %d frames for %d moves in %s, want at most %d: it draws a frame for each move", composed, n, window.Round(time.Millisecond), frameLimit)
+	}
+	if p95 > dndLagCeiling && use.waited > starvedRatio*use.ran {
+		t.Skipf("the runner starved the client of CPU, so the lag proves nothing: the client %s, and the label trailed by %s", use, p95)
 	}
 	if p95 > dndLagCeiling {
 		t.Errorf("the drag label trails the pointer: p95 %s from a move to the frame that shows it, want at most %s (p50 %s, max %s)", p95, dndLagCeiling, p50, worst)
