@@ -15,6 +15,16 @@ for script in install.sh install-web.sh; do
         printf '#!/bin/sh\necho old-version\n' >"$tmp/old/$BINARY_NAME"
         chmod +x "$tmp/old/$BINARY_NAME"
         printf '#!/bin/sh\necho installed-version\n' >"$TMP_DIR/$BINARY_NAME"
+        (
+            export PATH="$HOME/.local/bin:$PATH"
+            hash "$BINARY_NAME"
+            hint=$(hash -r; install_unix)
+            echo "$hint"
+            [[ $(hash -t "$BINARY_NAME") == "$tmp/old/$BINARY_NAME" ]]
+            if [[ $hint == *"  hash -r"* ]]; then hash -r; fi
+            [[ $("$BINARY_NAME" --help) == installed-version ]]
+            mv "$HOME/.local/bin/$BINARY_NAME" "$TMP_DIR/"
+        )
         output=$(install_unix)
         echo "$output"
         [[ $output == *installed-version* && $output != *old-version* ]]

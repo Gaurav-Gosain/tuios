@@ -319,7 +319,10 @@ install_unix() {
 
     local installed="$INSTALL_DIR/$BINARY_NAME" current
     current=$(command -v "$BINARY_NAME" || true)
-    if [[ ! "$current" -ef "$installed" ]]; then
+    if [[ "$current" -ef "$installed" ]]; then
+        print_info "If you used $BINARY_NAME in this Bash session, run this command."
+        print_info "  hash -r"
+    else
         if [[ -n "$current" ]]; then
             print_warning "Your shell finds $current first."
         else
