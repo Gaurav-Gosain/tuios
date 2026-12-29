@@ -338,6 +338,10 @@ func (p *warmPool) fill(key string, tpl warmTemplate) {
 			return
 		}
 		if !keep {
+			if ws.gate != nil {
+				ws.gate.close()
+				close(ws.done)
+			}
 			ws.discard()
 			return
 		}
