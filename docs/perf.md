@@ -7883,3 +7883,40 @@ A command that only connects (`tuios whoami`) costs the daemon 1.1 ms.
 ```sh
 go test ./internal/session -run '^$' -bench VerbDocTextFor -benchmem
 ```
+
+## 2026-12 a capture reads only the rows it returns
+
+`capture-pane --scrollback --lines 50` rendered the whole history and kept
+the last 50 lines. It now reads the newest rows first and stops when it has
+the lines. `--commands`, the default of `--scrollback`, finds the commands
+from their marks and reads from the first one it keeps. With no marks it no
+longer captures the history twice.
+
+A styled capture also decoded each history row into cells to render it.
+`Emulator.ScrollbackStyledRows` writes the same bytes from the packed row.
+`pane-history` uses it too.
+
+Daemon CPU per call, a history of 10,000 coloured rows, three alternating
+pairs:
+
+| `capture-pane --scrollback` with | before | after |
+|---|---|---|
+| `--ansi --lines 50` | 73 to 103 ms | 1.2 to 1.5 ms |
+| `--resolved --lines 50` | 85 to 117 ms | 1.1 to 1.5 ms |
+| `--unwrap --lines 50` | 22 to 26 ms | 1.6 to 2.2 ms |
+| `--trim --lines 50` | 5.7 to 6.3 ms | 1.2 to 1.3 ms |
+| `--lines 50` | 3.6 to 4.5 ms | 1.0 to 1.4 ms |
+| `--ansi` | 185 to 210 ms | 4.5 to 16 ms |
+| `--ansi --lines 0` (all rows) | 94 to 106 ms | 14 ms |
+
+A capture of the screen alone costs 1.1 to 1.4 ms.
+
+`TestLastLinesCaptureMatchesTheFullOne` and
+`TestCommandCaptureMatchesTheFullOne` compare the content and the omitted
+count with a full capture that is cut after. `TestStyledRowsMatchLineRender`
+compares the rows with `uv.Line.Render`.
+
+```sh
+go test ./internal/session -run '^$' -bench CaptureLast50 -benchmem
+(cd vt && go test . -run '^$' -bench ScrollbackStyled -benchmem)
+```

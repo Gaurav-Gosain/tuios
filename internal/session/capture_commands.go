@@ -16,21 +16,38 @@ type commandBlock struct {
 	finished bool
 }
 
-func (p *PTY) captureCommandRows(ansi bool) (rows []string, blocks []commandBlock, meta paneMeta, ok bool) {
+func (p *PTY) captureCommandRows(ansi bool, count int) (rows []string, blocks []commandBlock, available int, meta paneMeta) {
 	p.terminalMu.RLock()
 	defer p.terminalMu.RUnlock()
 	meta = p.metaLocked()
 	if p.terminal == nil || p.terminal.IsAltScreen() {
-		return nil, nil, meta, false
+		return nil, nil, 0, meta
 	}
 	list := p.terminal.SemanticMarkers()
 	if list == nil {
-		return nil, nil, meta, false
+		return nil, nil, 0, meta
 	}
-	content := p.captureContent(true, ansi)
-	rows = strings.Split(strings.TrimSuffix(content, "\n"), "\n")
-	blocks = commandBlocks(list.Markers(), len(rows))
-	return rows, blocks, meta, len(blocks) > 0
+	history := p.terminal.ScrollbackLen()
+	total := max(history, 1)
+	if screen := p.captureFrom(history, ansi); screen != "" {
+		total = history + len(contentRows(screen))
+	}
+	blocks = commandBlocks(list.Markers(), total)
+	if available = len(blocks); available == 0 {
+		return nil, nil, 0, meta
+	}
+	blocks = blocks[max(available-count, 0):]
+	from := min(blocks[0].from, history)
+	rows = contentRows(p.captureFrom(from, ansi))
+	for i := range blocks {
+		blocks[i].from -= from
+		blocks[i].to -= from
+	}
+	return rows, blocks, available, meta
+}
+
+func contentRows(content string) []string {
+	return strings.Split(strings.TrimSuffix(content, "\n"), "\n")
 }
 
 func commandBlocks(marks []vt.SemanticMarker, n int) []commandBlock {
@@ -98,10 +115,7 @@ func trimMiddle(rows []string, budget int) ([]string, int) {
 	return out, omitted
 }
 
-func captureCommands(rows []string, blocks []commandBlock, count, ceiling int) (content string, omitted int, list []map[string]any) {
-	if count < len(blocks) {
-		blocks = blocks[len(blocks)-count:]
-	}
+func captureCommands(rows []string, blocks []commandBlock, ceiling int) (content string, omitted int, list []map[string]any) {
 	parts := make([][]string, len(blocks))
 	sizes := make([]int, len(blocks))
 	for i, b := range blocks {

@@ -1,11 +1,11 @@
 package session
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"strings"
 
-	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt/snapshot"
 )
 
@@ -115,13 +115,12 @@ func (p *PTY) historyRows(before int64, count int) (rows string, first, oldest i
 	end := int(min(max(before-base, 0), int64(n)))
 	start := max(end-count, 0)
 	var b strings.Builder
-	t.ScrollbackRows(start, end, func(i int, line uv.Line) bool {
-		s := line.Render()
+	styledHistory(t, start, end, func(i int, row []byte) bool {
 		if wrapped, _ := t.ScrollbackSoftWrapped(i); wrapped && i+1 < n {
-			b.WriteString(s)
+			b.Write(row)
 			return true
 		}
-		b.WriteString(strings.TrimRight(s, " "))
+		b.Write(bytes.TrimRight(row, " "))
 		b.WriteString("\r\n")
 		return true
 	})

@@ -61,15 +61,8 @@ func unwrapRows(term vt.Terminal, lines []string, first int, main bool) []string
 	return out
 }
 
-func unwrapCapture(term vt.Terminal, content string, history bool) string {
-	if term == nil {
-		return content
-	}
+func unwrapCapture(term vt.Terminal, content string, first int) string {
 	lines := strings.Split(content, "\n")
-	first := term.ScrollbackLen()
-	if history {
-		first = 0
-	}
 	if len(lines) != term.ScrollbackLen()-first+term.Height() {
 		return content
 	}

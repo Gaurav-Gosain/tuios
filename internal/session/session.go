@@ -4673,7 +4673,7 @@ func (p *PTY) CaptureContentMeta(scrollback, ansi, unwrap bool) (string, paneMet
 	defer p.terminalMu.RUnlock()
 	content := p.captureContent(scrollback, ansi)
 	if unwrap {
-		content = unwrapCapture(p.terminal, content, scrollback)
+		content = p.unwrapContent(content, scrollback)
 	}
 	return content, p.metaLocked()
 }
@@ -4691,55 +4691,121 @@ func (p *PTY) CaptureContentResolvedMeta(scrollback bool, palette [16]color.Colo
 	defer p.terminalMu.RUnlock()
 	content := p.captureContent(scrollback, true)
 	if unwrap {
-		content = unwrapCapture(p.terminal, content, scrollback)
+		content = p.unwrapContent(content, scrollback)
 	}
 	return ResolveSGR(content, palette), p.metaLocked()
 }
 
-func (p *PTY) captureContent(scrollback, ansi bool) string {
-	return vt.StripSixelMarkers(p.captureContentRaw(scrollback, ansi))
+func (p *PTY) unwrapContent(content string, scrollback bool) string {
+	if p.terminal == nil {
+		return content
+	}
+	first := p.terminal.ScrollbackLen()
+	if scrollback {
+		first = 0
+	}
+	return unwrapCapture(p.terminal, content, first)
 }
 
-func (p *PTY) captureContentRaw(scrollback, ansi bool) string {
+func (p *PTY) captureContent(scrollback, ansi bool) string {
 	if p.terminal == nil {
 		return ""
 	}
-
-	var content string
-	if ansi {
-		content = p.terminal.Render()
-	} else {
-		content = p.terminal.String()
-	}
-
+	from := p.terminal.ScrollbackLen()
 	if scrollback {
-		scrollbackLen := p.terminal.ScrollbackLen()
-		if scrollbackLen > 0 {
-			var sb strings.Builder
-			if texter, ok := p.terminal.(scrollbackTexter); ok && !ansi {
-				texter.AppendScrollbackText(&sb)
-				sb.WriteString(content)
-				return sb.String()
-			}
-			p.terminal.ScrollbackRows(0, scrollbackLen, func(_ int, line uv.Line) bool {
-				if ansi {
-					sb.WriteString(line.Render())
-				} else {
-					sb.WriteString(line.String())
-				}
-				sb.WriteByte('\n')
-				return true
-			})
-			sb.WriteString(content)
-			content = sb.String()
-		}
+		from = 0
 	}
+	return p.captureFrom(from, ansi)
+}
 
-	return content
+func (p *PTY) captureFrom(from int, ansi bool) string {
+	var screen string
+	if ansi {
+		screen = p.terminal.Render()
+	} else {
+		screen = p.terminal.String()
+	}
+	end := p.terminal.ScrollbackLen()
+	if from >= end {
+		return vt.StripSixelMarkers(screen)
+	}
+	var sb strings.Builder
+	tail, tails := p.terminal.(scrollbackTailTexter)
+	whole, wholes := p.terminal.(scrollbackTexter)
+	switch {
+	case ansi:
+		styledHistory(p.terminal, from, end, func(_ int, row []byte) bool {
+			sb.Write(row)
+			sb.WriteByte('\n')
+			return true
+		})
+	case tails:
+		tail.AppendScrollbackTextFrom(&sb, from)
+	case wholes && from == 0:
+		whole.AppendScrollbackText(&sb)
+	default:
+		p.terminal.ScrollbackRows(from, end, func(_ int, line uv.Line) bool {
+			sb.WriteString(line.String())
+			sb.WriteByte('\n')
+			return true
+		})
+	}
+	sb.WriteString(screen)
+	return vt.StripSixelMarkers(sb.String())
+}
+
+func (p *PTY) captureLast(ansi, unwrap, trim bool, lines int) (content string, omitted int, meta paneMeta) {
+	p.terminalMu.RLock()
+	defer p.terminalMu.RUnlock()
+	meta = p.metaLocked()
+	if p.terminal == nil {
+		return "", 0, meta
+	}
+	joined := func(row int) bool {
+		wrapped, _ := p.terminal.ScrollbackSoftWrapped(row)
+		return unwrap && wrapped
+	}
+	for rows := lines; ; rows *= 4 {
+		from := max(p.terminal.ScrollbackLen()-rows, 0)
+		for from > 0 && joined(from-1) {
+			from--
+		}
+		content = p.captureFrom(from, ansi)
+		if unwrap {
+			content = unwrapCapture(p.terminal, content, from)
+		}
+		if trim {
+			content = trimCapture(content)
+		}
+		held := captureLineCount(content)
+		if from > 0 && held < lines {
+			continue
+		}
+		for row := range from {
+			if !joined(row) {
+				held++
+			}
+		}
+		return sliceCaptureLines(content, 0, 0, lines), max(held-lines, 0), meta
+	}
 }
 
 type scrollbackTexter interface {
-	AppendScrollbackText(*strings.Builder)
+	AppendScrollbackText(buf *strings.Builder)
+}
+
+type styledRower interface {
+	ScrollbackStyledRows(from, end int, fn func(index int, row []byte) bool)
+}
+
+func styledHistory(t vt.Terminal, from, end int, fn func(index int, row []byte) bool) {
+	if s, ok := t.(styledRower); ok {
+		s.ScrollbackStyledRows(from, end, fn)
+		return
+	}
+	t.ScrollbackRows(from, end, func(i int, line uv.Line) bool {
+		return fn(i, []byte(line.Render()))
+	})
 }
 
 type captureState struct {

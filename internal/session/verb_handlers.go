@@ -1241,11 +1241,12 @@ func (d *Daemon) verbCapturePane(cs *connState, params json.RawMessage) (any, *v
 		if ceiling <= 0 {
 			ceiling = defaultCommandCeiling
 		}
-		rows, blocks, m, ok := pty.captureCommandRows(ansi)
+		rows, blocks, available, m := pty.captureCommandRows(ansi, p.Commands)
+		ok := available > 0
 		commandMarks = &ok
 		if ok {
-			meta, commandsAvailable = m, len(blocks)
-			content, omitted, commandList = captureCommands(rows, blocks, p.Commands, ceiling)
+			meta, commandsAvailable = m, available
+			content, omitted, commandList = captureCommands(rows, blocks, ceiling)
 			if p.Resolved {
 				content = ResolveSGR(content, palette)
 			}
@@ -1256,6 +1257,11 @@ func (d *Daemon) verbCapturePane(cs *connState, params json.RawMessage) (any, *v
 	byCommands := commandMarks != nil && *commandMarks
 	switch {
 	case byCommands:
+	case scrollback && p.Lines > 0 && p.Start <= 0 && p.End <= 0:
+		content, omitted, meta = pty.captureLast(ansi, p.Unwrap, p.Trim, p.Lines)
+		if p.Resolved {
+			content = ResolveSGR(content, palette)
+		}
 	case p.Resolved:
 		content, meta = pty.CaptureContentResolvedMeta(scrollback, palette, p.Unwrap)
 	default:
@@ -1264,7 +1270,7 @@ func (d *Daemon) verbCapturePane(cs *connState, params json.RawMessage) (any, *v
 	if p.Trim {
 		content = trimCapture(content)
 	}
-	if !byCommands {
+	if !byCommands && omitted < 0 {
 		if p.Lines > 0 && p.Start <= 0 && p.End <= 0 {
 			omitted = max(captureLineCount(content)-p.Lines, 0)
 		}
