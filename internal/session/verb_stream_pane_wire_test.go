@@ -1,13 +1,12 @@
 package session
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/binary"
-	"fmt"
-	"io"
+	"errors"
 	"net"
-	"sync/atomic"
+	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,25 +22,44 @@ func writeRawPaneFrame(c net.Conn, kind byte, payload []byte) error {
 	return err
 }
 
-// TestHiddenPaneStreamSuppressesOutputAndResyncsOnShowOrInput verifies that:
-//  1. Sending PaneFrameShown=0 (hidden) stops all PTY output frames (0 bytes).
-//  2. Sending PaneFrameShown=1 (visible) resyncs with a fresh snapshot frame
-//     carrying the new screen content and resumes live output frames.
-//  3. Live input (PaneFrameInput) while hidden also wakes and resyncs the stream
-//     so an interactive pane never shows an old screen.
+func releaseInputAtEnqueue(t *testing.T, p *PTY, release func(), vc *verbConn) {
+	t.Helper()
+	p.subscribersMu.RLock()
+	defer p.subscribersMu.RUnlock()
+	if len(p.subscribers) != 1 {
+		t.Fatalf("The wake snapshot has %d subscribers. Want one.", len(p.subscribers))
+	}
+	for _, sub := range p.subscribers {
+		beforeQueue := func(_ string, _ []byte) bool {
+			sub.directSend.Store(nil)
+			canPass := p.streamMu.TryLock()
+			if canPass {
+				p.streamMu.Unlock()
+			}
+			release()
+			if canPass {
+				if _, err := vc.r.Peek(1); err != nil {
+					t.Fatalf("The input echo did not arrive before the live output. Got %v.", err)
+				}
+			}
+			return false
+		}
+		sub.directSend.Store(&beforeQueue)
+	}
+}
+
+// TestHiddenPaneStreamSuppressesOutputAndResyncsOnShowOrInput holds the wake
+// key until the live marker has a sequence number but is not yet queued.
+// If the PTY reader can enter the stream then, let its echo go first.
+// Both the marker and the echo must reach the wire in sequence order.
 func TestHiddenPaneStreamSuppressesOutputAndResyncsOnShowOrInput(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		wake func(c net.Conn) error
+		kind byte
+		data []byte
 	}{
-		{
-			name: "PaneFrameShown visible",
-			wake: func(c net.Conn) error { return writeRawPaneFrame(c, dc.PaneFrameShown, []byte{dc.PaneVisible}) },
-		},
-		{
-			name: "live PaneFrameInput while hidden",
-			wake: func(c net.Conn) error { return writeRawPaneFrame(c, dc.PaneFrameInput, []byte(" ")) },
-		},
+		{"PaneFrameShown visible", dc.PaneFrameShown, []byte{dc.PaneVisible}},
+		{"live PaneFrameInput while hidden", dc.PaneFrameInput, []byte(" ")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, sp := startTestDaemon(t)
@@ -50,97 +68,83 @@ func TestHiddenPaneStreamSuppressesOutputAndResyncsOnShowOrInput(t *testing.T) {
 				t.Fatal(err)
 			}
 			stopSessionSaver(sess)
-			w, err := sess.AddDaemonWindow("p0", nil)
+			w, err := sess.AddDaemonWindowWith(NewWindowOptions{Title: "p0", Command: []string{"cat"}, Focus: true}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			pty := sess.GetPTY(w.PTYID)
-
-			raw, err := net.DialTimeout("unix", sp, 3*time.Second)
+			vc := dialVerb(t, sp)
+			client := dc.New(vc.conn, vc.r)
+			if err := client.Hello("test"); err != nil {
+				t.Fatal(err)
+			}
+			stream, _, err := client.OpenPaneStream(map[string]any{"session": "work", "window": w.ID})
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer func() { _ = raw.Close() }()
-			var rxBytes atomic.Int64
-			mc := &awayMeterConn{Conn: raw, rBytes: &rxBytes}
-			vc := &verbConn{conn: mc, r: bufio.NewReaderSize(mc, 64<<10)}
-			_ = vc.call(t, fmt.Sprintf(`{"id":1,"verb":"stream-pane","params":{"session":"work","window":%q}}`, w.ID))
-
-			snapCh := make(chan []byte, 8)
-			outCh := make(chan []byte, 64)
-			go func() {
-				var hdr [5]byte
-				for {
-					if _, err := io.ReadFull(vc.r, hdr[:]); err != nil {
-						return
-					}
-					n := binary.BigEndian.Uint32(hdr[1:5])
-					body := make([]byte, n)
-					if _, err := io.ReadFull(vc.r, body); err != nil {
-						return
-					}
-					switch hdr[0] {
-					case dc.PaneFrameSnapshot:
-						select {
-						case snapCh <- body:
-						default:
-						}
-					case dc.PaneFrameOutput:
-						select {
-						case outCh <- body:
-						default:
-						}
-					}
+			read := func(want byte) []byte {
+				t.Helper()
+				kind, body, err := stream.ReadFrame()
+				if err != nil {
+					t.Fatalf("Could not read frame %c. Got %v.", want, err)
 				}
-			}()
-
-			select {
-			case <-snapCh:
-			case <-time.After(3 * time.Second):
-				t.Fatal("missing initial snapshot frame")
+				if kind != want || len(body) < 8 {
+					t.Fatalf("Received frame %c with %d bytes. Want frame %c with a sequence number.", kind, len(body), want)
+				}
+				return body
 			}
-			time.Sleep(80 * time.Millisecond)
 
-			if err := writeRawPaneFrame(mc, dc.PaneFrameShown, []byte{dc.PaneHidden}); err != nil {
+			_ = vc.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+			read(dc.PaneFrameSnapshot)
+			if err := stream.Shown(dc.PaneHidden); err != nil {
 				t.Fatal(err)
 			}
-			time.Sleep(100 * time.Millisecond)
+			waitFor(t, "the hidden stream to unsubscribe", func() bool { return pty.subscriberCount.Load() == 0 })
 
-			rx0 := rxBytes.Load()
 			chunk := bytes.Repeat([]byte("B"), 200)
 			for range 1000 {
-				pty.feedReads(chunk)
+				pty.injectStream(chunk)
 			}
-			feedPTYWithVT(pty, []byte("\x1b[HHIDDEN_RESYNC_OK"))
-			time.Sleep(200 * time.Millisecond)
-
-			if got := rxBytes.Load() - rx0; got != 0 {
-				t.Fatalf("hidden stream-pane received %d bytes while hidden, want 0", got)
+			pty.injectStream([]byte("\x1b[HHIDDEN_RESYNC_OK"))
+			_ = vc.conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+			if _, err := vc.r.Peek(1); !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatalf("Expected no bytes while hidden. Read error = %v", err)
 			}
 
-			if err := tc.wake(mc); err != nil {
+			var release func()
+			if tc.kind == dc.PaneFrameInput {
+				pty.inputMu.Lock()
+				release = sync.OnceFunc(pty.inputMu.Unlock)
+				defer release()
+			}
+			if err := stream.WriteFrame(tc.kind, tc.data); err != nil {
 				t.Fatal(err)
 			}
-			select {
-			case snap := <-snapCh:
-				if !bytes.Contains(snap, []byte("HIDDEN_RESYNC_OK")) {
-					t.Fatalf("resync snapshot frame missing HIDDEN_RESYNC_OK (len=%d)", len(snap))
-				}
-			case <-time.After(3 * time.Second):
-				t.Fatal("woken stream-pane did not receive resync snapshot frame")
+			_ = vc.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+			snap := read(dc.PaneFrameSnapshot)
+			if len(snap) < 12 || !bytes.Contains(snap[12:], []byte("HIDDEN_RESYNC_OK")) {
+				t.Fatal("The wake snapshot lacks HIDDEN_RESYNC_OK.")
 			}
 
-			pty.feedReads([]byte("LIVE_STREAM_AFTER_SHOW"))
-			deadline := time.After(3 * time.Second)
-			for {
-				select {
-				case body := <-outCh:
-					if bytes.Contains(body, []byte("LIVE_STREAM_AFTER_SHOW")) {
-						return
-					}
-				case <-deadline:
-					t.Fatal("live output did not resume on stream-pane after wake")
+			const live = "LIVE_STREAM_AFTER_SHOW"
+			want := live
+			_ = vc.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+			if release != nil {
+				releaseInputAtEnqueue(t, pty, release, vc)
+				want += string(tc.data)
+			}
+			pty.injectStream([]byte(live))
+			seq := binary.BigEndian.Uint64(snap)
+			var got []byte
+			for len(got) < len(want) {
+				body := read(dc.PaneFrameOutput)
+				got = append(got, body[8:]...)
+				if end := binary.BigEndian.Uint64(body); end != seq+uint64(len(got)) {
+					t.Fatalf("After snapshot %d, output %q ends at %d. Want %d.", seq, got, end, seq+uint64(len(got)))
 				}
+			}
+			if string(got) != want {
+				t.Fatalf("Live output = %q. Want %q.", got, want)
 			}
 		})
 	}
