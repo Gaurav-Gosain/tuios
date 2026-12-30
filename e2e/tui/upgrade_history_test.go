@@ -197,3 +197,47 @@ func TestDaemonUpgradeHistoryWheelPosition(t *testing.T) {
 		t.Fatalf("wheel view moved from %d to %d", before, after)
 	}
 }
+
+func TestDaemonUpgradeKeepsHiddenSelection(t *testing.T) {
+	requireReal(t, "live upgrade execs a new binary")
+	base := t.TempDir()
+	writeConfig(t, base, "[appearance]\nscrollback_lines = 10000\n"+copyCursorConfig)
+	startHandoffDaemon(t, base)
+	const sess = "hidden-copy"
+	id := newCommandWindow(t, base, sess, "rows", false, "sh", "-c", `printf 'HIST%d\n' $(seq 1 9000); echo ready; exec sleep 600`)
+	waitHandoffPane(t, base, sess, id, regexp.MustCompile("ready"), 30*time.Second)
+	opts := copyColorOpts
+	opts.args = []string{"attach", sess}
+	peer := startIn(t, base, opts)
+	out := &lockedBuffer{}
+	opts.out = out
+	term := startIn(t, base, opts)
+	for _, client := range []*tuitest.Terminal{peer, term} {
+		if err := client.WaitForText("ready", bootTimeout); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enterCopyModeHere(t, term, "select rows outside the local snapshot")
+	sendKeys(t, term, "g", "g")
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return hasHistRun(s.Text(), 1, 5) }, uiTimeout); err != nil {
+		t.Fatal(term.Snapshot())
+	}
+	sendEach(t, term, "V", "j", "j")
+	switchWorkspace(t, peer, "2", 0)
+	waitWindowCount(t, term, 0, "hidden pane")
+	img := helloImage(t, base)
+	mustCall(t, base, "test-handoff", map[string]any{"binary": copyTuios(t)})
+	awaitNewImage(t, base, img, 30*time.Second)
+	waitUntil(t, "both clients reattach", bootTimeout, func() (bool, string) {
+		counts := clientCounts(base)
+		return counts[sess] == 2, fmt.Sprint(counts)
+	})
+	switchWorkspace(t, peer, "1", 1)
+	waitWindowCount(t, term, 1, "visible pane")
+	if err := term.WaitFor(func(s tuitest.Screen) bool { return hasHistRun(s.Text(), 1, 5) }, uiTimeout); err != nil {
+		t.Fatal(term.Snapshot())
+	}
+	from := len(clipboardWrites(out))
+	sendKeys(t, term, tuitest.Enter)
+	waitClipboardSequence(t, term, out, from, "HIST1\nHIST2\nHIST3")
+}

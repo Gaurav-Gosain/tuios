@@ -55,9 +55,10 @@ func typeRunCommand(ctx context.Context, pane promptPane, command string) error 
 
 func (p *PTY) runHasInput() bool {
 	p.line.mu.Lock()
-	escape := p.line.escape
+	escape, ended, openAt := p.line.escape, p.line.ended, p.line.openAt
 	p.line.mu.Unlock()
-	if escape != 0 {
+	_, started, _ := p.shell.promptTimes()
+	if escape != 0 || ended && openAt.After(started) {
 		return true
 	}
 	p.terminalMu.RLock()
@@ -105,8 +106,17 @@ func (p *PTY) runHasInput() bool {
 	return first >= 0 && (first == at.X || end < width-1)
 }
 
+func (p *PTY) runPromptSettling() bool {
+	_, _, key := p.line.read()
+	ready, ran, shown := p.shell.promptTimes()
+	if !ready || !key.After(ran) {
+		return false
+	}
+	return time.Since(key) < promptSubmitQuiet || time.Since(shown) < promptSubmitQuiet || !p.quietFor(promptSubmitQuiet)
+}
+
 func shellStarting(f ShellFacts) bool {
-	return !f.Seen || (!f.AtPrompt && f.Running == "" && !f.PromptOnly && f.CommandSeq == 0)
+	return !f.Seen || (!f.PromptReady && !f.PromptOnly && (f.AtPrompt || f.Running == "" && f.CommandSeq == 0))
 }
 
 func (d *Daemon) resolveWindowPTY(sess *Session, target string) (WindowState, *PTY, *verbError) {
@@ -331,13 +341,17 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 	gone, stopGone := askCancel(cs)
 	defer stopGone()
 
+	typed := pty.typedSeq.Load()
 	facts := pty.ShellFacts()
-	if shellStarting(facts) {
+	if shellStarting(facts) || pty.runPromptSettling() {
+		poll := time.NewTicker(promptSubmitPoll)
+		defer poll.Stop()
 		first := time.NewTimer(runFirstPromptWait)
 		defer first.Stop()
 	waitFirst:
-		for shellStarting(facts) {
+		for shellStarting(facts) || pty.runPromptSettling() {
 			select {
+			case <-poll.C:
 			case <-first.C:
 				facts = pty.ShellFacts()
 				break waitFirst
@@ -367,7 +381,7 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 	if facts.PromptOnly {
 		return nil, promptMarksOnly(windowLabelFor(w), "Nothing was typed.")
 	}
-	if !facts.AtPrompt {
+	if !facts.PromptReady {
 		msg := "the shell in window " + echoName(windowLabelFor(w)) + " is not at its prompt"
 		if facts.Running != "" {
 			msg += ": it is running " + strconv.Quote(facts.Running)
@@ -391,6 +405,10 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 	pty.shell.expect()
 	defer pty.shell.stopExpecting()
 	ctx = withPasteGuard(ctx, func(bool) *verbError {
+		current := pty.ShellFacts()
+		if !current.PromptReady || current.CommandSeq != baseline || pty.typedSeq.Load() != typed || pty.runPromptSettling() {
+			return verbErrDetail(ErrVerbNotAtPrompt, "The shell prompt changed.", "Check the pane before you try again.")
+		}
 		if pty.runHasInput() {
 			return verbErrDetail(ErrVerbNotAtPrompt, "The shell has pending input.", "Press Ctrl+C to cancel the line. To erase the text, press Ctrl+E, then Ctrl+U.")
 		}

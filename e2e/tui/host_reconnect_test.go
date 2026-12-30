@@ -2,6 +2,7 @@ package tuie2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -581,4 +582,52 @@ func clickRailSessionUnder(t *testing.T, term *tuitest.Terminal, host, session s
 		t.Fatalf("no row %s under %s:\n%s", session, host, term.Snapshot())
 	}
 	mouseClick(t, term, 3, r, tuitest.MouseLeft, 0)
+}
+
+func TestCopyAndWheelSurviveSiblingCloseDuringReconnect(t *testing.T) {
+	requireReal(t, "local pipe reconnect")
+	base, remote := t.TempDir(), remoteMachine(t)
+	gate := filepath.Join(base, "link-down")
+	ssh := writeGatedFakeSSH(t, base, remote, gate)
+	writeConfig(t, base, copyCursorConfig+"[hosts.build]\naddr = \"fixture\"\ncommand = \""+tuiosBin+"\"\nconnect_timeout = 5\n")
+	const sess = "far-copy"
+	startHandoffDaemon(t, remote)
+	newCommandWindow(t, remote, sess, "rows", false, "sh", "-c", `printf 'FAR-%d-END\n' $(seq 1 400); exec sleep 600`)
+	sibling := newHiddenPane(t, remote, sess, "sibling", "sleep", "600")
+	opts := copyColorOpts
+	opts.cols, opts.rows = 120, 40
+	opts.args = []string{"attach", "--host", "build", sess}
+	opts.env = append(opts.env, "TUIOS_SSH="+ssh)
+	wheel := startIn(t, base, opts)
+	out := &lockedBuffer{}
+	opts.out = out
+	term := startIn(t, base, opts)
+	for _, client := range []*tuitest.Terminal{wheel, term} {
+		if err := client.WaitForText("FAR-400-END", bootTimeout); err != nil {
+			t.Fatal(client.Snapshot())
+		}
+	}
+	col, row := paneCell(t, wheel)
+	wheelAt(t, wheel, col, row, tuitest.MouseWheelUp, 25)
+	waitScrolledTo(t, wheel, "FAR", "wheel", func(n int) bool { return n > 0 && n < 360 })
+	before := settledScroll(t, wheel, "FAR")
+	enterCopyModeHere(t, term, "select rows before reconnect")
+	sendEach(t, term, "g", "g", "V", "j", "j")
+	if err := term.WaitForText("FAR-1-END", uiTimeout); err != nil {
+		t.Fatal(term.Snapshot())
+	}
+	cutTheLink(t, gate)
+	waitNoClientOn(t, remote, sess)
+	mustCall(t, remote, "close-window", map[string]any{"session": sess, "window": sibling})
+	openTheLink(t, gate)
+	waitUntil(t, "both clients reattach", bootTimeout, func() (bool, string) {
+		counts := clientCounts(remote)
+		return counts[sess] == 2, fmt.Sprint(counts)
+	})
+	if after := settledScroll(t, wheel, "FAR"); after != before {
+		t.Errorf("wheel moved from %d to %d", before, after)
+	}
+	from := len(clipboardWrites(out))
+	sendKeys(t, term, tuitest.Enter)
+	waitClipboardSequence(t, term, out, from, "FAR-1-END\nFAR-2-END\nFAR-3-END")
 }

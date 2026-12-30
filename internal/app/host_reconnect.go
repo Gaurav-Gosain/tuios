@@ -225,7 +225,10 @@ func (m *OS) resumeOnHost(client *session.TUIClient, state *session.SessionState
 			}
 		}
 	} else {
+		scrolls, copying := m.paneScrolls(), m.copyModes()
 		m.rebuildForSessionOn(state, m.Width, m.Height)
+		m.putPaneScrolls(scrolls)
+		m.putCopyModes(copying)
 	}
 	m.sendUnsent()
 	m.releaseHeldInput()

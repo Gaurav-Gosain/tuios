@@ -1402,6 +1402,8 @@ func (m *OS) wireDaemonPTY(window *terminal.Window, subscribe func()) {
 
 	if window.Workspace == m.CurrentWorkspace {
 		subscribe()
+	} else {
+		m.setPaneHistory(window)
 	}
 
 	windowID := window.ID
@@ -1451,6 +1453,18 @@ func (m *OS) primePaneFromDaemon(window *terminal.Window) {
 	m.subscribeToPTY(window, state.Seq)
 }
 
+func (m *OS) setPaneHistory(window *terminal.Window) {
+	ptyID := window.PTYID
+	if m.DaemonClient.HasFeature(session.FeatureRemoteHistory) {
+		client := m.DaemonClient
+		window.SetHistorySource(func(before int64, max int) (*snapshot.HistoryPage, error) {
+			return client.ReadHistory(ptyID, before, max)
+		})
+	} else {
+		window.SetHistorySource(nil)
+	}
+}
+
 func (m *OS) subscribeToPTY(window *terminal.Window, fromSeq int64) {
 	if m.DaemonClient == nil || window.PTYID == "" {
 		return
@@ -1482,14 +1496,7 @@ func (m *OS) subscribeToPTY(window *terminal.Window, fromSeq int64) {
 			from, skip = at, fromSeq-at
 		}
 	}
-	if m.DaemonClient.HasFeature(session.FeatureRemoteHistory) {
-		client := m.DaemonClient
-		window.SetHistorySource(func(before int64, max int) (*snapshot.HistoryPage, error) {
-			return client.ReadHistory(ptyID, before, max)
-		})
-	} else {
-		window.SetHistorySource(nil)
-	}
+	m.setPaneHistory(window)
 	m.takeFrames(window, ptyID, tap != nil)
 	if kp := m.KittyPassthrough; kp != nil && m.DaemonClient.HasFeature(session.FeatureGraphicsHold) {
 		client := m.DaemonClient

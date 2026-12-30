@@ -815,25 +815,28 @@ func (m *OS) navigatorSearchRows() []navRow {
 	q := strings.TrimSpace(m.navigator.list.Query.String())
 	lq := strings.ToLower(q)
 	type scored struct {
-		row   navRow
-		score int
+		row     navRow
+		score   int
+		literal bool
 	}
 	var hits []scored
 	var mt fuzzy.Matcher
 	for si := range m.navigator.sessions {
 		s := &m.navigator.sessions[si]
 		if len(s.Panes) == 0 {
-			if r, ok := mt.Find(q, s.Title+" "+s.Name+" "+s.Host); ok {
-				hits = append(hits, scored{navRow{Kind: navRowSession, Session: si}, 2*r.Score + 1})
+			fields := s.Title + " " + s.Name + " " + s.Host
+			if r, ok := mt.Find(q, fields); ok {
+				hits = append(hits, scored{navRow{Kind: navRowSession, Session: si}, 2*r.Score + 1, strings.Contains(strings.ToLower(fields), lq)})
 			}
 			continue
 		}
 		for pi, p := range s.Panes {
 			fields := strings.Join([]string{p.Name, p.Title, p.Command, p.Cwd, s.Title, s.Host, s.WorkspaceNames[p.Workspace]}, " ")
 			row := navRow{Kind: navRowPane, Session: si, Workspace: p.Workspace, Pane: pi}
-			best, found := 0, false
+			best, found, literal := 0, false, false
 			if r, ok := mt.Find(q, fields); ok {
 				best, found = 2*r.Score+1, true
+				literal = strings.Contains(strings.ToLower(fields), lq)
 			}
 			for i := len(p.lower) - 1; i >= 0; i-- {
 				line := p.lower[i]
@@ -841,26 +844,34 @@ func (m *OS) navigatorSearchRows() []navRow {
 					continue
 				}
 				score := navRunScore(&mt, lq, line)
-				if !found || score > best {
-					best, found = score, true
+				if !literal || score > best {
+					best, found, literal = score, true, true
 					row.Snippet = strings.TrimSpace(p.Text[i])
 				}
 				break
 			}
 			if row.Snippet == "" {
 				if snip, ok := m.navDeepSnippet(q, s, &s.Panes[pi]); ok {
-					if score := navRunScore(&mt, lq, strings.ToLower(snip)); !found || score > best {
-						best, found = score, true
+					if score := navRunScore(&mt, lq, strings.ToLower(snip)); !literal || score > best {
+						best, found, literal = score, true, true
 						row.Snippet = snip
 					}
 				}
 			}
 			if found {
-				hits = append(hits, scored{row, best})
+				hits = append(hits, scored{row, best, literal})
 			}
 		}
 	}
-	slices.SortStableFunc(hits, func(a, b scored) int { return b.score - a.score })
+	slices.SortStableFunc(hits, func(a, b scored) int {
+		if a.literal != b.literal {
+			if a.literal {
+				return -1
+			}
+			return 1
+		}
+		return b.score - a.score
+	})
 	rows := make([]navRow, len(hits))
 	for i, h := range hits {
 		rows[i] = h.row
