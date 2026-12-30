@@ -114,6 +114,7 @@ func nameSpans(name string) []ui.Span {
 		}
 		face := s.Font(UIFont)
 		if own {
+			_ = terminalFonts()
 			face = s.Font(symbolsFont)
 		}
 		spans = append(spans, ui.Span{Text: text, Style: face})

@@ -182,23 +182,36 @@ func (v *paneView) pendingButton(beside bool) ui.Element {
 			return s.Height(s.Fill)
 		})).Children(func() {
 			fontSize := textSize(font.Small)
+			actionSize := textSize(font.Button)
 			txt(notice, font.Small, tone.Need).Role(ui.RoleStatus).Style(s.MinWidth(0), s.Shrink(1), s.Padding(2, 10), s.Background(tone.Sheet), s.Radius(16), s.FontSize(func() float32 {
 				if beside {
 					return min(19, fontSize())
 				}
 				return fontSize()
 			}))
-			row(s.Gap(6), s.Justify(s.End), s.NoShrink(true), s.Padding(2, 6), s.Background(tone.Sheet), s.Radius(18)).Children(func() {
-				iconButton("x", "Cancel", close)
-				iconButton("trash-2", "Discard", func() { close(); v.discardInput() })
-				button("Send now", lookPlain, func() {
+			width := func() s.Length {
+				if beside {
+					return s.Px(320)
+				}
+				return s.Fill
+			}
+			row(s.Width(width), s.Align(s.Stretch), s.Gap(4), s.NoShrink(true), s.Padding(2, 4), s.Background(tone.Sheet), s.Radius(18)).Children(func() {
+				action := func(label string, look look, run func()) ui.Element {
+					bg, fg := look.colors()
+					return tap(label, run).Style(s.Grow(1), s.Basis(0), s.Padding(3, 6), s.MinHeight(48), s.Align(s.Center), s.Justify(s.Center), s.Background(bg), s.Radius(controlRadius)).Children(func() {
+						txt(label, font.Button, fg).Style(s.TextAlign(s.Center), s.FontSize(func() float32 { return min(20, actionSize()) }))
+					})
+				}
+				action("Keep text", lookQuiet, close).Description("Close this message. Keep the text for later.")
+				action("Discard text", lookDanger, func() { close(); v.discardInput() }).Description("Remove the text from this device.")
+				action("Send text", lookPlain, func() {
 					v.p.check()
 					if !ui.Untrack(blocked) {
 						close()
 						v.p.SendUnsent()
 						v.p.check()
 					}
-				}).Disabled(blocked).Style(s.Padding(4, 10))
+				}).Disabled(blocked).Description("Send the text to this terminal now.")
 			})
 		})
 	})
@@ -297,7 +310,7 @@ func (v *paneView) unsent(form unsentForm) {
 			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
 			txt(func() string {
 				if notice := v.p.state.Get().notice; notice != "" {
-					return notice + size(" (", ")") + "."
+					return notice + size(" (", ")")
 				}
 				return "Text waits" + size(", ", "")
 			}, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0))

@@ -293,7 +293,8 @@ func barEdge(inset float32) float32 {
 
 func (a *App) warmFonts() {
 	c := ui.Current()
-	step := ui.NewSignal(0)
+	step := ui.NewSignal(-1)
+	ui.OnCleanup(c.After(waitsAfter, func() { step.Set(0) }))
 	type warmIcon struct {
 		name string
 		size float32

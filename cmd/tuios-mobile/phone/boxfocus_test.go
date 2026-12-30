@@ -25,6 +25,7 @@ var writing = []screen{
 		r.settle()
 		r.until("the changes load", func() bool { return !r.HasText("Loading") })
 		r.tap("Added line 1: " + phonetest.AddedText(path, 1))
+		r.tap("Write note")
 	}},
 }
 

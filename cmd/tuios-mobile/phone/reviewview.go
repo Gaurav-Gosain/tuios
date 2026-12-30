@@ -326,6 +326,8 @@ func (a *App) changedFile(st *reviewState, wide bool) {
 		a.changedFileHead(st, name, wide)
 		v := st.view(name)
 		rows := ui.NewMemoFunc(func() []reviewRow { a.on(); return a.fileRows(st, name) }, slices.Equal)
+		pick := ui.NewSignal(reviewRowKey{})
+		ui.Watch(func() int { a.on(); return st.rev }, func(_, _ int) { pick.Set(reviewRowKey{}) })
 		var list *ui.ListElement[reviewRow, reviewRowKey]
 		in := column(s.Grow(1), s.Basis(0), s.MinHeight(0))
 		width := in.Size()
@@ -340,7 +342,7 @@ func (a *App) changedFile(st *reviewState, wide bool) {
 				case rowHunk:
 					hunkRow(&f.Hunks[x.h])
 				case rowLine:
-					a.lineRow(st, v, f, x, narrow)
+					a.lineRow(st, v, f, x, narrow, pick)
 				case rowNote:
 					a.noteRow(st, x.note)
 				case rowSay:
@@ -350,9 +352,10 @@ func (a *App) changedFile(st *reviewState, wide bool) {
 				case rowEnd:
 					ui.Box().Style(s.Height(32))
 				}
-			}).EstimatedRowHeight(touch)
+			}).EstimatedRowHeight(fontCode.Line + 2)
 			list.Style(s.Grow(1), s.Basis(0), s.MinHeight(0)).TrackScroll(v.place)
 		})
+		a.linePicker(st, name, rows.Get, pick, list)
 		ui.Watch(func() reviewRowKey {
 			a.on()
 			if v.want == nil || len(rows.Get()) == 0 {
@@ -517,19 +520,94 @@ func lineWords(l review.Line) string {
 	return "Line " + itoa(l.New)
 }
 
-func (a *App) lineRow(st *reviewState, v *fileView, f *review.File, x reviewRow, narrow func() bool) {
+func (a *App) linePicker(st *reviewState, name string, rows func() []reviewRow, pick *ui.Signal[reviewRowKey], list *ui.ListElement[reviewRow, reviewRowKey]) {
+	current := ui.NewMemo(func() int {
+		key := pick.Get()
+		if key.kind != rowLine {
+			return -1
+		}
+		return slices.IndexFunc(rows(), func(x reviewRow) bool { return x.reviewRowKey == key })
+	})
+	adjacent := func(step int) int {
+		all := rows()
+		if i := current.Get(); i >= 0 {
+			for j := i + step; j >= 0 && j < len(all); j += step {
+				if all[j].kind == rowLine {
+					return j
+				}
+			}
+		}
+		return -1
+	}
+	clear := func() { pick.Set(reviewRowKey{}) }
+	ui.Show(func() bool { return current.Get() >= 0 }, func() {
+		ui.Shortcut(0, ui.KeyBack, clear)
+		ui.Shortcut(0, ui.KeyEscape, clear)
+		move := func(icon, label string, by int) {
+			iconButton(icon, label, func() {
+				if j := adjacent(by); j >= 0 {
+					pick.Set(rows()[j].reviewRowKey)
+				}
+			}).Disabled(func() bool { return adjacent(by) < 0 })
+		}
+		ui.Watch(current.Get, func(i, _ int) {
+			if i >= 0 {
+				afterFrame(func() {
+					if current.Peek() == i {
+						list.ScrollTo(i, 0)
+					}
+				})
+			}
+		})
+		write := func() {
+			i, f := current.Peek(), st.file(name)
+			if i < 0 || f == nil {
+				return
+			}
+			x := rows()[i]
+			clear()
+			a.startNote(st, f, f.Hunks[x.h].Lines[x.l])
+		}
+		row(s.NoShrink(true), s.Gap(4), s.Padding(6, 12), s.Background(tone.Raised)).Children(func() {
+			iconButton("x", "Cancel selection", clear)
+			move("chevron-up", "Previous line", -1)
+			move("chevron-down", "Next line", 1)
+			button("Write note", lookMain, write).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(6, 4), s.MinHeight(48)).Description(func() string {
+				if i, f := current.Get(), st.file(name); i >= 0 && f != nil {
+					x := rows()[i]
+					return lineWords(f.Hunks[x.h].Lines[x.l])
+				}
+				return ""
+			})
+		})
+	})
+}
+
+func (a *App) lineRow(st *reviewState, v *fileView, f *review.File, x reviewRow, narrow func() bool, pick *ui.Signal[reviewRowKey]) {
 	l := f.Hunks[x.h].Lines[x.l]
 	edge := s.Transparent
 	if x.marked {
 		edge = tone.Accent.Alpha(0.35)
 	}
 	face := diffFace{line: l, spans: v.spans[x.h][x.l], digits: v.digits, edge: edge, one: narrow}
+	selected := func() bool { return pick.Get() == x.reviewRowKey }
 	tint, _, _, ink := diffTone(l.Op)
-	el := ui.ButtonBase().Label(lineWords(l)+": "+l.Text).OnClick(func() { a.startNote(st, f, l) }).Style(columnStyle, s.MinHeight(touch), s.Justify(s.Center), s.Background(tint), s.Pressed(s.Background(tone.Fill2)), s.Position(s.Relative)).Children(func() {
-		ui.Row().Style(s.Align(s.Stretch)).Children(face.draw)
-		if l.Op == review.OpAdd || l.Op == review.OpDelete {
-			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(3), s.Background(ink))
+	el := ui.ButtonBase().AccessSelected(selected).Label(lineWords(l)+": "+l.Text).OnClick(func() { pick.Set(x.reviewRowKey) }).Style(face.style(), s.Background(func() s.Color {
+		if selected() {
+			return tone.Accent.Alpha(.20)
 		}
+		return tint
+	}), s.Pressed(s.Background(tone.Fill2)), s.Position(s.Relative)).Children(func() {
+		face.draw()
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(3), s.Background(func() s.Color {
+			if selected() {
+				return tone.Accent
+			}
+			if l.Op == review.OpAdd || l.Op == review.OpDelete {
+				return ink
+			}
+			return s.Transparent
+		}))
 	})
 	a.onHold(el, lineWords(l), func() { ui.Row().Style(face.style()).Children(face.draw) }, func() []act {
 		return []act{

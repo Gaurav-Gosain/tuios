@@ -105,13 +105,13 @@ func TestPendingAboveKeyboard(t *testing.T) {
 						tap := func(label string) { t.Helper(); r.ClickAt(control(label).Bounds.Center()); r.settle() }
 						warning := notice + " (5 KB)"
 						if compact {
-							for _, how := range []string{"Cancel", "Back", "Send now"} {
+							for _, how := range []string{"Keep text", "Back", "Send text"} {
 								n := r.starts(notice)
 								if !strings.Contains(n.Name, warning) {
 									t.Fatal("missing count")
 								}
 								tap(n.Name)
-								if d.w == 640 && how == "Send now" {
+								if d.w == 640 && how == "Send text" {
 									width = 639
 									r.Resize(width, d.h)
 									r.settle()
@@ -120,13 +120,13 @@ func TestPendingAboveKeyboard(t *testing.T) {
 								if !ok || x.Bounds.H < 16 || x.Bounds.Y < d.top || x.Bounds.Y+x.Bounds.H > d.h-d.bottom || x.Bounds.H+0.5 < x.UnclippedBounds.H {
 									t.Fatalf("warning is clipped %v %v", x.Bounds, x.UnclippedBounds)
 								}
-								buttons := control("Discard").Bounds
+								buttons := control("Discard text").Bounds
 								if buttons.Y < caret.Y+caret.H || (d.w == 640 && x.Bounds.Y < caret.Y+caret.H) || (d.w == 320 && x.Bounds.Y+x.Bounds.H > caret.Y) {
 									t.Errorf("confirmation covers caret %v: warning=%v buttons=%v", caret, x.Bounds, buttons)
 								}
 
-								control("Cancel")
-								if control("Send now").Disabled != b.blocked {
+								control("Keep text")
+								if control("Send text").Disabled != b.blocked {
 									t.Fatal("wrong retry state")
 								}
 								unchanged()
@@ -137,9 +137,9 @@ func TestPendingAboveKeyboard(t *testing.T) {
 								} else {
 									tap(how)
 								}
-								if how != "Send now" {
+								if how != "Send text" {
 									unchanged()
-									if r.named("Cancel") {
+									if r.named("Keep text") {
 										t.Fatal("confirmation stayed open")
 									}
 								}
@@ -162,6 +162,58 @@ func TestPendingAboveKeyboard(t *testing.T) {
 						t.Logf("sends=%d target=%s kept=%d sent=%d", b.sends, b.target, len(b.data), len(b.sent))
 					})
 				}
+			}
+		}
+	}
+}
+
+// TestPendingWords checks the same warning before and after opening the keyboard.
+func TestPendingWords(t *testing.T) {
+	const notice = "The text may have arrived"
+	const word = notice + " (5 KB)"
+	for _, action := range []string{"Keep text", "Discard text", "Send text"} {
+		b := &pendingBackend{Backend: phonetest.New(), data: bytes.Repeat([]byte("a"), 5120), notice: notice}
+		a := phone.New(b, phone.Hooks{}, onlyTerminals())
+		a.Now = func() time.Time { return phonetest.Now }
+		a.SetTab(phone.TabTerminal)
+		a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w1", Title: "web"}, false)
+		tt := ui.NewTesterWith(a.View, 320, 568, ui.TesterOptions{Dark: true})
+		defer tt.Close()
+		r := &rig{Tester: tt, t: t, a: a, b: b.Backend}
+		r.SetPreferences(ui.Preferences{TextScale: 1.8})
+		r.SetInsets(20, 0, 16, 0)
+		r.until("the warning", func() bool { return r.HasText(notice) })
+		check := func() {
+			t.Helper()
+			r.settle()
+			if !r.HasExactText(word) || r.HasExactText(word+".") {
+				t.Errorf("warning: %q", r.Texts())
+			}
+		}
+		check()
+		r.SetInsets(20, 0, 336, 0)
+		check()
+		r.tap(r.starts(notice).Name)
+		check()
+		for _, name := range []string{"Keep text", "Discard text", "Send text"} {
+			button, ok := r.AccessByRole(ui.RoleButton, name)
+			if !ok || min(button.Bounds.W, button.Bounds.H) < 44 || button.Bounds.Y+button.Bounds.H > 232 || !r.HasExactText(name) {
+				t.Fatalf("missing visible action %q in %q", name, r.Texts())
+			}
+		}
+		r.tap(action)
+		switch action {
+		case "Keep text":
+			if len(b.data) != 5120 || b.drops+b.sends != 0 {
+				t.Fatal("Keep changed the text")
+			}
+		case "Discard text":
+			if len(b.data) != 0 || b.drops != 1 || b.sends != 0 {
+				t.Fatal("Discard did not clear the text locally")
+			}
+		case "Send text":
+			if len(b.data) != 0 || b.drops != 0 || b.sends != 1 || len(b.sent) != 5120 {
+				t.Fatal("Send did not send the text once")
 			}
 		}
 	}

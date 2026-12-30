@@ -218,7 +218,7 @@ type App struct {
 
 // New is the app over b.
 func New(b Backend, h Hooks, set Settings) *App {
-	_ = RegisterFonts()
+	_ = RegisterTextFonts()
 	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), lit: map[string]int{}, term: newTerminals(),
 		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), leaving: ui.NewSignal(noTab), newOpen: ui.NewSignal(false), homeOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{}), raised: ui.NewSignal[*lift](nil), menus: newMenuSheet(), swiped: ui.NewSignal(""), flight: ui.NewSignal(head{}), big: ui.NewSignal[*bigPictures](nil), bigNow: ui.NewSignal(""), bigFrom: map[string]ui.Element{}, lamps: map[string]seenLamp{}}
 	a.talkMenu = ui.NewSignal(false)

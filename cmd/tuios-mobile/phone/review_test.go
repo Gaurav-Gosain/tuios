@@ -109,6 +109,7 @@ func (r *reviewRig) press(name string) {
 func (r *reviewRig) writeNote(path string, n int, text string) {
 	r.t.Helper()
 	r.press(r.line(path, n))
+	r.press("Write note")
 	r.Type(text)
 	r.settle()
 	r.press("Save note")
@@ -308,6 +309,7 @@ func TestAnUnfinishedNoteSurvives(t *testing.T) {
 	const path = "pkg/file01.go"
 	r.writeNote(path, 3, "First.")
 	r.press(r.line(path, 9))
+	r.press("Write note")
 	r.Type("Half a thou")
 	r.settle()
 	r.full = true
@@ -358,6 +360,7 @@ func TestAnUnfinishedNoteSurvives(t *testing.T) {
 func TestAnEmptyNoteLeavesNothing(t *testing.T) {
 	r := openReview(t, aPhone, 0, twelve()...)
 	r.press(r.line("pkg/file01.go", 9))
+	r.press("Write note")
 	r.press("Cancel")
 	if left := r.kept(); len(left) != 0 {
 		t.Fatalf("the app keeps %+v", left)
@@ -449,6 +452,7 @@ func TestTheNoteStaysOverTheKeyboard(t *testing.T) {
 				r.SetPreferences(ui.Preferences{TextScale: scale})
 				r.settle()
 				r.press("Added line 1: " + phonetest.AddedText(path, 1))
+				r.press("Write note")
 				r.Type("Give it")
 				r.SetInsets(24, 0, w.keyboard, 0)
 				r.settle()
@@ -472,6 +476,7 @@ func TestSaveNoteClearsTheKeyboardAfterTextGrows(t *testing.T) {
 	const path = "internal/auth/token.go"
 	r := openReview(t, aPhone, 0, phonetest.Added(path, 38, 45))
 	r.press(r.line(path, 40))
+	r.press("Write note")
 	r.Type(strings.Repeat("Keep this line. ", 12))
 	r.SetInsets(aPhone.top, 0, 336, 0)
 	r.settle()
@@ -515,6 +520,7 @@ func TestANoteShowsItsLineAndMoves(t *testing.T) {
 	f.Hunks[0].Lines[2] = review.Line{Op: review.OpDelete, Old: 2, Text: "removed"}
 	r := openReview(t, aPhone, 0, f)
 	r.press(r.line(path, 4))
+	r.press("Write note")
 	r.Type("Keep this.")
 	r.settle()
 	r.sees("Note on line 4")
@@ -596,14 +602,13 @@ func TestReviewKeepsTheCodeLineHeight(t *testing.T) {
 			r.settle()
 			top := r.box("Added line 1: text 1 of a")
 			next := r.box("Added line 2: text 2 of a")
-			height := 20*scale + 2
-			want := max(float32(44), height)
+			want := 20*scale + 2
 			if top.H != want || next.H != want || next.Y != top.Y+top.H {
 				t.Errorf("%s at %g, first two lines at %v and %v. Each needs %g points.", d.name, scale, top, next, want)
 			}
 			code, ok := r.Find("text 1 of a")
-			if !ok || code.H != height || code.Center().Y != top.Center().Y {
-				t.Errorf("%s at %g, code %v needs height %g centered in %v", d.name, scale, code, height, top)
+			if !ok || code.H != want || code.Center().Y != top.Center().Y {
+				t.Errorf("%s at %g, code %v needs height %g centered in %v", d.name, scale, code, want, top)
 			}
 		}
 	}

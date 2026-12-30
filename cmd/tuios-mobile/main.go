@@ -63,7 +63,7 @@ func main() {
 
 func start(shared *incoming, first *touches) {
 	log.Printf("ready after %d ms", time.Since(started).Milliseconds())
-	if err := phone.RegisterFonts(); err != nil {
+	if err := phone.RegisterTextFonts(); err != nil {
 		log.Printf("fonts: %v", err)
 	}
 	dir, err := mygo.App.Path(mygo.PathUserData)

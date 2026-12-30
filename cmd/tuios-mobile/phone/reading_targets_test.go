@@ -47,7 +47,11 @@ func TestReadingTargets(t *testing.T) {
 					switch item.Role {
 					case ui.RoleButton, ui.RoleSwitch, ui.RoleRadio, ui.RoleTab, ui.RoleMenuItem, ui.RoleLink:
 						b := item.UnclippedBounds
-						if strings.TrimSpace(item.Name) == "" || min(b.H, b.W) < 43.99 || b.X < -1 || b.X+b.W > d.w+1 {
+						height := float32(43.99)
+						if page == "Changes" && item.Selectable && (strings.HasPrefix(item.Name, "Line ") || strings.HasPrefix(item.Name, "Added line ") || strings.HasPrefix(item.Name, "Removed line ")) {
+							height = 20*scale + 2
+						}
+						if strings.TrimSpace(item.Name) == "" || b.H < height || b.W < 43.99 || b.X < -1 || b.X+b.W > d.w+1 {
 							t.Errorf("%v at %g, %s: %q has bounds %v", d.name, scale, page, item.Name, b)
 						}
 					}
@@ -65,6 +69,9 @@ func TestReadingTargets(t *testing.T) {
 			check("Markdown")
 			phone.Pages()["changes"](r.a)
 			r.waits("token.go")
+			check("Changes")
+			r.tap("Line 37: }")
+			r.sees("Write note")
 			check("Changes")
 		}
 	}

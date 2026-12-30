@@ -69,26 +69,32 @@ var phoneFonts = []struct {
 }
 
 var (
-	fontsOnce sync.Once
-	fontErr   error
+	textFonts     = sync.OnceValue(func() error { return registerFonts(false) })
+	terminalFonts = sync.OnceValue(func() error { return registerFonts(true) })
 )
 
-// RegisterFonts registers the app's fonts, once, and reports the ones
-// that failed.
-func RegisterFonts() error {
-	fontsOnce.Do(func() {
-		for _, f := range phoneFonts {
-			err := ui.RegisterFont(f.data, f.family)
-			if err == nil && f.family == moreFont {
-				err = noteMore(f.data)
-			}
-			if err != nil {
-				fontErr = errors.Join(fontErr, fmt.Errorf("%s: %w", f.file, err))
-			}
+func registerFonts(terminal bool) error {
+	var failures error
+	for _, f := range phoneFonts {
+		if (f.family == symbolsFont || f.family == moreFont) != terminal {
+			continue
 		}
-	})
-	return fontErr
+		err := ui.RegisterFont(f.data, f.family)
+		if err == nil && f.family == moreFont {
+			err = noteMore(f.data)
+		}
+		if err != nil {
+			failures = errors.Join(failures, fmt.Errorf("%s: %w", f.file, err))
+		}
+	}
+	return failures
 }
+
+// RegisterTextFonts loads the text faces used on Home.
+func RegisterTextFonts() error { return textFonts() }
+
+// RegisterFonts registers all faces, including the terminal symbols.
+func RegisterFonts() error { return errors.Join(textFonts(), terminalFonts()) }
 
 var symbols = sync.OnceValue(parseSymbols)
 
