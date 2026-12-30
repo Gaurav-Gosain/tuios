@@ -203,7 +203,7 @@ Each picture is a capture that tuios made of itself. Click one to read its docs 
 - **Launcher**: Fuzzy search everything on `$PATH` plus your installed desktop apps (<kbd>Alt</kbd>+<kbd>Space</kbd>), ranked by what you actually run. <kbd>Enter</kbd> starts it; <kbd>Tab</kbd> opens a shell with the command typed but not entered, so you can add arguments. App icons are drawn where the terminal supports kitty graphics.
 - **Pane Zoom**: Zoom a pane with <kbd>z</kbd> in window mode or <kbd>Prefix</kbd>+<kbd>z</kbd>. By default, you can still see the edges of nearby panes. Set `appearance.zoom_size = 100` for full screen. A fullscreen zoom hides the shared borders, and the dockbar shows a **Z** indicator.
 - **Session Rail**: A sidebar with sessions, terminals, files, git state and agents, on by default on the right (`appearance.sidebar.enabled`)
-- **Settings Page**: Change options in the app with <kbd>Prefix</kbd>+<kbd>,</kbd>
+- [**Settings**](#essential-keys) lets you change how tuios works.
 - **Popups**: `tuios popup -- fzf` runs a command in a floating pane that closes when it exits
 
 ### Agents
@@ -316,23 +316,43 @@ terminal window it started in. New panes are tiled. See
 
 ### Essential Keys
 
-Choose **Keyboard** on first start to use these shortcuts. Simple controls and tmux keys turn off window mode.
-The default prefix is <kbd>Ctrl</kbd>+<kbd>B</kbd>. Press it, release it, then press the next key.
+On an empty screen, press <kbd>n</kbd> to open your first pane.
+With **Keyboard**, press <kbd>i</kbd> to type in that first pane.
+With **Simple controls** or **tmux keys**, you can type immediately by default.
+If you keep window mode on, press <kbd>i</kbd> first.
+
+The default prefix is <kbd>Ctrl</kbd>+<kbd>B</kbd>. Release both keys before you press the next key.
+
+| Task | Keyboard or Simple controls | tmux keys |
+|------|-----------------------------|-----------|
+| Open Settings | Prefix then <kbd>,</kbd> | Prefix then <kbd>Shift</kbd>+<kbd>C</kbd> |
+| Open another pane | Prefix then <kbd>c</kbd> | Prefix then <kbd>t</kbd> then <kbd>n</kbd> |
+| Go to the next pane | Prefix then <kbd>n</kbd> | Prefix then <kbd>o</kbd> |
+| Zoom a pane or restore its size | Prefix then <kbd>z</kbd> | Prefix then <kbd>z</kbd> |
+| Close the current pane | Prefix then <kbd>x</kbd> | Prefix then <kbd>x</kbd> |
+| Detach and keep your programs running | Prefix then <kbd>d</kbd> | Prefix then <kbd>d</kbd> |
+
+Run `tuios ls` to find your session. Run `tuios attach NAME` with the session name to return.
+Use quotes around a name with spaces, as in `tuios attach 'api logs'`.
+In standalone mode, you cannot detach or create sessions. Quitting closes all panes.
+
+Press the prefix and then <kbd>?</kbd> to open Help. Press <kbd>/</kbd> to search for a key or action.
+
+### More shortcuts for Keyboard
 
 | Key | Action |
 |-----|--------|
 | <kbd>Ctrl</kbd>+<kbd>P</kbd> | **Command palette**: search and run any action |
 | <kbd>Alt</kbd>+<kbd>Space</kbd> | **Launcher**: search and start a program (<kbd>Enter</kbd> runs it, <kbd>Tab</kbd> types it out) |
-| <kbd>Prefix</kbd>+<kbd>c</kbd> or <kbd>n</kbd> in window mode | Open a pane |
 | <kbd>i</kbd> / <kbd>Enter</kbd> | Switch from window mode to terminal mode |
 | <kbd>Prefix</kbd>+<kbd>Esc</kbd> or <kbd>Alt</kbd>+<kbd>Esc</kbd> | Return to window mode (a bare <kbd>Esc</kbd> goes to the shell) |
-| <kbd>Prefix</kbd>+<kbd>d</kbd> | Detach from a daemon session. In standalone mode, return to window mode. |
-| <kbd>z</kbd> in window mode or <kbd>Prefix</kbd>+<kbd>z</kbd> | Toggle pane zoom |
+| <kbd>n</kbd> in window mode | Open a pane |
+| <kbd>z</kbd> in window mode | Zoom a pane or restore its size |
+| <kbd>Prefix</kbd>+<kbd>d</kbd> in standalone mode | Return to window mode if it is on |
 | <kbd>Prefix</kbd>+<kbd>Space</kbd> | Toggle BSP tiling |
 | <kbd>Prefix</kbd>+<kbd>[</kbd> | Enter copy mode (vim scrollback) |
 | <kbd>Prefix</kbd>+<kbd>S</kbd> | Go to a session |
 | <kbd>Prefix</kbd>+<kbd>L</kbd> then <kbd>l</kbd>/<kbd>s</kbd> | Load/Save layout template |
-| <kbd>Prefix</kbd>+<kbd>?</kbd> | Help overlay |
 | <kbd>Prefix</kbd>+<kbd>q</kbd> | Open the quit menu in a daemon session. Detach leaves your programs running. |
 
 ### Daemon Mode

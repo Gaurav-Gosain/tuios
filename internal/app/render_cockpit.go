@@ -170,6 +170,7 @@ var (
 	ckGlyphFan     = ckGlyph{"\uf192", "+", "+"}
 	ckGlyphUnseen  = ckGlyph{"•", "•", "*"}
 	ckGlyphPin     = ckGlyph{"\uf435", "↑", "^"}
+	ckGlyphSearch  = ckGlyph{"\uf002", "⌕", "..."}
 )
 
 func (l ckLook) g(gl ckGlyph) string {
@@ -648,12 +649,13 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		if st.agents.total > 0 {
 			count = strconv.Itoa(len(ck.agents)) + " of " + strconv.Itoa(st.agents.total) + " agents"
 		}
-		segs := []ckSeg{
-			{t: count, fg: pal.Attention, attrs: ckBold},
-			{t: " · esc shows all", fg: pal.FgDim},
-		}
-		if l.ascii {
-			segs[1].t = " - esc shows all"
+		segs := []ckSeg{{t: count, fg: pal.Attention, attrs: ckBold}}
+		if key := m.cockpitClearKey(); key != "" {
+			sep := " · "
+			if l.ascii {
+				sep = " - "
+			}
+			segs = append(segs, ckSeg{t: sep + key + " shows all", fg: pal.FgDim})
 		}
 		if !fits(segs...) {
 			segs = segs[:1]
@@ -737,20 +739,30 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 	ck.hits = append(ck.hits, ckHit{x0: bx, y0: top + y, x1: right, y1: top + y + 1, kind: ckHitAction, action: "new"})
 	ck.anchors["search"] = ckAnchor{x: sx, y: y, w: sw}
 	c.fill(sx, y, sw, 1, l.panel)
+	key := m.inboxKey(config.ActionInboxSelect)
+	if n := ansi.StringWidth(key); n == 0 || n > sw || sw > 3 && n+3+len("Search") > sw {
+		key = l.g(ckGlyphSearch)
+	}
 	switch {
 	case sw <= 3:
-		c.text(sx+sw/2, y, sx+sw, ckSeg{t: "/", fg: pal.Fg, attrs: ckBold})
+		c.text(sx+max(0, sw-ansi.StringWidth(key))/2, y, sx+sw, ckSeg{t: key, fg: pal.Fg, attrs: ckBold})
 	case st.selectEditing:
 		m.drawSearchInput(c, sx+1, y, sw-1, pal)
-	case st.Select != "" || st.agents.query != "":
-		q := strings.TrimSpace(st.Select + " " + st.agents.query)
-		c.text(sx+1, y, sx+sw, ckSeg{t: "/  ", fg: pal.FgMute}, ckSeg{t: ckTrunc(q, sw-5), fg: pal.Fg})
 	default:
+		room := sw - 3 - ansi.StringWidth(key)
 		words := "Search agents, sessions, machines"
-		if sw < 36 {
+		if room < len(words) {
 			words = "Search agents"
 		}
-		c.text(sx+1, y, sx+sw, ckSeg{t: "/  ", fg: pal.FgMute}, ckSeg{t: words, fg: pal.FgMute})
+		if room < len(words) {
+			words = "Search"
+		}
+		ink := pal.FgMute
+		if m.cockpitSearched() {
+			words = ckTrunc(strings.TrimSpace(st.Select+" "+st.agents.query), room)
+			ink = pal.Fg
+		}
+		c.text(sx+1, y, sx+sw, ckSeg{t: key + "  ", fg: pal.FgMute}, ckSeg{t: words, fg: ink})
 	}
 	ck.hits = append(ck.hits, ckHit{x0: sx, y0: top + y, x1: sx + sw, y1: top + y + 1, kind: ckHitAction, action: "search"})
 	if len(m.FederationHosts) == 0 || len(m.ckMachines()) < 2 {
@@ -1980,6 +1992,28 @@ func (m *OS) ckStripChip(l ckLook, r ckRow, cursor bool) (chip, art []ckSeg) {
 	return chip, art
 }
 
+func (m *OS) cockpitClearKey() string {
+	if step, _ := m.cockpitEscapeStep(); step == ckEscClear && !m.InboxSelecting() {
+		return m.inboxKey(config.ActionInboxEscape)
+	}
+	return ""
+}
+
+func (m *OS) cockpitSearchEmpty(message, back string) []string {
+	if m.InboxSelecting() {
+		return []string{"Press Enter to apply the search.", "Press Esc to cancel."}
+	}
+	edit := "Click the search field."
+	if key := m.inboxKey(config.ActionInboxSelect); key != "" {
+		edit = "Press " + key + " to change the search."
+	}
+	reset := "Clear the field and press Enter."
+	if key := m.cockpitClearKey(); key != "" {
+		reset = "Press " + key + " to clear the search."
+	}
+	return []string{message, edit + " " + reset + back}
+}
+
 func (m *OS) cockpitEmptyLines(rows []ckRow) []string {
 	st := &m.Inbox
 	for _, r := range rows {
@@ -1998,7 +2032,7 @@ func (m *OS) cockpitEmptyLines(rows []ckRow) []string {
 	case st.Filter == session.AttentionMail:
 		return []string{"No unread mail for you.", "m opens the mailbox, with every thread between agents too."}
 	case st.Select != "" || st.agents.query != "":
-		return []string{"No agent matches the search.", "/ changes the search. Clear the line and press enter to show everything."}
+		return m.cockpitSearchEmpty("No agent matches the search.", "")
 	case st.ck.chip > 0:
 		return []string{"No agent is in this state now.", "Click the count again, or press esc, to show every agent."}
 	case st.Filter != "" || st.ck.needsOnly:
@@ -2007,10 +2041,13 @@ func (m *OS) cockpitEmptyLines(rows []ckRow) []string {
 	if len(st.life.Snoozed) > 0 && !st.life.ShowSnoozed {
 		return []string{"Nothing needs you now.", m.inboxSnoozedNote()}
 	}
-	lines := []string{"No agents yet.",
-		"Start one with n, or run claude, codex or another agent in any pane. tuios finds it.",
+	start := "Click New agent."
+	if key := m.inboxKey(config.ActionInboxNewAgent); key != "" {
+		start = "Press " + key + " to open the New agent form."
+	}
+	return []string{"No agents yet.",
+		start + " You can also run claude, codex or another agent in any pane.",
 		"Agents on other machines show here after tuios hosts add."}
-	return lines
 }
 
 func (m *OS) drawCockpitEmpty(c *ckCanvas, l ckLook, y0, y1, top int, lines []string) {
@@ -2041,7 +2078,7 @@ func (m *OS) drawCockpitEmpty(c *ckCanvas, l ckLook, y0, y1, top int, lines []st
 	}
 	y++
 	bx := x
-	for _, b := range []struct{ key, label, action string }{{"n", "New agent", "new"}, {"", "Supported agents", "agents"}} {
+	for _, b := range []struct{ key, label, action string }{{m.inboxKey(config.ActionInboxNewAgent), "New agent", "new"}, {"", "Supported agents", "agents"}} {
 		x0 := bx
 		if b.key != "" {
 			bx = c.text(bx, y, 0, ckSeg{t: " " + b.key + " ", fg: pal.PillFg, bg: pal.Accent, attrs: ckBold})

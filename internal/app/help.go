@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/kitpanel"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 	kcell "tuios.dev/cell"
@@ -113,7 +114,7 @@ func GetHelpCategories(registry *config.KeybindRegistry, s *config.Settings) []H
 		},
 		{
 			Name:     "Prefix",
-			Bindings: generatePrefixBindings(registry, s),
+			Bindings: generatePrefixBindings(registry),
 		},
 	}
 
@@ -136,18 +137,48 @@ func GetHelpCategories(registry *config.KeybindRegistry, s *config.Settings) []H
 // out of the Agents section, since each would do what an unbound key does.
 func (m *OS) HelpCategories() []HelpCategory {
 	cats := GetHelpCategories(m.KeybindRegistry, &m.Settings)
+	if m.Settings.Simple && slices.ContainsFunc(m.dockWorkspaceHits, func(h dockWorkspaceHit) bool { return h.Workspace == 0 }) {
+		for i := range cats {
+			if cats[i].Name == "Mouse" {
+				appendHelpBinding(&cats[i].Bindings, []string{"click + beside the tabs"}, "Open a new tab", "Mouse")
+			}
+		}
+	}
 	if !m.agentsOn() {
 		cats = withoutAgentHelp(cats)
 	}
-	if !m.agentsSeen() {
-		return sortx.DeleteFunc(cats, func(c HelpCategory) bool { return c.Name == HelpCategoryAgents })
+	if m.Settings.Simple && m.HelpSearchMode {
+		query := strings.ToLower(m.HelpSearchQuery())
+		if strings.Contains(query, "tab") || strings.Contains(query, "workspace") {
+			cats = append(cats, m.helpTabKeys(query))
+		}
 	}
-	if !m.agentsPageAvailable() {
+	if !m.agentsSeen() {
+		cats = sortx.DeleteFunc(cats, func(c HelpCategory) bool { return c.Name == HelpCategoryAgents })
+	} else if !m.agentsPageAvailable() {
 		for i := range cats {
 			if cats[i].Name == HelpCategoryAgents {
 				cats[i].Bindings = sortx.DeleteFunc(slices.Clone(cats[i].Bindings), func(b HelpBinding) bool {
 					return b.Description == config.ActionDescriptions()["prefix_agents_settings"]
 				})
+			}
+		}
+	}
+	if !m.IsDaemonSession {
+		for _, cat := range cats {
+			if cat.Name != "Prefix" {
+				continue
+			}
+			for i, b := range cat.Bindings {
+				switch b.Action {
+				case "prefix_detach":
+					cat.Bindings[i].Description = "Enter window mode"
+					if m.WindowModeOff() {
+						cat.Bindings[i].Description = "Window mode is off"
+					}
+				case "prefix_quit":
+					cat.Bindings[i].Description = "Quit tuios and close all panes"
+				}
 			}
 		}
 	}
@@ -317,12 +348,15 @@ func generateCategoryBindings(registry *config.KeybindRegistry, categoryName str
 }
 
 func generateWorkspaceBindings(registry *config.KeybindRegistry, s *config.Settings) []HelpBinding {
-	bindings := []HelpBinding{}
+	bindings := generateCategoryBindings(registry, "Workspaces", []string{"new_workspace", "next_workspace", "prev_workspace", "last_workspace"})
 	presses := config.PressesByAction(registry)
 
 	for i := 1; i <= 9; i++ {
 		action := fmt.Sprintf("switch_workspace_%d", i)
 		keys := presses[action]
+		if len(presses["prefix_workspace"]) > 0 {
+			keys = slices.Concat(keys, presses[fmt.Sprintf("workspace_prefix_switch_%d", i)])
+		}
 		if len(keys) > 0 {
 			bindings = append(bindings, HelpBinding{
 				Action:      action,
@@ -771,7 +805,7 @@ func FixedKeyGroups(leader string) []FixedKeyGroup {
 	}
 }
 
-func generatePrefixBindings(registry *config.KeybindRegistry, s *config.Settings) []HelpBinding {
+func generatePrefixBindings(registry *config.KeybindRegistry) []HelpBinding {
 	bindings := []HelpBinding{}
 
 	prefixActions := []string{
@@ -782,7 +816,7 @@ func generatePrefixBindings(registry *config.KeybindRegistry, s *config.Settings
 		"prefix_select_6", "prefix_select_7", "prefix_select_8", "prefix_select_9",
 		"prefix_toggle_tiling", "prefix_workspace", "prefix_minimize",
 		"prefix_window", "prefix_detach", "prefix_close_session", "prefix_selection",
-		"toggle_help", "prefix_quit", "prefix_fullscreen", "open_settings",
+		"toggle_help", "prefix_quit", "prefix_fullscreen", "open_settings", "prefix_keybinds", "nest",
 		"split_horizontal", "split_vertical", "rotate_split",
 		"equalize_splits", "prefix_layout",
 		"prefix_scrollback", "prefix_screenshot", "command_palette", "prefix_session_switcher",
@@ -794,28 +828,18 @@ func generatePrefixBindings(registry *config.KeybindRegistry, s *config.Settings
 		"hints", "hints_all_panes", "display_panes", "pick_path", config.ActionCopyModeSearchForward, config.ActionCopyModeSearchBackward,
 	}
 
-	for _, action := range prefixActions {
-		keys := registry.GetKeys(action)
-		if len(keys) == 0 {
-			continue
+	leader := cmp.Or(registry.GetConfig().Keybindings.LeaderKey, config.DefaultLeaderKey)
+	for _, b := range generateCategoryBindings(registry, "Prefix Commands", prefixActions) {
+		var chords []string
+		for _, key := range b.Keys {
+			if strings.HasPrefix(key, leader+" ") {
+				chords = append(chords, key)
+			}
 		}
-
-		desc := config.ActionDescriptions()[action]
-		if desc == "" {
-			desc = formatActionName(action)
+		if len(chords) > 0 {
+			b.Keys = chords
+			bindings = append(bindings, b)
 		}
-
-		prefixedKeys := []string{}
-		for _, key := range keys {
-			prefixedKeys = append(prefixedKeys, s.LeaderKey+", "+key)
-		}
-
-		bindings = append(bindings, HelpBinding{
-			Action:      action,
-			Keys:        prefixedKeys,
-			Description: desc,
-			Category:    "Prefix Commands",
-		})
 	}
 
 	return bindings
@@ -832,6 +856,16 @@ func formatActionName(action string) string {
 	return strings.Join(parts, " ")
 }
 
+var helpPaneNames = map[string][]string{
+	"new_window":           {"New pane", "Open pane", "Open a pane"},
+	"close_window":         {"Close pane", "Close a pane"},
+	"prefix_rename_window": {"Rename pane"},
+	"prefix_next_window":   {"Next pane", "Switch panes"},
+	"prefix_prev_window":   {"Previous pane"},
+	"prefix_fullscreen":    {"Zoom pane", "Zoom a pane"},
+	"minimize_window":      {"Minimize pane"},
+}
+
 // SearchBindings ranks every binding whose description, keys or action name
 // matches the query, best match first.
 //
@@ -839,13 +873,32 @@ func formatActionName(action string) string {
 // binding be appended twice when its keys and its action both matched, and
 // gave no way to say which of three independent hits was the better one.
 func SearchBindings(query string, categories []HelpCategory) []HelpBinding {
+	if leader, rest, ok := strings.Cut(query, " "); ok && strings.Contains(leader, "+") {
+		query = strings.ToLower(leader) + " " + rest
+	}
 	if query == "" {
 		return []HelpBinding{}
 	}
 
-	bindings := []HelpBinding{}
+	var bindings []HelpBinding
+	listed := make(map[string]bool)
+	term := strings.ToLower(query)
 	for _, category := range categories {
-		bindings = append(bindings, category.Bindings...)
+		for _, b := range category.Bindings {
+			if b.Category == "Prefix Commands" && listed[b.Action] {
+				continue
+			}
+			if b.Category != HelpCategorySidebar {
+				for _, name := range helpPaneNames[b.Action] {
+					if strings.Contains(strings.ToLower(name), term) {
+						b.Description = name
+						break
+					}
+				}
+			}
+			bindings = append(bindings, b)
+			listed[b.Action] = true
+		}
 	}
 
 	var m fuzzy.Matcher
@@ -854,11 +907,17 @@ func SearchBindings(query string, categories []HelpCategory) []HelpBinding {
 		return b.Description + " " + strings.Join(b.Keys, " ") + " " + b.Action
 	})
 
-	results := make([]HelpBinding, len(hits))
-	for i, h := range hits {
-		results[i] = bindings[h.Index]
+	var exact, results []HelpBinding
+	for _, h := range hits {
+		b := bindings[h.Index]
+		if slices.Contains(b.Keys, query) {
+			b.Keys = []string{query}
+			exact = append(exact, b)
+			continue
+		}
+		results = append(results, b)
 	}
-	return results
+	return append(exact, results...)
 }
 
 const (
@@ -895,6 +954,39 @@ func helpTabLabel(name string) string {
 	return name
 }
 
+func (m *OS) helpTabKeys(query string) HelpCategory {
+	rows := HelpCategory{Name: "Tabs"}
+	word := "tab"
+	if strings.Contains(query, "workspace") {
+		word = "workspace"
+	}
+	keys := config.PressesByAction(m.KeybindRegistry)
+	appendHelpBinding(&rows.Bindings, keys["prefix_workspace_switcher"], "Switch "+word+"s", rows.Name)
+	add := func(ws int, label string) {
+		if ws == 0 || m.newWorkspaceSlot(ws) != ws {
+			return
+		}
+		var chords []string
+		if len(keys["prefix_workspace"]) > 0 {
+			chords = keys[fmt.Sprintf("workspace_prefix_switch_%d", ws)]
+		}
+		if len(chords) == 0 {
+			chords = keys[fmt.Sprintf("switch_workspace_%d", ws)]
+		}
+		appendHelpBinding(&rows.Bindings, chords, fmt.Sprintf("%s %s %d", label, word, m.workspaceDisplayNumber(ws)), rows.Name)
+	}
+	tabs := m.occupiedWorkspaces()
+	if i := slices.Index(tabs, m.dockWorkspace()); i >= 0 && len(tabs) > 1 {
+		add(tabs[(i+1)%len(tabs)], "Next")
+		add(tabs[(i+len(tabs)-1)%len(tabs)], "Previous")
+	} else if query == "next "+word || query == "previous "+word {
+		add(m.nextFreeWorkspace(), "No "+query+". Open")
+		return rows
+	}
+	add(m.nextFreeWorkspace(), "New")
+	return rows
+}
+
 func (m *OS) renderHelpPanel() (string, overlay.Geometry, []overlayRowHit) {
 	content, geo := m.RenderHelpMenu()
 	return content, geo, nil
@@ -903,6 +995,9 @@ func (m *OS) renderHelpPanel() (string, overlay.Geometry, []overlayRowHit) {
 func (m *OS) helpPaneActions(width int) string {
 	var actions string
 	for _, a := range []struct{ action, label string }{{"split_vertical", "Split"}, {"swap_left", "Swap left"}, {"resize_pane_left_5", "Resize left"}, {"prefix_detach", "Detach"}} {
+		if a.action == "prefix_detach" && !m.IsDaemonSession {
+			continue
+		}
 		key := m.afterPrefix(a.action)
 		if key == "" {
 			continue
@@ -917,11 +1012,45 @@ func (m *OS) helpPaneActions(width int) string {
 	return actions
 }
 
+func (m *OS) helpSearchStart() []HelpBinding {
+	leader := cmp.Or(m.KeybindRegistry.GetConfig().Keybindings.LeaderKey, config.DefaultLeaderKey)
+	var bindings []HelpBinding
+	for _, item := range []struct{ action, label string }{
+		{"new_window", "Open a pane"},
+		{"prefix_next_window", "Go to the next pane"},
+		{"prefix_fullscreen", "Zoom a pane or restore its size"},
+		{"close_window", "Close a pane"},
+		{"prefix_detach", "Detach and keep programs running"},
+	} {
+		if item.action == "prefix_detach" && !m.IsDaemonSession {
+			continue
+		}
+		if key := m.afterPrefix(item.action); key != "" {
+			bindings = append(bindings, HelpBinding{
+				Action: item.action, Keys: []string{leader + " " + key}, Description: item.label,
+			})
+		}
+	}
+	return bindings
+}
+
 // RenderHelpMenu renders the keybindings overlay on the kit panel.
 func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 	categories := m.HelpCategories()
 	if len(categories) == 0 {
 		return "", overlay.Geometry{}
+	}
+	if m.HelpSearchMode && m.IsDaemonSession && m.agentsOn() && !m.Inbox.Unsupported {
+		if key := m.pressFor("prefix_inbox", ""); key != "" {
+			label := "Start an agent with the New agent button"
+			if create := m.inboxKey(config.ActionInboxNewAgent); create != "" {
+				key += " " + create
+				label = "Start a new agent"
+			}
+			categories = append(categories, HelpCategory{Name: HelpCategoryAgents, Bindings: []HelpBinding{
+				{Keys: []string{key}, Description: label, Category: HelpCategoryAgents},
+			}})
+		}
 	}
 
 	if m.HelpCategory < 0 {
@@ -941,12 +1070,20 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 
 	pal := m.overlayUI()
 	inSearch := m.HelpSearchMode
+	if inSearch && m.IsDaemonSession && m.Client == ClientLocal && m.AttachedHost == "" && serverscope.Name() == "" {
+		categories = append(categories, HelpCategory{Name: "Shell", Bindings: []HelpBinding{
+			{Keys: []string{"tuios attach NAME"}, Description: "Reattach to a session", Category: "Shell"},
+			{Keys: []string{"tuios ls"}, Description: "List session names", Category: "Shell"},
+		}})
+	}
 
 	var bindings []HelpBinding
 	showCategoryTag := false
 	var tabs []string
 	subtitle := ""
-	if inSearch {
+	if inSearch && m.helpSearch.String() == "" {
+		bindings = m.helpSearchStart()
+	} else if inSearch {
 		bindings = SearchBindings(m.helpSearch.String(), categories)
 		showCategoryTag = true
 	} else {
@@ -956,6 +1093,21 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 			tabs[i] = helpTabLabel(cat.Name)
 		}
 		subtitle = tmuxGlossary
+	}
+	if inSearch && !m.IsDaemonSession {
+		var reason string
+		switch strings.ToLower(strings.TrimSpace(m.HelpSearchQuery())) {
+		case "detach", "reattach":
+			reason = "You cannot detach in standalone mode."
+		case "new session":
+			reason = "New sessions need the daemon."
+		}
+		if reason != "" {
+			bindings = []HelpBinding{
+				{Description: reason},
+				{Description: "Run tuios without --standalone to use sessions."},
+			}
+		}
 	}
 
 	width, rows, hints := m.listOverlayLayout(&listOverlay{
@@ -1003,8 +1155,10 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 				msg = "No keybindings in this section"
 			}
 			hint := kit.Hint{Key: "?", Label: "close"}
-			if inSearch {
-				hint = kit.Hint{Key: "esc", Label: "clear"}
+			if inSearch && m.helpSearch.String() == "" {
+				msg = "Type a key or an action"
+			} else if inSearch {
+				hint = kit.Hint{Key: "ctrl+u", Label: "clear the search"}
 			}
 			kit.Empty{Title: msg, Hint: hint}.Draw(f, kcell.Rect{X: r.X, Y: r.Y, W: r.W, H: rows})
 			return
@@ -1054,7 +1208,7 @@ func helpHints(inSearch bool) []overlay.Hint {
 		return []overlay.Hint{
 			{Key: "type", Label: "filter"},
 			{Key: "↑↓", Label: "scroll"},
-			{Key: "esc", Label: "clear"},
+			{Key: "esc", Label: "back"},
 			{Key: "?", Label: "close"},
 		}
 	}

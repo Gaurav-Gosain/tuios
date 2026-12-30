@@ -801,7 +801,7 @@ func (m *OS) ckBoardEmptyLines() []string {
 		}
 		return []string{"The board lists only the cards on " + where + ".", "It does not list the cards on " + ckHostLabel(m.ckScope()) + ". " + back}
 	case st.Select != "" || st.agents.query != "":
-		return []string{"No card matches the search.", "/ changes the search. " + back}
+		return m.cockpitSearchEmpty("No card matches the search.", " "+back)
 	}
 	return []string{"No task cards yet.", "Add one with tuios task add. " + back}
 }
