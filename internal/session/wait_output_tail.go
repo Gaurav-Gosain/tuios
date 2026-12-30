@@ -20,7 +20,12 @@ type outputTail struct {
 	next      int64
 	carry     string
 	carryRows int64
+	wholeAt   time.Time
 }
+
+const outputTailWhole = 30 * time.Second
+
+func (t *outputTail) forget() { t.term = nil }
 
 type scrollbackTailTexter interface {
 	AppendScrollbackTextFrom(buf *strings.Builder, from int)
@@ -155,8 +160,8 @@ func (t *outputTail) read(p *PTY) string {
 	}
 	epoch, end := p.terminal.ScrollbackEpoch(), base+int64(p.terminal.ScrollbackLen())
 	from, carry := t.next, t.carry
-	if t.term != p.terminal || epoch != t.epoch || p.vtResizes != t.resizes || end < t.next || base > t.next-t.carryRows {
-		from, carry = base, ""
+	if t.term != p.terminal || epoch != t.epoch || p.vtResizes != t.resizes || end < t.next || base > t.next-t.carryRows || time.Since(t.wholeAt) >= outputTailWhole {
+		from, carry, t.wholeAt = base, "", time.Now()
 	}
 	var sb strings.Builder
 	sb.WriteString(carry)

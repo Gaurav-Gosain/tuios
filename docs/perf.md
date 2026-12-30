@@ -7830,7 +7830,8 @@ A history row never changes and keeps its number (`ScrollbackBase`), so the
 wait now remembers the last row it checked. The next check reads the rows
 after it and the screen. The wait reads the whole history again after a
 resize, a renumber (`ScrollbackEpoch`), a new emulator, or when rows it still
-needs are gone.
+needs are gone. As a guard it also does so when a check comes 30 seconds after
+the last whole read, and once before it reports a timeout.
 
 The result is the same as before for every pattern:
 

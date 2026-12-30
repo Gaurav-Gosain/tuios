@@ -1061,7 +1061,8 @@ func (d *Daemon) waitWindowOutput(ctx context.Context, sess *Session, pty *PTY, 
 	for {
 		select {
 		case <-ctx.Done():
-			if ctx.Err() == context.DeadlineExceeded && moved() && matches() {
+			tail.forget()
+			if ctx.Err() == context.DeadlineExceeded && (moved() || tail.partial) && matches() {
 				return waitMatched("window-output", matched), nil
 			}
 			return nil, verbErrParamVerb(ErrVerbTimeout, "timed out waiting for output matching "+pattern, "pattern", "capture-pane", "No output matched before the timeout. Capture the pane to see what it actually printed, then adjust the pattern or raise timeout.")

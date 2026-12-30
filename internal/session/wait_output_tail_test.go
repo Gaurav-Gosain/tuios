@@ -148,6 +148,33 @@ func TestOutputTailReadsRowsAResizeTookBack(t *testing.T) {
 
 // BenchmarkWaitOutputCheck is one check of a pending wait-for window-output
 // after a pane with a full history printed one line.
+// TestOutputTailReadsTheWholeHistoryAgain makes a tail miss a row and requires
+// the row back once the tail is old enough, and at once after forget, which
+// the wait calls before it reports a timeout.
+func TestOutputTailReadsTheWholeHistoryAgain(t *testing.T) {
+	term := vt.NewWithScrollback(40, 4, 100)
+	_, _ = term.Write([]byte("needle\r\n" + strings.Repeat("hay\r\n", 20)))
+	p := &PTY{terminal: term}
+	tail := newOutputTail("needle")
+	if !strings.Contains(tail.read(p), "needle") {
+		t.Fatal("the first read has no needle")
+	}
+	if strings.Contains(tail.read(p), "needle") {
+		t.Fatal("the second read went over the whole history")
+	}
+	tail.wholeAt = tail.wholeAt.Add(-outputTailWhole)
+	if !strings.Contains(tail.read(p), "needle") {
+		t.Fatal("an old tail did not read the whole history")
+	}
+	if strings.Contains(tail.read(p), "needle") {
+		t.Fatal("the read after it went over the whole history again")
+	}
+	tail.forget()
+	if !strings.Contains(tail.read(p), "needle") {
+		t.Fatal("a forgotten tail did not read the whole history")
+	}
+}
+
 func BenchmarkWaitOutputCheck(b *testing.B) {
 	for _, bc := range []struct{ name, pattern string }{
 		{"literal", "BUILD OK"}, {"fold", "(?i)build (ok|failed)"}, {"space", `tests:\s+\d+ passed`}, {"any", `(?s)BUILD.*OK`},
