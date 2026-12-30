@@ -12,6 +12,7 @@ func unwrapRows(term vt.Terminal, lines []string, first int, main bool) []string
 		return lines
 	}
 	sbLen, width := term.ScrollbackLen(), term.Width()
+	var savedWidths []int
 	alt := term.ActiveScreenIsAlt()
 	wrapped := func(abs int) (bool, bool) {
 		if abs < sbLen {
@@ -33,7 +34,18 @@ func unwrapRows(term vt.Terminal, lines []string, first int, main bool) []string
 		cur.WriteString(line)
 		if i < len(lines)-1 {
 			if w, padded := wrapped(first + i); w {
-				fill := width - ansi.StringWidth(line)
+				cols := width
+				if first+i < sbLen {
+					if savedWidths == nil {
+						savedWidths = make([]int, min(sbLen-first, len(lines)))
+						term.ScrollbackText(first, first+len(savedWidths), func(index, width int, _ []vt.TextCell) bool {
+							savedWidths[index-first] = width
+							return true
+						})
+					}
+					cols = savedWidths[i]
+				}
+				fill := cols - ansi.StringWidth(line)
 				if padded {
 					fill--
 				}

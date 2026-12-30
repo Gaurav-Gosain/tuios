@@ -332,3 +332,24 @@ func TestStreamSimpleLinesEdgeCases(t *testing.T) {
 		})
 	}
 }
+
+func TestStreamSimpleLinesWrappedRows(t *testing.T) {
+	for _, h := range []int{2, 9, 256} {
+		t.Run(fmt.Sprint(h), func(t *testing.T) {
+			fast, ref := vt.NewEmulator(10, h), vt.NewReferenceEmulatorForTest(10, h)
+			defer func() { _ = fast.Close() }()
+			defer func() { _ = ref.Close() }()
+			lines := strings.Repeat("0123456789  \r\n\x1b[31mred    red\x1b[m  plain\r\nshort\r\n", 300)
+			for _, e := range []*vt.Emulator{fast, ref} {
+				e.SetScrollbackMaxLines(64)
+				_, _ = fmt.Fprintf(e, "\x1b[%d;1H", h)
+				_, _ = e.WriteString(lines)
+				_, _ = e.WriteString("\x1b[3b")
+			}
+			diffAssertEqual(t, fast, ref, "after scroll")
+			fast.Resize(17, 8)
+			ref.Resize(17, 8)
+			diffAssertEqual(t, fast, ref, "after reflow")
+		})
+	}
+}

@@ -317,3 +317,14 @@ func FuzzFastPathDifferential(f *testing.F) {
 		runDifferentialStream(t, data, plan)
 	})
 }
+
+func TestASCIIWrapAtMargins(t *testing.T) {
+	fast, ref := vt.NewEmulator(12, 4), vt.NewReferenceEmulatorForTest(12, 4)
+	defer func() { _ = fast.Close() }()
+	defer func() { _ = ref.Close() }()
+	for _, data := range []string{"\x1b[?69h\x1b[3;10s\x1b[4;3H12345678", "abc", "\u0301\x1b[3b", "defghijklmnopqrst", "\x1b[?69l"} {
+		_, _ = fast.WriteString(data)
+		_, _ = ref.WriteString(data)
+		diffAssertEqual(t, fast, ref, data)
+	}
+}

@@ -646,7 +646,7 @@ func (e *Emulator) attachZeroWidth(content string) printOutcome {
 
 func (e *Emulator) printASCIIRun(run []byte) {
 	for len(run) > 0 {
-		if e.atPhantom || e.insertMode() || e.gsingle != 0 || e.charsets[e.gl] != nil || e.cb.CursorPosition != nil {
+		if e.insertMode() || e.gsingle != 0 || e.charsets[e.gl] != nil || e.cb.CursorPosition != nil {
 			e.handlePrint(rune(run[0]))
 			run = run[1:]
 			continue
@@ -654,6 +654,15 @@ func (e *Emulator) printASCIIRun(run []byte) {
 
 		x, y := e.scr.CursorPosition()
 		left, right := e.wrapMargins(x)
+		awm := e.autoWrapMode()
+		if e.atPhantom && awm {
+			e.noteSoftWrap(left, right)
+			e.index()
+			_, y = e.scr.CursorPosition()
+			x = left
+			right = min(right, e.scr.ScrollRegion().Max.X)
+			e.scr.cur.X = x
+		}
 		n := min(len(run), right-x)
 		if n <= 0 {
 			e.handlePrint(rune(run[0]))
@@ -685,7 +694,7 @@ func (e *Emulator) printASCIIRun(run []byte) {
 		nx := x + n
 		if nx >= right {
 			e.parkedX, e.parkedY = x+n-1, y
-			e.atPhantom = e.autoWrapMode()
+			e.atPhantom = awm
 			nx = right - 1
 		} else {
 			e.parkedX = -1

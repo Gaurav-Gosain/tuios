@@ -113,13 +113,14 @@ func validSimpleSGR(p []byte) (int, bool) {
 	return 0, false
 }
 
-func validSimpleLine(line []byte, width int) bool {
+func validSimpleLine(line []byte, width int) (int, bool) {
 	col := 0
+	hasTab := false
 	for k := 0; k < len(line); {
 		if n := asciiRunLen(line[k:]); n > 0 {
 			col += n
-			if col > width {
-				return false
+			if hasTab && col > width {
+				return 0, false
 			}
 			k += n
 			continue
@@ -127,8 +128,9 @@ func validSimpleLine(line []byte, width int) bool {
 		b := line[k]
 		if b == ansi.HT {
 			if col >= width {
-				return false
+				return 0, false
 			}
+			hasTab = true
 			next := ((col >> 3) + 1) << 3
 			if next >= width {
 				next = width - 1
@@ -140,56 +142,83 @@ func validSimpleLine(line []byte, width int) bool {
 		if b == ansi.ESC {
 			sz, ok := validSimpleSGR(line[k:])
 			if !ok {
-				return false
+				return 0, false
 			}
 			k += sz
 			continue
 		}
-		return false
+		return 0, false
 	}
-	return col <= width
+	if col <= width {
+		return 1, true
+	}
+	return (col + width - 1) / width, true
 }
 
-func firstSimpleLineEnd(p []byte, width int) (int, bool) {
+func firstSimpleLineEnd(p []byte, width int) (int, int, bool) {
 	nl := bytes.IndexByte(p, '\n')
 	if nl < 0 {
-		return len(p), false
+		return len(p), 0, false
 	}
-	if nl == 0 || p[nl-1] != '\r' || !validSimpleLine(p[:nl-1], width) {
-		return nl + 1, false
+	if nl == 0 || p[nl-1] != '\r' {
+		return nl + 1, 0, false
 	}
-	return nl + 1, true
+	r, ok := validSimpleLine(p[:nl-1], width)
+	if !ok {
+		return nl + 1, 0, false
+	}
+	return nl + 1, r, true
 }
 
-func scanSimpleLines(p []byte, width, height, firstEnd int) (int, int, int) {
-	var ring [256]int
-	ring[0] = 0
-	count := 1
+func scanSimpleLines(p []byte, width, height, firstEnd, firstRows int) (int, int, int) {
+	var ringPos [256]int
+	var ringRows [256]int
+	ringPos[0] = 0
+	ringRows[0] = firstRows
+	head, tail := 0, 1
+	tailPhys := firstRows
+	totalPhys := firstRows
 	pos := firstEnd
 	for pos < len(p) {
 		nl := bytes.IndexByte(p[pos:], '\n')
 		if nl < 0 {
-			if count < height {
+			if totalPhys < height {
 				return 0, 0, len(p)
 			}
 			break
 		}
 		lineEnd := pos + nl
-		if lineEnd == pos || p[lineEnd-1] != '\r' || !validSimpleLine(p[pos:lineEnd-1], width) {
-			if count < height {
+		if lineEnd == pos || p[lineEnd-1] != '\r' {
+			if totalPhys < height {
 				return 0, 0, lineEnd + 1
 			}
 			break
 		}
-		ring[count%height] = pos
-		count++
+		r, ok := validSimpleLine(p[pos:lineEnd-1], width)
+		if !ok {
+			if totalPhys < height {
+				return 0, 0, lineEnd + 1
+			}
+			break
+		}
+		ringPos[tail&255] = pos
+		ringRows[tail&255] = r
+		tail++
+		tailPhys += r
+		totalPhys += r
+		for tail-head > 1 && tailPhys-ringRows[head&255] >= height-1 {
+			tailPhys -= ringRows[head&255]
+			head++
+		}
 		pos = lineEnd + 1
 	}
-	if count < height {
+	if totalPhys < height {
 		return 0, 0, len(p)
 	}
-	splitIdx := (count - (height - 1)) % height
-	return count, ring[splitIdx], 0
+	if head == 0 {
+		return 0, 0, 0
+	}
+	return totalPhys, ringPos[head&255], 0
 }
 
 func appendWidth(buf []byte, width int) []byte {
@@ -226,11 +255,11 @@ func (e *Emulator) streamSimpleLines(p []byte) (int, int) {
 	h := len(g.rows)
 	w := g.width
 
-	firstEnd, ok := firstSimpleLineEnd(p, w)
+	firstEnd, firstRows, ok := firstSimpleLineEnd(p, w)
 	if !ok {
 		return 0, firstEnd
 	}
-	count, split, failEnd := scanSimpleLines(p, w, h, firstEnd)
+	count, split, failEnd := scanSimpleLines(p, w, h, firstEnd, firstRows)
 	if count < h || split == 0 {
 		return 0, failEnd
 	}
@@ -258,14 +287,33 @@ func (e *Emulator) streamSimpleLines(p []byte) (int, int) {
 			if len(line) > 0 {
 				lastByte = line[len(line)-1]
 			}
-			end := len(line)
-			for end > 0 && line[end-1] == ' ' {
-				end--
+			if len(line) <= w {
+				end := len(line)
+				for end > 0 && line[end-1] == ' ' {
+					end--
+				}
+				c := sb.tailChunk()
+				c.data = appendWidth(c.data, w)
+				c.data = append(c.data, line[:end]...)
+				sb.finishPush(c, 0)
+				continue
 			}
-			c := sb.tailChunk()
-			c.data = appendWidth(c.data, w)
-			c.data = append(c.data, line[:end]...)
-			sb.finishPush(c, 0)
+			for off := 0; off < len(line); off += w {
+				segEnd := min(off+w, len(line))
+				seg := line[off:segEnd]
+				var flag rowFlag
+				if segEnd < len(line) {
+					flag = rowWrapped
+				}
+				end := len(seg)
+				for end > 0 && seg[end-1] == ' ' {
+					end--
+				}
+				c := sb.tailChunk()
+				c.data = appendWidth(c.data, w)
+				c.data = append(c.data, seg[:end]...)
+				sb.finishPush(c, flag)
+			}
 			continue
 		}
 		var ch byte
@@ -309,40 +357,54 @@ func (e *Emulator) streamStyledLine(sb *Scrollback, line []byte, width int, curS
 		if n := asciiRunLen(line[k:]); n > 0 {
 			seg := line[k : k+n]
 			lastByte = seg[n-1]
-			if curStyle == (packedStyle{}) {
-				end := n
-				for end > 0 && seg[end-1] == ' ' {
-					end--
+			k += n
+			for len(seg) > 0 {
+				if col == width {
+					c.data = data
+					sb.finishPush(c, rowWrapped)
+					c = sb.tailChunk()
+					data = appendWidth(c.data, width)
+					emitted = packedStyle{}
+					pending = 0
+					col = 0
 				}
-				if end > 0 {
-					if emitted != (packedStyle{}) {
-						data = appendPackedStyle(data, packedStyle{})
-						emitted = packedStyle{}
+				take := min(len(seg), width-col)
+				chunk := seg[:take]
+				seg = seg[take:]
+				if curStyle == (packedStyle{}) {
+					end := take
+					for end > 0 && chunk[end-1] == ' ' {
+						end--
 					}
+					if end > 0 {
+						if emitted != (packedStyle{}) {
+							data = appendPackedStyle(data, packedStyle{})
+							emitted = packedStyle{}
+						}
+						if pending > 0 {
+							data = appendSpaces(data, pending)
+							pending = 0
+						}
+						data = append(data, chunk[:end]...)
+					}
+					pending += take - end
+				} else {
 					if pending > 0 {
+						if emitted != (packedStyle{}) {
+							data = appendPackedStyle(data, packedStyle{})
+							emitted = packedStyle{}
+						}
 						data = appendSpaces(data, pending)
 						pending = 0
 					}
-					data = append(data, seg[:end]...)
-				}
-				pending += n - end
-			} else {
-				if pending > 0 {
-					if emitted != (packedStyle{}) {
-						data = appendPackedStyle(data, packedStyle{})
-						emitted = packedStyle{}
+					if emitted != curStyle {
+						data = appendPackedStyle(data, curStyle)
+						emitted = curStyle
 					}
-					data = appendSpaces(data, pending)
-					pending = 0
+					data = append(data, chunk...)
 				}
-				if emitted != curStyle {
-					data = appendPackedStyle(data, curStyle)
-					emitted = curStyle
-				}
-				data = append(data, seg...)
+				col += take
 			}
-			col += n
-			k += n
 			continue
 		}
 		b := line[k]
