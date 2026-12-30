@@ -51,8 +51,10 @@ func (t *talk) sameMessage(x, y turn) bool {
 
 func (t *talk) messageAt() int {
 	m := &t.marks
-	if i := slices.Index(m.keys, m.current); i >= 0 {
-		return i
+	if m.current != "" {
+		if i := slices.Index(m.keys, m.current); i >= 0 {
+			return i
+		}
 	}
 	if t.list.AtEnd() {
 		return len(m.rows) - 1
@@ -96,7 +98,7 @@ func backInset() float32 {
 	return 0
 }
 
-func (a *App) messageMarks(t *talk, turns *ui.Memo[[]turn]) {
+func (a *App) messageMarks(t *talk, turns *ui.Memo[[]turn], sc *ui.ScrollState) {
 	c := ui.Current()
 	count := ui.NewMemo(func() int {
 		turns.Get()
@@ -149,14 +151,14 @@ func (a *App) messageMarks(t *talk, turns *ui.Memo[[]turn]) {
 					ui.ButtonBase().Label(label).OnClick(func() { step(side) }).IgnoreInput(true).
 						Style(s.Position(s.Absolute), s.Left(0), s.Width(marksWidth), s.Height(s.Percent(50)), s.Top(s.Percent(top*100)))
 				}
-				ui.Show(func() bool { return count.Get() >= marksLeast }, func() { a.markTrack(t, drag, count, height) })
+				ui.Show(func() bool { return count.Get() >= marksLeast }, func() { a.markTrack(t, drag, count, height, sc) })
 			})
 		})
 		a.markPreview(t, drag, count, size)
 	})
 }
 
-func (a *App) markTrack(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int], height func() float32) {
+func (a *App) markTrack(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int], height func() float32, sc *ui.ScrollState) {
 	var fineY float32
 	fineAt := -1
 	pick := func(x, y float32) {
@@ -185,7 +187,7 @@ func (a *App) markTrack(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int],
 		}
 		return t.messageAt()
 	}
-	ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(marksWidth), s.Height(s.Percent(100))).AccessHidden(true).
+	track := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(marksWidth), s.Height(s.Percent(100))).AccessHidden(true).
 		OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
 			case ui.PointerPress:
@@ -207,15 +209,30 @@ func (a *App) markTrack(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int],
 		Draw(func(p *ui.Painter, box ui.Rect) {
 			n, at := count.Get(), active()
 			shown := min(n, int(box.H/markSpacing))
+			dragging := drag.Get().on
 			for j := range shown {
-				w, thick, fg := float32(7), float32(2), tone.Text3
+				w, thick, fg := float32(6), float32(2), tone.Text3
+				if dragging {
+					w = 10
+				}
 				if at >= 0 && at*shown/n == j {
-					w, thick, fg = 13, 4, tone.Accent
+					w, thick, fg = 12, 4, tone.Accent
+					if dragging {
+						w = 24
+					}
 				}
 				y := box.Y + (float32(j)+.5)*box.H/float32(shown)
-				p.Fill(ui.Rect{X: box.X + box.W - 4 - w, Y: y - thick/2, W: w, H: thick}, fg, thick/2)
+				p.Fill(ui.Rect{X: box.X + box.W - 8 - w, Y: y - thick/2, W: w, H: thick}, fg, thick/2)
 			}
 		})
+	type markState struct {
+		count, index int
+		dragging     bool
+	}
+	ui.Watch(func() markState {
+		sc.Y()
+		return markState{count.Get(), active(), drag.Get().on}
+	}, func(_, _ markState) { track.Repaint() })
 }
 
 func (a *App) markPreview(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int], size ui.Reader[ui.Size]) {
@@ -228,12 +245,17 @@ func (a *App) markPreview(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int
 			}
 			return words
 		}
-		column(s.Position(s.Absolute), s.Right(backInset()+marksWidth), s.Width(280), s.Top(func() s.Length {
+		preview := column(s.Position(s.Absolute), s.Right(backInset()+marksWidth), s.Width(func() s.Length {
+			return s.Px(max(0, min(320, t.page().Width-backInset()-marksWidth-12)))
+		}), s.Padding(12, 16), s.Gap(4), s.Radius(20), raisedStyle).IgnoreInput(true)
+		bounds := preview.Size()
+		preview.Style(s.Top(func() s.Length {
 			h := size.Get().Height
 			track := min(h-12, max(88, float32(count.Get())*20))
-			return s.Px(max(6, min(h-112, (h-track)/2+drag.Get().y-50)))
-		}), s.Padding(12, 16), s.Gap(4), s.Radius(18), raisedStyle).IgnoreInput(true).Children(func() {
-			line(label, font.Small, tone.Accent).Style(s.FontFeatures("cv11, ss01, tnum"))
+			card := bounds.Get().Height
+			return s.Px(max(4, min(h-card-4, (h-track)/2+drag.Get().y-card/2)))
+		})).Children(func() {
+			line(label, font.Section, tone.Accent).Style(tabular)
 			txt(func() string {
 				a.on()
 				return t.messageWords(drag.Get().pick)

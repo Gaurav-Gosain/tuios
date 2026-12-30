@@ -20,6 +20,12 @@ const finishedShown = 8
 
 func (a *App) boardPage() {
 	t := &a.tasks
+	safe := ui.Current().SafeArea()
+	wide := func() bool {
+		in := safe.Get()
+		room := a.width() - in.Left - in.Right - railWidth - 2*margin
+		return a.wide() && room >= 3*columnMin*max(1, a.scale())+2*columnGap
+	}
 	tab := a.tab.Peek()
 	ui.Show(func() bool {
 		r, ok := a.top()
@@ -35,18 +41,18 @@ func (a *App) boardPage() {
 			Icon("chevron-left", 22, tone.Text)
 		})
 		scale, size, small, win := textScale(), textSize(font.Title), textSize(font.Sheet), ui.Current().Size()
-		txt("Board", font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6), s.Grow(1), s.NoShrink(a.wide), s.MinWidth(0), s.Basis(func() s.Length {
-			if a.wide() {
+		txt("Board", font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6), s.Grow(1), s.NoShrink(wide), s.MinWidth(0), s.Basis(func() s.Length {
+			if wide() {
 				return s.Auto
 			}
 			return s.Px(0)
 		}), s.FontSize(func() float32 {
-			if !a.wide() && (scale() >= hugeText || win.Get().Width < 350*scale()) {
-				return small()
+			if !wide() && (scale() >= hugeText || win.Get().Width < 350*scale()) {
+				return min(small(), size())
 			}
 			return size()
 		}))
-		ui.Show(a.wide, a.boardFilters, a.boardFilterButton)
+		ui.Show(wide, a.boardFilters, a.boardFilterButton)
 		iconButton("search", "Search", func() { a.Open(Route{Kind: routeActions, Title: "All actions"}, false) })
 	})
 	a.boardNotes()
@@ -73,9 +79,25 @@ func (a *App) boardPage() {
 	})
 	ui.Show(func() bool {
 		a.on()
-		return t.filter.Get() == (taskFilter{}) && view.Get().empty() && (a.tasksRead() || len(a.upMachines("")) == 0)
+		return t.filter.Get() == (taskFilter{}) && view.Get().empty() && (a.boardComplete() || len(a.upMachines("")) == 0)
 	}, a.noTasks, func() {
-		ui.Show(a.wide, func() { a.wideBoard(view) }, func() { a.narrowBoard(view) })
+		ui.Show(func() bool {
+			a.on()
+			if !view.Get().empty() {
+				return false
+			}
+			for _, m := range a.snap.Machines {
+				t := a.tasks.by[m.Name]
+				if m.Up() && (t == nil || !t.got && t.loading) {
+					return true
+				}
+			}
+			return false
+		}, func() {
+			column(s.Padding(12, margin), s.Grow(1)).Children(func() { waits("Loading cards", false) })
+		}, func() {
+			ui.Show(wide, func() { a.wideBoard(view) }, func() { a.narrowBoard(view) })
+		})
 	})
 	a.sheetAs(t.sheet, "Card", func() string {
 		a.on()
@@ -94,6 +116,27 @@ func (a *App) tasksRead() bool {
 		}
 	}
 	return true
+}
+
+func (a *App) boardComplete() bool {
+	a.on()
+	for _, m := range a.snap.Machines {
+		t := a.tasks.by[m.Name]
+		if !m.Up() || t == nil || !t.got || t.why != "" {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *App) columnCount(view *ui.Memo[boardView], col appui.Column) func() string {
+	return func() string {
+		n := len(view.Get()[col])
+		if n == 0 && !a.boardComplete() {
+			return "?"
+		}
+		return strconv.Itoa(n)
+	}
 }
 
 func (b boardView) empty() bool {
@@ -116,7 +159,11 @@ func (a *App) boardNotes() {
 			t := a.tasks.by[m.Name]
 			switch {
 			case t != nil && t.why != "":
-				out = append(out, t.why)
+				why := t.why
+				if !strings.Contains(why, m.Name) {
+					why = m.Name + " · " + why
+				}
+				out = append(out, why)
 			case !m.Up() && t != nil && len(t.cards) > 0:
 				out = append(out, m.Name+" does not answer. Its cards show as they were.")
 			case !m.Up():
@@ -142,7 +189,21 @@ func (a *App) boardNotes() {
 	})
 	ui.Show(func() bool { return len(notes.Get()) > 0 }, func() {
 		column(s.Gap(4), s.NoShrink(true), s.Padding(0, margin, 8, margin)).Children(func() {
+			failed := func() bool {
+				a.on()
+				for _, m := range a.snap.Machines {
+					if t := a.tasks.by[m.Name]; m.Up() && t != nil && t.why != "" {
+						return true
+					}
+				}
+				return false
+			}
 			a.manyInSheet(notes, "Cards that are missing or old", func(n int) string { return "Cards of " + itoa(n) + " machines are missing or old" }, func(n string) { txt(n, font.Line, tone.Text2) })
+			ui.Show(failed, func() {
+				button("Try again", lookPlain, func() {
+					a.change(func() { a.freshTasks(); a.readTasks() })
+				})
+			})
 		})
 	})
 }
@@ -179,7 +240,7 @@ func (a *App) noTasks() {
 		}), func() {
 			ui.Show(func() bool { a.on(); return len(a.upMachines("")) == 0 },
 				part("No machine answers now", "The board shows the cards when a machine answers.", func() { a.tryAgain(lookMain) }),
-				part("No cards yet", "Write down what you want done. Start an agent on it now or later.", func() { button("Add a card", lookMain, a.writeCard) }))
+				part("No cards yet", "Add a task. You can start an agent now or later.", func() { button("Add a card", lookMain, a.writeCard) }))
 		})
 }
 
@@ -193,7 +254,12 @@ func boardChip(label, harness string, on func() bool, fn func()) ui.Element {
 	if harness != "" {
 		label += " and its agents"
 	}
-	return tap(label, fn).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(44), s.PaddingX(16), s.Radius(22), s.Background(func() s.Color {
+	return tap(label, fn).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(touch), s.PaddingX(12), s.Radius(12), s.BorderWidth(1.5), s.BorderColor(func() s.Color {
+		if on() {
+			return tone.Accent
+		}
+		return s.Transparent
+	}), s.Background(func() s.Color {
 		if on() {
 			return tone.Fill2
 		}
@@ -258,6 +324,7 @@ func (a *App) boardFilters() {
 }
 
 func (a *App) boardFilterButton() {
+	size := ui.Current().Size()
 	f := a.tasks.filter
 	choices := ui.NewMemoFunc(a.filterChoices, slices.Equal)
 	open := ui.NewSignal(false)
@@ -270,9 +337,15 @@ func (a *App) boardFilterButton() {
 		return "All"
 	}
 	ui.Show(func() bool { return len(choices.Get()) > 0 }, func() {
-		tap(func() string { return "Show: " + name() }, func() { open.Set(true) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.MinHeight(48), s.Padding(0, 12, 0, 18), s.MarginRight(6), s.Radius(24), s.Background(tone.Fill), s.MaxWidth(150)).Children(func() {
-			line(name, font.Line, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
-			Icon("chevron-down", 16, tone.Text2)
+		tap(func() string { return "Show: " + name() }, func() { open.Set(true) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.MinHeight(48), s.PaddingX(12), s.MarginRight(4), s.Radius(12), s.Background(tone.Fill), s.MaxWidth(150)).Children(func() {
+			ui.Show(func() bool { return size.Get().Width < 300*a.scale() }, func() {
+				ui.Show(func() bool { return f.Get() != (taskFilter{}) }, func() {
+					Icon("layers", 20, tone.Accent)
+				}, func() { Icon("layers", 20, tone.Text2) })
+			}, func() {
+				line(name, font.Line, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+				Icon("chevron-down", 16, tone.Text2)
+			})
 		})
 	})
 	a.sheet(open, "Show", 0.78, func() {
@@ -331,7 +404,7 @@ func (a *App) dropsHere(col appui.Column) bool {
 
 const (
 	columnMin = 226
-	columnGap = 10
+	columnGap = 12
 )
 
 func (a *App) wideBoard(view *ui.Memo[boardView]) {
@@ -344,7 +417,7 @@ func (a *App) wideBoard(view *ui.Memo[boardView]) {
 	needs := func() bool { a.on(); return len(view.Get()[appui.ColNeedsYou]) > 0 }
 	columns := func() {
 		for col := range appui.Columns {
-			el := column(s.Width(width), s.NoShrink(true), s.Radius(22), s.BorderWidth(1), s.BorderColor(func() s.Color {
+			el := column(s.Width(width), s.NoShrink(true), s.Radius(20), s.BorderWidth(1), s.BorderColor(func() s.Color {
 				if a.dropsHere(col) {
 					return tone.Accent
 				}
@@ -356,14 +429,14 @@ func (a *App) wideBoard(view *ui.Memo[boardView]) {
 				return tone.Fill.Alpha(0.6)
 			})).Label(col.String()).Role(ui.RoleGroup)
 			a.takesCards(el, col).Children(func() {
-				row(s.Gap(8), s.Padding(16, 14, 10, 14), s.NoShrink(true)).Role(ui.RoleHeading).Children(func() {
+				row(s.Gap(8), s.Padding(16, 12, 12, 12), s.NoShrink(true)).Role(ui.RoleHeading).Children(func() {
 					if col == appui.ColNeedsYou {
 						ui.Show(needs, waitDot)
 					}
-					txt(col.String(), font.Header, tone.Text)
-					txt(func() string { return strconv.Itoa(len(view.Get()[col])) }, font.Line, tone.Text3)
+					txt(col.String(), font.Header, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+					txt(a.columnCount(view, col), font.Line, tone.Text2).Style(tabular)
 				})
-				a.columnCards(view, col, 10, 14)
+				a.columnCards(view, col, 8, 16)
 			})
 			if col == appui.ColNeedsYou {
 				reveal := func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) }
@@ -450,7 +523,7 @@ func (a *App) dropWords() string {
 func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column, large bool) ui.Element {
 	t := &a.tasks
 	on := func() bool { return t.col.Get() == int(col) }
-	count := func() string { return strconv.Itoa(len(view.Get()[col])) }
+	count := a.columnCount(view, col)
 	fg := func(plain, chosen s.Color) func() s.Color {
 		return func() s.Color {
 			switch {
@@ -467,15 +540,21 @@ func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column, large bool) 
 		share = 1.25
 	}
 	waits := func() bool { return col == appui.ColNeedsYou && len(view.Get()[col]) > 0 }
-	el := tap(func() string { return col.String() + ", " + count() }, func() { t.col.Set(int(col)) }).Role(ui.RoleTab).AccessSelected(on).
-		Style(columnStyle, s.Align(s.Center), s.Justify(s.Center), s.Gap(1), s.Grow(share), s.Basis(0), s.MinWidth(0), s.Shrink(1), s.MinHeight(56), s.PaddingY(6), s.Radius(18), s.Background(func() s.Color {
+	label := func() string {
+		if count() == "?" {
+			return col.String() + ", count unavailable"
+		}
+		return col.String() + ", " + count()
+	}
+	el := tap(label, func() { t.col.Set(int(col)) }).Role(ui.RoleTab).AccessSelected(on).
+		Style(columnStyle, s.Align(s.Center), s.Justify(s.Center), s.Gap(2), s.Grow(share), s.Basis(0), s.MinWidth(0), s.Shrink(1), s.MinHeight(56), s.PaddingY(8), s.Radius(12), s.Background(func() s.Color {
 			switch {
 			case a.dropsHere(col):
 				return tone.PrimBg
 			case on():
-				return tone.Fill2
+				return tone.Raised
 			}
-			return tone.Fill
+			return s.Transparent
 		}))
 	name := font.Tab
 	if large {
@@ -483,7 +562,15 @@ func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column, large bool) 
 		el.Style(s.Grow(0), s.Basis(s.Auto), s.NoShrink(true), s.PaddingX(16))
 	}
 	return a.takesCards(el, col).Children(func() {
-		row(s.Gap(6)).Children(func() {
+		row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Justify(s.Center)).IgnoreInput(true).Children(func() {
+			ui.Box().Style(s.Width(24), s.Height(3), s.Radius(2), s.Background(func() s.Color {
+				if on() && !a.dropsHere(col) {
+					return tone.Accent
+				}
+				return s.Transparent
+			}))
+		})
+		row(s.Gap(4)).Children(func() {
 			ui.Show(waits, waitDot)
 			txt(count, font.Name, tone.Text2).Style(s.FontWeight(600), s.TextColor(fg(tone.Text2, tone.Text)), s.FontFeatures("cv11, ss01, tnum"))
 		})
@@ -506,16 +593,16 @@ func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end 
 		return max(0, len(view.Get()[col])-finishedShown)
 	}
 	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
-		column(s.Gap(10), s.Padding(2, side, end, side)).Children(func() {
+		column(s.Gap(12), s.Padding(2, side, end, side)).Children(func() {
 			ui.For(list, func(v cardView) string { return v.key }, a.taskCard)
 			ui.Show(func() bool { return more() > 0 }, func() {
 				button(func() string { return "Show " + strconv.Itoa(more()) + " more" }, lookQuiet, func() { a.tasks.all.Set(true) })
 			})
-			ui.Show(func() bool { a.on(); return len(list.Get()) == 0 && col != appui.ColToDo && a.tasksRead() }, func() {
+			ui.Show(func() bool { a.on(); return len(list.Get()) == 0 && col != appui.ColToDo && a.boardComplete() }, func() {
 				txt(map[appui.Column]string{
 					appui.ColWorking:  "No agent is at work on a card.",
 					appui.ColNeedsYou: "Nothing needs you.",
-					appui.ColReview:   "Nothing to look at.",
+					appui.ColReview:   "No cards need review.",
 					appui.ColDone:     "Nothing is finished yet.",
 				}[col], font.Line, tone.Text3).Style(s.Padding(8, 4))
 			})
@@ -594,19 +681,19 @@ func (a *App) taskCard(v cardView) {
 }
 
 func (a *App) taskFace(v cardView) {
-	column(s.Padding(12, 14, 14, 16), s.Gap(2)).Children(func() {
-		column(s.PaddingRight(40), s.Gap(1)).Children(func() {
+	column(s.Padding(16), s.Gap(4)).Children(func() {
+		column(s.PaddingRight(32), s.Gap(4)).Children(func() {
 			txt(v.title, font.Name, tone.Text).Style(s.MaxLines(4))
 			line(v.where, font.Small, tone.Text3)
 		})
 		if v.agent != "" {
-			row(s.Gap(10), s.PaddingTop(10)).Children(func() {
+			row(s.Gap(12), s.PaddingTop(8)).Children(func() {
 				if v.to == (Route{}) {
-					tile(v.harness, 26, v.lamp, tone.Raised)
+					tile(v.harness, 32, v.lamp, tone.Raised)
 				} else {
-					a.tileOf(v.to, v.harness, 26, v.lamp, tone.Raised)
+					a.tileOf(v.to, v.harness, 32, v.lamp, tone.Raised)
 				}
-				line(v.agent, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
+				line(v.agent, font.Line, tone.Text).Style(s.FontWeight(500), s.Grow(1), s.Basis(0))
 				if v.since > 0 {
 					txt(func() string {
 						a.clock.Get()
@@ -616,7 +703,7 @@ func (a *App) taskFace(v cardView) {
 			})
 		}
 		if v.words != "" {
-			txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(2), s.PaddingTop(6))
+			txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(3), s.PaddingTop(4))
 		}
 	})
 }

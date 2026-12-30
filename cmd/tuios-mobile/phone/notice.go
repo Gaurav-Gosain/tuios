@@ -82,7 +82,7 @@ func (a *App) runUndo(n int) {
 	}()
 }
 
-var noticeStyle = s.Of(s.MinHeight(52), s.Radius(20), s.Background(tone.Text))
+var noticeStyle = s.Of(s.MinHeight(52), s.Radius(16), s.Background(tone.Text))
 
 func (a *App) notices() {
 	c := ui.Current()
@@ -99,13 +99,27 @@ func (a *App) notices() {
 		top, ok := a.top()
 		return ok && (top.Kind == routePane || top.Kind == routeSession) || !ok && a.tab.Get() == TabTerminal
 	}
-	high := func() bool { return talks() || stage() }
+	height := func() float32 { return size.Get().Height - safe.Get().Top - safe.Get().Bottom }
+	width := func() float32 { return size.Get().Width - safe.Get().Left - safe.Get().Right - a.pageLeft() }
+	overTitle := func() bool {
+		top, ok := a.top()
+		return ok && top.Kind == routeActions && a.keyboardUp() && height() < 220 && width() >= 400
+	}
+	high := func() bool {
+		return talks() || stage() || overTitle() || a.tab.Get() == TabHome && a.homeSplit() && fewLetters(width(), a.scale())
+	}
 	head := func() float32 {
+		if overTitle() {
+			return 0
+		}
 		if stage() {
 			if size.Get().Height-safe.Get().Bottom < 420 {
 				return 4
 			}
 			return 118
+		}
+		if !talks() {
+			return pageGap + 8
 		}
 		h := 72 * min(max(a.scale(), 1), 1.6)
 		if a.isWide() {
@@ -115,7 +129,15 @@ func (a *App) notices() {
 	}
 	ui.Show(func() bool { return a.note.Get().text != "" }, func() {
 		ui.Overlay(func() {
-			row(rises(), s.Position(s.Absolute), s.Left(func() s.Length { return s.Px(safe.Get().Left + a.pageLeft()) }), s.Right(0), s.Justify(s.Center), s.PaddingX(margin), s.Top(func() s.Length {
+			inset := func() float32 {
+				if overTitle() {
+					return 56 - margin
+				}
+				return 0
+			}
+			row(rises(), s.Position(s.Absolute), s.Left(func() s.Length {
+				return s.Px(safe.Get().Left + a.pageLeft() + inset())
+			}), s.Right(func() s.Length { return s.Px(safe.Get().Right) }), s.Justify(s.Center), s.PaddingX(margin), s.Top(func() s.Length {
 				if high() {
 					return s.Px(safe.Get().Top + head())
 				}
@@ -124,31 +146,53 @@ func (a *App) notices() {
 				if high() {
 					return s.Auto
 				}
-				room := safe.Get().Bottom + 20 + a.foot.Get()
+				gap := float32(20)
+				if a.keyboardUp() {
+					gap = 8
+				}
+				room := safe.Get().Bottom + gap + a.foot.Get()
 				if a.showsTabs() {
 					room += barRoom - 12
 				}
 				room += a.keysRoom()
 				return s.Px(room)
 			})).Children(func() {
-				row(noticeStyle, s.Gap(12), s.MaxWidth(520), s.Padding(4, 4, 4, 20), s.Grow(func() float32 {
-					if a.wide() {
-						return 0
-					}
-					return 1
-				})).Role(ui.RoleStatus).Children(func() {
-					txt(func() string { return a.note.Get().text }, font.Line, tone.Ground).Style(s.Shrink(1), s.Grow(1), s.PaddingRight(16))
-					ui.DynamicOn(func() notice { now := a.note.Get(); return notice{n: now.n, act: now.act} }, func(now notice) {
-						act := now.act
-						if act == "" {
-							return
-						}
-						tap(act, func() { a.runUndo(now.n) }).Style(s.PaddingX(18), s.Radius(16), s.Background(tone.Ground.Alpha(0.14)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							txt(act, font.Header, tone.Ground)
-						})
-					})
+				ui.DynamicOn(a.note.Get, func(now notice) {
+					a.noticeCard(now, func() float32 { return min(520, width()-inset()-2*margin) }, overTitle)
 				})
 			})
+		})
+	})
+}
+
+func (a *App) noticeCard(now notice, width func() float32, overTitle func() bool) {
+	c := ui.Current()
+	stack := func() bool { return now.act != "" && !overTitle() && fewLetters(width(), a.scale()) }
+	lines := func() int {
+		if overTitle() {
+			return 1
+		}
+		in := c.SafeArea().Get()
+		room := c.Size().Get().Height - in.Top - in.Bottom
+		return max(1, min(4, int(room/(3*font.Line.Line*a.scale()))))
+	}
+	row(noticeStyle, s.MaxWidth(func() s.Length { return s.Px(width()) }), s.Shrink(1), s.Dynamic(func() s.Attr {
+		if overTitle() {
+			return s.Of(s.Width(s.Fill), s.Gap(8), s.Padding(4, 4, 4, 12))
+		}
+		if stack() {
+			return s.Of(columnStyle, s.Width(s.Fill), s.Padding(4), s.Gap(4))
+		}
+		return s.Of(s.Gap(12), s.Padding(4, 4, 4, 16))
+	})).Role(ui.RoleStatus).Children(func() {
+		label := txt(now.text, font.Line, tone.Ground).Style(s.Shrink(1), s.MinWidth(0), s.Padding(8, 12, 8, 0))
+		label.Style(s.When(overTitle, s.MaxLines(1), s.Padding(0), s.Basis(0), s.Grow(1)))
+		if now.act == "" {
+			return
+		}
+		label.Style(s.When(stack, s.Padding(8, 12, 4, 12)), s.When(func() bool { return stack() && a.keyboardUp() }, s.Padding(4, 12, 0, 12)), s.MaxLines(lines))
+		tap(now.act, func() { a.runUndo(now.n) }).Style(s.Padding(4, 16), s.When(overTitle, s.PaddingY(0)), s.Radius(12), s.Background(tone.Ground.Alpha(0.14)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			txt(now.act, font.Header, tone.Ground)
 		})
 	})
 }

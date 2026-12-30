@@ -77,13 +77,18 @@ func (a *App) stepTop(least float32) func() float32 {
 }
 
 func (a *App) homeAlone() {
+	size, safe := ui.Current().Size(), ui.Current().SafeArea()
+	edge := func() bool {
+		w, in := size.Get(), safe.Get()
+		return a.pinned() && (w.Height-in.Top-in.Bottom < 640*a.scale() || w.Width-in.Left-in.Right < 360*a.scale())
+	}
 	a.scroll(false, func() {
 		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(16))).Children(func() {
 			ui.DynamicOn(a.reach.Get, func(now reach) {
 				switch now {
 				case reachNone:
 					a.homeOutbox()
-					a.connect()
+					a.connect(edge)
 				case reachIdle:
 					a.homeOutbox()
 					a.idle()
@@ -94,7 +99,7 @@ func (a *App) homeAlone() {
 			})
 		})
 	})
-	ui.Show(func() bool { return a.reach.Get() == reachNone }, func() { a.mainAtEdge(a.firstMachine) })
+	ui.Show(func() bool { return a.reach.Get() == reachNone && edge() }, func() { a.mainAtEdge(a.firstMachine) })
 }
 
 func (a *App) lead(title, words func() string) {
@@ -104,9 +109,13 @@ func (a *App) lead(title, words func() string) {
 	})
 }
 
-func (a *App) connect() {
-	a.lead(fixed("Connect a machine"), fixed("Your agents run on it. Here you see their work and answer their questions."))
-	a.connectSteps(a.pinned)
+func (a *App) connect(edge func() bool) {
+	ui.Show(a.simpleSteps, func() {
+		txt("Connect a machine", font.Title, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.6), s.PaddingBottom(12))
+	}, func() {
+		a.lead(fixed("Connect a machine"), fixed("Follow your agents and answer their questions from this device."))
+	})
+	a.connectSteps(edge)
 }
 
 func (a *App) connectUnder() {
@@ -139,26 +148,36 @@ func (a *App) firstMachine() {
 	}, lookMain, a.goTo(routePair, "Add a machine"))
 }
 
+func (a *App) simpleSteps() bool {
+	return a.scale() >= hugeText && a.width() < 420
+}
+
 func (a *App) connectSteps(edge func() bool) {
+	command := func() {
+		ui.Box().Style(s.Radius(12), s.Background(tone.Well), s.Padding(12, 16)).Children(func() {
+			mono("tuios pair", font.Command, tone.Text).Selectable()
+		})
+	}
 	card(func() {
-		column(s.Padding(20), s.Gap(20)).Children(func() {
-			pairStep("1", func() { txt("Open a terminal on the machine.", font.Body, tone.Text) })
-			pairStep("2", func() {
-				txt("Type this. It shows a code.", font.Body, tone.Text)
-				ui.Box().Style(s.Radius(12), s.Background(tone.Well), s.Padding(12, 16)).Children(func() {
-					mono("tuios pair", font.Body, tone.Text)
+		column(s.Padding(16), s.Gap(16)).Children(func() {
+			ui.Show(a.simpleSteps, func() {
+				txt("Run this in the machine’s terminal.", font.Line, tone.Text)
+				command()
+				a.scanStep()
+			}, func() {
+				pairStep("1", func() { txt("Open a terminal on the machine.", font.Body, tone.Text) })
+				pairStep("2", func() {
+					txt("Run this command to get a code.", font.Body, tone.Text)
+					command()
 				})
+				pairStep("3", a.scanStep)
 			})
-			pairStep("3", a.scanStep)
 		})
 	})
 	txt("No tuios there yet? Get it from tuios.dev.", font.Line, tone.Text2).Style(s.Padding(12, 4, 0, 4))
-	column(s.Gap(10), s.PaddingTop(24)).Children(func() {
+	column(s.Gap(8), s.PaddingTop(16)).Children(func() {
 		ui.Show(func() bool { return !edge() }, a.firstMachine)
-		if _, _, open, ok := a.tailscaleWay(); ok {
-			button(a.tailscaleName, lookPlain, open)
-		}
-		button("Type an address", lookQuiet, a.goTo(routeAdd, "Type an address"))
+		a.otherConnections()
 	})
 }
 
@@ -333,7 +352,7 @@ func (a *App) awayBut(shown func(Machine) bool) {
 					a.awayRows(rows, func() { open.Set(false) })
 				})
 				tap(words, func() { open.Set(true) }).Expanded(open.Get).Style(awayStyle).Children(func() {
-					Icon("circle-alert", 18, tone.Need)
+					Icon("wifi-off", 20, tone.Err)
 					column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 						line(words, font.Name, tone.Text).Style(tabular)
 						line(names, font.Line, tone.Text2)
@@ -375,7 +394,7 @@ func (a *App) awayOnes(shown func(Machine) bool) *ui.Memo[[]away] {
 	}, slices.Equal)
 }
 
-var awayStyle = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(10, 12, 10, 14), s.MinHeight(48), s.Radius(16), s.Background(tone.Fill))
+var awayStyle = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(12, 16), s.MinHeight(52), s.Radius(16), s.Background(tone.Fill))
 
 func (a *App) awayRow(w away, leave func()) ui.Element {
 	return tap(inWords(w.words, w.line), func() {
@@ -383,12 +402,12 @@ func (a *App) awayRow(w away, leave func()) ui.Element {
 		a.Open(Route{Kind: routeMachine, Machine: w.name, Title: w.name}, a.isWide())
 	}).Style(awayStyle).Children(func() {
 		if w.down {
-			Icon("circle-alert", 18, tone.Need)
+			Icon("wifi-off", 20, tone.Err)
 		} else {
 			ui.Spinner().Style(s.Size(s.Px(16)))
 		}
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-			line(w.words, font.Name, tone.Text)
+			txt(w.words, font.Name, tone.Text)
 			if w.line != "" {
 				txt(w.line, font.Line, tone.Text2)
 			}

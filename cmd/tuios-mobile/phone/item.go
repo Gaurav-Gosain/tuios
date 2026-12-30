@@ -65,11 +65,21 @@ func (a *App) itemBody(r Row, mail itemMail) {
 			code(t.Quote)
 		}
 	}
-	for _, p := range t.Points {
-		txt(p, font.Body, tone.Text2)
+	details := func() {
+		for _, p := range t.Points {
+			txt(p, font.Body, tone.Text2)
+		}
+		for _, w := range t.Warnings {
+			txt(w, font.Body, tone.Err)
+		}
 	}
-	for _, w := range t.Warnings {
-		txt(w, font.Body, tone.Err)
+	if r.Item != nil && r.Item.Access != nil && len(t.Points)+len(t.Warnings) > 0 {
+		column(s.Gap(8)).Children(func() {
+			txt("Access for "+r.Name()+" on "+r.Machine, font.Header, tone.Text)
+			details()
+		})
+	} else {
+		details()
 	}
 	failed := r.State == dc.AgentErrored || r.Item != nil && r.Item.Kind == dc.AttentionErrored
 	if r.Agent != nil && failed {

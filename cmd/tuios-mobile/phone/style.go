@@ -59,10 +59,10 @@ func themeOf(grey, dark bool) *ui.Theme {
 var font = struct {
 	Title, Card, Sheet, Empty, Name, Body, Button, Line, Section, Small, Tab, Header, Command appui.Font
 }{
-	Title: appui.PhoneType.Title, Card: appui.Font{Size: 25, Line: 31, Weight: 600}, Sheet: appui.Font{Size: 22, Line: 28, Weight: 600},
+	Title: appui.PhoneType.Title, Card: appui.Font{Size: 22, Line: 28, Weight: 600}, Sheet: appui.Font{Size: 22, Line: 28, Weight: 600},
 	Empty: appui.Font{Size: 30, Line: 36, Weight: 400}, Name: appui.PhoneType.RowName, Body: appui.Font{Size: 17, Line: 25, Weight: 400},
 	Button: appui.PhoneType.Button, Line: appui.PhoneType.RowLine, Section: appui.PhoneType.Section, Small: appui.PhoneType.Meta,
-	Tab: appui.Font{Size: 11, Line: 14, Weight: 500}, Header: appui.Font{Size: 17, Line: 22, Weight: 600}, Command: appui.PhoneType.Command,
+	Tab: appui.Font{Size: 12, Line: 15, Weight: 500}, Header: appui.Font{Size: 17, Line: 22, Weight: 600}, Command: appui.PhoneType.Command,
 }
 
 const touch = 44

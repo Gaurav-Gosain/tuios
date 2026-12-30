@@ -10,7 +10,13 @@ import (
 func (a *App) homeProjects() {
 	open := ui.NewSignal(false)
 	to := func(r Route) { a.Open(r, a.isWide()) }
-	a.homePage(fixed("Projects"), nil, func() { a.questionsPill(open) }, func() {
+	title := func() string {
+		if a.width() < 360*a.scale() || a.hasList() && a.listWidth() < 360*a.scale() {
+			return "Home"
+		}
+		return "Home · Projects"
+	}
+	a.homePage(title, nil, func() { a.questionsPill(open) }, func() {
 		a.projectList(func() bool { return false }, nil, to)
 		a.homeNotices()
 	})

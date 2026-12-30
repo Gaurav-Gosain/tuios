@@ -223,8 +223,9 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	pad := min(float32(termPad), max(0, (rect.H-termLine*size-1)/2))
 	ps.fitRows = int((rect.H + h + lift - 2*pad) / (termLine * size))
 	whole := rect
-	if over := max(0, ui.Untrack(func() float32 { return v.a.covered(v.r) })-termPad/2); rect.H-over > 2*termPad+termLine*size {
+	if over := max(0, ui.Untrack(func() float32 { return v.a.covered(v.r) })-termPad/2); over > 0 && rect.H-over > termLine*size+1 {
 		rect.Y, rect.H = rect.Y+over, rect.H-over
+		pad = min(pad, (rect.H-termLine*size-1)/2)
 	}
 	fill := avail / (w10 * termSize * float32(f.Cols))
 	if ps.grow {
@@ -255,6 +256,16 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 			end = min(end, max(fit, f.Cursor.Y+max(1, fit/2)))
 		}
 		ps.view.auto = float32(end - fit)
+		if v.find.at != nil && !back {
+			for i, line := range f.Lines {
+				if line.SelFrom < line.SelTo {
+					if i < end-fit || i >= end {
+						ps.view.auto = float32(max(0, min(used-fit, i-fit/2)))
+					}
+					break
+				}
+			}
+		}
 		top := ps.view.now()
 		if back {
 			top = 0

@@ -54,8 +54,9 @@ func (a *App) stepFull(t *talk, key string, leave func()) {
 		steps := at.steps
 		if at.work != nil {
 			files, _, _ := changedFiles(at.work.steps)
-			a.fullHead(plural(len(files), "file changed", "files changed"), changedResult(at.work.steps), tone.Text2, "", leave)
-			a.changesFull(t, at.work.steps)
+			total := changedResult(at.work.steps)
+			a.fullHead(plural(len(files), "file changed", "files changed"), total, tone.Text2, "", leave)
+			a.changesFull(t, at.work.steps, total)
 			return
 		}
 		st := &steps[len(steps)-1]
@@ -68,7 +69,7 @@ func (a *App) stepFull(t *talk, key string, leave func()) {
 		switch {
 		case st.Diff != nil:
 			a.fullHead(f.words.String(), f.result, clr, "", leave)
-			a.changesFull(t, steps)
+			a.changesFull(t, steps, f.result)
 		case len(steps) > 1:
 			a.fullHead(f.words.String(), f.result, clr, "", leave)
 			a.readsFull(t, steps)
@@ -203,7 +204,7 @@ func selected(box ui.Element) string {
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
-func (a *App) changesFull(t *talk, steps []appui.Step) {
+func (a *App) changesFull(t *talk, steps []appui.Step, total string) {
 	var shown []appui.Step
 	for _, st := range steps {
 		if st.Diff != nil && st.Status != transcriptview.StatusError {
@@ -213,14 +214,17 @@ func (a *App) changesFull(t *talk, steps []appui.Step) {
 	box := column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Selectable()
 	box.Children(func() {
 		ui.List(shown, func(st appui.Step) string { return st.ID }, func(st appui.Step, _ ui.ListRow) {
-			column(s.PaddingBottom(18)).Children(func() {
-				row(s.Wrap(true), s.PaddingX(margin), s.MinHeight(touch), s.GapX(12)).Children(func() {
-					txt(stepFile(&st), font.Section, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
-					resultText(changedResult([]appui.Step{st}), tone.Text3).Style(s.NoShrink(true))
-					if at := a.filePath(t, stepFile(&st)); at != "" {
-						wellButton("Open", func() { a.openTalkFile(t, at) })
+			file := stepFile(&st)
+			column(s.PaddingBottom(16)).Children(func() {
+				row(s.Wrap(true), s.Justify(s.End), s.PaddingX(margin), s.MinHeight(touch), s.GapX(8)).Children(func() {
+					txt(file, font.Section, tone.Text).Style(s.Grow(1), s.MinWidth(0), s.PaddingY(4), s.TextAlign(s.Start))
+					if result := changedResult([]appui.Step{st}); len(shown) > 1 || result != total {
+						resultText(result, tone.Text3).Style(s.NoShrink(true))
 					}
-					wellButton("Review", func() { a.openChange(t.r, st.Diff, stepFile(&st)) })
+					if at := a.filePath(t, file); at != "" {
+						wellButton("Open", func() { a.openTalkFile(t, at) }).Description(file)
+					}
+					wellButton("Changes", func() { a.openChange(t.r, st.Diff, file) }).Description(file).Style(s.PaddingX(4), s.MarginRight(-4))
 				})
 				column().Selectable().Children(func() { diffWhole(st.Diff) })
 			})

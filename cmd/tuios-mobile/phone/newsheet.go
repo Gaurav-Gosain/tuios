@@ -17,17 +17,14 @@ import (
 
 var workFont = appui.Font{Size: 20, Line: 28, Weight: 400}
 
-const (
-	boxRadius  = 26
-	chipRadius = 15
-)
+const boxRadius = 20
 
 func (a *App) newSheet() {
 	a.offersWhile(a.newOpen.Get)
 	size, safe, tight, typing := ui.Current().Size(), ui.Current().SafeArea(), tightOver(), keyboardOver()
 	ui.DialogBase(a.newOpen, func(back, panel ui.Element) {
 		height := ui.NewSignal(float32(0))
-		radius := float32(28)
+		radius := float32(24)
 		if mobile.Current() == mobile.Cupertino {
 			radius = 14
 		}
@@ -43,7 +40,7 @@ func (a *App) newSheet() {
 				return 0
 			}
 			return 12
-		}), s.Radius(28), s.Background(tone.Sheet), s.Shadow(s.BoxShadow{Y: 12, Blur: 40, Color: s.RGBA(0, 0, 0, 0.25)}), overKeyboard(0.86))
+		}), s.Radius(24), s.Background(tone.Sheet), s.Shadow(s.BoxShadow{Y: 12, Blur: 40, Color: s.RGBA(0, 0, 0, 0.25)}), overKeyboard(0.86))
 		motion := a.comesFrom(ui.Untrack(size.Get))
 		if !ui.Untrack(a.inMiddle) {
 			y := ui.Untrack(size.Get).Height
@@ -246,6 +243,8 @@ func (a *App) newHead(v *ui.Memo[newView]) {
 func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall func() float32) (in *ui.TextAreaElement) {
 	const label = "What do you need done?"
 	f, work, small, tight := a.form, textSize(workFont), textSize(font.Body), tightOver()
+	size := ui.Current().Size()
+	compact := func() bool { return !typing() && (size.Get().Height < 680 || a.inMiddle() && a.scale() >= largeText) }
 	line := func() float32 {
 		if cramped() {
 			return small() * font.Body.Line / font.Body.Size
@@ -256,6 +255,8 @@ func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall fun
 		switch {
 		case cramped():
 			return 4, 4
+		case compact():
+			return 8, 4
 		case typing() && tight():
 			return 12, 8
 		}
@@ -281,7 +282,7 @@ func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall fun
 			return max(n, 1)*line() + 0.5
 		}
 		hold.Children(func() {
-			in = ui.TextAreaBase(f.text).Placeholder(label).Lines(3, 7)
+			in = ui.TextAreaBase(f.text).Placeholder(label).Lines(2, 7)
 			if f.card != nil {
 				in.OnChange(func() { f.edits++ })
 				var mark string
@@ -295,12 +296,15 @@ func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall fun
 					}
 				})
 			}
-			in.Label(label).Style(s.Padding(0, 18), face(workFont), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3), s.Dynamic(func() s.Attr {
+			in.Label(label).Style(s.Padding(0, 16), face(workFont), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3), s.Dynamic(func() s.Attr {
 				switch {
 				case cramped():
 					return s.Of(s.Height(max(44, whole())), s.NoShrink(true), face(font.Body))
 				case typing():
 					return s.Of(s.Height(whole()), s.NoShrink(true))
+				}
+				if compact() {
+					return s.Of(s.MinHeight(2*line()), s.MaxHeight(4*line()+0.5))
 				}
 				return s.Of(s.MinHeight(3*line()), s.MaxHeight(7*line()+0.5))
 			}))
@@ -332,20 +336,31 @@ func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall fun
 				a.startWork(v)
 			}
 		})
-		a.newExtras(v)
-		busy := func() bool { return v.Get().busy != "" }
-		if a.hasPlus() || a.Hooks.Dictate != nil {
-			ui.Show(func() bool { return !typing() }, func() {
-				row(s.Padding(0, 6, 6, 6)).Children(func() {
-					if a.hasPlus() {
-						iconButton("plus", "Add pictures or files", func() { a.plus(a.plusOfNew()) }).Disabled(busy)
-					}
-					if a.Hooks.Dictate != nil {
-						iconButton("mic", "Speak", a.askVoice).Disabled(busy)
-					}
-				})
-			})
+		inline := func() bool {
+			a.on()
+			return !typing() && len(f.pics) == 1 && len(f.files) == 0 && !v.Get().voice && size.Get().Width >= 360
 		}
+		column(s.Dynamic(func() s.Attr {
+			if inline() {
+				return s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.SpaceBetween))
+			}
+			return s.Of()
+		})).Children(func() {
+			column().Children(func() { a.newExtras(v) })
+			busy := func() bool { return v.Get().busy != "" }
+			if a.hasPlus() || a.Hooks.Dictate != nil {
+				ui.Show(func() bool { return !typing() }, func() {
+					row(s.Padding(0, 6, 6, 6)).Children(func() {
+						if a.hasPlus() {
+							iconButton("plus", "Add pictures or files", func() { a.plus(a.plusOfNew()) }).Disabled(busy)
+						}
+						if a.Hooks.Dictate != nil {
+							iconButton("mic", "Speak", a.askVoice).Disabled(busy)
+						}
+					})
+				})
+			}
+		})
 	})
 	return in
 }
@@ -447,8 +462,6 @@ func (a *App) startButton(v *ui.Memo[newView], brief bool, in *ui.TextAreaElemen
 
 func (a *App) newChoices(v *ui.Memo[newView]) {
 	column(s.PaddingBottom(16)).Children(func() {
-		section("Agent", "").Style(s.PaddingTop(14))
-		a.agentChips(v)
 		note := func() string {
 			n := v.Get()
 			switch {
@@ -459,7 +472,8 @@ func (a *App) newChoices(v *ui.Memo[newView]) {
 			}
 			return n.note
 		}
-		ui.Show(func() bool { return note() != "" }, func() { txt(note, font.Small, tone.Text3).Style(s.PaddingTop(8)) })
+		newSection("Agent", note)
+		a.agentChips(v)
 		out := func() string {
 			for _, r := range a.agentRows(v) {
 				if r.out && r.on {
@@ -471,11 +485,14 @@ func (a *App) newChoices(v *ui.Memo[newView]) {
 		ui.Show(func() bool { return out() != "" }, func() {
 			row(s.PaddingTop(8)).Children(func() { button("Sign in", lookPlain, func() { a.signIn(ui.Untrack(out)) }) })
 		})
-		section("Start in", "").Style(s.PaddingTop(14))
-		a.placeChips(v)
-		ui.Show(func() bool { return v.Get().Folder != "" }, func() {
-			txt(func() string { p := v.Get().place; return p.Machine + " · " + tilde(p.Folder) }, font.Small, tone.Text3).Style(s.PaddingTop(8))
+		newSection("Start in", func() string {
+			p := v.Get().place
+			if p.Folder == "" {
+				return ""
+			}
+			return p.Machine + " · " + tilde(p.Folder)
 		})
+		a.placeChips(v)
 		ui.Show(func() bool { return v.Get().canCopy }, func() {
 			ui.Box().Style(s.Height(8))
 			a.copySwitch(true)
@@ -483,16 +500,42 @@ func (a *App) newChoices(v *ui.Memo[newView]) {
 	})
 }
 
-func pickChip(label func() string, on func() bool, fn func()) ui.Element {
-	return tap(label, fn).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(9), s.MinHeight(44), s.MaxWidth(s.Percent(100)), s.NoShrink(false), s.Padding(6, 16), s.Radius(chipRadius), s.Background(func() s.Color {
-		if on() {
-			return tone.Fill2
-		}
-		return tone.Fill
-	}))
+func newSection(title string, detail func() string) {
+	row(s.Gap(8), s.Wrap(true), s.Justify(s.SpaceBetween), s.Padding(16, 0, 8, 0)).Children(func() {
+		txt(title, font.Section, tone.Text).Role(ui.RoleHeading)
+		ui.Show(func() bool { return detail() != "" }, func() {
+			txt(detail, font.Small, tone.Text2).Style(s.MaxWidth(s.Percent(100)))
+		})
+	})
 }
 
-func pickChips(content func()) { row(s.Gap(8), s.Wrap(true)).Children(content) }
+func (a *App) newChoicesStack() bool {
+	return a.scale() >= largeText && (!a.inMiddle() || a.lay.Get().Width < appui.Medium)
+}
+
+func (a *App) pickChip(label func() string, on func() bool, fn, content func()) {
+	tap(label, fn).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(48), s.Grow(1), s.MinWidth(0), s.Basis(func() s.Length {
+		if a.newChoicesStack() {
+			return s.Percent(100)
+		}
+		return s.Percent(46)
+	}), s.Padding(8, 12), s.Radius(14), s.BorderWidth(1.5), s.BorderColor(func() s.Color {
+		if on() {
+			return tone.Accent
+		}
+		return s.Transparent
+	}), s.Background(func() s.Color {
+		if on() {
+			return tone.Accent.Alpha(0.10)
+		}
+		return tone.Fill
+	})).Children(func() {
+		content()
+		ui.Show(on, func() { Icon("check", 18, tone.Accent) })
+	})
+}
+
+func pickChips(content func()) { row(s.Gap(8), s.Wrap(true), s.Align(s.Stretch)).Children(content) }
 
 func (a *App) agentChips(v *ui.Memo[newView]) {
 	rows := ui.NewMemoFunc(func() []agentRow {
@@ -504,12 +547,12 @@ func (a *App) agentChips(v *ui.Memo[newView]) {
 	}, slices.Equal)
 	pickChips(func() {
 		ui.For(rows, func(r agentRow) string { return r.harness }, func(r agentRow) {
-			pickChip(fixed(r.label()), func() bool { return r.on }, func() { a.chooseAgent(r.harness) }).Children(func() {
+			a.pickChip(fixed(r.label()), func() bool { return r.on }, func() { a.chooseAgent(r.harness) }, func() {
 				sign := tile(r.harness, 24, lampOff, tone.Sheet)
-				name := line(r.name, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+				name := txt(r.name, font.Button, tone.Text).Style(s.FontWeight(500), s.Grow(1), s.Basis(0), s.MinWidth(0))
 				if r.out {
-					sign.Style(s.Opacity(0.45))
-					name.Style(s.Opacity(0.55))
+					sign.Style(s.Opacity(0.65))
+					name.Style(s.TextColor(tone.Text2))
 				}
 				if r.bar && r.left < 0.1 {
 					txt(strconv.Itoa(int(r.left*100+0.5))+"%", font.Small, tone.Need)
@@ -535,13 +578,14 @@ func (a *App) placeChips(v *ui.Memo[newView]) {
 				}
 				return path.Base(p.Folder)
 			}
-			pickChip(fixed(path.Base(p.Folder)+", "+p.Machine+" · "+tilde(p.Folder)), func() bool { return v.Get().place == p }, func() { a.choosePlace(p) }).Children(func() {
+			a.pickChip(fixed(path.Base(p.Folder)+", "+p.Machine+" · "+tilde(p.Folder)), func() bool { return v.Get().place == p }, func() { a.choosePlace(p) }, func() {
 				Icon("folder", 18, tone.Text2)
-				line(name, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+				line(name, font.Button, tone.Text).TruncateMiddle().Style(s.FontWeight(500), s.Grow(1), s.Basis(0), s.MinWidth(0))
 			})
 		})
-		pickChip(fixed("Another folder"), func() bool { return false }, a.openPlaces).Children(func() {
-			txt("Another folder", font.Button, tone.Text2)
+		a.pickChip(fixed("Another folder"), func() bool { return false }, a.openPlaces, func() {
+			Icon("folder-plus", 18, tone.Text2)
+			txt("Another folder", font.Line, tone.Text2).Style(s.FontWeight(500), s.Grow(1), s.Basis(0), s.MinWidth(0))
 		})
 	})
 }
@@ -565,6 +609,15 @@ func (a *App) newFoot(v *ui.Memo[newView], start func(bool) ui.Element) {
 		return 4
 	})).Children(func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Left(-margin), s.Right(-margin), s.Top(-20), s.Height(20), ui.GradientFill(ui.LinearGradient{From: tone.Sheet.Alpha(0), To: tone.Sheet, Angle: 180})).IgnoreInput(true)
+		ui.Show(func() bool {
+			n := v.Get()
+			return a.newChoicesStack() && size.Get().Height >= 500 && n.ready && n.Folder != "" && !n.warns && !n.unplaced && !n.away && n.busy == "" && n.said == ""
+		}, func() {
+			row(s.Gap(8), s.PaddingBottom(4)).Children(func() {
+				Icon("folder", 18, tone.Text2)
+				pathLine(func() string { p := v.Get().place; return p.Machine + " · " + tilde(p.Folder) }, font.Small, tone.Text2).Style(s.Grow(1), s.MinWidth(0), s.Basis(0))
+			})
+		})
 		column(s.Gap(4)).Children(func() { a.newNotes(v, notesFoot) })
 		ui.Show(func() bool { return v.Get().away }, func() {
 			a.tryAgain(lookMain)
@@ -650,7 +703,8 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 		return w
 	}
 	short := func() float32 { return 24 + min(words(a.folderName(v)), 60*a.scale()) }
-	more := func() bool { return a.newBeside() || rest() >= 58+short()+plus+8 }
+	small := func() bool { return !a.inMiddle() && room() >= 288 && rest() < 58+short()+plus+8 }
+	more := func() bool { return a.newBeside() || small() || rest() >= 58+short()+plus+8 }
 	left := func() float32 {
 		if more() {
 			return rest() - plus - 8
@@ -675,7 +729,7 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 	}
 	compact := func() bool { return inline() && !where() }
 	gap := func() float32 {
-		if compact() || a.newBeside() {
+		if compact() || a.newBeside() || small() {
 			return 4
 		}
 		return 8
@@ -709,7 +763,12 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 		}, func() {
 			column(s.Gap(4)).Children(func() { a.newNotes(v, notesLine) })
 		})
-		row(s.Gap(gap), s.MarginX(-4)).Children(func() {
+		row(s.Gap(gap), s.MarginX(func() float32 {
+			if small() {
+				return -12
+			}
+			return -4
+		})).Children(func() {
 			ui.Show(func() bool { return !hasHead() }, func() {
 				ui.Show(f.choosing, func() { iconButton("chevron-left", "Back to the text", f.shut) }, func() {
 					iconButton("x", "Close", func() { a.newOpen.Set(false) })
@@ -728,6 +787,9 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 			ui.Show(copies, func() { a.copySwitch(false) })
 			ui.Box().Style(s.Grow(1), s.MarginLeft(func() float32 { return -gap() }))
 			start(true).Style(s.PaddingX(func() float32 {
+				if small() {
+					return 8
+				}
 				if a.newBeside() {
 					return 10
 				}
@@ -742,7 +804,7 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 	})
 }
 
-func (a *App) homeBox(v *ui.Memo[newView]) {
+func (a *App) homeBox(v *ui.Memo[newView], compact func() bool) {
 	f, full, big := a.form, a.homeRoom(), textSize(font.Button)
 	a.holdPlace()
 	words := func(t string) float32 { return float32(len([]rune(t))) * big() * 0.62 }
@@ -763,6 +825,9 @@ func (a *App) homeBox(v *ui.Memo[newView]) {
 	page, work := sheetRoom(), textSize(workFont)
 	apart := func() bool { return room()-beside < pillsNeed() }
 	short := func() bool {
+		if compact() && room() < least() {
+			return true
+		}
 		return apart() && page()-composerPills < 2*work()*workFont.Line/workFont.Size+composerPad
 	}
 	large := func() bool { return apart() && !short() }
@@ -776,9 +841,15 @@ func (a *App) homeBox(v *ui.Memo[newView]) {
 		return room()-beside >= pillsNeed()+46
 	}
 	named := func() bool { return !short() }
+	placeholder := func() string {
+		if a.scale() >= hugeText {
+			return "Your task"
+		}
+		return "Describe the work"
+	}
 	column(raisedStyle, s.Radius(boxRadius), s.Padding(6)).Children(func() {
 		in := roundText(func() *ui.TextAreaElement {
-			in := ui.TextAreaBase(f.text).Placeholder("Describe the work").Lines(1, 4)
+			in := ui.TextAreaBase(f.text).Placeholder(placeholder).Lines(1, 4)
 			in.Label("Describe the work").Style(s.PaddingX(14), face(workFont), s.MaxHeight(a.composerHeight(large, workFont)), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 			return in
 		})
@@ -791,7 +862,7 @@ func (a *App) homeBox(v *ui.Memo[newView]) {
 		in.OnSubmit(func() { a.startWork(v) })
 		a.newExtras(v)
 		pills := func() {
-			a.folderPill(v, named, chevrons, a.openPlaces)
+			a.folderPill(v, named, chevrons, a.openPlaces).Style(s.MinWidth(44))
 			a.agentPill(v, named, chevrons, func() { f.agents.Set(true) })
 		}
 		ui.Show(large, func() {
@@ -1076,15 +1147,17 @@ func (a *App) newNotes(v *ui.Memo[newView], at notesAt) {
 		})).Role(ui.RoleStatus)
 	}
 	denied := func() bool { n := v.Get(); return n.denied != "" && n.busy == "" && n.said == "" }
+	room := a.newRoom()
+	brief := func() bool { return at == notesLine && denied() && room() < 160*a.scale() }
 	allow := func() {
 		button(howToAllow, lookPlain, func() {
 			n := v.Peek()
 			a.offerAccess(n.Machine, appui.Grant{Missing: n.missing, Table: n.table})
-		})
+		}).Style(s.When(brief, s.Padding(4, 12), s.Grow(1)))
 	}
 	ui.Show(func() bool { return words() != "" }, func() {
 		row(s.Gap(8), s.PaddingBottom(below), s.Wrap(func() bool { return a.scale() >= largeText })).Children(func() {
-			says()
+			ui.Show(func() bool { return !brief() }, says)
 			ui.Show(denied, allow)
 		})
 	})
@@ -1120,7 +1193,7 @@ func choiceRow(icon string, name, words func() string, on func() bool, fn func()
 			return name() + ", " + w
 		}
 		return name()
-	}, fn).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.MinHeight(52), s.PaddingX(8), s.MarginX(-8), s.Radius(14), s.Disabled(s.Opacity(1))).Children(func() {
+	}, fn).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.MinHeight(52), s.PaddingX(8), s.MarginX(-8), s.Radius(12), s.Disabled(s.Opacity(1))).Children(func() {
 		ui.Box().Style(s.NoShrink(true), dimStyle).Children(func() { Icon(icon, 20, tone.Text2) })
 		scale := textScale()
 		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.GapX(10), s.Wrap(func() bool { return scale() >= largeText }), s.Justify(s.Start)).Children(func() {
@@ -1140,7 +1213,7 @@ func choiceRow(icon string, name, words func() string, on func() bool, fn func()
 			Icon("chevron-right", 18, tone.Text3)
 			return
 		}
-		ui.Show(on, func() { Icon("check", 20, tone.Text) })
+		ui.Show(on, func() { Icon("check", 20, tone.Accent) })
 	})
 	if on != nil {
 		el.AccessSelected(on)
@@ -1182,26 +1255,6 @@ func (a *App) copyWords() string {
 		return "Your files in " + path.Base(p.Folder) + " stay as they are"
 	}
 	return "The agent changes your files"
-}
-
-func switchFace(on func() bool) {
-	at := ui.AnimateTo(func() float32 {
-		if on() {
-			return 20
-		}
-		return 0
-	}, overSpring)
-	pick := func(yes, no s.Color) func() s.Color {
-		return func() s.Color {
-			if on() {
-				return yes
-			}
-			return no
-		}
-	}
-	ui.Box().Style(s.Width(48), s.Height(28), s.NoShrink(true), s.Radius(14), ui.Animate(colorMove), s.Background(pick(tone.PrimBg, tone.Fill2))).Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.Top(3), s.Left(3), ui.LivePose(ui.AnimatedPose{X: at}), s.Size(s.Px(22)), s.Radius(11), s.Background(pick(tone.PrimFg, tone.White)))
-	})
 }
 
 type agentRow struct {
@@ -1274,7 +1327,7 @@ func (a *App) agentChoice(r agentRow) {
 			if !r.out {
 				ui.Box().Style(s.Size(s.Px(20)), s.NoShrink(true)).Children(func() {
 					if r.on {
-						Icon("check", 20, tone.Text)
+						Icon("check", 20, tone.Accent)
 					}
 				})
 			}

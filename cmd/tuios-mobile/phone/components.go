@@ -18,10 +18,10 @@ const margin = appui.PhoneMargin
 
 var (
 	columnStyle = s.Of(s.Direction(s.Vertical), s.Align(s.Stretch))
-	raisedStyle = s.Of(s.Background(tone.Raised), s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Color: tone.Shadow}, s.BoxShadow{Y: 2, Blur: 6, Color: tone.Shadow.Alpha(0.5)}, s.BoxShadow{Y: 1, Color: tone.Edge, Inset: true}))
-	cardStyle   = s.Of(columnStyle, raisedStyle, s.Radius(appui.CardRadius), s.Overflow(s.Clip))
+	raisedStyle = s.Of(s.Background(tone.Raised), s.Shadow(s.BoxShadow{Y: 4, Blur: 12, Color: tone.Shadow.Alpha(0.55)}, s.BoxShadow{Y: 1, Blur: 3, Color: tone.Shadow.Alpha(0.4)}, s.BoxShadow{Y: 1, Color: tone.Edge, Inset: true}))
+	cardStyle   = s.Of(columnStyle, raisedStyle, s.Radius(20), s.Overflow(s.Clip))
 	pressStyle  = s.Of(s.Pressed(s.Background(tone.Fill2)), ui.Animate(colorMove))
-	dimStyle    = s.Disabled(s.Opacity(0.45))
+	dimStyle    = s.Disabled(s.Opacity(0.72))
 )
 
 func afterFrame(fn func()) {
@@ -44,6 +44,10 @@ func tap[V ui.StringValue](label V, fn func()) ui.Element {
 
 func iconButton(name, label string, fn func()) ui.Element {
 	return tap(label, fn).Style(s.Size(s.Px(48)), s.Radius(controlRadius), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		if name == "x" {
+			ui.Box().Style(s.Size(s.Px(32)), s.Radius(16), s.Background(tone.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(name, 18, tone.Text2) })
+			return
+		}
 		Icon(name, 22, tone.Text2)
 	})
 }
@@ -69,7 +73,7 @@ func (k look) colors() (bg, fg s.Color) {
 	return tone.PrimBg, tone.PrimFg
 }
 
-const controlRadius = 17
+const controlRadius = 16
 
 func button[V ui.StringValue](label V, k look, fn func()) ui.Element {
 	bg, fg := k.colors()
@@ -77,6 +81,8 @@ func button[V ui.StringValue](label V, k look, fn func()) ui.Element {
 		txt(label, font.Button, fg).Style(s.TextAlign(s.Center))
 	})
 	if k == lookMain {
+		inactive := s.LightDark(s.RGB(103, 103, 118), s.RGB(151, 151, 170))
+		el.DimDisabled(false).Style(s.Disabled(s.Opacity(1), s.Background(inactive)))
 		withMark(el, MarkMain)
 	}
 	return el
@@ -84,7 +90,7 @@ func button[V ui.StringValue](label V, k look, fn func()) ui.Element {
 
 func section[V ui.StringValue](label string, count V) ui.Element {
 	words := func() string { return strings.TrimSpace(wordsOf(label) + " " + wordsOf(count)) }
-	return row(s.Gap(6), s.Padding(24, 0, 8, 0)).Role(ui.RoleHeading).Label(words).Children(func() {
+	return row(s.Gap(8), s.Padding(24, 0, 8, 0)).Role(ui.RoleHeading).Label(words).Children(func() {
 		txt(label, font.Section, tone.Text2).AccessHidden(true)
 		txt(count, font.Section, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum")).ContentTransition(rolls).AccessHidden(true)
 	})
@@ -146,7 +152,7 @@ func fixed(v string) func() string { return func() string { return v } }
 
 func (it item) show() ui.Element {
 	if !it.First {
-		hairline(52)
+		hairline(48)
 	}
 	words := func() string {
 		w := it.Name()
@@ -158,14 +164,17 @@ func (it item) show() ui.Element {
 		}
 		return w
 	}
-	return tap(words, it.Tap).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.Padding(10, 14, 10, 18), s.MinHeight(56)).Children(func() {
+	return tap(words, it.Tap).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(10, 16), s.MinHeight(52)).Children(func() {
 		sign, name := tone.Text2, tone.Text
 		if it.Danger {
 			sign, name = tone.Err, tone.Err
 		}
 		Icon(it.Icon, 20, sign)
-		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
-			line(it.Name, font.Name, name)
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+			label := line(it.Name, font.Name, name).Style(s.FontWeight(500))
+			if it.Line == nil && it.Value == nil {
+				label.Style(s.MaxLines(3))
+			}
 			if it.Line != nil {
 				ui.Show(func() bool { return it.Line() != "" }, func() {
 					if it.Path {
@@ -177,7 +186,7 @@ func (it item) show() ui.Element {
 			}
 		})
 		if it.Value != nil {
-			line(it.Value, font.Line, tone.Text3)
+			line(it.Value, font.Line, tone.Text2).Style(s.MaxWidth(s.Percent(40)))
 		}
 		if it.Dot != nil {
 			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(it.Dot))
@@ -190,7 +199,7 @@ func (it item) show() ui.Element {
 
 func field(value *ui.Signal[string], hint, icon string) *ui.TextInputElement {
 	var in *ui.TextInputElement
-	box := row(s.MinHeight(48), s.NoShrink(true), s.Radius(24), s.Background(tone.Fill), s.PaddingLeft(16), s.Gap(10))
+	box := row(s.MinHeight(48), s.NoShrink(true), s.Radius(12), s.Background(tone.Fill), s.PaddingLeft(16), s.Gap(12))
 	overKeys(box)
 	box.Children(func() {
 		if icon != "" {
@@ -207,6 +216,33 @@ func field(value *ui.Signal[string], hint, icon string) *ui.TextInputElement {
 		})
 	})
 	return in
+}
+
+func switchFace(on func() bool) {
+	const (
+		width  = 52
+		height = 32
+		inset  = 3
+		thumb  = height - 2*inset
+	)
+	at := ui.AnimateTo(func() float32 {
+		if on() {
+			return width - height
+		}
+		return 0
+	}, overSpring)
+	pick := func(yes, no s.Color) func() s.Color {
+		return func() s.Color {
+			if on() {
+				return yes
+			}
+			return no
+		}
+	}
+	off := s.LightDark(s.RGB(125, 125, 137), s.RGB(137, 137, 151))
+	ui.Box().Style(s.Width(width), s.Height(height), s.NoShrink(true), s.Radius(height/2), ui.Animate(colorMove), s.Background(pick(tone.PrimBg, off))).Children(func() {
+		ui.Box().Style(s.Position(s.Absolute), s.Top(inset), s.Left(inset), ui.LivePose(ui.AnimatedPose{X: at}), s.Size(s.Px(thumb)), s.Radius(thumb/2), s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: tone.Shadow}), s.Background(pick(tone.PrimFg, tone.White)))
+	})
 }
 
 type mark struct {
@@ -277,7 +313,7 @@ func tileDone(harness string, size float32, state lamp, under s.Color, done time
 					checks(d, under, done)
 					return
 				}
-				ui.Box().Style(s.Size(s.Px(d)), s.Radius(d/2), s.Background(state.color()))
+				state.sign(d, under)
 			})
 		}
 	})
@@ -306,6 +342,32 @@ func (l lamp) color() s.Color {
 		return tone.Err
 	}
 	return tone.Text3
+}
+
+func (l lamp) sign(d float32, under s.Color) {
+	mark := ui.Box().Style(s.Size(s.Px(d)), s.Radius(d/2), s.Background(l.color()))
+	if l == lampOk {
+		return
+	}
+	mark.Draw(func(p *ui.Painter, r ui.Rect) {
+		x, y := r.X+d/2, r.Y+d/2
+		bar := func(at, length float32) {
+			w := max(1.25, d*0.14)
+			p.Fill(ui.Rect{X: x - w/2, Y: y + at*d, W: w, H: length * d}, under, w/2)
+		}
+		switch l {
+		case lampNeed:
+			bar(-0.31, 0.38)
+			bar(0.16, 0.15)
+		case lampErr:
+			h := d * 0.18
+			var cross ui.Path
+			cross.MoveTo(x-h, y-h).LineTo(x+h, y+h).MoveTo(x+h, y-h).LineTo(x-h, y+h).Cap(ui.RoundCap)
+			p.StrokePath(&cross, max(1.25, d*0.14), under)
+		case lampAway:
+			p.Fill(ui.Rect{X: x - d*0.22, Y: y - d*0.07, W: d * 0.44, H: d * 0.14}, under, d*0.07)
+		}
+	})
 }
 
 func lampOf(r Row) lamp {

@@ -17,6 +17,8 @@ import (
 
 type fileMenu struct {
 	title  string
+	source string
+	header func()
 	lines  int
 	body   func()
 	closed func()
@@ -54,7 +56,26 @@ func (f *filing) sheets() {
 		if h := ui.Untrack(size.Get).Height; m.lines > 0 && h > 0 {
 			tall = min(tall, (176+58*float32(m.lines))*max(1, ui.Untrack(f.a.scale))/h)
 		}
-		f.a.sheet(f.open, m.title, tall, m.body)
+		if m.header == nil {
+			f.a.sheet(f.open, m.title, tall, m.body)
+			return
+		}
+		f.a.sheetFrame(f.open, m.title, tall, func() bool { return false }, func(grow s.Attr, height *ui.Signal[float32]) {
+			top := row(s.NoShrink(true), s.Gap(func() float32 {
+				if size.Get().Width < 360 {
+					return 4
+				}
+				return 12
+			}), s.Padding(8, 8, 8, margin)).Children(func() {
+				m.header()
+				iconButton("x", "Close", f.hide).Style(s.AlignSelf(s.Start))
+			})
+			var under ui.Element
+			ui.ScrollView().Style(grow, s.MinHeight(0)).Children(func() {
+				under = column(s.Padding(8, margin, 24, margin), s.Gap(12)).Children(m.body)
+			})
+			ui.Watch(func() float32 { return top.Size().Get().Height + under.Size().Get().Height }, func(v, _ float32) { height.Set(v) })
+		})
 	})
 }
 
@@ -65,7 +86,7 @@ type fileChoice struct {
 
 func (f *filing) choices(title string, list ...fileChoice) *fileMenu {
 	return &fileMenu{title: title, lines: len(list), body: func() {
-		column(s.MarginLeft(-14)).Children(func() { f.rowsOf(list) })
+		column(s.MarginX(-8)).Children(func() { f.rowsOf(list) })
 	}}
 }
 
@@ -73,23 +94,31 @@ func (f *filing) rowsOf(list []fileChoice) {
 	size := ui.Current().Size()
 	low := func() bool { return size.Get().Height < lowSheet }
 	for i, c := range list {
-		it := item{Icon: c.icon, Name: fixed(c.name), First: i == 0, NoChevron: true, Danger: c.icon == "trash-2", Tap: func() {
+		separate := c.icon == "trash-2"
+		if separate && i > 0 {
+			ui.Box().Style(s.Height(12), s.NoShrink(true))
+		}
+		it := item{Icon: c.icon, Name: fixed(c.name), First: i == 0 || separate, NoChevron: true, Danger: separate, Tap: func() {
 			f.hide()
 			c.run()
 		}}
 		if c.line != "" {
 			it.Line, it.Path = fixed(c.line), strings.Contains(c.line, "/")
 		}
-		it.show().Style(s.MinHeight(func() float32 {
+		el := it.show()
+		if separate {
+			el.Style(s.Background(tone.Err.Alpha(0.08)), s.Radius(12))
+		}
+		el.Style(s.MinHeight(func() float32 {
 			if low() {
 				return touch
 			}
-			return 56
+			return 48
 		}), s.PaddingY(func() float32 {
 			if low() {
 				return 2
 			}
-			return 10
+			return 8
 		}))
 	}
 }
@@ -179,7 +208,73 @@ func (p *folderPage) rowMenu(r fileRow) *fileMenu {
 				})
 			}})
 	}
-	return a.fs.choices(r.Name, list...)
+	menu := a.fs.choices(r.Name, list...)
+	menu.source = r.Path
+	menu.header = func() {
+		location := a.fs.short(m, path.Dir(r.Path))
+		ui.DynamicOn(func() bool { return a.scale() >= largeText }, func(large bool) {
+			if !large {
+				row(s.Size(s.Px(44)), s.NoShrink(true), s.Radius(12), s.Background(tone.Accent.Alpha(0.08)), s.Justify(s.Center)).Children(func() { Icon(r.icon(), 24, tone.Accent) })
+			}
+			details := column(s.Grow(1), s.Basis(0), s.MinWidth(0))
+			details.Children(func() {
+				title := font.Sheet
+				if large {
+					title = font.Name
+				}
+				line(r.Name, title, tone.Text).Role(ui.RoleHeading).TruncateMiddle()
+				ui.Show(func() bool { return large && details.Size().Get().Width < 312 }, func() {
+					row(s.Gap(8)).Children(func() {
+						Icon(r.icon(), 16, tone.Accent)
+						pathLine(m, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0))
+					})
+					locationPath(fixed(location))
+				}, func() {
+					row(s.Gap(4)).Children(func() {
+						if large {
+							Icon(r.icon(), 16, tone.Accent)
+						}
+						pathLine(m, font.Small, tone.Text2).Style(s.MaxWidth(s.Percent(54)))
+						Icon("chevron-right", 14, tone.Text3)
+						locationPath(fixed(location)).Style(s.Grow(1), s.Basis(0))
+					})
+				})
+			})
+		})
+	}
+	menu.body = func() {
+		size := ui.Current().Size()
+		ui.Show(func() bool {
+			return at.Files && size.Get().Width >= 360 && size.Get().Height >= 640 && a.scale() < largeText
+		}, func() {
+			for start := 0; start < 4; start += 2 {
+				row(s.Gap(8), s.Align(s.Stretch), s.NoShrink(true), s.MarginBottom(-4)).Children(func() {
+					for i, c := range list[start : start+2] {
+						fill, ink, sign := tone.Accent.Alpha(0.08), tone.Text, tone.Accent
+						if start+i == 0 {
+							fill, ink, sign = tone.PrimBg, tone.PrimFg, tone.PrimFg
+						}
+						tap(c.name, func() { a.fs.hide(); c.run() }).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(74), s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Padding(10, 6), s.Radius(16), s.Background(fill)).Children(func() {
+							Icon(c.icon, 20, sign)
+							txt(c.name, font.Line, ink).Style(s.FontWeight(600), s.TextAlign(s.Center))
+							if c.line != "" {
+								txt(c.line, font.Small, ink).Style(s.TextAlign(s.Center))
+							}
+						})
+					}
+				})
+			}
+			column(s.MarginX(-8)).Children(func() { a.fs.rowsOf(list[4:]) })
+		}, func() { column(s.MarginX(-8)).Children(func() { a.fs.rowsOf(list) }) })
+	}
+	return menu
+}
+
+func fileSymbol(name, fallback string) string {
+	if icon(name) != nil {
+		return name
+	}
+	return fallback
 }
 
 func (a *App) fileChoices(machine string, r fileRow) []fileChoice {
@@ -189,9 +284,9 @@ func (a *App) fileChoices(machine string, r fileRow) []fileChoice {
 	}
 	return []fileChoice{
 		{"arrow-up", "Send to an agent", "", func() { a.fs.show(a.sendMenu(outgoing{machine: machine, row: r})) }},
-		{"arrow-down", "Save to this device", save, func() { a.want(machine, r.Path, files.ToSave) }},
-		{"external-link", "Share", "", func() { a.want(machine, r.Path, files.ToShare) }},
-		{"copy", "Copy to a folder", "On this machine or another one", func() {
+		{fileSymbol("save", "arrow-down"), "Save to this device", save, func() { a.want(machine, r.Path, files.ToSave) }},
+		{fileSymbol("share", "external-link"), "Share", "", func() { a.want(machine, r.Path, files.ToShare) }},
+		{"folder", "Copy to a folder", "On this machine or another one", func() {
 			a.fs.show(a.folderMenu("Copy "+r.Name, "", func(to, dir string) {
 				a.act(to, func() error { _, err := a.Hooks.Files.Between(machine, r.Path, to, dir); return err })
 			}))
@@ -416,13 +511,13 @@ func (a *App) sendMenu(o outgoing) *fileMenu {
 							hairline(60)
 						}
 						on := func() bool { return chosen.Get() == t.key() }
-						tap(t.Agent.Name+", "+t.Line, func() { chosen.Set(t.key()) }).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.Padding(10, 16), s.MinHeight(60)).Children(func() {
-							tile(t.Agent.Harness, 30, t.Lamp, tone.Raised)
+						tap(t.Agent.Name+", "+t.Line, func() { chosen.Set(t.key()) }).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(8, 16), s.MinHeight(64)).Children(func() {
+							tile(t.Agent.Harness, 32, t.Lamp, tone.Raised)
 							column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
 								line(t.Agent.Name, font.Name, tone.Text)
 								line(t.Line, font.Line, tone.Text2)
 							})
-							ui.Show(on, func() { Icon("check", 20, tone.Text) })
+							ui.Show(on, func() { Icon("check", 20, tone.Accent) }, func() { ui.Box().Style(s.Width(20), s.NoShrink(true)) })
 						})
 					})
 					ui.Show(func() bool { return len(few.Get()) < len(agents.Get()) }, func() {

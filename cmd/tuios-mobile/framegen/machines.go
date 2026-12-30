@@ -23,7 +23,13 @@ const longMachine = "render-farm-controller-eu-west-1.internal"
 func clicks(names ...string) func(*ui.Tester) {
 	return func(tt *ui.Tester) {
 		for _, name := range names {
-			if err := tt.Click(name); err != nil {
+			err := tt.Click(name)
+			for i := 0; err != nil && i < 12; i++ {
+				tt.Scroll(ui.Point{X: 200, Y: 300}, 0, 160)
+				settle(tt)
+				err = tt.Click(name)
+			}
+			if err != nil {
 				log.Print(err)
 			}
 			tt.Advance(time.Second)
@@ -108,7 +114,12 @@ func machineShots() []shot {
 		return func(tt *ui.Tester) {
 			for _, i := range tt.AccessAll() {
 				if i.Role == ui.RoleButton && len(i.Name) > len(name) && i.Name[:len(name)] == name {
-					clicks(i.Name)(tt)
+					if err := tt.Click(i.Name); err != nil {
+						tt.Scroll(ui.Point{X: 160, Y: 260}, 0, i.UnclippedBounds.Y-104)
+						settle(tt)
+						clicks(i.Name)(tt)
+					}
+					tt.Advance(time.Second)
 					return
 				}
 			}

@@ -13,6 +13,17 @@ import (
 
 var aSmallPhone = device{"small", 320, 568, 20, 0, 0, 0}
 
+func TestFirstStartPutsScanBeforeManualSetup(t *testing.T) {
+	r := openWith(t, aPhone, newLens("").hooks(), func(b *phonetest.Backend) { b.Machines = nil })
+	scan, manual := r.box("Scan the code"), r.starts("Type an address").Bounds
+	if scan.H < 44 || manual.H < 44 || scan.Y+scan.H > manual.Y {
+		t.Fatalf("Scan at %v, manual setup at %v", scan, manual)
+	}
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.settle()
+	overTabs(t, r, "Scan the code", aPhone.h)
+}
+
 func overTabs(t *testing.T, r *rig, name string, high float32) {
 	t.Helper()
 	i, ok := r.AccessNamed(name)

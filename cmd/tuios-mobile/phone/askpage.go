@@ -26,8 +26,6 @@ const (
 	noteRunes            = 400
 )
 
-var askType = appui.Font{Size: 28, Line: 35, Weight: 600}
-
 func (a *App) itemRow(to Route) (Row, bool) {
 	b := BuildInbox(a.snap.Machines, "")
 	for _, list := range [][]Row{questions(b), b.Failed, b.Snoozed, b.Done, b.Ready, b.Working, b.Notices} {
@@ -78,7 +76,8 @@ func (a *App) itemPage(to Route) {
 		return a.wide() && body.Get() > 0 && feet.Get() > 0 && title.Get()+body.Get()+feet.Get()+askGaps <= list.Get().Height+below.Get()
 	}
 	near := a.steady(q.writes.Get, func() bool {
-		return tiny() || !q.long() && (a.wide() || isChoice(q.row().Item)) || fits()
+		inline := a.wide() || isChoice(q.row().Item) || short() && a.scale() >= hugeText
+		return tiny() || inline && !q.long() || fits()
 	})
 	nearTail := a.steady(q.writes.Get, func() bool { return short() || a.wide() && near() })
 	roomy := func() bool { return near() || !a.keyboardUp() || !short() }
@@ -175,7 +174,7 @@ func (a *App) itemPage(to Route) {
 			}), s.Gap(16), s.Width(s.Fill), s.MaxWidth(askWidth), s.AlignSelf(s.Center)).Children(func() {
 				tallOf(column().Children(func() {
 					ui.DynamicOn(func() bool { return a.scale() >= hugeText || size.Get().Height < overRoom }, func(small bool) {
-						as := askType
+						as := font.Sheet
 						if small {
 							as = font.Name
 						}
@@ -258,9 +257,10 @@ func (a *App) itemHead(to Route, q *asked) {
 			})
 		}, func() { ui.Box().Style(s.Width(margin - 8)) })
 		row(s.Gap(12), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-			ui.DynamicOn(func() headTile { r := q.row(); return headTile{r.Harness(), lampOf(r.Row), a.pageTone()} }, func(h headTile) { tile(h.harness, 40, h.state, h.under).Style(a.arrives(to, headIcon)) })
+			ui.DynamicOn(func() headTile { r := q.row(); return headTile{r.Harness(), lampOf(r.Row), a.pageTone()} }, func(h headTile) { tile(h.harness, 32, h.state, h.under).Style(a.arrives(to, headIcon)) })
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-				name, place := line(who, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(to, headName)), line(where, font.Small, tone.Text2)
+				name := txt(who, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(to, headName), s.SingleLine(true)).TruncateMiddle()
+				place := txt(where, font.Line, tone.Text2).Style(s.SingleLine(true), tabular)
 				if q.worker {
 					name.Style(s.SingleLine(false))
 					place.Style(s.SingleLine(false))
@@ -311,8 +311,9 @@ func (a *App) beforeThis(q *asked) {
 		if note == "" && len(steps) == 0 {
 			return
 		}
-		column(s.PaddingTop(12)).Children(func() {
-			txt("Before this", font.Section, tone.Text2).Role(ui.RoleHeading).Style(s.PaddingBottom(6))
+		column(s.PaddingTop(8)).Children(func() {
+			ui.Box().Style(s.Height(1), s.Background(tone.Line2), s.MarginBottom(16))
+			txt("Before this", font.Section, tone.Text2).Role(ui.RoleHeading).Style(s.PaddingBottom(8))
 			if note != "" {
 				ui.DynamicOn(a.scale, func(float32) { a.prose(note) })
 			}
@@ -324,7 +325,7 @@ func (a *App) beforeThis(q *asked) {
 				})
 			}
 			tap("Open the conversation", func() { a.Open(pageOf(routeTalk, ui.Untrack(q.row).Row), a.isWide()) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.AlignSelf(s.Start), s.Radius(12), s.PaddingRight(8)).Children(func() {
-				txt("Open the conversation", font.Button, tone.Text)
+				txt("Open the conversation", font.Line, tone.Text).Style(s.FontWeight(500))
 				Icon("chevron-right", 18, tone.Text2)
 			})
 		})
@@ -467,7 +468,7 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 	q := a.askedAt(key)
 	open := func() {
 		if r := ui.Untrack(q.row); r.Item != nil {
-			a.Open(routeOf(r.Row), a.isWide())
+			a.opensHead(routeOf(r.Row))
 		}
 	}
 	about := func(code bool) func() string {
@@ -489,14 +490,20 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 			if huge() {
 				return s.Of(s.Gap(10), s.Padding(14, 16, 12, 16))
 			}
-			return s.Of(s.Gap(16), s.Padding(20, 20, 16, 20))
+			return s.Of(s.Gap(12), s.Padding(12, 16, 14, 16))
 		})).Children(func() {
-			row(s.Gap(14)).Children(func() {
+			to := ui.Untrack(func() Route { return routeOf(q.row().Row) })
+			row(s.Gap(12), s.Padding(12, 16), s.Margin(-12, -16, 0, -16), s.Background(func() s.Color {
+				if main() {
+					return tone.Need.Alpha(0.09)
+				}
+				return tone.Fill
+			})).Children(func() {
 				ui.DynamicOn(func() string { return q.row().Harness() }, func(h string) {
-					ui.Show(huge, func() { tile(h, 28, lampOff, tone.Raised) }, func() { tile(h, homeTile, lampOff, tone.Raised) })
+					ui.Show(huge, func() { tile(h, 28, lampNeed, tone.Raised).Style(a.goes(to, headIcon)) }, func() { tile(h, homeTile, lampNeed, tone.Raised).Style(a.goes(to, headIcon)) })
 				})
 				column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-					line(func() string { return q.row().Name() }, font.Name, tone.Text)
+					line(func() string { return q.row().Name() }, font.Name, tone.Text).Style(a.goes(to, headName))
 					line(func() string { return placeOf(q.row().Row) }, font.Line, tone.Text3)
 				})
 				a.age(func() int64 { return q.row().Since })
@@ -508,6 +515,7 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 			})
 			ui.Show(func() bool { return command() != "" }, func() {
 				column(s.Padding(12, 16), s.Radius(controlRadius), s.Background(tone.Ground)).Children(func() {
+					ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(10), s.Bottom(10), s.Width(3), s.Radius(2), s.Background(tone.Accent))
 					q.command(command)
 				})
 			})
@@ -519,7 +527,7 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 			if huge() {
 				return s.Edges{Right: 16, Bottom: 16, Left: 16}
 			}
-			return s.Edges{Right: 20, Bottom: 20, Left: 20}
+			return s.Edges{Right: 16, Bottom: 16, Left: 16}
 		})).Children(func() {
 			q.says()
 			a.cardAnswers(q, main, still, open)

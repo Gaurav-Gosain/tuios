@@ -3,6 +3,8 @@ package phone
 import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 type menuRow struct {
@@ -82,7 +84,7 @@ func (x menuRow) inMenu() {
 		if x.danger {
 			ink = tone.Err
 		}
-		Icon(x.icon, 19, ink)
+		Icon(x.icon, 20, ink)
 		column(s.Shrink(1), s.MinWidth(0)).Children(func() {
 			ui.Text(x.name)
 			if x.line != "" {
@@ -93,9 +95,10 @@ func (x menuRow) inMenu() {
 }
 
 type menuSheet struct {
-	open  *ui.Signal[bool]
-	turn  *ui.Signal[int]
-	pages []func() menuPage
+	open     *ui.Signal[bool]
+	turn     *ui.Signal[int]
+	pages    []func() menuPage
+	backward bool
 }
 
 func newMenuSheet() menuSheet {
@@ -103,6 +106,10 @@ func newMenuSheet() menuSheet {
 }
 
 func (n *menuSheet) show(pages []func() menuPage) {
+	if c := ui.Current(); c.Preferences().ReduceMotion {
+		c.DisableAnimations()
+	}
+	n.backward = n.open.Peek() && len(pages) < len(n.pages)
 	n.pages = pages
 	n.turn.Update(func(v int) int { return v + 1 })
 }
@@ -115,7 +122,10 @@ func (n *menuSheet) back() {
 	n.open.Set(false)
 }
 
-func (a *App) sheets() bool { return !a.isWide() || a.lay.Peek().Short }
+func (a *App) sheets() bool {
+	layout := a.lay.Peek()
+	return layout.Width < appui.Expanded || layout.Nav == appui.NavTabs || layout.Short || !layout.First.Empty() && !layout.Second.Empty()
+}
 
 func (a *App) openMenu(page func() menuPage) {
 	a.menus.show([]func() menuPage{page})
@@ -131,9 +141,11 @@ func (a *App) opens(el ui.Element, page func() menuPage) ui.Element {
 }
 
 const (
-	choiceHigh = 52
+	choiceHigh = 48
 	choiceLow  = 46
 	lowSheet   = 700
+	menuInset  = 12
+	quickInset = 4
 )
 
 func (a *App) menuPart() {
@@ -152,11 +164,18 @@ func (a *App) menuPart() {
 			}
 			head := row(s.NoShrink(true), s.Gap(4), s.Padding(0, 8, 8, margin), s.MinHeight(56))
 			if deep {
-				head.Style(s.PaddingLeft(6)).OverlayShortcut(0, ui.KeyEscape, n.back)
+				head.Style(s.PaddingLeft(4)).OverlayShortcut(0, ui.KeyEscape, n.back)
 			}
 			head.Children(func() {
 				if deep {
 					iconButton("chevron-left", "Back", n.back)
+				}
+				if !deep && page.at.Machine != "" {
+					iconName := "terminal"
+					if len(page.tiles) > 0 && page.letters {
+						iconName = "keyboard"
+					}
+					row(s.Size(s.Px(40)), s.MarginRight(8), s.NoShrink(true), s.Radius(12), s.Justify(s.Center), s.Background(tone.Accent.Alpha(0.08))).Children(func() { Icon(iconName, 22, tone.Accent) })
 				}
 				column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 					line(page.title, font.Sheet, tone.Text).Role(ui.RoleHeading)
@@ -168,9 +187,18 @@ func (a *App) menuPart() {
 			})
 			var under ui.Element
 			ui.ScrollView().Style(grow, s.MinHeight(0)).Children(func() {
-				under = column(s.Padding(0, 12, 12, 12), s.Gap(10))
-				if deep {
-					under.Style(ui.Animate(overMove), s.Enter(s.Opacity(0), s.X(20)))
+				under = column(s.Padding(0, menuInset, menuInset, menuInset), s.Gap(func() float32 {
+					if size.Get().Height < lowSheet {
+						return 8
+					}
+					return 12
+				}))
+				if deep || n.backward {
+					distance := float32(24)
+					if n.backward {
+						distance = -distance
+					}
+					under.Style(ui.Animate(overMove), s.Enter(s.Opacity(0), s.X(distance)))
 				}
 				under.Children(func() { a.menuBody(page, least) })
 			})
@@ -193,13 +221,20 @@ func (a *App) menuBody(page menuPage, least func() float32) {
 			}
 		}
 	}
-	plate := s.Of(s.Radius(20), s.Overflow(s.Clip), s.NoShrink(true), s.Background(tone.Fill))
+	plate := s.Of(s.Radius(16), s.Overflow(s.Clip), s.NoShrink(true), s.Background(tone.Fill))
 	if len(page.tiles) > 0 {
-		column(plate, s.Padding(tilePad)).Children(func() {
+		column(s.NoShrink(true), s.PaddingX(quickInset)).Children(func() {
 			box := ui.Box().Style(columnStyle)
-			scale, wide := textScale(), box.Size()
+			scale, wide, window := textScale(), box.Size(), ui.Current().Size()
+			layout := func() trayForm {
+				width := wide.Get().Width
+				if width == 0 && !a.inMiddle() {
+					width = window.Get().Width - 2*(menuInset+quickInset)
+				}
+				return tilesFor(page.tiles, width, scale(), page.letters)
+			}
 			box.Children(func() {
-				ui.DynamicOn(func() trayForm { return tilesFor(page.tiles, wide.Get().Width, scale(), page.letters) }, func(form trayForm) {
+				ui.DynamicOn(layout, func(form trayForm) {
 					if form.per == 0 {
 						return
 					}
@@ -211,14 +246,18 @@ func (a *App) menuBody(page menuPage, least func() float32) {
 								return
 							}
 							then(func() { act.run(page.at) })()
-						})
+						}).Role(ui.RoleMenuItem).Style(s.Background(tone.Accent.Alpha(0.08)))
 					})
 				})
 			})
 		})
 	}
 	for _, group := range page.groups {
-		column(plate).Children(func() {
+		surface := plate
+		if len(group) == 1 && group[0].danger && !group[0].off {
+			surface = s.Of(plate, s.Background(tone.Err.Alpha(0.07)))
+		}
+		column(surface).Children(func() {
 			for i, x := range group {
 				switch {
 				case x.size != nil:
@@ -239,7 +278,19 @@ func (a *App) menuBody(page menuPage, least func() float32) {
 					if x.here {
 						it.Icon = "check"
 					}
-					it.show().AccessSelected(x.here).Disabled(x.off).Style(s.MinHeight(least), s.PaddingY(6), s.NoShrink(true))
+					if x.off {
+						it.NoChevron = true
+						it.Danger = false
+					}
+					entry := it.show().AccessSelected(x.here).Disabled(x.off).Style(s.MinHeight(least), s.PaddingY(6), s.NoShrink(true))
+					if it.NoChevron && it.Line == nil && it.Value == nil {
+						entry.Style(s.Dynamic(func() s.Attr {
+							if w := entry.Size().Get().Width; w > 0 && w < 288 {
+								return s.Of(s.PaddingRight(8), s.Gap(8))
+							}
+							return s.Of()
+						}))
+					}
 				}
 			}
 		})
@@ -248,32 +299,49 @@ func (a *App) menuBody(page menuPage, least func() float32) {
 
 func (x menuRow) face(first bool, least func() float32) s.Attr {
 	if !first {
-		hairline(52)
+		hairline(48)
 	}
-	return s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(14), s.Padding(6, 14, 6, 18), s.MinHeight(least), s.NoShrink(true))
+	return s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(6, 16), s.MinHeight(least), s.NoShrink(true))
 }
 
 func (x menuRow) switchRow(first bool, least func() float32) {
 	look := x.face(first, least)
 	tap(x.name, x.run).Role(ui.RoleSwitch).Checked(x.on).Disabled(x.off).Style(look).Children(func() {
 		Icon(x.icon, 20, tone.Text2)
-		txt(x.name, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
+		txt(x.name, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.FontWeight(500))
 		switchFace(x.on)
 	})
 }
 
 func (x menuRow) sizeRow(first bool, least func() float32) {
 	look, z := x.face(first, least), x.size
-	row(look, s.PaddingRight(6), s.Gap(0)).Children(func() {
-		Icon(x.icon, 20, tone.Text2)
-		txt(x.name, font.Name, tone.Text).Style(s.Grow(1), s.Basis(0), s.PaddingLeft(14))
-		step := func(icon, label string, fn func()) {
-			tap(label, fn).Style(s.Size(s.Px(touch)), s.Radius(touch/2), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(icon, 20, tone.Text) })
+	box := row(look, s.PaddingRight(8))
+	size, scale := box.Size(), textScale()
+	stacked := func() bool { return fewLetters(size.Get().Width, scale()) || scale() >= hugeText }
+	box.Style(s.Dynamic(func() s.Attr {
+		if stacked() {
+			return s.Of(columnStyle, s.Gap(8), s.Padding(12, 16))
 		}
-		step("minus", "Smaller text", z.less)
-		tap("Automatic text size", z.reset).AccessSelected(z.own).Style(s.MinWidth(56), s.Radius(touch/2), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			txt(z.now, font.Line, tone.Text2).Style(s.NoWrap(true), s.FontFeatures("tnum"))
+		return s.Of(s.Gap(8))
+	})).Children(func() {
+		row(s.Gap(12), s.MinWidth(0), s.Dynamic(func() s.Attr {
+			if stacked() {
+				return s.Of()
+			}
+			return s.Of(s.Grow(1), s.Basis(0))
+		})).Children(func() {
+			Icon(x.icon, 20, tone.Text2)
+			txt(x.name, font.Name, tone.Text).Style(s.Shrink(1), s.MinWidth(0), s.FontWeight(500))
 		})
-		step("plus", "Larger text", z.larger)
+		row(s.NoShrink(true), s.Justify(s.SpaceBetween), s.Background(tone.Fill), s.Radius(12)).Children(func() {
+			step := func(icon, label string, fn func()) {
+				tap(label, fn).Style(s.Size(s.Px(touch)), s.Radius(12), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(icon, 20, tone.Text) })
+			}
+			step("minus", "Smaller text", z.less)
+			tap("Automatic text size", z.reset).AccessSelected(z.own).Style(s.MinWidth(56), s.Radius(12), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				txt(z.now, font.Line, tone.Text).Style(s.NoWrap(true), s.FontFeatures("tnum"))
+			})
+			step("plus", "Larger text", z.larger)
+		})
 	})
 }

@@ -309,6 +309,7 @@ func (a *App) openFind(r Route) {
 func (v *paneView) closeFind() {
 	v.find.open.Set(false)
 	v.find.at = nil
+	v.ps.following = false
 	v.unselect()
 	v.focus()
 }
@@ -338,7 +339,18 @@ func (v *paneView) findStep(older bool) {
 	m := ms[i]
 	f.at = &m
 	f.found.Set(findCount{total: len(ms), now: i})
+	ps := &v.ps
+	ps.scroll = paneScroll{}
+	ps.view.held, ps.view.part = false, 0
 	t.Show(m)
+	if fit := ps.shownTo - ps.shownFrom; fit > 0 && t.Offset() > 0 {
+		if y := int(m.Row - t.PointAt(0, 0).Row); y >= fit {
+			t.ScrollBy(fit/2 - y)
+		}
+	}
+	left := float32(m.Col) * ps.cellW
+	right := (float32(m.End) - ps.visibleCols) * ps.cellW
+	ps.panX = min(left, max(ps.panX, right))
 	v.box.Repaint()
 }
 
@@ -350,6 +362,7 @@ func (v *paneView) findBar() {
 		if now != was {
 			if f.at != nil {
 				v.unselect()
+				v.ps.following = false
 			}
 			f.at = nil
 			f.found.Set(findCount{total: len(v.p.Term().Find(now)), now: -1})
@@ -357,18 +370,36 @@ func (v *paneView) findBar() {
 	})
 	words := func() string { return f.found.Get().words(f.query.Get()) }
 	round := func(icon, label string, fn func()) {
-		tap(label, fn).KeepFocus().Style(s.MinWidth(touch), s.MinHeight(48), s.Radius(22), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(icon, 20, tone.Text) })
+		tap(label, fn).KeepFocus().Style(s.MinWidth(touch), s.MinHeight(48), s.Radius(12), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(icon, 20, tone.Text) })
 	}
-	row(s.Margin(4, 12, 8, 12), s.MinHeight(48), s.NoShrink(true), s.Radius(24), s.Background(tone.Well), s.Padding(0, 4, 0, 16), s.Gap(2)).Children(func() {
-		Icon("search", 18, tone.Text3)
-		f.field = pillText("Find in pane", "Find in pane", f.query).ReturnKey(ui.ReturnSearch).OnSubmit(func() { v.findStep(true) })
-		f.field.AutoFocus()
-		f.field.Style(s.Height(inputHeight(48)), s.Padding(10, 0, 10, 10))
-		ui.Show(func() bool { return words() != "" }, func() {
-			line(words, font.Small, tone.Text3).Role(ui.RoleStatus).Style(s.FontFeatures("cv11, ss01, tnum"), s.PaddingX(4), s.NoShrink(true))
+	scale := textScale()
+	bar := row(s.Margin(4, 12, 8, 12), s.MinHeight(48), s.NoShrink(true), s.Radius(12), s.Background(tone.Well), s.PaddingX(4))
+	size := bar.Size()
+	stacked := func() bool { return fewLetters(size.Get().Width, scale()) }
+	bar.Style(s.Dynamic(func() s.Attr {
+		if stacked() {
+			return s.Of(s.Direction(s.Vertical), s.Align(s.Stretch))
+		}
+		return s.Of(s.Direction(s.Horizontal), s.Align(s.Center))
+	})).Children(func() {
+		row(s.PaddingLeft(8), s.MinWidth(0), s.Dynamic(func() s.Attr {
+			if stacked() {
+				return s.Width(s.Fill)
+			}
+			return s.Of(s.Grow(1), s.Basis(0))
+		})).Children(func() {
+			Icon("search", 18, tone.Text3)
+			f.field = pillText("Find in pane", "Find in pane", f.query).ReturnKey(ui.ReturnSearch).OnSubmit(func() { v.findStep(true) })
+			f.field.AutoFocus()
+			f.field.Style(s.Height(inputHeight(48)), s.Padding(8, 0, 8, 8))
 		})
-		round("chevron-up", "Previous match", func() { v.findStep(true) })
-		round("chevron-down", "Next match", func() { v.findStep(false) })
-		round("x", "Close the search", v.closeFind)
+		row(s.Justify(s.End), s.MinWidth(0)).Children(func() {
+			ui.Show(func() bool { return words() != "" }, func() {
+				line(words, font.Small, tone.Text2).Role(ui.RoleStatus).Style(tabular, s.Padding(4, 8), s.Radius(8), s.Background(tone.Fill), s.MinWidth(0), s.Shrink(1))
+			})
+			round("chevron-up", "Previous match", func() { v.findStep(true) })
+			round("chevron-down", "Next match", func() { v.findStep(false) })
+			round("x", "Close the search", v.closeFind)
+		})
 	})
 }

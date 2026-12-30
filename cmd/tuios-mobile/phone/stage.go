@@ -239,7 +239,6 @@ func (a *App) stagePage(st *stage, root bool) {
 	p.slide.draw(func() {
 		ui.Show(loud, func() {
 			p.bar(root)
-			ui.Show(func() bool { return a.lay.Get().Panes == 1 }, p.strip, p.hiddenPanes)
 		})
 		ui.Show(empty, p.empty, func() {
 			ui.Show(func() bool {

@@ -157,6 +157,7 @@ var screens = []screen{
 	}},
 	{"board add", func(r *rig) {
 		openBoard(r)
+		r.until("The board did not load.", func() bool { return r.tabOf("To do") != "" || r.named("Add a card") })
 		r.column("To do")
 		r.tap("Add a card")
 	}},
@@ -566,4 +567,36 @@ func TestTheClockStopsOutOfSight(t *testing.T) {
 	r.a.SetAway(false)
 	r.settle()
 	r.sees("4:22")
+}
+
+func TestTabReversalKeepsTheLastPage(t *testing.T) {
+	for _, reduce := range []bool{false, true} {
+		r := open(t, aPhone)
+		r.SetPreferences(ui.Preferences{ReduceMotion: reduce, TextScale: 1})
+		r.settle()
+		home, ok := r.AccessNamed("Allow once")
+		if !ok {
+			t.Fatal("Missing decision on Home.")
+		}
+		for _, name := range []string{"Projects", "Home", "More", "Projects", "Home"} {
+			tab, ok := r.AccessByRole(ui.RoleTab, name)
+			if !ok {
+				t.Fatalf("Missing tab %s.", name)
+			}
+			r.FingerDown(tab.Bounds.Center())
+			r.FingerUp(tab.Bounds.Center())
+			r.Advance(32 * time.Millisecond)
+		}
+		if reduce {
+			n, ok := r.AccessNamed("Allow once")
+			if !ok || n.UnclippedBounds != home.UnclippedBounds {
+				t.Errorf("The decision moved with reduced motion. It was at %v and is now at %v.", home.UnclippedBounds, n.UnclippedBounds)
+			}
+		}
+		r.settle()
+		last, ok := r.AccessNamed("Allow once")
+		if !ok || last.UnclippedBounds != home.UnclippedBounds || r.named("New project") || r.named("Add a machine") {
+			t.Errorf("The last tab does not show Home. Reduced motion %v. %v", reduce, r.Texts())
+		}
+	}
 }

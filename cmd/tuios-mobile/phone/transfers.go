@@ -317,7 +317,13 @@ func (f *filing) row(part copyPart, group []files.Copy) copyRow {
 	for _, x := range group {
 		ids = append(ids, x.ID)
 		done, size, eta = done+x.Done, size+x.Size, max(eta, x.ETAms)
-		if x.State != "waiting" && x.State != "paused" {
+		switch x.State {
+		case "waiting", "paused":
+		case "queued":
+			if r.State == "waiting" || r.State == "paused" {
+				r.State = x.State
+			}
+		default:
 			r.State = x.State
 		}
 	}
@@ -334,16 +340,19 @@ func (f *filing) row(part copyPart, group []files.Copy) copyRow {
 	amount := partSize(done, size)
 	switch part {
 	case partMoving:
-		r.Still = r.State == "waiting" || r.State == "paused"
+		r.Still = r.State == "waiting" || r.State == "paused" || r.State == "queued"
 		switch r.State {
 		case "waiting":
-			r.Line = "Waits until " + c.Machine() + " answers"
+			r.Line = "Waiting for " + c.Machine()
+			if done > 0 {
+				r.Line += "\n" + amount
+			}
 		case "paused":
 			r.Line = "Paused, " + amount
 		case "verifying":
 			r.Line = "Checking " + sizeWords(size)
 		case "queued":
-			r.Line = "Waits for the copy before it"
+			r.Line = "Waiting for the previous copy"
 		default:
 			if r.Line = amount; eta > 0 {
 				r.Line += ", " + leftWords(time.Duration(eta)*time.Millisecond)
@@ -409,7 +418,8 @@ func (f *filing) needRow(r *copyRow, c files.Copy) {
 			}
 			return sizeWords(size) + ", " + whenWords(f.a.now(), time.UnixMilli(ms))
 		}
-		r.Line = "There: " + age(x.DstSize, x.DstMTime) + ". This one: " + age(x.SrcSize, x.SrcMTime) + "."
+		r.Line = "On " + cmp.Or(c.Dst.Host, "this device") + ", " + age(x.DstSize, x.DstMTime) +
+			"\nFrom " + cmp.Or(c.Src.Host, "this device") + ", " + age(x.SrcSize, x.SrcMTime)
 	}
 }
 
@@ -438,17 +448,37 @@ func (f *filing) part(p copyPart) func() []copyRow {
 	}
 }
 
-func (f *filing) line() string {
-	moving, needs := len(f.part(partMoving)()), len(f.part(partNeeds)())
-	switch {
-	case moving > 0 && needs > 0:
-		return strconv.Itoa(moving) + " moving, " + countOf(needs, "needs you", "need you")
-	case needs > 0:
-		return countOf(needs, "needs you", "need you")
-	case moving > 0:
-		return strconv.Itoa(moving) + " moving"
+func (f *filing) progress() string {
+	var moving, waiting int
+	for _, r := range f.copies.Get() {
+		if r.Part != partMoving {
+			continue
+		}
+		if r.Still {
+			waiting++
+		} else {
+			moving++
+		}
 	}
-	return "Nothing moves now"
+	var parts []string
+	if moving > 0 {
+		parts = append(parts, strconv.Itoa(moving)+" moving")
+	}
+	if waiting > 0 {
+		parts = append(parts, strconv.Itoa(waiting)+" waiting")
+	}
+	return strings.Join(parts, ", ")
+}
+
+func (f *filing) line() string {
+	line := f.progress()
+	if needs := len(f.part(partNeeds)()); needs > 0 {
+		if line != "" {
+			line += ", "
+		}
+		return line + countOf(needs, "needs you", "need you")
+	}
+	return cmp.Or(line, "Nothing moves now")
 }
 
 func (a *App) transfersPage(r Route) {
@@ -456,7 +486,9 @@ func (a *App) transfersPage(r Route) {
 		a.noFiles(r)
 		return
 	}
-	a.fileHead(fixed("Transfers"), a.fs.line, func() {})
+	a.fileHeading(fixed("Transfers"), func() {
+		txt(a.fs.line, font.Line, tone.Text2).Style(tabular)
+	}, func() {})
 	a.scroll(false, func() {
 		ui.Show(func() bool { return len(a.fs.copies.Get()) == 0 }, func() {
 			column(s.PaddingTop(16), s.Gap(24)).Children(func() {
@@ -466,7 +498,8 @@ func (a *App) transfersPage(r Route) {
 		})
 		a.copyPart("Needs you", partNeeds, a.needCard)
 		a.columns(func() {
-			a.movingPart()
+			a.movingPart("Moving", false)
+			a.movingPart("Waiting", true)
 		}, func() {
 			a.copyPart("Finished", partDone, a.doneRow)
 			ui.Show(func() bool { return len(a.fs.part(partDone)()) > 0 }, func() {
@@ -502,16 +535,18 @@ func (a *App) act(machine string, fn func() error) {
 	}()
 }
 
-func (a *App) movingPart() {
+func (a *App) movingPart(title string, waiting bool) {
 	keys := ui.NewMemoFunc(func() []string {
 		var out []string
-		for _, r := range a.fs.part(partMoving)() {
-			out = append(out, r.Key)
+		for _, r := range a.fs.copies.Get() {
+			if r.Part == partMoving && r.Still == waiting {
+				out = append(out, r.Key)
+			}
 		}
 		return out
 	}, slices.Equal)
 	ui.Show(func() bool { return len(keys.Get()) > 0 }, func() {
-		section("Moving", func() string { return strconv.Itoa(len(keys.Get())) })
+		section(title, func() string { return strconv.Itoa(len(keys.Get())) })
 		column(s.Gap(10)).Children(func() {
 			ui.For(keys, func(k string) string { return k }, func(k string) {
 				r := a.fs.byKey(k)
@@ -550,13 +585,8 @@ func (a *App) copyFace(r *ui.Memo[copyRow], more string) {
 	Icon(name, 20, tone.Text2)
 	column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 		line(func() string { return r.Get().Name }, font.Name, tone.Text)
-		txt(func() string { return r.Get().Line + more }, font.Line, tone.Text2).Style(s.MaxLines(2), s.FontFeatures("cv11, ss01, tnum"))
-		ui.ProgressBar(func() float64 { return r.Get().Done }).Label(func() string { return r.Get().Name }).Style(s.Height(4), s.Radius(2), s.MarginTop(5), s.Background(tone.Fill2), s.Opacity(func() float32 {
-			if r.Get().Still {
-				return 0.5
-			}
-			return 1
-		}))
+		txt(func() string { return r.Get().Line + more }, font.Line, tone.Text2).Style(tabular)
+		ui.ProgressBar(func() float64 { return r.Get().Done }).Label(func() string { return r.Get().Name }).Style(s.Height(4), s.Radius(2), s.MarginTop(5), s.Background(tone.Fill2))
 	})
 }
 
@@ -699,12 +729,7 @@ func (a *App) copyCard() {
 	needs := ui.NewMemo(func() int { return len(a.fs.part(partNeeds)()) })
 	ui.Show(func() bool { return needs.Get() > 0 }, func() {
 		card(func() {
-			item{Icon: "circle-alert", First: true, Name: func() string { return countOf(needs.Get(), "copy needs you", "copies need you") }, Tap: a.goTo(routeTransfers, "Transfers"), Line: func() string {
-				if n := len(a.fs.part(partMoving)()); n > 0 {
-					return strconv.Itoa(n) + " moving"
-				}
-				return ""
-			}}.show()
+			item{Icon: "circle-alert", First: true, Name: func() string { return countOf(needs.Get(), "copy needs you", "copies need you") }, Tap: a.goTo(routeTransfers, "Transfers"), Line: a.fs.progress}.show()
 		})
 	})
 	ui.DynamicOn(func() string { return strconv.FormatBool(needs.Get() > 0) + first.Get() + others.Get() }, func(string) {

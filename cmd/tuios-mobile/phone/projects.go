@@ -162,12 +162,12 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 					tailReady.Set(true)
 				}
 			})
-			column(s.PaddingTop(14), s.Gap(14)).Children(func() {
+			column(s.PaddingTop(12), s.Gap(16)).Children(func() {
 				list(head, project.key, func(_ string, _ func() project, content func(func(project))) {
 					content(func(p project) { a.projectCard(p, open, to) })
 				})
 				ui.Show(func() bool { return tailReady.Get() && len(tail.Get()) > 0 }, func() {
-					column(s.Gap(14)).Children(func() {
+					column(s.Gap(16)).Children(func() {
 						list(tail, project.key, func(_ string, _ func() project, content func(func(project))) {
 							content(func(p project) { a.projectCard(p, open, to) })
 						})
@@ -214,7 +214,7 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 		return out
 	}, slices.Equal)
 	ui.Show(func() bool { return len(names.Get()) > 2 }, func() {
-		withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.NoShrink(true), s.MarginX(-margin), s.PaddingX(margin), s.PaddingBottom(4), s.Gap(6)), MarkWide).Children(func() {
+		withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.NoShrink(true), s.MarginX(-margin), s.PaddingX(margin), s.PaddingBottom(4), s.Gap(8)), MarkWide).Children(func() {
 			ui.For(names, func(n string) string { return n }, func(n string) {
 				on := func() bool { return only.Get() == n }
 				word := n
@@ -222,9 +222,9 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 					word = "All machines"
 				}
 				chip := tap(word, func() { only.Set(n) }).Role(ui.RoleTab).AccessSelected(on)
-				chip.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(func() s.Length { return s.Px(touch * min(max(a.scale(), 1), 1.35)) }), s.PaddingX(16), s.Radius(controlRadius), s.Background(func() s.Color {
+				chip.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(func() s.Length { return s.Px(min(48, touch*max(1, a.scale()))) }), s.PaddingX(12), s.Radius(12), s.Background(func() s.Color {
 					if on() {
-						return tone.Fill2
+						return tone.PrimBg
 					}
 					return tone.Fill
 				})).Children(func() {
@@ -233,8 +233,24 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 						m := a.machineOf(n)
 						return m != nil && !m.Up()
 					}
-					ui.Show(away, func() { Icon("wifi-off", 18, tone.Err) })
-					txt(word, font.Line, tone.Text).Style(s.NoWrap(true), s.FontWeight(500))
+					ink := func() s.Color {
+						if on() {
+							return tone.PrimFg
+						}
+						return tone.Text
+					}
+					ui.Show(away, func() {
+						Icon("wifi-off", 18, tone.Err).Style(s.TextColor(func() s.Color {
+							if on() {
+								return tone.PrimFg
+							}
+							return tone.Err
+						}))
+					})
+					label := txt(word, font.Small, tone.Text).Style(s.TextColor(ink), s.SingleLine(true), s.FontWeight(600))
+					if n != "" {
+						label.Style(s.MaxWidth(func() s.Length { return s.Px(max(144, min(280, a.width()-192))) })).TruncateMiddle()
+					}
 				})
 			})
 		})
@@ -260,23 +276,33 @@ func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 		}
 		return es
 	}, equalEntries)
-	card(func() {
+	panel := column(cardStyle)
+	panel.Children(func() {
+		long := len([]rune(p.name)) > 16 || len([]rune(p.machine)) > 20
+		stackActions := func() bool {
+			w := panel.Size().Get().Width
+			return w < 264 || long && w < 480
+		}
+		tight := func() bool { return stackActions() || panel.Size().Get().Width < 192+140*a.scale() }
+		roomForFolder := func() bool { return stackActions() || panel.Size().Get().Width >= 320 }
 		title := func() {
-			row(s.Align(s.Start), s.Gap(5)).Children(func() {
-				line(p.name, font.Sheet, tone.Text).Style(s.Shrink(1), s.MinWidth(0), s.When(ui.Untrack(a.scale) >= cramped && ui.Untrack(a.lay.Get).Width < appui.Medium, s.MaxLines(3)))
-				firstLine(font.Sheet, func() { Icon("chevron-down", 18, tone.Text3) })
+			row(s.Align(s.Start), s.Gap(4)).Children(func() {
+				name := func(f appui.Font) {
+					line(p.name, f, tone.Text).Style(s.Shrink(1)).TruncateMiddle()
+					firstLine(f, func() { Icon("chevron-down", 18, tone.Text3) })
+				}
+				ui.Show(func() bool { return tight() && a.scale() >= hugeText }, func() { name(font.Name) }, func() { name(font.Sheet) })
 			})
-			tight := func() bool { return a.scale() >= cramped && a.lay.Get().Width < appui.Medium }
 			row(s.Align(s.Center), s.Wrap(tight)).Children(func() {
 				if p.away && !p.tells {
 					ui.Box().Style(s.PaddingRight(6), s.NoShrink(true)).Children(func() { Icon("wifi-off", 14, tone.Err) })
 				}
-				txt(p.machine, font.Small, tone.Text3).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+				pathLine(p.machine, font.Small, tone.Text3).Style(s.Shrink(1), s.MinWidth(0))
 				if p.dir == "" {
 					return
 				}
 				withMark(txt(func() string {
-					if i := strings.LastIndex(p.dir, "/"); i > 0 && a.scale() >= hugeText && a.lay.Get().Width < appui.Medium {
+					if i := strings.LastIndex(p.dir, "/"); i > 0 && tight() && a.scale() >= hugeText {
 						return "..." + p.dir[i:]
 					}
 					if tight() {
@@ -296,8 +322,23 @@ func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 				})).TruncateMiddle(), MarkPath)
 			})
 		}
-		head := row(s.Gap(2), s.Padding(12, 10, 1, 10)).Children(func() {
-			tap("Menu of "+p.name+", "+p.where(), func() { menu(p) }).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(4, 10), s.Radius(14), s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(1)).Children(title)
+		head := row(s.Wrap(stackActions), s.Justify(s.End), s.Gap(4), s.Padding(8, 12, 8, 8), s.Dynamic(func() s.Attr {
+			if tight() && a.scale() >= hugeText {
+				return s.Of(s.PaddingY(4))
+			}
+			return s.Of()
+		}), s.Background(tone.Accent.Alpha(0.07))).Children(func() {
+			tap("Menu of "+p.name+", "+p.where(), func() { menu(p) }).Style(s.Grow(1), s.Basis(func() s.Length {
+				if stackActions() {
+					return s.Percent(100)
+				}
+				return s.Px(0)
+			}), s.MinWidth(0), s.Padding(4, 8), s.Radius(12), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
+				ui.Show(roomForFolder, func() {
+					row(s.Size(s.Px(homeTile)), s.Justify(s.Center), s.NoShrink(true), s.Radius(12), s.Background(tone.Accent.Alpha(0.1))).Children(func() { Icon("folder", 22, tone.Accent) })
+				})
+				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(title)
+			})
 			act := func(icon, label string, fn func()) {
 				iconButton(icon, label, func() {
 					if p.away {
@@ -307,7 +348,7 @@ func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 						return
 					}
 					fn()
-				}).Style(s.When(p.away, s.Opacity(0.4)))
+				}).Style(s.Radius(12), s.Background(tone.Raised), s.When(p.away, s.Opacity(0.55)))
 			}
 			act("terminal", "Open the terminal of "+p.name, func() { a.Open(p.route(routeSession), false) })
 			act("plus", "Start an agent in "+p.name, func() { a.startIn(p.route(routeSession)) })
@@ -316,11 +357,21 @@ func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 		if p.tells {
 			a.awayLine(p.machine)
 		}
-		a.workRows(shown, func(e entry) { a.projectAgent(e, 1, to) }, to, nil)
-		ui.Box().Style(s.Height(8), s.NoShrink(true))
+		ui.Show(func() bool { return len(shown.Get()) > 0 }, func() {
+			column(s.PaddingY(4)).Children(func() {
+				a.workRows(shown, func(e entry) {
+					lines := 1
+					if e.waits {
+						lines = 2
+					}
+					a.projectAgent(e, lines, to)
+				}, to, nil)
+			})
+		})
 		ui.Show(func() bool { return len(agents.Get()) > len(shown.Get()) }, func() {
 			more := func() string { return "Show all " + strconv.Itoa(len(agents.Get())) + " agents" }
-			tap(more, func() { all.Set(true) }).Style(s.Padding(12, 20), s.Justify(s.Center)).Children(func() { txt(more, font.Line, tone.Text2) })
+			hairline(16)
+			tap(more, func() { all.Set(true) }).Style(s.Padding(12, 20), s.MinHeight(48), s.Justify(s.Center)).Children(func() { txt(more, font.Line, tone.Accent).Style(s.FontWeight(600)) })
 		})
 	})
 }
@@ -399,7 +450,7 @@ func (a *App) projectAgent(e entry, lines int, to func(Route)) {
 		return s.Start
 	}
 	face := tap(strings.TrimSuffix(e.name+", "+strings.TrimSpace(e.asks+" "+e.words), ", "), func() { to(e.to) }).AccessSelected(open).
-		Style(s.Direction(s.Horizontal), s.Align(across), s.Gap(14), s.Padding(10, 20), s.MinHeight(64), s.Background(func() s.Color {
+		Style(s.Direction(s.Horizontal), s.Align(across), s.Gap(12), s.Padding(8, 16), s.MinHeight(64), s.Background(func() s.Color {
 			if open() {
 				return tone.Sel
 			}
@@ -413,7 +464,7 @@ func (a *App) projectAgent(e entry, lines int, to func(Route)) {
 		})).Children(func() { a.tileOf(e.to, e.harness, homeTile, e.lamp, tone.Raised).Style(s.When(e.past, s.Opacity(0.6))) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			row(s.Align(s.Start), s.Gap(8)).Children(func() {
-				line(e.name, font.Name, ink).Style(s.Grow(1), s.Basis(0))
+				line(e.name, font.Name, ink).Style(s.Grow(1), s.Basis(0)).TruncateMiddle()
 				if e.past {
 					return
 				}
@@ -421,7 +472,7 @@ func (a *App) projectAgent(e entry, lines int, to func(Route)) {
 					txt(func() string {
 						a.clock.Get()
 						return Age(a.now(), e.since, e.timer)
-					}, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
+					}, font.Small, tone.Text3).Style(tabular, s.NoWrap(true))
 				})
 			})
 			ui.Show(func() bool { return !alone() }, func() { a.doing(e, lines) })

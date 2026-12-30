@@ -59,17 +59,17 @@ func (a *App) addPage() {
 	over := func() bool { return a.pinned() && !tight() }
 	a.sub(fixed("Type an address"), func() {
 		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(8)), s.Gap(20)).Children(func() {
-			exact(form("Address", "192.168.1.20", "A name or an IP address. Add :PORT when SSH does not use port 22.", st.addr)).
+			exact(form("Address", "192.168.1.20", "Enter a host name or IP address. Add :PORT if SSH uses a different port than 22.", st.addr)).
 				Keyboard(ui.KeyboardURL).ReturnKey(ui.ReturnGo).OnSubmit(a.startAdd)
-			exact(form("User", "me", "Your user name on the machine. An address that starts with tuios:// needs no user.", st.user)).
+			exact(form("User", "me", "Your user name on the machine. Leave this blank for tuios:// addresses.", st.user)).
 				ReturnKey(ui.ReturnGo).OnSubmit(a.startAdd)
 			ui.Show(func() bool { return !over() }, problem)
 			ui.Show(func() bool { return !a.pinned() }, connect)
 			column().Children(func() {
 				section("Let this device in", "")
 				card(func() {
-					column(s.Padding(16, 18, 18, 18), s.Gap(12)).Children(func() {
-						txt("tuios pair does this for you. To do it by hand, add this line to ~/.ssh/authorized_keys on the machine.", font.Line, tone.Text2)
+					column(s.Padding(16), s.Gap(12)).Children(func() {
+						txt("Skip this step if you use tuios pair. Otherwise, add this line to ~/.ssh/authorized_keys on the machine.", font.Line, tone.Text2)
 						line := keyLine(a.B.DeviceName(), a.B.PublicKey())
 						a.codeBox(line, line)
 						txt("Then add this to ~/.config/tuios/config.toml there. Run tuios config apply in a terminal outside tuios.", font.Line, tone.Text2)

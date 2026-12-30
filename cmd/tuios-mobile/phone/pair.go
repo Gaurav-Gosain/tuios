@@ -86,11 +86,11 @@ func (a *App) pairPage() {
 		p.named = named
 	}
 	p.fresh = false
-	a.sub(fixed("Add a machine"), func() {
-		ui.DynamicOn(func() pairPhase {
-			a.on()
-			return p.phase()
-		}, func(now pairPhase) {
+	ui.DynamicOn(func() pairPhase {
+		a.on()
+		return p.phase()
+	}, func(now pairPhase) {
+		a.sub(fixed("Add a machine"), func() {
 			if now == pairScans {
 				a.pairScan()
 				return
@@ -195,7 +195,7 @@ func (a *App) pairScan() {
 			column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.Gap(20), s.PaddingTop(a.stepTop(8))).Children(func() {
 				pairSteps(is.camera)
 				if is.camera != CameraNone {
-					a.scanner(is.camera, func() float32 { return min(high(room()), size.Get().Height*0.26) })
+					a.scanner(is.camera, func() float32 { return min(high(room()), max(cameraLeast, size.Get().Height*0.26)) })
 				}
 				a.scanNote()
 				a.pairOther(is.camera)
@@ -206,18 +206,16 @@ func (a *App) pairScan() {
 
 func pairSteps(cam CameraState) {
 	column(s.Gap(12)).Children(func() {
-		pairStep("1", func() {
-			ui.RichText(func() {
-				ui.Text("Run ")
-				ui.Text("tuios pair").Style(s.Font(MonoFont))
-				ui.Text(" in a terminal on the machine.")
-			}).Style(face(font.Body), s.TextColor(tone.Text), s.FontFeatures("cv11, ss01"))
+		txt("Run this in a terminal on the machine.", font.Line, tone.Text2)
+		row(s.Gap(12), s.MinHeight(60), s.Padding(12, 16), s.Radius(16), s.Background(tone.Raised)).Children(func() {
+			Icon("terminal", 22, tone.Accent)
+			mono("tuios pair", font.Line, tone.Text).Selectable().Style(s.FontWeight(600), s.Grow(1), s.Basis(0), s.MinWidth(0))
 		})
-		words := "Point the camera at the code that it shows."
+		words := "Scan the code on the machine."
 		if cam == CameraOff || cam == CameraNone {
 			words = "Copy the link that it shows, and paste it here."
 		}
-		pairStep("2", func() { txt(words, font.Body, tone.Text) })
+		txt(words, font.Name, tone.Text).Style(s.PaddingTop(4))
 	})
 }
 
@@ -225,10 +223,10 @@ func pairStep(n string, content func()) {
 	size := textSize(font.Section)
 	side := func() float32 { return size() * 2 }
 	row(s.Gap(12), s.Align(s.Start)).Children(func() {
-		ui.Box().Style(s.Size(func() s.Length { return s.Px(side()) }), s.Radius(func() float32 { return side() / 2 }), s.Background(tone.Fill2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+		ui.Box().Style(s.Size(func() s.Length { return s.Px(side()) }), s.Radius(func() float32 { return side() / 2 }), s.Background(tone.Accent.Alpha(0.12)), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 			txt(n, font.Section, tone.Text).Style(s.FontFeatures("tnum"))
 		})
-		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingTop(1), s.Gap(10)).Children(content)
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingTop(1), s.Gap(8)).Children(content)
 	})
 }
 
@@ -250,12 +248,15 @@ func (a *App) scanner(cam CameraState, high func() float32) {
 		})
 		return
 	}
+	if cam == CameraAsk {
+		column(s.Padding(20), s.Gap(12), s.Align(s.Center), s.Justify(s.Center), s.Radius(20), s.Background(tone.Accent.Alpha(0.08))).Children(func() {
+			Icon("camera", 32, tone.Accent)
+			txt("Allow the camera to scan the code.", font.Line, tone.Text).Style(s.TextAlign(s.Center))
+		})
+		return
+	}
 	black := s.RGB(0, 0, 0)
 	ui.Box().Label("Camera").Style(s.Height(func() s.Length { return s.Px(high()) }), s.NoShrink(true), s.Radius(24), s.Overflow(s.Clip), s.Background(black), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		if cam == CameraAsk {
-			txt("Allow the camera to scan the code.", font.Line, s.RGBA(255, 255, 255, 0.8)).Style(s.TextAlign(s.Center), s.PaddingX(24))
-			return
-		}
 		ui.Show(a.pairShows, func() {
 			active := true
 			a.Hooks.Scan(func(code string) {
@@ -312,21 +313,25 @@ func (a *App) pairOther(cam CameraState) {
 	p, clip := &a.pair, ui.Current().Clipboard()
 	column(s.Gap(10)).Children(func() {
 		if cam == CameraOn || cam == CameraAsk {
-			txt("Or paste the link that tuios pair shows.", font.Line, tone.Text2)
+			txt("Or paste the link from the terminal.", font.Line, tone.Text2)
 		}
-		box := row(s.MinHeight(56), s.NoShrink(true), s.Radius(28), s.Background(tone.Fill), s.PaddingRight(4), s.Gap(8))
+		box := row(s.MinHeight(56), s.NoShrink(true), s.Radius(16), s.Background(tone.Fill), s.PaddingRight(4), s.Gap(8))
 		overKeys(box, a.pairNote)
 		box.Children(func() {
 			in := pillText("Link from tuios pair", "tuios://pair", p.typed).Keyboard(ui.KeyboardURL).ReturnKey(ui.ReturnGo).OnSubmit(a.pairTyped)
 			exact(in)
 			in.Style(s.PaddingLeft(20), monoFace(font.Line))
 			ui.Show(func() bool { return strings.TrimSpace(p.typed.Get()) == "" }, func() {
-				button("Paste", lookPlain, func() { a.pastePair(clip.Text()) }).Style(s.Radius(24))
+				button("Paste", lookMain, func() { a.pastePair(clip.Text()) }).Style(s.Radius(12), s.MinHeight(48))
 			}, func() {
-				button("Connect", lookMain, a.pairTyped).Style(s.Radius(24))
+				button("Connect", lookMain, a.pairTyped).Style(s.Radius(12), s.MinHeight(48))
 			})
 		})
 	})
+	a.otherConnections()
+}
+
+func (a *App) otherConnections() {
 	card(func() {
 		first := true
 		if _, _, open, ok := a.tailscaleWay(); ok {
@@ -367,14 +372,30 @@ func (a *App) pairCompare() {
 		return p.step.Machine
 	}
 	ui.Show(func() bool { return who() != "" }, func() {
-		machineHead(who, nil)
 		card(func() {
-			column(s.Padding(22, 20), s.Gap(8), s.Align(s.Center)).Children(func() {
-				txt("Code on this device", font.Line, tone.Text2)
-				txt(func() string {
-					a.on()
-					return checkWords(p.step.Check)
-				}, appui.Font{Size: 44, Line: 52, Weight: 600}, tone.Text).Style(s.FontFeatures("tnum"), s.LetterSpacing(1), s.NoWrap(true))
+			ui.DynamicOn(a.pairWaitBelow, func(compact bool) {
+				label, gap, inset := "Code on this device", float32(16), float32(12)
+				if compact {
+					label, gap, inset = "Device code", 8, 8
+				}
+				column(s.Padding(gap, 16), s.Gap(gap)).Children(func() {
+					if compact {
+						txt(who, font.Name, tone.Text).Role(ui.RoleHeading)
+					} else {
+						machineHead(who, nil)
+					}
+					column(s.Gap(4), s.Padding(inset, 4), s.Align(s.Center), s.Radius(14), s.Background(tone.Accent.Alpha(0.08))).Children(func() {
+						txt(label, font.Line, tone.Text2).Style(s.TextAlign(s.Center))
+						txt(func() string {
+							a.on()
+							return checkWords(p.step.Check)
+						}, appui.Font{Size: 44, Line: 52, Weight: 600}, tone.Text).Style(s.FontFeatures("tnum"), s.LetterSpacing(1), s.TextAlign(s.Center), s.MaxWidth(s.Percent(100)))
+					})
+					row(s.Gap(8), s.Align(s.Start)).Children(func() {
+						Icon("circle-alert", 20, tone.Need)
+						txt("Tap Cancel if the codes differ.", font.Line, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+					})
+				})
 			})
 		})
 		column(s.Gap(12)).Children(func() {
@@ -387,11 +408,15 @@ func (a *App) pairCompare() {
 		})
 	})
 	ui.Show(func() bool { return !a.pinned() }, a.pairWaits)
-	txt("If the codes are different, tap Cancel and do not accept.", font.Line, tone.Text2)
+	ui.Show(a.pairWaitBelow, a.pairProgress)
 }
 
-func (a *App) pairWaits() {
-	row(s.Gap(12)).Children(func() {
+func (a *App) pairWaitBelow() bool {
+	return a.pinned() && a.scale() >= largeText
+}
+
+func (a *App) pairProgress() {
+	row(s.Gap(12), s.Grow(1), s.MinWidth(0)).Role(ui.RoleStatus).Children(func() {
 		ui.Spinner().Style(s.Size(s.Px(18)))
 		txt(func() string {
 			a.on()
@@ -400,7 +425,18 @@ func (a *App) pairWaits() {
 			}
 			return "Reading the code"
 		}, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
-		button("Cancel", lookPlain, func() { a.change(a.stopPair) })
+	})
+}
+
+func (a *App) pairWaits() {
+	row(s.Gap(12)).Children(func() {
+		ui.Show(func() bool { return !a.pairWaitBelow() }, a.pairProgress)
+		button("Cancel", lookPlain, func() { a.change(a.stopPair) }).Style(s.Grow(func() float32 {
+			if a.pairWaitBelow() {
+				return 1
+			}
+			return 0
+		}))
 	})
 }
 
@@ -421,11 +457,11 @@ func checkWords(code string) string {
 }
 
 func machineHead(name func() string, dot func() s.Color) {
-	row(s.Gap(14)).Children(func() {
+	row(s.Gap(12)).Children(func() {
 		ui.Box().Style(s.Size(s.Px(48)), s.Radius(appui.TileRadius(48)), s.Background(tone.Fill2), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
 			Icon("laptop", 24, tone.Text)
 			if dot != nil {
-				ui.Box().Style(s.Position(s.Absolute), s.Top(-4), s.Right(-4), s.Size(s.Px(16)), s.Radius(8), s.Background(dot), s.BorderWidth(3), s.BorderColor(tone.Ground))
+				ui.Box().Style(s.Position(s.Absolute), s.Top(-4), s.Right(-4), s.Size(s.Px(16)), s.Radius(8), s.Background(dot), s.BorderWidth(2), s.BorderColor(tone.Ground))
 			}
 		})
 		txt(name, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.FontSize(titleSize()))
@@ -495,7 +531,7 @@ func (a *App) pairFailed() {
 	if f.Machine != "" {
 		machineHead(fixed(f.Machine), func() s.Color { return tone.Err })
 	}
-	column(s.Gap(6)).Role(ui.RoleStatus).Children(func() {
+	column(s.Gap(4), s.Padding(16), s.Radius(16), s.Background(tone.Fill)).Role(ui.RoleStatus).Children(func() {
 		txt(f.Text, font.Name, tone.Text)
 		if f.Next != "" {
 			txt(f.Next, font.Line, tone.Text2)
@@ -538,7 +574,7 @@ func (a *App) nameAgain() {
 		machineHead(fixed(p.step.Machine), nil)
 	}
 	txt(ErrNameInUse.Error(), font.Body, tone.Text).Role(ui.RoleStatus)
-	exact(form("Name of this device", "tablet", "The code still works. You do not need to run tuios pair again.", p.name)).ReturnKey(ui.ReturnGo).OnSubmit(a.sendName)
+	exact(form("Name of this device", "tablet", "You can use the same code.", p.name)).ReturnKey(ui.ReturnGo).OnSubmit(a.sendName)
 	column(s.Gap(10)).Children(func() {
 		ui.Show(func() bool { return !a.pinned() }, a.nameOnce)
 		button("Use another code", lookQuiet, func() {

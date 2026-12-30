@@ -548,3 +548,46 @@ func TestBoardReadsOnlyWhileVisible(t *testing.T) {
 		})
 	}
 }
+
+func TestBoardRetriesFailedRead(t *testing.T) {
+	var ready atomic.Bool
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) {
+		read := b.On["list-tasks"]
+		b.On["list-tasks"] = func(m string, args map[string]any) (any, error) {
+			if m == "devbox" && !ready.Load() {
+				return nil, errors.New("Cannot read the cards.")
+			}
+			return read(m, args)
+		}
+	})
+	r.shows("Try again")
+	r.sees("devbox · Cannot read the cards.")
+	ready.Store(true)
+	r.tap("Try again")
+	r.in("Needs you", "Refresh the login before it ends")
+	r.hides("Try again")
+}
+
+func TestBoardShowsUnknownCountsUntilTheCardsArrive(t *testing.T) {
+	var ready atomic.Bool
+	r := theBoard(t, aPhone, func(b *phonetest.Backend) {
+		read := b.On["list-tasks"]
+		b.On["list-tasks"] = func(m string, args map[string]any) (any, error) {
+			if !ready.Load() {
+				return nil, errors.New("Cannot read the cards.")
+			}
+			return read(m, args)
+		}
+	})
+	r.shows("Try again")
+	for _, col := range []string{"To do", "At work", "Needs you", "Review", "Finished"} {
+		if got := r.tabOf(col); got != col+", count unavailable" {
+			t.Errorf("Missing cards give %q for %s", got, col)
+		}
+	}
+	r.column("Needs you")
+	r.hides("Nothing needs you.")
+	ready.Store(true)
+	r.tap("Try again")
+	r.until("The count did not update.", func() bool { return r.tabOf("Needs you") == "Needs you, 2" })
+}

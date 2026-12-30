@@ -31,7 +31,11 @@ func (a *App) machinePage(r Route) {
 			button("Forget this machine", lookDanger, func() { a.askForget(r.Machine) })
 		})
 	}
-	a.sub(fixed(r.Machine), func() {
+	row(s.Gap(4), s.MinHeight(56), s.NoShrink(true), s.Padding(4, margin, 4, 8)).Children(func() {
+		iconButton("chevron-left", "Back", func() { a.back() })
+		pathLine(r.Machine, font.Header, tone.Text).Role(ui.RoleHeading).Style(s.Grow(1), s.Basis(0))
+	})
+	a.scroll(false, func() {
 		ui.Show(func() bool {
 			m := of()
 			return a.lay.Get().Width >= appui.Expanded && m.Up() && m.Rights.May != nil
@@ -54,12 +58,12 @@ func (a *App) machineFacts(of func() Machine) {
 	})
 	card(func() {
 		ui.Show(func() bool { return of().Up() }, func() {
-			fact("Status", func() string { return machineState(of()) }, nil)
-			hairline(18)
+			fact("Status", func() string { return machineState(of()) }, &tone.Ok)
+			hairline(16)
 		})
 		ui.Show(func() bool { return of().Over() != "" }, func() {
 			fact("Connected over", func() string { return overWords(of()) }, nil)
-			hairline(18)
+			hairline(16)
 		})
 		fact(func() string {
 			if len(of().Addrs) > 1 {
@@ -68,7 +72,7 @@ func (a *App) machineFacts(of func() Machine) {
 			return "Address"
 		}, func() string { return strings.Join(of().Addrs, "\n") }, nil)
 		ui.Show(func() bool { return of().Status.DaemonVersion != "" }, func() {
-			hairline(18)
+			hairline(16)
 			fact("tuios", func() string {
 				if v := of().Status.DaemonVersion; v != "dev" {
 					return v
@@ -76,10 +80,18 @@ func (a *App) machineFacts(of func() Machine) {
 				return "Test build"
 			}, nil)
 		})
-		hairline(18)
-		fact("Projects", func() string { return strconv.Itoa(len(of().State.Sessions)) }, nil)
-		hairline(18)
-		fact("Agents", func() string { return strconv.Itoa(agentsIn(of())) }, nil)
+		hairline(16)
+		row(s.Wrap(true), s.GapX(20), s.Padding(4, 16)).Children(func() {
+			total := func(icon, label string, n func() int) {
+				row(s.MinHeight(48), s.Gap(8), s.Grow(1)).Children(func() {
+					Icon(icon, 20, tone.Text2)
+					txt(label, font.Line, tone.Text2)
+					txt(func() string { return itoa(n()) }, font.Name, tone.Text).Style(tabular)
+				})
+			}
+			total("folder", "Projects", func() int { return len(of().State.Sessions) })
+			total("users", "Agents", func() int { return agentsIn(of()) })
+		})
 	})
 	ui.Show(func() bool { return a.tailnetWarning(of()) != "" }, func() {
 		txt(func() string { return a.tailnetWarning(of()) }, font.Line, tone.Text2).Style(s.PaddingTop(12))
@@ -236,9 +248,9 @@ func fact[V ui.StringValue](name V, value func() string, clr *s.Color) {
 	if clr != nil {
 		ink = *clr
 	}
-	row(s.MinHeight(52), s.Padding(14, 18), s.GapX(16), s.GapY(4), s.Wrap(true), s.Justify(s.SpaceBetween)).Children(func() {
-		txt(name, font.Name, tone.Text)
-		txt(value, font.Line, ink).Style(s.MinWidth(0))
+	row(s.MinHeight(52), s.Padding(12, 16), s.GapX(16), s.GapY(4), s.Wrap(true), s.Justify(s.SpaceBetween)).Children(func() {
+		txt(name, font.Name, tone.Text).Style(s.FontWeight(500))
+		txt(value, font.Line, ink).Style(s.MinWidth(0), tabular)
 	})
 }
 

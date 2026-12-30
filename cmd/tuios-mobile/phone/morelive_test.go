@@ -37,3 +37,53 @@ func TestMoreSaysHowThingsAre(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchByAgentState(t *testing.T) {
+	r := open(t, aPhone)
+	r.tap("Search")
+	r.Type("at work api")
+	r.settle()
+	r.sees("billing-split")
+	r.sees("At work · api · devbox")
+	r.sees("4:12")
+	r.hides("docs-sync")
+	r.hides("flaky-tests")
+	r.tap("Clear")
+	r.sees("Open the board")
+}
+
+func TestSearchShowsEveryAgent(t *testing.T) {
+	r := open(t, aPhone, manyAgents)
+	r.tap("Search")
+	r.Type("worker")
+	r.settle()
+	r.sees("Show all 20")
+	r.tap("Show all 20")
+	r.hides("Show all 20")
+	for _, name := range []string{"worker-a", "worker-m", "worker-t"} {
+		r.sees(name)
+	}
+	r.tap("worker-t")
+	r.sees("Add a message")
+}
+
+func TestMoreKeepsWorkAboveMachines(t *testing.T) {
+	r := open(t, aPhone)
+	r.tap("More")
+	row := r.starts("Board").UnclippedBounds
+	for _, name := range []string{"Files", "Transfers"} {
+		link := r.starts(name).UnclippedBounds
+		if row.H < 44 || row.X+row.W > link.X || !level(row.Y, link.Y) || !level(row.H, link.H) {
+			t.Fatalf("The work links overlap or have different heights. %v and %v", row, link)
+		}
+		row = link
+	}
+	machine := r.starts("devbox").UnclippedBounds
+	if row.Y+row.H > machine.Y {
+		t.Errorf("The work links cover the first machine. %v and %v", row, machine)
+	}
+	settings := r.starts("Settings").UnclippedBounds
+	if settings.Y+settings.H > r.box("Home").Y {
+		t.Errorf("The tabs cover Settings. %v", settings)
+	}
+}

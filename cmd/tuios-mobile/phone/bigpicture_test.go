@@ -236,9 +236,15 @@ func TestPictureGoesOut(t *testing.T) {
 	did := func(n int) func() bool {
 		return func() bool { mu.Lock(); defer mu.Unlock(); return len(got) == n }
 	}
+	ready := func(action string) {
+		r.until(action+" is ready", func() bool { button, ok := r.AccessNamed(action); return ok && !button.Disabled })
+	}
+	ready("Share")
 	r.tap("Share")
 	r.until("the share", did(1))
 	r.tap("The next picture")
+	r.sees("2 of 2")
+	ready("Save")
 	r.tap("Save")
 	r.until("the save", did(2))
 	r.until("the notice", func() bool { return r.HasText("The picture is saved.") })
@@ -319,4 +325,25 @@ func TestPictureViewerFits(t *testing.T) {
 		r.until("the picture is large", r.large)
 		r.inside(page, d)
 	})
+}
+
+func TestPictureArrowsClearTheActions(t *testing.T) {
+	r := withPictures(t, aSmallPhone, phone.Hooks{
+		SharePicture: func(string, []byte) error { return nil },
+		SavePicture:  func(string, []byte) (bool, error) { return true, nil },
+	})
+	r.a.ShowPictures()
+	r.until("the picture is large", r.large)
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.settle()
+	arrow, ok := r.AccessNamed("The next picture")
+	if !ok || arrow.Bounds.W < 44 || arrow.Bounds.H < 44 {
+		t.Fatalf("The next arrow is at %v", arrow.Bounds)
+	}
+	for _, name := range []string{"Share", "Save"} {
+		button, ok := r.AccessNamed(name)
+		if !ok || button.Bounds.Y < arrow.Bounds.Y+arrow.Bounds.H {
+			t.Errorf("%s is at %v and the arrow is at %v", name, button.Bounds, arrow.Bounds)
+		}
+	}
 }

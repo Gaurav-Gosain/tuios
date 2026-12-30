@@ -334,3 +334,24 @@ func TestShortcutsWorkOnEachPage(t *testing.T) {
 	}
 	r.sees("2 need you")
 }
+
+func TestSettingsShowsEachHomeLayoutBeforeSelection(t *testing.T) {
+	var saved phone.Settings
+	r := openWith(t, aPhone, keeps(&saved))
+	r.settings()
+	for _, words := range []string{"Questions are at the top. Your agents are below.", "A text box is always ready for new work.", "Each project shows its own agents."} {
+		r.sees(words)
+	}
+	for _, option := range []struct{ name, id string }{{"By project", "projects"}, {"Start work", "ask"}, {"Needs you", "needs-you"}} {
+		r.tap(option.name)
+		if saved.HomeView != option.id || !saved.HomeAsked || !saved.Notifications {
+			t.Fatalf("After %q, Settings kept %+v", option.name, saved)
+		}
+		for _, name := range []string{"Needs you", "Start work", "By project"} {
+			b := r.starts(name + ", ")
+			if b.Selected != (option.name == name) || b.Bounds.H < 44 {
+				t.Errorf("After %q, %q selected %v at %v", option.name, name, b.Selected, b.Bounds)
+			}
+		}
+	}
+}

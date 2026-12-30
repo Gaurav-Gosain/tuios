@@ -106,6 +106,8 @@ func (r fileRow) icon() string {
 		return "folder"
 	}
 	switch strings.ToLower(path.Ext(r.Name)) {
+	case ".go", ".py", ".js", ".ts", ".rs", ".sh", ".tsx", ".jsx", ".swift", ".rb", ".c", ".cpp":
+		return "terminal"
 	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".heic":
 		return "image"
 	}
@@ -458,13 +460,26 @@ func (p *folderPage) left() {
 	if p.find {
 		title = fixed("Find in " + p.r.Title)
 	}
-	a.fileHead(title, func() string { return p.where() }, func() {
+	a.fileHeading(title, nil, func() {
 		if !p.find {
 			iconButton("search", "Find a file in "+p.r.Title, func() {
 				a.Open(Route{Kind: routeFiles, Machine: p.r.Machine, Label: p.r.Label, Title: p.r.Title, N: findIn}, false)
 			})
 		}
 		iconButton("ellipsis", "More for "+p.r.Title, func() { a.fs.show(p.menu()) })
+	})
+	tight := shortFileView()
+	ui.Show(func() bool { return !tight() }, func() {
+		row(s.NoShrink(true), s.Gap(4), s.Padding(0, margin, 8, margin)).Children(func() {
+			ui.Show(func() bool { return a.scale() < largeText }, func() {
+				Icon("laptop", 18, tone.Text2).Style(s.MarginRight(4))
+				pathLine(p.r.Machine, font.Line, tone.Text2).Style(s.MaxWidth(s.Percent(35)))
+			}, func() {
+				pathLine(p.r.Machine, font.Small, tone.Text2).Style(s.MaxWidth(s.Percent(40)))
+			})
+			Icon("chevron-right", 16, tone.Text3)
+			locationPath(func() string { return a.fs.short(p.r.Machine, cmp.Or(p.place.Get().Dir, p.r.Label)) }).Style(s.Grow(1), s.Basis(0))
+		})
 	})
 	if p.find {
 		query := ui.NewSignal("")
@@ -480,8 +495,8 @@ func (p *folderPage) left() {
 	p.foot()
 }
 
-func (p *folderPage) where() string {
-	return p.r.Machine + ", " + p.a.fs.short(p.r.Machine, cmp.Or(p.place.Get().Dir, p.r.Label))
+func locationPath(where func() string) ui.Element {
+	return withMark(mono(where, font.Command, tone.Text2).Style(s.MinWidth(0), s.SingleLine(true), s.MaxLines(1)).TruncateMiddle(), MarkPath)
 }
 
 func (p *folderPage) waits() {
@@ -492,11 +507,29 @@ func (p *folderPage) waits() {
 	case files.Changed:
 		name = "Asking git what changed"
 	}
-	column(s.Grow(1), s.Padding(12, margin)).Children(func() { waits(name, true) })
+	slow := ui.NewSignal(false)
+	ui.OnCleanup(ui.Current().After(waitsAfter, func() { slow.Set(true) }))
+	column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Overflow(s.Clip), s.PaddingX(margin)).Children(func() {
+		ui.Show(slow.Get, func() {
+			ui.Box().Label(name).Role(ui.RoleStatus).Style(s.Grow(1), ui.Animate(colorMove), s.Enter(s.Opacity(0))).Draw(func(paint *ui.Painter, r ui.Rect) {
+				step := max(rowHeight, 17+(font.Name.Line+font.Line.Line)*p.a.scale())
+				for i, width := range skeletonBars {
+					y := r.Y + (float32(i)+0.5)*step
+					if y-10 >= r.Y+r.H {
+						break
+					}
+					paint.Fill(ui.Rect{X: r.X, Y: y - 10, W: 20, H: 20}, tone.Fill2, 4)
+					for j, w := range width {
+						paint.Fill(ui.Rect{X: r.X + 32, Y: y - 16 + float32(j)*20, W: (r.W - 80) * w, H: 12}, tone.Fill2, 6)
+					}
+				}
+			})
+		})
+	})
 }
 
 func (p *folderPage) modes() {
-	row(s.Gap(8), s.Wrap(true), s.Padding(4, margin, 8, margin), s.NoShrink(true)).Role(ui.RoleTabList).Children(func() {
+	row(s.Gap(4), s.Wrap(true), s.Padding(4, margin, 8, margin), s.NoShrink(true)).Role(ui.RoleTabList).Children(func() {
 		for _, m := range []struct{ what, name string }{{"", "Folder"}, {files.Recent, "Recent"}, {files.Changed, "Changed"}} {
 			p.a.chip(m.name, nil, func() bool { return p.ask.Get().What == m.what }, func() {
 				p.ask.Update(func(q listAsk) listAsk { q.What = m.what; return q })
@@ -506,19 +539,19 @@ func (p *folderPage) modes() {
 }
 
 func (a *App) chip(name string, more func(), on func() bool, fn func()) ui.Element {
-	return tap(name, fn).Role(ui.RoleTab).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.MinHeight(touch), s.PaddingX(18), s.Radius(22),
-		s.Background(func() s.Color {
+	return tap(name, fn).Role(ui.RoleTab).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Position(s.Relative), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Grow(func() float32 {
+		if a.scale() > 1 {
+			return 0
+		}
+		return 1
+	}), s.MinHeight(touch), s.Padding(8), s.Radius(12)).Children(func() {
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(8), s.Right(8), s.Bottom(0), s.Height(2), s.Radius(1), ui.Animate(colorMove), s.Background(func() s.Color {
 			if on() {
-				return tone.Fill2
+				return tone.Accent
 			}
-			return tone.Fill
-		})).Children(func() {
-		txt(name, font.Line, tone.Text).Style(s.NoWrap(true), s.TextColor(func() s.Color {
-			if on() {
-				return tone.Text
-			}
-			return tone.Text2
+			return s.Transparent
 		}))
+		txt(name, font.Line, tone.Text).Style(s.NoWrap(true), s.FontWeight(500), s.TextColor(tabInk(on)))
 		if more != nil {
 			more()
 		}
@@ -527,7 +560,7 @@ func (a *App) chip(name string, more func(), on func() bool, fn func()) ui.Eleme
 
 func (p *folderPage) rows() {
 	list := func() listing { return p.list.Get() }
-	ui.Show(func() bool { return p.locked() }, p.lock)
+	ui.Show(func() bool { return p.locked() && list().Problem.Text != "" }, p.lock)
 	ui.Show(func() bool { l := list(); return l.Problem.Text != "" }, func() {
 		column(s.Padding(24, margin), s.Gap(16)).Children(func() {
 			txt(func() string { return list().Problem.Text }, font.Body, tone.Text2)
@@ -537,9 +570,21 @@ func (p *folderPage) rows() {
 			ui.Show(func() bool { return list().Problem.Right != "" }, func() { p.askButtons(func() string { return list().Problem.Right }) })
 		})
 	}, func() {
-		rows := ui.NewMemoFunc(func() []fileRow { return list().Rows }, slices.Equal)
-		l := ui.List(rows, func(r fileRow) string { return r.Path }, func(r fileRow, _ ui.ListRow) { p.row(r) })
-		l.EstimatedRowHeight(rowHeight).Label("Files").Style(s.Grow(1), s.Basis(0), s.PaddingX(margin-12))
+		rows := ui.NewMemoFunc(func() []fileRow {
+			items := list().Rows
+			if p.locked() {
+				return append([]fileRow{{}}, items...)
+			}
+			return items
+		}, slices.Equal)
+		l := ui.List(rows, func(r fileRow) string { return r.Path }, func(r fileRow, _ ui.ListRow) {
+			if r == (fileRow{}) {
+				column(s.MarginX(12 - margin)).Children(p.lock)
+				return
+			}
+			p.row(r)
+		})
+		l.EstimatedRowHeight(rowHeight).Label("Files").Style(s.Grow(1), s.Basis(0), s.PaddingX(margin-12), s.PaddingBottom(12))
 		c, pull := ui.Current(), ui.NewSignal(false)
 		l.PullToRefresh(pull, func() {
 			p.again()
@@ -559,7 +604,12 @@ func (p *folderPage) locked() bool {
 func (p *folderPage) row(r fileRow) {
 	a := p.a
 	shut := func() bool { return !r.Folder && p.locked() }
-	open := func() bool { return a.hasList() && p.sel.Get().Path == r.Path }
+	selected := func() bool {
+		if menu := a.fs.menu.Get(); a.fs.open.Get() && menu != nil && menu.source != "" {
+			return menu.source == r.Path
+		}
+		return a.hasList() && p.sel.Get().Path == r.Path
+	}
 	word, color := gitWord(r.Git)
 	label := func() string {
 		w := r.Name + ", " + r.Line
@@ -571,30 +621,41 @@ func (p *folderPage) row(r fileRow) {
 		}
 		return w
 	}
-	row(s.MinHeight(rowHeight), s.Radius(16), s.Background(func() s.Color {
-		if open() {
+	row(s.Position(s.Relative), s.MinHeight(rowHeight), s.Radius(12), s.Background(func() s.Color {
+		if selected() {
 			return tone.Sel
 		}
 		return s.Transparent
 	})).Children(func() {
-		tap(label, func() { p.open(r) }).Disabled(shut).AccessSelected(open).Style(s.Disabled(s.Opacity(1)), s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.Basis(0), s.Shrink(1), s.MinWidth(0), s.MinHeight(rowHeight), s.PaddingY(8), s.Gap(14), s.PaddingLeft(12), s.Radius(16)).Children(func() {
-			Icon(r.icon(), 20, tone.Text2).Style(s.Opacity(func() float32 {
-				if shut() {
-					return 0.45
-				}
-				return 1
-			}))
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Bottom(0), s.Left(44), s.Right(12), s.Height(1), s.Background(tone.Line))
+		tap(label, func() { p.open(r) }).Disabled(shut).AccessSelected(selected).Style(s.Disabled(s.Opacity(1)), s.Direction(s.Horizontal), s.Align(s.Center), s.Grow(1), s.Basis(0), s.Shrink(1), s.MinWidth(0), s.MinHeight(rowHeight), s.PaddingY(8), s.Gap(12), s.PaddingLeft(12), s.Radius(12)).Children(func() {
+			ink := tone.Text2
+			if r.Folder {
+				ink = tone.Accent
+			}
+			ui.Show(selected, func() { Icon("check", 20, tone.Accent) }, func() {
+				Icon(r.icon(), 20, ink).Style(s.Opacity(func() float32 {
+					if shut() {
+						return 0.45
+					}
+					return 1
+				}))
+			})
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
-				txt(r.Name, font.Name, tone.Text).Style(s.MaxLines(2))
-				if r.Line != "" {
-					line(r.Line, font.Line, tone.Text3)
+				pathLine(r.Name, font.Name, tone.Text)
+				if word != "" || r.Line != "" {
+					row(s.Gap(8), s.Wrap(true)).Children(func() {
+						if word != "" {
+							txt(word, font.Small, color).Style(s.NoShrink(true))
+						}
+						if r.Line != "" {
+							pathLine(r.Line, font.Line, tone.Text2).Style(tabular, s.Shrink(1), s.MinWidth(0))
+						}
+					})
 				}
 			})
-			if word != "" {
-				txt(word, font.Line, color).Style(s.NoWrap(true), s.NoShrink(true))
-			}
 			if r.Git == "deleted" {
-				row(s.Width(48), s.MarginLeft(-14), s.Justify(s.Center), s.NoShrink(true)).Children(func() { Icon("chevron-right", 18, tone.Text3) })
+				row(s.Width(48), s.MarginLeft(-12), s.Justify(s.Center), s.NoShrink(true)).Children(func() { Icon("chevron-right", 18, tone.Text3) })
 			}
 		})
 		ui.Show(func() bool { return !shut() && r.Git != "deleted" }, func() {
@@ -724,20 +785,35 @@ func (a *App) toReceive(machine, label string, open func(dir string)) {
 
 func (a *App) arrowButton(label func() string, k look, fn func()) ui.Element {
 	bg, fg := k.colors()
-	return tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(48), s.Radius(24), s.PaddingX(20), s.Gap(10), s.Background(bg), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+	return tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(48), s.Radius(controlRadius), s.PaddingX(16), s.Gap(8), s.Background(bg), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		Icon("arrow-up", 19, fg)
 		txt(label, font.Button, fg).Style(s.Shrink(1), s.MinWidth(0))
 	})
 }
 
+func shortFileView() func() bool {
+	win, safe, scale := ui.Current().Size(), ui.Current().SafeArea(), textScale()
+	return func() bool {
+		in := safe.Get()
+		return in.Bottom >= keyboardRoom && win.Get().Height-in.Top-in.Bottom < max(tightRoom, 180*scale())
+	}
+}
+
 func (a *App) fileHead(title, where func() string, end func()) {
+	a.fileHeading(title, func() { pathLine(where, font.Line, tone.Text2) }, end)
+}
+
+func (a *App) fileHeading(title func() string, subtitle, end func()) {
+	tight := shortFileView()
 	row(s.Gap(8), s.MinHeight(64), s.NoShrink(true), s.Padding(8, margin, 4, 8)).Children(func() {
 		tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			Icon("chevron-left", 22, tone.Text)
 		})
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-			line(title, font.Sheet, tone.Text).Role(ui.RoleHeading)
-			pathLine(where, font.Line, tone.Text2)
+			pathLine(title, font.Sheet, tone.Text).Role(ui.RoleHeading)
+			if subtitle != nil {
+				ui.Show(func() bool { return !tight() }, subtitle)
+			}
 		})
 		end()
 	})
@@ -759,6 +835,36 @@ func (a *App) awayNote(machine string, side float32, full func() bool, again fun
 	})
 }
 
+func locationRow(name string, where func() string, first bool, open func()) {
+	if !first {
+		hairline(64)
+	}
+	label := func() string {
+		if where != nil {
+			return inWords(name, where())
+		}
+		return name
+	}
+	tap(label, open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(10, 16), s.MinHeight(56)).Children(func() {
+		icon, ink, fill := "folder", tone.Accent, tone.Accent.Alpha(0.08)
+		if where == nil {
+			icon, ink, fill = "house", tone.Text2, tone.Fill
+		}
+		ui.Box().Style(s.Size(s.Px(36)), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(12), s.Background(fill)).Children(func() {
+			Icon(icon, 20, ink)
+		})
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+			if where == nil {
+				txt(name, font.Name, tone.Text)
+				return
+			}
+			pathLine(name, font.Name, tone.Text)
+			locationPath(where)
+		})
+		Icon("chevron-right", 18, tone.Text3)
+	})
+}
+
 func (a *App) placesPage() {
 	type start struct{ Machine, Session, Dir string }
 	names := ui.NewMemoFunc(func() []string {
@@ -777,7 +883,10 @@ func (a *App) placesPage() {
 			})
 		})
 		group := func(name string) {
-			section(name, "")
+			row(s.Gap(8), s.Padding(20, 0, 8, 0)).Role(ui.RoleHeading).Label(name).Children(func() {
+				Icon("laptop", 20, tone.Text2)
+				pathLine(name, font.Header, tone.Text).AccessHidden(true).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+			})
 			ui.Show(func() bool {
 				a.on()
 				m := a.machineOf(name)
@@ -797,7 +906,7 @@ func (a *App) placesPage() {
 				ui.For(places, func(p start) string { return p.Session + "\x00" + p.Dir }, func(p start) {
 					first := ui.Untrack(places.Get)[0] == p
 					if p.Session == "" {
-						item{Icon: "folder", Name: fixed("Home folder"), First: first, Tap: func() { a.openFiles(p.Machine, "") }}.show()
+						locationRow("Home folder", nil, first, func() { a.openFiles(p.Machine, "") })
 						return
 					}
 					dir := ui.NewSignal(p.Dir)
@@ -818,9 +927,9 @@ func (a *App) placesPage() {
 					}
 					ui.Watch(dir.Get, func(d, _ string) { a.fs.findHome(p.Machine, d) })
 					a.fs.findHome(p.Machine, p.Dir)
-					item{Icon: "folder", Name: fixed(p.Session), Line: where, Path: true, First: first, Tap: func() {
+					locationRow(p.Session, where, first, func() {
 						a.Open(Route{Kind: routeFiles, Machine: p.Machine, Session: p.Session, Title: p.Session}, false)
-					}}.show()
+					})
 				})
 			})
 		}

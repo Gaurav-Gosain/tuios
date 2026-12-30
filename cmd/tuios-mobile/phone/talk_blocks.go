@@ -9,6 +9,7 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/mygo/v2/ui/markdown"
+	"github.com/Gaurav-Gosain/mygo/v2/ui/markdown/parser"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
@@ -43,8 +44,8 @@ func linesOf(text string, room, size float32) int {
 }
 
 func (a *App) promptBlock(t *talk, e appui.Entry) {
-	const indent, inset = 48, 16
-	column(s.Align(s.End), s.Gap(6), s.PaddingLeft(indent)).Children(func() {
+	const indent, inset = 20, 12
+	column(s.Align(s.End), s.Gap(4), s.PaddingLeft(indent)).Children(func() {
 		text := transcriptview.PersonText(e.Text)
 		key := "words-" + e.ID
 		open, size, win := a.isOpen(t, key), textSize(font.Body), ui.Current().Size()
@@ -56,7 +57,7 @@ func (a *App) promptBlock(t *talk, e appui.Entry) {
 			return linesOf(text, min(wide, talkWidth)-2*margin-indent-2*inset, size()) >= foldsFrom
 		})
 		bubble := func(lines func() int) ui.Element {
-			box := column(s.Align(s.Start), s.MaxWidth(s.Percent(100)), s.Padding(10, inset), s.Radius(20, 20, 6, 20), s.Background(tone.Fill2), s.Overflow(s.Clip))
+			box := column(s.Align(s.Start), s.MaxWidth(s.Percent(100)), s.Padding(12, inset), s.Radius(20, 20, 8, 20), s.Background(tone.Work.Alpha(0.13)), s.Overflow(s.Clip))
 			box.Children(func() {
 				txt(text, font.Body, tone.Text).Style(s.MaxWidth(s.Percent(100)), s.MaxLines(lines))
 				ui.Show(long.Get, func() {
@@ -66,7 +67,7 @@ func (a *App) promptBlock(t *talk, e appui.Entry) {
 						}
 						return "Show all"
 					}
-					tap(label, func() { a.unfold(t, key) }).Style(s.MinHeight(touch), s.Margin(0, -inset, -10, -inset), s.PaddingX(inset), s.AlignSelf(s.Stretch), s.Align(s.Center), s.Justify(s.Start)).Children(func() {
+					tap(label, func() { a.unfold(t, key) }).Style(s.MinHeight(touch), s.Margin(0, -inset, -12, -inset), s.PaddingX(inset), s.AlignSelf(s.Stretch), s.Align(s.Center), s.Justify(s.Start)).Children(func() {
 						txt(label, font.Section, tone.Text2)
 					})
 				})
@@ -84,7 +85,7 @@ func (a *App) promptBlock(t *talk, e appui.Entry) {
 			txt(func() string {
 				a.clock.Get()
 				return clockOf(a.now(), e.At)
-			}, font.Small, tone.Text3)
+			}, font.Small, tone.Text3).Style(tabular, s.PaddingRight(4))
 		}
 	})
 }
@@ -105,16 +106,16 @@ func (a *App) prose(text string) *markdown.ViewElement {
 		small := markdown.HeadingStyle{Size: 1, Weight: 600, Top: 0.9, Bottom: 0.4}
 		a.markdown = &markdown.Options{
 			Theme: &markdown.Theme{
-				FontSize: size, Font: UIFont, CodeFont: MonoFont, LineHeight: font.Body.Line / font.Body.Size, CodeLineHeight: 1.45,
+				FontSize: size, Font: UIFont, CodeFont: MonoFont, LineHeight: font.Body.Line / font.Body.Size, CodeLineHeight: 1.5,
 				Text: tone.Text, Muted: tone.Text2, Link: tone.Accent, Strong: tone.Text,
-				Code: tone.Text, CodeBackground: tone.Fill2, CodeSize: 0.78, InlineCodeSize: 0.875, InlineCodePadding: 0.3,
+				Code: tone.Text, CodeBackground: tone.Fill2, CodeColors: codeColors, CodeSize: font.Command.Size / font.Body.Size, InlineCodeSize: 0.875, InlineCodePadding: 0.3,
 				BlockSpacing: 0.75, ItemSpacing: 0.375, ListIndent: 1.5,
 				Headings: [6]markdown.HeadingStyle{
 					{Size: 1.295, Weight: 600, Top: 0.8, Bottom: 0.35}, small, small, small, small, small,
 				},
 				QuoteBar: tone.Line2, QuoteText: tone.Text2, Rule: tone.Line2,
-				CodeBlockBackground: tone.Well, CodeBlockRadius: 14,
-				TableCellPadding: [2]float32{0.45, 0.4}, TableBorder: s.Transparent, TableHeader: s.Transparent, Checkbox: tone.Accent,
+				CodeBlockBackground: tone.Well, CodeBlockRadius: 16,
+				TableCellPadding: [2]float32{0.43, 0.5}, TableBorder: tone.Line, TableHeader: tone.Fill, Checkbox: tone.Accent,
 			},
 			CodeBlock: a.codeBlock,
 			Menu: func(m *ui.Menu, selection string) {
@@ -124,7 +125,48 @@ func (a *App) prose(text string) *markdown.ViewElement {
 			},
 		}
 	}
+	if strings.Contains(text, "|") {
+		opts := markdown.Options{Theme: a.markdown.Theme, CodeBlock: a.markdown.CodeBlock, Menu: a.markdown.Menu}
+		opts.Block = tableGuide
+		return markdown.View(text, &opts)
+	}
 	return markdown.View(text, a.markdown)
+}
+
+func tableGuide(d *parser.Document, i int) bool {
+	table := d.Block(i)
+	if table.Kind != parser.Table || len(table.Align) < 2 {
+		return false
+	}
+	widths := make([]float32, len(table.Align))
+	size := ui.Untrack(textSize(font.Body))
+	for j := i + 1; j < table.Next; j = d.Block(j).Next {
+		weight := font.Body.Weight
+		if d.Block(j).Header {
+			weight = 600
+		}
+		look := s.Of(s.Font(UIFont), s.FontSize(size), s.FontWeight(weight))
+		for k := j + 1; k < d.Block(j).Next && k-j-1 < len(widths); k++ {
+			cell := parser.PlainText(d.Inlines(k))
+			widths[k-j-1] = max(widths[k-j-1], min(24*size, ui.ShapeText(cell, look, 0).Width))
+		}
+	}
+	total := float32(2)
+	for _, w := range widths {
+		total += w + 0.86*size + 1
+	}
+	guide := row(s.Order(1), s.AlignSelf(s.Stretch), s.Justify(s.End))
+	box := guide.Size()
+	guide.Children(func() {
+		ui.Show(func() bool { return box.Get().Width > 0 && box.Get().Width < total }, func() {
+			row(s.PaddingTop(8), s.Gap(8)).Children(func() {
+				Icon("arrow-left", 16, tone.Text3)
+				txt(plural(len(widths), "column", "columns"), font.Small, tone.Text2).Style(tabular)
+				Icon("arrow-right", 16, tone.Text3)
+			})
+		})
+	})
+	return false
 }
 
 func (a *App) codeBlock(b *markdown.CodeBlockView) {
@@ -133,12 +175,12 @@ func (a *App) codeBlock(b *markdown.CodeBlockView) {
 		lang = "Code"
 	}
 	code := func() string { return strings.TrimSuffix(ui.Untrack(b.Code), "\n") }
-	box := column(s.Radius(14), s.Background(tone.Well), s.Overflow(s.Clip))
+	box := column(s.Radius(16), s.Background(tone.Well), s.Overflow(s.Clip))
 	face := func() {
-		row(s.MinHeight(48), s.Padding(0, 0, 0, 14)).Children(func() {
-			txt(lang, font.Small, tone.Text3).Style(s.Grow(1), s.Basis(0)).Unselectable()
+		row(s.MinHeight(48), s.PaddingLeft(16), s.Background(tone.Fill)).Children(func() {
+			txt(lang, font.Section, tone.Text2).Style(s.Grow(1), s.Basis(0)).Unselectable()
 			tap("Copy the code", func() { a.copy(code()) }).Style(s.Size(s.Px(48)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				Icon("copy", 18, tone.Text2)
+				Icon("copy", 20, tone.Text2)
 			})
 		})
 		withMark(b.Body(), MarkWide)
@@ -149,6 +191,7 @@ func (a *App) codeBlock(b *markdown.CodeBlockView) {
 
 type planNow struct {
 	done, all, now int
+	complete       [12]bool
 	words          string
 	sig            uint64
 }
@@ -174,6 +217,9 @@ func planOf(todos []transcriptview.Todo) planNow {
 		switch {
 		case td.Status == "completed":
 			p.done++
+			if i < len(p.complete) {
+				p.complete[i] = true
+			}
 		case td.Status == "in_progress" && p.now < 0:
 			p.now, p.words = i, td.Text
 		case next == "":
@@ -199,6 +245,54 @@ func (p planNow) at() int {
 
 func (p planNow) count() string { return itoa(p.at()) + " of " + itoa(p.all) }
 
+func (p planNow) draw(ink *ui.Painter, area ui.Rect) {
+	if p.all == 0 {
+		return
+	}
+	bar := ui.Rect{X: area.X, Y: area.Y + 2, W: area.W, H: 4}
+	if p.all > len(p.complete) || area.W < float32(p.all*16) {
+		ink.Fill(bar, tone.Fill2, 2)
+		bar.W *= float32(p.done) / float32(p.all)
+		if bar.W > 0 {
+			ink.Fill(bar, tone.Work, 2)
+		}
+		return
+	}
+	step := (area.W + 4) / float32(p.all)
+	bar.W = step - 4
+	for i := range p.all {
+		bar.X = area.X + float32(i)*step
+		switch {
+		case i == p.now:
+			ink.Border(ui.Rect{X: bar.X, Y: area.Y, W: bar.W, H: 8}, tone.Work, 1, 4)
+			ink.Fill(ui.Rect{X: bar.X + bar.W/2 - 2, Y: bar.Y, W: 4, H: 4}, tone.Work, 2)
+		case p.complete[i]:
+			ink.Fill(bar, tone.Work, 2)
+		default:
+			ink.Fill(bar, tone.Fill2, 2)
+		}
+	}
+}
+
+func planTitle(text string, width, size float32) string {
+	words := strings.Fields(text)
+	if len(words) < 3 || width <= 0 {
+		return text
+	}
+	look := s.Of(s.Font(UIFont), s.FontSize(size), s.FontWeight(500))
+	fits := func(s string) bool { return ui.ShapeText(s, look, 0).Width <= width }
+	if fits(text) {
+		return text
+	}
+	end := "… " + words[len(words)-1]
+	if len(words) > 3 {
+		if title := words[0] + " " + words[1] + end; fits(title) {
+			return title
+		}
+	}
+	return words[0] + end
+}
+
 func (a *App) planLine(t *talk) {
 	plan := ui.NewMemo(func() planNow {
 		a.on()
@@ -207,17 +301,33 @@ func (a *App) planLine(t *talk) {
 	ui.Show(func() bool { return plan.Get().all > 0 }, func() {
 		a.inColumn(func() {
 			tap(func() string { p := plan.Get(); return "Plan, " + p.count() + ", " + p.words }, func() { t.plans.Set(true) }).
-				Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Start), s.Gap(9), s.PaddingTop(8), s.PaddingBottom(4)).Children(func() {
-				row(s.Gap(10)).Children(func() {
-					line(func() string { return plan.Get().words }, fontStep, tone.Text).Style(s.FontWeight(600), s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start))
-					txt(func() string { return plan.Get().count() }, fontResult, tone.Text2).Style(s.NoShrink(true), tabular)
-					Icon("chevron-down", 18, tone.Text3)
-				})
-				row(s.Height(2), s.Radius(1), s.Background(tone.Fill2), s.Overflow(s.Clip)).Children(func() {
-					ui.Box().Style(s.Height(2), s.Radius(1), s.Background(tone.Text3), s.Width(func() s.Length {
+				Style(s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Start), s.Gap(4), s.PaddingTop(8), s.PaddingBottom(4)).Children(func() {
+				stack := func() bool { return fewLetters(t.page().Width, a.scale()) }
+				count := func() {
+					txt(func() string {
 						p := plan.Get()
-						return s.Percent(100 * float32(p.at()) / float32(max(p.all, 1)))
-					}))
+						if p.now >= 0 && t.page().Width >= oneColumn*a.scale() {
+							return "Step " + p.count()
+						}
+						return p.count()
+					}, fontResult, tone.Text2).Style(s.NoShrink(true), tabular)
+					Icon("chevron-down", 18, tone.Text3)
+				}
+				row(s.Gap(8)).Children(func() {
+					field := column(s.Grow(1), s.Basis(0), s.MinWidth(0))
+					room, size := field.Size(), textSize(font.Line)
+					field.Children(func() {
+						line(func() string { return planTitle(plan.Get().words, room.Get().Width, size()) }, font.Line, tone.Text).
+							Style(s.SingleLine(true), s.FontWeight(500), s.TextAlign(s.Start)).TruncateMiddle()
+					})
+					ui.Show(func() bool { return !stack() }, count)
+				})
+				row(s.Gap(8)).Children(func() {
+					meter := ui.Box().Style(s.Grow(1), s.Basis(0), s.Height(8)).Draw(func(p *ui.Painter, r ui.Rect) {
+						plan.Get().draw(p, r)
+					})
+					ui.Watch(plan.Get, func(_, _ planNow) { meter.Repaint() })
+					ui.Show(stack, count)
 				})
 			})
 		})

@@ -81,6 +81,9 @@ func (a *App) Reading() bool { return a.talkHere().reading.Peek() }
 
 func (a *App) ChatHeight() float32 {
 	t := a.talkHere()
+	if t == nil || t.list == nil {
+		return 0
+	}
 	return t.list.Size().Peek().Height - t.bars.head.Peek() - t.bars.foot.Peek() + clearOfEdge
 }
 

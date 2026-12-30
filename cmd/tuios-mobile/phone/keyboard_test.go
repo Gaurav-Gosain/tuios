@@ -332,6 +332,7 @@ func TestKeyboardStaysWithAMenu(t *testing.T) {
 	}{{aTablet, "Menu of shell", "Paste"}, {aTablet, "Project menu", "Files"}, {aPhone, "Pane menu", "Paste"}, {aPhone, "Other terminals, web", "Close"}} {
 		t.Run(c.name+" "+c.button, func(t *testing.T) {
 			r := openPane(t, c.device, "w2")
+			r.until(rightPane, func() bool { return r.named(rightPane) })
 			r.press(rightPane)
 			r.pass(time.Second)
 			if !r.typing() {
@@ -419,4 +420,55 @@ func TestKeyboardComesBackAfterAMenu(t *testing.T) {
 			t.Fatal("a pane without a keyboard still waits for text")
 		}
 	})
+}
+
+func TestKeyboardPanesKeepThePromptAndFocus(t *testing.T) {
+	r := openPane(t, aPhone, "w1")
+	r.press("Keyboard")
+	r.keyboard(true)
+	r.pass(time.Second)
+	r.Type("a")
+	first := r.box(leftPane)
+	tab, ok := r.AccessByRole(ui.RoleTab, "shell")
+	if !ok || tab.Bounds.W < 44 || tab.Bounds.W+1 < tab.UnclippedBounds.W {
+		t.Errorf("The shell tab shows %v of %v", tab.Bounds, tab.UnclippedBounds)
+	}
+	r.press("shell")
+	r.pass(time.Second)
+	if !r.typing() {
+		t.Fatal("The keyboard closed.")
+	}
+	r.Type("b")
+	next := r.box(rightPane)
+	if now, ok := r.AccessByRole(ui.RoleTab, "shell"); !ok || now.Bounds.X != tab.Bounds.X {
+		t.Errorf("The shell tab moved from %v to %v", tab.Bounds, now.Bounds)
+	}
+	if next.Y != first.Y || first.Y > aPhone.top+64 {
+		t.Errorf("first pane at %v, next pane at %v", first, next)
+	}
+	r.want("a", "b")
+}
+
+func TestPaneRoundTripWithCtrl(t *testing.T) {
+	r := openPane(t, aPhone, "w1")
+	r.press("Keyboard")
+	r.keyboard(true)
+	r.press("Ctrl")
+	cursor := r.b.Pane("w1").Term().Frame().Cursor
+	r.press("shell")
+	r.Type("b")
+	r.pass(time.Second)
+	r.press("auth-refresh")
+	r.pass(time.Second)
+	now := r.b.Pane("w1").Term().Frame().Cursor
+	if !r.typing() || cursor == nil || now == nil || cursor.X != now.X || cursor.Y != now.Y {
+		t.Fatalf("The cursor changed from %v to %v. The keyboard is open %v.", cursor, now, r.typing())
+	}
+	if key, ok := r.AccessNamed("Ctrl"); !ok || key.Description != "On for the next key" {
+		t.Fatalf("Ctrl says %q.", key.Description)
+	}
+	r.Type("a")
+	r.Type("a")
+	r.pass(time.Second)
+	r.want("\x01a", "b")
 }

@@ -419,3 +419,277 @@ func TestTheKeysOfAnAgent(t *testing.T) {
 		})
 	}
 }
+
+func TestKeyBarTouchTargets(t *testing.T) {
+	for _, d := range []device{aSmallPhone, aPhone, aTablet} {
+		for _, work := range []bool{true, false} {
+			r := openPane(t, d, "w1", func(b *phonetest.Backend) {
+				if work {
+					b.Machines[0].State.Agents[0].State = dc.AgentWorking
+				}
+			})
+			for _, up := range []bool{false, true} {
+				r.keyboard(up)
+				for _, key := range []string{"Esc", "Tab", "Ctrl", "Actions", "Keyboard", "Stop"} {
+					if !work && key == "Stop" {
+						continue
+					}
+					box := r.box(key)
+					if box.W < 43.99 || box.H < 43.99 || box.X < 0 || box.X+box.W > d.w+0.01 {
+						t.Errorf("%s working %v typing %v, %s at %v", d.name, work, up, key, box)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestSwipeToEveryKeyWithMode(t *testing.T) {
+	for _, d := range []device{aSmallPhone, aPhone} {
+		for _, working := range []bool{false, true} {
+			r := openPane(t, d, "w1", func(b *phonetest.Backend) {
+				if working {
+					b.Machines[0].State.Agents[0].State = dc.AgentWorking
+				}
+			})
+			r.SetPreferences(ui.Preferences{TextScale: 2})
+			r.SetInsets(d.top, d.right, 253, d.left)
+			r.pass(time.Second)
+			mode, actions, board := r.box("Mode"), r.box("Actions"), r.box("Keyboard")
+			check := func(keys ...string) {
+				t.Helper()
+				for _, k := range keys {
+					b := r.box(k)
+					if b.W < 43.99 || b.H < 43.99 || b.X < appui.PhoneMargin-0.01 || b.X+b.W > mode.X+0.01 || b.Y < actions.Y-0.01 || b.Y+b.H > board.Y+board.H+0.01 {
+						t.Errorf("%s working %v, %s at %v", d.name, working, k, b)
+					}
+				}
+				if mode != r.box("Mode") || actions != r.box("Actions") || board != r.box("Keyboard") {
+					t.Errorf("%s working %v, a fixed key moved", d.name, working)
+				}
+			}
+			swipe := func(back bool) {
+				left := float32(appui.PhoneMargin)
+				width := mode.X - left - 4
+				at := ui.Point{X: left + width*0.875, Y: actions.Y + 22}
+				step := -width / 20
+				if back {
+					at.X, step = left+width*0.125, -step
+				}
+				r.finger(ui.TouchBegan, at)
+				for range 15 {
+					at.X += step
+					r.finger(ui.TouchMoved, at)
+				}
+				r.finger(ui.TouchEnded, at)
+				r.pass(time.Second)
+			}
+			check("Esc", "Tab", "Ctrl", "Left", "Up", "Down", "Right")
+			swipe(false)
+			check("Alt", "^C", "Home", "End", "PgUp", "PgDn", "Inbox")
+			swipe(true)
+			check("Esc", "Right")
+			if got := r.got(); got != "" {
+				t.Errorf("A swipe sent %q", got)
+			}
+		}
+	}
+}
+
+func TestSwitchFromTheShortTray(t *testing.T) {
+	r := openPane(t, aSmallPhone, "w1")
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.pass(time.Second)
+	r.press("Keyboard")
+	r.SetInsets(aSmallPhone.top, 0, 253, 0)
+	r.pass(time.Second)
+	r.Type("a")
+	r.press("Ctrl")
+	r.press("Actions")
+	r.pass(time.Second)
+	r.press("Next pane")
+	r.pass(time.Second)
+	if !r.typing() {
+		t.Fatal("The keyboard closed while switching panes.")
+	}
+	r.Type("b")
+	r.pass(time.Second)
+	r.want("a", "b")
+}
+
+func TestTypingKeysStayInPlaceWhenWorkStarts(t *testing.T) {
+	for _, d := range []device{aSmallPhone, aPhone} {
+		r := openPane(t, d, "w1", func(b *phonetest.Backend) {
+			b.Machines[0].State.Agents[0].State = dc.AgentIdle
+		})
+		r.press("Keyboard")
+		r.keyboard(true)
+		r.pass(time.Second)
+		keys := map[string]ui.Rect{}
+		for _, name := range []string{"Esc", "Tab", "Ctrl", "Left", "Actions", "Keyboard"} {
+			keys[name] = r.box(name)
+		}
+		r.b.Change(func() { r.b.Machines[0].State.Agents[0].State = dc.AgentWorking })
+		r.a.Redraw()
+		r.pass(time.Second)
+		r.pass(time.Second)
+		r.box("Stop")
+		for name, was := range keys {
+			if now := r.box(name); int(now.Center().X*2+0.5) != int(was.Center().X*2+0.5) || now.Y != was.Y {
+				t.Errorf("On %s, %s moved from %v to %v.", d.name, name, was, now)
+			}
+		}
+	}
+}
+
+func TestPaneMenuKeepsItsHeightWithReducedMotion(t *testing.T) {
+	a := phone.New(phonetest.New(), phone.Hooks{}, phone.Settings{FitPanes: true})
+	a.SetTab(phone.TabTerminal)
+	tt := ui.NewTesterWith(a.View, 402, 874, ui.TesterOptions{ReduceMotion: true})
+	defer tt.Close()
+	tt.SetInsets(62, 0, 34, 0)
+	tt.Advance(time.Second)
+	pane, ok := tt.AccessNamed("Pane menu")
+	if !ok {
+		t.Fatal("The pane menu is missing.")
+	}
+	tt.FingerDown(pane.Bounds.Center())
+	tt.FingerUp(pane.Bounds.Center())
+	tt.Advance(0)
+	first, ok := tt.AccessNamed("Split right")
+	tt.Advance(time.Second)
+	last, ready := tt.AccessNamed("Split right")
+	if !ok || !ready || first.UnclippedBounds.Y != last.UnclippedBounds.Y {
+		t.Errorf("Split right moves from %v to %v.", first.UnclippedBounds, last.UnclippedBounds)
+	}
+}
+
+func TestLargeTrayLeavesRoomForThePrompt(t *testing.T) {
+	r := openPane(t, aPhone, "w1", func(b *phonetest.Backend) { b.Screen = strings.Repeat("line\r\n", 60) + "$ " })
+	r.a.Set(func(s *phone.Settings) { s.FitPanes = true })
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.pass(time.Second)
+	r.press("Actions")
+	r.pass(time.Second)
+	pane := r.box(leftPane)
+	first, down := r.box("Split right"), r.box("Split down")
+	if first.Y < pane.Y+pane.H || down.Y < first.Y+first.H || down.Y+down.H > r.box("Keyboard").Y {
+		t.Errorf("Terminal at %v, split actions at %v and %v", pane, first, down)
+	}
+}
+
+func TestTrayWithAQuestionOnAShortPhone(t *testing.T) {
+	d := aSmallPhone
+	r := open(t, d)
+	r.a.SetTab(phone.TabTerminal)
+	r.a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh", Harness: "claude-code"}, false)
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.SetInsets(d.top, d.right, 253, d.left)
+	r.settle()
+	r.tap("Actions")
+	r.settle()
+	item, ok := r.AccessNamed("More actions")
+	b := item.Bounds
+	if !ok || b.H < 44 || b.H > 64 || b.Y+b.H > d.h-253-44 {
+		t.Fatalf("The short tray shows More at %v", b)
+	}
+}
+
+func TestModeStaysOnEveryKeyPage(t *testing.T) {
+	for _, d := range []device{aSmallPhone, aPhone} {
+		for _, works := range []bool{false, true} {
+			r := openPane(t, d, "w1", func(b *phonetest.Backend) {
+				if works {
+					b.Machines[0].State.Agents[0].State = dc.AgentWorking
+				}
+			})
+			for _, typing := range []bool{false, true} {
+				r.keyboard(typing)
+				mode := r.box("Mode")
+				board := r.box("Keyboard")
+				if mode.X < appui.PhoneMargin || mode.X+mode.W > board.X+0.01 || mode.W < 43.99 || mode.H < 43.99 || board.X+board.W > d.w-appui.PhoneMargin+0.01 {
+					t.Errorf("%s working %v typing %v, Mode at %v and Keyboard at %v", d.name, works, typing, mode, board)
+				}
+				for _, key := range []string{"Alt", "Esc"} {
+					r.at(key)
+					r.pass(time.Second)
+					if b := r.box("Mode"); b != mode {
+						t.Errorf("Mode moved from %v to %v on the page with %s", mode, b, key)
+					}
+				}
+				if x := r.box("Esc").X; x < appui.PhoneMargin-0.01 {
+					t.Errorf("Esc at %g", x)
+				}
+			}
+		}
+	}
+}
+
+func TestTrayGridAndPageKey(t *testing.T) {
+	for _, d := range []device{aSmallPhone, aPhone} {
+		t.Run(d.name, func(t *testing.T) {
+			r := openPane(t, d, "w1", func(b *phonetest.Backend) { b.Machines[0].State.Agents[0].State = dc.AgentWorking })
+			esc, stop, mode := r.box("Esc"), r.box("Stop"), r.box("Mode")
+			check := func(names ...string) {
+				t.Helper()
+				for _, name := range names {
+					key := r.box(name)
+					if key.W < 43.99 || key.W < esc.W-0.01 || key.W > esc.W+0.01 || key.H != 44 || key.X < appui.PhoneMargin-0.01 || key.X+key.W > d.w-appui.PhoneMargin+0.01 {
+						t.Errorf("%s at %v. Esc at %v.", name, key, esc)
+					}
+				}
+				if stop != r.box("Stop") || mode != r.box("Mode") {
+					t.Error("Stop or Mode moved with the key page.")
+				}
+			}
+			check("Esc", "Tab", "Ctrl", "Left", "Up", "Down", "Right", "Next key page", "Keyboard", "Actions", "Mode", "Stop")
+			at := r.box("Next key page").Center()
+			r.press("Next key page")
+			r.pass(time.Second)
+			prev := r.box("Previous key page")
+			if at.X < prev.X || at.X > prev.X+prev.W || at.Y < prev.Y || at.Y > prev.Y+prev.H {
+				t.Errorf("The page key moved from %v to %v", at, prev)
+			}
+			check("Alt", "^C", "Home", "End", "PgUp", "PgDn", "Inbox", "Previous key page")
+			r.press("Previous key page")
+			r.pass(time.Second)
+			check("Esc", "Ctrl", "Left")
+			r.press("Actions")
+			r.pass(time.Second)
+			if h := d.h - d.bottom - r.box("Split right").Y + 4; h > 196.01 {
+				t.Errorf("The open tray takes %g points. The limit is 196.", h)
+			}
+			if got := r.got(); got != "" {
+				t.Errorf("Changing pages sent %q.", got)
+			}
+		})
+	}
+}
+
+func TestTrayArrowsFollowTheKeyboard(t *testing.T) {
+	for _, d := range []device{aSmallPhone, aPhone} {
+		for _, window := range []string{"w1", "w2"} {
+			r := openPane(t, d, window, func(b *phonetest.Backend) { b.Machines[0].State.Agents[0].State = dc.AgentWorking })
+			for _, typing := range []bool{false, true} {
+				r.keyboard(typing)
+				left, up, down, right := r.box("Left"), r.box("Up"), r.box("Down"), r.box("Right")
+				dx := up.Center().X - down.Center().X
+				if left.Y != down.Y || right.Y != down.Y || left.X >= down.X || down.X >= right.X || up.Y+up.H != down.Y || dx < -1.01 || dx > 1.01 {
+					t.Errorf("%s %s typing %t, Left %v Up %v Down %v Right %v", d.name, window, typing, left, up, down, right)
+				}
+				for _, box := range []ui.Rect{left, up, down, right} {
+					if box.W < 43.99 || box.H < 44 {
+						t.Errorf("Small arrow at %v", box)
+					}
+				}
+			}
+			r.press("Left")
+			r.press("Up")
+			r.press("Down")
+			r.press("Right")
+			if got := r.b.Pane(window).Got(); got != "\x1b[D\x1b[A\x1b[B\x1b[C" {
+				t.Errorf("Arrows sent %q", got)
+			}
+		}
+	}
+}

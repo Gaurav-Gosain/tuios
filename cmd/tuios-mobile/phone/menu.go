@@ -5,6 +5,14 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
+func popupStyle() s.Attr {
+	return s.Of(s.Radius(20), s.Padding(4), s.MinWidth(248), s.BorderWidth(1), s.BorderColor(tone.Line), raisedStyle, grows())
+}
+
+func popupItemStyle() s.Attr {
+	return s.Of(s.MinHeight(48), s.Padding(8, 12), s.Radius(16), s.Font(UIFont), s.FontWeight(500), s.FontSize(ui.Untrack(textSize(font.Name))))
+}
+
 type choice struct {
 	icon, label string
 	gap         bool
@@ -56,7 +64,7 @@ func (a *App) conversationMenu(t *talk, look s.Attr, choices func() []choice) {
 		if writing {
 			t.focus.Update(func(n int) int { return n + 1 })
 		}
-		panel.Style(s.Overflow(s.Scroll), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Radius(18), s.Padding(6), s.MinWidth(248), raisedStyle, grows())
+		panel.Style(s.Overflow(s.Scroll), popupStyle())
 		var pressed bool
 		cancel := func() {
 			if pressed {
@@ -68,7 +76,10 @@ func (a *App) conversationMenu(t *talk, look s.Attr, choices func() []choice) {
 		c := ui.Current()
 		ui.Watch(c.SafeArea().Get, func(_, _ ui.Insets) { cancel() })
 		ui.Watch(c.Size().Get, func(_, _ ui.Size) { cancel() })
-		for _, x := range choices() {
+		for i, x := range choices() {
+			if i > 0 {
+				hairline(44)
+			}
 			item := m.Item().Label(x.label).FocusRing(false).OnClick(func() {
 				if !writing {
 					el.Focus(ui.FocusOptions{PreventScroll: true})
@@ -88,7 +99,7 @@ func (a *App) conversationMenu(t *talk, look s.Attr, choices func() []choice) {
 					item.Focus(ui.FocusOptions{PreventScroll: true})
 				}
 			})
-			item.Style(s.MinHeight(46), s.Padding(5, 14), s.Radius(12), s.Font(UIFont), s.FontSize(ui.Untrack(textSize(font.Name))), s.Focused(s.Background(tone.Fill2)))
+			item.Style(popupItemStyle(), s.Focused(s.Background(tone.Fill2)))
 			item.Children(menuRow{icon: x.icon, name: x.label}.inMenu)
 		}
 	}, ui.Placement{EdgeMargin: liftEdge, Offset: 4})

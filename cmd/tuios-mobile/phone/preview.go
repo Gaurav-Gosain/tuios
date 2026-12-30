@@ -272,7 +272,9 @@ func (a *App) previewPage(r Route) {
 func (a *App) sayWhy(w whyNot, again func(), more ...func()) {
 	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
 		column(s.MaxWidth(talkWidth), s.Padding(32, margin), s.Gap(12)).Children(func() {
-			txt(w.title, font.Card, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.3))
+			if w.title != "" {
+				txt(w.title, font.Card, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.3))
+			}
 			if w.body != "" {
 				txt(w.body, font.Body, tone.Text2)
 			}
@@ -317,14 +319,17 @@ func (a *App) refusedPages(p *servers) {
 		}
 		return stage{words, "Ask " + m}
 	}
-	a.sayWhy(whyNot{title: w.title}, nil, func() {
-		txt(func() string { return now().words }, font.Body, tone.Text2)
-		ui.Show(func() bool { a.on(); return p.asked == accessWaits || p.asked == accessBusy }, func() {
+	waiting := func() bool { a.on(); return p.asked == accessWaits || p.asked == accessBusy }
+	a.sayWhy(whyNot{}, nil, func() {
+		ui.Show(waiting, func() {
 			row(s.MinHeight(48), s.Gap(10)).Children(func() {
 				ui.Spinner().Style(s.Size(s.Px(18)))
-				txt("Waiting for the answer on "+m, font.Line, tone.Text)
+				txt("Waiting for the answer on "+m, font.Card, tone.Text).Role(ui.RoleStatus).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 			})
+		}, func() {
+			txt(w.title, font.Card, tone.Text).Role(ui.RoleHeading).Style(s.LetterSpacing(-0.3))
 		})
+		txt(func() string { return now().words }, font.Body, tone.Text2)
 		ui.Show(func() bool { return now().button != "" }, func() {
 			row(s.Padding(8, 0)).Children(func() {
 				button(func() string { return now().button }, lookMain, func() { a.change(func() { a.askForPages(p) }) })
@@ -356,14 +361,26 @@ func (a *App) serverList(p *servers) {
 		section(name, func() string { return itoa(len(list.Get())) })
 		card(func() {
 			ui.For(list, func(w webServer) int { return w.Port }, func(w webServer) {
-				about := "Port " + itoa(w.Port)
-				if w.Comm != "" && w.title != "" {
-					about += ", " + w.Comm
+				name, port := w.name(), "Port "+itoa(w.Port)
+				var detail []string
+				if w.Comm != "" && w.Comm != name {
+					detail = append(detail, w.Comm)
 				}
-				if w.Session != p.r.Session {
-					about += ", " + w.Session
+				if w.Session != "" && w.Session != p.r.Session {
+					detail = append(detail, w.Session)
 				}
-				item{Icon: "monitor", Name: fixed(w.name()), Line: fixed(about), First: ui.Untrack(list.Get)[0].Port == w.Port, Tap: func() { a.openServer(p.r, w) }}.show()
+				it := item{Icon: "globe", Name: fixed(name), Line: fixed(strings.Join(detail, ", ")), First: ui.Untrack(list.Get)[0].Port == w.Port, Tap: func() { a.openServer(p.r, w) }}
+				if name != port {
+					it.Value = fixed(port)
+					detail = slices.Insert(detail, 0, port)
+				}
+				label := strings.Join(append([]string{name}, detail...), ", ")
+				ui.Show(func() bool { return a.scale() >= largeText }, func() {
+					large := it
+					large.Line = fixed(strings.Join(detail, ", "))
+					large.Value = nil
+					large.show().Label(label)
+				}, func() { it.show().Label(label) })
 			})
 		})
 	}

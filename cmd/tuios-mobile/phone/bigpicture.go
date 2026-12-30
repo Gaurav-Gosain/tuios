@@ -22,7 +22,7 @@ const (
 	pullsShut = 110
 	throws    = 500
 	tapsApart = 300 * time.Millisecond
-	shutTime  = 220 * time.Millisecond
+	shutTime  = 200 * time.Millisecond
 )
 
 var shutMove = ui.Animation{Duration: shutTime, Ease: ui.EaseOut}
@@ -133,6 +133,10 @@ func (v *bigState) shut() {
 		return
 	}
 	v.shutting = true
+	if ui.Current().Preferences().ReduceMotion {
+		v.open.Set(false)
+		return
+	}
 	v.zoom.whole()
 	v.slide.Set(0)
 	v.grown.Animate(0, shutMove)
@@ -297,8 +301,8 @@ func (v *bigState) view() {
 			in := safe.Get()
 			return s.Edges{Top: in.Top + 4, Right: in.Right + 8, Bottom: 4, Left: in.Left + margin}
 		})).Children(func() {
-		line(func() string { return v.now().name }, font.Name, tone.Text).Role(ui.RoleHeading).Style(s.Grow(1), s.Basis(0))
-		iconButton("x", "Close", v.shut)
+		pathLine(func() string { return v.now().name }, font.Header, tone.Text).Role(ui.RoleHeading).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+		iconButton("x", "Close", v.shut).Style(s.Background(tone.Fill))
 	})
 	foot := row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Gap(8), s.Wrap(true), s.Justify(s.Center), s.Background(tone.Ground), s.Opacity(bars),
 		s.Padding(func() s.Edges {
@@ -392,7 +396,13 @@ func (v *bigState) empty() {
 	})
 }
 
-func (v *bigState) deeds() { ui.DynamicOn(func() bool { return v.a.scale() >= hugeText }, v.deedsAt) }
+func (v *bigState) deeds() {
+	win, safe := ui.Current().Size(), ui.Current().SafeArea()
+	ui.DynamicOn(func() bool {
+		in := safe.Get()
+		return win.Get().Width-in.Left-in.Right < 376*max(1, v.a.scale())
+	}, v.deedsAt)
+}
 
 func (v *bigState) deedsAt(huge bool) {
 	ui.Show(func() bool {
@@ -410,10 +420,11 @@ func (v *bigState) deedsAt(huge bool) {
 	}
 	h := v.a.Hooks
 	none := func() bool { g := v.shown(v.now().id); return g == nil || len(g.data) == 0 }
+	unavailable := s.Disabled(s.Opacity(0.72))
 	if h.SharePicture != nil {
 		button("Share", lookPlain, func() {
 			v.give(func(name string, data []byte) error { return h.SharePicture(name, data) }, "The app could not share the picture. Try again.")
-		}).Disabled(none)
+		}).Disabled(none).Style(unavailable)
 	}
 	if !huge {
 		v.steps(false)
@@ -427,7 +438,7 @@ func (v *bigState) deedsAt(huge bool) {
 				}
 				return err
 			}, "The app could not save the picture. Try again.")
-		}).Disabled(none)
+		}).Disabled(none).Style(unavailable)
 	}
 }
 
@@ -435,13 +446,13 @@ func (v *bigState) steps(alone bool) {
 	if len(v.list) < 2 {
 		return
 	}
-	wide := s.Of()
+	wide := s.Of(s.Grow(1), s.MaxWidth(256))
 	if alone {
-		wide = s.Width(s.Fill)
+		wide = s.Of(s.Width(s.Fill), s.NoShrink(true))
 	}
-	row(s.Gap(0), s.Grow(1), s.Justify(s.Center), wide).Children(func() {
+	row(s.Radius(16), s.Background(tone.Fill), s.Justify(s.SpaceBetween), wide).Children(func() {
 		iconButton("chevron-left", "The picture before", func() { v.turn(-1) }).Disabled(func() bool { return v.at.Get() == 0 })
-		txt(func() string { return v.count(v.at.Get()) }, font.Line, tone.Text2).Style(tabular, s.NoShrink(true))
+		txt(func() string { return v.count(v.at.Get()) }, font.Line, tone.Text).Style(tabular, s.NoShrink(true), s.FontWeight(500)).ContentTransition(rolls)
 		iconButton("chevron-right", "The next picture", func() { v.turn(1) }).Disabled(func() bool { return v.at.Get() == len(v.list)-1 })
 	})
 }

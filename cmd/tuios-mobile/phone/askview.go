@@ -286,9 +286,6 @@ func (q *asked) show(width func() float32) {
 			button(openPaneToAnswer, lookMain, func() { a.Open(pageOf(routePane, r), a.isWide()) })
 		case answerButtons:
 			q.faces(p, r, width)
-			if p.scope != "" {
-				txt(p.scope, font.Small, tone.Text2)
-			}
 		}
 	})
 }
@@ -296,15 +293,22 @@ func (q *asked) show(width func() float32) {
 func (q *asked) faces(p answers, r Row, width func() float32) {
 	a := q.a
 	if p.faces[0].n != "" {
-		column(s.Gap(10)).Children(func() {
-			for _, b := range p.faces {
+		n := 1
+		for n < len(p.faces) && p.faces[n].n != "" {
+			n++
+		}
+		column(s.Gap(1)).Children(func() {
+			for _, b := range p.faces[:n] {
 				q.button(b, p, r)
 			}
 		})
+		for _, b := range p.faces[n:] {
+			q.button(b, p, r)
+		}
 		return
 	}
 	side := func(faces []askFace) {
-		row(s.Gap(10), s.Wrap(p.stack), s.Align(s.Stretch)).Children(func() {
+		row(s.Gap(8), s.Wrap(p.stack), s.Align(s.Stretch)).Children(func() {
 			if p.more {
 				tap("More answers", func() {
 					q.hold()
@@ -316,11 +320,19 @@ func (q *asked) faces(p answers, r Row, width func() float32) {
 			}
 		})
 	}
+	if i := slices.IndexFunc(p.faces, func(b askFace) bool { return b.id == "always" }); i >= 0 && p.scope != "" {
+		side(slices.Concat(p.faces[:i], p.faces[i+1:]))
+		column(s.Gap(8)).Children(func() {
+			q.button(p.faces[i], p, r)
+			txt(p.scope, font.Small, tone.Text2).Style(s.TextAlign(s.Start))
+		})
+		return
+	}
 	if !p.stack {
 		side(p.faces)
 		return
 	}
-	column(s.Gap(10)).Children(func() {
+	column(s.Gap(8)).Children(func() {
 		q.button(p.faces[0], p, r)
 		if len(p.faces) > 1 || p.more {
 			side(p.faces[1:])
@@ -350,7 +362,7 @@ func (q *asked) button(b askFace, p answers, r Row) ui.Element {
 	press := func() { q.press(b.id, mark) }
 	var el ui.Element
 	if b.n != "" {
-		el = option(b.n, label, press)
+		el = numberedAnswer(b.n, label, press, true)
 	} else {
 		k := b.kind.look()
 		if part {
@@ -359,7 +371,7 @@ func (q *asked) button(b askFace, p answers, r Row) ui.Element {
 		el = button(label, k, press)
 	}
 	if part && (b.n != "" || b.id == "always") {
-		el.Style(s.Opacity(0.5))
+		el.Style(s.Background(tone.Well), s.TextColor(tone.Text2))
 	}
 	if gated && (b.id != "always" || !q.read.allow.Valid()) {
 		q.read.allow = el
@@ -371,9 +383,26 @@ func (q *asked) button(b askFace, p answers, r Row) ui.Element {
 }
 
 func option(n string, label func() string, fn func()) ui.Element {
-	return tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(56), s.Radius(controlRadius), s.Padding(14, 18, 14, 16), s.Gap(12), s.Align(s.Start), s.Background(tone.Fill)).Children(func() {
-		txt(n, font.Button, tone.Text3).Style(s.MinWidth(14), s.TextAlign(s.Center), s.NoShrink(true), s.FontFeatures("cv11, ss01, tnum"))
-		txt(label, font.Button, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+	return numberedAnswer(n, label, fn, false)
+}
+
+func numberedAnswer(n string, label func() string, fn func(), grouped bool) ui.Element {
+	el := tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(52), s.Padding(12), s.Gap(12), s.Align(s.Start))
+	fg, bg := tone.Accent, tone.Accent.Alpha(0.12)
+	if grouped {
+		el.Style(s.Position(s.Relative), s.Radius(14))
+	} else {
+		el.Style(s.Gap(8), s.Radius(16), s.Background(tone.Fill))
+		fg, bg = tone.Text2, tone.Fill
+	}
+	return el.Children(func() {
+		if grouped {
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(3.5), s.Bottom(3.5), s.Radius(14), s.Background(tone.Accent.Alpha(0.09)))
+		}
+		row(s.MinWidth(24), s.MinHeight(24), s.MarginTop(1), s.NoShrink(true), s.Justify(s.Center), s.Radius(8), s.Background(bg)).Children(func() {
+			txt(n, font.Section, fg).Style(tabular)
+		})
+		txt(label, font.Body, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.FontWeight(500), s.TextAlign(s.Start))
 	})
 }
 
@@ -488,7 +517,7 @@ func (q *asked) text(d *askSeen) {
 }
 
 func riskBox(lines []string) ui.Element {
-	return column(s.Padding(12, 16), s.Gap(6), s.Radius(controlRadius), s.Background(tone.Err.Alpha(0.12))).Children(func() {
+	return column(s.Padding(12, 16), s.Gap(8), s.Radius(16), s.Background(tone.Err.Alpha(0.09))).Children(func() {
 		for i, words := range lines {
 			row(s.Gap(10), s.Align(s.Start)).Children(func() {
 				ui.Box().Style(s.Size(s.Px(20)), s.NoShrink(true), s.MarginTop(1)).Children(func() {
@@ -519,7 +548,7 @@ func (q *asked) risks() {
 }
 
 func well(content func()) {
-	column(s.Padding(14, 16), s.Radius(16), s.Background(tone.Well)).Children(content)
+	column(s.Padding(16), s.Radius(16), s.Background(tone.Well)).Children(content)
 }
 
 func code(text string) {
@@ -542,13 +571,13 @@ func change(e *dc.HeldEdit) {
 		if text == "" {
 			return
 		}
-		ui.Row().Style(s.Padding(8, 12, 8, 10), s.Gap(8), s.Align(s.Start), s.Background(bg)).Children(func() {
-			mono(op, font.Command, tone.Text2).Style(s.Width(10), s.NoShrink(true))
+		ui.Row().Style(s.Padding(12), s.Gap(8), s.Align(s.Start), s.Background(bg)).Children(func() {
+			mono(op, font.Command, tone.Text).Style(s.NoShrink(true))
 			mono(strings.TrimSuffix(strings.ReplaceAll(text, "\t", "    "), "\n"), font.Command, tone.Text).Selectable().Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 		})
 	}
 	column(s.Radius(16), s.Background(tone.Well), s.Overflow(s.Clip)).Children(func() {
-		mono(e.Path, font.Command, tone.Text).Style(s.Padding(12, 14, 10, 14))
+		mono(e.Path, font.Command, tone.Text).Style(s.Padding(12, 16))
 		for i, h := range e.Hunks {
 			if i > 0 {
 				ui.Box().Style(s.Height(10))
@@ -556,7 +585,7 @@ func change(e *dc.HeldEdit) {
 			side("-", h.Old, tone.Err.Alpha(0.13))
 			side("+", h.New, tone.Ok.Alpha(0.13))
 			if h.ReplaceAll {
-				txt("This change replaces every match in the file.", font.Small, tone.Text2).Style(s.Padding(8, 14))
+				txt("This change replaces every match in the file.", font.Small, tone.Text2).Style(s.Padding(8, 16))
 			}
 		}
 	})
@@ -649,13 +678,22 @@ func (q *asked) reply(leave func()) {
 			small = "Other answer"
 		}
 		voice := ui.NewSignal(voiceOff)
+		width := ui.NewSignal(float32(0))
+		size := textSize(font.Body)
+		need := ui.NewMemo(func() float32 {
+			return ui.ShapeText(hint, s.Of(s.Font(UIFont), s.FontSize(size())), 0).Width
+		})
 		shown := func() string {
 			switch {
 			case voice.Get() == voiceOn:
 				return "Listening"
 			case voice.Get() == voiceNone:
 				return "No speech recorded. Type instead."
-			case q.page && isChoice(r.Item), a.scale() >= largeText, len([]rune(hint)) > 28:
+			case width.Get() < 6*size() && kind == replyReason:
+				return "Why?"
+			case width.Get() < 7*size() && isChoice(r.Item):
+				return "Answer"
+			case q.page && isChoice(r.Item), width.Get() < need.Get()+2:
 				return small
 			}
 			return hint
@@ -695,6 +733,8 @@ func (q *asked) reply(leave func()) {
 					a.replying.Set(true)
 				}
 			}, func() { q.send(to, d, leave) })
+			box := in.Size()
+			ui.Watch(func() float32 { return box.Get().Width }, func(w, _ float32) { width.Set(w) })
 			if q.toWrite {
 				q.toWrite = false
 				in.Focus()

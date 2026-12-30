@@ -421,7 +421,7 @@ func shots() []shot {
 			tasks(a, b)
 			b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false, "write": false}, Table: "[hosts.my-phone]"}
 		}, act: board("More for Refresh the login before it ends")},
-		{name: "board-team", prep: tasks, act: board("auth-refresh and its agents")},
+		{name: "board-team", prep: tasks, act: board("Show: All", "auth-refresh, and its agents", "auth-refresh and its agents")},
 		{name: "board-add", prep: tasks, act: board("To do, 2", "Add a card")},
 		{name: "board-no-project", prep: func(a *phone.App, b *phonetest.Backend) {
 			tasks(a, b)

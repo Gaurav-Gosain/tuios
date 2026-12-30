@@ -109,10 +109,10 @@ func (a *App) talkPicture(t *talk, e appui.Entry, room func() float32) {
 			button("Load the picture again", lookQuiet, func() { a.change(func() { p.failed = false }) }).Style(s.MaxWidth(s.Percent(100)))
 			return
 		}
-		a.inPlace(id, tap("Picture. Open", func() { a.showPicture(a.talkPicturesOf(t), id) })).Style(s.Width(f.w), s.Height(f.h), s.Radius(14), s.Overflow(s.Clip), s.Background(tone.Well), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		a.inPlace(id, tap("Picture. Open", func() { a.showPicture(a.talkPicturesOf(t), id) })).Style(s.Width(f.w), s.Height(f.h), s.Radius(16), s.Overflow(s.Clip), s.Background(tone.Well), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			if f.bitmap != nil {
 				ui.Image(f.bitmap).Fit(ui.Contain).Style(s.Width(f.w), s.Height(f.h))
-				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Radius(14), s.BorderWidth(1), s.BorderColor(tone.Line2))
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Radius(16), s.BorderWidth(1), s.BorderColor(tone.Line2))
 				return
 			}
 			Icon("image", 20, tone.Text3)
@@ -129,7 +129,7 @@ func (a *App) toolPictures(t *talk, images []appui.Entry, end bool) {
 	if end {
 		side = s.End
 	}
-	box := row(s.Wrap(true), s.Align(s.Start), s.Justify(side), s.Gap(8), s.PaddingTop(8))
+	box := row(s.Wrap(true), s.Align(s.Start), s.Justify(side), s.Gap(8))
 	box.Children(func() {
 		for _, e := range images {
 			a.talkPicture(t, e, room.Get)
