@@ -1020,6 +1020,8 @@ newline redraws its input box, so output from it proves nothing.
 - The `settle` clock of `ask-agent` starts when the pane took the question,
   not when Enter was sent, so a pane that is quiet before it reacts is not
   counted as having answered.
+- Silence does not end an `ask-agent` while the pane's own report says
+  `working`. A rest state ends it only when the state holds for 300 ms.
 - `fan` records the new `prompt_status` value `stalled`, with a `prompt_note`,
   where it used to record `sent`. A prompt stays `pending` for the few seconds
   the check takes. A client that does not know `stalled` should treat it like

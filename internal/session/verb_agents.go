@@ -1381,11 +1381,17 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 	defer stallTimer.Stop()
 	poll := time.NewTicker(promptGatePoll)
 	defer poll.Stop()
+	var rested <-chan time.Time
 
 	for {
 		select {
 		case <-deadline:
 			return "timeout", currentState()
+		case <-rested:
+			rested = nil
+			if name := currentState(); askRested(name) {
+				return "agent-state", name
+			}
 		case <-d.ctx.Done():
 			return "shutdown", currentState()
 		case <-gone:
@@ -1393,7 +1399,7 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 		case <-sub.ch:
 			if rem := remaining(); rem > 0 {
 				resetSettle(rem)
-			} else if taken {
+			} else if taken && rested == nil && !sess.reportsWorking(windowID) {
 				return "idle", currentState()
 			} else {
 				resetSettle(time.Millisecond)
@@ -1423,8 +1429,13 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 			if ev.Time <= sentAt || !taken {
 				continue
 			}
-			if name := currentState(); (agentRestStates[name] || name == AgentStateNeedsInput.Name()) && name != AgentStateNone.Name() {
+			switch name := currentState(); {
+			case name == AgentStateNeedsInput.Name():
 				return "agent-state", name
+			case !askRested(name):
+				rested = nil
+			case rested == nil:
+				rested = time.After(askRestHold)
 			}
 		case <-timer.C:
 			if !taken {
@@ -1434,9 +1445,25 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 				timer.Reset(rem)
 				continue
 			}
+			if rested != nil || sess.reportsWorking(windowID) {
+				timer.Reset(settle)
+				continue
+			}
 			return "idle", currentState()
 		}
 	}
+}
+
+const askRestHold = 300 * time.Millisecond
+
+func askRested(name string) bool {
+	return agentRestStates[name] && name != AgentStateNone.Name()
+}
+
+func (s *Session) reportsWorking(window string) bool {
+	st := s.GetState()
+	i, err := findWindowStateIndex(st.Windows, window)
+	return err == nil && st.Windows[i].ShownAgentState() == AgentStateWorking && s.agentClaimFor(window).source == AgentSourceReport
 }
 
 const askSettledStalled = "stalled"

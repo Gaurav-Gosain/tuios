@@ -85,6 +85,16 @@ status = "idle";
 route = { type: "session", sessionID: "ses_switched" };
 flush();
 await until(() => reports.some((r) => r.session_id === "ses_switched" && r.hook_event_name === "session.created"));
+// A first prompt opens its session while the turn runs. The snapshot must not
+// report the session as created, because that reads as idle.
+status = "running";
+route = { type: "session", sessionID: "ses_first_prompt" };
+flush();
+await until(() => reports.some((r) => r.session_id === "ses_first_prompt" && r.status === "busy"));
+await delay(50);
+assert(!reports.some((r) => r.session_id === "ses_first_prompt" && r.hook_event_name === "session.created"),
+  "a session that already runs must not report idle first");
+status = "idle";
 route = { type: "session", sessionID: "ses_main" };
 flush();
 await delay(50);

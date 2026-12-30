@@ -94,9 +94,12 @@ export default {
             if (!session || session.parentID) return;
             totals.set(sessionID, { modelID: session.model?.id, cost: session.cost });
             while (totals.size > 64) totals.delete(totals.keys().next().value);
-            await forward("session.created", { sessionID });
+            // A first prompt opens its session while the turn runs. An idle
+            // report there would look like the end of that turn.
+            const running = ctx.data.session.status(sessionID) === "running";
+            if (!running) await forward("session.created", { sessionID });
             await handle("session.usage.updated", { cost: session.cost }, sessionID, session);
-            if (ctx.data.session.status(sessionID) === "running") {
+            if (running) {
               await forward("session.status", { sessionID, status: { type: "busy" } });
             } else if (session.outcome === "failed") {
               await forward("session.error", { sessionID, error: { data: { message: "Session failed" } } });

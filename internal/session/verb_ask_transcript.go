@@ -35,6 +35,7 @@ func (d *Daemon) transcriptOptions(sess *Session, window string) (string, transc
 type askMark struct {
 	joined bool
 	cursor string
+	last   string
 }
 
 func (d *Daemon) askTranscriptMark(sess *Session, window string) askMark {
@@ -44,10 +45,14 @@ func (d *Daemon) askTranscriptMark(sess *Session, window string) askMark {
 	}
 	opts.Limit = 1
 	page, err := transcriptview.Read(path, opts)
+	if err == nil && len(page.Entries) == 0 {
+		opts.Limit = askTranscriptEntries
+		page, err = transcriptview.Read(path, opts)
+	}
 	if err != nil || len(page.Entries) == 0 {
 		return askMark{joined: true}
 	}
-	return askMark{joined: true, cursor: page.Cursor}
+	return askMark{joined: true, cursor: page.Cursor, last: page.Entries[len(page.Entries)-1].ID}
 }
 
 func (d *Daemon) askTranscriptReply(sess *Session, window string, mark askMark, submittedAt time.Time, question string) (string, bool) {
@@ -78,6 +83,10 @@ func (d *Daemon) readAskReply(sess *Session, window string, mark askMark, submit
 	if err != nil {
 		return "", false
 	}
+	return replyAfter(page, mark, submittedAt, question)
+}
+
+func replyAfter(page transcriptview.Page, mark askMark, submittedAt time.Time, question string) (string, bool) {
 	entries := page.Entries
 	isPrompt := func(e transcriptview.Entry) bool {
 		return e.Role == transcriptview.RoleUser && e.Kind == transcriptview.KindText
@@ -91,9 +100,11 @@ func (d *Daemon) readAskReply(sess *Session, window string, mark askMark, submit
 		return assistantText(entries)
 	}
 	if page.Reset || mark.cursor == "" {
-		if i := lastIndexFunc(entries, isPrompt); i >= 0 {
-			entries = entries[i+1:]
+		i := lastIndexFunc(entries, isPrompt)
+		if i <= lastIndexFunc(entries, func(e transcriptview.Entry) bool { return mark.last != "" && e.ID == mark.last }) && i >= 0 {
+			return "", false
 		}
+		entries = entries[i+1:]
 	} else if i := slices.IndexFunc(entries, isPrompt); i >= 0 {
 		entries = entries[i+1:]
 	}
