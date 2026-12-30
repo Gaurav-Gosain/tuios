@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +14,8 @@ import (
 const churnFor = 5 * time.Second
 
 // TestRailFilesRefreshIsPaced changes the listed folder ten times a second
-// and counts how often the client rebuilt the rail's rows.
+// and counts how often the client rebuilt the rail's rows meanwhile. The
+// rebuilds of the start are not part of the count.
 //
 // "rename" changes a name each time, so every refresh has something new to
 // draw. The folder is read again at most twice a second, and the last name
@@ -25,7 +25,7 @@ const churnFor = 5 * time.Second
 //
 // Before the quiet refresh was paced, each refresh rebuilt the rail twice:
 // once when the read was sent and once when it came back: 58 and 71 rebuilds
-// against 17 and 5 now. See NEGATIVE_CONTROLS.md.
+// against 17 and 5 then, with those of the start. See NEGATIVE_CONTROLS.md.
 func TestRailFilesRefreshIsPaced(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -43,7 +43,7 @@ func TestRailFilesRefreshIsPaced(t *testing.T) {
 				}
 			},
 			last:   fmt.Sprintf("a-churn-%02d", int(churnFor/(100*time.Millisecond))),
-			budget: 25,
+			budget: 20,
 		},
 		{
 			name: "swap",
@@ -56,7 +56,7 @@ func TestRailFilesRefreshIsPaced(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			budget: 12,
+			budget: 8,
 		},
 	}
 	for _, tc := range cases {
@@ -79,6 +79,7 @@ func TestRailFilesRefreshIsPaced(t *testing.T) {
 				t.Fatalf("screen never settled: %v\n%s", err, term.Snapshot())
 			}
 
+			before := sampleIdle(t, term.Pid(), statsPath).stats["rail"]
 			tick := time.NewTicker(100 * time.Millisecond)
 			for i := range int(churnFor / (100 * time.Millisecond)) {
 				<-tick.C
@@ -97,36 +98,17 @@ func TestRailFilesRefreshIsPaced(t *testing.T) {
 			} else {
 				time.Sleep(time.Second)
 			}
+			rail := sampleIdle(t, term.Pid(), statsPath).stats["rail"] - before
 			saveArtifact(t, term, dirArt, "pace-"+tc.name)
 
 			if err := term.SendKeys(tuitest.Ctrl('b'), "q"); err != nil {
 				t.Fatalf("send leader q: %v", err)
 			}
 			waitExit(t, term, "paced refresh quit")
-			rail := readStat(t, statsPath, "rail")
-			t.Logf("%s: %d rail rebuilds over the run (budget %d)", tc.name, rail, tc.budget)
+			t.Logf("%s: %d rail rebuilds while the folder changed, %d before (budget %d)", tc.name, rail, before, tc.budget)
 			if rail > tc.budget {
 				t.Fatalf("%s: the rail was rebuilt %d times, want at most %d", tc.name, rail, tc.budget)
 			}
 		})
 	}
-}
-
-func readStat(t *testing.T, path, name string) uint64 {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read tick stats %s: %v", path, err)
-	}
-	for field := range strings.FieldsSeq(string(data)) {
-		if k, v, ok := strings.Cut(field, "="); ok && k == name {
-			n, err := strconv.ParseUint(v, 10, 64)
-			if err != nil {
-				t.Fatalf("tick stats %s: %v", field, err)
-			}
-			return n
-		}
-	}
-	t.Fatalf("tick stats %q has no %s count", data, name)
-	return 0
 }
