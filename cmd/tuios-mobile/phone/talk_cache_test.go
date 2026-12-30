@@ -245,3 +245,19 @@ func TestOnlyTerminalsDraft(t *testing.T) {
 	again.a.start(TabHome, readerAt)
 	again.until("draft", func() bool { return again.a.draft(talkDraft+readerAt.key()).Peek() == "keep this" })
 }
+
+// TestSavedTalkAfterTerminalRename checks a rename before the first conversation opens.
+func TestSavedTalkAfterTerminalRename(t *testing.T) {
+	disk := &keptFiles{}
+	h := disk.hooks()
+	if err := h.Keep(keptTalks, []byte(`[{"Machine":"devbox","Session":"web","Window":"w1","Lines":[{"Text":"saved"}]}]`)); err != nil {
+		t.Fatal(err)
+	}
+	a := New(&talkBack{}, h, Settings{OnlyTerminals: true})
+	a.sessionRenamed("devbox", "web", "site")
+	restarted := New(&talkBack{}, h, Settings{})
+	i := restarted.savedIndex(Route{Machine: "devbox", Session: "site", Window: "w1"})
+	if i < 0 || len(restarted.savedTalks[i].Lines) != 1 || restarted.savedTalks[i].Lines[0].Text != "saved" {
+		t.Fatalf("after rename: %s", disk.get(keptTalks))
+	}
+}

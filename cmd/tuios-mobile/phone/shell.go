@@ -36,7 +36,9 @@ func (a *App) shell() {
 			ui.Show(a.showsTabs, a.tabBar)
 		})
 	})
-	a.warmFonts()
+	if !a.terminalsOnly() {
+		a.warmFonts()
+	}
 	a.liftOver()
 	a.menuPart()
 	ui.Show(func() bool {

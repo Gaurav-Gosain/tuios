@@ -134,6 +134,7 @@ func (a *App) askRename(t Target, value, note string) {
 }
 
 func (a *App) sessionRenamed(machine, was, now string) {
+	a.loadTalks()
 	a.moveSessions(machine, func(session, _ string) string {
 		if session == was {
 			return now

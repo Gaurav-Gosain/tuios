@@ -317,10 +317,15 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 				return
 			}
 			ui.Loading(func() { txt("Reading "+r.Name, font.Body, tone.Text2).Style(s.PaddingTop(20)) }, func() {
-				ui.DynamicOn(func() [2]any {
+				type revision struct {
+					kind, problem, text string
+					mtime               int64
+					page                int
+				}
+				ui.DynamicOn(func() revision {
 					v := got.Get()
-					return [2]any{v.Kind, v.problem.Text + v.Text + strconv.FormatInt(v.MTime, 10) + strconv.Itoa(at.Peek())}
-				}, func([2]any) {
+					return revision{v.Kind, v.problem.Text, v.Text, v.MTime, at.Peek()}
+				}, func(revision) {
 					v := got.Peek()
 					switch {
 					case v.problem.Text != "":
@@ -401,12 +406,16 @@ func (a *App) textFace(machine string, r fileRow, v fileShown, wrap *ui.Signal[b
 	st := &editor.State{Buffer: buf, ReadOnly: true, SoftWrap: wrap.Peek(), Font: ui.Untrack(letters), LineHeight: 1.5, Theme: codeTheme(), Label: r.Name,
 		NoActiveLine: true, NoFolding: true, NoStickyScroll: true, NoScrollPastEnd: true, NoIndentGuides: true, GutterDigits: 2, CursorShape: editor.CursorNone}
 	ui.Watch(letters, func(f, _ editor.Font) {
-		st.Font = f
-		st.Refresh()
+		if st.Font != f {
+			st.Font = f
+			st.Refresh()
+		}
 	})
 	ui.Watch(wrap.Get, func(on, _ bool) {
-		st.SoftWrap = on
-		st.Refresh()
+		if st.SoftWrap != on {
+			st.SoftWrap = on
+			st.Refresh()
+		}
 	})
 	editor.View(st).Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
 	if v.next == 0 {

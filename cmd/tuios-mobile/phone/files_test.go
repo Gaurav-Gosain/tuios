@@ -614,3 +614,27 @@ func TestFileMenuReturnsToThePreview(t *testing.T) {
 	r.back()
 	check()
 }
+
+// TestLongFileReload checks the whole text before and after a change at the end.
+func TestLongFileReload(t *testing.T) {
+	const path = "/home/me/src/web/go.mod"
+	r := open(t, anIPhone)
+	lines := strings.Repeat("example.com/ui v1.2.3\n", 4999)
+	set := func(end string, mtime int64) {
+		text := lines + end
+		r.f.Views[path] = files.View{Kind: "text", Text: text, Size: int64(len(text)), MTime: mtime}
+	}
+	set("v1", 23)
+	r.walk("More", "Files", "web", "go.mod")
+	check := func(end string) {
+		t.Helper()
+		r.until("last line "+end, func() bool {
+			field, ok := r.AccessByRole(ui.RoleTextField, "go.mod")
+			return ok && field.Bounds.H > 130 && field.Value == lines+end
+		})
+	}
+	check("v1")
+	set("v12", 3)
+	r.walk("More for go.mod", "Read it again")
+	check("v12")
+}

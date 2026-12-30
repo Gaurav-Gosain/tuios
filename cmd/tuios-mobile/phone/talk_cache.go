@@ -35,17 +35,19 @@ func (s savedTalk) route() Route {
 }
 
 func (a *App) loadTalks() {
-	if a.Hooks.Kept == nil {
+	if a.savedTalks != nil || a.Hooks.Kept == nil {
 		return
 	}
+	a.savedTalks = []savedTalk{}
 	data := a.Hooks.Kept(keptTalks)
 	var saved []savedTalk
-	if len(data) <= maxSavedBytes && json.Unmarshal(data, &saved) == nil && len(saved) <= maxSavedTalks {
+	if len(data) <= maxSavedBytes && json.Unmarshal(data, &saved) == nil && len(saved) > 0 && len(saved) <= maxSavedTalks {
 		a.savedTalks = saved
 	}
 }
 
 func (a *App) savedIndex(r Route) int {
+	a.loadTalks()
 	return slices.IndexFunc(a.savedTalks, func(s savedTalk) bool {
 		return s.Machine == r.Machine && s.Session == r.Session && s.Window == r.Window
 	})
@@ -184,6 +186,7 @@ func (s *savedTalk) fit(budget int) []byte {
 }
 
 func (a *App) forgetTalks(machine string) {
+	a.loadTalks()
 	for k, t := range a.talks {
 		if t.r.Machine == machine {
 			delete(a.talks, k)
@@ -194,6 +197,7 @@ func (a *App) forgetTalks(machine string) {
 }
 
 func (a *App) syncTalks() {
+	a.loadTalks()
 	if a.talksDirty {
 		a.writeTalks()
 	}

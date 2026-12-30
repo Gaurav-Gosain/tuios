@@ -41,7 +41,7 @@ func (a *App) noteSeen() {
 		stale = stale || moved >= seenStep || moved > 0 && !m.Up()
 	}
 	l.at = at
-	if a.Hooks.Keep == nil || !stale && len(at) == len(l.kept) {
+	if a.post.Load() == nil || a.Hooks.Keep == nil || !stale && len(at) == len(l.kept) {
 		return
 	}
 	if data, err := json.Marshal(at); err == nil && a.Hooks.Keep(keptSeen, data) == nil {

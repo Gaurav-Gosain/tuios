@@ -800,6 +800,7 @@ func (a *App) machineRenamed(was, now string) {
 	if x := moved(a.Settings().Muted, to); !maps.Equal(x, a.Settings().Muted) {
 		a.setSettings(func(all *Settings) { all.Muted = x })
 	}
+	a.loadTalks()
 	for i := range a.savedTalks {
 		if a.savedTalks[i].Machine == was {
 			a.savedTalks[i].Machine = now

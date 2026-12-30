@@ -51,6 +51,9 @@ func (a *App) followNames() {
 				windows[ag.Window] = ag.Session
 			}
 		}
+		if len(names) > 0 || len(windows) > 0 {
+			a.loadTalks()
+		}
 		a.moveSessions(m.Name, func(session, window string) string {
 			if at := windows[window]; at != "" {
 				if st := a.known.all[Route{Machine: m.Name, Session: session}.key()]; st != nil && st.was == at {

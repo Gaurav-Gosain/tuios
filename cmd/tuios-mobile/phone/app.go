@@ -242,7 +242,6 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a.asking = newAsking()
 	a.loadUnsent()
 	a.talks, a.attach = map[string]*talk{}, map[string]*attached{}
-	a.loadTalks()
 	a.loadDrafts()
 	a.loadNotes()
 	a.form = newFormOf(h)
@@ -263,6 +262,8 @@ func (a *App) View() {
 	}, func(grey, _ bool) { c.SetThemes(themeOf(grey, false), themeOf(grey, true)) })
 	c.SetMenuPresentation(ui.PopoverMenus)
 	post := c.Post
+	pending := len(a.pending) != 0
+	a.due.Store(true)
 	a.post.Store(&post)
 	a.after = c.After
 	size := c.Size()
@@ -306,7 +307,11 @@ func (a *App) View() {
 		a.shell()
 	})
 	a.beat(c)
-	c.Post(a.step)
+	if pending || slices.ContainsFunc(a.eligible, func(m Machine) bool { return !m.Up() && !m.State.Up }) {
+		c.Post(a.step)
+	} else {
+		afterFrame(func() { c.Post(a.step) })
+	}
 }
 
 func (a *App) on() { a.ver.Get() }
