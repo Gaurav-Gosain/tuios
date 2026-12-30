@@ -3,6 +3,8 @@ package phone
 import (
 	"image/color"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -31,6 +33,12 @@ func TermPalette(dark bool) termview.Palette {
 	}
 	p.Cursor = p.Fg
 	return p
+}
+
+func panePalette(dark bool, pane s.Color) termview.Palette {
+	pal := TermPalette(dark)
+	pal.Bg = color.NRGBA{R: pane.R, G: pane.G, B: pane.B, A: 255}
+	return pal
 }
 
 func hex(v uint32) color.NRGBA {

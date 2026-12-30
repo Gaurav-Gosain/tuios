@@ -1,6 +1,8 @@
 package phone
 
 import (
+	"strings"
+
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
@@ -311,13 +313,17 @@ func (a *App) copySelection(p *openPane) {
 		a.say("Long press a word, then drag to choose text.", nil)
 		return
 	}
-	if a.Hooks.Copy != nil {
-		a.Hooks.Copy(t.SelectedText())
-	} else {
-		ui.Current().WriteClipboard(t.SelectedText())
-	}
+	a.copyTerminalText(t.SelectedText())
 	t.ClearSelection()
 	p.repaint()
+}
+
+func (a *App) copyTerminalText(text string) {
+	if a.Hooks.Copy != nil {
+		a.Hooks.Copy(text)
+	} else {
+		ui.Current().WriteClipboard(text)
+	}
 	a.say("Copied.", nil)
 }
 
@@ -327,9 +333,35 @@ func (a *App) pasteInto(p *openPane) {
 		a.say("The clipboard is empty.", nil)
 		return
 	}
-	pasteText(p, txt)
-	p.check()
-	p.repaint()
+	a.pasteTo(p, txt)
+}
+
+func (a *App) pasteTo(p *openPane, text string) {
+	if !strings.ContainsAny(text, "\r\n") {
+		pasteText(p, text)
+		p.check()
+		p.repaint()
+		return
+	}
+	r := p.route
+	v := a.viewIn(r)
+	preview := strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	note := inWords(a.paneName(r), r.Session, r.Machine) + "\nThe terminal can run each line as a command."
+	if strings.HasSuffix(preview, "\n") {
+		note += " The text ends with a line break."
+	}
+	if len(preview) > 2048 {
+		note += " You see only the first part. Paste sends all the text."
+		preview = strings.ToValidUTF8(preview[:2048], "") + "…"
+	}
+	a.dialog.Set(&dialog{title: "Paste this text?", note: note, preview: preview, ok: "Paste", submit: func(string) {
+		if !a.canSend(v) || !v.on || a.away.Peek() {
+			a.say("Cannot paste. Check the pane and try again.", nil)
+			return
+		}
+		p.Term().ClearSelection()
+		v.send(p.Term().Paste(text))
+	}})
 }
 
 func pasteText(p Pane, txt string) {

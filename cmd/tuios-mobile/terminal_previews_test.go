@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -12,12 +13,19 @@ import (
 
 type cardLink struct {
 	*phonetest.Backend
-	link *dc.Remote
+	link    *dc.Remote
+	plain   bool
+	replies chan error
 }
 
 func (b *cardLink) Call(m, verb string, params map[string]any, out any) error {
 	if verb == "capture-pane" {
-		return b.link.Call(verb, params, out)
+		if b.plain {
+			delete(params, "styled")
+		}
+		err := b.link.Call(verb, params, out)
+		b.replies <- err
+		return err
 	}
 	return b.Backend.Call(m, verb, params, out)
 }
@@ -30,6 +38,8 @@ func (d *fakeDaemon) cost() cardCost {
 	return cardCost{d.captures, d.sent, d.received}
 }
 
+func previewMarker(n int) string { return fmt.Sprintf("$ #%03d ", n) }
+
 // TestTerminalPreviewTraffic measures one minute on Home and one on another tab over a simulated link.
 func TestTerminalPreviewTraffic(t *testing.T) {
 	for _, tc := range []struct {
@@ -41,41 +51,68 @@ func TestTerminalPreviewTraffic(t *testing.T) {
 		{"phone", 393, 852, false, 0}, {"phone-preview", 393, 852, true, 1}, {"tablet", 1376, 1032, false, 4},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			link := &fakeDaemon{}
-			remote := dc.NewRemote(link, "test")
-			defer remote.Close()
-			b := &cardLink{phonetest.New(), remote}
-			a := phone.New(b, phone.Hooks{}, phone.Settings{OnlyTerminals: true, PhonePreview: tc.preview})
-			tt := ui.NewTesterWith(a.View, tc.w, tc.h, ui.TesterOptions{Dark: true})
-			defer tt.Close()
-			for tick := 0; tick < 12; tick++ {
-				if tick == 0 {
-					tt.Advance(100 * time.Millisecond)
-				} else {
-					tt.Advance(5 * time.Second)
-				}
-				want := (tick + 1) * tc.cards
-				end := time.Now().Add(2 * time.Second)
-				for link.cost().requests < want && time.Now().Before(end) {
-					time.Sleep(time.Millisecond)
-					tt.Advance(0)
-				}
-				if link.cost().requests != want {
-					t.Fatalf("tick %d, %v", tick, link.cost())
-				}
-				time.Sleep(2 * time.Millisecond)
+			measure := func(plain bool) cardCost {
+				link := &fakeDaemon{}
+				remote := dc.NewRemote(link, "test")
+				defer remote.Close()
+				b := &cardLink{phonetest.New(), remote, plain, make(chan error, 8)}
+				a := phone.New(b, phone.Hooks{}, phone.Settings{OnlyTerminals: true, PhonePreview: tc.preview})
+				tt := ui.NewTesterWith(a.View, tc.w, tc.h, ui.TesterOptions{Dark: true})
+				defer tt.Close()
+				start := tt.Now()
 				tt.Advance(100 * time.Millisecond)
+				for tick := range 12 {
+					if tick > 0 {
+						tt.Advance(5 * time.Second)
+					}
+					for range tc.cards {
+						select {
+						case err := <-b.replies:
+							if err != nil {
+								t.Fatal(err)
+							}
+						case <-time.After(5 * time.Second):
+							t.Fatalf("tick %d: %+v", tick, link.cost())
+						}
+					}
+					for i := range tc.cards {
+						marker := previewMarker(tick*tc.cards + i + 1)
+						for tries := 0; !tt.HasText(marker); tries++ {
+							if tries >= 50 {
+								t.Fatalf("missing %q: %q", marker, tt.Texts())
+							}
+							tt.Frame()
+						}
+					}
+				}
+				left := time.Minute - tt.Now().Sub(start)
+				if left < 0 {
+					t.Fatalf("the last preview arrived %v past the minute", -left)
+				}
+				tt.Advance(left)
+				on := link.cost()
+				a.SetTab(phone.TabMore)
+				tt.Advance(time.Minute)
+				select {
+				case <-b.replies:
+					t.Fatal("a preview arrived off Home")
+				case <-time.After(3 * liveDelay):
+				}
+				end := link.cost()
+				off := cardCost{end.requests - on.requests, end.sent - on.sent, end.received - on.received}
+				t.Logf("plain=%t 60 s on Home %+v, 60 s on More %+v", plain, on, off)
+				if on.requests != 12*tc.cards || link.cost() != on || off != (cardCost{}) {
+					t.Fatalf("unexpected traffic %+v", link.cost())
+				}
+				return on
 			}
-			tt.Advance(3700 * time.Millisecond)
-			on := link.cost()
-			a.SetTab(phone.TabMore)
-			tt.Advance(time.Minute)
-			time.Sleep(3 * liveDelay)
-			end := link.cost()
-			off := cardCost{end.requests - on.requests, end.sent - on.sent, end.received - on.received}
-			t.Logf("60 s on Home %+v, 60 s on More %+v", on, off)
-			if on.requests != 12*tc.cards || link.cost() != on || off != (cardCost{}) {
-				t.Fatalf("unexpected traffic %+v", link.cost())
+			for range 2 {
+				plain, styled := measure(true), measure(false)
+				sent, received := styled.sent-plain.sent, styled.received-plain.received
+				t.Logf("styled minus plain: sent=%d received=%d total=%d", sent, received, sent+received)
+				if plain.requests != styled.requests || sent != len(`,"styled":true`)*plain.requests || tc.cards > 0 && received <= 0 {
+					t.Fatal(plain, styled)
+				}
 			}
 		})
 	}

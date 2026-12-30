@@ -247,7 +247,7 @@ var shortcuts = []struct {
 		{"prefix_next_attention", "Next question"}, {"gui_inbox", "Home"}, {"open_settings", "Settings"},
 	}},
 	{"In a terminal", [][2]string{
-		{"gui_copy", "Copy"}, {"gui_paste", "Paste"}, {"gui_toggle_keybar", "Show or hide the key bar"},
+		{"gui_find", "Find in pane"}, {"gui_copy", "Copy"}, {"gui_paste", "Paste"}, {"gui_toggle_keybar", "Show or hide the key bar"},
 		{"gui_font_bigger", "Larger text"}, {"gui_font_smaller", "Smaller text"}, {"gui_font_reset", "Normal text size"},
 	}},
 }

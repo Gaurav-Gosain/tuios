@@ -278,7 +278,11 @@ func (a *App) View() {
 			w.Width = min(w.Width, oneColumn)
 		}
 		f := a.snap.Fold
-		return appui.LayoutFor(appui.Window{W: w.Width, H: w.Height, Hinge: f.Hinge, Separating: f.Separating, Posture: f.Posture, Keyboard: a.snap.Keyboard, Pointer: a.snap.Pointer})
+		layout := appui.LayoutFor(appui.Window{W: w.Width, H: w.Height, Hinge: f.Hinge, Separating: f.Separating, Posture: f.Posture, Keyboard: a.snap.Keyboard, Pointer: a.snap.Pointer})
+		if a.terminalsOnly() && layout.Short && layout.First.Empty() {
+			layout.Panes = 1
+		}
+		return layout
 	})
 	whole, at := Inbox{}, -1
 	a.inbox = ui.NewMemoFunc(func() Inbox {

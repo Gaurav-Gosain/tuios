@@ -1,7 +1,6 @@
 package phone
 
 import (
-	"image/color"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -197,9 +196,7 @@ func (v *paneView) draw(pt *ui.Painter, rect ui.Rect) {
 	t, ps := v.p.Term(), &v.ps
 	if dark, pane := pt.Theme().Dark, pt.Theme().Resolve(tone.Pane); !v.dressed || dark != v.dark || pane != v.pane {
 		v.dark, v.pane, v.dressed = dark, pane, true
-		p := TermPalette(dark)
-		p.Bg = color.NRGBA{R: pane.R, G: pane.G, B: pane.B, A: 255}
-		t.SetPalette(p)
+		t.SetPalette(panePalette(dark, pane))
 	}
 	ps.live(t)
 	v.tick(pt, rect)
@@ -232,6 +229,22 @@ func (v *paneView) key(ev ui.KeyEvent, text bool) bool {
 		return false
 	}
 	t := v.p.Term()
+	if ev.Mods == ui.Shift && (ev.Key == ui.KeyPageUp || ev.Key == ui.KeyPageDown || ev.Key == ui.KeyEnd) && !t.WheelMode().Alternate {
+		ps := &v.ps
+		ps.scroll = paneScroll{}
+		ps.view.held, ps.view.part = false, 0
+		rows := max(1, ps.shownTo-ps.shownFrom-1)
+		switch ev.Key {
+		case ui.KeyPageUp:
+			t.ScrollBy(rows)
+		case ui.KeyPageDown:
+			t.ScrollBy(-rows)
+		case ui.KeyEnd:
+			ps.follow(t)
+		}
+		v.box.Repaint()
+		return true
+	}
 	if k, ok := keyEvent(ev); ok {
 		v.send(t.Key(k))
 		return true
@@ -263,6 +276,10 @@ func (v *paneView) observe(ev ui.InputEvent) {
 }
 
 func (v *paneView) say(txt string) {
+	if len(txt) > 1 && strings.ContainsAny(txt, "\r\n") {
+		v.a.pasteTo(v.p, txt)
+		return
+	}
 	if !v.a.prefixKey(v.r, txt) {
 		v.send(v.p.Term().Text(txt))
 	}

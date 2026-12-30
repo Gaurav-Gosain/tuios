@@ -63,7 +63,7 @@ func (a *App) runAction(r Route, id string) {
 		}
 	case actionCommands:
 		a.openCommands(r)
-	case actionFind:
+	case actionFind, "gui_find":
 		a.openFind(r)
 	case actionLast:
 		a.goToLastPane(r)

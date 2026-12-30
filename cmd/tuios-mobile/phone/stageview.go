@@ -703,13 +703,13 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 		if d := st.drag; d != nil && d.Live && d.Pane.ID == id {
 			return 0.45
 		}
-		if !chosen() && !bare() {
-			return stepsBack
-		}
 		return 1
 	})).Children(func() {
 		ui.Show(func() bool { return !bare() }, func() { p.title(id, at) })
 		a.paneView(st.route(id), chosen, func() bool { return p.phone() || !p.view.Get().many }).Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
+		ui.Show(func() bool { return !chosen() && !bare() }, func() {
+			ui.Box().PassThrough(true).Style(full, s.Background(tone.Ground.Alpha(1-stepsBack)))
+		})
 	})
 	if v := a.viewIn(st.route(id)); v != nil {
 		v.ahead = func() (float32, float32) {

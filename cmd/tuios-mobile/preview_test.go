@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/webpreview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"tuios.dev/vt"
 )
 
 type fakeDaemon struct {
@@ -50,6 +51,7 @@ func (d *fakeDaemon) serve(c net.Conn) {
 			Params struct {
 				Port    int    `json:"port"`
 				Lines   int    `json:"lines"`
+				Styled  bool   `json:"styled"`
 				Session string `json:"session"`
 			} `json:"params"`
 		}
@@ -60,7 +62,17 @@ func (d *fakeDaemon) serve(c net.Conn) {
 		switch req.Verb {
 		case "capture-pane":
 			result["type"] = "pane_content"
-			result["content"] = strings.Repeat("10:21:15  GET  /v1/projects/42  200   6 ms\n", req.Params.Lines-1) + "$ echo " + req.Params.Session
+			const row = "10:21:15  GET  /v1/projects/42  \x1b[32m200\x1b[0m   6 ms\r\n"
+			term := vt.NewEmulator(80, req.Params.Lines)
+			_, _ = term.Write([]byte(strings.Repeat(row, req.Params.Lines-1) + previewMarker(d.captures+1) + req.Params.Session))
+			if req.Params.Styled {
+				result["content"] = term.Render() + "\n"
+			} else {
+				result["content"] = term.String() + "\n"
+			}
+			_ = term.Close()
+			result["styled"] = req.Params.Styled
+			result["resolved"], result["history_rows"], result["lines_omitted"] = false, 0, 0
 			result["source"], result["trimmed"], result["revision"] = "visible", true, d.captures+1
 		case "list-ports":
 			rows := []map[string]any{}

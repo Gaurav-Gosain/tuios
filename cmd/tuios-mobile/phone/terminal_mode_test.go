@@ -289,7 +289,8 @@ func TestOnlyTerminalsLandscape(t *testing.T) {
 	r.a.SetTab(phone.TabTerminal)
 	r.until("terminal", func() bool { return r.onScreen("Terminal build") })
 	r.noAgents()
-	r.tap("Menu of build")
+	r.tap("Pane menu")
+	r.sees("Close the pane")
 	r.noAgents()
 	r.tap("Close")
 	r.a.Offer("devbox", "list")
@@ -362,14 +363,14 @@ func TestOnlyTerminalsPreview(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			var read asked
 			r := openSet(t, d, phone.Hooks{}, onlyTerminals(), plainPanes, func(b *phonetest.Backend) {
-				read = ask(b, "capture-pane", map[string]any{"content": "build passed\n$ "})
+				read = ask(b, "capture-pane", map[string]any{"content": "\x1b[32mbuild passed\x1b[0m\n$ "})
 			})
 			if d == anIPhone {
 				read.none(t)
 				r.tap("Show preview")
 			}
 			params := read.next(r)
-			if params["trim"] != true || params["lines"].(int) > 16 || params["session"] == "" {
+			if params["styled"] != true || params["trim"] != true || params["lines"].(int) > 16 || params["session"] == "" {
 				t.Fatal(params)
 			}
 			r.until("preview", func() bool { return r.HasText("build passed") })

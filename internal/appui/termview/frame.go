@@ -244,7 +244,7 @@ func (t *Term) liveRowRunsLocked(liveY, cols, y int) ([]Run, bool) {
 		if cells == 0 {
 			return
 		}
-		runs = append(runs, t.styled(cur, Run{Col: start, Cells: cells, Text: text.String()[from:], Link: link != "" && isWebLink(link)}))
+		runs = append(runs, t.pal.styled(cur, Run{Col: start, Cells: cells, Text: text.String()[from:], Link: link != "" && isWebLink(link)}))
 		from = text.Len()
 		cells = 0
 	}
@@ -333,7 +333,7 @@ func (t *Term) uvLineRunsLocked(sbLine uv.Line, cols, y int) ([]Run, bool) {
 		if cells == 0 {
 			return
 		}
-		runs = append(runs, t.styled(cur, Run{Col: start, Cells: cells, Text: text.String(), Link: link != "" && isWebLink(link)}))
+		runs = append(runs, t.pal.styled(cur, Run{Col: start, Cells: cells, Text: text.String(), Link: link != "" && isWebLink(link)}))
 		text.Reset()
 		cells = 0
 	}
@@ -380,12 +380,12 @@ func (t *Term) uvLineRunsLocked(sbLine uv.Line, cols, y int) ([]Run, bool) {
 	return runs, hasImg
 }
 
-func (t *Term) styled(s uv.Style, r Run) Run {
-	fg := t.pal.resolve(s.Fg, t.pal.Fg)
-	bg := t.pal.resolve(s.Bg, nil)
+func (p *Palette) styled(s uv.Style, r Run) Run {
+	fg := p.resolve(s.Fg, p.Fg)
+	bg := p.resolve(s.Bg, nil)
 	if s.Attrs&uv.AttrReverse != 0 {
 		if bg == nil {
-			bg = t.pal.Bg
+			bg = p.Bg
 		}
 		fg, bg = bg, fg
 	}
@@ -396,10 +396,49 @@ func (t *Term) styled(s uv.Style, r Run) Run {
 	r.Strike = s.Attrs&uv.AttrStrikethrough != 0
 	r.Underline = s.Underline
 	if s.Underline != uv.UnderlineNone {
-		r.UnderlineColor = t.pal.resolve(s.UnderlineColor, fg)
+		r.UnderlineColor = p.resolve(s.UnderlineColor, fg)
 	}
 	if s.Attrs&uv.AttrConceal != 0 {
 		r.Text, r.Underline, r.Strike = strings.Repeat(" ", r.Cells), uv.UnderlineNone, false
 	}
 	return r
+}
+
+// CaptureLines reads colors and text from capture-pane output. It ignores other terminal commands.
+func (p *Palette) CaptureLines(content string) []Line {
+	parser := ansi.GetParser()
+	defer ansi.PutParser(parser)
+	var style uv.Style
+	var state byte
+	var text strings.Builder
+	var cells, col int
+	lines := []Line{{}}
+	flush := func() {
+		if text.Len() == 0 {
+			return
+		}
+		line := &lines[len(lines)-1]
+		line.Runs = append(line.Runs, p.styled(style, Run{Col: col, Cells: cells, Text: text.String()}))
+		col += cells
+		cells = 0
+		text.Reset()
+	}
+	for len(content) > 0 {
+		seq, width, n, next := ansi.DecodeSequence(content, state, parser)
+		content, state = content[n:], next
+		switch {
+		case seq == "\n":
+			flush()
+			lines = append(lines, Line{})
+			col = 0
+		case ansi.HasCsiPrefix(seq) && parser.Command() == 'm':
+			flush()
+			uv.ReadStyle(parser.Params(), &style)
+		case width > 0 || len(seq) > 1 && seq[0] >= 0xc2:
+			text.WriteString(seq)
+			cells += width
+		}
+	}
+	flush()
+	return lines
 }

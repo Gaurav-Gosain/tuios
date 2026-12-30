@@ -9,6 +9,7 @@ import (
 
 type dialog struct {
 	title, note, ok, value string
+	preview                string
 	input, risky           bool
 	run, submit            func(string)
 	why                    *whyNot
@@ -62,6 +63,9 @@ func (a *App) dialogs() {
 					txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.FontSize(titleSize()))
 					if q.note != "" {
 						txt(q.note, font.Line, tone.Text2)
+					}
+					if q.preview != "" {
+						mono(q.preview, font.Command, tone.Text).Style(s.Padding(12), s.Radius(12), s.Background(tone.Well))
 					}
 					if w := q.why; w != nil {
 						txt(w.body, font.Line, tone.Text2)

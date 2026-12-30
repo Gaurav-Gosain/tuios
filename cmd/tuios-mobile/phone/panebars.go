@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"slices"
+	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -396,6 +397,16 @@ func (v *paneView) findBar() {
 		row(s.Justify(s.End), s.MinWidth(0)).Children(func() {
 			ui.Show(func() bool { return words() != "" }, func() {
 				line(words, font.Small, tone.Text2).Role(ui.RoleStatus).Style(tabular, s.Padding(4, 8), s.Radius(8), s.Background(tone.Fill), s.MinWidth(0), s.Shrink(1))
+			})
+			ui.Show(func() bool { return f.found.Get().now >= 0 }, func() {
+				round("copy", "Copy match", func() {
+					match := v.p.Term().SelectedText()
+					if f.at == nil || match == "" || !strings.EqualFold(match, f.query.Peek()) {
+						v.a.say("The match changed. Find it again.", nil)
+						return
+					}
+					v.a.copyTerminalText(match)
+				})
 			})
 			round("chevron-up", "Previous match", func() { v.findStep(true) })
 			round("chevron-down", "Next match", func() { v.findStep(false) })

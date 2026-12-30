@@ -2,12 +2,14 @@ package phone
 
 import (
 	"context"
+
 	"slices"
 	"strings"
 	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -104,7 +106,7 @@ func (a *App) previewLines(r Route, lines int, slot chan struct{}) {
 	var missing string
 	ctx, cancel := context.WithCancel(context.Background())
 	read = func() {
-		params := map[string]any{"session": r.Session, "lines": lines, "trim": true}
+		params := map[string]any{"session": r.Session, "lines": lines, "trim": true, "styled": true}
 		if st := a.known.all[r.key()]; st != nil && st.pane != "" && st.pane != missing && has(a.panes(st), st.pane) {
 			params["window"] = st.pane
 		}
@@ -143,14 +145,37 @@ func (a *App) previewLines(r Route, lines int, slot chan struct{}) {
 	}
 	stop = c.After(0, read)
 	ui.OnCleanup(func() { cancel(); stop() })
-	ui.DynamicOn(text.Get, func(value string) {
-		rows := strings.Split(value, "\n")
-		for _, v := range rows[max(0, len(rows)-lines):] {
-			color := tone.Text
-			if strings.HasPrefix(v, "$ ") || v == "$" {
-				color = tone.Accent
-			}
-			line(strings.TrimRight(v, "\r "), font.Line, color).Style(s.Font(MonoFont), s.MinHeight(22), s.SingleLine(true))
+	type preview struct {
+		value string
+		dark  bool
+		pane  s.Color
+	}
+	ui.DynamicOn(func() preview {
+		theme := c.Theme()
+		return preview{text.Get(), theme.Dark, theme.Resolve(tone.Pane)}
+	}, func(v preview) {
+		pal := panePalette(v.dark, v.pane)
+		rows := pal.CaptureLines(v.value)
+		for _, row := range rows[max(0, len(rows)-lines):] {
+			coded(previewSpans(row), font.Line).Style(s.MinHeight(22), s.SingleLine(true), s.MinWidth(0))
 		}
 	})
+}
+
+func previewSpans(row termview.Line) []ui.Span {
+	spans := make([]ui.Span, 0, len(row.Runs))
+	for _, run := range row.Runs {
+		look := s.TextColor(inkOf(run))
+		if run.Bg != nil {
+			look = s.Of(look, s.Background(col(run.Bg)))
+		}
+		if run.Bold {
+			look = s.Of(look, s.FontWeight(700))
+		}
+		if run.Italic {
+			look = s.Of(look, s.Italic(true))
+		}
+		spans = append(spans, ui.Span{Text: run.Text, Style: look})
+	}
+	return spans
 }

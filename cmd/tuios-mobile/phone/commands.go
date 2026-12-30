@@ -92,9 +92,7 @@ func (a *App) sendCommand(v *paneView, cmd string, run bool) {
 		return
 	}
 	a.term.bar.commands.Set(false)
-	h := v.p.health()
-	ready := ui.Untrack(a.machineIn(v.r.Machine)).Up() && !h.closed && h.err == "" && h.refusal == ""
-	if !ready || !validCommand(cmd) || a.viewIn(v.r) != v || !v.isChosen() || v.ps.look || a.viewOnly(v.r.Machine) {
+	if !validCommand(cmd) || !a.canSend(v) {
 		a.say("Cannot send the command. Check the pane and try again.", nil)
 		return
 	}
@@ -106,4 +104,12 @@ func (a *App) sendCommand(v *paneView, cmd string, run bool) {
 		data = append(data, '\r')
 	}
 	v.send(data)
+}
+
+func (a *App) canSend(v *paneView) bool {
+	if v == nil || a.viewIn(v.r) != v || !v.isChosen() || v.ps.look || a.viewOnly(v.r.Machine) {
+		return false
+	}
+	h := v.p.health()
+	return ui.Untrack(a.machineIn(v.r.Machine)).Up() && !h.closed && h.err == "" && h.refusal == ""
 }

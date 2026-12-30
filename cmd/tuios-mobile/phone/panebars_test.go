@@ -45,7 +45,9 @@ func TestFindInPane(t *testing.T) {
 	if got := term.SelectedText(); got != "apple" {
 		t.Fatalf("the match is %q", got)
 	}
-	r.hides("Copy")
+	if r.HasExactText("Copy") || !r.HasExactText("Copy match") {
+		t.Fatalf("expected only the match button: %q", r.Texts())
+	}
 	r.press("Previous match")
 	r.sees("1 of 2")
 	if got := term.SelectedText(); got != "Apple" {

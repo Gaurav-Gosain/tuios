@@ -17,6 +17,7 @@ var DefaultChords = map[string][]string{
 	"prev_window":           {"ctrl+shift+tab"},
 	"next_session":          {"ctrl+shift+]"},
 	"prev_session":          {"ctrl+shift+["},
+	"gui_find":              {"ctrl+shift+f"},
 	"gui_copy":              {"ctrl+shift+c"},
 	"gui_paste":             {"ctrl+shift+v"},
 	"gui_font_bigger":       {"ctrl+="},
