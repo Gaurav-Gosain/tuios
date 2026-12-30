@@ -37,14 +37,16 @@ const (
 )
 
 type keyBar struct {
-	keys     []termview.BarKey
-	pick     *ui.Signal[barPick]
-	tray     *ui.Signal[tray]
-	lift     *ui.Signal[trayLift]
-	room     *ui.Signal[barSize]
-	prefixes map[string]prefixSet
-	modTap   termview.Mods
-	modAt    time.Time
+	commands, order *ui.Signal[bool]
+	target          *paneView
+	keys            []termview.BarKey
+	pick            *ui.Signal[barPick]
+	tray            *ui.Signal[tray]
+	lift            *ui.Signal[trayLift]
+	room            *ui.Signal[barSize]
+	prefixes        map[string]prefixSet
+	modTap          termview.Mods
+	modAt           time.Time
 }
 
 type barPick int
@@ -64,7 +66,7 @@ func (a *App) keysRoom() float32 {
 
 func newKeyBar() keyBar {
 	return keyBar{
-		keys: phoneKeys(), prefixes: map[string]prefixSet{},
+		commands: ui.NewSignal(false), order: ui.NewSignal(false), keys: phoneKeys(), prefixes: map[string]prefixSet{},
 		pick: ui.NewSignal(barByNeed), tray: ui.NewSignal(trayShut), lift: ui.NewSignal(trayLift{}), room: ui.NewSignal(barSize{}),
 	}
 }
@@ -559,7 +561,7 @@ func (b *barView) keySize() float32 {
 }
 
 var signs = map[string]string{
-	stopEntry: "circle-stop", actionInbox: "inbox",
+	stopEntry: "circle-stop", actionInbox: "inbox", actionCommands: "file-text", actionLast: "undo-2", actionFind: "search",
 	"send:left": "arrow-left", "send:up": "arrow-up", "send:down": "arrow-down", "send:right": "arrow-right",
 }
 
@@ -601,8 +603,8 @@ func (b *barView) key(k termview.BarKey, size func() float32) {
 	case stopEntry:
 		b.stopKey()
 		return
-	case actionInbox:
-		if b.a.terminalsOnly() {
+	case actionInbox, actionCommands, actionLast, actionFind:
+		if k.Entry == actionInbox && b.a.terminalsOnly() {
 			b.face("Sessions", never, press, func() { b.sign("house", never) })
 			return
 		}
@@ -756,7 +758,13 @@ func (a *App) pressNamed(r Route, entry string) {
 }
 
 func (a *App) barOrder() []termview.BarKey {
-	return inOrder(slices.Clone(a.term.bar.keys), a.Settings().KeyOrder)
+	keys := slices.Clone(a.term.bar.keys)
+	if a.terminalsOnly() {
+		for _, act := range []termview.BarAction{{Action: actionCommands, Label: "Commands"}, {Action: actionLast, Label: "Last pane"}, {Action: actionFind, Label: "Find"}} {
+			keys = append(keys, termview.BarKey{Entry: act.Action, Action: act.Action, Kind: termview.RunAction, Label: act.Label})
+		}
+	}
+	return inOrder(keys, a.Settings().KeyOrder)
 }
 
 type prefixSet struct {

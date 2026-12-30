@@ -53,7 +53,7 @@ var actions = map[string]string{
 	"trp-pin":            "",
 }
 
-var reads = []string{"agent-transcript", "attach-presence", "file-drop-dir", "file-find", "file-list", "file-preview", "file-read", "file-stat", "get-task", "layout-tree",
+var reads = []string{"agent-transcript", "attach-presence", "capture-pane", "file-drop-dir", "file-find", "file-list", "file-preview", "file-read", "file-stat", "get-task", "layout-tree",
 	"list-agents", "list-attention", "list-checkpoints", "list-keys", "list-ports", "list-push", "list-queued", "list-sessions", "list-verbs", "list-windows", "pane-cwd", "peek-prompt",
 	"port-connect", "read-agent-messages", "read-approval", "session-info", "stash-list"}
 

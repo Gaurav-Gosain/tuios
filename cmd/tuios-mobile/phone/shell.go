@@ -65,6 +65,20 @@ func (a *App) shell() {
 			}
 		})
 	}
+	if a.terminalsOnly() {
+		a.sheet(a.term.bar.order, "Key order", 0.85, a.orderKeys)
+		a.sheet(a.term.bar.commands, "Saved commands", 0.85, a.commandList)
+		ui.Watch(a.term.bar.commands.Get, func(open, _ bool) {
+			if !open {
+				a.term.bar.target = nil
+			}
+		})
+		ui.OnCleanup(func() {
+			a.term.bar.commands.Set(false)
+			a.term.bar.order.Set(false)
+			a.term.bar.target = nil
+		})
+	}
 	a.machinePicker()
 	a.dialogs()
 	a.fs.sheets()

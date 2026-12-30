@@ -84,7 +84,7 @@ func (a *App) agentLinks(r Route) []menuRow {
 	if a.canPreview() {
 		out = append(out, menuRow{icon: "globe", name: "Preview", run: to(routePreview)})
 	}
-	if l := a.term.last; l != nil && l.key() != r.key() {
+	if l := a.term.last.Peek(); l != nil && l.key() != r.key() {
 		out = append(out, menuRow{icon: "undo-2", name: "Last pane: " + a.paneName(*l), run: func() { a.goToLastPane(r) }})
 	}
 	if n := a.nextNeed(r); n != nil && a.agentsOn(r.Machine) {

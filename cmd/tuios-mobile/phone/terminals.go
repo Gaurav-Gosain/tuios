@@ -28,10 +28,11 @@ type terminals struct {
 	resize map[string]bool
 	usedAt time.Time
 
-	typing    *paneView
-	now, last *Route
-	handed    time.Time
-	taken     time.Time
+	typing *paneView
+	now    *Route
+	last   *ui.Signal[*Route]
+	handed time.Time
+	taken  time.Time
 
 	strips *ui.Signal[trayLift]
 
@@ -41,7 +42,7 @@ type terminals struct {
 }
 
 func newTerminals() *terminals {
-	return &terminals{open: map[string]*openPane{}, scale: ui.NewSignal(float32(1)), resize: map[string]bool{}, strips: ui.NewSignal(trayLift{}), bar: newKeyBar()}
+	return &terminals{last: ui.NewSignal[*Route](nil), open: map[string]*openPane{}, scale: ui.NewSignal(float32(1)), resize: map[string]bool{}, strips: ui.NewSignal(trayLift{}), bar: newKeyBar()}
 }
 
 type inputOwner interface {
@@ -310,6 +311,7 @@ func (a *App) agentOf(machine, session, window string) (*dc.Agent, *dc.Attention
 
 func (a *App) remember(r Route) {
 	if t := a.term; t.now == nil || t.now.key() != r.key() {
-		t.last, t.now = t.now, &r
+		t.last.Set(t.now)
+		t.now = &r
 	}
 }

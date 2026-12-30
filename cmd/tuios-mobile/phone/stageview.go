@@ -106,6 +106,21 @@ func (p *stagePart) bar(root bool) {
 
 func (p *stagePart) barActions() {
 	a, st := p.a, p.st
+	if a.terminalsOnly() {
+		current := func() Route { return st.route(p.view.Peek().pane) }
+		ui.Show(func() bool { return p.view.Get().pane != "" }, func() {
+			ui.Show(func() bool { a.on(); return !p.phone() && !a.viewOnly(st.at.Machine) }, func() {
+				iconButton("file-text", "Saved commands", func() { a.openCommands(current()) }).Style(s.Size(s.Px(touch)))
+			})
+			ui.Show(func() bool {
+				last := a.term.last.Get()
+				return last != nil && last.key() != st.route(p.view.Get().pane).key()
+			}, func() {
+				iconButton("undo-2", "Last pane", func() { a.goToLastPane(current()) }).Style(s.Size(s.Px(touch)))
+			})
+			iconButton("search", "Find in pane", func() { a.openFind(current()) }).Style(s.Size(s.Px(touch)))
+		})
+	}
 	ui.Show(p.phone, func() {
 		iconButton("plus", "New pane", func() { a.newPane(st.at) }).Style(s.Size(s.Px(touch))).Disabled(func() bool { a.on(); return !a.mayOpen(st.at.Machine) })
 	})

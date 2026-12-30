@@ -117,32 +117,51 @@ func (a *App) chooseMode() {
 }
 
 func (a *App) terminalHome() {
-	a.main(fixed("Terminals"), nil, true, func() {
+	grid := func() bool { return a.wide() && !a.lay.Get().Short }
+	buttons := func() {
+		ui.Show(func() bool { a.on(); return !grid() && a.lastStage().Session != "" }, func() {
+			ui.DynamicOn(func() bool { a.on(); return a.Settings().PhonePreview }, func(on bool) {
+				label := "Show preview"
+				if on {
+					label = "Hide preview"
+				}
+				el := iconButton("monitor", label, func() { a.setSettings(func(x *Settings) { x.PhonePreview = !on }) })
+				if on {
+					el.Style(s.Background(tone.Fill))
+				}
+			})
+		})
+	}
+	a.mainWith(mainHead{title: fixed("Terminals"), refresh: true, buttons: buttons}, func() {
 		recent := ui.NewMemoFunc(func() []Machine { a.on(); return a.recentMachines() }, func(x, y []Machine) bool {
 			return slices.EqualFunc(x, y, func(a, b Machine) bool { return a.Name == b.Name && slices.Equal(a.State.Sessions, b.State.Sessions) })
 		})
 		known := func() bool { a.on(); return len(a.snap.Machines) > 0 }
 		ui.Show(known, func() {
-			ui.DynamicOn(func() bool { return len(recent.Get()) > 1 && a.lay.Get().Width >= appui.Expanded }, func(wide bool) {
-				side := func(col int) func() {
-					return func() {
-						names := ui.NewMemoFunc(func() []string {
-							var out []string
-							for i, m := range recent.Get() {
-								if !wide || i%2 == col {
-									out = append(out, m.Name)
-								}
-							}
-							return out
-						}, slices.Equal)
-						ui.For(names, func(n string) string { return n }, func(n string) { a.terminalMachine(n, recent) })
-					}
-				}
-				if wide {
-					a.columns(side(0), side(1))
-				} else {
-					column(s.MaxWidth(readWidth), s.Width(s.Fill), s.AlignSelf(s.Center)).Children(side(0))
-				}
+			ui.Show(grid, func() {
+				a.sessionGrid(recent)
+			}, func() {
+				column(s.MaxWidth(readWidth), s.Width(s.Fill), s.AlignSelf(s.Center)).Children(func() {
+					ui.DynamicOn(func() Route {
+						a.on()
+						if a.Settings().PhonePreview {
+							return a.lastStage()
+						}
+						return Route{}
+					}, func(r Route) {
+						if r.Session != "" {
+							column(s.PaddingTop(12)).Children(func() { a.sessionCard(r, "", 4, make(chan struct{}, 1)) })
+						}
+					})
+					names := ui.NewMemoFunc(func() []string {
+						var out []string
+						for _, m := range recent.Get() {
+							out = append(out, m.Name)
+						}
+						return out
+					}, slices.Equal)
+					ui.For(names, func(n string) string { return n }, func(n string) { a.terminalMachine(n, recent) })
+				})
 			})
 		}, a.connectUnder)
 	})
@@ -190,13 +209,8 @@ func (a *App) terminalMachine(name string, recent *ui.Memo[[]Machine]) {
 				return nil
 			}, slices.Equal)
 			ui.For(sessions, func(ss dc.SessionRow) string { return ss.Name + "\x00" + ss.Cwd }, func(ss dc.SessionRow) {
-				open := func() {
-					if !ui.Untrack(of).Up() {
-						a.B.Retry(name)
-					}
-					a.Open(Route{Kind: routeSession, Machine: name, Session: ss.Name, Title: ss.Name}, false)
-				}
-				it := item{Icon: "terminal", Name: fixed(ss.Name), Tap: open, Path: true}
+				r := Route{Kind: routeSession, Machine: name, Session: ss.Name, Title: ss.Name}
+				it := item{Icon: "terminal", Name: fixed(ss.Name), Tap: func() { a.openFromHome(r) }, Path: true}
 				if dir := ss.Folder(); dir != "" {
 					it.Line = fixed(a.fs.short(name, dir))
 				}

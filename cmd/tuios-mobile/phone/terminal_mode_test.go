@@ -25,7 +25,7 @@ func (r *rig) noAgents() {
 		words = append(words, x.Name, x.Description, x.Placeholder, x.Value, x.RoleDescription)
 	}
 	for _, s := range words {
-		if bad.MatchString(s) {
+		if s != "Agent features" && s != "Agent features, Off shows only terminals and files." && bad.MatchString(s) {
 			r.t.Errorf("unexpected text %q", s)
 			return
 		}
@@ -95,7 +95,8 @@ func TestOnlyTerminalsSwitch(t *testing.T) {
 		r.noAgents()
 		r.a.SetTab(phone.TabMore)
 		r.settle()
-		r.pressStart("Only terminals")
+		r.sees("Off shows only terminals and files.")
+		r.pressStart("Agent features")
 		if saved.OnlyTerminals || !saved.Notifies() || !saved.PushClosed || saved.HomeView != "projects" {
 			t.Fatalf("lost preferences: %+v", saved)
 		}
@@ -165,7 +166,11 @@ func TestOnlyTerminalsHome(t *testing.T) {
 			b.Machines[0].State.Sessions[1].LastActive = 10
 			b.Machines[2].State.Sessions[0].LastActive = 30
 		})
-		if r.starts("api,").Bounds.Y >= r.starts("web,").Bounds.Y || r.starts("infra,").Bounds.Y >= r.starts("tuios,").Bounds.Y {
+		before := func(x, y string) bool {
+			l, r := r.starts(x+",").Bounds, r.starts(y+",").Bounds
+			return l.Y < r.Y || l.Y == r.Y && l.X < r.X
+		}
+		if !before("api", "web") || !before("infra", "tuios") {
 			t.Fatal("sessions not ordered")
 		}
 		r.pressStart("web,")
@@ -176,7 +181,7 @@ func TestOnlyTerminalsHome(t *testing.T) {
 		}
 		r.back()
 		r.sees("Terminals")
-		if r.starts("api,").Bounds.Y <= r.starts("web,").Bounds.Y {
+		if !before("web", "api") {
 			t.Error("last session is not first")
 		}
 	}
@@ -349,4 +354,213 @@ func TestOnlyTerminalsPaneActions(t *testing.T) {
 	}
 	r.shows("Closed third.")
 	r.noAgents()
+}
+
+// TestOnlyTerminalsPreview checks that only visible cards read recent output.
+func TestOnlyTerminalsPreview(t *testing.T) {
+	for _, d := range []device{anIPhone, aTablet} {
+		t.Run(d.name, func(t *testing.T) {
+			var read asked
+			r := openSet(t, d, phone.Hooks{}, onlyTerminals(), plainPanes, func(b *phonetest.Backend) {
+				read = ask(b, "capture-pane", map[string]any{"content": "build passed\n$ "})
+			})
+			if d == anIPhone {
+				read.none(t)
+				r.tap("Show preview")
+			}
+			params := read.next(r)
+			if params["trim"] != true || params["lines"].(int) > 16 || params["session"] == "" {
+				t.Fatal(params)
+			}
+			r.until("preview", func() bool { return r.HasText("build passed") })
+			if d == aTablet {
+				for range 3 {
+					read.next(r)
+				}
+			}
+			r.pressStart("web,")
+			r.until("terminal", func() bool { return r.onScreen("Terminal build") })
+			r.Advance(30 * time.Second)
+			read.none(t)
+			r.back()
+			read.next(r)
+			if d == anIPhone {
+				r.tap("Hide preview")
+			} else {
+				r.a.SetAway(true)
+				r.settle()
+				for range 3 {
+					read.next(r)
+				}
+			}
+			r.Advance(30 * time.Second)
+			read.none(t)
+		})
+	}
+}
+
+// TestOnlyTerminalsCommands checks explicit insert and run actions and the key editor.
+func TestOnlyTerminalsCommands(t *testing.T) {
+	var saved phone.Settings
+	r := openSet(t, anIPhone, keeps(&saved), onlyTerminals(), plainPanes)
+	r.a.SetTab(phone.TabTerminal)
+	r.until("build", func() bool { return r.onScreen("Terminal build") })
+	r.tap("Actions")
+	r.tap("Commands")
+	r.write("Command", "go test ./...")
+	r.tap("Save")
+	r.sees("go test ./...")
+	p := r.b.Pane("w1")
+	if p.Got() != "" {
+		t.Fatal("saved command ran")
+	}
+	r.tap("Insert")
+	if p.Got() != "go test ./..." {
+		t.Fatal(p.Got())
+	}
+	r.tap("Actions")
+	r.tap("Commands")
+	r.tap("Run")
+	if p.Got() != "go test ./...go test ./...\r" {
+		t.Fatal(p.Got())
+	}
+	r.tap("Actions")
+	r.tap("Key order")
+	r.tap("Move Esc down")
+	r.noAgents()
+	if len(saved.KeyOrder) == 0 || saved.KeyOrder[0] != "send:tab" {
+		t.Fatal(saved.KeyOrder)
+	}
+}
+
+// TestOnlyTerminalsShortcuts checks the one-tap switch and output search.
+func TestOnlyTerminalsShortcuts(t *testing.T) {
+	r := openSet(t, anIPhone, phone.Hooks{}, onlyTerminals(), plainPanes, func(b *phonetest.Backend) { b.Screen = "build passed\r\n$ " })
+	r.a.SetTab(phone.TabTerminal)
+	r.until("build", func() bool { return r.onScreen("Terminal build") })
+	r.Key(ui.Ctrl, ui.KeyTab)
+	r.until("logs", func() bool { return r.onScreen("Terminal logs") })
+	for _, pane := range []string{"build", "logs"} {
+		r.tap("Last pane")
+		r.until(pane, func() bool { return r.onScreen("Terminal " + pane) })
+	}
+	r.tap("Find in pane")
+	r.Type("passed")
+	r.settle()
+	r.sees("1 match")
+	r.tap("Close the search")
+	if r.b.Pane("w2").Got() != "" {
+		t.Fatal("sent the search to the terminal")
+	}
+}
+
+// TestOnlyTerminalsSlowPreview checks that a slow machine has no queued reads after leaving Home.
+func TestOnlyTerminalsSlowPreview(t *testing.T) {
+	reads := make(chan string, 8)
+	release := make(chan struct{})
+	r := openSet(t, aTablet, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) {
+		b.Machines = b.Machines[:1]
+		b.On = map[string]func(string, map[string]any) (any, error){"capture-pane": func(_ string, p map[string]any) (any, error) {
+			reads <- p["session"].(string)
+			<-release
+			return map[string]any{"content": "late reply"}, nil
+		}}
+	})
+	r.until("capture", func() bool { return len(reads) > 0 })
+	r.Advance(30 * time.Second)
+	r.a.SetTab(phone.TabMore)
+	r.settle()
+	close(release)
+	time.Sleep(10 * time.Millisecond)
+	r.Advance(time.Minute)
+	if len(reads) != 1 || r.HasText("late reply") {
+		t.Fatalf("received %d reads", len(reads))
+	}
+}
+
+// TestOnlyTerminalsCommandChanges checks saves across launches, edits and removals.
+func TestOnlyTerminalsCommandChanges(t *testing.T) {
+	var saved phone.Settings
+	set := onlyTerminals()
+	set.Commands = []string{"git status"}
+	set.KeyOrder = []string{"saved_commands", "last_pane", "find_in_pane"}
+	r := openSet(t, anIPhone, keeps(&saved), set, plainPanes)
+	r.a.SetTab(phone.TabTerminal)
+	r.until("terminal", func() bool { return r.onScreen("Terminal build") })
+	r.tap("Commands")
+	r.tap("Edit git status")
+	r.Type(" --short")
+	r.tap("Save")
+	if !slices.Equal(saved.Commands, []string{"git status --short"}) {
+		t.Fatal(saved.Commands)
+	}
+	r.tap("Remove git status --short")
+	r.tap("Remove")
+	if len(saved.Commands) != 0 || r.b.Pane("w1").Got() != "" {
+		t.Fatal(saved.Commands)
+	}
+}
+
+// TestOnlyTerminalsAcrossSessions switches between sessions without adding a page to the stack.
+func TestOnlyTerminalsAcrossSessions(t *testing.T) {
+	r := openSet(t, anIPhone, phone.Hooks{}, onlyTerminals(), plainPanes)
+	for _, session := range []string{"web", "api"} {
+		r.pressStart(session + ",")
+		r.until("active session", func() bool { return r.onScreen("Other terminals, "+session) && r.onScreen("Terminal build") })
+		if session == "web" {
+			r.back()
+		}
+	}
+	for _, session := range []string{"web", "api", "web"} {
+		r.tap("Last pane")
+		r.until(session, func() bool { return r.onScreen("Other terminals, " + session) })
+	}
+	r.back()
+	r.sees("Terminals")
+}
+
+// TestOnlyTerminalsPreviewFollowsPane checks the chosen pane and a pane closed on another device.
+func TestOnlyTerminalsPreviewFollowsPane(t *testing.T) {
+	reads := make(chan map[string]any, 12)
+	r := openSet(t, anIPhone, phone.Hooks{}, onlyTerminals(), plainPanes, func(b *phonetest.Backend) {
+		b.On = map[string]func(string, map[string]any) (any, error){"capture-pane": func(_ string, p map[string]any) (any, error) {
+			reads <- p
+			if p["window"] == "w2" {
+				return nil, &dc.VerbCallError{Code: "window_not_found"}
+			}
+			return map[string]any{"content": "more output"}, nil
+		}}
+	})
+	r.pressStart("api,")
+	r.until("terminal", func() bool { return r.onScreen("Terminal build") })
+	r.Key(ui.Ctrl, ui.KeyTab)
+	r.until("logs", func() bool { return r.onScreen("Terminal logs") })
+	r.back()
+	r.tap("Show preview")
+	got := asked{reads}
+	if p := got.next(r); p["window"] != "w2" || p["session"] != "api" {
+		t.Fatal(p)
+	}
+	r.Advance(6 * time.Second)
+	if p := got.next(r); p["window"] != nil || p["session"] != "api" {
+		t.Fatal(p)
+	}
+	r.shows("more output")
+}
+
+// TestOnlyTerminalsCommandsCheckAccess checks the destination again when a person taps Run.
+func TestOnlyTerminalsCommandsCheckAccess(t *testing.T) {
+	set := onlyTerminals()
+	set.Commands = []string{"git status"}
+	r := openSet(t, aTablet, phone.Hooks{}, set, plainPanes)
+	r.a.SetTab(phone.TabTerminal)
+	r.until("terminal", func() bool { return r.onScreen("Terminal build") })
+	r.tap("Saved commands")
+	r.b.Change(func() { r.b.Machines[0].Rights.May = map[string]bool{"write": false} })
+	r.a.Redraw()
+	r.settle()
+	r.tap("Run")
+	if r.b.Pane("w1").Got() != "" {
+		t.Fatal("sent after access changed")
+	}
 }

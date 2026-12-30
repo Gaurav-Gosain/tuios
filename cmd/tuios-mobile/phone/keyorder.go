@@ -34,35 +34,41 @@ func (a *App) keyOrder() {
 		txt("Key order", font.Name, tone.Text).Style(s.Grow(1), s.Basis(0))
 		ui.Show(open, func() { Icon("chevron-up", 18, tone.Text2) }, func() { Icon("chevron-down", 18, tone.Text2) })
 	})
+	ui.Show(open, a.orderKeys)
+}
+
+func (a *App) orderKeys() {
 	size := textSize(keyFont)
 	high := func() float32 { return max(56, size()*keyFont.Line/keyFont.Size+36) }
-	ui.Show(open, func() {
-		txt("Hold a key and drag it to its new place, or use the arrows. The first key is at the left of the key bar. In the bar, hold a key such as Ctrl for more keys.", font.Line, tone.Text2).Style(s.Padding(0, 18, 10, 18))
-		keys := ui.NewMemoFunc(func() []termview.BarKey {
-			a.on()
-			return a.barOrder()
-		}, slices.Equal)
-		l := ui.List(keys, barEntry, func(k termview.BarKey, _ ui.ListRow) { a.orderKey(k, keys) })
-		l.RowHeight(ui.Untrack(high)).RowLabel(barLabel).MoveAnimation(ui.Snappy).
-			Reorder(func(rows []int, to int) { a.moveKey(rows[0], to) }).
-			Style(s.Height(func() float32 { return high() * float32(len(keys.Get())) }), s.NoShrink(true))
-		ui.Watch(high, func(now, _ float32) { l.RowHeight(now) })
-		ui.Show(func() bool {
-			a.on()
-			return a.Settings().KeyOrder != nil
-		}, func() {
-			row(s.Padding(8, 18, 14, 18)).Children(func() {
-				button("Reset the order", lookPlain, func() { a.setSettings(func(set *Settings) { set.KeyOrder = nil }) })
-			})
+	txt("Drag a key to move it. You can also use the arrows.", font.Line, tone.Text2).Style(s.Padding(0, 18, 10, 18))
+	keys := ui.NewMemoFunc(func() []termview.BarKey {
+		a.on()
+		return a.barOrder()
+	}, slices.Equal)
+	l := ui.List(keys, barEntry, func(k termview.BarKey, _ ui.ListRow) { a.orderKey(k, keys) })
+	l.RowHeight(ui.Untrack(high)).RowLabel(a.orderLabel).MoveAnimation(ui.Snappy).
+		Reorder(func(rows []int, to int) { a.moveKey(rows[0], to) }).
+		Style(s.Height(func() float32 { return high() * float32(len(keys.Get())) }), s.NoShrink(true))
+	ui.Watch(high, func(now, _ float32) { l.RowHeight(now) })
+	ui.Show(func() bool {
+		a.on()
+		return a.Settings().KeyOrder != nil
+	}, func() {
+		row(s.Padding(8, 18, 14, 18)).Children(func() {
+			button("Reset the order", lookPlain, func() { a.setSettings(func(set *Settings) { set.KeyOrder = nil }) })
 		})
 	})
 }
 
-func (a *App) orderKey(k termview.BarKey, keys *ui.Memo[[]termview.BarKey]) {
-	label := barLabel(k)
+func (a *App) orderLabel(k termview.BarKey) string {
 	if a.terminalsOnly() && k.Entry == actionInbox {
-		label = "Sessions"
+		return "Sessions"
 	}
+	return barLabel(k)
+}
+
+func (a *App) orderKey(k termview.BarKey, keys *ui.Memo[[]termview.BarKey]) {
+	label := a.orderLabel(k)
 	at := func() int {
 		return slices.IndexFunc(keys.Get(), func(o termview.BarKey) bool { return o.Entry == k.Entry })
 	}

@@ -422,7 +422,11 @@ func (b *backend) Thread(machine, session string) ([]dc.Message, error) {
 }
 
 func (b *backend) Call(machine, verb string, params map[string]any, out any) error {
-	r, _, err := b.remoteSoon(machine)
+	connect := b.remoteSoon
+	if verb == "capture-pane" {
+		connect = b.remote
+	}
+	r, _, err := connect(machine)
 	if err != nil {
 		return err
 	}

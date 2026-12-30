@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/webpreview"
@@ -20,9 +21,10 @@ import (
 )
 
 type fakeDaemon struct {
-	mu    sync.Mutex
-	ports []int
-	asked []int
+	mu                       sync.Mutex
+	ports                    []int
+	asked                    []int
+	captures, sent, received int
 }
 
 func (d *fakeDaemon) Open(context.Context, dc.OpenOptions) (net.Conn, error) {
@@ -46,7 +48,9 @@ func (d *fakeDaemon) serve(c net.Conn) {
 			ID     int    `json:"id"`
 			Verb   string `json:"verb"`
 			Params struct {
-				Port int `json:"port"`
+				Port    int    `json:"port"`
+				Lines   int    `json:"lines"`
+				Session string `json:"session"`
 			} `json:"params"`
 		}
 		_ = json.Unmarshal(line, &req)
@@ -54,6 +58,10 @@ func (d *fakeDaemon) serve(c net.Conn) {
 		var tcp net.Conn
 		d.mu.Lock()
 		switch req.Verb {
+		case "capture-pane":
+			result["type"] = "pane_content"
+			result["content"] = strings.Repeat("10:21:15  GET  /v1/projects/42  200   6 ms\n", req.Params.Lines-1) + "$ echo " + req.Params.Session
+			result["source"], result["trimmed"], result["revision"] = "visible", true, d.captures+1
 		case "list-ports":
 			rows := []map[string]any{}
 			for _, p := range d.ports {
@@ -73,6 +81,14 @@ func (d *fakeDaemon) serve(c net.Conn) {
 			return
 		}
 		out, _ := json.Marshal(map[string]any{"id": req.ID, "result": result})
+		if req.Verb == "capture-pane" {
+			time.Sleep(2 * liveDelay)
+			d.mu.Lock()
+			d.captures++
+			d.sent += len(line)
+			d.received += len(out) + 1
+			d.mu.Unlock()
+		}
 		if _, err := c.Write(append(out, '\n')); err != nil {
 			return
 		}

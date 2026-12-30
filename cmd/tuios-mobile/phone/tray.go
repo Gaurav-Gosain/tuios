@@ -86,10 +86,17 @@ func (a *App) shutTray() { a.term.bar.tray.Set(trayShut) }
 func (a *App) trayActions() []barAction {
 	split, down, open, next, zoom, _ := a.paneActions()
 	open.short, next.short = true, true
-	return []barAction{open, split, down, next, zoom,
+	acts := []barAction{open, split, down, next, zoom,
 		{icon: "clipboard-paste", label: "Paste", run: func(r Route) { a.runAction(r, actionPaste) }, short: true},
 		{icon: "search", label: "Find", run: a.openFind},
 		{icon: "command", label: "Prefix", step: a.prefixPage}}
+	if a.terminalsOnly() {
+		acts = append(acts, barAction{icon: "file-text", label: "Commands", run: a.openCommands},
+			barAction{icon: "undo-2", label: "Last pane", run: a.goToLastPane},
+			barAction{icon: "house", label: "Sessions", run: func(r Route) { a.runAction(r, actionInbox) }},
+			barAction{icon: "settings-2", label: "Key order", run: func(Route) { a.term.bar.order.Set(true) }})
+	}
+	return acts
 }
 
 func (a *App) paneActions() (split, down, open, next, zoom, shut barAction) {
@@ -131,7 +138,19 @@ func (a *App) keyActions(entry string) []barAction {
 }
 
 func (a *App) goToLastPane(r Route) {
-	if l := a.term.last; l != nil && l.key() != r.key() {
+	if l := a.term.last.Peek(); l != nil && l.key() != r.key() {
+		if a.terminalsOnly() {
+			st := a.stageOf(*l)
+			if st.over || st.loaded && !has(a.panes(st), l.Window) {
+				a.say("The last pane closed. Choose another pane.", nil)
+				return
+			}
+			a.choosePane(*l)
+			if l.Session != r.Session || l.Machine != r.Machine {
+				a.showSession(st.at)
+			}
+			return
+		}
 		a.Open(*l, true)
 		return
 	}
@@ -307,6 +326,9 @@ func (b *barView) plan(t tray) trayBox {
 }
 
 func (b *barView) gridActions(width, scale float32) trayForm {
+	if b.a.terminalsOnly() && width >= 560*scale {
+		return trayForm{per: 6, compact: true, high: 52}
+	}
 	if width >= 560*scale {
 		return trayForm{per: 8, compact: true, high: 52}
 	}

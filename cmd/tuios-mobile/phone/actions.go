@@ -25,6 +25,9 @@ const (
 	actionFontReset   = "gui_font_reset"
 	actionSettings    = "open_settings"
 	actionKeyBar      = "gui_toggle_keybar"
+	actionCommands    = "saved_commands"
+	actionFind        = "find_in_pane"
+	actionLast        = "last_pane"
 )
 
 func (a *App) paneGesture(r Route, g string) {
@@ -58,6 +61,12 @@ func (a *App) runAction(r Route, id string) {
 		if p := a.openOf(r); p != nil && !a.viewOnly(r.Machine) {
 			a.pasteInto(p)
 		}
+	case actionCommands:
+		a.openCommands(r)
+	case actionFind:
+		a.openFind(r)
+	case actionLast:
+		a.goToLastPane(r)
 	case actionSettings:
 		a.Open(Route{Kind: routeSettings, Title: "Settings"}, false)
 	case actionKeyBar:

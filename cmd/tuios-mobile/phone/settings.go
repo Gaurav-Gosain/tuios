@@ -30,11 +30,7 @@ func (a *App) settings() {
 		a.columns(func() {
 			section("Features", "")
 			card(func() {
-				if a.Settings().OnlyTerminals {
-					item{Icon: "terminal", Name: fixed("Only terminals"), Line: fixed("Restore all features"), First: true, Tap: func() { a.setSettings(func(x *Settings) { x.OnlyTerminals = false }) }}.show()
-				} else {
-					toggle("Agent features", "Turn this off to use only terminals and files.", setting(a, func(x Settings) bool { return !x.OnlyTerminals }, func(x *Settings, v bool) { x.OnlyTerminals = !v }))
-				}
+				toggle("Agent features", "Off shows only terminals and files.", setting(a, func(x Settings) bool { return !x.OnlyTerminals }, func(x *Settings, v bool) { x.OnlyTerminals = !v }))
 			})
 			section("Look", "")
 			card(func() {
