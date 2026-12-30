@@ -68,11 +68,15 @@ type crew struct {
 	needs, stopped, works, done int
 	held                        int
 	one                         helper
+	marks                       [2]string
 }
 
 func crewOf(all []helper, bar bool) crew {
 	var c crew
-	for _, h := range all {
+	for i, h := range all {
+		if i < len(c.marks) {
+			c.marks[i] = h.harness
+		}
 		if bar && h.asks {
 			c.held++
 			h.words, h.lamp = "Waits for your answer", lampOff
@@ -132,55 +136,87 @@ func (c crew) String() string {
 	return first + ", " + itoa(c.works) + " at work"
 }
 
+func (c crew) priority() (string, lamp, int) {
+	switch {
+	case c.held > 0:
+		n := c.held + c.needs
+		return itoa(n) + " waiting", lampNeed, n
+	case c.needs > 0:
+		return plural(c.needs, "needs you", "need you"), lampNeed, c.needs
+	case c.stopped > 0:
+		return itoa(c.stopped) + " stopped", lampErr, c.stopped
+	case c.works > 0:
+		return itoa(c.works) + " at work", lampWork, c.works
+	}
+	return "Finished", lampOff, c.done
+}
+
 func (a *App) helpersRow(t *talk) {
 	now := ui.NewMemo(func() crew { a.on(); return crewOf(a.helpersOf(t.r), t.asking.Get()) })
 	opensLine(func() string { return now.Get().String() }, t.helpers, func() {
 		ui.DynamicOn(now.Get, func(c crew) {
-			part := func(words any, clr s.Color, weight s.Weight) ui.Element {
-				look := s.Of(s.FontWeight(weight), s.SingleLine(true), s.MinWidth(0), tabular)
-				if fn, ok := words.(func() string); ok {
-					return txt(fn, fontStep, clr).Style(look)
-				}
-				return txt(words.(string), fontStep, clr).Style(look)
+			words, l, n := c.priority()
+			color := l.color()
+			if l == lampWork {
+				color = tone.Text2
 			}
-			first, l := c.first()
-			switch {
-			case c.one.key != "":
-				signBox(func() { stateDot(c.one.lamp) })
+			total := c.busy() + c.held + c.done
+			if total == 1 && c.one.key != "" {
+				tile(c.one.harness, 24, lampOff, tone.Raised)
+				line(c.one.name, fontStep, tone.Text).Style(s.FontWeight(500), s.MaxWidth(s.Percent(50)), s.NoShrink(true))
 				clr := tone.Text2
-				if c.one.lamp == lampNeed {
-					clr = tone.Need
+				if l == lampNeed || l == lampErr {
+					clr = l.color()
 				}
-				part(c.one.name, tone.Text, 500).Style(s.MaxWidth(s.Percent(50)), s.NoShrink(true))
-				part(c.one.words, clr, 400).Style(s.Shrink(1))
-			case c.busy() == 0:
-				signBox(func() { Icon("users", 20, tone.Text3) })
-				part(c.String(), tone.Text2, 400)
-			case first == "":
-				signBox(func() { stateDot(lampWork) })
-				part(func() string {
-					words := c.String()
-					if fewLetters(t.page().Width, a.scale()) {
-						words, _, _ = strings.Cut(words, ",")
+				line(c.one.words, fontStep, clr).Style(s.MinWidth(0), s.Shrink(1))
+				return
+			}
+			room := func() float32 { return (t.page().Width - 2*margin) / a.scale() }
+			ui.DynamicOn(func() bool { return room() < 224 }, func(compact bool) {
+				face := fontStep
+				if compact {
+					face = fontResult
+				} else {
+					ui.Show(func() bool { return room() >= 350 && total >= 2 }, func() {
+						row(s.NoShrink(true)).AccessHidden(true).Children(func() {
+							for i, h := range c.marks {
+								row(s.Radius(10), s.MarginLeft(float32(-8*i)), s.Padding(2), s.Background(tone.Raised)).Children(func() {
+									tile(h, 24, lampOff, tone.Raised)
+								})
+							}
+						})
+					}, func() { signBox(func() { Icon("users", 20, l.color()) }) })
+				}
+				line(plural(total, "helper", "helpers"), face, tone.Text).Style(s.FontWeight(500), tabular, s.MinWidth(0), s.Grow(1), s.Basis(0), s.TextAlign(s.Start))
+				if compact && l != lampOff {
+					sign := "circle-help"
+					switch l {
+					case lampWork:
+						sign = "play"
+					case lampErr:
+						sign = "circle-alert"
 					}
-					return words
-				}, tone.Text, 500)
-			default:
-				signBox(func() { stateDot(l) })
-				part(first, l.color(), 600).Style(s.NoShrink(true))
-				if c.works == 0 {
+					row(s.Gap(4), s.NoShrink(true)).Children(func() {
+						Icon(sign, 16, l.color())
+						line(itoa(n), fontResult, color).Style(s.FontWeight(500), tabular)
+					})
 					return
 				}
-				stateDot(lampWork)
-				part(func() string {
-					if fewLetters(t.page().Width, a.scale()) {
-						return itoa(c.works)
-					}
-					return itoa(c.works) + " at work"
-				}, tone.Text2, 400).Style(s.Shrink(1))
-			}
+				if c.works > 0 && l != lampWork {
+					ui.Show(func() bool { return room() >= 330 }, func() {
+						line(itoa(c.works)+" at work", fontResult, tone.Text2).Style(tabular)
+					})
+				}
+				line(words, fontResult, color).Style(s.FontWeight(600), tabular, s.NoShrink(true))
+			})
 		})
-	}).Style(s.MarginX(-8))
+	}).Style(s.PaddingX(8), s.Radius(12), s.Background(tone.Sel)).Description(func() string {
+		c := now.Get()
+		if c.held > 0 {
+			return plural(c.held, "helper waits for your answer", "helpers wait for your answer")
+		}
+		return ""
+	})
 }
 
 func opensLine(label func() string, open *ui.Signal[bool], content func()) ui.Element {
@@ -188,14 +224,6 @@ func opensLine(label func() string, open *ui.Signal[bool], content func()) ui.El
 		row(s.Gap(12), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(content)
 		Icon("chevron-up", 18, tone.Text3)
 	})
-}
-
-func stateDot(l lamp) {
-	if l == lampWork {
-		breathes(8, l.color()).Style(s.NoShrink(true))
-		return
-	}
-	ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(l.color()))
 }
 
 func (a *App) helpersSheet(t *talk) {
@@ -245,7 +273,7 @@ func (a *App) helpersSheet(t *talk) {
 							}
 							return last
 						}))
-					}).EstimatedRowHeight(58).MadeWhileShown(func(string) bool { return len(keys.Peek()) > 16 })
+					}).EstimatedRowHeight(64).MadeWhileShown(func(string) bool { return len(keys.Peek()) > 16 })
 				})
 			}
 		})
@@ -263,11 +291,11 @@ func (a *App) helperRow(t *talk, now *ui.Memo[helper]) {
 			harness string
 			lamp    lamp
 		}
-		ui.DynamicOn(func() look { h := now.Get(); return look{h.harness, h.lamp} }, func(l look) { tile(l.harness, 34, l.lamp, tone.Sheet) })
+		ui.DynamicOn(func() look { h := now.Get(); return look{h.harness, h.lamp} }, func(l look) { tile(l.harness, 32, l.lamp, tone.Sheet) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 			line(func() string { return now.Get().name }, font.Header, tone.Text).Style(s.TextAlign(s.Start))
 			ui.Show(func() bool { return now.Get().words != "" }, func() {
-				line(func() string { return now.Get().words }, fontResult, tone.Text2).Style(s.TextAlign(s.Start), s.TextColor(func() s.Color {
+				line(func() string { return now.Get().words }, font.Line, tone.Text2).Style(s.TextAlign(s.Start), s.TextColor(func() s.Color {
 					if now.Get().lamp == lampNeed {
 						return tone.Need
 					}
@@ -301,7 +329,7 @@ func (a *App) helperRow(t *talk, now *ui.Memo[helper]) {
 		}
 		return s.Transparent
 	}
-	row(s.Gap(10), s.MinHeight(58), s.Wrap(large), s.Justify(s.End), s.MarginTop(at(10)), s.PaddingX(at(14)), s.PaddingY(func() float32 { return max(5, at(12)()) }), s.Radius(18), s.Background(card)).Children(func() {
+	row(s.Gap(12), s.MinHeight(64), s.Wrap(large), s.Justify(s.End), s.MarginTop(at(8)), s.PaddingX(at(16)), s.PaddingY(func() float32 { return max(8, at(12)()) }), s.Radius(16), s.Background(card)).Children(func() {
 		look := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(12), s.Grow(1), s.Basis(func() s.Length {
 			if large() {
 				return s.Percent(100)
@@ -314,7 +342,7 @@ func (a *App) helperRow(t *talk, now *ui.Memo[helper]) {
 			readsAs(ui.Row().Style(look), words).Children(face)
 		}
 		act := func(label string, fn func()) {
-			tap(func() string { return label + " " + now.Get().name }, fn).Style(s.PaddingX(14), s.Radius(14), s.Background(tone.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { txt(label, font.Section, tone.Text) })
+			tap(func() string { return label + " " + now.Get().name }, fn).Style(s.PaddingX(12), s.Radius(12), s.Background(tone.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() { txt(label, font.Line, tone.Text).Style(s.FontWeight(500)) })
 		}
 		ui.Show(func() bool { return pane && now.Get().lamp == lampNeed }, func() { act("Answer", open) }, func() {
 			ui.Show(func() bool { return now.Get().stops }, func() { act("Stop", func() { a.stopWork(now.Peek().to) }) })

@@ -13,10 +13,10 @@ import (
 )
 
 const (
-	tilePad   = 6
+	tilePad   = 8
 	tileGap   = 4
-	tileHigh  = 60
-	tileNeed  = 66
+	tileHigh  = 64
+	tileNeed  = 68
 	trayHead  = 44
 	tileWords = 5.35
 	keyWords  = 6.3
@@ -26,7 +26,7 @@ const (
 	trayLines = 6
 )
 
-var tileFont = appui.Font{Size: 13, Line: 17, Weight: 500}
+var tileFont = appui.Font{Size: 14, Line: 19, Weight: 500}
 
 type trayKind int
 
@@ -50,11 +50,12 @@ type trayLift struct {
 }
 
 type trayForm struct {
-	per    int
-	beside bool
-	high   float32
-	side   float32
-	first  int
+	compact bool
+	per     int
+	beside  bool
+	high    float32
+	side    float32
+	first   int
 }
 
 type trayBox struct {
@@ -138,20 +139,25 @@ func (a *App) goToLastPane(r Route) {
 }
 
 func tilesFor(acts []barAction, width, scale float32, letters bool) trayForm {
-	if width <= 0 || len(acts) == 0 {
+	if len(acts) == 0 {
 		return trayForm{}
+	}
+	if width <= 0 {
+		width = min(560, ui.Current().Size().Get().Width) - 32
 	}
 	n := len(acts)
 	ways := []int{n, 4}
 	if n%3 == 0 {
 		ways = []int{n, 3}
+	} else if n%4 == 0 && acts[0].chord == "" && !letters {
+		ways = append(ways, 2)
 	}
 	for _, per := range ways {
-		if per <= n && per > 2 && (width-float32(per-1)*tileGap)/float32(per) >= tileNeed*scale {
+		if per <= n && per >= 2 && (width-float32(per-1)*tileGap)/float32(per) >= tileNeed*scale {
 			return trayForm{per: per, high: tileOver(scale)}
 		}
 	}
-	form := trayForm{per: 1, beside: true, high: max(48, tileFont.Line*scale+22), side: 22*grownIcon(scale) + 10 + 2*tileSide}
+	form := sideTiles(scale)
 	words := float32(tileWords)
 	if acts[0].chord != "" {
 		words, form.side = keyWords, chordWide*font.Section.Size*scale+10+2*tileSide
@@ -170,33 +176,8 @@ func tilesFor(acts []barAction, width, scale float32, letters bool) trayForm {
 	return form
 }
 
-func (b *barView) tilesInRoom(acts []barAction, width, scale float32) trayForm {
-	form := tilesInRow(acts, width, scale)
-	if form.first == 0 || !b.a.halfFolded() {
-		return form
-	}
-	fold := b.a.lay.Get().First
-	rows := int((b.keysTop() - fold.Y - fold.H - 2*tilePad + tileGap) / (form.high + tileGap))
-	form.first = min(form.per*max(1, rows), len(acts)+1) - 1
-	return form
-}
-
-func tilesInRow(acts []barAction, width, scale float32) trayForm {
-	form := trayForm{high: tileOver(scale)}
-	fits := int((width + tileGap) / (tileNeed*scale + tileGap))
-	if fits >= len(acts) {
-		form.per = len(acts)
-		return form
-	}
-	short := 0
-	for _, x := range acts {
-		if x.short {
-			short++
-		}
-	}
-	form.per = max(2, min(fits, short+1))
-	form.first = form.per - 1
-	return form
+func sideTiles(scale float32) trayForm {
+	return trayForm{per: 1, beside: true, high: max(48, tileFont.Line*scale+22), side: 20*grownIcon(scale) + 10 + 2*tileSide}
 }
 
 func grownIcon(scale float32) float32 { return min(max(scale, 1), 1.5) }
@@ -237,7 +218,10 @@ func tileGrid(form trayForm, n int, draw func(i int)) {
 }
 
 func (a *App) tile(act barAction, form trayForm, letters bool, machine string, fn func()) ui.Element {
-	el := tap(act.name(), fn).Style(s.Direction(s.Vertical), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(5), s.Radius(14), s.Align(s.Center), s.Justify(s.Center))
+	el := tap(act.name(), fn).Style(s.Direction(s.Vertical), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4), s.Radius(12), s.Align(s.Center), s.Justify(s.Center))
+	if form.compact {
+		el.Style(s.Gap(1), s.Radius(8))
+	}
 	if act.chord != "" {
 		el.Description(strings.TrimSpace(act.label + ". " + act.note))
 	}
@@ -250,18 +234,31 @@ func (a *App) tile(act barAction, form trayForm, letters bool, machine string, f
 		return a.term.bar.prefixes[machine].key(act.ids)
 	}
 	return el.Children(func() {
-		row(s.Gap(5), s.NoShrink(true)).Children(func() {
+		row(s.Gap(4), s.NoShrink(true)).Children(func() {
 			if act.chord != "" {
-				txt(act.chord, font.Section, tone.Text).Style(s.NoWrap(true))
+				txt(act.chord, font.Section, tone.Text).Style(s.NoWrap(true), s.Padding(2, 8), s.Radius(8), s.Background(tone.Fill))
 			} else {
-				Icon(act.icon, 22, tone.Text)
+				ink := tone.Accent
+				if act.icon == "x" {
+					ink = tone.Err
+				}
+				if form.compact {
+					Icon(act.icon, 18, ink).Style(s.Size(s.Px(18)))
+				} else {
+					Icon(act.icon, 20, ink)
+				}
 			}
 			if letters {
-				ui.Show(func() bool { return letter() != "" }, func() { mono(letter, font.Small, tone.Text3) })
+				ui.Show(func() bool { return letter() != "" }, func() {
+					mono(letter, font.Small, tone.Text).Style(s.FontWeight(600), s.TextAlign(s.Center), s.MinWidth(20), s.Radius(4), s.Background(tone.Fill2))
+				})
 			}
 		})
-		txt(act.label, tileFont, tone.Text2).Style(s.NoWrap(true), s.FontSize(func() float32 {
+		txt(act.label, tileFont, tone.Text).Style(s.NoWrap(true), s.FontSize(func() float32 {
 			full, wide := tileFont.Size*scale(), size.Get().Width
+			if form.compact && !form.beside {
+				full = min(full, 16)
+			}
 			if wide <= 0 {
 				return full
 			}
@@ -277,33 +274,66 @@ func (a *App) tile(act barAction, form trayForm, letters bool, machine string, f
 	})
 }
 
+func (f trayForm) pad() float32 {
+	if f.compact {
+		if f.high == touch {
+			return 0
+		}
+		return 4
+	}
+	if f.beside && f.high == touch {
+		return 4
+	}
+	return tilePad
+}
+
 func (b *barView) plan(t tray) trayBox {
 	n := trayBox{tray: t}
 	acts, width, scale := b.acts(t), b.size.Get().Width-2*tilePad, b.scale()
 	if len(acts) == 0 || width <= 0 {
 		return n
 	}
-	n.form = tilesFor(acts, width, scale, t.kind == kindPrefix)
-	n.h = n.form.height(len(acts)) + 2*tilePad
+	if t.kind == kindActions {
+		n.form = b.gridActions(b.size.Get().Width, scale)
+	} else {
+		n.form = tilesFor(acts, width, scale, t.kind == kindPrefix)
+	}
+	n.h = n.form.height(len(acts)) + 2*n.form.pad()
 	if t.kind != kindActions {
 		n.h += b.headHigh(scale)
-	}
-	if b.tight(n) && t.kind == kindActions {
-		n.form = b.tilesInRoom(acts, width, scale)
-		n.h = n.form.height(len(acts)) + 2*tilePad
 	}
 	n.top = b.keysTop() - n.h
 	return n
 }
 
+func (b *barView) gridActions(width, scale float32) trayForm {
+	if width >= 560*scale {
+		return trayForm{per: 8, compact: true, high: 52}
+	}
+	f := trayForm{per: 4, compact: true, high: 46}
+	if width < 272*scale {
+		f.per, f.first = 2, 3
+		if width >= 264 {
+			f.beside, f.side = true, 18+10+2*tileSide
+		}
+	}
+	small := b.a.keyboardUp() && (b.keysTop()-b.safe.Get().Top < 316*scale || width < 264)
+	if !b.a.halfFolded() && (small || b.trayRoom() < 2*f.high+tileGap+2*f.pad() || scale >= hugeText && (b.win.Get().Height < 700 || width < 264)) {
+		f.high, f.first = touch, f.per-1
+	}
+	return f
+}
+
 func (b *barView) headHigh(scale float32) float32 { return max(trayHead, font.Header.Line*scale+16) }
 
-func (b *barView) tight(n trayBox) bool {
+func (b *barView) tight(n trayBox) bool { return n.h > b.trayRoom() }
+
+func (b *barView) trayRoom() float32 {
 	if b.a.halfFolded() {
 		first := b.a.lay.Get().First
-		return b.keysTop()-n.h < first.Y+first.H
+		return b.keysTop() - first.Y - first.H
 	}
-	return b.keysTop()-n.h-b.paneTop() < trayLines*termSize*termLine+termPad
+	return b.keysTop() - b.paneTop() - (trayLines*termSize*termLine + termPad)
 }
 
 func (b *barView) keysTop() float32 {
@@ -384,7 +414,12 @@ func (b *barView) trayFace() {
 }
 
 func (b *barView) trayBody() {
-	column(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(func() s.Length { return s.Px(b.shows.Get().h) }), s.Padding(tilePad)).Children(func() {
+	column(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(func() s.Length { return s.Px(b.shows.Get().h) }), s.PaddingX(func() float32 {
+		if b.shows.Get().form.compact {
+			return 4
+		}
+		return tilePad
+	}), s.PaddingY(func() float32 { return b.shows.Get().form.pad() })).Children(func() {
 		type shape struct {
 			tray
 			form trayForm
@@ -398,7 +433,7 @@ func (b *barView) trayBody() {
 			}
 			b.trayTiles(n.tray, n.form)
 		})
-		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(12), s.Right(12), s.Bottom(0), s.Height(1), s.Background(tone.Line))
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(12), s.Right(12), s.Bottom(0), s.Height(1), s.Background(tone.Line2))
 	})
 }
 
@@ -417,6 +452,10 @@ func (b *barView) trayTiles(t tray, form trayForm) {
 				}
 			}
 		}
+		if form.first == 1 && a.keyboardUp() && len(a.panes(a.stageOf(b.route()))) > 1 {
+			_, _, _, next, _, _ := a.paneActions()
+			few[0] = next
+		}
 		acts = append(few, barAction{icon: "ellipsis", label: "More", full: "More actions", run: func(r Route) { a.openMoreActions(r) }})
 	}
 	tileGrid(form, len(acts), func(i int) {
@@ -432,7 +471,7 @@ func (b *barView) trayTiles(t tray, form trayForm) {
 			r := b.route()
 			a.shutTray()
 			act.run(r)
-		}).PressKey(func() string { return b.route().key() })
+		}).Style(s.Background(tone.Accent.Alpha(0.07))).PressKey(func() string { return b.route().key() })
 	})
 }
 

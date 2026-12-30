@@ -35,21 +35,21 @@ func alpha(pct float64) uint8       { return uint8(pct*255/100 + 0.5) }
 var Dark = Tokens{
 	Dark:   true,
 	Ground: rgb(0x11101a), Pane: rgb(0x191925), Raised: rgb(0x242433), Sheet: rgb(0x191925), Well: black(28),
-	Text: rgb(0xeeeef2), Text2: rgb(0xb8b8c5), Text3: rgb(0x9c9dab),
-	Line: white(7), Line2: white(12), Fill: white(7), Fill2: white(12), Sel: white(9),
-	PrimBg: rgb(0xb8a1f5), PrimFg: rgb(0x171227), Accent: rgb(0xb8a1f5), AccentInk: rgb(0x171227),
-	Need: rgb(0xf5ab71), Work: rgb(0xb8a1f5), Err: rgb(0xf78a91), Ok: rgb(0x78d694),
+	Text: rgb(0xf3f3f7), Text2: rgb(0xc5c5d3), Text3: rgb(0xb2b2c3),
+	Line: white(7), Line2: white(12), Fill: white(7), Fill2: white(12), Sel: white(12),
+	PrimBg: rgb(0xc0acff), PrimFg: rgb(0x171227), Accent: rgb(0xc0acff), AccentInk: rgb(0x171227),
+	Need: rgb(0xffb77d), Work: rgb(0xc0acff), Err: rgb(0xff999f), Ok: rgb(0x83dfa6),
 	Scrim: black(55),
 }
 
 // Light is the light set of the phone app. Its selected row is white with a
 // small shadow.
 var Light = Tokens{
-	Ground: rgb(0xeeeef4), Pane: rgb(0xffffff), Raised: rgb(0xffffff), Sheet: rgb(0xffffff), Well: black(4),
-	Text: rgb(0x191924), Text2: rgb(0x50505c), Text3: rgb(0x5f5f6b),
+	Ground: rgb(0xf2f2f7), Pane: rgb(0xffffff), Raised: rgb(0xffffff), Sheet: rgb(0xffffff), Well: black(4),
+	Text: rgb(0x191924), Text2: rgb(0x484854), Text3: rgb(0x555565),
 	Line: black(7.5), Line2: black(12), Fill: black(5.5), Fill2: black(9), Sel: rgb(0xffffff),
-	PrimBg: rgb(0x795bce), PrimFg: rgb(0xffffff), Accent: rgb(0x795bce), AccentInk: rgb(0xffffff),
-	Need: rgb(0xa04d12), Work: rgb(0x795bce), Err: rgb(0xb82a36), Ok: rgb(0x226a3d),
+	PrimBg: rgb(0x6243b8), PrimFg: rgb(0xffffff), Accent: rgb(0x6243b8), AccentInk: rgb(0xffffff),
+	Need: rgb(0x88400c), Work: rgb(0x6243b8), Err: rgb(0xa32134), Ok: rgb(0x176238),
 	Scrim: color.NRGBA{20, 20, 24, alpha(28)},
 }
 
@@ -63,14 +63,14 @@ var (
 func greyOf(t Tokens) Tokens {
 	if t.Dark {
 		t.Ground, t.Pane, t.Raised, t.Sheet = rgb(0x0b0b0d), rgb(0x151518), rgb(0x212125), rgb(0x151518)
-		t.Text, t.Text2, t.Text3 = rgb(0xededef), rgb(0xb4b4bb), rgb(0x98989f)
-		t.Accent, t.AccentInk = rgb(0x7aa5ff), rgb(0x0b1430)
-		t.Need, t.Err, t.Ok = rgb(0xf0a33a), rgb(0xff8178), rgb(0x4cc38a)
+		t.Text, t.Text2, t.Text3 = rgb(0xededef), rgb(0xc2c2cc), rgb(0xaeaeb9)
+		t.Accent, t.AccentInk = rgb(0x92b8ff), rgb(0x0b1430)
+		t.Need, t.Err, t.Ok = rgb(0xffb555), rgb(0xff9990), rgb(0x65d299)
 	} else {
 		t.Ground = rgb(0xefeff1)
-		t.Text, t.Text2, t.Text3 = rgb(0x111113), rgb(0x505159), rgb(0x5f6067)
-		t.Accent, t.AccentInk = rgb(0x2f63e6), rgb(0xffffff)
-		t.Need, t.Err, t.Ok = rgb(0x985005), rgb(0xb42a20), rgb(0x0f6a3c)
+		t.Text, t.Text2, t.Text3 = rgb(0x111113), rgb(0x505159), rgb(0x54555d)
+		t.Accent, t.AccentInk = rgb(0x2452c7), rgb(0xffffff)
+		t.Need, t.Err, t.Ok = rgb(0x824304), rgb(0x9c291f), rgb(0x105f35)
 	}
 	t.PrimBg, t.PrimFg, t.Work = t.Accent, t.AccentInk, t.Accent
 	return t
@@ -171,7 +171,7 @@ type TypeScale struct {
 // key hints and the desktop no screen title.
 var (
 	PhoneType = TypeScale{
-		Title: Font{34, 40, 600}, Decision: Font{30, 37, 600}, RowName: Font{17, 22, 600}, RowLine: Font{15, 21, 400},
+		Title: Font{32, 38, 600}, Decision: Font{30, 37, 600}, RowName: Font{17, 22, 600}, RowLine: Font{15, 21, 400},
 		Meta: Font{14, 19, 400}, Section: Font{14, 20, 600}, Button: Font{17, 22, 600},
 		Command: Font{14, 21, 400}, Terminal: Font{13, 18, 400},
 	}

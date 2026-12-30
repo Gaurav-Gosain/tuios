@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -143,5 +145,37 @@ func TestTheCodesOfTheDaemonDoNotShow(t *testing.T) {
 	ag.Reason = "the API refused the key"
 	if got := (phone.Row{Machine: "devbox", Agent: &ag}).Line(); got != ag.Reason {
 		t.Errorf("a reason in words shows as %q", got)
+	}
+}
+
+func TestProjectRowsShowPendingQuestions(t *testing.T) {
+	r := projects(t, aPhone)
+	prompt := r.starts("flaky-tests, ").UnclippedBounds
+	working := r.starts("billing-split, ").UnclippedBounds
+	if prompt.H <= working.H || prompt.Y+prompt.H > working.Y {
+		t.Fatalf("The pending question needs a second line before the working agent. %v and %v", prompt, working)
+	}
+	if !level(prompt.X, working.X) || !level(prompt.W, working.W) {
+		t.Errorf("Agent rows have different edges. %v and %v", prompt, working)
+	}
+}
+
+func TestFirstProjectQuestionClearsTabs(t *testing.T) {
+	r := projects(t, device{name: "short", w: 320, h: 568, top: 20})
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.settle()
+	filter := r.box("All machines")
+	if filter.W < 168 || filter.H < 44 {
+		t.Errorf("The names need more room at double text size. %v", filter)
+	}
+	menu := r.starts("Menu of web, ").UnclippedBounds
+	terminal := r.box("Open the terminal of web")
+	add := r.box("Start an agent in web")
+	if menu.X+menu.W > terminal.X || terminal.X+terminal.W > add.X || add.X+add.W > 320 {
+		t.Errorf("The actions overlap. %v, %v and %v", menu, terminal, add)
+	}
+	first := r.starts("auth-refresh, ").UnclippedBounds
+	if first.Y+first.H > r.box("Home").Y {
+		t.Errorf("The tabs cover the first question. %v", first)
 	}
 }

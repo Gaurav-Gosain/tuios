@@ -918,6 +918,50 @@ func TestNoNoticeCoversTheAnswers(t *testing.T) {
 	}
 }
 
+// TestNoticeActionsAtLargeText: a narrow notice keeps its action above the
+// keyboard. On a fold the notice leaves the question free.
+func TestNoticeActionsAtLargeText(t *testing.T) {
+	for _, d := range []struct {
+		name, text, action string
+		w, h, bottom       float32
+	}{
+		{"phone", "Snoozed billing-service-integration-tests for 1 hour.", "Undo", 320, 568, 253},
+		{"landscape", "Snoozed billing-service-integration-tests for 1 hour.", "Undo", 568, 320, 160},
+		{"fold", "Closed api-migration.", "Open again", 701, 841, 20},
+	} {
+		t.Run(d.name, func(t *testing.T) {
+			r := askApp(t, d.w, d.h, heldBash("build", "go test ./..."))
+			r.SetPreferences(ui.Preferences{TextScale: 2})
+			if d.name != "fold" {
+				r.a.Open(Route{Kind: routeActions, Title: "All actions"}, false)
+				r.settle()
+			}
+			r.SetInsets(20, 0, d.bottom, 0)
+			r.settle()
+			var done atomic.Bool
+			r.a.sayWith(d.text, d.action, func() error { done.Store(true); return nil })
+			r.settle()
+			box := r.at(d.text + " " + d.action).UnclippedBounds
+			button := r.at(d.action).UnclippedBounds
+			if box.X < margin || box.X+box.W > d.w-margin || box.Y < 20 || box.Y+box.H > d.h-d.bottom {
+				t.Errorf("notice %v leaves the visible area", box)
+			}
+			if button.W < touch || button.H < touch || button.X < box.X || button.X+button.W > box.X+box.W || button.Y < box.Y || button.Y+button.H > box.Y+box.H {
+				t.Errorf("action %v does not fit notice %v", button, box)
+			}
+			if d.name == "fold" {
+				if answer := r.at("Allow once").UnclippedBounds; box.Y+box.H > answer.Y {
+					t.Errorf("notice %v reaches the answer at %v", box, answer)
+				}
+			} else if field := r.at("Search").UnclippedBounds; box.Y < field.Y+field.H && box.Y+box.H > field.Y {
+				t.Errorf("notice %v reaches the field at %v", box, field)
+			}
+			r.tap(d.action)
+			r.until("the action did not run", done.Load)
+		})
+	}
+}
+
 // TestANoticeStaysOffTheNextQuestion: the notice of an answer in a terminal does
 // not lie over the answers of the question that follows.
 func TestANoticeStaysOffTheNextQuestion(t *testing.T) {

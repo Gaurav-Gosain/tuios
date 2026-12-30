@@ -50,10 +50,10 @@ func (a *App) dialogs() {
 			go q.run(v)
 		}
 		tight := tightOver()
-		panel.Label(q.title).Style(columnStyle, s.MinWidth(0), s.Padding(0), s.Radius(28), s.Background(tone.Sheet), s.BorderWidth(0), s.Overflow(s.Clip), overKeyboard(1), a.comesFrom(ui.Untrack(size.Get)),
+		panel.Label(q.title).Style(columnStyle, s.MinWidth(0), s.Padding(0), s.Radius(24), s.Background(tone.Sheet), s.BorderWidth(0), s.Overflow(s.Clip), overKeyboard(1), a.comesFrom(ui.Untrack(size.Get)),
 			s.Width(func() s.Length { return s.Px(min(size.Get().Width-2*margin, 460)) })).Children(func() {
 			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
-				column(s.Gap(14), s.PaddingX(24), s.PaddingBottom(4), s.PaddingTop(func() float32 {
+				column(s.Gap(12), s.PaddingX(24), s.PaddingBottom(4), s.PaddingTop(func() float32 {
 					if tight() {
 						return 8
 					}
@@ -77,7 +77,7 @@ func (a *App) dialogs() {
 					pill("Name", "Name", value).ReturnKey(ui.ReturnDone).OnSubmit(done)
 				})
 			}
-			row(s.Gap(10), s.Wrap(true), s.WrapReverse(true), s.NoShrink(true), s.PaddingX(24), s.PaddingTop(func() float32 {
+			row(s.Gap(8), s.Wrap(true), s.WrapReverse(true), s.NoShrink(true), s.PaddingX(24), s.PaddingTop(func() float32 {
 				if tight() {
 					return 8
 				}
@@ -114,7 +114,7 @@ func (a *App) settingBox(w whyNot) {
 }
 
 func (a *App) codeBox(text, clip string) {
-	row(s.Radius(14), s.Background(tone.Well), s.Padding(4, 4, 4, 16), s.Gap(8)).Children(func() {
+	row(s.Radius(12), s.Background(tone.Well), s.Padding(4, 4, 4, 16), s.Gap(8)).Children(func() {
 		mono(text, font.Command, tone.Text).Selectable().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingY(10))
 		tap("Copy", func() { a.copy(clip) }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			Icon("copy", 19, tone.Text2)
@@ -132,7 +132,7 @@ func (a *App) copy(text string) {
 
 func pill(label, hint string, value *ui.Signal[string]) *ui.TextInputElement {
 	var in *ui.TextInputElement
-	box := row(s.MinHeight(52), s.NoShrink(true), s.Radius(26), s.Background(tone.Fill))
+	box := row(s.MinHeight(52), s.NoShrink(true), s.Radius(12), s.Background(tone.Fill))
 	overKeys(box)
 	box.Children(func() {
 		in = pillText(label, hint, value)

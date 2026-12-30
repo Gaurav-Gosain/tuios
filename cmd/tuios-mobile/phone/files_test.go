@@ -306,6 +306,21 @@ func TestProgressKeepsTheButton(t *testing.T) {
 	r.asked("pause c1")
 }
 
+func TestTransfersCountBatchesByState(t *testing.T) {
+	r := open(t, aPhone)
+	list := phonetest.Copying()
+	r.f.Set(list)
+	r.walk("More", "Transfers")
+	r.shows("1 moving, 1 waiting, 2 need you")
+	r.sees("Waiting for laptop\n5.4 of 9 MB")
+	list = slices.Clone(list)
+	list[1].State = "running"
+	list[2].State = "queued"
+	r.f.Set(list)
+	r.shows("2 moving, 2 need you")
+	r.hides("Waiting")
+}
+
 // TestIncomingFiles: files of another app show where they can go. Closing the
 // sheet drops them.
 func TestIncomingFiles(t *testing.T) {
@@ -527,4 +542,75 @@ func TestProjectLeadsToItsFolder(t *testing.T) {
 			})
 		}
 	}
+}
+
+func TestFileControlsLeaveRoomForTheLastRow(t *testing.T) {
+	for _, scale := range []float32{1, 2} {
+		r := open(t, aPhone)
+		r.walk("More", "Files", "web")
+		r.SetPreferences(ui.Preferences{TextScale: scale})
+		r.f.Set(phonetest.Copying()[:1])
+		r.a.FilesChanged()
+		r.until("transfer", func() bool { return r.HasText("trace.zip") })
+		r.Scroll(ui.Point{X: 180, Y: 400}, 0, 4000)
+		r.settle()
+		last, ok := r.AccessNamed("More for release-notes-for-the-sign-in-with-many-more-words.txt")
+		card, seen := r.Find("trace.zip")
+		if !ok || !seen || last.Bounds.H < 44 || last.Bounds.Y+last.Bounds.H > card.Y {
+			t.Errorf("text at %g, last file at %v and transfer at %v", scale, last.Bounds, card)
+		}
+	}
+}
+
+func TestFileDestinationClearsTheSafeArea(t *testing.T) {
+	r := open(t, aPhone)
+	r.walk("More", "Files", "web", "README.md", "Send to an agent")
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.settle()
+	for range 3 {
+		r.Scroll(ui.Point{X: 180, Y: 480}, 0, 2400)
+		r.settle()
+	}
+	last, ok := r.AccessNamed("Another folder")
+	if !ok || last.Bounds.H < 44 || last.Bounds.Y+last.Bounds.H > aPhone.h-aPhone.bottom {
+		t.Errorf("last folder at %v", last.Bounds)
+	}
+}
+
+func TestFileActionsFitWithLargeText(t *testing.T) {
+	for _, d := range []device{aSmallPhone, aPhone, {"fold", 673, 841, 59, 0, 34, 0}} {
+		r := open(t, d)
+		r.walk("More", "Files", "web", "Changed", "token.go")
+		r.SetPreferences(ui.Preferences{TextScale: 2})
+		r.settle()
+		for _, inset := range []float32{d.bottom, 336} {
+			r.SetInsets(d.top, d.right, inset, d.left)
+			r.settle()
+			for _, label := range []string{"Send to an agent", "Save to this device", "Share"} {
+				n, ok := r.AccessNamed(label)
+				b := n.UnclippedBounds
+				if !ok || b.W < 44 || b.H < 44 || b.Y < d.top || b.Y+b.H > d.h-inset || b.X < 0 || b.X+b.W > d.w {
+					t.Errorf("%s, inset %v, %s at %v", d.name, inset, label, b)
+				}
+			}
+		}
+	}
+}
+
+func TestFileMenuReturnsToThePreview(t *testing.T) {
+	r := open(t, aTablet)
+	r.walk("More", "Files", "web", "README.md")
+	check := func() {
+		t.Helper()
+		chosen, ok := r.AccessNamed("README.md, 6 KB, yesterday")
+		other, found := r.AccessNamed("docs, yesterday")
+		if !ok || !found || !chosen.Selected || other.Selected {
+			t.Errorf("README.md selected %v. Folder selected %v.", chosen.Selected, other.Selected)
+		}
+	}
+	check()
+	r.walk("More for docs")
+	r.shows("Open")
+	r.back()
+	check()
 }

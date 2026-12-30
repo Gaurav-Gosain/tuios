@@ -30,13 +30,13 @@ func (a *App) settings() {
 		a.columns(func() {
 			section("Look", "")
 			card(func() {
-				column(s.Padding(14, 18, 18, 18), s.Gap(14)).Children(func() {
-					txt("Home", font.Name, tone.Text)
-					homeViewChoice(a.homeNow, a.SetHome)
+				column(s.Padding(16, 8, 8, 8), s.Gap(8)).Children(func() {
+					txt("Home", font.Name, tone.Text).Style(s.PaddingX(8))
+					a.homeOptions()
 				})
-				hairline(18)
+				hairline(16)
 				choose("Appearance", "", setting(a, func(x Settings) int { return int(x.Appearance) }, func(x *Settings, v int) { x.Appearance = Appearance(v) }), "System", "Dark", "Light")
-				hairline(18)
+				hairline(16)
 				choose("Colors", "", setting(a, func(x Settings) int {
 					if x.Grey {
 						return 1
@@ -46,12 +46,12 @@ func (a *App) settings() {
 			})
 			section("Terminal", "")
 			card(func() {
-				toggle("Fit terminals to this device", "A terminal takes the size of this device while you use it here. Another device gets its size back when you use it there.",
+				toggle("Fit terminals to this device", "The terminal fits the screen of the device you use.",
 					setting(a, func(x Settings) bool { return x.FitPanes }, func(x *Settings, v bool) { x.FitPanes = v }))
-				hairline(18)
-				choose("Key bar", "When needed: the key bar hides while a keyboard is connected.",
+				hairline(16)
+				choose("Key bar", "Choose When needed to hide the bar when you connect a keyboard.",
 					setting(a, func(x Settings) int { return int(x.KeyBar) }, func(x *Settings, v int) { x.KeyBar = KeyBarMode(v) }), "When needed", "Always")
-				hairline(18)
+				hairline(16)
 				a.keyOrder()
 				item{Icon: "command", Name: fixed("Keyboard shortcuts"), Line: a.shortcutWord, Tap: a.goTo(routeShortcuts, "Keyboard shortcuts")}.show()
 			})
@@ -63,17 +63,17 @@ func (a *App) settings() {
 					item{Icon: "bot", Name: fixed("Live card"), Value: a.cardLookName, Tap: a.goTo(routeLiveCard, "Live card")}.show()
 				}
 				if a.Hooks.KeepOn != nil {
-					hairline(18)
-					toggle("Keep the screen on while an agent works", "Only while you look at its conversation or terminal, and for two minutes after your last touch. With a low battery the screen turns off as always.",
+					hairline(16)
+					toggle("Keep the screen on while an agent works", "This applies to the conversation or terminal for two minutes after your last touch. A low battery cancels it.",
 						setting(a, func(x Settings) bool { return !x.NoAwake }, func(x *Settings, v bool) { x.NoAwake = !v }))
 				}
 				if a.Hooks.Feel != nil {
-					hairline(18)
-					toggle("Haptics", "The device taps your hand when you change a tab or a switch, and when an action ends.",
+					hairline(16)
+					toggle("Haptics", "Feel a tap when you change tabs, use a switch or finish an action.",
 						setting(a, func(x Settings) bool { return !x.NoHaptics }, func(x *Settings, v bool) { x.NoHaptics = !v }))
 				}
-				hairline(18)
-				column(s.Padding(14, 18, 18, 18), s.Gap(4)).Children(func() {
+				hairline(16)
+				column(s.Padding(16), s.Gap(4)).Children(func() {
 					txt("Key of this device", font.Name, tone.Text)
 					txt("A machine lets this device in by this key. The key is not a secret.", font.Line, tone.Text2)
 					column(s.PaddingTop(8)).Children(func() { a.codeBox(a.B.PublicKey(), a.B.PublicKey()) })
@@ -84,6 +84,82 @@ func (a *App) settings() {
 				card(func() { fact("Version", fixed(a.Hooks.Version), nil) })
 			}
 		})
+	})
+}
+
+func (a *App) homeOptions() {
+	options := column(s.Gap(4))
+	stack := func() bool { return options.Size().Get().Width < 216*a.scale() }
+	options.Children(func() {
+		for _, v := range homeViews {
+			on := func() bool { return a.homeNow() == v.id }
+			tap(v.name+", "+v.words, func() { a.SetHome(v.id) }).AccessSelected(on).Style(s.Radius(12), s.Padding(8), s.Background(func() s.Color {
+				if on() {
+					return tone.Accent.Alpha(0.09)
+				}
+				return s.Transparent
+			}), s.Gap(12), s.Dynamic(func() s.Attr {
+				if stack() {
+					return s.Of(columnStyle)
+				}
+				return s.Of(s.Direction(s.Horizontal), s.Align(s.Center))
+			})).Children(func() {
+				row(s.Gap(12), s.Align(s.Start), s.Dynamic(func() s.Attr {
+					if stack() {
+						return s.Of()
+					}
+					return s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
+				})).Children(func() {
+					row(s.Size(s.Px(20)), s.NoShrink(true), s.MarginTop(2), s.Justify(s.Center), s.Radius(10), s.BorderWidth(1.5), s.BorderColor(func() s.Color {
+						if on() {
+							return tone.Accent
+						}
+						return tone.Text3
+					}), s.Background(func() s.Color {
+						if on() {
+							return tone.PrimBg
+						}
+						return s.Transparent
+					})).Children(func() {
+						ui.Show(on, func() { Icon("check", 14, tone.PrimFg).Style(s.Size(s.Px(14))) })
+					})
+					column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+						txt(v.name, font.Name, tone.Text)
+						txt(v.words, font.Small, tone.Text2)
+					})
+				})
+				homeSample(v.id)
+			})
+		}
+	})
+}
+
+func homeSample(id string) {
+	box := column(s.NoShrink(true), s.Width(80), s.Height(60), s.Radius(8), s.Background(tone.Ground), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Padding(6), s.Gap(4))
+	box.Children(func() {
+		picBar(46, 4, tone.Text)
+		switch id {
+		case viewNeedsYou:
+			column(s.Gap(4), s.Radius(4), s.Padding(4), s.Background(tone.Raised)).Children(func() {
+				picAgent(tone.Need, 70)
+				row(s.Gap(4)).Children(func() { picPill(tone.Fill2); picPill(tone.PrimBg) })
+			})
+			picAgent(tone.Work, 60)
+		case viewAsk:
+			picAgent(tone.Need, 65)
+			picAgent(tone.Work, 50)
+			row(s.Gap(4), s.Padding(4), s.Radius(4), s.Background(tone.Raised)).Children(func() {
+				row(s.Grow(1)).Children(func() { picBar(72, 4, tone.Text3) })
+				ui.Box().Style(s.Size(s.Px(10)), s.Radius(5), s.Background(tone.PrimBg))
+			})
+		case viewProjects:
+			for _, state := range []s.Color{tone.Need, tone.Work} {
+				column(s.Gap(3), s.Radius(4), s.Padding(2, 4), s.Background(tone.Raised)).Children(func() {
+					picBar(36, 3, tone.Text)
+					picAgent(state, 70)
+				})
+			}
+		}
 	})
 }
 
@@ -110,7 +186,7 @@ func (a *App) notifications() {
 	a.sub(fixed("Notifications"), func() {
 		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center)).Children(func() {
 			ui.Show(blocked, func() {
-				column(cardStyle, s.MarginTop(16), s.Padding(18), s.Gap(14)).Role(ui.RoleStatus).Children(func() {
+				column(cardStyle, s.MarginTop(16), s.Padding(16), s.Gap(12)).Role(ui.RoleStatus).Children(func() {
 					column(s.Gap(4)).Children(func() {
 						txt("This device blocks notifications from tuios", font.Name, tone.Text)
 						txt("Allow them in the settings of the device.", font.Line, tone.Text2)
@@ -121,15 +197,15 @@ func (a *App) notifications() {
 				})
 			})
 			column(cardStyle, s.MarginTop(16)).Children(func() {
-				toggle("An agent needs your answer", "It stands still until you answer: a request, a plan or a question.", answer)
-				hairline(18)
+				toggle("An agent needs your answer", "The agent waits for you to answer a request, plan or question.", answer)
+				hairline(16)
 				toggle("An agent you talk to finished", "Only when its last message came from you.", finished)
-				hairline(18)
-				toggle("Problems", "An agent stopped with an error, or a machine has trouble.", problems)
+				hairline(16)
+				toggle("Problems", "An agent stops with an error or a machine has a problem.", problems)
 				if a.Hooks.PushStatus == nil {
 					return
 				}
-				hairline(18)
+				hairline(16)
 				toggle("Also while the app is closed", "Each machine sends the questions through a UnifiedPush app, such as ntfy. Only this device can read them.", closed).Disabled(func() bool { return !answer.Get() })
 				status := func() string {
 					a.on()
@@ -139,10 +215,10 @@ func (a *App) notifications() {
 					return a.Hooks.PushStatus()
 				}
 				ui.Show(func() bool { return status() != "" }, func() {
-					txt(status, font.Line, tone.Text2).Role(ui.RoleStatus).Style(s.Padding(0, 18, 16, 18))
+					txt(status, font.Line, tone.Text2).Role(ui.RoleStatus).Style(s.Padding(0, 16, 16, 16))
 				})
 			})
-			txt("Mail between agents and notices never send a notification.", font.Line, tone.Text2).Style(s.Padding(10, 18, 0, 18))
+			txt("You get no notifications for notices or mail between agents.", font.Line, tone.Text2).Style(s.Padding(12, 16, 0, 16))
 			a.mutedList()
 			a.lockCards(on)
 		})
@@ -194,7 +270,7 @@ func (a *App) shortcutsPage() {
 					for _, it := range shortcuts[at].items {
 						for _, k := range appui.DefaultChords[it[0]] {
 							if !first {
-								hairline(18)
+								hairline(16)
 							}
 							first = false
 							toggle(it[1], chordWords(k), setting(a, func(x Settings) bool { return !x.DisabledShortcuts[k] }, func(x *Settings, v bool) { x.setShortcut(k, v) }))
@@ -230,10 +306,28 @@ func chordWords(chord string) string {
 	return strings.Join(parts, " + ")
 }
 
+func sampleColor(label string, index int) {
+	dark, light := col(appui.Dark.Ground), col(appui.Light.Ground)
+	left, right := dark, light
+	if label == "Colors" {
+		left = both(appui.PhoneTokens(index == 1, false).Accent, appui.PhoneTokens(index == 1, true).Accent)
+		right = both(appui.PhoneTokens(index == 1, false).Ground, appui.PhoneTokens(index == 1, true).Ground)
+	} else if index == 1 {
+		right = dark
+	} else if index == 2 {
+		left = light
+	}
+	row(s.Size(s.Px(18)), s.Radius(9), s.NoShrink(true), s.BorderWidth(1), s.BorderColor(tone.Line2), s.Overflow(s.Clip), s.Background(right)).Children(func() {
+		ui.Box().Style(s.Height(s.Fill), s.Width(8), s.Background(left))
+	})
+}
+
 func choose(label, note string, v *ui.Signal[int], options ...string) {
 	size, scale := ui.Current().Size(), textScale()
-	under := func() bool { return len(options) > 2 && scale() >= largeText && size.Get().Width < 600 }
-	column(s.Padding(14, 18, 18, 18), s.Gap(12)).Children(func() {
+	under := func() bool {
+		return scale() >= hugeText || len(options) > 2 && scale() >= largeText && size.Get().Width < 600
+	}
+	column(s.Padding(16), s.Gap(12)).Children(func() {
 		column(s.Gap(2)).Children(func() {
 			txt(label, font.Name, tone.Text)
 			if note != "" {
@@ -241,7 +335,7 @@ func choose(label, note string, v *ui.Signal[int], options ...string) {
 			}
 		})
 		parts := ui.SegmentedBase(v)
-		parts.Group.Label(label).Style(s.Align(s.Stretch), s.MinHeight(48), s.Radius(24), s.Background(tone.Fill), s.Direction(func() s.Axis {
+		parts.Group.Label(label).Style(s.Align(s.Stretch), s.MinHeight(48), s.Radius(16), s.Background(tone.Fill), s.Direction(func() s.Axis {
 			if under() {
 				return s.Vertical
 			}
@@ -255,13 +349,21 @@ func choose(label, note string, v *ui.Signal[int], options ...string) {
 					}
 					return s.Of(s.Grow(1), s.Basis(0))
 				}), s.MinWidth(0), s.MinHeight(48), s.Padding(4), s.Align(s.Stretch), s.Justify(s.Center), s.Pressed(s.Opacity(0.7))).Children(func() {
-					row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.Center), s.Radius(20), s.Padding(8, 6), s.Background(func() s.Color {
+					row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.Center), s.Gap(8), s.Radius(12), s.Padding(6, 4), s.BorderWidth(1.5), s.BorderColor(func() s.Color {
+						if on() {
+							return tone.Accent
+						}
+						return s.Transparent
+					}), s.Background(func() s.Color {
 						if on() {
 							return tone.Sel
 						}
 						return s.Transparent
 					})).Children(func() {
-						txt(o, font.Line, tone.Text2).Style(s.TextAlign(s.Center), s.FontWeight(500), s.TextColor(func() s.Color {
+						if label == "Appearance" || label == "Colors" {
+							ui.Show(func() bool { return under() || len(options) == 2 || size.Get().Width >= 372*scale() }, func() { sampleColor(label, i) })
+						}
+						txt(o, font.Line, tone.Text2).Style(s.MinWidth(0), s.Shrink(1), s.TextAlign(s.Center), s.FontWeight(500), s.TextColor(func() s.Color {
 							if on() {
 								return tone.Text
 							}
@@ -275,7 +377,7 @@ func choose(label, note string, v *ui.Signal[int], options ...string) {
 }
 
 func toggle(label, note string, v *ui.Signal[bool]) ui.Element {
-	return ui.SwitchBase(v).Label(label+", "+note).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(16), s.Padding(14, 18), s.MinHeight(56), s.NoShrink(true), pressStyle, dimStyle).Children(func() {
+	return ui.SwitchBase(v).Label(label+", "+note).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(16), s.MinHeight(56), s.NoShrink(true), pressStyle, dimStyle).Children(func() {
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			txt(label, font.Name, tone.Text)
 			txt(note, font.Line, tone.Text2)

@@ -229,9 +229,9 @@ func (a *App) talkNotes(t *talk) {
 		return note.Get() != "" && (a.roomOf(t) == roomFull || a.isUp(t.r.Machine) && !a.keyboardUp())
 	}, func() {
 		a.inColumn(func() {
-			row(s.Gap(10), s.Padding(10, 14), s.MarginBottom(8), s.Radius(14), s.Background(tone.Well)).Children(func() {
+			row(s.Gap(12), s.Padding(12, 16), s.MarginBottom(8), s.Radius(16), s.Background(tone.Well)).Children(func() {
 				ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.Background(tone.Need), s.NoShrink(true))
-				txt(note, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+				txt(note, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 			})
 		})
 	})
@@ -317,28 +317,26 @@ func (a *App) talkHead(t *talk) {
 		_, l := a.talkWords(t)
 		return l
 	})
-	bars, second := t.bars, ui.NewSignal(float32(0))
+	bars := t.bars
 	round := s.Of(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center))
-	head := row(s.NoShrink(true), s.Gap(4), s.PaddingLeft(8), s.PaddingRight(8), s.MinHeight(68), slides(func() (float32, float32) { return 0, -bars.nameGone() / 2 }))
+	head := row(s.NoShrink(true), s.Gap(4), s.PaddingX(8), s.MinHeight(64))
 	tallOf(head, bars.name)
 	head.Children(func() {
 		ui.Show(func() bool { return a.goesBack() }, func() {
 			tap("Back", func() { a.back() }).Style(round).Children(func() { Icon("chevron-left", 22, tone.Text) })
 		}, func() { ui.Box().Style(s.Width(8)) })
-		ui.Box().Style(s.NoShrink(true), s.Scale(func() float32 { return 1 - bars.small.Get()*(1-smallTile) }), slides(func() (float32, float32) { return -bars.small.Get() * bigTile * (1 - smallTile) / 2, 0 })).Children(func() {
+		ui.Box().Style(s.NoShrink(true)).Children(func() {
 			ui.DynamicOn(func() headTile { return headTile{r.Harness, state.Get(), a.pageTone()} }, func(h headTile) { a.tileOf(r, h.harness, bigTile, h.state, h.under).Style(a.arrives(r, headIcon)) })
 		})
-		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingLeft(4), slides(func() (float32, float32) { return -bars.small.Get() * bigTile * (1 - smallTile), 0 })).Children(func() {
-			column(slides(func() (float32, float32) { return 0, bars.small.Get() * second.Get() / 2 })).Children(func() {
-				line(name, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(r, headName))
-			})
-			tallOf(line(words, font.Line, tone.Text2).AccessHidden(t.reading.Get).Style(tabular, s.Opacity(bars.fades), s.TextColor(func() s.Color {
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingLeft(8)).Children(func() {
+			txt(name, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(r, headName), s.SingleLine(true)).TruncateMiddle()
+			txt(words, font.Line, tone.Text2).AccessHidden(t.reading.Get).Style(s.SingleLine(true), tabular, s.Opacity(bars.fades), s.TextColor(func() s.Color {
 				a.on()
 				if a.contextLeft(r) != "" {
 					return tone.Need
 				}
 				return tone.Text2
-			})), second)
+			}))
 		})
 		terminal := func() { a.showTerminal(r) }
 		there := func() bool { a.on(); return !a.gone(r) }
@@ -475,7 +473,7 @@ func (a *App) talkList(t *talk) {
 		a.goToAnswer(t, turns)
 		a.readingMode(t, sc)
 		t.bars.over().Children(func() {
-			a.messageMarks(t, turns)
+			a.messageMarks(t, turns, sc)
 			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0), slides(func() (float32, float32) { return 0, t.bars.footGone() })).Children(func() { a.latestButton(t, turns) })
 			a.olderNote(t)
 		})
@@ -626,11 +624,12 @@ func (a *App) latestButton(t *talk, turns *ui.Memo[[]turn]) {
 		return "Latest"
 	}
 	ui.Show(func() bool { return !t.list.AtEnd() && len(turns.Get()) > 0 }, func() {
-		away := s.Of(s.Opacity(0), s.Translate(0, 10))
-		row(ui.Animate(&ui.Transition{Animation: barMove}), s.Enter(away), s.Exit(away), s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(8), s.Justify(s.Center)).PassThrough(true).Children(func() {
-			tap("Jump to the latest message", func() { a.toLatest(t) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Radius(22), s.Padding(0, 18, 0, 14), s.Gap(6), raisedStyle).Children(func() {
-				Icon("arrow-down", 16, tone.Text2)
-				txt(label, font.Header, tone.Text).Style(s.FontFeatures("cv11, ss01, tnum"))
+		away := s.Of(s.Opacity(0), s.Translate(0, 8))
+		row(ui.Animate(&ui.Transition{Animation: barMove}), s.Enter(away), s.Exit(away), s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.PaddingBottom(8), s.Justify(s.Center)).PassThrough(true).Children(func() {
+			t.bars.ground(a, func() float32 { return 0 }, false)
+			tap("Jump to the latest message", func() { a.toLatest(t) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Radius(22), s.Padding(0, 16, 0, 12), s.Gap(8), raisedStyle).Children(func() {
+				Icon("arrow-down", 20, tone.Accent)
+				txt(label, font.Line, tone.Text).Style(tabular, s.FontWeight(600))
 			})
 		})
 	})

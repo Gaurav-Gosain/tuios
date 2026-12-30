@@ -18,7 +18,7 @@ const (
 	noteWide        = 640
 )
 
-var fontGutter = appui.Font{Size: 11, Line: fontCode.Line, Weight: 400}
+var fontGutter = appui.Font{Size: 12, Line: fontCode.Line, Weight: 400}
 
 type reviewFace int
 
@@ -209,14 +209,23 @@ func fileLine(f *review.File) string {
 	return strings.Join(parts, " · ")
 }
 
-func changeCounts(f *review.File) {
-	column(s.Align(s.End), s.NoShrink(true)).Children(func() {
-		if f.Added > 0 {
-			txt("+"+itoa(f.Added), font.Small, tone.Ok).Style(tabular)
+func changeCounts(f fileFace, inline bool) {
+	counts := column(s.Align(s.End), s.NoShrink(true))
+	if inline {
+		counts.Style(s.Direction(s.Horizontal), s.Gap(4))
+	}
+	counts.Children(func() {
+		draw := func(sign string, n int, ink s.Color) {
+			if n <= 0 {
+				return
+			}
+			label := txt(sign+itoa(n), font.Small, ink).Style(tabular)
+			if inline {
+				label.Style(s.FontWeight(600), s.Padding(4, 8), s.Radius(8), s.Background(ink.Alpha(.10)))
+			}
 		}
-		if f.Removed > 0 {
-			txt("-"+itoa(f.Removed), font.Small, tone.Err).Style(tabular)
-		}
+		draw("+", f.added, tone.Ok)
+		draw("-", f.removed, tone.Err)
 	})
 }
 
@@ -224,7 +233,7 @@ type fileFace struct {
 	path, line     string
 	added, removed int
 	notes          int
-	quiet          bool
+	quiet, renamed bool
 }
 
 func (a *App) fileFaces(st *reviewState) []fileFace {
@@ -247,14 +256,18 @@ func (a *App) changedFiles(st *reviewState, picked func()) *ui.ListElement[fileF
 	return ui.List(rows, func(f fileFace) string { return f.path }, func(f fileFace, _ ui.ListRow) {
 		here := func() bool { a.on(); return st.cur == f.path }
 		face := func() {
+			ui.Show(here, func() {
+				ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(12), s.Bottom(12), s.Width(3), s.Radius(2), s.Background(tone.Accent))
+				Icon("file-text", 20, tone.Accent)
+			}, func() { Icon("file-text", 20, tone.Text2) })
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 				clr := tone.Text
 				if f.quiet {
 					clr = tone.Text2
 				}
-				mono(path.Base(f.path), font.Command, clr).Style(shortLine())
+				pathLine(path.Base(f.path), font.Name, clr)
 				if f.line != "" {
-					line(f.line, font.Small, tone.Text2)
+					pathLine(f.line, font.Small, tone.Text2)
 				}
 			})
 			if f.notes > 0 {
@@ -263,7 +276,7 @@ func (a *App) changedFiles(st *reviewState, picked func()) *ui.ListElement[fileF
 					txt(itoa(f.notes), font.Small, tone.Accent).Style(tabular)
 				})
 			}
-			changeCounts(&review.File{Added: f.added, Removed: f.removed})
+			changeCounts(f, false)
 		}
 		label := f.path
 		if f.notes > 0 {
@@ -274,16 +287,16 @@ func (a *App) changedFiles(st *reviewState, picked func()) *ui.ListElement[fileF
 			if picked != nil {
 				picked()
 			}
-		}).AccessSelected(here).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.MinHeight(56), s.Margin(0, 8), s.Padding(8, 14), s.Radius(appui.PhoneSelRadius), s.Background(func() s.Color {
+		}).AccessSelected(here).Style(s.Position(s.Relative), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.MinHeight(64), s.Margin(0, 8), s.Padding(8, 12), s.Radius(12), s.Background(func() s.Color {
 			if here() {
-				return tone.Fill
+				return tone.Accent.Alpha(0.10)
 			}
 			return s.Transparent
 		})).Children(face)
-		a.onHold(el, f.path, func() { row(s.Gap(10), s.MinHeight(56), s.Padding(8, 14)).Children(face) }, func() []act {
+		a.onHold(el, f.path, func() { row(s.Gap(12), s.MinHeight(64), s.Padding(8, 12)).Children(face) }, func() []act {
 			return []act{{icon: "copy", name: "Copy the path", run: func() { a.copy(f.path) }}}
 		})
-	}).EstimatedRowHeight(58)
+	}).EstimatedRowHeight(64)
 }
 
 func (a *App) jumpSheet(st *reviewState) {
@@ -371,22 +384,35 @@ func (a *App) changedFileHead(st *reviewState, name string, wide bool) {
 		}
 		out := fileFace{path: name, line: fileLine(f), added: f.Added, removed: f.Removed}
 		if f.OldPath != "" && f.OldPath != f.Path {
+			out.renamed = true
 			out.line = "Renamed from " + shortPath(f.OldPath)
 		}
 		return out
 	}
 	inside := func() {
-		ui.DynamicOn(face, func(f fileFace) {
-			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-				mono(path.Base(f.path), font.Command, tone.Text).Style(shortLine(), s.FontWeight(600))
-				if f.line != "" {
-					line(f.line, font.Small, tone.Text2)
-				}
+		group := row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(12))
+		size := group.Size()
+		room := func() bool { return size.Get().Width >= 276 && a.scale() < largeText }
+		group.Children(func() {
+			ui.DynamicOn(face, func(f fileFace) {
+				ui.Show(func() bool {
+					return room() && max(f.added, f.removed) < 1000 && !f.renamed
+				}, func() {
+					row(s.Size(s.Px(40)), s.Background(tone.Accent.Alpha(.10)), s.Radius(12), s.Justify(s.Center), s.NoShrink(true)).Children(func() {
+						Icon("file-text", 22, tone.Accent)
+					})
+				})
+				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+					pathLine(path.Base(f.path), font.Name, tone.Text)
+					if f.line != "" {
+						pathLine(f.line, font.Small, tone.Text2)
+					}
+				})
+				ui.DynamicOn(func() bool { return room() && max(f.added, f.removed) < 1000 }, func(inline bool) { changeCounts(f, inline) })
 			})
-			changeCounts(&review.File{Added: f.added, Removed: f.removed})
 		})
 	}
-	look := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.MinHeight(60), s.NoShrink(true))
+	look := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.MinHeight(64), s.NoShrink(true))
 	if wide {
 		ui.Row().Style(look, s.Padding(4, 12, 4, 16)).Children(func() {
 			inside()
@@ -397,9 +423,9 @@ func (a *App) changedFileHead(st *reviewState, name string, wide bool) {
 		})
 		return
 	}
-	tap("Jump to file. This is "+name, func() { st.jump.Set(true) }).Style(look, s.Margin(0, 12, 8, 12), s.Padding(8, 14), s.Radius(18), raisedStyle).Children(func() {
+	tap("Jump to file. This is "+name, func() { st.jump.Set(true) }).Style(look, s.Margin(0, margin, 8, margin), s.Padding(8, 12), s.Radius(16), s.Background(tone.Raised)).Children(func() {
 		inside()
-		Icon("chevron-down", 18, tone.Text2)
+		Icon("chevron-down", 20, tone.Accent)
 	})
 }
 
@@ -417,7 +443,7 @@ func (a *App) reviewFoot(st *reviewState, wide func() bool) {
 	safe, size := ui.Current().SafeArea(), ui.Current().Size()
 	tight := func() bool { return a.scale() >= largeText || size.Get().Width < footRoom }
 	ui.Show(func() bool { return nav() || ready() > 0 }, func() {
-		column(s.NoShrink(true), s.Gap(8), s.Padding(10, 16, 0, 16), s.PaddingBottom(func() float32 {
+		column(s.NoShrink(true), s.Gap(8), s.Padding(10, margin, 0, margin), s.PaddingBottom(func() float32 {
 			if safe.Get().Bottom > 0 {
 				return 8
 			}
@@ -434,15 +460,16 @@ func (a *App) reviewFoot(st *reviewState, wide func() bool) {
 			})
 			row(s.Gap(8), s.Wrap(tight), s.Justify(s.End)).Children(func() {
 				ui.Show(nav, func() {
-					row(s.Grow(1), s.Justify(s.Center), s.MinWidth(func() s.Length {
+					row(s.Grow(1), s.Justify(s.Center), s.Radius(16), s.Background(tone.Raised), s.MinWidth(func() s.Length {
 						if tight() {
 							return s.Fill
 						}
 						return s.Px(0)
 					})).Children(func() {
 						a.fileStep(st, -1)
-						tap("Files", func() { st.jump.Set(true) }).Style(s.Grow(1), s.MinHeight(48), s.Radius(24), s.PaddingX(10), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-							txt(func() string { a.on(); return itoa(st.index()+1) + " of " + itoa(len(st.shown)) }, font.Line, tone.Text2).Style(tabular, s.NoWrap(true))
+						tap("Files", func() { st.jump.Set(true) }).Style(s.Grow(1), s.MinHeight(48), s.Radius(12), s.PaddingX(8), s.Align(s.Center), s.Justify(s.Center), s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
+							ui.Show(func() bool { return ready() == 0 && a.scale() < largeText }, func() { Icon("folder", 18, tone.Accent) })
+							txt(func() string { a.on(); return itoa(st.index()+1) + " of " + itoa(len(st.shown)) }, font.Line, tone.Accent).Style(tabular, s.NoWrap(true), s.FontWeight(600))
 						})
 						a.fileStep(st, 1)
 					})
@@ -472,8 +499,8 @@ func hunkRange(h *review.Hunk) string {
 }
 
 func hunkRow(h *review.Hunk) {
-	row(s.MinHeight(36), s.Padding(8, margin), s.Gap(12), s.Background(tone.Well)).Children(func() {
-		txt(hunkRange(h), font.Small, tone.Text2).Style(tabular, s.NoShrink(true))
+	row(s.MinHeight(40), s.Padding(8, margin), s.Gap(12), s.Background(tone.Accent.Alpha(.08))).Children(func() {
+		txt(hunkRange(h), font.Small, tone.Accent).Style(tabular, s.FontWeight(600), s.Shrink(1), s.MinWidth(0))
 		if _, rest, ok := strings.Cut(strings.TrimPrefix(h.Header, "@@"), "@@"); ok && strings.TrimSpace(rest) != "" {
 			mono(strings.TrimSpace(rest), fontGutter, tone.Text2).Style(s.SingleLine(true), s.Grow(1), s.Basis(0), s.MinWidth(0))
 		}
@@ -497,7 +524,13 @@ func (a *App) lineRow(st *reviewState, v *fileView, f *review.File, x reviewRow,
 		edge = tone.Accent.Alpha(0.35)
 	}
 	face := diffFace{line: l, spans: v.spans[x.h][x.l], digits: v.digits, edge: edge, one: narrow}
-	el := ui.ButtonBase().Label(lineWords(l)+": "+l.Text).OnClick(func() { a.startNote(st, f, l) }).Style(face.style(), s.Pressed(s.Background(tone.Fill2))).Children(face.draw)
+	el := ui.ButtonBase().Label(lineWords(l)+": "+l.Text).OnClick(func() { a.startNote(st, f, l) }).Style(face.style(), s.Pressed(s.Background(tone.Fill2)), s.Position(s.Relative)).Children(func() {
+		face.draw()
+		if l.Op == review.OpAdd || l.Op == review.OpDelete {
+			_, _, _, ink := diffTone(l.Op)
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(3), s.Background(ink))
+		}
+	})
 	a.onHold(el, lineWords(l), func() { ui.Row().Style(face.style()).Children(face.draw) }, func() []act {
 		return []act{
 			{icon: "message-square", name: "Write a note", run: func() { a.startNote(st, f, l) }},
@@ -553,7 +586,7 @@ func (a *App) noteRow(st *reviewState, id string) {
 		return
 	}
 	row(s.Padding(8, 12, 12, 12), flows()).Children(func() {
-		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxWidth(noteWide), s.Radius(18), raisedStyle).Children(func() {
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxWidth(noteWide), s.Radius(16), s.Background(tone.Raised)).Children(func() {
 			row(s.Padding(12, 16, 4, 16), s.Gap(8)).Children(func() {
 				Icon("message-square", 16, tone.Accent)
 				txt(noteWords(n.Note), font.Section, tone.Text2).Style(tabular, s.Grow(1), s.Basis(0), s.MinWidth(0))
@@ -561,7 +594,7 @@ func (a *App) noteRow(st *reviewState, id string) {
 				if n.Editing {
 					state = "Not saved"
 				}
-				txt(state, font.Small, tone.Text2).Style(s.NoShrink(true))
+				txt(state, font.Small, tone.Text2).Style(s.NoShrink(true), s.Padding(4, 8), s.Radius(8), s.Background(tone.Fill))
 			})
 			column(s.PaddingX(16)).Children(func() { oldLine(n.Note, n.Outdated || st.gone(n.Path)) })
 			words := n.Text
@@ -629,19 +662,22 @@ type noteSpace struct {
 	text  *ui.Memo[float32]
 }
 
-func noteRoom(buttons func() float32) noteSpace {
+func noteRoom(buttons func() float32, title func() string) noteSpace {
 	size, safe, tight, scale := ui.Current().Size(), ui.Current().SafeArea(), tightOver(), textScale()
 	rest := func() float32 {
 		in, k := safe.Get(), scale()
 		h := size.Get().Height - in.Top - in.Bottom - grabber - 48
 		if !tight() {
-			h -= max(48, font.Sheet.Line*k) + 16
+			width := max(1, min(size.Get().Width, 560)-2*margin-60)
+			head := ui.ShapeText(title(), s.Of(s.Font(UIFont), s.FontSize(font.Sheet.Size*k), s.FontWeight(font.Sheet.Weight)), width)
+			h -= max(48, float32(min(3, len(head.Lines)))*font.Sheet.Line*k) + 16
 		}
 		return h - max(52, font.Button.Line*k+24, buttons()) - 16
 	}
+	filename := func() float32 { return font.Line.Line*scale() + 16 }
 	quote := ui.NewMemo(func() quoteForm {
 		k := scale()
-		switch h := rest(); {
+		switch h := rest() - filename(); {
 		case tight() || h < max(48, font.Body.Line*k+24)+80:
 			return quoteNone
 		case h < max(84, 2*font.Body.Line*k+24)+16+max(108, 5*fontCode.Line*k+24):
@@ -653,18 +689,24 @@ func noteRoom(buttons func() float32) noteSpace {
 		h, k := rest(), scale()
 		switch quote.Get() {
 		case quoteAll:
-			h -= max(108, 5*fontCode.Line*k+24) + 16
+			h -= filename() + max(108, 5*fontCode.Line*k+24) + 16
 		case quoteLine:
-			h -= 80
+			h -= filename() + 80
 		}
-		return max(48, min(h, 8*font.Body.Line*k+24))
+		line := font.Body.Line * k
+		lines := min(8, int((h-24)/line))
+		return max(48, min(h, float32(max(1, lines))*line+24))
 	})}
 }
 
 func (a *App) noteEditor(st *reviewState, id string) {
 	d := a.draft(draftNote + id)
 	buttons := ui.NewSignal(float32(0))
-	room := noteRoom(buttons.Get)
+	room := noteRoom(buttons.Get, func() string {
+		a.on()
+		n, _ := a.reviewNoteAt(st, id)
+		return noteWords(n.Note)
+	})
 	type spot struct {
 		line, at int
 		side     string
@@ -697,6 +739,7 @@ func (a *App) noteEditor(st *reviewState, id string) {
 			if !ok {
 				return
 			}
+			pathLine(n.Path, font.Line, tone.Text2)
 			if w.gone {
 				oldLine(n.Note, true)
 				return

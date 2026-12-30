@@ -28,7 +28,7 @@ func (a *App) sheetOver(open *ui.Signal[bool], label string, title func() string
 		stays, rest := parts()
 		top := column(s.NoShrink(true), s.Padding(8, margin, 0, margin), s.Gap(16)).Children(func() {
 			ui.Show(func() bool { return !tight() }, func() {
-				row(s.Gap(12)).Children(func() {
+				row(s.Gap(12), s.MarginRight(-12)).Children(func() {
 					txt(title, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxLines(3))
 					iconButton("x", "Close", func() { open.Set(false) })
 				})
@@ -82,7 +82,30 @@ func (a *App) sheetFrame(open *ui.Signal[bool], label string, tall float32, full
 				return 0
 			}
 			return 12
-		}), s.PaddingBottom(0), s.Gap(0), s.BorderWidth(0), s.Radius(28), s.Background(tone.Sheet), overKeyboard(0.86), a.comesFrom(ui.Untrack(size.Get))).Children(func() { body(s.Shrink(1), height) })
+		}), s.PaddingBottom(0), s.Gap(0), s.BorderWidth(0), s.Radius(24), s.Background(tone.Sheet), overKeyboard(0.86), a.comesFrom(ui.Untrack(size.Get))).Children(func() { body(s.Shrink(1), height) })
+		if open == a.menus.open || open == a.fs.open {
+			at := a.touched.X
+			panel.Style(s.Dynamic(func() s.Attr {
+				l := a.lay.Get()
+				if !l.First.Empty() && !l.Second.Empty() && l.Second.X > 0 {
+					in, width := safe.Get(), size.Get().Width
+					left, right := in.Left, width-l.First.W
+					first, second := l.First.W-in.Left, l.Second.W-in.Right
+					const minimum = 320
+					if (at >= l.Second.X && second >= minimum) || (first < minimum && second > first) {
+						left, right = l.Second.X, in.Right
+					}
+					w := s.Px(max(0, min(wide(), width-left-right-dialogInset)))
+					return s.Of(s.Width(w), s.MaxWidth(w), s.MarginLeft(left), s.MarginRight(right))
+				}
+				if !a.halfFolded() {
+					return s.Of()
+				}
+				fold := l.First.H
+				top, bottom := safe.Get().Top, max(safe.Get().Bottom, size.Get().Height-fold)
+				return s.Of(s.MaxHeight(s.Px(max(0, size.Get().Height-top-bottom-24))), s.MarginTop(top), s.MarginBottom(bottom))
+			}))
+		}
 		pullsAway(panel, func() { open.Set(false) })
 	})
 }

@@ -145,7 +145,7 @@ func (a *App) webHead(p *webView, state *ui.Memo[PageState]) {
 		iconButton("x", "Close the page", func() { a.back() })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 			line(func() string { return cmp.Or(oneLine(state.Get().Title, 80), r.Label) }, font.Header, tone.Text).Role(ui.RoleHeading)
-			line(func() string { return "localhost:" + itoa(r.N) + oneLine(state.Get().Path, 120) + ", " + r.Machine }, font.Line, tone.Text2).Style(tabular)
+			pathLine(func() string { return "localhost:" + itoa(r.N) + oneLine(state.Get().Path, 120) + ", " + r.Machine }, font.Line, tone.Text2).Style(tabular)
 		})
 		ui.Show(func() bool { a.on(); return a.webFace(p, state.Get()) == previewShows }, func() {
 			ui.Show(func() bool { return state.Get().Loading }, func() {
@@ -210,7 +210,7 @@ func (a *App) pickLayer(p *webView) {
 	ui.Show(func() bool { a.on(); return p.picking }, func() {
 		var down ui.Point
 		moved := false
-		layer := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).Role(ui.RoleButton).Label("Tap the part that you mean")
+		layer := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.BorderWidth(2), s.BorderColor(tone.Accent), ui.Animate(colorMove), s.Enter(s.Opacity(0))).Role(ui.RoleButton).Label("Tap the part that you mean")
 		layer.OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
 			case ui.PointerPress:
@@ -382,14 +382,22 @@ func (a *App) pageBar(p *webView, state *ui.Memo[PageState]) {
 		ui.Show(func() bool { a.on(); return p.picking }, func() {
 			stop := func() { a.change(func() { p.picking = false }) }
 			ui.Shortcut(0, ui.KeyBack, stop)
-			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.Background(tone.Accent), s.NoShrink(true), s.MarginLeft(8))
-			txt("Tap the part that you mean.", font.Line, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+			ui.Show(func() bool { return a.scale() < largeText }, func() { Icon("scan-line", 20, tone.Accent) })
+			txt(func() string {
+				if a.scale() >= largeText {
+					return "Tap a part."
+				}
+				return "Tap the part that you mean."
+			}, font.Line, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 			button("Cancel", lookPlain, stop)
 		}, func() {
 			ui.Show(func() bool { return state.Get().CanBack }, func() {
-				iconButton("arrow-left", "Previous page", func() { p.page.Back() })
+				iconButton("arrow-left", "Previous page", func() { p.page.Back() }).Style(s.Background(tone.Fill))
 			})
-			button("Comment", lookPlain, func() { a.change(func() { p.picking = true }) }).Label("Comment on the page").Style(s.Grow(1), s.MaxWidth(420))
+			tap("Comment on the page", func() { a.change(func() { p.picking = true }) }).Style(s.Direction(s.Horizontal), s.MinHeight(52), s.Gap(8), s.Padding(8, 16), s.Background(tone.Fill), s.Radius(controlRadius), s.Align(s.Center), s.Justify(s.Center), s.Shrink(1), s.NoShrink(false), s.MinWidth(touch)).Children(func() {
+				ui.Show(func() bool { return a.scale() < hugeText }, func() { Icon("message-square", 20, tone.Text) })
+				txt("Comment", font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
+			})
 		})
 	})
 }
@@ -425,6 +433,7 @@ func (a *App) commentAgents(p *webView) []dc.Agent {
 }
 
 func (a *App) pageCommentSheet(p *webView) {
+	room, size := sheetRoom(), ui.Current().Size()
 	ui.Watch(p.comments.Get, func(on, was bool) {
 		if was && !on {
 			a.change(func() { p.el = nil })
@@ -433,6 +442,14 @@ func (a *App) pageCommentSheet(p *webView) {
 	a.sheetOver(p.comments, "Comment on the page", func() string {
 		a.on()
 		if p.el == nil {
+			return "Comment"
+		}
+		if room() < tightRoom && a.scale() >= largeText {
+			words := oneLine(p.el.Words, 40)
+			heading := s.Of(s.Font(UIFont), s.FontSize(font.Sheet.Size*a.scale()), s.FontWeight(font.Sheet.Weight))
+			if words != "" && ui.ShapeText(words, heading, 0).Width <= size.Get().Width-2*margin-60 {
+				return words
+			}
 			return "Comment"
 		}
 		return p.el.label()
@@ -464,13 +481,25 @@ func (a *App) pageComment(p *webView) {
 			}
 			ui.For(byName, func(t commentTo) string { return t.window }, func(t commentTo) {
 				on := func() bool { l := agents.Get(); return len(l) > 0 && l[0].window == t.window }
-				chip := tap("Send to "+t.name, func() { a.change(func() { p.to = t.window }) }).KeepFocus().AccessSelected(on).Style(s.PaddingX(16), s.Radius(22), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+				chip := tap("Send to "+t.name, func() { a.change(func() { p.to = t.window }) }).KeepFocus().AccessSelected(on).Style(s.Padding(8, 12), s.Radius(12), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 					if on() {
-						return tone.Fill2
+						return tone.PrimBg
 					}
 					return tone.Fill
-				})).Children(func() { txt(t.name, font.Section, tone.Text).Style(s.NoWrap(true)) })
+				})).Children(func() {
+					txt(t.name, font.Section, tone.Text).Style(s.NoWrap(true), s.TextColor(func() s.Color {
+						if on() {
+							return tone.PrimFg
+						}
+						return tone.Text
+					}))
+				})
 				inSight(chip, on, at)
+				ui.Watch(textScale(), func(_, _ float32) {
+					if ui.Untrack(on) {
+						afterFrame(func() { chip.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) })
+					}
+				})
 			})
 		})
 	})
@@ -508,7 +537,18 @@ func (a *App) pageComment(p *webView) {
 			speak = func() { a.speakIn(d, voice) }
 			a.voiceAsk(d, voice)
 		}
-		sendBox(d, hint, s.Background(tone.Fill), shown, func() bool { return true }, func() bool { return voice.Get() == voiceOn }, speak, func(bool) {}, func() { a.sendComment(p, t, d) }).Focus()
+		room := sheetRoom()
+		input := sendBox(d, hint, s.Background(tone.Fill), shown, func() bool { return true }, func() bool { return voice.Get() == voiceOn }, speak, func(bool) {}, func() { a.sendComment(p, t, d) })
+		input.Style(s.Dynamic(func() s.Attr {
+			line := font.Body.Line * a.scale()
+			lines := max(1, int((room()*0.45-24)/line))
+			height := float32(lines) * line
+			if line >= touch {
+				return s.Of(s.MarginY(12), s.PaddingY(0), s.MaxHeight(height))
+			}
+			return s.MaxHeight(height + 24)
+		}))
+		input.Focus()
 	})
 }
 

@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -17,7 +18,7 @@ type folds struct {
 	teams map[string]teamCount
 }
 
-type teamCount struct{ all, asks, stopped, work, quiet int }
+type teamCount struct{ all, asks, stopped, work, quiet, inside int }
 
 func (n teamCount) words() string {
 	var out []string
@@ -27,7 +28,11 @@ func (n teamCount) words() string {
 	if n.stopped > 0 {
 		out = append(out, itoa(n.stopped)+" stopped")
 	}
-	out = append(out, plural(n.all, "agent", "agents"))
+	if n.inside > 0 {
+		out = append(out, plural(n.all, "helper", "helpers"))
+	} else {
+		out = append(out, plural(n.all, "agent", "agents"))
+	}
 	switch {
 	case n.work > 0:
 		out = append(out, itoa(n.work)+" at work")
@@ -46,8 +51,18 @@ func foldTeams(b Inbox, teams []appui.Team) folds {
 	rank, stopped := map[string]int{}, map[string]bool{}
 	for i, list := range [][]Row{b.Failed, b.Working, b.Done, b.Ready} {
 		for _, r := range list {
-			rank[rowPane(r)] = max(1, i)
-			stopped[rowPane(r)] = i == 0
+			key := rowPane(r)
+			rank[key] = max(1, i)
+			stopped[key] = i == 0
+			if r.Agent != nil && len(r.Agent.SubagentList) > 0 {
+				n := teamCount{inside: len(r.Agent.SubagentList), all: len(r.Agent.SubagentList)}
+				for _, h := range r.Agent.SubagentList {
+					if h.State == "running" {
+						n.work++
+					}
+				}
+				f.teams[key] = n
+			}
 		}
 	}
 	for _, t := range teams {
@@ -58,7 +73,7 @@ func foldTeams(b Inbox, teams []appui.Team) folds {
 		if lead == 0 {
 			continue
 		}
-		var n teamCount
+		n := f.teams[pane(t.Lead)]
 		for _, m := range t.Members {
 			n.all++
 			switch m.Agent.State {
@@ -97,8 +112,8 @@ func (a *App) teamLine(e entry) {
 		open := func() bool { a.on(); return a.teamsOpen[key] }
 		tap(func() string { return n().words() }, func() {
 			a.change(func() { a.teamsOpen[key] = !a.teamsOpen[key] })
-		}).Expanded(open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(touch), s.Margin(0, 12, 6, 56), s.Padding(8, 10, 8, 14), s.Radius(14), s.Background(tone.Fill)).Children(func() {
-			line(func() string { return n().words() }, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start), s.TextColor(func() s.Color {
+		}).Expanded(open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.MinHeight(touch), s.Margin(0, 12, 4, 64), s.Padding(8, 12), s.Radius(12), s.Background(tone.Fill)).Children(func() {
+			txt(func() string { return n().words() }, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start), s.TextColor(func() s.Color {
 				if n().asks+n().stopped > 0 {
 					return tone.Need
 				}
@@ -108,8 +123,33 @@ func (a *App) teamLine(e entry) {
 		})
 		ui.Show(open, func() {
 			rows := ui.NewMemoFunc(func() []entry { a.on(); return a.entries(a.helpers(e.to)) }, equalEntries)
-			column(s.Gap(2), s.PaddingLeft(20)).Children(func() {
+			column(s.Gap(2), s.PaddingLeft(24)).Children(func() {
+				ui.Show(func() bool { return n().inside > 0 }, func() { a.insideHelpers(e.to) })
 				a.homeRows(rows, nil)
+			})
+		})
+	})
+}
+
+func (a *App) insideHelpers(r Route) {
+	list := ui.NewMemoFunc(func() []dc.SubagentInfo {
+		a.on()
+		if ag := a.rowAt(r).Agent; ag != nil {
+			return slices.Clone(ag.SubagentList)
+		}
+		return nil
+	}, slices.Equal)
+	column(s.Padding(4, 12, 8, 12)).Children(func() {
+		section("Without a pane", func() string { return itoa(len(list.Get())) }).Style(s.PaddingTop(8))
+		ui.For(list, func(h dc.SubagentInfo) string { return h.ID }, func(h dc.SubagentInfo) {
+			name := oneLine(cmp.Or(h.Description, h.Type, "Helper"), 80)
+			state, words := "At work", cmp.Or(h.Now, h.Last)
+			if h.State != "running" {
+				state, words = "Finished", cmp.Or(h.Result, h.Last)
+			}
+			column(s.Gap(2), s.PaddingY(8)).Children(func() {
+				line(name, font.Name, tone.Text).TruncateMiddle()
+				txt(inWords(state, oneLine(words, 160)), font.Line, tone.Text2).Style(s.MaxLines(2))
 			})
 		})
 	})

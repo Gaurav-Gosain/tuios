@@ -25,13 +25,25 @@ func homeViewChoice(now func() string, choose func(id string)) {
 }
 
 func homeViewRows(now func() string, choose func(id string)) {
+	size, scale := ui.Current().Size(), textScale()
+	narrow := func() bool { return size.Get().Width < 260*scale() }
 	column(s.Gap(12)).Children(func() {
 		for _, v := range homeViews {
 			on := func() bool { return now() == v.id }
 			tap(v.name+", "+v.words, func() { choose(v.id) }).AccessSelected(on).
-				Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(16), s.Radius(20), s.Background(s.Transparent)).Children(func() {
+				Style(s.Dynamic(func() s.Attr {
+					if narrow() {
+						return s.Of(s.Direction(s.Vertical), s.Align(s.Stretch))
+					}
+					return s.Of(s.Direction(s.Horizontal), s.Align(s.Center))
+				}), s.Justify(s.Start), s.Gap(12), s.Radius(20), s.Background(s.Transparent)).Children(func() {
 				column(s.Width(100), s.NoShrink(true)).Children(func() { homePicture(v.id, on) })
-				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+				column(s.Dynamic(func() s.Attr {
+					if narrow() {
+						return s.Of(s.Basis(s.Auto))
+					}
+					return s.Of(s.Grow(1), s.Basis(0))
+				}), s.MinWidth(0), s.Gap(4)).Children(func() {
 					txt(v.name, font.Name, tone.Text)
 					txt(v.words, font.Small, tone.Text2)
 				})
@@ -52,9 +64,9 @@ func homeViewColumns(now func() string, choose func(id string)) {
 			for _, v := range homeViews {
 				on := func() bool { return now() == v.id }
 				tap(v.name, func() { choose(v.id) }).AccessSelected(on).
-					Style(columnStyle, s.Grow(1), s.Basis(0), s.MinWidth(0), s.NoShrink(false), s.Gap(10), s.Radius(20), s.Background(s.Transparent)).Children(func() {
+					Style(columnStyle, s.Grow(1), s.Basis(0), s.MinWidth(0), s.NoShrink(false), s.Gap(8), s.Radius(20), s.Background(s.Transparent)).Children(func() {
 					homePicture(v.id, on)
-					txt(v.name, font.Line, tone.Text).Style(s.TextAlign(s.Center))
+					txt(v.name, font.Line, tone.Text).Style(s.TextAlign(s.Center), s.FontWeight(500))
 				})
 			}
 		})
@@ -81,16 +93,16 @@ func homePicture(id string, on func() bool) {
 	short := lowWindow()
 	ring := func() s.Color {
 		if on() {
-			return tone.Text
+			return tone.Accent
 		}
 		return tone.Line2
 	}
-	ui.Box().Style(s.Padding(3), s.Radius(20), s.BorderWidth(2), s.BorderColor(ring), s.MarginBottom(4)).Children(func() {
+	ui.Box().Style(s.Padding(3), s.Radius(20), s.BorderWidth(2), s.BorderColor(ring), s.MarginBottom(8)).Children(func() {
 		column(s.Radius(15), s.Overflow(s.Clip), s.Background(tone.Ground), s.Dynamic(func() s.Attr {
 			if short() {
-				return s.Of(s.Height(136), s.Padding(8, 9, 6, 9), s.Gap(5))
+				return s.Of(s.Height(120), s.Padding(8), s.Gap(4))
 			}
-			return s.Of(s.Height(152), s.Padding(12, 9, 8, 9), s.Gap(7))
+			return s.Of(s.Height(136), s.Padding(8), s.Gap(6))
 		})).Children(func() {
 			switch id {
 			case viewNeedsYou:
@@ -143,9 +155,9 @@ func homePicture(id string, on func() bool) {
 			})
 		})
 		ui.Show(on, func() {
-			row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(-12), s.Justify(s.Center)).Children(func() {
-				ui.Box().Style(s.Size(s.Px(22)), s.Radius(11), s.Background(tone.Text), s.BorderWidth(2), s.BorderColor(tone.Sheet), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					Icon("check", 13, tone.Sheet)
+			row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(-10), s.Justify(s.Center)).Children(func() {
+				ui.Box().Style(s.Size(s.Px(22)), s.Radius(11), s.Background(tone.PrimBg), s.BorderWidth(2), s.BorderColor(tone.Sheet), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					Icon("check", 14, tone.PrimFg)
 				})
 			})
 		})

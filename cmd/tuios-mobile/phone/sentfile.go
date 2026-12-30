@@ -232,7 +232,7 @@ func (a *App) fileChips(list func() []sentFile, open func(sentFile) func(), remo
 		return slices.Clone(list())
 	}, slices.Equal)
 	ui.Show(func() bool { return len(all.Get()) > 0 }, func() {
-		row(s.Wrap(true), s.Gap(8), s.PaddingBottom(10)).Children(func() {
+		row(s.Wrap(true), s.Gap(8), s.PaddingBottom(4)).Children(func() {
 			ui.Dynamic(func() {
 				for i, f := range all.Get() {
 					fileChip(f, open(f), func() { remove(i) })
@@ -243,22 +243,22 @@ func (a *App) fileChips(list func() []sentFile, open func(sentFile) func(), remo
 }
 
 func fileChip(f sentFile, open, remove func()) {
-	row(s.MinHeight(56), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.NoShrink(true), s.Radius(14), s.Background(tone.Fill), s.PaddingLeft(6)).Children(func() {
+	row(s.MinHeight(56), s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.NoShrink(true), s.Radius(12), s.Background(tone.Fill), s.PaddingLeft(4)).Children(func() {
 		face := func() {
 			Icon(f.row().icon(), 20, tone.Text2)
 			column(s.Shrink(1), s.MinWidth(0), s.MaxWidth(220)).Children(func() {
-				line(f.Name, font.Line, tone.Text).Style(s.SingleLine(true))
+				pathLine(f.Name, font.Line, tone.Text)
 				line(f.line(), font.Small, tone.Text2).Style(s.SingleLine(true))
 			})
 		}
-		shape := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.PaddingX(8), s.PaddingY(6), s.MinHeight(48), s.Shrink(1), s.MinWidth(0), s.Radius(10))
+		shape := s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingX(8), s.PaddingY(8), s.MinHeight(48), s.Shrink(1), s.MinWidth(0), s.Radius(10))
 		words := f.Name + ", " + f.line()
 		if open == nil {
 			readsAs(row(shape), words).Children(face)
 		} else {
 			tap(words+". Open", open).Style(shape).Children(face)
 		}
-		tap("Remove "+f.Name, remove).Style(s.Size(s.Px(48)), s.NoShrink(true), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("x", 16, tone.Text2) })
+		tap("Remove "+f.Name, remove).Style(s.Size(s.Px(48)), s.NoShrink(true), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("x", 18, tone.Text2) })
 	})
 }
 

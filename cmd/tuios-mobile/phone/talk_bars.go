@@ -11,11 +11,10 @@ const (
 	barFade       = 16
 	rowsUnderBars = 4
 	clearOfEdge   = 1
-	bigTile       = 36
-	smallTile     = 0.67
+	bigTile       = 32
 )
 
-var barMove = ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut}
+var barMove = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
 
 type talkBars struct {
 	small            *ui.Animated
@@ -41,16 +40,16 @@ func slides(by func() (x, y float32)) s.Attr {
 	return s.Dynamic(func() s.Attr { return s.Translate(by()) })
 }
 
-func (b *talkBars) nameGone() float32 { return b.small.Get() * max(0, b.name.Get()-touch) }
-
-func (b *talkBars) headGone() float32 { return b.nameGone() + b.small.Get()*b.plan.Get() }
+func (b *talkBars) headGone() float32 {
+	return b.small.Get() * (b.plan.Get() + min(8, max(0, b.name.Get()-56)))
+}
 
 func (b *talkBars) footGone() float32 { return b.small.Get() * b.rows.Get() }
 
 func (b *talkBars) fades() float32 { return max(0, 1-2*b.small.Get()) }
 
 func (b *talkBars) room() s.Edges {
-	return s.Edges{Top: b.head.Get() + 8, Bottom: b.foot.Get() + 12}
+	return s.Edges{Top: b.head.Get() + 8, Bottom: b.foot.Get() + 12 - clearOfEdge}
 }
 
 func (b *talkBars) leaves(tall *ui.Signal[float32], down float32) ui.Element {
@@ -61,7 +60,7 @@ func (b *talkBars) leaves(tall *ui.Signal[float32], down float32) ui.Element {
 		if down > 0 {
 			return 0, b.small.Get() * down
 		}
-		return 0, -b.nameGone()
+		return 0, 0
 	})).IgnoreInput(hidden).AccessHidden(hidden).PressKey(func() uint64 { return pressID })
 	size := el.Size()
 	ui.Watch(func() float32 { return size.Get().Height }, func(h, _ float32) { tall.Set(h) })

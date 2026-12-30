@@ -246,3 +246,101 @@ func TestOneColumnOnItsSide(t *testing.T) {
 	r.sees("README.md")
 	r.hides("Choose a file to read it here.")
 }
+
+func TestHomeSummaryOpensAnAgent(t *testing.T) {
+	for _, d := range devices {
+		t.Run(d.name, func(t *testing.T) {
+			r := open(t, d)
+			r.tap("Show agents")
+			for _, name := range []string{"Stopped", "At work", "Finished", "Needs you"} {
+				r.sees(name)
+			}
+			r.tap("billing-split, api · devbox")
+			r.sees("Add a message")
+			r.sees("billing-split")
+			if r.named("Close") && r.named("billing-split, api · devbox") {
+				t.Fatal("The agents sheet stayed open.")
+			}
+		})
+	}
+}
+
+func TestHomeSummaryShowsFoldedAgents(t *testing.T) {
+	r := open(t, aPhone, withTeam)
+	r.hides("part-1")
+	r.tap("Show agents")
+	r.sees("part-1")
+	r.sees("part-4")
+	r.tap("Close")
+	r.hides("part-1")
+	r.sees("part-5")
+}
+
+func TestHomeShowsDecisionsBeforeActivity(t *testing.T) {
+	r := open(t, aPhone)
+	answer, summary := r.box("Allow once"), r.box("Show agents")
+	if answer.H < 44 || answer.Y+answer.H > summary.Y || summary.H < 44 {
+		t.Fatalf("Allow once at %v, agents at %v", answer, summary)
+	}
+	r.FingerDown(middle(summary))
+	r.b.Change(func() { manyAgents(r.b) })
+	r.a.Redraw()
+	r.Advance(frame)
+	if moved := r.box("Allow once"); moved != answer {
+		t.Errorf("New work moved Allow once from %v to %v", answer, moved)
+	}
+	r.FingerUp(middle(summary))
+	r.settle()
+	if r.box("Needs you 2").Y >= r.box("Stopped 1").Y {
+		t.Error("Questions must come first in the agent list.")
+	}
+}
+
+func TestHomeKeepsAnswerAboveNotificationSetup(t *testing.T) {
+	h := phone.Hooks{AskNotify: func() {}, NotifyBlocked: func() bool { return true }}
+	r := openWith(t, aPhone, h)
+	answer := r.box("Answer")
+	if answer.H < 44 || answer.Y+answer.H > r.box("Show agents").Y || answer.Y+answer.H > aPhone.h-aPhone.bottom-80 {
+		t.Fatalf("Answer at %v is out of reach", answer)
+	}
+	r.sees("Turn on")
+	r.FingerDown(middle(answer))
+	r.b.Change(func() { manyAgents(r.b) })
+	r.a.Redraw()
+	r.Advance(frame)
+	if moved := r.box("Answer"); moved != answer {
+		t.Errorf("New work moved Answer from %v to %v", answer, moved)
+	}
+	r.FingerUp(middle(answer))
+	r.settle()
+	r.sees("flaky-tests")
+	row := phone.BuildInbox(r.b.Machines, "").Waiting[0]
+	if !r.a.LooksAt(row.Machine, row.Session(), row.Window()) {
+		t.Error("Answer did not open the second question.")
+	}
+}
+
+func TestHomeCountsHelpersWithoutPanes(t *testing.T) {
+	const label = "2 ask you, 15 helpers, 11 at work"
+	r := open(t, aTablet, func(b *phonetest.Backend) { b.AddCrew(15) })
+	r.hides("refund-path")
+	r.tap(label)
+	r.sees("Without a pane")
+	r.sees("refund-path")
+	r.sees("changelog")
+	r.sees("parser-tests-3")
+	r.b.Change(func() {
+		state := &r.b.Machines[0].State
+		lead := &state.Agents[2]
+		lead.SubagentList = slices.Clone(lead.SubagentList)
+		lead.SubagentList[0].State = "done"
+		lead.SubagentList[0].Result = "Refunds verified"
+		state.Inbox = appui.BuildInbox(state.Agents, state.Items)
+	})
+	r.a.Redraw()
+	r.settle()
+	r.sees("Finished, Refunds verified")
+	r.tap("2 ask you, 15 helpers, 10 at work")
+	r.hides("Without a pane")
+	r.hides("refund-path")
+}

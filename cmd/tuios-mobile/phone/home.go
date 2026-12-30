@@ -216,7 +216,12 @@ func (a *App) homeRow(e entry) {
 		return s.Start
 	}
 	face := tap(strings.Join(strings.Fields(e.name+", "+e.where+", "+e.asks+" "+e.words), " "), func() { a.opensHead(e.to) }).
-		Style(s.Direction(s.Horizontal), s.Align(across), s.Gap(14), s.Padding(12, 12), s.Radius(20), s.Dynamic(func() s.Attr {
+		Style(s.Direction(s.Horizontal), s.Align(across), s.Gap(12), s.PaddingX(12), s.PaddingY(func() float32 {
+			if a.hasList() {
+				return 12
+			}
+			return 8
+		}), s.MinHeight(64), s.Radius(12), s.Dynamic(func() s.Attr {
 			if open() {
 				return s.Of(s.Background(tone.Raised))
 			}
@@ -230,14 +235,14 @@ func (a *App) homeRow(e entry) {
 		})).Children(func() { a.tileOf(e.to, e.harness, homeTile, e.lamp, tone.Ground).Style(a.goes(e.to, headIcon)) })
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			row(s.Gap(8)).Children(func() {
-				line(e.name, font.Name, tone.Text).Style(s.Shrink(1), a.goes(e.to, headName))
+				line(e.name, font.Name, tone.Text).Style(s.Shrink(1), a.goes(e.to, headName)).TruncateMiddle()
 				ui.Show(func() bool { return a.scale() < largeText }, func() {
 					line(e.short, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0), s.MinWidth(min(60, 9*float32(len(e.short)))))
 				}, func() { ui.Box().Style(s.Grow(1)) })
 				txt(func() string {
 					a.clock.Get()
 					return Age(a.now(), e.since, e.timer)
-				}, font.Line, tone.Text3).Style(s.FontFeatures("cv11, ss01, tnum"), s.NoWrap(true))
+				}, font.Small, tone.Text3).Style(tabular, s.NoWrap(true))
 			})
 			ui.Show(func() bool { return a.scale() >= largeText }, func() { line(e.short, font.Line, tone.Text3) })
 			a.about(e)

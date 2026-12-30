@@ -134,6 +134,7 @@ func TestPreviewAsksForTheRight(t *testing.T) {
 	}
 	r.tap("Ask devbox")
 	r.shows("Waiting for the answer on devbox")
+	r.hides("devbox does not let this device open pages.")
 	r.web.Set(func(in *phonetest.WebState) { in.Says = "refused" })
 	r.shows("The answer on devbox was No. To change it, open Settings, Daemon, Access in tuios on devbox.")
 	r.web.Set(func(in *phonetest.WebState) { in.Refuse = nil })
@@ -416,4 +417,69 @@ func TestPreviewStopsPollingWhileAway(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestPreviewCommentFitsAboveTheKeyboard(t *testing.T) {
+	for _, d := range []device{aSmallPhone, aPhone} {
+		r := openShop(t, d, nil)
+		r.tap("Comment on the page")
+		r.tap(partHint)
+		const input = "Tell rate-limits what to change"
+		r.until("the comment opens", func() bool { return r.named(input) })
+		r.Type("Make this button taller, at least 48 px.")
+		r.SetPreferences(ui.Preferences{TextScale: 2})
+		r.SetInsets(d.top, d.right, 336, d.left)
+		r.settle()
+		for _, label := range []string{input, "Send"} {
+			n, ok := r.AccessNamed(label)
+			b := n.UnclippedBounds
+			if !ok || b.W < 44 || b.H < 44 || b.Y < d.top || b.Y+b.H > d.h-336 {
+				t.Errorf("%s, %s at %v", d.name, label, b)
+			}
+		}
+	}
+}
+
+func TestPreviewNamesThePortOnce(t *testing.T) {
+	r := openPreview(t, aPhone, func(in *phonetest.WebState) {
+		in.Titles[8080] = "Port 8080"
+		in.Ports[0].Comm = ""
+	})
+	r.shows("Port 8080")
+	for _, scale := range []float32{1, 2} {
+		r.SetPreferences(ui.Preferences{TextScale: scale})
+		r.settle()
+		if !r.named("Port 8080, web") || r.named("Port 8080, Port 8080, web") {
+			t.Errorf("The port label at scale %v is incorrect. %q", scale, r.Texts())
+		}
+	}
+}
+
+func TestPreviewKeepsTheRecipientInView(t *testing.T) {
+	r := openShop(t, aPhone, nil)
+	r.tap("Comment on the page")
+	r.tap(partHint)
+	r.until("the comment opens", func() bool { return r.named("Tell rate-limits what to change") })
+	r.SetInsets(aPhone.top, 0, 336, 0)
+	r.Advance(2 * time.Second)
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.settle()
+	to, ok := r.AccessNamed("Send to rate-limits")
+	if !ok || to.Bounds.W < 44 || to.Bounds.W+1 < to.UnclippedBounds.W {
+		t.Errorf("The selected recipient shows %v of %v", to.Bounds, to.UnclippedBounds)
+	}
+}
+
+func TestPreviewCommentOnAShortPhone(t *testing.T) {
+	r := openShop(t, aSmallPhone, nil)
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.settle()
+	r.tap("Comment on the page")
+	r.tap(partHint)
+	const input = "Tell rate-limits what to change"
+	r.until("the comment opens", func() bool { return r.named(input) })
+	r.Type("Make this button taller, at least 48 px.")
+	r.SetInsets(aSmallPhone.top, 0, 253, 0)
+	r.settle()
+	r.over(aSmallPhone.h-253, "Send to rate-limits", input, "Send")
 }

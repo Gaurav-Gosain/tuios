@@ -53,10 +53,7 @@ func (a *App) homeList() {
 	}
 }
 
-func (a *App) homePage(title, sub func() string, foot, content func()) {
-	if sub == nil {
-		sub = fixed("")
-	}
+func (a *App) homePage(title func() string, agents *ui.Signal[bool], foot, content func()) {
 	lost := func() bool { return a.reach.Get() == reachLost }
 	either := func(gone, here func() string) func() string {
 		return func() string {
@@ -66,7 +63,12 @@ func (a *App) homePage(title, sub func() string, foot, content func()) {
 			return here()
 		}
 	}
-	a.mainWith(mainHead{title: either(a.lostTitle, title), sub: either(a.lostLine, sub), refresh: true, foot: foot, buttons: func() {
+	a.mainWith(mainHead{title: either(a.lostTitle, title), sub: either(a.lostLine, fixed("")), refresh: true, foot: foot, buttons: func() {
+		if agents != nil {
+			ui.Show(func() bool { return !lost() && a.compactAgents() }, func() {
+				iconButton("users", "Show agents", func() { agents.Set(true) })
+			})
+		}
 		iconButton("layout-template", "Change the look of Home", func() { a.homeOpen.Set(true) })
 	}}, func() {
 		ui.Show(lost, func() {
@@ -76,8 +78,10 @@ func (a *App) homePage(title, sub func() string, foot, content func()) {
 			a.homeOutbox()
 			a.awayMachines()
 		})
-		a.notifyOffer()
 		content()
+		if agents == nil {
+			a.notifyOffer()
+		}
 	})
 }
 
@@ -123,15 +127,20 @@ func (a *App) homeGroup(label string, most int, pick func(Inbox) []Row) {
 	ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
 		column(flows()).Children(func() {
 			if label != "" {
-				section(label, "")
+				section(label, "").Style(s.Dynamic(func() s.Attr {
+					if a.hasList() {
+						return s.Padding(24, 0, 8, 0)
+					}
+					return s.Padding(16, 0, 0, 0)
+				}))
 			} else {
 				ui.Box().Style(s.Height(12), s.NoShrink(true))
 			}
-			column(s.Gap(2), s.MarginX(-12)).Children(func() {
+			column(s.MarginX(-12)).Children(func() {
 				a.homeRows(rows, a.teamLine)
 			})
 			ui.Show(func() bool { return hidden() > 0 }, func() {
-				row(s.PaddingTop(4), s.MarginLeft(homeTile+14-20)).Children(func() {
+				row(s.PaddingTop(4), s.MarginLeft(homeTile+12-20)).Children(func() {
 					button(func() string {
 						if open.Get() {
 							return "Show less"
@@ -151,9 +160,10 @@ func (a *App) homeNotices() {
 		column(s.MarginX(-12)).Children(func() {
 			ui.For(rows, func(e entry) string { return e.key }, func(e entry) {
 				tap(e.name+", "+e.where+", "+e.words, func() { a.Open(e.to, a.isWide()) }).
-					Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(12), s.Padding(11, 12), s.Radius(16)).Children(func() {
-					Icon("circle-alert", 18, tone.Text3).Style(s.MarginTop(2), s.MarginX(5))
-					txt(e.name+" on "+e.to.Machine+". "+e.words, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+					Style(s.Direction(s.Horizontal), s.Align(s.Start), s.Gap(12), s.Padding(12), s.MinHeight(52), s.Radius(12)).Children(func() {
+					Icon("circle-alert", 20, tone.Need).Style(s.MarginTop(1))
+					txt(e.name+" on "+e.to.Machine+". "+e.words, font.Line, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+					Icon("chevron-right", 16, tone.Text3).Style(s.MarginTop(2))
 				})
 			})
 		})
@@ -170,8 +180,17 @@ func (a *App) noticeEntries(rows []Row) []entry {
 	return out
 }
 
+func (a *App) compactAgents() bool {
+	n := len(questions(a.inbox.Get()))
+	return !a.hasList() && n > 0 && (a.scale() >= hugeText || n > 2)
+}
+
 func (a *App) questionWords() string {
-	switch n := len(questions(a.inbox.Get())); n {
+	n := len(questions(a.inbox.Get()))
+	if a.scale() >= hugeText && a.compactAgents() && a.width() < 420 {
+		return plural(n, "asks", "ask")
+	}
+	switch n {
 	case 0:
 		return "No questions"
 	case 1:
@@ -182,22 +201,89 @@ func (a *App) questionWords() string {
 }
 
 func (a *App) homeNeedsYou() {
-	a.homePage(a.questionWords, func() string {
-		b := a.inbox.Get()
-		if a.scale() >= hugeText && len(questions(b)) > 0 {
-			return ""
-		}
-		if a.scale() >= largeText {
-			return strings.NewReplacer(", ", ", ", " ", "\u00a0").Replace(homeLine(b))
-		}
-		return homeLine(b)
-	}, nil, func() {
+	open := ui.NewSignal(false)
+	a.homePage(a.questionWords, open, nil, func() {
 		a.homeQuestions("")
+		ui.Show(func() bool { return a.reach.Get() != reachLost && !a.compactAgents() }, func() {
+			a.agentSummary(open)
+		})
+		a.notifyOffer()
 		a.homeAgents("Stopped", func(b Inbox) []Row { return b.Failed })
 		a.homeAgents("At work", func(b Inbox) []Row { return b.Working })
 		a.homeAgents("Finished", func(b Inbox) []Row { return b.Done })
 		a.homeAgents("Ready for work", func(b Inbox) []Row { return b.Ready })
 		a.homeAgents("Snoozed", func(b Inbox) []Row { return b.Snoozed })
 		a.homeNotices()
+	})
+	a.agentSheet(open)
+}
+
+func (a *App) agentSummary(open *ui.Signal[bool]) {
+	words := ui.NewMemo(func() string {
+		b := a.inbox.Get()
+		width := a.width()
+		if a.hasList() {
+			width = a.listWidth()
+		}
+		if width < 380*a.scale() {
+			return strings.NewReplacer(", ", ", ", " ", "\u00a0").Replace(homeLine(b))
+		}
+		return homeLine(b)
+	})
+	tap("Show agents", func() { open.Set(true) }).Expanded(open.Get).Style(
+		s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Radius(12),
+		s.Background(tone.Fill), s.Padding(4, 12), s.MarginTop(func() float32 {
+			if len(questions(a.inbox.Get())) == 0 {
+				return 0
+			}
+			return 8
+		}),
+	).Children(func() {
+		Icon("users", 20, tone.Text2)
+		txt(words.Get, font.Line, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), tabular)
+		Icon("chevron-right", 16, tone.Text2)
+	})
+}
+
+func (a *App) agentSheet(open *ui.Signal[bool]) {
+	a.sheet(open, "Agents", 0.92, func() {
+		show := func(e entry) {
+			tap(e.name+", "+e.where, func() {
+				open.Set(false)
+				a.Open(e.to, a.isWide())
+			}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.MinHeight(64), s.PaddingY(8)).Children(func() {
+				tile(e.harness, 32, e.lamp, tone.Sheet)
+				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+					line(e.name, font.Name, tone.Text).TruncateMiddle()
+					line(e.where, font.Line, tone.Text2)
+				})
+				txt(func() string {
+					a.clock.Get()
+					return Age(a.now(), e.since, e.timer)
+				}, font.Small, tone.Text3).Style(tabular, s.NoWrap(true))
+			})
+		}
+		group := func(label string, pick func(Inbox) []Row) {
+			rows := ui.NewMemoFunc(func() []entry {
+				list := pick(a.inbox.Get())
+				out := make([]entry, len(list))
+				for i, r := range list {
+					out[i] = entryOf(r)
+				}
+				return out
+			}, equalEntries)
+			ui.Show(func() bool { return len(rows.Get()) > 0 }, func() {
+				column().Children(func() {
+					section(label, func() string { return itoa(len(rows.Get())) }).Style(s.Padding(0))
+					ui.For(rows, func(e entry) string { return e.key }, show)
+				})
+			})
+		}
+		group("Needs you", questions)
+		group("Stopped", func(b Inbox) []Row { return b.Failed })
+		group("At work", func(b Inbox) []Row { return b.Working })
+		group("Finished", func(b Inbox) []Row { return b.Done })
+		group("Ready for work", func(b Inbox) []Row { return b.Ready })
+		group("Snoozed", func(b Inbox) []Row { return b.Snoozed })
 	})
 }

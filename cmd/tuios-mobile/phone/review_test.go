@@ -468,6 +468,19 @@ func TestTheNoteStaysOverTheKeyboard(t *testing.T) {
 	}
 }
 
+func TestSaveNoteClearsTheKeyboardAfterTextGrows(t *testing.T) {
+	const path = "internal/auth/token.go"
+	r := openReview(t, aPhone, 0, phonetest.Added(path, 38, 45))
+	r.press(r.line(path, 40))
+	r.Type(strings.Repeat("Keep this line. ", 12))
+	r.SetInsets(aPhone.top, 0, 336, 0)
+	r.settle()
+	r.sees(path)
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.settle()
+	r.over(aPhone.h-336, "Note", "Discard", "Save note")
+}
+
 // TestACrashWhileSendingSendsOnce: when the app stops after it kept the message
 // and before it removed the notes, the notes do not come back.
 func TestACrashWhileSendingSendsOnce(t *testing.T) {
@@ -550,5 +563,43 @@ func TestNotesFollowARenamedMachine(t *testing.T) {
 	move := phone.RenamedKey("devbox", "desk")
 	if got := move("devbox\x00api\x00w6\x000"); got != "desk\x00api\x00w6\x000" {
 		t.Errorf("the notes are at %q", got)
+	}
+}
+
+func TestReviewShowsTheSelectedFile(t *testing.T) {
+	for _, d := range []device{aSmallPhone, aPhone, aTablet} {
+		t.Run(d.name, func(t *testing.T) {
+			r := openReview(t, d, 0, twelve()...)
+			if d == aSmallPhone {
+				r.SetPreferences(ui.Preferences{TextScale: 2})
+				r.settle()
+			}
+			r.press("Next file")
+			if d != aTablet {
+				r.sees("2 of 12")
+				r.press("Files")
+			}
+			first, ok := r.AccessByRole(ui.RoleButton, "pkg/file01.go")
+			second, found := r.AccessByRole(ui.RoleButton, "pkg/file02.go")
+			if !ok || !found || first.Selected || !second.Selected || second.Bounds.H < 44 {
+				t.Errorf("First file selected %v. Second file selected %v at %v.", first.Selected, second.Selected, second.Bounds)
+			}
+		})
+	}
+}
+
+func TestReviewKeepsTheCodeLineHeight(t *testing.T) {
+	for _, d := range []device{aSmallPhone, aPhone, aTablet} {
+		r := openReview(t, d, 0, phonetest.Added("a", 1, 30))
+		for _, scale := range []float32{1, 2} {
+			r.SetPreferences(ui.Preferences{TextScale: scale})
+			r.settle()
+			top := r.box("Added line 1: text 1 of a")
+			next := r.box("Added line 2: text 2 of a")
+			want := 20*scale + 2
+			if top.H != want || next.H != want || next.Y != top.Y+top.H {
+				t.Errorf("%s at %g, first two lines at %v and %v. Each needs %g points.", d.name, scale, top, next, want)
+			}
+		}
 	}
 }

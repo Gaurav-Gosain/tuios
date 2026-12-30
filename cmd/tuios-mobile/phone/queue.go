@@ -11,7 +11,6 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
-	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -330,8 +329,8 @@ func (a *App) waitingRows(t *talk) {
 	}, func() {
 		opensLine(count, t.waits, func() {
 			ui.Show(func() bool { return slices.ContainsFunc(list.Get(), func(w waiting) bool { return w.asks }) }, needDot)
-			txt(count, font.Line, tone.Text).Style(s.SingleLine(true), s.NoShrink(true))
-			txt(about, font.Line, tone.Text2).Style(s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+			txt(count, font.Line, tone.Text).Style(s.SingleLine(true), s.MinWidth(0), s.FontWeight(500), tabular)
+			txt(about, font.Small, tone.Text2).Style(s.SingleLine(true), s.Grow(1), s.Basis(0), s.MinWidth(0), s.TextAlign(s.Start), tabular)
 		})
 	})
 }
@@ -358,35 +357,37 @@ func (a *App) waitsPanel(t *talk) {
 }
 
 func (a *App) waitingRow(t *talk, w waiting) {
-	column(s.NoShrink(true), s.Padding(16, 8, 8, 16), s.Gap(4), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well)).Children(func() {
+	column(s.NoShrink(true), s.Padding(16, 8, 8, 16), s.Gap(8), s.Radius(16), s.Background(tone.Well)).Children(func() {
 		if w.pictures > 0 {
 			txt(plural(w.pictures, "picture", "pictures"), font.Small, tone.Text2)
 		}
 		if w.files != "" {
-			line(w.files, font.Small, tone.Text2)
+			line(w.files, font.Line, tone.Text).Style(s.FontWeight(500))
 		}
 		if w.text != "" {
 			fg := tone.Text
 			if w.old {
 				fg = tone.Text2
 			}
-			txt(w.text, font.Line, fg).Style(s.MaxLines(3), s.PaddingRight(4))
+			txt(w.text, font.Body, fg).Style(s.MaxLines(3), s.PaddingRight(8))
 		}
 		why := func() {
 			row(s.Gap(8), s.Align(s.Start), s.Grow(1), s.Basis(0), s.MinWidth(150)).Children(func() {
+				ink := tone.Text2
 				if w.asks {
-					ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.MarginTop(5), s.Background(tone.Need))
+					ink = tone.Text
+					Icon("circle-alert", 20, tone.Need)
 				}
-				txt(w.why, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+				txt(w.why, font.Line, ink).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 			})
 		}
 		if w.still {
 			row(s.Padding(6, 4, 12, 0)).Children(why)
 			return
 		}
-		row(s.Gap(4), s.Wrap(true), s.Justify(s.End)).Children(func() {
+		row(s.Gap(8), s.Wrap(true), s.Justify(s.End)).Children(func() {
 			why()
-			row(s.Gap(4), s.Wrap(true), s.Justify(s.End), s.MaxWidth(s.Percent(100))).Children(func() {
+			row(s.Gap(8), s.Wrap(true), s.Justify(s.End), s.MaxWidth(s.Percent(100))).Children(func() {
 				do := func(word string, k look, fn func()) {
 					button(word, k, fn).Label(word+": "+oneLine(cmp.Or(w.text, w.files), 80)).Style(s.MinHeight(touch), s.Padding(8, 14))
 				}

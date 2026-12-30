@@ -9,41 +9,42 @@ import (
 )
 
 var (
-	pressIn     = ui.Animation{Duration: 70 * time.Millisecond, Ease: ui.EaseOut}
-	pressOut    = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond, Bounce: 0.25}}
-	sheetSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 380 * time.Millisecond}}
-	overSpring  = ui.Animation{Spring: ui.SpringOptions{Duration: 250 * time.Millisecond, Bounce: 0.1}}
-	rowSpring   = ui.Animation{Spring: ui.SpringOptions{Duration: 340 * time.Millisecond}}
+	pressIn     = ui.Animation{Duration: 60 * time.Millisecond, Ease: ui.EaseOut}
+	pressOut    = ui.Animation{Spring: ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.06}}
+	sheetSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond}}
+	overSpring  = ui.Animation{Spring: ui.SpringOptions{Duration: 200 * time.Millisecond}}
+	rowSpring   = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond}}
 	paneTime    = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
 	boardTime   = ui.Animation{Duration: 260 * time.Millisecond, Ease: ui.EaseOut}
-	pageSpring  = ui.Animation{Spring: ui.SpringOptions{Duration: 400 * time.Millisecond}}
+	pageSpring  = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond}}
 	quick       = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut, NonMotion: true}
 )
 
-const outTime = 130 * time.Millisecond
+const outTime = 120 * time.Millisecond
 
 var (
 	overMove  = &ui.Transition{Animation: overSpring, Opacity: true, Pose: true, ExitDuration: outTime, ExitEase: ui.EaseOut}
-	rowMove   = &ui.Transition{Animation: rowSpring, Opacity: true, ExitDuration: 200 * time.Millisecond, ExitEase: ui.EaseOut}
-	orderMove = &ui.Transition{Animation: rowSpring, Opacity: true, Position: true, ExitDuration: 200 * time.Millisecond, ExitEase: ui.EaseOut}
+	rowMove   = &ui.Transition{Animation: rowSpring, Opacity: true, ExitDuration: outTime, ExitEase: ui.EaseOut}
+	orderMove = &ui.Transition{Animation: rowSpring, Opacity: true, Position: true, ExitDuration: outTime, ExitEase: ui.EaseOut}
 	placeMove = &ui.Transition{Animation: paneTime, Position: true, Size: true, Opacity: true, Pose: true}
 	colorMove = &ui.Transition{Animation: quick, Colors: true, Opacity: true}
 )
 
 func rises() s.Attr {
-	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Y(24), s.Scale(0.96)), s.Exit(s.Opacity(0), s.Y(12)))
+	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Y(12)), s.Exit(s.Opacity(0), s.Y(6)))
 }
 
 func grows() s.Attr {
-	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Scale(0.93)), s.Exit(s.Opacity(0), s.Scale(0.93)))
+	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Scale(0.98)), s.Exit(s.Opacity(0), s.Scale(0.98)))
 }
 
 func (a *App) comesFrom(size ui.Size) s.Attr {
 	var dx, dy float32
 	if at := a.touched; at != (ui.Point{}) {
-		dx, dy = (at.X-size.Width/2)*0.16, (at.Y-size.Height/2)*0.16
+		shift := func(v float32) float32 { return min(12, max(-12, v*0.06)) }
+		dx, dy = shift(at.X-size.Width/2), shift(at.Y-size.Height/2)
 	}
-	return s.Of(ui.Animate(overMove), s.Enter(s.Scale(0.93), s.X(dx), s.Y(dy)), s.Exit(s.Opacity(0), s.Scale(0.96)))
+	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Scale(0.98), s.X(dx), s.Y(dy)), s.Exit(s.Opacity(0), s.Scale(0.98)))
 }
 
 func flows() s.Attr { return flowsBy(rowMove) }

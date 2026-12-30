@@ -15,12 +15,12 @@ import (
 const wellLines = 12
 
 func panel(content func()) ui.Element {
-	return column(s.Margin(0, 0, 10, stepIndent), s.Radius(14), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
+	return column(s.Margin(4, 0, 12, 0), s.Radius(16), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
 }
 
 func wideText(content func()) {
 	withMark(ui.Column().Style(columnStyle, s.Overflow(s.ScrollX)), MarkWide).Children(func() {
-		ui.Column().Style(columnStyle, s.NoShrink(true), s.MinWidth(s.Percent(100)), s.PaddingY(12)).Selectable().Children(content)
+		ui.Column().Style(columnStyle, s.NoShrink(true), s.MinWidth(s.Percent(100)), s.Padding(12, 0, 16, 0)).Selectable().Children(content)
 	})
 }
 
@@ -28,16 +28,16 @@ func block(words string, content func()) {
 	readsAs(column(columnStyle), words).Children(func() { wideText(content) })
 }
 
-func wellFoot(left string, right func()) (words ui.Element) {
+func wellFoot[V ui.StringValue](left V, right func()) (words ui.Element) {
 	row(s.Wrap(true), s.Justify(s.End), s.MinHeight(touch), s.PaddingLeft(16), s.PaddingRight(4), s.Background(tone.Fill)).Children(func() {
-		words = line(left, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), tabular)
+		words = pathLine(left, font.Small, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), tabular)
 		right()
 	})
 	return words
 }
 
-func wellButton(label string, fn func()) {
-	tap(label, fn).Style(s.PaddingX(12), s.Radius(12), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+func wellButton(label string, fn func()) ui.Element {
+	return tap(label, fn).Style(s.PaddingX(12), s.Radius(12), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 		txt(label, font.Section, tone.Text)
 	})
 }
@@ -61,7 +61,7 @@ func (a *App) liveWell(st *appui.Step, w said) {
 func commandLines(cmd string, most int) {
 	lines := commandSpans(cmd)
 	for i, l := range lines[:min(most, len(lines))] {
-		coded(prompted(i, l), fontCode).Style(s.NoWrap(true), s.PaddingX(16), s.MinHeight(fontCode.Line))
+		coded(prompted(i, l), font.Command).Style(s.NoWrap(true), s.PaddingX(16), s.MinHeight(font.Command.Line))
 	}
 }
 
@@ -118,7 +118,13 @@ func (a *App) stepWell(t *talk, key string, at *talkRow) {
 					}
 				}
 			})
-			wellFoot(stepFile(st), func() { wellButton("Review", full) }).AccessHidden(true)
+			file := stepFile(st)
+			wellFoot(func() string {
+				if a.scale() >= largeText && fewLetters(t.page().Width, a.scale()) {
+					return path.Base(file)
+				}
+				return file
+			}, func() { wellButton("Review", full).Description(file) }).AccessHidden(true)
 		})
 	case act == transcriptview.ActionRead && len(at.steps) > 1:
 		panel(func() {

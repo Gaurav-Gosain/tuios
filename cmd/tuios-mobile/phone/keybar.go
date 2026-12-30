@@ -18,20 +18,18 @@ import (
 )
 
 const (
-	panelEdge   = 8
-	panelTop    = 4
-	panelUnder  = 6
-	panelCorner = 22
+	panelEdge   = margin
+	panelTop    = 8
+	panelUnder  = 0
+	panelCorner = 16
 	keysInRow   = 7
-	keyLeast    = 29
-	keyNamed    = 48
 	keyRoomy    = 56
 	keySide     = 3
-	stopApart   = 6
+	stopApart   = 8
 	keySmall    = 10.5
-	keyCorner   = 16
+	keyCorner   = 8
 	keyGrows    = 1.25
-	pageDot     = 5
+	pageDot     = 4
 	dotRoom     = 8
 	lockWithin  = 400 * time.Millisecond
 	arrowStep   = 55 * time.Millisecond
@@ -167,18 +165,18 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(s.Percent(100)), s.Height(func() s.Length { return s.Px(b.safe.Get().Bottom) }), s.Background(b.ground))
 		})
 		panel := ui.Box().PassThrough(true)
-		keys := row(s.NoShrink(true), s.PaddingX(panelTop))
+		keys := row(s.NoShrink(true), s.Align(s.Stretch))
 		b.size = keys.Size()
 		b.pages = ui.NewMemo(b.paged)
 		keys.Style(s.MinHeight(func() float32 {
-			if singleLineInput() {
-				return touch + b.dotRoom()
+			if b.pages.Get().paired {
+				return 2*touch + b.dotRoom()
 			}
-			return appui.KeyBarHeight + b.dotRoom()
+			return touch + b.dotRoom()
 		}), s.PaddingBottom(b.dotRoom))
 		b.box = ui.NewMemo(func() trayBox { return b.plan(a.term.bar.tray.Get()) })
 		b.grow = ui.AnimateTo(func() float32 { return b.box.Get().h }, overSpring).Get
-		panel.Style(s.Position(s.Absolute), s.Left(panelEdge), s.Right(panelEdge), s.Bottom(panelUnder), s.Top(func() float32 { return panelTop - b.grow() }), s.Radius(panelCorner), raisedStyle)
+		panel.Style(s.Position(s.Absolute), s.Left(panelEdge), s.Right(panelEdge), s.Bottom(panelUnder), s.Top(func() float32 { return panelTop - b.grow() }), s.Radius(panelCorner), s.Background(tone.Raised))
 		b.shows = ui.NewSignal(ui.Untrack(b.box.Get))
 		ui.Watch(b.box.Get, func(n, _ trayBox) {
 			if n.kind != kindShut {
@@ -190,7 +188,12 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 		ui.Watch(func() float32 { return b.size.Get().Height + panelTop + panelUnder }, func(h, _ float32) { b.takes(func(n *barSize) { n.keys = h }) })
 		ui.OnCleanup(func() { b.takes(func(n *barSize) { n.keys = 0 }) })
 		keys.Children(b.parts)
-		ui.DynamicOn(func() int { return b.pages.Get().count }, b.dots)
+		ui.DynamicOn(func() int {
+			if b.dotRoom() == 0 {
+				return 0
+			}
+			return b.pages.Get().count
+		}, b.dots)
 	})
 }
 
@@ -209,7 +212,10 @@ func (b *barView) ground() s.Color {
 	return tone.Pane
 }
 
-func (b *barView) roomy() bool { return !singleLineInput() && b.keyWidth() >= keyNamed }
+func (b *barView) roomy() bool {
+	n := b.pages.Get()
+	return !singleLineInput() && !n.paired && b.room() >= float32(n.per+n.fixed())*keyRoomy+80
+}
 
 func (b *barView) health() paneHealth {
 	b.a.on()
@@ -230,33 +236,39 @@ func (b *barView) steers() bool {
 	return steers(b.agent())
 }
 
-func (b *barView) barKeys() []termview.BarKey {
-	b.a.on()
-	keys := b.a.barOrder()
-	if !b.steers() {
-		return keys
-	}
-	own := []termview.BarKey{{Entry: modeEntry}}
-	if ag := b.agent(); ag != nil && ag.State == dc.AgentWorking {
-		own = slices.Insert(own, 0, termview.BarKey{Entry: stopEntry})
-	}
-	return slices.Insert(keys, min(keysInRow, len(keys)), own...)
+type keyPages struct {
+	paired, mode, working, arrows bool
+	per, count                    int
+	entries                       string
 }
 
-type keyPages struct {
-	per, count int
-	entries    string
+func (n keyPages) fixed() int {
+	if n.paired {
+		if n.mode {
+			return 2
+		}
+		return 1
+	}
+	if n.working {
+		return 4
+	}
+	if n.mode {
+		return 3
+	}
+	return 2
 }
+
+func (n keyPages) grid() bool { return n.paired && n.count > 1 }
 
 func pagesFor(n int, width float32) (per, count int) {
-	per = max(keysInRow, int(width/keyRoomy)-2)
-	count = (n + per - 1) / per
-	if count > 1 {
-		if more := (n + count - 2) / (count - 1); width/float32(more+2) >= keyLeast {
-			per, count = more, count-1
-		}
+	per = min(n, max(1, int(width/touch)-2))
+	if per == 0 {
+		return 0, 0
 	}
-	return min(per, n), count
+	if per < n && per > keysInRow {
+		per = min(per, max(keysInRow, n-4))
+	}
+	return per, (n + per - 1) / per
 }
 
 func (b *barView) room() float32 {
@@ -264,7 +276,7 @@ func (b *barView) room() float32 {
 	if w == 0 && !b.a.wide() {
 		w = b.win.Get().Width - 2*panelEdge
 	}
-	return w - 2*panelTop - b.pendingWidth()
+	return w - b.pendingWidth()
 }
 
 func (b *barView) keyWidth() float32 {
@@ -272,27 +284,40 @@ func (b *barView) keyWidth() float32 {
 	if n.per == 0 {
 		return touch
 	}
-	return min(b.room()/float32(n.per+2), keyRoomy)
-}
-
-func (b *barView) keyLeast() float32 {
-	w := b.keyWidth()
-	if w >= touch {
-		return touch
+	if n.paired {
+		return max(touch, (b.room()-stopApart-1)/float32((n.per+1)/2+n.fixed()))
 	}
-	return w * 0.8
+	return min(max(touch, b.room()/float32(n.per+n.fixed())), keyRoomy)
 }
 
 func (b *barView) paged() keyPages {
-	var names []string
-	for _, k := range b.barKeys() {
-		names = append(names, k.Entry)
-	}
-	if b.room() <= 0 || len(names) == 0 {
+	b.a.on()
+	keys, w := b.a.barOrder(), b.room()
+	if w <= 0 || len(keys) == 0 {
 		return keyPages{}
 	}
-	per, count := pagesFor(len(names), b.room())
-	return keyPages{per, count, strings.Join(names, " ")}
+	ag := b.agent()
+	n := keyPages{mode: steers(ag)}
+	n.working = n.mode && ag != nil && ag.State == dc.AgentWorking
+	var names []string
+	for _, k := range keys {
+		names = append(names, k.Entry)
+	}
+	n.entries = strings.Join(names, " ")
+	slots := int(w/touch) - n.fixed()
+	if slots < keysInRow+1 && !singleLineInput() && !(b.a.keyboardUp() && b.health().late > 0) {
+		n.paired = true
+		cols := int((w-stopApart-1)/touch) - n.fixed()
+		if cols >= 2 {
+			n.per = min(keysInRow, 2*cols-1, len(keys))
+			n.arrows = slices.Equal(names[:n.per], firstKeys)
+			n.count = (len(keys) + n.per - 1) / n.per
+			return n
+		}
+		n.paired = false
+	}
+	n.per, n.count = pagesFor(len(keys), w-float32(n.fixed()-2)*touch)
+	return n
 }
 
 func (b *barView) pendingWidth() float32 {
@@ -313,21 +338,27 @@ func (b *barView) parts() {
 			v.pendingButton(true).Style(s.Width(b.pendingWidth))
 		}
 	})
-	ui.Box().Style(columnStyle, s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(touch), s.Position(s.Relative)).Children(func() {
-		ui.DynamicOn(b.pages.Get, func(n keyPages) {
-			if n.per == 0 {
-				return
-			}
-			keys := ui.Untrack(b.barKeys)
+	ui.DynamicOn(b.pages.Get, func(n keyPages) {
+		if n.per == 0 {
+			return
+		}
+		keys := ui.Untrack(b.a.barOrder)
+		ui.Box().Style(columnStyle, s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(touch), s.Position(s.Relative)).Children(func() {
 			page := func(i int) {
-				size := b.fits(keys[i*n.per : min((i+1)*n.per, len(keys))])
+				group := keys[:n.per]
+				if i > 0 {
+					rest := keys[n.per:]
+					start := (i - 1) * len(rest) / (n.count - 1)
+					group = rest[start : i*len(rest)/(n.count-1)]
+				}
+				size := b.fits(group)
+				if n.paired {
+					b.pairs(group, i, n, size)
+					return
+				}
 				row(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					for j := i * n.per; j < (i+1)*n.per; j++ {
-						if j < len(keys) {
-							b.key(keys[j], size)
-							continue
-						}
-						ui.Box().Style(s.Grow(1), s.MinWidth(b.keyLeast))
+					for _, k := range group {
+						b.key(k, size)
 					}
 				})
 			}
@@ -337,13 +368,91 @@ func (b *barView) parts() {
 			}
 			withMark(mobile.PageView(b.page, n.count, page), MarkPages)
 		})
+		if n.mode {
+			mode := termview.BarKey{Entry: modeEntry}
+			size := b.fits([]termview.BarKey{mode})
+			drawMode := func() {
+				b.face("Mode", never, func() { b.a.nextMode(b.route()) }, func() { b.word("Mode", never, size) })
+			}
+			if n.paired {
+				column(s.Width(func() float32 { return b.keyWidth() + 1 }), s.NoShrink(true)).Children(func() {
+					row(s.Height(touch), s.PaddingRight(1)).Children(func() {
+						if n.working {
+							b.stopKey()
+						}
+					})
+					row(s.Height(touch), s.PaddingLeft(1)).Children(drawMode)
+				})
+			} else {
+				if n.working {
+					b.stopKey().Style(s.Grow(0), s.Basis(s.Auto), s.MinWidth(b.keyWidth), s.NoShrink(true))
+				}
+				column(s.Width(b.keyWidth), s.NoShrink(true)).Children(drawMode)
+			}
+		}
+		if n.paired {
+			column(s.Width(b.keyWidth), s.NoShrink(true)).Children(func() { b.actionsKey(); b.keyboardKey() })
+		} else {
+			b.actionsKey()
+			b.keyboardKey()
+		}
 	})
-	b.actionsKey()
-	b.keyboardKey()
+}
+
+func (b *barView) pairs(keys []termview.BarKey, page int, n keyPages, size func() float32) {
+	cols := (n.per + 1) / 2
+	column(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		for j := range 2 {
+			pad := float32(j)
+			if page > 0 {
+				pad += 2
+			}
+			row(s.Height(touch), s.Align(s.Stretch), s.PaddingLeft(pad), s.PaddingRight(stopApart-pad)).Children(func() {
+				for i := range cols {
+					line := j
+					if n.arrows && i == cols-1 {
+						line = 1 - j
+					}
+					k := 2*i + line
+					if page > 0 {
+						k = cols*line + i
+					}
+					switch {
+					case k < len(keys):
+						b.key(keys[k], size)
+					case n.grid() && k == n.per:
+						b.pageKey(page, n.count)
+					default:
+						ui.Box().Style(s.Grow(1), s.Basis(0))
+					}
+				}
+			})
+		}
+	})
+}
+
+func (b *barView) pageKey(page, count int) {
+	name := "Next key page"
+	if count == 2 && page == 1 {
+		name = "Previous key page"
+	}
+	b.face(name, never, func() { b.page.Set((page + 1) % count) }, func() {
+		if count > 3 {
+			txt(itoa(page+1)+" / "+itoa(count), font.Small, tone.Text).Style(s.FontSize(12), tabular, s.NoWrap(true))
+			return
+		}
+		for i := range count {
+			w, ink := float32(pageDot), tone.Text3
+			if i == page {
+				w, ink = 12, tone.Accent
+			}
+			ui.Box().Style(s.Width(w), s.Height(4), s.Radius(2), s.Background(ink))
+		}
+	})
 }
 
 func (b *barView) dotRoom() float32 {
-	if b.pages.Get().count > 1 {
+	if n := b.pages.Get(); n.count > 1 && !n.grid() {
 		return dotRoom
 	}
 	return 0
@@ -353,11 +462,11 @@ func (b *barView) dots(count int) {
 	if count < 2 {
 		return
 	}
-	row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(panelUnder+5), s.Justify(s.Center), s.Gap(pageDot+1)).PassThrough(true).AccessHidden(true).Children(func() {
+	row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(panelUnder+1), s.Justify(s.Center), s.Gap(4)).PassThrough(true).AccessHidden(true).Children(func() {
 		for i := range count {
 			ui.Box().Style(s.Size(s.Px(pageDot)), s.Radius(pageDot/2), ui.Animate(colorMove), s.Background(func() s.Color {
 				if min(b.page.Get(), count-1) == i {
-					return tone.Text2
+					return tone.Accent
 				}
 				return tone.Fill2
 			}))
@@ -421,22 +530,25 @@ func (b *barView) moreOf(el ui.Element, entry string) {
 var keyFont = appui.Font{Size: font.Line.Size, Line: font.Line.Line, Weight: font.Button.Weight}
 
 func (b *barView) face(label string, on func() bool, fn, body func()) ui.Element {
-	return b.look(tap(label, fn), on, body)
+	return b.look(tap(label, fn), 2, on, body)
 }
 
-func (b *barView) look(key ui.Element, on func() bool, body func()) ui.Element {
-	return key.KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(7), s.Grow(1), s.Basis(s.Auto), s.NoShrink(true), s.MinWidth(b.keyLeast), s.PaddingX(keySide), s.MinHeight(touch), s.Radius(keyCorner), pressStyle, s.Background(func() s.Color {
-		if on() {
-			return tone.Fill2
-		}
-		return s.Transparent
-	})).Children(body)
+func (b *barView) look(key ui.Element, inset float32, on func() bool, body func()) ui.Element {
+	return key.KeepFocus().Style(s.Position(s.Relative), s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Grow(1), s.Basis(0), s.MinWidth(touch), s.PaddingX(keySide), s.MinHeight(touch), s.Radius(keyCorner)).Children(func() {
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(inset), s.Right(2), s.Top(2), s.Bottom(2), s.Radius(keyCorner), ui.Animate(colorMove), s.Background(func() s.Color {
+			if on() {
+				return tone.PrimBg
+			}
+			return tone.Fill
+		}))
+		body()
+	})
 }
 
 func keyInk(on func() bool) func() s.Color {
 	return func() s.Color {
 		if on() {
-			return tone.Accent
+			return tone.PrimFg
 		}
 		return tone.Text
 	}
@@ -453,22 +565,14 @@ var signs = map[string]string{
 
 func (b *barView) fits(keys []termview.BarKey) func() float32 {
 	return ui.NewMemo(func() float32 {
-		size, room := b.keySize(), b.keyWidth()*float32(b.pages.Get().per)
-		for ; size > keySmall; size -= 0.5 {
-			need := float32(0)
-			for _, k := range keys {
-				wide := b.signSize()
-				if signs[k.Entry] == "" {
-					wide = ui.ShapeText(barLabel(k), s.Of(s.Font(UIFont), s.FontSize(size), s.FontWeight(keyFont.Weight)), 0).Width
-				}
-				if k.Entry == stopEntry {
-					need += touch + stopApart
-					continue
-				}
-				need += max(b.keyLeast(), wide+2*keySide)
+		size := b.keySize()
+		for _, k := range keys {
+			if signs[k.Entry] != "" {
+				continue
 			}
-			if need <= room {
-				break
+			width := ui.ShapeText(barLabel(k), s.Of(s.Font(UIFont), s.FontSize(size), s.FontWeight(keyFont.Weight)), 0).Width
+			if width > b.keyWidth()-8 {
+				size = max(keySmall, size*(b.keyWidth()-8)/width)
 			}
 		}
 		return size
@@ -497,14 +601,11 @@ func (b *barView) key(k termview.BarKey, size func() float32) {
 	case stopEntry:
 		b.stopKey()
 		return
-	case modeEntry:
-		b.face("Mode", never, func() { b.a.nextMode(b.route()) }, func() { b.word("Mode", never, size) })
-		return
 	case actionInbox:
 		b.face(barLabel(k), never, press, func() { b.sign(signs[k.Entry], never) })
 		return
 	case "send:left", "send:up", "send:down", "send:right":
-		b.look(repeats(barLabel(k), arrowStep, press), never, func() { b.sign(signs[k.Entry], never) })
+		b.look(repeats(barLabel(k), arrowStep, press), 2, never, func() { b.sign(signs[k.Entry], never) })
 		return
 	}
 	on := func() bool { return k.Kind == termview.LatchMod && b.health().held&k.Mod != 0 }
@@ -512,8 +613,13 @@ func (b *barView) key(k termview.BarKey, size func() float32) {
 	label := barLabel(k)
 	el := b.face(label, on, press, func() {
 		b.word(label, on, size)
-		ui.Show(locked, func() {
-			ui.Box().Style(s.Position(s.Absolute), s.Left(12), s.Right(12), s.Bottom(7), s.Height(2), s.Radius(1), s.Background(tone.Accent))
+		ui.Show(on, func() {
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Bottom(8), s.Background(tone.PrimFg), s.Dynamic(func() s.Attr {
+				if locked() {
+					return s.Of(s.Left(14), s.Right(14), s.Height(2), s.Radius(1))
+				}
+				return s.Of(s.Left(s.Percent(50)), s.MarginLeft(-2), s.Size(s.Px(4)), s.Radius(2))
+			}))
 		})
 	}).Description(func() string {
 		switch {
@@ -527,11 +633,10 @@ func (b *barView) key(k termview.BarKey, size func() float32) {
 	b.moreOf(el, k.Entry)
 }
 
-func (b *barView) stopKey() {
-	b.face("Stop", never, func() { b.a.stopWork(b.route()) }, func() {
-		b.sign(signs[stopEntry], never)
-		ui.Show(b.roomy, func() { b.word("Stop", never, b.keySize) })
-	}).Style(s.MinWidth(touch), s.MarginLeft(stopApart))
+func (b *barView) stopKey() ui.Element {
+	return b.look(tap("Stop", func() { b.a.stopWork(b.route()) }), 2, never, func() {
+		Icon(signs[stopEntry], 20, tone.Err)
+	})
 }
 
 func repeats(label string, step time.Duration, fn func()) ui.Element {
@@ -577,7 +682,7 @@ func (b *barView) actionsKey() {
 	}, func() {
 		b.sign("layout-grid", on)
 		ui.Show(b.roomy, func() { b.word("Actions", on, b.keySize).Style(s.NoShrink(true)) })
-	}).Style(s.Grow(0), s.NoShrink(true), s.MinWidth(b.keyWidth), s.PaddingLeft(b.wordSide), s.PaddingRight(b.wordSide))
+	}).Style(s.Grow(0), s.Basis(s.Auto), s.NoShrink(true), s.MinWidth(b.keyWidth), s.PaddingLeft(b.wordSide), s.PaddingRight(b.wordSide))
 }
 
 func (b *barView) wordSide() float32 {
@@ -597,7 +702,7 @@ func (b *barView) keyboardKey() {
 			}
 			v.write()
 		}
-	}, func() { b.sign("keyboard", never) }).Style(s.Grow(0), s.NoShrink(true), s.MinWidth(b.keyWidth))
+	}, func() { b.sign("keyboard", never) }).Style(s.Grow(0), s.Basis(s.Auto), s.NoShrink(true), s.MinWidth(b.keyWidth))
 }
 
 func (a *App) viewIn(r Route) *paneView {

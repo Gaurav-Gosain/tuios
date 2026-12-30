@@ -65,20 +65,38 @@ func (a *App) settingActions() []action {
 }
 
 func (a *App) things() []action {
-	var agents, projects, machines []action
+	var projects, machines []action
 	for _, m := range a.snap.Machines {
 		machines = append(machines, action{"Machines", "laptop", m.Name, "", "computer host", func() { a.Open(Route{Kind: routeMachine, Machine: m.Name, Title: m.Name}, false) }})
 		for _, x := range m.State.Sessions {
 			projects = append(projects, action{"Projects", "folder", x.Name, "On " + m.Name, "session", func() { a.Open(Route{Kind: routeSession, Machine: m.Name, Session: x.Name, Title: x.Name}, false) }})
 		}
 	}
+	return slices.Concat(projects, machines)
+}
+
+type searchResult struct {
+	action
+	agent *entry
+}
+
+func (a *App) matchingAgents(q string) []searchResult {
 	b := a.inbox.Get()
-	for _, rows := range [][]Row{questions(b), b.Failed, b.Working, b.Done, b.Ready, b.Snoozed} {
-		for _, r := range rows {
-			agents = append(agents, action{"Your agents", "message-square", r.Name(), meta(r.Session(), r.Machine), "conversation", func() { a.Open(routeOf(r), false) }})
+	var agents []searchResult
+	for _, group := range []struct {
+		state string
+		rows  []Row
+	}{{"Needs you", questions(b)}, {"Stopped", b.Failed}, {"At work", b.Working}, {"Finished", b.Done}, {"Ready", b.Ready}, {"Snoozed", b.Snoozed}} {
+		for _, r := range group.rows {
+			x := action{group: "Your agents", name: r.Name(), line: group.state + " · " + meta(r.Session(), r.Machine), also: "conversation"}
+			if x.match(q) {
+				e := entryOf(r)
+				x.run = func() { a.Open(e.to, false) }
+				agents = append(agents, searchResult{x, &e})
+			}
 		}
 	}
-	return slices.Concat(agents, projects, machines)
+	return agents
 }
 
 func (x action) match(q string) bool {
@@ -93,37 +111,75 @@ func (x action) match(q string) bool {
 
 func (a *App) more() {
 	a.mainWith(mainHead{title: fixed("More"), noSearch: true}, func() {
-		tap("Search all actions", a.goTo(routeActions, "All actions")).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.MinHeight(48), s.MarginTop(8), s.Gap(10), s.PaddingX(16), s.Radius(24), s.Background(tone.Fill)).Children(func() {
-			Icon("search", 19, tone.Text3)
-			txt("Search all actions", font.Body, tone.Text3)
+		tap("Search all actions", a.goTo(routeActions, "All actions")).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.MinHeight(48), s.MarginTop(4), s.Gap(12), s.PaddingX(16), s.Radius(12), s.Background(tone.Fill)).Children(func() {
+			Icon("search", 20, tone.Text2)
+			txt("Search all actions", font.Body, tone.Text2).Style(s.Shrink(1), s.MinWidth(0))
 		})
 		a.whileMore()
 		machines := func() {
-			section("Machines", "")
-			card(a.machineRows)
+			add := a.goTo(routePair, "Add a machine")
+			known := func() bool { a.on(); return len(a.snap.Machines) > 0 }
+			row(s.Wrap(true), s.Justify(s.SpaceBetween), s.PaddingTop(4)).Children(func() {
+				section("Machines", "").Style(s.Padding(0), s.MinHeight(44))
+				ui.Show(known, func() {
+					tap("Add a machine", add).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.MinHeight(48), s.Radius(12), s.MaxWidth(s.Percent(100))).Children(func() {
+						Icon("plus", 18, tone.Accent)
+						txt("Add a machine", font.Line, tone.Accent).Style(s.Shrink(1), s.MinWidth(0), s.FontWeight(600))
+					})
+				})
+			})
+			ui.Show(known, func() { card(a.machineRows) }, func() { button("Add a machine", lookMain, add) })
 		}
 		device := func() {
-			section("This device", "")
+			section("This device", "").Style(s.PaddingTop(16))
 			card(func() {
 				item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
-				item{Icon: "settings-2", Name: fixed("Settings"), Line: fixed("Look, keys and terminal"), Tap: a.goTo(routeSettings, "Settings")}.show()
+				item{Icon: "settings-2", Name: fixed("Settings"), Line: fixed("Look, keys and terminal"), Tap: a.goTo(routeSettings, "Settings")}.show().Style(s.PaddingY(8), s.MinHeight(64))
 			})
 		}
 		work := func() {
-			section("Work", "")
+			section("Work", "").Style(s.PaddingTop(16), s.MinHeight(func() s.Length {
+				if a.lay.Get().Width >= appui.Expanded {
+					return s.Px(52)
+				}
+				return s.Auto
+			}))
+			a.workLinks()
+		}
+		ui.Show(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() {
+			a.columns(func() { machines(); device() }, func() { work(); a.limitsPart() })
+		}, func() {
+			work()
+			machines()
+			device()
+			a.limitsPart()
+		})
+	})
+}
+
+func (a *App) workLinks() {
+	outer := column()
+	across := func() bool { return outer.Size().Get().Width >= 328*a.scale() }
+	outer.Children(func() {
+		ui.Show(across, func() {
+			row(s.Gap(8), s.Align(s.Stretch)).Children(func() {
+				link := func(kind routeKind, name, icon string, note func() string) {
+					tap(func() string { return inWords(name, note()) }, a.goTo(kind, name)).Style(cardStyle, s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4), s.Padding(8, 12, 12, 12), s.Radius(16)).Children(func() {
+						Icon(icon, 22, tone.Accent).Style(s.AlignSelf(s.Start))
+						txt(name, font.Line, tone.Text).Style(s.FontWeight(600))
+						txt(note, font.Small, tone.Text2).Style(tabular)
+					})
+				}
+				link(routeBoard, "Board", "layout-grid", a.boardWords)
+				link(routeFiles, "Files", "folder", fixed("Open or send files"))
+				link(routeTransfers, "Transfers", "arrow-down", a.fs.line)
+			})
+		}, func() {
 			card(func() {
 				item{Icon: "layout-grid", Name: fixed("Board"), Line: a.boardWords, First: true, Tap: a.goTo(routeBoard, "Board")}.show()
 				item{Icon: "folder", Name: fixed("Files"), Line: fixed("Browse, open and send files"), Tap: a.goTo(routeFiles, "Files")}.show()
 				item{Icon: "arrow-down", Name: fixed("Transfers"), Line: a.fs.line, Tap: a.goTo(routeTransfers, "Transfers")}.show()
 			})
-		}
-		ui.Show(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() {
-			a.columns(func() { machines(); device() }, func() { work(); a.limitsPart() })
-		}, func() {
-			machines()
-			work()
-			device()
-			a.limitsPart()
 		})
 	})
 }
@@ -142,20 +198,18 @@ func (a *App) notifyWord() string {
 func (a *App) machineRows() {
 	all := ui.NewSignal(false)
 	many := func() bool { a.on(); return !all.Get() && len(a.snap.Machines) > homeShown }
-	names := a.machineItems(many, func(m Machine) string {
+	a.machineItems(many, func(m Machine) string {
 		a.clock.Get()
 		if seen := a.lastSeen(m); seen != "" && m.NoRoute && !m.SignIn {
 			return seen
 		}
 		return machineWords(m)
 	})
-	ui.Show(func() bool { return len(names.Get()) > 0 }, func() { hairline(52) })
 	ui.Show(many, func() {
+		hairline(48)
 		words := func() string { a.on(); return "Show all " + itoa(len(a.snap.Machines)) + " machines" }
 		item{Icon: "laptop", Name: words, First: true, Tap: func() { all.Set(true) }}.show()
-		hairline(52)
 	})
-	item{Icon: "plus", Name: fixed("Add a machine"), First: true, Tap: a.goTo(routePair, "Add a machine")}.show()
 }
 
 func (a *App) machineItems(many func() bool, words func(Machine) string) *ui.Memo[[]string] {
@@ -182,7 +236,7 @@ func (a *App) machineItems(many func() bool, words func(Machine) string) *ui.Mem
 			Tap: func() { a.Open(Route{Kind: routeMachine, Machine: n, Title: n}, false) }}
 		alone := it
 		alone.First = true
-		a.holdMachine(it.show(), of, func() { alone.show() })
+		a.holdMachine(it.show().Style(s.PaddingY(8), s.MinHeight(64)), of, func() { alone.show() })
 	})
 	return names
 }
@@ -229,58 +283,108 @@ func agentsIn(m Machine) int {
 
 func (a *App) actionsPage() {
 	query := ui.NewSignal("")
-	a.sub(fixed("All actions"), func() {
-		field(query, "Search", "search")
-		find := func() []action {
+	a.smallHead(fixed("All actions"), fixed(""), nil)
+	column(s.Padding(0, margin, 8, margin), s.NoShrink(true)).Children(func() {
+		field(query, "Search", "search").Focus()
+	})
+	a.scroll(false, func() {
+		ui.Show(func() bool { return strings.TrimSpace(query.Get()) == "" }, func() {
+			txt("Find an agent, project, machine or setting.", font.Line, tone.Text2).Style(s.PaddingX(4))
+		})
+		find := func() []searchResult {
 			a.on()
 			q := query.Get()
 			all := a.actions()
+			var results []searchResult
 			if strings.TrimSpace(q) != "" {
+				results = a.matchingAgents(q)
 				all = slices.Concat(a.things(), all, a.settingActions())
 			}
-			return slices.DeleteFunc(all, func(x action) bool { return !x.match(q) })
+			for _, x := range all {
+				if x.match(q) {
+					results = append(results, searchResult{action: x})
+				}
+			}
+			return results
 		}
 		ui.DynamicOn(func() string {
 			var b strings.Builder
 			for _, x := range find() {
 				b.WriteString(x.group + "\x00" + x.name + "\x00" + x.line + "\x01")
+				if e := x.agent; e != nil {
+					b.WriteString(e.key + "\x00" + e.harness + "\x00" + strconv.FormatInt(e.since, 10))
+				}
 			}
 			return b.String()
 		}, func(string) {
-			var groups [][]action
+			var groups [][]searchResult
 			for _, x := range ui.Untrack(find) {
 				if n := len(groups); n > 0 && groups[n-1][0].group == x.group {
 					groups[n-1] = append(groups[n-1], x)
 				} else {
-					groups = append(groups, []action{x})
+					groups = append(groups, []searchResult{x})
 				}
 			}
 			if len(groups) == 0 {
-				txt("Nothing has these words. Try fewer words.", font.Body, tone.Text2).Style(s.PaddingTop(32))
+				column(s.Gap(8), s.PaddingTop(32), s.Align(s.Center)).Role(ui.RoleStatus).Children(func() {
+					Icon("search", 24, tone.Text2)
+					txt("Nothing has these words.", font.Name, tone.Text).Style(s.TextAlign(s.Center))
+					txt("Try part of a name.", font.Line, tone.Text2).Style(s.TextAlign(s.Center))
+				})
 				return
 			}
 			half := (len(groups) + 1) / 2
-			a.columns(func() { actionGroups(groups[:half]) }, func() { actionGroups(groups[half:]) })
+			a.columns(func() { a.actionGroups(groups[:half]) }, func() { a.actionGroups(groups[half:]) })
 		})
 	})
 }
 
 const foundShown = 12
 
-func actionGroups(groups [][]action) {
+func (a *App) actionGroups(groups [][]searchResult) {
 	for _, g := range groups {
 		section(g[0].group, "")
 		card(func() {
-			for i, x := range g[:min(len(g), foundShown)] {
-				it := item{Icon: x.icon, Name: fixed(x.name), First: i == 0, Tap: x.run}
-				if x.line != "" {
-					it.Line = fixed(x.line)
+			show := func(start int, xs []searchResult) {
+				for i, x := range xs {
+					if x.agent != nil {
+						if start+i > 0 {
+							hairline(60)
+						}
+						a.foundAgent(x)
+						continue
+					}
+					it := item{Icon: x.icon, Name: fixed(x.name), First: start+i == 0, Tap: x.run}
+					if x.line != "" {
+						it.Line = fixed(x.line)
+					}
+					it.show()
 				}
-				it.show()
+			}
+			n := min(len(g), foundShown)
+			show(0, g[:n])
+			if n < len(g) {
+				all := ui.NewSignal(false)
+				ui.Show(all, func() { show(n, g[n:]) }, func() {
+					hairline(48)
+					button("Show all "+itoa(len(g)), lookQuiet, func() { all.Set(true) })
+				})
 			}
 		})
-		if more := len(g) - foundShown; more > 0 {
-			txt(strconv.Itoa(more)+" more. Type more of the name.", font.Small, tone.Text3).Style(s.Padding(8, 4))
-		}
 	}
+}
+
+func (a *App) foundAgent(x searchResult) {
+	e := x.agent
+	tap(x.name+", "+x.line, x.run).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.MinHeight(64), s.Padding(8, 16)).Children(func() {
+		tile(e.harness, 32, e.lamp, tone.Raised)
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
+			line(x.name, font.Name, tone.Text).TruncateMiddle()
+			txt(x.line, font.Line, tone.Text2).Style(s.MaxLines(2))
+		})
+		txt(func() string {
+			a.clock.Get()
+			return Age(a.now(), e.since, e.timer)
+		}, font.Small, tone.Text3).Style(tabular, s.NoWrap(true))
+	})
 }

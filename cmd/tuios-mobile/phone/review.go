@@ -784,7 +784,12 @@ func (a *App) keepOldNote(st *reviewState, id string) {
 }
 
 func (a *App) askDeleteNote(st *reviewState, id string) {
-	a.askSure("Delete this note?", "The agent does not get it.", "Delete", func() {
+	n, ok := a.reviewNoteAt(st, id)
+	if !ok {
+		return
+	}
+	detail := noteWords(n.Note) + " in " + n.Path + ".\nThe agent does not get this note."
+	a.askSure("Delete this note?", detail, "Delete", func() {
 		a.soon(func() { a.removeNote(st, id) })
 	})
 }

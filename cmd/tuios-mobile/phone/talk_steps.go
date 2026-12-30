@@ -12,50 +12,50 @@ import (
 )
 
 const (
-	stepSign   = 22
+	stepSign   = 20
 	stepIndent = stepSign + 12
 )
 
 var (
-	fontStep   = appui.Font{Size: 16, Line: 22, Weight: 400}
-	fontResult = appui.Font{Size: 14, Line: 22, Weight: 400}
+	fontStep   = appui.PhoneType.RowLine
+	fontResult = appui.PhoneType.Meta
 	fontCode   = appui.Font{Size: 13, Line: 20, Weight: 400}
 	tabular    = s.FontFeatures("cv11, ss01, tnum")
-	foldStyle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(12), s.MinHeight(touch), s.PaddingX(8), s.MarginX(-8), s.Radius(12))
+	foldStyle  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.Gap(12), s.MinHeight(touch), s.PaddingX(8), s.Radius(12))
 )
 
 func (a *App) turnRow(t *talk, x turn, r ui.ListRow) {
 	r.Element().Role(ui.RoleGroup)
 	top, bottom := float32(0), float32(0)
 	switch x.kind {
+	case rowHelpers:
+		top = 12
 	case rowPrompt:
-		top, bottom = 20, 12
+		top, bottom = 16, 8
 	case rowPicture:
-		top, bottom = 8, 8
+		top, bottom = 0, 8
 	case rowProse:
-		top, bottom = 8, 10
+		top, bottom = 12, 12
 	case rowPlan, rowStop, rowChanged, rowLimit, rowAside:
-		top, bottom = 10, 10
+		top, bottom = 8, 8
 	case rowError:
 		if at := t.at[x.key]; at != nil && !at.fixed {
-			top, bottom = 10, 10
+			top, bottom = 8, 8
 		}
 	}
-	row(s.Justify(s.Center), s.PaddingX(margin)).Children(func() {
-		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxWidth(talkWidth), s.Padding(top, 0, bottom, 0)).Children(func() {
-			switch at := t.at[x.key]; {
-			case x.kind == rowLive:
-				a.workingRow(t)
-			case x.kind == rowHelpers:
-				a.helpersRow(t)
-			case at != nil:
-				a.talkRow(t, x, at)
-			}
-		})
+	column(s.Width(s.Fill), s.AlignSelf(s.Center), s.MaxWidth(talkWidth+2*margin), s.Padding(top, margin, bottom, margin)).Children(func() {
+		switch at := t.at[x.key]; {
+		case x.kind == rowLive:
+			a.workingRow(t)
+		case x.kind == rowHelpers:
+			a.helpersRow(t)
+		case at != nil:
+			a.talkRow(t, x, at, r)
+		}
 	})
 }
 
-func (a *App) talkRow(t *talk, x turn, at *talkRow) {
+func (a *App) talkRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 	e := at.entry
 	switch x.kind {
 	case rowPrompt:
@@ -95,11 +95,11 @@ func (a *App) talkRow(t *talk, x turn, at *talkRow) {
 	case rowStop:
 		txt("You stopped the agent.", font.Small, tone.Text3).Style(s.TextAlign(s.Center))
 	case rowWork:
-		a.workRow(t, x.key, at.work)
+		a.workRow(t, x.key, at.work, r)
 	case rowBefore:
 		a.beforeRow(t, x.key, at)
 	case rowStep:
-		a.stepRow(t, x, at)
+		a.stepRow(t, x, at, r)
 	case rowChanged:
 		a.changedRow(t, x.key, at.work)
 	case rowFoot:
@@ -114,17 +114,45 @@ func signBox(sign func()) {
 
 func foldSign(open func() bool) {
 	signBox(func() {
-		ui.Show(open, func() { Icon("chevron-down", 18, tone.Text3) }, func() { Icon("chevron-right", 18, tone.Text3) })
+		stepChevron(open)
 	})
 }
 
-func (a *App) workRow(t *talk, key string, w *turnWork) {
+var stepMotion = &ui.Transition{Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}, Pose: true, Opacity: true, ExitDuration: 120 * time.Millisecond, ExitEase: ui.EaseOut}
+
+func stepChevron(open func() bool) {
+	Icon("chevron-right", 16, tone.Text3).Style(s.NoShrink(true), s.AlignSelf(s.Center), ui.Animate(stepMotion), s.Rotate(func() float32 {
+		if open() {
+			return 90
+		}
+		return 0
+	}))
+}
+
+func (a *App) revealStep(t *talk, r ui.ListRow) {
+	if t.list == nil || t.bars == nil {
+		return
+	}
+	scale := ui.Untrack(a.scale)
+	in := ui.Untrack(t.bars.room)
+	room := t.list.Bounds().H - in.Top - in.Bottom
+	line := r.Element().Bounds().H
+	detail := 16 + 2*fontCode.Line*scale
+	t.list.Reveal(r.Index(), 0, min(max(room, 0), line+detail+touch+barFade))
+}
+
+func (a *App) workRow(t *talk, key string, w *turnWork, r ui.ListRow) {
 	words := func() said {
 		a.clock.Get()
 		return workSaid(w, a.now())
 	}
 	open := func() bool { a.on(); return t.shows(key) }
-	tap(func() string { return words().String() }, func() { a.folded(t, key) }).Expanded(open).Style(foldStyle).Children(func() {
+	tap(func() string { return words().String() }, func() {
+		a.folded(t, key)
+		if t.shows(key) {
+			a.revealStep(t, r)
+		}
+	}).Expanded(open).Style(foldStyle).Children(func() {
 		foldSign(open)
 		ui.RichText(func() {
 			ui.Text(func() string { return words().verb }).Style(s.FontWeight(600), s.TextColor(tone.Text))
@@ -224,6 +252,9 @@ func faceOfStep(x turn, at *talkRow) stepFace {
 }
 
 func resultText(result string, clr s.Color) ui.Element {
+	if !strings.ContainsAny(result, "+-") {
+		return txt(result, fontResult, clr).Style(tabular)
+	}
 	return ui.RichText(func() {
 		for i, part := range strings.Split(result, " ") {
 			c := clr
@@ -256,7 +287,7 @@ func saidText(w said, strong bool) ui.Element {
 	}).Style(face(fontStep), s.TextAlign(s.Start), shortLine())
 }
 
-func (a *App) stepRow(t *talk, x turn, at *talkRow) {
+func (a *App) stepRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 	key, f := x.key, faceOfStep(x, at)
 	open := func() bool { a.on(); return t.open[key] }
 	can := !x.runs && hasMore(at)
@@ -266,16 +297,38 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow) {
 			label += ", " + more
 		}
 	}
-	style := s.Of(foldStyle, s.Align(s.Start), s.PaddingY(11), s.Background(func() s.Color {
+	fill := s.Transparent
+	switch {
+	case x.runs:
+		fill = tone.Work.Alpha(0.12)
+	case x.waits:
+		fill = tone.Need.Alpha(0.08)
+	case at.steps[len(at.steps)-1].Status == transcriptview.StatusError && !at.fixed:
+		fill = tone.Err.Alpha(0.08)
+	}
+	style := s.Of(foldStyle, s.Gap(10), s.Align(s.Center), s.PaddingY(7), s.Background(func() s.Color {
 		a.on()
 		if t.beside == key && a.wide() {
 			return tone.Fill
 		}
-		return s.Transparent
+		return fill
 	}))
-	content := func() { a.stepLine(x, at, f, open) }
+	if f.why != "" {
+		style = s.Of(style, s.PaddingY(3))
+	}
+	content := func() {
+		a.stepLine(x, at, f, open)
+		if can && f.why == "" {
+			stepChevron(open)
+		}
+	}
 	if can {
-		tap(label, func() { a.unfold(t, key) }).Expanded(open).Style(style).Children(content)
+		tap(label, func() {
+			a.unfold(t, key)
+			if t.open[key] {
+				a.revealStep(t, r)
+			}
+		}).Expanded(open).Style(style).Children(content)
 	} else {
 		st := &at.steps[len(at.steps)-1]
 		readsAs(ui.Row().Style(style), func() string {
@@ -287,7 +340,7 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow) {
 		}).Children(content)
 	}
 	if len(at.images) > 0 {
-		column(s.PaddingLeft(stepIndent), s.PaddingBottom(8)).Children(func() { a.toolPictures(t, at.images, false) })
+		column(s.PaddingBottom(8)).Children(func() { a.toolPictures(t, at.images, false) })
 	}
 	switch {
 	case x.runs:
@@ -298,35 +351,54 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow) {
 			t.live = ""
 			a.settle(&at.steps[len(at.steps)-1], said{})
 		}
-		ui.Show(open, func() { a.stepWell(t, key, at) })
+		ui.Show(open, func() {
+			column(flowsBy(stepMotion), s.Overflow(s.Clip)).Children(func() { a.stepWell(t, key, at) })
+		})
 	}
 }
 
 func (a *App) stepLine(x turn, at *talkRow, f stepFace, open func() bool) {
 	st := &at.steps[len(at.steps)-1]
 	since := st.At * int64(time.Millisecond)
-	signBox(func() {
+	side := func() float32 { return 28 * min(max(a.scale(), 1), 1.5) }
+	row(s.Size(func() s.Length { return s.Px(side()) }), s.NoShrink(true), s.Justify(s.Center), s.Radius(9), s.Background(tone.Fill)).Children(func() {
 		if x.runs {
 			ring(18, tone.Work)
 			return
 		}
-		Icon(stepIcon(st), 20, f.sign)
+		Icon(stepIcon(st), 18, f.sign)
 	})
-	a.stepWords(func() {
-		saidText(f.words, x.runs).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
-	}, func() {
+	words := func() { saidText(f.words, x.runs).Style(s.Grow(1), s.Basis(0), s.MinWidth(0)) }
+	if f.result == "" && f.under == "" && f.why == "" && f.when == 0 && (!x.runs || since <= 0) {
+		words()
+		return
+	}
+	a.stepWords(words, func() {
 		switch {
 		case x.runs && since > 0:
-			txt(func() string { a.clock.Get(); return Age(a.now(), since, true) }, fontResult, tone.Text3).Style(s.NoShrink(true), s.NoWrap(true), tabular, s.TextAlign(s.Start))
+			txt(func() string { a.clock.Get(); return Age(a.now(), since, true) }, fontResult, tone.Text2).Style(s.NoShrink(true), s.NoWrap(true), tabular, s.TextAlign(s.Start))
 		case f.when > 0:
 			txt(func() string { a.clock.Get(); return clockOf(a.now(), f.when) }, fontResult, tone.Text3).Style(s.NoShrink(true), tabular)
 		case f.result != "":
-			resultText(f.result, f.resultClr).Style(s.NoShrink(true), s.TextAlign(s.Start))
+			value := func() {
+				text := resultText(f.result, f.resultClr).Style(s.NoShrink(true), s.TextAlign(s.Start))
+				if st.Status == transcriptview.StatusError && !at.fixed {
+					text.Style(s.FontWeight(600))
+				}
+			}
+			if f.why == "" {
+				value()
+				return
+			}
+			row(s.Gap(12), s.NoShrink(true)).Children(func() {
+				value()
+				stepChevron(open)
+			})
 		}
 	}, func() {
 		if f.why != "" {
 			ui.Show(func() bool { return !open() }, func() {
-				mono(f.why, fontCode, f.sign).Style(shortLine(), s.TextAlign(s.Start))
+				mono(f.why, fontCode, f.sign).Style(s.MaxLines(3), s.TextAlign(s.Start))
 			})
 		}
 		if f.under != "" {
@@ -393,7 +465,7 @@ func (a *App) workingRow(t *talk) {
 		}
 		return "Working"
 	}
-	row(foldStyle).Children(func() {
+	row(foldStyle, s.Background(tone.Work.Alpha(0.12))).Children(func() {
 		signBox(func() { ring(18, tone.Work) })
 		line(words, fontStep, tone.Text).Style(s.FontWeight(600), s.Grow(1), s.Basis(0), s.MinWidth(0))
 	})
@@ -404,27 +476,27 @@ func (a *App) changedRow(t *talk, key string, w *turnWork) {
 	words, result := plural(len(files), "file changed", "files changed"), changedResult(w.steps)
 	says := func() {
 		Icon("file-pen", 20, tone.Text2)
-		readsAs(row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Wrap(true), s.GapX(10)), inWords(words, result)).Children(func() {
-			txt(words, font.Header, tone.Text).Style(tabular)
+		readsAs(row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Wrap(true), s.GapX(8)), inWords(words, result)).Children(func() {
+			txt(words, font.Line, tone.Text).Style(tabular, s.FontWeight(500))
 			if result != "" {
 				resultText(result, tone.Text3)
 			}
 		})
 	}
 	review := func() {
-		tap("Review "+words, func() { a.openStep(t, key) }).Style(s.MinHeight(46), s.PaddingX(18), s.Radius(15), s.Background(tone.Fill2), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		tap("Review "+words, func() { a.openStep(t, key) }).Style(s.MinHeight(44), s.PaddingX(16), s.PaddingY(8), s.Radius(12), s.Background(tone.Fill2), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			txt("Review", font.Header, tone.Text)
 		})
 	}
 	ui.DynamicOn(func() bool { return fewLetters(t.page().Width, a.scale()) }, func(narrow bool) {
 		if narrow {
-			column(raisedStyle, s.Radius(20), s.Padding(14, 14, 14, 14), s.Gap(14)).Children(func() {
+			column(s.Background(tone.Fill), s.Radius(16), s.Padding(12), s.Gap(12)).Children(func() {
 				row(s.Gap(12), s.PaddingX(4)).Children(says)
 				review()
 			})
 			return
 		}
-		row(raisedStyle, s.Radius(20), s.Padding(6, 6, 6, 18), s.Gap(12), s.MinHeight(58)).Children(func() {
+		row(s.Background(tone.Fill), s.Radius(16), s.Padding(4, 4, 4, 16), s.Gap(12), s.MinHeight(52)).Children(func() {
 			says()
 			review()
 		})

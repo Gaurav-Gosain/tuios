@@ -11,8 +11,8 @@ import (
 )
 
 func menuLook(m *ui.Menu) {
-	m.Style(s.Radius(18), s.Padding(6), s.MinWidth(248), raisedStyle, grows())
-	m.ItemStyle(s.MinHeight(46), s.Padding(5, 14), s.Radius(12), s.Font(UIFont), s.FontSize(ui.Untrack(textSize(font.Name)))).HighlightStyle(s.Background(tone.Fill2))
+	m.Style(popupStyle())
+	m.ItemStyle(popupItemStyle()).HighlightStyle(s.Background(tone.Fill2))
 }
 
 func percent(v float32) string { return itoa(int(math.Round(float64(v)*100))) + "%" }

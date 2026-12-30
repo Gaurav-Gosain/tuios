@@ -126,7 +126,7 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		where := fixed(machine + ", " + a.fs.short(machine, path.Dir(r.Path)))
 		if beside {
 			column(s.Padding(16, 20, 0, 20)).Children(func() {
-				line(r.Name, font.Sheet, tone.Text).Role(ui.RoleHeading)
+				pathLine(r.Name, font.Sheet, tone.Text).Role(ui.RoleHeading)
 				pathLine(where, font.Line, tone.Text2)
 			})
 		} else {
@@ -199,6 +199,24 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		v := got.Peek()
 		return v.faceless()
 	}
+	actions := func() {
+		tight := shortFileView()
+		ui.DynamicOn(blind, func(blind bool) {
+			primary, short, secondary := "Send to an agent", "Send", "Save to this device"
+			run, other, icon := send, save, fileSymbol("save", "arrow-down")
+			if blind {
+				primary, short, secondary, run, other, icon = secondary, "Save", primary, save, send, "send-horizontal"
+			}
+			button(func() string {
+				if beside || a.scale() >= largeText || tight() {
+					return short
+				}
+				return primary
+			}, lookMain, run).Label(primary).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Padding(4, 8))
+			iconButton(icon, secondary, other).Style(s.Background(tone.Fill), s.Size(s.Px(52)))
+		})
+		iconButton(fileSymbol("share", "external-link"), "Share", share).Style(s.Background(tone.Fill), s.Size(s.Px(52)))
+	}
 	if beside {
 		size := ui.Current().Size()
 		stacked := func() bool { return a.scale() >= largeText || size.Get().Width < 1000 }
@@ -215,14 +233,14 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		}
 		row(s.Gap(8), s.MinHeight(64), s.Padding(12, 20, 4, 20), s.NoShrink(true)).Children(func() {
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-				line(r.Name, font.Sheet, tone.Text).Role(ui.RoleHeading)
+				pathLine(r.Name, font.Sheet, tone.Text).Role(ui.RoleHeading)
 				line(func() string { _ = got.Err(); ui.IsPending(func() { got.Get() }); return facts() }, font.Line, tone.Text2)
 			})
 			ui.Show(func() bool { return !stacked() }, deeds)
 			iconButton("ellipsis", "More for "+r.Name, menu)
 		})
 		ui.Show(stacked, func() {
-			row(s.Gap(8), s.Wrap(true), s.Padding(4, 20, 8, 20), s.NoShrink(true)).Children(deeds)
+			row(s.Gap(8), s.Padding(4, 12, 8, 12), s.NoShrink(true)).Children(actions)
 		})
 	} else {
 		a.fileHead(fixed(r.Name), facts, func() { iconButton("ellipsis", "More for "+r.Name, menu) })
@@ -235,18 +253,32 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 	changed := func() bool { return change.Peek().patch != "" && change.Err() == nil }
 	ui.Loading(func() {}, func() {
 		ui.Show(func() bool { change.Get(); return changed() || second != "" }, func() {
-			row(s.Gap(8), s.Wrap(true), s.Padding(4, side, 8, side), s.NoShrink(true)).Role(ui.RoleTabList).Children(func() {
-				one := func(name string, f int, more func()) {
-					a.chip(name, more, func() bool { return face.Get() == f }, func() { face.Set(f) })
+			ui.DynamicOn(shortFileView(), func(scroll bool) {
+				tabs := row(s.Gap(4), s.Padding(4, side, 8, side), s.NoShrink(true)).Role(ui.RoleTabList)
+				var at *ui.ScrollState
+				if scroll {
+					at = ui.NewScrollState()
+					withMark(tabs, MarkWide).Style(s.Overflow(s.ScrollX)).Scrollbars(false).TrackScroll(at)
+				} else {
+					tabs.Style(s.Wrap(true))
 				}
-				one(first, faceFile, nil)
-				if second != "" {
-					one(second, faceText, nil)
-				}
-				ui.Show(func() bool { change.Get(); return changed() }, func() {
-					one("Changes", faceChanges, func() {
-						txt(func() string { return "+" + strconv.Itoa(change.Get().added) }, font.Line, tone.Ok)
-						txt(func() string { return "-" + strconv.Itoa(change.Get().taken) }, font.Line, tone.Err)
+				tabs.Children(func() {
+					one := func(name string, f int, more func()) {
+						active := func() bool { return face.Get() == f }
+						tab := a.chip(name, more, active, func() { face.Set(f) })
+						if scroll {
+							inSight(tab, active, at)
+						}
+					}
+					one(first, faceFile, nil)
+					if second != "" {
+						one(second, faceText, nil)
+					}
+					ui.Show(func() bool { change.Get(); return changed() }, func() {
+						one("Changes", faceChanges, func() {
+							txt(func() string { return "+" + strconv.Itoa(change.Get().added) }, font.Line, tone.Ok)
+							txt(func() string { return "-" + strconv.Itoa(change.Get().taken) }, font.Line, tone.Err)
+						})
 					})
 				})
 			})
@@ -315,21 +347,7 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 	}
 	column(s.Padding(8, margin, 12, margin), s.Gap(8), s.NoShrink(true)).Children(func() {
 		a.copyCard()
-		ui.DynamicOn(blind, func(blind bool) {
-			if blind {
-				button("Save to this device", lookMain, save)
-			} else {
-				a.arrowButton(fixed("Send to an agent"), lookMain, send).Style(s.MinHeight(52), s.Radius(controlRadius))
-			}
-			row(s.Gap(8)).Children(func() {
-				if blind {
-					a.arrowButton(fixed("Send to an agent"), lookPlain, send).Style(s.Grow(1), s.PaddingX(12), s.MinHeight(52), s.Radius(controlRadius))
-				} else {
-					button("Save to this device", lookPlain, save).Style(s.Grow(1), s.PaddingX(12))
-				}
-				button("Share", lookPlain, share).Style(s.PaddingX(16))
-			})
-		})
+		row(s.Gap(8)).Children(actions)
 	})
 }
 
@@ -342,7 +360,7 @@ func codeTheme() *editor.Theme {
 	mix := func(l, d s.Color) s.Color { return s.LightDark(l, d) }
 	t := *light
 	t.Background, t.Text = tone.Ground, tone.Text
-	t.LineNumber, t.ActiveLineNumber, t.ActiveLine = tone.Text3, tone.Text3, s.Transparent
+	t.LineNumber, t.ActiveLineNumber, t.ActiveLine = tone.Text2, tone.Text2, s.Transparent
 	t.Selection, t.InactiveSelection = mix(light.Selection, dark.Selection), mix(light.InactiveSelection, dark.InactiveSelection)
 	t.Cursor, t.StickyBorder = tone.Accent, tone.Line2
 	t.MatchingBracket, t.Occurrence = mix(light.MatchingBracket, dark.MatchingBracket), mix(light.Occurrence, dark.Occurrence)
@@ -353,7 +371,7 @@ func codeTheme() *editor.Theme {
 	for i := range t.Tokens {
 		t.Tokens[i].Color = mix(readable(light.Tokens[i].Color), dark.Tokens[i].Color)
 	}
-	t.Tokens[editor.TokenComment].Color = tone.Text3
+	t.Tokens[editor.TokenComment].Color = tone.Text2
 	return &t
 }
 

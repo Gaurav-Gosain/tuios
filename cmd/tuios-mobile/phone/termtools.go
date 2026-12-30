@@ -9,7 +9,7 @@ import (
 
 const (
 	toolHeight = 48
-	pasteWidth = 96
+	pasteWidth = 108
 )
 
 type selEnd struct {
@@ -19,6 +19,7 @@ type selEnd struct {
 
 type paneTools struct {
 	w, h       float32
+	textRight  float32
 	selected   bool
 	start, end selEnd
 	paste      bool
@@ -46,6 +47,7 @@ func (v *paneView) toolsOf(rect ui.Rect, f termview.Frame) paneTools {
 	if first >= 0 && ps.cellW > 0 && !ps.pressOnly && v.find.at == nil && rect.W >= touch && rect.H >= touch {
 		left, right := f.Lines[first].SelFrom, f.Lines[last].SelTo
 		n.selected = true
+		n.textRight = ps.offX + float32(f.Cols)*ps.cellW
 		n.start = selEnd{left, first, ps.offX + float32(left)*ps.cellW, ps.offY + float32(first)*ps.cellH}
 		n.end = selEnd{right - 1, last, ps.offX + float32(right)*ps.cellW, ps.offY + float32(last+1)*ps.cellH}
 	}
@@ -68,9 +70,13 @@ func (v *paneView) overlays() {
 	is := func(fn func(paneTools) bool) func() bool { return func() bool { return fn(v.tools.Get()) } }
 	ui.Show(is(func(n paneTools) bool { return n.selected }), func() {
 		ui.Shortcut(0, ui.KeyBack, v.unselect)
-		v.handle("Selection start", true)
-		v.handle("Selection end", false)
-		v.selectionBar()
+		size := toolSize()
+		layout := ui.NewMemo(func() selectionLayout {
+			return v.tools.Get().selection(pasteWidth*size.scale(), size.high())
+		})
+		v.handle("Selection start", true, layout)
+		v.handle("Selection end", false, layout)
+		v.selectionBar(layout, size)
 	})
 	ui.Show(is(func(n paneTools) bool { return n.paste }), v.pasteBubble)
 	ui.Show(is(func(n paneTools) bool { return n.latest }), v.latest)
@@ -87,14 +93,23 @@ func (v *paneView) at(fn func(n paneTools) (x, y float32)) s.Attr {
 		s.Top(func() float32 { _, y := fn(v.tools.Get()); return y }))
 }
 
-func (v *paneView) handle(name string, start bool) {
-	place := v.at(func(n paneTools) (float32, float32) {
-		e, d := n.end, float32(10)
+func (v *paneView) handle(name string, start bool, layout *ui.Memo[selectionLayout]) {
+	origin := func(paneTools) (float32, float32) {
+		at := layout.Get().end
 		if start {
-			e, d = n.start, -10
+			at = layout.Get().start
 		}
-		return min(max(e.x+d, 10), n.w-10) - touch/2, min(max(e.y+d, 10), n.h-10) - touch/2
-	})
+		return at.X, at.Y
+	}
+	dot := func(n paneTools) (float32, float32) {
+		left, top := origin(n)
+		x, y := n.end.x, n.end.y+8
+		if start {
+			x, y = n.start.x, n.start.y-8
+		}
+		return min(max(x-left, 8), touch-8), min(max(y-top, 8), touch-8)
+	}
+	place := v.at(origin)
 	var (
 		held   bool
 		off    ui.Point
@@ -130,7 +145,27 @@ func (v *paneView) handle(name string, start bool) {
 		v.box.Repaint()
 	}
 	el = ui.Box().Style(place, s.Size(s.Px(touch))).Label(name).KeepFocus().Children(func() {
-		ui.Box().Style(s.Position(s.Absolute), s.Left(13), s.Top(13), s.Size(s.Px(18)), s.Radius(9), s.Background(tone.Accent), s.BorderWidth(2), s.BorderColor(tone.Pane))
+		length := func(n paneTools) float32 {
+			_, top := origin(n)
+			_, y := dot(n)
+			if start {
+				return max(min(n.start.y, n.h)-top-y+4, 12)
+			}
+			return max(top+y-max(0, n.end.y)+4, 12)
+		}
+		stem := v.at(func(n paneTools) (float32, float32) {
+			x, y := dot(n)
+			if !start {
+				y -= length(n)
+			}
+			return x - 1, y
+		})
+		spot := v.at(func(n paneTools) (float32, float32) {
+			x, y := dot(n)
+			return x - 8, y - 8
+		})
+		ui.Box().PassThrough(true).Style(stem, s.Width(2), s.Height(func() float32 { return length(v.tools.Get()) }), s.Background(tone.Accent))
+		ui.Box().PassThrough(true).Style(spot, s.Size(s.Px(16)), s.Radius(8), s.Background(tone.Accent), s.BorderWidth(1), s.BorderColor(tone.Pane))
 	}).OnTouch(func(tc ui.Touch) {
 		drag(tc.X, tc.Y, tc.Phase == ui.TouchBegan, tc.Phase == ui.TouchEnded || tc.Phase == ui.TouchCanceled)
 	}).OnPointer(func(ev ui.PointerEvent) {
@@ -150,45 +185,86 @@ func toolSize() toolSizes {
 	}
 }
 
-var bubbleStyle = s.Of(s.MinHeight(toolHeight), s.Radius(toolHeight/2), raisedStyle)
+var bubbleStyle = s.Of(s.MinHeight(toolHeight), s.Radius(16), raisedStyle, ui.Animate(overMove), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
 
-func (v *paneView) selectionBar() {
-	size := toolSize()
-	wide := func(n paneTools) float32 {
-		w := 2 * 84 * size.scale()
-		if n.look {
-			w /= 2
-		}
-		return min(w, n.w-8)
+type selectionLayout struct {
+	bar        ui.Rect
+	start, end ui.Point
+}
+
+func (n paneTools) selection(w, h float32) selectionLayout {
+	if !n.look {
+		w *= 2
 	}
-	place := v.at(func(n paneTools) (float32, float32) {
-		w, high := wide(n), size.high()
-		y := n.start.y - high - 36
-		if y < 4 {
-			if y = n.end.y + 36; y+high+4 > n.h {
-				y = max(4, (n.h-high)/2)
-			}
+	w = min(w, n.w-8)
+	x := func(col float32) float32 { return min(max(col-touch/2, 0), n.w-touch) }
+	midX, midY := (n.start.x+n.end.x)/2, (n.start.y+n.end.y)/2
+	bar := ui.Rect{X: min(max(midX-w/2, 4), n.w-w-4), W: w, H: h}
+	a := ui.Point{X: x(n.start.x), Y: min(n.h-touch, max(0, n.start.y-8-touch/2))}
+	b := ui.Point{X: x(n.end.x), Y: max(0, min(n.h-touch, n.end.y+8-touch/2))}
+	split := min(max(midX, touch), n.w-touch)
+	if n.start.x+8 <= split && n.end.x-8 >= split && n.w >= 2*touch {
+		a.X = min(a.X, split-touch)
+		b.X = max(b.X, split)
+	} else {
+		boundary := min(max(midY, touch), n.h-touch)
+		a.Y = max(0, min(a.Y, boundary-touch))
+		b.Y = min(n.h-touch, max(b.Y, boundary))
+	}
+	above, below := a.Y, n.h-b.Y-touch
+	const inset = 4
+	const slack = touch/2 - 8
+	switch {
+	case above >= h+2*inset:
+		bar.Y = a.Y - h - inset
+	case below >= h+2*inset:
+		bar.Y = b.Y + touch + inset
+	case n.textRight+32+w+inset <= n.w:
+		bar.X = n.textRight + 32
+		bar.Y = max(inset, min(midY-h/2, n.h-h-inset))
+	case n.h >= h+2*touch+inset && (max(above, below)+slack >= h+inset || n.end.y-n.start.y < h):
+		if above > below {
+			bar.Y = inset
+			a.Y = max(a.Y, h+inset)
+			b.Y = max(b.Y, h+inset+touch)
+		} else {
+			bar.Y = n.h - h - inset
+			b.Y = min(b.Y, bar.Y-touch)
+			a.Y = min(a.Y, bar.Y-2*touch)
 		}
-		return min(max((n.start.x+n.end.x-w)/2, 4), n.w-w-4), y
+	default:
+		bar.Y = max(inset, min(max(midY-h/2, touch), n.h-h-touch))
+		a.Y = max(0, min(a.Y, bar.Y-touch))
+		b.Y = min(n.h-touch, max(b.Y, bar.Y+h))
+	}
+	return selectionLayout{bar: bar, start: a, end: b}
+}
+
+func (v *paneView) selectionBar(layout *ui.Memo[selectionLayout], size toolSizes) {
+	place := v.at(func(paneTools) (float32, float32) {
+		bar := layout.Get().bar
+		return bar.X, bar.Y
 	})
-	part := func(label string, fn func()) {
-		tap(label, fn).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Radius(toolHeight/2), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Children(func() {
+	part := func(label, icon string, fn func()) {
+		tap(label, fn).Style(s.Grow(1), s.Basis(0), s.MinWidth(touch), s.Direction(s.Horizontal), s.Gap(8), s.Radius(12), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Children(func() {
+			ui.Show(func() bool { return size.scale() < largeText && v.tools.Get().w >= 2*pasteWidth+8 }, func() { Icon(icon, 20, tone.Text2) })
 			line(label, font.Button, tone.Text)
 		})
 	}
-	row(place, bubbleStyle, s.Align(s.Stretch), s.Height(size.high), s.Overflow(s.Clip), s.Width(func() float32 { return wide(v.tools.Get()) })).Children(func() {
-		part("Copy", v.copy)
+	row(place, bubbleStyle, s.Align(s.Stretch), s.Height(size.high), s.Overflow(s.Clip), s.Width(func() float32 { return layout.Get().bar.W })).Children(func() {
+		part("Copy", "copy", v.copy)
 		ui.Show(func() bool { return !v.tools.Get().look }, func() {
 			ui.Box().Style(s.Width(1), s.MarginY(14), s.NoShrink(true), s.Background(tone.Line2))
-			part("Paste", v.paste)
+			part("Paste", "clipboard-paste", v.paste)
 		})
 	})
 }
 
 func (v *paneView) pasteBubble() {
 	size := toolSize()
+	width := func(n paneTools) float32 { return min(n.w-8, pasteWidth*size.scale()) }
 	place := v.at(func(n paneTools) (float32, float32) {
-		at, w, high := n.pasteAt, pasteWidth*size.scale(), size.high()
+		at, w, high := n.pasteAt, width(n), size.high()
 		y := at.Y - high - 24
 		if y < 4 {
 			y = min(at.Y+24, n.h-high-4)
@@ -199,7 +275,8 @@ func (v *paneView) pasteBubble() {
 		v.ps.paste = nil
 		v.box.Repaint()
 	})
-	tap("Paste", v.paste).Style(place, bubbleStyle, s.Width(func() float32 { return pasteWidth * size.scale() }), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Children(func() {
+	tap("Paste", v.paste).Style(place, bubbleStyle, s.Width(func() float32 { return width(v.tools.Get()) }), s.Direction(s.Horizontal), s.Gap(8), s.Height(size.high), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Children(func() {
+		ui.Show(func() bool { return size.scale() < largeText && v.tools.Get().w >= pasteWidth+8 }, func() { Icon("clipboard-paste", 20, tone.Text2) })
 		line("Paste", font.Button, tone.Text)
 	})
 }

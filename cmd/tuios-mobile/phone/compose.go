@@ -89,11 +89,13 @@ func (a *App) closed(r Route) bool { return a.shutAt(r) != shutNot }
 
 func (a *App) closedNote(r Route) {
 	draft := a.draft(talkDraft + r.key())
-	column(s.Gap(10), s.Padding(16, 18), s.Margin(8, 0, 0, 0), s.Radius(24), raisedStyle).Children(func() {
+	column(s.Gap(12), s.Padding(16), s.MarginTop(8), s.Radius(20), raisedStyle).Children(func() {
 		txt("This agent is closed.", font.Name, tone.Text)
 		ui.Show(func() bool { return strings.TrimSpace(draft.Get()) != "" }, func() {
-			txt("Your message is not sent:", font.Line, tone.Text2)
-			txt(draft.Get, font.Body, tone.Text).Style(s.MaxLines(6)).Selectable()
+			column(s.Gap(4), s.Padding(12, 16), s.Radius(12), s.Background(tone.Well)).Children(func() {
+				txt("Unsent message", font.Section, tone.Need)
+				txt(draft.Get, font.Body, tone.Text).Style(s.MaxLines(6)).Selectable()
+			})
 			button("Copy the message", lookPlain, func() { a.copy(draft.Peek()) })
 		})
 		button("Open the project", lookPlain, func() {
@@ -179,16 +181,33 @@ func (a *App) messageBox(t *talk) {
 		}
 		return "Message " + a.nameAt(r)
 	}
-	stacked := func() bool { return a.scale() >= hugeText && t.page().Width < oneColumn }
+	stacked := ui.NewMemo(func() bool {
+		width := t.page().Width
+		if width >= oneColumn || width <= 0 {
+			return false
+		}
+		scale := a.scale()
+		if scale >= hugeText || width < 190+80*scale || a.narrowComposer(t) {
+			return true
+		}
+		if a.roomOf(t) != roomFull {
+			return false
+		}
+		return linesOf(draft.Get(), width-2*margin-3*48, font.Body.Size*scale) > 2
+	})
 	add := func() {
 		if a.hasPlus() {
 			roundIcon("plus", "Add pictures or files", func() { a.plus(a.plusOf(r)) }).Disabled(func() bool { a.on(); return x.busy != "" })
 		}
 	}
 	a.attachedRows(t, x)
-	column(s.NoShrink(true), s.Margin(8, -6, 0, -6), s.Radius(28), raisedStyle).Children(func() {
+	column(s.NoShrink(true), s.MarginTop(8), s.Radius(24), raisedStyle).Children(func() {
+		ui.Show(func() bool { return t.asking.Get() && some() }, func() {
+			txt(func() string { a.on(); return "To " + a.nameAt(r) }, font.Small, tone.Accent).
+				Style(s.SingleLine(true), s.Padding(12, 16, 0, 16), s.FontWeight(500)).TruncateMiddle()
+		})
 		ui.Show(func() bool { a.on(); return len(x.pics)+len(x.files) > 0 }, func() {
-			ui.ScrollView().KeepFocus().Style(s.NoShrink(true), s.Padding(14, 16, 0, 16), s.MaxHeight(func() float32 { return max(boxFillLeast, t.page().Height*boxFill) })).Children(func() {
+			ui.ScrollView().KeepFocus().Style(s.NoShrink(true), s.Padding(12, 12, 0, 12), s.MaxHeight(func() float32 { return max(boxFillLeast, t.page().Height*boxFill) })).Children(func() {
 				a.pictureStrip(func() []picture { return x.pics }, func(id int) {
 					a.setAttached(r, slices.DeleteFunc(slices.Clone(x.pics), func(p picture) bool { return p.id == id }), x.files, x.comments)
 				})
@@ -203,15 +222,11 @@ func (a *App) messageBox(t *talk) {
 			}, font.Line, tone.Text2).Style(s.MaxLines(3))
 			button("Confirm and send", lookPlain, func() { submit(confirm.Peek()) })
 		})
-		a.messageRow(t, x, draft, hint, stacked, add, works, some, ready, func() { submit(recipient{}) })
+		a.messageRow(t, x, draft, hint, stacked.Get, add, works, some, ready, func() { submit(recipient{}) })
 	})
 }
 
-func (a *App) hintFits(hint string, page float32) bool {
-	return page == 0 || float32(len([]rune(hint)))*8.6*a.scale() <= page-190
-}
-
-const sendRadius = 21
+const sendRadius = 24
 
 func roundIcon(name, label string, fn func()) ui.Element {
 	return tap(label, fn).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(name, 21, tone.Text2) })
@@ -219,15 +234,28 @@ func roundIcon(name, label string, fn func()) ui.Element {
 
 func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint func() string, stacked func() bool, add func(), works *ui.Memo[bool], some, ready func() bool, send func()) {
 	left := func() float32 {
-		if a.hasPlus() && !stacked() {
+		if stacked() && !a.narrowComposer(t) {
+			return 8
+		}
+		if a.hasPlus() {
 			return 4
 		}
 		return 20
 	}
-	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.Gap(4), s.MinHeight(62), s.Padding(7), s.PaddingLeft(left)).Children(func() {
+	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.GapX(4), s.MinHeight(64), s.Padding(8), s.PaddingLeft(left)).Children(func() {
 		ui.Show(func() bool { return !stacked() }, add)
-		field := ui.TextAreaBase(draft).Placeholder(func() string {
-			if !stacked() && (a.scale() >= largeText || !a.hintFits(hint(), t.page().Width)) {
+		field := ui.TextAreaBase(draft)
+		bounds := field.Size()
+		size := textSize(font.Body)
+		need := ui.NewMemo(func() float32 {
+			return ui.ShapeText(hint(), s.Of(s.Font(UIFont), s.FontSize(size())), 0).Width
+		})
+		field.Placeholder(func() string {
+			width := bounds.Get().Width
+			if stacked() {
+				width -= 16
+			}
+			if width < need.Get()+2 {
 				return "Message"
 			}
 			return hint()
@@ -244,7 +272,12 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 				return s.Percent(100)
 			}
 			return s.Px(0)
-		}), s.MinWidth(0), s.MaxHeight(func() s.Length { return s.Px(a.fieldHeight(t)) }), s.PaddingY(fieldPad), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+		}), s.MinWidth(0), s.MaxHeight(func() s.Length { return s.Px(a.fieldHeight(t)) }), s.PaddingX(func() float32 {
+			if stacked() {
+				return 8
+			}
+			return 0
+		}), s.PaddingY(fieldPad), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
 		field.OnFocus(func(on bool) {
 			a.writing.Set(on)
 			if on {
@@ -264,7 +297,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 				field.Focus()
 			}
 		})
-		ui.Show(stacked, add)
+		ui.Show(stacked, func() { add(); ui.Box().Style(s.Grow(1)) })
 		if a.Hooks.Dictate != nil {
 			ui.Show(func() bool { return stacked() || a.wide() || !some() }, func() {
 				roundIcon("mic", "Speak", func() { a.speakTo(t.r) }).Disabled(func() bool { a.on(); return x.busy != "" })
@@ -273,7 +306,14 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 		ui.Show(works.Get, func() { a.stopButton(t, some) })
 		ui.Show(func() bool { return some() || !works.Get() }, func() {
 			on := func() bool { return ready() }
-			tap("Send", send).Disabled(func() bool { return !on() }).DimDisabled(false).Style(s.Size(s.Px(48)), s.Radius(sendRadius), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+			to := func() string { a.on(); return "To " + a.nameAt(t.r) + " on " + t.r.Machine }
+			gap := func() float32 {
+				if works.Get() {
+					return 4
+				}
+				return 0
+			}
+			tap("Send", send).Description(to).Disabled(func() bool { return !on() }).DimDisabled(false).Style(s.MarginLeft(gap), s.Size(s.Px(48)), s.Radius(sendRadius), ui.Animate(colorMove), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 				if on() {
 					return tone.PrimBg
 				}
@@ -292,11 +332,19 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 
 const fieldPad = 11.5
 
+func (a *App) narrowComposer(t *talk) bool {
+	return a.wide() && t.page().Width < 360
+}
+
 func (a *App) fieldHeight(t *talk) float32 {
 	lines := float32(3)
 	switch a.roomOf(t) {
 	case roomFull:
 		return noLimit
+	case roomShort:
+		if a.narrowComposer(t) {
+			lines = 2
+		}
 	case roomLeast:
 		if lines = 2; a.keyboardUp() {
 			lines = 1
@@ -316,11 +364,11 @@ func (a *App) stopButton(t *talk, writes func() bool) {
 		}
 		return "Stop"
 	}
-	tap(word, func() { a.stopWork(t.r) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.MinHeight(48), s.MinWidth(48), s.Radius(sendRadius), s.Gap(9), s.Background(tone.Fill2), s.PaddingX(func() float32 {
+	tap(word, func() { a.stopWork(t.r) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.MinHeight(48), s.MinWidth(48), s.Radius(16), s.Gap(8), s.Background(tone.Fill), s.PaddingX(func() float32 {
 		if typed() {
 			return 0
 		}
-		return 18
+		return 16
 	})).Children(func() {
 		ui.Show(func() bool { a.on(); return a.stopping(t.r) }, func() { breathes(13, tone.Text2).Style(s.NoShrink(true)) }, func() {
 			ui.Box().Style(s.Size(s.Px(13)), s.Radius(3.5), s.NoShrink(true), s.Background(tone.Err))

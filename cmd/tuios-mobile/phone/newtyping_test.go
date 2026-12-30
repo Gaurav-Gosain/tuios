@@ -5,7 +5,9 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 func (r *rig) typing(high float32) {
@@ -197,4 +199,81 @@ func TestNewWithoutAProgramLeavesRoomToType(t *testing.T) {
 	r.pick("Use laptop")
 	r.typing(d.bottom)
 	r.shows("62% left. Full again at 18:00.")
+}
+
+func TestNewSmallKeyboardKeepsMore(t *testing.T) {
+	r := openNew(t, device{name: "small", w: 320, h: 568})
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.shows("web")
+	r.typing(253)
+	for _, name := range []string{"Close", "Agent: Claude", "Folder: web on devbox", "More", "Open Claude"} {
+		node, ok := r.AccessNamed(name)
+		if !ok {
+			t.Fatalf("No control for %s", name)
+		}
+		b := node.Bounds
+		if b.X < 0 || b.X+b.W > 320 || b.Y+b.H > 315 || b.W < 44 || b.H < 44 {
+			t.Errorf("%s is at %v", name, b)
+		}
+	}
+	r.tap("More")
+	r.sees("Work on a copy")
+	r.back()
+	r.typing(0)
+	r.sees("Another folder")
+	r.sees("Open a terminal instead")
+}
+
+func TestHomeTypingOnAFold(t *testing.T) {
+	d := device{name: "fold", w: 701, h: 841, top: 24, bottom: 20}
+	r := openAsk(t, d, func(b *phonetest.Backend) {
+		b.Fold = phone.Fold{Posture: appui.Tabletop, Hinge: appui.Rect{Y: d.h / 2, W: d.w}, Separating: true}
+	})
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.settle()
+	if field, ok := r.AccessNamed(homeField); !ok || field.Placeholder != "Your task" {
+		t.Errorf("The task field shows %q", field.Placeholder)
+	}
+	r.typing(336)
+	r.sees("Start work")
+	start := r.box("Start")
+	for _, name := range []string{"Folder: web on devbox", "Agent: Claude", "Start"} {
+		b := r.box(name)
+		if b.W < 44 || b.H < 44 || b.Y != start.Y || b.Y+b.H > d.h-336 {
+			t.Errorf("%s is at %v, Start is at %v", name, b, start)
+		}
+	}
+	r.write(homeField, "Fix login")
+	r.typing(d.bottom)
+	r.sees("Fix login")
+}
+
+func TestDeniedStartKeepsTheDraftAboveTheKeyboard(t *testing.T) {
+	r := openNew(t, device{name: "small", w: 320, h: 568, top: 20}, func(b *phonetest.Backend) {
+		b.Machines[0].Rights = phone.Rights{May: map[string]bool{"open": false}, Table: "[hosts.my-phone]"}
+	})
+	r.SetPreferences(ui.Preferences{TextScale: 2})
+	r.shows("devbox does not let this device start programs.")
+	r.write(newField, "Update the packages")
+	for _, high := range []float32{253, 336} {
+		r.typing(high)
+		bottom := float32(24)
+		for _, name := range []string{newField, "How to allow", "Start"} {
+			n, ok := r.AccessNamed(name)
+			b := n.Bounds
+			t.Logf("keyboard %.0f, %s at %v", high, name, b)
+			if !ok || b.W < 44 || b.H < 44 || b.Y < bottom || b.Y+b.H > 568-high {
+				t.Fatalf("%s at %v, available from %.0f to %.0f", name, b, bottom, 568-high)
+			}
+			if name == "Start" && !n.Disabled {
+				t.Fatal("Start is available without permission.")
+			}
+			bottom = b.Y + b.H
+		}
+	}
+	r.typing(0)
+	r.sees("devbox does not let this device start programs.")
+	r.sees("Update the packages")
+	r.tap("How to allow")
+	r.sees("allow = [..., \"open\"]")
 }

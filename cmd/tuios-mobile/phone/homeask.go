@@ -26,10 +26,17 @@ func (a *App) homeAsk() {
 		in := safe.Get()
 		return in.Bottom >= keyboardRoom && size.Get().Height-in.Top-in.Bottom < 400*a.scale()
 	}
-	a.homePage(fixed("What do you need done?"), nil, func() {
+	compact := func() bool { return alone() && a.hasList() && a.scale() >= hugeText }
+	title := func() string {
+		if compact() {
+			return "Start work"
+		}
+		return "What do you need done?"
+	}
+	a.homePage(title, nil, func() {
 		column(s.Gap(8), s.PaddingTop(8)).Children(func() {
 			ui.Show(func() bool { return !tight() }, func() { column(s.Gap(4)).Children(func() { a.newNotes(v, notesHome) }) })
-			a.homeBox(v)
+			a.homeBox(v, compact)
 		})
 	}, func() {
 		ui.Show(func() bool { return !alone() }, func() {

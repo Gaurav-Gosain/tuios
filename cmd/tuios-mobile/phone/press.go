@@ -6,42 +6,59 @@ import (
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
-	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 const (
-	pressDepth = 9
-	pressLeast = 0.9
-	pressLight = 0.84
-	pressShows = 80 * time.Millisecond
+	pressDepth = 4
+	pressLeast = 0.93
+	pressLight = 0.94
+	pressShows = 64 * time.Millisecond
 )
 
 func springy(el ui.Element, also ...func(down bool)) ui.Element {
 	c := ui.Current()
-	size, light := ui.NewAnimated(1, pressOut), ui.NewAnimated(1, quick)
+	var size, light *ui.Animated
 	var since time.Time
-	down := false
+	var release func()
 	back := func() {
-		if !down {
-			size.Animate(1, pressOut)
-			light.Animate(1, quick)
-		}
+		release = nil
+		size.Animate(1, pressOut)
+		light.Animate(1, quick)
 	}
-	return el.Style(ui.LivePose(ui.AnimatedPose{Scale: size}), ui.LiveOpacity(light)).OnPress(func(on bool) {
+	ui.OnCleanup(func() {
+		if release != nil {
+			release()
+		}
+		if size != nil {
+			size.Stop()
+			light.Stop()
+		}
+	})
+	return el.OnPress(func(on bool) {
 		for _, fn := range also {
 			fn(on)
 		}
+		if size == nil {
+			if !on || !el.Valid() {
+				return
+			}
+			size, light = ui.NewAnimated(1, pressOut), ui.NewAnimated(1, quick)
+			el.Style(ui.LivePose(ui.AnimatedPose{Scale: size}), ui.LiveOpacity(light))
+		}
 		if on {
-			down, since = true, c.Now()
+			if release != nil {
+				release()
+				release = nil
+			}
+			since = c.Now()
 			if w := el.Bounds().W; w > 0 && !c.Preferences().ReduceMotion {
 				size.Animate(max(pressLeast, 1-pressDepth/w), pressIn)
 			}
 			light.Animate(pressLight, quick)
 			return
 		}
-		down = false
 		if left := pressShows - c.Now().Sub(since); left > 0 {
-			c.After(left, back)
+			release = c.After(left, back)
 			return
 		}
 		back()
@@ -87,9 +104,9 @@ func (a *App) isRaised(el ui.Element) bool {
 }
 
 const (
-	liftGap  = 10
+	liftGap  = 8
 	liftWide = 420
-	menuWide = 270
+	menuWide = 280
 	liftEdge = 12
 )
 
@@ -106,12 +123,13 @@ func (a *App) liftOver() {
 		end := left+min(menuWide*a.scale(), win.Width-2*liftEdge) > win.Width-liftEdge
 		ui.Overlay(func() {
 			back := column(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Start),
-				s.Padding(in.Top+8, liftEdge, in.Bottom+8, left), s.Background(tone.Scrim), ui.Animate(overMove), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
+				s.Padding(in.Top+8, liftEdge, in.Bottom+16, left), s.Background(tone.Scrim), ui.Animate(overMove), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
 				Modal().OverlayShortcut(0, ui.KeyEscape, away).OnClick(away)
 			back.Children(func() {
-				ui.Box().Style(s.Basis(max(0, l.from.Y-in.Top-8)), s.Shrink(1000), s.MinHeight(0))
-				column(s.Width(wide), s.MaxHeight(s.Percent(40)), s.NoShrink(true), s.Overflow(s.Clip), raisedStyle, s.Radius(appui.CardRadius),
-					ui.Animate(overMove), s.Enter(s.Scale(0.96)), s.Exit(s.Opacity(0), s.Scale(0.98))).IgnoreInput(true).AccessHidden(true).Children(l.face)
+				rise := min(32, max(0, l.from.Y-win.Height/2))
+				ui.Box().Style(s.Basis(max(0, l.from.Y-rise-in.Top-8)), s.Shrink(1000), s.MinHeight(0))
+				column(s.Width(wide), s.MaxHeight(s.Percent(40)), s.NoShrink(true), s.Overflow(s.Clip), raisedStyle, s.Radius(20),
+					ui.Animate(overMove), s.Enter(s.Scale(0.98)), s.Exit(s.Opacity(0), s.Scale(0.98))).IgnoreInput(true).AccessHidden(true).Children(l.face)
 				ui.Box().Style(s.Height(liftGap), s.NoShrink(true))
 				ox, side, room := float32(0), s.Start, win.Width-left-liftEdge
 				if end {
@@ -137,7 +155,7 @@ func (a *App) actRow(x act, first bool, away func()) {
 	if x.line != "" {
 		it.Line, it.Path = fixed(x.line), strings.Contains(x.line, "/")
 	}
-	it.show().Role(ui.RoleMenuItem).Style(s.MinHeight(50), s.NoShrink(true))
+	it.show().Role(ui.RoleMenuItem).Style(s.MinHeight(48), s.PaddingY(8), s.NoShrink(true))
 }
 
 const (

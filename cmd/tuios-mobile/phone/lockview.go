@@ -15,7 +15,7 @@ func (a *App) lockCards(on func() bool) {
 		}
 		section(name, "")
 		card(func() {
-			choose(words, "", show, "Who asks", "Everything", "Nothing")
+			lockOptions(words, show)
 			txt(func() string {
 				if a.Hooks.OneForm {
 					return oneFormWords(LockShow(show.Get()))
@@ -40,6 +40,29 @@ func (a *App) lockCards(on func() bool) {
 	section("While you do something else", "")
 	column(cardStyle, s.MarginBottom(24)).Children(func() {
 		item{Icon: "bot", Name: fixed("Live card"), Value: a.cardLookName, First: true, Tap: a.goTo(routeLiveCard, "Live card")}.show()
+	})
+}
+
+func lockOptions(label string, show *ui.Signal[int]) {
+	column(s.Padding(16), s.Gap(12)).Children(func() {
+		txt(label, font.Name, tone.Text)
+		parts := ui.SegmentedBase(show)
+		parts.Group.Label(label).Style(columnStyle, s.Padding(4), s.Radius(16), s.Background(tone.Fill)).Children(func() {
+			for i, name := range []string{"Who asks", "Everything", "Nothing"} {
+				on := func() bool { return show.Get() == i }
+				parts.Segment().Label(name).Style(s.Direction(s.Horizontal), s.MinHeight(48), s.Padding(8, 12), s.Gap(12), s.Align(s.Center), s.Radius(12), pressStyle, s.Background(func() s.Color {
+					if on() {
+						return tone.Sel
+					}
+					return s.Transparent
+				})).Children(func() {
+					txt(name, font.Body, tone.Text).Style(s.Grow(1), s.Basis(0), s.FontWeight(500))
+					ui.Box().Style(s.Width(20), s.NoShrink(true)).Children(func() {
+						ui.Show(on, func() { Icon("check", 20, tone.Accent) })
+					})
+				})
+			}
+		})
 	})
 }
 

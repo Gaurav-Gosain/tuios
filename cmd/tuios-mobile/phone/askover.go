@@ -147,8 +147,12 @@ func (a *App) askOver(at func() Route, page func() float32, on *askStage) (full,
 			return p.Y + p.H - top
 		}
 		more := func() int { return now.Get().More }
+		edge := float32(margin)
+		if floats {
+			edge = 12
+		}
 		place := func(show func()) {
-			row(s.Justify(s.Center), s.NoShrink(true), s.PaddingX(12)).PassThrough(true).Children(func() {
+			row(s.Justify(s.Center), s.NoShrink(true), s.PaddingX(edge)).PassThrough(true).Children(func() {
 				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxWidth(talkWidth)).PassThrough(true).Children(show)
 			})
 		}
@@ -266,29 +270,6 @@ func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool, 
 		}
 		return w
 	}
-	brief := func() string {
-		r := q.row()
-		w, full := win().Width/a.scale(), float32(lineRoom)
-		if more() > 0 {
-			full += countRoom
-		}
-		switch {
-		case w < lineRoom*0.7:
-			return "Answer " + r.Name()
-		case w < full:
-			return r.Name() + " needs you"
-		}
-		return r.Name() + " " + kindWords(r.Item)
-	}
-	count := func() string {
-		if n := more(); n > 0 && win().Width/a.scale() < lineRoom*0.7 {
-			return "+" + strconv.Itoa(n)
-		}
-		if n := more(); n > 0 {
-			return strconv.Itoa(n) + noBreak + "more"
-		}
-		return ""
-	}
 	el := tap(words, func() {
 		r := ui.Untrack(q.row).Row
 		if ui.Untrack(tight) {
@@ -300,10 +281,42 @@ func (a *App) askLine(q *asked, more func() int, tight func() bool, small bool, 
 			return
 		}
 		a.change(func() { q.queue.Open(r) })
-	}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.Padding(10, 12, 10, 16), s.Margin(6, 0), side, s.MinHeight(touch), s.MaxWidth(s.Percent(100)), s.Radius(22), raisedStyle, rises()).Children(func() {
+	}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(8, 12, 8, 16), s.Margin(4, 0), side, s.MinHeight(touch), s.MaxWidth(s.Percent(100)), s.Radius(16), raisedStyle, rises())
+	width := func() float32 { return win().Width / a.scale() }
+	if !small {
+		el.Style(s.MarginTop(0))
+		box := el.Size()
+		width = func() float32 { return box.Get().Width / a.scale() }
+	}
+	brief := func() string {
+		r := q.row()
+		w, full := width(), float32(lineRoom)
+		if more() > 0 {
+			full += countRoom
+		}
+		switch {
+		case w < 208:
+			return r.Name()
+		case w < compactLine:
+			return "Answer " + r.Name()
+		case w < full:
+			return r.Name() + " needs you"
+		}
+		return r.Name() + " " + kindWords(r.Item)
+	}
+	count := func() string {
+		if n := more(); n > 0 && width() < compactLine {
+			return "+" + strconv.Itoa(n)
+		}
+		if n := more(); n > 0 {
+			return strconv.Itoa(n) + noBreak + "more"
+		}
+		return ""
+	}
+	el.Children(func() {
 		needDot()
-		line(brief, font.Line, tone.Text).Style(grow, s.MinWidth(0))
-		ui.Show(func() bool { return count() != "" }, func() { line(count, font.Line, tone.Text3).Style(s.NoShrink(true)) })
+		line(brief, font.Line, tone.Text).Style(grow, s.SingleLine(true), s.MinWidth(0), s.FontWeight(500), s.TextAlign(s.Start)).TruncateMiddle()
+		ui.Show(func() bool { return count() != "" }, func() { line(count, font.Small, tone.Text2).Style(tabular, s.SingleLine(true), s.NoShrink(true)) })
 		Icon("chevron-up", 18, tone.Text3)
 	})
 	a.lightsAsk(el, q)
@@ -315,6 +328,8 @@ const cardRoom = 350
 const lineLeast = 2*termPad + termSize*termLine
 
 const lineRoom = 380
+
+const compactLine = 320
 
 const countRoom = 56
 
@@ -337,9 +352,9 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 	answers := func() {
 		in = column(s.Padding(func() s.Edges {
 			if bare() {
-				return s.Edges{Right: 18, Left: 18}
+				return s.Edges{Right: 16, Left: 16}
 			}
-			return s.Edges{Right: 18, Bottom: 16, Left: 18}
+			return s.Edges{Right: 16, Bottom: 16, Left: 16}
 		}), s.Gap(10), s.NoShrink(true))
 		foot := in.Size()
 		ui.Watch(func() float32 { return foot.Get().Height }, func(h, _ float32) { below.Set(h) })
@@ -348,7 +363,7 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 			q.sawAll()
 			q.says()
 			writes := ui.NewMemo(func() bool { return why.Get() && a.keyboardUp() })
-			ui.Show(func() bool { return !writes.Get() }, func() { q.show(func() float32 { return in.Size().Get().Width - 36 }) })
+			ui.Show(func() bool { return !writes.Get() }, func() { q.show(func() float32 { return in.Size().Get().Width - 32 }) })
 			a.askWords(q, why, func() { a.saysWhy = askID(asks) })
 		})
 	}
@@ -360,9 +375,14 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 	}
 	if q.pane {
 		el.Style(s.Invisible(func() bool { return q.sizes.form.Get() != tileCard }))
+	} else {
+		el.Style(s.MarginTop(0))
 	}
 	el.Children(func() {
-		head = row(s.Align(s.Start), s.Gap(10), s.Padding(14, 8, 0, 18), s.NoShrink(true))
+		head = row(s.Align(s.Start), s.Gap(12), s.Padding(8, 8, 0, 16), s.NoShrink(true))
+		if !q.pane {
+			head.Style(s.Padding(4, 8, 4, 16), s.Gap(8), s.Background(tone.Need.Alpha(0.08)))
+		}
 		above, tall := head.Size(), ui.NewSignal(float32(touch))
 		tallOf(head, tall)
 		writes := textSize(font.Body)
@@ -390,7 +410,13 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 		}
 		sized.head, sized.answers = headTall, below.Get
 		head.Children(func() {
-			row(s.MinHeight(a.nameRoom), s.NoShrink(true)).Children(needDot)
+			row(s.MinHeight(a.nameRoom), s.NoShrink(true)).Children(func() {
+				if q.near && !q.pane {
+					Icon("circle-help", 20, tone.Need)
+					return
+				}
+				needDot()
+			})
 			a.askWho(q, more, func() bool { return above.Get().Width < cardRoom*a.scale() })
 			button("Later", lookQuiet, func() {
 				r := ui.Untrack(q.row).Row
@@ -410,7 +436,10 @@ func (a *App) askFull(q *asked, more func() int, room func() float32) ui.Element
 					}
 					return s.Px(max(askText, min(most, left()-below.Get())))
 				})).Children(func() {
-					all := column(s.Padding(2, 18, 14, 18), s.Gap(12))
+					all := column(s.Padding(4, 16, 12, 16), s.Gap(12))
+					if !q.pane {
+						all.Style(s.PaddingTop(12))
+					}
 					words := all.Size()
 					sized.words = func() float32 { return words.Get().Height }
 					all.Children(func() {
@@ -467,8 +496,8 @@ func (a *App) askWho(q *asked, more func() int, narrow func() bool) {
 	switch {
 	case q.near && !q.pane:
 		row(fills, drops, s.Wrap(true), s.GapX(10)).Children(func() {
-			txt("Needs you", font.Name, tone.Need)
-			txt(others, font.Line, tone.Text3).Style(tabular)
+			txt("Needs you", font.Line, tone.Need).Style(s.FontWeight(600))
+			txt(others, font.Small, tone.Text2).Style(tabular)
 		})
 	case q.near || q.here:
 		large := func() bool { return a.scale() >= largeText || q.pane && narrow() }
