@@ -398,17 +398,44 @@ func (m *OS) SplitFocusedVertical() {
 	m.splitFocused(layout.PreselectionRight, false)
 }
 
-func (m *OS) splitFocused(dir layout.PreselectionDir, followSSH bool) {
-	if !m.AutoTiling {
-		return
-	}
+const (
+	splitNeedsPane   = "Open a pane."
+	splitNeedsTiling = "Turn on tiling."
+	splitNeedsWidth  = "Widen the pane."
+	splitNeedsHeight = "Add more rows."
+)
 
-	focusedWin := m.GetFocusedWindow()
+func (m *OS) clearSplitHint() {
+	for _, hint := range [...]string{splitNeedsPane, splitNeedsTiling, splitNeedsWidth, splitNeedsHeight} {
+		m.ClearNotification(hint)
+	}
+}
+
+func (m *OS) splitSource() *terminal.Window {
+	m.clearSplitHint()
+	w := m.GetFocusedWindow()
+	switch {
+	case w == nil:
+		m.ShowNotification(splitNeedsPane, "info", m.Settings.NotificationDuration)
+	case !m.AutoTiling:
+		m.ShowNotification(splitNeedsTiling, "info", m.Settings.NotificationDuration)
+	default:
+		return w
+	}
+	return nil
+}
+
+func (m *OS) splitFocused(dir layout.PreselectionDir, followSSH bool) {
+	focusedWin := m.splitSource()
 	if focusedWin == nil {
 		return
 	}
 	if err := m.SplitRefusal(dir); err != nil {
-		m.ShowNotification("This pane is too small to split.", "warning", m.Settings.NotificationDuration)
+		hint := splitNeedsHeight
+		if dir == layout.PreselectionLeft || dir == layout.PreselectionRight {
+			hint = splitNeedsWidth
+		}
+		m.ShowNotification(hint, "warning", m.Settings.NotificationDuration)
 		return
 	}
 
@@ -469,11 +496,7 @@ func (m *OS) SplitRefusal(dir layout.PreselectionDir) error {
 // SmartSplitFocused splits the focused window using the smart split algorithm:
 // it chooses horizontal or vertical based on the focused window's aspect ratio.
 func (m *OS) SmartSplitFocused() {
-	if !m.AutoTiling {
-		return
-	}
-
-	focusedWin := m.GetFocusedWindow()
+	focusedWin := m.splitSource()
 	if focusedWin == nil {
 		return
 	}

@@ -193,6 +193,7 @@ func (m *OS) setAutoTiling(on bool) {
 		return
 	}
 	m.AutoTiling = on
+	m.clearSplitHint()
 	defer m.FireLayoutChanged()
 	defer m.SyncStateToDaemon()
 

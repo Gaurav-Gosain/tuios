@@ -751,10 +751,7 @@ func handleToggleZoom(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func handleSmartSplit(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	if o.AutoTiling {
-		o.SmartSplitFocused()
-		o.ShowNotification("Smart split", "info", o.Settings.NotificationDuration)
-	}
+	o.SmartSplitFocused()
 	return o, nil
 }
 
@@ -766,10 +763,7 @@ func handleSplitHorizontal(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.FollowSSHOnNewWindow() && !o.NewWindowAsksForAMachine() {
 		return handleSplitSSHHorizontal(tea.KeyPressMsg{}, o)
 	}
-	if o.AutoTiling {
-		o.SplitFocusedHorizontal()
-		o.ShowNotification("Split horizontal", "info", o.Settings.NotificationDuration)
-	}
+	o.SplitFocusedHorizontal()
 	return o, nil
 }
 
@@ -781,26 +775,17 @@ func handleSplitVertical(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if o.FollowSSHOnNewWindow() && !o.NewWindowAsksForAMachine() {
 		return handleSplitSSHVertical(tea.KeyPressMsg{}, o)
 	}
-	if o.AutoTiling {
-		o.SplitFocusedVertical()
-		o.ShowNotification("Split vertical", "info", o.Settings.NotificationDuration)
-	}
+	o.SplitFocusedVertical()
 	return o, nil
 }
 
 func handleSplitSSHHorizontal(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	if o.AutoTiling {
-		o.SplitFocusedHorizontalSSH()
-		o.ShowNotification("Split horizontal", "info", o.Settings.NotificationDuration)
-	}
+	o.SplitFocusedHorizontalSSH()
 	return o, nil
 }
 
 func handleSplitSSHVertical(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	if o.AutoTiling {
-		o.SplitFocusedVerticalSSH()
-		o.ShowNotification("Split vertical", "info", o.Settings.NotificationDuration)
-	}
+	o.SplitFocusedVerticalSSH()
 	return o, nil
 }
 

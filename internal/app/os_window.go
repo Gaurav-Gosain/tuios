@@ -653,6 +653,7 @@ func (m *OS) addLocalWindow(dir, name string, command []string) *OS {
 	m.setupCwdWatch(window)
 
 	m.Windows = append(m.Windows, window)
+	m.ClearNotification(splitNeedsPane)
 	m.LogInfo("Window created successfully: %s (ID: %s, total windows: %d)", title, newID[:8], len(m.Windows))
 	m.FireHook(hooks.AfterNewWindow, newID, title)
 
