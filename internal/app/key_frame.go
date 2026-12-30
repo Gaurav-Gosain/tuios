@@ -15,7 +15,20 @@ type keyFrameDueMsg struct{}
 // few milliseconds if no answer comes. Until the pane answers, the frame has
 // nothing new to show, and the answer would wait behind it.
 func (m *OS) KeyWentToPane() {
-	m.frameRate.paneKey = true
+	fr := &m.frameRate
+	fr.paneKey = true
+	fr.lastAnswered = time.Time{}
+	fr.replyUntil = time.Time{}
+	w := m.GetFocusedWindow()
+	if w == nil {
+		return
+	}
+	wait := keyFrameWait
+	if m.DaemonClient != nil && m.DaemonClient.DaemonElsewhere() {
+		wait = answerWindow
+	}
+	fr.replyUntil = time.Now().Add(wait)
+	w.ExpectReply(fr.replyUntil)
 }
 
 func (m *OS) holdKeyFrame() {

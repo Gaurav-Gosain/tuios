@@ -314,6 +314,7 @@ type Window struct {
 
 	frameInterval atomic.Int64
 
+	reply          atomic.Pointer[replyWindow]
 	coalesceSignal atomic.Bool
 
 	coalesceWake chan struct{}

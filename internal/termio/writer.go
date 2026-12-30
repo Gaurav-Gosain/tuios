@@ -17,6 +17,8 @@ type writer struct {
 	pending []byte
 	queries int
 	queued  bool
+	writing bool
+	ready   chan<- struct{}
 	stopped bool
 	wake    chan struct{}
 	quit    chan struct{}
@@ -53,6 +55,20 @@ func (w *writer) enqueue(b []byte, query, replace bool) int {
 	return dropped
 }
 
+// ReadyForReply reports whether the previous frame has reached the terminal
+// writer. If bytes are pending or in flight, notify the client after the last
+// write. The client checks the deadline again when it receives the signal.
+func (s *Screen) ReadyForReply(wake chan<- struct{}) bool {
+	w := s.out
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.queued || w.writing {
+		w.ready = wake
+		return false
+	}
+	return true
+}
+
 func (w *writer) over(n int) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -84,8 +100,19 @@ func (w *writer) drain(buf []byte) []byte {
 	buf, w.pending = w.pending, buf[:0]
 	w.queued = false
 	w.queries = 0
+	w.writing = true
 	w.mu.Unlock()
 	_, _ = w.out.Write(buf)
+	w.mu.Lock()
+	w.writing = false
+	if !w.queued && w.ready != nil {
+		select {
+		case w.ready <- struct{}{}:
+		default:
+		}
+		w.ready = nil
+	}
+	w.mu.Unlock()
 	return buf
 }
 

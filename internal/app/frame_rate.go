@@ -25,6 +25,7 @@ type frameRate struct {
 	lastCompose         time.Time
 	dueArmed            bool
 	lastAnswered        time.Time
+	replyUntil          time.Time
 	lastCursor          tea.Cursor
 	kickWanted          bool
 	outputMaybe         bool
@@ -232,10 +233,23 @@ func (m *OS) takePaneOutput(now time.Time) (open, changed bool, due tea.Cmd) {
 		if now.Sub(m.frameRate.lastAnswered) < answerWindow {
 			return true, m.MarkTerminalsWithNewContent(), nil
 		}
+		if now.Before(m.frameRate.replyUntil) {
+			w := m.GetFocusedWindow()
+			if w != nil && w.HasNewOutput.Load() && (m.screen == nil || m.screen.ReadyForReply(m.PTYDataChan)) {
+				changed = m.MarkTerminalsWithNewContent()
+				if changed {
+					m.frameRate.lastCompose = now
+				}
+				return true, changed, nil
+			}
+		}
 		if m.anyPaneOutput() {
 			due = m.armFrameDue(wait)
 		}
 		return false, false, due
+	}
+	if m.screen != nil && cap(m.PTYDataChan) > 0 && m.anyPaneOutput() && !m.screen.ReadyForReply(m.PTYDataChan) {
+		return false, false, nil
 	}
 	changed = m.MarkTerminalsWithNewContent()
 	if changed {

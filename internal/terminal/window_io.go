@@ -92,6 +92,16 @@ func (w *Window) noteWrite(graphics bool) {
 		w.HasNewOutput.Store(true)
 	}
 	w.writesNoted.Add(1)
+	if r := w.reply.Load(); r != nil {
+		if time.Now().Before(r.until) && r.reads.Add(1) <= 4 {
+			if !graphics && w.queuedBytes.Load() == 0 {
+				w.signalOutput()
+				return
+			}
+		} else {
+			w.reply.CompareAndSwap(r, nil)
+		}
+	}
 	w.wakeCoalescer()
 }
 
@@ -378,6 +388,28 @@ func (w *Window) ChargeRenderCost(d time.Duration) {
 	w.renderCostNanos.Store(int64(d))
 }
 
+type replyWindow struct {
+	until time.Time
+	reads atomic.Uint32
+}
+
+// ExpectReply lets up to four reads signal a split reply before the next
+// frame. A continuous writer must still return to its regular pace.
+// The first read may already have completed when the input write returns.
+func (w *Window) ExpectReply(until time.Time) {
+	w.reply.Store(&replyWindow{until: until})
+	if w.HasNewOutput.Load() {
+		w.signalOutput()
+	}
+}
+
+func (w *Window) signalOutput() {
+	select {
+	case w.PTYDataChan <- struct{}{}:
+	default:
+	}
+}
+
 func (w *Window) renderCoalescer() {
 	defer crashexit.Recover()
 	timer := time.NewTimer(w.minFrameInterval())
@@ -394,12 +426,7 @@ func (w *Window) renderCoalescer() {
 			return
 		}
 		last = NextFrameTime(last, interval, now)
-		if w.PTYDataChan != nil {
-			select {
-			case w.PTYDataChan <- struct{}{}:
-			default:
-			}
-		}
+		w.signalOutput()
 	}
 
 	for {
