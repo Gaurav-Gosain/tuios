@@ -72,9 +72,11 @@ func (sb *Sidebar) sections() {
 			case SectionFiles:
 				sb.filesRow()
 				sb.reviewRow()
+				sb.previewRow()
 			case SectionSessions:
 				sb.sessionsHeader()
 				sb.sessionList()
+				sb.endedSection()
 				if sb.o.ShowWorkspaceMaps {
 					workspaces.SidebarSection(sb.st, workspaces.Options{})
 				}
@@ -87,6 +89,76 @@ func (sb *Sidebar) sections() {
 		}
 		if !slices.Contains(order.Peek(), SectionSessions) {
 			ui.Box().Style(s.Grow(1))
+		}
+	})
+}
+
+func (sb *Sidebar) endedSection() {
+	if sb.o.Ended == nil {
+		return
+	}
+	ui.Dynamic(func() {
+		all := sb.o.Ended.Get()
+		if len(all) == 0 {
+			return
+		}
+		showArch := sb.showArchived.Get()
+		var active, archived []int
+		for i, cv := range all {
+			if cv.Archived {
+				archived = append(archived, i)
+			} else {
+				active = append(active, i)
+			}
+		}
+		ui.Row().Style(section).Children(func() {
+			ui.Text("Ended").Style(secText, s.TextColor(theme.Text3))
+			if len(archived) > 0 {
+				lbl := "Archived"
+				if showArch {
+					lbl = "Hide archived"
+				}
+				ui.ButtonBase().Style(s.Padding(2, 6), s.Radius(4), s.FontSize(11), s.TextColor(theme.Text3), s.Cursor(s.CursorPointer)).
+					Label("Toggle archived sessions").
+					OnClick(func() { sb.showArchived.Set(!showArch) }).
+					Children(func() { ui.Text(lbl) })
+			}
+		})
+		draw := func(indices []int) {
+			for _, idx := range indices {
+				cv := all[idx]
+				title := cv.Title
+				if title == "" {
+					title = cv.Name
+				}
+				if title == "" {
+					title = cv.ID
+				}
+				ui.Row().Style(s.Direction(s.Horizontal), s.Padding(4, 10), s.Gap(6), s.Align(s.Center), s.Radius(6),
+					s.Width(s.Fill), hover, s.Cursor(s.CursorPointer)).
+					Role(ui.RoleButton).Label("Resume ended " + title).
+					OnClick(func() {
+						if sb.o.OnResumeEnded != nil {
+							sb.o.OnResumeEnded(cv)
+						}
+					}).Children(func() {
+					ui.Text(title).Style(s.FontSize(12), s.TextColor(theme.Text2), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+					if sb.o.OnArchiveEnded != nil {
+						act := "Archive"
+						if cv.Archived {
+							act = "Restore"
+						}
+						ui.ButtonBase().Style(s.Padding(1, 5), s.Radius(4), s.FontSize(10.5), s.TextColor(theme.Text4), s.Cursor(s.CursorPointer)).
+							Label(act + " " + title).
+							OnClick(func() { sb.o.OnArchiveEnded(cv, !cv.Archived) }).
+							Children(func() { ui.Text(act) })
+					}
+				})
+			}
+		}
+		draw(active)
+		if showArch {
+			draw(archived)
 		}
 	})
 }

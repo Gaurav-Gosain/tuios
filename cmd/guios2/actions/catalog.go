@@ -55,16 +55,17 @@ type Entry struct {
 }
 
 var menuIDs = []struct{ id, menu string }{
-	{"settings.open", "app"}, {"cli.install", "app"}, {"app.quitAll", "app"},
+	{"settings.open", "app"},
 	{"session.new", "session"}, {"session.newHome", "session"}, {"session.newWorktree", "session"},
 	{"project.open", "session"}, {"host.add", "session"}, {"palette.open", "session"},
+	{"navigator.open", "session"}, {"scrollback.open", "session"},
 	{"conversation.resume", "session"}, {"session.attention", "session"}, {"agents.toggle", "session"},
 	{"agents.new", "session"}, {"machine.keepAwake", "session"}, {"machine.forwards", "session"},
 	{"reply.mention", "session"}, {"reply.preview", "session"}, {"agents.artifacts", "session"},
 	{"popup.close", "session"}, {"learn.tour", "view"}, {"learn.tutor", "view"}, {"help.keys", "view"}, {"usage.toggle", "view"},
 	{"session.next", "session"}, {"session.previous", "session"}, {"session.rename", "session"},
 	{"session.color", "session"}, {"session.space", "session"}, {"space.rename", "session"},
-	{"pane.restart", "session"}, {"pane.close", "session"}, {"session.close", "session"},
+	{"pane.close", "session"}, {"session.close", "session"},
 	{"find.open", "edit"}, {"find.next", "edit"}, {"find.previous", "edit"},
 	{"pane.new", "pane"}, {"pane.split.right", "pane"}, {"pane.split.down", "pane"},
 	{"pane.browser", "pane"}, {"browser.address", "pane"}, {"pane.zoom", "pane"},
@@ -106,11 +107,11 @@ var SwitchActions = []string{
 }
 
 var areas = map[string]Area{
-	"cli.install": Shell, "app.quitAll": Shell, "settings.open": Shell, "palette.open": Shell,
+	"settings.open": Shell, "palette.open": Shell, "navigator.open": Shell, "scrollback.open": Terminal,
 	"session.new": Shell, "session.newHome": Shell, "session.newWorktree": Shell, "project.open": Shell,
 	"conversation.resume": Shell, "learn.tour": Shell, "learn.tutor": Shell, "help.keys": Shell, "usage.toggle": Shell, "agents.new": Shell,
 	"session.next": Shell, "session.previous": Shell, "session.rename": Shell, "session.color": Shell,
-	"session.space": Shell, "space.rename": Shell, "pane.restart": Shell, "session.close": Shell,
+	"session.space": Shell, "space.rename": Shell, "session.close": Shell,
 	"pane.zoom": Shell, "pane.next": Shell, "pane.previous": Shell,
 	"pane.left": Shell, "pane.right": Shell, "pane.up": Shell, "pane.down": Shell,
 	"layout.save": Shell, "layout.load": Shell,
@@ -143,7 +144,9 @@ var areas = map[string]Area{
 }
 
 var titles = map[string]func() string{
-	"settings.open": locales.ActionSettings, "cli.install": locales.ActionInstallCli, "app.quitAll": locales.ActionQuitAll,
+	"settings.open": locales.ActionSettings,
+	"navigator.open": func() string { return "Pane navigator" },
+	"scrollback.open": func() string { return "Scrollback browser" },
 	"session.new": locales.ActionNewSession, "session.newHome": locales.ActionNewSessionHome, "session.newWorktree": locales.ActionNewSessionWorktree,
 	"project.open": locales.ActionOpenProject, "host.add": locales.ActionAttachMachine, "palette.open": locales.ActionGoToSession,
 	"conversation.resume": locales.ActionResumeConversation, "session.attention": locales.ActionJumpToAttention,
@@ -153,7 +156,7 @@ var titles = map[string]func() string{
 	"view.celebrate": locales.ActionCelebrate, "agents.new": locales.PaletteNewAgent, "session.next": locales.ActionNextSession,
 	"session.previous": locales.ActionPreviousSession, "session.rename": locales.ActionRenameSession, "session.color": locales.ActionSessionColor,
 	"session.space": locales.ActionMoveToProject, "space.rename": locales.ActionRenameProject, "pane.color": locales.ActionPaneColor,
-	"pane.restart": locales.ActionRestartPane, "pane.close": locales.PaneClose, "session.close": locales.ActionCloseSession,
+	"pane.close": locales.PaneClose, "session.close": locales.ActionCloseSession,
 	"find.open": locales.ActionFind, "find.next": locales.ActionFindNext, "find.previous": locales.ActionFindPrevious,
 	"pane.split.right": locales.ActionSplitRight, "pane.split.down": locales.ActionSplitDown, "pane.browser": locales.ActionNewBrowser,
 	"browser.address": locales.ActionOpenLocation, "pane.zoom": locales.ActionZoomPane, "pane.stack.with": locales.ActionStackWith,
@@ -178,7 +181,7 @@ var titles = map[string]func() string{
 	"theme.pick": locales.ActionThemePick, "theme.edit": locales.ActionThemeEdit,
 }
 
-var danger = map[string]bool{"app.quitAll": true, "session.close": true, "kill_session_next": true, "kill_session_quit": true}
+var danger = map[string]bool{"session.close": true, "kill_session_next": true, "kill_session_quit": true}
 
 func itoa(n int) string { return strconv.Itoa(n) }
 

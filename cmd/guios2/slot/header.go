@@ -101,14 +101,30 @@ func shortenLeft(path string, maxLen int) string {
 	return "…" + path[len(path)-maxLen+1:]
 }
 
+func sigGet[T any](sig *ui.Signal[T]) T {
+	var zero T
+	if sig == nil {
+		return zero
+	}
+	return sig.Get()
+}
+
+func sigPeek[T any](sig *ui.Signal[T]) T {
+	var zero T
+	if sig == nil {
+		return zero
+	}
+	return sig.Peek()
+}
+
 func paneSubtitle(p Pane) string {
-	switch p.Status.Get() {
+	switch sigGet(p.Status) {
 	case proto.Working:
 		return locales.StatusWorking()
 	case proto.Waiting:
 		return locales.StatusNeedsYou()
 	}
-	proc := p.Process.Get()
+	proc := sigGet(p.Process)
 	lowProc := strings.ToLower(proc)
 	switch {
 	case strings.Contains(lowProc, "server") || strings.Contains(lowProc, "serve") || strings.Contains(lowProc, "4040"):
@@ -116,7 +132,7 @@ func paneSubtitle(p Pane) string {
 	case strings.Contains(lowProc, "watch") || lowProc == "tests":
 		return "watch"
 	}
-	titleStr := p.Title.Peek()
+	titleStr := sigPeek(p.Title)
 	lowTitle := strings.ToLower(titleStr)
 	switch {
 	case strings.Contains(lowTitle, "server") || strings.Contains(lowTitle, "serve"):
@@ -124,20 +140,20 @@ func paneSubtitle(p Pane) string {
 	case lowTitle == "tests":
 		return "watch"
 	}
-	d := p.Data.Peek()
+	d := sigPeek(p.Data)
 	if proc != "" && !strings.EqualFold(proc, titleStr) && proc != "sleep" && proc != "sh" {
 		return proc
 	}
 	if d.Shell != "" && strings.EqualFold(lowTitle, "shell") {
 		return d.Shell
 	}
-	dirStr := p.Dir.Get()
+	dirStr := sigGet(p.Dir)
 	if dirStr == "" {
 		return d.Shell
 	}
 	sessDir := ""
 	if p.Session != nil {
-		sd := p.Session.Data.Peek()
+		sd := sigPeek(p.Session.Data)
 		sessDir = proto.ShortDir(sd.WorkDir())
 	}
 	if sessDir != "" && dirStr == sessDir {
@@ -175,7 +191,7 @@ func Header(p Pane) {
 			return theme.Text()
 		}))
 		ui.Text(func() string { return paneSubtitle(p) }).Style(dir, s.TextColor(func() s.Color {
-			switch p.Status.Get() {
+			switch sigGet(p.Status) {
 			case proto.Working:
 				return theme.AccentText()
 			case proto.Waiting:
@@ -185,14 +201,14 @@ func Header(p Pane) {
 			}
 		}))
 		ui.Box().Style(gap)
-		exited := ui.NewMemo(func() bool { return p.Status.Get() == proto.Exited })
+		exited := ui.NewMemo(func() bool { return sigGet(p.Status) == proto.Exited })
 		mf := ui.NewMemo(func() bool { return p.Multifocus != nil && p.Multifocus() })
 		ui.Show(func() bool { return exited.Get() || mf.Get() }, func() {
 			ui.Show(mf.Get, func() {
 				ui.Text(locales.MultifocusChip()).Style(chip).Tooltip(locales.MultifocusChipTip(multifocusClick()))
 			})
 			ui.Show(exited.Get, func() {
-				ui.Text(func() string { return locales.PaneExited(strconv.Itoa(p.Data.Get().ExitCode)) }).Style(exitedText)
+				ui.Text(func() string { return locales.PaneExited(strconv.Itoa(sigGet(p.Data).ExitCode)) }).Style(exitedText)
 				ui.Show(func() bool { return !multi.Get() && !hovered.Get() }, func() {
 					paneButton(closeIcon, locales.PaneClose(), func() { p.Store.ClosePane(p.ID) })
 				})
@@ -219,7 +235,7 @@ func paneKind(agent, proc string) string {
 }
 
 func tile(p Pane) {
-	kind := ui.NewMemo(func() string { return paneKind(harnessName(p.Agent.Get()), p.Process.Get()+" "+p.Title.Peek()) })
+	kind := ui.NewMemo(func() string { return paneKind(harnessName(sigGet(p.Agent)), sigGet(p.Process)+" "+sigPeek(p.Title)) })
 	ui.DynamicOn(kind.Get, func(k string) {
 		if !strings.HasPrefix(k, "agent:") {
 			switch k {
@@ -241,9 +257,9 @@ func tile(p Pane) {
 			ui.Row().Style(tileFace, s.Background(theme.AccentSoft)).Children(func() {
 				ui.Icon(icon).Style(tileIcon, s.TextColor(theme.AccentText))
 			})
-			ui.Show(func() bool { st := p.Status.Get(); return st == proto.Waiting || st == proto.Failed }, func() {
+			ui.Show(func() bool { st := sigGet(p.Status); return st == proto.Waiting || st == proto.Failed }, func() {
 				ui.Box().Style(tileDot, s.Background(func() s.Color {
-					if p.Status.Get() == proto.Failed {
+					if sigGet(p.Status) == proto.Failed {
 						return theme.Err()
 					}
 					return theme.Need()
@@ -259,21 +275,21 @@ func PaneRunning(p *store.Pane) bool {
 	if p == nil {
 		return false
 	}
-	st := p.Status.Peek()
+	st := sigPeek(p.Status)
 	if st == proto.Exited {
 		return false
 	}
 	if st == proto.Working || st == proto.Waiting {
 		return true
 	}
-	if strings.TrimSpace(p.Agent.Peek()) != "" {
+	if strings.TrimSpace(sigPeek(p.Agent)) != "" {
 		return true
 	}
-	proc := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(p.Process.Peek()), "-"))
+	proc := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(sigPeek(p.Process)), "-"))
 	if proc == "" {
 		return false
 	}
-	sh := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(p.Data.Peek().Shell), "-"))
+	sh := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(sigPeek(p.Data).Shell), "-"))
 	if proc == sh {
 		return false
 	}
@@ -285,7 +301,7 @@ func PaneRunning(p *store.Pane) bool {
 }
 
 func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool]) {
-	canClose := func() bool { return multi.Get() || p.Status.Get() == proto.Exited }
+	canClose := func() bool { return multi.Get() || sigGet(p.Status) == proto.Exited }
 	showSplit := func() bool { return p.Focused.Get() || hovered.Get() }
 	confirmClose := ui.NewSignal(false)
 	sess, id := p.Session.ID, p.ID
@@ -302,7 +318,7 @@ func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool]) {
 		})
 		ui.Show(multi.Get, func() {
 			ui.Dynamic(func() {
-				if p.Session.Zoomed.Get() == id {
+				if sigGet(p.Session.Zoomed) == id {
 					paneButton(unzoomIcon, locales.PaneShowAll(), func() { p.Store.Zoom(sess, id) })
 					return
 				}
@@ -318,11 +334,11 @@ func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool]) {
 	})
 	ui.Show(confirmClose.Get, func() {
 		ui.AlertDialog(confirmClose,
-			func() string { return locales.ConfirmCloseTitle(p.Title.Get()) },
+			func() string { return locales.ConfirmCloseTitle(sigGet(p.Title)) },
 			func() string {
-				proc := p.Process.Get()
+				proc := sigGet(p.Process)
 				if proc == "" {
-					proc = p.Title.Get()
+					proc = sigGet(p.Title)
 				}
 				return proc + " is running in this pane."
 			},

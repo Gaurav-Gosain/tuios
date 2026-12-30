@@ -20,6 +20,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -42,10 +43,10 @@ func (p *pipeTransport) Close() error {
 
 func startLinkedDaemons(t *testing.T) (hubSocket, farSocket string, hub, far *session.Daemon) {
 	t.Helper()
-	base := t.TempDir()
-	farSocket = filepath.Join(base, "far.sock")
-	hubSocket = filepath.Join(base, "hub.sock")
-	t.Setenv("XDG_RUNTIME_DIR", base)
+	rtDir := testutil.RuntimeDir(t)
+	farSocket = filepath.Join(rtDir, "far.sock")
+	hubSocket = filepath.Join(rtDir, "hub.sock")
+	t.Setenv("XDG_RUNTIME_DIR", rtDir)
 	t.Setenv("TUIOS_SOCKET", hubSocket)
 
 	far = session.NewDaemon(&session.DaemonConfig{

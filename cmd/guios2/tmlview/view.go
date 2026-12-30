@@ -97,7 +97,7 @@ func New(o Options) *View {
 func (v *View) bump() { v.rev.Set(v.rev.Peek() + 1) }
 
 func (v *View) fetch() {
-	if v.loading || v.c == nil {
+	if v.loading || v.c == nil || v.o.Verbs == nil {
 		return
 	}
 	v.loading = true

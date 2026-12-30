@@ -11,7 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/page"
-	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/webpreview"
+	"github.com/Gaurav-Gosain/tuios/internal/webpreview"
 )
 
 const mostPicture = 24 << 20

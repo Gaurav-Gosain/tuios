@@ -67,24 +67,36 @@ type Controller struct {
 	Selected       *ui.Signal[string]
 	Query          *ui.Signal[string]
 	Filter         *ui.Signal[string]
-	ActiveTab      *ui.Signal[string]
-	ChangesCount   *ui.Signal[int]
-	Rows           *ui.Signal[[]Row]
-	NeedsCount     *ui.Signal[int]
-	Blocks         *ui.Signal[[]appui.Block]
-	SelectedOption *ui.Signal[int]
-	ReplyText      *ui.Signal[string]
-	StatusText     *ui.Signal[string]
-	StatusErr      *ui.Signal[bool]
-	Sending        *ui.Signal[bool]
+	ActiveTab        *ui.Signal[string]
+	ViewMode         *ui.Signal[string]
+	ChangesCount     *ui.Signal[int]
+	Rows             *ui.Signal[[]Row]
+	NeedsCount       *ui.Signal[int]
+	Blocks           *ui.Signal[[]appui.Block]
+	SelectedOption   *ui.Signal[int]
+	ReplyText        *ui.Signal[string]
+	Attachments      *ui.Signal[[]string]
+	AttachOpen       *ui.Signal[bool]
+	AttachDraft      *ui.Signal[string]
+	Artifacts        *ui.Signal[[]Artifact]
+	ArtifactsLoading *ui.Signal[bool]
+	ArtifactsErr     *ui.Signal[string]
+	MailItems        *ui.Signal[[]HumanMail]
+	MailLoading      *ui.Signal[bool]
+	MailErr          *ui.Signal[string]
+	MailReply        *ui.Signal[string]
+	StatusText       *ui.Signal[string]
+	StatusErr        *ui.Signal[bool]
+	Sending          *ui.Signal[bool]
 
-	LocalName string
-	MonoFont  string
-	Notify    func(text string)
-	OnBack    func()
-	OnNew     func()
-	OnReview  func()
-	OnChange  func()
+	LocalName     string
+	MonoFont      string
+	Notify        func(text string)
+	OnBack        func()
+	OnNew         func()
+	OnReview      func()
+	OnCheckpoints func()
+	OnChange      func()
 
 	post            func(func())
 	localSocket     string
@@ -97,6 +109,8 @@ type Controller struct {
 	answered map[string]bool
 	marks    map[string]uint64
 	loading  map[string]bool
+	snoozed  map[string]time.Time
+	readDone map[string]bool
 }
 
 // New creates a Controller whose signal writes marshal onto the UI goroutine
@@ -113,25 +127,38 @@ func New(localName string, post func(func())) *Controller {
 		Selected:       ui.NewSignal(""),
 		Query:          ui.NewSignal(""),
 		Filter:         ui.NewSignal("all"),
-		ActiveTab:      ui.NewSignal("conversation"),
-		ChangesCount:   ui.NewSignal(0),
-		Rows:           ui.NewSignalFunc[[]Row](nil, sameRows),
-		NeedsCount:     ui.NewSignal(0),
-		Blocks:         ui.NewSignalFunc[[]appui.Block](nil, sameBlocks),
-		SelectedOption: ui.NewSignal(0),
-		ReplyText:      ui.NewSignal(""),
-		StatusText:     ui.NewSignal(""),
-		StatusErr:      ui.NewSignal(false),
-		Sending:        ui.NewSignal(false),
-		LocalName:      localName,
-		MonoFont:       "JetBrainsMono Nerd Font Mono",
-		post:           post,
-		machines:       map[string]*machineConn{},
-		convs:          map[string]*appui.Conversation{},
-		prompts:        map[string]*dc.Prompt{},
-		answered:       map[string]bool{},
-		marks:          map[string]uint64{},
-		loading:        map[string]bool{},
+		ActiveTab:        ui.NewSignal("conversation"),
+		ViewMode:         ui.NewSignal("list"),
+		ChangesCount:     ui.NewSignal(0),
+		Rows:             ui.NewSignalFunc[[]Row](nil, sameRows),
+		NeedsCount:       ui.NewSignal(0),
+		Blocks:           ui.NewSignalFunc[[]appui.Block](nil, sameBlocks),
+		SelectedOption:   ui.NewSignal(0),
+		ReplyText:        ui.NewSignal(""),
+		Attachments:      ui.NewSignalFunc[[]string](nil, func(a, b []string) bool { return slices.Equal(a, b) }),
+		AttachOpen:       ui.NewSignal(false),
+		AttachDraft:      ui.NewSignal(""),
+		Artifacts:        ui.NewSignalFunc[[]Artifact](nil, func(a, b []Artifact) bool { return false }),
+		ArtifactsLoading: ui.NewSignal(false),
+		ArtifactsErr:     ui.NewSignal(""),
+		MailItems:        ui.NewSignalFunc[[]HumanMail](nil, func(a, b []HumanMail) bool { return false }),
+		MailLoading:      ui.NewSignal(false),
+		MailErr:          ui.NewSignal(""),
+		MailReply:        ui.NewSignal(""),
+		StatusText:       ui.NewSignal(""),
+		StatusErr:        ui.NewSignal(false),
+		Sending:          ui.NewSignal(false),
+		LocalName:        localName,
+		MonoFont:         "JetBrainsMono Nerd Font Mono",
+		post:             post,
+		machines:         map[string]*machineConn{},
+		convs:            map[string]*appui.Conversation{},
+		prompts:          map[string]*dc.Prompt{},
+		answered:         map[string]bool{},
+		marks:            map[string]uint64{},
+		loading:          map[string]bool{},
+		snoozed:          map[string]time.Time{},
+		readDone:         map[string]bool{},
 	}
 }
 
@@ -280,6 +307,13 @@ func (c *Controller) rebuild() {
 	for k, v := range c.answered {
 		answered[k] = v
 	}
+	now := time.Now()
+	snoozed := make(map[string]bool, len(c.snoozed))
+	for k, until := range c.snoozed {
+		if now.Before(until) {
+			snoozed[k] = true
+		}
+	}
 	c.mu.Unlock()
 
 	sort.Slice(conns, func(i, j int) bool {
@@ -313,6 +347,9 @@ func (c *Controller) rebuild() {
 				continue
 			}
 			grp := appui.GroupOf(ag, item)
+			if snoozed[key] && grp == appui.GroupNeeds {
+				grp = appui.GroupQuiet
+			}
 			if grp == appui.GroupNeeds {
 				needsTotal++
 			}
@@ -366,7 +403,12 @@ func (c *Controller) rebuild() {
 				continue
 			}
 			seenKeys[key] = true
-			needsTotal++
+			grp := appui.GroupNeeds
+			if snoozed[key] {
+				grp = appui.GroupQuiet
+			} else {
+				needsTotal++
+			}
 			machine := mc.name
 			if host != "" && mc.host == "" {
 				machine = host
@@ -384,7 +426,7 @@ func (c *Controller) rebuild() {
 				Window:  it.Window,
 				Name:    name,
 				Harness: it.Harness,
-				Group:   appui.GroupNeeds,
+				Group:   grp,
 				State:   dc.AgentNeedsInput,
 				StateAt: it.Since,
 				Preview: it.Summary,
@@ -916,8 +958,22 @@ func (c *Controller) FindAgentForSession(host, session string) (Row, bool) {
 // SendReply sends the composer text to the selected agent on its machine.
 func (c *Controller) SendReply(done func(error)) {
 	text := strings.TrimSpace(c.ReplyText.Peek())
-	if text == "" {
+	atts := c.Attachments.Peek()
+	if text == "" && len(atts) == 0 {
 		return
+	}
+	if len(atts) > 0 {
+		var b strings.Builder
+		if text != "" {
+			b.WriteString(text)
+			b.WriteString("\n")
+		}
+		for _, p := range atts {
+			b.WriteString("[Attached: ")
+			b.WriteString(p)
+			b.WriteString("]\n")
+		}
+		text = strings.TrimSpace(b.String())
 	}
 	row, ok := c.selectedRowPeek()
 	if !ok {
@@ -933,6 +989,8 @@ func (c *Controller) SendReply(done func(error)) {
 		return
 	}
 	c.ReplyText.Set("")
+	c.Attachments.Set(nil)
+	c.AttachOpen.Set(false)
 	c.Sending.Set(true)
 	go func() {
 		_, err := mc.remote.QueuePrompt(dc.QueuedPrompt{

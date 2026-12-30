@@ -21,17 +21,22 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/agents"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/browser"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/changes"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/compare"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/files"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/look"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/navigator"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/preview"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/scrollback"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/sidebar"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/tmlview"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/transfers"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/tray"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
@@ -47,31 +52,40 @@ import (
 )
 
 type appOptions struct {
-	Prefs     *prefs.Prefs
-	Config    *config.UserConfig
-	LocalName string
-	Quit      func()
-	SendNotif func(mygo.NotificationOptions) error
+	Prefs          *prefs.Prefs
+	Config         *config.UserConfig
+	LocalName      string
+	Quit           func()
+	SendNotif      func(mygo.NotificationOptions) error
+	NewPreviewPage func() (browser.Page, error)
 }
 
 type app struct {
-	pr           *prefs.Prefs
-	cfg          *config.UserConfig
-	st           *store.Store
-	hm           *hosts.Model
-	tm           *transfers.Model
-	ag           *agents.Controller
-	ib           *inbox.Inbox
-	mode         *ui.Signal[string]
-	filesScreen  *files.Screen
-	reviewScreen *changes.ReviewScreen
-	trayCtrl     *tray.Controller
-	sb           *sidebar.Sidebar
-	sh           *shell.Shell
-	nv           *navigator.Navigator
-	panes        *term.Panes
-	router       *keys.Router
-	ch           *chrome
+	pr             *prefs.Prefs
+	cfg            *config.UserConfig
+	st             *store.Store
+	hm             *hosts.Model
+	tm             *transfers.Model
+	ag             *agents.Controller
+	ib             *inbox.Inbox
+	mode           *ui.Signal[string]
+	filesScreen    *files.Screen
+	reviewScreen   *changes.ReviewScreen
+	previewScreen  *preview.Screen
+	compareView    *compare.View
+	lookPanel      *look.Panel
+	lookMounted    *ui.Signal[bool]
+	scrollBrowser  *scrollback.Browser
+	scrollMounted  *ui.Signal[bool]
+	ended          *ui.Signal[[]proto.Conversation]
+	trayCtrl       *tray.Controller
+	sb             *sidebar.Sidebar
+	sh             *shell.Shell
+	nv             *navigator.Navigator
+	panes          *term.Panes
+	router         *keys.Router
+	ch             *chrome
+	newPreviewPage func() (browser.Page, error)
 
 	uiCtx     *ui.Context
 	win       *mygo.Window
@@ -80,6 +94,8 @@ type app struct {
 
 	mu           sync.Mutex
 	localClient  *client.Client
+	previewKey   []byte
+	tmlViews     map[string]*tmlview.View
 	workingSince map[string]time.Time
 	finishedSeen map[string]bool
 	finishedKeep []tray.Event
@@ -109,15 +125,20 @@ func newApp(opts appOptions) *app {
 	}
 
 	a := &app{
-		pr:           pr,
-		cfg:          cfg,
-		st:           store.New(nil),
-		hm:           hosts.NewModel(),
-		tm:           transfers.NewModel(),
-		mode:         ui.NewSignal(""),
-		localName:    localName,
-		workingSince: map[string]time.Time{},
-		finishedSeen: map[string]bool{},
+		pr:             pr,
+		cfg:            cfg,
+		st:             store.New(nil),
+		hm:             hosts.NewModel(),
+		tm:             transfers.NewModel(),
+		mode:           ui.NewSignal(""),
+		lookMounted:    ui.NewSignal(false),
+		scrollMounted:  ui.NewSignal(false),
+		ended:          ui.NewSignalFunc[[]proto.Conversation](nil, func(a, b []proto.Conversation) bool { return false }),
+		localName:      localName,
+		tmlViews:       map[string]*tmlview.View{},
+		workingSince:   map[string]time.Time{},
+		finishedSeen:   map[string]bool{},
+		newPreviewPage: opts.NewPreviewPage,
 	}
 
 	post := func(fn func()) {
@@ -140,6 +161,23 @@ func newApp(opts appOptions) *app {
 		if a.ch != nil {
 			a.ch.spawn.Show()
 		}
+	}
+	a.ag.OnReview = func() {
+		if row, ok := a.ag.SelectedRow(); ok && row.Session != "" {
+			if a.st.Session(row.Session) != nil {
+				a.st.Select(row.Session)
+			}
+		}
+		a.openMode("review")
+	}
+	a.ag.OnCheckpoints = func() {
+		if row, ok := a.ag.SelectedRow(); ok && row.Session != "" {
+			if a.st.Session(row.Session) != nil {
+				a.st.Select(row.Session)
+			}
+		}
+		a.openMode("review")
+		a.Review().OpenCheckpoints()
 	}
 	a.ag.OnChange = a.syncTrayFromAgents
 
@@ -168,6 +206,7 @@ func newApp(opts appOptions) *app {
 
 	filesOpen := ui.NewMemo(func() bool { return a.mode.Get() == "files" })
 	reviewOpen := ui.NewMemo(func() bool { return a.mode.Get() == "review" })
+	previewOpen := ui.NewMemo(func() bool { return a.mode.Get() == "preview" })
 	a.sb = sidebar.New(a.st, sidebar.Options{
 		Machine:    localName,
 		Search:     func() { a.ch.palette.Show() },
@@ -203,12 +242,23 @@ func newApp(opts appOptions) *app {
 			}
 			return a.reviewScreen.ChangedCount()
 		}),
+		Preview: func() {
+			if a.mode.Peek() == "preview" {
+				a.openMode("")
+			} else {
+				a.openMode("preview")
+			}
+		},
+		PreviewOpen:       previewOpen,
 		ShowWorkspaceMaps: true,
 		Settings:          func(page string) { a.ch.openSettings(page) },
 		Notify:            func(text string) { a.ch.notify(text) },
 		Hosts:             a.hm,
 		OnCopyFile:        a.tm.CopyTo,
 		Transfers:         a.tm,
+		Ended:             a.ended,
+		OnResumeEnded:     a.resumeEnded,
+		OnArchiveEnded:    a.archiveEnded,
 		Sections:          ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
 		Custom:            ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
 		Dock: func() config.DockConfig {
@@ -227,24 +277,38 @@ func newApp(opts appOptions) *app {
 			return a.mode.Get() != "" || a.ag.Open.Get()
 		},
 		ModeTopBar: func() {
-			switch a.mode.Get() {
-			case "files":
-				a.Files().TopBar(a.st)
-			case "review":
-				a.Review().TopBar(a.st)
-			default:
-				a.ag.TopBar(a.st)
-			}
+			ui.DynamicOn(a.mode.Get, func(m string) {
+				switch m {
+				case "files":
+					a.Files().TopBar(a.st)
+				case "review":
+					a.Review().TopBar(a.st)
+				case "preview":
+					a.Preview().TopBar(a.st)
+				case "compare":
+					a.compareTopBar()
+				default:
+					a.ag.TopBar(a.st)
+				}
+			})
 		},
 		ModeView: func() {
-			switch a.mode.Get() {
-			case "files":
-				a.Files().View()
-			case "review":
-				a.Review().View()
-			default:
-				a.ag.View()
-			}
+			ui.DynamicOn(a.mode.Get, func(m string) {
+				switch m {
+				case "files":
+					a.Files().View()
+				case "review":
+					a.Review().View()
+				case "preview":
+					a.Preview().View()
+				case "compare":
+					if cv := a.compareView; cv != nil {
+						cv.View()
+					}
+				default:
+					a.ag.View()
+				}
+			})
 		},
 		StageActions: true,
 	})
@@ -307,6 +371,7 @@ func newApp(opts appOptions) *app {
 	a.ib = inbox.New(post)
 	a.ib.Notify = notify
 	a.st.Listen(a.ib.Event)
+	a.st.Listen(a.onStoreTML)
 	a.panes.Hooks.Inbox = a.ib
 	a.panes.Hooks.Buffer = func(id, text string) {
 		if p := a.st.Pane(id); p != nil {
@@ -320,7 +385,13 @@ func newApp(opts appOptions) *app {
 		return ""
 	})
 	slot.Register(slot.Terminal, a.panes.Slot)
+	slot.Register(slot.TML, a.tmlSlot)
 	a.ch = newChrome(a.st, a.sh, pr, cfg)
+	a.ch.reg.Handle(func() { quit() }, "app.quit")
+	a.ch.reg.Handle(func() { a.closeTopPopup() }, "popup.close")
+	a.ch.reg.Handle(func() { a.nv.Open("") }, "navigator.open")
+	a.ch.reg.Handle(func() { a.openScrollback() }, "scrollback.open")
+	a.ch.reg.Handle(func() { a.loadEnded() }, "conversation.resume")
 	a.ch.reg.Handle(func() {
 		if a.ag.Open.Peek() {
 			a.openMode("")
@@ -328,6 +399,34 @@ func newApp(opts appOptions) *app {
 			a.openMode("agents")
 		}
 	}, "agents.toggle")
+	a.ch.reg.Handle(func() {
+		if a.mode.Peek() == "files" {
+			a.openMode("")
+		} else {
+			a.openMode("files")
+		}
+	}, "files.toggle")
+	a.ch.reg.Handle(func() {
+		if a.mode.Peek() == "review" {
+			a.openMode("")
+		} else {
+			a.openMode("review")
+		}
+	}, "changes.toggle", "agent_review")
+	a.ch.reg.Handle(func() {
+		a.openMode("review")
+		a.Review().OpenShip()
+	}, "inbox_ship")
+	a.ch.reg.Handle(func() {
+		if a.mode.Peek() == "preview" {
+			a.openMode("")
+		} else {
+			a.openMode("preview")
+		}
+	}, "reply.preview")
+	a.ch.reg.Handle(func() {
+		a.openMode("compare")
+	}, "fan.compare")
 	routeEntries(a.ch.reg, a.router, a.st)
 	slot.Register(slot.Browser, browser.Slot(browser.SlotOptions{Window: func() *mygo.Window { return a.win }, Settings: pr.Settings}))
 	return a
@@ -356,7 +455,18 @@ func (a *app) View() {
 		a.syncFilesMachines()
 	})
 	a.sh.View()
+	a.popupOverlay()
 	a.nv.View()
+	ui.Show(a.scrollMounted.Get, func() {
+		if a.scrollBrowser != nil {
+			a.scrollBrowser.View()
+		}
+	})
+	ui.Show(a.lookMounted.Get, func() {
+		if a.lookPanel != nil {
+			a.lookPanel.View()
+		}
+	})
 	keys.Card(a.router)
 	a.ch.View()
 }
@@ -370,6 +480,8 @@ func (a *app) Attach(c *ui.Context, cl *client.Client, sock string) {
 	a.hm.Attach(c, cl)
 	a.tm.Attach(c, cl)
 	a.ib.SetSource(cl)
+	go func() { _ = cl.ActsAsPerson() }()
+	a.loadEnded()
 	if sock != "" {
 		a.ag.AttachLocal(sock)
 	}
@@ -385,6 +497,9 @@ func (a *app) Detach() {
 	a.hm.Detach()
 	a.tm.Detach()
 	a.ib.SetSource(nil)
+	if a.previewScreen != nil {
+		a.previewScreen.Close()
+	}
 	a.ag.Close()
 }
 
@@ -394,6 +509,8 @@ func (a *app) Files() *files.Screen {
 			LocalName:    a.localName,
 			OnBack:       func() { a.openMode("") },
 			OnOpenInPane: a.openFileInPane,
+			OnSaveFile:   a.saveFile,
+			OnQuickLook:  a.openQuickLook,
 			OnCopy: func(fromHost, srcPath, toHost string) {
 				a.tm.CopyTo(fromHost, srcPath, toHost)
 			},
@@ -406,18 +523,48 @@ func (a *app) Files() *files.Screen {
 func (a *app) Review() *changes.ReviewScreen {
 	if a.reviewScreen == nil {
 		a.reviewScreen = changes.NewReviewScreen(changes.ReviewOptions{
-			LoadDiff:    a.loadReviewDiff,
-			OnSendNotes: a.sendReviewNotes,
-			OnStageFile: a.stageReviewFile,
-			OnStageHunk: a.stageReviewHunk,
-			OnBack:      func() { a.openMode("") },
-			Notify:      a.notify,
+			LoadDiff:            a.loadReviewDiff,
+			OnReadIndex:         a.readReviewIndex,
+			OnSendNotes:         a.sendReviewNotes,
+			OnStageFile:         a.stageReviewFile,
+			OnStageHunk:         a.stageReviewHunk,
+			OnListCheckpoints:   a.listCheckpoints,
+			OnCheckpointDiff:    a.checkpointDiff,
+			OnRestoreCheckpoint: a.restoreCheckpoint,
+			OnShipCommit:        a.shipCommit,
+			OnShipPushPreview:   a.shipPushPreview,
+			OnShipPush:          a.shipPush,
+			OnShipPRPreview:     a.shipPRPreview,
+			OnShipPR:            a.shipPR,
+			OnCompare:           func() { a.openMode("compare") },
+			OnBack:              func() { a.openMode("") },
+			Notify:              a.notify,
 		})
 	}
 	return a.reviewScreen
 }
 
+func (a *app) Preview() *preview.Screen {
+	if a.previewScreen == nil {
+		a.previewScreen = preview.New(preview.Options{
+			OnListServers: a.listPreviewServers,
+			NewPage:       a.createPreviewPage,
+			OpenGateway:   a.openPreviewGateway,
+			OnFetchPage:   a.fetchPreviewPage,
+			OnSendComment: a.sendPreviewComment,
+			OnBack:        func() { a.openMode("") },
+			Notify:        a.notify,
+		})
+	}
+	return a.previewScreen
+}
+
 func (a *app) openMode(which string) {
+	if which == "compare" {
+		a.openCompare()
+	} else {
+		a.compareView = nil
+	}
 	a.mode.Set(which)
 	a.ag.Open.Set(which == "agents")
 	if a.filesScreen != nil {
@@ -426,6 +573,9 @@ func (a *app) openMode(which string) {
 	if a.reviewScreen != nil {
 		a.reviewScreen.Open.Set(which == "review")
 	}
+	if a.previewScreen != nil {
+		a.previewScreen.Open.Set(which == "preview")
+	}
 	if which == "files" {
 		a.Files().Open.Set(true)
 		a.syncFilesMachines()
@@ -433,6 +583,10 @@ func (a *app) openMode(which string) {
 	if which == "review" {
 		a.Review().Open.Set(true)
 		a.loadReviewForSelectedSession()
+	}
+	if which == "preview" {
+		a.Preview().Open.Set(true)
+		a.loadPreviewForSelectedSession()
 	}
 }
 

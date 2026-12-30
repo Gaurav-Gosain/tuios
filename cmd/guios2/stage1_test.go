@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,6 +37,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -56,36 +58,50 @@ func (p *stagePipe) Close() error {
 	return e2
 }
 
+var stageFontsOnce sync.Once
+
 func registerStageFonts(t *testing.T) string {
 	t.Helper()
-	repoRoot, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	uiFamily := "Inter"
-	for _, f := range []string{"Inter-400.ttf", "Inter-500.ttf", "Inter-600.ttf"} {
-		b, err := os.ReadFile(filepath.Join(repoRoot, "cmd/tuios-mobile/phone/assets/fonts", f))
-		if err == nil {
-			_ = ui.RegisterFont(b, uiFamily)
+	stageFontsOnce.Do(func() {
+		repoRoot, err := filepath.Abs("../..")
+		if err != nil {
+			return
 		}
-	}
-	monoRegistered := false
-	for _, w := range []string{"Regular", "Medium", "SemiBold", "Bold"} {
-		b, err := os.ReadFile("/usr/share/fonts/TTF/JetBrainsMonoNerdFontMono-" + w + ".ttf")
-		if err == nil {
-			_ = ui.RegisterFont(b, "JetBrainsMono Nerd Font Mono")
-			monoRegistered = true
+		prevCache, hadCache := os.LookupEnv("XDG_CACHE_HOME")
+		if fontDir, err := os.MkdirTemp("", "guios2-stage-fonts-*"); err == nil {
+			_ = os.Setenv("XDG_CACHE_HOME", fontDir)
+			defer func() {
+				if hadCache {
+					_ = os.Setenv("XDG_CACHE_HOME", prevCache)
+				} else {
+					_ = os.Unsetenv("XDG_CACHE_HOME")
+				}
+			}()
 		}
-	}
-	if !monoRegistered {
-		for _, f := range []string{"JetBrainsMono-400.ttf", "JetBrainsMono-700.ttf"} {
+		for _, f := range []string{"Inter-400.ttf", "Inter-500.ttf", "Inter-600.ttf"} {
 			b, err := os.ReadFile(filepath.Join(repoRoot, "cmd/tuios-mobile/phone/assets/fonts", f))
 			if err == nil {
-				_ = ui.RegisterFont(b, "JetBrainsMono Nerd Font Mono")
+				_ = ui.RegisterFont(b, "Inter")
 			}
 		}
-	}
-	return uiFamily
+		monoRegistered := false
+		for _, w := range []string{"Regular", "Medium", "SemiBold", "Bold"} {
+			b, err := os.ReadFile("/usr/share/fonts/TTF/JetBrainsMonoNerdFontMono-" + w + ".ttf")
+			if err == nil {
+				_ = ui.RegisterFont(b, "JetBrainsMono Nerd Font Mono")
+				monoRegistered = true
+			}
+		}
+		if !monoRegistered {
+			for _, f := range []string{"JetBrainsMono-400.ttf", "JetBrainsMono-700.ttf"} {
+				b, err := os.ReadFile(filepath.Join(repoRoot, "cmd/tuios-mobile/phone/assets/fonts", f))
+				if err == nil {
+					_ = ui.RegisterFont(b, "JetBrainsMono Nerd Font Mono")
+				}
+			}
+		}
+	})
+	return "Inter"
 }
 
 func stageWaitUntil(t *testing.T, tt *ui.Tester, timeout time.Duration, desc string, cond func() bool) {
@@ -198,8 +214,9 @@ func startStageDaemons(t *testing.T) (hubSock, farSock, fakeHome string) {
 	}
 	t.Setenv("HOME", fakeHome)
 	t.Setenv("SHELL", "/bin/zsh")
-	farSock = filepath.Join(base, "far.sock")
-	t.Setenv("XDG_RUNTIME_DIR", base)
+	rtDir := testutil.RuntimeDir(t)
+	farSock = filepath.Join(rtDir, "far.sock")
+	t.Setenv("XDG_RUNTIME_DIR", rtDir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(base, "data"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(base, "state"))

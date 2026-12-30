@@ -1,5 +1,5 @@
 // Package browser is the browser pane of guios2: a web page with a bar
-// for the address and the history, a find bar, favicons and ad blocking.
+// for the address and the history, and a find bar.
 package browser
 
 import (
@@ -29,9 +29,7 @@ type Options struct {
 	// New makes the page. An error shows in place of the page.
 	New func(rules []*mygo.ContentRules) (Page, error)
 	// Tell gets the page's address and title as they change.
-	Tell  func(url, title string)
-	Icons *Icons
-	Ads   *Ads
+	Tell func(url, title string)
 }
 
 // View is the browser of one pane.
@@ -45,7 +43,6 @@ type View struct {
 	title      *ui.Signal[string]
 	address    *ui.Signal[string]
 	err        *ui.Signal[string]
-	iconURL    *ui.Signal[string]
 	back       *ui.Signal[bool]
 	forward    *ui.Signal[bool]
 	loading    *ui.Signal[bool]
@@ -70,7 +67,7 @@ func New(o Options) *View {
 		address = ""
 	}
 	return &View{o: o, url: ui.NewSignal(o.URL), title: ui.NewSignal(o.Title), address: ui.NewSignal(address), err: ui.NewSignal(""),
-		iconURL: ui.NewSignal(""), back: ui.NewSignal(false), forward: ui.NewSignal(false), loading: ui.NewSignal(false),
+		back: ui.NewSignal(false), forward: ui.NewSignal(false), loading: ui.NewSignal(false),
 		finding: ui.NewSignal(false), query: ui.NewSignal(""), found: ui.NewSignal(mygo.FindResult{}), told: [2]string{o.URL, o.Title}}
 }
 
@@ -96,20 +93,18 @@ func (v *View) open() {
 	if v.page != nil || v.failed != "" || v.o.New == nil {
 		return
 	}
-	page, err := v.o.New(v.o.Ads.Rules())
+	page, err := v.o.New(nil)
 	if err != nil {
 		v.failed = err.Error()
 		return
 	}
 	v.page = page
-	v.o.Ads.add(page)
 	post := v.pagePost()
 	page.Listen(Events{
 		Navigated: func(url string) {
 			post(func() {
 				v.url.Set(url)
 				v.err.Set("")
-				v.iconURL.Set("")
 				if !v.editing {
 					v.address.Set(url)
 				}
@@ -128,13 +123,11 @@ func (v *View) open() {
 				}
 				v.sync()
 				v.tell()
-				v.findIcon()
 			})
 		},
 		Loaded: func() {
 			post(func() {
 				v.sync()
-				v.findIcon()
 			})
 		},
 		Failed: func(code int, why string) {
@@ -156,7 +149,6 @@ func (v *View) close() {
 	if v.page != nil {
 		v.generation++
 		v.polling = false
-		v.o.Ads.remove(v.page)
 		v.page.Destroy()
 		v.page = nil
 	}
@@ -207,18 +199,6 @@ func (v *View) tell() {
 	if v.o.Tell != nil {
 		v.o.Tell(at[0], at[1])
 	}
-}
-
-func (v *View) findIcon() {
-	if v.o.Icons == nil {
-		return
-	}
-	at, generation := v.url.Peek(), v.generation
-	v.o.Icons.Find(v.page, at, func(u string) {
-		if v.generation == generation && v.url.Peek() == at {
-			v.iconURL.Set(u)
-		}
-	})
 }
 
 // FocusAddress puts the focus in the address field and selects it.
@@ -274,9 +254,6 @@ func (v *View) search(next, backward bool) {
 // View makes the pane's content: the bar and the page.
 func (v *View) View() ui.Element {
 	v.c = ui.Current()
-	if v.o.Icons != nil {
-		v.o.Icons.bind()
-	}
 	v.open()
 	ui.OnCleanup(v.close)
 	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinHeight(0))
@@ -369,17 +346,7 @@ func (v *View) addressBar() {
 	frame := ui.Row().Style(s.Grow(100), s.MinWidth(120), s.MaxWidth(760), s.Height(28), s.Padding(0, 10, 0, 6), s.Gap(6), s.Radius(8),
 		s.Align(s.Center), s.Background(theme.Fill), s.Cursor(s.CursorText))
 	frame.Children(func() {
-		icon := func() ui.ImageSource {
-			if v.o.Icons == nil || v.url.Get() == proto.BlankURL {
-				return nil
-			}
-			return v.o.Icons.For(v.url.Get(), v.iconURL.Get())
-		}
-		ui.Show(func() bool { return icon() != nil }, func() {
-			ui.Image(icon).Style(s.Width(14), s.Height(14), s.Radius(3), s.NoShrink(true))
-		}, func() {
-			ui.Icon(globeIcon).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(theme.Text4))
-		})
+		ui.Icon(globeIcon).Style(s.Width(14), s.Height(14), s.NoShrink(true), s.TextColor(theme.Text4))
 		v.in = ui.TextInputBase(v.address).Placeholder("Type an address or a search").OnSubmit(func() {
 			if v.address.Peek() == "" {
 				return

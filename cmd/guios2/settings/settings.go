@@ -257,7 +257,6 @@ type shown struct {
 	page, query string
 	conf        *config.UserConfig
 	lists       int
-	ads         bool
 	scope       string
 }
 
@@ -345,7 +344,7 @@ func (w *Window) View() {
 				}, func() {
 					ui.ScrollView().Style(scroll).Children(func() {
 						ui.DynamicOn(func() shown {
-							return shown{w.shownPage(), w.Query.Get(), w.conf.Get(), w.lists.Get(), w.d.Settings.Get().BlockAds, w.kbScope.Get()}
+							return shown{w.shownPage(), w.Query.Get(), w.conf.Get(), w.lists.Get(), w.kbScope.Get()}
 						}, func(k shown) {
 							p := find(k.page)
 							if p == nil {

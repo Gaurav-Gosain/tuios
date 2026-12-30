@@ -14,7 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/guios/adblock"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -361,64 +360,4 @@ func (w *Window) envList() {
 			dialog.SecondaryButton(locales.CommonAdd(), "", add)
 		})
 	})
-}
-
-func browser(w *Window) []group {
-	rows := []row{{label: locales.SetBlockAds(), detail: locales.SetBlockAdsDetail(), words: "ads trackers filter",
-		control: toggle(w, locales.SetBlockAds(), func(s *settings.Settings) *bool { return &s.BlockAds })}}
-	cur := w.d.Settings.Get()
-	if cur.BlockAds {
-		sources := slices.Clone(adblock.Catalog)
-		for _, id := range cur.AdLists {
-			if src, ok := adblock.Find(id); ok && !slices.ContainsFunc(sources, func(c adblock.Source) bool { return c.ID == id }) {
-				sources = append(sources, src)
-			}
-		}
-		for _, src := range sources {
-			rows = append(rows, row{label: src.Name, detail: adListDetail(src), words: "filter list", control: func() { w.adListSwitch(src.ID, src.Name) }})
-		}
-	}
-	note := ""
-	if cur.BlockAds {
-		note = locales.SetAdListsNote()
-	}
-	return []group{{title: locales.SetAdBlocking(), detail: note, rows: rows}}
-}
-
-func (w *Window) adListSwitch(id, name string) {
-	on := ui.NewSignal(slices.Contains(w.d.Settings.Peek().AdLists, id))
-	ui.Watch(func() bool { return slices.Contains(w.d.Settings.Get().AdLists, id) }, func(v, _ bool) { on.Set(v) })
-	ui.Watch(on.Get, func(v, _ bool) {
-		if slices.Contains(w.d.Settings.Peek().AdLists, id) == v {
-			return
-		}
-		w.update(func(s *settings.Settings) {
-			lists := slices.DeleteFunc(slices.Clone(s.AdLists), func(x string) bool { return x == id })
-			if v {
-				lists = append(lists, id)
-			}
-			s.AdLists = append([]string{}, lists...)
-		})
-	})
-	ui.Switch(on, "").Label(name)
-}
-
-func adListDetail(src adblock.Source) string {
-	switch src.ID {
-	case "easylist":
-		return locales.SetAdListEasylist()
-	case "easyprivacy":
-		return locales.SetAdListEasyprivacy()
-	case "peter-lowe":
-		return locales.SetAdListPeterLowe()
-	case "easylist-china":
-		return locales.SetAdListEasylistChina()
-	case "fanboy-cookie":
-		return locales.SetAdListFanboyCookie()
-	case "fanboy-social":
-		return locales.SetAdListFanboySocial()
-	case "fanboy-annoyance":
-		return locales.SetAdListFanboyAnnoyance()
-	}
-	return src.URL
 }

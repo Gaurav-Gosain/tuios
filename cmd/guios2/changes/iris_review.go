@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
+	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
 // DefaultContextLines is the number of unchanged lines shown around each change.
@@ -35,13 +36,23 @@ type LoadRequest struct {
 
 // ReviewOptions configures the Iris Review screen.
 type ReviewOptions struct {
-	MonoFont    string
-	LoadDiff    func(ctx context.Context, req LoadRequest) (*review.Diff, error)
-	OnSendNotes func(agentTarget, message string, notes []review.Note) error
-	OnStageFile func(host, session, window, filePath string, unstage bool) error
-	OnStageHunk func(host, session, window, filePath, hunkHeader string, contextLines int, unstage bool) error
-	OnBack      func()
-	Notify      func(text string)
+	MonoFont            string
+	LoadDiff            func(ctx context.Context, req LoadRequest) (*review.Diff, error)
+	OnReadIndex         func(ctx context.Context, host, session, window string) (*review.Index, error)
+	OnSendNotes         func(agentTarget, message string, notes []review.Note) error
+	OnStageFile         func(host, session, window, filePath string, unstage bool) error
+	OnStageHunk         func(host, session, window, filePath, hunkHeader string, contextLines int, unstage bool) error
+	OnListCheckpoints   func(host, session, window string) (CheckpointList, error)
+	OnCheckpointDiff    func(host, session, window string, n, contextLines int) (*review.Diff, error)
+	OnRestoreCheckpoint func(host, session, window string, n int) error
+	OnShipCommit        func(host, session, window, message string) (ShipResult, error)
+	OnShipPushPreview   func(host, session, window string) (ShipPreview, error)
+	OnShipPush          func(host, session, window, confirmToken string) (ShipResult, *ShipPreview, error)
+	OnShipPRPreview     func(host, session, window, title string, draft bool) (ShipPreview, error)
+	OnShipPR            func(host, session, window, title string, draft bool, confirmToken string) (ShipResult, *ShipPreview, error)
+	OnCompare           func()
+	OnBack              func()
+	Notify              func(text string)
 }
 
 type diffRowKind int
@@ -101,10 +112,29 @@ type ReviewScreen struct {
 	Notes        *ui.Signal[[]review.Note]
 	StagedFiles  *ui.Signal[map[string]bool]
 	StagedHunks  *ui.Signal[map[string]bool]
+	Index        *ui.Signal[*review.Index]
 	StatusText   *ui.Signal[string]
 	StatusErr    *ui.Signal[bool]
 	FilterText   *ui.Signal[string]
 	ShowFilter   *ui.Signal[bool]
+
+	ViewMode      *ui.Signal[string]
+	Checkpoints   *ui.Signal[[]worktree.Checkpoint]
+	CpSelected    *ui.Signal[int]
+	CpDiff        *ui.Signal[*review.Diff]
+	CpLoading     *ui.Signal[bool]
+	CpDiffLoading *ui.Signal[bool]
+	CpErr         *ui.Signal[string]
+	CpConfirm     *ui.Signal[int]
+
+	ShipOpen      *ui.Signal[bool]
+	ShipTab       *ui.Signal[string]
+	ShipCommitMsg *ui.Signal[string]
+	ShipPRTitle   *ui.Signal[string]
+	ShipPRDraft   *ui.Signal[bool]
+	ShipPreview   *ui.Signal[ShipPreview]
+	ShipBusy      *ui.Signal[bool]
+	ShipErr       *ui.Signal[string]
 
 	composing *ui.Signal[*composeTarget]
 	draftText *ui.Signal[string]
@@ -146,13 +176,30 @@ func NewReviewScreen(opts ReviewOptions) *ReviewScreen {
 		SelectedRow:  ui.NewSignal(""),
 		SplitMode:    ui.NewSignal(false),
 		Notes:        ui.NewSignalFunc[[]review.Note](nil, func(a, b []review.Note) bool { return false }),
-		StagedFiles:  ui.NewSignalFunc(map[string]bool{}, func(a, b map[string]bool) bool { return false }),
-		StagedHunks:  ui.NewSignalFunc(map[string]bool{}, func(a, b map[string]bool) bool { return false }),
-		StatusText:   ui.NewSignal(""),
-		StatusErr:    ui.NewSignal(false),
-		FilterText:   ui.NewSignal(""),
-		ShowFilter:   ui.NewSignal(false),
-		composing:    ui.NewSignal[*composeTarget](nil),
+		StagedFiles:   ui.NewSignalFunc(map[string]bool{}, func(a, b map[string]bool) bool { return false }),
+		StagedHunks:   ui.NewSignalFunc(map[string]bool{}, func(a, b map[string]bool) bool { return false }),
+		Index:         ui.NewSignalFunc[*review.Index](nil, func(a, b *review.Index) bool { return false }),
+		StatusText:    ui.NewSignal(""),
+		StatusErr:     ui.NewSignal(false),
+		FilterText:    ui.NewSignal(""),
+		ShowFilter:    ui.NewSignal(false),
+		ViewMode:      ui.NewSignal("diff"),
+		Checkpoints:   ui.NewSignalFunc[[]worktree.Checkpoint](nil, func(a, b []worktree.Checkpoint) bool { return false }),
+		CpSelected:    ui.NewSignal(0),
+		CpDiff:        ui.NewSignalFunc[*review.Diff](nil, func(a, b *review.Diff) bool { return a == b }),
+		CpLoading:     ui.NewSignal(false),
+		CpDiffLoading: ui.NewSignal(false),
+		CpErr:         ui.NewSignal(""),
+		CpConfirm:     ui.NewSignal(0),
+		ShipOpen:      ui.NewSignal(false),
+		ShipTab:       ui.NewSignal("commit"),
+		ShipCommitMsg: ui.NewSignal(""),
+		ShipPRTitle:   ui.NewSignal(""),
+		ShipPRDraft:   ui.NewSignal(false),
+		ShipPreview:   ui.NewSignalFunc(ShipPreview{}, func(a, b ShipPreview) bool { return false }),
+		ShipBusy:      ui.NewSignal(false),
+		ShipErr:       ui.NewSignal(""),
+		composing:     ui.NewSignal[*composeTarget](nil),
 		draftText:    ui.NewSignal(""),
 		opts:         opts,
 		hlCache:      map[string][][][]diffview.Span{},
@@ -226,8 +273,13 @@ func (rs *ReviewScreen) LoadTarget(req LoadRequest) {
 	rs.ErrText.Set("")
 	c := rs.ctx
 	loader := rs.opts.LoadDiff
+	idxReader := rs.opts.OnReadIndex
 	go func() {
 		d, err := loader(context.Background(), req)
+		var idx *review.Index
+		if err == nil && idxReader != nil && req.Session != "" {
+			idx, _ = idxReader(context.Background(), req.Host, req.Session, req.Window)
+		}
 		apply := func() {
 			if rs.loadSeq != seq {
 				return
@@ -242,12 +294,36 @@ func (rs *ReviewScreen) LoadTarget(req LoadRequest) {
 			if d != nil && d.Base != "" && rs.BaseName.Peek() == "" {
 				rs.BaseName.Set(d.Base)
 			}
+			rs.Index.Set(idx)
 			rs.SetDiff(d)
 		}
 		if c != nil {
 			c.Post(apply)
 		} else {
 			apply()
+		}
+	}()
+}
+
+func (rs *ReviewScreen) refreshIndex() {
+	if rs.opts.OnReadIndex == nil {
+		return
+	}
+	host, sess, win := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek()
+	if sess == "" {
+		return
+	}
+	fn := rs.opts.OnReadIndex
+	c := rs.ctx
+	go func() {
+		idx, err := fn(context.Background(), host, sess, win)
+		if err != nil {
+			return
+		}
+		if c != nil {
+			c.Post(func() { rs.Index.Set(idx) })
+		} else {
+			rs.Index.Set(idx)
 		}
 	}()
 }
@@ -712,6 +788,9 @@ var (
 	rvIcCheck     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>`))
 	rvIcLayout    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg>`))
 	rvIcExpand    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>`))
+	rvIcHistory   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>`))
+	rvIcShip      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>`))
+	rvIcCompare   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="18" x="3" y="3" rx="1"/><rect width="7" height="18" x="14" y="3" rx="1"/></svg>`))
 )
 
 var (
@@ -772,6 +851,50 @@ func (rs *ReviewScreen) TopBar(st *store.Store) {
 				ui.Text(rs.Branch).Style(s.FontSize(12.5), s.TextColor(theme.Text3))
 			})
 		})
+		if rs.opts.OnListCheckpoints != nil {
+			ui.Row().Style(rvCrumb, s.Background(func() s.Color {
+				if rs.ViewMode.Get() == "checkpoints" {
+					return theme.NavActive()
+				}
+				return theme.Fill()
+			}), s.BorderWidth(1), s.BorderColor(theme.Line)).
+				Role(ui.RoleButton).Label("Checkpoints").OnClick(func() {
+				if rs.ViewMode.Peek() == "checkpoints" {
+					rs.CloseCheckpoints()
+				} else {
+					rs.OpenCheckpoints()
+				}
+			}).Children(func() {
+				ui.Icon(rvIcHistory).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
+				ui.Text("Checkpoints").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+			})
+		}
+		if rs.opts.OnShipCommit != nil || rs.opts.OnShipPushPreview != nil || rs.opts.OnShipPRPreview != nil {
+			ui.Row().Style(rvCrumb, s.Background(func() s.Color {
+				if rs.ShipOpen.Get() {
+					return theme.NavActive()
+				}
+				return theme.Fill()
+			}), s.BorderWidth(1), s.BorderColor(theme.Line)).
+				Role(ui.RoleButton).Label("Ship").OnClick(func() {
+				if rs.ShipOpen.Peek() {
+					rs.CloseShip()
+				} else {
+					rs.CloseCheckpoints()
+					rs.OpenShip()
+				}
+			}).Children(func() {
+				ui.Icon(rvIcShip).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
+				ui.Text("Ship").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+			})
+		}
+		if rs.opts.OnCompare != nil {
+			ui.Row().Style(rvCrumb, s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
+				Role(ui.RoleButton).Label("Compare").OnClick(rs.opts.OnCompare).Children(func() {
+				ui.Icon(rvIcCompare).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
+				ui.Text("Compare").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+			})
+		}
 		ui.Row().Style(rvCrumb, s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
 			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(rvIcTerm).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
@@ -830,8 +953,14 @@ func (rs *ReviewScreen) View() {
 		return false
 	})
 	wrap.Children(func() {
-		rs.leftColumn()
-		rs.rightColumn()
+		ui.Dynamic(func() {
+			if rs.ViewMode.Get() == "checkpoints" {
+				rs.checkpointsView()
+				return
+			}
+			rs.leftColumn()
+			rs.rightColumn()
+		})
 	})
 }
 
@@ -980,6 +1109,7 @@ func (rs *ReviewScreen) fileRow(f review.File) {
 
 func (rs *ReviewScreen) rightColumn() {
 	ui.Column().Style(rvRightPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+		rs.shipSheet()
 		ui.Dynamic(func() {
 			switch {
 			case rs.Loading.Get():
@@ -1004,8 +1134,50 @@ func (rs *ReviewScreen) rightColumn() {
 	})
 }
 
+func (rs *ReviewScreen) fileMark(filePath string) review.HunkStage {
+	if idx := rs.Index.Get(); idx != nil {
+		if d := rs.Diff.Get(); d != nil {
+			if f := d.FileByPath(filePath); f != nil {
+				marks := idx.Marks(f)
+				if len(marks) > 0 {
+					var all review.HunkStage
+					for _, m := range marks {
+						all |= m
+					}
+					return all
+				}
+			}
+		}
+		return 0
+	}
+	if rs.StagedFiles.Get()[filePath] {
+		return review.InIndex
+	}
+	return review.InWork
+}
+
+func (rs *ReviewScreen) hunkMark(filePath, header string) review.HunkStage {
+	if idx := rs.Index.Get(); idx != nil {
+		if d := rs.Diff.Get(); d != nil {
+			if f := d.FileByPath(filePath); f != nil {
+				marks := idx.Marks(f)
+				for i, h := range f.Hunks {
+					if h.Header == header && i < len(marks) {
+						return marks[i]
+					}
+				}
+			}
+		}
+		return 0
+	}
+	if rs.StagedHunks.Get()[filePath+"\x00"+header] {
+		return review.InIndex
+	}
+	return review.InWork
+}
+
 func (rs *ReviewScreen) detailHeader(f review.File) {
-	staged := ui.NewMemo(func() bool { return rs.StagedFiles.Get()[f.Path] })
+	staged := ui.NewMemo(func() bool { return rs.fileMark(f.Path) == review.InIndex })
 	ui.Row().Style(rvDetailHead, s.Background(theme.PaneHdr), s.BorderColor(theme.Line)).Children(func() {
 		ui.Icon(rvIcCode).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
 		ui.Text(f.Path).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.Ellipsis("…"))
@@ -1056,7 +1228,7 @@ func (rs *ReviewScreen) detailHeader(f review.File) {
 			).Label("Stage file").OnClick(func() { rs.toggleStageFile(f.Path) }).Children(func() {
 				ui.Text(func() string {
 					if staged.Get() {
-						return "Staged"
+						return "Unstage file"
 					}
 					return "Stage file"
 				})
@@ -1069,7 +1241,7 @@ func (rs *ReviewScreen) toggleStageFile(filePath string) {
 	if rs.opts.OnStageFile == nil {
 		return
 	}
-	unstage := rs.StagedFiles.Peek()[filePath]
+	unstage := rs.fileMark(filePath) == review.InIndex
 	host, sess, win := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek()
 	fn := rs.opts.OnStageFile
 	c := rs.ctx
@@ -1094,6 +1266,7 @@ func (rs *ReviewScreen) toggleStageFile(filePath string) {
 		} else {
 			rs.StatusText.Set("Staged " + path.Base(filePath) + ".")
 		}
+		rs.refreshIndex()
 	}
 	if c == nil {
 		done(fn(host, sess, win, filePath, unstage))
@@ -1105,12 +1278,11 @@ func (rs *ReviewScreen) toggleStageFile(filePath string) {
 	}()
 }
 
-func (rs *ReviewScreen) toggleStageHunk(filePath, header string) {
+func (rs *ReviewScreen) toggleStageHunk(filePath, header string, unstage bool) {
 	if rs.opts.OnStageHunk == nil {
 		return
 	}
 	hkey := filePath + "\x00" + header
-	unstage := rs.StagedHunks.Peek()[hkey]
 	host, sess, win, ctxLines := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek(), rs.ContextLines.Peek()
 	fn := rs.opts.OnStageHunk
 	c := rs.ctx
@@ -1135,6 +1307,7 @@ func (rs *ReviewScreen) toggleStageHunk(filePath, header string) {
 		} else {
 			rs.StatusText.Set("Staged hunk.")
 		}
+		rs.refreshIndex()
 	}
 	if c == nil {
 		done(fn(host, sess, win, filePath, header, ctxLines, unstage))
@@ -1165,25 +1338,30 @@ func (rs *ReviewScreen) diffBody(f review.File) {
 }
 
 func (rs *ReviewScreen) hunkRow(filePath string, r diffRow) {
-	hkey := filePath + "\x00" + r.hunkHeader
-	staged := ui.NewMemo(func() bool { return rs.StagedHunks.Get()[hkey] })
+	mark := ui.NewMemo(func() review.HunkStage { return rs.hunkMark(filePath, r.hunkHeader) })
 	ui.Row().Style(rvHunkRow, s.Background(theme.Well), s.BorderColor(theme.Line)).Children(func() {
 		ui.Icon(rvIcChevDown).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
 		ui.Text(r.hunkHeader).Style(s.Font(rs.opts.MonoFont), s.FontSize(12.5), s.TextColor(theme.Text3), s.Grow(1), s.SingleLine(true))
 		if rs.opts.OnStageHunk != nil {
-			ui.ButtonBase().Style(s.Height(26), s.Padding(0, 10), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer),
-				s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(func() s.Color {
-					if staged.Get() {
-						return theme.Ok()
-					}
-					return theme.Text2()
-				})).Label("Stage hunk").OnClick(func() { rs.toggleStageHunk(filePath, r.hunkHeader) }).Children(func() {
-				ui.Text(func() string {
-					if staged.Get() {
-						return "Hunk staged"
-					}
-					return "Stage hunk"
-				})
+			ui.Dynamic(func() {
+				m := mark.Get()
+				if m == review.InIndex {
+					ui.Text("Staged").Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Ok), s.MarginEnd(4))
+				} else if m == review.InIndex|review.InWork {
+					ui.Text("Partly staged").Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Need), s.MarginEnd(4))
+				}
+				if m != review.InIndex {
+					ui.ButtonBase().Style(s.Height(26), s.Padding(0, 10), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer),
+						s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2)).
+						Label("Stage hunk").OnClick(func() { rs.toggleStageHunk(filePath, r.hunkHeader, false) }).
+						Children(func() { ui.Text("Stage hunk") })
+				}
+				if m&review.InIndex != 0 {
+					ui.ButtonBase().Style(s.Height(26), s.Padding(0, 10), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer),
+						s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Ok)).
+						Label("Unstage hunk").OnClick(func() { rs.toggleStageHunk(filePath, r.hunkHeader, true) }).
+						Children(func() { ui.Text("Unstage hunk") })
+				}
 			})
 		}
 	})

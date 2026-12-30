@@ -3,6 +3,7 @@ package agents
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -234,17 +235,30 @@ func (c *Controller) listColumn() {
 			})
 		})
 		ui.Row().Style(listFoot, s.BorderColor(theme.Line)).Children(func() {
-			footerTab(icArchive, "Archive")
+			c.footerTab(icArchive, "Archive", "archive")
 			ui.Box().Style(s.Grow(1))
-			footerTab(icBoard, "Board")
-			footerTab(icMail, "Mail")
+			c.footerTab(icBoard, "Board", "board")
+			c.footerTab(icMail, "Mail", "mail")
 		})
 	})
 }
 
-func footerTab(ic *ui.SVG, label string) {
-	ui.Row().Style(footBtn, s.TextColor(theme.Text3), s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text))).
-		Role(ui.RoleButton).Label(label).Children(func() {
+func (c *Controller) footerTab(ic *ui.SVG, label, mode string) {
+	ui.Row().Style(footBtn,
+		s.Background(func() s.Color {
+			if c.ViewMode.Get() == mode {
+				return theme.NavActive()
+			}
+			return s.Transparent
+		}),
+		s.TextColor(func() s.Color {
+			if c.ViewMode.Get() == mode {
+				return theme.AccentText()
+			}
+			return theme.Text3()
+		}),
+		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text))).
+		Role(ui.RoleButton).Label(label).OnClick(func() { c.OpenViewMode(mode) }).Children(func() {
 		ui.Icon(ic).Style(s.Width(13), s.Height(13))
 		ui.Text(label)
 	})
@@ -312,20 +326,39 @@ func statusChip(g appui.Group) {
 }
 
 func (c *Controller) detailColumn() {
-	ui.Column().Style(detailPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
-		ui.DynamicOn(c.Selected.Get, func(string) {
-			row, ok := c.SelectedRow()
-			if !ok {
-				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
-					ui.Icon(icSparkle).Style(s.Width(28), s.Height(28), s.TextColor(theme.Text4))
-					ui.Text("Select an agent to view its conversation.").Style(s.FontSize(13.5), s.TextColor(theme.Text3))
+	ui.Dynamic(func() {
+		switch c.ViewMode.Get() {
+		case "board":
+			c.boardView()
+			return
+		case "mail":
+			c.mailView()
+			return
+		case "archive":
+			c.archiveView()
+			return
+		}
+		ui.Column().Style(detailPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+			ui.DynamicOn(c.Selected.Get, func(string) {
+				row, ok := c.SelectedRow()
+				if !ok {
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+						ui.Icon(icSparkle).Style(s.Width(28), s.Height(28), s.TextColor(theme.Text4))
+						ui.Text("Select an agent to view its conversation.").Style(s.FontSize(13.5), s.TextColor(theme.Text3))
+					})
+					return
+				}
+				c.detailHeader(row)
+				c.tabsRow(row)
+				ui.Dynamic(func() {
+					if c.ActiveTab.Get() == "artifacts" {
+						c.artifactsArea(row)
+						return
+					}
+					c.conversationArea(row)
 				})
-				return
-			}
-			c.detailHeader(row)
-			c.tabsRow()
-			c.conversationArea(row)
-			c.composer(row)
+				c.composer(row)
+			})
 		})
 	})
 }
@@ -356,7 +389,7 @@ func (c *Controller) detailHeader(r Row) {
 	})
 }
 
-func (c *Controller) tabsRow() {
+func (c *Controller) tabsRow(row Row) {
 	tabs := [][2]string{
 		{"conversation", "Conversation"},
 		{"changes", "Changes"},
@@ -380,7 +413,25 @@ func (c *Controller) tabsRow() {
 					}
 					return s.Transparent
 				}),
-			).Role(ui.RoleButton).Label(label).OnClick(func() { c.ActiveTab.Set(id) }).Children(func() {
+			).Role(ui.RoleButton).Label(label).OnClick(func() {
+				switch id {
+				case "changes":
+					if c.OnReview != nil {
+						c.OnReview()
+						return
+					}
+				case "checkpoints":
+					if c.OnCheckpoints != nil {
+						c.OnCheckpoints()
+						return
+					}
+				case "artifacts":
+					c.ActiveTab.Set("artifacts")
+					c.LoadArtifacts(row)
+					return
+				}
+				c.ActiveTab.Set(id)
+			}).Children(func() {
 				ui.Text(label)
 				if id == "changes" {
 					ui.Show(func() bool { return c.ChangesCount.Get() > 0 }, func() {
@@ -658,11 +709,52 @@ func (c *Controller) questionCard(r Row, opts []string) {
 
 func (c *Controller) composer(r Row) {
 	placeholder := "Reply to " + harnessLabel(r.Harness)
+	ui.Show(func() bool { return c.AttachOpen.Get() || len(c.Attachments.Get()) > 0 }, func() {
+		ui.Column().Style(s.Margin(0, 28, 8, 28), s.Padding(10, 12), s.Gap(8), s.Radius(10),
+			s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
+				in := ui.TextInputBase(c.AttachDraft).Placeholder("File path to attach or @mention…").OnSubmit(func() { c.AddAttachment(c.AttachDraft.Peek()) })
+				in.Style(s.Grow(1), s.MinWidth(0), s.Height(28), s.Padding(0, 8), s.Radius(6), s.BorderWidth(1),
+					s.Background(theme.Pane), s.BorderColor(theme.Line), s.FontSize(12.5), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
+					Label("Attachment path").FocusRing(false)
+				ui.ButtonBase().Style(newBtn, s.Height(28), s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
+					Label("Attach file").OnClick(func() { c.AddAttachment(c.AttachDraft.Peek()) }).
+					Children(func() { ui.Text("Attach") })
+				ui.ButtonBase().Style(newBtn, s.Height(28), s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.AccentText)).
+					Label("Insert mention").OnClick(func() { c.InsertMention(c.AttachDraft.Peek()) }).
+					Children(func() { ui.Text("@mention") })
+			})
+			ui.Dynamic(func() {
+				atts := c.Attachments.Get()
+				if len(atts) == 0 {
+					return
+				}
+				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
+					for _, p := range atts {
+						fp := p
+						ui.Row().Style(s.Height(24), s.Padding(0, 8), s.Gap(6), s.Radius(6), s.Background(theme.Fill), s.Align(s.Center)).Children(func() {
+							ui.Text(fp).Style(s.FontSize(11.5), s.TextColor(theme.Text2))
+							ui.Text("×").Style(s.FontSize(12), s.TextColor(theme.Text3), s.Cursor(s.CursorPointer)).
+								Role(ui.RoleButton).Label("Remove " + fp).OnClick(func() { c.RemoveAttachment(fp) })
+						})
+					}
+				})
+			})
+		})
+	})
 	ui.Row().Style(composerBar, s.Background(theme.Well), s.BorderColor(theme.Line2)).Children(func() {
-		ui.Icon(icPaperclip).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
+		ui.Box().Style(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(s.Palette.SurfacePressed))).
+			Role(ui.RoleButton).Label("Attach file or mention").
+			OnClick(func() { c.AttachOpen.Set(!c.AttachOpen.Peek()) }).
+			Children(func() { ui.Icon(icPaperclip).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3)) })
 		in := ui.TextInputBase(c.ReplyText).Placeholder(placeholder).OnSubmit(func() { c.SendReply(nil) })
 		in.Style(composerIn, s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).Label(placeholder).FocusRing(false)
-		ui.Icon(icClock).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
+		ui.Box().Style(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+			s.Hover(s.Background(s.Palette.SurfacePressed))).
+			Role(ui.RoleButton).Label("Snooze agent").
+			OnClick(func() { c.SnoozeRow(r.Key, 15*time.Minute) }).
+			Children(func() { ui.Icon(icClock).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3)) })
 		ui.Box().Style(sendCircle, s.Background(theme.Fill2), s.TextColor(theme.Text2),
 			s.Hover(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))).
 			Role(ui.RoleButton).Label("Send reply").

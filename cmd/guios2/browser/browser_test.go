@@ -1,14 +1,9 @@
 package browser
 
 import (
-	"bytes"
 	"context"
-	"encoding/binary"
 	"errors"
-	"image"
 	"image/png"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -226,138 +221,6 @@ func TestPageThatCannotOpen(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("guios cannot show the page.") || !tt.HasText("no web engine") {
 		t.Fatalf("no note: %q", tt.Texts())
-	}
-}
-
-func TestAdsReachEveryPage(t *testing.T) {
-	rules := []*mygo.ContentRules{{}}
-	ads := NewAds(t.TempDir())
-	var asked []string
-	ads.compile = func(_ string, lists []string) ([]*mygo.ContentRules, error) {
-		asked = append(asked, lists...)
-		return rules, nil
-	}
-	p := &fakePage{}
-	tt, _ := tester(t, Options{URL: "https://a.test/", New: fake(p), Ads: ads}, true)
-	defer tt.Close()
-	tt.Frame()
-	runOnMain(tt, func() { ads.Set(true, []string{"easylist"}) })
-	wait(t, tt, "the rules", func() bool {
-		n := 0
-		p.get(func() {
-			if len(p.rules) > 0 && len(p.rules[len(p.rules)-1]) == 1 {
-				n = 1
-			}
-		})
-		return n == 1
-	})
-	runOnMain(tt, func() { ads.Set(false, []string{"easylist"}) })
-	p.get(func() {
-		if last := p.rules[len(p.rules)-1]; last != nil {
-			t.Fatalf("rules stay on after ad blocking is off: %v", last)
-		}
-	})
-	if !slices.Equal(asked, []string{"easylist"}) {
-		t.Fatalf("compiled %q", asked)
-	}
-}
-
-func runOnMain(tt *ui.Tester, fn func()) {
-	fn()
-	tt.Frame()
-}
-
-func pngBytes(t *testing.T, w, h int) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	for i := range img.Pix {
-		img.Pix[i] = 200
-	}
-	if err := png.Encode(&buf, img); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
-func ico(entries ...[]byte) []byte {
-	var b bytes.Buffer
-	binary.Write(&b, binary.LittleEndian, [3]uint16{0, 1, uint16(len(entries))})
-	off := 6 + 16*len(entries)
-	for _, e := range entries {
-		binary.Write(&b, binary.LittleEndian, struct {
-			W, H, N, R byte
-			P, B       uint16
-			Size, Off  uint32
-		}{16, 16, 0, 0, 1, 32, uint32(len(e)), uint32(off)})
-		off += len(e)
-	}
-	for _, e := range entries {
-		b.Write(e)
-	}
-	return b.Bytes()
-}
-
-func dib32(w, h int) []byte {
-	var b bytes.Buffer
-	binary.Write(&b, binary.LittleEndian, struct {
-		Size         uint32
-		W, H         int32
-		Planes, Bits uint16
-		Rest         [6]uint32
-	}{40, int32(w), int32(2 * h), 1, 32, [6]uint32{}})
-	for range w * h {
-		b.Write([]byte{0, 0, 255, 255})
-	}
-	b.Write(make([]byte, (w+31)/32*4*h))
-	return b.Bytes()
-}
-
-func TestDecodeFavicon(t *testing.T) {
-	for name, data := range map[string][]byte{
-		"png":     pngBytes(t, 16, 16),
-		"ico png": ico(pngBytes(t, 16, 16)),
-		"ico dib": ico(dib32(16, 16)),
-		"svg":     []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16"/></svg>`),
-	} {
-		if decodeFavicon(data) == nil {
-			t.Errorf("%s: no image", name)
-		}
-	}
-	if decodeFavicon([]byte("not an image")) != nil {
-		t.Error("text decodes as an image")
-	}
-}
-
-func TestFaviconIsFetchedAndKept(t *testing.T) {
-	icon := pngBytes(t, 32, 32)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/icon.png" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Write(icon)
-	}))
-	defer srv.Close()
-	dir := t.TempDir()
-	icons := NewIcons(dir)
-	p := &fakePage{icons: []any{srv.URL + "/missing.png", srv.URL + "/icon.png"}}
-	tt, v := tester(t, Options{URL: srv.URL + "/", New: fake(p), Icons: icons}, true)
-	defer tt.Close()
-	tt.Frame()
-	p.ev.Loaded()
-	wait(t, tt, "the icon", func() bool { return v.iconURL.Peek() == srv.URL+"/icon.png" })
-	files, _ := filepath.Glob(filepath.Join(dir, "*"))
-	if len(files) != 1 {
-		t.Fatalf("kept %d icon files, want 1", len(files))
-	}
-	data, _ := os.ReadFile(files[0])
-	if !bytes.HasPrefix(data, []byte(srv.URL+"/icon.png\n")) {
-		t.Fatalf("the icon file starts %q", data[:min(len(data), 60)])
-	}
-	_, _, img, _ := readFavicon(dir, siteOrigin(srv.URL))
-	if img == nil {
-		t.Fatal("the kept icon does not read back")
 	}
 }
 

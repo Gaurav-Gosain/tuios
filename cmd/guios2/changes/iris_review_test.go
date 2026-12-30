@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -61,12 +62,14 @@ func sampleReviewDiff() *review.Diff {
 }
 
 func TestIrisReviewMultipleNotesGoAsOneMessage(t *testing.T) {
-	var sentMsgs []string
-	var sentCounts []int
+	type sentRec struct {
+		msg   string
+		count int
+	}
+	sentCh := make(chan sentRec, 4)
 	rs := NewReviewScreen(ReviewOptions{
 		OnSendNotes: func(_ string, msg string, notes []review.Note) error {
-			sentMsgs = append(sentMsgs, msg)
-			sentCounts = append(sentCounts, len(notes))
+			sentCh <- sentRec{msg: msg, count: len(notes)}
 			return nil
 		},
 	})
@@ -92,19 +95,22 @@ func TestIrisReviewMultipleNotesGoAsOneMessage(t *testing.T) {
 	if err := tt.Click("Send note"); err != nil {
 		t.Fatalf("click Send note: %v", err)
 	}
+	var rec sentRec
+	select {
+	case rec = <-sentCh:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for combined message")
+	}
 	for range 20 {
 		tt.Frame()
-		if len(sentMsgs) == 1 && tt.HasText("Sent 2 notes to Tile cache.") {
+		if tt.HasText("Sent 2 notes to Tile cache.") {
 			break
 		}
 	}
-	if len(sentMsgs) != 1 {
-		t.Fatalf("expected 1 combined message, got %d", len(sentMsgs))
+	if rec.count != 2 {
+		t.Fatalf("expected 2 notes in message, got %d", rec.count)
 	}
-	if sentCounts[0] != 2 {
-		t.Fatalf("expected 2 notes in message, got %d", sentCounts[0])
-	}
-	msg := sentMsgs[0]
+	msg := rec.msg
 	if !strings.Contains(msg, "internal/tiles/cache.go") || !strings.Contains(msg, "cmd/rill/serve.go") ||
 		!strings.Contains(msg, "Use >= here") || !strings.Contains(msg, "Pass the clock") {
 		t.Fatalf("combined message missing note details:\n%s", msg)

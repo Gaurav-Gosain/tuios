@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/desktop"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
@@ -60,7 +61,7 @@ func main() {
 		}
 	})
 	mygo.App.WhenReady(func() {
-		_ = a.trayCtrl.AttachSystemTray()
+		a.InstallDesktop(desktop.MyGo{})
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:         "guios",
 			Width:         1440,

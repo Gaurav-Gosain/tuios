@@ -200,12 +200,24 @@ func (n *Notifier) Handle(ev Event) bool {
 			sub = ev.Host
 		}
 	}
+	var acts []mygo.NotificationAction
+	for i, opt := range ev.Options {
+		if i >= 4 {
+			break
+		}
+		acts = append(acts, mygo.NotificationAction{
+			ID:          fmt.Sprintf("opt:%d", i),
+			Title:       opt.Label,
+			Destructive: opt.Value == "deny",
+		})
+	}
 	opts := mygo.NotificationOptions{
 		ID:       ev.ID,
 		Title:    title,
 		Subtitle: sub,
 		Body:     ev.Body,
 		Silent:   !cfg.NotifySound,
+		Actions:  acts,
 	}
 	_ = n.Send(opts)
 	return true

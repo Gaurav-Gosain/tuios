@@ -102,7 +102,6 @@ func (sh *Handlers) register(r *Registry) {
 	r.Handle(sh.stepSession(1), "session.next")
 	r.Handle(sh.stepSession(-1), "session.previous")
 	r.Handle(sh.with(func(s *store.Session, _ string) { sh.closeSession(s, true) }), "session.close", "kill_session_next")
-	r.Handle(sh.quitAll, "app.quitAll")
 	r.Handle(sh.endAndQuit, "kill_session_quit")
 	r.Handle(sh.rename, "session.rename", "rename_session")
 	r.Handle(func() { sh.NewSession("") }, "session.new", "new_session")
@@ -147,11 +146,6 @@ func (sh *Handlers) register(r *Registry) {
 			st.Zoom(s.ID, f)
 		}
 	}), "pane.zoom", "toggle_zoom")
-	r.Handle(sh.with(func(s *store.Session, f string) {
-		if f != "" {
-			st.RestartPane(f, sh.after(locales.ActionRestartPane()))
-		}
-	}), "pane.restart")
 	r.Handle(sh.cyclePane(1), "pane.next", "next_window", "terminal_next_window")
 	r.Handle(sh.cyclePane(-1), "pane.previous", "prev_window", "terminal_prev_window")
 	for _, dir := range []string{"left", "right", "up", "down"} {
@@ -315,16 +309,6 @@ func (sh *Handlers) closeSession(s *store.Session, ask bool) {
 		return
 	}
 	sh.d.Store.CloseSession(id)
-}
-
-func (sh *Handlers) quitAll() {
-	n := len(sh.d.Store.Sessions.Peek())
-	sh.d.Ask(dialog.Ask{
-		Icon:  dialog.IconClose,
-		Title: locales.ConfirmQuitAllTitle(), Detail: locales.ConfirmQuitAllDetail(n),
-		Action: locales.ConfirmQuitAllAction(), Destroy: true,
-		Run: func() { sh.d.Store.Shutdown(func(error) { sh.d.Post(sh.d.Quit) }) },
-	})
 }
 
 func (sh *Handlers) endAndQuit() {

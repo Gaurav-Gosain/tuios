@@ -46,6 +46,9 @@ type Options struct {
 	Review      func()
 	ReviewOpen  ui.Reader[bool]
 	ReviewCount ui.Reader[int]
+	// Preview opens the dev server preview view when non-nil.
+	Preview     func()
+	PreviewOpen ui.Reader[bool]
 	// ShowWorkspaceMaps enables Folio workspace layout maps under Sessions.
 	ShowWorkspaceMaps bool
 	// Metrics supplies CPU and memory curves shown above the sidebar footer.
@@ -85,15 +88,22 @@ type Options struct {
 	// Transfers are the copies between machines. The newest show above
 	// the dock cells. Nil shows none.
 	Transfers *transfers.Model
+	// Ended lists ended and archived conversations returned by the daemon.
+	Ended ui.Reader[[]proto.Conversation]
+	// OnResumeEnded resumes an ended conversation as a live session.
+	OnResumeEnded func(proto.Conversation)
+	// OnArchiveEnded marks an ended conversation archived or unarchived.
+	OnArchiveEnded func(proto.Conversation, bool)
 }
 
 // Sidebar is the sidebar's state.
 type Sidebar struct {
-	st       *store.Store
-	o        Options
-	renaming *ui.Signal[string]
-	closing  *ui.Signal[string]
-	subOpen  map[string]*ui.Signal[bool]
+	st           *store.Store
+	o            Options
+	renaming     *ui.Signal[string]
+	closing      *ui.Signal[string]
+	showArchived *ui.Signal[bool]
+	subOpen      map[string]*ui.Signal[bool]
 }
 
 // New returns a sidebar over st.
@@ -101,7 +111,7 @@ func New(st *store.Store, o Options) *Sidebar {
 	if o.Machine == "" {
 		o.Machine = shortHost()
 	}
-	return &Sidebar{st: st, o: o, renaming: ui.NewSignal(""), closing: ui.NewSignal(""), subOpen: map[string]*ui.Signal[bool]{}}
+	return &Sidebar{st: st, o: o, renaming: ui.NewSignal(""), closing: ui.NewSignal(""), showArchived: ui.NewSignal(false), subOpen: map[string]*ui.Signal[bool]{}}
 }
 
 func shortHost() string {
@@ -243,6 +253,34 @@ func (sb *Sidebar) reviewRow() {
 					theme.CountBadge(func() string { return strconv.Itoa(count.Get()) }, theme.Fill2, theme.Text2)
 				})
 			}
+		})
+}
+
+func (sb *Sidebar) previewRow() {
+	if sb.o.Preview == nil {
+		return
+	}
+	open := sb.o.PreviewOpen
+	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
+		if open != nil && open.Get() {
+			return theme.NavActive()
+		}
+		return s.Transparent
+	})).Role(ui.RoleButton).Label("Preview").
+		OnClick(func() { call(sb.o.Preview) }).
+		Children(func() {
+			ui.Icon(previewIcon).Style(navIcon, s.TextColor(func() s.Color {
+				if open != nil && open.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text2()
+			}))
+			ui.Text("Preview").Style(navText, s.TextColor(func() s.Color {
+				if open != nil && open.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text()
+			}))
 		})
 }
 

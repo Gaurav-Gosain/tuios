@@ -59,6 +59,10 @@ type Options struct {
 	// Answered runs after each connection the gateway made or did not make
 	// to the server, with nil or the reason. It may be nil.
 	Answered func(err error)
+	// AllowAnyWebView skips the Android Chrome/152+ User-Agent gate for desktop
+	// WebViews (WKWebView, WebKitGTK, WebView2) that do not report a Chrome
+	// version string.
+	AllowAnyWebView bool
 }
 
 // Gateway serves one web server to the app's web view.
@@ -287,7 +291,7 @@ func canHold(agent string) bool {
 }
 
 func (g *Gateway) enter(w http.ResponseWriter, r *http.Request, token string) {
-	if !canHold(r.UserAgent()) {
+	if !g.o.AllowAnyWebView && !canHold(r.UserAgent()) {
 		note(w, http.StatusForbidden, "The web view of this phone is too old for a preview. Update Android System WebView in the Play Store. Then open the page again.")
 		return
 	}

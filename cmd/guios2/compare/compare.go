@@ -10,12 +10,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
@@ -46,6 +48,11 @@ type Options struct {
 	// OnKept tells that Keep ended: text says what it did, and kept is the
 	// session that stays. The view is done.
 	OnKept func(text, kept string)
+	// LastWords returns the last message or status summary spoken by the agent
+	// in session, for the top of each attempt column.
+	LastWords func(session string) string
+	// MonoFont is the monospace font family used in diff lines.
+	MonoFont string
 }
 
 type result struct {
@@ -68,22 +75,32 @@ type verdict struct {
 	At      int64    `json:"at"`
 }
 
-type attempt struct {
-	Session string `json:"session"`
-	Branch  string `json:"branch"`
-	Agent   string `json:"agent"`
-	Harness string `json:"harness"`
+type verifyState struct {
+	Command string `json:"command"`
 	State   string `json:"state"`
-	Files   *int   `json:"files"`
-	Added   *int   `json:"added"`
-	Removed *int   `json:"removed"`
-	Gone    bool   `json:"gone"`
 	Note    string `json:"note"`
-	Cost    string `json:"cost"`
-	Verify  *struct {
-		Command string `json:"command"`
-		State   string `json:"state"`
-	} `json:"verify"`
+}
+
+type lastCmd struct {
+	Cmdline string `json:"cmdline"`
+	Exit    int    `json:"exit"`
+}
+
+type attempt struct {
+	Session      string              `json:"session"`
+	Branch       string              `json:"branch"`
+	Agent        string              `json:"agent"`
+	Harness      string              `json:"harness"`
+	State        string              `json:"state"`
+	Files        *int                `json:"files"`
+	Added        *int                `json:"added"`
+	Removed      *int                `json:"removed"`
+	Gone         bool                `json:"gone"`
+	Note         string              `json:"note"`
+	Cost         string              `json:"cost"`
+	Verify       *verifyState        `json:"verify"`
+	LastCommand  *lastCmd            `json:"last_command"`
+	LastWords    string              `json:"-"`
 	FileList     []worktree.FileStat `json:"file_list"`
 	Ignored      []string            `json:"ignored"`
 	IgnoredCount int                 `json:"ignored_count"`
@@ -102,14 +119,16 @@ type View struct {
 	keepSig   string
 	judge     string
 	confirm   bool
-	loading   *ui.Signal[bool]
-	err       *ui.Signal[string]
-	res       *ui.Signal[*result]
-	focus     *ui.Signal[int]
-	armed     *ui.Signal[string]
-	askJudge  *ui.Signal[bool]
-	busy      *ui.Signal[string]
-	note      *ui.Signal[string]
+	loading      *ui.Signal[bool]
+	err          *ui.Signal[string]
+	res          *ui.Signal[*result]
+	diffs        *ui.Signal[map[string]*review.Diff]
+	selectedFile *ui.Signal[string]
+	focus        *ui.Signal[int]
+	armed        *ui.Signal[string]
+	askJudge     *ui.Signal[bool]
+	busy         *ui.Signal[string]
+	note         *ui.Signal[string]
 }
 
 // New returns a View of the fan of o.Session.
@@ -123,8 +142,20 @@ func New(o Options) *View {
 	if o.OnKept == nil {
 		o.OnKept = func(string, string) {}
 	}
-	return &View{o: o, focusOn: o.Session, loading: ui.NewSignal(false), err: ui.NewSignal(""), res: ui.NewSignal[*result](nil),
-		focus: ui.NewSignal(0), armed: ui.NewSignal(""), askJudge: ui.NewSignal(false), busy: ui.NewSignal(""), note: ui.NewSignal("")}
+	return &View{
+		o:            o,
+		focusOn:      o.Session,
+		loading:      ui.NewSignal(false),
+		err:          ui.NewSignal(""),
+		res:          ui.NewSignal[*result](nil),
+		diffs:        ui.NewSignalFunc(map[string]*review.Diff{}, func(a, b map[string]*review.Diff) bool { return false }),
+		selectedFile: ui.NewSignal(""),
+		focus:        ui.NewSignal(0),
+		armed:        ui.NewSignal(""),
+		askJudge:     ui.NewSignal(false),
+		busy:         ui.NewSignal(""),
+		note:         ui.NewSignal(""),
+	}
 }
 
 func letter(i int) string { return string(rune('A' + i%26)) }
@@ -135,17 +166,50 @@ func (v *View) fetch() {
 	v.gen++
 	v.loading.Set(true)
 	gen, sess, verbs, c := v.gen, v.o.Session, v.o.Verbs, v.c
+	lastWordsFn := v.o.LastWords
 	go func() {
 		raw, err := verbs.LongVerb("compare-fan", map[string]any{"session": sess, "detail": true}, readTimeout)
 		var res result
 		if err == nil {
 			err = json.Unmarshal(raw, &res)
 		}
-		c.Post(func() { v.apply(gen, &res, err) })
+		diffs := map[string]*review.Diff{}
+		if err == nil && len(res.Rows) > 0 {
+			var mu sync.Mutex
+			var wg sync.WaitGroup
+			for i := range res.Rows {
+				if lastWordsFn != nil {
+					res.Rows[i].LastWords = lastWordsFn(res.Rows[i].Session)
+				}
+				if res.Rows[i].Gone {
+					continue
+				}
+				wg.Add(1)
+				go func(rowSess string) {
+					defer wg.Done()
+					params := map[string]any{"session": rowSess, "context": 3}
+					if res.Base != "" {
+						params["base"] = res.Base
+					}
+					dRaw, dErr := verbs.LongVerb("review-diff", params, readTimeout)
+					if dErr != nil || len(dRaw) == 0 {
+						return
+					}
+					var d review.Diff
+					if json.Unmarshal(dRaw, &d) == nil && len(d.Files) > 0 {
+						mu.Lock()
+						diffs[rowSess] = &d
+						mu.Unlock()
+					}
+				}(res.Rows[i].Session)
+			}
+			wg.Wait()
+		}
+		c.Post(func() { v.apply(gen, &res, diffs, err) })
 	}()
 }
 
-func (v *View) apply(gen uint64, res *result, err error) {
+func (v *View) apply(gen uint64, res *result, diffs map[string]*review.Diff, err error) {
 	if gen != v.gen {
 		return
 	}
@@ -156,6 +220,7 @@ func (v *View) apply(gen uint64, res *result, err error) {
 		return
 	}
 	v.err.Set("")
+	v.diffs.Set(diffs)
 	v.res.Set(res)
 	f := min(v.focus.Peek(), max(len(res.Rows)-1, 0))
 	if v.focusOn != "" {
@@ -387,8 +452,31 @@ func (v *View) step(d int) {
 	}
 }
 
+func (v *View) pickIndex(idx int) bool {
+	r := v.res.Peek()
+	if r == nil || idx < 0 || idx >= len(r.Rows) {
+		return false
+	}
+	if v.focus.Peek() != idx {
+		v.focus.Set(idx)
+		v.armed.Set("")
+		v.askJudge.Set(false)
+	}
+	return true
+}
+
 func (v *View) key(k ui.KeyEvent) bool {
 	cmdKey := k.Mods&(ui.Ctrl|ui.Super) != 0 && k.Mods&ui.Alt != 0
+	if k.Mods == 0 && k.Key >= ui.KeyA && k.Key <= ui.KeyZ {
+		if v.pickIndex(int(k.Key - ui.KeyA)) {
+			return true
+		}
+	}
+	if k.Mods == 0 && k.Key >= ui.Key1 && k.Key <= ui.Key9 {
+		if v.pickIndex(int(k.Key - ui.Key1)) {
+			return true
+		}
+	}
 	switch {
 	case k.Mods == 0 && (k.Key == ui.KeyLeft || k.Key == ui.KeyUp):
 		v.step(-1)
@@ -429,7 +517,6 @@ func (v *View) key(k ui.KeyEvent) bool {
 func (v *View) View() ui.Element {
 	v.c = ui.Current()
 	col := ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(20), s.Gap(12))
-	width := col.Size()
 	col.Label("Compare attempts").Focusable().AutoFocus().OnKey(v.key).Children(func() {
 		v.header()
 		ui.DynamicOn(func() string {
@@ -449,7 +536,15 @@ func (v *View) View() ui.Element {
 				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center)).Children(func() { ui.Spinner() })
 			default:
 				v.verdict()
-				v.columns(width)
+				ui.Dynamic(func() {
+					res := v.res.Get()
+					diffs := v.diffs.Get()
+					if res == nil {
+						return
+					}
+					v.attemptHeaderStrip(res, diffs)
+					v.syncedDiffs(res, diffs)
+				})
 			}
 		})
 		v.foot()
@@ -751,7 +846,8 @@ func (v *View) foot() {
 	})
 	ui.Row().Style(s.Gap(12), s.Align(s.Center), s.NoShrink(true), s.Width(s.Fill)).Children(func() {
 		ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Grow(1), s.MinWidth(0)).Children(func() {
-			hint("← →", "pick")
+			hint("A / B", "pick")
+			hint("← →", "step")
 			hint("↵", "open pane")
 			hint("Esc", "back")
 		})

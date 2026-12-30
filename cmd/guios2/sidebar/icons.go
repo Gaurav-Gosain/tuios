@@ -12,6 +12,7 @@ var (
 	agentsIcon   = lucide(`<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>`)
 	folderIcon   = lucide(`<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>`)
 	reviewIcon   = lucide(`<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="m9 15 2 2 4-4"/>`)
+	previewIcon  = lucide(`<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18"/>`)
 	plusIcon     = lucide(`<path d="M5 12h14M12 5v14"/>`)
 	chevronIcon  = lucide(`<path d="m6 9 6 6 6-6"/>`)
 	chevronRight = lucide(`<path d="m9 6 6 6-6 6"/>`)

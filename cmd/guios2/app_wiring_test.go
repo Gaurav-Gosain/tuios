@@ -623,7 +623,7 @@ func TestAppWiringStageHunkTwoHunksRealDaemon(t *testing.T) {
 		t.Fatalf("click Stage hunk: %v", err)
 	}
 	stageWaitUntil(t, tt, 6*time.Second, "first hunk staged through real daemon", func() bool {
-		return tt.HasText("Hunk staged")
+		return tt.HasText("Unstage hunk")
 	})
 
 	cachedDiff, err := exec.Command("git", "-C", rillDir, "diff", "--cached", "--", "internal/tiles/multi.go").CombinedOutput()

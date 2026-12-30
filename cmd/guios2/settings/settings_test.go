@@ -389,21 +389,6 @@ func TestEnvironmentAddAndRemove(t *testing.T) {
 	}
 }
 
-func TestAdLists(t *testing.T) {
-	r := setup(t, "browser")
-	if !r.tt.HasText("EasyList") {
-		t.Fatal("no lists while ad blocking is on")
-	}
-	r.click(t, "EasyList")
-	if slices.Contains(r.last(t).AdLists, "easylist") {
-		t.Fatal("easylist stays on")
-	}
-	r.click(t, locales.SetBlockAds())
-	if r.tt.HasText("EasyList") {
-		t.Fatal("lists show while ad blocking is off")
-	}
-}
-
 func TestMachines(t *testing.T) {
 	r := setup(t, "machines")
 	if !r.tt.HasText("box") {

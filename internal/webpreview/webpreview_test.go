@@ -411,3 +411,83 @@ func TestAskTellsWebServersApart(t *testing.T) {
 		t.Errorf("a refused dial gives %v", err)
 	}
 }
+
+func TestAllowAnyWebViewDesktopStillEnforcesHostAndCookie(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "desktop-preview-ok")
+	}))
+	defer srv.Close()
+	_, pStr, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	port, _ := strconv.Atoi(pStr)
+	g, err := Start(Options{
+		Port:            port,
+		Key:             []byte("desktop-key-0123456789abcdef"),
+		AllowAnyWebView: true,
+		Dial: func(ctx context.Context) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, "tcp", srv.Listener.Addr().String())
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+
+	cl := &http.Client{
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+				_, p, _ := net.SplitHostPort(addr)
+				return (&net.Dialer{}).DialContext(ctx, "tcp", "127.0.0.1:"+p)
+			},
+		},
+	}
+
+	req, _ := http.NewRequest(http.MethodGet, g.Open("/"), nil)
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15")
+	res, err := cl.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("entry with Safari UA = %d, want 303", res.StatusCode)
+	}
+	cookies := res.Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("expected preview cookie from entry")
+	}
+
+	badHost, _ := http.NewRequest(http.MethodGet, g.Origin()+"/", nil)
+	badHost.Host = "127.0.0.1"
+	badHost.AddCookie(cookies[0])
+	resBadHost, err := cl.Do(badHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resBadHost.Body.Close()
+	if resBadHost.StatusCode != http.StatusForbidden {
+		t.Fatalf("wrong Host = %d, want 403", resBadHost.StatusCode)
+	}
+
+	noCookie, _ := http.NewRequest(http.MethodGet, g.Origin()+"/", nil)
+	resNoCookie, err := cl.Do(noCookie)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resNoCookie.Body.Close()
+	if resNoCookie.StatusCode != http.StatusForbidden {
+		t.Fatalf("missing cookie = %d, want 403", resNoCookie.StatusCode)
+	}
+
+	good, _ := http.NewRequest(http.MethodGet, g.Origin()+"/", nil)
+	good.AddCookie(cookies[0])
+	resGood, err := cl.Do(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resGood.Body)
+	resGood.Body.Close()
+	if resGood.StatusCode != http.StatusOK || string(body) != "desktop-preview-ok" {
+		t.Fatalf("valid desktop request = %d %q, want 200 desktop-preview-ok", resGood.StatusCode, string(body))
+	}
+}

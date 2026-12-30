@@ -2,8 +2,6 @@ package browser
 
 import (
 	"errors"
-	"strconv"
-	"strings"
 
 	"github.com/Gaurav-Gosain/mygo/v2"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -16,24 +14,14 @@ import (
 type SlotOptions struct {
 	// Window returns the window the panes are in, nil before it opens.
 	Window func() *mygo.Window
-	// Settings turn ad blocking on and pick its lists.
+	// Settings holds the app settings reader.
 	Settings ui.Reader[settings.Settings]
 }
 
 // Slot returns the slot function of browser panes, for
 // slot.Register(slot.Browser, ...).
 func Slot(o SlotOptions) slot.Func {
-	icons, ads := NewIcons(""), NewAds("")
 	return func(p slot.Pane) {
-		if o.Settings != nil {
-			ui.Watch(func() string {
-				st := o.Settings.Get()
-				return strconv.FormatBool(st.BlockAds) + "\n" + strings.Join(st.AdLists, "\n")
-			}, func(_, _ string) {
-				st := o.Settings.Peek()
-				ads.Set(st.BlockAds, st.AdLists)
-			})
-		}
 		data, id, st := p.Data.Peek(), p.ID, p.Store
 		v := New(Options{
 			URL:   data.URL,
@@ -48,9 +36,7 @@ func Slot(o SlotOptions) slot.Func {
 				}
 				return NewPage(w, rules)
 			},
-			Tell:  func(url, title string) { st.SetPage(id, url, title) },
-			Icons: icons,
-			Ads:   ads,
+			Tell: func(url, title string) { st.SetPage(id, url, title) },
 		})
 		v.View()
 	}

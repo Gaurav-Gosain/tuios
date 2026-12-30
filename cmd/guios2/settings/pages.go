@@ -23,7 +23,6 @@ var pages = []page{
 	{id: "agents", title: locales.PageAgents, sub: "How guios works with the coding agents in your sessions.", icon: icon("message-square"), groups: agents},
 	{id: "machines", title: func() string { return "Machines" }, sub: "The other machines that the tuios daemon links over ssh.", icon: icon("server"), groups: machines},
 	{id: "shell", title: locales.PageShell, sub: "The shell, the history and the environment of new panes.", icon: icon("square-terminal"), groups: shellPage},
-	{id: "browser", title: locales.PageBrowser, sub: "Browser panes.", icon: icon("globe"), groups: browser},
 	{id: "notifications", title: locales.PageNotifications, sub: "When and how guios tells you about a session.", icon: icon("bell"), groups: notifications},
 	{id: "git", title: locales.SetGit, sub: "Branches, changes and worktrees of the repositories that sessions use.", icon: icon("folder"), groups: git},
 	{id: "advanced", title: locales.PageAdvanced, sub: "The config file, the tuios daemon and the data of guios.", icon: icon("ellipsis"), groups: advanced},
