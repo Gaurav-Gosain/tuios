@@ -455,6 +455,12 @@ func (d *Daemon) deliverStartAfter(sess *Session, windowID, harness string, time
 		}
 	}
 	if prompt != "" {
-		d.typeFirstPrompt(sess, windowID, harness, prompt)
+		status, _, _ := d.typeFirstPrompt(sess, windowID, harness, prompt)
+		if status == PromptStalled {
+			if w, ok := findWindowStatePtr(sess.GetState(), windowID); ok && w.StartedBy != nil {
+				d.mailParent(*w.StartedBy, "", nil, WindowState{ID: taskByDaemon}, "First prompt stalled",
+					"tuios cannot confirm delivery of the first prompt to pane "+windowID+". Check the pane before you send it again.\n\ntuios capture-pane "+paneArgs(sess, windowID), "", "")
+			}
+		}
 	}
 }

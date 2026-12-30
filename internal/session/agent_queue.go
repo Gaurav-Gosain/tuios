@@ -737,7 +737,7 @@ func (d *Daemon) deliverQueued(window string) {
 	}
 	pq.delivering = false
 	live := q.panes[window] == pq
-	var stalled, tell, ask bool
+	var stalled, tell, ask, notify bool
 	var unwatch chan struct{}
 	switch status {
 	case PromptSent:
@@ -758,6 +758,8 @@ func (d *Daemon) deliverQueued(window string) {
 			e.unwatch = unwatch
 		}
 		stalled = live && !e.mailWake
+		notify = stalled && !e.told
+		e.told = e.told || notify
 		tell = live && e.mailWake
 		if kept && e.delivery == nil {
 			e.box = gate.pty
@@ -805,6 +807,9 @@ func (d *Daemon) deliverQueued(window string) {
 	q.mu.Unlock()
 
 	if stalled {
+		if notify {
+			d.tellQueueStalled(sess, target, e)
+		}
 		var summary string
 		if e.delivery != nil && e.delivery.pos.legacy() {
 			summary = d.legacyNotice(sess, target, e, true)
@@ -958,6 +963,19 @@ func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target *Window
 		return ""
 	}
 	return "the entry names no origin"
+}
+
+func (d *Daemon) tellQueueStalled(sess *Session, w *WindowState, e *queueEntry) {
+	o := e.origin
+	if o.kind == "link" || o.hosted || o.outside {
+		return
+	}
+	sender := firstNonEmpty(o.window, e.from)
+	if sender == "" || sender == w.ID {
+		return
+	}
+	d.mailParent(PaneRef{Window: sender}, "", nil, WindowState{ID: taskByDaemon}, "Queued message stalled",
+		"tuios cannot confirm delivery of message "+e.id+" to pane "+w.ID+". Check the pane before you send it again.\n\ntuios capture-pane "+paneArgs(sess, w.ID), "", "")
 }
 
 func queueStalledSummary(w *WindowState) string {

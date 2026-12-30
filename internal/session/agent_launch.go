@@ -457,6 +457,7 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 		}
 		if held == "" {
 			d.refreshPromptGate(sess, gate, proof)
+			proof.afterEnter = pty.typedSeq.Load() + 1
 			return nil
 		}
 		return newVerbError(ErrVerbAgentBlocked, held)
@@ -493,7 +494,14 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 	}
 	stall := d.promptStall()
 	taken, gone := d.waitPromptTaken(sess, pty, gate, stall)
-	if !taken && !gone && len(pastes) == 1 && proof.protocol == "" && d.ownTextInBox(sess, windowID) {
+	retries := 1
+	if proof.harness == "codex" && (use == inputQueued || use == inputLaunch) {
+		retries = 2
+	}
+	for range retries {
+		if taken || gone || len(pastes) != 1 || proof.protocol != "" || !d.ownTextInBox(sess, windowID) {
+			break
+		}
 		text := promptBody(pastes[0])
 		retry := withSubmitGuard(ctx, func() *verbError {
 			if gate.check(sess, pty.LastOutput) {
@@ -511,16 +519,19 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 				d.markPrompt(sess, windowID, promptID, text)
 			}
 			d.refreshPromptGate(sess, gate, proof)
+			proof.afterEnter = pty.typedSeq.Load() + 1
 			return nil
 		})
-		if again, err := submitPastes(retry, pty, nil, d.inputProfileFor(sess, windowID)); err == nil {
-			at = again
-			gate.markSubmitted(at)
-			taken, gone = d.waitPromptTaken(sess, pty, gate, stall)
-			if use == inputQueued && !taken && !gone {
-				proof.prompt = text
-				gate.retry = &proof
-			}
+		again, err := submitPastes(retry, pty, nil, d.inputProfileFor(sess, windowID))
+		if err != nil {
+			break
+		}
+		at = again
+		gate.markSubmitted(at)
+		taken, gone = d.waitPromptTaken(sess, pty, gate, stall)
+		if use == inputQueued && !taken && !gone {
+			proof.prompt = text
+			gate.retry = &proof
 		}
 	}
 	switch {

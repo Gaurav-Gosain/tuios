@@ -81,18 +81,19 @@ const (
 )
 
 type mailProof struct {
-	pty      *PTY
-	keyAt    int64
-	stamp    int64
-	harness  string
-	conv     string
-	front    bool
-	rest     bool
-	unseen   bool
-	guarded  bool
-	protocol string
-	prompt   string
-	typed    string
+	afterEnter uint64
+	pty        *PTY
+	keyAt      int64
+	stamp      int64
+	harness    string
+	conv       string
+	front      bool
+	rest       bool
+	unseen     bool
+	guarded    bool
+	protocol   string
+	prompt     string
+	typed      string
 }
 
 func (d *Daemon) agentInput(sess *Session, window string, use inputUse) (string, mailProof) {
@@ -217,6 +218,9 @@ func (d *Daemon) sameDraft(sess *Session, window string, proof mailProof, text s
 	if proof.protocol != "" || !pty.ownsText() || pty.ownTextAt.Load() != proof.stamp {
 		return false
 	}
+	if proof.afterEnter != 0 && proof.afterEnter != pty.typedSeq.Load() {
+		return false
+	}
 	why, now := d.agentInput(sess, window, inputOwn)
 	if why != "" || now.pty != pty || now.keyAt != proof.keyAt || now.harness != proof.harness || now.protocol != "" {
 		return false
@@ -226,7 +230,8 @@ func (d *Daemon) sameDraft(sess *Session, window string, proof mailProof, text s
 	}
 	proof.prompt = text
 	box := d.inspectPromptBox(sess, window, proof, true)
-	return box.Draft && !box.Cut && box.single && box.line != "" && box.line == text
+	return box.Known && box.Draft && !box.Cut && !box.Form && !box.Blocked &&
+		(box.single || box.wrapped) && box.line != "" && box.line == text
 }
 
 type promptBox struct {
@@ -234,6 +239,7 @@ type promptBox struct {
 	line    string
 	content string
 	single  bool
+	wrapped bool
 	literal string
 }
 
@@ -265,6 +271,7 @@ func (b promptBox) changed(p mailProof) bool {
 }
 
 type draftLayout struct {
+	wrapped   bool
 	text      string
 	width     int
 	positions []int
@@ -448,7 +455,7 @@ func (l draftLayout) openCodeDraft(tail []string) (string, bool) {
 	return "", false
 }
 
-func (l draftLayout) draftLine(reg *harness.Registry, hid string, tail, shown []string, below int, sent []string) (string, bool) {
+func (l *draftLayout) draftLine(reg *harness.Registry, hid string, tail, shown []string, below int, sent []string) (string, bool) {
 	if hid == "opencode" {
 		return l.openCodeDraft(tail)
 	}
@@ -495,6 +502,7 @@ func (l draftLayout) draftLine(reg *harness.Registry, hid string, tail, shown []
 			visibleBox := slices.Concat(shown[:i], []string{empty}, shown[end:])
 			box = reg.ReadMailBox(hid, rawBox, visibleBox, below, sent...)
 			if box.Known && !box.Draft && !box.Cut && !box.Form {
+				l.wrapped = hid == "codex"
 				return l.text, false
 			}
 		}
@@ -779,6 +787,7 @@ func (d *Daemon) inspectPromptBox(sess *Session, window string, p mailProof, com
 	}
 	if compare && box.Draft && !box.Cut {
 		box.line, box.single = layout.draftLine(reg, hid, tail, shown, below, sent)
+		box.wrapped = layout.wrapped
 		if box.line == "" {
 			box.content = layout.content(reg, hid, tail, shown, below, sent)
 		}
