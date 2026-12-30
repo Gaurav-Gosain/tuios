@@ -260,14 +260,14 @@ func sidebarWorkspaceRow(st *store.Store, sess *store.Session, n int, o Options)
 			case over.Get():
 				return theme.AccentSoft()
 			case shown.Get():
-				return theme.Sel()
+				return theme.SessionCard()
 			case hovered.Get():
 				return theme.Fill()
 			}
 			return s.Transparent
 		}),
 		s.BorderColor(func() s.Color {
-			if shown.Get() || over.Get() {
+			if over.Get() {
 				return theme.AccentLine()
 			}
 			return s.Transparent
@@ -329,7 +329,7 @@ func sidebarWorkspaceRow(st *store.Store, sess *store.Session, n int, o Options)
 				}),
 				s.BorderColor(func() s.Color {
 					if shown.Get() {
-						return theme.AccentLine()
+						return s.Transparent
 					}
 					return theme.Line()
 				}),
@@ -340,7 +340,7 @@ func sidebarWorkspaceRow(st *store.Store, sess *store.Session, n int, o Options)
 					return theme.Text3()
 				}),
 			).Children(func() {
-				ui.Text(strconv.Itoa(n))
+				ui.Text(strconv.Itoa(n)).Style(theme.CountBadgeText)
 			})
 		})
 }

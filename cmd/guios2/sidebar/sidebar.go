@@ -44,6 +44,7 @@ type Options struct {
 	FilesOpen ui.Reader[bool]
 	// Review opens the changes review view; ReviewCount shows its badge.
 	Review      func()
+	ReviewOpen  ui.Reader[bool]
 	ReviewCount ui.Reader[int]
 	// ShowWorkspaceMaps enables Folio workspace layout maps under Sessions.
 	ShowWorkspaceMaps bool
@@ -79,6 +80,8 @@ type Options struct {
 	// Hosts are the linked machines. They show under the sessions, and
 	// the footer counts them. Nil shows this machine only.
 	Hosts *hosts.Model
+	// OnCopyFile runs when a file is dropped onto a linked machine row.
+	OnCopyFile func(fromHost, srcPath, toHost string)
 	// Transfers are the copies between machines. The newest show above
 	// the dock cells. Nil shows none.
 	Transfers *transfers.Model
@@ -117,7 +120,6 @@ var (
 	nav       = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 12), s.Gap(11), s.Align(s.Center), s.Radius(9), s.NoShrink(true))
 	navIcon   = s.Of(s.Width(17), s.Height(17), s.NoShrink(true))
 	navText   = s.Of(s.FontSize(14), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true))
-	badge     = s.Of(s.MinWidth(22), s.Height(22), s.Padding(0, 7), s.Radius(11), s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
 	section   = s.Of(s.Direction(s.Horizontal), s.Height(26), s.Padding(0, 4, 0, 10), s.Margin(14, 0, 4, 0), s.Align(s.Center), s.NoShrink(true))
 	secText   = s.Of(s.FontSize(12.5), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true))
 	iconBtn   = s.Of(s.Width(26), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
@@ -183,7 +185,7 @@ func (sb *Sidebar) inboxRow() {
 			ui.Icon(inboxIcon).Style(navIcon, s.TextColor(theme.Text2))
 			ui.Text("Inbox").Style(navText, s.TextColor(theme.Text))
 			ui.Show(func() bool { return needs.Get() > 0 }, func() {
-				ui.Text(func() string { return strconv.Itoa(needs.Get()) }).Style(badge, s.Background(theme.NeedSoft), s.TextColor(theme.Need))
+				theme.CountBadge(func() string { return strconv.Itoa(needs.Get()) }, theme.NeedSoft, theme.Need)
 			})
 		})
 }
@@ -214,15 +216,31 @@ func (sb *Sidebar) agentsRow() {
 }
 
 func (sb *Sidebar) reviewRow() {
+	open := sb.o.ReviewOpen
 	count := sb.o.ReviewCount
-	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label("Review").
+	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
+		if open != nil && open.Get() {
+			return theme.NavActive()
+		}
+		return s.Transparent
+	})).Role(ui.RoleButton).Label("Review").
 		OnClick(func() { call(sb.o.Review) }).
 		Children(func() {
-			ui.Icon(reviewIcon).Style(navIcon, s.TextColor(theme.Text2))
-			ui.Text("Review").Style(navText, s.TextColor(theme.Text))
+			ui.Icon(reviewIcon).Style(navIcon, s.TextColor(func() s.Color {
+				if open != nil && open.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text2()
+			}))
+			ui.Text("Review").Style(navText, s.TextColor(func() s.Color {
+				if open != nil && open.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text()
+			}))
 			if count != nil {
 				ui.Show(func() bool { return count.Get() > 0 }, func() {
-					ui.Text(func() string { return strconv.Itoa(count.Get()) }).Style(badge, s.Background(theme.Fill2), s.TextColor(theme.Text2))
+					theme.CountBadge(func() string { return strconv.Itoa(count.Get()) }, theme.Fill2, theme.Text2)
 				})
 			}
 		})
@@ -232,14 +250,24 @@ func (sb *Sidebar) filesRow() {
 	open := sb.o.FilesOpen
 	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
 		if open != nil && open.Get() {
-			return theme.Sel()
+			return theme.NavActive()
 		}
 		return s.Transparent
 	})).Role(ui.RoleButton).Label(locales.SideFiles()).
 		OnClick(func() { call(sb.o.Files) }).
 		Children(func() {
-			ui.Icon(folderIcon).Style(navIcon, s.TextColor(theme.Text2))
-			ui.Text(locales.SideFiles()).Style(navText, s.TextColor(theme.Text))
+			ui.Icon(folderIcon).Style(navIcon, s.TextColor(func() s.Color {
+				if open != nil && open.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text2()
+			}))
+			ui.Text(locales.SideFiles()).Style(navText, s.TextColor(func() s.Color {
+				if open != nil && open.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text()
+			}))
 		})
 }
 

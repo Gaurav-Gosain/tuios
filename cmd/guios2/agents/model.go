@@ -2,8 +2,10 @@ package agents
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -73,6 +75,7 @@ type Controller struct {
 	SelectedOption *ui.Signal[int]
 	ReplyText      *ui.Signal[string]
 	StatusText     *ui.Signal[string]
+	StatusErr      *ui.Signal[bool]
 	Sending        *ui.Signal[bool]
 
 	LocalName string
@@ -81,9 +84,11 @@ type Controller struct {
 	OnBack    func()
 	OnNew     func()
 	OnReview  func()
+	OnChange  func()
 
-	post        func(func())
-	localSocket string
+	post            func(func())
+	localSocket     string
+	shownQuestionID string
 
 	mu       sync.Mutex
 	machines map[string]*machineConn
@@ -116,6 +121,7 @@ func New(localName string, post func(func())) *Controller {
 		SelectedOption: ui.NewSignal(0),
 		ReplyText:      ui.NewSignal(""),
 		StatusText:     ui.NewSignal(""),
+		StatusErr:      ui.NewSignal(false),
 		Sending:        ui.NewSignal(false),
 		LocalName:      localName,
 		MonoFont:       "JetBrainsMono Nerd Font Mono",
@@ -197,6 +203,16 @@ func (c *Controller) RefreshNow() {
 		_ = mc.model.Refresh()
 	}
 	c.rebuild()
+}
+
+// Remote returns the active daemonclient.Remote for host ("" for local).
+func (c *Controller) Remote(host string) *dc.Remote {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if mc := c.machines[host]; mc != nil {
+		return mc.remote
+	}
+	return nil
 }
 
 // Close stops every machine watcher and closes its transport.
@@ -400,6 +416,9 @@ func (c *Controller) rebuild() {
 			c.Select(rows[0].Key)
 		} else if found {
 			c.ensureConversation(sel)
+		}
+		if c.OnChange != nil {
+			c.OnChange()
 		}
 	})
 }
@@ -619,6 +638,56 @@ func OptionLabel(opt string) string {
 	return opt
 }
 
+// ErrQuestionChanged is returned when the question or approval on the daemon
+// changed between what the person saw and when they clicked to answer.
+var ErrQuestionChanged = errors.New("This question changed. Look at it again.")
+
+// QuestionID returns a stable identifier for the pending approval, ask, or
+// prompt currently shown on r, or empty when none is pending.
+func QuestionID(r Row) string {
+	if r.Item != nil && r.Item.RequestID != "" {
+		return "req:" + r.Item.RequestID
+	}
+	if r.Prompt != nil && r.Prompt.PromptID != "" {
+		return "prompt:" + r.Prompt.PromptID
+	}
+	if r.Item != nil && r.Item.ID != "" {
+		return "item:" + r.Item.ID
+	}
+	return ""
+}
+
+func validateAnswer(row Row, choice string, idx int) (string, int, error) {
+	opts := QuestionOptions(row)
+	isApproval := row.Item != nil && (row.Item.Kind == dc.AttentionApproval || row.Item.Kind == dc.AttentionPlan)
+	if len(opts) > 0 {
+		if choice != "" {
+			found := slices.Index(opts, choice)
+			if found < 0 {
+				return "", -1, fmt.Errorf("unknown answer option %q", choice)
+			}
+			return choice, found, nil
+		}
+		if idx < 0 || idx >= len(opts) {
+			return "", -1, fmt.Errorf("answer option index %d is out of range", idx)
+		}
+		return opts[idx], idx, nil
+	}
+	if isApproval {
+		return "", -1, errors.New("approval has no valid options")
+	}
+	freeText := strings.TrimSpace(choice)
+	if freeText == "" {
+		return "", -1, errors.New("answer text is empty")
+	}
+	acceptsFreeText := (row.Item != nil && row.Item.Kind == dc.AttentionAsk && row.Item.RequestID != "") ||
+		(row.Prompt != nil && row.Prompt.Answerable && len(row.Prompt.Options) == 0 && len(row.Prompt.Actions) == 0)
+	if !acceptsFreeText {
+		return "", -1, fmt.Errorf("this question does not accept free text %q", choice)
+	}
+	return freeText, -1, nil
+}
+
 // AnswerSelected sends the chosen option for the selected agent's pending
 // question or approval to the machine that owns the pane (local or remote).
 func (c *Controller) AnswerSelected(done func(error)) {
@@ -629,15 +698,73 @@ func (c *Controller) AnswerSelected(done func(error)) {
 		}
 		return
 	}
+	c.mu.Lock()
+	expectedID := c.shownQuestionID
+	c.mu.Unlock()
+	if expectedID == "" {
+		expectedID = QuestionID(row)
+	}
 	opts := QuestionOptions(row)
 	idx := c.SelectedOption.Peek()
-	if idx < 0 || idx >= len(opts) {
-		idx = 0
-	}
 	choice := ""
-	if len(opts) > 0 {
+	if idx >= 0 && idx < len(opts) {
 		choice = opts[idx]
 	}
+	c.AnswerRowWithID(row.Key, expectedID, choice, idx, done)
+}
+
+// AnswerRow sends choice (at index idx) for the agent identified by key to the
+// machine that owns the pane. An unknown choice returns an error and sends
+// nothing.
+func (c *Controller) AnswerRow(key, choice string, idx int, done func(error)) {
+	row, ok := c.findRowPeek(key)
+	if !ok {
+		err := errors.New("agent is no longer waiting")
+		c.failAnswer(err, done)
+		return
+	}
+	c.AnswerRowWithID(key, QuestionID(row), choice, idx, done)
+}
+
+// AnswerRowWithID sends choice for key only if the pending question or
+// approval still matches expectedID. If the question changed since it was
+// shown, it refuses with ErrQuestionChanged and sends nothing.
+func (c *Controller) AnswerRowWithID(key, expectedID, choice string, idx int, done func(error)) {
+	row, ok := c.findRowPeek(key)
+	if !ok {
+		err := ErrQuestionChanged
+		if expectedID == "" {
+			err = errors.New("agent is no longer waiting")
+		}
+		c.failAnswer(err, done)
+		return
+	}
+	if expectedID != "" && QuestionID(row) != expectedID {
+		c.failAnswer(ErrQuestionChanged, done)
+		return
+	}
+	resolvedChoice, resolvedIdx, err := validateAnswer(row, choice, idx)
+	if err != nil {
+		c.failAnswer(err, done)
+		return
+	}
+	c.answerRow(row, expectedID, resolvedChoice, resolvedIdx, done)
+}
+
+func (c *Controller) failAnswer(err error, done func(error)) {
+	c.post(func() {
+		c.StatusErr.Set(true)
+		c.StatusText.Set(err.Error())
+		if c.Notify != nil {
+			c.Notify(err.Error())
+		}
+		if done != nil {
+			done(err)
+		}
+	})
+}
+
+func (c *Controller) answerRow(row Row, expectedID, choice string, idx int, done func(error)) {
 	c.mu.Lock()
 	mc := c.machines[row.Host]
 	if mc == nil {
@@ -645,13 +772,44 @@ func (c *Controller) AnswerSelected(done func(error)) {
 	}
 	c.mu.Unlock()
 	if mc == nil {
-		if done != nil {
-			done(fmt.Errorf("the machine %s is not connected", row.Machine))
-		}
+		c.failAnswer(fmt.Errorf("the machine %s is not connected", row.Machine), done)
 		return
 	}
 	c.Sending.Set(true)
 	go func() {
+		if expectedID != "" {
+			if err := mc.model.Refresh(); err == nil {
+				st := mc.model.State()
+				c.mu.Lock()
+				answered := make(map[string]bool, len(c.answered))
+				for k, v := range c.answered {
+					answered[k] = v
+				}
+				pk := c.prompts[row.Key]
+				c.mu.Unlock()
+				liveItem := matchItem(st.Items, dc.Agent{Host: row.Host, Session: row.Session, Window: row.Window}, row.Host, answered)
+				liveRow := row
+				liveRow.Item = liveItem
+				liveRow.Prompt = pk
+				if QuestionID(liveRow) != expectedID {
+					c.post(func() {
+						c.Sending.Set(false)
+						c.StatusErr.Set(true)
+						c.StatusText.Set(ErrQuestionChanged.Error())
+						if c.Notify != nil {
+							c.Notify(ErrQuestionChanged.Error())
+						}
+						c.rebuild()
+						if done != nil {
+							done(ErrQuestionChanged)
+						}
+					})
+					return
+				}
+				row = liveRow
+			}
+		}
+
 		var err error
 		switch {
 		case row.Item != nil && row.Item.Kind == dc.AttentionAsk && row.Item.RequestID != "":
@@ -660,8 +818,12 @@ func (c *Controller) AnswerSelected(done func(error)) {
 			err = mc.remote.ReplyApproval(*row.Item, choice, "")
 		case row.Prompt != nil && row.Prompt.Answerable:
 			action, val := "choose", strconv.Itoa(idx+1)
-			if len(row.Prompt.Options) == 0 && choice != "" {
-				action, val = choice, ""
+			if len(row.Prompt.Options) == 0 {
+				if len(row.Prompt.Actions) > 0 {
+					action, val = choice, ""
+				} else {
+					action, val = "text", choice
+				}
 			}
 			_, err = mc.remote.Answer(row.Session, row.Window, dc.PromptAnswer{
 				Action:   action,
@@ -669,15 +831,13 @@ func (c *Controller) AnswerSelected(done func(error)) {
 				PromptID: row.Prompt.PromptID,
 			})
 		default:
-			if choice != "" {
-				_, err = mc.remote.QueuePrompt(dc.QueuedPrompt{
-					Session: row.Session,
-					Window:  row.Window,
-					Text:    choice,
-				})
-			}
+			err = ErrQuestionChanged
 		}
-		if err == nil {
+		if err != nil {
+			if errors.Is(err, dc.ErrAnswerChanged) {
+				err = ErrQuestionChanged
+			}
+		} else {
 			if row.Item != nil && row.Item.ID != "" {
 				c.mu.Lock()
 				c.answered[answeredKey(row.Host, row.Item.ID)] = true
@@ -689,11 +849,13 @@ func (c *Controller) AnswerSelected(done func(error)) {
 		c.post(func() {
 			c.Sending.Set(false)
 			if err != nil {
+				c.StatusErr.Set(true)
 				c.StatusText.Set(err.Error())
 				if c.Notify != nil {
 					c.Notify(err.Error())
 				}
 			} else {
+				c.StatusErr.Set(false)
 				msg := "Sent answer to " + row.Name + "."
 				c.StatusText.Set(msg)
 				if c.Notify != nil {
@@ -706,6 +868,49 @@ func (c *Controller) AnswerSelected(done func(error)) {
 			}
 		})
 	}()
+}
+
+// SendMessageTo delivers text directly to the agent row identified by key via
+// QueuePrompt on the machine that owns the agent.
+func (c *Controller) SendMessageTo(key, text string) error {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return fmt.Errorf("note text is empty")
+	}
+	row, ok := c.findRowPeek(key)
+	if !ok {
+		return fmt.Errorf("no agent matches the target")
+	}
+	c.mu.Lock()
+	mc := c.machines[row.Host]
+	if mc == nil {
+		mc = c.machines[""]
+	}
+	c.mu.Unlock()
+	if mc == nil {
+		return fmt.Errorf("the machine %s is not connected", row.Machine)
+	}
+	_, err := mc.remote.QueuePrompt(dc.QueuedPrompt{
+		Session: row.Session,
+		Window:  row.Window,
+		Text:    text,
+	})
+	if err == nil {
+		_ = mc.model.Refresh()
+	}
+	return err
+}
+
+// FindAgentForSession returns the best agent row for session on host (or any
+// agent in session when host is empty).
+func (c *Controller) FindAgentForSession(host, session string) (Row, bool) {
+	rows := c.Rows.Peek()
+	for _, r := range rows {
+		if r.Session == session && (host == "" || r.Host == host) {
+			return r, true
+		}
+	}
+	return Row{}, false
 }
 
 // SendReply sends the composer text to the selected agent on its machine.

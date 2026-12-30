@@ -40,6 +40,9 @@ type Deps struct {
 	Reg *actions.Registry
 	// Config returns the tuios config, for the keys. It may return nil.
 	Config func() *config.UserConfig
+	// OS selects the platform format for shortcut labels ("darwin", "linux").
+	// Empty uses runtime.GOOS.
+	OS string
 }
 
 // Start holds the state of the tour and of the keys list.
@@ -85,7 +88,7 @@ func (st *Start) keys(id string) string {
 	if cfg == nil {
 		return ""
 	}
-	w, lead := actions.Keys(nil, cfg, entry(id))
+	w, lead := actions.KeysFor(nil, cfg, entry(id), st.d.OS)
 	if w != "" {
 		return w
 	}

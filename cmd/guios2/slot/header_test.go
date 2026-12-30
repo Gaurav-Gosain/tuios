@@ -61,3 +61,74 @@ func TestPaneSubtitle(t *testing.T) {
 	check("p2", "4040")
 	check("p3", "…/internal/tiles")
 }
+
+type closeSpy struct {
+	closed []string
+}
+
+func (c *closeSpy) Go(method string, params any, fn func(error)) {
+	if method == "pane.close" {
+		if p, ok := params.(proto.IDParams); ok {
+			c.closed = append(c.closed, p.ID)
+		}
+	}
+	if fn != nil {
+		fn(nil)
+	}
+}
+
+func TestCloseAsksOnlyWhenProgramRuns(t *testing.T) {
+	spy := &closeSpy{}
+	st := store.New(spy)
+	st.Apply(&proto.State{
+		Viewed: "s1",
+		Sessions: []proto.Session{
+			{
+				ID:   "s1",
+				Name: "Rillmap",
+				Panes: []proto.Pane{
+					{ID: "idle", Title: "Shell", Process: "zsh", Shell: "zsh", Dir: "~/rillmap", Status: proto.Idle},
+					{ID: "busy", Title: "Tests", Process: "watch", Shell: "zsh", Dir: "~/rillmap", Status: proto.Idle},
+				},
+				Pane:  proto.Pane{ID: "idle", Dir: "~/rillmap"},
+				Focus: "idle",
+			},
+		},
+	})
+	sess := st.Session("s1")
+	if PaneRunning(st.Pane("idle")) {
+		t.Fatal("idle zsh pane reported as running")
+	}
+	if !PaneRunning(st.Pane("busy")) {
+		t.Fatal("pane running watch reported as idle")
+	}
+
+	ttIdle := ui.NewTester(func() {
+		Header(Pane{Pane: st.Pane("idle"), Session: sess, Store: st, Focused: ui.NewSignal(true)})
+	}, 600, 120)
+	t.Cleanup(ttIdle.Close)
+	ttIdle.Frame()
+	if err := ttIdle.Click("Close pane"); err != nil {
+		t.Fatalf("click close idle: %v", err)
+	}
+	ttIdle.Frame()
+	if len(spy.closed) != 1 || spy.closed[0] != "idle" {
+		t.Fatalf("idle pane should close without asking, closed=%v", spy.closed)
+	}
+
+	ttBusy := ui.NewTester(func() {
+		Header(Pane{Pane: st.Pane("busy"), Session: sess, Store: st, Focused: ui.NewSignal(true)})
+	}, 600, 300)
+	t.Cleanup(ttBusy.Close)
+	ttBusy.Frame()
+	if err := ttBusy.Click("Close pane"); err != nil {
+		t.Fatalf("click close busy: %v", err)
+	}
+	ttBusy.Frame()
+	if len(spy.closed) != 1 {
+		t.Fatalf("busy pane closed without asking: %v", spy.closed)
+	}
+	if !ttBusy.HasText("watch is running in this pane.") {
+		t.Fatalf("expected close confirmation dialog, got texts: %q", ttBusy.Texts())
+	}
+}

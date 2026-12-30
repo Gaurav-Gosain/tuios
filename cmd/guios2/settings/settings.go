@@ -49,7 +49,7 @@ var (
 // Sizes of the settings window, in DIPs.
 const (
 	NavWidth = 200
-	Column   = 620
+	Column   = 760
 	RowH     = 48
 )
 
@@ -87,6 +87,11 @@ type Deps struct {
 	LoadConfig func() (*config.UserConfig, error)
 	SaveConfig func(*config.UserConfig) error
 	Reload     func()
+	// OS selects the platform format for shortcut labels and window layout.
+	// Empty uses runtime.GOOS.
+	OS string
+	// ShowTrafficLights draws macOS window buttons in headless Mac previews.
+	ShowTrafficLights bool
 }
 
 // Window is the settings window.
@@ -107,6 +112,8 @@ type Window struct {
 	skills   *ui.Signal[[]Skill]
 	lists    *ui.Signal[int]
 	machines *ui.Signal[[]Machine]
+	confErr  *ui.Signal[string]
+	loading  *ui.Signal[bool]
 	rec      *ui.Signal[target]
 	kbScope  *ui.Signal[string]
 	kb       *kbCache
@@ -148,7 +155,7 @@ func New(d Deps) *Window {
 		d.Notify = func(string) {}
 	}
 	w := &Window{d: d, Page: ui.NewSignal("general"), Query: ui.NewSignal(""), SaveDelay: 300 * time.Millisecond, asker: dialog.NewAsker(), service: ui.NewSignal(""),
-		conf: ui.NewSignal[*config.UserConfig](nil), rec: ui.NewSignal(target{}), kbScope: ui.NewSignal(""), kb: &kbCache{}, edit: newThemeEdit(),
+		conf: ui.NewSignal[*config.UserConfig](nil), confErr: ui.NewSignal(""), loading: ui.NewSignal(false), rec: ui.NewSignal(target{}), kbScope: ui.NewSignal(""), kb: &kbCache{}, edit: newThemeEdit(),
 		skills: ui.NewSignalFunc[[]Skill](nil, slices.Equal), lists: ui.NewSignal(0), machines: ui.NewSignalFunc[[]Machine](nil, slices.Equal)}
 	w.loadConf()
 	return w
@@ -241,7 +248,7 @@ var (
 	card     = s.Of(s.Grow(1), s.MinWidth(0), s.Margin(6, 6, 6, 0), s.Radius(theme.PaneRadius), s.Background(theme.Pane),
 		s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip))
 	scroll    = s.Of(s.Grow(1), s.MinHeight(0))
-	pageCol   = s.Of(s.MaxWidth(Column), s.Width(s.Fill), s.Padding(30, 40, 40, 40), s.Gap(22))
+	pageCol   = s.Of(s.MaxWidth(Column), s.Width(s.Fill), s.Padding(28, 32, 36, 32), s.Gap(22))
 	pageTitle = s.Of(s.FontSize(20), s.FontWeight(s.Semibold), s.SingleLine(true))
 	pageSub   = s.Of(s.FontSize(13), s.TextColor(theme.Text2), s.Margin(4, 0, 0, 0))
 )
@@ -252,6 +259,36 @@ type shown struct {
 	lists       int
 	ads         bool
 	scope       string
+}
+
+func (w *Window) targetOS() string {
+	if w.d.OS != "" {
+		return w.d.OS
+	}
+	return runtime.GOOS
+}
+
+func (w *Window) isMac() bool { return w.targetOS() == "darwin" }
+
+// SetLoading toggles the loading state shown in the settings content pane.
+func (w *Window) SetLoading(on bool) { w.loading.Set(on) }
+
+// SetError sets a visible settings load error message, or "" to clear it.
+func (w *Window) SetError(msg string) { w.confErr.Set(msg) }
+
+func (w *Window) stepPage(delta int) {
+	ids := w.navPages()
+	if len(ids) == 0 {
+		return
+	}
+	cur := w.shownPage()
+	idx := slices.Index(ids, cur)
+	if idx < 0 {
+		idx = 0
+	} else {
+		idx = (idx + delta + len(ids)) % len(ids)
+	}
+	w.Page.Set(ids[idx])
 }
 
 // View is the content of the window. Call it in a window's view.
@@ -271,38 +308,68 @@ func (w *Window) View() {
 			w.close()
 		}
 	}
-	ctx.Root().OnShortcut(0, ui.KeyEscape, esc)
-	ctx.Root().OnShortcut(ui.Cmd, ui.KeyW, w.close)
+	ui.Shortcut(0, ui.KeyEscape, esc)
+	ui.Shortcut(ui.Cmd, ui.KeyW, w.close)
+	ui.Shortcut(ui.Alt, ui.KeyDown, func() { w.stepPage(1) })
+	ui.Shortcut(ui.Alt, ui.KeyUp, func() { w.stepPage(-1) })
 	ui.Row().Style(frame).Children(func() {
 		top := float32(10)
-		if runtime.GOOS == "darwin" {
+		if w.isMac() && !w.d.ShowTrafficLights {
 			top = 40
 		}
 		ui.Column().Style(nav, s.PaddingTop(top)).DragWindow().Children(func() {
+			if w.d.ShowTrafficLights {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Padding(12, 8, 8, 8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+					ui.Box().Style(s.Width(12), s.Height(12), s.Radius(6), s.Background(s.Hex("#ee615e")))
+					ui.Box().Style(s.Width(12), s.Height(12), s.Radius(6), s.Background(s.Hex("#edb23c")))
+					ui.Box().Style(s.Width(12), s.Height(12), s.Radius(6), s.Background(s.Hex("#31c154")))
+				})
+			}
 			ui.Box().Style(navTitle).Children(func() { ui.Text(locales.SettingsTitle()) })
 			w.search()
 			ui.For(func() []string { return w.navPages() }, func(id string) string { return id }, func(id string) { w.navRow(find(id)) })
 			ui.Show(func() bool { return len(w.navPages()) == 0 }, func() { ui.Text(locales.CommonNoResults()).Style(none) })
 		})
 		ui.Column().Style(card).Children(func() {
-			ui.ScrollView().Style(scroll).Children(func() {
-				ui.DynamicOn(func() shown {
-					return shown{w.shownPage(), w.Query.Get(), w.conf.Get(), w.lists.Get(), w.d.Settings.Get().BlockAds, w.kbScope.Get()}
-				}, func(k shown) {
-					p := find(k.page)
-					if p == nil {
-						return
-					}
-					ui.Column().Style(pageCol).Children(func() {
-						ui.Column().Children(func() {
-							ui.Text(p.title()).Style(pageTitle)
-							if p.sub != "" {
-								ui.Text(p.sub).Style(pageSub)
+			ui.Show(w.loading.Get, func() {
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+					ui.Spinner()
+					ui.Text("Loading settings…").Style(s.FontSize(13), s.TextColor(theme.Text3))
+				})
+			}, func() {
+				ui.Show(func() bool { return w.confErr.Get() != "" }, func() {
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Padding(24)).Children(func() {
+						ui.Text("Could not load settings").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Err))
+						ui.Text(w.confErr).Style(s.FontSize(13), s.TextColor(theme.Text2))
+					})
+				}, func() {
+					ui.ScrollView().Style(scroll).Children(func() {
+						ui.DynamicOn(func() shown {
+							return shown{w.shownPage(), w.Query.Get(), w.conf.Get(), w.lists.Get(), w.d.Settings.Get().BlockAds, w.kbScope.Get()}
+						}, func(k shown) {
+							p := find(k.page)
+							if p == nil {
+								return
 							}
+							if k.query != "" && len(w.navPages()) == 0 {
+								ui.Column().Style(s.Grow(1), s.Padding(48), s.Align(s.Center), s.Justify(s.Center), s.Gap(6)).Children(func() {
+									ui.Text(locales.CommonNoResults()).Style(s.FontSize(15), s.FontWeight(s.Semibold), s.TextColor(theme.Text2))
+									ui.Text("Try another word or clear the search field.").Style(s.FontSize(13), s.TextColor(theme.Text3))
+								})
+								return
+							}
+							ui.Column().Style(pageCol).Children(func() {
+								ui.Column().Children(func() {
+									ui.Text(p.title()).Style(pageTitle)
+									if p.sub != "" {
+										ui.Text(p.sub).Style(pageSub)
+									}
+								})
+								for _, g := range matching(p.groups(w), k.query) {
+									w.group(g)
+								}
+							})
 						})
-						for _, g := range matching(p.groups(w), k.query) {
-							w.group(g)
-						}
 					})
 				})
 			})

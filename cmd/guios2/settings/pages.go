@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"runtime"
 	"slices"
 	"strconv"
 
@@ -15,8 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
-
-var mac = runtime.GOOS == "darwin"
 
 var pages = []page{
 	{id: "general", title: locales.PageGeneral, sub: "How sessions start, and how guios starts.", icon: icon("settings"), groups: general},
@@ -66,7 +63,7 @@ func general(w *Window) []group {
 				return opts([]string{"ask", "auto", "off"}, locales.SetResumeAsk(), locales.SetResumeAuto(), locales.SetResumeOff())
 			})})
 	startup := []row{{label: locales.SetOpenAtLogin(), control: w.loginSwitch}}
-	if mac {
+	if w.isMac() {
 		startup = append(startup, row{label: locales.SetAppIcon(), detail: locales.SetAppIconDetail(), control: choose(w, locales.SetAppIcon(), func(s *settings.Settings) *string { return &s.AppIcon },
 			func() []opt[string] {
 				return opts(settings.AppIcons, locales.SetAppIconBoth(), locales.SetAppIconDock(), locales.SetAppIconMenuBar())
@@ -198,7 +195,7 @@ func terminal(w *Window) []group {
 		{label: locales.SetBlink(), control: toggle(w, locales.SetBlink(), func(s *settings.Settings) *bool { return &s.CursorBlink })},
 	}
 	var input []row
-	if mac {
+	if w.isMac() {
 		input = append(input, row{label: locales.SetOptionMeta(), detail: locales.SetOptionMetaDetail(), control: toggle(w, locales.SetOptionMeta(), func(s *settings.Settings) *bool { return &s.OptionAsAlt })})
 	}
 	input = append(input,
@@ -276,7 +273,7 @@ func notifications(w *Window) []group {
 		{label: locales.SetNotifyFailed(), detail: locales.SetNotifyFailedDetail(), control: toggle(w, locales.SetNotifyFailed(), func(s *settings.Settings) *bool { return &s.NotifyFailed })},
 	}
 	how := []row{{label: locales.SetPlaySound(), control: toggle(w, locales.SetPlaySound(), func(s *settings.Settings) *bool { return &s.NotifySound })}}
-	if mac {
+	if w.isMac() {
 		how = append(how,
 			row{label: locales.SetDockBadge(), detail: locales.SetDockBadgeDetail(), control: toggle(w, locales.SetDockBadge(), func(s *settings.Settings) *bool { return &s.DockBadge })},
 			row{label: locales.SetDockBounce(), detail: locales.SetDockBounceDetail(), control: toggle(w, locales.SetDockBounce(), func(s *settings.Settings) *bool { return &s.BounceDock })})

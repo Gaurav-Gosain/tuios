@@ -1,0 +1,669 @@
+package files
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/mdview"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/preview"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+)
+
+// MachineSource describes one machine whose files can be browsed and copied.
+type MachineSource struct {
+	Host        string
+	Label       string
+	Root        string
+	DisplayRoot string
+	FS          FS
+	Git         bool
+}
+
+// ScreenOptions configures the Iris Files screen.
+type ScreenOptions struct {
+	LocalName    string
+	MonoFont     string
+	OnBack       func()
+	OnOpenInPane func(host, filePath string) error
+	OnCopy       func(fromHost, srcPath, toHost string)
+	Notify       func(text string)
+}
+
+type previewData struct {
+	host    string
+	path    string
+	name    string
+	loading bool
+	err     string
+	kind    preview.Kind
+	size    int
+	text    string
+	lines   []string
+	spans   [][]diffview.Span
+	bm      *ui.Bitmap
+	imgW    int
+	imgH    int
+}
+
+// Screen is the Iris two-column Files view: machine switcher + file tree on
+// the left, syntax-highlighted text/image/Markdown preview and actions on the
+// right.
+type Screen struct {
+	Open      *ui.Signal[bool]
+	Machines  *ui.Signal[[]MachineSource]
+	Active    *ui.Signal[string]
+	Selected  *ui.Signal[string]
+	MDSource  *ui.Signal[bool]
+	Status    *ui.Signal[string]
+	StatusErr *ui.Signal[bool]
+
+	opts    ScreenOptions
+	ctx     *ui.Context
+	preview *ui.Signal[previewData]
+	tree    *Tree
+	fsProxy *proxyFS
+	loadSeq int
+}
+
+type proxyFS struct {
+	current func() FS
+}
+
+func (p *proxyFS) Call(method string, params, out any) error {
+	fs := p.current()
+	if fs == nil {
+		return fmt.Errorf("machine is not connected")
+	}
+	return fs.Call(method, params, out)
+}
+
+// NewScreen creates an Iris Files screen.
+func NewScreen(opts ScreenOptions) *Screen {
+	if opts.LocalName == "" {
+		opts.LocalName = "This machine"
+	}
+	if opts.MonoFont == "" {
+		opts.MonoFont = "JetBrainsMono Nerd Font Mono"
+	}
+	sc := &Screen{
+		Open:      ui.NewSignal(false),
+		Machines:  ui.NewSignalFunc[[]MachineSource](nil, sameMachines),
+		Active:    ui.NewSignal(""),
+		Selected:  ui.NewSignal(""),
+		MDSource:  ui.NewSignal(false),
+		Status:    ui.NewSignal(""),
+		StatusErr: ui.NewSignal(false),
+		opts:      opts,
+		preview:   ui.NewSignalFunc(previewData{}, func(a, b previewData) bool { return false }),
+	}
+	sc.fsProxy = &proxyFS{current: func() FS {
+		if m, ok := sc.activeMachine(); ok {
+			return m.FS
+		}
+		return nil
+	}}
+	sc.tree = New(Options{
+		FS:   sc.fsProxy,
+		Host: func() string { return sc.Active.Get() },
+		Root: func() string {
+			if m, ok := sc.activeMachine(); ok {
+				return m.Root
+			}
+			return ""
+		},
+		RootLabel: func() string {
+			if m, ok := sc.activeMachine(); ok {
+				return m.DisplayRoot
+			}
+			return ""
+		},
+		Git: func() bool {
+			if m, ok := sc.activeMachine(); ok {
+				return m.Git
+			}
+			return false
+		},
+		Remote: func() bool { return sc.Active.Get() != "" },
+		Shown:  sc.Selected.Get,
+		OnOpen: func(p string, _ bool) { sc.OpenFile(p) },
+	})
+	return sc
+}
+
+func sameMachines(a, b []MachineSource) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Host != b[i].Host || a[i].Label != b[i].Label || a[i].Root != b[i].Root || a[i].Git != b[i].Git {
+			return false
+		}
+	}
+	return true
+}
+
+func (sc *Screen) activeMachine() (MachineSource, bool) {
+	ms := sc.Machines.Get()
+	if len(ms) == 0 {
+		return MachineSource{}, false
+	}
+	want := sc.Active.Get()
+	for _, m := range ms {
+		if m.Host == want {
+			return m, true
+		}
+	}
+	return ms[0], true
+}
+
+// SelectMachine switches the active machine and clears the current preview.
+func (sc *Screen) SelectMachine(host string) {
+	if sc.Active.Peek() == host {
+		return
+	}
+	sc.Active.Set(host)
+	sc.Selected.Set("")
+	sc.MDSource.Set(false)
+	sc.Status.Set("")
+	sc.StatusErr.Set(false)
+	sc.preview.Set(previewData{})
+}
+
+// CycleMachine switches to the next configured machine.
+func (sc *Screen) CycleMachine() {
+	ms := sc.Machines.Peek()
+	if len(ms) < 2 {
+		return
+	}
+	cur := sc.Active.Peek()
+	for i, m := range ms {
+		if m.Host == cur {
+			next := ms[(i+1)%len(ms)]
+			sc.SelectMachine(next.Host)
+			return
+		}
+	}
+	sc.SelectMachine(ms[0].Host)
+}
+
+// OpenFile loads and previews path from the currently active machine.
+func (sc *Screen) OpenFile(filePath string) {
+	m, ok := sc.activeMachine()
+	if !ok || filePath == "" {
+		return
+	}
+	sc.Selected.Set(filePath)
+	sc.MDSource.Set(false)
+	sc.Status.Set("")
+	sc.StatusErr.Set(false)
+	sc.loadSeq++
+	seq := sc.loadSeq
+	name := path.Base(strings.ReplaceAll(filePath, "\\", "/"))
+	sc.preview.Set(previewData{host: m.Host, path: filePath, name: name, loading: true})
+	c := sc.ctx
+	fs := m.FS
+	go func() {
+		var res proto.FSRead
+		err := fs.Call("fs.read", proto.FSReadParams{Path: filePath, Max: 4 << 20}, &res)
+		pd := decodePreview(m.Host, filePath, name, res.Data, err)
+		apply := func() {
+			if sc.loadSeq != seq {
+				return
+			}
+			sc.preview.Set(pd)
+		}
+		if c != nil {
+			c.Post(apply)
+		} else {
+			apply()
+		}
+	}()
+}
+
+// SetLoading places the preview pane into its loading state for filePath.
+func (sc *Screen) SetLoading(filePath string) {
+	m, _ := sc.activeMachine()
+	name := path.Base(strings.ReplaceAll(filePath, "\\", "/"))
+	sc.Selected.Set(filePath)
+	sc.preview.Set(previewData{host: m.Host, path: filePath, name: name, loading: true})
+}
+
+func decodePreview(host, filePath, name string, data []byte, err error) previewData {
+	if err != nil {
+		return previewData{host: host, path: filePath, name: name, err: err.Error()}
+	}
+	pd := previewData{host: host, path: filePath, name: name, size: len(data)}
+	pd.kind = preview.Detect(name, data)
+	if pd.kind == preview.Image {
+		if img, _, decErr := image.Decode(bytes.NewReader(data)); decErr == nil {
+			b := img.Bounds()
+			pd.bm = ui.NewBitmap(img)
+			pd.imgW, pd.imgH = b.Dx(), b.Dy()
+			return pd
+		}
+		pd.kind = preview.Binary
+	}
+	pd.text = string(data)
+	if pd.text == "" {
+		return pd
+	}
+	pd.lines = strings.Split(strings.ReplaceAll(pd.text, "\r\n", "\n"), "\n")
+	if len(pd.lines) > 0 && pd.lines[len(pd.lines)-1] == "" {
+		pd.lines = pd.lines[:len(pd.lines)-1]
+	}
+	if pd.kind != preview.Binary && len(pd.lines) > 0 {
+		pd.spans = diffview.Highlight(name, pd.lines)
+	}
+	return pd
+}
+
+func (sc *Screen) handleDrop(d FileDrag, targetHost string) {
+	if d.Path == "" || d.Host == targetHost {
+		return
+	}
+	if sc.opts.OnCopy != nil {
+		sc.opts.OnCopy(d.Host, d.Path, targetHost)
+	}
+	dest := sc.opts.LocalName
+	if targetHost != "" {
+		dest = targetHost
+	}
+	sc.StatusErr.Set(false)
+	sc.Status.Set("Copying " + d.Name + " to " + dest + ".")
+	if sc.opts.Notify != nil {
+		sc.opts.Notify("Copying " + d.Name + " to " + dest + ".")
+	}
+}
+
+func (sc *Screen) openSelectedInPane() {
+	pd := sc.preview.Peek()
+	if pd.path == "" || sc.opts.OnOpenInPane == nil {
+		return
+	}
+	fn := sc.opts.OnOpenInPane
+	c := sc.ctx
+	finish := func(err error) {
+		if err != nil {
+			sc.StatusErr.Set(true)
+			msg := "Could not open " + pd.name + ": " + err.Error()
+			sc.Status.Set(msg)
+			if sc.opts.Notify != nil {
+				sc.opts.Notify(msg)
+			}
+			return
+		}
+		sc.StatusErr.Set(false)
+		msg := "Opened " + pd.name + " in a pane."
+		sc.Status.Set(msg)
+		if sc.opts.Notify != nil {
+			sc.opts.Notify(msg)
+		}
+	}
+	if c == nil {
+		finish(fn(pd.host, pd.path))
+		return
+	}
+	go func() {
+		err := fn(pd.host, pd.path)
+		c.Post(func() { finish(err) })
+	}()
+}
+
+var (
+	icChevLeft  = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>`))
+	icChevRight = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`))
+	icBranch    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>`))
+	icTerm      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg>`))
+	icServer    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/></svg>`))
+	icCopy      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>`))
+	icFile      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`))
+)
+
+var (
+	scTopBar     = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
+	scCrumb      = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.Padding(5, 10), s.Radius(7), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfacePressed)))
+	scWrap       = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12, 12, 12), s.Gap(12), s.MinHeight(0))
+	scLeftPane   = s.Of(s.Width(316), s.Height(s.Fill), s.NoShrink(true), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
+	scRightPane  = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
+	scLeftHead   = s.Of(s.Direction(s.Horizontal), s.Padding(16, 16, 10, 16), s.Align(s.Center), s.NoShrink(true))
+	scTitle      = s.Of(s.FontSize(17.5), s.FontWeight(s.Semibold), s.Grow(1))
+	scMachRow    = s.Of(s.Direction(s.Horizontal), s.Padding(0, 14, 10, 14), s.Gap(6), s.Wrap(true), s.NoShrink(true))
+	scMachPill   = s.Of(s.Direction(s.Horizontal), s.Height(28), s.Padding(0, 10), s.Gap(6), s.Align(s.Center), s.Radius(8), s.BorderWidth(1), s.FontSize(12.5), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer))
+	scDragHint   = s.Of(s.Padding(8, 14), s.BorderWidth(1, 0, 0, 0), s.FontSize(12), s.NoShrink(true))
+	scPrevHead   = s.Of(s.Direction(s.Horizontal), s.Height(52), s.Padding(0, 20), s.Gap(10), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.NoShrink(true))
+	scPrevName   = s.Of(s.FontSize(14.5), s.FontWeight(s.Semibold), s.SingleLine(true))
+	scPrevMeta   = s.Of(s.FontSize(12.5), s.SingleLine(true), s.FontFeatures("tnum"))
+	scActBtn     = s.Of(s.Direction(s.Horizontal), s.Height(30), s.Padding(0, 11), s.Gap(6), s.Align(s.Center), s.Radius(8), s.BorderWidth(1), s.FontSize(12.5), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer), s.NoShrink(true))
+	scCodeRow    = s.Of(s.Direction(s.Horizontal), s.Height(22), s.Padding(0, 20), s.Gap(14), s.Align(s.Center), s.Width(s.Fill))
+	scLineNum    = s.Of(s.Width(44), s.TextAlign(s.End), s.FontSize(12), s.FontFeatures("tnum"), s.NoShrink(true))
+	scLineTxt    = s.Of(s.FontSize(13), s.FontFeatures("calt=0,liga=0,dlig=0,clig=0"), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+	scStatusFoot = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 20), s.Align(s.Center), s.BorderWidth(1, 0, 0, 0), s.NoShrink(true))
+)
+
+// TopBar renders the Iris Files breadcrumb bar.
+func (sc *Screen) TopBar(st *store.Store) {
+	sessName := func() string {
+		if ss := st.Session(st.Selected.Get()); ss != nil {
+			return ss.Name.Get()
+		}
+		return "Sessions"
+	}
+	branch := func() string {
+		ss := st.Session(st.Selected.Get())
+		if ss == nil {
+			return ""
+		}
+		d := ss.Data.Get()
+		if d.Git != nil && d.Git.Branch != "" {
+			return d.Git.Branch
+		}
+		return ""
+	}
+	back := func() {
+		sc.Open.Set(false)
+		if sc.opts.OnBack != nil {
+			sc.opts.OnBack()
+		}
+	}
+	ui.Row().Style(scTopBar).DragWindow().Children(func() {
+		ui.Row().Style(scCrumb).Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
+			ui.Icon(icChevLeft).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3))
+			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+		})
+		ui.Icon(icChevRight).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
+		ui.Text("Files").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+		ui.Box().Style(s.Grow(1))
+		ui.Show(func() bool { return branch() != "" }, func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Align(s.Center), s.MarginEnd(10)).Children(func() {
+				ui.Icon(icBranch).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
+				ui.Text(branch).Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+			})
+		})
+		ui.Row().Style(scCrumb, s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
+			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
+			ui.Icon(icTerm).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
+			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+		})
+	})
+}
+
+// View renders the two-column Iris Files screen.
+func (sc *Screen) View() {
+	sc.ctx = ui.Current()
+	wrap := ui.Row().Style(scWrap).Focusable().AutoFocus().Label("Files screen").OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Mods != 0 {
+			return false
+		}
+		switch ev.Key {
+		case ui.KeyEscape:
+			sc.Open.Set(false)
+			if sc.opts.OnBack != nil {
+				sc.opts.OnBack()
+			}
+			return true
+		case ui.KeyM:
+			sc.CycleMachine()
+			return true
+		case ui.KeyO:
+			sc.openSelectedInPane()
+			return true
+		case ui.KeyV:
+			if sc.preview.Peek().kind == preview.Markdown {
+				sc.MDSource.Set(!sc.MDSource.Peek())
+				return true
+			}
+		}
+		return false
+	})
+	wrap.Children(func() {
+		sc.leftColumn()
+		sc.rightColumn()
+	})
+}
+
+func (sc *Screen) leftColumn() {
+	ui.Column().Style(scLeftPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+		ui.Row().Style(scLeftHead).Children(func() {
+			ui.Text("Files").Style(scTitle, s.TextColor(theme.Text))
+		})
+		ui.Show(func() bool { return len(sc.Machines.Get()) > 0 }, func() {
+			ui.Row().Style(scMachRow).Children(func() {
+				ui.For(sc.Machines, func(m MachineSource) string { return m.Host }, func(m MachineSource) {
+					sc.machinePill(m)
+				})
+			})
+		})
+		sc.tree.View()
+		ui.Show(func() bool { return len(sc.Machines.Get()) > 1 }, func() {
+			ui.Row().Style(scDragHint, s.BorderColor(theme.Line), s.TextColor(theme.Text3)).Children(func() {
+				ui.Text("Drag a file onto a machine to copy it.").Style(s.FontSize(12), s.TextColor(theme.Text3))
+			})
+		})
+	})
+}
+
+func (sc *Screen) machinePill(m MachineSource) {
+	over := ui.NewSignal(false)
+	active := ui.NewMemo(func() bool { return sc.Active.Get() == m.Host })
+	label := m.Label
+	if label == "" {
+		label = m.Host
+		if label == "" {
+			label = sc.opts.LocalName
+		}
+	}
+	ui.Row().Style(scMachPill,
+		s.Background(func() s.Color {
+			switch {
+			case over.Get():
+				return theme.AccentSoft()
+			case active.Get():
+				return theme.NavActive()
+			}
+			return theme.Well()
+		}),
+		s.BorderColor(func() s.Color {
+			if over.Get() {
+				return theme.Accent()
+			}
+			if active.Get() {
+				return s.Transparent
+			}
+			return theme.Line()
+		}),
+	).Role(ui.RoleButton).Label(label).
+		OnClick(func() { sc.SelectMachine(m.Host) }).
+		OnDragOver(func(d FileDrag, in bool) { over.Set(in && d.Host != m.Host) }).
+		OnDrop(func(d FileDrag, _ ui.Point) {
+			over.Set(false)
+			sc.handleDrop(d, m.Host)
+		}).
+		Children(func() {
+			ui.Icon(icServer).Style(s.Width(13), s.Height(13), s.TextColor(func() s.Color {
+				if active.Get() || over.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text3()
+			}))
+			ui.Text(label).Style(s.TextColor(func() s.Color {
+				if active.Get() || over.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text2()
+			}))
+		})
+}
+
+func (sc *Screen) rightColumn() {
+	ui.Column().Style(scRightPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+		ui.Dynamic(func() {
+			pd := sc.preview.Get()
+			if pd.path == "" {
+				message("No file selected", "Pick a file on the left to preview text, pictures, or Markdown.")
+				return
+			}
+			sc.previewHeader(pd)
+			switch {
+			case pd.loading:
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
+					ui.Spinner()
+					ui.Text("Loading "+pd.name+"…").Style(s.FontSize(13), s.TextColor(theme.Text3))
+				})
+			case pd.err != "":
+				message("Could not read "+pd.name, pd.err)
+			case pd.kind == preview.Image && pd.bm != nil:
+				sc.imageBody(pd)
+			case pd.kind == preview.Markdown && !sc.MDSource.Get():
+				sc.markdownBody(pd)
+			default:
+				sc.textBody(pd)
+			}
+			ui.Show(func() bool { return sc.Status.Get() != "" }, func() {
+				ui.Row().Style(scStatusFoot, s.BorderColor(theme.Line)).Children(func() {
+					ui.Text(sc.Status.Get).Style(s.FontSize(12.5), s.TextColor(func() s.Color {
+						if sc.StatusErr.Get() {
+							return theme.Err()
+						}
+						return theme.Ok()
+					}))
+				})
+			})
+		})
+	})
+}
+
+func (sc *Screen) previewHeader(pd previewData) {
+	ui.Row().Style(scPrevHead, s.Background(theme.PaneHdr), s.BorderColor(theme.Line)).Children(func() {
+		ui.Icon(icFile).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
+		ui.Text(pd.name).Style(scPrevName, s.TextColor(theme.Text))
+		if pd.size > 0 {
+			ui.Text(formatBytes(pd.size)).Style(scPrevMeta, s.TextColor(theme.Text3))
+		}
+		if pd.host != "" {
+			ui.Text(pd.host).Style(scPrevMeta, s.TextColor(theme.AccentText))
+		}
+		ui.Box().Style(s.Grow(1))
+		if pd.kind == preview.Markdown {
+			label := "Source"
+			if sc.MDSource.Peek() {
+				label = "Rendered"
+			}
+			ui.ButtonBase().Style(scActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
+				Label(label).OnClick(func() { sc.MDSource.Set(!sc.MDSource.Peek()) }).
+				Children(func() { ui.Text(label) })
+		}
+		if other, ok := sc.otherMachine(pd.host); ok && !pd.loading && pd.err == "" {
+			destLabel := other.Label
+			if destLabel == "" {
+				destLabel = other.Host
+			}
+			ui.ButtonBase().Style(scActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
+				Label("Copy to " + destLabel).
+				OnClick(func() { sc.handleDrop(FileDrag{Host: pd.host, Path: pd.path, Name: pd.name}, other.Host) }).
+				Children(func() {
+					ui.Icon(icCopy).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
+					ui.Text("Copy to " + destLabel)
+				})
+		}
+		if sc.opts.OnOpenInPane != nil {
+			ui.ButtonBase().Style(scActBtn, s.Background(theme.Accent), s.BorderColor(s.Transparent), s.TextColor(theme.AccentInk)).
+				Label("Open in pane").OnClick(sc.openSelectedInPane).
+				Children(func() {
+					ui.Icon(icTerm).Style(s.Width(14), s.Height(14), s.TextColor(theme.AccentInk))
+					ui.Text("Open in pane")
+				})
+		}
+	})
+}
+
+func (sc *Screen) otherMachine(cur string) (MachineSource, bool) {
+	for _, m := range sc.Machines.Peek() {
+		if m.Host != cur {
+			return m, true
+		}
+	}
+	return MachineSource{}, false
+}
+
+func (sc *Screen) imageBody(pd previewData) {
+	dim := fmt.Sprintf("%d × %d px", pd.imgW, pd.imgH)
+	w, h := float32(pd.imgW), float32(pd.imgH)
+	if w > 540 {
+		h = h * (540 / w)
+		w = 540
+	}
+	if h > 380 {
+		w = w * (380 / h)
+		h = 380
+	}
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center), s.Gap(12), s.Padding(24)).Children(func() {
+		ui.Box().Style(s.Radius(10), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Padding(16), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+			ui.Image(pd.bm).Style(s.Width(w), s.Height(h))
+		})
+		ui.Text(dim).Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.FontFeatures("tnum"))
+	})
+}
+
+func (sc *Screen) markdownBody(pd previewData) {
+	doc := mdview.New(mdview.Options{
+		Dir:      filepath.Dir(pd.path),
+		Mono:     sc.opts.MonoFont,
+		FontSize: 14,
+	})
+	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+		doc.View(func() string { return pd.text })
+	})
+}
+
+type textLine struct {
+	n     int
+	text  string
+	spans []diffview.Span
+}
+
+func (sc *Screen) textBody(pd previewData) {
+	if len(pd.lines) == 0 {
+		message("Empty file", pd.name+" has no content.")
+		return
+	}
+	rows := make([]textLine, len(pd.lines))
+	for i, l := range pd.lines {
+		var sp []diffview.Span
+		if i < len(pd.spans) {
+			sp = pd.spans[i]
+		}
+		rows[i] = textLine{n: i + 1, text: l, spans: sp}
+	}
+	sig := ui.NewSignalFunc(rows, func(a, b []textLine) bool { return false })
+	ui.List(sig, func(r textLine) int { return r.n }, func(r textLine, _ ui.ListRow) {
+		ui.Row().Style(scCodeRow).Children(func() {
+			ui.Text(strconv.Itoa(r.n)).Style(scLineNum, s.Font(sc.opts.MonoFont), s.TextColor(theme.Text3))
+			ui.Spans(theme.CodeSpans(r.text, r.spans)).Style(scLineTxt, s.Font(sc.opts.MonoFont))
+		})
+	}).RowHeight(22).Label("File preview").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(12, 0))
+}
+
+func formatBytes(n int) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1024:
+		return fmt.Sprintf("%.1f KB", float64(n)/1024)
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
+}

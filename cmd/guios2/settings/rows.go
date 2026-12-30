@@ -45,15 +45,15 @@ func find(id string) *page {
 }
 
 var (
-	groupBox    = s.Of(s.Gap(8))
+	groupBox    = s.Of(s.Width(s.Fill), s.Gap(8))
 	groupTitle  = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.SingleLine(true))
 	groupDetail = s.Of(s.FontSize(12.5), s.TextColor(theme.Text3), s.LineHeight(1.45), s.Margin(-4, 0, 2, 0))
-	rowsCard    = s.Of(s.Radius(10), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip))
-	rowBox      = s.Of(s.Direction(s.Horizontal), s.MinHeight(RowH), s.Padding(9, 16), s.Gap(16), s.Align(s.Center))
+	rowsCard    = s.Of(s.Width(s.Fill), s.Radius(10), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip))
+	rowBox      = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.MinHeight(RowH), s.Padding(9, 16), s.Gap(16), s.Align(s.Center))
 	rowDivider  = s.Of(s.Height(1), s.Background(theme.Line))
 	rowText     = s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))
 	rowLabel    = s.Of(s.FontSize(13.5), s.FontWeight(s.Medium))
-	rowDetail   = s.Of(s.FontSize(12.5), s.TextColor(theme.Text3), s.LineHeight(1.4))
+	rowDetail   = s.Of(s.Width(s.Fill), s.FontSize(12.5), s.TextColor(theme.Text3), s.LineHeight(1.4))
 	rowMono     = s.Of(s.FontSize(12), s.Font(dialog.Mono), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"))
 	rowControl  = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
 	selectBtn   = s.Of(s.Direction(s.Horizontal), s.Height(30), s.Padding(0, 8, 0, 12), s.Gap(6), s.Radius(8), s.Align(s.Center),

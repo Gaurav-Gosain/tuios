@@ -79,7 +79,7 @@ func (sb *Sidebar) sections() {
 					workspaces.SidebarSection(sb.st, workspaces.Options{})
 				}
 				if sb.o.Hosts != nil {
-					hosts.Section(sb.o.Hosts, hosts.Options{Settings: func() { sb.settings("hosts") }, OpenURL: func(url string) { ui.Current().OpenURL(url) }})
+					hosts.Section(sb.o.Hosts, hosts.Options{Settings: func() { sb.settings("hosts") }, OpenURL: func(url string) { ui.Current().OpenURL(url) }, OnCopyFile: sb.o.OnCopyFile})
 				}
 			case SectionCustom:
 				sb.customSection()

@@ -74,7 +74,6 @@ var (
 	detailSub   = s.Of(s.FontSize(13), s.SingleLine(true))
 	tabsBar     = s.Of(s.Direction(s.Horizontal), s.Height(40), s.Padding(0, 28), s.Gap(22), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.NoShrink(true))
 	tabItem     = s.Of(s.Direction(s.Horizontal), s.Height(40), s.Gap(7), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13.5), s.FontWeight(s.Medium), s.BorderWidth(0, 0, 2, 0), s.Cursor(s.CursorPointer))
-	tabBadge    = s.Of(s.MinWidth(20), s.Height(20), s.Padding(0, 6), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.FontSize(11.5), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
 
 	threadWrap  = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 	threadInner = s.Of(s.Width(s.Fill), s.Padding(22, 28), s.Gap(20))
@@ -385,8 +384,7 @@ func (c *Controller) tabsRow() {
 				ui.Text(label)
 				if id == "changes" {
 					ui.Show(func() bool { return c.ChangesCount.Get() > 0 }, func() {
-						ui.Text(func() string { return strconv.Itoa(c.ChangesCount.Get()) }).
-							Style(tabBadge, s.Background(theme.Fill2), s.TextColor(theme.Text2))
+						theme.CountBadge(func() string { return strconv.Itoa(c.ChangesCount.Get()) }, theme.Fill2, theme.Text2)
 					})
 				}
 			})
@@ -445,7 +443,12 @@ func (c *Controller) conversationArea(r Row) {
 				}
 			})
 			ui.Show(func() bool { return c.StatusText.Get() != "" }, func() {
-				ui.Text(c.StatusText.Get).Style(s.FontSize(12), s.TextColor(theme.Ok))
+				ui.Text(c.StatusText.Get).Style(s.FontSize(12), s.TextColor(func() s.Color {
+					if c.StatusErr.Get() {
+						return theme.Err()
+					}
+					return theme.Ok()
+				}))
 			})
 		})
 	})
@@ -567,6 +570,11 @@ func stepView(step appui.Step, divider bool, monoFont string) {
 }
 
 func (c *Controller) questionCard(r Row, opts []string) {
+	shownID := QuestionID(r)
+	shownOpts := append([]string(nil), opts...)
+	c.mu.Lock()
+	c.shownQuestionID = shownID
+	c.mu.Unlock()
 	question := r.Preview
 	if r.Item != nil && strings.TrimSpace(r.Item.Summary) != "" {
 		question = strings.TrimSpace(r.Item.Summary)
@@ -632,7 +640,14 @@ func (c *Controller) questionCard(r Row, opts []string) {
 			ui.ButtonBase().Style(sendAnsBtn, s.Background(theme.Accent), s.TextColor(theme.AccentInk),
 				s.Hover(s.Opacity(0.92)), s.Pressed(s.Opacity(0.85))).
 				Label("Send answer").
-				OnClick(func() { c.AnswerSelected(nil) }).
+				OnClick(func() {
+					idx := c.SelectedOption.Peek()
+					choice := ""
+					if idx >= 0 && idx < len(shownOpts) {
+						choice = shownOpts[idx]
+					}
+					c.AnswerRowWithID(r.Key, shownID, choice, idx, nil)
+				}).
 				Children(func() {
 					ui.Text("Send answer")
 					ui.Text("↵").Style(s.Opacity(0.75))

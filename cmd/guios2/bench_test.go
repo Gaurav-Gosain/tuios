@@ -20,6 +20,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/palette"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/sidebar"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
@@ -81,6 +82,13 @@ func newBenchWindow() (*ui.Tester, *store.Store, *palette.Palette, *agents.Contr
 }
 
 func TestBenchOpening(t *testing.T) {
+	slot.Register(slot.Terminal, nil)
+	slot.Register(slot.Browser, nil)
+	warmTT, _, _, warmAG := newBenchWindow()
+	warmTT.Frame()
+	warmTT.Close()
+	warmAG.Close()
+
 	const runs = 10
 	var totalDur time.Duration
 	runtime.GC()
@@ -98,6 +106,70 @@ func TestBenchOpening(t *testing.T) {
 	ms := float64(totalDur.Microseconds()) / 1000.0 / runs
 	kb := float64(after.TotalAlloc-before.TotalAlloc) / 1024.0 / runs
 	t.Logf("guios2_opening: %.2f ms/open, %.1f KB/open (heap_alloc=%.1f KB)", ms, kb, float64(after.Alloc)/1024.0)
+}
+
+func TestBenchOpeningPairs(t *testing.T) {
+	t.Cleanup(func() {
+		slot.Register(slot.Terminal, nil)
+		slot.Register(slot.Browser, nil)
+	})
+	runOne := func(eager bool) (time.Duration, uint64) {
+		runtime.GC()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		t0 := time.Now()
+		a := newApp(appOptions{
+			Prefs:     testPrefs(),
+			Config:    config.DefaultConfig(),
+			LocalName: "This Mac",
+			Quit:      func() {},
+		})
+		a.st.Conn.Set(store.Conn{Phase: store.Connected})
+		a.st.Apply(benchMockState())
+		slot.Register(slot.Terminal, nil)
+		if eager {
+			_ = a.Files()
+			_ = a.Review()
+		}
+		tt := ui.NewTesterWith(func() {
+			theme.Apply()
+			a.View()
+		}, 1440, 900, ui.TesterOptions{Dark: true})
+		tt.Frame()
+		dur := time.Since(t0)
+		runtime.ReadMemStats(&after)
+		tt.Close()
+		a.Detach()
+		return dur, after.TotalAlloc - before.TotalAlloc
+	}
+
+	_, _ = runOne(false)
+
+	const pairs = 5
+	var lazySum, eagerSum time.Duration
+	var lazyKB, eagerKB float64
+	for i := range pairs {
+		var ld, ed time.Duration
+		var lb, eb uint64
+		if i%2 == 0 {
+			ed, eb = runOne(true)
+			ld, lb = runOne(false)
+		} else {
+			ld, lb = runOne(false)
+			ed, eb = runOne(true)
+		}
+		lazySum += ld
+		eagerSum += ed
+		lazyKB += float64(lb) / 1024.0
+		eagerKB += float64(eb) / 1024.0
+		t.Logf("pair %d: lazy=%.2f ms (%.1f KB)  eager=%.2f ms (%.1f KB)",
+			i+1, float64(ld.Microseconds())/1000.0, float64(lb)/1024.0,
+			float64(ed.Microseconds())/1000.0, float64(eb)/1024.0)
+	}
+	lazyAvg := float64(lazySum.Microseconds()) / 1000.0 / pairs
+	eagerAvg := float64(eagerSum.Microseconds()) / 1000.0 / pairs
+	t.Logf("guios2_app_opening_pairs: lazy=%.2f ms (%.1f KB), eager=%.2f ms (%.1f KB)",
+		lazyAvg, lazyKB/pairs, eagerAvg, eagerKB/pairs)
 }
 
 type echoPipe struct {

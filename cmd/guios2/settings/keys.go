@@ -161,7 +161,7 @@ func (w *Window) keyChips(r kbRow) {
 					w.recorder(t)
 					continue
 				}
-				face := actions.Chord(k)
+				face := actions.ChordFor(k, w.targetOS())
 				if face == "" {
 					face = k
 				}

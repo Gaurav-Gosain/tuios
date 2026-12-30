@@ -100,6 +100,9 @@ type Palette struct {
 	// Closing is the key of the session a first Ctrl+D marked, which a
 	// second one closes.
 	Closing *ui.Signal[string]
+	// OS selects the platform format for shortcut labels ("darwin", "linux").
+	// Empty uses runtime.GOOS.
+	OS string
 
 	st     *store.Store
 	reg    *actions.Registry
@@ -184,7 +187,7 @@ func (p *Palette) Items() []*Item {
 		it := &Item{Key: "s:" + id, Kind: KindSession, Title: ss.Name.Peek(), Detail: strings.Join(parts, " · "), Status: ss.Status.Peek(),
 			run: func() { st.Select(id) }}
 		if i < 9 {
-			it.Window = actions.Chord("mod+" + string(rune('1'+i)))
+			it.Window = actions.ChordFor("mod+"+string(rune('1'+i)), p.OS)
 		}
 		items = append(items, it)
 	}
@@ -221,7 +224,7 @@ func (p *Palette) Items() []*Item {
 			continue
 		}
 		it := &Item{Key: e.ID, Kind: KindCommand, Title: e.Title, Danger: e.Danger, words: e.Words + " " + string(e.Area)}
-		it.Window, it.Leader = actions.Keys(p.keys, cfg, e)
+		it.Window, it.Leader = actions.KeysFor(p.keys, cfg, e, p.OS)
 		if p.reg.Runs(e) {
 			it.run = func() { p.reg.Run(e) }
 			on = append(on, it)
@@ -581,7 +584,7 @@ func (p *Palette) trail(it *Item) {
 	ui.Text(func() string {
 		switch {
 		case it.close != nil && p.Closing.Get() == it.Key:
-			return locales.GotoCloseAgain(actions.Chord("ctrl+d"))
+			return locales.GotoCloseAgain(actions.ChordFor("ctrl+d", p.OS))
 		case it.Current:
 			return locales.GotoCurrent()
 		}

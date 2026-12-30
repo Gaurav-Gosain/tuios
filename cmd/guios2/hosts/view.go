@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/files"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 )
@@ -20,6 +21,8 @@ type Options struct {
 	Settings func()
 	// OpenURL opens a sign-in page.
 	OpenURL func(url string)
+	// OnCopyFile runs when a file is dragged onto a machine row.
+	OnCopyFile func(fromHost, srcPath, toHost string)
 }
 
 var (
@@ -87,13 +90,24 @@ func machineRow(m *Model, o Options, host string, ask *ui.Signal[pending]) {
 	})
 	busy := ui.NewMemo(func() string { return m.Busy.Get()[host] })
 	hovered := ui.NewSignal(false)
+	dragOver := ui.NewSignal(false)
 	ui.Column().Style(rowBox).Children(func() {
 		ui.Row().Style(row, s.Background(func() s.Color {
+			if dragOver.Get() {
+				return theme.AccentSoft()
+			}
 			if hovered.Get() {
 				return theme.Fill()
 			}
 			return s.Transparent
 		})).OnHover(hovered.Set).
+			OnDragOver(func(d files.FileDrag, in bool) { dragOver.Set(in && d.Host != host) }).
+			OnDrop(func(d files.FileDrag, _ ui.Point) {
+				dragOver.Set(false)
+				if d.Host != host && o.OnCopyFile != nil {
+					o.OnCopyFile(d.Host, d.Path, host)
+				}
+			}).
 			Tooltip(func() string { return tip(rep.Get()) }).
 			ContextMenu(func(menu *ui.Menu) { hostMenu(menu, m, o, rep.Peek(), busy.Peek(), ask) }).
 			Children(func() {

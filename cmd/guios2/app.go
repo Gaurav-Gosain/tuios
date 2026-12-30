@@ -1,0 +1,923 @@
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"path"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Gaurav-Gosain/mygo/v2"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/agents"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/browser"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/changes"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/files"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/navigator"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/sidebar"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/transfers"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/tray"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/fileops"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
+)
+
+type appOptions struct {
+	Prefs     *prefs.Prefs
+	Config    *config.UserConfig
+	LocalName string
+	Quit      func()
+	SendNotif func(mygo.NotificationOptions) error
+}
+
+type app struct {
+	pr           *prefs.Prefs
+	cfg          *config.UserConfig
+	st           *store.Store
+	hm           *hosts.Model
+	tm           *transfers.Model
+	ag           *agents.Controller
+	ib           *inbox.Inbox
+	mode         *ui.Signal[string]
+	filesScreen  *files.Screen
+	reviewScreen *changes.ReviewScreen
+	trayCtrl     *tray.Controller
+	sb           *sidebar.Sidebar
+	sh           *shell.Shell
+	nv           *navigator.Navigator
+	panes        *term.Panes
+	router       *keys.Router
+	ch           *chrome
+
+	uiCtx     *ui.Context
+	win       *mygo.Window
+	localName string
+	notify    func(text string)
+
+	mu           sync.Mutex
+	localClient  *client.Client
+	workingSince map[string]time.Time
+	finishedSeen map[string]bool
+	finishedKeep []tray.Event
+}
+
+func newApp(opts appOptions) *app {
+	pr := opts.Prefs
+	if pr == nil {
+		pr = prefs.Load()
+	}
+	cfg := opts.Config
+	if cfg == nil {
+		var err error
+		cfg, err = config.LoadUserConfig()
+		if err != nil {
+			log.Printf("guios2: %v", err)
+			cfg = config.DefaultConfig()
+		}
+	}
+	localName := opts.LocalName
+	if localName == "" {
+		localName = shortMachineName()
+	}
+	quit := opts.Quit
+	if quit == nil {
+		quit = mygo.App.Quit
+	}
+
+	a := &app{
+		pr:           pr,
+		cfg:          cfg,
+		st:           store.New(nil),
+		hm:           hosts.NewModel(),
+		tm:           transfers.NewModel(),
+		mode:         ui.NewSignal(""),
+		localName:    localName,
+		workingSince: map[string]time.Time{},
+		finishedSeen: map[string]bool{},
+	}
+
+	post := func(fn func()) {
+		if a.uiCtx != nil {
+			a.uiCtx.Post(fn)
+			return
+		}
+		fn()
+	}
+	notify := func(text string) {
+		if a.uiCtx != nil {
+			a.uiCtx.Toast(text)
+		}
+	}
+	a.notify = notify
+
+	a.ag = agents.New(localName, post)
+	a.ag.Notify = notify
+	a.ag.OnNew = func() {
+		if a.ch != nil {
+			a.ch.spawn.Show()
+		}
+	}
+	a.ag.OnChange = a.syncTrayFromAgents
+
+	a.trayCtrl = tray.New(tray.Options{
+		Settings: pr.Settings.Peek,
+		Send:     opts.SendNotif,
+		OnShow: func() {
+			if a.win != nil {
+				a.win.Show()
+				a.win.Focus()
+			}
+		},
+		OnOpen: func(it tray.Item) {
+			if a.win != nil {
+				a.win.Show()
+				a.win.Focus()
+			}
+			if it.RowKey != "" {
+				a.ag.Select(it.RowKey)
+			}
+			a.openMode("agents")
+		},
+		OnAnswer: a.answerTrayItem,
+		OnQuit:   quit,
+	})
+
+	filesOpen := ui.NewMemo(func() bool { return a.mode.Get() == "files" })
+	reviewOpen := ui.NewMemo(func() bool { return a.mode.Get() == "review" })
+	a.sb = sidebar.New(a.st, sidebar.Options{
+		Machine:    localName,
+		Search:     func() { a.ch.palette.Show() },
+		Inbox:      func() { a.openMode("agents") },
+		InboxCount: a.ag.NeedsCount,
+		Agents: func() {
+			if a.mode.Peek() == "agents" {
+				a.openMode("")
+			} else {
+				a.openMode("agents")
+			}
+		},
+		AgentsOpen: a.ag.Open,
+		Files: func() {
+			if a.mode.Peek() == "files" {
+				a.openMode("")
+			} else {
+				a.openMode("files")
+			}
+		},
+		FilesOpen: filesOpen,
+		Review: func() {
+			if a.mode.Peek() == "review" {
+				a.openMode("")
+			} else {
+				a.openMode("review")
+			}
+		},
+		ReviewOpen: reviewOpen,
+		ReviewCount: ui.NewMemo(func() int {
+			if a.reviewScreen == nil {
+				return 0
+			}
+			return a.reviewScreen.ChangedCount()
+		}),
+		ShowWorkspaceMaps: true,
+		Settings:          func(page string) { a.ch.openSettings(page) },
+		Notify:            func(text string) { a.ch.notify(text) },
+		Hosts:             a.hm,
+		OnCopyFile:        a.tm.CopyTo,
+		Transfers:         a.tm,
+		Sections:          ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
+		Custom:            ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
+		Dock: func() config.DockConfig {
+			if pr.Settings.Get().DockCells {
+				return pr.Dock.Get()
+			}
+			return config.DockConfig{}
+		},
+	})
+
+	a.sh = shell.New(a.st, shell.Options{
+		Sidebar:    a.sb.View,
+		Empty:      func() { a.ch.start.Screen() },
+		Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{MovePane: st.MovePane}) },
+		ModeActive: func() bool {
+			return a.mode.Get() != "" || a.ag.Open.Get()
+		},
+		ModeTopBar: func() {
+			switch a.mode.Get() {
+			case "files":
+				a.Files().TopBar(a.st)
+			case "review":
+				a.Review().TopBar(a.st)
+			default:
+				a.ag.TopBar(a.st)
+			}
+		},
+		ModeView: func() {
+			switch a.mode.Get() {
+			case "files":
+				a.Files().View()
+			case "review":
+				a.Review().View()
+			default:
+				a.ag.View()
+			}
+		},
+		StageActions: true,
+	})
+
+	a.nv = navigator.New(a.st, navigator.Options{})
+	a.router = keys.New(cfg, keys.Options{Send: func(id string, b []byte) { a.panes.Send(id, b) }, Notify: notify})
+	keys.StoreActions(a.router, a.st)
+	a.panes = term.NewPanes(client.Local{}, pr.Settings.Peek(), a.router)
+	a.panes.Gone = func(id string) bool { return a.st.Pane(id) == nil }
+	a.router.Handle(func(act keys.Action) {
+		sess := a.st.Session(a.st.Selected.Peek())
+		if p := a.st.Pane(act.Pane); p != nil {
+			sess = a.st.Session(p.Session)
+		}
+		if sess == nil {
+			return
+		}
+		switch act.Name {
+		case "toggle_multifocus_active":
+			if id := sess.Focus.Peek(); id != "" {
+				a.panes.ToggleMultifocus(sess.ID, id)
+			}
+		case "toggle_multifocus_all":
+			a.panes.MultifocusAll(sess.ID, sess.Panes.Peek())
+		default:
+			a.panes.ClearMultifocus()
+		}
+	}, "toggle_multifocus_active", "toggle_multifocus_all", "clear_multifocus")
+	a.panes.Hooks.Notify = notify
+	a.panes.Hooks.Dialect = func(id string) pastequote.Dialect {
+		if p := a.st.Pane(id); p != nil {
+			d := p.Data.Peek()
+			return d.PasteDialect(runtime.GOOS)
+		}
+		return pastequote.DialectFor(runtime.GOOS, "")
+	}
+	a.panes.Hooks.PasteBuffer = func(id string) {
+		p := a.st.Pane(id)
+		if p == nil {
+			return
+		}
+		c := ui.Current()
+		a.st.PasteBuffer(p.Session, id, func(err error) {
+			if err != nil {
+				c.Post(func() { notify(locales.KeysNoBuffer()) })
+			}
+		})
+	}
+	a.panes.Hooks.Capture = func(id string, done func([]byte, error)) {
+		p := a.st.Pane(id)
+		if p == nil {
+			done(nil, nil)
+			return
+		}
+		c := ui.Current()
+		a.st.Capture(p.Session, id, 200, 20000, func(raw json.RawMessage, err error) {
+			c.Post(func() { done(raw, err) })
+		})
+	}
+	a.ib = inbox.New(post)
+	a.ib.Notify = notify
+	a.st.Listen(a.ib.Event)
+	a.panes.Hooks.Inbox = a.ib
+	a.panes.Hooks.Buffer = func(id, text string) {
+		if p := a.st.Pane(id); p != nil {
+			a.st.SetBuffer(p.Session, text)
+		}
+	}
+	a.panes.Actions(a.router, func() string {
+		if s := a.st.Session(a.st.Selected.Peek()); s != nil {
+			return s.Focus.Peek()
+		}
+		return ""
+	})
+	slot.Register(slot.Terminal, a.panes.Slot)
+	a.ch = newChrome(a.st, a.sh, pr, cfg)
+	a.ch.reg.Handle(func() {
+		if a.ag.Open.Peek() {
+			a.openMode("")
+		} else {
+			a.openMode("agents")
+		}
+	}, "agents.toggle")
+	routeEntries(a.ch.reg, a.router, a.st)
+	slot.Register(slot.Browser, browser.Slot(browser.SlotOptions{Window: func() *mygo.Window { return a.win }, Settings: pr.Settings}))
+	return a
+}
+
+func shortMachineName() string {
+	name, _ := os.Hostname()
+	if i := strings.IndexByte(name, '.'); i > 0 {
+		name = name[:i]
+	}
+	if name == "" {
+		return "This machine"
+	}
+	return name
+}
+
+func (a *app) View() {
+	a.uiCtx = ui.Current()
+	ui.Watch(func() [2]string {
+		l, d := a.pr.ThemeIDs()
+		return [2]string{l, d}
+	}, func(ids, _ [2]string) { a.panes.SetThemes(term.Themes(ids[0], ids[1])) })
+	ui.Effect(func() {
+		_ = a.st.Selected.Get()
+		_ = a.hm.Reports.Get()
+		a.syncFilesMachines()
+	})
+	a.sh.View()
+	a.nv.View()
+	keys.Card(a.router)
+	a.ch.View()
+}
+
+func (a *app) Attach(c *ui.Context, cl *client.Client, sock string) {
+	a.mu.Lock()
+	a.localClient = cl
+	a.mu.Unlock()
+	a.st.SetCommander(cl)
+	a.st.Conn.Set(store.Conn{Phase: store.Connected})
+	a.hm.Attach(c, cl)
+	a.tm.Attach(c, cl)
+	a.ib.SetSource(cl)
+	if sock != "" {
+		a.ag.AttachLocal(sock)
+	}
+	a.syncFilesMachines()
+}
+
+func (a *app) Detach() {
+	a.mu.Lock()
+	a.localClient = nil
+	a.mu.Unlock()
+	a.st.SetCommander(nil)
+	a.st.Conn.Set(store.Conn{Phase: store.Lost})
+	a.hm.Detach()
+	a.tm.Detach()
+	a.ib.SetSource(nil)
+	a.ag.Close()
+}
+
+func (a *app) Files() *files.Screen {
+	if a.filesScreen == nil {
+		a.filesScreen = files.NewScreen(files.ScreenOptions{
+			LocalName:    a.localName,
+			OnBack:       func() { a.openMode("") },
+			OnOpenInPane: a.openFileInPane,
+			OnCopy: func(fromHost, srcPath, toHost string) {
+				a.tm.CopyTo(fromHost, srcPath, toHost)
+			},
+			Notify: a.notify,
+		})
+	}
+	return a.filesScreen
+}
+
+func (a *app) Review() *changes.ReviewScreen {
+	if a.reviewScreen == nil {
+		a.reviewScreen = changes.NewReviewScreen(changes.ReviewOptions{
+			LoadDiff:    a.loadReviewDiff,
+			OnSendNotes: a.sendReviewNotes,
+			OnStageFile: a.stageReviewFile,
+			OnStageHunk: a.stageReviewHunk,
+			OnBack:      func() { a.openMode("") },
+			Notify:      a.notify,
+		})
+	}
+	return a.reviewScreen
+}
+
+func (a *app) openMode(which string) {
+	a.mode.Set(which)
+	a.ag.Open.Set(which == "agents")
+	if a.filesScreen != nil {
+		a.filesScreen.Open.Set(which == "files")
+	}
+	if a.reviewScreen != nil {
+		a.reviewScreen.Open.Set(which == "review")
+	}
+	if which == "files" {
+		a.Files().Open.Set(true)
+		a.syncFilesMachines()
+	}
+	if which == "review" {
+		a.Review().Open.Set(true)
+		a.loadReviewForSelectedSession()
+	}
+}
+
+func (a *app) syncFilesMachines() {
+	if a.filesScreen == nil {
+		return
+	}
+	a.mu.Lock()
+	cl := a.localClient
+	a.mu.Unlock()
+	var list []files.MachineSource
+	if cl != nil {
+		root := ""
+		hasGit := false
+		if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+			sd := ss.Data.Peek()
+			root = sd.WorkDir()
+			hasGit = sd.Git != nil && sd.Git.Branch != ""
+		}
+		if root == "" {
+			root, _ = os.Getwd()
+		}
+		list = append(list, files.MachineSource{
+			Host:        "",
+			Label:       a.localName,
+			Root:        root,
+			DisplayRoot: proto.ShortDir(root),
+			FS:          cl,
+			Git:         hasGit,
+		})
+	}
+	for _, rep := range a.hm.Reports.Peek() {
+		if rep.Host == "" || rep.Status != client.HostUp {
+			continue
+		}
+		host := rep.Host
+		list = append(list, files.MachineSource{
+			Host:        host,
+			Label:       host,
+			Root:        "~",
+			DisplayRoot: host + ":~",
+			FS:          &remoteDaemonFS{remote: func() *dc.Remote { return a.ag.Remote(host) }},
+		})
+	}
+	if len(list) > 0 {
+		a.filesScreen.Machines.Set(list)
+	}
+}
+
+func (a *app) openFileInPane(host, filePath string) error {
+	if filePath == "" {
+		return errors.New("no file is selected")
+	}
+	editorCfg := ""
+	if a.cfg != nil {
+		editorCfg = a.cfg.Appearance.Sidebar.Editor
+	}
+	argv, err := fileops.EditorArgv(editorCfg)
+	if err != nil {
+		return err
+	}
+	command := fileops.EditorCommand(argv, filePath, 0)
+	name := path.Base(strings.ReplaceAll(filePath, "\\", "/"))
+	sessName := a.selectedSessionName()
+
+	params := map[string]any{
+		"name":    name,
+		"command": command,
+		"focus":   true,
+	}
+	if sessName != "" {
+		params["session"] = sessName
+	}
+
+	if host != "" {
+		if r := a.ag.Remote(""); r != nil && sessName != "" {
+			params["host"] = host
+			return r.Call("new-window", params, nil)
+		}
+		if r := a.ag.Remote(host); r != nil {
+			delete(params, "session")
+			return r.Call("new-window", params, nil)
+		}
+		return fmt.Errorf("machine %s is not connected", host)
+	}
+
+	if r := a.ag.Remote(""); r != nil {
+		return r.Call("new-window", params, nil)
+	}
+	a.mu.Lock()
+	cl := a.localClient
+	a.mu.Unlock()
+	if cl == nil {
+		return errNoDaemon
+	}
+	return cl.Call("verb", proto.VerbParams{
+		Verb:    "new-window",
+		Session: a.st.Selected.Peek(),
+		Args:    params,
+	}, nil)
+}
+
+func (a *app) selectedSessionName() string {
+	sid := a.st.Selected.Peek()
+	if sid == "" {
+		return ""
+	}
+	a.mu.Lock()
+	cl := a.localClient
+	a.mu.Unlock()
+	if cl != nil {
+		if n := cl.SessionName(sid); n != "" {
+			return n
+		}
+	}
+	if ss := a.st.Session(sid); ss != nil {
+		return ss.Name.Peek()
+	}
+	return ""
+}
+
+func (a *app) loadReviewForSelectedSession() {
+	rs := a.Review()
+	ss := a.st.Session(a.st.Selected.Peek())
+	if ss == nil {
+		rs.Branch.Set("")
+		rs.AgentTarget.Set("")
+		rs.AgentName.Set("")
+		rs.AgentStatus.Set("")
+		rs.Diff.Set(nil)
+		return
+	}
+	sd := ss.Data.Peek()
+	sessName := a.selectedSessionName()
+	winID := ss.Focus.Peek()
+	host := ""
+	if p := a.st.Pane(winID); p != nil {
+		host = p.Data.Peek().Host
+	}
+	branch := ""
+	if sd.Git != nil {
+		branch = sd.Git.Branch
+	}
+	rs.Branch.Set(branch)
+	if row, ok := a.ag.FindAgentForSession(host, sessName); ok {
+		rs.AgentTarget.Set(row.Key)
+		rs.AgentName.Set(row.Name)
+		rs.AgentStatus.Set(agentStatusLabel(row))
+	} else {
+		rs.AgentTarget.Set("")
+		rs.AgentName.Set("")
+		rs.AgentStatus.Set("")
+	}
+	rs.LoadTarget(changes.LoadRequest{
+		Host:    host,
+		Session: sessName,
+		Window:  winID,
+		Dir:     sd.WorkDir(),
+		Base:    rs.BaseName.Peek(),
+		Context: rs.ContextLines.Peek(),
+	})
+}
+
+func agentStatusLabel(r agents.Row) string {
+	switch r.Group {
+	case appui.GroupNeeds:
+		return "Needs you"
+	case appui.GroupWorking:
+		return "Working"
+	case appui.GroupDone:
+		return "Ready"
+	default:
+		return ""
+	}
+}
+
+func (a *app) loadReviewDiff(ctx context.Context, req changes.LoadRequest) (*review.Diff, error) {
+	ctxLines := req.Context
+	if ctxLines <= 0 {
+		ctxLines = changes.DefaultContextLines
+	}
+	r := a.ag.Remote(req.Host)
+	if req.Host != "" && r == nil {
+		return nil, fmt.Errorf("machine %s is not connected", req.Host)
+	}
+	if r != nil {
+		params := map[string]any{"context": ctxLines}
+		if req.Base != "" {
+			params["base"] = req.Base
+		}
+		if req.Session != "" {
+			params["session"] = req.Session
+			if req.Window != "" {
+				params["window"] = req.Window
+			}
+		} else if req.Dir != "" && req.Host == "" {
+			params["dir"] = req.Dir
+		}
+		var out struct {
+			Base        string        `json:"base"`
+			BaseSHA     string        `json:"base_sha"`
+			Uncommitted bool          `json:"uncommitted"`
+			TreeSHA     string        `json:"tree_sha"`
+			Files       []review.File `json:"files"`
+			Totals      review.Totals `json:"totals"`
+			Truncated   bool          `json:"truncated"`
+		}
+		if err := r.Call("review-diff", params, &out); err != nil {
+			return nil, err
+		}
+		return &review.Diff{
+			Base:        out.Base,
+			BaseSHA:     out.BaseSHA,
+			Uncommitted: out.Uncommitted,
+			TreeSHA:     out.TreeSHA,
+			Files:       out.Files,
+			Totals:      out.Totals,
+			Truncated:   out.Truncated,
+		}, nil
+	}
+	if req.Dir == "" {
+		return nil, errNoDaemon
+	}
+	resolved, err := review.ResolveBase(ctx, req.Dir, req.Base, "", req.Base == "" || req.Base == "HEAD")
+	if err != nil {
+		return nil, err
+	}
+	return review.Build(ctx, review.Options{
+		Dir:     req.Dir,
+		Base:    resolved,
+		Context: ctxLines,
+		Limits:  review.DefaultLimits,
+	})
+}
+
+func (a *app) sendReviewNotes(agentTarget, msg string, _ []review.Note) error {
+	key := agentTarget
+	if key == "" {
+		rs := a.Review()
+		host := rs.Host.Peek()
+		sess := rs.Session.Peek()
+		if sess == "" {
+			sess = a.selectedSessionName()
+		}
+		if row, ok := a.ag.FindAgentForSession(host, sess); ok {
+			key = row.Key
+		}
+	}
+	if key == "" {
+		return errors.New("No agent is running in this session. Your notes were kept.")
+	}
+	return a.ag.SendMessageTo(key, msg)
+}
+
+func (a *app) stageReviewFile(host, sess, win, filePath string, unstage bool) error {
+	r := a.ag.Remote(host)
+	if r == nil {
+		return errNoDaemon
+	}
+	action := "stage"
+	if unstage {
+		action = "unstage"
+	}
+	params := map[string]any{
+		"action": action,
+		"path":   filePath,
+	}
+	if sess != "" {
+		params["session"] = sess
+	}
+	if win != "" {
+		params["window"] = win
+	}
+	return r.CallHuman("review-stage", params, nil)
+}
+
+func (a *app) stageReviewHunk(host, sess, win, filePath, hunkHeader string, contextLines int, unstage bool) error {
+	r := a.ag.Remote(host)
+	if r == nil {
+		return errNoDaemon
+	}
+	action := "stage"
+	if unstage {
+		action = "unstage"
+	}
+	if contextLines <= 0 {
+		contextLines = changes.DefaultContextLines
+	}
+	params := map[string]any{
+		"action":  action,
+		"path":    filePath,
+		"hunk":    hunkHeader,
+		"context": contextLines,
+	}
+	if sess != "" {
+		params["session"] = sess
+	}
+	if win != "" {
+		params["window"] = win
+	}
+	return r.CallHuman("review-stage", params, nil)
+}
+
+func (a *app) syncTrayFromAgents() {
+	rows := a.ag.Rows.Peek()
+	now := time.Now()
+	a.mu.Lock()
+	var events []tray.Event
+	for _, r := range rows {
+		if r.Group == appui.GroupWorking {
+			if _, ok := a.workingSince[r.Key]; !ok {
+				start := now
+				if r.StateAt > 0 {
+					start = time.Unix(0, r.StateAt)
+				}
+				a.workingSince[r.Key] = start
+			}
+		} else if start, wasWorking := a.workingSince[r.Key]; wasWorking {
+			delete(a.workingSince, r.Key)
+			dur := now.Sub(start)
+			if r.Group != appui.GroupNeeds && dur >= tray.DefaultLongTaskThreshold {
+				evID := fmt.Sprintf("done:%s:%d", r.Key, r.StateAt)
+				if !a.finishedSeen[evID] {
+					a.finishedSeen[evID] = true
+					ev := tray.Event{
+						ID:       evID,
+						RowKey:   r.Key,
+						Kind:     tray.EventTaskEnded,
+						Host:     r.Host,
+						Session:  r.Session,
+						Window:   r.Window,
+						Agent:    r.Name,
+						Title:    r.Name,
+						Body:     r.Preview,
+						Duration: dur,
+						Failed:   r.State == dc.AgentErrored,
+					}
+					a.finishedKeep = append([]tray.Event{ev}, a.finishedKeep...)
+					if len(a.finishedKeep) > 10 {
+						a.finishedKeep = a.finishedKeep[:10]
+					}
+				}
+			}
+		}
+		if r.Group == appui.GroupNeeds {
+			isApproval := r.Item != nil && (r.Item.Kind == dc.AttentionApproval || r.Item.Kind == dc.AttentionPlan)
+			id := "needs:" + r.Key
+			if r.Item != nil && r.Item.ID != "" {
+				id += ":" + r.Item.ID
+			}
+			body := r.Preview
+			if r.Item != nil && strings.TrimSpace(r.Item.Summary) != "" {
+				body = strings.TrimSpace(r.Item.Summary)
+			}
+			events = append(events, tray.Event{
+				ID:         id,
+				RowKey:     r.Key,
+				QuestionID: agents.QuestionID(r),
+				Kind:       tray.EventNeedsYou,
+				Host:       r.Host,
+				Session:    r.Session,
+				Window:     r.Window,
+				Agent:      r.Name,
+				Title:      r.Name,
+				Body:       body,
+				IsApproval: isApproval,
+				Options:    tray.OptionsFromAgent(agents.QuestionOptions(r), isApproval),
+			})
+		}
+	}
+	finished := append([]tray.Event(nil), a.finishedKeep...)
+	a.mu.Unlock()
+
+	for _, ev := range events {
+		a.trayCtrl.Notifier.Handle(ev)
+	}
+	for _, ev := range finished {
+		a.trayCtrl.Notifier.Handle(ev)
+	}
+	events = append(events, finished...)
+	a.trayCtrl.SetItems(events)
+}
+
+func (a *app) answerTrayItem(it tray.Item, choice string, idx int) error {
+	if it.RowKey == "" {
+		return errors.New("no agent is attached to this item")
+	}
+	ch := make(chan error, 1)
+	a.ag.AnswerRowWithID(it.RowKey, it.QuestionID, choice, idx, func(err error) { ch <- err })
+	return <-ch
+}
+
+type remoteDaemonFS struct {
+	remote func() *dc.Remote
+}
+
+func (f *remoteDaemonFS) Call(method string, params, out any) error {
+	r := f.remote()
+	if r == nil {
+		return errors.New("remote machine is not connected")
+	}
+	switch method {
+	case "fs.list":
+		var p proto.FSListParams
+		if err := remarshal(params, &p); err != nil {
+			return err
+		}
+		dir := p.Dir
+		if dir == "" {
+			dir = "~"
+		}
+		var res struct {
+			Dir     string `json:"dir"`
+			Parent  string `json:"parent"`
+			Home    string `json:"home"`
+			Entries []struct {
+				Name     string `json:"name"`
+				Kind     string `json:"kind"`
+				LinkKind string `json:"link_kind"`
+			} `json:"entries"`
+		}
+		if err := r.Call("file-list", map[string]any{"dir": dir, "hidden": p.Hidden, "limit": 500}, &res); err != nil {
+			return err
+		}
+		list := proto.FSList{Dir: res.Dir, Parent: res.Parent, Home: res.Home, Entries: make([]proto.FSEntry, 0, len(res.Entries))}
+		for _, e := range res.Entries {
+			list.Entries = append(list.Entries, proto.FSEntry{Name: e.Name, Dir: e.Kind == "dir" || (e.Kind == "symlink" && e.LinkKind == "dir")})
+		}
+		return remarshal(list, out)
+	case "fs.stat":
+		var p proto.FSStatParams
+		if err := remarshal(params, &p); err != nil {
+			return err
+		}
+		var res struct {
+			Path   string `json:"path"`
+			Exists bool   `json:"exists"`
+			Size   int64  `json:"size"`
+			Info   struct {
+				Kind     string `json:"kind"`
+				LinkKind string `json:"link_kind"`
+			} `json:"info"`
+		}
+		if err := r.Call("file-stat", map[string]any{"path": p.Path}, &res); err != nil {
+			return err
+		}
+		st := proto.FSStat{
+			Path:   res.Path,
+			Exists: res.Exists,
+			Dir:    res.Info.Kind == "dir" || (res.Info.Kind == "symlink" && res.Info.LinkKind == "dir"),
+			Size:   res.Size,
+		}
+		return remarshal(st, out)
+	case "fs.read":
+		var p proto.FSReadParams
+		if err := remarshal(params, &p); err != nil {
+			return err
+		}
+		args := map[string]any{"path": p.Path}
+		if p.Max > 0 {
+			args["length"] = p.Max
+		}
+		var res struct {
+			Content string `json:"content"`
+		}
+		if err := r.Call("file-read", args, &res); err != nil {
+			return err
+		}
+		b, err := base64.StdEncoding.DecodeString(res.Content)
+		if err != nil {
+			return err
+		}
+		return remarshal(proto.FSRead{Data: b}, out)
+	default:
+		return fmt.Errorf("remote files do not support %s", method)
+	}
+}
+
+func remarshal(in, out any) error {
+	if out == nil {
+		return nil
+	}
+	b, err := jsonx.Marshal(in)
+	if err != nil {
+		return err
+	}
+	return jsonx.Unmarshal(b, out)
+}

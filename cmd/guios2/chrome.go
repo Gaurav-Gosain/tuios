@@ -29,6 +29,7 @@ type chrome struct {
 	gotoP   *palette.Palette
 	spawn   *spawn.Sheet
 	prefs   *setwin.Window
+	pr      *prefs.Prefs
 	start   *start.Start
 	party   *celebrate.Party
 	plugins *plugins.Approvals
@@ -39,18 +40,10 @@ type chrome struct {
 }
 
 func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.UserConfig) *chrome {
-	c := &chrome{reg: actions.NewRegistry(), asker: dialog.NewAsker(), cfg: cfg}
+	c := &chrome{reg: actions.NewRegistry(), asker: dialog.NewAsker(), pr: pr, cfg: cfg}
 	conf := func() *config.UserConfig { return c.cfg }
 	c.palette = palette.New(st, c.reg, conf)
 	c.spawn = spawn.New(spawn.Deps{Store: st, Notify: c.notify, Post: func(fn func()) { c.ctx.Post(fn) }})
-	c.prefs = setwin.New(setwin.Deps{
-		Settings: pr.Settings, TuiosTheme: pr.TuiosTheme.Peek, Notify: c.notify, RestartDaemon: cli.RestartDaemon,
-		Reload: func() {
-			if cfg, err := config.LoadUserConfig(); err == nil {
-				c.cfg = cfg
-			}
-		},
-	})
 	c.start = start.New(start.Deps{Reg: c.reg, Config: conf})
 	c.reg.Handle(c.start.StartTour, "learn.tour")
 	c.reg.Handle(c.start.OpenHelp, "help.keys", "help")
@@ -77,7 +70,7 @@ func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.Us
 				c.cfg = cfg
 			}
 		},
-		Palette: c.palette.Show, Goto: func(q string) { c.gotoP.ShowWith(q) }, NewAgent: c.spawn.Show, OpenSettings: c.prefs.Open, Quit: mygo.App.Quit, RestartDaemon: cli.RestartDaemon,
+		Palette: c.palette.Show, Goto: func(q string) { c.gotoP.ShowWith(q) }, NewAgent: c.spawn.Show, OpenSettings: c.openSettings, Quit: mygo.App.Quit, RestartDaemon: cli.RestartDaemon,
 		Post: func(fn func()) { c.ctx.Post(fn) },
 	})
 	c.gotoP = palette.NewGoto(st, conf, palette.GotoDeps{
@@ -87,6 +80,20 @@ func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.Us
 }
 
 var errNoDaemon = errors.New("the tuios daemon is not connected")
+
+func (c *chrome) openSettings(page string) {
+	if c.prefs == nil {
+		c.prefs = setwin.New(setwin.Deps{
+			Settings: c.pr.Settings, TuiosTheme: c.pr.TuiosTheme.Peek, Notify: c.notify, RestartDaemon: cli.RestartDaemon,
+			Reload: func() {
+				if cfg, err := config.LoadUserConfig(); err == nil {
+					c.cfg = cfg
+				}
+			},
+		})
+	}
+	c.prefs.Open(page)
+}
 
 func (c *chrome) notify(text string) {
 	if c.ctx != nil {

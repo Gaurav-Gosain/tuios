@@ -10,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
@@ -76,6 +77,7 @@ var (
 		s.BorderWidth(1.5), s.BorderColor(theme.Pane))
 
 	controls = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.NoShrink(true))
+	closeSep = s.Of(s.Width(1), s.Height(14), s.Margin(0, 4), s.NoShrink(true))
 	button   = s.Of(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
 		s.TextColor(theme.Text3), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)))
 	buttonIcon = s.Of(s.Width(15), s.Height(15))
@@ -251,10 +253,49 @@ func tile(p Pane) {
 	})
 }
 
+// PaneRunning reports whether a foreground program or agent is running in p.
+// Idle shells and exited panes return false so they close without confirmation.
+func PaneRunning(p *store.Pane) bool {
+	if p == nil {
+		return false
+	}
+	st := p.Status.Peek()
+	if st == proto.Exited {
+		return false
+	}
+	if st == proto.Working || st == proto.Waiting {
+		return true
+	}
+	if strings.TrimSpace(p.Agent.Peek()) != "" {
+		return true
+	}
+	proc := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(p.Process.Peek()), "-"))
+	if proc == "" {
+		return false
+	}
+	sh := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(p.Data.Peek().Shell), "-"))
+	if proc == sh {
+		return false
+	}
+	switch proc {
+	case "zsh", "bash", "fish", "sh", "dash", "ksh", "tcsh", "csh", "nu", "pwsh", "cmd", "login":
+		return false
+	}
+	return true
+}
+
 func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool]) {
 	canClose := func() bool { return multi.Get() || p.Status.Get() == proto.Exited }
 	showSplit := func() bool { return p.Focused.Get() || hovered.Get() }
+	confirmClose := ui.NewSignal(false)
 	sess, id := p.Session.ID, p.ID
+	requestClose := func() {
+		if PaneRunning(p.Pane) {
+			confirmClose.Set(true)
+			return
+		}
+		p.Store.ClosePane(id)
+	}
 	ui.Row().Style(controls).Children(func() {
 		ui.Show(showSplit, func() {
 			paneButton(splitRightIcon, locales.ActionSplitRight(), func() { p.Store.Split(sess, id, "right") })
@@ -269,8 +310,25 @@ func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool]) {
 			})
 		})
 		ui.Show(canClose, func() {
-			paneButton(closeIcon, locales.PaneClose(), func() { p.Store.ClosePane(id) })
+			ui.Show(multi.Get, func() {
+				ui.Box().Style(closeSep, s.Background(theme.Line))
+			})
+			paneButton(closeIcon, locales.PaneClose(), requestClose)
 		})
+	})
+	ui.Show(confirmClose.Get, func() {
+		ui.AlertDialog(confirmClose,
+			func() string { return locales.ConfirmCloseTitle(p.Title.Get()) },
+			func() string {
+				proc := p.Process.Get()
+				if proc == "" {
+					proc = p.Title.Get()
+				}
+				return proc + " is running in this pane."
+			},
+			ui.AlertButton{Label: locales.PaneClose(), Destructive: true, OnClick: func() { p.Store.ClosePane(id) }},
+			ui.AlertButton{Label: locales.CommonCancel()},
+		)
 	})
 }
 

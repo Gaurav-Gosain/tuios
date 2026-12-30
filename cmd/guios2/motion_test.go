@@ -144,15 +144,17 @@ func newMotionRig(t *testing.T, reduceMotion bool) *motionRig {
 			},
 		},
 	})
+	baseClock := time.Date(2026, 6, 15, 14, 32, 0, 0, time.Local)
 	ag.SetSeedConversation("\x00Rillmap\x00p2", []appui.Entry{
-		{ID: "u1", At: time.Now().Add(-2 * time.Minute).UnixNano(), Role: transcriptview.RoleUser, Kind: transcriptview.KindText, Text: "Expire stale tiles on read. Add a test."},
-		{ID: "a1", At: time.Now().Add(-30 * time.Second).UnixNano(), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "I found the lookup in `cache.go`. The tests pass with a one-hour limit."},
+		{ID: "u1", At: baseClock.Add(-2 * time.Minute).UnixNano(), Role: transcriptview.RoleUser, Kind: transcriptview.KindText, Text: "Expire stale tiles on read. Add a test."},
+		{ID: "a1", At: baseClock.Add(-30 * time.Second).UnixNano(), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "I found the lookup in `cache.go`. The tests pass with a one-hour limit."},
 	})
 	ag.Select("\x00Rillmap\x00p2")
 	ag.SelectedOption.Set(1)
 
 	reg := actions.NewRegistry()
 	pal := palette.New(st, reg, func() *config.UserConfig { return cfg })
+	pal.OS = "darwin"
 	metrics := ui.NewSignalFunc(sidebar.MetricsSample{
 		CPUPercent: 12,
 		RAMGB:      6.4,

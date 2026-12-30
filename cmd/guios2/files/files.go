@@ -26,11 +26,24 @@ type FS interface {
 	Call(method string, params, out any) error
 }
 
+// FileDrag is the drag payload for a file or folder row, dropped onto a
+// machine target to copy between machines.
+type FileDrag struct {
+	Host string
+	Path string
+	Name string
+	Dir  bool
+}
+
 // Options tell a Tree what it shows and what it does with a file.
 type Options struct {
 	FS FS
+	// Host names the machine these files live on ("" for this computer).
+	Host func() string
 	// Root is the folder the tree shows. Empty shows a note.
 	Root func() string
+	// RootLabel overrides the displayed root path when non-empty.
+	RootLabel func() string
 	// Git tells that Root holds a git repository, so entries git
 	// ignores show faded.
 	Git func() bool
@@ -126,6 +139,9 @@ type Tree struct {
 
 // New returns a Tree that reads through o.FS.
 func New(o Options) *Tree {
+	if o.Host == nil {
+		o.Host = func() string { return "" }
+	}
 	if o.Git == nil {
 		o.Git = func() bool { return false }
 	}
@@ -334,6 +350,11 @@ func (t *Tree) header() {
 }
 
 func (t *Tree) short(p string) string {
+	if t.o.RootLabel != nil {
+		if lbl := t.o.RootLabel(); lbl != "" {
+			return lbl
+		}
+	}
 	if t.o.Remote() {
 		return p
 	}
@@ -388,6 +409,7 @@ func (t *Tree) row(it item, _ ui.ListRow) {
 		return
 	}
 	r.Tooltip(it.rel).ContextMenu(func(m *ui.Menu) { t.menu(m, it) })
+	r.Drag(FileDrag{Host: t.o.Host(), Path: it.path, Name: it.Name, Dir: it.Dir})
 	if it.Ignored {
 		r.Style(s.Opacity(0.55))
 	}

@@ -4,9 +4,7 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"os/exec"
 	"runtime"
@@ -16,28 +14,14 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
-	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/agents"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/browser"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/navigator"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/sidebar"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/transfers"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
-	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
@@ -68,145 +52,16 @@ func main() {
 	}
 	pr := prefs.Load()
 	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
-	st := store.New(nil)
-	hm := hosts.NewModel()
-	tm := transfers.NewModel()
-	var uiCtx *ui.Context
-	notify := func(text string) {
-		if uiCtx != nil {
-			uiCtx.Toast(text)
-		}
-	}
-	var ch *chrome
-	ag := agents.New("", func(fn func()) {
-		if uiCtx != nil {
-			uiCtx.Post(fn)
-		}
-	})
-	ag.Notify = notify
-	ag.OnNew = func() {
-		if ch != nil {
-			ch.spawn.Show()
-		}
-	}
-	sb := sidebar.New(st, sidebar.Options{
-		Search:            func() { ch.palette.Show() },
-		Inbox:             func() { ag.Open.Set(true) },
-		InboxCount:        ag.NeedsCount,
-		Agents:            func() { ag.Open.Set(!ag.Open.Peek()) },
-		AgentsOpen:        ag.Open,
-		ShowWorkspaceMaps: true,
-		Settings:          func(page string) { ch.prefs.Open(page) },
-		Notify:            func(text string) { ch.notify(text) },
-		Hosts:             hm,
-		Transfers:         tm,
-		Sections:          ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
-		Custom:            ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
-		Dock: func() config.DockConfig {
-			if pr.Settings.Get().DockCells {
-				return pr.Dock.Get()
-			}
-			return config.DockConfig{}
-		},
-	})
-	sh := shell.New(st, shell.Options{
-		Sidebar:      sb.View,
-		Empty:        func() { ch.start.Screen() },
-		Workspaces:   func(st *store.Store) { workspaces.Control(st, workspaces.Options{MovePane: st.MovePane}) },
-		ModeActive:   ag.Open.Get,
-		ModeTopBar:   func() { ag.TopBar(st) },
-		ModeView:     ag.View,
-		StageActions: true,
-	})
-	nv := navigator.New(st, navigator.Options{})
-	cfg, err := config.LoadUserConfig()
-	if err != nil {
-		log.Printf("guios2: %v", err)
-	}
-	var panes *term.Panes
-	router := keys.New(cfg, keys.Options{Send: func(id string, b []byte) { panes.Send(id, b) }, Notify: notify})
-	keys.StoreActions(router, st)
-	panes = term.NewPanes(client.Local{}, pr.Settings.Peek(), router)
-	panes.Gone = func(id string) bool { return st.Pane(id) == nil }
-	router.Handle(func(a keys.Action) {
-		sess := st.Session(st.Selected.Peek())
-		if p := st.Pane(a.Pane); p != nil {
-			sess = st.Session(p.Session)
-		}
-		if sess == nil {
-			return
-		}
-		switch a.Name {
-		case "toggle_multifocus_active":
-			if id := sess.Focus.Peek(); id != "" {
-				panes.ToggleMultifocus(sess.ID, id)
-			}
-		case "toggle_multifocus_all":
-			panes.MultifocusAll(sess.ID, sess.Panes.Peek())
-		default:
-			panes.ClearMultifocus()
-		}
-	}, "toggle_multifocus_active", "toggle_multifocus_all", "clear_multifocus")
-	panes.Hooks.Notify = notify
-	panes.Hooks.Dialect = func(id string) pastequote.Dialect {
-		if p := st.Pane(id); p != nil {
-			d := p.Data.Peek()
-			return d.PasteDialect(runtime.GOOS)
-		}
-		return pastequote.DialectFor(runtime.GOOS, "")
-	}
-	panes.Hooks.PasteBuffer = func(id string) {
-		p := st.Pane(id)
-		if p == nil {
-			return
-		}
-		c := ui.Current()
-		st.PasteBuffer(p.Session, id, func(err error) {
-			if err != nil {
-				c.Post(func() { notify(locales.KeysNoBuffer()) })
-			}
-		})
-	}
-	panes.Hooks.Capture = func(id string, done func([]byte, error)) {
-		p := st.Pane(id)
-		if p == nil {
-			done(nil, nil)
-			return
-		}
-		c := ui.Current()
-		st.Capture(p.Session, id, 200, 20000, func(raw json.RawMessage, err error) {
-			c.Post(func() { done(raw, err) })
-		})
-	}
-	ib := inbox.New(func(fn func()) { uiCtx.Post(fn) })
-	ib.Notify = notify
-	st.Listen(ib.Event)
-	panes.Hooks.Inbox = ib
-	panes.Hooks.Buffer = func(id, text string) {
-		if p := st.Pane(id); p != nil {
-			st.SetBuffer(p.Session, text)
-		}
-	}
-	panes.Actions(router, func() string {
-		if s := st.Session(st.Selected.Peek()); s != nil {
-			return s.Focus.Peek()
-		}
-		return ""
-	})
-	slot.Register(slot.Terminal, panes.Slot)
-	ch = newChrome(st, sh, pr, cfg)
-	ch.reg.Handle(func() { ag.Open.Set(!ag.Open.Peek()) }, "agents.toggle")
-	routeEntries(ch.reg, router, st)
-	var win *mygo.Window
-	slot.Register(slot.Browser, browser.Slot(browser.SlotOptions{Window: func() *mygo.Window { return win }, Settings: pr.Settings}))
+	a := newApp(appOptions{Prefs: pr})
 	mygo.App.OnSecondInstance(func([]string, string) {
-		if win != nil {
-			win.Show()
-			win.Focus()
+		if a.win != nil {
+			a.win.Show()
+			a.win.Focus()
 		}
 	})
 	mygo.App.WhenReady(func() {
-		win = mygo.NewWindow(mygo.WindowOptions{
+		_ = a.trayCtrl.AttachSystemTray()
+		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:         "guios",
 			Width:         1440,
 			Height:        900,
@@ -214,62 +69,39 @@ func main() {
 			MinHeight:     400,
 			TitleBarStyle: mygo.TitleBarHidden,
 			Content: ui.View(func() {
-				pr.Apply()
+				a.pr.Apply()
 				menu.Apply()
-				ui.Watch(func() [2]string {
-					l, d := pr.ThemeIDs()
-					return [2]string{l, d}
-				}, func(ids, _ [2]string) { panes.SetThemes(term.Themes(ids[0], ids[1])) })
-				sh.View()
-				nv.View()
-				keys.Card(router)
-				ch.View()
-				uiCtx = ui.Current()
-				connect(uiCtx, st, hm, tm, ib, ag)
+				a.View()
+				connect(ui.Current(), a)
 			}),
 		})
 	})
 	if err := mygo.App.Run(); err != nil {
-		log.Fatal(err)
+		fmt.Fprintf(os.Stderr, "guios2: %v\n", err)
+		os.Exit(1)
 	}
 }
 
-func connect(c *ui.Context, st *store.Store, hm *hosts.Model, tm *transfers.Model, ib *inbox.Inbox, ag *agents.Controller) {
+func connect(c *ui.Context, a *app) {
 	go func() {
 		wait := time.Second
 		for {
 			cl, err := client.Connect(false)
 			if err != nil {
-				c.Post(func() { st.Conn.Set(store.Conn{Phase: store.Lost, Err: err.Error()}) })
+				c.Post(func() { a.st.Conn.Set(store.Conn{Phase: store.Lost, Err: err.Error()}) })
 				time.Sleep(wait)
 				wait = min(wait*2, 30*time.Second)
 				continue
 			}
 			wait = time.Second
-			cl.OnEvent(func(m proto.Message) { c.Post(func() { st.Event(m) }) })
+			cl.OnEvent(func(m proto.Message) { c.Post(func() { a.st.Event(m) }) })
 			sock, _ := session.GetSocketPath()
-			c.Post(func() {
-				st.SetCommander(cl)
-				st.Conn.Set(store.Conn{Phase: store.Connected})
-				hm.Attach(c, cl)
-				tm.Attach(c, cl)
-				ib.SetSource(cl)
-				if sock != "" {
-					ag.AttachLocal(sock)
-				}
-			})
+			c.Post(func() { a.Attach(c, cl, sock) })
 			cl.Go("subscribe", nil, nil)
-			cl.WatchHosts(hm.Refresh)
-			cl.WatchTransfers(tm.Refresh)
+			cl.WatchHosts(a.hm.Refresh)
+			cl.WatchTransfers(a.tm.Refresh)
 			<-cl.Done()
-			c.Post(func() {
-				st.SetCommander(nil)
-				st.Conn.Set(store.Conn{Phase: store.Lost})
-				hm.Detach()
-				tm.Detach()
-				ib.SetSource(nil)
-				ag.Close()
-			})
+			c.Post(func() { a.Detach() })
 			time.Sleep(wait)
 		}
 	}()

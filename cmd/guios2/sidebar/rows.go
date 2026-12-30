@@ -22,7 +22,7 @@ const (
 
 var (
 	list       = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-	item       = s.Of(s.Width(s.Fill), s.Radius(10), s.BorderWidth(1))
+	item       = s.Of(s.Width(s.Fill), s.Radius(10))
 	itemOpen   = s.Of(s.Padding(0, 0, 8, 0))
 	panesWrap  = s.Of(s.Width(s.Fill), s.Padding(2, 0, 0, 18))
 	panesTrack = s.Of(s.Width(s.Fill), s.BorderWidth(0, 0, 0, 1.5), s.Padding(0, 0, 0, 6))
@@ -45,10 +45,16 @@ var (
 
 func (sb *Sidebar) sessionList() {
 	sel := ui.NewSelector[string](sb.st.Selected)
-	ui.List(sb.st.Sessions, func(id string) string { return id }, func(id string, _ ui.ListRow) {
-		sb.sessionItem(id, sel)
-	}).Label(locales.PaletteSessions()).Style(list).Children(func() {
-		ui.Text(locales.SidebarNoSessions()).Style(meta, s.Padding(6, 10), s.TextColor(theme.Text3))
+	ui.Box().Style(list, s.Overflow(s.Clip)).Children(func() {
+		ui.List(sb.st.Sessions, func(id string) string { return id }, func(id string, _ ui.ListRow) {
+			sb.sessionItem(id, sel)
+		}).Label(locales.PaletteSessions()).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Text(locales.SidebarNoSessions()).Style(meta, s.Padding(6, 10), s.TextColor(theme.Text3))
+		})
+		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(22)).Draw(func(p *ui.Painter, r ui.Rect) {
+			bg := theme.SidebarBg()
+			p.FillGradient(r, ui.LinearGradient{From: bg.Alpha(0), To: bg, Angle: 180}, 0)
+		})
 	})
 }
 
@@ -62,12 +68,6 @@ func (sb *Sidebar) sessionItem(id string, sel *ui.Selector[string]) {
 		s.Background(func() s.Color {
 			if shown.Get() {
 				return theme.SessionCard()
-			}
-			return s.Transparent
-		}),
-		s.BorderColor(func() s.Color {
-			if shown.Get() {
-				return theme.AccentLine()
 			}
 			return s.Transparent
 		}),
@@ -270,10 +270,12 @@ func (sb *Sidebar) closeDialog() {
 		}
 		return ""
 	}
-	ui.AlertDialog(open, title, message,
-		ui.AlertButton{Label: locales.ActionCloseSession(), Destructive: true, OnClick: func() { sb.st.CloseSession(sb.closing.Peek()) }},
-		ui.AlertButton{Label: locales.CommonCancel()},
-	)
+	ui.Show(open.Get, func() {
+		ui.AlertDialog(open, title, message,
+			ui.AlertButton{Label: locales.ActionCloseSession(), Destructive: true, OnClick: func() { sb.st.CloseSession(sb.closing.Peek()) }},
+			ui.AlertButton{Label: locales.CommonCancel()},
+		)
+	})
 }
 
 func (sb *Sidebar) paneRows(sess *store.Session) {

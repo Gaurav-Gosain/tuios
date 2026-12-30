@@ -1,0 +1,225 @@
+package files
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"strings"
+	"testing"
+	"time"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+)
+
+type memFS struct {
+	entries map[string][]proto.FSEntry
+	files   map[string][]byte
+	listErr error
+	readErr error
+}
+
+func (m *memFS) Call(method string, params, out any) error {
+	switch method {
+	case "fs.list":
+		if m.listErr != nil {
+			return m.listErr
+		}
+		p := params.(proto.FSListParams)
+		*out.(*proto.FSList) = proto.FSList{Dir: p.Dir, Entries: m.entries[p.Dir]}
+		return nil
+	case "fs.read":
+		if m.readErr != nil {
+			return m.readErr
+		}
+		p := params.(proto.FSReadParams)
+		b, ok := m.files[p.Path]
+		if !ok {
+			return errors.New("file not found")
+		}
+		*out.(*proto.FSRead) = proto.FSRead{Data: b}
+		return nil
+	}
+	return errors.New("unsupported method")
+}
+
+func makeSamplePNG() []byte {
+	img := image.NewRGBA(image.Rect(0, 0, 120, 80))
+	for y := range 80 {
+		for x := range 120 {
+			img.SetRGBA(x, y, color.RGBA{uint8(60 + x), uint8(50 + y*2), 180, 255})
+		}
+	}
+	var buf bytes.Buffer
+	_ = png.Encode(&buf, img)
+	return buf.Bytes()
+}
+
+func waitScreen(t *testing.T, tt *ui.Tester, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for !ok() && time.Now().Before(deadline) {
+		tt.Frame()
+	}
+	tt.Frame()
+	if !ok() {
+		t.Fatalf("condition not met, texts: %q", tt.Texts())
+	}
+}
+
+func TestFilesScreenMultiMachinePreviewOpenAndDragCopy(t *testing.T) {
+	var longBuf strings.Builder
+	for i := 1; i <= 5000; i++ {
+		fmt.Fprintf(&longBuf, "line %d: tile cache entry\n", i)
+	}
+	localFS := &memFS{
+		entries: map[string][]proto.FSEntry{
+			"/rillmap": {
+				{Name: "README.md"},
+				{Name: "cache.go"},
+				{Name: "lake.png"},
+				{Name: "large.log"},
+			},
+		},
+		files: map[string][]byte{
+			"/rillmap/README.md": []byte("# Rillmap\n\nFast tile server with `cache.go`.\n"),
+			"/rillmap/cache.go":  []byte("package tiles\n\nfunc Expire() bool { return true }\n"),
+			"/rillmap/lake.png":  makeSamplePNG(),
+			"/rillmap/large.log": []byte(longBuf.String()),
+		},
+	}
+	remoteFS := &memFS{
+		entries: map[string][]proto.FSEntry{
+			"/juniper": {
+				{Name: "index.meta"},
+			},
+		},
+		files: map[string][]byte{
+			"/juniper/index.meta": []byte("revision=4\n"),
+		},
+	}
+
+	var opened [][2]string
+	var copied [][3]string
+	sc := NewScreen(ScreenOptions{
+		LocalName: "This Mac",
+		OnOpenInPane: func(host, p string) error {
+			opened = append(opened, [2]string{host, p})
+			return nil
+		},
+		OnCopy: func(from, src, to string) { copied = append(copied, [3]string{from, src, to}) },
+	})
+	sc.Machines.Set([]MachineSource{
+		{Host: "", Label: "This Mac", Root: "/rillmap", FS: localFS},
+		{Host: "juniper-lab", Label: "juniper-lab", Root: "/juniper", FS: remoteFS},
+	})
+	tt := ui.NewTesterWith(func() {
+		theme.Apply()
+		ui.Current().Root().Style(s.Background(theme.Base), s.TextColor(theme.Text))
+		sc.View()
+	}, 1180, 820, ui.TesterOptions{Dark: true})
+	t.Cleanup(tt.Close)
+
+	waitScreen(t, tt, func() bool { return tt.HasText("README.md") && tt.HasText("cache.go") && tt.HasText("lake.png") })
+
+	sc.OpenFile("/rillmap/README.md")
+	waitScreen(t, tt, func() bool { return tt.HasText("Fast tile server") })
+
+	sc.OpenFile("/rillmap/lake.png")
+	waitScreen(t, tt, func() bool { return tt.HasText("120 × 80 px") })
+
+	sc.OpenFile("/rillmap/large.log")
+	waitScreen(t, tt, func() bool { return tt.HasText("line 1: tile cache entry") })
+
+	sc.OpenFile("/rillmap/cache.go")
+	waitScreen(t, tt, func() bool { return tt.HasText("func Expire() bool { return true }") })
+
+	if err := tt.Click("Open in pane"); err != nil {
+		t.Fatalf("click Open in pane: %v", err)
+	}
+	waitScreen(t, tt, func() bool { return len(opened) == 1 && tt.HasText("Opened cache.go in a pane.") })
+	if opened[0] != [2]string{"", "/rillmap/cache.go"} {
+		t.Fatalf("opened = %v, want local cache.go", opened)
+	}
+
+	fromRect, ok1 := tt.Find("cache.go")
+	toRect, ok2 := tt.Find("juniper-lab")
+	if !ok1 || !ok2 {
+		t.Fatalf("missing drag endpoints: cache=%v juniper=%v", ok1, ok2)
+	}
+	tt.Drag(fromRect.Center(), toRect.Center())
+	tt.Frame()
+	if len(copied) != 1 || copied[0] != [3]string{"", "/rillmap/cache.go", "juniper-lab"} {
+		t.Fatalf("drag copy = %v, want local cache.go -> juniper-lab", copied)
+	}
+
+	if err := tt.Click("juniper-lab"); err != nil {
+		t.Fatalf("switch machine: %v", err)
+	}
+	waitScreen(t, tt, func() bool { return tt.HasText("index.meta") })
+	sc.OpenFile("/juniper/index.meta")
+	waitScreen(t, tt, func() bool { return tt.HasText("revision=4") })
+}
+
+func TestFilesScreenEmptyLoadingErrorAndKeyboard(t *testing.T) {
+	emptyFS := &memFS{entries: map[string][]proto.FSEntry{"/empty": {}}}
+	errFS := &memFS{listErr: errors.New("permission denied"), readErr: errors.New("permission denied")}
+	sc := NewScreen(ScreenOptions{LocalName: "This Mac"})
+	sc.Machines.Set([]MachineSource{
+		{Host: "", Label: "This Mac", Root: "/empty", FS: emptyFS},
+		{Host: "broken", Label: "broken", Root: "/err", FS: errFS},
+	})
+	tt := ui.NewTesterWith(func() {
+		theme.Apply()
+		ui.Current().Root().Style(s.Background(theme.Base), s.TextColor(theme.Text))
+		sc.View()
+	}, 1180, 820, ui.TesterOptions{Dark: true})
+	t.Cleanup(tt.Close)
+
+	waitScreen(t, tt, func() bool { return tt.HasText("No file selected") })
+
+	sc.SetLoading("/empty/slow.txt")
+	tt.Frame()
+	if !tt.HasText("Loading slow.txt…") {
+		t.Fatalf("missing loading state: %q", tt.Texts())
+	}
+
+	tt.Key(0, ui.KeyM)
+	waitScreen(t, tt, func() bool { return tt.HasText("permission denied") })
+}
+
+func TestFilesScreenOpenInPaneErrorDoesNotClaimSuccess(t *testing.T) {
+	localFS := &memFS{
+		entries: map[string][]proto.FSEntry{"/rillmap": {{Name: "cache.go"}}},
+		files:   map[string][]byte{"/rillmap/cache.go": []byte("\tfunc main() {}\n")},
+	}
+	sc := NewScreen(ScreenOptions{
+		LocalName: "This Mac",
+		OnOpenInPane: func(_, _ string) error {
+			return errors.New("daemon unavailable")
+		},
+	})
+	sc.Machines.Set([]MachineSource{{Host: "", Label: "This Mac", Root: "/rillmap", FS: localFS}})
+	tt := ui.NewTesterWith(func() {
+		theme.Apply()
+		ui.Current().Root().Style(s.Background(theme.Base), s.TextColor(theme.Text))
+		sc.View()
+	}, 1180, 820, ui.TesterOptions{Dark: true})
+	t.Cleanup(tt.Close)
+
+	sc.OpenFile("/rillmap/cache.go")
+	waitScreen(t, tt, func() bool { return tt.HasText("    func main() {}") })
+	if err := tt.Click("Open in pane"); err != nil {
+		t.Fatalf("click Open in pane: %v", err)
+	}
+	waitScreen(t, tt, func() bool { return tt.HasText("daemon unavailable") })
+	if tt.HasText("Opened cache.go in a pane.") {
+		t.Fatal("reported success despite daemon error")
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/adrg/xdg"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
@@ -193,7 +194,7 @@ func startStageDaemons(t *testing.T) (hubSock, farSock, fakeHome string) {
 		if _, err := os.Stat(realMygo); err == nil {
 			_ = os.Symlink(realMygo, filepath.Join(fakeHome, ".cache", "mygo"))
 		}
-		t.Setenv("XDG_CACHE_HOME", filepath.Join(realHome, ".cache"))
+		t.Setenv("XDG_CACHE_HOME", filepath.Join(fakeHome, ".cache"))
 	}
 	t.Setenv("HOME", fakeHome)
 	t.Setenv("SHELL", "/bin/zsh")
@@ -201,6 +202,9 @@ func startStageDaemons(t *testing.T) (hubSock, farSock, fakeHome string) {
 	t.Setenv("XDG_RUNTIME_DIR", base)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(base, "data"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(base, "state"))
+	xdg.Reload()
+	t.Cleanup(xdg.Reload)
 	hubSock, err := session.GetSocketPath()
 	if err != nil {
 		t.Fatalf("get socket path: %v", err)
@@ -215,6 +219,7 @@ func startStageDaemons(t *testing.T) (hubSock, farSock, fakeHome string) {
 		DisableAutoRestore: true,
 	})
 	far.SetLinkPolicies(map[string]config.HostConfig{"*": {Allow: config.LinkCapabilities}})
+	far.SetApprovalPolicy(session.ApprovalPolicy{Enabled: map[string]bool{"claude-code": true}, Hold: 30 * time.Second})
 	if err := far.Start(); err != nil {
 		t.Fatalf("start far daemon: %v", err)
 	}
@@ -253,6 +258,7 @@ func startStageDaemons(t *testing.T) (hubSock, farSock, fakeHome string) {
 		Hosts:              []federation.Host{{Name: "juniper-lab", Addr: "unused"}},
 		HostDial:           dial,
 	})
+	hub.SetApprovalPolicy(session.ApprovalPolicy{Enabled: map[string]bool{"claude-code": true}, Hold: 30 * time.Second})
 	if err := hub.Start(); err != nil {
 		t.Fatalf("start hub daemon: %v", err)
 	}
@@ -402,7 +408,8 @@ func TestStage1RealDaemonEndToEndAndRenders(t *testing.T) {
 
 	reg := actions.NewRegistry()
 	pal := palette.New(st, reg, func() *config.UserConfig { return cfg })
-	stScreen := start.New(start.Deps{Reg: reg, Config: func() *config.UserConfig { return cfg }})
+	pal.OS = "darwin"
+	stScreen := start.New(start.Deps{Reg: reg, Config: func() *config.UserConfig { return cfg }, OS: "darwin"})
 	router := keys.New(cfg, keys.Options{})
 	keys.StoreActions(router, st)
 	panes := term.NewPanes(client.Local{NoStart: true}, set, router)
@@ -418,6 +425,7 @@ func TestStage1RealDaemonEndToEndAndRenders(t *testing.T) {
 		}
 	})
 	slot.Register(slot.Terminal, panes.Slot)
+	t.Cleanup(func() { slot.Register(slot.Terminal, nil) })
 
 	metrics := ui.NewSignalFunc(sidebar.MetricsSample{
 		CPUPercent: 12,
@@ -440,7 +448,7 @@ func TestStage1RealDaemonEndToEndAndRenders(t *testing.T) {
 		Hosts:             hm,
 		Key: func(a string) string {
 			if a == "palette.open" {
-				return "⌘K"
+				return actions.ChordFor("mod+shift+p", "darwin")
 			}
 			return ""
 		},
@@ -640,18 +648,18 @@ sleep 60`
 
 	localKey := "\x00Rillmap\x00" + wTests
 	remoteKey := "juniper-lab\x00Juniper\x00" + farWin
-	now := time.Now().UnixNano()
+	baseClock := time.Date(2026, 6, 15, 14, 32, 0, 0, time.Local).UnixNano()
 	ag.SetSeedConversation(localKey, []appui.Entry{
-		{ID: "u1", At: now - int64(2*time.Minute), Role: transcriptview.RoleUser, Kind: transcriptview.KindText, Text: "Expire stale tiles on read. Add a test."},
-		{ID: "a1", At: now - int64(90*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "I found the lookup in `cache.go`. I will test both sides of the time limit."},
-		{ID: "t1", At: now - int64(75*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindToolCall, Tool: "Read", Target: "internal/tiles/cache.go", ToolID: "c1", Status: transcriptview.StatusOK},
-		{ID: "t2", At: now - int64(60*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindToolCall, Tool: "Edit", Target: "internal/tiles/cache.go", ToolID: "c2", Status: transcriptview.StatusOK, Diff: &transcriptview.Diff{Added: 27, Removed: 4}},
-		{ID: "t3", At: now - int64(45*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindToolCall, Tool: "Bash", Command: "go test ./internal/tiles", ToolID: "c3", Status: transcriptview.StatusOK},
-		{ID: "a2", At: now - int64(15*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "The tests pass with a one-hour limit. I need a default for the server."},
+		{ID: "u1", At: baseClock - int64(2*time.Minute), Role: transcriptview.RoleUser, Kind: transcriptview.KindText, Text: "Expire stale tiles on read. Add a test."},
+		{ID: "a1", At: baseClock - int64(90*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "I found the lookup in `cache.go`. I will test both sides of the time limit."},
+		{ID: "t1", At: baseClock - int64(75*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindToolCall, Tool: "Read", Target: "internal/tiles/cache.go", ToolID: "c1", Status: transcriptview.StatusOK},
+		{ID: "t2", At: baseClock - int64(60*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindToolCall, Tool: "Edit", Target: "internal/tiles/cache.go", ToolID: "c2", Status: transcriptview.StatusOK, Diff: &transcriptview.Diff{Added: 27, Removed: 4}},
+		{ID: "t3", At: baseClock - int64(45*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindToolCall, Tool: "Bash", Command: "go test ./internal/tiles", ToolID: "c3", Status: transcriptview.StatusOK},
+		{ID: "a2", At: baseClock - int64(15*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "The tests pass with a one-hour limit. I need a default for the server."},
 	})
 	ag.SetSeedConversation(remoteKey, []appui.Entry{
-		{ID: "ru1", At: now - int64(3*time.Minute), Role: transcriptview.RoleUser, Kind: transcriptview.KindText, Text: "Check the tile vector index on `juniper-lab`."},
-		{ID: "ra1", At: now - int64(30*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "The schema version in `index.meta` is one revision behind. Rebuild takes 40 seconds."},
+		{ID: "ru1", At: baseClock - int64(3*time.Minute), Role: transcriptview.RoleUser, Kind: transcriptview.KindText, Text: "Check the tile vector index on `juniper-lab`."},
+		{ID: "ra1", At: baseClock - int64(30*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "The schema version in `index.meta` is one revision behind. Rebuild takes 40 seconds."},
 	})
 
 	ag.Open.Set(true)

@@ -36,7 +36,7 @@ func (st *Start) helpRows() []helpRow {
 	}
 	var rows []helpRow
 	for _, e := range actions.Catalog() {
-		if w, _ := actions.Keys(nil, cfg, e); w != "" {
+		if w, _ := actions.KeysFor(nil, cfg, e, st.d.OS); w != "" {
 			rows = append(rows, helpRow{"guios", w, strings.TrimSuffix(e.Title, "…")})
 		}
 	}
@@ -46,7 +46,7 @@ func (st *Start) helpRows() []helpRow {
 	for _, sc := range config.ScopesFor(&reg.GetConfig().Keybindings) {
 		names[sc.ID] = sc.Name
 	}
-	lead := actions.Chord(rep.Leader)
+	lead := actions.ChordFor(rep.Leader, st.d.OS)
 	rows = append(rows, helpRow{"tuios", lead, "Leader key: press it before a prefix key"})
 	for _, b := range rep.Bindings {
 		if b.Unbound || b.Shadowed || b.Key == "" || b.Section == config.SectionGUI {
@@ -64,15 +64,15 @@ func (st *Start) helpRows() []helpRow {
 		if n := names[b.Scope]; n != "" {
 			group = "tuios · " + n
 		}
-		rows = append(rows, helpRow{group, chords(keys), what})
+		rows = append(rows, helpRow{group, chordsFor(keys, st.d.OS), what})
 	}
 	return rows
 }
 
-func chords(keys string) string {
+func chordsFor(keys, targetOS string) string {
 	var out []string
 	for k := range strings.FieldsSeq(keys) {
-		if c := actions.Chord(k); c != "" {
+		if c := actions.ChordFor(k, targetOS); c != "" {
 			out = append(out, c)
 		} else {
 			out = append(out, k)
