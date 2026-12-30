@@ -10,7 +10,7 @@ import (
 
 func saveTestFrame(t *testing.T, host, name string) func() bool {
 	t.Helper()
-	framecache.Save(host, name, []byte("export TOKEN=hunter2"), func() bool { return true })
+	framecache.Save(framecache.Dir(), host, name, []byte("export TOKEN=hunter2"), func() bool { return true })
 	there := func() bool {
 		_, err := os.Stat(framecache.Path(host, name))
 		return err == nil

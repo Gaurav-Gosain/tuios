@@ -77,17 +77,16 @@ func removeAll() {
 
 // Save writes the screen of the session on the host. It writes nothing when
 // saving is off, or when wanted, asked just before the write, says no.
-func Save(host, session string, data []byte, wanted func() bool) {
+func Save(dir, host, session string, data []byte, wanted func() bool) {
 	mu.Lock()
 	defer mu.Unlock()
-	dir := Dir()
 	if off || dir == "" || !wanted() {
 		return
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return
 	}
-	path := Path(host, session)
+	path := filepath.Join(dir, fileName(host, session))
 	tmp := path + ".tmp"
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		_ = os.Remove(tmp)
@@ -125,35 +124,34 @@ func Remove(host, session string) {
 }
 
 // RemoveHost deletes the screens of every session on the host.
-func RemoveHost(host string) { KeepSessions(host, nil) }
+func RemoveHost(host string) { KeepSessions(Dir(), host, nil) }
 
 // KeepSessions deletes the screens of the host's sessions that sessions does
 // not name.
-func KeepSessions(host string, sessions []string) {
+func KeepSessions(dir, host string, sessions []string) {
 	keep := make(map[string]bool, len(sessions))
 	for _, s := range sessions {
 		keep[fileName(host, s)] = true
 	}
 	prefix := hash(host) + "-"
-	sweep(func(name string) bool { return !strings.HasPrefix(name, prefix) || keep[name] })
+	sweep(dir, func(name string) bool { return !strings.HasPrefix(name, prefix) || keep[name] })
 }
 
 // KeepHosts deletes the screens of every host that hosts does not name.
-func KeepHosts(hosts []string) {
+func KeepHosts(dir string, hosts []string) {
 	keep := make(map[string]bool, len(hosts))
 	for _, h := range hosts {
 		keep[hash(h)] = true
 	}
-	sweep(func(name string) bool {
+	sweep(dir, func(name string) bool {
 		host, _, _ := strings.Cut(name, "-")
 		return keep[host]
 	})
 }
 
-func sweep(keep func(name string) bool) {
+func sweep(dir string, keep func(name string) bool) {
 	mu.Lock()
 	defer mu.Unlock()
-	dir := Dir()
 	if dir == "" {
 		return
 	}

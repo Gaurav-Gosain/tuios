@@ -152,7 +152,7 @@ func (m *OS) captureSwitchFrame() {
 	m.switchFrames.byKey[key] = f
 	m.pruneSwitchFrames()
 	if m.keepsSwitchFrames() {
-		go saveSwitchFrame(key, f)
+		go saveSwitchFrame(framecache.Dir(), key, f)
 	}
 }
 
@@ -236,7 +236,7 @@ func (m *OS) keepSwitchFrames(host string, sessions []string) {
 	}
 	fs.listed[host] = listed
 	if m.keepsSwitchFrames() {
-		go framecache.KeepSessions(host, sessions)
+		go framecache.KeepSessions(framecache.Dir(), host, sessions)
 	}
 }
 
@@ -268,16 +268,16 @@ func (m *OS) keepSwitchFrameHosts() {
 	}
 	fs.hosts = hosts
 	if m.keepsSwitchFrames() {
-		go framecache.KeepHosts(hosts)
+		go framecache.KeepHosts(framecache.Dir(), hosts)
 	}
 }
 
 const switchFrameMagic = "tuios-frame 1"
 
-func saveSwitchFrame(key string, f *switchFrame) {
+func saveSwitchFrame(dir, key string, f *switchFrame) {
 	head := fmt.Sprintf("%s %d %d %d %d %d %d %d %s\n%s\n", switchFrameMagic, f.x, f.y, f.w, f.h, f.rw, f.rh, f.at.Unix(), strings.Join(f.panes, ","), key)
 	host, name, _ := strings.Cut(key, "\x00")
-	framecache.Save(host, name, []byte(head+f.text), func() bool { return !f.gone.Load() })
+	framecache.Save(dir, host, name, []byte(head+f.text), func() bool { return !f.gone.Load() })
 }
 
 func loadSwitchFrame(key string) *switchFrame {

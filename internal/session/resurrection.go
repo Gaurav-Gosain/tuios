@@ -181,7 +181,7 @@ func CleanResurrectionDir() {
 
 	cleanOrphanHistory()
 	if names, err := ListResurrectableSessions(); err == nil {
-		framecache.KeepSessions(federation.LocalHostName, names)
+		framecache.KeepSessions(framecache.Dir(), federation.LocalHostName, names)
 	}
 
 	for _, d := range []string{

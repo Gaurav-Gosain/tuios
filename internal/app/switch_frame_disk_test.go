@@ -63,7 +63,7 @@ func TestNoScreenIsSavedWithHistoryOff(t *testing.T) {
 	if f == nil || !m.switchFrameFits(f) {
 		t.Fatal("the screen is not in memory, so a switch back does not draw it at once")
 	}
-	saveSwitchFrame(key, f)
+	saveSwitchFrame(framecache.Dir(), key, f)
 	if _, err := os.Stat(framecache.Dir()); !os.IsNotExist(err) {
 		t.Fatalf("a screen was saved with the setting off: %v", err)
 	}
@@ -79,7 +79,7 @@ func TestScreenGoesWithItsSession(t *testing.T) {
 			m.switchFrames.byKey = map[string]*switchFrame{}
 		}
 		m.switchFrames.byKey[switchFrameKey(host, name)] = f
-		saveSwitchFrame(switchFrameKey(host, name), f)
+		saveSwitchFrame(framecache.Dir(), switchFrameKey(host, name), f)
 		if !onDisk(host, name) {
 			t.Fatalf("no screen was saved for %s on %s", name, host)
 		}
@@ -110,7 +110,7 @@ func TestScreenGoesWithItsSession(t *testing.T) {
 			t.Errorf("the screen %q is still in memory", key)
 		}
 	}
-	saveSwitchFrame(switchFrameKey("build", "ended"), ended)
+	saveSwitchFrame(framecache.Dir(), switchFrameKey("build", "ended"), ended)
 	if onDisk("build", "ended") {
 		t.Error("a save that was late wrote the screen of an ended session again")
 	}
