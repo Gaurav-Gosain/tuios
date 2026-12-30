@@ -132,3 +132,32 @@ func BlankSixelCell(c *uv.Cell) bool {
 	c.Style.Bg = bg
 	return true
 }
+
+// NoteImageIDs adds to ids the id of every sixel image that has a cell on the
+// screen, and on the main screen too while the alternate one is up. It decodes
+// only the marker cells.
+func (e *Emulator) NoteImageIDs(ids map[uint32]bool) {
+	e.scr.buf.noteImageIDs(ids)
+	if e.IsAltScreen() {
+		e.scrs[0].buf.noteImageIDs(ids)
+	}
+}
+
+func (g *grid) noteImageIDs(ids map[uint32]bool) {
+	g.readMu.Lock()
+	defer g.readMu.Unlock()
+	for y := range g.rows {
+		if !g.rows[y].live {
+			continue
+		}
+		cells := g.rows[y].cells
+		for _, c := range cells[:min(len(cells), g.width)] {
+			if c.flags&cellGrapheme == 0 {
+				continue
+			}
+			if id, _, _, ok := ParseSixelMarker(g.tab.clusters[c.r]); ok {
+				ids[id] = true
+			}
+		}
+	}
+}

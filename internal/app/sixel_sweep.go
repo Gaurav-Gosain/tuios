@@ -82,6 +82,10 @@ func sixelRefs(w *terminal.Window) map[uint32]bool {
 }
 
 func screenImageIDs(term vt.Terminal, refs map[uint32]bool) map[uint32]bool {
+	if s, ok := term.(interface{ NoteImageIDs(ids map[uint32]bool) }); ok {
+		s.NoteImageIDs(refs)
+		return refs
+	}
 	alt := term.IsAltScreen()
 	ci, _ := term.(cellIntoGrid)
 	mci, _ := term.(mainCellIntoGrid)

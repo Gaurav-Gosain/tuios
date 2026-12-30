@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"io"
+	"slices"
 	"sync"
 	"time"
 
@@ -69,6 +70,7 @@ type SixelPassthrough struct {
 
 	nextID   uint32
 	images   map[uint32]*sixelEntry
+	order    []sixelTurn
 	byWindow map[string]int
 
 	frame     sixelFrameState
@@ -249,8 +251,7 @@ func (sp *SixelPassthrough) Register(windowID string, cmd *vt.SixelCommand, view
 	sp.frame.seq++
 	e.seq = sp.frame.seq
 	e.born = time.Now()
-	sp.images[id] = e
-	sp.byWindow[windowID] += e.bytes
+	sp.holdLocked(id, e)
 	sp.evictLocked(windowID, kept)
 	if e.sym != nil && e.sym.waiting {
 		sp.wakeWhenBudgetLocked(windowID)
@@ -300,8 +301,7 @@ func (sp *SixelPassthrough) RegisterImage(windowID string, img *vt.SixelImage, c
 	sp.frame.seq++
 	e.seq = sp.frame.seq
 	e.born = time.Now()
-	sp.images[id] = e
-	sp.byWindow[windowID] += e.bytes
+	sp.holdLocked(id, e)
 	sp.evictLocked(windowID, kept)
 	if e.sym != nil && e.sym.waiting {
 		sp.wakeWhenBudgetLocked(windowID)
@@ -352,24 +352,45 @@ func (sp *SixelPassthrough) screenIfOver(windowID string, size int, onScreen fun
 func (sp *SixelPassthrough) evictLocked(windowID string, kept map[uint32]bool) {
 	for sp.byWindow[windowID] > sixelWindowBudget || len(sp.images) > sixelMaxImages {
 		overCount := len(sp.images) > sixelMaxImages
-		var victim uint32
-		var oldest uint64
-		for id, e := range sp.images {
-			if !overCount && e.windowID != windowID {
-				continue
-			}
-			if sp.frame.visible[id] || sp.frame.drawn[id] || kept[id] {
-				continue
-			}
-			if victim == 0 || e.seq < oldest {
-				victim, oldest = id, e.seq
-			}
-		}
+		victim := sp.oldestLocked(func(id uint32, e *sixelEntry) bool {
+			return (overCount || e.windowID == windowID) && !sp.frame.visible[id] && !sp.frame.drawn[id] && !kept[id]
+		})
 		if victim == 0 {
 			return
 		}
 		sp.dropLocked(victim)
 	}
+}
+
+type sixelTurn struct {
+	id  uint32
+	seq uint64
+}
+
+func (sp *SixelPassthrough) goneLocked(t sixelTurn) bool {
+	e := sp.images[t.id]
+	return e == nil || e.seq != t.seq
+}
+
+func (sp *SixelPassthrough) holdLocked(id uint32, e *sixelEntry) {
+	sp.images[id] = e
+	sp.byWindow[e.windowID] += e.bytes
+	sp.order = append(sp.order, sixelTurn{id: id, seq: e.seq})
+	if len(sp.order) > 2*len(sp.images)+16 {
+		sp.order = slices.DeleteFunc(sp.order, sp.goneLocked)
+	}
+}
+
+func (sp *SixelPassthrough) oldestLocked(ok func(id uint32, e *sixelEntry) bool) uint32 {
+	for len(sp.order) > 0 && sp.goneLocked(sp.order[0]) {
+		sp.order = sp.order[1:]
+	}
+	for _, t := range sp.order {
+		if !sp.goneLocked(t) && ok(t.id, sp.images[t.id]) {
+			return t.id
+		}
+	}
+	return 0
 }
 
 func (sp *SixelPassthrough) dropLocked(id uint32) {

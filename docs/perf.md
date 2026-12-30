@@ -7920,3 +7920,31 @@ compares the rows with `uv.Line.Render`.
 go test ./internal/session -run '^$' -bench CaptureLast50 -benchmem
 (cd vt && go test . -run '^$' -bench ScrollbackStyled -benchmem)
 ```
+
+## 2026-12 a picture costs the same however many came before
+
+With a full history, each kitty or sixel picture made the daemon copy its
+record of every kept picture, and each sixel picture also built a map of all
+their ids. The client looked through up to 4,096 pictures to find the oldest
+one to drop, and decoded every cell of the screen to see which ones show.
+
+The daemon now drops old records from the front of the list and checks one
+id. The client keeps the pictures in the order they came, and
+`Emulator.NoteImageIDs` reads only the cells that hold a picture.
+
+| | before | after |
+|---|---|---|
+| `BenchmarkSixelInAFullHistory` (daemon) | 0.93 to 2.7 ms, 1.1 MB | 0.06 to 0.10 ms, 1.1 KB |
+| `BenchmarkEvictAtTheImageCap` (client) | 126 to 187 us | 0.3 to 1.7 us |
+| Daemon CPU per MB of 4x4 kitty pictures | 20,000 to 22,000 ms | 330 to 370 ms |
+| Client CPU per MB of 4x4 kitty pictures | 13,600 to 14,300 ms | 1,170 to 1,200 ms |
+| Daemon CPU per MB of 40x12 sixel pictures | 3,800 to 5,400 ms | 630 to 770 ms |
+| Client CPU per MB of 40x12 sixel pictures | 3,500 to 4,200 ms | 1,230 to 1,270 ms |
+
+The last four rows are two alternating pairs with a full history of 10,000
+rows. A pane that shows few pictures sees no change.
+
+```sh
+go test ./internal/session -run '^$' -bench SixelInAFullHistory -benchmem
+go test ./internal/app -run '^$' -bench EvictAtTheImageCap
+```

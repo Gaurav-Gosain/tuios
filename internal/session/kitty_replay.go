@@ -12,8 +12,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
-
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
 )
@@ -24,6 +22,7 @@ const (
 	kittyReplayReadRate   = 16 << 20
 	kittyReplayReadBurst  = 32 << 20
 	maxKittyReplayBoxes   = 1024
+	kittyReplayMoveStart  = 64
 )
 
 // SixelReplay is one sixel image a client registers again when it restores a
@@ -403,16 +402,35 @@ func (l *kittyReplayLog) dropFirst() {
 
 func (l *kittyReplayLog) drop(match func(*kittyReplayEntry) bool) {
 	freed := 0
-	l.Entries = sortx.DeleteFunc(l.Entries, func(e kittyReplayEntry) bool {
-		if match(&e) {
-			freed += len(e.Body)
-			if e.Sixel != 0 {
-				l.sixels--
-			}
-			return true
+	matched := func(e *kittyReplayEntry) bool {
+		if !match(e) {
+			return false
 		}
-		return false
-	})
+		freed += len(e.Body)
+		if e.Sixel != 0 {
+			l.sixels--
+		}
+		return true
+	}
+	entries, head, n := l.Entries, 0, 0
+	for head < len(entries) && matched(&entries[head]) {
+		head++
+	}
+	if len(entries)-head >= kittyReplayMoveStart {
+		clear(entries[:head])
+		entries, head = entries[head:], 0
+	}
+	for i := head; i < len(entries); i++ {
+		if matched(&entries[i]) {
+			continue
+		}
+		if n != i {
+			entries[n] = entries[i]
+		}
+		n++
+	}
+	clear(entries[n:])
+	l.Entries = entries[:n]
 	if freed == 0 {
 		return
 	}
@@ -606,20 +624,7 @@ func (l *kittyReplayLog) noteSixelLocked(cmd *vt.SixelCommand, at kittyReplayPos
 	if n > kittyReplayPaneBytes || !l.spend(int64(n)) {
 		return 0
 	}
-	used := make(map[uint32]bool, l.sixels)
-	for _, e := range l.Entries {
-		if e.Sixel != 0 {
-			used[e.Sixel] = true
-		}
-	}
-	var id uint32
-	for range vt.SixelMaxID {
-		l.SixelID = l.SixelID%vt.SixelMaxID + 1
-		if !used[l.SixelID] {
-			id = l.SixelID
-			break
-		}
-	}
+	id := l.nextSixelID()
 	if id == 0 {
 		return 0
 	}
@@ -629,6 +634,32 @@ func (l *kittyReplayLog) noteSixelLocked(cmd *vt.SixelCommand, at kittyReplayPos
 	l.sixels++
 	l.Marked = true
 	return id
+}
+
+func (l *kittyReplayLog) nextSixelID() uint32 {
+	next := l.SixelID%vt.SixelMaxID + 1
+	taken := false
+	for i := range l.Entries {
+		if l.Entries[i].Sixel == next {
+			taken = true
+			break
+		}
+	}
+	if !taken {
+		l.SixelID = next
+		return next
+	}
+	used := make(map[uint32]bool, l.sixels)
+	for i := range l.Entries {
+		used[l.Entries[i].Sixel] = true
+	}
+	for range vt.SixelMaxID {
+		l.SixelID = l.SixelID%vt.SixelMaxID + 1
+		if !used[l.SixelID] {
+			return l.SixelID
+		}
+	}
+	return 0
 }
 
 func (l *kittyReplayLog) markedSixels() bool {
