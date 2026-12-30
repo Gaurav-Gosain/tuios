@@ -47,6 +47,8 @@ type Options struct {
 	ReviewCount ui.Reader[int]
 	// ShowWorkspaceMaps enables Folio workspace layout maps under Sessions.
 	ShowWorkspaceMaps bool
+	// Metrics supplies CPU and memory curves shown above the sidebar footer.
+	Metrics ui.Reader[MetricsSample]
 	// NewSession starts a session. Nil starts one with the store, after
 	// the shown session.
 	NewSession func()
@@ -109,26 +111,26 @@ func shortHost() string {
 
 var (
 	column    = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-	search    = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8), s.BorderWidth(1), s.NoShrink(true), s.Margin(0, 0, 10, 0))
-	searchTxt = s.Of(s.FontSize(13), s.Grow(1), s.SingleLine(true))
-	keyHint   = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.SingleLine(true), s.NoShrink(true))
-	nav       = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(8), s.NoShrink(true))
-	navIcon   = s.Of(s.Width(16), s.Height(16), s.NoShrink(true))
-	navText   = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true))
-	badge     = s.Of(s.MinWidth(20), s.Height(20), s.Padding(0, 6), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.FontSize(11.5), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
-	section   = s.Of(s.Direction(s.Horizontal), s.Height(24), s.Padding(0, 4, 0, 10), s.Margin(14, 0, 2, 0), s.Align(s.Center), s.NoShrink(true))
-	secText   = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true))
-	iconBtn   = s.Of(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+	search    = s.Of(s.Direction(s.Horizontal), s.Height(35), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.Radius(9), s.BorderWidth(1), s.NoShrink(true), s.Margin(2, 0, 12, 0))
+	searchTxt = s.Of(s.FontSize(13.5), s.Grow(1), s.SingleLine(true))
+	keyHint   = s.Of(s.FontSize(11.5), s.FontWeight(s.Medium), s.SingleLine(true), s.NoShrink(true))
+	nav       = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 12), s.Gap(11), s.Align(s.Center), s.Radius(9), s.NoShrink(true))
+	navIcon   = s.Of(s.Width(17), s.Height(17), s.NoShrink(true))
+	navText   = s.Of(s.FontSize(14), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true))
+	badge     = s.Of(s.MinWidth(22), s.Height(22), s.Padding(0, 7), s.Radius(11), s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
+	section   = s.Of(s.Direction(s.Horizontal), s.Height(26), s.Padding(0, 4, 0, 10), s.Margin(14, 0, 4, 0), s.Align(s.Center), s.NoShrink(true))
+	secText   = s.Of(s.FontSize(12.5), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true))
+	iconBtn   = s.Of(s.Width(26), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
 	btnIcon  = s.Of(s.Width(15), s.Height(15))
-	foot     = s.Of(s.Direction(s.Horizontal), s.Height(40), s.Padding(4, 0, 0, 0), s.Gap(2), s.Align(s.Center), s.NoShrink(true))
-	hairline = s.Of(s.Height(1), s.Margin(0, -8), s.NoShrink(true))
-	machine  = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Radius(8), s.Shrink(1), s.MinWidth(0),
+	foot     = s.Of(s.Direction(s.Horizontal), s.Height(42), s.Padding(4, 0, 0, 0), s.Gap(2), s.Align(s.Center), s.NoShrink(true))
+	hairline = s.Of(s.Height(1), s.Margin(0, -12), s.NoShrink(true))
+	machine  = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Radius(8), s.Shrink(1), s.MinWidth(0),
 		s.Hover(s.Background(s.Palette.SurfacePressed)))
 	dot      = s.Of(s.Width(7), s.Height(7), s.Radius(3.5), s.NoShrink(true))
 	machMore = s.Of(s.FontSize(13), s.SingleLine(true), s.NoShrink(true))
-	machName = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
-	chevron  = s.Of(s.Width(12), s.Height(12), s.NoShrink(true))
+	machName = s.Of(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
+	chevron  = s.Of(s.Width(13), s.Height(13), s.NoShrink(true))
 	hover    = s.Hover(s.Background(s.Palette.SurfacePressed))
 )
 
@@ -138,6 +140,7 @@ func (sb *Sidebar) View(*store.Store) {
 	ui.Column().Style(column).Children(func() {
 		sb.searchRow()
 		sb.sections()
+		sb.metricsSection()
 		ui.Box().Style(hairline, s.Background(theme.Line))
 		if sb.o.Transfers != nil {
 			transfers.Section(sb.o.Transfers)
@@ -149,14 +152,14 @@ func (sb *Sidebar) View(*store.Store) {
 }
 
 func (sb *Sidebar) searchRow() {
-	ui.Row().Style(search, s.Background(theme.Well), s.BorderColor(theme.Line), hover, s.Cursor(s.CursorPointer)).
+	ui.Row().Style(search, s.Background(theme.Raised), s.BorderColor(theme.Line), hover, s.Cursor(s.CursorPointer)).
 		Role(ui.RoleButton).Label(locales.CommonSearch()).
 		OnClick(func() { call(sb.o.Search) }).
 		Children(func() {
-			ui.Icon(searchIcon).Style(navIcon, s.Width(14), s.Height(14), s.TextColor(theme.Text3))
+			ui.Icon(searchIcon).Style(navIcon, s.Width(15), s.Height(15), s.TextColor(theme.Text3))
 			ui.Text(locales.CommonSearch()).Style(searchTxt, s.TextColor(theme.Text3))
 			if k := sb.key("palette.open"); k != "" {
-				ui.Text(k).Style(keyHint, s.TextColor(theme.Text4))
+				ui.Text(k).Style(keyHint, s.TextColor(theme.Text3))
 			}
 		})
 }
@@ -189,7 +192,7 @@ func (sb *Sidebar) agentsRow() {
 	open := sb.o.AgentsOpen
 	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
 		if open != nil && open.Get() {
-			return theme.Sel()
+			return theme.NavActive()
 		}
 		return s.Transparent
 	})).Role(ui.RoleButton).Label(locales.CockpitTitle()).
@@ -201,7 +204,12 @@ func (sb *Sidebar) agentsRow() {
 				}
 				return theme.Text2()
 			}))
-			ui.Text(locales.CockpitTitle()).Style(navText, s.TextColor(theme.Text))
+			ui.Text(locales.CockpitTitle()).Style(navText, s.TextColor(func() s.Color {
+				if open != nil && open.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text()
+			}))
 		})
 }
 

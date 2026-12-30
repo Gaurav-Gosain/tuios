@@ -58,16 +58,16 @@ func Name(w proto.Workspace) string {
 }
 
 var (
-	track    = s.Of(s.Direction(s.Horizontal), s.Height(30), s.Padding(0, 3), s.Gap(2), s.Radius(8), s.Align(s.Center), s.NoShrink(true), s.BorderWidth(1))
-	pill     = s.Of(s.Direction(s.Horizontal), s.Height(24), s.MinWidth(28), s.Padding(0, 9), s.Gap(5), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
-	numLabel = s.Of(s.FontSize(11.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.FontFeatures("tnum"))
-	label    = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.SingleLine(true), s.MaxWidth(96), s.Ellipsis("…"), s.FontFeatures("tnum"))
-	minCount = s.Of(s.FontSize(12), s.SingleLine(true), s.FontFeatures("tnum"))
+	track    = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 4), s.Gap(3), s.Radius(9), s.Align(s.Center), s.NoShrink(true), s.BorderWidth(1))
+	pill     = s.Of(s.Direction(s.Horizontal), s.Height(26), s.MinWidth(30), s.Padding(0, 11), s.Gap(6), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
+	numLabel = s.Of(s.FontSize(12.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.FontFeatures("tnum"))
+	label    = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.MaxWidth(104), s.Ellipsis("…"), s.FontFeatures("tnum"))
+	minCount = s.Of(s.FontSize(12.5), s.SingleLine(true), s.FontFeatures("tnum"))
 	dot      = s.Of(s.Width(6), s.Height(6), s.Radius(3), s.NoShrink(true))
-	add      = s.Of(s.Width(26), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+	add      = s.Of(s.Width(28), s.Height(26), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
-	addIcon = s.Of(s.Width(13), s.Height(13))
-	input   = s.Of(s.Width(96), s.Height(22), s.Padding(0, 6), s.Radius(5), s.FontSize(12), s.FontWeight(s.Medium))
+	addIcon = s.Of(s.Width(14), s.Height(14))
+	input   = s.Of(s.Width(96), s.Height(24), s.Padding(0, 6), s.Radius(5), s.FontSize(13), s.FontWeight(s.Medium))
 )
 
 var plusIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg>`))

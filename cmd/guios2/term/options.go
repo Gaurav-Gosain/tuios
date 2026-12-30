@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	padX = 10
-	padY = 6
+	padX = 22
+	padY = 18
 )
 
 const defaultFamily = "JetBrainsMono Nerd Font Mono, JetBrains Mono, monospace"
@@ -27,7 +27,7 @@ func Font(set settings.Settings) terminal.Font {
 	f := terminal.Font{Family: family, Size: set.FontSize, Weight: set.FontWeight,
 		LineHeight: set.LineHeight, Thicken: set.Thicken}
 	if !set.Ligatures {
-		f.Features = []string{"-calt", "-liga", "-dlig"}
+		f.Features = []string{"-calt", "-liga", "-dlig", "-clig"}
 	}
 	return f
 }

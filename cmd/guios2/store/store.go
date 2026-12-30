@@ -161,7 +161,6 @@ func (st *Store) Apply(s *proto.State) {
 			rec = newSession(ss.ID)
 			st.sessions[ss.ID] = rec
 		}
-		st.applySession(rec, ss)
 		for j := range ss.Panes {
 			p := &ss.Panes[j]
 			seen[p.ID] = true
@@ -173,6 +172,7 @@ func (st *Store) Apply(s *proto.State) {
 			pr.Session = ss.ID
 			applyPane(pr, p)
 		}
+		st.applySession(rec, ss)
 	}
 	st.Sessions.Set(ids)
 	for id := range st.sessions {

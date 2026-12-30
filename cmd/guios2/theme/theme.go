@@ -23,12 +23,14 @@ const DefaultHue = 285
 
 // Palette is one appearance of the tokens.
 type Palette struct {
-	// Base is the window frame, the sidebar and the stage behind the
-	// panes; Pane the terminal panes and panels; Raised dialogs, the
-	// decision bar and popovers; Well inputs and wells inside those.
-	Base, Pane, Raised, Well s.Color
+	// Base is the window frame and stage behind the panes; SidebarBg the
+	// left rail; Pane the terminal panes and panels; PaneHdr and
+	// PaneHdrFocus the pane header tints; SessionCard and NavActive the
+	// violet active sidebar surfaces; Raised and AskCard dialogs and the
+	// question card; Well inputs and tool-call cards.
+	Base, SidebarBg, Pane, PaneHdr, PaneHdrFocus, SessionCard, NavActive, Raised, AskCard, Well s.Color
 	// Fill and Fill2 are key caps and secondary buttons; Sel a selected
-	// row; Line and Line2 hairlines and the focused pane's ring.
+	// row; Line and Line2 hairlines and rings.
 	Fill, Fill2, Sel, Line, Line2 s.Color
 	// Text is names, Text2 descriptions, Text3 meta, Text4 counts only.
 	Text, Text2, Text3, Text4 s.Color
@@ -52,31 +54,40 @@ func fixed(l, c, h, a float32) tok { return tok{l: l, c: c, h: h, a: a} }
 func tint(l, c, dh, a float32) tok { return tok{l: l, c: c, h: dh, a: a, accent: true} }
 
 type spec struct {
-	base, pane, raised, well, fill, fill2, sel, line, line2,
+	base, sidebarBg, pane, paneHdr, paneHdrFocus, sessionCard, navActive, raised, askCard, well,
+	fill, fill2, sel, line, line2,
 	text, text2, text3, text4, accent, accentInk, accentSoft, accentText, focusLine, accentLine,
 	need, needSoft, work, err, errSoft, ok, okSoft, scrim tok
 }
 
 var darkSpec = spec{
-	base: chrome(0.18, 0.019, 1), pane: chrome(0.218, 0.024, 1), raised: chrome(0.258, 0.026, 1), well: chrome(0.198, 0.022, 1),
-	fill: fixed(1, 0, 0, 0.06), fill2: fixed(1, 0, 0, 0.10), sel: fixed(1, 0, 0, 0.075), line: fixed(1, 0, 0, 0.075), line2: fixed(1, 0, 0, 0.13),
-	text: chrome(0.95, 0.006, 1), text2: chrome(0.77, 0.018, 1), text3: chrome(0.63, 0.022, 1), text4: chrome(0.46, 0.022, 1),
-	accent: tint(0.76, 0.12, 0, 1), accentInk: tint(0.2, 0.04, -4, 1), accentSoft: tint(0.76, 0.12, 0, 0.14), accentText: tint(0.82, 0.1, 0, 1),
-	focusLine: tint(0.76, 0.12, 0, 0.72), accentLine: tint(0.76, 0.12, 0, 0.50),
-	need: fixed(0.8, 0.115, 58, 1), needSoft: fixed(0.8, 0.115, 58, 0.14), work: tint(0.76, 0.12, 0, 1),
-	err: fixed(0.7, 0.16, 18, 1), errSoft: fixed(0.7, 0.16, 18, 0.14), ok: fixed(0.8, 0.13, 152, 1), okSoft: fixed(0.8, 0.13, 152, 0.14),
+	base: chrome(0.20, 0.022, 1), sidebarBg: chrome(0.232, 0.026, 1), pane: chrome(0.238, 0.026, 1),
+	paneHdr: chrome(0.278, 0.028, 1), paneHdrFocus: tint(0.302, 0.044, -6, 1),
+	sessionCard: tint(0.295, 0.042, -6, 1), navActive: tint(0.332, 0.052, -6, 1),
+	raised: chrome(0.272, 0.028, 1), askCard: chrome(0.292, 0.032, 1), well: chrome(0.208, 0.024, 1),
+	fill: fixed(1, 0, 0, 0.075), fill2: fixed(1, 0, 0, 0.12), sel: tint(0.308, 0.046, -6, 1),
+	line: fixed(1, 0, 0, 0.095), line2: fixed(1, 0, 0, 0.16),
+	text: chrome(0.96, 0.006, 1), text2: chrome(0.84, 0.018, 1), text3: chrome(0.75, 0.022, 1), text4: chrome(0.705, 0.022, 1),
+	accent: tint(0.79, 0.125, 0, 1), accentInk: tint(0.20, 0.04, -4, 1), accentSoft: tint(0.79, 0.125, 0, 0.17), accentText: tint(0.84, 0.11, 0, 1),
+	focusLine: tint(0.77, 0.135, 0, 0.85), accentLine: tint(0.77, 0.135, 0, 0.58),
+	need: fixed(0.82, 0.115, 58, 1), needSoft: fixed(0.82, 0.115, 58, 0.16), work: tint(0.80, 0.12, 0, 1),
+	err: fixed(0.74, 0.15, 18, 1), errSoft: fixed(0.74, 0.15, 18, 0.15), ok: fixed(0.82, 0.13, 152, 1), okSoft: fixed(0.82, 0.13, 152, 0.15),
 	scrim: chrome(0.1, 0.02, 0.55),
 }
 
 var lightSpec = spec{
-	base: chrome(0.965, 0.006, 1), pane: fixed(1, 0, 0, 1), raised: fixed(1, 0, 0, 1), well: chrome(0.975, 0.005, 1),
-	fill: chrome(0.25, 0.03, 0.05), fill2: chrome(0.25, 0.03, 0.08), sel: fixed(1, 0, 0, 1), line: chrome(0.25, 0.03, 0.09), line2: chrome(0.25, 0.03, 0.15),
-	text: chrome(0.22, 0.02, 1), text2: chrome(0.45, 0.02, 1), text3: chrome(0.54, 0.018, 1), text4: chrome(0.7, 0.015, 1),
-	accent: tint(0.56, 0.17, -4, 1), accentInk: fixed(1, 0, 0, 1), accentSoft: tint(0.56, 0.17, -4, 0.10), accentText: tint(0.5, 0.17, -4, 1),
-	focusLine: tint(0.56, 0.17, -4, 0.80), accentLine: tint(0.56, 0.17, -4, 0.45),
-	need: fixed(0.58, 0.14, 50, 1), needSoft: fixed(0.7, 0.14, 52, 0.14), work: tint(0.56, 0.17, -4, 1),
-	err: fixed(0.58, 0.19, 22, 1), errSoft: fixed(0.58, 0.19, 22, 0.12), ok: fixed(0.6, 0.13, 152, 1), okSoft: fixed(0.6, 0.13, 152, 0.12),
-	scrim: chrome(0.3, 0.03, 0.22),
+	base: chrome(0.948, 0.012, 1), sidebarBg: chrome(0.935, 0.015, 1), pane: fixed(1, 0, 0, 1),
+	paneHdr: chrome(0.976, 0.007, 1), paneHdrFocus: tint(0.955, 0.024, -4, 1),
+	sessionCard: fixed(1, 0, 0, 1), navActive: tint(0.915, 0.036, -4, 1),
+	raised: fixed(1, 0, 0, 1), askCard: chrome(0.968, 0.012, 1), well: chrome(0.962, 0.010, 1),
+	fill: chrome(0.25, 0.03, 0.055), fill2: chrome(0.25, 0.03, 0.095), sel: tint(0.945, 0.028, -4, 1),
+	line: chrome(0.25, 0.03, 0.10), line2: chrome(0.25, 0.03, 0.17),
+	text: chrome(0.22, 0.022, 1), text2: chrome(0.38, 0.024, 1), text3: chrome(0.45, 0.024, 1), text4: chrome(0.48, 0.024, 1),
+	accent: tint(0.48, 0.18, -4, 1), accentInk: fixed(1, 0, 0, 1), accentSoft: tint(0.52, 0.17, -4, 0.13), accentText: tint(0.45, 0.18, -4, 1),
+	focusLine: tint(0.54, 0.17, -4, 0.85), accentLine: tint(0.52, 0.17, -4, 0.50),
+	need: fixed(0.48, 0.145, 48, 1), needSoft: fixed(0.70, 0.14, 52, 0.16), work: tint(0.46, 0.18, -4, 1),
+	err: fixed(0.49, 0.18, 22, 1), errSoft: fixed(0.58, 0.18, 22, 0.13), ok: fixed(0.46, 0.13, 152, 1), okSoft: fixed(0.60, 0.13, 152, 0.13),
+	scrim: chrome(0.25, 0.03, 0.24),
 }
 
 func (t tok) color(hue, accent float32) s.Color {
@@ -96,7 +107,10 @@ func (t tok) color(hue, accent float32) s.Color {
 
 func (sp *spec) palette(hue, accent float32) Palette {
 	return Palette{
-		Base: sp.base.color(hue, accent), Pane: sp.pane.color(hue, accent), Raised: sp.raised.color(hue, accent), Well: sp.well.color(hue, accent),
+		Base: sp.base.color(hue, accent), SidebarBg: sp.sidebarBg.color(hue, accent), Pane: sp.pane.color(hue, accent),
+		PaneHdr: sp.paneHdr.color(hue, accent), PaneHdrFocus: sp.paneHdrFocus.color(hue, accent),
+		SessionCard: sp.sessionCard.color(hue, accent), NavActive: sp.navActive.color(hue, accent),
+		Raised: sp.raised.color(hue, accent), AskCard: sp.askCard.color(hue, accent), Well: sp.well.color(hue, accent),
 		Fill: sp.fill.color(hue, accent), Fill2: sp.fill2.color(hue, accent), Sel: sp.sel.color(hue, accent), Line: sp.line.color(hue, accent), Line2: sp.line2.color(hue, accent),
 		Text: sp.text.color(hue, accent), Text2: sp.text2.color(hue, accent), Text3: sp.text3.color(hue, accent), Text4: sp.text4.color(hue, accent),
 		Accent: sp.accent.color(hue, accent), AccentInk: sp.accentInk.color(hue, accent), AccentSoft: sp.accentSoft.color(hue, accent), AccentText: sp.accentText.color(hue, accent),
@@ -215,40 +229,47 @@ func token(pick func(*Palette) s.Color) func() s.Color {
 
 // Tokens for style attributes. Each follows the appearance and the hue.
 var (
-	Base       = token(func(p *Palette) s.Color { return p.Base })
-	Pane       = token(func(p *Palette) s.Color { return p.Pane })
-	Raised     = token(func(p *Palette) s.Color { return p.Raised })
-	Well       = token(func(p *Palette) s.Color { return p.Well })
-	Fill       = token(func(p *Palette) s.Color { return p.Fill })
-	Fill2      = token(func(p *Palette) s.Color { return p.Fill2 })
-	Sel        = token(func(p *Palette) s.Color { return p.Sel })
-	Line       = token(func(p *Palette) s.Color { return p.Line })
-	Line2      = token(func(p *Palette) s.Color { return p.Line2 })
-	Text       = token(func(p *Palette) s.Color { return p.Text })
-	Text2      = token(func(p *Palette) s.Color { return p.Text2 })
-	Text3      = token(func(p *Palette) s.Color { return p.Text3 })
-	Text4      = token(func(p *Palette) s.Color { return p.Text4 })
-	Accent     = token(func(p *Palette) s.Color { return p.Accent })
-	AccentInk  = token(func(p *Palette) s.Color { return p.AccentInk })
-	AccentSoft = token(func(p *Palette) s.Color { return p.AccentSoft })
-	AccentText = token(func(p *Palette) s.Color { return p.AccentText })
-	FocusLine  = token(func(p *Palette) s.Color { return p.FocusLine })
-	AccentLine = token(func(p *Palette) s.Color { return p.AccentLine })
-	Need       = token(func(p *Palette) s.Color { return p.Need })
-	NeedSoft   = token(func(p *Palette) s.Color { return p.NeedSoft })
-	Work       = token(func(p *Palette) s.Color { return p.Work })
-	Err        = token(func(p *Palette) s.Color { return p.Err })
-	ErrSoft    = token(func(p *Palette) s.Color { return p.ErrSoft })
-	Ok         = token(func(p *Palette) s.Color { return p.Ok })
-	OkSoft     = token(func(p *Palette) s.Color { return p.OkSoft })
-	Scrim      = token(func(p *Palette) s.Color { return p.Scrim })
+	Base         = token(func(p *Palette) s.Color { return p.Base })
+	SidebarBg    = token(func(p *Palette) s.Color { return p.SidebarBg })
+	Pane         = token(func(p *Palette) s.Color { return p.Pane })
+	PaneHdr      = token(func(p *Palette) s.Color { return p.PaneHdr })
+	PaneHdrFocus = token(func(p *Palette) s.Color { return p.PaneHdrFocus })
+	SessionCard  = token(func(p *Palette) s.Color { return p.SessionCard })
+	NavActive    = token(func(p *Palette) s.Color { return p.NavActive })
+	Raised       = token(func(p *Palette) s.Color { return p.Raised })
+	AskCard      = token(func(p *Palette) s.Color { return p.AskCard })
+	Well         = token(func(p *Palette) s.Color { return p.Well })
+	Fill         = token(func(p *Palette) s.Color { return p.Fill })
+	Fill2        = token(func(p *Palette) s.Color { return p.Fill2 })
+	Sel          = token(func(p *Palette) s.Color { return p.Sel })
+	Line         = token(func(p *Palette) s.Color { return p.Line })
+	Line2        = token(func(p *Palette) s.Color { return p.Line2 })
+	Text         = token(func(p *Palette) s.Color { return p.Text })
+	Text2        = token(func(p *Palette) s.Color { return p.Text2 })
+	Text3        = token(func(p *Palette) s.Color { return p.Text3 })
+	Text4        = token(func(p *Palette) s.Color { return p.Text4 })
+	Accent       = token(func(p *Palette) s.Color { return p.Accent })
+	AccentInk    = token(func(p *Palette) s.Color { return p.AccentInk })
+	AccentSoft   = token(func(p *Palette) s.Color { return p.AccentSoft })
+	AccentText   = token(func(p *Palette) s.Color { return p.AccentText })
+	FocusLine    = token(func(p *Palette) s.Color { return p.FocusLine })
+	AccentLine   = token(func(p *Palette) s.Color { return p.AccentLine })
+	Need         = token(func(p *Palette) s.Color { return p.Need })
+	NeedSoft     = token(func(p *Palette) s.Color { return p.NeedSoft })
+	Work         = token(func(p *Palette) s.Color { return p.Work })
+	Err          = token(func(p *Palette) s.Color { return p.Err })
+	ErrSoft      = token(func(p *Palette) s.Color { return p.ErrSoft })
+	Ok           = token(func(p *Palette) s.Color { return p.Ok })
+	OkSoft       = token(func(p *Palette) s.Color { return p.OkSoft })
+	Scrim        = token(func(p *Palette) s.Color { return p.Scrim })
 )
 
-// Sizes of the Iris Dusk layout, in DIPs.
+// Sizes of the Iris Dusk layout, measured from ref-iris-*.png (in DIPs).
 const (
 	SidebarWidth = 252
-	TopBar       = 48
-	PaneGap      = 8
-	PaneRadius   = 10
-	PaneHeader   = 36
+	TopBar       = 58
+	PaneGap      = 12
+	PaneOuter    = 12
+	PaneRadius   = 12
+	PaneHeader   = 42
 )

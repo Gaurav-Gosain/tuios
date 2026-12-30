@@ -4,6 +4,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/roles"
 )
 
@@ -18,7 +19,16 @@ func themeOf(id string, dark bool) *terminal.Theme {
 	if !ok {
 		t, _, _ = roles.Tilly(dark)
 	}
-	th := &terminal.Theme{Foreground: color(t.Foreground), Background: color(t.Background), Cursor: color(t.Cursor),
+	bg := color(t.Background)
+	if !ok {
+		lp, dp := theme.Palettes(theme.DefaultHue)
+		if dark {
+			bg = dp.Pane
+		} else {
+			bg = lp.Pane
+		}
+	}
+	th := &terminal.Theme{Foreground: color(t.Foreground), Background: bg, Cursor: color(t.Cursor),
 		CursorText: color(t.CursorText), Selection: color(t.Selection), SelectionText: color(t.SelectionText)}
 	for i, c := range t.Palette {
 		th.Palette[i] = color(c)

@@ -30,10 +30,10 @@ var (
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
 	addIcon  = s.Of(s.Width(13), s.Height(13))
 	rowBox   = s.Of(s.Width(s.Fill), s.Padding(0, 0, 4, 0))
-	row      = s.Of(s.Direction(s.Horizontal), s.Height(28), s.Padding(0, 8, 0, 10), s.Gap(8), s.Align(s.Center), s.Radius(6), s.Cursor(s.CursorDefault))
+	row      = s.Of(s.Direction(s.Horizontal), s.Height(30), s.Padding(0, 8, 0, 10), s.Gap(8), s.Align(s.Center), s.Radius(7), s.Cursor(s.CursorDefault))
 	dot      = s.Of(s.Width(7), s.Height(7), s.Radius(3.5), s.NoShrink(true))
-	name     = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0), s.Grow(1))
-	side     = s.Of(s.FontSize(11.5), s.SingleLine(true), s.NoShrink(true), s.FontFeatures("tnum"))
+	name     = s.Of(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0), s.Grow(1))
+	side     = s.Of(s.FontSize(12), s.SingleLine(true), s.NoShrink(true), s.FontFeatures("tnum"))
 	detail   = s.Of(s.Width(s.Fill), s.Padding(0, 8, 0, 25), s.Gap(6))
 	note     = s.Of(s.FontSize(11.5), s.LineHeight(1.35), s.Width(s.Fill), s.MaxLines(2), s.Ellipsis("…"))
 	fixes    = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Wrap(true))
@@ -102,14 +102,14 @@ func machineRow(m *Model, o Options, host string, ask *ui.Signal[pending]) {
 				ui.Text(host).Style(name, s.TextColor(theme.Text))
 				ui.Text(func() string {
 					r := rep.Get()
-					if busy.Get() == "" && r.Status == client.HostUp && r.LoadKnown() {
-						return locales.HostLoadLabel(fmt.Sprintf("%.1f", r.Load1))
+					if busy.Get() == "" && r.Status == client.HostUp {
+						return "Connected"
 					}
 					return statusWord(r, busy.Get())
 				}).Style(side, s.TextColor(func() s.Color {
 					r := rep.Get()
-					if busy.Get() == "" && r.Status == client.HostUp && r.LoadKnown() {
-						return loadColor(r)
+					if busy.Get() == "" && r.Status == client.HostUp {
+						return theme.Text3()
 					}
 					return dotColor(r, busy.Get())
 				}))

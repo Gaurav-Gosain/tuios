@@ -4,6 +4,7 @@ package shell
 
 import (
 	"strconv"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -31,6 +32,10 @@ type Options struct {
 	// StageActions adds quick split, equalize and new-pane actions in the
 	// right side of the top bar when a session is selected.
 	StageActions bool
+	// ShowTrafficLights renders the three macOS window buttons in the top-left
+	// of the sidebar for headless macOS previews. Native macOS windows draw
+	// their own controls and leave this false.
+	ShowTrafficLights bool
 }
 
 // Shell is the state of the window's chrome.
@@ -48,25 +53,36 @@ func New(st *store.Store, o Options) *Shell {
 
 var (
 	root      = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill))
-	sidebar   = s.Of(s.Width(theme.SidebarWidth), s.Height(s.Fill), s.NoShrink(true), s.Padding(0, 10, 8, 10), s.Gap(2), s.BorderWidth(0, 1, 0, 0))
-	main      = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0))
-	topBar    = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 14, 0, 14), s.Gap(10), s.Align(s.Center), s.NoShrink(true))
-	nameText  = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true))
-	metaText  = s.Of(s.FontSize(12.5), s.SingleLine(true))
-	branchBox = s.Of(s.Direction(s.Horizontal), s.Gap(5), s.Align(s.Center), s.NoShrink(true))
-	branchIc  = s.Of(s.Width(13), s.Height(13), s.NoShrink(true))
-	segments  = s.Of(s.Direction(s.Horizontal), s.Padding(3), s.Gap(2), s.Radius(8))
-	segment   = s.Of(s.Width(28), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium))
-	label     = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.Padding(16, 10, 6, 10))
-	row       = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8))
-	rowName   = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
-	rowMeta   = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(1))
-	rowCount  = s.Of(s.FontSize(12), s.Grow(1), s.TextAlign(s.End))
+	sidebar   = s.Of(s.Width(theme.SidebarWidth), s.Height(s.Fill), s.NoShrink(true), s.Padding(0, 12, 10, 12), s.Gap(2), s.BorderWidth(0, 1, 0, 0))
+	main      = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
+	modeLayer = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill),
+		ui.Animate(&ui.Transition{
+			Animation:    ui.Animation{Duration: 170 * time.Millisecond, Ease: ui.EaseOut},
+			ExitDuration: 130 * time.Millisecond,
+			Opacity:      true,
+			Pose:         true,
+		}),
+		s.Enter(s.Opacity(0), s.Y(12), s.Scale(0.99)),
+		s.Exit(s.Opacity(0), s.Y(8)))
+	topBar    = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16, 0, 16), s.Gap(12), s.Align(s.Center), s.NoShrink(true))
+	nameText  = s.Of(s.FontSize(15.5), s.FontWeight(s.Semibold), s.SingleLine(true))
+	metaText  = s.Of(s.FontSize(13.5), s.SingleLine(true))
+	branchBox = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.NoShrink(true))
+	branchIc  = s.Of(s.Width(14), s.Height(14), s.NoShrink(true))
+	segments  = s.Of(s.Direction(s.Horizontal), s.Padding(3), s.Gap(2), s.Radius(9))
+	segment   = s.Of(s.Width(30), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13), s.FontWeight(s.Medium))
+	label     = s.Of(s.FontSize(12.5), s.FontWeight(s.Medium), s.Padding(16, 10, 6, 10))
+	row       = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8))
+	rowName   = s.Of(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
+	rowMeta   = s.Of(s.FontSize(12.5), s.SingleLine(true), s.Shrink(1))
+	rowCount  = s.Of(s.FontSize(12.5), s.Grow(1), s.TextAlign(s.End))
 	head      = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Align(s.Center), s.NoShrink(true))
-	topBtn    = s.Of(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
+	lightsRow = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.PaddingStart(8), s.Align(s.Center), s.NoShrink(true))
+	lightDot  = s.Of(s.Width(12), s.Height(12), s.Radius(6), s.NoShrink(true))
+	topBtn    = s.Of(s.Width(30), s.Height(30), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
-	topBtnIc = s.Of(s.Width(15), s.Height(15))
-	banner   = s.Of(s.Padding(8, 16), s.FontSize(12))
+	topBtnIc = s.Of(s.Width(16), s.Height(16))
+	banner   = s.Of(s.Padding(8, 16), s.FontSize(13))
 )
 
 var (
@@ -95,8 +111,20 @@ func (sh *Shell) View() {
 	ui.Shortcut(ui.Cmd, ui.KeyB, func() { sh.SidebarShown.Set(!sh.SidebarShown.Peek()) })
 	ui.Row().Style(root).Children(func() {
 		ui.Show(sh.SidebarShown, func() {
-			ui.Column().Style(sidebar, s.BorderColor(theme.Line)).Children(func() {
-				ui.Row().Style(head, s.PaddingStart(func() float32 { return bar.Get().Left })).DragWindow().Children(func() {
+			ui.Column().Style(sidebar, s.Background(theme.SidebarBg), s.BorderColor(theme.Line)).Children(func() {
+				ui.Row().Style(head, s.PaddingStart(func() float32 {
+					if sh.opts.ShowTrafficLights {
+						return 0
+					}
+					return bar.Get().Left
+				})).DragWindow().Children(func() {
+					if sh.opts.ShowTrafficLights {
+						ui.Row().Style(lightsRow).Children(func() {
+							ui.Box().Style(lightDot, s.Background(s.Hex("#ee615e")))
+							ui.Box().Style(lightDot, s.Background(s.Hex("#edb23c")))
+							ui.Box().Style(lightDot, s.Background(s.Hex("#31c154")))
+						})
+					}
 					ui.Box().Style(s.Grow(1))
 					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Hide sidebar").
 						OnClick(func() { sh.SidebarShown.Set(false) }).
@@ -111,19 +139,24 @@ func (sh *Shell) View() {
 		})
 		ui.Column().Style(main).Children(func() {
 			if sh.opts.ModeActive != nil && sh.opts.ModeView != nil {
+				reduce := func() bool { return c.Preferences().ReduceMotion }
 				ui.Show(sh.opts.ModeActive, func() {
-					if sh.opts.ModeTopBar != nil {
-						sh.opts.ModeTopBar()
-					} else {
-						sh.topBar()
-					}
-					sh.opts.ModeView()
-				}, func() {
-					sh.topBar()
-					ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
-						ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
+					ui.Column().Style(modeLayer, s.Background(theme.Base), s.When(reduce, ui.Animate(nil))).Children(func() {
+						if sh.opts.ModeTopBar != nil {
+							sh.opts.ModeTopBar()
+						} else {
+							sh.topBar()
+						}
+						sh.opts.ModeView()
 					})
-					stage(sh.Store, stageSize, sh.opts.Empty)
+				}, func() {
+					ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						sh.topBar()
+						ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
+							ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
+						})
+						stage(sh.Store, stageSize, sh.opts.Empty)
+					})
 				})
 			} else {
 				sh.topBar()

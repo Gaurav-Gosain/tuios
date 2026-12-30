@@ -38,64 +38,68 @@ var (
 	icMail      = iconSVG(`<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>`)
 	icServer    = iconSVG(`<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><line x1="6" x2="6.01" y1="6" y2="6"/><line x1="6" x2="6.01" y1="18" y2="18"/>`)
 	icBranch    = iconSVG(`<line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>`)
+	icFilter    = iconSVG(`<line x1="4" x2="14" y1="7" y2="7"/><line x1="18" x2="20" y1="7" y2="7"/><circle cx="16" cy="7" r="2"/><line x1="4" x2="8" y1="17" y2="17"/><line x1="12" x2="20" y1="17" y2="17"/><circle cx="10" cy="17" r="2"/>`)
 )
 
 var (
-	topBarSt     = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 14), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
-	crumbBtn     = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.Padding(4, 8), s.Radius(6), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfacePressed)))
-	stageWrap    = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 8, 8), s.Gap(8), s.MinHeight(0))
-	listPane     = s.Of(s.Width(312), s.Height(s.Fill), s.NoShrink(true), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
+	topBarSt     = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
+	crumbBtn     = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.Padding(5, 10), s.Radius(7), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfacePressed)))
+	stageWrap    = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12, 12, 12), s.Gap(12), s.MinHeight(0))
+	listPane     = s.Of(s.Width(316), s.Height(s.Fill), s.NoShrink(true), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
 	detailPane   = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
-	listHead     = s.Of(s.Direction(s.Horizontal), s.Padding(14, 14, 10, 14), s.Align(s.Center), s.NoShrink(true))
-	listTitle    = s.Of(s.FontSize(16), s.FontWeight(s.Semibold), s.Grow(1))
-	newBtn       = s.Of(s.Direction(s.Horizontal), s.Height(28), s.Padding(0, 10), s.Gap(5), s.Radius(7), s.BorderWidth(1), s.Align(s.Center), s.FontSize(12), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer))
-	searchWrap   = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Margin(0, 14, 10, 14), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8), s.BorderWidth(1), s.NoShrink(true))
-	searchIn     = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(12.5))
-	groupHead    = s.Of(s.Direction(s.Horizontal), s.Padding(10, 14, 4, 14), s.Align(s.Center))
-	groupTitle   = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.Grow(1))
-	groupCount   = s.Of(s.FontSize(11.5), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
-	agentCard    = s.Of(s.Direction(s.Horizontal), s.Margin(2, 10), s.Padding(10, 10), s.Gap(10), s.Radius(10), s.BorderWidth(1), s.Align(s.Start), s.Cursor(s.CursorPointer))
-	agentTile    = s.Of(s.Width(30), s.Height(30), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
-	agentInfo    = s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))
+	listHead     = s.Of(s.Direction(s.Horizontal), s.Padding(16, 16, 12, 16), s.Align(s.Center), s.NoShrink(true))
+	listTitle    = s.Of(s.FontSize(17.5), s.FontWeight(s.Semibold), s.Grow(1))
+	newBtn       = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 12), s.Gap(6), s.Radius(8), s.BorderWidth(1), s.Align(s.Center), s.FontSize(13), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer))
+	searchRow    = s.Of(s.Direction(s.Horizontal), s.Margin(0, 16, 12, 16), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
+	searchWrap   = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(34), s.Padding(0, 11), s.Gap(8), s.Align(s.Center), s.Radius(9), s.BorderWidth(1))
+	filterBtn    = s.Of(s.Width(34), s.Height(34), s.Radius(9), s.BorderWidth(1), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer))
+	searchIn     = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(13))
+	groupHead    = s.Of(s.Direction(s.Horizontal), s.Padding(12, 16, 6, 16), s.Align(s.Center))
+	groupTitle   = s.Of(s.FontSize(12.5), s.FontWeight(s.Medium), s.Grow(1))
+	groupCount   = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
+	agentCard    = s.Of(s.Direction(s.Horizontal), s.Margin(3, 12), s.Padding(12, 12), s.Gap(11), s.Radius(11), s.BorderWidth(1), s.Align(s.Start), s.Cursor(s.CursorPointer))
+	agentTile    = s.Of(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
+	agentInfo    = s.Of(s.Grow(1), s.MinWidth(0), s.Gap(4))
 	agentNameRow = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6), s.Width(s.Fill))
-	agentName    = s.Of(s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-	agentAge     = s.Of(s.FontSize(11), s.NoShrink(true), s.FontFeatures("tnum"))
+	agentName    = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+	agentAge     = s.Of(s.FontSize(12), s.NoShrink(true), s.FontFeatures("tnum"))
 	agentMeta    = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(5), s.Width(s.Fill))
-	agentPrev    = s.Of(s.FontSize(12), s.SingleLine(true), s.Ellipsis("…"), s.Width(s.Fill))
-	listFoot     = s.Of(s.Direction(s.Horizontal), s.Height(38), s.Padding(0, 10), s.Gap(4), s.Align(s.Center), s.BorderWidth(1, 0, 0, 0), s.NoShrink(true))
-	footBtn      = s.Of(s.Direction(s.Horizontal), s.Height(26), s.Padding(0, 8), s.Gap(6), s.Radius(6), s.Align(s.Center), s.FontSize(12), s.Cursor(s.CursorPointer))
+	agentPrev    = s.Of(s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"), s.Width(s.Fill))
+	listFoot     = s.Of(s.Direction(s.Horizontal), s.Height(42), s.Padding(0, 12), s.Gap(4), s.Align(s.Center), s.BorderWidth(1, 0, 0, 0), s.NoShrink(true))
+	footBtn      = s.Of(s.Direction(s.Horizontal), s.Height(28), s.Padding(0, 9), s.Gap(6), s.Radius(7), s.Align(s.Center), s.FontSize(12.5), s.Cursor(s.CursorPointer))
 
-	detailHead  = s.Of(s.Direction(s.Horizontal), s.Padding(14, 22, 10, 22), s.Gap(12), s.Align(s.Center), s.NoShrink(true))
-	detailTile  = s.Of(s.Width(34), s.Height(34), s.Radius(9), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
-	detailTitle = s.Of(s.FontSize(15), s.FontWeight(s.Semibold), s.SingleLine(true))
-	detailSub   = s.Of(s.FontSize(12), s.SingleLine(true))
-	tabsBar     = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 22), s.Gap(20), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.NoShrink(true))
-	tabItem     = s.Of(s.Height(36), s.Justify(s.Center), s.FontSize(12.5), s.FontWeight(s.Medium), s.BorderWidth(0, 0, 2, 0), s.Cursor(s.CursorPointer))
+	detailHead  = s.Of(s.Direction(s.Horizontal), s.Padding(18, 28, 12, 28), s.Gap(14), s.Align(s.Center), s.NoShrink(true))
+	detailTile  = s.Of(s.Width(38), s.Height(38), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
+	detailTitle = s.Of(s.FontSize(16.5), s.FontWeight(s.Semibold), s.SingleLine(true))
+	detailSub   = s.Of(s.FontSize(13), s.SingleLine(true))
+	tabsBar     = s.Of(s.Direction(s.Horizontal), s.Height(40), s.Padding(0, 28), s.Gap(22), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.NoShrink(true))
+	tabItem     = s.Of(s.Direction(s.Horizontal), s.Height(40), s.Gap(7), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13.5), s.FontWeight(s.Medium), s.BorderWidth(0, 0, 2, 0), s.Cursor(s.CursorPointer))
+	tabBadge    = s.Of(s.MinWidth(20), s.Height(20), s.Padding(0, 6), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.FontSize(11.5), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
 
 	threadWrap  = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-	threadInner = s.Of(s.Width(s.Fill), s.Padding(18, 24), s.Gap(16))
-	msgBlock    = s.Of(s.Width(s.Fill), s.Gap(5))
+	threadInner = s.Of(s.Width(s.Fill), s.Padding(22, 28), s.Gap(20))
+	msgBlock    = s.Of(s.Width(s.Fill), s.Gap(6))
 	msgHead     = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center))
-	msgAuthor   = s.Of(s.FontSize(12.5), s.FontWeight(s.Semibold))
-	msgTime     = s.Of(s.FontSize(11.5), s.FontFeatures("tnum"))
-	msgBody     = s.Of(s.FontSize(13.5), s.LineHeight(1.5))
-	workCard    = s.Of(s.Width(s.Fill), s.Radius(10), s.BorderWidth(1), s.Padding(4, 0), s.Overflow(s.Clip))
-	workStepRow = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 14), s.Gap(10), s.Align(s.Center))
-	workStepTxt = s.Of(s.FontSize(12.5), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+	msgAuthor   = s.Of(s.FontSize(13.5), s.FontWeight(s.Semibold))
+	msgTime     = s.Of(s.FontSize(12), s.FontFeatures("tnum"))
+	msgBody     = s.Of(s.FontSize(14.5), s.LineHeight(1.55))
+	workCard    = s.Of(s.Width(s.Fill), s.Radius(11), s.BorderWidth(1), s.Padding(4, 0), s.Overflow(s.Clip))
+	workStepRow = s.Of(s.Direction(s.Horizontal), s.Height(38), s.Padding(0, 16), s.Gap(10), s.Align(s.Center))
+	workStepCmd = s.Of(s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 
-	askCard     = s.Of(s.Width(s.Fill), s.Radius(12), s.BorderWidth(1), s.Padding(18, 20), s.Gap(14))
-	askBadge    = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center))
-	askTitle    = s.Of(s.FontSize(15), s.FontWeight(s.Semibold), s.LineHeight(1.35))
-	askOptRow   = s.Of(s.Direction(s.Horizontal), s.Gap(10), s.Width(s.Fill))
-	askOptCard  = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(40), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.Radius(9), s.BorderWidth(1.5), s.Cursor(s.CursorPointer))
-	radioOuter  = s.Of(s.Width(14), s.Height(14), s.Radius(7), s.BorderWidth(1.5), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
-	radioInner  = s.Of(s.Width(6), s.Height(6), s.Radius(3))
-	optKeyCap   = s.Of(s.Width(20), s.Height(20), s.Radius(5), s.Align(s.Center), s.Justify(s.Center), s.FontSize(11), s.FontWeight(s.Medium), s.BorderWidth(1), s.NoShrink(true))
+	askCard     = s.Of(s.Width(s.Fill), s.Radius(14), s.BorderWidth(1), s.Padding(20, 24), s.Gap(16))
+	askBadge    = s.Of(s.Direction(s.Horizontal), s.Gap(7), s.Align(s.Center))
+	askTitle    = s.Of(s.FontSize(17.5), s.FontWeight(s.Semibold), s.LineHeight(1.35))
+	askOptRow   = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Width(s.Fill))
+	askOptCard  = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(44), s.Padding(0, 14), s.Gap(10), s.Align(s.Center), s.Radius(10), s.BorderWidth(1.5), s.Cursor(s.CursorPointer))
+	radioOuter  = s.Of(s.Width(15), s.Height(15), s.Radius(7.5), s.BorderWidth(1.5), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
+	radioInner  = s.Of(s.Width(7), s.Height(7), s.Radius(3.5))
+	optKeyCap   = s.Of(s.Width(22), s.Height(22), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium), s.BorderWidth(1), s.NoShrink(true))
 	askFoot     = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Width(s.Fill))
-	sendAnsBtn  = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 16), s.Gap(8), s.Radius(8), s.Align(s.Center), s.FontSize(13), s.FontWeight(s.Semibold), s.Cursor(s.CursorPointer), s.NoShrink(true))
-	composerBar = s.Of(s.Direction(s.Horizontal), s.Margin(0, 22, 16, 22), s.Height(44), s.Padding(0, 10, 0, 14), s.Gap(10), s.Align(s.Center), s.Radius(10), s.BorderWidth(1), s.NoShrink(true))
-	composerIn  = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(13))
-	sendCircle  = s.Of(s.Width(28), s.Height(28), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true))
+	sendAnsBtn  = s.Of(s.Direction(s.Horizontal), s.Height(38), s.Padding(0, 18), s.Gap(8), s.Radius(9), s.Align(s.Center), s.FontSize(13.5), s.FontWeight(s.Semibold), s.Cursor(s.CursorPointer), s.NoShrink(true))
+	composerBar = s.Of(s.Direction(s.Horizontal), s.Margin(0, 28, 20, 28), s.Height(48), s.Padding(0, 12, 0, 16), s.Gap(12), s.Align(s.Center), s.Radius(12), s.BorderWidth(1), s.NoShrink(true))
+	composerIn  = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(13.5))
+	sendCircle  = s.Of(s.Width(30), s.Height(30), s.Radius(15), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer), s.NoShrink(true))
 )
 
 // TopBar renders the Iris Agents breadcrumb bar above the Agents view.
@@ -161,7 +165,7 @@ func (c *Controller) View() {
 
 func (c *Controller) listColumn() {
 	items := ui.NewMemoFunc(func() []listItem {
-		return FilteredItems(c.Rows.Get(), c.Query.Get())
+		return FilteredItems(c.Rows.Get(), c.Query.Get(), c.Filter.Get())
 	}, slicesEqualItems)
 	sel := ui.NewSelector[string](c.Selected)
 	ui.Column().Style(listPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
@@ -174,14 +178,46 @@ func (c *Controller) listColumn() {
 						c.OnNew()
 					}
 				}).Children(func() {
-				ui.Icon(icPlus).Style(s.Width(13), s.Height(13))
+				ui.Icon(icPlus).Style(s.Width(14), s.Height(14))
 				ui.Text("New agent")
 			})
 		})
-		ui.Row().Style(searchWrap, s.Background(theme.Well), s.BorderColor(theme.Line)).Children(func() {
-			ui.Icon(icSearch).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3), s.NoShrink(true))
-			in := ui.TextInputBase(c.Query).Placeholder("Find an agent")
-			in.Style(searchIn, s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).Label("Find an agent").FocusRing(false)
+		ui.Row().Style(searchRow).Children(func() {
+			ui.Row().Style(searchWrap, s.Background(theme.Well), s.BorderColor(theme.Line)).Children(func() {
+				ui.Icon(icSearch).Style(s.Width(15), s.Height(15), s.TextColor(theme.Text3), s.NoShrink(true))
+				in := ui.TextInputBase(c.Query).Placeholder("Find an agent")
+				in.Style(searchIn, s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).Label("Find an agent").FocusRing(false)
+			})
+			ui.Box().Style(filterBtn,
+				s.Background(func() s.Color {
+					if c.Filter.Get() != "all" {
+						return theme.AccentSoft()
+					}
+					return theme.Well()
+				}),
+				s.BorderColor(func() s.Color {
+					if c.Filter.Get() != "all" {
+						return theme.AccentLine()
+					}
+					return theme.Line()
+				}),
+			).Role(ui.RoleButton).Label("Filter agents").OnClick(func() {
+				switch c.Filter.Peek() {
+				case "all":
+					c.Filter.Set("needs")
+				case "needs":
+					c.Filter.Set("working")
+				default:
+					c.Filter.Set("all")
+				}
+			}).Children(func() {
+				ui.Icon(icFilter).Style(s.Width(15), s.Height(15), s.TextColor(func() s.Color {
+					if c.Filter.Get() != "all" {
+						return theme.AccentText()
+					}
+					return theme.Text3()
+				}))
+			})
 		})
 		ui.List(items, listItem.key, func(li listItem, _ ui.ListRow) {
 			if li.row == nil {
@@ -220,7 +256,7 @@ func (c *Controller) agentRowView(r Row, sel *ui.Selector[string]) {
 	ui.Row().Style(agentCard,
 		s.Background(func() s.Color {
 			if sel.Is(key) {
-				return theme.Sel()
+				return theme.SessionCard()
 			}
 			return s.Transparent
 		}),
@@ -332,7 +368,7 @@ func (c *Controller) tabsRow() {
 		for _, tb := range tabs {
 			id, label := tb[0], tb[1]
 			active := ui.NewMemo(func() bool { return c.ActiveTab.Get() == id })
-			ui.Box().Style(tabItem,
+			ui.Row().Style(tabItem,
 				s.TextColor(func() s.Color {
 					if active.Get() {
 						return theme.Text()
@@ -347,6 +383,12 @@ func (c *Controller) tabsRow() {
 				}),
 			).Role(ui.RoleButton).Label(label).OnClick(func() { c.ActiveTab.Set(id) }).Children(func() {
 				ui.Text(label)
+				if id == "changes" {
+					ui.Show(func() bool { return c.ChangesCount.Get() > 0 }, func() {
+						ui.Text(func() string { return strconv.Itoa(c.ChangesCount.Get()) }).
+							Style(tabBadge, s.Background(theme.Fill2), s.TextColor(theme.Text2))
+					})
+				}
 			})
 		}
 	})
@@ -409,6 +451,33 @@ func (c *Controller) conversationArea(r Row) {
 	})
 }
 
+func proseSpans(text, monoFont string) []ui.Span {
+	if text == "" {
+		return nil
+	}
+	codeStyle := s.Of(s.Font(monoFont), s.FontSize(13), s.TextColor(theme.AccentText()), s.Background(theme.Well()))
+	var out []ui.Span
+	rest := text
+	for len(rest) > 0 {
+		i := strings.IndexByte(rest, '`')
+		if i < 0 {
+			out = append(out, ui.Span{Text: rest})
+			break
+		}
+		j := strings.IndexByte(rest[i+1:], '`')
+		if j < 0 {
+			out = append(out, ui.Span{Text: rest})
+			break
+		}
+		if i > 0 {
+			out = append(out, ui.Span{Text: rest[:i]})
+		}
+		out = append(out, ui.Span{Text: "\u2009" + rest[i+1:i+1+j] + "\u2009", Style: codeStyle})
+		rest = rest[i+1+j+1:]
+	}
+	return out
+}
+
 func (c *Controller) blockView(r Row, b appui.Block) {
 	switch b.Kind {
 	case appui.BlockPrompt:
@@ -416,40 +485,40 @@ func (c *Controller) blockView(r Row, b appui.Block) {
 			ui.Row().Style(msgHead).Children(func() {
 				ui.Text("You").Style(msgAuthor, s.TextColor(theme.Text))
 				if ts := formatClock(b.Entry.At); ts != "" {
-					ui.Text(ts).Style(msgTime, s.TextColor(theme.Text4))
+					ui.Text(ts).Style(msgTime, s.TextColor(theme.Text3))
 				}
 			})
-			ui.Text(strings.TrimSpace(b.Entry.Text)).Style(msgBody, s.TextColor(theme.Text))
+			ui.Spans(func() []ui.Span { return proseSpans(strings.TrimSpace(b.Entry.Text), c.MonoFont) }).Style(msgBody, s.TextColor(theme.Text))
 		})
 	case appui.BlockProse, appui.BlockPlan, appui.BlockNote:
 		ui.Column().Style(msgBlock).Children(func() {
 			ui.Row().Style(msgHead).Children(func() {
-				ui.Text(harnessLabel(r.Harness)).Style(msgAuthor, s.TextColor(theme.Text))
+				ui.Text(harnessLabel(r.Harness)).Style(msgAuthor, s.TextColor(theme.AccentText))
 				if ts := formatClock(b.Entry.At); ts != "" {
-					ui.Text(ts).Style(msgTime, s.TextColor(theme.Text4))
+					ui.Text(ts).Style(msgTime, s.TextColor(theme.Text3))
 				}
 			})
 			text := strings.TrimSpace(b.Entry.Text)
 			if text == "" {
 				text = strings.TrimSpace(b.Entry.Plan)
 			}
-			ui.Text(text).Style(msgBody, s.TextColor(theme.Text2))
+			ui.Spans(func() []ui.Span { return proseSpans(text, c.MonoFont) }).Style(msgBody, s.TextColor(theme.Text2))
 		})
 	case appui.BlockWork, appui.BlockEdit:
 		ui.Column().Style(workCard, s.Background(theme.Well), s.BorderColor(theme.Line)).Children(func() {
 			for i := range b.Steps {
 				step := b.Steps[i]
-				stepView(step, i > 0)
+				stepView(step, i > 0, c.MonoFont)
 			}
 		})
 	case appui.BlockError:
-		ui.Column().Style(workCard, s.Background(theme.ErrSoft), s.BorderColor(theme.Err), s.Padding(10, 14)).Children(func() {
-			ui.Text(strings.TrimSpace(b.Entry.Text)).Style(s.FontSize(12.5), s.TextColor(theme.Err))
+		ui.Column().Style(workCard, s.Background(theme.ErrSoft), s.BorderColor(theme.Err), s.Padding(12, 16)).Children(func() {
+			ui.Text(strings.TrimSpace(b.Entry.Text)).Style(s.FontSize(13), s.TextColor(theme.Err))
 		})
 	}
 }
 
-func stepView(step appui.Step, divider bool) {
+func stepView(step appui.Step, divider bool, monoFont string) {
 	borderAttr := s.Attr{}
 	if divider {
 		borderAttr = s.Of(s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Line))
@@ -462,34 +531,36 @@ func stepView(step appui.Step, divider bool) {
 	case strings.Contains(low, "bash") || strings.Contains(low, "run") || strings.Contains(low, "shell"):
 		ic = icPrompt
 	}
-	label := step.Tool
-	if step.Target != "" {
-		label = step.Tool + " " + step.Target
-	} else if step.Command != "" {
-		label = "Run " + step.Command
-	} else if step.Description != "" {
-		label = step.Description
-	} else if step.Text != "" {
-		label = step.Text
+	verb, target := step.Tool, ""
+	switch {
+	case step.Target != "":
+		target = step.Target
+	case step.Command != "":
+		verb, target = "Run", step.Command
+	case step.Description != "":
+		target = step.Description
+	case step.Text != "":
+		target = step.Text
 	}
 	ui.Row().Style(workStepRow, borderAttr).Children(func() {
-		ui.Icon(ic).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3), s.NoShrink(true))
-		ui.Text(label).Style(workStepTxt, s.TextColor(theme.Text))
+		ui.Icon(ic).Style(s.Width(15), s.Height(15), s.TextColor(theme.Text3), s.NoShrink(true))
+		ui.Text(verb).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.NoShrink(true))
+		ui.Text(target).Style(workStepCmd, s.Font(monoFont), s.TextColor(theme.Text))
 		switch step.Status {
 		case transcriptview.StatusError:
-			ui.Text("Failed").Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Err), s.NoShrink(true))
+			ui.Text("Failed").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Err), s.NoShrink(true))
 		case transcriptview.StatusRunning:
-			ui.Text("Running").Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.NoShrink(true))
+			ui.Text("Running").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.NoShrink(true))
 		default:
 			if step.Diff != nil && (step.Diff.Added > 0 || step.Diff.Removed > 0) {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.NoShrink(true)).Children(func() {
-					ui.Text("+"+strconv.Itoa(step.Diff.Added)).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Ok))
-					ui.Text("-"+strconv.Itoa(step.Diff.Removed)).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Err))
+					ui.Text("+"+strconv.Itoa(step.Diff.Added)).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.Font(monoFont), s.TextColor(theme.Ok))
+					ui.Text("-"+strconv.Itoa(step.Diff.Removed)).Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.Font(monoFont), s.TextColor(theme.Err))
 				})
 			} else if ic == icPrompt {
-				ui.Text("Passed").Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Ok), s.NoShrink(true))
+				ui.Text("Passed").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Ok), s.NoShrink(true))
 			} else {
-				ui.Icon(icCheck).Style(s.Width(14), s.Height(14), s.TextColor(theme.Ok), s.NoShrink(true))
+				ui.Icon(icCheck).Style(s.Width(15), s.Height(15), s.TextColor(theme.Ok), s.NoShrink(true))
 			}
 		}
 	})
@@ -502,15 +573,15 @@ func (c *Controller) questionCard(r Row, opts []string) {
 	} else if r.Prompt != nil && strings.TrimSpace(r.Prompt.Message) != "" {
 		question = strings.TrimSpace(r.Prompt.Message)
 	}
-	ui.Column().Style(askCard, s.Background(theme.Well), s.BorderColor(theme.Line2)).Children(func() {
+	ui.Column().Style(askCard, s.Background(theme.AskCard), s.BorderColor(theme.Line2)).Children(func() {
 		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
 			ui.Row().Style(askBadge).Children(func() {
-				ui.Icon(icQuestion).Style(s.Width(14), s.Height(14), s.TextColor(theme.Need))
-				ui.Text("Needs you").Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(theme.Need))
+				ui.Icon(icQuestion).Style(s.Width(15), s.Height(15), s.TextColor(theme.Need))
+				ui.Text("Needs you").Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Need))
 			})
 			ui.Box().Style(s.Grow(1))
 			if ts := formatClock(r.StateAt); ts != "" {
-				ui.Text(ts).Style(s.FontSize(11.5), s.TextColor(theme.Text4), s.FontFeatures("tnum"))
+				ui.Text(ts).Style(s.FontSize(12), s.TextColor(theme.Text3), s.FontFeatures("tnum"))
 			}
 		})
 		ui.Text(question).Style(askTitle, s.TextColor(theme.Text))
@@ -522,7 +593,7 @@ func (c *Controller) questionCard(r Row, opts []string) {
 				ui.Row().Style(askOptCard,
 					s.Background(func() s.Color {
 						if chosen.Get() {
-							return theme.AccentSoft()
+							return theme.SessionCard()
 						}
 						return theme.Pane()
 					}),
@@ -537,26 +608,26 @@ func (c *Controller) questionCard(r Row, opts []string) {
 						if chosen.Get() {
 							return theme.Accent()
 						}
-						return theme.Text4()
+						return theme.Text3()
 					})).Children(func() {
 						ui.Show(chosen.Get, func() {
 							ui.Box().Style(radioInner, s.Background(theme.Accent))
 						})
 					})
-					ui.Text(label).Style(s.FontSize(13), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(func() s.Color {
+					ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(func() s.Color {
 						if chosen.Get() {
 							return theme.AccentText()
 						}
-						return theme.Text2()
+						return theme.Text()
 					}))
-					ui.Box().Style(optKeyCap, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text3)).Children(func() {
+					ui.Box().Style(optKeyCap, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text2)).Children(func() {
 						ui.Text(strconv.Itoa(idx + 1))
 					})
 				})
 			}
 		})
 		ui.Row().Style(askFoot).Children(func() {
-			ui.Text("Select an option. Then send your answer.").Style(s.FontSize(12), s.TextColor(theme.Text3))
+			ui.Text("Select an option. Then send your answer.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
 			ui.Box().Style(s.Grow(1))
 			ui.ButtonBase().Style(sendAnsBtn, s.Background(theme.Accent), s.TextColor(theme.AccentInk),
 				s.Hover(s.Opacity(0.92)), s.Pressed(s.Opacity(0.85))).

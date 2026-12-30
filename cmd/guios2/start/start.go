@@ -93,7 +93,7 @@ func (st *Start) keys(id string) string {
 }
 
 var (
-	screenWrap = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 8, 8))
+	screenWrap = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, theme.PaneOuter, theme.PaneOuter, theme.PaneOuter))
 	screen     = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(0),
 		s.Radius(theme.PaneRadius), s.BorderWidth(1))
 	mascot   = s.Of(s.Width(116), s.Height(116), s.MarginBottom(12))

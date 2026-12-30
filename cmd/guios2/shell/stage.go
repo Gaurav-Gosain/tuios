@@ -2,6 +2,7 @@ package shell
 
 import (
 	"slices"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -13,40 +14,88 @@ import (
 )
 
 var (
-	stageStyle = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill))
-	paneBox    = s.Of(s.Position(s.Absolute), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
-	empty      = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13))
-	pill       = s.Of(s.Radius(1.5))
+	stageHost  = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip))
+	stageStyle = s.Of(s.Position(s.Absolute), s.Left(theme.PaneOuter), s.Top(0), s.Right(theme.PaneOuter), s.Bottom(theme.PaneOuter))
+	wsForward  = s.Of(
+		ui.Animate(&ui.Transition{
+			Animation:    ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut},
+			ExitDuration: 120 * time.Millisecond,
+			Opacity:      true,
+			Pose:         true,
+		}),
+		s.Enter(s.Opacity(0), s.X(24)),
+		s.Exit(s.Opacity(0), s.X(-18)),
+	)
+	wsBackward = s.Of(
+		ui.Animate(&ui.Transition{
+			Animation:    ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut},
+			ExitDuration: 120 * time.Millisecond,
+			Opacity:      true,
+			Pose:         true,
+		}),
+		s.Enter(s.Opacity(0), s.X(-24)),
+		s.Exit(s.Opacity(0), s.X(18)),
+	)
+	paneBox = s.Of(s.Position(s.Absolute), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip),
+		ui.Animate(&ui.Transition{
+			Animation:    ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut},
+			ExitDuration: 130 * time.Millisecond,
+			Opacity:      true,
+			Pose:         true,
+		}),
+		s.Enter(s.Opacity(0), s.Scale(0.95)),
+		s.Exit(s.Opacity(0), s.Scale(0.95)))
+	empty = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13))
+	pill  = s.Of(s.Radius(1.5))
 )
 
+type stageKey struct {
+	session   string
+	workspace int
+}
+
 func stage(st *store.Store, size func() ui.Size, start func()) {
-	ui.DynamicOn(st.Selected.Get, func(id string) {
-		sess := st.Session(id)
-		if sess == nil && start != nil {
-			ui.Show(func() bool { return st.Conn.Get().Phase == store.Connected }, start)
-			return
-		}
-		if sess == nil {
-			ui.Column().Style(empty, s.TextColor(theme.Text3)).Children(func() {
-				ui.Text(func() string {
-					if st.Conn.Get().Phase == store.Connected {
-						return "There are no sessions."
-					}
-					return ""
+	var prev stageKey
+	ui.Box().Style(stageHost).Children(func() {
+		ui.DynamicOn(func() stageKey {
+			id := st.Selected.Get()
+			sess := st.Session(id)
+			if sess == nil {
+				return stageKey{session: id}
+			}
+			return stageKey{session: id, workspace: sess.Workspace.Get()}
+		}, func(k stageKey) {
+			sameSession := prev.session != "" && prev.session == k.session && prev.workspace != k.workspace
+			forward := k.workspace >= prev.workspace
+			prev = k
+			sess := st.Session(k.session)
+			if sess == nil && start != nil {
+				ui.Show(func() bool { return st.Conn.Get().Phase == store.Connected }, start)
+				return
+			}
+			if sess == nil {
+				ui.Column().Style(empty, s.TextColor(theme.Text3)).Children(func() {
+					ui.Text(func() string {
+						if st.Conn.Get().Phase == store.Connected {
+							return "There are no sessions."
+						}
+						return ""
+					})
 				})
-			})
-			return
-		}
-		sessionStage(st, sess, size)
+				return
+			}
+			sessionStage(st, sess, size, sameSession, forward)
+		})
 	})
 }
 
-func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size) {
+func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool) {
+	c := ui.Current()
 	res := ui.NewMemoFunc(func() layout.Result {
 		sz := size()
 		return layout.Compute(layout.Input{
 			Tree: sess.Layout.Get(), Panes: sess.Panes.Get(), Focus: sess.Focus.Get(), Zoomed: sess.Zoomed.Get(),
-			Arrange: sess.Arrange.Get(), W: sz.Width, H: sz.Height, Gap: theme.PaneGap, Outer: theme.PaneGap,
+			Arrange: sess.Arrange.Get(), W: max(sz.Width-2*theme.PaneOuter, 0), H: max(sz.Height-theme.PaneOuter, 0), Gap: theme.PaneGap, Outer: 0,
 		})
 	}, layout.Result.Equal)
 	paths := ui.NewMemoFunc(func() []string {
@@ -56,7 +105,14 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size) {
 		}
 		return out
 	}, slices.Equal)
-	ui.Box().Style(stageStyle).Children(func() {
+	motion := s.Of()
+	if animateWS {
+		motion = wsForward
+		if !forward {
+			motion = wsBackward
+		}
+	}
+	ui.Box().Style(stageStyle, motion, s.When(func() bool { return c.Preferences().ReduceMotion }, ui.Animate(nil))).Children(func() {
 		ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
 			paneSlot(st, sess, id, res)
 		})
@@ -74,11 +130,25 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 	if p == nil {
 		return
 	}
-	rect := ui.NewMemo(func() layout.Rect { return res.Get().Rects[id] })
-	shown := ui.NewMemo(func() bool { _, ok := res.Get().Rects[id]; return ok })
+	c := ui.Current()
+	var last layout.Rect
+	rect := ui.NewMemo(func() layout.Rect {
+		if r, ok := res.Get().Rects[id]; ok {
+			last = r
+			return r
+		}
+		return last
+	})
+	hidden := ui.NewMemo(func() bool {
+		if _, ok := res.Get().Rects[id]; ok {
+			return false
+		}
+		return slices.Contains(sess.Panes.Get(), id)
+	})
 	z := ui.NewMemo(func() int { return slices.Index(res.Get().Order, id) + 1 })
 	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id })
 	ui.Column().Style(paneBox,
+		s.When(func() bool { return c.Preferences().ReduceMotion }, ui.Animate(nil)),
 		s.Left(func() float32 { return rect.Get().X }),
 		s.Top(func() float32 { return rect.Get().Y }),
 		s.Width(func() float32 { return rect.Get().W }),
@@ -97,7 +167,7 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 			}
 			return theme.Line()
 		}),
-	).Hidden(func() bool { return !shown.Get() }).
+	).Hidden(func() bool { return hidden.Get() }).
 		Label(p.Title).
 		OnPressInside(func() {
 			if !focused.Peek() {

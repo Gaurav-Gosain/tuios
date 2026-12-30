@@ -27,7 +27,6 @@ func glyph(name string) *ui.SVG {
 
 var (
 	splitRightIcon = glyph("f7-square-split-2x1")
-	splitDownIcon  = glyph("f7-square-split-1x2")
 	zoomIcon       = glyph("f7-arrow-up-left-arrow-down-right")
 	unzoomIcon     = glyph("f7-arrow-down-right-arrow-up-left")
 	closeIcon      = glyph("f7-xmark")
@@ -60,37 +59,104 @@ func harnessName(id string) string {
 }
 
 var (
-	header = s.Of(s.Direction(s.Horizontal), s.Height(theme.PaneHeader), s.Padding(0, 8, 0, 12), s.Gap(8), s.Align(s.Center), s.NoShrink(true),
+	header = s.Of(s.Direction(s.Horizontal), s.Height(theme.PaneHeader), s.Padding(0, 12, 0, 16), s.Gap(9), s.Align(s.Center), s.NoShrink(true),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line))
-	title       = s.Of(s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true), s.Shrink(0))
-	dir         = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(1), s.Ellipsis("…"))
-	gap         = s.Of(s.Grow(1), s.MinWidth(0))
+	title = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true), s.Shrink(0))
+	dir   = s.Of(s.FontSize(13), s.SingleLine(true), s.Shrink(1), s.Ellipsis("…"))
+	gap   = s.Of(s.Grow(1), s.MinWidth(0))
 
 	chip       = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.Background(theme.AccentSoft), s.Radius(6), s.Padding(2, 8), s.SingleLine(true), s.NoShrink(true))
 	exitedText = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Err), s.SingleLine(true), s.NoShrink(true))
 
 	prompt   = s.Of(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
-	tileBox  = s.Of(s.Width(18), s.Height(18), s.NoShrink(true))
-	tileFace = s.Of(s.Width(18), s.Height(18), s.Radius(5), s.Align(s.Center), s.Justify(s.Center))
-	tileIcon = s.Of(s.Width(11), s.Height(11))
+	tileBox  = s.Of(s.Width(20), s.Height(20), s.NoShrink(true))
+	tileFace = s.Of(s.Width(20), s.Height(20), s.Radius(5), s.Align(s.Center), s.Justify(s.Center))
+	tileIcon = s.Of(s.Width(12), s.Height(12))
 	tileDot  = s.Of(s.Position(s.Absolute), s.Top(-2), s.Right(-2), s.Width(8), s.Height(8), s.Radius(4),
 		s.BorderWidth(1.5), s.BorderColor(theme.Pane))
 
-	controls = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2), s.NoShrink(true))
-	button   = s.Of(s.Width(26), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+	controls = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.NoShrink(true))
+	button   = s.Of(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
 		s.TextColor(theme.Text3), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)))
 	buttonIcon = s.Of(s.Width(15), s.Height(15))
 )
 
-// Header shows the v3 pane header: the tile, the title, the folder and,
-// on the focused pane or under the pointer, the split, zoom and close
-// buttons. An agent's tile is its program's logo, with a dot when it
-// needs the user or has failed.
+func shortenLeft(path string, maxLen int) string {
+	if len(path) <= maxLen {
+		return path
+	}
+	parts := strings.Split(path, "/")
+	if len(parts) >= 2 {
+		tail := parts[len(parts)-2] + "/" + parts[len(parts)-1]
+		if len(tail)+2 <= maxLen {
+			return "…/" + tail
+		}
+		last := parts[len(parts)-1]
+		if len(last)+2 <= maxLen {
+			return "…/" + last
+		}
+	}
+	return "…" + path[len(path)-maxLen+1:]
+}
+
+func paneSubtitle(p Pane) string {
+	switch p.Status.Get() {
+	case proto.Working:
+		return locales.StatusWorking()
+	case proto.Waiting:
+		return locales.StatusNeedsYou()
+	}
+	proc := p.Process.Get()
+	lowProc := strings.ToLower(proc)
+	switch {
+	case strings.Contains(lowProc, "server") || strings.Contains(lowProc, "serve") || strings.Contains(lowProc, "4040"):
+		return "4040"
+	case strings.Contains(lowProc, "watch") || lowProc == "tests":
+		return "watch"
+	}
+	titleStr := p.Title.Peek()
+	lowTitle := strings.ToLower(titleStr)
+	switch {
+	case strings.Contains(lowTitle, "server") || strings.Contains(lowTitle, "serve"):
+		return "4040"
+	case lowTitle == "tests":
+		return "watch"
+	}
+	d := p.Data.Peek()
+	if proc != "" && !strings.EqualFold(proc, titleStr) && proc != "sleep" && proc != "sh" {
+		return proc
+	}
+	if d.Shell != "" && strings.EqualFold(lowTitle, "shell") {
+		return d.Shell
+	}
+	dirStr := p.Dir.Get()
+	if dirStr == "" {
+		return d.Shell
+	}
+	sessDir := ""
+	if p.Session != nil {
+		sd := p.Session.Data.Peek()
+		sessDir = proto.ShortDir(sd.WorkDir())
+	}
+	if sessDir != "" && dirStr == sessDir {
+		return d.Shell
+	}
+	return shortenLeft(dirStr, 26)
+}
+
+// Header shows the Iris pane header: tinted surface, kind icon, title,
+// smart program or shortened folder subtitle, and crisp controls on both
+// focused and unfocused panes.
 func Header(p Pane) {
 	hovered := ui.NewSignal(false)
 	multi := ui.NewMemo(func() bool { return len(p.Session.Panes.Get()) > 1 })
 	c := ui.Current()
-	row := ui.Row().Style(header).OnHover(hovered.Set)
+	row := ui.Row().Style(header, s.Background(func() s.Color {
+		if p.Focused.Get() {
+			return theme.PaneHdrFocus()
+		}
+		return theme.PaneHdr()
+	})).OnHover(hovered.Set)
 	if p.ToggleMultifocus != nil {
 		row.OnClick(func() {
 			if c.Modifiers() == ui.Cmd|ui.Shift {
@@ -102,20 +168,11 @@ func Header(p Pane) {
 		tile(p)
 		ui.Text(p.Title).Style(title, s.TextColor(func() s.Color {
 			if multi.Get() && !p.Focused.Get() {
-				return theme.Text2()
+				return theme.Text()
 			}
 			return theme.Text()
 		}))
-		ui.Text(func() string {
-			switch p.Status.Get() {
-			case proto.Working:
-				return locales.StatusWorking()
-			case proto.Waiting:
-				return locales.StatusNeedsYou()
-			default:
-				return p.Dir.Get()
-			}
-		}).Style(dir, s.TextColor(func() s.Color {
+		ui.Text(func() string { return paneSubtitle(p) }).Style(dir, s.TextColor(func() s.Color {
 			switch p.Status.Get() {
 			case proto.Working:
 				return theme.AccentText()
@@ -139,8 +196,8 @@ func Header(p Pane) {
 				})
 			})
 		})
-		ui.Show(func() bool { return hovered.Get() || p.Focused.Get() && multi.Get() }, func() {
-			paneButtons(p, multi)
+		ui.Show(func() bool { return hovered.Get() || multi.Get() }, func() {
+			paneButtons(p, multi, hovered)
 		})
 	})
 }
@@ -160,7 +217,7 @@ func paneKind(agent, proc string) string {
 }
 
 func tile(p Pane) {
-	kind := ui.NewMemo(func() string { return paneKind(harnessName(p.Agent.Get()), p.Process.Get()) })
+	kind := ui.NewMemo(func() string { return paneKind(harnessName(p.Agent.Get()), p.Process.Get()+" "+p.Title.Peek()) })
 	ui.DynamicOn(kind.Get, func(k string) {
 		if !strings.HasPrefix(k, "agent:") {
 			switch k {
@@ -194,12 +251,14 @@ func tile(p Pane) {
 	})
 }
 
-func paneButtons(p Pane, multi ui.Reader[bool]) {
+func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool]) {
 	canClose := func() bool { return multi.Get() || p.Status.Get() == proto.Exited }
+	showSplit := func() bool { return p.Focused.Get() || hovered.Get() }
 	sess, id := p.Session.ID, p.ID
 	ui.Row().Style(controls).Children(func() {
-		paneButton(splitRightIcon, locales.ActionSplitRight(), func() { p.Store.Split(sess, id, "right") })
-		paneButton(splitDownIcon, locales.ActionSplitDown(), func() { p.Store.Split(sess, id, "down") })
+		ui.Show(showSplit, func() {
+			paneButton(splitRightIcon, locales.ActionSplitRight(), func() { p.Store.Split(sess, id, "right") })
+		})
 		ui.Show(multi.Get, func() {
 			ui.Dynamic(func() {
 				if p.Session.Zoomed.Get() == id {

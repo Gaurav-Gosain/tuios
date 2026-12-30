@@ -14,32 +14,33 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
-// Row heights of the v3 sidebar, in DIPs.
+// Row heights of the Iris sidebar, in DIPs.
 const (
-	SessionRow = 34
-	PaneRow    = 28
+	SessionRow = 38
+	PaneRow    = 32
 )
 
 var (
-	list      = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-	item      = s.Of(s.Width(s.Fill), s.Radius(8), s.BorderWidth(1))
-	itemOpen  = s.Of(s.Padding(0, 0, 6, 0))
-	panes     = s.Of(s.Width(s.Fill), s.Padding(2, 0, 0, 0))
-	sessRow   = s.Of(s.Direction(s.Horizontal), s.Height(SessionRow), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(8), s.Cursor(s.CursorPointer))
-	name      = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
-	meta      = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(2), s.MinWidth(0), s.Ellipsis("…"))
-	spacer    = s.Of(s.Grow(1), s.MinWidth(0))
-	count     = s.Of(s.FontSize(12), s.SingleLine(true), s.NoShrink(true), s.FontFeatures("tnum"))
-	rename    = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.FontWeight(s.Medium), s.Height(24), s.Padding(0, 6), s.Radius(6))
-	paneRow   = s.Of(s.Direction(s.Horizontal), s.Height(PaneRow), s.Padding(0, 10, 0, 38), s.Gap(8), s.Align(s.Center), s.Radius(8), s.Cursor(s.CursorPointer))
-	paneIcon  = s.Of(s.Width(16), s.Height(16), s.NoShrink(true))
-	tileFace  = s.Of(s.Width(16), s.Height(16), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
-	tileIcon  = s.Of(s.Width(10), s.Height(10))
-	paneName  = s.Of(s.FontSize(13), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
-	detail    = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(2), s.MinWidth(0), s.MaxWidth(110), s.Ellipsis("…"))
-	stateText = s.Of(s.FontSize(12), s.SingleLine(true), s.NoShrink(true))
-	minRow    = s.Of(s.Direction(s.Horizontal), s.Height(24), s.Padding(0, 10, 0, 38), s.Gap(6), s.Align(s.Center), s.Radius(8), s.Cursor(s.CursorPointer))
-	minText   = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+	list       = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
+	item       = s.Of(s.Width(s.Fill), s.Radius(10), s.BorderWidth(1))
+	itemOpen   = s.Of(s.Padding(0, 0, 8, 0))
+	panesWrap  = s.Of(s.Width(s.Fill), s.Padding(2, 0, 0, 18))
+	panesTrack = s.Of(s.Width(s.Fill), s.BorderWidth(0, 0, 0, 1.5), s.Padding(0, 0, 0, 6))
+	sessRow    = s.Of(s.Direction(s.Horizontal), s.Height(SessionRow), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(9), s.Cursor(s.CursorPointer))
+	name       = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
+	meta       = s.Of(s.FontSize(12.5), s.SingleLine(true), s.Shrink(2), s.MinWidth(0), s.Ellipsis("…"))
+	spacer     = s.Of(s.Grow(1), s.MinWidth(0))
+	count      = s.Of(s.FontSize(12.5), s.SingleLine(true), s.NoShrink(true), s.FontFeatures("tnum"))
+	rename     = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(13.5), s.FontWeight(s.Medium), s.Height(26), s.Padding(0, 6), s.Radius(6))
+	paneRow    = s.Of(s.Direction(s.Horizontal), s.Height(PaneRow), s.Padding(0, 10, 0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8), s.Cursor(s.CursorPointer))
+	paneIcon   = s.Of(s.Width(16), s.Height(16), s.NoShrink(true))
+	tileFace   = s.Of(s.Width(16), s.Height(16), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
+	tileIcon   = s.Of(s.Width(10), s.Height(10))
+	paneName   = s.Of(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
+	detail     = s.Of(s.FontSize(12.5), s.SingleLine(true), s.Shrink(2), s.MinWidth(0), s.MaxWidth(110), s.Ellipsis("…"))
+	stateText  = s.Of(s.FontSize(12.5), s.SingleLine(true), s.NoShrink(true))
+	minRow     = s.Of(s.Direction(s.Horizontal), s.Height(26), s.Padding(0, 10, 0, 10), s.Gap(6), s.Align(s.Center), s.Radius(8), s.Cursor(s.CursorPointer))
+	minText    = s.Of(s.FontSize(12.5), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
 )
 
 func (sb *Sidebar) sessionList() {
@@ -60,13 +61,13 @@ func (sb *Sidebar) sessionItem(id string, sel *ui.Selector[string]) {
 	ui.Column().Style(item,
 		s.Background(func() s.Color {
 			if shown.Get() {
-				return theme.Sel()
+				return theme.SessionCard()
 			}
 			return s.Transparent
 		}),
 		s.BorderColor(func() s.Color {
 			if shown.Get() {
-				return theme.Line()
+				return theme.AccentLine()
 			}
 			return s.Transparent
 		}),
@@ -79,7 +80,9 @@ func (sb *Sidebar) sessionItem(id string, sel *ui.Selector[string]) {
 	).Children(func() {
 		sb.sessionRow(sess, shown)
 		ui.Show(shown.Get, func() {
-			ui.Column().Style(panes).Children(func() { sb.paneRows(sess) })
+			ui.Column().Style(panesWrap).Children(func() {
+				ui.Column().Style(panesTrack, s.BorderColor(theme.AccentLine)).Children(func() { sb.paneRows(sess) })
+			})
 		})
 	})
 }
@@ -111,11 +114,25 @@ func (sb *Sidebar) sessionRow(sess *store.Session, shown *ui.Memo[bool]) {
 					if exited.Get() {
 						return theme.Text3()
 					}
+					if shown.Get() {
+						return theme.AccentText()
+					}
 					return theme.Text()
 				}))
-				ui.Text(func() string { return projectLabel(sess.Project.Get()) }).Style(meta, s.TextColor(theme.Text3))
+				ui.Text(func() string {
+					proj := projectLabel(sess.Project.Get())
+					if strings.EqualFold(proj, sess.Name.Peek()) {
+						return ""
+					}
+					return proj
+				}).Style(meta, s.TextColor(theme.Text3))
 				ui.Box().Style(spacer)
-				ui.Text(func() string { return strconv.Itoa(panes.Get()) }).Style(count, s.TextColor(theme.Text4))
+				ui.Text(func() string { return strconv.Itoa(panes.Get()) }).Style(count, s.TextColor(func() s.Color {
+					if shown.Get() {
+						return theme.AccentText()
+					}
+					return theme.Text3()
+				}))
 			})
 		})
 }
@@ -276,6 +293,13 @@ func (sb *Sidebar) paneRow(sess *store.Session, id string) {
 	}
 	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id })
 	shell := ui.NewMemo(func() string {
+		low := strings.ToLower(p.Title.Get())
+		switch {
+		case strings.Contains(low, "server") || strings.Contains(low, "serve"):
+			return "4040"
+		case strings.Contains(low, "tests"):
+			return "watch"
+		}
 		if sh := p.Data.Get().Shell; sh != p.Title.Get() {
 			return sh
 		}
@@ -290,10 +314,10 @@ func (sb *Sidebar) paneRow(sess *store.Session, id string) {
 			m.Item(locales.ActionZoomPane()).OnClick(func() { sb.st.Zoom(sess.ID, id) })
 		}).
 		Children(func() {
-			paneTile(p)
+			paneTile(p, focused)
 			ui.Text(p.Title).Style(paneName, s.TextColor(func() s.Color {
 				if focused.Get() {
-					return theme.Text()
+					return theme.AccentText()
 				}
 				return theme.Text2()
 			}))
@@ -307,7 +331,12 @@ func (sb *Sidebar) paneRow(sess *store.Session, id string) {
 				case proto.Working:
 					ui.Text(locales.StatusWorking()).Style(stateText, s.TextColor(theme.AccentText))
 				default:
-					ui.Text(shell.Get).Style(detail, s.TextColor(theme.Text4))
+					ui.Text(shell.Get).Style(detail, s.TextColor(func() s.Color {
+						if focused.Get() {
+							return theme.Text2()
+						}
+						return theme.Text3()
+					}))
 				}
 			})
 		})
@@ -327,8 +356,8 @@ func paneTileKind(agent, proc string) string {
 	return "shell"
 }
 
-func paneTile(p *store.Pane) {
-	kind := ui.NewMemo(func() string { return paneTileKind(p.Agent.Get(), p.Process.Get()) })
+func paneTile(p *store.Pane, focused ui.Reader[bool]) {
+	kind := ui.NewMemo(func() string { return paneTileKind(p.Agent.Get(), p.Process.Get()+" "+p.Title.Get()) })
 	ui.DynamicOn(kind.Get, func(k string) {
 		switch k {
 		case "agent":
@@ -338,7 +367,12 @@ func paneTile(p *store.Pane) {
 		case "server":
 			ui.Icon(pulseIcon).Style(paneIcon, s.TextColor(theme.Text3))
 		default:
-			ui.Icon(promptIcon).Style(paneIcon, s.TextColor(theme.Text3))
+			ui.Icon(promptIcon).Style(paneIcon, s.TextColor(func() s.Color {
+				if focused.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text3()
+			}))
 		}
 	})
 }

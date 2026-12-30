@@ -169,9 +169,34 @@ func copyRefDrawings(t *testing.T, outDir string) {
 	}
 }
 
-func startStageDaemons(t *testing.T) (hubSock, farSock string) {
+func makeFakeRepo(t *testing.T, dir, branch string) {
 	t.Helper()
+	gitDir := filepath.Join(dir, ".git")
+	if err := os.MkdirAll(gitDir, 0o755); err != nil {
+		t.Fatalf("mkdir %s: %v", gitDir, err)
+	}
+	if err := os.WriteFile(filepath.Join(gitDir, "HEAD"), []byte("ref: refs/heads/"+branch+"\n"), 0o644); err != nil {
+		t.Fatalf("write HEAD: %v", err)
+	}
+}
+
+func startStageDaemons(t *testing.T) (hubSock, farSock, fakeHome string) {
+	t.Helper()
+	realHome, _ := os.UserHomeDir()
 	base := t.TempDir()
+	fakeHome = filepath.Join(base, "home")
+	if err := os.MkdirAll(filepath.Join(fakeHome, ".cache"), 0o755); err != nil {
+		t.Fatalf("mkdir fake cache: %v", err)
+	}
+	if realHome != "" {
+		realMygo := filepath.Join(realHome, ".cache", "mygo")
+		if _, err := os.Stat(realMygo); err == nil {
+			_ = os.Symlink(realMygo, filepath.Join(fakeHome, ".cache", "mygo"))
+		}
+		t.Setenv("XDG_CACHE_HOME", filepath.Join(realHome, ".cache"))
+	}
+	t.Setenv("HOME", fakeHome)
+	t.Setenv("SHELL", "/bin/zsh")
 	farSock = filepath.Join(base, "far.sock")
 	t.Setenv("XDG_RUNTIME_DIR", base)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
@@ -232,7 +257,7 @@ func startStageDaemons(t *testing.T) (hubSock, farSock string) {
 		t.Fatalf("start hub daemon: %v", err)
 	}
 	t.Cleanup(hub.Stop)
-	return hubSock, farSock
+	return hubSock, farSock, fakeHome
 }
 
 func dialVC(t *testing.T, sock string) *session.VerbClient {
@@ -245,7 +270,7 @@ func dialVC(t *testing.T, sock string) *session.VerbClient {
 	return vc
 }
 
-func newDaemonWindow(t *testing.T, vc *session.VerbClient, sessName, title, script string, ws int) string {
+func newDaemonWindow(t *testing.T, vc *session.VerbClient, sessName, title, cwd, script string, ws int) string {
 	t.Helper()
 	if ws > 0 {
 		if _, err := vc.Call("select-workspace", map[string]any{"session": sessName, "workspace": ws}); err != nil {
@@ -255,6 +280,7 @@ func newDaemonWindow(t *testing.T, vc *session.VerbClient, sessName, title, scri
 	params := map[string]any{
 		"session": sessName,
 		"name":    title,
+		"cwd":     cwd,
 		"command": []string{"/bin/sh", "-c", script},
 	}
 	raw, err := vc.Call("new-window", params)
@@ -303,7 +329,18 @@ func askRemoteOrLocal(t *testing.T, sock, sessName, winID, question string, opts
 func TestStage1RealDaemonEndToEndAndRenders(t *testing.T) {
 	outDir := os.Getenv("GUIOS2_STAGE1_OUT")
 	uiFamily := registerStageFonts(t)
-	hubSock, farSock := startStageDaemons(t)
+	hubSock, farSock, fakeHome := startStageDaemons(t)
+
+	rillDir := filepath.Join(fakeHome, "rillmap")
+	inkbayDir := filepath.Join(fakeHome, "inkbay")
+	veloraDir := filepath.Join(fakeHome, "velora")
+	dotloomDir := filepath.Join(fakeHome, "dotloom")
+	juniperDir := filepath.Join(fakeHome, "juniper")
+	makeFakeRepo(t, rillDir, "tile-cache")
+	makeFakeRepo(t, inkbayDir, "main")
+	makeFakeRepo(t, veloraDir, "render-pass")
+	makeFakeRepo(t, dotloomDir, "main")
+	makeFakeRepo(t, juniperDir, "vector-idx")
 
 	hubVC := dialVC(t, hubSock)
 	farVC := dialVC(t, farSock)
@@ -333,7 +370,9 @@ func TestStage1RealDaemonEndToEndAndRenders(t *testing.T) {
 	cfg := config.DefaultConfig()
 	set := settings.Default()
 	set.FontFamily = "JetBrainsMono Nerd Font Mono"
-	set.FontSize = 13
+	if set.Ligatures {
+		t.Fatal("default terminal settings must disable ligatures")
+	}
 
 	cl, err := client.Connect(true)
 	if err != nil {
@@ -357,6 +396,8 @@ func TestStage1RealDaemonEndToEndAndRenders(t *testing.T) {
 	cl.OnEvent(func(m proto.Message) { post(func() { st.Event(m) }) })
 
 	ag := agents.New("This Mac", post)
+	ag.MonoFont = "JetBrainsMono Nerd Font Mono"
+	ag.ChangesCount.Set(3)
 	t.Cleanup(ag.Close)
 
 	reg := actions.NewRegistry()
@@ -378,6 +419,14 @@ func TestStage1RealDaemonEndToEndAndRenders(t *testing.T) {
 	})
 	slot.Register(slot.Terminal, panes.Slot)
 
+	metrics := ui.NewSignalFunc(sidebar.MetricsSample{
+		CPUPercent: 12,
+		RAMGB:      6.4,
+		CPUCurve:   []float32{0.25, 0.30, 0.42, 0.35, 0.28, 0.50, 0.38, 0.65, 0.52, 0.40, 0.58, 0.46},
+		RAMCurve:   []float32{0.58, 0.60, 0.62, 0.61, 0.64, 0.63, 0.66, 0.65, 0.68, 0.67, 0.70, 0.69},
+	}, nil)
+	reviewCount := ui.NewSignal(3)
+
 	sb := sidebar.New(st, sidebar.Options{
 		Machine:           "This Mac",
 		Search:            pal.Show,
@@ -385,23 +434,26 @@ func TestStage1RealDaemonEndToEndAndRenders(t *testing.T) {
 		InboxCount:        ag.NeedsCount,
 		Agents:            func() { ag.Open.Set(!ag.Open.Peek()) },
 		AgentsOpen:        ag.Open,
+		ReviewCount:       reviewCount,
 		ShowWorkspaceMaps: true,
+		Metrics:           metrics,
 		Hosts:             hm,
 		Key: func(a string) string {
 			if a == "palette.open" {
-				return "⌘⇧P"
+				return "⌘K"
 			}
 			return ""
 		},
 	})
 	sh := shell.New(st, shell.Options{
-		Sidebar:      sb.View,
-		Empty:        stScreen.Screen,
-		Workspaces:   func(st *store.Store) { workspaces.Control(st, workspaces.Options{MovePane: st.MovePane}) },
-		ModeActive:   ag.Open.Get,
-		ModeTopBar:   func() { ag.TopBar(st) },
-		ModeView:     ag.View,
-		StageActions: true,
+		Sidebar:           sb.View,
+		Empty:             stScreen.Screen,
+		Workspaces:        func(st *store.Store) { workspaces.Control(st, workspaces.Options{MovePane: st.MovePane}) },
+		ModeActive:        ag.Open.Get,
+		ModeTopBar:        func() { ag.TopBar(st) },
+		ModeView:          ag.View,
+		StageActions:      true,
+		ShowTrafficLights: true,
 	})
 	h := actions.NewHandlers(reg, actions.Deps{
 		Store: st, Sidebar: sh.SidebarShown, Settings: ui.NewSignalFunc(set, func(a, b settings.Settings) bool { return false }),
@@ -427,20 +479,31 @@ func TestStage1RealDaemonEndToEndAndRenders(t *testing.T) {
 	stageWaitUntil(t, tt, 6*time.Second, "first start screen on empty daemon", func() bool {
 		return tt.HasText("Start a session") && tt.HasText("Connect to a machine")
 	})
+	tt.Advance(250 * time.Millisecond)
 	saveStagePNG(t, outDir, "start.png", tt)
 
-	if _, err := hubVC.Call("new-session", map[string]any{"name": "Rillmap"}); err != nil {
+	if _, err := hubVC.Call("new-session", map[string]any{"name": "Rillmap", "cwd": rillDir}); err != nil {
 		t.Fatalf("new-session Rillmap: %v", err)
 	}
-	if _, err := hubVC.Call("new-session", map[string]any{"name": "Inkbay"}); err != nil {
+	if _, err := hubVC.Call("new-session", map[string]any{"name": "Inkbay", "cwd": inkbayDir}); err != nil {
 		t.Fatalf("new-session Inkbay: %v", err)
 	}
-	if _, err := hubVC.Call("new-session", map[string]any{"name": "Velora"}); err != nil {
+	if _, err := hubVC.Call("new-session", map[string]any{"name": "Velora", "cwd": veloraDir}); err != nil {
 		t.Fatalf("new-session Velora: %v", err)
+	}
+	if _, err := hubVC.Call("new-session", map[string]any{"name": "Dotloom", "cwd": dotloomDir}); err != nil {
+		t.Fatalf("new-session Dotloom: %v", err)
 	}
 	_, _ = hubVC.Call("set-session-accent", map[string]any{"session": "Rillmap", "accent": "#b8a1f5"})
 	_, _ = hubVC.Call("set-session-accent", map[string]any{"session": "Inkbay", "accent": "#4cc9b0"})
 	_, _ = hubVC.Call("set-session-accent", map[string]any{"session": "Velora", "accent": "#f472b6"})
+	_, _ = hubVC.Call("set-session-accent", map[string]any{"session": "Dotloom", "accent": "#94a3b8"})
+
+	_ = newDaemonWindow(t, hubVC, "Inkbay", "Tests", inkbayDir, `printf 'inkbay ready\n'; sleep 60`, 1)
+	_ = newDaemonWindow(t, hubVC, "Velora", "Renderer", veloraDir, `printf 'velora renderer\n'; sleep 60`, 1)
+	_ = newDaemonWindow(t, hubVC, "Velora", "Shaders", veloraDir, `printf 'velora shaders\n'; sleep 60`, 1)
+	_ = newDaemonWindow(t, hubVC, "Velora", "Logs", veloraDir, `printf 'velora logs\n'; sleep 60`, 1)
+	_ = newDaemonWindow(t, hubVC, "Dotloom", "Worker", dotloomDir, `printf 'dotloom worker\n'; sleep 60`, 1)
 
 	rawWins, _ := hubVC.Call("list-windows", map[string]any{"session": "Rillmap"})
 	var initWins struct {
@@ -490,16 +553,16 @@ printf '\033[38;5;244m14:32:12\033[0m  \033[38;5;141mGET\033[0m  /tiles/12/146/1
 printf '\033[38;5;244m14:32:14\033[0m  \033[38;5;141mGET\033[0m  /tiles/12/147/14.png  \033[38;5;114m200\033[0m    1 ms\n'
 sleep 60`
 
-	wShell := newDaemonWindow(t, hubVC, "Rillmap", "Shell", shellScript, 1)
-	wTests := newDaemonWindow(t, hubVC, "Rillmap", "Tests", testsScript, 1)
-	wServer := newDaemonWindow(t, hubVC, "Rillmap", "Server", serverScript, 1)
+	wShell := newDaemonWindow(t, hubVC, "Rillmap", "Shell", rillDir, shellScript, 1)
 	for _, old := range initWins.Windows {
 		_, _ = hubVC.Call("close-window", map[string]any{"session": "Rillmap", "window": old.ID})
 	}
+	wTests := newDaemonWindow(t, hubVC, "Rillmap", "Tests", rillDir, testsScript, 1)
+	wServer := newDaemonWindow(t, hubVC, "Rillmap", "Server", rillDir, serverScript, 1)
 
-	_ = newDaemonWindow(t, hubVC, "Rillmap", "Preview", `printf 'Preview server\n'; sleep 60`, 2)
-	_ = newDaemonWindow(t, hubVC, "Rillmap", "Inspector", `printf 'Tile inspector\n'; sleep 60`, 2)
-	_ = newDaemonWindow(t, hubVC, "Rillmap", "Docs", `printf 'Rillmap documentation\n'; sleep 60`, 3)
+	_ = newDaemonWindow(t, hubVC, "Rillmap", "Preview", rillDir, `printf 'Preview server\n'; sleep 60`, 2)
+	_ = newDaemonWindow(t, hubVC, "Rillmap", "Inspector", rillDir, `printf 'Tile inspector\n'; sleep 60`, 2)
+	_ = newDaemonWindow(t, hubVC, "Rillmap", "Docs", rillDir, `printf 'Rillmap documentation\n'; sleep 60`, 3)
 
 	_, _ = hubVC.Call("set-workspace-name", map[string]any{"session": "Rillmap", "workspace": 1, "name": "Build"})
 	_, _ = hubVC.Call("set-workspace-name", map[string]any{"session": "Rillmap", "workspace": 2, "name": "Preview"})
@@ -508,7 +571,7 @@ sleep 60`
 	_, _ = hubVC.Call("focus-window", map[string]any{"session": "Rillmap", "window": wShell})
 
 	stageWaitUntil(t, tt, 10*time.Second, "Rillmap 3 panes and Folio workspaces live", func() bool {
-		if !tt.HasText("Rillmap") || !tt.HasText("Build") || !tt.HasText("Preview") || !tt.HasText("Docs") || !tt.HasText("Workspaces") || !tt.HasText("juniper-lab") {
+		if !tt.HasText("Rillmap") || !tt.HasText("Build") || !tt.HasText("Preview") || !tt.HasText("Docs") || !tt.HasText("Workspaces") || !tt.HasText("juniper-lab") || !tt.HasText("Connected") {
 			return false
 		}
 		p1 := panes.Pane(wShell)
@@ -525,37 +588,48 @@ sleep 60`
 	tk := time.NewTicker(250 * time.Millisecond)
 	<-tk.C
 	tk.Stop()
-	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
 
+	for _, forbidden := range []string{"guios-build", "gaurav", "tuios-co", "/home/"} {
+		if tt.HasText(forbidden) {
+			t.Fatalf("render leaked real host path %q: %q", forbidden, tt.Texts())
+		}
+	}
 	if ag.NeedsCount.Peek() != 0 {
 		t.Fatalf("solo mode should have 0 needs, got %d", ag.NeedsCount.Peek())
 	}
 	saveStagePNG(t, outDir, "solo.png", tt)
 
-	saveStagePNG(t, outDir, "main-dark.png", tt)
-
-	tt.SetDark(false)
-	tt.Frame()
-	saveStagePNG(t, outDir, "main-light.png", tt)
-
-	tt.SetDark(true)
-	tt.Frame()
-
 	pal.ShowWith("split")
-	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
 	if !tt.HasText("Split right") || !tt.HasText("Open a shell beside this one.") {
 		t.Fatalf("palette split preview missing: %q", tt.Texts())
 	}
 	saveStagePNG(t, outDir, "palette.png", tt)
 	pal.Open.Set(false)
-	tt.Frame()
-
-	if _, err := farVC.Call("new-session", map[string]any{"name": "Juniper"}); err != nil {
-		t.Fatalf("far new-session: %v", err)
-	}
-	farWin := newDaemonWindow(t, farVC, "Juniper", "Index builder", `printf 'Building tile index...\n'; sleep 60`, 1)
+	tt.Advance(250 * time.Millisecond)
 
 	localAsk := askRemoteOrLocal(t, hubSock, "Rillmap", wTests, "When should a tile expire?", []string{"15 minutes", "1 hour", "1 day"})
+	stageWaitUntil(t, tt, 8*time.Second, "local agent badge live", func() bool {
+		ag.RefreshNow()
+		tt.Frame()
+		return ag.NeedsCount.Peek() >= 1
+	})
+	tt.Advance(250 * time.Millisecond)
+	saveStagePNG(t, outDir, "main-dark.png", tt)
+
+	tt.SetDark(false)
+	tt.Advance(250 * time.Millisecond)
+	saveStagePNG(t, outDir, "main-light.png", tt)
+
+	tt.SetDark(true)
+	tt.Advance(250 * time.Millisecond)
+
+	if _, err := farVC.Call("new-session", map[string]any{"name": "Juniper", "cwd": juniperDir}); err != nil {
+		t.Fatalf("far new-session: %v", err)
+	}
+	farWin := newDaemonWindow(t, farVC, "Juniper", "Index builder", juniperDir, `printf 'Building tile index...\n'; sleep 60`, 1)
+
 	remoteAsk := askRemoteOrLocal(t, farSock, "Juniper", farWin, "Rebuild the vector index?", []string{"Keep current", "Rebuild now"})
 
 	stageWaitUntil(t, tt, 10*time.Second, "local and remote federation agents listed", func() bool {
@@ -569,21 +643,21 @@ sleep 60`
 	now := time.Now().UnixNano()
 	ag.SetSeedConversation(localKey, []appui.Entry{
 		{ID: "u1", At: now - int64(2*time.Minute), Role: transcriptview.RoleUser, Kind: transcriptview.KindText, Text: "Expire stale tiles on read. Add a test."},
-		{ID: "a1", At: now - int64(90*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "I found the lookup in cache.go. I will test both sides of the time limit."},
+		{ID: "a1", At: now - int64(90*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "I found the lookup in `cache.go`. I will test both sides of the time limit."},
 		{ID: "t1", At: now - int64(75*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindToolCall, Tool: "Read", Target: "internal/tiles/cache.go", ToolID: "c1", Status: transcriptview.StatusOK},
 		{ID: "t2", At: now - int64(60*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindToolCall, Tool: "Edit", Target: "internal/tiles/cache.go", ToolID: "c2", Status: transcriptview.StatusOK, Diff: &transcriptview.Diff{Added: 27, Removed: 4}},
 		{ID: "t3", At: now - int64(45*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindToolCall, Tool: "Bash", Command: "go test ./internal/tiles", ToolID: "c3", Status: transcriptview.StatusOK},
 		{ID: "a2", At: now - int64(15*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "The tests pass with a one-hour limit. I need a default for the server."},
 	})
 	ag.SetSeedConversation(remoteKey, []appui.Entry{
-		{ID: "ru1", At: now - int64(3*time.Minute), Role: transcriptview.RoleUser, Kind: transcriptview.KindText, Text: "Check the tile vector index on Juniper lab."},
-		{ID: "ra1", At: now - int64(30*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "The schema version on Juniper lab is one revision behind. Rebuild takes 40 seconds."},
+		{ID: "ru1", At: now - int64(3*time.Minute), Role: transcriptview.RoleUser, Kind: transcriptview.KindText, Text: "Check the tile vector index on `juniper-lab`."},
+		{ID: "ra1", At: now - int64(30*time.Second), Role: transcriptview.RoleAssistant, Kind: transcriptview.KindText, Text: "The schema version in `index.meta` is one revision behind. Rebuild takes 40 seconds."},
 	})
 
 	ag.Open.Set(true)
 	ag.Select(localKey)
 	ag.SelectedOption.Set(1)
-	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
 	if !tt.HasText("When should a tile expire?") || !tt.HasText("Send answer") {
 		t.Fatalf("agents view missing question card: %q", tt.Texts())
 	}
@@ -591,7 +665,7 @@ sleep 60`
 
 	ag.Select(remoteKey)
 	ag.SelectedOption.Set(1)
-	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
 	if !tt.HasText("juniper-lab") || !tt.HasText("Rebuild the vector index?") {
 		t.Fatalf("remote federation agent missing: %q", tt.Texts())
 	}
@@ -611,7 +685,7 @@ sleep 60`
 
 	ag.Select(localKey)
 	ag.SelectedOption.Set(1)
-	tt.Frame()
+	tt.Advance(250 * time.Millisecond)
 	if err := tt.Click("Send answer"); err != nil {
 		t.Fatalf("answer local question: %v", err)
 	}
@@ -624,8 +698,9 @@ sleep 60`
 		t.Fatal("timed out waiting for local answer")
 	}
 	stageWaitUntil(t, tt, 5*time.Second, "answered local question reflected", func() bool {
-		return tt.HasText("Sent answer to")
+		return tt.HasText("Sent answer to Tests.")
 	})
+	tt.Advance(250 * time.Millisecond)
 	saveStagePNG(t, outDir, "agents-answered.png", tt)
 
 	copyRefDrawings(t, outDir)

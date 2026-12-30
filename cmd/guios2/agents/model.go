@@ -64,7 +64,9 @@ type Controller struct {
 	Open           *ui.Signal[bool]
 	Selected       *ui.Signal[string]
 	Query          *ui.Signal[string]
+	Filter         *ui.Signal[string]
 	ActiveTab      *ui.Signal[string]
+	ChangesCount   *ui.Signal[int]
 	Rows           *ui.Signal[[]Row]
 	NeedsCount     *ui.Signal[int]
 	Blocks         *ui.Signal[[]appui.Block]
@@ -74,6 +76,7 @@ type Controller struct {
 	Sending        *ui.Signal[bool]
 
 	LocalName string
+	MonoFont  string
 	Notify    func(text string)
 	OnBack    func()
 	OnNew     func()
@@ -104,7 +107,9 @@ func New(localName string, post func(func())) *Controller {
 		Open:           ui.NewSignal(false),
 		Selected:       ui.NewSignal(""),
 		Query:          ui.NewSignal(""),
+		Filter:         ui.NewSignal("all"),
 		ActiveTab:      ui.NewSignal("conversation"),
+		ChangesCount:   ui.NewSignal(0),
 		Rows:           ui.NewSignalFunc[[]Row](nil, sameRows),
 		NeedsCount:     ui.NewSignal(0),
 		Blocks:         ui.NewSignalFunc[[]appui.Block](nil, sameBlocks),
@@ -113,6 +118,7 @@ func New(localName string, post func(func())) *Controller {
 		StatusText:     ui.NewSignal(""),
 		Sending:        ui.NewSignal(false),
 		LocalName:      localName,
+		MonoFont:       "JetBrainsMono Nerd Font Mono",
 		post:           post,
 		machines:       map[string]*machineConn{},
 		convs:          map[string]*appui.Conversation{},
@@ -749,11 +755,18 @@ func (c *Controller) SendReply(done func(error)) {
 	}()
 }
 
-// FilteredItems groups the controller's rows by appui.Group after applying query.
-func FilteredItems(rows []Row, query string) []listItem {
+// FilteredItems groups the controller's rows by appui.Group after applying
+// query and filter ("all", "needs", "working").
+func FilteredItems(rows []Row, query, filter string) []listItem {
 	q := strings.ToLower(strings.TrimSpace(query))
 	var byGroup [4][]Row
 	for _, r := range rows {
+		if filter == "needs" && r.Group != appui.GroupNeeds {
+			continue
+		}
+		if filter == "working" && r.Group != appui.GroupWorking {
+			continue
+		}
 		if q != "" {
 			hay := strings.ToLower(r.Name + " " + r.Session + " " + r.Machine + " " + r.Preview + " " + r.Harness)
 			if !strings.Contains(hay, q) {

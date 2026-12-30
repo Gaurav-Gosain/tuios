@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -37,10 +38,10 @@ var searchIcon = func() *ui.SVG {
 
 // Sizes of the palette, in DIPs.
 const (
-	Width   = 600
-	RowH    = 34
-	HeadH   = 28
-	MaxList = 420
+	Width   = 640
+	RowH    = 40
+	HeadH   = 32
+	MaxList = 460
 )
 
 // Kinds of row.
@@ -350,22 +351,30 @@ func firstOn(rows []row) string {
 var (
 	scrim = s.Of(s.Background(theme.Scrim), s.Justify(s.Start))
 	panel = s.Of(s.MaxWidth(s.Percent(92)), s.Radius(14), s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2),
-		s.Overflow(s.Clip), s.TextColor(theme.Text))
-	search = s.Of(s.Direction(s.Horizontal), s.Height(50), s.Padding(0, 16), s.Gap(12), s.Align(s.Center), s.NoShrink(true),
+		s.Overflow(s.Clip), s.TextColor(theme.Text),
+		ui.Animate(&ui.Transition{
+			Animation:    ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut},
+			ExitDuration: 120 * time.Millisecond,
+			Opacity:      true,
+			Pose:         true,
+		}),
+		s.Enter(s.Opacity(0), s.Scale(0.97), s.Y(10)),
+		s.Exit(s.Opacity(0), s.Scale(0.98), s.Y(6)))
+	search = s.Of(s.Direction(s.Horizontal), s.Height(56), s.Padding(0, 20), s.Gap(12), s.Align(s.Center), s.NoShrink(true),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line))
-	input   = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(15), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3))
-	escCap  = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Padding(3, 8), s.Radius(6), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line), s.TextColor(theme.Text2), s.Cursor(s.CursorPointer), s.NoShrink(true))
-	rowBox  = s.Of(s.Direction(s.Horizontal), s.Height(RowH), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(8), s.BorderWidth(1))
-	headBox = s.Of(s.Height(HeadH), s.Padding(8, 10, 0, 10), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Text3))
-	title   = s.Of(s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(40))
-	detail  = s.Of(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(4), s.MaxWidth(s.Percent(45)))
-	keyCap  = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Padding(2, 6), s.Radius(5), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line), s.TextColor(theme.Text2),
+	input   = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(17), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3))
+	escCap  = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.Padding(4, 9), s.Radius(6), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line), s.TextColor(theme.Text2), s.Cursor(s.CursorPointer), s.NoShrink(true))
+	rowBox  = s.Of(s.Direction(s.Horizontal), s.Height(RowH), s.Padding(0, 14), s.Gap(12), s.Align(s.Center), s.Radius(8), s.BorderWidth(1))
+	headBox = s.Of(s.Height(HeadH), s.Padding(10, 14, 2, 14), s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text3))
+	title   = s.Of(s.FontSize(14), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(40))
+	detail  = s.Of(s.FontSize(12.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(4), s.MaxWidth(s.Percent(45)))
+	keyCap  = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.Padding(3, 8), s.Radius(5), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line), s.TextColor(theme.Text2),
 		s.SingleLine(true), s.NoShrink(true))
 	dot   = s.Of(s.Width(8), s.Height(8), s.Radius(4))
-	trail = s.Of(s.FontSize(12), s.SingleLine(true), s.NoShrink(true))
-	foot  = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 16), s.Gap(10), s.Align(s.Center), s.NoShrink(true),
-		s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Line), s.FontSize(12), s.TextColor(theme.Text3))
-	empty = s.Of(s.Padding(18), s.FontSize(13), s.TextColor(theme.Text3))
+	trail = s.Of(s.FontSize(12.5), s.SingleLine(true), s.NoShrink(true))
+	foot  = s.Of(s.Direction(s.Horizontal), s.Height(42), s.Padding(0, 18), s.Gap(10), s.Align(s.Center), s.NoShrink(true),
+		s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Line), s.FontSize(12.5), s.TextColor(theme.Text3))
+	empty = s.Of(s.Padding(20), s.FontSize(14), s.TextColor(theme.Text3))
 )
 
 func statusColor(st proto.Status) func() s.Color {
@@ -427,10 +436,12 @@ func (p *Palette) View() {
 			})
 		}
 	}
-	win := ui.Current().Size()
+	c := ui.Current()
+	win := c.Size()
 	ui.DialogBase(p.Open, func(backdrop, pn ui.Element) {
-		backdrop.Style(scrim, s.PaddingTop(func() float32 { return max(win.Get().Height*0.12, 40) }))
-		pn.Style(panel, s.Width(sp.width)).Label(sp.label())
+		backdrop.Style(scrim, s.PaddingTop(func() float32 { return max(win.Get().Height*0.14, 48) }))
+		pn.Style(panel, s.Width(sp.width),
+			s.When(func() bool { return c.Preferences().ReduceMotion }, ui.Animate(nil))).Label(sp.label())
 		p.body()
 	})
 }
@@ -445,7 +456,7 @@ func (p *Palette) body() {
 	})
 	chosen := ui.NewSelector[string](p.Chosen)
 	ui.Row().Style(search).Children(func() {
-		ui.Icon(searchIcon).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
+		ui.Icon(searchIcon).Style(s.Width(18), s.Height(18), s.TextColor(theme.Text3), s.NoShrink(true))
 		in := ui.TextInputBase(p.Query).Placeholder(sp.hint())
 		in.Style(input).Label(sp.hint()).FocusRing(false).AutoFocus()
 		in.OnKey(func(ev ui.KeyEvent) bool { return p.key(ev, rows.Peek()) })
@@ -502,7 +513,7 @@ func (p *Palette) body() {
 			el := ui.Row().Style(rowBox,
 				s.Background(func() s.Color {
 					if chosen.Is(it.Key) {
-						return theme.AccentSoft()
+						return theme.NavActive()
 					}
 					return s.Transparent
 				}),
@@ -521,9 +532,9 @@ func (p *Palette) body() {
 				})
 			}
 			el.Children(func() {
-				ui.Box().Style(s.Width(16), s.Height(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				ui.Box().Style(s.Width(18), s.Height(18), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					if ic := commandIcon(it); ic != nil {
-						ui.Icon(ic).Style(s.Width(14), s.Height(14), s.TextColor(func() s.Color {
+						ui.Icon(ic).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color {
 							if chosen.Is(it.Key) {
 								return theme.AccentText()
 							}

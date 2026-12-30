@@ -15,10 +15,10 @@ import (
 
 const (
 	// PreviewWidth is the width of the palette when the Relay split preview shows.
-	PreviewWidth float32 = 780
-	previewPaneW float32 = 330
-	previewBoxW  float32 = 266
-	previewBoxH  float32 = 132
+	PreviewWidth float32 = 820
+	previewPaneW float32 = 324
+	previewBoxW  float32 = 264
+	previewBoxH  float32 = 136
 )
 
 const (
@@ -404,12 +404,12 @@ func previewIconFor(k PreviewKind) *ui.SVG {
 }
 
 var (
-	previewCol   = s.Of(s.Width(previewPaneW), s.NoShrink(true), s.Padding(20, 24), s.Gap(16), s.Justify(s.Center), s.BorderWidth(0, 0, 0, 1))
+	previewCol   = s.Of(s.Width(previewPaneW), s.NoShrink(true), s.Padding(24, 28), s.Gap(18), s.Justify(s.Center), s.BorderWidth(0, 0, 0, 1))
 	previewStage = s.Of(s.Width(previewBoxW), s.Height(previewBoxH), s.NoShrink(true))
-	previewCell  = s.Of(s.Position(s.Absolute), s.Radius(7), s.Align(s.Center), s.Justify(s.Center))
-	previewTitle = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"))
-	previewDesc  = s.Of(s.FontSize(12.5), s.LineHeight(1.45))
-	previewBadge = s.Of(s.Width(52), s.Height(52), s.Radius(12), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1))
+	previewCell  = s.Of(s.Position(s.Absolute), s.Radius(8), s.Align(s.Center), s.Justify(s.Center))
+	previewTitle = s.Of(s.FontSize(15.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"))
+	previewDesc  = s.Of(s.FontSize(13.5), s.LineHeight(1.45))
+	previewBadge = s.Of(s.Width(54), s.Height(54), s.Radius(12), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1))
 )
 
 func (p *Palette) previewPanel(rows *ui.Memo[[]row]) {
@@ -430,7 +430,7 @@ func (p *Palette) previewPanel(rows *ui.Memo[[]row]) {
 							s.Left(c.Rect.X), s.Top(c.Rect.Y), s.Width(c.Rect.W), s.Height(c.Rect.H),
 							s.Background(bg), s.BorderWidth(bw), s.BorderColor(border),
 						).Children(func() {
-							ui.Icon(previewIconFor(c.Kind)).Style(s.Width(18), s.Height(18), s.TextColor(ink))
+							ui.Icon(previewIconFor(c.Kind)).Style(s.Width(20), s.Height(20), s.TextColor(ink))
 						})
 					}
 				})
