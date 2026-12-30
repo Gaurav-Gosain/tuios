@@ -40,6 +40,10 @@ func waitCapture(t *testing.T, base, session, window string, markers ...string) 
 //   - the OSC sequence in the agent's reply never reaches the pane;
 //   - a permission to run a command shows in the Inbox with answer keys, 1
 //     allows it, and the agent gets allow and says so in the pane.
+//
+// The Inbox opens only once the client has told of the approval. Opened before
+// that, it stands on the finished turn, and tuios drops that choice when the
+// row becomes a question, so that a late key cannot answer it.
 func TestProtocolPaneTurnAndInboxApproval(t *testing.T) {
 	base := t.TempDir()
 	killDaemon(t, base)
@@ -99,6 +103,11 @@ func TestProtocolPaneTurnAndInboxApproval(t *testing.T) {
 		t.Fatalf("send-text: %v\n%s", err, out)
 	}
 	waitCapture(t, base, "e2e-agent", "helper", "permission execute: go test ./...", "1 Allow")
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "helper needs approval")
+	}, uiTimeout); err != nil {
+		t.Fatalf("the client never told of the approval: %v\n%s", err, term.Snapshot())
+	}
 
 	if err := term.SendKeys(tuitest.Ctrl('b'), "i"); err != nil {
 		t.Fatalf("open the Inbox: %v", err)
