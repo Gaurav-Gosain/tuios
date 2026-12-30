@@ -146,10 +146,7 @@ func newLookPrompt(yes, takeOver bool) lookPrompt {
 }
 
 func (p lookPrompt) confirmTakeOver(w io.Writer) (bool, error) {
-	switch {
-	case p.takeOver:
-		return true, nil
-	case p.yes || !p.tty:
+	if p.yes || !p.tty {
 		return false, nil
 	}
 	return lookPrompt{tty: true, in: p.in}.confirm(w, "Let the look set these keys? Your values are saved and come back when you remove the look.")
@@ -188,6 +185,11 @@ func runLookApply(w io.Writer, source string, prompt lookPrompt) error {
 	if err != nil {
 		return err
 	}
+	if prompt.takeOver {
+		if plan.TakeOver, err = plan.PlanTakeOver(); err != nil {
+			return err
+		}
+	}
 	printLookPlan(w, plan)
 	ok, err := prompt.confirm(w, "Apply this look?")
 	if err != nil {
@@ -197,7 +199,7 @@ func runLookApply(w io.Writer, source string, prompt lookPrompt) error {
 		fmt.Fprintln(w, "tuios did not change the look.")
 		return nil
 	}
-	if len(plan.Shadowed) > 0 {
+	if len(plan.Shadowed) > 0 && !prompt.takeOver {
 		take, err := prompt.confirmTakeOver(w)
 		if err != nil {
 			return err
@@ -212,7 +214,7 @@ func runLookApply(w io.Writer, source string, prompt lookPrompt) error {
 		return err
 	}
 	if to := plan.TakeOver; to != nil {
-		if len(to.Changes) > 0 {
+		if !prompt.takeOver && len(to.Changes) > 0 {
 			fmt.Fprintln(w, "\nThe take-over changes these settings too:")
 			printLookChanges(w, to.Changes)
 			fmt.Fprintln(w)
@@ -372,11 +374,15 @@ func printLookPlan(w io.Writer, p *config.LookPlan) {
 	_ = tw.Flush()
 
 	fmt.Fprintln(w)
-	if len(p.Changes) == 0 {
+	changes := p.Changes
+	if p.TakeOver != nil {
+		changes = append(changes, p.TakeOver.Changes...)
+	}
+	if len(changes) == 0 {
 		fmt.Fprintln(w, "No setting changes.")
 	} else {
 		fmt.Fprintln(w, "Changes:")
-		printLookChanges(w, p.Changes)
+		printLookChanges(w, changes)
 	}
 
 	if lk := p.Look; lk != nil {
@@ -406,7 +412,14 @@ func printLookPlan(w io.Writer, p *config.LookPlan) {
 			fmt.Fprintf(w, "Deletes the glyph set %s.\n", c.Glyphs)
 		}
 	}
-	if len(p.Shadowed) > 0 {
+	if to := p.TakeOver; to != nil {
+		for _, f := range to.Files {
+			fmt.Fprintf(w, "\ntuios saves your values from %s. The look sets %s.\n", f.Path, strings.Join(f.Keys, ", "))
+		}
+		for _, file := range config.ShadowFiles(to.Kept) {
+			fmt.Fprintf(w, "\ntuios keeps %s in %s.\n", config.ShadowKeys(to.Kept, file), file)
+		}
+	} else if len(p.Shadowed) > 0 {
 		fmt.Fprintln(w, "\nThese keys are set in a later file, so the look does not change them:")
 		for _, s := range p.Shadowed {
 			fmt.Fprintf(tw, "  %s\t%s\n", s.Path, s.File)

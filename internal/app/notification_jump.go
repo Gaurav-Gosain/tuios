@@ -180,13 +180,16 @@ func (m *OS) clickVisibleNotification() {
 		return
 	}
 	m.Notifications = m.Notifications[:n-1]
-	if m.notifHit.Cut && !isAccessNotice(visible.Target) && !isClipboardAsk(visible.Target) && !isRestartNotice(visible.Target) && !isInstallNotice(visible.Target) && !isFarOpenAsk(visible.Target) && !isLinkForwardAsk(visible.Target) && !isPortAsk(visible.Target) {
+	t := visible.Target
+	open := m.notifHit.Cut || t == nil && longNotice(visible.Message)
+	if open && !isAccessNotice(t) && !isClipboardAsk(t) && !isRestartNotice(t) &&
+		!isInstallNotice(t) && !isFarOpenAsk(t) && !isLinkForwardAsk(t) && !isPortAsk(t) {
 		m.notifHoverEnd()
 		m.openMessageView(m.notificationEntry(visible))
 		return
 	}
-	if visible.Target != nil {
-		m.jumpToNotifTarget(*visible.Target)
+	if t != nil {
+		m.jumpToNotifTarget(*t)
 	}
 }
 

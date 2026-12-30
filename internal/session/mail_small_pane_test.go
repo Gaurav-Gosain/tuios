@@ -98,3 +98,16 @@ func TestMailRetriesAfterResizeBeforeRedraw(t *testing.T) {
 		return strings.Contains(got, "│ The build is red.") && strings.HasSuffix(got, "\r")
 	})
 }
+
+func TestInputExplainsMissingBoxInSmallTile(t *testing.T) {
+	p := newSmallClaude(t, 9, smallClaudeTop)
+	for _, use := range []inputUse{inputAsk, inputKeys} {
+		_, err := p.d.agentTyping(&connState{paneOnly: true}, p.sess, p.window, use, false)
+		if err == nil || err.Code != ErrVerbAgentBlocked || !strings.Contains(err.Message, "too small") || !strings.Contains(err.Message, "larger") {
+			t.Errorf("input %v: expected a size warning and advice, got %v", use, err)
+		}
+	}
+	if got := p.received(); got != "" {
+		t.Fatalf("unexpected input %q", got)
+	}
+}

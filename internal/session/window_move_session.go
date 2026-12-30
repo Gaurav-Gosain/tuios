@@ -397,7 +397,10 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 
 func (d *Daemon) layoutAfterMove(sess *Session, ws int) {
 	if d.hasTUIClient(sess) {
-		return
+		st := sess.GetState()
+		if ws == st.CurrentWorkspace || !st.AutoTiling {
+			return
+		}
 	}
 	box := sess.layoutBox()
 	var sizes []paneSize

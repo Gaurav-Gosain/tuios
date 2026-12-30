@@ -228,3 +228,45 @@ func TestNotificationOutranksCopyModeHelp(t *testing.T) {
 		t.Error("the copy-mode help line did not come back after the message was dismissed")
 	}
 }
+
+func TestDockShowsPortConflictWhenItFits(t *testing.T) {
+	for _, width := range []int{80, 200} {
+		m := notifTestOS(t, width)
+		ask := portAsk{key: portSeenKey{window: m.Windows[0].ID, port: 8080}, host: "forge"}
+		m.portForwardDone(portForwardDoneMsg{ask: ask, local: 8081})
+		dock, _ := m.renderDockString()
+		_, content := dockRows(t, dock)
+		row := stripANSIForTrace(content)
+		t.Log(row)
+		if strings.Contains(row, "Port 8080 is in use here.") != (width == 200) || lipgloss.Width(row) > width {
+			t.Errorf("width %d: %q", width, row)
+		}
+		for _, choice := range []string{portChoiceOpen, portChoiceStop} {
+			if !strings.Contains(row, choice) {
+				t.Errorf("width %d: missing %q", width, choice)
+			}
+		}
+	}
+}
+
+func TestDockLongNoticeOpensEvenWhenItFits(t *testing.T) {
+	const text = "Run 'tuios daemon upgrade' on forge. The daemon there runs v9.1.0, and this window runs v9.2.0."
+	for _, width := range []int{80, 200} {
+		m := notifTestOS(t, width)
+		m.ShowNotification(text, "info", m.Settings.NotificationDuration)
+		m.renderDockString()
+		z := m.notifHit
+		if !z.Active || z.Cut != (width == 80) {
+			t.Errorf("width %d: active %t, cut %t", width, z.Active, z.Cut)
+		}
+		if !m.NotificationClick(z.X0+2, z.Y) || !m.msgView.open || m.msgView.entry.Text != text {
+			t.Errorf("width %d: the click did not open the message", width)
+		}
+		m.CloseMessageView()
+		m.ShowNotification(text, "info", m.Settings.NotificationDuration)
+		m.renderDockString()
+		if !m.NotificationClick(m.notifHit.DismissX0, m.notifHit.Y) || m.msgView.open || len(m.Notifications) != 0 {
+			t.Errorf("width %d: the close button did not dismiss the message", width)
+		}
+	}
+}

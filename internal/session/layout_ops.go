@@ -125,17 +125,47 @@ func (s *SessionState) scrollingWorkspace(ws int) bool {
 	return cmp.Or(s.WorkspaceLayoutModes[ws], s.LayoutMode) == ArrangeModeScroll
 }
 
-func (e *layoutEdit) strip(ws int) (*layout.ScrollingLayout, []string) {
-	st := e.state
-	ti := ArrangeTree{WS: ws, Grid: e.box}
+func tiledWorkspaceRows(st *SessionState, ws int) []WindowRow {
+	var rows []WindowRow
+	for i := range st.Windows {
+		w := &st.Windows[i]
+		if w.Workspace == ws && tiledPane(w) {
+			rows = append(rows, WindowRow{ID: w.ID})
+		}
+	}
+	return rows
+}
+
+func workspaceArrangement(st *SessionState, box layout.Rect, ws int) (ArrangeTree, int) {
+	ti := ArrangeTree{WS: ws, Grid: box, Tree: st.WorkspaceTrees[ws], Leaves: make(map[int]string)}
+	ti.LS.Mode = cmp.Or(st.WorkspaceLayoutModes[ws], st.LayoutMode)
+	ti.LS.Tiling = st.AutoTiling
 	ti.LS.Scroll.Columns = st.WorkspaceScrollColumns[ws]
+	border := 2
 	if g := st.PaneGeometry; g != nil {
-		ti.LS.Scroll.ColumnWidth = g.ScrollColumnWidth
 		ti.LS.Gap = g.PaneGap
+		ti.LS.Scroll.ColumnWidth = g.ScrollColumnWidth
 		if g.SharedBorders {
+			border = 0
 			ti.LS.Gap = max(1, ti.LS.Gap)
 		}
 	}
+	if ti.LS.Mode == ArrangeModeMaster {
+		m := st.WorkspaceMasterLayout[ws]
+		ti.LS.Master.Position, ti.LS.Master.Count, ti.LS.Master.NoGrid = m.Position, m.Count, m.NoGrid
+		ti.LS.Master.Ratio = st.WorkspaceMasterRatio[ws]
+		if ti.LS.Master.Ratio == 0 && ws == st.CurrentWorkspace {
+			ti.LS.Master.Ratio = st.MasterRatio
+		}
+		ti.LS.Master.StackRatio = st.WorkspaceStackRatio[ws]
+		ti.LS.Master.Splits = st.WorkspaceMasterSplits[ws]
+	}
+	return ti, border
+}
+
+func (e *layoutEdit) strip(ws int) (*layout.ScrollingLayout, []string) {
+	st := e.state
+	ti, _ := workspaceArrangement(st, e.box, ws)
 	focus := st.WorkspaceFocus[ws]
 	if ws == st.CurrentWorkspace {
 		focus = st.FocusedWindowID
@@ -143,13 +173,7 @@ func (e *layoutEdit) strip(ws int) (*layout.ScrollingLayout, []string) {
 			ti.LS.Scroll.ViewportX = &st.ScrollStrip.ViewportX
 		}
 	}
-	var rows []WindowRow
-	for i := range st.Windows {
-		if w := &st.Windows[i]; w.Workspace == ws && tiledPane(w) {
-			rows = append(rows, WindowRow{ID: w.ID})
-		}
-	}
-	return ti.Strip(rows, focus)
+	return ti.Strip(tiledWorkspaceRows(st, ws), focus)
 }
 
 func (e *layoutEdit) swap(ws int, a, b string) (int, error) {
@@ -175,8 +199,17 @@ func (e *layoutEdit) swap(ws int, a, b string) (int, error) {
 }
 
 func (e *layoutEdit) rectangles(ws int, tree *layout.BSPTree) map[int]layout.Rect {
+	ti, _ := workspaceArrangement(e.state, e.box, ws)
+	if ti.LS.Mode == ArrangeModeMaster && ti.LS.Tiling {
+		rows := tiledWorkspaceRows(e.state, ws)
+		rects := make(map[int]layout.Rect, len(rows))
+		for id, r := range ti.Arrange(rows, "").Rects {
+			rects[e.leaf(id)] = layout.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
+		}
+		return rects
+	}
 	if !e.state.scrollingWorkspace(ws) {
-		return tree.ApplyLayout(e.box, 0)
+		return tree.ApplyLayout(e.box, ti.LS.Gap)
 	}
 	sl, ids := e.strip(ws)
 	sl.ClampViewport(e.box.W)
@@ -190,6 +223,10 @@ func (e *layoutEdit) rectangles(ws int, tree *layout.BSPTree) map[int]layout.Rec
 
 func (e *layoutEdit) place() []paneSize {
 	var sizes []paneSize
+	border := 2
+	if g := e.state.PaneGeometry; g != nil && g.SharedBorders {
+		border = 0
+	}
 	for ws, t := range e.trees {
 		rects := e.rectangles(ws, t)
 		zoomed := ""
@@ -213,7 +250,7 @@ func (e *layoutEdit) place() []paneSize {
 				continue
 			}
 			w.X, w.Y, w.Width, w.Height = r.X, r.Y, r.W, r.H
-			sizes = append(sizes, paneSize{w.PTYID, max(r.W-2, 1), max(r.H-2, 1)})
+			sizes = append(sizes, paneSize{w.PTYID, max(r.W-border, 1), max(r.H-border, 1)})
 		}
 	}
 	return sizes

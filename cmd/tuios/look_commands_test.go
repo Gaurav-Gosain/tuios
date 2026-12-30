@@ -1,10 +1,15 @@
 package main
 
 import (
+	"bufio"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 // resolveLookSource decides what tuios downloads, so it is a security
@@ -114,5 +119,47 @@ func TestLookTooNew(t *testing.T) {
 	if err := checkLookRequires([]byte("look = 1\nrequires = \"0.14.0\"\n"), "0.13.3"); err == nil ||
 		err.Error() != "this look needs tuios 0.14.0 or later. You have 0.13.3. Run tuios update first" {
 		t.Fatalf("checkLookRequires: %v", err)
+	}
+}
+
+func TestLookTakeOverPreview(t *testing.T) {
+	dir := t.TempDir()
+	main := filepath.Join(dir, "config.toml")
+	config.SetConfigOverride(main)
+	t.Cleanup(func() { config.SetConfigOverride("") })
+	look := filepath.Join(dir, "ice.toml")
+	if err := os.WriteFile(main, []byte("[appearance]\ngap = 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(look, []byte("look = 1\n[appearance]\ngap = 2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	p := lookPrompt{tty: true, takeOver: true, in: bufio.NewReader(strings.NewReader("n\n"))}
+	if err := runLookApply(&out, look, p); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	t.Log(text)
+	if !strings.Contains(strings.Join(strings.Fields(text), " "), "appearance.gap 1 -> 2") {
+		t.Error("the preview omits the change to the gap")
+	}
+	for _, wrong := range []string{"--take-over", "does not change", "No setting changes"} {
+		if strings.Contains(text, wrong) {
+			t.Errorf("the preview includes %q", wrong)
+		}
+	}
+	if data, err := os.ReadFile(main); err != nil || string(data) != "[appearance]\ngap = 1\n" {
+		t.Fatalf("declining the preview changed the config: %q, %v", data, err)
+	}
+	out.Reset()
+	if err := runLookApply(&out, look, lookPrompt{yes: true, takeOver: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(strings.Join(strings.Fields(out.String()), " "), "appearance.gap 1 -> 2"); got != 1 {
+		t.Fatalf("the plan shows the change %d times", got)
+	}
+	if data, err := os.ReadFile(main); err != nil || strings.Contains(string(data), "gap = 1") {
+		t.Fatalf("the old gap still overrides the look: %q, %v", data, err)
 	}
 }

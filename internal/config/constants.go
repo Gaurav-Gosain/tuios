@@ -109,9 +109,7 @@ const (
 	SidebarBreakpointNarrow = 60 // >= this: narrow rail
 	SidebarBreakpointGlyph  = 40 // >= this: glyph rail; below: auto-hidden
 
-	// NotificationMaxWidth caps the dock's message block. Past about seventy
-	// columns a message that keeps growing stops being a status line and starts
-	// being a paragraph, so the rest is truncated instead.
+	// NotificationMaxWidth limits tooltip width and sets the threshold for message history.
 	NotificationMaxWidth = 72
 
 	// NotificationDockReserve is what the message block leaves the rest of the

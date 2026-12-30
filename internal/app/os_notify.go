@@ -235,7 +235,7 @@ func (m *OS) showNotification(message, notifType, agentState string, duration ti
 		Ambient:    ambient,
 	}
 	m.Notifications = queueNotification(m.Notifications, n, n.StartTime)
-	if target != nil || lipgloss.Width(message) > config.NotificationMaxWidth-notifChromeWidth {
+	if target != nil || longNotice(message) {
 		m.rememberMessage(messageEntry{ID: n.ID, Text: message, Level: notifType, Time: n.StartTime, Source: source, Target: target})
 	}
 
@@ -245,6 +245,10 @@ func (m *OS) showNotification(message, notifType, agentState string, duration ti
 	if m.OnNotification != nil {
 		m.OnNotification(message, notifType)
 	}
+}
+
+func longNotice(message string) bool {
+	return lipgloss.Width(message) > config.NotificationMaxWidth-notifChromeWidth
 }
 
 func queueNotification(live []Notification, n Notification, now time.Time) []Notification {

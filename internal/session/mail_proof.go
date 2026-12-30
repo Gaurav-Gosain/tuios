@@ -643,6 +643,10 @@ func inputHeld(why string) *verbError {
 	switch why {
 	case "":
 		return nil
+	case mailHeldSmall:
+		return newVerbError(ErrVerbAgentBlocked, "Input held because the pane is too small to show the prompt box. Make the pane larger and check the prompt box.")
+	case mailHeldBox:
+		return newVerbError(ErrVerbAgentBlocked, "Input held because tuios cannot see the prompt box. If the pane is too small, make it larger. Check for an open menu or dialog.")
 	case mailHeldDraft:
 		why = "the input box contains a draft"
 	case mailHeldTyping:
