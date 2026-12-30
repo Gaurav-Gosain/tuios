@@ -37,9 +37,10 @@ func newQueueListCommand() *cobra.Command {
 	var sessionName, window string
 	var jsonOutput bool
 	cmd := &cobra.Command{
-		Use:   "ls",
-		Short: "List the messages waiting for agents",
-		Args:  cobra.NoArgs,
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   "List the messages waiting for agents",
+		Args:    cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			return runQueueList(os.Stdout, sessionName, window, jsonOutput)
 		},

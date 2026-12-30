@@ -388,8 +388,10 @@ func printSentAgentMessage(t *verbTarget, raw json.RawMessage, jsonOutput bool) 
 		to := orNone(plainLine(res.ToName)) + " (" + shortWindowID(res.To) + ")" + t.on() + thread
 		if res.Wait != nil {
 			printQueuedAgentMessage(res.MessageID, to, res.Wait)
-		} else {
+		} else if res.To == session.AgentInboxHuman {
 			fmt.Printf("message %d delivered to %s\n", res.MessageID, to)
+		} else {
+			fmt.Printf("Message %d is in the mailbox for %s.\n", res.MessageID, to)
 		}
 	}
 	if res.ReplyToMissing {

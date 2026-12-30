@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -76,19 +77,42 @@ func (m *OS) ckResolvePeer(e sidebarAgentEntry, sess, to string) ckPeer {
 		sess = e.SessionID
 	}
 	ck := &m.Inbox.ck
+	agents := ck.agents
+	if m.Inbox.agents.unfiltered != nil {
+		agents = m.Inbox.agents.unfiltered
+	}
 	var found *sidebarAgentEntry
-	for i := range ck.agents {
-		k := &ck.agents[i]
-		if k.Host != host || (k.SessionID != sess && k.SessionLabel != sess) || k.Child != nil || k.Fold > 0 {
+	best := 0
+	ambiguous := false
+	for i := range agents {
+		k := &agents[i]
+		if k.Host != host || k.Child != nil || k.Fold > 0 || k.WindowID == "" {
 			continue
 		}
-		if k.WindowID == to {
-			found = k
-			break
+		local := k.SessionID == sess || k.SessionLabel == sess
+		rank := 0
+		switch {
+		case local && k.WindowID == to:
+			rank = 5
+		case local && printableTitle(k.Title) == to:
+			rank = 4
+		case local && len(to) >= 4 && strings.HasPrefix(k.WindowID, to):
+			rank = 3
+		case len(to) >= 8 && k.WindowID == to:
+			rank = 2
+		case len(to) >= 8 && strings.HasPrefix(k.WindowID, to):
+			rank = 1
+		default:
+			continue
 		}
-		if found == nil && (len(to) >= 4 && strings.HasPrefix(k.WindowID, to) || printableTitle(k.Title) == to) {
-			found = k
+		if rank > best {
+			found, best, ambiguous = k, rank, false
+		} else if rank == best {
+			ambiguous = true
 		}
+	}
+	if ambiguous {
+		return ckPeer{name: printableTitle(to), unknown: true}
 	}
 	if found != nil {
 		return ckPeer{key: agentKey(*found), name: sidebarAgentName(*found), harness: found.Harness, state: sidebarKinState(*found)}
@@ -131,6 +155,15 @@ func (m *OS) ckMailOf(sess string, id uint64) (session.AgentMessage, bool) {
 	return session.AgentMessage{}, false
 }
 
+func (m *OS) ckSentMail(e sidebarAgentEntry, c transcriptview.AgentCall, out string) (session.AgentMessage, bool) {
+	if c.Verb != transcriptview.CallSend || e.Host != "" ||
+		federation.ParseSessionTarget(c.Session).Host != federation.LocalHostName ||
+		federation.ParseWindowTarget(c.To).Host != federation.LocalHostName {
+		return session.AgentMessage{}, false
+	}
+	return m.ckMailOf(e.SessionID, ckSentID(c, out))
+}
+
 func ckSentID(c transcriptview.AgentCall, out string) uint64 {
 	if c.JSON || strings.HasPrefix(strings.TrimSpace(out), "{") {
 		var res struct {
@@ -142,7 +175,7 @@ func ckSentID(c transcriptview.AgentCall, out string) uint64 {
 		return 0
 	}
 	for line := range strings.SplitSeq(out, "\n") {
-		if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "message "); ok {
+		if rest, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(line)), "message "); ok {
 			num, _, _ := strings.Cut(rest, " ")
 			if n, err := strconv.ParseUint(num, 10, 64); err == nil {
 				return n
@@ -332,7 +365,7 @@ func (m *OS) ckTalkCall(l ckLook, e sidebarAgentEntry, t *agentThread, en thread
 		default:
 			p := peerOf(c.Session, c.To)
 			var note []ckSeg
-			if msg, ok := m.ckMailOf(e.SessionID, ckSentID(c, out)); ok && c.Verb == transcriptview.CallSend {
+			if msg, ok := m.ckSentMail(e, c, out); ok {
 				note = ckReceipt(l, msg)
 				head = m.ckTalkHead(l, ckGlyphSent, verb, p, sel, note, status, width)
 				ls = append(ls, head)
@@ -675,7 +708,11 @@ func (m *OS) ckTalkSig(e sidebarAgentEntry, t *agentThread, en threadEntry) uint
 
 func (m *OS) ckPeersSig() uint64 {
 	h := fnv.New64a()
-	for _, k := range m.Inbox.ck.agents {
+	agents := m.Inbox.ck.agents
+	if m.Inbox.agents.unfiltered != nil {
+		agents = m.Inbox.agents.unfiltered
+	}
+	for _, k := range agents {
 		h.Write([]byte("\x00" + agentKey(k) + "\x00" + k.Title + "\x00" + k.Harness + "\x00" + sidebarKinState(k)))
 	}
 	h.Write([]byte(strconv.Itoa(len(m.Inbox.ck.seen))))

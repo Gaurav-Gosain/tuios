@@ -328,6 +328,7 @@ type attentionStore struct {
 	mu            sync.Mutex
 	undoWindow    time.Duration
 	heldDismissed map[string]int
+	retryDelivery map[string]string
 	items         map[string]*AttentionItem
 	byKey         map[string]string
 	nextID        uint64
@@ -531,6 +532,7 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 		return
 	}
 	if !a.makeRoomLocked(&next) {
+		a.deferDeliveryLocked(&next)
 		a.noteFullLocked(&next)
 		return
 	}
@@ -538,6 +540,7 @@ func (a *attentionStore) upsertLocked(next AttentionItem) {
 }
 
 func (a *attentionStore) openLocked(key string, next AttentionItem) {
+	delete(a.retryDelivery, key)
 	a.nextID++
 	a.rev++
 	next.ID = strconv.FormatUint(a.nextID, 10)
@@ -598,6 +601,7 @@ func (a *attentionStore) closeWithLocked(id, reason string, fill func(*Attention
 	}
 	a.publish(attentionEvent(AttentionClosed, closed))
 	if reason == AttentionClosedEvicted {
+		a.deferDeliveryLocked(it)
 		if it.uncertainPrompt() {
 			a.deferWarningLocked(*it)
 		}
@@ -613,6 +617,7 @@ func (a *attentionStore) closeWithLocked(id, reason string, fill func(*Attention
 }
 
 func (a *attentionStore) closeKeyLocked(key, reason string) {
+	delete(a.retryDelivery, key)
 	if id, ok := a.byKey[key]; ok {
 		a.closeLocked(id, reason)
 	}
@@ -1017,6 +1022,9 @@ func (a *attentionStore) closeSummary(kind, key string, mine func(summary string
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if summary, ok := a.retryDelivery[key]; ok && mine(summary) {
+		delete(a.retryDelivery, key)
+	}
 	if id, ok := a.snoozedKey[key]; ok {
 		if it := a.snoozed[id]; it.Kind == kind && mine(it.Summary) {
 			a.dropSnoozedLocked(id, AttentionClosedResolved)
@@ -1069,6 +1077,11 @@ func (a *attentionStore) closeSession(sessionName string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.forgetWarningsLocked(sessionName, "")
+	for key := range a.retryDelivery {
+		if strings.HasPrefix(key, deliveryNoticeKey(sessionName, "")) {
+			delete(a.retryDelivery, key)
+		}
+	}
 	for id, it := range a.openItemsLocked() {
 		if it.Session == sessionName {
 			a.closeLocked(id, AttentionClosedSession)
@@ -1552,6 +1565,12 @@ func (a *attentionStore) renameSession(old, newName string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	moved := false
+	for key, summary := range a.retryDelivery {
+		if window, ok := strings.CutPrefix(key, deliveryNoticeKey(old, "")); ok {
+			delete(a.retryDelivery, key)
+			a.retryDelivery[deliveryNoticeKey(newName, window)] = summary
+		}
+	}
 	for i := range a.pendingWarnings {
 		if a.pendingWarnings[i].Session == old {
 			a.pendingWarnings[i].Session = newName
@@ -1603,6 +1622,7 @@ func (a *attentionStore) closeAll(reason string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.pendingWarnings = nil
+	a.retryDelivery = nil
 	for _, id := range a.sortedIDsLocked() {
 		a.closeLocked(id, reason)
 	}

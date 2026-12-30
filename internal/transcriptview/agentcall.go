@@ -389,7 +389,7 @@ func talkCall(words []word) (AgentCall, bool) {
 			c.Name = first("role")
 		}
 	case CallQueue:
-		if len(args) == 0 || args[0] == "ls" || args[0] == "rm" {
+		if len(args) == 0 || len(vals["--"]) == 0 && (args[0] == "ls" || args[0] == "list" || args[0] == "rm") {
 			return AgentCall{}, false
 		}
 		c.Text = strings.Join(args, " ")
@@ -420,6 +420,9 @@ func parseFlags(sp callSpec, words []word) (map[string][]string, []string, bool)
 		w := words[i].value
 		switch {
 		case w == "--":
+			if len(args) == 0 {
+				vals["--"] = []string{"true"}
+			}
 			for _, rest := range words[i+1:] {
 				args = append(args, rest.value)
 			}

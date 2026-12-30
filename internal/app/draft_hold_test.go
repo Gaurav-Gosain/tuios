@@ -17,12 +17,12 @@ import (
 
 func TestDraftHoldsMail(t *testing.T) {
 	for _, tc := range []struct {
-		name, summary, rail string
-		count               int
-		draft               bool
+		name, summary, rail, compact string
+		count                        int
+		draft                        bool
 	}{
-		{"draft", session.DraftSummary(3), "3 messages held", 3, true},
-		{"small", session.SmallPaneSummary(2), "2 messages held", 2, false},
+		{"draft", session.DraftSummary(3), "Draft holds 3", "Draft (3)", 3, true},
+		{"small", session.SmallPaneSummary(2), "Enlarge for 2", "Resize (2)", 2, false},
 	} {
 		for _, width := range []int{80, 200} {
 			m := inboxOS(t, zeroSettle())
@@ -41,10 +41,17 @@ func TestDraftHoldsMail(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got := deliveryLabel(it, 12); got != fmt.Sprintf("%d held", tc.count) {
+			if got := deliveryLabel(it, 12); got != tc.compact {
+				t.Errorf("compact delivery label: %q", got)
+			}
+			if got := deliveryLabel(it, 8); got != fmt.Sprintf("%d held", tc.count) {
 				t.Errorf("short delivery label: %q", got)
 			}
 			row, view := ansi.Strip(rail), ansi.Strip(frame)
+			narrow, _ := m.sidebarAgentRow(e, sidebarVariantFull, 23, theme.UIPtr(), sidebarRowState{}, false, false)
+			if !strings.Contains(ansi.Strip(narrow), tc.rail) || ansi.StringWidth(narrow) > 23 {
+				t.Errorf("narrow rail: %q", ansi.Strip(narrow))
+			}
 			if !strings.Contains(row, tc.rail) || ansi.StringWidth(rail) > 27 ||
 				!strings.Contains(view, "open pane") || strings.Contains(view, "keep text and deliver") != tc.draft ||
 				!strings.Contains(view, tc.summary) && !strings.Contains(view, tc.rail) {

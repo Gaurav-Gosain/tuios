@@ -251,8 +251,8 @@ func mailWindowIDsOf(out string) map[string]string {
 
 func mailFirstID(t *testing.T, out string) string {
 	t.Helper()
-	f := strings.Fields(out)
-	if len(f) < 2 || f[0] != "message" {
+	f := sentIDRe.FindStringSubmatch(out)
+	if f == nil {
 		t.Fatalf("the send printed no message id: %q", out)
 	}
 	return f[1]

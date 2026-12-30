@@ -38,15 +38,16 @@ type inboxAgentsState struct {
 	tickGen        uint64
 	tickStop       chan struct{}
 
-	list     []sidebarAgentEntry
-	listAt   agentsListKey
-	total    int
-	inFrame  bool
-	marks    map[string]bool
-	marksGen uint64
-	sheet    *bulkSheet
-	resuming map[string]bool
-	snooze   []string
+	unfiltered []sidebarAgentEntry
+	list       []sidebarAgentEntry
+	listAt     agentsListKey
+	total      int
+	inFrame    bool
+	marks      map[string]bool
+	marksGen   uint64
+	sheet      *bulkSheet
+	resuming   map[string]bool
+	snooze     []string
 }
 
 type agentsListKey struct {
@@ -138,10 +139,15 @@ func (m *OS) inboxAgentsList() []sidebarAgentEntry {
 		return a.list
 	}
 	all := append(m.agentEntries(m.BuildSessionTree().Sessions), m.remoteAgentEntries()...)
-	kept := all[:0]
-	for _, e := range all {
-		if m.agentsKeep(e) {
-			kept = append(kept, e)
+	kept := all
+	a.unfiltered = nil
+	if a.query != "" || m.Inbox.selector != nil {
+		a.unfiltered = all
+		kept = nil
+		for _, e := range all {
+			if m.agentsKeep(e) {
+				kept = append(kept, e)
+			}
 		}
 	}
 	a.total = len(all)

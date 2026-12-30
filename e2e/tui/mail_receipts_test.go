@@ -18,7 +18,7 @@ func sentRow(out, id string) string {
 	return ""
 }
 
-var sentIDRe = regexp.MustCompile(`message (\d+) (delivered|queued)`)
+var sentIDRe = regexp.MustCompile(`(?m)^Message ([1-9]\d*) (?:is in the mailbox|queued) for \S`)
 
 func sendAndID(t *testing.T, base string, env []string, args ...string) (string, string) {
 	t.Helper()
@@ -26,11 +26,7 @@ func sendAndID(t *testing.T, base string, env []string, args ...string) (string,
 	if err != nil {
 		t.Fatalf("send-agent-message %v: %v\n%s", args, err, out)
 	}
-	m := sentIDRe.FindStringSubmatch(out)
-	if m == nil {
-		t.Fatalf("send-agent-message printed no message id:\n%s", out)
-	}
-	return m[1], out
+	return mailFirstID(t, out), out
 }
 
 // TestASenderSeesWhenItsMailIsRead sends mail from a pane in one session to a
@@ -81,8 +77,9 @@ func TestASenderSeesWhenItsMailIsRead(t *testing.T) {
 
 	id, out := sendAndID(t, base, nil, "-s", "lead", "-w", lead, "--from", worker, "report: tests pass")
 	save("1-send", out)
-	if !strings.Contains(out, "delivered to") || strings.Contains(out, "queued") {
-		t.Fatalf("ASSERTION: a send into another session's inbox did not say delivered:\n%s", out)
+	if !strings.Contains(out, "Message "+id+" is in the mailbox for ") ||
+		!strings.Contains(out, "("+lead[:min(8, len(lead))]+")") || strings.Contains(out, "queued") {
+		t.Fatalf("ASSERTION: the receipt does not name the lead's mailbox:\n%s", out)
 	}
 	otherID, _ := sendAndID(t, base, nil, "-s", "lead", "-w", lead, "--from", other, "not yours")
 

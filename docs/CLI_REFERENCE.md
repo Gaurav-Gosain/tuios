@@ -3349,6 +3349,7 @@ the pane's grants again when it is typed. See
 ```bash
 tuios queue [flags] TEXT...
 tuios queue ls [-w <window>] [flags]
+tuios queue list [-w <window>] [flags]
 tuios queue rm ID | --all -w <window> [flags]
 ```
 
@@ -3358,8 +3359,9 @@ tuios queue rm ID | --all -w <window> [flags]
 - `--all` (`rm`): Drop every message queued for the pane that you may drop
 - `--json`: Output the verb result as JSON
 
-The words of `TEXT` are joined with spaces. To queue a message that reads
-`ls` or `rm`, put `--` before it. `ls` prints one line per message: its id,
+The command joins the words of `TEXT` with spaces. Use `ls` or `list` to list messages.
+Put `--` before text that starts with `ls`, `list`, `rm` or a dash.
+Put flags before `--`. `ls` prints one line per message: its id,
 state (`waiting`, `delivering`, `stalled`, or `asks` for one that waits for
 your answer in the Inbox), who queued it (`human` from the
 Inbox, `shell` from outside every pane, a pane's id, or `link:HOST`), its age,
@@ -3371,6 +3373,14 @@ from the Inbox, which only the attached client can drop.
 ```bash
 # Reply to the agent in the build pane once it finishes its turn
 tuios queue -w build 'make the backoff jitter configurable'
+
+# List messages or show help
+tuios queue list
+tuios queue --help
+
+# Queue the word list or the text --help
+tuios queue -- list
+tuios queue -- --help
 
 # What waits, and drop one message
 tuios queue ls

@@ -835,11 +835,11 @@ func deliveryFigures(it session.AttentionItem) []string {
 	if it.Count == 1 {
 		messages = "1 message"
 	}
-	reason := "Pane too small"
+	reason, short, small := "Pane too small", "Enlarge for "+n, "Resize ("+n+")"
 	if it.DraftNotice() {
-		reason = "Draft in prompt box"
+		reason, short, small = "Draft in prompt box", "Draft holds "+n, "Draft ("+n+")"
 	}
-	return []string{reason + ", " + messages + " held", messages + " held", n + " held"}
+	return []string{reason + ", " + messages + " held", short, small, n + " held"}
 }
 
 func (m *OS) sidebarAgentQueuedFigures(e sidebarAgentEntry) ([]string, bool) {

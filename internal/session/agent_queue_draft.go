@@ -611,11 +611,8 @@ func (d *Daemon) syncSmallNotice(sess *Session, window string) {
 	changed := e.smallN != n
 	e.smallN = n
 	q.mu.Unlock()
-	if !changed {
-		return
-	}
 	if n > 0 {
-		d.attention.openDeliveryNotice(sess.Name(), target, n, SmallPaneSummary(n), draftOffer{})
+		d.attention.syncDeliveryNotice(sess.Name(), target, n, SmallPaneSummary(n), draftOffer{}, changed)
 		q.mu.Lock()
 		active := q.panes[window].smallWait() != nil
 		q.mu.Unlock()
@@ -663,43 +660,50 @@ func (d *Daemon) refreshDraft(window string, since int64) {
 	changed := n != pq.draftCount
 	pq.draftCount = n
 	q.mu.Unlock()
-	if n > 0 && !changed {
-		d.attention.refreshOffer(sess.Name(), window, d.draftOffer(sess, target))
-		return
-	}
 	if n == 0 {
 		d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isDraftSummary)
 		return
 	}
-	if changed {
-		d.attention.openDeliveryNotice(sess.Name(), target, n, DraftSummary(n), d.draftOffer(sess, target))
-		if !q.draftHeld(window) {
-			d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isDraftSummary)
-		}
+	d.attention.syncDeliveryNotice(sess.Name(), target, n, DraftSummary(n), d.draftOffer(sess, target), changed)
+	if !q.draftHeld(window) {
+		d.attention.closeSummary(AttentionNotice, deliveryNoticeKey(sess.Name(), window), isDraftSummary)
 	}
 }
 
-func (a *attentionStore) refreshOffer(name, window string, offer draftOffer) {
-	if a == nil {
+func (a *attentionStore) deferDeliveryLocked(it *AttentionItem) {
+	if !it.DeliveryNotice() || it.Host != "" {
 		return
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	id, ok := a.byKey[deliveryNoticeKey(name, window)]
-	if !ok || !a.items[id].DraftNotice() {
-		return
+	if a.retryDelivery == nil {
+		a.retryDelivery = make(map[string]string)
 	}
-	next := *a.items[id]
-	next.CanKeepDraft, next.offer = offer.pid > 0, offer
-	a.upsertLocked(next)
+	a.retryDelivery[attentionItemKey(it)] = it.Summary
 }
 
 func (a *attentionStore) openDeliveryNotice(name string, w *WindowState, n int, summary string, offer draftOffer) {
+	a.syncDeliveryNotice(name, w, n, summary, offer, true)
+}
+
+func (a *attentionStore) syncDeliveryNotice(name string, w *WindowState, n int, summary string, offer draftOffer, changed bool) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	key := deliveryNoticeKey(name, w.ID)
+	if !changed {
+		if cur := a.items[a.byKey[key]]; cur != nil {
+			if cur.DraftNotice() && cur.Summary == summary {
+				next := *cur
+				next.CanKeepDraft, next.offer = offer.pid > 0, offer
+				a.upsertLocked(next)
+			}
+			return
+		}
+		if a.retryDelivery[key] != summary || a.fullLocked() || a.snoozedKey[key] != "" {
+			return
+		}
+	}
 	a.upsertLocked(AttentionItem{
 		Kind: AttentionNotice, Session: name, Window: w.ID,
 		Workspace: w.Workspace, Harness: w.AgentHarness,

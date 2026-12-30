@@ -22,16 +22,17 @@ tuios bar-status
 | `working` | An agent works | The number of agents that work |
 | `review` | An agent finished a turn that nobody looked at | The number of turns |
 | `idle` | Nothing of the above | Empty |
-| `error` | The daemon runs but refused a call of `bar-status`. The tooltip says why | Empty |
+| `error` | The socket is busy, the client lacks permission, or a query failed. The tooltip gives the reason | Empty |
 | `off` | The tuios daemon does not run | Empty |
 
 The line covers every session on this machine. The items of linked hosts
 count too, so an approval on another machine shows here.
 
-`rows` lists the items that need you, oldest first, at most 8. Each row has
-`kind`, `host`, `session`, `window`, `name`, `summary` and `since` (Unix
-time in nanoseconds). The tooltip lists the same rows. Waybar reads a tooltip
-as Pango markup, so tuios escapes `&`, `<` and `>` in the words of an agent.
+`rows` lists up to 8 items that need you, oldest first. Each row has
+`kind`, `session`, `name`, `summary`, and `since` (Unix time in nanoseconds).
+It includes `host` for remote items and `window` when the item names a pane.
+The tooltip lists the same rows. Waybar reads a tooltip as Pango markup,
+so tuios escapes `&`, `<`, and `>` in agent text.
 
 ## Follow the state
 

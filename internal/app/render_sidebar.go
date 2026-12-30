@@ -2727,6 +2727,14 @@ func (m *OS) sidebarAgentRow(e sidebarAgentEntry, variant, cw int, pal *chromeki
 	}
 
 	label := plan.Right.Text
+	if variant == sidebarVariantFull && plan.Right.Name == "elapsed" && !m.Settings.SidebarAgentRow.Has("state") && e.Subagents == 0 {
+		switch {
+		case e.waitsOnJob():
+			label = "Waiting"
+		case e.State == "done" && seen:
+			label = "Done"
+		}
+	}
 	queued, held := m.sidebarAgentQueuedFigures(e)
 	mail := ""
 	if n := m.agentMailUnreadFor(e.WindowID); n > 0 {

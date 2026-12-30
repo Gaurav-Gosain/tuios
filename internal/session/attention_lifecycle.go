@@ -404,7 +404,7 @@ func (a *attentionStore) restore(id string) (AttentionItem, *verbError) {
 		return item, nil
 	}
 	key := attentionItemKey(&it)
-	if a.openOrSnoozedLocked(key) != nil {
+	if a.openOrSnoozedLocked(key) != nil || a.retryDelivery[key] != "" {
 		return AttentionItem{}, invalidParam("id", "a newer item about the same thing is in the Inbox")
 	}
 	if _, taken := a.items[id]; taken {

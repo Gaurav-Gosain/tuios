@@ -200,9 +200,10 @@ func (l ckLook) ckMark(state string, doneSeen bool) (string, color.Color) {
 	case "working":
 		return l.ckStateMark(state, ckGlyphWorking), l.pal.Busy
 	case "done":
-		if !doneSeen {
-			return l.ckStateMark(state, ckGlyphReview), l.pal.Success
+		if doneSeen {
+			return l.ckStateMark(state, ckGlyphReview), l.pal.FgMute
 		}
+		return l.ckStateMark(state, ckGlyphReview), l.pal.Success
 	case "unknown":
 		if g := config.SetAgentStateMark(state, l.ascii); g != "" {
 			return g, l.pal.FgMute
@@ -1339,6 +1340,9 @@ func (m *OS) ckRowFacts(r ckRow, e sidebarAgentEntry) (name, harness, place, wai
 		place = m.ckPlace(e)
 		if e.StateAt > 0 {
 			wait = units.Waited(e.StateAt, now)
+		}
+		if e.State == "done" && e.DoneSeen && !e.waitsOnJob() && !e.DraftHeld && e.Subagents == 0 {
+			wait = strings.TrimSpace("Done " + wait)
 		}
 	}
 	if r.itemOrBatch() {
