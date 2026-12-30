@@ -519,6 +519,7 @@ func (r *Registry) ReadBoxNoForm(id string, tail, shown []string, below int) Box
 	if m == nil || len(m.Box.empty) == 0 {
 		return Box{}
 	}
+	tail, shown = m.withoutRecap(tail, shown)
 	box := m.Box.read(tail, shown, below, nil)
 	box.Blocked = false
 	return box
@@ -540,6 +541,7 @@ func (r *Registry) readBox(id string, tail, shown []string, below int, mail bool
 	if m == nil {
 		return Box{}
 	}
+	tail, shown = m.withoutRecap(tail, shown)
 	start := 0
 	if mail {
 		start = max(0, len(tail)-m.Screen.Lines)

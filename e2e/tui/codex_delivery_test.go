@@ -77,3 +77,7 @@ func TestQueuedPromptAfterCodexReset(t *testing.T) {
 		return strings.Contains(s, "received check the build"), s
 	})
 }
+
+func TestStartCodexWithRecap(t *testing.T) {
+	startCodexBox(t, `  Your 2026 Codex Recap\r\n› 1. Watch now\r\n  2. Don’t ask again for 2026\r\n  ↑↓ choose · enter select · esc dismiss · type to continue\r\n› Ask Codex to do anything\r\n  ? for shortcuts`, 1)
+}

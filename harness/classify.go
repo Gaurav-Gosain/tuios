@@ -24,6 +24,7 @@ func (r *Registry) Classify(id string, tail []string) (state string, rule int, o
 	if m == nil {
 		return "", -1, false
 	}
+	tail, _ = m.withoutRecap(tail, nil)
 	return m.matchScreen(tail, "")
 }
 
@@ -162,6 +163,7 @@ func (r *Registry) Explain(id string, tail []string) (state string, rule int, re
 	if m == nil {
 		return "", -1, nil
 	}
+	tail, _ = m.withoutRecap(tail, nil)
 	text := newRegionText(tail, m.Screen.FoldCase)
 	reports = make([]RuleReport, 0, len(m.Screen.Rule))
 	best, bestIdx, bestPri := "", -1, 0
