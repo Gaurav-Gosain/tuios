@@ -220,3 +220,28 @@ func TestOfflineReplyAfterRestartStaysWithTheConversation(t *testing.T) {
 		})
 	}
 }
+
+// TestOnlyTerminalsDraft checks that a switch and a restart keep a conversation draft.
+func TestOnlyTerminalsDraft(t *testing.T) {
+	disk := &keptFiles{}
+	h := disk.hooks()
+	r := newTalk(t, 3, 393, 852, h)
+	r.a.start(TabHome, readerAt)
+	r.until("conversation", func() bool { return r.HasText(lineOf(3)) })
+	if err := r.Focus("Message reader"); err != nil {
+		t.Fatal(err)
+	}
+	r.Type("keep this")
+	r.settle()
+	r.a.Set(func(s *Settings) { s.OnlyTerminals = true })
+	r.settle()
+	r.settle()
+	if r.HasText("keep this") || r.HasText(lineOf(3)) {
+		t.Fatal("a conversation remained visible")
+	}
+	r.a.Set(func(s *Settings) { s.OnlyTerminals = false })
+	r.settle()
+	again := newTalk(t, 3, 393, 852, h)
+	again.a.start(TabHome, readerAt)
+	again.until("draft", func() bool { return again.a.draft(talkDraft+readerAt.key()).Peek() == "keep this" })
+}

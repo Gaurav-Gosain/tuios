@@ -907,7 +907,7 @@ func (a *App) nothingAnswers(v *ui.Memo[newView]) {
 		a.on()
 		a.clock.Get()
 		var out []place
-		for _, m := range a.snap.Machines {
+		for _, m := range a.eligible {
 			if m.Advice = ""; m.Name != "" {
 				out = append(out, place{m.Name, cmp.Or(a.lastSeen(m), machineWords(m))})
 			}
@@ -934,8 +934,8 @@ func (a *App) nothingAnswers(v *ui.Memo[newView]) {
 					})
 				})
 			})
-			ui.Show(func() bool { a.on(); return len(a.snap.Machines) > homeShown }, func() {
-				txt(func() string { a.on(); return "And " + itoa(len(a.snap.Machines)-homeShown) + " more" }, font.Line, tone.Text2).Style(s.PaddingLeft(34))
+			ui.Show(func() bool { a.on(); return len(a.eligible) > homeShown }, func() {
+				txt(func() string { a.on(); return "And " + itoa(len(a.eligible)-homeShown) + " more" }, font.Line, tone.Text2).Style(s.PaddingLeft(34))
 			})
 		})
 	})
@@ -1388,7 +1388,7 @@ func (a *App) folderPage() {
 		machines := ui.NewMemoFunc(func() []string {
 			a.on()
 			var out []string
-			for _, m := range a.snap.Machines {
+			for _, m := range a.eligible {
 				if m.Up() && (f.card == nil || f.card.Machine == m.Name) {
 					out = append(out, m.Name)
 				}
@@ -1530,7 +1530,7 @@ func (a *App) firstLines(r Route) {
 
 func (a *App) tryAgain(l look) {
 	button("Try again", l, func() {
-		for _, m := range a.snap.Machines {
+		for _, m := range a.eligible {
 			a.B.Retry(m.Name)
 		}
 	})

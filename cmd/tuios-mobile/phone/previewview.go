@@ -202,7 +202,7 @@ func (a *App) webBody(p *webView, state *ui.Memo[PageState], f previewFace) {
 			ui.Shortcut(0, ui.KeyBack, func() { p.page.Back() })
 		})
 		a.pageAsks(p, state)
-		a.pageBar(p, state)
+		ui.Show(func() bool { return a.agentsOn(p.r.Machine) || state.Get().CanBack }, func() { a.pageBar(p, state) })
 	}
 }
 
@@ -394,6 +394,9 @@ func (a *App) pageBar(p *webView, state *ui.Memo[PageState]) {
 			ui.Show(func() bool { return state.Get().CanBack }, func() {
 				iconButton("arrow-left", "Previous page", func() { p.page.Back() }).Style(s.Background(tone.Fill))
 			})
+			if !a.agentsOn(p.r.Machine) {
+				return
+			}
 			tap("Comment on the page", func() { a.change(func() { p.picking = true }) }).Style(s.Direction(s.Horizontal), s.MinHeight(52), s.Gap(8), s.Padding(8, 16), s.Background(tone.Fill), s.Radius(controlRadius), s.Align(s.Center), s.Justify(s.Center), s.Shrink(1), s.NoShrink(false), s.MinWidth(touch)).Children(func() {
 				ui.Show(func() bool { return a.scale() < hugeText }, func() { Icon("message-square", 20, tone.Text) })
 				txt("Comment", font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0))

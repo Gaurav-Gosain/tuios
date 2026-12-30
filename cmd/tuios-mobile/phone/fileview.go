@@ -202,6 +202,10 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 	actions := func() {
 		tight := shortFileView()
 		ui.DynamicOn(blind, func(blind bool) {
+			if !a.agentsOn(machine) {
+				button("Save to this device", lookMain, save).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+				return
+			}
 			primary, short, secondary := "Send to an agent", "Send", "Save to this device"
 			run, other, icon := send, save, fileSymbol("save", "arrow-down")
 			if blind {
@@ -222,6 +226,11 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		stacked := func() bool { return a.scale() >= largeText || size.Get().Width < 1000 }
 		deeds := func() {
 			ui.DynamicOn(blind, func(blind bool) {
+				if !a.agentsOn(machine) {
+					button("Save to this device", lookMain, save)
+					button("Share", lookPlain, share)
+					return
+				}
 				one, two := lookPlain, lookMain
 				if blind {
 					one, two = two, one

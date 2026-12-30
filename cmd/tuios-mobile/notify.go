@@ -143,10 +143,11 @@ type notifier struct {
 	lock  func() phone.LockRule
 	path  string
 
-	wants func(machine string, it *dc.AttentionItem) bool
-	muted func(r phone.Row)
-	most  int
-	own   map[string]bool
+	disabled func() bool
+	wants    func(machine string, it *dc.AttentionItem) bool
+	muted    func(r phone.Row)
+	most     int
+	own      map[string]bool
 
 	mu     sync.Mutex
 	front  bool
@@ -266,7 +267,7 @@ func (n *notifier) flush() {
 		n.busy[id] = true
 		n.mu.Unlock()
 		var err error
-		if o == nil {
+		if o == nil || n.disabled != nil && n.disabled() {
 			n.tray.close(id)
 		} else if err = n.tray.show(*o); err != nil {
 			log.Printf("notify: %v", err)
@@ -420,7 +421,7 @@ func (n *notifier) onCard(a *alert) bool {
 }
 
 func (n *notifier) sync() {
-	if n.known != nil && !n.known() {
+	if n.known != nil && !n.known() && (n.disabled == nil || !n.disabled()) {
 		return
 	}
 	defer n.flush()
@@ -431,6 +432,9 @@ func (n *notifier) sync() {
 	live := map[string]liveItem{}
 	known, fresh := map[string]bool{}, map[string]bool{}
 	for _, m := range n.b.Snapshot().Machines {
+		if m.State.AgentsDisabled {
+			continue
+		}
 		known[m.Name], fresh[m.Name] = true, m.State.Fresh()
 		for _, it := range m.State.Items {
 			if !fresh[m.Name] || phone.GroupOfAlert(&it) == phone.AlertNever {
@@ -698,6 +702,9 @@ func (n *notifier) fromPush(machine string, p pushPayload) {
 	defer n.saveLocked()
 	on, fresh := n.on(), false
 	for _, m := range n.b.Snapshot().Machines {
+		if m.Name == machine && m.State.AgentsDisabled {
+			return
+		}
 		fresh = fresh || m.Name == machine && m.State.Fresh()
 	}
 	if p.ContentFree {
@@ -826,6 +833,12 @@ func (n *notifier) tapped(id string) {
 }
 
 func (n *notifier) action(id, action, text string) {
+	if n.disabled != nil && n.disabled() {
+		if action == phone.AlertOpen {
+			n.tapped(id)
+		}
+		return
+	}
 	if id == livecard.ID {
 		if action == livecard.Allow || action == livecard.Deny {
 			n.cardAnswer(text, action)

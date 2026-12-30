@@ -60,6 +60,9 @@ func (a *App) keyOrder() {
 
 func (a *App) orderKey(k termview.BarKey, keys *ui.Memo[[]termview.BarKey]) {
 	label := barLabel(k)
+	if a.terminalsOnly() && k.Entry == actionInbox {
+		label = "Sessions"
+	}
 	at := func() int {
 		return slices.IndexFunc(keys.Get(), func(o termview.BarKey) bool { return o.Entry == k.Entry })
 	}

@@ -16,11 +16,13 @@ import (
 // that changes the agents, sessions or machines reads those lists again.
 type MobileModel struct {
 	*Model
-	reading sync.Mutex
-	narrow  bool
-	again   context.CancelFunc
-	asking  bool
-	news    []itemNews
+	reading         sync.Mutex
+	narrow          bool
+	onlyTerminals   bool
+	machineDisabled bool
+	again           context.CancelFunc
+	asking          bool
+	news            []itemNews
 }
 
 type itemNews struct {
@@ -47,6 +49,36 @@ func NewMobileModel(r *dc.Remote, changed func()) *MobileModel {
 	return &MobileModel{Model: NewModel(r, changed)}
 }
 
+// AgentsDisabled reports whether the app or this machine has disabled agent features.
+func (m *MobileModel) AgentsDisabled() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.st.AgentsDisabled
+}
+
+// SetOnlyTerminals stops agent reads and replaces the active event subscription.
+func (m *MobileModel) SetOnlyTerminals(on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.onlyTerminals == on {
+		return
+	}
+	m.onlyTerminals = on
+	m.setAgentsDisabled(on || m.machineDisabled)
+}
+
+func (m *MobileModel) setAgentsDisabled(off bool) {
+	if m.st.AgentsDisabled == off {
+		return
+	}
+	m.st.AgentsDisabled = off
+	m.st.Agents, m.st.Items, m.st.Grown = nil, nil, nil
+	m.st.Tasked = 0
+	if m.again != nil {
+		m.again()
+	}
+}
+
 // Refresh reads every list again.
 func (m *MobileModel) Refresh() error { return m.Read(AllLists) }
 
@@ -56,16 +88,33 @@ func (m *MobileModel) Read(what Lists) error {
 	defer m.reading.Unlock()
 	m.mu.Lock()
 	next := m.st
+	if next.AgentsDisabled {
+		what &= ListSessions | ListHosts
+	}
 	m.mu.Unlock()
+	if what == 0 {
+		return nil
+	}
 	var err error
 	if what&ListAgents != 0 {
 		next.Agents, err = m.r.Agents()
 	}
 	if err == nil && what&ListItems != 0 {
 		m.mu.Lock()
-		m.asking = true
+		read := !m.st.AgentsDisabled
+		m.asking = read
 		m.mu.Unlock()
-		next.Items, err = m.attention()
+		if read {
+			next.Items, err = m.attention()
+		}
+	}
+	if dc.VerbErrCode(err) == "agents_disabled" {
+		m.mu.Lock()
+		m.machineDisabled = true
+		m.setAgentsDisabled(true)
+		m.mu.Unlock()
+		what &= ListSessions | ListHosts
+		err = nil
 	}
 	if err == nil && what&ListSessions != 0 {
 		next.Sessions, err = m.r.Sessions()
@@ -75,6 +124,9 @@ func (m *MobileModel) Read(what Lists) error {
 		next.Hosts, next.Local, err = m.r.Hosts()
 	}
 	m.mu.Lock()
+	if m.st.AgentsDisabled {
+		what &= ListSessions | ListHosts
+	}
 	if err != nil {
 		m.st.Err = err.Error()
 	} else {
@@ -94,7 +146,8 @@ func (m *MobileModel) Read(what Lists) error {
 		if what&ListHosts != 0 {
 			m.st.Hosts, m.st.Local = next.Hosts, next.Local
 		}
-		if what == AllLists {
+		if what == AllLists || m.st.AgentsDisabled && what == ListSessions|ListHosts {
+			m.st.Refreshed = time.Now()
 			m.st.Read = next.Opened
 		}
 		m.st.Err = ""
@@ -114,6 +167,11 @@ var MobileWatchTypes = []string{
 	dc.EventTaskClaimed, dc.EventTaskFinished, dc.EventTaskChanged,
 }
 
+var terminalWatchTypes = []string{
+	dc.EventSessionCreated, dc.EventSessionClosed, dc.EventSessionLabelled, dc.EventWindowCreated, dc.EventWindowClosed, dc.EventWindowRetitled,
+	dc.EventWindowMoved, dc.EventWindowMinimized, dc.EventWindowRestored, dc.EventLayoutChanged, dc.EventWorkspaceRenamed, dc.EventWindowExit, dc.EventHostChanged,
+}
+
 // MetaNow is the key in the meta of an agent for the tool that it runs now, as
 // TOOL: TARGET.
 const MetaNow = "now"
@@ -126,7 +184,7 @@ var NarrowTypes = []string{dc.EventAttention, dc.EventAgentState, dc.EventAgentA
 func (m *MobileModel) Narrow(on bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.narrow != on && m.again != nil {
+	if m.narrow != on && !m.st.AgentsDisabled && m.again != nil {
 		m.again()
 	}
 	m.narrow = on
@@ -139,6 +197,9 @@ func (m *MobileModel) watchTypes(ctx context.Context) (context.Context, []string
 		m.again()
 	}
 	ctx, m.again = context.WithCancel(ctx)
+	if m.st.AgentsDisabled {
+		return ctx, terminalWatchTypes
+	}
 	if m.narrow {
 		return ctx, NarrowTypes
 	}
@@ -170,6 +231,9 @@ func (m *MobileModel) Watch(ctx context.Context) {
 	for ctx.Err() == nil {
 		wctx, types := m.watchTypes(ctx)
 		m.r.Watch(wctx, types, func(ev dc.Event) {
+			if wctx.Err() != nil {
+				return
+			}
 			what := m.Apply(ev)
 			if what == 0 {
 				return
@@ -189,6 +253,12 @@ func (m *MobileModel) Watch(ctx context.Context) {
 // Apply takes one event. What the event says is in the State at once, and
 // Apply returns the lists that must be read again for the rest.
 func (m *MobileModel) Apply(ev dc.Event) Lists {
+	m.mu.Lock()
+	off := m.st.AgentsDisabled
+	m.mu.Unlock()
+	if off && ev.Type != dc.WatchUp && ev.Type != dc.WatchDown && !slices.Contains(terminalWatchTypes, ev.Type) {
+		return 0
+	}
 	switch ev.Type {
 	case dc.WatchUp:
 		m.mu.Lock()
@@ -198,6 +268,10 @@ func (m *MobileModel) Apply(ev dc.Event) Lists {
 		return AllLists
 	case dc.EventTranscript:
 		m.mu.Lock()
+		if m.st.AgentsDisabled {
+			m.mu.Unlock()
+			return 0
+		}
 		grown := maps.Clone(m.st.Grown)
 		if grown == nil {
 			grown = map[string]uint64{}
@@ -257,6 +331,10 @@ func (m *MobileModel) Apply(ev dc.Event) Lists {
 		return ListSessions
 	case dc.EventTaskClaimed, dc.EventTaskFinished, dc.EventTaskChanged:
 		m.mu.Lock()
+		if m.st.AgentsDisabled {
+			m.mu.Unlock()
+			return 0
+		}
 		m.st.Tasked = marks.Add(1)
 		m.mu.Unlock()
 		m.changed()
@@ -268,6 +346,17 @@ func (m *MobileModel) Apply(ev dc.Event) Lists {
 			return ListItems
 		}
 		m.mu.Lock()
+		if m.st.AgentsDisabled {
+			m.mu.Unlock()
+			return 0
+		}
+		if ev.Attention.Closed == dc.AttentionClosedAgentsDisabled && ev.Attention.Host == "" {
+			m.machineDisabled = true
+			m.setAgentsDisabled(true)
+			m.mu.Unlock()
+			m.changed()
+			return 0
+		}
 		m.st.Items = applyAttention(m.st.Items, ev.Action, *ev.Attention)
 		if m.asking {
 			m.news = append(m.news, itemNews{ev.Action, *ev.Attention})

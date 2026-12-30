@@ -282,7 +282,7 @@ func (a *App) fileChoices(machine string, r fileRow) []fileChoice {
 	if r.Folder {
 		save = "As a zip file"
 	}
-	return []fileChoice{
+	list := []fileChoice{
 		{"arrow-up", "Send to an agent", "", func() { a.fs.show(a.sendMenu(outgoing{machine: machine, row: r})) }},
 		{fileSymbol("save", "arrow-down"), "Save to this device", save, func() { a.want(machine, r.Path, files.ToSave) }},
 		{fileSymbol("share", "external-link"), "Share", "", func() { a.want(machine, r.Path, files.ToShare) }},
@@ -292,6 +292,10 @@ func (a *App) fileChoices(machine string, r fileRow) []fileChoice {
 			}))
 		}},
 	}
+	if !a.agentsOn(machine) {
+		return list[1:]
+	}
+	return list
 }
 
 func (a *App) sourceMenu(machine, dir string) *fileMenu {
@@ -338,6 +342,10 @@ func (a *App) IncomingText(text string) {
 	a.later(func() {
 		if text = strings.TrimSpace(text); text != "" && a.Hooks.Files != nil {
 			a.newOpen.Set(false)
+			if a.terminalsOnly() {
+				a.dialog.Set(&dialog{title: "Copy the text?", note: "Paste it into a terminal when you are ready.", ok: "Copy", submit: func(string) { a.copy(text) }})
+				return
+			}
 			a.fs.show(a.sendMenu(outgoing{text: text}))
 		}
 	})
@@ -475,99 +483,18 @@ func (a *App) sendMenu(o outgoing) *fileMenu {
 	}
 	m.body = func() {
 		txt(o.words(), font.Line, tone.Text2).Style(s.MarginTop(-10), s.MaxLines(2))
-		agents := ui.NewMemoFunc(func() []target { a.on(); return a.targets(o) }, slices.Equal)
-		all := ui.NewSignal(false)
-		few := ui.NewMemoFunc(func() []target {
-			list := agents.Get()
-			if len(list) > mostAgents+1 && !all.Get() {
-				return list[:mostAgents]
-			}
-			return list
-		}, slices.Equal)
-		chosen := ui.NewSignal(o.to)
-		if list := ui.Untrack(agents.Get); o.to == "" && len(list) > 0 && list[0].Fits {
-			chosen = ui.NewSignal(list[0].key())
+		if a.agentsOn(o.machine) {
+			a.sendToAgent(o, sent)
 		}
-		pick := func() (target, bool) {
-			for _, t := range agents.Get() {
-				if t.key() == chosen.Get() {
-					return t, true
-				}
-			}
-			return target{}, false
-		}
-		none := func() bool {
-			_, ok := pick()
-			return !ok
-		}
-		left := func() bool { return chosen.Get() != "" && none() }
-		say := ui.NewSignal(o.say)
-		ui.Show(func() bool { return len(agents.Get()) > 0 }, func() {
-			column(s.Gap(8)).Children(func() {
-				txt("Give to an agent", font.Section, tone.Text2).Role(ui.RoleHeading)
-				card(func() {
-					ui.For(few, target.key, func(t target) {
-						if ui.Untrack(agents.Get)[0] != t {
-							hairline(60)
-						}
-						on := func() bool { return chosen.Get() == t.key() }
-						tap(t.Agent.Name+", "+t.Line, func() { chosen.Set(t.key()) }).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(8, 16), s.MinHeight(64)).Children(func() {
-							tile(t.Agent.Harness, 32, t.Lamp, tone.Raised)
-							column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
-								line(t.Agent.Name, font.Name, tone.Text)
-								line(t.Line, font.Line, tone.Text2)
-							})
-							ui.Show(on, func() { Icon("check", 20, tone.Accent) }, func() { ui.Box().Style(s.Width(20), s.NoShrink(true)) })
-						})
-					})
-					ui.Show(func() bool { return len(few.Get()) < len(agents.Get()) }, func() {
-						hairline(60)
-						tap("Show all agents", func() { all.Set(true) }).Style(s.Direction(s.Horizontal), s.MinHeight(52), s.Align(s.Center), s.Justify(s.Start), s.PaddingLeft(60)).Children(func() {
-							txt(func() string { return "Show all " + strconv.Itoa(len(agents.Get())) }, font.Name, tone.Text2)
-						})
-					})
-				})
-			})
-			field(say, "Say what to do with "+map[bool]string{true: "it", false: "them"}[len(o.taken) < 2], "").ReturnKey(ui.ReturnDone)
-			ui.Show(left, func() {
-				txt("The agent that you chose has left. Choose another one.", font.Line, tone.Text2)
-			})
-			a.arrowButton(func() string {
-				if t, ok := pick(); ok {
-					return "Send to " + t.Agent.Name
-				}
-				return "Send"
-			}, lookMain, func() {
-				t, ok := pick2(pick)
-				if !ok {
-					return
-				}
-				o.to, o.say = t.key(), say.Peek()
-				if a.give(o, t.Agent) {
-					sent()
-				}
-			}).Disabled(none).Label(func() string {
-				if t, ok := pick(); ok {
-					return "Send to " + t.Agent.Name
-				}
-				if chosen.Get() == "" {
-					return "Send. Choose an agent first."
-				}
-				return "Send"
-			})
-		}, func() {
-			words := "No agent runs now."
-			if len(o.taken) > 0 {
-				words = "No agent runs now. Start one, then send " + map[bool]string{true: "the file", false: "the files"}[len(o.taken) == 1] + " again."
-			}
-			txt(words, font.Body, tone.Text2)
-			button("New agent", lookMain, func() { a.startFor(o) }).Style(s.AlignSelf(s.Start))
-		})
 		if o.text != "" {
 			return
 		}
 		column(s.Gap(8)).Children(func() {
-			txt("Or copy "+map[bool]string{true: "it", false: "them"}[len(o.taken) < 2]+" to a folder", font.Section, tone.Text2).Role(ui.RoleHeading)
+			label := "Copy to a folder"
+			if a.agentsOn(o.machine) {
+				label = "Or copy " + map[bool]string{true: "it", false: "them"}[len(o.taken) < 2] + " to a folder"
+			}
+			txt(label, font.Section, tone.Text2).Role(ui.RoleHeading)
 			card(func() {
 				first := true
 				for _, mc := range a.snap.Machines {
@@ -589,6 +516,97 @@ func (a *App) sendMenu(o outgoing) *fileMenu {
 		})
 	}
 	return m
+}
+
+func (a *App) sendToAgent(o outgoing, sent func()) {
+	agents := ui.NewMemoFunc(func() []target { a.on(); return a.targets(o) }, slices.Equal)
+	all := ui.NewSignal(false)
+	few := ui.NewMemoFunc(func() []target {
+		list := agents.Get()
+		if len(list) > mostAgents+1 && !all.Get() {
+			return list[:mostAgents]
+		}
+		return list
+	}, slices.Equal)
+	chosen := ui.NewSignal(o.to)
+	if list := ui.Untrack(agents.Get); o.to == "" && len(list) > 0 && list[0].Fits {
+		chosen = ui.NewSignal(list[0].key())
+	}
+	pick := func() (target, bool) {
+		for _, t := range agents.Get() {
+			if t.key() == chosen.Get() {
+				return t, true
+			}
+		}
+		return target{}, false
+	}
+	none := func() bool {
+		_, ok := pick()
+		return !ok
+	}
+	left := func() bool { return chosen.Get() != "" && none() }
+	say := ui.NewSignal(o.say)
+	ui.Show(func() bool { return len(agents.Get()) > 0 }, func() {
+		column(s.Gap(8)).Children(func() {
+			txt("Give to an agent", font.Section, tone.Text2).Role(ui.RoleHeading)
+			card(func() {
+				ui.For(few, target.key, func(t target) {
+					if ui.Untrack(agents.Get)[0] != t {
+						hairline(60)
+					}
+					on := func() bool { return chosen.Get() == t.key() }
+					tap(t.Agent.Name+", "+t.Line, func() { chosen.Set(t.key()) }).AccessSelected(on).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(8, 16), s.MinHeight(64)).Children(func() {
+						tile(t.Agent.Harness, 32, t.Lamp, tone.Raised)
+						column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(1)).Children(func() {
+							line(t.Agent.Name, font.Name, tone.Text)
+							line(t.Line, font.Line, tone.Text2)
+						})
+						ui.Show(on, func() { Icon("check", 20, tone.Accent) }, func() { ui.Box().Style(s.Width(20), s.NoShrink(true)) })
+					})
+				})
+				ui.Show(func() bool { return len(few.Get()) < len(agents.Get()) }, func() {
+					hairline(60)
+					tap("Show all agents", func() { all.Set(true) }).Style(s.Direction(s.Horizontal), s.MinHeight(52), s.Align(s.Center), s.Justify(s.Start), s.PaddingLeft(60)).Children(func() {
+						txt(func() string { return "Show all " + strconv.Itoa(len(agents.Get())) }, font.Name, tone.Text2)
+					})
+				})
+			})
+		})
+		field(say, "Say what to do with "+map[bool]string{true: "it", false: "them"}[len(o.taken) < 2], "").ReturnKey(ui.ReturnDone)
+		ui.Show(left, func() {
+			txt("The agent that you chose has left. Choose another one.", font.Line, tone.Text2)
+		})
+		a.arrowButton(func() string {
+			if t, ok := pick(); ok {
+				return "Send to " + t.Agent.Name
+			}
+			return "Send"
+		}, lookMain, func() {
+			t, ok := pick2(pick)
+			if !ok {
+				return
+			}
+			o.to, o.say = t.key(), say.Peek()
+			if a.give(o, t.Agent) {
+				sent()
+			}
+		}).Disabled(none).Label(func() string {
+			if t, ok := pick(); ok {
+				return "Send to " + t.Agent.Name
+			}
+			if chosen.Get() == "" {
+				return "Send. Choose an agent first."
+			}
+			return "Send"
+		})
+	}, func() {
+		words := "No agent runs now."
+		if len(o.taken) > 0 {
+			words = "No agent runs now. Start one, then send " + map[bool]string{true: "the file", false: "the files"}[len(o.taken) == 1] + " again."
+		}
+		txt(words, font.Body, tone.Text2)
+		button("New agent", lookMain, func() { a.startFor(o) }).Style(s.AlignSelf(s.Start))
+	})
 }
 
 func pick2(fn func() (target, bool)) (target, bool) {

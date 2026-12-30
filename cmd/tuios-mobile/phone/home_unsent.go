@@ -9,8 +9,12 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
+func (a *App) pendingMessages() []Unsent {
+	return slices.DeleteFunc(a.out.all(), func(u Unsent) bool { return !a.agentsOn(u.Machine) })
+}
+
 func (a *App) homeOutbox() {
-	n := ui.NewMemo(func() int { a.on(); return len(a.out.all()) })
+	n := ui.NewMemo(func() int { a.on(); return len(a.pendingMessages()) })
 	ui.Show(func() bool { return n.Get() > 0 }, func() {
 		label := func() string { return "Outbox, " + plural(n.Get(), "message", "messages") }
 		tap(label, func() { a.Open(Route{Kind: routeOutbox, Title: "Outbox"}, a.isWide()) }).
@@ -36,7 +40,7 @@ type outboxEntry struct {
 
 func (a *App) outboxEntries() []outboxEntry {
 	a.on()
-	list := a.out.all()
+	list := a.pendingMessages()
 	type destination struct{ machine, session, title string }
 	panes := map[destination]string{}
 	for _, u := range list {

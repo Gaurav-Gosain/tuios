@@ -107,6 +107,10 @@ func (a *App) OpenAlert(r Row) {
 		}
 		a.newOpen.Set(false)
 		a.wantAsk = nil
+		if !a.agentsOn(r.Machine) {
+			a.start(TabHome, Route{Kind: routeItem, Machine: r.Machine, Session: r.Session(), Window: r.Window()})
+			return
+		}
 		if r.Item == nil {
 			a.start(TabHome, routeOf(r))
 			return

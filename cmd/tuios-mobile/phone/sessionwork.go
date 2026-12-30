@@ -32,6 +32,13 @@ func (a *App) newProject(only string) {
 	up := ui.Untrack(func() []string { return a.upMachines(only) })
 	switch len(up) {
 	case 0:
+		if a.terminalsOnly() {
+			if len(a.snap.Machines) == 0 {
+				a.showPair()
+			} else {
+				a.say("Connect a machine to open a terminal.", nil)
+			}
+		}
 	case 1:
 		a.newSession(up[0])
 	default:
@@ -40,7 +47,11 @@ func (a *App) newProject(only string) {
 }
 
 func (a *App) machinePicker() {
-	a.sheet(a.pickMachine, "Where is the project?", 0.62, func() {
+	title := "Where is the project?"
+	if a.terminalsOnly() {
+		title = "Choose a machine"
+	}
+	a.sheet(a.pickMachine, title, 0.62, func() {
 		names := ui.NewMemoFunc(func() []string { return a.upMachines("") }, slices.Equal)
 		card(func() {
 			ui.For(names, func(n string) string { return n }, func(n string) {
@@ -57,8 +68,16 @@ func (a *App) newSession(machine string) {
 	if !a.may(machine, "open") {
 		return
 	}
-	a.dialog.Set(&dialog{title: "New project on " + machine, ok: "Create", input: true, submit: func(v string) {
-		a.createSession(machine, map[string]any{"name": v}, "The project did not start")
+	title := "New project on " + machine
+	if !a.agentsOn(machine) {
+		if m := a.machineOf(machine); m != nil && len(m.State.Sessions) == 0 {
+			a.openTerminal(place{Machine: machine}, nil)
+			return
+		}
+		title = "New session on " + machine
+	}
+	a.dialog.Set(&dialog{title: title, ok: "Create", input: true, submit: func(v string) {
+		a.createSession(machine, map[string]any{"name": v}, "The "+a.sessionWord()+" did not start")
 	}})
 }
 
@@ -85,14 +104,14 @@ func (a *App) renameSession(t Target) {
 	}
 	now, err := a.check(t)
 	if err != nil {
-		a.fail(t.Machine, "The name of the project did not change", err)
+		a.fail(t.Machine, "The name of the "+a.sessionWord()+" did not change", err)
 		return
 	}
 	a.askRename(now, now.Session, "")
 }
 
 func (a *App) askRename(t Target, value, note string) {
-	a.dialog.Set(&dialog{title: "Rename the project", note: note, ok: "Rename", value: value, input: true, run: func(v string) {
+	a.dialog.Set(&dialog{title: "Rename the " + a.sessionWord(), note: note, ok: "Rename", value: value, input: true, run: func(v string) {
 		if v == t.Session {
 			return
 		}
@@ -106,7 +125,7 @@ func (a *App) askRename(t Target, value, note string) {
 			now.Daemon = ""
 			now, gone := a.check(now)
 			if gone != nil || len(appui.MissingGrant(err).Missing) > 0 {
-				a.fail(t.Machine, "The name of the project did not change", err)
+				a.fail(t.Machine, "The name of the "+a.sessionWord()+" did not change", err)
 				return
 			}
 			a.askRename(now, v, "The name did not change: "+refusedWords(t.Machine, "write", err))
@@ -134,7 +153,7 @@ func endNote(panes int) string {
 }
 
 func (a *App) endSession(t Target) {
-	const fail = "The project did not end"
+	fail := "The " + a.sessionWord() + " did not end"
 	if !a.may(t.Machine, "write") {
 		return
 	}
@@ -167,7 +186,7 @@ func (a *App) askEnd(t Target, saw []dc.WindowRow, fail string) {
 		slices.Sort(out)
 		return out
 	}
-	a.askSure("End "+t.Session+"?", endNote(len(saw)), "End the project", func() {
+	a.askSure("End "+t.Session+"?", endNote(len(saw)), "End the "+a.sessionWord(), func() {
 		ws, err := a.windowsOf(t.Machine, t.Session)
 		if err == nil && slices.ContainsFunc(ids(ws), func(id string) bool { return !slices.Contains(ids(saw), id) }) {
 			a.later(func() { a.askEnd(t, ws, fail) })
@@ -199,9 +218,9 @@ func (a *App) projectCount(machine string) string {
 	m := a.machineOf(machine)
 	switch {
 	case m == nil || len(m.State.Sessions) == 0:
-		return "No projects yet"
+		return "No " + a.sessionWord() + "s yet"
 	case len(m.State.Sessions) == 1:
-		return "1 project"
+		return "1 " + a.sessionWord()
 	}
-	return strconv.Itoa(len(m.State.Sessions)) + " projects"
+	return strconv.Itoa(len(m.State.Sessions)) + " " + a.sessionWord() + "s"
 }

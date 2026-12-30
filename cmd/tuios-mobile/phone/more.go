@@ -22,18 +22,32 @@ func (a *App) goTo(kind routeKind, title string) func() {
 }
 
 func (a *App) actions() []action {
-	return []action{
-		{"Agents", "plus", "Start an agent", "", "new run task", func() { a.newOpen.Set(true) }},
-		{"Agents", "layout-grid", "Open the board", "", "tasks to do kanban", a.goTo(routeBoard, "Board")},
-		{"Screens", "folder", "Show the projects", "", "sessions workspaces", func() { a.SetTab(TabProjects) }},
-		{"Screens", "terminal", "Show the terminal", "", "shell pane command", func() { a.SetTab(TabTerminal) }},
-		{"Screens", "layout-template", "Change the look of Home", "", "view questions projects", func() { a.SetTab(TabHome); a.homeOpen.Set(true) }},
-		{"Files", "folder", "Open files", "", "browse send upload download", a.goTo(routeFiles, "Files")},
-		{"Files", "arrow-down", "Show transfers", "", "upload download", a.goTo(routeTransfers, "Transfers")},
-		{"This device", "plus", "Add a machine", "", "pair connect scan code host computer", a.goTo(routePair, "Add a machine")},
-		{"This device", "bell", "Notifications", "", "alerts push sound", a.goTo(routeNotifications, "Notifications")},
-		{"This device", "settings-2", "Settings", "", "look dark light keys terminal", a.goTo(routeSettings, "Settings")},
+	var out []action
+	if a.terminalsOnly() {
+		out = append(out,
+			action{"Screens", "plus", "New terminal", "", "new project session shell", func() { a.newProject("") }},
+			action{"Screens", "house", "Show all terminals", "", "home sessions", func() { a.SetTab(TabHome) }})
+	} else {
+		out = append(out,
+			action{"Agents", "plus", "Start an agent", "", "new run task", func() { a.newOpen.Set(true) }},
+			action{"Agents", "layout-grid", "Open the board", "", "tasks to do kanban", a.goTo(routeBoard, "Board")},
+			action{"Screens", "folder", "Show the projects", "", "sessions workspaces", func() { a.SetTab(TabProjects) }})
 	}
+	out = append(out,
+		action{"Screens", "terminal", "Show the terminal", "", "shell pane command", func() { a.SetTab(TabTerminal) }})
+	if !a.terminalsOnly() {
+		out = append(out,
+			action{"Screens", "layout-template", "Change the look of Home", "", "view questions projects", func() { a.SetTab(TabHome); a.homeOpen.Set(true) }})
+	}
+	out = append(out,
+		action{"Files", "folder", "Open files", "", "browse send upload download", a.goTo(routeFiles, "Files")},
+		action{"Files", "arrow-down", "Show transfers", "", "upload download", a.goTo(routeTransfers, "Transfers")},
+		action{"This device", "plus", "Add a machine", "", "pair connect scan code host computer", a.goTo(routePair, "Add a machine")})
+	if !a.terminalsOnly() {
+		out = append(out,
+			action{"This device", "bell", "Notifications", "", "alerts push sound", a.goTo(routeNotifications, "Notifications")})
+	}
+	return append(out, action{"This device", "settings-2", "Settings", "", "look dark light keys terminal", a.goTo(routeSettings, "Settings")})
 }
 
 func (a *App) settingActions() []action {
@@ -46,16 +60,16 @@ func (a *App) settingActions() []action {
 		{"Settings", "command", "Keyboard shortcuts", "", "hotkeys chords", a.goTo(routeShortcuts, "Keyboard shortcuts")},
 		{"Settings", "settings-2", "Key of this device", "", "public ssh copy", page},
 	}
-	if a.Hooks.KeepOn != nil {
+	if !a.terminalsOnly() && a.Hooks.KeepOn != nil {
 		out = append(out, action{"Settings", "settings-2", "Keep the screen on while an agent works", "", "awake sleep lock dim display", page})
 	}
 	if a.Hooks.Feel != nil {
 		out = append(out, action{"Settings", "settings-2", "Haptics", "", "vibration vibrate touch feedback", page})
 	}
-	if a.Hooks.LiveCard {
+	if !a.terminalsOnly() && a.Hooks.LiveCard {
 		out = append(out, action{"Settings", "bot", "Live card", "", "agents at work lock screen dynamic island tilly look", a.goTo(routeLiveCard, "Live card")})
 	}
-	if a.Hooks.PushStatus != nil {
+	if !a.terminalsOnly() && a.Hooks.PushStatus != nil {
 		out = append(out, action{"Settings", "bell", "Notifications while the app is closed", "", "push unifiedpush ntfy background", a.goTo(routeNotifications, "Notifications")})
 	}
 	if a.Hooks.Version != "" {
@@ -66,10 +80,11 @@ func (a *App) settingActions() []action {
 
 func (a *App) things() []action {
 	var projects, machines []action
+	group := sentence(a.sessionWord()) + "s"
 	for _, m := range a.snap.Machines {
 		machines = append(machines, action{"Machines", "laptop", m.Name, "", "computer host", func() { a.Open(Route{Kind: routeMachine, Machine: m.Name, Title: m.Name}, false) }})
 		for _, x := range m.State.Sessions {
-			projects = append(projects, action{"Projects", "folder", x.Name, "On " + m.Name, "session", func() { a.Open(Route{Kind: routeSession, Machine: m.Name, Session: x.Name, Title: x.Name}, false) }})
+			projects = append(projects, action{group, "folder", x.Name, "On " + m.Name, "session", func() { a.Open(Route{Kind: routeSession, Machine: m.Name, Session: x.Name, Title: x.Name}, false) }})
 		}
 	}
 	return slices.Concat(projects, machines)
@@ -115,7 +130,9 @@ func (a *App) more() {
 			Icon("search", 20, tone.Text2)
 			txt("Search all actions", font.Body, tone.Text2).Style(s.Shrink(1), s.MinWidth(0))
 		})
-		a.whileMore()
+		if !a.terminalsOnly() {
+			a.whileMore()
+		}
 		machines := func() {
 			add := a.goTo(routePair, "Add a machine")
 			known := func() bool { a.on(); return len(a.snap.Machines) > 0 }
@@ -133,8 +150,10 @@ func (a *App) more() {
 		device := func() {
 			section("This device", "").Style(s.PaddingTop(16))
 			card(func() {
-				item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
-				item{Icon: "settings-2", Name: fixed("Settings"), Line: fixed("Look, keys and terminal"), Tap: a.goTo(routeSettings, "Settings")}.show().Style(s.PaddingY(8), s.MinHeight(64))
+				if !a.terminalsOnly() {
+					item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
+				}
+				item{Icon: "settings-2", Name: fixed("Settings"), First: a.terminalsOnly(), Line: fixed("Look, keys and terminal"), Tap: a.goTo(routeSettings, "Settings")}.show().Style(s.PaddingY(8), s.MinHeight(64))
 			})
 		}
 		work := func() {
@@ -147,12 +166,19 @@ func (a *App) more() {
 			a.workLinks()
 		}
 		ui.Show(func() bool { return a.lay.Get().Width >= appui.Expanded }, func() {
-			a.columns(func() { machines(); device() }, func() { work(); a.limitsPart() })
+			a.columns(func() { machines(); device() }, func() {
+				work()
+				if !a.terminalsOnly() {
+					a.limitsPart()
+				}
+			})
 		}, func() {
 			work()
 			machines()
 			device()
-			a.limitsPart()
+			if !a.terminalsOnly() {
+				a.limitsPart()
+			}
 		})
 	})
 }
@@ -170,14 +196,18 @@ func (a *App) workLinks() {
 						txt(note, font.Small, tone.Text2).Style(tabular)
 					})
 				}
-				link(routeBoard, "Board", "layout-grid", a.boardWords)
+				if !a.terminalsOnly() {
+					link(routeBoard, "Board", "layout-grid", a.boardWords)
+				}
 				link(routeFiles, "Files", "folder", fixed("Open or send files"))
 				link(routeTransfers, "Transfers", "arrow-down", a.fs.line)
 			})
 		}, func() {
 			card(func() {
-				item{Icon: "layout-grid", Name: fixed("Board"), Line: a.boardWords, First: true, Tap: a.goTo(routeBoard, "Board")}.show()
-				item{Icon: "folder", Name: fixed("Files"), Line: fixed("Browse, open and send files"), Tap: a.goTo(routeFiles, "Files")}.show()
+				if !a.terminalsOnly() {
+					item{Icon: "layout-grid", Name: fixed("Board"), Line: a.boardWords, First: true, Tap: a.goTo(routeBoard, "Board")}.show()
+				}
+				item{Icon: "folder", Name: fixed("Files"), First: a.terminalsOnly(), Line: fixed("Browse, open and send files"), Tap: a.goTo(routeFiles, "Files")}.show()
 				item{Icon: "arrow-down", Name: fixed("Transfers"), Line: a.fs.line, Tap: a.goTo(routeTransfers, "Transfers")}.show()
 			})
 		})
@@ -261,7 +291,11 @@ func machineWords(m Machine) string {
 		}
 		return "Not connected"
 	}
-	parts := []string{agentCount(agentsIn(m))}
+	count := agentCount(agentsIn(m))
+	if m.State.AgentsDisabled {
+		count = countOf(len(m.State.Sessions), "session", "sessions")
+	}
+	parts := []string{count}
 	if way := m.wayWords(); way != "" {
 		parts = append(parts, way)
 	}
@@ -289,7 +323,11 @@ func (a *App) actionsPage() {
 	})
 	a.scroll(false, func() {
 		ui.Show(func() bool { return strings.TrimSpace(query.Get()) == "" }, func() {
-			txt("Find an agent, project, machine or setting.", font.Line, tone.Text2).Style(s.PaddingX(4))
+			hint := "Find an agent, project, machine or setting."
+			if a.terminalsOnly() {
+				hint = "Find a session, machine or setting."
+			}
+			txt(hint, font.Line, tone.Text2).Style(s.PaddingX(4))
 		})
 		find := func() []searchResult {
 			a.on()
@@ -297,7 +335,9 @@ func (a *App) actionsPage() {
 			all := a.actions()
 			var results []searchResult
 			if strings.TrimSpace(q) != "" {
-				results = a.matchingAgents(q)
+				if !a.terminalsOnly() {
+					results = a.matchingAgents(q)
+				}
 				all = slices.Concat(a.things(), all, a.settingActions())
 			}
 			for _, x := range all {

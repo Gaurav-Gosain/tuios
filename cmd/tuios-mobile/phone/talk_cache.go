@@ -199,7 +199,7 @@ func (a *App) syncTalks() {
 	}
 	cloned := false
 	for i, m := range a.snap.Machines {
-		if m.Up() || m.State.Up {
+		if m.State.AgentsDisabled || m.Up() || m.State.Up {
 			continue
 		}
 		agents := m.State.Agents

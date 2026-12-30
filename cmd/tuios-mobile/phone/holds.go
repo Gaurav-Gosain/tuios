@@ -33,7 +33,7 @@ func (a *App) noteHolds() {
 	open := map[string]bool{}
 	live := map[string]bool{}
 	for _, m := range a.snap.Machines {
-		live[m.Name] = m.Up()
+		live[m.Name] = !m.State.AgentsDisabled && m.Up()
 		for i := range m.State.Items {
 			it := &m.State.Items[i]
 			k := holdKey(m.Name, it.ID)

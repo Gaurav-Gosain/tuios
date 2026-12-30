@@ -281,6 +281,13 @@ func (a *App) setScale(v float32) {
 	a.term.scale.Set(v)
 }
 
+func (a *App) saveScale() {
+	scale := a.term.scale.Peek()
+	if scale != a.Settings().TerminalScale {
+		a.setSettings(func(s *Settings) { s.TerminalScale = scale })
+	}
+}
+
 func (a *App) agentOf(machine, session, window string) (*dc.Agent, *dc.AttentionItem) {
 	m := a.machineOf(machine)
 	if m == nil {

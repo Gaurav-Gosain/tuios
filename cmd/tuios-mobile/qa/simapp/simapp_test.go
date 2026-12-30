@@ -400,6 +400,17 @@ func (m *machine) busy(window string) {
 	m.run("new-window", "-s", "web", "--no-focus", window, "--", "sh", "-c", "while sleep 2; do echo at work; done")
 }
 
+func firstPage(a *App) {
+	a.t.Helper()
+	first := a.Find("first page", time.Minute, func(n Node) bool {
+		return n.Label == "Terminals and agents" || strings.Contains(n.Label, "Connect a machine")
+	})
+	if first.Label == "Terminals and agents" {
+		a.Press(first.Label)
+	}
+	a.See("Connect a machine", time.Minute)
+}
+
 func open(a *App, window, words string) {
 	a.t.Helper()
 	a.PressLike(window + ", ")
@@ -413,7 +424,7 @@ func TestTuiosReachesAMachine(t *testing.T) {
 	device := pictures()
 	a := Start(t)
 	a.Look("dark", "large")
-	a.See("Connect a machine", time.Minute)
+	firstPage(a)
 	a.Shot(device + "-first-use")
 	key := keyOf(a)
 	if _, err := os.Stat(filepath.Join(a.Files(), "id_ed25519")); (err == nil) == (a.device != "") {
@@ -471,7 +482,7 @@ func TestTuiosGoesOverTheTestApp(t *testing.T) {
 	}
 	t.Setenv("TUIOS_APP", named(t, app, "tuios-test"))
 	a := Start(t)
-	a.See("Connect a machine", time.Minute)
+	firstPage(a)
 	key := keyOf(a)
 	m := startMachine(t, paired)
 	m.busy("billing-split")
@@ -505,7 +516,7 @@ func TestTuiosTalksToAnAgent(t *testing.T) {
 	device := pictures()
 	a := Start(t)
 	a.Look("dark", "large")
-	a.See("Connect a machine", time.Minute)
+	firstPage(a)
 	m := startMachine(t, paired)
 	m.run("new-window", "-s", "web", "--no-focus", "billing-split", "--", "cat")
 	m.prompt("billing-split", "Move the payments out of the billing package.")
@@ -581,7 +592,7 @@ func TestTuiosAnswersARequest(t *testing.T) {
 	device := pictures()
 	a := Start(t)
 	a.Look("dark", "large")
-	a.See("Connect a machine", time.Minute)
+	firstPage(a)
 	m := startMachine(t, paired+holds)
 	m.run("new-window", "-s", "web", "--no-focus", "auth-tests", "--", "cat")
 	answer := m.ask("auth-tests", "go test ./internal/auth/... -count=1")
@@ -616,7 +627,7 @@ func TestTuiosShowsWorkOutsideTheApp(t *testing.T) {
 	device := pictures()
 	a := Start(t)
 	a.Look("dark", "large")
-	a.See("Connect a machine", time.Minute)
+	firstPage(a)
 	if !a.Robot() {
 		t.Skip("only the simulator has Live Activities, and only the robot can touch them")
 	}
@@ -687,7 +698,7 @@ func unasked(t *testing.T) *App {
 	for range 3 {
 		a := Start(t)
 		a.Look("dark", "large")
-		a.See("Connect a machine", time.Minute)
+		firstPage(a)
 		for end := time.Now().Add(10 * time.Second); a.device != "" && !strings.Contains(a.Log(), said); time.Sleep(200 * time.Millisecond) {
 			if time.Now().After(end) {
 				t.Fatal("iOS does not say in 10 seconds if the app may show messages")
@@ -800,7 +811,7 @@ func TestTuiosAnswersOnTheCard(t *testing.T) {
 	device := pictures()
 	a := Start(t)
 	a.Look("dark", "large")
-	a.See("Connect a machine", time.Minute)
+	firstPage(a)
 	if !a.Robot() {
 		t.Skip("only the simulator has Live Activities, and only the robot can touch them")
 	}

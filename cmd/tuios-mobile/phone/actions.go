@@ -35,15 +35,21 @@ func (a *App) runAction(r Route, id string) {
 	switch id {
 	case "":
 	case actionInbox:
+		if a.terminalsOnly() {
+			a.routers[TabHome].Reset("/")
+		}
 		a.SetTab(TabHome)
 	case actionRefresh:
 		go a.B.Refresh()
 	case actionFontBigger:
 		a.setScale(a.term.scale.Peek() * textStep)
+		a.saveScale()
 	case actionFontSmaller:
 		a.setScale(a.term.scale.Peek() / textStep)
+		a.saveScale()
 	case actionFontReset:
 		a.setScale(1)
+		a.saveScale()
 	case actionCopyMode, actionCopy:
 		if p := a.openOf(r); p != nil {
 			a.copySelection(p)
@@ -57,6 +63,9 @@ func (a *App) runAction(r Route, id string) {
 	case actionKeyBar:
 		a.flipKeyBar()
 	case actionAttention:
+		if a.terminalsOnly() {
+			return
+		}
 		if d := a.inbox.Peek().Decision; d != nil {
 			a.Open(routeOf(*d), false)
 			return

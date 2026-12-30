@@ -35,6 +35,7 @@ const (
 	RoutePane       = routePane
 	RouteReview     = routeReview
 	RouteCheckpoint = routeCheckpoint
+	RouteOutbox     = routeOutbox
 	AskSettle       = askSettle
 )
 

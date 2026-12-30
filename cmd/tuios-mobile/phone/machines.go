@@ -89,8 +89,10 @@ func (a *App) machineFacts(of func() Machine) {
 					txt(func() string { return itoa(n()) }, font.Name, tone.Text).Style(tabular)
 				})
 			}
-			total("folder", "Projects", func() int { return len(of().State.Sessions) })
-			total("users", "Agents", func() int { return agentsIn(of()) })
+			total("folder", sentence(a.sessionWord())+"s", func() int { return len(of().State.Sessions) })
+			if a.agentsOn(ui.Untrack(of).Name) {
+				total("users", "Agents", func() int { return agentsIn(of()) })
+			}
 		})
 	})
 	ui.Show(func() bool { return a.tailnetWarning(of()) != "" }, func() {

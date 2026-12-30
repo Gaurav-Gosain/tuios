@@ -28,13 +28,23 @@ func setting[T comparable](a *App, get func(Settings) T, set func(*Settings, T))
 func (a *App) settings() {
 	a.sub(fixed("Settings"), func() {
 		a.columns(func() {
+			section("Features", "")
+			card(func() {
+				if a.Settings().OnlyTerminals {
+					item{Icon: "terminal", Name: fixed("Only terminals"), Line: fixed("Restore all features"), First: true, Tap: func() { a.setSettings(func(x *Settings) { x.OnlyTerminals = false }) }}.show()
+				} else {
+					toggle("Agent features", "Turn this off to use only terminals and files.", setting(a, func(x Settings) bool { return !x.OnlyTerminals }, func(x *Settings, v bool) { x.OnlyTerminals = !v }))
+				}
+			})
 			section("Look", "")
 			card(func() {
-				column(s.Padding(16, 8, 8, 8), s.Gap(8)).Children(func() {
-					txt("Home", font.Name, tone.Text).Style(s.PaddingX(8))
-					a.homeOptions()
-				})
-				hairline(16)
+				if !a.terminalsOnly() {
+					column(s.Padding(16, 8, 8, 8), s.Gap(8)).Children(func() {
+						txt("Home", font.Name, tone.Text).Style(s.PaddingX(8))
+						a.homeOptions()
+					})
+					hairline(16)
+				}
 				choose("Appearance", "", setting(a, func(x Settings) int { return int(x.Appearance) }, func(x *Settings, v int) { x.Appearance = Appearance(v) }), "System", "Dark", "Light")
 				hairline(16)
 				choose("Colors", "", setting(a, func(x Settings) int {
@@ -58,21 +68,27 @@ func (a *App) settings() {
 		}, func() {
 			section("This device", "")
 			card(func() {
-				item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
-				if a.Hooks.LiveCard {
-					item{Icon: "bot", Name: fixed("Live card"), Value: a.cardLookName, Tap: a.goTo(routeLiveCard, "Live card")}.show()
-				}
-				if a.Hooks.KeepOn != nil {
-					hairline(16)
-					toggle("Keep the screen on while an agent works", "This applies to the conversation or terminal for two minutes after your last touch. A low battery cancels it.",
-						setting(a, func(x Settings) bool { return !x.NoAwake }, func(x *Settings, v bool) { x.NoAwake = !v }))
+				if !a.terminalsOnly() {
+					item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
+					if a.Hooks.LiveCard {
+						item{Icon: "bot", Name: fixed("Live card"), Value: a.cardLookName, Tap: a.goTo(routeLiveCard, "Live card")}.show()
+					}
+					if a.Hooks.KeepOn != nil {
+						hairline(16)
+						toggle("Keep the screen on while an agent works", "This applies to the conversation or terminal for two minutes after your last touch. A low battery cancels it.",
+							setting(a, func(x Settings) bool { return !x.NoAwake }, func(x *Settings, v bool) { x.NoAwake = !v }))
+					}
 				}
 				if a.Hooks.Feel != nil {
-					hairline(16)
+					if !a.terminalsOnly() {
+						hairline(16)
+					}
 					toggle("Haptics", "Feel a tap when you change tabs, use a switch or finish an action.",
 						setting(a, func(x Settings) bool { return !x.NoHaptics }, func(x *Settings, v bool) { x.NoHaptics = !v }))
 				}
-				hairline(16)
+				if !a.terminalsOnly() || a.Hooks.Feel != nil {
+					hairline(16)
+				}
 				column(s.Padding(16), s.Gap(4)).Children(func() {
 					txt("Key of this device", font.Name, tone.Text)
 					txt("A machine lets this device in by this key. The key is not a secret.", font.Line, tone.Text2)
@@ -246,6 +262,9 @@ func (a *App) shortcutWord() string {
 	n := 0
 	for _, g := range shortcuts {
 		for _, it := range g.items {
+			if it[0] == actionAttention && a.terminalsOnly() {
+				continue
+			}
 			for _, k := range appui.DefaultChords[it[0]] {
 				if off[k] {
 					n++
@@ -268,6 +287,9 @@ func (a *App) shortcutsPage() {
 				card(func() {
 					first := true
 					for _, it := range shortcuts[at].items {
+						if it[0] == actionAttention && a.terminalsOnly() {
+							continue
+						}
 						for _, k := range appui.DefaultChords[it[0]] {
 							if !first {
 								hairline(16)

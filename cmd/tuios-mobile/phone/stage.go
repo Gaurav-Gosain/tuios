@@ -84,7 +84,7 @@ func (a *App) terminal() {
 	var shown *stage
 	ui.DynamicOn(at.Get, func(st *stage) {
 		if shown != nil && shown != st && shown.over {
-			words := "The project " + shown.at.Session + " ended."
+			words := "The " + a.sessionWord() + " " + shown.at.Session + " ended."
 			afterFrame(func() { a.say(words, nil) })
 		}
 		if shown = st; st == nil {
@@ -147,7 +147,7 @@ func (a *App) session(r Route, t Tab, root bool) {
 }
 
 func (a *App) stageEnded(st *stage) {
-	a.say("The project "+st.at.Session+" ended.", nil)
+	a.say("The "+a.sessionWord()+" "+st.at.Session+" ended.", nil)
 	a.leaveSession(st.at.Machine, st.at.Session)
 }
 
@@ -279,6 +279,9 @@ func (a *App) stagePage(st *stage, root bool) {
 				p.body = body
 				body.Children(p.stage)
 				ui.Watch(body.Size().Get, func(v, _ ui.Size) { size.Set(v) })
+				if !a.agentsOn(st.at.Machine) {
+					return
+				}
 				a.askOver(func() Route { return st.route(view.Get().pane) }, nil, &askStage{low: p.underStrips, bare: func() bool {
 					a.on()
 					return !st.loaded && view.Get().pane == "" && (st.err != "" || !a.isUp(st.at.Machine))

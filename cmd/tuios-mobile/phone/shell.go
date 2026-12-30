@@ -3,6 +3,7 @@ package phone
 import (
 	"cmp"
 	"runtime"
+	"slices"
 	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -44,17 +45,26 @@ func (a *App) shell() {
 	}, func() {
 		ui.Shortcut(0, ui.KeyBack, func() { a.back() })
 	})
-	a.newSheet()
-	ui.Watch(a.newOpen.Get, func(on, _ bool) {
-		a.look()
-		if on {
-			a.beginNavigation()
-			a.beginNew()
-		} else {
-			a.endNew()
-		}
-	})
-	a.homeSheet()
+	if !a.terminalsOnly() {
+		a.newSheet()
+		ui.Watch(a.newOpen.Get, func(on, _ bool) {
+			a.look()
+			if on {
+				a.beginNavigation()
+				a.beginNew()
+			} else {
+				a.endNew()
+			}
+		})
+		a.homeSheet()
+	} else {
+		ui.Watch(a.newOpen.Get, func(on, _ bool) {
+			if on {
+				a.newOpen.Set(false)
+				a.newProject("")
+			}
+		})
+	}
 	a.machinePicker()
 	a.dialogs()
 	a.fs.sheets()
@@ -104,7 +114,7 @@ func (a *App) pages() {
 			}
 		})
 	})
-	for t := range tabCount {
+	for _, t := range a.tabsShown() {
 		away := func() bool { return a.tab.Get() != t }
 		column(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Background(tone.Ground), ui.LiveOpacity(light[t]), ui.LivePose(ui.AnimatedPose{X: offset[t]})).
 			Hidden(func() bool { return !a.draws(t) }).IgnoreInput(away).AccessHidden(away).Children(func() {
@@ -132,6 +142,9 @@ const (
 
 func (a *App) region(t Tab) {
 	first := []func(){TabHome: a.home, TabProjects: a.projects, TabTerminal: a.terminal, TabMore: a.more}[t]
+	if t == TabHome && a.terminalsOnly() {
+		first = a.terminalHome
+	}
 	split := func() bool { return t == TabHome && a.homeSplit() }
 	rt := a.routers[t]
 	rt.Transition, rt.Animation = ui.PageSlide, &pageSpring
@@ -191,7 +204,7 @@ func (a *App) region(t Tab) {
 func (a *App) hasList() bool { return a.wide() && a.listWidth() > 0 }
 
 func (a *App) homeSplit() bool {
-	return a.hasList() && !a.alone() && !a.besideTalk() && !a.paneAlone()
+	return !a.terminalsOnly() && a.hasList() && !a.alone() && !a.besideTalk() && !a.paneAlone()
 }
 
 func (a *App) pageLeft() float32 {
@@ -238,11 +251,12 @@ func (a *App) tabBar() {
 	row(fade, s.Gap(8), ui.GradientFill(ui.LinearGradient{From: tone.Ground.Alpha(0), To: tone.Ground, Angle: 180, End: 0.23}),
 		s.PaddingBottom(func() float32 { return barEdge(safe.Get().Bottom) })).Children(func() {
 		row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(60), s.Align(s.Stretch), s.Padding(4), s.Radius(20), raisedStyle).Role(ui.RoleTabList).Children(func() {
-			at := ui.AnimateTo(func() float32 { return float32(a.tab.Get()) }, rowSpring)
+			shown := a.tabsShown()
+			at := ui.AnimateTo(func() float32 { return float32(slices.Index(shown, a.tab.Get())) }, rowSpring)
 			row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Align(s.Stretch)).Children(func() {
-				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(s.Percent(100/float32(tabCount))), s.Radius(16), s.Background(tone.Fill),
+				ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(s.Percent(100/float32(len(shown)))), s.Radius(16), s.Background(tone.Fill),
 					ui.LivePose(func() s.Transform { return s.Transform{XPercent: 100 * at.Get()} }))
-				for t := range tabCount {
+				for _, t := range shown {
 					a.tabButton(t).Style(s.Grow(1), s.Basis(0), s.Radius(16), s.Pressed(s.Background(s.Transparent)))
 				}
 			})
@@ -370,6 +384,9 @@ func (a *App) newNamed() func() bool {
 }
 
 func (a *App) newButton() ui.Element {
+	if a.terminalsOnly() {
+		return tap("New terminal", func() { a.newProject("") })
+	}
 	named := a.newNamed()
 	face := func() {
 		row(s.MinHeight(60), s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -421,7 +438,7 @@ func (a *App) rail() {
 			})
 			ui.Box().Style(s.Height(16), s.NoShrink(true))
 		})
-		for t := range tabCount {
+		for _, t := range a.tabsShown() {
 			a.tabButton(t).Style(s.Width(72), s.MinHeight(60), s.Radius(16), s.Background(func() s.Color {
 				if a.tab.Get() == t {
 					return tone.Fill
@@ -434,6 +451,9 @@ func (a *App) rail() {
 
 func (a *App) canStart() bool {
 	a.on()
+	if a.terminalsOnly() {
+		return slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return m.Up() }) && slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return len(m.State.Sessions) > 0 })
+	}
 	for _, m := range a.snap.Machines {
 		if m.Up() || len(m.State.Sessions) > 0 {
 			return true

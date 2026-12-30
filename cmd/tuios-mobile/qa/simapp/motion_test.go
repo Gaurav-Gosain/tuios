@@ -17,7 +17,7 @@ var frameLine = regexp.MustCompile(`mygo: frame \d+ took ([\d.]+) ms: .*? made \
 func TestTuiosDrawsASheetCheaply(t *testing.T) {
 	a := Start(t, "MYGO_FRAME_STATS=all")
 	a.Look("dark", "large")
-	a.See("Connect a machine", time.Minute)
+	firstPage(a)
 	if a.device == "" {
 		t.Skip("only the simulator draws with the GPU")
 	}

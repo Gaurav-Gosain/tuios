@@ -42,12 +42,14 @@ func GroupOfAlert(it *dc.AttentionItem) AlertGroup {
 }
 
 // Notifies reports whether a group has its switch on.
-func (x Settings) Notifies() bool { return x.Notifications || x.NotifyFinished || x.NotifyProblems }
+func (x Settings) Notifies() bool {
+	return !x.OnlyTerminals && (x.Notifications || x.NotifyFinished || x.NotifyProblems)
+}
 
 // AlertsFor reports whether the person wants a notification about an item of
 // machine.
 func (x Settings) AlertsFor(machine string, it *dc.AttentionItem) bool {
-	if it == nil || x.Mutes(machine, it.Window) {
+	if x.OnlyTerminals || it == nil || x.Mutes(machine, it.Window) {
 		return false
 	}
 	switch GroupOfAlert(it) {
@@ -121,7 +123,9 @@ func (a *App) mutedAgents() []mutedAgent {
 	var out []mutedAgent
 	for k, name := range a.Settings().Muted {
 		machine, window, _ := strings.Cut(k, "\x00")
-		out = append(out, mutedAgent{machine, window, name})
+		if a.agentsOn(machine) {
+			out = append(out, mutedAgent{machine, window, name})
+		}
 	}
 	slices.SortFunc(out, func(x, y mutedAgent) int {
 		return strings.Compare(x.name+"\x00"+x.machine+x.window, y.name+"\x00"+y.machine+y.window)

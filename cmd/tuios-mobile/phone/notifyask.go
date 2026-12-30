@@ -10,7 +10,7 @@ func (a *App) unasked(set Settings) bool {
 }
 
 func (a *App) askNotify() {
-	if set := a.Settings(); set.NotifyAsked || a.Hooks.AskNotify == nil {
+	if set := a.Settings(); set.OnlyTerminals || set.NotifyAsked || a.Hooks.AskNotify == nil {
 		return
 	}
 	a.setSettings(func(set *Settings) { set.NotifyAsked = true })

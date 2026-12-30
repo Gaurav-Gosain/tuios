@@ -118,10 +118,11 @@ func (m saved) advice(f dial.Fault) string {
 }
 
 type backend struct {
-	dir     string
-	signer  ssh.Signer
-	pub     string
-	changed func()
+	onlyTerminals atomic.Bool
+	dir           string
+	signer        ssh.Signer
+	pub           string
+	changed       func()
 
 	mu    sync.Mutex
 	model string
@@ -172,11 +173,16 @@ func newBackend(dir string, changed func()) (*backend, error) {
 }
 
 func newBackendOn(dir string, changed func(), node *tailnet.Node) (*backend, error) {
+	return backendWithSettings(dir, changed, node, loadSettings(dir))
+}
+
+func backendWithSettings(dir string, changed func(), node *tailnet.Node, set phone.Settings) (*backend, error) {
 	signer, pub, err := dial.LoadKeyFrom(deviceKey(runtime.GOOS, dir, mygo.Secrets), "tuios-mobile")
 	if err != nil {
 		return nil, fmt.Errorf("this phone's key: %w", err)
 	}
 	b := &backend{dir: dir, signer: signer, pub: strings.TrimSpace(pub), changed: changed, node: node}
+	b.onlyTerminals.Store(set.OnlyTerminals)
 	b.useNode()
 	var list []saved
 	if data, err := os.ReadFile(filepath.Join(dir, "machines.json")); err == nil {
@@ -186,6 +192,19 @@ func newBackendOn(dir string, changed func(), node *tailnet.Node) (*backend, err
 		b.conns = append(b.conns, b.start(m))
 	}
 	return b, nil
+}
+
+func (b *backend) setOnlyTerminals(on bool) {
+	if b.onlyTerminals.Swap(on) == on {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, c := range b.conns {
+		if _, m := c.live(); m != nil {
+			m.SetOnlyTerminals(on)
+		}
+	}
 }
 
 func (b *backend) save() {
@@ -276,6 +295,17 @@ func (b *backend) AnswerAsk(machine string, it dc.AttentionItem, answer string) 
 	return r.AnswerAsk(it, answer)
 }
 
+func (b *backend) agentRemote(machine string) (*dc.Remote, *appui.MobileModel, error) {
+	if b.onlyTerminals.Load() {
+		return nil, nil, context.Canceled
+	}
+	r, m, err := b.remoteSoon(machine)
+	if b.onlyTerminals.Load() || m != nil && m.AgentsDisabled() {
+		return nil, nil, context.Canceled
+	}
+	return r, m, err
+}
+
 func (b *backend) Approval(machine, requestID string) (dc.Approval, error) {
 	r, _, err := b.remote(machine)
 	if err != nil {
@@ -285,7 +315,7 @@ func (b *backend) Approval(machine, requestID string) (dc.Approval, error) {
 }
 
 func (b *backend) Prompt(machine, session, window string) (dc.Prompt, error) {
-	r, _, err := b.remoteSoon(machine)
+	r, _, err := b.agentRemote(machine)
 	if err != nil {
 		return dc.Prompt{}, err
 	}
@@ -368,7 +398,7 @@ func (b *backend) SendNow(t phone.Target, text string, x dc.Expect) error {
 }
 
 func (b *backend) Transcript(machine, session, window, after, before string) (appui.Page, error) {
-	_, m, err := b.remoteSoon(machine)
+	_, m, err := b.agentRemote(machine)
 	if err != nil {
 		return appui.Page{}, err
 	}
@@ -376,7 +406,7 @@ func (b *backend) Transcript(machine, session, window, after, before string) (ap
 }
 
 func (b *backend) TranscriptImage(machine, session, window, id string) ([]byte, error) {
-	_, m, err := b.remoteSoon(machine)
+	_, m, err := b.agentRemote(machine)
 	if err != nil {
 		return nil, err
 	}
@@ -1364,6 +1394,7 @@ func (c *conn) open(t dc.Transport, via, addr string) (o *opened, detail string,
 		poke(c.moved)
 		c.b.changed()
 	})
+	o.model.SetOnlyTerminals(c.b.onlyTerminals.Load())
 	err = o.model.Refresh()
 	link, overSSH := t.(*dial.SSHLink)
 	if err == nil {
@@ -1387,6 +1418,9 @@ func (c *conn) adopt(ctx context.Context, o *opened) bool {
 		c.mu.Unlock()
 		_ = o.t.Close()
 		return false
+	}
+	if o.model != nil {
+		o.model.SetOnlyTerminals(c.b.onlyTerminals.Load())
 	}
 	old := c.t
 	c.t, c.r, c.model, c.via, c.advice = o.t, o.r, o.model, o.via, ""

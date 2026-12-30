@@ -2,6 +2,7 @@ package phone
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"maps"
 	"path"
@@ -142,6 +143,10 @@ func newFormOf(h Hooks) *newForm {
 
 // NewIn opens New for a folder on a machine, as the "+" of a project does.
 func (a *App) NewIn(machine, folder string) {
+	if !a.agentsOn(machine) {
+		a.newProject(machine)
+		return
+	}
 	a.change(func() {
 		a.form.aside()
 		a.form.at, a.form.pick = place{machine, folder}, ""
@@ -185,7 +190,7 @@ func (f *newForm) aside() {
 
 func (a *App) readOffers() {
 	changed := false
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		if m.Up() && a.loadOffer(m.Name) {
 			changed = true
 		}
@@ -240,7 +245,7 @@ func (a *App) loadOffer(machine string) bool {
 		f.offers[machine] = o
 	}
 	m := a.machineOf(machine)
-	if m == nil || o.loading || o.why == "" && !o.at.IsZero() && a.now().Sub(o.at) < offerFresh {
+	if m == nil || m.State.AgentsDisabled || o.loading || o.why == "" && !o.at.IsZero() && a.now().Sub(o.at) < offerFresh {
 		return false
 	}
 	o.loading = true
@@ -257,7 +262,12 @@ func (a *App) loadOffer(machine string) bool {
 }
 
 func (a *App) caller(machine string) appui.Caller {
-	return func(verb string, params map[string]any, out any) error { return a.B.Call(machine, verb, params, out) }
+	return func(verb string, params map[string]any, out any) error {
+		if a.Settings().OnlyTerminals {
+			return context.Canceled
+		}
+		return a.B.Call(machine, verb, params, out)
+	}
 }
 
 func (a *App) folderOf(machine, session, window string) string {
@@ -302,7 +312,7 @@ func (a *App) placeOf() place {
 	switch {
 	case f.card != nil && m == nil:
 		return p
-	case m == nil:
+	case m == nil || m.State.AgentsDisabled:
 		return a.likelyPlace()
 	case path.IsAbs(p.Folder):
 		return p
@@ -327,7 +337,7 @@ func (a *App) likelyPlace() place {
 	f := a.form
 	last := place{f.kept.Machine, f.kept.By[f.kept.Machine].Folder}
 	for _, p := range []place{f.here, last} {
-		if m := a.machineOf(p.Machine); m != nil && m.Up() && path.IsAbs(p.Folder) {
+		if m := a.machineOf(p.Machine); m != nil && !m.State.AgentsDisabled && m.Up() && path.IsAbs(p.Folder) {
 			return p
 		}
 	}
@@ -336,7 +346,7 @@ func (a *App) likelyPlace() place {
 			return place{w.machine, dir}
 		}
 	}
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		if !m.Up() {
 			continue
 		}
@@ -344,7 +354,7 @@ func (a *App) likelyPlace() place {
 			return place{m.Name, dirs[0]}
 		}
 	}
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		if m.Up() {
 			return place{Machine: m.Name}
 		}
@@ -388,14 +398,14 @@ func (a *App) placesNow(chosen place) []place {
 	var out []place
 	add := func(p place) {
 		m := a.machineOf(p.Machine)
-		if m != nil && m.Up() && path.IsAbs(p.Folder) && !slices.Contains(out, p) && len(out) < placesLong {
+		if m != nil && !m.State.AgentsDisabled && m.Up() && path.IsAbs(p.Folder) && !slices.Contains(out, p) && len(out) < placesLong {
 			out = append(out, p)
 		}
 	}
 	add(f.here)
 	add(place{f.kept.Machine, f.kept.By[f.kept.Machine].Folder})
 	for i := range 8 {
-		for _, m := range a.snap.Machines {
+		for _, m := range a.eligible {
 			if dirs := a.foldersOn(m); i < len(dirs) {
 				add(place{m.Name, dirs[i]})
 			}
@@ -446,9 +456,9 @@ func (a *App) newViewNow() newView {
 	f := a.form
 	machine, c, n := a.chosen()
 	v := newView{place: place{machine, n.Folder}, harness: n.Harness, places: a.placesNow(place{machine, n.Folder}), starting: f.starting,
-		busy: f.busy, said: f.note, voice: f.asksVoice, pictures: len(f.pics), files: len(f.files), away: !slices.ContainsFunc(a.snap.Machines, Machine.Up), canCopy: f.card == nil || f.card.Project != ""}
+		busy: f.busy, said: f.note, voice: f.asksVoice, pictures: len(f.pics), files: len(f.files), away: !slices.ContainsFunc(a.eligible, Machine.Up), canCopy: f.card == nil || f.card.Project != ""}
 	if v.away {
-		v.connects = slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return m.Status.State == dc.TransportConnecting })
+		v.connects = slices.ContainsFunc(a.eligible, func(m Machine) bool { return m.Status.State == dc.TransportConnecting })
 		v.harness = cmp.Or(n.Harness, f.kept.By[machine].Harness, f.kept.By[f.kept.Machine].Harness)
 		v.agent = programName(v.harness)
 		if g, ok := c.Agent(v.harness); ok {
@@ -514,7 +524,7 @@ func (a *App) newViewNow() newView {
 
 func (a *App) withAgents(not string) []place {
 	var out []place
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		o := a.form.offers[m.Name]
 		if m.Name == not || !m.Up() || o == nil || !slices.ContainsFunc(o.Agents, appui.AgentProgram.Ready) {
 			continue
@@ -656,7 +666,7 @@ type startLog struct {
 
 func (a *App) startNew() {
 	v := ui.Untrack(a.newViewNow)
-	if !v.ready {
+	if !v.ready || !a.agentsOn(v.Machine) {
 		return
 	}
 	f := a.form
@@ -878,8 +888,8 @@ func (a *App) openTerminal(p place, command []string) {
 			r.Title = command[0]
 		}
 		if err := a.B.Call(p.Machine, verb, params, &out); err != nil {
-			if g := appui.MissingGrant(err); len(g.Missing) > 0 {
-				a.fail(p.Machine, "Not opened", err)
+			if g := appui.MissingGrant(err); !fromNew || len(g.Missing) > 0 {
+				a.fail(p.Machine, "The terminal did not open", err)
 				return
 			}
 			a.later(func() { a.form.note = refusedWords(p.Machine, "open", err) })

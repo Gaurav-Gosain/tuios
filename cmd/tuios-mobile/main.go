@@ -87,6 +87,9 @@ func start(shared *incoming, first *touches) {
 	redraw := func() {
 		if app != nil {
 			app.Redraw()
+			if app.Settings().OnlyTerminals {
+				return
+			}
 		}
 		if note != nil {
 			go note.sync()
@@ -98,7 +101,7 @@ func start(shared *incoming, first *touches) {
 			push.kick()
 		}
 	}
-	b, err := newBackendOn(dir, redraw, newNode(dir))
+	b, err := backendWithSettings(dir, redraw, newNode(dir), set)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -192,12 +195,17 @@ func start(shared *incoming, first *touches) {
 		},
 		SaveSettings: func(s phone.Settings) {
 			saveSettings(dir, s)
+			wasOnly := b.onlyTerminals.Load()
+			b.setOnlyTerminals(s.OnlyTerminals)
 			mygo.Haptics.SetEnabled(!s.NoHaptics)
 			themeSource(s)
+			if wasOnly && s.OnlyTerminals {
+				return
+			}
 			go note.sync()
 			go follow.sync()
 			if push != nil {
-				go push.sync()
+				go push.settingsChanged()
 			}
 		},
 		PushStatus: func() string {
@@ -275,6 +283,7 @@ func start(shared *incoming, first *touches) {
 		mygo.App.OnDidBecomeActive(store.Wake)
 	}
 	note = newNotifier(b, app, systemTray{}, dir, func() bool { return app.Settings().Notifies() && allowed.Load() })
+	note.disabled = func() bool { return app.Settings().OnlyTerminals }
 	note.wants = func(machine string, it *dc.AttentionItem) bool { return app.Settings().AlertsFor(machine, it) }
 	note.muted = app.Mute
 	if runtime.GOOS == "ios" {
@@ -285,7 +294,7 @@ func start(shared *incoming, first *touches) {
 		return !set.Notifications || set.Mutes(k.Machine, k.Window)
 	}
 	note.known, note.lock = known.Load, func() phone.LockRule { return app.Settings().Lock }
-	wants := func() bool { return livecard.Here() && !app.Settings().NoLiveCard }
+	wants := func() bool { s := app.Settings(); return livecard.Here() && !s.OnlyTerminals && !s.NoLiveCard }
 	face := cardFace{ask: note.askOf, look: func() (livecard.Look, bool) { s := app.Settings(); return s.LiveCardLook, s.Grey }}
 	face.work = newCardWork(b, func() { follow.sync() })
 	cards, begin := wants, func() {}
@@ -321,6 +330,10 @@ func start(shared *incoming, first *touches) {
 			go follow.hide()
 			return
 		}
+		if app.Settings().OnlyTerminals {
+			app.OpenFollowed(follow.opens())
+			return
+		}
 		go func() { app.OpenFollowed(whenKnown(b, follow.opens)) }()
 	}
 	if runtime.GOOS == "ios" {
@@ -336,11 +349,14 @@ func start(shared *incoming, first *touches) {
 		}
 	})
 	note.watch()
+	if set.OnlyTerminals {
+		go note.sync()
+	}
 	first.notes.ready(note.tapped)
 	first.actions.ready(func(p picked) { note.action(p.id, p.action, p.text) })
 	first.answers.ready(func(p picked) { note.cardAnswer(p.id, p.action) })
 	if runtime.GOOS != "ios" {
-		push = newPusher(b, note, dir, func() bool { return app.Settings().PushClosed })
+		push = newPusher(b, note, dir, func() bool { s := app.Settings(); return !s.OnlyTerminals && s.PushClosed })
 		go push.sync()
 	}
 	tell := func(away bool) {
@@ -350,7 +366,7 @@ func start(shared *incoming, first *touches) {
 	}
 	leaves, comes := func() { tell(true) }, func() { tell(false) }
 	if runtime.GOOS == "ios" {
-		p := newPresence(func() func() { return mygo.Power.KeepRunning("Agents at work") }, b.held, tell, afterOnMain)
+		p := newPresence(func() func() { return mygo.Power.KeepRunning("Keeping the connection open") }, b.held, tell, afterOnMain)
 		leaves, comes = p.leaves, p.comes
 		mygo.Power.OnSuspend(leaves)
 	}
@@ -445,6 +461,14 @@ func loadSettings(dir string) phone.Settings {
 	s := phone.Settings{Notifications: true, FitPanes: true}
 	if data, err := os.ReadFile(filepath.Join(dir, "settings.json")); err == nil {
 		_ = json.Unmarshal(data, &s)
+	} else if errors.Is(err, os.ErrNotExist) {
+		s.ChooseMode = true
+		for _, name := range []string{"machines.json", "id_ed25519", "seen.json", "terminal.json"} {
+			if _, err := os.Stat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+				s.ChooseMode = false
+				break
+			}
+		}
 	}
 	return s
 }

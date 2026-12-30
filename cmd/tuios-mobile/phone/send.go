@@ -139,7 +139,7 @@ func (a *App) pump() {
 		}
 		held[k] = true
 		m := a.machineOf(u.Machine)
-		if m == nil || !m.Up() || a.out.held(u.ID) || u.State != sendWaits && u.State != sendUnsure {
+		if m == nil || m.State.AgentsDisabled || !m.Up() || a.out.held(u.ID) || u.State != sendWaits && u.State != sendUnsure {
 			continue
 		}
 		if u.Starts && !u.listed(m.State) || !m.State.Fresh() {

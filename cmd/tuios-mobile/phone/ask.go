@@ -113,7 +113,7 @@ func (a *App) dropAsks() {
 	open := map[string]bool{}
 	up := map[string]bool{}
 	for _, m := range a.snap.Machines {
-		up[m.Name] = m.Up() && m.State.Fresh()
+		up[m.Name] = !m.State.AgentsDisabled && m.Up() && m.State.Fresh()
 		for i := range m.State.Items {
 			open[seenKey(m.Name, m.State.Items[i].ID)] = true
 		}
@@ -129,7 +129,7 @@ func (a *App) dropAsks() {
 
 func (a *App) readAsk(r Row) {
 	m := a.machineOf(r.Machine)
-	if !waitsForAnswer(r.Item) || m == nil || !m.Up() {
+	if !waitsForAnswer(r.Item) || m == nil || m.State.AgentsDisabled || !m.Up() {
 		return
 	}
 	v := a.askOf(r)
@@ -537,7 +537,7 @@ func (a *App) rescueDrafts() {
 			continue
 		}
 		m := a.machineOf(p[0])
-		if v := a.asks[strings.Join(p[:4], "\x00")]; m == nil || !m.Up() || !m.State.Fresh() || v != nil && (v.flying != "" || v.done != "") {
+		if v := a.asks[strings.Join(p[:4], "\x00")]; m == nil || m.State.AgentsDisabled || !m.Up() || !m.State.Fresh() || v != nil && (v.flying != "" || v.done != "") {
 			continue
 		}
 		if _, open := a.liveRow(Row{Machine: p[0], Item: &dc.AttentionItem{ID: p[3]}}); open {

@@ -73,11 +73,13 @@ func (a *App) agentLinks(r Route) []menuRow {
 		}
 	}
 	var out []menuRow
-	if ag != nil && ag.Harness != "" {
-		out = append(out, menuRow{icon: "message-square", name: "Conversation", run: func() { a.openTalkOf(r, ag.Harness) }},
-			menuRow{icon: "file-pen", name: "Changes", run: to(routeReview)})
-	} else {
-		out = append(out, menuRow{icon: "mail", name: "Messages", run: to(routeThread)})
+	if a.agentsOn(r.Machine) {
+		if ag != nil && ag.Harness != "" {
+			out = append(out, menuRow{icon: "message-square", name: "Conversation", run: func() { a.openTalkOf(r, ag.Harness) }},
+				menuRow{icon: "file-pen", name: "Changes", run: to(routeReview)})
+		} else {
+			out = append(out, menuRow{icon: "mail", name: "Messages", run: to(routeThread)})
+		}
 	}
 	if a.canPreview() {
 		out = append(out, menuRow{icon: "globe", name: "Preview", run: to(routePreview)})
@@ -85,7 +87,7 @@ func (a *App) agentLinks(r Route) []menuRow {
 	if l := a.term.last; l != nil && l.key() != r.key() {
 		out = append(out, menuRow{icon: "undo-2", name: "Last pane: " + a.paneName(*l), run: func() { a.goToLastPane(r) }})
 	}
-	if n := a.nextNeed(r); n != nil {
+	if n := a.nextNeed(r); n != nil && a.agentsOn(r.Machine) {
 		out = append(out, menuRow{icon: "chevrons-right", name: "Next agent that needs you", run: func() {
 			a.Open(Route{Kind: routePane, Machine: n.Machine, Session: n.Session(), Window: n.Window(), Title: n.Name(), Harness: n.Harness()}, true)
 		}})

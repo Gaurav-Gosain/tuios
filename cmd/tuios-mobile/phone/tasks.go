@@ -70,7 +70,7 @@ func (a *App) readTasks() {
 	if a.tasks.shown == 0 || a.away.Peek() {
 		return
 	}
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		t := a.tasks.by[m.Name]
 		if t == nil {
 			t = &machineTasks{}
@@ -109,7 +109,7 @@ func (a *App) tookTasks(machine string, cards []appui.Card, err error) {
 
 func (a *App) taskCards() []appui.Card {
 	var out []appui.Card
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		t := a.tasks.by[m.Name]
 		if t == nil {
 			continue
@@ -270,8 +270,8 @@ func dayWords(now time.Time, at int64) string {
 }
 
 func (a *App) teams() []appui.Team {
-	names := make([]string, len(a.snap.Machines))
-	for i, m := range a.snap.Machines {
+	names := make([]string, len(a.eligible))
+	for i, m := range a.eligible {
 		names[i] = m.Name
 	}
 	return appui.TeamsOf(names, func(name string) appui.State { return a.machineOf(name).State })
@@ -297,7 +297,7 @@ func (a *App) boardNow() boardView {
 			}
 		}
 	}
-	many := len(a.snap.Machines) > 1
+	many := len(a.eligible) > 1
 	var out boardView
 	for _, list := range a.board() {
 		for _, c := range list {
@@ -491,7 +491,7 @@ func (a *App) deleteCard(c appui.Card) {
 func (a *App) sessionPlaces() []Target {
 	want := a.tasks.filter.Get().Project
 	var out []Target
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		if !m.Up() || !m.State.Fresh() {
 			continue
 		}

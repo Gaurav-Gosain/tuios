@@ -602,6 +602,10 @@ func (b *barView) key(k termview.BarKey, size func() float32) {
 		b.stopKey()
 		return
 	case actionInbox:
+		if b.a.terminalsOnly() {
+			b.face("Sessions", never, press, func() { b.sign("house", never) })
+			return
+		}
 		b.face(barLabel(k), never, press, func() { b.sign(signs[k.Entry], never) })
 		return
 	case "send:left", "send:up", "send:down", "send:right":

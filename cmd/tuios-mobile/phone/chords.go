@@ -40,7 +40,11 @@ func (a *App) chordAction(ev ui.KeyEvent) string {
 	if a.Settings().DisabledShortcuts[k] {
 		return ""
 	}
-	return appui.ChordAction(appui.DefaultChords, k)
+	id := appui.ChordAction(appui.DefaultChords, k)
+	if id == actionAttention && a.terminalsOnly() {
+		return ""
+	}
+	return id
 }
 
 func (a *App) chords(r func() Route) { a.listen(false, r) }
@@ -49,6 +53,9 @@ func (a *App) chordsAnywhere() { a.listen(true, func() Route { return Route{} })
 
 func (a *App) listen(anywhere bool, r func() Route) {
 	for id, keys := range appui.DefaultChords {
+		if id == actionAttention && a.terminalsOnly() {
+			continue
+		}
 		if anywhere != (id == actionInbox || id == actionSettings || id == actionAttention) {
 			continue
 		}

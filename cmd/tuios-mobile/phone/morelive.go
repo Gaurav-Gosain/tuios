@@ -69,7 +69,7 @@ func (a *App) limitRows() []limitRow {
 	var out []limitRow
 	seen := map[string]int{}
 	var on []string
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		o := a.form.offers[m.Name]
 		if o == nil {
 			continue

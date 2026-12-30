@@ -14,10 +14,11 @@ import (
 
 // State is what the model knows, as one value a view reads.
 type State struct {
-	Agents   []dc.Agent
-	Items    []dc.AttentionItem
-	Sessions []dc.SessionRow
-	Hosts    []dc.HostReport
+	AgentsDisabled bool
+	Agents         []dc.Agent
+	Items          []dc.AttentionItem
+	Sessions       []dc.SessionRow
+	Hosts          []dc.HostReport
 	// Local is this machine's own load.
 	Local dc.HostReport
 	Inbox Inbox

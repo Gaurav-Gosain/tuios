@@ -135,6 +135,16 @@ func (p *pusher) sync() {
 		return
 	}
 	defer p.busy.Unlock()
+	p.syncLocked()
+}
+
+func (p *pusher) settingsChanged() {
+	p.busy.Lock()
+	defer p.busy.Unlock()
+	p.syncLocked()
+}
+
+func (p *pusher) syncLocked() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	snap := p.b.Snapshot()
@@ -153,7 +163,7 @@ func (p *pusher) sync() {
 	p.mu.Lock()
 	var gone []*pushReg
 	for _, r := range p.regs {
-		if !slices.ContainsFunc(snap.Machines, func(m phone.Machine) bool { return m.Name == r.Machine }) {
+		if !slices.ContainsFunc(snap.Machines, func(m phone.Machine) bool { return m.Name == r.Machine && !m.State.AgentsDisabled }) {
 			gone = append(gone, r)
 		}
 	}
@@ -175,7 +185,7 @@ func (p *pusher) sync() {
 		return
 	}
 	for _, m := range snap.Machines {
-		if !m.State.Up {
+		if !m.State.Up || m.State.AgentsDisabled {
 			continue
 		}
 		p.mu.Lock()
@@ -270,6 +280,9 @@ func (p *pusher) endpoint(token, endpoint string) {
 }
 
 func (p *pusher) register(r *pushReg) {
+	if !p.on() {
+		return
+	}
 	p.mu.Lock()
 	reg := *r
 	p.mu.Unlock()
@@ -278,9 +291,12 @@ func (p *pusher) register(r *pushReg) {
 		p.fail(r, "this phone's push key: "+err.Error())
 		return
 	}
-	rem, _, err := p.b.remoteSoon(reg.Machine)
+	rem, model, err := p.b.remoteSoon(reg.Machine)
 	if err != nil {
 		p.fail(r, err.Error())
+		return
+	}
+	if !p.on() || model != nil && model.AgentsDisabled() {
 		return
 	}
 	params := func() map[string]any {
@@ -347,6 +363,9 @@ func (p *pusher) failed(token, why string) {
 }
 
 func (p *pusher) message(token string, body []byte) {
+	if !p.on() {
+		return
+	}
 	p.mu.Lock()
 	r := p.regs[token]
 	var machine string

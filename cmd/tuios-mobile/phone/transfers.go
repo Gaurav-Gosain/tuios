@@ -49,7 +49,9 @@ func (f *filing) start() {
 		if f.a.Hooks.Files == nil {
 			return nil
 		}
-		return f.rows(slices.DeleteFunc(f.a.Hooks.Files.Copies(), func(c files.Copy) bool { return c.For == files.ToMessage }))
+		return f.rows(slices.DeleteFunc(f.a.Hooks.Files.Copies(), func(c files.Copy) bool {
+			return c.For == files.ToMessage || c.For == files.ToAgent && !f.a.agentsOn(c.Agent.Machine)
+		}))
 	}, slices.Equal)
 }
 
@@ -125,7 +127,7 @@ func (f *filing) follow() {
 				a.say(c.Name+" is here. You find it in Transfers.", nil)
 			}
 		}
-		if c.For == files.ToAgent && c.Complete() && !c.Taken && !c.Tried && !f.telling[c.Group] {
+		if c.For == files.ToAgent && a.agentsOn(c.Agent.Machine) && c.Complete() && !c.Taken && !c.Tried && !f.telling[c.Group] {
 			f.tell(c)
 		}
 	}
@@ -210,6 +212,9 @@ func pathWords(say string, paths []string) string {
 }
 
 func (a *App) message(ag files.Agent, id, say string, paths []string) error {
+	if a.Settings().OnlyTerminals {
+		return errors.New("The message is on this device. Restore all features to send it.")
+	}
 	if a.Hooks.Working != nil {
 		defer a.Hooks.Working("Sending to " + ag.Name)()
 	}

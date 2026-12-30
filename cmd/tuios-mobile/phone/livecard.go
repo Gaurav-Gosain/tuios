@@ -66,6 +66,10 @@ const cardStep = 80
 func (a *App) OpenFollowed(k AgentKey) {
 	a.later(func() {
 		a.newOpen.Set(false)
+		if !a.agentsOn(k.Machine) {
+			a.start(TabHome, Route{Kind: routeTalk, Machine: k.Machine, Session: k.Session, Window: k.Window})
+			return
+		}
 		if m := a.machineOf(k.Machine); m != nil && k.Window != "" {
 			for i := range m.State.Agents {
 				if ag := m.State.Agents[i]; ag.Host == "" && ag.Session == k.Session && ag.Window == k.Window {

@@ -75,7 +75,7 @@ func (a *App) routeAt(path string) (Route, bool) {
 	if err != nil || i < 0 || i >= len(a.places) {
 		return Route{}, false
 	}
-	return a.places[i], true
+	return a.available(a.places[i]), true
 }
 
 func (a *App) top() (Route, bool) { return a.routeAt(a.routers[a.tab.Get()].Path()) }
@@ -104,7 +104,7 @@ func (a *App) showPage(r Route, replace bool) {
 	a.used()
 	a.swiped.Set("")
 	rt := a.routers[a.tab.Peek()]
-	to := a.path(r)
+	to := a.path(a.available(r))
 	switch now := ui.Untrack(rt.Path); {
 	case now == to:
 	case replace && now != "/":
@@ -118,6 +118,9 @@ func (a *App) showPage(r Route, replace bool) {
 // SetTab shows a main screen as the person left it. The tab in use goes back to
 // its first page.
 func (a *App) SetTab(t Tab) {
+	if t == TabProjects && a.terminalsOnly() {
+		t = TabHome
+	}
 	a.beginNavigation()
 	a.swiped.Set("")
 	if t == a.tab.Peek() {
@@ -136,7 +139,7 @@ func (a *App) start(t Tab, r Route) {
 	a.tab.Set(t)
 	rt := a.routers[t]
 	rt.Reset("/")
-	rt.Push(a.path(r))
+	rt.Push(a.path(a.available(r)))
 	a.look()
 }
 
@@ -176,6 +179,10 @@ func (a *App) page(r Route) {
 	case routeMachine:
 		a.machinePage(r)
 	case routeSession, routePane:
+		if r.Machine == "" {
+			a.noTerminal()
+			return
+		}
 		a.session(r, a.tab.Peek(), false)
 	case routeFiles:
 		a.filesPage(r)

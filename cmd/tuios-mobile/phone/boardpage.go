@@ -86,7 +86,7 @@ func (a *App) boardPage() {
 			if !view.Get().empty() {
 				return false
 			}
-			for _, m := range a.snap.Machines {
+			for _, m := range a.eligible {
 				t := a.tasks.by[m.Name]
 				if m.Up() && (t == nil || !t.got && t.loading) {
 					return true
@@ -110,7 +110,7 @@ func (a *App) boardPage() {
 }
 
 func (a *App) tasksRead() bool {
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		if t := a.tasks.by[m.Name]; m.Up() && (t == nil || !t.got) {
 			return false
 		}
@@ -120,7 +120,7 @@ func (a *App) tasksRead() bool {
 
 func (a *App) boardComplete() bool {
 	a.on()
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		t := a.tasks.by[m.Name]
 		if !m.Up() || t == nil || !t.got || t.why != "" {
 			return false
@@ -155,7 +155,7 @@ func (a *App) boardNotes() {
 	notes := ui.NewMemoFunc(func() []string {
 		a.on()
 		var out []string
-		for _, m := range a.snap.Machines {
+		for _, m := range a.eligible {
 			t := a.tasks.by[m.Name]
 			switch {
 			case t != nil && t.why != "":
@@ -175,7 +175,7 @@ func (a *App) boardNotes() {
 	locked := ui.NewMemoFunc(func() []string {
 		a.on()
 		var out []string
-		for _, m := range a.snap.Machines {
+		for _, m := range a.eligible {
 			if m.Up() && a.cardsLocked(m.Name) {
 				out = append(out, m.Name)
 			}
@@ -191,7 +191,7 @@ func (a *App) boardNotes() {
 		column(s.Gap(4), s.NoShrink(true), s.Padding(0, margin, 8, margin)).Children(func() {
 			failed := func() bool {
 				a.on()
-				for _, m := range a.snap.Machines {
+				for _, m := range a.eligible {
 					if t := a.tasks.by[m.Name]; m.Up() && t != nil && t.why != "" {
 						return true
 					}
@@ -234,7 +234,7 @@ func (a *App) noTasks() {
 			column(s.PaddingX(margin)).Children(func() { a.emptyPage(title, words, do) })
 		}
 	}
-	ui.Show(func() bool { a.on(); return len(a.snap.Machines) == 0 },
+	ui.Show(func() bool { a.on(); return len(a.eligible) == 0 },
 		part("No machine yet", "The board shows the cards of your machines. Add a machine first.", func() {
 			button("Add a machine", lookMain, a.goTo(routePair, "Add a machine"))
 		}), func() {

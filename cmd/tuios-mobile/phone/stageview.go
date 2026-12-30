@@ -109,11 +109,12 @@ func (p *stagePart) barActions() {
 	ui.Show(p.phone, func() {
 		iconButton("plus", "New pane", func() { a.newPane(st.at) }).Style(s.Size(s.Px(touch))).Disabled(func() bool { a.on(); return !a.mayOpen(st.at.Machine) })
 	})
-	a.opens(iconButton("ellipsis", "Project menu", nil).Style(s.Size(s.Px(touch)), s.Radius(12), s.Background(tone.Fill)).Label(func() string {
+	menuName := sentence(a.sessionWord()) + " menu"
+	a.opens(iconButton("ellipsis", menuName, nil).Style(s.Size(s.Px(touch)), s.Radius(12), s.Background(tone.Fill)).Label(func() string {
 		if p.view.Get().pane != "" && p.phone() {
 			return "Pane menu"
 		}
-		return "Project menu"
+		return menuName
 	}), func() menuPage {
 		if pane := p.view.Peek().pane; pane != "" && ui.Untrack(p.phone) {
 			return p.panePage(pane, false)
@@ -240,16 +241,18 @@ func (p *stagePart) projectPage() menuPage {
 	work := []menuRow{
 		{icon: "plus", name: "New pane", off: !start, run: func() { a.newPane(r) }},
 		{icon: "layers", name: "New workspace", off: !start, run: func() { a.newSpace(p.st) }},
-		{icon: "bot", name: "Start an agent", off: !start, run: func() { a.startIn(r) }},
 		{icon: "folder", name: "Files", run: open(routeFiles)},
+	}
+	if a.agentsOn(r.Machine) {
+		work = slices.Insert(work, 2, menuRow{icon: "bot", name: "Start an agent", off: !start, run: func() { a.startIn(r) }})
 	}
 	if a.canPreview() {
 		work = append(work, menuRow{icon: "globe", name: "Preview", run: open(routePreview)})
 	}
 	c.add(work...)
 	c.add(
-		menuRow{icon: "pencil", name: "Rename the project", off: look, run: func() { a.renameSession(t) }},
-		menuRow{icon: "trash-2", name: "End the project", danger: true, off: look, run: func() { a.endSession(t) }},
+		menuRow{icon: "pencil", name: "Rename the " + a.sessionWord(), off: look, run: func() { a.renameSession(t) }},
+		menuRow{icon: "trash-2", name: "End the " + a.sessionWord(), danger: true, off: look, run: func() { a.endSession(t) }},
 	)
 	return c
 }
@@ -602,6 +605,10 @@ func (p *stagePart) hiddenPanes() {
 func (p *stagePart) empty() {
 	a, r := p.a, p.st.at
 	column(s.Grow(1), s.Padding(0, margin), s.MaxWidth(440+2*margin)).Children(func() {
+		if !a.agentsOn(r.Machine) {
+			a.emptyPage("No terminal is open here", "Open a terminal in this session.", func() { button("Open a terminal", lookMain, func() { a.newPane(r) }) })
+			return
+		}
 		a.emptyPage("No terminal is open here", "Open one, or start an agent in this project.", func() {
 			button("Open a terminal", lookMain, func() { a.newPane(r) })
 			button("Start an agent", lookPlain, func() { a.startIn(r) })

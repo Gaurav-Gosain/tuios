@@ -84,6 +84,9 @@ func (a *App) workIn(r Route, w dc.WindowRow) paneWork {
 	case row.Agent == nil && programOf(w) != "" && !w.Exited:
 		out.words, out.agent = programOf(w)+" still runs here", dc.Expect{}
 	}
+	if !a.agentsOn(r.Machine) && (w.Harness != "" || out.asks || state == dc.AgentWorking) {
+		out.words = "A program still runs here"
+	}
 	return out
 }
 

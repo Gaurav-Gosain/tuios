@@ -62,7 +62,7 @@ func (a *App) offerAccess(machine string, g appui.Grant) {
 	w := missingGrant(machine, deniedTitle(machine, g.Missing), g)
 	q := &dialog{title: w.title, ok: "OK", run: func(string) {}, why: w}
 	if a.Hooks.AskAccess != nil {
-		q.note = "Ask " + machine + ". tuios shows a question on its screen. Choose Yes there, then try again here."
+		q.note = "Ask " + machine + ". tuios shows a request on its screen. Choose Yes there, then try again here."
 		q.ok = "Ask " + machine
 		w.body = "Or change the config. Run tuios config edit on " + machine + ". Add " + quotedGrants(g.Missing) + " to this list:"
 		q.run = func(string) { a.requestAccess(machine, g.Missing) }
@@ -206,10 +206,10 @@ func (a *App) requestAccess(machine string, missing []string) {
 		st, err := a.Hooks.AskAccess(machine, access)
 		switch {
 		case dc.VerbErrCode(err) == dc.ErrVerbUnknownVerb:
-			a.Toast("The tuios on " + machine + " cannot show the question. Change its config, or update it.")
+			a.Toast("The tuios on " + machine + " cannot show the request. Change its config, or update it.")
 			return
 		case err != nil:
-			a.Toast("The question did not reach " + machine + ": " + refusedWords(machine, access, err))
+			a.Toast("The request did not reach " + machine + ": " + refusedWords(machine, access, err))
 			return
 		case st != "allowed" && said != accessRefused:
 			said = st
@@ -222,7 +222,7 @@ func (a *App) requestAccess(machine string, missing []string) {
 	case accessRefused:
 		a.Toast("The answer on " + machine + " was No. To change it, open Settings, Daemon, Access in tuios on " + machine + ".")
 	default:
-		a.Toast("tuios shows the question on " + machine + ". Choose Yes there, then try again here.")
+		a.Toast("tuios shows the request on " + machine + ". Choose Yes there, then try again here.")
 		a.awaitRights(machine, missing)
 	}
 }
@@ -234,7 +234,11 @@ func (a *App) machineRights(of func() Machine) {
 	}, func() {
 		section("What this device may do", "")
 		card(func() {
-			for i, right := range shownRights {
+			rights := shownRights
+			if ui.Untrack(of).State.AgentsDisabled {
+				rights = []string{"list", "write", "open", "files", "preview"}
+			}
+			for i, right := range rights {
 				if i > 0 {
 					hairline(18)
 				}
@@ -246,6 +250,9 @@ func (a *App) machineRights(of func() Machine) {
 
 func (a *App) rightRow(of func() Machine, right string) {
 	name := sentence(grantWords[right])
+	if right == "list" && ui.Untrack(of).State.AgentsDisabled {
+		name = "See terminals"
+	}
 	say := func() string {
 		switch may, known := of().Rights.May[right]; {
 		case !known:

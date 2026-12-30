@@ -351,7 +351,9 @@ func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 				}).Style(s.Radius(12), s.Background(tone.Raised), s.When(p.away, s.Opacity(0.55)))
 			}
 			act("terminal", "Open the terminal of "+p.name, func() { a.Open(p.route(routeSession), false) })
-			act("plus", "Start an agent in "+p.name, func() { a.startIn(p.route(routeSession)) })
+			if a.agentsOn(p.machine) {
+				act("plus", "Start an agent in "+p.name, func() { a.startIn(p.route(routeSession)) })
+			}
 		})
 		a.onHold(head, p.name, func() { column(s.Gap(1), s.Padding(16, 20)).Children(title) }, func() []act { return a.projectActs(p) })
 		if p.tells {
@@ -383,9 +385,11 @@ func (a *App) projectActs(p project) []act {
 	at := p.route(routeSession)
 	out := []act{
 		{icon: "terminal", name: "Open the terminal", run: func() { a.Open(at, false) }},
-		{icon: "plus", name: "Start an agent", run: func() { a.startIn(at) }},
-		{icon: "folder", name: "Files", run: func() { a.Open(p.route(routeFiles), false) }},
 	}
+	if a.agentsOn(p.machine) {
+		out = append(out, act{icon: "plus", name: "Start an agent", run: func() { a.startIn(at) }})
+	}
+	out = append(out, act{icon: "folder", name: "Files", run: func() { a.Open(p.route(routeFiles), false) }})
 	if a.viewOnly(p.machine) {
 		return out
 	}

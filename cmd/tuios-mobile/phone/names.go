@@ -33,6 +33,9 @@ func (a *App) windowsOf(machine, session string) ([]dc.WindowRow, error) {
 	used := map[string]int{}
 	for i := range ws {
 		w := &ws[i]
+		if a.Settings().OnlyTerminals && (w.Harness != "" || w.Agent != "" && w.Agent != "none") {
+			w.DisplayName, w.Title, w.Foreground = w.CustomName, "", ""
+		}
 		if defaultTitle(w.Title, w.ID) {
 			w.Title = ""
 		}

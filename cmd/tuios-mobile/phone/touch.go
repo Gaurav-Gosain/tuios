@@ -347,6 +347,8 @@ func (v *paneView) handLift(tc ui.Touch, now time.Time) {
 				swipe = appui.GestureSwipeLeft
 			}
 		}
+	case h.kind == handPair && h.pinched:
+		v.a.saveScale()
 	case h.kind == handPair && !h.pinched && len(h.fingers) == 2:
 		one, two := h.fingers[0], h.fingers[1]
 		dx, dy := min(one.x-one.fx, two.x-two.fx), max(abs(one.y-one.fy), abs(two.y-two.fy))

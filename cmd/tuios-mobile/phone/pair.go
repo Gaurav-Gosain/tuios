@@ -490,6 +490,9 @@ func (a *App) pairDone() {
 			txt(func() string {
 				switch {
 				case up():
+					if of().State.AgentsDisabled {
+						return "Open a terminal on Home."
+					}
 					return "Its agents show on Home."
 				case down():
 					return whyAway(of())
@@ -506,7 +509,7 @@ func (a *App) pairDone() {
 		})
 	}
 	ui.Show(up, func() {
-		if !a.Settings().HomeAsked {
+		if !a.Settings().HomeAsked && a.agentsOn(name) {
 			column(s.Gap(14), s.PaddingTop(8)).Children(func() {
 				txt("How do you want your Home?", font.Name, tone.Text).Role(ui.RoleHeading)
 				homeViewChoice(a.homeNow, a.SetHome)

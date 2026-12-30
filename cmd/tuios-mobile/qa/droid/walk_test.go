@@ -182,6 +182,10 @@ func TestWalk(t *testing.T) {
 
 func (w *walk) start() {
 	w.first = w.Open()
+	first := w.Find("first page", time.Minute, func(n Node) bool { return n.says("Terminals and agents") || n.says("Connect a machine") })
+	if first.says("Terminals and agents") {
+		w.Tap("Terminals and agents")
+	}
 	w.See("Connect a machine", time.Minute)
 	w.t.Logf("first frame after %d ms", w.first)
 	if w.KeyboardShows() {

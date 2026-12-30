@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/mygo/v2/ui/markdown"
 
@@ -129,8 +130,9 @@ type Hooks struct {
 
 // App is the phone app's screens.
 type App struct {
-	B     Backend
-	Hooks Hooks
+	eligible []Machine
+	B        Backend
+	Hooks    Hooks
 	// Now is the clock, for ages; nil is time.Now.
 	Now func() time.Time
 
@@ -217,10 +219,13 @@ type App struct {
 // New is the app over b.
 func New(b Backend, h Hooks, set Settings) *App {
 	_ = RegisterFonts()
-	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), snap: b.Snapshot(), lit: map[string]int{}, term: newTerminals(),
+	a := &App{B: b, Hooks: h, pending: make(chan func(), 64), lit: map[string]int{}, term: newTerminals(),
 		ver: ui.NewSignal(uint64(0)), clock: ui.NewSignal(int64(0)), tab: ui.NewSignal(TabHome), leaving: ui.NewSignal(noTab), newOpen: ui.NewSignal(false), homeOpen: ui.NewSignal(false), pickMachine: ui.NewSignal(false), dialog: ui.NewSignal[*dialog](nil), note: ui.NewSignal(notice{}), raised: ui.NewSignal[*lift](nil), menus: newMenuSheet(), swiped: ui.NewSignal(""), flight: ui.NewSignal(head{}), big: ui.NewSignal[*bigPictures](nil), bigNow: ui.NewSignal(""), bigFrom: map[string]ui.Element{}, lamps: map[string]seenLamp{}}
 	a.talkMenu = ui.NewSignal(false)
 	a.set.Store(&set)
+	if set.TerminalScale > 0 {
+		a.setScale(set.TerminalScale)
+	}
 	a.pair.typed, a.pair.name = ui.NewSignal(""), ui.NewSignal("")
 	a.add.addr, a.add.user = ui.NewSignal(""), ui.NewSignal("")
 	a.fs = newFiling(a)
@@ -244,7 +249,7 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a.tasks, a.teamsOpen = newTasks(), map[string]bool{}
 	a.seenAt = loadSeen(h)
 	a.links = map[string]link{}
-	a.noteSeen()
+	a.readSnapshot()
 	return a
 }
 
@@ -287,8 +292,15 @@ func (a *App) View() {
 	a.reach = ui.NewMemo(a.reachNow)
 	a.fs.start()
 	a.first = a.firstAsk()
-	a.chordsAnywhere()
-	a.shell()
+	ui.DynamicOn(a.screenMode, func(mode string) {
+		if mode == "first" {
+			safe := c.SafeArea()
+			column(s.Height(s.Fill), s.Background(tone.Ground), s.PaddingTop(func() float32 { return safe.Get().Top }), s.PaddingBottom(func() float32 { return safe.Get().Bottom })).Children(a.chooseMode)
+			return
+		}
+		a.chordsAnywhere()
+		a.shell()
+	})
 	a.beat(c)
 	c.Post(a.step)
 }
@@ -326,17 +338,25 @@ func (a *App) redraw() {
 func (a *App) step() {
 	a.due.Store(false)
 	a.change(func() {
-		a.snap = a.B.Snapshot()
-		a.countLinks()
+		a.readSnapshot()
 		a.reads++
-		a.noteSeen()
-		a.syncTalks()
+		a.countLinks()
+		if !a.terminalsOnly() {
+			a.syncTalks()
+		}
+		if a.terminalsOnly() && a.tab.Peek() == TabProjects {
+			a.SetTab(TabHome)
+		}
 		a.followNames()
 		a.followClosed()
 		a.hideClosed()
-		defer a.tidy()
+		if !a.terminalsOnly() {
+			defer a.tidy()
+		}
 		for {
-			a.advanceTalkWarning()
+			if !a.terminalsOnly() {
+				a.advanceTalkWarning()
+			}
 			select {
 			case fn := <-a.pending:
 				fn()
@@ -345,9 +365,11 @@ func (a *App) step() {
 			}
 		}
 	})
-	a.pump()
-	a.watchStarts()
-	a.readTasks()
+	if !a.terminalsOnly() {
+		a.pump()
+		a.watchStarts()
+		a.readTasks()
+	}
 	a.look()
 }
 
@@ -387,7 +409,30 @@ func (a *App) Settings() Settings { return *a.set.Load() }
 func (a *App) setSettings(fn func(*Settings)) {
 	set := a.Settings()
 	fn(&set)
-	a.change(func() { a.set.Store(&set) })
+	changed := set.OnlyTerminals != a.Settings().OnlyTerminals
+	a.change(func() {
+		a.set.Store(&set)
+		if changed {
+			a.beginNavigation()
+			a.readSnapshot()
+			a.reads++
+			a.newOpen.Set(false)
+			a.homeOpen.Set(false)
+			a.note.Set(notice{})
+			a.shutTray()
+			a.dialog.Set(nil)
+			a.menus.open.Set(false)
+			a.talkMenu.Set(false)
+			a.raised.Set(nil)
+			a.leaving.Set(noTab)
+			if a.tab.Peek() == TabProjects {
+				a.SetTab(TabHome)
+			}
+		}
+	})
+	if changed {
+		a.redraw()
+	}
 	if a.Hooks.SaveSettings != nil {
 		a.Hooks.SaveSettings(set)
 	}

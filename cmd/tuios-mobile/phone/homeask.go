@@ -53,14 +53,14 @@ func (a *App) offersWhile(on func() bool) {
 			return ""
 		}
 		var names []string
-		for _, m := range a.snap.Machines {
+		for _, m := range a.eligible {
 			if m.Up() {
 				names = append(names, m.Name+" "+strconv.Itoa(a.linkNo(m.Name)))
 			}
 		}
 		return strings.Join(names, "\n")
 	}
-	for _, m := range a.snap.Machines {
+	for _, m := range a.eligible {
 		if m.Up() && ui.Untrack(on) {
 			a.loadOffer(m.Name)
 		}

@@ -69,6 +69,9 @@ func (n *notifier) rights(machine string) phone.Rights {
 }
 
 func (n *notifier) cardAnswer(id, action string) {
+	if n.disabled != nil && n.disabled() {
+		return
+	}
 	handled := func() {
 		if n.handled != nil {
 			n.handled(id)

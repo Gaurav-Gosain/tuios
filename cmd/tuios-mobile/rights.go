@@ -89,10 +89,17 @@ func (c *conn) firstRights(o *opened) (rest bool) {
 	return true
 }
 
+func (c *conn) linkRights() []string {
+	if _, m := c.live(); c.b.onlyTerminals.Load() || m != nil && m.AgentsDisabled() {
+		return []string{"list", "open", "write", "files", "preview"}
+	}
+	return linkRights
+}
+
 func (c *conn) otherRights(r *dc.Remote) {
 	c.askMu.Lock()
 	defer c.askMu.Unlock()
-	names := slices.DeleteFunc(slices.Clone(linkRights), func(n string) bool { return n == "list" || n == "write" })
+	names := slices.DeleteFunc(slices.Clone(c.linkRights()), func(n string) bool { return n == "list" || n == "write" })
 	c.setRights(r, probeRights(r, c.rightsNow(), names...))
 }
 
@@ -138,7 +145,7 @@ func (c *conn) askRights() phone.Rights {
 	got, told := toldRights(r)
 	if !told {
 		var names []string
-		for _, name := range linkRights {
+		for _, name := range c.linkRights() {
 			if may, known := now.May[name]; !known || !may {
 				names = append(names, name)
 			}

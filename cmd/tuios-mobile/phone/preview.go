@@ -262,7 +262,7 @@ func (a *App) previewPage(r Route) {
 		case previewUnsupported:
 			a.sayWhy(whyNot{title: "tuios cannot list web servers on " + m + ".", body: "It can on Linux and macOS."}, nil)
 		case previewNone:
-			a.sayWhy(whyNot{title: "No web server runs in a pane on " + m + ".", body: "Start one in a pane, or ask the agent to start it. It shows here in a few seconds."}, nil)
+			a.sayWhy(whyNot{title: "No web server runs in a pane on " + m + ".", body: "Start a web server in a pane. It shows here in a few seconds."}, nil)
 		case previewShows:
 			a.scroll(false, func() { column(s.MaxWidth(talkWidth)).Children(func() { a.serverList(p) }) })
 		}
@@ -385,10 +385,10 @@ func (a *App) serverList(p *servers) {
 		})
 	}
 	own, other := rows(true), rows(false)
-	ui.Show(func() bool { return len(own.Get()) > 0 }, func() { group("This project", own) }, func() {
-		txt("No web server runs in this project.", font.Line, tone.Text2).Style(s.PaddingTop(16))
+	ui.Show(func() bool { return len(own.Get()) > 0 }, func() { group("This "+a.sessionWord(), own) }, func() {
+		txt("No web server runs in this "+a.sessionWord()+".", font.Line, tone.Text2).Style(s.PaddingTop(16))
 	})
-	ui.Show(func() bool { return len(other.Get()) > 0 }, func() { group("Other projects", other) })
+	ui.Show(func() bool { return len(other.Get()) > 0 }, func() { group("Other "+a.sessionWord()+"s", other) })
 }
 
 func b2i(b bool) int {

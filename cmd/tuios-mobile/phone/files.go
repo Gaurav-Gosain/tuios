@@ -721,7 +721,7 @@ func (p *folderPage) askFor(right string) {
 		st, err := a.Hooks.AskAccess(m, right)
 		switch {
 		case err != nil:
-			say("The question did not reach " + m + ". " + files.Explain(m, err).Text)
+			say("The request did not reach " + m + ". " + files.Explain(m, err).Text)
 			return
 		case st == "allowed":
 			got()
@@ -730,7 +730,7 @@ func (p *folderPage) askFor(right string) {
 			say("The answer on " + m + " was No. To change it, open Settings, Daemon, Access in tuios on " + m + ".")
 			return
 		}
-		say("tuios shows the question on " + m + ". Choose Yes there.")
+		say("tuios shows the request on " + m + ". Choose Yes there.")
 		for end := time.Now().Add(askWait); time.Now().Before(end); time.Sleep(askEvery) {
 			if rights := a.B.AskRights(m); rights.May[right] {
 				got()

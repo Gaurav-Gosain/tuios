@@ -40,7 +40,9 @@ const (
 func deniedTitle(machine string, missing []string) string {
 	var may []string
 	for _, m := range missing {
-		if w := grantWords[m]; w != "" {
+		if m == "list" {
+			may = append(may, "see terminals")
+		} else if w := grantWords[m]; w != "" {
 			may = append(may, w)
 		}
 	}
@@ -340,6 +342,8 @@ type KeyBarMode int
 
 // Settings are what the Settings screen changes.
 type Settings struct {
+	OnlyTerminals bool `json:",omitempty"`
+	ChooseMode    bool `json:"-"`
 	// HomeView is the view of Home, one of homeViews. Empty is the first.
 	HomeView string `json:"home_view,omitempty"`
 	// HomeAsked is set once the person saw the views of Home.
@@ -351,7 +355,8 @@ type Settings struct {
 	KeyBar KeyBarMode
 	// FitPanes gives each pane on the screen the size of its room there,
 	// while the person uses this device.
-	FitPanes bool
+	FitPanes      bool
+	TerminalScale float32 `json:",omitempty"`
 	// Notifications is the switch for an agent that needs an answer.
 	Notifications bool
 	// NotifyFinished is the switch for a finished turn that the person asked
