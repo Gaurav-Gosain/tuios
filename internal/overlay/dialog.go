@@ -333,7 +333,12 @@ func (d Dialog) renderRaised(pal *chromekit.Palette) (string, Geometry) {
 		strip, stripW = renderHints(fitted, dialogSep, band, pal)
 	}
 	bottom := PlainText(band, strings.Repeat(" ", max(w-stripW, 0))) + strip
+	footer := len(lines)
 	lines = append(lines, chromekit.Fill(bottom, totalW, band))
+	if len(d.Hints) > 0 && len(lines) < d.Room {
+		edge := strings.Repeat(string(kitlook.Glyphs(false).LipBottom), totalW)
+		lines = append(lines, lipgloss.NewStyle().Foreground(band).Render(edge))
+	}
 
 	return strings.Join(lines, "\n"), Geometry{
 		Width:      totalW,
@@ -342,7 +347,7 @@ func (d Dialog) renderRaised(pal *chromekit.Palette) (string, Geometry) {
 		BodyX:      1,
 		BodyY:      air + 1 + above,
 		TitleBar:   Rect{X0: 0, Y0: air, X1: totalW, Y1: air + 1},
-		Hints:      d.hintHits(fitted, w-stripW, len(lines)-1),
+		Hints:      d.hintHits(fitted, w-stripW, footer),
 	}
 }
 

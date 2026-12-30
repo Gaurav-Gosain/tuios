@@ -60,3 +60,25 @@ func TestADialogWithNoTitleDrawsNoTab(t *testing.T) {
 		t.Fatalf("the dialog draws a tab with no title\ntab   %q\nplain %q", tab, plain)
 	}
 }
+
+func TestFooterHitStaysOnTheHint(t *testing.T) {
+	if err := theme.Initialize(""); err != nil {
+		t.Fatal(err)
+	}
+	was := chromekit.CurrentLook()
+	t.Cleanup(func() { chromekit.SetLook(was) })
+	chromekit.SetLook(token.LookCard)
+	dialog := overlay.Dialog{Title: "Quit", Body: "Detach", Width: 40, Hints: []overlay.Hint{{Key: "esc", Label: "cancel"}}}
+	for _, room := range []int{5, 6, 7, 30} {
+		dialog.Room = room
+		out, geo := dialog.Render(theme.UIPtr())
+		lines := strings.Split(ansi.Strip(out), "\n")
+		row := slices.IndexFunc(lines, func(s string) bool { return strings.Contains(s, "cancel") })
+		if row < 0 || len(geo.Hints) != 1 || geo.Hints[0].Rect.Y0 != row || geo.Height != len(lines) || geo.Height > room {
+			t.Fatalf("room %d, hint row %d, geometry %+v", room, row, geo)
+		}
+		if room >= 7 && row != geo.Height-2 {
+			t.Errorf("room %d, hint row %d, height %d", room, row, geo.Height)
+		}
+	}
+}

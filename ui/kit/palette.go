@@ -512,7 +512,7 @@ func (p *Palette) Draw(f *ui.Frame, screen cell.Rect) {
 	inner := f.On(down(token.Overlay), 0)
 	f.FillSlot(foot, paletteFooter, 0)
 	if !f.Flat() {
-		lipBelow(f, cell.Rect{X: r.X, Y: foot.Y, W: r.W, H: 1}, f.Buf.Tab.StyleOf(f.Style(paletteFooter, 0)).Bg)
+		LipBelow(f, cell.Rect{X: r.X, Y: foot.Y, W: r.W, H: 1}, f.Buf.Tab.StyleOf(f.Style(paletteFooter, 0)).Bg)
 	}
 	hints := p.Hints
 	if hints == nil {

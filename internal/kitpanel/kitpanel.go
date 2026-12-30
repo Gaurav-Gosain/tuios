@@ -83,7 +83,10 @@ func tabRows(tabs bool) int {
 
 func foot(hints, boxed bool) int {
 	if hints {
-		return 3 - edge(boxed) + protoAir()
+		if !boxed {
+			return 3
+		}
+		return 3 + protoAir()
 	}
 	return 2 - edge(boxed) + protoAir()
 }
@@ -164,7 +167,11 @@ func (p Panel) Draw(f *ui.Frame, pal *chromekit.Palette, body func(f *ui.Frame, 
 	w, h := p.Size()
 	e := edge(p.Boxed)
 	prev := f.On(token.Overlay, 0)
-	f.Fill(kcell.Rect{W: w, H: h}, f.Style(ui.Surface, 0))
+	surfaceH := h
+	if len(p.Hints) > 0 && !p.Boxed {
+		surfaceH--
+	}
+	f.Fill(kcell.Rect{W: w, H: surfaceH}, f.Style(ui.Surface, 0))
 	if p.Boxed && !chromekit.CurrentLook().Framed() {
 		f.Float()
 	}
@@ -184,13 +191,16 @@ func (p Panel) Draw(f *ui.Frame, pal *chromekit.Palette, body func(f *ui.Frame, 
 		body(f, kcell.Rect{X: 2, Y: p.BodyY(), W: w - 4, H: p.Body})
 	}
 	if len(p.Hints) > 0 {
-		foot := kcell.Rect{X: 0, Y: h - 1 - protoAir(), W: w, H: 1}
+		foot := kcell.Rect{Y: h - 2, W: w, H: 1}
 		if p.Boxed {
-			foot = kcell.Rect{X: 1, Y: h - 2, W: w - 2, H: 1}
+			foot.X, foot.W = 1, w-2
 		}
 		inner := f.On(token.Raised, 0)
 		fs := f.Style(slotFooter, 0)
 		f.Fill(foot, fs)
+		if !p.Boxed {
+			kit.LipBelow(f, foot, f.Buf.Tab.StyleOf(fs).Bg)
+		}
 		room := w - 4
 		if p.Note != "" {
 			nw := ui.Width(p.Note)
@@ -204,7 +214,7 @@ func (p Panel) Draw(f *ui.Frame, pal *chromekit.Palette, body func(f *ui.Frame, 
 		})
 		f.Restore(inner)
 	}
-	drawSpine(f, pal, h)
+	drawSpine(f, pal, surfaceH)
 	f.Restore(prev)
 	return geo
 }

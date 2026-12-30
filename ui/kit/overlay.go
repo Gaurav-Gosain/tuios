@@ -166,7 +166,8 @@ func lookRule(f *ui.Frame) (rune, bool) {
 	return f.Glyph.Rule, true
 }
 
-func lipBelow(f *ui.Frame, r cell.Rect, fill cell.Color) {
+// LipBelow extends a surface into the top half of the row below it.
+func LipBelow(f *ui.Frame, r cell.Rect, fill cell.Color) {
 	y := r.Y + r.H
 	if y < 0 || y >= f.Buf.H {
 		return
