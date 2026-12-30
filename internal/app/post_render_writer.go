@@ -37,6 +37,7 @@ type PostRenderWriter struct {
 	file       *os.File
 	mu         sync.Mutex
 	pending    []byte
+	buf        []byte
 	muted      bool
 	handed     *termio.Handed
 	mapNewline bool
@@ -132,6 +133,8 @@ var (
 var kittyGraphicsStart = []byte("\x1b_G")
 
 const pictureRepaintDelay = 20 * time.Millisecond
+
+const prwBufKeepCap = 1 << 20
 
 const mutedMax = 8 << 20
 
@@ -229,7 +232,11 @@ func (w *PostRenderWriter) write(p []byte, frame bool) (n int, err error) {
 		return 0, nil
 	}
 
-	buf := make([]byte, 0, len(frameSyncBegin)+len(out)+len(pending)+len(frameSyncEnd))
+	need := len(frameSyncBegin) + len(out) + len(pending) + len(frameSyncEnd)
+	buf := w.buf[:0]
+	if cap(buf) < need {
+		buf = make([]byte, 0, need)
+	}
 	wrap := !bytes.Contains(out, frameSyncBegin)
 	if wrap {
 		buf = append(buf, frameSyncBegin...)
@@ -238,6 +245,11 @@ func (w *PostRenderWriter) write(p []byte, frame bool) (n int, err error) {
 		buf = append(buf, frameSyncEnd...)
 	} else {
 		buf = appendInsideSync(buf, out, pending)
+	}
+	if cap(buf) <= prwBufKeepCap {
+		w.buf = buf[:0]
+	} else {
+		w.buf = nil
 	}
 
 	if _, err = w.writeOut(buf); err != nil {

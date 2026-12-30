@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"strings"
 	"testing"
@@ -63,5 +64,38 @@ func TestPostRenderWriterDoesNotNestBrackets(t *testing.T) {
 	}
 	if n := bytes.Count([]byte(got), frameSyncEnd); n != 1 {
 		t.Errorf("synchronized update closed %d times, want 1: %q", n, got)
+	}
+}
+
+func TestPostRenderWriterReusesOnlySmallFrames(t *testing.T) {
+	var out bytes.Buffer
+	w := NewPostRenderWriter(&out)
+	for _, n := range []int{512, 3, prwBufKeepCap, 1} {
+		out.Reset()
+		frame := strings.Repeat("x", n)
+		w.QueuePostRender([]byte("tail"))
+		if _, err := w.Write([]byte(frame)); err != nil {
+			t.Fatal(err)
+		}
+		want := string(frameSyncBegin) + frame + "tail" + string(frameSyncEnd)
+		if out.String() != want {
+			t.Fatalf("frame of %d bytes has incorrect output", n)
+		}
+		if cap(w.buf) > prwBufKeepCap || (len(want) <= prwBufKeepCap && cap(w.buf) < len(want)) {
+			t.Fatalf("frame of %d bytes kept a buffer of %d bytes", n, cap(w.buf))
+		}
+	}
+}
+
+func TestReuseSynchronizedFrame(t *testing.T) {
+	w := NewPostRenderWriter(io.Discard)
+	data := []byte("\x1b[?2026h" + strings.Repeat("x", 8192) + "\x1b[?2026l")
+	allocs := testing.AllocsPerRun(50, func() {
+		if _, err := w.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if allocs != 0 {
+		t.Fatalf("the writer uses %.0f allocations per repeated frame", allocs)
 	}
 }

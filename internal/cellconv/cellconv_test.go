@@ -10,6 +10,15 @@ import (
 	"tuios.dev/cell"
 )
 
+func TestAppendLinePreservesSmallClusterIDs(t *testing.T) {
+	var r Renderer
+	tab := cell.NewTable()
+	row := []cell.Cell{{Width: 1, Rune: 'A'}, {Width: 1, Rune: tab.Cluster("e\u0301"), Flags: cell.FlagCluster}, {Width: 2, Rune: '界'}, {}, {Width: 1, Rune: '!'}}
+	if got := string(r.AppendLine(nil, tab, row)); got != "Ae\u0301界!" {
+		t.Fatalf("got %q", got)
+	}
+}
+
 func randomStyle(rng *rand.Rand) uv.Style {
 	pick := func() color.Color {
 		switch rng.Intn(5) {
@@ -93,5 +102,21 @@ func TestRendererMemoIsExact(t *testing.T) {
 	}
 	if len(r.diffs) > maxDiffMemo {
 		t.Fatalf("memo grew to %d entries", len(r.diffs))
+	}
+}
+
+func TestAppendLineReopensStyleAndLinkAfterBlank(t *testing.T) {
+	var r Renderer
+	tab := cell.NewTable()
+	s := cell.Style{Attrs: cell.Bold}
+	id := tab.Link("file:///tmp/a", "1")
+	linked := tab.Style(cell.Style{Attrs: s.Attrs, Link: id})
+	c := cell.Cell{Width: 1, Rune: 'x', Style: linked}
+	row := []cell.Cell{c, c, {Width: 1, Rune: ' '}, c}
+	start := StyleDiff(&cell.Style{}, &s) + ansi.SetHyperlink("file:///tmp/a", "id=1")
+	got := string(r.AppendLine(nil, tab, row))
+	want := start + "xx" + ansi.ResetStyle + resetHyperlink + " " + start + "x" + resetHyperlink + ansi.ResetStyle
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

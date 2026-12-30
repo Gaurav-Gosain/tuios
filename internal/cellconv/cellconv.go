@@ -103,15 +103,13 @@ func (r *Renderer) diff(from, to *cell.Style) string {
 // AppendLine appends row, whose ids are in tab, to out.
 func (r *Renderer) AppendLine(out []byte, tab *cell.Table, row []cell.Cell) []byte {
 	var pen cell.Style
+	var penID uint16
 	var link uint32
 	pending := 0
 	for _, c := range row {
 		if c.Width == 0 {
 			continue
 		}
-		st := tab.StyleOf(c.Style)
-		cl := st.Link
-		st.Link = 0
 		if c.Rune == ' ' && c.Flags == 0 && c.Width == 1 && c.Style == 0 {
 			if pen != (cell.Style{}) {
 				out = append(out, ansi.ResetStyle...)
@@ -121,38 +119,49 @@ func (r *Renderer) AppendLine(out []byte, tab *cell.Table, row []cell.Cell) []by
 				out = append(out, resetHyperlink...)
 				link = 0
 			}
+			penID = 0
 			pending++
 			continue
 		}
 		for ; pending > 0; pending-- {
 			out = append(out, ' ')
 		}
-		if st == (cell.Style{}) && pen != (cell.Style{}) {
-			out = append(out, ansi.ResetStyle...)
-			pen = cell.Style{}
-		}
-		if st != pen {
-			out = append(out, r.diff(&pen, &st)...)
-			pen = st
-		}
-		if cl != link && link != 0 {
-			out = append(out, resetHyperlink...)
-			link = 0
-		}
-		if cl != link {
-			lk := tab.LinkOf(cl)
-			params := ""
-			if lk.ID != "" {
-				params = "id=" + lk.ID
+		if c.Style != penID {
+			penID = c.Style
+			st := tab.StyleOf(c.Style)
+			cl := st.Link
+			st.Link = 0
+			if st == (cell.Style{}) && pen != (cell.Style{}) {
+				out = append(out, ansi.ResetStyle...)
+				pen = cell.Style{}
 			}
-			if r.Link != nil {
-				out = append(out, r.Link(lk.URI, params)...)
-			} else {
-				out = append(out, ansi.SetHyperlink(lk.URI, params)...)
+			if st != pen {
+				out = append(out, r.diff(&pen, &st)...)
+				pen = st
 			}
-			link = cl
+			if cl != link && link != 0 {
+				out = append(out, resetHyperlink...)
+				link = 0
+			}
+			if cl != link {
+				lk := tab.LinkOf(cl)
+				params := ""
+				if lk.ID != "" {
+					params = "id=" + lk.ID
+				}
+				if r.Link != nil {
+					out = append(out, r.Link(lk.URI, params)...)
+				} else {
+					out = append(out, ansi.SetHyperlink(lk.URI, params)...)
+				}
+				link = cl
+			}
 		}
-		out = tab.AppendText(out, c)
+		if c.Flags == 0 && c.Rune < 0x80 {
+			out = append(out, byte(c.Rune))
+		} else {
+			out = tab.AppendText(out, c)
+		}
 	}
 	for ; pending > 0; pending-- {
 		out = append(out, ' ')
