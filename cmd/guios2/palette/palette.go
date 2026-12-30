@@ -113,6 +113,7 @@ type spec struct {
 	action   string
 	defaults []string
 	width    float32
+	preview  bool
 	label    func() string
 	hint     func() string
 	none     func() string
@@ -132,10 +133,14 @@ type spec struct {
 func New(st *store.Store, reg *actions.Registry, cfg func() *config.UserConfig) *Palette {
 	p := newPicker(st, reg, cfg)
 	p.spec = spec{
-		id: "palette.open", action: "command_palette", defaults: []string{"mod+shift+p"}, width: Width,
+		id: "palette.open", action: "command_palette", defaults: []string{"mod+shift+p"}, width: PreviewWidth, preview: true,
 		label: locales.PaletteLabel, hint: locales.PalettePlaceholder, none: locales.PaletteNoMatches,
 		groups: []func() string{locales.PaletteSessions, locales.PalettePanes, locales.PaletteCommands},
+		counts: true,
 		items:  p.Items,
+		foot: func(*Item) [][2]string {
+			return [][2]string{{"↑", ""}, {"↓", "Select"}}
+		},
 	}
 	return p
 }
@@ -345,19 +350,20 @@ func firstOn(rows []row) string {
 var (
 	scrim = s.Of(s.Background(theme.Scrim), s.Justify(s.Start))
 	panel = s.Of(s.MaxWidth(s.Percent(92)), s.Radius(14), s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2),
-		s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Spread: -12, Color: s.RGBA(0, 0, 0, 0.7)}), s.Overflow(s.Clip), s.TextColor(theme.Text))
-	search = s.Of(s.Direction(s.Horizontal), s.Height(52), s.Padding(0, 18), s.Gap(12), s.Align(s.Center), s.NoShrink(true),
+		s.Overflow(s.Clip), s.TextColor(theme.Text))
+	search = s.Of(s.Direction(s.Horizontal), s.Height(50), s.Padding(0, 16), s.Gap(12), s.Align(s.Center), s.NoShrink(true),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line))
 	input   = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(15), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3))
-	rowBox  = s.Of(s.Direction(s.Horizontal), s.Height(RowH), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(8))
-	headBox = s.Of(s.Height(HeadH), s.Padding(10, 10, 0, 10), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Text3))
+	escCap  = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Padding(3, 8), s.Radius(6), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line), s.TextColor(theme.Text2), s.Cursor(s.CursorPointer), s.NoShrink(true))
+	rowBox  = s.Of(s.Direction(s.Horizontal), s.Height(RowH), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(8), s.BorderWidth(1))
+	headBox = s.Of(s.Height(HeadH), s.Padding(8, 10, 0, 10), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Text3))
 	title   = s.Of(s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(40))
 	detail  = s.Of(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(4), s.MaxWidth(s.Percent(45)))
-	keyCap  = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Padding(2, 6), s.Radius(5), s.Background(theme.Fill), s.TextColor(theme.Text2),
+	keyCap  = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Padding(2, 6), s.Radius(5), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line), s.TextColor(theme.Text2),
 		s.SingleLine(true), s.NoShrink(true))
 	dot   = s.Of(s.Width(8), s.Height(8), s.Radius(4))
 	trail = s.Of(s.FontSize(12), s.SingleLine(true), s.NoShrink(true))
-	foot  = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 18), s.Gap(14), s.Align(s.Center), s.NoShrink(true),
+	foot  = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 16), s.Gap(10), s.Align(s.Center), s.NoShrink(true),
 		s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Line), s.FontSize(12), s.TextColor(theme.Text3))
 	empty = s.Of(s.Padding(18), s.FontSize(13), s.TextColor(theme.Text3))
 )
@@ -443,88 +449,118 @@ func (p *Palette) body() {
 		in := ui.TextInputBase(p.Query).Placeholder(sp.hint())
 		in.Style(input).Label(sp.hint()).FocusRing(false).AutoFocus()
 		in.OnKey(func(ev ui.KeyEvent) bool { return p.key(ev, rows.Peek()) })
+		ui.Text("Esc").Style(escCap).Role(ui.RoleButton).Label("Close").OnClick(func() { p.Open.Set(false) })
 	})
-	ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
-		ui.Text(func() string {
-			if name, ok := p.makes(); ok {
-				return locales.GotoMakeSession(name)
-			}
-			return sp.none()
-		}).Style(empty)
-	})
-	height := func() float32 {
-		h := float32(12)
-		for _, r := range rows.Get() {
-			if r.it == nil {
-				h += HeadH
-			} else {
-				h += RowH
-			}
-			if h > MaxList {
-				return MaxList
-			}
-		}
-		if h <= 12 {
-			return 0
-		}
-		return h
-	}
-	p.list = ui.List(rows, row.key, func(r row, _ ui.ListRow) {
-		if r.it == nil {
-			ui.Row().Style(headBox, s.Direction(s.Horizontal), s.Gap(6)).Children(func() {
-				ui.Text(r.head)
-				if sp.counts {
-					ui.Text(strconv.Itoa(r.count)).Style(s.TextColor(theme.Text4), s.FontWeight(s.Regular))
+	listBody := func() {
+		ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
+			ui.Text(func() string {
+				if name, ok := p.makes(); ok {
+					return locales.GotoMakeSession(name)
 				}
-			})
-			return
-		}
-		it := r.it
-		color := theme.Text
-		switch {
-		case it.Off:
-			color = theme.Text4
-		case it.Danger:
-			color = theme.Err
-		}
-		el := ui.Row().Style(rowBox, s.Background(func() s.Color {
-			if chosen.Is(it.Key) {
-				return theme.Sel()
-			}
-			return s.Transparent
-		})).Role(ui.RoleOption).Label(it.Title).AccessSelected(func() bool { return chosen.Is(it.Key) })
-		if !it.Off {
-			el.OnClick(func() { p.choose(it) }).OnHover(func(in bool) {
-				if in {
-					p.Chosen.Set(it.Key)
-				}
-			})
-		}
-		el.Children(func() {
-			ui.Box().Style(s.Width(14), s.Height(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				if c := statusColor(it.Status); c != nil && !it.NoDot {
-					ui.Box().Style(dot, s.Background(c))
-				}
-			})
-			ui.Spans(func() []ui.Span {
-				var m fuzzy.Matcher
-				_, hits, _ := match(&m, p.Query.Get(), it)
-				return spans(it.Title, hits)
-			}).Style(title, s.TextColor(color))
-			if it.Detail != "" {
-				ui.Text(it.Detail).Style(detail)
-			}
-			ui.Box().Style(s.Grow(1))
-			if it.close != nil || it.Current || it.Trail != "" {
-				p.trail(it)
-			}
-			for _, k := range []string{it.Window, it.Leader} {
-				if k != "" {
-					ui.Text(k).Style(keyCap)
-				}
-			}
+				return sp.none()
+			}).Style(empty)
 		})
-	}).Style(s.Height(height), s.Padding(6, 6, 6, 6), s.NoShrink(true)).Label(sp.label())
+		height := func() float32 {
+			h := float32(12)
+			for _, r := range rows.Get() {
+				if r.it == nil {
+					h += HeadH
+				} else {
+					h += RowH
+				}
+				if h > MaxList {
+					return MaxList
+				}
+			}
+			if h <= 12 {
+				return 0
+			}
+			if sp.preview && h < 280 {
+				return 280
+			}
+			return h
+		}
+		p.list = ui.List(rows, row.key, func(r row, _ ui.ListRow) {
+			if r.it == nil {
+				ui.Row().Style(headBox, s.Direction(s.Horizontal), s.Gap(6)).Children(func() {
+					ui.Text(r.head)
+					ui.Box().Style(s.Grow(1))
+					if sp.counts {
+						ui.Text(strconv.Itoa(r.count)).Style(s.TextColor(theme.Text4), s.FontWeight(s.Regular))
+					}
+				})
+				return
+			}
+			it := r.it
+			color := theme.Text
+			switch {
+			case it.Off:
+				color = theme.Text4
+			case it.Danger:
+				color = theme.Err
+			}
+			el := ui.Row().Style(rowBox,
+				s.Background(func() s.Color {
+					if chosen.Is(it.Key) {
+						return theme.AccentSoft()
+					}
+					return s.Transparent
+				}),
+				s.BorderColor(func() s.Color {
+					if chosen.Is(it.Key) {
+						return theme.AccentLine()
+					}
+					return s.Transparent
+				}),
+			).Role(ui.RoleOption).Label(it.Title).AccessSelected(func() bool { return chosen.Is(it.Key) })
+			if !it.Off {
+				el.OnClick(func() { p.choose(it) }).OnHover(func(in bool) {
+					if in {
+						p.Chosen.Set(it.Key)
+					}
+				})
+			}
+			el.Children(func() {
+				ui.Box().Style(s.Width(16), s.Height(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+					if ic := commandIcon(it); ic != nil {
+						ui.Icon(ic).Style(s.Width(14), s.Height(14), s.TextColor(func() s.Color {
+							if chosen.Is(it.Key) {
+								return theme.AccentText()
+							}
+							return theme.Text3()
+						}))
+					} else if c := statusColor(it.Status); c != nil && !it.NoDot {
+						ui.Box().Style(dot, s.Background(c))
+					}
+				})
+				ui.Spans(func() []ui.Span {
+					var m fuzzy.Matcher
+					_, hits, _ := match(&m, p.Query.Get(), it)
+					return spans(it.Title, hits)
+				}).Style(title, s.TextColor(color))
+				if it.Detail != "" {
+					ui.Text(it.Detail).Style(detail)
+				}
+				ui.Box().Style(s.Grow(1))
+				if it.close != nil || it.Current || it.Trail != "" {
+					p.trail(it)
+				}
+				for _, k := range []string{it.Window, it.Leader} {
+					if k != "" {
+						ui.Text(k).Style(keyCap)
+					}
+				}
+			})
+		}).Style(s.Height(height), s.Padding(6, 8, 6, 8), s.NoShrink(true), s.Width(s.Fill)).Label(sp.label())
+	}
+	if sp.preview {
+		ui.Row().Style(s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(listBody)
+			p.previewPanel(rows)
+		})
+	} else {
+		listBody()
+	}
 	if sp.foot != nil {
 		p.foot(rows)
 	}
@@ -556,11 +592,40 @@ func (p *Palette) foot(rows *ui.Memo[[]row]) {
 			for _, h := range p.spec.foot(p.item(rows.Peek(), key)) {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					ui.Text(h[0]).Style(keyCap)
-					ui.Text(h[1])
+					if h[1] != "" {
+						ui.Text(h[1])
+					}
 				})
 			}
 		})
+		if p.spec.preview {
+			ui.Box().Style(s.Grow(1))
+			ui.Text(p.breadcrumb).Style(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true))
+			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				ui.Text("↵").Style(keyCap)
+				ui.Text("Run command")
+			})
+		}
 	})
+}
+
+func (p *Palette) breadcrumb() string {
+	sess := p.st.Session(p.st.Selected.Get())
+	if sess == nil {
+		return ""
+	}
+	parts := []string{sess.Name.Get()}
+	wsNum := sess.Workspace.Get()
+	for _, w := range sess.Workspaces.Get() {
+		if w.N == wsNum && w.Name != "" {
+			parts = append(parts, w.Name)
+			break
+		}
+	}
+	if pn := p.st.Pane(sess.Focus.Get()); pn != nil {
+		parts = append(parts, pn.Title.Get())
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (p *Palette) item(rows []row, key string) *Item {

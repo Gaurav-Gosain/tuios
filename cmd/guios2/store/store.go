@@ -213,7 +213,7 @@ func newSession(id string) *Session {
 		Zoomed:     ui.NewSignal(""),
 		LayoutMode: ui.NewSignal(""),
 		Workspace:  ui.NewSignal(0),
-		Workspaces: ui.NewSignalFunc[[]proto.Workspace](nil, slices.Equal),
+		Workspaces: ui.NewSignalFunc[[]proto.Workspace](nil, proto.SameWorkspaces),
 		Data:       ui.NewSignalFunc(proto.Session{}, func(a, b proto.Session) bool { return reflect.DeepEqual(a, b) }),
 	}
 }

@@ -85,9 +85,15 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 		s.Height(func() float32 { return rect.Get().H }),
 		s.ZIndex(z.Get),
 		s.Background(theme.Pane),
+		s.BorderWidth(func() float32 {
+			if focused.Get() {
+				return 1.5
+			}
+			return 1
+		}),
 		s.BorderColor(func() s.Color {
 			if focused.Get() {
-				return theme.Line2()
+				return theme.FocusLine()
 			}
 			return theme.Line()
 		}),

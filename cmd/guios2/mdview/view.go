@@ -117,7 +117,7 @@ func Theme(size float32, mono string) *markdown.Theme {
 	return t
 }
 
-func (d *Doc) link(url string) {
+func (d *Doc) link(url string) bool {
 	switch {
 	case strings.HasPrefix(url, "#"):
 		d.anchor.Set(url)
@@ -137,6 +137,7 @@ func (d *Doc) link(url string) {
 			d.o.OnOpen(p)
 		}
 	}
+	return true
 }
 
 const imageFileMax = 4 << 20

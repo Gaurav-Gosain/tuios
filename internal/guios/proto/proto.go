@@ -445,16 +445,67 @@ type ArrangeResult = session.ArrangeResult
 type ArrangeParams = session.ArrangeParams
 
 // Workspace is one of a tuios session's workspaces: its number, its name
-// when it has one, how many panes it holds, and the most urgent status of
-// them.
+// when it has one, how many panes it holds, its pane layout map, and the
+// most urgent status of its panes.
 type Workspace struct {
 	N     int    `json:"n"`
 	Name  string `json:"name,omitempty"`
 	Panes int    `json:"panes"`
 	// Minimized counts the workspace's minimized panes, among Panes.
-	Minimized int    `json:"minimized,omitempty"`
-	Status    Status `json:"status,omitempty"`
-	Unread    bool   `json:"unread,omitempty"`
+	Minimized  int               `json:"minimized,omitempty"`
+	Status     Status            `json:"status,omitempty"`
+	Unread     bool              `json:"unread,omitempty"`
+	Layout     *Layout           `json:"layout,omitempty"`
+	PaneIDs    []string          `json:"paneIds,omitempty"`
+	Focus      string            `json:"focus,omitempty"`
+	PaneStatus map[string]Status `json:"paneStatus,omitempty"`
+}
+
+// SameWorkspace reports whether two workspace records describe the same
+// state and layout map.
+func SameWorkspace(a, b Workspace) bool {
+	if a.N != b.N || a.Name != b.Name || a.Panes != b.Panes ||
+		a.Minimized != b.Minimized || a.Status != b.Status ||
+		a.Unread != b.Unread || a.Focus != b.Focus {
+		return false
+	}
+	if len(a.PaneIDs) != len(b.PaneIDs) || len(a.PaneStatus) != len(b.PaneStatus) {
+		return false
+	}
+	for i := range a.PaneIDs {
+		if a.PaneIDs[i] != b.PaneIDs[i] {
+			return false
+		}
+	}
+	for k, v := range a.PaneStatus {
+		if b.PaneStatus[k] != v {
+			return false
+		}
+	}
+	return sameLayoutTree(a.Layout, b.Layout)
+}
+
+// SameWorkspaces reports whether two workspace slices hold the same records.
+func SameWorkspaces(a, b []Workspace) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !SameWorkspace(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameLayoutTree(a, b *Layout) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if a.Pane != b.Pane || a.Row != b.Row || a.Ratio != b.Ratio {
+		return false
+	}
+	return sameLayoutTree(a.A, b.A) && sameLayoutTree(a.B, b.B)
 }
 
 // WorkspaceParams shows a session's workspace, or with Pane moves that

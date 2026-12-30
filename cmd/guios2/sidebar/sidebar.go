@@ -31,11 +31,22 @@ import (
 type Options struct {
 	// Search opens the command palette.
 	Search func()
-	// Agents opens the agents view; Files the files panel, and FilesOpen
-	// tells whether it shows.
-	Agents    func()
+	// Inbox opens the Inbox (or Agents filtered to Needs you); InboxCount
+	// overrides the needs-you badge count when non-nil (for example to
+	// include agents on remote machines).
+	Inbox      func()
+	InboxCount ui.Reader[int]
+	// Agents opens the agents view; AgentsOpen marks the Agents row active.
+	Agents     func()
+	AgentsOpen ui.Reader[bool]
+	// Files opens the files panel, and FilesOpen tells whether it shows.
 	Files     func()
 	FilesOpen ui.Reader[bool]
+	// Review opens the changes review view; ReviewCount shows its badge.
+	Review      func()
+	ReviewCount ui.Reader[int]
+	// ShowWorkspaceMaps enables Folio workspace layout maps under Sessions.
+	ShowWorkspaceMaps bool
 	// NewSession starts a session. Nil starts one with the store, after
 	// the shown session.
 	NewSession func()
@@ -98,14 +109,14 @@ func shortHost() string {
 
 var (
 	column    = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-	search    = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8), s.NoShrink(true), s.Margin(0, 0, 10, 0))
+	search    = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8), s.BorderWidth(1), s.NoShrink(true), s.Margin(0, 0, 10, 0))
 	searchTxt = s.Of(s.FontSize(13), s.Grow(1), s.SingleLine(true))
 	keyHint   = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.SingleLine(true), s.NoShrink(true))
 	nav       = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(8), s.NoShrink(true))
 	navIcon   = s.Of(s.Width(16), s.Height(16), s.NoShrink(true))
 	navText   = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true))
-	badge     = s.Of(s.MinWidth(20), s.Height(20), s.Padding(0, 6), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
-	section   = s.Of(s.Direction(s.Horizontal), s.Height(24), s.Padding(0, 4, 0, 10), s.Margin(14, 0, 0, 0), s.Align(s.Center), s.NoShrink(true))
+	badge     = s.Of(s.MinWidth(20), s.Height(20), s.Padding(0, 6), s.Radius(10), s.Align(s.Center), s.Justify(s.Center), s.FontSize(11.5), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
+	section   = s.Of(s.Direction(s.Horizontal), s.Height(24), s.Padding(0, 4, 0, 10), s.Margin(14, 0, 2, 0), s.Align(s.Center), s.NoShrink(true))
 	secText   = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true))
 	iconBtn   = s.Of(s.Width(24), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
@@ -138,7 +149,7 @@ func (sb *Sidebar) View(*store.Store) {
 }
 
 func (sb *Sidebar) searchRow() {
-	ui.Row().Style(search, s.Background(theme.Fill), hover, s.Cursor(s.CursorPointer)).
+	ui.Row().Style(search, s.Background(theme.Well), s.BorderColor(theme.Line), hover, s.Cursor(s.CursorPointer)).
 		Role(ui.RoleButton).Label(locales.CommonSearch()).
 		OnClick(func() { call(sb.o.Search) }).
 		Children(func() {
@@ -150,16 +161,62 @@ func (sb *Sidebar) searchRow() {
 		})
 }
 
-func (sb *Sidebar) agentsRow() {
-	needs := ui.NewMemo(func() int { return needCount(sb.st) })
-	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label(locales.CockpitTitle()).
-		OnClick(func() { call(sb.o.Agents) }).
+func (sb *Sidebar) inboxRow() {
+	needs := ui.NewMemo(func() int {
+		if sb.o.InboxCount != nil {
+			return sb.o.InboxCount.Get()
+		}
+		return needCount(sb.st)
+	})
+	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label("Inbox").
+		OnClick(func() {
+			if sb.o.Inbox != nil {
+				sb.o.Inbox()
+				return
+			}
+			call(sb.o.Agents)
+		}).
 		Children(func() {
-			ui.Icon(agentsIcon).Style(navIcon, s.TextColor(theme.Text2))
-			ui.Text(locales.CockpitTitle()).Style(navText, s.TextColor(theme.Text))
+			ui.Icon(inboxIcon).Style(navIcon, s.TextColor(theme.Text2))
+			ui.Text("Inbox").Style(navText, s.TextColor(theme.Text))
 			ui.Show(func() bool { return needs.Get() > 0 }, func() {
 				ui.Text(func() string { return strconv.Itoa(needs.Get()) }).Style(badge, s.Background(theme.NeedSoft), s.TextColor(theme.Need))
 			})
+		})
+}
+
+func (sb *Sidebar) agentsRow() {
+	open := sb.o.AgentsOpen
+	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
+		if open != nil && open.Get() {
+			return theme.Sel()
+		}
+		return s.Transparent
+	})).Role(ui.RoleButton).Label(locales.CockpitTitle()).
+		OnClick(func() { call(sb.o.Agents) }).
+		Children(func() {
+			ui.Icon(agentsIcon).Style(navIcon, s.TextColor(func() s.Color {
+				if open != nil && open.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text2()
+			}))
+			ui.Text(locales.CockpitTitle()).Style(navText, s.TextColor(theme.Text))
+		})
+}
+
+func (sb *Sidebar) reviewRow() {
+	count := sb.o.ReviewCount
+	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label("Review").
+		OnClick(func() { call(sb.o.Review) }).
+		Children(func() {
+			ui.Icon(reviewIcon).Style(navIcon, s.TextColor(theme.Text2))
+			ui.Text("Review").Style(navText, s.TextColor(theme.Text))
+			if count != nil {
+				ui.Show(func() bool { return count.Get() > 0 }, func() {
+					ui.Text(func() string { return strconv.Itoa(count.Get()) }).Style(badge, s.Background(theme.Fill2), s.TextColor(theme.Text2))
+				})
+			}
 		})
 }
 

@@ -19,6 +19,22 @@ func (k *stateKeeper) readTree(name string, ws int) treeInfo {
 	return session.ReadArrangeTree(k.c.verb, name, ws, currentGrid())
 }
 
+func (k *stateKeeper) workspaceLayout(name string, ws int, paneIDs []string) *proto.Layout {
+	ti := k.readTree(name, ws)
+	if ti.Tree == nil || ti.Tree.Root == nil {
+		return nil
+	}
+	shown := make(map[string]bool, len(paneIDs))
+	for _, id := range paneIDs {
+		shown[id] = true
+	}
+	l := fromTree(ti.Tree.Root, ti.Leaves, shown)
+	if l == nil || l.Leaf() {
+		return nil
+	}
+	return l
+}
+
 func fromTree(n *session.SerializedBSPNode, leaves map[int]string, shown map[string]bool) *proto.Layout {
 	if n == nil {
 		return nil

@@ -18,6 +18,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/agents"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/browser"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
@@ -70,15 +71,37 @@ func main() {
 	st := store.New(nil)
 	hm := hosts.NewModel()
 	tm := transfers.NewModel()
+	var uiCtx *ui.Context
+	notify := func(text string) {
+		if uiCtx != nil {
+			uiCtx.Toast(text)
+		}
+	}
 	var ch *chrome
+	ag := agents.New("", func(fn func()) {
+		if uiCtx != nil {
+			uiCtx.Post(fn)
+		}
+	})
+	ag.Notify = notify
+	ag.OnNew = func() {
+		if ch != nil {
+			ch.spawn.Show()
+		}
+	}
 	sb := sidebar.New(st, sidebar.Options{
-		Search:    func() { ch.palette.Show() },
-		Settings:  func(page string) { ch.prefs.Open(page) },
-		Notify:    func(text string) { ch.notify(text) },
-		Hosts:     hm,
-		Transfers: tm,
-		Sections:  ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
-		Custom:    ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
+		Search:            func() { ch.palette.Show() },
+		Inbox:             func() { ag.Open.Set(true) },
+		InboxCount:        ag.NeedsCount,
+		Agents:            func() { ag.Open.Set(!ag.Open.Peek()) },
+		AgentsOpen:        ag.Open,
+		ShowWorkspaceMaps: true,
+		Settings:          func(page string) { ch.prefs.Open(page) },
+		Notify:            func(text string) { ch.notify(text) },
+		Hosts:             hm,
+		Transfers:         tm,
+		Sections:          ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
+		Custom:            ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
 		Dock: func() config.DockConfig {
 			if pr.Settings.Get().DockCells {
 				return pr.Dock.Get()
@@ -86,19 +109,21 @@ func main() {
 			return config.DockConfig{}
 		},
 	})
-	sh := shell.New(st, shell.Options{Sidebar: sb.View, Empty: func() { ch.start.Screen() }, Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{}) }})
+	sh := shell.New(st, shell.Options{
+		Sidebar:      sb.View,
+		Empty:        func() { ch.start.Screen() },
+		Workspaces:   func(st *store.Store) { workspaces.Control(st, workspaces.Options{MovePane: st.MovePane}) },
+		ModeActive:   ag.Open.Get,
+		ModeTopBar:   func() { ag.TopBar(st) },
+		ModeView:     ag.View,
+		StageActions: true,
+	})
 	nv := navigator.New(st, navigator.Options{})
 	cfg, err := config.LoadUserConfig()
 	if err != nil {
 		log.Printf("guios2: %v", err)
 	}
 	var panes *term.Panes
-	var uiCtx *ui.Context
-	notify := func(text string) {
-		if uiCtx != nil {
-			uiCtx.Toast(text)
-		}
-	}
 	router := keys.New(cfg, keys.Options{Send: func(id string, b []byte) { panes.Send(id, b) }, Notify: notify})
 	keys.StoreActions(router, st)
 	panes = term.NewPanes(client.Local{}, pr.Settings.Peek(), router)
@@ -170,6 +195,7 @@ func main() {
 	})
 	slot.Register(slot.Terminal, panes.Slot)
 	ch = newChrome(st, sh, pr, cfg)
+	ch.reg.Handle(func() { ag.Open.Set(!ag.Open.Peek()) }, "agents.toggle")
 	routeEntries(ch.reg, router, st)
 	var win *mygo.Window
 	slot.Register(slot.Browser, browser.Slot(browser.SlotOptions{Window: func() *mygo.Window { return win }, Settings: pr.Settings}))
@@ -199,7 +225,7 @@ func main() {
 				keys.Card(router)
 				ch.View()
 				uiCtx = ui.Current()
-				connect(uiCtx, st, hm, tm, ib)
+				connect(uiCtx, st, hm, tm, ib, ag)
 			}),
 		})
 	})
@@ -208,7 +234,7 @@ func main() {
 	}
 }
 
-func connect(c *ui.Context, st *store.Store, hm *hosts.Model, tm *transfers.Model, ib *inbox.Inbox) {
+func connect(c *ui.Context, st *store.Store, hm *hosts.Model, tm *transfers.Model, ib *inbox.Inbox, ag *agents.Controller) {
 	go func() {
 		wait := time.Second
 		for {
@@ -221,12 +247,16 @@ func connect(c *ui.Context, st *store.Store, hm *hosts.Model, tm *transfers.Mode
 			}
 			wait = time.Second
 			cl.OnEvent(func(m proto.Message) { c.Post(func() { st.Event(m) }) })
+			sock, _ := session.GetSocketPath()
 			c.Post(func() {
 				st.SetCommander(cl)
 				st.Conn.Set(store.Conn{Phase: store.Connected})
 				hm.Attach(c, cl)
 				tm.Attach(c, cl)
 				ib.SetSource(cl)
+				if sock != "" {
+					ag.AttachLocal(sock)
+				}
 			})
 			cl.Go("subscribe", nil, nil)
 			cl.WatchHosts(hm.Refresh)
@@ -238,6 +268,7 @@ func connect(c *ui.Context, st *store.Store, hm *hosts.Model, tm *transfers.Mode
 				hm.Detach()
 				tm.Detach()
 				ib.SetSource(nil)
+				ag.Close()
 			})
 			time.Sleep(wait)
 		}

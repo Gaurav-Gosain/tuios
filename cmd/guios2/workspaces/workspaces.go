@@ -58,8 +58,9 @@ func Name(w proto.Workspace) string {
 }
 
 var (
-	track    = s.Of(s.Direction(s.Horizontal), s.Height(30), s.Padding(0, 3), s.Gap(2), s.Radius(8), s.Align(s.Center), s.NoShrink(true))
-	pill     = s.Of(s.Direction(s.Horizontal), s.Height(24), s.MinWidth(28), s.Padding(0, 8), s.Gap(5), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
+	track    = s.Of(s.Direction(s.Horizontal), s.Height(30), s.Padding(0, 3), s.Gap(2), s.Radius(8), s.Align(s.Center), s.NoShrink(true), s.BorderWidth(1))
+	pill     = s.Of(s.Direction(s.Horizontal), s.Height(24), s.MinWidth(28), s.Padding(0, 9), s.Gap(5), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
+	numLabel = s.Of(s.FontSize(11.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.FontFeatures("tnum"))
 	label    = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.SingleLine(true), s.MaxWidth(96), s.Ellipsis("…"), s.FontFeatures("tnum"))
 	minCount = s.Of(s.FontSize(12), s.SingleLine(true), s.FontFeatures("tnum"))
 	dot      = s.Of(s.Width(6), s.Height(6), s.Radius(3), s.NoShrink(true))
@@ -94,7 +95,7 @@ func control(st *store.Store, sess *store.Session, o Options) {
 	}, slices.Equal)
 	free := ui.NewMemo(func() int { return Free(sess.Workspaces.Get(), sess.Workspace.Get()) })
 	renaming := ui.NewSignal(0)
-	ui.Row().Style(track, s.Background(theme.Fill)).Hidden(func() bool { return len(nums.Get()) == 0 }).Children(func() {
+	ui.Row().Style(track, s.Background(theme.Well), s.BorderColor(theme.Line)).Hidden(func() bool { return len(nums.Get()) == 0 }).Children(func() {
 		ui.For(nums, func(n int) int { return n }, func(n int) {
 			workspacePill(st, sess, n, renaming, o)
 		})
@@ -125,7 +126,7 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 			}
 		}
 		return proto.Workspace{N: n}
-	}, func(a, b proto.Workspace) bool { return a == b })
+	}, proto.SameWorkspace)
 	shown := ui.NewMemo(func() bool { return sess.Workspace.Get() == n })
 	over := ui.NewSignal(false)
 	hovered := ui.NewSignal(false)
@@ -136,7 +137,7 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 			case over.Get():
 				return theme.AccentSoft()
 			case shown.Get():
-				return theme.Raised()
+				return theme.Accent()
 			case hovered.Get():
 				return theme.Fill()
 			}
@@ -175,14 +176,30 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 		}).
 		Children(func() {
 			ui.Show(editing.Get, func() { renameInput(st, sess, w.Peek(), renaming) }, func() {
+				ui.Show(func() bool { return w.Get().Name != "" }, func() {
+					ui.Text(strconv.Itoa(n)).Style(numLabel, s.TextColor(func() s.Color {
+						if shown.Get() {
+							return theme.AccentInk().Alpha(0.75)
+						}
+						return theme.Text4()
+					}))
+				})
 				ui.Text(func() string { return Name(w.Get()) }).Style(label, s.TextColor(func() s.Color {
-					if shown.Get() || hovered.Get() {
+					if shown.Get() {
+						return theme.AccentInk()
+					}
+					if hovered.Get() {
 						return theme.Text()
 					}
-					return theme.Text3()
+					return theme.Text2()
 				}))
 				ui.Show(func() bool { return w.Get().Minimized > 0 }, func() {
-					ui.Text(func() string { return "−" + strconv.Itoa(w.Get().Minimized) }).Style(minCount, s.TextColor(theme.Text4))
+					ui.Text(func() string { return "−" + strconv.Itoa(w.Get().Minimized) }).Style(minCount, s.TextColor(func() s.Color {
+						if shown.Get() {
+							return theme.AccentInk().Alpha(0.75)
+						}
+						return theme.Text4()
+					}))
 				})
 				ui.Show(func() bool { return dotColor(w.Get()) != "" }, func() {
 					ui.Box().Style(dot, s.Background(func() s.Color {
@@ -193,6 +210,9 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 							return theme.Err()
 						case "ok":
 							return theme.Ok()
+						}
+						if shown.Get() {
+							return theme.AccentInk()
 						}
 						return theme.Work()
 					})).Label(func() string { return dotWord(w.Get()) })

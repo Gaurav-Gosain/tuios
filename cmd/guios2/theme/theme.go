@@ -34,10 +34,10 @@ type Palette struct {
 	Text, Text2, Text3, Text4 s.Color
 	// Accent marks the primary button, focus, toggles and Working;
 	// AccentInk is text on it.
-	Accent, AccentInk, AccentSoft, AccentText s.Color
+	Accent, AccentInk, AccentSoft, AccentText, FocusLine, AccentLine s.Color
 	// Need is "needs you", Work working, Err failed, Ok done or connected.
-	Need, NeedSoft, Work, Err, Ok s.Color
-	Scrim                         s.Color
+	Need, NeedSoft, Work, Err, ErrSoft, Ok, OkSoft s.Color
+	Scrim                                          s.Color
 }
 
 type tok struct {
@@ -53,26 +53,30 @@ func tint(l, c, dh, a float32) tok { return tok{l: l, c: c, h: dh, a: a, accent:
 
 type spec struct {
 	base, pane, raised, well, fill, fill2, sel, line, line2,
-	text, text2, text3, text4, accent, accentInk, accentSoft, accentText,
-	need, needSoft, work, err, ok, scrim tok
+	text, text2, text3, text4, accent, accentInk, accentSoft, accentText, focusLine, accentLine,
+	need, needSoft, work, err, errSoft, ok, okSoft, scrim tok
 }
 
 var darkSpec = spec{
 	base: chrome(0.18, 0.019, 1), pane: chrome(0.218, 0.024, 1), raised: chrome(0.258, 0.026, 1), well: chrome(0.198, 0.022, 1),
-	fill: fixed(1, 0, 0, 0.06), fill2: fixed(1, 0, 0, 0.10), sel: fixed(1, 0, 0, 0.065), line: fixed(1, 0, 0, 0.07), line2: fixed(1, 0, 0, 0.12),
+	fill: fixed(1, 0, 0, 0.06), fill2: fixed(1, 0, 0, 0.10), sel: fixed(1, 0, 0, 0.075), line: fixed(1, 0, 0, 0.075), line2: fixed(1, 0, 0, 0.13),
 	text: chrome(0.95, 0.006, 1), text2: chrome(0.77, 0.018, 1), text3: chrome(0.63, 0.022, 1), text4: chrome(0.46, 0.022, 1),
 	accent: tint(0.76, 0.12, 0, 1), accentInk: tint(0.2, 0.04, -4, 1), accentSoft: tint(0.76, 0.12, 0, 0.14), accentText: tint(0.82, 0.1, 0, 1),
-	need: fixed(0.8, 0.115, 58, 1), needSoft: fixed(0.8, 0.115, 58, 0.12), work: tint(0.76, 0.12, 0, 1),
-	err: fixed(0.7, 0.16, 18, 1), ok: fixed(0.8, 0.13, 152, 1), scrim: chrome(0.1, 0.02, 0.55),
+	focusLine: tint(0.76, 0.12, 0, 0.72), accentLine: tint(0.76, 0.12, 0, 0.50),
+	need: fixed(0.8, 0.115, 58, 1), needSoft: fixed(0.8, 0.115, 58, 0.14), work: tint(0.76, 0.12, 0, 1),
+	err: fixed(0.7, 0.16, 18, 1), errSoft: fixed(0.7, 0.16, 18, 0.14), ok: fixed(0.8, 0.13, 152, 1), okSoft: fixed(0.8, 0.13, 152, 0.14),
+	scrim: chrome(0.1, 0.02, 0.55),
 }
 
 var lightSpec = spec{
 	base: chrome(0.965, 0.006, 1), pane: fixed(1, 0, 0, 1), raised: fixed(1, 0, 0, 1), well: chrome(0.975, 0.005, 1),
-	fill: chrome(0.25, 0.03, 0.05), fill2: chrome(0.25, 0.03, 0.08), sel: chrome(0.25, 0.03, 0.06), line: chrome(0.25, 0.03, 0.09), line2: chrome(0.25, 0.03, 0.14),
+	fill: chrome(0.25, 0.03, 0.05), fill2: chrome(0.25, 0.03, 0.08), sel: fixed(1, 0, 0, 1), line: chrome(0.25, 0.03, 0.09), line2: chrome(0.25, 0.03, 0.15),
 	text: chrome(0.22, 0.02, 1), text2: chrome(0.45, 0.02, 1), text3: chrome(0.54, 0.018, 1), text4: chrome(0.7, 0.015, 1),
 	accent: tint(0.56, 0.17, -4, 1), accentInk: fixed(1, 0, 0, 1), accentSoft: tint(0.56, 0.17, -4, 0.10), accentText: tint(0.5, 0.17, -4, 1),
-	need: fixed(0.58, 0.14, 50, 1), needSoft: fixed(0.7, 0.14, 52, 0.12), work: tint(0.56, 0.17, -4, 1),
-	err: fixed(0.58, 0.19, 22, 1), ok: fixed(0.6, 0.13, 152, 1), scrim: chrome(0.3, 0.03, 0.22),
+	focusLine: tint(0.56, 0.17, -4, 0.80), accentLine: tint(0.56, 0.17, -4, 0.45),
+	need: fixed(0.58, 0.14, 50, 1), needSoft: fixed(0.7, 0.14, 52, 0.14), work: tint(0.56, 0.17, -4, 1),
+	err: fixed(0.58, 0.19, 22, 1), errSoft: fixed(0.58, 0.19, 22, 0.12), ok: fixed(0.6, 0.13, 152, 1), okSoft: fixed(0.6, 0.13, 152, 0.12),
+	scrim: chrome(0.3, 0.03, 0.22),
 }
 
 func (t tok) color(hue, accent float32) s.Color {
@@ -96,7 +100,9 @@ func (sp *spec) palette(hue, accent float32) Palette {
 		Fill: sp.fill.color(hue, accent), Fill2: sp.fill2.color(hue, accent), Sel: sp.sel.color(hue, accent), Line: sp.line.color(hue, accent), Line2: sp.line2.color(hue, accent),
 		Text: sp.text.color(hue, accent), Text2: sp.text2.color(hue, accent), Text3: sp.text3.color(hue, accent), Text4: sp.text4.color(hue, accent),
 		Accent: sp.accent.color(hue, accent), AccentInk: sp.accentInk.color(hue, accent), AccentSoft: sp.accentSoft.color(hue, accent), AccentText: sp.accentText.color(hue, accent),
-		Need: sp.need.color(hue, accent), NeedSoft: sp.needSoft.color(hue, accent), Work: sp.work.color(hue, accent), Err: sp.err.color(hue, accent), Ok: sp.ok.color(hue, accent),
+		FocusLine: sp.focusLine.color(hue, accent), AccentLine: sp.accentLine.color(hue, accent),
+		Need: sp.need.color(hue, accent), NeedSoft: sp.needSoft.color(hue, accent), Work: sp.work.color(hue, accent),
+		Err: sp.err.color(hue, accent), ErrSoft: sp.errSoft.color(hue, accent), Ok: sp.ok.color(hue, accent), OkSoft: sp.okSoft.color(hue, accent),
 		Scrim: sp.scrim.color(hue, accent),
 	}
 }
@@ -226,19 +232,23 @@ var (
 	AccentInk  = token(func(p *Palette) s.Color { return p.AccentInk })
 	AccentSoft = token(func(p *Palette) s.Color { return p.AccentSoft })
 	AccentText = token(func(p *Palette) s.Color { return p.AccentText })
+	FocusLine  = token(func(p *Palette) s.Color { return p.FocusLine })
+	AccentLine = token(func(p *Palette) s.Color { return p.AccentLine })
 	Need       = token(func(p *Palette) s.Color { return p.Need })
 	NeedSoft   = token(func(p *Palette) s.Color { return p.NeedSoft })
 	Work       = token(func(p *Palette) s.Color { return p.Work })
 	Err        = token(func(p *Palette) s.Color { return p.Err })
+	ErrSoft    = token(func(p *Palette) s.Color { return p.ErrSoft })
 	Ok         = token(func(p *Palette) s.Color { return p.Ok })
+	OkSoft     = token(func(p *Palette) s.Color { return p.OkSoft })
 	Scrim      = token(func(p *Palette) s.Color { return p.Scrim })
 )
 
-// Sizes of the Dusk layout, in DIPs.
+// Sizes of the Iris Dusk layout, in DIPs.
 const (
-	SidebarWidth = 260
-	TopBar       = 52
+	SidebarWidth = 252
+	TopBar       = 48
 	PaneGap      = 8
 	PaneRadius   = 10
-	PaneHeader   = 38
+	PaneHeader   = 36
 )

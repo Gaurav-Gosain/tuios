@@ -93,44 +93,48 @@ func (st *Start) keys(id string) string {
 }
 
 var (
-	screen   = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(0))
-	mascot   = s.Of(s.Width(112), s.Height(112), s.MarginBottom(10))
-	title    = s.Of(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
-	sub      = s.Of(s.FontSize(13.5), s.TextColor(theme.Text2), s.MarginTop(6))
-	buttons  = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.MarginTop(22))
-	hints    = s.Of(s.Direction(s.Horizontal), s.Gap(16), s.MarginTop(28), s.Align(s.Center))
+	screenWrap = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 8, 8, 8))
+	screen     = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(0),
+		s.Radius(theme.PaneRadius), s.BorderWidth(1))
+	mascot   = s.Of(s.Width(116), s.Height(116), s.MarginBottom(12))
+	title    = s.Of(s.FontSize(22), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+	sub      = s.Of(s.FontSize(13.5), s.TextColor(theme.Text2), s.MarginTop(8))
+	buttons  = s.Of(s.Direction(s.Horizontal), s.Gap(10), s.MarginTop(22))
+	hints    = s.Of(s.Direction(s.Horizontal), s.Gap(18), s.MarginTop(26), s.Align(s.Center))
 	hintRow  = s.Of(s.Direction(s.Horizontal), s.Gap(7), s.Align(s.Center), s.Cursor(s.CursorPointer))
-	keyCap   = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Padding(2, 6), s.Radius(5), s.Background(theme.Fill), s.TextColor(theme.Text3), s.SingleLine(true))
-	hintText = s.Of(s.FontSize(13), s.TextColor(theme.Text3))
-	btn      = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 14), s.Gap(8), s.Radius(8), s.Align(s.Center),
-		s.FontSize(13.5), s.FontWeight(s.Medium), s.NoShrink(true), s.Cursor(s.CursorPointer))
+	keyCap   = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Padding(2, 6), s.Radius(5), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line), s.TextColor(theme.Text2), s.SingleLine(true))
+	hintText = s.Of(s.FontSize(12.5), s.TextColor(theme.Text3))
+	btn      = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 16), s.Gap(8), s.Radius(8), s.Align(s.Center),
+		s.FontSize(13.5), s.FontWeight(s.Semibold), s.NoShrink(true), s.Cursor(s.CursorPointer), s.BorderWidth(1))
 	btnIcon = s.Of(s.Width(15), s.Height(15))
-	btnKey  = s.Of(s.FontSize(11.5), s.Opacity(0.65), s.SingleLine(true))
+	btnKey  = s.Of(s.FontSize(11.5), s.FontWeight(s.Medium), s.Opacity(0.75), s.SingleLine(true))
 )
 
 // Screen shows the start screen: the mascot, what to do, a button for a
 // new session and one to connect a machine, and the first keys.
 func (st *Start) Screen() {
-	ui.Column().Style(screen).Children(func() {
-		ui.Image(iconTilly).Style(mascot)
-		ui.Text("No session is open").Style(title)
-		ui.Text("Start a session, or open one from the list.").Style(sub)
-		ui.Row().Style(buttons).Children(func() {
-			st.button("New session", iconPlus, st.keys("session.new"), true, func() { st.run("session.new") })
-			st.button("Connect to a machine", iconServer, "", false, func() { st.run("host.add") })
-		})
-		ui.Row().Style(hints).Children(func() {
-			st.hint("palette.open", "Search")
-			st.hint("agents.toggle", "Agents")
-			st.hint("settings.open", "Settings")
+	ui.Column().Style(screenWrap).Children(func() {
+		ui.Column().Style(screen, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+			ui.Image(iconTilly).Style(mascot)
+			ui.Text("Start a session").Style(title)
+			ui.Text("Open a terminal here or connect to another machine.").Style(sub)
+			ui.Row().Style(buttons).Children(func() {
+				st.button("New session", iconPlus, st.keys("session.new"), true, func() { st.run("session.new") })
+				st.button("Connect to a machine", iconServer, "", false, func() { st.run("host.add") })
+			})
+			ui.Row().Style(hints).Children(func() {
+				st.hint("palette.open", "Search")
+				st.hint("agents.toggle", "Agents")
+				st.hint("settings.open", "Settings")
+			})
 		})
 	})
 }
 
 func (st *Start) button(label string, ic *ui.SVG, keys string, primary bool, fn func()) {
-	fill, ink := s.Of(s.Background(theme.Fill2), s.TextColor(theme.Text), s.Hover(s.Background(s.Palette.SurfaceHover))), theme.Text
+	fill, ink := s.Of(s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text), s.Hover(s.Background(s.Palette.SurfaceHover))), theme.Text
 	if primary {
-		fill, ink = s.Of(s.Background(theme.Accent), s.TextColor(theme.AccentInk), s.Hover(s.Opacity(0.92)), s.Pressed(s.Opacity(0.85))), theme.AccentInk
+		fill, ink = s.Of(s.Background(theme.Accent), s.BorderColor(s.Transparent), s.TextColor(theme.AccentInk), s.Hover(s.Opacity(0.92)), s.Pressed(s.Opacity(0.85))), theme.AccentInk
 	}
 	ui.ButtonBase().Style(btn, fill).Label(label).OnClick(fn).Children(func() {
 		ui.Icon(ic).Style(btnIcon, s.TextColor(ink))

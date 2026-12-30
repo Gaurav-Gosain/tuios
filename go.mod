@@ -10,7 +10,7 @@ require (
 	charm.land/ssh v0.4.3
 	charm.land/tone v0.2.0
 	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.5
-	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.11-tuios.8
+	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.15-tuios.11
 	github.com/Gaurav-Gosain/sip v0.10.4
 	github.com/Gaurav-Gosain/tuiffects v0.7.1
 	github.com/adrg/xdg v0.5.3

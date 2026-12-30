@@ -3,7 +3,6 @@
 package shell
 
 import (
-	"slices"
 	"strconv"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -24,6 +23,14 @@ type Options struct {
 	// Empty makes the stage when no session is open and the daemon is
 	// connected. Nil shows a line of text.
 	Empty func()
+	// ModeActive, when returning true, replaces the pane stage with ModeView
+	// and uses ModeTopBar (if non-nil) for the top bar.
+	ModeActive func() bool
+	ModeView   func()
+	ModeTopBar func()
+	// StageActions adds quick split, equalize and new-pane actions in the
+	// right side of the top bar when a session is selected.
+	StageActions bool
 }
 
 // Shell is the state of the window's chrome.
@@ -40,21 +47,34 @@ func New(st *store.Store, o Options) *Shell {
 }
 
 var (
-	root     = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill))
-	sidebar  = s.Of(s.Width(theme.SidebarWidth), s.Height(s.Fill), s.NoShrink(true), s.Padding(0, 8, 8, 8), s.Gap(2))
-	main     = s.Of(s.Grow(1), s.Height(s.Fill))
-	topBar   = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16, 0, 8), s.Gap(10), s.Align(s.Center), s.NoShrink(true))
-	nameText = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true))
-	metaText = s.Of(s.FontSize(13), s.SingleLine(true))
-	segments = s.Of(s.Direction(s.Horizontal), s.Padding(3), s.Gap(2), s.Radius(8))
-	segment  = s.Of(s.Width(28), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium))
-	label    = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.Padding(16, 10, 6, 10))
-	row      = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8))
-	rowName  = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
-	rowMeta  = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(1))
-	rowCount = s.Of(s.FontSize(12), s.Grow(1), s.TextAlign(s.End))
-	head     = s.Of(s.Height(theme.TopBar), s.NoShrink(true))
+	root      = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill))
+	sidebar   = s.Of(s.Width(theme.SidebarWidth), s.Height(s.Fill), s.NoShrink(true), s.Padding(0, 10, 8, 10), s.Gap(2), s.BorderWidth(0, 1, 0, 0))
+	main      = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0))
+	topBar    = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 14, 0, 14), s.Gap(10), s.Align(s.Center), s.NoShrink(true))
+	nameText  = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true))
+	metaText  = s.Of(s.FontSize(12.5), s.SingleLine(true))
+	branchBox = s.Of(s.Direction(s.Horizontal), s.Gap(5), s.Align(s.Center), s.NoShrink(true))
+	branchIc  = s.Of(s.Width(13), s.Height(13), s.NoShrink(true))
+	segments  = s.Of(s.Direction(s.Horizontal), s.Padding(3), s.Gap(2), s.Radius(8))
+	segment   = s.Of(s.Width(28), s.Height(24), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium))
+	label     = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.Padding(16, 10, 6, 10))
+	row       = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8))
+	rowName   = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
+	rowMeta   = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(1))
+	rowCount  = s.Of(s.FontSize(12), s.Grow(1), s.TextAlign(s.End))
+	head      = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Align(s.Center), s.NoShrink(true))
+	topBtn    = s.Of(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
+		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
+	topBtnIc = s.Of(s.Width(15), s.Height(15))
 	banner   = s.Of(s.Padding(8, 16), s.FontSize(12))
+)
+
+var (
+	sidebarToggleIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>`))
+	branchIcon        = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>`))
+	splitActionIcon   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg>`))
+	gridActionIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>`))
+	plusActionIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>`))
 )
 
 // View makes the window's content. Call it as the window's view.
@@ -75,8 +95,13 @@ func (sh *Shell) View() {
 	ui.Shortcut(ui.Cmd, ui.KeyB, func() { sh.SidebarShown.Set(!sh.SidebarShown.Peek()) })
 	ui.Row().Style(root).Children(func() {
 		ui.Show(sh.SidebarShown, func() {
-			ui.Column().Style(sidebar).Children(func() {
-				ui.Box().Style(head, s.PaddingStart(func() float32 { return bar.Get().Left })).DragWindow()
+			ui.Column().Style(sidebar, s.BorderColor(theme.Line)).Children(func() {
+				ui.Row().Style(head, s.PaddingStart(func() float32 { return bar.Get().Left })).DragWindow().Children(func() {
+					ui.Box().Style(s.Grow(1))
+					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Hide sidebar").
+						OnClick(func() { sh.SidebarShown.Set(false) }).
+						Children(func() { ui.Icon(sidebarToggleIcon).Style(topBtnIc) })
+				})
 				if sh.opts.Sidebar != nil {
 					sh.opts.Sidebar(sh.Store)
 				} else {
@@ -85,11 +110,28 @@ func (sh *Shell) View() {
 			})
 		})
 		ui.Column().Style(main).Children(func() {
-			sh.topBar()
-			ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
-				ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
-			})
-			stage(sh.Store, stageSize, sh.opts.Empty)
+			if sh.opts.ModeActive != nil && sh.opts.ModeView != nil {
+				ui.Show(sh.opts.ModeActive, func() {
+					if sh.opts.ModeTopBar != nil {
+						sh.opts.ModeTopBar()
+					} else {
+						sh.topBar()
+					}
+					sh.opts.ModeView()
+				}, func() {
+					sh.topBar()
+					ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
+						ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
+					})
+					stage(sh.Store, stageSize, sh.opts.Empty)
+				})
+			} else {
+				sh.topBar()
+				ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
+					ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
+				})
+				stage(sh.Store, stageSize, sh.opts.Empty)
+			}
 		})
 	})
 }
@@ -123,47 +165,112 @@ func (sh *Shell) topBar() {
 			return s.Workspaces.Get()
 		}
 		return nil
-	}, slices.Equal)
+	}, proto.SameWorkspaces)
 	shown := ui.NewMemo(func() int {
 		if s := cur.Get(); s != nil {
 			return s.Workspace.Get()
 		}
 		return 0
 	})
-	ui.Row().Style(topBar).DragWindow().Children(func() {
-		ui.Text(read(func(s *store.Session) string { return s.Name.Get() })).Style(nameText, s.TextColor(theme.Text))
-		ui.Text(read(func(s *store.Session) string { return s.Project.Get() })).Style(metaText, s.TextColor(theme.Text3))
+	branch := ui.NewMemo(func() string {
+		sess := cur.Get()
+		if sess == nil {
+			return ""
+		}
+		d := sess.Data.Get()
+		if d.Git != nil && d.Git.Branch != "" {
+			return d.Git.Branch
+		}
+		if d.Checkout != nil && d.Checkout.Branch != "" {
+			return d.Checkout.Branch
+		}
+		return ""
+	})
+	bar := ui.Current().TitleBar()
+	ui.Row().Style(topBar, s.PaddingStart(func() float32 {
+		if !sh.SidebarShown.Get() {
+			return bar.Get().Left + 14
+		}
+		return 14
+	})).DragWindow().Children(func() {
+		ui.Show(func() bool { return !sh.SidebarShown.Get() }, func() {
+			ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Show sidebar").
+				OnClick(func() { sh.SidebarShown.Set(true) }).
+				Children(func() { ui.Icon(sidebarToggleIcon).Style(topBtnIc) })
+		})
+		ui.Text(func() string {
+			if s := cur.Get(); s != nil {
+				return s.Name.Get()
+			}
+			return "guios"
+		}).Style(nameText, s.TextColor(theme.Text))
+		ui.Show(func() bool { return branch.Get() != "" }, func() {
+			ui.Row().Style(branchBox).Children(func() {
+				ui.Icon(branchIcon).Style(branchIc, s.TextColor(theme.Text3))
+				ui.Text(branch.Get).Style(metaText, s.TextColor(theme.Text3))
+			})
+		}, func() {
+			ui.Text(read(func(s *store.Session) string { return s.Project.Get() })).Style(metaText, s.TextColor(theme.Text3))
+		})
 		ui.Box().Style(s.Grow(1))
 		if sh.opts.Workspaces != nil {
 			sh.opts.Workspaces(st)
-			return
-		}
-		ui.Row().Style(segments, s.Background(theme.Fill)).Hidden(func() bool { return len(spaces.Get()) < 2 }).Children(func() {
-			ui.For(spaces, func(w proto.Workspace) int { return w.N }, func(w proto.Workspace) {
-				n := w.N
-				on := ui.NewMemo(func() bool { return shown.Get() == n })
-				ui.Box().Style(segment,
-					s.Background(func() s.Color {
-						if on.Get() {
-							return theme.Fill2()
-						}
-						return s.Transparent
-					}),
-					s.TextColor(func() s.Color {
-						if on.Get() {
-							return theme.Text()
-						}
-						return theme.Text3()
-					}),
-				).Label("Workspace " + strconv.Itoa(n)).Role(ui.RoleButton).
-					OnClick(func() {
-						if s := cur.Peek(); s != nil {
-							st.ShowWorkspace(s.ID, n)
-						}
-					}).
-					Children(func() { ui.Text(strconv.Itoa(n)) })
+		} else {
+			ui.Row().Style(segments, s.Background(theme.Fill)).Hidden(func() bool { return len(spaces.Get()) < 2 }).Children(func() {
+				ui.For(spaces, func(w proto.Workspace) int { return w.N }, func(w proto.Workspace) {
+					n := w.N
+					on := ui.NewMemo(func() bool { return shown.Get() == n })
+					ui.Box().Style(segment,
+						s.Background(func() s.Color {
+							if on.Get() {
+								return theme.Accent()
+							}
+							return s.Transparent
+						}),
+						s.TextColor(func() s.Color {
+							if on.Get() {
+								return theme.AccentInk()
+							}
+							return theme.Text3()
+						}),
+					).Label("Workspace " + strconv.Itoa(n)).Role(ui.RoleButton).
+						OnClick(func() {
+							if s := cur.Peek(); s != nil {
+								st.ShowWorkspace(s.ID, n)
+							}
+						}).
+						Children(func() { ui.Text(strconv.Itoa(n)) })
+				})
 			})
-		})
+		}
+		if sh.opts.StageActions {
+			ui.Box().Style(s.Grow(1))
+			ui.Show(func() bool { return cur.Get() != nil }, func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Split pane right").
+						OnClick(func() {
+							if s := cur.Peek(); s != nil {
+								st.Split(s.ID, s.Focus.Peek(), "right")
+							}
+						}).
+						Children(func() { ui.Icon(splitActionIcon).Style(topBtnIc) })
+					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Make panes equal").
+						OnClick(func() {
+							if s := cur.Peek(); s != nil {
+								st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "equalize"})
+							}
+						}).
+						Children(func() { ui.Icon(gridActionIcon).Style(topBtnIc) })
+					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("New pane").
+						OnClick(func() {
+							if s := cur.Peek(); s != nil {
+								st.Split(s.ID, s.Focus.Peek(), "right")
+							}
+						}).
+						Children(func() { ui.Icon(plusActionIcon).Style(topBtnIc) })
+				})
+			})
+		}
 	})
 }
 

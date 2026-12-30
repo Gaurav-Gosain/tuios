@@ -132,6 +132,17 @@ func (sh *Handlers) register(r *Registry) {
 	}, "last_session")
 	r.Handle(func() { sh.d.Sidebar.Set(!sh.d.Sidebar.Peek()) }, "sidebar.toggle")
 	r.Handle(sh.with(func(s *store.Session, f string) {
+		st.Split(s.ID, f, "right")
+	}), "pane.split.right", "pane.new", "new_window")
+	r.Handle(sh.with(func(s *store.Session, f string) {
+		st.Split(s.ID, f, "down")
+	}), "pane.split.down")
+	r.Handle(sh.with(func(s *store.Session, f string) {
+		if f != "" {
+			st.ClosePane(f)
+		}
+	}), "pane.close", "close_window")
+	r.Handle(sh.with(func(s *store.Session, f string) {
 		if f != "" && len(s.Panes.Peek()) > 1 {
 			st.Zoom(s.ID, f)
 		}

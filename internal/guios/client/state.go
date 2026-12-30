@@ -198,10 +198,14 @@ func (k *stateKeeper) build() (*proto.State, error) {
 			p.Shell = wl.Shell
 			cw := counts[w.Workspace]
 			if cw == nil {
-				cw = &proto.Workspace{N: w.Workspace, Status: proto.Idle}
+				cw = &proto.Workspace{N: w.Workspace, Status: proto.Idle, PaneStatus: map[string]proto.Status{}}
 				counts[w.Workspace] = cw
 			}
 			cw.Panes++
+			if !w.Minimized {
+				cw.PaneIDs = append(cw.PaneIDs, w.ID)
+				cw.PaneStatus[w.ID] = p.Status
+			}
 			if w.Minimized && w.Stack == "" {
 				cw.Minimized++
 			}
@@ -227,10 +231,19 @@ func (k *stateKeeper) build() (*proto.State, error) {
 			shown = append(shown, w)
 			ks.Panes = append(ks.Panes, p)
 		}
-		ks.Workspaces = workspaceList(counts, ws, ti)
 		ks.Minimized = minimizedOrder(minimized)
 		ks.TUI = ti.TUI
 		ks.Layout = k.layoutOf(s.ID, s.Name, shown, wl.Focus, &ti)
+		if cw := counts[ws]; cw != nil {
+			cw.Layout = ks.Layout.Clone()
+			cw.Focus = wl.Focus
+		}
+		for n, cw := range counts {
+			if n != ws && len(cw.PaneIDs) > 1 {
+				cw.Layout = k.workspaceLayout(s.Name, n, cw.PaneIDs)
+			}
+		}
+		ks.Workspaces = workspaceList(counts, ws, ti)
 		ks.LayoutMode = ti.Mode()
 		if a := ti.Arrange(shown, wl.Focus); ks.LayoutMode != modeBSP || len(a.Float) > 0 {
 			ks.Arrange = a

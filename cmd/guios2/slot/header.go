@@ -4,6 +4,7 @@ import (
 	"embed"
 	"runtime"
 	"strconv"
+	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -31,6 +32,9 @@ var (
 	unzoomIcon     = glyph("f7-arrow-down-right-arrow-up-left")
 	closeIcon      = glyph("f7-xmark")
 	promptIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6.5 8 3 11.5M8.5 12H13"/></svg>`))
+	sparkleIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><path d="M8 2v12M2 8h12M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4"/></svg>`))
+	checkIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.7 1.7 3.3-3.5"/></svg>`))
+	pulseIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8h2.6l1.7-4 2.6 8 1.8-4h4.3"/></svg>`))
 )
 
 var harnessIcons = map[string]*ui.SVG{}
@@ -56,10 +60,11 @@ func harnessName(id string) string {
 }
 
 var (
-	header = s.Of(s.Direction(s.Horizontal), s.Height(theme.PaneHeader), s.Padding(0, 8, 0, 12), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
-	title  = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(0))
-	dir    = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(1), s.Ellipsis("…"))
-	gap    = s.Of(s.Grow(1), s.MinWidth(0))
+	header = s.Of(s.Direction(s.Horizontal), s.Height(theme.PaneHeader), s.Padding(0, 8, 0, 12), s.Gap(8), s.Align(s.Center), s.NoShrink(true),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line))
+	title       = s.Of(s.FontSize(13), s.FontWeight(s.Semibold), s.SingleLine(true), s.Shrink(0))
+	dir         = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(1), s.Ellipsis("…"))
+	gap         = s.Of(s.Grow(1), s.MinWidth(0))
 
 	chip       = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.Background(theme.AccentSoft), s.Radius(6), s.Padding(2, 8), s.SingleLine(true), s.NoShrink(true))
 	exitedText = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Err), s.SingleLine(true), s.NoShrink(true))
@@ -101,7 +106,25 @@ func Header(p Pane) {
 			}
 			return theme.Text()
 		}))
-		ui.Text(p.Dir).Style(dir, s.TextColor(theme.Text3))
+		ui.Text(func() string {
+			switch p.Status.Get() {
+			case proto.Working:
+				return locales.StatusWorking()
+			case proto.Waiting:
+				return locales.StatusNeedsYou()
+			default:
+				return p.Dir.Get()
+			}
+		}).Style(dir, s.TextColor(func() s.Color {
+			switch p.Status.Get() {
+			case proto.Working:
+				return theme.AccentText()
+			case proto.Waiting:
+				return theme.Need()
+			default:
+				return theme.Text3()
+			}
+		}))
 		ui.Box().Style(gap)
 		exited := ui.NewMemo(func() bool { return p.Status.Get() == proto.Exited })
 		mf := ui.NewMemo(func() bool { return p.Multifocus != nil && p.Multifocus() })
@@ -122,30 +145,42 @@ func Header(p Pane) {
 	})
 }
 
+func paneKind(agent, proc string) string {
+	if agent != "" {
+		return "agent:" + agent
+	}
+	low := strings.ToLower(proc)
+	switch {
+	case strings.Contains(low, "test") || strings.Contains(low, "watch"):
+		return "test"
+	case strings.Contains(low, "serve") || strings.Contains(low, "server") || strings.Contains(low, "4040"):
+		return "server"
+	}
+	return "shell"
+}
+
 func tile(p Pane) {
-	ui.Dynamic(func() {
-		agent := harnessName(p.Agent.Get())
-		if agent == "" {
-			ui.Icon(promptIcon).Style(prompt)
+	kind := ui.NewMemo(func() string { return paneKind(harnessName(p.Agent.Get()), p.Process.Get()) })
+	ui.DynamicOn(kind.Get, func(k string) {
+		if !strings.HasPrefix(k, "agent:") {
+			switch k {
+			case "test":
+				ui.Icon(checkIcon).Style(prompt, s.TextColor(theme.Ok))
+			case "server":
+				ui.Icon(pulseIcon).Style(prompt, s.TextColor(theme.Text3))
+			default:
+				ui.Icon(promptIcon).Style(prompt, s.TextColor(theme.Text3))
+			}
 			return
 		}
-		bg, fg := theme.Fill2(), theme.Text2()
-		switch agent {
-		case "claude":
-			bg, fg = s.Hex("#d97757"), s.Hex("#ffffff")
-		case "codex":
-			bg, fg = s.Hex("#ffffff"), s.Hex("#0c0c0e")
-		case "gemini":
-			bg, fg = s.Hex("#1d2433"), s.Hex("#8ab4f8")
-		}
+		agent := strings.TrimPrefix(k, "agent:")
 		icon := harnessIcons[agent]
+		if icon == nil {
+			icon = sparkleIcon
+		}
 		ui.Box().Style(tileBox).Children(func() {
-			ui.Row().Style(tileFace, s.Background(bg)).Children(func() {
-				if icon != nil {
-					ui.Icon(icon).Style(tileIcon, s.TextColor(fg))
-				} else {
-					ui.Icon(promptIcon).Style(tileIcon, s.TextColor(fg))
-				}
+			ui.Row().Style(tileFace, s.Background(theme.AccentSoft)).Children(func() {
+				ui.Icon(icon).Style(tileIcon, s.TextColor(theme.AccentText))
 			})
 			ui.Show(func() bool { st := p.Status.Get(); return st == proto.Waiting || st == proto.Failed }, func() {
 				ui.Box().Style(tileDot, s.Background(func() s.Color {

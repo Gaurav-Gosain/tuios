@@ -11,6 +11,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/hosts"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/workspaces"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/dockengine"
 )
@@ -66,12 +67,17 @@ func (sb *Sidebar) sections() {
 		for _, name := range order.Peek() {
 			switch name {
 			case SectionAgents:
+				sb.inboxRow()
 				sb.agentsRow()
 			case SectionFiles:
 				sb.filesRow()
+				sb.reviewRow()
 			case SectionSessions:
 				sb.sessionsHeader()
 				sb.sessionList()
+				if sb.o.ShowWorkspaceMaps {
+					workspaces.SidebarSection(sb.st, workspaces.Options{})
+				}
 				if sb.o.Hosts != nil {
 					hosts.Section(sb.o.Hosts, hosts.Options{Settings: func() { sb.settings("hosts") }, OpenURL: func(url string) { ui.Current().OpenURL(url) }})
 				}

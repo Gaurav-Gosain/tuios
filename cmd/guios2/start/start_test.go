@@ -51,7 +51,7 @@ func setup(t *testing.T) *rig {
 func TestTheButtonsRunTheirActions(t *testing.T) {
 	r := setup(t)
 	r.tt.Frame()
-	if !r.tt.HasText("No session is open") {
+	if !r.tt.HasText("Start a session") {
 		t.Fatal("the start screen does not show")
 	}
 	for _, label := range []string{"New session", "Connect to a machine", "Search", "Agents", "Settings"} {

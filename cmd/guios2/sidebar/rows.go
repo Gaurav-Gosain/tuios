@@ -22,7 +22,7 @@ const (
 
 var (
 	list      = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-	item      = s.Of(s.Width(s.Fill), s.Radius(8))
+	item      = s.Of(s.Width(s.Fill), s.Radius(8), s.BorderWidth(1))
 	itemOpen  = s.Of(s.Padding(0, 0, 6, 0))
 	panes     = s.Of(s.Width(s.Fill), s.Padding(2, 0, 0, 0))
 	sessRow   = s.Of(s.Direction(s.Horizontal), s.Height(SessionRow), s.Padding(0, 10), s.Gap(10), s.Align(s.Center), s.Radius(8), s.Cursor(s.CursorPointer))
@@ -61,6 +61,12 @@ func (sb *Sidebar) sessionItem(id string, sel *ui.Selector[string]) {
 		s.Background(func() s.Color {
 			if shown.Get() {
 				return theme.Sel()
+			}
+			return s.Transparent
+		}),
+		s.BorderColor(func() s.Color {
+			if shown.Get() {
+				return theme.Line()
 			}
 			return s.Transparent
 		}),
@@ -307,30 +313,34 @@ func (sb *Sidebar) paneRow(sess *store.Session, id string) {
 		})
 }
 
-func paneTile(p *store.Pane) {
-	ui.Dynamic(func() {
-		agent := p.Agent.Get()
-		if agent == "" {
-			ui.Icon(promptIcon).Style(paneIcon, s.TextColor(theme.Text3))
-			return
-		}
-		bg, fg := agentColors(agent)
-		ui.Row().Style(tileFace, s.Background(bg)).Children(func() {
-			ui.Icon(promptIcon).Style(tileIcon, s.TextColor(fg))
-		})
-	})
+func paneTileKind(agent, proc string) string {
+	if agent != "" {
+		return "agent"
+	}
+	low := strings.ToLower(proc)
+	switch {
+	case strings.Contains(low, "test") || strings.Contains(low, "watch"):
+		return "test"
+	case strings.Contains(low, "serve") || strings.Contains(low, "server") || strings.Contains(low, "4040"):
+		return "server"
+	}
+	return "shell"
 }
 
-func agentColors(agent string) (bg, fg s.Color) {
-	switch agent {
-	case "claude", "claude-code":
-		return s.Hex("#d97757"), s.Hex("#ffffff")
-	case "codex":
-		return s.Hex("#ffffff"), s.Hex("#0c0c0e")
-	case "gemini", "gemini-cli":
-		return s.Hex("#1d2433"), s.Hex("#8ab4f8")
-	}
-	return theme.Fill2(), theme.Text2()
+func paneTile(p *store.Pane) {
+	kind := ui.NewMemo(func() string { return paneTileKind(p.Agent.Get(), p.Process.Get()) })
+	ui.DynamicOn(kind.Get, func(k string) {
+		switch k {
+		case "agent":
+			ui.Icon(sparkleIcon).Style(paneIcon, s.TextColor(theme.AccentText))
+		case "test":
+			ui.Icon(checkIcon).Style(paneIcon, s.TextColor(theme.Ok))
+		case "server":
+			ui.Icon(pulseIcon).Style(paneIcon, s.TextColor(theme.Text3))
+		default:
+			ui.Icon(promptIcon).Style(paneIcon, s.TextColor(theme.Text3))
+		}
+	})
 }
 
 func (sb *Sidebar) minimizedRows(sess *store.Session) {
