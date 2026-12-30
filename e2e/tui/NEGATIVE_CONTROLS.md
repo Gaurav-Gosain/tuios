@@ -6170,6 +6170,21 @@ and state at the defaults under a throwaway `HOME`, as the docs site's
 | --- | --- | --- | --- |
 | The rig check compares with `HOME` | `startRig`: `accountHome()` replaced by `os.UserHomeDir()` (`origin/main`) | `TestRigTapeOpensTheAgentThread/rig_with_its_own_home` ("the thread in a rig did not show the conversation"; the thread says the daemon did not accept the client as the person) | **caught** |
 
+`TestRigTapeUsesAFormOnTheArtifactsTab` opens the agents view with a tape, and
+a second tape presses Tab and Enter in the agent's form there. In a rig the
+daemon's state of the form must hold "prod", the second button.
+`TestRigTapeDocksASurface` presses `ctrl+b t f` with a tape on the floating
+form. In a rig the daemon's record of the window must stop being a popup. With
+no rig, and with a rig daemon and a client with no `TUIOS_RIG`, both tapes must
+be refused with the notice, and the daemon's record must not change.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| A rig is not an exception | `notThePersonsKey`: `&& !m.inRig()` cut | `/rig` of both ("a tape in a rig chooses Prod in the form": the target is none; "a tape in a rig docks the form as a pane") | **caught** |
+| The client does not check its own TUIOS_RIG | `inRig`: the `rigClient` test cut | `/rig_daemon,_plain_client` of both ("the notice that refuses the tape") | **caught** |
+| A tape's key acts on a form outside a rig | `tmlInput`: `tmlNonce` replaced by the client's nonce | `TestRigTapeUsesAFormOnTheArtifactsTab/no_rig` and `/rig_daemon,_plain_client` ("the notice that refuses the tape") | **caught** |
+| A tape's key docks a surface outside a rig | `tmlTogglePlacement`: `tmlNonce` replaced by the client's nonce | `TestRigTapeDocksASurface/no_rig` and `/rig_daemon,_plain_client` (the same) | **caught** |
+
 ## An image paste on another machine
 
 `TestAnImagePasteNeedsFilesOnTheFarMachine` pastes into a pane on a host by
