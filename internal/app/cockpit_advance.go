@@ -9,6 +9,22 @@ type ckAnswerFrom struct {
 	requestID string
 	row       string
 	agent     string
+	pane      bool
+	seq       uint64
+}
+
+func (m *OS) cockpitPaneAnswered(it session.AttentionItem) {
+	ck := &m.Inbox.ck
+	if !m.ShowInbox || ck.board || ck.mp.on || ck.pending != "" || !inboxAsksInPane(it) {
+		return
+	}
+	row := "i:" + it.ID
+	if ck.key != row && (ck.key != "" || ck.stay.row != row) {
+		return
+	}
+	ck.stay = ckAnswerFrom{row: row, agent: ckItemAgentKey(it), pane: true, seq: it.Seq}
+	m.cockpitTouchRows()
+	m.cockpitSync()
 }
 
 func (m *OS) ckAnswerFromNow(it session.AttentionItem) ckAnswerFrom {

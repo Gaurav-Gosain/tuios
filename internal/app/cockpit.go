@@ -99,6 +99,9 @@ func (r ckRow) cursorable() bool {
 }
 
 func (ck *cockpitState) cursorOn(r ckRow, list []sidebarAgentEntry) bool {
+	if ck.pending != "" && r.hasItem && r.item.ID == ck.pending {
+		return true
+	}
 	if ck.key != "" && r.key == ck.key {
 		return true
 	}
@@ -121,6 +124,7 @@ type cockpitState struct {
 	div                          ckDivider
 	key, akey                    string
 	stay                         ckAnswerFrom
+	closing                      map[string]bool
 	idx                          int
 	hover                        string
 	scroll                       int
@@ -259,6 +263,7 @@ type ckHit struct {
 	key            string
 	group          int
 	action         string
+	batch          []session.AttentionItem
 }
 
 type ckHitKind uint8
@@ -317,6 +322,7 @@ func (m *OS) cockpitRows() []ckRow {
 		}
 	}
 	ck.ended = ck.ended[:0]
+	before := ck.rows
 	switch {
 	case ck.mp.on:
 		ck.rows = m.crewRows(list, now)
@@ -328,8 +334,79 @@ func (m *OS) cockpitRows() []ckRow {
 		ck.rows = m.buildCockpitRows(list, now)
 	}
 	ck.rowsAt = key
+	if m.ShowInbox && m.lostInboxItem(before) {
+		ck.stay = ckAnswerFrom{row: ck.key}
+		m.Inbox.Selected, m.Inbox.SelectedID = -1, ""
+	}
+	for id := range ck.closing {
+		if m.inboxIndex(id) < 0 {
+			delete(ck.closing, id)
+		}
+	}
 	m.cockpitClamp()
 	return ck.rows
+}
+
+func (m *OS) expectInboxClose(id string) {
+	if !m.ShowInbox || id == "" {
+		return
+	}
+	ck := &m.Inbox.ck
+	if ck.closing == nil {
+		ck.closing = make(map[string]bool)
+	}
+	ck.closing[id] = true
+}
+
+func (m *OS) lostInboxItem(before []ckRow) bool {
+	ck := &m.Inbox.ck
+	if ck.board || ck.mp.on || ck.stay.row != "" || ck.idx < 0 || ck.idx >= len(before) {
+		return false
+	}
+	old := &before[ck.idx]
+	if old.key != ck.key || !old.itemOrBatch() || old.item.RequestID != "" {
+		return false
+	}
+	if ckHasTarget(ck.rows, old.key, old.batch) {
+		return false
+	}
+	if old.hasItem {
+		if ck.closing[old.item.ID] && m.inboxIndex(old.item.ID) < 0 {
+			return false
+		}
+		if ck.akey != "" {
+			for _, r := range ck.rows {
+				if r.agent >= 0 && !r.hasItem && agentKey(ck.agents[r.agent]) == ck.akey {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	left := slices.DeleteFunc(slices.Clone(old.batch), func(it session.AttentionItem) bool {
+		return ck.closing[it.ID] && m.inboxIndex(it.ID) < 0
+	})
+	switch len(left) {
+	case 0:
+		return slices.ContainsFunc(ck.rows, func(r ckRow) bool { return r.key == old.key })
+	case 1:
+		if ckHasTarget(ck.rows, "i:"+left[0].ID, nil) && !slices.ContainsFunc(ck.rows, func(r ckRow) bool { return r.key == old.key }) {
+			ck.pending = left[0].ID
+			return false
+		}
+	}
+	return !ckHasTarget(ck.rows, old.key, left)
+}
+
+func ckHasTarget(rows []ckRow, key string, batch []session.AttentionItem) bool {
+	for i := range rows {
+		if r := &rows[i]; r.key == key && r.itemOrBatch() {
+			return slices.EqualFunc(batch, r.batch, func(a, b session.AttentionItem) bool {
+				return a.ID == b.ID
+			})
+		}
+	}
+	return false
 }
 
 func ckFolderKey(host, cwd string) string { return host + "\x00" + cwd }
@@ -363,17 +440,21 @@ func (m *OS) ckFolderAgents(folder string) int {
 	return n
 }
 
+func ckItemAgentKey(it session.AttentionItem) string {
+	return it.Host + "\x00" + it.Session + "\x00" + it.Window
+}
+
 func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 	ck := &m.Inbox.ck
 	st := &m.Inbox
 	var groups [ckGroups][]ckRow
 	byKey := make(map[string]int, len(list))
 	for i, e := range list {
-		byKey[e.Host+"\x00"+e.SessionID+"\x00"+e.WindowID] = i
+		byKey[agentKey(e)] = i
 	}
 	used := make(map[int]bool)
 	for _, it := range st.life.Snoozed {
-		if i, ok := byKey[it.Host+"\x00"+it.Session+"\x00"+it.Window]; ok && it.Window != "" {
+		if i, ok := byKey[ckItemAgentKey(it)]; ok && it.Window != "" {
 			used[i] = true
 		}
 	}
@@ -406,7 +487,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			g = ckEnded
 		}
 		idx := -1
-		if i, ok := byKey[it.Host+"\x00"+it.Session+"\x00"+it.Window]; ok && it.Window != "" {
+		if i, ok := byKey[ckItemAgentKey(it)]; ok && it.Window != "" {
 			if !isAgentResume(it) {
 				idx = i
 				used[i] = true
@@ -758,6 +839,8 @@ func (m *OS) cockpitClamp() {
 		if i = find(func(r ckRow) bool { return r.key == "i:"+id }); i >= 0 {
 			ck.pending = ""
 			ck.follow = true
+		} else if !ck.board && !ck.mp.on && (m.inboxIndex(id) >= 0 || m.inboxSnoozedIndex(id) >= 0) {
+			ck.stay = ckAnswerFrom{row: "i:" + id}
 		}
 	}
 	if i < 0 && ck.stay.row != "" {
@@ -765,12 +848,17 @@ func (m *OS) cockpitClamp() {
 		i = find(func(r ckRow) bool { return r.key == from.row && r.hasItem && r.item.RequestID == from.requestID })
 		if i < 0 && from.agent != "" {
 			i = find(func(r ckRow) bool {
-				return r.kind == ckRowAgent && !r.hasItem && r.agent >= 0 && agentKey(ck.agents[r.agent]) == from.agent
+				if r.hasItem {
+					return from.pane && inboxAsksInPane(r.item) && ckItemAgentKey(r.item) == from.agent
+				}
+				return r.kind == ckRowAgent && r.agent >= 0 && agentKey(ck.agents[r.agent]) == from.agent
 			})
 		}
 		was := ck.key
 		m.cockpitSetCursor(i)
-		ck.stay = from
+		if !from.pane || i < 0 || ck.key == from.row && rows[i].item.Seq == from.seq {
+			ck.stay = from
+		}
 		if ck.key != was {
 			ck.replyCheck = true
 		}
@@ -874,7 +962,7 @@ func (m *OS) CockpitMove(delta int) {
 	if len(sel) == 0 {
 		return
 	}
-	if ck.key == "" && ck.stay.row != "" {
+	if ck.key == "" && ck.stay.row != "" && ck.pending == "" {
 		at, _ = slices.BinarySearch(sel, ck.idx)
 		if delta > 0 {
 			delta--
@@ -1348,6 +1436,9 @@ func (m *OS) CockpitClick(x, y int) (tea.Cmd, bool) {
 		if x < h.x0 || x >= h.x1 || y < h.y0 || y >= h.y1 {
 			continue
 		}
+		if len(h.batch) > 0 && !ckHasTarget(m.cockpitRows(), h.key, h.batch) {
+			return nil, true
+		}
 		switch h.kind {
 		case ckHitHead:
 			m.CockpitToggleGroup(h.group, false)
@@ -1366,7 +1457,10 @@ func (m *OS) CockpitClick(x, y int) (tea.Cmd, bool) {
 			if ck.key != h.key {
 				m.Inbox.threads.probe = true
 			}
-			m.cockpitSelectKey(h.key)
+			if !m.cockpitSelectKey(h.key) {
+				return nil, true
+			}
+			ck.pending = ""
 			m.cockpitReplyFollow()
 			if double {
 				ck.lastClickKey = ""
@@ -1380,10 +1474,17 @@ func (m *OS) CockpitClick(x, y int) (tea.Cmd, bool) {
 			}
 			return m.InboxThreadFetch(), true
 		case ckHitAction:
+			if h.action == "dismiss" || h.action == "resume" || len(h.batch) > 0 {
+				if r, ok := m.cockpitSync(); !ok || r.key != h.key {
+					return nil, true
+				}
+			}
 			return m.cockpitAction(h.action), true
 		case ckHitMark:
-			m.cockpitSelectKey(h.key)
-			m.InboxAgentsToggleMark()
+			if m.cockpitSelectKey(h.key) {
+				ck.pending = ""
+				m.InboxAgentsToggleMark()
+			}
 			return nil, true
 		case ckHitTab:
 			m.CockpitTab(h.group - m.cockpitTabIndex())
@@ -1463,7 +1564,6 @@ func (m *OS) cockpitAction(action string) tea.Cmd {
 		m.cockpitSync()
 		return m.InboxTrustRepo()
 	case "resume":
-		m.cockpitSync()
 		return m.InboxResume()
 	case "settle":
 		cmd, _ := m.InboxSettle()

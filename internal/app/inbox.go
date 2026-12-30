@@ -1170,6 +1170,13 @@ func (m *OS) clampInboxSelection() {
 			}
 		}
 	}
+	if ck := &st.ck; m.ShowInbox && ck.idx >= 0 && ck.idx < len(ck.rows) {
+		old := &ck.rows[ck.idx]
+		if old.key == ck.key && old.hasItem && old.item.RequestID == "" && strings.HasPrefix(ck.key, "i:") {
+			st.Selected = -1
+			return
+		}
+	}
 	st.Selected = clampInt(st.Selected, 0, len(rows)-1)
 	if rows[st.Selected].item != nil {
 		return
@@ -1226,6 +1233,7 @@ func (m *OS) openInbox(filter, focus string, probe bool) {
 	m.retrySketch()
 	st.agents.on = true
 	st.ck.needsOnly = false
+	st.ck.pending = ""
 	st.ck.stay = ckAnswerFrom{}
 	st.Filter = filter
 	st.Selected, st.SelectedID = 0, ""
@@ -1310,11 +1318,14 @@ func (m *OS) focusedAgentKey() string {
 
 // OpenInboxOn shows the Inbox with the cursor on the item with this id, as
 // soon as a listing holds it. A notification's link opens tuios-web this way.
-// An item already gone leaves the cursor where OpenInbox puts it.
+// A missing item leaves the list unselected until the item arrives or the user moves.
 func (m *OS) OpenInboxOn(id string) {
 	m.OpenInbox("")
 	if !m.ShowInbox || id == "" {
 		return
+	}
+	if ck := &m.Inbox.ck; !ck.board && !ck.mp.on {
+		ck.stay = ckAnswerFrom{row: "i:" + id}
 	}
 	m.inboxLandOn(id)
 }
@@ -1332,6 +1343,7 @@ func (m *OS) inboxLandOn(id string) {
 func (m *OS) CloseInbox() {
 	m.cockpitArtifactRelease()
 	m.ShowInbox = false
+	m.Inbox.ck.closing = nil
 	m.cockpitLiveFollow()
 	m.cockpitLiveRelease()
 	m.stopInboxAgentsTick()
@@ -1466,10 +1478,15 @@ type InboxApprovalRepliedMsg struct {
 // allow and deny, the order of the harness's own menu.
 func (m *OS) InboxNumber(n int) tea.Cmd {
 	if batch := m.selectedBatch(); len(batch) > 0 {
-		if n > min(len(batch), endedShown) {
+		if n < 1 || n > min(len(batch), endedShown) {
 			return nil
 		}
-		return m.resumeBatch(batch[n-1 : n])
+		for _, h := range m.Inbox.ck.hits {
+			if h.kind == ckHitAction && len(h.batch) >= n && h.batch[n-1].ID == batch[n-1].ID {
+				return m.resumeBatch(batch[n-1 : n])
+			}
+		}
+		return nil
 	}
 	if it, ok := m.inboxSelected(); ok && it.Given != nil && n == 1 {
 		return m.inboxUndoGiven(it.Given)
@@ -2030,9 +2047,14 @@ func (m *OS) inboxDismissCmd(id string, silent bool) tea.Cmd {
 		return nil
 	}
 	call := m.inboxActCaller()
+	m.expectInboxClose(id)
 	return func() tea.Msg {
 		_, err := call("dismiss-attention", map[string]any{"id": id, "human_nonce": nonce}, 5*time.Second)
-		return InboxDismissedMsg{Err: err, Silent: silent}
+		msg := InboxDismissedMsg{Err: err, Silent: silent}
+		if err != nil {
+			msg.ID = id
+		}
+		return msg
 	}
 }
 
@@ -2115,6 +2137,7 @@ func (m *OS) InboxResume() tea.Cmd {
 
 func (m *OS) applyInboxResumed(msg InboxResumedMsg) {
 	if msg.Err != nil {
+		delete(m.Inbox.ck.closing, msg.ID)
 		m.unmarkResuming(msg.ID)
 		m.ShowNotification("The resume did not go through: "+msg.Err.Error(), "error", m.Settings.NotificationDuration*2)
 		return
@@ -2134,6 +2157,9 @@ func inboxDismissGone(err error) bool {
 }
 
 func (m *OS) applyInboxDismissed(msg InboxDismissedMsg) {
+	if msg.Err != nil {
+		delete(m.Inbox.ck.closing, msg.ID)
+	}
 	if msg.Err == nil && !msg.Silent && msg.ID != "" {
 		m.noteInboxDismissed(msg.ID, msg.Kind, msg.Who)
 		return

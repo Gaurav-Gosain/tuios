@@ -548,7 +548,8 @@ type InboxBulkResumedMsg struct {
 	Programs int
 	Failed   []string
 	// IDs are the offers that did not resume, whose rows show Resume again.
-	IDs []string
+	IDs       []string
+	failedIDs []string
 	// Later is how many resumes the daemon runs later, and Memory is what it
 	// says about memory when that is the reason.
 	Later  int
@@ -631,6 +632,7 @@ func (m *OS) resumeOffers(offers []session.AttentionItem) tea.Cmd {
 			a.resuming = make(map[string]bool)
 		}
 		a.resuming[it.ID] = true
+		m.expectInboxClose(it.ID)
 	}
 	a.marksGen++
 	m.cockpitTouchRows()
@@ -648,6 +650,7 @@ func (m *OS) resumeOffers(offers []session.AttentionItem) tea.Cmd {
 		fail := func(t target, err error) {
 			lastErr = err
 			msg.Failed = append(msg.Failed, t.who+" ("+err.Error()+")")
+			msg.failedIDs = append(msg.failedIDs, t.id)
 			msg.IDs = append(msg.IDs, t.id)
 		}
 		client, err := session.DialVerbClientAs(build)
@@ -698,6 +701,9 @@ func (m *OS) resumeOffers(offers []session.AttentionItem) tea.Cmd {
 
 func (m *OS) applyInboxBulkResumed(msg InboxBulkResumedMsg) {
 	m.unmarkResuming(msg.IDs...)
+	for _, id := range msg.failedIDs {
+		delete(m.Inbox.ck.closing, id)
+	}
 	if len(msg.Failed) > 0 {
 		m.ShowNotification("Not resumed: "+strings.Join(msg.Failed, ", "), "error", m.Settings.NotificationDuration*2)
 		return

@@ -13,16 +13,17 @@ import (
 type inboxQuestionView struct {
 	itemID, summary string
 	until           int64
-	seq             uint64
+	seq, gen        uint64
+	answeredID      string
+	retries         int
 	loading         bool
 	peek            *session.PromptPeek
-	err             string
 }
 
 // InboxQuestionPeekMsg is a peek-prompt reply for the question view.
 type InboxQuestionPeekMsg struct {
 	ItemID, Summary string
-	Seq             uint64
+	Seq, Gen        uint64
 	Peek            *session.PromptPeek
 	Err             error
 }
@@ -38,86 +39,105 @@ func inboxAsksInPane(it session.AttentionItem) bool {
 	return inboxPeekable(it) && it.RequestID == ""
 }
 
-// InboxQuestionFetch reads the prompt of the question under the cursor, once
-// per item and question.
+// InboxQuestionFetch reads the selected prompt when the item or its sequence changes.
 func (m *OS) InboxQuestionFetch() tea.Cmd {
+	return m.inboxQuestionFetch(false)
+}
+
+func (m *OS) inboxQuestionFetch(retry bool) tea.Cmd {
 	if !m.ShowInbox || m.Inbox.Peek != nil || m.Inbox.ck.mp.on {
 		return nil
 	}
-	it, ok := m.inboxSelected()
-	if !ok || !inboxAsksInPane(it) {
-		return nil
-	}
 	qv := &m.Inbox.approvals.question
-	if qv.itemID == it.ID && qv.summary == it.Summary && qv.until == it.WithParentUntil && qv.seq == it.Seq {
+	ck := &m.Inbox.ck
+	follow := ck.stay.pane || ck.akey != "" && ck.key == "a:"+ck.akey
+	if follow || qv.answeredID != "" && ck.key != "i:"+m.Inbox.SelectedID {
+		m.cockpitSync()
+	}
+	it, ok := m.inboxSelected()
+	if !ok || !inboxAsksInPane(it) || m.DaemonClient == nil && m.Inbox.call == nil {
 		return nil
 	}
-	if m.DaemonClient == nil && m.Inbox.call == nil {
-		return nil
+	same := qv.itemID == it.ID && qv.summary == it.Summary && qv.until == it.WithParentUntil
+	if same && qv.seq == it.Seq {
+		if !retry || qv.loading {
+			return nil
+		}
+		qv.retries++
+	} else {
+		var shown *session.PromptPeek
+		if pk := qv.peek; same && pk != nil && !directMenu(pk) && pk.Kind == harness.PromptKindApproval {
+			shown = &session.PromptPeek{PromptID: pk.PromptID, Found: pk.Found, Lines: pk.Lines}
+		}
+		*qv = inboxQuestionView{
+			itemID: it.ID, summary: it.Summary, until: it.WithParentUntil, seq: it.Seq,
+			peek: shown, answeredID: qv.answeredID,
+		}
 	}
-	var shown *session.PromptPeek
-	if qv.itemID == it.ID && qv.summary == it.Summary && qv.until == it.WithParentUntil {
-		shown = qv.peek
-	}
-	*qv = inboxQuestionView{itemID: it.ID, summary: it.Summary, until: it.WithParentUntil, seq: it.Seq, loading: true, peek: shown}
-	call, id, sum, seq := m.callerOn(it.Host), it.ID, it.Summary, it.Seq
+	m.Inbox.peekGen++
+	qv.gen, qv.loading = m.Inbox.peekGen, true
+	msg := InboxQuestionPeekMsg{ItemID: it.ID, Summary: it.Summary, Seq: it.Seq, Gen: qv.gen}
+	call := m.callerOn(it.Host)
 	params := map[string]any{"session": it.Session, "window": it.Window}
 	return func() tea.Msg {
+		res := msg
 		raw, err := call("peek-prompt", params, inboxPeekTimeout)
-		if err != nil {
-			return InboxQuestionPeekMsg{ItemID: id, Summary: sum, Seq: seq, Err: err}
+		if err == nil {
+			res.Peek = &session.PromptPeek{}
+			err = jsonx.Unmarshal(raw, res.Peek)
 		}
-		var pk session.PromptPeek
-		if err := jsonx.Unmarshal(raw, &pk); err != nil {
-			return InboxQuestionPeekMsg{ItemID: id, Summary: sum, Seq: seq, Err: err}
-		}
-		return InboxQuestionPeekMsg{ItemID: id, Summary: sum, Seq: seq, Peek: &pk}
+		res.Err = err
+		return res
 	}
 }
 
-const inboxQuestionRetry = 500 * time.Millisecond
+const (
+	inboxQuestionRetry = 500 * time.Millisecond
+	inboxRedrawRetries = 3
+)
 
-type inboxQuestionRetryMsg struct{ itemID, summary string }
+type inboxQuestionRetryMsg uint64
 
 func (m *OS) applyInboxQuestionPeek(msg InboxQuestionPeekMsg) tea.Cmd {
 	qv := &m.Inbox.approvals.question
-	if qv.itemID != msg.ItemID || qv.summary != msg.Summary || msg.Seq != qv.seq {
+	if !qv.loading || msg.Gen != qv.gen || qv.itemID != msg.ItemID || qv.summary != msg.Summary || msg.Seq != qv.seq {
 		return nil
 	}
 	m.cockpitTouch()
 	qv.loading = false
-	if msg.Err != nil {
-		qv.err = msg.Err.Error()
-		qv.peek = &session.PromptPeek{}
+	pk := msg.Peek
+	answered := pk != nil && qv.answeredID != "" && pk.PromptID == qv.answeredID
+	if msg.Err != nil || answered && qv.retries < inboxRedrawRetries {
+		pk = &session.PromptPeek{}
+	}
+	qv.peek = pk
+	if pk != nil && pk.Found {
+		if pk.Partial && directMenu(pk) {
+			pk.Detail = append(pk.Detail, partialPromptWords)
+		}
+		if !pk.Partial && len(pk.Actions) > 0 && (pk.Harness != "antigravity" || directMenu(pk)) {
+			return nil
+		}
+	}
+	hadChoices := msg.Peek != nil && (len(msg.Peek.Options) > 0 || len(msg.Peek.Actions) > 0)
+	if qv.retries >= inboxRedrawRetries && (msg.Err != nil || hadChoices) {
 		return nil
 	}
-	qv.peek = msg.Peek
-	if msg.Peek != nil && msg.Peek.Partial && directMenu(msg.Peek) {
-		msg.Peek.Detail = append(msg.Peek.Detail, partialPromptWords)
-	}
-	if msg.Peek != nil && msg.Peek.Found && (len(msg.Peek.Options) > 0 || len(msg.Peek.Actions) > 0) {
-		return nil
-	}
-	id, sum := msg.ItemID, msg.Summary
-	return tea.Tick(inboxQuestionRetry, func(time.Time) tea.Msg { return inboxQuestionRetryMsg{itemID: id, summary: sum} })
+	gen := qv.gen
+	return tea.Tick(inboxQuestionRetry, func(time.Time) tea.Msg { return inboxQuestionRetryMsg(gen) })
 }
 
 func (m *OS) applyInboxQuestionRetry(msg inboxQuestionRetryMsg) tea.Cmd {
-	qv := &m.Inbox.approvals.question
-	if qv.itemID != msg.itemID || qv.summary != msg.summary || qv.loading {
+	if m.Inbox.approvals.question.gen != uint64(msg) {
 		return nil
 	}
-	if qv.peek != nil && qv.peek.Found && (len(qv.peek.Options) > 0 || len(qv.peek.Actions) > 0) {
-		return nil
-	}
-	*qv = inboxQuestionView{}
-	return m.InboxQuestionFetch()
+	return m.inboxQuestionFetch(true)
 }
 
 //go:noinline
 func (m *OS) inboxPanePrompt(it session.AttentionItem) *session.PromptPeek {
 	qv := &m.Inbox.approvals.question
-	if !inboxAsksInPane(it) || qv.itemID != it.ID || qv.summary != it.Summary || qv.peek == nil {
+	if !inboxAsksInPane(it) || qv.itemID != it.ID || qv.summary != it.Summary || qv.seq != it.Seq || qv.until != it.WithParentUntil {
 		return nil
 	}
 	return qv.peek

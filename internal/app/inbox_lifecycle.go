@@ -214,9 +214,12 @@ func (m *OS) inboxMarkCmd(params map[string]any, who, words string) tea.Cmd {
 		return nil
 	}
 	params["human_nonce"] = nonce
+	id, _ := params["id"].(string)
 	switch action {
+	case "snooze":
+		m.expectInboxClose(id)
 	case "wake", "restore":
-		if id, _ := params["id"].(string); id != "" {
+		if id != "" {
 			m.noteInboxAsked(id)
 		}
 	case "unread":
@@ -224,7 +227,7 @@ func (m *OS) inboxMarkCmd(params map[string]any, who, words string) tea.Cmd {
 			m.noteInboxAsked(inboxUnreadKey(w))
 		}
 	case "unsettle":
-		if id, _ := params["id"].(string); id != "" {
+		if id != "" {
 			m.noteInboxAsked(id)
 		}
 	}
@@ -236,6 +239,8 @@ func (m *OS) inboxMarkCmd(params map[string]any, who, words string) tea.Cmd {
 		msg := InboxMarkedMsg{Action: action, Who: who, Words: words, Window: window, Session: sessionName, Err: err}
 		if err == nil {
 			msg.ID = markedID(raw)
+		} else {
+			msg.ID = id
 		}
 		return msg
 	}
@@ -243,6 +248,9 @@ func (m *OS) inboxMarkCmd(params map[string]any, who, words string) tea.Cmd {
 
 func (m *OS) applyInboxMarked(msg InboxMarkedMsg) {
 	if msg.Err != nil {
+		if msg.Action == "snooze" {
+			delete(m.Inbox.ck.closing, msg.ID)
+		}
 		m.ShowNotification(inboxMarkFailWords(msg.Action)+": "+inboxActErr(msg.Err, m.AttachedHost), "error", m.Settings.NotificationDuration*2)
 		if msg.Action == "unread" {
 			m.settleInboxUnreadAsk(msg.Window, "")
@@ -454,6 +462,7 @@ func (m *OS) InboxToggleSnoozed() (tea.Cmd, bool) {
 		return nil, true
 	}
 	life.ShowSnoozed = !life.ShowSnoozed
+	m.cockpitTouchRows()
 	m.clampInboxSelection()
 	return nil, true
 }

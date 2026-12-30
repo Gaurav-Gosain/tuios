@@ -399,8 +399,11 @@ func (m *OS) applyInboxResponded(msg InboxRespondedMsg) tea.Cmd {
 	default:
 		text += ". The agent is " + sidebarStateWords(msg.Res.State)
 	}
-	m.Inbox.approvals.question = inboxQuestionView{}
+	m.Inbox.approvals.question = inboxQuestionView{answeredID: p.Peek.PromptID}
 	m.Inbox.Peek = nil
+	if msg.Res.SettledBy != "gone" {
+		m.cockpitPaneAnswered(p.Item)
+	}
 	m.ShowNotification(text, "info", m.Settings.NotificationDuration)
 	if directMenu(p.Peek) || msg.Res.SettledBy == "prompt" {
 		return m.InboxQuestionFetch()

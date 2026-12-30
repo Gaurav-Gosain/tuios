@@ -273,6 +273,10 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 	l := m.cockpitLook()
 	now := time.Now()
 	m.cockpitRows()
+	if m.cockpitNeedsChoice() {
+		ck.region = ckRegionList
+		st.threads.open = false
+	}
 	st.agents.inFrame = true
 	defer func() { st.agents.inFrame = false }()
 	key := ckFrameKey{
@@ -303,6 +307,7 @@ func (m *OS) renderCockpit() (string, int, int, int) {
 	ck.canvas = ck.canvas.reset(w, h, l.canvas)
 	ck.canvasTop = top
 	c := ck.canvas
+	clear(ck.hits)
 	ck.hits = ck.hits[:0]
 	ck.code = ckCodeView{}
 	ck.fleetW = 0
@@ -352,6 +357,7 @@ func (m *OS) drawCockpitUnderSheet(c *ckCanvas, l ckLook, top int, now time.Time
 			copy(c.buf.Row(y), ck.spawnBg[y])
 		}
 	}
+	clear(ck.hits)
 	ck.hits = ck.hits[:0]
 	ck.code = ckCodeView{}
 	m.drawSpawnSheet(c, l, top)
@@ -1146,9 +1152,9 @@ func (m *OS) drawFleetRow(c *ckCanvas, l ckLook, r ckRow, cursor, hover bool, x,
 		if marked {
 			c.text(x+1, y, 0, ckSeg{t: l.g(ckGlyphMarked), fg: pal.AccentBright, attrs: ckBold})
 		}
-		ck.hits = append(ck.hits, ckHit{x0: x + 1, y0: top + y, x1: x + 2, y1: top + y + 1, kind: ckHitMark, key: r.key})
+		ck.hits = append(ck.hits, ckHit{x0: x + 1, y0: top + y, x1: x + 2, y1: top + y + 1, kind: ckHitMark, key: r.key, batch: r.batch})
 	}
-	ck.hits = append(ck.hits, ckHit{x0: x, y0: top + y, x1: x + w, y1: top + y + r.lines, kind: ckHitRow, key: r.key})
+	ck.hits = append(ck.hits, ckHit{x0: x, y0: top + y, x1: x + w, y1: top + y + r.lines, kind: ckHitRow, key: r.key, batch: r.batch})
 	if r.group == ckEnded && !ck.board {
 		nameX := x + 5
 		activityX := nameX + min(13, max(6, (w-8)/3))
@@ -1934,7 +1940,7 @@ func (m *OS) drawCockpitStrip(c *ckCanvas, l ckLook, y, top int) int {
 		x0 := x
 		x = c.text(x, y, 0, chip...)
 		c.mark(pal, x0, y, x-x0, 1, chromekit.RowState{Cursor: r.key == sel.key, Focused: true})
-		ck.hits = append(ck.hits, ckHit{x0: x0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitRow, key: r.key})
+		ck.hits = append(ck.hits, ckHit{x0: x0, y0: top + y, x1: x, y1: top + y + 1, kind: ckHitRow, key: r.key, batch: r.batch})
 		if art != nil {
 			cx := x + 1
 			x = c.text(cx, y, 0, art...)
@@ -2047,10 +2053,19 @@ func (m *OS) drawCockpitEmpty(c *ckCanvas, l ckLook, y0, y1, top int, lines []st
 	}
 }
 
+func (m *OS) cockpitNeedsChoice() bool {
+	ck := &m.Inbox.ck
+	return ck.key == "" && ck.stay.row != "" && len(ck.rows) > 0 && m.CockpitTop() == CockpitBase
+}
+
 func (m *OS) drawCockpitHints(c *ckCanvas, l ckLook, y int, now time.Time) {
 	pal := l.pal
 	if st := &m.Inbox; st.selectEditing && st.ck.anchors["search"].w <= 3 {
 		m.drawSearchInput(c, 2, y, c.w-4, pal)
+		return
+	}
+	if m.cockpitNeedsChoice() {
+		c.text(2, y, c.w-2, ckSeg{t: "Choose a row.", fg: pal.Fg, attrs: ckBold})
 		return
 	}
 	hints := m.cockpitLayoutHints()
@@ -3222,7 +3237,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 		headerEnd = c.textR(x+w-2, ty, ckSeg{t: key, fg: pal.AccentBright, attrs: ckBold}, ckSeg{t: " dismiss ", fg: pal.FgMute},
 			ckSeg{t: " " + cross + " ", fg: pal.Fg, bg: l.cursor, attrs: ckBold})
 		c.mark(pal, x+w-5, ty, 3, 1, ckOn)
-		st.ck.hits = append(st.ck.hits, ckHit{x0: headerEnd, y0: top + ty, x1: x + w - 2, y1: top + ty + 1, kind: ckHitAction, action: "dismiss"})
+		st.ck.hits = append(st.ck.hits, ckHit{x0: headerEnd, y0: top + ty, x1: x + w - 2, y1: top + ty + 1, kind: ckHitAction, action: "dismiss", key: r.key, batch: r.batch})
 	}
 	tx := c.text(x+3, ty, headerEnd-1, ckSeg{t: g + " ", fg: gInk}, ckSeg{t: title, fg: pal.Fg, attrs: ckBold})
 	if room := headerEnd - tx - 4; room >= 3 {
@@ -3326,7 +3341,7 @@ func (m *OS) drawItemCard(c *ckCanvas, l ckLook, r ckRow, x, w, y0, y1, top int,
 			bx = c.text(bx, yy+1, x+w-2, ckSeg{t: " " + b.key + " ", fg: chromekit.Readable(keyInk, keyBg), bg: keyBg, attrs: ckBold},
 				ckSeg{t: " " + b.label + " ", fg: chromekit.Readable(labelInk, labelBg), bg: labelBg})
 			c.mark(pal, x0, yy+1, bx-x0, 1, ckOn)
-			st.ck.hits = append(st.ck.hits, ckHit{x0: x0, y0: top + yy + 1, x1: bx, y1: top + yy + 2, kind: ckHitAction, action: b.action})
+			st.ck.hits = append(st.ck.hits, ckHit{x0: x0, y0: top + yy + 1, x1: bx, y1: top + yy + 2, kind: ckHitAction, action: b.action, key: r.key, batch: r.batch})
 			bx += 2
 		}
 	}
