@@ -1,7 +1,4 @@
-# Keeps the README's contributors mosaic current. The job redraws
-# assets/contributors.svg with scripts/contributors.sh and, when it changes,
-# opens or updates a pull request from the chore/contributors branch. It never
-# pushes to main.
+# Commit the contributors picture to main only when it changes.
 name: contributors
 
 on:
@@ -12,7 +9,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 concurrency:
   group: ${{ github.workflow }}
@@ -24,9 +20,10 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      BRANCH: chore/contributors
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
 
       - uses: ./.github/actions/setup-go
         with:
@@ -36,10 +33,10 @@ jobs:
       - name: Redraw the mosaic
         run: ./scripts/contributors.sh "${GITHUB_REPOSITORY}"
 
-      - name: Open or update the pull request
+      - name: Commit the picture to main
         run: |
           if git diff --quiet -- assets/contributors.svg; then
-            echo "contributors unchanged"
+            echo "The picture has not changed."
             exit 0
           fi
-          ./scripts/contributors-pr.sh "$BRANCH"
+          ./scripts/contributors-commit.sh
