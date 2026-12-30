@@ -57,12 +57,17 @@ pinned() {
 	go mod edit -json | jq -r --arg m "$1" '.Require[]? | select(.Path == $m) | .Version'
 }
 
+used_modules=
+
 # imported reports whether a package of tuios imports module. A library that
 # tuios does not import yet has nothing to pin: go mod tidy would drop the
 # requirement. It joins go.work so CI tests it, and gets its pin with the
 # first change that imports it.
 imported() {
-	go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | grep -qxF "$1"
+	if [[ -z $used_modules ]]; then
+		used_modules=$(go list -buildvcs=false -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u)
+	fi
+	grep -qxF "$1" <<<"$used_modules"
 }
 
 # replaced prints the version go.work replaces module at, and the folder.
