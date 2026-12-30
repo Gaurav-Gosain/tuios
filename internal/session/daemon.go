@@ -188,7 +188,7 @@ type Daemon struct {
 	protoTurns    protocolTurns
 	acpVersion    atomic.Int32
 	toolBin       func() (string, error)
-	paneJob       *paneJob
+	paneJob       atomic.Pointer[paneJob]
 
 	stash         *stashStore
 	transfers     *transferManager
@@ -1569,8 +1569,9 @@ func (d *Daemon) Run() error {
 	LogBasic("Daemon %s starting (pid %d, log level %s)", d.version, os.Getpid(), GetDebugLevel())
 
 	protectDaemon()
-	d.paneJob = holdChildrenInJob()
-	if d.paneJob != nil && d.paneJob.works {
+	job := holdChildrenInJob()
+	d.paneJob.Store(job)
+	if job != nil && job.works {
 		d.manager.grants.keepClosedLimits()
 	}
 	if err := d.Start(); err != nil {

@@ -153,7 +153,7 @@ func (d *Daemon) connFromPane(cs *connState) bool {
 	if paneIsBound(cs) {
 		return true
 	}
-	if j := d.paneJob; j != nil && !cs.viaLink && isLocalSocket(cs.conn) {
+	if j := d.paneJob.Load(); j != nil && !cs.viaLink && isLocalSocket(cs.conn) {
 		return j.fromPane(cs.conn)
 	}
 	if cs.peerPID <= 0 {

@@ -750,7 +750,7 @@ func TestAnOldTokenRefusalSaysWhatToDo(t *testing.T) {
 func TestACallerWithoutAPidKeepsTheDefault(t *testing.T) {
 	d, sp, a1, _, _ := scopeFixture(t)
 	d.setApprovalPeer(nil)
-	d.paneJob = &paneJob{pidOf: func(net.Conn) int { return 1 }, member: func(int) (bool, bool) { return false, false }}
+	d.paneJob.Store(&paneJob{pidOf: func(net.Conn) int { return 1 }, member: func(int) (bool, bool) { return false, false }})
 	c, cs := dialPlaced(t, d, sp)
 	result(t, callP(c, t, "capture-pane", map[string]any{"session": "a", "window": a1}))
 	if d.mayActAsHuman(cs) {
@@ -771,7 +771,7 @@ func TestACallerInSomePaneHoldsWhatEveryPaneHolds(t *testing.T) {
 	d, sp, a1, a2, b1 := scopeFixture(t)
 	d.setApprovalPeer(nil)
 	d.manager.grants.keepClosedLimits()
-	d.paneJob = &paneJob{pidOf: func(net.Conn) int { return 1 }, member: func(int) (bool, bool) { return true, true }, works: true}
+	d.paneJob.Store(&paneJob{pidOf: func(net.Conn) int { return 1 }, member: func(int) (bool, bool) { return true, true }, works: true})
 	c, cs := dialPlaced(t, d, sp)
 	holds := func(when string, want Grants) {
 		t.Helper()

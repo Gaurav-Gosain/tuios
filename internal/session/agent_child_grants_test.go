@@ -299,7 +299,10 @@ func TestARefusalSaysWhereEachGrantCameFrom(t *testing.T) {
 		})
 	}
 	set := func(by string) {
-		if !d.setGrantsLocked(sess, worker, &limits, by) {
+		d.birthMu.Lock()
+		given := d.setGrantsLocked(sess, worker, &limits, by)
+		d.birthMu.Unlock()
+		if !given {
 			t.Fatal("not set")
 		}
 	}

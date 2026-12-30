@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -147,6 +148,9 @@ func TestAModeSetInTheSessionOnlyNarrowsTheChild(t *testing.T) {
 		}
 	}
 	turn("never", "danger-full-access")
+	if _, _, err := sess.ApplyAgentReport(a1, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "codex"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := sess.JoinAgentTranscriptAs(a1, "codex", "codex-rollout", path, true); err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +332,7 @@ func TestWhoOpenedAPaneDecidesWhatStartsThere(t *testing.T) {
 		sp   string
 		sess *Session
 		id   string
-		at   *string
+		at   *atomic.Pointer[string]
 	}
 	shell := func(p *pane, byAgent bool) {
 		p.id = opensPane(p.t, p.sp, byAgent, "claude", "new-window", map[string]any{"session": "a", "focus": false})
@@ -363,7 +367,8 @@ func TestWhoOpenedAPaneDecidesWhatStartsThere(t *testing.T) {
 		}},
 		{name: "a shell opened from that shell", open: func(p *pane, byAgent bool) {
 			shell(p, byAgent)
-			*p.at = p.id
+			at := p.id
+			p.at.Store(&at)
 			p.id = opensPane(p.t, p.sp, true, "pane", "new-window", map[string]any{"session": "a", "focus": false})
 		}},
 		{name: "a shell after a client sync", open: shell, then: func(p *pane) {
@@ -377,11 +382,11 @@ func TestWhoOpenedAPaneDecidesWhatStartsThere(t *testing.T) {
 		{name: "a shell after a restore", open: shell, then: restore},
 		{name: "an agent after a restore", open: agent, then: restore},
 		{name: "an agent with a named parent after a restore", then: restore, open: func(p *pane, byAgent bool) {
-			if _, _, err := p.sess.ApplyAgentReport(*p.at, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "claude-code"}); err != nil {
+			if _, _, err := p.sess.ApplyAgentReport(*p.at.Load(), AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "claude-code"}); err != nil {
 				p.t.Fatal(err)
 			}
 			p.id = opensPane(p.t, p.sp, byAgent, "claude", "start-agent", map[string]any{
-				"session": "a", "agent": "claude", "parent": *p.at, "env": map[string]any{"PATH": fakeAgentBin(p.t)}, "ready_timeout": 200,
+				"session": "a", "agent": "claude", "parent": *p.at.Load(), "env": map[string]any{"PATH": fakeAgentBin(p.t)}, "ready_timeout": 200,
 			})
 		}},
 		{name: "an agent resumed after a restore", open: agent, held: true, then: func(p *pane) {
@@ -392,13 +397,16 @@ func TestWhoOpenedAPaneDecidesWhatStartsThere(t *testing.T) {
 		for _, byAgent := range []bool{false, true} {
 			t.Run(way.name+map[bool]string{false: " of the person", true: " of an agent"}[byAgent], func(t *testing.T) {
 				d, sp, sess, a1 := childModeFixture(t)
-				p := &pane{t: t, d: d, sp: sp, sess: sess, at: &a1}
-				d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), a1 })
+				var at atomic.Pointer[string]
+				at.Store(&a1)
+				p := &pane{t: t, d: d, sp: sp, sess: sess, at: &at}
+				d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), *at.Load() })
 				way.open(p, byAgent)
 				if way.then != nil {
 					way.then(p)
 				}
-				a1 = p.id
+				now := p.id
+				at.Store(&now)
 				command, refusal := startsChild(t, sp, []string{"claude --dangerously-skip-permissions"}, "codex --yolo")
 				if held := refusal != ""; held != (byAgent || way.held) {
 					t.Errorf("a wide agent there got %q and refusal %q, want a refusal: %v", command, refusal, !held)

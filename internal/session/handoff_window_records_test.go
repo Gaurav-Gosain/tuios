@@ -13,7 +13,19 @@ func upgradeWindowRecords(t *testing.T, d *Daemon) {
 	var out, in handoffDaemon
 	d.handoffWindowRecords(&out)
 	roundTripJSON(t, out, &in)
-	d.childWaits, d.protoTurns, d.leadMail, d.replyHistory = childWaitTable{clock: d.clock}, protocolTurns{}, nil, replyHistory{}
+	d.childWaits.mu.Lock()
+	d.childWaits.waits = nil
+	d.childWaits.count.Store(0)
+	d.childWaits.mu.Unlock()
+	d.protoTurns.mu.Lock()
+	d.protoTurns.panes = nil
+	d.protoTurns.mu.Unlock()
+	d.leadMailMu.Lock()
+	d.leadMail = nil
+	d.leadMailMu.Unlock()
+	d.replyHistory.mu.Lock()
+	d.replyHistory.targets, d.replyHistory.order, d.replyHistory.bytes = nil, nil, 0
+	d.replyHistory.mu.Unlock()
 	d.restoreWindowRecords(in)
 }
 

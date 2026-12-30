@@ -15,12 +15,12 @@ type countedProbeLink struct {
 	silentResumer
 	starts   []time.Time
 	activity atomic.Uint64
-	reply    bool
+	reply    atomic.Bool
 }
 
 func (f *countedProbeLink) OpenStream(ctx context.Context, info StreamOpen) (io.ReadWriteCloser, error) {
 	f.starts = append(f.starts, time.Now())
-	if !f.reply {
+	if !f.reply.Load() {
 		return f.silentResumer.OpenStream(ctx, info)
 	}
 	c, peer := net.Pipe()
@@ -126,7 +126,7 @@ func TestViewProbeLateReply(t *testing.T) {
 		m.Probe("far")
 		time.Sleep(DefaultHeartbeatTimeout)
 		synctest.Wait()
-		f.reply = true
+		f.reply.Store(true)
 		time.Sleep(heartbeatRetry + 400*time.Millisecond)
 		synctest.Wait()
 		close(f.done)

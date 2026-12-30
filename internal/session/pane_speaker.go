@@ -72,7 +72,7 @@ func (d *Daemon) placePeer(cs *connState) caller {
 		cs.panePlaced.Store(&window)
 		return d.openPaneCaller(window, "pid")
 	}
-	if j := d.paneJob; j != nil && !cs.viaLink && isLocalSocket(cs.conn) {
+	if j := d.paneJob.Load(); j != nil && !cs.viaLink && isLocalSocket(cs.conn) {
 		return caller{kind: callerSomePane, via: "pid"}
 	}
 	if d.pluginOfPeer(cs) != nil || d.hookOfPeer(cs) || d.inExecGroup(cs.peerPID) {

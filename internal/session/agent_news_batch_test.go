@@ -1,7 +1,9 @@
 package session
 
 import (
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -115,7 +117,13 @@ func TestNewsLateTimerLeavesNextBatchAlone(t *testing.T) {
 		lead := newsLead{ref: PaneRef{Window: "lead"}}
 		release := make(chan struct{})
 		first := true
+		var mu sync.Mutex
 		var delivered []string
+		told := func() []string {
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Clone(delivered)
+		}
 		table.tell = func(l newsLead, alarm uint64) {
 			if first {
 				first = false
@@ -123,7 +131,9 @@ func TestNewsLateTimerLeavesNextBatchAlone(t *testing.T) {
 			}
 			b, _ := table.take(l.key(), alarm)
 			if b != nil {
+				mu.Lock()
 				delivered = append(delivered, b.news[0].window)
+				mu.Unlock()
 			}
 		}
 		table.add(lead, time.Now(), nil, childNews{window: "a", finished: true})
@@ -134,13 +144,13 @@ func TestNewsLateTimerLeavesNextBatchAlone(t *testing.T) {
 		table.add(lead, time.Now(), nil, childNews{window: "b", finished: true})
 		close(release)
 		synctest.Wait()
-		if len(delivered) != 1 || delivered[0] != "a" {
-			t.Errorf("old timer took a new batch: %v", delivered)
+		if got := told(); len(got) != 1 || got[0] != "a" {
+			t.Errorf("old timer took a new batch: %v", got)
 		}
 		time.Sleep(time.Minute + time.Second)
 		synctest.Wait()
-		if len(delivered) != 2 || delivered[1] != "b" {
-			t.Errorf("missing second batch: %v", delivered)
+		if got := told(); len(got) != 2 || got[1] != "b" {
+			t.Errorf("missing second batch: %v", got)
 		}
 	})
 }

@@ -38,7 +38,7 @@ func TestAPaneOnWindowsIsNotThePerson(t *testing.T) {
 	t.Cleanup(func() { _ = server.Close() })
 
 	const paneProc, personProc, goneProc = 4101, 4102, 4103
-	d.paneJob = &paneJob{
+	d.paneJob.Store(&paneJob{
 		member: func(pid int) (bool, bool) {
 			switch pid {
 			case paneProc:
@@ -48,7 +48,7 @@ func TestAPaneOnWindowsIsNotThePerson(t *testing.T) {
 			}
 			return false, false
 		},
-	}
+	})
 	cases := []struct {
 		name   string
 		pid    int
@@ -61,7 +61,7 @@ func TestAPaneOnWindowsIsNotThePerson(t *testing.T) {
 		{"the daemon's own process", os.Getpid(), true},
 	}
 	for _, c := range cases {
-		d.paneJob.pidOf = func(net.Conn) int { return c.pid }
+		d.paneJob.Load().pidOf = func(net.Conn) int { return c.pid }
 		cs := &connState{conn: server, clientID: "job-" + c.name, done: make(chan struct{})}
 		if got := d.mayActAsHuman(cs); got != c.person {
 			t.Errorf("ASSERTION: %s: may act as the person = %v, want %v", c.name, got, c.person)
@@ -72,7 +72,7 @@ func TestAPaneOnWindowsIsNotThePerson(t *testing.T) {
 		}
 	}
 
-	d.paneJob.pidOf = func(net.Conn) int { return 0 }
+	d.paneJob.Load().pidOf = func(net.Conn) int { return 0 }
 	link := &connState{conn: server, clientID: "vouched-link", done: make(chan struct{}), viaLink: true, linkHuman: true}
 	if !d.mayActAsHuman(link) {
 		t.Errorf("a link stream the hub vouched for is no longer the person")
