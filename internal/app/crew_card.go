@@ -37,10 +37,17 @@ func (p *crewPen) headCard(i int, ids []int, x, y, w, h int, kind crewHead) {
 	}
 	if h >= 5 {
 		t, ink := p.saying(n)
-		p.text(left, y+1, right, ckTrunc(t, w-4), ink)
+		first, second, tone := t, "", p.l.pal.FgMute
 		if lines == 2 {
-			p.text(left, y+2, inner, ckTrunc(p.second(n), inner-left), p.l.pal.FgMute)
+			second = p.second(n)
+			if lead && (n.class == crewWorks || n.e.State == "done") {
+				if wrapped := crewWrap(t, w-4, 2); len(wrapped) == 2 {
+					first, second, tone = wrapped[0], wrapped[1], ink
+				}
+			}
+			p.text(left, y+2, inner, ckTrunc(second, inner-left), tone)
 		}
+		p.text(left, y+1, right, ckTrunc(first, w-4), ink)
 	}
 	placeY, placeW := y+h-2, w-4
 	switch {

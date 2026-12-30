@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
@@ -41,11 +42,12 @@ const (
 	crewStrokeWork
 	crewStrokeWait
 	crewStrokeStop
+	crewStrokeUnknown
 )
 
 var (
-	crewStrokesASCII = [...]string{"-", "=", "!", "x"}
-	crewStrokesPlain = [...]string{"─", "━", "╍", "┅"}
+	crewStrokesASCII = [...]string{"-", "=", "!", "x", "."}
+	crewStrokesPlain = [...]string{"─", "━", "╍", "┅", "┈"}
 )
 
 type crewPoint struct{ x, y int }
@@ -295,7 +297,7 @@ func (p *crewPen) strokeGlyph(stroke, mask uint8) string {
 		return crewBox[mask&15]
 	case p.l.ascii:
 		return crewStrokesASCII[stroke]
-	case noColor(p.l.pal.Attention) || theme.ColorProfile() <= colorprofile.ASCII:
+	case stroke == crewStrokeUnknown || noColor(p.l.pal.Attention) || theme.ColorProfile() <= colorprofile.ASCII:
 		return crewStrokesPlain[stroke]
 	}
 	return "━"
@@ -395,15 +397,24 @@ func (p *crewPen) heading(x, y, w int, title, right string) {
 
 func (p *crewPen) counts(x, y, limit, gap int, ids []int) int {
 	n := p.mod.counts(ids)
+	for _, i := range ids {
+		if a := &p.mod.nodes[i]; a.class == crewQuiet && a.e.State == "done" {
+			n[crewQuiet]--
+			n[crewReview]++
+		}
+	}
 	l := p.l
 	for _, k := range [...]struct {
 		n     int
 		state string
-	}{{n[crewNeeds], "needs_input"}, {n[crewStopped], "errored"}, {n[crewWorks], "working"}, {n[crewReview], "done"}, {n[crewQuiet], "idle"}} {
+	}{{n[crewNeeds], "needs_input"}, {n[crewStopped], "errored"}, {n[crewWorks], "working"}, {n[crewUnknown], "unknown"}, {n[crewReview], "done"}, {n[crewQuiet], "idle"}} {
 		if k.n == 0 {
 			continue
 		}
 		g, ink := l.ckMark(k.state, false)
+		if k.state == "unknown" {
+			g = l.ckStateMark(k.state, ckGlyph{"┈", "┈", "."})
+		}
 		segs := []ckSeg{{t: g + " ", fg: ink}, {t: strconv.Itoa(k.n), fg: l.pal.Fg, attrs: ckBold}}
 		if x+ckWidth(segs...) > limit {
 			break
@@ -588,7 +599,12 @@ func (p *crewPen) titleLine(n *crewNode, x, y, w int) int {
 
 func (p *crewPen) saying(n *crewNode) (string, color.Color) {
 	pal := &p.l.pal
+	if n.e.State == "done" && n.last != "" {
+		return n.last, pal.Fg
+	}
 	switch n.class {
+	case crewUnknown:
+		return p.stateWords(n), pal.FgMute
 	case crewNeeds:
 		if n.last != "" {
 			return n.last, pal.Attention
@@ -607,7 +623,26 @@ func (p *crewPen) saying(n *crewNode) (string, color.Color) {
 	return p.stateWords(n), pal.FgMute
 }
 
+func helperSummary(e sidebarAgentEntry, names bool) string {
+	count := max(e.Subagents, len(e.Children))
+	if count == 0 {
+		return ""
+	}
+	label := plural.Count(count, "helper")
+	if names && len(e.Children) > 0 {
+		var list []string
+		for _, c := range e.Children {
+			list = append(list, firstNonEmptyStr(printableTitle(c.Type), subagentName(c)))
+		}
+		label += "  " + strings.Join(list, ", ")
+	}
+	return label
+}
+
 func (p *crewPen) second(n *crewNode) string {
+	if label := helperSummary(n.e, false); label != "" {
+		return label
+	}
 	first, _ := p.saying(n)
 	for _, t := range []string{n.last, n.work} {
 		if t != "" && t != first {
@@ -631,8 +666,9 @@ func (p *crewPen) stateWords(n *crewNode) string {
 		if !n.e.DoneSeen {
 			return "to review"
 		}
+		return "done"
 	case "unknown":
-		return "state unknown"
+		return "No output"
 	}
 	return "idle"
 }

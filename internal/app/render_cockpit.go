@@ -523,9 +523,27 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		ck.anchors = map[string]ckAnchor{}
 	}
 	var counts [ckGroups]int
-	if ck.board {
+	done, silent := 0, 0
+	switch {
+	case ck.mp.on && ck.mp.model != nil:
+		for i := range ck.mp.model.nodes {
+			n := &ck.mp.model.nodes[i]
+			group := n.row.group
+			if n.class == crewUnknown && (group == ckIdle || group == ckSettled) {
+				silent++
+				continue
+			}
+			if n.e.State == "done" {
+				done++
+				if group == ckIdle || group == ckSettled {
+					continue
+				}
+			}
+			counts[group]++
+		}
+	case ck.board:
 		counts = m.ckAgentCounts()
-	} else {
+	default:
 		counts = ck.groupN
 	}
 	type cnt struct {
@@ -541,6 +559,8 @@ func (m *OS) drawCockpitHeader(c *ckCanvas, l ckLook, y, top int) {
 		{l.ckStateMark("needs_input", ckGlyphNeeds), pal.FgDim, counts[ckThere], "on " + where, ckThere},
 		{l.ckStateMark("working", ckGlyphWorking), pal.Busy, counts[ckWorking], "working", ckWorking},
 		{l.ckStateMark("done", ckGlyphReview), pal.Success, counts[ckReview], "to review", ckReview},
+		{l.ckStateMark("done", ckGlyphReview), pal.Success, done, "done", ckGroups},
+		{l.ckStateMark("unknown", ckGlyph{"┈", "┈", "."}), pal.FgMute, silent, "without output", ckGroups},
 		{l.ckStateMark("idle", ckGlyphIdle), pal.FgMute, counts[ckIdle] + counts[ckSettled], "idle", ckIdle},
 	}
 	left, right, gap := 2, c.w-2, 3
@@ -1586,6 +1606,9 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 	case e.Reason == session.AgentReasonSilent:
 		return "", silentNote(e.StateAt, time.Now()), pal.Warn, right
 	case e.State == "working":
+		if r.inline && (len(e.Children) > 0 || e.Subagents > 0) {
+			return helperSummary(e, true), printableTitle(e.Message), ink, right
+		}
 		if now := ckMeta(e, "now"); now != "" {
 			if tool, target, ok := strings.Cut(toolLineLabel(now), ": "); ok {
 				return tool, ckRelTarget(m.ckAgentRoot(e), tool, target), ink, right

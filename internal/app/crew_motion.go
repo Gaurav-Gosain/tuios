@@ -50,6 +50,14 @@ func (m *OS) crewPulse(h *crewHost, events []session.CrewEvent) {
 		if !crewEventTold(e) || at-e.At > int64(crewPulseFresh) || len(mp.pulses) >= crewPulseMost {
 			continue
 		}
+		if e.Kind == "mail" && e.FromHost != "" {
+			if mp.model == nil {
+				continue
+			}
+			if _, i := mp.model.linkedSender(e); i < 0 {
+				continue
+			}
+		}
 		mp.pulses = append(mp.pulses, crewPulse{from: crewEnd(e.From), to: crewEnd(e.To), kind: e.Kind, at: start})
 		start = start.Add(crewPulseGap)
 	}

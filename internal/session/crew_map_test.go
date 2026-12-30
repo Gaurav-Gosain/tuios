@@ -382,3 +382,38 @@ func TestCrewKeepsStateChanges(t *testing.T) {
 		t.Fatalf("ASSERTION: an ended agent keeps the marks %v", got)
 	}
 }
+
+func TestCrewFixLinkedMail(t *testing.T) {
+	b := agentBus{boxes: map[string]*agentMailbox{"s": {msgs: []*AgentMessage{
+		{Origin: AgentOriginLink, OriginLink: "west", OriginPane: "sky", FromLabel: "elsewhere", To: "motion"},
+		{Origin: AgentOriginLink, OriginLink: "west", FromLabel: "sky", To: "motion"},
+		{Origin: AgentOriginLink, OriginLink: "west", From: AgentInboxHuman, To: "motion"},
+		{Origin: AgentOriginLink, OriginHost: "west", OriginPane: "sky", To: "motion"},
+	}}}}
+	events := b.crewMail("s", "", nil)
+	for i, e := range events {
+		if e.FromHost != "west" || e.FromPane != (i == 0) || i == 0 && e.From != "sky" || i > 0 && e.From != "" {
+			t.Errorf("sender %d %+v", i, e)
+		}
+	}
+}
+
+func TestCrewFixBriefTitle(t *testing.T) {
+	const plain = "Read the design and check the first frame."
+	for prompt, want := range map[string]string{
+		plain:                                  plain,
+		"Read /home/user/README.txt carefully": "Read /home/user/README.txt carefully",
+		`Read "/home/user/briefs/gh-1222/burn/day1229/v141-inbox.md" and do it in this checkout.`: "Inbox",
+		`Read "/home/user/briefs/trace the_spiral.md" and do it.`:                                 "Trace the spiral",
+		`Read "/home/user/briefs/part-of-a-na`:                                                    "Read the brief",
+	} {
+		if got := CrewTaskTitle(prompt); got != want {
+			t.Errorf("%q gives %q, want %q", prompt, got, want)
+		}
+	}
+	var trail crewTrail
+	trail.add("prompt", "lead", "worker", "Read /home/"+strings.Repeat("dir/", 32)+"trace-the-spiral.md")
+	if got := trail.snapshot()[0].Title; got != "Trace the spiral" {
+		t.Errorf("truncated before the filename %q", got)
+	}
+}

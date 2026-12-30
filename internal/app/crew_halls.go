@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	hallMin  = 28
-	hallMost = 46
+	hallMin     = 28
+	hallLeadEnd = 112
 )
 
 type crewColumn struct {
@@ -133,12 +133,11 @@ func (p *crewPen) hallWindow(cols []crewColumn, room int) (first, last, w int) {
 		}
 	}
 	mp.hallAt = first
-	for w = least; (w < hallMost || last-first < len(cols)) && hallWidth(cols[first:last], w+1) <= room; w++ {
-	}
+	w = max(least, (room-hallWidth(cols[first:last], 0))/(last-first))
 	return first, last, w
 }
 
-func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
+func (p *crewPen) hallTop(y0 int, tall, mail bool) (y int, lead, you crewPoint) {
 	mp := &p.m.Inbox.ck.mp
 	at := p.mod.lead
 	ink, rank := p.lineStyle(p.onWay[at])
@@ -150,12 +149,17 @@ func (p *crewPen) hallTop(y0 int, tall bool) (y int, lead, you crewPoint) {
 			p.mails(2+yw+4, y0, p.w-2-(2+yw+4), h, 1)
 			return y0 + h, you, you
 		}
-		lw := min(66, p.w-2-lx)
+		lw := p.w - 2 - lx
+		if mail || p.w-hallLeadEnd >= 56 {
+			lw = hallLeadEnd - lx
+		}
 		leg := []crewPoint{{2 + yw - 1, y0 + 1}, {lx, y0 + 1}}
 		p.path(0, rank, ink, leg...)
 		mp.routes[at] = leg
 		p.headCard(at, p.leads(), lx, y0, lw, lh, headHall)
-		p.mails(lx+lw+4, y0, p.w-2-(lx+lw+4), lh, 1)
+		if !mail && p.w-hallLeadEnd >= 56 {
+			p.mails(hallLeadEnd+4, y0, p.w-hallLeadEnd-6, lh, 1)
+		}
 		return y0 + max(h, lh), crewPoint{lx + lw/2, y0 + lh - 1}, you
 	}
 	wait := p.waiting()
@@ -191,11 +195,24 @@ func (p *crewPen) drawHalls(y0, y1 int) {
 	mod := p.mod
 	mp.cols = mp.columns()
 	tall := p.w >= 120 && y1-y0 >= 34
-	y, lead, you := p.hallTop(y0, tall)
+	room := p.w - 4
+	var mail []crewLine
+	if tall && mod.lead >= 0 && p.w-hallLeadEnd >= 36 && hallWidth(mp.cols, hallMin) <= hallLeadEnd-2 {
+		for _, e := range mod.events {
+			if e.kind == "mail" && (e.linked || e.a >= 0 && e.b >= 0 && mod.nodes[e.a].e.Host != mod.nodes[e.b].e.Host) {
+				mail = append(mail, e)
+			}
+		}
+		if len(mail) > 0 {
+			room = hallLeadEnd - 2
+			p.mailList(mail, "Mail between machines", hallLeadEnd+4, y0, p.w-hallLeadEnd-6, y1-y0, 3)
+		}
+	}
+	y, lead, you := p.hallTop(y0, tall, len(mail) > 0)
 	if len(mp.cols) == 0 {
 		return
 	}
-	first, last, w := p.hallWindow(mp.cols, p.w-4)
+	first, last, w := p.hallWindow(mp.cols, room)
 	mp.hallTo = last
 	aside := first > 0 || last < len(mp.cols)
 	if aside {
@@ -221,7 +238,7 @@ func (p *crewPen) drawHalls(y0, y1 int) {
 			b++
 		}
 		hw := hallWidth(mp.cols[a:b], w)
-		if slack := p.w - 2 - x - hw; b == last && slack < b-a+2 {
+		if slack := room + 2 - x - hw; b == last && slack < b-a+2 {
 			hw += slack
 		}
 		cx, end := x+2, y+2

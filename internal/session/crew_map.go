@@ -63,6 +63,7 @@ type CrewEvent struct {
 	Title    string `json:"title,omitempty"`
 	TaskID   string `json:"task_id,omitempty"`
 	FromHost string `json:"from_host,omitempty"`
+	FromPane bool   `json:"from_pane,omitempty"`
 	ToHost   string `json:"to_host,omitempty"`
 
 	sessionID string
@@ -95,6 +96,9 @@ func (r *crewTrail) add(kind, from, to, title string) {
 func (r *crewTrail) push(e CrewEvent) {
 	if e.At == 0 {
 		e.At = time.Now().UnixNano()
+	}
+	if e.Kind == "prompt" {
+		e.Title = CrewTaskTitle(e.Title)
 	}
 	e.Title = attentionText(e.Title, 96)
 	r.mu.Lock()
@@ -227,8 +231,18 @@ func (b *agentBus) crewMail(sid, inbox string, events []CrewEvent) []CrewEvent {
 			continue
 		}
 		e := CrewEvent{At: m.SentAt, Kind: "mail", From: m.From, To: m.To, FromHost: cmp.Or(m.OriginLink, m.OriginHost)}
-		if m.Origin == AgentOriginLink && e.From == "" {
-			e.From = m.FromLabel
+		if m.Origin == AgentOriginLink {
+			e.FromHost = cmp.Or(e.FromHost, "Another machine")
+			switch {
+			case m.Kind == agentMsgAsk:
+				e.From = cmp.Or(m.From, e.FromHost)
+			case m.OriginPane != "" && (m.OriginLink != "" || m.LeadLink == LeadLinkPinned):
+				e.From, e.FromPane = m.OriginPane, true
+			default:
+				e.From = ""
+			}
+		} else if m.ClaimedHuman {
+			e.From = "Unverified sender"
 		}
 		title := cmp.Or(m.Subject, m.Text)
 		if m.Kind == agentMsgAsk {
@@ -392,7 +406,7 @@ func (d *Daemon) crewSnapshot(cs *connState, single *Session) CrewMap {
 					a.LinkLead = &LinkLead{Machine: l.Machine, Window: l.Window, Pinned: l.Pinned}
 				}
 				if person {
-					a.Work = attentionText(cmp.Or(meta[AgentMetaPrompt], briefs[w.ID]), 96)
+					a.Work = attentionText(CrewTaskTitle(cmp.Or(meta[AgentMetaPrompt], briefs[w.ID])), 96)
 				}
 			}
 			out.Agents = append(out.Agents, a)

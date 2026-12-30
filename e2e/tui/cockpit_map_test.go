@@ -82,7 +82,7 @@ func TestCockpitMap(t *testing.T) {
 	layout(term, "the map did not start with the layout of the config", "next crew", "cores", "Straight from you")
 	saveCockpitFrames(t, term, "map-machines")
 	ckPress(t, term, "B")
-	layout(term, "B did not go to Time", "more or less time", "now", "waits for you")
+	layout(term, "B did not go to Time", "Show more history", "Show less history", "now", "waits for you")
 	saveCockpitFrames(t, term, "map-time")
 	ckPress(t, term, "B")
 	if err := term.WaitFor(mapShown, uiTimeout); err != nil {
@@ -96,7 +96,7 @@ func TestCockpitMap(t *testing.T) {
 	}
 	saveCockpitFrames(t, term, "map")
 	ckPress(t, term, "[")
-	layout(term, "[ did not go back in time at the same agent", "more or less time", "Refund-rules", "last 3 min")
+	layout(term, "[ did not go back in time at the same agent", "Show more history", "Show less history", "Refund-rules", "last 3 min")
 	header, x := findText(t, term, "Line")
 	mouseClick(t, term, x+1, header, tuitest.MouseLeft, 0)
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return mapShown(s) && selected(s, "Refund-rules") }, uiTimeout); err != nil {

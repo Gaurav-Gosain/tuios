@@ -1700,7 +1700,7 @@ type inboxShown struct {
 func inboxShownKey(it session.AttentionItem) string {
 	return strings.Join([]string{
 		it.ID, it.RequestID, it.Summary,
-		strings.Join(it.Options, ","), strings.Join(it.AlwaysScope, "\n"),
+		strings.Join(it.Options, "\x00"), strings.Join(it.AlwaysScope, "\n"),
 		it.Kind, strings.Join(it.Risk, ","), it.PlanSHA, strconv.FormatBool(it.HeldEdit),
 	}, "\x00")
 }

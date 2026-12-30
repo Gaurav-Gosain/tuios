@@ -11,12 +11,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
 var (
-	crewSpans = [...]time.Duration{5 * time.Minute, 7 * time.Minute, 10 * time.Minute, 15 * time.Minute, 20 * time.Minute, 30 * time.Minute,
+	crewSpans = [...]time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute, 7 * time.Minute, 10 * time.Minute, 15 * time.Minute, 20 * time.Minute, 30 * time.Minute,
 		45 * time.Minute, time.Hour, 90 * time.Minute, 2 * time.Hour, 3 * time.Hour, 4 * time.Hour, 6 * time.Hour, 8 * time.Hour, 12 * time.Hour, 24 * time.Hour, 48 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour}
-	crewTicks = [...]time.Duration{time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour,
+	crewTicks = [...]time.Duration{5 * time.Second, 10 * time.Second, 15 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour,
 		2 * time.Hour, 3 * time.Hour, 6 * time.Hour, 12 * time.Hour, 24 * time.Hour, 48 * time.Hour, 7 * 24 * time.Hour}
 )
 
@@ -92,9 +93,17 @@ func (p *crewPen) axis(focus, rows int) crewAxis {
 	a.tw = max(p.w-2-5-a.tx, 1)
 	early := a.now
 	if focus < len(p.mod.crews) {
-		for _, i := range p.mod.crews[focus].members {
-			if s := p.mod.nodes[i].start; s > 0 {
-				early = min(early, s)
+		for _, i := range p.mod.crews[focus].all() {
+			n := &p.mod.nodes[i]
+			began := n.start
+			if began <= 0 && len(n.states) > 0 {
+				began = n.states[0].At
+			}
+			if began <= 0 {
+				began = n.at
+			}
+			if began > 0 {
+				early = min(early, began)
 			}
 		}
 	}
@@ -105,7 +114,7 @@ func (p *crewPen) axis(focus, rows int) crewAxis {
 	}
 	at = min(max(at+mp.reach, 0), len(crewSpans)-1)
 	mp.spanAt, a.span = at, int64(crewSpans[at])
-	if mp.reach == 0 {
+	if mp.reach == 0 && a.span > int64(2*time.Minute) {
 		a.span = min(a.span, crewFit(need))
 	}
 	if per := a.span / int64(max(a.l1-a.l0, 1)); per > 0 {
@@ -115,7 +124,7 @@ func (p *crewPen) axis(focus, rows int) crewAxis {
 }
 
 func crewFit(need int64) int64 {
-	step := int64(crewSpans[0]) / 5
+	step := int64(time.Minute)
 	for _, s := range crewTicks {
 		if int64(s) <= need/8 {
 			step = int64(s)
@@ -147,9 +156,13 @@ func (p *crewPen) ticks(a *crewAxis, y int) {
 			break
 		}
 	}
-	if step >= 24*time.Hour {
+	if step < time.Minute {
+		form = "15:04:05"
+	} else if step >= 24*time.Hour {
 		form = "Jan 2"
 	}
+	span := strings.TrimSuffix(strings.TrimSuffix(units.Duration(time.Duration(a.span)), " 00s"), " 00m")
+	p.put(2, y, a.l0-1, ckSeg{t: "Time ", fg: pal.FgDim}, ckSeg{t: span, fg: pal.Fg, attrs: ckBold})
 	p.put(a.l1-2, y, 0, ckSeg{t: "now", fg: pal.Fg, attrs: ckBold})
 	_, off := p.now.Zone()
 	shift := int64(off) * int64(time.Second)
@@ -354,7 +367,7 @@ type crewStretch struct {
 
 func crewStretchClass(state string) crewClass {
 	switch c := crewClassOf(sidebarAgentEntry{State: state, DoneSeen: true}); {
-	case state == "unknown" || state == "none" || state == "":
+	case state == "none" || state == "":
 		return crewClasses
 	default:
 		return c
@@ -422,7 +435,9 @@ func (p *crewPen) known(a *crewAxis, ids []int) []crewClass {
 	}
 	for _, i := range ids {
 		for x, c := range p.beltOf(a, i) {
-			if c != crewClasses {
+			if c == crewUnknown && out[x] == crewClasses {
+				out[x] = crewUnknown
+			} else if c != crewClasses && c != crewUnknown {
 				out[x] = crewQuiet
 			}
 		}
@@ -438,6 +453,8 @@ func (p *crewPen) strokeOf(c crewClass) (uint8, color.Color) {
 		return crewStrokeStop, p.l.pal.Warn
 	case crewWorks:
 		return crewStrokeWork, p.l.pal.Busy
+	case crewUnknown:
+		return crewStrokeUnknown, p.l.pal.FgMute
 	}
 	return crewStrokeThin, p.lineInk()
 }
@@ -498,7 +515,7 @@ func (p *crewPen) timeKey(y int) {
 	}
 	turn, ink := p.l.ckMark("done", false)
 	word := func(t string) ckSeg { return ckSeg{t: " " + t + "   ", fg: pal.FgMute} }
-	segs := []ckSeg{line(crewWorks), word("works"), line(crewQuiet), word("idle"), line(crewNeeds), word("waits for you"), line(crewStopped), word("stopped"),
+	segs := []ckSeg{line(crewWorks), word("works"), line(crewQuiet), word("idle"), line(crewUnknown), word("no output"), line(crewNeeds), word("waits for you"), line(crewStopped), word("stopped"),
 		{t: p.l.g(ckGlyph{"•", "•", "*"}), fg: pal.Fg}, word("message"), {t: turn, fg: ink}, {t: " turn ended", fg: pal.FgMute}}
 	x := p.w - 2 - ckWidth(segs...)
 	if x < 30 {

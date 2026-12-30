@@ -481,11 +481,15 @@ func (p *crewPen) youCard(x, y, w, room int) int {
 }
 
 func (p *crewPen) mails(x, y, w, h, step int) {
-	if len(p.mod.events) == 0 || step == 1 && w < 50 || step > 1 && h < 3 {
+	p.mailList(p.mod.events, "Latest", x, y, w, h, step)
+}
+
+func (p *crewPen) mailList(events []crewLine, title string, x, y, w, h, step int) {
+	if len(events) == 0 || step == 1 && w < 50 || step > 1 && h < 3 {
 		return
 	}
-	p.heading(x, y, w, "Latest", "")
-	for k, e := range p.mod.events {
+	p.heading(x, y, w, title, "")
+	for k, e := range events {
 		at := y + 1 + k*step
 		if at+min(step, 2) > y+h {
 			return
@@ -590,10 +594,22 @@ func (p *crewPen) detail(x, y, w, end int) {
 		}
 		y++
 	}
+	if helpers := helperSummary(n.e, true); helpers != "" {
+		for _, line := range crewWrap(helpers, w, min(3, end-y)) {
+			p.text(x, y, x+w, line, pal.Fg)
+			y++
+		}
+		y++
+	}
+	if n.e.State == "done" {
+		text("Last words", n.last, 4, ckSeg{fg: pal.Fg})
+	}
 	if n.work != n.last {
 		text("Task", n.work, 3, ckSeg{fg: pal.Fg})
 	}
-	text("Last words", n.last, 4, ckSeg{fg: pal.FgDim})
+	if n.e.State != "done" {
+		text("Last words", n.last, 4, ckSeg{fg: pal.FgDim})
+	}
 	if n.usage != nil && y+9 <= end {
 		ids := []int{p.sel}
 		if n.measured {

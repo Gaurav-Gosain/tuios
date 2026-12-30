@@ -58,6 +58,9 @@ func (m *OS) CockpitToggleMap() tea.Cmd {
 
 func (m *OS) crewShow(on bool) {
 	ck := &m.Inbox.ck
+	if ck.mp.on != on {
+		m.clearInboxShown()
+	}
 	ck.mp.on = on
 	ck.mp.pulses, ck.mp.flash, ck.mp.boxes = nil, nil, nil
 	ck.mp.glide, ck.mp.hall, ck.mp.hallAt, ck.mp.reach = crewGlide{}, nil, 0, 0
@@ -97,6 +100,10 @@ func (m *OS) drawMap(c *ckCanvas, l ckLook, y0, y1, top int, now time.Time) {
 	layout := m.crewLayout()
 	strip := y0
 	y0 += p.floor(y0, layout != config.AgentsMapMachines)
+	question := p.questionLines(y0, y1)
+	if len(question) > 0 {
+		y1 -= len(question) + 2
+	}
 	switch layout {
 	case config.AgentsMapMachines:
 		p.drawHalls(y0, y1)
@@ -115,6 +122,9 @@ func (m *OS) drawMap(c *ckCanvas, l ckLook, y0, y1, top int, now time.Time) {
 	p.dropCurves()
 	p.drawPulses()
 	p.glide(y0, y1)
+	if len(question) > 0 {
+		p.questionCard(y1, question)
+	}
 	p.flush()
 }
 
@@ -409,7 +419,18 @@ func (m *OS) mapHints() []overlay.Hint {
 	if m.crewLayout() == config.AgentsMapMachines {
 		along = "next crew"
 	}
-	hints := pair(config.ActionInboxBack, config.ActionInboxOpen, along)
+	var hints []overlay.Hint
+	if r, ok := m.cockpitSelected(); ok && r.mapQuestion() {
+		if m.inboxOnScreen(&r.item) {
+			hints = append(hints, overlay.Hint{Key: inboxAskKeys(r.item), Label: "answer"})
+		} else {
+			hints = append(hints, m.keyHints(config.ActionInboxMap, "open choices")...)
+		}
+	}
+	if m.crewLayout() == config.AgentsMapTime {
+		hints = append(hints, m.keyHints(config.ActionInboxTabPrev, "Show more history", config.ActionInboxTabNext, "Show less history")...)
+	}
+	hints = append(hints, pair(config.ActionInboxBack, config.ActionInboxOpen, along)...)
 	hints = append(hints, pair(config.ActionInboxDown, config.ActionInboxUp, "card")...)
 	if _, ok := m.cockpitAgent(); ok {
 		hints = append(hints, m.keyHints(config.ActionInboxGo, "open pane", config.ActionInboxReply, "reply")...)
@@ -417,9 +438,7 @@ func (m *OS) mapHints() []overlay.Hint {
 	if m.Inbox.ck.groupN[ckNeeds] > 0 {
 		hints = append(hints, m.keyHints(config.ActionInboxNextNeeds, "next needs you")...)
 	}
-	if m.crewLayout() == config.AgentsMapTime {
-		hints = append(hints, pair(config.ActionInboxTabPrev, config.ActionInboxTabNext, "more or less time")...)
-	} else {
+	if m.crewLayout() != config.AgentsMapTime {
 		hints = append(hints, m.keyHints(config.ActionInboxTabPrev, "back in time")...)
 	}
 	hints = append(hints, m.keyHints(config.ActionInboxBoardLayout, "next layout", config.ActionInboxNewAgent, "new agent", config.ActionInboxMap, "agents", config.ActionInboxBoard, "board",

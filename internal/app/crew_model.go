@@ -14,6 +14,7 @@ const (
 	crewNeeds crewClass = iota
 	crewStopped
 	crewWorks
+	crewUnknown
 	crewReview
 	crewQuiet
 	crewClasses
@@ -50,13 +51,15 @@ type crewGroup struct {
 }
 
 type crewModel struct {
-	nodes  []crewNode
-	byID   map[string]int
-	byKey  map[string]int
-	lead   int
-	crews  []crewGroup
-	events []crewLine
-	names  map[string]string
+	attached string
+	local    string
+	nodes    []crewNode
+	byID     map[string]int
+	byKey    map[string]int
+	lead     int
+	crews    []crewGroup
+	events   []crewLine
+	names    map[string]string
 }
 
 type crewLine struct {
@@ -65,6 +68,7 @@ type crewLine struct {
 	a, b     int
 	kind     string
 	title    string
+	linked   bool
 }
 
 func crewClassOf(e sidebarAgentEntry) crewClass {
@@ -75,6 +79,8 @@ func crewClassOf(e sidebarAgentEntry) crewClass {
 		return crewStopped
 	case "working":
 		return crewWorks
+	case "unknown":
+		return crewUnknown
 	case "done":
 		if !e.DoneSeen {
 			return crewReview
@@ -116,7 +122,7 @@ func (m *OS) crewRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 
 func (m *OS) buildCrewModel(list []sidebarAgentEntry, rows []ckRow) *crewModel {
 	mp := &m.Inbox.ck.mp
-	mod := &crewModel{byID: map[string]int{}, byKey: map[string]int{}, lead: -1}
+	mod := &crewModel{attached: m.attachedMachine(), local: m.ckMachine(""), byID: map[string]int{}, byKey: map[string]int{}, lead: -1}
 	if mp.names == nil {
 		mp.names = map[string]string{}
 	}
@@ -127,7 +133,7 @@ func (m *OS) buildCrewModel(list []sidebarAgentEntry, rows []ckRow) *crewModel {
 			last: printableTitle(e.Message), context: -1}
 		if h := mp.hosts[e.Host]; h != nil {
 			if a, ok := h.agents[e.WindowID]; ok {
-				n.work, n.model = printableTitle(a.Work), printableTitle(a.Model)
+				n.work, n.model = printableTitle(session.CrewTaskTitle(a.Work)), printableTitle(a.Model)
 				n.start, n.states = a.Started, a.States
 				if n.last == "" {
 					n.last = printableTitle(a.Message)
@@ -346,7 +352,7 @@ func (mod *crewModel) node(id string) int {
 }
 
 func crewEnd(id string) string {
-	if id == "shell" {
+	if id == "shell" || id == session.AgentInboxHuman {
 		return ""
 	}
 	return id
@@ -360,15 +366,42 @@ func crewNotice(e session.CrewEvent) bool {
 	return e.Kind == "mail" && strings.HasPrefix(e.Title, "Your agent “")
 }
 
+func (mod *crewModel) linkedSender(e session.CrewEvent) (string, int) {
+	if e.FromPane && e.From != "" {
+		if i := mod.node(e.From); i >= 0 {
+			host := mod.nodes[i].e.Host
+			if strings.EqualFold(host, e.FromHost) || host == "" && (strings.EqualFold(mod.attached, e.FromHost) || strings.EqualFold(mod.local, e.FromHost)) {
+				return mod.name(e.From), i
+			}
+		}
+	}
+	return ckHostLabel(e.FromHost), -1
+}
+
 func (mod *crewModel) readEvents(hosts map[string]*crewHost) {
+	for _, h := range hosts {
+		for _, e := range h.events {
+			if e.Kind == "started" && e.To != "" && e.Title != "" && mod.names[e.To] == "" {
+				mod.names[e.To] = printableTitle(e.Title)
+			}
+		}
+	}
 	for _, h := range hosts {
 		for _, e := range h.events {
 			if !crewEventTold(e) || crewNotice(e) {
 				continue
 			}
 			from, to := crewEnd(e.From), crewEnd(e.To)
-			mod.events = append(mod.events, crewLine{at: e.At, from: mod.name(from), to: mod.name(to),
-				a: mod.node(from), b: mod.node(to), kind: e.Kind, title: printableTitle(strings.ReplaceAll(e.Title, "\n", " "))})
+			line := crewLine{at: e.At, from: mod.name(from), to: mod.name(to),
+				a: mod.node(from), b: mod.node(to), kind: e.Kind, title: printableTitle(strings.ReplaceAll(e.Title, "\n", " "))}
+			if e.Kind == "prompt" {
+				line.title = session.CrewTaskTitle(line.title)
+			}
+			if e.Kind == "mail" && e.FromHost != "" {
+				line.linked = true
+				line.from, line.a = mod.linkedSender(e)
+			}
+			mod.events = append(mod.events, line)
 		}
 	}
 	sort.SliceStable(mod.events, func(i, j int) bool { return mod.events[i].at > mod.events[j].at })

@@ -21,6 +21,10 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 	switch {
 	case p.w < 64:
 		if mod.lead >= 0 && room > 6 {
+			if room > 7 {
+				p.youRow(1, y0, p.w-2)
+				y0++
+			}
 			p.agentLine(mod.lead, 0, y0, p.w-1, 20, p.sel == mod.lead)
 			mp.routes[mod.lead] = []crewPoint{{1, y0}, {1, y0 + 1}}
 			y0++
@@ -36,9 +40,17 @@ func (p *crewPen) lineNarrow(y0, y1 int) {
 	}
 	y := y0
 	if mod.lead >= 0 {
-		p.headCard(mod.lead, p.leads(), x, y, lw, h, headSmall)
-		mp.routes[mod.lead] = []crewPoint{{x, y0}, {x, y0 + 1}}
-		y += h
+		if room > 2*h {
+			p.youRow(x, y, lw)
+			y++
+		}
+		leadH := h
+		if y1-y >= 6+len(mod.crews)*h {
+			leadH = 6
+		}
+		p.headCard(mod.lead, p.leads(), x, y, lw, leadH, headLine)
+		mp.routes[mod.lead] = []crewPoint{{x, y0}, {x, y + leadH - 1}}
+		y += leadH
 	} else {
 		y += p.youCard(x, y, lw, min(room, 22))
 	}
@@ -249,7 +261,8 @@ func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
 		p.text(x+2, at, x+w-2, line, ink)
 		at++
 	}
-	for _, line := range crewWrap(p.second(n), w-4, min(3, end-at-1)) {
+	second := firstNonEmptyStr(helperSummary(n.e, true), p.second(n))
+	for _, line := range crewWrap(second, w-4, min(3, end-at-1)) {
 		p.text(x+2, at, x+w-2, line, pal.FgDim)
 		at++
 	}
@@ -276,4 +289,22 @@ func (p *crewPen) openCard(i, x, y, w, h int, place bool) {
 		at++
 	}
 	p.loadEdge(x, y+h-1, w, []int{i}, p.full, false)
+}
+
+func (p *crewPen) youRow(x, y, w int) {
+	pal := p.l.pal
+	p.put(x, y, x+w, ckSeg{t: "You", fg: pal.Fg, attrs: ckBold})
+	wait := p.waiting()
+	if len(wait) == 0 {
+		return
+	}
+	i := wait[0]
+	if slices.Contains(wait, p.sel) {
+		i = p.sel
+	}
+	n := &p.mod.nodes[i]
+	t, _ := p.saying(n)
+	p.text(x+5, y, x+w, ckTrunc(p.titleOf(n)+"  "+t, w-5), pal.Attention)
+	ck := &p.m.Inbox.ck
+	ck.hits = append(ck.hits, ckHit{x0: x, y0: p.top + y, x1: x + w, y1: p.top + y + 1, kind: ckHitRow, key: n.row.key})
 }
