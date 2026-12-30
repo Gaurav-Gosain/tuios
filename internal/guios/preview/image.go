@@ -17,7 +17,7 @@ import (
 	_ "golang.org/x/image/bmp"
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/tiff"
-	_ "golang.org/x/image/webp"
+	"tuios.dev/ui/imagedecode"
 )
 
 // The bounds of a picture. A small file can hold a huge picture, so the
@@ -109,7 +109,7 @@ func DecodeImage(ctx context.Context, path string, maxPx int) (pic *Picture, err
 			return &Picture{Img: img, W: w, H: h, Format: format}, nil
 		}
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, _, err := imagedecode.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, ErrUnreadable
 	}

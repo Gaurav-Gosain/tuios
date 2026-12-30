@@ -12,7 +12,7 @@ import (
 	"image/png"
 	"time"
 
-	_ "golang.org/x/image/webp"
+	"tuios.dev/ui/imagedecode"
 )
 
 const (
@@ -74,7 +74,7 @@ func decodeClip(data []byte) (*clip, error) {
 			return c, err
 		}
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, _, err := imagedecode.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}

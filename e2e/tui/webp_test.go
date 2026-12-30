@@ -228,3 +228,30 @@ func TestQuickLookPlaysAWebP(t *testing.T) {
 	railLists(t, term, "space did not pause", []string{"space play"}, nil)
 	alive(t, term, "after the WebP")
 }
+
+func TestQuickLookStillWebPColors(t *testing.T) {
+	out := &lockedBuffer{}
+	term, dir := quickLookListed(t, nil, out)
+	data, err := os.ReadFile("../../ui/examples/gallery/app/media/mark.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "zmark.webp"), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	railLists(t, term, "the rail did not list the picture", []string{"zmark.webp"}, nil)
+	quickLookFocusRail(t, term, "zmark.webp")
+	sendKeys(t, term, " ")
+	waitUntil(t, "Quick Look draws the still picture", uiTimeout, func() (bool, string) {
+		return len(hostPictures(t, []byte(out.String()))) > 0, term.Snapshot()
+	})
+	pics := hostPictures(t, []byte(out.String()))
+	saveCockpitFrames(t, term, "still-webp", pics...)
+	img := pics[len(pics)-1].Pixels
+	b := img.Bounds()
+	got := color.NRGBAModel.Convert(img.At(b.Min.X+b.Dx()/2, b.Min.Y+b.Dy()/2)).(color.NRGBA)
+	t.Logf("center pixel %v in %v", got, b)
+	if got != (color.NRGBA{R: 38, G: 37, B: 58, A: 255}) {
+		t.Errorf("got %v, want 38 37 58 255", got)
+	}
+}

@@ -29,6 +29,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"tuios.dev/shot"
+
+	"tuios.dev/ui/imagedecode"
 )
 
 const (
@@ -406,7 +408,7 @@ func previewImage(ctx context.Context, f *os.File, ext string, size int64, maxPx
 			img, err = gif.Decode(r)
 		}
 	} else {
-		img, _, err = image.Decode(r)
+		img, _, err = imagedecode.Decode(r)
 	}
 	if err != nil {
 		return noteUnreadable
@@ -444,6 +446,9 @@ func passImage(f *os.File, size int64, mime string, out map[string]any) error {
 func decodeCost(f *os.File, size int64, format string, cfg image.Config, maxPx int) int64 {
 	px := int64(cfg.Width) * int64(cfg.Height)
 	cost := px * decodedBytesPerPixel(cfg.ColorModel)
+	if format == "webp" {
+		cost += px * 4
+	}
 	if format == "png" {
 		var ihdr [1]byte
 		if _, err := f.ReadAt(ihdr[:], 28); err == nil && ihdr[0] == 1 {

@@ -23,6 +23,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"tuios.dev/shot"
 	"tuios.dev/shot/mosaic"
+	"tuios.dev/ui/imagedecode"
 	"tuios.dev/ui/kit"
 )
 
@@ -293,7 +294,7 @@ func preparePicture(img *composer.Image, k previewKey, cellW, cellH int, ground 
 	if img.Width <= 0 || img.Height <= 0 || img.Width > replyPreviewMaxPixels/img.Height {
 		return nil
 	}
-	src, _, err := image.Decode(bytes.NewReader(img.Data))
+	src, _, err := imagedecode.Decode(bytes.NewReader(img.Data))
 	if err != nil {
 		return nil
 	}

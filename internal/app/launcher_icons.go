@@ -16,6 +16,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/pkg/applist"
+	"tuios.dev/ui/imagedecode"
 )
 
 const (
@@ -154,7 +155,7 @@ func loadIcon(finder *applist.IconFinder, name string, w, h int) *image.RGBA {
 		return nil
 	}
 	defer func() { _ = f.Close() }()
-	src, _, err := image.Decode(f)
+	src, _, err := imagedecode.Decode(f)
 	if err != nil {
 		return nil
 	}

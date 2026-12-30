@@ -28,6 +28,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/page"
+	"tuios.dev/ui/imagedecode"
 )
 
 const (
@@ -137,7 +138,7 @@ func (a *App) oddPicture(data []byte) page.Picture {
 	if m := iconPicture(data); m != nil {
 		return stillOf(m)
 	}
-	if m, _, err := image.Decode(bytes.NewReader(data)); err == nil {
+	if m, _, err := imagedecode.Decode(bytes.NewReader(data)); err == nil {
 		return stillOf(m)
 	}
 	if a.Hooks.DrawPicture != nil {

@@ -13,7 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2"
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/imagepicker"
 	"golang.org/x/image/draw"
-	_ "golang.org/x/image/webp"
+	"tuios.dev/ui/imagedecode"
 )
 
 const maxSide = 1600
@@ -139,7 +139,7 @@ func prepare(path string) ([]byte, error) {
 	if _, err = f.Seek(0, 0); err != nil {
 		return nil, err
 	}
-	img, kind, err := image.Decode(f)
+	img, kind, err := imagedecode.Decode(f)
 	if err != nil {
 		return nil, err
 	}

@@ -13,11 +13,11 @@ import (
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
-	_ "golang.org/x/image/webp"
 	"tuios.dev/plot"
 	"tuios.dev/sketch"
 	"tuios.dev/sketch/raster"
 	"tuios.dev/tml"
+	"tuios.dev/ui/imagedecode"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 )
@@ -111,7 +111,7 @@ func decodeImage(data []byte) (*ui.Bitmap, float32, float32, string) {
 	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > imagePixels {
 		return nil, 0, 0, "This image is too large to show."
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, _, err := imagedecode.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, 0, 0, "guios cannot read this image."
 	}

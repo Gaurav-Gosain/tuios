@@ -15,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
+	"tuios.dev/ui/imagedecode"
 )
 
 func init() {
@@ -343,7 +344,7 @@ func avCover(a objc.ID, maxPx int) (image.Image, error) {
 		if data == nil {
 			continue
 		}
-		img, _, err := image.Decode(bytes.NewReader(data))
+		img, _, err := imagedecode.Decode(bytes.NewReader(data))
 		if err != nil {
 			continue
 		}

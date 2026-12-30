@@ -2,13 +2,13 @@ package main
 
 import (
 	"bytes"
-	"image"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"tuios.dev/ui/imagedecode"
 )
 
 const (
@@ -47,7 +47,7 @@ func (a *App) threadImage(th *ckThread, e transcriptview.Entry) *ckThreadImage {
 		var bm *ui.Bitmap
 		var w, h int
 		if err == nil {
-			if img, _, derr := image.Decode(bytes.NewReader(out.Data)); derr == nil {
+			if img, _, derr := imagedecode.Decode(bytes.NewReader(out.Data)); derr == nil {
 				b := img.Bounds()
 				w, h = b.Dx(), b.Dy()
 				bm = ui.NewBitmap(img)

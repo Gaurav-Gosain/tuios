@@ -8,6 +8,8 @@ import (
 	"os"
 	"strings"
 	"unicode/utf16"
+
+	"tuios.dev/ui/imagedecode"
 )
 
 const tagReadMax = 16 << 20
@@ -51,7 +53,7 @@ func tagCover(path string, maxPx int) (image.Image, bool) {
 	if pic == nil {
 		return nil, false
 	}
-	img, _, err := image.Decode(bytes.NewReader(pic))
+	img, _, err := imagedecode.Decode(bytes.NewReader(pic))
 	if err != nil {
 		return nil, false
 	}

@@ -10,6 +10,8 @@ import (
 	"image/png"
 	"io"
 	"path/filepath"
+
+	"tuios.dev/ui/imagedecode"
 )
 
 const (
@@ -43,7 +45,7 @@ func smallPicture(raw []byte) ([]byte, error) {
 	if c.Width > picturePixels/c.Height {
 		return nil, errors.New("this picture is too big. Choose a smaller one")
 	}
-	img, _, err := image.Decode(bytes.NewReader(raw))
+	img, _, err := imagedecode.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, errors.New("this picture is damaged. Choose another one")
 	}

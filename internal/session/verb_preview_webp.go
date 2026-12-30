@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"golang.org/x/image/webp"
+
+	"tuios.dev/ui/imagedecode"
 )
 
 const (
@@ -109,44 +111,8 @@ func (fr webpFrame) decode(f io.ReaderAt) (image.Image, error) {
 	if cfg.Width != fr.rect.Dx() || cfg.Height != fr.rect.Dy() {
 		return nil, noteUnreadable
 	}
-	img, err := webp.Decode(r)
-	if err != nil {
-		return nil, err
-	}
-	return webpColors(img), nil
-}
-
-func webpColors(img image.Image) image.Image {
-	var y *image.YCbCr
-	var alpha []uint8
-	var stride int
-	switch m := img.(type) {
-	case *image.YCbCr:
-		y = m
-	case *image.NYCbCrA:
-		y, alpha, stride = &m.YCbCr, m.A, m.AStride
-	default:
-		return img
-	}
-	b := y.Rect
-	out := image.NewNRGBA(b)
-	for row := range b.Dy() {
-		line := out.Pix[row*out.Stride:]
-		for col := range b.Dx() {
-			yi, ci := y.YOffset(b.Min.X+col, b.Min.Y+row), y.COffset(b.Min.X+col, b.Min.Y+row)
-			l := 76309*(int32(y.Y[yi])-16) + 1<<15
-			u, v := int32(y.Cb[ci])-128, int32(y.Cr[ci])-128
-			px := line[col*4 : col*4+4 : col*4+4]
-			px[0] = uint8(min(max((l+104597*v)>>16, 0), 255))        //nolint:gosec // Held to 0 to 255.
-			px[1] = uint8(min(max((l-25675*u-53279*v)>>16, 0), 255)) //nolint:gosec // Held to 0 to 255.
-			px[2] = uint8(min(max((l+132201*u)>>16, 0), 255))        //nolint:gosec // Held to 0 to 255.
-			px[3] = 0xff
-			if alpha != nil {
-				px[3] = alpha[row*stride+col]
-			}
-		}
-	}
-	return out
+	img, _, err := imagedecode.Decode(r)
+	return img, err
 }
 
 func (c *webpClip) whole(i int) bool {

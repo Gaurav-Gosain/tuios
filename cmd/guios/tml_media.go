@@ -12,11 +12,11 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/mygo/ui"
-	_ "golang.org/x/image/webp"
 	"tuios.dev/plot"
 	"tuios.dev/sketch"
 	"tuios.dev/sketch/raster"
 	"tuios.dev/tml"
+	"tuios.dev/ui/imagedecode"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 )
@@ -126,7 +126,7 @@ func decodeTMLImage(data []byte) (*ui.Bitmap, float32, float32, string) {
 	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > tmlImagePixels {
 		return nil, 0, 0, locales.TmlImageTooLarge()
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
+	img, _, err := imagedecode.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, 0, 0, locales.TmlImageUnreadable()
 	}
