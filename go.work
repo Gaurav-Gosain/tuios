@@ -56,9 +56,9 @@ replace tuios.dev/harness v0.0.0-20261227035210-3ff32e39acba => ./harness
 
 replace tuios.dev/sketch v0.4.1-0.20261227071120-6b77e8ce70c6 => ./sketch
 
-replace tuios.dev/loom v0.2.3-0.20261229082745-4fd511915bed => ./loom
+replace tuios.dev/loom v0.2.3-0.20261230180229-f2587614bb5d => ./loom
 
-replace tuios.dev/ui/cli v0.0.0-20261229082858-48653db6c7a2 => ./ui/cli
+replace tuios.dev/ui/cli v0.0.0-20261230181513-d45ba71a7f55 => ./ui/cli
 
 replace tuios.dev/trp v0.0.0-20261230082854-6aee0af9113a => ./trp
 
