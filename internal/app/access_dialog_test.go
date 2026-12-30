@@ -173,7 +173,11 @@ func TestTheAccessDialogHasEvenPadding(t *testing.T) {
 		r.OpenAccess("1")
 		out, _, hits := r.renderAccess()
 		lines := strings.Split(ansi.Strip(out), "\n")
-		if strings.TrimSpace(lines[0]) != "" || strings.TrimSpace(lines[len(lines)-2]) != "" || !strings.Contains(lines[1], "Let this agent") {
+		foot := len(lines) - 1
+		if strings.Trim(lines[foot], "▀") == "" {
+			foot--
+		}
+		if strings.TrimSpace(lines[0]) != "" || strings.TrimSpace(lines[foot-1]) != "" || !strings.Contains(lines[1], "Let this agent") {
 			t.Errorf("at %d rows the dialog is not padded:\n%s", h, strings.Join(lines, "\n"))
 		}
 		if got := strings.Contains(strings.Join(lines, ""), "You can change this later"); got != (h == 45) {

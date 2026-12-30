@@ -434,7 +434,7 @@ func (m *model) innerWidth() int {
 
 func (m *model) layout() {
 	body := max(m.h-m.chromeRows(), 4)
-	detail := min(max(body/3, 3), 12)
+	detail := min(max((body+2)/3, 3), 12)
 	if body-detail-1 < 3 {
 		detail = max(body-4, 1)
 	}

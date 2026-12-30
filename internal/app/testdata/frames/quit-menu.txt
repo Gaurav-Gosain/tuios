@@ -96,41 +96,36 @@
   50-50 w1 fg=#8d968c bg=#0f0f12 ul=- a=1 u=0 link=""
   51-91 w1 fg=#37445c bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-11|                                                  │line 012 content content content content
-  0-49 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-  50-50 w1 fg=#8d968c bg=#0f0f12 ul=- a=1 u=0 link=""
-  51-91 w1 fg=#384737 bg=#0f0f12 ul=- a=0 u=0 link=""
-  92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-12|                                                                      ntent content content
+11|                                                                      ntent content content
   0-29 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   30-69 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
-  70-91 w1 fg=#3a4841 bg=#0f0f12 ul=- a=0 u=0 link=""
+  70-91 w1 fg=#384737 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-13|                                 Quit TUIOS                           ntent content content
+12|                                 Quit TUIOS                           ntent content content
   0-29 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   30-31 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
   32-43 w1 fg=#bfbcc8 bg=#36364f ul=- a=0 u=0 link=""
   44-69 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
-  70-91 w1 fg=#3c4949 bg=#0f0f12 ul=- a=0 u=0 link=""
+  70-91 w1 fg=#3a4841 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-14|                                                                      ntent content content
+13|                                                                      ntent content content
   0-29 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   30-69 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
-  70-91 w1 fg=#3f4c52 bg=#0f0f12 ul=- a=0 u=0 link=""
+  70-91 w1 fg=#3c4949 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-15|                                Nothing to quit                       ntent content content
+14|                                Nothing to quit                       ntent content content
   0-29 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   30-31 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
   32-46 w1 fg=#fffaf1 bg=#29293d ul=- a=1 u=0 link=""
   47-69 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
-  70-91 w1 fg=#424f5c bg=#0f0f12 ul=- a=0 u=0 link=""
+  70-91 w1 fg=#3f4c52 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-16|                                                                      ntent content content
+15|                                                                      ntent content content
   0-29 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   30-69 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
-  70-91 w1 fg=#455467 bg=#0f0f12 ul=- a=0 u=0 link=""
+  70-91 w1 fg=#424f5c bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-17|                                     ⏎ choose  q default  esc cancel  ntent content content
+16|                                     ⏎ choose  q default  esc cancel  ntent content content
   0-29 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   30-36 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
   37-37 w1 fg=#93e2d5 bg=#29293d ul=- a=1 u=0 link=""
@@ -140,6 +135,11 @@
   58-60 w1 fg=#93e2d5 bg=#29293d ul=- a=1 u=0 link=""
   61-67 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
   68-69 w1 fg=- bg=#29293d ul=- a=0 u=0 link=""
+  70-91 w1 fg=#455467 bg=#0f0f12 ul=- a=0 u=0 link=""
+  92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
+17|                              ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀ntent content content
+  0-29 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
+  30-69 w1 fg=#29293d bg=- ul=- a=0 u=0 link=""
   70-91 w1 fg=#4b5d49 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
 18|                                                  │line 019 content content content content
