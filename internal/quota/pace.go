@@ -93,3 +93,18 @@ func (w *Window) forecast(at time.Time) {
 	}
 	w.LastsUntil = until.UTC().Format(time.RFC3339)
 }
+
+// LimitResetAt resolves a local reset clock against the time the agent reported the limit.
+func LimitResetAt(reset string, reported time.Time) time.Time {
+	if strings.Contains(reset, "(") {
+		reset = claudeReset(reset, reported)
+	}
+	if fields := strings.Fields(reset); len(fields) == 5 {
+		fields[1] = strings.TrimRight(strings.TrimSuffix(fields[1], ","), "stndrh")
+		if t, err := time.ParseInLocation("Jan 2 2006 3:04 PM", strings.Join(fields, " "), reported.Location()); err == nil {
+			return t
+		}
+	}
+	reset = strings.ReplaceAll(strings.ReplaceAll(reset, " PM", "pm"), " AM", "am")
+	return resetTime(reset, reported)
+}

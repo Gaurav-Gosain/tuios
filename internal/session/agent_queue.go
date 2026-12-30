@@ -11,6 +11,8 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/harness"
+	"github.com/Gaurav-Gosain/tuios/internal/quota"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -181,6 +183,7 @@ func (q *agentQueues) unstampLocked(window string) {
 const queueUnknown = "tuios cannot confirm that the agent is at rest"
 
 type paneRest struct {
+	limited    bool
 	unknown    bool
 	ready      bool
 	stateAt    int64
@@ -188,9 +191,42 @@ type paneRest struct {
 	lastOutput int64
 }
 
+func (d *Daemon) queueLimitEnded(sess *Session, w *WindowState) bool {
+	pty := sess.GetPTY(w.PTYID)
+	if pty == nil || pty.IsExited() || d.paneProtocol(w.ID) != "" {
+		return false
+	}
+	v, _ := screenVerdict(pty, w.AgentHarness, d.agentMatcher.registry)
+	if !v.ok || v.state != AgentStateIdle && v.state != AgentStateLimitReached {
+		return false
+	}
+	reset := harness.LimitReset(w.AgentMessage)
+	if reset == "" {
+		reset = harness.LimitReset(v.message)
+	}
+	if reset != "" {
+		at := quota.LimitResetAt(reset, time.Unix(0, w.AgentStateAt))
+		if at.IsZero() || time.Now().Before(at) {
+			return false
+		}
+	} else if v.state != AgentStateIdle || pty.LastOutput() <= w.AgentStateAt {
+		return false
+	}
+	box := d.readMailBox(sess, w.ID, pty, w.AgentHarness)
+	if !box.Known || box.Draft || box.Form || box.Cut || box.Blocked {
+		return false
+	}
+	_, front := d.agentInFront(sess, *w)
+	return front
+}
+
 func (d *Daemon) readPaneRest(sess *Session, target *WindowState) paneRest {
 	r := paneRest{ready: d.agentReady(target, fanReadyStates), stateAt: target.AgentStateAt}
 	r.unknown = !r.ready && target.AgentState == AgentStateUnknown
+	if usageLimited(*target) {
+		r.ready = d.queueLimitEnded(sess, target)
+		r.limited = !r.ready
+	}
 	if r.ready && d.outputShowsTaking(sess, target) {
 		r.outputRest = true
 		if pty, err := d.resolvePTYForTarget(sess, target.ID); err == nil {
@@ -201,7 +237,7 @@ func (d *Daemon) readPaneRest(sess *Session, target *WindowState) paneRest {
 }
 
 func (q *agentQueues) restLocked(r paneRest, stamp int64, now time.Time) (ready bool, wait time.Duration, look bool) {
-	if r.unknown {
+	if r.unknown || r.limited {
 		return false, q.quietFor(), true
 	}
 	if !r.ready {
