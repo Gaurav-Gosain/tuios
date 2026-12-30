@@ -230,3 +230,171 @@ func TestRigTapeOpensTheAgentThread(t *testing.T) {
 		})
 	}
 }
+
+// TestRigTapeUsesAFormOnTheArtifactsTab is the second item of issue #2253.
+// The docs rig's agents-artifacts screenshot needs a choice made in an
+// agent's TML form while the agents view draws it. TestCockpitArtifacts does
+// this with a keyboard; here every key comes from a tape.
+//
+// A tape opens the agents view with ctrl+b i, and the form moves into the
+// Artifacts tab with the focus on its first button, Staging. A second tape
+// presses Tab and Enter, which is Prod: Enter alone would choose Staging. In
+// a rig the daemon's state of the form holds "prod". Outside a rig, and in a
+// rig whose client has no TUIOS_RIG, the tape is refused with the notice and
+// the state keeps "none".
+//
+// Negative control: see NEGATIVE_CONTROLS.md, "The docs rig".
+func TestRigTapeUsesAFormOnTheArtifactsTab(t *testing.T) {
+	for _, c := range rigCases {
+		t.Run(c.name, func(t *testing.T) {
+			f := openRigForm(t, c.rig, c.clientRig)
+			f.play(t, "view.tape", "Press ctrl+b\nPress i\n")
+			waitText(t, f.term, "the form on the Artifacts tab", "You are in this surface.", "Ship v0.11.0? Target: none")
+			f.play(t, "choose.tape", "Press Tab Enter\n")
+			if !c.acts {
+				waitText(t, f.term, "the notice that refuses the tape", rigSurfaceRefusal)
+				stayTrue(t, "a tape outside a rig chooses nothing in the form", time.Second, func() (bool, string) {
+					got := f.target(t)
+					return got == "none", "the form's target is " + got
+				})
+				saveArtifact(t, f.term, artifactDir(t), "rig-artifacts-off")
+				return
+			}
+			waitUntil(t, "a tape in a rig chooses Prod in the form", uiTimeout, func() (bool, string) {
+				got := f.target(t)
+				return got == "prod", "the form's target is " + got + "\n" + f.term.Snapshot()
+			})
+			waitText(t, f.term, "the choice on the Artifacts tab", "You are in this surface.", "Target: prod")
+			if strings.Contains(f.term.Screen().Text(), rigSurfaceRefusal) {
+				t.Fatalf("ASSERTION: a tape was refused in a rig\n%s", f.term.Snapshot())
+			}
+			saveArtifact(t, f.term, artifactDir(t), "rig-artifacts-on")
+		})
+	}
+}
+
+// TestRigTapeDocksASurface is the third item of issue #2253. The docs rig's
+// tml-dock screenshot needs ctrl+b t f, which docks a floating TML surface as
+// a pane.
+//
+// A tape presses the three keys on an agent's floating form. In a rig the
+// daemon's record of the window is no longer a popup, and the client says the
+// surface is docked. Outside a rig, and in a rig whose client has no
+// TUIOS_RIG, the tape is refused with the notice and the window stays a popup.
+//
+// Negative control: see NEGATIVE_CONTROLS.md, "The docs rig".
+func TestRigTapeDocksASurface(t *testing.T) {
+	for _, c := range rigCases {
+		t.Run(c.name, func(t *testing.T) {
+			f := openRigForm(t, c.rig, c.clientRig)
+			if !f.popup(t) {
+				t.Fatalf("the form did not open as a popup\n%s", f.term.Snapshot())
+			}
+			f.play(t, "dock.tape", "Press ctrl+b\nPress t\nPress f\n")
+			if !c.acts {
+				waitText(t, f.term, "the notice that refuses the tape", rigSurfaceRefusal)
+				stayTrue(t, "a tape outside a rig leaves the form a popup", time.Second, func() (bool, string) {
+					return f.popup(t), f.term.Snapshot()
+				})
+				saveArtifact(t, f.term, artifactDir(t), "rig-dock-off")
+				return
+			}
+			waitUntil(t, "a tape in a rig docks the form as a pane", uiTimeout, func() (bool, string) {
+				return !f.popup(t), f.term.Snapshot()
+			})
+			waitText(t, f.term, "the docked form", "Surface: docked as a pane", "Ship it")
+			saveArtifact(t, f.term, artifactDir(t), "rig-dock-on")
+		})
+	}
+}
+
+const rigSurfaceRefusal = "tape typed does not act on a surface for you"
+
+var rigCases = []struct {
+	name, rig, clientRig string
+	acts                 bool
+}{
+	{"rig", "1", "1", true},
+	{"no rig", "", "", false},
+	{"rig daemon, plain client", "1", "", false},
+}
+
+type rigForm struct {
+	base, sess, surface string
+	term                *tuitest.Terminal
+}
+
+func openRigForm(t *testing.T, rig, clientRig string) rigForm {
+	t.Helper()
+	f := rigForm{base: t.TempDir(), sess: "e2e-rig-form"}
+	killDaemon(t, f.base)
+	useShippedLooks(f.base)
+	t.Setenv("TUIOS_RIG", rig)
+	mustCLI(t, f.base, "new", f.sess, "--detach")
+	mustCLI(t, f.base, "new-window", "-s", f.sess, "planner", "--grants", "write")
+	mustCLI(t, f.base, "set-agent-state", "working", "-s", f.sess, "-w", "planner", "--harness", "claude-code", "-m", "Bash go test ./...")
+	f.term = startIn(t, f.base, startOpts{cols: 160, rows: 45, shippedLooks: true, args: []string{"attach", f.sess}, env: []string{"TUIOS_RIG=" + clientRig}})
+	waitWindowCount(t, f.term, 2, "the two panes")
+	doc := writeTMLDoc(t, f.base, "form.tml", cockpitFormDoc)
+	shown := filepath.Join(f.base, "shown.json")
+	mustCLI(t, f.base, "send-text", "-s", f.sess, "-w", "planner", tuiosBin+" tml show "+doc+" --width 70 --height 14 --json > "+shown+"\n")
+	waitText(t, f.term, "the floating form", "Ship v0.11.0? Target: none", "dock as a pane")
+	waitUntil(t, "tml show prints the surface", uiTimeout, func() (bool, string) {
+		raw, err := os.ReadFile(shown)
+		if err != nil {
+			return false, err.Error()
+		}
+		var opened struct {
+			Surface string `json:"surface"`
+		}
+		_ = json.Unmarshal(raw, &opened)
+		f.surface = opened.Surface
+		return f.surface != "", string(raw)
+	})
+	return f
+}
+
+func (f rigForm) play(t *testing.T, name, script string) {
+	t.Helper()
+	path := filepath.Join(f.base, name)
+	if err := os.WriteFile(path, []byte(script), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustCLI(t, f.base, "tape", "exec", "-s", f.sess, path)
+}
+
+func (f rigForm) target(t *testing.T) string {
+	t.Helper()
+	out := mustCLI(t, f.base, "tml", "get", f.surface)
+	var got struct {
+		State struct {
+			Target string `json:"target"`
+		} `json:"state"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("tuios tml get printed %q: %v", out, err)
+	}
+	return got.State.Target
+}
+
+func (f rigForm) popup(t *testing.T) bool {
+	t.Helper()
+	out := mustCLI(t, f.base, "list-windows", "-s", f.sess, "--json")
+	var got struct {
+		Windows []struct {
+			Title string `json:"title"`
+			Name  string `json:"display_name"`
+			Popup bool   `json:"popup"`
+		} `json:"windows"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("tuios list-windows printed %q: %v", out, err)
+	}
+	for _, w := range got.Windows {
+		if strings.Contains(w.Title+w.Name, "Release check") {
+			return w.Popup
+		}
+	}
+	t.Fatalf("no window holds the form: %s", out)
+	return false
+}
