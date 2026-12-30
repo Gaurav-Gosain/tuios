@@ -63,6 +63,10 @@ func sixelRefs(w *terminal.Window) map[uint32]bool {
 	defer w.RUnlockIO()
 	term := w.Terminal
 	refs := screenImageIDs(term, map[uint32]bool{})
+	if s, ok := term.(interface{ NoteScrollbackImageIDs(ids map[uint32]bool) }); ok {
+		s.NoteScrollbackImageIDs(refs)
+		return refs
+	}
 	note := func(content string) {
 		if id, _, _, ok := vt.ParseSixelMarker(content); ok {
 			refs[id] = true

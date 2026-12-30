@@ -695,7 +695,19 @@ func (p *PTY) sixelReplayLocked() []SixelReplay {
 	if t == nil || !p.kittyReplay.hasSixels() {
 		return nil
 	}
+	return p.kittyReplay.sixelReplay(sixelIDsIn(t))
+}
+
+func sixelIDsIn(t vt.Terminal) map[uint32]bool {
 	shown := map[uint32]bool{}
+	if s, ok := t.(interface {
+		NoteImageIDs(ids map[uint32]bool)
+		NoteScrollbackImageIDs(ids map[uint32]bool)
+	}); ok {
+		s.NoteImageIDs(shown)
+		s.NoteScrollbackImageIDs(shown)
+		return shown
+	}
 	note := func(c *uv.Cell) {
 		if c != nil && vt.IsSixelMarker(c.Content) {
 			if id, _, _, ok := vt.ParseSixelMarker(c.Content); ok && id != 0 {
@@ -718,7 +730,7 @@ func (p *PTY) sixelReplayLocked() []SixelReplay {
 		}
 		return true
 	})
-	return p.kittyReplay.sixelReplay(shown)
+	return shown
 }
 
 // RemapSixelMarkers gives the sixel marker cells of state the ids in ids, by

@@ -1,6 +1,7 @@
 package vt
 
 import (
+	"bytes"
 	"strings"
 	"unicode/utf8"
 
@@ -158,6 +159,46 @@ func (g *grid) noteImageIDs(ids map[uint32]bool) {
 			if id, _, _, ok := ParseSixelMarker(g.tab.clusters[c.r]); ok {
 				ids[id] = true
 			}
+		}
+	}
+}
+
+// NoteScrollbackImageIDs adds to ids the id of every sixel image that has a
+// cell in the main screen's history. It looks for the marker bytes in the
+// packed rows and decodes no line.
+func (e *Emulator) NoteScrollbackImageIDs(ids map[uint32]bool) {
+	if sb := e.scrs[0].scrollback; sb != nil {
+		sb.noteImageIDs(ids)
+	}
+}
+
+func (sb *Scrollback) noteImageIDs(ids map[uint32]bool) {
+	lead := []byte(SixelMarkerLead)
+	var decBuf []byte
+	decChunk := -1
+	last := ""
+	for i := 0; i < sb.length; {
+		ci, li := sb.locate(i)
+		c := &sb.chunks[ci]
+		var raw []byte
+		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
+		var start uint32
+		if li > 0 {
+			start = c.ends[li-1]
+		}
+		limit := min(len(c.ends), li+sb.length-i)
+		raw = raw[start:c.ends[limit-1]]
+		i += limit - li
+		for at := bytes.Index(raw, lead); at >= 0; at = bytes.Index(raw, lead) {
+			if at >= 2 && raw[at-2] == sbGrapheme && int(raw[at-1]) <= len(raw)-at {
+				if marker := raw[at : at+int(raw[at-1])]; string(marker) != last {
+					last = string(marker)
+					if id, _, _, ok := ParseSixelMarker(last); ok {
+						ids[id] = true
+					}
+				}
+			}
+			raw = raw[at+len(lead):]
 		}
 	}
 }

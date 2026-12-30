@@ -7949,3 +7949,14 @@ rows. A pane that shows few pictures sees no change.
 go test ./internal/session -run '^$' -bench SixelInAFullHistory -benchmem
 go test ./internal/app -run '^$' -bench EvictAtTheImageCap
 ```
+
+A picture that scrolls away stays in the history. The client looked for it
+there twice a second while the screen changed, and the daemon looked on each
+attach. Both now search the packed rows for the marker bytes
+(`Emulator.NoteScrollbackImageIDs`) and decode no line.
+
+| `BenchmarkHistoryImageIDs`, 9,000 rows | time |
+|---|---|
+| `cells`, as the daemon did | 6.1 ms |
+| `text`, as the client did | 2.5 ms |
+| `packed`, both now | 0.50 ms |
