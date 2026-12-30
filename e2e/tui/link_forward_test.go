@@ -58,6 +58,14 @@ func farPortConnections(remote string, port int) int {
 	return strings.Count(string(data), "connected to port "+strconv.Itoa(port)+" on this machine")
 }
 
+func waitFarPortConnections(t *testing.T, remote string, port, want int) {
+	t.Helper()
+	waitUntil(t, "build's daemon logs the probe and the page", uiTimeout, func() (bool, string) {
+		n := farPortConnections(remote, port)
+		return n >= want, fmt.Sprintf("%d connections to port %d in the log, want %d", n, port, want)
+	})
+}
+
 func forwardAnswers(addr string) bool {
 	c := http.Client{Timeout: 3 * time.Second}
 	resp, err := c.Get("http://" + addr + "/hello")
@@ -197,9 +205,7 @@ func TestLinkFromAFarPaneOpensThroughAForward(t *testing.T) {
 		dumpLinkLogs(t, base, remote)
 		t.Fatalf("ASSERTION: %s does not answer with the page of the far server", addr)
 	}
-	if n := farPortConnections(remote, port); n < 2 {
-		t.Fatalf("ASSERTION: build's daemon logged %d connections to port %d, want the probe and the page", n, port)
-	}
+	waitFarPortConnections(t, remote, port, 2)
 
 	clickLink(t, term, port)
 	waitOpened(t, record, []string{want, local, local}, "a second click on the far link")

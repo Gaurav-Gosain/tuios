@@ -214,9 +214,7 @@ func TestPortDetectOffersAFarPort(t *testing.T) {
 		dumpLinkLogs(t, r.base, r.remote)
 		t.Fatalf("ASSERTION: %s does not serve the far page", addr)
 	}
-	if n := farPortConnections(r.remote, port); n < 2 {
-		t.Fatalf("ASSERTION: build's daemon logged %d connections to port %d, want the probe and the page", n, port)
-	}
+	waitFarPortConnections(t, r.remote, port, 2)
 
 	openPorts(t, r.term)
 	waitPortsLine(t, r.term, "the Ports list shows the forward", "build:"+p, "faraway")
