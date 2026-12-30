@@ -545,8 +545,13 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 			existing.PlacedOnAltScreen = isAltScreen
 		}
 		kittyPassthroughLog("forwardFileTransmit: identical frame for hostID=%d, sending nothing", hostID)
-		releaseKittyMedium(cmd, filePath)
+		if !kp.hostWasHanded(windowID, hostID, checked) {
+			releaseKittyMedium(cmd, filePath)
+		}
 		return
+	}
+	if cmd.ImageID != 0 {
+		kp.noteHanded(windowID, hostID, checked)
 	}
 
 	if andPlace || cmd.ImageID != 0 {
@@ -1587,7 +1592,23 @@ func hashFileFrame(r io.Reader, cmd *vt.KittyCommand, buf []byte) (uint32, error
 	return h.Sum32(), nil
 }
 
+func (kp *KittyPassthrough) noteHanded(windowID string, hostID uint32, file os.FileInfo) {
+	if kp.handedFiles == nil {
+		kp.handedFiles = make(map[string]map[uint32]os.FileInfo)
+	}
+	if kp.handedFiles[windowID] == nil {
+		kp.handedFiles[windowID] = make(map[uint32]os.FileInfo)
+	}
+	kp.handedFiles[windowID][hostID] = file
+}
+
+func (kp *KittyPassthrough) hostWasHanded(windowID string, hostID uint32, file os.FileInfo) bool {
+	handed := kp.handedFiles[windowID][hostID]
+	return handed != nil && file != nil && os.SameFile(handed, file)
+}
+
 func (kp *KittyPassthrough) forgetFrameHashes(windowID string) {
+	delete(kp.handedFiles, windowID)
 	delete(kp.lastFrameHash, windowID)
 	delete(kp.frameHashMisses, windowID)
 }
