@@ -260,6 +260,9 @@ func TestABoardIsHeldOnlyWhenItsPresetWasChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = agent.Process.Kill(); _ = agent.Wait() })
+	eventually(t, "the command line of the agent", 10*time.Second, func() bool {
+		return slices.Contains(readProcessInfo(agent.Process.Pid).argv, "--permission-mode")
+	})
 	_, _, start, live := readProcLink(agent.Process.Pid)
 	cs := &connState{clientID: "plugin", peerPID: agent.Process.Pid, peerStart: start, peerStartOK: live, done: make(chan struct{})}
 	cs.pluginBound.Store(new("p"))

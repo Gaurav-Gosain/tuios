@@ -125,6 +125,9 @@ func TestAWiderAgentInThePaneStartsNoWiderChild(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = proc.Process.Kill(); _ = proc.Wait() })
+	eventually(t, "the command line of the agent", 10*time.Second, func() bool {
+		return slices.Contains(readProcessInfo(proc.Process.Pid).argv, "--sandbox")
+	})
 	_, _, start, ok := readProcLink(proc.Process.Pid)
 	if !ok {
 		t.Fatal("the process of the pane's agent is not in the process table")
