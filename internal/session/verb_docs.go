@@ -7,6 +7,7 @@ import (
 	"io"
 	"maps"
 	"path"
+	"sync"
 	"sync/atomic"
 
 	_ "embed"
@@ -41,7 +42,20 @@ func verbDocTexts() map[string]verbDocText {
 	return docs
 }
 
+var verbDocMemo sync.Map
+
 func verbDocTextFor(verb string) verbDocText {
+	if doc, ok := verbDocMemo.Load(verb); ok {
+		return doc.(verbDocText)
+	}
+	doc := readVerbDocText(verb)
+	if doc.Description != "" {
+		verbDocMemo.Store(verb, doc)
+	}
+	return doc
+}
+
+func readVerbDocText(verb string) verbDocText {
 	verbDocsDecoded.Store(true)
 	zr, err := gzip.NewReader(bytes.NewReader(verbDocsArchive))
 	if err != nil {

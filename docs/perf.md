@@ -7863,3 +7863,23 @@ over random output, resizes, clears and screen switches.
 ```sh
 go test ./internal/session -run '^$' -bench WaitOutputCheck -benchmem
 ```
+
+## 2026-12 list-verbs keeps the docs of a verb it has read
+
+An agent hook asks `list-verbs` which parameters `set-agent-state` takes
+before it reports a state with any other field. The daemon unzipped and
+parsed the embedded docs for each of those calls. It now keeps the text of
+each verb it was asked about. The archive is part of the binary, so the text
+cannot change while the daemon runs. A daemon that nobody asks still keeps
+the docs packed.
+
+| | before | after |
+|---|---|---|
+| `BenchmarkVerbDocTextFor` | 7.6 to 8.6 ms, 1.6 MB, 5,040 allocs | 69 ns, 0 B |
+| Daemon CPU, `tuios list-verbs set-agent-state` | 9.2 to 10.1 ms | 1.3 ms |
+
+A command that only connects (`tuios whoami`) costs the daemon 1.1 ms.
+
+```sh
+go test ./internal/session -run '^$' -bench VerbDocTextFor -benchmem
+```
