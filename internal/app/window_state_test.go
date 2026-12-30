@@ -166,3 +166,41 @@ func TestWindowInputKeepsFocusAcrossALateStateSync(t *testing.T) {
 		t.Fatalf("a late update sends queued keys to %v, want %v", got, target)
 	}
 }
+
+func TestReconnectRebasesMarksOutsideCopyMode(t *testing.T) {
+	before := newTestOS(newTestWindow(t, "reading", 60, 14))
+	w := before.Windows[0]
+	if _, ok := w.Terminal.ScrollbackBase(); !ok {
+		t.Skip("history has no row numbers")
+	}
+	fill := func(w *terminal.Window, n int) {
+		w.SetScrollbackMaxLines(40)
+		for i := range n {
+			w.WriteOutput([]byte(strconv.Itoa(i) + "\r\n"))
+		}
+	}
+	fill(w, 90)
+	w.EnterCopyMode()
+	w.CopyMode.RebaseMarks(w.TopRowNumber() - w.ScrollbackLen())
+	w.CopyMode.Marks = map[rune]terminal.Position{'a': {Y: 25}, 'b': {Y: 5}}
+	w.ExitCopyMode()
+	for _, local := range []bool{true, false} {
+		after := newTestOS(newTestWindow(t, "reading", 60, 14))
+		pane := after.Windows[0]
+		fill(pane, 100)
+		if local {
+			after.TakeWindowState(before.WindowState())
+		} else {
+			after.putPaneScrolls(before.paneScrolls())
+		}
+		after.putCopyModes(before.copyModes())
+		if pane.InCopyMode() {
+			t.Error("reconnect activated copy mode")
+		}
+		pane.EnterCopyMode()
+		pane.CopyMode.RebaseMarks(pane.TopRowNumber() - pane.ScrollbackLen())
+		if marks := pane.CopyMode.Marks; len(marks) != 1 || marks['a'].Y != 15 {
+			t.Errorf("local %t: got %v, want only mark a on row 15", local, marks)
+		}
+	}
+}

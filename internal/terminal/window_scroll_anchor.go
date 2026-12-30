@@ -1,10 +1,13 @@
 package terminal
 
-import "maps"
+import (
+	"maps"
+	"slices"
+)
 
 type scrollAnchor struct {
-	first, line     int
-	active, pending bool
+	first, line              int
+	active, pending, tracked bool
 }
 
 // CopyView keeps a client's selection and viewport across a pane rebuild.
@@ -17,6 +20,8 @@ type CopyView struct {
 func (w *Window) CopyView() CopyView {
 	cm := *w.CopyMode
 	cm.Marks = maps.Clone(cm.Marks)
+	cm.SearchMatches = slices.Clone(cm.SearchMatches)
+	cm.SearchCache = SearchCache{}
 	return CopyView{cm, w.scrollAnchor}
 }
 
@@ -37,13 +42,16 @@ func (w *Window) RestoreCopyView(v CopyView) {
 // change both ends of the visible history independently. The offset counts
 // back from the screen, while selection positions count from the oldest row.
 func (w *Window) ApplyScrollAnchor() bool {
-	if w == nil || !w.scrollAnchor.active || !w.ioMu.TryRLock() {
+	if w == nil || !w.scrollAnchor.tracked || !w.ioMu.TryRLock() {
 		return false
 	}
 	top, n := w.TopRowNumber(), w.ScrollbackLen()
 	w.ioMu.RUnlock()
 	moved := top-n != w.scrollAnchor.first
 	want := w.anchoredOffset(top, n)
+	if !w.scrollAnchor.active {
+		return moved
+	}
 	if !moved && want == w.ScrollbackOffset && (want != 0 || w.selectingRows()) {
 		return false
 	}
@@ -81,10 +89,15 @@ func (w *Window) anchoredOffset(top, n int) int {
 		if cm := w.CopyMode; cm != nil {
 			cm.moveHistoryOrigin(a.first - first)
 			cm.RebaseMarks(first)
-			cm.CursorY = max(0, cm.CursorY-max(0, first-a.line))
+			if a.active && first > a.line {
+				cm.CursorY = max(0, cm.CursorY-(first-a.line))
+			}
 		}
 		a.first = first
 		a.line = max(first, a.line)
+	}
+	if !a.active {
+		return 0
 	}
 	return min(max(top-a.line, 0), n)
 }
@@ -103,7 +116,16 @@ func (cm *CopyMode) moveHistoryOrigin(shift int) {
 		}
 	}
 	cm.SearchOrigin.Line = max(0, cm.SearchOrigin.Line+shift)
-	cm.SearchMatches, cm.CurrentMatch, cm.SearchCache = nil, 0, SearchCache{}
+	cm.SearchCache = SearchCache{}
+	removed := 0
+	for i := range cm.SearchMatches {
+		cm.SearchMatches[i].Line += shift
+		if cm.SearchMatches[i].Line < 0 {
+			removed++
+		}
+	}
+	cm.SearchMatches = cm.SearchMatches[removed:]
+	cm.CurrentMatch = max(0, cm.CurrentMatch-removed)
 }
 
 // RebaseMarks keeps marks relative to the oldest retained row, even when
@@ -128,7 +150,7 @@ func (cm *CopyMode) RebaseMarks(first int) {
 // HoldScrollAnchorAt derives the offset from the same rows the frame draws.
 // Output may have arrived since Update. The caller holds the I/O lock.
 func (w *Window) HoldScrollAnchorAt(sbLen int) {
-	if w == nil || !w.scrollAnchor.active {
+	if w == nil || !w.scrollAnchor.tracked {
 		return
 	}
 	if want := w.anchoredOffset(w.TopRowNumber(), sbLen); want != 0 && want != w.ScrollbackOffset {
@@ -158,23 +180,24 @@ func (w *Window) recordScrollAnchor(numbers func() (int, int)) {
 		return
 	}
 	active := w.ScrollbackOffset > 0 || w.selectingRows()
-	if w.ScrollbackOffset == w.scrollOffsetSeen && w.scrollAnchor.active == active {
+	tracked := active || w.InCopyMode() && (w.CopyMode.State == CopyModeSearch || len(w.CopyMode.SearchMatches) != 0)
+	if w.ScrollbackOffset == w.scrollOffsetSeen && w.scrollAnchor.active == active && w.scrollAnchor.tracked == tracked {
 		return
 	}
 	w.scrollOffsetSeen = w.ScrollbackOffset
-	if !active {
+	if !tracked {
 		w.scrollAnchor = scrollAnchor{}
 		return
 	}
 	first, top := numbers()
 	if first == top && w.ScrollbackOffset > 0 {
-		w.scrollAnchor = scrollAnchor{active: true, pending: true}
+		w.scrollAnchor = scrollAnchor{active: true, pending: true, tracked: true}
 		return
 	}
 	if cm := w.CopyMode; cm != nil && len(cm.Marks) != 0 && !cm.marksFirstKnown {
 		cm.RebaseMarks(first)
 	}
-	w.scrollAnchor = scrollAnchor{first: first, line: top - w.ScrollbackOffset, active: true}
+	w.scrollAnchor = scrollAnchor{first: first, line: top - w.ScrollbackOffset, active: active, tracked: true}
 }
 
 // ScrollAnchorLine returns the anchored row number and whether it is active.

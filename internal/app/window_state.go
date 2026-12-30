@@ -420,7 +420,7 @@ func (m *OS) putPaneScrolls(views map[string]paneScroll) {
 func (m *OS) copyModes() map[string]terminal.CopyView {
 	out := make(map[string]terminal.CopyView)
 	for _, w := range m.Windows {
-		if w.InCopyMode() {
+		if w != nil && w.CopyMode != nil && (w.InCopyMode() || len(w.CopyMode.Marks) > 0) {
 			out[w.ID] = w.CopyView()
 		}
 	}
@@ -430,8 +430,11 @@ func (m *OS) copyModes() map[string]terminal.CopyView {
 func (m *OS) putCopyModes(kept map[string]terminal.CopyView) {
 	for id, k := range kept {
 		w := m.windowByID(id)
-		if w == nil || !w.InCopyMode() {
+		if w == nil {
 			continue
+		}
+		if w.CopyMode == nil {
+			w.CopyMode = &terminal.CopyMode{}
 		}
 		w.RestoreCopyView(k)
 	}
