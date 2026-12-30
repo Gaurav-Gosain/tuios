@@ -2,13 +2,16 @@ package config
 
 import (
 	"reflect"
+
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
 // ProfileOverride is a key in the config files that wins over the value a
 // profile gives it.
 type ProfileOverride struct {
-	Path  []string
-	Label string
+	Path   []string
+	Label  string
+	values map[string]any
 }
 
 // Key is the dotted name of the key, as the config file writes it.
@@ -40,16 +43,15 @@ func SimpleOverrides(path string) ([]ProfileOverride, error) {
 	}
 	var out []ProfileOverride
 	for _, o := range simpleProfileKeys {
-		var (
-			v   any
-			set bool
-		)
+		var v any
+		o.values = make(map[string]any)
 		for _, layer := range lc.Layers {
 			if got, ok := lookupPath(layer.Values, o.Path); ok {
-				v, set = got, true
+				v = got
+				o.values[layer.Real] = got
 			}
 		}
-		if !set {
+		if len(o.values) == 0 {
 			continue
 		}
 		if want, ok := lookupPath(simple, o.Path); ok && reflect.DeepEqual(v, want) {
@@ -79,20 +81,34 @@ func RemoveConfigKeys(path string, keys []ProfileOverride) (WriteNote, error) {
 	saveMu.Lock()
 	defer saveMu.Unlock()
 	gen := saveSeq.Add(1)
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return WriteNote{}, err
+	}
+	defer unlock()
 	lc, err := loadLayered(path, true)
 	if err != nil {
 		return WriteNote{}, err
 	}
+	if lc.Merged()["profile"] != ProfileSimple {
+		return WriteNote{}, errfmt.Errorf("the profile changed. Check the file and try again")
+	}
 	var changes []configChange
 	for _, k := range keys {
+		current := make(map[string]any)
 		for _, layer := range lc.Layers {
-			if _, ok := lookupPath(layer.Values, k.Path); ok {
-				changes = append(changes, configChange{path: k.Path, deleted: true})
-				break
+			if value, ok := lookupPath(layer.Values, k.Path); ok {
+				current[layer.Real] = value
 			}
 		}
+		if k.values != nil && !reflect.DeepEqual(k.values, current) {
+			return WriteNote{}, errfmt.Errorf("the setting %s changed. Check the file and try again", k.Key())
+		}
+		if len(current) != 0 {
+			changes = append(changes, configChange{path: k.Path, deleted: true})
+		}
 	}
-	note, err := applyChanges(lc, changes)
+	note, err := applyLockedChanges(lc, changes)
 	if err == nil {
 		for _, ch := range changes {
 			keyGen[path+"\x01"+displayKey(ch.path)] = gen

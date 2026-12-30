@@ -264,6 +264,16 @@ var (
 // older one gives way rather than overwriting the newer. Its WriteNote says
 // when a read-only file sent a change to another file.
 func RenderUserConfig(cfg *UserConfig) (func() (WriteNote, error), error) {
+	return renderUserConfig(cfg, nil)
+}
+
+// RenderProfileChoice explicitly saves the selected profile, even if an
+// earlier request advanced the baseline without reaching the file.
+func RenderProfileChoice(cfg *UserConfig, failures func() []error) (func() (WriteNote, error), error) {
+	return renderUserConfig(cfg, failures)
+}
+
+func renderUserConfig(cfg *UserConfig, failures func() []error) (func() (WriteNote, error), error) {
 	configPath, err := GetConfigPath()
 	if err != nil {
 		return nil, errfmt.Errorf("failed to resolve config path: %w", err)
@@ -274,14 +284,28 @@ func RenderUserConfig(cfg *UserConfig) (func() (WriteNote, error), error) {
 	}
 	base := cfg.resolveBaseline()
 	cfg.baseline = data
-	keys := saveKeys{held: cfg.heldPaths(), forced: cfg.takeForced()}
+	forced := cfg.takeForced()
+	keys := saveKeys{held: cfg.heldPaths(), forced: forced}
+	if failures != nil {
+		keys.forced = append(keys.forced, []string{"profile"})
+	}
 	gen := saveSeq.Add(1)
 	return func() (WriteNote, error) {
 		saveMu.Lock()
 		defer saveMu.Unlock()
-		note, err := saveConfigData(configPath, base, data, gen, keys)
+		start, pending := base, keys
+		if failures != nil {
+			for _, failure := range failures() {
+				var se *SaveError
+				if errors.As(failure, &se) && se.cfg == cfg {
+					start = se.rewindBase(start)
+					pending.forced = append(pending.forced, se.forced...)
+				}
+			}
+		}
+		note, err := saveConfigData(configPath, start, data, gen, pending)
 		if err != nil {
-			return note, &SaveError{Err: err, cfg: cfg, base: base, forced: keys.forced}
+			return note, &SaveError{Err: err, cfg: cfg, base: base, next: data, forced: forced}
 		}
 		return note, nil
 	}, nil
@@ -294,6 +318,7 @@ type SaveError struct {
 	Err    error
 	cfg    *UserConfig
 	base   []byte
+	next   []byte
 	forced [][]string
 }
 
@@ -308,8 +333,34 @@ func RewindSave(cfg *UserConfig, err error) {
 	if cfg == nil || !errors.As(err, &se) || se.cfg != cfg {
 		return
 	}
-	cfg.baseline = se.base
+	cfg.baseline = se.rewindBase(cfg.baseline)
 	cfg.restoreForced(se.forced)
+}
+
+func (se *SaveError) rewindBase(latest []byte) []byte {
+	if se.base == nil || latest == nil || bytes.Equal(se.next, latest) {
+		return se.base
+	}
+	prior, err1 := parseLayer(se.base)
+	attempted, err2 := parseLayer(se.next)
+	current, err3 := parseLayer(latest)
+	if err1 != nil || err2 != nil || err3 != nil {
+		return se.base
+	}
+	var later []configChange
+	diffTables(attempted, current, nil, &later)
+	for _, ch := range later {
+		if ch.deleted {
+			deletePath(prior, ch.path)
+		} else {
+			setPath(prior, ch.path, ch.value)
+		}
+	}
+	merged, err := toml.Marshal(prior)
+	if err != nil {
+		return se.base
+	}
+	return merged
 }
 
 // SaveUserConfig persists cfg to the user's config file at the standard XDG

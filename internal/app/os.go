@@ -404,6 +404,7 @@ type OS struct {
 	dockSessionHover       DockSessionAction
 	dockCustomHits         []dockCustomHit
 	welcomeAsk             bool
+	profileWrite           *profileAttempt
 	welcomeHits            []welcomeChoiceHit
 	dockButtonHover        int
 	dockButtonsShown       int

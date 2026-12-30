@@ -42,3 +42,34 @@ func TestSettingsSavesLandInTheOrderTheyWereMade(t *testing.T) {
 		t.Fatalf("the file does not hold the newer save's border style, thick:\n%s", data)
 	}
 }
+
+func TestFailedProfileSaveKeepsOverridesOnFlush(t *testing.T) {
+	path := useTempConfig(t)
+	original := "[appearance]\ndockbar_position = 'top'\n"
+	put := func(data string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(original)
+	cfg, err := config.LoadUserConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := config.SimpleOverrides(path)
+	if err != nil || len(keys) != 1 {
+		t.Fatalf("overrides = %v, %v", keys, err)
+	}
+	m := NewOS(OSOptions{UserConfig: cfg})
+	save := m.writeProfile(config.ProfileSimple, keys, "")
+	put("[")
+	if msg := save().(welcomeSavedMsg); msg.err == nil || msg.wrote {
+		t.Fatalf("expected a failed profile write, got %+v", msg)
+	}
+	put(original)
+	m.settingsSaves.flush()
+	if data, err := os.ReadFile(path); err != nil || string(data) != original {
+		t.Fatalf("config after flush = %q, %v", data, err)
+	}
+}

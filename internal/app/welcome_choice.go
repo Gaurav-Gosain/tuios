@@ -139,10 +139,11 @@ func (m *OS) WelcomeChoiceKey(key string) (tea.Cmd, bool) {
 }
 
 type welcomeSavedMsg struct {
-	title string
-	note  string
-	err   error
-	wrote bool
+	rollback func()
+	title    string
+	note     string
+	err      error
+	wrote    bool
 }
 
 // ChooseWelcome takes the answer at index i of the screen's order. Keyboard
@@ -194,25 +195,59 @@ func (m *OS) SetProfile(name string) tea.Cmd {
 	return m.writeProfile(name, nil, "")
 }
 
+type profileAttempt struct {
+	cfg      *config.UserConfig
+	previous string
+	err      error
+	earlier  *profileAttempt
+}
+
 func (m *OS) writeProfile(name string, remove []config.ProfileOverride, note string) tea.Cmd {
 	if m.UserConfig == nil || m.ConfigReadOnly {
 		return nil
 	}
+	cfg := m.UserConfig
+	previous := cfg.Profile
 	title := "Keyboard controls"
 	m.UserConfig.Profile = ""
 	if name == config.ProfileSimple {
 		title = "Simple controls"
 		m.UserConfig.Profile = config.ProfileSimple
 	}
-	write, err := config.RenderUserConfig(m.UserConfig)
+	prior := m.profileWrite
+	write, err := config.RenderProfileChoice(cfg, func() []error {
+		var failed []error
+		for p := prior; p != nil && p.cfg == cfg; p = p.earlier {
+			failed = append(failed, p.err)
+		}
+		return failed
+	})
 	if err != nil {
+		cfg.Profile = previous
 		m.ShowNotification("The choice was not saved: "+err.Error(), "error", 0)
 		return nil
 	}
-	write = m.queueSettingsSave(write)
+	attempt := &profileAttempt{}
+	m.profileWrite = attempt
+	saved := false
+	submit := write
+	write = m.queueSettingsSave(func() (config.WriteNote, error) {
+		wn, err := submit()
+		saved = err == nil
+		if err != nil {
+			attempt.cfg, attempt.previous, attempt.err = cfg, previous, err
+			if prior != nil && prior.cfg == cfg {
+				attempt.earlier = prior
+			}
+		}
+		return wn, err
+	})
 	var drop func() (config.WriteNote, error)
 	if len(remove) > 0 {
 		drop = m.queueSettingsSave(func() (config.WriteNote, error) {
+			if !saved {
+				return config.WriteNote{}, nil
+			}
 			path, err := config.GetConfigPath()
 			if err != nil {
 				return config.WriteNote{}, err
@@ -222,7 +257,15 @@ func (m *OS) writeProfile(name string, remove []config.ProfileOverride, note str
 	}
 	return func() tea.Msg {
 		if _, err := write(); err != nil {
-			return welcomeSavedMsg{title: title, err: err}
+			return welcomeSavedMsg{title: title, err: err, rollback: func() {
+				if m.UserConfig == cfg && m.profileWrite == attempt {
+					m.profileWrite = nil
+					for failed := attempt; failed != nil; failed = failed.earlier {
+						cfg.Profile = failed.previous
+						config.RewindSave(cfg, failed.err)
+					}
+				}
+			}}
 		}
 		if drop == nil {
 			return welcomeSavedMsg{title: title, note: note}
@@ -255,11 +298,15 @@ func (m *OS) profileItem() settingItem {
 
 func (m *OS) handleWelcomeSaved(msg welcomeSavedMsg) tea.Cmd {
 	if msg.wrote {
-		m.ShowNotification(msg.title+" are on. tuios could not remove your settings: "+msg.err.Error(), "warning", 0)
+		m.ShowNotification("tuios could not remove your settings. "+msg.err.Error(), "warning", 0)
 		return m.ReloadConfigFromDisk()
 	}
 	if msg.err != nil {
-		config.RewindSave(m.UserConfig, msg.err)
+		if msg.rollback != nil {
+			msg.rollback()
+		} else {
+			config.RewindSave(m.UserConfig, msg.err)
+		}
 		m.ShowNotification("The choice was not saved: "+msg.err.Error(), "error", 0)
 		return nil
 	}

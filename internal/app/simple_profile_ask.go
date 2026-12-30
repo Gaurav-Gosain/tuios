@@ -24,6 +24,7 @@ type simpleAsk struct {
 	open      bool
 	overrides []config.ProfileOverride
 	selected  int
+	pager     askPager
 }
 
 type simpleOverridesMsg struct {
@@ -72,6 +73,14 @@ func (m *OS) SimpleAskKey(key string) tea.Cmd {
 	if !a.open || m.ProcessingRemoteKeys || m.pressingTapeKeys {
 		return nil
 	}
+	switch key {
+	case "pgdown":
+		a.pager.next()
+		return nil
+	case "pgup":
+		a.pager.back()
+		return nil
+	}
 	if delta, ok := listDelta(m.ListKeys, key, simpleAskRows); ok {
 		a.selected = min(max(a.selected+delta, 0), simpleAskRows-1)
 		return nil
@@ -97,6 +106,10 @@ func (m *OS) SimpleAskActivate(idx int) tea.Cmd {
 	if !a.open {
 		return nil
 	}
+	if idx == simpleAskRowUse && a.pager.unread() {
+		m.simpleAsk.pager.next()
+		return nil
+	}
 	m.CloseSimpleAsk()
 	n := len(a.overrides)
 	if idx == simpleAskRowUse {
@@ -112,7 +125,7 @@ func (m *OS) renderSimpleAsk() (string, overlay.Geometry, []overlayRowHit) {
 	pal := m.dialogUI(overlayKindSimpleAsk)
 	bg := pal.Canvas
 	width := overlay.DialogFitWidth(simpleAskWidth, m.modalRoomWidth())
-	inner := max(width-2, 10)
+	inner := max(width-2, 1)
 	body := []string{dialogTitleLine("Use the Simple values?", max(width-1, 1), width, pal.Fg, bg)}
 	text := func(s string) {
 		for _, l := range wrapPlain(s, inner) {
@@ -123,10 +136,21 @@ func (m *OS) renderSimpleAsk() (string, overlay.Geometry, []overlayRowHit) {
 	gap()
 	text("Your config file sets these. They stay in use instead of the Simple values:")
 	for _, o := range a.overrides {
-		body = append(body, dialogBodyLine(overlay.Truncate("  "+o.Label+" ("+o.Key()+")", inner), width, pal.Fg, bg))
+		text("  " + o.Label + " (" + o.Key() + ")")
 	}
 	gap()
-	text("Use the Simple values removes these lines from the config file. Your other settings stay.")
+	text("Choose \"Use the Simple values\" to remove these settings from your file.")
+	room := m.GetRenderHeight() - answerDialogFrame - simpleAskRows
+	if len(body) > room {
+		body = withoutEmptyLines(body)
+	}
+	if len(body) > room {
+		page := a.pager.show(body[1:], room-2)
+		body = append(body[:1:1], page...)
+		body = append(body, dialogBodyLine(a.pager.position("PgDn", width), width, pal.Warn, bg))
+	} else {
+		a.pager.show(body[1:], len(body)-1)
+	}
 	return m.renderAnswerDialog(overlay.Dialog{Title: "Simple controls", Width: width, Hints: answerHints("cancel")},
 		body, answerRows([]string{"Use the Simple values", "Keep my settings"}, a.selected, -1, width, pal), pal)
 }

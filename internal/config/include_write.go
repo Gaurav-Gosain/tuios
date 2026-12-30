@@ -222,6 +222,11 @@ func applyChanges(lc *LayeredConfig, changes []configChange) (WriteNote, error) 
 	if err != nil {
 		return note, err
 	}
+	return applyLockedChanges(lc, changes)
+}
+
+func applyLockedChanges(lc *LayeredConfig, changes []configChange) (WriteNote, error) {
+	note := WriteNote{Main: lc.Main}
 	w := newLayerWriter(lc)
 	for _, ch := range changes {
 		if ch.deleted {
@@ -360,6 +365,9 @@ func (w *layerWriter) planDelete(ch configChange, note *WriteNote) error {
 		if _, _, ok := elemOf(ch.path[len(ch.path)-1]); ok {
 			tomb = true
 			continue
+		}
+		if len(ch.path) == 1 && ch.path[0] == "profile" {
+			return errfmt.Errorf("tuios cannot remove the profile from %s. Change the profile in that file", displayPath(w.lc.Main, w.lc.Layers[i].Path))
 		}
 		note.addKept(w.lc.Layers[i].Path)
 	}
