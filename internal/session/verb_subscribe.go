@@ -998,9 +998,14 @@ func (d *Daemon) waitWindowOutput(ctx context.Context, sess *Session, pty *PTY, 
 	var checked captureState
 	var lastCheck time.Time
 	var lastCost time.Duration
+	tail := newOutputTail(pattern)
 	matches := func() bool {
 		var content string
-		content, checked, lastCost = pty.capturePlainAt(scrollback)
+		if scrollback {
+			content, checked, lastCost = pty.capturePlainTail(tail)
+		} else {
+			content, checked, lastCost = pty.capturePlainAt(false)
+		}
 		lastCheck = time.Now()
 		if hook := waitOutputCaptured.Load(); hook != nil {
 			(*hook)(lastCost)

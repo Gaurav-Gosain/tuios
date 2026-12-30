@@ -15,12 +15,23 @@ import (
 // It reads the ring and its intern tables and writes nothing to them, so it is
 // safe under the same read lock ScrollbackLine is.
 func (e *Emulator) AppendScrollbackText(buf *strings.Builder) {
+	e.AppendScrollbackTextFrom(buf, 0)
+}
+
+// AppendScrollbackTextFrom is AppendScrollbackText from history line index
+// from on. A reader that keeps the number of the last line it read
+// (ScrollbackBase) reads only the lines that came after it.
+func (e *Emulator) AppendScrollbackTextFrom(buf *strings.Builder, from int) {
 	sb := e.scrs[0].scrollback
 	if sb == nil {
 		return
 	}
-	size := sb.length + e.Height()*(e.Width()+1)
-	for i := range sb.chunks {
+	from = max(from, 0)
+	size := e.Height() * (e.Width() + 1)
+	if from < sb.length {
+		size += sb.length - from
+	}
+	for i := (sb.headOff + from) >> sbChunkShift; i < len(sb.chunks); i++ {
 		if sb.chunks[i].compressed {
 			size += sb.chunks[i].rawLen
 		} else {
@@ -42,7 +53,7 @@ func (e *Emulator) AppendScrollbackText(buf *strings.Builder) {
 	var stackBuf [4096]byte
 	outBuf := stackBuf[:0]
 	decChunk := -1
-	for i := 0; i < sb.length; {
+	for i := from; i < sb.length; {
 		ci, li := sb.locate(i)
 		c := &sb.chunks[ci]
 		var raw []byte

@@ -7817,3 +7817,49 @@ in s:
 
 A paired run of typing alone on the LAN gives a key p50 of 1.5, 1.5 and
 2.9 ms before, and 1.4, 1.4 and 3.6 ms after.
+
+## 2026-12 a pending wait-for reads only the new rows
+
+A `wait-for window-output` check copied the whole history of the pane and
+ran the pattern over all of it, up to 20 times a second while the pane
+printed. A pattern with no literal prefix, such as
+`(?i)build (ok|failed)`, took 38 ms on a full history of 10,000 rows. One
+such wait on a pane that drew only a spinner used a quarter of a core.
+
+A history row never changes and keeps its number (`ScrollbackBase`), so the
+wait now remembers the last row it checked. The next check reads the rows
+after it and the screen. The wait reads the whole history again after a
+resize, a renumber (`ScrollbackEpoch`), a new emulator, or when rows it still
+needs are gone.
+
+The result is the same as before for every pattern:
+
+- A pattern that cannot match a line break needs only the new rows.
+- A pattern with a bounded number of whitespace runs that can hold a line
+  break, such as `tests:\s+\d+`, also reads that many text lines back.
+- A pattern with `^` outside `(?m)`, `(?s).`, or a class such as `[^x]`
+  reads the whole history on each check, as before. The libghostty backend
+  does too, because it does not number its history.
+
+| `BenchmarkWaitOutputCheck` | before | after |
+|---|---|---|
+| `(?i)build (ok\|failed)` | 38.4 ms, 1.06 MB | 0.14 ms, 37 KB |
+| `BUILD OK` | 1.81 ms, 1.05 MB | 0.042 ms, 37 KB |
+| `tests:\s+\d+ passed` | 2.00 ms, 1.05 MB | 0.042 ms, 37 KB |
+| `(?s)BUILD.*OK` (whole history) | 1.77 ms, 1.05 MB | 1.59 ms, 1.05 MB |
+
+CPU time of a real daemon over 12 s, three alternating pairs, panes with a
+full history that draw a spinner ten times a second:
+
+| Pending waits, `(?i)build (ok\|failed)` | before | after |
+|---|---|---|
+| none | 70 to 110 ms | 90 to 100 ms |
+| 1 | 2,860 to 3,270 ms | 120 to 140 ms |
+| 10, on 10 panes | 15,650 to 16,670 ms | 560 to 650 ms |
+
+`TestOutputTailMatchesFullCapture` holds the partial check to the whole one
+over random output, resizes, clears and screen switches.
+
+```sh
+go test ./internal/session -run '^$' -bench WaitOutputCheck -benchmem
+```
