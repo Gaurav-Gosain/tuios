@@ -138,28 +138,44 @@ func ensureAttachTargetWith(client *session.VerbClient, sessionName string) erro
 			continue
 		}
 		if s.Attached {
-			attachNotices = append(attachNotices, sharedSessionNotice(sessionName, attachWindowSize(client, sessionName)))
+			_, policy := attachSessionInfo(client, sessionName)
+			attachNotices = append(attachNotices, sharedSessionNotice(sessionName, policy))
 		}
 		if s.Restored {
 			attachNotices = append(attachNotices, fmt.Sprintf("Session %q was %s: %s.", sessionName, session.RestoredTag, session.RestoredNote))
 		}
 		return nil
 	}
+	if len(names) > 0 {
+		current, _ := attachSessionInfo(client, sessionName)
+		if current != "" && current != sessionName {
+			return explainRenamedSession(sessionName, current, nil)
+		}
+	}
 	return explainMissingSession(sessionName, names)
 }
 
-func attachWindowSize(client *session.VerbClient, name string) string {
+func explainRenamedSession(old, current string, err error) error {
+	return &diagnosticError{
+		What: fmt.Sprintf("Session %q now uses the name %q.", old, current),
+		Fix:  "run " + agentAttachCommand("", current),
+		Err:  err,
+	}
+}
+
+func attachSessionInfo(client *session.VerbClient, name string) (current, windowSize string) {
 	raw, err := client.Call("session-info", map[string]any{"session": name})
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	var res struct {
+		Name       string `json:"session_name"`
 		WindowSize string `json:"window_size"`
 	}
 	if jsonx.Unmarshal(raw, &res) != nil {
-		return ""
+		return "", ""
 	}
-	return res.WindowSize
+	return res.Name, res.WindowSize
 }
 
 func sharedSessionNotice(name, policy string) string {
@@ -277,7 +293,7 @@ func newSessionDetached(sessionName string, global bool) error {
 		return err
 	}
 
-	fmt.Printf("Created detached session '%s'. Attach with 'tuios attach %s'.\n", sessionName, sessionName)
+	fmt.Printf("Created detached session %q.\nTo attach, run %s\n", sessionName, agentAttachCommand("", sessionName))
 	return nil
 }
 
@@ -330,7 +346,7 @@ func runNewSessionInSpace(sessionName, space string, detach bool) error {
 	}
 
 	if detach {
-		fmt.Printf("Created detached session '%s' in space '%s'. Attach with 'tuios attach %s'.\n", res.Session, space, res.Session)
+		fmt.Printf("Created detached session %q in space %q.\nTo attach, run %s\n", res.Session, space, agentAttachCommand("", res.Session))
 		return nil
 	}
 	return runDaemonSession(res.Session, false)
@@ -466,12 +482,7 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 			return explainMissingHostSession(host, sessionName, names, err)
 		}
 		if current, ok := session.RenamedSessionTarget(err); ok {
-			return &diagnosticError{
-				What:  fmt.Sprintf("Session %q was renamed to %q.", sessionName, current),
-				Cause: "the session has a new name, and attach takes the new name only.",
-				Fix:   fmt.Sprintf("run 'tuios attach %s'.", current),
-				Err:   err,
-			}
+			return explainRenamedSession(sessionName, current, err)
 		}
 		if !createNew && sessionName != "" {
 			return explainMissingSession(sessionName, names)
@@ -600,7 +611,7 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 		if to == "" {
 			to = "a new version"
 		}
-		fmt.Printf("The daemon is being upgraded to %s. Your programs are still running. Run 'tuios attach %s' to continue.\n", to, exitSession)
+		fmt.Printf("The daemon is upgrading to %s. Your programs are still running.\nTo continue, run %s\n", to, agentAttachCommand(exitHost, exitSession))
 		return nil
 	}
 
@@ -612,8 +623,8 @@ func reportSessionExit(sessionName, host string, reason app.ExitReason, killed b
 	case app.ExitHostLost:
 		return &diagnosticError{
 			What:  fmt.Sprintf("The link to %s closed and did not come back.", host),
-			Cause: "ssh to the host dropped, or its daemon stopped. tuios dialed again and stopped. The session keeps running on " + host + ".",
-			Fix:   "run 'tuios hosts' to see the link, then 'tuios attach --host " + host + " " + sessionName + "' to attach again.",
+			Cause: "the SSH connection closed or the daemon on the host stopped.",
+			Fix:   "run " + serverCommand("hosts") + " to check the link.\nTo reconnect, run " + agentAttachCommand(host, sessionName),
 		}
 
 	case app.ExitSessionKilled:
@@ -627,7 +638,7 @@ func reportSessionExit(sessionName, host string, reason app.ExitReason, killed b
 		return &diagnosticError{
 			What:  "The connection to the tuios daemon was lost.",
 			Cause: "the daemon exited, crashed, or was stopped while this client was attached.",
-			Fix:   "run 'tuios ls' to check the daemon, then 'tuios attach " + sessionName + "' to reconnect if the session survived.",
+			Fix:   "run " + serverCommand("ls") + " to check for your session.\nIf the list shows your session, run " + agentAttachCommand(host, sessionName),
 		}
 
 	default:
@@ -840,13 +851,15 @@ func renderSpaceGroups(rowsBySpace map[string][][]string) string {
 	}
 	slices.Sort(spaces)
 
+	width := stdoutWidth()
 	heading := lipgloss.NewStyle().Bold(true)
 	groups := make([]string, 0, len(rowsBySpace))
 	for _, space := range spaces {
-		groups = append(groups, heading.Render(space)+"\n"+renderSessionTable(rowsBySpace[space]))
+		title := renderListName(heading, space, width)
+		groups = append(groups, title+"\n"+renderSessionTable(rowsBySpace[space], width))
 	}
 	if loose, ok := rowsBySpace[""]; ok {
-		groups = append(groups, renderSessionTable(loose))
+		groups = append(groups, renderSessionTable(loose, width))
 	}
 	return strings.Join(groups, "\n\n")
 }
@@ -868,8 +881,29 @@ func lsWindowsText(total, scratch int) string {
 	return plural.Count(total-scratch, "pane") + " + " + strconv.Itoa(scratch) + " scratch"
 }
 
-func renderSessionTable(rows [][]string) string {
-	return renderTable([]string{"NAME", "WINDOWS", "STATUS", "CREATED", "LAST ACTIVE"}, rows, tableStyle{cell: func(row, col int) lipgloss.Style {
+func renderListName(style lipgloss.Style, name string, width int) string {
+	if width <= 0 {
+		return style.Render(name)
+	}
+	var out strings.Builder
+	start, col := 0, 0
+	for i := 0; i < len(name); {
+		cluster, cells := ansi.FirstGraphemeCluster(name[i:], ansi.GraphemeWidth)
+		if col > 0 && col+cells > width {
+			out.WriteString(style.Render(name[start:i]))
+			out.WriteByte('\n')
+			start, col = i, 0
+		}
+		i += len(cluster)
+		col += cells
+	}
+	out.WriteString(style.Render(name[start:]))
+	return out.String()
+}
+
+func renderSessionTable(rows [][]string, width int) string {
+	headers := []string{"NAME", "WINDOWS", "STATUS", "CREATED", "LAST ACTIVE"}
+	style := tableStyle{cell: func(row, col int) lipgloss.Style {
 		switch col {
 		case 0:
 			return tableName
@@ -883,7 +917,30 @@ func renderSessionTable(rows [][]string) string {
 		default:
 			return tableCell
 		}
-	}})
+	}}
+	full := renderTable(headers, rows, style)
+	if width <= 0 || lipgloss.Width(full) <= width {
+		return full
+	}
+
+	brief := make([][]string, len(rows))
+	for i, row := range rows {
+		brief[i] = row[:3]
+	}
+	if short := renderTable(headers[:3], brief, style); lipgloss.Width(short) <= width {
+		return short
+	}
+
+	lines := make([]string, 0, 2*len(rows))
+	for _, row := range rows {
+		name := renderListName(tableName.Padding(0), row[0], width)
+		windows := row[1]
+		if n, err := strconv.Atoi(windows); err == nil {
+			windows = plural.Count(n, "window")
+		}
+		lines = append(lines, name, ansi.Wrap("  "+row[2]+"   "+windows, width, ""))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func formatTimeAgo(unixTime int64) string {

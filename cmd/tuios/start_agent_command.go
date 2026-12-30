@@ -384,12 +384,27 @@ func expandAgentPreset(preset string, params map[string]any) (map[string]any, er
 }
 
 func agentAttachCommand(host, name string) string {
-	cmd := "tuios attach "
+	cmd := serverCommand("attach") + " "
 	if host != "" {
 		cmd += "--host " + shquote.Word(plainLine(host)) + " "
 	}
-	if strings.HasPrefix(name, "-") {
-		cmd += "-- "
+	return cmd + sessionNameArg(name)
+}
+
+func sessionNameArg(name string) string {
+	plain := plainLine(name)
+	arg := shquote.Word(plain)
+	if plain != name && session.ValidateSessionName(name) == nil {
+		var encoded strings.Builder
+		for _, b := range []byte(name) {
+			fmt.Fprintf(&encoded, "\\%03o", b)
+		}
+		arg = `"$(printf '` + encoded.String() + `')"`
+	} else if strings.HasPrefix(plain, "=") || strings.HasPrefix(plain, "%") {
+		arg = shquote.Quote(plain)
 	}
-	return cmd + shquote.Word(plainLine(name))
+	if strings.HasPrefix(name, "-") {
+		return "-- " + arg
+	}
+	return arg
 }

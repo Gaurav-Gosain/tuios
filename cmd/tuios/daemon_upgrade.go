@@ -286,12 +286,18 @@ func upgradeLive(say func(string, ...any), binary string) (upgradeOutcome, error
 	acc, err := handoffAcceptsOf(binary, before.Handoff)
 	if err != nil {
 		_ = client.Close()
+		cause := "it is not a tuios, or a tuios from before live upgrades."
+		fix := "pass a tuios with --binary. To run another tuios, use '" + serverCommand("restart-server") + "'. It stops every program in every pane, and lists them before it asks."
+		if acc.Version != "" {
+			cause = fmt.Sprintf("tuios %s cannot read the state of this daemon.", acc.Version)
+			fix = "keep this daemon running to keep your programs. Choose a compatible tuios with --binary."
+		}
 		return o, &notLiveError{
 			reason: fmt.Sprintf("%s cannot take the daemon over: %v", binary, err), running: true, from: before.Version,
 			err: &diagnosticError{
 				What:  fmt.Sprintf("%s cannot take the daemon over: %v.", binary, err),
-				Cause: "it is not a tuios, or a tuios from before live upgrades.",
-				Fix:   "pass a tuios with --binary. To run another tuios, use '" + serverCommand("restart-server") + "'. It stops every program in every pane, and lists them before it asks.",
+				Cause: cause,
+				Fix:   fix,
 			},
 		}
 	}

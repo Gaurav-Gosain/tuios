@@ -249,10 +249,14 @@ func TestAttachedClientIsToldToReattach(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	logBytes, _ := os.ReadFile(logPath)
 	var said string
-	for line := range strings.SplitSeq(string(logBytes), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "The daemon is being upgraded") || strings.Contains(line, "connection to the tuios daemon was lost") {
+	lines := strings.Split(strings.ReplaceAll(string(logBytes), "\r\n", "\n"), "\n")
+	for i, line := range lines {
+		if strings.Contains(line, "connection to the tuios daemon was lost") {
 			said = line
+			break
+		}
+		if strings.HasPrefix(line, "The daemon is upgrading to ") && i+1 < len(lines) {
+			said = line + "\n" + lines[i+1]
 		}
 	}
 	writeHandoffArtifact(t, map[string]any{"upgrade": text, "client_said": said, "client_exited": exited, "client_exit": code, "seconds_to_exit": took.Seconds()})
@@ -266,9 +270,8 @@ func TestAttachedClientIsToldToReattach(t *testing.T) {
 	if took > 8*time.Second {
 		t.Errorf("ASSERTION: the client took %s to exit after the upgrade: it waited for a daemon it cannot talk to instead of stopping at its answer", took.Round(time.Millisecond))
 	}
-	if !strings.HasPrefix(said, "The daemon is being upgraded to") ||
-		!strings.Contains(said, "Your programs are still running") ||
-		!strings.Contains(said, "tuios attach "+sess) {
+	if !strings.HasPrefix(said, "The daemon is upgrading to ") ||
+		!strings.HasSuffix(said, ". Your programs are still running.\nTo continue, run tuios attach "+sess) {
 		t.Errorf("ASSERTION: the client said %q as it exited, want that the daemon was upgraded and how to attach again\nlog tail:\n%s", said, tailMessage(string(logBytes)))
 	}
 	if code != 0 {

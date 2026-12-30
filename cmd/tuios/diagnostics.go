@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -104,7 +105,11 @@ func diagnosticErrorHandler(w io.Writer, styles fang.Styles, err error) {
 
 	_, _ = fmt.Fprintln(w, styles.ErrorHeader.String())
 	for line := range strings.SplitSeq(err.Error(), "\n") {
-		_, _ = fmt.Fprintln(w, fang.RenderErrorText(styles.ErrorText.UnsetTransform(), line))
+		style := styles.ErrorText.UnsetTransform()
+		if strings.Contains(line, "run tuios ") {
+			style = style.UnsetWidth()
+		}
+		_, _ = fmt.Fprintln(w, fang.RenderErrorText(style, line))
 	}
 	_, _ = fmt.Fprintln(w)
 }
@@ -358,24 +363,32 @@ func explainMissingSession(name string, available []string) error {
 			windows = ""
 		}
 		e.Extra = append(e.Extra, "It has saved state"+windows+" and can be brought back.")
-		e.Fix = fmt.Sprintf("run 'tuios resurrect %s' to restore it and attach.", name)
+		e.Fix = "to restore the session and attach, run " + serverCommand("resurrect") + " " + sessionNameArg(name)
 		return e
 	}
 
 	sorted := append([]string(nil), available...)
 	sort.Strings(sorted)
+	create := "\nTo create this session, run " + serverCommand("new") + " " + sessionNameArg(name)
 
 	switch {
 	case len(sorted) == 0:
 		e.Cause = "the daemon is running but holds no sessions."
-		e.Fix = fmt.Sprintf("run 'tuios new %s' to create it, or 'tuios resurrect' to see saved sessions.", name)
+		e.Fix = "run " + serverCommand("resurrect") + " to see saved sessions." + create
 	default:
 		e.Cause = "the name does not match any live session."
 		if closest := session.ClosestMatch(name, sorted); closest != "" {
-			e.Extra = append(e.Extra, fmt.Sprintf("Did you mean %q?", closest))
+			i := slices.Index(sorted, closest)
+			if session.ClosestMatch(name, slices.Concat(sorted[:i], sorted[i+1:])) != "" {
+				e.Fix = "run " + serverCommand("ls") + " to check the session name."
+			} else {
+				e.Extra = append(e.Extra, fmt.Sprintf("Did you mean %q?", closest))
+				e.Fix = "to open that session, run " + agentAttachCommand("", closest)
+			}
+		} else {
+			e.Fix = "run " + serverCommand("ls") + " to list sessions." + create
 		}
 		e.Extra = append(e.Extra, "Sessions: "+strings.Join(truncateList(sorted, 12), ", ")+".")
-		e.Fix = fmt.Sprintf("run 'tuios ls' to list sessions, or 'tuios new %s' to create this one.", name)
 	}
 	return e
 }

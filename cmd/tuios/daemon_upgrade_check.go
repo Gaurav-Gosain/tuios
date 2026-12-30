@@ -16,7 +16,9 @@ import (
 )
 
 type upgradeCheck struct {
+	legacyState bool
 	oldHistory  bool
+	Warnings    []string `json:"warnings,omitempty"`
 	Checked     bool     `json:"checked"`
 	Live        bool     `json:"live"`
 	From        string   `json:"from"`
@@ -30,6 +32,17 @@ type upgradeCheck struct {
 
 func runDaemonUpgradeCheck(out io.Writer, binary string, asJSON bool) error {
 	c, err := checkDaemonUpgrade(binary)
+	if c.Live && c.oldHistory {
+		c.Warnings = append(c.Warnings, "The running daemon sends only the last 1,000 scrollback rows per pane. Save older output before you upgrade.")
+	}
+	if c.Live {
+		c.Warnings = append(c.Warnings, "Use the current session names after the upgrade. The daemon forgets previous names.")
+	}
+	if c.Live && c.legacyState {
+		c.Warnings = append(c.Warnings,
+			"The daemon resets session creation and activity times.",
+			"In detached sessions, panes with close_on_exit can stay open after their programs exit.")
+	}
 	if asJSON {
 		if err != nil && c.Reason == "" {
 			c.Reason = err.Error()
@@ -50,8 +63,8 @@ func runDaemonUpgradeCheck(out io.Writer, binary string, asJSON bool) error {
 	default:
 		fmt.Fprintf(out, "A live upgrade cannot start now: %s.\n", strings.TrimSuffix(c.Reason, "."))
 	}
-	if c.Live && c.oldHistory {
-		fmt.Fprintln(out, "The running daemon sends only the last 1,000 scrollback rows per pane. Save older output before you upgrade.")
+	for _, warning := range c.Warnings {
+		fmt.Fprintln(out, warning)
 	}
 	for _, b := range c.Blocked {
 		fmt.Fprintf(out, "  %s\n", b)
@@ -114,6 +127,7 @@ func checkDaemonUpgrade(binary string) (upgradeCheck, error) {
 		c.Reason = "the daemon predates live upgrades"
 		return c, nil
 	}
+	c.legacyState = writes < 4
 	c.oldHistory = writes < 5
 	raw, err = client.Call("daemon-upgrade-check", map[string]any{})
 	if verr, ok := errors.AsType[*session.VerbCallError](err); ok && verr.Code == session.ErrVerbUnknownVerb {

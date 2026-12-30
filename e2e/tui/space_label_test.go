@@ -2,6 +2,7 @@ package tuie2e
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -53,8 +54,9 @@ func newInSpace(t *testing.T, base, name, space string) {
 	if err != nil {
 		t.Fatalf("tuios new %s --space %s: %v: %s", name, space, err, out)
 	}
-	if !strings.Contains(out, "in space '"+space+"'") {
-		t.Fatalf("ASSERTION: tuios new --space did not say the session is in space %s: %s", space, out)
+	want := fmt.Sprintf("Created detached session %q in space %q.\nTo attach, run tuios attach %s", name, space, name)
+	if !strings.Contains(out, want) {
+		t.Fatalf("ASSERTION: tuios new --space printed %q, want %q", out, want)
 	}
 }
 

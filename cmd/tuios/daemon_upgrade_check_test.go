@@ -17,6 +17,11 @@ import (
 
 func serveOldDaemon(t *testing.T, version string, verbs ...string) {
 	t.Helper()
+	serveDaemonVersion(t, version, 0, verbs...)
+}
+
+func serveDaemonVersion(t *testing.T, version string, handoff int, verbs ...string) {
+	t.Helper()
 	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
 	t.Setenv("TUIOS_SERVER", "")
 	sock, err := session.GetSocketPath()
@@ -37,7 +42,11 @@ func serveOldDaemon(t *testing.T, version string, verbs ...string) {
 		case !has[verb]:
 			return nil, "unknown verb " + verb
 		case verb == "hello":
-			return map[string]any{"type": "hello", "protocol": 1, "min_protocol": 1, "daemon_version": version, "pid": 4242, "instance": "old"}, ""
+			hello := map[string]any{"type": "hello", "protocol": 1, "min_protocol": 1, "daemon_version": version, "pid": 4242, "instance": "old"}
+			if handoff > 0 {
+				hello["handoff"] = handoff
+			}
+			return hello, ""
 		case verb == "list-verbs" && !has[asked]:
 			return nil, "unknown verb " + asked
 		}
@@ -138,6 +147,15 @@ func TestUpgradeAndItsCheckRefuseTheSameOldDaemon(t *testing.T) {
 	}
 	if c.Live || !strings.Contains(c.Reason, "predates live upgrades") || !strings.Contains(refused.reason, "predates live upgrades") {
 		t.Fatalf("check: live=%v %q; upgrade: %q", c.Live, c.Reason, refused.reason)
+	}
+}
+
+func TestRollbackExplainsIncompatibleVersion(t *testing.T) {
+	serveDaemonVersion(t, "0.14.0", 5, "daemon-upgrade")
+	bin := tuiosReading(t, "[2,3]")
+	_, err := upgradeLive(func(string, ...any) {}, bin)
+	if err == nil || !strings.Contains(err.Error(), "cannot read the state") || strings.Contains(err.Error(), "before live upgrades") {
+		t.Fatalf("wrong rollback advice: %v", err)
 	}
 }
 
