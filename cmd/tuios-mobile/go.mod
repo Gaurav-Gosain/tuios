@@ -18,7 +18,7 @@ require (
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261230082854-6aee0af9113a
 	tuios.dev/ui v0.0.0-20261230194701-7ebe7b3bfa06
-	tuios.dev/vt v0.3.4-0.20261230082854-6aee0af9113a
+	tuios.dev/vt v0.3.4-0.20261230221650-06b0c889c8ed
 )
 
 require (
@@ -132,7 +132,7 @@ require (
 	github.com/xo/terminfo v1.2.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
-	go.mitchellh.com/libghostty v0.0.0-20261123035439-5bbe1d0d0990 // indirect
+	go.mitchellh.com/libghostty v0.0.0-20261210190507-cb560b30038f // indirect
 	go4.org/mem v0.0.0-20240501181205-ae6ca9944745 // indirect
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect

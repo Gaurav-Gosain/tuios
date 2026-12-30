@@ -39,7 +39,7 @@ require (
 	github.com/shirou/gopsutil/v4 v4.26.10
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
-	go.mitchellh.com/libghostty v0.0.0-20261123035439-5bbe1d0d0990
+	go.mitchellh.com/libghostty v0.0.0-20261210190507-cb560b30038f
 	golang.org/x/crypto v0.61.0
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.65.0
@@ -64,7 +64,7 @@ require (
 	tuios.dev/trp v0.0.0-20261230082854-6aee0af9113a
 	tuios.dev/ui v0.0.0-20261230194701-7ebe7b3bfa06
 	tuios.dev/ui/cli v0.0.0-20261230200038-e40c9f9ba847
-	tuios.dev/vt v0.3.4-0.20261230082854-6aee0af9113a
+	tuios.dev/vt v0.3.4-0.20261230221650-06b0c889c8ed
 )
 
 require (
