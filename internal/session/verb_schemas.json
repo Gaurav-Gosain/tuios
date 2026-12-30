@@ -1358,7 +1358,7 @@
   },
   {
     "n": "trp-pin",
-    "r": "running:bool;pin;addr;port:int"
+    "r": "running:bool;pin;node;addr;port:int"
   },
   {
     "n": "trp-token-create",

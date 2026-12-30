@@ -6274,6 +6274,17 @@ exclude = ["*-pad-*"]
 build = "admin"
 ```
 
+## The `[trp]` table
+
+`[trp]` holds the settings of TRP, the tuios remote protocol. TRP is experimental. `[trp.reach]` lists the relays of this machine, at most 3. `tuios server --listen` homes on them. `tuios connect` and the TRP links of `[hosts]` use them when the direct way does not work. Each relay has a `url`, the `pin` of a relay with a self-signed key, and an optional `stun` server. `set-config` cannot change it. See [TRP.md](TRP.md#relays).
+
+These options are in the [option reference](config-options.md): [`trp.reach.relays`](config-options.md#trp.reach.relays).
+
+```toml
+[trp.reach]
+relays = [{ url = "https://relay.example.net/tuios/relay", pin = "SHA256:..." }]
+```
+
 ## The `[agents]` table
 
 `[agents]` sets how TUIOS treats the coding agents in its panes. Except for `enabled`, it is outside `list-options`, and `set-config` cannot change it, so a program in a pane cannot loosen it. The daemon reads it at start and again whenever the file changes. See [Inbox and Review](https://tuios.dev/docs/agent-inbox) for what each part does.

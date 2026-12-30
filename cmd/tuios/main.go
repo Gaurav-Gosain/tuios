@@ -770,7 +770,7 @@ func newRootCommand() *cobra.Command {
 	rootCmd.AddCommand(newHerdrGroupCommand("pane"), newHerdrGroupCommand("notification"))
 	rootCmd.AddCommand(newPluginsCommand(), newPluginCellCommand(), newPluginNotifyCommand())
 	rootCmd.AddCommand(newCpCommand(), newTransfersCommand())
-	rootCmd.AddCommand(newServerCommand(), newConnectCommand())
+	rootCmd.AddCommand(newServerCommand(), newConnectCommand(), newRelayCommand())
 	rootCmd.AddCommand(newMermaidCommand())
 	rootCmd.AddCommand(newTMLCommand())
 	rootCmd.AddCommand(newKitCommand())

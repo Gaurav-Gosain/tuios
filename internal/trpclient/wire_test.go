@@ -361,6 +361,10 @@ func TestOnlyWireGoCallsTheLibrary(t *testing.T) {
 		"transport.ParsePin":                  here,
 		"transport.ParseNodeID":               here,
 		"frame.Append":                        here,
+		"relay.NormalizeURL":                  here,
+		"(*reach.PathConn).AddTicket":         parse,
+		"(*reach.PathConn).Close":             here,
+		"(*transport.PacketTransport).Close":  here,
 	}
 	out, err := exec.CommandContext(t.Context(), "go", "list", "-export", "-deps", "-json=ImportPath,Export,GoFiles,Dir", ".").Output()
 	if err != nil {

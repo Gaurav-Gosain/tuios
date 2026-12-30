@@ -534,7 +534,9 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 	handover.OnQuit(func() { c.Program.Send(tea.QuitMsg{}) })
 
 	restoreTabs := withoutHardTabs()
+	stopNotices := forwardConnectNotices(c.Program)
 	finalModel, err := c.Run()
+	stopNotices()
 	runReturned()
 	restoreTabs()
 	if swap := c.OS.EndSwap(); swap != nil {

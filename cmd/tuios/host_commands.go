@@ -52,6 +52,8 @@ type hostReport struct {
 	GroupsMissing []string `json:"groups_missing"`
 
 	Route *federation.Route `json:"route"`
+
+	Path *federation.PathReport `json:"path"`
 }
 
 func runListHosts(jsonOutput bool) error {
@@ -102,6 +104,12 @@ func printHostList(w io.Writer, raw json.RawMessage, width int) error {
 		}
 		if h.Status == string(federation.StatusApproval) {
 			fmt.Fprintf(w, "  Run 'tuios hosts signin %s' to open the sign-in page.\n", h.Host)
+		}
+	}
+
+	for _, h := range res.Hosts {
+		if h.Status == string(federation.StatusUp) && h.Path != nil {
+			fmt.Fprint(w, linkPathLine(h.Host, h.Path))
 		}
 	}
 
@@ -441,6 +449,16 @@ var hostHeaders = [hostColCount]string{"HOST", "ADDRESS", "STATUS", "VERSION", "
 var hostTableSteps = []int{hostColProto, hostColVersion, hostLoadShort, hostColLastOK, hostColLoad, hostColSessions, hostColAddr}
 
 const hostLoadShort = -1
+
+func linkPathLine(host string, p *federation.PathReport) string {
+	switch p.Via {
+	case federation.ViaDirect:
+		return host + ": the link is direct.\n"
+	case federation.ViaRelay:
+		return host + ": the link goes through the relay " + p.Relay + ".\n"
+	}
+	return ""
+}
 
 func hostTable(hosts []hostReport, width int) string {
 	keep := [hostColCount]bool{}

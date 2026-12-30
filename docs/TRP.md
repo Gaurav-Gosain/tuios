@@ -291,6 +291,91 @@ the client proves that key or gives that agent token again. The proof is
 bound to the new connection, so a copy of an earlier connection cannot
 resume the session. The token works only while the server holds the session.
 
+## Relays
+
+A relay passes TRP packets between a client and a server that the client
+cannot reach directly, for example a server behind a NAT. Relays are
+experimental. QUIC runs through the relay, so the pin check, the SSH key
+proof and the resume are the same as on a direct connection.
+
+tuios always tries the direct way first. It uses the relay when the direct way
+fails or takes longer than one second. It then keeps looking for a direct way,
+and moves the session to it when it opens. When the direct way is silent for
+three seconds after you type, the relay carries the session again. A relay that
+stops does not end a direct link.
+
+The tuios project runs no relay. Run your own relay on a machine with a
+public address:
+
+```bash
+tuios relay --listen :443 --url https://relay.example.net/tuios/relay --allow-nodes ~/relay-nodes
+```
+
+- **Your machines.** The `--allow-nodes` file names the machines that can use the
+  relay, with one node id on each line. Without the file, no machine can use it.
+  `tuios relay id` prints the two node ids of a machine: one as a client and one
+  as a server. The relay reads the file again when it changes.
+- **Other clients.** A client that is not in the file needs a ticket. The server
+  signs the ticket when the client connects to it by its address. A ticket is
+  not access to the server. The client still checks the pin and proves an SSH
+  key.
+- **The relay key.** Without `--cert` and `--key`, the relay makes a TLS
+  key in the state folder of tuios and prints its pin. A client checks the
+  relay key with that pin.
+- **What the relay sees.** The relay cannot read or change the packets. It
+  sees node ids, addresses, packet sizes and times. Its worst attack is to
+  drop packets.
+- **The log.** The relay writes the start of a node id, and no IP address. Use
+  `--log-addresses` to write the addresses too.
+- **Limits.** Each machine can send 2 MB/s, with a burst of 4 MB. One address
+  can open 32 connections. A connection that sends no valid proof in 10 seconds
+  is closed.
+- **Behind a proxy.** With `--behind-proxy`, a reverse proxy ends TLS and passes
+  the path `/tuios/relay` on. The relay then takes connections from this machine
+  only. When the proxy has another address, such as in a container, name its
+  network with `--proxy-from`.
+- **STUN.** With `--stun :3478`, the relay tells each machine its public address
+  over UDP. Two machines behind a NAT need this to find a direct way. Without
+  it, they stay on the relay, unless one of them has an address that the other
+  can reach. You can name another STUN server with `stun = "HOST:PORT"` next to
+  the `url`. tuios uses no STUN server that you did not name.
+
+When the relay stops, it tells each peer to connect again, and writes its
+counters to the log. The protocol is in
+[protocol/TRP-RELAY.md](protocol/TRP-RELAY.md).
+
+**Home a server on a relay.** Put the relay in `[trp.reach]` of the
+config of the server, with the pin that `tuios relay` prints:
+
+```toml
+[trp.reach]
+relays = [{ url = "https://relay.example.net/tuios/relay", pin = "SHA256:..." }]
+```
+
+`tuios server --listen` then keeps a connection to each relay, at most 3,
+and connects again after a loss. Add the node id of the server to the
+`--allow-nodes` file of the relay.
+
+**Connect through a relay.** Put the same relay in `[trp.reach]` of the
+config of the client, and the client node id of the machine in the
+`--allow-nodes` file. Then `tuios connect tuios://NODE/SESSION` reaches the
+server from any network. NODE is the node id of the server:
+
+```bash
+tuios connect tuios://NODE/work
+```
+
+A host in the `[hosts]` table can use a relay too. Set `transport = "trp"`, and
+set `trp_addr` to an address or to the node id of the server. `tuios hosts` says
+for each such host if the link is direct or goes through a relay.
+
+The client keeps the last address, the relays and the ticket of each server in
+`known_nodes` and `relay_tickets`, in the state folder of tuios. The screen
+shows the path, such as
+"Connected over quic through the relay relay.example.net:443, 40 ms". The
+relay key of the client is `reach_key` in the state folder. It is not your
+SSH key, and it gives access to nothing but the relay.
+
 ## Apps
 
 An app reaches the daemon over TRP through `internal/trpclient`. Its

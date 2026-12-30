@@ -22250,8 +22250,34 @@ Run on 2026-12-08 on Linux (go1.27.4), real backend, on the node id branch with 
 
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
-| The client does not keep the node | the `keepNode` call in `runConnect` in `cmd/tuios/trp_commands.go` never runs | "known_nodes does not hold the node of the server" | **caught** |
+| The client does not keep the node | the `client.Keep` call in `runConnect` in `cmd/tuios/trp_commands.go` never runs | "known_nodes does not hold the node of the server" | **caught** |
 | The client keeps a node id of another key | `Handshake` in `trp/session/handshake.go` skips the `node.Pin()` check | `TestE2EWelcomeNodeMustGiveThePin` (`trp/session`): "want ErrNodeMismatch" on QUIC and TCP | **caught** |
+
+`TestTRPRelayPassesPacketsAndRefusesStrangers` runs a scratch `tuios relay` and drives it with the client of `tuios.dev/trp/relay`. A server homes, a client with a ticket from the server trades 300 packets each way with it, and a stranger is refused: with no ticket, with the stolen ticket of the client, to a node that is not homed, and as a home. On SIGTERM both peers get Restarting. The counters at the end of the relay log must agree with the test. The artifacts are `trp-relay.log` and `trp-relay.txt` under `TUIOS_E2E_FRAMES`.
+
+Run on 2026-12-31 on Linux (go1.27.5), real backend, with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The relay routes to a home with no ticket | the ticket case of `Server.routeLocked` in `trp/relay/conn.go` is `false` | "a packet of the stranger reached the server" | **caught** |
+
+`TestTRPReachesANodeThroughARelay` runs `tuios server` in a network namespace with its TRP port on the loopback there, homed on a scratch `tuios relay`. A direct connect from this machine must fail. After a first contact inside the namespace, the client connects by `tuios://NODE/`, attaches, types, and reads the relay in the notice. The relay restarts on the same port, both peers get Restarting, and keys typed after the restart reach the far shell. The test needs `unshare`, `nsenter` and `pasta`, and skips when one is missing. The artifacts are `trp-reach-attach.txt`, `trp-reach-attach.png`, `trp-reach-after.txt`, `trp-reach.txt` and the logs of the relay, the server and the client under `TUIOS_E2E_FRAMES`.
+
+Run on 2026-12-09 on Linux (go1.27.4), real backend, on the reach branch at 22610d79b.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The server does not home | `Server.home` in `internal/trpserver/server.go` passes `Home: false` to `reach.New` | "the server never homed on the relay" | **caught** |
+
+`TestTRPRelayBetweenTwoNetworks` puts a machine, a server and a relay in three network namespaces. The two networks have no route to each other, and the legs lose 1% of the packets. The relay restarts while 60 lines are typed and while a file is copied. Then the route opens for the port of `tuios server` only, and the link must become direct by itself. The relay is killed, and the link must not drop. The route closes, and the same client must go on through a new relay. `TestTRPHolePunching` puts each machine behind a NAT. With STUN the link must become direct and outlive the relay. Without STUN it must work and stay on the relay. The tests need `unshare`, `nsenter`, `ip`, `tc` and `nft`, and skip when one is missing. The artifacts are `steps.txt`, the logs and the frames of the client under `TUIOS_E2E_FRAMES`.
+
+Run on 2026-12-31 on Linux (go1.27.5), real backend, with the changes not yet committed.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The link never moves to a direct connection | `Client.moveDirect` in `internal/trpclient/reach.go` returns false at once | "the link never moved to a direct connection" | **caught** |
+| The client waits for the direct connection to end | `Client.watchDirect` does not call `moveRelay` (the state before 2026-12-31) | the shell stands still for 29 s when the route closes, "want at most 12s" | **caught** |
+| A lost relay breaks the direct path | `PathConn.writeDirect` in `trp/reach/direct.go` returns false when no relay is up | "NORELAY: typed text never reached the far shell" | **caught** |
 
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRP' .

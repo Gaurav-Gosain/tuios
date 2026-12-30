@@ -27,6 +27,7 @@ This document provides a complete reference for TUIOS command-line interface.
     - [tuios hosts test](#tuios-hosts-test)
     - [tuios server](#tuios-server)
     - [tuios connect](#tuios-connect)
+    - [tuios relay](#tuios-relay)
     - [tuios cp](#tuios-cp)
     - [tuios transfers](#tuios-transfers)
   - [Scripting Examples](#scripting-examples)
@@ -7263,6 +7264,32 @@ the TRP server of the host over the SSH host link, keeps it, and connects.
 
 `tuios connect tuios://NODE/SESSION` connects by the node id of a server
 that the client reached before. See [TRP.md](TRP.md).
+
+### `tuios relay`
+
+Run a TRP relay (experimental). A relay passes TRP packets between a client
+and a server that the client cannot reach directly. See
+[TRP.md](TRP.md#relays).
+
+**Usage:**
+```bash
+tuios relay --listen ADDR [--url URL] [--allow-nodes FILE]
+tuios relay id
+```
+
+**Flags:**
+- `--listen <addr>`: Address to listen on, such as `:443`. Without it, the command does not start
+- `--url <url>`: Public URL of the relay. The default is `https://HOST:PORT/tuios/relay` from `--listen`
+- `--allow-nodes <file>`: File of the node ids of your machines, one on each line. Without it, no machine can use the relay
+- `--cert <file>`, `--key <file>`: TLS certificate and key. Without them, the relay makes a key in the state folder and prints its pin
+- `--behind-proxy`: Serve plain HTTP for a reverse proxy that ends TLS. Give `--url` with it. The relay then listens on this machine only
+- `--proxy-from <network>`: Networks that the proxy connects from, such as `172.18.0.0/16`. The default is this machine only
+- `--stun <addr>`: UDP address of the STUN server, such as `:3478`. Without it, the relay answers no STUN requests
+- `--log-addresses`: Write the IP addresses of the machines to the log
+- `--stats-every <duration>`: Write the counters to the log at this interval when they change. `0` turns it off. The default is `1m`
+
+The relay writes the counters to the log when it stops. `tuios relay id` prints
+the node ids of this machine for the `--allow-nodes` file.
 
 ### `tuios cp`
 

@@ -26,6 +26,8 @@ import (
 
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/msg"
+	"tuios.dev/trp/reach"
+	"tuios.dev/trp/relay"
 	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
@@ -59,6 +61,11 @@ type Config struct {
 	Tokens *trptoken.Store
 	// Limits caps what one SSH key may hold. A zero field takes its default.
 	Limits Limits
+	// Relays are the relays to home on, at most 3. A client that holds a
+	// ticket of this server reaches it through them by its node id.
+	Relays []reach.Relay
+	// Build names the server for the relays' logs.
+	Build string
 }
 
 // Server serves one daemon over TRP.
@@ -67,6 +74,7 @@ type Server struct {
 	kick     chan struct{}
 	id       *transport.Identity
 	ln       *transport.Listener
+	paths    *reach.PathConn
 	scfg     *session.ServerConfig
 	interval time.Duration
 
@@ -97,6 +105,15 @@ func pendingFor(memory int64) int {
 	return int(min(max(memory/pendingUnit, pendingFloor), transport.DefaultMaxPending))
 }
 
+// Key is the server key of this machine. It is made on the first use.
+func Key() (ed25519.PrivateKey, error) {
+	seed, err := trpinfo.Secret(keyFile, ed25519.SeedSize)
+	if err != nil {
+		return nil, errfmt.Errorf("cannot read the server key: %w", err)
+	}
+	return ed25519.NewKeyFromSeed(seed), nil
+}
+
 // New loads the server key, or makes it on the first run, and listens.
 func New(cfg Config) (*Server, error) {
 	if cfg.Hold == 0 {
@@ -108,11 +125,11 @@ func New(cfg Config) (*Server, error) {
 		cfg.Logf = invisible.Logf(cfg.Logf)
 	}
 	cfg.Limits = cfg.Limits.withDefaults()
-	seed, err := trpinfo.Secret(keyFile, ed25519.SeedSize)
+	key, err := Key()
 	if err != nil {
-		return nil, errfmt.Errorf("cannot read the server key: %w", err)
+		return nil, err
 	}
-	id, err := transport.NewIdentity(ed25519.NewKeyFromSeed(seed))
+	id, err := transport.NewIdentity(key)
 	if err != nil {
 		return nil, err
 	}
@@ -154,6 +171,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.tokenEvery = time.Second
 	s.scfg = &session.ServerConfig{Authorizer: linkAuth{keys: auth, logf: cfg.Logf}, Tokens: tokenAuth{store: s.tokens, logf: cfg.Logf}, TokenKey: &tokenKey, TokenTTL: resumeTokenTTL, Held: s.holds, Known: func(t session.Token) bool { return auth.Holds(t) || s.tokenLives(t) }, EarlyVerbs: map[string]bool{}, Caps: session.CapStateSync | session.CapOutputAcks | session.CapImageDeflate | linkresume.Cap | trplink.CapHostAttach, CapsFor: linkOnlyCaps, Node: id.Node()}
+	if len(cfg.Relays) > 0 {
+		if err := s.home(key); err != nil {
+			_ = ln.Shutdown()
+			return nil, err
+		}
+	}
 	return s, nil
 }
 
@@ -163,6 +186,39 @@ func (s *Server) tokenLives(t session.Token) bool {
 		return t.BoundToPrincipal(session.Principal{Token: r.ID})
 	})
 }
+
+func (s *Server) home(key ed25519.PrivateKey) error {
+	relays := s.cfg.Relays
+	if len(relays) > reach.MaxRelays {
+		return errfmt.Errorf("a server homes on at most %d relays, and %d are given", reach.MaxRelays, len(relays))
+	}
+	urls := make([]string, 0, len(relays))
+	for _, r := range relays {
+		u, err := relay.NormalizeURL(r.URL)
+		if err != nil {
+			return errfmt.Errorf("the relay URL %q is not valid: %w", r.URL, err)
+		}
+		urls = append(urls, u)
+	}
+	pc, err := reach.New(reach.Config{Key: key, Home: true, Relays: relays, Build: s.cfg.Build, Logf: s.cfg.Logf})
+	if err != nil {
+		return err
+	}
+	if err := s.ln.ServePacket(pc); err != nil {
+		_ = pc.Close()
+		return err
+	}
+	s.paths = pc
+	s.scfg.Relays = urls
+	s.scfg.Caps |= session.CapReach
+	s.scfg.RelayTicket = func(client transport.NodeID) []byte {
+		return relay.IssueTicket(key, client, time.Now().Add(relay.TicketLifetime))
+	}
+	return nil
+}
+
+// Relays are the relay URLs the server homes on, in their normal form.
+func (s *Server) Relays() []string { return s.scfg.Relays }
 
 // Addr is the address the server listens on, over UDP and TCP.
 func (s *Server) Addr() net.Addr { return s.ln.Addr() }
@@ -188,6 +244,9 @@ func (s *Server) Serve(ctx context.Context) error {
 	go s.reap(ctx)
 	defer func() {
 		_ = s.ln.Shutdown()
+		if s.paths != nil {
+			_ = s.paths.Close()
+		}
 		s.mu.Lock()
 		for _, cs := range s.sessions {
 			cs.end()
@@ -381,10 +440,19 @@ func (s *Server) serveConn(ctx context.Context, c transport.Conn) {
 			s.cfg.Logf("trp: the connection from %s over %s ended: %v", c.RemoteAddr(), c.Kind(), connEnd(ctl, c))
 		}
 	}()
+	var meet meeting
+	defer meet.end()
 	for {
 		f, err := ctl.Recv(cctx)
 		if err != nil {
 			return
+		}
+		if f.Type == frame.TypePaths && ss.Caps&session.CapReach != 0 {
+			if err := meet.paths(cctx, s.paths, lc, f.Body); err != nil {
+				_ = c.CloseWithError(session.CodeProtocol, "malformed paths")
+				return
+			}
+			continue
 		}
 		if f.Type != frame.TypeVerb {
 			continue

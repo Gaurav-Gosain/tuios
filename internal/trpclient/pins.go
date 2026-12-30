@@ -2,6 +2,8 @@ package trpclient
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/base64"
 	"errors"
 	"net"
 	"net/url"
@@ -40,6 +42,22 @@ type Target struct {
 
 // Addr is the host:port of the server.
 func (t Target) Addr() string { return net.JoinHostPort(t.Host, strconv.Itoa(t.Port)) }
+
+// DialAddr is Addr, or "" when no address is known for the node.
+func (t Target) DialAddr() string {
+	if t.Host == "" {
+		return ""
+	}
+	return t.Addr()
+}
+
+// Name names the server: its address, or its node id when no address is known.
+func (t Target) Name() string {
+	if t.Host == "" {
+		return t.Node.String()
+	}
+	return t.Addr()
+}
 
 // IsURI reports whether s is a tuios:// URI.
 func IsURI(s string) bool { return strings.HasPrefix(s, "tuios://") }
@@ -248,7 +266,8 @@ func LookupNode(node transport.NodeID) (KnownNode, bool, error) {
 // SaveNode keeps k. Call it only with a node id that a Welcome gave and the
 // session checked against the pin: the node id is then the key that the
 // pin already proved, so this needs no new trust. A k with no relays keeps
-// the relays already kept for the node.
+// the relays already kept for the node, and a k with no address keeps the
+// address already kept.
 func SaveNode(k KnownNode) error {
 	nodes, err := readNodes()
 	if err != nil {
@@ -258,6 +277,9 @@ func SaveNode(k KnownNode) error {
 	if k.Relays == nil && ok {
 		k.Relays = old.Relays
 	}
+	if k.Addr == "" && ok {
+		k.Addr = old.Addr
+	}
 	if ok && old.Addr == k.Addr && slices.Equal(old.Relays, k.Relays) {
 		return nil
 	}
@@ -265,7 +287,7 @@ func SaveNode(k KnownNode) error {
 	return writeNodes(nodes)
 }
 
-// ForgetNode drops the line of node.
+// ForgetNode drops the line of node and its relay ticket.
 func ForgetNode(node transport.NodeID) (bool, error) {
 	nodes, err := readNodes()
 	if err != nil {
@@ -275,7 +297,97 @@ func ForgetNode(node transport.NodeID) (bool, error) {
 		return false, nil
 	}
 	delete(nodes, node)
-	return true, writeNodes(nodes)
+	if err := writeNodes(nodes); err != nil {
+		return true, err
+	}
+	return true, dropTicket(node)
+}
+
+const ticketsName = "relay_tickets"
+
+func ticketsPath() string { return filepath.Join(trpinfo.Dir(), ticketsName) }
+
+// LookupTicket returns the relay ticket that the server node gave this
+// client, or nil.
+func LookupTicket(node transport.NodeID) ([]byte, error) {
+	tickets, err := readTickets()
+	if err != nil {
+		return nil, err
+	}
+	return tickets[node], nil
+}
+
+// SaveTicket keeps the relay ticket that the server node gave in Welcome.
+// A newer ticket replaces the older one.
+func SaveTicket(node transport.NodeID, ticket []byte) error {
+	tickets, err := readTickets()
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(tickets[node], ticket) {
+		return nil
+	}
+	tickets[node] = ticket
+	return writeTickets(tickets)
+}
+
+func dropTicket(node transport.NodeID) error {
+	tickets, err := readTickets()
+	if err != nil {
+		return err
+	}
+	if _, ok := tickets[node]; !ok {
+		return nil
+	}
+	delete(tickets, node)
+	return writeTickets(tickets)
+}
+
+func readTickets() (map[transport.NodeID][]byte, error) {
+	tickets := map[transport.NodeID][]byte{}
+	b, err := os.ReadFile(ticketsPath())
+	if errors.Is(err, os.ErrNotExist) {
+		return tickets, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for line := range strings.Lines(string(b)) {
+		fields := strings.Fields(line)
+		if len(fields) != 2 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		n, err := transport.ParseNodeID(fields[0])
+		if err != nil {
+			continue
+		}
+		t, err := base64.RawURLEncoding.DecodeString(fields[1])
+		if err != nil {
+			continue
+		}
+		tickets[n] = t
+	}
+	return tickets, nil
+}
+
+func writeTickets(tickets map[transport.NodeID][]byte) error {
+	var b strings.Builder
+	b.WriteString("# Relay tickets that TRP servers gave this client: the node id of the server and the ticket.\n")
+	ids := make([]transport.NodeID, 0, len(tickets))
+	for n := range tickets {
+		ids = append(ids, n)
+	}
+	sortx.SortFunc(ids, func(a, b transport.NodeID) int { return strings.Compare(a.String(), b.String()) })
+	for _, n := range ids {
+		b.WriteString(n.String())
+		b.WriteByte(' ')
+		b.WriteString(base64.RawURLEncoding.EncodeToString(tickets[n]))
+		b.WriteByte('\n')
+	}
+	if err := os.MkdirAll(trpinfo.Dir(), 0o700); err != nil {
+		return err
+	}
+	return atomicfile.WritePrivate(ticketsPath(), []byte(b.String()), true)
 }
 
 // ForgetNodesAt drops each node whose last address is addr, and returns
@@ -299,14 +411,24 @@ func ForgetNodesAt(addr string) ([]transport.NodeID, error) {
 }
 
 // ResolveNode fills the host and the port of a node target from
-// known_nodes, and returns the pin of the node.
+// known_nodes, and returns the pin of the node. With no address kept, the host
+// and the port stay empty when a relay is kept for the node or set in the
+// config: the client then reaches the node only through relays.
 func ResolveNode(t *Target) (transport.Pin, error) {
 	k, ok, err := LookupNode(t.Node)
 	if err != nil {
 		return transport.Pin{}, err
 	}
 	if !ok || k.Addr == "" {
-		return transport.Pin{}, errfmt.Errorf("no address is kept for the node %s. Connect to the server once by its address, then tuios keeps the node", t.Node)
+		relays, err := ConfigRelays()
+		if err != nil {
+			return transport.Pin{}, err
+		}
+		if len(k.Relays) > 0 || len(relays) > 0 {
+			t.Host, t.Port = "", 0
+			return t.Node.Pin(), nil
+		}
+		return transport.Pin{}, errfmt.Errorf("no address is kept for the node %s. Connect to the server once by its address, or name a relay in [trp.reach]", t.Node)
 	}
 	h, p, err := net.SplitHostPort(k.Addr)
 	if err != nil {

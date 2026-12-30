@@ -21,6 +21,28 @@ type stallProbe struct {
 	timer   *time.Timer
 	silent  time.Time
 	stallRx uint64
+	told    time.Time
+	quiet   chan struct{}
+}
+
+// SilentAfter is how long a peer leaves a write unanswered before Silence
+// tells.
+const SilentAfter = 3 * time.Second
+
+// Silent is a connection that notices when the peer stops answering, long
+// before the connection ends.
+type Silent interface {
+	// Silence gets a value when the peer has not answered a write for
+	// SilentAfter, and again each SilentAfter while it stays silent. An idle
+	// connection is not silent.
+	Silence() <-chan struct{}
+}
+
+func (q *quicConn) Silence() <-chan struct{} {
+	if q.probe == nil {
+		return nil
+	}
+	return q.probe.quiet
 }
 
 const (
@@ -31,7 +53,9 @@ const (
 	stallSlowEvery   = time.Second
 )
 
-func newStallProbe(c *quic.Conn) *stallProbe { return &stallProbe{c: c, base: time.Now()} }
+func newStallProbe(c *quic.Conn) *stallProbe {
+	return &stallProbe{c: c, base: time.Now(), quiet: make(chan struct{}, 1)}
+}
 
 func (p *stallProbe) wrote() {
 	if p == nil {
@@ -92,6 +116,13 @@ func (p *stallProbe) check() {
 	every := min(max(st.SmoothedRTT/2, stallMinEvery), stallMaxEvery)
 	if now.Sub(p.silent) > stallFastFor {
 		every = stallSlowEvery
+	}
+	if now.Sub(p.silent) >= SilentAfter && now.Sub(p.told) >= SilentAfter {
+		p.told = now
+		select {
+		case p.quiet <- struct{}{}:
+		default:
+		}
 	}
 	p.reset(every)
 	p.send()

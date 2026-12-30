@@ -29,6 +29,9 @@ type Listener struct {
 	done  chan struct{}
 	once  sync.Once
 	wg    sync.WaitGroup
+
+	pmu     sync.Mutex
+	packets []packetListener
 }
 
 // ListenOptions turns off one carrier, for tests and for servers behind a
@@ -179,9 +182,11 @@ func (l *Listener) enterQUIC(ctx context.Context, info *quic.ClientInfo) (contex
 	return context.WithValue(ctx, ticketKey{}, t), nil
 }
 
-func (l *Listener) acceptQUIC() {
+func (l *Listener) acceptQUIC() { l.acceptFrom(l.ql) }
+
+func (l *Listener) acceptFrom(ql *quic.EarlyListener) {
 	for {
-		c, err := l.ql.Accept(context.Background())
+		c, err := ql.Accept(context.Background())
 		if err != nil {
 			return
 		}
@@ -254,6 +259,11 @@ func (l *Listener) Close() error {
 		if l.tl != nil {
 			_ = l.tl.Close()
 		}
+		l.pmu.Lock()
+		for _, p := range l.packets {
+			_ = p.ql.Close()
+		}
+		l.pmu.Unlock()
 	})
 	l.wg.Wait()
 	l.gate.store.saved.Wait()
@@ -264,6 +274,13 @@ func (l *Listener) Close() error {
 // connection it carried.
 func (l *Listener) Shutdown() error {
 	_ = l.Close()
+	l.pmu.Lock()
+	packets := l.packets
+	l.packets = nil
+	l.pmu.Unlock()
+	for _, p := range packets {
+		_ = p.tr.Close()
+	}
 	if l.qtr != nil {
 		err := l.qtr.Close()
 		_ = l.udp.Close()

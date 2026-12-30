@@ -7312,6 +7312,7 @@ No params.
 |---|---|---|
 | `running` | bool | True when a TRP server runs on this machine. |
 | `pin` | string | The pin of the server key: SHA256: and the unpadded base64 of the hash. Absent when no server runs. |
+| `node` | string | The node id of the server key. It names the server on a relay. Absent when no server runs. |
 | `addr` | string | The address the server listens on. Absent when no server runs. |
 | `port` | int | The port the server listens on, over UDP and TCP. Absent when no server runs. |
 

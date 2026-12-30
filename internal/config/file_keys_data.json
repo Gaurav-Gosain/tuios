@@ -142,6 +142,14 @@
     "df": "false"
   },
   {
+    "p": "trp.reach.relays",
+    "t": "tables",
+    "s": "trp",
+    "d": "Experimental. The TRP relays of this machine, at most 3. Each has a url, the pin of a self-signed key and an optional stun server. tuios server homes on them. A TRP client uses them when the direct way does not work.",
+    "df": "[]",
+    "fo": "experimental; names the relays of TRP"
+  },
+  {
     "p": "hosts.NAME.addr",
     "t": "string",
     "s": "hosts",
@@ -183,7 +191,7 @@
     "p": "hosts.NAME.trp_addr",
     "t": "string",
     "s": "hosts",
-    "d": "The TRP server of the machine, as host or host:port. Empty uses the machine of addr and port 7878."
+    "d": "The TRP server of the machine, as host, host:port or the node id of the server. Empty uses the machine of addr and port 7878."
   },
   {
     "p": "hosts.NAME.repos_root",
