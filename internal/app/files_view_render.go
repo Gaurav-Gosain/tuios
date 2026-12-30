@@ -231,17 +231,24 @@ func (m *OS) drawFilesSide(c *ckCanvas, pal *chromekit.Palette, g filesGlyphs, s
 	if keys {
 		chipInk, glyphInk = pal.AccentBright, pal.AccentBright
 	}
+	failed := !reading && s.Err != "" && s.Dir != "" && len(s.Entries) > 0
+	if failed {
+		padding := ansi.StringWidth(glyph+g.chevron) + 4
+		name = ckTrunc(name, max((right-x0)/2-padding, 1))
+	}
 	x := c.text(x0, y, right,
 		ckSeg{t: " " + glyph + " ", fg: glyphInk, bg: pal.Surface},
 		ckSeg{t: name, fg: chipInk, bg: pal.Surface, attrs: ckBold},
 		ckSeg{t: " " + g.chevron + " ", fg: chipInk, bg: pal.Surface})
-	c.text(x+1, y, right, ckSeg{t: where, fg: pal.FgDim})
+	if !failed || x+2+ansi.StringWidth(where)+ansi.StringWidth(s.Err) <= right {
+		c.text(x+1, y, right, ckSeg{t: where, fg: pal.FgDim})
+	}
 	badge, ink := m.filesAccessBadge(s, pal)
 	switch {
 	case reading:
 		c.textR(right, y, ckSeg{t: "reading", fg: pal.FgDim})
-	case s.Err != "" && s.Dir != "" && len(s.Entries) > 0:
-		c.textR(right, y, ckSeg{t: ckTrunc(s.Err, max(b.w/2, 10)), fg: pal.Warning})
+	case failed:
+		c.textR(right, y, ckSeg{t: ckTrunc(s.Err, max(right-x-1, 0)), fg: pal.Warning})
 	case badge != "":
 		c.textR(right, y, ckSeg{t: badge, fg: ink})
 	}
@@ -365,6 +372,9 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal *chromekit.Palette, s *filesSide, b 
 		name, _ := m.filesMachineOf(s)
 		note("reading "+name+":"+s.short(s.want), false)
 		return
+	case len(s.rows) == 0 && s.filter != "" && s.Capped:
+		note("No match in the names shown.", false)
+		return
 	case len(s.rows) == 0 && s.filter != "":
 		note("No name has "+s.filter+" in it.", false)
 		return
@@ -382,7 +392,7 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal *chromekit.Palette, s *filesSide, b 
 	s.scroll = max(min(s.scroll, n-rows), 0)
 	now := time.Now()
 	e := &m.explorer
-	renaming := keys && e.prompt == filesPromptRename
+	renaming := keys && e.prompt == filesPromptRename && m.filesChangeMatches(e.prompt, e.change)
 	drawn := 0
 	for i := 0; i < rows && s.scroll+i < n; i++ {
 		at := s.scroll + i
@@ -398,7 +408,8 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal *chromekit.Palette, s *filesSide, b 
 			c.fill(b.x, ry, b.w, 1, ckColor(cmp.Or[color.Color](pal.RowSelQuiet, pal.RowSel)))
 		}
 		if renaming && at == s.cursor {
-			c.text(nameX+1, ry, nameX+nameW, ckSeg{t: e.input, fg: pal.Fg, attrs: ckBold}, ckSeg{t: "▏", fg: pal.Accent})
+			input := filesCopyPath(e.input, max(nameW-2, 0))
+			c.text(nameX+1, ry, nameX+nameW, ckSeg{t: input, fg: pal.Fg, attrs: ckBold}, ckSeg{t: "▏", fg: pal.Accent})
 		} else {
 			c.draw(nameX-1, ry, nameW+1, m.sidebarFileRow(fileRowSpec{Kind: sidebarRowFileEntry, Name: en.Name, Dir: en.Dir, Icon: en.Icon}, nameW+1, pal, st))
 		}
@@ -411,7 +422,7 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal *chromekit.Palette, s *filesSide, b 
 			continue
 		}
 		in := s.infos[idx]
-		if (showSize || at == s.cursor) && !en.Dir && in.Kind != "" {
+		if (showSize || at == s.cursor && !renaming) && !en.Dir && in.Kind != "" {
 			c.textR(sizeR, ry, ckSeg{t: units.Bytes(in.Size), fg: pal.FgDim})
 		}
 		if _, ok := s.landed[en.Name]; ok && showMod {
@@ -464,8 +475,10 @@ func (m *OS) drawFilesFooter(c *ckCanvas, pal *chromekit.Palette, s *filesSide, 
 		prompt = filesNoPrompt
 	}
 	line := func(label, hint string) {
-		c.text(x0, y, right, ckSeg{t: label + " ", fg: pal.AccentBright, attrs: ckBold}, ckSeg{t: e.input, fg: pal.Fg}, ckSeg{t: "▏", fg: pal.Accent})
-		if hint != "" {
+		x := c.text(x0, y, right, ckSeg{t: label + " ", fg: pal.AccentBright, attrs: ckBold})
+		input := filesCopyPath(e.input, max(right-x-1, 0))
+		end := c.text(x, y, right, ckSeg{t: input, fg: pal.Fg}, ckSeg{t: "▏", fg: pal.Accent})
+		if hint != "" && end+2+ansi.StringWidth(hint) <= right {
 			c.textR(right, y, ckSeg{t: hint, fg: pal.FgMute})
 		}
 	}
@@ -486,8 +499,40 @@ func (m *OS) drawFilesFooter(c *ckCanvas, pal *chromekit.Palette, s *filesSide, 
 		line("move to", "host:path or a path")
 		return
 	case filesPromptRename:
+		if !m.filesChangeMatches(prompt, e.change) {
+			line("The selection changed.", "Press Esc to cancel.")
+			return
+		}
 		c.text(x0, y, right, ckSeg{t: "rename", fg: pal.AccentBright, attrs: ckBold}, ckSeg{t: "  enter keeps it, esc drops it", fg: pal.FgMute})
 		return
+	}
+	if s.Capped {
+		count := strconv.Itoa(len(s.Entries))
+		label := "First " + count
+		ink := pal.FgMute
+		if s.loading && s.pageTotal > len(s.Entries) {
+			ink = pal.Warning
+			total := strconv.Itoa(s.pageTotal)
+			label = "Reading " + count + " of " + total
+			room := right - x0 - 1
+			if keys && len(s.marks) > 0 {
+				room -= len("Esc clears marks ")
+			}
+			if s.filter != "" {
+				room -= len("filter ") + ansi.StringWidth(s.filter)
+			}
+			if len(label) > room {
+				label = count + "/" + total
+				if len(label) > room {
+					label = count + "+"
+				}
+			}
+		} else if long := label + " names of a large folder. Press / to filter."; len(s.Entries) > 1 && ansi.StringWidth(long)*2 <= right-x0 {
+			label = long
+		}
+		if ansi.StringWidth(label)+2 < right-x0 {
+			right = c.textR(right, y, ckSeg{t: label, fg: ink}) - 1
+		}
 	}
 	if n, size := filesMarkedSize(s); n > 0 {
 		x := c.text(x0, y, right, ckSeg{t: strconv.Itoa(n) + " marked", fg: pal.AccentBright, attrs: ckBold})
@@ -495,21 +540,33 @@ func (m *OS) drawFilesFooter(c *ckCanvas, pal *chromekit.Palette, s *filesSide, 
 	} else {
 		left := plural.Count(len(s.rows), "item")
 		if s.filter != "" {
-			left += " · filter " + s.filter
+			const label = "filter "
+			left += " · " + label + s.filter
+			if s.Capped && ansi.StringWidth(left) > right-x0 {
+				left = label + filesCopyPath(s.filter, max(right-x0-len(label), 0))
+			}
 		}
 		if s.access.denied > 0 {
 			name, _ := m.filesMachineOf(s)
 			left += " · " + itoaFiles(s.access.denied) + " hidden by " + printableTitle(name) + "'s read rules"
+		}
+		if keys && len(s.marks) > 0 {
+			hint := "Esc clears hidden marks"
+			if ansi.StringWidth(hint)+2+ansi.StringWidth(left) > right-x0 {
+				hint = "Esc clears marks"
+			}
+			x0 = c.text(x0, y, right, ckSeg{t: hint, fg: pal.Warning}) + 2
+			if s.Capped && s.filter != "" && ansi.StringWidth(left) > right-x0 {
+				x0--
+				left = filesCopyPath("filter "+s.filter, max(right-x0, 0))
+			}
 		}
 		x := c.text(x0, y, right, ckSeg{t: left, fg: pal.FgDim})
 		if n := len(m.filesArrivals(s)); n > 0 {
 			c.text(x, y, right, ckSeg{t: " · ", fg: pal.FgMute}, ckSeg{t: strconv.Itoa(n) + " arriving", fg: pal.AccentBright})
 		}
 	}
-	switch {
-	case s.Capped:
-		c.textR(right, y, ckSeg{t: "first " + plural.Count(len(s.Entries), "name") + " of a large folder: / narrows it", fg: pal.FgMute})
-	case m.filesWriteRefusal(s) != "":
+	if !s.Capped && m.filesWriteRefusal(s) != "" {
 		c.textR(right, y, ckSeg{t: ckTrunc(m.filesWriteRefusal(s), max(right-x0-44, 10)), fg: pal.Warning})
 	}
 }
@@ -539,8 +596,10 @@ func (m *OS) filesHints() []filesHint {
 	}
 	if e.look {
 		act(config.ActionFilesQuickLook, "close look")
-		look(config.TableQuickLook, "go_inside", "read inside", func(m *OS) tea.Cmd { m.QuickLookGoInside(); return nil })
-		act(config.ActionFilesFill, "fill")
+		if m.QuickLookOpen() {
+			look(config.TableQuickLook, "go_inside", "read inside", func(m *OS) tea.Cmd { m.QuickLookGoInside(); return nil })
+			act(config.ActionFilesFill, "fill")
+		}
 	} else {
 		act(config.ActionFilesQuickLook, "look")
 	}

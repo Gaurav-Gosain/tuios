@@ -44,7 +44,11 @@ func readListing(client *session.TUIClient, host, origin, dir string, pinned boo
 		}
 	}
 	spoofed := wasSpoofed || cwdIsSpoofed(pgid, dir)
-	items, capped, err := readDirFunc(pathroot.ExpandHome(dir), fileViewMaxEntries)
+	return readLocalListing(dir, fileViewMaxEntries, spoofed)
+}
+
+func readLocalListing(dir string, limit int, spoofed bool) fileListing {
+	items, capped, err := readDirFunc(pathroot.ExpandHome(dir), limit)
 	if err != nil {
 		return fileListing{Dir: dir, Err: session.DirReadError(err), Spoofed: spoofed}
 	}

@@ -359,11 +359,11 @@ func (m *OS) dropQuickLook() {
 // is one comparison while the preview is closed.
 func (m *OS) QuickLookSync() tea.Cmd {
 	ql := &m.quickLook
+	if ql.files || !ql.open && m.explorer.open && m.explorer.look {
+		return m.quickLookFilesSync()
+	}
 	if !ql.open || ql.free {
 		return nil
-	}
-	if ql.files {
-		return m.quickLookFilesSync()
 	}
 	if !m.SidebarFocused || m.SidebarFocusOnSecondary() || !m.filesOn() {
 		m.dropQuickLook()
@@ -461,11 +461,24 @@ func (m *OS) quickLookShow(t quickLookTarget) tea.Cmd {
 }
 
 func (m *OS) quickLookFetch(t quickLookTarget) tea.Cmd {
+	var call func(host, verb string, params map[string]any) (json.RawMessage, error)
+	if t.host != "" {
+		call = m.verbOnHostCaller()
+	}
 	if t.dir {
 		client, attached, origin := m.DaemonClient, m.AttachedHost, m.filesView.Origin
+		files := m.quickLook.files
+		if files {
+			origin = ""
+		}
 		here := m.quickLookHere(t)
 		return func() tea.Msg {
-			l := readListing(client, attached, origin, t.path, true, 0, false)
+			var l fileListing
+			if files && t.host != "" {
+				l, _, _, _ = readListingDetails(call, t.host, t.path)
+			} else {
+				l = readListing(client, attached, origin, t.path, true, 0, false)
+			}
 			res := &quickLookResult{target: t, kind: "dir", folder: l}
 			if l.Err != "" {
 				res.kind, res.note = "error", l.Err
@@ -477,10 +490,6 @@ func (m *OS) quickLookFetch(t quickLookTarget) tea.Cmd {
 			}
 			return quickLookMsg{res: res}
 		}
-	}
-	var call func(host, verb string, params map[string]any) (json.RawMessage, error)
-	if t.host != "" {
-		call = m.verbOnHostCaller()
 	}
 	ascii := chromekit.UseASCII()
 	ext := strings.ToLower(filepath.Ext(t.name))

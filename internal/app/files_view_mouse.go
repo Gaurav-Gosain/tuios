@@ -8,6 +8,12 @@ import (
 
 const filesDoubleClick = 400 * time.Millisecond
 
+type filesClickRow struct {
+	side      uint64
+	dir, name string
+	folder    bool
+}
+
 func (m *OS) filesCovered() bool {
 	stack := m.OverlayStack()
 	return len(stack) > 0 && stack[len(stack)-1] != overlayKindFiles
@@ -21,6 +27,8 @@ func (m *OS) FilesClick(x, y int) tea.Cmd {
 	e := &m.explorer
 	h, ok := m.filesPartAt(x, y)
 	now := time.Now()
+	previous := e.clickRow
+	e.clickRow = filesClickRow{}
 	switch {
 	case !ok:
 	case h.part == partFilesHint && h.ref < len(e.hints):
@@ -68,9 +76,12 @@ func (m *OS) FilesClick(x, y int) tea.Cmd {
 		return nil
 	}
 	again := at == s.cursor && now.Sub(e.clickAt) < filesDoubleClick
+	s.pick = ""
 	s.cursor, e.clickAt = at, now
 	e.gen++
-	if again {
+	en := s.Entries[s.rows[at]]
+	e.clickRow = filesClickRow{side: s.id, dir: s.Dir, name: en.Name, folder: en.Dir}
+	if again && previous == e.clickRow {
 		e.clickAt = time.Time{}
 		return m.FilesOpen()
 	}
@@ -107,6 +118,7 @@ func (m *OS) FilesWheel(x, y int, up bool) {
 		n = -n
 	}
 	last := max(len(s.rows)-s.rowsN, 0)
+	s.pick = ""
 	s.scroll = max(min(s.scroll+n, last), 0)
 	s.cursor = max(min(s.cursor, s.scroll+s.rowsN-1), s.scroll)
 	s.cursor = max(min(s.cursor, len(s.rows)-1), 0)

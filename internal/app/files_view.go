@@ -63,8 +63,12 @@ type filesSide struct {
 	gen            uint64
 	loading        bool
 	loadingAt      time.Time
+	pageTotal      int
+	filterEdited   bool
 	pick           string
 	rows           []int
+	order          []int
+	folded         []string
 	cursor         int
 	scroll         int
 	id             uint64
@@ -139,6 +143,7 @@ type explorerState struct {
 	dividerDrag, clickDiv bool
 	tabsY                 int
 	clickAt               time.Time
+	clickRow              filesClickRow
 	hints                 []filesHint
 	hintsY                int
 	drag                  filesDrag
@@ -156,12 +161,13 @@ type filesCrumb struct {
 }
 
 type filesListMsg struct {
-	id     uint64
-	gen    uint64
-	l      fileListing
-	infos  []session.FileInfo
-	home   string
-	access filesAccess
+	offset, next, total int
+	id                  uint64
+	gen                 uint64
+	l                   fileListing
+	infos               []session.FileInfo
+	home                string
+	access              filesAccess
 }
 
 type filesReadingMsg struct{ id, gen uint64 }
@@ -247,18 +253,45 @@ func (m *OS) filesReadSide(s *filesSide, dir, pick string) tea.Cmd {
 func (m *OS) filesReadSideAfter(s *filesSide, dir, pick string, wait time.Duration) tea.Cmd {
 	s.gen++
 	s.want, s.pick = dir, pick
+	s.filterEdited = false
+	s.pageTotal = 0
 	s.loading, s.loadingAt = true, time.Now()
-	id, gen, host := s.id, s.gen, s.host
-	call := m.filesCaller()
-	read := func() tea.Msg {
-		l, infos, home, access := readListingDetails(call, host, dir)
-		return filesListMsg{id: id, gen: gen, l: l, infos: infos, home: home, access: access}
-	}
+	id, gen := s.id, s.gen
+	read := m.filesReadPage(s, dir, 0)
 	tick := tea.Tick(wait+filesReadingAfter, func(time.Time) tea.Msg { return filesReadingMsg{id: id, gen: gen} })
 	if wait > 0 {
 		return batchCmds(tea.Tick(wait, func(time.Time) tea.Msg { return read() }), tick)
 	}
 	return batchCmds(read, tick)
+}
+
+func (m *OS) filesReadPage(s *filesSide, dir string, offset int) tea.Cmd {
+	id, gen, host := s.id, s.gen, s.host
+	call := m.filesCaller()
+	return func() tea.Msg {
+		msg := readFilesPage(call, host, dir, offset)
+		msg.id, msg.gen, msg.offset = id, gen, offset
+		return msg
+	}
+}
+
+func (s *filesSide) acceptsPage(msg filesListMsg) bool {
+	if msg.offset != len(s.Entries) || msg.total != s.pageTotal || msg.l.Dir != s.Dir || len(msg.l.Entries) == 0 || msg.offset+len(msg.l.Entries) > msg.total {
+		return false
+	}
+	names := make(map[string]bool, len(msg.l.Entries))
+	for _, en := range msg.l.Entries {
+		if names[en.Name] {
+			return false
+		}
+		names[en.Name] = true
+	}
+	for _, en := range s.Entries {
+		if names[en.Name] {
+			return false
+		}
+	}
+	return true
 }
 
 // HandleFilesList applies a finished read, or drops a stale one. A read of
@@ -287,7 +320,19 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	if en, _, ok := filesSideEntry(s); ok {
 		keep = en.Name
 	}
+	if msg.offset != 0 {
+		if !s.acceptsPage(msg) {
+			s.Err = "The folder changed. Open it again."
+			return nil
+		}
+		msg.l.Entries = append(s.Entries, msg.l.Entries...)
+		msg.infos = append(s.infos, msg.infos...)
+	}
 	moved := s.Dir != msg.l.Dir
+	if moved && s.Dir != "" && !s.filterEdited {
+		s.filter = ""
+	}
+	s.pageTotal = msg.total
 	s.fileListing, s.infos, s.access = msg.l, msg.infos, msg.access
 	if s.Dir == "" {
 		s.Dir = s.want
@@ -295,18 +340,33 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	if msg.home != "" {
 		s.home = msg.home
 	}
+	s.order, s.folded = nil, nil
 	pick := s.pick
 	s.pick = ""
+	if pick != "" {
+		if strings.HasPrefix(pick, ".") {
+			s.hidden = true
+		}
+		if !strings.Contains(strings.ToLower(pick), strings.ToLower(s.filter)) {
+			s.filter = ""
+		}
+	}
 	if moved {
 		s.cursor, s.scroll = 0, 0
-		s.filter = ""
 		s.marks = nil
 		s.landed = nil
 	} else if pick == "" {
 		pick = keep
 	}
 	m.filesRebuildSide(s)
-	filesPickSide(s, pick)
+	picked := filesPickSide(s, pick)
+	if msg.next > 0 && msg.next == len(s.Entries) && msg.next < min(msg.total, filesListLimit) {
+		if !picked {
+			s.pick = pick
+		}
+		s.loading = true
+		return m.filesReadPage(s, s.Dir, msg.next)
+	}
 	return m.filesSettleLanded(s)
 }
 
@@ -322,64 +382,82 @@ func (m *OS) filesRebuild() { m.filesRebuildSide(m.filesCur()) }
 
 func (m *OS) filesRebuildSide(s *filesSide) {
 	e := &m.explorer
+	if s.order == nil && (s.sort != filesSortName || s.reverse) {
+		s.sortEntries()
+	}
 	s.rows = s.rows[:0]
 	filter := strings.ToLower(s.filter)
-	for i, en := range s.Entries {
-		if !s.hidden && strings.HasPrefix(en.Name, ".") {
+	if filter != "" && s.folded == nil {
+		s.folded = make([]string, len(s.Entries))
+		for i, en := range s.Entries {
+			s.folded[i] = strings.ToLower(en.Name)
+		}
+	}
+	for i := range s.Entries {
+		if s.order != nil {
+			i = s.order[i]
+		}
+		if !s.hidden && strings.HasPrefix(s.Entries[i].Name, ".") {
 			continue
 		}
-		if filter != "" && !strings.Contains(strings.ToLower(en.Name), filter) {
+		if filter != "" && !strings.Contains(s.folded[i], filter) {
 			continue
 		}
 		s.rows = append(s.rows, i)
 	}
+	s.cursor = max(min(s.cursor, len(s.rows)-1), 0)
+	e.gen++
+}
+
+func (s *filesSide) sortEntries() {
 	info := func(i int) session.FileInfo {
 		if i < len(s.infos) {
 			return s.infos[i]
 		}
 		return session.FileInfo{}
 	}
-	if s.sort != filesSortName || s.reverse {
-		slices.SortStableFunc(s.rows, func(a, b int) int {
-			ea, eb := s.Entries[a], s.Entries[b]
-			if ea.Dir != eb.Dir {
-				if ea.Dir {
-					return -1
-				}
-				return 1
-			}
-			var c int
-			switch s.sort {
-			case filesSortSize:
-				c = cmp.Compare(info(b).Size, info(a).Size)
-			case filesSortTime:
-				c = cmp.Compare(info(b).MTime, info(a).MTime)
-			}
-			if c == 0 {
-				c = cmp.Compare(a, b)
-			}
-			if s.reverse {
-				c = -c
-			}
-			return c
-		})
+	s.order = make([]int, len(s.Entries))
+	for i := range s.order {
+		s.order[i] = i
 	}
-	s.cursor = max(min(s.cursor, len(s.rows)-1), 0)
-	e.gen++
+	slices.SortFunc(s.order, func(a, b int) int {
+		ea, eb := s.Entries[a], s.Entries[b]
+		if ea.Dir != eb.Dir {
+			if ea.Dir {
+				return -1
+			}
+			return 1
+		}
+		var c int
+		switch s.sort {
+		case filesSortSize:
+			c = cmp.Compare(info(b).Size, info(a).Size)
+		case filesSortTime:
+			c = cmp.Compare(info(b).MTime, info(a).MTime)
+		}
+		if c == 0 {
+			c = cmp.Compare(a, b)
+		}
+		if s.reverse {
+			c = -c
+		}
+		return c
+	})
 }
 
 func (m *OS) filesPick(name string) { filesPickSide(m.filesCur(), name) }
 
-func filesPickSide(s *filesSide, name string) {
+func filesPickSide(s *filesSide, name string) bool {
 	if name == "" {
-		return
+		return false
 	}
 	for i, r := range s.rows {
 		if s.Entries[r].Name == name {
 			s.cursor = i
-			return
+			return true
 		}
 	}
+	return false
 }
 
 func (m *OS) filesCursorEntry() (fileEntry, session.FileInfo, bool) {
@@ -416,6 +494,7 @@ func (m *OS) FilesMove(n int) {
 	if len(s.rows) == 0 {
 		return
 	}
+	s.pick = ""
 	s.cursor = max(min(s.cursor+n, len(s.rows)-1), 0)
 	m.explorer.gen++
 }
@@ -517,6 +596,7 @@ func (m *OS) FilesSort(reverse bool) {
 		s.sort = (s.sort + 1) % 3
 	}
 	e.sort, e.reverse = s.sort, s.reverse
+	s.order = nil
 	m.filesRebuild()
 	if ok {
 		m.filesPick(en.Name)
@@ -557,6 +637,8 @@ func (m *OS) filesPromptChanged() {
 	if e.prompt == filesPromptFilter {
 		s := m.filesCur()
 		s.filter = e.input
+		s.filterEdited = true
+		s.pick = ""
 		s.cursor = 0
 		m.filesRebuild()
 	}
@@ -582,6 +664,11 @@ func (m *OS) FilesPromptCancel() {
 func (m *OS) FilesPromptSubmit() tea.Cmd {
 	e := &m.explorer
 	p, text := e.prompt, strings.TrimSpace(e.input)
+	if p == filesPromptRename && text != e.input {
+		if en, _, ok := m.filesCursorEntry(); ok && en.Name == e.input {
+			text = e.input
+		}
+	}
 	e.prompt, e.input = filesNoPrompt, ""
 	e.gen++
 	if p != filesPromptGoTo && p != filesPromptFilter {
@@ -757,12 +844,7 @@ func (m *OS) FilesToggleLook() tea.Cmd {
 	if m.quickLook.open {
 		m.dropQuickLook()
 	}
-	m.quickLook.open, m.quickLook.files = true, true
-	t, ok := m.filesLookTarget()
-	if !ok {
-		return nil
-	}
-	return m.quickLookShow(t)
+	return m.quickLookFilesSync()
 }
 
 func (m *OS) filesLookTarget() (quickLookTarget, bool) {
@@ -782,40 +864,49 @@ func (m *OS) filesLookTarget() (quickLookTarget, bool) {
 }
 
 func readListingDetails(call func(host, verb string, params map[string]any) (json.RawMessage, error), host, dir string) (fileListing, []session.FileInfo, string, filesAccess) {
+	msg := readFilesPage(call, host, dir, 0)
+	return msg.l, msg.infos, msg.home, msg.access
+}
+
+func readFilesPage(call func(host, verb string, params map[string]any) (json.RawMessage, error), host, dir string, offset int) filesListMsg {
 	if call == nil {
 		l, infos, home := readLocalDetails(dir)
-		return l, infos, home, filesAccess{}
+		return filesListMsg{l: l, infos: infos, home: home}
 	}
-	raw, err := call(host, "file-list", map[string]any{"dir": dir, "limit": fileListPage, "hidden": true})
+	raw, err := call(host, "file-list", map[string]any{"dir": dir, "offset": offset, "limit": fileListPage, "hidden": true})
 	if err != nil {
-		return fileListing{Dir: dir, Err: filesReadError(host, err)}, nil, "", filesAccess{}
+		return filesListMsg{l: fileListing{Dir: dir, Err: filesReadError(host, err)}}
 	}
 	var reply struct {
 		Dir     string             `json:"dir"`
 		Entries []session.FileInfo `json:"entries"`
+		Next    int                `json:"next"`
 		Total   int                `json:"total"`
 		Capped  bool               `json:"capped"`
 		Home    string             `json:"home"`
 		filesAccessReply
 	}
 	if err := jsonx.Unmarshal(raw, &reply); err != nil {
-		return fileListing{Dir: dir, Err: "tuios could not read the answer."}, nil, "", filesAccess{}
+		return filesListMsg{l: fileListing{Dir: dir, Err: "tuios could not read the answer. Open the folder again."}}
 	}
-	l := fileListing{Dir: cmp.Or(reply.Dir, dir), Capped: reply.Capped || reply.Total > len(reply.Entries)}
+	l := fileListing{Dir: cmp.Or(reply.Dir, dir), Capped: reply.Capped || reply.Total > offset+len(reply.Entries)}
 	l.Entries = make([]fileEntry, len(reply.Entries))
 	for i, in := range reply.Entries {
 		isDir := in.Kind == "dir"
 		l.Entries[i] = fileEntry{Name: in.Name, Dir: isDir, Icon: fileIconFor(in.Name, isDir)}
 	}
-	return l, reply.Entries, reply.Home, reply.accessOf()
+	return filesListMsg{l: l, infos: reply.Entries, home: reply.Home, access: reply.accessOf(), next: reply.Next, total: reply.Total}
 }
 
-const fileListPage = 5000
+const (
+	fileListPage   = 5000
+	filesListLimit = 50000
+)
 
 func readLocalDetails(dir string) (fileListing, []session.FileInfo, string) {
 	home, _ := os.UserHomeDir()
 	full := pathroot.ExpandHome(dir)
-	l := readListing(nil, "", "", full, true, 0, false)
+	l := readLocalListing(full, filesListLimit, false)
 	if l.Err != "" {
 		return l, nil, home
 	}

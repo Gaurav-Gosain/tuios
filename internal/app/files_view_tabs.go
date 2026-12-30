@@ -51,7 +51,7 @@ func (m *OS) filesCopySide(s *filesSide) (*filesSide, string) {
 // folder of the side with the keys, and takes the keys.
 func (m *OS) FilesTwoSides() tea.Cmd {
 	t := m.filesTabCur()
-	m.explorer.gen++
+	defer m.filesFocusChanged()
 	if t.two {
 		t.two, t.zoom = false, false
 		return nil
@@ -75,7 +75,15 @@ func (m *OS) FilesOtherSide() {
 	}
 	t.focus = 1 - t.focus
 	t.zoom = false
-	m.explorer.gen++
+	m.filesFocusChanged()
+}
+
+func (m *OS) filesFocusChanged() {
+	e := &m.explorer
+	if e.prompt == filesPromptFilter {
+		e.input = m.filesCur().filter
+	}
+	e.gen++
 }
 
 func (m *OS) filesFocusSide(i int) {
@@ -84,7 +92,7 @@ func (m *OS) filesFocusSide(i int) {
 		return
 	}
 	t.focus = i
-	m.explorer.gen++
+	m.filesFocusChanged()
 }
 
 // FilesDivider moves the divider by delta percent, held between a fifth and
@@ -129,7 +137,7 @@ func (m *OS) FilesNextTab(d int) {
 	e := &m.explorer
 	if n := len(e.tabs); n > 1 {
 		e.tab = ((e.tab+d)%n + n) % n
-		e.gen++
+		m.filesFocusChanged()
 	}
 }
 
@@ -139,7 +147,7 @@ func (m *OS) FilesGoTab(i int) {
 	e := &m.explorer
 	if i >= 0 && i < len(e.tabs) && i != e.tab {
 		e.tab = i
-		e.gen++
+		m.filesFocusChanged()
 	}
 }
 
@@ -153,7 +161,7 @@ func (m *OS) FilesNewTab() tea.Cmd {
 	at := e.tab + 1
 	e.tabs = append(e.tabs[:at], append([]*filesTab{t}, e.tabs[at:]...)...)
 	e.tab = at
-	e.gen++
+	m.filesFocusChanged()
 	return m.filesReadSide(n, dir, "")
 }
 
@@ -166,16 +174,16 @@ func (m *OS) FilesCloseTab() {
 	}
 	e.tabs = append(e.tabs[:e.tab], e.tabs[e.tab+1:]...)
 	e.tab = min(e.tab, len(e.tabs)-1)
-	e.gen++
+	m.filesFocusChanged()
 }
 
 func (m *OS) filesTabName(t *filesTab, arrow string) string {
-	a := t.sides[0]
 	if !t.two || t.sides[1] == nil {
+		a := t.cur()
 		name, _ := m.filesMachineOf(a)
 		return name + " " + a.short(filesSideDir(a))
 	}
-	b := t.sides[1]
+	a, b := t.sides[0], t.sides[1]
 	na, _ := m.filesMachineOf(a)
 	nb, _ := m.filesMachineOf(b)
 	if na != nb {

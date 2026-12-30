@@ -17,13 +17,23 @@ func (m *OS) quickLookFilesSync() tea.Cmd {
 		return nil
 	}
 	t, ok := m.filesLookTarget()
+	if !ok || m.FilesViewPrompt() && m.GetRenderWidth() < filesLookSplitW {
+		if ql.open {
+			m.dropQuickLook()
+		}
+		return nil
+	}
+	ql.open, ql.files = true, true
+	if m.FilesViewPrompt() {
+		ql.full = false
+	}
 	if ql.walked {
-		if !ok || t == ql.walkFrom {
+		if t == ql.walkFrom {
 			return nil
 		}
 		ql.walked, ql.rejoin, ql.inside, ql.dirWant = false, false, false, ""
 	}
-	if !ok || t == ql.target {
+	if t == ql.target {
 		return nil
 	}
 	return m.quickLookShow(t)
@@ -62,7 +72,6 @@ func (m *OS) filesLookHeader(pal *chromekit.Palette, w int) string {
 	if icon.Glyph != "" && !m.Settings.NoNerdFont && !chromekit.UseASCII() {
 		x = c.text(x, 0, w-1, ckSeg{t: icon.Glyph + " ", fg: pal.AccentBright})
 	}
-	c.text(x, 0, w-1, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
 	seg := func(segs []ckSeg, key, label string) []ckSeg {
 		if len(segs) > 0 {
 			segs = append(segs, ckSeg{t: "   "})
@@ -79,6 +88,23 @@ func (m *OS) filesLookHeader(pal *chromekit.Palette, w int) string {
 		}
 		return seg(segs, keys[0], label)
 	}
+	if ql.zoom.Scale > 0 {
+		var zoom []ckSeg
+		if m.KeybindRegistry != nil {
+			for _, h := range m.quickLookZoomHints(nil, config.TableQuickLookInside) {
+				zoom = seg(zoom, h.Key, h.Label)
+			}
+		}
+		if len(zoom) == 0 || x+ckWidth(zoom...)+8 > w {
+			zoom = []ckSeg{{t: zoomLabel(ql.zoom.Scale), fg: pal.AccentBright}}
+		}
+		if ckWidth(zoom...)+x+3 < w {
+			right := c.textR(w-1, 0, zoom...)
+			c.text(x, 0, right-2, ckSeg{t: ckTrunc(name, right-x-2), fg: pal.Fg, attrs: ckBold})
+			return c.render()
+		}
+	}
+	c.text(x, 0, w-1, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
 	var lead, full []ckSeg
 	switch q := ql.copy; {
 	case q != nil && !q.cm.Implicit && q.cm.State.InVisual():

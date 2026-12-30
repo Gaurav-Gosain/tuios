@@ -110,6 +110,9 @@ func filesTargets(s *filesSide) []fileEntry {
 }
 
 func filesMarkedSize(s *filesSide) (int, int64) {
+	if len(s.marks) == 0 {
+		return 0, 0
+	}
 	n, size := 0, int64(0)
 	for _, i := range s.rows {
 		if s.marks[s.Entries[i].Name] {
@@ -374,11 +377,8 @@ func (m *OS) FilesNew() {
 	m.filesStartChange(filesPromptNew, "", nil)
 }
 
-func (m *OS) filesSubmitChange(p filesPrompt, text string) tea.Cmd {
+func (m *OS) filesChangeMatches(p filesPrompt, change filesChange) bool {
 	s := m.filesCur()
-	dir := filesSideDir(s)
-	change := m.explorer.change
-	m.explorer.change = filesChange{}
 	same := p == filesPromptNew
 	switch p {
 	case filesPromptRename:
@@ -388,7 +388,15 @@ func (m *OS) filesSubmitChange(p filesPrompt, text string) tea.Cmd {
 		current := filesTargets(s)
 		same = len(current) == len(change.names) && maps.Equal(change.isDir, filesTargetDirs(current))
 	}
-	if !same || s.id != change.side || m.filesHostOf(s) != change.host || dir != change.dir {
+	return same && s.id == change.side && m.filesHostOf(s) == change.host && filesSideDir(s) == change.dir
+}
+
+func (m *OS) filesSubmitChange(p filesPrompt, text string) tea.Cmd {
+	s := m.filesCur()
+	dir := filesSideDir(s)
+	change := m.explorer.change
+	m.explorer.change = filesChange{}
+	if !m.filesChangeMatches(p, change) {
 		m.ShowNotification("The selection changed. Check the folder and try again.", "warning", m.Settings.NotificationDuration)
 		return nil
 	}

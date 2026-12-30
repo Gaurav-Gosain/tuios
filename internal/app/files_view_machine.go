@@ -105,8 +105,15 @@ func (m *OS) filesShowMachine(s *filesSide, host string) tea.Cmd {
 	s.host, s.home = host, ""
 	s.fileListing = fileListing{}
 	s.infos, s.rows = nil, nil
+	s.order, s.folded = nil, nil
 	s.cursor, s.scroll = 0, 0
-	s.marks, s.filter = nil, ""
+	s.marks = nil
+	if m.explorer.prompt != filesPromptFilter || s != m.filesCur() {
+		s.filter = ""
+	}
+	if m.quickLook.files && s == m.filesCur() {
+		m.dropQuickLook()
+	}
 	s.homeIfMissing = dir != "~"
 	m.explorer.gen++
 	return m.filesReadSide(s, dir, "")
