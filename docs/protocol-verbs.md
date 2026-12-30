@@ -6894,7 +6894,7 @@ Take a named hold that every session of this daemon sees, such as a quiet window
 | Result field | Type | Description |
 |---|---|---|
 | `renewed` | bool | True when the caller already had the hold and this call renewed it. |
-| `hold` | object | The hold: name, reason, holder (the window id of the holder pane), holder_name, holder_session, holder_host (a linked machine), holder_plugin, holder_pid, label (the holder in words), taken_at and expires_at (Unix nanoseconds, expires_at omitted for no ttl). |
+| `hold` | object | The hold: name, reason, holder (the window id of the holder pane), holder_name, holder_session, holder_host (a linked machine), holder_remote_pane (the holding pane there), holder_plugin, holder_pid, label (the holder in words), taken_at and expires_at (Unix nanoseconds, expires_at omitted for no ttl). |
 | `saved` | bool | Only sent as false: the daemon could not write the change to its file, so a crash can lose it. |
 | `warning` | string | Says so in words, with saved false. |
 

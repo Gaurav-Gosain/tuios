@@ -44,13 +44,14 @@ var holdNameRE = lazyre.New(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$`)
 type holdOwner struct {
 	window  string
 	link    string
+	far     string
 	plugin  string
 	outside bool
 	pid     int
 }
 
 func (o holdOwner) same(p holdOwner) bool {
-	return o.window == p.window && o.link == p.link && o.plugin == p.plugin && o.outside == p.outside
+	return o.window == p.window && o.link == p.link && o.far == p.far && o.plugin == p.plugin && o.outside == p.outside
 }
 
 type holdEntry struct {
@@ -79,9 +80,11 @@ type HoldRow struct {
 	HolderName    string `json:"holder_name,omitempty"`
 	HolderSession string `json:"holder_session,omitempty"`
 	// HolderHost is the linked machine that took the hold over a link.
-	HolderHost   string `json:"holder_host,omitempty"`
-	HolderPlugin string `json:"holder_plugin,omitempty"`
-	HolderPID    int    `json:"holder_pid,omitempty"`
+	HolderHost string `json:"holder_host,omitempty"`
+	// HolderRemotePane is the holding pane's window id on HolderHost.
+	HolderRemotePane string `json:"holder_remote_pane,omitempty"`
+	HolderPlugin     string `json:"holder_plugin,omitempty"`
+	HolderPID        int    `json:"holder_pid,omitempty"`
 	// Label says who holds it in words, for a person.
 	Label   string `json:"label"`
 	TakenAt int64  `json:"taken_at"`
@@ -114,7 +117,9 @@ func (d *Daemon) holdCaller(cs *connState) (holdOwner, *verbError) {
 		return holdOwner{outside: true}, nil
 	}
 	if cs.viaLink {
-		return holdOwner{link: cmp.Or(cs.linkPeer, "unknown"), pid: cs.peerPID}, nil
+		cs.mu.Lock()
+		defer cs.mu.Unlock()
+		return holdOwner{link: cmp.Or(cs.linkPeer, "unknown"), far: cs.linkPane, pid: cs.peerPID}, nil
 	}
 	pa := d.paneAuthority(cs)
 	if pa == nil {
@@ -145,13 +150,14 @@ func (d *Daemon) holdAdmin(cs *connState) bool {
 
 func (d *Daemon) holdRow(e *holdEntry) HoldRow {
 	row := HoldRow{
-		Name:         e.name,
-		Reason:       e.reason,
-		Holder:       e.owner.window,
-		HolderHost:   e.owner.link,
-		HolderPlugin: e.owner.plugin,
-		HolderPID:    e.owner.pid,
-		TakenAt:      e.takenAt.UnixNano(),
+		Name:             e.name,
+		Reason:           e.reason,
+		Holder:           e.owner.window,
+		HolderHost:       e.owner.link,
+		HolderRemotePane: e.owner.far,
+		HolderPlugin:     e.owner.plugin,
+		HolderPID:        e.owner.pid,
+		TakenAt:          e.takenAt.UnixNano(),
 	}
 	if !e.expires.IsZero() {
 		row.ExpiresAt = e.expires.UnixNano()
@@ -170,6 +176,8 @@ func (d *Daemon) holdRow(e *holdEntry) HoldRow {
 			}
 			row.Label += " in session " + row.HolderSession
 		}
+	case e.owner.far != "":
+		row.Label = "pane " + shortWindowID(e.owner.far) + " on " + e.owner.link
 	case e.owner.link != "":
 		row.Label = "machine " + e.owner.link + " over a link"
 	case e.owner.plugin != "":
@@ -458,6 +466,7 @@ type handoffHold struct {
 	Reason  string `json:"reason"`
 	Window  string `json:"window,omitempty"`
 	Link    string `json:"link,omitempty"`
+	Far     string `json:"far,omitempty"`
 	Plugin  string `json:"plugin,omitempty"`
 	Outside bool   `json:"outside,omitempty"`
 	PID     int    `json:"pid,omitempty"`
@@ -477,7 +486,7 @@ func (h *holdTable) handoffState() []handoffHold {
 
 func (e *holdEntry) handoffRecord() handoffHold {
 	r := handoffHold{
-		Name: e.name, Reason: e.reason, Window: e.owner.window, Link: e.owner.link,
+		Name: e.name, Reason: e.reason, Window: e.owner.window, Link: e.owner.link, Far: e.owner.far,
 		Plugin: e.owner.plugin, Outside: e.owner.outside, PID: e.owner.pid, TakenAt: e.takenAt.UnixNano(),
 	}
 	if !e.expires.IsZero() {
@@ -497,7 +506,7 @@ func (d *Daemon) restoreHolds(in []handoffHold) {
 		}
 		e := &holdEntry{
 			name: r.Name, reason: r.Reason, takenAt: time.Unix(0, r.TakenAt),
-			owner: holdOwner{window: r.Window, link: r.Link, plugin: r.Plugin, outside: r.Outside, pid: r.PID},
+			owner: holdOwner{window: r.Window, link: r.Link, far: r.Far, plugin: r.Plugin, outside: r.Outside, pid: r.PID},
 		}
 		h.gen++
 		e.gen = h.gen
