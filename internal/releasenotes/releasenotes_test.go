@@ -42,10 +42,20 @@ func TestArchiveMatchesNewestNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	version, text := Current()
-	if version+".md" != best || text != string(want) {
+	if version+".md" != best || text != Plain(string(want)) {
 		t.Fatalf("notes.md.gz holds %s.md, and the newest notes are %s: run go generate ./internal/releasenotes", version, best)
 	}
 	if _, ok := For(version[1:]); !ok {
 		t.Fatalf("For(%q) does not match the embedded %s", version[1:], version)
+	}
+}
+
+// TestPlainDropsThePictures keeps the text of a folded part and drops the
+// tags and the pictures around it.
+func TestPlainDropsThePictures(t *testing.T) {
+	md := "<p align=\"center\">\n<img src=\"https://x/hero.webp\" alt=\"a > b\">\n</p>\n\n### <img src=\"x\" alt=\"\"> Files\n\nHello.\n\n![a map](https://x/map.webp)\n\n<details>\n<summary>More</summary>\n\n- Press `<` here.\n\n</details>\n\n```html\n<b>\n```\n"
+	want := "### Files\n\nHello.\n\n- Press `<` here.\n\n```html\n<b>\n```\n"
+	if got := Plain(md); got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

@@ -1,7 +1,7 @@
 //go:build ignore
 
-// gen.go packs the newest file in docs/release-notes into notes.md.gz, the
-// archive the releasenotes package embeds:
+// gen.go packs the text of the newest file in docs/release-notes, without its
+// pictures, into notes.md.gz, the archive the releasenotes package embeds:
 //
 //	go generate ./internal/releasenotes
 //
@@ -17,6 +17,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+
+	"github.com/Gaurav-Gosain/tuios/internal/releasenotes"
 )
 
 var noteName = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)\.md$`)
@@ -55,7 +57,7 @@ func main() {
 		log.Fatal(err)
 	}
 	zw.Name = best
-	if _, err := zw.Write(data); err != nil {
+	if _, err := zw.Write([]byte(releasenotes.Plain(string(data)))); err != nil {
 		log.Fatal(err)
 	}
 	if err := zw.Close(); err != nil {

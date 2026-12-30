@@ -34,6 +34,35 @@ var load = sync.OnceValues(func() (string, string) {
 	return strings.TrimSuffix(zr.Name, ".md"), string(data)
 })
 
+// Plain returns the notes without the pictures and the HTML of the release
+// page: a line that is only a tag or only a picture goes, and so does a picture in
+// a heading. The text inside a folded part stays.
+func Plain(md string) string {
+	var out strings.Builder
+	blank, code := true, false
+	for line := range strings.Lines(md) {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "```") {
+			code = !code
+		}
+		if !code && (strings.HasPrefix(t, "<") && strings.HasSuffix(t, ">") || strings.HasPrefix(t, "![")) {
+			continue
+		}
+		if t == "" && blank {
+			continue
+		}
+		if !code && strings.HasPrefix(t, "#") {
+			if before, after, ok := strings.Cut(line, "<img "); ok {
+				_, rest, _ := strings.Cut(after, "> ")
+				line = before + rest
+			}
+		}
+		blank = t == ""
+		out.WriteString(line)
+	}
+	return out.String()
+}
+
 // Current returns the version the embedded notes describe, such as
 // "v0.13.3", and their Markdown text. Both are empty when the archive
 // cannot be read.
