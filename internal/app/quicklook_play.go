@@ -32,6 +32,8 @@ const (
 	quickLookPlayPxRemote   = 480
 	quickLookPlayAhead      = 3
 	quickLookPlayKeepFilm   = 24
+	quickLookPlayKeepClip   = 64
+	quickLookPlayClipAhead  = 24
 )
 
 type quickLookPlay struct {
@@ -83,15 +85,17 @@ type quickLookPlayReply struct {
 	Note      string    `json:"note"`
 }
 
-func quickLookIsGIF(r *quickLookResult) bool {
-	return quickLookPaged(r) && r.kind == "image" && strings.EqualFold(filepath.Ext(r.target.name), ".gif")
+func quickLookClip(r *quickLookResult) bool {
+	return quickLookPaged(r) && r.kind == "image" && quickLookClipExt(strings.ToLower(filepath.Ext(r.target.name)))
 }
+
+func quickLookClipExt(ext string) bool { return ext == ".gif" || ext == ".webp" }
 
 func (m *OS) quickLookPlays(r *quickLookResult) bool {
 	if r == nil || m.replyPreviewer().Mode() == composer.PreviewText {
 		return false
 	}
-	return quickLookIsGIF(r) || quickLookFilm(r) && !r.older
+	return quickLookClip(r) || quickLookFilm(r) && !r.older
 }
 
 func (ql *quickLookState) playing() bool {
@@ -130,7 +134,7 @@ func (m *OS) quickLookPlayFilmFPS() int {
 	return min(fps, 1000/m.quickLookPlayMinMs())
 }
 
-// QuickLookPlayPause starts the playback of a GIF or a film, or pauses it. It
+// QuickLookPlayPause starts the playback of a GIF, a WebP or a film, or pauses it. It
 // reports false when the preview shows nothing that plays.
 func (m *OS) QuickLookPlayPause() bool {
 	ql := &m.quickLook
@@ -138,7 +142,7 @@ func (m *OS) QuickLookPlayPause() bool {
 	if !ql.open || r == nil || r.target != ql.target || ql.quickLookOffMain() {
 		return false
 	}
-	if !quickLookIsGIF(r) && !quickLookFilm(r) {
+	if !quickLookClip(r) && !quickLookFilm(r) {
 		return false
 	}
 	if m.replyPreviewer().Mode() == composer.PreviewText {
@@ -268,7 +272,11 @@ func (m *OS) quickLookPlayRead() tea.Cmd {
 		from = len(p.frames)
 	} else {
 		n := len(p.frames)
-		for k := range n {
+		ahead := n
+		if n > quickLookPlayKeepClip {
+			ahead = quickLookPlayClipAhead
+		}
+		for k := range ahead {
 			if i := (p.at + k) % n; p.frames[i] == nil {
 				from = i
 				break
@@ -430,6 +438,9 @@ func (m *OS) applyQuickLookPlayTick(msg quickLookPlayTick) {
 	}
 	p.at = next
 	m.quickLookPlayShow()
+	if n := len(p.frames); !p.film && n > quickLookPlayKeepClip {
+		p.frames[(next-quickLookPlayAhead+n)%n] = nil
+	}
 	if p.film && p.at > quickLookPlayKeepFilm {
 		drop := p.at - quickLookPlayAhead
 		clear(p.frames[:drop])

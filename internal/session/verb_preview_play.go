@@ -36,6 +36,9 @@ func previewPlay(ctx context.Context, f *os.File, size int64, ext string, maxPx 
 	case ext == ".gif":
 		out["kind"] = "image"
 		previewGIFPlay(ctx, f, size, maxPx, max(want.FrameFrom, 0), count, out)
+	case ext == ".webp":
+		out["kind"] = "image"
+		previewWebPPlay(ctx, f, size, maxPx, max(want.FrameFrom, 0), count, out)
 	case previewVideoExt[ext]:
 		out["kind"] = "video"
 		previewFilmPlay(ctx, f, maxPx, max(want.AtMs, 0), count, min(max(want.FPS, 1), previewPlayFPSMax), previewRawOf(want), out)

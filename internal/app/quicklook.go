@@ -493,10 +493,10 @@ func (m *OS) quickLookFetch(t quickLookTarget) tea.Cmd {
 	}
 	ascii := chromekit.UseASCII()
 	ext := strings.ToLower(filepath.Ext(t.name))
-	if isPDF, isFilm := ext == ".pdf", session.PreviewIsFilm(t.name); isPDF || isFilm || ext == ".gif" || ext == ".json" {
+	if isPDF, isFilm := ext == ".pdf", session.PreviewIsFilm(t.name); isPDF || isFilm || quickLookClipExt(ext) || ext == ".json" {
 		noPicture := m.replyPreviewer().Mode() == composer.PreviewText
 		want := session.PreviewWant{MaxPx: m.quickLookPagePx(), Words: isPDF && noPicture, NoFrame: isFilm && noPicture}
-		if isPDF || ext == ".gif" {
+		if isPDF || quickLookClipExt(ext) {
 			want.Page = 1
 		}
 		want.Format = ext == ".json"

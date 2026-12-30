@@ -44,11 +44,11 @@
       },
       {
         "name": "frames",
-        "description": "Send this many frames to play, at most 48: GIF frames from frame_from, or film frames from at_ms."
+        "description": "Send this many frames to play, at most 48: GIF or WebP frames from frame_from, or film frames from at_ms."
       },
       {
         "name": "frame_from",
-        "description": "The first GIF frame to send, from 0."
+        "description": "The first GIF or WebP frame to send, from 0."
       },
       {
         "name": "fps",
@@ -226,7 +226,7 @@
       },
       {
         "name": "frame_from",
-        "description": "The number of the first GIF frame sent."
+        "description": "The number of the first GIF or WebP frame sent."
       },
       {
         "name": "ended",

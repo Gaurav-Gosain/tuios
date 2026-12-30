@@ -370,6 +370,11 @@ const (
 var previewPassExt = map[string]string{".webp": "image/webp", ".bmp": "image/bmp"}
 
 func previewImage(ctx context.Context, f *os.File, ext string, size int64, maxPx, page int, out map[string]any) error {
+	if ext == ".webp" {
+		if moves, err := previewWebPStill(ctx, f, size, maxPx, page, out); moves {
+			return err
+		}
+	}
 	if mime, ok := previewPassExt[ext]; ok {
 		return passImage(f, size, mime, out)
 	}

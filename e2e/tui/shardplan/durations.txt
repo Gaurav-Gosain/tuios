@@ -846,6 +846,7 @@ TestFilePreviewOfAPipeADeviceAndAHugePicture 2.2
 TestFilePreviewOnAHost 1.0
 TestFilePreviewOpensOnlyFilmContainers 0.0
 TestFilePreviewRunOnAHost 0.6
+TestFilePreviewStepsAnAnimatedWebP 0.2
 TestFileVerbsOnAPipeAndADevice 0.1
 TestFileWritesNeedTheFilesCapability 0.3
 TestFilesDoNotListALocalFolderForAnSSHShell 3.4
@@ -1792,6 +1793,7 @@ TestQuickLookPDFWordsAt16Colours 0.0
 TestQuickLookPicksThePictureForItsGround 2.4
 TestQuickLookPlaysAFilm 0.2
 TestQuickLookPlaysAGIF 7.7
+TestQuickLookPlaysAWebP 6.0
 TestQuickLookReadsRichMarkdown 4.1
 TestQuickLookReadsTheReadme 3.9
 TestQuickLookRunsAPluginPreviewer 2.7

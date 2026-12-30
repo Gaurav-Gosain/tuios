@@ -7291,6 +7291,20 @@ is `~/.cache/agent-tmp/gui-port/proof/nc-preview-review.txt`.
 | The CatmullRom scale | `fit`: `draw.CatmullRom` in place of `ApproxBiLinear` | `TestFilePreviewHoldsItsDecodeCap` (542 MB scaling the grey JPEG) | **caught** |
 | No ffmpeg whitelists | `previewVideo`, `videoDuration`: the whitelist flags cut | `TestFilePreviewOpensOnlyFilmContainers` (a frame of 6460 bytes, 2000 ms) | **caught** |
 
+### An animated WebP steps and plays
+
+`TestFilePreviewStepsAnAnimatedWebP` reads the colors of five frames back from
+the daemon, in order, alone and as a run. `TestQuickLookPlaysAWebP` plays 90
+frames, more than the client holds, past the end and round again.
+
+Run on 2026-12-30 on Linux.
+
+| Control | How | Tests that fail | Verdict |
+| --- | --- | --- | --- |
+| Lossy colors as the library gives them | `webpFrame.decode`: `webpColors` not called | `TestFilePreviewStepsAnAnimatedWebP` (191,67,41 in place of 201,60,30) | **caught** |
+| A frame's patch stays | `webpClip.walk`: the clear cut | `TestFilePreviewStepsAnAnimatedWebP` (blue in frame 3) | **caught** |
+| The client does not know the clip | `quickLookClipExt`: `.webp` cut | `TestQuickLookPlaysAWebP` ("tab did not go inside") | **caught** |
+
 ### File previews hold to their bounds on crafted files
 
 `TestFilePreviewHoldsCraftedFilesToItsBounds` previews crafted files on the

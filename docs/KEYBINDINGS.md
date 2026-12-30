@@ -409,7 +409,7 @@ block shows as a diagram in text.
 
 JSON is laid out for reading. CSV and TSV show as a table. An archive shows the
 files in it. A binary file shows its first 16 KiB in hex. `J` and `K` step through
-the frames of a GIF.
+the frames of a GIF or an animated WebP, and `Space` inside the file plays them.
 
 `Up` and `Down` (or `j` and `k`) move the cursor to the next row, and the preview
 shows that row. `Space` or `Esc` closes the preview. A click outside it closes
