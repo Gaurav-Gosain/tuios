@@ -17,6 +17,7 @@ require (
 	tailscale.com v1.106.4
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261230082854-6aee0af9113a
+	tuios.dev/ui v0.0.0-20261230194701-7ebe7b3bfa06
 	tuios.dev/vt v0.3.4-0.20261230082854-6aee0af9113a
 )
 
@@ -152,13 +153,12 @@ require (
 	tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67 // indirect
 	tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081 // indirect
 	tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff // indirect
-	tuios.dev/harness v0.0.0-20261227035210-3ff32e39acba // indirect
+	tuios.dev/harness v0.0.0-20261230194701-7ebe7b3bfa06 // indirect
 	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81 // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6 // indirect
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect
 	tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 // indirect
-	tuios.dev/ui v0.0.0-20261227004708-8739b3d31c81 // indirect
 )
 
 replace github.com/Gaurav-Gosain/tuios => ../..

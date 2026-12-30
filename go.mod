@@ -52,8 +52,8 @@ require (
 	tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67
 	tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081
 	tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff
-	tuios.dev/harness v0.0.0-20261227035210-3ff32e39acba
-	tuios.dev/loom v0.2.3-0.20261229082745-4fd511915bed
+	tuios.dev/harness v0.0.0-20261230194701-7ebe7b3bfa06
+	tuios.dev/loom v0.2.3-0.20261230195928-5ba08490b9e4
 	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
@@ -62,8 +62,8 @@ require (
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b
 	tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8
 	tuios.dev/trp v0.0.0-20261230082854-6aee0af9113a
-	tuios.dev/ui v0.0.0-20261227004708-8739b3d31c81
-	tuios.dev/ui/cli v0.0.0-20261229082858-48653db6c7a2
+	tuios.dev/ui v0.0.0-20261230194701-7ebe7b3bfa06
+	tuios.dev/ui/cli v0.0.0-20261230200038-e40c9f9ba847
 	tuios.dev/vt v0.3.4-0.20261230082854-6aee0af9113a
 )
 
@@ -99,5 +99,5 @@ require (
 	github.com/xo/terminfo v1.2.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
-	tuios.dev/ui/chart v0.0.0-20261227004719-fb25b7d0871c // indirect
+	tuios.dev/ui/chart v0.0.0-20261230195857-7f9c7f1215ca // indirect
 )
