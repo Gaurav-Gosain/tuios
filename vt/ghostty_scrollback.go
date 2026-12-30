@@ -13,10 +13,8 @@ func (t *GhosttyTerminal) activeAltLiveLocked() bool {
 	if t.closed.Load() {
 		return false
 	}
-	legacy, _ := t.term.Mode(gh.ModeAltScreenLegacy)
-	a, _ := t.term.Mode(gh.ModeAltScreen)
-	b, _ := t.term.Mode(gh.ModeAltScreenSaveCursorClearEnter)
-	return legacy || a || b
+	screen, err := t.term.ActiveScreen()
+	return err == nil && screen == gh.ScreenAlternate
 }
 
 func (t *GhosttyTerminal) scrollbackLenLocked() int {
