@@ -127,15 +127,21 @@ binary, `tuios update` fetches the newest release and puts it in place
 that owns the binary, so use that instead; `tuios update` detects which you have
 and prints the right command rather than overwriting it.
 
-**Images on Windows.** The console host built into Windows drops sixel images
-before tuios sees them. To let them through, take `conpty.dll` and
-`OpenConsole.exe` for the architecture of your `tuios.exe` (x64, x86 or arm64)
-from the
+**Images and input methods on Windows.** The built-in console host drops
+sixel images before tuios receives them. Use `conpty.dll` and `OpenConsole.exe`
+together to display sixel images. The pair also keeps the candidate window
+of your input method at the cursor.
+
+Download the
 [Microsoft.Windows.Console.ConPTY](https://www.nuget.org/packages/Microsoft.Windows.Console.ConPTY)
-package, at `runtimes/win-<arch>/native/conpty.dll` and
-`build/native/runtimes/<arch>/OpenConsole.exe`, and put both in the folder that
-holds `tuios.exe`. The daemon checks for both files when it opens its first
-local pane. If either file is missing, it uses the built-in ConPTY.
+package. Replace `<arch>` with the architecture of `tuios.exe` (x64, x86 or arm64).
+Copy both files to the folder that contains `tuios.exe`.
+
+- `runtimes/win-<arch>/native/conpty.dll`
+- `build/native/runtimes/<arch>/OpenConsole.exe`
+
+The daemon checks for both files when it opens its first local pane.
+If either file is missing, it uses the built-in ConPTY.
 
 **Save your work in every session before you restart the daemon.**
 Stopping it closes local panes and can stop their programs.
