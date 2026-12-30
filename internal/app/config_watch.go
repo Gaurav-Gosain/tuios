@@ -63,15 +63,13 @@ func (h *configWatchHub) start() {
 }
 
 func (h *configWatchHub) deliver(cfg *config.UserConfig, err error) {
-	var msg tea.Msg
-	if err != nil {
-		msg = ConfigReloadFailedMsg{Err: err}
-	} else {
-		msg = ConfigReloadedMsg{Config: cfg}
-	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for ch := range h.subs {
+		var msg tea.Msg = ConfigReloadedMsg{Config: cfg.Clone()}
+		if err != nil {
+			msg = ConfigReloadFailedMsg{Err: err}
+		}
 		select {
 		case ch <- msg:
 			continue
