@@ -657,6 +657,9 @@ func (m *OS) buildDockLeftText() (modeLabel, trail, tape string, width int, mode
 	default:
 		modeInfo.Color = theme.DockColorWindow()
 		modeLabel = m.tiledModeLabel(m.Settings.GetDockModeIconWindow(), modeInfo.NextSplit)
+		if hint := m.dockTypingHint(); hint != "" {
+			modeLabel += " " + hint
+		}
 	}
 
 	if m.zoomedWindow() != nil && !m.SidebarFocused {
@@ -722,6 +725,17 @@ func (m *OS) dockRightWidth() (width int, yields bool) {
 		return modeLegendWidth(legend), false
 	}
 	return m.calculateDockRightWidth(), true
+}
+
+func (m *OS) dockTypingHint() string {
+	if m.paneHint == "" || len(m.Notifications) != 0 || m.Mode != WindowManagementMode || m.modeBorrowed() || m.GetFocusedWindow() == nil {
+		return ""
+	}
+	key := m.firstTypeKey()
+	if key == "" || lipgloss.Width(key+" to type") > m.GetRenderWidth()/4 {
+		return ""
+	}
+	return key + " to type"
 }
 
 func (m *OS) dockModeLegend() []overlay.Hint {

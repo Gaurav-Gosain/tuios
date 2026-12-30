@@ -57,9 +57,11 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 			key := welcomeKey{
 				w: contentW, h: contentH, theme: theme.Generation(), depth: theme.Depth(),
 				ground: packColor8(m.railGround()),
+				typing: m.firstTypeKey(),
 				colors: [4]uint32{packColor8(ui.Accent), packColor8(ui.AccentBright), packColor8(ui.FgDim), packColor8(ui.Card)},
 				tmux:   m.currentPreset() == "tmux", simple: m.Settings.Simple, ascii: m.Settings.UseASCIIOnly, nerd: !m.Settings.NerdFontsOff(),
 				logo: m.Settings.WelcomeLogo, chip: m.welcomePresetChip(), border: getNormalBorder(&m.Settings),
+				keys: m.welcomeShortcuts(),
 			}
 			if m.welcome.key != key || m.welcome.box == "" {
 				m.welcome = welcomeMemo{key: key, box: m.welcomeBox(contentW, contentH)}
@@ -690,6 +692,42 @@ func (m *OS) badgeRowReserved() bool {
 	return kind == badgeRecording || kind == badgeNest || kind == badgeKeyMode
 }
 
+type welcomeShortcuts struct {
+	pane, session, help, settings string
+}
+
+func (m *OS) welcomeShortcuts() welcomeShortcuts {
+	reg := m.KeybindRegistry
+	if reg == nil {
+		reg = config.DefaultKeybindRegistry()
+	}
+	leader := reg.GetConfig().Keybindings.LeaderKey
+	isLeader := func(k string) bool {
+		return config.IsLeaderPress(config.CanonicalKey(k), leader)
+	}
+	key := func(action string) string {
+		for _, k := range reg.GetKeys(action) {
+			if reg.GetAction(k) == action && !isLeader(k) {
+				return config.KeyLabel(k)
+			}
+		}
+		for _, k := range config.PressesByAction(reg)[action] {
+			if !isLeader(k) {
+				return helpPressLabel(k)
+			}
+		}
+		return ""
+	}
+	keys := welcomeShortcuts{
+		pane: key("new_window"),
+		help: key("toggle_help"), settings: key("open_settings"),
+	}
+	if m.CanCreateSession() {
+		keys.session = key("new_session")
+	}
+	return keys
+}
+
 func (m *OS) welcomeBox(contentW, contentH int) string {
 	asciiArt := builtInWelcomeArt
 	artCols, artRows := builtInCols, builtInRows
@@ -711,35 +749,57 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 	parts := []string{title}
 
 	if avail >= subtitleCols && availRows >= 8 {
-		parts = append(parts, "", coloredText(ui.AccentBright, "Terminal UI Operating System"))
+		subtitle := "Terminal UI Operating System"
+		if m.WelcomeQuestionShown() && avail >= len(tmuxHint) && m.welcomeInTmux() {
+			subtitle = tmuxHint
+		}
+		parts = append(parts, "", coloredText(ui.AccentBright, subtitle))
 	}
 
+	keys := m.welcomeShortcuts()
 	newPane := "new window"
 	if m.currentPreset() == "tmux" && !m.Settings.Simple {
 		newPane = "Open the first pane"
 	}
 	hints := make([]string, 0, 4)
 	hintList := []overlay.Hint{
-		{Key: "n", Label: newPane},
-		{Key: "N", Label: "new session"},
-		{Key: "?", Label: "help"},
-		{Key: ",", Label: "settings"},
+		{Key: keys.pane, Label: newPane},
+		{Key: keys.session, Label: "new session"},
+		{Key: keys.help, Label: "help"},
+		{Key: keys.settings, Label: "settings"},
 		m.welcomePresetChip(),
 	}
 	if m.WelcomeQuestionShown() {
 		hintList = nil
 	} else if m.Settings.Simple {
-		hintList = []overlay.Hint{{Key: "n", Label: "new terminal"}, {Key: "?", Label: "help"}, {Key: ",", Label: "settings"}}
+		hintList = []overlay.Hint{{Key: keys.pane, Label: "new terminal"}, {Key: keys.help, Label: "help"}, {Key: keys.settings, Label: "settings"}}
+	}
+	if key := m.firstTypeKey(); key != "" && len(hintList) > 0 && hintList[0].Key != "" {
+		first := &hintList[0]
+		next := "then " + key + " to type"
+		if lipgloss.Width(overlay.KeyBadge(first.Key, ui)+" "+first.Label+", "+next) <= avail {
+			first.Label += ", " + next
+		} else {
+			first.Label += "\n" + next
+		}
 	}
 	for _, h := range hintList {
 		if h.Key == "" {
 			continue
 		}
-		hints = append(hints, overlay.KeyBadge(h.Key, ui)+
-			coloredText(ui.FgDim, " "+h.Label))
+		hint := overlay.KeyBadge(h.Key, ui) + coloredText(ui.FgDim, " "+h.Label)
+		if avail > 0 && lipgloss.Width(hint) > avail {
+			hint = lipgloss.NewStyle().Width(avail).Align(lipgloss.Center).Render(hint)
+		}
+		hints = append(hints, hint)
 	}
 	if m.WelcomeQuestionShown() {
-		parts = append(parts, "", lipgloss.JoinVertical(lipgloss.Left, m.welcomeQuestionLines(avail, ui)...))
+		if availRows < 3 || avail < 20 {
+			choices := m.welcomeQuestionLines(contentW, contentH, ui)
+			return lipgloss.Place(contentW, contentH, lipgloss.Center, lipgloss.Center,
+				lipgloss.JoinVertical(lipgloss.Left, choices[:min(contentH, len(choices))]...))
+		}
+		parts = append(parts, "", lipgloss.JoinVertical(lipgloss.Left, m.welcomeQuestionLines(avail, availRows, ui)...))
 	} else {
 		rows := packHints(hints, avail)
 		if m.currentPreset() == "tmux" && len(hints) == 4 && strings.Contains(rows, "\n") {
@@ -760,8 +820,10 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 
 	box := boxStyle.Render(content)
 	if lipgloss.Width(box) > contentW || lipgloss.Height(box) > contentH {
-		box = foregroundStyle(ui.FgDim).MaxWidth(contentW).
-			Render("n " + newPane)
+		box = title
+		if len(hints) > 0 {
+			box = lipgloss.NewStyle().MaxWidth(contentW).MaxHeight(contentH).Render(hints[0])
+		}
 	}
 
 	return lipgloss.Place(
@@ -802,6 +864,7 @@ var builtInWelcomeArt = `████████╗██╗   ██╗██�
    ╚═╝    ╚═════╝ ╚═╝ ╚═════╝ ╚══════╝`
 
 type welcomeKey struct {
+	keys   welcomeShortcuts
 	w, h   int
 	theme  uint64
 	depth  chromekit.Depth
@@ -812,6 +875,7 @@ type welcomeKey struct {
 	ascii  bool
 	nerd   bool
 	logo   string
+	typing string
 	chip   overlay.Hint
 	border lipgloss.Border
 }

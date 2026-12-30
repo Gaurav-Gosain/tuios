@@ -5,11 +5,14 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/charmbracelet/x/ansi"
 )
 
 func TestTmuxFirstPaneHint(t *testing.T) {
 	m := newNarrowOS(t, 80, 24)
+	m.IsDaemonSession = true
+	m.DaemonClient = &session.TUIClient{}
 	m.UserConfig.Keybindings = config.DefaultKeybindingsFor("tmux")
 	m.UserConfig.Keybindings.Preset = "tmux"
 	m.KeybindRegistry = config.NewKeybindRegistry(m.UserConfig)

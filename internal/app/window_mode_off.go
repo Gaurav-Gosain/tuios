@@ -43,15 +43,22 @@ func (m *OS) clearPaneHint() {
 	}
 }
 
-func (m *OS) typingHint() string {
-	if m.paneEntered || m.LearnMode || m.WindowModeOff() || m.Mode != WindowManagementMode || m.GetFocusedWindow() == nil {
+func (m *OS) firstTypeKey() string {
+	if m.paneEntered || m.LearnMode || m.WindowModeOff() {
 		return ""
 	}
-	key := m.pressFor("enter_terminal_mode", "")
+	return config.KeyLabel(m.pressFor("enter_terminal_mode", ""))
+}
+
+func (m *OS) typingHint() string {
+	if m.Mode != WindowManagementMode || m.GetFocusedWindow() == nil {
+		return ""
+	}
+	key := m.firstTypeKey()
 	if key == "" {
 		return ""
 	}
-	return "Press " + config.KeyLabel(key) + " to type in the pane."
+	return "Press " + key + " to type in the pane."
 }
 
 func (m *OS) noteWindowCreated(count int) {

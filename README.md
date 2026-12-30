@@ -305,6 +305,11 @@ tuios --show-keys        # Launch with key overlay for learning
 tuios --standalone       # Launch without the daemon, for this run only
 ```
 
+Inside tmux with its default keys, press <kbd>Ctrl</kbd>+<kbd>B</kbd> twice to send the prefix to tuios.
+Then press <kbd>?</kbd> to open tuios Help. Press <kbd>?</kbd> again to close it.
+To detach from tuios, press <kbd>Ctrl</kbd>+<kbd>B</kbd> twice and then <kbd>d</kbd>.
+A single <kbd>Ctrl</kbd>+<kbd>B</kbd> followed by <kbd>d</kbd> detaches tmux.
+
 `tuios` attaches to a daemon-backed session, so the session outlives the
 terminal window it started in. New panes are tiled. See
 [SESSIONS.md](docs/SESSIONS.md) to turn either off.

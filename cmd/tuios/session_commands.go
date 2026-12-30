@@ -201,7 +201,21 @@ func newSessionStartDir(flag string) (string, error) {
 	return wd, nil
 }
 
+func prepareFirstConfig() {
+	if interfaceFlags.ConfigPath != "" {
+		return
+	}
+	path, err := config.GetConfigPath()
+	if err != nil {
+		return
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		loadAndApplyConfig()
+	}
+}
+
 func runNewSession(sessionName string) error {
+	prepareFirstConfig()
 	if err := ensureDaemon(); err != nil {
 		return err
 	}
@@ -292,6 +306,7 @@ func runNewSessionInSpace(sessionName, space string, detach bool) error {
 		if err := checkTerminal(); err != nil {
 			return err
 		}
+		prepareFirstConfig()
 	}
 	if err := ensureDaemon(); err != nil {
 		return err

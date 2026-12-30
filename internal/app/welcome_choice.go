@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"os"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,7 +23,7 @@ type welcomeChoice struct {
 
 var (
 	welcomeSimple   = welcomeChoice{"simple", "Simple controls", "Click to open, split or close a pane."}
-	welcomeKeyboard = welcomeChoice{"keyboard", "Keyboard", "Press Ctrl+B or use window mode."}
+	welcomeKeyboard = welcomeChoice{"keyboard", "Keyboard", "Press i to type. Ctrl+B shows keys."}
 	welcomeTmux     = welcomeChoice{"tmux", "tmux keys", ""}
 )
 
@@ -64,29 +65,72 @@ func (m *OS) WelcomeQuestionShown() bool {
 	return m.welcomeAsk && !m.hasVisibleWindows()
 }
 
-func (m *OS) welcomeQuestionLines(width int, ui *chromekit.Palette) []string {
-	lines := []string{
-		boldText(ui.Fg, true, "How do you want to use tuios?"),
-		coloredText(ui.FgDim, "Pick one. You can change it later in Settings."),
-		"",
+const tmuxHint = "With tmux defaults, press Ctrl+B twice for tuios."
+
+func (m *OS) welcomeInTmux() bool {
+	return m.Client == ClientLocal && os.Getenv("TMUX") != "" &&
+		m.Settings.LeaderKey == config.DefaultLeaderKey && m.presetSuggestion().leader == ""
+}
+
+func (m *OS) welcomeQuestionLines(width, rows int, ui *chromekit.Palette) []string {
+	var lines []string
+	if rows >= 4 {
+		lines = append(lines, boldText(ui.Fg, true, ansi.Truncate("How do you want to use tuios?", width, "…")))
+	}
+	const settings = "You can change this later in Settings."
+	if rows >= 10 && width >= len(settings) {
+		lines = append(lines, coloredText(ui.FgDim, settings), "")
 	}
 	keys := []string{"1", "2", "3"}
 	for i, c := range m.welcomeChoices() {
 		head := overlay.KeyBadge(keys[i], ui) + " " + boldText(ui.Accent, true, c.title)
-		body := coloredText(ui.FgDim, c.text)
-		line := head + "  " + body
+		text := c.text
+		room := width - lipgloss.Width(head) - 2
+		if c.name == welcomeTmux.name && m.welcomeInTmux() {
+			switch {
+			case width >= len(tmuxHint) && rows >= 8:
+				text = "Window mode is off."
+			case room >= len("Press Ctrl+B twice."):
+				text = "Press Ctrl+B twice."
+			default:
+				text = "Ctrl+B twice"
+			}
+		}
+		if ansi.StringWidth(text) > room {
+			if c.name == welcomeSimple.name {
+				text = "Use the mouse."
+			} else {
+				first, _, _ := strings.Cut(text, ". ")
+				text = first + "."
+			}
+		}
+		line := head + "  " + coloredText(ui.FgDim, text)
 		if lipgloss.Width(line) > width {
-			line = head
+			line = ansi.Truncate(head, width, "…")
 		}
 		lines = append(lines, line)
 	}
+	if rows < 5 {
+		return lines
+	}
 	hint := "Press 1, 2 or 3, or click. Esc keeps keyboard controls."
+	if width < len(hint) {
+		hint = "Press 1, 2 or 3. Esc keeps keyboard controls."
+	}
+	if width < len(hint) {
+		hint = "Press 1, 2 or 3."
+	}
+	if rows >= 10 {
+		lines = append(lines, "")
+	}
+	lines = append(lines, coloredText(ui.FgDim, ansi.Truncate(hint, width, "…")))
 	glossary := tmuxGlossary
-	if width < ansi.StringWidth(glossary) {
+	if width < len(glossary) {
 		glossary = "A window is a tmux pane. A workspace is a tmux window."
 	}
-	lines = append(lines, "", coloredText(ui.FgDim, ansi.Truncate(hint, width, "…")))
-	lines = append(lines, "", coloredText(ui.FgDim, ansi.Truncate(glossary, width, "…")))
+	if rows >= 10 && width >= len(glossary) {
+		lines = append(lines, "", coloredText(ui.FgDim, glossary))
+	}
 	return lines
 }
 

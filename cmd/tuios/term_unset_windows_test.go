@@ -85,9 +85,13 @@ func TestStartsOnAConsoleWithNoTerm(t *testing.T) {
 
 	t.Run("unset", func(t *testing.T) {
 		c := openConsole(t, bin, env, "new", "term-unset")
-		if out := c.wait(t, "new window", "TERM is not set"); strings.Contains(out, "TERM is not set") {
+		if out := c.wait(t, "How do you want to use tuios?", "TERM is not set"); strings.Contains(out, "TERM is not set") {
 			t.Fatalf("tuios refused the unset TERM:\n%s", out)
 		}
+		if _, err := c.pty.Write([]byte("\x1b")); err != nil {
+			t.Fatal(err)
+		}
+		c.wait(t, "new window")
 		if _, err := os.Lstat(sock); errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("tuios drew a session, but no daemon listens at the test's own socket %s", sock)
 		}

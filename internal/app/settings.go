@@ -1172,6 +1172,9 @@ func (m *OS) SettingsAdjust(dir int) tea.Cmd {
 		return nil
 	}
 	item := &items[m.settingsList.Cursor]
+	if item.Control == controlBool && item.adjust == nil && item.activate != nil {
+		return item.activate(m)
+	}
 	if item.Control == controlString || item.adjust == nil {
 		return nil
 	}

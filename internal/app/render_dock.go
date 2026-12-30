@@ -675,6 +675,14 @@ func (m *OS) renderDockString() (string, int) {
 		}
 	}
 
+	if m.paneHint != "" && !m.dockPlan.Has(config.DockComponentMode) && m.dockPlan.Has(config.DockComponentNotifications) && len(legend) == 0 {
+		hint := m.dockTypingHint()
+		if w := lipgloss.Width(hint) + 2; hint != "" && w <= rightSpacer {
+			dockItems += coloredText(pal.FgDim, " "+hint+" ")
+			centerWidth += w
+			rightSpacer -= w
+		}
+	}
 	dockBar, barW := assembleDockBar(leftInfo, actualLeftWidth, leftSpacer, dockItems, centerWidth,
 		rightSpacer, rightInfo, rightWidth)
 
