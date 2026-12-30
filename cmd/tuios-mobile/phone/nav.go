@@ -174,7 +174,7 @@ func (a *App) page(r Route) {
 	case routeStep:
 		a.stepPage(r)
 	case routePair:
-		a.pairPage()
+		a.pairPage(r)
 	case routeAdd:
 		a.addPage()
 	case routeMachine:

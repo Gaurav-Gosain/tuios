@@ -26,6 +26,7 @@ type attached struct {
 }
 
 type pictureSupport struct {
+	link         int
 	harness, why string
 	ready        bool
 }
@@ -190,6 +191,7 @@ func (a *App) speakTo(r Route) {
 
 func (a *App) followPictures(r Route, x *attached) {
 	type need struct {
+		link    int
 		ask     bool
 		harness string
 	}
@@ -199,13 +201,14 @@ func (a *App) followPictures(r Route, x *attached) {
 		if ag := a.rowAt(r).Agent; ag != nil {
 			n.harness = ag.Harness
 		}
-		n.ask = len(x.pics) > 0 && a.isUp(r.Machine) && (x.check == nil || x.check.harness != n.harness)
+		n.link = a.linkNo(r.Machine)
+		n.ask = len(x.pics) > 0 && a.isUp(r.Machine) && (x.check == nil || x.check.harness != n.harness || x.check.link != n.link)
 		return n
 	}, func(n, _ need) {
 		if !n.ask {
 			return
 		}
-		check := &pictureSupport{harness: n.harness}
+		check := &pictureSupport{harness: n.harness, link: n.link}
 		if n.harness == "" {
 			check.ready, check.why = true, "This agent cannot take pictures. Remove them to send text."
 		}
@@ -214,7 +217,7 @@ func (a *App) followPictures(r Route, x *attached) {
 			return
 		}
 		go func() {
-			why := a.checkPictures(r)
+			why, _ := a.checkPictures(r)
 			a.later(func() { check.ready, check.why = true, why })
 		}()
 	})

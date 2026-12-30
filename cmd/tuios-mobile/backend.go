@@ -108,7 +108,7 @@ func (m saved) advice(f dial.Fault) string {
 	case dial.FaultVersion:
 		return m.Name + " runs a version of tuios that this app cannot use. Update tuios on " + m.Name + ", then update this app."
 	case dial.FaultNoDaemon:
-		return "tuios is not running on " + m.Name + "."
+		return "tuios is not running on " + m.Name + ". Start tuios there."
 	case dial.FaultNoProgram:
 		return "tuios is not on " + m.Name + ". Install it there."
 	case dial.FaultNoTuios:
@@ -586,7 +586,7 @@ func (b *backend) Pair(ctx context.Context, link, name string, progress func(pho
 	case err != nil && pairclient.IsLink(link):
 		return none, &phone.PairError{Fault: phone.PairNotACode, Text: "The link is not complete.", Next: "Copy all of the link that tuios pair shows."}
 	case err != nil:
-		return none, &phone.PairError{Fault: phone.PairNotACode, Text: "This is not a link from tuios pair."}
+		return none, &phone.PairError{Fault: phone.PairNotACode, Text: "This is not a link from tuios pair.", Next: "Paste the link that starts with tuios://pair."}
 	}
 	if l.Machine == "" {
 		l.Machine = "machine"
@@ -631,14 +631,19 @@ func pairError(l pairclient.Link, err error) error {
 		case refused.Status == http.StatusForbidden && strings.Contains(refused.Text, "did not accept"):
 			return fault(phone.PairRejected, "This device was not accepted on "+l.Machine+".", again)
 		}
-		return fault(phone.PairFailed, refused.Text, "")
+		return fault(phone.PairFailed, refused.Text, again)
 	}
 	log.Printf("pair: %v", err)
 	m := saved{Name: l.Machine, Addrs: l.PairAddrs}
-	if f := dial.FaultOf(err); f == dial.FaultUnreachable {
+	switch f := dial.FaultOf(err); f {
+	case dial.FaultUnreachable:
 		return fault(phone.PairUnreachable, "The app cannot reach "+l.Machine+".", m.advice(f))
+	case dial.FaultRefused:
+		return fault(phone.PairUnreachable, l.Machine+" refused the connection.", "Check that tuios pair still runs on "+l.Machine+". Then try again.")
+	case dial.FaultVersion:
+		return fault(phone.PairFailed, "The app cannot use this version of tuios.", "Update tuios on "+l.Machine+". Then run tuios pair again.")
 	}
-	return fault(phone.PairUsed, "This code does not work any more.", again)
+	return fault(phone.PairFailed, "The app could not pair with "+l.Machine+".", again)
 }
 
 func (b *backend) DeviceName() string {

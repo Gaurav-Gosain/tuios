@@ -33,7 +33,7 @@ func (a *App) pickPictures(have []picture, done func(list []picture, why string)
 	}()
 }
 
-func (a *App) pictureStrip(list func() []picture, remove func(id int)) {
+func (a *App) pictureStrip(list func() []picture, bottom float32, remove func(id int)) {
 	pics := ui.NewMemoFunc(func() []picture {
 		a.on()
 		return slices.Clone(list())
@@ -41,7 +41,7 @@ func (a *App) pictureStrip(list func() []picture, remove func(id int)) {
 		return slices.EqualFunc(x, y, func(p, q picture) bool { return p.id == q.id })
 	})
 	ui.Show(func() bool { return len(pics.Get()) > 0 }, func() {
-		row(s.Wrap(true), s.Gap(10), s.Padding(4, 0, 10, 0)).Children(func() {
+		row(s.Wrap(true), s.Gap(10), s.Padding(4, 0, bottom, 0)).Children(func() {
 			ui.For(pics, func(p picture) int { return p.id }, func(p picture) {
 				ui.Box().Style(s.Size(s.Px(thumbSide)), s.NoShrink(true)).Children(func() {
 					if p.thumb != nil {

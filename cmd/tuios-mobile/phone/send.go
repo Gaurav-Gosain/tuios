@@ -30,9 +30,10 @@ type sends struct {
 }
 
 var (
-	errNoText   = errors.New("Type a message first.")
-	errTooLong  = errors.New("The message is too long. Shorten it and try again.")
-	errNotSaved = errors.New("Not sent: the device cannot save the message. Free some space and try again.")
+	errRetryExpired = errors.New("The time to retry has passed. Check the conversation before you send again.")
+	errNoText       = errors.New("Type a message first.")
+	errTooLong      = errors.New("The message is too long. Shorten it and try again.")
+	errNotSaved     = errors.New("Not sent: the device cannot save the message. Free some space and try again.")
 )
 
 type message struct {
@@ -197,8 +198,16 @@ func (a *App) sendNow(u Unsent) {
 	a.redraw()
 	tried := false
 	going := func(daemon string) error {
+		now := time.Now()
+		sentAt := now.UnixNano()
+		if unsure {
+			if now.Sub(time.Unix(0, u.SentAt)) > sureFor {
+				return errRetryExpired
+			}
+			sentAt = u.SentAt
+		}
 		tried, u.Daemon = true, daemon
-		return a.out.change(u.ID, func(u *Unsent) { u.Daemon, u.SentAt = daemon, time.Now().UnixNano() })
+		return a.out.change(u.ID, func(u *Unsent) { u.Daemon, u.SentAt = daemon, sentAt })
 	}
 	release := func() {}
 	if a.Hooks.KeepRunning != nil {
@@ -209,7 +218,12 @@ func (a *App) sendNow(u Unsent) {
 		var id string
 		var err error
 		if len(u.Images) > 0 {
-			if why := a.checkPictures(u.route()); why != "" {
+			why, interrupted := a.checkPictures(u.route())
+			if interrupted != nil {
+				a.later(func() { a.sendDone(u, unsure, false, "", dc.BeforeRequest(interrupted)) })
+				return
+			}
+			if why != "" {
 				a.later(func() { a.pictureRefused(u, why) })
 				return
 			}
@@ -264,7 +278,7 @@ func (a *App) sendDone(u Unsent, unsure, tried bool, id string, err error) {
 			}
 			a.say(words, nil)
 		}
-	case errors.Is(err, dc.ErrOtherDaemon):
+	case errors.Is(err, dc.ErrOtherDaemon), errors.Is(err, errRetryExpired):
 		set(sendAsks, "")
 	case dc.VerbReplyLost(err), tried && code == "" && !dc.VerbNotSent(err):
 		set(sendUnsure, "")
@@ -295,19 +309,22 @@ func (a *App) pictureRefused(u Unsent, why string) {
 	})
 }
 
-func (a *App) checkPictures(r Route) string {
+func (a *App) checkPictures(r Route) (string, error) {
 	var out struct{ Images bool }
 	err := a.B.Call(r.Machine, "queue-prompt", map[string]any{"session": r.Session, "window": r.Window, "check_images": true}, &out)
 	if err == nil && out.Images {
-		return ""
+		return "", nil
 	}
 	if dc.VerbErrCode(err) == "forbidden" {
-		return r.Machine + " blocks pictures. Allow files and write access for this device."
+		return r.Machine + " blocks pictures. Allow files and write access for this device.", nil
 	}
 	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok && ve.Hint != nil && ve.Hint.Param == "parts" {
-		return "This agent cannot take pictures. Remove them to send text."
+		return "This agent cannot take pictures. Remove them to send text.", nil
 	}
-	return "This machine cannot confirm picture support. Check the connection and the tuios version."
+	if CanRetry(err) || dc.VerbReplyLost(err) || dc.VerbErrCode(err) == dc.ErrVerbTooManyConnections {
+		return "The connection failed. Connect again to check the picture.", err
+	}
+	return "This machine cannot confirm picture support. Check the connection and the tuios version.", nil
 }
 
 func (a *App) unsentWhy(u Unsent, first bool) string {

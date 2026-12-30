@@ -316,7 +316,17 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 	if f.why != "" {
 		style = s.Of(style, s.PaddingY(3))
 	}
+	last := func() string { return meta("Last step", stepsSaid(at.steps, transcriptview.StepAsked).String()) }
 	content := func() {
+		if x.runs {
+			ui.Show(func() bool { a.on(); return a.isUp(t.r.Machine) }, func() {
+				a.stepLine(x, at, f, open)
+			}, func() {
+				signBox(func() { Icon("wifi-off", 18, tone.Text2) })
+				line(last, fontStep, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+			})
+			return
+		}
 		a.stepLine(x, at, f, open)
 		if can && f.why == "" {
 			stepChevron(open)
@@ -334,6 +344,10 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 		readsAs(ui.Row().Style(style), func() string {
 			if !x.runs {
 				return label
+			}
+			a.on()
+			if !a.isUp(t.r.Machine) {
+				return last()
 			}
 			a.clock.Get()
 			return inWords(label, lineChange(st.Diff), forHowLong(a.now(), st.At*int64(time.Millisecond)))
@@ -460,13 +474,18 @@ func ring(size float32, clr s.Color) {
 func (a *App) workingRow(t *talk) {
 	words := func() string {
 		a.on()
+		if !a.isUp(t.r.Machine) {
+			return "Waiting for the connection"
+		}
 		if ag := a.rowAt(t.r).Agent; ag != nil && strings.TrimSpace(ag.Message) != "" {
 			return oneLine(ag.Message, 200)
 		}
 		return "Working"
 	}
 	row(foldStyle, s.Background(tone.Work.Alpha(0.12))).Children(func() {
-		signBox(func() { ring(18, tone.Work) })
+		signBox(func() {
+			ui.Show(func() bool { a.on(); return a.isUp(t.r.Machine) }, func() { ring(18, tone.Work) }, func() { Icon("wifi-off", 18, tone.Text2) })
+		})
 		line(words, fontStep, tone.Text).Style(s.FontWeight(600), s.Grow(1), s.Basis(0), s.MinWidth(0))
 	})
 }

@@ -596,9 +596,14 @@ func TestReviewKeepsTheCodeLineHeight(t *testing.T) {
 			r.settle()
 			top := r.box("Added line 1: text 1 of a")
 			next := r.box("Added line 2: text 2 of a")
-			want := 20*scale + 2
+			height := 20*scale + 2
+			want := max(float32(44), height)
 			if top.H != want || next.H != want || next.Y != top.Y+top.H {
 				t.Errorf("%s at %g, first two lines at %v and %v. Each needs %g points.", d.name, scale, top, next, want)
+			}
+			code, ok := r.Find("text 1 of a")
+			if !ok || code.H != height || code.Center().Y != top.Center().Y {
+				t.Errorf("%s at %g, code %v needs height %g centered in %v", d.name, scale, code, height, top)
 			}
 		}
 	}

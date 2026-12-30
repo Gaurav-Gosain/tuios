@@ -108,7 +108,12 @@ func (a *App) chooseMode() {
 		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(40), s.Gap(12)).Children(func() {
 			a.lead(fixed("How do you want to use tuios?"), fixed("You can change this later in Settings."))
 			pick := func(only bool) func() {
-				return func() { a.setSettings(func(x *Settings) { x.OnlyTerminals = only; x.ChooseMode = false }) }
+				return func() {
+					a.setSettings(func(x *Settings) { x.OnlyTerminals = only; x.ChooseMode = false })
+					if len(a.snap.Machines) == 0 {
+						a.start(TabHome, Route{Kind: routePair, N: firstPair, Title: "Connect a machine"})
+					}
+				}
 			}
 			button("Terminals and agents", lookMain, pick(false))
 			button("Only terminals", lookPlain, pick(true))

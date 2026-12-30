@@ -53,7 +53,7 @@ func (n findCount) words(query string) string {
 func (v *paneView) ground() s.Color { return tone.Pane }
 
 func (v *paneView) bars() ui.Element {
-	bars, scale := column(s.NoShrink(true), s.Background(v.ground)), textScale()
+	bars := column(s.NoShrink(true), s.Background(v.ground))
 	size := bars.Size()
 	ui.Watch(func() trayLift {
 		if !v.chosen() {
@@ -95,23 +95,42 @@ func (v *paneView) bars() ui.Element {
 				})
 			})
 		})
-		ui.Show(func() bool { return v.p.state.Get().waiting > 0 }, func() {
-			txt("Your typing waits for the connection.", font.Small, tone.Need).Role(ui.RoleStatus).Style(s.Padding(4, 12))
-		})
-		ui.Show(func() bool {
-			return v.p.state.Get().late > 0 && v.a.shortInput() && !(singleLineInput() && v.a.barFor(v.r))
-		}, func() {
-			v.pendingButton(false).Style(s.MarginX(8))
-		})
-		ui.Show(func() bool { return v.p.state.Get().late > 0 && !v.a.shortInput() }, func() {
-			ui.DynamicOn(func() unsentForm {
-				w, grown := size.Get().Width, max(1, scale())
-				wide := w >= unsentWide*grown
-				low := v.a.lay.Get().Short || v.a.halfFolded() || v.win.Get().Height-v.room.Get().Bottom < 400*grown
-				return unsentForm{v.a.tightTyping() && wide, wide, low || w < unsentLeast*grown}
-			}, v.unsent)
-		})
+		v.inputNotices(true)
 		ui.Show(v.find.open, v.findBar)
+	})
+	return bars
+}
+
+func (v *paneView) inputNotices(above bool) ui.Element {
+	bars := column(s.NoShrink(true), s.Background(v.ground))
+	size, scale := bars.Size(), textScale()
+	bars.Children(func() {
+		ui.Show(func() bool {
+			h := v.p.state.Get()
+			if h.waiting == 0 && h.late == 0 {
+				return false
+			}
+			v.a.on()
+			needsRoom := v.a.shortInput() || v.a.agentsOn(v.r.Machine) && asksAt(v.a.machineOf(v.r.Machine), v.r)
+			return needsRoom == above
+		}, func() {
+			ui.Show(func() bool { return v.p.state.Get().waiting > 0 }, func() {
+				txt("Your typing waits for the connection.", font.Small, tone.Need).Role(ui.RoleStatus).Style(s.Padding(4, 12))
+			})
+			ui.Show(func() bool {
+				return v.p.state.Get().late > 0 && v.a.shortInput() && !(singleLineInput() && v.a.barFor(v.r))
+			}, func() {
+				v.pendingButton(false).Style(s.MarginX(8))
+			})
+			ui.Show(func() bool { return v.p.state.Get().late > 0 && !v.a.shortInput() }, func() {
+				ui.DynamicOn(func() unsentForm {
+					w, grown := size.Get().Width, max(1, scale())
+					wide := w >= unsentWide*grown
+					low := v.a.lay.Get().Short || v.a.halfFolded() || v.win.Get().Height-v.room.Get().Bottom < 400*grown
+					return unsentForm{v.a.tightTyping() && wide, wide, low || w < unsentLeast*grown}
+				}, v.unsent)
+			})
+		})
 	})
 	return bars
 }

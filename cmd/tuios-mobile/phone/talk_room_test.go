@@ -28,7 +28,7 @@ func openBilling(t *testing.T, d device, scale float32, prep ...func(*phonetest.
 }
 
 func (r *rig) loseLink() {
-	r.b.Machines[0].Status = dc.TransportStatus{State: dc.TransportDown}
+	r.b.Change(func() { r.b.Machines[0].Status = dc.TransportStatus{State: dc.TransportDown} })
 	r.a.Redraw()
 	r.settle()
 }

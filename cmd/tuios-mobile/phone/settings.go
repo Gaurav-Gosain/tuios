@@ -52,10 +52,10 @@ func (a *App) settings() {
 			})
 			section("Terminal", "")
 			card(func() {
-				toggle("Fit terminals to this device", "The terminal fits the screen of the device you use.",
+				toggle("Fit terminals to this device", "Resize the terminal to fit this screen.",
 					setting(a, func(x Settings) bool { return x.FitPanes }, func(x *Settings, v bool) { x.FitPanes = v }))
 				hairline(16)
-				choose("Key bar", "Choose When needed to hide the bar when you connect a keyboard.",
+				choose("Key bar", "Select Always to keep the bar visible with a keyboard.",
 					setting(a, func(x Settings) int { return int(x.KeyBar) }, func(x *Settings, v int) { x.KeyBar = KeyBarMode(v) }), "When needed", "Always")
 				hairline(16)
 				a.keyOrder()
@@ -87,7 +87,7 @@ func (a *App) settings() {
 				}
 				column(s.Padding(16), s.Gap(4)).Children(func() {
 					txt("Key of this device", font.Name, tone.Text)
-					txt("A machine lets this device in by this key. The key is not a secret.", font.Line, tone.Text2)
+					txt("Machines use this public key to identify this device.", font.Line, tone.Text2)
 					column(s.PaddingTop(8)).Children(func() { a.codeBox(a.B.PublicKey(), a.B.PublicKey()) })
 				})
 			})
@@ -101,7 +101,7 @@ func (a *App) settings() {
 
 func (a *App) homeOptions() {
 	options := column(s.Gap(4))
-	stack := func() bool { return options.Size().Get().Width < 216*a.scale() }
+	room := func() bool { return options.Size().Get().Width >= 216*a.scale() }
 	options.Children(func() {
 		for _, v := range homeViews {
 			on := func() bool { return a.homeNow() == v.id }
@@ -110,18 +110,8 @@ func (a *App) homeOptions() {
 					return tone.Accent.Alpha(0.09)
 				}
 				return s.Transparent
-			}), s.Gap(12), s.Dynamic(func() s.Attr {
-				if stack() {
-					return s.Of(columnStyle)
-				}
-				return s.Of(s.Direction(s.Horizontal), s.Align(s.Center))
-			})).Children(func() {
-				row(s.Gap(12), s.Align(s.Start), s.Dynamic(func() s.Attr {
-					if stack() {
-						return s.Of()
-					}
-					return s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
-				})).Children(func() {
+			}), s.Gap(12), s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() {
+				row(s.Gap(12), s.Align(s.Start), s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 					row(s.Size(s.Px(20)), s.NoShrink(true), s.MarginTop(2), s.Justify(s.Center), s.Radius(10), s.BorderWidth(1.5), s.BorderColor(func() s.Color {
 						if on() {
 							return tone.Accent
@@ -140,7 +130,7 @@ func (a *App) homeOptions() {
 						txt(v.words, font.Small, tone.Text2)
 					})
 				})
-				homeSample(v.id)
+				ui.Show(room, func() { homeSample(v.id) })
 			})
 		}
 	})

@@ -212,7 +212,7 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 				primary, short, secondary, run, other, icon = secondary, "Save", primary, save, send, "send-horizontal"
 			}
 			button(func() string {
-				if beside || a.scale() >= largeText || tight() {
+				if a.scale() >= largeText || tight() {
 					return short
 				}
 				return primary
@@ -222,8 +222,9 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		iconButton(fileSymbol("share", "external-link"), "Share", share).Style(s.Background(tone.Fill), s.Size(s.Px(52)))
 	}
 	if beside {
-		size := ui.Current().Size()
-		stacked := func() bool { return a.scale() >= largeText || size.Get().Width < 1000 }
+		head := row(s.Gap(8), s.MinHeight(64), s.Padding(12, 20, 4, 20), s.NoShrink(true))
+		size := head.Size()
+		stacked := func() bool { return a.scale() >= largeText || size.Get().Width < 800*a.scale() }
 		deeds := func() {
 			ui.DynamicOn(blind, func(blind bool) {
 				if !a.agentsOn(machine) {
@@ -240,7 +241,7 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 				a.arrowButton(fixed("Send to an agent"), two, send)
 			})
 		}
-		row(s.Gap(8), s.MinHeight(64), s.Padding(12, 20, 4, 20), s.NoShrink(true)).Children(func() {
+		head.Children(func() {
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 				pathLine(r.Name, font.Sheet, tone.Text).Role(ui.RoleHeading)
 				line(func() string { _ = got.Err(); ui.IsPending(func() { got.Get() }); return facts() }, font.Line, tone.Text2)
@@ -293,7 +294,6 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 			})
 		})
 	})
-	a.awayNote(machine, side, func() bool { return got.Get().Kind != "" }, func() { again.Update(func(n int) int { return n + 1 }) })
 	ui.Watch(func() bool { change.Get(); return change.Err() == nil && change.Peek().patch == "" }, func(none, _ bool) {
 		if none && face.Peek() == faceChanges {
 			face.Set(faceFile)
@@ -351,6 +351,7 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 			})
 		})
 	})
+	a.awayNote(machine, side, func() bool { return got.Get().Kind != "" }, func() { again.Update(func(n int) int { return n + 1 }) })
 	if beside {
 		return
 	}

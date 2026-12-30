@@ -392,7 +392,7 @@ func keepCaret(in *ui.TextAreaElement) {
 func (a *App) newExtras(v *ui.Memo[newView]) {
 	f := a.form
 	column(s.PaddingX(12)).Children(func() {
-		a.pictureStrip(func() []picture { return f.pics }, func(id int) {
+		a.pictureStrip(func() []picture { return f.pics }, 10, func(id int) {
 			a.change(func() { f.pics = slices.DeleteFunc(slices.Clone(f.pics), func(p picture) bool { return p.id == id }) })
 		})
 		a.fileChips(func() []sentFile { return f.files }, func(x sentFile) func() { return a.opensFile(x, false) }, func(i int) {

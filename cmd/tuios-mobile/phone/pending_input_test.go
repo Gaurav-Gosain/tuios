@@ -71,7 +71,10 @@ func TestPendingAboveKeyboard(t *testing.T) {
 						r.SetPreferences(ui.Preferences{TextScale: scale})
 						r.until("terminal", func() bool { return r.named(leftPane) })
 						r.settle()
-						term, _ := r.AccessNamed(leftPane)
+						term, ok := r.AccessNamed(leftPane)
+						if !ok || term.Offscreen || term.Bounds.H < 19 {
+							t.Fatalf("the question and the warning leave no terminal: %v", term.Bounds)
+						}
 						r.ClickAt(term.Bounds.Center())
 						r.settle()
 						r.SetInsets(d.top, 0, d.bottom, 0)

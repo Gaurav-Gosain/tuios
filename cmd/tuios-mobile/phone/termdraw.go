@@ -219,7 +219,7 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 		w, h = v.ahead()
 	}
 	ps.fitCols = int((avail + w) / (w10 * size))
-	lift := ui.Untrack(func() float32 { return v.a.lifted(v.r) }) + v.over.LayoutBounds().H
+	lift := ui.Untrack(func() float32 { return v.a.lifted(v.r) }) + v.over.LayoutBounds().H + v.notices.LayoutBounds().H
 	pad := min(float32(termPad), max(0, (rect.H-termLine*size-1)/2))
 	ps.fitRows = int((rect.H + h + lift - 2*pad) / (termLine * size))
 	whole := rect
@@ -270,7 +270,9 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 		if back {
 			top = 0
 		}
-		y = rect.Y + rect.H - pad - (float32(fit)+top)*cellH
+		if !back {
+			y = rect.Y + rect.H - pad - (float32(fit)+top)*cellH
+		}
 		ps.shownFrom = int(top + 0.5)
 		ps.shownTo = ps.shownFrom + fit
 	}

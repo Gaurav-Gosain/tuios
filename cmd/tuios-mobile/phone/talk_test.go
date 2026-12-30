@@ -350,7 +350,10 @@ func TestReconnectReadsWhatWasMissed(t *testing.T) {
 	r := openTalk(t, 60, 393, 852)
 	r.b.set(func(m *Machine) { m.Status.State = dc.TransportDown })
 	r.b.grow(250)
-	r.until("the word that it is offline", func() bool { return r.HasText("devbox is not connected. Messages that you send wait here.") })
+	r.until("the word that it is offline", func() bool {
+		_, named := r.AccessNamed("devbox is not connected. Messages that you send wait here.")
+		return named && r.HasText("Not connected")
+	})
 	if !r.HasText(lineOf(60)) {
 		t.Fatalf("the conversation is gone while offline: %q", r.Texts())
 	}

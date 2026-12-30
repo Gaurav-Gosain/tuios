@@ -75,7 +75,6 @@ func (a *App) talkColumn(t *talk) {
 				return room != roomLeast && (room != roomShort || !a.keyboardUp())
 			}, func() { a.planLine(t) })
 		})
-		column(slides(func() (float32, float32) { return 0, -bars.headGone() })).Children(func() { a.talkNotes(t) })
 	})
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.PaddingBottom(clearOfEdge)).Children(func() {
 		ui.Show(bodyReady.Get, func() { a.talkBody(t) })
@@ -90,6 +89,7 @@ func (a *App) talkColumn(t *talk) {
 
 func (a *App) talkFoot(t *talk, askRoom func() float32) {
 	r, bars := t.r, t.bars
+	column(slides(func() (float32, float32) { return 0, bars.footGone() })).Children(func() { a.talkNotes(t) })
 	ui.Show(func() bool {
 		a.on()
 		return !slices.ContainsFunc(t.conv.Blocks(), func(b appui.Block) bool {
@@ -209,6 +209,10 @@ func middle(content func()) {
 	column(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Padding(24)).Children(content)
 }
 
+func offlineTalk(machine string) string {
+	return machine + " is not connected. Messages that you send wait here."
+}
+
 func (a *App) talkNotes(t *talk) {
 	note := ui.NewMemo(func() string {
 		a.on()
@@ -218,7 +222,10 @@ func (a *App) talkNotes(t *talk) {
 		case t.saved && a.isUp(t.r.Machine) && t.failed == "":
 			return a.savedAge(t) + "The newest messages load now."
 		case !a.isUp(t.r.Machine):
-			return a.savedAge(t) + t.r.Machine + " is not connected. Messages that you send wait here."
+			if t.saved {
+				return a.savedAge(t) + offlineTalk(t.r.Machine)
+			}
+			return ""
 		case t.failed != "":
 			return "New messages did not load. The app tries again."
 		}
@@ -231,7 +238,7 @@ func (a *App) talkNotes(t *talk) {
 		a.inColumn(func() {
 			row(s.Gap(12), s.Padding(12, 16), s.MarginBottom(8), s.Radius(16), s.Background(tone.Well)).Children(func() {
 				ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.Background(tone.Need), s.NoShrink(true))
-				txt(note, font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+				txt(note, font.Line, tone.Text2).Role(ui.RoleStatus).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 			})
 		})
 	})
@@ -339,7 +346,13 @@ func (a *App) talkHead(t *talk) {
 		})
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingLeft(8)).Children(func() {
 			txt(name, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(r, headName), s.SingleLine(true)).TruncateMiddle()
-			txt(words, font.Line, tone.Text2).AccessHidden(t.reading.Get).Style(s.SingleLine(true), tabular, s.Opacity(bars.fades), s.TextColor(func() s.Color {
+			txt(words, font.Line, tone.Text2).Label(func() string {
+				a.on()
+				if !a.isUp(r.Machine) {
+					return offlineTalk(r.Machine)
+				}
+				return words.Get()
+			}).AccessHidden(t.reading.Get).Style(s.SingleLine(true), tabular, s.Opacity(bars.fades), s.TextColor(func() s.Color {
 				a.on()
 				if a.contextLeft(r) != "" {
 					return tone.Need
@@ -459,7 +472,7 @@ func (a *App) talkList(t *talk) {
 	shape := ui.NewMemo(func() listShape {
 		a.on()
 		row := a.rowAt(t.r)
-		works := row.State == dc.AgentWorking && a.isUp(t.r.Machine)
+		works := row.State == dc.AgentWorking
 		asks := row.State == dc.AgentNeedsInput || row.Item != nil && appui.NeedsItem(row.Item)
 		return listShape{turnShape{t.rowRevision, t.folds, works, asks}, len(a.helpersOf(t.r)) > 0}
 	})

@@ -214,7 +214,8 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 		return out
 	}, slices.Equal)
 	ui.Show(func() bool { return len(names.Get()) > 2 }, func() {
-		withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.NoShrink(true), s.MarginX(-margin), s.PaddingX(margin), s.PaddingBottom(4), s.Gap(8)), MarkWide).Children(func() {
+		at := ui.NewScrollState()
+		withMark(ui.Row().TrackScroll(at).Style(s.Overflow(s.ScrollX), s.NoShrink(true), s.MarginX(-margin), s.PaddingX(margin), s.PaddingBottom(4), s.Gap(8)), MarkWide).Children(func() {
 			ui.For(names, func(n string) string { return n }, func(n string) {
 				on := func() bool { return only.Get() == n }
 				word := n
@@ -222,6 +223,7 @@ func (a *App) machineFilter(only *ui.Signal[string]) {
 					word = "All machines"
 				}
 				chip := tap(word, func() { only.Set(n) }).Role(ui.RoleTab).AccessSelected(on)
+				inSight(chip, on, at)
 				chip.Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(func() s.Length { return s.Px(min(48, touch*max(1, a.scale()))) }), s.PaddingX(12), s.Radius(12), s.Background(func() s.Color {
 					if on() {
 						return tone.PrimBg
@@ -328,16 +330,20 @@ func (a *App) projectCard(p project, menu func(project), to func(Route)) {
 			}
 			return s.Of()
 		}), s.Background(tone.Accent.Alpha(0.07))).Children(func() {
-			tap("Menu of "+p.name+", "+p.where(), func() { menu(p) }).Style(s.Grow(1), s.Basis(func() s.Length {
+			row(s.Grow(1), s.Basis(func() s.Length {
 				if stackActions() {
 					return s.Percent(100)
 				}
 				return s.Px(0)
-			}), s.MinWidth(0), s.Padding(4, 8), s.Radius(12), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12)).Children(func() {
+			}), s.MinWidth(0), s.PaddingLeft(4), s.Gap(4)).Children(func() {
 				ui.Show(roomForFolder, func() {
-					row(s.Size(s.Px(homeTile)), s.Justify(s.Center), s.NoShrink(true), s.Radius(12), s.Background(tone.Accent.Alpha(0.1))).Children(func() { Icon("folder", 22, tone.Accent) })
+					tap("Files of "+p.name+" on "+p.machine, func() {
+						a.Open(p.route(routeFiles), false)
+					}).Style(s.Size(s.Px(48)), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(12)).Children(func() {
+						row(s.Size(s.Px(homeTile)), s.Justify(s.Center), s.Radius(12), s.Background(tone.Accent.Alpha(0.1))).Children(func() { Icon("folder", 22, tone.Accent) })
+					})
 				})
-				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(title)
+				tap("Menu of "+p.name+", "+p.where(), func() { menu(p) }).Style(columnStyle, s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(48), s.Padding(4), s.Justify(s.Center), s.Radius(12), s.Gap(2)).Children(title)
 			})
 			act := func(icon, label string, fn func()) {
 				iconButton(icon, label, func() {

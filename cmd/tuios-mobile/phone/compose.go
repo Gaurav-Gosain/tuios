@@ -109,7 +109,7 @@ func (a *App) messageBox(t *talk) {
 	draft := a.draft(talkDraft + r.key())
 	works := ui.NewMemo(func() bool {
 		a.on()
-		return a.works(r) && a.isUp(r.Machine) && steers(a.rowAt(r).Agent)
+		return a.works(r) && steers(a.rowAt(r).Agent)
 	})
 	x := a.attachedAt(r)
 	hasText := ui.NewMemo(func() bool { return strings.TrimSpace(draft.Get()) != "" })
@@ -206,8 +206,8 @@ func (a *App) messageBox(t *talk) {
 				Style(s.SingleLine(true), s.Padding(12, 16, 0, 16), s.FontWeight(500)).TruncateMiddle()
 		})
 		ui.Show(func() bool { a.on(); return len(x.pics)+len(x.files) > 0 }, func() {
-			ui.ScrollView().KeepFocus().Style(s.NoShrink(true), s.Padding(12, 12, 0, 12), s.MaxHeight(func() float32 { return max(boxFillLeast, t.page().Height*boxFill) })).Children(func() {
-				a.pictureStrip(func() []picture { return x.pics }, func(id int) {
+			ui.ScrollView().KeepFocus().Style(s.NoShrink(true), s.Gap(10), s.Padding(12, 12, 0, 12), s.MaxHeight(func() float32 { return max(boxFillLeast, t.page().Height*boxFill) })).Children(func() {
+				a.pictureStrip(func() []picture { return x.pics }, 0, func(id int) {
 					a.setAttached(r, slices.DeleteFunc(slices.Clone(x.pics), func(p picture) bool { return p.id == id }), x.files, x.comments)
 				})
 				a.fileChips(func() []sentFile { return x.files }, func(f sentFile) func() { return a.opensFile(f, true) }, func(i int) {
@@ -246,8 +246,15 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 		field := ui.TextAreaBase(draft)
 		bounds := field.Size()
 		size := textSize(font.Body)
+		placeholder := func() string {
+			a.on()
+			if !a.isUp(t.r.Machine) {
+				return "Send when connected"
+			}
+			return hint()
+		}
 		need := ui.NewMemo(func() float32 {
-			return ui.ShapeText(hint(), s.Of(s.Font(UIFont), s.FontSize(size())), 0).Width
+			return ui.ShapeText(placeholder(), s.Of(s.Font(UIFont), s.FontSize(size())), 0).Width
 		})
 		field.Placeholder(func() string {
 			width := bounds.Get().Width
@@ -257,7 +264,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 			if width < need.Get()+2 {
 				return "Message"
 			}
-			return hint()
+			return placeholder()
 		}).Autocorrect(true).Lines(1, 6).OnChange(func() {
 			if strings.TrimSpace(draft.Peek()) == "" {
 				delete(a.draftTo, draft)
@@ -378,7 +385,8 @@ func (a *App) stopButton(t *talk, writes func() bool) {
 		}
 		return "Stop"
 	}
-	tap(word, func() { a.stopWork(t.r) }).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.MinHeight(48), s.MinWidth(48), s.Radius(16), s.Gap(8), s.Background(tone.Fill), s.PaddingX(func() float32 {
+	offline := func() bool { a.on(); return !a.isUp(t.r.Machine) }
+	tap(word, func() { a.stopWork(t.r) }).Disabled(offline).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.MinHeight(48), s.MinWidth(48), s.Radius(16), s.Gap(8), s.Background(tone.Fill), s.PaddingX(func() float32 {
 		if typed() {
 			return 0
 		}

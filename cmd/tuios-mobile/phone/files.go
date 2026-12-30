@@ -488,10 +488,10 @@ func (p *folderPage) left() {
 	} else {
 		p.modes()
 	}
-	a.awayNote(p.r.Machine, margin, func() bool { return p.list.Get().Dir != "" }, p.again)
 	ui.Loading(func() { p.waits() }, func() {
 		column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(p.rows)
 	})
+	a.awayNote(p.r.Machine, margin, func() bool { return p.list.Get().Dir != "" }, p.again)
 	p.foot()
 }
 
@@ -810,7 +810,11 @@ func (a *App) fileHeading(title func() string, subtitle, end func()) {
 			Icon("chevron-left", 22, tone.Text)
 		})
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-			pathLine(title, font.Sheet, tone.Text).Role(ui.RoleHeading)
+			ui.Show(func() bool { return a.scale() >= largeText && !tight() }, func() {
+				txt(title, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.MaxLines(2))
+			}, func() {
+				pathLine(title, font.Sheet, tone.Text).Role(ui.RoleHeading)
+			})
 			if subtitle != nil {
 				ui.Show(func() bool { return !tight() }, subtitle)
 			}
@@ -831,7 +835,7 @@ func (a *App) awayNote(machine string, side float32, full func() bool, again fun
 	away := a.awayOf(machine)
 	a.eachLink(machine, again)
 	ui.Show(func() bool { return away() && full() }, func() {
-		txt(machine+" does not answer. This is what it showed last.", font.Line, tone.Text2).Style(s.Padding(4, side, 8, side), s.NoShrink(true))
+		txt(machine+" is offline. Showing the last copy.", font.Line, tone.Text2).Role(ui.RoleStatus).Style(s.Padding(4, side, 8, side), s.NoShrink(true))
 	})
 }
 

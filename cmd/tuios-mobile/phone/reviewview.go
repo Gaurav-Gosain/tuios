@@ -81,7 +81,6 @@ func (a *App) changesPage(r Route) {
 				}
 				a.reviewSays(st, w, false)
 			case reviewShows:
-				a.reviewNotice(st)
 				ui.DynamicOn(wide, func(wide bool) {
 					if !wide {
 						a.changedFile(st, false)
@@ -95,6 +94,7 @@ func (a *App) changesPage(r Route) {
 						column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { a.changedFile(st, true) })
 					})
 				})
+				a.reviewNotice(st)
 				a.reviewFoot(st, wide)
 			}
 		})
@@ -350,7 +350,7 @@ func (a *App) changedFile(st *reviewState, wide bool) {
 				case rowEnd:
 					ui.Box().Style(s.Height(32))
 				}
-			}).EstimatedRowHeight(fontCode.Line + 2)
+			}).EstimatedRowHeight(touch)
 			list.Style(s.Grow(1), s.Basis(0), s.MinHeight(0)).TrackScroll(v.place)
 		})
 		ui.Watch(func() reviewRowKey {
@@ -524,10 +524,10 @@ func (a *App) lineRow(st *reviewState, v *fileView, f *review.File, x reviewRow,
 		edge = tone.Accent.Alpha(0.35)
 	}
 	face := diffFace{line: l, spans: v.spans[x.h][x.l], digits: v.digits, edge: edge, one: narrow}
-	el := ui.ButtonBase().Label(lineWords(l)+": "+l.Text).OnClick(func() { a.startNote(st, f, l) }).Style(face.style(), s.Pressed(s.Background(tone.Fill2)), s.Position(s.Relative)).Children(func() {
-		face.draw()
+	tint, _, _, ink := diffTone(l.Op)
+	el := ui.ButtonBase().Label(lineWords(l)+": "+l.Text).OnClick(func() { a.startNote(st, f, l) }).Style(columnStyle, s.MinHeight(touch), s.Justify(s.Center), s.Background(tint), s.Pressed(s.Background(tone.Fill2)), s.Position(s.Relative)).Children(func() {
+		ui.Row().Style(s.Align(s.Stretch)).Children(face.draw)
 		if l.Op == review.OpAdd || l.Op == review.OpDelete {
-			_, _, _, ink := diffTone(l.Op)
 			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Bottom(0), s.Width(3), s.Background(ink))
 		}
 	})

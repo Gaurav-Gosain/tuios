@@ -78,7 +78,9 @@ func scanSize(room, window float32) (camera, aim float32) {
 	return camera, min(aimSide, camera-aimMargin)
 }
 
-func (a *App) pairPage() {
+const firstPair = 1
+
+func (a *App) pairPage(r Route) {
 	p := &a.pair
 	if !p.busy && !p.fresh {
 		named := p.named
@@ -90,9 +92,9 @@ func (a *App) pairPage() {
 		a.on()
 		return p.phase()
 	}, func(now pairPhase) {
-		a.sub(fixed("Add a machine"), func() {
+		a.sub(fixed(r.Title), func() {
 			if now == pairScans {
-				a.pairScan()
+				a.pairScan(r.N == firstPair)
 				return
 			}
 			column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(8)), s.Gap(20)).Children(func() {
@@ -136,7 +138,7 @@ type scanShape struct {
 	low    bool
 }
 
-func (a *App) pairScan() {
+func (a *App) pairScan(first bool) {
 	size := ui.Current().Size()
 	home := ui.Untrack(a.tab.Get) == TabHome
 	room := func() float32 {
@@ -149,19 +151,36 @@ func (a *App) pairScan() {
 		}
 		return w
 	}
-	ui.Watch(func() bool {
-		a.on()
-		return a.camera() == CameraAsk && a.pairShows()
-	}, func(ask, _ bool) {
-		if p := &a.pair; ask && !p.asked && a.Hooks.AskCamera != nil {
+	ask := func() {
+		if p := &a.pair; !p.asked && a.Hooks.AskCamera != nil {
 			p.asked = true
 			a.Hooks.AskCamera()
 		}
-	})
+	}
+	if !first {
+		ui.Watch(func() bool {
+			a.on()
+			return a.camera() == CameraAsk && a.pairShows()
+		}, func(visible, _ bool) {
+			if visible {
+				ask()
+			}
+		})
+	}
+	scanner := func(cam CameraState, high func() float32) {
+		if first && cam == CameraAsk {
+			button("Scan the code", lookMain, ask)
+			return
+		}
+		a.scanner(cam, high)
+	}
 	ui.DynamicOn(func() scanShape {
 		a.on()
 		w := size.Get()
 		cam := a.camera()
+		if first && cam == CameraAsk {
+			return scanShape{camera: cam}
+		}
 		return scanShape{camera: cam, wide: room() >= pairColumns && cam != CameraNone, low: w.Height < shortWindow && w.Width > w.Height && room() >= lowColumns && (cam == CameraOn || cam == CameraAsk)}
 	}, func(is scanShape) {
 		high := func(room float32) float32 {
@@ -173,7 +192,7 @@ func (a *App) pairScan() {
 			side := func() float32 { return high((room() - 28) * 0.5) }
 			ui.Row().Style(s.Width(s.Fill), s.MaxWidth(960), s.AlignSelf(s.Center), s.Gap(28), s.Align(s.Start), s.PaddingTop(a.stepTop(8))).Children(func() {
 				column(s.NoShrink(true), s.Width(func() s.Length { return s.Px(side()) }), s.Gap(16)).Children(func() {
-					a.scanner(is.camera, side)
+					scanner(is.camera, side)
 					a.scanNote()
 				})
 				column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MaxWidth(readWidth), s.Gap(24)).Children(func() {
@@ -185,7 +204,7 @@ func (a *App) pairScan() {
 			side := func() float32 { return high(room()) }
 			column(s.Gap(20), s.PaddingTop(8)).Children(func() {
 				row(s.Gap(20)).Children(func() {
-					column(s.NoShrink(true), s.Width(func() s.Length { return s.Px(side()) })).Children(func() { a.scanner(is.camera, side) })
+					column(s.NoShrink(true), s.Width(func() s.Length { return s.Px(side()) })).Children(func() { scanner(is.camera, side) })
 					column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { pairSteps(is.camera) })
 				})
 				a.scanNote()
@@ -195,7 +214,7 @@ func (a *App) pairScan() {
 			column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.Gap(20), s.PaddingTop(a.stepTop(8))).Children(func() {
 				pairSteps(is.camera)
 				if is.camera != CameraNone {
-					a.scanner(is.camera, func() float32 { return min(high(room()), max(cameraLeast, size.Get().Height*0.26)) })
+					scanner(is.camera, func() float32 { return min(high(room()), max(cameraLeast, size.Get().Height*0.26)) })
 				}
 				a.scanNote()
 				a.pairOther(is.camera)
@@ -212,6 +231,9 @@ func pairSteps(cam CameraState) {
 			mono("tuios pair", font.Line, tone.Text).Selectable().Style(s.FontWeight(600), s.Grow(1), s.Basis(0), s.MinWidth(0))
 		})
 		words := "Scan the code on the machine."
+		if cam == CameraAsk {
+			return
+		}
 		if cam == CameraOff || cam == CameraNone {
 			words = "Copy the link that it shows, and paste it here."
 		}
@@ -318,7 +340,7 @@ func (a *App) pairOther(cam CameraState) {
 		box := row(s.MinHeight(56), s.NoShrink(true), s.Radius(16), s.Background(tone.Fill), s.PaddingRight(4), s.Gap(8))
 		overKeys(box, a.pairNote)
 		box.Children(func() {
-			in := pillText("Link from tuios pair", "tuios://pair", p.typed).Keyboard(ui.KeyboardURL).ReturnKey(ui.ReturnGo).OnSubmit(a.pairTyped)
+			in := pillText("Link from tuios pair", "Link", p.typed).Keyboard(ui.KeyboardURL).ReturnKey(ui.ReturnGo).OnSubmit(a.pairTyped)
 			exact(in)
 			in.Style(s.PaddingLeft(20), monoFace(font.Line))
 			ui.Show(func() bool { return strings.TrimSpace(p.typed.Get()) == "" }, func() {
@@ -358,7 +380,7 @@ func (a *App) pairTyped() {
 	link := a.pair.typed.Peek()
 	a.change(func() {
 		if !isPairLink(link) {
-			a.pair.note = "This is not a link from tuios pair. The link starts with tuios://pair."
+			a.pair.note = "This is not a link from tuios pair. Paste the link that starts with tuios://pair."
 			return
 		}
 		a.startPair(link, "")
@@ -441,11 +463,49 @@ func (a *App) pairWaits() {
 }
 
 func (a *App) pairHome() {
-	button("Open Home", lookMain, func() {
+	name := a.pair.done
+	of := a.machineIn(name)
+	home := func() {
 		a.setSettings(func(set *Settings) { set.HomeAsked = true })
 		a.change(a.pair.reset)
 		a.routers[a.tab.Peek()].Reset("/")
 		a.SetTab(TabHome)
+	}
+	target := func() Route {
+		m := of()
+		if a.pair.waits || a.agentsOn(name) || !m.Up() || !m.State.Fresh() {
+			return Route{}
+		}
+		switch len(m.State.Sessions) {
+		case 0:
+			return Route{Machine: name}
+		case 1:
+			session := m.State.Sessions[0].Name
+			return Route{Kind: routeSession, Machine: name, Session: session, Title: session}
+		}
+		return Route{}
+	}
+	ui.DynamicOn(target, func(r Route) {
+		if r.Machine == "" {
+			button("Open Home", lookMain, home)
+			return
+		}
+		label := "Open terminal"
+		if r.Session == "" {
+			label = "Start a terminal"
+		}
+		button(label, lookMain, func() {
+			same := r == ui.Untrack(target)
+			home()
+			if !same {
+				return
+			}
+			if r.Session == "" {
+				a.newSession(name)
+				return
+			}
+			a.openFromHome(r)
+		})
 	})
 }
 
@@ -490,10 +550,19 @@ func (a *App) pairDone() {
 			txt(func() string {
 				switch {
 				case up():
-					if of().State.AgentsDisabled {
-						return "Open a terminal on Home."
+					if a.agentsOn(name) {
+						return "You can see its agents on Home."
 					}
-					return "Its agents show on Home."
+					if !of().State.Fresh() {
+						return "Reading the sessions"
+					}
+					switch sessions := of().State.Sessions; len(sessions) {
+					case 0:
+						return "This machine has no sessions."
+					case 1:
+						return "Session " + sessions[0].Name + " is ready."
+					}
+					return "Choose a session on Home."
 				case down():
 					return whyAway(of())
 				}
@@ -695,7 +764,7 @@ func (a *App) pairFault(err error) {
 	p := &a.pair
 	f, ok := errors.AsType[*PairError](err)
 	if !ok {
-		f = &PairError{Text: err.Error(), Machine: p.step.Machine}
+		f = &PairError{Text: err.Error(), Next: "Run tuios pair again. Use the new code.", Machine: p.step.Machine}
 	}
 	if f.Fault == PairNotACode {
 		p.note = f.Error()

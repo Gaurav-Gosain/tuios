@@ -79,7 +79,7 @@ func TestAdviceNamesTheNetwork(t *testing.T) {
 // TestAMachineWithoutADaemon: the app says in words that tuios does not run, and
 // never shows the state of the link as the program names it.
 func TestAMachineWithoutADaemon(t *testing.T) {
-	for status, want := range map[federation.Status]string{federation.StatusNoDaemon: "tuios is not running on devbox.", federation.StatusDisconnected: ""} {
+	for status, want := range map[federation.Status]string{federation.StatusNoDaemon: "tuios is not running on devbox. Start tuios there.", federation.StatusDisconnected: ""} {
 		c := &conn{b: &backend{changed: func() {}}, m: saved{Name: "devbox"}}
 		c.failed(fmt.Errorf("list: %w", &federation.UnreachableError{Host: "computer", Status: status}), "")
 		if c.advice != want || c.status.Text != "Not connected" {
