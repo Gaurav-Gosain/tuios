@@ -10741,7 +10741,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios TUIOS_E2E_BASELINE_BIN=/path/to/older/t
 Run on 2026-10-31 on macOS arm64 (Darwin 27, Go 1.27.3) against `pr/live-handoff-4`, one build per control, one run each. The old client is v0.12.0 built from its tag:
 
 - `TestPaneUpgradeRunsNoFileWithoutADialog/bridge-only`: only a `tuios gui-bridge` is attached. The pane's direct `daemon-upgrade` must be refused within 30 s with "No client is attached to show the dialog", and the mark must not exist.
-- `TestPaneUpgradeRunsNoFileWithoutADialog/old-client`: only a client of `TUIOS_E2E_OLD_BIN` is attached, which never sends `upgrade_dialog` on its attach. The same refusal, and no mark. It skips when `TUIOS_E2E_OLD_BIN` is not set.
+- The `/old-client` case attached a v0.12 client, which cannot show the dialog. It left the test on 2026-12-30: v0.13.3, the oldest supported release, shows it.
 - `TestPaneUpgradeRefusesAnAnswerFromTheGUIBridge` gains a step: with the dialog up, the renderer calls `daemon-upgrade` with the copy through the bridge. It must be refused with `forbidden` and leave the image unchanged.
 
 | Control | How | Test that fails | Verdict |

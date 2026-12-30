@@ -425,9 +425,7 @@ func TestPaneUpgradeRefusesAnAnswerFromTheGUIBridge(t *testing.T) {
 // directly, naming a script that leaves a mark when it runs. With no client
 // attached, with only a view-only client attached (one that sends no keys,
 // as tuios-web --read-only), with only gui-bridge attached (whose renderer
-// is never a key), with only a client from before the dialog attached
-// (TUIOS_E2E_OLD_BIN; its Inbox offers No and Yes and neither answers), and
-// with the agent features off and a client attached, no dialog can be
+// is never a key), and with the agent features off and a client attached, no dialog can be
 // answered, so the daemon must refuse at once, before its preflight runs the
 // script as its own child. The call goes straight to the verb, since the CLI
 // runs the binary itself first, in the pane, where it may.
@@ -438,19 +436,14 @@ func TestPaneUpgradeRunsNoFileWithoutADialog(t *testing.T) {
 		name, refusal string
 		agentsOff     bool
 		client        []string
-		bridge, old   bool
+		bridge        bool
 	}{
 		{name: "no-client", refusal: noClient},
 		{name: "view-only", refusal: noClient, client: []string{"TUIOS_VIEW_ONLY=1"}},
 		{name: "bridge-only", refusal: noClient, bridge: true},
-		{name: "old-client", refusal: noClient, old: true},
 		{name: "agents-off", refusal: "The agent features are off", agentsOff: true, client: []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			oldBin := os.Getenv("TUIOS_E2E_OLD_BIN")
-			if tc.old && oldBin == "" {
-				t.Skip("TUIOS_E2E_OLD_BIN is not set")
-			}
 			base := t.TempDir()
 			if tc.agentsOff {
 				writeAgentsConfig(t, base, true)
@@ -458,13 +451,8 @@ func TestPaneUpgradeRunsNoFileWithoutADialog(t *testing.T) {
 			startHandoffDaemon(t, base)
 			sess := "e2e-confirm-norun-" + tc.name
 			win := newCommandWindow(t, base, sess, "agent", false, "sh")
-			if tc.client != nil || tc.old {
-				prev := tuiosBin
-				if tc.old {
-					tuiosBin = oldBin
-				}
+			if tc.client != nil {
 				term := startIn(t, base, startOpts{args: []string{"attach", sess}, env: tc.client})
-				tuiosBin = prev
 				if err := term.WaitFor(func(s tuitest.Screen) bool { return countWindows(s) >= 1 }, bootTimeout); err != nil {
 					t.Fatalf("the client never attached: %v\n%s", err, term.Snapshot())
 				}

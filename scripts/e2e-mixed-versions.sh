@@ -4,10 +4,10 @@
 # Runs the end-to-end tests that pair this build with the previous minor
 # release. The support window is one minor release: a client and a daemon
 # one minor apart work together. NEW is the binary under test, OLD a tuios of
-# the previous minor, such as the v0.12.1 release.
+# the previous minor, such as the v0.13.3 release.
 #
-#   - TestSubagentListFromHooks and TestPaneUpgradeRunsNoFileWithoutADialog
-#     attach an OLD client beside NEW ones (TUIOS_E2E_OLD_BIN).
+#   - TestSubagentListFromHooks attaches an OLD client beside NEW ones
+#     (TUIOS_E2E_OLD_BIN).
 #   - TestForwardToAnOlderHost runs tuios forward against an OLD far machine
 #     (TUIOS_E2E_OLD_BIN), whose link proxy cannot read the newer frames.
 #   - TestMixedVersionsReshapeOneTree runs twice: an OLD daemon with NEW
@@ -47,7 +47,7 @@ run() { # NAME PATTERN ENV...
 	fi
 }
 if [ "$group" != tree ]; then
-	run old-client '^(TestSubagentListFromHooks|TestPaneUpgradeRunsNoFileWithoutADialog)$' TUIOS_E2E_OLD_BIN="$old"
+	run old-client '^TestSubagentListFromHooks$' TUIOS_E2E_OLD_BIN="$old"
 	run old-host '^TestForwardToAnOlderHost$' TUIOS_E2E_OLD_BIN="$old"
 fi
 if [ "$group" != old-client ]; then

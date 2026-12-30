@@ -36,7 +36,7 @@ Built on the Charm stack (Bubble Tea v2, Lipgloss v2), TUIOS features event-driv
 
 Read the documentation at **[tuios.dev](https://tuios.dev)** or in the [`docs/`](./docs/) folder. Try tuios in your browser at **[tuios.dev/learn](https://tuios.dev/learn)**. Run `tuios tutor` for the same tour in your terminal. The tutor uses a practice shell and saves your progress locally.
 
-What changed in v0.13.3 is in the [release notes](docs/release-notes/v0.13.3.md).
+What changed in v0.14.0 is in the [release notes](docs/release-notes/v0.14.0.md).
 
 ### Quick Links
 - **[Getting Started](https://tuios.dev/docs/getting-started)**: Install and first session
@@ -97,7 +97,7 @@ yay -S tuios-bin
 
 **Nix:**
 ```bash
-nix run github:Gaurav-Gosain/tuios/v0.13.3#tuios   # a release
+nix run github:Gaurav-Gosain/tuios/v0.14.0#tuios   # a release
 nix run github:Gaurav-Gosain/tuios#tuios          # the latest main
 nix run nixpkgs#tuios                             # the nixpkgs package
 ```

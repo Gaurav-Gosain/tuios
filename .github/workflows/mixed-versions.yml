@@ -26,9 +26,9 @@ permissions:
 # No concurrency group here: ci.yml holds the one for pull requests.
 
 env:
-  OLD_VERSION: 0.12.1
-  # sha256 of tuios_0.12.1_Linux_x86_64.tar.gz, from the release's checksums.txt.
-  OLD_SHA256: 4f68bac6e05d826b8c59b671b565c61b859dacedcb5d889160ba6d8624589b50
+  OLD_VERSION: 0.13.3
+  # sha256 of tuios_0.13.3_Linux_x86_64.tar.gz, from the release's checksums.txt.
+  OLD_SHA256: 7bf679bf35c5585f4f4a21aa3f9e9a270c5143f19c6c0c15c851e4cb149e724c
 
 jobs:
   mixed-versions:
