@@ -74,7 +74,7 @@ tuios version dev+4b825dc642cb [ghostty backend]
 Commit: 4b825dc642cb6eb9a060e54bf8d69288fbee4904
 Built: 2026-08-22T13:41:07Z
 By: install.sh
-Library: libghostty-vt 1.0.2
+Library: libghostty-vt 1.1.0
 ```
 
 The backend name comes from the build tag, not from anything the script
@@ -95,7 +95,7 @@ ghostty_native="$PWD/.ghostty-vt/native"
 CGO_ENABLED=1 go build -tags ghostty ./...
 ```
 
-`ghostty-lib.sh` pins a libghostty-vt release (1.0.2 now). It downloads
+`ghostty-lib.sh` pins a libghostty-vt release (1.1.0 now). It downloads
 the release's source tarball and its dependency tarball from
 `release.files.ghostty.org`, checks the SHA-256 it pins for each and their
 minisign signatures against the libghostty-vt release key

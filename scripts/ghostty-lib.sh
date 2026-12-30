@@ -31,9 +31,9 @@ set -eu
 # ZIG_SERIES from minimum_zig_version in the tarball's build.zig.zon. The
 # script checks both minisign signatures on every download, so a sum copied
 # from a tampered SHA256SUMS fails the build.
-GHOSTTY_VT_VERSION=1.0.2
-GHOSTTY_VT_SHA256=1dcafa8a3357f3a6bbf4f2696e61de611400c5469518716793dfffd35f008b3e
-GHOSTTY_VT_DEPS_SHA256=c56156dbea82fdf71f13bf0d704cdf4393b6a04208d7f9691e0d7f60c7f9ca4d
+GHOSTTY_VT_VERSION=1.1.0
+GHOSTTY_VT_SHA256=e6bc7f1299b57c74c61fbf8d8a05cc102974d0a848731dae568bb7a362eee570
+GHOSTTY_VT_DEPS_SHA256=a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5ac8
 
 # The key that signs Ghostty and libghostty-vt releases, from
 # PACKAGING-LIBGHOSTTY.md in the release tarball.
