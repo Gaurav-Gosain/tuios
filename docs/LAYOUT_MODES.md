@@ -23,10 +23,10 @@ is on is a separate choice, made from the command palette:
 
 | Palette command | Mode |
 |---|---|
-| Layout: BSP Tiling | Binary space partitioning, the default. See [BSP_TILING.md](BSP_TILING.md) |
-| Layout: Master-Stack | Master panes on one side, the other panes in a stack beside them. See [Master-Stack Layout](#master-stack-layout) |
-| Layout: Scrolling (niri-style) | An infinite horizontal strip of columns, described below |
-| Layout: Disable Tiling | Turns tiling off; windows float freely |
+| Layout: BSP tiling | Binary space partitioning (the default). See [BSP_TILING.md](BSP_TILING.md) |
+| Layout: master-stack | Master panes on one side, with the remaining panes stacked beside them. See [Master-Stack Layout](#master-stack-layout) |
+| Layout: scrolling (niri-style) | An infinite horizontal strip of columns, described below |
+| Layout: disable tiling | Turns tiling off so windows float freely |
 
 Choosing a mode turns tiling on if it was off. The mode is per-session and is
 carried in daemon session state, so a scrolling session comes back as a
@@ -46,7 +46,7 @@ These settings shape the tiling. All of them are in the settings page
 | `appearance.master_position` | The side the master panes take in master-stack: `left`, `right`, `top`, `bottom` or `center`. The default is `left`. See [Master-Stack Layout](#master-stack-layout). |
 | `appearance.master_count` | How many panes are master panes in master-stack, 1-9. The default is 1. |
 | `appearance.master_grid` | With one master on the left, show four or more panes as a grid. The default is `true`. Set `false` to keep the master and the stack at every pane count. |
-| `appearance.scroll_column_width` | A column's width in the scrolling layout, as a percent of the screen (20-90). |
+| `appearance.scroll_column_width` | The width of a new column as a percentage of the screen. Set a value from 20 to `appearance.scroll_column_max`. The default maximum is 90. You can raise it to 100. |
 | `appearance.gap` | Cells of empty ground between neighbouring panes, in every mode. |
 
 `appearance.gap`, `appearance.master_ratio`, `appearance.scroll_column_width`
@@ -198,7 +198,7 @@ moves focus to its left.
 | `j` / `k` (window mode), `Alt+Down` / `Alt+Up` (terminal mode) | Focus the window below/above in a column of stacked windows |
 | `Alt+P` / `Alt+N` | Focus the column left/right (these cycle windows in the other layout modes) |
 | `Opt+Shift+Tab` / `Opt+Tab` (macOS) | Focus the column left/right |
-| `Alt+Wheel` or `Shift+Wheel` | Scroll the viewport horizontally, one fifth of a screen per notch |
+| `Alt+Wheel` or `Shift+Wheel` | Scroll the viewport horizontally by `appearance.niri_scroll_cells` cells per event (default 8) |
 | `Alt` or `Shift` + horizontal wheel (if your terminal sends it) | Scroll the viewport |
 | `H` / `L` or `Ctrl+Left` / `Ctrl+Right` (window mode) | Move the focused column left/right along the strip |
 | `<` and `>` (window mode) | Shrink and grow the focused column |
@@ -257,10 +257,10 @@ action names yourself in `[keybindings]`:
 
 | Palette command | Action name | What it does |
 |---|---|---|
-| Scroll: Cycle Column Width | `scroll_cycle_width` | Cycles the focused column through the widths in `appearance.scroll_column_presets`. With no list, the widths are 33%, 50%, 55%, 67% and 90% (and 100% when `appearance.scroll_column_max` is 100) of the screen width |
-| Scroll: Maximize Column Width | `scroll_maximize` | Widens the focused column to the configured ceiling, the widest the strip will give it |
-| Scroll: Stack Window Below (consume) | `scroll_consume` | Pulls the window from the next column into the focused column, stacking it below |
-| Scroll: Split to New Column (expel) | `scroll_expel` | Pushes the bottom window of the focused column out into its own new column |
+| Scroll: cycle column width | `scroll_cycle_width` | Cycles the focused column through the widths in `appearance.scroll_column_presets`. The default widths are 33.3%, 50%, 55%, 66.7% and 90%. A maximum of 100 adds 100% |
+| Scroll: maximize column width | `scroll_maximize` | Widens the focused column to `appearance.scroll_column_max` |
+| Scroll: move window into the column below | `scroll_consume` | Pulls the window from the next column into the focused column and stacks it below |
+| Scroll: move window out to its own column | `scroll_expel` | Moves the bottom window of the focused column into its own new column |
 | (none) | `scroll_focus_left`, `scroll_focus_right` | Focus the column left/right |
 | (none) | `scroll_move_left`, `scroll_move_right` | Move the focused column left/right |
 

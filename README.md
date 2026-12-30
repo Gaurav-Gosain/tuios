@@ -212,12 +212,12 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 - **Program Status (OSC 7501)**: Any program can say what it is doing with the Program Status Protocol, or with `tuios status working --app build --progress 40`. A build, a deploy script or `brew` then shows on the rail and in the Inbox like an agent. tuios also reports its panes to a terminal that reads the protocol, such as Rex ([docs](docs/PROGRAM_STATUS.md))
 - **Inbox**: Press <kbd>Prefix</kbd>+<kbd>i</kbd> to open Agents. The Inbox lists approvals, questions, mail, errors and finished turns across sessions and machines. <kbd>Prefix</kbd>+<kbd>o</kbd> jumps to the oldest. Answer a prompt from there without going to the pane, and with `[agents.approvals]` answer Claude Code, opencode, Kilo and Qwen Code permission requests with one key
 - **Questions and Messages**: `tuios ask-human` puts a question with fixed answers in your Inbox. Agents mail each other with `tuios send-agent-message`, and `tuios ask-agent` asks one and waits for its answer. It never types into a pane waiting on a prompt, and replies from you are marked verified
-- **Helper Agents**: `tuios start-agent` starts a helper beside you, in its TUI or headless over ACP or the Codex app-server, and `tuios worktree new --agent` gives it a worktree of its own. `tuios fan` starts one prompt in several agents at once, to try different harnesses on the same task
+- **Helper agents** can run beside you in a terminal or headless over ACP or the Codex app-server. Run `tuios start-agent` to start one. Use `tuios worktree new <branch> --agent <agent>` to give it a separate worktree. Run `tuios fan` to send one prompt to several agents.
 - **Resume**: After a daemon restart, the Inbox offers to resume each agent conversation that was running
-- **Pane Grants**: Say what an agent's pane may do through tuios (`read`, `write`, `fan`, `respond`, `admin`), and give a helper less with `--grants`
+- **Pane grants** control what an agent can do. The grants are `read`, `write`, `mail`, `fan`, `respond`, `files`, `task` and `admin`. Use `--grants` to limit a helper.
 - **MCP Server**: `tuios mcp` serves the same surface as MCP tools, read-only and held to the agent's own session unless you say otherwise
 - **tmux Shim**: `tuios tmux-shim` runs tools that drive tmux, such as Claude Code agent teams, with their panes opened as tuios panes
-- **Session Stash**: `tuios stash put` keeps a file for the session, so another agent can still open it
+- **Session stash** keeps files for other agents in the session. Run `tuios stash put <file>` to add a file.
 - **Agent Skill**: `tuios --skill` prints the short guide an agent in a pane reads to drive tuios, and `tuios --skill TOPIC` the rest, recipes included. To move your tmux, zellij or herdr settings over, tell your agent: "Run `tuios --skill config` and move my tmux settings over."
 
 ### Machines
@@ -257,10 +257,9 @@ The guide is [docs/AGENT_STATE.md](docs/AGENT_STATE.md).
 - **Kitty Keyboard Protocol**: Progressive enhancement (CSI u) with push/pop/query support. Fish 4.x compatible; Shift+printable bypasses the protocol and sends text directly.
 - **Synchronized Output**: Mode 2026 prevents screen tearing
 - **Shared Memory Support**: `t=s` passthrough for mpv `--vo-kitty-use-shm`
-- **Animation Frames**: A guest's `a=f` frame edits are forwarded to the host, so a program that patches its own image costs a rectangle instead of a whole bitmap. TUIOS also patches guests that only retransmit. Panes are told whether the host carries frame edits through `TUIOS_KITTY_ANIMATION`, because the host's reply is not relayed back into the pane and a guest cannot find out for itself.
+- **Kitty animation** supports frame edits (`a=f`), composition (`a=c`) and control (`a=a`). TUIOS can also send only the changed part of a picture. In standalone mode, `TUIOS_KITTY_ANIMATION` reports host support to the pane. The daemon does not set this variable.
 - **Terminal Queries**: OSC 4 palette, OSC 10-12 colors, CSI 14/16/18t sizing, DA1/DA2
 - **Experimental**: Kitty text sizing protocol (OSC 66). Basic passthrough works but has known issues with scrollback and window repositioning
-- **Kitty Animation Protocol**: Frame transmission, composition, and control (a=f, a=a, a=c), with damage-patch streaming for animated guests
 
 ### Session Management
 - **Daemon Mode**: Persistent sessions with detach/reattach (like tmux)
@@ -313,6 +312,10 @@ A single <kbd>Ctrl</kbd>+<kbd>B</kbd> followed by <kbd>d</kbd> detaches tmux.
 `tuios` attaches to a daemon-backed session, so the session outlives the
 terminal window it started in. New panes are tiled. See
 [SESSIONS.md](docs/SESSIONS.md) to turn either off.
+
+In **terminal mode**, the program in the active pane receives your keys.
+In **window mode**, single keys control panes and workspaces.
+Choose **Keyboard** at first start to use window mode by default.
 
 ### Essential Keys
 

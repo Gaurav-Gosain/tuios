@@ -10,12 +10,12 @@ var pageOrder = []struct {
 	Title string
 	Intro string
 }{
-	{Pane, "Variables every pane gets", "tuios sets these in the environment of the program in each pane. A `tuios` command run there reads them, so it needs no `--session` or `--window`. They are removed from the environment of a program that tuios starts on another machine by ssh, unless the pane is hosted there."},
+	{Pane, "Variables in panes", "The daemon sets these variables when they apply to a pane. A `tuios` command in that pane can use its session and window automatically. Standalone panes have `TUIOS_WINDOW_ID`. A program that tuios starts over SSH gets no pane variables unless the pane runs there."},
 	{Setting, "Variables you can set", "Set these in the shell that starts tuios, or in the environment of a service."},
 	{Timing, "Timings and limits", "Most of these also have a key in `[daemon]`. The variable wins when both are set."},
 	{Switch, "Switches", "A `LEGACY` switch turns one behaviour back to the older one and is removed in a later release. The `NO_` switches turn a fast path off so it can be compared with the slow one."},
 	{Debug, "Logs and traces", "These write files. Some record what you type, so use them for a bug report and delete the files after."},
-	{Hook, "Variables a command gets", "tuios sets these for a hook command, for the command of a custom dock component or rail section, and for each pane of `tuios xpanes`."},
+	{Hook, "Variables a command gets", "tuios sets these for hooks, custom dock and rail commands, login shells or `tuios xpanes`. Each command gets the variables that apply to it."},
 	{Plugin, "Variables a plugin gets", "tuios sets these for the process of a plugin."},
 }
 

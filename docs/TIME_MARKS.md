@@ -14,7 +14,7 @@ $ claude                                         14:33:10 · prompt
 
 ## Turn the time marks on and off
 
-- Press <kbd>leader</kbd> <kbd>t</kbd> <kbd>m</kbd> (action `toggle_time_marks`).
+- Press <kbd>Prefix</kbd> <kbd>t</kbd> <kbd>m</kbd> (default: <kbd>Ctrl</kbd>+<kbd>B</kbd> <kbd>t</kbd> <kbd>m</kbd>, action `toggle_time_marks`).
   The command palette has the same action: "Time marks: show when commands
   and agent turns ran".
 - To show them at every start, set
@@ -40,9 +40,10 @@ A full-screen program, such as an editor, shows no time marks.
 
 ## Where the times come from
 
-The daemon records the time of each mark when the output arrives. The times
-stay when you detach and attach again, and they show on every client. A
-client asks the daemon for the times only while the time marks are on.
+In daemon mode, the daemon records the time of each mark when output arrives. The times
+stay across detach and reattach, and they show on every client. A
+client asks the daemon for the times only while time marks are on. In standalone mode,
+the client reads the marks directly from each pane's local terminal.
 
 tuios keeps one time per mark, not one per line. A pane with 10,000 lines of
 output and no marks costs nothing more.

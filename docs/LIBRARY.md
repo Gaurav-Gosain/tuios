@@ -37,12 +37,17 @@ func main() {
     // Create the Bubble Tea program with recommended options
     p := tea.NewProgram(model, tuios.ProgramOptions()...)
 
+    model.BindProgram(p)
+
     // Run the program
     if _, err := p.Run(); err != nil {
         log.Fatal(err)
     }
 }
 ```
+
+`tuios.ProgramOptions()` includes `tea.WithoutSignalHandler()`. Handle `SIGINT` and `SIGTERM` in your application.
+Call `model.BindProgram(p)` so changes to `max_fps` take effect.
 
 ### With Custom Options
 
@@ -124,6 +129,7 @@ Set the window border style. Valid values:
 - `"outer-half-block"`
 - `"inner-half-block"`
 - `"ascii"`
+- `"glyphs"`
 
 ```go
 tuios.WithBorderStyle("thick")
@@ -195,13 +201,17 @@ tuios.WithSSHMode(true)
 
 ### NewForPTY
 
-`tuios.NewForPTY` builds an instance bound to an existing PTY rather than the
-process's own terminal; see the doc comment in `pkg/tuios/tuios.go` for the
-contract.
+`tuios.NewForPTY(pty, opts...)` reads only the initial width and height from a
+`tuios.PTY` (`Width() int`, `Height() int`). It does not bind input or output to
+the PTY. Pass I/O options to `tea.NewProgram`. For structs with `Width` and
+`Height` fields (such as `sip.Pty`), use `tuios.WithSize(pty.Width, pty.Height)`.
 
-### WithUserConfig(cfg *config.UserConfig)
+### WithUserConfig(cfg)
 
-Provide a custom user configuration instead of loading from file.
+Pass a custom configuration instead of loading `config.toml`. Create `cfg` with
+`tuios.Config.DefaultConfig()`. To load a file, use `cfg, err := tuios.Config.LoadUserConfig()`. Do not import
+`internal/config`, because Go blocks external modules from importing internal
+packages.
 
 ```go
 cfg := tuios.Config.DefaultConfig()
@@ -322,19 +332,19 @@ The TUIOS model provides several public methods:
 
 ### Window Management
 
-- `AddWindow(title string)`: Create a new terminal window
-- `DeleteWindow(i int)`: Close window at index
-- `FocusWindow(i int)`: Focus window at index
-- `GetFocusedWindow()`: Get the currently focused window
+- `AddWindow(name string, command ...string) *Model`: Create a new terminal window
+- `DeleteWindow(i int) *Model`: Close window at index
+- `FocusWindow(i int) *Model`: Focus window at index
+- `GetFocusedWindow() *terminal.Window`: Get the currently focused window (returns an internal type)
 
 ### Workspace Management
 
-- `SwitchWorkspace(n int)`: Switch to workspace n (1-9)
+- `SwitchWorkspace(workspace int) error`: Switch to a workspace from `1` to `model.NumWorkspaces`
 - `MoveWindowToWorkspace(windowIndex, workspace int)`: Move a window
 
 ### Layout
 
-- `ToggleTiling()`: Toggle automatic tiling mode
+- `ToggleTiling() error`: Toggle automatic tiling mode
 - `TileAllWindows()`: Retile all windows
 
 ### Cleanup
@@ -357,7 +367,7 @@ func (m *MyApp) Init() tea.Cmd {
 
 func (m *MyApp) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
     // Handle your custom messages first
-    switch msg := msg.(type) {
+    switch msg.(type) {
     case myCustomMsg:
         // handle it
         return m, nil
@@ -369,7 +379,7 @@ func (m *MyApp) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
     return m, cmd
 }
 
-func (m *MyApp) View() string {
+func (m *MyApp) View() tea.View {
     return m.tuios.View()
 }
 ```

@@ -11,9 +11,9 @@ programs. The programs call tuios through the command line or the JSON socket.
 ## Write a plugin in ten minutes
 
 You need a shell and a running tuios. The fastest start is
-`tuios plugins new NAME`, which makes a folder that works: a manifest, a script,
-a README and a GitHub workflow. `tuios plugins dev NAME` runs it and reloads it
-when you save a file.
+`tuios plugins new NAME`, which creates a working folder with a manifest, a script,
+a README, and a GitHub workflow. Run `tuios plugins dev PATH` (for example
+`tuios plugins dev ./NAME`) to run the folder and reload it when you save a file.
 
 This plugin, written by hand, shows the last commits of the folder you work in,
 in a popup.
@@ -234,7 +234,9 @@ does not know, so a typo fails at once.
 | `[permissions] network` | no | `true` when the programs of the plugin use the network, `false` when they do not. The install shows it. tuios does not enforce it. A plugin that sets it sets `min_tuios` to the next release. |
 | `[[build]] command` | no | A command that `install` runs in the plugin folder. |
 | `[[process]]` | no | A program that tuios runs. See below. |
-| `[[theme]] file` | no | A theme file in the plugin folder, such as `themes/dusk.json`. See below. |
+| `[[cell]]` | no | A dock cell (`id`, `side`: `left`, `center`, or `right`). Requires the `ui` grant. See [Show something](#show-something). |
+| `[[theme]] file` | no | A theme file in the plugin folder, such as `themes/dusk.json`. See [Themes](#themes). |
+| `[[saver]]` | no | A screen saver frames file (`id`, `file`). See [Screen savers](#screen-savers). |
 | `[[previewer]]` | no | A command that quick look runs for a type of file. See [Quick look previewers](#quick-look-previewers). |
 | `[herdr] manifest` | no | Take the commands from a `herdr-plugin.toml`. |
 
@@ -242,11 +244,11 @@ A `[[process]]` has `id`, `run` and `command`. `run` says when it runs:
 
 | `run` | When it runs | Other keys | Cost when idle |
 |---|---|---|---|
-| `action` | When a person runs it from the palette, a key or `tuios plugins run` | `title`, `description`, `contexts` | None |
-| `pane` | When a person opens it from the palette or `tuios plugins open` | `title`, `description`, `placement`, `width`, `height` | None |
-| `event` | Each time an event in `on` happens, such as a focus. The command runs and exits | `on` | None. A run when the event happens |
-| `startup` | Once, when the daemon starts or you enable the plugin | | A process and a reaper for as long as it runs |
-| `spawn` | Before each new shell pane starts. It can change the program, the arguments, the folder and the variables of the pane | | None. A run before each new shell pane |
+| `action` | When a person runs it from the palette, a key or `tuios plugins run` | `title`, `description`, `contexts`, `platforms` | None |
+| `pane` | When a person opens it from the palette or `tuios plugins open` | `title`, `description`, `placement`, `width`, `height`, `platforms` | None |
+| `event` | Each time an event in `on` happens, such as a focus. The command runs and exits | `on`, `platforms` | None. A run when the event happens |
+| `startup` | Once, when the daemon starts or you enable the plugin | `platforms` | A process and a reaper for as long as it runs |
+| `spawn` | Before each new shell pane starts. It can change the program, the arguments, the folder and the variables of the pane | `platforms` | None. A run before each new shell pane |
 
 `placement` is `popup`, `overlay`, `split`, `tab` or `zoomed`. A `command` is an
 argv array. No shell reads it. A program with a `/` in its name is found from the
@@ -376,8 +378,7 @@ change only, and the same text costs nothing.
 - `--pane` names a pane of the plugin. A click on the cell opens it, as the palette does. The pane gets `TUIOS_PLUGIN_CELL` with the id of the cell. Only a click opens it, so the plugin cannot open the pane itself. Set `--action` or `--pane`, not both.
 - A cell is one line of at most 512 bytes. SGR colour stays. tuios drops other
   control sequences, and cuts the cell to 24 cells on the dock.
-- A plugin can name 8 cells. It can change cells and send messages 8 times a
-  second.
+- A plugin can name up to 8 cells. The daemon allows 8 UI updates per second. It rejects extra `plugin-notify` calls. It combines extra `plugin-cell` updates and draws the latest values when the limit resets.
 - tuios puts the plugin's name before a message. A message can have the level
   `info`, `warning` or `error`.
 - While a message shows, it can hide cells on the right of the dock.

@@ -655,7 +655,7 @@ by surface. Each one you leave out draws as before:
 
 | Field | What it colors | When absent |
 |---|---|---|
-| `border.unfocused` | the border of a pane without focus | `red` |
+| `border.unfocused` | the border of a pane without focus | the theme’s unfocused border colour or its `red` fallback. Without a theme, tuios uses a neutral colour (slot 8 at 16 colours) |
 | `border.copy` | the copy-mode pill, and the border of the focused pane in copy mode | `warning` for the pill. The border keeps the mode's colour |
 | `border.multifocus` | the border of each pane that takes the keys with multifocus, and the multi copy pill | slot 3, and `border.copy` for the pill |
 | `rule` | the line under the dock and the lines on the rail | measured from the ground |
@@ -805,9 +805,9 @@ pointer are underlined.
 - **Border color overrides are separate.** `border_focused_color`,
   `border_focused_color_window`, `border_focused_color_terminal` and
   `border_unfocused_color` in `[appearance]` override the theme's border colors
-  and are not part of the theme file. Each row in the settings page open a
-  colour picker, seeded on the colour the border is currently drawn in; clearing
-  one there unsets the override and hands the border back to the theme.
+  and are not part of the theme file. Each row in the settings page opens a
+  colour picker seeded with the border's current colour. Clear the value to
+  remove the override and use the theme again.
 - **The chrome's neutrals do not follow the sixteen.** Dialogs and the
   which-key popup draw on a constant grey ramp on a dark theme, and on a ramp
   built from the background on a light one, whatever the sixteen are;

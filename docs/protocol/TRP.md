@@ -44,23 +44,29 @@ RFC 2119 and RFC 8174, when they are in capitals.
 
 ### 1.3. What version 1 builds
 
-The Go module `tuios.dev/trp` implements sections 2 to 5, 7.1, 7.2, 7.4,
-10 and 11. Its package `state` holds the screen model of section 7.3.
-`tuios connect` implements section 7.3. It is on by default, and
-`--state-sync=false` turns it off.
-Sections 6, 7.5, 8 and 9 describe messages that the schema holds, but no
-peer sends them yet. They can change before a peer uses them. The same is
-true of reach (caps bit 1): sections 2.5 and 4.4, the node id of section
-2.2, the node id URI of section 2.4 and the relay protocol in
-[TRP-RELAY.md](TRP-RELAY.md).
+The Go implementation supports node ids and node id URIs (sections 2.2 and 2.4).
+It also supports verbs and events (6.1 and 6.2), images (8), file transfer and port forwarding (9).
+It uses QUIC (2.1) with TCP fallback (2.3).
+Sections 3, 4.1 to 4.3, 5, 7.1 to 7.4, 10 and 11 describe its other features.
+`tuios connect` uses screen state sync (7.3) by default.
+Pass `--state-sync=false` to turn it off.
+
+The schema defines `Agent` (6.3) and `Presence` (7.5).
+The Go peers do not send those frames.
+Sections 2.5 and 4.4 describe proposed paths through a relay and between peers.
+See [TRP-RELAY.md](TRP-RELAY.md).
 
 The Python SDK in `trp/sdk/python` implements sections 2.1, 2.2, 3 to 5,
-6.1, 6.2, 7.1, 7.2, 7.4 and 10. It does not implement the TCP fallback of
+6.1, 6.2, 7.1, 7.2, 7.4, and 10. It does not implement the TCP fallback of
 section 2.3 or screen state.
 
 The Rust SDK in `trp/sdk/rust` implements sections 2.1, 2.2, 3 to 5, 6.1,
-6.2, 7.1, 7.2, 7.4 and 10. It does not implement the TCP fallback of section
+6.2, 7.1, 7.2, 7.4, and 10. It does not implement the TCP fallback of section
 2.3 or screen state.
+
+The TypeScript SDK in `trp/sdk/typescript` uses the TCP carrier (section 2.3) in Node.
+It supports verbs, events, pane input and output, and session resume.
+It does not support QUIC, screen state or 0-RTT.
 
 ## 2. Transport
 

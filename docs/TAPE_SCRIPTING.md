@@ -6,10 +6,10 @@ It documents every keyword the parser accepts, timing, `tuios tape play`, `valid
 
 In short:
 
-- `Action <name>` runs any keybinding action by the name `tuios keybinds list` prints, such as `Action toggle_spotlight`.
-- `Press "ctrl+b ?"` presses keys through tuios's own key handling: the leader, prefixes, copy mode and dialogs.
-- `WaitFor <condition> [timeout]` holds playback until a condition holds, and `Expect <condition>` checks one now. The conditions are `text "re" [in "pane"]`, `pane "name"`, `gone "name"`, `focus "name"`, `panes N`, `agent "state" [in "pane"]`, `workspace N` and `mode terminal|window`.
-- `Run "cmd"` types a command line and presses Enter. `Source "file.tape"` includes another tape.
-- The first command that fails stops the tape. `tuios tape exec` waits for the tape to end and exits non-zero with the file, line and column.
+- `Action <name>` runs a global or prefix keybinding action from `tuios keybinds list`, such as `Action toggle_spotlight`. For a key that works only in a specific view, open that view and use `Press`.
+- `Press "ctrl+b ?"` sends keys through tuios key handling, including the leader, prefixes, copy mode, and dialogs.
+- `WaitFor <condition> [timeout]` waits until a condition is true (default timeout `10s`). `Expect <condition>` checks it at once. Use `text "re" [in "pane"]` or `agent "state" [in "pane"]` to check one pane. Other conditions include `pane "name"`, `gone "name"`, `focus "name"`, `panes N`, `workspace N` and `mode terminal|window`.
+- `Run "cmd"` types a command line and presses Enter. `Source "file.tape"` includes another tape file.
+- The first failed command stops the tape. Run `tuios tape play <file>` in a new tuios window, or run `tuios tape exec <file>` in a running daemon session. On a script error, `tuios tape exec` exits with a nonzero status. It reports the line and column. A runtime error in the main file can omit the file name.
 
-[examples/actions_and_waits.tape](../examples/actions_and_waits.tape) uses each of them.
+[examples/actions_and_waits.tape](../examples/actions_and_waits.tape) shows `Action`, `Press`, `WaitFor`, `Expect`, and `Run`.

@@ -16,6 +16,7 @@ Nothing runs until you review the content and choose to run or trust it.
 - [The review dialog](#the-review-dialog)
 - [Config: `autorun` modes](#config-autorun-modes)
 - [The tape header](#the-tape-header)
+- [The tape body](#the-tape-body)
 - [Scope: what running a tape does](#scope-what-running-a-tape-does)
 - [Security properties](#security-properties)
 
@@ -29,12 +30,13 @@ Nothing runs until you review the content and choose to run or trust it.
    status, what it will build, and its full content.
 4. Read it, then choose an action:
    - **`r` Run once**: run it now without remembering the decision.
-   - **`t` Trust and run**: remember this exact file and run it. Future visits
-     follow your configured `autorun` mode.
-   - **`n` Never**: never prompt for this path again.
-   - **`Esc` Not now**: dismiss; the dock badge stays so it is still reachable.
-5. On a later visit the badge reads `tape ✓` (trusted); one keypress runs it,
-   which just switches you to the still-existing project session.
+   - Press `t` or `Enter` to trust this version of the file and run it.
+     On later visits, tuios uses your `autorun` setting.
+   - Press `n` to stop prompts for this path. On a trusted tape, `n` revokes trust instead.
+   - Press `Esc` or `q` to close the dialog. The dock badge stays visible.
+5. In `ask` mode, press `Ctrl+B T t` to review a trusted tape again.
+   Press `r` or `Enter` to run it.
+   In `auto` mode, tuios runs a trusted tape on the first visit.
 
 ## The trust model
 
@@ -55,29 +57,24 @@ per-machine state and does not travel with dotfile syncing.
 
 ### Ineligible tapes
 
-Before a tape is even offered for trust it must pass hygiene checks, like
-`sshd` applies to `authorized_keys`:
+tuios checks the file after it resolves symbolic links.
+The file must be a regular file of at most 64 KiB.
+On Unix, you must own the file. The group and other users must have no write permission.
+These checks apply to the file itself. They do not check its parent directories.
 
-- a regular file (after symlink resolution), owned by you, not group- or
-  world-writable;
-- no world-writable directory (without the sticky bit) on the path to it;
-- at most 64 KiB.
-
-A tape that fails is **ineligible**: the dialog shows why and offers only
-*Dismiss*. There is no override. This removes the "click through the warning"
-failure mode on shared or world-writable directories.
+If a check fails, the dialog shows the reason and offers only *Dismiss*.
 
 ### Denied tapes
 
 **Never** records a deny entry keyed by **path only** (no hash), so editing the
-file cannot nag you back into a prompt. A denied path produces no banner, no
-badge, and no dialog until you clear it.
+file cannot prompt you again. A denied path produces no banner, no badge, and
+no dialog. The store records each denied path in a `[[denied]]` entry.
 
 ## The review dialog
 
-The dialog is only ever opened deliberately: by `Ctrl+B` `T` `t`, the command
-palette, or (in `auto` mode, for a still-untrusted tape) the passive path. It
-never steals focus because you typed `cd`. It shows:
+By default (`auto_review = false`), the dialog opens only when you ask for it
+with `Ctrl+B T t` or the command palette. To open the dialog automatically for reviewable tapes, set `auto_review = true` under `[tape]`.
+The dialog shows the following details.
 
 - the tape's canonical path and trust status (including "changed since you
   trusted it" when a trusted tape was edited);
@@ -96,8 +93,7 @@ show_status = true     # show the RUNNING pill while any tape plays
 ```
 
 - **`off`**: no scanning, no indicators, feature invisible.
-- **`ask`** (default): detection on; every encounter surfaces the passive banner
-  and badge. Nothing runs without you opening the dialog and choosing Run.
+- **`ask`** (default) shows the badge and a banner unless `auto_review` opens the dialog. Choose a run option to start the tape.
 - **`auto`**: a trusted, unedited tape runs automatically on entry. An untrusted
   or changed tape behaves exactly as in `ask`: banner, badge, dialog, never an
   autorun. There is no mode in which unreviewed content executes.
@@ -147,7 +143,7 @@ body command:
 |-----------|---------|---------|
 | `Session "name"` | Target session name | project directory basename |
 | `Scope session\|current` | Where the tape runs | `session` |
-| `Workspace N` | Workspace to build in | none |
+| `Workspace N` | Workspace numbers start at 1. Use 0 to keep the current workspace. | none |
 | `Require "command"` | Skip with a notice if a binary is missing | - |
 
 Header directives must precede any body command; a directive that appears after a
@@ -169,8 +165,8 @@ line, keyword case-insensitive:
 | `Split vertical\|horizontal\|left\|right\|up\|down` | Split the focused pane into a new tiled pane (`v`/`h` accepted). A side names where the new pane goes |
 | `NewWindow ["name"]` | Create a new tiled pane |
 | `RenameWindow "name"` | Name the focused pane (`Rename` is an alias) |
-| `Focus "name"` | Focus a pane by name |
-| `Sleep <duration>` | Pause (e.g. `500ms`, `1s`) |
+| `Focus "name"` | Focus a pane by name (`FocusWindow` is an alias) |
+| `Sleep <duration>` | Pause, for example `500ms` or `1s` (`Wait` is an alias) |
 | `EnableTiling` / `DisableTiling` | Toggle tiling |
 
 Blank lines and lines starting with `#` are ignored, as is any unrecognized

@@ -19,7 +19,7 @@ prompt. The API is in the godoc comments, on
 | Sessions: new, resume, list, prompt, cancel, close | The keys a person answers a permission with |
 | Every `session/update` kind as a Go type | The Codex app-server client, which uses `acp.Conn` |
 | Permission requests and their withdrawal | Starting the agent through `childproc`, with no controlling terminal (`agentproto.Command`) |
-| `Process`, a stdio transport with `os/exec`, and `Pipe` | `[agents] acp_version` and `--acp-version` |
+| `Process`, a stdio transport with `os/exec`, and `Pipe` | `[agents] acp_version` in `config.toml`, and `--acp-version` on `tuios agent-proto` |
 
 tuios does not use `acp.Process`. A daemon-reachable package starts a process
 only through `internal/childproc` (`internal/lint` enforces this), and a

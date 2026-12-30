@@ -36,9 +36,8 @@ The cask is for Linux only. On macOS, download the
 
 ## Installing a local build
 
-`scripts/install.sh` goes from a checkout to a `tuios` on your PATH, and runs
-from any directory. With `ghostty`, it builds the pinned library if that has
-not happened yet and passes `PKG_CONFIG_PATH` itself.
+`scripts/install.sh` builds and installs `tuios`, `tuios-web` and `tml-runner`.
+The `ghostty` option builds the pinned library if needed. The script sets the build environment.
 
 ```sh
 ./scripts/install.sh            # the pure Go emulator (default)
@@ -71,10 +70,11 @@ Because the two builds install under one name, the binary is the only thing
 that can say which emulator it carries, and `tuios --version` does:
 
 ```
-tuios version dev [ghostty backend]
+tuios version dev+4b825dc642cb [ghostty backend]
 Commit: 4b825dc642cb6eb9a060e54bf8d69288fbee4904
 Built: 2026-08-22T13:41:07Z
 By: install.sh
+Library: libghostty-vt 1.0.2
 ```
 
 The backend name comes from the build tag, not from anything the script
@@ -89,7 +89,10 @@ install.
 
 ```sh
 ./scripts/ghostty-lib.sh            # needs Zig 0.17.x (set ZIG to pick a binary); caches in .ghostty-vt/
-PKG_CONFIG_PATH="$PWD/.ghostty-vt/native/pkgconfig" go build -tags ghostty ./...
+ghostty_root="$PWD"
+ghostty_native="$PWD/.ghostty-vt/native"
+. ./scripts/ghostty-env.sh
+CGO_ENABLED=1 go build -tags ghostty ./...
 ```
 
 `ghostty-lib.sh` pins a libghostty-vt release (1.0.2 now). It downloads
@@ -126,19 +129,20 @@ top of the library:
   any other APC are withheld too: the library does nothing with them. The
   scanner follows the library's parser state by state, 8-bit controls
   inside a sequence included, so what it observes is what the library
-  carried out (see REHYDRATION.md).
+  carried out (see [REHYDRATION.md](REHYDRATION.md)).
 - **Shadow grid**: a uv-typed copy of the viewport, refreshed from the
   render state's dirty rows on the first read after a write. Each cell
   costs one Go memory read: the packed cell layout is decoded using the
   manifest the library publishes at runtime (`TypeJSON`), never
   hardcoded, with cgo getters as the fallback. Only grapheme clusters,
   hyperlinks and style-cache misses call into the library.
+- **Scrollback**. Call `SetScrollbackMaxLines` to change the limit on a running terminal.
+  A value of zero or less restores the default.
 - **Snapshot restore**: the `Restore*`/`SetCell` family used by daemon
   reattach buffers everything and flushes as one synthesized VT stream in
   a canonical order, so it does not depend on `ApplyTerminalState`'s call
-  order. Painted rows never run through the last column: the library
-  would treat them as wrapped logical lines and reflow them into each
-  other on the next resize.
+  order. tuios paints soft-wrapped rows through the last column so the next row continues the line.
+  It trims trailing blanks from other rows. It restores the open OSC 8 link on the pen.
 - **Query answering**: DA1 is configured to answer exactly what the pure
   emulator answers; CPR/DSR/DECRQM come from the library itself through
   the `WritePty` callback into the same response pipe.
@@ -171,15 +175,11 @@ so that entry is gone. These differ by design and have no entry:
   bash integration and the `tuios doctor shell` lines send `redraw=last`. A
   bash prompt theme that sends its own plain `133;A` leaves one extra prompt
   row after a narrowing on the library backend.
-- `SetScrollbackMaxLines` after construction is a no-op on the library
-  backend (the limit is a construction option).
 - The library backend does not number its history (`ScrollbackBase`) and
   does not say where rows go (`SetReflowFunc` and `SetLineShiftFunc` are
   no-ops). A kitty image there keeps its screen row when the alternate
   screen scrolls, when a line is inserted or deleted, when the text scrolls
   under a history at its limit, and on a resize that reflows.
-- The pen's open OSC 8 hyperlink is not carried across a wire snapshot
-  (cell hyperlinks are).
 - Grapheme clustering (DEC mode 2027) is set by default on both backends,
   and RIS keeps it set. The library's own default is off, which gives a ZWJ
   family or a flag one cell per codepoint; the host terminal draws the same

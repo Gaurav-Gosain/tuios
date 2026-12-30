@@ -2,6 +2,14 @@
 
 The recording guide lives on the docs site: https://tuios.dev/docs/tape-recording
 
-Recording is in-app: `Ctrl+B T r` starts, `Ctrl+B T s` stops. Tapes land in the directory `tuios tape dir` prints, `$XDG_DATA_HOME/tuios` (`~/.local/share/tuios` on Linux), and are managed with `tuios tape list`, `show`, `play`, `delete`. There is no `tape record` or `tape run` subcommand.
+Record tapes inside tuios. Press `Ctrl+B T r`, enter a name, and press `Enter` to start recording. Press `Ctrl+B T s` to stop and save.
 
-A recording keeps every action you run with a key as `Action <name>`, so it plays back the same way. Keys you type into a dialog are not recorded.
+Run `tuios tape dir` to find the folder for saved tapes.
+On Linux, this is `$XDG_DATA_HOME/tuios` or `~/.local/share/tuios`.
+
+Use `tuios tape list` to list saved tapes.
+Use `tuios tape show <name>` or `tuios tape delete <name>` to manage one.
+To play a saved tape by name, press `Ctrl+B T m` and select it.
+To play a file, run `tuios tape play <path/to/file.tape>`.
+
+The recorder uses dedicated commands for common window actions, workspace changes and mode changes. It uses `Action <name>` for other recorded actions. Keys you type into a dialog are not recorded.

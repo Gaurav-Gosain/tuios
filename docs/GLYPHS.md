@@ -36,12 +36,12 @@ At runtime, with no restart:
 tuios set-config appearance.glyphs heavy
 ```
 
-In the settings page (`,` in window mode), the **Glyph set** row sits directly
-under **Theme**, which is the other half of the same question. Enter on it opens
-a searchable picker: each row draws that set's own corner, window controls and
-rail marks, moving the selection applies the set so the chrome behind the panel
-is the preview, and the two lines underneath say how many roles the set names
-and which of them are not being drawn.
+Press `,` in window mode to open Settings.
+Under **Appearance**, select **Glyph set** below the theme rows.
+Press Enter to search the sets.
+Each row shows the corner, window controls and rail marks of one set.
+Move the selection to preview the set.
+The two lines below the picker show the role count and the roles that tuios skips.
 
 To see what is available and what each one draws:
 
@@ -106,13 +106,15 @@ absent role keeps whatever the inherited set says, falling through in the end to
 the glyph TUIOS ships. Inheritance is followed up to eight levels and a loop
 stops rather than hangs.
 
-The directory is re-read whenever a set is looked up, so a file you have just
-written is selectable immediately:
+Select a new glyph set by its file name without the extension.
 
 ```bash
 tuios set-config appearance.glyphs mine
 tuios list-glyphs mine
 ```
+
+After you edit a loaded file, open the glyph picker to reload it.
+Run `tuios list-glyphs` to check the files on disk.
 
 A file that does not parse is skipped rather than applied, and `list-glyphs`
 reports it under `problems` with the reason.
@@ -225,16 +227,10 @@ tuios list-glyphs mine --json | jq -r '.problems[]?'
 glyph set mine: close is 2 cells wide and the layout budgets 1, so it keeps the default
 ```
 
-The reason is the window controls. Their press rectangles are fixed offsets from
-the border's trailing corner, measured against buttons of exactly three and four
-cells, so a two-cell emoji in `close` would not look bold: it would move every
-cell after it and put the button under a different column than the one the
-pointer is tested against. You name the one-cell mark and TUIOS owns the
-padding.
-
-`separator`, `ellipsis`, `collapse` and `expand` take any width: each is drawn
-somewhere that measures it rather than budgeting a column for it. Border runes
-must be one cell.
+For window controls, tuios budgets 1 cell for each glyph and adds the padding
+itself. `tree_branch` and `tree_last` must be 3 cells wide, including the
+trailing space. `separator`, `ellipsis`, `collapse`, and `expand` take any
+width. Border runes must be 1 cell wide.
 
 The `state_*` marks may be one cell or two. A mark must measure the same as a
 whole and character by character, which refuses an emoji that is wide only
@@ -281,14 +277,12 @@ nothing about the remote terminal.
 
 ## ASCII Mode
 
-`--ascii-only` (or `ascii_only` in the config) says the terminal cannot draw
-more than 7-bit. It overrules a glyph set **per role** rather than throwing the
-set away, so a set keeps every role it happened to spell in ASCII and gives up
-only the ones it did not. A set that is ASCII throughout, like the built-in
-`ascii`, loses nothing.
+The `--ascii-only` flag tells tuios that the terminal displays only 7-bit ASCII. It overrides non-ASCII roles in your
+active glyph set with ASCII fallbacks while keeping any roles already in ASCII.
+To select the ASCII glyph set in `config.toml`, set `appearance.glyphs = "ascii"`.
 
-`tuios list-glyphs <id>` reports `ascii: true` for a set that can be drawn
-anywhere.
+`tuios list-glyphs <id>` prints `ascii-safe` when every role in the set is
+7-bit ASCII (`"ascii": true` with `--json`).
 
 ## Limitations
 
@@ -301,9 +295,8 @@ anywhere.
   illegible. Colour is the theme's job.
 - **Flat directory.** Only `*.json` files directly under the glyphs directory
   are loaded; subdirectories are ignored.
-- **The hovered traffic-light symbols are fixed.** They are the pill's three
-  marks again in a circled form; a set that could name them separately could
-  make a hovered dot show a different control than the pill does.
+- **The hovered traffic-light symbols are fixed.** Hovered traffic lights
+  always draw `⊗`, `⊖`, and `⊕` (or `x`, `-`, and `+` in ASCII mode).
 
 ## Related Documentation
 

@@ -26,8 +26,8 @@ The `justfile` at the root holds the dev commands. Install [just](https://just.s
 |--------|--------------|
 | `just build` | Builds `tuios`, `tuios-web` and `tml-runner` into `.dev/bin`, stamped `dev+COMMIT`. |
 | `just install` | Installs all three to `~/.local/bin` and keeps the old ones as `.bak`. |
-| `just deploy [host...]` | Installs this checkout here and on the `[hosts]` hosts, and restarts old daemons. The restart ends the programs in their panes. |
-| `just restart` | Restarts the live daemon. This ends the programs in every pane. |
+| `just deploy [host...]` | Installs this checkout locally and on the selected hosts. It tries a live upgrade first. A fallback restart ends pane programs. |
+| `just restart` | Tries a live upgrade to the installed `tuios`. If that fails outside tuios, it restarts the daemon and ends pane programs. |
 | `just sandbox [args]` | Runs tuios against a throwaway daemon. It does not touch your own daemon. |
 | `just run-debug` | Runs the TUI with `--debug` against a throwaway daemon. |
 | `just logs` | Follows the live daemon's log file. |
@@ -43,6 +43,9 @@ The `justfile` at the root holds the dev commands. Install [just](https://just.s
 | `just wire-fixtures VERSION` | Records the daemon wire of this build as the fixtures of release VERSION. |
 | `just ci` | Runs the local part of CI: format, tidy, lint, unit tests and binary size. |
 | `just clean` | Stops the throwaway daemons and removes what the recipes built. |
+
+From a tuios pane, both commands ask before they upgrade the local daemon.
+They never restart that daemon from one of its panes.
 
 The debug option disables optimization and inlining for app and session in the test build.
 Use the standard build for tests that measure time, memory or size.

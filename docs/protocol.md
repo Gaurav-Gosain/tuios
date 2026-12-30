@@ -2225,6 +2225,31 @@ printf '{"verb":"subscribe","params":{"types":["bell","window-exit"]}}\n' | nc -
 | `invalid_tml` | The TML document does not parse or does not validate. Nothing was opened or changed. The error carries `problems`: each one has `at` (a JSON Pointer to the node), `code`, `message`, and where it helps `did_you_mean`, `accepted` or `available`. |
 | `no_surface` | No open TML surface has that id. It closed, or the id is wrong. `list-windows` names the surface of each TML window. |
 | `too_many_surfaces` | The caller holds as many open TML surfaces as it may: one caller holds 8, and the person 32 per session. Nothing was opened. |
+| `too_many_connections` | The daemon already serves its maximum number of connections and closed this one. Close some clients or commands and try again. |
+| `attachment_limit` | `attach-task` refused because the card already holds `[tasks] attachments_per_card` attachments. Detach one with `detach-task` first. |
+| `attachment_too_large` | `attach-task` refused a file over `[tasks] attachment_max_mib`, or one that would push the session over `attachment_session_mib`. |
+| `no_attachment` | The task card has no attachment with that name. Call `get-task` to list attachments. |
+| `no_task` | The named task card does not exist in the session, or `claim-task next` found no open, unheld, unblocked card. |
+| `task_held` | `claim-task` named a card that another pane holds. |
+| `task_done` | `block-task` named a card that is already done. Move the card to another stage first. |
+| `held` | Another holder owns the hold named by `take-hold`, `check-hold`, or `release-hold` without `force`. |
+| `branch_exists` | `new-worktree` with `new_branch` named a branch, worktree folder, or session that already exists. |
+| `worktree_detached` | `remove-worktree` refused because the worktree sits on a detached HEAD with commits not on any branch. |
+| `worktree_nested` | `remove-worktree` refused because an ignored or untracked path holds a nested git repository. |
+| `worktree_not_locked` | `unlock-worktree` refused because git does not hold the worktree locked. |
+| `worktree_lock_live` | `unlock-worktree` refused because a live process holds the lock and `force` was not passed. |
+| `cannot_render` | The verb must render, and this daemon was built without rendering code (`tuios-server`). Run the daemon with `tuios`. |
+| `full_screen` | `clear-history` refused because a full-screen program uses the pane's alternate screen. Quit the program and try again. |
+| `no_machine` | No machine can start the agent now. The message gives each machine's reason. |
+| `no_pipe` | `stop-pipe-pane` named a pane that has no active pipe. |
+| `no_recording` | `stop-recording` or `mark-recording` named a pane that is not being recorded. |
+| `no_row_ids` | `pane-history` ran on a pane whose emulator gives history rows no IDs. |
+| `no_trash` | `file-trash` ran on a system with no supported trash (such as Windows). `file-remove` deletes the file permanently. |
+| `pane_ended` | The window's pane ran on another machine and can no longer return. Close the window or open a new one there. |
+| `same_session` | `move-window` received a `to_session` that matches the window's current session. |
+| `pane_not_movable` | `move-window` cannot move a popup, scratch pane, TML pane, or remote pane to another session. |
+| `port_closed` | `port-connect` found nothing listening on that loopback port on this machine. |
+| `port_unreachable` | `port-connect` could not reach the port because the connection timed out or a policy refused it. |
 
 Codes are stable and additive: existing codes never change meaning, and a new
 code is only ever introduced for a condition that previously had none. A client

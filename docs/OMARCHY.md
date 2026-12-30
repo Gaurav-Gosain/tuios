@@ -31,12 +31,12 @@ Uninstall gives the menu file back as it was before install.
 ## The widget
 
 The widget shows a count of the items that need you: approvals, questions,
-plans and agents that failed. The icon takes the urgent colour of the theme
-while an item waits. When nothing needs you, it shows the mail for you, the
-agents that work, or the turns to review. With none of these, the widget is
-not shown. Set `showIdle` in the widget settings to show it always. When
-the daemon refuses a call of the widget, it shows a warning icon, and the
-tooltip says why.
+plans, and failed agents. The icon uses the urgent colour of the theme
+while an item waits. When nothing needs you, it shows mail, working agents,
+or turns to review. Otherwise, the widget hides. Set `showIdle` to `true` in
+widget settings to show the widget while tuios runs and is idle. The widget
+stays hidden when the daemon is stopped. When the daemon refuses a call, the
+widget shows a warning icon and the tooltip states the reason.
 
 The tooltip lists the items that need you, oldest first.
 
@@ -58,8 +58,8 @@ A later install replaces it.
 
 | Row | What it does |
 | --- | --- |
-| An item that needs you | Moves the focus to its pane. The terminal that shows the session comes to the front. With no client, a new terminal attaches the session |
-| Open the inbox | Opens the agents view in the tuios client you used last, and brings its terminal to the front |
+| An item that needs you | For a local session, tuios focuses the pane and raises its terminal. It opens a terminal if needed. For a linked host, it opens a new terminal and attaches to the session. |
+| Open the inbox | tuios tries the most recently attached client first. It opens the Agents view and raises the terminal. If no client accepts the command, it runs `tuios attach` in a new terminal. |
 | Sessions, This machine | Lists the sessions on this machine. Choose one to attach it in a new terminal |
 | Sessions, a host | Lists the sessions on a linked host whose link is up |
 

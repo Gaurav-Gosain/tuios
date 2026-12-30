@@ -5,15 +5,10 @@ script, a package manager or a coding agent. It writes one escape sequence, and
 tuios shows the state in the rail, the Inbox and the pane's title. The program
 needs no hook, no socket and no plugin.
 
-The sequence is the Program Status Protocol, OSC 7501, revision 0.2 of
-2026-10-06. Read the specification at
+The sequence is the Program Status Protocol, OSC 7501, revision 0.4 of
+2026-10-10. Read the specification at
 [superlogical.com/rex/docs/build/program-status](https://www.superlogical.com/rex/docs/build/program-status).
-The Rex terminal reads it too. libghostty-vt, the library under Ghostty,
-parses it since
-[ghostty-org/ghostty#14560](https://github.com/ghostty-org/ghostty/pull/14560),
-merged on 2026-10-06. The Ghostty app does not show it yet. The
-libghostty-vt that tuios pins predates that change, so on the libghostty-vt
-backend tuios parses OSC 7501 itself, as on the pure Go one.
+tuios parses OSC 7501 itself on both the Go and libghostty-vt backends.
 
 ```sh
 # Terraform waits for an approval. The message is base64 of
@@ -238,9 +233,11 @@ tuios is in another tab.
   terminal gets the clears over the connection, when the connection is still
   up.
 
-For one record per pane instead, with the id `<session>/<pane>`, the pane's
-name as the title, the agent's harness or the pane's own `app` as `app`, and
-the pane's agent message, at most 64 records:
+To send one record per pane, set `host_program_status = "panes"`.
+tuios sends up to 64 records. Each id combines the session, a slash and
+the first eight characters of the pane id. Each record includes the rail
+title and the agent message. For `app`, tuios uses the harness name
+when available. Otherwise it uses the program's `app`.
 
 ```toml
 [agents]
@@ -334,8 +331,8 @@ tuios treats it as untrusted text.
   that time goes out when it ends. Push notifications have their own limits
   for each pane. tuios reports to a host terminal at most
   once in 250 milliseconds.
-- `app` is only a label. tuios does not look it up as a harness, so a program
-  cannot get the answers that a harness's approvals allow.
+- `app` is a display label. tuios uses harness names to identify `idle` records for the Agents view.
+  It also checks for Antigravity sign-in prompts. A program cannot use `app` to gain a harness's approval actions.
 
 ## Decisions where the specification leaves a choice
 

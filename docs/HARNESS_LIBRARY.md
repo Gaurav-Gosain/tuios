@@ -18,7 +18,7 @@ The library reads. tuios acts.
 | In `tuios.dev/harness` | In `internal/harness` |
 |------------------------|-----------------------|
 | The manifest format and its checks, every section | Where a person's manifests live (`UserDir`, `TUIOS_HARNESS_DIR`) |
-| The 26 bundled manifests, packed by `go generate` | The prompt with its numbered options, and the keys a reply presses (`Prompt`, `Resolve`) |
+| The 28 bundled manifests, packed by `go generate` | The prompt with its numbered options, and the keys a reply presses (`Prompt`, `Resolve`) |
 | `Identify` from a process name, argv and executable | The resume command (`ResumeArgv`, `KeptFlags`, `RiskyFlags`) |
 | `Classify` and `Explain` for the screen, title, OSC progress and notifications | The launch flags for a person's choice (`LaunchArgs`) |
 | The prompt line, its kind, the rule message, `waits_on`, the input box draft | How a prompt is typed (`InputProfile`) |

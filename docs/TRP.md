@@ -66,7 +66,8 @@ tuios cp ./build.tar tuios://buildbox/build.tar
 tuios cp tuios://buildbox/logs/app.log ./
 ```
 
-A relative path on the server is under the home folder of the user.
+One slash after the host starts in the remote user's home folder.
+Two slashes start at the root. For example, `tuios://buildbox//var/log/app.log` names `/var/log/app.log`.
 
 To send one verb and print its result:
 
@@ -115,7 +116,7 @@ The server and the client each prove a key.
 **The server key.** The server makes an Ed25519 key the first time it runs,
 and keeps it in the state folder of tuios, with mode 0600. The pin of the
 server is `SHA256:` and the base64 of the hash of its public key. The pin is
-not a secret. `tuios server pin` prints it.
+not a secret. Run `tuios server pin` on the server while it is running.
 
 **The pin.** The client checks the server key against the pin on every
 connection. When the key does not match, the client stops and sends nothing.
@@ -179,11 +180,12 @@ that prove no key. The server holds places for them:
   /64. The server knows at most 256 of them and forgets the oldest one first.
   The list is in the file `known_addresses` beside the server key, with mode
   0600. It does not sign anyone in.
-- The other half is for all other clients. A client that shows the resume token
-  of its session moves to the first half.
+- Any client can use the other half. A resume token can move a connection
+  to the first half. Each session can get up to two places this way.
 - A client has 4 seconds in its place to prove its key. With no flood, it has 30
   seconds.
-- One address holds at most 8 places in each half.
+- By default, each half allows 8 places per IPv4 address.
+  For IPv6, the first half counts each `/64`. The other half counts each `/56`.
 - Anyone can write a false address on a QUIC packet. A connection therefore holds
   no place until it proves its address. A TCP connection has proved it. A QUIC
   connection proves it when its handshake ends, or with one more round trip.

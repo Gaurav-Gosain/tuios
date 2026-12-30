@@ -7,11 +7,14 @@ document says what tuios does instead.
 
 ## Result
 
-tuios draws a pane's sixel image as block glyphs when the host terminal has no
+tuios draws pane images as block glyphs when the host terminal has no
 graphics protocol. Each image cell becomes one glyph with a foreground and a
-background colour. It is on by default, and only on a host that answers for
-neither sixel nor kitty graphics. A host with either gets the real picture and
-is never sent glyphs.
+background colour. This mode is on by default on hosts that support neither
+sixel nor kitty graphics. A host with either protocol gets the real image.
+
+Start kmscon with `--font-engine=unifont` so your terminal can draw octant
+glyphs. With another font, set `image_symbols = "quadrant"` under `[appearance]`
+in `config.toml`.
 
 The default, `auto`, picks the glyphs from `TERM`:
 
@@ -21,7 +24,7 @@ The default, `auto`, picks the glyphs from `TERM`:
 | `linux` | Half blocks (1x2) | Console fonts hold 256 or 512 glyphs: the CP437 block set and nothing finer. |
 | anything else | Quadrants (2x2) | In the Basic Multilingual Plane; every font with block elements has them. |
 
-At 16 colours the glyphs are always half blocks, dithered to the 16 colours.
+At 16 colours, tuios uses half blocks when image symbols are on.
 `appearance.image_symbols` names a set outright, or `off`. See
 [CONFIGURATION.md](CONFIGURATION.md#images-on-a-terminal-without-graphics).
 
@@ -66,8 +69,8 @@ In this mode a pane is told it can draw sixel (DA1 attribute 4). Programs that
 choose between sixel and their own text output, such as chafa, timg, lsix and
 yazi, then send sixel. A client that attaches later with real graphics shows
 the same image as a picture. In daemon mode the client tells the daemon in its
-hello (`symbol_images`) and in the graphics update an SSH client sends after
-its DA1 answer. An older daemon ignores the field and keeps telling the panes
+hello (`symbol_images`) and in later graphics updates after a late DA1 probe
+or a change to `appearance.image_symbols` in Settings. An older daemon ignores the field and keeps telling the panes
 no sixel.
 
 `appearance.image_symbols` takes `auto`, `octant`, `sextant`, `quadrant`,
@@ -79,22 +82,20 @@ arrived while it was `off`: those were never decoded and keep the box.
 `tuios screenshot` and the e2e frames draw sextants and octants themselves
 (`shot`), as kitty and Ghostty do, since the embedded font has none.
 
-### Not done
+### Kitty graphics
 
-- **Kitty graphics images.** A pane on such a host is still told there are no
-  kitty graphics, so kitty-only programs use their own fallback. Drawing them
-  as glyphs means answering the query, decoding PNG and raw transmissions, and
-  turning placements into marked cells. That is the next step if it is wanted.
-- **Glyph detection.** A terminal cannot be asked whether its font has a
-  glyph. `auto` goes by `TERM`, and the setting overrides it.
+In symbol mode, tuios can draw direct PNG, RGB and RGBA data.
+It handles transmission (`a=t`), transmission with placement (`a=T`),
+placement (`a=p`) and deletion (`a=d`).
+It does not advertise Kitty graphics on a host with only symbol support.
+The symbol decoder skips virtual placements, files and shared memory.
 
 ### The 16-colour floor
 
-At 16 colours (`TERM=linux`, or any host tuios draws for in 16 colours) the
-picture is always drawn as half blocks, top and bottom of a cell, whatever the
-setting says. Each half is dithered to the 16 colours with a 4x4 Bayer matrix
-and sent as an ANSI index, so the terminal paints its own palette; the choice is
-made against the Linux console's default (VGA) palette. Only the eight dark
+At 16 colours, tuios draws pictures as half blocks.
+If you set `appearance.image_symbols` to `"off"`, tuios shows a placeholder box instead.
+For each half block, tuios uses a 4x4 Bayer matrix to select a colour from the Linux console's default VGA palette.
+It sends the ANSI index so the terminal can use its own palette. Only the eight dark
 colours are used as a background: the Linux console gives bright backgrounds to
 blink. A cell whose two colours are both bright gives the one that loses least
 to its nearest dark colour.

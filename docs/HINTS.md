@@ -111,7 +111,7 @@ command palette.
 | Name | Examples |
 |---|---|
 | `url` | `https://example.com/a`, `git@github.com:user/repo.git` |
-| `path` | `/etc/hosts`, `./run.sh`, `~/notes.md`, `main.go:12:5` |
+| `path` | `/etc/hosts`, `./run.sh`, `~/notes.md`, `src/main.go:12:5` (requires at least one `/`) |
 | `diff` | The file in `diff --git a/x b/x`, `--- a/x`, and `modified: x` |
 | `sha` | `149c8a8f`, a full 40-character hash |
 | `ip` | `10.0.0.1`, `10.0.0.0/8`, `192.168.1.2:8080`, `fe80::1` |
@@ -140,11 +140,8 @@ reads the lines you scrolled to. A URL that wraps onto the next row is one
 match. tuios joins two rows only when the terminal wrapped the text. A line
 that fills the row and then ends is not joined to the next line. Both
 terminal backends record the wrap, and the record goes with the text when
-you attach again or change the workspace. On the ghostty backend, the wrap
-from the newest history row into the first screen row is not restored, so
-tuios reads that row as a line that ends. A daemon from before this change
-sends no wrap record, and tuios then reads every restored row as a line
-that ends.
+you attach again or change the workspace. An older daemon that sends no
+wrap record causes tuios to read every restored row as a separate line.
 
 ## Open
 
@@ -152,22 +149,22 @@ that ends.
 
 - A URL opens in your browser. A remote client (`tuios ssh`, the web client)
   copies the URL. It cannot open a browser on your machine.
-- A path or a `file://` URL opens in a new pane with `$EDITOR`. tuios removes
-  a `:line:col` at the end. A relative path starts in the pane's directory.
-- Other text is copied.
+- A local path or local `file://` link opens in Quick Look.
+  For `src/main.go:12:5`, the preview starts at line 12.
+  A relative path starts in the folder of the pane.
+- A path on a linked host opens in remote Quick Look.
+  If `[files.remote]` blocks the preview, tuios shows the reason.
+- tuios copies other text.
 
-tuios opens a file only when the file is on this machine. It copies the path
-and tells you why in these cases:
+tuios copies a path when it cannot locate the file in these cases.
 
-- The pane runs on another machine.
-- The session runs on another machine (`tuios attach` to a host).
-- The client is remote (`tuios ssh`, the web client).
-- The pane runs `ssh`, `autossh`, `mosh`, `et`, `telnet`, `tsh`, `kitten`
-  (for example `kitten ssh`), `docker`, `kubectl` or `podman`.
-- The shell reported a folder on another machine.
-- The path is relative and a program runs in front of the shell. tuios knows
-  only the folder the shell reported, and the program can be somewhere else.
-- The path is relative and tuios does not know the pane's folder.
+- The pane runs on a host that you reach through another host.
+- A local pane runs `ssh`, `autossh`, `mosh`, `mosh-client`, `et`, `telnet`,
+  `tsh`, `kitten`, `docker`, `kubectl` or `podman`.
+- The shell of a local pane reports a folder on another machine.
+- A relative path has no known folder, or a program runs in front of the shell.
+
+A remote client copies a local `file://` link.
 
 tuios never gives the text to a shell. It gives the text to the opener as one
 argument. Only `http`, `https`, `mailto`, `ftp` and `ftps` URLs open.
@@ -197,7 +194,7 @@ Your own patterns come before the built-in patterns. tuios warns about a
 pattern that does not compile when it reads the config, and hints mode skips
 that pattern.
 
-A match of a link rule (`[[links.rules]]`, see
+When `appearance.links` is `"all"` (the default), a match of a link rule (`[[links.rules]]`, see
 [CONFIGURATION.md](CONFIGURATION.md#link-rules)) is labelled as a URL. The
 label copies the text on screen, and `Ctrl` and the label opens the address
 the rule builds.

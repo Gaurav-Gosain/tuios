@@ -80,7 +80,7 @@ func printHookList(raw json.RawMessage) error {
 	}
 	if !res.ClientAttached {
 		fmt.Println("No client is attached, so the client-side hooks are not listed. " +
-			"Attach the session to see after-attach, after-detach, after-resize and after-layout-change.")
+			"Attach the session to see after-attach, after-detach, after-resize, after-layout-change and after-theme-change.")
 	}
 	return nil
 }

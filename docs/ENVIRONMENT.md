@@ -4,12 +4,13 @@
 
 tuios reads and sets these variables. The list is generated from the one table in the code, `internal/envvars`, and a test fails when a variable in the code is not in it.
 
-## Variables every pane gets
+## Variables in panes
 
-tuios sets these in the environment of the program in each pane. A `tuios` command run there reads them, so it needs no `--session` or `--window`. They are removed from the environment of a program that tuios starts on another machine by ssh, unless the pane is hosted there.
+The daemon sets these variables when they apply to a pane. A `tuios` command in that pane can use its session and window automatically. Standalone panes have `TUIOS_WINDOW_ID`. A program that tuios starts over SSH gets no pane variables unless the pane runs there.
 
 | Variable | What it does |
 |----------|--------------|
+| `TUIOS_ENV` | The daemon sets this to 1 in a local pane. Integrations use it to detect tuios. |
 | `TUIOS_HOST` | The name of the machine a pane runs on, as the daemon knows it. The CLI signs a request with it. |
 | `TUIOS_PANE_GRANTS` | What the pane may do through tuios, as a list of grants. |
 | `TUIOS_PANE_HOSTED` | Set when the pane's process runs on another machine. |
@@ -22,7 +23,6 @@ tuios sets these in the environment of the program in each pane. A `tuios` comma
 | `TUIOS_SOCKET` | The path of the daemon's socket. A tuios command in the pane connects there. |
 | `TUIOS_UI_SOCKET` | The socket a tuios/ui app in the pane serves agents on. tuios inspect reads the app's tree from it. |
 | `TUIOS_WINDOW_ID` | The id of the pane. The same value as TUIOS_PANE_ID, under the older name. |
-| `TUIOS_WINDOW_NAME` | The name of the pane. |
 
 ## Variables you can set
 
@@ -31,20 +31,20 @@ Set these in the shell that starts tuios, or in the environment of a service.
 | Variable | What it does |
 |----------|--------------|
 | `TUIOS_AGENT` | Names the harness that owns the pane, such as claude-code. A sandbox wrapper sets it, so a hook from another harness in the pane is ignored. |
-| `TUIOS_AGENT_AUTODETECT` | Turns agent detection by process name on or off for the daemon. It follows [daemon] agent_autodetect. |
-| `TUIOS_AGENT_BINARIES` | A comma list of program names the daemon treats as agents, added to the built-in list. It follows [daemon] agent_binaries. |
+| `TUIOS_AGENT_AUTODETECT` | Set true to detect agents by program name. Set false to disable detection. This overrides [daemon] agent_autodetect. |
+| `TUIOS_AGENT_BINARIES` | The daemon adds these program names to [daemon] agent_binaries and its built-in list. Separate names with commas. |
 | `TUIOS_ALLOW_NESTED` | Set to 1 to attach to a session from a pane of the same session. tuios attach --force does the same. |
 | `TUIOS_CELL_FRAME` | Set to 1 to write every frame as diffed cells, or 0 to write none that way. It overrides appearance.cell_frames. |
 | `TUIOS_CELL_SIZE` | The size of one terminal cell in pixels, as WIDTHxHEIGHT, for a terminal that does not report it. Used to place pictures. |
 | `TUIOS_HARNESS_DIR` | A folder of harness manifests to read, in place of the user folder under the XDG config home. |
-| `TUIOS_KITTY_ANIMATION` | 1 or 0 forces the host's kitty animation support on or off, in place of what tuios detects. |
+| `TUIOS_KITTY_ANIMATION` | Set 1 or 0 to force Kitty animation support on or off. In standalone mode, tuios also sets this variable in panes. |
 | `TUIOS_KITTY_GRAPHICS` | 1 or 0 forces the host's kitty graphics support on or off, in place of what tuios detects. |
 | `TUIOS_KITTY_MEDIUM` | 0 sends each image to the host terminal as base64, also when the terminal reads images from shared memory or a temporary file. |
 | `TUIOS_KITTY_PLACEHOLDERS` | 1 or 0 forces the host's unicode placeholder support on or off, in place of what tuios detects. |
 | `TUIOS_NO_DAEMON` | Set to 1 to run in one process with no daemon, as --standalone does, for a shell that has to keep working. |
 | `TUIOS_NO_DAEMON_APP` | Set to 1 to start the daemon directly even when the desktop app is installed. |
 | `TUIOS_NO_SERVICE` | Set to 1 to start the daemon directly even when a service is installed. |
-| `TUIOS_NO_SOUND` | Set to 1 to silence every sound, whatever the config says. For a test, a CI job or a recording. |
+| `TUIOS_NO_SOUND` | Any nonempty value mutes all sounds. Unset this variable to use your sound settings. |
 | `TUIOS_SERVER` | The name of the daemon to use when --server does not name one. Each name has its own socket and saved sessions. |
 | `TUIOS_SIXEL_GRAPHICS` | 1 or 0 forces the host's sixel support on or off, in place of what tuios detects. |
 | `TUIOS_SSH` | The ssh program tuios runs for another machine, in place of ssh. |
@@ -59,7 +59,7 @@ Most of these also have a key in `[daemon]`. The variable wins when both are set
 
 | Variable | What it does |
 |----------|--------------|
-| `TUIOS_AGENT_DETECT_SECONDS` | Seconds between the daemon's looks for an agent in a pane. It follows [daemon] agent_detect_seconds. |
+| `TUIOS_AGENT_DETECT_SECONDS` | Set the interval in seconds between agent checks. This overrides [daemon] agent_detect_seconds. A negative value disables detection. |
 | `TUIOS_AGENT_STALL_SECONDS` | Seconds a working agent may show no output before the pane is marked silent. |
 | `TUIOS_CLEANUP_SECONDS` | Seconds between the daemon's cleanup passes. The default is 30. |
 | `TUIOS_DISPATCH_READY_SECONDS` | Seconds the task dispatcher waits for a new agent to be ready for its prompt. |
@@ -75,20 +75,22 @@ These write files. Some record what you type, so use them for a bug report and d
 | Variable | What it does |
 |----------|--------------|
 | `TUIOS_DEBUG_CAPS` | Set to 1 to write what tuios learned about the host terminal to a file. |
-| `TUIOS_EVENTS_LOG` | A file that records every key and mouse event the client reads. It records passwords too: use it for a test or a bug report only. |
+| `TUIOS_EVENTS_LOG` | Set this to a file path. The log records key presses and mouse motion in terminal mode. It also records key presses in window mode. The log can contain passwords. Delete it after use. |
 | `TUIOS_LOG_LEVEL` | The daemon's starting log level, until a flag or the config sets it. |
 | `TUIOS_PTY_LOG` | A folder to write a raw log of every pane's output to, for a replay into an emulator. |
-| `TUIOS_RENDER_TRACE` | Writes a trace of each frame's passes. The value names the file or the mode. |
+| `TUIOS_RENDER_TRACE` | Set this to a file path to trace each frame. Use 1 for the default trace file. |
 | `TUIOS_STATS_FILE` | A file the client writes its tick and render counts to, when it gets SIGUSR1 and at exit. |
 | `TUIOS_TMUX_SHIM_LOG` | The file the tmux shim logs to. Empty means the default path. |
 | `TUIOS_TMUX_SHIM_LOG_ALL` | Set to 1 to log every call of the tmux shim, not only the ones it could not fully answer. |
 
 ## Variables a command gets
 
-tuios sets these for a hook command, for the command of a custom dock component or rail section, and for each pane of `tuios xpanes`.
+tuios sets these for hooks, custom dock and rail commands, login shells or `tuios xpanes`. Each command gets the variables that apply to it.
 
 | Variable | What it does |
 |----------|--------------|
+| `TUIOS_ACTIVE_PANE_CWD` | The folder of the focused pane, passed to a command key or custom rail command. |
+| `TUIOS_ACTIVE_PANE_ID` | The id of the focused pane, passed to a command key or custom rail command. |
 | `TUIOS_AGENT_HARNESS` | The harness of the agent in the pane, for an agent hook. |
 | `TUIOS_AGENT_MESSAGE` | The message of the agent state, for an agent hook. |
 | `TUIOS_AGENT_PREV_STATE` | The agent state before the change, for an agent hook. |
@@ -98,6 +100,7 @@ tuios sets these for a hook command, for the command of a custom dock component 
 | `TUIOS_COMMAND` | The command that ended, for a command hook. |
 | `TUIOS_DOCK_COMPONENT` | The name of the custom dock component the command is for. |
 | `TUIOS_DURATION_MS` | How long the command ran, in milliseconds, for a command hook. |
+| `TUIOS_ENV_CAPTURE` | tuios sets this to 1 in the login shell that reads your environment. Skip prompt setup when it is set. |
 | `TUIOS_EVENT` | The name of the event a hook runs for. |
 | `TUIOS_EXIT_CODE` | The exit code of the command that ended, for a command hook. |
 | `TUIOS_HEIGHT` | The height of the terminal in rows, for a hook. |
@@ -113,6 +116,7 @@ tuios sets these for a hook command, for the command of a custom dock component 
 | `TUIOS_THEME_BG` | The background colour of the theme, for a hook. |
 | `TUIOS_THEME_LIGHT` | Whether the theme is light, for a hook. |
 | `TUIOS_WIDTH` | The width of the terminal in columns, for a hook. |
+| `TUIOS_WINDOW_NAME` | The name of the window an event is about, for a hook. |
 | `TUIOS_WORKSPACE` | The number of the workspace, for a hook. |
 | `TUIOS_WORKTREE_BRANCH` | The branch of the worktree, for a worktree hook. |
 | `TUIOS_WORKTREE_CREATED_BRANCH` | Whether the worktree command made the branch, for a worktree hook. |
@@ -143,4 +147,4 @@ tuios sets these for the process of a plugin.
 | `TUIOS_PLUGIN_STATE_DIR` | The folder of a plugin's state. |
 | `TUIOS_PLUGIN_TOKEN` | The token that proves to the daemon which plugin a request comes from. |
 
-tuios also reads 26 variables that only its test suites set, and 23 that one tuios process passes to the next. They are in the table and not on this page.
+tuios also reads 25 variables that only its test suites set, and 20 that one tuios process passes to the next. They are in the table and not on this page.

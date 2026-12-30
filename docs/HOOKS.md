@@ -28,7 +28,7 @@ The window set, the focused window, the current workspace and a pane's agent sta
 
 A client's terminal size, its attach, its detach and its theme belong to that one client, and the layout is computed by the attached renderer. Those stay in the client. Three clients attaching is three attaches.
 
-A tuios with no daemon runs every hook itself.
+Three hooks require the daemon. Standalone mode skips `after-command-finished`, `after-new-worktree` and `after-settle`.
 
 ## The table and what a hook gets
 
@@ -93,7 +93,7 @@ It gets these variables:
 - `TUIOS_THEME`: the theme id, or `none` when no theme is in force.
 - `TUIOS_THEME_BG`: the background the panes get, as `#rrggbb`. It is empty
   when tuios does not know the background.
-- `TUIOS_THEME_LIGHT`: `1` for a light background, `0` for a dark background.
+- `TUIOS_THEME_LIGHT`: `1` for a light background, `0` for a dark background, or empty when tuios does not know the background.
   It uses the same rule as the mode 2031 notice that the panes get.
 
 Put `"$TUIOS_THEME"` in double quotes in a hook. A theme file can set an id
@@ -166,7 +166,11 @@ Use it to free the disk space of an agent you are done with:
 after-settle = '[ -n "$TUIOS_WORKTREE_PATH" ] && cargo clean'
 ```
 
-The daemon reads the `[hooks]` table when it starts. After you add or change a hook the daemon runs, run `tuios config apply` from a terminal outside tuios. It loads the new table, and its output names each hook that runs now and each that no longer runs. `tuios list-hooks` shows the table in force. No restart is needed.
+The daemon reads the `[hooks]` table when it starts.
+After you edit a daemon hook, open a terminal outside tuios.
+Run `tuios config apply` to load the new table.
+The command lists the hooks it adds or removes.
+Run `tuios list-hooks` to see the active table.
 
 When the file changes, the daemon applies the `[hooks]` table only if it removes hooks. A hook that is new or changed waits for `tuios config apply` or a daemon restart, because a program in a pane can write the file, and a hook runs a command as the daemon's child. `[notifications.agent]` and its `command` follow the same rule.
 

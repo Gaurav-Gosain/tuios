@@ -500,12 +500,15 @@ moved to `tmux-shim.log.1` past 1 MiB.
 
 ## What it can reach
 
-The shim grants nothing. It runs as you, dials the daemon socket you could
+The shim grants nothing. It runs as you, dials the daemon socket you can
 dial with the tuios CLI, and calls verbs the CLI already has: `list-sessions`,
 `session-info`, `list-windows`, `list-workspaces`, `new-window`,
-`new-session`, `send-text`, `capture-pane`, `close-window`, `set-window`,
-`focus-window`, `move-window`, `select-workspace`, `set-workspace-name`,
-`rename-session`, `popup`, `get-option`, `hello` and `subscribe`. In a pane,
+`new-session`, `send-text`, `send-keys`, `capture-pane`, `close-window`,
+`clear-history`, `set-window`, `focus-window`, `move-window`,
+`select-workspace`, `set-workspace-name`, `rename-session`, `popup`,
+`pipe-pane`, `stop-pipe-pane`, `detach-client`, `get-option`, `set-option`,
+`list-buffers`, `show-buffer`, `set-buffer`, `delete-buffer`, `pane-grants`,
+`hello`, and `subscribe`. In a pane,
 it adds confinement: every call names the caller's own session, and every
 target is resolved inside it. So a stray `-t` cannot touch another session.
 
@@ -551,11 +554,12 @@ panes:
   new pane work, as in an agent team.
 - A pane whose own shell is at its prompt.
 
-The shim refuses `send-keys` into any other pane, with `forbidden`. To let
-every pane type into other panes, give panes `respond`:
+The shim returns `forbidden` for other panes. To apply the following grants to ordinary panes, use strict mode.
+This example gives all such panes administrative access and permission to answer prompts.
 
 ```toml
 [agents.permissions]
+mode = "strict"
 grants = ["admin", "respond"]
 ```
 
