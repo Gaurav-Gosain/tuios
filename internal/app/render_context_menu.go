@@ -3,6 +3,7 @@ package app
 import (
 	"image"
 	"image/color"
+	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -26,14 +27,32 @@ const (
 
 func (cm *ContextMenu) menuTitle() string { return printableTitle(cm.Title) }
 
+func (it ContextMenuItem) rightColumn(s *config.Settings) string {
+	if it.detail != "" {
+		return it.detail
+	}
+	if _, ok := config.MenuNameOf(it.Action); !ok {
+		return it.Hint
+	}
+	arrow := glyphSubmenu
+	if s.NerdFontsOff() {
+		arrow = ">"
+	}
+	if it.Hint != "" {
+		return it.Hint + "  " + arrow
+	}
+	return arrow
+}
+
 func (m *OS) contextMenuWidth(cm *ContextMenu) int {
 	widest := lipgloss.Width(cm.menuTitle()) + 2
 	for _, it := range cm.Items {
 		if it.Sep {
 			continue
 		}
-		w := lipgloss.Width(contextMenuRowLeft(it, &m.Settings)) + lipgloss.Width(it.Hint)
-		if it.Hint != "" {
+		hint := it.rightColumn(&m.Settings)
+		w := lipgloss.Width(contextMenuRowLeft(it, &m.Settings)) + lipgloss.Width(hint)
+		if hint != "" {
 			w += contextMenuGap
 		}
 		if w > widest {
@@ -48,15 +67,27 @@ func (m *OS) contextMenuWidth(cm *ContextMenu) int {
 }
 
 func contextMenuRowLeft(it ContextMenuItem, s *config.Settings) string {
-	icon := ""
-	if it.Icon != "" && !s.NerdFontsOff() {
-		icon = it.Icon + " "
+	return "  " + it.iconColumn(s) + it.Label
+}
+
+func (it ContextMenuItem) iconColumn(s *config.Settings) string {
+	if it.Action == moveToNew {
+		if s.NerdFontsOff() {
+			return "+  "
+		}
+		return glyphNew + "  "
 	}
-	return "  " + icon + it.Label
+	if it.Icon != "" && !s.NerdFontsOff() {
+		return it.Icon + " "
+	}
+	return ""
 }
 
 func (m *OS) renderContextMenu() (string, overlay.Geometry) {
-	cm := m.ContextMenu
+	return m.renderMenuPanel(m.ContextMenu, "context-menu")
+}
+
+func (m *OS) renderMenuPanel(cm *ContextMenu, id string) (string, overlay.Geometry) {
 	if cm == nil {
 		return "", overlay.Geometry{}
 	}
@@ -71,6 +102,7 @@ func (m *OS) renderContextMenu() (string, overlay.Geometry) {
 	lines := make([]string, 0, visible)
 	for i := start; i < start+visible; i++ {
 		it := cm.Items[i]
+		it.Hint = it.rightColumn(&m.Settings)
 		if it.Sep {
 			lines = append(lines, overlay.Rule(width, bg, pal))
 			continue
@@ -78,7 +110,7 @@ func (m *OS) renderContextMenu() (string, overlay.Geometry) {
 		lines = append(lines, m.contextMenuRow(it, i == cm.List.Cursor, width, bg, pal))
 	}
 
-	return m.kitLinesPanel("context-menu", cm.menuTitle(), width, lines, nil, "")
+	return m.kitLinesPanel(id, cm.menuTitle(), width, lines, nil, "")
 }
 
 func (m *OS) contextMenuRows(cm *ContextMenu) (start, visible int) {
@@ -155,9 +187,15 @@ func (m *OS) contextMenuRow(it ContextMenuItem, selected bool, width int, bg col
 		labelColor, iconColor = pal.Accent, pal.Accent
 	}
 
+	if _, ok := config.MenuNameOf(it.Action); ok && st.Cursor {
+		hintColor = pal.Accent
+	}
 	left := overlay.BoldText(rowBg, markerFg, !styled, marker)
-	if it.Icon != "" && !m.Settings.NerdFontsOff() {
-		left += overlay.Text(rowBg, iconColor, it.Icon+" ")
+	if it.swatch != 0 {
+		iconColor = accentColor(it.swatch)
+	}
+	if icon := it.iconColumn(&m.Settings); icon != "" {
+		left += overlay.Text(rowBg, iconColor, icon)
 	}
 
 	hintW := lipgloss.Width(it.Hint)
@@ -193,33 +231,58 @@ func (m *OS) contextMenuOrigin(cm *ContextMenu, geo overlay.Geometry) (int, int)
 }
 
 func (m *OS) placeContextMenu(layers []*lipgloss.Layer) []*lipgloss.Layer {
-	cm := m.ContextMenu
-	if cm == nil {
+	leaf := m.ContextMenu
+	if leaf == nil {
 		return layers
 	}
-	content, geo := m.renderContextMenu()
-	if content == "" {
-		return layers
+	var path [menuDepthMax + 1]*ContextMenu
+	for cm := leaf; cm != nil; cm = cm.parent {
+		path[cm.depth] = cm
+		cm.drawn = false
 	}
-	m.anchorNavigatorMenu(cm)
-	x, y := m.contextMenuOrigin(cm, geo)
+	m.anchorNavigatorMenu(path[0])
 	m.menuCaret = nil
-	if row := cm.List.Cursor - cm.ScrollFrom; row >= 0 && row < geo.Height-geo.BodyY {
-		m.menuCaret = &image.Point{X: x + geo.BodyX, Y: y + geo.BodyY + row}
-	}
-
-	z := config.ZIndexContextMenu
 	hits := m.hits.put(hitMenu)
-	cm.drawn = true
-	hits.add(overlay.Rect{X0: x, Y0: y, X1: x + geo.Width, Y1: y + geo.Height}, z, -1)
-	_, visible := m.contextMenuRows(cm)
-	for i := range visible {
-		row := y + geo.BodyY + i
-		hits.add(overlay.Rect{X0: x, Y0: row, X1: x + geo.Width, Y1: row + 1}, z, cm.ScrollFrom+i)
+	base := len(layers)
+	var x, y, right, selected, direction int
+	for depth, cm := range path[:leaf.depth+1] {
+		id := "context-menu"
+		if depth > 0 {
+			id += "-" + strconv.Itoa(depth)
+		}
+		content, geo := m.renderMenuPanel(cm, id)
+		if content == "" {
+			return layers
+		}
+		switch {
+		case depth > 0 && direction >= 0 && right+geo.Width <= m.GetRenderWidth():
+			x, direction = right, 1
+		case depth > 0 && direction <= 0 && x >= geo.Width:
+			x, direction = x-geo.Width, -1
+		default:
+			direction = 0
+			layers = layers[:base]
+			hits.hits = hits.hits[:0]
+			x, y = m.contextMenuOrigin(cm, geo)
+		}
+		if direction != 0 {
+			y = clampInt(selected-geo.BodyY, 0, max(0, m.GetRenderHeight()-geo.Height))
+		}
+		right = x + geo.Width
+		selected = y + geo.BodyY + cm.List.Cursor - cm.ScrollFrom
+		if cm == leaf && cm.List.Cursor >= 0 {
+			m.menuCaret = &image.Point{X: x + geo.BodyX, Y: selected}
+		}
+		z := config.ZIndexContextMenu
+		cm.drawn = true
+		hits.addPart(overlay.Rect{X0: x, Y0: y, X1: x + geo.Width, Y1: y + geo.Height}, z, depth, -1, partBody)
+		for i := range m.contextMenuVisible(len(cm.Items)) {
+			row := y + geo.BodyY + i
+			hits.addPart(overlay.Rect{X0: x, Y0: row, X1: x + geo.Width, Y1: row + 1}, z, depth, cm.ScrollFrom+i, partRow)
+		}
+		layers = append(layers, lipgloss.NewLayer(content).X(x).Y(y).Z(z).ID(id))
 	}
-
-	return append(layers, lipgloss.NewLayer(content).
-		X(x).Y(y).Z(z).ID("context-menu"))
+	return layers
 }
 
 func menuLook() token.Look { return chromekit.CurrentLook() }

@@ -2,7 +2,9 @@ package app
 
 import (
 	"slices"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -65,10 +67,8 @@ func (t fileMenuTarget) Active() bool { return t.Dir != "" }
 
 // ContextMenuItem is one row of a context menu.
 //
-// Action is a keybind-registry action ID, and it is the only thing the row
-// knows how to do: the input layer hands it straight to the same
-// ActionDispatcher that keybindings dispatch through. A row carries no closure
-// of its own, so a menu entry cannot drift from the key that runs it.
+// Action identifies a command or a submenu. Commands with key bindings go
+// through the same dispatcher as their keys.
 //
 // Hint is the key currently bound to Action, read from the registry when the
 // menu is built rather than written out here. Rebinding an action changes the
@@ -86,7 +86,10 @@ type ContextMenuItem struct {
 	Sep    bool
 	Dim    bool
 	// Warn draws the label in the destructive color.
-	Warn bool
+	Warn     bool
+	children []ContextMenuItem
+	detail   string
+	swatch   int
 }
 
 // ContextMenu is an open context menu: its rows, the selection, the screen cell
@@ -94,7 +97,7 @@ type ContextMenuItem struct {
 //
 // Where it was drawn is not kept here: the renderer puts the panel and each
 // row it drew into the frame's hit record (placeContextMenu), and the mouse
-// asks the record (contextMenuRowAt, contextMenuContains).
+// asks the record (contextMenuAt).
 type ContextMenu struct {
 	Title  string
 	Target ContextMenuTarget
@@ -144,7 +147,9 @@ type ContextMenu struct {
 
 	drawn bool
 
-	depth int
+	depth  int
+	parent *ContextMenu
+	hover  *menuHover
 }
 
 // MenuTargetOnSecondary reports whether the selected menu row came from the
@@ -176,30 +181,38 @@ func (cm *ContextMenu) selectWarn() {
 	}
 }
 
-func (m *OS) contextMenuRowAt(x, y int) int {
-	cm := m.ContextMenu
+func (m *OS) contextMenuAt(x, y int) (*ContextMenu, int) {
 	s, h, ok := m.hits.at(x, y)
-	if cm == nil || !cm.drawn || !ok || s != hitMenu || !cm.selectable(h.ref) {
-		return -1
+	if !ok || s != hitMenu {
+		return nil, -1
 	}
-	return h.ref
+	for cm := m.ContextMenu; cm != nil; cm = cm.parent {
+		if cm.depth == h.own && cm.drawn {
+			return cm, h.ref
+		}
+	}
+	return nil, -1
 }
 
-func (m *OS) contextMenuContains(x, y int) bool {
-	if m.ContextMenu == nil || !m.ContextMenu.drawn {
-		return false
+func (m *OS) menuRect(ref int) (overlay.Rect, bool) {
+	cm := m.ContextMenu
+	if cm != nil && cm.drawn {
+		for _, h := range m.hits.slots[hitMenu].hits {
+			if h.own == cm.depth && h.ref == ref {
+				return h.rect, true
+			}
+		}
 	}
-	s, _, ok := m.hits.at(x, y)
-	return ok && s == hitMenu
+	return overlay.Rect{}, false
 }
 
 // ContextMenuRowRect returns where row i of the open menu was drawn on the
 // last frame, in screen cells, and false when it was not drawn.
 func (m *OS) ContextMenuRowRect(i int) (overlay.Rect, bool) {
-	if m.ContextMenu == nil || !m.ContextMenu.drawn || i < 0 {
+	if i < 0 {
 		return overlay.Rect{}, false
 	}
-	return m.hits.rect(hitMenu, i)
+	return m.menuRect(i)
 }
 
 // ContextMenuActive reports whether a context menu is on screen.
@@ -209,6 +222,7 @@ func (m *OS) ContextMenuActive() bool {
 
 // CloseContextMenu dismisses the menu without running anything.
 func (m *OS) CloseContextMenu() {
+	m.ContextMenu.cancelHover()
 	m.ContextMenu = nil
 }
 
@@ -270,6 +284,7 @@ func (m *OS) ContextMenuMove(delta int) {
 	if cm == nil || len(cm.Items) == 0 {
 		return
 	}
+	cm.cancelHover()
 	n := len(cm.Items)
 	cm.List.Move(delta, n, m.contextMenuVisible(n), m.listWraps(), cm.selectable)
 }
@@ -280,34 +295,86 @@ func (m *OS) ContextMenuMove(delta int) {
 // A click away from the menu closes it and fires nothing, which is the whole
 // point of returning the action separately from the consumed flag.
 func (m *OS) ContextMenuClick(x, y int) (action string, consumed bool) {
-	cm := m.ContextMenu
-	if cm == nil {
+	if m.ContextMenu == nil {
 		return "", false
 	}
-	if !m.contextMenuContains(x, y) {
+	m.ContextMenu.cancelHover()
+	cm, idx := m.contextMenuAt(x, y)
+	if cm == nil {
 		m.CloseContextMenu()
 		return "", true
 	}
-	idx := m.contextMenuRowAt(x, y)
-	if idx < 0 {
+	if !cm.selectable(idx) {
 		return "", true
 	}
+	cm.List.Cursor = idx
 	action = m.takeMenuRow(cm, idx)
 	m.CloseContextMenu()
 	return action, true
 }
 
-// ContextMenuHover highlights the row under the cursor, so moving the pointer
-// over the menu tracks like the keyboard selection does.
-func (m *OS) ContextMenuHover(x, y int) {
-	cm := m.ContextMenu
-	if cm == nil {
-		return
+type menuHover struct {
+	menu   *ContextMenu
+	row    int
+	due    time.Time
+	cancel chan struct{}
+}
+
+func (cm *ContextMenu) cancelHover() {
+	if cm != nil && cm.hover != nil {
+		close(cm.hover.cancel)
+		cm.hover = nil
 	}
-	if idx := m.contextMenuRowAt(x, y); idx >= 0 {
-		n := len(cm.Items)
-		cm.List.Select(idx, n, m.contextMenuVisible(n))
+}
+
+func (m *OS) menuHoverTick(h *menuHover) tea.Cmd {
+	return m.tickUntilStopOrCancel(time.Until(h.due), h.cancel, func(time.Time) tea.Msg { return h })
+}
+
+// ContextMenuHover delays opening a child or switching away from an open branch.
+func (m *OS) ContextMenuHover(x, y int) tea.Cmd {
+	leaf := m.ContextMenu
+	if leaf == nil {
+		return nil
 	}
+	cm, idx := m.contextMenuAt(x, y)
+	if cm == nil || !cm.selectable(idx) || cm != leaf && cm.List.Cursor == idx {
+		leaf.cancelHover()
+		return nil
+	}
+	if cm == leaf {
+		cm.List.Select(idx, len(cm.Items), m.contextMenuVisible(len(cm.Items)))
+		if _, ok := config.MenuNameOf(cm.Items[idx].Action); !ok || cm.depth >= menuDepthMax {
+			leaf.cancelHover()
+			return nil
+		}
+	}
+	due := time.Now().Add(180 * time.Millisecond)
+	if h := leaf.hover; h != nil {
+		if cm != leaf || h.menu != cm || h.row != idx {
+			h.menu, h.row, h.due = cm, idx, due
+		}
+		return nil
+	}
+	leaf.hover = &menuHover{menu: cm, row: idx, due: due, cancel: make(chan struct{})}
+	return m.menuHoverTick(leaf.hover)
+}
+
+func (m *OS) applyMenuHover(h *menuHover) tea.Cmd {
+	if m.ContextMenu == nil || m.ContextMenu.hover != h {
+		return nil
+	}
+	if time.Now().Before(h.due) {
+		return m.menuHoverTick(h)
+	}
+	m.ContextMenu.cancelHover()
+	cm := h.menu
+	m.ContextMenu = cm
+	cm.List.Select(h.row, len(cm.Items), m.contextMenuVisible(len(cm.Items)))
+	if name, ok := config.MenuNameOf(cm.Items[h.row].Action); ok {
+		m.openSubmenu(cm, name)
+	}
+	return nil
 }
 
 var subPrefixTables = []struct {

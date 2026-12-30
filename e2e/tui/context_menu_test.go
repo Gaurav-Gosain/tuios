@@ -116,7 +116,7 @@ func TestContextMenuRunsRegistryAction(t *testing.T) {
 //
 // The pane menu's first two rows are Copy selection and Paste. With no
 // selection made and the pane not in terminal mode, both are dimmed, and the
-// four rows below them are live. Two things then have to be true, and both are
+// actions below them are live. Two things then have to be true, and both are
 // read off the selection marker rather than off internal state:
 //
 //   - the menu opens with the marker on Split right, not on the dimmed Copy
@@ -141,7 +141,7 @@ func TestContextMenuArrowsSkipDimmedRows(t *testing.T) {
 	waitMenu(t, term, "pane", "Copy selection", "Split right", "Zoom")
 
 	lap := []string{
-		"Split right", "Split down", "Rename", "Zoom", "Screenshot this window",
+		"Split right", "Split down", "Rename", "Accent color", "Move to", "Zoom", "Screenshot this window",
 		"Minimize", "Close pane",
 		"Split right",
 	}
@@ -531,4 +531,51 @@ func rowHasHint(s tuitest.Screen, label string) bool {
 		return strings.TrimSpace(after) != ""
 	}
 	return false
+}
+
+func TestContextMenuCascadesAndSplitsThePane(t *testing.T) {
+	for _, split := range []string{"Split right", "Split down"} {
+		t.Run(split, func(t *testing.T) {
+			term, _ := start(t, startOpts{cols: 120, rows: 36})
+			waitBoot(t, term)
+			newWindow(t, term)
+			waitWindowCount(t, term, 1, "before the split")
+			enableTiling(t, term)
+			shiftRightClick(t, term, 18, 8)
+			waitMenu(t, term, "pane", "Split right", "Split down", "Rename", "Accent color", "Move to", "Zoom")
+			s := term.Screen()
+			for label, key := range map[string]string{"Split right": "|", "Split down": "-"} {
+				_, y, ok := dockCellFind(s, label)
+				_, hint, _ := strings.Cut(s.Line(y), label)
+				fields := strings.Fields(hint)
+				if !ok || len(fields) == 0 || fields[0] != key || strings.Contains(hint, "\uf054") {
+					t.Fatalf("%s needs its key %s in the pane menu\n%s", label, key, term.Snapshot())
+				}
+			}
+			saveArtifact(t, term, artifactDir(t), "pane")
+			x, y, _ := dockCellFind(s, "Accent color")
+			mouseHover(t, term, x, y)
+			waitMenu(t, term, "hover", "More colors...", "Clear accent", "Move to")
+			if err := term.SendKeys(tuitest.Left); err != nil {
+				t.Fatal(err)
+			}
+			waitMenuGone(t, term, "Clear accent", "after Left")
+			if !strings.Contains(markedRow(term.Screen()), "Accent color") {
+				t.Fatalf("Left lost the parent selection\n%s", term.Snapshot())
+			}
+			if err := term.SendKeys(tuitest.Down, tuitest.Right); err != nil {
+				t.Fatal(err)
+			}
+			waitMenu(t, term, "Move to", "Here", "New workspace", "Rename")
+			if err := term.SendKeys(tuitest.Esc); err != nil {
+				t.Fatal(err)
+			}
+			waitMenuGone(t, term, "New workspace", "after Esc")
+			x, y, _ = dockCellFind(term.Screen(), split)
+			leftClick(t, term, x, y)
+			waitWindowCount(t, term, 2, "after "+split)
+			waitMenuGone(t, term, "Rename", "after the split")
+			saveArtifact(t, term, artifactDir(t), "result")
+		})
+	}
 }

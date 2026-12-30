@@ -16,7 +16,7 @@ const (
 	mfCanPaste
 	mfCanSplit
 	mfScratch
-	mfSidebar
+	mfCanAccent
 	mfRestorable
 	mfMinimized
 	mfWsCurrent
@@ -71,6 +71,7 @@ func (c rowCond) holds(f menuFact) bool {
 
 type menuRow struct {
 	action, icon, label string
+	group               string
 	show, dim           rowCond
 	warn                bool
 	when                []map[string]any
@@ -91,7 +92,8 @@ var (
 		{action: "split_horizontal", icon: glyphSplitH, label: "Split down", dim: rowCond{none: mfCanSplit}},
 		sep,
 		{action: "rename_window", icon: glyphRename, label: "Rename"},
-		{action: "set_accent", icon: glyphColor, label: "Accent color", dim: rowCond{none: mfSidebar}},
+		{action: "set_accent", icon: glyphColor, label: "Accent color", group: "accent", dim: rowCond{none: mfCanAccent}},
+		{action: config.OpenMenuPrefix + "move_to", icon: glyphMove, label: "Move to", group: "move_to", dim: rowCond{all: mfScratch}},
 		{action: "toggle_zoom", icon: glyphZoom, label: "Zoom"},
 		{action: "screenshot_window", icon: glyphCamera, label: "Screenshot this window"},
 		{action: "minimize_window", icon: glyphMinimize, label: "Minimize", dim: rowCond{all: mfScratch}},
@@ -290,6 +292,7 @@ func (m *OS) menuRowsOf(name string, entries []config.MenuEntry) []menuRow {
 			}
 		}
 		for i := n; i < len(out); i++ {
+			out[i].group = ""
 			if e.Label != "" {
 				out[i].label = e.Label
 			}
@@ -364,8 +367,12 @@ func (m *OS) buildMenu(name string, f menuFacts) []ContextMenuItem {
 		}
 		it := m.item(icon, r.label, action, r.dim != rowCond{} && r.dim.holds(f.bits))
 		it.Warn = r.warn
-		if _, sub := config.MenuNameOf(action); sub {
-			it.Hint = chevron(&m.Settings)
+		switch r.group {
+		case "move_to":
+			it.Hint = ""
+			it.children = m.moveMenuItems()
+		case "accent":
+			it = ContextMenuItem{Icon: it.Icon, Label: it.Label, Action: config.OpenMenuAction(r.group), Dim: it.Dim, children: m.accentMenuItems(it)}
 		}
 		out = append(out, it)
 	}
@@ -392,26 +399,51 @@ func (m *OS) menu(name string, bits menuFact) []ContextMenuItem {
 	return m.buildMenu(name, menuFacts{bits: bits})
 }
 
-// OpenSubmenu opens the submenu name in the place of the menu its row was
-// taken from: the same anchor and the same target, so a row in it acts on
-// what the first menu was opened on.
+// OpenSubmenu keeps the parent selection and target while its child is active.
 func (m *OS) OpenSubmenu(name string) {
-	from := m.menuFrom
-	if from == nil || m.UserConfig == nil || from.depth >= menuDepthMax || config.IsMenuTarget(name) {
+	m.openSubmenu(m.menuFrom, name)
+}
+
+func (m *OS) openSubmenu(from *ContextMenu, name string) {
+	if from == nil {
 		return
 	}
-	_, title, ok := m.UserConfig.MenuRows(name)
-	if !ok {
+	from.cancelHover()
+	m.ContextMenu = from
+	if from.depth >= menuDepthMax || !from.selectable(from.List.Cursor) || config.IsMenuTarget(name) {
 		return
 	}
+	it := from.Items[from.List.Cursor]
 	cm := *from
+	cm.parent = from
 	cm.depth++
-	cm.Title = name
-	if title != "" {
-		cm.Title = invisible.Strip(printableTitle(title))
+	cm.drawn = false
+	cm.Title, cm.Items = it.Label, it.children
+	if cm.Items == nil {
+		if m.UserConfig == nil {
+			return
+		}
+		_, title, ok := m.UserConfig.MenuRows(name)
+		if !ok {
+			return
+		}
+		if title != "" {
+			cm.Title = invisible.Strip(printableTitle(title))
+		}
+		cm.Items = m.menu(name, 0)
 	}
-	cm.Items = m.menu(name, 0)
+	if len(cm.Items) == 0 {
+		return
+	}
 	cm.ScrollFrom = 0
 	cm.home()
 	m.ContextMenu = &cm
+}
+
+// ContextMenuBack returns to the parent or dismisses the root on Escape.
+func (m *OS) ContextMenuBack(escape bool) {
+	m.ContextMenu.cancelHover()
+	if cm := m.ContextMenu; cm != nil && (cm.parent != nil || escape) {
+		m.ContextMenu = cm.parent
+	}
 }

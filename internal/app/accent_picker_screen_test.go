@@ -23,6 +23,11 @@ func openAccentPicker(t *testing.T, f *apptest.Fixture) {
 	openMenu(f, px, py)
 	box, _, rows := menuOnScreen(t, f)
 	f.Click(box.X0+4, rowLabeled(t, rows, "Accent color").y)
+	x, y, ok := f.Find("More colors...")
+	if !ok {
+		t.Fatalf("the accent menu has no color picker:\n%s", f.Text())
+	}
+	f.Click(x, y)
 	if shownHex(t, f) == "" {
 		t.Fatalf("the accent picker did not open:\n%s", f.Text())
 	}

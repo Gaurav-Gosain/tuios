@@ -187,7 +187,7 @@ func selectedLabel(t *testing.T, f *apptest.Fixture) string {
 
 // TestContextMenuClickRunsTheRowUnderThePointer: a click on a row runs that
 // row and closes the menu; one on a separator, a dimmed row or the title
-// runs nothing and leaves it open. Negative control: make contextMenuRowAt
+// runs nothing and leaves it open. Negative control: make contextMenuAt
 // return the row above the one under the pointer.
 func TestContextMenuClickRunsTheRowUnderThePointer(t *testing.T) {
 	f := menuFixture(t)
@@ -319,6 +319,12 @@ func TestContextMenuHintsMatchRegistry(t *testing.T) {
 				}
 				continue
 			}
+			if _, ok := config.MenuNameOf(it.Action); ok {
+				if !strings.HasSuffix(r.hint, "") {
+					t.Errorf("%s has no submenu arrow in %q", it.Label, r.hint)
+				}
+				r.hint = strings.TrimSpace(strings.TrimSuffix(r.hint, ""))
+			}
 			reg := f.M.KeybindRegistry
 			keys := allBoundKeys(reg, it.Action)
 			last := r.hint[strings.LastIndex(r.hint, " ")+1:]
@@ -415,7 +421,7 @@ func TestContextMenuDimsUnavailableActions(t *testing.T) {
 	f.Drag(x, y, x+4, y)
 	openMenu(f, x+2, y)
 	for _, it := range f.M.ContextMenu.Items {
-		if (it.Action == "copy_selection" || it.Action == "split_vertical") && it.Dim {
+		if (it.Action == "copy_selection" || it.Action == "split_vertical" || it.Action == "split_horizontal") && it.Dim {
 			t.Errorf("%s is dimmed with tiling on and a selection in the pane", it.Action)
 		}
 	}

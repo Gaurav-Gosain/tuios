@@ -15,6 +15,10 @@ func runContextMenuAction(action string, o *app.OS) (*app.OS, tea.Cmd) {
 		o.ClearMenuTarget()
 		return o, nil
 	}
+	if o.RunPaneMenuAction(action) {
+		o.ClearMenuTarget()
+		return o, nil
+	}
 	if cmd, ok := o.NavigatorRunMenu(action); ok {
 		o.ClearMenuTarget()
 		return o, cmd
@@ -38,11 +42,20 @@ func runContextMenuAction(action string, o *app.OS) (*app.OS, tea.Cmd) {
 }
 
 func handleContextMenuKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
-	if listKey(o, commandKey(msg), true, listPage, o.ContextMenuMove) {
+	key := commandKey(msg)
+	if listKey(o, key, true, listPage, o.ContextMenuMove) {
 		return o, nil
 	}
-	switch commandKey(msg) {
-	case "esc", "ctrl+c":
+	switch key {
+	case "esc", "left":
+		o.ContextMenuBack(key == "esc")
+	case "right":
+		action := o.ContextMenuSelectedAction()
+		if _, ok := config.MenuNameOf(action); ok {
+			return runContextMenuAction(action, o)
+		}
+		o.ClearMenuTarget()
+	case "ctrl+c":
 		o.CloseContextMenu()
 	case "shift+tab":
 		o.ContextMenuMove(-1)
@@ -53,7 +66,7 @@ func handleContextMenuKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.CloseContextMenu()
 		return runContextMenuAction(action, o)
 	default:
-		if action := o.ContextMenuKeyAction(commandKey(msg)); action != "" {
+		if action := o.ContextMenuKeyAction(key); action != "" {
 			o.CloseContextMenu()
 			return runContextMenuAction(action, o)
 		}

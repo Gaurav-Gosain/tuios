@@ -156,12 +156,3 @@ func (f *frameHits) inWhere(s hitSurface, x, y int, keep func(frameHit) bool) (f
 	}
 	return best, found
 }
-
-func (f *frameHits) rect(s hitSurface, ref int) (overlay.Rect, bool) {
-	for _, h := range f.slots[s].hits {
-		if h.ref == ref {
-			return h.rect, true
-		}
-	}
-	return overlay.Rect{}, false
-}

@@ -3,6 +3,8 @@ package input
 import (
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -35,16 +37,11 @@ var ctxMenuAnchors = []struct {
 	{"dock", 1, 39},
 }
 
-// TestContextMenuActionsAreRegistered is the guard that makes a context menu
-// row more than a string.
-//
-// Every row names an action ID and nothing else, and the input layer hands that
-// ID to the same ActionDispatcher a keybinding goes through. If a row named an
-// action nobody registered, clicking it would silently do nothing, and the only
-// way to find out would be to click it. This checks every row of every menu
-// against the dispatcher.
+// TestContextMenuActionsAreRegistered checks that the shipped rows open a
+// submenu or have an action in the registry.
 func TestContextMenuActionsAreRegistered(t *testing.T) {
 	o := ctxOS(t)
+	o.AutoTiling = true
 	dispatcher := GetDispatcher()
 
 	seen := 0
@@ -53,11 +50,21 @@ func TestContextMenuActionsAreRegistered(t *testing.T) {
 		if o.ContextMenu == nil {
 			t.Fatalf("%s: no menu opened at (%d,%d)", a.name, a.x, a.y)
 		}
-		for _, it := range o.ContextMenu.Items {
+		for i, it := range o.ContextMenu.Items {
 			if it.Sep || it.Action == "" {
 				continue
 			}
 			seen++
+			if name, ok := config.MenuNameOf(it.Action); ok {
+				root := o.ContextMenu
+				root.List.Cursor = i
+				runContextMenuAction(o.ContextMenuSelectedAction(), o)
+				if o.ContextMenu == root || o.ContextMenu == nil || len(o.ContextMenu.Items) == 0 {
+					t.Fatalf("the %s submenu did not open", name)
+				}
+				o.ContextMenuBack(false)
+				continue
+			}
 			if !dispatcher.HasAction(it.Action) {
 				t.Errorf("%s: row %q names action %q, which the dispatcher does not have; "+
 					"clicking it would do nothing", a.name, it.Label, it.Action)
@@ -71,5 +78,29 @@ func TestContextMenuActionsAreRegistered(t *testing.T) {
 	}
 	if seen == 0 {
 		t.Fatal("no menu rows were checked; the menus are empty")
+	}
+}
+
+func TestContextMenuMoveToNamedWorkspace(t *testing.T) {
+	o := ctxOS(t)
+	o.Mode = app.WindowManagementMode
+	o.AutoTiling = false
+	o.Windows[1].Workspace = 2
+	o.WorkspaceNames = map[int]string{2: "tests"}
+	o.OpenContextMenu(6, 6)
+	key := func(code rune) { handleContextMenuKey(tea.KeyPressMsg{Code: code}, o) }
+	key(tea.KeyDown)
+	key(tea.KeyDown)
+	key(tea.KeyEnter)
+	if o.ContextMenu == nil || o.ContextMenu.Title != "Move to" {
+		t.Fatal("Enter did not open Move to")
+	}
+	key(tea.KeyRight)
+	if o.ContextMenu == nil || o.Windows[0].Workspace != 1 {
+		t.Fatal("Right activated a workspace")
+	}
+	key(tea.KeyEnter)
+	if o.ContextMenu != nil || o.Windows[0].Workspace != 2 || o.CurrentWorkspace != 1 {
+		t.Fatal("Enter did not send the pane to tests")
 	}
 }

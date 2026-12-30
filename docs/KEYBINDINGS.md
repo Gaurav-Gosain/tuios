@@ -1713,7 +1713,22 @@ A mistake in an entry is a warning, and tuios ignores that entry.
 A menu is a `[menus.NAME]` table: a title and a list of rows. One menu shows
 two ways. `open_menu:NAME` on a key opens it as a which-key panel of the rows
 that have a `key` ([Menus nested under the leader](#menus-nested-under-the-leader)).
-The same action as a row of a right-click menu opens it in that menu's place.
+In a right-click menu, an arrow marks a row that opens a submenu.
+The submenu opens on the right. If space is limited, it opens on the left.
+If neither side has room, it replaces the parent menu until you go back.
+You can open up to eight levels of submenus.
+
+- Hover over the row or click it to open the submenu.
+- Press Up or Down to select a row.
+- Press Right or Enter to open a submenu.
+- Press Left or Esc to go back one level.
+- Click outside the menus to close them all.
+
+Choose **Split right** or **Split down** directly from the pane menu.
+The menu shows the key for each direction.
+**Accent color** offers common colors and the full color picker.
+**Move to** lists each occupied workspace and its pane count.
+Select **New workspace** to move the pane to the first free workspace.
 
 The target names are reserved: `pane`, `selection`, `desktop`, `dock`,
 `dock_item`, `workspace`, `session`, `repo`, `machine` and `file` are the
@@ -2058,7 +2073,7 @@ items = [
 - A key that the menu does not bind closes it, and a menu that is not sticky
   drops the key, as the other prefix menus do.
 - The which-key panel lists the keys the menu has. Menus come first, marked
-  with `›` at the right, as a right-click menu marks a row that opens a menu.
+  with `›` at the right.
 - `tuios keybinds list`, `doctor`, `unbind` and `free` read the menus as they
   read any other section, named `menus.NAME`. A config warning names a key
   that opens a menu that is not declared, a menu that nothing opens, and a

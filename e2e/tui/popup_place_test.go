@@ -89,19 +89,15 @@ func TestContextMenuOpensFromThePointerAtEveryEdge(t *testing.T) {
 	alive(t, term, "after the menu at every edge")
 }
 
-// TestSubmenuAtTheRightEdgeOpensLeftOfThePointer opens the desktop menu near
-// the right edge, where it opens to the left of the pointer, and opens a
-// submenu from it. The submenu takes its parent's place on the same anchor,
-// so it opens to the left of the pointer as well, is whole on the screen, and
-// covers no parent: the parent's rows are gone. A submenu shifted along the
-// edge until it fits (as bloom places one, over its own parent) would have
-// its right edge at the screen's edge, four columns right of the pointer.
-// The frames are saved under artifactDir.
-//
-// It pins today's behaviour, which it does not change: the submenu replaced
-// its parent in place before overlay.Place, and the flip was already there.
+// TestSubmenuAtTheRightEdgeOpensLeftOfThePointer checks a desktop submenu
+// beside its parent and in place when the two menus cannot fit side by side.
 func TestSubmenuAtTheRightEdgeOpensLeftOfThePointer(t *testing.T) {
-	const cols, rows = 80, 30
+	t.Run("beside", func(t *testing.T) { checkRightEdgeSubmenu(t, 80, true) })
+	t.Run("in_place", func(t *testing.T) { checkRightEdgeSubmenu(t, 50, false) })
+}
+
+func checkRightEdgeSubmenu(t *testing.T, cols int, beside bool) {
+	const rows = 30
 	base := t.TempDir()
 	writeConfig(t, base, `[menus.desktop]
 add = [{ menu = "tools" }]
@@ -133,24 +129,41 @@ items = ["new_window", "toggle_tiling"]
 
 	toolsX, toolsY, _ := dockCellFind(s, "My tools")
 	leftClick(t, term, toolsX+2, toolsY)
-	waitMenu(t, term, "submenu", "My tools", "New window")
+	waitMenu(t, term, "submenu", "My tools", "New window", "Toggle tiling mode")
 	if err := term.WaitStable(uiTimeout); err != nil {
 		t.Fatalf("the screen never settled: %v", err)
 	}
 	saveArtifact(t, term, art, "submenu")
 	s = term.Screen()
-	if screenHas(s, "Command palette") {
-		t.Errorf("the parent menu is still drawn under the submenu\n%s", term.Snapshot())
-	}
 	assertNoLineOverflow(t, s, cols, "submenu")
-	sx0, sy0, sx1, _, ok := panelBox(s, "Toggle tiling")
-	if !ok {
-		t.Fatalf("no submenu box around Toggle tiling\n%s", term.Snapshot())
+	if beside {
+		nx, ny, found := dockCellFind(s, "New window")
+		tx, ty, toggle := dockCellFind(s, "Toggle tiling mode")
+		if !found || !toggle || nx+len("New window") > x0 || tx+len("Toggle tiling mode") > x0 || ny != toolsY || ty != ny+1 {
+			t.Fatalf("the submenu did not open to the left at the selected row\n%s", term.Snapshot())
+		}
+		if !screenHas(s, "Desktop", "Command palette") {
+			t.Fatalf("the parent menu disappeared\n%s", term.Snapshot())
+		}
+	} else {
+		if screenHas(s, "Command palette") {
+			t.Fatalf("the parent menu is still drawn under the submenu\n%s", term.Snapshot())
+		}
+		sx0, sy0, sx1, _, ok := panelBox(s, "Toggle tiling mode")
+		if !ok || sx1-1 != px || sy0 != py {
+			t.Fatalf("the submenu is at %d..%d from row %d, want its last column on the pointer column %d and its top on row %d\n%s",
+				sx0, sx1-1, sy0, px, py, term.Snapshot())
+		}
 	}
-	if sx1-1 != px || sy0 != py {
-		t.Errorf("the submenu is at %d..%d from row %d, want its last column on the pointer column %d and its top on row %d\n%s",
-			sx0, sx1-1, sy0, px, py, term.Snapshot())
+	if err := term.SendKeys(tuitest.Left); err != nil {
+		t.Fatal(err)
 	}
+	waitMenuGone(t, term, "Toggle tiling mode", "after Left")
+	waitMenu(t, term, "parent", "Command palette", "My tools")
+	if x, y, ok := dockCellFind(term.Screen(), "My tools"); !ok || x != toolsX || y != toolsY {
+		t.Fatalf("Left moved the parent row\n%s", term.Snapshot())
+	}
+	saveArtifact(t, term, art, "back")
 	alive(t, term, "after the submenu at the right edge")
 }
 

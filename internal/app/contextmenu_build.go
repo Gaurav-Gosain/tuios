@@ -12,6 +12,9 @@ const (
 	glyphCopy     = ""
 	glyphPaste    = ""
 	glyphNew      = ""
+	glyphMove     = ""
+	glyphSubmenu  = ""
+	glyphSwatch   = ""
 	glyphRename   = ""
 	glyphClose    = ""
 	glyphMinimize = ""
@@ -212,10 +215,10 @@ func (m *OS) paneMenu(windowIndex int) (string, []ContextMenuItem) {
 
 	return contextMenuWindowName(m, windowIndex, "Pane"), m.menu("pane",
 		is(win.HasSelection(), mfSelection)|
-			is(m.Mode == TerminalMode && m.ClipboardReadUnsupportedReason() == "", mfCanPaste)|
+			is(m.Mode == TerminalMode && !win.CopyModeVisible() && m.ClipboardReadUnsupportedReason() == "", mfCanPaste)|
 			is(m.AutoTiling, mfCanSplit)|
 			is(isScratch(win), mfScratch)|
-			is(m.SidebarActive(), mfSidebar))
+			is(win != nil && win.ID != "", mfCanAccent))
 }
 
 func (m *OS) dockItemMenu(windowIndex int) (string, []ContextMenuItem) {

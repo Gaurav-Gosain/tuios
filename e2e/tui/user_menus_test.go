@@ -110,7 +110,7 @@ toggle_zoom = ["z"]
 	_, zoomY, _ := dockCellFind(s, "Zoom")
 	_, keepY, _ := dockCellFind(s, "Keep this folder")
 	toolsX, toolsY, _ := dockCellFind(s, "My tools")
-	if line := s.Line(toolsY); strings.Contains(line, "My tools >") || !strings.Contains(line[strings.Index(line, "My tools"):], "\u203a") {
+	if line := s.Line(toolsY); strings.Contains(line, "My tools >") || !strings.Contains(line[strings.Index(line, "My tools"):], "\uf054") {
 		t.Errorf("ASSERTION: the submenu row is not marked with the chevron in the right column: %q", line)
 	}
 	_, minY, _ := dockCellFind(s, "Minimize")
@@ -122,11 +122,14 @@ toggle_zoom = ["z"]
 	waitMenu(t, term, "submenu", "My tools", "Save the pane name", "New window")
 	s = term.Screen()
 	fmt.Fprintf(&log, "== submenu\n%s\n", s.Text())
-	if strings.Contains(s.Text(), "Keep this folder") {
-		t.Errorf("ASSERTION: the pane menu is still up under the submenu:\n%s", s.Text())
+	if !strings.Contains(s.Text(), "Keep this folder") {
+		t.Errorf("ASSERTION: the pane menu disappeared:\n%s", s.Text())
 	}
 
 	saveX, saveY, _ := dockCellFind(s, "Save the pane name")
+	if saveX <= toolsX || saveY != toolsY {
+		t.Fatalf("the submenu is not beside My tools\n%s", s.Text())
+	}
 	leftClick(t, term, saveX+2, saveY)
 	got := waitForFileText(t, out, func(s string) bool { return s != "" }, "the submenu row never ran its action")
 	fmt.Fprintf(&log, "== %s\n%s\n", out, got)
@@ -156,7 +159,7 @@ toggle_zoom = ["z"]
 	leftClick(t, term, oldX+2, oldY)
 	waitMenu(t, term, "old spelling submenu", "Old spelling", "Toggle pane zoom")
 	fmt.Fprintf(&log, "== old spelling\n%s\n", term.Screen().Text())
-	if strings.Contains(term.Screen().Text(), "Keep this folder") {
+	if !strings.Contains(term.Screen().Text(), "Keep this folder") {
 		t.Errorf("ASSERTION: the old spelling did not open as a submenu:\n%s", term.Screen().Text())
 	}
 	alive(t, term, "after running a submenu row")

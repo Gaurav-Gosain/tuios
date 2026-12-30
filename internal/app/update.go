@@ -1423,6 +1423,9 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		}
 		return m, nil
 
+	case *menuHover:
+		return m, m.applyMenuHover(msg)
+
 	case AutoScrollTickMsg:
 		if m.ShowInbox && m.cockpitAutoScroll() {
 			return m, autoScrollTick()

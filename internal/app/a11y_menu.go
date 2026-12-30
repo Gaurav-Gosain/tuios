@@ -27,14 +27,14 @@ func a11yMenuNode(id string, role a11y.Role, name string, focused bool) a11y.Nod
 
 func (m *OS) a11yContextMenu(cm *ContextMenu) a11y.Node {
 	name := a11yWords(cm.menuTitle())
-	if i := cm.WindowIndex; cm.Target == CtxTargetPane && i >= 0 && i < len(m.Windows) {
+	if i := cm.WindowIndex; cm.parent == nil && cm.Target == CtxTargetPane && i >= 0 && i < len(m.Windows) {
 		name, _ = m.a11yPaneName(m.Windows[i])
 	}
 	if name == "" {
 		name = "Actions"
 	}
 	menu := a11yMenuNode("menu:"+cm.Title, a11y.RoleMenu, name, !cm.selectable(cm.List.Cursor))
-	if r, ok := m.hits.rect(hitMenu, -1); ok && cm.drawn {
+	if r, ok := m.menuRect(-1); ok && cm.drawn {
 		menu.Rect = a11y.Rect{X: r.X0, Y: r.Y0, W: r.X1 - r.X0, H: r.Y1 - r.Y0}
 	}
 	for i, it := range cm.Items {
@@ -50,7 +50,9 @@ func (m *OS) a11yContextMenu(cm *ContextMenu) a11y.Node {
 		if it.Dim {
 			row.States &^= a11y.States(0).With(a11y.Enabled, a11y.Sensitive, a11y.Focusable)
 		}
-		if it.Hint != "" {
+		if it.detail != "" {
+			row.Desc = it.detail
+		} else if it.Hint != "" {
 			row.Desc = "shortcut " + it.Hint
 		}
 		if r, ok := m.ContextMenuRowRect(i); ok {

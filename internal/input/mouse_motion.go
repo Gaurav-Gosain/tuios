@@ -42,8 +42,7 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	}
 
 	if o.ContextMenuActive() {
-		o.ContextMenuHover(mouse.X, mouse.Y)
-		return o, nil
+		return o, o.ContextMenuHover(mouse.X, mouse.Y)
 	}
 	if o.PathPickerOpen() {
 		o.PathPickerHover(mouse.X, mouse.Y)

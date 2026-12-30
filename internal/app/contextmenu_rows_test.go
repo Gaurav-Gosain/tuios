@@ -9,6 +9,7 @@ import (
 func legacyPane(m *OS, f menuFact) []ContextMenuItem {
 	closeItem := m.item(glyphClose, "Close pane", "close_window", false)
 	closeItem.Warn = true
+	picker := m.item(glyphColor, "Accent color", "set_accent", !f.has(mfCanAccent))
 	return []ContextMenuItem{
 		m.item(glyphCopy, "Copy selection", "copy_selection", !f.has(mfSelection)),
 		m.item(glyphPaste, "Paste", "paste_clipboard", !f.has(mfCanPaste)),
@@ -17,7 +18,8 @@ func legacyPane(m *OS, f menuFact) []ContextMenuItem {
 		m.item(glyphSplitH, "Split down", "split_horizontal", !f.has(mfCanSplit)),
 		separator(),
 		m.item(glyphRename, "Rename", "rename_window", false),
-		m.item(glyphColor, "Accent color", "set_accent", !f.has(mfSidebar)),
+		{Icon: glyphColor, Label: "Accent color", Action: "open_menu:accent", Dim: picker.Dim, children: m.accentMenuItems(picker)},
+		{Icon: glyphMove, Label: "Move to", Action: "open_menu:move_to", Dim: f.has(mfScratch), children: m.moveMenuItems()},
 		m.item(glyphZoom, "Zoom", "toggle_zoom", false),
 		m.item(glyphCamera, "Screenshot this window", "screenshot_window", false),
 		m.item(glyphMinimize, "Minimize", "minimize_window", f.has(mfScratch)),
@@ -173,7 +175,7 @@ func legacyFile(m *OS, f menuFact) []ContextMenuItem {
 }
 
 var menuFactFlags = map[string][]menuFact{
-	"pane":      {mfSelection, mfCanPaste, mfCanSplit, mfScratch, mfSidebar},
+	"pane":      {mfSelection, mfCanPaste, mfCanSplit, mfScratch, mfCanAccent},
 	"selection": nil,
 	"desktop":   nil,
 	"dock":      {mfMinimized},
