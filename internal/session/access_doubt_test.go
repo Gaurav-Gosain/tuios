@@ -14,7 +14,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
-func startedInAPane(d *Daemon) { d.scopeOfPeer = func(int) bool { return true } }
+func startedInAPane(d *Daemon) {
+	inPane := func(int) bool { return true }
+	d.scopeOfPeer.Store(&inPane)
+}
 
 func startDoubtingDaemon(t *testing.T) (*Daemon, string) {
 	t.Helper()

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
@@ -23,10 +24,19 @@ const (
 	maxBrief     = 256
 )
 
-var (
-	setupWait = 10 * time.Second
-	briefWait = 250 * time.Millisecond
+const (
+	defaultSetupWait = 10 * time.Second
+	briefWait        = 250 * time.Millisecond
 )
+
+var setupWaitOverride atomic.Int64
+
+func setupWait() time.Duration {
+	if d := setupWaitOverride.Load(); d > 0 {
+		return time.Duration(d)
+	}
+	return defaultSetupWait
+}
 
 // Display is the far end: a loopback X display whose connections go to the
 // hub.
@@ -75,7 +85,7 @@ func ListenOn(number int, listeners []net.Listener, authPath string, cookie []by
 		return nil, err
 	}
 	for _, l := range d.listeners {
-		deferSilent(l, max(1, int(setupWait.Seconds())))
+		deferSilent(l, max(1, int(setupWait().Seconds())))
 		d.wg.Go(func() { d.accept(l) })
 	}
 	return d, nil
@@ -151,7 +161,7 @@ func (d *Display) accept(l net.Listener) {
 			continue
 		}
 		pause = 0
-		room, wait := d.silent, setupWait
+		room, wait := d.silent, setupWait()
 		select {
 		case d.silent <- struct{}{}:
 		default:

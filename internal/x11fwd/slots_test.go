@@ -68,9 +68,8 @@ func TestIdleConnectionsLeaveRoomForAnXProgram(t *testing.T) {
 // TestASilentConnectionIsClosed: both ends close a connection that sends no
 // setup request.
 func TestASilentConnectionIsClosed(t *testing.T) {
-	was := setupWait
-	setupWait = 100 * time.Millisecond
-	t.Cleanup(func() { setupWait = was })
+	setupWaitOverride.Store(int64(100 * time.Millisecond))
+	t.Cleanup(func() { setupWaitOverride.Store(0) })
 	h := testHub(t, startFakeX(t), nil)
 	c, err := net.Dial("tcp4", listenToHub(t, h))
 	if err != nil {

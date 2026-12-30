@@ -153,7 +153,7 @@ func untrustedCookie(display, xauthority string) ([]byte, error) {
 // time. A wrong cookie gets a failed setup reply and the stream ends.
 func (h *Hub) Serve(stream io.ReadWriteCloser) {
 	defer func() { _ = stream.Close() }()
-	late := time.AfterFunc(setupWait, func() { _ = stream.Close() })
+	late := time.AfterFunc(setupWait(), func() { _ = stream.Close() })
 	req, err := readSetup(stream)
 	if !late.Stop() || err != nil {
 		return

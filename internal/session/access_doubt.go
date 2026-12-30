@@ -20,8 +20,8 @@ func (d *Daemon) mayBePane(cs *connState) bool {
 	if d.peerChanged(cs) {
 		return true
 	}
-	if d.scopeOfPeer != nil {
-		return d.scopeOfPeer(cs.peerPID)
+	if inPane := d.scopeOfPeer.Load(); inPane != nil {
+		return (*inPane)(cs.peerPID)
 	}
 	return panescope.MayHold(cs.peerPID)
 }
