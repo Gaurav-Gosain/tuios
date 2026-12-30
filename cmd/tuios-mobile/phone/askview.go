@@ -735,6 +735,17 @@ func (q *asked) reply(leave func()) {
 			}, func() { q.send(to, d, leave) })
 			box := in.Size()
 			ui.Watch(func() float32 { return box.Get().Width }, func(w, _ float32) { width.Set(w) })
+			if kind == replyAnswer {
+				v := a.askOf(r)
+				ui.Watch(func() bool { a.on(); return a.focusAsk == v }, func(write, _ bool) {
+					if write {
+						a.focusAsk = nil
+						if v.prompt != nil && len(v.prompt.Options) == 0 && !a.away.Peek() {
+							in.Focus()
+						}
+					}
+				})
+			}
 			if q.toWrite {
 				q.toWrite = false
 				in.Focus()

@@ -272,6 +272,9 @@ func (a *App) talkWords(t *talk) (string, lamp) {
 	case l == lampErr:
 		return say("Stopped"), l
 	case l == lampNeed:
+		if a.lay.Get().Width < appui.Expanded {
+			return say("Needs you"), l
+		}
 		return say("Waiting for you"), l
 	case row.Agent.QuietSince != 0 && a.quietNote(row) != "":
 		return say(a.quietNote(row)), l
@@ -319,7 +322,13 @@ func (a *App) talkHead(t *talk) {
 	})
 	bars := t.bars
 	round := s.Of(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center))
-	head := row(s.NoShrink(true), s.Gap(4), s.PaddingX(8), s.MinHeight(64))
+	gap := func() float32 {
+		if a.lay.Get().Width < appui.Expanded {
+			return 0
+		}
+		return 4
+	}
+	head := row(s.NoShrink(true), s.Gap(gap), s.PaddingX(func() float32 { return 4 + gap() }), s.MinHeight(64))
 	tallOf(head, bars.name)
 	head.Children(func() {
 		ui.Show(func() bool { return a.goesBack() }, func() {
@@ -340,6 +349,9 @@ func (a *App) talkHead(t *talk) {
 		})
 		terminal := func() { a.showTerminal(r) }
 		there := func() bool { a.on(); return !a.gone(r) }
+		ui.Show(func() bool { return t.page().Width >= 384 && a.scale() < largeText && there() }, func() {
+			tap("Review changes", a.over(r, routeReview)).Style(round).Children(func() { Icon("file-pen", 21, tone.Text2) })
+		})
 		ui.Show(func() bool { return there() && a.lay.Get().Width >= appui.Expanded }, func() {
 			tap("Terminal", terminal).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.MinHeight(48), s.Radius(24), s.PaddingX(14), s.Gap(9)).Children(func() {
 				Icon("terminal", 19, tone.Text2)

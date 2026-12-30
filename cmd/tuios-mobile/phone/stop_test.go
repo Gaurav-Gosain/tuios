@@ -160,16 +160,23 @@ func TestStopSaysThatItIsOnItsWay(t *testing.T) {
 		return out
 	}
 	was := face()
+	start := r.Now()
 	r.tap("Stop")
-	r.until("the key", func() bool { return k.all() != "" })
+	const notice = "billing-split still works. Press Stop again, or open its terminal."
+	at := func(d time.Duration) { r.Advance(d - r.Now().Sub(start)) }
+	at(9 * time.Second)
+	r.hides(notice)
 	if !r.named("Stopping") || slices.Equal(face(), was) {
 		t.Error("the button looks as before the press")
 	}
-	r.Advance(11 * time.Second)
-	r.shows("billing-split still works. Press Stop again, or open its terminal.")
+	at(11 * time.Second)
+	r.sees(notice)
 	if !r.named("Stop") {
 		t.Error("Stop does not come back")
 	}
+	at(15 * time.Second)
+	r.hides(notice)
+	r.until("the key", func() bool { return k.all() != "" })
 }
 
 // TestNoStopForAnotherAgent: another agent takes the pane before the key. It

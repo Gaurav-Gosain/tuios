@@ -35,6 +35,7 @@ type asking struct {
 	askCover  *ui.Signal[trayLift]
 	writing   *ui.Signal[bool]
 	replying  *ui.Signal[bool]
+	focusAsk  *askView
 	saysWhy   string
 	rescued   map[string]rescue
 	first     *ui.Memo[string]

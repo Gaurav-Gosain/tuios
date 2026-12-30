@@ -172,7 +172,6 @@ func (a *App) messageBox(t *talk) {
 		delete(a.draftTo, draft)
 		draft.Set("")
 		a.flushDrafts(draftSettle)
-		a.toLatest(t)
 	}
 	hint := func() string {
 		a.on()
@@ -203,7 +202,7 @@ func (a *App) messageBox(t *talk) {
 	a.attachedRows(t, x)
 	column(s.NoShrink(true), s.MarginTop(8), s.Radius(24), raisedStyle).Children(func() {
 		ui.Show(func() bool { return t.asking.Get() && some() }, func() {
-			txt(func() string { a.on(); return "To " + a.nameAt(r) }, font.Small, tone.Accent).
+			txt(func() string { a.on(); return "To " + a.nameAt(r) + " on " + r.Machine }, font.Small, tone.Accent).
 				Style(s.SingleLine(true), s.Padding(12, 16, 0, 16), s.FontWeight(500)).TruncateMiddle()
 		})
 		ui.Show(func() bool { a.on(); return len(x.pics)+len(x.files) > 0 }, func() {
@@ -298,6 +297,21 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 			}
 		})
 		ui.Show(stacked, func() { add(); ui.Box().Style(s.Grow(1)) })
+		if a.Hooks.Pick != nil {
+			ui.Show(func() bool {
+				width := t.page().Width
+				if a.wide() && a.Hooks.Dictate != nil {
+					width -= 52
+				}
+				return width >= 390 && a.scale() < largeText && some() && len(x.pics) == 0
+			}, func() {
+				roundIcon("image", "Add photos", func() {
+					if x.busy == "" {
+						a.addPhotos(a.plusOf(t.r))
+					}
+				}).KeepFocus().Disabled(func() bool { a.on(); return x.busy != "" })
+			})
+		}
 		if a.Hooks.Dictate != nil {
 			ui.Show(func() bool { return stacked() || a.wide() || !some() }, func() {
 				roundIcon("mic", "Speak", func() { a.speakTo(t.r) }).Disabled(func() bool { a.on(); return x.busy != "" })

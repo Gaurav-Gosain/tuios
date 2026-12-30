@@ -624,7 +624,16 @@ func (a *App) cardAnswers(q *asked, main func() bool, still ui.Reader[bool], ope
 				q.read.allow = button(label("once", p.first), k, answer("once", p.mark)).Disabled(off).Style(wide(p.first))
 				return
 			}
-			button(p.first, k, open).Style(wide(p.first))
+			button(p.first, k, func() {
+				r := ui.Untrack(q.row)
+				if !r.ok || !asksInPane(r.Item) || !isChoice(r.Item) {
+					open()
+					return
+				}
+				v := a.askOf(r.Row)
+				open()
+				a.change(func() { a.focusAsk = v })
+			}).Style(wide(p.first))
 		}
 		act := lookPlain
 		if p.main {

@@ -87,6 +87,7 @@ func (a *App) peekTop() (Route, bool) {
 
 func (a *App) beginNavigation() uint64 {
 	turn := a.navSeq.Add(1)
+	a.focusAsk = nil
 	if a.wantAsk != nil {
 		a.change(func() { a.wantAsk = nil })
 	}
