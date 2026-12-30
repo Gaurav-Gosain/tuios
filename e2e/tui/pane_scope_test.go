@@ -207,27 +207,17 @@ func TestOOMKillerTakesAPaneBeforeTheDaemon(t *testing.T) {
 	if shell == 0 {
 		t.Fatalf("the pane has no pid: %v", panePIDs(t, base, sess))
 	}
-	var child int
+	var child, orphan int
+	waitUntil(t, "the pane's programs run", uiTimeout, func() (bool, string) {
+		raw, _ := os.ReadFile(filepath.Join(base, "orphan"))
+		kids, _ := os.ReadFile(fmt.Sprintf("/proc/%d/task/%d/children", shell, shell))
+		orphan, _ = strconv.Atoi(strings.TrimSpace(string(raw)))
+		child, _ = strconv.Atoi(strings.TrimSpace(string(kids)))
+		comm, _ := os.ReadFile(fmt.Sprintf("/proc/%d/comm", child))
+		started := strings.HasSuffix(string(raw), "\n") && orphan > 0 && string(comm) == "sleep\n"
+		return started, fmt.Sprintf("background program %q, children of the shell %q, the child runs %q", raw, kids, comm)
+	})
 	deadline := time.Now().Add(uiTimeout)
-	for {
-		raw, _ := os.ReadFile(fmt.Sprintf("/proc/%d/task/%d/children", shell, shell))
-		if n, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
-			child = n
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the pane's shell %d never started its child: %q", shell, raw)
-		}
-		pause(t, "poll again until the state it waits for shows", 50*time.Millisecond)
-	}
-	raw, err := os.ReadFile(filepath.Join(base, "orphan"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	orphan, err := strconv.Atoi(strings.TrimSpace(string(raw)))
-	if err != nil {
-		t.Fatal(err)
-	}
 	for {
 		if _, err := os.Stat(hook); err == nil {
 			break
@@ -244,7 +234,7 @@ func TestOOMKillerTakesAPaneBeforeTheDaemon(t *testing.T) {
 			t.Fatalf("ASSERTION: the daemon's score is %d, and the kernel lets it go lower", own)
 		}
 	}
-	raw, err = os.ReadFile(hook)
+	raw, err := os.ReadFile(hook)
 	if err != nil {
 		t.Fatal(err)
 	}
