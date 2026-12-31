@@ -362,7 +362,12 @@ func JoinFileKey(segs ...string) string {
 func editAt(v reflect.Value, segs []string, path string, fn func(reflect.Value) error) error {
 	for v.Kind() == reflect.Pointer {
 		if v.IsNil() {
-			v.Set(reflect.New(v.Type().Elem()))
+			next := reflect.New(v.Type().Elem())
+			if err := editAt(next.Elem(), segs, path, fn); err != nil {
+				return err
+			}
+			v.Set(next)
+			return nil
 		}
 		v = v.Elem()
 	}
