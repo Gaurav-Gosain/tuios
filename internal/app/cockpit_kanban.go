@@ -44,8 +44,8 @@ type kbDrag struct {
 }
 
 type kbNewCard struct {
-	session, stage string
-	ed             *composer.Model
+	session, stage, host string
+	ed                   *composer.Model
 }
 
 type kbPlace struct {
@@ -260,7 +260,7 @@ func (m *OS) kanbanNewCard() tea.Cmd {
 		}
 	}
 	ed := newLineEditor(200, "Type the title. Press enter to add the card.")
-	ck.kb.add = &kbNewCard{session: sess, stage: stage, ed: ed}
+	ck.kb.add = &kbNewCard{session: sess, stage: stage, host: m.AttachedHost, ed: ed}
 	m.kanbanFocusColumn(slices.Index(session.TaskStages, stage))
 	m.cockpitTouch()
 	return nil
@@ -303,6 +303,10 @@ func (m *OS) CockpitNewCardPaste(text string) {
 func (m *OS) kanbanAddSend() tea.Cmd {
 	ck := &m.Inbox.ck
 	a := ck.kb.add
+	if a.host != m.AttachedHost {
+		m.ShowNotification("The machine changed. Return to the original machine or press Esc to cancel.", "warning", m.Settings.NotificationDuration)
+		return nil
+	}
 	nonce, signed := m.signedNonce()
 	if !signed {
 		return nil
