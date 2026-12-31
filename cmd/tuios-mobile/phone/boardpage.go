@@ -734,20 +734,28 @@ func (a *App) taskCard(v cardView) {
 				Icon("ellipsis", 20, tone.Text2)
 			})
 		}
+		short := func() bool { return v.col == appui.ColReview && !a.wide() && a.scale() >= hugeText }
+		if v.col == appui.ColReview && !v.locked && !v.moving && !v.saving {
+			ui.Show(func() bool { return !a.wide() }, func() {
+				column(s.Padding(0, taskInset, 12, taskInset)).Children(func() {
+					button("Finish", lookPlain, func() { a.moveCard(v.key, appui.ColDone) }).Label("Finish: " + v.title).Style(s.When(short, s.PaddingY(4)))
+				})
+			})
+		}
 		if v.work != workNone {
 			column(s.Padding(0, taskInset, taskInset, taskInset)).Children(func() {
 				look := lookPlain
 				if v.work == workAnswer {
 					look = lookMain
 				}
-				button(v.work.String(), look, func() { a.cardWork(v) }).Label(v.work.String() + ": " + v.title).Style(s.PaddingX(4))
+				button(v.work.String(), look, func() { a.cardWork(v) }).Label(v.work.String()+": "+v.title).Style(s.PaddingX(4), s.When(short, s.PaddingY(4)))
 			})
 		}
 	})
 }
 
 func (a *App) taskFace(v cardView) {
-	compact := func() bool { return !a.wide() && a.scale() >= hugeText && v.locked }
+	compact := func() bool { return !a.wide() && a.scale() >= hugeText && (v.locked || v.col == appui.ColReview) }
 	column(s.Padding(taskInset), s.Gap(4), s.When(compact, s.Padding(8, 12))).Children(func() {
 		column(s.PaddingRight(32), s.Gap(4)).Children(func() {
 			txt(v.title, font.Name, tone.Text).Style(s.MaxLines(4), s.When(compact, s.MaxLines(2)))
@@ -774,7 +782,7 @@ func (a *App) taskFace(v cardView) {
 			if v.work == workAnswer {
 				lines = 6
 			}
-			ui.Show(func() bool { return !compact() || v.work != workAnswer }, func() {
+			ui.Show(func() bool { return !compact() || v.work != workAnswer && v.col != appui.ColReview }, func() {
 				txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(lines), s.PaddingTop(4), s.When(compact, s.MaxLines(1)))
 			})
 		}
