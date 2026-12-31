@@ -75,7 +75,7 @@ func (m *OS) kbPreviewWidth(w int) int {
 }
 
 func (m *OS) kbPreviewShown() bool {
-	if !m.Inbox.ck.kb.pv.open || !m.kanbanOn() || !m.kanbanDrawable() {
+	if m.CockpitNewCardOpen() || !m.Inbox.ck.kb.pv.open || !m.kanbanOn() || !m.kanbanDrawable() {
 		return false
 	}
 	_, _, ok := m.cockpitCard()
