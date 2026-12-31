@@ -4,6 +4,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
 const keyFrameWait = 8 * time.Millisecond
@@ -23,13 +25,14 @@ func (m *OS) KeyWentToPane() {
 	if w == nil {
 		return
 	}
+	fr.replyPane, fr.replyFrames = w.ID, terminal.ReplyReads
 	fr.replyUntil = time.Now().Add(answerWindow)
 	w.ExpectReply(fr.replyUntil)
 }
 
 func (m *OS) replyPending() bool {
 	w := m.GetFocusedWindow()
-	return w != nil && w.HasNewOutput.Load()
+	return w != nil && w.ID == m.frameRate.replyPane && w.HasNewOutput.Load()
 }
 
 func (m *OS) handleKeyFrameDue() tea.Cmd {

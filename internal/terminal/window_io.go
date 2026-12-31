@@ -93,7 +93,7 @@ func (w *Window) noteWrite(graphics bool) {
 	}
 	w.writesNoted.Add(1)
 	if r := w.reply.Load(); r != nil {
-		if time.Now().Before(r.until) && r.reads.Add(1) <= 4 {
+		if time.Now().Before(r.until) && r.reads.Add(1) <= ReplyReads {
 			if !graphics && w.queuedBytes.Load() == 0 {
 				w.signalOutput()
 				return
@@ -387,6 +387,9 @@ func (w *Window) ChargeRenderCost(d time.Duration) {
 	}
 	w.renderCostNanos.Store(int64(d))
 }
+
+// ReplyReads is how many reads after a key may each ask for a frame at once.
+const ReplyReads = 4
 
 type replyWindow struct {
 	until time.Time
