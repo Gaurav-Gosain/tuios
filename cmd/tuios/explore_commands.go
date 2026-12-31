@@ -387,9 +387,9 @@ tab to show one scope. Press q or esc to leave it.`,
   tuios keybinds browse spotlight`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(_ *cobra.Command, args []string) error {
-			cfg, err := config.LoadUserConfig()
+			cfg, err := readKeybindConfig()
 			if err != nil {
-				cfg = config.DefaultConfig()
+				return err
 			}
 			c := keybindsExplorer(keybindRows(cfg))
 			c.Query = strings.Join(args, " ")

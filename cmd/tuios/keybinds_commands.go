@@ -164,11 +164,9 @@ func newKeybindsCheatSheetCommand() *cobra.Command {
 }
 
 func listKeybindings(asJSON bool) error {
-	userConfig, err := config.LoadUserConfig()
+	userConfig, err := readKeybindConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error loading config: %v\n", err)
-		fmt.Fprintln(os.Stderr, "Using default keybindings...")
-		userConfig = config.DefaultConfig()
+		return err
 	}
 	rows := keybindRows(userConfig)
 	if asJSON {
@@ -270,7 +268,7 @@ func keybindTableRows(rows []keybindRow) [][]string {
 }
 
 func listCustomKeybindings() error {
-	userConfig, err := config.LoadUserConfig()
+	userConfig, err := readKeybindConfig()
 	if err != nil {
 		return errfmt.Errorf("error loading config: %w", err)
 	}
@@ -356,24 +354,22 @@ func formatActionName(action string) string {
 	return strings.ReplaceAll(action, "_", " ")
 }
 
+func readKeybindConfig() (*config.UserConfig, error) {
+	cfg, err := config.LoadExistingUserConfig()
+	if err != nil {
+		return nil, errfmt.Errorf("cannot read the keybindings: %w. Check the config file", err)
+	}
+	if cfg == nil {
+		return config.ParseUserConfig(nil)
+	}
+	return cfg, nil
+}
+
 func loadKeybindConfig() *config.UserConfig {
-	path, err := config.GetConfigPath()
+	cfg, err := readKeybindConfig()
 	if err != nil {
 		return config.DefaultConfig()
 	}
-	lc, err := config.LoadLayered(path)
-	if err != nil {
-		return config.DefaultConfig()
-	}
-	data, err := lc.Bytes()
-	if err != nil {
-		return config.DefaultConfig()
-	}
-	cfg, err := config.ParseUserConfig(data)
-	if err != nil {
-		return config.DefaultConfig()
-	}
-	config.DropUnreadableKeys(cfg, lc)
 	return cfg
 }
 
