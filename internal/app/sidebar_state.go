@@ -467,3 +467,13 @@ func orderByKey[T any](items []T, key func(T) string, order []string) []T {
 	}
 	return out
 }
+
+func (m *OS) noticeSeen(key string) bool { return m.noticesSeen[key] }
+
+func (m *OS) markNoticeSeen(key string) {
+	if m.noticesSeen == nil {
+		m.noticesSeen = map[string]bool{}
+	}
+	m.noticesSeen[key] = true
+	m.saveSidebarState()
+}

@@ -76,16 +76,6 @@ func (m *OS) checkProjectNotice(dir string) {
 	}
 }
 
-func (m *OS) noticeSeen(key string) bool { return m.noticesSeen[key] }
-
-func (m *OS) markNoticeSeen(key string) {
-	if m.noticesSeen == nil {
-		m.noticesSeen = map[string]bool{}
-	}
-	m.noticesSeen[key] = true
-	m.saveSidebarState()
-}
-
 // ProjectNoticeOpen reports whether the project notice card is up.
 func (m *OS) ProjectNoticeOpen() bool { return m.projectNotice.open }
 

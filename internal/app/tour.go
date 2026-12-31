@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"image"
 	"os"
 	"slices"
@@ -163,7 +164,7 @@ func (m *OS) startTour(id string) (tea.Cmd, error) {
 	view := kit.Tour{ID: hit.Key("tour"), Name: "tour"}
 	switch {
 	case def == nil:
-		return nil, errors.New("There is no tour with the name " + id + ". Run tuios tour for a list.")
+		return nil, errors.New(fmt.Sprintf(tourUnknown, id))
 	case !view.Fits(m.GetRenderWidth(), m.GetRenderHeight()):
 		return nil, errors.New(tourTooSmall)
 	case !m.tourIf(def.Needs):
@@ -828,7 +829,9 @@ func (m *OS) tourUpkeep() {
 // TourKey starts the tour of the Files page and of the review.
 const TourKey = "?"
 
-const tourHint = "show me around"
+const tourHint = "tour"
+
+const tourUnknown = "There is no tour with the name %s. Run tuios tour for a list."
 
 // TourHere is the id of the tour of the page under the help, or of the section
 // the help shows. It is empty when that has no tour.

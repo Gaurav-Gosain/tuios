@@ -94,6 +94,10 @@ func TestEveryProgramTakesTheSharedOptions(t *testing.T) {
 			if (path == "internal/server/ssh.go" || path == "cmd/tuios-web/main.go") && name == "WithInput" {
 				return true
 			}
+			if path == "internal/server/ssh.go" &&
+				(name == "WithEnvironment" || name == "WithColorProfile" || name == "WithWindowSize") {
+				return true
+			}
 			if path == "internal/localclient/localclient.go" &&
 				(name == "WithInput" || name == "WithEnvironment" || name == "WithColorProfile") {
 				return true

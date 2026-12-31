@@ -204,7 +204,7 @@
   11-88 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   89-91 w1 fg=#5f7562 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-25|             / search   ←→ section   ↑↓ scroll   t show me around   ? close  1-14 of 23  nt
+25|             / search   ←→ section   ↑↓ scroll   t tour   ? close            1-14 of 23  nt
   0-10 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   11-12 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
   13-13 w1 fg=#89b3fa bg=#29293d ul=- a=0 u=0 link=""
@@ -214,9 +214,9 @@
   37-38 w1 fg=#89b3fa bg=#29293d ul=- a=0 u=0 link=""
   39-48 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
   49-49 w1 fg=#89b3fa bg=#29293d ul=- a=0 u=0 link=""
-  50-67 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
-  68-68 w1 fg=#89b3fa bg=#29293d ul=- a=0 u=0 link=""
-  69-88 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
+  50-57 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
+  58-58 w1 fg=#89b3fa bg=#29293d ul=- a=0 u=0 link=""
+  59-88 w1 fg=#bfbcc8 bg=#29293d ul=- a=0 u=0 link=""
   89-91 w1 fg=#607568 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
 26|           ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀nt

@@ -1337,9 +1337,6 @@ func (m *OS) reviewKeyHints() []overlay.Hint {
 	if key := m.reviewKey(config.ActionReviewNextFile); key != "" {
 		add(key, "next file")
 	}
-	if m.TourHere() != "" {
-		add(TourKey, tourHint)
-	}
 	if e := r.currentFile(); e != nil && reviewSplitFits(e.file, m.reviewRowsWidth()) {
 		if m.reviewSplitOn(m.reviewRowsWidth()) {
 			add("s", "unified")
@@ -1371,6 +1368,9 @@ func (m *OS) reviewKeyHints() []overlay.Hint {
 		} else {
 			add(overlay.EnterGlyph, "fold")
 		}
+	}
+	if m.TourHere() != "" {
+		add(TourKey, tourHint)
 	}
 	if r.backToCompare {
 		add("esc", "back")

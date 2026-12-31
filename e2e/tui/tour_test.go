@@ -178,7 +178,7 @@ func TestTourOffersThePractice(t *testing.T) {
 	waitBoot(t, term)
 	newWindow(t, term)
 	sendKeys(t, term, tuitest.Ctrl('b'), "?")
-	waitText(t, term, "the help", "show me around")
+	waitText(t, term, "the help", "t  tour")
 	sendKeys(t, term, "t")
 	for _, title := range []string{"This is a pane", "Split it", "Move between panes", "The dock", "The menu"} {
 		waitText(t, term, "the step "+title, title)
@@ -219,8 +219,8 @@ func TestTourStartsFromThePage(t *testing.T) {
 	newWindow(t, term)
 
 	sendKeys(t, term, tuitest.Ctrl('b'), "f")
-	waitText(t, term, "the Files page", "sort name", "show me around")
-	clickOnText(t, term, "show me around")
+	waitText(t, term, "the Files page", "sort name", "? tour")
+	clickOnText(t, term, "? tour")
 	waitText(t, term, "the tour of the Files page", "The Files page", "Skip")
 	clickOnText(t, term, "Next")
 	waitText(t, term, "the next step after a click", "Look at a file")
@@ -237,12 +237,12 @@ func TestTourStartsFromThePage(t *testing.T) {
 	waitGone(t, term, "the Files page after esc", "sort name")
 
 	sendKeys(t, term, tuitest.Ctrl('b'), "v")
-	waitText(t, term, "the review page", "show me around")
+	waitText(t, term, "the review page", "esc close")
 	sendKeys(t, term, "?")
 	waitText(t, term, "the tour of the review page", "Skip", "Next")
 	sendKeys(t, term, tuitest.Esc)
 	waitGone(t, term, "the tour of the review page after esc", "Skip")
-	waitText(t, term, "the review page the person opened", "show me around")
+	waitText(t, term, "the review page the person opened", "esc close")
 }
 
 // TestTourIsOfferedOnTheFirstStart shows one line on a new install and none
