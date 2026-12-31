@@ -952,7 +952,7 @@ func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (
 }
 
 func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target *WindowState) string {
-	o := e.origin
+	o := &e.origin
 	switch o.kind {
 	case queueByHuman, queueByShell:
 		return ""
@@ -1006,7 +1006,9 @@ func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target *Window
 }
 
 func (d *Daemon) tellQueueStalled(sess *Session, w *WindowState, e *queueEntry) {
+	d.queue.mu.Lock()
 	o := e.origin
+	d.queue.mu.Unlock()
 	if o.kind == "link" || o.hosted || o.outside {
 		return
 	}
