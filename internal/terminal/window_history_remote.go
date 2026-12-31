@@ -28,6 +28,7 @@ type remoteHistory struct {
 	epoch       uint64
 	localEpoch  uint64
 	notedBase   int64
+	snapshots   uint64
 
 	pages  map[int64]*historyPage
 	used   []int64
@@ -40,12 +41,14 @@ type remoteHistory struct {
 }
 
 type wantedPage struct {
-	idx   int64
-	local uint64
+	idx        int64
+	local      uint64
+	generation uint64
 }
 
 type historyPage struct {
 	first       int64
+	generation  uint64
 	lines       []uv.Line
 	wraps, pads []bool
 }
@@ -80,6 +83,7 @@ func (w *Window) NoteDaemonHistory(base int64, epoch uint64, numbered bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.gen++
+	r.snapshots++
 	r.notedBase = localBase
 	if !numbered {
 		r.known, r.lost = false, false
@@ -147,18 +151,16 @@ func (r *remoteHistory) line(w *Window, n int64, local uint64, ask bool) (line u
 	defer r.mu.Unlock()
 	idx := pageIndex(n)
 	p := r.pages[idx]
-	if p == nil {
-		if ask {
-			r.requestLocked(w, idx, local)
+	if p != nil {
+		if i := int(n - p.first); i >= 0 && i < len(p.lines) {
+			r.touchLocked(idx)
+			return p.lines[i], p.wraps[i], p.pads[i], true
 		}
-		return nil, false, false, false
 	}
-	r.touchLocked(idx)
-	i := int(n - p.first)
-	if i < 0 || i >= len(p.lines) {
-		return nil, false, false, false
+	if ask && (p == nil || p.generation != w.Terminal.ScrollbackGeneration()+r.snapshots) {
+		r.requestLocked(w, idx, local)
 	}
-	return p.lines[i], p.wraps[i], p.pads[i], true
+	return nil, false, false, false
 }
 
 func (r *remoteHistory) held(first int64, n int) int {
@@ -177,7 +179,7 @@ func (r *remoteHistory) requestLocked(w *Window, idx int64, local uint64) {
 	if r.fetch == nil || time.Since(r.failed[idx]) < historyRetry {
 		return
 	}
-	if r.reading && r.inFlight == (wantedPage{idx: idx, local: local}) {
+	if r.reading && r.inFlight.idx == idx && r.inFlight.local == local {
 		return
 	}
 	for i, want := range r.wanted {
@@ -186,7 +188,7 @@ func (r *remoteHistory) requestLocked(w *Window, idx int64, local uint64) {
 			break
 		}
 	}
-	r.wanted = append(r.wanted, wantedPage{idx: idx, local: local})
+	r.wanted = append(r.wanted, wantedPage{idx: idx, local: local, generation: w.Terminal.ScrollbackGeneration() + r.snapshots})
 	if len(r.wanted) > maxWantedPages {
 		r.wanted = r.wanted[len(r.wanted)-maxWantedPages:]
 	}
@@ -223,7 +225,7 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 		held = true
 		local = w.Terminal.ScrollbackEpoch()
 		if err == nil && page != nil {
-			p = &historyPage{first: page.First}
+			p = &historyPage{first: page.First, generation: want.generation}
 			_ = page.Lines(w.Terminal, func(_ int64, line uv.Line, wrapped, padded bool) {
 				p.lines = append(p.lines, line)
 				p.wraps = append(p.wraps, wrapped)
@@ -254,9 +256,7 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 			r.epoch = page.Epoch
 		}
 		r.daemonBase, r.known, r.lost, r.localEpoch = page.Base, true, false, local
-		if len(p.lines) > 0 {
-			r.keepLocked(want.idx, p)
-		}
+		r.keepLocked(want.idx, p)
 	}
 	r.gen++
 	r.mu.Unlock()
