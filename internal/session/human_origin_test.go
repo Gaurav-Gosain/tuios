@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -27,9 +28,8 @@ const (
 	helperArgsEnv   = "TUIOS_HELPER_ARGS"
 	helperDetachEnv = "TUIOS_HELPER_DETACH"
 	helperSizeEnv   = "TUIOS_HELPER_SIZE"
+	helperShellEnv  = "TUIOS_HELPER_SHELL"
 )
-
-var ppidAtStart = os.Getppid()
 
 // TestHelperSocketCaller is not a test. It is the body of the helper process,
 // and skips when it is not one.
@@ -39,9 +39,9 @@ func TestHelperSocketCaller(t *testing.T) {
 		t.Skip("only runs as a helper process")
 	}
 	out := os.Getenv(helperOutEnv)
-	if os.Getenv(helperDetachEnv) != "" && ppidAtStart != 1 {
+	if os.Getenv(helperDetachEnv) != "" {
 		deadline := time.Now().Add(5 * time.Second)
-		for os.Getppid() == ppidAtStart && time.Now().Before(deadline) {
+		for strconv.Itoa(os.Getppid()) == os.Getenv(helperShellEnv) && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
@@ -201,7 +201,7 @@ func helperCommand(t *testing.T, sock, out, mode, args string) string {
 		t.Fatalf("os.Executable: %v", err)
 	}
 	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-	return helperSockEnv + "=" + q(sock) + " " + helperOutEnv + "=" + q(out) + " " +
+	return helperShellEnv + "=$$ " + helperSockEnv + "=" + q(sock) + " " + helperOutEnv + "=" + q(out) + " " +
 		helperModeEnv + "=" + q(mode) + " " + helperArgsEnv + "=" + q(args) + " " +
 		q(exe) + " -test.run='^TestHelperSocketCaller$'"
 }
