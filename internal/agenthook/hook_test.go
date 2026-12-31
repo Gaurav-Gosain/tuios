@@ -457,13 +457,16 @@ func TestAgentHookReadsRovosIndentedPayload(t *testing.T) {
 // to resolve-pane.
 func TestAgentHookFindsThePaneWithoutItsEnvironment(t *testing.T) {
 	h := &hookRun{daemon: &fakeDaemon{resolved: map[string]any{"session": "work", "window_id": "w3", "by": "tty"}}}
-	h.run(t, Options{}, `{"hook_event_name":"UserPromptSubmit","session_id":"s1"}`, "claude-code")
+	h.run(t, Options{}, `{"hook_event_name":"UserPromptSubmit","session_id":"s1","cwd":"/src/app"}`, "claude-code")
 
 	if len(h.daemon.calls) != 4 || h.daemon.calls[0].verb != "resolve-pane" || h.daemon.calls[3].verb != "agent-mail-notice" {
 		t.Fatalf("calls = %v", h.daemon.calls)
 	}
 	if sid := h.daemon.calls[0].params["sid"]; sid != float64(4242) {
 		t.Fatalf("resolve-pane sid = %v", sid)
+	}
+	if cwd := h.daemon.calls[3].params["cwd"]; cwd != "/src/app" {
+		t.Errorf("ASSERTION: the notice call names the folder %v, want the one of the payload", cwd)
 	}
 	r := h.daemon.reports()
 	if r[0]["window"] != "w3" || r[0]["session"] != "work" {

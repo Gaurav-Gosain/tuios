@@ -8706,6 +8706,14 @@ arrives. `reset: true` announces all unread mail again; the hook sets it on a
 `SessionStart`, since a new, resumed or compacted conversation no longer holds
 the earlier line. The marks live in daemon memory and go with the pane.
 
+When another pane holds the checkout that the agent works in, the answer has
+one more line. The line names the holder and says how to wait. It comes once
+for each hold, and again after `reset`. The holder does not get it. The line
+does not show the reason of the hold, because another program wrote it.
+`tuios hold ls` shows the reason. The hook sends the folder of the agent as
+`cwd`. Without it, the daemon uses the folder of the pane. The line only warns:
+it does not stop a command.
+
 A hook asks with `lease: true` and its `harness`, `agent_session_id` and
 `harness_pid`. The guard of `report-agent-activity` applies: a pane attributed
 to another harness or conversation, or a harness outside the pane, gets no

@@ -417,24 +417,25 @@ Run one harness hook event in the daemon, as tuios agent-hook runs it in a proce
 
 ### `agent-mail-notice`
 
-Answer with one line that tells a pane's agent about its unread mail, once per message. tuios agent-hook calls it for a harness that adds a hook's output to the agent's context. The line holds a count, the senders' names cut to letters, digits and . _ - : @, and the read-agent-messages command to run. It never holds a subject or a body. A message is announced once: the call marks the unread mail it describes as announced, and the next call answers with an empty notice until newer mail arrives.
+Answer with one line that tells a pane's agent about its unread mail, once per message. tuios agent-hook calls it for a harness that adds a hook's output to the agent's context. The line for mail holds a count, the senders' names cut to letters, digits and . _ - : @, and the read-agent-messages command to run. It never holds a subject or a body. A message is announced once: the call marks the unread mail it describes as announced, and the next call answers with an empty notice until newer mail arrives. One more line comes when another pane holds the checkout that the agent works in: once per hold, with the name of the holder and never its reason.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
-| `reset` | bool |  | `false` | Announce all unread mail again, also mail announced before. A hook sets it when a conversation starts, resumes or is compacted, since the agent no longer holds the earlier notice. |
+| `reset` | bool |  | `false` | Announce all unread mail again, also mail announced before, and a hold that was announced before. A hook sets it when a conversation starts, resumes or is compacted, since the agent no longer holds the earlier notice. |
 | `lease` | bool |  | `false` | Mark the mail announced for 3 seconds only, and answer with a lease token. The mail is announced for good when the caller sends the token back in commit. A hook that missed its deadline sends nothing back, and the next call announces the mail again. |
 | `commit` | int |  |  | A lease token from an earlier call. The call then only makes that lease's mail announced for good, and answers with committed. |
 | `harness` | string |  |  | Id of the harness whose hook asks. With it the call is held to the guard set-agent-state holds a hook's report to: a pane attributed to another harness, another conversation, or a harness outside the pane gets no notice, and the reason. |
 | `agent_session_id` | string |  |  | The harness's id for the conversation, read as report-agent-activity reads it. |
 | `harness_pid` | int |  |  | The pid of the harness process that ran the hook, read as report-agent-activity reads it. |
+| `cwd` | string |  |  | The folder the agent works in. Omit for the folder of the pane. The call looks for a hold on the checkout it is in. |
 
 | Result field | Type | Description |
 |---|---|---|
 | `window_id` | string | The pane whose mail it is. |
 | `unread` | int | How many messages in the pane's inbox are unread, seen ones included. |
-| `notice` | string | The line to show the agent, empty when there is no unread mail or all of it was announced before. |
+| `notice` | string | The lines to show the agent. Empty when there is no unread mail or all of it was announced before, and no other pane holds the checkout. |
 | `lease` | int | The token to send back in commit, for a call with lease that answered with a notice. |
 | `committed` | bool | For a call with commit: whether the lease was still open and is now announced for good. |
 | `reason` | string | Why the guard gave no notice. Absent when it did not refuse. One of `foreign_session`, `foreign_harness` or `foreign_pane`. |

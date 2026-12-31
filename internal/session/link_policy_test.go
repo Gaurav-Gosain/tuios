@@ -811,6 +811,7 @@ func TestNoLowClassVerbTakesAPathOrReturnsAFile(t *testing.T) {
 		"stash-put.path":                 "over a link only names the stored file: content is required and the path is never opened",
 		"screenshot.out":                 "refused over a link",
 		"send-agent-message.attachments": "over a link only a stashed file may be attached",
+		"agent-mail-notice.cwd":          "ignored over a link",
 		"link-peer.ssh_auth_sock":        "an agent socket, followed only for a link that may act as the person",
 		"stash-get.content":              "the bytes of a stash entry, which a link fills only with content",
 		"get-task-attachment.content":    "the bytes a caller sent to a card as content; the store opens only its own files, named by hash",

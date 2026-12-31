@@ -55,6 +55,7 @@ type thingNote struct {
 type thingHold struct {
 	handoffHold
 	dirs [][]fs.FileInfo
+	told map[string]heldTold
 }
 
 type thingTable struct {
@@ -513,7 +514,7 @@ func (h *holdTable) restoreThing(r handoffHold) {
 	t := &h.things
 	r.Expires = t.clock() + r.TTL
 	t.last = max(t.last, r.Seq, r.Number)
-	t.list = append(t.list, &thingHold{r, make([][]fs.FileInfo, len(r.Things))})
+	t.list = append(t.list, &thingHold{handoffHold: r, dirs: make([][]fs.FileInfo, len(r.Things))})
 	slices.SortFunc(t.list, func(a, b *thingHold) int { return cmp.Compare(a.Seq, b.Seq) })
 }
 
