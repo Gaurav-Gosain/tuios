@@ -95,9 +95,9 @@ type app struct {
 	ch             *chrome
 	newPreviewPage func() (browser.Page, error)
 
-	uiCtx     *ui.Context
-	win       *mygo.Window
-	localName string
+	uiCtx        *ui.Context
+	win          *mygo.Window
+	localName    string
 	notify       func(text string)
 	quit         func()
 	retryConnect func()
@@ -234,7 +234,7 @@ func newApp(opts appOptions) *app {
 	a.trayCtrl = tray.New(tray.Options{
 		Settings: pr.Settings.Peek,
 		Send:     opts.SendNotif,
-		OnShow: a.showMain,
+		OnShow:   a.showMain,
 		OnOpen: func(it tray.Item) {
 			a.showMain()
 			if it.RowKey != "" {
@@ -311,8 +311,8 @@ func newApp(opts appOptions) *app {
 		ShowWorkspaceMaps: true,
 		Settings:          func(page string) { a.ch.openSettings(page) },
 		Notify:            func(text string) { a.ch.notify(text) },
-		Hosts:      a.hm,
-		OnCopyFile: a.tm.CopyTo,
+		Hosts:             a.hm,
+		OnCopyFile:        a.tm.CopyTo,
 		OnSelectHost: func(host string) {
 			if a.mode.Peek() == "files" {
 				a.Files().SelectMachine(host)
@@ -321,10 +321,10 @@ func newApp(opts appOptions) *app {
 			a.ag.OpenMachine(host)
 			a.openMode("agents")
 		},
-		Transfers:         a.tm,
-		Ended:             a.ended,
-		OnResumeEnded:     a.resumeEnded,
-		OnArchiveEnded:    a.archiveEnded,
+		Transfers:      a.tm,
+		Ended:          a.ended,
+		OnResumeEnded:  a.resumeEnded,
+		OnArchiveEnded: a.archiveEnded,
 		AgentState: func(paneID string) (string, proto.Status, bool) {
 			return a.ag.PaneState("", paneID)
 		},
@@ -339,8 +339,8 @@ func newApp(opts appOptions) *app {
 	})
 
 	a.sh = shell.New(a.st, shell.Options{
-		Sidebar:      a.sb.View,
-		Empty:        func() { a.ch.start.Screen() },
+		Sidebar: a.sb.View,
+		Empty:   func() { a.ch.start.Screen() },
 		RetryConnect: func() {
 			if a.retryConnect != nil {
 				a.retryConnect()
@@ -670,6 +670,7 @@ func (a *app) Attach(c *ui.Context, cl *client.Client, sock string) {
 		a.getKeepAwake(nil)
 	}
 	a.st.Conn.Set(store.Conn{Phase: store.Connected})
+	a.hm.OnHosts = a.st.CheckHosts
 	a.hm.Attach(c, cl)
 	a.tm.Attach(c, cl)
 	a.ib.SetSource(cl)

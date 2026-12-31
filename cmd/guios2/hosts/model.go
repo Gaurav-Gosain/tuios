@@ -42,7 +42,8 @@ type Model struct {
 	// Run runs the tuios command line. Nil runs cli.Output.
 	Run func(args ...string) ([]byte, error)
 	// Notify shows a short message.
-	Notify func(text string)
+	Notify  func(text string)
+	OnHosts func(map[string]bool)
 
 	mu   sync.Mutex
 	src  Source
@@ -119,6 +120,13 @@ func (m *Model) apply(src Source, reps []client.HostReport, load client.HostRepo
 	}
 	ticking := m.tick != nil
 	m.mu.Unlock()
+	if m.OnHosts != nil {
+		known := map[string]bool{}
+		for _, r := range reps {
+			known[r.Host] = true
+		}
+		m.OnHosts(known)
+	}
 	m.Reports.Set(reps)
 	m.Load.Set(load)
 	if len(reps) > 0 && !ticking {

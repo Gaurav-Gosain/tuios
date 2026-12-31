@@ -53,6 +53,9 @@ type Store struct {
 	Selected       *ui.Signal[string]
 	WaitingHost    *ui.Signal[string]
 	waitingSession string
+	placePath      string
+	last           place
+	restoring      bool
 	Conn           *ui.Signal[Conn]
 	// ResolvePaneStatus overrides a pane's raw daemon status from the single
 	// canonical agent-state source when set.
@@ -361,6 +364,9 @@ func (st *Store) applyMerged() {
 			delete(st.sessions, id)
 		}
 	}
+	if st.restoring && st.restorePlace() {
+		return
+	}
 	if host := st.WaitingHost.Peek(); host != "" {
 		if s := st.sessions[st.waitingSession]; s != nil && s.Host == host {
 			st.Select(s.ID)
@@ -380,6 +386,7 @@ func (st *Store) applyMerged() {
 		st.reportView()
 	}
 	st.showCreated(ids)
+	st.savePlace()
 }
 
 func newSession(id string) *Session {

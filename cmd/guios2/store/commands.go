@@ -14,9 +14,11 @@ func (st *Store) Select(id string) {
 	}
 	st.WaitingHost.Set("")
 	st.waitingSession = ""
+	st.restoring = false
 	st.chose = true
 	st.Selected.Set(id)
 	st.reportView()
+	st.savePlace()
 }
 
 // StopWaiting leaves the disconnected session at the user's request.
@@ -32,6 +34,7 @@ func (st *Store) StopWaiting() {
 func (st *Store) FocusPane(session, pane string) {
 	if s := st.sessions[session]; s != nil {
 		s.Focus.Set(pane)
+		st.savePlace()
 	}
 	st.sendTo(session, "focus", proto.FocusParams{Session: session, Pane: pane}, nil)
 }

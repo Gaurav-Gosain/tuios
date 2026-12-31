@@ -72,6 +72,7 @@ func main() {
 	}
 	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
 	a := newApp(appOptions{Prefs: pr})
+	a.st.Remember(filepath.Join(proto.Dir(), serverscope.Name(), "selection.json"))
 	retryCh := make(chan struct{}, 1)
 	a.retryConnect = func() {
 		a.st.Conn.Set(store.Conn{Phase: store.Connecting})
