@@ -272,9 +272,13 @@ func (w *Window) resizeGridLocked(width, height int) {
 		{Y: top}, {X: cm.CursorX, Y: top + cm.CursorY},
 	}
 	grid.ResizeWithPositions(width, height, points)
-	n = w.ScrollbackLen()
+	w.placeSelection(points, w.TopRowNumber(), w.ScrollbackLen(), width, height)
+}
+
+func (w *Window) placeSelection(points []uv.Position, top, n, width, height int) {
+	cm := w.CopyMode
 	state, ret := cm.State, cm.SearchReturn
-	w.HoldScrollAnchorAt(n)
+	w.holdAnchor(top, n)
 	if min(points[0].Y, points[1].Y) < 0 {
 		cm.VisualStart, cm.VisualEnd = Position{}, Position{}
 		if cm.State == CopyModeSearch {
@@ -287,16 +291,16 @@ func (w *Window) resizeGridLocked(width, height int) {
 		cm.VisualStart, cm.VisualEnd = Position(points[0]), Position(points[1])
 	}
 	cursor := points[3]
-	top = min(max(points[2].Y, 0), n)
+	row := min(max(points[2].Y, 0), n)
 	if cursor.Y >= 0 {
-		top = min(max(top, cursor.Y-height+1), cursor.Y, n)
-		cm.CursorX, cm.CursorY = cursor.X, cursor.Y-top
+		row = min(max(row, cursor.Y-height+1), cursor.Y, n)
+		cm.CursorX, cm.CursorY = cursor.X, cursor.Y-row
 	}
 	cm.CursorX = min(cm.CursorX, width-1)
 	cm.CursorY = min(cm.CursorY, height-1)
-	w.setAnchoredOffset(n - top)
+	w.setAnchoredOffset(n - row)
 	w.scrollAnchor = scrollAnchor{}
-	w.RecordScrollAnchorLocked()
+	w.recordScrollAnchor(func() (int, int) { return top - n, top })
 }
 
 // ResizeVisual updates the window dimensions without triggering PTY resize.

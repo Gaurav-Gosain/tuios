@@ -8,6 +8,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"tuios.dev/vt"
+	"tuios.dev/vt/snapshot"
 )
 
 type selectionModelRow struct {
@@ -212,4 +213,116 @@ func TestSelectionReflowTrim(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSelectionFollowsTheSizeOfTheDaemon(t *testing.T) {
+	text := "The harbour wakes before the town does. Gulls circle the fish market, and a small red boat turns slowly into the wind."
+	for _, tc := range []struct {
+		name          string
+		lines, after  int
+		history, drop int
+		applyEach     bool
+		older         bool
+	}{
+		{"screen", 0, 0, 100, 0, true, false},
+		{"history", 30, 0, 100, 0, true, false},
+		{"two sizes in one update", 30, 0, 100, 0, false, false},
+		{"output after the size", 30, 12, 100, 0, false, false},
+		{"full history", 30, 12, 34, 0, false, false},
+		{"older rows in the daemon", 80, 0, 34, 0, true, true},
+		{"older rows and later output", 80, 12, 34, 0, false, true},
+		{"rows gone", 0, 80, 30, 1, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := terminal.NewDaemonWindow("reflow", "pane", 0, 0, 60, 12, 0, "pty-reflow", nil, tc.history)
+			t.Cleanup(w.Close)
+			w.Tiled = true
+			w.SetStreamOwnsSize(true)
+			w.SetHistorySource(func(int64, int) (*snapshot.HistoryPage, error) { return nil, nil })
+			if tc.older {
+				w.LockIO()
+				w.NoteDaemonHistory(0, 0, true)
+				w.UnlockIO()
+			}
+			var told []terminal.Position
+			w.DaemonResizeFunc = func(width, height int) error {
+				told = append(told, terminal.Position{X: width, Y: height})
+				return nil
+			}
+			w.Resize(60, 12)
+			w.ResizeFromStream(told[0].X, told[0].Y)
+			for i := range tc.lines {
+				fmt.Fprintf(streamWriter{w}, "line %d\r\n", i)
+			}
+			w.WriteOutputAsync([]byte(text))
+			w.DrainPendingOutput()
+			w.EnterCopyMode()
+			cm := w.CopyMode
+			w.RLockIO()
+			if older := w.ScrollbackLen() > w.Terminal.ScrollbackLen(); older != tc.older {
+				t.Fatalf("rows only in the daemon: %v", older)
+			}
+			y := w.ScrollbackLen() - w.Terminal.ScrollbackLen()
+			for !strings.Contains(windowRow(w, y), "turns") {
+				y++
+			}
+			x := strings.Index(windowRow(w, y), "turns")
+			top := w.ScrollbackLen() - w.ScrollOffset()
+			cm.CursorX, cm.CursorY = x, y-top
+			enterVisualChar(cm, w)
+			cm.CursorX = x + len("turns slowly") - 1
+			updateVisualEnd(cm, w)
+			w.RUnlockIO()
+			w.RecordScrollAnchor()
+			if got, _ := windowSelection(w); got != "turns slowly" {
+				t.Fatalf("setup %q", got)
+			}
+			told = nil
+			for _, width := range []int{37, 81, 44} {
+				if tc.applyEach {
+					w.ResizeFromStream(width, 12)
+					w.DrainPendingOutput()
+					w.Resize(width, 12)
+					told = nil
+					w.ApplyScrollAnchor()
+					w.RecordScrollAnchor()
+					if got, _ := windowSelection(w); got != "turns slowly" {
+						t.Fatalf("width %d selection %q", width, got)
+					}
+				} else {
+					w.Resize(width, 12)
+				}
+			}
+			for i, size := range told {
+				w.ResizeFromStream(size.X, size.Y)
+				for j := range tc.after {
+					fmt.Fprintf(streamWriter{w}, "\r\nafter %d %d", i, j)
+				}
+			}
+			w.DrainPendingOutput()
+			w.ApplyScrollAnchor()
+			want := "turns slowly"
+			if tc.drop != 0 {
+				want = ""
+			}
+			if got, _ := windowSelection(w); got != want {
+				t.Fatalf("selection %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+type streamWriter struct{ w *terminal.Window }
+
+func (s streamWriter) Write(b []byte) (int, error) {
+	s.w.WriteOutputAsync(append([]byte(nil), b...))
+	return len(b), nil
+}
+
+func windowRow(w *terminal.Window, y int) string {
+	var row strings.Builder
+	for _, c := range selectionRowCells(w, y) {
+		row.WriteString(c.Content)
+	}
+	return row.String()
 }

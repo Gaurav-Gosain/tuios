@@ -78,7 +78,7 @@ func (w *Window) applyStreamResize(chunk outputChunk) {
 	w.ioMu.Lock()
 	if w.Terminal != nil && w.outputEpoch.Load() == chunk.epoch &&
 		(w.Terminal.Width() != chunk.width || w.Terminal.Height() != chunk.height) {
-		w.Terminal.Resize(chunk.width, chunk.height)
+		w.resizeStreamLocked(chunk.width, chunk.height)
 	}
 	w.ioMu.Unlock()
 	w.noteWrite(false)

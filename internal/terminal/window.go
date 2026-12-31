@@ -338,6 +338,10 @@ type Window struct {
 
 	streamOwnsSize atomic.Bool
 
+	selectionMu     sync.Mutex
+	selection       *selectionReflow
+	selectionShared bool
+
 	lastScrollbackLen atomic.Int64
 
 	lastFirstRow, lastTopRow atomic.Int64
