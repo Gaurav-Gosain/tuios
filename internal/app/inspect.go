@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"image"
 	"strconv"
 	"strings"
 	"time"
@@ -148,6 +149,9 @@ func (m *OS) inspectAct(args []string) (tea.Cmd, error) {
 	if win, isPane := strings.CutPrefix(n.ID, "pane:"); isPane && action == inspect.ActFocus {
 		return nil, m.FocusWindowByID(win)
 	}
+	if n.Rect.W <= 0 || n.Rect.H <= 0 {
+		return nil, errors.New("The part is outside the view. Bring it into view first.")
+	}
 	x, y := n.Rect.X+n.Rect.W/2, n.Rect.Y+n.Rect.H/2
 	click := tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}
 	return tea.Sequence(
@@ -190,6 +194,11 @@ func (m *OS) inspectSetOutline(args []string) error {
 		off := w.BorderOffset()
 		r.X += w.X + off
 		r.Y += w.Y + off
+		if v := m.sessionView; v.on && r.W > 0 && r.H > 0 {
+			x, y := v.toScreen(r.X, r.Y)
+			box := image.Rect(x, y, x+r.W, y+r.H).Intersect(v.clip)
+			r = a11y.Rect{X: box.Min.X, Y: box.Min.Y, W: box.Dx(), H: box.Dy()}
+		}
 	}
 	label := ""
 	if len(args) > 5 {
@@ -323,7 +332,8 @@ func (m *OS) inspectPickInput(msg tea.Msg) bool {
 					if i >= 0 {
 						w := m.Windows[i]
 						data["pane"] = win
-						data["px"], data["py"] = mm.X-w.X-w.BorderOffset(), mm.Y-w.Y-w.BorderOffset()
+						x, y, _ := m.PointerToLayout(mm.X, mm.Y)
+						data["px"], data["py"] = x-w.X-w.BorderOffset(), y-w.Y-w.BorderOffset()
 					}
 				}
 			}
