@@ -200,16 +200,20 @@ func (d *Daemon) queueLimitEnded(sess *Session, w *WindowState) bool {
 	if !v.ok || v.state != AgentStateIdle && v.state != AgentStateLimitReached {
 		return false
 	}
-	reset := harness.LimitReset(w.AgentMessage)
-	if reset == "" {
-		reset = harness.LimitReset(v.message)
-	}
-	if reset != "" {
+	named, known, said := false, false, ""
+	for _, message := range []string{w.AgentMessage, v.message} {
+		reset := harness.LimitReset(message)
+		if strings.HasPrefix(said, reset) {
+			continue
+		}
+		said = reset
 		at := quota.LimitResetAt(reset, time.Unix(0, w.AgentStateAt))
-		if at.IsZero() || time.Now().Before(at) {
+		if time.Now().Before(at) {
 			return false
 		}
-	} else if v.state != AgentStateIdle || pty.LastOutput() <= w.AgentStateAt {
+		named, known = true, known || !at.IsZero()
+	}
+	if named && !known || !named && (v.state != AgentStateIdle || pty.LastOutput() <= w.AgentStateAt) {
 		return false
 	}
 	box := d.readMailBox(sess, w.ID, pty, w.AgentHarness)

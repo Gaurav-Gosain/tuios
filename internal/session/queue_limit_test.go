@@ -51,3 +51,27 @@ func TestQueueUsesTheReportedReset(t *testing.T) {
 		}
 	}
 }
+
+// TestQueueWaitsForTheLaterReset has an old report whose reset has passed and a
+// screen that shows a new limit, and the other way round.
+func TestQueueWaitsForTheLaterReset(t *testing.T) {
+	p := newMailPane(t, "codex", "codex", submitCodexBox+proofReadLine)
+	w, _ := findWindowStatePtr(p.sess.GetState(), p.window)
+	w.AgentState = AgentStateErrored
+	w.AgentStateAt = time.Now().Add(-time.Hour).UnixNano()
+	const past, future = "2025-01-02T03:04:05Z", "2099-01-02T03:04:05Z"
+	for _, tc := range []struct {
+		report, screen string
+		ready          bool
+	}{
+		{past, future, false},
+		{future, past, false},
+		{past, past, true},
+	} {
+		w.AgentMessage = "Usage limit reached. Try again at " + tc.report + "."
+		paintPane(t, p.pty, "■ You’ve hit your usage limit. Try again at "+tc.screen+".\r\n› Ask Codex to do anything\r\n  ? for shortcuts")
+		if got := p.d.readPaneRest(p.sess, w).ready; got != tc.ready {
+			t.Errorf("report %s, screen %s: ready %v", tc.report, tc.screen, got)
+		}
+	}
+}
