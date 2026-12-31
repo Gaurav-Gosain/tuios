@@ -259,7 +259,7 @@ func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall fun
 	f, work, small, tight := a.form, textSize(workFont), textSize(font.Body), tightOver()
 	size := ui.Current().Size()
 	compact := func() bool {
-		return !typing() && (size.Get().Height < 680 || a.inMiddle() && (size.Get().Height < 800 || a.scale() >= largeText))
+		return !typing() && (size.Get().Height < 800 || a.inMiddle() && a.scale() >= largeText)
 	}
 	line := func() float32 {
 		if cramped() {
