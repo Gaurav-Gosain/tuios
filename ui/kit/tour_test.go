@@ -285,3 +285,51 @@ func TestTourCardGetsNarrow(t *testing.T) {
 		t.Fatalf("the card is at %+v, not in the 46 columns beside the target:\n%s", c, screen(f))
 	}
 }
+
+// TestTourNote shows the quiet line under the text of a full card, and in a
+// strip.
+func TestTourNote(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	f.Motion = motion.Off
+	tr := newTour()
+	tr.Steps[0].Note = "It takes one minute."
+	drawTour(f, tr, t0.Add(time.Second))
+	full := tr.Rect().H
+	if !strings.Contains(screen(f), "It takes one minute.") {
+		t.Fatalf("no note:\n%s", screen(f))
+	}
+	tr.Go(1)
+	drawTour(f, tr, t0.Add(time.Second))
+	if strings.Contains(screen(f), "one minute") || tr.Rect().H >= full {
+		t.Fatalf("the note stays on the next card:\n%s", screen(f))
+	}
+	f.Buf.Resize(40, 12)
+	tr.Go(0)
+	drawTour(f, tr, t0.Add(time.Second))
+	if !strings.Contains(screen(f), "It takes one minute.") {
+		t.Fatalf("no note in the strip:\n%s", screen(f))
+	}
+}
+
+// TestTourPanel keeps the card off a floating panel, and draws no border on
+// the panel.
+func TestTourPanel(t *testing.T) {
+	for _, r := range []cell.Rect{{X: 10, Y: 5, W: 80, H: 20}, {X: 10, Y: 5, W: 80, H: 24}, {X: 15, Y: 8, W: 70, H: 8}} {
+		f := overlayFrame(token.TrueColor)
+		f.Motion = motion.Off
+		f.Buf.Resize(100, 34)
+		tr := newTour()
+		tr.Go(1)
+		tr.Steps[1].Target, tr.Steps[1].Panel = r, true
+		drawTour(f, tr, t0.Add(time.Second))
+		ex, ey := tr.edge(f)
+		c := tr.Rect()
+		box := cell.Rect{X: c.X - ex, Y: c.Y - ey, W: c.W + 2*ex, H: c.H + 2*ey}
+		if !box.Intersect(r).Empty() || box.Intersect(f.Rect()) != box {
+			t.Errorf("card %+v on panel %+v:\n%s", box, r, screen(f))
+		}
+		if strings.Contains(screen(f), "┏") {
+			t.Errorf("a border on the panel:\n%s", screen(f))
+		}
+	}
+}

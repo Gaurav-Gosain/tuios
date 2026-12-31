@@ -7,7 +7,6 @@ import (
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
-	"tuios.dev/ui/layout/anchor"
 	"tuios.dev/ui/motion"
 	"tuios.dev/ui/token"
 )
@@ -16,6 +15,7 @@ var (
 	tourRing  = ui.DefineSlot("tour.ring", ui.Spec{Fg: ui.Text, Bg: ui.Default, Tone: ui.Accent, Attrs: cell.Bold})
 	tourTitle = ui.DefineSlot("tour.title", ui.Spec{Fg: ui.Ink, Bg: ui.Fill, Attrs: cell.Bold})
 	tourText  = ui.DefineSlot("tour.text", ui.Spec{Fg: ui.Ink, Bg: ui.Fill})
+	tourNote  = ui.DefineSlot("tour.note", ui.Spec{Fg: ui.Muted, Bg: ui.Fill})
 	tourSkip  = ui.DefineSlot("tour.skip", ui.Spec{Fg: ui.Muted, Bg: ui.Fill})
 	tourOn    = ui.DefineSlot("tour.dot.on", ui.Spec{Fg: ui.Mark, Bg: ui.Fill, Tone: ui.Accent})
 	tourOff   = ui.DefineSlot("tour.dot", ui.Spec{Fg: ui.Faint, Bg: ui.Fill})
@@ -23,13 +23,14 @@ var (
 )
 
 const (
-	tourWidth  = 48
-	tourStripW = 60
-	tourStripH = 18
-	tourNarrow = 36
-	tourMinW   = 30
-	tourMinH   = 10
-	tourHold   = 700 * time.Millisecond
+	tourWidth    = 48
+	tourStripW   = 60
+	tourStripH   = 18
+	tourStripMax = 84
+	tourNarrow   = 36
+	tourMinW     = 30
+	tourMinH     = 10
+	tourHold     = 700 * time.Millisecond
 )
 
 const (
@@ -46,6 +47,8 @@ type TourStep struct {
 	Title string
 	// Text is one sentence. A part in backticks is a key, and draws as one.
 	Text string
+	// Note is a quiet line under the text, such as how long the tour takes.
+	Note string
 	// Target is the part of the screen the step is about. It stays bright and
 	// gets a bright border on its outermost cells. Text on that border, such
 	// as the title of a pane, stays. Set it before each Draw, so the light
@@ -54,6 +57,10 @@ type TourStep struct {
 	// Around puts the border around Target instead of on it, for a part with
 	// no border of its own, such as a button or a bar.
 	Around bool
+	// Panel marks a Target that floats over the screen with a ground of its
+	// own, such as a dialog. It gets no border, and the card never goes on it.
+	// With no room beside it the card is a strip at the edge of the screen.
+	Panel bool
 	// Wait marks a step the person does. Keys the tour has no use for, and
 	// the mouse on the target, go to the app. Call Did when it happened. Next
 	// still goes on, for a person who only reads.
@@ -90,24 +97,14 @@ type Tour struct {
 	hits       [tourIDDot]cell.Rect
 	dots       []cell.Rect
 	did        time.Time
-	text       string
 	textW      int
-	chips      bool
-	lines      [][]tourBit
 	fd         fader
 	target     cell.Rect
 	arrow      rune
 	arrowX     int
 	arrowY     int
 	arrowReady bool
-	spot       tourSpot
-	placed     cell.Rect
-}
-
-type tourBit struct {
-	s   string
-	key bool
-	gap bool
+	strip      bool
 }
 
 // Fits reports whether a screen of w by h cells has room for a tour.
@@ -295,9 +292,8 @@ func (t *Tour) Draw(f *ui.Frame, screen cell.Rect) {
 	if s.Around && !t.target.Empty() {
 		t.target = cell.Rect{X: s.Target.X - 1, Y: s.Target.Y - 1, W: s.Target.W + 2, H: s.Target.H + 2}
 	}
-	strip := screen.W < tourStripW || screen.H < tourStripH
 	t.lit.aim(f, t.target, snap)
-	t.card.aim(f, t.place(f, screen, strip), snap)
+	t.card.aim(f, t.fit(f, screen), snap)
 	for _, g := range []*tourGlide{&t.lit, &t.card} {
 		if at, ok := g.tw.Next(f.Now); ok && !g.still(f.Now) {
 			f.Wake(at)
@@ -312,13 +308,15 @@ func (t *Tour) Draw(f *ui.Frame, screen cell.Rect) {
 	f.Dim(screen, lit, m.Alpha)
 	f.Float()
 	faded := t.fd.begin(f, screen, m.Alpha)
-	t.ring(f, screen, lit, t.lit.still(f.Now))
+	if !s.Panel {
+		t.ring(f, screen, lit, t.lit.still(f.Now))
+	}
 	if still && t.arrowReady {
 		st := f.Buf.Tab.StyleOf(f.Style(tourRing, 0))
 		st.Bg = f.Buf.Tab.StyleOf(f.Buf.At(t.arrowX, t.arrowY).Style).Bg
 		f.Set(t.arrowX, t.arrowY, t.arrow, f.Buf.Tab.Style(st))
 	}
-	t.drawCard(f, card, s, strip)
+	t.drawCard(f, card, s)
 	if faded {
 		t.fd.end(f, m.Alpha)
 	}
@@ -331,108 +329,93 @@ func (t *Tour) edge(f *ui.Frame) (x, y int) {
 	return 0, 1
 }
 
-type tourSpot struct {
-	screen, target cell.Rect
-	text           string
-	width, ex, ey  int
-	chips, ascii   bool
-}
-
-func (t *Tour) place(f *ui.Frame, screen cell.Rect, strip bool) cell.Rect {
-	ex, ey := t.edge(f)
-	spot := tourSpot{screen: screen, target: t.target, text: t.step().Text, width: t.Width, ex: ex, ey: ey,
-		chips: HintLookOf(f) == ChipKeys, ascii: f.Glyph == &ui.ASCIIGlyphs}
-	if t.lines == nil || spot != t.spot {
-		t.spot = spot
-		t.placed = t.fit(f, screen, strip, ex, ey)
+func (t *Tour) edgeStrip(f *ui.Frame, screen cell.Rect, ex, ey int) cell.Rect {
+	w := min(screen.W-2*ex, tourStripMax)
+	t.strip = true
+	r := cell.Rect{X: screen.X + (screen.W-w)/2, W: w, H: t.wrap(f, w-4) + 2}
+	low, high := screen.Y+screen.H-r.H-ey, screen.Y+ey
+	over := func(y int) int {
+		return max(cell.Rect{X: r.X, Y: y - ey, W: r.W, H: r.H + 2*ey}.Intersect(t.target).H, 0)
 	}
-	return t.placed
+	r.Y = low
+	if over(high) < over(low) {
+		r.Y = high
+	}
+	return r
 }
 
-func (t *Tour) fit(f *ui.Frame, screen cell.Rect, strip bool, ex, ey int) cell.Rect {
-	t.arrowReady = false
-	if strip {
-		w := screen.W - 2*ex
-		t.wrap(f, w-4)
-		r := cell.Rect{X: screen.X + ex, W: w, H: len(t.lines) + 2}
-		low, high := screen.Y+screen.H-r.H-ey, screen.Y+ey
-		r.Y = low
-		lower := r.Intersect(t.target)
-		upper := cell.Rect{X: r.X, Y: high, W: r.W, H: r.H}.Intersect(t.target)
-		if max(upper.H, 0) < max(lower.H, 0) {
-			r.Y = high
-		}
-		return r
+const (
+	tourBelow = iota
+	tourAbove
+	tourRight
+	tourLeft
+)
+
+func (t *Tour) fit(f *ui.Frame, screen cell.Rect) cell.Rect {
+	ex, ey := t.edge(f)
+	t.arrowReady, t.strip = false, false
+	if screen.W < tourStripW || screen.H < tourStripH {
+		return t.edgeStrip(f, screen, ex, ey)
+	}
+	gap := 0
+	if t.step().Panel {
+		gap = 1
 	}
 	w := t.Width
 	if w == 0 {
 		w = tourWidth
 	}
 	w = min(w, screen.W-2*ex-2)
-	t.wrap(f, w-6)
-	ow, oh := w+2*ex, len(t.lines)+5+2*ey
-	inner := func(r cell.Rect) cell.Rect {
-		return cell.Rect{X: r.X + ex, Y: r.Y + ey, W: r.W - 2*ex, H: r.H - 2*ey}
-	}
-	middle := cell.Rect{X: screen.X + (screen.W-ow)/2, Y: screen.Y + (screen.H-oh)/2, W: ow, H: oh}
+	h := t.wrap(f, w-6) + 5
 	at := t.target.Intersect(screen)
 	if at.Empty() {
-		return inner(middle)
+		return cell.Rect{X: screen.X + (screen.W-w)/2, Y: screen.Y + (screen.H-h)/2, W: w, H: h}
 	}
-	beside := anchor.Spec{Anchor: at, W: ow + 1, H: oh, Bounds: screen, Prefer: tourSides}
-	r, p := anchor.Fit(beside, anchor.None{})
-	over := anchor.Spec{Anchor: at, W: ow, H: oh, Bounds: screen, Prefer: tourRows}
-	if !r.Intersect(at).Empty() || r.W > screen.W {
-		r, p = anchor.Fit(over, anchor.None{})
+	room := max(at.X-screen.X, screen.X+screen.W-at.X-at.W) - 2 - 2*ex
+	for i, side := range [6]int{tourRight, tourLeft, tourBelow, tourAbove, tourRight, tourLeft} {
+		if i == 4 {
+			if room < tourNarrow {
+				break
+			}
+			w = min(w, room)
+			h = t.wrap(f, w-6) + 5
+		}
+		if r, ok := t.beside(f, at, screen, side, gap, w+2*ex, h+2*ey); ok {
+			return cell.Rect{X: r.X + ex, Y: r.Y + ey, W: w, H: h}
+		}
 	}
-	room := max(at.X-screen.X, screen.X+screen.W-at.X-at.W) - 2
-	if !r.Intersect(at).Empty() && room-2*ex >= tourNarrow {
-		w = min(w, room-2*ex)
-		t.wrap(f, w-6)
-		ow, oh = w+2*ex, len(t.lines)+5+2*ey
-		beside.W, beside.H = ow+1, oh
-		r, p = anchor.Fit(beside, anchor.None{})
+	if gap > 0 {
+		return t.edgeStrip(f, screen, ex, ey)
 	}
-	if !r.Intersect(at).Empty() {
-		x, y := at.X+(at.W-ow)/2, at.Y+at.H-oh-2
-		return inner(cell.Rect{X: max(min(x, screen.X+screen.W-ow), screen.X), Y: max(y, screen.Y), W: ow, H: oh})
+	h = t.wrap(f, w-6) + 5
+	return cell.Rect{X: into(at.X+(at.W-w)/2, w, screen.X+ex, screen.W-2*ex), Y: max(at.Y+at.H-h-ey-2, screen.Y+ey), W: w, H: h}
+}
+
+func into(x, w, from, room int) int { return max(min(x, from+room-w), from) }
+
+func (t *Tour) beside(f *ui.Frame, at, screen cell.Rect, side, gap, w, h int) (cell.Rect, bool) {
+	r := cell.Rect{X: into(at.X+(at.W-w)/2, w, screen.X, screen.W), Y: into(at.Y+(at.H-h)/2, h, screen.Y, screen.H), W: w, H: h}
+	x, y := (max(r.X+1, at.X)+min(r.X+w-1, at.X+at.W)-1)/2, (max(r.Y+1, at.Y)+min(r.Y+h-1, at.Y+at.H)-1)/2
+	switch side {
+	case tourBelow:
+		y, r.Y = at.Y+at.H-1+gap, at.Y+at.H+gap
+	case tourAbove:
+		y, r.Y = at.Y-gap, at.Y-gap-h
+	case tourRight:
+		x, r.X = at.X+at.W, at.X+at.W+1
+	case tourLeft:
+		x, r.X = at.X-1, at.X-1-w
+	}
+	if r.Intersect(screen) != r {
+		return r, false
 	}
 	marks := [4]rune{'▲', '▼', '◀', '▶'}
 	if f.Glyph == &ui.ASCIIGlyphs {
 		marks = [4]rune{'^', 'v', '<', '>'}
 	}
-	t.arrow, t.arrowReady = marks[p.Side], true
-	mid := func(a, n, b, m int) int { return (max(a, b) + min(a+n, b+m) - 1) / 2 }
-	switch p.Side {
-	case anchor.Below, anchor.Above:
-		t.arrowX, t.arrowY = mid(r.X+1, r.W-2, at.X, at.W), at.Y+at.H-1
-		if p.Side == anchor.Above {
-			t.arrowY = at.Y
-		}
-	default:
-		t.arrowX, t.arrowY = at.X+at.W, mid(r.Y+1, r.H-2, at.Y, at.H)
-		if p.Side == anchor.Left {
-			t.arrowX = at.X - 1
-		} else {
-			r.X++
-		}
-		r.W--
-	}
-	return inner(r)
+	t.arrow, t.arrowX, t.arrowY, t.arrowReady = marks[side], x, y, true
+	return r, true
 }
-
-var (
-	tourSides = []anchor.Place{
-		{Side: anchor.Right, Align: anchor.Center}, {Side: anchor.Left, Align: anchor.Center},
-		{Side: anchor.Right, Align: anchor.Start}, {Side: anchor.Left, Align: anchor.Start},
-		{Side: anchor.Right, Align: anchor.End}, {Side: anchor.Left, Align: anchor.End},
-	}
-	tourRows = []anchor.Place{
-		{Side: anchor.Below, Align: anchor.Center}, {Side: anchor.Above, Align: anchor.Center},
-		{Side: anchor.Below, Align: anchor.Start}, {Side: anchor.Above, Align: anchor.Start},
-		{Side: anchor.Below, Align: anchor.End}, {Side: anchor.Above, Align: anchor.End},
-	}
-)
 
 func (t *Tour) ring(f *ui.Frame, screen, r cell.Rect, still bool) {
 	if r.Empty() {
@@ -459,19 +442,21 @@ func (t *Tour) ring(f *ui.Frame, screen, r cell.Rect, still bool) {
 		f.Set(x, y, c, tab.Style(st))
 	}
 	for _, y := range [2]int{r.Y, y1} {
-		framed := false
+		from, to := x1, r.X
 		for x := r.X; keep && x <= x1; x++ {
-			framed = framed || inside(screen, x, y) && tourLine(f, b.At(x, y))
+			if inside(screen, x, y) && tourLine(f, b.At(x, y)) {
+				from, to = min(from, x), x
+			}
 		}
 		for x := r.X + 1; x < x1; x++ {
-			set(x, y, g[4], framed)
+			set(x, y, g[4], x > from && x < to)
 		}
 		k := 0
 		if y == y1 {
 			k = 2
 		}
-		set(r.X, y, g[k], framed)
-		set(x1, y, g[k+1], framed)
+		set(r.X, y, g[k], false)
+		set(x1, y, g[k+1], false)
 	}
 	for y := r.Y + 1; y < y1; y++ {
 		set(r.X, y, g[5], false)
@@ -487,72 +472,80 @@ func tourLine(f *ui.Frame, c cell.Cell) bool {
 	return r >= 0x2500 && r <= 0x259f || f.Glyph == &ui.ASCIIGlyphs && (r == '-' || r == '|' || r == '+')
 }
 
-func (t *Tour) wrap(f *ui.Frame, w int) {
-	s := t.step().Text
-	chips := HintLookOf(f) == ChipKeys
-	if t.lines != nil && t.text == s && t.textW == w && t.chips == chips {
-		return
-	}
-	t.text, t.textW, t.chips = s, w, chips
-	t.lines = [][]tourBit{nil}
-	x := 0
-	for _, word := range tourWords(s) {
-		n := 0
-		for _, b := range word {
-			n += t.bitWidth(b)
-		}
-		last := len(t.lines) - 1
-		if x > 0 && x+1+n > w {
-			t.lines, x = append(t.lines, nil), 0
-			last++
-		}
-		if x > 0 {
-			word[0].gap = true
-			x++
-		}
-		t.lines[last] = append(t.lines[last], word...)
-		x += n
-	}
+func (t *Tour) wrap(f *ui.Frame, w int) int {
+	t.textW = w
+	return t.body(f, 0, 0, 0)
 }
 
-func (t *Tour) bitWidth(b tourBit) int {
-	if b.key && t.chips {
-		return KbdWidth(b.s)
+func (t *Tour) body(f *ui.Frame, x, y, room int) int {
+	s := t.step()
+	n := t.flow(f, x, y, room, s.Text, f.Style(tourText, 0))
+	if s.Note == "" {
+		return n
 	}
-	return ui.Width(b.s)
+	if !t.strip {
+		n++
+	}
+	return n + t.flow(f, x, y+n, room-n, s.Note, f.Style(tourNote, 0))
 }
 
-func tourWords(s string) [][]tourBit {
-	var out [][]tourBit
-	var word []tourBit
-	for i, part := range strings.Split(s, "`") {
-		if i%2 == 1 {
-			word = append(word, tourBit{s: part, key: true})
-			continue
+func (t *Tour) flow(f *ui.Frame, x, y, room int, s string, st uint16) int {
+	col, lines := 0, 1
+	for s != "" {
+		end, key := 0, false
+		for end < len(s) && (key || s[end] != ' ') {
+			key = key != (s[end] == '`')
+			end++
 		}
-		for j, piece := range strings.Split(part, " ") {
-			if j > 0 && len(word) > 0 {
-				out, word = append(out, word), nil
-			}
-			if piece != "" {
-				word = append(word, tourBit{s: piece})
-			}
+		word := s[:end]
+		s = strings.TrimLeft(s[end:], " ")
+		n := t.word(f, 0, 0, word, st, false)
+		if col > 0 && col+1+n > t.textW {
+			col = 0
+			lines++
 		}
+		if col > 0 {
+			col++
+		}
+		if lines <= room {
+			t.word(f, x+col, y+lines-1, word, st, true)
+		}
+		col += n
 	}
-	if len(word) > 0 {
-		out = append(out, word)
-	}
-	return out
+	return lines
 }
 
-func (t *Tour) drawCard(f *ui.Frame, r cell.Rect, s *TourStep, strip bool) {
+func (t *Tour) word(f *ui.Frame, x, y int, rest string, st uint16, draw bool) int {
+	from, chips := x, HintLookOf(f) == ChipKeys
+	for key := false; rest != ""; key = !key {
+		s, ink := "", st
+		s, rest, _ = strings.Cut(rest, "`")
+		if key {
+			ink = f.Style(slotHintKey, 0)
+		}
+		switch {
+		case s == "":
+		case key && chips && draw:
+			x += Kbd(f, x, y, s)
+		case key && chips:
+			x += KbdWidth(s)
+		case draw:
+			x += f.Text(x, y, s, ink, 256)
+		default:
+			x += ui.Width(s)
+		}
+	}
+	return x - from
+}
+
+func (t *Tour) drawCard(f *ui.Frame, r cell.Rect, s *TourStep) {
 	clear(t.hits[:])
 	t.dots = t.dots[:0]
 	f.Region(hit.Region{Rect: r, ID: t.ID, Kind: hit.Area})
 	prev := raise(f, r, false)
 	f.Cut(r)
 	pad, y := 3, r.Y+1
-	if strip {
+	if t.strip {
 		pad, y = 2, r.Y
 	}
 	x, right := r.X+pad, r.X+r.W-pad
@@ -561,14 +554,9 @@ func (t *Tour) drawCard(f *ui.Frame, r cell.Rect, s *TourStep, strip bool) {
 		sx = t.skip(f, right, y)
 	}
 	f.TextCut(x, y, s.Title, f.Style(tourTitle, 0), sx-x-2)
-	for i, line := range t.lines {
-		if y+1+i >= r.Y+r.H-1 {
-			break
-		}
-		t.line(f, x, y+1+i, line)
-	}
+	t.body(f, x, y+1, r.Y+r.H-2-y)
 	fy := r.Y + r.H - 1
-	if !strip {
+	if !t.strip {
 		fy--
 	}
 	t.footer(f, x, right, fy, s)
@@ -597,22 +585,6 @@ func (t *Tour) skip(f *ui.Frame, right, y int) int {
 func (t *Tour) hot(f *ui.Frame, i int, r cell.Rect) {
 	t.hits[i] = r
 	f.Region(hit.Region{Rect: r, ID: t.ID.Sub(i), Kind: hit.Button, Cursor: hit.CursorPointer, Focusable: true, Index: i})
-}
-
-func (t *Tour) line(f *ui.Frame, x, y int, line []tourBit) {
-	for _, b := range line {
-		if b.gap {
-			x++
-		}
-		switch {
-		case b.key && t.chips:
-			x += Kbd(f, x, y, b.s)
-		case b.key:
-			x += f.Text(x, y, b.s, f.Style(slotHintKey, 0), 64)
-		default:
-			x += f.Text(x, y, b.s, f.Style(tourText, 0), 256)
-		}
-	}
 }
 
 func (t *Tour) footer(f *ui.Frame, x, right, y int, s *TourStep) {

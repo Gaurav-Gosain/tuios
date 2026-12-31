@@ -22,7 +22,7 @@ type tourDemo struct {
 
 func newTourDemo() Demo {
 	d := &tourDemo{t: kit.Tour{ID: hit.Key("gallery.tour"), Name: "tour", Steps: []kit.TourStep{
-		{Title: "A short look around", Text: "Five steps show the parts of this page."},
+		{Title: "A short look around", Text: "Five steps show the parts of this page.", Note: "It takes less than one minute."},
 		{Title: "Runs", Text: "Each row is one run, and the newest run is at the top.", Around: true},
 		{Title: "Files", Text: "A letter marks each file that changed.", Around: true},
 		{Title: "Start a run", Text: "Press `n` or click the button.", Around: true, Wait: true},
