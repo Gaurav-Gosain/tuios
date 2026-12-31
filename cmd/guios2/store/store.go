@@ -59,8 +59,9 @@ type Store struct {
 	sessions  map[string]*Session
 	panes     map[string]*Pane
 	listeners []func(proto.Message)
-	dragging  map[string]bool
-	viewSent  *string
+	dragging   map[string]bool
+	lastClosed map[string]proto.CreateParams
+	viewSent   *string
 	chose     bool
 	creating  map[string]bool
 }

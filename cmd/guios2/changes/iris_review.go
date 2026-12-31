@@ -113,6 +113,11 @@ type ReviewScreen struct {
 	StagedFiles  *ui.Signal[map[string]bool]
 	StagedHunks  *ui.Signal[map[string]bool]
 	Index        *ui.Signal[*review.Index]
+	lastStage    struct {
+		file    string
+		hunk    string
+		unstage bool
+	}
 	StatusText   *ui.Signal[string]
 	StatusErr    *ui.Signal[bool]
 	FilterText   *ui.Signal[string]
@@ -1260,6 +1265,7 @@ func (rs *ReviewScreen) toggleStageFile(filePath string) {
 		}
 		m[filePath] = !unstage
 		rs.StagedFiles.Set(m)
+		rs.lastStage.file, rs.lastStage.hunk, rs.lastStage.unstage = filePath, "", unstage
 		rs.StatusErr.Set(false)
 		if unstage {
 			rs.StatusText.Set("Unstaged " + path.Base(filePath) + ".")
@@ -1301,6 +1307,7 @@ func (rs *ReviewScreen) toggleStageHunk(filePath, header string, unstage bool) {
 		}
 		m[hkey] = !unstage
 		rs.StagedHunks.Set(m)
+		rs.lastStage.file, rs.lastStage.hunk, rs.lastStage.unstage = filePath, header, unstage
 		rs.StatusErr.Set(false)
 		if unstage {
 			rs.StatusText.Set("Unstaged hunk.")
@@ -1317,6 +1324,59 @@ func (rs *ReviewScreen) toggleStageHunk(filePath, header string, unstage bool) {
 		err := fn(host, sess, win, filePath, header, ctxLines, unstage)
 		c.Post(func() { done(err) })
 	}()
+}
+
+// StepHunk moves SelectedRow to the next or previous hunk header in the current file.
+func (rs *ReviewScreen) StepHunk(delta int) {
+	d := rs.Diff.Peek()
+	if d == nil {
+		return
+	}
+	sel := rs.SelectedFile.Peek()
+	var f *review.File
+	for i := range d.Files {
+		if d.Files[i].Path == sel {
+			f = &d.Files[i]
+			break
+		}
+	}
+	if f == nil || len(f.Hunks) == 0 {
+		return
+	}
+	cur := rs.SelectedRow.Peek()
+	idx := -1
+	for i := range f.Hunks {
+		k := fmt.Sprintf("h:%d", i)
+		if cur == k || strings.HasPrefix(cur, fmt.Sprintf("l:%d:", i)) || strings.HasPrefix(cur, fmt.Sprintf("s:%d:", i)) {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		if delta >= 0 {
+			idx = 0
+		} else {
+			idx = len(f.Hunks) - 1
+		}
+	} else {
+		idx = (idx + delta + len(f.Hunks)) % len(f.Hunks)
+	}
+	rs.SelectedRow.Set(fmt.Sprintf("h:%d", idx))
+}
+
+// UndoLastStage reverses the most recent file or hunk stage/unstage operation.
+func (rs *ReviewScreen) UndoLastStage() {
+	if rs.lastStage.file == "" {
+		rs.StatusErr.Set(false)
+		rs.StatusText.Set("Nothing to undo.")
+		return
+	}
+	file, hunk, prevUnstage := rs.lastStage.file, rs.lastStage.hunk, rs.lastStage.unstage
+	if hunk != "" {
+		rs.toggleStageHunk(file, hunk, !prevUnstage)
+		return
+	}
+	rs.toggleStageFile(file)
 }
 
 func (rs *ReviewScreen) diffBody(f review.File) {

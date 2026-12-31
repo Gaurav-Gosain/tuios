@@ -461,6 +461,7 @@ func newApp(opts appOptions) *app {
 	a.ch.reg.Handle(func() {
 		a.openMode("compare")
 	}, "fan.compare")
+	a.wirePartBActions()
 	routeEntries(a.ch.reg, a.router, a.st)
 	slot.Register(slot.Browser, browser.Slot(browser.SlotOptions{Window: func() *mygo.Window { return a.win }, Settings: pr.Settings}))
 	return a

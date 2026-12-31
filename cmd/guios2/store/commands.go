@@ -80,9 +80,126 @@ func (st *Store) Split(session, pane, direction string) {
 	st.sendThen("split", proto.CreateParams{Split: at, Direction: direction}, nil)
 }
 
-// ClosePane closes a pane and ends its program.
+// SplitWith creates a pane using explicit CreateParams (such as root splits,
+// browser panes, or reopening a closed pane).
+func (st *Store) SplitWith(p proto.CreateParams, done func(error)) {
+	st.sendThen("split", p, done)
+}
+
+// ClosePane closes a pane and ends its program, remembering its folder and URL
+// so the user can reopen it in the same session.
 func (st *Store) ClosePane(pane string) {
+	if p := st.panes[pane]; p != nil {
+		d := p.Data.Peek()
+		if st.lastClosed == nil {
+			st.lastClosed = map[string]proto.CreateParams{}
+		}
+		st.lastClosed[p.Session] = proto.CreateParams{
+			Split: p.Session,
+			Dir:   d.WorkDir(),
+			URL:   d.URL,
+		}
+	}
 	st.sendThen("pane.close", proto.IDParams{ID: pane}, nil)
+}
+
+// LastClosedPane returns the most recently closed pane parameters for session.
+func (st *Store) LastClosedPane(session string) (proto.CreateParams, bool) {
+	if st.lastClosed == nil {
+		return proto.CreateParams{}, false
+	}
+	p, ok := st.lastClosed[session]
+	return p, ok
+}
+
+// ClearLastClosedPane clears the saved reopen entry for session.
+func (st *Store) ClearLastClosedPane(session string) {
+	delete(st.lastClosed, session)
+}
+
+// SwapPanes swaps pane and target inside session.
+func (st *Store) SwapPanes(session, pane, target string) {
+	if pane == "" || target == "" || pane == target {
+		return
+	}
+	if s := st.sessions[session]; s != nil {
+		if l := s.Layout.Peek(); l != nil {
+			s.Layout.Set(l.Swap(pane, target))
+		}
+	}
+	st.Arrange(proto.ArrangeParams{Session: session, Op: "swap", Pane: pane, Target: target})
+}
+
+// ResizePane nudges the enclosing split boundary for pane along dir
+// ("left", "right", "up", or "down").
+func (st *Store) ResizePane(session, pane, dir string) {
+	s := st.sessions[session]
+	if s == nil || pane == "" {
+		return
+	}
+	l := s.Layout.Peek()
+	if l == nil {
+		return
+	}
+	wantRow := dir == "left" || dir == "right"
+	step := 0.05
+	if dir == "left" || dir == "up" {
+		step = -step
+	}
+	split := findEnclosingSplit(l, pane, wantRow)
+	if split == nil || split.A == nil || split.B == nil {
+		return
+	}
+	pa, pb := split.A.Panes(), split.B.Panes()
+	if len(pa) == 0 || len(pb) == 0 {
+		return
+	}
+	next := layout.Ratio(split.Ratio + step)
+	st.Arrange(proto.ArrangeParams{Session: session, Op: "split.ratio", Pane: pa[0], Target: pb[0], Ratio: next})
+}
+
+func findEnclosingSplit(l *proto.Layout, pane string, wantRow bool) *proto.Layout {
+	if l == nil || l.Leaf() {
+		return nil
+	}
+	var deeper *proto.Layout
+	if l.A != nil && containsPane(l.A, pane) {
+		deeper = findEnclosingSplit(l.A, pane, wantRow)
+	} else if l.B != nil && containsPane(l.B, pane) {
+		deeper = findEnclosingSplit(l.B, pane, wantRow)
+	} else {
+		return nil
+	}
+	if deeper != nil {
+		return deeper
+	}
+	if l.Row == wantRow {
+		return l
+	}
+	return nil
+}
+
+func containsPane(l *proto.Layout, pane string) bool {
+	if l == nil {
+		return false
+	}
+	if l.Leaf() {
+		return l.Pane == pane
+	}
+	return containsPane(l.A, pane) || containsPane(l.B, pane)
+}
+
+// MoveSessionProject moves session to another project/space.
+func (st *Store) MoveSessionProject(session, project string, done func(error)) {
+	if s := st.sessions[session]; s != nil {
+		s.Project.Set(project)
+	}
+	st.sendThen("move", proto.MoveParams{ID: session, Project: project, Index: -1}, done)
+}
+
+// RenameProject renames a project/space across its sessions.
+func (st *Store) RenameProject(project, name string, done func(error)) {
+	st.sendThen("project.rename", proto.ProjectParams{ID: project, Name: name}, done)
 }
 
 // PasteBuffer pastes the newest paste buffer of session into pane. done

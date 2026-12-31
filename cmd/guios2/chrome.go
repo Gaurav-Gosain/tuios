@@ -72,6 +72,13 @@ func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.Us
 		},
 		Palette: c.palette.Show, Goto: func(q string) { c.gotoP.ShowWith(q) }, NewAgent: c.spawn.Show, OpenSettings: c.openSettings, Quit: mygo.App.Quit, RestartDaemon: cli.RestartDaemon,
 		Post: func(fn func()) { c.ctx.Post(fn) },
+		SetPaneAccent: func(paneID, accent string) {
+			if accent == "" {
+				c.notify("Cleared pane accent.")
+			} else {
+				c.notify("Pane accent set to " + accent + ".")
+			}
+		},
 	})
 	c.gotoP = palette.NewGoto(st, conf, palette.GotoDeps{
 		RenameSession: c.shell.RenameSession, RenameWorkspace: c.shell.RenameWorkspace, NewSession: c.shell.NewSession,

@@ -45,6 +45,8 @@ type Deps struct {
 	RestartDaemon func() error
 	// Post runs fn on the main thread, from another goroutine.
 	Post func(fn func())
+	// SetPaneAccent sets or clears a pane's accent color override.
+	SetPaneAccent func(paneID, accent string)
 }
 
 // Handlers are the handlers of the shell: sessions, the panes and
@@ -52,23 +54,44 @@ type Deps struct {
 // the commands of the config. View keeps what they follow, as the session
 // shown last: call it once in the window's view.
 type Handlers struct {
-	d    Deps
-	last string
+	d         Deps
+	last      string
+	focusHist []string
+	focusPos  int
 }
 
 // NewHandlers registers the shell's handlers in r.
 func NewHandlers(r *Registry, d Deps) *Handlers {
-	sh := &Handlers{d: d}
+	sh := &Handlers{d: d, focusPos: -1}
 	sh.register(r)
 	return sh
 }
 
-// View follows the session the stage shows, for last_session.
+// View follows the session the stage shows, for last_session, and the focused
+// pane history for gui_switcher.
 func (sh *Handlers) View() {
 	ui.Watch(sh.d.Store.Selected.Get, func(id, prev string) {
 		if prev != "" && prev != id {
 			sh.last = prev
 		}
+	})
+	ui.Effect(func() {
+		sess := sh.d.Store.Session(sh.d.Store.Selected.Get())
+		if sess == nil {
+			return
+		}
+		f := sess.Focus.Get()
+		if f == "" {
+			return
+		}
+		if sh.focusPos >= 0 && sh.focusPos < len(sh.focusHist) && sh.focusHist[sh.focusPos] == f {
+			return
+		}
+		sh.focusHist = append(sh.focusHist, f)
+		if len(sh.focusHist) > 32 {
+			sh.focusHist = sh.focusHist[len(sh.focusHist)-32:]
+		}
+		sh.focusPos = len(sh.focusHist) - 1
 	})
 }
 
@@ -136,6 +159,66 @@ func (sh *Handlers) register(r *Registry) {
 	r.Handle(sh.with(func(s *store.Session, f string) {
 		st.Split(s.ID, f, "down")
 	}), "pane.split.down")
+	r.Handle(sh.with(func(s *store.Session, _ string) {
+		d := s.Data.Peek()
+		st.SplitWith(proto.CreateParams{Split: s.ID, Direction: "root_right", Dir: d.WorkDir()}, sh.after("Split root right"))
+	}), "gui_split_root_right")
+	r.Handle(sh.with(func(s *store.Session, _ string) {
+		d := s.Data.Peek()
+		st.SplitWith(proto.CreateParams{Split: s.ID, Direction: "root_down", Dir: d.WorkDir()}, sh.after("Split root down"))
+	}), "gui_split_root_down")
+	r.Handle(sh.with(func(s *store.Session, f string) {
+		at := f
+		if at == "" {
+			at = s.ID
+		}
+		st.SplitWith(proto.CreateParams{Split: at, Direction: "right", URL: proto.BlankURL}, sh.after(locales.ActionNewBrowser()))
+	}), "pane.browser")
+	r.Handle(sh.with(func(s *store.Session, _ string) {
+		p, ok := st.LastClosedPane(s.ID)
+		if !ok {
+			sh.d.Notify("No recently closed pane in this session.")
+			return
+		}
+		st.ClearLastClosedPane(s.ID)
+		st.SplitWith(p, sh.after("Reopen closed pane"))
+	}), "gui_reopen_closed")
+	r.Handle(sh.stepRecentPane(-1), "gui_switcher")
+	r.Handle(sh.stepRecentPane(1), "gui_switcher_back")
+	r.Handle(sh.renameFocusedPane, "prefix_rename_window", "window_prefix_rename")
+	r.Handle(sh.with(func(s *store.Session, _ string) {
+		sh.RenameWorkspace(s.ID, s.Workspace.Peek())
+	}), "workspace_prefix_rename")
+	r.Handle(sh.openProjectFolder, "project.open")
+	r.Handle(sh.moveSessionSpace, "session.space")
+	r.Handle(sh.renameSessionSpace, "space.rename")
+	r.Handle(sh.chooseSessionAccent, "session.color", "set_session_accent")
+	r.Handle(sh.choosePaneAccent, "pane.color", "set_accent")
+	r.Handle(sh.stackWithNeighbor, "pane.stack.with")
+	r.Handle(sh.stepStack(1), "pane.stack.next")
+	r.Handle(sh.stepStack(-1), "pane.stack.previous")
+	r.Handle(sh.with(func(s *store.Session, f string) {
+		if f != "" {
+			st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "unstack", Pane: f})
+		}
+	}), "pane.unstack")
+	r.Handle(sh.with(func(s *store.Session, f string) {
+		if f == "" {
+			return
+		}
+		st.Verb(s.ID, "screenshot", map[string]any{"window": f}, func(err error) {
+			if sh.d.Post == nil {
+				return
+			}
+			sh.d.Post(func() {
+				if err != nil {
+					sh.d.Notify("Screenshot failed: " + err.Error())
+					return
+				}
+				sh.d.Notify("Saved pane screenshot.")
+			})
+		})
+	}), "screenshot_window", "prefix_screenshot")
 	r.Handle(sh.with(func(s *store.Session, f string) {
 		if f != "" {
 			st.ClosePane(f)
@@ -149,13 +232,26 @@ func (sh *Handlers) register(r *Registry) {
 	r.Handle(sh.cyclePane(1), "pane.next", "next_window", "terminal_next_window")
 	r.Handle(sh.cyclePane(-1), "pane.previous", "prev_window", "terminal_prev_window")
 	for _, dir := range []string{"left", "right", "up", "down"} {
+		d := dir
 		r.Handle(sh.with(func(s *store.Session, f string) {
 			if l := s.Layout.Peek(); l != nil && s.Zoomed.Peek() == "" {
-				if n := l.Neighbor(f, dir); n != "" {
+				if n := l.Neighbor(f, d); n != "" {
 					st.FocusPane(s.ID, n)
 				}
 			}
-		}), "pane."+dir)
+		}), "pane."+d)
+		r.Handle(sh.with(func(s *store.Session, f string) {
+			if l := s.Layout.Peek(); l != nil && f != "" {
+				if n := l.Neighbor(f, d); n != "" {
+					st.SwapPanes(s.ID, f, n)
+				}
+			}
+		}), "swap_"+d)
+		r.Handle(sh.with(func(s *store.Session, f string) {
+			if f != "" {
+				st.ResizePane(s.ID, f, d)
+			}
+		}), "gui_resize_"+d)
 	}
 	arrange := func(op string, set func(p *proto.ArrangeParams)) func() {
 		return sh.with(func(s *store.Session, f string) {
@@ -207,12 +303,18 @@ func (sh *Handlers) register(r *Registry) {
 		}
 	}), "workspace.new")
 	for n := 1; n <= 9; n++ {
-		r.Handle(sh.with(func(s *store.Session, _ string) { st.ShowWorkspace(s.ID, n) }), "workspace."+itoa(n), "switch_workspace_"+itoa(n))
-		r.Handle(func() {
-			if ids := st.Sessions.Peek(); n <= len(ids) {
-				st.Select(ids[n-1])
+		ws := n
+		r.Handle(sh.with(func(s *store.Session, _ string) { st.ShowWorkspace(s.ID, ws) }), "workspace."+itoa(ws), "switch_workspace_"+itoa(ws))
+		r.Handle(sh.with(func(s *store.Session, f string) {
+			if f != "" && ws != s.Workspace.Peek() {
+				st.MovePane(s.ID, f, ws)
 			}
-		}, "switch_session_"+itoa(n))
+		}), "send_to_workspace_"+itoa(ws))
+		r.Handle(func() {
+			if ids := st.Sessions.Peek(); ws <= len(ids) {
+				st.Select(ids[ws-1])
+			}
+		}, "switch_session_"+itoa(ws))
 	}
 	r.Handle(sh.textSize(1), "text.bigger")
 	r.Handle(sh.textSize(-1), "text.smaller")

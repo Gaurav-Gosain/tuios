@@ -105,6 +105,99 @@ func (c *Controller) MarkAllDoneRead() {
 	c.StatusText.Set(fmt.Sprintf("Marked %d done agents as read.", count))
 }
 
+// MarkSelectedDoneRead marks the currently selected agent as read.
+func (c *Controller) MarkSelectedDoneRead() {
+	row, ok := c.SelectedRow()
+	if !ok {
+		return
+	}
+	c.mu.Lock()
+	c.readDone[row.Key] = true
+	c.mu.Unlock()
+	c.StatusErr.Set(false)
+	c.StatusText.Set("Marked " + row.Name + " as read.")
+}
+
+// SelectNextInGroup selects the next agent row matching grp after the current
+// selection, wrapping around.
+func (c *Controller) SelectNextInGroup(grp appui.Group) (Row, bool) {
+	rows := c.Rows.Peek()
+	var matching []Row
+	for _, r := range rows {
+		if r.Group == grp {
+			matching = append(matching, r)
+		}
+	}
+	if len(matching) == 0 {
+		return Row{}, false
+	}
+	cur := c.Selected.Peek()
+	idx := 0
+	for i, r := range matching {
+		if r.Key == cur {
+			idx = (i + 1) % len(matching)
+			break
+		}
+	}
+	chosen := matching[idx]
+	c.Select(chosen.Key)
+	return chosen, true
+}
+
+// StepSelection moves agent selection forward or backward across all rows.
+func (c *Controller) StepSelection(delta int) (Row, bool) {
+	rows := c.Rows.Peek()
+	if len(rows) == 0 {
+		return Row{}, false
+	}
+	cur := c.Selected.Peek()
+	idx := 0
+	for i, r := range rows {
+		if r.Key == cur {
+			idx = i
+			break
+		}
+	}
+	next := (idx + delta) % len(rows)
+	if next < 0 {
+		next += len(rows)
+	}
+	chosen := rows[next]
+	c.Select(chosen.Key)
+	return chosen, true
+}
+
+// SelectLatestMessage selects the agent with the newest activity timestamp.
+func (c *Controller) SelectLatestMessage() (Row, bool) {
+	rows := c.Rows.Peek()
+	if len(rows) == 0 {
+		return Row{}, false
+	}
+	best := rows[0]
+	for _, r := range rows[1:] {
+		if r.StateAt > best.StateAt {
+			best = r
+		}
+	}
+	c.Select(best.Key)
+	return best, true
+}
+
+// CycleSort cycles the agents list filter/order view.
+func (c *Controller) CycleSort() string {
+	order := []string{"all", "needs", "working", "done"}
+	cur := c.Filter.Peek()
+	next := order[0]
+	for i, v := range order {
+		if v == cur {
+			next = order[(i+1)%len(order)]
+			break
+		}
+	}
+	c.Filter.Set(next)
+	return next
+}
+
 // AddAttachment attaches a file or image path to the next reply.
 func (c *Controller) AddAttachment(filePath string) {
 	filePath = strings.TrimSpace(filePath)
