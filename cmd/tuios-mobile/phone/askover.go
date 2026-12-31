@@ -63,7 +63,7 @@ func (a *App) askOver(at func() Route, page func() float32, on *askStage) (full,
 			p, _ := on.at(AgentKey{})
 			return p.whole-on.low() < a.askNeeds()
 		}
-		return size.Get().Height < overRoom*a.scale()
+		return a.shortAsk()
 	}
 	var shown func(AgentKey) bool
 	if floats {

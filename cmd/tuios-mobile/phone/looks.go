@@ -136,6 +136,14 @@ type wanted struct {
 
 const wantFor = 20 * time.Second
 
+func (a *App) questionRoute(r Row) Route {
+	to := routeOf(r)
+	if to.Kind == routeTalk && isChoice(r.Item) && asksInPane(r.Item) && a.shortAsk != nil && ui.Untrack(a.shortAsk) {
+		return itemRoute(r)
+	}
+	return to
+}
+
 func (a *App) openWanted() {
 	w := a.wantAsk
 	if w == nil {
@@ -147,9 +155,9 @@ func (a *App) openWanted() {
 		a.wantAsk = nil
 		if live, ok := a.liveRow(w.r); ok {
 			live = withAgent(*m, live)
-			to := routeOf(live)
+			to := a.questionRoute(live)
 			a.start(TabHome, to)
-			if to.Kind == routeTalk && isChoice(live.Item) && asksInPane(live.Item) {
+			if (to.Kind == routeTalk || to.Kind == routeItem) && isChoice(live.Item) && asksInPane(live.Item) {
 				a.focusAsk = a.askOf(live)
 			}
 			return

@@ -468,7 +468,7 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 	q := a.askedAt(key)
 	open := func() {
 		if r := ui.Untrack(q.row); r.Item != nil {
-			a.opensHead(routeOf(r.Row))
+			a.opensHead(a.questionRoute(r.Row))
 		}
 	}
 	about := func(code bool) func() string {

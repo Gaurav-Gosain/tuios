@@ -161,6 +161,7 @@ type App struct {
 	add         addState
 	reach       *ui.Memo[reach]
 	wasLost     bool
+	shortAsk    func() bool
 	scale       func() float32
 	width       func() float32
 	note        *ui.Signal[notice]
@@ -277,6 +278,7 @@ func (a *App) View() {
 	})
 	size := c.Size()
 	a.scale, a.width = textScale(), func() float32 { return size.Get().Width }
+	a.shortAsk = func() bool { return size.Get().Height < overRoom*a.scale() }
 	a.side = ui.NewMemo(func() bool {
 		w := size.Get()
 		return a.scale() >= hugeText && w.Height < sideHeight && w.Width > oneColumn
