@@ -20,6 +20,7 @@ type reviewUndoStep struct {
 type ReviewIndexMsg struct {
 	Gen   uint64
 	Index *review.Index
+	read  uint64
 }
 
 // ReviewStagedMsg is the answer to a stage, an unstage or an undo.
@@ -41,13 +42,14 @@ func (m *OS) reviewIndexCmd() tea.Cmd {
 		return nil
 	}
 	call := m.reviewCaller()
-	gen, sess, win := r.gen, r.diff.Session, r.diff.Window
+	r.indexRead++
+	gen, read, sess, win := r.gen, r.indexRead, r.diff.Session, r.diff.Window
 	return func() tea.Msg {
 		x, err := review.ReadIndex(reviewDiffFiles(call), sess, win)
 		if err != nil {
-			return ReviewIndexMsg{Gen: gen}
+			return ReviewIndexMsg{Gen: gen, read: read}
 		}
-		return ReviewIndexMsg{Gen: gen, Index: x}
+		return ReviewIndexMsg{Gen: gen, Index: x, read: read}
 	}
 }
 
@@ -63,7 +65,7 @@ func reviewDiffFiles(call inboxVerbCall) review.DiffCall {
 
 func (m *OS) applyReviewIndex(msg ReviewIndexMsg) {
 	r := &m.review
-	if msg.Gen == r.gen && r.open {
+	if msg.Gen == r.gen && msg.read == r.indexRead && r.open && r.reviewIndexable() {
 		r.index, r.stageMarks = msg.Index, nil
 	}
 }

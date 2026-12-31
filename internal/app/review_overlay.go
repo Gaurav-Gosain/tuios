@@ -169,6 +169,7 @@ type reviewState struct {
 	origins       map[*review.File]int
 	originsOf     *reviewDiffResult
 	index         *review.Index
+	indexRead     uint64
 	stageMarks    map[*review.File][]review.HunkStage
 	staging       bool
 	queued        []func() tea.Cmd
