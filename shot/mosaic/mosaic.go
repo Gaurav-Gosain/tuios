@@ -352,7 +352,6 @@ func toLinearTable() *[256]float32 {
 			}
 		}
 		toLinearTableVal = &t
-		return
 	})
 	return toLinearTableVal
 }

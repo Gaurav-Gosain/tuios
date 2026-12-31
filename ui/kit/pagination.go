@@ -93,7 +93,6 @@ func smallInts() *[1024]string {
 			a[i] = strconv.Itoa(i)
 		}
 		smallIntsVal = &a
-		return
 	})
 	return smallIntsVal
 }

@@ -121,7 +121,6 @@ func canonicalShapes() map[string]string {
 			c[name] = name
 		}
 		canonicalShapesVal = c
-		return
 	})
 	return canonicalShapesVal
 }

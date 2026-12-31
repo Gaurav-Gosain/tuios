@@ -283,7 +283,6 @@ func diacriticIndex() map[rune]int {
 			m[r] = i
 		}
 		diacriticIndexVal = m
-		return
 	})
 	return diacriticIndexVal
 }

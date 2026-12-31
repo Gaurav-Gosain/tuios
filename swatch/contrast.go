@@ -45,7 +45,6 @@ func transfer() *transferTables {
 			t.toSRGB[i] = Delinearize(float64(i) / linearSteps)
 		}
 		transferVal = t
-		return
 	})
 	return transferVal
 }

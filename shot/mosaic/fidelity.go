@@ -133,7 +133,6 @@ func glyphCoverageOnce() map[string]float64 {
 			}
 		}
 		glyphCoverageOnceVal = m
-		return
 	})
 	return glyphCoverageOnceVal
 }

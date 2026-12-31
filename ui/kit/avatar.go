@@ -93,7 +93,6 @@ func plusSmall() *[100]string {
 			a[i] = "+" + strconv.Itoa(i)
 		}
 		plusSmallVal = &a
-		return
 	})
 	return plusSmallVal
 }

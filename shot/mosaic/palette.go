@@ -30,7 +30,6 @@ func xtermPaletteOnce() *[240]color.RGBA {
 			i++
 		}
 		xtermPaletteOnceVal = &p
-		return
 	})
 	return xtermPaletteOnceVal
 }

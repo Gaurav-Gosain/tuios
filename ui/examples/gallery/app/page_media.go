@@ -78,7 +78,6 @@ func dunes() []byte {
 		var b bytes.Buffer
 		_ = jpeg.Encode(&b, img, &jpeg.Options{Quality: 88})
 		dunesVal = b.Bytes()
-		return
 	})
 	return dunesVal
 }
@@ -119,7 +118,6 @@ func orbit() []byte {
 		var b bytes.Buffer
 		_ = gif.EncodeAll(&b, g)
 		orbitVal = b.Bytes()
-		return
 	})
 	return orbitVal
 }

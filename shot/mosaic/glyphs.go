@@ -50,7 +50,6 @@ func glyphStringTablesOnce() *[Octant + 1][]string {
 			}
 		}
 		glyphStringTablesOnceVal = &t
-		return
 	})
 	return glyphStringTablesOnceVal
 }
@@ -151,7 +150,6 @@ func shapesOnce() map[rune]shape {
 		add(sextantGlyphsOnce(), 2, 3)
 		add(octantGlyphsOnce(), 2, 4)
 		shapesOnceVal = m
-		return
 	})
 	return shapesOnceVal
 }

@@ -82,7 +82,6 @@ func htmlTags() map[string]bool {
 			out[tag] = true
 		}
 		htmlTagsVal = out
-		return
 	})
 	return htmlTagsVal
 }
