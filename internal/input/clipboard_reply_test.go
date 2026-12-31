@@ -47,9 +47,8 @@ func TestBinaryClipboard(t *testing.T) {
 	}{
 		{tea.ClipboardMsg{Content: png}, true},
 		{tea.PasteMsg{Content: png}, true},
-		{tea.ClipboardMsg{Content: "\x89PNG"}, false},
 		{tea.ClipboardMsg{Content: "raw\x00bytes"}, false},
-		{tea.ClipboardMsg{Content: "\xff\xfe"}, false},
+		{tea.PasteMsg{Content: "raw\x00bytes"}, false},
 	} {
 		o, sent := pasteHarness(t, false)
 		o.Windows[0].ID = "pane"
@@ -71,6 +70,23 @@ func TestBinaryClipboard(t *testing.T) {
 			o.Update(cmd())
 			if got := sent.String(); got != "/paste/test.png" {
 				t.Fatalf("picture path: %q", got)
+			}
+		}
+	}
+}
+
+func TestTextWithOddBytesIsPasted(t *testing.T) {
+	for text, want := range map[string]string{
+		"caf\xe9 au lait":                    "caf au lait",
+		"BM\xfc a line longer than a header": "BM a line longer than a header",
+		"cut \xe2\x82":                       "cut ",
+	} {
+		for _, msg := range []tea.Msg{tea.PasteMsg{Content: text}, tea.ClipboardMsg{Content: text}} {
+			o, sent := pasteHarness(t, false)
+			_ = o.RequestHostPaste()
+			_, _ = HandleInput(msg, o)
+			if got := sent.String(); got != want {
+				t.Errorf("%T: pasted %q, want %q", msg, got, want)
 			}
 		}
 	}

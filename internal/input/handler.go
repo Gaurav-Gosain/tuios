@@ -5,7 +5,6 @@ package input
 
 import (
 	"strings"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -172,7 +171,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 	case tea.PasteMsg:
 		original := msg
 		var binary string
-		msg.Content, binary = splitPaste(msg.Content, true)
+		msg.Content, binary = splitPaste(msg.Content)
 		if cmd, onTop := o.DialogPaste(msg.Content); onTop {
 			return o, cmd
 		}
@@ -221,7 +220,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 			return o, nil
 		}
 		var binary string
-		msg.Content, binary = splitPaste(msg.Content, false)
+		msg.Content, binary = splitPaste(msg.Content)
 		if cmd, onTop := o.DialogPaste(msg.Content); onTop {
 			return o, cmd
 		}
@@ -807,22 +806,9 @@ func handleMessageViewKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	return o, nil
 }
 
-func splitPaste(s string, bracketed bool) (text, binary string) {
+func splitPaste(s string) (text, binary string) {
 	if strings.IndexByte(s, 0) >= 0 {
 		return "", s
 	}
-	if utf8.ValidString(s) {
-		return s, ""
-	}
-	if bracketed {
-		for i, r := range s {
-			if r == utf8.RuneError && s[i] >= 0xa0 {
-				if _, size := utf8.DecodeRuneInString(s[i:]); size == 1 {
-					return "", s
-				}
-			}
-		}
-		return s, ""
-	}
-	return "", s
+	return s, ""
 }
