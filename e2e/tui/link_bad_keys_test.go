@@ -154,9 +154,10 @@ func goroutineDumps(t *testing.T, base string, client int, clientStderr string) 
 // command the person no longer means. The person is told once, in the dock,
 // and the resize verb that waited on the stalled link says it failed.
 //
-// The input waits behind a size: the link is stopped, the resize verb puts a
-// size on it that is not answered, and send-text queues a command behind it.
-// Then the link is killed.
+// Drain the attach resize with a shell round trip. Leave tee running in front
+// of the stopped proxy so we can see the actual resize request. A local PTY
+// log entry can belong to another resize and precedes the remote queue.
+// Once the request is on the wire, send-text queues behind it. Kill the proxy.
 //
 // Negative controls: send the waiting input on the new connection, and
 // LOSTKEYS-7 runs on build after the link is back. Remove the notice, and the
@@ -164,33 +165,57 @@ func goroutineDumps(t *testing.T, base string, client int, clientStderr string) 
 // passes. See NEGATIVE_CONTROLS.md.
 func TestKeysLostWithALinkAreDroppedAndThePersonIsTold(t *testing.T) {
 	requireReal(t, "real ssh or sshd")
-	base, _, env := endedRig(t)
+	wire := filepath.Join(t.TempDir(), "to-build")
+	base, _, env := endedRigWithSSH(t, "tee -a "+posixQuote(wire)+` | /bin/sh -c "$*"`)
 	openFarShell(t, base, env, "far-pane")
 	term := startIn(t, base, startOpts{args: []string{"attach", "near"}, env: env, cols: 140, rows: 32})
 	if err := term.WaitForText("far-pane", uiTimeout); err != nil {
 		t.Fatalf("the client never drew the session: %v\n%s", err, term.Snapshot())
 	}
 
+	mustCall(t, base, "send-text", map[string]any{"session": "near", "window": "far-pane", "text": "echo A\"\"TTACHED\n"})
+	if err := term.WaitForText("ATTACHED", uiTimeout); err != nil {
+		t.Fatalf("The pane did not answer after attach. %v\n%s", err, term.Snapshot())
+	}
 	daemonLog := filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "daemon.log")
-	resizedBefore := countIn(daemonLog, " resized ")
-	for _, pid := range testProxies(t) {
-		_ = syscall.Kill(pid, syscall.SIGSTOP)
+	const reattached = "on build is reattached"
+	before := countIn(daemonLog, reattached)
+	proxies := testProxies(t)
+	if len(proxies) == 0 {
+		t.Fatal("The test found no proxy for build.")
+	}
+	dropLink := sync.OnceFunc(func() {
+		for _, pid := range proxies {
+			if err := syscall.Kill(pid, syscall.SIGKILL); err != nil {
+				t.Errorf("The test could not kill the proxy. %v", err)
+			}
+		}
+	})
+	defer dropLink()
+	for _, pid := range proxies {
+		if err := syscall.Kill(pid, syscall.SIGSTOP); err != nil {
+			t.Fatalf("The test could not stop the proxy. %v", err)
+		}
 	}
 	resized := make(chan error, 1)
 	go func() {
 		_, err := callVerb(t, base, "resize", map[string]any{"session": "near", "window": "far-pane", "width": 61, "height": 17})
 		resized <- err
 	}()
-	waitUntil(t, "the daemon took the new size of far-pane", uiTimeout, func() (bool, string) {
-		n := countIn(daemonLog, " resized ")
-		return n > resizedBefore, fmt.Sprintf("%d resize lines, %d before", n, resizedBefore)
+	waitUntil(t, "the stopped link has the resize request for far-pane", uiTimeout, func() (bool, string) {
+		b, err := os.ReadFile(wire)
+		if err != nil {
+			return false, err.Error()
+		}
+		for line := range strings.SplitSeq(string(b), "\n") {
+			if containsAll(line, `"resize-pane"`, `"width":61`, `"height":17`) {
+				return true, ""
+			}
+		}
+		return false, "The link has no request for 61 by 17 cells."
 	})
-	if _, err := callVerb(t, base, "send-text", map[string]any{"session": "near", "window": "far-pane", "text": "echo LOST\"\"KEYS-7\n"}); err != nil {
-		t.Fatalf("send-text to far-pane: %v", err)
-	}
-	for _, pid := range testProxies(t) {
-		_ = syscall.Kill(pid, syscall.SIGKILL)
-	}
+	mustCall(t, base, "send-text", map[string]any{"session": "near", "window": "far-pane", "text": "echo LOST\"\"KEYS-7\n"})
+	dropLink()
 
 	select {
 	case err := <-resized:
@@ -202,17 +227,19 @@ func TestKeysLostWithALinkAreDroppedAndThePersonIsTold(t *testing.T) {
 	}
 	if err := term.WaitForText("Some keys did not reach far-pane on build. The link dropped.", uiTimeout*2); err != nil {
 		saveFrame(t, term, "keys-lost-notice")
-		t.Fatalf("ASSERTION: the person was not told that keys did not reach far-pane: %v\n%s", err, term.Snapshot())
+		w, _ := farPane(base)
+		t.Fatalf("ASSERTION: The dock did not show the warning for far-pane. Lost count=%v, link=%v. %v\n%s",
+			w["host_keys_lost"], w["host_link"], err, term.Snapshot())
 	}
 	saveFrame(t, term, "keys-lost-notice")
 	waitUntil(t, "list-windows counts the lost keys and far-pane is back", uiTimeout*3, func() (bool, string) {
 		w, out := farPane(base)
 		lost, _ := w["host_keys_lost"].(float64)
-		return w != nil && lost >= 1 && w["host_link"] == nil, out
+		return countIn(daemonLog, reattached) > before && lost == 1 && w["host_link"] == nil, out
 	})
 
+	mustCall(t, base, "send-text", map[string]any{"session": "near", "window": "far-pane", "text": "echo BACK-\"\"FAR\n"})
 	waitUntil(t, "far-pane answers after the link is back", uiTimeout*2, func() (bool, string) {
-		_, _ = callVerb(t, base, "send-text", map[string]any{"session": "near", "window": "far-pane", "text": "echo BACK-\"\"FAR\n"})
 		out, _ := tuiosOut(base, "capture-pane", "-s", "near", "-w", "far-pane")
 		return strings.Contains(out, "\nBACK-FAR"), out
 	})

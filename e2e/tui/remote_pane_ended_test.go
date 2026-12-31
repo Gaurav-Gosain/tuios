@@ -51,12 +51,17 @@ func restartBuild(t *testing.T, remote string) {
 
 func endedRig(t *testing.T) (base, remote string, env []string) {
 	t.Helper()
+	return endedRigWithSSH(t, `exec /bin/sh -c "$*"`)
+}
+
+func endedRigWithSSH(t *testing.T, run string) (base, remote string, env []string) {
+	t.Helper()
 	base = t.TempDir()
 	remote = remoteMachine(t)
 	if out, err := tuiosCLI(t, remote, "new", "far", "--detach"); err != nil {
 		t.Fatalf("create a session on build: %v\n%s", err, out)
 	}
-	env = []string{"TUIOS_SSH=" + writeFakeSSHTo(t, base, remote)}
+	env = []string{"TUIOS_SSH=" + writeFakeSSHCommand(t, base, remote, run)}
 	writeOneHostConfig(t, base, tuiosBin)
 	startHandoffDaemon(t, base, env...)
 	newCommandWindow(t, base, "near", "anchor", false, "sh", "-c", "exec sleep 600")
