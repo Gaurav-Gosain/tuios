@@ -20,9 +20,37 @@ func panel(content func()) ui.Element {
 
 func wideText(content func()) {
 	el := withMark(ui.Column().Style(columnStyle, s.Overflow(s.ScrollX)), MarkWide)
-	transientScroll(el, true)
+	fadeToolEdges(el, transientScroll(el, true))
 	el.Children(func() {
 		ui.Column().Style(columnStyle, s.NoShrink(true), s.MinWidth(s.Percent(100)), s.Padding(12, 0, 16, 0)).Selectable().Children(content)
+	})
+}
+
+func fadeToolEdges(el ui.Element, sc *ui.ScrollState) {
+	type edges struct {
+		width       float32
+		left, right bool
+	}
+	size := el.Size()
+	ui.Watch(func() edges {
+		return edges{size.Get().Width, sc.X() > 1, sc.MaxX()-sc.X() > 1}
+	}, func(e, _ edges) {
+		if e.width <= 0 || !e.left && !e.right {
+			el.Mask()
+			return
+		}
+		left, right := tone.White, tone.White
+		if e.left {
+			left = s.Transparent
+		}
+		if e.right {
+			right = s.Transparent
+		}
+		side := min(0.5, 24/e.width)
+		el.Mask(ui.Mask{Image: ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+			{Color: left, At: 0}, {Color: tone.White, At: side},
+			{Color: tone.White, At: 1 - side}, {Color: right, At: 1},
+		}}})
 	})
 }
 

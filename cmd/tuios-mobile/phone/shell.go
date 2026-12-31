@@ -312,7 +312,8 @@ func (a *App) warmFonts() {
 		icons []warmIcon
 	}
 	var all []warmItem
-	samples := [...]string{"etaoinshrdlcumwfgypbvkxjqz", "0123456789 .,-:/?%~_+'()·", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
+	const common = "etaoinshrd"
+	samples := [...]string{common + "lcumwfgypbvkxjqzTSAC", "0123456789 .,-:/?%_+'()·", common}
 	build := func() []warmItem {
 		uiFace := func(f appui.Font, weight int, feat string) s.Attr {
 			if weight == 0 {
@@ -394,12 +395,18 @@ func (a *App) warmFonts() {
 					sample = it.words[part]
 				}
 				l := pt.ShapeText(sample, it.draw, 0)
+				if sample == common {
+					for i := 1; i < 4; i++ {
+						pt.Text(l, 50+float32(i)/(4*pt.Scale()), 0, ink)
+					}
+					return
+				}
 				pt.Text(l, 50, 0, ink)
 				if part != 1 {
 					return
 				}
 				for _, ex := range it.extra {
-					le := pt.ShapeText("0123456789smhdwy now·,-:/%Aa", ex, 0)
+					le := pt.ShapeText("0123456789", ex, 0)
 					pt.Text(le, 50, 0, ink)
 				}
 			})
