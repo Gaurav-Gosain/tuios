@@ -204,6 +204,10 @@ func (k *KeybindingsConfig) CopyModeProblems() []CopyModeProblem {
 }
 
 func fillCopyModeDefaults(user, defaults map[string][]string) []YieldedDefault {
+	if len(user) == 0 {
+		fillMapDefaults(user, defaults)
+		return nil
+	}
 	taken := map[string]string{}
 	set := map[string]bool{}
 	for action, keys := range user {
