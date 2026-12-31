@@ -81,3 +81,12 @@ func TestChartPrintsPlainTextToAFile(t *testing.T) {
 		t.Fatalf("an unknown command gave status %d", code)
 	}
 }
+
+func TestChartRejectsPartialInput(t *testing.T) {
+	var out, errs bytes.Buffer
+	data := "1\n2\n" + strings.Repeat("3 ", bufio.MaxScanTokenSize) + "\n4\n"
+	code := Main("kit", []string{"chart"}, IO{In: strings.NewReader(data), Out: &out, Err: &errs})
+	if code != Usage || out.Len() > 0 || errs.Len() == 0 {
+		t.Fatalf("status %d, output %q, error %q", code, out.String(), errs.String())
+	}
+}

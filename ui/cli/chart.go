@@ -23,7 +23,12 @@ func runChart(args []string, sio IO) int {
 	if code, ok := fs.parse(args); !ok {
 		return code
 	}
-	labels, values := readNumbers(bufio.NewScanner(sio.In))
+	sc := bufio.NewScanner(sio.In)
+	labels, values := readNumbers(sc)
+	if err := sc.Err(); err != nil {
+		fmt.Fprintf(sio.Err, "kit chart: Cannot read all the numbers (%v). Check the input and use shorter lines.\n", err)
+		return Usage
+	}
 	if len(values) == 0 {
 		fmt.Fprintln(sio.Err, "kit chart: there are no numbers on standard input")
 		return Usage
