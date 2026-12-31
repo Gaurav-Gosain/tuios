@@ -8174,6 +8174,17 @@ daemon from before this sends no `start`. A wrong token is `forbidden`, and a
 pane whose process exited or whose grace ran out is `unknown_pane`: both are
 final. A reattach closes a connection still attached to the pane.
 
+The reattach reply can also include `input_bytes`. It counts the bytes of input
+that the remote daemon accepted from the owner since the pane opened.
+It does not confirm that the program read the input.
+The owner compares this count with the input it queued. If bytes are missing,
+the owner warns the user and starts counting from the reported value.
+It never resends the missing input. Older hosts omit this field.
+The owner can still report input that it could not send locally.
+The host must omit `input_bytes` if it cannot supply the count since the pane opened.
+A zero count means the host accepted no input.
+The daemon refuses a live upgrade while it hosts a pane for another machine.
+
 ### close-pane
 
 ```json

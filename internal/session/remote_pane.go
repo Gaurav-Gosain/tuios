@@ -65,13 +65,22 @@ type remotePane struct {
 	out            []paneOut
 	outBytes       int
 	sending        bool
+	input          *remoteInput
 	keysLost       int
 	refusedClients map[string]bool
 }
 
+// Each connection owns one input counter. The queue, a failed write and the
+// resume reply can all report the same loss. Keep their shared record under
+// remotePane.mu until the last write on the old connection returns.
+type remoteInput struct {
+	end  uint64
+	lost bool
+}
+
 type paneOut struct {
 	data                          []byte
-	stream                        io.ReadWriteCloser
+	input                         *remoteInput
 	width, height, xpixel, ypixel int
 	nudge                         bool
 	waiters                       []chan error
@@ -143,15 +152,16 @@ func openRemotePane(ctx context.Context, fed paneFederation, host string, spec h
 }
 
 type paneOpened struct {
-	Pane            string `json:"pane"`
-	CallsToken      string `json:"calls_token"`
-	ResumeToken     string `json:"resume_token"`
-	Grace           int64  `json:"grace"`
-	Resumed         bool   `json:"resumed"`
-	Gap             bool   `json:"gap"`
-	Start           *int64 `json:"start"`
-	KittyMediaToken string `json:"kitty_media_token"`
-	Pixels          bool   `json:"pixels"`
+	Pane            string  `json:"pane"`
+	CallsToken      string  `json:"calls_token"`
+	ResumeToken     string  `json:"resume_token"`
+	Grace           int64   `json:"grace"`
+	Resumed         bool    `json:"resumed"`
+	Gap             bool    `json:"gap"`
+	Start           *int64  `json:"start"`
+	InputBytes      *uint64 `json:"input_bytes"`
+	KittyMediaToken string  `json:"kitty_media_token"`
+	Pixels          bool    `json:"pixels"`
 }
 
 func openPaneReply(stream io.ReadWriteCloser, spec hostedPaneSpec) (paneOpened, *bufio.Reader, error) {
@@ -280,15 +290,19 @@ func (p *remotePane) Write(b []byte) (int, error) {
 		p.mu.Unlock()
 		return 0, errPaneInputBusy
 	}
-	if n := len(p.out); n > 0 && p.out[n-1].data != nil && p.out[n-1].stream == p.stream {
+	if p.input == nil {
+		p.input = &remoteInput{}
+	}
+	if n := len(p.out); n > 0 && p.out[n-1].input == p.input {
 		p.out[n-1].data = append(p.out[n-1].data, b...)
 	} else {
 		if len(p.out) >= remotePaneOutEntries {
 			p.mu.Unlock()
 			return 0, errPaneInputBusy
 		}
-		p.out = append(p.out, paneOut{data: append([]byte(nil), b...), stream: p.stream})
+		p.out = append(p.out, paneOut{data: append([]byte(nil), b...), input: p.input})
 	}
+	p.input.end += uint64(len(b))
 	p.outBytes += len(b)
 	p.startSendLocked()
 	p.mu.Unlock()
@@ -325,7 +339,6 @@ func (p *remotePane) startSendLocked() {
 }
 
 func (p *remotePane) send() {
-	lost := false
 	for {
 		p.mu.Lock()
 		if err := p.refuseLocked(); len(p.out) == 0 || err != nil {
@@ -340,19 +353,19 @@ func (p *remotePane) send() {
 		p.out[0] = paneOut{}
 		p.out = p.out[1:]
 		p.outBytes -= len(next.data)
-		stream, link := p.stream, p.link
+		stream, link, input := p.stream, p.link, p.input
 		p.mu.Unlock()
 
 		if next.data == nil {
 			tell(next.waiters, p.sendSize(next))
 			continue
 		}
-		if link != "" || next.stream != stream {
-			p.inputLost(&lost, len(next.data))
+		if link != "" || next.input != input {
+			p.inputLost(next.input, uint64(len(next.data)))
 			continue
 		}
 		if _, err := stream.Write(next.data); err != nil {
-			p.inputLost(&lost, len(next.data))
+			p.inputLost(next.input, uint64(len(next.data)))
 		}
 	}
 }
@@ -370,16 +383,17 @@ func (p *remotePane) sendSize(size paneOut) error {
 	return err
 }
 
-func (p *remotePane) inputLost(lost *bool, n int) {
-	LogBasic("Pane %s on %s: %d bytes of input were not sent, because the link dropped. They are not sent again.", shortID(p.id), p.host, n)
-	if *lost {
+func (p *remotePane) inputLost(input *remoteInput, n uint64) {
+	p.mu.Lock()
+	if input.lost {
+		p.mu.Unlock()
 		return
 	}
-	*lost = true
-	p.mu.Lock()
+	input.lost = true
 	p.keysLost++
 	notify := p.onLinkChange
 	p.mu.Unlock()
+	LogBasic("Pane %s on %s lost %d bytes of input when the link dropped. Check the pane before you type again.", shortID(p.id), p.host, n)
 	if notify != nil {
 		notify()
 	}
@@ -545,6 +559,15 @@ func (p *remotePane) reconnect(cause error) error {
 		if stream != nil {
 			p.mu.Lock()
 			old := p.stream
+			previous := p.input
+			p.input = &remoteInput{}
+			var missing uint64
+			if received := opened.InputBytes; received != nil {
+				p.input.end = *received
+				if previous != nil && previous.end > *received {
+					missing = previous.end - *received
+				}
+			}
 			p.stream, p.br = stream, br
 			if opened.Start != nil {
 				p.received = *opened.Start
@@ -555,6 +578,9 @@ func (p *remotePane) reconnect(cause error) error {
 			if closed {
 				_ = stream.Close()
 				return io.ErrClosedPipe
+			}
+			if missing > 0 {
+				p.inputLost(previous, missing)
 			}
 			p.setLink("", time.Time{})
 			LogBasic("Pane %s on %s is reattached", shortID(p.id), p.host)

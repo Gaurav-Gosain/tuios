@@ -478,7 +478,7 @@ func callVerbWithin(t *testing.T, base string, within time.Duration, verb string
 // the descriptors the exec keeps, so a handoff would close it and end the
 // remote pane. It must be refused with an error that names the hosted pane,
 // leave the daemon on its image and accepting, and leave the pane's process
-// running.
+// running. Reattaching must report the input accepted before the refusal.
 //
 // How it could pass wrongly, and what stops it: a handoff refused for any
 // other reason also leaves everything as it was. So the error must name the
@@ -487,22 +487,22 @@ func callVerbWithin(t *testing.T, base string, within time.Duration, verb string
 func TestHandoffRefusedWhileHostedPaneRuns(t *testing.T) {
 	base := t.TempDir()
 	startHandoffDaemon(t, base)
-	const session = "e2e-hosted"
+	const sessionName = "e2e-hosted"
 	const marker = "sleep 600.4343"
-	newCommandWindow(t, base, session, "local", false, "sh", "-c", "exec "+marker+"1")
+	newCommandWindow(t, base, sessionName, "local", false, "sh", "-c", "exec "+marker+"1")
 	t.Cleanup(func() { _ = exec.Command("pkill", "-f", marker).Run() })
 
-	raw, err := dialFileVerbs(t, base).call("open-pane", map[string]any{
-		"width": 80, "height": 24, "command": []string{"sh", "-c", "exec " + marker + "2"},
-	})
-	if err != nil {
-		t.Fatalf("open-pane: %v", err)
-	}
+	c := dialFileVerbs(t, base)
 	var opened struct {
-		Pane string `json:"pane"`
+		Pane  string `json:"pane"`
+		Token string `json:"resume_token"`
 	}
-	if err := json.Unmarshal(raw, &opened); err != nil || opened.Pane == "" {
-		t.Fatalf("open-pane returned no pane id: %s", raw)
+	c.must("open-pane", map[string]any{
+		"width": 80, "height": 24, "command": []string{"sh", "-c", "exec " + marker + "2"},
+		"resumable": true,
+	}, &opened)
+	if opened.Pane == "" || opened.Token == "" {
+		t.Fatal("The host did not open a resumable pane.")
 	}
 	pane := opened.Pane
 	hostedRuns := func() bool { return len(commandLinesContaining(t, marker+"2")) > 0 }
@@ -513,6 +513,20 @@ func TestHandoffRefusedWhileHostedPaneRuns(t *testing.T) {
 	if !hostedRuns() {
 		t.Fatalf("the hosted pane's process never started")
 	}
+	var sent, offset int
+	send := func(input string) {
+		t.Helper()
+		if _, err := c.conn.Write([]byte(input)); err != nil {
+			t.Fatal(err)
+		}
+		line, err := c.br.ReadString('\n')
+		if err != nil || strings.TrimSpace(line) != strings.TrimSpace(input) {
+			t.Fatalf("The hosted terminal did not echo the input. Got %q, error %v.", line, err)
+		}
+		sent += len(input)
+		offset += len(line)
+	}
+	send("before upgrade\n")
 
 	img := helloImage(t, base)
 	_, refusal := callVerbWithin(t, base, 30*time.Second, "test-handoff", map[string]any{})
@@ -523,6 +537,25 @@ func TestHandoffRefusedWhileHostedPaneRuns(t *testing.T) {
 	}
 	still := helloImage(t, base)
 	hostedAlive := hostedRuns()
+	resume := func() map[string]any {
+		return map[string]any{"resume": map[string]any{"pane": pane, "token": opened.Token, "offset": offset}}
+	}
+	reattach := func() {
+		t.Helper()
+		var reply struct {
+			InputBytes *uint64 `json:"input_bytes"`
+		}
+		c = dialFileVerbs(t, base)
+		c.must("open-pane", resume(), &reply)
+		if reply.InputBytes == nil {
+			t.Errorf("The host omitted the count after accepting %d input bytes.", sent)
+		} else if *reply.InputBytes != uint64(sent) {
+			t.Errorf("The host reported %d input bytes. Expected %d.", *reply.InputBytes, sent)
+		}
+	}
+	reattach()
+	send("after refusal\n")
+	reattach()
 
 	_ = mustCall(t, base, "close-pane", map[string]any{"pane": pane})
 	res, err := callVerbWithin(t, base, 30*time.Second, "test-handoff", map[string]any{})
@@ -530,6 +563,10 @@ func TestHandoffRefusedWhileHostedPaneRuns(t *testing.T) {
 		t.Fatalf("ASSERTION: the handoff after the hosted pane closed failed: %v (the refused one: %v)", err, refusal)
 	}
 	after := awaitNewImage(t, base, img, 20*time.Second)
+	_, err = dialFileVerbs(t, base).call("open-pane", resume())
+	if failure, ok := err.(*verbFailure); !ok || failure.Code != session.ErrVerbUnknownPane {
+		t.Errorf("The new daemon must reject the closed pane with unknown_pane. Got %v.", err)
+	}
 
 	writeHandoffArtifact(t, map[string]any{
 		"refusal": refusal.Error(), "instance_before": img.Instance, "instance_after_refusal": still.Instance,

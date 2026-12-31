@@ -161,9 +161,8 @@ type WindowState struct {
 	// HostLink "ended". Like HostLink it is true only while it is true and
 	// is filled from the live pane on every snapshot.
 	HostEnded string `json:"host_ended,omitempty"`
-	// HostKeysLost counts the times input typed into a pane on another
-	// machine was dropped because the link dropped before it was sent. A live
-	// fact like HostLink. A client tells the person when it goes up.
+	// HostKeysLost counts losses of queued or in-flight input when the link
+	// drops. A live fact like HostLink. A client tells the person when it goes up.
 	HostKeysLost int `json:"host_keys_lost,omitempty"`
 	// ScreenStopped is set while the daemon has stopped feeding the pane's
 	// terminal emulator after it failed again and again: the program runs

@@ -164,6 +164,17 @@ func goroutineDumps(t *testing.T, base string, client int, clientStderr string) 
 // dock never says it. Answer "resized" without waiting, and the resize verb
 // passes. See NEGATIVE_CONTROLS.md.
 func TestKeysLostWithALinkAreDroppedAndThePersonIsTold(t *testing.T) {
+	checkKeysLostWithLink(t, false)
+}
+
+// The local write succeeded, but the stopped proxy cannot pass the keys
+// to the remote daemon. Only the resume reply can reveal this loss.
+func TestKeysLostInTransitAreReportedOnReattach(t *testing.T) {
+	checkKeysLostWithLink(t, true)
+}
+
+func checkKeysLostWithLink(t *testing.T, inTransit bool) {
+	t.Helper()
 	requireReal(t, "real ssh or sshd")
 	wire := filepath.Join(t.TempDir(), "to-build")
 	base, _, env := endedRigWithSSH(t, "tee -a "+posixQuote(wire)+` | /bin/sh -c "$*"`)
@@ -197,6 +208,17 @@ func TestKeysLostWithALinkAreDroppedAndThePersonIsTold(t *testing.T) {
 			t.Fatalf("The test could not stop the proxy. %v", err)
 		}
 	}
+	const command = "echo LOST\"\"KEYS-7\n"
+	sendCommand := func() {
+		t.Helper()
+		mustCall(t, base, "send-text", map[string]any{"session": "near", "window": "far-pane", "text": command})
+	}
+	if inTransit {
+		sendCommand()
+		waitUntil(t, "the command reaches the stopped link", uiTimeout, func() (bool, string) {
+			return countIn(wire, command) == 1, "The link has no copy of the command."
+		})
+	}
 	resized := make(chan error, 1)
 	go func() {
 		_, err := callVerb(t, base, "resize", map[string]any{"session": "near", "window": "far-pane", "width": 61, "height": 17})
@@ -214,7 +236,9 @@ func TestKeysLostWithALinkAreDroppedAndThePersonIsTold(t *testing.T) {
 		}
 		return false, "The link has no request for 61 by 17 cells."
 	})
-	mustCall(t, base, "send-text", map[string]any{"session": "near", "window": "far-pane", "text": "echo LOST\"\"KEYS-7\n"})
+	if !inTransit {
+		sendCommand()
+	}
 	dropLink()
 
 	select {

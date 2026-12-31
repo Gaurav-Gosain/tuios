@@ -46,11 +46,12 @@ type hostedPane struct {
 	ring   []byte
 	outSeq int64
 
-	connMu  sync.Mutex
-	conn    net.Conn
-	pending bool
-	orphan  *time.Timer
-	closed  bool
+	connMu     sync.Mutex
+	conn       net.Conn
+	inputBytes uint64
+	pending    bool
+	orphan     *time.Timer
+	closed     bool
 
 	onEnd func()
 
@@ -68,11 +69,25 @@ func (hp *hostedPane) writeInput(p []byte) {
 	_, _ = hp.pty.Write(p)
 }
 
-type lockedInput struct{ hp *hostedPane }
+type lockedInput struct {
+	hp   *hostedPane
+	conn net.Conn
+}
 
+// Count only bytes accepted from the owner, excluding local terminal replies.
+// beginAttach replaces the connection under connMu. A buffered read from the
+// previous owner must not change the count or reach the pane after that cut.
+// Never hold connMu across a potentially blocking PTY write.
 func (w lockedInput) Write(p []byte) (int, error) {
 	w.hp.inMu.Lock()
 	defer w.hp.inMu.Unlock()
+	w.hp.connMu.Lock()
+	if w.hp.conn != w.conn {
+		w.hp.connMu.Unlock()
+		return 0, io.ErrClosedPipe
+	}
+	w.hp.inputBytes += uint64(len(p))
+	w.hp.connMu.Unlock()
 	return w.hp.pty.Write(p)
 }
 
@@ -394,7 +409,7 @@ func (d *Daemon) relayHostedPane(cs *connState, br *bufio.Reader, hp *hostedPane
 		_ = conn.Close()
 	}()
 
-	_, _ = io.Copy(lockedInput{hp}, br)
+	_, _ = io.Copy(lockedInput{hp, conn}, br)
 	close(done)
 	hp.detach(conn)
 }
