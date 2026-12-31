@@ -161,6 +161,9 @@ type link struct {
 	mux      linkStreams
 	tearDown func()
 
+	panes     *paneCalls
+	panesOver linkStreams
+
 	laneMu        [bulkLanesMax - 1]sync.Mutex
 	carriers      [bulkLanesMax - 1]*carrier
 	carrierFailed time.Time
@@ -911,6 +914,7 @@ func (l *link) call(ctx context.Context, verb string, params any) (json.RawMessa
 	callCtx, cancel := context.WithTimeout(ctx, l.opts.CallTimeout)
 	defer cancel()
 	var last *caller
+	together := isPaneCall(verb)
 	for {
 		l.mu.Lock()
 		c, status, reason, refusal := l.ctrl, l.status, l.reason, l.refusal
@@ -924,6 +928,16 @@ func (l *link) call(ctx context.Context, verb string, params any) (json.RawMessa
 			}
 			last = nil
 			continue
+		}
+		if together && len(c.one) > 0 {
+			together = false
+			if p := l.paneLine(); p != nil {
+				raw, err := p.call(callCtx, verb, params)
+				if !errors.Is(err, errCallNotSent) {
+					return raw, err
+				}
+				continue
+			}
 		}
 		raw, err := c.call(callCtx, verb, params, func(err error) {
 			if errors.Is(err, context.Canceled) {

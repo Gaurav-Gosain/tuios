@@ -138,6 +138,10 @@ func (c *caller) readResponse(id int) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
+	return decodeResponse(line, id)
+}
+
+func decodeResponse(line []byte, id int) (json.RawMessage, error) {
 	var resp struct {
 		ID     *int            `json:"id"`
 		Result json.RawMessage `json:"result"`
