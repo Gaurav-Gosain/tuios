@@ -321,3 +321,20 @@ func TestAForeignChartIsChecked(t *testing.T) {
 		}
 	}
 }
+
+// TestAChartOverTimeKeepsItsLogScale: a call that names no form and has times
+// on x becomes a line, and keeps the log scale it asks for. Bars have none.
+func TestAChartOverTimeKeepsItsLogScale(t *testing.T) {
+	for x, want := range map[string]struct {
+		form string
+		log  bool
+	}{
+		"2026-12-01,1\\n2026-12-02,1000\\n2026-12-03,20": {Line, true},
+		"left,1\\nright,1000":                            {Bars, false},
+	} {
+		c := FromCall([]byte(`{"data":"when,n\n`+x+`","x":"when","y":["n"],"log":true}`), nil)
+		if c == nil || c.Form != want.form || c.Log != want.log {
+			t.Errorf("%s: %+v", x, c)
+		}
+	}
+}
