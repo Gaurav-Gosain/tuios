@@ -174,9 +174,13 @@ func runTMLShow(name string, o tmlShowOptions, stdin io.Reader, stdout io.Writer
 	if o.events {
 		return streamTMLEvents(client, raw, stdout)
 	}
+	return writeTMLShowResult(stdout, raw, o)
+}
+
+func writeTMLShowResult(stdout io.Writer, raw json.RawMessage, o tmlShowOptions) error {
 	if o.jsonOut {
-		fmt.Fprintln(stdout, string(raw))
-		return nil
+		_, err := fmt.Fprintln(stdout, string(raw))
+		return err
 	}
 	var res struct {
 		Surface  string          `json:"surface"`
@@ -188,14 +192,16 @@ func runTMLShow(name string, o tmlShowOptions, stdin io.Reader, stdout io.Writer
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
 	if !o.wait {
-		fmt.Fprintf(stdout, "%s  %s\n", res.Surface, shortWindowID(res.WindowID))
-		return nil
+		_, err := fmt.Fprintf(stdout, "%s  %s\n", res.Surface, shortWindowID(res.WindowID))
+		return err
 	}
 	value := res.Value
 	if len(value) == 0 {
 		value = json.RawMessage("null")
 	}
-	fmt.Fprintln(stdout, string(value))
+	if _, err := fmt.Fprintln(stdout, string(value)); err != nil {
+		return err
+	}
 	switch res.Reason {
 	case session.TMLDismissed:
 		return &statusError{code: 1}
@@ -224,7 +230,8 @@ func newTMLCloseCommand() *cobra.Command {
 				return err
 			}
 			if jsonOut {
-				fmt.Println(string(raw))
+				_, err = fmt.Println(string(raw))
+				return err
 			}
 			return nil
 		},
@@ -266,8 +273,8 @@ func newTMLValidateCommand() *cobra.Command {
 			if err != nil {
 				return errfmt.Errorf("%s: %w", args[0], err)
 			}
-			fmt.Print(out)
-			return nil
+			_, err = fmt.Print(out)
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&layout, "layout", "", "Print the place and size of each box at this size, such as 80x24")
@@ -288,13 +295,17 @@ func parseCellSize(s string) (w, h int, ok bool) {
 }
 
 func streamTMLEvents(client *session.VerbClient, raw json.RawMessage, stdout io.Writer) error {
-	fmt.Fprintln(stdout, string(raw))
+	if _, err := fmt.Fprintln(stdout, string(raw)); err != nil {
+		return err
+	}
 	for {
 		line, err := client.ReadEventLine(0)
 		if err != nil {
 			return errfmt.Errorf("the event stream ended: %w", err)
 		}
-		fmt.Fprintln(stdout, string(line))
+		if _, err := fmt.Fprintln(stdout, string(line)); err != nil {
+			return err
+		}
 		var ev struct {
 			TML *session.TMLEvent `json:"tml"`
 		}
@@ -309,8 +320,8 @@ func tmlCall(verb string, params map[string]any) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(string(raw))
-	return nil
+	_, err = fmt.Println(string(raw))
+	return err
 }
 
 func readTMLArg(arg string) ([]byte, error) {
