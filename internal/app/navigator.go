@@ -1060,8 +1060,10 @@ func (m *OS) NavigatorQuickKey(key string) bool {
 	if i < 0 {
 		return false
 	}
-	m.navigator.list.Fit(len(m.navigatorRows()), m.navigatorVisibleRows())
-	if row := m.navigator.list.Scroll + i; row < len(m.navigatorRows()) {
+	visible := m.navigatorVisibleRows()
+	rows := m.navigatorRows()
+	m.navigator.list.Fit(len(rows), visible)
+	if row := m.navigator.list.Scroll + i; i < visible && row < len(rows) {
 		m.NavigatorActivate(row)
 	}
 	return true
