@@ -65,6 +65,9 @@ func (m *OS) filesLookHeader(pal *chromekit.Palette, w int) string {
 	t := ql.target
 	icon := fileIconFor(t.name, t.dir)
 	name := t.name
+	if ql.files && m.GetRenderWidth() < filesLookSplitW && m.filesOther() != nil && t.path != "" {
+		name = printableRunes(m.filesCur().short(t.path))
+	}
 	if t.dir {
 		name += "/"
 	}
