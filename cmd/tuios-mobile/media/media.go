@@ -169,3 +169,12 @@ func prepare(path string) ([]byte, error) {
 	}
 	return nil, errors.New("picture too large")
 }
+
+// ReadAnswer stops the current voice when text is empty.
+func ReadAnswer(text string) error {
+	method := "read"
+	if text == "" {
+		method = "stopReading"
+	}
+	return mygo.Native("tuiosmedia").Call(context.Background(), method, map[string]string{"text": text}, nil)
+}

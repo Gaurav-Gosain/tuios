@@ -85,6 +85,7 @@ func (a *App) shell() {
 	a.bigPicturePart()
 	a.notices()
 	a.watchKeyboard()
+	a.voiceLayer()
 }
 
 func (a *App) pages() {

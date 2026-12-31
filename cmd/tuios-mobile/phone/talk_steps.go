@@ -561,6 +561,23 @@ func (a *App) answerFoot(t *talk, e appui.Entry) {
 		tap(label, fn).Style(s.Size(s.Px(touch)), s.Radius(14), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon(name, 19, tone.Text3) })
 	}
 	row(s.MarginX(-12), s.PaddingBottom(4)).Children(func() {
+		if a.Hooks.Speech != nil && a.Hooks.Speech.Read != nil && strings.TrimSpace(e.Text) != "" {
+			ui.Show(func() bool { a.on(); return a.Settings().ReadAnswers }, func() {
+				playing := ui.NewSignal(false)
+				ui.OnCleanup(func() {
+					if playing.Peek() {
+						a.stopReading()
+					}
+				})
+				ui.DynamicOn(playing.Get, func(on bool) {
+					if on {
+						button("circle-stop", "Stop reading", a.stopReading)
+					} else {
+						button("play", "Read aloud", func() { a.readAnswer(playing, e.Text) })
+					}
+				})
+			})
+		}
 		button("copy", "Copy the answer", func() { a.copy(e.Text) })
 		button("quote", "Quote the answer", func() { a.quote(t, e.Text) })
 		button("history", "Go back to a checkpoint", a.over(t.r, routeCheckpoints))

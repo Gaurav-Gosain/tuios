@@ -26,6 +26,7 @@ import (
 
 // Hooks are what the screens need from the device.
 type Hooks struct {
+	Speech *Speech
 	// Tailnet is the Tailscale node in the app. Nil hides it.
 	Tailnet Tailnet
 	Pick    func(limit int) ([][]byte, error)
@@ -130,6 +131,7 @@ type Hooks struct {
 
 // App is the phone app's screens.
 type App struct {
+	speech   speechState
 	eligible []Machine
 	B        Backend
 	Hooks    Hooks

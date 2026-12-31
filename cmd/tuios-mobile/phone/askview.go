@@ -862,12 +862,20 @@ func (a *App) speakIn(d *ui.Signal[string], voice *ui.Signal[voiceState]) {
 	if voice.Peek() == voiceOn {
 		return
 	}
-	if !a.form.kept.Voice {
+	if a.Hooks.Speech != nil && !a.Settings().VoicePack {
+		a.voiceOptions(func() { a.voiceField(d, voice) })
+		return
+	}
+	if a.Hooks.Speech == nil && !a.form.kept.Voice {
 		voice.Set(voiceAsks)
 		return
 	}
+	a.voiceField(d, voice)
+}
+
+func (a *App) voiceField(d *ui.Signal[string], voice *ui.Signal[voiceState]) {
 	voice.Set(voiceOn)
-	a.dictate(func(words string) {
+	a.dictateField(func(words string) {
 		words = strings.TrimSpace(words)
 		if words == "" {
 			voice.Set(voiceNone)

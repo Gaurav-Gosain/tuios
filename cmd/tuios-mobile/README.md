@@ -78,9 +78,22 @@ The machine must support the picture check in `queue-prompt`.
 The link needs `write` and `files` access. The agent must accept pictures.
 If the check fails, the draft stays on the device. Tap **Retry** after you correct the problem.
 
-Tap **Dictate**. Read the notice before you tap **Speak**.
-Android uses the speech service on your device. This service can send audio to its servers.
-Edit the text in the message box. Tap **Send** when you are ready.
+### Dictate a message
+
+In a build with [TinyASR](../../voice/README.md), tap **Speak** to choose a language.
+Tap **Download 35.4 MB**. Wait for the download to finish.
+Offline dictation never saves audio or sends it off this device.
+
+Hold the microphone while you speak. Slide away to cancel. Release to edit the text.
+For hands-free input, tap the microphone. Tap the square to edit or the arrow to send.
+Colored words can change. Check names and commands before you send the message.
+
+In **Settings**, select **Shell**, **Trace** or **Tilly** under **Dictation**.
+Turn on **Send when I finish** to send the entire message when you release the microphone.
+Turn on **Show the read aloud button** to listen to an answer. Tap Play below the answer. Tap Stop to stop reading.
+
+If offline dictation is unavailable, you can use the device speech service.
+The service can send audio to its servers.
 
 ## Pane size
 

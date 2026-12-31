@@ -1087,7 +1087,11 @@ func (a *App) plusOfNew() plusBox {
 }
 
 func (a *App) askVoice() {
-	if a.form.kept.Voice {
+	if a.Hooks.Speech != nil && !a.Settings().VoicePack {
+		a.voiceOptions(a.hear)
+		return
+	}
+	if a.Hooks.Speech != nil || a.form.kept.Voice {
 		a.hear()
 		return
 	}
@@ -1097,7 +1101,7 @@ func (a *App) askVoice() {
 func (a *App) hear() {
 	f := a.form
 	a.change(func() { f.asksVoice, f.busy, f.note = false, "Listening", "" })
-	a.dictate(func(words string) {
+	a.dictateField(func(words string) {
 		a.change(func() {
 			f.busy = ""
 			if words = strings.TrimSpace(words); words == "" {

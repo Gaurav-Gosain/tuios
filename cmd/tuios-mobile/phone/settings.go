@@ -70,6 +70,15 @@ func (a *App) terminalSettings() {
 }
 
 func (a *App) deviceSettings() {
+	if a.Hooks.Speech != nil {
+		section("Dictation", "")
+		card(func() {
+			a.voiceChoices()
+			toggle("Send when I finish", "This sends the entire message, including attachments.", setting(a, func(x Settings) bool { return x.SendVoice }, func(x *Settings, v bool) { x.SendVoice = v }))
+			toggle("Show the read aloud button", "Tap Play below an answer to hear it.", setting(a, func(x Settings) bool { return x.ReadAnswers }, func(x *Settings, v bool) { x.ReadAnswers = v }))
+			button("Speech options", lookPlain, func() { a.voiceOptions(nil) })
+		})
+	}
 	section("This device", "")
 	card(func() {
 		if !a.terminalsOnly() {

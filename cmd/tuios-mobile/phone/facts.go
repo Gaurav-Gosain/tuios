@@ -340,6 +340,11 @@ type KeyBarMode int
 
 // Settings are what the Settings screen changes.
 type Settings struct {
+	ReadAnswers   bool     `json:",omitempty"`
+	VoicePack     bool     `json:",omitempty"`
+	VoiceDesign   int      `json:",omitempty"`
+	VoiceLanguage int      `json:",omitempty"`
+	SendVoice     bool     `json:",omitempty"`
 	OnlyTerminals bool     `json:",omitempty"`
 	PhonePreview  bool     `json:",omitempty"`
 	Commands      []string `json:",omitempty"`

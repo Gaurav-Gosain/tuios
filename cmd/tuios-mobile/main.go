@@ -26,6 +26,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/camera"
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/permissionflow"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"github.com/Gaurav-Gosain/tuios/voice"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/fold"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/hwinput"
@@ -257,6 +258,10 @@ func start(shared *incoming, first *touches) {
 		hooks.PushStatus, hooks.AskWeb, hooks.OpenPage = nil, nil, nil
 	} else {
 		hooks.Dictate = media.Dictate
+		if runtime.GOOS == "android" && voice.Available {
+			store := voice.Store(filepath.Join(dir, "speech"))
+			hooks.Speech = &phone.Speech{Read: media.ReadAnswer, Install: store.Install, Open: store.Open, Listen: media.Listen}
+		}
 	}
 	store, err := b.openFiles(func() {
 		if app != nil {

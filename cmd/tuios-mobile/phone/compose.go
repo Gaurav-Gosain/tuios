@@ -321,7 +321,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 		}
 		if a.Hooks.Dictate != nil {
 			ui.Show(func() bool { return stacked() || a.wide() || !some() }, func() {
-				roundIcon("mic", "Speak", func() { a.speakTo(t.r) }).Disabled(func() bool { a.on(); return x.busy != "" })
+				a.mic(t, x, send)
 			})
 		}
 		ui.Show(works.Get, func() { a.stopButton(t, some) })

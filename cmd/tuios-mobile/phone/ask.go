@@ -75,6 +75,10 @@ func (a *App) SetAway(away bool) {
 	a.later(func() {
 		a.away.Set(away)
 		if away {
+			a.cancelVoice()
+			a.stopReading()
+		}
+		if away {
 			if a.draftsOff != nil {
 				a.flushDrafts(draftRetry)
 			}

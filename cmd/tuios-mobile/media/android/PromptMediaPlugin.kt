@@ -17,8 +17,15 @@ import org.json.JSONObject
 import java.io.File
 
 class PromptMediaPlugin : MyGoPlugin {
+    private val reader = AnswerReader()
+
     override fun call(method: String, args: JSONObject, reply: PluginReply) {
         when (method) {
+            "read" -> reader.read(args.getString("text"), reply)
+            "stopReading" -> {
+                reader.stop()
+                reply.success(null)
+            }
             "dictate" -> dictate(reply)
             "decode" -> Thread {
                 try {

@@ -177,10 +177,19 @@ func (a *App) speakTo(r Route) {
 		a.change(func() { x.asksVoice = true })
 		return
 	}
+	a.deviceTo(r)
+}
+
+func (a *App) deviceTo(r Route) {
+	a.dictate(a.addVoice(r))
+}
+
+func (a *App) addVoice(r Route) func(string) {
+	x := a.attachedAt(r)
 	a.change(func() { x.asksVoice, x.busy, x.note = false, "Listening", "" })
 	draft := a.draft(talkDraft + r.key())
 	to := a.shownRecipient(a.talkOf(r))
-	a.dictate(func(words string) {
+	return func(words string) {
 		a.change(func() {
 			x.busy = ""
 			if words = strings.TrimSpace(words); words == "" {
@@ -198,7 +207,7 @@ func (a *App) speakTo(r Route) {
 			a.keepDrafts()
 		})
 		a.addWaits(r, x)
-	})
+	}
 }
 
 func (a *App) followPictures(r Route, x *attached) {
