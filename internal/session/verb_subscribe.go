@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,7 +14,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
-	"github.com/charmbracelet/x/ansi"
 )
 
 const defaultWaitTimeout = 30 * time.Second
@@ -1027,27 +1025,18 @@ func (d *Daemon) waitWindowOutput(ctx context.Context, sess *Session, pty *PTY, 
 	}
 	moved := func() bool { return pty.currentCaptureState() != checked }
 	matched := map[string]any{"window": window, "pattern": pattern}
+	forget := tail.forget
 
 	if fresh {
 		tap := pty.addOutputTap()
 		defer pty.removeOutputTap(tap)
-		var carry []byte
+		out := newNewOutput(re)
 		matches = func() bool {
-			carry = append(carry, tap.take()...)
 			lastCheck = time.Now()
-			text := strings.ReplaceAll(ansi.Strip(string(carry)), "\r\n", "\n")
-			if re.MatchString(text) {
-				return true
-			}
-			if cut := len(carry) - newOutputCarry; cut > 0 {
-				if i := bytes.IndexByte(carry[cut:], '\n'); i >= 0 {
-					cut += i + 1
-				}
-				carry = append([]byte(nil), carry[cut:]...)
-			}
-			return false
+			return out.match(tap.take())
 		}
 		moved = tap.pending
+		forget = out.forget
 		matched["new"] = true
 	}
 
@@ -1070,7 +1059,7 @@ func (d *Daemon) waitWindowOutput(ctx context.Context, sess *Session, pty *PTY, 
 	for {
 		select {
 		case <-ctx.Done():
-			tail.forget()
+			forget()
 			if ctx.Err() == context.DeadlineExceeded && (moved() || !fresh && scrollback && tail.partial) && matches() {
 				return waitMatched("window-output", matched), nil
 			}
