@@ -973,9 +973,6 @@ func (b *backend) quietLocked(on bool) {
 		return
 	}
 	b.quiet = on
-	if on {
-		b.pauseSeq++
-	}
 	for _, c := range b.conns {
 		if _, m := c.live(); m != nil {
 			m.Narrow(on)
@@ -1015,6 +1012,7 @@ func (b *backend) pause() {
 		return
 	}
 	hold := b.hold
+	b.pauseSeq++
 	b.paused = !hold
 	b.quietLocked(hold)
 	conns := slices.Clone(b.conns)
@@ -2418,7 +2416,7 @@ func (p *livePane) run(ctx context.Context) {
 		var quiet bool
 		if b := p.b; b != nil {
 			b.mu.Lock()
-			pauseSeq, quiet = b.pauseSeq, b.quiet
+			pauseSeq, quiet = b.pauseSeq, b.quiet || b.paused
 			b.mu.Unlock()
 		}
 		p.mu.Lock()

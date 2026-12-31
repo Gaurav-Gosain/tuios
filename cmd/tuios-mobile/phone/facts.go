@@ -473,6 +473,8 @@ func answerWords(machine string, err error) string {
 		return "The question changed. Read it again. Nothing was sent."
 	case errors.Is(err, dc.ErrOtherDaemon):
 		return "tuios on " + machine + " started again. Nothing was sent."
+	case dc.VerbNotSent(err) && ve == nil:
+		return "The app did not send your answer. Check the connection and try again."
 	case dc.VerbReplyLost(err):
 		return machine + " did not confirm the answer. Look at the terminal before you answer again."
 	case dc.VerbErrCode(err) == "risk_unacknowledged":

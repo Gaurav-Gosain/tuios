@@ -198,10 +198,14 @@ func TestLongTerminalsMenuShowsWhereYouAre(t *testing.T) {
 			r.tap("Other terminals")
 			name = "web, devbox"
 		}
-		it, ok := r.AccessNamed(name)
-		if !ok || it.Offscreen || !it.Checked && !it.Selected || it.Bounds.Y+it.Bounds.H > d.h {
-			t.Errorf("%s: the project on the screen is %+v", d.name, it)
-		}
+		r.until("the selected project in the menu on "+d.name, func() bool {
+			for _, it := range r.AccessAll() {
+				if it.Name == name && (it.Checked || it.Selected) {
+					return !it.Offscreen && it.Bounds.Y+it.Bounds.H <= d.h
+				}
+			}
+			return false
+		})
 	}
 }
 
