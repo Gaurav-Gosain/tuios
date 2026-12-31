@@ -637,9 +637,9 @@ func (m *transferManager) resolveTarget(ctx context.Context, j *transferJob, dst
 		case st.exists && st.isDir:
 			target = joinRemote(target, transferName(j.src.Path))
 		case place == "into" && !st.exists:
-			return "", permanent(ErrVerbNoFile, "the folder "+j.dst.String()+" does not exist")
+			return "", permanent(ErrVerbNoFile, missingCopyFolder(j.dst.String()))
 		case place == "into":
-			return "", permanent(ErrVerbInvalidParams, j.dst.String()+" is not a folder")
+			return "", permanent(ErrVerbInvalidParams, echoName(j.dst.String())+" is not a folder. Choose a folder for the copy.")
 		}
 	}
 	if j.src.Host == j.dst.Host {

@@ -320,11 +320,8 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 		}
 		defer fsys.Close()
 		dir := filepath.Dir(path)
-		if fi, err := fsys.Stat(fsys.confineDir(dir)); err != nil || !fi.IsDir() {
-			if err == nil {
-				err = &fs.PathError{Op: "write", Path: dir, Err: fs.ErrNotExist}
-			}
-			return nil, nil, err
+		if verr := fsys.checkCopyFolder(dir); verr != nil {
+			return nil, nil, callError(verr)
 		}
 		part := fsys.confine(partPath(path, id))
 		release, verr := e.d.claimLinkWrite(e.gate, fsys.confine(path), part, off, length)

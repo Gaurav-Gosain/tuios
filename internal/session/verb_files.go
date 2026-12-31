@@ -212,6 +212,23 @@ func fileError(what, path string, err error) *verbError {
 	}
 }
 
+func missingCopyFolder(path string) string {
+	return "The folder " + echoName(path) + " does not exist. Create it before you copy."
+}
+
+func (fsys fileFS) checkCopyFolder(dir string) *verbError {
+	fi, err := fsys.Stat(fsys.confineDir(dir))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return newVerbError(ErrVerbNoFile, missingCopyFolder(dir))
+	case err != nil:
+		return fileError("write", dir, err)
+	case !fi.IsDir():
+		return newVerbError(ErrVerbNoFile, echoName(dir)+" is not a folder. Choose a folder for the copy.")
+	}
+	return nil
+}
+
 func openPart(fsys fileFS, part string) (*os.File, error) {
 	notRegular := &fs.PathError{Op: "write", Path: part, Err: errNotRegular}
 	f, err := fsys.OpenFile(part, os.O_CREATE|os.O_WRONLY|oNoFollow|oNonBlock, 0o600)
@@ -847,11 +864,8 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 		}
 		defer fsys.Close()
 		dir := filepath.Dir(path)
-		if fi, err := fsys.Stat(fsys.confineDir(dir)); err != nil || !fi.IsDir() {
-			if err == nil {
-				err = fs.ErrNotExist
-			}
-			return nil, fileError("write", dir, err)
+		if verr := fsys.checkCopyFolder(dir); verr != nil {
+			return nil, verr
 		}
 		part := partPath(path, p.PartID)
 		confined := fsys.confine(part)
