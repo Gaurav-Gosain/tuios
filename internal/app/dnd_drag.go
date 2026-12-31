@@ -13,6 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"tuios.dev/vt"
@@ -790,7 +791,7 @@ func dndURIPaths(list string) ([]string, bool) {
 		return nil, false
 	}
 	for i, line := range lines {
-		lines[i] = "'" + strings.ReplaceAll(line, "'", "'\\''") + "'"
+		lines[i] = shquote.Quote(line)
 	}
 	return parseDroppedPaths(strings.Join(lines, "\n"))
 }

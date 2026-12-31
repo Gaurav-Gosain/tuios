@@ -462,7 +462,7 @@ func splitKeyMods(tok string) (mods keyMods, rest string, hasMods bool, err erro
 	key := ""
 	for _, p := range parts {
 		if p == "" {
-			return keyMods{}, tok, false, errfmt.Errorf("A key is missing in %q. Check the plus signs and try again", tok)
+			return keyMods{}, tok, false, errfmt.Errorf("a key is missing in %q. Check the plus signs and try again", tok)
 		}
 		name, isMod := config.ParseModifier(p)
 		switch {

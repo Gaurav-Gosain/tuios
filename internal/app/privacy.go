@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	kcell "tuios.dev/cell"
 )
@@ -44,7 +45,7 @@ func (p *privacyState) load() error {
 	}
 	rules := make(map[string]privacyRule)
 	if err == nil {
-		if err = json.Unmarshal(data, &rules); err != nil || rules == nil {
+		if err = jsonx.Unmarshal(data, &rules); err != nil || rules == nil {
 			return errors.New("invalid privacy settings")
 		}
 		for key, r := range rules {

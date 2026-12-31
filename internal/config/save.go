@@ -175,7 +175,7 @@ func configWriteTarget(path string) (string, error) {
 	if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
 		return path, nil
 	}
-	return "", errfmt.Errorf("Cannot resolve %s. Check the config path and try again. %w", path, err)
+	return "", errfmt.Errorf("cannot resolve %s. Check the config path and try again. %w", path, err)
 }
 
 func writeConfigBytes(data []byte, configPath string) error {

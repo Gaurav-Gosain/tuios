@@ -137,7 +137,7 @@ func (c *caller) readResponse(id int) (json.RawMessage, error) {
 		return nil, errfmt.Errorf("decode response: %w", err)
 	}
 	if resp.ID != nil && *resp.ID != id {
-		return nil, errfmt.Errorf("The host replied to call %d instead of %d. Check the host connection.", *resp.ID, id)
+		return nil, errfmt.Errorf("the host replied to call %d instead of %d. Check the host connection", *resp.ID, id)
 	}
 	if resp.Error != nil {
 		return nil, resp.Error
