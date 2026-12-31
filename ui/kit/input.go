@@ -130,7 +130,7 @@ func (in *Input) Update(ev ui.Event) ui.Action {
 	switch ev.Kind {
 	case ui.PasteEvent:
 		if in.Paste(ev.Text) {
-			return in.changed()
+			return in.result(behavior.Result{Changed: true})
 		}
 		return ui.Action{Kind: ui.Handled}
 	case ui.MouseEvent:
@@ -162,6 +162,9 @@ func (in *Input) Update(ev ui.Event) ui.Action {
 }
 
 func (in *Input) result(r behavior.Result) ui.Action {
+	if r.Changed && in.History != nil {
+		in.History.End()
+	}
 	switch r.Intent {
 	case behavior.IntentCopy:
 		return ui.Action{Kind: ui.Copy, Text: in.Clip()}
@@ -177,9 +180,6 @@ func (in *Input) result(r behavior.Result) ui.Action {
 		return ui.Action{}
 	}
 	if r.Changed {
-		if in.History != nil {
-			in.History.End()
-		}
 		return in.changed()
 	}
 	if r.Handled {
