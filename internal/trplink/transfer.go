@@ -780,10 +780,10 @@ func TargetPath(path, name, dir string) (string, error) {
 func targetFolderError(path string, err error) error {
 	switch {
 	case err == nil:
-		return errfmt.Errorf("%s is a file. Choose a folder for the copy.", path)
+		return errfmt.Errorf("%s is a file. Choose a folder for the copy", path)
 	case errors.Is(err, fs.ErrNotExist):
-		return errfmt.Errorf("The folder %s does not exist. Create it before you copy the file.", path)
+		return errfmt.Errorf("the folder %s does not exist. Create it before you copy the file", path)
 	default:
-		return errfmt.Errorf("Cannot open the folder %s. Check the path and permissions. %w", path, err)
+		return errfmt.Errorf("cannot open the folder %s. Check the path and permissions: %w", path, err)
 	}
 }
