@@ -174,8 +174,8 @@ tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de h1:ZmotFjBOzKKq/1rF/wu
 tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de/go.mod h1:T1xSzlBLLLwdTzerZcAq/SroDkLLCigxjxrxxy7U0Y0=
 tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 h1:A/0e3Aylr794sMXwRizlLedxmkTKdfqjq+aC46OL9l4=
 tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
-tuios.dev/sketch v0.4.1-0.20261231142224-6ff7c43725b2 h1:E3boTiukPMSiar4tZU3GuwKk26XdgO00bb4PBJ6fkHk=
-tuios.dev/sketch v0.4.1-0.20261231142224-6ff7c43725b2/go.mod h1:mmcaGBdNav0uKcE6e3Dzmvf0yWepVHKYfnrtG4lkeYg=
+tuios.dev/sketch v0.4.1-0.20261231152606-f2b63f66e84e h1:bkJuI/jQFTzW6bTQ9/tmORd5NRNl7k5DX3R1+twuS3U=
+tuios.dev/sketch v0.4.1-0.20261231152606-f2b63f66e84e/go.mod h1:vP3EwKqYBzrXkthR3oETQs3W/cC9aN/FalQH+FLvMts=
 tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0 h1:N/wNchSXulczorsCBGTKMnPALbm9BUOtRGqopNtOJjk=
 tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 h1:oGnOp4s7gfPxYoK2bIltVJIp7ZIxaavPiKnVN4z8Hmk=
