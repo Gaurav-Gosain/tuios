@@ -215,26 +215,28 @@ func (a *App) notifications() {
 				})
 			})
 			column(cardStyle, s.MarginTop(16)).Children(func() {
-				toggle("An agent needs your answer", "The agent waits for you to answer a request, plan or question.", answer)
+				brief := func() bool { return a.scale() >= largeText && !a.wide() }
+				toggleNote("An agent needs your answer", "For requests, plans and questions.", answer, brief)
+				if a.Hooks.PushStatus != nil {
+					hairline(16)
+					const detail = "Use a UnifiedPush app such as ntfy. Only this device can read the questions."
+					toggleNote("Also while the app is closed", detail, closed, brief).Disabled(func() bool { return !answer.Get() })
+					ui.Show(brief, func() { txt(detail, font.Small, tone.Text2).Style(s.Padding(0, 16, 16, 16)) })
+					status := func() string {
+						a.on()
+						if !answer.Get() || !closed.Get() || blocked() {
+							return ""
+						}
+						return a.Hooks.PushStatus()
+					}
+					ui.Show(func() bool { return status() != "" }, func() {
+						txt(status, font.Line, tone.Text2).Role(ui.RoleStatus).Style(s.Padding(0, 16, 16, 16))
+					})
+				}
 				hairline(16)
 				toggle("An agent you talk to finished", "Only when its last message came from you.", finished)
 				hairline(16)
 				toggle("Problems", "An agent stops with an error or a machine has a problem.", problems)
-				if a.Hooks.PushStatus == nil {
-					return
-				}
-				hairline(16)
-				toggle("Also while the app is closed", "Each machine sends the questions through a UnifiedPush app, such as ntfy. Only this device can read them.", closed).Disabled(func() bool { return !answer.Get() })
-				status := func() string {
-					a.on()
-					if !answer.Get() || !closed.Get() || blocked() {
-						return ""
-					}
-					return a.Hooks.PushStatus()
-				}
-				ui.Show(func() bool { return status() != "" }, func() {
-					txt(status, font.Line, tone.Text2).Role(ui.RoleStatus).Style(s.Padding(0, 16, 16, 16))
-				})
 			})
 			txt("You get no notifications for notices or mail between agents.", font.Line, tone.Text2).Style(s.Padding(12, 16, 0, 16))
 			a.mutedList()
@@ -405,10 +407,18 @@ func choose(label, note string, v *ui.Signal[int], options ...string) {
 }
 
 func toggle(label, note string, v *ui.Signal[bool]) ui.Element {
+	return toggleNote(label, note, v, nil)
+}
+
+func toggleNote(label, note string, v *ui.Signal[bool], brief func() bool) ui.Element {
 	return ui.SwitchBase(v).Label(label+", "+note).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(16), s.MinHeight(56), s.NoShrink(true), pressStyle, dimStyle).Children(func() {
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 			txt(label, font.Name, tone.Text)
-			txt(note, font.Line, tone.Text2)
+			if brief == nil {
+				txt(note, font.Line, tone.Text2)
+			} else {
+				ui.Show(func() bool { return !brief() }, func() { txt(note, font.Line, tone.Text2) })
+			}
 		})
 		switchFace(v.Get)
 	})

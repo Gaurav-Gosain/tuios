@@ -125,12 +125,31 @@ func (x action) match(q string) bool {
 }
 
 func (a *App) more() {
+	quick := func() bool { return !a.terminalsOnly() && a.lay.Get().Width < appui.Expanded }
+	alerts := func() {
+		item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
+	}
 	a.mainWith(mainHead{title: fixed("More"), noSearch: true}, func() {
-		tap("Search all actions", a.goTo(routeActions, "All actions")).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.MinHeight(48), s.MarginTop(4), s.Gap(12), s.PaddingX(16), s.Radius(12), s.Background(tone.Fill)).Children(func() {
+		tap("Search all actions", a.goTo(routeActions, "All actions")).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Start), s.MinHeight(48), s.MarginTop(4), s.Gap(12), s.Padding(8, 16), s.Radius(12), s.Background(tone.Fill)).Children(func() {
 			Icon("search", 20, tone.Text2)
-			txt("Search all actions", font.Body, tone.Text2).Style(s.Shrink(1), s.MinWidth(0))
+			txt(func() string {
+				if a.scale() >= hugeText {
+					return "Search"
+				}
+				return "Search all actions"
+			}, font.Body, tone.Text2).Style(s.Shrink(1), s.MinWidth(0))
 		})
 		if !a.terminalsOnly() {
+			ui.Show(quick, func() {
+				tap(func() string { return "Notifications, " + a.notifyWord() }, a.goTo(routeNotifications, "Notifications")).Style(cardStyle, s.Direction(s.Horizontal), s.Align(s.Center), s.MarginTop(12), s.MinHeight(52), s.Padding(10, 16), s.Gap(12)).Children(func() {
+					Icon("bell", 20, tone.Text2)
+					column(s.Grow(1), s.Basis(0)).Children(func() {
+						txt("Notifications", font.Line, tone.Text).Style(s.FontWeight(500))
+						txt(a.notifyWord, font.Small, tone.Text2)
+					})
+					Icon("chevron-right", 18, tone.Text3)
+				})
+			})
 			a.whileMore()
 		}
 		machines := func() {
@@ -151,9 +170,9 @@ func (a *App) more() {
 			section("This device", "").Style(s.PaddingTop(16))
 			card(func() {
 				if !a.terminalsOnly() {
-					item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
+					ui.Show(func() bool { return !quick() }, alerts)
 				}
-				item{Icon: "settings-2", Name: fixed("Settings"), First: a.terminalsOnly(), Line: fixed("Look, keys and terminal"), Tap: a.goTo(routeSettings, "Settings")}.show().Style(s.PaddingY(8), s.MinHeight(64))
+				item{Icon: "settings-2", Name: fixed("Settings"), First: a.terminalsOnly() || ui.Untrack(quick), Line: fixed("Look, keys and terminal"), Tap: a.goTo(routeSettings, "Settings")}.show().Style(s.PaddingY(8), s.MinHeight(64))
 			})
 		}
 		work := func() {
