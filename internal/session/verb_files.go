@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -830,6 +831,8 @@ func hashRangeIn(ctx context.Context, fsys fileFS, path string, offset, length i
 	return hashOpen(ctx, f, offset, length)
 }
 
+var hashBuffers = sync.Pool{New: func() any { return new([1 << 20]byte) }}
+
 func hashOpen(ctx context.Context, f *os.File, offset, length int64) (string, int64, error) {
 	if _, err := f.Seek(offset, io.SeekStart); err != nil {
 		return "", 0, err
@@ -839,7 +842,9 @@ func hashOpen(ctx context.Context, f *os.File, offset, length int64) (string, in
 	if length >= 0 {
 		r = io.LimitReader(r, length)
 	}
-	n, err := io.CopyBuffer(h, r, make([]byte, 1<<20))
+	buf := hashBuffers.Get().(*[1 << 20]byte)
+	defer hashBuffers.Put(buf)
+	n, err := io.CopyBuffer(h, r, buf[:])
 	if err != nil {
 		return "", n, err
 	}
