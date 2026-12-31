@@ -32,6 +32,7 @@ func recordedAgent(t *testing.T, exe string) *mailPane {
 	t.Helper()
 	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
 	d.mailWake.grace, d.queue.rest, d.queue.quiet = 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond
+	d.queue.log = &messageLog{}
 	d.SetMailWake(true)
 	s, lead, window := twoWindowSession(t, d, "proof")
 	dir := t.TempDir()

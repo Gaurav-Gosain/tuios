@@ -386,6 +386,7 @@ func startQueueClaudeStandIn(t *testing.T, body string) (*Daemon, *Session, *ver
 	d, _, sess, c, _, b := queueFixture(t)
 	d.queue.quiet = 50 * time.Millisecond
 	d.promptStallOverride = 200 * time.Millisecond
+	d.queue.log = &messageLog{}
 	got := filepath.Join(t.TempDir(), "got")
 	script := filepath.Join(t.TempDir(), "agent.sh")
 	if err := os.WriteFile(script, []byte("out=$1\n"+body), 0o700); err != nil {
