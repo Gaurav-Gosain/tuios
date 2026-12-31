@@ -158,7 +158,7 @@ require (
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 // indirect
 	tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0 // indirect
-	tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 // indirect
+	tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db // indirect
 )
 
 replace github.com/Gaurav-Gosain/tuios => ../..
