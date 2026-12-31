@@ -1,0 +1,59 @@
+=== truecolor 40x5
+| Before.                                |
+|                                        |
+| 412 Tests                              |
+|                                        |
+| After.                                 |
+--- styles
+|abbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|acccadddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+c: fg=fg bg=panel bold
+d: fg={168 165 165 255} bg=panel
+=== 256 40x5
+| Before.                                |
+|                                        |
+| 412 Tests                              |
+|                                        |
+| After.                                 |
+--- styles
+|abbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|acccadddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+c: fg=fg bg=panel bold
+d: fg=248 bg=panel
+=== 16 40x5
+| Before.                                |
+|                                        |
+| 412 Tests                              |
+|                                        |
+| After.                                 |
+--- styles
+|                                        |
+|                                        |
+| aaa bbbbb                              |
+|                                        |
+|                                        |
+a: bold
+b: fg=mute
+=== ascii 40x5
+| Before.                                |
+|                                        |
+| 412 Tests                              |
+|                                        |
+| After.                                 |
+--- styles
+|                                        |
+|                                        |
+| aaa                                    |
+|                                        |
+|                                        |
+a: bold

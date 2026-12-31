@@ -1,0 +1,9 @@
+<!-- 30x6 -->
+<tml version="1">
+<markdown>
+A paragraph wraps at the width of the widget and keeps
+its words whole.
+
+A second one starts after a blank row.
+</markdown>
+</tml>

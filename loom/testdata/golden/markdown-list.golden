@@ -1,0 +1,88 @@
+=== truecolor 36x8
+| • first                            |
+| • second, with bold and code and   |
+|   enough words to wrap             |
+|   • nested                         |
+|     ◦ nested deeper                |
+| • last                             |
+|                                    |
+|                                    |
+--- styles
+|abacccccaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abacccccccaccccaddddacccaeeeeacccaaa|
+|aaaccccccacccccaccaccccaaaaaaaaaaaaa|
+|aaabaccccccaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaabaccccccaccccccaaaaaaaaaaaaaaaa|
+|abaccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg={168 165 165 255} bg=panel
+c: fg=fg bg=panel
+d: fg=fg bg=panel bold
+e: fg=fg bg=surface
+=== 256 36x8
+| • first                            |
+| • second, with bold and code and   |
+|   enough words to wrap             |
+|   • nested                         |
+|     ◦ nested deeper                |
+| • last                             |
+|                                    |
+|                                    |
+--- styles
+|abacccccaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abacccccccaccccaddddacccaeeeeacccaaa|
+|aaaccccccacccccaccaccccaaaaaaaaaaaaa|
+|aaabaccccccaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaabaccccccaccccccaaaaaaaaaaaaaaaa|
+|abaccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=248 bg=panel
+c: fg=fg bg=panel
+d: fg=fg bg=panel bold
+e: fg=fg bg=success-tint
+=== 16 36x8
+| • first                            |
+| • second, with bold and code and   |
+|   enough words to wrap             |
+|   • nested                         |
+|     ◦ nested deeper                |
+| • last                             |
+|                                    |
+|                                    |
+--- styles
+| a                                  |
+| a              bbbb     cccc       |
+|                                    |
+|   a                                |
+|     a                              |
+| a                                  |
+|                                    |
+|                                    |
+a: fg=mute
+b: bold
+c: reverse
+=== ascii 36x8
+| • first                            |
+| • second, with bold and code and   |
+|   enough words to wrap             |
+|   • nested                         |
+|     ◦ nested deeper                |
+| • last                             |
+|                                    |
+|                                    |
+--- styles
+| a                                  |
+| a              bbbb     cccc       |
+|                                    |
+|   a                                |
+|     a                              |
+| a                                  |
+|                                    |
+|                                    |
+a: faint
+b: bold
+c: reverse

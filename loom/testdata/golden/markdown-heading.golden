@@ -1,0 +1,97 @@
+=== truecolor 36x9
+| Release 0.14                       |
+|                                    |
+| Shipped on Friday.                 |
+|                                    |
+| Fixed                              |
+|                                    |
+| In the daemon                      |
+|                                    |
+| Deeper levels look like the third  |
+--- styles
+|abbbbbbbcbbbbaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|adddddddaddadddddddaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|affcfffcffffffaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|affffffcffffffcffffcffffcfffcfffffaa|
+a: bg=panel
+b: fg={138 134 255 255} bg=panel bold
+c: bg=panel bold
+d: fg=fg bg=panel
+e: fg=fg bg=panel bold
+f: fg={168 165 165 255} bg=panel bold
+=== 256 36x9
+| Release 0.14                       |
+|                                    |
+| Shipped on Friday.                 |
+|                                    |
+| Fixed                              |
+|                                    |
+| In the daemon                      |
+|                                    |
+| Deeper levels look like the third  |
+--- styles
+|abbbbbbbcbbbbaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|adddddddaddadddddddaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|affcfffcffffffaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|affffffcffffffcffffcffffcfffcfffffaa|
+a: bg=panel
+b: fg=141 bg=panel bold
+c: bg=panel bold
+d: fg=fg bg=panel
+e: fg=fg bg=panel bold
+f: fg=248 bg=panel bold
+=== 16 36x9
+| Release 0.14                       |
+|                                    |
+| Shipped on Friday.                 |
+|                                    |
+| Fixed                              |
+|                                    |
+| In the daemon                      |
+|                                    |
+| Deeper levels look like the third  |
+--- styles
+| aaaaaaabaaaa                       |
+|                                    |
+|                                    |
+|                                    |
+| bbbbb                              |
+|                                    |
+| ccbcccbcccccc                      |
+|                                    |
+| ccccccbccccccbccccbccccbcccbccccc  |
+a: fg=accent-bright bold
+b: bold
+c: fg=mute bold
+=== ascii 36x9
+| Release 0.14                       |
+|                                    |
+| Shipped on Friday.                 |
+|                                    |
+| Fixed                              |
+|                                    |
+| In the daemon                      |
+|                                    |
+| Deeper levels look like the third  |
+--- styles
+| aaaaaaaaaaaa                       |
+|                                    |
+|                                    |
+|                                    |
+| aaaaa                              |
+|                                    |
+| bbbbbbbbbbbbb                      |
+|                                    |
+| bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb  |
+a: bold
+b: bold faint

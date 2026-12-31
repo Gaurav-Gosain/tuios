@@ -1,0 +1,99 @@
+=== truecolor 40x8
+| │ Note                                 |
+| │ Read this.                           |
+|                                        |
+| │ Warning                              |
+| │ Then this.                           |
+|                                        |
+| │ Caution                              |
+| │ And this last.                       |
+--- styles
+|abaccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abaddddadddddaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aeafffffffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aeaddddadddddaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|agahhhhhhhaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|agadddaddddadddddaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=info bg=panel
+c: fg=info bg=panel bold
+d: fg={168 165 165 255} bg=panel
+e: fg=warning bg=panel
+f: fg=warning bg=panel bold
+g: fg={255 83 148 255} bg=panel
+h: fg={255 83 148 255} bg=panel bold
+=== 256 40x8
+| │ Note                                 |
+| │ Read this.                           |
+|                                        |
+| │ Warning                              |
+| │ Then this.                           |
+|                                        |
+| │ Caution                              |
+| │ And this last.                       |
+--- styles
+|abaccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abaddddadddddaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aeafffffffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aeaddddadddddaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|agahhhhhhhaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|agadddaddddadddddaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=info bg=panel
+c: fg=info bg=panel bold
+d: fg=248 bg=panel
+e: fg=warning bg=panel
+f: fg=warning bg=panel bold
+g: fg=204 bg=panel
+h: fg=204 bg=panel bold
+=== 16 40x8
+| │ Note                                 |
+| │ Read this.                           |
+|                                        |
+| │ Warning                              |
+| │ Then this.                           |
+|                                        |
+| │ Caution                              |
+| │ And this last.                       |
+--- styles
+| a bbbb                                 |
+| a cccc ccccc                           |
+|                                        |
+| d eeeeeee                              |
+| d cccc ccccc                           |
+|                                        |
+| f ggggggg                              |
+| f ccc cccc ccccc                       |
+a: fg=info
+b: fg=info bold
+c: fg=mute
+d: fg=3
+e: fg=3 bold
+f: fg=error
+g: fg=error bold
+=== ascii 40x8
+| │ Note                                 |
+| │ Read this.                           |
+|                                        |
+| │ Warning                              |
+| │ Then this.                           |
+|                                        |
+| │ Caution                              |
+| │ And this last.                       |
+--- styles
+|   aaaa                                 |
+|   bbbbbbbbbb                           |
+|                                        |
+| c ddddddd                              |
+| c bbbbbbbbbb                           |
+|                                        |
+| d ddddddd                              |
+| d bbbbbbbbbbbbbb                       |
+a: bold
+b: faint
+c: underline
+d: bold underline

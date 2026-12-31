@@ -1,0 +1,62 @@
+=== truecolor 40x4
+| bold, italic, both and struck          |
+|                                        |
+| A bold run that is long enough to wrap |
+| keeps its look on the next row.        |
+--- styles
+|abbbbcaddddddcaeeeeacccaffffffaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|acabbbbgbbbgbbbbgbbgbbbbgbbbbbbgbbgbbbba|
+|acccccacccaccccaccacccaccccaccccaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel bold
+c: fg=fg bg=panel
+d: fg=fg bg=panel italic
+e: fg=fg bg=panel bold italic
+f: fg=fg bg=panel strike
+g: bg=panel bold
+=== 256 40x4
+| bold, italic, both and struck          |
+|                                        |
+| A bold run that is long enough to wrap |
+| keeps its look on the next row.        |
+--- styles
+|abbbbcaddddddcaeeeeacccaffffffaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|acabbbbgbbbgbbbbgbbgbbbbgbbbbbbgbbgbbbba|
+|acccccacccaccccaccacccaccccaccccaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel bold
+c: fg=fg bg=panel
+d: fg=fg bg=panel italic
+e: fg=fg bg=panel bold italic
+f: fg=fg bg=panel strike
+g: bg=panel bold
+=== 16 40x4
+| bold, italic, both and struck          |
+|                                        |
+| A bold run that is long enough to wrap |
+| keeps its look on the next row.        |
+--- styles
+| aaaa  bbbbbb  cccc     dddddd          |
+|                                        |
+|   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
+|                                        |
+a: bold
+b: italic
+c: bold italic
+d: strike
+=== ascii 40x4
+| bold, italic, both and struck          |
+|                                        |
+| A bold run that is long enough to wrap |
+| keeps its look on the next row.        |
+--- styles
+| aaaa  bbbbbb  cccc     dddddd          |
+|                                        |
+|   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa |
+|                                        |
+a: bold
+b: italic
+c: bold italic
+d: strike

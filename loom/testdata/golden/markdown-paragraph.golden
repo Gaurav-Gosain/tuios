@@ -1,0 +1,62 @@
+=== truecolor 30x6
+| A paragraph wraps at the     |
+| width of the widget and keeps|
+| its words whole.             |
+|                              |
+| A second one starts after a  |
+| blank row.                   |
+--- styles
+|ababbbbbbbbbabbbbbabbabbbaaaaa|
+|abbbbbabbabbbabbbbbbabbbabbbbb|
+|abbbabbbbbabbbbbbaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ababbbbbbabbbabbbbbbabbbbbabaa|
+|abbbbbabbbbaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+=== 256 30x6
+| A paragraph wraps at the     |
+| width of the widget and keeps|
+| its words whole.             |
+|                              |
+| A second one starts after a  |
+| blank row.                   |
+--- styles
+|ababbbbbbbbbabbbbbabbabbbaaaaa|
+|abbbbbabbabbbabbbbbbabbbabbbbb|
+|abbbabbbbbabbbbbbaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ababbbbbbabbbabbbbbbabbbbbabaa|
+|abbbbbabbbbaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+=== 16 30x6
+| A paragraph wraps at the     |
+| width of the widget and keeps|
+| its words whole.             |
+|                              |
+| A second one starts after a  |
+| blank row.                   |
+--- styles
+|                              |
+|                              |
+|                              |
+|                              |
+|                              |
+|                              |
+
+=== ascii 30x6
+| A paragraph wraps at the     |
+| width of the widget and keeps|
+| its words whole.             |
+|                              |
+| A second one starts after a  |
+| blank row.                   |
+--- styles
+|                              |
+|                              |
+|                              |
+|                              |
+|                              |
+|                              |
+
