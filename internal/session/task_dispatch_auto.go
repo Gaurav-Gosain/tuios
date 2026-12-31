@@ -106,7 +106,7 @@ func (d *Daemon) autoPass() {
 				continue
 			}
 			if tk.Holder != "" && tk.Dispatched && tk.Stage != TaskStageDone {
-				held[autoKey(sess.Name(), tk.ID)] = true
+				held[autoKey(sess.ID, tk.ID)] = true
 			} else if tk.Holder == "" && tk.Blocked == nil && !tk.AskFirst && (tk.Stage == TaskStageTodo || tk.Stage == TaskStagePlan) {
 				cards := append(open[board], autoCard{sess, board, tk.ID, tk.Title, tk.Project, tk.Harness, tk.Machine, tk.At, tk.from()})
 				for i := len(cards) - 1; i > 0 && cards[i-1].at > cards[i].at; i-- {
@@ -140,7 +140,7 @@ func (d *Daemon) autoPass() {
 			continue
 		}
 		for i, c := range cards {
-			key := autoKey(c.sess.Name(), c.id)
+			key := autoKey(c.sess.ID, c.id)
 			if _, ok := a.runs[key]; ok {
 				continue
 			}
@@ -272,12 +272,13 @@ func autoConn(limit *AgentStart, holds *childLimit) *connState {
 const autoStartBudget = 6 * time.Minute
 
 func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, place PlaceAnswer) {
-	key := autoKey(c.sess.Name(), c.id)
+	key := autoKey(c.sess.ID, c.id)
+	board := func() string { return dispatchBoardKey(c.sess.Name(), c.project) }
 	ok := false
 	defer func() {
 		d.auto.mu.Lock()
 		if ok {
-			d.auto.runs[key] = autoRun{board: c.board, host: place.Host}
+			d.auto.runs[key] = autoRun{board: board(), host: place.Host}
 		} else {
 			delete(d.auto.runs, key)
 		}
@@ -286,8 +287,8 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 	}()
 	failed := func(why string) {
 		LogBasic("Task dispatch could not start task %s in session %s: %s", c.id, c.sess.Name(), why)
-		if d.dispatch.noteOutcome(c.board, false) {
-			LogBasic("Task dispatch stopped on board %s: %s", c.board, dispatchStopFailures)
+		if d.dispatch.noteOutcome(board(), false) {
+			LogBasic("Task dispatch stopped on board %s: %s", board(), dispatchStopFailures)
 			d.publishDispatch("stopped", dispatchStopFailures)
 		}
 	}
@@ -390,7 +391,7 @@ func (d *Daemon) autoStart(c autoCard, agent string, preset DispatchPreset, plac
 	res, verr := call("start-agent", params)
 	switch outcome, _ := res["outcome"].(string); {
 	case verr != nil && verr.Code == ErrVerbInvalidParams:
-		d.stopBoard(c.board, "the preset was refused: "+verr.Message)
+		d.stopBoard(board(), "the preset was refused: "+verr.Message)
 	case verr != nil:
 		failed("the agent did not start: " + verr.Message)
 	case outcome == string(agentStartReady) || outcome == string(agentStartBlocked):

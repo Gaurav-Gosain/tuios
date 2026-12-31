@@ -233,6 +233,32 @@ func rowOf(key string, b *dispatchBoard) DispatchBoardRow {
 	return row
 }
 
+func (d *Daemon) renameDispatchBoard(old, name string) {
+	from, to := dispatchBoardKey(old, ""), dispatchBoardKey(name, "")
+	ds := &d.dispatch
+	ds.mu.Lock()
+	b := ds.f.Boards[from]
+	if b == nil || ds.f.Boards[to] != nil {
+		ds.mu.Unlock()
+		return
+	}
+	delete(ds.f.Boards, from)
+	ds.f.Boards[to] = b
+	ds.saveLocked()
+	ds.mu.Unlock()
+
+	d.auto.mu.Lock()
+	for key, run := range d.auto.runs {
+		if run.board == from {
+			run.board = to
+			d.auto.runs[key] = run
+		}
+	}
+	d.auto.mu.Unlock()
+	d.kickAuto()
+	d.publishDispatch("rename", name)
+}
+
 func (ds *dispatchStore) status(board string, now time.Time) DispatchStatus {
 	ds.mu.Lock()
 	defer ds.mu.Unlock()
@@ -376,7 +402,7 @@ func (d *Daemon) afterTaskEvent(sess *Session, action, window, reason string, ro
 	d.kickAuto()
 	d.noteTaskAccess(sess, action, row)
 	if row.Stage != TaskStageVerify {
-		d.verifies.stop(verifyKey(row.Session, row.ID), 0)
+		d.verifies.stop(verifyKey(sess, row.ID), 0)
 	}
 	switch action {
 	case TaskActionAdded, TaskActionReleased, TaskActionStaged, TaskActionUnblocked, TaskActionVerified:

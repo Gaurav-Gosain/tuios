@@ -290,7 +290,7 @@ func (d *Daemon) stampFan(tp *taskParam, stem, fanID string) (TaskRow, bool) {
 
 func (d *Daemon) claimForPane(tp *taskParam, window, name, harness, paneSession string) (TaskRow, *verbError) {
 	cross := paneSession != ""
-	auto := d.auto.expects(tp.sess.Name(), tp.id, false)
+	auto := d.auto.expects(tp.sess.ID, tp.id, false)
 	row, action, spec, verr := d.changeTask(tp.sess, tp.id, func(_ *SessionState, tk *TaskState, now int64) (string, *verbError) {
 		action, _, verr := tp.sess.moveCard(tk, cardMove{kind: moveClaim, by: cmp.Or(auto, tp.caller.by), window: window,
 			dispatched: auto != "", names: cross, name: name, harness: harness, session: paneSession}, now)

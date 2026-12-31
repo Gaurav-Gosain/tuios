@@ -435,7 +435,7 @@ func TestACardGivesAnAgentWhatItsWriterHolds(t *testing.T) {
 		}
 		made = map[string]WindowState{}
 		id := out.(TaskRow).ID
-		card, slug := autoKey("a", id), strings.ReplaceAll(title, " ", "-")
+		card, slug := autoKey(sess.ID, id), strings.ReplaceAll(title, " ", "-")
 		eventually(t, "the dispatch result for "+title, 30*time.Second*testDeadlineScale, func() bool {
 			for id, w := range allWindows(d) {
 				if _, old := before[id]; !old && strings.Contains(d.sessionOfWindow(id), slug) {

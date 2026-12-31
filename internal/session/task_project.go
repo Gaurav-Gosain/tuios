@@ -158,7 +158,7 @@ func (d *Daemon) rebuildTaskHolds() {
 					host, _ = h.(string)
 				}
 			}
-			d.auto.noteRun(autoKey(sess.Name(), tk.ID), autoRun{board: board, host: host})
+			d.auto.noteRun(autoKey(sess.ID, tk.ID), autoRun{board: board, host: host})
 		}
 	}
 }
@@ -426,7 +426,7 @@ func (d *Daemon) claimForRemote(cs *connState, p claimTaskParams) (any, *verbErr
 			verr = verbErrDetail(ErrVerbForbidden, "task card "+tk.ID+" belongs to session "+echoName(sess.Name())+" only, and another machine takes only a project's cards", "Nothing was claimed. Add the card with a project for workers on other machines to take it.")
 			return errTaskRefused
 		}
-		auto := d.auto.expects(sess.Name(), tk.ID, true)
+		auto := d.auto.expects(sess.ID, tk.ID, true)
 		if _, _, verr = sess.moveCard(tk, cardMove{kind: moveClaim, by: cmp.Or(auto, caller.by), window: holder, dispatched: auto != "",
 			names: true, name: printableClaim(p.RemoteName, 64), harness: printableClaim(p.RemoteHarness, 64), refresh: true}, time.Now().UnixNano()); verr != nil {
 			return errTaskRefused

@@ -1270,6 +1270,7 @@ func (d *Daemon) onSessionRenamed(s *Session, old string) {
 	name := s.Name()
 	d.attention.renameSession(old, name)
 	d.renameQueuedSession(old, name)
+	d.renameDispatchBoard(old, name)
 	d.manager.grants.renameSession(old, name)
 	d.agents.rename(s.ID, name)
 	d.events.publish(streamEvent{Type: EventSessionClosed, Session: old})

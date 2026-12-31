@@ -1,6 +1,7 @@
 package session
 
 import (
+	"encoding/json"
 	"os"
 	"strings"
 	"testing"
@@ -172,5 +173,101 @@ func TestNoCardStartsWiderThanItsLimits(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestRenamedSessionCancelsVerification(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess := makeSessionWithWindow(t, d, "work")
+	if err := sess.mutateState(func(st *SessionState) error {
+		st.Tasks = []TaskState{{ID: "t1", Title: "Check", Stage: TaskStageVerify,
+			Verify: &TaskVerify{State: VerifyRunning, StartedAt: 1}}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, done := make(chan struct{}), make(chan struct{})
+	close(done)
+	if !d.verifies.put(verifyKey(sess, "t1"), 1, func() { close(cancelled) }, done) {
+		t.Fatal("the daemon refused the run")
+	}
+	mustWithin(t, sp, "rename-session", map[string]any{"session": "work", "name": "review"})
+	mustWithin(t, sp, "set-task-stage", map[string]any{"session": "review", "id": "t1", "stage": TaskStageDoing})
+	select {
+	case <-cancelled:
+	default:
+		t.Error("the command still runs after the card left verify")
+	}
+}
+
+func TestRenamedProjectSessionKeepsDispatchCount(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess, pane, _ := twoWindowSession(t, d, "work")
+	if err := sess.mutateState(func(st *SessionState) error {
+		st.Tasks = []TaskState{{ID: "t1", Title: "First", Project: crossCardProject, Stage: TaskStageDoing,
+			Dispatched: true, Holder: pane, HeldAt: 1}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d.dispatch.mu.Lock()
+	d.dispatch.f = dispatchFile{Paused: true, Cap: 1, Boards: map[string]*dispatchBoard{
+		crossCardProject: {Mode: DispatchAuto, Preset: &DispatchPreset{Agent: "claude"}},
+	}}
+	d.dispatch.mu.Unlock()
+	d.rebuildTaskHolds()
+	check := func() {
+		t.Helper()
+		var status DispatchStatus
+		d.autoStatus(&status)
+		if status.Running != 1 {
+			t.Fatalf("session %s has %d active runs, want 1", sess.Name(), status.Running)
+		}
+	}
+	check()
+	mustWithin(t, sp, "rename-session", map[string]any{"session": "work", "name": "review"})
+	d.autoPass()
+	check()
+}
+
+func TestRenameKeepsSessionDispatch(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	makeSessionWithWindow(t, d, "work")
+	old, next := dispatchBoardKey("work", ""), dispatchBoardKey("review", "")
+	ds := &d.dispatch
+	ds.mu.Lock()
+	path := ds.path
+	ds.f = dispatchFile{Boards: map[string]*dispatchBoard{
+		old:              {Mode: DispatchPull, Verify: "true", VerifyTimeout: 30, Failures: 2},
+		crossCardProject: {Mode: DispatchPull, Verify: "other"},
+	}}
+	ds.saveLocked()
+	ds.mu.Unlock()
+	mustWithin(t, sp, "rename-session", map[string]any{"session": "work", "name": "review"})
+	if !ds.isMode(next, DispatchPull) || ds.isMode(old, DispatchPull) {
+		t.Fatal("pull did not move with the session")
+	}
+	if cmd, limit := ds.verifyOf(next); cmd != "true" || limit != 30*time.Second {
+		t.Fatalf("the renamed board has command %q and limit %v", cmd, limit)
+	}
+	ds.file.wait()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved dispatchFile
+	if err := json.Unmarshal(raw, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved.Boards[old] != nil || saved.Boards[next] == nil || saved.Boards[next].Failures != 2 ||
+		saved.Boards[crossCardProject] == nil || saved.Boards[crossCardProject].Verify != "other" {
+		t.Fatalf("unexpected saved boards after rename: %s", raw)
+	}
+	ds.mu.Lock()
+	ds.f.Boards[old] = &dispatchBoard{Verify: "reserved"}
+	ds.mu.Unlock()
+	d.renameDispatchBoard("review", "work")
+	if cmd, _ := ds.verifyOf(old); cmd != "reserved" {
+		t.Fatalf("the rename replaced an existing command with %q", cmd)
 	}
 }
