@@ -55,6 +55,7 @@ type kbPlace struct {
 }
 
 type ckCardMsg struct {
+	host   string
 	row    session.TaskRow
 	err    error
 	failed string
@@ -211,10 +212,10 @@ func (m *OS) kanbanSetStage(c session.TaskRow, stage string) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	call := m.inboxActCaller()
+	call, host := m.inboxActCaller(), m.AttachedHost
 	return func() tea.Msg {
 		raw, err := call("set-task-stage", map[string]any{"session": c.Session, "id": c.ID, "stage": stage, "human_nonce": nonce}, 5*time.Second)
-		msg := ckCardMsg{err: err, failed: "The card did not move: "}
+		msg := ckCardMsg{host: host, err: err, failed: "The card did not move: "}
 		if err == nil {
 			msg.err = jsonx.Unmarshal(raw, &msg.row)
 		}
@@ -223,6 +224,9 @@ func (m *OS) kanbanSetStage(c session.TaskRow, stage string) tea.Cmd {
 }
 
 func (m *OS) applyCardReply(msg ckCardMsg) {
+	if msg.host != m.AttachedHost {
+		return
+	}
 	ck := &m.Inbox.ck
 	if msg.err != nil {
 		m.ShowNotification(msg.failed+printableTitle(inboxActErr(msg.err, m.AttachedHost)), "error", m.Settings.NotificationDuration)
@@ -325,10 +329,10 @@ func (m *OS) kanbanAddSend() tea.Cmd {
 	if title == "" {
 		return nil
 	}
-	call := m.inboxActCaller()
+	call, host := m.inboxActCaller(), m.AttachedHost
 	return func() tea.Msg {
 		raw, err := call("add-task", map[string]any{"session": a.session, "title": title, "stage": a.stage, "human_nonce": nonce}, 5*time.Second)
-		msg := ckCardMsg{err: err, failed: "The card was not added: ", focus: true}
+		msg := ckCardMsg{host: host, err: err, failed: "The card was not added: ", focus: true}
 		if err == nil {
 			msg.err = jsonx.Unmarshal(raw, &msg.row)
 		}

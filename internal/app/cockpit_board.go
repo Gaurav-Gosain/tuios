@@ -41,8 +41,9 @@ type ckTaskMsg struct {
 }
 
 type ckTakeMsg struct {
-	row session.TaskRow
-	err error
+	host string
+	row  session.TaskRow
+	err  error
 }
 
 func sortCards(cards []session.TaskRow) {
@@ -376,10 +377,10 @@ func (m *OS) CockpitTake() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	call := m.inboxActCaller()
+	call, host := m.inboxActCaller(), m.AttachedHost
 	return func() tea.Msg {
 		raw, err := call("claim-task", map[string]any{"session": c.Session, "id": c.ID, "window": win, "human_nonce": nonce}, 5*time.Second)
-		msg := ckTakeMsg{err: err}
+		msg := ckTakeMsg{host: host, err: err}
 		if err == nil {
 			msg.err = jsonx.Unmarshal(raw, &msg.row)
 		}
@@ -388,6 +389,9 @@ func (m *OS) CockpitTake() tea.Cmd {
 }
 
 func (m *OS) applyTake(msg ckTakeMsg) {
+	if msg.host != m.AttachedHost {
+		return
+	}
 	if msg.err != nil {
 		m.ShowNotification("The card was not taken: "+printableTitle(inboxActErr(msg.err, m.AttachedHost)), "error", m.Settings.NotificationDuration)
 		return
