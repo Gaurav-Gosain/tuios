@@ -744,7 +744,7 @@ sleep 60`
 		t.Fatal("timed out waiting for local answer")
 	}
 	stageWaitUntil(t, tt, 5*time.Second, "answered local question reflected", func() bool {
-		return tt.HasText("Sent answer to Tests.")
+		return tt.HasText("Sent “1 hour” to Tests.")
 	})
 	tt.Advance(250 * time.Millisecond)
 	saveStagePNG(t, outDir, "agents-answered.png", tt)

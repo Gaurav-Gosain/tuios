@@ -29,3 +29,12 @@ func TestConversationKeepsAnswerInPlace(t *testing.T) {
 		t.Fatal(before, after, tt.Texts())
 	}
 }
+
+func TestConfirmSentChoice(t *testing.T) {
+	if got := answerConfirmation("Cache", "once", 0); got != "Sent “Allow once” to Cache." {
+		t.Fatal(got)
+	}
+	if got := answerConfirmation("Cache", "once", -1); got != "Sent “once” to Cache." {
+		t.Fatal(got)
+	}
+}

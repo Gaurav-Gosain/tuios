@@ -1028,10 +1028,10 @@ func (c *Controller) answerRow(row Row, expectedID, choice string, idx int, done
 			} else {
 				c.StatusErr.Set(false)
 				inConversation := c.Open.Peek() && c.Selected.Peek() == row.Key && c.ViewMode.Peek() == "list" && c.ActiveTab.Peek() == "conversation"
-				msg := "Sent answer to " + row.Name + "."
+				msg := answerConfirmation(row.Name, choice, idx)
 				c.rebuild()
-				if c.Filter.Peek() == "needs" && c.AdvanceNextNeeds(row.Key) {
-					msg = "Answered " + row.Name + ". Next waiting agent shown."
+				if c.Filter.Peek() == "needs" && c.Selected.Peek() == row.Key {
+					c.AdvanceNextNeeds(row.Key)
 				}
 				c.StatusText.Set(msg)
 				if c.Notify != nil && !inConversation {
@@ -1307,4 +1307,15 @@ func formatClock(ts int64) string {
 
 func harnessLabel(harness string) string {
 	return proto.HarnessDisplayName(harness)
+}
+
+func answerConfirmation(name, choice string, idx int) string {
+	if idx >= 0 {
+		choice = OptionLabel(choice)
+	}
+	choice = strings.Join(strings.Fields(choice), " ")
+	if len([]rune(choice)) > 80 {
+		choice = string([]rune(choice)[:79]) + "…"
+	}
+	return "Sent “" + choice + "” to " + name + "."
 }
