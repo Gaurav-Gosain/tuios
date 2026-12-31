@@ -193,7 +193,7 @@
   },
   {
     "n": "daemon-upgrade-check",
-    "r": "live:bool;reason;blocked:[]string;close_exited:[]string;panes:int;from;handoff:int"
+    "r": "live:bool;needs_thing_holds:bool;reason;blocked:[]string;close_exited:[]string;panes:int;from;handoff:int"
   },
   {
     "n": "delegate",

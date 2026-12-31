@@ -1307,6 +1307,7 @@ No params.
 | Result field | Type | Description |
 |---|---|---|
 | `live` | bool | True when daemon-upgrade would start now. |
+| `needs_thing_holds` | bool | If true, the new daemon must support holds on checkouts, files and phones. |
 | `reason` | string | Why it would not start. Empty when live is true. |
 | `blocked` | []string | The panes that run on another machine, as session: name (id) on host. Each one keeps an upgrade from starting. |
 | `close_exited` | []string | The exited panes on another machine. An upgrade closes them. |

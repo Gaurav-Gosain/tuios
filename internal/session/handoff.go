@@ -95,7 +95,8 @@ type handoffRequest struct {
 	copyRoute      bool
 }
 
-var errThingHolds = errors.New("the selected version cannot keep a hold on a checkout, file or phone. Wait for the hold to end or select a newer version")
+// ErrThingHolds reports that the replacement daemon would lose a hold.
+var ErrThingHolds = errors.New("the selected version cannot keep a hold on a checkout, file or phone. Wait for the hold to end or select a newer version")
 
 type handoffRun struct {
 	d             *Daemon
@@ -344,6 +345,9 @@ func (r *handoffRun) prepare() error {
 	}
 	r.undo = append(r.undo, d.openHostedPanes)
 
+	if !r.bin.accepts.ThingHolds && d.holds.needsThingHolds() {
+		return ErrThingHolds
+	}
 	d.stopRecordings("daemon upgrade")
 	d.stopPipes("daemon upgrade")
 
@@ -448,7 +452,7 @@ func (r *handoffRun) prepare() error {
 		return errfmt.Errorf("writing the handoff manifest: %w", err)
 	}
 	if r.needsThingHolds && !r.bin.accepts.ThingHolds {
-		return errThingHolds
+		return ErrThingHolds
 	}
 	if r.needsReceipts && !r.bin.accepts.QueueReceipts {
 		return errQueueReceipts
@@ -667,7 +671,7 @@ func (r *handoffRun) commit() error {
 	}
 	var late error
 	if r.needsThingHolds && !r.bin.accepts.ThingHolds {
-		late = errThingHolds
+		late = ErrThingHolds
 	} else if r.needsReceipts && !r.bin.accepts.QueueReceipts {
 		late = errQueueReceipts
 	} else if !r.bin.accepts.QueueWarnings && d.attention.needsQueueWarnings() {
