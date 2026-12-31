@@ -1593,7 +1593,15 @@ func (m *OS) ckRowLine2(l ckLook, r ckRow, e sidebarAgentEntry) (verb, rest stri
 		if words := childrenWaitingWords(m.childrenWaiting(e)); words != "" {
 			defer func() { right = append([]ckSeg{{t: words, fg: pal.Attention}}, right...) }()
 		}
-		if m.ckSharesFolder(e) {
+		if words, _ := m.ckHoldWords(e); words != "" {
+			hold := ckSeg{t: words, fg: pal.FgDim}
+			defer func() {
+				if len(right) > 0 {
+					hold.t += "  "
+				}
+				right = append([]ckSeg{hold}, right...)
+			}()
+		} else if m.ckSharesFolder(e) {
 			defer func() { right = append([]ckSeg{{t: "shared folder", fg: pal.Warn}}, right...) }()
 		}
 	}
@@ -1867,6 +1875,9 @@ func (m *OS) ckBranches() map[string]ckWorktree {
 }
 
 func (m *OS) ckHasLine2(r ckRow, e sidebarAgentEntry) bool {
+	if words, _ := m.ckHoldWords(e); words != "" && r.agent >= 0 {
+		return true
+	}
 	switch {
 	case r.agent >= 0 && m.childrenWaiting(e) > 0:
 		return true
@@ -2405,6 +2416,9 @@ func (m *OS) cockpitNote(r ckRow, e sidebarAgentEntry) string {
 		if t := m.Inbox.threads.byKey[agentKey(e)]; t != nil && t.read && (t.err == "" || t.linkErr && len(t.entries) > 0) {
 			return printableTitle(e.Host) + " is not connected."
 		}
+	}
+	if _, note := m.ckHoldWords(e); note != "" {
+		return note
 	}
 	sessionName, windowID, host := e.SessionID, e.WindowID, e.Host
 	if r.agent < 0 {
