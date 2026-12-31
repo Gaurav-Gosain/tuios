@@ -184,6 +184,7 @@ func (m *OS) OpenNavigator() tea.Cmd {
 	m.navigator = navigatorState{
 		open:      true,
 		gen:       m.navigator.gen,
+		deepGen:   m.navigator.deepGen + 1,
 		expanded:  map[string]bool{},
 		sessions:  m.navigatorSessions(),
 		layout:    m.navigatorLayoutChoice(),
