@@ -150,7 +150,7 @@ To restart, run `tuios kill-server` outside TUIOS. Then run `tuios start-server`
 
 ### Shell Completions
 
-`tuios completion <shell>` prints a completion script for bash, zsh, fish or
+`tuios completion SHELL` prints a completion script for bash, zsh, fish or
 PowerShell. Besides subcommands and flags, it completes values such as session
 names for `--session` and configured hosts for `--host`.
 
@@ -180,7 +180,7 @@ tuios completion fish > "$__fish_config_dir/completions/tuios.fish"
 tuios completion powershell | Out-String | Invoke-Expression
 ```
 
-Start a new shell afterwards. Run `tuios completion <shell> --help` for more
+Start a new shell afterwards. Run `tuios completion SHELL --help` for more
 options, or see the [CLI reference](docs/CLI_REFERENCE.md#tuios-completion).
 
 **Requirements:** A terminal with true color support. Kitty graphics and sixel support recommended (Ghostty, Kitty, WezTerm).
