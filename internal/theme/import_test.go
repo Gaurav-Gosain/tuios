@@ -151,11 +151,28 @@ func TestImportedThemeRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Import = %v", err)
 	}
-	written, err := WriteTheme(imported)
+	written, err := WriteTheme(imported, nil)
 	if err != nil {
 		t.Fatalf("WriteTheme = %v", err)
 	}
 	t.Cleanup(func() { _ = os.Remove(written) })
+	if err := os.WriteFile(written, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, confirm := range []func() bool{nil, func() bool { return false }} {
+		if _, err := WriteTheme(imported, confirm); err == nil {
+			t.Fatal("the second import succeeded without confirmation")
+		}
+		if got, err := os.ReadFile(written); err != nil || string(got) != "original" {
+			t.Fatalf("the previous file changed: %q, %v", got, err)
+		}
+	}
+	if _, err := WriteTheme(imported, func() bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(written); err != nil || string(got) == "original" {
+		t.Fatalf("the confirmed import failed: %q, %v", got, err)
+	}
 
 	pal, ok := Describe("roundtrip_theme")
 	if !ok {

@@ -1,10 +1,12 @@
 package theme
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	tint "github.com/lrstanley/bubbletint/v2"
 	"tuios.dev/swatch"
@@ -50,8 +52,8 @@ func Import(path, id string) (*tint.Tint, ImportFormat, error) {
 }
 
 // WriteTheme writes a theme into the custom themes directory and registers it,
-// returning the file it wrote.
-func WriteTheme(t *tint.Tint) (string, error) {
+// returning the file it wrote. Only confirm can allow a replacement.
+func WriteTheme(t *tint.Tint, confirm func() bool) (string, error) {
 	if t.ID == "" || t.ID != filepath.Base(t.ID) || strings.HasPrefix(t.ID, ".") || strings.ContainsAny(t.ID, `/\`) {
 		return "", errfmt.Errorf("theme name %q cannot be a file name. Use a name with no / or \\ that does not start with a dot", t.ID)
 	}
@@ -61,7 +63,23 @@ func WriteTheme(t *tint.Tint) (string, error) {
 	}
 	body := fullDoc(t, chromeRaw{}).encode(true)
 	path := filepath.Join(dir, t.ID+".json")
-	if err := os.WriteFile(path, body, 0o600); err != nil {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	switch {
+	case errors.Is(err, os.ErrExist):
+		if confirm == nil || !confirm() {
+			return "", errfmt.Errorf("theme %q already exists. Use --name with a different name", t.ID)
+		}
+		err = atomicfile.Write(path, body, 0o600, false)
+	case err == nil:
+		_, err = f.Write(body)
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			_ = os.Remove(path)
+		}
+	}
+	if err != nil {
 		return "", errfmt.Errorf("write %s: %w", path, err)
 	}
 	EnsureRegistry()

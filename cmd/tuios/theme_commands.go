@@ -20,7 +20,13 @@ func runImportTheme(path, id string, jsonOutput bool) error {
 	if err != nil {
 		return err
 	}
-	written, err := theme.WriteTheme(t)
+	written, err := theme.WriteTheme(t, func() bool {
+		if jsonOutput || !isTerminalWriter(os.Stderr) {
+			return false
+		}
+		ok, _ := newLookPrompt(false, false).confirm(os.Stderr, fmt.Sprintf("Replace theme %q?", t.ID))
+		return ok
+	})
 	if err != nil {
 		return err
 	}
