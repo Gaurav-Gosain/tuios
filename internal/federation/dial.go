@@ -2,11 +2,14 @@ package federation
 
 import (
 	"context"
+	"errors"
 	"io"
+	"io/fs"
 	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
@@ -179,8 +182,21 @@ type cmdTransport struct {
 	once    sync.Once
 }
 
-func (t *cmdTransport) Read(p []byte) (int, error)  { return t.out.Read(p) }
-func (t *cmdTransport) Write(p []byte) (int, error) { return t.in.Write(p) }
+func (t *cmdTransport) Read(p []byte) (int, error) {
+	n, err := t.out.Read(p)
+	if errors.Is(err, fs.ErrClosed) {
+		err = ErrLinkClosed
+	}
+	return n, err
+}
+
+func (t *cmdTransport) Write(p []byte) (int, error) {
+	n, err := t.in.Write(p)
+	if errors.Is(err, fs.ErrClosed) || errors.Is(err, syscall.EPIPE) {
+		err = ErrLinkClosed
+	}
+	return n, err
+}
 
 func (t *cmdTransport) Close() error {
 	t.once.Do(func() {
