@@ -447,7 +447,7 @@ func keybindsExplorer(rows []keybindRow) explore.Config {
 }
 
 func runExplorer(c explore.Config) error {
-	if cfg, err := config.LoadUserConfig(); err == nil {
+	if cfg, err := config.LoadExistingUserConfig(); err == nil && cfg != nil {
 		c.Lists = config.ListKeymap(cfg)
 	}
 	return explore.Run(c)

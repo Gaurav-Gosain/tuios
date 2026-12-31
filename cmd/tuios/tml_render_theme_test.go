@@ -53,3 +53,76 @@ func TestTMLRenderANSIFollowsALightTheme(t *testing.T) {
 		t.Fatalf("the ink is rgb(%d,%d,%d), too light to read on the theme's light ground", r, g, b)
 	}
 }
+
+func TestRenderLeavesFirstStartAlone(t *testing.T) {
+	home := t.TempDir()
+	t.Cleanup(xdg.Reload)
+	t.Cleanup(func() { _ = theme.Initialize("") })
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_CONFIG_DIRS", t.TempDir())
+	xdg.Reload()
+	doc := strings.NewReader(`<tml version="1"><col><text>Hello</text></col></tml>`)
+	var out, errors bytes.Buffer
+	if err := runTMLRender("-", tmlRenderOptions{width: 40}, doc, &out, &errors); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "tuios", "config.toml")); !os.IsNotExist(err) {
+		t.Fatalf("expected no config file after render, got %v", err)
+	}
+}
+
+func TestThemeExportLeavesFirstStartAlone(t *testing.T) {
+	home := t.TempDir()
+	t.Cleanup(xdg.Reload)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_CONFIG_DIRS", t.TempDir())
+	xdg.Reload()
+	if err := runThemeExport("", "tuios", false); err == nil || !strings.Contains(err.Error(), "sets no theme") {
+		t.Fatalf("theme export: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "tuios", "config.toml")); !os.IsNotExist(err) {
+		t.Fatalf("expected no config file after export, got %v", err)
+	}
+}
+
+func TestDiagramOptionsAndActionsLeaveFirstStartAlone(t *testing.T) {
+	home := t.TempDir()
+	t.Cleanup(xdg.Reload)
+	t.Cleanup(func() { _ = theme.Initialize("") })
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("XDG_CONFIG_DIRS", t.TempDir())
+	xdg.Reload()
+	path := filepath.Join(home, "tuios", "config.toml")
+	if _, err := mermaidTheme(""); err != nil {
+		t.Fatal(err)
+	}
+	if bg, err := mermaidBackground(""); err != nil || bg != "theme" {
+		t.Fatalf("background %s, %v", bg, err)
+	}
+	rows, cfg, err := loadActions()
+	if err != nil || cfg == nil || len(rows) != 0 {
+		t.Fatalf("actions %v, %v", rows, err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("expected no config, got %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	src := `[mermaid]
+background = "none"
+[[actions]]
+name = "another"
+action = "new_window"
+`
+	if err := os.WriteFile(path, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if bg, err := mermaidBackground(""); err != nil || bg != "none" {
+		t.Fatalf("saved background %s, %v", bg, err)
+	}
+	rows, _, err = loadActions()
+	if err != nil || len(rows) != 1 || rows[0].Name != "another" {
+		t.Fatalf("saved actions %v, %v", rows, err)
+	}
+}

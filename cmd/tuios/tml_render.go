@@ -133,7 +133,7 @@ func useRenderTheme(stdin io.Reader, stdout io.Writer, query bool) {
 	light := bg != nil && theme.GroundIsLight(bg)
 	theme.SetSchemeLight(light)
 	name := config.FlagTheme()
-	if cfg, err := config.LoadUserConfig(); err == nil && cfg != nil {
+	if cfg, err := config.LoadExistingUserConfig(); err == nil && cfg != nil {
 		if name == "" {
 			name = cfg.Appearance.Theme
 		}

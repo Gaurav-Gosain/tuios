@@ -62,7 +62,7 @@ func newDoctorShellCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			preferred, integration := "", config.ShellIntegrationAuto
-			if cfg, err := config.LoadUserConfig(); err == nil && cfg != nil {
+			if cfg, err := config.LoadExistingUserConfig(); err == nil && cfg != nil {
 				preferred = cfg.Appearance.PreferredShell
 				if !config.ShellIntegrationOn(cfg.Shell.Integration) {
 					integration = config.ShellIntegrationOff

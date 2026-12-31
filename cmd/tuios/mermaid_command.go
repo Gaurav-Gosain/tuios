@@ -194,7 +194,7 @@ func runMermaid(name string, o mermaidOptions, stdout *os.File) error {
 
 func mermaidTheme(flag string) (*sketch.Theme, error) {
 	name := flag
-	if cfg, err := config.LoadUserConfig(); err == nil && cfg != nil {
+	if cfg, err := config.LoadExistingUserConfig(); err == nil && cfg != nil {
 		if name == "" {
 			name = cfg.Mermaid.Theme
 		}
@@ -208,7 +208,7 @@ func mermaidTheme(flag string) (*sketch.Theme, error) {
 func mermaidBackground(flag string) (string, error) {
 	name := strings.ToLower(strings.TrimSpace(flag))
 	if name == "" {
-		if cfg, err := config.LoadUserConfig(); err == nil && cfg != nil {
+		if cfg, err := config.LoadExistingUserConfig(); err == nil && cfg != nil {
 			name = strings.ToLower(strings.TrimSpace(cfg.Mermaid.Background))
 		}
 	}

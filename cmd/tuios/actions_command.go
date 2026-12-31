@@ -141,9 +141,12 @@ type actionRow struct {
 }
 
 func loadActions() ([]actionRow, *config.UserConfig, error) {
-	cfg, err := config.LoadUserConfig()
+	cfg, err := config.LoadExistingUserConfig()
 	if err != nil {
 		return nil, nil, errfmt.Errorf("failed to read config.toml: %w", err)
+	}
+	if cfg == nil {
+		cfg = config.DefaultConfig()
 	}
 	return actionRows(cfg), cfg, nil
 }
