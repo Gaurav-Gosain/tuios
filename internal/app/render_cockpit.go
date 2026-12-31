@@ -419,6 +419,11 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 		m.drawCockpitHints(c, l, hintsY, now)
 		return
 	}
+	if a := ck.kb.add; a != nil {
+		m.drawKanbanAdd(c, l, a, 0, colTop, c.w)
+		m.drawCockpitHints(c, l, hintsY, now)
+		return
+	}
 	if empty := m.cockpitEmptyLines(rows); empty != nil {
 		m.drawCockpitEmpty(c, l, colTop, colBot, top, empty)
 		m.drawCockpitHints(c, l, hintsY, now)
@@ -2210,6 +2215,8 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 			return st.Peek.footerHints
 		}
 		return nil
+	case CockpitLayerNewCard:
+		return m.kanbanHints()
 	case CockpitLayerReason:
 		return []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "cancel"}}
 	case CockpitLayerSelect:
