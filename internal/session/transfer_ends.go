@@ -688,7 +688,7 @@ func (e fileEnd) receiveDir(ctx context.Context) (string, error) {
 		params["hold"] = e.hold
 	}
 	err := e.call(ctx, "file-mkdir", params, &r)
-	if ve, ok := errors.AsType[*VerbCallError](err); ok && ve.Code == ErrVerbInvalidParams {
+	if ve, ok := errors.AsType[*VerbCallError](err); ok && ve.Code == ErrVerbInvalidParams && ve.Message == "verb file-mkdir has no parameter receive" {
 		delete(params, "receive")
 		err = e.call(ctx, "file-mkdir", params, &r)
 	}
@@ -850,7 +850,7 @@ const (
 func (c *hostFiles) call(ctx context.Context, verb string, params any, timeout time.Duration) (json.RawMessage, error) {
 	raw, err := c.callOnce(ctx, verb, params, timeout)
 	if ve, ok := errors.AsType[*VerbCallError](err); ok && ve.Code == ErrVerbInvalidParams && ve.Message == "verb "+verb+" has no parameter hold" {
-		if m, ok := params.(map[string]any); ok && m["hold"] != nil {
+		if m, ok := params.(map[string]any); ok && m["hold"] == "" {
 			m = maps.Clone(m)
 			delete(m, "hold")
 			return c.callOnce(ctx, verb, m, timeout)
