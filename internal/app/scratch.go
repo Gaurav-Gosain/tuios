@@ -527,7 +527,8 @@ func (m *OS) handleScratchOpened(msg ScratchOpenedMsg) {
 		m.maybeFocusScratch()
 		return
 	}
-	if stopped, ok := errors.AsType[ScratchStoppedError](msg.Err); ok {
+	var stopped ScratchStoppedError
+	if errors.As(msg.Err, &stopped) {
 		if stopped.WindowID != "" {
 			if m.deadScratch == nil {
 				m.deadScratch = map[string]bool{}

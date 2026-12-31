@@ -37,5 +37,5 @@ func (m *OS) QueueRemoteCommand(payload *session.RemoteCommandPayload) bool {
 }
 
 func listenRemoteCommandsUntil(stop <-chan struct{}, ch <-chan RemoteCommandMsg) tea.Cmd {
-	return listenOnce(stop, ch, func(msg RemoteCommandMsg) tea.Msg { return msg })
+	return listenMsg(stop, ch)
 }

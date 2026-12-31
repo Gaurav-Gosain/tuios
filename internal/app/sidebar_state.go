@@ -434,28 +434,36 @@ func accentsToFile(accents map[string]Accent) (map[string]int, map[string]string
 	return slots, colors
 }
 
-func orderByKey[T any](items []T, key func(T) string, order []string) []T {
-	if len(order) == 0 || len(items) < 2 {
-		return items
-	}
+func orderIndices(n int, key func(int) string, order []string) []int {
 	rank := make(map[string]int, len(order))
 	for i, k := range order {
 		if _, ok := rank[k]; !ok {
 			rank[k] = i
 		}
 	}
-	out := append([]T(nil), items...)
-	sort.SliceStable(out, func(a, b int) bool {
-		ra, oka := rank[key(out[a])]
-		rb, okb := rank[key(out[b])]
-		switch {
-		case oka && okb:
+	idx := make([]int, n)
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool {
+		ra, oka := rank[key(idx[a])]
+		rb, okb := rank[key(idx[b])]
+		if oka && okb {
 			return ra < rb
-		case oka:
-			return true
-		default:
-			return false
 		}
+		return oka
 	})
+	return idx
+}
+
+func orderByKey[T any](items []T, key func(T) string, order []string) []T {
+	if len(order) == 0 || len(items) < 2 {
+		return items
+	}
+	idx := orderIndices(len(items), func(i int) string { return key(items[i]) }, order)
+	out := make([]T, len(items))
+	for i, j := range idx {
+		out[i] = items[j]
+	}
 	return out
 }

@@ -650,7 +650,8 @@ func (d *Daemon) moveQueuedWindow(window, session, sid string) {
 }
 
 func isPaneNotMovable(err error) (string, bool) {
-	if e, ok := errors.AsType[errPaneNotMovable](err); ok {
+	var e errPaneNotMovable
+	if errors.As(err, &e) {
 		return e.why, true
 	}
 	return "", false

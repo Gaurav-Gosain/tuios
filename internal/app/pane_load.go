@@ -134,7 +134,7 @@ func (m *OS) startPaneLoads() tea.Cmd {
 }
 
 func listenPaneLoads(stop <-chan struct{}, ch chan paneLoadedMsg) tea.Cmd {
-	return listenOnce(stop, ch, func(msg paneLoadedMsg) tea.Msg { return msg })
+	return listenMsg(stop, ch)
 }
 
 func (m *OS) handlePaneLoaded(msg paneLoadedMsg) tea.Cmd {

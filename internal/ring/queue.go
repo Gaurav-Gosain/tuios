@@ -11,26 +11,48 @@ const QueueSlots = 4096
 // after Trim.
 const QueueKeep = 16
 
-// Queue is a bounded first-in, first-out queue for one producer and one
-// consumer. The consumer waits on Wake, which signals when the queue goes from
-// empty to holding an item, and when it closes. Call Init before use.
-type Queue[T any] struct {
+type queueBase struct {
 	mu     sync.Mutex
-	buf    []T
 	head   int
 	n      int
 	closed bool
 	wake   chan struct{}
 }
 
-// Init makes the wake channel. Call it once, before the queue is shared.
-func (q *Queue[T]) Init() {
+func (q *queueBase) Init() {
 	q.wake = make(chan struct{}, 1)
 }
 
-// Wake returns the channel that signals new items or a close.
-func (q *Queue[T]) Wake() <-chan struct{} {
+func (q *queueBase) Wake() <-chan struct{} {
 	return q.wake
+}
+
+func (q *queueBase) Len() int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.n
+}
+
+func (q *queueBase) Close() {
+	q.mu.Lock()
+	q.closed = true
+	q.mu.Unlock()
+	q.Signal()
+}
+
+func (q *queueBase) Signal() {
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Queue is a bounded first-in, first-out queue for one producer and one
+// consumer. The consumer waits on Wake, which signals when the queue goes from
+// empty to holding an item, and when it closes. Call Init before use.
+type Queue[T any] struct {
+	queueBase
+	buf []T
 }
 
 // Push adds v. It returns false when the queue is closed or full.
@@ -104,27 +126,4 @@ func (q *Queue[T]) Slots() int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return len(q.buf)
-}
-
-// Len returns the number of items held.
-func (q *Queue[T]) Len() int {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return q.n
-}
-
-// Close refuses later pushes and wakes the consumer. Items held stay for Pop.
-func (q *Queue[T]) Close() {
-	q.mu.Lock()
-	q.closed = true
-	q.mu.Unlock()
-	q.Signal()
-}
-
-// Signal wakes the consumer without adding an item.
-func (q *Queue[T]) Signal() {
-	select {
-	case q.wake <- struct{}{}:
-	default:
-	}
 }

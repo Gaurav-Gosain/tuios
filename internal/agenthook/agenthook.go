@@ -568,7 +568,8 @@ func reportHookActivity(client Caller, sess, window, harness string, harnessPID 
 		}
 	}
 	raw, err := client.Call("report-agent-activity", params)
-	if verr, ok := errors.AsType[codedError](err); ok && verr.ErrorCode() == codeUnknownVerb {
+	var verr codedError
+	if errors.As(err, &verr) && verr.ErrorCode() == codeUnknownVerb {
 		return hookActivityResult{}, errors.New("the running daemon predates report-agent-activity, so the " + a.Event + " was not reported. It works once the daemon restarts")
 	}
 	if err != nil {

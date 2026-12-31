@@ -83,7 +83,8 @@ func mapResolveErr(err error, sess *Session) *verbError {
 	}
 	msg := err.Error()
 
-	if _, ok := errors.AsType[errNeedsClient](err); ok {
+	var needsClient errNeedsClient
+	if errors.As(err, &needsClient) {
 		hint := &VerbHint{
 			Command: "tuios attach",
 			Detail:  "This command changes what is drawn on screen, so it only runs with a client attached. Attach to the session, then retry.",
@@ -967,7 +968,8 @@ func sendKeysParseError(err error, sess *Session, target string) *verbError {
 		Command:  "tuios send-keys --help",
 		Detail:   "A key is one of the names listed, a single character, or either of those after ctrl+, alt+ or shift+. Keys are split on spaces and commas; text to type goes through send-text.",
 	}
-	if unknown, ok := errors.AsType[errUnknownKey](err); ok {
+	var unknown errUnknownKey
+	if errors.As(err, &unknown) {
 		hint.DidYouMean = unknown.didYouMean
 	}
 	return hintedVerbError(ErrVerbInvalidParams, msg, hint)

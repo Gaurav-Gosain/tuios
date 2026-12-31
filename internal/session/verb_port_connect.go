@@ -124,7 +124,8 @@ func panePortHosts(port int, panes []listenHit) map[string][]int {
 }
 
 func connRefused(err error) bool {
-	if errno, ok := errors.AsType[syscall.Errno](err); ok {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
 		return errno == syscall.ECONNREFUSED || errno == 10061
 	}
 	return false

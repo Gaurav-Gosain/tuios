@@ -23,21 +23,13 @@ func (m *OS) frameTable() *kcell.Table {
 	return m.frameTab
 }
 
-type styleMap[K comparable] struct {
+type styleMapBase struct {
 	tab *kcell.Table
 	gen uint32
-	key K
 	ids []uint16
 }
 
-func (m *styleMap[K]) at(tab *kcell.Table, key K) {
-	if m.tab != tab || m.gen != tab.Gen() || m.key != key {
-		m.tab, m.gen, m.key = tab, tab.Gen(), key
-		clear(m.ids)
-	}
-}
-
-func (m *styleMap[K]) id(src uint16, fn func(*kcell.Style)) uint16 {
+func (m *styleMapBase) id(src uint16, fn func(*kcell.Style)) uint16 {
 	if int(src) >= len(m.ids) {
 		m.ids = append(m.ids, make([]uint16, int(src)+64-len(m.ids))...)
 	}
@@ -49,6 +41,18 @@ func (m *styleMap[K]) id(src uint16, fn func(*kcell.Style)) uint16 {
 	v := m.tab.Style(st)
 	m.ids[src] = v + 1
 	return v
+}
+
+type styleMap[K comparable] struct {
+	styleMapBase
+	key K
+}
+
+func (m *styleMap[K]) at(tab *kcell.Table, key K) {
+	if m.tab != tab || m.gen != tab.Gen() || m.key != key {
+		m.tab, m.gen, m.key = tab, tab.Gen(), key
+		clear(m.ids)
+	}
 }
 
 func (m *OS) textFrame(frame string) *kcell.Buffer {

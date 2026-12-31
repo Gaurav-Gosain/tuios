@@ -29,7 +29,7 @@ func (m *OS) attachedHostsChan() chan AttachedHostsMsg {
 }
 
 func listenAttachedHostsUntil(stop <-chan struct{}, ch chan AttachedHostsMsg) tea.Cmd {
-	return listenOnce(stop, ch, func(msg AttachedHostsMsg) tea.Msg { return msg })
+	return listenMsg(stop, ch)
 }
 
 func (m *OS) refreshAttachedHosts() {

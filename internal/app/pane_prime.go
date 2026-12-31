@@ -30,7 +30,7 @@ func (m *OS) ensurePanePrimeChan() chan panePrimedMsg {
 }
 
 func listenPanePrimesUntil(stop <-chan struct{}, ch chan panePrimedMsg) tea.Cmd {
-	return listenOnce(stop, ch, func(msg panePrimedMsg) tea.Msg { return msg })
+	return listenMsg(stop, ch)
 }
 
 func (m *OS) startPanePrime(window *terminal.Window) {

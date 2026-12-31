@@ -135,10 +135,11 @@ func (s *Stamp) Changed(ctx context.Context, path string) (bool, error) {
 	cmd := childproc.GitAt(ctx, path, gitstate.Find(path).GitEnv(), "update-index", "--refresh")
 	cmd.Env = append(cmd.Env, env...)
 	if err := cmd.Run(); err != nil {
-		if exit, ok := errors.AsType[interface {
+		var exit interface {
 			error
 			ExitCode() int
-		}](err); ok && exit.ExitCode() == 1 {
+		}
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
 			return true, nil
 		}
 		return false, err

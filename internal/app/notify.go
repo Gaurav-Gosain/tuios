@@ -36,7 +36,7 @@ type NotificationMsg struct {
 }
 
 func listenNotificationUntil(stop <-chan struct{}, ch chan NotificationMsg) tea.Cmd {
-	return listenOnce(stop, ch, func(notif NotificationMsg) tea.Msg { return notif })
+	return listenMsg(stop, ch)
 }
 
 func (m *OS) ensureNotificationChan() chan NotificationMsg {

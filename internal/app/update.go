@@ -112,12 +112,46 @@ func listenOnce[T any](stop <-chan struct{}, ch <-chan T, wrap func(T) tea.Msg) 
 	}
 }
 
+func listenMsg[T any](stop <-chan struct{}, ch <-chan T) tea.Cmd {
+	if ch == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		select {
+		case v, ok := <-ch:
+			if !ok {
+				return nil
+			}
+			return v
+		case <-stop:
+			return nil
+		}
+	}
+}
+
+func listenSignal(stop, ch <-chan struct{}, msg tea.Msg) tea.Cmd {
+	if ch == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		select {
+		case _, ok := <-ch:
+			if !ok {
+				return nil
+			}
+			return msg
+		case <-stop:
+			return nil
+		}
+	}
+}
+
 func listenSessionKillUntil(stop <-chan struct{}, ch chan SessionKilledMsg) tea.Cmd {
-	return listenOnce(stop, ch, func(res SessionKilledMsg) tea.Msg { return res })
+	return listenMsg(stop, ch)
 }
 
 func listenSessionCreateUntil(stop <-chan struct{}, ch chan SessionCreatedMsg) tea.Cmd {
-	return listenOnce(stop, ch, func(res SessionCreatedMsg) tea.Msg { return res })
+	return listenMsg(stop, ch)
 }
 
 // ListenForClipboardSet creates a command that listens for OSC 52 clipboard set events.
@@ -126,7 +160,7 @@ func ListenForClipboardSet(ch chan ClipboardSetMsg) tea.Cmd {
 }
 
 func listenClipboardSetUntil(stop <-chan struct{}, ch chan ClipboardSetMsg) tea.Cmd {
-	return listenOnce(stop, ch, func(msg ClipboardSetMsg) tea.Msg { return msg })
+	return listenMsg(stop, ch)
 }
 
 // ScriptCommandMsg represents a command from a tape script to be executed.

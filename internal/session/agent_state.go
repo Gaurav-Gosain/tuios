@@ -448,7 +448,8 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 	if errors.Is(err, errAgentLookUnchanged) {
 		return effective, false, "", nil
 	}
-	if refused, ok := errors.AsType[errAgentReportRefused](err); ok {
+	var refused errAgentReportRefused
+	if errors.As(err, &refused) {
 		return effective, false, string(refused), nil
 	}
 	if err != nil {

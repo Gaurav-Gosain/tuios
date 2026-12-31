@@ -66,7 +66,7 @@ func (m *OS) ensureDnDInbox() *dndInbox {
 }
 
 func listenDnDUntil(stop <-chan struct{}, q *dndInbox) tea.Cmd {
-	return listenOnce(stop, q.wake, func(struct{}) tea.Msg { return dndWakeMsg{} })
+	return listenSignal(stop, q.wake, dndWakeMsg{})
 }
 
 func (m *OS) setupDnD(window *terminal.Window) {

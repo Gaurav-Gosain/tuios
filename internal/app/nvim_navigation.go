@@ -24,7 +24,7 @@ type NvimNavigationMsg struct {
 }
 
 func listenNvimNavigationUntil(stop <-chan struct{}, ch chan NvimNavigationMsg) tea.Cmd {
-	return listenOnce(stop, ch, func(msg NvimNavigationMsg) tea.Msg { return msg })
+	return listenMsg(stop, ch)
 }
 
 func (m *OS) ensureNvimNavigationChan() chan NvimNavigationMsg {

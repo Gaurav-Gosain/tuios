@@ -345,7 +345,8 @@ func Request(path, method string, params map[string]any, timeout time.Duration) 
 
 // NotRunning reports whether err is a socket nobody listens on.
 func NotRunning(err error) bool {
-	if c, ok := errors.AsType[connError](err); ok {
+	var c connError
+	if errors.As(err, &c) {
 		if e, ok := c["error"].(map[string]any); ok {
 			return e["code"] == "server_not_running"
 		}

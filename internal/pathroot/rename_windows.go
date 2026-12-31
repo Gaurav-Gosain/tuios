@@ -104,7 +104,8 @@ func plainName(name string) (string, error) {
 }
 
 func dosError(err error) error {
-	if s, ok := errors.AsType[windows.NTStatus](err); ok {
+	var s windows.NTStatus
+	if errors.As(err, &s) {
 		return s.Errno()
 	}
 	return err

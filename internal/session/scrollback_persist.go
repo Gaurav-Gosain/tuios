@@ -457,7 +457,8 @@ func loadHistory(sessionName string) map[string]*savedHistory {
 		}
 		h, err := decodeHistory(f)
 		_ = f.Close()
-		if _, ok := errors.AsType[errHistoryVersion](err); ok {
+		var histVer errHistoryVersion
+		if errors.As(err, &histVer) {
 			logPrintf("Skipping saved history %s: %v", path, err)
 			continue
 		}

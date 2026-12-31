@@ -23,7 +23,7 @@ func ListenForDaemonExit(ch chan tea.Msg) tea.Cmd {
 }
 
 func listenDaemonExitUntil(stop <-chan struct{}, ch chan tea.Msg) tea.Cmd {
-	return listenOnce(stop, ch, func(msg tea.Msg) tea.Msg { return msg })
+	return listenMsg(stop, ch)
 }
 
 // QueueDaemonDisconnect reports that the daemon connection is gone. It is safe

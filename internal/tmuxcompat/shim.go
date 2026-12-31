@@ -235,7 +235,8 @@ func (s *Shim) Run(args []string) int {
 		o, d, err := s.runOne(c[0], c[1:])
 		detail = append(detail, d...)
 		outcome = worse(outcome, o)
-		if se, ok := errors.AsType[statusError](err); ok {
+		var se statusError
+		if errors.As(err, &se) {
 			s.Log.Record(full, worse(outcome, OutcomeError), detail)
 			return se.code
 		}
@@ -279,7 +280,8 @@ func (s *Shim) runOne(word string, args []string) (string, []string, error) {
 			return OutcomeUnsupported, nil, err
 		}
 		o, d, err := sp.run(s, p)
-		if _, ok := errors.AsType[errUnknownFlag](err); ok {
+		var unknownFlag errUnknownFlag
+		if errors.As(err, &unknownFlag) {
 			return OutcomeUnsupported, d, err
 		}
 		return o, d, err
@@ -308,7 +310,8 @@ func (e logAs) Error() string { return e.err.Error() }
 func (e logAs) Unwrap() error { return e.err }
 
 func logText(err error) string {
-	if la, ok := errors.AsType[logAs](err); ok {
+	var la logAs
+	if errors.As(err, &la) {
 		return la.log
 	}
 	return err.Error()

@@ -51,7 +51,7 @@ type tapeDetectState struct {
 }
 
 func listenCwdChangeUntil(stop <-chan struct{}, ch chan CwdChangedMsg) tea.Cmd {
-	return listenOnce(stop, ch, func(msg CwdChangedMsg) tea.Msg { return msg })
+	return listenMsg(stop, ch)
 }
 
 func (m *OS) ensureCwdChangeChan() chan CwdChangedMsg {

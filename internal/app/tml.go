@@ -324,7 +324,7 @@ func (m *OS) initTML() {
 
 func (m *OS) listenForTML() tea.Cmd {
 	m.initTML()
-	return listenOnce(m.stopSignal(), m.tml.wake, func(struct{}) tea.Msg { return TMLWakeMsg{} })
+	return listenSignal(m.stopSignal(), m.tml.wake, TMLWakeMsg{})
 }
 
 func (m *OS) signalTML() {

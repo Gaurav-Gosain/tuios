@@ -243,11 +243,13 @@ func followBarStatus(w io.Writer) error {
 	for {
 		started := time.Now()
 		err := followBarStatusOnce(emit)
-		if werr, ok := errors.AsType[writeError](err); ok {
+		var werr writeError
+		if errors.As(err, &werr) {
 			return werr.err
 		}
 		line := barStatusOff()
-		cerr, refused := errors.AsType[barCallError](err)
+		var cerr barCallError
+		refused := errors.As(err, &cerr)
 		if refused {
 			line = barStatusError(cerr.err)
 		} else if errors.Is(err, daemonsock.ErrBusy) || errors.Is(err, os.ErrPermission) {

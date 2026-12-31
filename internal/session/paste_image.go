@@ -405,7 +405,8 @@ func (d *Daemon) verbPasteImage(cs *connState, params json.RawMessage) (any, *ve
 	}
 
 	host, elsewhere, err := d.paneRemoteHost(pty)
-	if refusal, ok := errors.AsType[pasteRefusal](err); ok {
+	var refusal pasteRefusal
+	if errors.As(err, &refusal) {
 		hint := &VerbHint{Detail: refusal.detail}
 		if refusal.noLink {
 			hint.Command = "tuios hosts add <name> <addr>"
