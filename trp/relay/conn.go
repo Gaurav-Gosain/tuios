@@ -34,6 +34,8 @@ type conn struct {
 	home bool
 	rate *nodeState
 
+	writing atomic.Int64
+
 	known  atomic.Bool
 	ticked atomic.Bool
 
@@ -47,9 +49,14 @@ type conn struct {
 	tickets map[transport.NodeID]time.Time
 
 	frames      bucket
+	guestFrames bucket
 	ticketTimes []time.Time
 	goneSent    map[transport.NodeID]time.Time
 }
+
+const guestFramesPerSecond = 50
+
+func (c *conn) guest() bool { return !c.home && !c.ticked.Load() && !c.known.Load() }
 
 func (s *Server) refuse(nc net.Conn, code uint32, reason string) {
 	_, _ = nc.Write(encodeFrame(TypeClose, (&Close{Code: code, Reason: reason}).Append(nil)))
@@ -86,6 +93,8 @@ func (s *Server) serve(nc net.Conn, br *bufio.Reader, src string, binding []byte
 		done:    make(chan struct{}),
 		tickets: map[transport.NodeID]time.Time{},
 		frames:  newBucket(s.limits.FramesPerSecond, 2*s.limits.FramesPerSecond, now),
+
+		guestFrames: newBucket(guestFramesPerSecond, 2*guestFramesPerSecond, now),
 	}
 	c.known.Store(known)
 	w := Welcome{
@@ -220,17 +229,40 @@ func short(n transport.NodeID) string { return n.String()[:10] }
 
 func (c *conn) push(w *wireBuf) bool {
 	c.qmu.Lock()
-	ok := !c.closed && c.last == nil && len(c.queue) < c.s.limits.QueueLen && c.s.reserve(maxWire)
+	ok := !c.closed && c.last == nil && len(c.queue) < c.s.limits.QueueLen
+	full := ok && !c.s.reserve(maxWire)
+	ok = ok && !full
 	if ok {
 		c.queue = append(c.queue, w)
 	}
 	c.qmu.Unlock()
+	if full {
+		c.s.endStuck()
+	}
 	if !ok {
 		wireBufs.Put(w)
 		return false
 	}
 	c.signal()
 	return true
+}
+
+const stuckAfter = time.Second
+
+func (s *Server) endStuck() {
+	now := time.Now().UnixNano()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var worst *conn
+	since := now - int64(stuckAfter)
+	for c := range s.conns {
+		if at := c.writing.Load(); at != 0 && at < since {
+			worst, since = c, at
+		}
+	}
+	if worst != nil {
+		_ = worst.nc.SetWriteDeadline(time.Unix(1, 0))
+	}
 }
 
 func (s *Server) reserve(n int64) bool {
@@ -354,7 +386,10 @@ func (c *conn) flush() bool {
 			if !closing {
 				_ = c.nc.SetWriteDeadline(time.Now().Add(c.s.limits.Keepalive))
 			}
-			if _, err := c.nc.Write(b); err != nil {
+			c.writing.Store(time.Now().UnixNano())
+			_, err := c.nc.Write(b)
+			c.writing.Store(0)
+			if err != nil {
 				return false
 			}
 		}
@@ -386,7 +421,7 @@ func (c *conn) readLoop(r *frame.Reader) {
 	guestUntil := time.Now().Add(s.limits.HelloTimeout)
 	for {
 		until := time.Now().Add(2 * s.limits.Keepalive)
-		guest := !c.home && !c.ticked.Load() && !c.known.Load()
+		guest := c.guest()
 		if guest && guestUntil.Before(until) {
 			until = guestUntil
 		}
@@ -440,6 +475,10 @@ func (c *conn) readLoop(r *frame.Reader) {
 }
 
 func (c *conn) pace() bool {
+	if c.guest() && !c.guestFrames.take(1, c.s.now()) {
+		c.closeAfterQueue(CloseBusy, "too many frames with no ticket")
+		return false
+	}
 	d := c.frames.wait(1, c.s.now())
 	if d <= 0 {
 		return true
@@ -562,10 +601,10 @@ func (s *Server) routeLocked(c *conn, p Packet, now time.Time) (dst *conn, why G
 	if !c.home {
 		home := s.homes[p.Peer]
 		switch {
-		case home == nil:
-			return nil, GoneNotHomed, 0
 		case !c.known.Load() && !c.holds(p.Peer, now):
 			return nil, GoneTicketRefused, 0
+		case home == nil:
+			return nil, GoneNotHomed, 0
 		}
 		return home, 0, c.lane
 	}

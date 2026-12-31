@@ -170,7 +170,8 @@ this connection.
   only to the homed nodes for which it gave a ticket.
 - A second connection of a client with the same lane replaces the first.
 - When the destination of a Send is not homed, the relay sends PeerGone
-  with the reason "not homed".
+  with the reason "not homed". A guest with no ticket for it always gets "ticket
+  refused", so a stranger does not learn which servers are connected.
 - A homed server answers a client with Send to the node id of the client.
   The relay passes it only when that client may send to the server.
   Otherwise the server gets PeerGone "not homed", so the relay does not
@@ -188,7 +189,9 @@ A relay SHOULD use these limits. It gives the first one in RelayWelcome.
   4 MB. The relay drops a packet over the limit.
 - Per node: at most 16 connections that do not home.
 - Per connection: at most 8000 frames a second, 64 destinations and 16 Ticket
-  frames a minute. The relay reads a faster connection more slowly.
+  frames a minute. The relay reads a faster connection more slowly. A guest with
+  no valid ticket gets 50 frames a second, and the relay ends its connection
+  when it sends more.
 - Per source address: at most 32 connections and 120 new connections a minute.
   One address is an IPv4 address or an IPv6 /56.
 - At most 128 connections that did not prove a node key. When there are more,
@@ -197,6 +200,8 @@ A relay SHOULD use these limits. It gives the first one in RelayWelcome.
   ends. Each one has 10 seconds for a valid ticket.
 - At most 2048 connections.
 - At most 256 frames in the queue to one receiver, and 16 MiB in all queues.
+- When all queues are full, the relay ends the receiver that has taken nothing
+  for the longest time, if that is a second or more.
 - When the queue to a receiver is full, the relay drops the packet, as UDP
   does. QUIC sends it again.
 
@@ -204,7 +209,8 @@ Each side sends Ping every 30 seconds. After two intervals with no frame,
 a side closes the connection.
 
 Before a relay stops, it sends Restarting. A peer then connects again after
-`reconnect_in_ms`, and tries for at most `try_for_ms`.
+`reconnect_in_ms`, and tries for at most `try_for_ms`. A peer MUST cap the time
+and MUST NOT connect again at once, whatever the relay asks for.
 
 ## 8. STUN
 

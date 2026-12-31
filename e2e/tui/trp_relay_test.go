@@ -6,6 +6,8 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +48,8 @@ func lastRelayLine(log string) (relayRecord, bool) {
 //     on the packet the server got.
 //   - The stranger with the ticket of the client (a stolen ticket) is
 //     refused the same way.
-//   - A send to a node that is not homed gets PeerGone "not homed".
+//   - The stranger gets the same answer for a node that is not homed, so it
+//     does not learn which servers are connected.
 //   - The stranger cannot home: its node id is not in the allow file.
 //   - On SIGTERM the relay sends Restarting to both peers.
 //   - The relay log ends with the counters, and they agree with what the
@@ -210,7 +213,7 @@ func TestTRPRelayPassesPacketsAndRefusesStrangers(t *testing.T) {
 	if err := str.Send(nobody, 0, []byte("anyone there")); err != nil {
 		t.Fatal(err)
 	}
-	expectGone("send to a node that is not homed", nobody, relay.GoneNotHomed)
+	expectGone("send to a node that is not homed", nobody, relay.GoneTicketRefused)
 	pause(t, "the relay sends one PeerGone a second for a node", 1100*time.Millisecond)
 	if err := str.Send(serverNode, 0, []byte("stranger again")); err != nil {
 		t.Fatal(err)
@@ -247,5 +250,56 @@ func TestTRPRelayPassesPacketsAndRefusesStrangers(t *testing.T) {
 	step("counters %+v", stats)
 	if stats.Packets != 2*n || stats.HomesRefused != 1 || stats.TicketsRefused != 1 || stats.TicketsAccepted != 1 || stats.PeerGone != 4 || stats.DroppedQueue != 0 || stats.DroppedRate != 0 {
 		t.Fatalf("ASSERTION: the counters do not agree with the test: %+v\nlog:\n%s", stats, logText)
+	}
+}
+
+// TestTRPRelayTakesTheSocketOfSystemd starts the relay with an open socket, as a
+// systemd socket unit does, so the service can run in a network with no way out.
+//
+//   - The relay answers on that socket. A relay that opens a socket of its own
+//     leaves the request without an answer.
+//   - With a LISTEN_PID of another process, the relay stops with an error. It
+//     must not take a file that was not meant for it.
+func TestTRPRelayTakesTheSocketOfSystemd(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	start := func(pid string) (*exec.Cmd, *os.File) {
+		f, err := ln.(*net.TCPListener).File()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = f.Close() }()
+		log, err := os.Create(filepath.Join(artifactDir(t), "relay-"+strings.Trim(pid, "$")+".log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		base := t.TempDir()
+		cmd := exec.Command("sh", "-c", "LISTEN_PID="+pid+" LISTEN_FDS=1 exec \"$0\" relay --listen systemd --behind-proxy --url https://relay.example.net/tuios/relay", tuiosBin)
+		cmd.Dir, cmd.Env, cmd.ExtraFiles = workDirIn(t, base), trpEnv(base), []*os.File{f}
+		cmd.Stdout, cmd.Stderr = log, log
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = log.Close() })
+		return cmd, log
+	}
+
+	other, log := start("1")
+	if err := other.Wait(); err == nil || !strings.Contains(trpReadLog(log.Name()), "systemd gave no socket") {
+		t.Fatalf("a relay with a socket for another process ended with %v:\n%s", err, trpReadLog(log.Name()))
+	}
+
+	_, log = start("$$")
+	client := http.Client{Timeout: bootTimeout}
+	resp, err := client.Get("http://" + ln.Addr().String() + "/tuios/relay")
+	if err != nil {
+		t.Fatalf("no answer on the socket: %v\n%s", err, trpReadLog(log.Name()))
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUpgradeRequired {
+		t.Fatalf("the relay answered %s, want 426", resp.Status)
 	}
 }

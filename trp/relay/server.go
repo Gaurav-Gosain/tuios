@@ -27,7 +27,9 @@ type Limits struct {
 	BytesPerSecond int
 	Burst          int
 	// FramesPerSecond caps the frames the relay reads from one connection.
-	// Past it, the relay reads the connection more slowly. Default 8000.
+	// Past it, the relay reads the connection more slowly. Default 8000. A
+	// node that is not in the allow list and gave no valid ticket gets 50, and
+	// the relay ends its connection past that.
 	FramesPerSecond int
 	// MaxDestinations is the number of homed nodes one connection may hold
 	// tickets for. Default 64.
@@ -55,7 +57,9 @@ type Limits struct {
 	// QueueLen is the number of frames queued to one receiver. A packet to a
 	// full queue is dropped. Default 256.
 	QueueLen int
-	// QueueBytes caps the bytes queued to all receivers. Default 16 MiB.
+	// QueueBytes caps the bytes queued to all receivers. Default 16 MiB. When
+	// it is reached, the relay ends the receiver that has taken nothing for the
+	// longest time, if that is a second or more.
 	QueueBytes int
 	// HelloTimeout is the time a new connection has to send a valid
 	// RelayHello, and then the time a guest has to give a valid ticket.
@@ -303,8 +307,12 @@ func (s *Server) Shutdown(ctx context.Context, reconnectIn, tryFor time.Duration
 func (s *Server) Health(text string) {
 	body := appendHealth(nil, text)
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	all := make([]*conn, 0, len(s.conns))
 	for c := range s.conns {
+		all = append(all, c)
+	}
+	s.mu.Unlock()
+	for _, c := range all {
 		c.sendFrame(TypeHealth, body)
 	}
 }

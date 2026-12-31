@@ -23948,3 +23948,13 @@ to a command entry, to no entry and to an entry that tuios ignores. Run on
 | Control | How | Failure | Verdict |
 | --- | --- | --- | --- |
 | The warning does not ask for user actions | `!user[name]` in `UnknownKeybindActions` cut | "tuios config apply names user:hello, a working action" | **caught** |
+
+## A relay that meets strangers
+
+`TestTRPRelayPassesPacketsAndRefusesStrangers` and
+`TestTRPRelayTakesTheSocketOfSystemd`. Run on 2026-12-31 on Linux:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A stranger learns which servers are connected | the relay before the change | "send to a node that is not homed: got kind 2 ... (not homed), want PeerGone ticket refused" | **caught** |
+| The relay knows no socket of systemd | the relay before the change | "a relay with a socket for another process ended with exit status 1", with another error text | **caught** |

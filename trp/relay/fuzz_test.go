@@ -6,7 +6,9 @@ import (
 	"crypto/ed25519"
 	"io"
 	"net"
+	"net/netip"
 	"testing"
+	"time"
 
 	"tuios.dev/trp/frame"
 	"tuios.dev/trp/transport"
@@ -146,6 +148,41 @@ func FuzzRelayServerConn(f *testing.F) {
 		s.release("fuzz")
 		if st := s.Stats(); st.Conns != 0 {
 			t.Fatalf("%d connections left after the input ended", st.Conns)
+		}
+	})
+}
+
+// FuzzRelayTextAndAddresses reads what comes from outside the frames: STUN
+// answers, tickets, the allow file, URLs and proxy addresses. No parser may
+// panic, and a URL in its normal form must stay as it is, because proofs sign it.
+func FuzzRelayTextAndAddresses(f *testing.F) {
+	from := netip.MustParseAddrPort("[2001:db8::1]:4000")
+	f.Add(stunAnswer(STUNRequest([12]byte{1}), from))
+	f.Add(stunAnswer(STUNRequest([12]byte{1}), netip.MustParseAddrPort("192.0.2.1:9")))
+	f.Add(IssueTicket(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), transport.NodeID{1}, time.Unix(1<<33, 0)))
+	f.Add([]byte("https://Relay.Example:443/a%2fb"))
+	f.Add([]byte("# a comment\n" + transport.NodeID{1}.String() + " # a machine\n"))
+	f.Add([]byte("[fe80::1%eth0]:1"))
+	f.Fuzz(func(t *testing.T, in []byte) {
+		if _, addr, ok := ParseSTUNAnswer(in); ok && !addr.IsValid() {
+			t.Fatal("a STUN answer gave an address that is not valid")
+		}
+		if tk, err := ParseTicket(in); err == nil && tk.Verify(tk.Subject, tk.Expiry) == nil {
+			t.Fatal("a ticket is valid at its expiry")
+		}
+		if nodes, err := ParseAllowList(in); err == nil && len(nodes) > len(in)/32 {
+			t.Fatalf("%d machines in %d bytes", len(nodes), len(in))
+		}
+		if u, err := NormalizeURL(string(in)); err == nil {
+			if again, err := NormalizeURL(u); err != nil || again != u {
+				t.Fatalf("%q became %q, then %q (%v)", in, u, again, err)
+			}
+			if _, err := NewServer(Config{URL: u}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if k := sourceKey(string(in)); len(k) > 64 {
+			t.Fatalf("a source key of %d bytes", len(k))
 		}
 	})
 }
