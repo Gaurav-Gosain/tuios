@@ -301,7 +301,7 @@ func ForgetNode(node transport.NodeID) (bool, error) {
 	if err := writeNodes(nodes); err != nil {
 		return true, err
 	}
-	return true, dropTicket(node)
+	return true, dropTickets(node)
 }
 
 const ticketsName = "relay_tickets"
@@ -332,15 +332,18 @@ func SaveTicket(node transport.NodeID, ticket []byte) error {
 	return writeTickets(tickets)
 }
 
-func dropTicket(node transport.NodeID) error {
+func dropTickets(nodes ...transport.NodeID) error {
 	tickets, err := readTickets()
 	if err != nil {
 		return err
 	}
-	if _, ok := tickets[node]; !ok {
+	n := len(tickets)
+	for _, node := range nodes {
+		delete(tickets, node)
+	}
+	if len(tickets) == n {
 		return nil
 	}
-	delete(tickets, node)
 	return writeTickets(tickets)
 }
 
@@ -407,6 +410,9 @@ func ForgetNodesAt(addr string) ([]transport.NodeID, error) {
 	}
 	if len(gone) == 0 {
 		return nil, nil
+	}
+	if err := dropTickets(gone...); err != nil {
+		return nil, err
 	}
 	return gone, writeNodes(nodes)
 }
