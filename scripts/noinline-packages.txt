@@ -296,7 +296,6 @@ github.com/Gaurav-Gosain/tuios/internal/invisible
 github.com/Gaurav-Gosain/tuios/internal/releasenotes
 github.com/Gaurav-Gosain/tuios/internal/tarpack
 github.com/Gaurav-Gosain/tuios/internal/shquote
-github.com/Gaurav-Gosain/tuios/internal/envvars
 github.com/Gaurav-Gosain/tuios/internal/crashexit
 github.com/Gaurav-Gosain/tuios/internal/sockpath
 github.com/Gaurav-Gosain/tuios/internal/serverscope
