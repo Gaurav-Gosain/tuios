@@ -43,6 +43,8 @@ func (a *App) newSheet() {
 		}), s.Radius(24), s.Background(tone.Sheet), s.Shadow(s.BoxShadow{Y: 12, Blur: 40, Color: s.RGBA(0, 0, 0, 0.25)}), overKeyboard(0.86))
 		motion := a.comesFrom(ui.Untrack(size.Get))
 		if !ui.Untrack(a.inMiddle) {
+			clear := s.Background(s.RGBA(0, 0, 0, 0))
+			back.Style(ui.Animate(&ui.Transition{Animation: sheetSpring, Colors: true}), s.Enter(clear), s.Exit(clear))
 			y := ui.Untrack(size.Get).Height
 			motion = s.Of(ui.Animate(&ui.Transition{Animation: sheetSpring, Pose: true}), s.Enter(s.Y(y)), s.Exit(s.Y(y)))
 		}
