@@ -291,6 +291,7 @@ func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 		cb.Draw(f, cr)
 	case "tags":
 		ti := kit.TagInput{Tags: w.tags, Placeholder: w.placeholder, Max: w.most, Disabled: w.disabled, Focused: focused}
+		ti.SetDraft(w.value, caret)
 		ti.Draw(f, cr)
 	case "toggle":
 		label := "off"
