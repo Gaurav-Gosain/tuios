@@ -100,11 +100,11 @@ func (m *OS) filesLookHeader(pal *chromekit.Palette, w int) string {
 		}
 		if ckWidth(zoom...)+x+3 < w {
 			right := c.textR(w-1, 0, zoom...)
-			c.text(x, 0, right-2, ckSeg{t: ckTrunc(name, right-x-2), fg: pal.Fg, attrs: ckBold})
+			c.text(x, 0, right-2, ckSeg{t: filesDisplayName(name, right-x-2), fg: pal.Fg, attrs: ckBold})
 			return c.render()
 		}
 	}
-	c.text(x, 0, w-1, ckSeg{t: name, fg: pal.Fg, attrs: ckBold})
+	c.text(x, 0, w-1, ckSeg{t: filesDisplayName(name, w-1-x), fg: pal.Fg, attrs: ckBold})
 	var lead, full []ckSeg
 	switch q := ql.copy; {
 	case q != nil && !q.cm.Implicit && q.cm.State.InVisual():
