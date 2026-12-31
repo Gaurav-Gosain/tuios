@@ -655,7 +655,11 @@ func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top, width int) {
 	}
 	cur := 0
 	for i, h := range heads {
-		if selOK && h.group == sel.group {
+		if kb.add != nil {
+			if session.TaskStages[h.group] == kb.add.stage {
+				cur = i
+			}
+		} else if selOK && h.group == sel.group {
 			cur = i
 		}
 	}
