@@ -79,6 +79,18 @@ func (a *App) dispatch(st *stage) {
 			st.restore = nil
 			a.known.rev++
 		}
+		if st.pull != nil {
+			held := st.pull.Grip.Split
+			next := layoutSplit(st.tree, held.Leaves())
+			switch {
+			case next == nil || next.Row != held.Row:
+				st.pull = nil
+			case next != held:
+				st.pulledFrom = next.Ratio
+				next.Ratio = held.Ratio
+				st.pull.Grip.Split = next
+			}
+		}
 		if !has(st.ws, st.pane) {
 			a.choose(st, a.paneIn(st, a.panes(st)))
 		}
@@ -136,17 +148,23 @@ func copyRatios(dst, src *Tree) {
 	copyRatios(dst.B, src.B)
 }
 
+func layoutSplit(tree *Tree, leaves []string) *Tree {
+	for _, g := range tree.Grips(arrange.Rect{}) {
+		if slices.Equal(g.Split.Leaves(), leaves) {
+			return g.Split
+		}
+	}
+	return nil
+}
+
 func (a *App) resize(st *stage, split *Tree, ratio float64) {
 	save, machine := st.save, st.at.Machine
 	leaves := split.Leaves()
 	var snapshot *Tree
 	a.edit(st, stageEdit{apply: func() {
 		st.tree = cloneLayout(st.tree)
-		for _, g := range st.tree.Grips(arrange.Rect{}) {
-			if slices.Equal(g.Split.Leaves(), leaves) {
-				g.Split.Ratio = ratio
-				break
-			}
+		if changed := layoutSplit(st.tree, leaves); changed != nil {
+			changed.Ratio = ratio
 		}
 		snapshot = cloneLayout(st.tree)
 	}, start: func(finish func(bool)) {
