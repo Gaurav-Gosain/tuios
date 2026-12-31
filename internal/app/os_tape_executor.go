@@ -515,7 +515,13 @@ func (m *OS) FocusWindowByName(name string) error {
 // name. The client redraws when the daemon pushes the change back.
 func (m *OS) RenameWindowByID(windowID, name string) error {
 	if m.IsDaemonSession && m.DaemonClient != nil {
-		return m.DaemonClient.SendIntent("RenameWindow", windowID, name)
+		if !m.previewPanes() {
+			return m.DaemonClient.SendIntent("RenameWindow", windowID, name)
+		}
+		name = session.ClampDisplayText(name)
+		if err := m.editLinkedPane("RenameWindow", windowID, name); err != nil {
+			return err
+		}
 	}
 
 	for _, w := range m.Windows {

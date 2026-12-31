@@ -129,6 +129,7 @@ func retainDaemonExclusive(incoming, canonical *SessionState) {
 }
 
 func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
+	w.OpenRequest = cw.OpenRequest
 	if sessionHasWindows {
 		w.MinimizedAt = cw.MinimizedAt
 	}

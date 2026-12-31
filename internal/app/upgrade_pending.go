@@ -309,6 +309,9 @@ func (m *OS) followExec(t followTarget) *UpgradeExec {
 }
 
 func (m *OS) followReady(f *pendingFollow) bool {
+	if !f.offline && m.paneEdits != nil {
+		return false
+	}
 	if m.hostInput != nil && m.hostInput.Pasting() {
 		return false
 	}

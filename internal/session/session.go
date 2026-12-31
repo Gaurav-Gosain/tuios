@@ -83,6 +83,9 @@ type KeptFlags struct {
 
 // WindowState represents the serializable state of a window.
 type WindowState struct {
+	// OpenRequest binds a preview to this daemon-created window across attaches.
+	OpenRequest string `json:"open_request,omitempty"`
+
 	ID         string `json:"id"`
 	Title      string `json:"title"`
 	CustomName string `json:"custom_name,omitempty"`

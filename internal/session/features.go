@@ -54,9 +54,12 @@ const (
 	// so a paste that lands right as a shell prompt turns the mode on is not
 	// typed into the shell. See pasteForPane.
 	FeaturePasteFrames Feature = "paste-frames"
+	// FeaturePaneRequests returns a numbered state after each pane command,
+	// including refusals. A new window carries the request through reattach.
+	FeaturePaneRequests Feature = "pane-requests"
 )
 
-var knownFeatures = []Feature{FeatureRemoteHistory, FeaturePTYFrames, FeaturePTYFrameAcks, FeatureGraphicsHold, FeatureClientAway, FeaturePasteFrames}
+var knownFeatures = []Feature{FeatureRemoteHistory, FeaturePTYFrames, FeaturePTYFrameAcks, FeatureGraphicsHold, FeatureClientAway, FeaturePasteFrames, FeaturePaneRequests}
 
 func featureOn(f Feature) bool {
 	switch f {

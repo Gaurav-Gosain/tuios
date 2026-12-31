@@ -599,6 +599,14 @@ func (m *OS) addDaemonWindowWith(dir, name, sshFrom string, command []string, ke
 		m.PreselectionDir = layout.PreselectionNone
 	}
 	cols, rows, _ := m.newPaneContentSize()
+	if m.previewPanes() {
+		err := m.openLinkedPane(session.ExecuteCommandPayload{CommandType: "NewWindow", Args: args, Cwd: dir, Workspace: m.CurrentWorkspace, Cols: cols, Rows: rows, SSHFrom: sshFrom, KeepOpen: keepOpen})
+		if err != nil {
+			m.windowIntentErr = err
+			m.CancelPendingSplit()
+		}
+		return m
+	}
 	send := func() error {
 		if keepOpen && len(command) > 0 {
 			return m.DaemonClient.SendRunIntent(dir, ws, cols, rows, true, name, command...)
@@ -652,10 +660,16 @@ func (m *OS) addLocalWindow(dir, name string, command []string) *OS {
 	m.installPassthroughs(window)
 	m.setupCwdWatch(window)
 
+	return m.placeNewWindow(window, true)
+}
+
+func (m *OS) placeNewWindow(window *terminal.Window, local bool) *OS {
 	m.Windows = append(m.Windows, window)
 	m.ClearNotification(splitNeedsPane)
-	m.LogInfo("Window created successfully: %s (ID: %s, total windows: %d)", title, newID[:8], len(m.Windows))
-	m.FireHook(hooks.AfterNewWindow, newID, title)
+	if local {
+		m.LogInfo("Window created successfully: %s (ID: %s, total windows: %d)", window.Title(), shortID(window.ID), len(m.Windows))
+		m.FireHook(hooks.AfterNewWindow, window.ID, window.Title())
+	}
 
 	if m.AutoTiling && m.UseScrollingLayout {
 		m.ScrollingOnWindowAdded(window)
@@ -765,6 +779,12 @@ func (m *OS) DeleteWindow(i int) *OS {
 
 	if m.IsDaemonSession && m.DaemonClient != nil {
 		windowID := m.Windows[i].ID
+		if m.previewPanes() {
+			if m.editLinkedPane("CloseWindow", windowID, "") == nil {
+				return m.removeWindow(i)
+			}
+			return m
+		}
 		if err := m.DaemonClient.SendIntent("CloseWindow", windowID); err != nil {
 			m.LogError("Failed to ask the daemon to close window %s: %v", shortID(windowID), err)
 		} else {
@@ -773,6 +793,10 @@ func (m *OS) DeleteWindow(i int) *OS {
 		return m
 	}
 
+	return m.removeWindow(i)
+}
+
+func (m *OS) removeWindow(i int) *OS {
 	deletedWindow := m.Windows[i]
 	wasZoomed := deletedWindow.Zoomed
 	deletedWasPopup := deletedWindow.IsPopup
@@ -784,8 +808,11 @@ func (m *OS) DeleteWindow(i int) *OS {
 
 	if deletedWindow.DaemonMode && deletedWindow.PTYID != "" && m.DaemonClient != nil {
 		m.DaemonClient.UnsubscribePTY(deletedWindow.PTYID)
-		if err := m.DaemonClient.ClosePTY(deletedWindow.PTYID); err != nil {
-			m.LogError("Failed to close daemon PTY: %v", err)
+		delete(m.SubscribedPTYs, deletedWindow.PTYID)
+		if !m.IsDaemonSession {
+			if err := m.DaemonClient.ClosePTY(deletedWindow.PTYID); err != nil {
+				m.LogError("Failed to close daemon PTY: %v", err)
+			}
 		}
 	}
 

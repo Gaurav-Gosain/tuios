@@ -156,6 +156,7 @@ func (s *Session) AddDaemonWindow(title string, onExit func(ptyID string)) (Wind
 // starts in. The zero value is the historical behaviour of AddDaemonWindow
 // except for Focus, which every existing caller wants and passes explicitly.
 type NewWindowOptions struct {
+	openRequest string
 	// Title is the window's name. Empty takes the generated default.
 	Title string
 	// Cwd is the directory the shell starts in. Empty inherits the daemon's,
@@ -467,6 +468,7 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		}
 
 		win = WindowState{
+			OpenRequest: opts.openRequest,
 			ID:          windowID,
 			Title:       title,
 			CustomName:  opts.Name,

@@ -1496,6 +1496,19 @@ func (c *TUIClient) SendNewWindowFrom(workspace, tabKey, cols, rows int, cwdFrom
 	})
 }
 
+// SendPaneRequest orders an attached client's pane command with its layout pushes.
+func (c *TUIClient) SendPaneRequest(p ExecuteCommandPayload) error {
+	c.pushMu.Lock()
+	defer c.pushMu.Unlock()
+	run := c.pushes()
+	p.PushOrigin, p.PushSeq = run.origin, run.seq.Load()+1
+	if err := c.sendNewWindow(&p); err != nil {
+		return err
+	}
+	run.seq.Store(p.PushSeq)
+	return nil
+}
+
 func (c *TUIClient) sendNewWindow(payload *ExecuteCommandPayload) error {
 	payload.SessionName = c.SessionName()
 	msg, err := NewMessage(MsgExecuteCommand, payload)

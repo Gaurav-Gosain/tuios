@@ -131,6 +131,13 @@ func (m *OS) openPaneOnEmptyWorkspace(from, workspace int, fromPane *terminal.Wi
 			}
 		}
 		cols, rows, _ := m.newPaneContentSize()
+		if m.previewPanes() {
+			err := m.openLinkedPane(session.ExecuteCommandPayload{CommandType: "NewWindow", Workspace: workspace, TabKey: m.workspaceTabKey(workspace), Cols: cols, Rows: rows, CwdFrom: cwdFrom, SSHFrom: sshFrom, FocusIfShown: true})
+			if err == nil && typing {
+				m.EnterTerminalMode()
+			}
+			return
+		}
 		if err := m.DaemonClient.SendNewWindowFrom(workspace, m.workspaceTabKey(workspace), cols, rows, cwdFrom, sshFrom); err != nil {
 			m.LogError("Failed to ask the daemon for a pane on workspace %d: %v", workspace, err)
 			return

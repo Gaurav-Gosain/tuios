@@ -215,7 +215,8 @@ func (m *OS) resumeOnHost(client *session.TUIClient, state *session.SessionState
 	m.SessionName = client.SessionName()
 	m.tmlResync()
 
-	if m.samePaneSet(state) {
+	held := m.pendingPaneInput()
+	if m.paneEdits == nil && m.samePaneSet(state) {
 		was := m.SubscribedPTYs
 		m.SubscribedPTYs = make(map[string]bool)
 		m.paneRequests = nil
@@ -231,6 +232,7 @@ func (m *OS) resumeOnHost(client *session.TUIClient, state *session.SessionState
 		m.putCopyModes(copying)
 	}
 	m.sendUnsent()
+	m.resumePaneInput(held)
 	m.releaseHeldInput()
 	m.SyncDockContext()
 	m.MarkAllDirty()

@@ -263,7 +263,18 @@ func (m *OS) RestoreFromState(state *session.SessionState) error {
 	m.Windows = nil
 	m.pip = pipState{occluder: m.pip.occluder[:0]}
 
+	m.restoredPanes = nil
 	for i, ws := range state.Windows {
+		if ws.OpenRequest != "" {
+			if m.restoredPanes == nil {
+				m.restoredPanes = map[string]string{}
+			}
+			if _, seen := m.restoredPanes[ws.OpenRequest]; seen {
+				m.restoredPanes[ws.OpenRequest] = ""
+			} else {
+				m.restoredPanes[ws.OpenRequest] = ws.ID
+			}
+		}
 		m.LogInfo("[RESTORE] Creating window %d: ID=%s, PTYID=%s", i, shortID(ws.ID), shortID(ws.PTYID))
 		window := m.newWindowFromState(&ws)
 
@@ -397,6 +408,13 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	if m.DaemonClient != nil && !m.DaemonClient.AcceptState(state) {
 		return nil
 	}
+	given := state
+	if m.paneEdits != nil {
+		state = m.settlePaneEdits(state)
+		if m.paneEdits != nil {
+			return nil
+		}
+	}
 	fromPeer := sourceID != ""
 	m.adoptWorkspaceRenumbering(state)
 	if to := clampWorkspace(state.CurrentWorkspace); to != m.CurrentWorkspace {
@@ -408,7 +426,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	m.daemonWindowIntent = false
 
 	m.applyingPeerSync = true
-	m.syncAnswerOwed = false
+	m.syncAnswerOwed = given != state
 	m.turnsWithinSync = nil
 	treeOps := m.treeOpsOn()
 	var unsentBefore map[int]bool
@@ -428,7 +446,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 			m.sendTreeOps()
 		}
 	}()
-	defer m.noteStateGiven(state)
+	defer m.noteStateGiven(given)
 
 	focusBefore := ""
 	if m.FocusedWindow >= 0 && m.FocusedWindow < len(m.Windows) {
@@ -1619,6 +1637,9 @@ func (m *OS) UnsubscribeWorkspaceWindows(workspace int) {
 // has its own guard for the same reason, but a message not sent is the only one
 // that costs nothing anywhere.
 func (m *OS) SyncStateToDaemon() {
+	if m.paneEdits != nil {
+		return
+	}
 	if m.DaemonClient == nil || !m.IsDaemonSession {
 		return
 	}
@@ -1772,6 +1793,9 @@ func (m *OS) SendInputToDaemon(window *terminal.Window, data []byte) error {
 		return nil
 	}
 
+	if m.openingPane(window.ID) {
+		return window.SendInput(data)
+	}
 	return m.DaemonClient.WritePTY(window.PTYID, data)
 }
 
