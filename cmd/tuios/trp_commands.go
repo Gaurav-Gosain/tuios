@@ -530,7 +530,14 @@ func isTRPCopy(args []string) bool {
 	return false
 }
 
-func runTRPCopy(args []string) error {
+func runTRPCopy(args []string, o cpOptions) error {
+	policy, explicit, err := o.conflictPolicy()
+	if err != nil {
+		return err
+	}
+	if explicit && policy != "keep-both" {
+		return usageError("A copy over TRP cannot "+policy+" files.", "pass --conflict keep-both, or copy to a host in 'tuios hosts'.")
+	}
 	if len(args) != 2 {
 		return errors.New("a copy over TRP takes one SRC and one DST, one of them a tuios://HOST/PATH")
 	}
@@ -583,6 +590,9 @@ func runTRPCopy(args []string) error {
 		return explainRefusal(t.Name(), err)
 	}
 	fmt.Print(copyReport(tr, time.Since(start), client.Kind()))
+	if tr.Renamed != "" {
+		fmt.Printf("A different file has this name. The new copy is %q.\n", tr.Renamed)
+	}
 	if !up && tr.Path != "" {
 		fmt.Printf("The copy is at %s.\n", tr.Path)
 	}

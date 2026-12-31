@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -215,6 +216,33 @@ func fileError(what, path string, err error) *verbError {
 
 func missingCopyFolder(path string) string {
 	return "The folder " + echoName(path) + " does not exist. Run tuios cp with --mkdir to create it."
+}
+
+func (d *Daemon) openCopyFolder(cs *connState, fsys fileFS, dir, hold string) *verbError {
+	if d.missingReceiveFolder(cs, dir) {
+		if verr := d.prepareCopyDir(cs, fsys, dir, hold); verr != nil {
+			return verr
+		}
+		if err := fsys.MkdirAll(fsys.confineDir(dir), 0o755); err != nil {
+			return fileError("make the folder", dir, err)
+		}
+	}
+	return fsys.checkCopyFolder(dir)
+}
+
+func (d *Daemon) missingReceiveFolder(cs *connState, dir string) bool {
+	if cs == nil || !cs.viaLink {
+		return false
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	policy := d.linkPolicy(cs)
+	folders := linkRootPaths(policy)
+	if homeFiles(policy) && len(folders) > 0 {
+		folders = append(folders, filepath.Dir(folders[0]))
+	}
+	return slices.Contains(folders, realPath(filepath.Clean(dir)))
 }
 
 func (fsys fileFS) checkCopyFolder(dir string) *verbError {
@@ -454,6 +482,8 @@ func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verb
 			out["exists"] = false
 			if p.Part {
 				out["size"] = 0
+			} else if d.missingReceiveFolder(cs, path) {
+				out["receive"] = true
 			}
 			return out, nil
 		}
@@ -768,7 +798,7 @@ func (d *Daemon) verbFileRename(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	defer fsys.Close()
-	if !p.Replace || fsys.keep {
+	if !p.Replace {
 		if _, err := fsys.Lstat(fsys.confine(to)); err == nil {
 			return nil, newVerbError(ErrVerbFileExists, "move: "+echoName(to)+" already exists")
 		}
@@ -1028,7 +1058,7 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			return nil, verr
 		}
 		dir := filepath.Dir(path)
-		if verr := fsys.checkCopyFolder(dir); verr != nil {
+		if verr := d.openCopyFolder(cs, fsys, dir, p.Hold); verr != nil {
 			return nil, verr
 		}
 		confined := fsys.partName(path, p.PartID)
@@ -1193,9 +1223,6 @@ type commitOpts struct {
 
 func commitPart(ctx context.Context, fsys fileFS, path, partID, want, conflict string, perm uint32, mtime int64, o commitOpts) (final, sum string, skipped bool, verr *verbError) {
 	part := fsys.partName(path, partID)
-	if fsys.keep && conflict == "replace" {
-		conflict = "keep-both"
-	}
 	if fi, err := fsys.Lstat(part); err != nil {
 		return "", "", false, fileError("check", part, err)
 	} else if !fi.Mode().IsRegular() {

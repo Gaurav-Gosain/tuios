@@ -10,6 +10,7 @@ The default destination is Downloads. Existing files in Downloads/tuios stay the
 A program with `files` and either `open` or `write` can copy into your home folder.
 Hidden entries directly under home and Git control folders stay protected.
 A link with only `files` keeps its previous folder.
+With `--conflict replace`, a program can replace an ordinary file in these folders.
 
 Choose folders when you pair a device or make a transfer token.
 Transfer tokens default to `~/Downloads/tuios`, including older tokens.

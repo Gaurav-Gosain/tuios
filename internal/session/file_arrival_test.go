@@ -94,7 +94,7 @@ func TestFileStreamInterruption(t *testing.T) {
 			if err := os.WriteFile(path, []byte("original"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if err := copyOneFile(d, cs, path, "new"); err != nil {
+			if err := copyOneFileAs(d, cs, path, "new", "keep-both"); err != nil {
 				t.Fatal(err)
 			}
 			if b, _ := os.ReadFile(path); string(b) != "original" {
@@ -102,6 +102,12 @@ func TestFileStreamInterruption(t *testing.T) {
 			}
 			if b, _ := os.ReadFile(path + " 2"); string(b) != "new" {
 				t.Fatalf("second copy: %q", b)
+			}
+			if err := copyOneFile(d, cs, path, "newer"); err != nil {
+				t.Fatal(err)
+			}
+			if b, _ := os.ReadFile(path); string(b) != "newer" {
+				t.Fatalf("replaced file: %q", b)
 			}
 		})
 	}
@@ -129,7 +135,7 @@ func TestFileArrivalNames(t *testing.T) {
 	for _, name := range names {
 		path := filepath.Join(dir, name)
 		before, statErr := os.ReadFile(path)
-		if err := copyOneFile(d, cs, path, name); err != nil {
+		if err := copyOneFileAs(d, cs, path, name, "keep-both"); err != nil {
 			t.Fatal(name, err)
 		}
 		if statErr == nil {

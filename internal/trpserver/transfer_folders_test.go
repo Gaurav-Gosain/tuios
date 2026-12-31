@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/trptoken"
 )
 
@@ -96,5 +97,27 @@ func TestTokenFolderSelection(t *testing.T) {
 		if err == nil {
 			t.Error("the old folder is still selected")
 		}
+	}
+}
+
+func TestTokenCannotReachProtectedFiles(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for path, want := range map[string][2]bool{
+		".ssh/id_ed25519": {true, true}, ".bashrc": {false, true}, ".aws/credentials": {true, true}, "project/notes": {false, false},
+	} {
+		full := filepath.Join(home, path)
+		if got := [2]bool{tuiosession.DeniedPath(full, false), tuiosession.DeniedPath(full, true)}; got[1] != want[1] || want[0] && !got[0] {
+			t.Errorf("%s: read and write denied %v, want %v", path, got, want)
+		}
+	}
+	if err := os.Symlink(filepath.Join(home, ".ssh"), filepath.Join(home, "alias")); err != nil {
+		t.Skip(err)
+	}
+	if err := os.Mkdir(filepath.Join(home, ".ssh"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if !tuiosession.DeniedPath(filepath.Join(home, "alias", "id_ed25519"), false) {
+		t.Error("a link to the key folder is not protected")
 	}
 }

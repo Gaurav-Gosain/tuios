@@ -360,6 +360,10 @@
       {
         "name": "protected",
         "description": "A person must confirm this destination before writing a file."
+      },
+      {
+        "name": "receive",
+        "description": "true for a receive folder that does not exist yet. A copy into it makes it."
       }
     ],
     "examples": [

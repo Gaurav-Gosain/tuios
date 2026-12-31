@@ -31,6 +31,10 @@ func homeCopyDaemon(t *testing.T, root string) (*Daemon, *connState, string) {
 }
 
 func copyOneFile(d *Daemon, cs *connState, path, data string) *verbError {
+	return copyOneFileAs(d, cs, path, data, "replace")
+}
+
+func copyOneFileAs(d *Daemon, cs *connState, path, data, conflict string) *verbError {
 	if _, verr := d.verbOpenFileStream(cs, mustJSON(map[string]any{"path": path, "mode": "write", "length": len(data), "part_id": "ab"})); verr != nil {
 		return verr
 	}
@@ -49,7 +53,7 @@ func copyOneFile(d *Daemon, cs *connState, path, data string) *verbError {
 		return newVerbError(ErrVerbInternal, line)
 	}
 	sum := sha256.Sum256([]byte(data))
-	_, verr := d.verbFileCommit(cs, mustJSON(map[string]any{"path": path, "part_id": "ab", "sha256": hex.EncodeToString(sum[:]), "conflict": "replace"}))
+	_, verr := d.verbFileCommit(cs, mustJSON(map[string]any{"path": path, "part_id": "ab", "sha256": hex.EncodeToString(sum[:]), "conflict": conflict}))
 	return verr
 }
 

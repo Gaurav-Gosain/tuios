@@ -234,7 +234,6 @@ var linkReadDenyOnlyHome = []string{
 type fileFS struct {
 	stage *os.Root
 	part  string
-	keep  bool
 	root  *os.Root
 	dir   string
 	link  bool
@@ -633,6 +632,25 @@ type linkPrivate struct {
 	sock, drop string
 }
 
+// DeniedPath says that a program on another machine may not read path, or not
+// change it when write is set, whatever folders it was given. The path holds
+// keys, credentials, shell start files or the state of tuios.
+func DeniedPath(path string, write bool) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return true
+	}
+	raw := filepath.Clean(home)
+	for _, p := range []string{path, realPath(path)} {
+		for _, h := range []string{raw, realPath(raw)} {
+			if !plainLinkPath(p) || write && linkDenied(p, h, linkPrivate{}) || !write && linkReadDenied(p, h, linkPrivate{}) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (d *Daemon) linkPrivateDirs() linkPrivate {
 	if d == nil || d.manager == nil {
 		return linkPrivate{}
@@ -1010,7 +1028,7 @@ func (d *Daemon) openWriteRoots(cs *connState, rd *realDirs, confirmed string, p
 		}
 		return hidden(path) || personal && gitControl(path) || keys.covers(path) || change && keys.holds(path)
 	}
-	return fileFS{keep: restricted || !cs.linkHuman, root: r, dir: chosen, link: true, rd: rd, denied: denied, held: &heldDir{}}, nil
+	return fileFS{root: r, dir: chosen, link: true, rd: rd, denied: denied, held: &heldDir{}}, nil
 }
 
 func openRealDir(dir string, create bool) (*os.Root, error) {

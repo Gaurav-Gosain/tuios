@@ -41,6 +41,10 @@ type Result struct {
 	Offset int64
 	// Size is the size of the file.
 	Size int64
+	// Renamed is the new name of the copy when another file had its name.
+	// The receiver sends it in the error field of a TransferEnd that is ok,
+	// which an older sender does not read.
+	Renamed string
 }
 
 // Held reports that the receiver had the same bytes, so none were sent.
@@ -200,7 +204,9 @@ func sendOpen(ctx context.Context, st transport.Stream, id uint64, f *os.File, p
 	if err := next(r, frame.TypeTransferEnd, &done); err != nil {
 		return res, err
 	}
-	if !done.Ok {
+	if done.Ok {
+		res.Renamed = done.Error
+	} else {
 		e := peerFailed("", done.Error)
 		if res.Offset > 0 && strings.HasSuffix(done.Error, restartedMark) {
 			e.Restarted = true
@@ -475,6 +481,10 @@ func receiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 	}
 	finished = true
 	done := msg.TransferEnd{Transfer: offer.Transfer, Hash: sum, Ok: true}
+	if commit == nil && res.Path != target {
+		res.Renamed = filepath.Base(res.Path)
+		done.Error = res.Renamed
+	}
 	if err := w.WriteFrame(frame.TypeTransferEnd, done.AppendProto(nil)); err != nil {
 		return res, &LinkError{err}
 	}

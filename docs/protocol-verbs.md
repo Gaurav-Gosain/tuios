@@ -2073,6 +2073,7 @@ Describe one path on this machine. With part, describe the part file a copy to t
 | `infos` | []object | With names: an info for each name that is there and that you may read, in the order of names. |
 | `hold` | object | With hold: number and label of the hold on the path. When the caller cannot change the path, code and message say why. |
 | `protected` | string | A person must confirm this destination before writing a file. |
+| `receive` | bool | true for a receive folder that does not exist yet. A copy into it makes it. |
 
 ```json
 {"id":1,"verb":"file-stat","params":{"path":"~/notes.md"}}

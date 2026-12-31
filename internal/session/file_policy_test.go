@@ -28,11 +28,18 @@ func TestFilePolicyDefaults(t *testing.T) {
 			t.Fatal(name, err)
 		}
 	}
-	if err := copyOneFile(d, cs, filepath.Join(home, "top"), "second"); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(filepath.Join(home, "top")); string(b) != "first" {
-		t.Fatalf("replaced: %q", b)
+	for _, tc := range []struct{ conflict, data, top, beside string }{
+		{"keep-both", "second", "first", "second"},
+		{"replace", "third", "third", "second"},
+	} {
+		if err := copyOneFileAs(d, cs, filepath.Join(home, "top"), tc.data, tc.conflict); err != nil {
+			t.Fatal(err)
+		}
+		top, _ := os.ReadFile(filepath.Join(home, "top"))
+		beside, _ := os.ReadFile(filepath.Join(home, "top 2"))
+		if string(top) != tc.top || string(beside) != tc.beside {
+			t.Fatalf("%s: top %q, top 2 %q", tc.conflict, top, beside)
+		}
 	}
 	if err := os.Symlink(filepath.Join(home, ".config"), filepath.Join(home, "alias")); err != nil {
 		t.Fatal(err)
@@ -206,6 +213,18 @@ func TestProtectedCopyAsksOncePerAttempt(t *testing.T) {
 		got, err := d.transfers.ask(t.Context(), j, []ConflictItem{{Rel: "example", Path: real, Protected: true}})
 		if err != nil || count != i+1 || got["example"] != want {
 			t.Fatalf("attempt %d: %d questions, %v, %v", i+1, count, got, err)
+		}
+	}
+}
+
+func TestAnswerReplacesOnlyForItsCaller(t *testing.T) {
+	for _, tc := range []struct {
+		person, answers, want bool
+	}{{true, true, true}, {true, false, false}, {false, false, true}, {false, true, true}} {
+		j := newJob("ab", Endpoint{Path: "/a"}, Endpoint{Host: "v", Path: "/b"}, transferOptions{Human: tc.person})
+		j.pending = []ConflictItem{{Rel: "a"}}
+		if got := j.answer([]string{"a"}, "replace", false, tc.answers) == nil; got != tc.want {
+			t.Errorf("a copy of the person %v, answered by the person %v: accepted %v", tc.person, tc.answers, got)
 		}
 	}
 }

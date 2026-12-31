@@ -15,6 +15,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 	"github.com/Gaurav-Gosain/tuios/internal/trptoken"
 )
@@ -24,6 +25,8 @@ import (
 // the server, and transfer, the id of the transfer stream the server then
 // opens for it.
 const GetVerb = "trp.get"
+
+var errProtected = errors.New("This path is protected. Choose a file that is not a key, a shell start file or a tuios setting.")
 
 func homeDir() string {
 	home, err := os.UserHomeDir()
@@ -52,6 +55,9 @@ func (cs *clientSession) receiveFile(lc *linkConn, _ uint64, st transport.Stream
 		parent, dest, err = cs.tokenFolder(o.Path, o.Name)
 		if err != nil {
 			return "", err
+		}
+		if tuiosession.DeniedPath(dest, true) {
+			return "", errProtected
 		}
 		if _, err := parent.Lstat(filepath.Base(dest)); !errors.Is(err, os.ErrNotExist) {
 			return "", errors.New("this file exists or is unavailable. Choose another name")
@@ -126,6 +132,9 @@ func (cs *clientSession) sendFile(lc *linkConn, v *msg.Verb) *msg.VerbResult {
 		}
 		defer func() { _ = parent.Close() }()
 		src = target
+		if tuiosession.DeniedPath(src, false) {
+			return &msg.VerbResult{Error: errProtected.Error()}
+		}
 		base := filepath.Base(src)
 		fi, err := parent.Lstat(base)
 		if err != nil || !fi.Mode().IsRegular() {

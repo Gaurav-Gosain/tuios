@@ -69,6 +69,9 @@ tuios cp tuios://buildbox/logs/app.log ./
 One slash after the host starts in the remote user's home folder.
 Two slashes start at the root. For example, `tuios://buildbox//var/log/app.log` names `/var/log/app.log`.
 
+A copy over TRP never replaces a different file. It gets a new name, such as `build (2).tar`, and `tuios cp` prints that name.
+`--conflict` accepts only `keep-both` here.
+
 To send one verb and print its result:
 
 ```bash
@@ -257,6 +260,7 @@ A token names pane grants (`read`, `write`, `mail`, `fan`, `respond`,
 `files`, `task`, `admin`, as `tuios pane-grants` describes them) and TRP
 streams (`attach`, `transfer`, `forward`). `attach` needs `admin`.
 A transfer token can read and write only in the folders you select.
+It cannot replace a file. It cannot reach keys, credentials, shell start files or tuios settings.
 The default for new and older tokens is `~/Downloads/tuios`.
 Choose **Which folders?** in the token settings, or use the commands below.
 

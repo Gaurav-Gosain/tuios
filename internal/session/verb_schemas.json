@@ -341,7 +341,7 @@
   {
     "n": "file-stat",
     "p": "*path;part:bool;part_id;relation_to;names:[]string;hold",
-    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object;hold:object;protected"
+    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object;hold:object;protected;receive:bool"
   },
   {
     "n": "file-trash",

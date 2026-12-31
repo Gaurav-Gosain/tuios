@@ -650,6 +650,11 @@ func (m *transferManager) resolveTarget(ctx context.Context, j *transferJob, dst
 		switch {
 		case st.exists && st.isDir || !st.exists && place == "into" && j.opts.Mkdir:
 			target = joinRemote(target, transferName(j.src.Path))
+		case place == "into" && st.receive:
+			if err := dst.mkdir(ctx, target); err != nil {
+				return "", err
+			}
+			target = joinRemote(target, transferName(j.src.Path))
 		case place == "into" && !st.exists:
 			return "", permanent(ErrVerbNoFile, missingCopyFolder(j.dst.String()))
 		case place == "into":
@@ -929,8 +934,10 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 		switch j.opts.Conflict {
 		case "skip", "ask", "keep-both", "replace":
 			each = j.opts.Conflict
+		case "merge":
+			each = "replace"
 		default:
-			each = "keep-both"
+			each = "skip"
 		}
 	}
 
@@ -2009,14 +2016,6 @@ func (d *Daemon) verbTransferStart(cs *connState, params json.RawMessage) (any, 
 		return nil, verr
 	}
 	o.Human = d.fileCaller(cs, p.HumanNonce)
-	if !o.Human {
-		if o.Conflict == "replace" || o.Conflict == "ask" {
-			o.Conflict = "keep-both"
-		}
-		if o.Each == "replace" || o.Each == "ask" || o.Conflict == "merge" && o.Each == "" {
-			o.Each = "keep-both"
-		}
-	}
 	if verr := d.checkTransferEnds(cs, p.Src, p.Dst, p.Move); verr != nil {
 		return nil, verr
 	}
@@ -2150,7 +2149,7 @@ func (j *transferJob) answer(rels []string, choice string, all, human bool) *ver
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	protected := len(j.pending) > 0 && j.pending[0].Protected
-	if (protected || choice == "replace") && (!human || !j.opts.Human) {
+	if protected && (!human || !j.opts.Human) || choice == "replace" && j.opts.Human && !human {
 		return newVerbError(ErrVerbForbidden, "Only the person can answer this question. Open Copies to review the file.")
 	}
 	if protected {

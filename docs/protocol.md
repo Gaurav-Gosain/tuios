@@ -8336,7 +8336,7 @@ Drops, local pane grants and other volumes can use a hidden part beside the dest
 The receiver checks for a regular file with one name.
 It sets the permissions and modification time before it publishes the verified copy.
 If another file takes the name, the receiver applies the conflict policy.
-Only an approved replacement can overwrite a file.
+Only a copy with `replace` can overwrite a file.
 The receiver applies its umask to remote writes and removes group and world write access.
 
 **Tree streams.** A folder copy sends each file of 8 MiB or less in one tree
@@ -8464,7 +8464,8 @@ The receiver enforces `files_roots` and allows the drop folder.
 An empty list permits only drops. With no list, a link with only `files` uses `~/Downloads/tuios`.
 A link with `files` and either `open` or `write` can write in home.
 It cannot change a hidden entry directly under home or a Git control folder.
-It keeps both copies when names conflict.
+It replaces a file only when the call asks for `replace`. A protected file is refused.
+The receiver makes its receive folder on the first copy into it.
 
 For a person, the link must have `files` and `write`.
 The daemon checks the attach nonce or the local caller before it opens a human link.

@@ -53,7 +53,7 @@ func newCpCommand() *cobra.Command {
 		Args:  cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if isTRPCopy(args) {
-				return runTRPCopy(args)
+				return runTRPCopy(args, o)
 			}
 			return runCp(cmd, args, o)
 		},

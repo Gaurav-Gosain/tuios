@@ -68,6 +68,7 @@ func (e fileEnd) writeFS(paths ...string) (fileFS, error) {
 
 type statResult struct {
 	protected string
+	receive   bool
 	exists    bool
 	isDir     bool
 	size      int64
@@ -104,6 +105,7 @@ func (e fileEnd) stat(ctx context.Context, path string) (statResult, error) {
 	}
 	var r struct {
 		Protected string   `json:"protected"`
+		Receive   bool     `json:"receive"`
 		Exists    bool     `json:"exists"`
 		Size      int64    `json:"size"`
 		Info      FileInfo `json:"info"`
@@ -111,7 +113,7 @@ func (e fileEnd) stat(ctx context.Context, path string) (statResult, error) {
 	if err := e.call(ctx, "file-stat", map[string]any{"path": path}, &r); err != nil {
 		return statResult{}, err
 	}
-	return statResult{protected: r.Protected, exists: r.Exists, isDir: r.Info.isDirLike(), size: r.Size, perm: r.Info.Perm, mtime: r.Info.MTime}, nil
+	return statResult{protected: r.Protected, receive: r.Receive, exists: r.Exists, isDir: r.Info.isDirLike(), size: r.Size, perm: r.Info.Perm, mtime: r.Info.MTime}, nil
 }
 
 const (
@@ -334,7 +336,7 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 		}
 		defer fsys.Close()
 		dir := filepath.Dir(path)
-		if verr := fsys.checkCopyFolder(dir); verr != nil {
+		if verr := e.d.openCopyFolder(e.gate, fsys, dir, e.hold); verr != nil {
 			return nil, nil, callError(verr)
 		}
 		if verr := e.d.heldAgainst(path, e.hold); verr != nil {
