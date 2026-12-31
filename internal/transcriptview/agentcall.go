@@ -104,7 +104,7 @@ func initTalkTables() *talkTable {
 		talkTables.ptr.Store(&talkTable{
 			globalFlags: map[string]bool{"debug": false, "server": true, "cpuprofile": true, "pprof": true, "help": false},
 			specs: map[string]callSpec{
-				"send-agent-message": {CallSend, flagSet("select=", "yes", "confirm=", "session=", "window=", "from=", "subject=", "reply-to=", "attach=", "json"), sw},
+				"send-agent-message": {CallSend, flagSet("select=", "yes", "confirm=", "session=", "window=", "from=", "subject=", "reply-to=", "request-id=", "attach=", "json"), sw},
 				"ask-agent": {CallAsk, flagSet("select=", "yes", "confirm=", "session=", "window=", "from=", "ready-timeout=", "settle=",
 					"timeout=", "lines=", "stall-timeout=", "force", "allow-blocked", "json"), sw},
 				"read-agent-messages": {CallRead, flagSet("session=", "window=", "unread", "notices", "peek", "thread=", "limit=", "json", "sent", "archive"), sw},
@@ -115,7 +115,7 @@ func initTalkTables() *talkTable {
 					"no-wait", "force", "news=", "json"), map[byte]string{'s': "session", 'h': "help"}},
 				"delegate": {CallDelegate, flagSet("session=", "agent=", "role=", "isolation=", "name=", "cwd=", "parent=", "wait=",
 					"ready-timeout=", "env=", "grants=", "low-memory", "json"), map[byte]string{'s': "session", 'h': "help"}},
-				"queue": {CallQueue, flagSet("session=", "window=", "json"), sw},
+				"queue": {CallQueue, flagSet("request-id=", "session=", "window=", "json"), sw},
 			},
 		})
 	})
