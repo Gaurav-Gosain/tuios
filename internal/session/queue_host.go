@@ -65,7 +65,7 @@ func (d *Daemon) queuePromptToHost(cs *connState, p queuePromptParams) (any, *ve
 		if far, ok := errors.AsType[*VerbCallError](err); ok {
 			return nil, hintedVerbError(far.Code, "queue-prompt on "+p.Host+": "+far.Message, refusedOn(far.Hint, p.Host))
 		}
-		return nil, verbErrDetail(ErrVerbHostUnreachable, "queue-prompt: the reply did not reach "+p.Host+": "+err.Error(), "Nothing was queued. Check that the link to "+p.Host+" is up and that its tuios is current.")
+		return nil, verbErrDetail(ErrVerbHostUnreachable, "The host "+p.Host+" did not confirm the prompt. Check the queue and conversation before you send it again.", err.Error())
 	}
 	if out == nil {
 		out = map[string]any{}

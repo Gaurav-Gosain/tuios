@@ -621,3 +621,37 @@ func TestARefusedLineIsReadToItsEnd(t *testing.T) {
 		t.Errorf("ASSERTION: the client read %q, %v", line, err)
 	}
 }
+
+func TestQueueLostReplyDoesNotPromiseAnEmptyQueue(t *testing.T) {
+	table, problems := federation.NewTable([]federation.Host{{Name: "build", Addr: "build"}})
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	d := &Daemon{ctx: context.Background(), federation: federation.New(table, federation.Options{})}
+	client, peer := net.Pipe()
+	defer peer.Close()
+	d.dialFiles = func(context.Context, string, bool) (*hostFiles, error) {
+		return &hostFiles{rw: client, br: bufio.NewReader(client)}, nil
+	}
+	read := make(chan string, 1)
+	go func() {
+		line, _ := bufio.NewReader(peer).ReadString('\n')
+		read <- line
+		_ = peer.Close()
+	}()
+	_, err := d.queuePromptToHost(nil, queuePromptParams{Host: "build", Session: "work", Window: "worker", Text: "next"})
+	if err == nil || err.Code != ErrVerbHostUnreachable {
+		t.Fatalf("Expected a lost reply, got %v", err)
+	}
+	select {
+	case line := <-read:
+		if !strings.Contains(line, "queue-prompt") {
+			t.Fatal("Expected a queue request")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("The host did not receive the request")
+	}
+	if !strings.Contains(err.Message, "Check the queue") || strings.Contains(err.Error(), "Nothing was queued") || err.Hint != nil && strings.Contains(err.Hint.Detail, "Nothing was queued") {
+		t.Fatal("The caller needs to check delivery before retrying")
+	}
+}
