@@ -2695,7 +2695,7 @@
     "path": "notifications.agent.sound_cooldown_seconds",
     "type": "int",
     "section": "notifications",
-    "description": "Shortest gap between two sounds, in seconds. 0 uses 3.",
+    "description": "Set the minimum time between sounds in seconds. Use 0 to remove the delay.",
     "default": "3",
     "max": 3600
   },

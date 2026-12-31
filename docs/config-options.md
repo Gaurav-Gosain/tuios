@@ -413,7 +413,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="notifications.agent.quiet_hours"></a>`notifications.agent.quiet_hours` | string | empty | Hours when nothing alerts. Write it as HH:MM-HH:MM. |
 | <a id="notifications.agent.settle_seconds"></a>`notifications.agent.settle_seconds` | int | `2` | Seconds to wait. tuios drops the alert if the pane changes state. Range: 0 to 3600. |
 | <a id="notifications.agent.sound"></a>`notifications.agent.sound` | bool | `false` | Make an alert audible |
-| <a id="notifications.agent.sound_cooldown_seconds"></a>`notifications.agent.sound_cooldown_seconds` | int | `3` | Shortest gap between two sounds, in seconds. 0 uses 3. Range: 0 to 3600. |
+| <a id="notifications.agent.sound_cooldown_seconds"></a>`notifications.agent.sound_cooldown_seconds` | int | `3` | Set the minimum time between sounds in seconds. Use 0 to remove the delay. Range: 0 to 3600. |
 | <a id="notifications.agent.sound_mode"></a>`notifications.agent.sound_mode` | string | empty | How an alert sounds: a cue, a BEL, or both Values: `audio`, `bell`, `both`. |
 | <a id="notifications.agent.states.done"></a>`notifications.agent.states.done` | bool | `true` | Alert when an agent reports it finished. While you do not set this, only for an agent whose last prompt you typed. |
 | <a id="notifications.agent.states.errored"></a>`notifications.agent.states.errored` | bool | `true` | Alert when an agent stops on an error. While you do not set this, only for an agent whose last prompt you typed. |
