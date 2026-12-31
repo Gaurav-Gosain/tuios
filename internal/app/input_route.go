@@ -71,8 +71,10 @@ func (u *unsentInput) keep(ptyID string, data []byte, lost bool) (kept bool, err
 func (u *unsentInput) hold(client *session.TUIClient, drop bool) {
 	var first []unsentPiece
 	if client != nil {
-		for id, data := range client.TakeHeldInput() {
-			first = append(first, unsentPiece{PTY: id, Data: data})
+		for id, frames := range client.TakeHeldInput() {
+			for _, data := range frames {
+				first = append(first, unsentPiece{PTY: id, Data: data})
+			}
 		}
 	}
 	u.mu.Lock()

@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bytes"
 	"errors"
 	"net"
 	"time"
@@ -91,14 +90,14 @@ func (c *TUIClient) writeInputLocked(ptyID string, data []byte) error {
 }
 
 // TakeHeldInput returns, for each pane, the input that waited behind a large
-// paste when the connection ended. The daemon did not get it.
-func (c *TUIClient) TakeHeldInput() map[string][]byte {
+// paste when the connection ended. Keep frame boundaries so each write fits the daemon limit.
+func (c *TUIClient) TakeHeldInput() map[string][][]byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := make(map[string][]byte, len(c.inputHolds))
+	out := make(map[string][][]byte, len(c.inputHolds))
 	for id, hold := range c.inputHolds {
-		if held := bytes.Join(hold.queue, nil); len(held) > 0 {
-			out[id] = held
+		if len(hold.queue) > 0 {
+			out[id] = hold.queue
 		}
 	}
 	c.inputHolds = nil

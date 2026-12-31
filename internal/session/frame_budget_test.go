@@ -795,7 +795,7 @@ func TestReconnectKeepsOnlyUnsentInputBehindPaste(t *testing.T) {
 					t.Error("The client did not report the lost ping. Check the paste notice.")
 				}
 			}
-			got := c.TakeHeldInput()[pane]
+			got := bytes.Join(c.TakeHeldInput()[pane], nil)
 			if !bytes.Equal(got, bytes.Join([][]byte{tc.second, []byte("C")}, nil)) {
 				t.Fatalf("The client kept %d bytes. Check for the last %d bytes.", len(got), len(tc.second)+1)
 			}
