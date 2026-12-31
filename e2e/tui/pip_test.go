@@ -130,7 +130,7 @@ func watchCursor(term *tuitest.Terminal, name string) *cursorWatch {
 	w := &cursorWatch{stop: make(chan struct{}), done: make(chan struct{})}
 	go func() {
 		defer close(w.done)
-		tick := time.NewTicker(40 * time.Millisecond)
+		tick := time.NewTicker(5 * time.Millisecond)
 		defer tick.Stop()
 		for {
 			select {
@@ -613,6 +613,9 @@ func TestPiPSizeInPercentAtTheEdgeCentre(t *testing.T) {
 		t.Fatalf("ASSERTION: on the top edge the view is not centred: %d columns on the left, %d on the right\n%s", left, right, term.Snapshot())
 	}
 	railShot(t, term, "pip-top-center")
+	waitUntil(t, "a look at the view with a cursor", uiTimeout, func() (bool, string) {
+		return watch.samples.Load() > 0, "no frame has both"
+	})
 	close(watch.stop)
 	<-watch.done
 	t.Logf("cursor sampler: %d frames with the view and a visible cursor, %d with the cursor inside the view",
@@ -636,7 +639,7 @@ func watchCursorWide(term *tuitest.Terminal, name string, w int) *cursorWatch {
 	cw := &cursorWatch{stop: make(chan struct{}), done: make(chan struct{})}
 	go func() {
 		defer close(cw.done)
-		tick := time.NewTicker(40 * time.Millisecond)
+		tick := time.NewTicker(5 * time.Millisecond)
 		defer tick.Stop()
 		for {
 			select {
