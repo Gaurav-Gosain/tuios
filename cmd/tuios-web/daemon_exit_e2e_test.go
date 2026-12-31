@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net"
 	"net/http"
 	"runtime"
 	"strings"
@@ -63,26 +65,98 @@ func serveWeb(t *testing.T, name string) string {
 	webServerConfig.ephemeral = false
 	webServerConfig.version = "test"
 
-	port := reserveWebPort(t)
+	return serveWebOn(t, func() string { return reserveWebPort(t) })
+}
 
-	cfg := sip.DefaultConfig()
-	cfg.Host = "127.0.0.1"
-	cfg.Port = port
-	cfg.AllowInsecureNoTLS = true
-	installInboxLink(&cfg)
+func serveWebOn(t *testing.T, nextPort func() string) string {
+	t.Helper()
+	for tries := 1; ; tries++ {
+		port := nextPort()
+		cfg := sip.DefaultConfig()
+		cfg.Host = "127.0.0.1"
+		cfg.Port = port
+		cfg.AllowInsecureNoTLS = true
+		installInboxLink(&cfg)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	serveErr := make(chan error, 1)
-	go func() { serveErr <- sip.NewServer(cfg).ServeWithProgram(ctx, createTUIOSProgram) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-serveErr:
-		case <-time.After(5 * time.Second):
-			t.Log("web server did not shut down within timeout")
+		ctx, cancel := context.WithCancel(context.Background())
+		ended := make(chan struct{})
+		var serveErr error
+		go func() {
+			defer close(ended)
+			serveErr = sip.NewServer(cfg).ServeWithProgram(ctx, createTUIOSProgram)
+		}()
+		t.Cleanup(func() {
+			cancel()
+			select {
+			case <-ended:
+			case <-time.After(5 * time.Second):
+				t.Log("web server did not shut down within timeout")
+			}
+		})
+		if webServerListens(t, port, ended) {
+			return port
 		}
-	})
-	return port
+		var listen *net.OpError
+		if !errors.As(serveErr, &listen) || tries == 5 {
+			t.Fatalf("the web server did not start: %v", serveErr)
+		}
+		t.Logf("another program took port %s: %v", port, serveErr)
+	}
+}
+
+func webServerListens(t *testing.T, port string, ended <-chan struct{}) bool {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		conn, err := net.Dial("tcp", net.JoinHostPort("127.0.0.1", port))
+		if err == nil {
+			_ = conn.Close()
+		}
+		select {
+		case <-ended:
+			return false
+		case <-time.After(20 * time.Millisecond):
+		}
+		if err == nil {
+			return true
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the web server does not listen: %v", err)
+		}
+	}
+}
+
+// TestTheWebServerOfATestMovesFromATakenPort: a port of this machine cannot be
+// kept free, and an outgoing connection took the one that a test had looked up.
+// The server ended with an error that no test read, and each dial was refused.
+func TestTheWebServerOfATestMovesFromATakenPort(t *testing.T) {
+	startWebDaemon(t)
+	webServerConfig.defaultSession, webServerConfig.ephemeral, webServerConfig.version = "taken", false, "test"
+	far, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = far.Close() }()
+	taken := reserveWebPort(t)
+	own, err := net.ResolveTCPAddr("tcp", net.JoinHostPort("127.0.0.1", taken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := (&net.Dialer{LocalAddr: own}).Dial("tcp", far.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	ports := []string{taken, reserveWebPort(t)}
+	next := func() string {
+		p := ports[0]
+		if len(ports) > 1 {
+			ports = ports[1:]
+		}
+		return p
+	}
+	if port := serveWebOn(t, next); port == taken {
+		t.Fatalf("the server says it listens on port %s, which another connection holds", port)
+	}
 }
 
 func dialWebRun(t *testing.T, d *session.Daemon, port, name string, header http.Header) *webExitRun {
