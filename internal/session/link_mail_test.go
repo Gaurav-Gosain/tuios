@@ -102,3 +102,27 @@ func attentionItems(t *testing.T, c *verbConn) []map[string]any {
 	}
 	return out
 }
+
+func TestFailedReleaseKeepsMailOnHold(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	sess, pane, _ := twoWindowSession(t, d, "work")
+	d.SetLinkPolicies(holdAll())
+	link := dialLink(t, sp)
+	sent := result(t, sendJSON(t, link, 1, map[string]any{"session": "work", "to": pane, "from": "planner", "from_host": "laptop", "text": "Review this change"}))
+	if sent["held"] != true {
+		t.Fatal("Expected mail on hold")
+	}
+	if _, err := sess.CloseDaemonWindow(pane, "test"); err != nil {
+		t.Fatal(err)
+	}
+	local := dialVerb(t, sp)
+	tui := attachTUI(t, sp, "work")
+	params := map[string]any{"session": "work", "id": sent["message_id"], "human_nonce": tui.HumanNonce()}
+	for range 2 {
+		mustRefuse(t, callVerb(t, local, "release-agent-message", params), ErrVerbWindowNotFound, "a release to a closed pane")
+	}
+	mail := d.agents.unreadFor(sess.ID, AgentInboxHuman)
+	if len(mail) != 1 || mail[0].Released || !mail[0].Held {
+		t.Fatalf("Expected one unread message on hold. Got %v", mail)
+	}
+}

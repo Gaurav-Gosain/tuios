@@ -676,7 +676,7 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 	if _, ok := d.humanNonceFor(p.HumanNonce, sess.ID, cs); !ok {
 		return nil, nonceScopeError("release-agent-message")
 	}
-	held, ok := d.agents.takeHeld(sess.ID, p.ID)
+	held, ok := d.agents.pendingHeld(sess.ID, p.ID)
 	if !ok {
 		return nil, verbErrParamCmd(ErrVerbInvalidParams, "no held message has id "+strconv.FormatUint(p.ID, 10)+" in this session", "id", "tuios read-agent-messages -w human", "The message may already have been passed on, or dropped from the ring. Only a message marked held can be released.")
 	}
@@ -700,9 +700,13 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 	if out.ReplyTo > d.agents.highestID() {
 		out.ReplyTo = 0
 	}
-	stored, sent := d.sendMail(sess, out)
+	out.Session = sess.Name()
+	stored, sent := d.agents.sendWithHeld(sess.ID, out, &held)
 	if !sent {
-		return nil, noMailboxError(sess)
+		if out.To != "" && !d.agents.closedInboxAt(sess.ID, out.To).IsZero() {
+			return nil, verbErrParam(ErrVerbWindowNotFound, "The pane closed. The message remains on hold.", "id", "Check the Inbox.")
+		}
+		return nil, invalidParam("id", "The message is no longer on hold. Check the Inbox.")
 	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: sess.Name(), Window: stored.To})

@@ -210,7 +210,7 @@ type AgentMessage struct {
 	DeliveryID   string `json:"delivery_id,omitempty"`
 }
 
-func (b *agentBus) takeHeld(sid string, id uint64) (AgentMessage, bool) {
+func (b *agentBus) pendingHeld(sid string, id uint64) (AgentMessage, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	mb, ok := b.boxes[sid]
@@ -221,11 +221,6 @@ func (b *agentBus) takeHeld(sid string, id uint64) (AgentMessage, bool) {
 	if m == nil || !m.Held || m.Released {
 		return AgentMessage{}, false
 	}
-	m.Released = true
-	if m.ReadAt == 0 {
-		m.ReadAt = time.Now().UnixNano()
-	}
-	b.log.add(&logRow{Op: rowReleased, Session: mb.sid, IDs: []uint64{id}, At: m.ReadAt})
 	return *m, true
 }
 
@@ -535,6 +530,10 @@ func waitsToBeRead(m *AgentMessage) bool {
 }
 
 func (b *agentBus) send(sid string, m AgentMessage) (AgentMessage, bool) {
+	return b.sendWithHeld(sid, m, nil)
+}
+
+func (b *agentBus) sendWithHeld(sid string, m AgentMessage, held *AgentMessage) (AgentMessage, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	mb := b.boxes[sid]
@@ -548,6 +547,18 @@ func (b *agentBus) send(sid string, m AgentMessage) (AgentMessage, bool) {
 				return AgentMessage{}, false
 			}
 		}
+	}
+	if held != nil {
+		m := mb.find(held.ID)
+		if m == nil || !m.Held || m.Released {
+			return AgentMessage{}, false
+		}
+		m.Released = true
+		if m.ReadAt == 0 {
+			m.ReadAt = time.Now().UnixNano()
+		}
+		b.log.add(&logRow{Op: rowReleased, Session: mb.sid, IDs: []uint64{m.ID}, At: m.ReadAt})
+		*held = *m
 	}
 	b.nextID++
 	m.ID = b.nextID
