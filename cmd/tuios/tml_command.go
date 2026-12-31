@@ -283,7 +283,7 @@ func streamTMLEvents(client *session.VerbClient, raw json.RawMessage, stdout io.
 		var ev struct {
 			TML *session.TMLEvent `json:"tml"`
 		}
-		if jsonx.Unmarshal(line, &ev) == nil && ev.TML != nil && ev.TML.Name == "close" {
+		if jsonx.Unmarshal(line, &ev) == nil && ev.TML != nil && ev.TML.Name == "close" && ev.TML.Reason != "" {
 			return nil
 		}
 	}
