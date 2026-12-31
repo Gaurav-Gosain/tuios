@@ -89,11 +89,11 @@ func (m *OS) QueueSwitchInput(msg tea.Msg) bool {
 }
 
 func (m *OS) takeSwitchKeys() tea.Cmd {
-	keys := m.switchFrames.keys
-	m.switchFrames.keys = nil
-	if len(keys) == 0 || m.switchFrames.queue {
+	if m.switchFrames.queue || len(m.switchFrames.keys) == 0 {
 		return nil
 	}
+	keys := m.switchFrames.keys
+	m.switchFrames.keys = nil
 	cmds := make([]tea.Cmd, len(keys))
 	for i, k := range keys {
 		cmds[i] = func() tea.Msg { return k }
