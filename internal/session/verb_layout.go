@@ -296,13 +296,12 @@ func (d *Daemon) verbSetWindow(cs *connState, params json.RawMessage) (any, *ver
 		Name      *string `json:"name"`
 		Minimized *bool   `json:"minimized"`
 		URI       *string `json:"uri"`
-		Restart   *bool   `json:"restart"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
-	if p.Name == nil && p.Minimized == nil && p.URI == nil && (p.Restart == nil || !*p.Restart) {
-		return nil, invalidParam("name", "nothing to set: pass name, minimized, uri or restart")
+	if p.Name == nil && p.Minimized == nil && p.URI == nil {
+		return nil, invalidParam("name", "nothing to set: pass name, minimized or uri")
 	}
 	if p.URI != nil {
 		if *p.URI == "" {
@@ -350,12 +349,6 @@ func (d *Daemon) verbSetWindow(cs *connState, params json.RawMessage) (any, *ver
 			return nil, mapResolveErr(err, sess)
 		}
 	}
-	if p.Restart != nil && *p.Restart {
-		onExit := func(ptyID string) { d.notifyPTYClosed(sess.ID, ptyID) }
-		if err := sess.RestartDaemonWindow(windowID, onExit); err != nil {
-			return nil, mapResolveErr(err, sess)
-		}
-	}
 
 	state = sess.GetState()
 	idx, err = findWindowStateIndex(state.Windows, windowID)
@@ -365,6 +358,43 @@ func (d *Daemon) verbSetWindow(cs *connState, params json.RawMessage) (any, *ver
 	out := map[string]any{"type": "window_set"}
 	maps.Copy(out, windowStateToData(state, idx))
 	return out, nil
+}
+
+func (d *Daemon) verbRestartWindow(cs *connState, params json.RawMessage) (any, *verbError) {
+	var p struct {
+		Session string `json:"session"`
+		Window  string `json:"window"`
+	}
+	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	sess, verr := d.resolveVerbSession(cs, p.Session)
+	if verr != nil {
+		return nil, verr
+	}
+	target := p.Window
+	if target == "" {
+		id, err := focusedWindowID(sess.GetState())
+		if err != nil {
+			return nil, mapResolveErr(err, sess)
+		}
+		target = id
+	}
+	state := sess.GetState()
+	idx, err := findWindowStateIndex(state.Windows, target)
+	if err != nil {
+		return nil, mapResolveErr(err, sess)
+	}
+	win := state.Windows[idx]
+	onExit := func(ptyID string) { d.notifyPTYClosed(sess.ID, ptyID) }
+	if err := sess.restartDaemonWindow(win.ID, d.bearAgain(sess, win), onExit); err != nil {
+		return nil, mapResolveErr(err, sess)
+	}
+	return map[string]any{
+		"type":      "window_restarted",
+		"window_id": win.ID,
+		"session":   sess.Name(),
+	}, nil
 }
 
 func (d *Daemon) verbListWorkspaces(cs *connState, params json.RawMessage) (any, *verbError) {

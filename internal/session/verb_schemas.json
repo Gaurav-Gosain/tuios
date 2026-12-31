@@ -161,6 +161,11 @@
     "p": "session;window;expect:object"
   },
   {
+    "n": "restart-window",
+    "p": "session;window",
+    "r": "window_id;session"
+  },
+  {
     "n": "close-workspace",
     "p": "session;workspace:int",
     "r": "workspace:int;closed:[]string"
@@ -1156,7 +1161,7 @@
   },
   {
     "n": "set-window",
-    "p": "session;window;name;minimized:bool;uri;restart:bool",
+    "p": "session;window;name;minimized:bool;uri",
     "r": "window_id;display_name;minimized:bool"
   },
   {

@@ -476,6 +476,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 		if existingWindow, exists := existingByID[ws.ID]; exists {
 			if existingWindow.PTYID != "" && ws.PTYID != "" && existingWindow.PTYID != ws.PTYID {
 				if m.DaemonClient != nil {
+					m.DaemonClient.OnPTYClosed(existingWindow.PTYID, nil)
 					m.unsubscribeFromPTY(existingWindow)
 				}
 				existingWindow.Close()

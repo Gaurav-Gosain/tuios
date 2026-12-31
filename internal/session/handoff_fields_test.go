@@ -34,7 +34,7 @@ var handoffFields = []struct {
 			probeJoin lastOutputEmit pendingOutputBytes outputFlushArmed screenLookSet settleArmed settleAt
 			respRunning respPending`,
 		"settled by the upgrade before it writes": `deliveryHold quiesced termClosed frozen frozenW frozenH frozenCellW frozenCellH winsizeHeld heldWidth
-			heldHeight winsizeClosed vtClosed closedLive screenStopped termClosePending vtPending vtDraining vtCloseDone`,
+			heldHeight winsizeClosed vtClosed closedLive replaced screenStopped termClosePending vtPending vtDraining vtCloseDone`,
 		"read again from the pane, the config or the session":       "vtSize sessionID home host cmd debug ownShell expectsMarks statusSeen focusReporting sshOffer recording logging",
 		"lost, and back with the next report of the program":        "answered boxSeen agentProgress lastProgress agentNotify progStatusOutside runClaim dnd result",
 		"local fault history and the stopped state of the emulator": "vtFaults vtFrozen",
@@ -43,7 +43,7 @@ var handoffFields = []struct {
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
 		workspaceTrail returnTo crew tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
 		agentSharedGuards agentTurns completionSeen protocolPanes transcripts`, map[string]string{
-		"a lock, a channel, a timer or a callback, made new": `agentPlacementMu listingLook worktreeLook fileClipMu agentDirsMu attachMu optionApplyMu reportApplyMu persistMu ptysMu spawning zoomSyncMu
+		"a lock, a channel, a timer or a callback, made new": `agentPlacementMu listingLook worktreeLook fileClipMu agentDirsMu replacedPTYsMu attachMu optionApplyMu reportApplyMu persistMu ptysMu spawning zoomSyncMu
 			cwdCacheMu stopResurrection stateMu afterUnlock exitedAloneMu recountMu wakes stateWake stateWakeMu
 			eventSink eventSinkMu paneMarkSink stateSink stateSinkMu pushMu sizeMu activeMu config harnessNamedMu
 			agentHoldTimer agentHoldMu idle jobEndMu jobEnds agentMetaPrune subagentPrune subagentFlush graphicsMu fed
@@ -58,7 +58,7 @@ var handoffFields = []struct {
 		"worked out again from the state and the panes": `warmNext places cwdCache cwdReadAt stopped renumberedAt existed hadPanes panesAt selfEmptied gaps
 			closeUpPending exitedAlone offerProbe harnessNamed restoring`,
 		"lost, and back with the next report of the agent": "agentDirs talked askShows agentSubagents subagentShownAt agentHolds completionAt",
-		"lost": "preselect layoutCycle fileClip startingWindows",
+		"lost": "preselect layoutCycle fileClip startingWindows replacedPTYs",
 	}},
 	{Daemon{}, `manager listener linkListener linkHumanListener herdrListener prev keeper lastHandoff events remoteHolds
 		plugins agents attention holds log buffers queue queueDedup mailWake protocolPanes reviewNotes startLock paneCreators

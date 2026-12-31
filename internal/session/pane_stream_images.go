@@ -55,7 +55,7 @@ func (ps *paneStream) writeCell() error {
 	if !ps.images {
 		return nil
 	}
-	cell := ps.pty.imageCell()
+	cell := ps.currentPTY().imageCell()
 	if cell == ps.imageCell {
 		return nil
 	}
@@ -67,7 +67,7 @@ func (ps *paneStream) writeGraphics() error {
 	if !ps.images {
 		return nil
 	}
-	ps.imageCell = ps.pty.imageCell()
+	ps.imageCell = ps.currentPTY().imageCell()
 	head := daemonclient.PaneGraphics{CellWidth: ps.imageCell[0], CellHeight: ps.imageCell[1]}
 	if ps.gfx.numbers != nil {
 		b, err := jsonx.Marshal(ps.gfx.numbers)
@@ -143,7 +143,7 @@ func (ps *paneStream) namedPictures(reader *ptySubscriber) map[int]*viewerPictur
 		batch = append(batch, pic)
 	}
 	if len(batch) > 0 {
-		ps.pty.queuePictures(batch)
+		ps.currentPTY().queuePictures(batch)
 	}
 	return pics
 }
@@ -157,7 +157,7 @@ func (ps *paneStream) writePicture(c ptyChunk, pic *viewerPicture, end int64) er
 	}
 	data, why := pic.give(ps.sub)
 	defer pic.gave()
-	ps.pty.wakePacer()
+	ps.currentPTY().wakePacer()
 	if end-c.size() < ps.pos {
 		ps.pos = max(ps.pos, end)
 		return nil

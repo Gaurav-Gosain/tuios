@@ -573,35 +573,46 @@ func scratchNameIf(opts NewWindowOptions) string {
 // RestartDaemonWindow replaces the PTY of the window matching target with a
 // fresh process while keeping the same window ID, workspace, and layout slot.
 func (s *Session) RestartDaemonWindow(target string, onExit func(ptyID string)) error {
-	var oldPTYID, windowID, cwd string
-	var width, height, ws int
-	err := s.mutateState(func(state *SessionState) error {
-		idx, err := findWindowStateIndex(state.Windows, target)
-		if err != nil {
-			return err
-		}
-		w := state.Windows[idx]
-		oldPTYID = w.PTYID
-		windowID = w.ID
-		width = max(w.Width-2, 1)
-		height = max(w.Height-2, 1)
-		ws = w.Workspace
-		return nil
-	})
+	return s.restartDaemonWindow(target, nil, onExit)
+}
+
+func (s *Session) restartDaemonWindow(target string, bear func(ptyID, dir string) error, onExit func(ptyID string)) error {
+	state := s.GetState()
+	idx, err := findWindowStateIndex(state.Windows, target)
 	if err != nil {
 		return err
 	}
-	if cwd == "" {
-		cwd = s.inheritedCwd("")
+	w := state.Windows[idx]
+	windowID := w.ID
+	oldPTYID := w.PTYID
+	oldPTY := s.GetPTY(oldPTYID)
+	width := max(w.Width-2, 1)
+	height := max(w.Height-2, 1)
+	if oldPTY != nil {
+		if cols, rows := oldPTY.Size(); cols > 0 && rows > 0 {
+			width, height = cols, rows
+		}
 	}
-	if cwd == "" {
-		cwd = s.StartDir()
+	ws := w.Workspace
+	cwd := s.windowRestartDir(windowID, oldPTYID, w.AgentSessionID)
+
+	added := make(chan struct{})
+	defer close(added)
+	wrappedExit := onExit
+	if onExit != nil {
+		exit := onExit
+		wrappedExit = func(ptyID string) {
+			<-added
+			exit(ptyID)
+		}
 	}
 	spawn := ptySpawn{
-		windowID:  windowID,
-		cwd:       cwd,
-		onExit:    onExit,
-		workspace: ws,
+		windowID:   windowID,
+		cwd:        cwd,
+		bear:       bear,
+		noStartDir: true,
+		onExit:     wrappedExit,
+		workspace:  ws,
 	}
 	pty, err := s.createPTY(width, height, spawn)
 	if err != nil {
@@ -612,7 +623,19 @@ func (s *Session) RestartDaemonWindow(target string, onExit func(ptyID string)) 
 		if err != nil {
 			return err
 		}
-		state.Windows[idx].PTYID = pty.ID
+		pane := &state.Windows[idx]
+		if pane.PTYID != oldPTYID {
+			return errfmt.Errorf("window %s changed while restarting", windowID)
+		}
+		if oldPTY != nil {
+			oldPTY.replaced.Store(true)
+		}
+		s.markPTYReplaced(oldPTYID)
+		clearLiveAgent(pane)
+		pane.AgentFlags, pane.AgentStart = nil, pane.AgentStart.idle(false)
+		delete(s.agentHarnessPIDs, windowID)
+		pane.PTYID = pty.ID
+		pane.ShellPID = pty.ShellPID()
 		return nil
 	}); err != nil {
 		_ = s.ClosePTY(pty.ID)

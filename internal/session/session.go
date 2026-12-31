@@ -1381,6 +1381,7 @@ type PTY struct {
 	cwdCheck paneCwdCheck
 	shell    shellTrack
 	runClaim atomic.Bool
+	replaced atomic.Bool
 }
 
 func (p *PTY) owner() *Session { return p.home.Load() }
@@ -1465,6 +1466,8 @@ type Session struct {
 	startDirs      sync.Map
 	agentDirsMu    sync.Mutex
 	agentDirs      map[string]map[string]string
+	replacedPTYsMu sync.Mutex
+	replacedPTYs   map[string]struct{}
 	places         sync.Map
 	talked         sync.Map
 	attachMu       sync.Mutex
@@ -1910,6 +1913,52 @@ func (s *Session) cwdFrom(id string) string {
 		}
 	}
 	return s.StartDir()
+}
+
+func (s *Session) windowRestartDir(windowID, oldPTYID, agentSessionID string) string {
+	if cwd := s.windowCwd(windowID); cwd != "" {
+		return cwd
+	}
+	if oldPTYID != "" {
+		if dir := s.paneRunDir(oldPTYID); isLocalDir(dir) {
+			return dir
+		}
+	}
+	if agentSessionID != "" {
+		if dir := s.agentStartDir(windowID, agentSessionID); isLocalDir(dir) {
+			return dir
+		}
+	}
+	if dir := s.windowStartDir(windowID); isLocalDir(dir) {
+		return dir
+	}
+	return s.StartDir()
+}
+
+const maxReplacedPTYs = 64
+
+func (s *Session) markPTYReplaced(id string) {
+	if s == nil || id == "" {
+		return
+	}
+	s.replacedPTYsMu.Lock()
+	defer s.replacedPTYsMu.Unlock()
+	if s.replacedPTYs == nil {
+		s.replacedPTYs = make(map[string]struct{})
+	} else if len(s.replacedPTYs) >= maxReplacedPTYs {
+		clear(s.replacedPTYs)
+	}
+	s.replacedPTYs[id] = struct{}{}
+}
+
+func (s *Session) isPTYReplaced(id string) bool {
+	if s == nil || id == "" {
+		return false
+	}
+	s.replacedPTYsMu.Lock()
+	defer s.replacedPTYsMu.Unlock()
+	_, ok := s.replacedPTYs[id]
+	return ok
 }
 
 func (s *Session) scrollbackLines() int {
@@ -5551,6 +5600,10 @@ func (p *PTY) noteExit(code int) {
 
 	p.dropProgramStatusTransient()
 	p.flushPendingOutput()
+
+	if p.replaced.Load() {
+		return
+	}
 
 	if p.exitedAlone != nil && p.ctx.Err() == nil && !p.staysOpen() {
 		p.exitedAlone(p.ID, p.ownShell, p.ExitSignal())

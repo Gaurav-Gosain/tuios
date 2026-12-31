@@ -52,6 +52,7 @@ type paneStream struct {
 	sess         *Session
 	window       string
 	pty          *PTY
+	ptyPtr       atomic.Pointer[PTY]
 	subID        string
 	sub          *ptySubscriber
 	pos          int64
@@ -83,6 +84,8 @@ type paneStream struct {
 	viewerSess   *Session
 	leaseMu      sync.Mutex
 	leased       bool
+	leaseCols    int
+	leaseRows    int
 	closed       bool
 	leaseAt      int64
 	done         sync.Once
@@ -143,8 +146,9 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 	}
 	win := state.Windows[idx]
 	_, rightsCh := d.manager.rights.watch()
-	ps := &paneStream{d: d, cs: cs, sess: sess, window: win.ID, pty: pty, subID: cs.clientID,
+	ps := &paneStream{d: d, cs: cs, sess: sess, window: win.ID, subID: cs.clientID,
 		fit: p.Fit || p.Yield, yield: p.Yield, repaint: p.Repaint, rowIDs: p.RowIDs, images: p.Images, keep: p.Yield && cs.peerUIDOK && !cs.viaLink, cellW: min(max(p.CellWidth, 0), maxLeaseDim), cellH: min(max(p.CellHeight, 0), maxLeaseDim), shownWake: make(chan struct{}, 1), leaseWake: make(chan struct{}, 1), rightsCh: rightsCh, owner: d.viewerOwner(cs, p.Yield)}
+	ps.ptyPtr.Store(pty)
 	if p.LeaseCols > 0 {
 		if verr := ps.admitLease(p.LeaseCols, p.LeaseRows); verr != nil {
 			return nil, verr
@@ -171,10 +175,10 @@ func (d *Daemon) verbStreamPane(cs *connState, params json.RawMessage) (any, *ve
 			ps.close()
 			return nil, newVerbError(ErrVerbInternal, "could not resize the pane: "+err.Error())
 		}
-		ps.pty.waitTerminalSize(leaseSettleWait)
+		ps.currentPTY().waitTerminalSize(leaseSettleWait)
 	}
 	if snapshot {
-		_ = ps.pty.flushVT(ps.d.ctx)
+		_ = ps.currentPTY().flushVT(ps.d.ctx)
 		if verr := ps.snapshotSubscribe(); verr != nil {
 			ps.close()
 			return nil, verr
@@ -245,28 +249,73 @@ func (ps *paneStream) setSub(sub *ptySubscriber) {
 	ps.sub = sub
 }
 
+func (ps *paneStream) currentPTY() *PTY {
+	if p := ps.ptyPtr.Load(); p != nil {
+		return p
+	}
+	return ps.pty
+}
+
+func (ps *paneStream) followReplacement(old *PTY) (*PTY, error) {
+	if old == nil || !old.replaced.Load() {
+		return nil, nil
+	}
+	home := ps.home()
+	if home == nil {
+		return nil, nil
+	}
+	win, ok := findWindowState(home.GetState(), ps.window)
+	if !ok {
+		return nil, nil
+	}
+	fresh := home.GetPTY(win.PTYID)
+	if fresh == nil || fresh == old {
+		return nil, nil
+	}
+	if ps.sub != nil {
+		old.unsubscribeSub(ps.subID, ps.sub)
+		ps.sub = nil
+	}
+	ps.ptyPtr.Store(fresh)
+	ps.leaseMu.Lock()
+	leased, cols, rows := ps.leased && !ps.closed, ps.leaseCols, ps.leaseRows
+	ps.leaseMu.Unlock()
+	if leased && cols > 0 && rows > 0 {
+		_ = ps.setLease(cols, rows, true)
+	}
+	_ = fresh.flushVT(ps.d.ctx)
+	if verr := ps.snapshotSubscribe(); verr != nil {
+		return nil, ps.exitReason()
+	}
+	if err := ps.writeSnap(); err != nil {
+		return nil, err
+	}
+	return fresh, nil
+}
+
 func (ps *paneStream) snapshotSubscribe() *verbError {
-	w, h := ps.pty.Size()
+	pty := ps.currentPTY()
+	w, h := pty.Size()
 	release, ok := ps.d.readBudgetFor(ps.cs).acquire(int64(paneStreamScrollback+h)*int64(w)*snapCellBytes, readBudgetWait)
 	if !ok {
 		return newVerbError(ErrVerbBusy, "the daemon has no memory free for a snapshot of the pane now. Nothing was sent. Try again in a few seconds")
 	}
 	for attempt := 0; ; attempt++ {
-		rseq := ps.pty.resizeSeq.Load()
-		st, first, ids, gfx := ps.pty.streamState(paneStreamScrollback, ps.images)
+		rseq := pty.resizeSeq.Load()
+		st, first, ids, gfx := pty.streamState(paneStreamScrollback, ps.images)
 		if st == nil {
 			release()
 			return newVerbError(ErrVerbInternal, "the pane has no terminal to stream")
 		}
-		sub, ok := ps.pty.subscribeAt(ps.subID, st.Seq, true)
+		sub, ok := pty.subscribeAt(ps.subID, st.Seq, true)
 		if !ok && attempt >= 20 {
 			LogBasic("Pane %s floods faster than a snapshot is taken; the stream starts at the ring", shortWindowID(ps.window))
-			sub, ok = ps.pty.subscribeSub(ps.subID, st.Seq, true), true
+			sub, ok = pty.subscribeSub(ps.subID, st.Seq, true), true
 		}
 		if ok && sub != nil {
 			pictures, room := ps.d.readBudgetFor(ps.cs).acquire(gfx.size(), readBudgetWait)
 			if !room {
-				ps.pty.unsubscribeSub(ps.subID, sub)
+				pty.unsubscribeSub(ps.subID, sub)
 				release()
 				return newVerbError(ErrVerbBusy, "the daemon has no memory free for the pictures of the pane now. Nothing was sent. Try again in a few seconds")
 			}
@@ -281,7 +330,7 @@ func (ps *paneStream) snapshotSubscribe() *verbError {
 			ps.resizeSeq = rseq
 			return nil
 		}
-		if ps.pty.ctx.Err() != nil {
+		if pty.ctx.Err() != nil {
 			release()
 			return newVerbError(ErrVerbUnknownPane, "the pane closed")
 		}
@@ -308,15 +357,16 @@ func (p *PTY) waitTerminalSize(timeout time.Duration) {
 
 func (ps *paneStream) close() {
 	ps.done.Do(func() {
+		pty := ps.currentPTY()
 		if ps.sub != nil {
-			ps.pty.unsubscribeSub(ps.subID, ps.sub)
+			pty.unsubscribeSub(ps.subID, ps.sub)
 		}
 		ps.leaseMu.Lock()
 		if ps.leased && ps.cs.viaLink && !ps.cs.linkClosedOnPurposeNow() {
-			pty, holder := ps.pty, ps.subID
+			holder := ps.subID
 			time.AfterFunc(linkLeaseLinger, func() { _ = pty.SetLease(holder, 0, 0) })
 		} else if ps.leased {
-			_ = ps.pty.SetLease(ps.subID, 0, 0)
+			_ = pty.SetLease(ps.subID, 0, 0)
 		}
 		if ps.viewer && ps.viewerSess != nil {
 			ps.viewerSess.removeViewer(ps.subID)
@@ -359,11 +409,12 @@ type paneExit struct{ reason string }
 func (e *paneExit) Error() string { return e.reason }
 
 func (ps *paneStream) exitReason() *paneExit {
-	if ps.pty.closedLive.Load() {
+	pty := ps.currentPTY()
+	if pty.closedLive.Load() {
 		return &paneExit{reason: "closed"}
 	}
-	if code, exited := ps.pty.ExitStatus(); exited {
-		if sig := ps.pty.ExitSignal(); sig > 0 {
+	if code, exited := pty.ExitStatus(); exited {
+		if sig := pty.ExitSignal(); sig > 0 {
 			return &paneExit{reason: "killed " + strconv.Itoa(sig)}
 		}
 		return &paneExit{reason: "exited " + strconv.Itoa(code)}
@@ -420,7 +471,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 	}
 	armLease()
 
-	exitCh := ps.pty.exitedChan()
+	exitCh := ps.currentPTY().exitedChan()
 	ptyExited := false
 	exitTimer := time.NewTimer(time.Hour)
 	exitTimer.Stop()
@@ -471,7 +522,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				return nil
 			}
 			ps.cols, ps.rows = c.width, c.height
-			ps.resizeSeq = ps.pty.resizeSeq.Load()
+			ps.resizeSeq = ps.currentPTY().resizeSeq.Load()
 			if ps.repaint {
 				return ps.resnap()
 			}
@@ -491,7 +542,7 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 			return ps.writePicture(c, pic, end)
 		}
 		data := takeChunk(nil, c, ps.sub)
-		ps.pty.wakePacer()
+		ps.currentPTY().wakePacer()
 		if end == 0 {
 			end = ps.pos + int64(len(data))
 		}
@@ -510,7 +561,8 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 	}
 
 	pauseHidden := func() error {
-		releaseTerminal := sync.OnceFunc(ps.pty.holdHiddenTerminal())
+		cur := ps.currentPTY()
+		releaseTerminal := sync.OnceFunc(cur.holdHiddenTerminal())
 		defer releaseTerminal()
 		if held {
 			held = false
@@ -536,12 +588,12 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 			if ps.sub.out.Len() > 0 {
 				dropped = true
 			}
-			ps.pty.unsubscribeSub(ps.subID, ps.sub)
+			cur.unsubscribeSub(ps.subID, ps.sub)
 			ps.sub = nil
 		}
 		needsSnapshot := func() bool {
-			w, h := ps.pty.Size()
-			return dropped || ps.pty.outputSeqNow() != ps.pos || w != ps.cols || h != ps.rows || ps.pty.resizeSeq.Load() != ps.resizeSeq
+			w, h := cur.Size()
+			return dropped || cur.outputSeqNow() != ps.pos || w != ps.cols || h != ps.rows || cur.resizeSeq.Load() != ps.resizeSeq
 		}
 		finishHidden := func() error {
 			if needsSnapshot() {
@@ -587,7 +639,16 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				armExit()
 			case <-exitTC:
 				exitArmed = false
-				if ps.pty.IsExited() {
+				if cur.IsExited() {
+					if fresh, err := ps.followReplacement(cur); fresh != nil || err != nil {
+						if err != nil {
+							return err
+						}
+						cur = fresh
+						exitCh = cur.exitedChan()
+						ptyExited = false
+						continue
+					}
 					if scoped {
 						lastRecheck = time.Now()
 						if verr := ps.recheck(); verr != nil {
@@ -606,19 +667,30 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				return &paneExit{reason: "refused: " + verr.Message}
 			}
 		}
+		if cur.replaced.Load() {
+			if fresh, err := ps.followReplacement(cur); fresh != nil || err != nil {
+				if err != nil {
+					return err
+				}
+				exitCh = fresh.exitedChan()
+				ptyExited = false
+				releaseTerminal()
+				return nil
+			}
+		}
 		if !needsSnapshot() {
-			if sub, ok := ps.pty.subscribeAt(ps.subID, ps.pos, false); ok {
+			if sub, ok := cur.subscribeAt(ps.subID, ps.pos, false); ok {
 				ps.setSub(sub)
 				releaseTerminal()
 				return ps.writeCell()
 			}
 		}
-		_ = ps.pty.flushVT(ps.d.ctx)
+		_ = cur.flushVT(ps.d.ctx)
 		if verr := ps.snapshotSubscribe(); verr != nil {
 			if verr.Code == ErrVerbBusy {
 				return &paneExit{reason: "busy: " + verr.Message}
 			}
-			if verr.Code == ErrVerbUnknownPane && ps.pty.IsExited() && !ps.pty.closedLive.Load() {
+			if verr.Code == ErrVerbUnknownPane && cur.IsExited() && !cur.closedLive.Load() {
 				return finishHidden()
 			}
 			return ps.exitReason()
@@ -685,10 +757,18 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 			armExit()
 		case <-exitTC:
 			exitArmed = false
-			if ps.pty.IsExited() {
+			if cur := ps.currentPTY(); cur.IsExited() {
 				if ps.sub.out.Len() == 0 {
 					if err := flush(); err != nil {
 						return err
+					}
+					if fresh, err := ps.followReplacement(cur); fresh != nil || err != nil {
+						if err != nil {
+							return err
+						}
+						exitCh = fresh.exitedChan()
+						ptyExited = false
+						continue
 					}
 					return ps.exitReason()
 				}
@@ -704,11 +784,30 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 					return &paneExit{reason: "refused: " + verr.Message}
 				}
 			}
+			replaced := false
 			for {
 				c, ok, closed := ps.sub.out.Pop()
 				if closed {
 					if err := flush(); err != nil {
 						return err
+					}
+					if fresh, err := ps.followReplacement(ps.currentPTY()); fresh != nil || err != nil {
+						if err != nil {
+							return err
+						}
+						exitCh = fresh.exitedChan()
+						ptyExited = false
+						if exitArmed {
+							if !exitTimer.Stop() {
+								select {
+								case <-exitTimer.C:
+								default:
+								}
+							}
+							exitArmed = false
+						}
+						replaced = true
+						break
 					}
 					return ps.exitReason()
 				}
@@ -721,6 +820,9 @@ func (ps *paneStream) stream(gone <-chan struct{}) error {
 				if err := take(c); err != nil {
 					return err
 				}
+			}
+			if replaced {
+				continue
 			}
 			if ps.images {
 				if err := ps.writeCell(); err != nil {
@@ -763,8 +865,9 @@ func (ps *paneStream) recheck() *verbError {
 }
 
 func (ps *paneStream) recoverGap() error {
-	ps.pty.unsubscribeSub(ps.subID, ps.sub)
-	if sub, ok := ps.pty.subscribeAt(ps.subID, ps.pos, false); ok {
+	pty := ps.currentPTY()
+	pty.unsubscribeSub(ps.subID, ps.sub)
+	if sub, ok := pty.subscribeAt(ps.subID, ps.pos, false); ok {
 		ps.setSub(sub)
 		return nil
 	}
@@ -778,7 +881,7 @@ func (ps *paneStream) recoverGap() error {
 }
 
 func (ps *paneStream) resnap() error {
-	ps.pty.unsubscribeSub(ps.subID, ps.sub)
+	ps.currentPTY().unsubscribeSub(ps.subID, ps.sub)
 	if verr := ps.snapshotSubscribe(); verr != nil {
 		if verr.Code == ErrVerbBusy {
 			return &paneExit{reason: "busy: " + verr.Message}
@@ -796,7 +899,7 @@ func (ps *paneStream) writeSnap() error {
 			return err
 		}
 	}
-	body := append(SnapshotVT(st), ps.pty.cursorColor()...)
+	body := append(SnapshotVT(st), ps.currentPTY().cursorColor()...)
 	payload := make([]byte, 12, 12+len(body))
 	binary.BigEndian.PutUint64(payload[0:8], uint64(st.Seq))
 	binary.BigEndian.PutUint16(payload[8:10], uint16(st.Width))
@@ -1063,9 +1166,10 @@ func (ps *paneStream) writeInput() {
 	for {
 		frames, wake := ps.in.pop()
 		for _, data := range frames {
-			ps.d.noteTyped(ps.pty, data)
+			pty := ps.currentPTY()
+			ps.d.noteTyped(pty, data)
 			asked := ps.home().paneAsks(ps.window)
-			if _, err := ps.pty.writeHuman(data, asked); err != nil {
+			if _, err := pty.writeHuman(data, asked); err != nil {
 				LogBasic("Stream of pane %s could not type %d bytes: %v", shortWindowID(ps.window), len(data), err)
 				ps.writeError(ptyWriteError(err))
 			} else {
@@ -1123,34 +1227,37 @@ func (ps *paneStream) setLease(cols, rows int, now bool) error {
 		return nil
 	}
 	ps.leased = cols > 0
+	ps.leaseCols, ps.leaseRows = cols, rows
 	ps.leaseAt = time.Now().UnixNano()
+	pty := ps.currentPTY()
 	home := ps.followHomeLocked()
 	if ps.fit {
-		ps.pty.setNoClients(home.tuiClients.Load() == 0)
-		home.syncZoomed(ps.pty)
+		pty.setNoClients(home.tuiClients.Load() == 0)
+		home.syncZoomed(pty)
 	}
-	ps.pty.noteLeadOwner(ps.d.viewerLeadOwner(home.ID))
+	pty.noteLeadOwner(ps.d.viewerLeadOwner(home.ID))
 	l := paneLease{width: cols, height: rows,
 		fit: ps.fit, yield: ps.yield, cellW: ps.cellW, cellH: ps.cellH, owner: ps.owner}
 	if now {
-		err := ps.pty.setViewerLeaseNow(ps.subID, l)
+		err := pty.setViewerLeaseNow(ps.subID, l)
 		ps.signalLease()
 		return err
 	}
-	err := ps.pty.SetViewerLease(ps.subID, l)
+	err := pty.SetViewerLease(ps.subID, l)
 	ps.signalLease()
 	return err
 }
 
 func (ps *paneStream) writeFinalSnap(releaseTerminal func()) error {
-	_ = ps.pty.flushVT(ps.d.ctx)
-	w, h := ps.pty.Size()
+	pty := ps.currentPTY()
+	_ = pty.flushVT(ps.d.ctx)
+	w, h := pty.Size()
 	release, ok := ps.d.readBudgetFor(ps.cs).acquire(int64(paneStreamScrollback+h)*int64(w)*snapCellBytes, readBudgetWait)
 	if !ok {
 		return nil
 	}
-	rseq := ps.pty.resizeSeq.Load()
-	st, first, ids, gfx := ps.pty.streamState(paneStreamScrollback, ps.images)
+	rseq := pty.resizeSeq.Load()
+	st, first, ids, gfx := pty.streamState(paneStreamScrollback, ps.images)
 	releaseTerminal()
 	if st == nil {
 		release()
@@ -1274,8 +1381,10 @@ func (ps *paneStream) updateViewerFocus(v byte) (*Session, bool) {
 }
 
 func (ps *paneStream) home() *Session {
-	if s := ps.pty.owner(); s != nil {
-		return s
+	if pty := ps.currentPTY(); pty != nil {
+		if s := pty.owner(); s != nil {
+			return s
+		}
 	}
 	return ps.sess
 }
@@ -1300,7 +1409,7 @@ func (ps *paneStream) expireLease() {
 		return
 	}
 	ps.leased = false
-	err := ps.pty.SetLease(ps.subID, 0, 0)
+	err := ps.currentPTY().SetLease(ps.subID, 0, 0)
 	ps.leaseMu.Unlock()
 	if err != nil {
 		LogBasic("Pane %s: an expired lease could not resize the pane: %v", shortWindowID(ps.window), err)

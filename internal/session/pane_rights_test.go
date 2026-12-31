@@ -105,6 +105,7 @@ func bornIn(d *Daemon, call func()) map[string]WindowState {
 
 var notBirths = map[string]string{
 	"close-window":   "CloseWindow and NewWindow share one function, and it asks only for CloseWindow",
+	"restart-window": "it replaces an existing pane's process with bearAgain, keeping its grants, and needs admin",
 	"link-peer":      "the connection goes on with messages, and each message is checked by itself",
 	"switch-session": "it calls new-session with the same caller",
 }
@@ -143,7 +144,7 @@ func TestEveryVerbThatOpensAPaneTakesTheRights(t *testing.T) {
 		if uses["bornRights"] && name != "paneRules.rights" && name != "paneGrantTable.add" {
 			t.Errorf("%s makes the rights of a pane by itself. Use paneRules.rights", name)
 		}
-		if uses["Session.createPTY"] && !slices.Contains([]string{"Session.CreatePTY", "Session.AddDaemonWindowWith", "Session.restorePTY", "Session.restorePlaceholderPTY", "Session.restoreRemotePTY", "Daemon.startBarePTY", "Daemon.restartAgent"}, name) {
+		if uses["Session.createPTY"] && !slices.Contains([]string{"Session.CreatePTY", "Session.AddDaemonWindowWith", "Session.restorePTY", "Session.restorePlaceholderPTY", "Session.restoreRemotePTY", "Daemon.startBarePTY", "Daemon.restartAgent", "Session.restartDaemonWindow"}, name) {
 			t.Errorf("%s starts a process past startWindow", name)
 		}
 	}

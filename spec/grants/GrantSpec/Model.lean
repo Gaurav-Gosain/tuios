@@ -100,7 +100,7 @@ def verbInfo : String → VerbInfo
   | "list-buffers" => ⟨.bufferRead, .bufferRead, false, false⟩
   | "set-buffer" => ⟨.bufferWrite, .bufferWrite, false, false⟩
   | "add-task" | "claim-task" | "remove-task" => ⟨.task, .task, true, false⟩
-  | "close-window" | "kill-session" | "set-option" | "new-window" => ⟨.deny, .deny, true, false⟩
+  | "close-window" | "restart-window" | "kill-session" | "set-option" | "new-window" => ⟨.deny, .deny, true, false⟩
   | "transfer-start" | "transfer-list" => ⟨.deny, .deny, false, false⟩
   | _ => ⟨.deny, .deny, false, false⟩
 
@@ -111,7 +111,7 @@ def verbs : List String :=
    "set-agent-state", "ask-human", "request-approval", "send-agent-message", "send-text",
    "send-keys", "steer-agent", "stop-turn", "run", "respond", "paste-buffer", "start-agent", "set-fan-verdict", "fan",
    "list-buffers", "set-buffer", "add-task", "claim-task", "remove-task", "close-window",
-   "kill-session", "set-option", "new-window", "transfer-start", "transfer-list",
+   "restart-window", "kill-session", "set-option", "new-window", "transfer-start", "transfer-list",
    "take-hold", "release-hold", "hold-thing"]
 
 /-- The verbs with ruleTypes. -/

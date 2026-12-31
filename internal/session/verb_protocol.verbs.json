@@ -940,6 +940,32 @@
       "{\"id\":1,\"verb\":\"close-window\",\"params\":{\"session\":\"work\",\"window\":\"build\"}}"
     ]
   },
+  "restart-window": {
+    "description": "Replace a window's process with a fresh shell in the window's own working directory while keeping the same window id, workspace and layout slot. A pane that calls it needs the admin grant.",
+    "params": [
+      {
+        "name": "session",
+        "description": "Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one."
+      },
+      {
+        "name": "window",
+        "description": "Window id or name. Omit to target the focused window."
+      }
+    ],
+    "returns": [
+      {
+        "name": "window_id",
+        "description": "Id of the window that restarted."
+      },
+      {
+        "name": "session",
+        "description": "Name of the session that holds the window."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"restart-window\",\"params\":{\"session\":\"work\",\"window\":\"build\"}}"
+    ]
+  },
   "close-workspace": {
     "description": "Close every pane on a workspace, like tmux kill-window. Scratch panes stay unless the workspace named is their scratch workspace. A pane that calls it needs the admin grant.",
     "params": [
@@ -6525,10 +6551,6 @@
       {
         "name": "uri",
         "description": "What a web, view or app window shows now, such as the page a browser pane moved to. At most 8 KiB, with no control character. A terminal or a TML window refuses it."
-      },
-      {
-        "name": "restart",
-        "description": "Replace the window's process with a fresh shell while keeping the same window id and layout slot."
       }
     ],
     "returns": [

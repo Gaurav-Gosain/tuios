@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -334,7 +335,7 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 		if !ok {
 			return nil, errors.New("no such pane")
 		}
-		_, err = c.verb("set-window", map[string]any{"session": name, "window": p.ID, "restart": true})
+		_, err = c.verb("restart-window", map[string]any{"session": name, "window": p.ID})
 		if err == nil {
 			c.Refresh()
 		}
@@ -771,9 +772,38 @@ func paneEnv() map[string]string {
 func (c *Client) layoutTemplate(action string, p proto.LayoutTemplateParams) (any, error) {
 	c.st.mu.Lock()
 	name := c.st.sessionName[p.Session]
+	ti, hasTree := c.st.trees[p.Session]
+	wins := slices.Clone(c.st.shown[p.Session])
 	c.st.mu.Unlock()
 	if name == "" {
 		return nil, errors.New("no such session")
+	}
+	if action == "save" && hasTree && !ti.TUI && ti.LS.Mode == "" && !ti.LS.Tiling {
+		mode := ti.Mode()
+		tiling := mode != modeFloating
+		_, _ = c.verb("set-layout-state", map[string]any{
+			"session":   name,
+			"workspace": ti.WS,
+			"mode":      mode,
+			"tiling":    tiling,
+		})
+		if mode == modeBSP && ti.Tree == nil {
+			t, leaves, nums := ti.BSPTree()
+			var ids []int
+			for _, w := range tiled(wins) {
+				ids = append(ids, session.LeafNumber(leaves, nums, w.ID))
+			}
+			if len(ids) > 0 {
+				t.PruneTo(ids)
+				t.InsertMissing(ids, ti.Bounds(), ti.LS.Gap)
+				_, _ = c.verb("set-layout-tree", map[string]any{
+					"session":   name,
+					"workspace": ti.WS,
+					"tree":      session.SessionTree(t),
+					"leaves":    leaves,
+				})
+			}
+		}
 	}
 	raw, err := c.verb("layout-template", map[string]any{"action": action, "session": name, "name": p.Name})
 	if err != nil {

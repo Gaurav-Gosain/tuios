@@ -366,6 +366,8 @@ func buildVerbRegistry() map[string]verbEntry {
 		{name: "run-command", scope: scopeDeny, link: needWrite, handler: (*Daemon).verbRunCommand},
 		{name: "close-window", scope: scopeDeny, link: needWrite, handler: (*Daemon).verbCloseWindow,
 			keeps: "it ends its target, and it returns only the ID"},
+		{name: "restart-window", scope: scopeDeny, link: needWrite, handler: (*Daemon).verbRestartWindow,
+			keeps: "it replaces the process in its target, and it returns only the ID"},
 		{name: "close-workspace", scope: scopeDeny, link: needWrite, handler: (*Daemon).verbCloseWorkspace,
 			keeps: "it ends its targets, and it returns only their IDs"},
 		{name: "send-keys", scope: scopeWrite, link: needWrite, rules: ruleTypes | ruleTypesNow, handler: (*Daemon).verbSendKeys},

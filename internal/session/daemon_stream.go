@@ -327,11 +327,21 @@ func takeChunk(batch []byte, c ptyChunk, sub *ptySubscriber) []byte {
 
 func (d *Daemon) notifyPTYClosed(sessionID, ptyID string) bool {
 	if holder := d.sessionHoldingPTY(ptyID); holder != nil {
+		if holder.isPTYReplaced(ptyID) {
+			return false
+		}
 		p := holder.GetPTY(ptyID)
+		if p != nil && p.replaced.Load() {
+			return false
+		}
 		if d.keepEndedAgent(holder, p, true) || p != nil && p.staysOpen() {
 			return false
 		}
 		sessionID = holder.ID
+	} else if d.manager != nil {
+		if sess := d.manager.GetSessionByID(sessionID); sess != nil && sess.isPTYReplaced(ptyID) {
+			return false
+		}
 	}
 	debugLog("[DEBUG] notifyPTYClosed: sessionID=%s, ptyID=%s", shortID(sessionID), shortID(ptyID))
 	d.awake.commandEvent()
