@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"sync"
 	"time"
 
@@ -167,6 +168,9 @@ func New(cfg Config) (*PathConn, error) {
 		norm, err := relay.NormalizeURL(r.URL)
 		if err != nil {
 			return nil, err
+		}
+		if slices.ContainsFunc(p.links, func(l *link) bool { return l.url == norm }) {
+			continue
 		}
 		u, _ := url.Parse(norm)
 		p.links = append(p.links, &link{relay: r, url: norm, host: u.Host})
