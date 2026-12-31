@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -57,13 +58,38 @@ type locateState struct {
 	full     bool
 	cancel   context.CancelFunc
 	preview  locatePreview
+	finder   *locateFinder
 }
 
 type locatePreview struct {
+	hit     string
 	key     string
 	path    string
 	lines   []string
 	problem string
+}
+
+type locateFinder struct {
+	want  atomic.Pointer[string]
+	mu    sync.Mutex
+	found map[string]string
+}
+
+func (f *locateFinder) load(cwd, hit string) (p locatePreview, ok bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if *f.want.Load() != hit {
+		return p, false
+	}
+	path, ok := f.found[hit]
+	if !ok {
+		if path, ok = locate.Resolve(cwd, hit); ok {
+			f.found[hit] = path
+		}
+	}
+	p = loadLocatePreview(path)
+	p.hit = hit
+	return p, true
 }
 
 type locateFed struct {
@@ -406,13 +432,26 @@ func (m *OS) locatePreviewCmd() tea.Cmd {
 		return nil
 	}
 	l := &m.locate
-	path, _ := locate.Resolve(l.cwd, row.hit.Path)
-	if l.preview.path == path && l.preview.key != "" {
+	hit := row.hit.Path
+	if l.preview.hit == hit && l.preview.key != "" {
 		return nil
 	}
-	l.preview = locatePreview{key: "loading", path: path}
-	gen := l.gen
-	return func() tea.Msg { return locatePreviewMsg{gen: gen, prev: loadLocatePreview(path)} }
+	path := hit
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(l.cwd, path)
+	}
+	l.preview = locatePreview{hit: hit, key: "loading", path: path}
+	if l.finder == nil {
+		l.finder = &locateFinder{found: map[string]string{}}
+	}
+	l.finder.want.Store(&hit)
+	gen, cwd, finder := l.gen, l.cwd, l.finder
+	return func() tea.Msg {
+		if p, ok := finder.load(cwd, hit); ok {
+			return locatePreviewMsg{gen: gen, prev: p}
+		}
+		return nil
+	}
 }
 
 func loadLocatePreview(path string) locatePreview {
@@ -441,7 +480,7 @@ func loadLocatePreview(path string) locatePreview {
 
 func (m *OS) locatePreviewLoaded(msg locatePreviewMsg) {
 	l := &m.locate
-	if msg.gen != l.gen || msg.prev.path != l.preview.path {
+	if msg.gen != l.gen || msg.prev.hit != l.preview.hit {
 		return
 	}
 	l.preview = msg.prev
