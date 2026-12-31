@@ -118,9 +118,7 @@ func runRecordPaneStart(sessionName, window, out, title string, duration time.Du
 	if overwrite {
 		params["overwrite"] = true
 	}
-	if duration > 0 {
-		params["duration_ms"] = duration.Milliseconds()
-	}
+	setRecordDuration(params, duration)
 	if maxBytes > 0 {
 		params["max_bytes"] = maxBytes
 	}
@@ -145,6 +143,12 @@ func runRecordPaneStart(sessionName, window, out, title string, duration time.Du
 	}
 	fmt.Printf("Recording pane %s (%dx%d) to %s.\n", res.Window, res.Width, res.Height, res.Path)
 	return nil
+}
+
+func setRecordDuration(params map[string]any, duration time.Duration) {
+	if duration > 0 {
+		params["duration_ms"] = max(duration.Milliseconds(), 1)
+	}
 }
 
 func newRecordPaneStopCommand() *cobra.Command {
