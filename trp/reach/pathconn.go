@@ -120,7 +120,6 @@ type PathConn struct {
 	links    []*link
 	routes   map[NodeAddr]*link
 	tickets  map[transport.NodeID][]byte
-	gone     map[transport.NodeID]Gone
 	changed  chan struct{}
 	deadline time.Time
 	wake     chan struct{}
@@ -133,6 +132,7 @@ type link struct {
 	host  string
 	c     *relay.Client
 	err   error
+	gone  map[transport.NodeID]Gone
 
 	toldHealth time.Time
 }
@@ -159,7 +159,6 @@ func New(cfg Config) (*PathConn, error) {
 		in:      make(chan packet, inboxLen),
 		routes:  map[NodeAddr]*link{},
 		tickets: map[transport.NodeID][]byte{},
-		gone:    map[transport.NodeID]Gone{},
 		changed: make(chan struct{}),
 		wake:    make(chan struct{}),
 		direct:  newDirect(),
@@ -244,13 +243,26 @@ func (p *PathConn) lastErr() error {
 	return errors.Join(errs...)
 }
 
-// Gone returns what a relay last said about node, and whether it said
-// anything since the last packet from node.
+// Gone reports the oldest outstanding failure once all available relays
+// report node missing. Its time tells a caller whether all failed since
+// the current dial began. A relay on its first dial still has a chance.
 func (p *PathConn) Gone(node transport.NodeID) (Gone, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	g, ok := p.gone[node]
-	return g, ok
+	var oldest Gone
+	for _, l := range p.links {
+		if l.c == nil && l.err != nil {
+			continue
+		}
+		g, ok := l.gone[node]
+		if !ok {
+			return Gone{}, false
+		}
+		if oldest.At.IsZero() || g.At.Before(oldest.At) {
+			oldest = g
+		}
+	}
+	return oldest, !oldest.At.IsZero()
 }
 
 // Route names the relay that carries the packets to peer when there is no
@@ -268,12 +280,20 @@ func (p *PathConn) routeLocked(peer NodeAddr) *link {
 	if l := p.routes[peer]; l != nil && l.c != nil {
 		return l
 	}
+	var retry *link
 	for _, l := range p.links {
-		if l.c != nil {
+		if l.c == nil {
+			continue
+		}
+		g, failed := l.gone[peer.Node]
+		if !failed {
 			return l
 		}
+		if retry == nil || g.At.Before(retry.gone[peer.Node].At) {
+			retry = l
+		}
 	}
-	return nil
+	return retry
 }
 
 // AddTicket keeps a ticket that a server signed for this node, and gives
@@ -290,9 +310,10 @@ func (p *PathConn) AddTicket(ticket []byte) error {
 	ticket = append([]byte(nil), ticket...)
 	p.mu.Lock()
 	p.tickets[t.Issuer] = ticket
-	delete(p.gone, t.Issuer)
+
 	var live []*relay.Client
 	for _, l := range p.links {
+		delete(l.gone, t.Issuer)
 		if l.c != nil {
 			live = append(live, l.c)
 		}
@@ -352,6 +373,7 @@ func (p *PathConn) run(l *link) {
 			_ = c.SendTicket(t)
 		}
 		p.mu.Lock()
+		l.gone = make(map[transport.NodeID]Gone)
 		l.c, l.err = c, nil
 		p.notifyLocked()
 		p.mu.Unlock()
@@ -406,8 +428,8 @@ func (p *PathConn) serve(l *link, c *relay.Client) (time.Duration, bool) {
 				}
 				p.routes[from] = l
 			}
-			if _, ok := p.gone[ev.Peer]; ok {
-				delete(p.gone, ev.Peer)
+			if _, ok := l.gone[ev.Peer]; ok {
+				delete(l.gone, ev.Peer)
 				p.notifyLocked()
 			}
 			p.mu.Unlock()
@@ -417,10 +439,10 @@ func (p *PathConn) serve(l *link, c *relay.Client) (time.Duration, bool) {
 			}
 		case relay.EventPeerGone:
 			p.mu.Lock()
-			if len(p.gone) >= maxGone {
-				clear(p.gone)
+			if len(l.gone) >= maxGone {
+				clear(l.gone)
 			}
-			p.gone[ev.Peer] = Gone{Reason: ev.Reason, URL: l.url, At: time.Now()}
+			l.gone[ev.Peer] = Gone{Reason: ev.Reason, URL: l.url, At: time.Now()}
 			if from := (NodeAddr{Node: ev.Peer, Lane: ev.Lane}); p.routes[from] == l {
 				delete(p.routes, from)
 			}
@@ -482,7 +504,8 @@ func (p *PathConn) read(b []byte, wake <-chan struct{}, timeout <-chan time.Time
 
 // WriteTo sends b to the node that addr names: on the direct path to it, else
 // through the relay that last carried a packet from it, else through the
-// first relay that is up.
+// first live relay that has not reported the peer missing. When all have
+// reported it missing, retry the oldest failure.
 func (p *PathConn) WriteTo(b []byte, addr net.Addr) (int, error) {
 	peer, ok := addr.(NodeAddr)
 	if !ok {
