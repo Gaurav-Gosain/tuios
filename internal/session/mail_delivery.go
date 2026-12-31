@@ -198,10 +198,9 @@ func mergeDeliveryRecords(records []deliveryRecord) []deliveryRecord {
 		}
 		return a.ID < b.ID
 	})
-	capN := min(len(records), deliveryHistory)
-	seen := make(map[deliveryKey]bool, capN)
-	keep := make([]deliveryRecord, 0, capN)
-	for i := len(records) - 1; i >= 0 && len(keep) < deliveryHistory; i-- {
+	seen := make(map[deliveryKey]bool, len(records))
+	keep := make([]deliveryRecord, 0, len(records))
+	for i := len(records) - 1; i >= 0; i-- {
 		r := records[i]
 		if seen[r.deliveryKey] {
 			continue
@@ -211,6 +210,35 @@ func mergeDeliveryRecords(records []deliveryRecord) []deliveryRecord {
 	}
 	for i, j := 0, len(keep)-1; i < j; i, j = i+1, j-1 {
 		keep[i], keep[j] = keep[j], keep[i]
+	}
+	return trimDeliveryRecords(keep)
+}
+
+func trimDeliveryRecords(list []deliveryRecord) []deliveryRecord {
+	if len(list) <= deliveryHistory {
+		return list
+	}
+	count, drop := map[string]int{}, map[string]int{}
+	for _, r := range list {
+		count[r.Peer]++
+	}
+	for range len(list) - deliveryHistory {
+		most := list[0].Peer
+		for peer, n := range count {
+			if n > count[most] || n == count[most] && peer < most {
+				most = peer
+			}
+		}
+		count[most]--
+		drop[most]++
+	}
+	keep := list[:0]
+	for _, r := range list {
+		if drop[r.Peer] > 0 {
+			drop[r.Peer]--
+			continue
+		}
+		keep = append(keep, r)
 	}
 	return keep
 }

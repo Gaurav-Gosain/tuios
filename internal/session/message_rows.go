@@ -299,10 +299,7 @@ func appendDeliveryRecord(list []deliveryRecord, r deliveryRecord) []deliveryRec
 		}
 	}
 	list = append(list, r)
-	if len(list) > deliveryHistory {
-		list = list[len(list)-deliveryHistory:]
-	}
-	return list
+	return trimDeliveryRecords(list)
 }
 
 func mailRows(mail *handoffMail, wakes []handoffWake, now time.Time) (rows []*logRow, oldest int64) {

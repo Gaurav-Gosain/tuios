@@ -5323,7 +5323,7 @@
       },
       {
         "name": "delivery_id",
-        "description": "For linked mail, reuse the same unique ID of up to 80 bytes when you retry the same message. Another message with a used ID is refused. The receiver remembers the last 2048 deliveries across restarts."
+        "description": "For linked mail, reuse the same unique ID of up to 80 bytes when you retry the same message. Another message with a used ID is refused. The receiver remembers 2048 deliveries across restarts. At the limit it forgets the oldest delivery of the machine with the most."
       },
       {
         "name": "subject",
