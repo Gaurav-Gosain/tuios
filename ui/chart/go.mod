@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	tuios.dev/cell v0.0.0-20261231141812-a5f2d542611d
 	tuios.dev/plot v0.2.3-0.20261231142147-b64720295c1a
-	tuios.dev/ui v0.0.0-20261231131023-bba9f93d0e1e
+	tuios.dev/ui v0.0.0-20261231142257-c0b5880a2ae9
 )
 
 require (

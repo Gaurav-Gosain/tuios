@@ -80,7 +80,7 @@ require (
 	tuios.dev/sketch v0.4.1-0.20261231142224-6ff7c43725b2 // indirect
 	tuios.dev/swatch v0.1.2-0.20261231140216-0a23a00855c1 // indirect
 	tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 // indirect
-	tuios.dev/ui v0.0.0-20261231131023-bba9f93d0e1e // indirect
+	tuios.dev/ui v0.0.0-20261231142257-c0b5880a2ae9 // indirect
 	tuios.dev/ui/chart v0.0.0-20261231131258-29b4098f5b6d // indirect
 	tuios.dev/ui/cli v0.0.0-20261231131422-18230cf8637e // indirect
 )

@@ -17,8 +17,8 @@ require (
 	tailscale.com v1.106.4
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261231122954-000c4841580d
-	tuios.dev/ui v0.0.0-20261231131023-bba9f93d0e1e
-	tuios.dev/vt v0.3.4-0.20261231120229-e8114321bee5
+	tuios.dev/ui v0.0.0-20261231142257-c0b5880a2ae9
+	tuios.dev/vt v0.3.4-0.20261231142147-b64720295c1a
 )
 
 require (
@@ -154,7 +154,7 @@ require (
 	tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 // indirect
 	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 // indirect
 	tuios.dev/harness v0.0.0-20261231140216-a300dcce1e41 // indirect
-	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81 // indirect
+	tuios.dev/plot v0.2.3-0.20261231142147-b64720295c1a // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/shot v0.2.2-0.20261231140216-0a23a00855c1 // indirect
 	tuios.dev/swatch v0.1.2-0.20261231140216-0a23a00855c1 // indirect
