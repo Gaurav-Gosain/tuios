@@ -146,6 +146,7 @@ func newQuietDaemon(t *testing.T) *Daemon {
 
 func newGrantUniverse(t *testing.T) *gsUniverse {
 	d := newQuietDaemon(t)
+	d.checkpoints.off.Store(true)
 	u := &gsUniverse{d: d, ids: map[string]string{}, names: map[string]string{}}
 	for i := range grantSessions {
 		sess := makeSessionWithWindow(t, d, fmt.Sprintf("s%d", i))
