@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -988,7 +989,7 @@ func stackMembersLocked(state *SessionState, key string, ws int) []int {
 			out = append(out, i)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b int) int { return state.Windows[a].StackIndex - state.Windows[b].StackIndex })
+	sort.SliceStable(out, func(i, j int) bool { return state.Windows[out[i]].StackIndex < state.Windows[out[j]].StackIndex })
 	return out
 }
 

@@ -3,6 +3,7 @@ package er
 import (
 	"math"
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -783,15 +784,8 @@ func spreadEnds(cedges []*layout.CEdge, cnodes []*layout.CNode, views []*NodeVie
 			center = cnodes[node].Y
 			axis = 1
 		}
-		slices.SortStableFunc(ends, func(a, b *End) int {
-			d := a.toward - b.toward
-			if d < 0 {
-				return -1
-			}
-			if d > 0 {
-				return 1
-			}
-			return 0
+		sort.SliceStable(ends, func(i, j int) bool {
+			return ends[i].toward < ends[j].toward
 		})
 		for i, end := range ends {
 			end.route[end.at+axis] = center + float64((float64(i)-float64(len(ends)-1)/2)*step)

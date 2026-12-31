@@ -12,7 +12,7 @@
 package linediff
 
 import (
-	"slices"
+	"sort"
 	"strings"
 )
 
@@ -280,7 +280,7 @@ func longestRun(pairs [][2]int) [][2]int {
 	tails := []int{}
 	prev := make([]int, len(pairs))
 	for i, p := range pairs {
-		k, _ := slices.BinarySearchFunc(tails, p[1], func(t, v int) int { return pairs[t][1] - v })
+		k := sort.Search(len(tails), func(j int) bool { return pairs[tails[j]][1] >= p[1] })
 		if k > 0 {
 			prev[i] = tails[k-1]
 		} else {

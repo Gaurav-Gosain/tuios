@@ -1,8 +1,7 @@
 package app
 
 import (
-	"cmp"
-	"slices"
+	"sort"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -428,8 +427,8 @@ func (m *OS) MinimizedInOrder() []int {
 			out = append(out, i)
 		}
 	}
-	slices.SortStableFunc(out, func(a, b int) int {
-		return cmp.Compare(m.Windows[a].MinimizedAt, m.Windows[b].MinimizedAt)
+	sort.SliceStable(out, func(i, j int) bool {
+		return m.Windows[out[i]].MinimizedAt < m.Windows[out[j]].MinimizedAt
 	})
 	return out
 }

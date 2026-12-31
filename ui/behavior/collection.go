@@ -6,6 +6,68 @@ import (
 	"unicode/utf8"
 )
 
+func (c *Collection) sortMatches() {
+	n := len(c.matches)
+	if n < 2 {
+		return
+	}
+	src := c.matches
+	for lo := 0; lo < n; lo += 16 {
+		hi := min(lo+16, n)
+		for i := lo + 1; i < hi; i++ {
+			v := src[i]
+			j := i
+			for j > lo && src[j-1].Score < v.Score {
+				src[j] = src[j-1]
+				j--
+			}
+			src[j] = v
+		}
+	}
+	if n <= 16 {
+		return
+	}
+	if cap(c.scratch) < n {
+		c.scratch = make([]Match, n)
+	}
+	buf := c.scratch[:n]
+	for width := 16; width < n; width *= 2 {
+		for lo := 0; lo < n; lo += 2 * width {
+			mid := min(lo+width, n)
+			hi := min(lo+2*width, n)
+			if mid >= hi || src[mid-1].Score >= src[mid].Score {
+				copy(buf[lo:hi], src[lo:hi])
+				continue
+			}
+			l, r, k := lo, mid, lo
+			for l < mid && r < hi {
+				if src[l].Score >= src[r].Score {
+					buf[k] = src[l]
+					l++
+				} else {
+					buf[k] = src[r]
+					r++
+				}
+				k++
+			}
+			for l < mid {
+				buf[k] = src[l]
+				l++
+				k++
+			}
+			for r < hi {
+				buf[k] = src[r]
+				r++
+				k++
+			}
+		}
+		src, buf = buf, src
+	}
+	if &src[0] != &c.matches[0] {
+		copy(c.matches, src)
+	}
+}
+
 // Match is one item that matches the query, with its score. Positions gives
 // the byte offsets of the matched characters in its label.
 type Match struct {
@@ -25,6 +87,7 @@ type Match struct {
 type Collection struct {
 	query   string
 	matches []Match
+	scratch []Match
 	pos     []int
 	words   [8][2]int
 	nwords  int
@@ -63,7 +126,7 @@ func (c *Collection) Filter(query string, n int, label func(i int) string) {
 		c.matches = append(c.matches, Match{Index: i, Score: score, start: start, end: len(c.pos)})
 	}
 	if c.nwords > 0 {
-		slices.SortStableFunc(c.matches, func(a, b Match) int { return b.Score - a.Score })
+		c.sortMatches()
 	}
 }
 
@@ -91,7 +154,7 @@ func (c *Collection) FilterFunc(query string, n int, match func(i int, pos []int
 		c.matches = append(c.matches, Match{Index: i, Score: score, start: start, end: len(c.pos)})
 	}
 	if c.nwords > 0 {
-		slices.SortStableFunc(c.matches, func(a, b Match) int { return b.Score - a.Score })
+		c.sortMatches()
 	}
 }
 

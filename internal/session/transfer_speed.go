@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"slices"
+	"sort"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -111,7 +111,7 @@ func (d *Daemon) verbHostSpeedTest(_ *connState, params json.RawMessage) (any, *
 		rtts = append(rtts, float64(time.Since(start).Microseconds())/1000)
 	}
 	_ = c.Close()
-	slices.Sort(rtts)
+	sort.Float64s(rtts)
 
 	up, err := d.speedUp(ctx, p.Host, p.Bytes)
 	if err != nil {

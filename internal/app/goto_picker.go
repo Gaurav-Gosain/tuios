@@ -4,11 +4,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
-	"cmp"
 	"errors"
 	"os"
 	"path"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -578,14 +578,15 @@ func (m *OS) gotoFiltered() []gotoRow {
 		}
 		kept = append(kept, scored{idx: i, rank: m.gotoRank(r, i), score: score})
 	}
-	slices.SortStableFunc(kept, func(a, b scored) int {
+	sort.SliceStable(kept, func(i, j int) bool {
+		a, b := kept[i], kept[j]
 		if a.score != b.score {
-			return b.score - a.score
+			return a.score > b.score
 		}
 		if a.rank.tier != b.rank.tier {
-			return a.rank.tier - b.rank.tier
+			return a.rank.tier < b.rank.tier
 		}
-		return cmp.Compare(a.rank.at, b.rank.at)
+		return a.rank.at < b.rank.at
 	})
 	g.filtered = make([]gotoRow, len(kept))
 	for i, k := range kept {

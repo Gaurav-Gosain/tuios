@@ -8,7 +8,7 @@ package perf
 
 import (
 	"fmt"
-	"slices"
+	"sort"
 	"time"
 )
 
@@ -25,7 +25,7 @@ func (d *Dist) AddSince(t0 time.Time) { *d = append(*d, time.Since(t0)) }
 
 func (d Dist) sorted() Dist {
 	s := append(Dist(nil), d...)
-	slices.Sort(s)
+	sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
 	return s
 }
 

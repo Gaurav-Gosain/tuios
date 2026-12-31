@@ -1,9 +1,9 @@
 package app
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
+	"sort"
 
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -432,8 +432,8 @@ func (m *OS) recalcZOrderWithTop(top []*terminal.Window) {
 	for j := range order {
 		order[j] = j
 	}
-	slices.SortStableFunc(order, func(a, b int) int {
-		return cmp.Compare(m.Windows[a].Z, m.Windows[b].Z)
+	sort.SliceStable(order, func(i, j int) bool {
+		return m.Windows[order[i]].Z < m.Windows[order[j]].Z
 	})
 	raised := func(j int) bool { return slices.Contains(top, m.Windows[j]) }
 	z := 0

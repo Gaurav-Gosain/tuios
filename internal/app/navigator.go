@@ -893,14 +893,12 @@ func (m *OS) navigatorSearchRows() []navRow {
 			}
 		}
 	}
-	slices.SortStableFunc(hits, func(a, b scored) int {
+	sort.SliceStable(hits, func(i, j int) bool {
+		a, b := hits[i], hits[j]
 		if a.literal != b.literal {
-			if a.literal {
-				return -1
-			}
-			return 1
+			return a.literal
 		}
-		return b.score - a.score
+		return a.score > b.score
 	})
 	rows := make([]navRow, len(hits))
 	for i, h := range hits {

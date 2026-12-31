@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
@@ -70,17 +71,18 @@ func (m *OS) searchSettings(cats []settingsCategory, query string) []settingsHit
 			hits = append(hits, hit)
 		}
 	}
-	slices.SortStableFunc(hits, func(a, b settingsHit) int {
+	sort.SliceStable(hits, func(i, j int) bool {
+		a, b := hits[i], hits[j]
 		if a.field != b.field {
-			return int(a.field) - int(b.field)
+			return a.field < b.field
 		}
 		if a.score != b.score {
-			return b.score - a.score
+			return a.score > b.score
 		}
 		if a.cat != b.cat {
-			return a.cat - b.cat
+			return a.cat < b.cat
 		}
-		return a.item - b.item
+		return a.item < b.item
 	})
 	return hits
 }

@@ -1,10 +1,10 @@
 package harness
 
 import (
-	"cmp"
 	"regexp"
 	"regexp/syntax"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -228,7 +228,7 @@ func priorityOrder(rules []ScreenRule) []int {
 	for i := range order {
 		order[i] = i
 	}
-	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(rules[b].Priority, rules[a].Priority) })
+	sort.SliceStable(order, func(i, j int) bool { return rules[order[j]].Priority < rules[order[i]].Priority })
 	return order
 }
 

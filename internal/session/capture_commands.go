@@ -1,7 +1,7 @@
 package session
 
 import (
-	"slices"
+	"sort"
 	"strings"
 
 	"tuios.dev/vt"
@@ -90,7 +90,7 @@ func commandBudgets(sizes []int, ceiling int) []int {
 	for i := range order {
 		order[i] = i
 	}
-	slices.SortStableFunc(order, func(a, b int) int { return sizes[a] - sizes[b] })
+	sort.SliceStable(order, func(i, j int) bool { return sizes[order[i]] < sizes[order[j]] })
 	left := ceiling
 	for k, i := range order {
 		share := left / (len(order) - k)

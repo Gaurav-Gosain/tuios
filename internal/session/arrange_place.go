@@ -2,6 +2,7 @@ package session
 
 import (
 	"slices"
+	"sort"
 
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
@@ -40,7 +41,10 @@ func PlaceNew(t *layout.BSPTree, num, target int, bounds layout.Rect, gap int) {
 	}
 	rs := t.ApplyLayout(bounds, gap)
 	order := t.GetAllWindowIDs()
-	slices.SortStableFunc(order, func(a, b int) int { return rs[b].W*rs[b].H - rs[a].W*rs[a].H })
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := order[i], order[j]
+		return rs[b].W*rs[b].H < rs[a].W*rs[a].H
+	})
 	var best *layout.BSPTree
 	bestScore := [2]int{-1, -1}
 	for _, id := range order {

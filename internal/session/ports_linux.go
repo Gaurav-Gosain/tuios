@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -30,7 +31,7 @@ func listenFingerprint() (uint64, bool) {
 }
 
 func listenFingerprintOf(ids []uint64) uint64 {
-	slices.Sort(ids)
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	h := fnv.New64a()
 	var b [8]byte
 	for _, id := range ids {

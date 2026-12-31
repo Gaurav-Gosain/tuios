@@ -2,6 +2,7 @@ package session
 
 import (
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -128,7 +129,7 @@ func (a *activityStore) usualCommandTime(session, window, target string) time.Du
 	if len(samples) == 0 {
 		return 0
 	}
-	slices.Sort(samples)
+	sort.Slice(samples, func(i, j int) bool { return samples[i] < samples[j] })
 	mid := len(samples) / 2
 	if len(samples)%2 == 0 {
 		return samples[mid-1] + (samples[mid]-samples[mid-1])/2

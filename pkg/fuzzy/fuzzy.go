@@ -12,6 +12,7 @@ package fuzzy
 
 import (
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"unicode"
@@ -231,29 +232,41 @@ func (m *Matcher) FilterIndex(pattern string, n int, text func(int) string) []Hi
 	return hits
 }
 
+type hitOrder []Hit
+
+func (h *hitOrder) Len() int      { return len(*h) }
+func (h *hitOrder) Swap(i, j int) { s := *h; s[i], s[j] = s[j], s[i] }
+func (h *hitOrder) Less(i, j int) bool {
+	s := *h
+	a, b := s[i], s[j]
+	if a.Score != b.Score {
+		return a.Score > b.Score
+	}
+	if d := (a.End - a.Start) - (b.End - b.Start); d != 0 {
+		return d < 0
+	}
+	if a.Start != b.Start {
+		return a.Start < b.Start
+	}
+	if len(a.Text) != len(b.Text) {
+		return len(a.Text) < len(b.Text)
+	}
+	if a.Text != b.Text {
+		return a.Text < b.Text
+	}
+	return a.Index < b.Index
+}
+
 // Sort orders hits best first: score, then the tighter match, then the earlier
 // one, then the shorter candidate, then the candidate text, then input order.
 // Every term is a property of the candidate alone, so equal scores never
 // shuffle between keystrokes.
 func Sort(hits []Hit) {
-	slices.SortFunc(hits, func(a, b Hit) int {
-		if a.Score != b.Score {
-			return b.Score - a.Score
-		}
-		if d := (a.End - a.Start) - (b.End - b.Start); d != 0 {
-			return d
-		}
-		if d := a.Start - b.Start; d != 0 {
-			return d
-		}
-		if d := len(a.Text) - len(b.Text); d != 0 {
-			return d
-		}
-		if d := strings.Compare(a.Text, b.Text); d != 0 {
-			return d
-		}
-		return a.Index - b.Index
-	})
+	if len(hits) < 2 {
+		return
+	}
+	h := hitOrder(hits)
+	sort.Sort(&h)
 }
 
 // Find scores pattern against text. See Matcher for the lifetime of Positions.

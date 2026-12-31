@@ -171,10 +171,8 @@ func (r *Registry) dropTakenAliases() []LoadError {
 // reading the archive. A user's manifests are not consulted.
 func BundledCanonical(name string) (string, bool) {
 	name = strings.ToLower(strings.TrimSpace(name))
-	i, found := slices.BinarySearchFunc(bundledNameTable[:], name, func(e struct{ name, id string }, n string) int {
-		return strings.Compare(e.name, n)
-	})
-	if !found {
+	i := sort.Search(len(bundledNameTable), func(i int) bool { return bundledNameTable[i].name >= name })
+	if i >= len(bundledNameTable) || bundledNameTable[i].name != name {
 		return "", false
 	}
 	return bundledNameTable[i].id, true
@@ -185,10 +183,8 @@ func BundledCanonical(name string) (string, bool) {
 // go generate writes. An id no bundled manifest has comes back unchanged, and
 // an empty one as "".
 func BundledCommand(id string) string {
-	i, found := slices.BinarySearchFunc(bundledCommandTable[:], id, func(e struct{ id, command string }, n string) int {
-		return strings.Compare(e.id, n)
-	})
-	if !found {
+	i := sort.Search(len(bundledCommandTable), func(i int) bool { return bundledCommandTable[i].id >= id })
+	if i >= len(bundledCommandTable) || bundledCommandTable[i].id != id {
 		return id
 	}
 	return bundledCommandTable[i].command

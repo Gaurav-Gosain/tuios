@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"slices"
+	"sort"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -26,7 +27,7 @@ func (m *OS) stackMembers(key string, workspace int) []*terminal.Window {
 			v = append(v, w)
 		}
 	}
-	slices.SortStableFunc(v, func(a, b *terminal.Window) int { return a.StackIndex - b.StackIndex })
+	sort.SliceStable(v, func(i, j int) bool { return v[i].StackIndex < v[j].StackIndex })
 	return v
 }
 

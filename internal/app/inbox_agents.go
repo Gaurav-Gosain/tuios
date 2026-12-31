@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"os"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -255,26 +256,26 @@ func (m *OS) agentsSort(rows []sidebarAgentEntry) []sidebarAgentEntry {
 		idx[i] = i
 	}
 	q := m.Inbox.agents.query
-	slices.SortStableFunc(idx, func(i, j int) int {
-		x, y := &rows[i], &rows[j]
+	sort.SliceStable(idx, func(a, b int) bool {
+		x, y := &rows[idx[a]], &rows[idx[b]]
 		if q != "" {
 			if c := cmp.Compare(agentSearchTier(q, *x), agentSearchTier(q, *y)); c != 0 {
-				return c
+				return c < 0
 			}
 		}
 		switch by {
 		case agentsSortName:
-			return strings.Compare(strings.ToLower(x.Title), strings.ToLower(y.Title))
+			return strings.ToLower(x.Title) < strings.ToLower(y.Title)
 		case agentsSortRecent:
-			return cmp.Compare(y.StateAt, x.StateAt)
+			return y.StateAt < x.StateAt
 		case agentsSortSession:
-			return strings.Compare(agentSessionWords(*x), agentSessionWords(*y))
+			return agentSessionWords(*x) < agentSessionWords(*y)
 		}
 		gx, gy := sidebarAgentGroup(x.State, x.DoneSeen), sidebarAgentGroup(y.State, y.DoneSeen)
 		if gx != gy {
-			return gx - gy
+			return gx < gy
 		}
-		return cmp.Compare(x.StateAt, y.StateAt)
+		return x.StateAt < y.StateAt
 	})
 	out := make([]sidebarAgentEntry, len(rows))
 	for i, j := range idx {

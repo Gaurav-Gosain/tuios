@@ -15,7 +15,7 @@ package explore
 
 import (
 	"image/color"
-	"slices"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -180,7 +180,7 @@ func (m *model) refilter() {
 			}
 			return 3
 		}
-		slices.SortStableFunc(m.shown, func(a, b int) int { return rank(a) - rank(b) })
+		sort.SliceStable(m.shown, func(i, j int) bool { return rank(m.shown[i]) < rank(m.shown[j]) })
 	}
 	m.cursor = 0
 	for j, i := range m.shown {

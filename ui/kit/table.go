@@ -2,6 +2,7 @@ package kit
 
 import (
 	"slices"
+	"sort"
 
 	"tuios.dev/cell"
 	"tuios.dev/cellstr"
@@ -130,12 +131,12 @@ func (t *Table[T]) sorted() bool {
 		t.order[i] = i
 	}
 	cmp, desc := t.Columns[t.Sort-1].Compare, t.Desc
-	slices.SortStableFunc(t.order, func(a, b int) int {
-		c := cmp(t.Row(a), t.Row(b))
+	sort.SliceStable(t.order, func(i, j int) bool {
+		c := cmp(t.Row(t.order[i]), t.Row(t.order[j]))
 		if desc {
-			return -c
+			return c > 0
 		}
-		return c
+		return c < 0
 	})
 	if !none {
 		t.Cursor = max(slices.Index(t.order, cur), 0)

@@ -1,8 +1,8 @@
 package session
 
 import (
-	"cmp"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -490,8 +490,8 @@ func (p *mailWakePane) release() {
 }
 
 func addWakeSender(senders []mailWakeSender, s mailWakeSender) []mailWakeSender {
-	i, found := slices.BinarySearchFunc(senders, s.id, func(a mailWakeSender, id uint64) int { return cmp.Compare(a.id, id) })
-	if found {
+	i := sort.Search(len(senders), func(i int) bool { return senders[i].id >= s.id })
+	if i < len(senders) && senders[i].id == s.id {
 		return senders
 	}
 	senders = sortx.Insert(senders, i, s)

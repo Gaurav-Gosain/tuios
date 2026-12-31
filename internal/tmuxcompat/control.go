@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -520,10 +521,10 @@ func layoutCell(panes []*pane) string {
 
 func cutPanes(panes []*pane, span func(*pane) (int, int)) [][]*pane {
 	sorted := slices.Clone(panes)
-	slices.SortStableFunc(sorted, func(a, b *pane) int {
-		sa, _ := span(a)
-		sb, _ := span(b)
-		return sa - sb
+	sort.SliceStable(sorted, func(i, j int) bool {
+		sa, _ := span(sorted[i])
+		sb, _ := span(sorted[j])
+		return sa < sb
 	})
 	var groups [][]*pane
 	end := 0

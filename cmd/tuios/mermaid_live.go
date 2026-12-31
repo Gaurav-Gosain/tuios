@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime/debug"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -599,8 +600,8 @@ func printFrameStats(w io.Writer, stats []mermaid.FrameStat) {
 		if len(d) == 0 {
 			return 0
 		}
-		s := slices.Clone(d)
-		slices.Sort(s)
+		s := append([]time.Duration(nil), d...)
+		sort.Slice(s, func(i, j int) bool { return s[i] < s[j] })
 		return s[min(len(s)-1, int(float64(len(s))*p))]
 	}
 	fmt.Fprintf(w, "frames: %d in motion, %d final\n", len(draw), finals)

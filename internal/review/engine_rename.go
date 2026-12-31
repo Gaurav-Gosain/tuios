@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"hash/maphash"
-	"slices"
+	"sort"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -121,6 +121,6 @@ func (r *renameText) lines(seed maphash.Seed) []uint64 {
 	for line := range bytes.SplitSeq(text, []byte{'\n'}) {
 		r.hashes = append(r.hashes, maphash.Bytes(seed, line))
 	}
-	slices.Sort(r.hashes)
+	sort.Slice(r.hashes, func(i, j int) bool { return r.hashes[i] < r.hashes[j] })
 	return r.hashes
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"sort"
 )
 
 // HunkStage says where the lines of a hunk sit against the index: InWork for
@@ -148,7 +149,10 @@ func (h *Hunk) slides(r changeRun) []int {
 	for n := 0; r.to+n < len(h.Lines) && h.Lines[r.to+n].Op == OpContext && same(r.to+n, r.from+n); n++ {
 		out = append(out, n+1)
 	}
-	slices.SortStableFunc(out, func(a, b int) int { return max(a, -a) - max(b, -b) })
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return max(a, -a) < max(b, -b)
+	})
 	return out
 }
 

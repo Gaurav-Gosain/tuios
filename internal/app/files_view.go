@@ -6,7 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -420,13 +420,11 @@ func (s *filesSide) sortEntries() {
 	for i := range s.order {
 		s.order[i] = i
 	}
-	slices.SortFunc(s.order, func(a, b int) int {
+	sort.Slice(s.order, func(i, j int) bool {
+		a, b := s.order[i], s.order[j]
 		ea, eb := s.Entries[a], s.Entries[b]
 		if ea.Dir != eb.Dir {
-			if ea.Dir {
-				return -1
-			}
-			return 1
+			return ea.Dir
 		}
 		var c int
 		switch s.sort {
@@ -441,7 +439,7 @@ func (s *filesSide) sortEntries() {
 		if s.reverse {
 			c = -c
 		}
-		return c
+		return c < 0
 	})
 }
 

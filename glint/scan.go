@@ -1,7 +1,7 @@
 package glint
 
 import (
-	"slices"
+	"sort"
 	"sync"
 )
 
@@ -142,7 +142,7 @@ func (t *kwTable) perfect(words []kwEnt, keys []uint64) {
 				bks[b] = int32(b)
 			}
 			size := func(b int32) int32 { return cnt[b+1] - cnt[b] }
-			slices.SortStableFunc(bks, func(a, b int32) int { return int(size(b) - size(a)) })
+			sort.SliceStable(bks, func(i, j int) bool { return size(bks[i]) > size(bks[j]) })
 			ok := true
 			for _, b := range bks {
 				mem := order[cnt[b]:cnt[b+1]]

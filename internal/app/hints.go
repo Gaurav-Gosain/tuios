@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -250,8 +251,8 @@ func (m *OS) hintsWindows(focused *terminal.Window) []*terminal.Window {
 		others = append(others, w)
 	}
 	c := hintsCenter(focused)
-	slices.SortStableFunc(others, func(a, b *terminal.Window) int {
-		return hintsGap(c, hintsCenter(a)) - hintsGap(c, hintsCenter(b))
+	sort.SliceStable(others, func(i, j int) bool {
+		return hintsGap(c, hintsCenter(others[i])) < hintsGap(c, hintsCenter(others[j]))
 	})
 	return append([]*terminal.Window{focused}, others...)
 }

@@ -1,7 +1,7 @@
 package text
 
 import (
-	"slices"
+	"sort"
 	"strings"
 
 	sketch "tuios.dev/sketch/internal/engine"
@@ -25,15 +25,8 @@ func drawGit(l *sketch.Layout, opt Options) (*canvas, error) {
 	for i := range order {
 		order[i] = i
 	}
-	slices.SortStableFunc(order, func(a, b int) int {
-		pa, pb := g.Commits[a].Pos, g.Commits[b].Pos
-		switch {
-		case pa < pb:
-			return -1
-		case pa > pb:
-			return 1
-		}
-		return 0
+	sort.SliceStable(order, func(i, j int) bool {
+		return g.Commits[order[i]].Pos < g.Commits[order[j]].Pos
 	})
 	row := make([]int, len(g.Commits))
 	texts := make([]string, len(g.Commits))

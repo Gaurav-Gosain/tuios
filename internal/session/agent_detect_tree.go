@@ -1,8 +1,7 @@
 package session
 
 import (
-	"cmp"
-	"slices"
+	"sort"
 )
 
 type tableProc struct {
@@ -30,11 +29,12 @@ func newProcTable(rows []tableProc) procTable {
 		}
 	}
 	for ppid, kids := range t.children {
-		slices.SortFunc(kids, func(a, b int) int {
-			if c := cmp.Compare(t.procs[b].created, t.procs[a].created); c != 0 {
-				return c
+		sort.Slice(kids, func(i, j int) bool {
+			a, b := kids[i], kids[j]
+			if t.procs[b].created != t.procs[a].created {
+				return t.procs[b].created < t.procs[a].created
 			}
-			return cmp.Compare(b, a)
+			return b < a
 		})
 		t.children[ppid] = kids
 	}

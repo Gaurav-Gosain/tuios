@@ -3,6 +3,7 @@ package app
 import (
 	"image/color"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -333,21 +334,15 @@ func (m *OS) sidebarAgentChildren(parents []sidebarAgentEntry, room int) sidebar
 		}
 		return at
 	}
-	slices.SortStableFunc(order, func(a, b int) int {
-		pa, pb := parents[a], parents[b]
+	sort.SliceStable(order, func(i, j int) bool {
+		pa, pb := parents[order[i]], parents[order[j]]
 		switch {
 		case pa.Focused != pb.Focused:
-			if pa.Focused {
-				return -1
-			}
-			return 1
+			return pa.Focused
 		case newest(pa) != newest(pb):
-			if newest(pa) > newest(pb) {
-				return -1
-			}
-			return 1
+			return newest(pa) > newest(pb)
 		}
-		return 0
+		return false
 	})
 	alloc := make([]int, len(parents))
 	for _, i := range order {

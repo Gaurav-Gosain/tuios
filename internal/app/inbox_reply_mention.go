@@ -2,7 +2,7 @@ package app
 
 import (
 	"path"
-	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -108,7 +108,7 @@ func (c *replyMentions) Mentions(query string) []composer.Mention {
 			add(it, it.Label)
 		}
 	}
-	slices.SortStableFunc(hits, func(a, b scored) int { return b.score - a.score })
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
 	out := make([]composer.Mention, 0, min(len(hits), mentionsMax))
 	for _, h := range hits {
 		if len(out) == mentionsMax {
