@@ -1336,8 +1336,10 @@ func (m *OS) spawnStartAs(nonce string) tea.Cmd {
 		if !ok {
 			return nil
 		}
-		s.startWhenRead, s.startNonce, s.notice = true, nonce, spawnReadsAgents
-		return cmd
+		if cmd != nil {
+			s.startWhenRead, s.startNonce, s.notice = true, nonce, spawnReadsAgents
+			return cmd
+		}
 	}
 	if r := s.reading; r != nil && s.task.Text() == r.title {
 		r.start, s.startNonce = true, nonce
