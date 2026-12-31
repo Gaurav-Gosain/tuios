@@ -102,7 +102,8 @@ func handleMultiCopyKey(msg tea.KeyPressMsg, o *app.OS, focused *terminal.Window
 		}
 		if o.MultiCopyParked(w.ID) && (w != lead || allParked) {
 			takes := leadState == terminal.CopyModeSearch ||
-				(leadState == terminal.CopyModeNormal && (parkedCopyKeys[k] || copyModeAction(msg, o) == config.ActionCopyModeExit))
+				(leadState == terminal.CopyModeNormal && (parkedCopyKeys[k] || copyModeAction(msg, o) == config.ActionCopyModeExit)) ||
+				(leadState.InVisual() && (k == "/" || k == "?" || k == "ctrl+c" || w.CopyMode.State.InVisual() && (k == "esc" || k == "q")))
 			if !takes {
 				continue
 			}
