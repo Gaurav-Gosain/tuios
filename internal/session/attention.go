@@ -1128,7 +1128,7 @@ func (a *attentionStore) sortedIDsLocked() []string {
 }
 
 func (a *attentionStore) noteMail(msg AgentMessage) {
-	if a == nil || msg.Kind != agentMsgDirect || msg.To != AgentInboxHuman || msg.From == AgentInboxHuman {
+	if a == nil || msg.Kind != agentMsgDirect || msg.To != AgentInboxHuman || msg.From == AgentInboxHuman && !msg.Held {
 		return
 	}
 	a.mu.Lock()
@@ -1194,7 +1194,7 @@ func (d *Daemon) refreshHumanMail(sess *Session, threads map[uint64]bool) {
 	name := sess.Name()
 	remaining := make(map[uint64]*AttentionItem, len(threads))
 	for _, msg := range d.agents.unreadFor(sess.ID, AgentInboxHuman) {
-		if !threads[msg.ThreadID] || msg.From == AgentInboxHuman {
+		if !threads[msg.ThreadID] || msg.From == AgentInboxHuman && !msg.Held {
 			continue
 		}
 		msg.Session = name
