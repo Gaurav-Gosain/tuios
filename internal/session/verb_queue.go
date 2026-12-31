@@ -24,6 +24,8 @@ const ErrVerbQueueFull = "queue_full"
 const queueMaxText = 16 << 10
 
 type queuePromptParams struct {
+	ReplaceID   string      `json:"replace_id"`
+	Original    string      `json:"original"`
 	CheckImages bool        `json:"check_images"`
 	Session     string      `json:"session"`
 	Window      string      `json:"window"`
@@ -41,6 +43,11 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	var p queuePromptParams
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
+	}
+	if p.ReplaceID != "" || p.Original != "" {
+		if p.ReplaceID == "" || p.Original == "" || p.Window == "" || p.HumanNonce == "" || p.ClientID != "" || p.Host != "" || p.CheckImages || p.Parts != nil {
+			return nil, invalidParam("replace_id", "To edit a reply, specify its ID, original text, pane and human nonce. Use plain text.")
+		}
 	}
 	if len(p.ClientID) > queueClientIDMax {
 		return nil, invalidParam("client_id", "client_id is longer than "+strconv.Itoa(queueClientIDMax)+" bytes")
@@ -105,6 +112,9 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	queue := func() (queuedResult, *verbError) {
 		if verr := d.expectRefusal(sess, target.ID, p.Expect); verr != nil {
 			return queuedResult{}, verr
+		}
+		if p.ReplaceID != "" {
+			return d.editReply(sess, target, p)
 		}
 		return d.queuePrompt(sess, target, e)
 	}
@@ -269,6 +279,9 @@ func (d *Daemon) verbListQueued(cs *connState, params json.RawMessage) (any, *ve
 				"by":      e.by,
 				"preview": queuePreview(e.text),
 				"state":   e.state,
+			}
+			if e.parts == nil && row["preview"] == e.text {
+				row["complete"] = true
 			}
 			if e.from != "" {
 				row["from"] = e.from
