@@ -11,6 +11,7 @@ import (
 	"log"
 	"math"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -545,13 +546,13 @@ func (kp *KittyPassthrough) forwardFileTransmit(cmd *vt.KittyCommand, windowID s
 			existing.PlacedOnAltScreen = isAltScreen
 		}
 		kittyPassthroughLog("forwardFileTransmit: identical frame for hostID=%d, sending nothing", hostID)
-		if !kp.hostWasHanded(windowID, hostID, checked) {
+		if !kp.hostWasHanded(windowID, hostID, handedAs(filePath, checked)) {
 			releaseKittyMedium(cmd, filePath)
 		}
 		return
 	}
 	if cmd.ImageID != 0 {
-		kp.noteHanded(windowID, hostID, checked)
+		kp.noteHanded(windowID, hostID, handedAs(filePath, checked))
 	}
 
 	if andPlace || cmd.ImageID != 0 {
@@ -1592,19 +1593,35 @@ func hashFileFrame(r io.Reader, cmd *vt.KittyCommand, buf []byte) (uint32, error
 	return h.Sum32(), nil
 }
 
-func (kp *KittyPassthrough) noteHanded(windowID string, hostID uint32, file os.FileInfo) {
+type handedFile struct {
+	info   os.FileInfo
+	object string
+}
+
+func handedAs(path string, info os.FileInfo) handedFile {
+	object, _ := kittyShmObject(path)
+	return handedFile{info: info, object: strings.TrimPrefix(object, "/")}
+}
+
+func (f handedFile) same(g handedFile) bool {
+	if f.object != "" || g.object != "" {
+		return f.object == g.object
+	}
+	return f.info != nil && g.info != nil && os.SameFile(f.info, g.info)
+}
+
+func (kp *KittyPassthrough) noteHanded(windowID string, hostID uint32, file handedFile) {
 	if kp.handedFiles == nil {
-		kp.handedFiles = make(map[string]map[uint32]os.FileInfo)
+		kp.handedFiles = make(map[string]map[uint32]handedFile)
 	}
 	if kp.handedFiles[windowID] == nil {
-		kp.handedFiles[windowID] = make(map[uint32]os.FileInfo)
+		kp.handedFiles[windowID] = make(map[uint32]handedFile)
 	}
 	kp.handedFiles[windowID][hostID] = file
 }
 
-func (kp *KittyPassthrough) hostWasHanded(windowID string, hostID uint32, file os.FileInfo) bool {
-	handed := kp.handedFiles[windowID][hostID]
-	return handed != nil && file != nil && os.SameFile(handed, file)
+func (kp *KittyPassthrough) hostWasHanded(windowID string, hostID uint32, file handedFile) bool {
+	return kp.handedFiles[windowID][hostID].same(file)
 }
 
 func (kp *KittyPassthrough) forgetFrameHashes(windowID string) {

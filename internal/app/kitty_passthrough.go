@@ -70,7 +70,7 @@ type KittyPassthrough struct {
 	clock         func() time.Time
 
 	lastFrameHash map[string]map[uint32]uint32
-	handedFiles   map[string]map[uint32]os.FileInfo
+	handedFiles   map[string]map[uint32]handedFile
 
 	imagePixels map[string]map[uint32][2]int
 
