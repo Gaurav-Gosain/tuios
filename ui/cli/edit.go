@@ -114,8 +114,13 @@ func runEdit(args []string, sio IO) int {
 			e.Tell("Your app closed with an error: "+err.Error(), true)
 		}
 	}
-	if !e.Saved() {
-		fmt.Fprintf(sio.Err, "Your last change is not saved. %v\n\n", e.Trouble())
+	return editResult(sio, save, e.Saved(), e.Trouble())
+}
+
+func editResult(sio IO, save *appFile, saved bool, trouble string) int {
+	if !saved {
+		fmt.Fprintf(sio.Err, "Your last change is not saved. %s\n", trouble)
+		return No
 	}
 	if save.last != nil {
 		fmt.Fprintf(sio.Err, "Your app is saved in %s\n\nTo start it, type:\n  %s\n\nTo change it, type:\n  %s\n",
