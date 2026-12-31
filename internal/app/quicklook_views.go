@@ -253,11 +253,11 @@ func (m *OS) QuickLookNextView() tea.Cmd {
 		}
 		return m.quickLookReadDetails()
 	}
-	if !read && d.failed != "" && r.table == nil {
+	views := m.quickLookViews()
+	if !read && d.failed != "" && len(views) == 1 {
 		ql.status, ql.statusLine = d.failed, true
 		return nil
 	}
-	views := m.quickLookViews()
 	i := max(slices.Index(views, ql.view), 0)
 	ql.quickLookSetView(views[(i+1)%len(views)])
 	return nil
