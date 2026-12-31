@@ -13,8 +13,9 @@ import (
 )
 
 type tomlEdit struct {
-	lines []string
-	crlf  bool
+	lines          []string
+	crlf           bool
+	noFinalNewline bool
 }
 
 type docHeader struct {
@@ -39,7 +40,11 @@ type docScan struct {
 
 func newTOMLEdit(data []byte) *tomlEdit {
 	s := string(data)
-	e := &tomlEdit{crlf: strings.Contains(s, "\r\n")}
+	crlf := strings.Count(s, "\r\n")
+	e := &tomlEdit{
+		crlf:           crlf > 0 && crlf == strings.Count(s, "\n"),
+		noFinalNewline: s != "" && !strings.HasSuffix(s, "\n"),
+	}
 	if e.crlf {
 		s = strings.ReplaceAll(s, "\r\n", "\n")
 	}
@@ -49,6 +54,9 @@ func newTOMLEdit(data []byte) *tomlEdit {
 
 func (e *tomlEdit) bytes() []byte {
 	s := joinLines(e.lines)
+	if e.noFinalNewline {
+		s = strings.TrimSuffix(strings.TrimSuffix(s, "\n"), "\r")
+	}
 	if e.crlf {
 		s = strings.ReplaceAll(s, "\n", "\r\n")
 	}
@@ -221,6 +229,9 @@ func (e *tomlEdit) setLeaf(path []string, v any) {
 		line := k.keyText + " = " + encodeValue(v)
 		if k.comment != "" {
 			line += " " + k.comment
+		}
+		if strings.HasSuffix(e.lines[k.end-1], "\r") {
+			line += "\r"
 		}
 		e.splice(k.start, k.end, []string{line})
 		return
