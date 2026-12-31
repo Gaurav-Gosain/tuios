@@ -51,3 +51,29 @@ func TestQueuedTurnReply(t *testing.T) {
 		t.Fatal("changed the remaining order")
 	}
 }
+
+func TestEditOfATaggedReplyKeepsItsRetryGuard(t *testing.T) {
+	p := recordedAgent(t, "codex")
+	sp := p.d.manager.SocketPath()
+	c := dialVerb(t, sp)
+	nonce := attachTUI(t, sp, "proof").HumanNonce()
+	if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "codex"}); err != nil {
+		t.Fatal(err)
+	}
+	send := map[string]any{"session": "proof", "window": p.window, "human_nonce": nonce, "text": "first", "client_id": "once"}
+	id := result(t, callP(c, t, "queue-prompt", send))["id"]
+	edit := map[string]any{"session": "proof", "window": p.window, "human_nonce": nonce, "text": "changed", "replace_id": id, "original": "first"}
+	if got := result(t, callP(c, t, "queue-prompt", edit)); got["id"] != id {
+		t.Fatalf("the edit answered %v, want the ID %v", got, id)
+	}
+	if got := result(t, callP(c, t, "queue-prompt", send)); got["duplicate"] != true || got["id"] != id {
+		t.Fatalf("a retry of the first send answered %v, want a duplicate of %v", got, id)
+	}
+	q := &p.d.queue
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	left := q.panes[p.window].entries
+	if len(left) != 1 || left[0].text != "changed" {
+		t.Fatalf("the queue holds %d messages, want only the changed one", len(left))
+	}
+}

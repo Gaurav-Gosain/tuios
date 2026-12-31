@@ -14,7 +14,7 @@ func (d *Daemon) waitingReplyLocked(sess *Session, window, id, text string) (*pa
 			if e.id != id {
 				continue
 			}
-			if e.state != queueWaiting || e.disabled || e.mailWake || e.box != nil || e.mayHaveSubmitted() || e.delivery != nil || e.marked || e.client != nil {
+			if e.state != queueWaiting || e.disabled || e.mailWake || e.box != nil || e.mayHaveSubmitted() || e.delivery != nil || e.marked {
 				break
 			}
 			if e.by != queueByHuman && !(e.origin.kind == "link" && strings.HasPrefix(e.from, "the person on ")) {
