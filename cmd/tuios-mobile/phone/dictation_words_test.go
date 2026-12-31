@@ -14,11 +14,9 @@ import (
 )
 
 func TestDictationReview(t *testing.T) {
-
 	h := Hooks{Dictate: func() (string, error) { t.Error("Unexpected device speech"); return "", nil }, Speech: &Speech{
 		Open: func(string) (voice.Stream, error) { return testSpeech{}, nil },
 		Listen: func(ctx context.Context, _ voice.Stream, update func(voiceui.Frame)) (voice.Text, error) {
-
 			update(voiceui.Frame{Stage: voiceui.Listening})
 			<-ctx.Done()
 			return voice.Text{Settled: "OpenMain.go and check the go routine."}, nil

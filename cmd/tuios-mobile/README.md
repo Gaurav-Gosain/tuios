@@ -80,20 +80,36 @@ If the check fails, the draft stays on the device. Tap **Retry** after you corre
 
 ### Dictate a message
 
-In a build with [TinyASR](../../voice/README.md), tap **Speak** to choose a language.
-Tap **Download 35.4 MB**. Wait for the download to finish.
-Offline dictation never saves audio or sends it off this device.
+In an Android build with [TinyASR](../../voice/README.md), open a conversation.
+Tap the microphone beside the reply box.
+Tap **Allow microphone access**.
+If Android blocks access, tap **Open Settings**.
+Select **Permissions** and allow microphone access.
 
-Hold the microphone while you speak. Slide away to cancel. Release to edit the text.
-For hands-free input, tap the microphone. Tap the square to edit or the arrow to send.
-Colored words can change. Check names and commands before you send the message.
+Tap **Download 35.4 MB**.
+The speech files need 41 MB of free space.
+Tap **Cancel download** to stop the download.
+When the files are ready, tap **Done**.
 
-In **Settings**, select **Shell**, **Trace** or **Tilly** under **Dictation**.
-Turn on **Send when I finish** to send the entire message when you release the microphone.
-Turn on **Show the read aloud button** to listen to an answer. Tap Play below the answer. Tap Stop to stop reading.
+Tap the microphone and wait for **Listening**.
+Speak and tap **Finish** to add the words to your draft.
+You can also hold the microphone and release it to finish.
+Slide away while you hold it to cancel.
 
-If offline dictation is unavailable, you can use the device speech service.
-The service can send audio to its servers.
+Colored words can change.
+Tap **Restore** to undo a correction.
+Tap **Done** to edit the draft.
+Tap **Send** when the message is ready.
+Speech stays on this device. TUIOS saves the draft without the audio.
+
+In **Settings**, open **Dictation** to select English, Russian or Ukrainian.
+Shell is the default display. You can select Trace or Tilly.
+Turn on **Spoken line breaks** to say “new line” in English.
+Turn on **Show the read aloud button** to listen to an answer.
+Tap **Play** below the answer. Tap **Stop** to stop reading.
+
+Builds without TinyASR use the device speech service.
+That service can send audio to its servers.
 
 ## Pane size
 

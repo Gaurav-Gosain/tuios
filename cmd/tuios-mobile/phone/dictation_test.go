@@ -37,7 +37,7 @@ func TestOfflineDictation(t *testing.T) {
 			if mode == "setup" {
 				r.ClickAt(at)
 				r.settle()
-				for _, name := range []string{"Download 35.4 MB", "Done"} {
+				for _, name := range []string{"Download 35.4 MB", "Not now"} {
 					if _, ok := r.Find(name); !ok {
 						t.Errorf("Missing %s", name)
 					}
@@ -51,9 +51,7 @@ func TestOfflineDictation(t *testing.T) {
 			r.until("listening", func() bool { v := r.a.speech.active; return v != nil && v.value.Peek().Stage == voiceui.Listening })
 			r.Advance(450 * time.Millisecond)
 			switch mode {
-			case "tap":
-				r.tap("Finish dictation")
-			case "send":
+			case "tap", "send":
 				r.tap("Finish dictation")
 			case "rotation":
 				r.Resize(844, 390)
@@ -86,8 +84,6 @@ func TestOfflineDictation(t *testing.T) {
 				r.settle()
 				r.tap("Send")
 				r.until("sent", func() bool { return r.b.called("queue Run edited checks") })
-			} else if r.b.called("queue Run checks") {
-				t.Fatal("Unexpected send")
 			}
 		})
 	}

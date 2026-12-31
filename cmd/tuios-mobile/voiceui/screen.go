@@ -137,13 +137,14 @@ func (d *drawing) draw(p *ui.Painter, r ui.Rect, f Frame, dark bool, top, bottom
 	icon.line(-7, -5, -2, 0, 2, bg)
 	icon.line(-2, 0, -7, 5, 2, bg)
 	icon.line(1, 5, 7, 5, 2, bg)
-	title := p.ShapeText(d.name, s.Of(s.FontSize(17*small), s.FontWeight(600), s.SingleLine(true), s.MaxLines(1)), max(48, right-left-54-92*small))
-	p.Text(title, left+41, head-title.Height/2, ink)
+	titleWidth := max(48, right-left-54-92*small)
+	title := p.ShapeText(d.name, s.Of(s.FontSize(17*small), s.FontWeight(600), s.SingleLine(true), s.MaxLines(1)), titleWidth)
+	p.Clip(ui.Rect{X: left + 41, Y: head - 20, W: titleWidth, H: 40}, 0, func() { p.Text(title, left+41, head-title.Height/2, ink) })
 	label("On device", quiet, right, head, 14*small, 500, 1)
 	lock := pen{p, right - 80*small, head, 1}
 	p.Border(ui.Rect{X: lock.x - 3, Y: head - 7, W: 6, H: 9}, quiet, 1.5, 4)
 	lock.rect(-5, -1, 10, 8, 2, quiet)
-	status := y + max(66, min(h*.554, h-182-76*scale))
+	status := y + max(66, min(h*.554, h-148-110*scale))
 	cy := (head + status) / 2
 	k := max(0, min((status-head-38)/297, (w-24)/330))
 	meter := f.Meter
@@ -192,7 +193,15 @@ func (d *drawing) draw(p *ui.Painter, r ui.Rect, f Frame, dark bool, top, bottom
 	end := y + h - 128
 	p.Clip(ui.Rect{X: left, Y: yy - 3, W: right - left, H: max(1, end-yy+5)}, 0, func() {
 		tx := left
-		ty := yy - max(0, l.Height-end+yy)
+		ty := yy
+		if len(l.Lines) > 1 {
+			for _, line := range l.Lines {
+				ty = yy - (line.Baseline - l.Lines[0].Baseline)
+				if ty+l.Height <= end {
+					break
+				}
+			}
+		}
 		paint := func(rise float32, settling bool) {
 			p.TextColored(l, tx, ty+rise, ink, func(i int) (s.Color, bool) {
 				if (i >= d.prev && i < d.settled && settle < 1) != settling {
@@ -223,8 +232,8 @@ func (d *drawing) draw(p *ui.Painter, r ui.Rect, f Frame, dark bool, top, bottom
 		control = ink.Mix(bg, .32)
 	}
 	z.rect(-84, -30, 168, 60, 30, control)
-	z.rect(-52, -8, 16, 16, 4, bg)
-	label("Finish", bg, z.x+16, by, 18*small, 650, .5)
+	z.rect(-40-32*(small-1), -8, 16, 16, 4, bg)
+	label("Finish", bg, z.x+13, by, 18*small, 650, .5)
 	hint := "Finish to edit your draft"
 	if f.Held {
 		hint = "Slide away to cancel"

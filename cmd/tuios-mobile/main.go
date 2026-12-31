@@ -260,7 +260,14 @@ func start(shared *incoming, first *touches) {
 		hooks.Dictate = media.Dictate
 		if runtime.GOOS == "android" && voice.Available {
 			store := voice.Store(filepath.Join(dir, "speech"))
-			hooks.Speech = &phone.Speech{Read: media.ReadAnswer, Access: microphoneAccess, Settings: func() error { return permissionflow.OpenSettings(permissionflow.Microphone) }, Install: store.Download, Open: store.Open, Listen: media.Listen}
+			hooks.Speech = &phone.Speech{
+				Read:     media.ReadAnswer,
+				Access:   microphoneAccess,
+				Settings: func() error { return permissionflow.OpenSettings(permissionflow.Microphone) },
+				Install:  store.Download,
+				Open:     store.Open,
+				Listen:   media.Listen,
+			}
 		}
 	}
 	store, err := b.openFiles(func() {

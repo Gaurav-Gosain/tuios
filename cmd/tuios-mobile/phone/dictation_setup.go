@@ -59,7 +59,7 @@ func (a *App) setupSheet() {
 		}
 	})
 	a.sheet(st.options, "Dictation", .94, func() {
-		txt("Your speech stays on this device. The app saves no audio. You edit the text before you send it.", font.Line, tone.Text)
+		txt("Your speech stays on this device. TUIOS saves the draft without the audio.", font.Line, tone.Text)
 		ui.DynamicOn(func() MicAccess {
 			a.on()
 			if st.checking {
@@ -94,7 +94,13 @@ func (a *App) setupSheet() {
 			}
 		})
 		ui.Show(func() bool { a.on(); return st.download == nil }, func() {
-			button("Done", lookPlain, func() { st.options.Set(false) })
+			button(func() string {
+				a.on()
+				if a.voiceReady() {
+					return "Done"
+				}
+				return "Not now"
+			}, lookPlain, func() { st.options.Set(false) })
 		})
 	})
 }
@@ -113,14 +119,14 @@ func (a *App) packControls() {
 		})
 	}, func() {
 		ui.Show(func() bool { a.on(); return a.Settings().VoicePack }, func() {
-			txt("Dictation is ready. Close this sheet and tap the microphone to start.", font.Line, tone.Text2)
+			txt("Dictation is ready. Tap Done. Tap the microphone to start.", font.Line, tone.Text2)
 		}, func() {
 			txt(func() string {
 				a.on()
 				if st.issue != "" {
 					return st.issue
 				}
-				return "Download the speech files once for all three languages. You need 41 MB of free space."
+				return "Download speech files for English, Russian and Ukrainian. Allow 41 MB of space."
 			}, font.Line, tone.Text2).Role(ui.RoleStatus)
 			button("Download 35.4 MB", lookMain, a.downloadVoice)
 		})
@@ -157,7 +163,7 @@ func (a *App) downloadVoice() {
 				switch {
 				case err == nil:
 				case errors.Is(err, context.Canceled):
-					st.issue = "Download canceled. Download the speech files to dictate."
+					st.issue = "Download canceled. Try again when you are ready."
 				case errors.Is(err, syscall.ENOSPC):
 					st.issue = "Storage is full. Free 41 MB and try again."
 				default:

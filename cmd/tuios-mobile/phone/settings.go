@@ -348,9 +348,6 @@ func sampleColor(label string, index int) {
 
 func choose(label, note string, v *ui.Signal[int], options ...string) {
 	size, scale := ui.Current().Size(), textScale()
-	under := func() bool {
-		return scale() >= hugeText || len(options) > 2 && scale() >= largeText && size.Get().Width < 600
-	}
 	column(s.Padding(16), s.Gap(12)).Children(func() {
 		column(s.Gap(2)).Children(func() {
 			txt(label, font.Name, tone.Text)
@@ -359,6 +356,13 @@ func choose(label, note string, v *ui.Signal[int], options ...string) {
 			}
 		})
 		parts := ui.SegmentedBase(v)
+		width := parts.Group.Size()
+		under := func() bool {
+			if label == "Language" && width.Get().Width < 340*scale() {
+				return true
+			}
+			return scale() >= hugeText || len(options) > 2 && scale() >= largeText && size.Get().Width < 600
+		}
 		parts.Group.Label(label).Style(s.Align(s.Stretch), s.MinHeight(48), s.Radius(16), s.Background(tone.Fill), s.Direction(func() s.Axis {
 			if under() {
 				return s.Vertical

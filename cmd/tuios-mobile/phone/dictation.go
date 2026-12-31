@@ -2,6 +2,7 @@ package phone
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -83,7 +84,6 @@ func (a *App) voiceLayer() {
 			ui.Shortcut(0, ui.KeyBack, a.cancelVoice)
 			ui.Shortcut(0, ui.KeyEscape, a.cancelVoice)
 			v := voiceui.Screen{Recipient: run.name, Design: a.Settings().VoiceDesign, Value: run.value, Cancel: a.cancelVoice, Stop: func() { a.finishVoice(run) }}
-
 			v.View()
 		})
 	})
@@ -143,7 +143,6 @@ func (a *App) startVoice(t *talk, name string, held bool, done func(string)) *vo
 		missing := err != nil
 		var result, last voice.Text
 		if err == nil {
-
 			result, err = service.Listen(ctx, stream, func(f voiceui.Frame) {
 				if f.Text.String() != "" {
 					last = f.Text
@@ -170,6 +169,11 @@ func (a *App) startVoice(t *talk, name string, held bool, done func(string)) *vo
 			a.speech.interrupt.CompareAndSwap(&stop, nil)
 			a.change(func() { a.speech.closing = false })
 			if run != a.speech.active {
+				return
+			}
+			if missing && !errors.Is(err, voice.ErrUnavailable) {
+				a.cancelVoice()
+				a.say("Dictation did not start. Close other apps and try again.", nil)
 				return
 			}
 			if missing {
