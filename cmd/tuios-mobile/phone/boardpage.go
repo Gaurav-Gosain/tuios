@@ -199,7 +199,13 @@ func (a *App) boardNotes() {
 	}, slices.Equal)
 	ui.Show(func() bool { return len(locked.Get()) > 0 }, func() {
 		column(s.Gap(8), s.NoShrink(true), s.Padding(0, margin, 12, margin)).Children(func() {
-			a.manyInSheet(locked, "Cards that you cannot change", func(n int) string { return itoa(n) + " machines do not let this device change cards" }, a.cardsLookOnly)
+			ui.Show(func() bool { return !a.wide() && a.scale() >= largeText && len(locked.Get()) == 1 }, func() {
+				open := ui.NewSignal(false)
+				opensLine(fixed("Read-only cards"), open, func() { line("Read-only cards", font.Line, tone.Text2) })
+				a.sheet(open, "Read-only cards", 0.86, func() { ui.For(locked, func(m string) string { return m }, a.cardsLookOnly) })
+			}, func() {
+				a.manyInSheet(locked, "Cards that you cannot change", func(n int) string { return itoa(n) + " machines do not let this device change cards" }, a.cardsLookOnly)
+			})
 		})
 	})
 	ui.Show(func() bool { return len(notes.Get()) > 0 }, func() {
@@ -741,9 +747,10 @@ func (a *App) taskCard(v cardView) {
 }
 
 func (a *App) taskFace(v cardView) {
-	column(s.Padding(taskInset), s.Gap(4)).Children(func() {
+	compact := func() bool { return !a.wide() && a.scale() >= hugeText && v.locked }
+	column(s.Padding(taskInset), s.Gap(4), s.When(compact, s.Padding(8, 12))).Children(func() {
 		column(s.PaddingRight(32), s.Gap(4)).Children(func() {
-			txt(v.title, font.Name, tone.Text).Style(s.MaxLines(4))
+			txt(v.title, font.Name, tone.Text).Style(s.MaxLines(4), s.When(compact, s.MaxLines(2)))
 			line(v.where, font.Small, tone.Text3)
 		})
 		if v.agent != "" {
@@ -767,7 +774,9 @@ func (a *App) taskFace(v cardView) {
 			if v.work == workAnswer {
 				lines = 6
 			}
-			txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(lines), s.PaddingTop(4))
+			ui.Show(func() bool { return !compact() || v.work != workAnswer }, func() {
+				txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(lines), s.PaddingTop(4), s.When(compact, s.MaxLines(1)))
+			})
 		}
 	})
 }
