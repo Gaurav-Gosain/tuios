@@ -23,11 +23,7 @@ func (m *OS) KeyWentToPane() {
 	if w == nil {
 		return
 	}
-	wait := keyFrameWait
-	if m.DaemonClient != nil && m.DaemonClient.DaemonElsewhere() {
-		wait = answerWindow
-	}
-	fr.replyUntil = time.Now().Add(wait)
+	fr.replyUntil = time.Now().Add(answerWindow)
 	w.ExpectReply(fr.replyUntil)
 }
 
