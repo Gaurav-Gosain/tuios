@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/release"
 	"tuios.dev/vt"
@@ -266,6 +267,9 @@ func installRelease(ctx context.Context, src release.Source, rel release.Release
 	}
 
 	fmt.Fprintf(out, "\nUpdated to %s.\n", rel.Tag)
+	if runtime.GOOS == "darwin" {
+		_ = release.BinaryVersion(facts.Path)
+	}
 	updateFirstPartyPlugins(facts.Path, out)
 	reportDaemonAfterUpdate(out)
 	return nil
@@ -294,7 +298,7 @@ func commitUpdate(staged []*release.Staged) error {
 	}
 	if err := web.Commit(); err != nil {
 		if restore := os.Rename(backup, main.Target); restore != nil {
-			return fmt.Errorf("cannot restore tuios. Keep the previous copy at %s and reinstall both binaries: %w", backup, errors.Join(err, restore))
+			return errfmt.Errorf("cannot restore tuios. Keep the previous copy at %s and reinstall both binaries: %w", backup, errors.Join(err, restore))
 		}
 		return err
 	}

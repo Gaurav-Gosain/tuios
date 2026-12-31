@@ -407,3 +407,20 @@ func TestUpdateDoesNotAssumeThereIsADaemon(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestUpdateStartsInstalledMacBinary(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS only")
+	}
+	_, facts := installedTree(t, "v0.7.0", true)
+	src := buildRelease(t, "v0.8.0", map[string]string{
+		"tuios":     "#!/bin/sh\n[ \"$(cat \"$0-web\")\" = ready ] || exit 1\nprintf '%s' \"$*\" >>\"$0.started\"\necho 'tuios version 0.8.0'\n",
+		"tuios-web": "ready",
+	})
+	if err := runUpdate(updateOptions{source: src, facts: facts, out: io.Discard}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, facts.Path+".started"); got != "--version" {
+		t.Fatalf("expected one version check after both replacements, got %q", got)
+	}
+}

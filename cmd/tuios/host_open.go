@@ -134,6 +134,7 @@ func explainHostConnectError(host string, err error) error {
 			}
 		case session.ErrVerbUnknownHost:
 			fix = "run 'tuios hosts' for the configured names, or 'tuios hosts add " + host + " user@machine'"
+			return &diagnosticError{What: connect.Message, Fix: fix, Err: err}
 		case session.ErrVerbProtocolMismatch, session.ErrVerbUnknownVerb:
 			fix = "run 'tuios restart-server' and attach again, or 'tuios attach --host " + host + " NAME --ssh' to use ssh directly"
 		case session.ErrVerbHostRefused:

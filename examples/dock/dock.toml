@@ -1,4 +1,4 @@
-# All five recipes wired up. Paste into ~/.config/tuios/config.toml and put the
+# All six recipes wired up. Paste into ~/.config/tuios/config.toml and put the
 # scripts in ~/.config/tuios/dock/.
 #
 # Nothing here is required. Delete the [dock] table entirely and the bar draws
@@ -7,7 +7,7 @@
 [dock]
 left   = ["mode", "workspaces", "trail", "tape", "custom/branch"]
 center = ["windows"]
-right  = ["notifications", "copy-help", "custom/agents", "custom/inbox", "custom/k8s", "cpu", "ram", "custom/battery", "clock", "session-controls"]
+right  = ["notifications", "copy-help", "custom/agents", "custom/inbox", "custom/k8s", "custom/network", "cpu", "ram", "custom/battery", "clock", "session-controls"]
 
 [dock.clock]
 # A layout without seconds refreshes once a minute instead of once a second.
@@ -44,3 +44,9 @@ max-width = 28
 command = "~/.config/tuios/dock/battery.sh"
 refresh = "60s"
 max-width = 8
+
+# The network this machine is on. A click opens nmtui. Needs NetworkManager.
+[dock.custom.network]
+command = "~/.config/tuios/dock/network.sh"
+refresh = "10s"
+on-click = "tuios popup -- nmtui"

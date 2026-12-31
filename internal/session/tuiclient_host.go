@@ -65,7 +65,7 @@ func (e *HostHandshakeError) Error() string {
 	}
 	if isConnectionGone(e.Err) {
 		if e.Command {
-			return "The link to " + e.Host + " closed before Tuios could send the command. Try again after it reconnects."
+			return "The link to " + e.Host + " closed before tuios could send the command. Try again after it reconnects."
 		}
 		return fmt.Sprintf("tuios on %s closed the connection before it answered. Its daemon may have stopped. Run 'tuios hosts' to see the link.", e.Host)
 	}
