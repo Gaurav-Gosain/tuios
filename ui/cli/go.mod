@@ -9,11 +9,11 @@ require (
 	golang.org/x/term v0.49.0
 	tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67
 	tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081
-	tuios.dev/loom v0.2.3-0.20261231130229-8714d8da6aa7
+	tuios.dev/loom v0.2.3-0.20261231135302-0d5f1bb1d649
 	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81
-	tuios.dev/tml v0.1.2-0.20261231130046-3b8e95c7252b
-	tuios.dev/ui v0.0.0-20261231130046-3b8e95c7252b
-	tuios.dev/ui/chart v0.0.0-20261231130149-8592fcf6a80d
+	tuios.dev/tml v0.1.2-0.20261231135055-84c92b4984c6
+	tuios.dev/ui v0.0.0-20261231135055-84c92b4984c6
+	tuios.dev/ui/chart v0.0.0-20261231135223-8c5b9e637eca
 )
 
 require (
