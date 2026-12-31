@@ -132,6 +132,10 @@ func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, mine, own 
 	})
 	cancel()
 	host.Close()
+	if app.eventErr != nil {
+		fmt.Fprintln(sio.Err, "Could not write the event. Check the output file.", app.eventErr)
+		return Usage
+	}
 	if !app.closed {
 		return No
 	}
@@ -183,6 +187,8 @@ type tmlApp struct {
 	known  map[string]bool
 	events io.Writer
 	theme  *token.Fitted
+
+	eventErr error
 
 	done   bool
 	closed bool
@@ -295,8 +301,11 @@ func (a *tmlApp) Update(ev ui.Event) ui.Action {
 			return did
 		case "emit":
 			if a.events != nil {
-				line, _ := json.Marshal(map[string]any{"event": e.Name, "value": e.Value})
-				fmt.Fprintf(a.events, "%s\n", line)
+				if err := json.NewEncoder(a.events).Encode(map[string]any{"event": e.Name, "value": e.Value}); err != nil {
+					a.eventErr = err
+					a.done = true
+					return did
+				}
 			}
 		case "run":
 			if !a.quiet {
