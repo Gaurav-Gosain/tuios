@@ -236,7 +236,7 @@ func (m *Model) onMenuKey(key string) tea.Cmd {
 		}
 	case "esc", "f2":
 		if m.scr == scrPause {
-			m.scr = scrLesson
+			return m.resumeLesson()
 		}
 	case "q", "ctrl+c":
 		return m.leave()
@@ -259,13 +259,22 @@ type row struct {
 	do     func() tea.Cmd
 }
 
+func (m *Model) resumeLesson() tea.Cmd {
+	m.scr, m.sel = scrLesson, 0
+	if m.finished != nil {
+		m.scr = scrFinish
+	}
+	return nil
+}
+
 func (m *Model) rows() []row {
 	switch m.scr {
 	case scrPause:
 		return []row{
-			{label: "Continue", do: func() tea.Cmd { m.scr = scrLesson; return nil }},
+			{label: "Continue", do: m.resumeLesson},
 			{label: "Back one step", do: func() tea.Cmd {
-				m.scr = scrLesson
+				m.scr, m.finished = scrLesson, nil
+				m.finishGen++
 				_, _ = m.lessons.Command("back")
 				return nil
 			}},
