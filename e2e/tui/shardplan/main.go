@@ -101,6 +101,10 @@ func main() {
 	if len(names) == 0 {
 		fail(fmt.Errorf("no test names on stdin: run go test -list with TUIOS_E2E set"))
 	}
+	const idleLink = "TestTRPHostLinkStaysUpWhenIdleOverTCP"
+	if os.Getenv("TUIOS_E2E_LONG_WAITS") == "1" && slices.Contains(names, idleLink) {
+		known[idleLink] = max(known[idleLink], 195)
+	}
 	used := *shards
 	if *fill > 0 && *shard > 0 {
 		used = shardsNeeded(names, known, groups, builds, alone, *fill, *shards, *lanes)
