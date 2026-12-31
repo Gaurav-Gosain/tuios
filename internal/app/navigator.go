@@ -772,11 +772,21 @@ func (m *OS) navigatorHasKey(key string) bool {
 }
 
 func (m *OS) navigatorSelectKey(key string) {
+	first := -1
 	for i, r := range m.navigatorRows() {
 		if m.navRowKey(r) == key {
 			m.navigator.list.Cursor = i
 			return
 		}
+		s := &m.navigator.sessions[r.Session]
+		if r.Kind == navRowPane && s.key() == key {
+			if first < 0 || s.Panes[r.Pane].Focused {
+				first = i
+			}
+		}
+	}
+	if first >= 0 {
+		m.navigator.list.Cursor = first
 	}
 }
 
