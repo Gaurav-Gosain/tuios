@@ -639,7 +639,11 @@ func (m *OS) filesRereadDirs(host string, dirs []string) tea.Cmd {
 						s.refreshOnError = true
 						break
 					}
-					cmds = append(cmds, m.filesReadSide(s, filesSideDir(s), ""))
+					pick := ""
+					if s.loading && s.isDir(s.want) {
+						pick = s.pick
+					}
+					cmds = append(cmds, m.filesReadSide(s, filesSideDir(s), pick))
 					break
 				}
 			}
