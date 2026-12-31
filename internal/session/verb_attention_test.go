@@ -270,3 +270,29 @@ func TestListAttentionParentAndRoot(t *testing.T) {
 		}
 	}
 }
+
+func TestHiddenCompletionFollowsWorkspaceMove(t *testing.T) {
+	for _, sleeping := range []bool{true, false} {
+		a, _, clock := lifecycleStore(t)
+		a.noteSessionEvent("work", agentEvent("win", "working", "idle", "", "done", 0, 1))
+		id := openItems(t, a)[0].ID
+		if sleeping {
+			if err := snooze(t, a, id, clock.now().Add(time.Minute).UnixNano()); err != nil {
+				t.Fatal(err)
+			}
+		} else if _, ok := a.dismiss(id); !ok {
+			t.Fatal("Could not dismiss the finished turn")
+		}
+		a.noteSessionEvent("work", SessionEvent{Type: EventWindowMoved, Window: "win", Workspace: 3})
+		if sleeping {
+			clock.add(2 * time.Minute)
+			a.wakeDue()
+		} else if _, err := a.restore(id); err != nil {
+			t.Fatal(err)
+		}
+		rows := openItems(t, a)
+		if len(rows) != 1 || rows[0].Workspace != 3 {
+			t.Fatalf("The finished turn must show workspace 3. Got %v", rows)
+		}
+	}
+}

@@ -961,6 +961,17 @@ func (a *attentionStore) windowWorkspace(sessionName, window string, workspace i
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	for _, it := range a.snoozed {
+		if it.Kind == AttentionFinished && it.Session == sessionName && it.Window == window && it.Workspace != workspace {
+			it.Workspace = workspace
+			a.changedLocked()
+		}
+	}
+	for i := range a.undo {
+		if it := &a.undo[i].item; it.Host == "" && it.Session == sessionName && it.Window == window {
+			it.Workspace = workspace
+		}
+	}
 	for _, id := range a.sortedIDsLocked() {
 		it := a.items[id]
 		if it.Host != "" || it.Session != sessionName || it.Window != window || it.Workspace == workspace {
