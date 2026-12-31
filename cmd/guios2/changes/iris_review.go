@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -154,12 +155,14 @@ type ReviewScreen struct {
 	ShipBusy      *ui.Signal[bool]
 	ShipErr       *ui.Signal[string]
 
-	composing *ui.Signal[*composeTarget]
-	draftText *ui.Signal[string]
-	opts      ReviewOptions
-	ctx       *ui.Context
-	noteSeq   int
-	loadSeq   int
+	composing     *ui.Signal[*composeTarget]
+	draftText     *ui.Signal[string]
+	opts          ReviewOptions
+	ctx           *ui.Context
+	noteSeq       int
+	loadSeq       int
+	indexRevision int
+	stages        *ui.Signal[[]stageEdit]
 
 	hlMu    sync.Mutex
 	hlDiff  *review.Diff
@@ -177,6 +180,7 @@ func NewReviewScreen(opts ReviewOptions) *ReviewScreen {
 	}
 	return &ReviewScreen{
 		Open:          ui.NewSignal(false),
+		stages:        ui.NewSignalFunc([]stageEdit(nil), func(a, b []stageEdit) bool { return false }),
 		Host:          ui.NewSignal(""),
 		Session:       ui.NewSignal(""),
 		Window:        ui.NewSignal(""),
@@ -272,6 +276,10 @@ func (rs *ReviewScreen) LoadTarget(req LoadRequest) {
 	if req.Context <= 0 {
 		req.Context = DefaultContextLines
 	}
+	rs.loadSeq++
+	rs.StagedFiles.Set(map[string]bool{})
+	rs.StagedHunks.Set(map[string]bool{})
+	rs.lastStage.file = ""
 	rs.Host.Set(req.Host)
 	rs.Session.Set(req.Session)
 	rs.Window.Set(req.Window)
@@ -285,7 +293,6 @@ func (rs *ReviewScreen) LoadTarget(req LoadRequest) {
 		rs.Loading.Set(false)
 		return
 	}
-	rs.loadSeq++
 	seq := rs.loadSeq
 	rs.Loading.Set(true)
 	rs.ErrText.Set("")
@@ -315,24 +322,6 @@ func (rs *ReviewScreen) LoadTarget(req LoadRequest) {
 			rs.SetDiff(d)
 		}
 		rs.post(apply)
-	}()
-}
-
-func (rs *ReviewScreen) refreshIndex() {
-	if rs.opts.OnReadIndex == nil {
-		return
-	}
-	host, sess, win := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek()
-	if sess == "" {
-		return
-	}
-	fn := rs.opts.OnReadIndex
-	go func() {
-		idx, err := fn(context.Background(), host, sess, win)
-		if err != nil {
-			return
-		}
-		rs.post(func() { rs.Index.Set(idx) })
 	}()
 }
 
@@ -1171,6 +1160,9 @@ func (rs *ReviewScreen) rightColumn() {
 }
 
 func (rs *ReviewScreen) fileMark(filePath string) review.HunkStage {
+	if mark := rs.previewMark(filePath, ""); mark != 0 {
+		return mark
+	}
 	if idx := rs.Index.Get(); idx != nil {
 		if d := rs.Diff.Get(); d != nil {
 			if f := d.FileByPath(filePath); f != nil {
@@ -1193,6 +1185,9 @@ func (rs *ReviewScreen) fileMark(filePath string) review.HunkStage {
 }
 
 func (rs *ReviewScreen) hunkMark(filePath, header string) review.HunkStage {
+	if mark := rs.previewMark(filePath, header); mark != 0 {
+		return mark
+	}
 	if idx := rs.Index.Get(); idx != nil {
 		if d := rs.Diff.Get(); d != nil {
 			if f := d.FileByPath(filePath); f != nil {
@@ -1296,87 +1291,146 @@ func (rs *ReviewScreen) detailHeader(f review.File) {
 	})
 }
 
-func (rs *ReviewScreen) toggleStageFile(filePath string) {
-	if rs.opts.OnStageFile == nil {
+type stageEdit struct {
+	file, header string
+	unstage      bool
+	seq          int
+	run          func() error
+}
+
+func (rs *ReviewScreen) previewMark(file, header string) review.HunkStage {
+	edits := rs.stages.Get()
+	for i := len(edits) - 1; i >= 0; i-- {
+		e := edits[i]
+		if e.seq == rs.loadSeq && e.file == file && (e.header == "" || e.header == header) {
+			if e.unstage {
+				return review.InWork
+			}
+			return review.InIndex
+		}
+	}
+	if rs.Index.Get() != nil {
+		if header != "" {
+			if mark, ok := rs.StagedHunks.Get()[file+"\x00"+header]; ok {
+				return stageMark(mark)
+			}
+		}
+		if mark, ok := rs.StagedFiles.Get()[file]; ok {
+			return stageMark(mark)
+		}
+	}
+	return 0
+}
+
+func stageMark(staged bool) review.HunkStage {
+	if staged {
+		return review.InIndex
+	}
+	return review.InWork
+}
+
+func (rs *ReviewScreen) refreshStageIndex() {
+	read := rs.opts.OnReadIndex
+	host, sess, win := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek()
+	if read == nil || sess == "" {
 		return
 	}
-	unstage := rs.fileMark(filePath) == review.InIndex
-	host, sess, win := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek()
-	fn := rs.opts.OnStageFile
-	c := rs.ctx
-	done := func(err error) {
-		if err != nil {
-			rs.StatusErr.Set(true)
-			rs.StatusText.Set(err.Error())
-			if rs.opts.Notify != nil {
-				rs.opts.Notify(err.Error())
-			}
+	rs.indexRevision++
+	revision, seq := rs.indexRevision, rs.loadSeq
+	go func() {
+		idx, err := read(context.Background(), host, sess, win)
+		if err != nil || idx == nil {
 			return
 		}
-		m := map[string]bool{}
-		for k, v := range rs.StagedFiles.Peek() {
-			m[k] = v
-		}
-		m[filePath] = !unstage
-		rs.StagedFiles.Set(m)
-		rs.lastStage.file, rs.lastStage.hunk, rs.lastStage.unstage = filePath, "", unstage
-		rs.StatusErr.Set(false)
-		if unstage {
-			rs.StatusText.Set("Unstaged " + path.Base(filePath) + ".")
-		} else {
-			rs.StatusText.Set("Staged " + path.Base(filePath) + ".")
-		}
-		rs.refreshIndex()
-	}
-	if c == nil {
-		done(fn(host, sess, win, filePath, unstage))
-		return
-	}
-	go func() {
-		err := fn(host, sess, win, filePath, unstage)
-		c.Post(func() { done(err) })
+		rs.post(func() {
+			if rs.loadSeq != seq || revision != rs.indexRevision {
+				return
+			}
+			rs.Index.Set(idx)
+			rs.StagedFiles.Set(map[string]bool{})
+			rs.StagedHunks.Set(map[string]bool{})
+		})
 	}()
 }
 
-func (rs *ReviewScreen) toggleStageHunk(filePath, header string, unstage bool) {
-	if rs.opts.OnStageHunk == nil {
+func (rs *ReviewScreen) toggleStageFile(file string) {
+	rs.enqueueStage(file, "", rs.fileMark(file) == review.InIndex)
+}
+
+func (rs *ReviewScreen) toggleStageHunk(file, header string, unstage bool) {
+	rs.enqueueStage(file, header, unstage)
+}
+
+func (rs *ReviewScreen) enqueueStage(file, header string, unstage bool) {
+	o := rs.opts
+	if header == "" && o.OnStageFile == nil || header != "" && o.OnStageHunk == nil {
 		return
 	}
-	hkey := filePath + "\x00" + header
-	host, sess, win, ctxLines := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek(), rs.ContextLines.Peek()
-	fn := rs.opts.OnStageHunk
-	c := rs.ctx
-	done := func(err error) {
-		if err != nil {
-			rs.StatusErr.Set(true)
-			rs.StatusText.Set(err.Error())
-			if rs.opts.Notify != nil {
-				rs.opts.Notify(err.Error())
-			}
-			return
+	host, sess, win, lines := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek(), rs.ContextLines.Peek()
+	edit := stageEdit{file: file, header: header, unstage: unstage, seq: rs.loadSeq}
+	edit.run = func() error {
+		if header == "" {
+			return o.OnStageFile(host, sess, win, file, unstage)
 		}
-		m := map[string]bool{}
-		for k, v := range rs.StagedHunks.Peek() {
-			m[k] = v
-		}
-		m[hkey] = !unstage
-		rs.StagedHunks.Set(m)
-		rs.lastStage.file, rs.lastStage.hunk, rs.lastStage.unstage = filePath, header, unstage
-		rs.StatusErr.Set(false)
-		if unstage {
-			rs.StatusText.Set("Unstaged hunk.")
-		} else {
-			rs.StatusText.Set("Staged hunk.")
-		}
-		rs.refreshIndex()
+		return o.OnStageHunk(host, sess, win, file, header, lines, unstage)
 	}
-	if c == nil {
-		done(fn(host, sess, win, filePath, header, ctxLines, unstage))
+	edits := append(rs.stages.Peek(), edit)
+	rs.stages.Set(edits)
+	if len(edits) == 1 {
+		rs.runStage()
+	}
+}
+
+func (rs *ReviewScreen) runStage() {
+	e := rs.stages.Peek()[0]
+	finish := func(err error) {
+		remaining := slices.Delete(rs.stages.Peek(), 0, 1)
+		rs.stages.Set(remaining)
+		if err != nil && rs.opts.Notify != nil {
+			rs.opts.Notify(err.Error())
+		}
+		if rs.loadSeq == e.seq {
+			rs.StatusErr.Set(err != nil)
+			if err != nil {
+				rs.StatusText.Set(err.Error())
+			} else {
+				target := path.Base(e.file)
+				signal, key := rs.StagedFiles, e.file
+				if e.header != "" {
+					signal, key, target = rs.StagedHunks, key+"\x00"+e.header, "hunk"
+				}
+				m := maps.Clone(signal.Peek())
+				m[key] = !e.unstage
+				signal.Set(m)
+				if e.header == "" && len(rs.StagedHunks.Peek()) != 0 {
+					hunks := maps.Clone(rs.StagedHunks.Peek())
+					maps.DeleteFunc(hunks, func(key string, _ bool) bool { return strings.HasPrefix(key, e.file+"\x00") })
+					rs.StagedHunks.Set(hunks)
+				}
+				rs.refreshStageIndex()
+				rs.lastStage.file, rs.lastStage.hunk, rs.lastStage.unstage = e.file, e.header, e.unstage
+				verb := "Staged "
+				if e.unstage {
+					verb = "Unstaged "
+				}
+				rs.StatusText.Set(verb + target + ".")
+			}
+		}
+		if len(remaining) > 0 {
+			rs.runStage()
+		}
+	}
+	post := rs.opts.Post
+	if post == nil && rs.ctx != nil {
+		post = rs.ctx.Post
+	}
+	if post == nil {
+		finish(e.run())
 		return
 	}
 	go func() {
-		err := fn(host, sess, win, filePath, header, ctxLines, unstage)
-		c.Post(func() { done(err) })
+		err := e.run()
+		post(func() { finish(err) })
 	}()
 }
 
