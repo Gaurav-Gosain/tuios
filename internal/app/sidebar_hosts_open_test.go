@@ -129,7 +129,7 @@ func TestLateAttachKeepsKeysForTheNextSession(t *testing.T) {
 	m.switchFrames.keys = append(m.switchFrames.keys, key)
 	m.Update(SessionCreatedMsg{OpenGen: 1, Host: "build", Switched: true})
 	m.endSwitch(true)
-	if m.takeSwitchKeys() == nil {
+	if len(m.switchFrames.keys) != 1 {
 		t.Fatal("The earlier attach discarded the key for the second session.")
 	}
 }
