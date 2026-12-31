@@ -53,13 +53,18 @@ func socketPeerPID(conn net.Conn) int {
 	if err != nil {
 		return 0
 	}
-	var pid uint32
+	var pid, n uint32
 	_ = raw.Control(func(fd uintptr) {
-		var n uint32
-		size := uint32(unsafe.Sizeof(pid))
-		if err := windows.WSAIoctl(windows.Handle(fd), sioAFUnixGetPeerPID, nil, 0, (*byte)(unsafe.Pointer(&pid)), size, &n, nil, 0); err != nil || n != size {
+		if err := windows.WSAIoctl(windows.Handle(fd), sioAFUnixGetPeerPID, nil, 0, (*byte)(unsafe.Pointer(&pid)), uint32(unsafe.Sizeof(pid)), &n, nil, 0); err != nil {
 			pid = 0
 		}
 	})
+	return returnedPeerPID(pid, n)
+}
+
+func returnedPeerPID(pid, n uint32) int {
+	if n != 0 && n != uint32(unsafe.Sizeof(pid)) {
+		return 0
+	}
 	return int(pid)
 }
