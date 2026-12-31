@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"tuios.dev/tml/edit"
 	"tuios.dev/ui/cli/editor"
 )
 
@@ -96,6 +97,12 @@ func (a *appFile) useOther(_ string, src []byte) ([]byte, string, error) {
 	other, err := readTML(a.path, nil)
 	if err != nil {
 		return nil, "", a.wayOut(err, src)
+	}
+	if _, err := edit.Open(other); err != nil {
+		return nil, "", &editor.SaveError{
+			Words: "Toffee cannot open the other version. Fix the file or choose Keep mine.",
+			Fixes: []editor.Fix{{Name: "Keep mine", Do: a.keepMine}, {Name: "Use the other", Do: a.useOther}},
+		}
 	}
 	a.last = other
 	a.may.own(isMine(a.path, other))
