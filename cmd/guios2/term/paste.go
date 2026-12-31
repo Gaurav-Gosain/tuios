@@ -42,12 +42,8 @@ func (p *Pane) PasteImage() bool {
 		return false
 	}
 	d := p.ctx.Clipboard().Data()
-	if text, _ := d.Read(transfer.Text); len(text) > 0 && !slices.ContainsFunc(d.Formats(), func(f transfer.Format) bool {
-		return strings.HasPrefix(string(f), "image/")
-	}) {
-		return false
-	}
-	return p.pasteImage(d)
+	_, hasImage := imageToPaste(d)
+	return p.pasteImage(d, hasImage)
 }
 
 func (p *Pane) rejectDrop(paths []string) bool {
@@ -61,7 +57,7 @@ func (p *Pane) rejectDrop(paths []string) bool {
 	return false
 }
 
-func (p *Pane) pasteImage(d transfer.Data) bool {
+func (p *Pane) pasteImage(d transfer.Data, preferImage bool) bool {
 	t := p.term.Peek()
 	if t == nil {
 		return false
@@ -70,10 +66,10 @@ func (p *Pane) pasteImage(d transfer.Data) bool {
 		p.notify(locales.ToastPasteClipboardUnreadable())
 		return true
 	}
-	if text, _ := d.Read(transfer.Text); len(text) > 0 {
+	if text, _ := d.Read(transfer.Text); !preferImage && len(text) > 0 {
 		return false
 	}
-	if files, _ := d.Files(); len(files) > 0 {
+	if files, _ := d.Files(); !preferImage && len(files) > 0 {
 		quoted := make([]string, len(files))
 		for i, f := range files {
 			text, refusal := pastequote.Path(p.dialect(), f)

@@ -329,7 +329,7 @@ func (p *Pane) onText(text string) bool {
 }
 
 func (p *Pane) onPaste(d transfer.Data) bool {
-	if p.woke() || p.pasteImage(d) {
+	if p.woke() || p.pasteImage(d, false) {
 		return true
 	}
 	if p.group != nil {
