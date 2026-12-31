@@ -282,6 +282,37 @@ func start(shared *incoming, first *touches) {
 		hooks.Shoot = media.Shoot
 	}
 	hooks.Working = func(words string) func() { return mygo.Power.KeepRunning(words) }
+	if hooks.Speech != nil {
+		hooks.Speech.ProjectNames = func(machine, dir string) []string {
+			var names []string
+			var result struct {
+				Worktrees []struct {
+					Branch string
+					Gone   bool
+				}
+			}
+			if b.Call(machine, "list-worktrees", nil, &result) == nil {
+				for _, w := range result.Worktrees {
+					if !w.Gone {
+						names = append(names, w.Branch)
+					}
+					if len(names) >= 32 {
+						break
+					}
+				}
+			}
+			if dir != "" && hooks.Files != nil {
+				if page, err := hooks.Files.Open(machine, dir, 0, false); err == nil {
+					for _, file := range page.Entries {
+						if !file.Folder() {
+							names = append(names, file.Name)
+						}
+					}
+				}
+			}
+			return names
+		}
+	}
 	app = phone.New(b, hooks, set)
 	if store != nil {
 		shared.ready(fileDevice{Store: store, private: dir}, app.Incoming, app.IncomingText)
