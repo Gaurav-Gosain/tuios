@@ -6,7 +6,7 @@ require (
 	golang.org/x/image v0.45.0
 	golang.org/x/sys v0.47.0
 	golang.org/x/term v0.45.0
-	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81
+	tuios.dev/plot v0.2.3-0.20261231142147-b64720295c1a
 )
 
 require (

@@ -74,7 +74,7 @@ require (
 	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 // indirect
 	tuios.dev/harness v0.0.0-20261231140216-a300dcce1e41 // indirect
 	tuios.dev/loom v0.2.3-0.20261231131338-2321dc2e4bc9 // indirect
-	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81 // indirect
+	tuios.dev/plot v0.2.3-0.20261231142147-b64720295c1a // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de // indirect
 	tuios.dev/sketch v0.4.1-0.20261231123644-5890ac8cb3b8 // indirect
