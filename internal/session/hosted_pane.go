@@ -74,10 +74,6 @@ type lockedInput struct {
 	conn net.Conn
 }
 
-// Count only bytes accepted from the owner, excluding local terminal replies.
-// beginAttach replaces the connection under connMu. A buffered read from the
-// previous owner must not change the count or reach the pane after that cut.
-// Never hold connMu across a potentially blocking PTY write.
 func (w lockedInput) Write(p []byte) (int, error) {
 	w.hp.inMu.Lock()
 	defer w.hp.inMu.Unlock()

@@ -70,9 +70,6 @@ type remotePane struct {
 	refusedClients map[string]bool
 }
 
-// Each connection owns one input counter. The queue, a failed write and the
-// resume reply can all report the same loss. Keep their shared record under
-// remotePane.mu until the last write on the old connection returns.
 type remoteInput struct {
 	end  uint64
 	lost bool
