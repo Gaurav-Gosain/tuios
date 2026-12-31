@@ -732,7 +732,7 @@ func (a *App) noteSheet(st *reviewState) {
 		if !st.writes.Get() {
 			return "Note"
 		}
-		return noteWords(at().Note)
+		return a.editorTitle(at().Note)
 	}, 0.9, func() (func(), func()) {
 		id := st.note
 		return func() { a.noteEditor(st, id) }, func() {}
@@ -789,13 +789,20 @@ func noteRoom(buttons func() float32, title func() string) noteSpace {
 	})}
 }
 
+func (a *App) editorTitle(n review.Note) string {
+	if a.scale() >= hugeText && a.width() < 480 && n.Side != review.SideOld {
+		return "Line " + itoa(n.Line)
+	}
+	return noteWords(n)
+}
+
 func (a *App) noteEditor(st *reviewState, id string) {
 	d := a.draft(draftNote + id)
 	buttons := ui.NewSignal(float32(0))
 	room := noteRoom(buttons.Get, func() string {
 		a.on()
 		n, _ := a.reviewNoteAt(st, id)
-		return noteWords(n.Note)
+		return a.editorTitle(n.Note)
 	})
 	type spot struct {
 		line, at int
@@ -888,7 +895,7 @@ func (a *App) noteEditor(st *reviewState, id string) {
 			return "This note is too long. Remove " + count(max(1, size()-review.TextMax), "character") + "."
 		}, font.Small, tone.Err)
 	})
-	foot := row(s.Gap(10), s.NoShrink(true), s.Justify(s.End), s.Wrap(func() bool { return a.scale() >= hugeText }))
+	foot := row(s.Gap(10), s.NoShrink(true), s.Justify(s.End), s.Wrap(func() bool { return a.scale() > 1.1 }))
 	tall := foot.Size()
 	ui.Watch(func() float32 { return tall.Get().Height }, func(h, _ float32) { buttons.Set(h) })
 	foot.Children(func() {
@@ -901,7 +908,7 @@ func (a *App) noteEditor(st *reviewState, id string) {
 		single := func() bool {
 			a.on()
 			have := a.notes[reviewKey(st.r)]
-			return len(have.Notes) == 1 && have.Notes[0].ID == id && have.Notes[0].Editing && have.Sending == "" && a.scale() <= 1.1 && a.width() >= 380
+			return len(have.Notes) == 1 && have.Notes[0].ID == id && have.Notes[0].Editing && have.Sending == "" && a.width() >= 360
 		}
 		compact := s.When(single, s.PaddingX(10))
 		empty := func() bool { n := size(); return n == 0 || n > review.TextMax }
@@ -920,11 +927,16 @@ func (a *App) noteEditor(st *reviewState, id string) {
 		}).Style(compact)
 		button("Save note", lookMain, save).Style(compact).KeepFocus().Disabled(empty)
 		ui.Show(single, func() {
-			button("Send note", lookPlain, func() {
+			send := func() {
 				if ui.Untrack(single) && a.saveNote(st, id) {
 					a.sendNotes(st)
 				}
-			}).Style(s.PaddingX(10)).KeepFocus().Disabled(empty)
+			}
+			ui.Show(func() bool { return a.scale() > 1.1 || a.width() < 380 }, func() {
+				iconButton("arrow-up", "Send note", send).Style(s.Background(tone.Fill)).KeepFocus().Disabled(empty)
+			}, func() {
+				button("Send note", lookPlain, send).Style(s.PaddingX(10)).KeepFocus().Disabled(empty)
+			})
 		})
 	})
 }
