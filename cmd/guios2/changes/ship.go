@@ -162,15 +162,27 @@ func (rs *ReviewScreen) runCommit() {
 			Context: rs.ContextLines.Peek(),
 		})
 	}
-	if c == nil {
-		res, err := fn(host, sess, win, msg)
-		apply(res, err)
+	run := func(stageErr error) {
+		if stageErr != nil {
+			rs.ShipBusy.Set(false)
+			rs.ShipErr.Set("Nothing was committed, because a change was not staged: " + stageErr.Error())
+			return
+		}
+		if c == nil {
+			res, err := fn(host, sess, win, msg)
+			apply(res, err)
+			return
+		}
+		go func() {
+			res, err := fn(host, sess, win, msg)
+			c.Post(func() { apply(res, err) })
+		}()
+	}
+	if len(rs.stages.Peek()) > 0 {
+		rs.afterStages = run
 		return
 	}
-	go func() {
-		res, err := fn(host, sess, win, msg)
-		c.Post(func() { apply(res, err) })
-	}()
+	run(nil)
 }
 
 func (rs *ReviewScreen) runPush() {

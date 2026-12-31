@@ -264,7 +264,7 @@ func TestStage3HunkStageAndUnstageRealDaemon(t *testing.T) {
 		t.Fatalf("click Stage hunk: %v", err)
 	}
 	stageWaitUntil(t, tt, 6*time.Second, "hunk 1 staged in real index", func() bool {
-		return tt.HasText("Unstage hunk") && tt.HasText("Staged")
+		return tt.HasText("Unstage hunk") && tt.HasText("Staged hunk.")
 	})
 	saveStagePNG(t, outDir, "hunk-staged-dark.png", tt)
 

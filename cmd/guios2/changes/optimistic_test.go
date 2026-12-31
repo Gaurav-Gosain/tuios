@@ -3,6 +3,7 @@ package changes
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/review"
@@ -82,5 +83,36 @@ func TestIndexArrivesOutOfOrder(t *testing.T) {
 	stale()
 	if rs.Index.Peek() != fresh {
 		t.Fatal("old index overwrote the new one")
+	}
+}
+
+// TestCommitWaitsForTheStageQueue presses Commit while a file is on its way to
+// the index. The commit runs after it, and not at all when the file failed.
+func TestCommitWaitsForTheStageQueue(t *testing.T) {
+	for _, fail := range []error{nil, errors.New("locked")} {
+		post := make(chan func(), 2)
+		var order []string
+		rs := NewReviewScreen(ReviewOptions{
+			Post:        func(fn func()) { post <- fn },
+			OnStageFile: func(_, _, _, file string, _ bool) error { return fail },
+			OnShipCommit: func(_, _, _, _ string) (ShipResult, error) {
+				order = append(order, "commit")
+				return ShipResult{Text: "Committed."}, nil
+			},
+		})
+		rs.SetDiff(sampleReviewDiff())
+		rs.ShipCommitMsg.Set("message")
+		rs.toggleStageFile(rs.Diff.Peek().Files[0].Path)
+		rs.runCommit()
+		if len(order) != 0 || !rs.ShipBusy.Peek() {
+			t.Fatalf("the commit did not wait: %v", order)
+		}
+		(<-post)()
+		if fail == nil && (len(order) != 1 || rs.ShipErr.Peek() != "") {
+			t.Fatalf("after the stage: calls %v, error %q", order, rs.ShipErr.Peek())
+		}
+		if fail != nil && (len(order) != 0 || !strings.Contains(rs.ShipErr.Peek(), "locked") || rs.ShipBusy.Peek()) {
+			t.Fatalf("after the failed stage: calls %v, error %q", order, rs.ShipErr.Peek())
+		}
 	}
 }

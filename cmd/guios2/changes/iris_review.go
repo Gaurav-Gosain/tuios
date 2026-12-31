@@ -1,6 +1,7 @@
 package changes
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -163,6 +164,8 @@ type ReviewScreen struct {
 	loadSeq       int
 	indexRevision int
 	stages        *ui.Signal[[]stageEdit]
+	stageErr      error
+	afterStages   func(error)
 
 	hlMu    sync.Mutex
 	hlDiff  *review.Diff
@@ -1374,6 +1377,9 @@ func (rs *ReviewScreen) enqueueStage(file, header string, unstage bool) {
 		}
 		return o.OnStageHunk(host, sess, win, file, header, lines, unstage)
 	}
+	if len(rs.stages.Peek()) == 0 {
+		rs.stageErr = nil
+	}
 	edits := append(rs.stages.Peek(), edit)
 	rs.stages.Set(edits)
 	if len(edits) == 1 {
@@ -1389,6 +1395,7 @@ func (rs *ReviewScreen) runStage() {
 		if err != nil && rs.opts.Notify != nil {
 			rs.opts.Notify(err.Error())
 		}
+		rs.stageErr = cmp.Or(rs.stageErr, err)
 		if rs.loadSeq == e.seq {
 			rs.StatusErr.Set(err != nil)
 			if err != nil {
@@ -1418,6 +1425,9 @@ func (rs *ReviewScreen) runStage() {
 		}
 		if len(remaining) > 0 {
 			rs.runStage()
+		} else if next := rs.afterStages; next != nil {
+			rs.afterStages = nil
+			next(rs.stageErr)
 		}
 	}
 	post := rs.opts.Post

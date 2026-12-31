@@ -337,7 +337,7 @@ func TestAppWiringReviewLocalRemoteAndSendNoteToAgent(t *testing.T) {
 		t.Fatalf("click Stage file: %v", err)
 	}
 	stageWaitUntil(t, tt, 6*time.Second, "Stage file confirmed via daemon review-stage", func() bool {
-		return tt.HasText("Staged")
+		return tt.HasText("Staged " + filepath.Base(a.reviewScreen.SelectedFile.Peek()) + ".")
 	})
 	stagedPath := a.reviewScreen.SelectedFile.Peek()
 	out, err := exec.Command("git", "-C", rillDir, "diff", "--cached", "--name-only").CombinedOutput()
@@ -625,7 +625,7 @@ func TestAppWiringStageHunkTwoHunksRealDaemon(t *testing.T) {
 		t.Fatalf("click Stage hunk: %v", err)
 	}
 	stageWaitUntil(t, tt, 6*time.Second, "first hunk staged through real daemon", func() bool {
-		return tt.HasText("Unstage hunk")
+		return tt.HasText("Unstage hunk") && tt.HasText("Staged hunk.")
 	})
 
 	cachedDiff, err := exec.Command("git", "-C", rillDir, "diff", "--cached", "--", "internal/tiles/multi.go").CombinedOutput()
