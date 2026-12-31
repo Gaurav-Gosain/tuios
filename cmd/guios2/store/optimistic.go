@@ -90,6 +90,7 @@ func (st *Store) preview(s *Session, op *change) {
 		}
 		if op.method == "focus" {
 			s.Focus.Set(p.Pane)
+			s.Arrange.Set(raised(s.Arrange.Peek(), p.Pane))
 			st.zoomFollows(s, p.Pane)
 			return
 		}
@@ -99,6 +100,12 @@ func (st *Store) preview(s *Session, op *change) {
 			s.Zoomed.Set(p.Pane)
 		}
 	case proto.ArrangeParams:
+		if p.Op == "rect" || p.Op == "snap" {
+			if next := placed(s.Arrange.Peek(), p.Pane, p, s.LayoutMode.Peek() == modeFloating); next != nil {
+				s.Arrange.Set(next)
+			}
+			return
+		}
 		tree := s.Layout.Peek()
 		if tree == nil {
 			return

@@ -15,10 +15,13 @@ const (
 
 // Fit keeps the split tree whenever the smallest tile can show three rows.
 // A crowded tree gets a temporary grid. Its page follows keyboard focus.
+// The panes that float stay where they are, over the grid.
 func Fit(in Input, r Result, line float32) Result {
 	if in.Arrange != nil && (r.Strip != nil || r.Floats == len(r.Order)) {
 		return r
 	}
+	over := r.Order[len(r.Order)-r.Floats:]
+	in.Panes = slices.DeleteFunc(slices.Clone(in.Panes), func(id string) bool { return slices.Contains(over, id) })
 	if in.Zoomed != "" || len(in.Panes) < 2 || in.W <= 0 || in.H <= 0 {
 		return r
 	}
@@ -29,7 +32,10 @@ func Fit(in Input, r Result, line float32) Result {
 	}
 	const minW = 156
 	crowded := false
-	for _, b := range r.Rects {
+	for id, b := range r.Rects {
+		if slices.Contains(over, id) {
+			continue
+		}
 		if b.H < minH || b.W < minW {
 			crowded = true
 			break
@@ -77,5 +83,9 @@ func Fit(in Input, r Result, line float32) Result {
 		dx := w / float32(min(cols, count-row*cols))
 		out.Rects[id] = Rect{X: in.Outer + float32(i%cols)*dx, Y: in.Outer + float32(row)*dy, W: dx - g, H: dy - g}
 	}
+	for _, id := range over {
+		out.Rects[id] = r.Rects[id]
+	}
+	out.Order, out.Floats = append(out.Order, over...), len(over)
 	return out
 }

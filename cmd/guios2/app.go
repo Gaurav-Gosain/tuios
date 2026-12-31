@@ -356,6 +356,10 @@ func newApp(opts appOptions) *app {
 	a.sh = shell.New(a.st, shell.Options{
 		LineHeight: func() float32 { set := pr.Settings.Get(); return set.FontSize * set.LineHeight },
 		CellWidth:  func() float32 { return pr.Settings.Get().FontSize * 0.6 },
+		Glance:     func(host, id string, size func() ui.Size) { a.panes.Glance(host, id, size) },
+		CursorLine: func(id string) (int, int, bool) { return a.panes.CursorLine(id) },
+		Unwatch:    func() { a.panes.Unwatch() },
+		PiP:        func() config.PiPConfig { return a.cfg.PiP },
 		Sidebar:    a.sb.View,
 		Empty:      func() { a.ch.start.Screen() },
 		RetryConnect: func() {

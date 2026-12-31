@@ -277,11 +277,19 @@ func (st *Store) ResizePane(session, pane, dir string) {
 	if s == nil || pane == "" {
 		return
 	}
+	wantRow := dir == "left" || dir == "right"
+	if m := s.LayoutMode.Peek(); m != "bsp" && m != "" || st.Floating(session, pane) {
+		by := 2
+		if dir == "left" || dir == "up" {
+			by = -by
+		}
+		st.GrowPane(session, pane, wantRow, by)
+		return
+	}
 	l := s.Layout.Peek()
 	if l == nil {
 		return
 	}
-	wantRow := dir == "left" || dir == "right"
 	split := findEnclosingSplit(l, pane, wantRow)
 	if split == nil || split.A == nil || split.B == nil {
 		return
@@ -311,28 +319,6 @@ func (st *Store) ResizePane(session, pane, dir string) {
 	}
 	next := layout.Ratio(split.Ratio + float64(step)*share/float64(size))
 	st.Arrange(proto.ArrangeParams{Session: session, Op: "split.ratio", Pane: pa[0], Target: pb[0], Ratio: next})
-}
-
-// ResizePaneHalf resets the enclosing split along wantRow (true for width,
-// false for height) to 50%.
-func (st *Store) ResizePaneHalf(session, pane string, wantRow bool) {
-	s := st.sessions[session]
-	if s == nil || pane == "" {
-		return
-	}
-	l := s.Layout.Peek()
-	if l == nil {
-		return
-	}
-	split := findEnclosingSplit(l, pane, wantRow)
-	if split == nil || split.A == nil || split.B == nil {
-		return
-	}
-	pa, pb := split.A.Panes(), split.B.Panes()
-	if len(pa) == 0 || len(pb) == 0 {
-		return
-	}
-	st.Arrange(proto.ArrangeParams{Session: session, Op: "split.ratio", Pane: pa[0], Target: pb[0], Ratio: 0.5})
 }
 
 func findEnclosingSplit(l *proto.Layout, pane string, wantRow bool) *proto.Layout {

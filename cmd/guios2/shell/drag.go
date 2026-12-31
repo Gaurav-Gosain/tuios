@@ -10,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	cells "github.com/Gaurav-Gosain/tuios/internal/layout"
 )
 
 type columnDrag struct {
@@ -82,6 +83,10 @@ func (t *strip) title(id string, e ui.PointerEvent) {
 
 func (t *strip) pickUp(id string) bool {
 	r, d := t.res.Peek(), &t.drag
+	if t.floats(id) {
+		d.on = t.take(id, false)
+		return d.on
+	}
 	i := slices.Index(r.Order, id)
 	if i < 0 || i >= len(r.Order)-r.Floats {
 		return false
@@ -106,6 +111,10 @@ func (t *strip) pickUp(id string) bool {
 
 func (t *strip) carry() {
 	r, d := t.res.Peek(), &t.drag
+	if t.float.id.Peek() != "" {
+		t.moveFloat()
+		return
+	}
 	moved := float32(0)
 	if r.Strip != nil {
 		moved = t.pos.Peek() - d.scroll
@@ -126,10 +135,38 @@ func (t *strip) carry() {
 			b := r.Rects[id]
 			if id != d.id && p.X >= b.X && p.X < b.X+b.W && p.Y >= b.Y && p.Y < b.Y+b.H {
 				d.target, mark = id, b
+				d.side, mark = t.beside(id, p, b)
 			}
 		}
 	}
 	d.mark.Set(mark)
+}
+
+func (t *strip) beside(target string, p ui.Point, box layout.Rect) (string, layout.Rect) {
+	tree := t.sess.Layout.Peek()
+	g, ok := t.grid()
+	if tree == nil || !ok || t.sess.LayoutMode.Peek() == "master-stack" {
+		return "", box
+	}
+	x, y := g.cell(p)
+	left, top := g.cell(ui.Point{X: box.X, Y: box.Y})
+	right, bottom := g.cell(ui.Point{X: box.X + box.W, Y: box.Y + box.H})
+	side := ""
+	switch cells.DropEdge(cells.Rect{X: left, Y: top, W: right - left + 1, H: bottom - top + 1}, x, y, 0, 0.5) {
+	case cells.PreselectionLeft:
+		side = "left"
+	case cells.PreselectionRight:
+		side = "right"
+	case cells.PreselectionUp:
+		side = "up"
+	case cells.PreselectionDown:
+		side = "down"
+	default:
+		return "", box
+	}
+	size := t.size()
+	r := layout.Compute(layout.Input{Tree: tree.Move(t.drag.id, target, side), Panes: t.sess.Panes.Peek(), W: size.Width, H: size.Height, Gap: theme.PaneGap})
+	return side, r.Rects[t.drag.id]
 }
 
 func (t *strip) landing(r layout.Result, x float32) layout.Rect {
@@ -210,7 +247,15 @@ func (t *strip) edgeScroll(f ui.Frame) bool {
 
 func (t *strip) drop() {
 	d := &t.drag
+	if t.float.id.Peek() != "" {
+		t.dropFloat()
+		return
+	}
 	if d.target == "" {
+		return
+	}
+	if d.side != "" && t.res.Peek().Strip == nil {
+		t.st.Arrange(proto.ArrangeParams{Session: t.sess.ID, Op: "move", Pane: d.id, Target: d.target, Mode: d.side})
 		return
 	}
 	if d.side == "" {
@@ -228,6 +273,11 @@ func (t *strip) letGo() {
 		d.loop.Stop()
 	}
 	d.mark.Set(layout.Rect{})
+	if t.float.id.Peek() != "" {
+		t.release()
+		d.id, d.on = "", false
+		return
+	}
 	if d.on && !d.placed.Peek() {
 		d.shift.Set(nil)
 		t.fly()
@@ -290,7 +340,7 @@ func (t *strip) marker() {
 			if column() {
 				return 0
 			}
-			return 900
+			return markerLayer
 		}),
 		s.Left(func() float32 { return box.Get().X }), s.Top(func() float32 { return box.Get().Y }),
 		s.Width(func() float32 { return box.Get().W }), s.Height(func() float32 { return box.Get().H }),

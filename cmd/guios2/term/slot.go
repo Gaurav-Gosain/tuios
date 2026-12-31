@@ -2,6 +2,7 @@ package term
 
 import (
 	"maps"
+	"sync/atomic"
 
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -22,6 +23,10 @@ type Panes struct {
 
 	multi *ui.Signal[map[string]string]
 
+	moved   *ui.Signal[int]
+	watched atomic.Pointer[string]
+	moving  atomic.Bool
+
 	light, dark *terminal.Theme
 
 	// Hooks are what the panes ask of the app. Set them before a pane
@@ -40,7 +45,7 @@ type Panes struct {
 // NewPanes returns the panes of the daemon dial names. keys sees the keys
 // typed in each, and may be nil.
 func NewPanes(dial client.Dialer, set settings.Settings, keys Keys) *Panes {
-	return &Panes{dial: dial, set: set, keys: keys, m: map[string]*Pane{},
+	return &Panes{dial: dial, set: set, keys: keys, m: map[string]*Pane{}, moved: ui.NewSignal(0),
 		multi: ui.NewSignalFunc[map[string]string](nil, maps.Equal)}
 }
 

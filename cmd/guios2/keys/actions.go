@@ -37,7 +37,12 @@ var MainActions = map[string]bool{
 	"scroll_focus_left": true, "scroll_focus_right": true, "scroll_move_left": true, "scroll_move_right": true,
 	"scroll_cycle_width": true, "scroll_maximize": true, "scroll_consume": true, "scroll_expel": true,
 
-	"resize_width_50": true, "resize_height_50": true,
+	"nudge_window_left": true, "nudge_window_right": true, "nudge_window_up": true, "nudge_window_down": true,
+	"resize_master_grow": true, "resize_master_shrink": true, "resize_height_grow": true, "resize_height_shrink": true,
+	"resize_pane_left_5": true, "resize_pane_right_5": true, "resize_pane_up_5": true, "resize_pane_down_5": true,
+	"resize_pane_left_20": true, "resize_pane_right_20": true, "resize_pane_up_20": true, "resize_pane_down_20": true,
+	"resize_width_50": true, "resize_width_60": true, "resize_width_70": true, "resize_width_80": true, "resize_width_90": true,
+	"resize_height_50": true, "resize_height_60": true, "resize_height_70": true, "resize_height_80": true, "resize_height_90": true,
 	"close_workspace": true, "last_workspace": true,
 }
 

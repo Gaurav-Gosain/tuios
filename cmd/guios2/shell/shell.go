@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/commands"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
@@ -38,6 +39,15 @@ type Options struct {
 	// StageActions adds quick split, equalize and new-pane actions in the
 	// right side of the top bar when a session is selected.
 	StageActions bool
+	// Glance shows the end of a pane of a machine, live and read-only, in the
+	// room size gives. CursorLine is the row of a pane's cursor and how many
+	// cells of it hold text, and Unwatch ends its tracking. Without Glance
+	// there is no picture in picture.
+	Glance     func(host, id string, size func() ui.Size)
+	CursorLine func(id string) (row, width int, ok bool)
+	Unwatch    func()
+	// PiP is the [pip] section of config.toml. Nil stands for the defaults.
+	PiP func() config.PiPConfig
 	// LabelsActive, when non-nil and returning true, draws numbered pane badges
 	// (1..9, 0) over every visible pane on the stage.
 	LabelsActive func() bool
@@ -62,11 +72,14 @@ type Shell struct {
 	// SidebarShown tells whether the sidebar shows.
 	SidebarShown *ui.Signal[bool]
 	opts         Options
+	pip          *pip
 }
 
 // New returns a shell over st.
 func New(st *store.Store, o Options) *Shell {
-	return &Shell{Store: st, SidebarShown: ui.NewSignal(true), opts: o}
+	sh := &Shell{Store: st, SidebarShown: ui.NewSignal(true), opts: o}
+	sh.pip = newPiP(st, &sh.opts)
+	return sh
 }
 
 var (
@@ -130,12 +143,14 @@ func (sh *Shell) View() {
 		w.Height -= theme.TopBar
 		return ui.Size{Width: max(w.Width, 0), Height: max(w.Height, 0)}
 	}
+	var grid func() [2]int
 	if sh.opts.CellWidth != nil && sh.opts.LineHeight != nil {
 		var last func()
-		ui.Watch(func() [2]int {
+		grid = func() [2]int {
 			sz, w, h := stageSize(), max(sh.opts.CellWidth(), 1), max(sh.opts.LineHeight(), 1)
 			return [2]int{int((sz.Width - 2*theme.PaneOuter + theme.PaneGap) / w), int((sz.Height - theme.PaneOuter + theme.PaneGap) / h)}
-		}, func(g, prev [2]int) {
+		}
+		ui.Watch(grid, func(g, prev [2]int) {
 			if last != nil {
 				last()
 			}
@@ -202,7 +217,7 @@ func (sh *Shell) View() {
 					ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 						connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
 					}, func() {
-						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight, sh.opts.PaneMenu)
+						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight, grid, sh.opts.PaneMenu, sh.pip)
 					})
 				})
 				ui.Show(showPage, func() {
@@ -225,7 +240,7 @@ func (sh *Shell) View() {
 				ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 					connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
 				}, func() {
-					stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight, sh.opts.PaneMenu)
+					stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight, grid, sh.opts.PaneMenu, sh.pip)
 				})
 			}
 		})

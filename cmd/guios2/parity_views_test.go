@@ -448,6 +448,7 @@ func TestParityOther(t *testing.T) {
 	}})
 	p.check(parityRow{"toggle_scratch", "No scratch pane", "", "Show a scratch terminal", func() bool { return len(p.data().Scratch) > 0 }})
 	p.check(parityRow{"app.quitAll", "Active session", "", "Ask to end all sessions", func() bool { return p.ch.asker.Shown.Peek() != nil }})
+	p.check(parityRow{"toggle_pip", "A pane has the focus", "", "Pin the pane", func() bool { return p.sh.PinnedPane() != "" }})
 	for _, r := range []struct{ ids, label string }{
 		{"cli.install", "Install the command"}, {"machine.forwards", "Port forwards"},
 		{"learn.tutor", "Tutor"},
@@ -455,7 +456,7 @@ func TestParityOther(t *testing.T) {
 		{"edit_scrollback", "Edit scrollback"}, {"open_keybind_presets", "Key presets"}, {"pick_path", "Pick a path"},
 		{"prefix_debug toggle_logs toggle_cache_stats debug_prefix_cache", "Debug"}, {"debug_prefix_showkeys", "Press a key"},
 		{"prefix_tape toggle_tape_manager tape_prefix_review", "Tapes"}, {"set_note", "Session note"},
-		{"start_screensaver", "Screensaver"}, {"toggle_calm", "Calm"}, {"toggle_pip", "Picture in picture"}, {"prefix_transfers", "Transfers"},
+		{"start_screensaver", "Screensaver"}, {"toggle_calm", "Calm"}, {"prefix_transfers", "Transfers"},
 	} {
 		for _, id := range strings.Fields(r.ids) {
 			p.reset()

@@ -57,11 +57,13 @@ type strip struct {
 	sizing *ui.Signal[string]
 	width  *ui.Signal[float32]
 	drag   columnDrag
+	float  floatHold
+	size   func() ui.Size
 }
 
 func newStrip(st *store.Store, sess *store.Session) *strip {
 	return &strip{c: ui.Current(), st: st, sess: sess, pos: ui.NewAnimated(0, stripGlide),
-		sizing: ui.NewSignal(""), width: ui.NewSignal[float32](0), drag: newColumnDrag()}
+		sizing: ui.NewSignal(""), width: ui.NewSignal[float32](0), drag: newColumnDrag(), float: newFloatHold()}
 }
 
 func (t *strip) follow(res *ui.Memo[layout.Result]) {
@@ -332,7 +334,7 @@ func (t *strip) edge(id string) {
 	var cell int
 	pos := t.pos
 	ui.Box().Style(
-		s.Position(s.Absolute), s.Align(s.Center), s.Justify(s.Center), s.ZIndex(900), s.Top(0), s.Bottom(0),
+		s.Position(s.Absolute), s.Align(s.Center), s.Justify(s.Center), s.ZIndex(tiledBars), s.Top(0), s.Bottom(0),
 		s.Left(func() float32 { b := box.Get(); return b.X + b.W - 2 }), s.Width(theme.PaneGap+4),
 		s.Cursor(s.CursorResizeEW), ui.LivePose(func() s.Transform { return s.Transform{X: -pos.Get()} }),
 	).Label("Resize the column").OnHover(hover.Set).OnPointer(func(e ui.PointerEvent) {

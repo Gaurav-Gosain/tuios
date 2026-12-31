@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	cells "github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -31,6 +32,10 @@ type Input struct {
 	// W and H are the stage size. Gap is the room between two panes and
 	// Outer the room between the panes and the stage edge.
 	W, H, Gap, Outer float32
+	// Cols and Rows are the stage in cells, 0 when nothing says. They place
+	// the panes that float while the Box of Arrange is still the one from
+	// before the window changed its size.
+	Cols, Rows int
 }
 
 // Split is a bar between the two sides of a split, which a drag moves.
@@ -145,6 +150,16 @@ func (r Result) Widen(pane string, w float32) Result {
 	return r
 }
 
+// Hold returns r with pane at box, as while a drag moves or sizes it.
+func (r Result) Hold(pane string, box Rect) Result {
+	if _, ok := r.Rects[pane]; !ok {
+		return r
+	}
+	r.Rects = maps.Clone(r.Rects)
+	r.Rects[pane] = box
+	return r
+}
+
 // Equal tells whether two results place every pane and bar alike.
 func (r Result) Equal(o Result) bool {
 	if r.First != o.First || r.PageSize != o.PageSize || r.Preview != o.Preview || !maps.Equal(r.Rects, o.Rects) || !slices.Equal(r.Order, o.Order) || !slices.Equal(r.Splits, o.Splits) {
@@ -203,16 +218,24 @@ func Compute(in Input) Result {
 				res.Order = append(res.Order, id)
 			}
 		}
+		over := cell
+		if box := (cells.Rect{X: ar.Box.X, Y: ar.Box.Y, W: in.Cols, H: in.Rows}); !ar.TUI && in.Cols > 0 && in.Rows > 0 && (box.W != ar.Box.W || box.H != ar.Box.H) {
+			cw, ch := area.W/float32(box.W), area.H/float32(box.H)
+			over = func(c session.ArrangeRect) Rect {
+				r := cells.FitReach(cells.Rect{X: c.X, Y: c.Y, W: c.W, H: c.H}, box)
+				return Rect{area.X + float32(r.X-box.X)*cw, area.Y + float32(r.Y-box.Y)*ch, float32(r.W) * cw, float32(r.H) * ch}
+			}
+		}
 		for _, id := range ar.Float {
 			if c, ok := ar.Rects[id]; ok && slices.Contains(in.Panes, id) {
-				res.Rects[id] = inset(cell(c))
+				res.Rects[id] = inset(over(c))
 				float = append(float, id)
 			}
 		}
 		if m := ar.Master; m != nil && len(res.Order) > 1 {
 			res.Master = masterBar(m, ar.Box, area, in.Gap)
 		}
-		if len(res.Order) > 0 || in.Tree == nil {
+		if len(res.Order) > 0 || len(float) == len(in.Panes) {
 			res.Order, res.Floats = append(res.Order, float...), len(float)
 			return res
 		}
@@ -220,10 +243,14 @@ func Compute(in Input) Result {
 	switch {
 	case in.Tree != nil && !in.Tree.Leaf() && len(in.Panes) > 1:
 		tile(in.Tree, area, "", in, inset, &res)
-	case len(in.Panes) > 0:
-		id := in.Focus
-		if !slices.Contains(in.Panes, id) {
-			id = in.Panes[0]
+	default:
+		tiled := slices.DeleteFunc(slices.Clone(in.Panes), func(id string) bool { return slices.Contains(float, id) })
+		if len(tiled) == 0 {
+			break
+		}
+		id := tiled[0]
+		if slices.Contains(tiled, in.Focus) {
+			id = in.Focus
 		}
 		res.Rects[id] = inset(area)
 		res.Order = append(res.Order, id)

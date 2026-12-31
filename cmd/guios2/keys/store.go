@@ -124,26 +124,49 @@ func StoreActions(r *Router, st *store.Store) {
 			st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "restore", Pane: f, Delta: n})
 		}), "minimize_prefix_restore_"+strconv.Itoa(n))
 	}
-	for i, corner := range []string{"top-left", "top-right", "bottom-left", "bottom-right"} {
-		r.Handle(with(func(s *store.Session, f string) {
-			if s.LayoutMode.Peek() == "floating" {
-				st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "snap", Pane: f, Mode: corner})
+	snap := func(what, where string) func(Action) {
+		return with(func(s *store.Session, f string) {
+			if !st.SnapPane(s.ID, f, where) && st.Notify != nil {
+				st.Notify(what + " needs tiling off or a floating pane.")
 			}
-		}), "snap_corner_"+strconv.Itoa(i+1))
+		})
+	}
+	for i, corner := range []string{"top-left", "top-right", "bottom-left", "bottom-right"} {
+		r.Handle(snap("Corner snapping", corner), "snap_corner_"+strconv.Itoa(i+1))
 	}
 	for _, side := range []string{"left", "right"} {
 		r.Handle(with(func(s *store.Session, f string) {
-			if s.LayoutMode.Peek() == "floating" {
-				st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "snap", Pane: f, Mode: side})
-				return
+			if !st.SnapPane(s.ID, f, side) {
+				st.FocusDirection(s.ID, side)
 			}
-			st.FocusDirection(s.ID, side)
 		}), "snap_"+side)
 	}
-	r.Handle(with(func(s *store.Session, f string) {
-		st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "snap", Pane: f, Mode: "full"})
-	}), "snap_fullscreen")
-	r.Handle(with(func(s *store.Session, f string) {
-		st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "snap", Pane: f, Mode: "unsnap"})
-	}), "unsnap")
+	r.Handle(snap("Fullscreen", "full"), "snap_fullscreen")
+	r.Handle(snap("Unsnap", "unsnap"), "unsnap")
+	for name, d := range map[string][2]int{"left": {-2, 0}, "right": {2, 0}, "up": {0, -1}, "down": {0, 1}} {
+		r.Handle(with(func(s *store.Session, f string) {
+			if !st.NudgePane(s.ID, f, d[0], d[1], 0, 0) && st.Notify != nil {
+				st.Notify("Float the window to move it with the keys.")
+			}
+		}), "nudge_window_"+name)
+	}
+	grow := func(wide bool, by int) func(Action) {
+		return with(func(s *store.Session, f string) { st.GrowPane(s.ID, f, wide, by) })
+	}
+	r.Handle(grow(true, 4), "resize_master_grow")
+	r.Handle(grow(true, -4), "resize_master_shrink")
+	r.Handle(grow(false, 2), "resize_height_grow")
+	r.Handle(grow(false, -2), "resize_height_shrink")
+	for _, step := range []int{5, 20} {
+		n := strconv.Itoa(step)
+		r.Handle(grow(true, step), "resize_pane_right_"+n)
+		r.Handle(grow(true, -step), "resize_pane_left_"+n)
+		r.Handle(grow(false, step), "resize_pane_down_"+n)
+		r.Handle(grow(false, -step), "resize_pane_up_"+n)
+	}
+	for percent := 50; percent <= 90; percent += 10 {
+		n := strconv.Itoa(percent)
+		r.Handle(with(func(s *store.Session, f string) { st.GrowPaneTo(s.ID, f, true, percent) }), "resize_width_"+n)
+		r.Handle(with(func(s *store.Session, f string) { st.GrowPaneTo(s.ID, f, false, percent) }), "resize_height_"+n)
+	}
 }

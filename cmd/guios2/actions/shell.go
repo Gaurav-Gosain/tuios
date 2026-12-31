@@ -289,14 +289,16 @@ func (sh *Handlers) register(r *Registry) {
 		r.Handle(arrange(strings.TrimPrefix(id, "layout."), nil), id)
 	}
 	for _, id := range []string{"layout.snap.left", "layout.snap.right", "layout.snap.full", "layout.snap.unsnap"} {
-		snap := arrange("snap", func(p *proto.ArrangeParams) { p.Mode = strings.TrimPrefix(id, "layout.snap.") })
-		r.Handle(func() {
-			if s := sh.cur(); s != nil && s.LayoutMode.Peek() != "floating" {
+		where := strings.TrimPrefix(id, "layout.snap.")
+		r.Handle(sh.with(func(s *store.Session, f string) {
+			switch {
+			case st.SnapPane(s.ID, f, where):
+			case where == "left" || where == "right":
+				st.FocusDirection(s.ID, where)
+			default:
 				sh.d.Notify(locales.LayoutSnapNeedsFloating())
-				return
 			}
-			snap()
-		}, id)
+		}), id)
 	}
 	r.Handle(sh.with(func(s *store.Session, _ string) {
 		if s.LayoutMode.Peek() == "master-stack" {
@@ -306,10 +308,10 @@ func (sh *Handlers) register(r *Registry) {
 		}
 	}), "layout.master.focus")
 	r.Handle(sh.with(func(s *store.Session, f string) {
-		st.ResizePaneHalf(s.ID, f, true)
+		st.GrowPaneTo(s.ID, f, true, 50)
 	}), "resize_width_50")
 	r.Handle(sh.with(func(s *store.Session, f string) {
-		st.ResizePaneHalf(s.ID, f, false)
+		st.GrowPaneTo(s.ID, f, false, 50)
 	}), "resize_height_50")
 	r.Handle(sh.with(func(s *store.Session, _ string) {
 		cur := s.Workspace.Peek()

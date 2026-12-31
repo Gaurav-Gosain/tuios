@@ -242,12 +242,17 @@ func stateText(st State, err string) string {
 
 type gate struct {
 	link
-	ready chan struct{}
+	ready  chan struct{}
+	output func()
 }
 
 func (g *gate) Read(b []byte) (int, error) {
 	<-g.ready
-	return g.link.Read(b)
+	n, err := g.link.Read(b)
+	if g.output != nil {
+		g.output()
+	}
+	return n, err
 }
 
 func (g *gate) ResizePixels(cols, rows, cellW, cellH int) error {
@@ -267,7 +272,7 @@ func (p *Pane) attach(c *ui.Context, set settings.Settings) {
 		c.Post(func() { p.Err.Set(err.Error()); p.State.Set(Failed) })
 		return
 	}
-	g := &gate{link: l, ready: make(chan struct{})}
+	g := &gate{link: l, ready: make(chan struct{}), output: p.output}
 	o := options(set)
 	o.Theme, o.DarkTheme = p.themes()
 	o.Conn = g

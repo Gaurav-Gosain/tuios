@@ -34,7 +34,6 @@ type parityTools struct {
 	showKeys     *ui.Signal[bool]
 	keysPressed  *ui.Signal[string]
 	calm         *ui.Signal[bool]
-	pip          *ui.Signal[bool]
 	screensaver  *ui.Signal[bool]
 	noteDraft    *ui.Signal[string]
 	scrollDraft  *ui.Signal[string]
@@ -49,7 +48,6 @@ func newParityTools() *parityTools {
 		showKeys:     ui.NewSignal(false),
 		keysPressed:  ui.NewSignal(""),
 		calm:         ui.NewSignal(false),
-		pip:          ui.NewSignal(false),
 		screensaver:  ui.NewSignal(false),
 		noteDraft:    ui.NewSignal(""),
 		scrollDraft:  ui.NewSignal(""),
@@ -66,7 +64,6 @@ func (a *app) closeToolOverlays() {
 	a.tools.showKeys.Set(false)
 	a.tools.keysPressed.Set("")
 	a.tools.calm.Set(false)
-	a.tools.pip.Set(false)
 	a.tools.screensaver.Set(false)
 	if a.forwardsPanel != nil {
 		a.forwardsPanel.Close()
@@ -111,7 +108,7 @@ func (a *app) wireParityTools() {
 			a.sh.SidebarShown.Set(!next)
 		}
 	}, "toggle_calm")
-	a.ch.reg.Handle(func() { a.tools.pip.Set(!a.tools.pip.Peek()) }, "toggle_pip")
+	a.ch.reg.Handle(func() { a.sh.TogglePiP() }, "toggle_pip")
 	a.ch.reg.Handle(func() {
 		focus := ""
 		if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
@@ -348,25 +345,6 @@ func (a *app) parityToolsView() {
 					a.sh.SidebarShown.Set(true)
 				}
 			}).Children(func() { ui.Text("Show chrome") })
-		})
-	})
-	ui.Show(a.tools.pip, func() {
-		ui.Column().Style(s.Position(s.Absolute), s.Bottom(20), s.Right(20), s.Width(280), s.Padding(12), s.Gap(6), s.Radius(12),
-			s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2), s.ZIndex(86)).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() {
-				ui.Text("Picture in picture").Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
-				ui.ButtonBase().Style(toolBtn, s.Height(22), s.Padding(0, 8), s.Background(theme.Fill), s.TextColor(theme.Text2)).
-					Label("Close picture in picture").OnClick(func() { a.tools.pip.Set(false) }).
-					Children(func() { ui.Text("Close") })
-			})
-			ui.Text(func() string {
-				if ss := a.st.Session(a.st.Selected.Get()); ss != nil {
-					if p := a.st.Pane(ss.Focus.Get()); p != nil {
-						return p.Title.Get()
-					}
-				}
-				return "Pinned terminal"
-			}).Style(s.FontSize(12), s.TextColor(theme.Text3))
 		})
 	})
 	ui.Show(a.tools.screensaver, func() {

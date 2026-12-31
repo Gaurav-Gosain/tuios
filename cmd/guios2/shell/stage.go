@@ -23,6 +23,7 @@ var (
 	empty      = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.FontSize(13.5))
 	emptyBtn   = s.Of(s.Height(34), s.Padding(0, 14), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer))
 	pill       = s.Of(s.Radius(1.5))
+	lifted     = s.Of(s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Color: s.LightDark(s.RGBA(0, 0, 0, 0.16), s.RGBA(0, 0, 0, 0.4))}))
 	paneBadge  = s.Of(s.Position(s.Absolute), s.Top(38), s.Left(12), s.MinWidth(32), s.Height(32), s.Padding(0, 10), s.Radius(8),
 		s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1), s.FontSize(15), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
 )
@@ -35,9 +36,10 @@ type stageKey struct {
 	returning bool
 }
 
-func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool, lineHeight func() float32, paneMenu PaneMenu) {
+func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool, lineHeight func() float32, grid func() [2]int, paneMenu PaneMenu, pip *pip) {
 	var prev stageKey
 	ui.Box().Style(stageHost).Children(func() {
+		pip.view(size, grid)
 		ui.Show(func() bool { return st.OpeningSession.Get() != "" }, func() {
 			ui.Row().Style(s.Position(s.Absolute), s.Top(12), s.Left(24), s.ZIndex(1200), s.Background(theme.Raised), s.BorderColor(theme.Line2), s.BorderWidth(1), s.Radius(8), s.Padding(9, 14), s.MaxWidth(s.Percent(85)), theme.MotionRevealStyle()).Children(func() {
 				ui.Text(func() string { return "Opening " + st.OpeningSession.Get() + "…" }).Style(s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(theme.Text))
@@ -102,30 +104,42 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 				})
 				return
 			}
-			sessionStage(st, sess, size, sameSession, forward, labels, lineHeight, paneMenu)
+			sessionStage(st, sess, size, sameSession, forward, labels, lineHeight, grid, paneMenu, pip)
 		})
 	})
 }
 
-func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool, labels func() bool, lineHeight func() float32, paneMenu PaneMenu) {
+func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool, labels func() bool, lineHeight func() float32, grid func() [2]int, paneMenu PaneMenu, pip *pip) {
 	strip := newStrip(st, sess)
+	strip.size = func() ui.Size {
+		sz := size()
+		return ui.Size{Width: max(sz.Width-2*theme.PaneOuter, 0), Height: max(sz.Height-theme.PaneOuter, 0)}
+	}
 	res := ui.NewMemoFunc(func() layout.Result {
 		sz := size()
 		in := layout.Input{
 			Tree: sess.Layout.Get(), Panes: sess.Panes.Get(), Focus: sess.Focus.Get(), Zoomed: sess.Zoomed.Get(),
 			Arrange: sess.Arrange.Get(), W: max(sz.Width-2*theme.PaneOuter, 0), H: max(sz.Height-theme.PaneOuter, 0), Gap: theme.PaneGap, Outer: 0,
 		}
+		if grid != nil {
+			cells := grid()
+			in.Cols, in.Rows = cells[0], cells[1]
+		}
 		line := float32(19)
 		if lineHeight != nil {
 			line = lineHeight()
 		}
 		r := fitPreview(in, sess.PendingSplit.Get(), line)
+		if id := strip.float.id.Get(); id != "" {
+			r = r.Hold(id, strip.float.box.Get())
+		}
 		if id := strip.sizing.Get(); id != "" {
 			r = r.Widen(id, strip.width.Get())
 		}
 		return r
 	}, layout.Result.Equal)
 	strip.follow(res)
+	pip.over(sess, res)
 	strip.watchDrag()
 	c := ui.Current()
 	ui.Watch(sess.PendingSplit.Get, func(p, _ *proto.CreateParams) {
@@ -164,10 +178,10 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 			previewing = false
 			delete(initialPanes, id)
 		})
-		type overlays struct{ preview, page, master, strip, mark bool }
+		type overlays struct{ preview, page, master, strip, mark, floats bool }
 		ui.DynamicOn(func() overlays {
 			r := res.Get()
-			return overlays{r.Preview.W > 0, r.PageSize > 0, r.Master != nil, r.Strip != nil, strip.drag.mark.Get().W > 0}
+			return overlays{r.Preview.W > 0, r.PageSize > 0, r.Master != nil, r.Strip != nil, strip.drag.mark.Get().W > 0, r.Floats > 0}
 		}, func(show overlays) {
 			if show.preview {
 				ui.Column().Style(paneBox, s.Background(theme.Pane), s.BorderWidth(1.5), s.BorderColor(theme.FocusLine), s.TextColor(theme.Text3),
@@ -242,6 +256,9 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 			if show.mark {
 				strip.marker()
 			}
+			if show.floats {
+				strip.grips()
+			}
 		})
 		ui.For(paths, func(p string) string { return p }, func(path string) {
 			splitBar(st, sess, path, res)
@@ -312,10 +329,10 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 		}
 		return slices.Contains(sess.Panes.Get(), id)
 	})
-	z := ui.NewMemo(func() int { return slices.Index(res.Get().Order, id) + 1 })
+	z := ui.NewMemo(func() int { return strip.layer(id) })
 	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id && sess.PendingSplit.Get() == nil })
 	still := func() bool {
-		return st.IsDragging(sess.ID) || sess.PendingSplit.Get() != nil || strip.sizing.Get() != "" || strip.drag.placed.Get()
+		return st.IsDragging(sess.ID) || sess.PendingSplit.Get() != nil || strip.sizing.Get() != "" || strip.drag.placed.Get() || strip.float.id.Get() != ""
 	}
 	paneMotion := theme.MotionPaneSteadyStyle(still)
 	if animateEnter {
@@ -323,6 +340,7 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 	}
 	pose, moved := strip.pose(id)
 	kind := slot.KindOf(p.Data.Peek())
+	above := func() bool { return z.Get() >= floatLayer }
 	ui.Column().Style(paneBox,
 		paneMotion, pose,
 		s.Left(func() float32 { return rect.Get().X }),
@@ -330,8 +348,8 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 		s.Width(func() float32 { return rect.Get().W }),
 		s.Height(func() float32 { return rect.Get().H }),
 		s.ZIndex(func() int {
-			if moved() {
-				return 950
+			if moved() || strip.lifted(id) {
+				return dragLayer
 			}
 			return z.Get()
 		}),
@@ -341,7 +359,16 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 			if focused.Get() {
 				return theme.FocusLine()
 			}
+			if above() {
+				return theme.Line2()
+			}
 			return theme.Line()
+		}),
+		s.Dynamic(func() s.Attr {
+			if above() {
+				return lifted
+			}
+			return s.Attr{}
 		}),
 	).Hidden(func() bool { return hidden.Get() }).
 		Label(p.Title).
@@ -406,7 +433,7 @@ func splitBar(st *store.Store, sess *store.Session, path string, res *ui.Memo[la
 		return layout.Ratio(start.Ratio + float64(d/start.Span))
 	}
 	ui.Box().Style(
-		s.Position(s.Absolute), s.Align(s.Center), s.Justify(s.Center), s.ZIndex(1000),
+		s.Position(s.Absolute), s.Align(s.Center), s.Justify(s.Center), s.ZIndex(tiledBars),
 		s.Left(func() float32 { return sp.Get().Bar.X }),
 		s.Top(func() float32 { return sp.Get().Bar.Y }),
 		s.Width(func() float32 { return sp.Get().Bar.W }),
@@ -466,7 +493,7 @@ func masterBar(st *store.Store, sess *store.Session, res *ui.Memo[layout.Result]
 	var start layout.Master
 	var from float32
 	ui.Box().Style(
-		s.Position(s.Absolute), s.ZIndex(1000),
+		s.Position(s.Absolute), s.ZIndex(tiledBars),
 		s.Left(func() float32 { return m.Get().Bar.X }),
 		s.Top(func() float32 { return m.Get().Bar.Y }),
 		s.Width(func() float32 { return m.Get().Bar.W }),

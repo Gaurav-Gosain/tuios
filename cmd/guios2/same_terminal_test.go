@@ -21,6 +21,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	tuiapp "github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -40,6 +41,7 @@ type sameView struct {
 	mode, focus, zoomed string
 	panes               map[string]cellBox
 	floats, minimized   []string
+	pip                 string
 }
 
 func (v sameView) String() string {
@@ -63,6 +65,9 @@ func (v sameView) String() string {
 	if len(v.minimized) > 0 {
 		fmt.Fprintf(&b, " minimized=%s", strings.Join(v.minimized, ","))
 	}
+	if v.pip != "" {
+		fmt.Fprintf(&b, " pip=%s", v.pip)
+	}
 	return b.String()
 }
 
@@ -78,6 +83,8 @@ func (v sameView) differs(o sameView, by int) string {
 		return "the stacking order"
 	case !slices.Equal(v.minimized, o.minimized):
 		return "the minimized panes"
+	case v.pip != o.pip:
+		return "the picture in picture"
 	case v.zoomed != "":
 		return ""
 	case len(v.panes) != len(o.panes):
@@ -323,6 +330,15 @@ func (r *sameRig) terminalView() sameView {
 	for _, w := range mins {
 		v.minimized = append(v.minimized, r.name(0, w.ID))
 	}
+	if id := m.PiPWindowID(); id != "" {
+		m.View()
+		w, h := m.ViewContentWidth(), m.ViewUsableHeight()
+		for i, at := range [][2]int{{w - 3, h - 3}, {2, h - 3}, {w - 3, 2}, {2, 2}} {
+			if m.PiPAt(m.PaneLeft()+at[0], m.PaneTop()+at[1]) {
+				v.pip = r.name(0, id) + " " + pipPlaces[i]
+			}
+		}
+	}
 	return v
 }
 
@@ -356,6 +372,7 @@ func (r *sameRig) guiosView() sameView {
 		x, y := at(box.X-g-area.X, cw), at(box.Y-g-area.Y, ch)
 		v.panes[r.name(1, id)] = cellBox{x, y, at(box.X+box.W+g-area.X, cw) - x, at(box.Y+box.H+g-area.Y, ch) - y}
 	}
+	r.uncrowd(&v, area)
 	if a := s.Arrange.Peek(); a != nil {
 		for _, id := range a.Float {
 			v.floats = append(v.floats, r.name(1, id))
@@ -364,7 +381,46 @@ func (r *sameRig) guiosView() sameView {
 	for _, p := range d.Minimized {
 		v.minimized = append(v.minimized, r.name(1, p.ID))
 	}
+	if id := r.sh.PinnedPane(); id != "" {
+		if b, ok := r.pinned(); ok {
+			i := 0
+			if b.X+b.W/2 < area.X+area.W/2 {
+				i++
+			}
+			if b.Y+b.H/2 < area.Y+area.H/2 {
+				i += 2
+			}
+			v.pip = r.name(1, id) + " " + pipPlaces[i]
+		}
+	}
 	return v
+}
+
+var pipPlaces = []string{"bottom right", "bottom left", "top right", "top left"}
+
+func (r *sameRig) pinned() (ui.Rect, bool) {
+	for _, n := range r.tt.AccessAll() {
+		if n.Name == "Go to the pinned pane" && n.Bounds.W > 0 {
+			return n.Bounds, true
+		}
+	}
+	return ui.Rect{}, false
+}
+
+func (r *sameRig) uncrowd(v *sameView, area ui.Rect) {
+	s := r.current()
+	cols, rows := r.st.Grid()
+	in := layout.Input{Tree: s.Layout.Peek(), Panes: s.Panes.Peek(), Focus: s.Focus.Peek(), Zoomed: s.Zoomed.Peek(), Arrange: s.Arrange.Peek(), W: area.W, H: area.H, Gap: theme.PaneGap}
+	if base := layout.Compute(in); layout.Fit(in, base, 19).Equal(base) {
+		return
+	}
+	in.W, in.H, in.Gap = float32(cols), float32(rows), 0
+	base := layout.Compute(in)
+	for _, id := range base.Order {
+		b := base.Rects[id]
+		at := func(f float32) int { return int(math.Round(float64(f))) }
+		v.panes[r.name(1, id)] = cellBox{at(b.X), at(b.Y), at(b.X+b.W) - at(b.X), at(b.Y+b.H) - at(b.Y)}
+	}
 }
 
 func (r *sameRig) stageArea() ui.Rect {
@@ -415,11 +471,23 @@ func (r *sameRig) command(name string, terminal, guios func()) {
 	r.compare()
 }
 
+func (r *sameRig) asked() string {
+	a := r.current().Arrange.Peek()
+	if a == nil {
+		return "no arrangement"
+	}
+	v := sameView{panes: map[string]cellBox{}}
+	for id, b := range a.Rects {
+		v.panes[r.name(1, id)] = cellBox{b.X, b.Y, b.W, b.H}
+	}
+	return v.String()
+}
+
 func (r *sameRig) compare() {
 	r.t.Helper()
 	a, b := r.terminalView(), r.guiosView()
 	if what := a.differs(b, r.slack); what != "" {
-		r.t.Fatalf("after %s: %s differs\n  before   %s\n  terminal %s\n  guios    %s", strings.Join(r.steps, ", "), what, r.before, a, b)
+		r.t.Fatalf("after %s: %s differs\n  before   %s\n  terminal %s\n  guios    %s\n  asked    %s", strings.Join(r.steps, ", "), what, r.before, a, b, r.asked())
 	}
 	r.before = a
 }
@@ -445,10 +513,11 @@ func (r *sameRig) do(id string) {
 	}, func() {
 		r.tt.Frame()
 		e := actions.Entry{ID: id}
-		if !r.ch.reg.Runs(e) {
-			r.t.Fatalf("guios has no action %s", id)
+		if r.ch.reg.Runs(e) {
+			r.ch.reg.Run(e)
+			return
 		}
-		r.ch.reg.Run(e)
+		r.trigger(id, "bind "+id)
 	})
 }
 
@@ -734,3 +803,231 @@ func TestStripFeel(t *testing.T) {
 }
 
 func abs(v float32) float32 { return max(v, -v) }
+
+func (r *sameRig) dragCells(what string, name string, grab func(cellBox) (x, y int), dx, dy int, button tea.MouseButton) {
+	r.t.Helper()
+	box := r.terminalView().panes[name]
+	gx, gy := grab(box)
+	r.command(fmt.Sprintf("%s %s by %d,%d", what, name, dx, dy), func() {
+		x, y := r.term.PaneLeft()+gx, r.term.PaneTop()+gy
+		r.update(tea.MouseClickMsg{X: x, Y: y, Button: button})
+		for i := 1; i <= 4; i++ {
+			r.update(tea.MouseMotionMsg{X: x + dx*i/4, Y: y + dy*i/4, Button: button})
+		}
+		r.update(tea.MouseReleaseMsg{X: x + dx, Y: y + dy, Button: button})
+		r.term.SyncStateToDaemon()
+	}, func() {
+		area := r.stageArea()
+		cols, rows := r.st.Grid()
+		cw, ch := area.W/float32(cols), area.H/float32(rows)
+		at := ui.Point{X: area.X + (float32(gx)+0.5)*cw, Y: area.Y + (float32(gy)+0.6)*ch}
+		if button == tea.MouseRight {
+			b, _ := r.guiosPane(name)
+			at.X, at.Y = b.X, b.Y
+			if gx > box.x+box.w/2 {
+				at.X = b.X + b.W
+			}
+			if gy > box.y+box.h/2 {
+				at.Y = b.Y + b.H
+			}
+		}
+		r.tt.Press(at, 0)
+		for i := 1; i <= 4; i++ {
+			r.tt.MoveTo(ui.Point{X: at.X + float32(dx*i)*cw/4, Y: at.Y + float32(dy*i)*ch/4})
+			r.tt.Frame()
+		}
+		r.tt.Release(ui.Point{X: at.X + float32(dx)*cw, Y: at.Y + float32(dy)*ch})
+	})
+}
+
+func (r *sameRig) drag(name string, dx, dy int) {
+	r.t.Helper()
+	r.dragCells("drag", name, func(b cellBox) (int, int) { return b.x + min(b.w/2, 24), b.y }, dx, dy, tea.MouseLeft)
+}
+
+func (r *sameRig) dragTo(name string, x, y int) {
+	r.t.Helper()
+	b := r.terminalView().panes[name]
+	r.drag(name, x-b.x-min(b.w/2, 24), y-b.y)
+}
+
+func (r *sameRig) size(name, corner string, dx, dy int) {
+	r.t.Helper()
+	r.dragCells("size "+corner, name, func(b cellBox) (int, int) {
+		x, y := b.x, b.y
+		if strings.Contains(corner, "right") {
+			x = b.x + b.w - 1
+		}
+		if strings.Contains(corner, "bottom") {
+			y = b.y + b.h - 1
+		}
+		return x, y
+	}, dx, dy, tea.MouseRight)
+}
+
+// TestSameFloatingPointer works floating panes with the pointer in both apps:
+// it drags them by the title, sizes them at the corners, drops them at the
+// edges of the area and past them. The terminal opens a new pane at the
+// pointer when it has seen one. guios opens it in the middle, because the
+// pointer is often on a menu or on the sidebar then, so the test takes the
+// pointer of the terminal away.
+func TestSameFloatingPointer(t *testing.T) {
+	r := sameSetup(t, 3)
+	r.do("window_prefix_float")
+	r.drag("C", -20, 0)
+	r.size("C", "bottom right", 8, -4)
+	r.size("C", "top left", -6, 3)
+	r.size("C", "top right", 5, -2)
+	r.size("C", "bottom left", 4, 2)
+	r.size("C", "bottom right", -60, -30)
+	r.drag("C", -90, 4)
+	r.drag("C", 30, 60)
+	r.drag("C", 10, -20)
+	r.dragTo("C", 1, 18)
+	r.do("terminal_focus_right")
+	r.mode("floating")
+	r.update(tea.MouseMotionMsg{})
+	r.do("new_window")
+	r.drag("D", 6, 3)
+	r.click("C")
+	r.dragTo("D", 60, 10)
+	r.dragTo("D", 0, 18)
+	r.dragTo("D", 104, 18)
+	r.dragTo("D", 50, 0)
+	r.do("unsnap")
+	r.dragTo("D", 1, 1)
+	r.dragTo("D", 103, 1)
+	r.dragTo("D", 1, 35)
+	r.dragTo("D", 103, 35)
+	r.do("toggle_tiling")
+}
+
+func (r *sameRig) resize(w, h float32) {
+	r.t.Helper()
+	r.steps = append(r.steps, fmt.Sprintf("resize %vx%v", w, h))
+	cols, rows := r.st.Grid()
+	side, top := r.term.Width-cols, r.term.Height-rows
+	r.update(tea.WindowSizeMsg{Width: r.term.Width, Height: r.term.Height})
+	r.tt.Resize(w, h)
+	r.pump(150 * time.Millisecond)
+	r.settle()
+	cols, rows = r.st.Grid()
+	r.update(tea.WindowSizeMsg{Width: cols + side, Height: rows + top})
+	r.settle()
+	r.compare()
+}
+
+// TestSameFloatingResize makes the window smaller and larger with panes that
+// float near its far corner. Both apps keep them in reach.
+func TestSameFloatingResize(t *testing.T) {
+	for _, mode := range []string{"bsp", "floating"} {
+		t.Run(mode, func(t *testing.T) {
+			r := sameSetup(t, 3)
+			r.mode(mode)
+			if mode == "bsp" {
+				r.do("window_prefix_float")
+			}
+			r.do("snap_corner_4")
+			r.drag("C", 18, 8)
+			r.resize(900, 560)
+			r.do("terminal_focus_left")
+		})
+	}
+}
+
+// TestSameTiledDrops drops a tiled pane on the middle and the sides of
+// another in both apps.
+func TestSameTiledDrops(t *testing.T) {
+	r := sameSetup(t, 3)
+	on := func(name, target string, fx, fy float32) {
+		b := r.terminalView().panes[target]
+		r.dragTo(name, b.x+int(float32(b.w)*fx), b.y+int(float32(b.h)*fy))
+	}
+	on("A", "B", 0.5, 0.5)
+	on("A", "C", 0.1, 0.5)
+	on("B", "C", 0.5, 0.92)
+	on("C", "A", 0.94, 0.5)
+	on("A", "B", 0.5, 0.05)
+	on("A", "B", 0.5, 0.05)
+	r.mode("master-stack")
+	on("A", "C", 0.1, 0.5)
+}
+
+// TestSameFloating runs fixed steps with one pane that floats over a tiled
+// layout, and then with tiling off.
+func TestSameFloating(t *testing.T) {
+	r := sameSetup(t, 3)
+	for _, id := range []string{"terminal_focus_left", "window_prefix_float", "snap_left", "snap_corner_2", "unsnap", "terminal_focus_right", "next_window", "window_prefix_float", "window_prefix_float",
+		"toggle_tiling", "new_window", "new_window", "snap_right", "snap_corner_3", "next_window", "snap_fullscreen", "unsnap", "swap_left", "minimize_window", "new_window", "restore_all", "close_window",
+		"toggle_zoom", "toggle_zoom", "toggle_tiling"} {
+		r.do(id)
+	}
+}
+
+// TestSameFloatingWalks runs generated steps with floating panes in both
+// apps, over each tiled layout and with tiling off.
+func TestSameFloatingWalks(t *testing.T) {
+	for seed := range uint64(sameWalks()) {
+		for _, mode := range []string{"bsp", "floating", "scrolling", "master-stack"} {
+			t.Run(mode+"/"+strconv.FormatUint(seed, 10), func(t *testing.T) {
+				r := sameSetup(t, 3)
+				if mode != "bsp" {
+					r.mode(mode)
+				}
+				r.wander(seed+1, 20, []string{"terminal_focus_left", "terminal_focus_right", "pane.up", "pane.down", "new_window", "new_window", "close_window", "next_window", "prev_window",
+					"window_prefix_float", "window_prefix_float", "window_prefix_float", "snap_left", "snap_right", "snap_corner_1", "snap_corner_4", "snap_fullscreen", "unsnap",
+					"minimize_window", "restore_all", "swap_left", "swap_right", "toggle_zoom", "toggle_tiling"})
+			})
+		}
+	}
+}
+
+// TestSamePictureInPicture pins a pane in both apps and follows it through
+// focus changes, workspaces, minimize, a click on it and its close.
+func TestSamePictureInPicture(t *testing.T) {
+	r := sameSetup(t, 3)
+	want := func(pip string) {
+		t.Helper()
+		if got := r.guiosView().pip; got != pip {
+			t.Fatalf("after %s: the picture in picture is %q, want %q", strings.Join(r.steps, ", "), got, pip)
+		}
+	}
+	jump := func() {
+		t.Helper()
+		r.command("click the view", func() { r.term.JumpToPiP(); r.term.SyncStateToDaemon() }, func() {
+			b, ok := r.pinned()
+			if !ok {
+				t.Fatal("no pinned view")
+			}
+			r.tt.ClickAt(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
+		})
+	}
+	r.do("toggle_pip")
+	want("")
+	r.do("prev_window")
+	want("C bottom right")
+	jump()
+	want("")
+	r.do("minimize_window")
+	want("C bottom right")
+	r.do("switch_workspace_2")
+	want("C bottom right")
+	r.do("new_window")
+	want("C bottom right")
+	r.do("switch_workspace_1")
+	jump()
+	want("")
+	r.do("switch_workspace_2")
+	jump()
+	want("")
+	r.do("prev_window")
+	r.do("toggle_pip")
+	want("")
+	r.do("toggle_pip")
+	r.do("next_window")
+	r.do("prev_window")
+	r.do("close_window")
+	want("")
+	r.do("next_window")
+	want("")
+}
