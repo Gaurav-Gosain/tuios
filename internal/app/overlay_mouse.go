@@ -85,6 +85,9 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 		return true, m.FilesClick(x, y)
 	}
 
+	if !right && h.Kind == "settings" && m.SettingsEditing {
+		return true, nil
+	}
 	if !right && m.draftClick(h.Kind, x, y) {
 		return true, nil
 	}
@@ -166,6 +169,9 @@ func (m *OS) OverlayMouseMotion(x, y int) bool {
 	h, part, ok := m.overlayPartAt(x, y)
 	if !ok {
 		return false
+	}
+	if h.Kind == "settings" && m.SettingsEditing {
+		return true
 	}
 	if h.Kind == "inbox" {
 		if !m.inboxCovered() {
@@ -280,7 +286,9 @@ func (m *OS) OverlayMouseWheel(x, y int, up bool) bool {
 			m.HelpScrollOffset += 2
 		}
 	case "settings":
-		m.SettingsMove(wheelDelta(up))
+		if !m.SettingsEditing {
+			m.SettingsMove(wheelDelta(up))
+		}
 	case "keybinds":
 		m.KeybindMove(wheelDelta(up))
 	case "dockeditor":
