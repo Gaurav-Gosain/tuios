@@ -245,7 +245,11 @@ func (r *reviewState) reviewLastRevert(path string) *reviewRevertStep {
 	if len(r.undo) == 0 {
 		return nil
 	}
-	s := r.undo[len(r.undo)-1].revert
+	last := &r.undo[len(r.undo)-1]
+	if !r.reviewIndexable() || last.session != r.diff.Session || last.window != r.diff.Window {
+		return nil
+	}
+	s := last.revert
 	if s == nil || s.path != path {
 		return nil
 	}
