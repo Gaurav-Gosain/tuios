@@ -142,11 +142,11 @@ func (m *OS) inspectAct(args []string) (tea.Cmd, error) {
 	action := args[1]
 	if id, pane := strings.CutPrefix(n.ID, "pane:"); pane && action == inspect.ActPress {
 		if m.ContextMenuActive() || m.PathPickerOpen() || m.PanelOwnsKeyboard() || m.ReviewOpen() || m.CaptureActive() {
-			return nil, errors.New("A panel takes the click. Close it before pressing the pane.")
+			return nil, errors.New("a panel takes the click. Close it before pressing the pane")
 		}
 		x, y, _ := m.PointerToLayout(n.Rect.X+n.Rect.W/2, n.Rect.Y+n.Rect.H/2)
 		if i := m.WindowAt(x, y); i < 0 || m.Windows[i].ID != id {
-			return nil, errors.New("The center of the pane is hidden. Bring it into view first.")
+			return nil, errors.New("the center of the pane is hidden. Bring it into view first")
 		}
 	}
 	if !n.Can(action) {
@@ -159,7 +159,7 @@ func (m *OS) inspectAct(args []string) (tea.Cmd, error) {
 		return nil, m.FocusWindowByID(win)
 	}
 	if n.Rect.W <= 0 || n.Rect.H <= 0 {
-		return nil, errors.New("The part is outside the view. Bring it into view first.")
+		return nil, errors.New("the part is outside the view. Bring it into view first")
 	}
 	x, y := n.Rect.X+n.Rect.W/2, n.Rect.Y+n.Rect.H/2
 	click := tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}

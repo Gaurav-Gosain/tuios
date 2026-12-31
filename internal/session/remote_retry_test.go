@@ -93,7 +93,7 @@ func TestLinkedQueueForwardDropsReply(t *testing.T) {
 	hub := &Daemon{ctx: t.Context(), federation: federation.New(table, federation.Options{})}
 	var lost *dropLinkedReply
 	hub.dialFiles = func(context.Context, string, bool) (*hostFiles, error) {
-		var rw net.Conn = dialLink(t, sp).conn
+		rw := dialLink(t, sp).conn
 		if lost == nil {
 			lost = &dropLinkedReply{Conn: rw}
 			rw = lost

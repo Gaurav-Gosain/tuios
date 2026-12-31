@@ -20,7 +20,12 @@ func TestQuickLookResumesAtTheSelectedGIFFrame(t *testing.T) {
 	q := &m.quickLook
 	q.open, q.target, q.pageWant = true, target, 1
 	q.res = &quickLookResult{target: target, kind: "image", page: 1, pages: 48, img: still}
-	if !m.QuickLookPlayPause() || !m.QuickLookPlayPause() || q.playing() {
+	for range 2 {
+		if !m.QuickLookPlayPause() {
+			t.Fatal("The GIF did not take the key.")
+		}
+	}
+	if q.playing() {
 		t.Fatal("The GIF did not pause.")
 	}
 	p := q.play

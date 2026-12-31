@@ -13,7 +13,7 @@ func LinkedSend(verb string, params map[string]any, send func(map[string]any) (j
 	var field string
 	switch verb {
 	case "queue-prompt":
-		if params["check_images"] == true {
+		if params["check_images"] == true || params["replace_id"] != nil {
 			return send(params)
 		}
 		field = "client_id"

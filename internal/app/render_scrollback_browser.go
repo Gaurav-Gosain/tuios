@@ -518,13 +518,6 @@ func safeIdx(lines []string, i, width int) string {
 	return strings.Repeat(" ", width)
 }
 
-func firstLine(s string) string {
-	if before, _, ok := strings.Cut(s, "\n"); ok {
-		return before
-	}
-	return s
-}
-
 func searchFieldText(c color.Color, prefix string, l *textedit.Line) string {
 	before, at, after := l.Parts()
 	if at == "" {

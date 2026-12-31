@@ -54,6 +54,19 @@ func TestOldLinkedSender(t *testing.T) {
 	}
 }
 
+func TestLinkedSendLeavesAnEditUntagged(t *testing.T) {
+	edit := map[string]any{"replace_id": "q1", "original": "old", "text": "new"}
+	_, err := LinkedSend("queue-prompt", edit, func(p map[string]any) (json.RawMessage, error) {
+		if p["client_id"] != nil {
+			t.Errorf("the edit carries client_id %v, and the daemon refuses it", p["client_id"])
+		}
+		return nil, nil
+	}, func(error) bool { return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLinkedSendNeverDowngradesAfterLoss(t *testing.T) {
 	for _, lost := range []bool{true, false} {
 		n := 0
