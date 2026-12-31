@@ -403,6 +403,12 @@ spec *args:
     cd {{ quote(root) }}
     {{ NICE }} {{ TASKSET }} go test -tags spec -count=1 -run 'TestTaskMoveMatchesLeanModel|TestGrantsMatchLeanModel' ./internal/session/ "$@"
 
+# Example: just sim -run TestASilentLinkIsFound -count=20
+# Run the simulations: a real daemon and clients in memory, on a virtual clock
+[group('test')]
+sim *args:
+    {{ NICE }} {{ TASKSET }} go test -tags sim -count=1 ./internal/simworld/ {{ args }}
+
 # Example: just fuzz FuzzEmulatorScript 10m
 # Run one fuzz target
 [group('test')]
