@@ -3,6 +3,7 @@ package session
 import (
 	"net"
 	"testing"
+	"time"
 )
 
 func TestUnreadClientHasBoundedBroadcastBacklog(t *testing.T) {
@@ -16,9 +17,18 @@ func TestUnreadClientHasBoundedBroadcastBacklog(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs.sendMu.Lock()
-	for range 257 {
+	for range 300 {
 		d.queueBroadcast(cs, msg, "test")
 	}
+	select {
+	case <-cs.done:
+		t.Error("a client that is slow for a moment lost its connection")
+	default:
+	}
+	cs.bcastMu.Lock()
+	cs.bcastMoved = time.Now().Add(-broadcastStall)
+	cs.bcastMu.Unlock()
+	d.queueBroadcast(cs, msg, "test")
 	select {
 	case <-cs.done:
 	default:
@@ -27,7 +37,7 @@ func TestUnreadClientHasBoundedBroadcastBacklog(t *testing.T) {
 	cs.bcastMu.Lock()
 	n := cs.bcastNext - cs.bcastDone
 	cs.bcastMu.Unlock()
-	if n > 256 {
+	if n > 300 {
 		t.Errorf("queued %d broadcasts for a blocked writer", n)
 	}
 	_ = peer.Close()

@@ -378,10 +378,11 @@ type connState struct {
 	served   chan struct{}
 	sendMu   sendLock
 
-	bcastMu   sync.Mutex
-	bcastCond *sync.Cond
-	bcastNext uint64
-	bcastDone uint64
+	bcastMu    sync.Mutex
+	bcastCond  *sync.Cond
+	bcastNext  uint64
+	bcastDone  uint64
+	bcastMoved time.Time
 
 	pushOrigin string
 
@@ -1615,7 +1616,11 @@ func (cs *connState) closeDone() {
 	cs.doneOnce.Do(func() { close(cs.done) })
 }
 
-const maxPendingBroadcasts = 256
+const (
+	stalledBroadcasts    = 256
+	maxPendingBroadcasts = 8192
+	broadcastStall       = 5 * time.Second
+)
 
 func (cs *connState) takeBroadcastTicket() (uint64, bool) {
 	cs.bcastMu.Lock()
@@ -1625,7 +1630,11 @@ func (cs *connState) takeBroadcastTicket() (uint64, bool) {
 		return 0, false
 	default:
 	}
-	if cs.bcastNext-cs.bcastDone >= maxPendingBroadcasts {
+	pending := cs.bcastNext - cs.bcastDone
+	if pending == 0 {
+		cs.bcastMoved = time.Now()
+	}
+	if pending >= maxPendingBroadcasts || pending >= stalledBroadcasts && time.Since(cs.bcastMoved) >= broadcastStall {
 		return 0, false
 	}
 	ticket := cs.bcastNext
@@ -1648,6 +1657,7 @@ func (cs *connState) finishBroadcast() {
 	cs.bcastMu.Lock()
 	defer cs.bcastMu.Unlock()
 	cs.bcastDone++
+	cs.bcastMoved = time.Now()
 	if cs.bcastCond != nil {
 		cs.bcastCond.Broadcast()
 	}
