@@ -19,9 +19,7 @@ on:
   schedule:
     # 01:37 UTC every day, the quietest hour of the week's runs, and clear of
     # the race build at 03:17. A test added during the day is new to the map,
-    # and runs on every change, until the next night. A test that a newer
-    # change made reach more code still runs on main, which always runs the
-    # whole suite.
+    # and runs on binary changes until the next night.
     - cron: "37 1 * * *"
   workflow_dispatch:
 
@@ -111,6 +109,7 @@ jobs:
           tools=$RUNNER_TEMP/coverage
           chmod +x "$tools/tuios" "$tools/e2e.test"
           testselect/collect.sh "$tools/tuios" "$RUNNER_TEMP/map" 1 "$tools/e2e.test" < "$tools/names-$SHARD.txt"
+          cp "$tools/names-$SHARD.txt" "$RUNNER_TEMP/map/expected-$SHARD.txt"
           # Each shard writes its own list of failed tests, so the merged
           # artifact keeps all of them.
           if [ -f "$RUNNER_TEMP/map/failed.txt" ]; then
@@ -121,6 +120,7 @@ jobs:
         with:
           name: e2e-map-${{ matrix.shard }}
           path: ${{ runner.temp }}/map
+          if-no-files-found: error
           retention-days: 7
 
   update:
@@ -142,17 +142,38 @@ jobs:
           path: ${{ runner.temp }}/map
           merge-multiple: true
 
+      - name: Collect tests from the other packages
+        working-directory: e2e/tui
+        env:
+          TUIOS_E2E: "1"
+        run: ../../scripts/e2e-map-packages.sh "$RUNNER_TEMP/map"
+
       - name: Write the map
         working-directory: e2e/tui
         run: |
-          go run ./testselect -build "$RUNNER_TEMP/map"
-          grep -c '^test ' testselect/testmap.txt | xargs printf 'The map holds %s tests.\n' | tee -a "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          dir="$RUNNER_TEMP/map"
+          for i in $(seq 1 "$SHARDS"); do
+            cat "$dir/expected-$i.txt"
+          done > "$RUNNER_TEMP/tests.txt"
+          cat "$dir/packages.txt" >> "$RUNNER_TEMP/tests.txt"
+          awk '$1 == "test" {print $2}' testselect/testmap.txt | sort -u > "$RUNNER_TEMP/fallback.txt"
+          sort -u "$RUNNER_TEMP/tests.txt" > "$RUNNER_TEMP/current.txt"
+          missing=$(comm -23 "$RUNNER_TEMP/current.txt" "$RUNNER_TEMP/fallback.txt" | wc -l)
+          if ((missing)); then
+            echo "The committed map lacks $missing tests. Run scripts/e2e-map-refresh.sh after this run passes." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          go run ./testselect -build "$dir"
+          ../../scripts/e2e-map-check.sh testselect/testmap.txt "$RUNNER_TEMP/tests.txt" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/checked"
+          cp testselect/testmap.txt "$RUNNER_TEMP/tests.txt" "$RUNNER_TEMP/checked/"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/checked/commit.txt"
 
       # The name is what scripts/e2e-select.sh downloads. A pull request
       # reads only a map that a run on main made.
       - uses: actions/upload-artifact@v7
         with:
           name: e2e-test-map
-          path: e2e/tui/testselect/testmap.txt
+          path: ${{ runner.temp }}/checked
           retention-days: 30
           if-no-files-found: error
