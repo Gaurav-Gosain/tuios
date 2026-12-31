@@ -210,7 +210,7 @@ func TestTRPAgentTokens(t *testing.T) {
 	holds("wide uploads into home", remote, "agent token payload\n")
 	writeFarFile(t, filepath.Join(home, ".ssh", "id_test"), "the private key\n", 0o600)
 	stolen := filepath.Join(t.TempDir(), "stolen")
-	moverRefused("wide downloads a private key", wide, "This path is protected", srv.uri("/.ssh/id_test"), stolen)
+	moverRefused("wide downloads a private key", wide, "his path is protected", srv.uri("/.ssh/id_test"), stolen)
 	if _, err := os.Stat(stolen); err == nil {
 		t.Fatalf("ASSERTION: a token read a private key")
 	}
@@ -223,7 +223,7 @@ func TestTRPAgentTokens(t *testing.T) {
 		if !strings.HasPrefix(path, home) {
 			tok = mint("--stream", "transfer", "--files-roots", base, "--label", "machine")
 		}
-		moverRefused("a token uploads "+path, tok, "This path is protected", src, srv.uri("/"+path))
+		moverRefused("a token uploads "+path, tok, "his path is protected", src, srv.uri("/"+path))
 		if _, err := os.Lstat(path); err == nil {
 			t.Fatalf("ASSERTION: a token wrote %s", path)
 		}

@@ -26,7 +26,7 @@ import (
 // opens for it.
 const GetVerb = "trp.get"
 
-var errProtected = errors.New("This path is protected. Choose a file that is not a key, a shell start file or a tuios setting.")
+var errProtected = errors.New("this path is protected. Choose a file that is not a key, a shell start file or a tuios setting")
 
 func homeDir() string {
 	home, err := os.UserHomeDir()
