@@ -68,6 +68,8 @@ TUIOS uses a modern command-line interface built with Cobra and Fang, providing:
 brew install tuios
 ```
 
+On macOS, see [how to upgrade or remove tuios](../README.md#upgrade-or-remove-tuios-on-macos).
+
 The ghostty build (the [libghostty-vt emulator](ghostty-vt.md)) is a separate cask for Linux. It installs a binary with the same name as the `tuios` formula. Uninstall the formula first.
 
 ```bash
@@ -1751,8 +1753,9 @@ When the app is installed, each new daemon starts through it. Set
 
 Install the daemon as a service of your user: a systemd user unit on Linux, a
 launchd agent on macOS, a Task Scheduler task on Windows. The service starts
-the daemon at boot (Linux, with linger on) or at login, and again after a
-crash. See [Running the Daemon as a Service](SESSIONS.md#running-the-daemon-as-a-service).
+the daemon at boot (Linux, with linger on) or at login.
+On macOS, launchd restarts the daemon after a crash only when it runs the daemon directly.
+An agent that opens TUIOS Daemon.app does not monitor the daemon. See [Running the Daemon as a Service](SESSIONS.md#running-the-daemon-as-a-service).
 
 **Usage:**
 ```bash
@@ -8355,7 +8358,7 @@ By default, web sessions connect to the TUIOS daemon for persistent sessions wit
 **Installation:**
 ```bash
 # Homebrew
-brew install tuios-web
+brew install --cask gaurav-gosain/tap/tuios-web
 
 # AUR
 yay -S tuios-web-bin
@@ -9155,31 +9158,38 @@ tuios completion [shell]
 
 **Examples:**
 
-**Bash:**
-```bash
-# Generate and install completion
-tuios completion bash > /etc/bash_completion.d/tuios
+**Bash**
 
-# Or for user-specific completion
-tuios completion bash > ~/.local/share/bash-completion/completions/tuios
-source ~/.bashrc
+Install bash-completion first.
+
+```bash
+mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+tuios completion bash > "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/tuios"
 ```
 
-**Zsh:**
-```bash
-# Generate and install completion
-tuios completion zsh > "${fpath[1]}/_tuios"
+**Zsh**
 
-# Or add to your .zshrc
-echo "autoload -U compinit; compinit" >> ~/.zshrc
+```zsh
+mkdir -p ~/.zsh/completions
 tuios completion zsh > ~/.zsh/completions/_tuios
 ```
 
-**Fish:**
-```bash
-# Generate and install completion
-tuios completion fish > ~/.config/fish/completions/tuios.fish
+Add `fpath=(~/.zsh/completions $fpath)` to `~/.zshrc` before `compinit`.
+If you do not use `compinit` yet, add these lines after the `fpath` line.
+
+```zsh
+autoload -U compinit
+compinit
 ```
+
+**Fish**
+
+```fish
+mkdir -p "$__fish_config_dir/completions"
+tuios completion fish > "$__fish_config_dir/completions/tuios.fish"
+```
+
+Start a new shell to use the completions.
 
 **PowerShell:**
 ```bash
@@ -9446,16 +9456,7 @@ tuios --show-keys
 
 ### Shell Completions
 
-```bash
-# Install bash completion
-tuios completion bash | sudo tee /etc/bash_completion.d/tuios
-
-# Install zsh completion
-tuios completion zsh > "${fpath[1]}/_tuios"
-
-# Install fish completion
-tuios completion fish > ~/.config/fish/completions/tuios.fish
-```
+See [the instructions for your shell](#tuios-completion).
 
 ---
 

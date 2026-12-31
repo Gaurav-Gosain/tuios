@@ -730,9 +730,11 @@ homebrew_casks:
       end
     caveats: |
       The tuios cask is deprecated. Homebrew core has tuios as a formula.
-      To move to the formula, run:
+      Run these commands to move to the formula.
         brew uninstall --cask tuios
         brew install tuios
+      The running daemon keeps its version.
+      On macOS or Linux, run 'tuios daemon upgrade' outside tuios to upgrade it.
 
   # The libghostty-vt build for Linux. The ghostty archive also holds Windows
   # builds, which a cask ignores. The darwin ghostty archives are built later,
