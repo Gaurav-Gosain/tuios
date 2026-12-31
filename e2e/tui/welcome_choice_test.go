@@ -134,3 +134,25 @@ func TestWelcomeDoesNotAskAnExistingInstall(t *testing.T) {
 		t.Fatalf("an existing install was asked\n%s", term.Snapshot())
 	}
 }
+
+func TestWelcomeTmuxFirstInput(t *testing.T) {
+	term, _ := start(t, startOpts{shippedLooks: true, daemonDefault: true})
+	if err := term.WaitForText(welcomeQuestion, bootTimeout); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.SendKeys("3"); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitForText("Open the first pane", uiTimeout); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(term.Snapshot(), "then i to type") {
+		t.Fatal("the tmux preset asks for i")
+	}
+	if err := term.SendKeys("nprintf 'first%s\\n' key\r"); err != nil {
+		t.Fatal(err)
+	}
+	if err := term.WaitForText("firstkey", shellTimeout); err != nil {
+		t.Fatalf("%v\n%s", err, term.Snapshot())
+	}
+}

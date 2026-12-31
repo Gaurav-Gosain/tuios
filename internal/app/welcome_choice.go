@@ -212,6 +212,7 @@ func (m *OS) ChooseWelcome(i int) tea.Cmd {
 		kb := &m.UserConfig.Keybindings
 		off := false
 		kb.Preset, kb.LeaderKey, kb.WindowMode = "tmux", m.presetSuggestion().leader, &off
+		m.Settings.NoWindowMode = true
 	}
 	write, err := config.RenderUserConfig(m.UserConfig)
 	if err != nil {

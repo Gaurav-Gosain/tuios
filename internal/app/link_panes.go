@@ -51,7 +51,7 @@ func (q *openingInput) bind(send func([]byte) error) error {
 
 func (m *OS) previewPanes() bool {
 	c := m.DaemonClient
-	return m.IsDaemonSession && c != nil && (m.AttachedHost != "" || c.DaemonElsewhere()) && c.HasFeature(session.FeaturePaneRequests) && !c.IsViewOnly()
+	return m.IsDaemonSession && c != nil && (m.AttachedHost != "" || c.DaemonElsewhere() || (m.WindowModeOff() && len(m.Windows) == 0)) && c.HasFeature(session.FeaturePaneRequests) && !c.IsViewOnly()
 }
 
 func (m *OS) openingPane(id string) bool {
