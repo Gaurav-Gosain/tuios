@@ -31,7 +31,7 @@ func TestTokenVerbParamsCoverTheRegistry(t *testing.T) {
 			t.Errorf("%s needs admin or writes a pane's own record, so it cannot be in tokenVerbParams", verb)
 		}
 		declared := map[string]bool{}
-		for _, p := range e.params {
+		for _, p := range e.paramsList() {
 			declared[p.Name] = true
 			if roles[p.Name] == 0 {
 				t.Errorf("%s takes %s, and tokenVerbParams gives it no role. Give it one", verb, p.Name)

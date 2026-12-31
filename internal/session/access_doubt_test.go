@@ -194,7 +194,7 @@ func TestAProgramStartedFromAPaneCannotGiveGrants(t *testing.T) {
 		return out
 	}
 	for verb, entry := range verbRegistry() {
-		takes := slices.ContainsFunc(entry.params, func(p verbParam) bool { return p.Name == "grants" })
+		takes := entry.paramHas("grants")
 		if _, ok := base[verb]; takes && !ok && !onlyNarrows[verb] {
 			t.Errorf("%s takes grants and has no call in this test", verb)
 		}

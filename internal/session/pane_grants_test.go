@@ -185,7 +185,7 @@ func TestAPaneReportsThroughTheVerbsThatNameNoPane(t *testing.T) {
 	verbs := []string{"agent-hook-event", "agent-statusline-event"}
 	for _, verb := range verbs {
 		e := verbRegistry()[verb]
-		names := slices.ContainsFunc(e.params, func(p verbParam) bool { return p.Name == "session" || p.Name == "window" })
+		names := e.paramHas("session") || e.paramHas("window")
 		if e.scope != scopeSelf || grantKind(verb) != scopeSelf || names {
 			t.Fatalf("%s is not a self report that names no pane", verb)
 		}

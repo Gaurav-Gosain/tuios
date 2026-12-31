@@ -829,7 +829,7 @@ func TestNoLowClassVerbTakesAPathOrReturnsAFile(t *testing.T) {
 		if slices.ContainsFunc(expandRelay(entry.link.list()), func(c string) bool { return slices.Contains(high, c) }) {
 			continue
 		}
-		for _, p := range entry.params {
+		for _, p := range entry.paramsList() {
 			if !slices.ContainsFunc(strings.Split(p.Name, "_"), func(w string) bool { return slices.Contains(pathy, w) }) {
 				continue
 			}
@@ -839,7 +839,7 @@ func TestNoLowClassVerbTakesAPathOrReturnsAFile(t *testing.T) {
 				t.Errorf("ASSERTION: %s takes %q, which looks like a path on this machine, and a link reaches it with %v", verb, p.Name, entry.link.list())
 			}
 		}
-		for _, r := range entry.returns {
+		for _, r := range entry.returnsList() {
 			if !slices.Contains(carries, r.Name) {
 				continue
 			}

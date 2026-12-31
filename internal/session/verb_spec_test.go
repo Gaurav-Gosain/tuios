@@ -69,8 +69,38 @@ func TestVerbRulesHoldTogether(t *testing.T) {
 		if e.grant != scopeUnset && e.grant == e.scope {
 			t.Errorf("%s gives grant the same value as scope", name)
 		}
-		if e.hosted != "" && !slices.ContainsFunc(e.params, func(p verbParam) bool { return p.Name == e.hosted }) {
+		if e.hosted != "" && !e.paramHas(e.hosted) {
 			t.Errorf("%s names its pane in %q, which is not a parameter", name, e.hosted)
 		}
+	}
+}
+
+func TestVerbParamHasNameMatchesParseAndZeroAlloc(t *testing.T) {
+	schemas := loadVerbSchemas()
+	for verb, sc := range schemas {
+		parsed := parseVerbParams(sc.params)
+		names := verbParamNames(sc.params)
+		if len(names) != len(parsed) {
+			t.Fatalf("%s: verbParamNames len=%d, parseVerbParams len=%d", verb, len(names), len(parsed))
+		}
+		for i, p := range parsed {
+			if names[i] != p.Name {
+				t.Fatalf("%s[%d]: name=%q, want %q", verb, i, names[i], p.Name)
+			}
+			if !verbParamHasName(sc.params, p.Name) {
+				t.Fatalf("%s: verbParamHasName(%q) = false", verb, p.Name)
+			}
+		}
+		if verbParamHasName(sc.params, "definitely_not_a_param_xyz") {
+			t.Fatalf("%s: verbParamHasName returned true for unknown param", verb)
+		}
+	}
+	spec := schemas["wait-for"].params
+	allocs := testing.AllocsPerRun(100, func() {
+		_ = verbParamHasName(spec, "timeout")
+		_ = verbParamHasName(spec, "nonexistent")
+	})
+	if allocs > 0 {
+		t.Fatalf("verbParamHasName allocated %.1f times, want 0", allocs)
 	}
 }

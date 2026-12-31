@@ -383,15 +383,7 @@ func (d *Daemon) holdToPane(verb string, kind scopeKind, params json.RawMessage,
 	}
 	declares := func(name string) bool {
 		entry, ok := verbRegistry()[verb]
-		if !ok {
-			return false
-		}
-		for _, p := range entry.params {
-			if p.Name == name {
-				return true
-			}
-		}
-		return false
+		return ok && entry.paramHas(name)
 	}
 	str := func(name string) string {
 		var s string

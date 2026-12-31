@@ -197,17 +197,15 @@ type verbParam struct {
 }
 
 type verbEntry struct {
-	params  []verbParam
-	returns []verbParam
-	handler verbHandler
-	scope   scopeKind
-	grant   scopeKind
-	link    linkNeed
-	rules   verbRule
-	hosted  string
-	keeps   string
-	stream  *verbStream
-	render  string
+	name      string
+	paramSpec string
+	handler   verbHandler
+	scope     scopeKind
+	grant     scopeKind
+	link      linkNeed
+	rules     verbRule
+	hosted    string
+	keeps     string
 }
 
 type verbStream struct {
@@ -247,16 +245,6 @@ func (doc verbDoc) HoldsConnection(params map[string]any) bool {
 		return false
 	}
 	return slices.Contains(st.Values, got)
-}
-
-var sessionParam = verbParam{
-	Name: "session",
-	Type: "string",
-}
-
-var windowParam = verbParam{
-	Name: "window",
-	Type: "string",
 }
 
 func verbRegistry() map[string]verbEntry {
@@ -706,22 +694,12 @@ func checkParamNames(verb string, entry verbEntry, params json.RawMessage) *verb
 		return nil
 	}
 
-	accepted := make([]string, 0, len(entry.params))
-	for _, p := range entry.params {
-		accepted = append(accepted, p.Name)
-	}
-
+	spec := entry.rawParams()
 	for name := range got {
-		found := false
-		for _, p := range entry.params {
-			if p.Name == name {
-				found = true
-				break
-			}
-		}
-		if found {
+		if verbParamHasName(spec, name) {
 			continue
 		}
+		accepted := verbParamNames(spec)
 		return hintedVerbError(ErrVerbInvalidParams,
 			"verb "+verb+" has no parameter "+echoName(name),
 			&VerbHint{
@@ -865,7 +843,7 @@ func describeVerb(name string, entry verbEntry) verbDoc {
 }
 
 func describeVerbWith(name string, entry verbEntry, text verbDocText) verbDoc {
-	params := withDescriptions(entry.params, text.Params)
+	params := withDescriptions(entry.paramsList(), text.Params)
 	if params == nil {
 		params = []verbParam{}
 	}
@@ -873,10 +851,10 @@ func describeVerbWith(name string, entry verbEntry, text verbDocText) verbDoc {
 		Verb:        name,
 		Description: text.Description,
 		Params:      params,
-		Returns:     withDescriptions(entry.returns, text.Returns),
+		Returns:     withDescriptions(entry.returnsList(), text.Returns),
 		Examples:    text.Examples,
-		Stream:      entry.stream,
-		Render:      describeRender(entry.render),
+		Stream:      entry.streamSpec(),
+		Render:      describeRender(entry.renderSpec()),
 	}
 }
 
@@ -901,7 +879,7 @@ func verbMayChangeListing(verb string) bool {
 // the verb docs.
 func VerbHoldsConnection(verb string, params map[string]any) bool {
 	entry, ok := verbRegistry()[verb]
-	return ok && verbDoc{Stream: entry.stream}.HoldsConnection(params)
+	return ok && verbDoc{Stream: entry.streamSpec()}.HoldsConnection(params)
 }
 
 // VerbHoldsConnectionRaw reports whether verb with raw JSON params holds the
@@ -909,17 +887,21 @@ func VerbHoldsConnection(verb string, params map[string]any) bool {
 // streaming rule does not depend on them.
 func VerbHoldsConnectionRaw(verb string, raw []byte) bool {
 	entry, ok := verbRegistry()[verb]
-	if !ok || entry.stream == nil {
+	if !ok {
 		return false
 	}
-	if entry.stream.Param == "" {
+	stream := entry.streamSpec()
+	if stream == nil {
+		return false
+	}
+	if stream.Param == "" {
 		return true
 	}
 	params := map[string]any{}
 	if len(bytes.TrimSpace(raw)) > 0 {
 		_ = jsonx.Unmarshal(raw, &params)
 	}
-	return verbDoc{Stream: entry.stream}.HoldsConnection(params)
+	return verbDoc{Stream: stream}.HoldsConnection(params)
 }
 
 func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbError) {

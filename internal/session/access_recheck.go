@@ -74,14 +74,7 @@ func (d *Daemon) heldTarget(cs *connState, entry verbEntry, params json.RawMessa
 	if cs == nil {
 		return ""
 	}
-	hasWindow := false
-	for _, param := range entry.params {
-		if param.Name == "window" {
-			hasWindow = true
-			break
-		}
-	}
-	if !hasWindow {
+	if !entry.paramHas("window") {
 		return ""
 	}
 	var p struct {
@@ -95,7 +88,7 @@ func (d *Daemon) heldTarget(cs *connState, entry verbEntry, params json.RawMessa
 	if sess == nil {
 		return ""
 	}
-	if p.Window == "" && entry.stream != nil {
+	if p.Window == "" && verbSchema(entry.name).stream != "" {
 		return ""
 	}
 	return sess.windowIDOf(p.Window)

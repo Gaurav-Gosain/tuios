@@ -324,7 +324,7 @@ func TestNoVerbTakesACallerInDoubtForAPane(t *testing.T) {
 
 	params := func(verb string) map[string]any {
 		out := map[string]any{}
-		for _, p := range verbRegistry()[verb].params {
+		for _, p := range verbRegistry()[verb].paramsList() {
 			switch p.Name {
 			case "session":
 				out[p.Name] = "b"

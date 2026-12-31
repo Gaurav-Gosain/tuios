@@ -29,26 +29,18 @@ func addHandoffTestVerbs() { maps.Copy(verbRegistry(), handoffTestVerbs()) }
 func handoffTestVerbs() map[string]verbEntry {
 	return map[string]verbEntry{
 		"test-handoff": {
-			params: []verbParam{
-				{Name: "binary", Type: "string"},
-				{Name: "hold_ms", Type: "int"},
-				{Name: "fork_in_window", Type: "bool"},
-				{Name: "swap_in_window", Type: "[]string"},
-				{Name: "swap_after_check", Type: "[]string"},
-				{Name: "copy", Type: "bool"},
-			},
-			handler: (*Daemon).verbTestHandoff,
+			name:      "test-handoff",
+			paramSpec: "binary;hold_ms:int;fork_in_window:bool;swap_in_window:[]string;swap_after_check:[]string;copy:bool",
+			handler:   (*Daemon).verbTestHandoff,
 		},
 		"test-handoff-stats": {
+			name:    "test-handoff-stats",
 			handler: (*Daemon).verbTestHandoffStats,
 		},
 		"test-quiesce": {
-			params: []verbParam{
-				sessionParam, windowParam,
-				{Name: "cycles", Type: "int"},
-				{Name: "hold_ms", Type: "int"},
-			},
-			handler: (*Daemon).verbTestQuiesce,
+			name:      "test-quiesce",
+			paramSpec: "session;window;cycles:int;hold_ms:int",
+			handler:   (*Daemon).verbTestQuiesce,
 		},
 	}
 }

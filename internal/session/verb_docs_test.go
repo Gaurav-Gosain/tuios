@@ -129,8 +129,8 @@ func TestVerbDocsMatchTheRegistry(t *testing.T) {
 				t.Errorf("verb %s has no doc in %s", name, file)
 				continue
 			}
-			checkFieldNames(t, file, name, "parameter", verbs[name].params, doc.Params)
-			checkFieldNames(t, file, name, "result field", verbs[name].returns, doc.Returns)
+			checkFieldNames(t, file, name, "parameter", verbs[name].paramsList(), doc.Params)
+			checkFieldNames(t, file, name, "result field", verbs[name].returnsList(), doc.Returns)
 		}
 		for _, name := range slices.Sorted(maps.Keys(docs)) {
 			if _, ok := verbs[name]; !ok {

@@ -91,7 +91,7 @@ func callerWithLevel(t *testing.T, level harness.PermissionLevel) (*Daemon, stri
 // Negative control: without checkStart in startWindow, run-command starts it.
 func TestEveryVerbThatStartsAProgramHoldsItToTheCaller(t *testing.T) {
 	for verb, entry := range verbRegistry() {
-		program := slices.ContainsFunc(entry.params, func(p verbParam) bool { return p.Type != "int" && slices.Contains(programParams, p.Name) })
+		program := slices.ContainsFunc(entry.paramsList(), func(p verbParam) bool { return p.Type != "int" && slices.Contains(programParams, p.Name) })
 		_, starts := startsProgram[verb]
 		_, not := startsNoAgent[verb]
 		if starts == not && (program || starts) || !program && not {
@@ -103,10 +103,10 @@ func TestEveryVerbThatStartsAProgramHoldsItToTheCaller(t *testing.T) {
 			for _, level := range []harness.PermissionLevel{harness.PermissionAsk, harness.PermissionFull} {
 				_, sp := callerWithLevel(t, level)
 				p := params(filepath.Join(fakeAgentBin(t), "codex"), testutil.GitRepo(t))
-				if _, named := p["name"]; !named && slices.ContainsFunc(verbRegistry()[verb].params, func(p verbParam) bool { return p.Name == "session" }) {
+				if _, named := p["name"]; !named && verbRegistry()[verb].paramHas("session") {
 					p["session"] = "a"
 				}
-				if slices.ContainsFunc(verbRegistry()[verb].params, func(p verbParam) bool { return p.Name == "ready_timeout" }) {
+				if verbRegistry()[verb].paramHas("ready_timeout") {
 					p["ready_timeout"] = 200
 				}
 				got := callP(dialVerb(t, sp), t, verb, p)

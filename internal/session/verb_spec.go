@@ -141,14 +141,106 @@ type verbDef struct {
 
 func verbHas(verb string, r verbRule) bool { return verbRegistry()[verb].rules&r != 0 }
 
+func verbSchema(name string) verbSchemaSpec {
+	return loadVerbSchemas()[name]
+}
+
+func (e verbEntry) rawParams() string {
+	if e.paramSpec != "" {
+		return e.paramSpec
+	}
+	return verbSchema(e.name).params
+}
+
+func (e verbEntry) paramHas(name string) bool {
+	return verbParamHasName(e.rawParams(), name)
+}
+
+func (e verbEntry) paramsList() []verbParam {
+	return parseVerbParams(e.rawParams())
+}
+
+func (e verbEntry) returnsList() []verbParam {
+	return parseVerbParams(verbSchema(e.name).returns)
+}
+
+func (e verbEntry) streamSpec() *verbStream {
+	return parseVerbStream(verbSchema(e.name).stream)
+}
+
+func (e verbEntry) renderSpec() string {
+	return verbSchema(e.name).render
+}
+
+func parseVerbStream(raw string) *verbStream {
+	if raw == "" {
+		return nil
+	}
+	if raw == "*" {
+		return &verbStream{}
+	}
+	if p, vals, ok := strings.Cut(raw, "="); ok {
+		return &verbStream{Param: p, Values: strings.Split(vals, "|")}
+	}
+	return nil
+}
+
+func verbParamName(item string) string {
+	item = strings.TrimPrefix(strings.TrimPrefix(item, "*"), "?")
+	if i := strings.IndexByte(item, '{'); i >= 0 && strings.HasSuffix(item, "}") {
+		item = item[:i]
+	} else if i := strings.IndexByte(item, '@'); i >= 0 {
+		item = item[:i]
+	}
+	if i := strings.IndexByte(item, '='); i >= 0 {
+		item = item[:i]
+	}
+	if i := strings.IndexByte(item, ':'); i >= 0 {
+		item = item[:i]
+	}
+	return item
+}
+
+func verbParamHasName(spec, target string) bool {
+	if spec == "" || spec == "-" {
+		return false
+	}
+	for spec != "" {
+		var item string
+		if i := strings.IndexByte(spec, ';'); i >= 0 {
+			item, spec = spec[:i], spec[i+1:]
+		} else {
+			item, spec = spec, ""
+		}
+		if verbParamName(item) == target {
+			return true
+		}
+	}
+	return false
+}
+
+func verbParamNames(spec string) []string {
+	if spec == "" || spec == "-" {
+		return nil
+	}
+	out := make([]string, 0, strings.Count(spec, ";")+1)
+	for spec != "" {
+		var item string
+		if i := strings.IndexByte(spec, ';'); i >= 0 {
+			item, spec = spec[:i], spec[i+1:]
+		} else {
+			item, spec = spec, ""
+		}
+		out = append(out, verbParamName(item))
+	}
+	return out
+}
+
 func buildVerbMap(defs []verbDef) map[string]verbEntry {
-	schemas := loadVerbSchemas()
 	out := make(map[string]verbEntry, len(defs))
 	for _, d := range defs {
-		sc := schemas[d.name]
-		e := verbEntry{
-			params:  parseVerbParams(sc.params),
-			returns: parseVerbParams(sc.returns),
+		out[d.name] = verbEntry{
+			name:    d.name,
 			handler: d.handler,
 			scope:   d.scope,
 			grant:   d.grant,
@@ -156,16 +248,7 @@ func buildVerbMap(defs []verbDef) map[string]verbEntry {
 			rules:   d.rules,
 			hosted:  d.hosted,
 			keeps:   d.keeps,
-			render:  sc.render,
 		}
-		if sc.stream != "" {
-			if sc.stream == "*" {
-				e.stream = &verbStream{}
-			} else if p, vals, ok := strings.Cut(sc.stream, "="); ok {
-				e.stream = &verbStream{Param: p, Values: strings.Split(vals, "|")}
-			}
-		}
-		out[d.name] = e
 	}
 	return out
 }

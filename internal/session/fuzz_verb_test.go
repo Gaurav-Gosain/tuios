@@ -98,10 +98,7 @@ func FuzzVerbDispatch(f *testing.F) {
 			isObject := len(bytes.TrimSpace(req.Params)) > 0 && json.Unmarshal(req.Params, &got) == nil
 			undeclared, hasUndeclared := "", false
 			for name := range got {
-				declared := false
-				for _, p := range entry.params {
-					declared = declared || p.Name == name
-				}
+				declared := entry.paramHas(name)
 				if !declared {
 					undeclared, hasUndeclared = name, true
 				}
