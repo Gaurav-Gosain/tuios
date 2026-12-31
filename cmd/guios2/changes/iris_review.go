@@ -1076,6 +1076,8 @@ func (rs *ReviewScreen) leftColumn() {
 				for _, f := range files {
 					rs.fileRow(f)
 				}
+			})
+			ui.Dynamic(func() {
 				notes := rs.Notes.Get()
 				if len(notes) > 0 {
 					ui.Row().Style(rvSecRow, s.MarginTop(12)).Children(func() {
