@@ -79,7 +79,7 @@ func piRead(path string, opts Options) (Page, error) {
 	if err != nil {
 		return Page{}, err
 	}
-	r := &reader{src: bytes.NewReader(lines), size: int64(len(lines)), opts: opts, fm: formats[FormatPi], lcsLeft: LCSCellsPerCall}
+	r := &reader{src: bytes.NewReader(lines), size: int64(len(lines)), opts: opts, fm: format{line: piLine, tree: true}, lcsLeft: LCSCellsPerCall}
 	defer r.zero()
 	var page Page
 	read := func(c string, before bool) (Page, error) {
