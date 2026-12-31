@@ -3,6 +3,7 @@ package trpclient
 import (
 	"context"
 	"errors"
+	"net"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,19 +16,31 @@ import (
 type silentLink struct {
 	countConn
 	quiet chan struct{}
+	addr  net.Addr
 }
 
 func (s *silentLink) Silence() <-chan struct{} { return s.quiet }
 
-func TestRelaySilenceReachesSupervisor(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	c := &Client{ctx: ctx, reach: relayPaths{list: []reach.Relay{{URL: "https://relay.invalid"}}}}
-	ln := &silentLink{quiet: make(chan struct{})}
-	close(ln.quiet)
-	if err := c.waitLost(ln, &control{&session.Control{}}, ""); !errors.Is(err, session.ErrPeerSilent) {
-		t.Fatalf("silence with relay: %v", err)
-	}
+func (s *silentLink) RemoteAddr() net.Addr     { return s.addr }
+func (s *silentLink) Context() context.Context { return context.Background() }
+
+func TestSilenceEndsADirectLinkOnly(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wait := func(addr net.Addr) error {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+			defer cancel()
+			c := &Client{ctx: ctx, reach: relayPaths{list: []reach.Relay{{URL: "https://relay.invalid"}}}}
+			ln := &silentLink{quiet: make(chan struct{}), addr: addr}
+			close(ln.quiet)
+			return c.waitLost(ln, &control{&session.Control{}}, "")
+		}
+		if err := wait(&net.UDPAddr{}); !errors.Is(err, session.ErrPeerSilent) {
+			t.Errorf("a silent direct link: %v", err)
+		}
+		if err := wait(reach.NodeAddr{}); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("a silent link through a relay: %v, want it to wait for the relay", err)
+		}
+	})
 }
 
 func TestRelayDialsAgainBeforeAStalledHandshakeEnds(t *testing.T) {

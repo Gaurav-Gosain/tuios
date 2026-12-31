@@ -655,7 +655,8 @@ func (c *Client) holdOff() {
 
 func (c *Client) waitLost(conn transport.Conn, ctl *control, cut string) error {
 	var silence <-chan struct{}
-	if s, ok := conn.(transport.Silent); ok && !c.opts.Once {
+	_, relayed := conn.RemoteAddr().(reach.NodeAddr)
+	if s, ok := conn.(transport.Silent); ok && !c.opts.Once && !relayed {
 		silence = s.Silence()
 	}
 	var tick <-chan time.Time
