@@ -592,7 +592,12 @@ func (e *Editor) stepped(was *tml.Node) {
 
 func (e *Editor) listKey(ev ui.Event) {
 	n, cols := len(parts), e.geo.tileCols
+	rows := (n + 1) / 2
 	switch {
+	case e.geo.list.W == 0 && ev.Is("right", "l"):
+		e.listAt = min(n-1, e.listAt%rows+rows)
+	case e.geo.list.W == 0 && ev.Is("left", "h"):
+		e.listAt %= rows
 	case ev.Is("down", "j"):
 		e.listAt = min(e.listAt+cols, n-1)
 	case ev.Is("up", "k"):
@@ -936,6 +941,15 @@ func (e *Editor) mouse(m ui.Mouse) {
 func abs(n int) int { return max(n, -n) }
 
 func (e *Editor) wheel(m ui.Mouse) {
+	if t := e.targetAt(m.X, m.Y); t != nil && t.id == "tile" && e.geo.list.W > 0 && e.geo.list.H-2 < len(parts) {
+		e.focus = onList
+		if m.Button == ui.WheelUp {
+			e.listAt = max(0, e.listAt-1)
+		} else {
+			e.listAt = min(len(parts)-1, max(e.listAt+1, e.geo.list.H-2))
+		}
+		return
+	}
 	if l, ok := e.side.(*pasted); ok {
 		l.top++
 		if m.Button == ui.WheelUp {

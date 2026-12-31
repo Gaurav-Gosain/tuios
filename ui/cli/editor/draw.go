@@ -135,6 +135,9 @@ func (e *Editor) Draw(f *ui.Frame) {
 		}
 		e.drawSide()
 	}
+	if e.mode == building && e.geo.list.W == 0 && e.focus == onList && e.drag == nil && e.menu == nil {
+		e.drawList()
+	}
 	if e.hasWish() {
 		e.drawWish()
 	}
@@ -217,6 +220,12 @@ func (e *Editor) drawTop() {
 
 func (e *Editor) drawList() {
 	p, g, h := &e.p, e.geo, e.p.h
+	overlay := g.list.W == 0
+	if overlay {
+		g.list = g.pane
+		p.fill(g.list)
+		e.hit(g.list, "panel", -1, nil)
+	}
 	edge := h.line
 	if e.focus == onList && e.drag == nil {
 		edge = h.ink
@@ -225,8 +234,22 @@ func (e *Editor) drawList() {
 	if g.list.W < 24 {
 		title = "Drag it in"
 	}
+	if overlay {
+		title = "Parts"
+	}
 	p.box(g.list, edge, title, h.ink, solidLine)
-	for i, t := range parts {
+	first := 0
+	if room := g.list.H - 2; !overlay && room < len(parts) {
+		first = max(0, e.listAt-room+1)
+		if first > 0 {
+			p.text(g.list.X+g.list.W-4, g.list.Y, " ↑ ", h.dim, false)
+		}
+		if first+room < len(parts) {
+			p.text(g.list.X+g.list.W-4, g.list.Y+g.list.H-1, " ↓ ", h.dim, false)
+		}
+	}
+	for i := first; i < len(parts); i++ {
+		t := parts[i]
 		hot := e.hot == i && e.drag == nil || e.drag != nil && e.drag.tile == i || e.focus == onList && e.listAt == i && e.drag == nil
 		if g.tiles {
 			r := cell.Rect{X: g.list.X + 2 + (i%2)*17, Y: g.list.Y + 1 + (i/2)*6, W: 16, H: 6}
@@ -234,8 +257,17 @@ func (e *Editor) drawList() {
 			e.hit(r, "tile", i, nil)
 			continue
 		}
-		y := g.list.Y + 1 + i*g.step
-		if g.step == 2 {
+		x, w := g.list.X, g.list.W-2
+		pad, step := 0, g.step
+		y := g.list.Y + 1 + (i-first)*g.step
+		if overlay {
+			rows := (len(parts) + 1) / 2
+			step = min(2, (g.list.H-2)/rows)
+			w = (g.list.W - 2) / 2
+			x += w * (i / rows)
+			pad = (w - 17) / 2
+			y = g.list.Y + (g.list.H-(rows-1)*step)/2 + i%rows*step
+		} else if g.step == 2 {
 			y++
 		}
 		if y >= g.list.Y+g.list.H-1 {
@@ -244,11 +276,11 @@ func (e *Editor) drawList() {
 		ink, bold := h.ink, false
 		if hot {
 			ink, bold = h.green, true
-			p.text(g.list.X+1, y, "›", h.green, true)
+			p.text(x+pad+1, y, "›", h.green, true)
 		}
-		p.text(g.list.X+3, y, t.mini, []token.RGB{h.coral, h.yellow, h.green, h.pink, h.blue}[i%5], true)
-		p.text(g.list.X+6, y, t.name, ink, bold)
-		e.hit(cell.Rect{X: g.list.X + 1, Y: y, W: g.list.W - 2, H: g.step}, "tile", i, nil)
+		p.text(x+pad+3, y, t.mini, []token.RGB{h.coral, h.yellow, h.green, h.pink, h.blue}[i%5], true)
+		p.text(x+pad+6, y, t.name, ink, bold)
+		e.hit(cell.Rect{X: x + 1, Y: y, W: w, H: min(step, g.list.Y+g.list.H-1-y)}, "tile", i, nil)
 	}
 }
 
@@ -786,6 +818,8 @@ func (e *Editor) drawHints() {
 		default:
 			keys = slices.Insert(slices.Clone(keys), 2, "F4", "for the buttons")
 		}
+	case e.focus == onList && g.list.W == 0:
+		keys = []string{"Arrows", "move", "Enter", "pick", "Esc", "back"}
 	case e.focus == onList:
 		keys = []string{"Arrows", "to look", "Enter", "to pick it up", "Tab", "to go to your app"}
 	case e.brokenPart():
