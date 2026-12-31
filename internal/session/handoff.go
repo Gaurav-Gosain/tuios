@@ -95,6 +95,8 @@ type handoffRequest struct {
 	copyRoute      bool
 }
 
+var errThingHolds = errors.New("the selected version cannot keep a hold on a checkout, file or phone. Wait for the hold to end or select a newer version")
+
 type handoffRun struct {
 	d             *Daemon
 	req           handoffRequest
@@ -110,14 +112,15 @@ type handoffRun struct {
 	state int
 	timer *time.Timer
 
-	needsReceipts bool
-	needsLegacy   bool
-	panes         int
-	mailID        uint64
-	manifestBytes int64
-	closedRemote  []string
-	started       time.Time
-	stats         HandoffStats
+	needsReceipts   bool
+	needsLegacy     bool
+	needsThingHolds bool
+	panes           int
+	mailID          uint64
+	manifestBytes   int64
+	closedRemote    []string
+	started         time.Time
+	stats           HandoffStats
 }
 
 // HandoffStats is what a live handoff measured. The image that hands off
@@ -444,6 +447,9 @@ func (r *handoffRun) prepare() error {
 	if err := r.writeManifest(sessions, refs); err != nil {
 		return errfmt.Errorf("writing the handoff manifest: %w", err)
 	}
+	if r.needsThingHolds && !r.bin.accepts.ThingHolds {
+		return errThingHolds
+	}
 	if r.needsReceipts && !r.bin.accepts.QueueReceipts {
 		return errQueueReceipts
 	}
@@ -552,6 +558,7 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 	d.handoffWindowRecords(&dr)
 	r.needsReceipts = dr.needsQueueReceipts()
 	r.needsLegacy = needsLegacyQueue(dr.Queue.Sent)
+	r.needsThingHolds = slices.ContainsFunc(dr.Holds, func(h handoffHold) bool { return h.ID != "" })
 	for name, l := range d.namedListeners() {
 		var fd int
 		if !listenerFD(l, func(n int) { fd = n }) {
@@ -659,7 +666,9 @@ func (r *handoffRun) commit() error {
 		r.bin = bin
 	}
 	var late error
-	if r.needsReceipts && !r.bin.accepts.QueueReceipts {
+	if r.needsThingHolds && !r.bin.accepts.ThingHolds {
+		late = errThingHolds
+	} else if r.needsReceipts && !r.bin.accepts.QueueReceipts {
 		late = errQueueReceipts
 	} else if !r.bin.accepts.QueueWarnings && d.attention.needsQueueWarnings() {
 		late = errQueueWarnings

@@ -159,3 +159,64 @@ func TestADamagedLogRefusesNoCopyOfAPersonWithoutHolds(t *testing.T) {
 		t.Fatalf("ASSERTION: a person who never held a thing cannot copy: %s", verr.Message)
 	}
 }
+
+func TestKeepBothRespectsFinalName(t *testing.T) {
+	_, sp := startTestDaemon(t)
+	dir := t.TempDir()
+	target := putFile(t, filepath.Join(dir, "a.txt"))
+	next := filepath.Join(dir, "a 2.txt")
+	thingCaller{t, sp, "pane-one"}.mustHold("request-01", "file:"+next)
+	putFile(t, partPath(target, ""))
+	m := mover{t, sp}
+	resp := m.call("file-commit", map[string]any{"path": target, "conflict": "keep-both"})
+	mustBe(t, false, next)
+	mustRefuse(t, resp, ErrVerbHeld, "the copy used the reserved name")
+}
+
+func TestRenameAfterHoldRestore(t *testing.T) {
+	state := t.TempDir()
+	d, sp := startTestDaemonInDir(t, state)
+	repo := makeCheckout(t)
+	thingCaller{t, sp, "pane-one"}.mustHold("request-01", "checkout:"+repo)
+	d.Stop()
+	d, _ = startTestDaemonInDir(t, state)
+	moved := filepath.Join(t.TempDir(), "moved")
+	if err := os.Rename(repo, moved); err != nil {
+		t.Fatal(err)
+	}
+	if verr := d.heldAgainst(filepath.Join(moved, "src", "a"), ""); verr == nil || verr.Code != ErrVerbHeld {
+		t.Fatalf("renamed checkout after restart: %v", verr)
+	}
+}
+
+func TestHeldRangeWrites(t *testing.T) {
+	hub, far := startHubAndFar(t)
+	waitForHostUp(t, hub, "build")
+	sp, err := GetSocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, remote := makeCheckout(t), makeCheckout(t)
+	thingCaller{t, sp, "pane-one"}.mustHold("local-01", "checkout:"+local)
+	thingCaller{t, far.socket, "pane-two"}.mustHold("remote-01", "checkout:"+remote)
+	target := filepath.Join(local, "out")
+	dst := fileEnd{d: hub}
+	w, _, err := dst.openWriteRange(t.Context(), target, "ab", 0, 1, 0, false, nil)
+	if err == nil {
+		_ = w.Close()
+		t.Error("opened a local range without the hold")
+	}
+	mustBe(t, false, partPath(target, "ab"))
+	dst.host, dst.hold = "build", "remote-01"
+	w, finish, err := dst.openWriteRange(t.Context(), filepath.Join(remote, "out"), "ab", 0, 1, 0, false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("x")); err != nil {
+		_ = w.Close()
+		t.Fatal(err)
+	}
+	if err := finish(); err != nil {
+		t.Fatal(err)
+	}
+}

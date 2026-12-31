@@ -115,3 +115,26 @@ func TestPrivacyScrollbackCopy(t *testing.T) {
 		t.Fatal(raw.String())
 	}
 }
+
+func TestPrivacyNavigatorOtherSession(t *testing.T) {
+	m := navTestOS(t)
+	m.privacy = privacyState{on: true, panes: map[string]privacyRule{"lab\x00x": {Marked: true}}}
+	s := &m.navigator.sessions[1]
+	s.Host = "lab"
+	p := navPane{ID: "x", Name: "Heron", Workspace: 1}
+	p.setText([]string{"token=apricot"})
+	m.ApplyNavigatorLoaded(NavigatorLoadedMsg{Gen: m.navigator.gen, Sessions: []navSession{{Host: s.Host, Name: s.Name, Panes: []navPane{p}}}})
+	m.navigator.layout = navLayoutGrid
+	m.renderNavigator()
+	c := frameCanvas{Buffer: *m.kit.byID["navigator"].frame.Buf}
+	if grid := ansi.Strip(c.Render()); strings.Contains(grid, "Heron") || !strings.Contains(grid, privateLabel) {
+		t.Errorf("private title in grid: %s", grid)
+	}
+	for _, q := range []string{"apricot", "orchard"} {
+		m.NavigatorSetQuery(q)
+		m.ApplyNavigatorDeep(NavigatorDeepMsg{Gen: m.navigator.deepGen, Query: q, Hits: map[string]string{navDeepKey("lab", "two", "x"): "orchard"}})
+		if rows := m.navigatorRows(); len(rows) != 0 {
+			t.Errorf("private search hit for %q: %+v", q, rows)
+		}
+	}
+}

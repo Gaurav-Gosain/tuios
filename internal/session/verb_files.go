@@ -559,10 +559,18 @@ func (d *Daemon) verbFileRead(cs *connState, params json.RawMessage) (any, *verb
 	}, nil
 }
 
+func (d *Daemon) prepareCopyDir(cs *connState, fsys fileFS, path, hold string) *verbError {
+	if verr := d.heldAgainst(path, hold); verr != nil {
+		return verr
+	}
+	return d.claimLinkDirs(cs, fsys, fsys.confineDir(path))
+}
+
 func (d *Daemon) verbFileMkdir(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Path    string `json:"path"`
 		Receive bool   `json:"receive"`
+		Hold    string `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -591,7 +599,7 @@ func (d *Daemon) verbFileMkdir(cs *connState, params json.RawMessage) (any, *ver
 		return nil, verr
 	}
 	defer fsys.Close()
-	if verr := d.claimLinkDirs(cs, fsys, fsys.confineDir(path)); verr != nil {
+	if verr := d.prepareCopyDir(cs, fsys, path, p.Hold); verr != nil {
 		return nil, verr
 	}
 	if err := fsys.MkdirAll(fsys.confineDir(path), 0o755); err != nil {
@@ -1041,7 +1049,7 @@ type commitOpts struct {
 	known     string
 	label     string
 	noDirSync bool
-	held      func() *verbError
+	held      func(string) *verbError
 }
 
 func commitPart(ctx context.Context, fsys fileFS, path, partID, want, conflict string, perm uint32, mtime int64, o commitOpts) (final, sum string, skipped bool, verr *verbError) {
@@ -1095,7 +1103,7 @@ func commitPart(ctx context.Context, fsys fileFS, path, partID, want, conflict s
 		_ = fsys.Chtimes(part, t, t)
 	}
 	if o.held != nil {
-		if verr := o.held(); verr != nil {
+		if verr := o.held(final); verr != nil {
 			_ = fsys.Remove(part)
 			return "", got, false, verr
 		}

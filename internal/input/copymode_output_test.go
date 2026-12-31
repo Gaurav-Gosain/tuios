@@ -88,3 +88,19 @@ func TestCopyBusyEnterNumberedRows(t *testing.T) {
 		t.Fatalf("copied %q, want %q", fx.clipboard, want)
 	}
 }
+
+func TestCopyLocationAcrossResize(t *testing.T) {
+	w := newCopyModeWindow(t, "selected")
+	w.CopyMode.CursorY = 0
+	dispatchCopyModeKey(key("V"), config.ActionCopyModeSelectLine, w, &copyModeEffects{}, &config.Settings{})
+	loc := w.CopyLocation()
+	if loc == nil || !loc.State.InVisual() {
+		t.Fatal("missing selection")
+	}
+	next := newCopyModeWindow(t, "selected")
+	next.Terminal.Resize(w.Terminal.Width()-2, w.Terminal.Height())
+	next.RestoreCopyLocation(loc)
+	if next.HasSelection() {
+		t.Fatal("restored screen selection across a width change")
+	}
+}

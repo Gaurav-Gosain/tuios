@@ -1001,6 +1001,9 @@ func (m *OS) inboxAlertText(items []session.AttentionItem) string {
 			}
 			return text
 		}
+		if m.panePrivateOn(it.Host, it.Window) {
+			return privateLabel + ". Check the inbox."
+		}
 		text := m.inboxWhere(it) + ": " + inboxWho(it) + " " + inboxKindWords(it)
 		if note := printableTitle(it.Summary); note != "" {
 			text += agentAlertSep() + note

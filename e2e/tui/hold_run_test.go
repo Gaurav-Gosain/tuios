@@ -376,3 +376,39 @@ func TestAHoldOutlivesAShortLossAndEndsInALongOne(t *testing.T) {
 		t.Errorf("ASSERTION: the next caller, with number %d, failed: %v\n%s", got[0].Number, err, all)
 	}
 }
+
+func TestDowngradeWithActiveThingHold(t *testing.T) {
+	old := os.Getenv("TUIOS_E2E_OLD_BIN")
+	if old == "" {
+		t.Skip("Set TUIOS_E2E_OLD_BIN to a build without hold-thing.")
+	}
+	requireReal(t, "live upgrade runs another binary")
+	base := t.TempDir()
+	killDaemon(t, base)
+	if out, err := tuiosCLIBinEnv(t, old, base, nil, "start-server"); err != nil {
+		t.Fatalf("start: %v %s", err, out)
+	}
+	const sess = "hold-upgrade"
+	id := newCommandWindow(t, base, sess, "build", false, "sleep", "600")
+	pid := panePIDs(t, base, sess)[id]
+	switchTo := func(bin string) {
+		t.Helper()
+		before := helloImage(t, base)
+		if _, out, err := daemonUpgrade(t, base, bin); err != nil {
+			t.Fatalf("upgrade: %v %s", err, out)
+		}
+		after := awaitNewImage(t, base, before, 20*time.Second)
+		if after.PID != before.PID || pid == 0 || panePIDs(t, base, sess)[id] != pid {
+			t.Fatal("the daemon or the pane changed process")
+		}
+	}
+	switchTo(tuiosBin)
+	mustCall(t, base, "hold-thing", map[string]any{
+		"id": "request-01", "things": []string{"checkout:" + checkoutIn(t, base, "repo")}, "reason": "build",
+	})
+	if _, out, err := daemonUpgrade(t, base, old); err == nil || !strings.Contains(out, "hold") {
+		t.Fatalf("expected a refusal while the checkout is held: %v %s", err, out)
+	}
+	mustCall(t, base, "hold-thing", map[string]any{"id": "request-01", "release": true})
+	switchTo(old)
+}

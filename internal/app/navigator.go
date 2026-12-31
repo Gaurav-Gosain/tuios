@@ -327,7 +327,23 @@ func (m *OS) navigatorSessions() []navSession {
 			out = append(out, s)
 		}
 	}
+	for i := range out {
+		m.maskNavigatorPanes(&out[i])
+	}
 	return out
+}
+
+func (m *OS) maskNavigatorPanes(s *navSession) {
+	if !m.privacy.on {
+		return
+	}
+	for i := range s.Panes {
+		p := &s.Panes[i]
+		p.Text, p.lower, p.Styled = nil, nil, nil
+		if m.panePrivateOn(s.Host, p.ID) {
+			p.Name, p.Title, p.Cwd, p.Command, p.Cmdline = privateLabel, "", "", "", ""
+		}
+	}
 }
 
 func (m *OS) navigatorCurrentSession() navSession {
@@ -364,9 +380,6 @@ func (m *OS) navigatorCurrentSession() navSession {
 			Stays:      navStays(w.Host, w.Kind, w.PTYID, w.IsPopup),
 		})
 		last := &s.Panes[len(s.Panes)-1]
-		if m.panePrivate(w.ID) {
-			last.Name, last.Title, last.Cwd, last.Command = privateLabel, "", "", ""
-		}
 		if !m.privacy.on {
 			last.setText(navScreenText(w, navTextLines))
 		}
@@ -467,6 +480,9 @@ func (m *OS) navigatorLoad() tea.Cmd {
 	m.navigator.cancel = cancel
 	hold := navHoldForTest()
 	maxCaptures := navMaxCapturesInForce()
+	if m.privacy.on {
+		maxCaptures = 0
+	}
 	ink := navThemeInk()
 	return func() tea.Msg {
 		defer cancel()
@@ -727,6 +743,7 @@ func (m *OS) ApplyNavigatorLoaded(msg NavigatorLoadedMsg) {
 			if loaded.Host == "" {
 				loaded.keepAgentMarks(s)
 			}
+			m.maskNavigatorPanes(&loaded)
 			*s = loaded
 			s.Title = title
 			s.Note = note

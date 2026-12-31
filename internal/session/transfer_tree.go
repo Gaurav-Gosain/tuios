@@ -301,7 +301,10 @@ func serveTreeWrite(ctx context.Context, d *Daemon, acc access, root, partID str
 			if verr == nil {
 				last.Close()
 				last = fsys
-				if verr = d.claimLinkDirs(acc.cs, fsys, fsys.confineDir(p)); verr == nil {
+				if fi, err := fsys.Stat(fsys.confineDir(p)); err == nil && fi.IsDir() {
+					continue
+				}
+				if verr = d.prepareCopyDir(acc.cs, fsys, p, hdr.Hold); verr == nil {
 					if err := fsys.MkdirAll(fsys.confineDir(p), 0o755); err != nil {
 						verr = fileError("make the folder", p, err)
 					}
@@ -360,7 +363,7 @@ type treePending struct {
 	werr      error
 	release   func()
 	done      func()
-	held      func() *verbError
+	held      func(string) *verbError
 }
 
 func (pf *treePending) finish(ctx context.Context, partID string) (treeAck, string) {
@@ -448,6 +451,9 @@ func takeTreeFile(d *Daemon, acc access, rd *realDirs, p, partID string, hdr tre
 			fsys.Close()
 		}
 	}()
+	if verr := d.heldAgainst(p, hdr.Hold); verr != nil {
+		return drop(verr.Code, verr.Message)
+	}
 	dir := filepath.Dir(p)
 	if verr := d.claimLinkDirs(cs, fsys, fsys.confineDir(dir)); verr != nil {
 		return drop(verr.Code, verr.Message)
@@ -825,7 +831,7 @@ func (m *transferManager) treeCopy(ctx context.Context, j *transferJob, src, dst
 	send := func() error {
 		bw := bufio.NewWriterSize(out.w, 256<<10)
 		for _, d := range dirs {
-			if err := writeTreeLine(bw, treeHeader{Rel: d, Kind: "dir"}); err != nil {
+			if err := writeTreeLine(bw, treeHeader{Rel: d, Kind: "dir", Hold: j.opts.Hold}); err != nil {
 				return err
 			}
 		}

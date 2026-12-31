@@ -48,7 +48,7 @@ func (m *OS) navigatorDeepSchedule() {
 		nav.deepCancel = nil
 	}
 	q := strings.TrimSpace(nav.list.Query.String())
-	if len([]rune(q)) < navDeepMinQuery || m.DaemonClient == nil {
+	if m.privacy.on || len([]rune(q)) < navDeepMinQuery || m.DaemonClient == nil {
 		nav.deep, nav.deepQuery = nil, ""
 		return
 	}
@@ -141,7 +141,7 @@ func (m *OS) ApplyNavigatorDeep(msg NavigatorDeepMsg) {
 
 func (m *OS) navDeepSnippet(q string, s *navSession, p *navPane) (string, bool) {
 	nav := &m.navigator
-	if nav.deepQuery != q || len(nav.deep) == 0 {
+	if m.privacy.on || nav.deepQuery != q || len(nav.deep) == 0 {
 		return "", false
 	}
 	snip, ok := nav.deep[navDeepKey(m.navMachine(s), s.Name, p.ID)]

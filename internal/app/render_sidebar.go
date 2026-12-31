@@ -2046,6 +2046,9 @@ func (m *OS) sidebarAgents(sessions []sessiontree.Node) []sidebarAgentEntry {
 		return nil
 	}
 	rows := m.agentEntries(sessions)
+	for i := range rows {
+		m.maskRailAgent(&rows[i])
+	}
 	if !m.linkedRailAgents() {
 		return rows
 	}
@@ -2053,11 +2056,20 @@ func (m *OS) sidebarAgents(sessions []sessiontree.Node) []sidebarAgentEntry {
 		if !m.hostIsUp(e.Host) {
 			continue
 		}
+		m.maskRailAgent(&e)
 		e.SessionID = e.Host + "\x00" + e.SessionID
 		e.Title = printableTitle(e.Host) + ":" + sidebarAgentName(e)
 		rows = append(rows, e)
 	}
 	return rows
+}
+
+func (m *OS) maskRailAgent(e *sidebarAgentEntry) {
+	if m.panePrivateOn(e.Host, e.WindowID) {
+		e.Title, e.Message, e.Reason, e.WaitsOn = privateLabel, "", "", ""
+		e.Cwd, e.Branch, e.PR = "", "", ""
+		e.Meta, e.Program, e.Children = nil, nil, nil
+	}
 }
 
 func (m *OS) agentEntries(sessions []sessiontree.Node) []sidebarAgentEntry {

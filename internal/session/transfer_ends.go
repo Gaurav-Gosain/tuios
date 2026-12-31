@@ -538,12 +538,16 @@ func (e fileEnd) mkdir(ctx context.Context, path string) error {
 			return err
 		}
 		defer fsys.Close()
-		if verr := e.d.claimLinkDirs(e.gate, fsys, fsys.confineDir(path)); verr != nil {
+		if verr := e.d.prepareCopyDir(e.gate, fsys, path, e.hold); verr != nil {
 			return callError(verr)
 		}
 		return fsys.MkdirAll(fsys.confineDir(path), 0o755)
 	}
-	return e.call(ctx, "file-mkdir", map[string]any{"path": path}, nil)
+	params := map[string]any{"path": path}
+	if e.hold != "" {
+		params["hold"] = e.hold
+	}
+	return e.call(ctx, "file-mkdir", params, nil)
 }
 
 func (e fileEnd) remove(ctx context.Context, path string, recursive bool) error {
@@ -678,9 +682,14 @@ func (e fileEnd) receiveDir(ctx context.Context) (string, error) {
 	var r struct {
 		Path string `json:"path"`
 	}
-	err := e.call(ctx, "file-mkdir", map[string]any{"path": "~", "receive": true}, &r)
+	params := map[string]any{"path": "~", "receive": true}
+	if e.hold != "" {
+		params["hold"] = e.hold
+	}
+	err := e.call(ctx, "file-mkdir", params, &r)
 	if ve, ok := errors.AsType[*VerbCallError](err); ok && ve.Code == ErrVerbInvalidParams {
-		err = e.call(ctx, "file-mkdir", map[string]any{"path": "~"}, &r)
+		delete(params, "receive")
+		err = e.call(ctx, "file-mkdir", params, &r)
 	}
 	if err != nil {
 		return "", err

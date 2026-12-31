@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	kcell "tuios.dev/cell"
@@ -32,7 +33,17 @@ var defaultMasks = regexp.MustCompile(privacyDefaults)
 func (m *OS) privacyKey(id string) string { return m.AttachedHost + "\x00" + id }
 
 func (m *OS) panePrivate(id string) bool {
-	return m.privacy.on && m.privacy.panes[m.privacyKey(id)].Marked
+	return m.panePrivateOn("", id)
+}
+
+func (m *OS) panePrivateOn(host, id string) bool {
+	if host == "" {
+		host = m.AttachedHost
+	}
+	if host == federation.LocalHostName {
+		host = ""
+	}
+	return m.privacy.on && m.privacy.panes[host+"\x00"+id].Marked
 }
 
 func (p *privacyState) load() error {

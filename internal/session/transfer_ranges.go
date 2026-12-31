@@ -329,6 +329,9 @@ func (e fileEnd) openWriteRange(ctx context.Context, path, id string, off, lengt
 		}
 		c.count(e.wire)
 		params := map[string]any{"path": path, "mode": "range", "offset": off, "length": length, "part_id": id, "progress": true}
+		if e.hold != "" {
+			params["hold"] = e.hold
+		}
 		if compress {
 			params["compress"] = true
 		}
@@ -349,6 +352,9 @@ func (e fileEnd) openWriteRange(ctx context.Context, path, id string, off, lengt
 			err = &fs.PathError{Op: "write", Path: dir, Err: fs.ErrNotExist}
 		}
 		return nil, nil, err
+	}
+	if verr := e.d.heldAgainst(path, e.hold); verr != nil {
+		return nil, nil, callError(verr)
 	}
 	part := fsys.confine(partPath(path, id))
 	release, verr := e.d.claimLinkWrite(e.gate, fsys.confine(path), part, 0, length)

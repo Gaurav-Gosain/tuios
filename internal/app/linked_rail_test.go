@@ -53,3 +53,16 @@ func TestLinkedAgentRail(t *testing.T) {
 		t.Fatal("same session name on a different host")
 	}
 }
+
+func TestPrivacyLinkedAgentRail(t *testing.T) {
+	m, tree := sectionsTestOS(t, 120, 32)
+	m.UserConfig = config.DefaultConfig()
+	m.UserConfig.Appearance.Sidebar.LinkedAgents = true
+	h := FederationHost{Name: "lab", Status: string(federation.StatusUp), Listed: true, Sessions: []FederationSession{{Name: "main", WindowCount: 1, Agents: []FederationAgent{{ID: "far", Title: "Heron", Message: "Apricot", State: "needs_input"}}}}}
+	m.applyFederationSnapshot(FederationHostsMsg{Configured: 1, Snapshot: FederationSnapshot{Hosts: []FederationHost{h}}})
+	m.privacy = privacyState{on: true, panes: map[string]privacyRule{"lab\x00far": {Marked: true}}}
+	lines, _ := m.sidebarPanelLinesForTree(tree)
+	if s := ansi.Strip(strings.Join(lines, "\n")); strings.Contains(s, "Heron") || strings.Contains(s, "Apricot") || !strings.Contains(s, "lab:Private") {
+		t.Fatal(s)
+	}
+}

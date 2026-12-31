@@ -187,3 +187,45 @@ func TestAHoldTakenDuringAMoveKeepsTheSource(t *testing.T) {
 	mustBe(t, true, src)
 	mustBe(t, true, out)
 }
+
+func TestMkdirUnderHold(t *testing.T) {
+	hub, far := startHubAndFar(t)
+	waitForHostUp(t, hub, "build")
+	sp, err := GetSocketPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := mover{t, sp}
+	for _, host := range []string{"", "build"} {
+		socket := sp
+		if host != "" {
+			socket = far.socket
+		}
+		repo := makeCheckout(t)
+		thingCaller{t, socket, "pane-one"}.mustHold("request-01", "checkout:"+repo)
+		dir := filepath.Join(repo, "new")
+		src := putFile(t, filepath.Join(t.TempDir(), "file"))
+		for _, pass := range []string{"", "request-01"} {
+			id := result(t, m.call("transfer-start", map[string]any{
+				"src": Endpoint{Path: src}, "dst": Endpoint{Host: host, Path: dir},
+				"place": "into", "mkdir": true, "hold": pass,
+			}))["id"]
+			var row map[string]any
+			waitFor(t, "the copy ends", func() bool {
+				row = result(t, m.call("transfer-list", map[string]any{"id": id}))["transfers"].([]any)[0].(map[string]any)
+				return transferEnded(row["state"].(string))
+			})
+			if pass == "" {
+				if row["code"] != ErrVerbHeld {
+					t.Errorf("copy to %q: %v", host, row)
+				}
+				mustBe(t, false, dir)
+			} else {
+				if row["state"] != transferDone {
+					t.Errorf("copy under its hold to %q: %v", host, row)
+				}
+				mustBe(t, true, filepath.Join(dir, "file"))
+			}
+		}
+	}
+}

@@ -506,15 +506,22 @@ func (d *Daemon) heldOver(path, pass string) (over pathHold, verr *verbError) {
 	return over, verr
 }
 
-func (d *Daemon) heldCheck(path, pass string) func() *verbError {
-	return func() *verbError { return d.heldAgainst(path, pass) }
+func (d *Daemon) heldCheck(path, pass string) func(string) *verbError {
+	return func(final string) *verbError {
+		return d.heldAgainst(filepath.Join(filepath.Dir(path), filepath.Base(final)), pass)
+	}
 }
 
 func (h *holdTable) restoreThing(r handoffHold) {
 	t := &h.things
 	r.Expires = t.clock() + r.TTL
 	t.last = max(t.last, r.Seq, r.Number)
-	t.list = append(t.list, &thingHold{handoffHold: r, dirs: make([][]fs.FileInfo, len(r.Things))})
+	e := &thingHold{handoffHold: r}
+	e.Things = nil
+	for _, thing := range r.Things {
+		e.add(thing)
+	}
+	t.list = append(t.list, e)
 	slices.SortFunc(t.list, func(a, b *thingHold) int { return cmp.Compare(a.Seq, b.Seq) })
 }
 
