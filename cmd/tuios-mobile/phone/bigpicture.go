@@ -286,7 +286,7 @@ func (v *bigState) view() {
 		}
 	})
 	ui.Box().Style(all, s.Background(tone.Ground), s.Opacity(func() float32 {
-		return max(0, min(1, v.grown.Get()*1.6)*(1-0.8*min(1, max(0, v.pull.Get())/max(1, win.Get().Height*0.6))))
+		return 1 - 0.8*min(1, max(0, v.pull.Get())/max(1, win.Get().Height*0.6))
 	}))
 	high, low := ui.NewSignal(float32(0)), ui.NewSignal(float32(0))
 	v.stage = ui.Box().Style(s.Position(s.Absolute), s.Left(func() float32 { return safe.Get().Left }), s.Right(func() float32 { return safe.Get().Right }), s.Top(high.Get), s.Bottom(low.Get))

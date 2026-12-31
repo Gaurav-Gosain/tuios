@@ -142,6 +142,9 @@ func (a *App) notices() {
 			if size.Get().Height-safe.Get().Bottom < 420 {
 				return 4
 			}
+			if a.keyboardUp() {
+				return min(64, max(4, height()-a.keysRoom()-64))
+			}
 			return 118
 		}
 		if !talks() {

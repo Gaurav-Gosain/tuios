@@ -48,18 +48,21 @@ func (a *App) sheetOver(open *ui.Signal[bool], label string, title func() string
 func (a *App) inMiddle() bool { return a.wide() || a.side.Get() }
 
 func (a *App) sheetFrame(open *ui.Signal[bool], label string, tall float32, full func() bool, body func(grow s.Attr, height *ui.Signal[float32])) {
-	inMiddle := a.inMiddle
+	c, inMiddle := ui.Current(), a.inMiddle
 	shown := func(wide bool) *ui.Signal[bool] {
 		on := ui.NewSignal(false)
 		ui.Watch(func() bool { return open.Get() && inMiddle() == wide }, func(v, _ bool) { on.Set(v) })
 		ui.Watch(on.Get, func(v, was bool) {
+			if !wide && v != was && ui.Untrack(c.Preferences).ReduceMotion {
+				c.DisableAnimations()
+			}
 			if was && !v && ui.Untrack(inMiddle) == wide {
 				open.Set(false)
 			}
 		})
 		return on
 	}
-	size, safe, tight := ui.Current().Size(), ui.Current().SafeArea(), tightOver()
+	size, safe, tight := c.Size(), c.SafeArea(), tightOver()
 	height := ui.NewSignal(float32(0))
 	fits := func() []float32 {
 		room, in, most := size.Get().Height, safe.Get(), tall
@@ -75,14 +78,14 @@ func (a *App) sheetFrame(open *ui.Signal[bool], label string, tall float32, full
 		return []float32{min(most, (height.Get()+grabber+in.Bottom)/room)}
 	}
 	mobile.Sheet(shown(false), mobile.SheetOptions{DetentsFunc: fits, Background: tone.Sheet, Label: label, Animation: &sheetSpring}, func() { body(s.Of(s.Grow(1), s.Basis(0)), height) })
-	ui.Dialog(shown(true), func(panel ui.Element) {
+	a.centered(shown(true), func(panel ui.Element) {
 		wide := func() float32 { return a.dialogWidth(full() && tight(), size.Get(), safe.Get()) }
-		panel.Label(label).Style(columnStyle, s.Width(wide), s.MaxWidth(wide), s.PaddingX(4), s.PaddingTop(func() float32 {
+		panel.Label(label).Style(columnStyle, s.MinWidth(280), s.Width(wide), s.MaxWidth(wide), s.PaddingX(4), s.PaddingTop(func() float32 {
 			if tight() {
 				return 0
 			}
 			return 12
-		}), s.PaddingBottom(0), s.Gap(0), s.BorderWidth(0), s.Radius(24), s.Background(tone.Sheet), overKeyboard(0.86), a.comesFrom(ui.Untrack(size.Get))).Children(func() { body(s.Shrink(1), height) })
+		}), s.PaddingBottom(0), s.Gap(0), s.BorderWidth(0), s.Radius(24), s.Background(tone.Sheet), overKeyboard(0.86)).Children(func() { body(s.Shrink(1), height) })
 		if open == a.menus.open || open == a.fs.open {
 			at := a.touched.X
 			panel.Style(s.Dynamic(func() s.Attr {

@@ -187,7 +187,7 @@ func toolSize() toolSizes {
 	}
 }
 
-var bubbleStyle = s.Of(s.MinHeight(toolHeight), s.Radius(16), raisedStyle, ui.Animate(overMove), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+var bubbleStyle = s.Of(s.MinHeight(toolHeight), s.Radius(16), raisedStyle, grows())
 
 type selectionLayout struct {
 	bar        ui.Rect

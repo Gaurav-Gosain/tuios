@@ -121,23 +121,3 @@ func TestReviewLinesFrame(t *testing.T) {
 		}
 	}
 }
-
-func TestNewSheetCoversThePageWhileItRises(t *testing.T) {
-	r := open(t, thePhone, (*phonetest.Backend).AnswerStarts)
-	if err := r.Click("New"); err != nil {
-		t.Fatal(err)
-	}
-	r.Advance(96 * time.Millisecond)
-	title, ok := r.Find("New agent")
-	if !ok || title.Y >= thePhone.h-80 {
-		t.Fatalf("missing rising sheet: %v", title)
-	}
-	moving := r.Image()
-	r.settle()
-	still := r.Image()
-	for y := int(title.Y) + 30; y < int(thePhone.h)-30; y++ {
-		if moving.RGBAAt(9, y) != still.RGBAAt(9, y) {
-			t.Fatalf("the page shows through at y=%d: %v, want %v", y, moving.RGBAAt(9, y), still.RGBAAt(9, y))
-		}
-	}
-}

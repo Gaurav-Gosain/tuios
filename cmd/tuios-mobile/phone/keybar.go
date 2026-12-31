@@ -188,7 +188,8 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut }, b.openTray)
 		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut || b.grow() > 1 }, b.trayFace)
 		ui.Watch(func() float32 { return b.size.Get().Height + panelTop + panelUnder }, func(h, _ float32) { b.takes(func(n *barSize) { n.keys = h }) })
-		ui.OnCleanup(func() { b.takes(func(n *barSize) { n.keys = 0 }) })
+		ui.Watch(b.grow, func(h, _ float32) { b.takes(func(n *barSize) { n.tray = max(0, h) }) })
+		ui.OnCleanup(func() { a.term.bar.room.Set(barSize{}) })
 		keys.Children(b.parts)
 		ui.DynamicOn(func() int {
 			if b.dotRoom() == 0 {

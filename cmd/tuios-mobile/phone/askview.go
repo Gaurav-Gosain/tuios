@@ -411,9 +411,6 @@ func (q *asked) says() {
 	state := func() (string, s.Color) {
 		a.on()
 		r := q.row()
-		if !q.up(r.Row) {
-			return r.Machine + " is not connected. You can answer when it connects again.", tone.Text2
-		}
 		if !r.ok {
 			return "", tone.Text2
 		}
@@ -422,6 +419,8 @@ func (q *asked) says() {
 			return v.stuck, tone.Need
 		case v.err != "":
 			return v.err, tone.Need
+		case !q.up(r.Row):
+			return r.Machine + " is not connected. You can answer when it connects again.", tone.Text2
 		case v.readErr != "":
 			return v.readErr, tone.Need
 		case q.fresh.Get():

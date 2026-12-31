@@ -693,3 +693,65 @@ func TestTrayArrowsFollowTheKeyboard(t *testing.T) {
 		}
 	}
 }
+
+func TestKeyboardStaysOpenForControlKeys(t *testing.T) {
+	for _, d := range []device{{"phone", 393, 852, 59, 0, 34, 0}, {"tablet", 1024, 768, 24, 0, 20, 0}} {
+		t.Run(d.name, func(t *testing.T) {
+			set := onlyTerminals()
+			set.KeyBar = phone.KeyBarAlways
+			base := openSet(t, d, phone.Hooks{}, set, plainPanes, func(b *phonetest.Backend) {
+				b.Keyboard = true
+				b.Screen = strings.Repeat("Building target\r\n", 60) + "$ "
+				b.Panes = append([]dc.WindowRow{{ID: "w3", DisplayName: "monitor"}}, b.Panes[1], b.Panes[0])
+			})
+			r := &barRig{rig: base, d: d, now: phonetest.Now}
+			r.SetScale(2)
+			r.a.SetTab(phone.TabTerminal)
+			r.a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w3", Title: "monitor"}, false)
+			r.until("terminal", func() bool { return r.onScreen("Terminal monitor") })
+			r.settle()
+			if r.onScreen("Terminal build") {
+				r.press("Terminal build")
+			} else {
+				r.tap("build")
+			}
+			r.settle()
+			if r.onScreen("Enlarge build") {
+				r.tap("Enlarge build")
+				r.settle()
+			}
+			r.press("Terminal build")
+			if on, _ := r.TextInputActive(); !on {
+				r.press("Keyboard")
+			}
+			r.SetInsets(d.top, 0, 312, 0)
+			r.pass(time.Second)
+			r.a.Toast("Copied.")
+			r.pass(300 * time.Millisecond)
+			at := r.at("Ctrl")
+			r.finger(ui.TouchBegan, at)
+			for i := range 60 {
+				if i == 42 {
+					r.finger(ui.TouchEnded, at)
+				}
+				r.pass(16 * time.Millisecond)
+				if on, _ := r.TextInputActive(); !on {
+					t.Fatalf("Ctrl dismissed the keyboard at frame %d", i)
+				}
+			}
+			top := r.box("Back to the actions")
+			if note, ok := r.Find("Copied."); !ok || note.Y+note.H > top.Y {
+				t.Errorf("notice %v overlaps the tray at %v", note, top)
+			}
+			r.press("Ctrl+D")
+			if key, ok := r.AccessNamed("Ctrl+D"); ok && !key.Offscreen {
+				if note, ok := r.Find("Copied."); ok && note.Y+note.H > key.Bounds.Y {
+					t.Errorf("notice %v overlaps Ctrl+D at %v as the tray closes", note, key.Bounds)
+				}
+			}
+			if on, _ := r.TextInputActive(); !on || r.got() != "\x04" {
+				t.Fatalf("after Ctrl+D: typing %t, sent %q", on, r.got())
+			}
+		})
+	}
+}

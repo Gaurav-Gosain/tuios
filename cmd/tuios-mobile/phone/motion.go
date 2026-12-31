@@ -37,8 +37,14 @@ func rises() s.Attr {
 	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Y(12)), s.Exit(s.Opacity(0), s.Y(6)))
 }
 
+// Animate the scrim color. Fading the layer also fades the panel and its text.
+func dimBehind(motion ui.Animation) s.Attr {
+	clear := s.Of(s.Background(s.Transparent), s.Opacity(1))
+	return s.Of(ui.Animate(&ui.Transition{Animation: motion, Colors: true}), s.Enter(clear), s.Exit(clear))
+}
+
 func grows() s.Attr {
-	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Scale(0.98)), s.Exit(s.Opacity(0), s.Scale(0.98)))
+	return s.Of(ui.Animate(overMove), s.Enter(s.Scale(0.98)), s.Exit(s.Scale(0.98)))
 }
 
 func (a *App) comesFrom(size ui.Size) s.Attr {
@@ -47,7 +53,7 @@ func (a *App) comesFrom(size ui.Size) s.Attr {
 		shift := func(v float32) float32 { return min(12, max(-12, v*0.06)) }
 		dx, dy = shift(at.X-size.Width/2), shift(at.Y-size.Height/2)
 	}
-	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Scale(0.98), s.X(dx), s.Y(dy)), s.Exit(s.Opacity(0), s.Scale(0.98)))
+	return s.Of(ui.Animate(overMove), s.Enter(s.Scale(0.98), s.X(dx), s.Y(dy)), s.Exit(s.Scale(0.98)))
 }
 
 func flows() s.Attr { return flowsBy(rowMove) }

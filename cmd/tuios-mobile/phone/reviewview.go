@@ -320,8 +320,7 @@ func (a *App) fileStep(st *reviewState, by int) {
 }
 
 func (a *App) changedFile(st *reviewState, wide bool) {
-	showAll := ui.NewSignal(ui.Current().Preferences().ReduceMotion)
-	ui.AfterFrame(func() { showAll.Set(true) })
+	showAll := entryReady()
 	ui.DynamicOn(func() string { a.on(); return st.cur }, func(name string) {
 		if name == "" {
 			return
@@ -332,7 +331,7 @@ func (a *App) changedFile(st *reviewState, wide bool) {
 		rows := ui.NewMemoFunc(func() []reviewRow {
 			a.on()
 			lines := a.fileRows(st, name)
-			if !restoring && !showAll.Get() && len(lines) > firstReviewRows {
+			if !restoring && !showAll() && len(lines) > firstReviewRows {
 				return lines[:firstReviewRows]
 			}
 			return lines
