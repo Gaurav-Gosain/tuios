@@ -147,7 +147,9 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 	hit(ex, y, right, y+1, "close")
 	lx := c.text(x, y, ex-2, ckSeg{t: "New agent", fg: pal.Fg, attrs: ckBold}) + 3
 	m.spawnLabel(c, l, s, spFolder, lx, y, "Folder")
-	hit(lx, y, lx+6, y+1, "field:"+strconv.Itoa(int(spFolder)))
+	if !s.fixedFolder {
+		hit(lx, y, lx+6, y+1, "field:"+strconv.Itoa(int(spFolder)))
+	}
 	hx := lx + 8
 	room := ex - 2 - hx
 	hw := min(spawnFolderFieldMax, room)
@@ -155,7 +157,7 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 		hw = min(hw, max(room-ckWidth(ckSeg{t: from})-2, spawnFolderFieldMin))
 	}
 	if hw >= spawnFolderFieldMin {
-		m.spawnInput(c, l, t, s, spFolder, s.folderEd, hx, y, hw, "The pane's folder", "", true, len(s.folderItems) > 0, top)
+		m.spawnInput(c, l, t, s, spFolder, s.folderEd, hx, y, hw, "The pane's folder", "", !s.fixedFolder, len(s.folderItems) > 0, top)
 		if from != "" {
 			c.text(hx+hw+2, y, ex-2, ckSeg{t: ckTrunc(from, ex-4-hx-hw), fg: pal.FgMute})
 		}

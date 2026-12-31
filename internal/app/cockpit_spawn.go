@@ -80,6 +80,7 @@ type spawnMachine struct {
 type spawnSheet struct {
 	task, model, branch, base  *composer.Model
 	folderEd                   *composer.Model
+	fixedFolder                bool
 	folderItems                []spawnItem
 	startWhenRead              bool
 	startNonce                 string
@@ -217,7 +218,7 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 	m.cockpitTouch()
 	if m.LearnMode && m.learnSpawn != nil {
 		info := m.learnSpawn()
-		s.folder = info.Folder
+		s.folder, s.fixedFolder = info.Folder, true
 		s.folderEd.SetText(spawnFolderText(s.folder))
 		return m.learnSpawnInfoCmd(s.gen, info)
 	}
@@ -755,6 +756,9 @@ func (s *spawnSheet) host() string {
 func (s *spawnSheet) stops() []spawnField {
 	out := make([]spawnField, 0, spFields)
 	for f := range spFields {
+		if f == spFolder && s.fixedFolder {
+			continue
+		}
 		if (f == spBranch || f == spBase) && !s.worktree {
 			continue
 		}
