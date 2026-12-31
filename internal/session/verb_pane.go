@@ -104,13 +104,17 @@ func (d *Daemon) resumeHostedPane(cs *connState, r *hostedResume) (any, *verbErr
 		d.relayHostedPane(cs, br, hp, &start)
 		LogBasic("Pane %s left its connection", shortID(hp.id))
 	}
+	hp.connMu.Lock()
+	inputBytes := hp.inputBytes
+	hp.connMu.Unlock()
 	return map[string]any{
-		"type":    "pane",
-		"pane":    hp.id,
-		"resumed": true,
-		"gap":     gap,
-		"start":   start,
-		"grace":   int64(hp.grace / time.Second),
+		"type":        "pane",
+		"pane":        hp.id,
+		"resumed":     true,
+		"gap":         gap,
+		"start":       start,
+		"input_bytes": inputBytes,
+		"grace":       int64(hp.grace / time.Second),
 	}, nil
 }
 

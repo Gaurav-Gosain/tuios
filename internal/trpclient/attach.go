@@ -10,6 +10,7 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
@@ -164,6 +165,8 @@ type bridge struct {
 	stateSync bool
 	states    int
 
+	checkInput atomic.Bool
+
 	wmu            sync.Mutex
 	predMu         sync.Mutex
 	predictors     map[string]*predictor
@@ -239,6 +242,33 @@ func (b *bridge) lost(conn transport.Conn, err error) {
 	ended := errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, transport.ErrStreamReset)
 	if ended && conn.Context().Err() == nil {
 		b.end(&trplink.PeerError{Message: trplink.ReasonAttachEnd})
+	}
+}
+
+func (c *Client) resumedNotice() {
+	c.pmu.Lock()
+	bridges := slices.Collect(maps.Values(c.bridges))
+	c.pmu.Unlock()
+	for _, b := range bridges {
+		text := "The host is connected again."
+		if b.checkInput.Swap(false) {
+			text += " Check the pane for missing input."
+		}
+		b.notice(text)
+	}
+}
+
+func (b *bridge) notice(text string) {
+	msg, err := tuiosession.NewMessage(tuiosession.MsgRemoteCommand, &tuiosession.RemoteCommandPayload{CommandType: "notice", TapeArgs: []string{text}})
+	if err == nil {
+		b.localMessage(msg)
+	}
+}
+
+func (b *bridge) localMessage(msg *tuiosession.Message) {
+	var buf bytes.Buffer
+	if tuiosession.WriteMessage(&buf, msg) == nil {
+		_ = b.deliver(trplink.Message{Data: buf.Bytes()})
 	}
 }
 
@@ -649,15 +679,61 @@ func (b *bridge) readLocal() {
 			}
 			activityAt = now
 		}
-		var buf bytes.Buffer
-		if err := tuiosession.WriteMessage(&buf, m); err != nil {
+		if err := b.forward(m); err != nil {
 			b.end(err)
 			return
 		}
-		if err := b.out.Add(trplink.Message{Data: buf.Bytes()}); err != nil {
-			b.end(err)
-			return
+	}
+}
+
+func (b *bridge) forward(m *tuiosession.Message) error {
+	down := b.c.Down() > 0
+	if down && m.Type == tuiosession.MsgTypeAtPrompt {
+		b.c.wakeRetry()
+		reply, err := tuiosession.NewMessage(tuiosession.MsgPromptTyped, &tuiosession.PromptTypedPayload{Refused: "The host is offline. Change the folder after it reconnects."})
+		if err != nil {
+			return err
 		}
+		reply.ReqID = m.ReqID
+		b.localMessage(reply)
+		return nil
+	}
+	var buf bytes.Buffer
+	if err := tuiosession.WriteMessage(&buf, m); err != nil {
+		return err
+	}
+	if err := b.out.Add(trplink.Message{Data: buf.Bytes()}); err != nil {
+		return err
+	}
+	if down {
+		switch m.Type {
+		case tuiosession.MsgClosePTY:
+			b.notice("The host is offline. The pane will close after the host reconnects.")
+		case tuiosession.MsgUpdateState:
+			b.notice("The host is offline. Tuios will send the layout after the host reconnects.")
+		}
+	}
+	return nil
+}
+
+func (c *Client) lostInput() {
+	c.pmu.Lock()
+	bridges := slices.Collect(maps.Values(c.bridges))
+	c.pmu.Unlock()
+	for _, b := range bridges {
+		b.mu.Lock()
+		lanes := maps.Clone(b.inputs)
+		b.mu.Unlock()
+		message := "The host stopped answering. Reconnecting."
+		for _, lane := range lanes {
+			lane.mu.Lock()
+			if lane.log.DiscardPending() {
+				b.checkInput.Store(true)
+				message = "Reconnecting. The host did not confirm your input. Check the pane before you type again."
+			}
+			lane.mu.Unlock()
+		}
+		b.notice(message)
 	}
 }
 
@@ -671,6 +747,18 @@ func (b *bridge) input(pane string, data []byte) {
 	conn := b.conn
 	b.mu.Unlock()
 	lane.mu.Lock()
+	if conn != nil && conn.Context().Err() != nil {
+		b.c.mu.Lock()
+		conn = b.c.conn
+		b.c.mu.Unlock()
+	}
+	if conn == nil || conn.Context().Err() != nil || b.c.Down() > 0 {
+		lane.mu.Unlock()
+		b.checkInput.Store(true)
+		b.c.wakeRetry()
+		b.notice("The host is offline. tuios did not send this input. Wait for the connection before you type again.")
+		return
+	}
 	var err error
 	if lane.sender == nil {
 		_, err = lane.log.Add(data)
@@ -690,6 +778,7 @@ func (b *bridge) input(pane string, data []byte) {
 		go b.openInput(conn, pane, lane)
 	}
 	if said {
+		b.notice("The input queue is full. tuios did not send this input. Check the pane before you type again.")
 		b.c.opts.Logf("trp: too much input of pane %s waits for the server. New input is dropped.", pane)
 	}
 	if full {
@@ -706,7 +795,7 @@ func (b *bridge) openInput(conn transport.Conn, pane string, lane *inputLane) {
 	if err != nil {
 		return
 	}
-	if lane.ended {
+	if lane.ended || conn.Context().Err() != nil {
 		st.Abort(session.CodeOK)
 		return
 	}

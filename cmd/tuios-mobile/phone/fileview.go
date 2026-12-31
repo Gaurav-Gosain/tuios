@@ -336,6 +336,9 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 					case v.doc != nil && !v.doc.Empty():
 						a.docFace(machine, r.Path, v.doc)
 					case len(v.cells) > 1 && len(v.cells[0]) > 1:
+						if v.Capped {
+							txt("The table shows only part of the file. Open Text to read the rest.", font.Line, tone.Text2)
+						}
 						a.tableFace(v.cells)
 					case v.tree != nil:
 						a.treeFace(v.tree)

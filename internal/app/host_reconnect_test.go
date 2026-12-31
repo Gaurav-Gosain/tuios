@@ -205,3 +205,12 @@ func TestAShortDropShowsNoNotice(t *testing.T) {
 		t.Fatal("ASSERTION: a reconnect still running after the grace shows no notice")
 	}
 }
+
+func TestSSHWaitForLocalLinkAfterMinuteCut(t *testing.T) {
+	if got := hostReconnectDelay(25, time.Minute); got > time.Second {
+		t.Fatalf("local retry after a one-minute cut takes %v", got)
+	}
+	if got := hostReconnectDelay(100, 2*time.Minute); got != hostReconnectMaxDelay {
+		t.Fatalf("long outage wait %v", got)
+	}
+}

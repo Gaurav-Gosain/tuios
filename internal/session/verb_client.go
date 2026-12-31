@@ -158,7 +158,7 @@ func dialVerbClientThroughHost(host, clientVersion string, params map[string]any
 	if err := c.Hello(clientVersion); err != nil {
 		_ = c.Close()
 		if mismatch, ok := errors.AsType[*ProtocolMismatchError](err); ok && mismatch.DaemonProtocol == 0 && isConnectionGone(mismatch.Cause) {
-			return nil, info, &HostHandshakeError{Host: host, Info: info, Err: mismatch.Cause}
+			return nil, info, &HostHandshakeError{Host: host, Info: info, Err: mismatch.Cause, Command: true}
 		}
 		return nil, info, errfmt.Errorf("tuios on %s did not accept this client: %w", host, err)
 	}

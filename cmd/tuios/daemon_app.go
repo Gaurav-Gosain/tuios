@@ -173,7 +173,8 @@ func newDaemonAppInstallCommand() *cobra.Command {
 			}
 			fmt.Fprintln(out)
 			fmt.Fprintln(out, "Next steps:")
-			fmt.Fprintln(out, "  1. Stop the daemon that runs now. Run this in a terminal outside tuios:")
+			fmt.Fprintln(out, "  1. Save your work in all panes. The next command stops their programs.")
+			fmt.Fprintln(out, "     Run this command in a terminal outside tuios.")
 			fmt.Fprintln(out, "       tuios kill-server")
 			fmt.Fprintln(out, "  2. Run tuios. It starts the daemon through the app.")
 			fmt.Fprintln(out, "  3. In a pane, connect to a device on your local network.")

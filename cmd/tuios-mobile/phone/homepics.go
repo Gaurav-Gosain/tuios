@@ -19,14 +19,17 @@ var homeViews = []homeView{
 	{viewProjects, "By project", "Each project shows its own agents."},
 }
 
-func homeViewChoice(now func() string, choose func(id string)) {
-	scale := textScale()
-	ui.Show(func() bool { return scale() >= hugeText }, func() { homeViewRows(now, choose) }, func() { homeViewColumns(now, choose) })
+func (a *App) homeViewChoice(pairing bool) {
+	rows := func() bool {
+		scale := a.scale()
+		return scale >= hugeText && (!pairing || !a.wide() || scale > 1.8)
+	}
+	ui.Show(rows, func() { homeViewRows(a.homeNow, a.SetHome) }, func() { homeViewColumns(a.homeNow, a.SetHome) })
 }
 
 func homeViewRows(now func() string, choose func(id string)) {
 	size, scale := ui.Current().Size(), textScale()
-	narrow := func() bool { return size.Get().Width < 260*scale() }
+	narrow := func() bool { return size.Get().Width < 112+150*scale() }
 	column(s.Gap(12)).Children(func() {
 		for _, v := range homeViews {
 			on := func() bool { return now() == v.id }

@@ -53,7 +53,9 @@ Pass `--state-sync=false` to turn it off.
 
 The schema defines `Agent` (6.3) and `Presence` (7.5).
 The Go peers do not send those frames.
-Sections 2.5 and 4.4 describe proposed paths through a relay and between peers.
+Sections 2.5 and 4.4 describe paths through a relay and direct paths between
+peers. `tuios relay`, `tuios server` and the Go client support them, except the
+port mappings of section 4.4. The SDKs do not.
 See [TRP-RELAY.md](TRP-RELAY.md).
 
 The Python SDK in `trp/sdk/python` implements sections 2.1, 2.2, 3 to 5,
@@ -354,24 +356,38 @@ connection with the code PROTOCOL.
 A punch packet goes on the UDP socket of the peer, outside QUIC:
 
 ```
-ping     = magic(4) type(1)=1 role(1) txid(12) pad(n) mac(16)
-pong     = magic(4) type(1)=2 role(1) txid(12) observed(18) mac(16)
+ping     = magic(4) type(1)=1 role(1) id(8) txid(12) pad(18) mac(16)
+pong     = magic(4) type(1)=2 role(1) id(8) txid(12) observed(18) mac(16)
 magic    = 3d 54 52 50 ("=TRP")
 role     = 0 from the client, 1 from the server
+id       = names the connection, so a peer checks one MAC for a packet
 txid     = 12 random bytes of the ping. A pong repeats them
 observed = the source address of the ping: 16-byte IPv6 or IPv4-mapped
            address, then a 2-byte big-endian port
-pad      = zero bytes. A ping is at least as long as a pong (52 bytes)
+pad      = zero bytes. A ping is as long as a pong (60 bytes)
 mac      = the first 16 bytes of HMAC-SHA256(K, all bytes before mac)
-K        = the TLS exporter value with the label EXPORTER-tuios-path,
-           no context, 32 bytes
+id, K    = the TLS exporter value with the label EXPORTER-tuios-path,
+           no context, 40 bytes: the id is the first 8, K is the other 32
 ```
 
-- K is different for each connection, and only the two peers know it.
+- K and id are different for each connection, and only the two peers know K.
 - A peer MUST drop a punch packet with a MAC that is not valid, with the
   role of the peer itself, or a pong for a txid that it did not send in
   the last 5 seconds.
 - A valid pong confirms a direct path. A ping alone does not.
+- A peer with no direct path MAY answer a valid ping with a ping of its own to
+  the same source. This opens a path to a peer behind a NAT that no STUN
+  server named. A peer sends at most one such ping each 50 ms.
+- A peer MUST NOT ping a loopback, link-local, multicast or unspecified address
+  that the other peer names.
+
+The QUIC connection does not notice the path. A peer sends its QUIC packets on
+its direct path once that is confirmed, and through the relay before. It takes a
+QUIC packet on this socket only from an address that sent it a valid punch
+packet. When a peer hears nothing on the direct path for one second while it
+sends, it pings the path. After three pings with no answer it sends through the
+relay again, and sends a new Paths. With no relay connected, it stays on the
+direct path.
 
 ## 5. Session setup
 

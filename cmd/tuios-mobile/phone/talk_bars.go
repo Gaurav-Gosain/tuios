@@ -11,6 +11,8 @@ const (
 	barFade       = 16
 	rowsUnderBars = 1
 	clearOfEdge   = 1
+	talkTopGap    = 8
+	talkBottomGap = 12 - clearOfEdge
 	bigTile       = 32
 	compactHead   = 56
 )
@@ -18,14 +20,14 @@ const (
 var barMove = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
 
 type talkBars struct {
-	small            *ui.Animated
+	small, reveal    *ui.Animated
 	head, foot       *ui.Signal[float32]
 	name, plan, rows *ui.Signal[float32]
 }
 
 func newTalkBars(t *talk) *talkBars {
 	n := func() *ui.Signal[float32] { return ui.NewSignal(float32(0)) }
-	b := &talkBars{small: ui.NewAnimated(0, barMove), head: n(), foot: n(), name: n(), plan: n(), rows: n()}
+	b := &talkBars{small: ui.NewAnimated(0, barMove), reveal: ui.NewAnimated(0, barMove), head: n(), foot: n(), name: n(), plan: n(), rows: n()}
 	t.bars = b
 	ui.Watch(t.reading.Get, func(on, _ bool) {
 		to := float32(0)
@@ -54,7 +56,7 @@ func (b *talkBars) footGone() float32 { return b.small.Get() * b.rows.Get() }
 func (b *talkBars) fades() float32 { return max(0, 1-2*b.small.Get()) }
 
 func (b *talkBars) room() s.Edges {
-	return s.Edges{Top: b.head.Get() + 8, Bottom: b.foot.Get() + 12 - clearOfEdge}
+	return s.Edges{Top: b.head.Get() + talkTopGap, Bottom: b.foot.Get() + talkBottomGap}
 }
 
 func (b *talkBars) leaves(tall *ui.Signal[float32], down float32) ui.Element {

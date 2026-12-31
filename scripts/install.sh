@@ -189,7 +189,8 @@ trap 'rm -f "$tmp" "$webtmp" "$runtmp"' EXIT HUP INT TERM
 say "==> tuios ($backend backend)"
 # Inlining off in the packages scripts/noinline-packages.txt lists, as the
 # release builds it.
-(cd "$ROOT" && GOFLAGS="$(scripts/goflags.sh)" go build ${buildtags:+"$buildtags"} -trimpath \
+(cd "$ROOT" && GOOS= GOARCH= go run ./scripts/deferoverlay &&
+    GOFLAGS="$(scripts/goflags.sh)" go build -overlay=.dev/overlay/overlay.json ${buildtags:+"$buildtags"} -trimpath \
     -ldflags "$ldflags $(scripts/ldflags.sh)" -o "$tmp" ./cmd/tuios)
 chmod 755 "$tmp"
 

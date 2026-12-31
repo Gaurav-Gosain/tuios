@@ -289,7 +289,7 @@ func funcName(s string) string {
 }
 
 func moduleDirs(root string) (map[string]string, error) {
-	cmd := exec.Command("go", "list", "-m", "-f", "{{.Path}} {{.Dir}}")
+	cmd := exec.Command("go", "list", "-buildvcs=false", "-m", "-f", "{{.Path}} {{.Dir}}")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {

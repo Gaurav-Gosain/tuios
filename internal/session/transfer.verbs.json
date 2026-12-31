@@ -360,7 +360,11 @@
       },
       {
         "name": "place",
-        "description": "auto reads dst as cp does: a folder that is there gets the copy inside it, and anything else is the new name. into needs dst to be a folder that is there. A dst that ends in / with auto is into. contents copies what a folder holds into dst, and a file as auto does."
+        "description": "auto reads dst as cp does: a folder that is there gets the copy inside it, and anything else is the new name. With into, dst must be a folder. Set mkdir to create missing folders. A dst that ends in / with auto is into. contents copies what a folder holds into dst, and a file as auto does."
+      },
+      {
+        "name": "mkdir",
+        "description": "Create missing destination folders before the copy."
       },
       {
         "name": "perms",
@@ -381,6 +385,14 @@
       {
         "name": "keep_from",
         "description": "keep-both names a copy from another machine \"name (from HOST).ext\". false numbers it, \"name 2.ext\"."
+      },
+      {
+        "name": "hold",
+        "description": "The id of the hold this copy runs under, from hold-thing on the machine of dst. When the hold has ended, or another caller holds the path, the copy is refused. A move between two holds is refused."
+      },
+      {
+        "name": "src_hold",
+        "description": "For a move from another machine than dst: the id of the hold on src, from hold-thing on the machine of src."
       }
     ],
     "returns": [

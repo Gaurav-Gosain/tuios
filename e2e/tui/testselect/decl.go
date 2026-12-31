@@ -493,7 +493,7 @@ func dependents(f *ast.File, ident string, qualified bool) []declText {
 }
 
 func interfaceMethods(root string) (map[string]bool, error) {
-	cmd := exec.Command("go", "list", "-deps", "-f", "{{.Dir}}\t{{join .GoFiles \" \"}}", "./cmd/tuios")
+	cmd := exec.Command("go", "list", "-buildvcs=false", "-deps", "-f", "{{.Dir}}\t{{join .GoFiles \" \"}}", "./cmd/tuios")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {

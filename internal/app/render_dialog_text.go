@@ -3,9 +3,9 @@ package app
 import (
 	"image/color"
 
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"tuios.dev/cellstr"
 )
 
 func dialogTitleLine(text string, limit, width int, ink, bg color.Color) string {
@@ -19,12 +19,5 @@ func dialogBodyLine(text string, width int, ink, bg color.Color) string {
 }
 
 func fieldTail(buf string, width int) string {
-	if width <= 0 {
-		return ""
-	}
-	r := []rune(buf)
-	for len(r) > 0 && lipgloss.Width(string(r)) > width {
-		r = r[1:]
-	}
-	return string(r)
+	return cellstr.CutLeft(buf, width, "")
 }

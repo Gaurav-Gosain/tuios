@@ -47,7 +47,8 @@ if [ "${BUILD:-yes}" != no ]; then
 	nice -n 10 go tool mygo build -debug -platform ios/simulator .
 	nice -n 10 xcodebuild build-for-testing -quiet -project qa/simapp/robot/Robot.xcodeproj -scheme Robot \
 		-destination 'generic/platform=iOS Simulator' -derivedDataPath dist/robot
-	(cd ../.. && GOFLAGS="$(scripts/goflags.sh)" nice -n 10 go build -p 4 -o "$out/tuios" ./cmd/tuios)
+	(cd ../.. && nice -n 10 go run ./scripts/deferoverlay &&
+		GOFLAGS="$(scripts/goflags.sh)" nice -n 10 go build -overlay=.dev/overlay/overlay.json -p 4 -o "$out/tuios" ./cmd/tuios)
 fi
 TUIOS_APP=$(ls -d "$PWD"/dist/ios-simulator/*.app)
 TUIOS_XCTESTRUN=$(ls "$PWD"/dist/robot/Build/Products/*.xctestrun)

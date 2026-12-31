@@ -36,9 +36,7 @@ func (a *App) shell() {
 			ui.Show(a.showsTabs, a.tabBar)
 		})
 	})
-	if !a.terminalsOnly() {
-		a.warmFonts()
-	}
+	a.warmFonts()
 	a.liftOver()
 	a.menuPart()
 	ui.Show(func() bool {
@@ -281,7 +279,7 @@ func (a *App) tabBar() {
 				}
 			})
 		})
-		ui.Show(a.canStart, func() {
+		ui.Show(a.showNew, func() {
 			a.newButton().Style(s.Direction(s.Horizontal), s.MinHeight(60), s.PaddingX(16), s.Gap(8), s.Radius(20), s.Align(s.Center), raisedStyle, s.Pressed(s.Background(tone.Raised))).Children(func() {
 				Icon("plus", 20, tone.Accent)
 				ui.Show(named, func() { txt("New", font.Button, tone.Text) })
@@ -299,19 +297,20 @@ func barEdge(inset float32) float32 {
 
 func (a *App) warmFonts() {
 	c := ui.Current()
-	step := ui.NewSignal(-1)
-	ui.OnCleanup(c.After(waitsAfter, func() { step.Set(0) }))
+	step := -1
 	type warmIcon struct {
 		name string
 		size float32
 	}
 	type warmItem struct {
 		draw  s.Attr
+		words []string
 		extra []s.Attr
 		icons []warmIcon
 	}
 	var all []warmItem
-	const sample = "etaoinshrdlcumwfgypbvkxjqzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,-:/?%~_+'()·"
+	const common = "etaoinshrd"
+	samples := [...]string{common + "lcumwfgypbvkxjqzTSAC", "0123456789 .,-:/?%_+'()·", common}
 	build := func() []warmItem {
 		uiFace := func(f appui.Font, weight int, feat string) s.Attr {
 			if weight == 0 {
@@ -329,25 +328,49 @@ func (a *App) warmFonts() {
 			return s.Of(s.Font(MonoFont), s.FontSize(sz), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight))
 		}
 		const base = "cv11, ss01"
+		if a.Settings().ChooseMode {
+			return []warmItem{
+				{draw: uiFace(font.Line, 0, base)},
+				{draw: uiFace(font.Name, 0, base)},
+				{draw: uiFace(font.Name, 500, base)},
+				{icons: []warmIcon{{"terminal", 22}, {"keyboard", 20}, {"chevron-left", 22}, {"chevron-right", 18}}},
+				{draw: s.Of(monoWarm(font.Line), s.FontWeight(600)), words: []string{"tuios pair"}},
+				{draw: monoWarm(font.Line)},
+				{draw: uiFace(font.Header, 0, base)},
+			}
+		}
+		if a.terminalsOnly() {
+			icons := []warmIcon{{"ellipsis", 22}, {"keyboard", 20}, {"search", 22}, {"plus", 22}, {"chevron-down", 16}, {"terminal", 22}, {"maximize-2", 20}}
+			if len(a.snap.Machines) == 0 {
+				return []warmItem{{icons: icons}}
+			}
+			return []warmItem{
+				{draw: faceAt(10), words: []string{probe}},
+				{draw: uiFace(font.Small, 0, base)},
+				{draw: uiFace(font.Line, 0, base)},
+				{draw: uiFace(font.Header, 0, base)},
+				{icons: icons},
+			}
+		}
 		const tab = "cv11, ss01, tnum"
 		return []warmItem{
+			{draw: s.Of(uiFace(font.Title, 0, base), s.LetterSpacing(-0.6)), words: []string{questionCount(1), questionCount(2), "34567890 asks"}},
 			{draw: uiFace(font.Sheet, 0, base)},
 			{draw: uiFace(font.Header, 0, base), extra: []s.Attr{uiFace(font.Header, 0, tab)}},
-			{draw: uiFace(font.Name, 0, base)},
 			{draw: uiFace(font.Name, 400, "")},
 			{draw: uiFace(font.Body, 0, base)},
-			{draw: uiFace(font.Button, 0, base)},
+			{draw: uiFace(font.Body, 500, base)},
+			{draw: monoWarm(font.Command)},
 			{draw: uiFace(font.Line, 0, base), extra: []s.Attr{uiFace(font.Line, 0, tab)}},
 			{draw: uiFace(font.Line, 500, base)},
-			{draw: uiFace(font.Line, 600, base)},
+			{draw: uiFace(font.Line, 600, base), extra: []s.Attr{uiFace(font.Line, 600, tab)}},
 			{draw: uiFace(font.Section, 0, base), extra: []s.Attr{uiFace(font.Section, 0, tab)}},
 			{draw: uiFace(font.Small, 0, base), extra: []s.Attr{uiFace(font.Small, 0, tab)}},
 			{draw: uiFace(workFont, 0, base)},
-			{draw: uiFace(fontStep, 400, base), extra: []s.Attr{uiFace(fontStep, 400, tab)}},
-			{draw: uiFace(fontStep, 500, base)},
-			{draw: uiFace(fontStep, 600, base), extra: []s.Attr{uiFace(fontStep, 600, tab)}},
-			{draw: uiFace(fontResult, 0, base), extra: []s.Attr{uiFace(fontResult, 0, tab)}},
 			{draw: monoWarm(fontCode)},
+			{draw: faceAt(10), words: []string{probe}},
+			{draw: faceAt(termSize)},
+			{draw: faceAt(termLarge)},
 			{icons: []warmIcon{
 				{"columns-2", 20}, {"rows-2", 20}, {"plus", 20}, {"chevrons-right", 20}, {"maximize-2", 20}, {"x", 20},
 				{"clipboard-paste", 20}, {"command", 20}, {"laptop", 20}, {"bell", 20}, {"settings-2", 20},
@@ -360,41 +383,65 @@ func (a *App) warmFonts() {
 			}},
 		}
 	}
-	ui.Show(func() bool { return step.Get() >= 0 }, func() {
-		var box ui.Element
-		box = ui.Box().PassThrough(true).AccessHidden(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(s.Px(1))).Draw(func(pt *ui.Painter, _ ui.Rect) {
-			if all == nil {
-				all = build()
-			}
-			i := step.Peek()
-			if i >= len(all) {
-				c.Post(func() { step.Set(-1) })
+	revision := a.ver.Peek()
+	var box ui.Element
+	box = ui.Box().PassThrough(true).AccessHidden(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(s.Px(1))).Draw(func(pt *ui.Painter, _ ui.Rect) {
+		if step < 0 {
+			return
+		}
+		i := step
+		if now := a.ver.Peek(); now != revision {
+			revision = now
+			c.Post(func() { box.Repaint() })
+			return
+		}
+		it, part := all[i%len(all)], i/len(all)
+		pt.Clip(ui.Rect{X: 0, Y: 0, W: 1, H: 1}, 0, func() {
+			ink := tone.Text
+			if len(it.icons) > 0 {
+				for _, icn := range it.icons {
+					if ic := icon(icn.name); ic != nil {
+						pt.Icon(ic, ui.Rect{X: 50, Y: 50, W: icn.size, H: icn.size}, ink)
+					}
+				}
 				return
 			}
-			it := all[i]
-			pt.Clip(ui.Rect{X: 0, Y: 0, W: 1, H: 1}, 0, func() {
-				ink := s.RGB(255, 255, 255)
-				if len(it.icons) > 0 {
-					for _, icn := range it.icons {
-						if ic := icon(icn.name); ic != nil {
-							pt.Icon(ic, ui.Rect{X: 50, Y: 50, W: icn.size, H: icn.size}, ink)
-						}
-					}
-					return
+			sample := samples[part]
+			if part < len(it.words) {
+				sample = it.words[part]
+			}
+			l := pt.ShapeText(sample, it.draw, 0)
+			if sample == common {
+				for i := 1; i < 4; i++ {
+					pt.Text(l, 50+float32(i)/(4*pt.Scale()), 0, ink)
 				}
-				l := pt.ShapeText(sample, it.draw, 0)
-				pt.Text(l, 50, 50, ink)
-				for _, ex := range it.extra {
-					le := pt.ShapeText("0123456789smhdwy now·,-:/%Aa", ex, 0)
-					pt.Text(le, 50, 50, ink)
-				}
-			})
-			c.Post(func() {
-				step.Set(i + 1)
-				box.Repaint()
-			})
+				return
+			}
+			pt.Text(l, 50, 0, ink)
+			if part != 1 {
+				return
+			}
+			for _, ex := range it.extra {
+				le := pt.ShapeText("0123456789", ex, 0)
+				pt.Text(le, 50, 0, ink)
+			}
 		})
+		step++
+		for step >= len(all) && step < len(all)*len(samples) && len(all[step%len(all)].icons) > 0 {
+			step++
+		}
+		if step == len(all)*len(samples) {
+			step, all = -1, nil
+			return
+		}
+		c.Post(func() { box.Repaint() })
 	})
+	ui.OnCleanup(c.After(waitsAfter, func() {
+		all = build()
+		revision = a.ver.Peek()
+		step = 0
+		box.Repaint()
+	}))
 }
 
 const newRoom = 380
@@ -406,7 +453,7 @@ func (a *App) newNamed() func() bool {
 
 func (a *App) newButton() ui.Element {
 	if a.terminalsOnly() {
-		return tap("New terminal", func() { a.newProject("") })
+		return tap("New terminal", func() { a.newProject("") }).Disabled(func() bool { return !a.canStart() })
 	}
 	named := a.newNamed()
 	face := func() {
@@ -450,7 +497,7 @@ func (a *App) tabButton(t Tab) ui.Element {
 
 func (a *App) rail() {
 	column(s.Width(railWidth), s.NoShrink(true), s.PaddingTop(20), s.Gap(4), s.Align(s.Center)).Children(func() {
-		ui.Show(a.canStart, func() {
+		ui.Show(a.showNew, func() {
 			a.newButton().Style(s.Direction(s.Vertical), s.Gap(6), s.Width(72), s.Align(s.Center), s.Radius(20), s.Padding(4, 0, 6, 0)).Children(func() {
 				ui.Box().Style(s.Size(s.Px(54)), s.Radius(19), raisedStyle, s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					Icon("plus", 24, tone.Accent)
@@ -470,10 +517,20 @@ func (a *App) rail() {
 	})
 }
 
+func (a *App) showNew() bool {
+	a.on()
+	if a.terminalsOnly() {
+		return slices.ContainsFunc(a.snap.Machines, func(m Machine) bool {
+			return len(m.State.Sessions) > 0 || m.Name == a.known.last.Machine && a.known.last.Session != "" && (!m.Up() || !m.State.Fresh())
+		})
+	}
+	return a.canStart()
+}
+
 func (a *App) canStart() bool {
 	a.on()
 	if a.terminalsOnly() {
-		return slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return m.Up() }) && slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return len(m.State.Sessions) > 0 })
+		return slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return m.Up() })
 	}
 	for _, m := range a.snap.Machines {
 		if m.Up() || len(m.State.Sessions) > 0 {
@@ -531,6 +588,7 @@ func (a *App) scroll(refresh bool, content func()) { a.scrollOver(refresh, nil, 
 
 func (a *App) scrollOver(refresh bool, foot, content func()) {
 	view := ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).KeyboardDismiss()
+	a.pageEdges(view, transientScroll(view, false))
 	if refresh {
 		c, on := ui.Current(), ui.NewSignal(false)
 		view.PullToRefresh(on, func() {
@@ -561,12 +619,14 @@ func (a *App) lowerEdge(content func()) {
 func (a *App) pinned() bool { return !a.wide() || a.keyboardUp() }
 
 func (a *App) mainAtEdge(foot func()) {
-	ui.Show(a.pinned, func() {
-		a.lowerEdge(func() {
-			el := column(s.PaddingTop(8), s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center))
-			a.footed(el)
-			el.Children(foot)
-		})
+	ui.Show(a.pinned, func() { a.edgeButton(foot) })
+}
+
+func (a *App) edgeButton(foot func()) {
+	a.lowerEdge(func() {
+		el := column(s.PaddingTop(8), s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center))
+		a.footed(el)
+		el.Children(foot)
 	})
 }
 

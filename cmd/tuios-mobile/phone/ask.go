@@ -78,6 +78,9 @@ func (a *App) SetAway(away bool) {
 			if a.draftsOff != nil {
 				a.flushDrafts(draftRetry)
 			}
+			if a.form.due != nil {
+				a.keepFormNow()
+			}
 			a.unarm(a.risk)
 		}
 		a.stayAwake()
@@ -343,7 +346,7 @@ func (a *App) answer(r Row, v *askView, id, words string, draft *ui.Signal[strin
 				a.feel(FeelDone)
 				if draft != nil && draft.Peek() == text {
 					draft.Set("")
-					a.keepDrafts()
+					a.flushDrafts(draftRetry)
 				}
 				return
 			}

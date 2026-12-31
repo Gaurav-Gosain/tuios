@@ -502,3 +502,15 @@ func TestScannerPausesAndIgnoresLateCodes(t *testing.T) {
 		t.Fatalf("The scanner used %q.", got)
 	}
 }
+
+func TestPairExplainsAnInvalidName(t *testing.T) {
+	r := openWith(t, aPhone, newLens("").hooks(), (&pairing{state: dc.TransportUp, fail: []error{phone.ErrNameInUse}}).on)
+	r.a.OpenLink("tuios://pair?x")
+	r.waits("Name of this device")
+	r.settle()
+	r.into("Name of this device", "...")
+	r.sees("Use a letter from A to Z or a number.")
+	r.into("Name of this device", "den")
+	r.hides("Use a letter from A to Z or a number.")
+	r.sees("You can use the same code.")
+}

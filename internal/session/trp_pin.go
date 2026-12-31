@@ -17,5 +17,5 @@ func (d *Daemon) verbTRPPin(_ *connState, _ json.RawMessage) (any, *verbError) {
 	if err != nil {
 		return map[string]any{"type": "trp_pin", "running": false}, nil
 	}
-	return map[string]any{"type": "trp_pin", "running": true, "pin": in.Pin, "addr": in.Addr, "port": in.Port}, nil
+	return map[string]any{"type": "trp_pin", "running": true, "pin": in.Pin, "node": in.Node, "addr": in.Addr, "port": in.Port}, nil
 }

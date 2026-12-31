@@ -226,6 +226,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.sidebar.group_main"></a>`appearance.sidebar.group_main` | bool | `false` | Give each repository a row of its own, with the main checkout under it. When off, the main checkout's row is the repository's row |
 | <a id="appearance.sidebar.header_case"></a>`appearance.sidebar.header_case` | string | `lowercase` | How the rail's section headers read: lowercase keeps the quiet furniture look, uppercase draws them as headings Values: `lowercase`, `uppercase`. |
 | <a id="appearance.sidebar.header_style"></a>`appearance.sidebar.header_style` | string | `auto` | How a rail section header is drawn: auto, plain, rule, pill, or icon with the section's icon Values: `auto`, `plain`, `rule`, `pill`, `icon`. |
+| <a id="appearance.sidebar.linked_agents"></a>`appearance.sidebar.linked_agents` | bool | `false` | Show agents on linked machines in the rail |
 | <a id="appearance.sidebar.marquee"></a>`appearance.sidebar.marquee` | bool | `true` | Scroll a hovered row's overflowing title |
 | <a id="appearance.sidebar.marquee_pause_ms"></a>`appearance.sidebar.marquee_pause_ms` | int | `900` | Milliseconds a hovered row holds still before its overflowing title starts to move. 0 starts at once Range: 0 to 10000. |
 | <a id="appearance.sidebar.marquee_step_ms"></a>`appearance.sidebar.marquee_step_ms` | int | `220` | Milliseconds each one-cell step of the rail's marquee is held. Larger is slower. Range: 20 to 2000. |
@@ -607,6 +608,12 @@ The description of a table names its keys.
 | <a id="daemon.display"></a>`daemon.display` | string | `follow` | follow gives the new panes of a daemon with no display the display of the local client. off gives them none. Values: `follow`, `off`. |
 | <a id="daemon.respond_from_shell"></a>`daemon.respond_from_shell` | bool | `false` | Let a program outside every pane act for you. It can answer the prompt of an agent, answer an ask-human question and close an Inbox item. Rex actions use it. tuios refuses a caller inside a pane either way. |
 
+### trp
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| <a id="trp.reach.relays"></a>`trp.reach.relays` | tables | `[]` | Experimental. The TRP relays of this machine, at most 3. Each has a url, the pin of a self-signed key and an optional stun server. tuios server homes on them. A TRP client uses them when the direct way does not work. |
+
 ### hosts
 
 | Key | Type | Default | Description |
@@ -616,7 +623,7 @@ The description of a table names its keys.
 | <a id="hosts.NAME.command"></a>`hosts.NAME.command` | string | empty | The tuios binary on the host. Empty finds it on the PATH, at the usual install paths, or through a login shell. |
 | <a id="hosts.NAME.ssh_options"></a>`hosts.NAME.ssh_options` | list | `[]` | More ssh arguments, put before the address. tuios accepts only safe options. -A forwards your ssh agent to the host. |
 | <a id="hosts.NAME.transport"></a>`hosts.NAME.transport` | string | `ssh` | How the link reaches the machine. trp needs a TRP server on the machine. Run tuios connect NAME once to keep its pin. Values: `ssh`, `trp`. |
-| <a id="hosts.NAME.trp_addr"></a>`hosts.NAME.trp_addr` | string | empty | The TRP server of the machine, as host or host:port. Empty uses the machine of addr and port 7878. |
+| <a id="hosts.NAME.trp_addr"></a>`hosts.NAME.trp_addr` | string | empty | The TRP server of the machine, as host, host:port or the node id of the server. Empty uses the machine of addr and port 7878. |
 | <a id="hosts.NAME.repos_root"></a>`hosts.NAME.repos_root` | string | empty | The folder on the host that holds its checkouts, such as ~/src. fan --host, worktree new --host and start-agent look there for a repository by its origin URL. |
 | <a id="hosts.NAME.tailscale_login"></a>`hosts.NAME.tailscale_login` | string | empty | The origin of a Headscale server that sends the Tailscale SSH check of this host. tuios shows a sign-in link only for the Tailscale origins and this one. |
 | <a id="hosts.NAME.forward_x11"></a>`hosts.NAME.forward_x11` | bool | `false` | Show X11 programs from panes on the host on this display, like ssh -X. The host must allow x11 for this machine. |
@@ -675,6 +682,8 @@ The description of a table names its keys.
 | <a id="agents.mail.archive"></a>`agents.mail.archive` | bool | `true` | Keep the mail that a session's ring drops in a file in the state folder, until the session ends. The file holds the mail text. |
 | <a id="agents.checkpoints.enabled"></a>`agents.checkpoints.enabled` | bool | `true` | Save the git work tree of an agent pane when the agent ends a turn that changed a file. |
 | <a id="agents.checkpoints.keep"></a>`agents.checkpoints.keep` | int | `50` | How many checkpoints one pane keeps, at most 1000. 0 uses the default. |
+| <a id="agents.checkpoints.closed_days"></a>`agents.checkpoints.closed_days` | int | `30` | Keep checkpoints for this many days after a pane closes. Zero uses the default. |
+| <a id="agents.checkpoints.closed_limit"></a>`agents.checkpoints.closed_limit` | int | `2000` | Limit checkpoints from closed panes per repository. The limit starts after seven days. Zero uses the default. |
 | <a id="agents.checkpoints.max_untracked_mb"></a>`agents.checkpoints.max_untracked_mb` | int | `50` | Leave an untracked file larger than this many megabytes out of a checkpoint. A negative value sets no limit. |
 | <a id="agents.presets.NAME"></a>`agents.presets.NAME` | table | none | A way to start one kind of agent: tuios start-agent --preset NAME. It names the agent and any of cwd, args, add_dirs, grants, model, effort, permission_mode, env, after_ready and ready_timeout. |
 

@@ -32,12 +32,13 @@ import (
 )
 
 const (
-	mostDoc    = 8 << 20
-	mostFont   = 32 << 20
-	mostInside = 5000
-	mostCells  = 200000
-	readTime   = 2 * time.Minute
-	zipPart    = 256 << 10
+	mostDoc     = 8 << 20
+	mostFont    = 32 << 20
+	mostInside  = 5000
+	mostCells   = 200000
+	mostColumns = 200
+	readTime    = 2 * time.Minute
+	zipPart     = 256 << 10
 )
 
 var (
@@ -90,7 +91,7 @@ func (a *App) readMore(machine, file string, v files.View) fileShown {
 		}
 	case v.Kind == "text" && ends(name, tableEnds):
 		if data := read(mostDoc); data != nil {
-			out.cells = readCells(data, name)
+			out.cells, out.Capped = readCells(data, name)
 		}
 	case v.Kind == "text" && ends(name, treeEnds):
 		if data := read(mostDoc); data != nil {
@@ -209,7 +210,7 @@ func iconBitmap(part []byte) image.Image {
 	return m
 }
 
-func readCells(data []byte, name string) [][]string {
+func readCells(data []byte, name string) ([][]string, bool) {
 	data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
 	r := csv.NewReader(bytes.NewReader(data))
 	r.FieldsPerRecord, r.LazyQuotes, r.Comma = -1, true, ','
@@ -224,16 +225,22 @@ func readCells(data []byte, name string) [][]string {
 		}
 	}
 	var out [][]string
-	n := 0
-	for n < mostCells {
+	n, capped := 0, false
+	for {
 		row, err := r.Read()
 		if err != nil {
-			break
+			return out, capped || !errors.Is(err, io.EOF)
+		}
+		if len(row) > mostColumns {
+			capped = true
+			row = slices.Clone(row[:mostColumns])
+		}
+		if n+len(row) > mostCells {
+			return out, true
 		}
 		n += len(row)
 		out = append(out, row)
 	}
-	return out
 }
 
 type treeNode struct {

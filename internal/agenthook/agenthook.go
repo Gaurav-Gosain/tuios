@@ -241,6 +241,9 @@ func fetchMailNotice(out *agentHookOutcome, client Caller) {
 	if out.Event == "SessionStart" {
 		params["reset"] = true
 	}
+	if out.Report != nil && out.Report.Cwd != "" {
+		params["cwd"] = out.Report.Cwd
+	}
 	if id := hookSessionID(*out); id != "" {
 		params["agent_session_id"] = id
 		if out.HarnessPID > 1 {

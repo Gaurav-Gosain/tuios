@@ -583,6 +583,8 @@ func (c *TUIClient) noteAttached(payload *AttachedPayload) {
 	c.appliedSeq.Store(stateSeq(payload.State))
 	c.multiClientMu.Lock()
 	c.sessionLayoutGen = 0
+	c.pendingSessionResize = nil
+	c.pendingStateSync = nil
 	c.multiClientMu.Unlock()
 	c.noteSessionLayout(payload.Generation, payload.Reserve)
 }

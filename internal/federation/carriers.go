@@ -24,6 +24,12 @@ const (
 	lossUnknownRTT = 10 * time.Millisecond
 )
 
+// The values of PathStats.Via.
+const (
+	ViaDirect = "direct"
+	ViaRelay  = "relay"
+)
+
 // PathStats is what a link knows about its path: the smoothed and the lowest
 // round trip time, and the packets it sent and declared lost since it opened.
 type PathStats struct {
@@ -31,6 +37,9 @@ type PathStats struct {
 	Sent, Lost  uint64
 	// Carrier is "quic" or "tcp", and Remote the address the packets go to.
 	Carrier, Remote string
+	// Via is ViaDirect or ViaRelay, and Relay the relay of a TRP link that goes
+	// through one, as HOST:PORT.
+	Via, Relay string
 	// CopyRate is the rate the pacer allows copies to the host, in bytes a
 	// second, and CopyDelay the delay it holds for the path's own. Both are
 	// zero when no copy ran in the last seconds.
@@ -42,6 +51,8 @@ type PathStats struct {
 type PathReport struct {
 	Carrier     string  `json:"carrier,omitempty"`
 	Remote      string  `json:"remote,omitempty"`
+	Via         string  `json:"via,omitempty"`
+	Relay       string  `json:"relay,omitempty"`
 	RTTMillis   float64 `json:"rtt_ms"`
 	MinRTT      float64 `json:"min_rtt_ms"`
 	PacketsSent uint64  `json:"packets_sent,omitempty"`
@@ -71,7 +82,7 @@ func (m *Manager) Path(host string) *PathReport {
 	}
 	ms := func(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 	return &PathReport{
-		Carrier: st.Carrier, Remote: st.Remote,
+		Carrier: st.Carrier, Remote: st.Remote, Via: st.Via, Relay: st.Relay,
 		RTTMillis: ms(st.RTT), MinRTT: ms(st.MinRTT),
 		PacketsSent: st.Sent, PacketsLost: st.Lost,
 		CopyRate: int64(st.CopyRate), CopyDelay: ms(st.CopyDelay),
@@ -123,7 +134,7 @@ func (s *laneStream) Close() error {
 // bulk streams over, 1 for a host that is not up. An ssh host gets 4, since
 // one ssh channel carries at most 2 MB a round trip. A TRP host gets as many
 // as it takes for the path's round trip time and loss to carry 200 MB/s, at
-// most 8, and 4 on a path of 10 ms or more whose loss is not known yet. Each connection past the first is opened when a copy asks for it
+// most 8, 1 through a relay, and 4 on a path of 10 ms or more whose loss is not known yet. Each connection past the first is opened when a copy asks for it
 // and closed when no copy has used it for a while.
 func (m *Manager) BulkLanes(host string) int {
 	l := m.link(host)
@@ -148,7 +159,7 @@ func (m *Manager) BulkLanes(host string) int {
 }
 
 func lanesFor(st PathStats) int {
-	if st.RTT <= 0 {
+	if st.RTT <= 0 || st.Via == ViaRelay {
 		return 1
 	}
 	each := quicWindow / st.RTT.Seconds()

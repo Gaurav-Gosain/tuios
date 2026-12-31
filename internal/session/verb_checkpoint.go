@@ -94,15 +94,18 @@ func (d *Daemon) verbListCheckpoints(cs *connState, params json.RawMessage) (any
 	if err != nil {
 		return nil, checkpointGitFailed(err, false)
 	}
+	policy := d.checkpointRetention()
 	return map[string]any{
-		"type":        "checkpoint_list",
-		"session":     sess.Name(),
-		"window":      target.ID,
-		"worktree":    repo.root,
-		"enabled":     !d.checkpoints.off.Load(),
-		"keep":        d.checkpointKeep(),
-		"checkpoints": list,
-		"untrusted":   true,
+		"closed_days":  policy.Days,
+		"closed_limit": policy.Limit,
+		"type":         "checkpoint_list",
+		"session":      sess.Name(),
+		"window":       target.ID,
+		"worktree":     repo.root,
+		"enabled":      !d.checkpoints.off.Load(),
+		"keep":         d.checkpointKeep(),
+		"checkpoints":  list,
+		"untrusted":    true,
 	}, nil
 }
 
@@ -225,6 +228,7 @@ func (d *Daemon) verbRestoreCheckpoint(cs *connState, params json.RawMessage) (a
 	if cp.Worktree != "" && cp.Worktree != repo.root {
 		return nil, verbErrParam(ErrVerbInvalidParams, "checkpoint "+strconv.Itoa(cp.N)+" was taken in "+cp.Worktree+", and the pane is now in "+repo.root, "n", "Nothing was changed. Restore a checkpoint taken in the work tree the pane is in now.")
 	}
+	d.rememberCheckpointRoot(target.ID, repo.root)
 	safety, _, err := worktree.SaveCheckpoint(ctx, repo.root, worktree.CheckpointMeta{
 		Kind:         worktree.CheckpointSafety,
 		Pane:         target.ID,

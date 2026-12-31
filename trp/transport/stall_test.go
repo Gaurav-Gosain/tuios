@@ -67,6 +67,67 @@ func TestE2EOutageRecoveryDoesNotWaitForTheQUICBackoff(t *testing.T) {
 	}
 }
 
+// TestE2ESilenceTellsThatThePeerStoppedAnswering writes during an outage. The
+// connection must tell after SilentAfter, long before it ends, and must not tell
+// while the peer answers.
+func TestE2ESilenceTellsThatThePeerStoppedAnswering(t *testing.T) {
+	if testing.Short() {
+		t.Skip("a 3 s outage")
+	}
+	s := startEcho(t, ListenOptions{NoTCP: true})
+	shim, err := linkshim.New(s.l.Addr().String(), linkshim.Profile{}, linkshim.Profile{}, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer shim.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	c, err := dialer(s, true, false).Dial(ctx, shim.Addr())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseWithError(0, "")
+	st, err := c.OpenStream(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Write([]byte("a")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(st, make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	silence := c.(Silent).Silence()
+	select {
+	case <-silence:
+		t.Fatal("an answered write counts as silence")
+	case <-time.After(SilentAfter + time.Second):
+	}
+	shim.Outage(true)
+	start := time.Now()
+	if _, err := st.Write([]byte("b")); err != nil {
+		t.Fatal(err)
+	}
+	keys := time.NewTicker(25 * time.Millisecond)
+	defer keys.Stop()
+	end := time.After(SilentAfter + time.Second)
+	for {
+		select {
+		case <-keys.C:
+			if _, err := st.Write([]byte("c")); err != nil {
+				t.Fatal(err)
+			}
+		case <-silence:
+			if took := time.Since(start); took < SilentAfter {
+				t.Fatalf("told after %s, want %s of silence first", took, SilentAfter)
+			}
+			return
+		case <-end:
+			t.Fatal("continued input postponed the warning")
+		}
+	}
+}
+
 // TestStallProbeIsQuietOnAnAnsweredWrite checks that a write the peer
 // answered sends no probe, so an idle connection stays quiet.
 func TestStallProbeIsQuietOnAnAnsweredWrite(t *testing.T) {

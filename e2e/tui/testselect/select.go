@@ -444,7 +444,7 @@ func loadGraph(root string) (*graph, error) {
 		return filepath.ToSlash(r), true
 	}
 	list := func(args ...string) (string, error) {
-		cmd := exec.Command("go", append([]string{"list"}, args...)...)
+		cmd := exec.Command("go", append([]string{"list", "-buildvcs=false"}, args...)...)
 		cmd.Dir = root
 		out, err := cmd.Output()
 		if err != nil {

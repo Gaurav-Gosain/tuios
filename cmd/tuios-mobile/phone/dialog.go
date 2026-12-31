@@ -34,76 +34,98 @@ func titleSize() func() float32 {
 	}
 }
 
-func (a *App) dialogs() {
+func (a *App) centered(open *ui.Signal[bool], body func(ui.Element)) {
 	size := ui.Current().Size()
-	ui.DialogFor(a.dialog, func(q *dialog, panel ui.Element) {
-		value := ui.NewSignal(q.value)
-		done := func() {
-			v := strings.TrimSpace(value.Peek())
-			if q.input && v == "" {
-				return
-			}
-			a.dialog.Set(nil)
-			if q.submit != nil {
-				q.submit(v)
-				return
-			}
-			go q.run(v)
+	ui.DialogBase(open, func(back, panel ui.Element) {
+		back.Style(s.Padding(dialogInset), s.Background(s.RGBA(0, 0, 0, .4)), dimBehind(overSpring))
+		panel.Style(a.comesFrom(ui.Untrack(size.Get)), s.Shadow(s.BoxShadow{Y: 12, Blur: 40, Color: s.RGBA(0, 0, 0, .25)}))
+		body(panel)
+	})
+}
+
+func (a *App) dialogs() {
+	ui.DynamicOn(a.dialog.Get, func(q *dialog) {
+		if q == nil {
+			return
 		}
-		tight := tightOver()
-		panel.Label(q.title).Style(columnStyle, s.MinWidth(0), s.Padding(0), s.Radius(24), s.Background(tone.Sheet), s.BorderWidth(0), s.Overflow(s.Clip), overKeyboard(1), a.comesFrom(ui.Untrack(size.Get)),
-			s.Width(func() s.Length { return s.Px(min(size.Get().Width-2*margin, 460)) })).Children(func() {
-			ui.ScrollView().Style(s.Shrink(1)).Children(func() {
-				column(s.Gap(12), s.PaddingX(24), s.PaddingBottom(4), s.PaddingTop(func() float32 {
-					if tight() {
-						return 8
-					}
-					return 24
-				})).Children(func() {
-					txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.FontSize(titleSize()))
-					if q.note != "" {
-						txt(q.note, font.Line, tone.Text2)
-					}
-					if q.preview != "" {
-						mono(q.preview, font.Command, tone.Text).Style(s.Padding(12), s.Radius(12), s.Background(tone.Well))
-					}
-					if w := q.why; w != nil {
-						txt(w.body, font.Line, tone.Text2)
-						a.settingBox(*w)
-						txt(w.after, font.Line, tone.Text2)
-					}
-				})
-			})
-			if !q.input {
-				panel.Focusable().TabStop(false).FocusRing(false)
-			} else {
-				column(s.NoShrink(true), s.Padding(8, 24, 0, 24)).Children(func() {
-					pill("Name", "Name", value).ReturnKey(ui.ReturnDone).OnSubmit(done)
-				})
+		open := ui.NewSignal(true)
+		ui.Watch(open.Get, func(on, _ bool) {
+			if !on && a.dialog.Peek() == q {
+				a.dialog.Set(nil)
 			}
-			row(s.Gap(8), s.Wrap(true), s.WrapReverse(true), s.NoShrink(true), s.PaddingX(24), s.PaddingTop(func() float32 {
+		})
+		a.centered(open, func(panel ui.Element) { a.dialogBody(q, panel) })
+	})
+}
+
+func (a *App) dialogBody(q *dialog, panel ui.Element) {
+	size := ui.Current().Size()
+	value := ui.NewSignal(q.value)
+	done := func() {
+		v := strings.TrimSpace(value.Peek())
+		if q.input && v == "" {
+			return
+		}
+		a.dialog.Set(nil)
+		if q.submit != nil {
+			q.submit(v)
+			return
+		}
+		go q.run(v)
+	}
+	tight := tightOver()
+	panel.Label(q.title).Style(columnStyle, s.MinWidth(0), s.Padding(0), s.Radius(24), s.Background(tone.Sheet), s.BorderWidth(0), s.Overflow(s.Clip), overKeyboard(1), s.Gap(12),
+		s.Width(func() s.Length { return s.Px(min(size.Get().Width-2*margin, 460)) })).Children(func() {
+		ui.ScrollView().Style(s.Shrink(1)).Children(func() {
+			column(s.Gap(12), s.PaddingX(24), s.PaddingBottom(4), s.PaddingTop(func() float32 {
 				if tight() {
 					return 8
 				}
-				return 16
-			}), s.PaddingBottom(func() float32 {
-				if tight() {
-					return 10
-				}
-				return 20
+				return 24
 			})).Children(func() {
-				half := func(words string) s.Attr {
-					return s.Of(s.Grow(1), s.Basis(func() s.Length { return s.Px(a.pill(words)) }))
+				txt(q.title, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.FontSize(titleSize()))
+				if q.note != "" {
+					txt(q.note, font.Line, tone.Text2)
 				}
-				if q.why == nil || q.ok != "OK" {
-					button("Cancel", lookPlain, func() { a.dialog.Set(nil) }).Style(half("Cancel"))
+				if q.preview != "" {
+					mono(q.preview, font.Command, tone.Text).Style(s.Padding(12), s.Radius(12), s.Background(tone.Well))
 				}
-				look := lookMain
-				if q.risky {
-					look = lookDanger
+				if w := q.why; w != nil {
+					txt(w.body, font.Line, tone.Text2)
+					a.settingBox(*w)
+					txt(w.after, font.Line, tone.Text2)
 				}
-				button(q.ok, look, done).Style(half(q.ok)).Disabled(func() bool { return q.input && strings.TrimSpace(value.Get()) == "" })
 			})
+		})
+		if !q.input {
+			panel.Focusable().TabStop(false).FocusRing(false)
+		} else {
+			column(s.NoShrink(true), s.Padding(8, 24, 0, 24)).Children(func() {
+				pill("Name", "Name", value).ReturnKey(ui.ReturnDone).OnSubmit(done)
+			})
+		}
+		row(s.Gap(8), s.Wrap(true), s.WrapReverse(true), s.NoShrink(true), s.PaddingX(24), s.PaddingTop(func() float32 {
+			if tight() {
+				return 8
+			}
+			return 16
+		}), s.PaddingBottom(func() float32 {
+			if tight() {
+				return 10
+			}
+			return 20
+		})).Children(func() {
+			half := func(words string) s.Attr {
+				return s.Of(s.Grow(1), s.Basis(func() s.Length { return s.Px(a.pill(words)) }))
+			}
+			if q.why == nil || q.ok != "OK" {
+				button("Cancel", lookPlain, func() { a.dialog.Set(nil) }).Style(half("Cancel"))
+			}
+			look := lookMain
+			if q.risky {
+				look = lookDanger
+			}
+			button(q.ok, look, done).Style(half(q.ok)).Disabled(func() bool { return q.input && strings.TrimSpace(value.Get()) == "" })
 		})
 	})
 }

@@ -33,3 +33,19 @@ func TestWakeDoesNotDropTheNewConnectionAfterAStalePing(t *testing.T) {
 		}
 	})
 }
+
+func TestSleepJumpKeepsAnAnsweringConnection(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		l := newLink(Host{Name: "far"}, Options{}.withDefaults())
+		f := &countedProbeLink{silentResumer: silentResumer{&fakeResumer{done: make(chan struct{})}}}
+		f.reply.Store(true)
+		go l.heartbeat(ctx, streamLinks{StreamLink: f}, nil, func() { t.Error("ended a live session") }, func() bool { return true })
+		time.Sleep(DefaultHeartbeat + 3*time.Second)
+		synctest.Wait()
+		if len(f.starts) != 1 || f.reconnects.Load() != 0 {
+			t.Errorf("pings %d, reconnects %d", len(f.starts), f.reconnects.Load())
+		}
+	})
+}

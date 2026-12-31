@@ -104,19 +104,31 @@ func (a *App) tabsShown() []Tab {
 }
 
 func (a *App) chooseMode() {
+	a.warmFonts()
 	a.scroll(false, func() {
-		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(40), s.Gap(12)).Children(func() {
-			a.lead(fixed("How do you want to use tuios?"), fixed("You can change this later in Settings."))
-			pick := func(only bool) func() {
-				return func() {
+		column(s.Width(s.Fill), s.MaxWidth(520), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(24)), s.Gap(12)).Children(func() {
+			a.lead(fixed("Welcome to tuios"), fixed("Choose how to work on your machine."))
+			choice := func(name, words, icon string, only bool) {
+				tap(name, func() {
+					a.feel(FeelStep)
 					a.setSettings(func(x *Settings) { x.OnlyTerminals = only; x.ChooseMode = false })
 					if len(a.snap.Machines) == 0 {
 						a.start(TabHome, Route{Kind: routePair, N: firstPair, Title: "Connect a machine"})
 					}
-				}
+				}).Description(words).Style(cardStyle, s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(18, 16), s.Gap(14)).Children(func() {
+					ui.Show(func() bool { return !fewLetters(a.width()-2*margin, a.scale()) }, func() {
+						ui.Box().Style(s.Size(s.Px(46)), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(14), s.Background(tone.Accent.Alpha(0.12))).Children(func() { Icon(icon, 22, tone.Accent) })
+					})
+					column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
+						txt(name, font.Name, tone.Text)
+						txt(words, font.Line, tone.Text2)
+					})
+					Icon("chevron-right", 18, tone.Text3)
+				})
 			}
-			button("Terminals and agents", lookMain, pick(false))
-			button("Only terminals", lookPlain, pick(true))
+			choice("Terminals and agents", "Run commands and answer questions from agents.", "message-square", false)
+			choice("Only terminals", "Run commands and browse files.", "terminal", true)
+			txt("You can change this later in Settings.", font.Line, tone.Text2).Style(s.PaddingTop(8))
 		})
 	})
 }
@@ -155,7 +167,7 @@ func (a *App) terminalHome() {
 						return Route{}
 					}, func(r Route) {
 						if r.Session != "" {
-							column(s.PaddingTop(12)).Children(func() { a.sessionCard(r, "", 4, make(chan struct{}, 1)) })
+							column(s.PaddingTop(12)).Children(func() { a.sessionCard(r, "", 4, func() int { return 4 }, make(chan struct{}, 1)) })
 						}
 					})
 					names := ui.NewMemoFunc(func() []string {
@@ -204,7 +216,13 @@ func (a *App) terminalMachine(name string, recent *ui.Memo[[]Machine]) {
 	column(s.PaddingTop(12), s.Gap(8)).Children(func() {
 		card(func() {
 			item{Icon: "laptop", Name: fixed(name), Line: func() string { return machineWords(of()) }, First: true, Dot: func() s.Color { return machineLamp(of()).color() }, Tap: func() { a.Open(Route{Kind: routeMachine, Machine: name, Title: name}, false) }}.show().Style(s.Background(tone.Accent.Alpha(0.07)))
-			ui.Show(func() bool { return of().Status.State == dc.TransportDown }, func() { hairline(16); button("Try again", lookQuiet, func() { a.B.Retry(name) }) })
+			ui.Show(func() bool {
+				state := of().Status.State
+				return state == dc.TransportDown || state == dc.TransportConnecting
+			}, func() {
+				hairline(16)
+				button("Try again", lookQuiet, func() { a.B.Retry(name) }).Disabled(func() bool { return of().Status.State != dc.TransportDown })
+			})
 			sessions := ui.NewMemoFunc(func() []dc.SessionRow {
 				for _, m := range recent.Get() {
 					if m.Name == name {

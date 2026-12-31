@@ -50,8 +50,8 @@ func (v *paneView) toolsOf(rect ui.Rect, f termview.Frame) paneTools {
 		left, right := f.Lines[first].SelFrom, f.Lines[last].SelTo
 		n.selected = true
 		n.textRight = ps.offX + float32(f.Cols)*ps.cellW
-		n.start = selEnd{left, first, ps.offX + float32(left)*ps.cellW, ps.offY + float32(first)*ps.cellH}
-		n.end = selEnd{right - 1, last, ps.offX + float32(right)*ps.cellW, ps.offY + float32(last+1)*ps.cellH}
+		n.start = selEnd{left, first, ps.offX + ps.edge(first, left, false)*ps.cellW, ps.offY + float32(first)*ps.cellH}
+		n.end = selEnd{right - 1, last, ps.offX + ps.edge(last, right-1, true)*ps.cellW, ps.offY + float32(last+1)*ps.cellH}
 	}
 	back := v.p.Term().Offset()
 	switch {
@@ -187,7 +187,7 @@ func toolSize() toolSizes {
 	}
 }
 
-var bubbleStyle = s.Of(s.MinHeight(toolHeight), s.Radius(16), raisedStyle, ui.Animate(overMove), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0)))
+var bubbleStyle = s.Of(s.MinHeight(toolHeight), s.Radius(16), raisedStyle, grows())
 
 type selectionLayout struct {
 	bar        ui.Rect
@@ -309,11 +309,12 @@ func (v *paneView) paste() {
 
 func (a *App) copySelection(p *openPane) {
 	t := p.Term()
-	if !t.HasSelection() {
+	text := t.SelectedText()
+	if text == "" {
 		a.say("Long press a word, then drag to choose text.", nil)
 		return
 	}
-	a.copyTerminalText(t.SelectedText())
+	a.copyTerminalText(text)
 	t.ClearSelection()
 	p.repaint()
 }

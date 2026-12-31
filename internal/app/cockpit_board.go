@@ -64,6 +64,7 @@ func (m *OS) applyBoardSnapshot(msg InboxSnapshotMsg) {
 		ck.cards = []session.TaskRow{}
 	}
 	ck.cardsGen++
+	ck.holds = msg.Holds
 }
 
 type ckFarCardsMsg struct {

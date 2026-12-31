@@ -42,10 +42,16 @@ func newQuickLookCopy(lines []string, w, h int, cut bool) *quickLookCopy {
 		}
 		at := 0
 		for {
-			end, _ := quickLookWrapNext(line, at, q.w)
+			end, cells := quickLookWrapNext(line, at, q.w)
 			q.rows = append(q.rows, quickLookCopyRow{line: n, at: at, end: end})
 			if end >= len(line) {
 				break
+			}
+			if cells == q.w-1 {
+				if q.padding == nil {
+					q.padding = make(map[int]bool)
+				}
+				q.padding[len(q.rows)-1] = true
 			}
 			q.rows[len(q.rows)-1].more = true
 			at = end

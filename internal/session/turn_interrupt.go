@@ -28,12 +28,15 @@ func (d *Daemon) interruptStep(pty *PTY, w WindowState) interruptStep {
 }
 
 type terminalStop struct {
-	follow    func() *verbError
-	confirmed func() bool
+	escapeAt        int64
+	priorInterrupts int
+	follow          func() *verbError
+	confirmed       func() bool
 }
 
 func (d *Daemon) interruptTerminal(pty *PTY, w WindowState, check func() *verbError) (terminalStop, *verbError) {
 	pty.deliveryHold.wait()
+	var stop terminalStop
 	press := func(step interruptStep) *verbError {
 		data := []byte(step.key)
 		_, err := pty.writeNow(data, func() *verbError {
@@ -43,6 +46,11 @@ func (d *Daemon) interruptTerminal(pty *PTY, w WindowState, check func() *verbEr
 			if d.interruptStep(pty, w) != step {
 				return inputHeld("the interrupt hint changed")
 			}
+			if w.AgentHarness == "claude-code" {
+				_, rows := pty.Size()
+				stop.priorInterrupts = claudeInterruptCount(pty.tailText(rows))
+				stop.escapeAt = time.Now().UnixNano()
+			}
 			return nil
 		}, func() { d.noteTyped(pty, data) })
 		if err != nil {
@@ -50,7 +58,6 @@ func (d *Daemon) interruptTerminal(pty *PTY, w WindowState, check func() *verbEr
 		}
 		return nil
 	}
-	var stop terminalStop
 	if m := d.agentMatcher.registry.Lookup(w.AgentHarness); m != nil && m.Input.QueuedPrompt != "" {
 		_, rows := pty.Size()
 		if watch := m.Input.WatchInterrupt(pty.tailText(rows)); watch != nil {
@@ -86,4 +93,52 @@ func interruptSequence(read func() interruptStep, press func(interruptStep) *ver
 		until = time.Time{}
 		return press(next)
 	}, nil
+}
+
+func (d *Daemon) claudeStopped(sess *Session, pty *PTY, w WindowState, stop terminalStop) bool {
+	if stop.escapeAt == 0 || w.AgentState != AgentStateWorking || d.paneProtocol(w.ID) != "" {
+		return false
+	}
+	at := pty.LastOutput()
+	if at <= stop.escapeAt || time.Since(time.Unix(0, at)) < screenSettleDelay {
+		return false
+	}
+	_, rows := pty.Size()
+	tail, shown, below := pty.tailShownBelow(rows)
+	reg := d.agentMatcher.registry
+	v, _ := screenVerdictOn(tail, w.AgentHarness, reg)
+	if !v.ok || v.state != AgentStateIdle || claudeInterruptCount(tail) <= stop.priorInterrupts {
+		return false
+	}
+	box := reg.ReadMailBox(w.AgentHarness, tail, shown, below)
+	if !box.Known || box.Form || box.Draft || box.Blocked || box.Cut {
+		return false
+	}
+	for i := len(tail) - 1; i >= 2; i-- {
+		if strings.TrimSpace(tail[i]) != "❯" || !strings.HasPrefix(strings.TrimSpace(tail[i-1]), "───") {
+			continue
+		}
+		return claudeInterruptLine(tail[:i-1]) && pty.LastOutput() == at
+	}
+	return false
+}
+
+func claudeInterruptCount(rows []string) int {
+	count := 0
+	for i := range rows {
+		if claudeInterruptLine(rows[:i+1]) {
+			count++
+		}
+	}
+	return count
+}
+
+func claudeInterruptLine(rows []string) bool {
+	n := len(rows)
+	line := strings.TrimSpace(rows[n-1])
+	if n > 1 && line == "instead?" {
+		line = strings.TrimSpace(rows[n-2]) + " " + line
+	}
+	line = strings.TrimSpace(strings.TrimLeft(line, "∷⎿"))
+	return line == "Interrupted" || line == "Interrupted · What should Claude do instead?"
 }

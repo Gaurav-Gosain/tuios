@@ -21,7 +21,9 @@ const (
 	panelEdge   = margin
 	panelTop    = 8
 	panelUnder  = 0
-	panelCorner = 16
+	keyInset    = 2
+	panelPad    = keyInset
+	panelCorner = keyCorner + keyInset + panelPad
 	keysInRow   = 7
 	keyRoomy    = 56
 	keySide     = 3
@@ -172,13 +174,13 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 		b.pages = ui.NewMemo(b.paged)
 		keys.Style(s.MinHeight(func() float32 {
 			if b.pages.Get().paired {
-				return 2*touch + b.dotRoom()
+				return 2*touch + 2*panelPad + b.dotRoom()
 			}
-			return touch + b.dotRoom()
-		}), s.PaddingBottom(b.dotRoom))
+			return touch + 2*panelPad + b.dotRoom()
+		}), s.PaddingTop(panelPad), s.PaddingBottom(func() float32 { return panelPad + b.dotRoom() }))
 		b.box = ui.NewMemo(func() trayBox { return b.plan(a.term.bar.tray.Get()) })
 		b.grow = ui.AnimateTo(func() float32 { return b.box.Get().h }, overSpring).Get
-		panel.Style(s.Position(s.Absolute), s.Left(panelEdge), s.Right(panelEdge), s.Bottom(panelUnder), s.Top(func() float32 { return panelTop - b.grow() }), s.Radius(panelCorner), s.Background(tone.Raised))
+		panel.Style(s.Position(s.Absolute), s.Left(panelEdge-panelPad), s.Right(panelEdge-panelPad), s.Bottom(panelUnder), s.Top(func() float32 { return panelTop - b.grow() }), s.Radius(panelCorner), s.Background(tone.Raised))
 		b.shows = ui.NewSignal(ui.Untrack(b.box.Get))
 		ui.Watch(b.box.Get, func(n, _ trayBox) {
 			if n.kind != kindShut {
@@ -188,7 +190,8 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut }, b.openTray)
 		ui.Show(func() bool { return a.term.bar.tray.Get() != trayShut || b.grow() > 1 }, b.trayFace)
 		ui.Watch(func() float32 { return b.size.Get().Height + panelTop + panelUnder }, func(h, _ float32) { b.takes(func(n *barSize) { n.keys = h }) })
-		ui.OnCleanup(func() { b.takes(func(n *barSize) { n.keys = 0 }) })
+		ui.Watch(b.grow, func(h, _ float32) { b.takes(func(n *barSize) { n.tray = max(0, h) }) })
+		ui.OnCleanup(func() { a.term.bar.room.Set(barSize{}) })
 		keys.Children(b.parts)
 		ui.DynamicOn(func() int {
 			if b.dotRoom() == 0 {
@@ -287,7 +290,7 @@ func (b *barView) keyWidth() float32 {
 		return touch
 	}
 	if n.paired {
-		return max(touch, (b.room()-stopApart-1)/float32((n.per+1)/2+n.fixed()))
+		return max(touch, (b.room()-stopApart)/float32((n.per+1)/2+n.fixed()))
 	}
 	return min(max(touch, b.room()/float32(n.per+n.fixed())), keyRoomy)
 }
@@ -309,7 +312,7 @@ func (b *barView) paged() keyPages {
 	slots := int(w/touch) - n.fixed()
 	if slots < keysInRow+1 && !singleLineInput() && !(b.a.keyboardUp() && b.health().late > 0) {
 		n.paired = true
-		cols := int((w-stopApart-1)/touch) - n.fixed()
+		cols := int((w-stopApart)/touch) - n.fixed()
 		if cols >= 2 {
 			n.per = min(keysInRow, 2*cols-1, len(keys))
 			n.arrows = slices.Equal(names[:n.per], firstKeys)
@@ -347,12 +350,7 @@ func (b *barView) parts() {
 		keys := ui.Untrack(b.a.barOrder)
 		ui.Box().Style(columnStyle, s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(touch), s.Position(s.Relative)).Children(func() {
 			page := func(i int) {
-				group := keys[:n.per]
-				if i > 0 {
-					rest := keys[n.per:]
-					start := (i - 1) * len(rest) / (n.count - 1)
-					group = rest[start : i*len(rest)/(n.count-1)]
-				}
+				group := n.group(keys, i)
 				size := b.fits(group)
 				if n.paired {
 					b.pairs(group, i, n, size)
@@ -374,16 +372,16 @@ func (b *barView) parts() {
 			mode := termview.BarKey{Entry: modeEntry}
 			size := b.fits([]termview.BarKey{mode})
 			drawMode := func() {
-				b.face("Mode", never, func() { b.a.nextMode(b.route()) }, func() { b.word("Mode", never, size) })
+				b.tool("Mode", never, func() { b.a.nextMode(b.route()) }, func() { b.word("Mode", never, size) })
 			}
 			if n.paired {
-				column(s.Width(func() float32 { return b.keyWidth() + 1 }), s.NoShrink(true)).Children(func() {
-					row(s.Height(touch), s.PaddingRight(1)).Children(func() {
+				column(s.Width(b.keyWidth), s.NoShrink(true)).Children(func() {
+					row(s.Height(touch)).Children(func() {
 						if n.working {
 							b.stopKey()
 						}
 					})
-					row(s.Height(touch), s.PaddingLeft(1)).Children(drawMode)
+					row(s.Height(touch)).Children(drawMode)
 				})
 			} else {
 				if n.working {
@@ -401,24 +399,47 @@ func (b *barView) parts() {
 	})
 }
 
+func (n keyPages) group(keys []termview.BarKey, i int) []termview.BarKey {
+	if i == 0 {
+		return keys[:n.per]
+	}
+	rest := keys[n.per:]
+	if n.grid() && n.count == 3 {
+		cut := slices.IndexFunc(rest, func(k termview.BarKey) bool { return k.Kind == termview.RunAction })
+		if cut > 0 && cut <= n.per && len(rest)-cut <= n.per {
+			if i == 1 {
+				return rest[:cut]
+			}
+			return rest[cut:]
+		}
+	}
+	return rest[(i-1)*len(rest)/(n.count-1) : i*len(rest)/(n.count-1)]
+}
+
+func (n keyPages) keyAt(col, row, page, count int) int {
+	columns := (n.per + 1) / 2
+	if n.arrows && col == columns-1 {
+		return n.per - row
+	}
+	if page == 0 {
+		return 2*col + row
+	}
+	if n.arrows {
+		columns = min(columns-1, (count+1)/2)
+		if col >= columns {
+			return n.per + 1
+		}
+	}
+	return columns*row + col
+}
+
 func (b *barView) pairs(keys []termview.BarKey, page int, n keyPages, size func() float32) {
 	cols := (n.per + 1) / 2
 	column(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		for j := range 2 {
-			pad := float32(j)
-			if page > 0 {
-				pad += 2
-			}
-			row(s.Height(touch), s.Align(s.Stretch), s.PaddingLeft(pad), s.PaddingRight(stopApart-pad)).Children(func() {
+			row(s.Height(touch), s.Align(s.Stretch), s.PaddingRight(stopApart)).Children(func() {
 				for i := range cols {
-					line := j
-					if n.arrows && i == cols-1 {
-						line = 1 - j
-					}
-					k := 2*i + line
-					if page > 0 {
-						k = cols*line + i
-					}
+					k := n.keyAt(i, j, page, len(keys))
 					switch {
 					case k < len(keys):
 						b.key(keys[k], size)
@@ -532,14 +553,21 @@ func (b *barView) moreOf(el ui.Element, entry string) {
 var keyFont = appui.Font{Size: font.Line.Size, Line: font.Line.Line, Weight: font.Button.Weight}
 
 func (b *barView) face(label string, on func() bool, fn, body func()) ui.Element {
-	return b.look(tap(label, fn), 2, on, body)
+	return b.look(tap(label, fn), false, on, body)
 }
 
-func (b *barView) look(key ui.Element, inset float32, on func() bool, body func()) ui.Element {
+func (b *barView) tool(label string, on func() bool, fn, body func()) ui.Element {
+	return b.look(tap(label, fn), true, on, body)
+}
+
+func (b *barView) look(key ui.Element, tool bool, on func() bool, body func()) ui.Element {
 	return key.KeepFocus().Style(s.Position(s.Relative), s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Grow(1), s.Basis(0), s.MinWidth(touch), s.PaddingX(keySide), s.MinHeight(touch), s.Radius(keyCorner)).Children(func() {
-		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(inset), s.Right(2), s.Top(2), s.Bottom(2), s.Radius(keyCorner), ui.Animate(colorMove), s.Background(func() s.Color {
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(keyInset), s.Right(keyInset), s.Top(keyInset), s.Bottom(keyInset), s.Radius(keyCorner), ui.Animate(colorMove), s.Background(func() s.Color {
 			if on() {
 				return tone.PrimBg
+			}
+			if tool {
+				return s.Transparent
 			}
 			return tone.Fill
 		}))
@@ -565,6 +593,15 @@ var signs = map[string]string{
 	"send:left": "arrow-left", "send:up": "arrow-up", "send:down": "arrow-down", "send:right": "arrow-right",
 }
 
+func (b *barView) labelWidth() float32 {
+	n := b.pages.Get()
+	if n.paired || n.per == 0 {
+		return b.keyWidth()
+	}
+	spare := b.room() - float32(n.per)*touch - float32(n.fixed())*b.keyWidth()
+	return max(b.keyWidth(), touch+min(12, max(0, spare)/3))
+}
+
 func (b *barView) fits(keys []termview.BarKey) func() float32 {
 	return ui.NewMemo(func() float32 {
 		size := b.keySize()
@@ -573,8 +610,13 @@ func (b *barView) fits(keys []termview.BarKey) func() float32 {
 				continue
 			}
 			width := ui.ShapeText(barLabel(k), s.Of(s.Font(UIFont), s.FontSize(size), s.FontWeight(keyFont.Weight)), 0).Width
-			if width > b.keyWidth()-8 {
-				size = max(keySmall, size*(b.keyWidth()-8)/width)
+			room := b.keyWidth()
+			if wideLabel(k.Entry) {
+				room = b.labelWidth()
+			}
+			room -= 2 * (keyInset + 5)
+			if width > room {
+				size = max(keySmall, size*room/width)
 			}
 		}
 		return size
@@ -597,6 +639,10 @@ func (b *barView) sign(name string, on func() bool) {
 
 func never() bool { return false }
 
+func wideLabel(entry string) bool {
+	return entry == "send:home" || entry == "send:pgup" || entry == "send:pgdown"
+}
+
 func (b *barView) key(k termview.BarKey, size func() float32) {
 	press := func() { b.a.pressKey(b.route(), k) }
 	switch k.Entry {
@@ -605,13 +651,13 @@ func (b *barView) key(k termview.BarKey, size func() float32) {
 		return
 	case actionInbox, actionCommands, actionLast, actionFind:
 		if k.Entry == actionInbox && b.a.terminalsOnly() {
-			b.face("Sessions", never, press, func() { b.sign("house", never) })
+			b.tool("Sessions", never, press, func() { b.sign("house", never) })
 			return
 		}
-		b.face(barLabel(k), never, press, func() { b.sign(signs[k.Entry], never) })
+		b.tool(barLabel(k), never, press, func() { b.sign(signs[k.Entry], never) })
 		return
 	case "send:left", "send:up", "send:down", "send:right":
-		b.look(repeats(barLabel(k), arrowStep, press), 2, never, func() { b.sign(signs[k.Entry], never) })
+		b.look(repeats(barLabel(k), arrowStep, press), false, never, func() { b.sign(signs[k.Entry], never) })
 		return
 	}
 	on := func() bool { return k.Kind == termview.LatchMod && b.health().held&k.Mod != 0 }
@@ -636,11 +682,14 @@ func (b *barView) key(k termview.BarKey, size func() float32) {
 		}
 		return ""
 	})
+	if wideLabel(k.Entry) {
+		el.Style(s.MinWidth(b.labelWidth))
+	}
 	b.moreOf(el, k.Entry)
 }
 
 func (b *barView) stopKey() ui.Element {
-	return b.look(tap("Stop", func() { b.a.stopWork(b.route()) }), 2, never, func() {
+	return b.look(tap("Stop", func() { b.a.stopWork(b.route()) }), true, never, func() {
 		Icon(signs[stopEntry], 20, tone.Err)
 	})
 }
@@ -679,7 +728,7 @@ func repeats(label string, step time.Duration, fn func()) ui.Element {
 func (b *barView) actionsKey() {
 	a := b.a
 	on := func() bool { return a.term.bar.tray.Get() != trayShut }
-	b.face("Actions", on, func() {
+	b.tool("Actions", on, func() {
 		if a.term.bar.tray.Peek() != trayShut {
 			a.shutTray()
 			return
@@ -699,7 +748,7 @@ func (b *barView) wordSide() float32 {
 }
 
 func (b *barView) keyboardKey() {
-	b.face("Keyboard", never, func() {
+	b.tool("Keyboard", never, func() {
 		if v := b.a.viewIn(b.route()); v != nil {
 			v.p.Used()
 			if v.keys.Focused() && v.up() {

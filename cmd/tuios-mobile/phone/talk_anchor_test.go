@@ -100,3 +100,56 @@ func TestHelpersAndOutputKeepTheReadingPosition(t *testing.T) {
 	r.tap("Jump to the latest message")
 	r.until("the last reply", func() bool { return r.HasText(lineOf(93)) })
 }
+
+func TestReturnToAgentKeepsPlace(t *testing.T) {
+	for _, size := range [][2]float32{{393, 852}, {1024, 768}} {
+		r := openTalk(t, 90, size[0], size[1])
+		r.x = size[0] / 2
+		r.scroll(-967)
+		line, y := r.near()
+		r.a.OpenAlert(Row{Machine: "devbox", Agent: &r.b.m.State.Agents[1], State: "done"})
+		r.settle()
+		if r.a.talkHere() == r.talk() {
+			t.Fatal("the other agent did not open")
+		}
+		r.a.OpenAlert(Row{Machine: "devbox", Agent: &r.b.m.State.Agents[0], State: dc.AgentIdle})
+		r.settle()
+		r.wantAt("after returning to the agent", line, y)
+		if _, ok := r.AccessNamed("Jump to the latest message"); !ok {
+			t.Fatal("Latest is missing after returning")
+		}
+		r.tap("Jump to the latest message")
+		r.settle()
+		if !r.talk().list.AtEnd() {
+			t.Fatal("Latest did not return to the end")
+		}
+	}
+}
+
+func TestLatestCountKeepsItsCenter(t *testing.T) {
+	for _, size := range [][2]float32{{393, 852}, {1024, 768}} {
+		r := openTalk(t, 90, size[0], size[1])
+		r.x = size[0] / 2
+		r.scroll(-967)
+		line, y := r.near()
+		center := func() ui.Point {
+			button, ok := r.AccessNamed("Jump to the latest message")
+			if !ok {
+				t.Fatal("missing Latest")
+			}
+			return button.Bounds.Center()
+		}
+		at := center()
+		for i, n := range []int{9, 1} {
+			r.b.grow(n)
+			r.b.mark(uint64(9 + i))
+			label := strconv.Itoa(9+i) + " new"
+			r.until(label, func() bool { return r.HasText(label) })
+			r.settle()
+			r.wantAt(label, line, y)
+			if got := center(); abs(got.X-at.X) > 0.5 || abs(got.Y-at.Y) > 0.5 {
+				t.Fatalf("%s moved Latest from %v to %v", label, at, got)
+			}
+		}
+	}
+}

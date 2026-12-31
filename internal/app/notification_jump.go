@@ -15,10 +15,14 @@ type notifHitZones struct {
 	Choices              []notifSpan
 }
 
+func (t *NotifTarget) inboxNoticeWithoutPane() bool {
+	return t != nil && t.InboxItems != "" && t.SessionID == "" && t.WindowID == ""
+}
+
 func (m *OS) notifTargetedIndex() int {
 	for i := len(m.Notifications) - 1; i >= 0; i-- {
 		v := m.Notifications[i]
-		if t := v.Target; t != nil && t.ClipboardAsk == 0 {
+		if t := v.Target; t != nil && t.ClipboardAsk == 0 && !t.inboxNoticeWithoutPane() {
 			return i
 		}
 	}
@@ -181,7 +185,7 @@ func (m *OS) clickVisibleNotification() {
 	}
 	m.Notifications = m.Notifications[:n-1]
 	t := visible.Target
-	open := m.notifHit.Cut || t == nil && longNotice(visible.Message)
+	open := m.notifHit.Cut || t == nil || t.inboxNoticeWithoutPane()
 	if open && !isAccessNotice(t) && !isClipboardAsk(t) && !isRestartNotice(t) &&
 		!isInstallNotice(t) && !isFarOpenAsk(t) && !isLinkForwardAsk(t) && !isPortAsk(t) {
 		m.notifHoverEnd()

@@ -523,6 +523,10 @@ func (m *OS) renderBufferChooser() (string, overlay.Geometry, []overlayRowHit) {
 	if m.buffers.err != "" {
 		empty = "Could not read the paste buffers: " + m.buffers.err
 	}
+	hints := listRowHints(len(items), "",
+		overlay.Hint{Key: overlay.EnterGlyph, Label: "paste"},
+		overlay.Hint{Key: "d", Label: "delete"},
+	)
 	return m.renderListOverlay(&listOverlay{
 		Kind:       overlayKindBuffers,
 		Title:      "Paste buffers",
@@ -533,11 +537,7 @@ func (m *OS) renderBufferChooser() (string, overlay.Geometry, []overlayRowHit) {
 		Scroll:     &m.buffers.list.Scroll,
 		EmptyMsg:   empty,
 		Pending:    m.buffers.loading,
-		Hints: []overlay.Hint{
-			{Key: overlay.EnterGlyph, Label: "paste"},
-			{Key: "d", Label: "delete"},
-			{Key: "esc", Label: "close"},
-		},
+		Hints:      hints,
 		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			return bufferChooserRow(items[i], selected, rowBg, pal, width)
 		},

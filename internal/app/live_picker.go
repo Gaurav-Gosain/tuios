@@ -50,6 +50,10 @@ func (m *OS) livePickerOverlay(p livePickerPanel) *listOverlay {
 			return p.Row(p.Items[i], selected, bg, pal, width)
 		},
 	}
+	if len(p.Items) == 0 && p.List.Query.String() != "" {
+		cfg.EmptyHint = overlay.Hint{Key: "ctrl+u", Label: "clear the search"}
+		cfg.Hints = []overlay.Hint{{Key: "type", Label: "filter"}, {Key: "esc", Label: "cancel"}}
+	}
 	if p.Footer != nil {
 		cfg.DetailStyled = true
 		cfg.DetailFor = func(width int) []string { return p.Footer(m.overlayUI(), width) }

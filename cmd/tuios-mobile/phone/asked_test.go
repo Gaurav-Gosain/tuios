@@ -1813,3 +1813,45 @@ func TestTheCardNamesAnotherAgentInFull(t *testing.T) {
 		}
 	}
 }
+
+func TestAnswerFailureWhileOffline(t *testing.T) {
+	r := askApp(t, 393, 852, heldBash("r1", "ls"))
+	hold := make(chan struct{})
+	r.b.hold, r.b.err = hold, lost
+	r.tap("Allow once")
+	r.until("the answer did not leave", func() bool { return len(r.b.sent()) == 1 })
+	r.link(dc.TransportDown, 1)
+	r.settle()
+	close(hold)
+	r.until("the connection notice hid the answer failure", func() bool { return r.shows("refused") })
+	r.link(dc.TransportUp, 1)
+	r.settle()
+	r.sees("refused")
+	r.answers(answered{Kind: "decide", Request: "r1", Decision: dc.DecideOnce})
+}
+
+func TestAnswerShowsAgentSuffix(t *testing.T) {
+	title := func(suffix string) string {
+		it := heldBash("r1", "ls")
+		it.Name = strings.Repeat("mobile-release-", 6) + suffix
+		r := askApp(t, 393, 852, it)
+		r.set(func(m *Machine) { m.State.Agents[0].Name = it.Name })
+		r.settle()
+		box, ok := r.Find(it.Name)
+		if !ok {
+			t.Fatal("missing agent name")
+		}
+		im := r.Image()
+		var pixels []byte
+		for y := int(box.Y); y < int(box.Y+box.H); y++ {
+			for x := int(box.X); x < int(box.X+box.W); x++ {
+				c := im.RGBAAt(x, y)
+				pixels = append(pixels, c.R, c.G, c.B)
+			}
+		}
+		return string(pixels)
+	}
+	if title("east") == title("west") {
+		t.Fatal("two agent names have the same visible prefix and no suffix")
+	}
+}

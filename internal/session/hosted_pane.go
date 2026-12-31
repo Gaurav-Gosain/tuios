@@ -46,11 +46,12 @@ type hostedPane struct {
 	ring   []byte
 	outSeq int64
 
-	connMu  sync.Mutex
-	conn    net.Conn
-	pending bool
-	orphan  *time.Timer
-	closed  bool
+	connMu     sync.Mutex
+	conn       net.Conn
+	inputBytes uint64
+	pending    bool
+	orphan     *time.Timer
+	closed     bool
 
 	onEnd func()
 
@@ -68,11 +69,21 @@ func (hp *hostedPane) writeInput(p []byte) {
 	_, _ = hp.pty.Write(p)
 }
 
-type lockedInput struct{ hp *hostedPane }
+type lockedInput struct {
+	hp   *hostedPane
+	conn net.Conn
+}
 
 func (w lockedInput) Write(p []byte) (int, error) {
 	w.hp.inMu.Lock()
 	defer w.hp.inMu.Unlock()
+	w.hp.connMu.Lock()
+	if w.hp.conn != w.conn {
+		w.hp.connMu.Unlock()
+		return 0, io.ErrClosedPipe
+	}
+	w.hp.inputBytes += uint64(len(p))
+	w.hp.connMu.Unlock()
 	return w.hp.pty.Write(p)
 }
 
@@ -297,6 +308,9 @@ func (hp *hostedPane) resize(width, height, xpixel, ypixel int) error {
 	clampPx := func(v int) int { return min(max(v, 0), 65535) }
 	hp.winsizeMu.Lock()
 	defer hp.winsizeMu.Unlock()
+	if hp.ended() {
+		return os.ErrClosed
+	}
 	return hp.writeWinsizeLocked(clampHostedDim(width), clampHostedDim(height), clampPx(xpixel), clampPx(ypixel))
 }
 
@@ -316,6 +330,9 @@ func (hp *hostedPane) keepWinsize() {
 	}
 	hp.winsizeMu.Lock()
 	defer hp.winsizeMu.Unlock()
+	if hp.ended() {
+		return
+	}
 	w, h, ok := kernelCells(hp.pty)
 	if !ok || !hp.winsizeKeep.check(w, h, time.Now()) {
 		return
@@ -348,7 +365,9 @@ func (hp *hostedPane) close() {
 		if hp.cmd != nil && hp.cmd.Process != nil && !hp.hasExited() {
 			killPaneTree(hp.cmd.Process, hp.exited)
 		}
+		hp.winsizeMu.Lock()
 		_ = hp.pty.Close()
+		hp.winsizeMu.Unlock()
 		if hp.onEnd != nil {
 			hp.onEnd()
 		}
@@ -394,7 +413,7 @@ func (d *Daemon) relayHostedPane(cs *connState, br *bufio.Reader, hp *hostedPane
 		_ = conn.Close()
 	}()
 
-	_, _ = io.Copy(lockedInput{hp}, br)
+	_, _ = io.Copy(lockedInput{hp, conn}, br)
 	close(done)
 	hp.detach(conn)
 }

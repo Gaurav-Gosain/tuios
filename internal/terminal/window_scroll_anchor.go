@@ -7,7 +7,9 @@ import (
 
 type scrollAnchor struct {
 	first, line              int
+	selectionWidth           int
 	active, pending, tracked bool
+	alt                      bool
 }
 
 // CopyView keeps a client's selection and viewport across a pane rebuild.
@@ -51,9 +53,11 @@ func (w *Window) applyScrollAnchor() bool {
 		return false
 	}
 	top, n := w.TopRowNumber(), w.ScrollbackLen()
-	w.ioMu.RUnlock()
+	selected := w.selectingRows()
 	moved := top-n != w.scrollAnchor.first
 	want := w.anchoredOffset(top, n)
+	w.ioMu.RUnlock()
+	moved = moved || selected != w.selectingRows()
 	if !w.scrollAnchor.active {
 		return moved
 	}
@@ -87,6 +91,15 @@ func (w *Window) setAnchoredOffset(offset int) {
 func (w *Window) anchoredOffset(top, n int) int {
 	a := &w.scrollAnchor
 	first := top - n
+	if w.Terminal != nil && a.alt != w.Terminal.IsAltScreen() {
+		a.alt = w.Terminal.IsAltScreen()
+		if w.selectingRows() {
+			w.CopyMode.clearSelection()
+		}
+	}
+	if w.selectingRows() && w.Terminal != nil && a.selectionWidth != 0 && a.selectionWidth != w.Terminal.Width() {
+		w.CopyMode.clearSelection()
+	}
 	if a.pending {
 		a.first, a.line, a.pending = first, top-w.ScrollbackOffset, false
 	}
@@ -107,17 +120,21 @@ func (w *Window) anchoredOffset(top, n int) int {
 	return min(max(top-a.line, 0), n)
 }
 
+func (cm *CopyMode) clearSelection() {
+	cm.VisualStart, cm.VisualEnd = Position{}, Position{}
+	if cm.State == CopyModeSearch {
+		cm.SearchReturn = CopyModeNormal
+	} else {
+		cm.State = CopyModeNormal
+	}
+}
+
 func (cm *CopyMode) moveHistoryOrigin(shift int) {
 	if cm.SelectionState().InVisual() {
 		cm.VisualStart.Y += shift
 		cm.VisualEnd.Y += shift
 		if min(cm.VisualStart.Y, cm.VisualEnd.Y) < 0 {
-			cm.VisualStart, cm.VisualEnd = Position{}, Position{}
-			if cm.State == CopyModeSearch {
-				cm.SearchReturn = CopyModeNormal
-			} else {
-				cm.State = CopyModeNormal
-			}
+			cm.clearSelection()
 		}
 	}
 	cm.SearchOrigin.Line = max(0, cm.SearchOrigin.Line+shift)
@@ -189,6 +206,13 @@ func (w *Window) RecordScrollAnchorLocked() {
 		top := w.TopRowNumber()
 		return top - w.ScrollbackLen(), top
 	})
+	if w.selectingRows() && w.Terminal != nil {
+		w.scrollAnchor.alt = w.Terminal.IsAltScreen()
+		w.scrollAnchor.selectionWidth = 0
+		if max(w.CopyMode.VisualStart.Y, w.CopyMode.VisualEnd.Y) >= w.ScrollbackLen() {
+			w.scrollAnchor.selectionWidth = w.Terminal.Width()
+		}
+	}
 }
 
 func (w *Window) recordScrollAnchor(numbers func() (int, int)) {
@@ -207,13 +231,13 @@ func (w *Window) recordScrollAnchor(numbers func() (int, int)) {
 	}
 	first, top := numbers()
 	if first == top && w.ScrollbackOffset > 0 {
-		w.scrollAnchor = scrollAnchor{active: true, pending: true, tracked: true}
+		w.scrollAnchor = scrollAnchor{alt: w.IsAltScreen(), active: true, pending: true, tracked: true}
 		return
 	}
 	if cm := w.CopyMode; cm != nil && len(cm.Marks) != 0 && !cm.marksFirstKnown {
 		cm.RebaseMarks(first)
 	}
-	w.scrollAnchor = scrollAnchor{first: first, line: top - w.ScrollbackOffset, active: active, tracked: true}
+	w.scrollAnchor = scrollAnchor{alt: w.IsAltScreen(), first: first, line: top - w.ScrollbackOffset, active: active, tracked: true}
 }
 
 // ScrollAnchorLine returns the anchored row number and whether it is active.

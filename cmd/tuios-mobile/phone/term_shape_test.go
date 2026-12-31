@@ -46,3 +46,35 @@ func TestShapeKeysReleaseTerminalRows(t *testing.T) {
 		t.Fatalf("%d keys keep the source row.", retained)
 	}
 }
+
+func TestTerminalArabic(t *testing.T) {
+	const phrase = "مرحبا بالعالم"
+	term := termview.New(24, 2, panePalette(true, tone.Pane), func() {})
+	_, _ = term.Write([]byte("OK " + phrase + " 123"))
+	frame := term.Frame()
+	frame.Cursor = nil
+	v := &paneView{}
+	tt := ui.NewTesterWith(func() {
+		ui.Box().Style(s.Grow(1)).Draw(func(pt *ui.Painter, rect ui.Rect) {
+			v.faces.set(pt, 18)
+			v.ps.cellW, v.ps.cellH, v.ps.cols, v.ps.rows = v.faces.cellW, v.faces.cellH, frame.Cols, frame.Rows
+			v.drawFrame(pt, rect, 0, 0, frame)
+		})
+	}, 300, 60, ui.TesterOptions{})
+	defer tt.Close()
+	tt.Frame()
+	if v.faces.shaped[shapeKey{text: phrase}] == nil {
+		t.Error("the terminal shapes Arabic letters separately")
+	}
+	for _, p := range []struct {
+		x   float32
+		col int
+	}{{1.5, 1}, {3.1, 15}, {15.9, 3}, {17.5, 17}} {
+		if col, _ := v.ps.cellAt(p.x*v.ps.cellW, 5); col != p.col {
+			t.Errorf("touch at %.1f gave column %d, want %d", p.x, col, p.col)
+		}
+	}
+	if got := frameText(frame, 0, 1); got != "OK "+phrase+" 123" {
+		t.Errorf("the terminal changed the logical text to %q", got)
+	}
+}

@@ -26,11 +26,12 @@ func setting[T comparable](a *App, get func(Settings) T, set func(*Settings, T))
 }
 
 func (a *App) settings() {
+	ready := entryReady()
 	a.sub(fixed("Settings"), func() {
 		a.columns(func() {
 			section("Features", "")
 			card(func() {
-				toggle("Agent features", "Off shows only terminals and files.", setting(a, func(x Settings) bool { return !x.OnlyTerminals }, func(x *Settings, v bool) { x.OnlyTerminals = !v }))
+				toggle("Only terminals", "Show terminals and files only.", setting(a, func(x Settings) bool { return x.OnlyTerminals }, func(x *Settings, v bool) { x.OnlyTerminals = v }))
 			})
 			section("Look", "")
 			card(func() {
@@ -50,53 +51,59 @@ func (a *App) settings() {
 					})
 				}
 			})
-			section("Terminal", "")
-			card(func() {
-				toggle("Fit terminals to this device", "Resize the terminal to fit this screen.",
-					setting(a, func(x Settings) bool { return x.FitPanes }, func(x *Settings, v bool) { x.FitPanes = v }))
-				hairline(16)
-				choose("Key bar", "Select Always to keep the bar visible with a keyboard.",
-					setting(a, func(x Settings) int { return int(x.KeyBar) }, func(x *Settings, v int) { x.KeyBar = KeyBarMode(v) }), "When needed", "Always")
-				hairline(16)
-				a.keyOrder()
-				item{Icon: "command", Name: fixed("Keyboard shortcuts"), Line: a.shortcutWord, Tap: a.goTo(routeShortcuts, "Keyboard shortcuts")}.show()
-			})
-		}, func() {
-			section("This device", "")
-			card(func() {
-				if !a.terminalsOnly() {
-					item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
-					if a.Hooks.LiveCard {
-						item{Icon: "bot", Name: fixed("Live card"), Value: a.cardLookName, Tap: a.goTo(routeLiveCard, "Live card")}.show()
-					}
-					if a.Hooks.KeepOn != nil {
-						hairline(16)
-						toggle("Keep the screen on while an agent works", "This applies to the conversation or terminal for two minutes after your last touch. A low battery cancels it.",
-							setting(a, func(x Settings) bool { return !x.NoAwake }, func(x *Settings, v bool) { x.NoAwake = !v }))
-					}
-				}
-				if a.Hooks.Feel != nil {
-					if !a.terminalsOnly() {
-						hairline(16)
-					}
-					toggle("Haptics", "Feel a tap when you change tabs, use a switch or finish an action.",
-						setting(a, func(x Settings) bool { return !x.NoHaptics }, func(x *Settings, v bool) { x.NoHaptics = !v }))
-				}
-				if !a.terminalsOnly() || a.Hooks.Feel != nil {
-					hairline(16)
-				}
-				column(s.Padding(16), s.Gap(4)).Children(func() {
-					txt("Key of this device", font.Name, tone.Text)
-					txt("Machines use this public key to identify this device.", font.Line, tone.Text2)
-					column(s.PaddingTop(8)).Children(func() { a.codeBox(a.B.PublicKey(), a.B.PublicKey()) })
-				})
-			})
-			if a.Hooks.Version != "" {
-				section("About", "")
-				card(func() { fact("Version", fixed(a.Hooks.Version), nil) })
+			ui.Show(ready, a.terminalSettings)
+		}, func() { ui.Show(ready, a.deviceSettings) })
+	})
+}
+
+func (a *App) terminalSettings() {
+	section("Terminal", "")
+	card(func() {
+		toggle("Fit terminals to this device", "Resize the terminal to fit this screen.",
+			setting(a, func(x Settings) bool { return x.FitPanes }, func(x *Settings, v bool) { x.FitPanes = v }))
+		hairline(16)
+		choose("Key bar", "Select Always to keep the bar visible with a keyboard.",
+			setting(a, func(x Settings) int { return int(x.KeyBar) }, func(x *Settings, v int) { x.KeyBar = KeyBarMode(v) }), "When needed", "Always")
+		hairline(16)
+		a.keyOrder()
+		item{Icon: "command", Name: fixed("Keyboard shortcuts"), Line: a.shortcutWord, Tap: a.goTo(routeShortcuts, "Keyboard shortcuts")}.show()
+	})
+}
+
+func (a *App) deviceSettings() {
+	section("This device", "")
+	card(func() {
+		if !a.terminalsOnly() {
+			item{Icon: "bell", Name: fixed("Notifications"), Value: a.notifyWord, First: true, Tap: a.goTo(routeNotifications, "Notifications")}.show()
+			if a.Hooks.LiveCard {
+				item{Icon: "bot", Name: fixed("Live card"), Value: a.cardLookName, Tap: a.goTo(routeLiveCard, "Live card")}.show()
 			}
+			if a.Hooks.KeepOn != nil {
+				hairline(16)
+				toggle("Keep the screen on while an agent works", "This applies to the conversation or terminal for two minutes after your last touch. A low battery cancels it.",
+					setting(a, func(x Settings) bool { return !x.NoAwake }, func(x *Settings, v bool) { x.NoAwake = !v }))
+			}
+		}
+		if a.Hooks.Feel != nil {
+			if !a.terminalsOnly() {
+				hairline(16)
+			}
+			toggle("Haptics", "Feel a tap when you change tabs, use a switch or finish an action.",
+				setting(a, func(x Settings) bool { return !x.NoHaptics }, func(x *Settings, v bool) { x.NoHaptics = !v }))
+		}
+		if !a.terminalsOnly() || a.Hooks.Feel != nil {
+			hairline(16)
+		}
+		column(s.Padding(16), s.Gap(4)).Children(func() {
+			txt("Key of this device", font.Name, tone.Text)
+			txt("Machines use this public key to identify this device.", font.Line, tone.Text2)
+			column(s.PaddingTop(8)).Children(func() { a.codeBox(a.B.PublicKey(), a.B.PublicKey()) })
 		})
 	})
+	if a.Hooks.Version != "" {
+		section("About", "")
+		card(func() { fact("Version", fixed(a.Hooks.Version), nil) })
+	}
 }
 
 func (a *App) homeOptions() {

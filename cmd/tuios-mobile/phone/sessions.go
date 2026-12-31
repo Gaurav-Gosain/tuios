@@ -305,8 +305,8 @@ func (a *App) readStage(st *stage) {
 	}
 	st.busy = true
 	r, rev, edits := st.at, st.rev, a.known.rev
-	ws := a.panes(st)
-	r.Window = a.paneIn(st, ws)
+	r.Window = cmp.Or(st.pane, a.paneIn(st, a.panes(st)))
+	target := a.stageTarget(st, r.Window)
 	space := st.space
 	known := st.loaded
 	may := a.machineOf(r.Machine) != nil && !a.viewOnly(r.Machine)
@@ -319,8 +319,8 @@ func (a *App) readStage(st *stage) {
 		ws, err := a.windowsOf(r.Machine, r.Session)
 		if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == r.Window }); i >= 0 {
 			space = ws[i].Workspace
-			if ws[i].Exited && !ws[i].KeepOpen && may {
-				_, _ = a.B.Do(r.Machine, "close-window", dc.Expect{AtRest: true}.On(map[string]any{"session": r.Session, "window": r.Window}))
+			if w := ws[i]; err == nil && may && w.Exited && !w.KeepOpen && w.PTY != "" {
+				a.closeExited(target, w.PTY)
 			}
 		} else if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.Focused }); i >= 0 && !known {
 			space = ws[i].Workspace
@@ -367,6 +367,9 @@ func (a *App) readStage(st *stage) {
 				st.ws, st.tree, st.save, st.treeSpace, st.names = ws, tree, save, space, names
 				for _, w := range ws {
 					st.titles[w.ID] = windowTitle(w)
+					if w.ID == st.pane && st.space != w.Workspace {
+						st.space, st.last[w.Workspace] = w.Workspace, w.ID
+					}
 				}
 				if !has(ws, st.pane) {
 					a.choose(st, a.paneIn(st, a.panes(st)))
@@ -376,6 +379,20 @@ func (a *App) readStage(st *stage) {
 			a.look()
 		})
 	}()
+}
+
+func (a *App) closeExited(t Target, pty string) {
+	ws, err := a.B.Windows(t.Machine, t.Session)
+	if err != nil {
+		return
+	}
+	for _, w := range ws {
+		if w.ID == t.Window && w.PTY == pty && w.Exited && !w.KeepOpen {
+			expect := dc.Expect{NoQuestion: true, AtRest: w.Harness != "" || w.Agent != "" && w.Agent != "none"}
+			_ = a.B.CallAs(t, "close-window", expect.On(map[string]any{"session": t.Session, "window": t.Window}), nil)
+			return
+		}
+	}
 }
 
 func (a *App) listWords(machine string, err error) string {

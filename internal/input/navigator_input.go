@@ -31,6 +31,9 @@ func handleNavigatorInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, o.TakeNavigatorCmd()
 	}
 
+	if o.NavigatorGridArrow(key) {
+		return o, nil
+	}
 	if listKey(o, key, true, listPage, o.NavigatorMove) {
 		return o, nil
 	}

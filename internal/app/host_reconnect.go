@@ -17,7 +17,7 @@ const (
 	hostReconnectFirstDelay = time.Second
 	hostUpgradeDelay        = 150 * time.Millisecond
 	hostReconnectMaxDelay   = 15 * time.Second
-	hostReconnectQuick      = 15 * time.Second
+	hostReconnectQuick      = 90 * time.Second
 	hostReconnectBudget     = 3 * time.Minute
 	hostDropNoticeGrace     = 5 * time.Second
 )
@@ -102,17 +102,17 @@ func (m *OS) hostReconnectWait() tea.Cmd {
 		return nil
 	}
 	gen := r.gen
-	delay := hostReconnectDelay(r.attempt)
-	if time.Since(r.since) < hostReconnectQuick {
-		delay = hostReconnectFirstDelay
-	}
+	delay := hostReconnectDelay(r.attempt, time.Since(r.since))
 	if m.inputHeld && m.follow != nil {
 		delay = hostUpgradeDelay
 	}
 	return m.tickUntilStop(delay, func(time.Time) tea.Msg { return hostReconnectTickMsg{gen: gen} })
 }
 
-func hostReconnectDelay(attempt int) time.Duration {
+func hostReconnectDelay(attempt int, elapsed time.Duration) time.Duration {
+	if elapsed < hostReconnectQuick {
+		return hostReconnectFirstDelay
+	}
 	d := hostReconnectFirstDelay
 	for range attempt {
 		d *= 2
@@ -379,6 +379,9 @@ func (m *OS) hostLinkNote() string {
 		since, _, _ := m.DaemonClient.ReconnectState()
 		if m.AttachedHost == "" && !since.IsZero() && time.Since(since) >= hostDropNoticeGrace {
 			return " Reconnecting "
+		}
+		if m.hostOpen == nil && m.attachedLinkResuming() {
+			return " Reconnecting to " + printableTitle(m.AttachedHost) + " "
 		}
 		return m.hostOpenNote()
 	}

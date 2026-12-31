@@ -68,12 +68,25 @@ func (m *OS) keybindOverlay() *listOverlay {
 			return describeLines(m.keybindDetail(list.Cursor), "", width, keybindDetailRows, m.overlayUI())
 		},
 	}
-	if m.KeybindTab == KeybindTabBindings {
+	if m.KeybindArmed() {
+		cfg.Hints = nil
+	} else if m.KeybindTab == KeybindTabBindings {
 		cfg.Hints = keybindHints[1:]
 		cfg.Search = true
 		cfg.QueryParts = m.keybinds.lists[KeybindTabBindings].Query.Parts
 	} else {
 		cfg.Subtitle = m.keybindTabSubtitle()
+	}
+	if key, _ := m.KeybindCaptured(); !m.KeybindArmed() && cfg.Count == 0 && (m.KeybindTab != KeybindTabRecord || key == "") {
+		cfg.Hints = []overlay.Hint{
+			{Key: "/", Label: "filter"},
+			{Key: "tab", Label: "section"},
+			{Key: "ctrl+r", Label: "record"},
+			{Key: "esc", Label: "close"},
+		}
+		if cfg.Search {
+			cfg.Hints = cfg.Hints[1:]
+		}
 	}
 	return cfg
 }
@@ -365,7 +378,7 @@ func (m *OS) keybindRecordBody(pal *chromekit.Palette, width, target int) []stri
 	case m.KeybindArmed():
 		add(overlay.PlainText(bg, " "))
 		add(overlay.BoldText(bg, chromekit.Readable(pal.Accent, bg), true,
-			"Press any key. tuios records it and does not run it."))
+			"tuios records the next key, including Esc."))
 		armed := "tuios records 1 key. The next key works as normal."
 		if bindAction != "" {
 			armed = "tuios then asks to bind it to " + bindAction + "."
@@ -373,8 +386,9 @@ func (m *OS) keybindRecordBody(pal *chromekit.Palette, width, target int) []stri
 		add(overlay.Text(bg, headFg, armed))
 	case key == "":
 		add(overlay.PlainText(bg, " "))
-		add(overlay.Text(bg, headFg, "Press ctrl+r to record a key and see what tuios already does with it."))
-		add(overlay.Text(bg, headFg, "To bind one, pick an action on the Bindings tab and press ctrl+r there."))
+		add(overlay.Text(bg, headFg, "Press ctrl+r to see what a key does."))
+		add(overlay.Text(bg, headFg, "To bind a key, select an action on the Bindings tab."))
+		add(overlay.Text(bg, headFg, "Then press ctrl+r."))
 	default:
 		add(overlay.PlainText(bg, " "))
 		add(overlay.KeyBadge(key, pal) + overlay.PlainText(bg, "") +

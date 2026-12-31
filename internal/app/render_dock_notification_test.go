@@ -270,3 +270,31 @@ func TestDockLongNoticeOpensEvenWhenItFits(t *testing.T) {
 		}
 	}
 }
+
+func TestDockWholeNoticeWithoutPane(t *testing.T) {
+	for _, width := range []int{60, 80, 120, 200} {
+		for _, target := range []*NotifTarget{nil, {InboxItems: "config"}} {
+			m := notifTestOS(t, width)
+			const text = "Saved"
+			m.showNotification(text, "info", "", m.Settings.NotificationDuration, target, 0, false)
+			m.renderDockString()
+			z := m.notifHit
+			if z.Cut || !m.NotificationClick(z.X0+2, z.Y) || !m.msgView.open || m.msgView.entry.Text != text {
+				t.Fatalf("width %d, target %v: whole notice did not open", width, target)
+			}
+			if m.MessageViewActivate() || m.msgView.entry.Source == "A pane" {
+				t.Fatal("the notice points to a pane that does not exist")
+			}
+		}
+	}
+}
+
+func TestDockWholeNoticeJumpsToPane(t *testing.T) {
+	m := jumpTestOS(t)
+	m.ShowNotificationFrom("Ready", "info", m.Settings.NotificationDuration, NotifTarget{WindowID: "yonder"})
+	m.renderDockString()
+	z := m.notifHit
+	if z.Cut || !m.NotificationClick(z.X0+2, z.Y) || m.msgView.open || m.FocusedWindow != 1 {
+		t.Fatal("the click did not go to the pane")
+	}
+}

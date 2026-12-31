@@ -12,7 +12,7 @@ require (
 	charm.land/wish/v2 v2.0.5
 	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.5
 	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.11-tuios.8
-	github.com/Gaurav-Gosain/sip v0.10.2
+	github.com/Gaurav-Gosain/sip v0.10.4
 	github.com/Gaurav-Gosain/tuiffects v0.7.1
 	github.com/adrg/xdg v0.5.3
 	github.com/alecthomas/chroma/v2 v2.27.0
@@ -61,7 +61,7 @@ require (
 	tuios.dev/sketch v0.4.1-0.20261227071120-6b77e8ce70c6
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b
 	tuios.dev/tml v0.1.2-0.20261231062402-bd698ad48316
-	tuios.dev/trp v0.0.0-20261230082854-6aee0af9113a
+	tuios.dev/trp v0.0.0-20261231065159-6b2fde4ba3c0
 	tuios.dev/ui v0.0.0-20261231062402-bd698ad48316
 	tuios.dev/ui/cli v0.0.0-20261231062745-566a8b8f1b02
 	tuios.dev/vt v0.3.4-0.20261231062402-bd698ad48316

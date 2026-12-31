@@ -2,8 +2,10 @@ package phone_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -103,5 +105,123 @@ func TestFirstSessionChoice(t *testing.T) {
 			r.sees("web")
 			r.sees("api")
 		}
+	}
+}
+
+func TestFirstChoicesExplainTheDifference(t *testing.T) {
+	for _, d := range []device{anIPhone, aTablet} {
+		steps := 0
+		r := openSet(t, d, phone.Hooks{Feel: func(f phone.Feel) {
+			if f == phone.FeelStep {
+				steps++
+			}
+		}}, phone.Settings{ChooseMode: true}, func(b *phonetest.Backend) { b.Machines = nil })
+		r.SetPreferences(ui.Preferences{TextScale: 1.6})
+		r.settle()
+		for _, name := range []string{"Terminals and agents", "Only terminals"} {
+			b, ok := r.AccessNamed(name)
+			if !ok || b.Description == "" || b.Offscreen || b.Bounds.H < b.UnclippedBounds.H-0.5 {
+				t.Errorf("%s: %s at %v has description %q", d.name, name, b.Bounds, b.Description)
+			}
+		}
+		r.tap("Only terminals")
+		if steps != 1 {
+			t.Errorf("%d ticks for one choice", steps)
+		}
+	}
+}
+
+func TestFirstPairSpokenOnce(t *testing.T) {
+	ready := make(chan struct{})
+	r := openSet(t, anIPhone, phone.Hooks{}, phone.Settings{ChooseMode: true}, func(b *phonetest.Backend) {
+		m := b.Machines[0]
+		b.Machines = nil
+		b.OnPair = func(ctx context.Context, _, _ string, step func(phone.PairStep)) (phone.Paired, error) {
+			step(phone.PairStep{Machine: "devbox", Check: "482913"})
+			select {
+			case <-ctx.Done():
+				return phone.Paired{}, ctx.Err()
+			case <-ready:
+			}
+			b.Change(func() { b.Machines = []phone.Machine{m} })
+			return phone.Paired{Name: "devbox"}, nil
+		}
+	})
+	r.UseScreenReader()
+	r.tap("Terminals and agents")
+	r.SetClipboard("tuios://pair?example")
+	r.tap("Paste")
+	r.waits("482 913")
+	r.settle()
+	code := strings.Join(r.Announcements(), " ")
+	close(ready)
+	if !strings.Contains(code, "devbox") || strings.Count(code, "4 8 2 9 1 3") != 1 {
+		t.Errorf("comparison announced %q", code)
+	}
+	r.waits("devbox is connected.")
+	r.settle()
+	if spoken := strings.Join(r.Announcements(), " "); strings.Count(spoken, "devbox is connected.") != 1 {
+		t.Errorf("connection announced %q", spoken)
+	}
+}
+
+func TestPhoneNoticeLeavesPromptVisible(t *testing.T) {
+	r := openSet(t, anIPhone, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) { b.Panes = []dc.WindowRow{{ID: "w1", DisplayName: "build"}} })
+	r.a.SetTab(phone.TabTerminal)
+	r.until("first pane", func() bool { return r.onScreen("Terminal build") })
+	const text = "Allowed once for auth-refresh"
+	r.a.Toast(text)
+	r.waits(text)
+	r.settle()
+	if note, ok := r.Find(text); !ok || note.Y+note.H > r.box("Terminal build").Y {
+		t.Errorf("the notice at %v covers terminal output", note)
+	}
+}
+
+func TestFirstFileTextAndPicture(t *testing.T) {
+	r := open(t, anIPhone)
+	r.walk("More", "Files", "web", "README.md")
+	r.waits("The site and its sign-in.")
+	r.waits("The sign-in page")
+	if strings.Contains(strings.Join(r.Texts(), ""), "\ufffc") {
+		t.Error("the picture has a separate replacement character")
+	}
+	var copied string
+	r.a.Hooks.Copy = func(text string) { copied = text }
+	r.tap("Copy the code")
+	if strings.TrimSpace(copied) != "go run ./cmd/web" {
+		t.Errorf("copied %q", copied)
+	}
+}
+
+func TestFirstAnswerSpoken(t *testing.T) {
+	r := open(t, anIPhone)
+	r.UseScreenReader()
+	r.tap("Allow once")
+	r.waits("Allowed once for auth-refresh")
+	r.settle()
+	if spoken := strings.Join(r.Announcements(), " "); strings.Count(spoken, "Allowed once for auth-refresh") != 1 {
+		t.Errorf("answer announced %q", spoken)
+	}
+}
+
+func TestLargePairKeepsOpenHomeVisible(t *testing.T) {
+	for _, d := range []device{{name: "phone", w: 393, h: 852, top: 59, bottom: 34}, {name: "tablet", w: 1024, h: 768, top: 24, bottom: 20}} {
+		t.Run(d.name, func(t *testing.T) {
+			l := newLens("")
+			r := pairRig(t, d, l.hooks(), &pairing{state: dc.TransportUp})
+			r.SetPreferences(ui.Preferences{TextScale: 1.6})
+			r.settle()
+			l.code.Set("tuios://pair?x")
+			r.waits("studio is connected.")
+			r.settle()
+			b, ok := r.AccessNamed("Open Home")
+			if !ok || b.Offscreen || b.Bounds.H < 44 || b.Bounds.H+0.5 < b.UnclippedBounds.H {
+				t.Errorf("Open Home at %v, visible %v", b.UnclippedBounds, b.Bounds)
+			}
+			if second, ok := r.Find("Start work"); !ok || second.Y+second.H > b.Bounds.Y {
+				t.Errorf("second choice at %v", second)
+			}
+		})
 	}
 }

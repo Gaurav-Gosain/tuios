@@ -74,10 +74,32 @@ func (d *Daemon) fileWaitRefusal(cs *connState, path string) *verbError {
 	if ta := cs.tokenBound.Load(); ta != nil && !ta.grants.Has(GrantAdmin) {
 		return newVerbError(ErrVerbForbidden, "wait-for file reads a file, and an agent token without the admin grant may not. Nothing was read")
 	}
-	if pa := d.paneAuthority(cs); pa != nil && !pa.grants.Has(GrantFiles) {
+	pa := d.paneAuthority(cs)
+	if pa == nil || pa.grants.Has(GrantAdmin) {
+		return nil
+	}
+	if !pa.grants.Has(GrantFiles) {
 		return d.grantForbidden("wait-for", pa, "wait-for file reads a file, which needs the files grant")
 	}
+	root := d.paneFolder(pa)
+	if root == "" {
+		return d.grantForbidden("wait-for", pa, noFolderReason)
+	}
+	if !pathUnder(realPath(path), root) {
+		return d.grantForbidden("wait-for", pa, echoName(path)+" is outside the pane's folder "+echoName(root)+", and the files grant reaches only that")
+	}
 	return nil
+}
+
+func (d *Daemon) fileWaitRoot(cs *connState) string {
+	if cs == nil || cs.viaLink {
+		return ""
+	}
+	pa := d.paneAuthority(cs)
+	if pa == nil || pa.grants.Has(GrantAdmin) {
+		return ""
+	}
+	return d.paneFolder(pa)
 }
 
 // WaitFileStamp lets a local client keep the original baseline across reconnects.
@@ -157,9 +179,10 @@ func (d *Daemon) waitFileMatch(ctx context.Context, cs *connState, path string, 
 		if ctx.Err() != nil {
 			return nil, newVerbError(ErrVerbTimeout, "The wait ended. Try again.")
 		}
-		if verr := d.checkLinkRead(cs, path); verr != nil {
+		if verr := d.fileWaitRefusal(cs, path); verr != nil {
 			return nil, verr
 		}
+		w.root = d.fileWaitRoot(cs)
 		if err := w.watch(); err != nil {
 			return nil, newVerbError(ErrVerbInternal, "cannot watch "+echoName(path)+": "+err.Error())
 		}
@@ -195,6 +218,7 @@ func (d *Daemon) waitFileMatch(ctx context.Context, cs *connState, path string, 
 type fileWaiter struct {
 	after  string
 	path   string
+	root   string
 	re     *regexp.Regexp
 	events chan struct{}
 
@@ -316,7 +340,7 @@ func (w *fileWaiter) check(ctx context.Context) (bool, string) {
 		w.off, w.carry = 0, nil
 	}
 	w.file = st
-	f, _, err := openRegular(w.path)
+	f, err := w.open()
 	if err != nil {
 		return false, ""
 	}
@@ -341,6 +365,24 @@ func (w *fileWaiter) check(ctx context.Context) (bool, string) {
 		return true, shownLine(w.carry)
 	}
 	return false, ""
+}
+
+func (w *fileWaiter) open() (*os.File, error) {
+	if w.root == "" {
+		f, _, err := openRegular(w.path)
+		return f, err
+	}
+	rel, err := filepath.Rel(w.root, realPath(w.path))
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(w.root)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	f, _, err := openRegularIn(fileFS{root: root, dir: w.root}, filepath.Join(w.root, rel))
+	return f, err
 }
 
 func (w *fileWaiter) scan(ctx context.Context, data []byte) (string, bool) {

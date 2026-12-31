@@ -51,10 +51,76 @@ var (
 
 func (f *queryFilter) Write(b []byte) []byte {
 	out := make([]byte, 0, len(b)+16)
-	for _, c := range b {
-		out = f.step(out, c)
+	for len(b) > 0 {
+		n := f.plainRun(b)
+		if n == 0 {
+			out = f.step(out, b[0])
+			b = b[1:]
+			continue
+		}
+		if f.state == parser.GroundState || f.mode == modePass {
+			out = append(out, b[:n]...)
+		}
+		b = b[n:]
 	}
 	return out
+}
+
+func (f *queryFilter) plainRun(b []byte) int {
+	if f.u.need != 0 {
+		return 0
+	}
+	inString := false
+	if f.state != parser.GroundState {
+		if f.strEsc || f.mode == modeHold || !isStringState(f.state) {
+			return 0
+		}
+		inString = true
+	}
+	for i := 0; i < len(b); {
+		c := b[i]
+		switch {
+		case c >= 0x20 && c < 0x7f:
+			i++
+		case c == esc && !inString:
+			n := plainCSI(b[i:])
+			if n == 0 {
+				return i
+			}
+			i += n
+		case c < 0x20:
+			if inString || c == esc || c == enq || c == can || c == sub {
+				return i
+			}
+			i++
+		case c == 0x7f:
+			return i
+		default:
+			r, size := utf8.DecodeRune(b[i:])
+			if size < 2 || r <= 0x9f {
+				return i
+			}
+			i += size
+		}
+	}
+	return len(b)
+}
+
+func plainCSI(b []byte) int {
+	if len(b) < 3 || b[1] != '[' {
+		return 0
+	}
+	for i := 2; i < min(len(b), csiMax); i++ {
+		c := b[i]
+		if c >= '0' && c <= ';' {
+			continue
+		}
+		if c == 'm' || c == 'H' || c == 'J' || c == 'K' || c >= 'A' && c <= 'G' {
+			return i + 1
+		}
+		return 0
+	}
+	return 0
 }
 
 func (f *queryFilter) atGround() bool {

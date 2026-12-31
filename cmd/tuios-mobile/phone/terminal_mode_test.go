@@ -3,6 +3,7 @@ package phone_test
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func (r *rig) noAgents() {
 		words = append(words, x.Name, x.Description, x.Placeholder, x.Value, x.RoleDescription)
 	}
 	for _, s := range words {
-		if s != "Agent features" && s != "Agent features, Off shows only terminals and files." && bad.MatchString(s) {
+		if bad.MatchString(s) {
 			r.t.Errorf("unexpected text %q", s)
 			return
 		}
@@ -85,7 +86,7 @@ func TestOnlyTerminalsSwitch(t *testing.T) {
 		phone.Pages()["talk"](r.a)
 		r.settle()
 		r.settings()
-		r.pressStart("Agent features")
+		r.pressStart("Only terminals")
 		r.noAgents()
 		if !saved.OnlyTerminals || saved.Notifies() || saved.AlertsFor("devbox", &r.b.Machines[0].State.Items[0]) {
 			t.Errorf("still on: %+v", saved)
@@ -95,12 +96,12 @@ func TestOnlyTerminalsSwitch(t *testing.T) {
 		r.noAgents()
 		r.a.SetTab(phone.TabMore)
 		r.settle()
-		r.sees("Off shows only terminals and files.")
-		r.pressStart("Agent features")
+		r.sees("Show terminals and files only.")
+		r.pressStart("Only terminals")
 		if saved.OnlyTerminals || !saved.Notifies() || !saved.PushClosed || saved.HomeView != "projects" {
 			t.Fatalf("lost preferences: %+v", saved)
 		}
-		r.sees("Agent features")
+		r.sees("Only terminals")
 		r.a.SetTab(phone.TabHome)
 		r.shows("auth-refresh")
 	}
@@ -563,5 +564,169 @@ func TestOnlyTerminalsCommandsCheckAccess(t *testing.T) {
 	r.tap("Run")
 	if r.b.Pane("w1").Got() != "" {
 		t.Fatal("sent after access changed")
+	}
+}
+
+func TestCompactHeaderShowsActiveTab(t *testing.T) {
+	d := device{"phone", 393, 852, 59, 0, 34, 0}
+	names := []string{"htop", "vim", "build", "checkout", "worker", "tests", "editor", "server"}
+	r := openSet(t, d, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) {
+		for i, name := range names {
+			b.Panes = append(b.Panes, dc.WindowRow{ID: "w" + strconv.Itoa(i+1), DisplayName: name})
+		}
+	})
+	r.a.SetTab(phone.TabTerminal)
+	r.until("first terminal", func() bool { return r.onScreen("Terminal htop") })
+	r.SetInsets(d.top, 0, 312, 0)
+	r.settle()
+	for i, name := range names {
+		if i > 0 {
+			r.Key(ui.Ctrl, ui.KeyTab)
+			r.settle()
+		}
+		tab, ok := r.AccessByRole(ui.RoleTab, name)
+		if !ok || !tab.Selected {
+			t.Fatalf("%s not selected", name)
+		}
+		left, close := r.box("Other terminals, web"), r.box("Close "+name)
+		start, end := left.X+left.W, close.X-4
+		if i > 0 {
+			start += 20
+		}
+		if i < len(names)-1 {
+			end -= 20
+		}
+		if b := tab.UnclippedBounds; b.X < start-0.01 || b.X+b.W > end+0.01 {
+			t.Errorf("%s at %v outside %.1f to %.1f", name, b, start, end)
+		}
+	}
+	r.tap("Pane menu")
+	for _, name := range []string{"Last pane", "Find"} {
+		if _, ok := r.AccessNamed(name); !ok {
+			t.Errorf("missing %s in the pane menu", name)
+		}
+	}
+}
+
+func TestEmptyTerminalCopyKeepsClipboard(t *testing.T) {
+	r := openSet(t, anIPhone, phone.Hooks{}, onlyTerminals(), plainPanes, func(b *phonetest.Backend) { b.Screen = "ok  build" })
+	r.a.SetTab(phone.TabTerminal)
+	r.until("build", func() bool { return r.onScreen("Terminal build") })
+	r.settle()
+	r.SetClipboard("saved")
+	term := r.b.Pane("w1").Term()
+	term.SelectWord(term.PointAt(2, 0))
+	if !term.HasSelection() || term.SelectedText() != "" {
+		t.Fatalf("selected %q", term.SelectedText())
+	}
+	r.Key(ui.Ctrl|ui.Shift, ui.KeyC)
+	r.settle()
+	if got := r.Clipboard(); got != "saved" {
+		t.Errorf("clipboard changed to %q", got)
+	}
+	r.hides("Copied.")
+}
+
+func TestTerminalHeaderKeepsRoomForWorkspace(t *testing.T) {
+	r := openSet(t, device{w: 393, h: 852, top: 59, bottom: 34}, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) {
+		plainPanes(b)
+		b.Panes[0].Workspace = 1
+		b.Panes[1].Workspace = 2
+	})
+	r.a.SetTab(phone.TabTerminal)
+	r.until("build", func() bool { return r.onScreen("Terminal build") })
+	r.tap("logs")
+	r.until("logs", func() bool { return r.onScreen("Terminal logs") })
+	r.settle()
+	if b := r.box("Other terminals, web"); b.W < 150 {
+		t.Errorf("no room for workspace and machine at %v", b)
+	}
+	for _, name := range []string{"Last pane", "Find in pane", "New pane", "Pane menu"} {
+		if b := r.box(name); min(b.W, b.H) < 44 {
+			t.Errorf("%s at %v", name, b)
+		}
+	}
+}
+
+func TestSleepingMachineKeepsItsRetryRow(t *testing.T) {
+	for _, d := range []device{anIPhone, aTablet} {
+		r := openSet(t, d, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) {
+			b.Machines = []phone.Machine{phonetest.Down(b.Machines[0])}
+			b.Machines[0].State.Sessions = nil
+		})
+		before := r.box("Try again")
+		if err := r.Click("Try again"); err != nil {
+			t.Fatal(err)
+		}
+		r.b.Change(func() { r.b.Machines[0].Status.State = dc.TransportConnecting })
+		r.a.Redraw()
+		r.settle()
+		r.sees("Connecting")
+		after, ok := r.AccessByRole(ui.RoleButton, "Try again")
+		if !ok || !after.Disabled || after.Bounds.Y != before.Y {
+			t.Errorf("retry at %v changed while connecting: %v", before, after.Bounds)
+		}
+		if n := len(r.called("retry")); n != 1 {
+			t.Errorf("sent %d retries", n)
+		}
+	}
+}
+
+func TestTerminalTabsStayPutWhileReconnecting(t *testing.T) {
+	for _, d := range []device{anIPhone, aTablet} {
+		t.Run(d.name, func(t *testing.T) {
+			r := openSet(t, d, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) { b.Machines = b.Machines[:1] })
+			before := r.box("Terminal")
+			up := r.b.Machines[0]
+			for _, offline := range []bool{true, false} {
+				r.b.Change(func() {
+					r.b.Machines[0] = up
+					if offline {
+						r.b.Machines[0] = phonetest.Down(up)
+					}
+				})
+				r.a.Redraw()
+				r.settle()
+				if now := r.box("Terminal"); now != before {
+					t.Errorf("the Terminal tab moved from %v to %v", before, now)
+				}
+				if action, ok := r.AccessNamed("New terminal"); !ok || action.Disabled != offline {
+					t.Errorf("offline %v, New terminal present %v, disabled %v", offline, ok, action.Disabled)
+				}
+			}
+		})
+	}
+}
+
+func TestTerminalRailDuringResume(t *testing.T) {
+	r := openSet(t, aTablet, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) { plainPanes(b); b.Machines = b.Machines[:1] })
+	r.a.SetTab(phone.TabTerminal)
+	r.settle()
+	before := r.box("Terminal")
+	r.b.Change(func() { m := phonetest.Down(r.b.Machines[0]); m.State.Sessions = nil; r.b.Machines[0] = m })
+	r.a.Redraw()
+	r.settle()
+	if now := r.box("Terminal"); now != before {
+		t.Errorf("the tablet moved the tab from %v to %v before the first session list", before, now)
+	}
+	if action, ok := r.AccessNamed("New terminal"); !ok || !action.Disabled {
+		t.Error("the New terminal button must stay disabled during resume")
+	}
+}
+
+func TestTabletTitleWithFourWorkspaces(t *testing.T) {
+	d := device{"tablet", 1024, 768, 24, 0, 20, 0}
+	r := openSet(t, d, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) {
+		b.Panes = nil
+		for i := range 12 {
+			name := "build" + strconv.Itoa(i)
+			b.Panes = append(b.Panes, dc.WindowRow{ID: name, DisplayName: name, Workspace: i/3 + 1})
+		}
+	})
+	r.a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "build6", Title: "build6"}, false)
+	r.until("workspace list", func() bool { return r.onScreen("Workspace 3") })
+	r.settle()
+	if title := r.box("Other terminals, web"); title.W < 112 {
+		t.Errorf("the tablet truncated the session title at %v", title)
 	}
 }

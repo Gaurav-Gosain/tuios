@@ -326,6 +326,17 @@ func handleNormalInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 	fx.InvalidateCache()
 }
 
+func copySearchResult(n, limit int) string {
+	switch {
+	case n == 0:
+		return "no matches"
+	case n == 1 && n < limit:
+		return "1 match"
+	default:
+		return terminal.SearchMatchCount(n, limit) + " matches"
+	}
+}
+
 func handleSearchInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal.CopyGrid, fx *copyModeEffects, s *config.Settings) {
 	key := msg.Key()
 	searchPrefix := searchPrompt(cm.SearchBackward)
@@ -333,8 +344,8 @@ func handleSearchInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 	case tea.KeyEnter, tea.KeyKpEnter:
 		cm.State = cm.SearchReturn
 		matchInfo := ""
-		if len(cm.SearchMatches) > 0 {
-			matchInfo = fmt.Sprintf(" (%s matches)", terminal.SearchMatchCount(len(cm.SearchMatches), s.SearchMaxMatches))
+		if cm.SearchQuery() != "" {
+			matchInfo = " (" + copySearchResult(len(cm.SearchMatches), s.SearchMaxMatches) + ")"
 		}
 		if u, ok := grid.(interface{ UnreadHistory() int }); ok {
 			if n := u.UnreadHistory(); n > 0 {
@@ -507,35 +518,7 @@ func handleVisualInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 
 // HandleCopyModeMouseDrag handles mouse drag start in copy mode (initiates visual selection)
 func HandleCopyModeMouseDrag(cm *terminal.CopyMode, window *terminal.Window, startX, startY int) {
-	terminalX, terminalY, inContent := window.ScreenToTerminal(startX, startY)
-
-	if !inContent {
-		return
-	}
-
-	func() {
-		window.RLockIO()
-		defer window.RUnlockIO()
-
-		if cm.State.InVisual() {
-			cm.State = terminal.CopyModeNormal
-		}
-
-		cm.CursorX = terminalX
-		cm.CursorY = terminalY
-
-		for cm.CursorX > 0 {
-			cell := getCellAtCursor(cm, window)
-			if cell == nil || cell.Width > 0 {
-				break
-			}
-			cm.CursorX--
-		}
-
-		enterVisualChar(cm, window)
-	}()
-
-	window.InvalidateCache()
+	beginMouseSelection(cm, window, startX, startY, 1, nil)
 }
 
 // HandleCopyModeMouseMotion handles mouse motion during drag in copy mode.
@@ -548,6 +531,11 @@ func HandleCopyModeMouseMotion(cm *terminal.CopyMode, window *terminal.Window, m
 	scrollDir := func() int {
 		window.RLockIO()
 		defer window.RUnlockIO()
+		window.HoldScrollAnchorAt(window.ScrollbackLen())
+		if !cm.State.InVisual() {
+			return 0
+		}
+		defer window.RecordScrollAnchorLocked()
 
 		terminalX, terminalY, inContent := window.ScreenToTerminal(mouseX, mouseY)
 

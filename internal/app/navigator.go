@@ -147,6 +147,8 @@ type navigatorState struct {
 	moving    bool
 	undo      []navUndo
 
+	gridVisible map[string]bool
+
 	deep       map[string]string
 	deepQuery  string
 	deepGen    uint64
@@ -210,7 +212,7 @@ func (m *OS) navigatorLayoutChoice() string {
 	return m.UserConfig.Panes.NavigatorLayoutInUse()
 }
 
-// NavigatorCycleLayout steps the list to the next layout: tree, flat, cards.
+// NavigatorCycleLayout steps the list to the next layout: tree, flat, cards, grid.
 // The cursor stays on the row it was on, or on its pane when the tree row it
 // was on is not listed in the new layout. This client keeps the choice for
 // the next time the navigator opens.
@@ -218,7 +220,12 @@ func (m *OS) NavigatorCycleLayout() {
 	nav := &m.navigator
 	r, s, had := m.navigatorTarget()
 	i := slices.Index(config.NavigatorLayouts, nav.layout)
-	nav.layout = config.NavigatorLayouts[(i+1)%len(config.NavigatorLayouts)]
+	if i+1 == len(config.NavigatorLayouts) {
+		nav.layout = navLayoutGrid
+	} else {
+		nav.layout = config.NavigatorLayouts[i+1]
+	}
+	nav.gridVisible = nil
 	m.navLayoutPick = nav.layout
 	nav.list.Cursor, nav.list.Scroll = 0, 0
 	if had {
@@ -249,7 +256,7 @@ func (m *OS) NavigatorCycleLayout() {
 }
 
 func (m *OS) navFlat() bool {
-	return m.navSearch() || m.navigator.layout == config.NavigatorLayoutFlat || m.navigator.layout == config.NavigatorLayoutCards
+	return m.navGrid() || m.navSearch() || m.navigator.layout == config.NavigatorLayoutFlat || m.navigator.layout == config.NavigatorLayoutCards
 }
 
 func (m *OS) navCards() bool { return m.navigator.layout == config.NavigatorLayoutCards }
@@ -339,7 +346,23 @@ func (m *OS) navigatorSessions() []navSession {
 			out = append(out, s)
 		}
 	}
+	for i := range out {
+		m.maskNavigatorPanes(&out[i])
+	}
 	return out
+}
+
+func (m *OS) maskNavigatorPanes(s *navSession) {
+	if !m.privacy.on {
+		return
+	}
+	for i := range s.Panes {
+		p := &s.Panes[i]
+		p.Text, p.lower, p.Styled = nil, nil, nil
+		if m.panePrivateOn(s.Host, p.ID) {
+			p.Name, p.Title, p.Cwd, p.Command, p.Cmdline = privateLabel, "", "", "", ""
+		}
+	}
 }
 
 func (m *OS) navigatorCurrentSession() navSession {
@@ -375,7 +398,10 @@ func (m *OS) navigatorCurrentSession() navSession {
 			Subagents:  w.AgentSubagents,
 			Stays:      navStays(w.Host, w.Kind, w.PTYID, w.IsPopup),
 		})
-		s.Panes[len(s.Panes)-1].setText(navScreenText(w, navTextLines))
+		last := &s.Panes[len(s.Panes)-1]
+		if !m.privacy.on {
+			last.setText(navScreenText(w, navTextLines))
+		}
 	}
 	if strip := m.scrollStripRanks(); len(strip) > 0 {
 		stripRank := func(p navPane) int {
@@ -473,6 +499,9 @@ func (m *OS) navigatorLoad() tea.Cmd {
 	m.navigator.cancel = cancel
 	hold := navHoldForTest()
 	maxCaptures := navMaxCapturesInForce()
+	if m.privacy.on {
+		maxCaptures = 0
+	}
 	ink := navThemeInk()
 	return func() tea.Msg {
 		defer cancel()
@@ -733,6 +762,7 @@ func (m *OS) ApplyNavigatorLoaded(msg NavigatorLoadedMsg) {
 			if loaded.Host == "" {
 				loaded.keepAgentMarks(s)
 			}
+			m.maskNavigatorPanes(&loaded)
 			*s = loaded
 			s.Title = title
 			s.Note = note
@@ -1092,10 +1122,21 @@ func (m *OS) NavigatorQuickKey(key string) bool {
 	if i < 0 {
 		return false
 	}
-	visible := m.navigatorVisibleRows()
-	rows := m.navigatorRows()
-	m.navigator.list.Fit(len(rows), visible)
-	if row := m.navigator.list.Scroll + i; i < visible && row < len(rows) {
+	if m.navGrid() {
+		n := m.NavigatorRowCount()
+		count := m.gridSize(n).capacity()
+		if i >= count {
+			return true
+		}
+		m.navigator.list.Scroll = m.navigator.list.Cursor / count * count
+	} else {
+		visible := m.navigatorVisibleRows()
+		m.navigator.list.Fit(len(m.navigatorRows()), visible)
+		if i >= visible {
+			return true
+		}
+	}
+	if row := m.navigator.list.Scroll + i; row < len(m.navigatorRows()) {
 		m.NavigatorActivate(row)
 	}
 	return true

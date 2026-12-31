@@ -24,6 +24,13 @@ var (
 	dimStyle    = s.Disabled(s.Opacity(0.72))
 )
 
+func entryReady() func() bool {
+	c := ui.Current()
+	shown := ui.NewSignal(false)
+	afterFrame(func() { shown.Set(true) })
+	return func() bool { return shown.Get() || c.Preferences().ReduceMotion }
+}
+
 func afterFrame(fn func()) {
 	done := false
 	ui.AfterFrame(func() {

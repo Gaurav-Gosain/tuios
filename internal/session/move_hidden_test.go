@@ -62,3 +62,36 @@ func TestMoveUsesHiddenMasterLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestStalePushKeepsHiddenTileSize(t *testing.T) {
+	current := &SessionState{
+		CurrentWorkspace: 1, AutoTiling: true, DaemonLayout: 10,
+		Windows: []WindowState{
+			{ID: "shown", Workspace: 1, Width: 60, Height: 38},
+			{ID: "moved", Workspace: 2, Width: 120, Height: 38},
+			{ID: "float", Workspace: 2, Width: 32, Height: 12, IsFloating: true},
+		},
+	}
+	for _, base := range []int{9, 10} {
+		push := &SessionState{
+			CurrentWorkspace: 1, BaseVersion: base,
+			Windows: []WindowState{
+				{ID: "shown", Workspace: 1, Width: 120, Height: 38},
+				{ID: "moved", Workspace: 2, X: 60, Y: 1, Width: 60, Height: 37},
+				{ID: "float", Workspace: 2, Width: 42, Height: 15, IsFloating: true},
+			},
+		}
+		want := push.Windows[1]
+		if base < current.DaemonLayout {
+			want = current.Windows[1]
+		}
+		reconcileStale(push, current, nil)
+		got := push.Windows[1]
+		if got.X != want.X || got.Y != want.Y || got.Width != want.Width || got.Height != want.Height {
+			t.Errorf("base %d: moved pane at %d,%d size %dx%d", base, got.X, got.Y, got.Width, got.Height)
+		}
+		if push.Windows[0].Width != 120 || push.Windows[2].Width != 42 {
+			t.Fatal("lost the client sizes for the visible or floating pane")
+		}
+	}
+}

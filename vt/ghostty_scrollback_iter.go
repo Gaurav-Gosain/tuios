@@ -78,10 +78,64 @@ func (t *GhosttyTerminal) SearchScrollback(from, end int, query string, caseSens
 	if query == "" {
 		return
 	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.flushRestoreLocked()
+	src, from, end := t.historyRangeLocked(from, end)
+	if src == nil {
+		return
+	}
 	m := newLineMatcher(query, !caseSensitive)
-	t.ScrollbackText(from, end, func(i, width int, cells []TextCell) bool {
-		return m.matchText(i, width, cells, fn)
-	})
+	plain := caseSensitive && !m.pad && asciiRunLen(m.query) == len(m.query)
+	for lo := from; lo < end; lo += historyReadBlock {
+		hi := min(lo+historyReadBlock, end)
+		if plain {
+			text, ok := formatHistoryVT(src, lo+t.historyStart, hi+t.historyStart, t.width)
+			if ok && plainHistoryBlock(text, hi-lo, t.width) {
+				if !searchPlainHistory(text, lo, query, fn) {
+					return
+				}
+				continue
+			}
+		}
+		more := true
+		t.eachHistoryText(src, lo, hi, t.width, func(i int, line uv.Line) bool {
+			more = m.Match(i, len(line), len(line), func(x int) *uv.Cell { return &line[x] }, fn)
+			return more
+		})
+		if !more {
+			return
+		}
+	}
+}
+
+func plainHistoryBlock(text string, rows, width int) bool {
+	for i := range rows {
+		row, rest, sep := strings.Cut(text, "\r\n")
+		if sep != (i+1 < rows) || len(row) > width || asciiRunLen([]byte(row)) != len(row) {
+			return false
+		}
+		text = rest
+	}
+	return true
+}
+
+func searchPlainHistory(text string, line int, query string, fn func(int, int, int) bool) bool {
+	for row := range strings.SplitSeq(text, "\r\n") {
+		for col := 0; ; {
+			at := strings.Index(row[col:], query)
+			if at < 0 {
+				break
+			}
+			start := col + at
+			col = start + len(query)
+			if !fn(line, start, col) {
+				return false
+			}
+		}
+		line++
+	}
+	return true
 }
 
 // AppendScrollbackSelection implements Terminal.AppendScrollbackSelection.

@@ -310,7 +310,14 @@ func (m *OS) windowBorderRows(width int, color color.Color, window *terminal.Win
 		if marked {
 			titleMaxWidth -= len(markedPaneBadge) + 1
 		}
+		private := m.privacy.panes != nil && m.privacy.panes[m.privacyKey(window.ID)].Marked
+		if private {
+			titleMaxWidth -= len("[private] ")
+		}
 		windowName = windowTitleText(window, markState, position, titleMaxWidth, &m.Settings)
+		if private && titleMaxWidth >= 0 {
+			windowName = "[private] " + windowName
+		}
 		if marked {
 			windowName = strings.TrimSpace(windowName + " " + markedPaneBadge)
 		}

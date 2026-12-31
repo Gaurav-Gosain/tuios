@@ -57,7 +57,8 @@ cp -R resources "$out/resources"
 GOFLAGS=-tags=devicetest nice -n 10 go tool mygo build -platform ios "$out"
 ditto -x -k "$out"/ios-arm64/*.ipa "$out/ipa"
 app=$(ls -d "$out"/ipa/Payload/*.app)
-(cd ../.. && GOFLAGS="$(scripts/goflags.sh)" nice -n 10 go build -p 4 -o "$out/tuios" ./cmd/tuios)
+(cd ../.. && nice -n 10 go run ./scripts/deferoverlay &&
+	GOFLAGS="$(scripts/goflags.sh)" nice -n 10 go build -overlay=.dev/overlay/overlay.json -p 4 -o "$out/tuios" ./cmd/tuios)
 
 if [ "$test" = build ]; then
 	echo "run-phone.sh: $app is signed"

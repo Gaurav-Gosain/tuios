@@ -150,3 +150,72 @@ func TestReviewPreservesTheOpenChange(t *testing.T) {
 	r.settle()
 	check(360)
 }
+
+func finishedCommand(t *testing.T, scale float32) *rig {
+	t.Helper()
+	return openBilling(t, thePhone, scale, func(b *phonetest.Backend) {
+		b.AddCrew(1)
+		entries := append(phonetest.DoneTalk(), phonetest.PictureTalk()...)
+		entries = append(entries, b.Talks["w1"].Entries[9:12]...)
+		entries = append(entries, appui.Entry{ID: "command", Role: "assistant", Kind: "tool_call", Tool: "Bash", Target: "go test ./internal/auth/... -run Refresh -count=1", Status: "ok", ToolID: "test"},
+			appui.Entry{ID: "result", Role: "tool", Kind: "tool_result", ToolID: "test", Status: "ok", Text: "=== RUN TestRefresh\n--- PASS: TestRefresh (0.01s)\nPASS\nok web/internal/auth 0.023s", DurationMS: 1450})
+		b.Talks["w4"] = appui.Page{Entries: entries, Cursor: "end"}
+	})
+}
+func TestOpenedToolShowsShortOutput(t *testing.T) {
+	for _, scale := range []float32{1, 1.6} {
+		r := finishedCommand(t, scale)
+		tool := r.starts("Ran go test")
+		r.FingerDown(tool.Bounds.Center())
+		r.Advance(80 * time.Millisecond)
+		if at := r.starts(tool.Name); at.Bounds != tool.Bounds {
+			t.Fatal("the command moved under the finger")
+		}
+		r.FingerUp(tool.Bounds.Center())
+		r.settle()
+		latest := r.box("Jump to the latest message")
+		copy := r.box("Copy")
+		if copy.H < 44-0.001 || copy.Y+copy.H > latest.Y {
+			t.Errorf("Copy at %v under Latest at %v at scale %g", copy, latest, scale)
+		}
+		if r.starts(tool.Name).Bounds.Y < thePhone.top+56 {
+			t.Fatal("the header covers the command")
+		}
+	}
+}
+
+func TestConversationCardsShareInsets(t *testing.T) {
+	r := finishedCommand(t, 1)
+	command := r.starts("Ran go test")
+	changed := r.starts("Changed token_test.go")
+	live, ok := r.Find("Editing internal/billing/split.go")
+	if !ok {
+		t.Fatal("missing live status")
+	}
+	words, ok := r.Find("Ran go test ./internal/auth/... -run Refresh -count=1")
+	if !ok || abs(words.X-live.X) > 0.5 {
+		t.Errorf("command at %v and status at %v do not align", words, live)
+	}
+	if command.Bounds.X != changed.Bounds.X || command.Bounds.W != changed.Bounds.W {
+		t.Errorf("command %v and edit %v have different edges", command.Bounds, changed.Bounds)
+	}
+}
+
+func TestTouchStopsToolReveal(t *testing.T) {
+	r := finishedCommand(t, 1)
+	command := r.starts("Ran go test")
+	r.FingerDown(command.Bounds.Center())
+	r.FingerUp(command.Bounds.Center())
+	r.Advance(48 * time.Millisecond)
+	at := r.starts(command.Name).Bounds
+	if at.Y >= command.Bounds.Y {
+		t.Fatal("the command did not start to move")
+	}
+	r.FingerDown(ui.Point{X: 24, Y: 320})
+	stopped := r.starts(command.Name).Bounds
+	r.Advance(200 * time.Millisecond)
+	if got := r.starts(command.Name).Bounds; abs(got.Center().Y-stopped.Center().Y) > 0.01 {
+		t.Errorf("the command moved under the finger from %v to %v", stopped, got)
+	}
+	r.FingerCancel()
+}

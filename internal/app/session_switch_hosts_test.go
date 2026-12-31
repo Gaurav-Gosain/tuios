@@ -191,3 +191,26 @@ func TestRailLocalRowStaysOnTheConnection(t *testing.T) {
 	m.sidebarFocusWindow(sidebarRowHit{Kind: sidebarRowWindow, SessionID: "notes", WindowID: "zz-not-here", WindowIndex: -1})
 	wantOneSwitch(t, *calls, switchCall{"", "notes"})
 }
+
+func TestAttachedHostShowsResumingLink(t *testing.T) {
+	m := hostsOS(t, true)
+	m.FederationHosts[1].Status = string(federation.StatusReconnecting)
+	if got := m.attachedMachineHeader("build", nil).HostStatus; got != string(federation.StatusReconnecting) {
+		t.Errorf("attached host shows %q during a reconnect", got)
+	}
+	if note := m.hostLinkNote(); !strings.Contains(note, "Reconnecting to build") {
+		t.Errorf("dock during a reconnect shows %q", note)
+	}
+	if after, refresh := m.federationRefreshPlan(); !refresh || after > hostRefreshActive {
+		t.Errorf("slow refresh during a reconnect, after %v, refresh %v", after, refresh)
+	}
+	m.FederationHosts[1].Status = string(federation.StatusUp)
+	if got := m.attachedMachineHeader("build", nil).HostStatus; got != string(federation.StatusUp) || m.hostLinkNote() != "" {
+		t.Errorf("after recovery the host shows %q and the dock shows %q", got, m.hostLinkNote())
+	}
+	m.AttachedHost = ""
+	m.FederationHosts[1].Status = string(federation.StatusReconnecting)
+	if m.attachedLinkResuming() || m.hostLinkNote() != "" {
+		t.Error("a different host affected the local session")
+	}
+}

@@ -115,6 +115,9 @@ func LoadLayered(mainPath string) (*LayeredConfig, error) {
 func loadLayered(mainPath string, allowMissing bool) (*LayeredConfig, error) {
 	mainPath = absPath(mainPath)
 	lc := &LayeredConfig{Main: mainPath, DropInDir: filepath.Join(filepath.Dir(mainPath), DropInDirName)}
+	if info, err := os.Stat(mainPath); err == nil && !info.Mode().IsRegular() && !info.IsDir() {
+		return nil, errfmt.Errorf("%s is not a regular file. Select a config file", mainPath)
+	}
 	data, err := os.ReadFile(mainPath) //nolint:gosec // the user's own config file
 	if err != nil {
 		if !allowMissing || !errors.Is(err, fs.ErrNotExist) {
@@ -195,7 +198,10 @@ func (l *layerLoader) visit(path string, optional bool, kind LayerKind, from str
 		l.lc.Warnings = append(l.lc.Warnings, fmt.Sprintf("The include chain to %s is more than %d files deep. tuios skips it.", l.show(path), maxIncludeDepth))
 		return nil
 	}
-	if info, err := os.Stat(path); err == nil && info.IsDir() {
+	if info, err := os.Stat(path); err == nil && !info.Mode().IsRegular() {
+		if !info.IsDir() {
+			return errfmt.Errorf("%s is not a regular file. Select a config file", l.show(path))
+		}
 		return errfmt.Errorf("%s includes %s, which is a directory. An include names one file. Put a directory of files in %s", l.show(from), l.show(path), DropInDirName)
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // a file the user's own config names

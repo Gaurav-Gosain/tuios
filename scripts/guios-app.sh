@@ -20,7 +20,8 @@ mkdir -p "$RES"
 EXE=tuios
 [ "$OS" = windows ] && EXE=tuios.exe
 echo "building tuios $VERSION for $PLATFORM"
-(cd "$ROOT" && CGO_ENABLED=0 GOOS=$OS GOARCH=$ARCH GOFLAGS="$(scripts/goflags.sh)" go build -trimpath \
+(cd "$ROOT" && GOOS= GOARCH= go run ./scripts/deferoverlay &&
+    CGO_ENABLED=0 GOOS=$OS GOARCH=$ARCH GOFLAGS="$(scripts/goflags.sh)" go build -overlay=.dev/overlay/overlay.json -trimpath \
 	-ldflags "-s -w -X main.version=$VERSION $(GOOS=$OS GOARCH=$ARCH scripts/ldflags.sh)" -o "$RES/$EXE" ./cmd/tuios)
 # The terminals' font, JetBrains Mono in Nerd Fonts' Mono build (one cell an
 # icon). The files are not in git: fetch them once. Without them guios draws

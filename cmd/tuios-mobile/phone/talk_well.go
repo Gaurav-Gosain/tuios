@@ -15,17 +15,47 @@ import (
 const wellLines = 12
 
 func panel(content func()) ui.Element {
-	return column(s.Margin(4, 0, 12, 0), s.Radius(16), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
+	return column(s.Margin(4, 0, 12, 0), s.Radius(cardRound), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
 }
 
 func wideText(content func()) {
-	withMark(ui.Column().Style(columnStyle, s.Overflow(s.ScrollX)), MarkWide).Children(func() {
-		ui.Column().Style(columnStyle, s.NoShrink(true), s.MinWidth(s.Percent(100)), s.Padding(12, 0, 16, 0)).Selectable().Children(content)
+	el := withMark(column(s.Overflow(s.ScrollX)), MarkWide)
+	fadeToolEdges(el, transientScroll(el, true))
+	el.Children(func() {
+		column(s.NoShrink(true), s.MinWidth(s.Percent(100)), s.Padding(12, 0, 16, 0)).Selectable().Children(content)
+	})
+}
+
+func fadeToolEdges(el ui.Element, sc *ui.ScrollState) {
+	type edges struct {
+		width       float32
+		left, right bool
+	}
+	size := el.Size()
+	ui.Watch(func() edges {
+		return edges{size.Get().Width, sc.X() > 1, sc.MaxX()-sc.X() > 1}
+	}, func(e, _ edges) {
+		if e.width <= 0 || !e.left && !e.right {
+			el.Mask()
+			return
+		}
+		left, right := tone.White, tone.White
+		if e.left {
+			left = s.Transparent
+		}
+		if e.right {
+			right = s.Transparent
+		}
+		side := min(0.5, 24/e.width)
+		el.Mask(ui.Mask{Image: ui.LinearGradient{Angle: 90, Stops: []ui.GradientStop{
+			{Color: left, At: 0}, {Color: tone.White, At: side},
+			{Color: tone.White, At: 1 - side}, {Color: right, At: 1},
+		}}})
 	})
 }
 
 func block(words string, content func()) {
-	readsAs(column(columnStyle), words).Children(func() { wideText(content) })
+	readsAs(column(), words).Children(func() { wideText(content) })
 }
 
 func wellFoot[V ui.StringValue](left V, right func()) (words ui.Element) {
@@ -98,18 +128,22 @@ func outputText(l string, failed bool) ui.Element {
 	return mono(l, fontCode, tone.Text2)
 }
 
+func stepBody(content func()) {
+	column(s.MarginBottom(8), s.Radius(0, 0, cardRound, cardRound), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
+}
+
 func (a *App) stepWell(t *talk, key string, at *talkRow) {
 	st := &at.steps[len(at.steps)-1]
 	full := func() { a.openStep(t, key) }
 	act := stepAction(st)
 	switch {
 	case st.Kind == transcriptview.KindThinking:
-		panel(func() { thoughts(at.steps, tone.Text2) })
+		stepBody(func() { thoughts(at.steps, tone.Text2) })
 	case len(st.Questions) > 0:
-		panel(func() { askedWell(st) })
+		stepBody(func() { askedWell(st) })
 	case act == transcriptview.ActionEdit && st.Diff != nil:
 		_, added, removed := changedFiles(at.steps)
-		panel(func() {
+		stepBody(func() {
 			block(inWords("Change in "+path.Base(stepFile(st)), lineChange(&transcriptview.Diff{Added: added, Removed: removed})), func() {
 				left := 2 * wellLines
 				for i := range at.steps {
@@ -127,7 +161,7 @@ func (a *App) stepWell(t *talk, key string, at *talkRow) {
 			}, func() { wellButton("Review", full).Description(file) }).AccessHidden(true)
 		})
 	case act == transcriptview.ActionRead && len(at.steps) > 1:
-		panel(func() {
+		stepBody(func() {
 			column(s.PaddingY(4)).Children(func() {
 				for i := range at.steps {
 					a.fileRow(t, &at.steps[i])
@@ -137,7 +171,7 @@ func (a *App) stepWell(t *talk, key string, at *talkRow) {
 		})
 	case act == transcriptview.ActionSearch && st.Result != nil && strings.TrimSpace(st.Result.Text) != "":
 		found := places(st.Result.Text)
-		panel(func() {
+		stepBody(func() {
 			shown := 0
 			block("", func() { shown = foundLines(found, st.Target, wellLines) })
 			words := plural(len(found), "file", "files")
@@ -147,7 +181,7 @@ func (a *App) stepWell(t *talk, key string, at *talkRow) {
 			wellFoot(words, func() { wellButton("Show all", full) })
 		})
 	default:
-		panel(func() { a.outputWell(t, st, full) })
+		stepBody(func() { a.outputWell(t, st, full) })
 	}
 }
 

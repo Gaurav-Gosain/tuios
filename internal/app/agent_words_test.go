@@ -54,3 +54,22 @@ func TestOneSessionNameEverywhere(t *testing.T) {
 		t.Errorf("sessionTitle of an unlabelled session = %q, want its name", got)
 	}
 }
+
+func TestPrivateAgentNotice(t *testing.T) {
+	m := notifTestOS(t, 120)
+	id := m.Windows[0].ID
+	m.showAgentNotification("Heron needs Apricot", "warning", "needs_input", m.Settings.NotificationDuration, NotifTarget{WindowID: id})
+	m.privacy = privacyState{on: true, panes: map[string]privacyRule{m.privacyKey(id): {Marked: true}}}
+	block, ok := m.renderNotificationBlock(120, 0)
+	if !ok || !strings.Contains(ansi.Strip(block.Text), privateLabel) || strings.Contains(ansi.Strip(block.Text), "Apricot") {
+		t.Errorf("existing notice: %s", block.Text)
+	}
+	it := item("1", session.AttentionQuestion, "main", id, "Apricot", 1)
+	if text := m.inboxAlertText([]session.AttentionItem{it}); !strings.Contains(text, privateLabel) || strings.Contains(text, "Apricot") {
+		t.Errorf("new notice: %s", text)
+	}
+	m.privacy.on = false
+	if block, ok := m.renderNotificationBlock(120, 0); !ok || !strings.Contains(ansi.Strip(block.Text), "Apricot") {
+		t.Error("the original notice changed")
+	}
+}

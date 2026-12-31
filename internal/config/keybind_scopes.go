@@ -293,16 +293,24 @@ func ScopesFor(kb *KeybindingsConfig) []Scope {
 		leader = DefaultLeaderKey
 	}
 	scopes := Scopes(leader)
+	first := func(keys []string) string {
+		for _, key := range keys {
+			if key = strings.TrimSpace(key); key != "" {
+				return key
+			}
+		}
+		return ""
+	}
+	menu := first(kb.PrefixMode["prefix_tuios"])
 	for i, s := range scopes {
 		gate, ok := subPrefixGates[s.ID]
 		if !ok {
 			continue
 		}
-		for _, key := range kb.PrefixMode[gate] {
-			if key = strings.TrimSpace(key); key != "" {
-				scopes[i].Chord = leader + " " + key
-				break
-			}
+		if key := first(kb.PrefixMode[gate]); key != "" {
+			scopes[i].Chord = leader + " " + key
+		} else if key := first(kb.TuiosPrefix[gate]); menu != "" && key != "" {
+			scopes[i].Chord = leader + " " + menu + " " + key
 		}
 	}
 	scopes = append(scopes, menuScopes(kb, scopes)...)

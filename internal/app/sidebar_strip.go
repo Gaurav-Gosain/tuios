@@ -331,7 +331,7 @@ func (m *OS) sidebarStripLines(sessions []sessiontree.Node, w, cw, height, topMa
 				default:
 					e := &agents[idx]
 					note(sidebarStripAgent, e.SessionID, e.WindowID, sidebarTooltipAgentLabel(e), y)
-					record(sidebarRowAgent, e.SessionID, e.WindowID, y)
+					record(e.railKind(), e.SessionID, e.WindowID, y)
 					bg := stripRowBg(lit, pal)
 					lines = append(lines, m.sidebarStripBand(m.sidebarStripAgentCell(e, cw, pal, bg, lit), cw, edgeLeft, bg, nil, pal))
 				}

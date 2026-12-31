@@ -69,7 +69,7 @@ func TestCheckpointUndoesATurn(t *testing.T) {
 	if len(list) != 2 || list[0].N != 1 || list[1].N != 2 || list[0].Kind != "turn" || list[1].State != "done" {
 		t.Fatalf("checkpoint list = %+v, want turn checkpoints 1 and 2 ending in done", list)
 	}
-	if out := tr.ok("checkpoint", "list", "-s", "agent"); !strings.Contains(out, "Checkpoints of agent") || !strings.Contains(out, "turn 2 of the notes") {
+	if out := tr.ok("checkpoint", "list", "-s", "agent"); !strings.Contains(out, "Checkpoints of agent") || !strings.Contains(out, "turn 2 of the notes") || !strings.Contains(out, "30 days") || !strings.Contains(out, "newest 2000") {
 		t.Errorf("checkpoint list printed:\n%s", out)
 	}
 
@@ -410,5 +410,92 @@ func (tr *checkpointTranscript) waitCheckpoints(n int) {
 			tr.t.Fatalf("after turn %d the pane has %d checkpoints, want %d", n, len(list), n)
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// Two real daemons use the same repository. Closing one pane must leave
+// the other daemon's numbered refs usable, including by an old reader.
+func TestCheckpointCloseAcrossDaemons(t *testing.T) {
+	requireReal(t, "two daemons with separate sockets share one repository")
+	repo := testutil.GitRepo(t)
+	start := func() *checkpointTranscript {
+		base := t.TempDir()
+		killDaemon(t, base)
+		tr := newCheckpointTranscript(t, base, repo)
+		tr.ok("new", "other", "--detach")
+		tr.ok("new", "agent", "--detach")
+		tr.ok("set-agent-state", "-s", "agent", "working")
+		tr.ok("set-agent-state", "-s", "agent", "done")
+		tr.waitCheckpoints(1)
+		return tr
+	}
+	a, b := start(), start()
+	numbered := func() string {
+		return testutil.Git(t, repo, "for-each-ref", "--format=%(objectname)", "refs/tuios/checkpoints/")
+	}
+	before := strings.Fields(numbered())
+	if len(before) != 2 {
+		t.Fatalf("want two numbered refs: %v", before)
+	}
+	a.ok("kill-session", "agent")
+	left := waitTextOf(t, "the first daemon archives its pane", 20*time.Second, numbered, func(s string) bool { return len(strings.Fields(s)) == 1 })
+	archived := testutil.Git(t, repo, "for-each-ref", "--format=%(parent)", "refs/tuios/archive/")
+	if !(left == before[0] && archived == before[1] || left == before[1] && archived == before[0]) {
+		t.Fatalf("commits before %v, open %q, archived %q", before, left, archived)
+	}
+	if got := b.list(); len(got) != 1 || got[0].N != 1 {
+		t.Fatalf("the second daemon lost its checkpoint: %+v", got)
+	}
+	b.ok("checkpoint", "restore", "-s", "agent", "1")
+	if got := b.list(); len(got) != 2 || got[1].Kind != "safety" {
+		t.Fatalf("the second daemon lost its undo: %+v", got)
+	}
+}
+
+// A save migrates only inactive groups. The bulk command previews recent
+// groups too, and never moves the daemon's own live pane.
+func TestCheckpointMigration(t *testing.T) {
+	requireReal(t, "automatic migration and a bulk preview in one repository")
+	base := t.TempDir()
+	killDaemon(t, base)
+	repo := testutil.GitRepo(t)
+	tr := newCheckpointTranscript(t, base, repo)
+	seed := func(pane string, days int) string {
+		at := time.Now().AddDate(0, 0, -days).UTC().Format(time.RFC3339Nano)
+		msg := fmt.Sprintf("tuios checkpoint 1\n\nPane: %s\nTime: %s\n", pane, at)
+		oid := testutil.Git(t, repo, "commit-tree", "HEAD^{tree}", "-m", msg)
+		testutil.Git(t, repo, "update-ref", "refs/tuios/checkpoints/"+pane+"/1", oid)
+		return oid
+	}
+	old := seed("idle", 15)
+	recent := seed("recent", 13)
+	tr.ok("new", "agent", "--detach")
+	tr.ok("set-agent-state", "-s", "agent", "working")
+	tr.ok("set-agent-state", "-s", "agent", "done")
+	tr.waitCheckpoints(1)
+	numbered := func() string {
+		return testutil.Git(t, repo, "for-each-ref", "--format=%(objectname)", "refs/tuios/checkpoints/")
+	}
+	left := waitTextOf(t, "the daemon moves the idle group", 20*time.Second, numbered, func(s string) bool { return !strings.Contains(s, old) })
+	if len(strings.Fields(left)) != 2 || !strings.Contains(left, recent) || testutil.Git(t, repo, "for-each-ref", "--format=%(parent)", "refs/tuios/archive/") != old {
+		t.Fatalf("after the automatic move: %s", left)
+	}
+	refs := func() string {
+		return testutil.Git(t, repo, "for-each-ref", "refs/tuios/")
+	}
+	before := refs()
+	for _, args := range [][]string{{"checkpoint", "migrate"}, {"checkpoint", "migrate", "--dry-run"}} {
+		if out := tr.ok(args...); !strings.Contains(out, repo) || !strings.Contains(out, "1 checkpoint") || !strings.Contains(out, "--apply") || before != refs() {
+			t.Fatalf("dry run: %s", out)
+		}
+	}
+	if _, err := tr.run("checkpoint", "migrate", "--dry-run", "--apply"); err == nil || before != refs() {
+		t.Fatal("conflicting flags must not change refs")
+	}
+	if out := tr.ok("checkpoint", "migrate", "--apply"); !strings.Contains(out, "Moved 1 checkpoint") {
+		t.Fatal(out)
+	}
+	if got := numbered(); len(strings.Fields(got)) != 1 || strings.Contains(got, recent) || len(tr.list()) != 1 {
+		t.Fatalf("after the bulk move: %s", got)
 	}
 }

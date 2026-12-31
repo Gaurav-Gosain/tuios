@@ -2650,11 +2650,16 @@ and a pattern that names no linked package.
 The Nix package does not read the list yet: setting `GOFLAGS` in `tuios.nix`
 broke its build in CI, so it is the larger binary too.
 
-`go install github.com/Gaurav-Gosain/tuios/cmd/tuios@vX` cannot read the list,
-so a binary installed that way is about 1.1 MB larger than the release, and
-the same speed on every hot path. The ceiling is about the release. A plain
-`go build ./cmd/tuios` in a checkout is the same larger binary; use
-`GOFLAGS="$(scripts/goflags.sh)"` or `just build` to build the one that ships.
+Release builds share the code for deferred calls to `Unlock`, `RUnlock`,
+`UnlockIO`, `RUnlockIO` and `Stop`.
+`go run ./scripts/deferoverlay` writes copies of the affected files to
+`.dev/overlay/`. Each copy saves the method in a local variable and defers
+the call on the original line. The compiler can then share one wrapper across
+many calls. The command skips loops, complex receivers and names that can conflict.
+Go reads the copies with `-overlay=.dev/overlay/overlay.json`.
+
+A plain `go build ./cmd/tuios` or `go install` skips the overlay and the list.
+Use `just build` for a local build with both. Use `just size` to check the release budget.
 
 What inlining off in one package saved, measured on 448e9bf1d before the list:
 
@@ -8056,3 +8061,51 @@ With 4 panes the cost is about the same as before.
 `TestAZoomDoesNotBlowUpThePanesOffScreen` zooms each pane of 2 to 14 in both
 layouts. It compares the screen, the focus moves and the layout after the zoom
 with what the full box gives.
+
+## 2026-12 the client keeps fetched history packed
+
+A pane that scrolls above the lines the client holds asks the daemon for pages
+of 256 lines. The client decoded each page into cells and kept up to 64 of them
+for each pane. The cells take about a hundred times the bytes of the packed
+page. While output streams under a scrolled pane, the pages come again and
+again, and each one was decoded in full.
+
+A page now stays packed, with the place where each line starts
+(`snapshot.HistoryRows`). A line is decoded when it is read. The decoded lines
+stay for the 4 pages read last. A search or a copy decodes into one buffer.
+
+| 4 panes, output floods below a scrolled pane | Before, five runs | After, five runs |
+|---|---|---|
+| Client memory after a search in copy mode | 364, 359, 300, 360, 342 MB | 48, 50, 53, 55, 45 MB |
+| Client CPU over 5 s, scrolled | 430, 650, 350, 1,170, 390 ms | 440, 470, 380, 340, 420 ms |
+
+The cost: a search over 9,000 fetched lines takes 27 to 34 ms, and took 16 to
+18 ms. `BenchmarkSearchDaemonHistory` measures it.
+
+`TestHistoryRowsGiveTheLinesOfThePage` compares both ways to read a page over
+200 random pages, some of them damaged. `TestDaemonHistoryPagesStayPacked`
+compares the lines, search and copy of a window with those of the daemon.
+
+## 2026-12 pane-view copies plain output in runs
+
+`tuios pane-view` and the blocks of Rex drop the requests in a pane's output
+before it reaches the terminal. The filter took each byte through the parser
+table. It now copies runs of printable text, valid UTF-8, line breaks, colours
+and simple cursor moves in one piece. Every other byte takes the old path.
+
+| 32 KB through the filter, four alternating runs, medians | Before | After |
+|---|---|---|
+| Text with short colours | 351 us | 51 us |
+| Plain text | 242 us | 48 us |
+| Box drawing | 328 us | 126 us |
+| A kitty image | 536 us | 82 us |
+
+| `pane-view`, client CPU for each MB, three alternating pairs | Before | After |
+|---|---|---|
+| Coloured log | 17.6, 16.4, 17.3 ms | 6.7, 5.9, 5.7 ms |
+| Plain text | 14.0, 11.0, 11.8 ms | 5.6, 5.4, 5.4 ms |
+| Box drawing | 18.2, 18.9, 19.5 ms | 6.9, 7.2, 7.7 ms |
+
+`TestPaneViewFilterRunsMatchTheSteps` compares the output and the state of both
+paths over 20,000 random streams that are cut at random places.
+`BenchmarkPaneViewFilter` measures the filter.

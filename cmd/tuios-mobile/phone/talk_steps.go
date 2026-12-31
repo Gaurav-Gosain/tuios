@@ -13,6 +13,7 @@ import (
 
 const (
 	stepSign   = 20
+	cardRound  = 16
 	stepIndent = stepSign + 12
 )
 
@@ -25,11 +26,20 @@ var (
 )
 
 func (a *App) turnRow(t *talk, x turn, r ui.ListRow) {
-	r.Element().Role(ui.RoleGroup)
+	r.Element().Role(ui.RoleGroup).OnScroll(func(ev ui.ScrollEvent) bool {
+		if ev.Precise && !ev.Momentum {
+			t.ignoreMomentum = false
+		}
+		return ev.Momentum && t.ignoreMomentum
+	})
 	top, bottom := float32(0), float32(0)
 	switch x.kind {
 	case rowHelpers:
 		top = 12
+	case rowStep:
+		top = 4
+	case rowLive:
+		top = 8
 	case rowPrompt:
 		top, bottom = 16, 8
 	case rowPicture:
@@ -69,7 +79,7 @@ func (a *App) talkRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 			txt("The rest is in the terminal.", font.Small, tone.Text3).Style(s.PaddingTop(6))
 		}
 	case rowPlan:
-		column(s.Radius(18), raisedStyle, s.Padding(16, 18), s.Gap(10)).Children(func() {
+		column(s.Radius(cardRound), raisedStyle, s.Padding(16, 18), s.Gap(10)).Children(func() {
 			txt("Plan", font.Section, tone.Text2)
 			text := e.Plan
 			if text == "" {
@@ -129,16 +139,31 @@ func stepChevron(open func() bool) {
 	}))
 }
 
-func (a *App) revealStep(t *talk, r ui.ListRow) {
+func (a *App) revealStep(t *talk, r ui.ListRow, at *talkRow) {
 	if t.list == nil || t.bars == nil {
 		return
 	}
 	scale := ui.Untrack(a.scale)
 	in := ui.Untrack(t.bars.room)
-	room := t.list.Bounds().H - in.Top - in.Bottom
-	line := r.Element().Bounds().H
+	page, line := t.list.Bounds(), r.Element().Bounds()
+	room := max(0, page.H-in.Top-in.Bottom)
 	detail := 16 + 2*fontCode.Line*scale
-	t.list.Reveal(r.Index(), 0, min(max(room, 0), line+detail+touch+barFade))
+	if at != nil {
+		st := &at.steps[len(at.steps)-1]
+		if st.Result != nil && st.Status == transcriptview.StatusOK && stepAction(st) == transcriptview.ActionCommand {
+			lines := min(6, strings.Count(strings.TrimRight(st.Result.Text, "\n"), "\n")+1)
+			detail = 28 + barFade + talkBottomGap + (font.Command.Line+float32(lines)*fontCode.Line)*scale + touch
+		}
+	}
+	h := min(room, line.H+detail+touch+barFade)
+	if line.Y < page.Y+in.Top || at == nil {
+		t.list.Reveal(r.Index(), 0, h)
+		return
+	}
+	if by := line.Y + h - (page.Y + page.H - in.Bottom); by > 0 {
+		move := t.bars.reveal
+		move.Set(move.Peek() + by)
+	}
 }
 
 func (a *App) workRow(t *talk, key string, w *turnWork, r ui.ListRow) {
@@ -150,7 +175,7 @@ func (a *App) workRow(t *talk, key string, w *turnWork, r ui.ListRow) {
 	tap(func() string { return words().String() }, func() {
 		a.folded(t, key)
 		if t.shows(key) {
-			a.revealStep(t, r)
+			a.revealStep(t, r, nil)
 		}
 	}).Expanded(open).Style(foldStyle).Children(func() {
 		foldSign(open)
@@ -289,7 +314,7 @@ func saidText(w said, strong bool) ui.Element {
 
 func (a *App) stepRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 	key, f := x.key, faceOfStep(x, at)
-	open := func() bool { a.on(); return t.open[key] }
+	open := a.isOpen(t, key)
 	can := !x.runs && hasMore(at)
 	label := f.words.String()
 	for _, more := range []string{f.result, f.why, f.under} {
@@ -297,7 +322,7 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 			label += ", " + more
 		}
 	}
-	fill := s.Transparent
+	fill := tone.Fill
 	switch {
 	case x.runs:
 		fill = tone.Work.Alpha(0.12)
@@ -306,10 +331,10 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 	case at.steps[len(at.steps)-1].Status == transcriptview.StatusError && !at.fixed:
 		fill = tone.Err.Alpha(0.08)
 	}
-	style := s.Of(foldStyle, s.Gap(10), s.Align(s.Center), s.PaddingY(7), s.Background(func() s.Color {
+	style := s.Of(foldStyle, s.Radius(cardRound), s.Gap(10), s.Align(s.Center), s.PaddingY(7), s.Background(func() s.Color {
 		a.on()
 		if t.beside == key && a.wide() {
-			return tone.Fill
+			return tone.Sel
 		}
 		return fill
 	}))
@@ -333,10 +358,16 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 		}
 	}
 	if can {
+		style = s.Of(style, s.Dynamic(func() s.Attr {
+			if open() {
+				return s.Radius(cardRound, cardRound, 0, 0)
+			}
+			return s.Radius(cardRound)
+		}))
 		tap(label, func() {
 			a.unfold(t, key)
 			if t.open[key] {
-				a.revealStep(t, r)
+				a.revealStep(t, r, at)
 			}
 		}).Expanded(open).Style(style).Children(content)
 	} else {
@@ -371,11 +402,14 @@ func (a *App) stepRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 	}
 }
 
+func (a *App) stepTile(icon func()) {
+	row(s.Size(func() s.Length { return s.Px(28 * min(max(a.scale(), 1), 1.5)) }), s.NoShrink(true), s.Justify(s.Center), s.Radius(9), s.Background(tone.Fill)).Children(icon)
+}
+
 func (a *App) stepLine(x turn, at *talkRow, f stepFace, open func() bool) {
 	st := &at.steps[len(at.steps)-1]
 	since := st.At * int64(time.Millisecond)
-	side := func() float32 { return 28 * min(max(a.scale(), 1), 1.5) }
-	row(s.Size(func() s.Length { return s.Px(side()) }), s.NoShrink(true), s.Justify(s.Center), s.Radius(9), s.Background(tone.Fill)).Children(func() {
+	a.stepTile(func() {
 		if x.runs {
 			ring(18, tone.Work)
 			return
@@ -482,8 +516,8 @@ func (a *App) workingRow(t *talk) {
 		}
 		return "Working"
 	}
-	row(foldStyle, s.Background(tone.Work.Alpha(0.12))).Children(func() {
-		signBox(func() {
+	row(foldStyle, s.Gap(10), s.Radius(cardRound), s.Background(tone.Work.Alpha(0.12))).Children(func() {
+		a.stepTile(func() {
 			ui.Show(func() bool { a.on(); return a.isUp(t.r.Machine) }, func() { ring(18, tone.Work) }, func() { Icon("wifi-off", 18, tone.Text2) })
 		})
 		line(words, fontStep, tone.Text).Style(s.FontWeight(600), s.Grow(1), s.Basis(0), s.MinWidth(0))

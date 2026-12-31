@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
@@ -40,6 +41,9 @@ func runLineOnHost(host, cwd string, args []string, timeout, lines int, jsonOutp
 	params := map[string]any{"line": line}
 	if cwd != "" {
 		params["cwd"] = cwd
+	}
+	if on, pass, ok := strings.Cut(os.Getenv(envvars.Hold), "/"); ok && on == host {
+		params["hold"] = pass
 	}
 	wait := 30 * time.Second
 	if timeout > 0 {

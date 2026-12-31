@@ -26,7 +26,7 @@
   },
   {
     "n": "agent-mail-notice",
-    "p": "session;window;reset:bool=false;lease:bool=false;commit:int;harness;agent_session_id;harness_pid:int",
+    "p": "session;window;reset:bool=false;lease:bool=false;commit:int;harness;agent_session_id;harness_pid:int;cwd",
     "r": "window_id;unread:int;notice;lease:int;committed:bool;reason{foreign_session|foreign_harness|foreign_pane}"
   },
   {
@@ -256,7 +256,7 @@
   },
   {
     "n": "exec",
-    "p": "*line;cwd;timeout_ms:int",
+    "p": "*line;cwd;timeout_ms:int;hold",
     "r": "stdout:bytes;stderr:bytes;stdout_dropped:int;stderr_dropped:int;exit:int;signal;signal_number:int;timed_out:bool;duration_ms:int"
   },
   {
@@ -285,7 +285,7 @@
   },
   {
     "n": "file-commit",
-    "p": "*path;sha256;conflict=fail{replace|keep-both|skip|fail};label;perm:int;mtime:int;part_id",
+    "p": "*path;sha256;conflict=fail{replace|keep-both|skip|fail};label;perm:int;mtime:int;part_id;hold",
     "r": "path;sha256;skipped:bool"
   },
   {
@@ -310,7 +310,7 @@
   },
   {
     "n": "file-mkdir",
-    "p": "*path;receive:bool",
+    "p": "*path;receive:bool;hold",
     "r": "path"
   },
   {
@@ -330,27 +330,27 @@
   },
   {
     "n": "file-remove",
-    "p": "*path;recursive:bool",
+    "p": "*path;recursive:bool;hold",
     "r": "path"
   },
   {
     "n": "file-rename",
-    "p": "*from;*to;replace:bool",
+    "p": "*from;*to;replace:bool;hold",
     "r": "from;to"
   },
   {
     "n": "file-stat",
-    "p": "*path;part:bool;part_id;relation_to;names:[]string",
-    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object"
+    "p": "*path;part:bool;part_id;relation_to;names:[]string;hold",
+    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object;hold:object"
   },
   {
     "n": "file-trash",
-    "p": "*paths:[]string",
+    "p": "*paths:[]string;hold",
     "r": "trashed:[]object;error"
   },
   {
     "n": "file-untrash",
-    "p": "*file;*to",
+    "p": "*file;*to;hold",
     "r": "path"
   },
   {
@@ -423,6 +423,11 @@
     "p": "client;version;protocol:int;term;color_term"
   },
   {
+    "n": "hold-thing",
+    "p": "*id;things:[]string;reason;ttl:int=120000;wait:bool=false;number:int;release:bool=false",
+    "r": "hold:object;saved:bool;warning"
+  },
+  {
     "n": "host-speed-test",
     "p": "*host;bytes:int=67108864",
     "r": "rtt_ms:float;up:float;down:float;up_ms:int;down_ms:int"
@@ -490,7 +495,7 @@
   {
     "n": "list-checkpoints",
     "p": "session;window",
-    "r": "session;window;worktree;enabled:bool;keep:int;checkpoints:[]object;untrusted:bool"
+    "r": "session;window;worktree;enabled:bool;keep:int;closed_days:int;closed_limit:int;checkpoints:[]object;untrusted:bool"
   },
   {
     "n": "list-clients",
@@ -656,7 +661,7 @@
   },
   {
     "n": "open-file-stream",
-    "p": "*path;mode=read{read|write|range};offset:int=0;length:int;part_id;sum:bool;progress:bool;compress:any",
+    "p": "*path;mode=read{read|write|range};offset:int=0;length:int;part_id;sum:bool;progress:bool;compress:any;hold",
     "r": "size:int;mtime:int;compressed:bool;sum:bool;part_size:int;length:int",
     "s": "*"
   },
@@ -1363,12 +1368,12 @@
   },
   {
     "n": "transfer-start",
-    "p": "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true",
+    "p": "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};mkdir:bool;perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true;hold;src_hold",
     "r": "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error"
   },
   {
     "n": "trp-pin",
-    "r": "running:bool;pin;addr;port:int"
+    "r": "running:bool;pin;node;addr;port:int"
   },
   {
     "n": "trp-token-create",

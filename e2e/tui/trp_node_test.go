@@ -27,7 +27,7 @@ import (
 // The artifact is trp-node.txt: each command and its output.
 //
 // NEGATIVE CONTROLS (e2e/tui/NEGATIVE_CONTROLS.md, "TRP"):
-//   - with the keepNode call in runConnect taken out, the test fails at
+//   - with the client.Keep call in runConnect taken out, the test fails at
 //     "known_nodes does not hold the node of the server".
 func TestTRPKeepsTheNodeAndConnectsByIt(t *testing.T) {
 	t.Setenv("SSH_AUTH_SOCK", "")

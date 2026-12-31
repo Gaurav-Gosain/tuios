@@ -203,19 +203,22 @@ func stepHunks(d *transcriptview.Diff) []review.Hunk {
 	return out
 }
 
-func diffLines(d *transcriptview.Diff, most int) int { return stepLines(d, most, false) }
+func drawStepLine(l review.Line, raw *transcriptview.DiffLine, digits int, flat bool) {
+	_, mark, _, _ := diffTone(l.Op)
+	diffFace{line: l, spans: lineSpans(raw, mark), digits: digits, one: always, flat: flat}.row()
+}
 
-func diffWhole(d *transcriptview.Diff) { stepLines(d, 1<<30, true) }
+func diffCut() {
+	txt("The rest of this change is in the terminal.", font.Small, tone.Text3).Style(s.Padding(8, 16, 0, 16))
+}
 
-func stepLines(d *transcriptview.Diff, most int, whole bool) int {
+func diffLines(d *transcriptview.Diff, most int) int {
 	shown, hunks := 0, stepHunks(d)
 	digits := hunkDigits(hunks)
 	for i := range hunks {
 		switch {
 		case shown >= most:
 			return shown
-		case whole:
-			hunkRow(&hunks[i])
 		case i > 0:
 			ui.Box().Style(s.Height(10))
 		}
@@ -224,12 +227,11 @@ func stepLines(d *transcriptview.Diff, most int, whole bool) int {
 				return shown
 			}
 			shown++
-			_, mark, _, _ := diffTone(l.Op)
-			diffFace{line: l, spans: lineSpans(&d.Hunks[i].Lines[j], mark), digits: digits, one: always, flat: !whole}.row()
+			drawStepLine(l, &d.Hunks[i].Lines[j], digits, true)
 		}
 	}
 	if d.Truncated {
-		txt("The rest of this change is in the terminal.", font.Small, tone.Text3).Style(s.Padding(8, 16, 0, 16))
+		diffCut()
 	}
 	return shown
 }

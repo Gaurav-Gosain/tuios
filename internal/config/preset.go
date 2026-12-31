@@ -43,6 +43,7 @@ func presetData() map[string][]byte {
 type PresetAbout struct {
 	Name    string   `toml:"name"`
 	Summary string   `toml:"summary"`
+	Direct  bool     `toml:"direct"`
 	Samples []string `toml:"samples"`
 	Model   string   `toml:"model"`
 	Same    []string `toml:"same"`
@@ -211,6 +212,14 @@ func PresetCheatSheet(name string) (CheatSheet, error) {
 	}
 	sheet := CheatSheet{Preset: name, Model: p.About.Model, Missing: p.About.Missing, Notes: p.About.Notes}
 
+	defaults := DefaultConfig().Keybindings
+	for action, keys := range p.TerminalMode {
+		for _, key := range keys {
+			if !slices.Contains(defaults.TerminalMode[action], key) {
+				sheet.Same = append(sheet.Same, CheatSheetLine{Keys: key, Does: describe(action)})
+			}
+		}
+	}
 	same := slices.Clone(p.About.Same)
 	for action, keys := range p.PrefixMode {
 		if len(keys) > 0 && action != "prefix_tuios" {
@@ -250,7 +259,7 @@ func PresetCheatSheet(name string) (CheatSheet, error) {
 		}
 	}
 	menu := leader + " " + strings.Join(kb.PrefixMode["prefix_tuios"], " or ")
-	tuios := DefaultConfig().Keybindings.PrefixMode
+	tuios := defaults.PrefixMode
 	moved := make([]string, 0, len(p.TuiosPrefix))
 	for k := range p.TuiosPrefix {
 		moved = append(moved, k)
@@ -275,7 +284,7 @@ func PresetCheatSheet(name string) (CheatSheet, error) {
 func collapseNumbered(lines []CheatSheetLine) []CheatSheetLine {
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].Keys < lines[j].Keys })
 	digit := func(s string) (string, byte, bool) {
-		if n := len(s); n > 0 && s[n-1] >= '0' && s[n-1] <= '9' && (n == 1 || s[n-2] == ' ') {
+		if n := len(s); n > 0 && s[n-1] >= '0' && s[n-1] <= '9' && (n == 1 || s[n-2] == ' ' || s[n-2] == '+') {
 			return s[:n-1], s[n-1], true
 		}
 		return "", 0, false

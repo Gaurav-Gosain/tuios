@@ -14,6 +14,7 @@ import (
 // hub's own statement, which a client on the hub cannot forge by what it
 // sends.
 type StreamOpen struct {
+	Command bool `json:"-"`
 	// Human says the hub checked the process that asked for this connection
 	// and found it is not inside one of the hub's own panes, so an attach made
 	// through it may be issued the nonce that verifies a reply from human. It

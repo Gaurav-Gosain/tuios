@@ -20,23 +20,24 @@ const (
 )
 
 type windowState struct {
-	Caps       *HostCapabilities     `json:"caps,omitempty"`
-	HostReturn string                `json:"host_return,omitempty"`
-	LastHost   string                `json:"last_host,omitempty"`
-	LastName   string                `json:"last_name,omitempty"`
-	Panes      map[string]paneScroll `json:"panes,omitempty"`
-	Marks      map[string]paneMarks  `json:"marks,omitempty"`
-	Manage     bool                  `json:"manage,omitempty"`
-	Multi      []string              `json:"multi,omitempty"`
-	RailScroll []int                 `json:"rail_scroll,omitempty"`
-	RailFocus  bool                  `json:"rail_focus,omitempty"`
-	RailCursor int                   `json:"rail_cursor,omitempty"`
-	Drafts     []draftState          `json:"drafts,omitempty"`
-	Bulk       *draftState           `json:"bulk,omitempty"`
-	Agents     *agentsState          `json:"agents,omitempty"`
-	Reply      *draftState           `json:"reply,omitempty"`
-	Target     *inputTarget          `json:"target,omitempty"`
-	Unsent     *unsentState          `json:"unsent,omitempty"`
+	Caps       *HostCapabilities                 `json:"caps,omitempty"`
+	HostReturn string                            `json:"host_return,omitempty"`
+	LastHost   string                            `json:"last_host,omitempty"`
+	LastName   string                            `json:"last_name,omitempty"`
+	Panes      map[string]paneScroll             `json:"panes,omitempty"`
+	Locations  map[string]*terminal.CopyLocation `json:"locations,omitempty"`
+	Marks      map[string]paneMarks              `json:"marks,omitempty"`
+	Manage     bool                              `json:"manage,omitempty"`
+	Multi      []string                          `json:"multi,omitempty"`
+	RailScroll []int                             `json:"rail_scroll,omitempty"`
+	RailFocus  bool                              `json:"rail_focus,omitempty"`
+	RailCursor int                               `json:"rail_cursor,omitempty"`
+	Drafts     []draftState                      `json:"drafts,omitempty"`
+	Bulk       *draftState                       `json:"bulk,omitempty"`
+	Agents     *agentsState                      `json:"agents,omitempty"`
+	Reply      *draftState                       `json:"reply,omitempty"`
+	Target     *inputTarget                      `json:"target,omitempty"`
+	Unsent     *unsentState                      `json:"unsent,omitempty"`
 }
 
 type paneMarks map[rune]terminal.Position
@@ -113,6 +114,12 @@ func (m *OS) WindowState() json.RawMessage {
 	}
 	st.Target, st.Unsent = &at, m.unsent.state()
 	for _, w := range m.Windows {
+		if loc := w.CopyLocation(); loc != nil {
+			if st.Locations == nil {
+				st.Locations = make(map[string]*terminal.CopyLocation)
+			}
+			st.Locations[w.ID] = loc
+		}
 		if w.CopyMode != nil && len(w.CopyMode.Marks) != 0 {
 			if st.Marks == nil {
 				st.Marks = make(map[string]paneMarks)
@@ -216,6 +223,11 @@ func (m *OS) TakeWindowState(raw json.RawMessage) {
 				w.CopyMode = &terminal.CopyMode{}
 			}
 			w.CopyMode.Marks = marks
+		}
+	}
+	for id, loc := range st.Locations {
+		if w := m.windowByID(id); w != nil {
+			w.RestoreCopyLocation(loc)
 		}
 	}
 	if st.Manage {

@@ -93,6 +93,7 @@ It also has more about the verbs that need it.
 - [`get-task-dispatch`](#get-task-dispatch)
 - [`get-window`](#get-window)
 - [`hello`](#hello)
+- [`hold-thing`](#hold-thing)
 - [`host-speed-test`](#host-speed-test)
 - [`judge-fan`](#judge-fan)
 - [`keep-draft`](#keep-draft)
@@ -418,24 +419,25 @@ Run one harness hook event in the daemon, as tuios agent-hook runs it in a proce
 
 ### `agent-mail-notice`
 
-Answer with one line that tells a pane's agent about its unread mail, once per message. tuios agent-hook calls it for a harness that adds a hook's output to the agent's context. The line holds a count, the senders' names cut to letters, digits and . _ - : @, and the read-agent-messages command to run. It never holds a subject or a body. A message is announced once: the call marks the unread mail it describes as announced, and the next call answers with an empty notice until newer mail arrives.
+Answer with one line that tells a pane's agent about its unread mail, once per message. tuios agent-hook calls it for a harness that adds a hook's output to the agent's context. The line for mail holds a count, the senders' names cut to letters, digits and . _ - : @, and the read-agent-messages command to run. It never holds a subject or a body. A message is announced once: the call marks the unread mail it describes as announced, and the next call answers with an empty notice until newer mail arrives. One more line comes when another pane holds the checkout that the agent works in: once per hold, with the name of the holder and never its reason.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
-| `reset` | bool |  | `false` | Announce all unread mail again, also mail announced before. A hook sets it when a conversation starts, resumes or is compacted, since the agent no longer holds the earlier notice. |
+| `reset` | bool |  | `false` | Announce all unread mail again, also mail announced before, and a hold that was announced before. A hook sets it when a conversation starts, resumes or is compacted, since the agent no longer holds the earlier notice. |
 | `lease` | bool |  | `false` | Mark the mail announced for 3 seconds only, and answer with a lease token. The mail is announced for good when the caller sends the token back in commit. A hook that missed its deadline sends nothing back, and the next call announces the mail again. |
 | `commit` | int |  |  | A lease token from an earlier call. The call then only makes that lease's mail announced for good, and answers with committed. |
 | `harness` | string |  |  | Id of the harness whose hook asks. With it the call is held to the guard set-agent-state holds a hook's report to: a pane attributed to another harness, another conversation, or a harness outside the pane gets no notice, and the reason. |
 | `agent_session_id` | string |  |  | The harness's id for the conversation, read as report-agent-activity reads it. |
 | `harness_pid` | int |  |  | The pid of the harness process that ran the hook, read as report-agent-activity reads it. |
+| `cwd` | string |  |  | The folder the agent works in. Omit for the folder of the pane. The call looks for a hold on the checkout it is in. |
 
 | Result field | Type | Description |
 |---|---|---|
 | `window_id` | string | The pane whose mail it is. |
 | `unread` | int | How many messages in the pane's inbox are unread, seen ones included. |
-| `notice` | string | The line to show the agent, empty when there is no unread mail or all of it was announced before. |
+| `notice` | string | The lines to show the agent. Empty when there is no unread mail or all of it was announced before, and no other pane holds the checkout. |
 | `lease` | int | The token to send back in commit, for a call with lease that answered with a notice. |
 | `committed` | bool | For a call with commit: whether the lease was still open and is now announced for good. |
 | `reason` | string | Why the guard gave no notice. Absent when it did not refuse. One of `foreign_session`, `foreign_harness` or `foreign_pane`. |
@@ -1590,6 +1592,7 @@ Run one shell line on this machine and return its stdout, its stderr and how it 
 | `line` | string | yes |  | The command line, parsed by the shell, at most 16384 bytes. |
 | `cwd` | string |  |  | Directory to run in. It must exist. Omit for the daemon's home directory. |
 | `timeout_ms` | int |  |  | How long the line may run, in milliseconds, at most one hour. Omit for 30000. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. This machine renews the hold while the line runs. The call fails with stale_hold when it ended. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -1769,6 +1772,7 @@ Finish a copy written with open-file-stream: check the part's sha256 against the
 | `perm` | int |  |  | The original's permission bits, which the finished file gets. Omit to keep it owner only. |
 | `mtime` | int |  |  | The original's modification time, Unix ms, which the finished file gets. Omit to keep the time of the copy. |
 | `part_id` | string |  |  | The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part. |
+| `hold` | string |  |  | The id of the hold this copy runs under, from hold-thing. When the hold has ended, or another caller holds the path, the copy is refused. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -1877,6 +1881,7 @@ Make a folder on this machine, with its parents.
 |---|---|---|---|---|
 | `path` | string | yes |  | The folder. An absolute path, or one that starts with ~. |
 | `receive` | bool |  |  | Make the receive folder instead, and ignore path: where a copy from the caller lands when it names no folder. For a linked machine it is the first folder of its files_roots, else ~/Downloads/tuios. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2013,6 +2018,7 @@ Delete a path on this machine. A folder that holds files needs recursive. The ho
 |---|---|---|---|---|
 | `path` | string | yes |  | The path. An absolute path, or one that starts with ~. |
 | `recursive` | bool |  |  | Delete a folder and all it holds. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2031,6 +2037,7 @@ Move or rename a path on this machine. It does not replace a path that is there 
 | `from` | string | yes |  | The path to move. |
 | `to` | string | yes |  | The new path. |
 | `replace` | bool |  |  | Replace what is at to. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds from or to, nothing moves. A move between two holds is refused. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2052,6 +2059,7 @@ Describe one path on this machine. With part, describe the part file a copy to t
 | `part_id` | string |  |  | The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part. |
 | `relation_to` | string |  |  | Another path on this machine. The reply says how path stands to it, with links followed. |
 | `names` | []string |  |  | Names in the folder path, at most 256. The reply has infos for them in place of exists, size and info. |
+| `hold` | string |  |  | The id of a hold of the caller, or an empty string. The reply then says who holds the path. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2061,6 +2069,7 @@ Describe one path on this machine. With part, describe the part file a copy to t
 | `info` | object | name, path, kind (file, dir, symlink, other), link_kind and link for a link, size, mtime (Unix ms), mode (drwxr-xr-x), perm (the permission bits as a number), hidden. |
 | `relation` | string | With relation_to: same when the two paths are one file, inside when path is in the folder relation_to, apart otherwise. |
 | `infos` | []object | With names: an info for each name that is there and that you may read, in the order of names. |
+| `hold` | object | With hold: number and label of the hold on the path. When the caller cannot change the path, code and message say why. |
 
 ```json
 {"id":1,"verb":"file-stat","params":{"path":"~/notes.md"}}
@@ -2077,6 +2086,7 @@ Move paths to the trash of this machine. A linked machine may trash only paths i
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `paths` | []string | yes |  | The paths. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2095,6 +2105,7 @@ Put a file the trash took back where it was. The trash must have taken it from t
 |---|---|---|---|---|
 | `file` | string | yes |  | The path in the trash, as file-trash answered it. |
 | `to` | string | yes |  | The path it came from. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2448,6 +2459,30 @@ Handshake: report the protocol version this daemon speaks and the version range 
 
 ```json
 {"id":1,"verb":"hello","params":{"client":"tuios","version":"1.2.3","protocol":1}}
+```
+
+### `hold-thing`
+
+Hold things on this machine, such as a checkout, while a command changes them. The caller gets all of them or none. A hold on a checkout covers every file in it. Holds that overlap wait in the order they came. A new request answers at once. The same request again waits up to 20 seconds for a change. It never adds a place in the line, so send it again after a lost answer. When the hold has a number, renew it with id and number at least four times in each ttl. A hold ends when its ttl passes without a call, when its pane closes, or with release.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | A new random id for this request, 8 to 64 characters. It is the pass for the hold, so do not show it. |
+| `things` | []string |  |  | 1 to 8 of checkout:PATH, file:PATH and phone:SERIAL. A path is absolute or starts with ~. A checkout is found from any path in it. |
+| `reason` | string |  |  | What the hold is for, at most 200 characters. |
+| `ttl` | int |  | `120000` | Milliseconds the hold lives without a call. A value outside 10000 to 300000 becomes the nearest limit. |
+| `wait` | bool |  | `false` | Wait in line for another holder. Without it the call fails with held. |
+| `number` | int |  |  | Renew or release the hold that has this number. The call fails with stale_hold when it ended. |
+| `release` | bool |  | `false` | End the hold, or leave the line. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `hold` | object | The row as list-holds gives it, with the real paths in name. With a number, the caller has the hold. With waits_for, the caller waits. Count the ttl from before the call was sent. |
+| `saved` | bool | Only sent as false: the daemon could not write the change to its file, so a crash can lose it. |
+| `warning` | string | Says so in words, with saved false. |
+
+```json
+{"id":1,"verb":"hold-thing","params":{"id":"r7f3a91c2","things":["checkout:~/dev/app"],"reason":"rebase","wait":true}}
 ```
 
 ### `host-speed-test`
@@ -2813,6 +2848,8 @@ List the checkpoints of a pane: the state of its git work tree, saved each time 
 | `worktree` | string | The root of the work tree the pane is in, symbolic links resolved. |
 | `enabled` | bool | Whether checkpoints are taken: [agents.checkpoints] enabled. |
 | `keep` | int | How many checkpoints one pane keeps: [agents.checkpoints] keep. |
+| `closed_days` | int | How many days the repository keeps checkpoints after a pane closes. |
+| `closed_limit` | int | The repository limit for checkpoints from closed panes. It applies after seven days. |
 | `checkpoints` | []object | One entry per checkpoint: n, ref, commit, tree, head, kind (turn or safety), pane, session, turn, state, label, worktree, at (Unix nanoseconds), and skipped and skipped_count (the untracked files left out as larger than max_untracked_mb, omitted when none). |
 | `untrusted` | bool | Always true: the labels are the agent's text. |
 
@@ -2905,7 +2942,7 @@ No params.
 
 | Result field | Type | Description |
 |---|---|---|
-| `holds` | []object | One row per hold, as take-hold gives it. |
+| `holds` | []object | One row per hold, as take-hold gives it. A hold on things has its number too. A caller that waits has waits_for: who holds the thing, and why. |
 | `total` | int | How many holds there are. |
 
 ```json
@@ -3613,6 +3650,7 @@ The connection stays open after the reply.
 | `sum` | bool |  |  | read: after the last byte, one line {sha256} with the hash of the bytes sent, or {error} when the file changed while it was read. |
 | `progress` | bool |  |  | write: while the bytes land, one line {written} at most every 250 ms with the bytes written so far, before the last line. |
 | `compress` | any |  |  | read: "auto" lets this machine compress the bytes with flate when a sample of the file compresses well, and the reply says compressed. write: true when the caller sends the bytes as one flate stream. |
+| `hold` | string |  |  | write: as in file-commit. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -6940,7 +6978,7 @@ Take a named hold that every session of this daemon sees, such as a quiet window
 | Result field | Type | Description |
 |---|---|---|
 | `renewed` | bool | True when the caller already had the hold and this call renewed it. |
-| `hold` | object | The hold: name, reason, holder (the window id of the holder pane), holder_name, holder_session, holder_host (a linked machine), holder_plugin, holder_pid, label (the holder in words), taken_at and expires_at (Unix nanoseconds, expires_at omitted for no ttl). |
+| `hold` | object | The hold: name, reason, holder (the window id of the holder pane), holder_name, holder_session, holder_host (a linked machine), holder_remote_pane (the holding pane there), holder_plugin, holder_pid, label (the holder in words), taken_at and expires_at (Unix nanoseconds, expires_at omitted for no ttl). |
 | `saved` | bool | Only sent as false: the daemon could not write the change to its file, so a crash can lose it. |
 | `warning` | string | Says so in words, with saved false. |
 
@@ -7322,12 +7360,15 @@ Copy a file or a folder between this machine and a host, or between two hosts. T
 | `move` | bool |  |  | Remove the original once the copy is checked. |
 | `conflict` | string |  | `fail` | When dst exists: replace it, keep both (the copy gets a new name), merge a folder into the folder there, skip a file that differs, ask (the copy waits in state conflict for transfer-answer), or fail. One of `replace`, `keep-both`, `merge`, `skip`, `ask` or `fail`. |
 | `each` | string |  |  | In a folder copy into a folder that is there: what to do with each file that is there and differs. Omit to follow conflict, which for merge and replace is replace. One of `replace`, `keep-both`, `skip` or `ask`. |
-| `place` | string |  |  | auto reads dst as cp does: a folder that is there gets the copy inside it, and anything else is the new name. into needs dst to be a folder that is there. A dst that ends in / with auto is into. contents copies what a folder holds into dst, and a file as auto does. One of `auto`, `into` or `contents`. |
+| `place` | string |  |  | auto reads dst as cp does: a folder that is there gets the copy inside it, and anything else is the new name. With into, dst must be a folder. Set mkdir to create missing folders. A dst that ends in / with auto is into. contents copies what a folder holds into dst, and a file as auto does. One of `auto`, `into` or `contents`. |
+| `mkdir` | bool |  |  | Create missing destination folders before the copy. |
 | `perms` | bool |  | `true` | Give each file the original's permission bits. |
 | `times` | bool |  | `true` | Give each file the original's modification time. |
 | `compress` | bool |  | `true` | Compress the bytes on a link when they compress well. |
 | `rate_limit` | int |  | `0` | At most this many bytes a second. 0 for no limit. |
 | `keep_from` | bool |  | `true` | keep-both names a copy from another machine "name (from HOST).ext". false numbers it, "name 2.ext". |
+| `hold` | string |  |  | The id of the hold this copy runs under, from hold-thing on the machine of dst. When the hold has ended, or another caller holds the path, the copy is refused. A move between two holds is refused. |
+| `src_hold` | string |  |  | For a move from another machine than dst: the id of the hold on src, from hold-thing on the machine of src. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -7360,6 +7401,7 @@ No params.
 |---|---|---|
 | `running` | bool | True when a TRP server runs on this machine. |
 | `pin` | string | The pin of the server key: SHA256: and the unpadded base64 of the hash. Absent when no server runs. |
+| `node` | string | The node id of the server key. It names the server on a relay. Absent when no server runs. |
 | `addr` | string | The address the server listens on. Absent when no server runs. |
 | `port` | int | The port the server listens on, over UDP and TCP. Absent when no server runs. |
 
@@ -7561,7 +7603,7 @@ Wait for one condition or use any to wait for the first match. All conditions sh
 | `every` | bool |  | `false` | With select: match only when at least one pane matches and every matched pane is in one of the until states, and answer with all of them in panes. Without it, the first matched pane to reach one matches. |
 | `name` | string |  |  | The hold to wait for, required by hold-released. It matches at once when no one holds it, and otherwise when its holder releases it, its ttl ends or its holder pane closes. |
 | `pid` | int |  |  | The process to wait for, required by pid. It matches when the process exits, and at once when no process has the pid. Any process the daemon can see counts, not only its own children. The exit status is not known. |
-| `path` | string |  |  | The file to wait for, an absolute path, required by file or file-changed. It matches when the file exists, and with pattern when a line of it matches. A folder on the way to it may not exist yet. A pane needs the files grant, a restricted connection may not wait on a file, and over a link the link needs files and the path keeps to its read rules. |
+| `path` | string |  |  | The file to wait for, an absolute path, required by file or file-changed. It matches when the file exists, and with pattern when a line of it matches. A folder on the way to it may not exist yet. A pane needs the files grant and the path is inside its folder, or it needs admin. A restricted connection may not wait on a file, and over a link the link needs files and the path keeps to its read rules. |
 | `conditions` | object[] |  |  | For any, give 2 to 32 wait-for parameter objects. Omit timeout from each object. Do not nest any. |
 | `after` | string |  |  | For file-changed, give the modification time in Unix nanoseconds, size in bytes, device ID and inode number. Separate the values with slashes. Use missing for an absent file. For pid, give the original start time in the operating system’s native units. Omit after to start now. |
 

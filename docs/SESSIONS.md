@@ -745,6 +745,19 @@ say when it is off:
 loginctl enable-linger "$USER"
 ```
 
+On macOS, the agent file is in `~/Library/LaunchAgents`.
+The default file is `dev.tuios.tuios-daemon.plist`.
+The agent starts at login. Waking the Mac does not trigger another login.
+If launchd runs the daemon directly, it restarts the daemon after a failure.
+If you install the service with TUIOS Daemon.app present, launchd opens the app instead.
+In this case, launchd does not monitor the daemon for crashes.
+
+To change a running agent, save your work in every pane first.
+Run `tuios kill-server` outside tuios. This stops the programs in your panes.
+Run `tuios daemon install-service` again.
+To remove the file, run `tuios daemon uninstall-service`.
+A loaded agent stays active until logout and can restart the daemon after a crash.
+
 How the service and the daemon work together:
 
 - **A daemon that runs now continues.** `install-service` does not stop it,
@@ -776,7 +789,7 @@ How the service and the daemon work together:
   not a service. There, a background program can keep the value of the daemon.
   This happens when it leaves its session and its parent at once, for example
   with `setsid` in a command that ends immediately.
-- **A crash starts the daemon again. A stop does not.** The unit has
+- **On Linux, a crash starts the daemon again. A stop does not.** The unit has
   `Restart=on-failure`. `kill-server` and `restart-server` stop the daemon
   with exit status 0, and it stays stopped until a client starts it.
 - **A live upgrade keeps the service.** `tuios daemon upgrade` execs the new
@@ -1097,7 +1110,7 @@ What each step does:
   choice shows its commands first. The install writes a temp file in the target
   folder and renames it only after it runs, so a stop leaves the old state.
   This is the same install path as `tuios hosts sync`.
-- **Start the daemon**, at boot when you say yes (`tuios daemon install-service`
+- **Start the daemon** at login on macOS or at boot with Linux linger (`tuios daemon install-service`
   there).
 - **Add and test.** `[hosts.NAME]` is written only after the daemon there
   answers. A link that does not come up is removed again.
@@ -1377,8 +1390,8 @@ tuios hosts sync build --start    # install tuios on build if needed, then start
 `hosts test --start` does not install tuios. On a host with no tuios, use
 `hosts sync --start`.
 
-A daemon that a link started ends when the host restarts. To start it at boot,
-install the service on the host. `tuios hosts sync` says which hosts have none:
+A daemon that a link started ends when the host restarts.
+Install the service to start it at login on macOS or at boot with Linux linger. `tuios hosts sync` says which hosts have none:
 
 ```sh
 tuios hosts sync build --service    # install the daemon service on build
@@ -1794,7 +1807,8 @@ TUIOS Daemon app (below) started has `tuios-daemon-app` as its parent:
 ps -o pid,ppid,command -p "$(pgrep -f 'tuios daemon' | head -1)"
 ```
 
-To fix it, run the daemon as an app of its own:
+To fix it, run the daemon as an app of its own.
+Save your work in all panes first. The `kill-server` command stops their programs.
 
 ```bash
 tuios daemon-app install          # write and sign ~/Applications/TUIOS Daemon.app
@@ -1839,7 +1853,9 @@ all panes of every daemon that the app starts.
 Sometimes macOS keeps an old decision for the app and does not ask again. This
 can occur after you used another app that started the daemon. Then panes still
 get `No route to host`. Reset the permissions of the app, so that macOS asks
-again. Run these commands in a terminal outside tuios:
+again. Save your work in all panes first.
+The reset affects all permissions for this app. The second command stops the programs in your panes.
+Run these commands in a terminal outside tuios.
 
 ```bash
 tccutil reset All "$(osascript -e 'id of app "TUIOS Daemon"')"

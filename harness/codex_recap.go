@@ -15,13 +15,13 @@ func (m *Manifest) withoutRecap(tail, shown []string) ([]string, []string) {
 	}
 	top := m.Box.markerRow(tail)
 	for i := top - 4; i >= max(0, len(tail)-m.Screen.Lines); i-- {
-		year := recapTitle().FindStringSubmatch(strings.TrimSpace(tail[i]))
-		if year == nil ||
-			!recapWatch().MatchString(tail[i+1]) ||
-			!strings.HasPrefix(strings.TrimSpace(tail[i+3]), "↑↓ choose · enter select · esc dismiss") {
+		title := recapTitle().FindStringSubmatch(strings.TrimSpace(tail[i]))
+		if title == nil || !recapWatch().MatchString(tail[i+1]) {
 			continue
 		}
-		if dismiss := recapDismiss().FindStringSubmatch(tail[i+2]); dismiss == nil || dismiss[1] != year[1] {
+		dismiss := recapDismiss().FindStringSubmatch(tail[i+2])
+		if dismiss == nil || title[1] != dismiss[1] ||
+			!strings.HasPrefix(strings.TrimSpace(tail[i+3]), "↑↓ choose · enter select · esc dismiss") {
 			continue
 		}
 		if len(shown) == len(tail) {

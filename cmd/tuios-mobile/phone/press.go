@@ -123,13 +123,13 @@ func (a *App) liftOver() {
 		end := left+min(menuWide*a.scale(), win.Width-2*liftEdge) > win.Width-liftEdge
 		ui.Overlay(func() {
 			back := column(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0), s.Align(s.Start),
-				s.Padding(in.Top+8, liftEdge, in.Bottom+16, left), s.Background(tone.Scrim), ui.Animate(overMove), s.Enter(s.Opacity(0)), s.Exit(s.Opacity(0))).
+				s.Padding(in.Top+8, liftEdge, in.Bottom+16, left), s.Background(tone.Scrim), dimBehind(overSpring)).
 				Modal().OverlayShortcut(0, ui.KeyEscape, away).OnClick(away)
 			back.Children(func() {
 				rise := min(32, max(0, l.from.Y-win.Height/2))
 				ui.Box().Style(s.Basis(max(0, l.from.Y-rise-in.Top-8)), s.Shrink(1000), s.MinHeight(0))
 				column(s.Width(wide), s.MaxHeight(s.Percent(40)), s.NoShrink(true), s.Overflow(s.Clip), raisedStyle, s.Radius(20),
-					ui.Animate(overMove), s.Enter(s.Scale(0.98)), s.Exit(s.Opacity(0), s.Scale(0.98))).IgnoreInput(true).AccessHidden(true).Children(l.face)
+					grows()).IgnoreInput(true).AccessHidden(true).Children(l.face)
 				ui.Box().Style(s.Height(liftGap), s.NoShrink(true))
 				ox, side, room := float32(0), s.Start, win.Width-left-liftEdge
 				if end {

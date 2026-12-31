@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -163,6 +164,9 @@ type UserConfig struct {
 	// offered as addresses when adding a host. It changes suggestions only;
 	// nothing is added on its own. See tailscale.go.
 	Tailscale TailscaleConfig `toml:"tailscale,omitempty"`
+	// TRP is the [trp] table: the relays of TRP, the tuios remote protocol.
+	// Experimental. See trp.go.
+	TRP TRPConfig `toml:"trp,omitzero"`
 	// Agents is the [agents] table: how tuios treats the coding agents in its
 	// panes. Outside the option registry for the same reason as the tables
 	// above. See agents.go.
@@ -1151,6 +1155,7 @@ type SelectionConfig struct {
 // vertical session rail. Each toggle is a pointer so nil can mean "unset, use
 // the default" and an explicit false survives a reload.
 type SidebarConfig struct {
+	LinkedAgents   bool   `toml:"linked_agents"`
 	Enabled        *bool  `toml:"enabled"`          // Show the rail (default: true)
 	PerSession     *bool  `toml:"per_session"`      // Each session keeps its own shown or hidden rail; off, a toggle applies to every session (default: false)
 	Position       string `toml:"position"`         // Edge: left, right, hidden (default: right)
@@ -1642,13 +1647,13 @@ func defaultKeybindings() KeybindingsConfig {
 		WindowManagement: parseKeybindTable("new_window\tn\nnew_session\tN\nclose_window\tw\tx\nrename_window\tr\nminimize_window\tm\nrestore_all\tM\ntoggle_zoom\tz\nstart_screensaver\tS\ntoggle_pip\tp\nfocus_rail_pane\tP\ncopy_selection\tc\nnext_window\ttab\nprev_window\tshift+tab\nlast_pane\t;\nselect_window_1\t1\nselect_window_2\t2\nselect_window_3\t3\nselect_window_4\t4\nselect_window_5\t5\nselect_window_6\t6\nselect_window_7\t7\nselect_window_8\t8\nselect_window_9\t9\nfocus_sidebar\ts\nnext_session\talt+shift+n\nprev_session\talt+shift+p\nnext_agent\talt+shift+j\nprev_agent\talt+shift+k"),
 		Workspaces:       getDefaultWorkspaceKeybinds(),
 		Layout:           getDefaultLayoutKeybinds(),
-		ModeControl:      parseKeybindTable("enter_terminal_mode\ti\tenter\nenter_window_mode\tesc\ntoggle_help\t?\nquit\tq\nopen_settings\t,\nopen_keybind_presets\tU"),
+		ModeControl:      parseKeybindTable("enter_terminal_mode\ti\tenter\nenter_window_mode\tesc\ntoggle_help\t?\ntoggle_privacy\tY\nquit\tq\nopen_settings\t,\nopen_keybind_presets\tU"),
 		System: map[string][]string{
 			"toggle_spotlight": {"B"},
 		},
 		Navigation:       map[string][]string{},
 		RestoreMinimized: parseKeybindTable("restore_minimized_1\tshift+1\t!\nrestore_minimized_2\tshift+2\t@\nrestore_minimized_3\tshift+3\t#\nrestore_minimized_4\tshift+4\t$\nrestore_minimized_5\tshift+5\t%\nrestore_minimized_6\tshift+6\t^\nrestore_minimized_7\tshift+7\t&\nrestore_minimized_8\tshift+8\t*\nrestore_minimized_9\tshift+9\t("),
-		PrefixMode:       parseKeybindTable("new_window\tc\nclose_window\tx\nprefix_rename_window\tr\nopen_settings\t,\nprefix_keybinds\tk\nprefix_next_window\tn\ttab\nprefix_prev_window\tp\tshift+tab\nlast_pane\tl\nterminal_focus_left\tleft\nterminal_focus_right\tright\nfocus_up\tup\nfocus_down\tdown\nnext_session\t)\nprev_session\t(\nnext_agent\tJ\nprev_agent\tK\nlauncher\ta\ncommand_line\t:\nprefix_select_0\t0\nprefix_select_1\t1\nprefix_select_2\t2\nprefix_select_3\t3\nprefix_select_4\t4\nprefix_select_5\t5\nprefix_select_6\t6\nprefix_select_7\t7\nprefix_select_8\t8\nprefix_select_9\t9\nprefix_toggle_tiling\tspace\nprefix_workspace\tw\nprefix_minimize\tm\nprefix_window\tt\nprefix_detach\td\nprefix_close_session\tX\nprefix_exit_mode\tesc\nprefix_selection\t[\ntoggle_help\t?\nprefix_debug\tD\nprefix_tape\tT\nprefix_quit\tq\nprefix_fullscreen\tz\nsplit_horizontal\t-\nsplit_vertical\t|\t\\\nrotate_split\tR\nequalize_splits\t=\nprefix_scrollback\ts\nprefix_screenshot\tC\ncommand_palette\tP\nprefix_file_search\tf\nprefix_toggle_sidebar\tb\nprefix_toggle_other_rail\tH\ntoggle_spotlight\tB\nprefix_session_switcher\tS\nprefix_new_task\t+\nprefix_workspace_switcher\tW\ngoto_picker\tG\nnew_worktree\tU\nchoose_tree\t/\nprefix_layout\tL\nprefix_explore\te\nprefix_jump_notif\tj\nprefix_last_message\tN\nprefix_mail\tM\nprefix_inbox\ti\nprefix_next_attention\to\nprefix_review\tv\nprefix_next_finished\tO\nprefix_agents_settings\tA\nhints\tF\npick_path\t.\nnest\tenter\ndisplay_panes\tQ\ntoggle_scratch\tg\ntoggle_calm\tZ\npaste_image\tV\npaste_buffer\t]\nchoose_buffer\t#\nprefix_transfers\tu\nedit_scrollback\tE\ncopy_last_output\ty\nset_note\tI"),
+		PrefixMode:       parseKeybindTable("new_window\tc\nclose_window\tx\nprefix_rename_window\tr\nopen_settings\t,\nprefix_keybinds\tk\nprefix_next_window\tn\ttab\nprefix_prev_window\tp\tshift+tab\nlast_pane\tl\nterminal_focus_left\tleft\nterminal_focus_right\tright\nfocus_up\tup\nfocus_down\tdown\nnext_session\t)\nprev_session\t(\nnext_agent\tJ\nprev_agent\tK\nlauncher\ta\ncommand_line\t:\nprefix_select_0\t0\nprefix_select_1\t1\nprefix_select_2\t2\nprefix_select_3\t3\nprefix_select_4\t4\nprefix_select_5\t5\nprefix_select_6\t6\nprefix_select_7\t7\nprefix_select_8\t8\nprefix_select_9\t9\nprefix_toggle_tiling\tspace\nprefix_workspace\tw\nprefix_minimize\tm\nprefix_window\tt\nprefix_detach\td\nprefix_close_session\tX\nprefix_exit_mode\tesc\nprefix_selection\t[\ntoggle_help\t?\ntoggle_privacy\tY\nprefix_debug\tD\nprefix_tape\tT\nprefix_quit\tq\nprefix_fullscreen\tz\nsplit_horizontal\t-\nsplit_vertical\t|\t\\\nrotate_split\tR\nequalize_splits\t=\nprefix_scrollback\ts\nprefix_screenshot\tC\ncommand_palette\tP\nprefix_file_search\tf\nprefix_toggle_sidebar\tb\nprefix_toggle_other_rail\tH\ntoggle_spotlight\tB\nprefix_session_switcher\tS\nprefix_new_task\t+\nprefix_workspace_switcher\tW\ngoto_picker\tG\nnew_worktree\tU\nchoose_tree\t/\nprefix_layout\tL\nprefix_explore\te\nprefix_jump_notif\tj\nprefix_last_message\tN\nprefix_mail\tM\nprefix_inbox\ti\nprefix_next_attention\to\nprefix_review\tv\nprefix_next_finished\tO\nprefix_agents_settings\tA\nhints\tF\npick_path\t.\nnest\tenter\ndisplay_panes\tQ\ntoggle_scratch\tg\ntoggle_calm\tZ\npaste_image\tV\npaste_buffer\t]\nchoose_buffer\t#\nprefix_transfers\tu\nedit_scrollback\tE\ncopy_last_output\ty\nset_note\tI"),
 		WindowPrefix: map[string][]string{
 			"new_window":           {"n"},
 			"close_window":         {"x"},
@@ -2049,7 +2054,10 @@ func LoadExistingUserConfig() (*UserConfig, error) {
 		}
 	} else {
 		if _, err := os.Stat(configPath); err != nil {
-			return nil, nil
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, nil
+			}
+			return nil, errfmt.Errorf("cannot read the config file. Check the path. %w", err)
 		}
 	}
 
@@ -2295,18 +2303,26 @@ func createDefaultConfig() (*UserConfig, error) {
 	return createDefaultConfigOpts(false)
 }
 
+func firstConfigWarning(err error) string {
+	if errors.Is(err, syscall.ENOSPC) {
+		return "tuios could not save config.toml. Free disk space and start tuios again."
+	}
+	return "tuios could not save config.toml. Check the folder permissions or set XDG_CONFIG_HOME to a writable folder."
+}
+
 func createDefaultConfigOpts(skipKeybinds bool) (*UserConfig, error) {
 	configPath := configurePath()
 	if configPath == "" {
-		var err error
-		configPath, err = xdg.ConfigFile("tuios/config.toml")
-		if err != nil {
-			return nil, errfmt.Errorf("failed to get config path: %w", err)
+		if !filepath.IsAbs(xdg.ConfigHome) {
+			return nil, errors.New("cannot find the configuration folder. Set XDG_CONFIG_HOME to a writable folder with an absolute path")
 		}
+		configPath = filepath.Join(xdg.ConfigHome, "tuios", "config.toml")
 	}
 	first := FirstRunConfig(configPath, "")
+	var warning string
 	if err := writeFirstConfig(first, configPath); err != nil {
-		log.Printf("Warning: tuios could not write %s: %v", configPath, err)
+		warning = firstConfigWarning(err)
+		log.Printf("%s %s: %v", warning, configPath, err)
 	}
 	lc, err := loadLayered(configPath, true)
 	if err != nil {
@@ -2326,6 +2342,9 @@ func createDefaultConfigOpts(skipKeybinds bool) (*UserConfig, error) {
 	}
 	if !skipKeybinds {
 		cfg.LoadWarnings = append(cfg.LoadWarnings, DroppedWarnings(DropUnreadableKeys(cfg, lc))...)
+	}
+	if warning != "" {
+		cfg.LoadWarnings = append(cfg.LoadWarnings, warning)
 	}
 	cfg.FirstRun = true
 	firstConfigPath.Store(&configPath)
@@ -3072,7 +3091,11 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	for _, y := range layoutYield {
 		delete(cfg.Keybindings.Layout, y.Action)
 	}
+	modeYield := yieldTakenDefaults("mode_control", windowModeTables(cfg), defaultCfg.Keybindings.ModeControl)
 	fillMapDefaults(cfg.Keybindings.ModeControl, defaultCfg.Keybindings.ModeControl)
+	for _, y := range modeYield {
+		delete(cfg.Keybindings.ModeControl, y.Action)
+	}
 	fillMapDefaults(cfg.Keybindings.System, defaultCfg.Keybindings.System)
 	fillMapDefaults(cfg.Keybindings.Navigation, defaultCfg.Keybindings.Navigation)
 	fillMapDefaults(cfg.Keybindings.RestoreMinimized, defaultCfg.Keybindings.RestoreMinimized)
@@ -3084,6 +3107,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	}
 	cfg.YieldedDefaults = append(cfg.YieldedDefaults, workspaceYield...)
 	cfg.YieldedDefaults = append(cfg.YieldedDefaults, layoutYield...)
+	cfg.YieldedDefaults = append(cfg.YieldedDefaults, modeYield...)
 	presetYield = append(presetYield, fillPrefix("window_prefix", cfg.Keybindings.WindowPrefix, defaultCfg.Keybindings.WindowPrefix)...)
 	fillMapDefaults(cfg.Keybindings.MinimizePrefix, defaultCfg.Keybindings.MinimizePrefix)
 	presetYield = append(presetYield, fillPrefix("workspace_prefix", cfg.Keybindings.WorkspacePrefix, defaultCfg.Keybindings.WorkspacePrefix)...)
@@ -3168,6 +3192,7 @@ var yieldingDefaults = map[string]bool{
 	"toggle_scratch":       true,
 	"pick_path":            true,
 	"toggle_calm":          true,
+	"toggle_privacy":       true,
 	"display_panes":        true,
 	"open_keybind_presets": true,
 	"choose_tree":          true,

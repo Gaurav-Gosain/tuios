@@ -696,6 +696,45 @@ type welcomeShortcuts struct {
 	pane, session, help, settings string
 }
 
+type simpleHint struct {
+	key, label, action string
+}
+
+func (k welcomeShortcuts) simpleHints() []simpleHint {
+	return []simpleHint{
+		{k.pane, "new terminal", "new_window"},
+		{k.help, "help", "toggle_help"},
+		{k.settings, "settings", "open_settings"},
+	}
+}
+
+// WelcomeActionAt returns the action under a Simple welcome hint.
+func (m *OS) WelcomeActionAt(x, y int) string {
+	if !m.Settings.Simple || !m.welcome.key.simple || m.welcomeAsk || m.OverlayActive() || m.hasVisibleWindows() {
+		return ""
+	}
+	reserve := m.viewReserve()
+	x, y = x-reserve.Left, y-reserve.Top
+	lines := strings.Split(m.welcome.box, "\n")
+	if y < 0 || y >= len(lines) {
+		return ""
+	}
+	line := ansi.Strip(lines[y])
+	for _, hint := range m.welcome.key.keys.simpleHints() {
+		if hint.key == "" {
+			continue
+		}
+		text := ansi.Strip(overlay.KeyBadge(hint.key, m.welcomeUI())) + " " + hint.label
+		if before, _, ok := strings.Cut(line, text); ok {
+			start := ansi.StringWidth(before)
+			if x >= start && x < start+ansi.StringWidth(text) {
+				return hint.action
+			}
+		}
+	}
+	return ""
+}
+
 func (m *OS) welcomeShortcuts() welcomeShortcuts {
 	reg := m.KeybindRegistry
 	if reg == nil {
@@ -772,7 +811,10 @@ func (m *OS) welcomeBox(contentW, contentH int) string {
 	if m.WelcomeQuestionShown() {
 		hintList = nil
 	} else if m.Settings.Simple {
-		hintList = []overlay.Hint{{Key: keys.pane, Label: "new terminal"}, {Key: keys.help, Label: "help"}, {Key: keys.settings, Label: "settings"}}
+		hintList = hintList[:0]
+		for _, hint := range keys.simpleHints() {
+			hintList = append(hintList, overlay.Hint{Key: hint.key, Label: hint.label})
+		}
 	}
 	if key := m.firstTypeKey(); key != "" && len(hintList) > 0 && hintList[0].Key != "" {
 		first := &hintList[0]

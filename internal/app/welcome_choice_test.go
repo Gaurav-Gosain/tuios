@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -35,6 +37,24 @@ func TestWelcomeFitsBesideTheSidebar(t *testing.T) {
 	for _, row := range strings.Split(box, "\n") {
 		if strings.HasPrefix(row, "╭") && !strings.HasSuffix(row, "╮") {
 			t.Errorf("clipped welcome border %q", row)
+		}
+	}
+}
+
+func TestWelcomeTmuxConfigPrefix(t *testing.T) {
+	for _, tc := range []struct{ line, want string }{
+		{"set -g prefix C-a\r\n", "ctrl+a"},
+		{"set-option -g prefix 'C-Space'; bind Space send-prefix\n", "ctrl+space"},
+		{"set -g prefix C-a\nset -g prefix C-b\r\n", ""},
+		{"set -g prefix C-a\n# set -g prefix C-c\n", "ctrl+a"},
+		{"set -g prefix C-arrow\n", ""},
+	} {
+		path := filepath.Join(t.TempDir(), ".tmux.conf")
+		if err := os.WriteFile(path, []byte(tc.line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := tmuxPrefix(path); got != tc.want {
+			t.Errorf("tmuxPrefix(%q) = %q, want %q", tc.line, got, tc.want)
 		}
 	}
 }

@@ -400,8 +400,9 @@ func (m *OS) RenderTapeManager() string {
 		}
 
 		if len(m.TapeManager.Files) == 0 {
+			hints = []overlay.Hint{{Key: "r", Label: "record"}, {Key: "esc", Label: "close"}}
 			lines = append(lines,
-				overlay.ColorStyle(bg, pal.FgDim).Italic(true).Render("No tapes recorded yet"))
+				overlay.ColorStyle(bg, pal.FgDim).Italic(true).Render("No tapes recorded yet. Press r to record one."))
 			break
 		}
 

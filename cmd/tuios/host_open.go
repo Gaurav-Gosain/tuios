@@ -126,11 +126,15 @@ func explainHostConnectError(host string, err error) error {
 		fix := "run 'tuios hosts' to see the link, and 'tuios attach --host " + host + " NAME --ssh' to use ssh directly"
 		switch connect.Code {
 		case session.ErrVerbHostUnreachable:
+			if connect.Hint == nil {
+				return err
+			}
 			if hint := connect.Hint; hint != nil && hint.Command != "" && hint.Command != "tuios hosts" {
 				return &diagnosticError{What: connect.Message, Fix: "run '" + hint.Command + "' and try again", Err: err}
 			}
 		case session.ErrVerbUnknownHost:
 			fix = "run 'tuios hosts' for the configured names, or 'tuios hosts add " + host + " user@machine'"
+			return &diagnosticError{What: connect.Message, Fix: fix, Err: err}
 		case session.ErrVerbProtocolMismatch, session.ErrVerbUnknownVerb:
 			fix = "run 'tuios restart-server' and attach again, or 'tuios attach --host " + host + " NAME --ssh' to use ssh directly"
 		case session.ErrVerbHostRefused:
@@ -145,6 +149,9 @@ func explainHostConnectError(host string, err error) error {
 	}
 	if shake, ok := errors.AsType[*session.HostHandshakeError](err); ok {
 		if daemonclient.IsConnectionGone(shake.Err) {
+			if shake.Command {
+				return shake
+			}
 			return &diagnosticError{
 				What:  "tuios on " + host + " closed the connection before it answered.",
 				Cause: "the daemon on " + host + " stopped, or it ended the connection.",

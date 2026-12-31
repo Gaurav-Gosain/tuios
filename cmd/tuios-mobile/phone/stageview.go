@@ -2,7 +2,6 @@ package phone
 
 import (
 	"slices"
-	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -66,10 +65,11 @@ func (p *stagePart) bar(root bool) {
 			iconButton("chevron-left", "Back", func() { a.back() }).Style(s.Size(s.Px(touch)))
 			a.opens(iconButton("terminal", "Other terminals", nil).Label(func() string { return "Other terminals, " + name() }).Style(s.Size(s.Px(touch))), p.titlePage)
 			p.strip(ids, true)
-			p.barActions()
+			p.barActions(true)
 		})
 	}, func() {
-		narrow := func() bool { return p.phone() && a.terminalsOnly() && a.width() < max(370, 300*a.scale()) }
+		dense := func() bool { return p.phone() && a.terminalsOnly() && a.width() < 450*a.scale() }
+		narrow := func() bool { return dense() && a.width() < max(370, 360*a.scale()) }
 		place := func() {
 			line(func() string {
 				a.on()
@@ -82,14 +82,19 @@ func (p *stagePart) bar(root bool) {
 				return st.at.Machine
 			}, font.Small, tone.Text2)
 		}
-		row(s.Gap(8), s.NoShrink(true), s.MinHeight(56), s.Padding(4, 8), s.When(narrow, s.Padding(0, 4), s.Gap(0), s.MinHeight(48))).Children(func() {
+		row(s.Gap(8), s.NoShrink(true), s.MinHeight(56), s.Padding(4, 8), s.When(dense, s.Gap(0)), s.When(narrow, s.Padding(0, 4), s.MinHeight(48))).Children(func() {
 			ui.Show(func() bool { return !root || p.phone() }, func() {
 				tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.MarginRight(-8), s.When(narrow, s.Width(44), s.MarginRight(0)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					Icon("chevron-left", 22, tone.Text)
 				})
 			})
 			row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(12)).Children(func() {
-				a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(0), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8), s.When(narrow, s.Padding(2, 0), s.Grow(1))).Children(func() {
+				a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(func() s.Length {
+					if p.phone() {
+						return s.Px(0)
+					}
+					return s.Px(40 + 112*a.scale())
+				}), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8), s.When(dense, s.Padding(2, 0), s.Grow(1))).Children(func() {
 					row(s.Gap(5), s.MinWidth(0)).Children(func() {
 						normal, small := textSize(font.Header), textSize(font.Small)
 						line(name, font.Header, tone.Text).Style(s.SingleLine(true), s.MaxLines(1), s.Shrink(1), s.MinWidth(0), s.FontSize(func() float32 {
@@ -104,16 +109,16 @@ func (p *stagePart) bar(root bool) {
 				})
 				ui.Show(func() bool { return !p.phone() && len(p.view.Get().spaces) > 1 }, p.workspaces)
 			})
-			p.barActions()
+			p.barActions(false)
 		})
 		ui.Show(narrow, func() { column(s.Padding(0, 12, 4, 12)).Children(place) })
 		ui.Show(p.phone, func() { p.strip(ids, false) }, p.hiddenPanes)
 	})
 }
 
-func (p *stagePart) barActions() {
+func (p *stagePart) barActions(compact bool) {
 	a, st := p.a, p.st
-	if a.terminalsOnly() {
+	if !compact && a.terminalsOnly() {
 		current := func() Route { return st.route(p.view.Peek().pane) }
 		ui.Show(func() bool { return p.view.Get().pane != "" }, func() {
 			ui.Show(func() bool { a.on(); return !p.phone() && !a.viewOnly(st.at.Machine) }, func() {
@@ -161,6 +166,8 @@ func (p *stagePart) lost() string {
 
 func (p *stagePart) spaceName(n int) string {
 	switch {
+	case n == 0:
+		return ""
 	case p.st.names[n] != "":
 		return p.st.names[n]
 	case p.st.scratch(n):
@@ -305,6 +312,11 @@ func (p *stagePart) panePage(id string, split bool) menuPage {
 		}
 		c.add(a.chosenRows(r)...)
 	}
+	if a.terminalsOnly() && (look || !a.sheets()) {
+		if last := a.term.last.Peek(); last != nil && last.key() != r.key() {
+			c.add(menuRow{icon: "undo-2", name: "Last pane", run: func() { a.goToLastPane(r) }})
+		}
+	}
 	links := a.agentLinks(r)
 	low := a.sheets() && ui.Current().Size().Peek().Height < lowSheet
 	own := []menuRow{{icon: "a-large-small", name: "View", value: ui.Untrack(a.viewPage(r).groups[0][0].size.now), step: func() menuPage { return a.viewPage(r) }}}
@@ -393,9 +405,10 @@ func (p *stagePart) words(t arrange.Target) string {
 	return t.Text(func(id string) string { return p.a.paneName(p.st.route(id)) })
 }
 
-func chip(label func() string, on func() bool, fn func(), at *ui.ScrollState) ui.Element {
+func (p *stagePart) chip(label func() string, on func() bool, fn func(), at *ui.ScrollState) ui.Element {
 	el := tap(label, fn).Role(ui.RoleTab).AccessSelected(on).KeepFocus().Style(tabFace(on), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingX(16))
-	inSight(el, on, at)
+	machine := p.a.machineIn(p.st.at.Machine)
+	revealTab(el, on, at, s.Center, func() bool { return machine().Up() })
 	return el
 }
 
@@ -420,39 +433,35 @@ func tabInk(on func() bool) func() s.Color {
 }
 
 func inSight(el ui.Element, on func() bool, at *ui.ScrollState) {
-	c, turn, holds := ui.Current(), 0, false
-	show := func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) }
-	begin := func() {
-		turn++
-		n := turn
-		holds = true
-		afterFrame(show)
-		c.After(sightFor, func() { holds = holds && n != turn })
-	}
-	ui.Watch(on, func(now, _ bool) {
-		holds = false
-		if now {
-			begin()
-		}
-	})
-	ui.Watch(func() [2]float32 { return [2]float32{el.Size().Get().Width, at.MaxX()} }, func(_, _ [2]float32) {
-		if holds {
-			afterFrame(show)
-		}
-	})
-	if ui.Untrack(on) {
-		begin()
-	}
+	revealTab(el, on, at, 0, nil)
 }
 
-const sightFor = 1500 * time.Millisecond
+func revealTab(el ui.Element, on func() bool, at *ui.ScrollState, align s.Alignment, connected func() bool) {
+	type place struct {
+		active, online       bool
+		width, limit, window float32
+	}
+	win := ui.Current().Size()
+	ui.Watch(func() place {
+		if !on() {
+			return place{}
+		}
+		return place{true, connected == nil || connected(), el.Size().Get().Width, at.MaxX(), win.Get().Width}
+	}, func(now, _ place) {
+		if now.active {
+			el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true, Align: align})
+		}
+	})
+}
+
+const tabFade = 20
 
 func tabRow(ground s.Color, tabs func(at *ui.ScrollState), attrs ...s.Attr) ui.Element {
 	at := ui.NewScrollState()
 	return ui.Box().Style(columnStyle, s.MinWidth(0), s.Position(s.Relative), s.Overflow(s.Clip)).Style(attrs...).Children(func() {
 		withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.Align(s.Center), s.Gap(4), s.Padding(4)).Scrollbars(false).TrackScroll(at), MarkWide).Children(func() { tabs(at) })
 		fade := func(side s.Attr, from, to s.Color) {
-			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), side, s.Top(0), s.Bottom(0), s.Width(20), ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: 90}))
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), side, s.Top(0), s.Bottom(0), s.Width(tabFade), ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: 90}))
 		}
 		ui.Show(func() bool { return at.X() > 1 }, func() { fade(s.Left(0), ground, ground.Alpha(0)) })
 		ui.Show(func() bool { return at.MaxX() > at.X()+1 }, func() { fade(s.Right(0), ground.Alpha(0), ground) })
@@ -460,6 +469,7 @@ func tabRow(ground s.Color, tabs func(at *ui.ScrollState), attrs ...s.Attr) ui.E
 }
 
 func (p *stagePart) workspaces() {
+	compact := func() bool { return p.a.width() < 1100*p.a.scale() }
 	spaces := ui.NewMemoFunc(func() []int { return p.view.Get().spaces }, slices.Equal)
 	tabRow(tone.Ground, func(at *ui.ScrollState) {
 		ui.For(spaces, func(n int) int { return n }, func(n int) {
@@ -472,9 +482,15 @@ func (p *stagePart) workspaces() {
 				p.a.on()
 				return !on() && slices.ContainsFunc(p.st.ws, func(w dc.WindowRow) bool { return w.Workspace == n && p.a.paneRow(p.st.route(w.ID)).Item != nil })
 			}
-			p.tabs[n] = chip(func() string { return needsWords(name(), waits()) }, on, func() { p.showSpace(n) }, at).Children(func() {
+			p.tabs[n] = p.chip(func() string { return needsWords(name(), waits()) }, on, func() { p.showSpace(n) }, at).Style(s.When(compact, s.PaddingX(10))).Children(func() {
 				ui.Show(waits, needDot)
-				line(name, font.Name, tone.Text).Style(s.TextColor(tabInk(on)))
+				normal, small := textSize(font.Name), textSize(font.Line)
+				line(name, font.Name, tone.Text).Style(s.TextColor(tabInk(on)), s.FontSize(func() float32 {
+					if compact() {
+						return small()
+					}
+					return normal()
+				}))
 			})
 			p.a.onHoldNow(p.tabs[n], name, func() {
 				row(s.Justify(s.Center), s.Padding(12, 14)).Children(func() { line(name, font.Name, tone.Text) })
@@ -537,7 +553,7 @@ func (p *stagePart) paneChip(id string, compact bool, at *ui.ScrollState) {
 	win := ui.Current().Size()
 	title, reserved := font.Name, float32(120)
 	if compact {
-		title, reserved = font.Line, 268
+		title, reserved = font.Line, 5*touch+8+4+2*tabFade+2*6
 	}
 	on := func() bool { return p.view.Get().pane == id }
 	face := func() {
@@ -549,7 +565,7 @@ func (p *stagePart) paneChip(id string, compact bool, at *ui.ScrollState) {
 	hold := func(el ui.Element) {
 		a.onHoldNow(el, name, func() { row(s.Gap(8), s.Justify(s.Center), s.Padding(12, 14)).Children(face) }, func() []act { return p.paneActs(id) })
 	}
-	el := chip(label, on, func() { a.choosePane(st.route(id)) }, at)
+	el := p.chip(label, on, func() { a.choosePane(st.route(id)) }, at)
 	el.Style(ui.Animate(colorMove), s.PaddingX(12), s.Radius(12))
 	if compact {
 		el.Style(s.PaddingX(6), s.Gap(4))
@@ -702,6 +718,12 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 		a.paneView(st.route(id), chosen, func() bool { return p.phone() || !p.view.Get().many }).Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
 		ui.Show(func() bool { return !chosen() && !bare() }, func() {
 			ui.Box().PassThrough(true).Style(full, s.Background(tone.Ground.Alpha(1-stepsBack)))
+		})
+		ui.Show(func() bool {
+			v := p.view.Get()
+			return chosen() && !bare() && v.tree != nil && v.tree.Pane == ""
+		}, func() {
+			ui.Box().IgnoreInput(true).Style(full, s.Radius(appui.PaneRadius), s.BorderWidth(2), s.BorderColor(tone.Accent))
 		})
 	})
 	if v := a.viewIn(st.route(id)); v != nil {

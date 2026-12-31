@@ -13,7 +13,7 @@ var guiOnly = []string{"github.com/Gaurav-Gosain/mygo"}
 // package of a module in guiOnly.
 func TestShippedBinariesLeaveTheGUIToolkitOut(t *testing.T) {
 	root := repoRoot(t)
-	cmd := exec.Command("go", "list", "-deps", "./cmd/tuios", "./cmd/tuios-web")
+	cmd := exec.Command("go", "list", "-buildvcs=false", "-deps", "./cmd/tuios", "./cmd/tuios-web")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {

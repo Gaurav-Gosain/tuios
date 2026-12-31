@@ -378,10 +378,12 @@ type connState struct {
 	served   chan struct{}
 	sendMu   sendLock
 
-	bcastMu   sync.Mutex
-	bcastCond *sync.Cond
-	bcastNext uint64
-	bcastDone uint64
+	bcastMu    sync.Mutex
+	bcastCond  *sync.Cond
+	bcastNext  uint64
+	bcastDone  uint64
+	bcastMoved time.Time
+	bcastBytes int
 
 	pushOrigin string
 
@@ -1207,6 +1209,7 @@ func (d *Daemon) handleSessionEvent(s *Session, sessionID string, ev SessionEven
 	case ev.Type == EventWindowClosed:
 		s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleasePaneClosed) })
 		d.noteHoldPaneClosed(ev.Window)
+		d.closeCheckpoints(ev.Window)
 	case ev.Type == EventAgentState && ev.State == AgentStateNone.Name():
 		s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleaseAgentLeft) })
 	}
@@ -1295,6 +1298,9 @@ func (d *Daemon) onSessionDeleted(s *Session) {
 	for _, w := range s.GetState().Windows {
 		d.releaseRemoteHolds(w.ID, taskReleasePaneClosed)
 		d.noteHoldPaneClosed(w.ID)
+	}
+	for id := range s.liveWindowIDs() {
+		d.closeCheckpoints(id)
 	}
 	d.noteSessionNews(s)
 	d.settleSoon()
@@ -1616,12 +1622,33 @@ func (cs *connState) closeDone() {
 	cs.doneOnce.Do(func() { close(cs.done) })
 }
 
-func (cs *connState) takeBroadcastTicket() uint64 {
+const (
+	stalledBroadcasts    = 256
+	maxPendingBroadcasts = 8192
+	maxBroadcastBytes    = 64 << 20
+	broadcastStall       = 5 * time.Second
+)
+
+func (cs *connState) takeBroadcastTicket(size int) (uint64, bool) {
 	cs.bcastMu.Lock()
 	defer cs.bcastMu.Unlock()
+	select {
+	case <-cs.done:
+		return 0, false
+	default:
+	}
+	pending := cs.bcastNext - cs.bcastDone
+	if pending == 0 {
+		cs.bcastMoved = time.Now()
+	}
+	if size > maxBroadcastBytes-cs.bcastBytes || pending >= maxPendingBroadcasts ||
+		pending >= stalledBroadcasts && time.Since(cs.bcastMoved) >= broadcastStall {
+		return 0, false
+	}
 	ticket := cs.bcastNext
 	cs.bcastNext++
-	return ticket
+	cs.bcastBytes += size
+	return ticket, true
 }
 
 func (cs *connState) awaitBroadcastTurn(ticket uint64) {
@@ -1635,10 +1662,12 @@ func (cs *connState) awaitBroadcastTurn(ticket uint64) {
 	}
 }
 
-func (cs *connState) finishBroadcast() {
+func (cs *connState) finishBroadcast(size int) {
 	cs.bcastMu.Lock()
 	defer cs.bcastMu.Unlock()
 	cs.bcastDone++
+	cs.bcastBytes -= size
+	cs.bcastMoved = time.Now()
 	if cs.bcastCond != nil {
 		cs.bcastCond.Broadcast()
 	}

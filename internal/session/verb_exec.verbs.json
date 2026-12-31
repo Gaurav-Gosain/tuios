@@ -13,6 +13,10 @@
       {
         "name": "timeout_ms",
         "description": "How long the line may run, in milliseconds, at most one hour. Omit for 30000."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. This machine renews the hold while the line runs. The call fails with stale_hold when it ended."
       }
     ],
     "returns": [

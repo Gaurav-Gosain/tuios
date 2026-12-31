@@ -188,7 +188,7 @@ On this machine, or on a host through `open-host-connection`:
   with `receive` makes the receive folder and answers its path.
   `file-remove` of a folder that holds files needs `recursive`, and never
   removes the home folder or `/`. Ask the person before you remove what you
-  did not make.
+  did not make. They refuse a path that another agent holds (`held`).
 
 The error codes are `no_file`, `file_exists`, `no_permission`,
 `hash_mismatch`, `source_changed`, `cross_device`, `disk_full` and

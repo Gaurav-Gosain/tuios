@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"tuios.dev/trp/frame"
+	"tuios.dev/trp/reach"
 	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
 
@@ -60,6 +61,36 @@ func handshake(ctx context.Context, conn transport.Conn, cfg *session.ClientConf
 	cs, err := session.Handshake(ctx, conn, cfg)
 	return cs, cleanErr(err)
 }
+
+func newPaths(cfg reach.Config) (*reach.PathConn, error) {
+	if cfg.Logf != nil {
+		cfg.Logf = invisible.Logf(cfg.Logf)
+	}
+	pc, err := reach.New(cfg)
+	return pc, cleanErr(err)
+}
+
+func waitUp(ctx context.Context, pc *reach.PathConn) error { return cleanErr(pc.WaitUp(ctx)) }
+
+func dialPacket(ctx context.Context, d *transport.Dialer, pt *transport.PacketTransport, to reach.NodeAddr) (transport.Conn, error) {
+	conn, err := d.DialPacket(ctx, pt, to)
+	if err != nil {
+		return nil, cleanErr(err)
+	}
+	return conn, nil
+}
+
+func meet(pc *reach.PathConn, conn transport.Conn) (*reach.Meeting, error) {
+	m, err := pc.Meet(conn, true)
+	return m, cleanErr(err)
+}
+
+func offerPaths(ctx context.Context, m *reach.Meeting) ([]byte, error) {
+	body, err := m.Offer(ctx)
+	return body, cleanErr(err)
+}
+
+func answerPaths(m *reach.Meeting, body []byte) error { return cleanErr(m.Answer(body)) }
 
 func causeOf(conn transport.Conn) error { return cleanErr(transport.Cause(conn)) }
 

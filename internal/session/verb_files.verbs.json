@@ -51,6 +51,10 @@
       {
         "name": "part_id",
         "description": "The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part."
+      },
+      {
+        "name": "hold",
+        "description": "The id of the hold this copy runs under, from hold-thing. When the hold has ended, or another caller holds the path, the copy is refused."
       }
     ],
     "returns": [
@@ -181,6 +185,10 @@
       {
         "name": "receive",
         "description": "Make the receive folder instead, and ignore path: where a copy from the caller lands when it names no folder. For a linked machine it is the first folder of its files_roots, else ~/Downloads/tuios."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes."
       }
     ],
     "returns": [
@@ -238,6 +246,10 @@
       {
         "name": "recursive",
         "description": "Delete a folder and all it holds."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes."
       }
     ],
     "returns": [
@@ -264,6 +276,10 @@
       {
         "name": "replace",
         "description": "Replace what is at to."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. When it ended, or another caller holds from or to, nothing moves. A move between two holds is refused."
       }
     ],
     "returns": [
@@ -302,6 +318,10 @@
       {
         "name": "names",
         "description": "Names in the folder path, at most 256. The reply has infos for them in place of exists, size and info."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, or an empty string. The reply then says who holds the path."
       }
     ],
     "returns": [
@@ -328,6 +348,10 @@
       {
         "name": "infos",
         "description": "With names: an info for each name that is there and that you may read, in the order of names."
+      },
+      {
+        "name": "hold",
+        "description": "With hold: number and label of the hold on the path. When the caller cannot change the path, code and message say why."
       }
     ],
     "examples": [
@@ -407,6 +431,10 @@
       {
         "name": "compress",
         "description": "read: \"auto\" lets this machine compress the bytes with flate when a sample of the file compresses well, and the reply says compressed. write: true when the caller sends the bytes as one flate stream."
+      },
+      {
+        "name": "hold",
+        "description": "write: as in file-commit."
       }
     ],
     "returns": [
@@ -446,6 +474,10 @@
       {
         "name": "paths",
         "description": "The paths."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes."
       }
     ],
     "returns": [
@@ -472,6 +504,10 @@
       {
         "name": "to",
         "description": "The path it came from."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes."
       }
     ],
     "returns": [

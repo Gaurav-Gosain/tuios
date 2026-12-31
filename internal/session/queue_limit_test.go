@@ -76,7 +76,7 @@ func TestQueueWaitsForTheLaterReset(t *testing.T) {
 	}
 }
 
-func TestSteerAfterUsageLimit(t *testing.T) {
+func TestSteerNeedsAnEmptyPromptAfterUsageLimit(t *testing.T) {
 	p := newMailPane(t, "codex", "codex", submitCodexBox+proofReadLine)
 	c := dialVerb(t, p.d.manager.SocketPath())
 	steer := func() map[string]any {
@@ -95,4 +95,38 @@ func TestSteerAfterUsageLimit(t *testing.T) {
 	result(t, steer())
 	want := bracketedPasteStart + "continue" + bracketedPasteEnd + "\r"
 	eventually(t, "only the empty prompt receives the correction", time.Second, func() bool { return p.received() == want })
+}
+
+func TestQueueAfterClaudeSessionLimit(t *testing.T) {
+	p := recordedAgent(t, "claude")
+	if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateErrored, Harness: "claude-code", Message: "You've hit your session limit. Try again at 2025-01-02T03:04:05Z."}); err != nil {
+		t.Fatal(err)
+	}
+	paintPane(t, p.pty, proofBox+"\r\n❯ \r\n"+proofBox+"\r\n  ? for shortcuts")
+	w, _, _ := currentAgentTurn(p.sess, p.window)
+	if _, err := p.d.queuePrompt(p.sess, &w, &queueEntry{origin: queueOrigin{kind: queueByShell}, text: "continue"}); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "resume after the session limit", 2*time.Second, func() bool { return p.received() == bracketedPasteStart+"continue"+bracketedPasteEnd+"\r" })
+	reportAs(t, p.sess, p.window, AgentStateWorking, "claude-code")
+}
+
+func TestSteerAfterUsageLimit(t *testing.T) {
+	p := recordedAgent(t, "codex")
+	paintPane(t, p.pty, "› Ask Codex to do anything\r\n  ? for shortcuts")
+	args := mustJSON(map[string]any{"session": "proof", "window": p.window, "text": "continue"})
+	for _, date := range []string{"2099", "2025"} {
+		if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateErrored, Harness: "codex", Message: "Usage limit reached. Try again at " + date + "-01-02T03:04:05Z."}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := p.d.verbSteerAgent(&connState{}, args)
+		if date == "2099" {
+			if err == nil || p.received() != "" {
+				t.Fatal("sent before the reset")
+			}
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+	eventually(t, "send once after reset", time.Second, func() bool { return p.received() == bracketedPasteStart+"continue"+bracketedPasteEnd+"\r" })
 }

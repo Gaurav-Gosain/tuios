@@ -14,6 +14,7 @@ import (
 
 type paneState struct {
 	grow, look, roomy    bool
+	rtl                  []rtlSpan
 	keyText              string
 	panX                 float32
 	cursorX, cursorY     int
@@ -70,7 +71,6 @@ func (a *App) paneView(r Route, chosen, alone func() bool) ui.Element {
 }
 
 func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
-	_ = terminalFonts()
 	v := &paneView{a: a, r: r, p: a.pane(r), c: ui.Current(), win: ui.Current().Size(), chosen: chosen, alone: alone, tools: ui.NewSignal(paneTools{}), find: newPaneFind()}
 	v.ps.grown = 1
 	v.room = v.c.SafeArea()
@@ -84,8 +84,8 @@ func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
 	v.layer = ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), s.Position(s.Relative), columnStyle, s.Background(v.ground), s.PaddingBottom(func() float32 { return a.lifted(r) }))
 	v.layer.Children(func() {
 		v.box = ui.Box().Style(s.Grow(1), s.Basis(0), s.Overflow(s.Clip)).Focusable().FocusRing(false).KeepFocus().
-			Label(func() string { return v.name() }).Role(ui.RoleTextField).Multiline(true).ReadOnly(true).AccessText(v.read).
-			Draw(v.draw).OnTouch(v.touch).OnLongPress(v.longPress).OnPointer(v.pointer).OnScroll(v.wheelTurn).
+			Label(func() string { return v.name() }).Role(ui.RoleTextField).AccessSelected(chosen).Multiline(true).ReadOnly(true).AccessText(v.read).
+			Draw(v.draw).OnTouch(v.touch).OnLongPress(v.longPress).OnPointer(v.pointer).OnPointerMove(v.hover).OnScroll(v.wheelTurn).
 			OnKey(func(ev ui.KeyEvent) bool { return v.key(ev, false) }).ObserveInput(v.observe)
 		v.notices = v.inputNotices(false)
 		v.keys = ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0)).PassThrough(true).FocusRing(false).AccessHidden(true).TabStop(false).
@@ -316,6 +316,17 @@ func (v *paneView) TextInputState() ui.TextInputState {
 	return ui.TextInputState{Caret: ui.Rect{X: b.X + k.X, Y: b.Y + k.Y, W: k.W, H: k.H}, Multiline: true}
 }
 
+func (v *paneView) hover(x, y float32) {
+	t := v.p.Term()
+	if !t.WantsMouse() || t.Offset() != 0 {
+		return
+	}
+	col, line := v.ps.cellAt(x, y)
+	if b := t.Mouse(vt.MouseMotion{X: col, Y: line, Button: vt.MouseNone}); len(b) > 0 {
+		v.p.Send(b)
+	}
+}
+
 func (v *paneView) pointer(ev ui.PointerEvent) {
 	if ev.Pointer == ui.PointerTouch {
 		return
@@ -339,6 +350,12 @@ func (v *paneView) pointer(ev ui.PointerEvent) {
 			ps.pressCell, ps.pressOnly = [2]int{x, y}, true
 		}
 	case ui.PointerMove:
+		if ev.Button == 0 && t.WantsMouse() {
+			if b := t.Mouse(vt.MouseMotion{X: x, Y: y, Button: vt.MouseLeft}); len(b) > 0 {
+				v.p.Send(b)
+			}
+			return
+		}
 		if ev.Button != 0 || !t.HasSelection() || ps.pressCell == [2]int{x, y} {
 			return
 		}

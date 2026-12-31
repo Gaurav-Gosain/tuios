@@ -12,6 +12,10 @@
         "description": "The pin of the server key: SHA256: and the unpadded base64 of the hash. Absent when no server runs."
       },
       {
+        "name": "node",
+        "description": "The node id of the server key. It names the server on a relay. Absent when no server runs."
+      },
+      {
         "name": "addr",
         "description": "The address the server listens on. Absent when no server runs."
       },

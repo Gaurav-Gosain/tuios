@@ -29,6 +29,7 @@ func TestMailSelectionDoesNotMoveToAnotherMessage(t *testing.T) {
 	if got := st.view.selText(st.sel); got != "bravo" {
 		t.Fatalf("The selection contains %q.", got)
 	}
+	st.Loading = true
 	m.applyAgentMailLoaded(AgentMailLoadedMsg{Messages: []session.AgentMessage{message(1, "alpha")}})
 	m.renderAgentMailThread()
 	if st.sel.on || st.sel.down {

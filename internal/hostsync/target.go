@@ -595,7 +595,11 @@ func Finish(t *Target, src *Source, opts PlanOptions) {
 	case opts.DryRun && t.Service:
 		parts = append(parts, "would install service")
 	case r.Service == "none" && !opts.Service:
-		t.Note(fmt.Sprintf("The daemon does not start at boot. To install the service, run: tuios hosts sync %s --service", t.Name))
+		when := "at boot"
+		if r.OS == "darwin" {
+			when = "at login"
+		}
+		t.Note(fmt.Sprintf("To start the daemon %s, run 'tuios hosts sync %s --service'.", when, t.Name))
 	}
 	if r.BeforeBackend == "ghostty" && t.Install {
 		t.Note("The old binary used the ghostty backend. The new one uses the pure Go backend.")

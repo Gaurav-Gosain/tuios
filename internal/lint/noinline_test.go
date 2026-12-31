@@ -90,6 +90,9 @@ func TestEveryTuiosBuildReadsTheNoinlineList(t *testing.T) {
 		}
 	}
 
+	if !strings.Contains(read(".goreleaser.yml"), "    - go run ./scripts/deferoverlay\n") {
+		t.Error("GoReleaser must generate the overlay before it builds tuios")
+	}
 	builds := 0
 	for block := range strings.SplitSeq(read(".goreleaser.yml"), "\n  - id: ") {
 		if !strings.Contains(block, "main: ./cmd/tuios\n") {
@@ -99,6 +102,9 @@ func TestEveryTuiosBuildReadsTheNoinlineList(t *testing.T) {
 		id, _, _ := strings.Cut(block, "\n")
 		if !strings.Contains(block, "- GOFLAGS={{ .Env.TUIOS_GOFLAGS }}") {
 			t.Errorf(".goreleaser.yml: build %s has no GOFLAGS={{ .Env.TUIOS_GOFLAGS }} in its env", id)
+		}
+		if !strings.Contains(block, "- -overlay=.dev/overlay/overlay.json") {
+			t.Errorf(".goreleaser.yml: build %s does not use the defer overlay", id)
 		}
 		flags := amd64Link
 		if id == "tuios" {
@@ -118,7 +124,7 @@ func TestEveryTuiosBuildReadsTheNoinlineList(t *testing.T) {
 		t.Error("tuios.nix does not build its GOFLAGS from ./scripts/noinline-packages.txt, and has no tuios:allow-build with the reason")
 	}
 
-	list := exec.Command("go", "list", "-deps", "./cmd/tuios")
+	list := exec.Command("go", "list", "-buildvcs=false", "-deps", "./cmd/tuios")
 	list.Dir = root
 	list.Env = append(os.Environ(), "GOOS=linux")
 	deps, err := list.Output()
@@ -162,6 +168,10 @@ func checkShellBuilds(t *testing.T, rel, text string) {
 		if first == "#" || first == "echo" || first == "printf" || !buildsTuios.MatchString(cmd) ||
 			strings.Contains(cmd, "tuios:allow-build ") {
 			continue
+		}
+		if !strings.Contains(cmd, "-overlay=.dev/overlay/overlay.json") ||
+			!strings.Contains(text, "go run ./scripts/deferoverlay") {
+			t.Errorf("%s:%d: build must generate and use the defer overlay", rel, start+1)
 		}
 		if !strings.Contains(cmd, "scripts/goflags.sh") {
 			t.Errorf(`%s:%d: builds ./cmd/tuios without GOFLAGS="$(scripts/goflags.sh)"`, rel, start+1)

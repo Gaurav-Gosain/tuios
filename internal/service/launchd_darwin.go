@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"os"
@@ -103,13 +104,33 @@ func Install(s Spec, _ bool) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	_ = launchctl("bootout", domain()+"/"+label(s.Name))
+	return installAgent(path, text, loadedAgent(s.Name), launchctl)
+}
+
+func installAgent(path, text string, st Status, run func(...string) error) error {
+	if st.Running || st.PID != 0 {
+		return errors.New("the launch agent is running. Save your work in all panes before you stop the daemon and try again")
+	}
+	old, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if st.Detail != "not loaded" {
+		if st.Detail != "not running" && st.Detail != "exited" {
+			return errfmt.Errorf("the launch agent state is %q. Check the service status and try again when the agent stops", st.Detail)
+		}
+		if err := run("bootout", domain()+"/"+label(st.Name)); err != nil {
+			return err
+		}
+	}
 	if err := os.WriteFile(path, []byte(text), 0o644); err != nil { //nolint:gosec // launchd reads the agent; it holds no secret
 		return err
 	}
-	if err := launchctl("bootstrap", domain(), path); err != nil {
-		_ = os.Remove(path)
-		return err
+	if err := run("bootstrap", domain(), path); err != nil {
+		if old == nil {
+			return errors.Join(err, os.Remove(path))
+		}
+		return errors.Join(err, os.WriteFile(path, old, 0o600))
 	}
 	return nil
 }
@@ -156,6 +177,25 @@ func Get(name string) Status {
 	if checkHome() != nil {
 		return st
 	}
+	loaded := loadedAgent(name)
+	st.Detail, st.Running, st.PID = loaded.Detail, loaded.Running, loaded.PID
+	return st
+}
+
+// InspectAgent also checks for an agent that remains loaded after uninstall.
+func InspectAgent(name string) Status {
+	st := Get(name)
+	if !st.Installed && checkHome() == nil {
+		if _, err := os.Stat(plistPath(name)); os.IsNotExist(err) {
+			loaded := loadedAgent(name)
+			st.Detail, st.Running, st.PID = loaded.Detail, loaded.Running, loaded.PID
+		}
+	}
+	return st
+}
+
+func loadedAgent(name string) Status {
+	st := Status{Name: name}
 	out, err := childproc.Command("/bin/launchctl", "print", domain()+"/"+label(name)).Output()
 	if err == nil {
 		for l := range strings.SplitSeq(string(out), "\n") {

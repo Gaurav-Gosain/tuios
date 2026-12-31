@@ -1,6 +1,6 @@
 {
   "agent-mail-notice": {
-    "description": "Answer with one line that tells a pane's agent about its unread mail, once per message. tuios agent-hook calls it for a harness that adds a hook's output to the agent's context. The line holds a count, the senders' names cut to letters, digits and . _ - : @, and the read-agent-messages command to run. It never holds a subject or a body. A message is announced once: the call marks the unread mail it describes as announced, and the next call answers with an empty notice until newer mail arrives.",
+    "description": "Answer with one line that tells a pane's agent about its unread mail, once per message. tuios agent-hook calls it for a harness that adds a hook's output to the agent's context. The line for mail holds a count, the senders' names cut to letters, digits and . _ - : @, and the read-agent-messages command to run. It never holds a subject or a body. A message is announced once: the call marks the unread mail it describes as announced, and the next call answers with an empty notice until newer mail arrives. One more line comes when another pane holds the checkout that the agent works in: once per hold, with the name of the holder and never its reason.",
     "params": [
       {
         "name": "session",
@@ -12,7 +12,7 @@
       },
       {
         "name": "reset",
-        "description": "Announce all unread mail again, also mail announced before. A hook sets it when a conversation starts, resumes or is compacted, since the agent no longer holds the earlier notice."
+        "description": "Announce all unread mail again, also mail announced before, and a hold that was announced before. A hook sets it when a conversation starts, resumes or is compacted, since the agent no longer holds the earlier notice."
       },
       {
         "name": "lease",
@@ -33,6 +33,10 @@
       {
         "name": "harness_pid",
         "description": "The pid of the harness process that ran the hook, read as report-agent-activity reads it."
+      },
+      {
+        "name": "cwd",
+        "description": "The folder the agent works in. Omit for the folder of the pane. The call looks for a hold on the checkout it is in."
       }
     ],
     "returns": [
@@ -46,7 +50,7 @@
       },
       {
         "name": "notice",
-        "description": "The line to show the agent, empty when there is no unread mail or all of it was announced before."
+        "description": "The lines to show the agent. Empty when there is no unread mail or all of it was announced before, and no other pane holds the checkout."
       },
       {
         "name": "lease",
@@ -7854,7 +7858,7 @@
       },
       {
         "name": "path",
-        "description": "The file to wait for, an absolute path, required by file or file-changed. It matches when the file exists, and with pattern when a line of it matches. A folder on the way to it may not exist yet. A pane needs the files grant, a restricted connection may not wait on a file, and over a link the link needs files and the path keeps to its read rules."
+        "description": "The file to wait for, an absolute path, required by file or file-changed. It matches when the file exists, and with pattern when a line of it matches. A folder on the way to it may not exist yet. A pane needs the files grant and the path is inside its folder, or it needs admin. A restricted connection may not wait on a file, and over a link the link needs files and the path keeps to its read rules."
       },
       {
         "name": "conditions",

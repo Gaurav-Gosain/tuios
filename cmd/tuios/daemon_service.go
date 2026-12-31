@@ -121,6 +121,8 @@ func runInstallService(out io.Writer, binary string, dryRun bool) error {
 	fmt.Fprintf(out, "Installed the service %s (%s). It runs %s.\n", spec.Name, path, spec.Binary)
 	if running {
 		fmt.Fprintf(out, "A daemon runs now outside the service. It moves under the service when it starts again. To move it now, run: %s. This stops the programs in its panes.\n", serverCommand("restart-server"))
+	} else if runtime.GOOS == "darwin" {
+		fmt.Fprintf(out, "launchd loaded the agent. To check the daemon, run '%s'.\n", serverCommand("daemon service-status"))
 	} else {
 		fmt.Fprintln(out, "The service started the daemon.")
 	}
@@ -151,7 +153,11 @@ func newDaemonUninstallServiceCommand() *cobra.Command {
 				return errfmt.Errorf("remove the service %s: %w", name, err)
 			}
 			fmt.Fprintf(out, "Removed the service %s.\n", name)
-			fmt.Fprintln(out, "A daemon that runs now continues. New daemons start without the service.")
+			if runtime.GOOS == "darwin" {
+				fmt.Fprintln(out, "The running daemon continues. A loaded agent stays active until logout and can restart the daemon after a crash.")
+			} else {
+				fmt.Fprintln(out, "A daemon that runs now continues. New daemons start without the service.")
+			}
 			return nil
 		},
 	}

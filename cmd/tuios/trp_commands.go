@@ -87,7 +87,13 @@ func runTRPServer(listen, authorizedKeys string, hold time.Duration) error {
 	if hold == 0 {
 		hold = -1
 	}
+	relays, err := trpclient.ConfigRelays()
+	if err != nil {
+		return err
+	}
 	srv, err := trpserver.New(trpserver.Config{
+		Relays:         relays,
+		Build:          version,
 		Hold:           hold,
 		Listen:         listen,
 		AuthorizedKeys: authorizedKeys,
@@ -114,6 +120,9 @@ func runTRPServer(listen, authorizedKeys string, hold time.Duration) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	fmt.Printf("TRP server on %s (experimental). Pin: %s. Node: %s\n", srv.Addr(), srv.Pin(), srv.Node())
+	for _, u := range srv.Relays() {
+		fmt.Printf("This server uses the relay %s\n", u)
+	}
 	return srv.Serve(ctx)
 }
 
@@ -195,9 +204,13 @@ func runConnect(arg string, o connectOptions) error {
 	if err != nil {
 		return err
 	}
-	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: target.Addr(), Pin: pin, Build: version, Logf: logf, StateSync: o.stateSync, Predict: predict, Token: tok})
+	var notices chan string
+	if o.verb == "" && o.forward == 0 {
+		notices = make(chan string, 8)
+	}
+	client, err := dialTRP(ctx, target, trpclient.Options{Pin: pin, Logf: logf, StateSync: o.stateSync, Predict: predict, Token: tok}, notices)
 	if err != nil {
-		return explainRefusal(target.Addr(), err)
+		return explainRefusal(target.Name(), err)
 	}
 	defer func() { _ = client.Close() }()
 	defer closeOnHangup(client)()
@@ -206,11 +219,11 @@ func runConnect(arg string, o connectOptions) error {
 			return err
 		}
 	}
-	if err := keepNode(client, target.Addr()); err != nil {
+	if err := client.Keep(target.DialAddr()); err != nil {
 		return err
 	}
 	if o.forward != 0 {
-		return explainRefusal(target.Addr(), connectForward(client, "tuios://"+target.Addr(), o))
+		return explainRefusal(target.Name(), connectForward(client, "tuios://"+target.Name(), o))
 	}
 	if o.verb != "" {
 		var params json.RawMessage
@@ -218,16 +231,16 @@ func runConnect(arg string, o connectOptions) error {
 			params = json.RawMessage(o.params)
 		}
 		if o.verb == "subscribe" {
-			return explainRefusal(target.Addr(), streamTRPEvents(client, params, o.count))
+			return explainRefusal(target.Name(), streamTRPEvents(client, params, o.count))
 		}
 		raw, err := client.CallWithTimeout(o.verb, params, 30*time.Second)
 		if err != nil {
-			return explainRefusal(target.Addr(), err)
+			return explainRefusal(target.Name(), err)
 		}
 		fmt.Println(invisible.JSON(raw))
 		return nil
 	}
-	name := "tuios://" + target.Addr()
+	name := "tuios://" + target.Name()
 	session.SetRemoteDaemon(&session.RemoteDaemon{
 		Name:   name,
 		Attach: client.Attach,
@@ -239,8 +252,10 @@ func runConnect(arg string, o connectOptions) error {
 		},
 	})
 	defer session.SetRemoteDaemon(nil)
+	connectNotices = notices
+	defer func() { connectNotices = nil }()
 	connectedRemote = name
-	return explainRefusal(target.Addr(), runDaemonSessionOn("", target.Session, target.Session != ""))
+	return explainRefusal(target.Name(), runDaemonSessionOn("", target.Session, target.Session != ""))
 }
 
 func closeOnHangup(client *trpclient.Client) func() {
@@ -259,14 +274,6 @@ func closeOnHangup(client *trpclient.Client) func() {
 		signal.Stop(hup)
 		close(done)
 	}
-}
-
-func keepNode(client *trpclient.Client, addr string) error {
-	n := client.Node()
-	if n.IsZero() {
-		return nil
-	}
-	return trpclient.SaveNode(trpclient.KnownNode{Node: n, Addr: addr})
 }
 
 func forgetTarget(arg string) error {
@@ -424,6 +431,7 @@ func bootstrapPin(host string, o connectOptions) (trpclient.Target, transport.Pi
 	var res struct {
 		Running bool   `json:"running"`
 		Pin     string `json:"pin"`
+		Node    string `json:"node"`
 		Port    int    `json:"port"`
 	}
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
@@ -455,11 +463,21 @@ func bootstrapPin(host string, o connectOptions) (trpclient.Target, transport.Pi
 	if err := trpclient.SavePin(t.Addr(), pin); err != nil {
 		return t, pin, err
 	}
+	if node, err := transport.ParseNodeID(res.Node); err == nil && node.Pin() == pin {
+		if err := trpclient.SaveNode(trpclient.KnownNode{Node: node, Addr: t.Addr()}); err != nil {
+			return t, pin, err
+		}
+	}
 	fmt.Printf("Kept the pin of %s for %s: %s\n", host, t.Addr(), pin)
 	return t, pin, nil
 }
 
 func trpHostTarget(host string, hc config.HostConfig, o connectOptions) (trpclient.Target, transport.Pin, bool, error) {
+	if o.addr == "" && o.pin == "" {
+		if t, pin, err := trpclient.LinkTarget(federation.Host{Name: host, Addr: hc.Addr, TRPAddr: hc.TRPAddr}); err == nil || !t.Node.IsZero() {
+			return t, pin, false, err
+		}
+	}
 	var t trpclient.Target
 	addr := pinAddr(hc, o.addr, trpclient.DefaultPort)
 	h, p, err := net.SplitHostPort(addr)
@@ -549,9 +567,9 @@ func runTRPCopy(args []string) error {
 	if err != nil {
 		return err
 	}
-	client, err := trpclient.Dial(ctx, trpclient.Options{Addr: t.Addr(), Pin: pin, Build: version, Token: tok})
+	client, err := dialTRP(ctx, t, trpclient.Options{Pin: pin, Token: tok}, nil)
 	if err != nil {
-		return explainRefusal(t.Addr(), err)
+		return explainRefusal(t.Name(), err)
 	}
 	defer func() { _ = client.Close() }()
 	start := time.Now()
@@ -562,7 +580,7 @@ func runTRPCopy(args []string) error {
 		tr, err = client.Get(ctx, t.Path, dst, nil)
 	}
 	if err != nil {
-		return explainRefusal(t.Addr(), err)
+		return explainRefusal(t.Name(), err)
 	}
 	fmt.Print(copyReport(tr, time.Since(start), client.Kind()))
 	if !up && tr.Path != "" {

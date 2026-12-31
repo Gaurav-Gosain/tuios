@@ -52,6 +52,9 @@ func (m *OS) presetPickerPanel() livePickerPanel {
 				overlay.Truncate(about.Summary, 22)
 			line := marker + left
 			sample := leader + " then " + strings.Join(samples, ", ")
+			if about.Direct {
+				sample = strings.Join(samples, ", ")
+			}
 			gap := width - lipgloss.Width(line) - lipgloss.Width(sample)
 			if gap < 2 {
 				sample, gap = "", max(width-lipgloss.Width(line), 0)
@@ -73,7 +76,7 @@ func (m *OS) presetPickerPanel() livePickerPanel {
 				loses = "Your shell loses: " + strings.Join(keys, ", ") + "."
 			}
 			menu := ""
-			if name != config.PresetTuios && p.list.Cursor < len(p.leaders) {
+			if name != config.PresetTuios && p.list.Cursor < len(p.leaders) && p.list.Cursor < len(p.about) && !p.about[p.list.Cursor].Direct {
 				menu = p.leaders[p.list.Cursor] + " ctrl+t opens the tuios keys " + name + " moved."
 			}
 			return []string{

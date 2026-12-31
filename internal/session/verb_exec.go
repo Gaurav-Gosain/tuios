@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/guestenv"
 )
 
@@ -47,6 +48,7 @@ func (d *Daemon) verbExec(cs *connState, params json.RawMessage) (any, *verbErro
 		Line      string `json:"line"`
 		Cwd       string `json:"cwd"`
 		TimeoutMS int64  `json:"timeout_ms"`
+		Hold      string `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -90,7 +92,14 @@ func (d *Daemon) verbExec(cs *connState, params json.RawMessage) (any, *verbErro
 		case <-ctx.Done():
 		}
 	}()
-	res := d.runExecLine(ctx, p.Line, dir, timeout)
+	var env []string
+	if p.Hold != "" {
+		if verr := d.keepHold(ctx, cs, p.Hold); verr != nil {
+			return nil, verr
+		}
+		env = []string{envvars.Hold + "=/" + p.Hold}
+	}
+	res := d.runExecLine(ctx, p.Line, dir, env, timeout)
 
 	who := "this machine"
 	if cs.viaLink {
@@ -104,7 +113,7 @@ func (d *Daemon) verbExec(cs *connState, params json.RawMessage) (any, *verbErro
 	return res, nil
 }
 
-func (d *Daemon) runExecLine(ctx context.Context, line, dir string, timeout time.Duration) execResult {
+func (d *Daemon) runExecLine(ctx context.Context, line, dir string, env []string, timeout time.Duration) execResult {
 	rctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var cmd *exec.Cmd
@@ -114,7 +123,7 @@ func (d *Daemon) runExecLine(ctx context.Context, line, dir string, timeout time
 		cmd = childproc.CommandContext(rctx, "/bin/sh", "-c", line)
 	}
 	cmd.Dir = dir
-	cmd.Env = guestenv.DaemonChild()
+	cmd.Env = append(guestenv.DaemonChild(), env...)
 	execOwnSession(cmd)
 	cmd.WaitDelay = execWaitDelay
 	stdout, stderr := &execTail{max: execMaxOutput}, &execTail{max: execMaxOutput}

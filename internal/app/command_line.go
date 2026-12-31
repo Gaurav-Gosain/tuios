@@ -26,7 +26,7 @@ const (
 	commandLineHistoryMax = 50
 	commandLineTimeout    = 30 * time.Second
 	commandLineOutputMax  = 64 << 10
-	commandLineHint       = "Type a tuios command, such as new-window mon -- htop"
+	commandLineHint       = "Type a tuios command, such as list-windows"
 )
 
 // CommandLineRanMsg reports how a command from the command line ended.
@@ -102,6 +102,10 @@ func (m *OS) RunTuiosCommand(line string) tea.Cmd {
 	if len(args) == 0 {
 		return nil
 	}
+	if args[0] == "privacy" {
+		m.PrivacyCommand(args[1:]...)
+		return nil
+	}
 	if !m.IsDaemonSession || m.AttachedHost != "" {
 		m.ShowNotification("The command line runs only in a session on this machine.", "error", m.Settings.NotificationDuration)
 		return nil
@@ -136,7 +140,7 @@ func runCommandLine(self string, args, env []string) (string, bool, error) {
 var commandLinePaneVars = []string{
 	envvars.PaneID, envvars.WindowID, envvars.WindowName, envvars.Session,
 	envvars.SessionRemote, envvars.Socket, envvars.PaneToken, envvars.PaneGrants,
-	envvars.PaneHosted, envvars.PaneTTY, envvars.PaneScope, envvars.Restored, envvars.Host, envvars.UISocket,
+	envvars.PaneHosted, envvars.PaneTTY, envvars.PaneScope, envvars.Restored, envvars.Host, envvars.UISocket, envvars.Hold,
 }
 
 func commandLineEnv(base []string, sessionName, socket string) []string {
@@ -222,7 +226,7 @@ func splitCommandLine(line string) ([]string, string) {
 			inWord = true
 		case c == '\\':
 			if i+1 == len(line) {
-				return nil, "A backslash ends the command. Add a character or remove the backslash."
+				return nil, "A backslash needs a character after it. Add one or remove the backslash."
 			}
 			i++
 			cur.WriteByte(line[i])

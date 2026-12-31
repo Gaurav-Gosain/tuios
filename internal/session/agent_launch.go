@@ -497,6 +497,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 	retries := 1
 	if proof.harness == "codex" && (use == inputQueued || use == inputLaunch) {
 		retries = 2
+		if !taken && !gone && len(pastes) == 1 && proof.protocol == "" && pty.ownsText() && !d.ownTextInBox(sess, windowID) {
+			taken, gone = d.waitPromptTaken(sess, pty, gate, min(stall, time.Second))
+		}
 	}
 	for range retries {
 		if taken || gone || len(pastes) != 1 || proof.protocol != "" || !d.ownTextInBox(sess, windowID) {

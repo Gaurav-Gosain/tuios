@@ -18,6 +18,7 @@ func tuiosCLIEnv(t *testing.T, base string, env []string, args ...string) (strin
 		return out, nil
 	}
 	cmd := exec.Command(tuiosBin, args...)
+	cmd.Dir = workDirIn(t, base)
 	cmd.Env = append(os.Environ(), "SHELL=/bin/sh")
 	for _, key := range xdgKeys {
 		cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))

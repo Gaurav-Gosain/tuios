@@ -18,10 +18,10 @@ func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOpt
 		return nil, headlessSelectWindow(sess, n, base.focusAskedBy)
 	}
 	if n, ok := actionDigit(name, "send_to_workspace_"); ok {
-		return nil, headlessSendToWorkspace(sess, n, false, base.focusAskedBy)
+		return nil, d.headlessSendToWorkspace(sess, n, false, base.focusAskedBy)
 	}
 	if n, ok := actionDigit(name, "move_and_follow_"); ok {
-		return nil, headlessSendToWorkspace(sess, n, true, base.focusAskedBy)
+		return nil, d.headlessSendToWorkspace(sess, n, true, base.focusAskedBy)
 	}
 	if dir, ok := directionOf(name, "focus_", "terminal_focus_"); ok {
 		return nil, d.headlessFocusSide(sess, dir)
@@ -68,7 +68,7 @@ func (d *Daemon) runHeadlessAction(sess *Session, name string, base NewWindowOpt
 	case "last_pane":
 		return nil, headlessLastPane(sess, base.focusAskedBy)
 	case "break_pane":
-		return headlessBreakPane(sess, base.focusAskedBy)
+		return d.headlessBreakPane(sess, base.focusAskedBy)
 	case "close_workspace":
 		return headlessCloseWorkspace(sess, base.closeAskedBy)
 	case "move_workspace_left":
@@ -121,7 +121,7 @@ func headlessLastPane(sess *Session, askedBy string) error {
 	return errfmt.Errorf("no pane to go back to on workspace %d", state.CurrentWorkspace)
 }
 
-func headlessSendToWorkspace(sess *Session, ws int, follow bool, askedBy string) error {
+func (d *Daemon) headlessSendToWorkspace(sess *Session, ws int, follow bool, askedBy string) error {
 	state := sess.GetState()
 	id, err := focusedWindowID(state)
 	if err != nil {
@@ -130,6 +130,10 @@ func headlessSendToWorkspace(sess *Session, ws int, follow bool, askedBy string)
 	from := state.CurrentWorkspace
 	if err := sess.moveDaemonWindowToWorkspaceFor(id, ws, askedBy); err != nil {
 		return err
+	}
+	if w, ok := findWindowState(state, id); ok && w.Workspace != ws && tiledPane(&w) {
+		d.layoutAfterMove(sess, w.Workspace)
+		d.layoutAfterMove(sess, ws)
 	}
 	if err := holdForTest("hold_send_away"); err != nil {
 		return err
@@ -165,7 +169,7 @@ func headlessSendToWorkspace(sess *Session, ws int, follow bool, askedBy string)
 	return sess.focusDaemonWindowFor(next, askedBy)
 }
 
-func headlessBreakPane(sess *Session, askedBy string) (map[string]any, error) {
+func (d *Daemon) headlessBreakPane(sess *Session, askedBy string) (map[string]any, error) {
 	state := sess.GetState()
 	id, err := focusedWindowID(state)
 	if err != nil {
@@ -185,7 +189,7 @@ func headlessBreakPane(sess *Session, askedBy string) (map[string]any, error) {
 	if ws == 0 {
 		return nil, errfmt.Errorf("every workspace has a pane, so there is none to break the pane out to")
 	}
-	if err := headlessSendToWorkspace(sess, ws, true, askedBy); err != nil {
+	if err := d.headlessSendToWorkspace(sess, ws, true, askedBy); err != nil {
 		return nil, err
 	}
 	return map[string]any{"window_id": id, "workspace": ws}, nil

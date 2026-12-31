@@ -17,9 +17,11 @@ import (
 )
 
 const (
-	longDoc     = 300
-	loadsAtOnce = 4
-	widestCell  = 300
+	longDoc           = 300
+	loadsAtOnce       = 4
+	pictureCacheBytes = 8 << 20
+	pictureCacheCount = 64
+	widestCell        = 300
 )
 
 // Look is the colours and the fonts of a page.
@@ -105,9 +107,10 @@ type view struct {
 	jump  func(at int)
 	slots chan struct{}
 
-	mu   sync.Mutex
-	made map[string]ui.Element
-	data map[string][]byte
+	mu     sync.Mutex
+	made   map[string]ui.Element
+	data   map[string][]byte
+	cached int
 }
 
 // View shows the document. It scrolls and fills the room that its parent
@@ -167,6 +170,11 @@ func (v *view) part(list []block, i int, inset float32) {
 func (v *view) block(b *block, inset float32) {
 	switch b.kind {
 	case paragraph:
+		if len(b.runs) == 1 && b.runs[0].pic != nil {
+			r := b.runs[0]
+			ui.Row().Style(s.Width(s.Fill), s.Justify(b.align)).Children(func() { v.picture(r.pic, r.link, inset) })
+			return
+		}
 		v.words(b, inset)
 	case heading:
 		size := []float32{1.6, 1.35, 1.17, 1, 0.92, 0.88}[b.level-1]
@@ -567,9 +575,18 @@ func (v *view) read(ctx context.Context, p *picture, src string) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	v.mu.Lock()
-	v.data[src] = data
-	v.mu.Unlock()
+	if len(data) > 0 && len(data) <= pictureCacheBytes {
+		v.mu.Lock()
+		if v.data[src] == nil {
+			if len(v.data) >= pictureCacheCount || v.cached+len(data) > pictureCacheBytes {
+				clear(v.data)
+				v.cached = 0
+			}
+			v.data[src] = data
+			v.cached += len(data)
+		}
+		v.mu.Unlock()
+	}
 	return data, nil
 }
 

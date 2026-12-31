@@ -268,7 +268,7 @@ func (a *App) sendDone(u Unsent, unsure, tried bool, id string, err error) {
 			log.given = a.now()
 		}
 		if id != "" && len(u.Images) == 0 {
-			a.keepText(u.route(), u.Daemon, id, u.whole())
+			a.keepQueuedText(u.route(), u.Daemon, id, u.whole(), recipient{u.Window, u.to()})
 		}
 		a.endFiles(u)
 		if r, over := a.peekTop(); !u.Starts && (!over || r.key() != u.key()) && a.note.Peek().act == "" {

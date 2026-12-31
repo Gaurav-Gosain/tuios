@@ -73,6 +73,7 @@ internal/session/session_place.go
 internal/session/shell_commands.go
 internal/session/sync_retry.go
 internal/session/task_verify.go
+internal/session/thing_holds.go
 internal/session/transfer.go
 internal/session/transfer_grants.go
 internal/session/transfer_speed.go

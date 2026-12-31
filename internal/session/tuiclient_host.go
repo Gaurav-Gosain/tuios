@@ -52,9 +52,10 @@ func (c *TUIClient) DaemonElsewhere() bool { return c.viaHost != "" }
 // version skew case for an attach: the link is up, the control protocol
 // matched, and the attach protocol did not. The message names the machine.
 type HostHandshakeError struct {
-	Host string
-	Info HostConnectionInfo
-	Err  error
+	Command bool
+	Host    string
+	Info    HostConnectionInfo
+	Err     error
 }
 
 func (e *HostHandshakeError) Error() string {
@@ -63,6 +64,9 @@ func (e *HostHandshakeError) Error() string {
 			e.Host, e.Host, e.Err)
 	}
 	if isConnectionGone(e.Err) {
+		if e.Command {
+			return "The link to " + e.Host + " closed before tuios could send the command. Try again after it reconnects."
+		}
 		return fmt.Sprintf("tuios on %s closed the connection before it answered. Its daemon may have stopped. Run 'tuios hosts' to see the link.", e.Host)
 	}
 	return fmt.Sprintf("tuios on %s did not accept this client. %v", e.Host, e.Err)

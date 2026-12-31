@@ -162,7 +162,7 @@ func TestCardButtonsLeadToTheAgent(t *testing.T) {
 	r.hides("Finished")
 	r.back()
 	r.in("Review", "Keep the theme after a reload")
-	r.tap("Look at the changes: Keep the theme after a reload")
+	r.tap("See changes: Keep the theme after a reload")
 	r.hides("Finished")
 	r.back()
 	r.sees("Keep the theme after a reload")
@@ -590,4 +590,49 @@ func TestBoardShowsUnknownCountsUntilTheCardsArrive(t *testing.T) {
 	ready.Store(true)
 	r.tap("Try again")
 	r.until("The count did not update.", func() bool { return r.tabOf("Needs you") == "Needs you, 2" })
+}
+
+func TestBoardKeepsPlaceAcrossRotation(t *testing.T) {
+	for _, d := range []device{anIPhone, {name: "tablet", w: 1024, h: 768, top: 24, bottom: 20}} {
+		t.Run(d.name, func(t *testing.T) {
+			r := theBoard(t, d, func(b *phonetest.Backend) {
+				for i := range 10 {
+					task := b.Tasks["devbox"][0]
+					task.ID = "extra-" + string(rune('a'+i))
+					task.Title = "Review chapter " + string(rune('A'+i))
+					b.Tasks["devbox"] = append(b.Tasks["devbox"], task)
+				}
+			})
+			r.column("To do")
+			r.settle()
+			r.Scroll(ui.Point{X: 181, Y: 405}, 0, 485)
+			r.settle()
+			visible := func() map[string]float32 {
+				items := map[string]float32{}
+				for _, v := range r.AccessAll() {
+					if !v.Offscreen && v.Bounds.H > 35 && strings.HasPrefix(v.Name, "More for Review chapter ") {
+						items[v.Name] = v.Bounds.Y
+					}
+				}
+				return items
+			}
+			before := visible()
+			if len(before) == 0 || before["More for Review chapter A"] > 0 {
+				t.Fatalf("could not scroll: %v", before)
+			}
+			r.Resize(d.h, d.w)
+			r.settle()
+			if tab, ok := r.AccessByRole(ui.RoleTab, r.tabOf("To do")); !ok || !tab.Selected {
+				t.Fatal("rotation moved away from the column the person scrolled")
+			}
+			r.Resize(d.w, d.h)
+			r.settle()
+			after := visible()
+			for name, y := range before {
+				if diff := after[name] - y; diff > 1 || diff < -1 {
+					t.Fatalf("cards moved after rotation: %v to %v", before, after)
+				}
+			}
+		})
+	}
 }

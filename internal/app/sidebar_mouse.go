@@ -341,6 +341,8 @@ func (m *OS) sidebarClick(x, y int, right bool) bool {
 	}
 
 	switch hit.Kind {
+	case sidebarRowHostAgent:
+		m.openRailAgent(hit.SessionID, hit.WindowID)
 	case sidebarRowWindow, sidebarRowAgent, sidebarRowProjectPane:
 		m.sidebarFocusWindow(hit)
 	case sidebarRowProject:
@@ -537,6 +539,8 @@ func (m *OS) sidebarActivateRow(hit sidebarRowHit) {
 		m.sidebarSetCursorToHit(hit)
 	}
 	switch hit.Kind {
+	case sidebarRowHostAgent:
+		m.openRailAgent(hit.SessionID, hit.WindowID)
 	case sidebarRowWindow, sidebarRowAgent, sidebarRowProjectPane:
 		m.sidebarFocusWindow(hit)
 	case sidebarRowProject:

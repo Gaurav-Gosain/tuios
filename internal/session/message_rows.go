@@ -152,7 +152,8 @@ func (s *savedMessages) apply(r *logRow) {
 	case rowBox:
 		if r.Box != nil && r.Session != "" {
 			mb := s.box(r.Session)
-			mb.evictedThread, mb.evictedOrder = r.Box.EvictedThread, r.Box.EvictedOrder
+			mb.evictedThread, mb.evictedOrder = nil, nil
+			mb.restoreEvictedThreads(r.Box.EvictedThreads)
 			mb.evicted, mb.evictedUnread, mb.evictedUnreadGone = r.Box.Evicted, r.Box.EvictedUnread, r.Box.EvictedUnreadGone
 		}
 	case rowNext:

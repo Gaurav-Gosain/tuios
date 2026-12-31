@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,7 @@ type fileEnd struct {
 	ack  func(int64)
 	gate *connState
 	acc  access
+	hold string
 }
 
 func callError(verr *verbError) error {
@@ -320,11 +322,11 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 		}
 		defer fsys.Close()
 		dir := filepath.Dir(path)
-		if fi, err := fsys.Stat(fsys.confineDir(dir)); err != nil || !fi.IsDir() {
-			if err == nil {
-				err = &fs.PathError{Op: "write", Path: dir, Err: fs.ErrNotExist}
-			}
-			return nil, nil, err
+		if verr := fsys.checkCopyFolder(dir); verr != nil {
+			return nil, nil, callError(verr)
+		}
+		if verr := e.d.heldAgainst(path, e.hold); verr != nil {
+			return nil, nil, callError(verr)
 		}
 		part := fsys.confine(partPath(path, id))
 		release, verr := e.d.claimLinkWrite(e.gate, fsys.confine(path), part, off, length)
@@ -360,6 +362,9 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 	}
 	c.count(e.wire)
 	params := map[string]any{"path": path, "mode": "write", "offset": off, "length": length, "part_id": id, "progress": true}
+	if e.hold != "" {
+		params["hold"] = e.hold
+	}
 	if compress {
 		params["compress"] = true
 	}
@@ -473,7 +478,7 @@ func (e fileEnd) commit(ctx context.Context, path, id, sum, conflict string, per
 		if known == "" {
 			known = e.d.transfers.sums.take(fsys, fsys.confine(partPath(path, id)))
 		}
-		final, _, skipped, verr := commitPart(ctx, fsys, fsys.confine(path), id, sum, conflict, perm, mtime, commitOpts{known: known, label: label})
+		final, _, skipped, verr := commitPart(ctx, fsys, fsys.confine(path), id, sum, conflict, perm, mtime, commitOpts{known: known, label: label, held: e.d.heldCheck(path, e.hold)})
 		if e.gate != nil {
 			e.d.linkFiles.partDone(e.gate, fsys.confine(partPath(path, id)))
 		}
@@ -495,6 +500,9 @@ func (e fileEnd) commit(ctx context.Context, path, id, sum, conflict string, per
 	}
 	if label != "" && conflict == "keep-both" {
 		params["label"] = label
+	}
+	if e.hold != "" {
+		params["hold"] = e.hold
 	}
 	err := e.callTimeout(ctx, "file-commit", params, &r, transferHashTimeout)
 	return r.Path, r.Skipped, err
@@ -531,12 +539,16 @@ func (e fileEnd) mkdir(ctx context.Context, path string) error {
 			return err
 		}
 		defer fsys.Close()
-		if verr := e.d.claimLinkDirs(e.gate, fsys, fsys.confineDir(path)); verr != nil {
+		if verr := e.d.prepareCopyDir(e.gate, fsys, path, e.hold); verr != nil {
 			return callError(verr)
 		}
 		return fsys.MkdirAll(fsys.confineDir(path), 0o755)
 	}
-	return e.call(ctx, "file-mkdir", map[string]any{"path": path}, nil)
+	params := map[string]any{"path": path}
+	if e.hold != "" {
+		params["hold"] = e.hold
+	}
+	return e.call(ctx, "file-mkdir", params, nil)
 }
 
 func (e fileEnd) remove(ctx context.Context, path string, recursive bool) error {
@@ -546,12 +558,30 @@ func (e fileEnd) remove(ctx context.Context, path string, recursive bool) error 
 			return err
 		}
 		defer fsys.Close()
+		if verr := e.d.heldAgainst(path, e.hold); verr != nil {
+			return callError(verr)
+		}
 		if recursive {
 			return fsys.RemoveAll(fsys.confine(path))
 		}
 		return fsys.Remove(fsys.confine(path))
 	}
-	return e.call(ctx, "file-remove", map[string]any{"path": path, "recursive": recursive}, nil)
+	params := map[string]any{"path": path, "recursive": recursive}
+	if e.hold != "" {
+		params["hold"] = e.hold
+	}
+	return e.call(ctx, "file-remove", params, nil)
+}
+
+func (e fileEnd) holdOn(ctx context.Context, path string) (pathHold, error) {
+	if e.local() {
+		return e.d.holdOn(path, e.hold), nil
+	}
+	var r struct {
+		Hold pathHold `json:"hold"`
+	}
+	err := e.call(ctx, "file-stat", map[string]any{"path": path, "hold": e.hold}, &r)
+	return r.Hold, err
 }
 
 func (e fileEnd) walk(ctx context.Context, path string) (walkResult, error) {
@@ -653,9 +683,14 @@ func (e fileEnd) receiveDir(ctx context.Context) (string, error) {
 	var r struct {
 		Path string `json:"path"`
 	}
-	err := e.call(ctx, "file-mkdir", map[string]any{"path": "~", "receive": true}, &r)
-	if ve, ok := errors.AsType[*VerbCallError](err); ok && ve.Code == ErrVerbInvalidParams {
-		err = e.call(ctx, "file-mkdir", map[string]any{"path": "~"}, &r)
+	params := map[string]any{"path": "~", "receive": true}
+	if e.hold != "" {
+		params["hold"] = e.hold
+	}
+	err := e.call(ctx, "file-mkdir", params, &r)
+	if ve, ok := errors.AsType[*VerbCallError](err); ok && ve.Code == ErrVerbInvalidParams && ve.Message == "verb file-mkdir has no parameter receive" {
+		delete(params, "receive")
+		err = e.call(ctx, "file-mkdir", params, &r)
 	}
 	if err != nil {
 		return "", err
@@ -813,6 +848,18 @@ const (
 )
 
 func (c *hostFiles) call(ctx context.Context, verb string, params any, timeout time.Duration) (json.RawMessage, error) {
+	raw, err := c.callOnce(ctx, verb, params, timeout)
+	if ve, ok := errors.AsType[*VerbCallError](err); ok && ve.Code == ErrVerbInvalidParams && ve.Message == "verb "+verb+" has no parameter hold" {
+		if m, ok := params.(map[string]any); ok && m["hold"] == "" {
+			m = maps.Clone(m)
+			delete(m, "hold")
+			return c.callOnce(ctx, verb, m, timeout)
+		}
+	}
+	return raw, err
+}
+
+func (c *hostFiles) callOnce(ctx context.Context, verb string, params any, timeout time.Duration) (json.RawMessage, error) {
 	c.id++
 	req := map[string]any{"id": c.id, "verb": verb, "params": params}
 	line, err := jsonx.Marshal(req)

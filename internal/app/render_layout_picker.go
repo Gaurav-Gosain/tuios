@@ -25,12 +25,18 @@ func (m *OS) renderLayoutPicker() (string, overlay.Geometry, []overlayRowHit) {
 	}
 
 	filtered := m.layoutPickerRows()
-	empty := "No saved layouts"
+	empty := "No saved layouts. Use Save layout first."
 	if m.LayoutPickerLoading {
 		empty = "Reading the layouts..."
+	} else if m.layoutList.Query.String() != "" {
+		empty = "No layout matches"
 	}
 	m.layoutList.Fit(len(filtered), listOverlayRows)
 
+	hints := listRowHints(len(filtered), m.layoutList.Query.String(),
+		overlay.Hint{Key: overlay.EnterGlyph, Label: "apply"},
+		overlay.Hint{Key: "ctrl+d", Label: "delete"},
+	)
 	return m.renderListOverlay(&listOverlay{
 		Kind:       "layout",
 		Title:      "Load layout",
@@ -42,11 +48,7 @@ func (m *OS) renderLayoutPicker() (string, overlay.Geometry, []overlayRowHit) {
 		Selected:   m.layoutList.Cursor,
 		Scroll:     &m.layoutList.Scroll,
 		EmptyMsg:   empty,
-		Hints: []overlay.Hint{
-			{Key: overlay.EnterGlyph, Label: "apply"},
-			{Key: "ctrl+d", Label: "delete"},
-			{Key: "esc", Label: "close"},
-		},
+		Hints:      hints,
 		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			item := filtered[i]
 			detail := fmt.Sprintf("%d windows", len(item.Windows))

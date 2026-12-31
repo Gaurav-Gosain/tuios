@@ -189,30 +189,31 @@ type App struct {
 	out   *outbox
 	sends sends
 
-	talks         map[string]*talk
-	stopped       map[[3]string]int64
-	attach        map[string]*attached
-	pictures      talkPictures
-	big           *ui.Signal[*bigPictures]
-	bigNow        *ui.Signal[string]
-	viewer        *bigState
-	bigFrom       map[string]ui.Element
-	talkUses      uint64
-	savedTalks    []savedTalk
-	talksDirty    bool
-	markdown      *markdown.Options
-	talkWarningAt int
-	drafts        map[string]*ui.Signal[string]
-	draftTo       map[*ui.Signal[string]]recipient
-	flying        map[string]string
-	notes         map[string]reviewNotes
-	reviews       map[string]*reviewState
-	draftsOff     func()
-	form          *newForm
-	known         stages
-	fs            *filing
-	tasks         tasks
-	seenAt        lastSeen
+	talks          map[string]*talk
+	stopped        map[[3]string]int64
+	attach         map[string]*attached
+	pictures       talkPictures
+	big            *ui.Signal[*bigPictures]
+	bigNow         *ui.Signal[string]
+	viewer         *bigState
+	bigFrom        map[string]ui.Element
+	talkUses       uint64
+	savedTalks     []savedTalk
+	talksDirty     bool
+	talkSaveFailed bool
+	markdown       *markdown.Options
+	talkWarningAt  int
+	drafts         map[string]*ui.Signal[string]
+	draftTo        map[*ui.Signal[string]]recipient
+	flying         map[string]string
+	notes          map[string]reviewNotes
+	reviews        map[string]*reviewState
+	draftsOff      func()
+	form           *newForm
+	known          stages
+	fs             *filing
+	tasks          tasks
+	seenAt         lastSeen
 	asking
 }
 
@@ -242,10 +243,11 @@ func New(b Backend, h Hooks, set Settings) *App {
 	a.asking = newAsking()
 	a.loadUnsent()
 	a.talks, a.attach = map[string]*talk{}, map[string]*attached{}
+	a.tasks, a.teamsOpen = newTasks(), map[string]bool{}
 	a.loadDrafts()
+	a.tasks.text = a.draft(boardDraft)
 	a.loadNotes()
 	a.form = newFormOf(h)
-	a.tasks, a.teamsOpen = newTasks(), map[string]bool{}
 	a.seenAt = loadSeen(h)
 	a.links = map[string]link{}
 	a.readSnapshot()
@@ -266,6 +268,11 @@ func (a *App) View() {
 	a.due.Store(true)
 	a.post.Store(&post)
 	a.after = c.After
+	ui.Watch(a.tasks.text.Get, func(now, was string) {
+		if now != was {
+			a.keepDrafts()
+		}
+	})
 	size := c.Size()
 	a.scale, a.width = textScale(), func() float32 { return size.Get().Width }
 	a.side = ui.NewMemo(func() bool {

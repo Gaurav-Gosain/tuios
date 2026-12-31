@@ -133,7 +133,7 @@ func (m *OS) renderConfirm(title string, pinned, details []string, width int, pa
 		pinned:  pinned,
 		details: details,
 		notes:   []string{dialogBodyLine("Say yes only if you asked for it.", width, pal.FgDim, bg)},
-		keys:    "Down moves to Yes, any other key back to No. Enter chooses.",
+		keys:    "Down moves to Yes. Up moves to No. Enter chooses.",
 		sent:    st.sent,
 		labels:  upgradeConfirmRows,
 		cursor:  &st.selected,

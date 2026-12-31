@@ -16,11 +16,12 @@ type copyRows interface {
 }
 
 type copyGrid struct {
-	cm     terminal.CopyMode
-	src    copyRows
-	w, h   int
-	offset int
-	fit    bool
+	cm      terminal.CopyMode
+	src     copyRows
+	padding map[int]bool
+	w, h    int
+	offset  int
+	fit     bool
 }
 
 func (g *copyGrid) visible() int {
@@ -66,7 +67,7 @@ func (g *copyGrid) AppendScrollbackSelection(buf *strings.Builder, fromLine, fro
 		if i == endLine {
 			hi = endCol
 		}
-		vt.WriteSelectedLine(buf, g.src.rowCells(i), lo, hi, i < endLine && g.src.rowMore(i), false)
+		vt.WriteSelectedLine(buf, g.src.rowCells(i), lo, hi, i < endLine && g.src.rowMore(i), g.padding[i])
 	}
 }
 
@@ -95,9 +96,9 @@ func (g *copyGrid) RowSoftWrapped(y int) (bool, bool) { return g.wraps(g.screenR
 
 func (g *copyGrid) ScrollbackSoftWrapped(i int) (bool, bool) { return g.wraps(i) }
 
-func (g *copyGrid) RowPadded(int) bool { return false }
+func (g *copyGrid) RowPadded(y int) bool { return g.padding[g.screenRow(y)] }
 
-func (g *copyGrid) ScrollbackPadded(int) bool { return false }
+func (g *copyGrid) ScrollbackPadded(i int) bool { return g.padding[i] }
 
 func (g *copyGrid) ScrollOffset() int { return g.offset }
 

@@ -134,7 +134,7 @@ func TestKeybindRecorderCapturesRatherThanRuns(t *testing.T) {
 		if err := term.SendKeys(tuitest.Ctrl('r')); err != nil {
 			t.Fatalf("send ctrl+r: %v", err)
 		}
-		if err := term.WaitForText("Press any key", uiTimeout); err != nil {
+		if err := term.WaitForText("tuios records the next key", uiTimeout); err != nil {
 			t.Fatalf("recorder never armed: %v\n%s", err, term.Snapshot())
 		}
 	}
@@ -310,7 +310,7 @@ func TestKeybindManagerChangesTheLeader(t *testing.T) {
 		if err := term.SendKeys(tuitest.Ctrl('r')); err != nil {
 			t.Fatalf("send ctrl+r: %v", err)
 		}
-		if err := term.WaitForText("Press any key", uiTimeout); err != nil {
+		if err := term.WaitForText("tuios records the next key", uiTimeout); err != nil {
 			t.Fatalf("recorder never armed: %v\n%s", err, term.Snapshot())
 		}
 		if err := term.SendKeys(key); err != nil {

@@ -13,17 +13,18 @@ import (
 )
 
 const (
-	tilePad   = 8
-	tileGap   = 4
-	tileHigh  = 64
-	tileNeed  = 68
-	trayHead  = 44
-	tileWords = 5.35
-	keyWords  = 6.3
-	chordWide = 3.8
-	tileSide  = 8
-	tileLeast = 0.85
-	trayLines = 6
+	tilePad     = 8
+	tileGap     = 4
+	tileHigh    = 64
+	tileNeed    = 68
+	trayHead    = 44
+	tileWords   = 5.35
+	keyWords    = 6.3
+	chordWide   = 3.8
+	tileSide    = 8
+	tileLeast   = 0.85
+	trayLines   = 6
+	promptLines = 3
 )
 
 var tileFont = appui.Font{Size: 14, Line: 19, Weight: 500}
@@ -340,7 +341,7 @@ func (b *barView) gridActions(width, scale float32) trayForm {
 		}
 	}
 	small := b.a.keyboardUp() && (b.keysTop()-b.safe.Get().Top < 316*scale || width < 264)
-	if !b.a.halfFolded() && (small || b.trayRoom() < 2*f.high+tileGap+2*f.pad() || scale >= hugeText && (b.win.Get().Height < 700 || width < 264)) {
+	if !b.a.halfFolded() && (small || b.trayRoom(trayLines) < 2*f.high+tileGap+2*f.pad() || scale >= hugeText && (b.win.Get().Height < 700 || width < 264)) {
 		f.high, f.first = touch, f.per-1
 	}
 	return f
@@ -348,23 +349,37 @@ func (b *barView) gridActions(width, scale float32) trayForm {
 
 func (b *barView) headHigh(scale float32) float32 { return max(trayHead, font.Header.Line*scale+16) }
 
-func (b *barView) tight(n trayBox) bool { return n.h > b.trayRoom() }
+func (b *barView) tight(n trayBox) bool {
+	if n.kind == kindKeys && b.a.keyboardUp() {
+		return n.h > b.trayRoom(promptLines)
+	}
+	return n.h > b.trayRoom(trayLines)
+}
 
-func (b *barView) trayRoom() float32 {
+func (b *barView) trayRoom(lines float32) float32 {
 	if b.a.halfFolded() {
 		first := b.a.lay.Get().First
 		return b.keysTop() - first.Y - first.H
 	}
-	return b.keysTop() - b.paneTop() - (trayLines*termSize*termLine + termPad)
+	return b.keysTop() - b.paneTop() - (lines*termSize*termLine + termPad)
 }
 
 func (b *barView) keysTop() float32 {
 	return b.win.Get().Height - b.safe.Get().Bottom - panelUnder - b.size.Get().Height
 }
 
+func (b *barView) pane(r Route) *paneView {
+	if v := b.a.term.typing; v != nil && v.r.key() == r.key() {
+		return v
+	}
+	return b.a.viewIn(r)
+}
+
 func (b *barView) paneTop() float32 {
-	if v := b.a.viewIn(b.at.Get().Route); v != nil && v.layer.Size().Get().Height > 0 {
-		return v.layer.LayoutBounds().Y + b.a.covered(b.at.Get().Route)
+	if v := b.pane(b.at.Get().Route); v != nil && v.layer.Size().Get().Height > 0 {
+		if rect := v.layer.Bounds(); rect.Y < b.keysTop() && rect.Y+rect.H > b.safe.Get().Top {
+			return rect.Y + b.a.covered(v.r)
+		}
 	}
 	return b.safe.Get().Top
 }
@@ -420,14 +435,12 @@ func (b *barView) asPage(t tray) {
 func (b *barView) openTray() {
 	a := b.a
 	ui.Shortcut(0, ui.KeyBack, a.shutTray)
-	ui.OnCleanup(func() { b.takes(func(n *barSize) { n.tray = 0 }) })
 	b.liftPane(b.box)
 	ui.Watch(func() bool { n := b.box.Get(); return n.kind > kindActions && b.tight(n) }, func(now, _ bool) {
 		if now {
 			b.asPage(a.term.bar.tray.Peek())
 		}
 	})
-	ui.Watch(func() float32 { return b.box.Get().h }, func(h, _ float32) { b.takes(func(n *barSize) { n.tray = h }) })
 }
 
 func (b *barView) trayFace() {
@@ -511,13 +524,13 @@ func (b *barView) liftPane(box *ui.Memo[trayBox]) {
 		}
 	}
 	ui.OnCleanup(func() { set(0) })
-	v := a.viewIn(r)
+	v := b.pane(r)
 	if v == nil {
 		return
 	}
 	lift := func(now trayBox) {
-		layer, k := v.layer.LayoutBounds(), v.ps.caret
-		if layer.H == 0 || now.kind == kindShut {
+		layer, k := v.layer.Bounds(), v.ps.caret
+		if layer.H == 0 || layer.Y >= b.keysTop() || now.kind == kindShut {
 			return
 		}
 		if !covers {
@@ -526,7 +539,7 @@ func (b *barView) liftPane(box *ui.Memo[trayBox]) {
 		if !covers {
 			return
 		}
-		set(max(0, min(layer.Y+layer.H-now.top+panelTop, layer.H-3*termSize*termLine)))
+		set(max(0, min(layer.Y+layer.H-now.top+panelTop, layer.H-promptLines*termSize*termLine)))
 	}
 	ui.Watch(box.Get, func(now, _ trayBox) { lift(now) })
 	ui.AfterFrame(func() { lift(box.Peek()) })

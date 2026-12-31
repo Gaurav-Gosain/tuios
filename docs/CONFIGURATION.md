@@ -4046,6 +4046,8 @@ news = "parent"                   # parent, root or off
 [agents.checkpoints]
 enabled = true
 keep = 50
+closed_days = 30
+closed_limit = 2000
 max_untracked_mb = 50
 
 [agents.presets.worker]
@@ -4166,7 +4168,16 @@ ready_timeout = 180000
 - `[agents.checkpoints]` saves the git work tree of an agent's pane each time
   the agent finishes a turn that changed a file (`tuios checkpoint`).
   `enabled` is true by default. `keep` is how many checkpoints one pane keeps:
-  50 by default, at most 1000. `max_untracked_mb` leaves an untracked file
+  50 by default, at most 1000.
+  When a pane closes, tuios archives its checkpoints for `closed_days` days (default 30).
+  Each repository keeps the newest `closed_limit` archived checkpoints (default 2000).
+  The count limit only removes checkpoints after seven days.
+  tuios checks both limits when it saves or archives checkpoints.
+  tuios also archives a group when its newest checkpoint is older than 14 days and this daemon does not own the pane.
+  Older daemons cannot see archived checkpoints. Newer daemons can still list and restore them.
+  Run `tuios checkpoint migrate --dry-run` to preview an immediate move.
+  See [Turn checkpoints](AGENT_STATE.md#turn-checkpoints) for migration and recovery.
+  `max_untracked_mb` leaves an untracked file
   larger than this many megabytes out of a checkpoint: 50 by default, and a
   negative value means no limit. `tuios checkpoint list` names the files left
   out, and a restore does not change them. The same limit holds for
@@ -4444,6 +4455,11 @@ cannot change it.
 
 ## Move between machines
 
+Set `linked_agents = true` under `[appearance.sidebar]` to include agents on linked machines.
+The default is `false`. The rail uses the same machine list as the Inbox.
+Select the all sessions filter. Click a row such as `build:review` to open that pane on `build`.
+The rail hides agents on unreachable machines.
+
 The `next_host` and `prev_host` keybind actions go to a session on the next or
 the previous machine: this machine first, then the `[hosts]` table. They have
 no default key. See
@@ -4454,6 +4470,16 @@ no default key. See
 next_host = ["alt+."]
 prev_host = ["alt+,"]
 ```
+
+### Files and review on linked machines
+
+| Task | What works |
+|---|---|
+| Copy files | Run `tuios cp ./report.txt build:/tmp/report.txt` to copy a file to the linked machine named `build`. |
+| Paste paths | In a local terminal, paste only local file paths into a remote pane. With bracketed paste, tuios checks the files for transfer. This also works with `--host`. It cannot cross two links. |
+| Drag between panes | The kitty protocol requires local panes and a local daemon. Use `tuios cp` for remote panes. |
+| Drag from the desktop | The desktop bridge requires a local terminal. It stays off over SSH, in tuios-web and with `--host`. |
+| Review changes | Run `tuios review -s demo` on the machine that owns the session. From here, `tuios review -s build:demo` fails. |
 
 ## What another machine may do here
 
@@ -6274,6 +6300,17 @@ exclude = ["*-pad-*"]
 build = "admin"
 ```
 
+## The `[trp]` table
+
+`[trp]` holds the settings of TRP, the tuios remote protocol. TRP is experimental. `[trp.reach]` lists the relays of this machine, at most 3. `tuios server --listen` homes on them. `tuios connect` and the TRP links of `[hosts]` use them when the direct way does not work. Each relay has a `url`, the `pin` of a relay with a self-signed key, and an optional `stun` server. `set-config` cannot change it. See [TRP.md](TRP.md#relays).
+
+These options are in the [option reference](config-options.md): [`trp.reach.relays`](config-options.md#trp.reach.relays).
+
+```toml
+[trp.reach]
+relays = [{ url = "https://relay.example.net/tuios/relay", pin = "SHA256:..." }]
+```
+
 ## The `[agents]` table
 
 `[agents]` sets how TUIOS treats the coding agents in its panes. Except for `enabled`, it is outside `list-options`, and `set-config` cannot change it, so a program in a pane cannot loosen it. The daemon reads it at start and again whenever the file changes. See [Inbox and Review](https://tuios.dev/docs/agent-inbox) for what each part does.
@@ -6337,10 +6374,12 @@ allow_commands = true                   # let an agent read and send its mail wi
 [agents.checkpoints]
 enabled = true
 keep = 50                               # at most 1000
+closed_days = 30
+closed_limit = 2000
 max_untracked_mb = 50                   # a negative value means no limit
 ```
 
-These options are in the [option reference](config-options.md): [`agents.approvals.enabled`](config-options.md#agents.approvals.enabled), [`agents.approvals.hold_seconds`](config-options.md#agents.approvals.hold_seconds), [`agents.approvals.hold_plans`](config-options.md#agents.approvals.hold_plans), [`agents.approvals.risk.builtin`](config-options.md#agents.approvals.risk.builtin), [`agents.approvals.risk.panes_may_allow`](config-options.md#agents.approvals.risk.panes_may_allow), [`agents.approvals.risk.rule`](config-options.md#agents.approvals.risk.rule), [`agents.permissions.mode`](config-options.md#agents.permissions.mode), [`agents.permissions.grants`](config-options.md#agents.permissions.grants), [`agents.recap.mode`](config-options.md#agents.recap.mode), [`agents.recap.away`](config-options.md#agents.recap.away), [`agents.recap.test_patterns`](config-options.md#agents.recap.test_patterns), [`agents.queue.max`](config-options.md#agents.queue.max), [`agents.mail.wake`](config-options.md#agents.mail.wake), [`agents.mail.allow_commands`](config-options.md#agents.mail.allow_commands), [`agents.mail.questions_to_parent`](config-options.md#agents.mail.questions_to_parent), [`agents.mail.archive`](config-options.md#agents.mail.archive), [`agents.checkpoints.enabled`](config-options.md#agents.checkpoints.enabled), [`agents.checkpoints.keep`](config-options.md#agents.checkpoints.keep), [`agents.checkpoints.max_untracked_mb`](config-options.md#agents.checkpoints.max_untracked_mb), [`agents.presets.NAME`](config-options.md#agents.presets.NAME).
+These options are in the [option reference](config-options.md): [`agents.approvals.enabled`](config-options.md#agents.approvals.enabled), [`agents.approvals.hold_seconds`](config-options.md#agents.approvals.hold_seconds), [`agents.approvals.hold_plans`](config-options.md#agents.approvals.hold_plans), [`agents.approvals.risk.builtin`](config-options.md#agents.approvals.risk.builtin), [`agents.approvals.risk.panes_may_allow`](config-options.md#agents.approvals.risk.panes_may_allow), [`agents.approvals.risk.rule`](config-options.md#agents.approvals.risk.rule), [`agents.permissions.mode`](config-options.md#agents.permissions.mode), [`agents.permissions.grants`](config-options.md#agents.permissions.grants), [`agents.recap.mode`](config-options.md#agents.recap.mode), [`agents.recap.away`](config-options.md#agents.recap.away), [`agents.recap.test_patterns`](config-options.md#agents.recap.test_patterns), [`agents.queue.max`](config-options.md#agents.queue.max), [`agents.mail.wake`](config-options.md#agents.mail.wake), [`agents.mail.allow_commands`](config-options.md#agents.mail.allow_commands), [`agents.mail.questions_to_parent`](config-options.md#agents.mail.questions_to_parent), [`agents.mail.archive`](config-options.md#agents.mail.archive), [`agents.checkpoints.enabled`](config-options.md#agents.checkpoints.enabled), [`agents.checkpoints.keep`](config-options.md#agents.checkpoints.keep), [`agents.checkpoints.closed_days`](config-options.md#agents.checkpoints.closed_days), [`agents.checkpoints.closed_limit`](config-options.md#agents.checkpoints.closed_limit), [`agents.checkpoints.max_untracked_mb`](config-options.md#agents.checkpoints.max_untracked_mb), [`agents.presets.NAME`](config-options.md#agents.presets.NAME).
 
 After turning on `approvals.enabled`, run `tuios integration install` for that harness again, so its hook is the version that waits. The grants are `read`, `write`, `fan`, `respond`, `files` and `admin`. See [What a pane may do](AGENT_STATE.md#what-a-pane-may-do).
 
@@ -6406,3 +6445,34 @@ quick look shows what it prints. See [Previewers in quick look](#previewers-in-q
 These options are in the [option reference](config-options.md): [`plugins.enabled`](config-options.md#plugins.enabled), [`plugins.dirs`](config-options.md#plugins.dirs).
 
 See [PLUGINS.md](PLUGINS.md).
+
+## Privacy while you share a screen
+
+Press `Ctrl+B :` to open the command line in this client.
+Type a command from the table and press Enter.
+
+| Command | Effect |
+| --- | --- |
+| `privacy mark` | Hide this pane when privacy is on. |
+| `privacy unmark` | Show this pane again. Text masks still apply. |
+| `privacy match 'Project [A-Z]+'` | Set a regular expression for this pane. Use single quotes to keep backslashes. |
+| `privacy clear` | Remove the expression for this pane. |
+| `privacy on`, `privacy off`, `privacy toggle` | Change privacy for this client. |
+
+Press `Y` in window mode or `Ctrl+B Y` to toggle privacy.
+The dock shows **PRIVACY** while it is on.
+If you hide the dock, look at the top left.
+You can bind `toggle_privacy` and `toggle_pane_private` in the key manager.
+
+Each client starts with privacy off.
+Tuios saves marks and expressions by machine and pane ID in the local state file `privacy.json`.
+The file contains the expressions as plain text. Do not put actual secrets in an expression.
+
+Privacy replaces marked panes with **Private pane**.
+In other panes, it masks matching text in visible rows, including scrollback.
+It also masks common email addresses, IPv4 addresses and values after password, secret, token or API key labels.
+It hides images and pane previews.
+The shell, copies, captures and other clients still have the original text.
+
+Check the screen before you share. A pattern can miss partial text or text outside the visible rows.
+Mark the whole pane for sensitive output. Other views such as files, messages and logs can still show sensitive data.

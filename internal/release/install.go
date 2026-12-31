@@ -101,14 +101,18 @@ func BinaryMode(target string) os.FileMode {
 // mount, and the answer has to be right or the command refuses for the wrong
 // reason.
 func Writable(dir string) bool {
+	return CheckWritable(dir) == nil
+}
+
+// CheckWritable returns the error from probing the update folder.
+func CheckWritable(dir string) error {
 	f, err := os.CreateTemp(dir, ".tuios-update-probe-*")
 	if err != nil {
-		return false
+		return err
 	}
 	name := f.Name()
-	_ = f.Close()
-	_ = os.Remove(name)
-	return true
+	closeErr := f.Close()
+	return errors.Join(closeErr, os.Remove(name))
 }
 
 // ExecutableName is the file name a binary has on this platform.

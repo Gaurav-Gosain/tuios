@@ -64,7 +64,11 @@ func (q *asked) hold() int {
 
 func (a *App) asked(row func() rowNow) *asked {
 	q := &asked{a: a, armed: ui.NewSignal(false), fresh: ui.NewSignal(false), all: ui.NewSignal(false), read: newAskRead(), writes: ui.NewSignal(false)}
-	ui.OnCleanup(func() { a.later(func() { a.unarm(q.arm) }) })
+	ui.OnCleanup(func() {
+		if q.arm != "" {
+			a.soon(func() { a.unarm(q.arm) })
+		}
+	})
 	q.follows()
 	q.row = ui.NewMemoFunc(row, func(x, y rowNow) bool { return reflect.DeepEqual(x, y) }).Get
 	a.after(askSettle, func() {
@@ -378,7 +382,7 @@ func (q *asked) button(b askFace, p answers, r Row) ui.Element {
 	}
 	return el.Disabled(func() bool {
 		v := view()
-		return v.flying != "" && v.flying != b.id || v.done != ""
+		return !q.armed.Get() || v.flying != "" && v.flying != b.id || v.done != ""
 	})
 }
 
@@ -411,9 +415,6 @@ func (q *asked) says() {
 	state := func() (string, s.Color) {
 		a.on()
 		r := q.row()
-		if !q.up(r.Row) {
-			return r.Machine + " is not connected. You can answer when it connects again.", tone.Text2
-		}
 		if !r.ok {
 			return "", tone.Text2
 		}
@@ -422,6 +423,8 @@ func (q *asked) says() {
 			return v.stuck, tone.Need
 		case v.err != "":
 			return v.err, tone.Need
+		case !q.up(r.Row):
+			return r.Machine + " is not connected. You can answer when it connects again.", tone.Text2
 		case v.readErr != "":
 			return v.readErr, tone.Need
 		case q.fresh.Get():
@@ -711,7 +714,7 @@ func (q *asked) reply(leave func()) {
 			a.on()
 			now := q.row()
 			v := a.askOf(now.Row)
-			return v.flying == "" && v.done == "" && (kind == replyMessage || q.up(now.Row))
+			return v.flying == "" && v.done == "" && (kind == replyMessage || q.armed.Get() && q.up(now.Row))
 		}
 		var speak func()
 		if a.Hooks.Dictate != nil {
@@ -801,6 +804,7 @@ func (q *asked) send(to replyTo, d *ui.Signal[string], leave func()) {
 			return
 		}
 		d.Set("")
+		a.flushDrafts(draftRetry)
 		leave()
 	}
 }

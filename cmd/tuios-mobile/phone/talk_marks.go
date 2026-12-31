@@ -3,6 +3,7 @@ package phone
 import (
 	"runtime"
 	"slices"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -102,8 +103,20 @@ func backInset() float32 {
 	return 0
 }
 
+func (t *talk) scrollThumb(sc *ui.ScrollState) {
+	bar := ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6}
+	t.list.ScrollbarStyle(bar)
+	indicator := ui.Box().Style(s.Position(s.Absolute), s.Right(0), s.Width(bar.TrackWidth), s.Top(talkTopGap), s.Bottom(talkBottomGap), s.ZIndex(1)).IgnoreInput(true)
+	bar.Thumb = tone.Text3.Alpha(.48)
+	indicator.Draw(func(p *ui.Painter, box ui.Rect) {
+		p.ScrollbarThumb(ui.Scrollbar{Box: box, View: box.H, Content: box.H + sc.MaxY(), Offset: sc.Y(), Style: bar}, ui.ScrollbarState{})
+	})
+	ui.Watch(func() [2]float32 { return [2]float32{sc.Y(), sc.MaxY()} }, func(_, _ [2]float32) { indicator.Repaint() })
+}
+
 func (a *App) messageMarks(t *talk, turns *ui.Memo[[]turn], sc *ui.ScrollState) {
 	c := ui.Current()
+	t.scrollThumb(sc)
 	count := ui.NewMemo(func() int {
 		turns.Get()
 		return len(t.marks.rows)
@@ -142,7 +155,7 @@ func (a *App) messageMarks(t *talk, turns *ui.Memo[[]turn], sc *ui.ScrollState) 
 		}
 	})
 	ui.Show(func() bool { return count.Get() > 0 }, func() {
-		box := column(s.Position(s.Absolute), s.Right(backInset()), s.Top(0), s.Bottom(0), s.Width(marksWidth), s.Justify(s.Center)).PassThrough(true)
+		box := column(s.Position(s.Absolute), s.Right(backInset()), s.Top(0), s.Bottom(0), s.Width(marksWidth), s.Justify(s.Center), s.ZIndex(1)).PassThrough(true)
 		size := box.Size()
 		height := func() float32 { return max(0, min(size.Get().Height-12, max(88, float32(count.Get())*20))) }
 		box.Children(func() {
@@ -162,7 +175,45 @@ func (a *App) messageMarks(t *talk, turns *ui.Memo[[]turn], sc *ui.ScrollState) 
 	})
 }
 
+func markVisibility(sc *ui.ScrollState, drag *ui.Signal[markDrag]) (near, all *ui.Animated) {
+	c := ui.Current()
+	near, all = ui.NewAnimated(0, quick), ui.NewAnimated(0, quick)
+	var hide func()
+	stop := func() {
+		if hide != nil {
+			hide()
+			hide = nil
+		}
+	}
+	ui.OnCleanup(stop)
+	type position struct {
+		y, end float32
+		held   bool
+	}
+	ui.Watch(func() position {
+		return position{sc.Y(), sc.MaxY(), drag.Get().on}
+	}, func(now, prev position) {
+		if now.held {
+			stop()
+			near.Jump(1)
+			all.Jump(1)
+			return
+		}
+		if !prev.held && (prev.end == 0 || now.y == prev.y || now.end-now.y == prev.end-prev.y) {
+			return
+		}
+		stop()
+		if prev.held {
+			all.Set(0)
+		}
+		near.Set(1)
+		hide = c.After(time.Second, func() { near.Set(0) })
+	})
+	return near, all
+}
+
 func (a *App) markTrack(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int], height func() float32, sc *ui.ScrollState) {
+	near, all := markVisibility(sc, drag)
 	var fineY float32
 	fineAt := -1
 	pick := func(x, y float32) {
@@ -189,6 +240,10 @@ func (a *App) markTrack(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int],
 		if d := drag.Get(); d.on {
 			return slices.Index(t.marks.keys, d.pick)
 		}
+		if end := sc.MaxY(); end > 0 {
+			n := count.Get()
+			return max(0, min(n-1, int(sc.Y()/end*float32(n))))
+		}
 		return t.messageAt()
 	}
 	track := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(marksWidth), s.Height(s.Percent(100))).AccessHidden(true).
@@ -212,31 +267,47 @@ func (a *App) markTrack(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int],
 			}
 		}).
 		Draw(func(p *ui.Painter, box ui.Rect) {
+			opacity := near.Get()
+			if opacity == 0 {
+				return
+			}
 			n, at := count.Get(), active()
 			shown := min(n, int(box.H/markSpacing))
 			dragging := drag.Get().on
-			for j := range shown {
+			if shown == 0 {
+				return
+			}
+			center := max(0, at*shown/n)
+			from, to := max(0, center-2), min(shown, center+3)
+			if all.Get() > 0 {
+				from, to = 0, shown
+			}
+			for j := from; j < to; j++ {
+				alpha := opacity
+				if j < center-2 || j > center+2 {
+					alpha = all.Get()
+				}
 				w, thick, fg := float32(6), float32(2), tone.Text3
 				if dragging {
 					w = 10
 				}
-				if at >= 0 && at*shown/n == j {
+				if at >= 0 && center == j {
 					w, thick, fg = 12, 4, tone.Accent
 					if dragging {
 						w = 24
 					}
 				}
 				y := box.Y + (float32(j)+.5)*box.H/float32(shown)
-				p.Fill(ui.Rect{X: box.X + box.W - 8 - w, Y: y - thick/2, W: w, H: thick}, fg, thick/2)
+				p.Fill(ui.Rect{X: box.X + box.W - 8 - w, Y: y - thick/2, W: w, H: thick}, fg.Alpha(alpha), thick/2)
 			}
 		})
 	type markState struct {
 		count, index int
+		near, all    float32
 		dragging     bool
 	}
 	ui.Watch(func() markState {
-		sc.Y()
-		return markState{count.Get(), active(), drag.Get().on}
+		return markState{count.Get(), active(), near.Get(), all.Get(), drag.Get().on}
 	}, func(_, _ markState) { track.Repaint() })
 }
 

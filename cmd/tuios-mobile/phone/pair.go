@@ -114,7 +114,7 @@ func (a *App) pairPage(r Route) {
 	at := func(ph pairPhase) func() bool { return func() bool { a.on(); return p.phase() == ph } }
 	ui.Show(at(pairAsksName), func() { a.mainAtEdge(a.nameOnce) })
 	ui.Show(at(pairCompares), func() { a.mainAtEdge(a.pairWaits) })
-	ui.Show(func() bool { return at(pairIsDone)() && a.isUp(p.done) }, func() { a.mainAtEdge(a.pairHome) })
+	ui.Show(func() bool { return at(pairIsDone)() && a.isUp(p.done) && a.pinPairHome() }, func() { a.edgeButton(a.pairHome) })
 }
 
 func (a *App) camera() CameraState {
@@ -393,8 +393,14 @@ func (a *App) pairCompare() {
 		a.on()
 		return p.step.Machine
 	}
-	size := ui.Current().Size()
-	brief := func() bool { return a.pairWaitBelow() || size.Get().Height < 640 }
+	c := ui.Current()
+	ui.Watch(func() PairStep { a.on(); return p.step }, func(step, _ PairStep) {
+		if step.Machine != "" && len(step.Check) == 6 {
+			c.Announce("Compare the code on " + step.Machine + ". " + strings.Join(strings.Split(step.Check, ""), " ") + ". Tap Cancel if the codes differ.")
+		}
+	})
+	size := c.Size()
+	brief := func(compact bool) bool { return compact || size.Get().Height < 640 }
 	ui.Show(func() bool { return who() != "" }, func() {
 		card(func() {
 			ui.DynamicOn(a.pairWaitBelow, func(compact bool) {
@@ -418,7 +424,7 @@ func (a *App) pairCompare() {
 					row(s.Gap(8), s.Align(s.Start)).Children(func() {
 						Icon("circle-alert", 20, tone.Need)
 						txt(func() string {
-							if brief() {
+							if brief(compact) {
 								return "Codes match? Accept on " + who() + ". If not, tap Cancel."
 							}
 							return "Tap Cancel if the codes differ."
@@ -427,7 +433,7 @@ func (a *App) pairCompare() {
 				})
 			})
 		})
-		ui.Show(func() bool { return !brief() }, func() {
+		ui.Show(func() bool { return !brief(a.pairWaitBelow()) }, func() {
 			column(s.Gap(12)).Children(func() {
 				pairStep("1", func() {
 					txt(func() string { return "Check that " + who() + " shows the same code." }, font.Body, tone.Text)
@@ -470,6 +476,8 @@ func (a *App) pairWaits() {
 		}))
 	})
 }
+
+func (a *App) pinPairHome() bool { return a.pinned() || a.scale() >= hugeText }
 
 func (a *App) pairHome() {
 	name := a.pair.done
@@ -543,6 +551,12 @@ func (a *App) pairDone() {
 	of := a.machineIn(name)
 	up := func() bool { return of().Up() }
 	down := func() bool { return of().Status.State == dc.TransportDown }
+	c := ui.Current()
+	ui.Watch(up, func(connected, _ bool) {
+		if connected {
+			c.Announce(name + " is connected.")
+		}
+	})
 	machineHead(fixed(name), func() s.Color { return machineLamp(of()).color() })
 	column(s.Gap(6)).Children(func() {
 		txt(func() string {
@@ -590,11 +604,11 @@ func (a *App) pairDone() {
 		if !a.Settings().HomeAsked && a.agentsOn(name) {
 			column(s.Gap(14), s.PaddingTop(8)).Children(func() {
 				txt("Choose a Home view", font.Name, tone.Text).Role(ui.RoleHeading)
-				homeViewChoice(a.homeNow, a.SetHome)
+				a.homeViewChoice(true)
 				txt("You can change it later at the top of Home.", font.Line, tone.Text2).Style(s.TextAlign(s.Center))
 			})
 		}
-		ui.Show(func() bool { return !a.pinned() }, a.pairHome)
+		ui.Show(func() bool { return !a.pinPairHome() }, a.pairHome)
 	}, func() {
 		column(s.Gap(10)).Children(func() {
 			ui.Show(down, func() { a.retryButton(lookMain, func() []Machine { return []Machine{of()} }) })
@@ -655,7 +669,21 @@ func (a *App) nameAgain() {
 		machineHead(fixed(p.step.Machine), nil)
 	}
 	txt(ErrNameInUse.Error(), font.Body, tone.Text).Role(ui.RoleStatus)
-	exact(form("Name of this device", "tablet", "You can use the same code.", p.name)).ReturnKey(ui.ReturnGo).OnSubmit(a.sendName)
+	column(s.Gap(8)).Children(func() {
+		exact(form("Name of this device", "tablet", "", p.name)).ReturnKey(ui.ReturnGo).OnSubmit(a.sendName)
+		txt(func() string {
+			raw := p.name.Get()
+			name := DeviceName(raw)
+			switch {
+			case name == "":
+				return "Use a letter from A to Z or a number."
+			case name != raw:
+				return "The machine uses " + name + "."
+			default:
+				return "You can use the same code."
+			}
+		}, font.Small, tone.Text2).Role(ui.RoleStatus)
+	})
 	column(s.Gap(10)).Children(func() {
 		ui.Show(func() bool { return !a.pinned() }, a.nameOnce)
 		button("Use another code", lookQuiet, func() {

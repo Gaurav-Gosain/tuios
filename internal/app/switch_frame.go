@@ -74,7 +74,7 @@ func (m *OS) endSwitch(landed bool) {
 	}
 }
 
-func (m *OS) switchPreviewOn() bool { return m.switchFrames.preview != nil }
+func (m *OS) switchPreviewOn() bool { return !m.privacy.on && m.switchFrames.preview != nil }
 
 // QueueSwitchInput holds pane keys and pastes in order until the switch finishes.
 func (m *OS) QueueSwitchInput(msg tea.Msg) bool {

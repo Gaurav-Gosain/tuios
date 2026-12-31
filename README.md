@@ -148,6 +148,39 @@ Stopping it closes local panes and can stop their programs.
 Restart only if the daemon opened a local pane before you added the files.
 To restart, run `tuios kill-server` outside TUIOS. Then run `tuios start-server`.
 
+### Upgrade or remove tuios on macOS
+
+Use one installation method for each binary. Run `command -v tuios` to see which copy your shell finds.
+
+If you use the deprecated tuios cask, run `brew uninstall --cask tuios`.
+Then run `brew install tuios` to install the formula.
+For the separate web server, run `brew install --cask gaurav-gosain/tap/tuios-web`.
+
+**Upgrade.** Run `brew upgrade tuios` for the formula or `tuios update` for the quick install script.
+The running daemon keeps its version.
+Run these commands outside tuios to [upgrade the daemon](docs/SESSIONS.md#upgrading-the-daemon-without-ending-programs).
+
+```sh
+tuios daemon upgrade --check
+tuios daemon upgrade
+```
+
+If tuios refuses the upgrade, read the reason before you restart.
+A restart stops the programs in every pane.
+If a client disconnects, run `tuios attach NAME` with your session name.
+
+**Remove.** Save your work in all sessions. Run these commands outside tuios while the binary is still available.
+
+1. If you installed the service, run `tuios daemon uninstall-service`. A loaded agent stays active until logout.
+2. If you installed the app, run `tuios daemon-app uninstall`.
+3. Run `tuios kill-server` to stop the daemon and its pane programs.
+4. Run `brew uninstall tuios` for the formula. For a script installation, remove the binary from the folder the installer printed.
+5. To remove the web cask, run `brew uninstall --cask gaurav-gosain/tap/tuios-web`.
+
+Removing the binaries leaves your configuration, saved sessions, logs and manually installed completions.
+Run `tuios config path` before removal to find your configuration.
+The app can stay in the Local Network list in System Settings.
+
 ### Shell Completions
 
 `tuios completion SHELL` prints a completion script for bash, zsh, fish or

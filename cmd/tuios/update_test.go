@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/release"
@@ -303,5 +304,162 @@ func TestANonReleaseBuildIsNotToldItIsOutOfDate(t *testing.T) {
 	}
 	if len(src.fetched) != 0 {
 		t.Errorf("an unversioned build downloaded %v", src.fetched)
+	}
+}
+
+func TestUpdateReplacesResolvedFile(t *testing.T) {
+	dir, facts := installedTree(t, "v0.7.0", false)
+	other := facts.Path
+	facts.Path = filepath.Join(dir, "tuios-stable")
+	if err := os.Rename(other, facts.Path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("another program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	src := buildRelease(t, "v0.8.0", map[string]string{"tuios": "new"})
+	if err := runUpdate(updateOptions{source: src, facts: facts, out: io.Discard}); err != nil {
+		t.Fatal(err)
+	}
+	if readFile(t, other) != "another program" || readFile(t, facts.Path) != "new" {
+		t.Fatal("update replaced the wrong executable")
+	}
+}
+
+func TestUpdateSkipsWebLinkAndDirectory(t *testing.T) {
+	for _, kind := range []string{"link", "directory"} {
+		t.Run(kind, func(t *testing.T) {
+			dir, facts := installedTree(t, "v0.7.0", false)
+			path := filepath.Join(dir, release.ExecutableName("tuios-web"))
+			if kind == "link" {
+				if err := os.Symlink(facts.Path, path); err != nil {
+					t.Skip(err)
+				}
+			} else if err := os.Mkdir(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			src := buildRelease(t, "v0.8.0", map[string]string{"tuios": "new", "tuios-web": "web"})
+			var out bytes.Buffer
+			if err := runUpdate(updateOptions{source: src, facts: facts, out: &out}); err != nil {
+				t.Fatal(err)
+			}
+			if fi, err := os.Lstat(path); err != nil || fi.Mode().IsRegular() || !strings.Contains(out.String(), "Skipped") {
+				t.Fatalf("web path changed or no notice: %v %s", err, out.String())
+			}
+		})
+	}
+}
+
+func TestUpdateWriteAdvice(t *testing.T) {
+	for err, want := range map[error]string{syscall.ENOSPC: "Free space", os.ErrPermission: "folder permissions"} {
+		got := updateWriteError("test bin", &os.PathError{Op: "write", Path: "test bin", Err: err})
+		if !errors.Is(got, err) || !strings.Contains(got.Error(), want) {
+			t.Fatalf("%v: %v", err, got)
+		}
+	}
+}
+
+func TestUpdateBusyOnMac(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("launching two updaters on macOS")
+	}
+	dir, facts := installedTree(t, "v0.7.0", true)
+	unlock, err := lockUpdate(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	src := buildRelease(t, "v0.8.0", map[string]string{"tuios": "new", "tuios-web": "new"})
+	err = runUpdate(updateOptions{source: src, facts: facts, out: io.Discard})
+	if err == nil || !strings.Contains(err.Error(), "Wait") || len(src.fetched) != 0 || readFile(t, facts.Path) != "old tuios" {
+		t.Fatalf("second update: %v, downloads: %v", err, src.fetched)
+	}
+}
+
+func TestUpdateRestoresFirstFileOnSecondFailure(t *testing.T) {
+	dir, facts := installedTree(t, "v0.7.0", true)
+	web := filepath.Join(dir, release.ExecutableName("tuios-web"))
+	var staged []*release.Staged
+	for _, target := range []string{facts.Path, web} {
+		s, err := release.Stage(target, []byte("replacement"), 0o755)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Discard()
+		staged = append(staged, s)
+	}
+	staged[1].Target = filepath.Join(dir, "missing", "web")
+	if err := commitUpdate(staged); err == nil {
+		t.Fatal("expected the second rename to fail")
+	}
+	if readFile(t, facts.Path) != "old tuios" || readFile(t, web) != "old tuios-web" {
+		t.Fatal("the old pair changed")
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 2 {
+		t.Fatalf("leftover files: %v, %v", entries, err)
+	}
+}
+
+func TestUpdateDoesNotAssumeThereIsADaemon(t *testing.T) {
+	var out bytes.Buffer
+	reportDaemonAfterUpdate(&out)
+	if strings.Contains(out.String(), "is still running") || !strings.Contains(out.String(), "daemon upgrade") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestUpdateStartsInstalledMacBinary(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS only")
+	}
+	_, facts := installedTree(t, "v0.7.0", true)
+	src := buildRelease(t, "v0.8.0", map[string]string{
+		"tuios":     "#!/bin/sh\n[ \"$(cat \"$0-web\")\" = ready ] || exit 1\nprintf '%s' \"$*\" >>\"$0.started\"\necho 'tuios version 0.8.0'\n",
+		"tuios-web": "ready",
+	})
+	if err := runUpdate(updateOptions{source: src, facts: facts, out: io.Discard}); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, facts.Path+".started"); got != "--version" {
+		t.Fatalf("expected one version check after both replacements, got %q", got)
+	}
+}
+
+func TestUpdateStopsWhenBackupFails(t *testing.T) {
+	dir, facts := installedTree(t, "v0.7.0", true)
+	main, err := release.Stage(facts.Path, []byte("new"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer main.Discard()
+	web, err := release.Stage(filepath.Join(dir, "tuios-web"), []byte("new"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer web.Discard()
+	if err := os.Rename(facts.Path, facts.Path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	web.Target = filepath.Join(dir, "missing", "web")
+	if err := commitUpdate([]*release.Staged{main, web}); err == nil {
+		t.Fatal("expected a backup error")
+	}
+	if _, err := os.Lstat(facts.Path); !os.IsNotExist(err) {
+		t.Fatal("installed a new main binary without a backup")
+	}
+}
+
+func TestUpdateBackupWithoutHardLinks(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "tuios"), filepath.Join(dir, "backup")
+	if err := os.WriteFile(from, []byte("old program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyProgram(from, to); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(to)
+	if err != nil || readFile(t, to) != "old program" || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o755 {
+		t.Fatalf("the copy cannot take the place of the program: %v, %v", fi, err)
 	}
 }

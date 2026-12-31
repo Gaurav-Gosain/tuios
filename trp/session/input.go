@@ -51,6 +51,19 @@ func (l *InputLog) Add(data []byte) (Input, error) {
 	return in, nil
 }
 
+// DiscardPending replaces unconfirmed input with empty frames. The receiver
+// can advance past their sequence numbers whether or not it saw the originals.
+func (l *InputLog) DiscardPending() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	had := l.bytes != 0
+	for i := range l.held {
+		l.held[i].Data = nil
+	}
+	l.bytes = 0
+	return had
+}
+
 // Ack drops the inputs up to seq.
 func (l *InputLog) Ack(seq uint64) {
 	l.mu.Lock()

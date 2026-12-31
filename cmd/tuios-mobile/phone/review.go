@@ -165,13 +165,22 @@ func (a *App) reviewGate(r Route) *whyNot {
 func (a *App) followReview(st *reviewState) {
 	ui.Watch(func() bool {
 		a.on()
-		return !st.loaded && !st.busy && !st.waits && a.isUp(st.r.Machine) && a.reviewGate(st.r) == nil
+		return !a.away.Get() && !st.loaded && !st.busy && !st.waits && a.isUp(st.r.Machine) && a.reviewGate(st.r) == nil
 	}, func(now, _ bool) {
 		if now {
 			a.loadReview(st)
 		}
 	})
-	a.eachLink(st.r.Machine, func() {
+	ui.Watch(func() int {
+		a.on()
+		if a.away.Get() || !a.isUp(st.r.Machine) {
+			return -1
+		}
+		return a.linkNo(st.r.Machine)
+	}, func(link, previous int) {
+		if link < 0 || link == previous {
+			return
+		}
 		a.change(func() {
 			st.waits = false
 			for name, got := range st.asked {
@@ -725,11 +734,11 @@ func (a *App) editNote(st *reviewState, n reviewNote) {
 	a.writeNote(st, n.ID)
 }
 
-func (a *App) saveNote(st *reviewState, id string) {
+func (a *App) saveNote(st *reviewState, id string) bool {
 	d := a.draft(draftNote + id)
 	text := review.CleanText(d.Peek())
 	if text == "" || len(text) > review.TextMax {
-		return
+		return false
 	}
 	if a.changeNotes(st, func(n *reviewNotes) {
 		if i := n.find(id); i >= 0 {
@@ -742,7 +751,9 @@ func (a *App) saveNote(st *reviewState, id string) {
 		}
 		st.writes.Set(false)
 		a.feel(FeelDone)
+		return true
 	}
+	return false
 }
 
 func (a *App) dropDraft(id string) {

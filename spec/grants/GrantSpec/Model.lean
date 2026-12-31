@@ -93,7 +93,7 @@ def verbInfo : String → VerbInfo
   | "set-agent-state" | "ask-human" => ⟨.self, .self, true, false⟩
   | "request-approval" => ⟨.deny, .self, true, false⟩
   | "send-agent-message" => ⟨.mail, .mail, true, true⟩
-  | "take-hold" | "release-hold" => ⟨.mail, .mail, false, false⟩
+  | "take-hold" | "release-hold" | "hold-thing" => ⟨.mail, .mail, false, false⟩
   | "send-text" | "send-keys" | "stop-turn" | "steer-agent" | "run" | "respond" | "paste-buffer" => ⟨.write, .write, true, false⟩
   | "start-agent" | "set-fan-verdict" => ⟨.launch, .launch, true, false⟩
   | "fan" => ⟨.launch, .launch, false, false⟩
@@ -112,7 +112,7 @@ def verbs : List String :=
    "send-keys", "steer-agent", "stop-turn", "run", "respond", "paste-buffer", "start-agent", "set-fan-verdict", "fan",
    "list-buffers", "set-buffer", "add-task", "claim-task", "remove-task", "close-window",
    "kill-session", "set-option", "new-window", "transfer-start", "transfer-list",
-   "take-hold", "release-hold"]
+   "take-hold", "release-hold", "hold-thing"]
 
 /-- The verbs with ruleTypes. -/
 def typingVerb (v : String) : Bool :=
@@ -473,7 +473,7 @@ def State.holdMail (s : State) (pa : PaneAuth) (verb : String) (t : Target) :
     if t.from_ ≠ "" ∧ t.from_ ≠ pa.window then some (.error .forbidden)
     else if !t.select ∧ t.session = "" then some (.ok { t with from_ := pa.window, session := pa.session })
     else some (.ok { t with from_ := pa.window })
-  else if verb = "take-hold" ∨ verb = "release-hold" then
+  else if verb = "take-hold" ∨ verb = "release-hold" ∨ verb = "hold-thing" then
     -- A hold names no session (holds.go). The handler holds a pane to its
     -- own holds.
     some (.ok t)

@@ -28,6 +28,7 @@ import (
 const maxLinkAnswer = 2048
 
 type linkOpen struct {
+	command   bool
 	Human     bool   `json:"human,omitempty"`
 	From      string `json:"from,omitempty"`
 	HalfClose bool   `json:"half_close,omitempty"`
@@ -46,7 +47,7 @@ func (c *Client) OpenLink(ctx context.Context, open federation.StreamOpen) (net.
 		return nil, err
 	}
 	if !open.Bulk && c.linkResume() {
-		return c.openResumable(ctx, conn, linkOpen{Human: open.Human, From: open.From, HalfClose: open.HalfClose})
+		return c.openResumable(ctx, conn, linkOpen{command: open.Command, Human: open.Human, From: open.From, HalfClose: open.HalfClose})
 	}
 	body, err := jsonx.Marshal(linkOpen{Human: open.Human, From: open.From, HalfClose: open.HalfClose})
 	if err != nil {
@@ -98,26 +99,59 @@ func LinkMachine(addr string) string {
 	return strings.Trim(addr, "[]")
 }
 
+// LinkTarget is the server of a host whose transport is trp, and its pin. The
+// trp_addr of the host is an address or the node id of the server.
+func LinkTarget(h federation.Host) (Target, transport.Pin, error) {
+	if looksLikeNode(h.TRPAddr) {
+		t, err := ParseURI("tuios://" + h.TRPAddr)
+		if err != nil {
+			return t, transport.Pin{}, err
+		}
+		pin, err := ResolveNode(&t)
+		return t, pin, err
+	}
+	addr := LinkAddr(h)
+	host, p, err := net.SplitHostPort(addr)
+	if err != nil {
+		return Target{}, transport.Pin{}, errfmt.Errorf("the address %q of %s is not valid: %w", addr, h.Name, err)
+	}
+	t := Target{Host: host}
+	if t.Port, err = strconv.Atoi(p); err != nil {
+		return t, transport.Pin{}, errfmt.Errorf("the port of %q of %s is not a number", addr, h.Name)
+	}
+	pin, ok, err := LookupPin(addr)
+	if err != nil {
+		return t, pin, err
+	}
+	if !ok {
+		return t, pin, errfmt.Errorf("no TRP pin is kept for %s. Set transport = \"ssh\" for %s, run 'tuios connect %s' to keep the pin, then set transport = \"trp\" again", addr, h.Name, h.Name)
+	}
+	return t, pin, nil
+}
+
 // DialLink opens the TRP link of a host whose transport is trp, with the
 // pin kept for its server and the SSH keys of ssh-agent and ~/.ssh.
 func DialLink(ctx context.Context, h federation.Host) (federation.StreamLink, error) {
-	addr := LinkAddr(h)
-	pin, ok, err := LookupPin(addr)
+	t, pin, err := LinkTarget(h)
 	if err != nil {
 		return nil, err
-	}
-	if !ok {
-		return nil, errfmt.Errorf("no TRP pin is kept for %s. Set transport = \"ssh\" for %s, run 'tuios connect %s' to keep the pin, then set transport = \"trp\" again", addr, h.Name, h.Name)
 	}
 	logf := func(format string, args ...any) {
 		tuiosession.LogBasic("host "+h.Name+": "+format, args...)
 	}
-	c, err := Dial(ctx, Options{Addr: addr, Pin: pin, Build: "tuios-daemon", LinkResume: true, PreferQUIC: true, HostAttach: true, StateSync: true, Predict: PredictOn, Logf: logf})
+	opts := Options{Addr: t.DialAddr(), Pin: pin, Build: "tuios-daemon", LinkResume: true, PreferQUIC: true, HostAttach: true, StateSync: true, Predict: PredictOn, Logf: logf}
+	if err := opts.UseRelays(t); err != nil {
+		return nil, err
+	}
+	c, err := Dial(ctx, opts)
 	if errors.Is(err, session.ErrRefused) {
 		return nil, &federation.LinkRefusal{Reason: "The host accepted none of your SSH keys. Check authorized_keys on the host.", Err: err}
 	}
 	if err != nil {
 		return nil, err
+	}
+	if err := c.Keep(t.DialAddr()); err != nil {
+		logf("cannot keep the node of the server: %v", err)
 	}
 	return hostLink{c}, nil
 }
@@ -137,7 +171,13 @@ func newStreamID() string {
 func (c *Client) openResumable(ctx context.Context, conn transport.Conn, lo linkOpen) (net.Conn, error) {
 	lo.Resume = newStreamID()
 	var rc *linkresume.Conn
-	rc = linkresume.New(linkresume.Options{OnLost: func() { c.reattach(rc, lo) }})
+	rc = linkresume.New(linkresume.Options{OnLost: func() {
+		if lo.command && rc.Received() == 0 {
+			rc.Fail(ErrLost)
+			return
+		}
+		c.reattach(rc, lo)
+	}})
 	c.pmu.Lock()
 	c.links[rc] = struct{}{}
 	c.pmu.Unlock()
@@ -151,6 +191,10 @@ func (c *Client) openResumable(ctx context.Context, conn transport.Conn, lo link
 	if err != nil {
 		rc.Fail(err)
 		return nil, err
+	}
+	if lo.command {
+		go func() { _ = rc.Attach(&commandStream{Stream: st, link: rc}, 0) }()
+		return &resumableConn{Conn: rc, c: c, conn: conn}, nil
 	}
 	go func() {
 		peer, err := answerAndAck(st)
@@ -166,6 +210,27 @@ func (c *Client) openResumable(ctx context.Context, conn transport.Conn, lo link
 		_ = rc.Attach(st, peer)
 	}()
 	return &resumableConn{Conn: rc, c: c, conn: conn}, nil
+}
+
+type commandStream struct {
+	transport.Stream
+	link     *linkresume.Conn
+	accepted bool
+}
+
+func (s *commandStream) Read(p []byte) (int, error) {
+	if !s.accepted {
+		peer, err := answerAndAck(s.Stream)
+		if err == nil && peer != 0 {
+			err = linkresume.ErrDesync
+		}
+		if err != nil {
+			s.link.Fail(err)
+			return 0, err
+		}
+		s.accepted = true
+	}
+	return s.Stream.Read(p)
 }
 
 func (c *Client) openLinkStream(ctx context.Context, conn transport.Conn, lo linkOpen) (transport.Stream, error) {
@@ -295,7 +360,12 @@ func (l hostLink) PathStats() federation.PathStats {
 		return federation.PathStats{}
 	}
 	rtt := conn.RTTStats()
-	st := federation.PathStats{RTT: rtt.Smoothed, MinRTT: rtt.Min, Carrier: conn.Kind().String(), Remote: conn.RemoteAddr().String()}
+	st := federation.PathStats{RTT: rtt.Smoothed, MinRTT: rtt.Min, Carrier: conn.Kind().String()}
+	p := l.c.path(conn)
+	st.Via, st.Relay, st.Remote = federation.ViaDirect, p.Relay, p.Remote
+	if p.Relay != "" {
+		st.Via = federation.ViaRelay
+	}
 	if p, ok := session.PacerStatsFor(conn); ok {
 		st.CopyRate, st.CopyDelay = p.Rate, p.Slack
 	}

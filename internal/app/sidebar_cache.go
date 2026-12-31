@@ -66,6 +66,9 @@ var railTimeNow = time.Now
 var railPaneTitle = (*terminal.Window).Title
 
 func (m *OS) paneTitle(w *terminal.Window) string {
+	if w != nil && m.panePrivate(w.ID) {
+		return privateLabel
+	}
 	if m.railNow.IsZero() {
 		return railPaneTitle(w)
 	}
@@ -387,6 +390,7 @@ func (m *OS) sidebarSignature() uint64 {
 		h = fnv.MixU(h, m.DaemonClient.CacheGen())
 	}
 
+	h = fnv.MixB(h, m.linkedRailAgents())
 	h = fnv.MixU(h, m.federationGen)
 	h = fnv.MixU(h, m.rexGen)
 	if len(m.FederationHosts) > 0 {

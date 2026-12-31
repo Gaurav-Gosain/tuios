@@ -127,6 +127,14 @@
     "df": "false"
   },
   {
+    "p": "trp.reach.relays",
+    "t": "tables",
+    "s": "trp",
+    "d": "Experimental. The TRP relays of this machine, at most 3. Each has a url, the pin of a self-signed key and an optional stun server. tuios server homes on them. A TRP client uses them when the direct way does not work.",
+    "df": "[]",
+    "fo": "experimental; names the relays of TRP"
+  },
+  {
     "p": "hosts.NAME.addr",
     "t": "string",
     "d": "The address of the machine: anything ssh accepts, an ssh_config alias too. tuios ignores and logs a host with no addr, or with one that starts with -.",
@@ -162,7 +170,8 @@
   {
     "p": "hosts.NAME.trp_addr",
     "t": "string",
-    "d": "The TRP server of the machine, as host or host:port. Empty uses the machine of addr and port 7878."
+    "s": "hosts",
+    "d": "The TRP server of the machine, as host, host:port or the node id of the server. Empty uses the machine of addr and port 7878."
   },
   {
     "p": "hosts.NAME.repos_root",
@@ -507,6 +516,20 @@
     "t": "int",
     "d": "How many checkpoints one pane keeps, at most 1000. 0 uses the default.",
     "df": "50"
+  },
+  {
+    "p": "agents.checkpoints.closed_days",
+    "t": "int",
+    "s": "agents",
+    "d": "Keep checkpoints for this many days after a pane closes. Zero uses the default.",
+    "df": "30"
+  },
+  {
+    "p": "agents.checkpoints.closed_limit",
+    "t": "int",
+    "s": "agents",
+    "d": "Limit checkpoints from closed panes per repository. The limit starts after seven days. Zero uses the default.",
+    "df": "2000"
   },
   {
     "p": "agents.checkpoints.max_untracked_mb",

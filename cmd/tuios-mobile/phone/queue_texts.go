@@ -16,14 +16,15 @@ type queuedKey struct{ talk, id string }
 type queuedText struct {
 	text, daemon string
 	at           int
+	to           recipient
 }
 
-func (a *App) keepText(r Route, daemon, id, text string) {
+func (a *App) keepQueuedText(r Route, daemon, id, text string, to recipient) {
 	if a.sends.texts == nil {
 		a.sends.texts = map[queuedKey]queuedText{}
 	}
 	a.sends.kept++
-	a.sends.texts[queuedKey{r.key(), id}] = queuedText{text, daemon, a.sends.kept}
+	a.sends.texts[queuedKey{r.key(), id}] = queuedText{text, daemon, a.sends.kept, to}
 	if len(a.sends.texts) > queuedTexts {
 		oldest := slices.MinFunc(slices.Collect(maps.Keys(a.sends.texts)), func(x, y queuedKey) int {
 			return cmp.Compare(a.sends.texts[x].at, a.sends.texts[y].at)

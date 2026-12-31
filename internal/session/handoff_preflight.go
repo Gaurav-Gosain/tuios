@@ -31,6 +31,7 @@ type HandoffAccepts struct {
 	QueueReceipts bool   `json:"queue_receipts,omitempty"`
 	QueueWarnings bool   `json:"queue_warnings,omitempty"`
 	LegacyQueue   bool   `json:"legacy_queue,omitempty"`
+	ThingHolds    bool   `json:"thing_holds,omitempty"`
 }
 
 // LocalHandoffAccepts is what this binary takes.
@@ -47,6 +48,7 @@ func LocalHandoffAccepts(version string) HandoffAccepts {
 		QueueReceipts: true,
 		QueueWarnings: true,
 		LegacyQueue:   true,
+		ThingHolds:    true,
 	}
 }
 

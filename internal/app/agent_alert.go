@@ -138,7 +138,7 @@ func (m *OS) fireAgentAlert(w *terminal.Window, from, to string, policy config.A
 	}
 	name := m.agentAlertName(w)
 	text := name + " " + word
-	if note := printableTitle(w.AgentMessage); note != "" {
+	if note := printableTitle(w.AgentMessage); note != "" && !m.panePrivate(w.ID) {
 		text += agentAlertSep() + note
 	}
 
@@ -259,7 +259,7 @@ func (m *OS) flushProgramAlerts(now time.Time) {
 		}
 		name := m.agentAlertName(w)
 		text := name + " " + word
-		if note := printableTitle(w.AgentMessage); note != "" {
+		if note := printableTitle(w.AgentMessage); note != "" && !m.panePrivate(w.ID) {
 			text += agentAlertSep() + note
 		}
 		pa.at, pa.to = now, p.to

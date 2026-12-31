@@ -54,3 +54,14 @@ func TestApplyPutsTheRunnerBesideTuios(t *testing.T) {
 		t.Fatalf("files left: %v", left)
 	}
 }
+
+func TestServiceAdvice(t *testing.T) {
+	for system, when := range map[string]string{"darwin": "at login", "linux": "at boot"} {
+		target := Target{Name: "desk", Res: Result{OS: system, Service: "none"}}
+		Finish(&target, &Source{}, PlanOptions{})
+		notes := strings.Join(target.Res.Notes, " ")
+		if !strings.Contains(notes, when) || !strings.Contains(notes, "tuios hosts sync desk --service") {
+			t.Fatalf("%s: %s", system, notes)
+		}
+	}
+}

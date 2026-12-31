@@ -212,6 +212,23 @@ func fileError(what, path string, err error) *verbError {
 	}
 }
 
+func missingCopyFolder(path string) string {
+	return "The folder " + echoName(path) + " does not exist. Run tuios cp with --mkdir to create it."
+}
+
+func (fsys fileFS) checkCopyFolder(dir string) *verbError {
+	fi, err := fsys.Stat(fsys.confineDir(dir))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return newVerbError(ErrVerbNoFile, missingCopyFolder(dir))
+	case err != nil:
+		return fileError("write", dir, err)
+	case !fi.IsDir():
+		return newVerbError(ErrVerbNoFile, echoName(dir)+" is not a folder. Choose a folder for the copy.")
+	}
+	return nil
+}
+
 func openPart(fsys fileFS, part string) (*os.File, error) {
 	return openPartMode(fsys, part, false)
 }
@@ -271,6 +288,7 @@ func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verb
 		PartID     string   `json:"part_id"`
 		RelationTo string   `json:"relation_to"`
 		Names      []string `json:"names"`
+		Hold       *string  `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -302,6 +320,9 @@ func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verb
 			return nil, fileError("stat", src, err)
 		}
 		out["relation"] = rel
+	}
+	if p.Hold != nil {
+		out["hold"] = d.holdOn(path, *p.Hold)
 	}
 	target := path
 	if p.Part {
@@ -546,10 +567,18 @@ func (d *Daemon) verbFileRead(cs *connState, params json.RawMessage) (any, *verb
 	}, nil
 }
 
+func (d *Daemon) prepareCopyDir(cs *connState, fsys fileFS, path, hold string) *verbError {
+	if verr := d.heldAgainst(path, hold); verr != nil {
+		return verr
+	}
+	return d.claimLinkDirs(cs, fsys, fsys.confineDir(path))
+}
+
 func (d *Daemon) verbFileMkdir(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Path    string `json:"path"`
 		Receive bool   `json:"receive"`
+		Hold    string `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -578,7 +607,7 @@ func (d *Daemon) verbFileMkdir(cs *connState, params json.RawMessage) (any, *ver
 		return nil, verr
 	}
 	defer fsys.Close()
-	if verr := d.claimLinkDirs(cs, fsys, fsys.confineDir(path)); verr != nil {
+	if verr := d.prepareCopyDir(cs, fsys, path, p.Hold); verr != nil {
 		return nil, verr
 	}
 	if err := fsys.MkdirAll(fsys.confineDir(path), 0o755); err != nil {
@@ -592,6 +621,7 @@ func (d *Daemon) verbFileRename(cs *connState, params json.RawMessage) (any, *ve
 		From    string `json:"from"`
 		To      string `json:"to"`
 		Replace bool   `json:"replace"`
+		Hold    string `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -623,6 +653,9 @@ func (d *Daemon) verbFileRename(cs *connState, params json.RawMessage) (any, *ve
 			return nil, newVerbError(ErrVerbFileExists, "move: "+echoName(to)+" already exists")
 		}
 	}
+	if verr := d.heldMove(from, to, p.Hold); verr != nil {
+		return nil, verr
+	}
 	if err := fsys.Rename(fsys.confine(from), fsys.confine(to)); err != nil {
 		return nil, fileError("move", from, err)
 	}
@@ -633,6 +666,7 @@ func (d *Daemon) verbFileRemove(cs *connState, params json.RawMessage) (any, *ve
 	var p struct {
 		Path      string `json:"path"`
 		Recursive bool   `json:"recursive"`
+		Hold      string `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -649,6 +683,9 @@ func (d *Daemon) verbFileRemove(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	defer fsys.Close()
+	if verr := d.heldAgainst(path, p.Hold); verr != nil {
+		return nil, verr
+	}
 	var err error
 	if p.Recursive {
 		err = fsys.RemoveAll(fsys.confine(path))
@@ -756,6 +793,7 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 		Compress json.RawMessage `json:"compress"`
 		Sum      bool            `json:"sum"`
 		Progress bool            `json:"progress"`
+		Hold     string          `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -854,12 +892,12 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			return nil, verr
 		}
 		defer fsys.Close()
+		if verr := d.heldAgainst(path, p.Hold); verr != nil {
+			return nil, verr
+		}
 		dir := filepath.Dir(path)
-		if fi, err := fsys.Stat(fsys.confineDir(dir)); err != nil || !fi.IsDir() {
-			if err == nil {
-				err = fs.ErrNotExist
-			}
-			return nil, fileError("write", dir, err)
+		if verr := fsys.checkCopyFolder(dir); verr != nil {
+			return nil, verr
 		}
 		part := partPath(path, p.PartID)
 		confined := fsys.confine(part)
@@ -1019,6 +1057,7 @@ type commitOpts struct {
 	known     string
 	label     string
 	noDirSync bool
+	held      func(string) *verbError
 }
 
 func commitPart(ctx context.Context, fsys fileFS, path, partID, want, conflict string, perm uint32, mtime int64, o commitOpts) (final, sum string, skipped bool, verr *verbError) {
@@ -1070,6 +1109,12 @@ func commitPart(ctx context.Context, fsys fileFS, path, partID, want, conflict s
 	if mtime > 0 {
 		t := time.UnixMilli(mtime)
 		_ = fsys.Chtimes(part, t, t)
+	}
+	if o.held != nil {
+		if verr := o.held(final); verr != nil {
+			_ = fsys.Remove(part)
+			return "", got, false, verr
+		}
 	}
 	if err := fsys.Rename(part, final); err != nil {
 		return "", got, false, fileError("finish", final, err)
@@ -1135,6 +1180,7 @@ func (d *Daemon) verbFileCommit(cs *connState, params json.RawMessage) (any, *ve
 		MTime    int64  `json:"mtime"`
 		PartID   string `json:"part_id"`
 		Label    string `json:"label"`
+		Hold     string `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -1161,7 +1207,7 @@ func (d *Daemon) verbFileCommit(cs *connState, params json.RawMessage) (any, *ve
 	defer fsys.Close()
 	target := fsys.confine(path)
 	known := d.transfers.sums.take(fsys, partPath(target, p.PartID))
-	final, sum, skipped, verr := commitPart(d.ctx, fsys, target, p.PartID, p.SHA256, p.Conflict, p.Perm, p.MTime, commitOpts{known: known, label: p.Label})
+	final, sum, skipped, verr := commitPart(d.ctx, fsys, target, p.PartID, p.SHA256, p.Conflict, p.Perm, p.MTime, commitOpts{known: known, label: p.Label, held: d.heldCheck(path, p.Hold)})
 	if _, err := os.Lstat(partPath(target, p.PartID)); err != nil {
 		d.linkFiles.partDone(cs, partPath(target, p.PartID))
 	}

@@ -55,24 +55,58 @@ func gridDrag(cm *terminal.CopyMode, grid terminal.CopyGrid, x, y, rows int) int
 }
 
 func gridSelectWord(cm *terminal.CopyMode, grid terminal.CopyGrid, s *config.Settings) {
-	cell := getCellAtCursor(cm, grid)
-	if cell == nil || !isSelectionWordChar(*cell, s) {
+	if grid.Text() == nil {
 		return
 	}
-	in := func(x int) bool {
-		c := getCellAtCol(cm, grid, x)
-		return c != nil && (c.Width == 0 && c.Content == "" || isSelectionWordChar(*c, s))
+	y, x := getAbsoluteY(cm, grid), cm.CursorX
+	row := selectionRowCells(grid, y)
+	if x < 0 || x >= len(row) || !isSelectionWordChar(row[x], s) {
+		return
 	}
-	x0, x1 := cm.CursorX, cm.CursorX
-	for x0 > 0 && in(x0-1) {
-		x0--
+	start, end := terminal.Position{X: x, Y: y}, terminal.Position{X: x, Y: y}
+	for left := row; ; {
+		col := start.X - 1
+		if col < 0 {
+			if start.Y == 0 || !selectionRowWraps(grid, start.Y-1) {
+				break
+			}
+			left = selectionRowCells(grid, start.Y-1)
+			col = len(left) - 1
+			if selectionRowPadded(grid, start.Y-1) {
+				col--
+			}
+		}
+		if col > 0 && left[col].Width == 0 && left[col-1].Width > 1 {
+			col--
+		}
+		if col < 0 || !isSelectionWordChar(left[col], s) {
+			break
+		}
+		if start.X == 0 {
+			start.Y--
+		}
+		start.X = col
 	}
-	for x1 < grid.LastContentCol() && in(x1+1) {
-		x1++
+	last := grid.ScrollbackLen() + grid.Text().Height() - 1
+	for {
+		col := end.X + max(1, row[end.X].Width)
+		if col >= len(row) || col == len(row)-1 && selectionRowPadded(grid, end.Y) {
+			if end.Y >= last || !selectionRowWraps(grid, end.Y) {
+				break
+			}
+			row = selectionRowCells(grid, end.Y+1)
+			col = 0
+		}
+		if col >= len(row) || !isSelectionWordChar(row[col], s) {
+			break
+		}
+		if col == 0 {
+			end.Y++
+		}
+		end.X = col
 	}
-	absY := getAbsoluteY(cm, grid)
 	cm.State = terminal.CopyModeVisualChar
-	cm.VisualStart = terminal.Position{X: x0, Y: absY}
-	cm.VisualEnd = terminal.Position{X: x1, Y: absY}
-	cm.CursorX = x1
+	cm.VisualStart, cm.VisualEnd = start, end
+	cm.CursorX = end.X
+	showAbsoluteRow(cm, grid, end.Y)
 }

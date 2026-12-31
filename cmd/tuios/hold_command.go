@@ -19,14 +19,16 @@ type holdRow struct {
 	Label     string `json:"label"`
 	TakenAt   int64  `json:"taken_at"`
 	ExpiresAt int64  `json:"expires_at"`
+	Number    uint64 `json:"number"`
+	WaitsFor  string `json:"waits_for"`
 }
 
 func newHoldCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "hold",
-		Short: "Take, check and release named holds on this machine",
+		Short: "Hold a checkout or a named thing so that agents do not collide",
 	}
-	cmd.AddCommand(newHoldTakeCommand(), newHoldReleaseCommand(), newHoldCheckCommand(), newHoldListCommand())
+	cmd.AddCommand(newHoldRunCommand(), newHoldTakeCommand(), newHoldReleaseCommand(), newHoldCheckCommand(), newHoldListCommand())
 	return cmd
 }
 
@@ -185,7 +187,13 @@ func writeHoldTable(w io.Writer, holds []holdRow, now time.Time) {
 	fmt.Fprintln(tw, "NAME\tHOLDER\tAGE\tENDS\tREASON")
 	for _, h := range holds {
 		ends := "when released"
-		if h.ExpiresAt > 0 {
+		switch {
+		case h.WaitsFor != "":
+			holder, _, _ := strings.Cut(h.WaitsFor, ". Reason: ")
+			ends = "in line behind " + plainLine(holder)
+		case h.Number > 0:
+			ends = "with its command"
+		case h.ExpiresAt > 0:
 			ends = "in " + holdSpan(time.Unix(0, h.ExpiresAt).Sub(now))
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", plainLine(h.Name), plainLine(h.Label),

@@ -39,7 +39,7 @@ func (m *OS) GetCanvas(render bool) *frameCanvas {
 	layers := (*layersPtr)[:0]
 	defer pool.PutLayerSlice(layersPtr)
 
-	if render && !m.switchPreviewOn() {
+	if render && !m.privacy.on && !m.switchPreviewOn() {
 		m.chooseDirectPanes()
 		if len(m.direct.list) == 0 || !m.direct.list[0].lone {
 			m.directHold.drawn = false
@@ -459,7 +459,17 @@ func rendersBorderless(window *terminal.Window) bool {
 }
 
 func (m *OS) renderWindowBox(window *terminal.Window, index int, isFocused bool, borderColorObj color.Color) string {
-	return m.windowBox(window, isFocused, borderColorObj, m.renderTerminal(window, isFocused, m.Mode == TerminalMode))
+	if m.panePrivate(window.ID) {
+		m.recordWindowButtons(window.ID, nil)
+		window.ContentDirty = false
+		return lipgloss.Place(window.Width, window.Height, lipgloss.Center, lipgloss.Center, ansi.Truncate(privateLabel, window.Width, ""))
+	}
+	content := m.renderTerminal(window, isFocused, m.Mode == TerminalMode)
+	if m.privacy.on {
+		content = m.maskedBody(window, content)
+		window.RenderedCols, window.RenderedRows = window.ContentWidth(), window.ContentHeight()
+	}
+	return m.windowBox(window, isFocused, borderColorObj, content)
 }
 
 func (m *OS) windowBox(window *terminal.Window, isFocused bool, borderColorObj color.Color, content string) string {
@@ -608,9 +618,20 @@ func (m *OS) composeFrameParts() (*frameCanvas, string) {
 	}
 	canvas := m.GetCanvas(true)
 	m.direct.markers = false
-	m.drawImageSymbols(canvas)
+	if !m.privacy.on {
+		m.drawImageSymbols(canvas)
+	}
 	m.drawEffects(canvas, time.Now())
-	m.scanSixelFrame(canvas)
+	if !m.privacy.on {
+		m.scanSixelFrame(canvas)
+	} else {
+		if m.SixelPassthrough != nil {
+			m.SixelPassthrough.SetFrame(nil, 0, 0, 0, 0)
+		}
+		if m.Settings.DockbarPosition == "hidden" || !m.dockPlan.Has(config.DockComponentMode) {
+			canvas.Parse(0, 0, "\x1b[1;7mPRIVACY\x1b[0m", 0)
+		}
+	}
 	m.canvasIsFrame = true
 	return canvas, ""
 }
@@ -623,7 +644,7 @@ func (m *OS) fullscreenFastWindow() (*terminal.Window, bool) {
 }
 
 func (m *OS) loneWindow(direct bool) (*terminal.Window, bool) {
-	if m.anyEffectLive() || m.Renaming() || m.switchPreviewOn() {
+	if m.privacy.on || m.anyEffectLive() || m.Renaming() || m.switchPreviewOn() {
 		return nil, false
 	}
 	if m.Settings.BorderFocusedGradient != "" && m.gradientOn() {
@@ -824,9 +845,10 @@ func (m *OS) View() tea.View {
 	if notice := m.ExitNotice(); notice != "" {
 		view.SetContent(notice + "\n")
 		view.AltScreen = false
-		if m.screen != nil {
+		if m.screen != nil && !m.exitNoticePrinted {
 			m.screen.Close()
 			m.screen.Print(view.Content)
+			m.exitNoticePrinted = true
 		}
 		return view
 	}
@@ -893,6 +915,10 @@ func (m *OS) View() tea.View {
 		}
 		view.Cursor, cursorShown = m.viewCursor()
 	}
+	if w := m.GetFocusedWindow(); w != nil && m.panePrivate(w.ID) {
+		view.Cursor = nil
+		cursorShown = false
+	}
 	m.cursorPark.set(view.Cursor, cursorShown)
 	m.publishA11y()
 	if composed {
@@ -903,6 +929,9 @@ func (m *OS) View() tea.View {
 		view.WindowTitle = m.hostTitle()
 	}
 
+	if m.privacy.on {
+		view.WindowTitle = m.SessionName
+	}
 	if m.screen != nil {
 		m.screen.Flush(view, composed)
 	} else if cur := cursorState(view.Cursor); composed || cur != m.frameRate.lastCursor {
@@ -940,7 +969,7 @@ func (m *OS) flushGraphicsForView() {
 		}
 	}
 
-	hideImages := m.Resizing || m.ShowHelp || m.ShowCommandPalette || m.ShowLauncher || m.ShowAgentMail || m.ShowInbox ||
+	hideImages := m.privacy.on || m.Resizing || m.ShowHelp || m.ShowCommandPalette || m.ShowLauncher || m.ShowAgentMail || m.ShowInbox ||
 		m.gotoPicker.open || m.buffers.open || m.navigator.open || m.ShowLayoutPicker || m.ShowHostPicker || m.ports.open || m.slowCmds.open || m.locate.open || m.ShowQuitMenu || m.DaemonRestartOpen() || m.ShowScrollbackBrowser ||
 		m.ShowLogs || m.msgView.open || m.relNotes.open || m.helpAnswer.open || m.ShowCacheStats ||
 		m.ShowSettings || m.ShowThemePicker || m.themeEditor.open || m.presetPicker.open || m.ShowKeybindManager || m.ShowAccentPicker || m.ShowTapeManager || m.ShowTapeReview ||

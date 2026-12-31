@@ -18,7 +18,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/adrg/xdg"
-	"golang.org/x/text/unicode/norm"
 )
 
 var linkDenyCredentialHome = []string{
@@ -460,7 +459,7 @@ func foldKey(p string) string {
 	if runtime.GOOS == "windows" {
 		p = trimWindowsNames(p)
 	}
-	p = norm.NFD.String(p)
+	p = nfdString(p)
 	var b strings.Builder
 	b.Grow(len(p))
 	for _, r := range p {

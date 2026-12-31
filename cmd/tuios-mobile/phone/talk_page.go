@@ -153,8 +153,9 @@ const (
 )
 
 type talkState struct {
-	face talkFace
-	why  *whyNot
+	agent dc.Expect
+	face  talkFace
+	why   *whyNot
 }
 
 func (a *App) talkBody(t *talk) {
@@ -164,11 +165,11 @@ func (a *App) talkBody(t *talk) {
 		case (t.why == nil || t.why.wait) && (!t.conv.Loaded() || len(t.conv.Blocks()) == 0) && len(a.firstSteps(t.r)) > 0:
 			return talkState{face: faceStarts}
 		case t.why != nil:
-			return talkState{faceWhy, t.why}
+			return talkState{face: faceWhy, why: t.why}
 		case t.conv.Loaded() && len(t.conv.Blocks()) == 0 && !a.works(t.r):
 			return talkState{face: faceEmpty}
 		case t.conv.Loaded():
-			return talkState{}
+			return talkState{agent: t.seen}
 		case !a.isUp(t.r.Machine):
 			return talkState{face: faceAway}
 		case t.failed != "":
@@ -385,6 +386,7 @@ func (a *App) talkHead(t *talk) {
 		a.conversationMenu(t, round, func() []choice {
 			out := []choice{
 				{icon: "file-pen", label: "Changes", run: a.over(r, routeReview)},
+				{icon: "search", label: "Find in conversation", run: func() { t.finding.Set(true) }},
 				{icon: "history", label: "Checkpoints", run: a.over(r, routeCheckpoints)},
 				{icon: "mail", label: "Messages", run: a.over(r, routeThread)},
 			}
@@ -495,9 +497,26 @@ func (a *App) talkList(t *talk) {
 		}
 		return list
 	}, slices.Equal)
+	a.findInTalk(t, turns)
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() {
-		sc := ui.NewScrollState()
+		sc := t.place
+		if sc == nil {
+			sc = ui.NewScrollState()
+		}
 		t.list = ui.List(turns, func(x turn) string { return x.key }, func(x turn, r ui.ListRow) { a.turnRow(t, x, r) }).FollowEnd().EstimatedRowHeight(96).Overscan(0)
+		if t.place != nil {
+			t.list.HoldPlace()
+		}
+		list := t.list
+		ui.OnCleanup(func() {
+			if t.list == list && t.conv.Loaded() {
+				if ui.Untrack(list.AtEnd) {
+					t.place, t.lastSeen = nil, ""
+				} else {
+					t.place = sc
+				}
+			}
+		})
 		t.list.Style(s.Grow(1), s.Basis(0), s.Padding(t.bars.room)).TrackScroll(sc).KeyboardDismiss()
 		ui.Watch(t.bars.room, func(in, _ s.Edges) {
 			t.list.ScrollbarInsets(in)
@@ -594,10 +613,14 @@ func (a *App) readingMode(t *talk, sc *ui.ScrollState) {
 		}
 	})
 	var down ui.Point
-	list := t.list
+	list, reveal := t.list, t.bars.reveal
+	ui.Watch(reveal.Get, func(at, was float32) {
+		list.ScrollBy(at - was)
+	})
 	list.ObserveInput(func(ev ui.InputEvent) {
 		list.Overscan(rowsUnderBars)
 		if ev.Kind == ui.InputPointerDown {
+			reveal.Stop()
 			down = ui.Point{X: ev.X, Y: ev.Y}
 		}
 		if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled && abs(ev.X-down.X) < fingerSlop && abs(ev.Y-down.Y) < fingerSlop {
@@ -627,6 +650,8 @@ func (a *App) olderNote(t *talk) {
 }
 
 func (a *App) toLatest(t *talk) {
+	t.bars.reveal.Stop()
+	t.ignoreMomentum = true
 	t.marks.current, t.marks.previous = "", ""
 	t.reading.Set(false)
 	if t.list != nil {
@@ -635,7 +660,7 @@ func (a *App) toLatest(t *talk) {
 }
 
 func (a *App) latestButton(t *talk, turns *ui.Memo[[]turn]) {
-	seen := ui.NewSignal("")
+	seen := ui.NewSignal(t.lastSeen)
 	ui.Watch(func() string {
 		list := turns.Get()
 		if len(list) == 0 || !t.list.AtEnd() {
@@ -649,6 +674,7 @@ func (a *App) latestButton(t *talk, turns *ui.Memo[[]turn]) {
 		return list[0].key
 	}, func(k, _ string) {
 		if k != "" {
+			t.lastSeen = k
 			seen.Set(k)
 		}
 	})

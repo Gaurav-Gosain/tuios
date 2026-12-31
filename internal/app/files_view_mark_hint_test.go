@@ -37,3 +37,21 @@ func TestFilesHiddenMarkExplainsEscape(t *testing.T) {
 	}
 	m.FilesPromptCancel()
 }
+
+func TestEmptyFilesHints(t *testing.T) {
+	m := filesPageModel(60, 20)
+	s := m.filesCur()
+	s.Dir = "/studio"
+	m.filesRebuild()
+	view, _, _, _ := m.renderFilesView()
+	plain := ansi.Strip(view)
+	if !strings.Contains(plain, "parent") || !strings.Contains(plain, "go to") || strings.Contains(plain, "look") || strings.Contains(plain, "mark") {
+		t.Fatal(plain)
+	}
+	s.Entries = []fileEntry{{Name: "brief.txt"}}
+	m.filesRebuild()
+	view, _, _, _ = m.renderFilesView()
+	if !strings.Contains(ansi.Strip(view), "look") {
+		t.Fatal(ansi.Strip(view))
+	}
+}

@@ -25,7 +25,7 @@ func budgetTerminalScreen() string {
 	return sb.String()
 }
 
-func newBudgetTerminalRig(t *testing.T, keyBar phone.KeyBarMode) (*ui.Tester, *phone.App, *phonetest.Backend) {
+func newBudgetTerminalRig(t *testing.T, keyBar phone.KeyBarMode, redraws int) (*ui.Tester, *phone.App, *phonetest.Backend) {
 	t.Helper()
 	b := phonetest.New()
 	b.Screen = budgetTerminalScreen()
@@ -43,7 +43,10 @@ func newBudgetTerminalRig(t *testing.T, keyBar phone.KeyBarMode) (*ui.Tester, *p
 	tt.SetInsets(59, 0, 34, 0)
 	a.SetTab(phone.TabTerminal)
 	a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w1", Title: "auth-refresh", Harness: "claude-code"}, false)
-	for range 30 {
+	for i := range 30 {
+		if i >= 30-redraws {
+			a.Redraw()
+		}
 		tt.Frame()
 	}
 	if p := b.Pane("w1"); p != nil {
@@ -58,7 +61,15 @@ func newBudgetTerminalRig(t *testing.T, keyBar phone.KeyBarMode) (*ui.Tester, *p
 }
 
 func TestPaneScrollMotionBudget(t *testing.T) {
-	tt, _, _ := newBudgetTerminalRig(t, phone.KeyBarAuto)
+	for _, redraws := range []int{0, 16} {
+		t.Run(fmt.Sprintf("%d startup updates", redraws), func(t *testing.T) {
+			checkPaneCoast(t, redraws)
+		})
+	}
+}
+
+func checkPaneCoast(t *testing.T, redraws int) {
+	tt, _, _ := newBudgetTerminalRig(t, phone.KeyBarAuto, redraws)
 
 	tt.Touch(1, ui.TouchBegan, ui.Point{X: 196, Y: 280})
 	for i := 1; i <= 8; i++ {
@@ -112,7 +123,7 @@ func TestPaneScrollMotionBudget(t *testing.T) {
 }
 
 func TestKeyboardMotionBudget(t *testing.T) {
-	tt, _, _ := newBudgetTerminalRig(t, phone.KeyBarAlways)
+	tt, _, _ := newBudgetTerminalRig(t, phone.KeyBarAlways, 0)
 
 	s0 := tt.Stats()
 	var m0, m1 runtime.MemStats

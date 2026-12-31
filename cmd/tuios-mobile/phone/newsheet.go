@@ -43,8 +43,11 @@ func (a *App) newSheet() {
 		}), s.Radius(24), s.Background(tone.Sheet), s.Shadow(s.BoxShadow{Y: 12, Blur: 40, Color: s.RGBA(0, 0, 0, 0.25)}), overKeyboard(0.86))
 		motion := a.comesFrom(ui.Untrack(size.Get))
 		if !ui.Untrack(a.inMiddle) {
+			back.Style(dimBehind(sheetSpring))
 			y := ui.Untrack(size.Get).Height
 			motion = s.Of(ui.Animate(&ui.Transition{Animation: sheetSpring, Pose: true}), s.Enter(s.Y(y)), s.Exit(s.Y(y)))
+		} else {
+			back.Style(dimBehind(overSpring))
 		}
 		detent := func() float32 {
 			h, in := size.Get().Height, safe.Get()
@@ -105,8 +108,7 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 	f, v, typing := a.form, a.newViewMemo(), keyboardOver()
 	ui.Watch(f.text.Get, func(_, _ string) { a.keepForm() })
 	a.holdPlace()
-	choices := ui.NewSignal(ui.Current().Preferences().ReduceMotion)
-	ui.AfterFrame(func() { choices.Set(true) })
+	choices := entryReady()
 	low := ui.NewSignal(float32(0))
 	work, head, room := textSize(workFont), textSize(font.Sheet), a.newRoom()
 	tight := tightOver()
@@ -164,7 +166,7 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 		ui.ScrollView().Style(grow, s.MinHeight(0)).AccessHidden(f.choosing).IgnoreInput(f.places).Children(func() {
 			under = column(s.PaddingX(margin)).Children(func() {
 				in = a.newText(v, typing, cramped, box)
-				ui.Show(func() bool { return choices.Get() && !typing() }, func() {
+				ui.Show(func() bool { return choices() && !typing() }, func() {
 					ui.Show(func() bool { return v.Get().away }, func() { column(s.PaddingBottom(20)).Children(func() { a.nothingAnswers(v) }) }, func() {
 						a.newChoices(v)
 						ui.Show(func() bool { return a.scale() >= hugeText }, func() { a.terminalInstead(v) })
@@ -194,7 +196,7 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 	})
 	ui.Watch(func() float32 { return foot.Size().Get().Height }, func(h, _ float32) { low.Set(h) })
 	ui.Watch(func() float32 {
-		if !choices.Get() {
+		if !choices() {
 			return 0
 		}
 		return top.Size().Get().Height + under.Size().Get().Height + foot.Size().Get().Height
@@ -243,6 +245,11 @@ func (a *App) newHead(v *ui.Memo[newView]) {
 			}
 			return "New agent"
 		}, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.Grow(1), s.Basis(0))
+		if a.Hooks.Pick != nil {
+			ui.Show(func() bool { return !f.choosing() && v.Get().pictures == 0 && a.width() >= 340*a.scale() }, func() {
+				iconButton("image", "Add photos", func() { a.addPhotos(a.plusOfNew()) }).KeepFocus().Disabled(func() bool { return v.Get().busy != "" })
+			})
+		}
 		iconButton("x", "Close", func() { a.newOpen.Set(false) }).Style(s.MarginRight(-13))
 	})
 }

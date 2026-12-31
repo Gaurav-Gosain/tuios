@@ -71,7 +71,11 @@ func (m *OS) paletteLayout(filtered []CommandPaletteItem) (width, rows int, hint
 	if m.kitPaletteOn() {
 		extra += 3
 	}
-	rows, hints = m.kitPanelRows(preferred, extra, true, false, false, m.listHints(m.paletteFooter()))
+	hints = m.paletteFooter()
+	if len(filtered) == 0 && m.prompt.req == nil {
+		hints = listRowHints(0, m.paletteList.Query.String())
+	}
+	rows, hints = m.kitPanelRows(preferred, extra, true, false, false, m.listHints(hints))
 	return width, rows, hints
 }
 

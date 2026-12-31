@@ -19,54 +19,25 @@ func registerClick(win *terminal.Window, termX, termY int, interval time.Duratio
 }
 
 func beginMouseSelection(cm *terminal.CopyMode, window *terminal.Window, screenX, screenY, clicks int, s *config.Settings) {
+	x, y, ok := window.ScreenToTerminal(screenX, screenY)
+	if !ok {
+		return
+	}
+	window.RLockIO()
+	defer window.RUnlockIO()
+	window.HoldScrollAnchorAt(window.ScrollbackLen())
+	cm.State = terminal.CopyModeNormal
+	gridPoint(cm, window, x, y, window.ContentHeight())
 	switch clicks {
 	case 2:
-		HandleCopyModeMouseDrag(cm, window, screenX, screenY)
-		func() {
-			window.RLockIO()
-			defer window.RUnlockIO()
-			if !selectWordUnderCursor(cm, window, s) {
-				cm.State = terminal.CopyModeNormal
-			}
-		}()
-		window.InvalidateCache()
+		gridSelectWord(cm, window, s)
 	case 3:
-		HandleCopyModeMouseDrag(cm, window, screenX, screenY)
-		func() {
-			window.RLockIO()
-			defer window.RUnlockIO()
-			enterVisualLine(cm, window)
-		}()
-		window.InvalidateCache()
+		enterVisualLine(cm, window)
 	default:
-		HandleCopyModeMouseDrag(cm, window, screenX, screenY)
+		enterVisualChar(cm, window)
 	}
-}
-
-func selectWordUnderCursor(cm *terminal.CopyMode, window *terminal.Window, s *config.Settings) bool {
-	absY := getAbsoluteY(cm, window)
-	cells := copyModeLineCells(window, absY)
-	if cm.CursorX < 0 || cm.CursorX >= len(cells) {
-		return false
-	}
-	if !isSelectionWordChar(cells[cm.CursorX], s) {
-		return false
-	}
-
-	startX := cm.CursorX
-	for startX > 0 && isSelectionWordChar(cells[startX-1], s) {
-		startX--
-	}
-	endX := cm.CursorX
-	for endX < len(cells)-1 && isSelectionWordChar(cells[endX+1], s) {
-		endX++
-	}
-
-	cm.State = terminal.CopyModeVisualChar
-	cm.VisualStart = terminal.Position{X: startX, Y: absY}
-	cm.VisualEnd = terminal.Position{X: endX, Y: absY}
-	cm.CursorX = endX
-	return true
+	window.RecordScrollAnchorLocked()
+	window.InvalidateCache()
 }
 
 func isSelectionWordChar(cell uv.Cell, s *config.Settings) bool {
@@ -81,17 +52,6 @@ func isSelectionWordChar(cell uv.Cell, s *config.Settings) bool {
 		return false
 	}
 	return strings.ContainsRune(s.WordCharacters, r)
-}
-
-func copyModeLineCells(window *terminal.Window, absY int) []uv.Cell {
-	scrollbackLen := window.ScrollbackLen()
-	if absY < scrollbackLen {
-		return window.ScrollbackLine(absY)
-	}
-	if window.Terminal == nil {
-		return nil
-	}
-	return getScreenLineCells(window.Terminal, absY-scrollbackLen)
 }
 
 func finishMouseSelection(o *app.OS, window *terminal.Window) tea.Cmd {

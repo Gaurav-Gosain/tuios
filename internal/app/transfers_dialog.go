@@ -591,6 +591,8 @@ func (m *OS) finishDrop(pd *pendingDrop) tea.Cmd {
 	if pd.comp != nil {
 		if m.composerLive(pd.comp) {
 			pd.comp.Paste(text, false)
+		} else {
+			m.ShowNotification("The draft closed before tuios could paste the path. Find the file on "+transferPlace(pd.host)+".", "warning", m.Settings.NotificationDuration)
 		}
 		return nil
 	}
@@ -614,7 +616,6 @@ func dropName(paths []string) string {
 }
 
 func parseDroppedPaths(s string) ([]string, bool) {
-	s = strings.TrimSpace(s)
 	if s == "" || len(s) > 64<<10 || strings.ContainsRune(s, 0) {
 		return nil, false
 	}
@@ -635,9 +636,10 @@ func parseDroppedPaths(s string) ([]string, bool) {
 			end()
 			i++
 		case c == '\\':
-			if i+1 < len(s) {
-				cur.WriteByte(s[i+1])
+			if i+1 == len(s) {
+				return nil, false
 			}
+			cur.WriteByte(s[i+1])
 			i += 2
 			in = true
 		case c == '\'':
@@ -687,7 +689,7 @@ func parseDroppedPaths(s string) ([]string, bool) {
 			}
 			w = u.Path
 		}
-		if !strings.HasPrefix(w, "/") || strings.ContainsAny(w, "\r\n") {
+		if !strings.HasPrefix(w, "/") || strings.ContainsAny(w, "\x00\r\n") {
 			return nil, false
 		}
 		words[i] = path.Clean(w)

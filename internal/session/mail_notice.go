@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -254,6 +255,7 @@ func (d *Daemon) verbAgentMailNotice(cs *connState, params json.RawMessage) (any
 		Harness        string `json:"harness"`
 		AgentSessionID string `json:"agent_session_id"`
 		HarnessPID     int    `json:"harness_pid"`
+		Cwd            string `json:"cwd"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -277,7 +279,8 @@ func (d *Daemon) verbAgentMailNotice(cs *connState, params json.RawMessage) (any
 		"window_id": windowID,
 	}
 	if p.Commit != 0 {
-		out["committed"] = d.agents.commitNotice(windowID, p.Commit)
+		mail, held := d.agents.commitNotice(windowID, p.Commit), d.commitHeldNotice(windowID, p.Commit)
+		out["committed"] = mail || held
 		return out, nil
 	}
 	if p.Harness != "" {
@@ -300,6 +303,12 @@ func (d *Daemon) verbAgentMailNotice(cs *connState, params json.RawMessage) (any
 	notice := ""
 	if fresh {
 		notice = mailNoticeText(sum, sess.Name(), windowID)
+	}
+	if state.Windows[idx].Host == "" && (cs == nil || !cs.viaLink) {
+		folder := func() string { return cmp.Or(p.Cwd, sess.windowCwd(windowID)) }
+		var held string
+		held, token = d.heldNotice(windowID, folder, p.Reset, p.Lease, token)
+		notice = strings.TrimSpace(notice + "\n" + held)
 	}
 	out["unread"] = sum.unread
 	out["notice"] = notice

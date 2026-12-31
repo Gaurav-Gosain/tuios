@@ -355,3 +355,25 @@ func TestSettingsShowsEachHomeLayoutBeforeSelection(t *testing.T) {
 		}
 	}
 }
+
+// TestSettingsOpen checks that the controls are ready when the page comes
+// into view. With reduced motion the first frame is already the full page.
+func TestSettingsOpen(t *testing.T) {
+	for _, d := range devices {
+		for _, still := range []bool{false, true} {
+			r := openSet(t, d, phone.Hooks{}, onlyTerminals(), plainPanes)
+			r.SetReduceMotion(still)
+			r.a.SetTab(phone.TabMore)
+			r.settle()
+			if err := r.Click("Settings"); err != nil {
+				t.Fatal(err)
+			}
+			r.sees("Appearance")
+			if !still {
+				r.Frame()
+			}
+			r.sees("Key order")
+			r.sees("Key of this device")
+		}
+	}
+}

@@ -235,7 +235,8 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 		m.drawSpawnChips(c, l, t, s, ax, y, right, top)
 	}
 
-	ny := p.y0 + p.h0 - 4
+	fy := p.y0 + p.h0 - 2
+	ny := min(max(fy-2, y+1), fy-1)
 	switch {
 	case s.notice != "":
 		c.text(x, ny, right, ckSeg{t: s.notice, fg: pal.Warning})
@@ -245,7 +246,6 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 		c.text(x, ny, right, ckSeg{t: "Reading the folder and the agents.", fg: pal.FgMute})
 	}
 
-	fy := p.y0 + p.h0 - 2
 	label := "Start agent"
 	if s.attempts > 1 {
 		label = "Start " + strconv.Itoa(s.attempts) + " agents"

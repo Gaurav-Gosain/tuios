@@ -2915,6 +2915,7 @@ func TestQuickLookShowsADiff(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(changed), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	railLists(t, term, "the new repository did not show", []string{".git/"}, nil)
 	quickLookFocusRail(t, term, "main.go")
 	sendKeys(t, term, " ")
 	railLists(t, term, "the file did not show", []string{"package main"}, nil)

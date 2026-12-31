@@ -503,7 +503,7 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 					ui.Show(huge, func() { tile(h, 28, lampNeed, tone.Raised).Style(a.goes(to, headIcon)) }, func() { tile(h, homeTile, lampNeed, tone.Raised).Style(a.goes(to, headIcon)) })
 				})
 				column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-					line(func() string { return q.row().Name() }, font.Name, tone.Text).Style(a.goes(to, headName))
+					line(func() string { return q.row().Name() }, font.Name, tone.Text).Style(a.goes(to, headName)).TruncateMiddle()
 					line(func() string { return placeOf(q.row().Row) }, font.Line, tone.Text3)
 				})
 				a.age(func() int64 { return q.row().Since })

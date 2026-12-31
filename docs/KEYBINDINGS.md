@@ -51,7 +51,17 @@ Press `Enter` to apply the selected preset.
 | `tuios` | `ctrl+b` | The tuios keys. This is the default |
 | `tmux` | `ctrl+b` | tmux 3.8's keys after the leader |
 | `screen` | `ctrl+a` | GNU screen's keys after the leader, also on the control variant (`ctrl+a ctrl+n`). `ctrl+a ctrl+a` goes to the last workspace. `ctrl+a a` sends `ctrl+a` to the pane |
+| `i3` | `ctrl+b` | Use Super in terminal mode for i3 and sway shortcuts. |
 | `zellij` | `ctrl+g` | zellij's unlock-first keys. After `ctrl+g`, `p` opens pane mode (the window menu), `t` tab mode (the workspace menu), `s` copy mode and `o` go-to on the sessions. The next key runs one action. In pane mode `r` splits right, `d` splits down, `f` zooms, `h` `j` `k` `l` move focus and `c` renames. In tab mode `n` opens a workspace, `x` closes it, and `h` and `l` go to the previous and next. It turns on [lock mode](#lock-mode) |
+
+Run `tuios keybinds preset i3` to use the shared i3 and sway keys.
+Your terminal must send Super keys. Check your desktop shortcuts if a key has no effect.
+Press Super with an arrow to focus a pane. Add Shift to swap panes.
+Super+1 through Super+9 select a workspace. Add Shift to send the pane there.
+Super+Enter opens a pane. Super+F zooms it. Shift+Super+Space changes its floating state.
+In BSP, Super+B splits right and Super+V splits down.
+This preset moves paste from Super+V to Shift+Super+V.
+Run `tuios keybinds preset tuios` to restore the default preset.
 
 - A tmux window is a workspace here. A tmux pane is a window here. So `c`,
   `n`, `p`, `l`, `0` to `9`, `,` and `&` act on workspaces.
@@ -741,7 +751,7 @@ sessions on the machines in `[hosts]` are in the tree too. The action is
 | `space` | Open or close |
 | `enter` | Go to the row: the session, the workspace and the pane |
 | `/` | Search |
-| `v` | Change the layout: tree, flat, cards |
+| `v` | Switch between tree, flat, cards and grid |
 | `m` | Mark the pane or workspace under the cursor to move, or take the mark off |
 | `p` | Move the marked pane or workspace to the row under the cursor |
 | `u` | Undo the last move, for the last 20 moves while the navigator is open |
@@ -772,13 +782,22 @@ panes together, and the preview says `new workspace` and the room left, as
 moved to a workspace of another session merges into it, and the preview says
 `merges`. In the same session it is a reorder. A pane that runs on another
 machine, or that shows a TML surface, cannot leave its session, and a
-workspace that holds one does not move at all. A workspace that a move empties closes up in the daemon and its name goes with it, and `u` gives the workspace its place and name back. Flat, cards and search list
+workspace that holds one does not move at all. A workspace that a move empties closes up in the daemon and its name goes with it, and `u` gives the workspace its place and name back. Flat, cards, grid and search list
 panes only, so they move panes only.
 
-The list has three layouts. Tree shows the sessions, their workspaces and their
+The terminal navigator has four layouts. Tree shows the sessions, their workspaces and their
 panes. Flat shows one row for each pane, with its session and workspace. Cards
 shows two rows for each pane: the name and the command, then the session, the
-workspace and the folder. `v` changes the layout. Your client keeps the last
+workspace and the folder.
+
+Grid shows pane previews side by side. From the default tree, press `v` three times.
+Use the arrow keys to select a pane. Press Enter or click the pane to go there.
+Each tile shows the workspace number. The grid shows more rows as you move.
+Visible previews in this session update when the panes produce output.
+Other sessions show the latest capture. Privacy mode hides previews.
+Type a search to return to the results list.
+
+`v` changes the layout. Your client keeps the last
 layout until it closes. `[panes] navigator_layout` sets the first layout. See
 [CONFIGURATION.md](CONFIGURATION.md).
 
@@ -3980,6 +3999,7 @@ Or press <kbd>U</kbd> in window mode, or pick "Keybind preset" in the command pa
 | `tuios` | <kbd>Ctrl</kbd>+<kbd>B</kbd> | The TUIOS keys. This is the default |
 | `tmux` | <kbd>Ctrl</kbd>+<kbd>B</kbd> | tmux 3.8's keys after the leader |
 | `screen` | <kbd>Ctrl</kbd>+<kbd>A</kbd> | GNU screen's keys after the leader |
+| `i3` | `ctrl+b` | Use Super in terminal mode for i3 and sway shortcuts. |
 | `zellij` | <kbd>Ctrl</kbd>+<kbd>G</kbd> | zellij's unlock-first keys. After the leader, <kbd>p</kbd> opens the window menu, <kbd>t</kbd> the workspace menu, <kbd>s</kbd> copy mode and <kbd>o</kbd> go-to on the sessions. The next key runs one action. It turns on [lock mode](#lock-mode) |
 
 - A preset changes the leader, the keys after the leader and the terminal-mode keys. Window mode, the rail, copy mode and the agents view keep the TUIOS keys.

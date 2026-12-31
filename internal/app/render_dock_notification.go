@@ -208,6 +208,9 @@ func (m *OS) renderNotificationBlock(renderWidth, avail int) (notifBlock, bool) 
 	if !ok {
 		return notifBlock{}, false
 	}
+	if t := s.msg.Target; t != nil && s.msg.AgentState != "" && m.panePrivateOn(t.Host, t.WindowID) {
+		s.msg.Message = privateLabel
+	}
 
 	ground := m.surfaceUIPtr(surfaceDock)
 	bg := ground.Canvas

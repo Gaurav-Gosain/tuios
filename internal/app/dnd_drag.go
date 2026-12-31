@@ -13,6 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/shquote"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"tuios.dev/vt"
@@ -789,7 +790,13 @@ func dndURIPaths(list string) ([]string, bool) {
 	if len(lines) == 0 {
 		return nil, false
 	}
-	return parseDroppedPaths(strings.Join(lines, "\n"))
+	var words []string
+	for _, line := range lines {
+		for word := range strings.FieldsSeq(line) {
+			words = append(words, shquote.Quote(word))
+		}
+	}
+	return parseDroppedPaths(strings.Join(words, "\n"))
 }
 
 func dndLabelText(s string, n int) string {

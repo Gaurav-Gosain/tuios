@@ -169,3 +169,20 @@ func TestInboxDismissFailuresOnlyShowWhenTheyMatter(t *testing.T) {
 		})
 	}
 }
+
+func TestInboxSnapshotClearsResolvedConfigNotice(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	captureHost(t, m)
+	it := item("3", session.AttentionErrored, "", "", "Run tuios config apply", 3)
+	it.Name = "config.toml change waits"
+	m.applyInboxEvents(opened(it))
+	m.ShowNotification("Ready", "info", m.Settings.NotificationDuration)
+	m.applyInboxSnapshot(InboxSnapshotMsg{Items: []session.AttentionItem{it}})
+	if len(m.Notifications) != 2 {
+		t.Fatalf("the pending warning or the other notice disappeared: %v", m.Notifications)
+	}
+	m.applyInboxSnapshot(InboxSnapshotMsg{})
+	if len(m.Notifications) != 1 || m.Notifications[0].Message != "Ready" {
+		t.Fatalf("after applying the host, want only the other notice: %v", m.Notifications)
+	}
+}

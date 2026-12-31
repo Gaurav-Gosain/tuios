@@ -4,12 +4,14 @@ package session
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,6 +24,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
 func connOfPID(d *Daemon, pid int) *connState {
@@ -42,9 +45,25 @@ func sleepInPane(t *testing.T, d *Daemon, session, window string) int {
 	return pid
 }
 
+func paneTestSleeper(t *testing.T) string {
+	t.Helper()
+	if runtime.GOOS != "darwin" {
+		return "/bin/sleep 300"
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(t.TempDir(), fakeCallerName)
+	if err := os.Symlink(exe, name); err != nil {
+		t.Fatal(err)
+	}
+	return shellQuote(name)
+}
+
 func detachedProcess(t *testing.T, env ...string) int {
 	t.Helper()
-	cmd := exec.Command("/bin/sh", "-c", `/bin/sh -c 'echo $$; exec >/dev/null 2>&1 </dev/null; sleep 300 & wait' &`)
+	cmd := exec.Command("/bin/sh", "-c", "exec env GOMAXPROCS=2 TUIOS_TEST_SLEEP=1 "+paneTestSleeper(t)+" >/dev/null 2>&1 </dev/null & echo $!")
 	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, env...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	out, err := cmd.Output()
@@ -56,6 +75,7 @@ func detachedProcess(t *testing.T, env ...string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
+	awaitExec(t, pid)
 	return pid
 }
 
@@ -214,12 +234,15 @@ func TestOnlyThePanesOwnTerminalNeedsNoToken(t *testing.T) {
 			pane = pty
 		}
 		out := filepath.Join(t.TempDir(), "answer")
-		cmd := exec.Command(os.Args[0], "-test.run", "^TestOnlyThePanesOwnTerminalNeedsNoToken$")
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run", "^TestOnlyThePanesOwnTerminalNeedsNoToken$")
 		cmd.Env = append(os.Environ(), outEnv+"="+out, envvars.PaneTTY+"="+pane.(*xpty.UnixPty).SlaveName())
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
 		if err := pty.Start(cmd); err != nil {
 			t.Fatal(err)
 		}
+		go func() { _, _ = io.Copy(io.Discard, pty) }()
 		if err := cmd.Wait(); err != nil {
 			t.Fatal(err)
 		}
@@ -520,8 +543,9 @@ func TestEveryClaimOfAPaneIsProvedOrGivesNothing(t *testing.T) {
 	ids := map[string]string{"missing": "-", "empty": "", "right": a1, "wrong": "no-such-pane", "another pane": a2, "a closed pane": gone}
 	tokens := map[string]string{"missing": "-", "empty": "", "right": token(a1), "wrong": strings.Repeat("0", len(token(a1))), "another pane": token(a2), "a closed pane": token(gone)}
 	type mix struct{ id, window, token string }
+	sleeper := paneTestSleeper(t)
 	var mixes []mix
-	script := ""
+	script := "set -e\n"
 	for id := range ids {
 		for window := range ids {
 			for tok := range tokens {
@@ -532,12 +556,16 @@ func TestEveryClaimOfAPaneIsProvedOrGivesNothing(t *testing.T) {
 						line += " " + name + "='" + value + "'"
 					}
 				}
-				script += line + " /bin/sleep 300 >/dev/null 2>&1 </dev/null & echo $! >>\"$1.tmp\"\n"
+				n := strconv.Itoa(len(mixes))
+				script += line + " GOMAXPROCS=2 TUIOS_TEST_SLEEP=1 " + sleeper + " >/dev/null 2>&1 </dev/null & echo $! > \"$1." + n + "\"\n"
+				if len(mixes)%2 == 0 {
+					script += "wait\n"
+				}
 			}
 		}
 	}
 	file := filepath.Join(t.TempDir(), "claims.sh")
-	if err := os.WriteFile(file, []byte(script+"mv \"$1.tmp\" \"$1\"\nwait\n"), 0o600); err != nil {
+	if err := os.WriteFile(file, []byte(script+"wait\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	proves := func(m mix) (window string, claims bool) {
@@ -621,22 +649,8 @@ func TestEveryClaimOfAPaneIsProvedOrGivesNothing(t *testing.T) {
 	} {
 		out := filepath.Join(t.TempDir(), "pids")
 		tc.run(out)
-		pids := strings.Fields(waitHelper(t, out))
-		if len(pids) != len(mixes) {
-			t.Fatalf("setup: %s: %d processes for %d mixes", kind, len(pids), len(mixes))
-		}
-		t.Cleanup(func() {
-			for _, p := range pids {
-				if pid, err := strconv.Atoi(p); err == nil {
-					_ = syscall.Kill(pid, syscall.SIGKILL)
-				}
-			}
-		})
 		for i, m := range mixes {
-			pid, err := strconv.Atoi(pids[i])
-			if err != nil {
-				t.Fatal(err)
-			}
+			pid := readSleeperPID(t, out+"."+strconv.Itoa(i+1))
 			awaitExec(t, pid)
 			cs, want := connOfPID(d, pid), tc.want(m)
 			if got := d.peerPane(cs); got.kind != want.kind || got.window != want.window {
@@ -648,21 +662,34 @@ func TestEveryClaimOfAPaneIsProvedOrGivesNothing(t *testing.T) {
 			if human := d.mayActAsHuman(cs); human && want.kind != callerPerson {
 				t.Errorf("ASSERTION: %s, pane id %s, window id %s, token %s: it acts as the person", kind, m.id, m.window, m.token)
 			}
+			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
 	}
 }
 
-func awaitExec(t *testing.T, pid int) {
+func readSleeperPID(t *testing.T, file string) int {
 	t.Helper()
-	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
-		out, _ := exec.Command("ps", "-o", "comm=", "-p", strconv.Itoa(pid)).Output()
-		if strings.HasSuffix(strings.TrimSpace(string(out)), "sleep") {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("setup: process %d is %q", pid, out)
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		b, err := os.ReadFile(file)
+		if err == nil && strings.HasSuffix(string(b), "\n") {
+			pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+			if err == nil && pid > 1 {
+				return pid
+			}
 		}
 	}
+	t.Fatal("The helper did not report a process ID.")
+	return 0
+}
+
+func awaitExec(t *testing.T, pid int) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if v, ok := procinfo.EnvVar(pid, "TUIOS_TEST_SLEEP"); ok && v == "1" {
+			return
+		}
+	}
+	t.Fatalf("Cannot read the environment marker from process %d.", pid)
 }
 
 // TestATokenFromBeforeARestartProvesItsPane: tmux in a pane lives longer than

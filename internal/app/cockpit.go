@@ -207,6 +207,7 @@ type cockpitState struct {
 	farCards                     []session.TaskRow
 	farCardsGen                  uint64
 	cardsGen                     uint64
+	holds                        []session.HoldRow
 	noBoard                      bool
 	boardErr                     string
 	boardFolded, boardOpened     map[string]bool

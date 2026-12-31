@@ -6093,7 +6093,52 @@ Attach to that machine to use them.
 [agents.checkpoints]
 enabled = true   # set false to take no checkpoints
 keep = 50        # checkpoints per pane, 1 to 1000
+closed_days = 30
+closed_limit = 2000
 ```
+
+**Closed panes.** An open pane keeps its numbered Git refs.
+When the pane closes, tuios moves its checkpoints under `refs/tuios/archive/`.
+Each parent of an archive commit is an original checkpoint commit.
+Tuios checks the archive after saves and closures.
+It removes up to 128 expired checkpoints at a time.
+Checkpoints expire after 30 days in the archive.
+If the repository has more than 2000 archived checkpoints, tuios removes the oldest first after seven days.
+A shorter `closed_days` takes effect first.
+Zero selects the default for either setting.
+The daemon log shows how many checkpoints tuios removes.
+
+**Automatic migration.** After a new turn checkpoint, tuios checks numbered refs from earlier versions or interrupted sessions.
+It moves up to 128 checkpoints per pass.
+It skips a pane if this daemon owns it or if any checkpoint in its group is at most 14 days old.
+The retention period starts when tuios moves the checkpoint.
+
+An older daemon that shares the repository loses sight of its checkpoints after more than 14 days without a checkpoint in that pane.
+A newer daemon can still list and restore archived checkpoints until they expire.
+If the older daemon starts again at checkpoint 1, newer versions show the new save under the next available number.
+
+**Move checkpoints now.** Run a preview in the repository with the local daemon running.
+
+```bash
+tuios checkpoint migrate --dry-run
+```
+
+The preview counts checkpoints and panes. It changes no refs.
+The command skips panes that this daemon owns. It includes recent checkpoints from other panes.
+Older daemons cannot read the archive.
+Stop other daemons that use the repository before you apply the move.
+
+```bash
+tuios checkpoint migrate --apply
+```
+
+Use `--repo PATH` to select another repository for either command.
+
+**Recovery.** Run `git log --no-walk --format='%H %B' --glob='refs/tuios/archive/*'` to find a pane and checkpoint number.
+The first entry after the header corresponds to parent 1.
+For example, run `git show 'refs/tuios/archive/a^1'` to inspect the first checkpoint in archive `a`.
+To keep a checkpoint beyond the limits, create a branch at its commit before it expires.
+Use `git branch saved-checkpoint 'refs/tuios/archive/a^1'` for this example.
 
 **Grants.** From a pane, `list-checkpoints` and `checkpoint-diff` need
 `read`. `restore-checkpoint` needs `write`. A pane can restore only a pane

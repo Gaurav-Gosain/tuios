@@ -37,8 +37,13 @@ func rises() s.Attr {
 	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Y(12)), s.Exit(s.Opacity(0), s.Y(6)))
 }
 
+func dimBehind(motion ui.Animation) s.Attr {
+	clear := s.Of(s.Background(s.Transparent), s.Opacity(1))
+	return s.Of(ui.Animate(&ui.Transition{Animation: motion, Colors: true}), s.Enter(clear), s.Exit(clear))
+}
+
 func grows() s.Attr {
-	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Scale(0.98)), s.Exit(s.Opacity(0), s.Scale(0.98)))
+	return s.Of(ui.Animate(overMove), s.Enter(s.Scale(0.98)), s.Exit(s.Scale(0.98)))
 }
 
 func (a *App) comesFrom(size ui.Size) s.Attr {
@@ -47,7 +52,7 @@ func (a *App) comesFrom(size ui.Size) s.Attr {
 		shift := func(v float32) float32 { return min(12, max(-12, v*0.06)) }
 		dx, dy = shift(at.X-size.Width/2), shift(at.Y-size.Height/2)
 	}
-	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Scale(0.98), s.X(dx), s.Y(dy)), s.Exit(s.Opacity(0), s.Scale(0.98)))
+	return s.Of(ui.Animate(overMove), s.Enter(s.Scale(0.98), s.X(dx), s.Y(dy)), s.Exit(s.Scale(0.98)))
 }
 
 func flows() s.Attr { return flowsBy(rowMove) }
@@ -258,6 +263,52 @@ func list[T, K comparable](rows *ui.Memo[[]T], key func(T) K, row func(k K, now 
 			return flows()
 		})).Children(func() {
 			row(k, now.Peek, func(show func(T)) { ui.DynamicOn(now.Get, show) })
+		})
+	})
+}
+
+func transientScroll(el ui.Element, horizontal bool) *ui.ScrollState {
+	sc := ui.NewScrollState()
+	trackTransient(el, sc, horizontal)
+	return sc
+}
+
+func trackTransient(el ui.Element, sc *ui.ScrollState, horizontal bool) {
+	el.TrackScroll(sc).Scrollbars(false)
+	position := sc.Y
+	if horizontal {
+		position = sc.X
+	}
+	visible := ui.NewAnimated(0, quick)
+	ui.Watch(position, func(now, prev float32) {
+		if now == prev {
+			return
+		}
+		visible.Jump(1)
+		ui.OnCleanup(ui.Current().After(350*time.Millisecond, func() { visible.Set(0) }))
+	})
+	ui.Watch(visible.Get, func(alpha, prev float32) {
+		if alpha == 0 || prev == 0 {
+			el.Scrollbars(alpha > 0)
+		}
+		el.ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6, Thumb: tone.Text3.Alpha(0.65 * alpha), Flush: true})
+	})
+}
+
+func (a *App) pageEdges(el ui.Element, sc *ui.ScrollState) {
+	type edge struct {
+		top, bottom bool
+		ink         s.Color
+	}
+	ui.Watch(func() edge { return edge{sc.Y() > 1, sc.MaxY()-sc.Y() > 1, a.pageTone()} }, func(now, _ edge) {
+		el.DrawOver(func(p *ui.Painter, box ui.Rect) {
+			h := min(float32(12), box.H/4)
+			if now.top {
+				p.FillGradient(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: h}, ui.LinearGradient{From: now.ink, To: now.ink.Alpha(0), Angle: 180}, 0)
+			}
+			if now.bottom {
+				p.FillGradient(ui.Rect{X: box.X, Y: box.Y + box.H - h, W: box.W, H: h}, ui.LinearGradient{From: now.ink.Alpha(0), To: now.ink, Angle: 180}, 0)
+			}
 		})
 	})
 }

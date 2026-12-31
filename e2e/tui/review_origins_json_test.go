@@ -170,6 +170,20 @@ func TestReviewOriginsReachTheCLI(t *testing.T) {
 			t.Errorf("ASSERTION: no hunk header of the text review ends with %q\n%s", w.who, text)
 		}
 	}
+	if out, err := tuiosCLIIn(t, base, repo, "new", "reader", "--detach"); err != nil {
+		t.Fatalf("new reader: %v: %s", err, out)
+	}
+	cli("kill-session", "agent")
+	waitUntil(t, "the closed pane's checkpoints move to the archive", uiTimeout, func() (bool, string) {
+		refs := testutil.Git(t, repo, "for-each-ref", "--format=%(refname)", "refs/tuios/checkpoints/")
+		return refs == "", refs
+	})
+	archived := cli("review", "-s", "reader", "--origins")
+	for _, who := range []string{"agent · turn 1", "agent · turn 2", "you · not in a turn"} {
+		if !strings.Contains(archived, who) {
+			t.Errorf("the archived review lost %q:\n%s", who, archived)
+		}
+	}
 	art := artifactDir(t)
 	for name, body := range map[string]string{"review-origins.json": raw, "review-origins.txt": text} {
 		if err := os.WriteFile(filepath.Join(art, name), []byte(body), 0o644); err != nil {

@@ -154,6 +154,9 @@ func (m *OS) settingsOverlay(cats []settingsCategory, controls map[int]settingsC
 			cfg.EmptyMsg = "Type to search every tab"
 		}
 		cfg.EmptyHint = overlay.Hint{Key: "esc", Label: "clear search"}
+		if len(hits) == 0 {
+			cfg.Hints = []overlay.Hint{cfg.EmptyHint}
+		}
 	}
 	return cfg
 }

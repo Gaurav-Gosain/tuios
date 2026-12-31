@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -72,6 +73,7 @@ type transferOptions struct {
 	Conflict          string
 	Each              string
 	Place             string
+	Mkdir             bool
 	Label             string
 	Private           bool
 	NoPerms           bool
@@ -81,6 +83,8 @@ type transferOptions struct {
 	Pane, PaneSession string
 	PaneRoot          string
 	Link              *transferLink
+	Hold              string
+	SrcHold           string
 }
 
 type transferJob struct {
@@ -209,7 +213,10 @@ func (m *transferManager) failRevoked() {
 }
 
 func (m *transferManager) end(j *transferJob, host string) fileEnd {
-	e := fileEnd{d: m.d, host: host, wire: &j.wire, ack: j.ack}
+	e := fileEnd{d: m.d, host: host, wire: &j.wire, ack: j.ack, hold: j.opts.Hold}
+	if host != j.dst.Host {
+		e.hold = j.opts.SrcHold
+	}
 	if host == "" {
 		e.gate = j.gate()
 		e.acc = access{cs: e.gate, pane: j.opts.PaneRoot}
@@ -600,6 +607,9 @@ func (m *transferManager) attempt(ctx context.Context, j *transferJob) error {
 	if err != nil {
 		return classify(err)
 	}
+	if err := m.checkMoveHolds(ctx, j, src, dst, target); err != nil {
+		return err
+	}
 	if j.opts.Private || j.opts.NoPerms {
 		info.perm = 0
 	}
@@ -634,12 +644,12 @@ func (m *transferManager) resolveTarget(ctx context.Context, j *transferJob, dst
 			return "", err
 		}
 		switch {
-		case st.exists && st.isDir:
+		case st.exists && st.isDir || !st.exists && place == "into" && j.opts.Mkdir:
 			target = joinRemote(target, transferName(j.src.Path))
 		case place == "into" && !st.exists:
-			return "", permanent(ErrVerbNoFile, "the folder "+j.dst.String()+" does not exist")
+			return "", permanent(ErrVerbNoFile, missingCopyFolder(j.dst.String()))
 		case place == "into":
-			return "", permanent(ErrVerbInvalidParams, j.dst.String()+" is not a folder")
+			return "", permanent(ErrVerbInvalidParams, echoName(j.dst.String())+" is not a folder. Choose a folder for the copy.")
 		}
 	}
 	if j.src.Host == j.dst.Host {
@@ -719,7 +729,7 @@ func (m *transferManager) attemptFile(ctx context.Context, j *transferJob, src, 
 						return err
 					}
 					if err := src.remove(ctx, j.src.Path, false); err != nil {
-						return classify(err)
+						return sourceKept(err)
 					}
 				}
 				return nil
@@ -747,11 +757,26 @@ func (m *transferManager) attemptFile(ctx context.Context, j *transferJob, src, 
 			return permanent(ErrVerbFileExists, j.dst.Host+":"+target+" already exists")
 		}
 	}
+	if j.opts.Mkdir && !existing.exists {
+		dir := path.Dir(target)
+		if dst.local() {
+			dir = filepath.Dir(target)
+		}
+		if err := dst.mkdir(ctx, dir); err != nil {
+			return classify(err)
+		}
+	}
 	got, skipped, sum, err := m.copyFile(ctx, j, src, dst, fileCopy{
 		rel: name, from: j.src.Path, to: target, size: info.size, conflict: action,
 		perm: info.perm, mtime: info.mtime, srcMTime: info.mtime,
 	})
 	if err != nil {
+		if !existing.exists && !dst.local() && !j.opts.Mkdir && j.opts.Place != "into" {
+			dir := path.Dir(target)
+			if st, check := dst.stat(ctx, dir); check == nil && !st.exists {
+				return permanent(ErrVerbNoFile, missingCopyFolder(Endpoint{Host: j.dst.Host, Path: dir}.String()))
+			}
+		}
 		return classify(err)
 	}
 	if skipped {
@@ -772,10 +797,36 @@ func (m *transferManager) attemptFile(ctx context.Context, j *transferJob, src, 
 			return err
 		}
 		if err := src.remove(ctx, j.src.Path, false); err != nil {
-			return classify(err)
+			return sourceKept(err)
 		}
 	}
 	return nil
+}
+
+func (m *transferManager) checkMoveHolds(ctx context.Context, j *transferJob, src, dst fileEnd, target string) error {
+	if !j.opts.Move {
+		return nil
+	}
+	from, err := src.holdOn(ctx, j.src.Path)
+	if err != nil {
+		return classify(err)
+	}
+	to, err := dst.holdOn(ctx, target)
+	if err != nil {
+		return classify(err)
+	}
+	if verr := cmp.Or(twoHolds(from, to, j.src.Host != j.dst.Host), from.refused(), to.refused()); verr != nil {
+		return permanent(verr.Code, verr.Message)
+	}
+	return nil
+}
+
+func sourceKept(err error) error {
+	err = classify(err)
+	if te, ok := errors.AsType[*transferError](err); ok && (te.code == ErrVerbHeld || te.code == ErrVerbStaleHold) {
+		te.msg += " The copy is done, but tuios stopped before it removed all of the source."
+	}
+	return err
 }
 
 func (m *transferManager) checkMoveApart(ctx context.Context, j *transferJob, src fileEnd, target string, sameBytes bool) error {
@@ -1034,7 +1085,7 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 		}
 		left, err := removeMoved(ctx, src, j.src.Path, carried)
 		if err != nil {
-			return classify(err)
+			return sourceKept(err)
 		}
 		if left || len(carried) < len(entries) {
 			j.set(func(j *transferJob) {
@@ -1852,11 +1903,14 @@ func (d *Daemon) verbTransferStart(cs *connState, params json.RawMessage) (any, 
 		Conflict   string   `json:"conflict"`
 		Each       string   `json:"each"`
 		Place      string   `json:"place"`
+		Mkdir      bool     `json:"mkdir"`
 		Perms      *bool    `json:"perms"`
 		Times      *bool    `json:"times"`
 		Compress   *bool    `json:"compress"`
 		RateLimit  int64    `json:"rate_limit"`
 		KeepSuffix *bool    `json:"keep_from"`
+		Hold       string   `json:"hold"`
+		SrcHold    string   `json:"src_hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -1895,7 +1949,7 @@ func (d *Daemon) verbTransferStart(cs *connState, params json.RawMessage) (any, 
 		return nil, invalidParam("dst", "the copy would land on the file it copies")
 	}
 	o := transferOptions{
-		Move: p.Move, Conflict: p.Conflict, Each: p.Each, Place: p.Place, RateLimit: p.RateLimit,
+		Move: p.Move, Conflict: p.Conflict, Each: p.Each, Place: p.Place, Mkdir: p.Mkdir, RateLimit: p.RateLimit, Hold: p.Hold, SrcHold: p.SrcHold,
 		NoPerms: p.Perms != nil && !*p.Perms, NoTimes: p.Times != nil && !*p.Times, NoCompress: p.Compress != nil && !*p.Compress,
 	}
 	if p.Src.Host != p.Dst.Host && (p.KeepSuffix == nil || *p.KeepSuffix) {

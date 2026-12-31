@@ -306,7 +306,7 @@ func sidebarSectionOfKind(kind sidebarRowKind) sidebarSection {
 		return sidebarSectionTerminals
 	case sidebarRowProject, sidebarRowProjectPane:
 		return sidebarSectionProjects
-	case sidebarRowAgent, sidebarRowAgentFilter, sidebarRowAgentSort, sidebarRowAgentMail, sidebarRowAgentFold, sidebarRowSubagentToggle, sidebarRowAgentKin:
+	case sidebarRowHostAgent, sidebarRowAgent, sidebarRowAgentFilter, sidebarRowAgentSort, sidebarRowAgentMail, sidebarRowAgentFold, sidebarRowSubagentToggle, sidebarRowAgentKin:
 		return sidebarSectionAgents
 	case sidebarRowFileUp, sidebarRowFileBack, sidebarRowFileEntry, sidebarRowFileCd, sidebarRowFileClose:
 		return sidebarSectionFiles
@@ -368,6 +368,9 @@ func (m *OS) SidebarActivateCursor() bool {
 		m.SidebarNewSessionHere()
 	case sidebarRowNewWindow:
 		m.SidebarNewWindow(row.SessionID)
+		return true
+	case sidebarRowHostAgent:
+		m.openRailAgent(row.SessionID, row.WindowID)
 		return true
 	case sidebarRowHostSession:
 		m.openRemoteSession(row.SessionID, row.WindowID)

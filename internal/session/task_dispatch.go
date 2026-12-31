@@ -454,7 +454,10 @@ func usageLimited(w WindowState) bool {
 		return false
 	}
 	msg := strings.ToLower(w.AgentMessage)
-	return strings.Contains(msg, "usage limit") || strings.Contains(msg, "rate limit")
+	return strings.Contains(msg, "usage limit") || strings.Contains(msg, "rate limit") ||
+		w.AgentHarness == "claude-code" && (strings.Contains(msg, "hit your session limit") ||
+			strings.Contains(msg, "hit your weekly limit") || strings.Contains(msg, "hit your opus limit") ||
+			strings.Contains(msg, "out of extra usage"))
 }
 
 func (d *Daemon) blockErrored(sess *Session, window, last string) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -25,7 +26,7 @@ func newCheckpointCommand() *cobra.Command {
 		Short: "List, read and restore the checkpoints of an agent's turns",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newCheckpointListCommand(), newCheckpointDiffCommand(), newCheckpointRestoreCommand())
+	cmd.AddCommand(newCheckpointListCommand(), newCheckpointDiffCommand(), newCheckpointRestoreCommand(), newCheckpointMigrateCommand())
 	return cmd
 }
 
@@ -112,10 +113,20 @@ func newCheckpointListCommand() *cobra.Command {
 				Window      string                `json:"window"`
 				Worktree    string                `json:"worktree"`
 				Enabled     bool                  `json:"enabled"`
+				Keep        int                   `json:"keep"`
+				ClosedDays  int                   `json:"closed_days"`
+				ClosedLimit int                   `json:"closed_limit"`
 				Checkpoints []worktree.Checkpoint `json:"checkpoints"`
 			}
 			if err := jsonx.Unmarshal(raw, &res); err != nil {
 				return errfmt.Errorf("failed to parse response: %w", err)
+			}
+			if res.ClosedDays > 0 {
+				fmt.Fprintf(os.Stdout, "Each pane keeps %d %s. After panes close, the repository keeps their checkpoints for %d %s.", res.Keep, plural.Word(res.Keep, "checkpoint", "checkpoints"), res.ClosedDays, plural.Word(res.ClosedDays, "day", "days"))
+				if res.ClosedDays > 7 {
+					fmt.Fprintf(os.Stdout, " After 7 days, it keeps the newest %d.", res.ClosedLimit)
+				}
+				fmt.Fprintln(os.Stdout)
 			}
 			return printCheckpointList(os.Stdout, res.Session, res.Window, res.Worktree, on, res.Enabled, res.Checkpoints)
 		},
@@ -268,5 +279,79 @@ func newCheckpointRestoreCommand() *cobra.Command {
 	}
 	f.add(cmd)
 	cmd.Flags().BoolVar(&force, "force", false, "Restore while the agent is working or waiting on a prompt")
+	return cmd
+}
+
+func checkpointOwners() (map[string]bool, error) {
+	conn := &listConn{dial: dialVerb}
+	defer conn.Close()
+	names, err := listSessionNames(conn)
+	if err != nil {
+		return nil, err
+	}
+	live := map[string]bool{}
+	for _, name := range names {
+		raw, err := conn.CallWithTimeout("list-windows", map[string]any{"session": name, "rail": true}, listCallTimeout)
+		if err != nil {
+			return nil, err
+		}
+		var list struct {
+			Windows []struct {
+				ID string `json:"window_id"`
+			} `json:"windows"`
+		}
+		if err := jsonx.Unmarshal(raw, &list); err != nil {
+			return nil, err
+		}
+		for _, w := range list.Windows {
+			live[w.ID] = true
+		}
+	}
+	return live, nil
+}
+
+func newCheckpointMigrateCommand() *cobra.Command {
+	var repo string
+	var apply bool
+	cmd := &cobra.Command{
+		Use:   "migrate",
+		Short: "Preview or archive checkpoints from panes outside this daemon",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			dir, err := filepath.Abs(repo)
+			if err != nil {
+				return err
+			}
+			root, err := worktree.Root(dir)
+			if err != nil {
+				return err
+			}
+			live, err := checkpointOwners()
+			if err != nil {
+				return errfmt.Errorf("cannot check open panes. Check the local daemon and try again: %w", err)
+			}
+			plan, err := worktree.PlanCheckpointMigration(cmd.Context(), root, live)
+			if err != nil {
+				return err
+			}
+			n, groups := plan.Counts()
+			fmt.Fprintf(cmd.OutOrStdout(), "Preview for %s\nThe archive would receive %d %s from %d %s.\n", plainLine(root), n, plural.Word(n, "checkpoint", "checkpoints"), groups, plural.Word(groups, "pane", "panes"))
+			if n == 0 {
+				return nil
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), "The move includes recent checkpoints. Older daemons cannot read the archive.")
+			if !apply {
+				fmt.Fprintln(cmd.OutOrStdout(), "No refs changed. Stop other daemons that use this repository before you run the command with --apply.")
+				return nil
+			}
+			moved, err := plan.Apply(cmd.Context())
+			fmt.Fprintf(cmd.OutOrStdout(), "Moved %d %s.\n", moved, plural.Word(moved, "checkpoint", "checkpoints"))
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&repo, "repo", ".", "Repository to check")
+	cmd.Flags().Bool("dry-run", false, "Show the number of checkpoints to move (default)")
+	cmd.Flags().BoolVar(&apply, "apply", false, "Move the checkpoints after the preview")
+	cmd.MarkFlagsMutuallyExclusive("dry-run", "apply")
 	return cmd
 }

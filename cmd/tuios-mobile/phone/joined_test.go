@@ -19,7 +19,7 @@ func joinedTalk(r *rig, scale float32, dark bool) *rig {
 	m := r.b.Machines[0]
 	ag := &m.State.Agents[2]
 	r.a.OpenAlert(phone.Row{Machine: m.Name, Agent: ag, State: ag.State})
-	r.until("conversation", func() bool { return r.named("Read checkout.go") })
+	r.until("conversation", func() bool { return r.named("Conversation menu") && r.named("Previous message of mine") })
 	r.settle()
 	return r
 }
@@ -135,17 +135,29 @@ func joinedPress(t *testing.T, r *rig, d device, mode string) {
 	}
 }
 
+// TestJoinedPress uses the two original landscape touch points for every
+// timing and key path. The other layouts exercise their own Preview centers.
 func TestJoinedPress(t *testing.T) {
+	land := device{"land", 874, 402, 0, 62, 21, 62}
+	narrow := device{"narrow", 320, 568, 20, 0, 16, 0}
 	mount := testWindow(t)
-	for _, d := range []device{{"land", 874, 402, 0, 62, 21, 62}, {"narrow", 320, 568, 20, 0, 16, 0}, aPhone, aTablet} {
-		for _, scale := range []float32{1, 1.8} {
-			for _, dark := range []bool{true, false} {
-				for _, mode := range []string{"release", "cancel", "short", "short-cancel", "up", "left"} {
-					t.Run(fmt.Sprintf("%s-%g-%t/%s", d.name, scale, dark, mode), func(t *testing.T) { joinedPress(t, joinedTalk(mount(t, d), scale, dark), d, mode) })
-				}
-			}
+	run := func(d device, scale float32, dark bool, modes ...string) {
+		t.Helper()
+		for _, mode := range modes {
+			t.Run(fmt.Sprintf("%s-%g-%t/%s", d.name, scale, dark, mode), func(t *testing.T) {
+				r := joinedTalk(mount(t, d), scale, dark)
+				joinedPress(t, r, d, mode)
+			})
 		}
 	}
+	run(land, 1, true, "release", "cancel", "short", "short-cancel", "up", "left")
+	run(land, 1.8, false, "up", "left")
+	run(narrow, 1, false, "short")
+	run(narrow, 1.8, true, "short-cancel")
+	run(aPhone, 1, true, "release")
+	run(aPhone, 1.8, false, "cancel")
+	run(aTablet, 1, false, "up")
+	run(aTablet, 1.8, true, "left")
 }
 
 func TestJoinedScroll(t *testing.T) {

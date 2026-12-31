@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -65,4 +66,19 @@ func TestViewsPreserveSharedPalette(t *testing.T) {
 		m.noteDialog()
 		m.renderQuitMenu()
 	})
+}
+
+func TestEmptyThemeSearchShowsRecovery(t *testing.T) {
+	m := newNarrowOS(t, 120, 40)
+	m.OpenThemePicker()
+	m.themeList.Query.Set("zzqqzz")
+	panel, _, _ := m.renderLivePicker(m.themePickerPanel())
+	text := kitPlain(m, "themepicker", panel)
+	if !strings.Contains(text, "clear the search") || strings.Contains(text, "apply") {
+		t.Errorf("empty search should offer to clear the filter: %s", text)
+	}
+	m.themeList.Query.Set("")
+	if m.livePickerOverlay(m.themePickerPanel()).Count == 0 {
+		t.Fatal("clearing the filter did not restore the themes")
+	}
 }

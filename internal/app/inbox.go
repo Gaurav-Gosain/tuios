@@ -104,6 +104,7 @@ type InboxSnapshotMsg struct {
 	// older than the board, and BoardErr why it refused to list them
 	// otherwise; either way the attention list goes on without the board.
 	Cards    []session.TaskRow
+	Holds    []session.HoldRow
 	NoBoard  bool
 	BoardErr string
 }
@@ -278,6 +279,10 @@ func inboxWatchOnce(ctx context.Context, dial inboxDial, out chan<- tea.Msg) (bo
 	if err != nil {
 		return false, err
 	}
+	holds, ok := inboxListHolds(client)
+	if ok {
+		types = append(types, session.EventHoldChanged)
+	}
 	if !noBoard && boardErr == "" {
 		types = append(types, session.EventTaskClaimed, session.EventTaskFinished, session.EventTaskChanged,
 			session.EventSessionCreated, session.EventSessionClosed)
@@ -294,7 +299,7 @@ func inboxWatchOnce(ctx context.Context, dial inboxDial, out chan<- tea.Msg) (bo
 	}, 5*time.Second); err != nil {
 		return false, err
 	}
-	if !inboxSend(ctx, out, InboxSnapshotMsg{Items: listing.Items, Cards: cards, NoBoard: noBoard, BoardErr: boardErr}) {
+	if !inboxSend(ctx, out, InboxSnapshotMsg{Items: listing.Items, Cards: cards, Holds: holds, NoBoard: noBoard, BoardErr: boardErr}) {
 		return true, ctx.Err()
 	}
 
@@ -324,7 +329,8 @@ func inboxWatchOnce(ctx context.Context, dial inboxDial, out chan<- tea.Msg) (bo
 				return
 			}
 			var ev struct {
-				Type string `json:"type"`
+				Type string           `json:"type"`
+				Hold *session.HoldRow `json:"hold"`
 				InboxEvent
 			}
 			if jsonx.Unmarshal(line, &ev) != nil {
@@ -334,7 +340,7 @@ func inboxWatchOnce(ctx context.Context, dial inboxDial, out chan<- tea.Msg) (bo
 			case ev.Type == session.EventGap:
 				put(read{gap: true})
 				return
-			case ev.Type == session.EventSessionCreated, ev.Type == session.EventSessionClosed:
+			case ev.Type == session.EventSessionCreated, ev.Type == session.EventSessionClosed, holdOnThing(ev.Hold):
 				if !put(read{relist: true}) {
 					return
 				}
@@ -417,7 +423,8 @@ func inboxRelistCards(ctx context.Context, dial inboxDial, out chan<- tea.Msg) e
 	if noBoard || boardErr != "" {
 		return errInboxGap
 	}
-	if !inboxSend(ctx, out, inboxCardsMsg{InboxSnapshotMsg{Cards: cards}}) {
+	holds, _ := inboxListHolds(client)
+	if !inboxSend(ctx, out, inboxCardsMsg{InboxSnapshotMsg{Cards: cards, Holds: holds}}) {
 		return ctx.Err()
 	}
 	return nil
@@ -514,6 +521,7 @@ func (m *OS) applyInboxSnapshot(msg InboxSnapshotMsg) {
 		}
 	}
 	st.Items = append(st.Items[:0], open...)
+	m.clearClosedInboxAlerts()
 	st.life.Snoozed = append(st.life.Snoozed[:0], snoozed...)
 	session.SortAttention(st.Items)
 	st.Live = true
@@ -993,6 +1001,9 @@ func (m *OS) inboxAlertText(items []session.AttentionItem) string {
 				text += agentAlertSep() + note
 			}
 			return text
+		}
+		if m.panePrivateOn(it.Host, it.Window) {
+			return privateLabel + ". Check the inbox."
 		}
 		text := m.inboxWhere(it) + ": " + inboxWho(it) + " " + inboxKindWords(it)
 		if note := printableTitle(it.Summary); note != "" {

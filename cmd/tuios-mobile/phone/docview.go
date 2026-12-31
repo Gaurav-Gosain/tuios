@@ -9,7 +9,6 @@ import (
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
-	"github.com/Gaurav-Gosain/mygo/v2/ui/markdown"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/page"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/webpreview"
@@ -22,7 +21,7 @@ var errNoPicture = errors.New("no picture")
 func (a *App) docFace(machine, file string, d *page.Doc) {
 	c := ui.Current()
 	ui.DynamicOn(textSize(font.Body), func(size float32) {
-		page.View(d, &page.Options{
+		el := page.View(d, &page.Options{
 			Size: size,
 			Look: page.Look{Text: tone.Text, Muted: tone.Text2, Link: tone.Accent, Line: tone.Line2, Fill: tone.Fill, Ground: tone.Ground, Mark: s.LightDark(s.Hex("#fff0a3"), s.Hex("#5a4a00")), Font: UIFont, CodeFont: MonoFont},
 			Open: func(to string) { a.openFrom(c, machine, file, to) },
@@ -32,30 +31,19 @@ func (a *App) docFace(machine, file string, d *page.Doc) {
 				ui.Icon(icon(name)).Style(s.Size(s.Px(size)), s.TextColor(c), s.NoShrink(true))
 			},
 		})
+		transientScroll(el, false)
 	})
 }
 
 func (a *App) codeCard(language, code string) {
-	fence := "~~~"
-	for strings.Contains(code, fence) {
-		fence += "~"
-	}
-	ui.DynamicOn(textSize(font.Body), func(size float32) {
-		markdown.View(fence+language+"\n"+code+"\n"+fence, &markdown.Options{
-			Theme:          &markdown.Theme{CodeFont: MonoFont, FontSize: size},
-			ShareSelection: true,
-			CodeBlock: func(b *markdown.CodeBlockView) {
-				row(s.Align(s.Start), s.Radius(14), s.Background(tone.Fill), s.Overflow(s.Clip)).Children(func() {
-					column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(48), s.PaddingTop(8), s.Justify(s.Center)).Children(func() { b.Body() })
-					tap("Copy the code", func() {
-						if a.Hooks.Copy != nil {
-							a.Hooks.Copy(code)
-						}
-						a.say("Copied the code.", nil)
-					}).Style(s.Size(s.Px(48)), s.Align(s.Center), s.Justify(s.Center), s.Radius(14)).Children(func() { Icon("copy", 18, tone.Text2) })
-				})
-			},
-		})
+	row(s.Align(s.Start), s.Radius(14), s.Background(tone.Fill), s.Overflow(s.Clip)).Children(func() {
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(48), s.PaddingTop(8), s.Justify(s.Center)).Children(func() { coloredCode(language, code) })
+		tap("Copy the code", func() {
+			if a.Hooks.Copy != nil {
+				a.Hooks.Copy(code)
+			}
+			a.say("Copied the code.", nil)
+		}).Style(s.Size(s.Px(48)), s.Align(s.Center), s.Justify(s.Center), s.Radius(14)).Children(func() { Icon("copy", 18, tone.Text2) })
 	})
 }
 

@@ -43,6 +43,9 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 	if inherited == nil || inherited.QueueClients == nil || logWins {
 		d.queueDedup.restore(s.clients)
 	}
+	if damaged && inherited == nil && hadThings(path) {
+		d.holds.holdAllThings()
+	}
 	handOver := encodeLogRow(nil, &logRow{Op: rowHandOver})
 	names, unstamped := d.savedSessions()
 	older := inherited == nil && (d.olderRan || len(unstamped) > 0)
@@ -83,6 +86,7 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		d.stash.adoptFiles()
 	}
 	d.log.open(path, good, d.messageRows)
+	d.sweepThings()
 	if older && d.log.writtenBy(time.Now().Add(saveReplyWait)) {
 		for _, sess := range d.manager.AllSessions() {
 			sess.mustSave.Add(1)
@@ -95,6 +99,11 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 	if damaged && inherited == nil {
 		d.attention.noteDamagedMessages()
 	}
+}
+
+func hadThings(path string) bool {
+	data, err := os.ReadFile(path)
+	return err != nil || bytes.Contains(data, []byte(`"things":`))
 }
 
 func markHandedOver(path string, good int64, row []byte) error {
@@ -179,6 +188,7 @@ func (d *Daemon) dropInherited() {
 		}
 		delete(d.holds.holds, name)
 	}
+	d.holds.things.list = nil
 	d.holds.mu.Unlock()
 	q := &d.queue
 	q.mu.Lock()

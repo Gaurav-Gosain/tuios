@@ -43,6 +43,7 @@ func TestDockShowsOnlyTheLiveAttachReconnect(t *testing.T) {
 	for _, name := range []string{federation.LocalHostName, "build", "tuios://build", "other"} {
 		m.FederationHosts = append(m.FederationHosts, FederationHost{Name: name, Status: string(federation.StatusReconnecting)})
 	}
+	m.FederationHosts = append(m.FederationHosts, FederationHost{Name: "steady", Status: string(federation.StatusUp)})
 	check := func(stage string, want bool) {
 		t.Helper()
 		row := dockRow(t, m)
@@ -62,8 +63,10 @@ func TestDockShowsOnlyTheLiveAttachReconnect(t *testing.T) {
 	m.FederationHosts = nil
 	check("no host watch", true)
 	m.FederationHosts = hosts
-	m.AttachedHost = "other"
+	m.AttachedHost = "steady"
 	check("another host", false)
+	m.AttachedHost = "other"
+	check("another host that reconnects", true)
 	m.AttachedHost = ""
 	since = time.Time{}
 	check("recovered with stale host list", false)

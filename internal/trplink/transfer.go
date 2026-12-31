@@ -759,14 +759,31 @@ func TargetPath(path, name, dir string) (string, error) {
 	if path == "" {
 		return filepath.Join(dir, name), nil
 	}
+	needsDir := os.IsPathSeparator(path[len(path)-1])
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(dir, path)
 	}
-	if info, err := os.Stat(path); err == nil && info.IsDir() {
+	info, err := os.Stat(path)
+	if err == nil && info.IsDir() {
 		return filepath.Join(path, name), nil
 	}
-	if info, err := os.Stat(filepath.Dir(path)); err != nil || !info.IsDir() {
-		return "", errfmt.Errorf("the folder %s does not exist", filepath.Dir(path))
+	if needsDir {
+		return "", targetFolderError(path, err)
+	}
+	parent := filepath.Dir(path)
+	if info, err := os.Stat(parent); err != nil || !info.IsDir() {
+		return "", targetFolderError(parent, err)
 	}
 	return path, nil
+}
+
+func targetFolderError(path string, err error) error {
+	switch {
+	case err == nil:
+		return errfmt.Errorf("%s is a file. Choose a folder for the copy", path)
+	case errors.Is(err, fs.ErrNotExist):
+		return errfmt.Errorf("the folder %s does not exist. Create it before you copy the file", path)
+	default:
+		return errfmt.Errorf("cannot open the folder %s. Check the path and permissions: %w", path, err)
+	}
 }

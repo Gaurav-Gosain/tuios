@@ -3,6 +3,8 @@ package phone
 import (
 	"bytes"
 	"errors"
+	"image"
+	"image/jpeg"
 	"mime"
 	"net/http"
 	"path"
@@ -11,6 +13,7 @@ import (
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"golang.org/x/image/draw"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/page"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -197,11 +200,29 @@ func (v *bigState) again() {
 	v.load()
 }
 
+func pictureBitmap(data []byte, side int) (*ui.Bitmap, error) {
+	if !bytes.HasPrefix(data, []byte{0xff, 0xd8}) || bytes.Contains(data, []byte("Exif\x00\x00")) {
+		return ui.DecodeBitmapScaled(data, side)
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(data))
+	longest := max(cfg.Width, cfg.Height)
+	if err != nil || longest <= side {
+		return ui.DecodeBitmapScaled(data, side)
+	}
+	src, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	dst := image.NewRGBA(image.Rect(0, 0, max(1, cfg.Width*side/longest), max(1, cfg.Height*side/longest)))
+	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	return ui.NewBitmap(dst), nil
+}
+
 func bigOf(data []byte) (page.Picture, error) {
 	if bytes.HasPrefix(data, []byte("GIF8")) {
 		return page.Decode(data)
 	}
-	bm, err := ui.DecodeBitmapScaled(data, bigSide)
+	bm, err := pictureBitmap(data, bigSide)
 	if err != nil {
 		return page.Decode(data)
 	}
@@ -286,7 +307,7 @@ func (v *bigState) view() {
 		}
 	})
 	ui.Box().Style(all, s.Background(tone.Ground), s.Opacity(func() float32 {
-		return max(0, min(1, v.grown.Get()*1.6)*(1-0.8*min(1, max(0, v.pull.Get())/max(1, win.Get().Height*0.6))))
+		return 1 - 0.8*min(1, max(0, v.pull.Get())/max(1, win.Get().Height*0.6))
 	}))
 	high, low := ui.NewSignal(float32(0)), ui.NewSignal(float32(0))
 	v.stage = ui.Box().Style(s.Position(s.Absolute), s.Left(func() float32 { return safe.Get().Left }), s.Right(func() float32 { return safe.Get().Right }), s.Top(high.Get), s.Bottom(low.Get))

@@ -118,7 +118,14 @@ func (p *msPainter) head() {
 	p.c.text(x, y, ex-2, bold("Add a machine", pal.Fg))
 	y += 2
 	at := p.s.at()
+	gap := 6
+	if p.w < 77 {
+		gap = 1
+	}
 	for i, n := range msStepNames {
+		if p.w < 57 && i == 2 {
+			n = "Set up"
+		}
 		num, ink := ckSeg{t: " " + strconv.Itoa(i+1) + " ", fg: pal.FgMute, bg: pal.Card}, pal.FgMute
 		switch {
 		case i < at:
@@ -127,7 +134,9 @@ func (p *msPainter) head() {
 			num, ink = ckSeg{t: num.t, fg: pal.PillFg, bg: pal.Accent, attrs: ckBold}, pal.Fg
 		}
 		x = p.put(p.c.text(x, y, 0, num), y, ink, i == at, " "+n)
-		if i < 4 {
+		if gap == 1 {
+			x++
+		} else if i < len(msStepNames)-1 {
 			x = p.put(x+2, y, p.l.edge, false, hzGlyph()+hzGlyph()) + 2
 		}
 	}
@@ -222,9 +231,18 @@ func (p *msPainter) pickView() {
 	switch pk.tab {
 	case msTabAddress:
 		name := cmpOr(strings.TrimSpace(pk.name.String()), msNameOf(strings.TrimSpace(pk.addr.String())))
+		step := 3
+		backHint := "optional. tuios tries the tailnet name, then the host name"
+		if p.w < len(backHint)+2 {
+			backHint = "optional. tuios tries the tailnet and host names"
+		}
+		if p.bottom-p.y < 9 {
+			step = 2
+			p.y--
+		}
 		p.field(p.y, "Address", &pk.addr, "user@host, or a name in your ssh config", pk.field == 0)
-		p.field(p.y+3, "Name", &pk.name, cmpOr(name, "the name here"), pk.field == 1)
-		p.field(p.y+6, "This machine's address for it", &pk.back, "optional. tuios tries the tailnet name, then the host name", pk.field == 2)
+		p.field(p.y+step, "Name", &pk.name, cmpOr(name, "the name here"), pk.field == 1)
+		p.field(p.y+2*step, "This machine's address for it", &pk.back, backHint, pk.field == 2)
 		p.wrap(p.x, p.y+9, "Next, tuios tests the connection. It installs nothing without asking.", pal.FgDim, false)
 		p.keys([][2]string{{"enter", "test and add"}, {"tab", "next field"}}, "Cancel", strings.TrimSpace("Test "+name))
 	case msTabSSH:

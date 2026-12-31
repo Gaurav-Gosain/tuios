@@ -27,6 +27,7 @@ This document provides a complete reference for TUIOS command-line interface.
     - [tuios hosts test](#tuios-hosts-test)
     - [tuios server](#tuios-server)
     - [tuios connect](#tuios-connect)
+    - [tuios relay](#tuios-relay)
     - [tuios cp](#tuios-cp)
     - [tuios transfers](#tuios-transfers)
   - [Scripting Examples](#scripting-examples)
@@ -66,6 +67,8 @@ TUIOS uses a modern command-line interface built with Cobra and Fang, providing:
 ```bash
 brew install tuios
 ```
+
+On macOS, see [how to upgrade or remove tuios](../README.md#upgrade-or-remove-tuios-on-macos).
 
 The ghostty build (the [libghostty-vt emulator](ghostty-vt.md)) is a separate cask for Linux. It installs a binary with the same name as the `tuios` formula. Uninstall the formula first.
 
@@ -190,6 +193,9 @@ it if it is gone. `startup.window` also focuses one pane in it. See
 [SESSIONS.md](SESSIONS.md#start-session-and-start-pane).
 
 **Flags:**
+
+In a terminal, tuios suggests `--help` for unknown commands, unknown flags and missing or invalid flag values.
+Redirected errors omit the hint.
 
 `tuios --help` is the authoritative list. These are the flags it shows today:
 
@@ -923,6 +929,7 @@ landing train owns.
 
 **Usage:**
 ```bash
+tuios hold run THING... --reason TEXT [--on HOST] [--here] [--wait DURATION] [--ttl DURATION] -- COMMAND
 tuios hold take NAME --reason TEXT [--ttl DURATION] [--json]
 tuios hold release NAME [--force] [--json]
 tuios hold check NAME [--json]
@@ -932,6 +939,9 @@ tuios hold ls [--json]
 **Flags:**
 - `--reason <text>`: For `take`: what the hold is for, at most 200 characters. Required
 - `--ttl <duration>`: For `take`: end the hold on its own after this long, such as `4h`. Required outside a pane. At most `168h`
+- `--on <host>`: For `run`: the linked machine that has the thing. COMMAND runs there
+- `--here`: For `run`: with `--on`, run COMMAND on this machine
+- `--wait <duration>`: For `run`: wait this long for another holder. The default is `10m`. `0` does not wait
 - `--force`: For `release`: release the hold when another holder has it. Needs the admin grant
 - `--json`: Output as JSON
 
@@ -939,6 +949,28 @@ A hold ends when its holder releases it, when its `--ttl` ends, or when the
 holder pane closes. Every caller outside a pane counts as one holder, so a hold
 taken in one shell is released in another. A live upgrade, a restart and a crash
 of the daemon keep the holds.
+
+`tuios hold run` holds one real thing while COMMAND changes it. THING is
+`checkout:PATH`, `file:PATH` or `phone:SERIAL`. A hold on a checkout covers
+all files in it. When another agent has the thing, the command waits in line.
+The hold ends with COMMAND, and the exit status is that of COMMAND. When
+COMMAND did not run, the exit status is `75`.
+
+For `run`, `--ttl` is from `10s` to `5m`, and the default is `2m`. tuios renews
+the hold while COMMAND runs. When the machines cannot reach each other for that
+long, the hold ends. COMMAND continues, and tuios tells you on stderr.
+
+`tuios cp` does not write into a held checkout, unless it runs under the hold.
+`tuios cp --move` does not take a file out of one either. It cannot move a file
+from one hold to another.
+Editors and git do not look at holds. `tuios hold ls` shows the holds of the
+machine it runs on.
+
+```bash
+tuios hold run checkout:. --reason 'rebase on main' -- git rebase main
+tuios hold run --on build checkout:~/dev/app --reason tests -- make test
+tuios hold run --on build --here checkout:~/dev/app --reason 'new icon' -- tuios cp icon.png build:~/dev/app/
+```
 
 `tuios hold check NAME` exits `0` when no one holds NAME. When it is held, it
 fails with the code `held` and says who holds it, why and for how long. A take
@@ -1750,8 +1782,9 @@ When the app is installed, each new daemon starts through it. Set
 
 Install the daemon as a service of your user: a systemd user unit on Linux, a
 launchd agent on macOS, a Task Scheduler task on Windows. The service starts
-the daemon at boot (Linux, with linger on) or at login, and again after a
-crash. See [Running the Daemon as a Service](SESSIONS.md#running-the-daemon-as-a-service).
+the daemon at boot (Linux, with linger on) or at login.
+On macOS, launchd restarts the daemon after a crash only when it runs the daemon directly.
+An agent that opens TUIOS Daemon.app does not monitor the daemon. See [Running the Daemon as a Service](SESSIONS.md#running-the-daemon-as-a-service).
 
 **Usage:**
 ```bash
@@ -2926,7 +2959,7 @@ It needs the same grant as `file`.
 | `command-finished` | A shell that marks its commands with OSC 133 finished one. With `--window`, that pane's next command, or with `--command-seq N` the first once the pane has finished more than N (already true if it happened before the wait). Without a window, any pane in the session. Prints the exit code |
 | `hold-released` | No one holds the hold named after the condition: `tuios wait-for hold-released NAME`. It matches at once when the hold is free. See [`tuios hold`](#tuios-hold) |
 | `pid` | The process named after the condition exited: `tuios wait-for pid PID`. It matches at once when no process has the pid. Any process you can see counts, not only a child of your shell. Linux, macOS, the BSDs and Windows tell tuios when the process exits. Other platforms check once a second |
-| `file` | The file named after the condition exists: `tuios wait-for file PATH`. With `--pattern`, a line of it matches, the line it ends in so far included. A relative path is from the current folder. The folder of the file may not exist yet. From a pane it needs the `files` grant |
+| `file` | The file named after the condition exists: `tuios wait-for file PATH`. With `--pattern`, a line of it matches, the line it ends in so far included. A relative path is from the current folder. The folder of the file may not exist yet. From a pane it needs the `files` grant and a file in the folder of the pane. The `admin` grant reaches every file |
 
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
@@ -3864,6 +3897,8 @@ file. The index, `HEAD`, the branch and the stash do not change. See
 tuios checkpoint list [-s <session>] [-w <window>] [--json]
 tuios checkpoint diff [N] [-s <session>] [-w <window>] [--stat] [--path <path>]... [--context <n>] [--json]
 tuios checkpoint restore N [-s <session>] [-w <window>] [--force] [--json]
+tuios checkpoint migrate [--repo <path>] [--dry-run]
+tuios checkpoint migrate [--repo <path>] --apply
 ```
 
 **Flags:**
@@ -3875,12 +3910,24 @@ tuios checkpoint restore N [-s <session>] [-w <window>] [--force] [--json]
 - `--force` (`restore`): Restore while the agent is working or waiting on a prompt
 - `--json`: Output the verb result as JSON
 
-`checkpoint list` prints one row per checkpoint: its number, the turn, the
+`checkpoint list` shows the limits for open and closed panes.
+It prints one row per checkpoint with its number, the turn, the
 agent state, the time, the commit and the label. `checkpoint diff N` shows
 what turn N changed, against the checkpoint before it. Without N it shows the
 newest. `checkpoint restore N` saves the work tree as a safety checkpoint, then
 puts the files back as checkpoint N holds them. It prints the number of the
 safety checkpoint. Restore that number to undo the restore.
+
+`checkpoint migrate` previews a move to the archive in the current repository.
+Use `--repo` to select another repository.
+The local daemon must be running. The command skips panes that it owns.
+Automatic migration waits until the newest checkpoint in a group is older than 14 days.
+The bulk command includes recent checkpoints.
+Older daemons cannot see archived checkpoints. Newer daemons can list and restore them.
+Run `tuios checkpoint migrate --dry-run` first.
+Stop other daemons that use the repository.
+Run `tuios checkpoint migrate --apply` to move all the groups in batches.
+See [Turn checkpoints](AGENT_STATE.md#turn-checkpoints) for retention and recovery.
 
 ### `tuios ship`
 
@@ -6220,6 +6267,7 @@ the keys.
 
 | Command | What it does |
 |---------|--------------|
+| `tuios doctor install` | Shows the running binary and checks PATH, update ownership and the daemon version. On macOS it also checks quarantine, Rosetta, checksum tools and the launch agent. |
 | `tuios doctor shell` | Per pane: whether its shell marks its commands with OSC 133, which `tuios run`, `wait-for command-finished` and `capture-pane --last-command` need. It says when tuios sets up the marks for the shell new panes run (bash 4.4 or newer and zsh, with `[shell] integration` on), and that fish 4 and nushell send them themselves. With the integration off, or when a pane has no marks, it prints the lines that turn the marks on for that shell. A pane that marks its prompts and ran a command without marking it is flagged as prompt marks only, and one that has not run a command yet is said to mark its prompts (`-s`, `--json`, with `integration`, `set_up_by_tuios`, `command_mark_seen` and `prompt_marks_only`) |
 | `tuios doctor agents` | Per harness: on PATH or not, integration installed and current or not, what it reports, the recognised harnesses with no integration and why, the running agent panes whose integration is missing or out of date with the command that fixes each, and the harness manifests loaded from the user manifest directory, which of them replace a bundled one, and the files there that failed to load (`--json`) |
 | `tuios doctor keep-awake` | Whether this machine has the program the daemon holds it awake with (`systemd-inhibit` that logind answers, `caffeinate`, or `SetThreadExecutionState`), and, when a daemon runs, `keep_awake` in `[daemon]`, the hold and the working agents |
@@ -7280,6 +7328,32 @@ the TRP server of the host over the SSH host link, keeps it, and connects.
 `tuios connect tuios://NODE/SESSION` connects by the node id of a server
 that the client reached before. See [TRP.md](TRP.md).
 
+### `tuios relay`
+
+Run a TRP relay (experimental). A relay passes TRP packets between a client
+and a server that the client cannot reach directly. See
+[TRP.md](TRP.md#relays).
+
+**Usage:**
+```bash
+tuios relay --listen ADDR [--url URL] [--allow-nodes FILE]
+tuios relay id
+```
+
+**Flags:**
+- `--listen <addr>`: Address to listen on, such as `:443`. Without it, the command does not start. `systemd` takes the socket of a systemd socket unit
+- `--url <url>`: Public URL of the relay. The default is `https://HOST:PORT/tuios/relay` from `--listen`
+- `--allow-nodes <file>`: File of the node ids of your machines, one on each line. Without it, no machine can use the relay
+- `--cert <file>`, `--key <file>`: TLS certificate and key. Without them, the relay makes a key in the state folder and prints its pin
+- `--behind-proxy`: Serve plain HTTP for a reverse proxy that ends TLS. Give `--url` with it. The relay then listens on this machine only
+- `--proxy-from <network>`: Networks that the proxy connects from, such as `172.18.0.0/16`. The default is this machine only
+- `--stun <addr>`: UDP address of the STUN server, such as `:3478`. Without it, the relay answers no STUN requests
+- `--log-addresses`: Write the IP addresses of the machines to the log
+- `--stats-every <duration>`: Write the counters to the log at this interval when they change. `0` turns it off. The default is `1m`
+
+The relay writes the counters to the log when it stops. `tuios relay id` prints
+the node ids of this machine for the `--allow-nodes` file.
+
 ### `tuios cp`
 
 Copy files and folders between this machine and the hosts in `tuios hosts`.
@@ -7407,6 +7481,7 @@ as `500K` or `5M`. `K`, `M` and `G` are 1024, 1024² and 1024³.
 | `--conflict POLICY` | What to do with a file that is there and differs: `ask`, `skip`, `replace` or `keep-both` |
 | `-n`, `--no-clobber` | The same as `--conflict skip` |
 | `-f`, `--force` | The same as `--conflict replace` |
+| `--mkdir` | Create the missing folders of the destination. End the path with `/` to name a folder |
 | `-b`, `--keep-both` | The same as `--conflict keep-both` |
 | `--no-perms` | Do not copy permission bits |
 | `--no-times` | Do not copy modification times |
@@ -8344,7 +8419,7 @@ By default, web sessions connect to the TUIOS daemon for persistent sessions wit
 **Installation:**
 ```bash
 # Homebrew
-brew install tuios-web
+brew install --cask gaurav-gosain/tap/tuios-web
 
 # AUR
 yay -S tuios-web-bin
@@ -9144,31 +9219,38 @@ tuios completion [shell]
 
 **Examples:**
 
-**Bash:**
-```bash
-# Generate and install completion
-tuios completion bash > /etc/bash_completion.d/tuios
+**Bash**
 
-# Or for user-specific completion
-tuios completion bash > ~/.local/share/bash-completion/completions/tuios
-source ~/.bashrc
+Install bash-completion first.
+
+```bash
+mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+tuios completion bash > "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/tuios"
 ```
 
-**Zsh:**
-```bash
-# Generate and install completion
-tuios completion zsh > "${fpath[1]}/_tuios"
+**Zsh**
 
-# Or add to your .zshrc
-echo "autoload -U compinit; compinit" >> ~/.zshrc
+```zsh
+mkdir -p ~/.zsh/completions
 tuios completion zsh > ~/.zsh/completions/_tuios
 ```
 
-**Fish:**
-```bash
-# Generate and install completion
-tuios completion fish > ~/.config/fish/completions/tuios.fish
+Add `fpath=(~/.zsh/completions $fpath)` to `~/.zshrc` before `compinit`.
+If you do not use `compinit` yet, add these lines after the `fpath` line.
+
+```zsh
+autoload -U compinit
+compinit
 ```
+
+**Fish**
+
+```fish
+mkdir -p "$__fish_config_dir/completions"
+tuios completion fish > "$__fish_config_dir/completions/tuios.fish"
+```
+
+Start a new shell to use the completions.
 
 **PowerShell:**
 ```bash
@@ -9435,16 +9517,7 @@ tuios --show-keys
 
 ### Shell Completions
 
-```bash
-# Install bash completion
-tuios completion bash | sudo tee /etc/bash_completion.d/tuios
-
-# Install zsh completion
-tuios completion zsh > "${fpath[1]}/_tuios"
-
-# Install fish completion
-tuios completion fish > ~/.config/fish/completions/tuios.fish
-```
+See [the instructions for your shell](#tuios-completion).
 
 ---
 

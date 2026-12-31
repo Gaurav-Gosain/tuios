@@ -486,7 +486,7 @@ func onlySelfWrites(before, after map[string][sha256.Size]byte, seen uint64) (bo
 	}
 	newest := seen
 	for p, sum := range after {
-		seq := selfWriteAfter(sum, seen)
+		seq := selfWriteAfter(p, sum, seen)
 		newest = max(newest, seq)
 		if old, ok := before[p]; ok && old == sum {
 			continue

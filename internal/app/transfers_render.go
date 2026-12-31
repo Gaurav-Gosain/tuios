@@ -178,9 +178,9 @@ func (m *OS) transfersEmptyText() string {
 		return "This daemon cannot copy files to a host. Restart it with a newer tuios."
 	}
 	if key := m.railSendKey(); key != "" {
-		return "No copies. Press " + key + " on a file in the rail to send it to a host."
+		return "No copies. Press " + key + " on a file in the rail to send it."
 	}
-	return "No copies. Open the menu of a file in the rail to send it to a host."
+	return "No copies. Use the file menu in the rail to send one."
 }
 
 func (m *OS) transfersHints() []overlay.Hint {
@@ -206,7 +206,9 @@ func (m *OS) transfersHints() []overlay.Hint {
 			add(config.ActionTransfersCancel, "cancel")
 		}
 	}
-	add(config.ActionTransfersClear, "clear ended")
+	if len(m.transfers.rows) > 0 {
+		add(config.ActionTransfersClear, "clear ended")
+	}
 	add(config.ActionTransfersClose, "close")
 	return out
 }

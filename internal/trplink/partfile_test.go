@@ -156,3 +156,22 @@ func TestReceiveFileResumesFromItsOwnPart(t *testing.T) {
 		t.Fatalf("the part file stayed after the transfer: %v", err)
 	}
 }
+
+func TestTargetPathRequiresFolderForTrailingSlash(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "keep"), []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"keep/", "missing/", "missing/file", filepath.Join(dir, "missing") + "/"} {
+		got, err := TargetPath(path, "src", dir)
+		if err == nil || got != "" {
+			t.Errorf("TargetPath(%q) = %q, %v, want a folder error", path, got, err)
+		}
+	}
+	for path, want := range map[string]string{"keep": "keep", "new": "new", "./": "src", "": "src"} {
+		got, err := TargetPath(path, "src", dir)
+		if err != nil || got != filepath.Join(dir, want) {
+			t.Errorf("TargetPath(%q) = %q, %v, want %q", path, got, err, want)
+		}
+	}
+}

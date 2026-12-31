@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -594,6 +595,11 @@ func TestTiledPanesMoveOneWay(t *testing.T) {
 		t.Helper()
 		mark := fileSize(t, trace)
 		act()
+		waitUntil(t, name+": the end of the slide", uiTimeout, func() (bool, string) {
+			frames := readTraceFrames(t, trace, mark, first)
+			moved := slices.ContainsFunc(frames, func(f traceFrame) bool { return f.anims > 0 })
+			return moved && frames[len(frames)-1].anims == 0, fmt.Sprintf("%d frames, a pane moved: %v", len(frames), moved)
+		})
 		if err := term.WaitStable(uiTimeout); err != nil {
 			t.Fatalf("%s: screen never settled: %v", name, err)
 		}

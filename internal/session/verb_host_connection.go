@@ -45,7 +45,7 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 
 	ctx, cancel := context.WithTimeout(d.ctx, federationVerbBudget)
 	defer cancel()
-	open := federation.StreamOpen{Human: d.mayActAsHuman(cs) && !d.rig, HalfClose: p.HalfClose, Attach: p.Attach && !p.HalfClose}
+	open := federation.StreamOpen{Command: !p.Attach && !p.HalfClose, Human: d.mayActAsHuman(cs) && !d.rig, HalfClose: p.HalfClose, Attach: p.Attach && !p.HalfClose}
 	if !open.Human {
 		if open.Pane, open.PaneAgent = d.statedPane(cs); open.Pane != "" {
 			open.Key = d.linkKeyFor(p.Host)
@@ -85,7 +85,12 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 			relay = d.hostRelays.add(p.Host, cs.conn)
 			defer d.hostRelays.end(relay)
 		}
-		d.relayHostConnection(cs, br, conn, relay, func() { d.agentNote(cs, p.SSHAuthSock, hostKey) })
+		d.relayHostConnection(cs, br, conn, relay, func() {
+			if attach {
+				d.federation.CheckInput(p.Host)
+			}
+			d.agentNote(cs, p.SSHAuthSock, hostKey)
+		})
 		LogBasic("Client %s left host %s", cs.clientID, p.Host)
 	}
 	return map[string]any{
@@ -99,6 +104,9 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 func hostConnectionError(host string, err error) *verbError {
 	if refused, ok := errors.AsType[*federation.RefusedError](err); ok {
 		return verbErrParam(ErrVerbHostRefused, refused.Error(), "host", "The host is up. Close a connection to it, then try again.")
+	}
+	if down, ok := errors.AsType[*federation.UnreachableError](err); ok && down.Status == federation.StatusReconnecting {
+		return newVerbError(ErrVerbHostUnreachable, "The link to "+host+" is down. Try again after it reconnects.")
 	}
 	if down, ok := errors.AsType[*federation.UnreachableError](err); ok && down.Status == federation.StatusNoDaemon {
 		return verbErrParamCmd(ErrVerbHostUnreachable, "The tuios daemon on "+host+" is not running.", "host",

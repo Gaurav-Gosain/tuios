@@ -70,16 +70,23 @@ func (a *App) loadAttached(r Route, x *attached, u Unsent) {
 }
 
 func (a *App) setAttached(r Route, pics []picture, list []sentFile, comments []replyComment) {
+	a.attachTo(r, a.attachmentRecipient(r), pics, list, comments)
+}
+
+func (a *App) attachmentRecipient(r Route) recipient {
+	if x := a.attachedAt(r); x.id != "" {
+		return x.target
+	}
+	if to, ok := a.draftTo[a.draft(talkDraft+r.key())]; ok {
+		return to
+	}
+	return a.shownRecipient(a.talkOf(r))
+}
+
+func (a *App) attachTo(r Route, to recipient, pics []picture, list []sentFile, comments []replyComment) {
 	x := a.attachedAt(r)
 	if x.busy != "" {
 		return
-	}
-	to := x.target
-	if x.id == "" {
-		var ok bool
-		if to, ok = a.draftTo[a.draft(talkDraft+r.key())]; !ok {
-			to = a.shownRecipient(a.talkOf(r))
-		}
 	}
 	u := Unsent{ID: x.id, Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: to.agent.Harness, Talk: to.agent.AgentSessionID, Files: list, Comments: comments, State: sendDraft}
 	for _, p := range pics {
@@ -141,6 +148,7 @@ func (a *App) addWaits(r Route, x *attached) {
 
 func (a *App) plusOf(r Route) plusBox {
 	x := a.attachedAt(r)
+	to := a.attachmentRecipient(r)
 	return plusBox{
 		pics:  func() []picture { return x.pics },
 		files: func() []sentFile { return x.files },
@@ -153,7 +161,7 @@ func (a *App) plusOf(r Route) plusBox {
 		end: func(pics []picture, list []sentFile, note string) {
 			a.change(func() { x.busy, x.note = "", note })
 			if len(pics) != len(x.pics) || len(list) != len(x.files) {
-				a.setAttached(r, pics, list, x.comments)
+				a.attachTo(a.routeNow(r), to, pics, list, x.comments)
 			}
 			a.addWaits(r, x)
 		},
@@ -171,6 +179,7 @@ func (a *App) speakTo(r Route) {
 	}
 	a.change(func() { x.asksVoice, x.busy, x.note = false, "Listening", "" })
 	draft := a.draft(talkDraft + r.key())
+	to := a.shownRecipient(a.talkOf(r))
 	a.dictate(func(words string) {
 		a.change(func() {
 			x.busy = ""
@@ -181,6 +190,9 @@ func (a *App) speakTo(r Route) {
 			text := draft.Peek()
 			if text != "" && !strings.HasSuffix(text, " ") && !strings.HasSuffix(text, "\n") {
 				text += " "
+			}
+			if _, ok := a.draftTo[draft]; !ok {
+				a.draftTo[draft] = to
 			}
 			draft.Set(text + words)
 			a.keepDrafts()

@@ -320,8 +320,7 @@ func (a *App) fileStep(st *reviewState, by int) {
 }
 
 func (a *App) changedFile(st *reviewState, wide bool) {
-	showAll := ui.NewSignal(ui.Current().Preferences().ReduceMotion)
-	ui.AfterFrame(func() { showAll.Set(true) })
+	showAll := entryReady()
 	ui.DynamicOn(func() string { a.on(); return st.cur }, func(name string) {
 		if name == "" {
 			return
@@ -332,7 +331,7 @@ func (a *App) changedFile(st *reviewState, wide bool) {
 		rows := ui.NewMemoFunc(func() []reviewRow {
 			a.on()
 			lines := a.fileRows(st, name)
-			if !restoring && !showAll.Get() && len(lines) > firstReviewRows {
+			if !restoring && !showAll() && len(lines) > firstReviewRows {
 				return lines[:firstReviewRows]
 			}
 			return lines
@@ -364,7 +363,9 @@ func (a *App) changedFile(st *reviewState, wide bool) {
 					ui.Box().Style(s.Height(32))
 				}
 			}).EstimatedRowHeight(fontCode.Line + 2).Overscan(0)
-			list.Style(s.Grow(1), s.Basis(0), s.MinHeight(0)).TrackScroll(v.place)
+			list.Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
+			trackTransient(list.Element, v.place, false)
+			a.pageEdges(list.Element, v.place)
 		})
 		a.linePicker(st, name, rows.Get, pick, list)
 		ui.Watch(func() reviewRowKey {
@@ -897,6 +898,13 @@ func (a *App) noteEditor(st *reviewState, id string) {
 			words := strings.TrimSpace(d.Get())
 			return words != "" && words != n.Text
 		}
+		single := func() bool {
+			a.on()
+			have := a.notes[reviewKey(st.r)]
+			return len(have.Notes) == 1 && have.Notes[0].ID == id && have.Notes[0].Editing && have.Sending == "" && a.scale() <= 1.1 && a.width() >= 380
+		}
+		compact := s.When(single, s.PaddingX(10))
+		empty := func() bool { n := size(); return n == 0 || n > review.TextMax }
 		button(func() string {
 			if changed() {
 				return "Discard"
@@ -909,7 +917,14 @@ func (a *App) noteEditor(st *reviewState, id string) {
 				return
 			}
 			st.writes.Set(false)
+		}).Style(compact)
+		button("Save note", lookMain, save).Style(compact).KeepFocus().Disabled(empty)
+		ui.Show(single, func() {
+			button("Send note", lookPlain, func() {
+				if ui.Untrack(single) && a.saveNote(st, id) {
+					a.sendNotes(st)
+				}
+			}).Style(s.PaddingX(10)).KeepFocus().Disabled(empty)
 		})
-		button("Save note", lookMain, save).KeepFocus().Disabled(func() bool { n := size(); return n == 0 || n > review.TextMax })
 	})
 }

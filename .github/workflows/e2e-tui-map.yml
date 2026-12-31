@@ -56,7 +56,8 @@ jobs:
           out=$RUNNER_TEMP/coverage
           mkdir -p "$out"
           packages=github.com/Gaurav-Gosain/tuios/...,tuios.dev/...
-          GOFLAGS="$(scripts/goflags.sh)" go build -tags coverflush -cover -coverpkg="$packages" -o "$out/tuios" ./cmd/tuios
+          go run ./scripts/deferoverlay
+          GOFLAGS="$(scripts/goflags.sh)" go build -overlay=.dev/overlay/overlay.json -tags coverflush -cover -coverpkg="$packages" -o "$out/tuios" ./cmd/tuios
           cd e2e/tui
           go test -c -cover -coverpkg="$packages" -o "$out/e2e.test" .
           mkdir -p "$RUNNER_TEMP/listing"

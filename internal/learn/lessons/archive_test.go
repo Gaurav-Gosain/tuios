@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
@@ -40,4 +41,21 @@ func TestArchiveMatchesFiles(t *testing.T) {
 			t.Errorf("%s differs from its copy in the archive; run go generate ./internal/learn/lessons", name)
 		}
 	}
+}
+
+func TestBasicsWarnsBeforeClosing(t *testing.T) {
+	f, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range f.Find("basics").Steps {
+		if step.ID == "close" {
+			note := step.For(SurfaceTerminal).Note
+			if !strings.Contains(note, "border") || !strings.Contains(note, "without asking") {
+				t.Errorf("the close step must identify the window and warn about immediate closure: %q", note)
+			}
+			return
+		}
+	}
+	t.Fatal("missing close step")
 }

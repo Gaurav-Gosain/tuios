@@ -369,16 +369,16 @@ const touchKey = 28
 // TestTheKeysOfAnAgent: the first keys are those of a shell, so that no key
 // moves. Stop is there only while the agent works, and it sends Escape.
 func TestTheKeysOfAnAgent(t *testing.T) {
-	first := []string{"Esc", "Tab", "Ctrl", "Left", "Up", "Down", "Right"}
+	first := []string{"Esc", "Ctrl", "Up", "Next key page"}
 	for _, c := range []struct {
 		name, window string
 		works        bool
-		then         []string
+		mode         bool
 	}{
-		{"a shell", "w2", false, []string{"Alt"}},
-		{"an agent that waits", "w1", false, []string{"Mode", "Alt"}},
-		{"an agent that works", "w1", true, []string{"Stop", "Mode", "Alt"}},
-		{"an agent that works, on a small phone", "w1", true, []string{"Stop", "Mode", "Alt"}},
+		{"a shell", "w2", false, false},
+		{"an agent that waits", "w1", false, true},
+		{"an agent that works", "w1", true, true},
+		{"an agent that works, on a small phone", "w1", true, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := aPhone
@@ -394,18 +394,36 @@ func TestTheKeysOfAnAgent(t *testing.T) {
 				}
 			})
 			last := float32(-1)
-			for _, k := range append(slices.Clone(first), c.then...) {
+			keys := slices.Clone(first)
+			if c.mode {
+				keys = append(keys, "Mode")
+			}
+			for _, k := range append(keys, "Actions") {
 				at := r.box(k)
 				if at.X <= last {
 					t.Errorf("%s is at %v after %v", k, at.X, last)
 				}
 				last = at.X
 			}
-			for _, k := range []string{"Mode", "Stop"} {
-				if _, ok := r.AccessNamed(k); ok != slices.Contains(c.then, k) {
+			for _, pair := range [][2]string{{"Esc", "Tab"}, {"Ctrl", "Left"}, {"Up", "Down"}, {"Next key page", "Right"}, {"Actions", "Keyboard"}} {
+				sameColumn(t, r, pair[0], pair[1])
+			}
+			if c.works {
+				sameColumn(t, r, "Stop", "Mode")
+			}
+			for k, want := range map[string]bool{"Mode": c.mode, "Stop": c.works} {
+				if _, ok := r.AccessNamed(k); ok != want {
 					t.Errorf("the bar has %s: %v", k, ok)
 				}
 			}
+			esc := r.box("Esc")
+			r.press("Next key page")
+			r.pass(time.Second)
+			if alt := r.box("Alt"); alt.X != esc.X || alt.Y != esc.Y || abs(alt.W-esc.W) > 0.01 {
+				t.Errorf("Alt at %v should replace Esc at %v", alt, esc)
+			}
+			r.press("Previous key page")
+			r.pass(time.Second)
 			if c.works {
 				if at, _ := r.AccessNamed("Stop"); at.UnclippedBounds.X < 0 || at.UnclippedBounds.X+at.UnclippedBounds.W > r.d.w-2*touchKey {
 					t.Errorf("Stop is not on the first page: %v", at.UnclippedBounds)
@@ -417,6 +435,14 @@ func TestTheKeysOfAnAgent(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func sameColumn(t *testing.T, r *barRig, upper, lower string) {
+	t.Helper()
+	a, b := r.box(upper), r.box(lower)
+	if a.X != b.X || a.W != b.W || a.Y+a.H != b.Y {
+		t.Errorf("%s at %v and %s at %v are out of line", upper, a, lower, b)
 	}
 }
 
@@ -651,6 +677,13 @@ func TestTrayGridAndPageKey(t *testing.T) {
 				t.Errorf("The page key moved from %v to %v", at, prev)
 			}
 			check("Alt", "^C", "Home", "End", "PgUp", "PgDn", "Inbox", "Previous key page")
+			sameColumn(t, r, "Alt", "End")
+			sameColumn(t, r, "^C", "PgUp")
+			sameColumn(t, r, "Home", "PgDn")
+			sameColumn(t, r, "Previous key page", "Inbox")
+			if r.box("Alt").X != esc.X {
+				t.Error("the second page shifted")
+			}
 			r.press("Previous key page")
 			r.pass(time.Second)
 			check("Esc", "Ctrl", "Left")
@@ -673,8 +706,7 @@ func TestTrayArrowsFollowTheKeyboard(t *testing.T) {
 			for _, typing := range []bool{false, true} {
 				r.keyboard(typing)
 				left, up, down, right := r.box("Left"), r.box("Up"), r.box("Down"), r.box("Right")
-				dx := up.Center().X - down.Center().X
-				if left.Y != down.Y || right.Y != down.Y || left.X >= down.X || down.X >= right.X || up.Y+up.H != down.Y || dx < -1.01 || dx > 1.01 {
+				if left.Y != down.Y || right.Y != down.Y || left.X >= down.X || down.X >= right.X || up.Y+up.H != down.Y || up.X != down.X || up.W != down.W {
 					t.Errorf("%s %s typing %t, Left %v Up %v Down %v Right %v", d.name, window, typing, left, up, down, right)
 				}
 				for _, box := range []ui.Rect{left, up, down, right} {
@@ -691,5 +723,67 @@ func TestTrayArrowsFollowTheKeyboard(t *testing.T) {
 				t.Errorf("Arrows sent %q", got)
 			}
 		}
+	}
+}
+
+func TestKeyboardStaysOpenForControlKeys(t *testing.T) {
+	for _, d := range []device{{"phone", 393, 852, 59, 0, 34, 0}, {"tablet", 1024, 768, 24, 0, 20, 0}} {
+		t.Run(d.name, func(t *testing.T) {
+			set := onlyTerminals()
+			set.KeyBar = phone.KeyBarAlways
+			base := openSet(t, d, phone.Hooks{}, set, plainPanes, func(b *phonetest.Backend) {
+				b.Keyboard = true
+				b.Screen = strings.Repeat("Building target\r\n", 60) + "$ "
+				b.Panes = append([]dc.WindowRow{{ID: "w3", DisplayName: "monitor"}}, b.Panes[1], b.Panes[0])
+			})
+			r := &barRig{rig: base, d: d, now: phonetest.Now}
+			r.SetScale(2)
+			r.a.SetTab(phone.TabTerminal)
+			r.a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w3", Title: "monitor"}, false)
+			r.until("terminal", func() bool { return r.onScreen("Terminal monitor") })
+			r.settle()
+			if r.onScreen("Terminal build") {
+				r.press("Terminal build")
+			} else {
+				r.tap("build")
+			}
+			r.settle()
+			if r.onScreen("Enlarge build") {
+				r.tap("Enlarge build")
+				r.settle()
+			}
+			r.press("Terminal build")
+			if on, _ := r.TextInputActive(); !on {
+				r.press("Keyboard")
+			}
+			r.SetInsets(d.top, 0, 312, 0)
+			r.pass(time.Second)
+			r.a.Toast("Copied.")
+			r.pass(300 * time.Millisecond)
+			at := r.at("Ctrl")
+			r.finger(ui.TouchBegan, at)
+			for i := range 60 {
+				if i == 42 {
+					r.finger(ui.TouchEnded, at)
+				}
+				r.pass(16 * time.Millisecond)
+				if on, _ := r.TextInputActive(); !on {
+					t.Fatalf("Ctrl dismissed the keyboard at frame %d", i)
+				}
+			}
+			top := r.box("Back to the actions")
+			if note, ok := r.Find("Copied."); !ok || note.Y+note.H > top.Y {
+				t.Errorf("notice %v overlaps the tray at %v", note, top)
+			}
+			r.press("Ctrl+D")
+			if key, ok := r.AccessNamed("Ctrl+D"); ok && !key.Offscreen {
+				if note, ok := r.Find("Copied."); ok && note.Y+note.H > key.Bounds.Y {
+					t.Errorf("notice %v overlaps Ctrl+D at %v as the tray closes", note, key.Bounds)
+				}
+			}
+			if on, _ := r.TextInputActive(); !on || r.got() != "\x04" {
+				t.Fatalf("after Ctrl+D: typing %t, sent %q", on, r.got())
+			}
+		})
 	}
 }

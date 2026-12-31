@@ -134,7 +134,14 @@ func (t *Term) Mouse(m vt.Mouse) []byte {
 	if !t.emu.HasMouseMode() {
 		return nil
 	}
-	t.offset = 0
+	if move, ok := m.(vt.MouseMotion); ok {
+		modes := t.emu.GetModes()
+		if !modes[1003] && (!modes[1002] || move.Button == vt.MouseNone) {
+			return nil
+		}
+	} else {
+		t.offset = 0
+	}
 	if s := t.emu.EncodeMouseEvent(m); s != "" {
 		return []byte(s)
 	}

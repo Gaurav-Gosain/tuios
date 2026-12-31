@@ -2,7 +2,9 @@ package session
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -137,5 +139,30 @@ func TestADenyNameMatchesEveryFold(t *testing.T) {
 		if got := trimWindowsNames(in); got != want {
 			t.Errorf("trimWindowsNames(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestCopyNamesMissingDestinationFolder(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "missing")
+	want := "The folder " + echoName(missing) + " does not exist. Run tuios cp with --mkdir to create it."
+	job := &transferJob{dst: Endpoint{Path: missing}, opts: transferOptions{Place: "into"}}
+	end := fileEnd{}
+	_, into := new(transferManager).resolveTarget(t.Context(), job, end, statResult{})
+	_, _, child := end.openWrite(t.Context(), filepath.Join(missing, "child"), "abc", 0, 1, false)
+	for _, err := range []error{into, child} {
+		var failure *transferError
+		if !errors.As(classify(err), &failure) || failure.code != ErrVerbNoFile || failure.retry || failure.msg != want {
+			t.Errorf("got %v, want a permanent no_file with %q", err, want)
+		}
+	}
+	if err := os.WriteFile(missing, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if verr := (fileFS{}).checkCopyFolder(missing); verr == nil || !strings.Contains(verr.Message, "is not a folder") {
+		t.Errorf("a file as a folder gave %v", verr)
+	}
+	if verr := (fileFS{}).checkCopyFolder(dir); verr != nil {
+		t.Errorf("a real folder gave %v", verr)
 	}
 }
