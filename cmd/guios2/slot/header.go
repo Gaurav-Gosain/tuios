@@ -179,23 +179,28 @@ func paneSubtitle(p Pane) string {
 // smart program or shortened folder subtitle, and crisp controls on both
 // focused and unfocused panes.
 func Header(p Pane) {
+	multi := ui.NewMemo(func() bool { return len(p.Session.Panes.Get()) > 1 || sigGet(p.Session.PendingSplit) != nil })
 	ui.Show(func() bool {
 		return p.Rect != nil && p.Rect.Get().H > 0 && (p.Rect.Get().H < layout.FullHeaderAt || p.Rect.Get().W < 190)
 	}, func() {
-		ui.Row().Style(s.Height(layout.ThinHeader), s.Padding(0, 9), s.NoShrink(true), s.Align(s.Center), s.Background(theme.PaneHdr)).Children(func() {
-			ui.Text(p.Title).Style(title, s.FontSize(12), s.TextColor(func() s.Color {
+		hovered := ui.NewSignal(false)
+		hideTitle := func() bool { return p.ID != "" && hovered.Get() && p.Rect.Get().W < 80 }
+		ui.Row().Style(s.Height(layout.ThinHeader), s.Padding(0, 4), s.Justify(s.Center), s.NoShrink(true), s.Align(s.Center), s.Background(theme.PaneHdr)).OnHover(hovered.Set).Children(func() {
+			ui.Text(p.Title).Hidden(hideTitle).Style(title, s.Grow(1), s.Margin(0, 5), s.FontSize(12), s.TextColor(func() s.Color {
 				if p.Focused.Get() {
 					return theme.AccentText()
 				}
 				return theme.Text2()
 			}))
+			if p.ID != "" {
+				paneButtons(p, multi, hovered, true)
+			}
 		})
-	}, func() { fullHeader(p) })
+	}, func() { fullHeader(p, multi) })
 }
 
-func fullHeader(p Pane) {
+func fullHeader(p Pane, multi ui.Reader[bool]) {
 	hovered := ui.NewSignal(false)
-	multi := ui.NewMemo(func() bool { return len(p.Session.Panes.Get()) > 1 || p.Session.PendingSplit.Get() != nil })
 	tiny := func() bool { return multi.Get() && p.Rect != nil && p.Rect.Get().W < 108 }
 	c := ui.Current()
 	row := ui.Row().Style(header, s.Dynamic(func() s.Attr {
@@ -251,13 +256,11 @@ func fullHeader(p Pane) {
 			ui.Show(exited.Get, func() {
 				ui.Text(func() string { return locales.PaneExited(strconv.Itoa(sigGet(p.Data).ExitCode)) }).Style(exitedText)
 				ui.Show(func() bool { return !multi.Get() && !hovered.Get() }, func() {
-					paneButton(closeIcon, locales.PaneClose(), func() { p.Store.ClosePane(p.ID) })
+					paneButton(closeIcon, locales.PaneClose(), func() { p.Store.ClosePane(p.ID) }, button)
 				})
 			})
 		})
-		ui.Show(func() bool { return hovered.Get() || multi.Get() }, func() {
-			paneButtons(p, multi, hovered, tiny)
-		})
+		paneButtons(p, multi, hovered, false)
 	})
 }
 
@@ -341,9 +344,18 @@ func PaneRunning(p *store.Pane) bool {
 	return true
 }
 
-func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool], tiny func() bool) {
-	canClose := func() bool { return !tiny() && (multi.Get() || sigGet(p.Status) == proto.Exited) }
-	showSplit := func() bool { return (p.Rect == nil || p.Rect.Get().W >= 152) && (p.Focused.Get() || hovered.Get()) }
+func paneButtons(p Pane, multi, hovered ui.Reader[bool], thin bool) {
+	style := button
+	if thin {
+		style = s.Of(button, s.Width(20), s.Height(20))
+	}
+	add := func(icon *ui.SVG, label string, fn func()) {
+		paneButton(icon, label, fn, style)
+	}
+	canClose := func() bool { return !thin || !multi.Get() || p.Rect.Get().W >= 50 }
+	showSplit := func() bool {
+		return !thin && (p.Rect == nil || p.Rect.Get().W >= 152) && (p.Focused.Get() || hovered.Get())
+	}
 	confirmClose := ui.NewSignal(false)
 	sess, id := p.Session.ID, p.ID
 	requestClose := func() {
@@ -353,53 +365,56 @@ func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool], tiny fu
 		}
 		p.Store.ClosePane(id)
 	}
-	ui.Row().Style(controls).Children(func() {
-		if id == "" {
-			for _, icon := range []*ui.SVG{splitRightIcon, zoomIcon, closeIcon} {
-				if icon == closeIcon {
-					ui.Box().Style(closeSep, s.Background(theme.Line))
+	visible := func() bool { return hovered.Get() || (!thin && multi.Get()) || confirmClose.Get() }
+	ui.Show(visible, func() {
+		ui.Row().Style(controls).Children(func() {
+			if id == "" {
+				for _, icon := range []*ui.SVG{splitRightIcon, zoomIcon, closeIcon} {
+					if icon == closeIcon {
+						ui.Box().Style(closeSep, s.Background(theme.Line))
+					}
+					ui.Box().Style(button).Children(func() { ui.Icon(icon).Style(buttonIcon) })
 				}
-				ui.Box().Style(button).Children(func() { ui.Icon(icon).Style(buttonIcon) })
+				return
 			}
-			return
-		}
-		ui.Show(showSplit, func() {
-			paneButton(splitRightIcon, locales.ActionSplitRight(), func() { p.Store.Split(sess, id, "right") })
-		})
-		ui.Show(multi.Get, func() {
-			ui.Dynamic(func() {
-				if sigGet(p.Session.Zoomed) == id {
-					paneButton(unzoomIcon, locales.PaneShowAll(), func() { p.Store.Zoom(sess, id) })
-					return
-				}
-				paneButton(zoomIcon, locales.ActionZoomPane(), func() { p.Store.Zoom(sess, id) })
+			ui.Show(showSplit, func() {
+				add(splitRightIcon, locales.ActionSplitRight(), func() { p.Store.Split(sess, id, "right") })
 			})
-		})
-		ui.Show(canClose, func() {
 			ui.Show(multi.Get, func() {
-				ui.Box().Style(closeSep, s.Background(theme.Line))
+				ui.Dynamic(func() {
+					if sigGet(p.Session.Zoomed) == id {
+						add(unzoomIcon, locales.PaneShowAll(), func() { p.Store.Zoom(sess, id) })
+						return
+					}
+					add(zoomIcon, locales.ActionZoomPane(), func() { p.Store.Zoom(sess, id) })
+				})
 			})
-			paneButton(closeIcon, locales.PaneClose(), requestClose)
+			ui.Show(canClose, func() {
+				ui.Show(func() bool { return !thin && multi.Get() }, func() {
+					ui.Box().Style(closeSep, s.Background(theme.Line))
+				})
+				add(closeIcon, locales.PaneClose(), requestClose)
+			})
 		})
-	})
-	ui.Show(confirmClose.Get, func() {
-		ui.AlertDialog(confirmClose,
-			func() string { return locales.ConfirmCloseTitle(sigGet(p.Title)) },
-			func() string {
-				proc := sigGet(p.Process)
-				if proc == "" {
-					proc = sigGet(p.Title)
-				}
-				return proc + " is running in this pane."
-			},
-			ui.AlertButton{Label: locales.PaneClose(), Destructive: true, OnClick: func() { p.Store.ClosePane(id) }},
-			ui.AlertButton{Label: locales.CommonCancel()},
-		)
+		ui.Show(confirmClose.Get, func() {
+			ui.AlertDialog(confirmClose,
+				func() string { return locales.ConfirmCloseTitle(sigGet(p.Title)) },
+				func() string {
+					proc := sigGet(p.Process)
+					if proc == "" {
+						proc = sigGet(p.Title)
+					}
+					return proc + " is running in this pane."
+				},
+				ui.AlertButton{Label: locales.PaneClose(), Destructive: true, OnClick: func() { p.Store.ClosePane(id) }},
+				ui.AlertButton{Label: locales.CommonCancel()},
+			)
+		})
 	})
 }
 
-func paneButton(icon *ui.SVG, label string, fn func()) {
-	ui.ButtonBase().Style(button).KeepFocus().Label(label).Tooltip(label).OnClick(fn).Children(func() {
+func paneButton(icon *ui.SVG, label string, fn func(), style s.Attr) {
+	ui.ButtonBase().Style(style).KeepFocus().Label(label).Tooltip(label).OnClick(fn).Children(func() {
 		ui.Icon(icon).Style(buttonIcon)
 	})
 }

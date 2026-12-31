@@ -116,15 +116,24 @@ func TestCloseAsksOnlyWhenProgramRuns(t *testing.T) {
 		t.Fatalf("idle pane should close without asking, closed=%v", spy.closed)
 	}
 
+	if ids := sess.Panes.Peek(); len(ids) != 1 || ids[0] != "busy" {
+		t.Fatalf("remaining panes = %v, want only busy", ids)
+	}
 	ttBusy := ui.NewTester(func() {
 		Header(Pane{Pane: st.Pane("busy"), Session: sess, Store: st, Focused: ui.NewSignal(true)})
 	}, 600, 300)
 	t.Cleanup(ttBusy.Close)
 	ttBusy.Frame()
+	if _, ok := ttBusy.Find("Close pane"); ok {
+		t.Fatal("a single pane shows Close before hover")
+	}
+	if err := ttBusy.Hover("Tests"); err != nil {
+		t.Fatal(err)
+	}
 	if err := ttBusy.Click("Close pane"); err != nil {
 		t.Fatalf("click close busy: %v", err)
 	}
-	ttBusy.Frame()
+	ttBusy.MoveTo(ui.Point{X: 300, Y: 150})
 	if len(spy.closed) != 1 {
 		t.Fatalf("busy pane closed without asking: %v", spy.closed)
 	}
