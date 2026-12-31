@@ -177,8 +177,13 @@ func readTable(data []byte, cols string) (head []string, body [][]string, err er
 
 func readJSON(data []byte) ([]string, [][]string, error) {
 	var rows []any
-	if err := json.Unmarshal(data, &rows); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	if err := dec.Decode(&rows); err != nil {
 		return nil, nil, err
+	}
+	if len(bytes.TrimSpace(data[dec.InputOffset():])) != 0 {
+		return nil, nil, fmt.Errorf("extra text follows the JSON array. Remove that text")
 	}
 	var head []string
 	seen := map[string]bool{}
@@ -225,8 +230,8 @@ func jsonText(v any) string {
 		return ""
 	case string:
 		return x
-	case float64:
-		return strconv.FormatFloat(x, 'f', -1, 64)
+	case json.Number:
+		return x.String()
 	case bool:
 		return strconv.FormatBool(x)
 	}
