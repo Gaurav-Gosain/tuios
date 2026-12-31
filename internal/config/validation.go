@@ -791,10 +791,6 @@ func DropUnreadableKeys(cfg *UserConfig, lc *LayeredConfig) []DroppedKey {
 		}
 	}
 
-	defaultTables := map[string]map[string][]string{}
-	for _, section := range keySections(&defaults) {
-		defaultTables[section.name] = section.keys
-	}
 	type emptied struct {
 		section keySection
 		action  string
@@ -834,21 +830,27 @@ func DropUnreadableKeys(cfg *UserConfig, lc *LayeredConfig) []DroppedKey {
 			refill = append(refill, emptied{section, action, first})
 		}
 	}
-	for _, e := range refill {
-		var back []string
-		takenBy := ""
-		for _, key := range defaultTables[e.section.name][e.action] {
-			if other := keyHolder(cfg, e.section, e.action, key); other != "" {
-				takenBy = other
-				continue
-			}
-			back = append(back, key)
+	if len(refill) > 0 {
+		defaultTables := make(map[string]map[string][]string, tableCount)
+		for _, section := range keySections(&defaults) {
+			defaultTables[section.name] = section.keys
 		}
-		e.section.keys[e.action] = back
-		for i := e.first; i < len(dropped) && dropped[i].Action == e.action && dropped[i].Section == e.section.name; i++ {
-			dropped[i].Fallback = back
-			if len(back) == 0 {
-				dropped[i].TakenBy = takenBy
+		for _, e := range refill {
+			var back []string
+			takenBy := ""
+			for _, key := range defaultTables[e.section.name][e.action] {
+				if other := keyHolder(cfg, e.section, e.action, key); other != "" {
+					takenBy = other
+					continue
+				}
+				back = append(back, key)
+			}
+			e.section.keys[e.action] = back
+			for i := e.first; i < len(dropped) && dropped[i].Action == e.action && dropped[i].Section == e.section.name; i++ {
+				dropped[i].Fallback = back
+				if len(back) == 0 {
+					dropped[i].TakenBy = takenBy
+				}
 			}
 		}
 	}
