@@ -77,6 +77,9 @@ func TestArrangeScalesCellsAndFloatsOnTop(t *testing.T) {
 func TestWithRatioChangesOneSplit(t *testing.T) {
 	tree := &proto.Layout{Row: true, Ratio: 0.5, A: leaf("a"), B: &proto.Layout{Ratio: 0.5, A: leaf("b"), B: leaf("c")}}
 	got := WithRatio(tree, "b", 0.3)
+	if got.A != tree.A || got.B.A != tree.B.A || WithRatio(got, "b", .3) != got {
+		t.Fatal("drag copied unchanged branches")
+	}
 	if got.Ratio != 0.5 || got.B.Ratio != 0.3 || tree.B.Ratio != 0.5 {
 		t.Fatalf("got %+v, tree %+v", got.B, tree.B)
 	}

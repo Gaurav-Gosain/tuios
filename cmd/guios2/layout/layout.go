@@ -177,9 +177,7 @@ func tile(l *proto.Layout, r Rect, path string, in Input, inset func(Rect) Rect,
 		sp.Span = r.H
 		sp.Bar = Rect{r.X + in.Gap/2, rb.Y - in.Gap/2, max(r.W-in.Gap, 0), in.Gap}
 	}
-	if pa, pb := l.A.Panes(), l.B.Panes(); len(pa) > 0 && len(pb) > 0 {
-		sp.A, sp.B = pa[0], pb[0]
-	}
+	sp.A, sp.B = firstPane(l.A), firstPane(l.B)
 	res.Splits = append(res.Splits, sp)
 	tile(l.A, ra, path+"a", in, inset, res)
 	tile(l.B, rb, path+"b", in, inset, res)
@@ -210,33 +208,42 @@ func masterBar(m *session.MasterLine, box session.ArrangeRect, area Rect, gap fl
 	return out
 }
 
-// WithRatio returns a copy of tree with the split at path set to ratio.
+func firstPane(tree *proto.Layout) string {
+	for tree != nil {
+		if tree.Leaf() {
+			return tree.Pane
+		}
+		tree = tree.A
+	}
+	return ""
+}
+
+// WithRatio copies the path to one split and shares unchanged subtrees.
 func WithRatio(tree *proto.Layout, path string, ratio float64) *proto.Layout {
-	if tree == nil {
-		return nil
+	if tree == nil || tree.Leaf() {
+		return tree
 	}
-	out := tree.Clone()
-	n := out
-	for _, c := range path {
-		if n == nil || n.Leaf() {
-			return out
-		}
-		if c == 'a' {
-			n = n.A
-		} else {
-			n = n.B
-		}
+	next := *tree
+	if path == "" {
+		next.Ratio = Ratio(ratio)
+	} else if path[0] == 'a' {
+		next.A = WithRatio(tree.A, path[1:], ratio)
+	} else {
+		next.B = WithRatio(tree.B, path[1:], ratio)
 	}
-	if n != nil && !n.Leaf() {
-		n.Ratio = Ratio(ratio)
+	if next == *tree {
+		return tree
 	}
-	return out
+	return &next
 }
 
 // SameTree tells whether two trees split alike, ratios included.
 func SameTree(a, b *proto.Layout) bool {
+	if a == b {
+		return true
+	}
 	if a == nil || b == nil {
-		return a == b
+		return false
 	}
 	if a.Pane != b.Pane || a.Row != b.Row || a.Ratio != b.Ratio {
 		return false
