@@ -224,10 +224,14 @@ func (sc *Screen) saveEditedFile(force bool) {
 		sc.conflictDisk.Set("")
 		sc.conflictShowBoth.Set(false)
 		sc.discardPending.Set(discardAction{})
-		sc.editBaseHash = newHash
+		next := decodePreview(pd.host, pd.path, pd.name, []byte(content), nil)
+		if newHash != "" {
+			next.hash = newHash
+		}
+		sc.editBaseHash = next.hash
 		sc.editOrig.Set(content)
 		sc.Editing.Set(false)
-		sc.openFileNow(pd.path)
+		sc.preview.Set(next)
 		sc.StatusErr.Set(false)
 		msg := "Saved " + pd.name + "."
 		sc.Status.Set(msg)

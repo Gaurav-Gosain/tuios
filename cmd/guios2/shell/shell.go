@@ -4,7 +4,6 @@ package shell
 
 import (
 	"strconv"
-	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -52,18 +51,11 @@ func New(st *store.Store, o Options) *Shell {
 }
 
 var (
-	root      = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill))
-	sidebar   = s.Of(s.Width(theme.SidebarWidth), s.Height(s.Fill), s.NoShrink(true), s.Padding(0, 12, 10, 12), s.Gap(2), s.BorderWidth(0, 1, 0, 0))
-	main      = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
-	modeLayer = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill),
-		ui.Animate(&ui.Transition{
-			Animation:    ui.Animation{Duration: 170 * time.Millisecond, Ease: ui.EaseOut},
-			ExitDuration: 130 * time.Millisecond,
-			Opacity:      true,
-			Pose:         true,
-		}),
-		s.Enter(s.Opacity(0), s.Y(12), s.Scale(0.99)),
-		s.Exit(s.Opacity(0), s.Y(8)))
+	root        = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill))
+	sidebarWrap = s.Of(s.Height(s.Fill), s.NoShrink(true), s.Overflow(s.Clip))
+	sidebar     = s.Of(s.Width(theme.SidebarWidth), s.Height(s.Fill), s.NoShrink(true), s.Padding(0, 12, 10, 12), s.Gap(2), s.BorderWidth(0, 1, 0, 0))
+	main        = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
+	modeLayer   = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill))
 	topBar    = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16, 0, 16), s.Gap(12), s.Align(s.Center), s.NoShrink(true))
 	nameText  = s.Of(s.FontSize(15.5), s.FontWeight(s.Semibold), s.SingleLine(true))
 	metaText  = s.Of(s.FontSize(13.5), s.SingleLine(true))
@@ -110,38 +102,53 @@ func (sh *Shell) View() {
 	}
 	ui.Shortcut(ui.Cmd, ui.KeyB, func() { sh.SidebarShown.Set(!sh.SidebarShown.Peek()) })
 	ui.Row().Style(root).Children(func() {
-		ui.Show(sh.SidebarShown, func() {
-			ui.Column().Style(sidebar, s.Background(theme.SidebarBg), s.BorderColor(theme.Line)).Children(func() {
-				ui.Row().Style(head, s.PaddingStart(func() float32 {
-					if sh.opts.ShowTrafficLights {
-						return 0
-					}
-					return bar.Get().Left
-				})).DragWindow().Children(func() {
-					if sh.opts.ShowTrafficLights {
-						ui.Row().Style(lightsRow).Children(func() {
-							ui.Box().Style(lightDot, s.Background(s.Hex("#ee615e")))
-							ui.Box().Style(lightDot, s.Background(s.Hex("#edb23c")))
-							ui.Box().Style(lightDot, s.Background(s.Hex("#31c154")))
-						})
-					}
-					ui.Box().Style(s.Grow(1))
-					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Hide sidebar").
-						OnClick(func() { sh.SidebarShown.Set(false) }).
-						Children(func() { ui.Icon(sidebarToggleIcon).Style(topBtnIc) })
-				})
-				if sh.opts.Sidebar != nil {
-					sh.opts.Sidebar(sh.Store)
-				} else {
-					SessionList(sh.Store)
+		ui.Box().Style(sidebarWrap,
+			theme.MotionSidebarStyle(),
+			s.Width(func() float32 {
+				if sh.SidebarShown.Get() {
+					return theme.SidebarWidth
 				}
+				return 0
+			}),
+			s.Opacity(func() float32 {
+				if sh.SidebarShown.Get() {
+					return 1
+				}
+				return 0
+			}),
+		).Children(func() {
+			ui.Show(sh.SidebarShown, func() {
+				ui.Column().Style(sidebar, theme.MotionSidebarInnerStyle(), s.Background(theme.SidebarBg), s.BorderColor(theme.Line)).Children(func() {
+					ui.Row().Style(head, s.PaddingStart(func() float32 {
+						if sh.opts.ShowTrafficLights {
+							return 0
+						}
+						return bar.Get().Left
+					})).DragWindow().Children(func() {
+						if sh.opts.ShowTrafficLights {
+							ui.Row().Style(lightsRow).Children(func() {
+								ui.Box().Style(lightDot, s.Background(s.Hex("#ee615e")))
+								ui.Box().Style(lightDot, s.Background(s.Hex("#edb23c")))
+								ui.Box().Style(lightDot, s.Background(s.Hex("#31c154")))
+							})
+						}
+						ui.Box().Style(s.Grow(1))
+						ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Hide sidebar").
+							OnClick(func() { sh.SidebarShown.Set(false) }).
+							Children(func() { ui.Icon(sidebarToggleIcon).Style(topBtnIc) })
+					})
+					if sh.opts.Sidebar != nil {
+						sh.opts.Sidebar(sh.Store)
+					} else {
+						SessionList(sh.Store)
+					}
+				})
 			})
 		})
 		ui.Column().Style(main).Children(func() {
 			if sh.opts.ModeActive != nil && sh.opts.ModeView != nil {
-				reduce := func() bool { return c.Preferences().ReduceMotion }
 				ui.Show(sh.opts.ModeActive, func() {
-					ui.Column().Style(modeLayer, s.Background(theme.Base), s.When(reduce, ui.Animate(nil))).Children(func() {
+					ui.Column().Style(modeLayer, theme.MotionPageStyle(), s.Background(theme.Base)).Children(func() {
 						if sh.opts.ModeTopBar != nil {
 							sh.opts.ModeTopBar()
 						} else {

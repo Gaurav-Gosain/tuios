@@ -59,8 +59,9 @@ type Store struct {
 	sessions  map[string]*Session
 	panes     map[string]*Pane
 	listeners []func(proto.Message)
-	dragging   map[string]bool
-	lastClosed map[string]proto.CreateParams
+	dragging    map[string]bool
+	draggingSig *ui.Signal[string]
+	lastClosed  map[string]proto.CreateParams
 	viewSent   *string
 	chose     bool
 	creating  map[string]bool
@@ -114,10 +115,16 @@ func New(cmd Commander) *Store {
 		Selected: ui.NewSignal(""),
 		Conn:     ui.NewSignal(Conn{}),
 		cmd:      cmd,
-		sessions: map[string]*Session{},
-		panes:    map[string]*Pane{},
-		dragging: map[string]bool{},
+		sessions:    map[string]*Session{},
+		panes:       map[string]*Pane{},
+		dragging:    map[string]bool{},
+		draggingSig: ui.NewSignal(""),
 	}
+}
+
+// IsDragging reports whether session has an active pointer split drag.
+func (st *Store) IsDragging(session string) bool {
+	return st.draggingSig.Get() == session && session != ""
 }
 
 // SetCommander sets where commands go, as the app connects or connects

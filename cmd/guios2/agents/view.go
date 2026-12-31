@@ -291,7 +291,7 @@ func (c *Controller) listColumn() {
 				return
 			}
 			c.agentRowView(k, state, sel)
-		}).EstimatedRowHeight(76).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Label("Agents list").Children(func() {
+		}).EstimatedRowHeight(76).MoveAnimation(theme.MotionListMove()).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Label("Agents list").Children(func() {
 			ui.Column().Style(s.Padding(24, 16), s.Align(s.Center), s.Gap(6)).Children(func() {
 				ui.Text("No agents are running.").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
 				ui.Text("Start an agent to see its work here.").Style(s.FontSize(12), s.TextColor(theme.Text3))
@@ -608,7 +608,7 @@ func (c *Controller) conversationArea(r Row) {
 				})
 			})
 		case "__question__":
-			ui.Box().Style(s.Width(s.Fill), s.Padding(10, 28, 16, 28)).Children(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Padding(10, 28, 16, 28), theme.MotionAnswerStyle()).Children(func() {
 				ui.Dynamic(func() {
 					cur, ok := c.SelectedRow()
 					if !ok {
@@ -621,7 +621,7 @@ func (c *Controller) conversationArea(r Row) {
 				})
 			})
 		case "__status__":
-			ui.Box().Style(s.Width(s.Fill), s.Padding(4, 28, 16, 28)).Children(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Padding(4, 28, 16, 28), theme.MotionAnswerStyle()).Children(func() {
 				ui.Text(c.StatusText.Get).Style(s.FontSize(12), s.TextColor(func() s.Color {
 					if c.StatusErr.Get() {
 						return theme.Err()

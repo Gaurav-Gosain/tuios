@@ -574,7 +574,7 @@ func (sc *Screen) rightColumn() {
 				sc.textBody(pd)
 			}
 			ui.Show(func() bool { return sc.Status.Get() != "" }, func() {
-				ui.Row().Style(scStatusFoot, s.BorderColor(theme.Line)).Children(func() {
+				ui.Row().Style(scStatusFoot, s.BorderColor(theme.Line), theme.MotionPillStyle()).Children(func() {
 					ui.Text(sc.Status.Get).Style(s.FontSize(12.5), s.TextColor(func() s.Color {
 						if sc.StatusErr.Get() {
 							return theme.Err()
@@ -593,7 +593,8 @@ func (sc *Screen) previewHeader(pd previewData) {
 		ui.Text(pd.name).Style(scPrevName, s.TextColor(theme.Text))
 		ui.Show(sc.Dirty, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Padding(2, 8), s.Radius(99), s.Align(s.Center),
-				s.Background(theme.AccentSoft), s.BorderWidth(1), s.BorderColor(theme.AccentLine), s.NoShrink(true)).Children(func() {
+				s.Background(theme.AccentSoft), s.BorderWidth(1), s.BorderColor(theme.AccentLine), s.NoShrink(true),
+				theme.MotionPillStyle()).Children(func() {
 				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(theme.AccentText))
 				ui.Text("Unsaved").Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.AccentText))
 			})

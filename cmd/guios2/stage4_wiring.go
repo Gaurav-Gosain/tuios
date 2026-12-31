@@ -158,7 +158,7 @@ func (a *app) popupOverlay() {
 				}
 				ui.Column().Style(panelW, panelH, maxW, maxH,
 					s.Radius(theme.PaneRadius), s.Background(theme.Pane), s.BorderWidth(1), s.BorderColor(theme.Line2),
-					s.Overflow(s.Clip)).Label("Popup " + title).Children(func() {
+					s.Overflow(s.Clip), theme.MotionFadeStyle()).Label("Popup " + title).Children(func() {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Height(40), s.Padding(0, 14), s.Gap(8), s.Align(s.Center),
 						s.Background(theme.PaneHdr), s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line), s.NoShrink(true)).Children(func() {
 						ui.Text(title).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.SingleLine(true), s.Ellipsis("…"))

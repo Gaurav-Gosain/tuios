@@ -111,7 +111,7 @@ func machineRow(m *Model, o Options, host string, ask *ui.Signal[pending]) {
 			Tooltip(func() string { return tip(rep.Get()) }).
 			ContextMenu(func(menu *ui.Menu) { hostMenu(menu, m, o, rep.Peek(), busy.Peek(), ask) }).
 			Children(func() {
-				ui.Box().Style(dot, s.Background(func() s.Color { return dotColor(rep.Get(), busy.Get()) })).
+				ui.Box().Style(dot, theme.MotionColorStyle(), s.Background(func() s.Color { return dotColor(rep.Get(), busy.Get()) })).
 					Label(func() string { return statusWord(rep.Get(), busy.Get()) })
 				ui.Text(host).Style(name, s.TextColor(theme.Text))
 				ui.Text(func() string {
@@ -120,7 +120,7 @@ func machineRow(m *Model, o Options, host string, ask *ui.Signal[pending]) {
 						return "Connected"
 					}
 					return statusWord(r, busy.Get())
-				}).Style(side, s.TextColor(func() s.Color {
+				}).Style(side, theme.MotionColorStyle(), s.TextColor(func() s.Color {
 					r := rep.Get()
 					if busy.Get() == "" && r.Status == client.HostUp {
 						return theme.Text3()
@@ -131,19 +131,21 @@ func machineRow(m *Model, o Options, host string, ask *ui.Signal[pending]) {
 		ui.Column().Style(detail).Children(func() {
 			ui.Text(func() string { return summary(rep.Get()) }).Style(note, s.MaxLines(1), s.TextColor(theme.Text4)).
 				Hidden(func() bool { return problem(rep.Get(), busy.Get()) != "" || summary(rep.Get()) == "" })
-			ui.Text(func() string {
-				r := rep.Get()
-				t := problem(r, busy.Get())
-				if rawReason(t) {
-					return plainReason(t, statusWord(r, busy.Get()))
-				}
-				return t
-			}).Style(note, s.TextColor(theme.Text3)).Hidden(func() bool { return problem(rep.Get(), busy.Get()) == "" })
+			ui.Show(func() bool { return problem(rep.Get(), busy.Get()) != "" }, func() {
+				ui.Text(func() string {
+					r := rep.Get()
+					t := problem(r, busy.Get())
+					if rawReason(t) {
+						return plainReason(t, statusWord(r, busy.Get()))
+					}
+					return t
+				}).Style(note, theme.MotionRevealStyle(), s.TextColor(theme.Text3))
+			})
 			ui.DynamicOn(func() string { return fixKey(rep.Get(), busy.Get()) }, func(key string) {
 				if key == "" {
 					return
 				}
-				ui.Row().Style(fixes).Children(func() {
+				ui.Row().Style(fixes, theme.MotionRevealStyle()).Children(func() {
 					for f := range strings.SplitSeq(key, ",") {
 						fixButton(m, o, host, f, ask)
 					}

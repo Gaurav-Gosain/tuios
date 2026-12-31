@@ -119,7 +119,7 @@ func Show(open *ui.Signal[bool], f Frame, body func()) {
 		if w == 0 {
 			w = Width
 		}
-		panel.Style(panelStyle, s.Width(w), s.MaxWidth(s.Percent(92))).Label(f.Title)
+		panel.Style(panelStyle, s.Width(w), s.MaxWidth(s.Percent(92)), theme.MotionSheetStyle()).Label(f.Title)
 		run := func(b *Button) func() {
 			return func() {
 				if b.Disabled != nil && b.Disabled() {

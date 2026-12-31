@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -400,15 +399,7 @@ func firstOn(rows []row) string {
 var (
 	scrim = s.Of(s.Background(theme.Scrim), s.Justify(s.Start))
 	panel = s.Of(s.MaxWidth(s.Percent(92)), s.Radius(14), s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2),
-		s.Overflow(s.Clip), s.TextColor(theme.Text),
-		ui.Animate(&ui.Transition{
-			Animation:    ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut},
-			ExitDuration: 120 * time.Millisecond,
-			Opacity:      true,
-			Pose:         true,
-		}),
-		s.Enter(s.Opacity(0), s.Scale(0.97), s.Y(10)),
-		s.Exit(s.Opacity(0), s.Scale(0.98), s.Y(6)))
+		s.Overflow(s.Clip), s.TextColor(theme.Text))
 	search = s.Of(s.Direction(s.Horizontal), s.Height(56), s.Padding(0, 20), s.Gap(12), s.Align(s.Center), s.NoShrink(true),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line))
 	input   = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(17), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3))
@@ -489,8 +480,7 @@ func (p *Palette) View() {
 	win := c.Size()
 	ui.DialogBase(p.Open, func(backdrop, pn ui.Element) {
 		backdrop.Style(scrim, s.PaddingTop(func() float32 { return max(win.Get().Height*0.14, 48) }))
-		pn.Style(panel, s.Width(sp.width),
-			s.When(func() bool { return c.Preferences().ReduceMotion }, ui.Animate(nil))).Label(sp.label())
+		pn.Style(panel, s.Width(sp.width), theme.MotionSheetStyle()).Label(sp.label())
 		p.body()
 	})
 }

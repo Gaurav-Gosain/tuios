@@ -53,7 +53,7 @@ func (n *Navigator) View() {
 		if n.scope != "" {
 			label = locales.NavSessionLabel()
 		}
-		p.Style(panel, s.Background(theme.Raised)).Label(label)
+		p.Style(panel, s.Background(theme.Raised), theme.MotionSheetStyle()).Label(label)
 		rows := ui.NewMemoFunc(n.Rows, slices.Equal)
 		ui.Effect(func() {
 			rs := rows.Get()

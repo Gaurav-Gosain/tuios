@@ -2,7 +2,6 @@ package shell
 
 import (
 	"slices"
-	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -16,37 +15,9 @@ import (
 var (
 	stageHost  = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip))
 	stageStyle = s.Of(s.Position(s.Absolute), s.Left(theme.PaneOuter), s.Top(0), s.Right(theme.PaneOuter), s.Bottom(theme.PaneOuter))
-	wsForward  = s.Of(
-		ui.Animate(&ui.Transition{
-			Animation:    ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut},
-			ExitDuration: 120 * time.Millisecond,
-			Opacity:      true,
-			Pose:         true,
-		}),
-		s.Enter(s.Opacity(0), s.X(24)),
-		s.Exit(s.Opacity(0), s.X(-18)),
-	)
-	wsBackward = s.Of(
-		ui.Animate(&ui.Transition{
-			Animation:    ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut},
-			ExitDuration: 120 * time.Millisecond,
-			Opacity:      true,
-			Pose:         true,
-		}),
-		s.Enter(s.Opacity(0), s.X(-24)),
-		s.Exit(s.Opacity(0), s.X(18)),
-	)
-	paneBox = s.Of(s.Position(s.Absolute), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip),
-		ui.Animate(&ui.Transition{
-			Animation:    ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut},
-			ExitDuration: 130 * time.Millisecond,
-			Opacity:      true,
-			Pose:         true,
-		}),
-		s.Enter(s.Opacity(0), s.Scale(0.95)),
-		s.Exit(s.Opacity(0), s.Scale(0.95)))
-	empty = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13))
-	pill  = s.Of(s.Radius(1.5))
+	paneBox    = s.Of(s.Position(s.Absolute), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
+	empty      = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13))
+	pill       = s.Of(s.Radius(1.5))
 )
 
 type stageKey struct {
@@ -90,7 +61,6 @@ func stage(st *store.Store, size func() ui.Size, start func()) {
 }
 
 func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool) {
-	c := ui.Current()
 	res := ui.NewMemoFunc(func() layout.Result {
 		sz := size()
 		return layout.Compute(layout.Input{
@@ -107,12 +77,9 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 	}, slices.Equal)
 	motion := s.Of()
 	if animateWS {
-		motion = wsForward
-		if !forward {
-			motion = wsBackward
-		}
+		motion = theme.MotionWorkspaceStyle(forward)
 	}
-	ui.Box().Style(stageStyle, motion, s.When(func() bool { return c.Preferences().ReduceMotion }, ui.Animate(nil))).Children(func() {
+	ui.Box().Style(stageStyle, motion).Children(func() {
 		ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
 			paneSlot(st, sess, id, res)
 		})
@@ -130,7 +97,6 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 	if p == nil {
 		return
 	}
-	c := ui.Current()
 	var last layout.Rect
 	rect := ui.NewMemo(func() layout.Rect {
 		if r, ok := res.Get().Rects[id]; ok {
@@ -148,7 +114,7 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 	z := ui.NewMemo(func() int { return slices.Index(res.Get().Order, id) + 1 })
 	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id })
 	ui.Column().Style(paneBox,
-		s.When(func() bool { return c.Preferences().ReduceMotion }, ui.Animate(nil)),
+		theme.MotionPaneStyle(func() bool { return st.IsDragging(sess.ID) }),
 		s.Left(func() float32 { return rect.Get().X }),
 		s.Top(func() float32 { return rect.Get().Y }),
 		s.Width(func() float32 { return rect.Get().W }),

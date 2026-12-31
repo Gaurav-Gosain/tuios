@@ -49,12 +49,16 @@ func (st *Store) DragSplit(session, path string, ratio float64) {
 		return
 	}
 	st.dragging[session] = true
+	st.draggingSig.Set(session)
 	s.Layout.Set(layout.WithRatio(s.Layout.Peek(), path, ratio))
 }
 
 // EndDrag ends a drag of the split sp and sends the ratio it ended at.
 func (st *Store) EndDrag(session string, sp layout.Split, ratio float64) {
 	delete(st.dragging, session)
+	if st.draggingSig.Peek() == session {
+		st.draggingSig.Set("")
+	}
 	if sp.A == "" || sp.B == "" {
 		return
 	}

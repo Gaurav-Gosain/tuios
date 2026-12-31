@@ -334,7 +334,7 @@ func (b *Browser) View() {
 			Children(func() {
 				ui.Column().Style(s.Width(s.Percent(86)), s.Height(s.Percent(84)), s.MaxWidth(1200), s.MaxHeight(800),
 					s.Radius(theme.PaneRadius), s.Background(theme.Pane), s.BorderWidth(1), s.BorderColor(theme.Line2),
-					s.Overflow(s.Clip)).Label("Scrollback browser").Children(func() {
+					s.Overflow(s.Clip), theme.MotionSheetStyle()).Label("Scrollback browser").Children(func() {
 					b.header()
 					b.body()
 				})

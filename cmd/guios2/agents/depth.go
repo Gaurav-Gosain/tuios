@@ -414,11 +414,14 @@ func (bi boardIndex) row(key string) Row {
 	return Row{}
 }
 
+type boardCardMatch string
+
 func (c *Controller) boardCard(key string, group appui.Group, index *ui.Memo[boardIndex]) {
 	row := ui.NewMemoFunc(func() Row { return index.Get().row(key) }, sameBoardRow)
 	ui.Box().Style(s.Width(s.Fill), s.Padding(0, 0, 8, 0)).Children(func() {
 		ui.Row().Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Radius(9), s.Background(theme.Pane),
-			s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip), s.Cursor(s.CursorPointer)).
+			s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip), s.Cursor(s.CursorPointer),
+			theme.MotionCardMoveStyle(boardCardMatch(key))).
 			Role(ui.RoleButton).Label(func() string { return "Board card " + row.Get().Name }).
 			OnClick(func() {
 				c.Select(key)
