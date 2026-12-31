@@ -15,6 +15,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
+const shortTmuxGlossary = "A window is a tmux pane. A workspace is a tmux window."
+
 const tmuxGlossary = "A window here is a tmux pane. A workspace is a tmux window."
 
 type welcomeChoice struct {
@@ -126,7 +128,7 @@ func (m *OS) welcomeQuestionLines(width, rows int, ui *chromekit.Palette) []stri
 	lines = append(lines, coloredText(ui.FgDim, ansi.Truncate(hint, width, "…")))
 	glossary := tmuxGlossary
 	if width < len(glossary) {
-		glossary = "A window is a tmux pane. A workspace is a tmux window."
+		glossary = shortTmuxGlossary
 	}
 	if rows >= 10 && width >= len(glossary) {
 		lines = append(lines, "", coloredText(ui.FgDim, glossary))

@@ -12,6 +12,7 @@ import (
 )
 
 const retryGap = 550 * time.Millisecond
+const relayRetryGap = 180 * time.Millisecond
 
 func (c *Client) wakeRetry() {
 	select {
@@ -61,12 +62,20 @@ func localAddresses() []string {
 }
 
 func (c *Client) openSession(ctx context.Context) (transport.Conn, error) {
-	if c.Down() == 0 || c.opts.Dial != nil || c.hasRelays() || c.dialer.NoQUIC {
+	if c.Down() == 0 || c.opts.Dial != nil || c.dialer.NoQUIC {
 		return c.open(ctx, false)
 	}
+	if c.hasRelays() {
+		return c.retryDirect(ctx, c.dialPaths)
+	}
 	return c.retryDirect(ctx, func(ctx context.Context) (transport.Conn, error) {
-		return dial(ctx, &transport.Dialer{Pin: c.opts.Pin, NoTCP: c.dialer.NoTCP, Net: c.dialer.Net}, c.opts.Addr)
+		return dial(ctx, c.freshDialer(), c.opts.Addr)
 	})
+}
+
+func (c *Client) freshDialer() *transport.Dialer {
+	d := c.dialer
+	return &transport.Dialer{Pin: d.Pin, ServerName: d.ServerName, NoTCP: d.NoTCP, NoQUIC: d.NoQUIC, Net: d.Net, RaceDelay: d.RaceDelay}
 }
 
 func (c *Client) retryDirect(ctx context.Context, open func(context.Context) (transport.Conn, error)) (transport.Conn, error) {
@@ -77,14 +86,27 @@ func (c *Client) retryDirect(ctx context.Context, open func(context.Context) (tr
 		err  error
 	}
 	results := make(chan result)
+	gap := retryGap
+	if c.hasRelays() {
+		gap = relayRetryGap
+	}
 	active := 0
+	long := time.Time{}
 	start := func() {
 		if active >= 6 {
 			return
 		}
 		active++
+		limit := 3 * time.Second
+		if gap == relayRetryGap {
+			if time.Since(long) >= limit {
+				long = time.Now()
+			} else {
+				limit = 5 * gap
+			}
+		}
 		go func() {
-			attempt, end := context.WithTimeout(ctx, 3*time.Second)
+			attempt, end := context.WithTimeout(ctx, limit)
 			defer end()
 			conn, err := open(attempt)
 			select {
@@ -97,7 +119,7 @@ func (c *Client) retryDirect(ctx context.Context, open func(context.Context) (tr
 		}()
 	}
 	start()
-	tick := time.NewTicker(retryGap)
+	tick := time.NewTicker(gap)
 	defer tick.Stop()
 	for {
 		select {

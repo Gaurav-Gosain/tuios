@@ -234,7 +234,11 @@ func (m *OS) navigatorSearchLine(width int, bg color.Color, pal *chromekit.Palet
 	case query != "":
 		return sigil + overlay.Text(bg, pal.Fg, overlay.Truncate(query, room))
 	}
-	return sigil + overlay.Text(bg, pal.FgMute, overlay.Truncate("Press / to search names, folders, commands and screen text", room))
+	hint := "Press / to search names, folders, commands and screen text"
+	if room < len(hint) {
+		hint = "Press / to search panes"
+	}
+	return sigil + overlay.Text(bg, pal.FgMute, overlay.Truncate(hint, room))
 }
 
 type navInks struct {

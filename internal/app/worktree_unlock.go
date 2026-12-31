@@ -156,7 +156,7 @@ func (m *OS) renderWorktreeUnlock() (string, overlay.Geometry, []overlayRowHit) 
 	default:
 		text("A pane of the session works in the worktree. Unlock it only when you know nothing needs the lock.", pal.Warning)
 	}
-	note := "Down moves to Yes, any other key back to No. Enter chooses."
+	note := "Down moves to Yes. Up moves to No. Enter chooses."
 	if st.sent {
 		note = "Unlocking..."
 	}

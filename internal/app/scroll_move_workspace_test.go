@@ -103,3 +103,33 @@ func TestAPaneMovedIntoAWorkspaceJoinsItsStrip(t *testing.T) {
 		t.Errorf("focus right went to pane %d on workspace %d, want %s on workspace 2", m.FocusedWindow, m.CurrentWorkspace, moved.ID)
 	}
 }
+
+func TestSendFirstTileSizesItBeforeSwitch(t *testing.T) {
+	for _, mode := range []string{LayoutModeBSP, LayoutModeMasterStack, LayoutModeScrolling} {
+		t.Run(mode, func(t *testing.T) {
+			m := scrollingWorkspacesOS(t, 1, 1)
+			w := newTestWindow(t, "sent", 42, 11)
+			var cols, rows int
+			w.DaemonResizeFunc = func(c, r int) error {
+				cols, rows = c, r
+				return nil
+			}
+			w.Workspace = 1
+			m.Windows[1] = w
+			m.WorkspaceLayoutMode = map[int]string{2: mode}
+			m.MoveWindowToWorkspace(1, 2)
+			before := [4]int{w.X, w.Y, w.Width, w.Height}
+			if c, r := terminal.ContentSize(w.Width, w.Height, w.Tiled); c != cols || r != rows {
+				t.Errorf("guest got %dx%d, want %dx%d", cols, rows, c, r)
+			}
+			if m.CurrentWorkspace != 1 || w.Workspace != 2 || w.Height != m.PaneHeight() || w.Width <= 42 {
+				t.Fatalf("sent pane on workspace %d has bounds %v", w.Workspace, before)
+			}
+			m.SwitchToWorkspace(2)
+			m.CompleteAllAnimations()
+			if after := [4]int{w.X, w.Y, w.Width, w.Height}; after != before {
+				t.Errorf("bounds changed from %v to %v on switch", before, after)
+			}
+		})
+	}
+}

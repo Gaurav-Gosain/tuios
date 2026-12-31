@@ -26,7 +26,7 @@ const (
 	commandLineHistoryMax = 50
 	commandLineTimeout    = 30 * time.Second
 	commandLineOutputMax  = 64 << 10
-	commandLineHint       = "Type a tuios command, such as new-window mon -- htop"
+	commandLineHint       = "Type a tuios command, such as list-windows"
 )
 
 // CommandLineRanMsg reports how a command from the command line ended.

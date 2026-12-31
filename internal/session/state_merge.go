@@ -238,6 +238,9 @@ func reconcileStale(incoming, canonical *SessionState, hasLivePTY func(ptyID str
 		}
 		win.CustomName = cw.CustomName
 		win.Workspace = cw.Workspace
+		if canonical.AutoTiling && cw.Workspace != canonical.CurrentWorkspace && incoming.BaseVersion < canonical.DaemonLayout && tiledPane(cw) {
+			win.X, win.Y, win.Width, win.Height = cw.X, cw.Y, cw.Width, cw.Height
+		}
 		if win.Stack == "" && cw.Stack == "" {
 			win.Minimized = cw.Minimized
 		}

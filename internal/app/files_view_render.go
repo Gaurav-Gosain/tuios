@@ -586,58 +586,76 @@ func (m *OS) filesHints() []filesHint {
 			out = append(out, filesHint{key: k, label: label, run: func(m *OS) tea.Cmd { return m.FilesAction(action) }})
 		}
 	}
-	look := func(table config.Table, action, label string, run func(m *OS) tea.Cmd) {
-		if m.KeybindRegistry == nil {
-			return
+	s := m.filesCur()
+	empty := !e.look && len(s.rows) == 0 && len(s.marks) == 0
+	if empty {
+		act(config.ActionFilesParent, "parent")
+		act(config.ActionFilesGoTo, "go to")
+		act(config.ActionFilesHidden, "hidden")
+		if s.Dir != "" && m.filesWriteRefusal(s) == "" {
+			act(config.ActionFilesNew, "new")
 		}
-		if keys := m.KeybindRegistry.Keys(table, action); len(keys) > 0 {
-			out = append(out, filesHint{key: keys[0], label: label, run: run})
-		}
-	}
-	if e.look {
-		act(config.ActionFilesQuickLook, "close look")
-		if m.QuickLookOpen() {
-			look(config.TableQuickLook, "go_inside", "read inside", func(m *OS) tea.Cmd { m.QuickLookGoInside(); return nil })
-			act(config.ActionFilesFill, "fill")
+		if m.filesMachinesToPick() {
+			act(config.ActionFilesMachine, "machine")
 		}
 	} else {
-		act(config.ActionFilesQuickLook, "look")
-	}
-	act(config.ActionFilesOpen, "open")
-	if m.filesMachinesToPick() {
-		act(config.ActionFilesMachine, "machine")
-	}
-	if !e.look && m.filesCursorChanged() {
-		act(config.ActionFilesReview, "review")
-	}
-	act(config.ActionFilesEdit, "edit in a pane")
-	act(config.ActionFilesMark, "mark")
-	writes := func(action, label string, s *filesSide) {
-		n := len(out)
-		act(action, label)
-		if len(out) > n && s != nil && m.filesWriteRefusal(s) != "" {
-			out[n].off = true
+		look := func(table config.Table, action, label string, run func(m *OS) tea.Cmd) {
+			if m.KeybindRegistry == nil {
+				return
+			}
+			if keys := m.KeybindRegistry.Keys(table, action); len(keys) > 0 {
+				out = append(out, filesHint{key: keys[0], label: label, run: run})
+			}
 		}
+		if e.look {
+			act(config.ActionFilesQuickLook, "close look")
+			if m.QuickLookOpen() {
+				look(config.TableQuickLook, "go_inside", "read inside", func(m *OS) tea.Cmd { m.QuickLookGoInside(); return nil })
+				act(config.ActionFilesFill, "fill")
+			}
+		} else {
+			act(config.ActionFilesQuickLook, "look")
+		}
+		act(config.ActionFilesOpen, "open")
+		if m.filesMachinesToPick() {
+			act(config.ActionFilesMachine, "machine")
+		}
+		if !e.look && m.filesCursorChanged() {
+			act(config.ActionFilesReview, "review")
+		}
+		act(config.ActionFilesEdit, "edit in a pane")
+		act(config.ActionFilesMark, "mark")
+		writes := func(action, label string, s *filesSide) {
+			n := len(out)
+			act(action, label)
+			if len(out) > n && s != nil && m.filesWriteRefusal(s) != "" {
+				out[n].off = true
+			}
+		}
+		if m.filesTabCur().two {
+			writes(config.ActionFilesCopy, "copy", m.filesOther())
+			writes(config.ActionFilesMove, "move", m.filesOther())
+		} else {
+			act(config.ActionFilesCopy, "copy to")
+		}
+		writes(config.ActionFilesRename, "rename", m.filesCur())
+		writes(config.ActionFilesTrash, "trash", m.filesCur())
 	}
-	if m.filesTabCur().two {
-		writes(config.ActionFilesCopy, "copy", m.filesOther())
-		writes(config.ActionFilesMove, "move", m.filesOther())
-	} else {
-		act(config.ActionFilesCopy, "copy to")
-	}
-	writes(config.ActionFilesRename, "rename", m.filesCur())
-	writes(config.ActionFilesTrash, "trash", m.filesCur())
 	if len(e.undo) > 0 {
 		act(config.ActionFilesUndo, "undo")
 	}
 	act(config.ActionFilesFilter, "filter")
-	act(config.ActionFilesHidden, "hidden")
+	if !empty {
+		act(config.ActionFilesHidden, "hidden")
+	}
 	if m.filesTabCur().two {
 		act(config.ActionFilesOtherSide, "other side")
 	} else {
 		act(config.ActionFilesTwoSides, "two sides")
 	}
-	act(config.ActionFilesGoTo, "go to")
+	if !empty {
+		act(config.ActionFilesGoTo, "go to")
+	}
 	act(config.ActionFilesClose, "close")
 	return out
 }

@@ -1,10 +1,12 @@
 package app
 
 import (
+	"cmp"
 	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
+	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/tape"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -401,6 +403,7 @@ func (m *OS) MoveWindowToWorkspace(windowIndex int, workspace int) {
 	window.Workspace = workspace
 	window.MarkPositionDirty()
 	m.scrollingMoveWindow(window, oldWorkspace, workspace)
+	m.sizeFirstTile(window)
 
 	if windowIndex == m.FocusedWindow {
 		m.LogInfo("Moved focused window, finding next in workspace %d", m.CurrentWorkspace)
@@ -413,6 +416,26 @@ func (m *OS) MoveWindowToWorkspace(windowIndex int, workspace int) {
 		m.SaveCurrentLayout()
 		m.WorkspaceHasCustom[m.CurrentWorkspace] = false
 	}
+}
+
+func (m *OS) sizeFirstTile(w *terminal.Window) {
+	ws := w.Workspace
+	if !m.AutoTiling || ws == m.CurrentWorkspace || w.Minimized || w.IsFloating || m.GetWorkspaceWindowCount(ws) != 1 {
+		return
+	}
+	x, y, width, height := m.PaneLeft(), m.PaneTop(), m.PaneWidth(), m.PaneHeight()
+	if width <= 0 || height <= 0 {
+		return
+	}
+	mode := cmp.Or(m.WorkspaceLayoutMode[ws], m.sessionLayoutMode, m.LayoutModeName())
+	if mode == LayoutModeScrolling && !w.Zoomed {
+		sl := layout.NewScrollingLayout()
+		m.applyScrollingGeometry(sl)
+		sl.AddColumn(m.GetWindowIntID(w.ID))
+		width = sl.ResolveColumnWidth(0, width)
+	}
+	m.CancelAnimationsForWindow(w)
+	m.placePaneAt(w, x, y, width, height, false)
 }
 
 // MoveWindowToWorkspaceAndFollow moves a window to the specified workspace and switches to that workspace.

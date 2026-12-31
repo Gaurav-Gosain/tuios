@@ -22,6 +22,13 @@ func (m *OS) renderPortsPicker() (string, overlay.Geometry, []overlayRowHit) {
 	if m.ports.list.Query.String() != "" {
 		empty = "No forward matches"
 	}
+	hints := listRowHints(len(rows), m.ports.list.Query.String(),
+		overlay.Hint{Key: overlay.EnterGlyph, Label: "open or add"},
+		overlay.Hint{Key: "ctrl+d", Label: "stop"},
+	)
+	if i := m.ports.list.Cursor; i >= 0 && i < len(rows) && rows[i].kind == portAdd {
+		hints = listRowHints(1, "", overlay.Hint{Key: overlay.EnterGlyph, Label: "add"})
+	}
 	return m.renderListOverlay(&listOverlay{
 		Kind:       overlayKindPorts,
 		Title:      "Ports",
@@ -34,11 +41,7 @@ func (m *OS) renderPortsPicker() (string, overlay.Geometry, []overlayRowHit) {
 		Scroll:     &m.ports.list.Scroll,
 		EmptyMsg:   empty,
 		Pending:    m.ports.loading && len(rows) == 0,
-		Hints: []overlay.Hint{
-			{Key: overlay.EnterGlyph, Label: "open or add"},
-			{Key: "ctrl+d", Label: "stop"},
-			{Key: "esc", Label: "close"},
-		},
+		Hints:      hints,
 		DetailFor: func(width int) []string {
 			hint := m.portsHint()
 			if hint == "" {

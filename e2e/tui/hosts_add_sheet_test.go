@@ -104,6 +104,11 @@ func TestAddMachineSheet(t *testing.T) {
 	waitForHostListing(t, here, func(s string) bool {
 		return containsAll(s, "buildbox", "up")
 	}, "the daemon here never reported buildbox up after the sheet")
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return !strings.Contains(s.Text(), "Run tuios config apply")
+	}, uiTimeout); err != nil {
+		t.Fatalf("the dock still asks to apply the connected host\n%s", term.Snapshot())
+	}
 	sendKeys(t, term, tuitest.Esc)
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "buildbox is ready.") }, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: esc did not close the sheet\n%s", term.Snapshot())

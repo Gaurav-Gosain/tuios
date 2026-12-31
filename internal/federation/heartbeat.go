@@ -80,6 +80,31 @@ func (m *mux) quietCheckIn(interval time.Duration) time.Duration {
 	return max(left, time.Second)
 }
 
+// CheckInput asks an SSH link to check a write that receives no traffic back.
+// A busy link and a TRP link need no extra ping.
+func (m *Manager) CheckInput(host string) {
+	l := m.link(host)
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	carrier, ok := l.mux.(*mux)
+	l.mu.Unlock()
+	if !ok {
+		return
+	}
+	start := heartbeatTick()
+	time.AfterFunc(time.Second, func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.mux != carrier || l.status != StatusUp || l.viewProbe || carrier.readSince(start) {
+			return
+		}
+		l.inputProbe, l.viewProbe = true, true
+		poke(l.probe)
+	})
+}
+
 func (l *link) takeProbes() (view, retry bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -88,7 +113,7 @@ func (l *link) takeProbes() (view, retry bool) {
 	default:
 	}
 	view, retry = l.viewProbe, l.retryProbe
-	l.viewProbe, l.retryProbe = false, false
+	l.viewProbe, l.retryProbe, l.inputProbe = false, false, false
 	return view, retry
 }
 
@@ -116,10 +141,6 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			t.Stop()
 		}
 		woke := slept()
-		if res != nil && woke {
-			l.logf("host %s: the computer woke from sleep, so the link connects again and resumes its session.", l.host.Name)
-			res.Reconnect()
-		}
 		if !asked && !woke && misses == 0 && !l.loadStale() {
 			if next := m.quietCheckIn(l.opts.Heartbeat); next > 0 {
 				t.Reset(next)
@@ -128,7 +149,18 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 		}
 		start := heartbeatTick()
 		traffic := streamActivity(m)
-		a := p.ping(ctx, m, l.opts.HeartbeatTimeout)
+		timeout := l.opts.HeartbeatTimeout
+		if woke && res != nil {
+			timeout = min(timeout, 2*time.Second)
+		}
+		if asked {
+			l.mu.Lock()
+			if l.inputProbe {
+				timeout = min(timeout, 2*time.Second)
+			}
+			l.mu.Unlock()
+		}
+		a := p.ping(ctx, m, timeout)
 		select {
 		case <-ctx.Done():
 			return
@@ -146,7 +178,7 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			l.noteMailHeld(a.held)
 			l.noteGroups(a.groups)
 		}
-		if ok || m.readSince(start) || (view && streamActivity(m) != traffic) {
+		if ok || m.readSince(start) || ((view || woke) && streamActivity(m) != traffic) {
 			misses = 0
 			if shownDown {
 				shownDown = false
@@ -171,7 +203,7 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 		}
 		if res != nil {
 			if down := res.Down(); down < resumeGrace {
-				if down == 0 && !woke {
+				if down == 0 {
 					l.logf("host %s: a ping got no answer, so the link connects again and resumes its session.", l.host.Name)
 					res.Reconnect()
 				}

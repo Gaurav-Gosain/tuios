@@ -10,6 +10,7 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
@@ -162,6 +163,8 @@ type bridge struct {
 	stateSync bool
 	states    int
 
+	checkInput atomic.Bool
+
 	wmu            sync.Mutex
 	predMu         sync.Mutex
 	predictors     map[string]*predictor
@@ -240,11 +243,15 @@ func (b *bridge) lost(conn transport.Conn, err error) {
 	}
 }
 
-func (c *Client) linkNotice(text string) {
+func (c *Client) resumedNotice() {
 	c.pmu.Lock()
 	bridges := slices.Collect(maps.Values(c.bridges))
 	c.pmu.Unlock()
 	for _, b := range bridges {
+		text := "The host is connected again."
+		if b.checkInput.Swap(false) {
+			text += " Check the pane for missing input."
+		}
 		b.notice(text)
 	}
 }
@@ -713,6 +720,7 @@ func (c *Client) lostInput() {
 		for _, lane := range lanes {
 			lane.mu.Lock()
 			if lane.log.DiscardPending() {
+				b.checkInput.Store(true)
 				message = "Reconnecting. The host did not confirm your input. Check the pane before you type again."
 			}
 			lane.mu.Unlock()
@@ -731,8 +739,14 @@ func (b *bridge) input(pane string, data []byte) {
 	conn := b.conn
 	b.mu.Unlock()
 	lane.mu.Lock()
+	if conn != nil && conn.Context().Err() != nil {
+		b.c.mu.Lock()
+		conn = b.c.conn
+		b.c.mu.Unlock()
+	}
 	if conn == nil || conn.Context().Err() != nil || b.c.Down() > 0 {
 		lane.mu.Unlock()
+		b.checkInput.Store(true)
 		b.c.wakeRetry()
 		b.notice("The host is offline. tuios did not send this input. Wait for the connection before you type again.")
 		return

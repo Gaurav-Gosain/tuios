@@ -231,7 +231,7 @@ func TestQuickLookPlaysAWebP(t *testing.T) {
 
 func TestQuickLookStillWebPColors(t *testing.T) {
 	out := &lockedBuffer{}
-	term, dir := quickLookListed(t, nil, out)
+	term, dir := quickLookListed(t, []string{"TUIOS_KITTY_GRAPHICS=1", "TERM=xterm-kitty"}, out)
 	data, err := os.ReadFile("../../ui/examples/gallery/app/media/mark.webp")
 	if err != nil {
 		t.Fatal(err)

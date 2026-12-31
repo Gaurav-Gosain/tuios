@@ -267,3 +267,13 @@ func listRowLine(width int, marker, label, trailing string, labelColor, trailing
 	gap := max(width-lipgloss.Width(left)-lipgloss.Width(trail), kitColumnGap)
 	return left + overlay.PlainText(bg, strings.Repeat(" ", gap)) + trail
 }
+
+func listRowHints(count int, query string, actions ...overlay.Hint) []overlay.Hint {
+	if count == 0 {
+		actions = nil
+		if query != "" {
+			actions = []overlay.Hint{{Key: "ctrl+u", Label: "clear the search"}}
+		}
+	}
+	return append(actions, overlay.Hint{Key: "esc", Label: "close"})
+}

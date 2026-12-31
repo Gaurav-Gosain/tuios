@@ -1143,6 +1143,9 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 	}
 	return m.drawKitPanel("help", p, pal, func(f *ui.Frame, r kcell.Rect) {
 		if subtitle != "" {
+			if r.W < len(subtitle) {
+				subtitle = shortTmuxGlossary
+			}
 			f.TextCut(r.X, r.Y, subtitle, f.Style(kpMuted, 0), r.W)
 			if m.HelpCategory == 0 && lead >= 2 {
 				f.TextCut(r.X, r.Y+1, m.helpPaneActions(r.W), f.Style(kpMuted, 0), r.W)
@@ -1193,7 +1196,12 @@ func helpBindingRow(b HelpBinding, keyColW int, showCategoryTag bool, pal *chrom
 		tagW = lipgloss.Width(label) + kitColumnGap
 	}
 
-	desc := overlay.Truncate(b.Description, max(width-keyColW-kitColumnGap-tagW, 1))
+	room := max(width-keyColW-kitColumnGap-tagW, 1)
+	desc := b.Description
+	if b.Action == "toggle_pip" && lipgloss.Width(desc) > room {
+		desc = "Toggle picture in picture"
+	}
+	desc = overlay.Truncate(desc, room)
 	line := key + spanSGR(nil, bg, false, strings.Repeat(" ", kitColumnGap)) + spanSGR(pal.Fg, bg, false, desc)
 	if tag != "" {
 		if gap := width - lipgloss.Width(line) - lipgloss.Width(tag); gap >= kitColumnGap {

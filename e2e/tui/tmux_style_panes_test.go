@@ -297,3 +297,25 @@ mark_pane = ["alt+m"]
 	}
 	waitMarkBadges(t, term, 0, "the marked pane is closed")
 }
+
+func TestSendPaneToEmptyWorkspaceSizesItBeforeSwitch(t *testing.T) {
+	const name = "send-pane"
+	term, base := panesSession(t, name, `
+[keybindings.workspaces]
+send_to_workspace_2 = ["alt+i"]
+`)
+	first := waitForSettledGeometryIn(t, base, name, 1)[0].ID
+	full := listPanes(t, base, name)[first]
+	second := newWindowIn(t, base, name)
+	waitForSettledGeometryIn(t, base, name, 2)
+	split := listPanes(t, base, name)[second]
+	if split.Width == full.Width && split.Height == full.Height {
+		t.Fatalf("expected a split before sending the pane, got %+v", split)
+	}
+	mustCLI(t, base, "focus-window", "-s", name, second)
+	sendKeys(t, term, tuitest.Alt('i'))
+	waitPane(t, base, name, second, "sent pane fills the empty workspace", func(p paneRow) bool {
+		return p.Workspace == 2 && p.X == full.X && p.Y == full.Y && p.Width == full.Width && p.Height == full.Height
+	})
+	waitWorkspace(t, base, name, 1)
+}

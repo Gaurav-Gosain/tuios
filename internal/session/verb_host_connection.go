@@ -85,7 +85,12 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 			relay = d.hostRelays.add(p.Host, cs.conn)
 			defer d.hostRelays.end(relay)
 		}
-		d.relayHostConnection(cs, br, conn, relay, func() { d.agentNote(cs, p.SSHAuthSock, hostKey) })
+		d.relayHostConnection(cs, br, conn, relay, func() {
+			if attach {
+				d.federation.CheckInput(p.Host)
+			}
+			d.agentNote(cs, p.SSHAuthSock, hostKey)
+		})
 		LogBasic("Client %s left host %s", cs.clientID, p.Host)
 	}
 	return map[string]any{

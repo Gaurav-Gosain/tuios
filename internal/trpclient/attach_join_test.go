@@ -49,9 +49,9 @@ func TestAnAttachOpensOneStreamForEachConnection(t *testing.T) {
 func TestLinkNoticeReachesEachAttach(t *testing.T) {
 	a, b := newTestBridge(t), newTestBridge(t)
 	c := &Client{bridges: map[uint64]*bridge{1: a, 2: b}}
-	c.linkNotice("Reconnecting.")
+	c.resumedNotice()
 	for _, br := range []*bridge{a, b} {
-		if len(br.queue) != 1 || br.queue[0].Pane != "" || !bytes.Contains(br.queue[0].Data, []byte("Reconnecting.")) {
+		if len(br.queue) != 1 || br.queue[0].Pane != "" || !bytes.Contains(br.queue[0].Data, []byte("connected again")) {
 			t.Errorf("notice queue = %v", br.queue)
 		}
 	}
@@ -95,6 +95,27 @@ func TestOfflineAttachReportsPendingActions(t *testing.T) {
 	msg, err := tuiosession.ReadMessage(bytes.NewReader(b.queue[2].Data))
 	if err != nil || msg.ReqID != 73 || msg.Type != tuiosession.MsgPromptTyped || !bytes.Contains(msg.Payload, []byte("offline")) {
 		t.Fatalf("folder refusal %v, %v", msg, err)
+	}
+}
+
+func TestLinkNoticeKeepsTheInputWarningForOneResume(t *testing.T) {
+	a, b := newTestBridge(t), newTestBridge(t)
+	c := &Client{bridges: map[uint64]*bridge{1: a, 2: b}}
+	a.inputs["pane"] = &inputLane{log: session.NewInputLog()}
+	if _, err := a.inputs["pane"].log.Add([]byte("x")); err != nil {
+		t.Fatal(err)
+	}
+	c.lostInput()
+	c.resumedNotice()
+	c.resumedNotice()
+	check := []byte("missing input")
+	if !bytes.Contains(a.queue[1].Data, check) || bytes.Contains(b.queue[1].Data, check) || bytes.Contains(a.queue[2].Data, check) {
+		t.Fatal("input warning went to the wrong attach or survived another resume")
+	}
+	b.input("pane", []byte("y"))
+	c.resumedNotice()
+	if !bytes.Contains(b.queue[len(b.queue)-1].Data, check) {
+		t.Fatal("recovery hid the refused key")
 	}
 }
 

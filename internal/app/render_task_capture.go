@@ -31,7 +31,11 @@ func (m *OS) renderTaskCapture() (string, overlay.Geometry) {
 	y := 1
 
 	ex := c.textR(right, y, ckSeg{t: "esc", fg: t.key, attrs: ckBold}, ckSeg{t: " keep and close", fg: pal.FgDim})
-	c.text(x, y, ex-2, ckSeg{t: "New task", fg: pal.Fg, attrs: ckBold}, ckSeg{t: "   the first line is its title", fg: pal.FgMute})
+	hint := "   the first line is its title"
+	if ex-2-x < len("New task")+len(hint) {
+		hint = "  Line 1 sets the title"
+	}
+	c.text(x, y, ex-2, ckSeg{t: "New task", fg: pal.Fg, attrs: ckBold}, ckSeg{t: hint, fg: pal.FgMute})
 	y += 2
 
 	box := rows + 1

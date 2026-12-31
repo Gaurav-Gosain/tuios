@@ -82,7 +82,7 @@ func logEntry(l LogMessage) messageEntry {
 }
 
 func (m *OS) notifSourceName(t *NotifTarget) string {
-	if t == nil {
+	if t == nil || t.inboxNoticeWithoutPane() {
 		return ""
 	}
 	if t.Thread != 0 {
@@ -104,7 +104,7 @@ func (m *OS) notifSourceName(t *NotifTarget) string {
 }
 
 func (e messageEntry) goesSomewhere() bool {
-	return e.Target != nil && e.Target.ClipboardAsk == 0
+	return e.Target != nil && e.Target.ClipboardAsk == 0 && !e.Target.inboxNoticeWithoutPane()
 }
 
 func messageLevelWord(level string) string {

@@ -181,6 +181,9 @@ func (m *OS) renderSlowCommands() (string, overlay.Geometry, []overlayRowHit) {
 		empty = "No slow command matches"
 	}
 	now := time.Now()
+	hints := listRowHints(len(rows), m.slowCmds.list.Query.String(),
+		overlay.Hint{Key: overlay.EnterGlyph, Label: "go to pane"},
+	)
 	return m.renderListOverlay(&listOverlay{
 		Kind:       overlayKindSlowCmds,
 		Title:      "Slow commands",
@@ -193,10 +196,7 @@ func (m *OS) renderSlowCommands() (string, overlay.Geometry, []overlayRowHit) {
 		Scroll:     &m.slowCmds.list.Scroll,
 		EmptyMsg:   empty,
 		Pending:    m.slowCmds.loading && len(rows) == 0,
-		Hints: []overlay.Hint{
-			{Key: overlay.EnterGlyph, Label: "go to pane"},
-			{Key: "esc", Label: "close"},
-		},
+		Hints:      hints,
 		RenderRow: func(i int, selected bool, rowBg color.Color, pal *chromekit.Palette, width int) string {
 			r := rows[i]
 			nameFg := pal.FgDim

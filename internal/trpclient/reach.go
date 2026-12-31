@@ -254,8 +254,12 @@ func (c *Client) dialPaths(ctx context.Context) (transport.Conn, error) {
 	defer cancel()
 	results := make(chan dialed, 2)
 	left := 1
+	d, delay := c.dialer, relayAfter
+	if c.Down() > 0 {
+		d, delay = c.freshDialer(), 25*time.Millisecond
+	}
 	go func() {
-		conn, err := dial(dctx, c.dialer, c.opts.Addr)
+		conn, err := dial(dctx, d, c.opts.Addr)
 		results <- dialed{conn, err}
 	}()
 	relayed := false
@@ -270,7 +274,7 @@ func (c *Client) dialPaths(ctx context.Context) (transport.Conn, error) {
 			results <- dialed{conn, err}
 		}()
 	}
-	head := time.NewTimer(relayAfter)
+	head := time.NewTimer(delay)
 	defer head.Stop()
 	c.mu.Lock()
 	last := c.conn
@@ -428,7 +432,7 @@ func grow(d, first time.Duration) time.Duration {
 	return min(2*d, directMax)
 }
 
-func (c *Client) improve(conn transport.Conn, ctl *control, punch bool) {
+func (c *Client) improve(conn transport.Conn, ctl *control, punch bool, old transport.Conn) {
 	na, ok := conn.RemoteAddr().(reach.NodeAddr)
 	if !ok {
 		c.watchDirect(conn)
@@ -454,6 +458,13 @@ func (c *Client) improve(conn transport.Conn, ctl *control, punch bool) {
 	const never = 24 * time.Hour
 	now := time.Now()
 	nextOffer, nextDial := now, now.Add(directFirst)
+	var recoverUntil time.Time
+	if old != nil {
+		if _, via := old.RemoteAddr().(reach.NodeAddr); !via {
+			recoverUntil = now.Add(30 * time.Second)
+			nextDial = now.Add(retryGap)
+		}
+	}
 	var offerGap, dialGap time.Duration
 	was := false
 	for {
@@ -476,10 +487,11 @@ func (c *Client) improve(conn transport.Conn, ctl *control, punch bool) {
 				nextOffer = time.Now().Add(offerGap)
 			}
 			if c.opts.Addr != "" && !now.Before(nextDial) {
-				if c.moveDirect(conn) {
+				limit, gap := directProbe(now.Before(recoverUntil), dialGap)
+				if c.moveDirect(conn, limit) {
 					return
 				}
-				dialGap = grow(dialGap, directSoon)
+				dialGap = gap
 				nextDial = time.Now().Add(dialGap)
 			}
 			if met != nil {
@@ -508,7 +520,7 @@ func (c *Client) watchDirect(conn transport.Conn) {
 	rest := time.NewTimer(relayRest)
 	defer rest.Stop()
 	var silence <-chan struct{}
-	if s, ok := conn.(transport.Silent); ok {
+	if s, ok := conn.(transport.Silent); ok && c.opts.Once {
 		silence = s.Silence()
 	}
 	for {
@@ -519,6 +531,9 @@ func (c *Client) watchDirect(conn transport.Conn) {
 			return
 		case <-rest.C:
 			c.closePaths(false)
+			if silence == nil {
+				return
+			}
 		case <-silence:
 			if c.moveRelay(conn) {
 				return
@@ -544,14 +559,26 @@ func (c *Client) moveRelay(from transport.Conn) bool {
 	return true
 }
 
-func (c *Client) moveDirect(from transport.Conn) bool {
-	ctx, cancel := context.WithTimeout(c.ctx, directDial)
+func directProbe(recovering bool, gap time.Duration) (time.Duration, time.Duration) {
+	if recovering {
+		return 750 * time.Millisecond, 200 * time.Millisecond
+	}
+	if gap < directSoon {
+		gap = 0
+	}
+	return directDial, grow(gap, directSoon)
+}
+
+func (c *Client) moveDirect(from transport.Conn, limit time.Duration) bool {
+	ctx, cancel := context.WithTimeout(c.ctx, limit)
 	defer cancel()
-	conn, err := dial(ctx, c.dialer, c.opts.Addr)
+	conn, err := dial(ctx, c.freshDialer(), c.opts.Addr)
 	if err != nil {
 		return false
 	}
-	switch err := c.move(ctx, from, conn); {
+	moveCtx, stop := context.WithTimeout(c.ctx, directDial)
+	defer stop()
+	switch err := c.move(moveCtx, from, conn); {
 	case errors.Is(err, errMoved), errors.Is(err, ErrSessionLost):
 		return true
 	case err != nil:

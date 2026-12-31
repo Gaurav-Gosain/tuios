@@ -513,6 +513,7 @@ func (m *OS) applyInboxSnapshot(msg InboxSnapshotMsg) {
 		}
 	}
 	st.Items = append(st.Items[:0], open...)
+	m.clearClosedInboxAlerts()
 	st.life.Snoozed = append(st.life.Snoozed[:0], snoozed...)
 	session.SortAttention(st.Items)
 	st.Live = true

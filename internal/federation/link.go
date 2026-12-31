@@ -178,6 +178,7 @@ type link struct {
 	probe                 chan struct{}
 	lastProbe             time.Time
 	viewProbe, retryProbe bool
+	inputProbe            bool
 	asked                 bool
 	lossNote              string
 	fresh                 bool

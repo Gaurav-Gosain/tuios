@@ -158,3 +158,35 @@ func TestViewProbeKeepsApproval(t *testing.T) {
 		t.Fatal("the view consumed an explicit retry")
 	}
 }
+
+func TestSSHWaitOnlyForUnansweredInput(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := New(nil, Options{})
+		l := newLink(Host{Name: "far"}, m.opts)
+		m.links["far"] = &supervised{link: l}
+		a, b := net.Pipe()
+		defer a.Close()
+		defer b.Close()
+		carrier := newMux(a, nil, dialerFirstID)
+		l.mux = carrier
+		l.set(StatusUp, "", "")
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go func() { _, _ = io.Copy(io.Discard, b) }()
+		go l.heartbeat(ctx, carrier, nil, func() { t.Error("early disconnect") }, newSleepWatch().slept)
+		m.CheckInput("far")
+		time.Sleep(50 * time.Millisecond)
+		carrier.lastRead.Store(heartbeatTick())
+		time.Sleep(3 * time.Second)
+		synctest.Wait()
+		if l.report().Status != StatusUp || carrier.nextID != dialerFirstID {
+			t.Fatal("probed an answered write")
+		}
+		m.CheckInput("far")
+		time.Sleep(3*time.Second + time.Millisecond)
+		synctest.Wait()
+		if got := l.report().Status; got != StatusReconnecting {
+			t.Errorf("after 3 s: %s", got)
+		}
+	})
+}

@@ -402,7 +402,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	}
 	go c.readControl(ctl)
 	if c.hasRelays() {
-		go c.improve(conn, ctl, cs.Caps&session.CapReach != 0)
+		go c.improve(conn, ctl, cs.Caps&session.CapReach != 0, old)
 	}
 	go c.acceptStreams(conn)
 	if cs.Caps&session.CapStateSync != 0 {
@@ -478,7 +478,7 @@ func (c *Client) supervise() {
 			}
 			err := c.connect(c.ctx)
 			if err == nil {
-				c.linkNotice("The host is connected again.")
+				c.resumedNotice()
 				break
 			}
 			if _, refused := errors.AsType[*trplink.PeerError](err); refused || errors.Is(err, transport.ErrPinMismatch) || errors.Is(err, session.ErrRefused) || errors.Is(err, ErrSessionLost) {
@@ -655,7 +655,7 @@ func (c *Client) holdOff() {
 
 func (c *Client) waitLost(conn transport.Conn, ctl *control, cut string) error {
 	var silence <-chan struct{}
-	if s, ok := conn.(transport.Silent); ok && !c.opts.Once && !c.hasRelays() {
+	if s, ok := conn.(transport.Silent); ok && !c.opts.Once {
 		silence = s.Silence()
 	}
 	var tick <-chan time.Time
