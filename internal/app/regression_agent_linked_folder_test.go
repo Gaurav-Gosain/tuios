@@ -18,7 +18,12 @@ func TestFolderReadKeepsTheLinkedWorktreeRequirement(t *testing.T) {
 	if cmd := m.spawnStartAs("test"); cmd != nil || s.field != spWhere || s.starting {
 		t.Fatal("Start did not stop at the worktree choice.")
 	}
-	s.machine = 0
+	m.AttachedHost = "build"
+	m.applySpawnInfo(info)
+	if s.worktree {
+		t.Fatal("The machine of the attached session cannot use the folder directly.")
+	}
+	m.AttachedHost, s.machine = "", 0
 	m.applySpawnInfo(info)
 	if s.worktree {
 		t.Fatal("The local machine cannot use the folder directly.")

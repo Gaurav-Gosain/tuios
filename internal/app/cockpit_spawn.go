@@ -702,7 +702,7 @@ func (m *OS) applySpawnInfo(msg spawnInfoMsg) tea.Cmd {
 	s.read = true
 	s.repo, s.head, s.origin, s.dirty, s.branches = msg.repo, msg.head, msg.origin, msg.dirty, msg.branches
 	if s.repo == "" {
-		s.worktree = s.host() != ""
+		s.worktree = s.host() != "" && s.host() != m.AttachedHost
 		s.attempts, s.vary = 1, nil
 	}
 	if s.base.Empty() && s.head != "" {
