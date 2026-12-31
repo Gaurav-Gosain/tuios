@@ -275,7 +275,10 @@ func listCustomKeybindings() error {
 		return errfmt.Errorf("error loading config: %w", err)
 	}
 
-	defaultConfig := config.DefaultConfig()
+	defaultConfig, err := config.ParseUserConfig(nil)
+	if err != nil {
+		return err
+	}
 
 	customizations := findCustomizations(userConfig, defaultConfig)
 
@@ -319,16 +322,16 @@ type Customization struct {
 func findCustomizations(userCfg, defaultCfg *config.UserConfig) []Customization {
 	var customizations []Customization
 
-	compareSections := func(userSection, defaultSection map[string][]string) {
-		for action, defaultKeys := range defaultSection {
-			userKeys, exists := userSection[action]
-			if !exists {
-				continue
-			}
-
+	compareSections := func(section string, userSection, defaultSection map[string][]string) {
+		for action, userKeys := range userSection {
+			defaultKeys, exists := defaultSection[action]
 			if !slices.Equal(userKeys, defaultKeys) {
+				label := formatActionName(action)
+				if !exists {
+					label = section + "." + action
+				}
 				customizations = append(customizations, Customization{
-					Action:      formatActionName(action),
+					Action:      label,
 					DefaultKeys: strings.Join(defaultKeys, ", "),
 					CustomKeys:  strings.Join(userKeys, ", "),
 				})
@@ -336,8 +339,11 @@ func findCustomizations(userCfg, defaultCfg *config.UserConfig) []Customization 
 		}
 	}
 
-	for _, name := range config.SectionNames() {
-		compareSections(userCfg.Keybindings.SectionFor(name), defaultCfg.Keybindings.SectionFor(name))
+	if userCfg.Keybindings.LeaderKey != defaultCfg.Keybindings.LeaderKey {
+		customizations = append(customizations, Customization{Action: "leader_key", DefaultKeys: defaultCfg.Keybindings.LeaderKey, CustomKeys: userCfg.Keybindings.LeaderKey})
+	}
+	for _, name := range userCfg.Keybindings.SectionNamesFor() {
+		compareSections(name, userCfg.Keybindings.SectionFor(name), defaultCfg.Keybindings.SectionFor(name))
 	}
 
 	return customizations
