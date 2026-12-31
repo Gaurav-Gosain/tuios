@@ -347,10 +347,18 @@ func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall fun
 			})
 		})
 		in.IgnoreInput(covered)
-		in.OnSubmit(func() {
+		submit := func() {
 			if !f.choosing() && !in.Composing() {
 				a.startWork(v)
 			}
+		}
+		in.OnSubmit(submit)
+		in.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key != ui.KeyEnter || k.Mods != ui.Ctrl || ui.Ctrl == ui.Cmd {
+				return false
+			}
+			submit()
+			return true
 		})
 		inline := func() bool {
 			a.on()
