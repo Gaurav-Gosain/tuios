@@ -191,7 +191,6 @@ func shotDiacritics() map[rune]int {
 			m[r] = i
 		}
 		shotDiacriticsVal = m
-		return
 	})
 	return shotDiacriticsVal
 }

@@ -82,7 +82,6 @@ func ownUnit() string {
 			return
 		}
 		ownUnitVal = unitOf(string(raw), os.Getenv("SYSTEMD_EXEC_PID"), os.Getpid())
-		return
 	})
 	return ownUnitVal
 }

@@ -146,7 +146,6 @@ func homeDir() string {
 			return
 		}
 		homeDirVal = filepath.Clean(home)
-		return
 	})
 	return homeDirVal
 }
@@ -165,7 +164,6 @@ func localHostname() string {
 			return
 		}
 		localHostnameVal = strings.ToLower(h)
-		return
 	})
 	return localHostnameVal
 }

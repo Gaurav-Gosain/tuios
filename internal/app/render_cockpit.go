@@ -1351,7 +1351,6 @@ func ckHome() string {
 
 		home, _ := os.UserHomeDir()
 		ckHomeVal = home
-		return
 	})
 	return ckHomeVal
 }
@@ -1524,7 +1523,6 @@ func ckLocalName() string {
 			name = "this machine"
 		}
 		ckLocalNameVal = name
-		return
 	})
 	return ckLocalNameVal
 }

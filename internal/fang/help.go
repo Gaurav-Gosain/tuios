@@ -46,7 +46,6 @@ func width() int {
 			return
 		}
 		widthVal = min(w, 120)
-		return
 	})
 	return widthVal
 }

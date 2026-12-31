@@ -43,7 +43,6 @@ func settingsOptions() []settingsOption {
 			out = append(out, settingsOption{index: i, opt: opt, keep: flag == "keep"})
 		}
 		settingsOptionsVal = out
-		return
 	})
 	return settingsOptionsVal
 }

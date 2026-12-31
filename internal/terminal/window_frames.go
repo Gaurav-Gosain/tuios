@@ -20,7 +20,6 @@ func lagMark() int64 {
 			return
 		}
 		lagMarkVal = 512 << 10
-		return
 	})
 	return lagMarkVal
 }

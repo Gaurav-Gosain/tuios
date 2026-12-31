@@ -175,7 +175,6 @@ func localHostLabel() string {
 			name = name[:i]
 		}
 		localHostLabelVal = name
-		return
 	})
 	return localHostLabelVal
 }

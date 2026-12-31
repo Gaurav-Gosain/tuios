@@ -26,7 +26,6 @@ func localHostName() string {
 		}
 		h, _, _ = strings.Cut(h, ".")
 		localHostNameVal = printableTitle(strings.TrimSpace(h))
-		return
 	})
 	return localHostNameVal
 }

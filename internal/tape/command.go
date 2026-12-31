@@ -245,7 +245,6 @@ func commandTypesByKey() map[string]CommandType {
 			out[commandKey(string(ct))] = ct
 		}
 		commandTypesByKeyVal = out
-		return
 	})
 	return commandTypesByKeyVal
 }

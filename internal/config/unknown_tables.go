@@ -25,7 +25,6 @@ func keybindTableNames() []string {
 		}
 		slices.Sort(names)
 		keybindTableNamesVal = names
-		return
 	})
 	return keybindTableNamesVal
 }
@@ -90,7 +89,6 @@ func keybindActionTables() []string {
 		}
 		slices.Sort(names)
 		keybindActionTablesVal = names
-		return
 	})
 	return keybindActionTablesVal
 }
@@ -113,7 +111,6 @@ func knownActionNames() []string {
 		}
 		slices.Sort(names)
 		knownActionNamesVal = slices.Compact(names)
-		return
 	})
 	return knownActionNamesVal
 }

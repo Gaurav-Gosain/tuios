@@ -17,7 +17,6 @@ func savedHarnesses() *harness.Registry {
 
 		reg, _ := harness.Load()
 		savedHarnessesVal = reg
-		return
 	})
 	return savedHarnessesVal
 }

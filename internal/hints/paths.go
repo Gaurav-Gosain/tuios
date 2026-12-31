@@ -16,7 +16,6 @@ func pathMatcher() *Matcher {
 
 		m, _ := New([]string{URL, Path}, nil)
 		pathMatcherVal = m
-		return
 	})
 	return pathMatcherVal
 }

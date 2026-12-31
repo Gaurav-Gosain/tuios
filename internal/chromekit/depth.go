@@ -161,7 +161,6 @@ func xterm256Lab() [240]lab {
 			t[i] = toLab(ansi.IndexedColor(uint8(16 + i))) // #nosec G115 -- i is within [0, 239].
 		}
 		xterm256LabVal = t
-		return
 	})
 	return xterm256LabVal
 }
@@ -202,7 +201,6 @@ func xterm256Coloured() []colouredEntry {
 			out = append(out, colouredEntry{l: e.l, a: e.a, b: e.b, c: math.Hypot(e.a, e.b), idx: uint8(16 + i)}) // #nosec G115 -- i is within [0, 239].
 		}
 		xterm256ColouredVal = out
-		return
 	})
 	return xterm256ColouredVal
 }

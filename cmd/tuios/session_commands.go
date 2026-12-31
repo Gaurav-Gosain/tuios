@@ -672,7 +672,6 @@ func lsShowsAgentTitle() bool {
 
 		cfg, err := config.LoadUserConfig()
 		lsShowsAgentTitleVal = err != nil || cfg.Appearance.SessionAgentTitle == nil || *cfg.Appearance.SessionAgentTitle
-		return
 	})
 	return lsShowsAgentTitleVal
 }

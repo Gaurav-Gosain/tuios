@@ -238,7 +238,6 @@ func localMounts() Mounts {
 			return
 		}
 		localMountsVal = Mounts{Root: cygpathRoot()}
-		return
 	})
 	return localMountsVal
 }

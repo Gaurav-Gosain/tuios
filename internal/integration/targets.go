@@ -40,7 +40,6 @@ func assets() map[string][]byte {
 			panic(fmt.Sprintf("integration: embedded assets: %v", err))
 		}
 		assetsVal = files
-		return
 	})
 	return assetsVal
 }

@@ -108,7 +108,6 @@ func emptyUserConfig() *config.UserConfig {
 			return
 		}
 		emptyUserConfigVal = cfg
-		return
 	})
 	return emptyUserConfigVal
 }

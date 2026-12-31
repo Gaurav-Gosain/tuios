@@ -77,7 +77,6 @@ func dndDropTimeout() time.Duration {
 			return
 		}
 		dndDropTimeoutVal = 30 * time.Second
-		return
 	})
 	return dndDropTimeoutVal
 }

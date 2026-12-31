@@ -37,7 +37,6 @@ func reconnectBudget() time.Duration {
 			}
 		}
 		reconnectBudgetVal = hostReconnectBudget
-		return
 	})
 	return reconnectBudgetVal
 }

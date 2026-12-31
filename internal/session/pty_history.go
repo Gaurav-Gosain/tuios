@@ -37,7 +37,6 @@ func numbersHistory() bool {
 
 		_, ok := vt.NewWithScrollback(1, 1, 1).ScrollbackBase()
 		numbersHistoryVal = ok
-		return
 	})
 	return numbersHistoryVal
 }

@@ -24,7 +24,6 @@ func sshOfferAfter() time.Duration {
 			return
 		}
 		sshOfferAfterVal = 5 * time.Second
-		return
 	})
 	return sshOfferAfterVal
 }
