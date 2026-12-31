@@ -14,6 +14,14 @@ import (
 	"tuios.dev/ui/cli"
 )
 
+func writeAnswer(out, diagnostic io.Writer, value json.RawMessage) int {
+	if _, err := fmt.Fprintln(out, string(value)); err != nil {
+		fmt.Fprintln(diagnostic, "Could not write the answer. Check the output file.", err)
+		return 1
+	}
+	return 0
+}
+
 // Run sends the value from close(value) to onClose after restoring the terminal.
 func Run(src []byte, onClose func(json.RawMessage)) int {
 	flags := flag.NewFlagSet(os.Args[0], flag.ContinueOnError)
