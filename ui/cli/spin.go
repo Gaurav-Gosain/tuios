@@ -57,13 +57,13 @@ func runSpin(args []string, sio IO) int {
 		fmt.Fprintf(sio.Err, "kit spin: %v\n", err)
 		return 127
 	}
-	var runErr error
+	done := make(chan error, 1)
 	go func() {
-		runErr = cmd.Wait()
+		done <- cmd.Wait()
 		host.Send(ui.Event{Kind: ui.KeyEvent, Key: "kit.done"})
 	}()
 	stopped := false
-	_ = host.Run(func(f *ui.Frame) {
+	hostErr := host.Run(func(f *ui.Frame) {
 		f.FillSlot(f.Rect(), ui.Surface, 0)
 		kit.Spinner(f, 1, 0, start, ui.Accent)
 		x := 3 + f.TextCut(3, 0, *title, f.Style(ui.TextInk, 0), f.Buf.W-12)
@@ -81,14 +81,20 @@ func runSpin(args []string, sio IO) int {
 		return false
 	})
 	host.Close()
-	code := exitOf(runErr)
-	if stopped {
-		code = Cancel
-	}
+	code := spinExit(done, stop, stopped || hostErr != nil)
 	if *show || code != 0 {
 		_, _ = sio.Out.Write(out.Bytes())
 	}
 	return code
+}
+
+func spinExit(done <-chan error, stop context.CancelFunc, stopped bool) int {
+	if stopped {
+		stop()
+		<-done
+		return Cancel
+	}
+	return exitOf(<-done)
 }
 
 func exitOf(err error) int {
