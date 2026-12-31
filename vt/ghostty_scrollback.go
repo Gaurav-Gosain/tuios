@@ -428,3 +428,10 @@ func (r ghosttyMarkReader) CellAt(x, y int) *uv.Cell {
 	}
 	return out
 }
+
+// SetKeepHistoryOnClear supplies the current policy for a guest's ED 3.
+func (t *GhosttyTerminal) SetKeepHistoryOnClear(keep func() bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.scanner.keepHistory = keep
+}

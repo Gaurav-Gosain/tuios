@@ -365,8 +365,7 @@ func TestLastCommandOutputReadsBetweenTheMarks(t *testing.T) {
 // what it printed after it started. The screen clear erases the rows the
 // command started on, so the command's own C mark goes with them, and the
 // output was read from the C mark of the command before it, deep in the
-// history that a clear now keeps. libghostty-vt always honours ED 3, so there
-// the history does not stay. A full-screen program clears only its own screen.
+// history that a clear now keeps. A full-screen program clears only its own screen.
 func TestLastCommandOutputAfterAClear(t *testing.T) {
 	for _, tc := range []struct {
 		name, clear, after, want string
@@ -393,7 +392,7 @@ func TestLastCommandOutputAfterAClear(t *testing.T) {
 			write("\x1b]133;A\x07$ \x1b]133;B\x07seq 30\r\n\x1b]133;C\x07" + seq.String() + "\x1b]133;D;0\x07")
 			write("\x1b]133;A\x07$ \x1b]133;B\x07clear\r\n\x1b]133;C\x07" + tc.clear + tc.after + "\x1b]133;D;0\x07")
 			write("\x1b]133;A\x07$ ")
-			if vt.Backend != "ghostty" && term.ScrollbackLen() == 0 {
+			if term.ScrollbackLen() == 0 {
 				t.Fatal("the history before the clear is gone, so this does not test a kept history")
 			}
 			out, truncated, ok := p.LastCommandOutput(false)
