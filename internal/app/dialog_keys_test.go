@@ -225,7 +225,7 @@ func TestDoubleEnterSendsNothing(t *testing.T) {
 		t.Fatal("the question about the folder is not on the screen")
 	}
 	d.wait(time.Second)
-	d.press('x', tea.KeyEnter)
+	d.press('~', '/', 'x', tea.KeyEnter)
 	d.answer()
 	if len(d.calls) == 0 {
 		t.Error("Enter after typing a folder sent nothing")
