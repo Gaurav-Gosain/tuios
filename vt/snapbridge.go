@@ -73,8 +73,8 @@ func packScreenDirect(term any, width, height int, main bool, styleIndex func(uv
 		if v := styleMap[id]; v != 0 {
 			return v - 1
 		}
-		s := &g.tab.styles[id]
-		idx := styleIndex(s.style, s.link)
+		st, l := g.tab.decodeStyle(id)
+		idx := styleIndex(st, l)
 		styleMap[id] = idx + 1
 		return idx
 	}
@@ -82,11 +82,8 @@ func packScreenDirect(term any, width, height int, main bool, styleIndex func(uv
 		if c.w != 0 {
 			return false
 		}
-		if c.style != 0 {
-			s := &g.tab.styles[c.style]
-			if !s.style.IsZero() || s.link != (uv.Link{}) {
-				return false
-			}
+		if c.style != 0 && !g.tab.styleZero(c.style) {
+			return false
 		}
 		if c.flags == 0 {
 			return c.r == 0

@@ -93,8 +93,8 @@ type penCache struct {
 }
 
 const (
-	minStyleCap   = 4096
-	minClusterCap = 1 << 16
+	minStyleCap   = 768
+	minClusterCap = 512
 	penCacheLen   = 512
 )
 
@@ -585,7 +585,7 @@ func (g *grid) compactTables() {
 }
 
 func (g *grid) setCaps() {
-	g.styleCap = min(maxCellStyles-1, max(minStyleCap, g.width*len(g.rows), 2*len(g.tab.styles)))
+	g.styleCap = min(maxCellStyles-1, max(minStyleCap, 2*len(g.tab.styles)))
 	g.clusterCap = min(maxCellClusters-1, max(minClusterCap, 2*len(g.tab.clusters)))
 }
 
@@ -1183,14 +1183,12 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 			}
 		}
 		if c.style != 0 && c.flags&cellNoText != 0 && c.w == 1 {
-			s := &g.tab.styles[c.style]
-			if s.style.IsZero() && s.link == (uv.Link{}) {
+			if g.tab.styleZero(c.style) {
 				continue
 			}
 		}
 		if c.style != 0 && c.w == 0 && ((c.flags == 0 && c.r == 0) || (c.flags&cellGrapheme != 0 && g.tab.clusters[c.r] == " ")) {
-			s := &g.tab.styles[c.style]
-			if s.style.IsZero() && s.link == (uv.Link{}) {
+			if g.tab.styleZero(c.style) {
 				if !penZero {
 					out = append(out, ansi.ResetStyle...)
 					pen = uv.Style{}
@@ -1268,21 +1266,21 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 				}
 				penID = 0
 			} else {
-				s := &g.tab.styles[c.style]
-				if s.style.IsZero() && !penZero {
+				st, slink := g.tab.decodeStyle(c.style)
+				if st.IsZero() && !penZero {
 					out = append(out, ansi.ResetStyle...)
 					pen = uv.Style{}
 					penZero = true
 					penID = 0
 				}
-				if !penStyleEqual(&s.style, &pen) {
+				if !penStyleEqual(&st, &pen) {
 					key := uint32(penID)<<16 | uint32(c.style)
 					slot := &diffCache[(key*2654435761)>>26]
 					if slot.used && slot.key == key {
 						out = append(out, slot.diff[:slot.n]...)
 					} else {
 						before := len(out)
-						out = appendPenDiff(out, &pen, &s.style)
+						out = appendPenDiff(out, &pen, &st)
 						if n := len(out) - before; n <= len(slot.diff) {
 							slot.key = key
 							slot.n = uint8(n)
@@ -1290,16 +1288,16 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 							copy(slot.diff[:n], out[before:])
 						}
 					}
-					pen = s.style
+					pen = st
 					penZero = pen.IsZero()
 				}
-				if s.link != link && link.URL != "" {
+				if slink != link && link.URL != "" {
 					out = append(out, ansi.ResetHyperlink()...)
 					link = uv.Link{}
 				}
-				if s.link != link {
-					out = append(out, ansi.SetHyperlink(s.link.URL, s.link.Params)...)
-					link = s.link
+				if slink != link {
+					out = append(out, ansi.SetHyperlink(slink.URL, slink.Params)...)
+					link = slink
 				}
 				penID = c.style
 			}

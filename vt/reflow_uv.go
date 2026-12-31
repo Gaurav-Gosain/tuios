@@ -300,6 +300,7 @@ func (g *grid) loadUVPlan(p *uvReflowPlan, top, total, width, height int) {
 		}
 		cells := p.row(top + y)
 		r := &next.rows[y]
+		r.live = true
 		next.ext[y] = width
 		ext, plain := 0, true
 		for x := range cells {
@@ -323,6 +324,8 @@ func (g *grid) loadUVPlan(p *uvReflowPlan, top, total, width, height int) {
 		next.ext[y] = ext
 		if ext > 0 || len(p.tails[top+y]) > 0 {
 			r.live, r.plain = true, plain
+		} else {
+			r.live = false
 		}
 		next.wrap[y] = p.flags[top+y]
 		if t := p.tails[top+y]; len(t) > 0 {

@@ -1,6 +1,7 @@
 package vt
 
 import (
+	"image/color"
 	"sync"
 	"testing"
 
@@ -63,4 +64,44 @@ func cellOf(g *grid, x, y int) uv.Cell {
 		return uv.EmptyCell
 	}
 	return g.tab.decode(c)
+}
+
+func TestGridConcurrentColorReaders(t *testing.T) {
+	g := newGrid(128, 1)
+	for x := range 128 {
+		g.SetCell(x, 0, &uv.Cell{Content: "x", Width: 1, Style: uv.Style{Fg: color.RGBA{R: uint8(x), A: 255}}, Link: uv.Link{URL: "https://example.org/"}})
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 8 {
+				_ = g.Render()
+				for x := range 128 {
+					c := g.CellAt(x, 0)
+					if c.Style.Fg != (color.RGBA{R: uint8(x), A: 255}) || c.Link.URL != "https://example.org/" {
+						t.Errorf("wrong style in column %d", x)
+						return
+					}
+				}
+			}
+		})
+	}
+	wg.Wait()
+}
+
+type wrappedColor struct{ value any }
+
+func (c wrappedColor) RGBA() (uint32, uint32, uint32, uint32) {
+	return 1, 2, 3, 4
+}
+
+func TestStyleWithUncomparableValue(t *testing.T) {
+	var tab cellTables
+	st := uv.Style{Fg: wrappedColor{[]byte{1}}}
+	for range 2 {
+		id, ok := tab.styleID(&st, &uv.Link{})
+		if !ok || id == 0 {
+			t.Fatal("style lost")
+		}
+	}
 }

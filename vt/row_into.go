@@ -39,8 +39,8 @@ func (m *RowMap) style(t *cellTables, id uint16) uint16 {
 	} else {
 		m.styles = slices.Grow(m.styles, len(t.styles)-len(m.styles))[:max(len(t.styles), int(id)+1)]
 	}
-	s := &t.styles[id]
-	out := CellStyle(m.tab, &s.style, &s.link)
+	st, l := t.decodeStyle(id)
+	out := CellStyle(m.tab, &st, &l)
 	m.styles[id] = uint32(out) + 1
 	return out
 }

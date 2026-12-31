@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"testing"
+	"unsafe"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
@@ -90,5 +91,22 @@ func TestPrintDecodesNothing(t *testing.T) {
 	e.ReleaseReflowScratch()
 	if e.scr.buf.rows[0].mirror != nil {
 		t.Fatal("ReleaseReflowScratch kept a row mirror")
+	}
+}
+
+// TestGridStyleTableBoundedAfterColoredScroll writes thousands of lines with
+// distinct truecolor foregrounds and checks that scrolled-off styles do not
+// linger past a tight cap in the active screen style table and that cellStyle
+// stays compact.
+func TestGridStyleTableBoundedAfterColoredScroll(t *testing.T) {
+	if sz := unsafe.Sizeof(cellStyle{}); sz > 24 {
+		t.Fatalf("cellStyle size = %d bytes, want <= 24", sz)
+	}
+	e := NewEmulator(80, 24)
+	for i := range 2000 {
+		fmt.Fprintf(e, "\x1b[38;2;%d;%d;%dmcolored line %04d\x1b[0m\r\n", i&0xff, (i>>4)&0xff, (i*37)&0xff, i)
+	}
+	if got := len(e.scr.buf.tab.styles); got > 1024 {
+		t.Fatalf("active style table kept %d styles after scrolling, want <= 1024", got)
 	}
 }

@@ -624,13 +624,16 @@ func (sb *Scrollback) encodeCells(buf []byte, cells []cell, tab *cellTables, wid
 		c := cells[i]
 		if c.style != id {
 			id = c.style
-			var s cellStyle
 			st := packedStyle{}
+			var lnk uv.Link
 			if id != 0 {
-				s = tab.styles[id]
+				s := tab.styles[id]
 				st = s.packed
-				if !s.fixed {
-					st = sb.packStyle(&s.style)
+				if s.extra != 0 {
+					st = sb.packStyle(&tab.extra[s.extra-1])
+				}
+				if s.link != 0 {
+					lnk = tab.links[s.link-1]
 				}
 			}
 			if st != style {
@@ -641,8 +644,8 @@ func (sb *Scrollback) encodeCells(buf []byte, cells []cell, tab *cellTables, wid
 				buf = binary.AppendUvarint(buf, uint64(st.ul))
 				buf = append(buf, st.attrs, st.underline)
 			}
-			if s.link != link {
-				link = s.link
+			if lnk != link {
+				link = lnk
 				buf = sb.appendLink(buf, link)
 			}
 		}
@@ -829,22 +832,13 @@ func (sb *Scrollback) internColor(c color.Color) uint32 {
 }
 
 func (sb *Scrollback) unpackColor(v uint32) color.Color {
-	payload := v >> colorTagBits
-	switch v & colorTagMask {
-	case colorBasic:
-		return ansi.BasicColor(payload)
-	case colorIndexed:
-		return ansi.IndexedColor(payload)
-	case colorTrue:
-		return ansi.RGBColor{R: uint8(payload >> 16), G: uint8(payload >> 8), B: uint8(payload)}
-	case colorRGB:
-		return color.RGBA{R: uint8(payload >> 16), G: uint8(payload >> 8), B: uint8(payload), A: 0xff}
-	case colorInterned:
-		if payload < uint32(len(sb.colors)) {
+	if v&colorTagMask == colorInterned {
+		if payload := v >> colorTagBits; payload < uint32(len(sb.colors)) {
 			return sb.colors[payload]
 		}
+		return nil
 	}
-	return nil
+	return unpackFixedColorValue(v)
 }
 
 func (sb *Scrollback) markNewest(f rowFlag) {

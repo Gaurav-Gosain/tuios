@@ -242,8 +242,8 @@ func TestCompactCellCompact(t *testing.T) {
 		}
 	}
 	tab.compact(nil)
-	if len(tab.styles) != 0 || len(tab.clusters) != 0 || len(tab.colors) != 0 {
-		t.Fatalf("compact with no rows kept %d styles, %d clusters, %d colours", len(tab.styles), len(tab.clusters), len(tab.colors))
+	if len(tab.styles) != 0 || len(tab.clusters) != 0 || len(tab.extra) != 0 || len(tab.links) != 0 {
+		t.Fatalf("compact with no rows kept %d styles, %d clusters, %d extra, %d links", len(tab.styles), len(tab.clusters), len(tab.extra), len(tab.links))
 	}
 }
 

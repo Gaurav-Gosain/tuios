@@ -43,8 +43,11 @@ func (c cell) spacer() bool { return c.w == 1 && c.flags&cellNoText != 0 }
 
 type cellTables struct {
 	styles   []cellStyle
-	styleIdx map[styleKey]uint16
-	colors   map[color.Color]uint32
+	rgb      map[uint32]color.Color
+	plainIdx map[packedStyle]uint16
+	links    []uv.Link
+	extra    []uv.Style
+	otherIdx map[otherStyle]uint16
 
 	clusters   []string
 	clusterIdx map[string]uint32
@@ -52,29 +55,89 @@ type cellTables struct {
 	runes map[rune]string
 }
 
+type otherStyle struct {
+	style uv.Style
+	link  uv.Link
+}
+
 type cellStyle struct {
-	style  uv.Style
-	link   uv.Link
 	packed packedStyle
-	fixed  bool
+	link   uint16
+	extra  uint16
 }
 
-func newCellStyle(st *uv.Style, l *uv.Link) cellStyle {
-	s := cellStyle{style: *st, link: *l}
-	fg, ok1 := packFixedColor(st.Fg)
-	bg, ok2 := packFixedColor(st.Bg)
-	ul, ok3 := packFixedColor(st.UnderlineColor)
-	s.packed = packedStyle{fg: fg, bg: bg, ul: ul, attrs: st.Attrs, underline: uint8(st.Underline)}
-	s.fixed = ok1 && ok2 && ok3
-	return s
+func unpackFixedColorValue(v uint32) color.Color {
+	payload := v >> colorTagBits
+	switch v & colorTagMask {
+	case colorBasic:
+		return ansi.BasicColor(payload)
+	case colorIndexed:
+		return ansi.IndexedColor(payload)
+	case colorTrue:
+		return ansi.RGBColor{R: uint8(payload >> 16), G: uint8(payload >> 8), B: uint8(payload)}
+	case colorRGB:
+		return color.RGBA{R: uint8(payload >> 16), G: uint8(payload >> 8), B: uint8(payload), A: 0xff}
+	}
+	return nil
 }
 
-type styleKey struct {
-	fg, bg, ul uint32
-	underline  uint8
-	attrs      uint8
-	url        string
-	params     string
+func (t *cellTables) rememberRGB(v uint32, c color.Color) {
+	if tag := v & colorTagMask; tag != colorTrue && tag != colorRGB {
+		return
+	}
+	if t.rgb == nil {
+		t.rgb = make(map[uint32]color.Color)
+	}
+	t.rgb[v] = c
+}
+
+func (t *cellTables) fixedColor(v uint32) color.Color {
+	if tag := v & colorTagMask; tag == colorTrue || tag == colorRGB {
+		return t.rgb[v]
+	}
+	return unpackFixedColorValue(v)
+}
+
+func (t *cellTables) unpackFixedStyle(p packedStyle) uv.Style {
+	return uv.Style{
+		Fg:             t.fixedColor(p.fg),
+		Bg:             t.fixedColor(p.bg),
+		UnderlineColor: t.fixedColor(p.ul),
+		Underline:      uv.Underline(p.underline),
+		Attrs:          p.attrs,
+	}
+}
+
+func (t *cellTables) decodeStyle(id uint16) (uv.Style, uv.Link) {
+	if id == 0 {
+		return uv.Style{}, uv.Link{}
+	}
+	s := t.styles[id]
+	var st uv.Style
+	if s.extra != 0 {
+		st = t.extra[s.extra-1]
+	} else {
+		st = t.unpackFixedStyle(s.packed)
+	}
+	var l uv.Link
+	if s.link != 0 {
+		l = t.links[s.link-1]
+	}
+	return st, l
+}
+
+func (t *cellTables) styleZero(id uint16) bool {
+	if id == 0 {
+		return true
+	}
+	s := t.styles[id]
+	if s.link != 0 {
+		return false
+	}
+	if s.extra != 0 {
+		return t.extra[s.extra-1].IsZero()
+	}
+	return s.packed == (packedStyle{})
 }
 
 func plainStyle(st *uv.Style, l *uv.Link) bool {
@@ -116,8 +179,7 @@ func (t *cellTables) decode(c cell) uv.Cell {
 		out.Content = t.runeString(rune(c.r ^ runeBias))
 	}
 	if c.style != 0 {
-		s := &t.styles[c.style]
-		out.Style, out.Link = s.style, s.link
+		out.Style, out.Link = t.decodeStyle(c.style)
 	}
 	return out
 }
@@ -163,15 +225,37 @@ func (t *cellTables) styleID(st *uv.Style, l *uv.Link) (uint16, bool) {
 	if plainStyle(st, l) {
 		return 0, true
 	}
-	k := styleKey{underline: uint8(st.Underline), attrs: st.Attrs, url: l.URL, params: l.Params}
-	var known [3]bool
-	var shared [3]bool
-	for i, c := range [3]color.Color{st.Fg, st.Bg, st.UnderlineColor} {
-		k.setColor(i, t.colorKey(c, &known[i], &shared[i]))
+	fg, ok1 := packFixedColor(st.Fg)
+	bg, ok2 := packFixedColor(st.Bg)
+	ul, ok3 := packFixedColor(st.UnderlineColor)
+	fixed := ok1 && ok2 && ok3
+	hasLink := l.URL != "" || l.Params != ""
+	p := packedStyle{fg: fg, bg: bg, ul: ul, attrs: st.Attrs, underline: uint8(st.Underline)}
+	if fixed && !hasLink {
+		if id, ok := t.plainIdx[p]; ok {
+			return id, true
+		}
+		if len(t.styles) == 0 {
+			t.styles = append(t.styles, cellStyle{})
+		}
+		if len(t.styles) >= maxCellStyles {
+			return 0, false
+		}
+		if t.plainIdx == nil {
+			t.plainIdx = make(map[packedStyle]uint16)
+		}
+		id := uint16(len(t.styles))
+		t.plainIdx[p] = id
+		t.rememberRGB(fg, st.Fg)
+		t.rememberRGB(bg, st.Bg)
+		t.rememberRGB(ul, st.UnderlineColor)
+		t.styles = append(t.styles, cellStyle{packed: p})
+		return id, true
 	}
-	keyed := shared[0] && shared[1] && shared[2]
-	if keyed && known[0] && known[1] && known[2] {
-		if id, ok := t.styleIdx[k]; ok {
+	key := otherStyle{*st, *l}
+	indexed := (ok1 || comparableColor(st.Fg)) && (ok2 || comparableColor(st.Bg)) && (ok3 || comparableColor(st.UnderlineColor))
+	if indexed {
+		if id, ok := t.otherIdx[key]; ok {
 			return id, true
 		}
 	}
@@ -181,30 +265,37 @@ func (t *cellTables) styleID(st *uv.Style, l *uv.Link) (uint16, bool) {
 	if len(t.styles) >= maxCellStyles {
 		return 0, false
 	}
-	if keyed {
-		for i, c := range [3]color.Color{st.Fg, st.Bg, st.UnderlineColor} {
-			if !known[i] {
-				k.setColor(i, t.internColor(c))
-			}
-		}
-		if t.styleIdx == nil {
-			t.styleIdx = make(map[styleKey]uint16)
-		}
-		t.styleIdx[k] = uint16(len(t.styles))
+	id := uint16(len(t.styles))
+	cs := cellStyle{packed: p}
+	if fixed {
+		t.rememberRGB(fg, st.Fg)
+		t.rememberRGB(bg, st.Bg)
+		t.rememberRGB(ul, st.UnderlineColor)
 	}
-	t.styles = append(t.styles, newCellStyle(st, l))
-	return uint16(len(t.styles) - 1), true
+	if hasLink {
+		t.links = append(t.links, *l)
+		cs.link = uint16(len(t.links))
+	}
+	if !fixed {
+		t.extra = append(t.extra, *st)
+		cs.extra = uint16(len(t.extra))
+	}
+	if indexed {
+		if t.otherIdx == nil {
+			t.otherIdx = make(map[otherStyle]uint16)
+		}
+		t.otherIdx[key] = id
+	}
+	t.styles = append(t.styles, cs)
+	return id, true
 }
 
-func (k *styleKey) setColor(i int, v uint32) {
-	switch i {
-	case 0:
-		k.fg = v
-	case 1:
-		k.bg = v
-	default:
-		k.ul = v
+func comparableColor(c color.Color) bool {
+	switch c.(type) {
+	case color.NRGBA, color.RGBA, color.NRGBA64, color.RGBA64, color.Gray, color.Gray16, color.Alpha, color.Alpha16:
+		return true
 	}
+	return reflect.ValueOf(c).Comparable()
 }
 
 func packFixedColor(c color.Color) (uint32, bool) {
@@ -225,52 +316,62 @@ func packFixedColor(c color.Color) (uint32, bool) {
 	return 0, false
 }
 
-func (t *cellTables) colorKey(c color.Color, known, shared *bool) uint32 {
-	if v, ok := packFixedColor(c); ok {
-		*known, *shared = true, true
-		return v
-	}
-	if !reflect.TypeOf(c).Comparable() {
-		return 0
-	}
-	*shared = true
-	i, ok := t.colors[c]
-	*known = ok
-	return colorInterned | i<<colorTagBits
-}
-
-func (t *cellTables) internColor(c color.Color) uint32 {
-	if t.colors == nil {
-		t.colors = make(map[color.Color]uint32)
-	}
-	i, ok := t.colors[c]
-	if !ok {
-		i = uint32(len(t.colors))
-		t.colors[c] = i
-	}
-	return colorInterned | i<<colorTagBits
-}
-
 func (t *cellTables) reset() {
 	t.styles = t.styles[:0]
-	clear(t.styleIdx)
-	clear(t.colors)
+	clear(t.plainIdx)
+	clear(t.rgb)
+	clear(t.otherIdx)
+	clear(t.links)
+	t.links = t.links[:0]
+	clear(t.extra)
+	t.extra = t.extra[:0]
 	clear(t.clusters)
 	t.clusters = t.clusters[:0]
 	clear(t.clusterIdx)
 }
 
 func (t *cellTables) compact(rows [][]cell) {
+	var stackStyles [1024]uint16
+	styleMap := stackStyles[:0]
+	if len(t.styles) <= len(stackStyles) {
+		styleMap = stackStyles[:len(t.styles)]
+	} else {
+		styleMap = make([]uint16, len(t.styles))
+	}
+	var clusterMap []uint32
+	if len(t.clusters) > 0 {
+		clusterMap = make([]uint32, len(t.clusters))
+	}
 	next := cellTables{runes: t.runes}
-	styleMap := make([]uint16, len(t.styles))
-	clusterMap := make([]uint32, len(t.clusters))
+	if len(rows) > 0 {
+		if n := min(len(t.styles), minStyleCap); n > 0 {
+			next.styles = make([]cellStyle, 1, n+1)
+			next.plainIdx = make(map[packedStyle]uint16, min(n, len(t.plainIdx)))
+			if len(t.rgb) > 64 {
+				next.rgb = make(map[uint32]color.Color, min(n, len(t.rgb)))
+			}
+		}
+	}
 	for _, row := range rows {
 		for x := range row {
 			c := &row[x]
 			if c.style != 0 {
 				if styleMap[c.style] == 0 {
-					s := &t.styles[c.style]
-					styleMap[c.style], _ = next.styleID(&s.style, &s.link)
+					s := t.styles[c.style]
+					if s.link == 0 && s.extra == 0 {
+						id := uint16(len(next.styles))
+						next.styles = append(next.styles, s)
+						next.plainIdx[s.packed] = id
+						if len(t.rgb) != 0 {
+							for _, v := range [...]uint32{s.packed.fg, s.packed.bg, s.packed.ul} {
+								next.rememberRGB(v, t.rgb[v])
+							}
+						}
+						styleMap[c.style] = id
+					} else {
+						st, l := t.decodeStyle(c.style)
+						styleMap[c.style], _ = next.styleID(&st, &l)
+					}
 				}
 				c.style = styleMap[c.style]
 			}
@@ -282,6 +383,9 @@ func (t *cellTables) compact(rows [][]cell) {
 				c.r = clusterMap[c.r] - 1
 			}
 		}
+	}
+	if len(next.styles) == 1 {
+		next.styles, next.plainIdx, next.rgb = nil, nil, nil
 	}
 	*t = next
 }
