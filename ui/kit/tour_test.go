@@ -236,6 +236,21 @@ func TestTourWithoutColour(t *testing.T) {
 	}
 }
 
+// TestTourInPlainLetters draws no box or dot from Unicode with a glyph set of
+// an app that has only ASCII in it.
+func TestTourInPlainLetters(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	f.Motion = motion.Off
+	g := ui.ASCIIGlyphs
+	f.Glyph = &g
+	tr := newTour()
+	tr.Go(1)
+	drawTour(f, tr, t0.Add(time.Second))
+	if s := screen(f); strings.ContainsAny(s, "┏━┃●○◀▶▲▼↵←") {
+		t.Errorf("Unicode on an ASCII screen:\n%s", s)
+	}
+}
+
 // TestTourKeepsGround leaves the default background of a dimmed cell alone.
 func TestTourKeepsGround(t *testing.T) {
 	f := overlayFrame(token.TrueColor)

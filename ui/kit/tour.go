@@ -408,7 +408,7 @@ func (t *Tour) beside(f *ui.Frame, at, screen cell.Rect, side, gap, w, h int) (c
 		return r, false
 	}
 	marks := [4]rune{'▲', '▼', '◀', '▶'}
-	if f.Glyph == &ui.ASCIIGlyphs {
+	if tourPlain(f) {
 		marks = [4]rune{'^', 'v', '<', '>'}
 	}
 	t.arrow, t.arrowX, t.arrowY, t.arrowReady = marks[side], x, y, true
@@ -420,7 +420,7 @@ func (t *Tour) ring(f *ui.Frame, screen, r cell.Rect, still bool) {
 		return
 	}
 	g := [6]rune{'┏', '┓', '┗', '┛', '━', '┃'}
-	if f.Glyph == &ui.ASCIIGlyphs {
+	if tourPlain(f) {
 		g = [6]rune{'+', '+', '+', '+', '-', '|'}
 	}
 	b, st := f.Buf, f.Style(tourRing, 0)
@@ -458,12 +458,14 @@ func (t *Tour) ring(f *ui.Frame, screen, r cell.Rect, still bool) {
 	}
 }
 
+func tourPlain(f *ui.Frame) bool { return f.Glyph.Dot < 0x80 }
+
 func tourLine(f *ui.Frame, c cell.Cell) bool {
 	if c.Flags != 0 {
 		return false
 	}
 	r := rune(c.Rune)
-	return r >= 0x2500 && r <= 0x259f || f.Glyph == &ui.ASCIIGlyphs && (r == '-' || r == '|' || r == '+')
+	return r >= 0x2500 && r <= 0x259f || tourPlain(f) && (r == '-' || r == '|' || r == '+')
 }
 
 func (t *Tour) wrap(f *ui.Frame, w int) int {
@@ -584,7 +586,7 @@ func (t *Tour) hot(f *ui.Frame, i int, r cell.Rect) {
 func (t *Tour) footer(f *ui.Frame, x, right, y int, s *TourStep) {
 	on, off := '●', '○'
 	enter, left := "↵", "←"
-	if f.Glyph == &ui.ASCIIGlyphs {
+	if tourPlain(f) {
 		on, off, enter, left = '*', 'o', "", ""
 	}
 	for i := range t.Steps {
@@ -601,7 +603,7 @@ func (t *Tour) footer(f *ui.Frame, x, right, y int, s *TourStep) {
 	if !t.did.IsZero() {
 		f.TextR(right, y, "Done", f.Style(tourDid, 0))
 		mark := '✓'
-		if f.Glyph == &ui.ASCIIGlyphs {
+		if tourPlain(f) {
 			mark = 'x'
 		}
 		f.Set(right-6, y, mark, f.Style(tourDid, 0))
