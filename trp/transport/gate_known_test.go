@@ -133,25 +133,31 @@ func TestAFirstTimeClientKeepsItsPlaceForFourSeconds(t *testing.T) {
 				r.enter(tcpFrom(from()), tcp)
 			}
 		}
-		flood(10 * time.Second)
-		in := 0
-		for i := range 200 {
-			if c := r.enter(tcpFrom(net.IPv4(198, 51, 250, byte(i)).String()), tcp); c != nil {
-				in++
-				from = changing(tc.after)
-				start := r.at
-				flood(4*time.Second - time.Millisecond)
-				if c.evicted {
-					t.Errorf("ASSERTION: %s: a first-time client lost its place within %v", name, r.at.Sub(start))
-					break
+		getPlace := func(addr string) *ticket {
+			for start := r.at; r.at.Sub(start) <= keepPlace; flood(time.Nanosecond) {
+				if c := r.enter(tcpFrom(addr), tcp); c != nil {
+					return c
 				}
-				c.end(false)
 			}
+			return nil
+		}
+		flood(10 * time.Second)
+		for i := range 8 {
+			c := getPlace(net.IPv4(198, 51, 250, byte(i)).String())
+			if c == nil {
+				t.Errorf("ASSERTION: %s: a client that dials before each connection of the flood got no place in %v", name, keepPlace)
+				break
+			}
+			from = changing(tc.after)
+			start := r.at
+			flood(4*time.Second - time.Millisecond)
+			if c.evicted {
+				t.Errorf("ASSERTION: %s: a first-time client lost its place within %v", name, r.at.Sub(start))
+				break
+			}
+			c.end(false)
 			from = changing(tc.before)
 			flood(rand.N(time.Second))
-		}
-		if in == 0 {
-			t.Errorf("ASSERTION: %s: the client never got a place", name)
 		}
 	}
 }
