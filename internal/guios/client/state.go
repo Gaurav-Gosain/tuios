@@ -306,8 +306,8 @@ func (k *stateKeeper) buildChanged(dirty map[string]bool, placements *[]func()) 
 			cw.Panes++
 			if !w.Minimized {
 				cw.PaneIDs = append(cw.PaneIDs, w.ID)
-				cw.PaneStatus[w.ID] = p.Status
 			}
+			cw.PaneStatus[w.ID] = p.Status
 			if w.Minimized && w.Stack == "" {
 				cw.Minimized++
 			}

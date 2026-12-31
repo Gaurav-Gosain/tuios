@@ -1,5 +1,7 @@
 package layout
 
+import "slices"
+
 // Snap is where a floating pane goes when it is dropped at an edge of the
 // region the panes are laid out in: a half, a quarter, or the whole region.
 //
@@ -90,6 +92,33 @@ func SnapBounds(region Rect, q Snap) Rect {
 	}
 }
 
+// NewFloat is where a new pane goes with tiling off: half the region in each
+// direction, in the middle. Each of the others that already starts there moves
+// it a step right and down, so the title of each one shows.
+func NewFloat(region Rect, others []Rect) Rect {
+	home := SnapBounds(region, Unsnap)
+	r := home
+	for range 8 {
+		i := slices.IndexFunc(others, func(o Rect) bool { return near(o.X-r.X, cascadeX) && near(o.Y-r.Y, cascadeY) })
+		if i < 0 {
+			return r
+		}
+		next := IntoView(Rect{X: others[i].X + cascadeX, Y: others[i].Y + cascadeY, W: home.W, H: home.H}, region)
+		if next == r {
+			break
+		}
+		r = next
+	}
+	return home
+}
+
+const (
+	cascadeX = 4
+	cascadeY = 2
+)
+
+func near(d, step int) bool { return d < step && -d < step }
+
 // IntoView moves r the least it takes to lie inside region, keeping its
 // size, or to start at region's near edge when it is the larger. It is
 // where a pane goes when tiling stops and the pane was laid out off the
@@ -99,3 +128,27 @@ func IntoView(r, region Rect) Rect {
 	r.Y = min(max(r.Y, region.Y), region.Y+max(region.H-r.H, 0))
 	return r
 }
+
+// Reachable moves r the least it takes to keep a part of it in region that a
+// pointer can take hold of: its top edge, and reachWidth cells of its width.
+// It is where a dragged pane may go, which can hang over the sides and the
+// bottom of the region.
+func Reachable(r, region Rect) Rect {
+	wide := min(reachWidth, r.W, region.W)
+	r.X = min(max(r.X, region.X-(r.W-wide)), region.X+region.W-wide)
+	r.Y = min(max(r.Y, region.Y), region.Y+max(region.H-reachHeight, 0))
+	return r
+}
+
+// FitReach is Reachable for a region that shrank: r is also no larger than
+// region, unless the region is smaller than the smallest pane.
+func FitReach(r, region Rect) Rect {
+	r.W = min(r.W, max(region.W, DefaultWindowWidth))
+	r.H = min(r.H, max(region.H, DefaultWindowHeight))
+	return Reachable(r, region)
+}
+
+const (
+	reachWidth  = 20
+	reachHeight = 3
+)

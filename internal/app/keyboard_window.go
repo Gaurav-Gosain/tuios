@@ -29,6 +29,9 @@ func (m *OS) NudgeFocused(dx, dy, dw, dh int) bool {
 	if w == nil || w.Minimized || !m.CanSnapFocused() {
 		return false
 	}
+	if w.Zoomed {
+		return true
+	}
 	if a := m.snapInFlight(w); a != nil {
 		a.Finish()
 		m.CancelSnapAnimation(w)

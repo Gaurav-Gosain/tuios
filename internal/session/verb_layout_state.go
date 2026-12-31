@@ -293,7 +293,7 @@ func (s *Session) ApplyLayoutState(p *LayoutStatePayload) (bool, error) {
 				set(true)
 				w.X, w.Y, w.Width, w.Height = r.X, r.Y, r.Width, r.Height
 				w.Unplaced = false
-				if w.Z < top {
+				if len(p.Windows) == 1 && w.Z < top {
 					top++
 					w.Z = top
 				}
@@ -308,6 +308,7 @@ func (s *Session) ApplyLayoutState(p *LayoutStatePayload) (bool, error) {
 			return errLayoutStateSame
 		}
 		state.Windows = wins
+		restackLocked(state)
 		return nil
 	})
 	switch {

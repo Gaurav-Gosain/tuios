@@ -454,12 +454,13 @@ type Workspace struct {
 	Name  string `json:"name,omitempty"`
 	Panes int    `json:"panes"`
 	// Minimized counts the workspace's minimized panes, among Panes.
-	Minimized  int               `json:"minimized,omitempty"`
-	Status     Status            `json:"status,omitempty"`
-	Unread     bool              `json:"unread,omitempty"`
-	Layout     *Layout           `json:"layout,omitempty"`
-	PaneIDs    []string          `json:"paneIds,omitempty"`
-	Focus      string            `json:"focus,omitempty"`
+	Minimized int      `json:"minimized,omitempty"`
+	Status    Status   `json:"status,omitempty"`
+	Unread    bool     `json:"unread,omitempty"`
+	Layout    *Layout  `json:"layout,omitempty"`
+	PaneIDs   []string `json:"paneIds,omitempty"`
+	Focus     string   `json:"focus,omitempty"`
+	// PaneStatus is the status of each pane, the minimized ones too.
 	PaneStatus map[string]Status `json:"paneStatus,omitempty"`
 }
 

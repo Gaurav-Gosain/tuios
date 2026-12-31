@@ -94,9 +94,12 @@ func (k *stateKeeper) layoutOf(sid, name string, wins []windowRow, focus string,
 	}
 	slots := pc.Slots
 	pc.Slots = nil
-	if len(put) == 1 {
-		if slot, ok := slots[put[0]]; ok {
-			pc.Slots = map[string]session.FloatSlot{put[0]: slot}
+	for _, id := range put {
+		if slot, ok := slots[id]; ok {
+			if pc.Slots == nil {
+				pc.Slots = map[string]session.FloatSlot{}
+			}
+			pc.Slots[id] = slot
 		}
 	}
 	if changed && !ti.TUI && !tree.IsEmpty() {
@@ -207,13 +210,12 @@ func (k *stateKeeper) placeInDaemon(name string, ti *treeInfo, pc session.PlaceC
 		if pc.Asked {
 			args["asked"], args["target"], args["mode"] = true, pc.Target, pc.Side
 		}
-		for id, slot := range pc.Slots {
-			args["pane"], args["slot"] = id, slot
-			break
+		if len(pc.Slots) > 0 {
+			args["slots"] = pc.Slots
 		}
 		g := currentGrid()
 		args["cols"], args["rows"] = g.W, g.H
-		_, err := k.c.verb("arrange", args)
+		_, err := k.c.arrangeVerb(args)
 		var old *OldDaemonError
 		if !errors.As(err, &old) {
 			return

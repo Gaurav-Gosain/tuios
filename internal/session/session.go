@@ -3637,6 +3637,9 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 	clearQuietOfLeftAgentLocked(before, s.state)
 	s.forgetSubagentsLocked(s.state)
 	pruneDeadLeaves(s.state)
+	if s.focusIntent || !focusBefore.sameFocus(focusViewOf(s.state)) {
+		restackLocked(s.state)
+	}
 	s.state.Version++
 	if !s.focusNeutral && (s.focusIntent || !focusBefore.sameFocus(focusViewOf(s.state))) {
 		if s.focusAskedBy != "" {

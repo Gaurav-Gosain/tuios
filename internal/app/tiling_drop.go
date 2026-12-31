@@ -70,7 +70,7 @@ func (m *OS) tiledDropAt(x, y int, last *Drop) (Drop, bool) {
 	}
 
 	rect := layout.Rect{X: target.X, Y: target.Y, W: target.Width, H: target.Height}
-	drop := Drop{Target: target, Dir: dropEdge(rect, x, y, m.separatorGap(), tree.NewSplitRatio()), Land: rect}
+	drop := Drop{Target: target, Dir: layout.DropEdge(rect, x, y, m.separatorGap(), tree.NewSplitRatio()), Land: rect}
 	if drop.Dir == layout.PreselectionNone {
 		return drop, true
 	}
@@ -88,31 +88,6 @@ func (m *OS) tiledDropAt(x, y int, last *Drop) (Drop, bool) {
 	}
 	drop.Land = moved.ApplyLayoutInto(m.GetBSPBounds(), m.dropLayout, m.separatorGap())[heldID]
 	return drop, true
-}
-
-func dropEdge(r layout.Rect, x, y, gap int, ratio float64) layout.PreselectionDir {
-	edge, depth := layout.PreselectionNone, 1.0
-	consider := func(dir layout.PreselectionDir, from, zone int) {
-		if d := float64(from) / float64(zone); d < depth {
-			edge, depth = dir, d
-		}
-	}
-	if splitHolds(r.W, gap, ratio, config.DefaultWindowWidth) {
-		zone := max(1, r.W/4)
-		consider(layout.PreselectionLeft, x-r.X, zone)
-		consider(layout.PreselectionRight, r.X+r.W-1-x, zone)
-	}
-	if splitHolds(r.H, gap, ratio, config.DefaultWindowHeight) {
-		zone := max(1, r.H/4)
-		consider(layout.PreselectionUp, y-r.Y, zone)
-		consider(layout.PreselectionDown, r.Y+r.H-1-y, zone)
-	}
-	return edge
-}
-
-func splitHolds(length, gap int, ratio float64, least int) bool {
-	near := int(float64(length) * ratio)
-	return near >= least && length-near-gap >= least
 }
 
 // UpdateDropZone records the drop under the pointer for the highlight. The

@@ -127,6 +127,70 @@ type FloatSlot struct {
 	Row    bool     `json:"row"`
 	First  bool     `json:"first"`
 	Ratio  float64  `json:"ratio"`
+	// Strip is the place on the scrolling strip, for a pane that tiled there.
+	Strip *StripSlot `json:"strip,omitempty"`
+}
+
+// StripSlot is where a pane tiled on the scrolling strip: in the column of
+// With at row At, or in a column of its own after the column that holds After,
+// "" for the first column.
+type StripSlot struct {
+	With       string  `json:"with,omitempty"`
+	At         int     `json:"at,omitempty"`
+	After      string  `json:"after,omitempty"`
+	Proportion float64 `json:"proportion,omitempty"`
+	FixedWidth int     `json:"fixed_width,omitempty"`
+}
+
+// StripSlotOf is the slot of window num on sl, and false when sl lacks it.
+func StripSlotOf(sl *layout.ScrollingLayout, name func(int) string, num int) (FloatSlot, bool) {
+	for i, col := range sl.Columns {
+		at := slices.Index(col.WindowIDs, num)
+		if at < 0 {
+			continue
+		}
+		s := StripSlot{At: at, Proportion: col.Proportion, FixedWidth: col.FixedWidth}
+		if len(col.WindowIDs) > 1 {
+			s.With = name(col.WindowIDs[(at+1)%len(col.WindowIDs)])
+		}
+		if i > 0 {
+			s.After = name(sl.Columns[i-1].WindowIDs[0])
+		}
+		return FloatSlot{Strip: &s}, true
+	}
+	return FloatSlot{}, false
+}
+
+// RestoreColumn puts window num back in its slot on sl and focuses its column.
+// It reports false when the pane it tiled beside is not on the strip now.
+func (s FloatSlot) RestoreColumn(sl *layout.ScrollingLayout, number func(string) int, num int) bool {
+	if s.Strip == nil || sl.HasWindow(num) {
+		return false
+	}
+	column := func(pane string) int {
+		n := number(pane)
+		return slices.IndexFunc(sl.Columns, func(c layout.ScrollColumn) bool { return n > 0 && slices.Contains(c.WindowIDs, n) })
+	}
+	if s.Strip.With != "" {
+		if i := column(s.Strip.With); i >= 0 {
+			c := &sl.Columns[i]
+			c.Active = min(s.Strip.At, len(c.WindowIDs))
+			c.WindowIDs = slices.Insert(c.WindowIDs, c.Active, num)
+			sl.FocusedCol = i
+			return true
+		}
+	}
+	at := 0
+	if s.Strip.After != "" {
+		i := column(s.Strip.After)
+		if i < 0 {
+			return false
+		}
+		at = i + 1
+	}
+	sl.Columns = slices.Insert(sl.Columns, at, layout.ScrollColumn{WindowIDs: []int{num}, Proportion: s.Strip.Proportion, FixedWidth: s.Strip.FixedWidth})
+	sl.FocusedCol = at
+	return true
 }
 
 // slotOf is the slot pane tiles in, in the tree of root.
@@ -183,7 +247,7 @@ func paneSet(n *SerializedBSPNode, leaves map[int]string) []string {
 // pane then goes in by the rules for a new pane.
 func (s FloatSlot) Restore(t *layout.BSPTree, leaves map[int]string, num int) (*layout.BSPTree, bool) {
 	st := SessionTree(t)
-	if st == nil {
+	if st == nil || len(s.Beside) == 0 {
 		return nil, false
 	}
 	done := false
@@ -272,16 +336,18 @@ func PlaceMissing(ti ArrangeTree, wins []WindowRow, focus string, pc PlaceContex
 		}
 	}
 	bounds, gap := ti.Bounds(), ti.LS.Gap
-	restored := false
-	if len(missing) == 1 && !tree.IsEmpty() {
-		if slot, ok := pc.Slots[leaves[missing[0]]]; ok {
-			if t, ok := slot.Restore(tree, leaves, missing[0]); ok {
-				tree, restored, changed = t, true, true
-			}
-		}
+	put := make([]string, 0, len(missing))
+	for _, n := range missing {
+		put = append(put, leaves[n])
 	}
+	missing = slices.DeleteFunc(missing, func(n int) bool {
+		t, ok := pc.Slots[leaves[n]].Restore(tree, leaves, n)
+		if ok {
+			tree, changed = t, true
+		}
+		return ok
+	})
 	switch {
-	case restored:
 	case len(missing) == 1 && !tree.IsEmpty() && pc.Asked && shown[pc.Target]:
 		side := pc.Side
 		if side == "root_down" || side == "root_right" {
@@ -300,14 +366,14 @@ func PlaceMissing(ti ArrangeTree, wins []WindowRow, focus string, pc PlaceContex
 		if target == "" || !shown[target] || slices.Contains(missing, nums[target]) {
 			target = focus
 		}
+		beside := nums[target]
+		if at := tree.GetAllWindowIDs(); len(at) > 0 && !slices.Contains(at, beside) {
+			beside = at[len(at)-1]
+		}
 		for _, n := range missing {
-			PlaceNew(tree, n, nums[target], bounds, gap)
+			PlaceNew(tree, n, beside, bounds, gap)
 		}
 		changed = true
-	}
-	put := make([]string, 0, len(missing))
-	for _, n := range missing {
-		put = append(put, leaves[n])
 	}
 	return tree, leaves, changed, put
 }

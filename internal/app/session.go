@@ -666,6 +666,9 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 	}
 
 	for _, w := range floated {
+		if w.Workspace == m.CurrentWorkspace {
+			m.keepFloatSlot(w)
+		}
 		intID := m.GetWindowIntID(w.ID)
 		for _, tree := range m.WorkspaceTrees {
 			if tree != nil {
@@ -690,7 +693,7 @@ func (m *OS) ApplyStateSyncFrom(state *session.SessionState, sourceID string) er
 		}
 		if tree := m.WorkspaceTrees[m.CurrentWorkspace]; tree != nil {
 			intID := m.GetWindowIntID(w.ID)
-			if !slices.Contains(tree.GetAllWindowIDs(), intID) {
+			if !slices.Contains(tree.GetAllWindowIDs(), intID) && !m.restoreFloatSlot(w) {
 				m.AddWindowToBSPTree(w)
 			}
 		}

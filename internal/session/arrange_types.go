@@ -13,6 +13,12 @@ type ArrangeView struct {
 	Box   ArrangeRect            `json:"box"`
 	Rects map[string]ArrangeRect `json:"rects"`
 	Float []string               `json:"float,omitempty"`
+	// Kept is how many panes at the end of Float stay above the others:
+	// those that were made to float, which stay on top with tiling off.
+	Kept int `json:"kept,omitempty"`
+	// TUI tells that a terminal client shows the session, whose pane area is
+	// then the Box.
+	TUI bool `json:"tui,omitempty"`
 	// Master is the line between the masters and the stack in the
 	// master-stack layout, which a drag moves; nil when there is none to
 	// move, as in the grid.
@@ -83,6 +89,9 @@ type ArrangeParams struct {
 	// and Slot where the one new pane tiled before it floated.
 	Asked bool       `json:"asked,omitempty"`
 	Slot  *FloatSlot `json:"slot,omitempty"`
+	// Slots is where each pane tiled before it floated or was minimized, by
+	// pane id, for place, float and restore.
+	Slots map[string]FloatSlot `json:"slots,omitempty"`
 }
 
 // VerbCaller runs one of the daemon's verbs and returns its JSON result: the

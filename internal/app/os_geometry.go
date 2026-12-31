@@ -8,7 +8,7 @@ import (
 
 // Snap snaps the window at index i to the specified position.
 func (m *OS) Snap(i int, quarter SnapQuarter) *OS {
-	if i < 0 || i >= len(m.Windows) {
+	if i < 0 || i >= len(m.Windows) || m.Windows[i].Zoomed {
 		return m
 	}
 
@@ -120,77 +120,32 @@ func (m *OS) ScaleWindowsToTerminal(oldWidth, oldHeight, newWidth, newHeight int
 	}
 }
 
-// ClampWindowsToView ensures all floating windows are visible within the current terminal bounds.
-// This is called when reattaching with a smaller terminal or when the terminal shrinks.
-// Windows that would be off-screen are repositioned to remain visible.
+// ClampWindowsToView keeps each pane that floats within reach in the current
+// terminal bounds, as after the terminal shrinks: no larger than the pane
+// area, with its title and a part of its width on the screen. With tiling on
+// that is the panes over the tiles.
 func (m *OS) ClampWindowsToView() {
-	if m.AutoTiling {
-		return
-	}
-
-	usableHeight := m.GetUsableHeight()
-	renderWidth := m.GetRenderWidth()
-	leftMargin := m.GetLeftMargin()
-	contentWidth := m.GetContentWidth()
-	rightEdge := leftMargin + contentWidth
-	topMargin := m.GetTopMargin()
-	minVisibleX := 20
-	minVisibleY := 3
-	clampedCount := 0
-
+	region := m.snapRegion()
+	clamped := 0
 	for _, win := range m.Windows {
-		if win.Workspace != m.CurrentWorkspace || win.Minimized {
+		if win.Workspace != m.CurrentWorkspace || win.Minimized || m.AutoTiling && (!win.IsFloating || win.IsPopup || win.IsScratch || win.Zoomed) {
 			continue
 		}
-
-		originalX, originalY := win.X, win.Y
-		needsResize := false
-
-		if win.Width > contentWidth {
-			win.Width = contentWidth
-			needsResize = true
+		was := layout.Rect{X: win.X, Y: win.Y, W: win.Width, H: win.Height}
+		r := layout.FitReach(was, region)
+		if r == was {
+			continue
 		}
-		if win.Height > usableHeight {
-			win.Height = usableHeight
-			needsResize = true
+		m.CancelSnapAnimation(win)
+		win.X, win.Y = r.X, r.Y
+		win.MarkPositionDirty()
+		if r.W != was.W || r.H != was.H {
+			win.Resize(r.W, r.H)
 		}
-
-		if win.Width < config.DefaultWindowWidth {
-			win.Width = config.DefaultWindowWidth
-			needsResize = true
-		}
-		if win.Height < config.DefaultWindowHeight {
-			win.Height = config.DefaultWindowHeight
-			needsResize = true
-		}
-
-		if win.X+win.Width < leftMargin+minVisibleX {
-			win.X = leftMargin + minVisibleX - win.Width
-		}
-		if win.X > rightEdge-minVisibleX {
-			win.X = rightEdge - minVisibleX
-		}
-
-		if win.Y < topMargin {
-			win.Y = topMargin
-		}
-		maxY := topMargin + usableHeight - minVisibleY
-		if win.Y > maxY {
-			win.Y = maxY
-		}
-
-		if win.X != originalX || win.Y != originalY || needsResize {
-			m.CancelSnapAnimation(win)
-			win.MarkPositionDirty()
-			if needsResize {
-				win.Resize(win.Width, win.Height)
-			}
-			clampedCount++
-		}
+		clamped++
 	}
-
-	if clampedCount > 0 {
-		m.LogInfo("[CLAMP] Repositioned %d windows to fit terminal bounds (%dx%d)", clampedCount, renderWidth, m.GetRenderHeight())
+	if clamped > 0 {
+		m.LogInfo("[CLAMP] Repositioned %d windows to fit terminal bounds (%dx%d)", clamped, m.GetRenderWidth(), m.GetRenderHeight())
 		m.SyncStateToDaemon()
 	}
 }

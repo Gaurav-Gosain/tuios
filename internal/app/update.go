@@ -2249,6 +2249,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 
 		if m.AutoTiling {
 			m.TileAllWindows()
+			m.ClampWindowsToView()
 			if soloResize {
 				m.SyncDaemonPTYDimensions()
 			}
@@ -2788,6 +2789,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.MarkAllDirty()
 			if m.AutoTiling {
 				m.TileAllWindows()
+				m.ClampWindowsToView()
 			} else {
 				if m.GetLayoutWidth() < oldWidth || m.GetLayoutHeight() < oldHeight {
 					m.ClampWindowsToView()

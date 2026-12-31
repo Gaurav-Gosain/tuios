@@ -44,14 +44,16 @@ func (m *OS) MinimizeWindow(i int) {
 			m.FocusNextVisibleWindow()
 		}
 
-		if m.AutoTiling && !window.IsPopup {
+		if m.AutoTiling && !window.IsPopup && !window.IsFloating {
 			if m.UseScrollingLayout {
 				intID := m.GetWindowIntID(window.ID)
 				sl := m.GetOrCreateScrollingLayout()
+				m.keepFloatSlot(window)
 				sl.RemoveWindow(intID)
 				sl.EnsureFocusedVisible(m.ScrollingViewWidth())
 				m.ScrollingSetPositions()
 			} else if m.UseBSPLayout {
+				m.keepFloatSlot(window)
 				m.RemoveWindowFromBSPTree(window)
 				m.ApplyBSPLayout()
 			} else {
@@ -82,9 +84,11 @@ func (m *OS) RestoreWindow(i int) {
 			if m.UseScrollingLayout && !window.IsPopup {
 				intID := m.GetWindowIntID(window.ID)
 				sl := m.GetOrCreateScrollingLayout()
-				if !sl.HasWindow(intID) {
+				if !sl.HasWindow(intID) && !m.restoreColumnSlot(sl, window) {
 					sl.AddColumn(intID)
 				}
+			} else if m.UseBSPLayout && !window.IsPopup && !window.IsFloating {
+				m.restoreFloatSlot(window)
 			}
 
 			m.FocusWindow(i)

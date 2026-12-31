@@ -338,8 +338,9 @@ type OS struct {
 	restoredPanes             map[string]string
 	WindowToBSPID             map[string]int // Maps window UUID to stable BSP integer ID
 	BSPIDToWindowID           map[int]string // Reverse of WindowToBSPID: BSP integer ID to window UUID (speed-up for GetWindowByIntID)
-	NextBSPWindowID           int            // Next BSP window ID to assign (starts at 1)
-	RenameKind                RenameKind     // What the open rename editor targets (RenameNone when closed)
+	floatSlots                map[string]session.FloatSlot
+	NextBSPWindowID           int        // Next BSP window ID to assign (starts at 1)
+	RenameKind                RenameKind // What the open rename editor targets (RenameNone when closed)
 	rename                    textedit.Line
 	RenameTargetID            string // Window the rename in flight applies to
 	renameMachine, renameSeed string

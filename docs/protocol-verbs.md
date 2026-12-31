@@ -697,6 +697,7 @@ Change a workspace's layout by one step, worked out and written by the daemon: t
 | `delta` | int |  |  | For scroll.view: cells. For restore: the nth minimized pane, 0 for all. |
 | `asked` | bool |  |  | For place: target and mode name the split the caller asked for. |
 | `slot` | object |  |  | For place: where pane tiled before it floated, {beside, row, first, ratio}. |
+| `slots` | object |  |  | For place, float and restore: where each pane tiled before it floated or was minimized, by pane id. A pane of the scrolling layout has strip {with, at, after, proportion, fixed_width}. |
 | `cols` | int |  |  | The caller's pane area in cells, the box with no TUI attached. Omit it for the daemon's. |
 | `rows` | int |  |  | The caller's pane area in rows. |
 

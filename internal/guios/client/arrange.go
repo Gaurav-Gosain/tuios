@@ -1,6 +1,7 @@
 package client
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -106,6 +107,16 @@ func currentGrid() layout.Rect {
 	return grid.r
 }
 
+func (c *Client) arrangeVerb(args map[string]any) (json.RawMessage, error) {
+	raw, err := c.verb("arrange", args)
+	var ve *session.VerbCallError
+	if args["slots"] != nil && errors.As(err, &ve) && strings.Contains(ve.Message, "no parameter") {
+		delete(args, "slots")
+		return c.verb("arrange", args)
+	}
+	return raw, err
+}
+
 func (c *Client) arrangeOp(p proto.ArrangeParams) (proto.ArrangeResult, error) {
 	arrangeMu.Lock()
 	defer arrangeMu.Unlock()
@@ -119,18 +130,27 @@ func (c *Client) arrangeOp(p proto.ArrangeParams) (proto.ArrangeResult, error) {
 		return proto.ArrangeResult{}, errors.New("no such session")
 	}
 	floated := func(pane string) {
+		c.st.mu.Lock()
+		delete(c.st.floated, pane)
+		c.st.mu.Unlock()
 		cur := c.st.readTree(name, ti.WS)
-		if !cur.UseTree || cur.Tree == nil {
-			return
+		var slot session.FloatSlot
+		ok := false
+		switch {
+		case cur.Mode() == modeScroll:
+			sl, ids := cur.Strip(tiled(wins), pane)
+			slot, ok = session.StripSlotOf(sl, func(n int) string { return ids[n-1] }, slices.Index(ids, pane)+1)
+		case cur.UseTree && cur.Tree != nil:
+			slot, ok = session.SlotOf(cur.Tree.Root, cur.Leaves, pane)
 		}
-		if slot, ok := session.SlotOf(cur.Tree.Root, cur.Leaves, pane); ok {
+		if ok {
 			c.st.mu.Lock()
 			c.st.floated[pane] = slot
 			c.st.mu.Unlock()
 		}
 	}
 	if !noArrange.Load() {
-		if p.Op == "float" {
+		if p.Op == "float" || p.Op == "minimize" {
 			pane := p.Pane
 			if pane == "" {
 				for _, w := range wins {
@@ -145,6 +165,18 @@ func (c *Client) arrangeOp(p proto.ArrangeParams) (proto.ArrangeResult, error) {
 				}
 			}
 		}
+		if p.Op == "float" || p.Op == "restore" {
+			c.st.mu.Lock()
+			for id, slot := range c.st.floated {
+				if c.st.paneSession[id] == p.Session {
+					if p.Slots == nil {
+						p.Slots = map[string]session.FloatSlot{}
+					}
+					p.Slots[id] = slot
+				}
+			}
+			c.st.mu.Unlock()
+		}
 		g := currentGrid()
 		args := map[string]any{"session": name, "workspace": ti.WS, "op": p.Op, "mode": p.Mode, "pane": p.Pane, "target": p.Target,
 			"ratio": p.Ratio, "delta": p.Delta, "cols": g.W, "rows": g.H}
@@ -154,7 +186,10 @@ func (c *Client) arrangeOp(p proto.ArrangeParams) (proto.ArrangeResult, error) {
 		if p.At != nil {
 			args["at"] = p.At
 		}
-		raw, err := c.verb("arrange", args)
+		if len(p.Slots) > 0 {
+			args["slots"] = p.Slots
+		}
+		raw, err := c.arrangeVerb(args)
 		var ve *session.VerbCallError
 		if errors.As(err, &ve) && strings.Contains(ve.Message, ErrTooSmall.Error()) {
 			err = ErrTooSmall

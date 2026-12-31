@@ -89,6 +89,24 @@ How a resize is kept depends on the layout:
   `Shift+5`..`Shift+9` do nothing there (column heights are recomputed as
   equal spans on the next layout pass).
 
+### Floating panes
+
+The command `Toggle floating` takes the focused pane out of the tiles. The pane
+keeps its size and place, and the other panes fill the space. With tiling off,
+every pane floats.
+
+- A floating pane is on top of the tiled panes. The pane with the focus is on
+  top of the other floating panes.
+- When you put the pane back in the tiles, it returns to its old place. If the
+  pane that shared the split is closed, it joins the last tile.
+- A minimized pane also returns to its old place when you restore it.
+- With tiling off, a new pane takes half the width and half the height. It
+  opens at the mouse, or in the middle of the screen. Each new pane is a step
+  below the one before, so that every title shows. guios always opens it in the
+  middle.
+- When the screen becomes smaller, tuios moves a floating pane so that a part of
+  its title stays on the screen.
+
 ### Moving a pane with the mouse
 
 A tiled pane is moved by dragging its title bar, or by `Ctrl+click` anywhere in it and dragging. Both drop the same way.

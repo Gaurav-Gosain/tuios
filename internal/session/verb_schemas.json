@@ -77,7 +77,7 @@
   },
   {
     "n": "arrange",
-    "p": "session;workspace:int;op;mode;pane;target;rect:object;at:object;ratio:float;delta:int;asked:bool;slot:object;cols:int;rows:int",
+    "p": "session;workspace:int;op;mode;pane;target;rect:object;at:object;ratio:float;delta:int;asked:bool;slot:object;slots:object;cols:int;rows:int",
     "r": "workspace:int;focus"
   },
   {

@@ -99,6 +99,7 @@ func (d *ActionDispatcher) registerPrefixTreeHandlers() {
 func makeResizeStepHandler(dx, dy int) ActionHandler {
 	return func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		if !o.AutoTiling {
+			o.NudgeFocused(0, 0, dx, dy)
 			return o, nil
 		}
 		if dx != 0 {

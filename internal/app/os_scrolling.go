@@ -308,7 +308,7 @@ func (m *OS) ScrollingScrollViewportCells(cells int) {
 func (m *OS) ScrollingOnFocusChange() {
 	sl := m.GetOrCreateScrollingLayout()
 	fw := m.GetFocusedWindow()
-	if fw == nil {
+	if fw == nil || fw.IsFloating {
 		return
 	}
 	intID := m.GetWindowIntID(fw.ID)
@@ -458,6 +458,9 @@ func (m *OS) ScrollingOnWindowAdded(w *terminal.Window) {
 // ScrollingOnWindowRemoved removes a window and focuses the neighbor.
 func (m *OS) ScrollingOnWindowRemoved(windowIntID int) {
 	sl := m.GetOrCreateScrollingLayout()
+	if !sl.HasWindow(windowIntID) {
+		return
+	}
 	sl.RemoveWindow(windowIntID)
 	if sl.WindowCount() > 0 {
 		sl.EnsureFocusedVisible(m.ScrollingViewWidth())

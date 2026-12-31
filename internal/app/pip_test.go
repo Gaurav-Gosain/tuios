@@ -1,7 +1,6 @@
 package app
 
 import (
-	"image"
 	"strings"
 	"testing"
 
@@ -10,89 +9,6 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 )
-
-func TestPiPBoxPlacement(t *testing.T) {
-	region := image.Rect(10, 1, 110, 41)
-	cases := []struct {
-		corner pipCorner
-		want   image.Rectangle
-	}{
-		{pipBottomRight, image.Rect(69, 28, 109, 40)},
-		{pipBottomLeft, image.Rect(11, 28, 51, 40)},
-		{pipTopRight, image.Rect(69, 2, 109, 14)},
-		{pipTopLeft, image.Rect(11, 2, 51, 14)},
-	}
-	for _, tc := range cases {
-		got, ok := pipBox(region, 40, 12, tc.corner)
-		if !ok || got != tc.want {
-			t.Errorf("corner %d: box %v ok %v, want %v", tc.corner, got, ok, tc.want)
-		}
-		if !got.In(region.Inset(pipMargin)) {
-			t.Errorf("corner %d: box %v leaves the region less its margin %v", tc.corner, got, region.Inset(pipMargin))
-		}
-	}
-
-	small := image.Rect(0, 0, 30, 10)
-	got, ok := pipBox(small, 40, 12, pipBottomRight)
-	if !ok || got != image.Rect(1, 1, 29, 9) {
-		t.Errorf("small region: box %v ok %v, want (1,1)-(29,9)", got, ok)
-	}
-
-	if got, ok := pipBox(image.Rect(0, 0, config.PiPMinWidth+1, 20), 40, 12, pipBottomRight); ok {
-		t.Errorf("a region %d wide gave a box %v", config.PiPMinWidth+1, got)
-	}
-	if got, ok := pipBox(image.Rect(0, 0, 80, config.PiPMinHeight+1), 40, 12, pipBottomRight); ok {
-		t.Errorf("a region %d tall gave a box %v", config.PiPMinHeight+1, got)
-	}
-}
-
-func TestPiPCornerAvoidsTheCursor(t *testing.T) {
-	region := image.Rect(0, 0, 120, 40)
-	br, _ := pipBox(region, 40, 12, pipBottomRight)
-	bl, _ := pipBox(region, 40, 12, pipBottomLeft)
-	tr, _ := pipBox(region, 40, 12, pipTopRight)
-	cell := func(p image.Point) image.Rectangle { return image.Rect(p.X, p.Y, p.X+1, p.Y+1) }
-	inBR := image.Pt(br.Min.X+3, br.Max.Y-1)
-	inBL := image.Pt(bl.Min.X+3, bl.Max.Y-1)
-	longLine := image.Rect(1, br.Max.Y-1, br.Min.X+5, br.Max.Y)
-	shortLine := image.Rect(1, br.Max.Y-1, 50, br.Max.Y)
-
-	cases := []struct {
-		name               string
-		current, preferred pipCorner
-		clear              image.Rectangle
-		want               pipCorner
-	}{
-		{"no cursor stays", pipBottomRight, pipBottomRight, image.Rectangle{}, pipBottomRight},
-		{"cursor elsewhere stays", pipBottomRight, pipBottomRight, cell(image.Pt(60, 20)), pipBottomRight},
-		{"cursor in the box moves along the edge", pipBottomRight, pipBottomRight, cell(inBR), pipBottomLeft},
-		{"cursor on the box's corner cell moves", pipBottomRight, pipBottomRight, cell(br.Min), pipBottomLeft},
-		{"cursor next to the box stays", pipBottomRight, pipBottomRight, cell(image.Pt(br.Min.X-1, br.Min.Y)), pipBottomRight},
-		{"moved box does not jump back", pipBottomLeft, pipBottomRight, cell(image.Pt(60, 20)), pipBottomLeft},
-		{"moved box moves on when reached", pipBottomLeft, pipBottomRight, cell(inBL), pipBottomRight},
-		{"top-left preference mirrors", pipTopLeft, pipTopLeft, cell(image.Pt(2, 3)), pipTopRight},
-		{"cursor in top-right from bottom-right is fine", pipBottomRight, pipBottomRight, cell(tr.Min), pipBottomRight},
-		{"a typed line that reaches the box goes over the top", pipBottomRight, pipBottomRight, longLine, pipTopRight},
-		{"a typed line short of the box stays", pipBottomRight, pipBottomRight, shortLine, pipBottomRight},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, ok := pipChooseCorner(region, 40, 12, tc.current, tc.preferred, tc.clear)
-			if !ok || got != tc.want {
-				t.Fatalf("corner %d ok %v, want %d", got, ok, tc.want)
-			}
-			box, _ := pipBox(region, 40, 12, got)
-			if box.Overlaps(tc.clear) {
-				t.Fatalf("the box %v covers %v", box, tc.clear)
-			}
-		})
-	}
-
-	tight := image.Rect(0, 0, 30, 10)
-	if c, ok := pipChooseCorner(tight, 40, 12, pipBottomRight, pipBottomRight, cell(image.Pt(15, 5))); ok {
-		t.Fatalf("every corner covers the cursor, yet corner %d was chosen", c)
-	}
-}
 
 type fakePiPScreen struct {
 	w, h   int

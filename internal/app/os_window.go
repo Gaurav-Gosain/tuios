@@ -41,9 +41,11 @@ func (m *OS) liftFromLayout(fw *terminal.Window) {
 	if m.AutoTiling {
 		if m.UseScrollingLayout {
 			sl := m.GetOrCreateScrollingLayout()
+			m.keepFloatSlot(fw)
 			sl.RemoveWindow(m.GetWindowIntID(fw.ID))
 			m.ScrollingSetPositions()
 		} else if m.UseBSPLayout {
+			m.keepFloatSlot(fw)
 			m.RemoveWindowFromBSPTree(fw)
 		} else {
 			m.TileAllWindows()
@@ -59,18 +61,72 @@ func (m *OS) addToLayout(fw *terminal.Window) {
 		if m.UseScrollingLayout {
 			intID := m.GetWindowIntID(fw.ID)
 			sl := m.GetOrCreateScrollingLayout()
-			if !sl.HasWindow(intID) {
+			if !sl.HasWindow(intID) && !m.restoreColumnSlot(sl, fw) {
 				sl.AddColumn(intID)
 			}
+			sl.ScrollToFocusedColumn(m.ScrollingViewWidth())
 			m.TileAllWindows()
 		} else if m.UseBSPLayout {
-			m.AddWindowToBSPTree(fw)
+			if !m.restoreFloatSlot(fw) {
+				m.AddWindowToBSPTree(fw)
+			}
 		} else {
 			m.TileAllWindows()
 		}
 	}
 	fw.InvalidateCache()
 	m.RecalcZOrder()
+}
+
+func (m *OS) keepFloatSlot(fw *terminal.Window) {
+	var slot session.FloatSlot
+	ok := false
+	if m.UseScrollingLayout {
+		leaves := m.treeLeaves()
+		slot, ok = session.StripSlotOf(m.GetOrCreateScrollingLayout(), func(n int) string { return leaves[n] }, m.GetWindowIntID(fw.ID))
+	} else if st := session.SessionTree(m.WorkspaceTrees[m.CurrentWorkspace]); st != nil {
+		slot, ok = session.SlotOf(st.Root, m.treeLeaves(), fw.ID)
+	}
+	if !ok {
+		delete(m.floatSlots, fw.ID)
+		return
+	}
+	if m.floatSlots == nil {
+		m.floatSlots = make(map[string]session.FloatSlot)
+	}
+	m.floatSlots[fw.ID] = slot
+}
+
+func (m *OS) restoreColumnSlot(sl *layout.ScrollingLayout, fw *terminal.Window) bool {
+	slot, ok := m.floatSlots[fw.ID]
+	delete(m.floatSlots, fw.ID)
+	return ok && slot.RestoreColumn(sl, func(id string) int { return m.WindowToBSPID[id] }, m.GetWindowIntID(fw.ID))
+}
+
+func (m *OS) treeLeaves() map[int]string {
+	leaves := make(map[int]string, len(m.WindowToBSPID))
+	for pane, id := range m.WindowToBSPID {
+		leaves[id] = pane
+	}
+	return leaves
+}
+
+func (m *OS) restoreFloatSlot(fw *terminal.Window) bool {
+	slot, ok := m.floatSlots[fw.ID]
+	tree := m.WorkspaceTrees[m.CurrentWorkspace]
+	id := m.GetWindowIntID(fw.ID)
+	if !ok || tree == nil || tree.HasWindow(id) || m.PreselectionDir != layout.PreselectionNone {
+		return false
+	}
+	delete(m.floatSlots, fw.ID)
+	next, ok := slot.Restore(tree, m.treeLeaves(), id)
+	if !ok {
+		return false
+	}
+	m.requireRealRelayout()
+	m.WorkspaceTrees[m.CurrentWorkspace] = next
+	m.ApplyBSPLayout()
+	return true
 }
 
 func (m *OS) installPassthroughs(window *terminal.Window) {
@@ -469,62 +525,25 @@ func (m *OS) recalcZOrderWithTop(top []*terminal.Window) {
 // why a window the daemon created arrives marked Unplaced for a client to run
 // this on.
 func (m *OS) NewWindowPlacement() (x, y, width, height int) {
-	leftMargin := m.PaneLeft()
-	contentWidth := m.PaneWidth()
-	screenHeight := m.PaneHeight()
-	if contentWidth <= 0 || screenHeight <= 0 {
-		leftMargin = 0
-		contentWidth = 80
-		screenHeight = 24
+	region := layout.Rect{X: m.PaneLeft(), Y: m.PaneTop(), W: m.PaneWidth(), H: m.PaneHeight()}
+	if region.W <= 0 || region.H <= 0 {
+		region = layout.Rect{W: 80, H: 24}
 	}
-
-	width = contentWidth / 2
-	height = screenHeight / 2
 
 	if px, py := m.PointerSeen(); !m.AutoTiling && px > 0 && py > 0 {
 		px, py = m.sessionView.toLayout(px, py)
-		x = min(px, leftMargin+contentWidth-width)
-		y = min(py, screenHeight-height)
-		return max(x, leftMargin), max(y, 0), width, height
+		r := layout.IntoView(layout.Rect{X: px, Y: py, W: region.W / 2, H: region.H / 2}, region)
+		return r.X, r.Y, r.W, r.H
 	}
 
-	homeX, homeY := leftMargin+contentWidth/4, screenHeight/4
-	x, y = m.cascadeFrom(homeX, homeY, width, height, leftMargin, contentWidth, screenHeight)
-	return x, y, width, height
-}
-
-func (m *OS) cascadeFrom(homeX, homeY, width, height, leftMargin, contentWidth, screenHeight int) (x, y int) {
-	const (
-		stepX = 2
-		stepY = 1
-		steps = 8
-	)
-
-	maxX := leftMargin + contentWidth - width
-	maxY := screenHeight - height
-	clamp := func(px, py int) (int, int) {
-		return max(min(px, maxX), leftMargin), max(min(py, maxY), 0)
-	}
-
-	taken := func(px, py int) bool {
-		for _, w := range m.Windows {
-			if w == nil || w.Workspace != m.CurrentWorkspace || w.Minimized {
-				continue
-			}
-			if w.X == px && w.Y == py {
-				return true
-			}
-		}
-		return false
-	}
-
-	for i := range steps {
-		px, py := clamp(homeX+i*stepX, homeY+i*stepY)
-		if !taken(px, py) {
-			return px, py
+	var others []layout.Rect
+	for _, w := range m.Windows {
+		if w != nil && w.Workspace == m.CurrentWorkspace && !w.Minimized {
+			others = append(others, layout.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height})
 		}
 	}
-	return clamp(homeX, homeY)
+	r := layout.NewFloat(region, others)
+	return r.X, r.Y, r.W, r.H
 }
 
 // QuitSession performs a deliberate, user-initiated quit. In a daemon session

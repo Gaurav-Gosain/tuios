@@ -289,6 +289,8 @@ func (ti *ArrangeTree) Strip(wins []WindowRow, focus string) (*layout.ScrollingL
 		sl.ViewportX = *v
 	}
 	switch {
+	case num[focus] == 0:
+		sl.ClampViewport(ti.Bounds().W)
 	case added && !ti.Restored:
 		sl.ScrollToFocusedColumn(ti.Bounds().W)
 	case added, v == nil, dropped, ti.After != "" && ti.After != focus:
@@ -316,12 +318,12 @@ func ArrangeColumns(sl *layout.ScrollingLayout, ids []string) []SerializedScroll
 // split tree, and of the panes floating over any layout.
 func (ti *ArrangeTree) Arrange(wins []WindowRow, focus string) *ArrangeView {
 	b := ti.Bounds()
-	a := &ArrangeView{Box: ArrangeRect{X: b.X, Y: b.Y, W: b.W, H: b.H}, Rects: map[string]ArrangeRect{}}
+	a := &ArrangeView{Box: ArrangeRect{X: b.X, Y: b.Y, W: b.W, H: b.H}, Rects: map[string]ArrangeRect{}, TUI: ti.TUI}
 	put := func(id string, r layout.Rect) {
 		a.Rects[id] = ArrangeRect{X: r.X, Y: r.Y, W: max(r.W, 1), H: max(r.H, 1)}
 	}
 	mode := ti.Mode()
-	floats := wins
+	floats := slices.Clone(wins)
 	if mode != ArrangeModeFloating {
 		floats = nil
 		for _, w := range wins {
@@ -357,23 +359,31 @@ func (ti *ArrangeTree) Arrange(wins []WindowRow, focus string) *ArrangeView {
 		}
 	}
 	z := ti.LS.Z
-	sort.SliceStable(floats, func(i, j int) bool { return z[floats[i].ID] < z[floats[j].ID] })
+	sort.SliceStable(floats, func(i, j int) bool {
+		if floats[i].Floating != floats[j].Floating {
+			return floats[j].Floating
+		}
+		return z[floats[i].ID] < z[floats[j].ID]
+	})
 	for i, w := range floats {
+		if w.Floating {
+			a.Kept++
+		}
 		r := layout.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}
 		if slices.Contains(ti.LS.Unplaced, w.ID) || r.W < 2 || r.H < 2 {
-			r = layout.SnapBounds(b, layout.Unsnap)
-			if i > 0 {
-				prev := a.Rects[floats[i-1].ID]
-				r.X, r.Y = max(b.X, prev.X+4), max(b.Y, prev.Y+2)
-				if r.X+r.W > b.X+b.W {
-					r.X = b.X
-				}
-				if r.Y+r.H > b.Y+b.H {
-					r.Y = b.Y
+			var others []layout.Rect
+			for _, o := range floats[:i] {
+				at := a.Rects[o.ID]
+				others = append(others, layout.Rect{X: at.X, Y: at.Y})
+			}
+			for _, o := range floats[i+1:] {
+				if !slices.Contains(ti.LS.Unplaced, o.ID) {
+					others = append(others, layout.Rect{X: o.X, Y: o.Y})
 				}
 			}
+			r = layout.NewFloat(b, others)
 		}
-		put(w.ID, r)
+		put(w.ID, layout.FitReach(r, b))
 		a.Float = append(a.Float, w.ID)
 	}
 	return a
@@ -550,7 +560,7 @@ func (e *engine) run(p ArrangeParams) error {
 	case "rect":
 		return e.setRect(p)
 	case "float":
-		return e.toggleFloat()
+		return e.toggleFloat(p)
 	case "snap":
 		return e.snap(p.Mode)
 	case "minimize", "restore":
@@ -591,13 +601,16 @@ func (e *engine) setMode(mode string, fresh bool) error {
 		return e.flush()
 	}
 	switch {
-	case mode == ArrangeModeBSP && fresh:
+	case mode == ArrangeModeBSP:
 		t, leaves, nums := e.ti.BSPTree()
-		t.PruneTo(nil)
+		if fresh {
+			t.PruneTo(nil)
+		}
 		var ids []int
 		for _, w := range ArrangeTiled(e.wins) {
 			ids = append(ids, LeafNumber(leaves, nums, w.ID))
 		}
+		t.PruneTo(ids)
 		t.InsertMissing(ids, e.ti.Bounds(), e.ti.LS.Gap)
 		if err := e.writeTree(t, leaves); err != nil {
 			return err
@@ -756,7 +769,9 @@ func (e *engine) swap(a, b string) error {
 			return nil
 		}
 		t.SwapWindows(na, nb)
-		return e.writeTree(t, leaves)
+		if err := e.writeTree(t, leaves); err != nil {
+			return err
+		}
 	case ArrangeModeScroll:
 		sl, ids := e.ti.Strip(ArrangeTiled(e.wins), e.focus)
 		ia, ib := slices.Index(ids, a)+1, slices.Index(ids, b)+1
@@ -769,6 +784,11 @@ func (e *engine) swap(a, b string) error {
 		}
 		e.set("scroll_columns", ArrangeColumns(sl, ids))
 		return e.flush()
+	}
+	if e.ti.Mode() == ArrangeModeFloating {
+		cur := e.rects()
+		ra, rb := cur[a], cur[b]
+		e.set("windows", []WindowRect{{Window: a, X: rb.X, Y: rb.Y, Width: rb.W, Height: rb.H}, {Window: b, X: ra.X, Y: ra.Y, Width: ra.W, Height: ra.H}})
 	}
 	var order []string
 	for _, w := range e.wins {
@@ -853,16 +873,7 @@ func (e *engine) setRect(p ArrangeParams) error {
 	if p.Rect == nil || p.Pane == "" {
 		return nil
 	}
-	b := e.ti.Bounds()
-	r := layout.Rect{X: p.Rect.X, Y: p.Rect.Y, W: p.Rect.W, H: p.Rect.H}
-	r.W = min(max(r.W, config.DefaultWindowWidth), b.W)
-	r.H = min(max(r.H, config.DefaultWindowHeight), b.H)
-	if p.At != nil {
-		r = layout.IntoView(r, b)
-		if q := layout.SnapZoneAt(b, p.At.X, p.At.Y); q != layout.NoSnap {
-			r = layout.SnapBounds(b, q)
-		}
-	}
+	r := DropRect(e.ti.Bounds(), *p.Rect, p.At, e.ti.Mode() == ArrangeModeFloating)
 	e.set("windows", []WindowRect{{Window: p.Pane, X: r.X, Y: r.Y, Width: r.W, Height: r.H}})
 	return e.flush()
 }
@@ -875,6 +886,13 @@ func (e *engine) minimize(p ArrangeParams) error {
 	if p.Op == "minimize" {
 		if e.focus == "" {
 			return nil
+		}
+		i := slices.IndexFunc(e.wins, func(w WindowRow) bool { return w.ID == e.focus })
+		if r, ok := e.rects()[e.focus]; ok && i >= 0 && !e.wins[i].Floating && e.ti.Mode() != ArrangeModeFloating {
+			e.set("windows", []WindowRect{{Window: e.focus, X: r.X, Y: r.Y, Width: r.W, Height: r.H}})
+			if err := e.flush(); err != nil {
+				return err
+			}
 		}
 		return set(e.focus, true)
 	}
@@ -898,7 +916,7 @@ func (e *engine) minimize(p ArrangeParams) error {
 	}
 	if p.Pane != "" && slices.Contains(mins, p.Pane) {
 		inOrder = slices.DeleteFunc(inOrder, func(w WindowRow) bool { return w.ID != p.Pane })
-		return e.restore(inOrder)
+		return e.restore(inOrder, p.Slots)
 	}
 	if p.Delta > 0 {
 		if p.Delta > len(mins) {
@@ -906,23 +924,38 @@ func (e *engine) minimize(p ArrangeParams) error {
 		}
 		inOrder = slices.DeleteFunc(inOrder, func(w WindowRow) bool { return w.ID != mins[p.Delta-1] })
 	}
-	return e.restore(inOrder)
+	return e.restore(inOrder, p.Slots)
 }
 
-func (e *engine) restore(rows []WindowRow) error {
+func (e *engine) restore(rows []WindowRow, slots map[string]FloatSlot) error {
 	if len(rows) == 0 {
 		return nil
 	}
 	focus := e.focus
 	e.ti.Restored = true
 	for _, w := range rows {
+		if e.ti.Mode() == ArrangeModeBSP && !w.Floating {
+			if err := e.retile(w, slots[w.ID]); err != nil {
+				return err
+			}
+			e.wins = append(e.wins, w)
+		}
 		if _, err := e.call("set-window", map[string]any{"session": e.name, "window": w.ID, "minimized": false}); err != nil {
 			return err
 		}
 		if e.ti.Mode() == ArrangeModeScroll && !w.Floating {
+			before, names := e.ti.Strip(ArrangeTiled(e.wins), focus)
+			names = append(names, w.ID)
+			back := slots[w.ID].RestoreColumn(before, func(id string) int { return slices.Index(names, id) + 1 }, len(names))
+			if back {
+				e.ti.LS.Scroll.Columns = ArrangeColumns(before, names)
+			}
 			e.wins = append(e.wins, w)
 			e.ti.After = focus
 			sl, ids := e.ti.Strip(ArrangeTiled(e.wins), w.ID)
+			if back {
+				sl.EnsureFocusedVisible(e.ti.Bounds().W)
+			}
 			e.ti.LS.Scroll.Columns, e.ti.LS.Scroll.ViewportX = ArrangeColumns(sl, ids), &sl.ViewportX
 			e.set("scroll_columns", e.ti.LS.Scroll.Columns)
 			e.set("viewport_x", sl.ViewportX)
@@ -935,6 +968,47 @@ func (e *engine) restore(rows []WindowRow) error {
 	e.result.Focus = focus
 	_, err := e.call("focus-window", map[string]any{"session": e.name, "window": focus})
 	return err
+}
+
+func (e *engine) retile(w WindowRow, slot FloatSlot) error {
+	t, leaves, nums := e.ti.BSPTree()
+	var ids []int
+	for _, o := range ArrangeTiled(e.wins) {
+		ids = append(ids, LeafNumber(leaves, nums, o.ID))
+	}
+	t.PruneTo(ids)
+	n := LeafNumber(leaves, nums, w.ID)
+	if back, ok := slot.Restore(t, leaves, n); ok {
+		t = back
+	} else {
+		t.InsertMissing([]int{n}, e.ti.Bounds(), e.ti.LS.Gap)
+	}
+	return e.writeTree(t, leaves)
+}
+
+// DropRect is where a floating pane goes that is given the rectangle to in box:
+// no smaller than a pane can be and no larger than box. With at, the cell of
+// the pointer that let go of it, the pane stays in reach, and with tiling off
+// (snaps) it takes the part of box that a drop at that edge asks for.
+func DropRect(box layout.Rect, to ArrangeRect, at *ArrangeRect, snaps bool) layout.Rect {
+	r := layout.Rect{X: to.X, Y: to.Y, W: to.W, H: to.H}
+	r.W = min(max(r.W, config.DefaultWindowWidth), box.W)
+	r.H = min(max(r.H, config.DefaultWindowHeight), box.H)
+	if at == nil {
+		return r
+	}
+	if snaps {
+		if q := layout.SnapZoneAt(box, at.X, at.Y); q != layout.NoSnap {
+			return layout.SnapBounds(box, q)
+		}
+	}
+	return layout.Reachable(r, box)
+}
+
+// SnapNamed is the part of the pane area a snap of ArrangeParams.Mode names.
+func SnapNamed(name string) (layout.Snap, bool) {
+	q, ok := snapNames[name]
+	return q, ok
 }
 
 var snapNames = map[string]layout.Snap{
@@ -964,8 +1038,8 @@ func (e *engine) snap(name string) error {
 	return e.flush()
 }
 
-func (e *engine) toggleFloat() error {
-	if e.ti.Mode() == ArrangeModeFloating || e.focus == "" {
+func (e *engine) toggleFloat(p ArrangeParams) error {
+	if e.focus == "" {
 		return nil
 	}
 	i := -1
@@ -981,22 +1055,39 @@ func (e *engine) toggleFloat() error {
 	w := &e.wins[i]
 	on := !w.Floating
 	wr := WindowRect{Window: w.ID, X: w.X, Y: w.Y, Width: max(w.Width, 1), Height: max(w.Height, 1), Floating: &on}
-	if r, ok := e.rects()[w.ID]; ok && on {
+	if r, ok := e.rects()[w.ID]; ok {
 		wr.X, wr.Y, wr.Width, wr.Height = r.X, r.Y, r.W, r.H
 	}
+	var strip *layout.ScrollingLayout
+	var ids []string
+	if e.ti.Mode() == ArrangeModeScroll {
+		strip, ids = e.ti.Strip(ArrangeTiled(e.wins), e.focus)
+	}
+	if !on && e.ti.Mode() == ArrangeModeBSP {
+		if err := e.retile(*w, p.Slots[w.ID]); err != nil {
+			return err
+		}
+	}
 	w.Floating = on
-	if on && e.floated != nil {
+	if on && e.floated != nil && e.ti.Mode() != ArrangeModeFloating {
 		e.floated(w.ID)
 	}
 	e.set("windows", []WindowRect{wr})
-	if e.ti.Mode() == ArrangeModeScroll {
-		sl, ids := e.ti.Strip(ArrangeTiled(e.wins), e.focus)
-		e.set("scroll_columns", ArrangeColumns(sl, ids))
+	if strip != nil {
+		if on {
+			strip.RemoveWindow(slices.Index(ids, w.ID) + 1)
+			strip.ClampViewport(e.ti.Bounds().W)
+		} else {
+			ids = append(ids, w.ID)
+			if !p.Slots[w.ID].RestoreColumn(strip, func(id string) int { return slices.Index(ids, id) + 1 }, len(ids)) {
+				strip.AddColumn(len(ids))
+			}
+			strip.ScrollToFocusedColumn(e.ti.Bounds().W)
+		}
+		e.set("scroll_columns", ArrangeColumns(strip, ids))
+		e.set("viewport_x", strip.ViewportX)
 	}
-	if err := e.flush(); err != nil {
-		return err
-	}
-	return nil
+	return e.flush()
 }
 
 // ArrangeTree is what the session says about the shown workspace's layout.
@@ -1116,6 +1207,7 @@ func (e *engine) place(p ArrangeParams) error {
 	if !p.Asked {
 		pc.Prev = p.Target
 	}
+	pc.Slots = p.Slots
 	if p.Slot != nil && p.Pane != "" {
 		pc.Slots = map[string]FloatSlot{p.Pane: *p.Slot}
 	}

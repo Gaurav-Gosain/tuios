@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -23,86 +24,9 @@ import (
 
 const pipLayerID = "pip"
 
-const pipMargin = 1
-
-type pipCorner int
-
-const (
-	pipBottomRight pipCorner = iota
-	pipBottomLeft
-	pipTopRight
-	pipTopLeft
-	pipTopCenter
-	pipBottomCenter
-)
-
-func parsePiPCorner(s string) pipCorner {
-	switch s {
-	case config.PiPCornerBottomLeft:
-		return pipBottomLeft
-	case config.PiPCornerTopRight:
-		return pipTopRight
-	case config.PiPCornerTopLeft:
-		return pipTopLeft
-	case config.PiPCornerTopCenter:
-		return pipTopCenter
-	case config.PiPCornerBottomCenter:
-		return pipBottomCenter
-	}
-	return pipBottomRight
-}
-
-func pipCornerOrder(preferred pipCorner) []pipCorner {
-	switch preferred {
-	case pipBottomCenter:
-		return []pipCorner{pipBottomCenter, pipTopCenter, pipBottomRight, pipBottomLeft, pipTopRight, pipTopLeft}
-	case pipTopCenter:
-		return []pipCorner{pipTopCenter, pipBottomCenter, pipTopRight, pipTopLeft, pipBottomRight, pipBottomLeft}
-	}
-	mirrorX := map[pipCorner]pipCorner{pipBottomRight: pipBottomLeft, pipBottomLeft: pipBottomRight, pipTopRight: pipTopLeft, pipTopLeft: pipTopRight}
-	mirrorY := map[pipCorner]pipCorner{pipBottomRight: pipTopRight, pipBottomLeft: pipTopLeft, pipTopRight: pipBottomRight, pipTopLeft: pipBottomLeft}
-	return []pipCorner{preferred, mirrorX[preferred], mirrorY[preferred], mirrorY[mirrorX[preferred]]}
-}
-
-func pipBox(region image.Rectangle, w, h int, c pipCorner) (image.Rectangle, bool) {
-	w = min(w, region.Dx()-2*pipMargin)
-	h = min(h, region.Dy()-2*pipMargin)
-	if w < config.PiPMinWidth || h < config.PiPMinHeight {
-		return image.Rectangle{}, false
-	}
-	x := region.Max.X - pipMargin - w
-	y := region.Max.Y - pipMargin - h
-	switch c {
-	case pipBottomLeft, pipTopLeft:
-		x = region.Min.X + pipMargin
-	case pipTopCenter, pipBottomCenter:
-		x = region.Min.X + (region.Dx()-w)/2
-	}
-	if c == pipTopRight || c == pipTopLeft || c == pipTopCenter {
-		y = region.Min.Y + pipMargin
-	}
-	return image.Rect(x, y, x+w, y+h), true
-}
-
-func pipChooseCorner(region image.Rectangle, w, h int, current, preferred pipCorner, clear image.Rectangle) (pipCorner, bool) {
-	holds := func(c pipCorner) bool {
-		box, ok := pipBox(region, w, h, c)
-		return !ok || box.Overlaps(clear)
-	}
-	if !holds(current) {
-		return current, true
-	}
-	for _, c := range pipCornerOrder(preferred) {
-		if c != current && !holds(c) {
-			return c, true
-		}
-	}
-	return current, false
-}
-
 type pipState struct {
 	windowID   string
-	corner     pipCorner
+	corner     layout.PiPCorner
 	from       string
 	dirty      bool
 	body       string
@@ -342,16 +266,18 @@ func (m *OS) renderPiP() *lipgloss.Layer {
 	region := m.pipRegion()
 	w, h := cfg.SizeIn(region.Dx(), region.Dy())
 	preferred := cfg.CornerName()
+	size, least := image.Pt(w, h), image.Pt(config.PiPMinWidth, config.PiPMinHeight)
+	first := layout.PiPCornerNamed(preferred)
 	if m.pip.from != preferred {
 		m.pip.from = preferred
-		m.pip.corner = parsePiPCorner(preferred)
+		m.pip.corner = first
 	}
-	corner, ok := pipChooseCorner(region, w, h, m.pip.corner, parsePiPCorner(preferred), m.pipKeepClear())
+	corner, ok := layout.PlacePiP(region, size, least, m.pip.corner, first, m.pipKeepClear())
 	if !ok {
 		return nil
 	}
 	m.pip.corner = corner
-	box, _ := pipBox(region, w, h, corner)
+	box, _ := layout.PiPBox(region, size, least, corner)
 
 	cols, rows := box.Dx()-2, box.Dy()-2
 	m.pipReadBody(src, cols, rows)
@@ -377,8 +303,10 @@ func (m *OS) pipReadBody(src *terminal.Window, cols, rows int) {
 	}
 	body := ""
 	if src.Terminal != nil {
-		top, left := pipFollow(src.Terminal, cols, rows, m.pip.view, m.pip.viewSet)
-		_, end := pipTail(src.Terminal, rows)
+		shown := pipScreenOf(src.Terminal)
+		at := shown.Follow(cols, rows, m.pip.view, m.pip.viewSet)
+		top, left := at.Y, at.X
+		_, end := shown.Tail(rows)
 		body = pipCellsAt(src.Terminal, cols, rows, top, max(end, top+rows-1), left)
 		m.pip.view, m.pip.viewSet = image.Pt(left, top), true
 	}
@@ -403,60 +331,20 @@ func pipCells(scr pipScreen, cols, rows int) string {
 	return pipCellsAt(scr, cols, rows, start, end, 0)
 }
 
-func pipTail(scr pipScreen, rows int) (start, end int) {
-	sw, sh := scr.Width(), scr.Height()
-	if rows <= 0 || sw <= 0 || sh <= 0 {
-		return 0, -1
-	}
-	end = min(scr.CursorPosition().Y, sh-1)
-	for y := sh - 1; y > end; y-- {
-		if pipRowHasText(scr, y, sw) {
-			end = y
+func pipScreenOf(scr pipScreen) layout.PiPScreen {
+	p := layout.PiPScreen{Size: image.Pt(scr.Width(), scr.Height()), CursorHidden: scr.IsCursorHidden()}
+	cur := scr.CursorPosition()
+	p.Cursor = image.Pt(cur.X, cur.Y)
+	for y := p.Size.Y - 1; y > cur.Y; y-- {
+		if pipRowHasText(scr, y, p.Size.X) {
+			p.LastRow = y
 			break
 		}
 	}
-	end = max(end, min(rows, sh)-1)
-	return max(0, end-rows+1), end
+	return p
 }
 
-func pipFollow(scr pipScreen, cols, rows int, last image.Point, placed bool) (top, left int) {
-	start, _ := pipTail(scr, rows)
-	sw, sh := scr.Width(), scr.Height()
-	if scr.IsCursorHidden() {
-		if !placed {
-			return start, 0
-		}
-		return max(0, min(last.Y, sh-rows)), max(0, min(last.X, sw-cols))
-	}
-	cur := scr.CursorPosition()
-	cy, cx := max(0, min(cur.Y, sh-1)), max(0, min(cur.X, sw-1))
-	in := func(pos, first, n int) bool { return pos >= first && pos < first+n }
-	follow := func(pos, n, total, last int) int {
-		first := pos - n/2
-		if placed {
-			first = last
-			if pos < last {
-				first = pos
-			} else if pos >= last+n {
-				first = pos - n + 1
-			}
-		}
-		return max(0, min(first, total-n))
-	}
-	switch {
-	case placed && in(cy, last.Y, rows) && last.Y+rows <= max(sh, rows):
-		top = last.Y
-	case in(cy, start, rows):
-		top = start
-	default:
-		top = follow(cy, rows, sh, last.Y)
-	}
-	if !in(cx, 0, cols) {
-		placed = true
-		left = follow(cx, cols, sw, last.X)
-	}
-	return top, left
-}
+func pipTail(scr pipScreen, rows int) (start, end int) { return pipScreenOf(scr).Tail(rows) }
 
 func pipCellsAt(scr pipScreen, cols, rows, start, end, left int) string {
 	sw, sh := scr.Width(), scr.Height()
