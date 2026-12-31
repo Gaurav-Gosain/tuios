@@ -237,3 +237,28 @@ func TestAskShowFollowsAMovedPane(t *testing.T) {
 	}
 	waitUntil(t, func() bool { return stateOf(dst) != AgentStateNeedsInput }, "the answer put back the state beneath the question")
 }
+
+func TestAskPollLeavesTheAnswerForMail(t *testing.T) {
+	a := newAttentionStore(func(streamEvent) {}, func() uint64 { return 0 })
+	item := AttentionItem{Session: "work", Window: "w", Summary: "Which region?", Options: []string{"eu", "us"}}
+	for _, wait := range []bool{false, true} {
+		h, err := a.openAsk(item, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _, settled, err := a.lookupAsk(h.id, wait)
+		if err != nil || settled || got != h {
+			t.Fatalf("lookup returned %v, settled %t, error %v", got, settled, err)
+		}
+		out, _, applied, mail, err := a.answerAsk(h.id, "eu", "human", item.Summary)
+		if err != nil || !applied || mail == wait || out.Answer != "eu" {
+			t.Fatalf("wait %t: answer %+v, applied %t, mail %t, error %v", wait, out, applied, mail, err)
+		}
+		if got, sent := a.leaveAsk(h); sent != wait || sent && got.Answer != "eu" {
+			t.Fatalf("wait %t: sent %t, reply %+v", wait, sent, got)
+		}
+		if _, result, settled, err := a.lookupAsk(h.id, false); err != nil || !settled || result.Answer != "eu" {
+			t.Fatalf("the next poll returned %+v, settled %t, error %v", result, settled, err)
+		}
+	}
+}
