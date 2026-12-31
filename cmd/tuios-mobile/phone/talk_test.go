@@ -618,7 +618,7 @@ func TestStopStaysWhileThePersonTypes(t *testing.T) {
 }
 
 // TestQueueShowsAndGivesBack: the messages that wait on the machine show over
-// the box. Take back puts the words into it, and Send now sends them at once.
+// the box. Edit puts the words into it, and Send now sends them at once.
 func TestQueueShowsAndGivesBack(t *testing.T) {
 	r := openTalk(t, 5, 393, 852, atWork, func(b *talkBack) {
 		b.queue = []Queued{{ID: "q7", Preview: "then the docs", State: "waiting"}, {ID: "q8", Preview: "and the ch", State: "waiting"}}
@@ -632,7 +632,7 @@ func TestQueueShowsAndGivesBack(t *testing.T) {
 	r.a.change(func() { r.a.keepText(readerAt, "", "q7", "then the docs, please") })
 	r.settle()
 	r.openQueue()
-	r.tap("Take back: then the docs, please")
+	r.tap("Edit: then the docs, please")
 	d := r.a.draft(talkDraft + readerAt.key())
 	r.until("the words come back", func() bool { return d.Peek() == "then the docs, please" })
 	if r.HasText("messages wait") || r.HasText("message waits") {
@@ -681,8 +681,16 @@ func TestNoticeLeavesTheNewestMessage(t *testing.T) {
 	r.a.Toast("Saved.")
 	r.settle()
 	at, ok := r.Find("Saved.")
-	if !ok || at.Y > 200 {
-		t.Fatalf("the notice is at %v", at)
+	last, seen := r.Find(lineOf(1))
+	field, writing := r.AccessNamed("Message reader")
+	if !ok || !seen || !writing || at.Y < last.Y+last.H+8 || at.Y+at.H+8 > field.Bounds.Y {
+		t.Fatalf("The last message is at %v, the notice at %v and the message box at %v", last, at, field.Bounds)
+	}
+	full := openTalk(t, 100, 393, 852)
+	full.a.Toast("Saved.")
+	full.settle()
+	if at, ok := full.Find("Saved."); !ok || at.Y > 200 {
+		t.Fatalf("The notice is at %v over a full conversation", at)
 	}
 }
 

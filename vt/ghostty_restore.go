@@ -92,6 +92,7 @@ func (t *GhosttyTerminal) flushRestoreLocked() {
 	var seq bytes.Buffer
 
 	extend := t.scrollbackLenLocked() > 0
+	historyEnd := t.historyBase + int64(t.mainSbLen+len(r.scrollback))
 	if extend {
 		if t.activeAltLiveLocked() {
 			seq.WriteString("\x1b[?1049l\x1b[?1047l")
@@ -410,6 +411,7 @@ func (t *GhosttyTerminal) flushRestoreLocked() {
 	t.markAllDirtyLocked()
 	t.modesDirty = true
 	t.refreshCachesLocked()
+	t.historyBase = historyEnd - int64(t.mainSbLen)
 }
 
 func appendGridPaint(seq *bytes.Buffer, grid map[[2]int]*uv.Cell, prot map[int][]bool, width, height int, wraps []bool) {

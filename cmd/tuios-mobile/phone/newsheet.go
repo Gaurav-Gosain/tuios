@@ -449,12 +449,9 @@ func (a *App) startButton(v *ui.Memo[newView], brief bool, in *ui.TextAreaElemen
 					return "View"
 				}
 				return "View text"
-			case in.Composing() || n.pictures+n.files > 0 || strings.TrimSpace(a.form.text.Get()) != "":
+			default:
 				return "Start"
-			case brief || n.harness == "":
-				return "Open"
 			}
-			return "Open " + n.agent
 		}
 	}
 	type press struct {
@@ -599,9 +596,15 @@ func (a *App) placeChips(v *ui.Memo[newView]) {
 				line(name, font.Button, tone.Text).TruncateMiddle().Style(s.FontWeight(500), s.Grow(1), s.Basis(0), s.MinWidth(0))
 			})
 		})
-		a.pickChip(fixed("Another folder"), func() bool { return false }, a.openPlaces, func() {
+		label := func() string {
+			if len(places.Get()) == 0 {
+				return "Choose a folder"
+			}
+			return "Another folder"
+		}
+		a.pickChip(label, func() bool { return false }, a.openPlaces, func() {
 			Icon("folder-plus", 18, tone.Text2)
-			txt("Another folder", font.Line, tone.Text2).Style(s.FontWeight(500), s.Grow(1), s.Basis(0), s.MinWidth(0))
+			txt(label, font.Line, tone.Text2).Style(s.FontWeight(500), s.Grow(1), s.Basis(0), s.MinWidth(0))
 		})
 	})
 }
@@ -755,6 +758,15 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 	copies := func() bool {
 		return v.Get().canCopy && who() && left() >= 80+words(v.Get().agentWord())+folder()+words("Work on a copy")+90
 	}
+	destination := func() string {
+		n := v.Get()
+		short := a.folderName(v)
+		full := short + " · " + n.Machine
+		if n.Folder != "" && !copies() && who() && left() >= 130+words(n.agentWord())+words(full) {
+			return full
+		}
+		return short
+	}
 	pad := func() float32 {
 		if cramped() || tight() {
 			return 4
@@ -791,7 +803,7 @@ func (a *App) newLine(v *ui.Memo[newView], cramped, hasHead func() bool, start f
 				})
 			})
 			ui.Show(inline, choose, func() { a.agentPill(v, who, pick, func() { f.choose(f.agents) }) })
-			a.folderPill(v, where, arrow, func() {
+			a.folderPill(v, destination, where, arrow, func() {
 				if f.places.Peek() {
 					f.shut()
 					return
@@ -878,7 +890,7 @@ func (a *App) homeBox(v *ui.Memo[newView], compact func() bool) {
 		in.OnSubmit(func() { a.startWork(v) })
 		a.newExtras(v)
 		pills := func() {
-			a.folderPill(v, named, chevrons, a.openPlaces).Style(s.MinWidth(44))
+			a.folderPill(v, func() string { return a.folderName(v) }, named, chevrons, a.openPlaces).Style(s.MinWidth(44))
 			a.agentPill(v, named, chevrons, func() { f.agents.Set(true) })
 		}
 		ui.Show(large, func() {
@@ -975,7 +987,7 @@ func (a *App) somethingToDo(v *ui.Memo[newView]) bool {
 	return n.ready && (n.pictures+n.files > 0 || strings.TrimSpace(a.form.text.Get()) != "")
 }
 
-func (a *App) folderPill(v *ui.Memo[newView], named, arrow func() bool, fn func()) ui.Element {
+func (a *App) folderPill(v *ui.Memo[newView], display func() string, named, arrow func() bool, fn func()) ui.Element {
 	f := a.form
 	name := func() string { return a.folderName(v) }
 	return tap(func() string {
@@ -991,7 +1003,7 @@ func (a *App) folderPill(v *ui.Memo[newView], named, arrow func() bool, fn func(
 		ui.Show(func() bool { return f.copy.Get() || !named() }, func() {
 			ui.Show(f.copy, func() { Icon("copy", 18, tone.Text2) }, func() { Icon("folder", 18, tone.Text2) })
 		})
-		ui.Show(named, func() { line(name, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0), s.MaxLines(1)) })
+		ui.Show(named, func() { line(display, font.Button, tone.Text).Style(s.Shrink(1), s.MinWidth(0), s.MaxLines(1)) })
 		ui.Show(arrow, func() { Icon("chevron-down", 16, tone.Text2) })
 	})
 }

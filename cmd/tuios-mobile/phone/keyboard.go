@@ -120,7 +120,7 @@ func (a *App) underFold(l *slide) float32 {
 	return max(0, l.page.LayoutBounds().Y+l.size.Get().Height-a.term.bar.room.Get().keys-a.lay.Get().First.H)
 }
 
-func (l *slide) draw(page func()) {
+func (l *slide) draw(follows func() bool, page func()) {
 	c, safe := ui.Current(), ui.Current().SafeArea()
 	room := ui.Box().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Position(s.Relative))
 	full := room.Size()
@@ -136,7 +136,7 @@ func (l *slide) draw(page func()) {
 			return
 		}
 		if !l.on.Peek() {
-			l.tracksInset = abs(now-was) < keyboardRoom
+			l.tracksInset = abs(now-was) < keyboardRoom || now < was && follows != nil && ui.Untrack(follows)
 			l.tall.Jump(h)
 			l.on.Set(true)
 		}

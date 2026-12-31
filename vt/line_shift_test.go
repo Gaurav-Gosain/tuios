@@ -58,12 +58,13 @@ func TestLineShiftReportsRowsThatMoveInsideTheScreen(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			emu := vt.NewEmulator(20, 10)
+			emu := vt.New(20, 10)
+			defer emu.Close()
 			var got []lineShift
 			emu.SetLineShiftFunc(func(alt bool, y, n int, area uv.Rectangle) {
 				got = append(got, lineShift{alt, y, n, area})
 			})
-			_, _ = emu.WriteString(tc.in)
+			_, _ = emu.Write([]byte(tc.in))
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Fatalf("reported %v, want %v", got, tc.want)
 			}

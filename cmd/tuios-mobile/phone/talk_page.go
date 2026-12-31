@@ -29,7 +29,7 @@ func (a *App) talkPage(r Route) {
 	a.followTalk(t)
 	a.followQueue(t)
 	a.followHelpers(t)
-	newSlide().draw(func() { a.talkSides(t) })
+	newSlide().draw(nil, func() { a.talkSides(t) })
 }
 
 func (a *App) talkSides(t *talk) {
@@ -57,6 +57,7 @@ func (a *App) talkSides(t *talk) {
 }
 
 func (a *App) talkColumn(t *talk) {
+	t.helperRowAtOpen = len(a.helpersOf(t.r)) > 0
 	bars := newTalkBars(t)
 	askRoom := func() float32 { return max(0, t.page().Height-bars.head.Get()) }
 	bodyReady := ui.NewSignal(false)
@@ -344,6 +345,18 @@ func (a *App) talkHead(t *talk) {
 		}, func() { ui.Box().Style(s.Width(8)) })
 		ui.Box().Style(s.NoShrink(true), slides(func() (float32, float32) { return 0, -bars.trim() / 2 })).Children(func() {
 			ui.DynamicOn(func() headTile { return headTile{r.Harness, state.Get(), a.pageTone()} }, func(h headTile) { a.tileOf(r, h.harness, bigTile, h.state, h.under).Style(a.arrives(r, headIcon)) })
+			if !t.helperRowAtOpen {
+				helpers := ui.NewMemo(func() crew { a.on(); return crewOf(a.helpersOf(r), t.asking.Get()) })
+				total := func() int { c := helpers.Get(); return c.busy() + c.done + c.held }
+				ui.Show(func() bool { return total() > 0 }, func() {
+					tap(func() string { return helpers.Get().String() }, func() { t.helpers.Set(true) }).Expanded(t.helpers.Get).Style(s.Position(s.Absolute), s.Size(s.Px(48)), s.Right(-4), s.Bottom(-4), s.Align(s.End), s.Justify(s.End)).Children(func() {
+						row(s.PaddingX(5), s.MinHeight(20), s.Radius(10), s.Background(tone.PrimBg), s.Gap(3)).Children(func() {
+							Icon("users", 12, tone.PrimFg)
+							line(func() string { return itoa(total()) }, font.Small, tone.PrimFg).Style(tabular)
+						})
+					})
+				})
+			}
 		})
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingLeft(8), s.PaddingTop(func() float32 {
 			return max(0, compactHead-(font.Header.Line+font.Line.Line)*a.scale())
@@ -487,7 +500,7 @@ func (a *App) talkList(t *talk) {
 	}
 	shape := ui.NewMemo(func() listShape {
 		a.on()
-		return listShape{a.turnShape(t), len(a.helpersOf(t.r)) > 0}
+		return listShape{a.turnShape(t), t.helperRowAtOpen && len(a.helpersOf(t.r)) > 0}
 	})
 	turns := ui.NewMemoFunc(func() []turn {
 		s := shape.Get()

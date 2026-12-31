@@ -185,7 +185,7 @@ func (a *App) more() {
 
 func (a *App) workLinks() {
 	outer := column()
-	across := func() bool { return outer.Size().Get().Width >= 328*a.scale() }
+	across := func() bool { return outer.Size().Get().Width >= 328*a.scale() && a.lay.Get().Width < appui.Expanded }
 	outer.Children(func() {
 		ui.Show(across, func() {
 			row(s.Gap(8), s.Align(s.Stretch)).Children(func() {

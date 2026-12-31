@@ -92,15 +92,17 @@ func (m *OS) composerRows(def int) int {
 func inboxDraftKey(sessionID, windowID string) string { return sessionID + "/" + windowID }
 
 type inboxReplyEditor struct {
-	session    string
-	window     string
-	host       string
-	who        string
-	harness    string
-	context    string
-	comp       *composer.Model
-	closeAfter bool
-	targets    []replyTarget
+	edit         uint64
+	editOriginal string
+	session      string
+	window       string
+	host         string
+	who          string
+	harness      string
+	context      string
+	comp         *composer.Model
+	closeAfter   bool
+	targets      []replyTarget
 	draftWires
 	typing    composer.TypingHold
 	arrived   map[string]inboxArrival
@@ -143,10 +145,11 @@ type InboxRepliedMsg struct {
 	Send uint64
 	// Parts is the reply in parts, nil for one sent as text.
 	Parts []composer.Part
-	// Now marks a reply typed into the pane at once with send-text, not
+	// Now marks a reply typed into the pane at once with steer-agent, not
 	// queued. See inbox_reply_now.go.
-	Now bool
-	Err error
+	Now    bool
+	Waited bool
+	Err    error
 }
 
 // InboxQueueDroppedMsg is the answer to the x on a rail row.
@@ -402,7 +405,7 @@ func (m *OS) InboxReplyCancel() {
 	if ed == nil {
 		return
 	}
-	if !ed.comp.Empty() && !ed.comp.Automated() {
+	if ed.edit == 0 && !ed.comp.Empty() && !ed.comp.Automated() {
 		ed.comp.SetNotice("")
 		if len(ed.targets) > 0 {
 			m.Inbox.reply.bulkDraft = ed.comp
@@ -442,6 +445,9 @@ func (m *OS) InboxReplySend() tea.Cmd {
 	}
 	parts = trimReplyParts(parts)
 	text := composer.JoinParts(parts)
+	if ed.edit != 0 {
+		return m.saveEchoEdit(ed, text)
+	}
 	shown := text
 	blocks := ed.comp.Blocks() > 0
 	if !blocks && len(text) > inboxReplyMax {
@@ -567,23 +573,27 @@ func (m *OS) inboxQueueCmdOn(host, sessionID, windowID, who, harness, text, nonc
 			delete(params, "client_id")
 			raw, err = callExpecting(call, "queue-prompt", params, sawAgent(harness), inboxReplyTimeout)
 		}
-		if err != nil {
-			msg.Err = err
-			return msg
-		}
-		var res struct {
-			ID         string `json:"id"`
-			Position   int    `json:"position"`
-			Queued     int    `json:"queued"`
-			Delivering bool   `json:"delivering"`
-		}
-		if err := jsonx.Unmarshal(raw, &res); err != nil {
-			msg.Err = err
-			return msg
-		}
-		msg.ID, msg.Position, msg.Queued, msg.Delivering = res.ID, res.Position, res.Queued, res.Delivering
+		return msg.queueResult(raw, err)
+	}
+}
+
+func (msg InboxRepliedMsg) queueResult(raw []byte, err error) InboxRepliedMsg {
+	msg.Err = err
+	if err != nil {
 		return msg
 	}
+	var res struct {
+		ID         string `json:"id"`
+		Position   int    `json:"position"`
+		Queued     int    `json:"queued"`
+		Delivering bool   `json:"delivering"`
+	}
+	if err := jsonx.Unmarshal(raw, &res); err != nil {
+		msg.Err = err
+		return msg
+	}
+	msg.ID, msg.Position, msg.Queued, msg.Delivering = res.ID, res.Position, res.Queued, res.Delivering
+	return msg
 }
 
 type replyPart struct {
@@ -626,7 +636,7 @@ func (m *OS) applyInboxReplied(msg InboxRepliedMsg) {
 		return
 	}
 	if msg.Err != nil && msg.Now {
-		m.ShowNotification("The reply to "+msg.Who+" was not sent: "+msg.Err.Error()+". Your draft is kept", "error", m.Settings.NotificationDuration*2)
+		m.ShowNotification(turnError(msg.Err)+" Your draft is kept.", "error", m.Settings.NotificationDuration*2)
 		return
 	}
 	if msg.Err != nil {
@@ -663,6 +673,8 @@ func (m *OS) applyInboxReplied(msg InboxRepliedMsg) {
 	}
 	m.rememberInboxReply(msg.ID, inboxSentReply{text: msg.Text, parts: msg.Parts})
 	switch {
+	case msg.Waited:
+		m.ShowNotification("This agent cannot take a message during a turn. The message is queued.", "info", m.Settings.NotificationDuration*2)
 	case msg.Now:
 		m.ShowNotification("Sent your reply to "+msg.Who+" now", "success", m.Settings.NotificationDuration)
 	case msg.Delivering:

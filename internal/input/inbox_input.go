@@ -65,6 +65,11 @@ func handleInboxInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	key := msg.String()
 	marks := o.InboxAgentsMarks() > 0
 	action := tableAction(o, msg, overlayKeys(o), config.TableInbox)
+	if !marks {
+		if cmd, handled := o.CockpitQueueKey(key, action == config.ActionInboxQueue); handled {
+			return o, cmd
+		}
+	}
 	switch action {
 	case config.ActionInboxMark:
 		noteInboxAction(o, action)

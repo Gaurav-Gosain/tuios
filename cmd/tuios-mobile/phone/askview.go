@@ -206,7 +206,11 @@ func (q *asked) answers(width func() float32) answers {
 	}
 	out.stack = btns[0].n != "" || need() > width()
 	if slices.ContainsFunc(out.faces, always) {
-		out.scope = strings.Join(alwaysLines(r.Item.AlwaysScope), "\n")
+		if isPlan(r.Item) {
+			out.scope = "If you accept edits, the agent can edit files without asking again in this session."
+		} else {
+			out.scope = strings.Join(alwaysLines(r.Item.AlwaysScope), "\n")
+		}
 	}
 	return out
 }
@@ -369,12 +373,15 @@ func (q *asked) button(b askFace, p answers, r Row) ui.Element {
 		el = numberedAnswer(b.n, label, press, true)
 	} else {
 		k := b.kind.look()
-		if part {
+		if part && !isPlan(r.Item) {
 			k = lookPlain
 		}
 		el = button(label, k, press)
+		if k == lookMain && isPlan(r.Item) {
+			q.planDelay(el)
+		}
 	}
-	if part && (b.n != "" || b.id == "always") {
+	if part && (b.n != "" || b.id == "always" && !isPlan(r.Item)) {
 		el.Style(s.Background(tone.Well), s.TextColor(tone.Text2))
 	}
 	if gated && (b.id != "always" || !q.read.allow.Valid()) {
@@ -383,6 +390,23 @@ func (q *asked) button(b askFace, p answers, r Row) ui.Element {
 	return el.Disabled(func() bool {
 		v := view()
 		return !q.armed.Get() || v.flying != "" && v.flying != b.id || v.done != ""
+	})
+}
+
+func (q *asked) planDelay(el ui.Element) {
+	progress := ui.NewAnimated(0, ui.Animation{Duration: askSettle})
+	ui.Watch(q.armed.Get, func(ready, _ bool) {
+		progress.Jump(0)
+		if !ready {
+			progress.Set(1)
+		}
+	})
+	ui.Watch(progress.Get, func(part, _ float32) {
+		el.DrawOver(func(p *ui.Painter, box ui.Rect) {
+			if part > 0 {
+				p.Fill(ui.Rect{X: box.X + 16, Y: box.Y + box.H - 6, W: (box.W - 32) * part, H: 3}, tone.PrimFg, 1.5)
+			}
+		})
 	})
 }
 

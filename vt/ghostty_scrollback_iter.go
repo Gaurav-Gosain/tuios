@@ -233,17 +233,34 @@ func decodeHistorySnapshot(data []byte, alt bool) *gh.Terminal {
 	return src
 }
 
-// ScrollbackBase implements [Terminal.ScrollbackBase]. libghostty-vt does
-// not report the lines its page list drops, so the history has no numbers.
-func (t *GhosttyTerminal) ScrollbackBase() (int64, bool) { return 0, false }
+// ScrollbackBase implements [Terminal.ScrollbackBase].
+func (t *GhosttyTerminal) ScrollbackBase() (int64, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.historyBase, !t.closed.Load()
+}
 
-// ScrollbackEpoch implements [Terminal.ScrollbackEpoch]. See
-// ScrollbackBase.
-func (t *GhosttyTerminal) ScrollbackEpoch() uint64 { return 0 }
+// ScrollbackEpoch implements [Terminal.ScrollbackEpoch].
+func (t *GhosttyTerminal) ScrollbackEpoch() uint64 {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.historyEpoch
+}
 
-// SetScrollbackBase implements [Terminal.SetScrollbackBase]. See
-// ScrollbackBase.
-func (t *GhosttyTerminal) SetScrollbackBase(int64) {}
+// SetScrollbackBase implements [Terminal.SetScrollbackBase].
+func (t *GhosttyTerminal) SetScrollbackBase(base int64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.renumberLocked(base)
+}
+
+func (t *GhosttyTerminal) renumberLocked(base int64) {
+	if t.historyBase != base {
+		t.historyBase = base
+		t.historyEpoch++
+		t.scrollGeneration++
+	}
+}
 
 // ScrollbackGeneration is a number that changes whenever the history may
 // have. The library does not say when its history changes, so this is the
@@ -252,4 +269,10 @@ func (t *GhosttyTerminal) ScrollbackGeneration() uint64 {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.scrollGeneration
+}
+
+// HistoryDropped returns the cumulative trim count for pane streams.
+// Unlike ScrollbackBase, this count never rebases on snapshot restore.
+func (t *GhosttyTerminal) HistoryDropped() int64 {
+	return t.semanticMarkers.trimmed.Load()
 }

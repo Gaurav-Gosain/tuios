@@ -96,3 +96,64 @@ func TestGhosttyTrimMatchesEmulator(t *testing.T) {
 		})
 	}
 }
+
+func TestGhosttyNumberedHistory(t *testing.T) {
+	for _, cols := range []int{10, 80, 207} {
+		t.Run(fmt.Sprint(cols), func(t *testing.T) {
+			g := newGhosttyTerminal(cols, 4, 7)
+			defer g.Close()
+			check := func(want int64) {
+				t.Helper()
+				base, ok := g.ScrollbackBase()
+				if !ok || base+int64(g.ScrollbackLen()) != want {
+					t.Fatalf("base %d, numbered %v, length %d, want end %d", base, ok, g.ScrollbackLen(), want)
+				}
+			}
+			g.SetScrollbackBase(-30)
+			_, _ = g.Write([]byte(strings.Repeat("row\r\n", 50000)))
+			check(49967)
+			_, _ = g.Write([]byte("\x1b[3J\n\n\x1b[?1049h" + strings.Repeat("\n", 1000)))
+			check(49969)
+			g.ClearScrollback()
+			check(49969)
+			_, _ = g.Write([]byte("\x1b[?1049l\n"))
+			check(49970)
+		})
+	}
+}
+
+func TestGhosttyMainNumberAfterAltResize(t *testing.T) {
+	g := newGhosttyTerminal(20, 4, 12)
+	defer g.Close()
+	_, _ = g.Write([]byte(strings.Repeat("abcdefghijklmnop\r\n", 4000)))
+	_, _ = g.Write([]byte("\x1b[?1049h"))
+	g.Resize(10, 5)
+	g.Resize(19, 6)
+	_, _ = g.Write([]byte("\x1b[?1049l"))
+	base, _ := g.ScrollbackBase()
+	if n := base + int64(g.ScrollbackLen()+g.CursorPosition().Y); n != 4000 {
+		t.Fatalf("main cursor row after two resizes on alternate screen = %d, want 4000", n)
+	}
+}
+
+func TestGhosttyNumbersAtByteLimit(t *testing.T) {
+	g := newGhosttyTerminal(2048, 4, 100)
+	defer g.Close()
+	_, _ = g.Write([]byte(strings.Repeat("\n", 20000)))
+	base, _ := g.ScrollbackBase()
+	if n := base + int64(g.ScrollbackLen()); n != 19997 {
+		t.Fatalf("history ends at %d, want 19997", n)
+	}
+}
+
+func TestGhosttySmallerLimitOnAlt(t *testing.T) {
+	g := newGhosttyTerminal(80, 4, 200)
+	defer g.Close()
+	_, _ = g.Write([]byte(strings.Repeat("line\r\n", 300) + "\x1b[?1049h"))
+	g.SetScrollbackMaxLines(10)
+	_, _ = g.Write([]byte("\x1b[?1049l"))
+	base, _ := g.ScrollbackBase()
+	if base != 287 || g.ScrollbackLen() != 10 {
+		t.Fatalf("base %d, length %d, want 287 and 10", base, g.ScrollbackLen())
+	}
+}

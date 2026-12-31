@@ -39,8 +39,8 @@ func GetHelpCategories(registry *config.KeybindRegistry, s *config.Settings) []H
 		{
 			Name: "Window Management",
 			Bindings: generateCategoryBindings(registry, "Window Management", []string{
-				"new_window", "new_window_ssh", "close_window", "rename_window",
-				"minimize_window", "restore_all", "toggle_zoom", "toggle_pip", "focus_rail_pane", "toggle_spotlight",
+				"new_window", "new_window_ssh", "close_window", "minimize_window", "restore_all",
+				"rename_window", "toggle_zoom", "toggle_pip", "focus_rail_pane", "toggle_spotlight",
 				"next_window", "prev_window",
 				"terminal_next_window", "terminal_prev_window",
 				"terminal_focus_left", "terminal_focus_right",
@@ -261,7 +261,7 @@ func generateAgentBindings(registry *config.KeybindRegistry, s *config.Settings)
 		config.ActionInboxKeepDraft, config.ActionInboxSettle, config.ActionInboxUndo, config.ActionInboxShowSnoozed, config.ActionInboxMark, config.ActionInboxMarkAll,
 		config.ActionInboxViewPane, config.ActionInboxOpen, config.ActionInboxBack,
 		config.ActionInboxTabPrev, config.ActionInboxTabNext, config.ActionInboxRefresh, config.ActionInboxExpand, config.ActionInboxCodeWrap, config.ActionInboxCodeLeft, config.ActionInboxCodeRight, config.ActionInboxCodeCopy, config.ActionInboxBlockSource, config.ActionInboxBlockPicture, config.ActionInboxFold, config.ActionInboxPin,
-		config.ActionInboxPromptPrev, config.ActionInboxPromptNext, config.ActionInboxChild, config.ActionInboxJumpBack,
+		config.ActionInboxPromptPrev, config.ActionInboxPromptNext, config.ActionInboxQueue, config.ActionInboxChild, config.ActionInboxJumpBack,
 		config.ActionInboxDetailDown, config.ActionInboxDetailUp,
 		config.ActionInboxRegionNext, config.ActionInboxRegionPrev, config.ActionInboxEscape, config.ActionInboxNextNeeds,
 		config.ActionInboxListNarrower, config.ActionInboxListWider, config.ActionInboxSide, config.ActionInboxZoom,
@@ -333,6 +333,9 @@ func generateCategoryBindings(registry *config.KeybindRegistry, categoryName str
 		}
 
 		desc := config.ActionDescriptions()[action]
+		if action == "minimize_window" {
+			desc = "Minimize keeps the program running"
+		}
 		if desc == "" {
 			desc = formatActionName(action)
 		}

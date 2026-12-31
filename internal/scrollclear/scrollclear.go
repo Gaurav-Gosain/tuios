@@ -37,9 +37,12 @@ const Drop = "\x1b[3;0J"
 // Apply makes t follow the setting. The pure Go emulator runs the handler
 // registered last first, so this one sees ED 3 before the emulator's own and
 // swallows it while the history is kept. Every other ED goes on to the
-// emulator, Drop among them. The libghostty-vt backend erases inside the library, which no
-// handler reaches, so there ED 3 always drops the history.
+// emulator, Drop among them. Ghostty cancels ED 3 in the stream scanner.
 func Apply(t vt.Terminal) {
+	if g, ok := t.(interface{ SetKeepHistoryOnClear(func() bool) }); ok {
+		g.SetKeepHistoryOnClear(func() bool { return !drop.Load() })
+		return
+	}
 	e, ok := t.(*vt.Emulator)
 	if !ok {
 		return

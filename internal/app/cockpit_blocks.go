@@ -238,6 +238,9 @@ func ckSplitRead(hit string) (main, alt string, from, to int, split bool) {
 }
 
 func ckLineHits(hits []ckHit, hit string, x0, x1, edge, y int) []ckHit {
+	if id, ok := strings.CutPrefix(hit, "waiting:"); ok {
+		return echoHits(hits, id, x0, edge, y)
+	}
 	main, alt, from, to, split := ckSplitRead(hit)
 	if split {
 		a, b := max(edge-from, x0), min(edge-to, x1)

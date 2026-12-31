@@ -99,7 +99,7 @@ func folderName(dir string) string {
 type fileRow struct {
 	Path, Name, Line, Git string
 	Folder, HasPath       bool
-	Size                  int64
+	Size, Modified        int64
 }
 
 func (r fileRow) icon() string {
@@ -109,7 +109,7 @@ func (r fileRow) icon() string {
 	switch strings.ToLower(path.Ext(r.Name)) {
 	case ".go", ".py", ".js", ".ts", ".rs", ".sh", ".tsx", ".jsx", ".swift", ".rb", ".c", ".cpp":
 		return "terminal"
-	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".heic":
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".heic", ".avif", ".apng", ".jfif":
 		return "image"
 	}
 	return "file-text"
@@ -137,7 +137,7 @@ type listing struct {
 }
 
 func (a *App) rowOf(e files.Entry, below bool) fileRow {
-	r := fileRow{Path: e.Path, Name: e.Name, Git: e.Git, Folder: e.Folder(), Size: e.Size}
+	r := fileRow{Path: e.Path, Name: e.Name, Git: e.Git, Folder: e.Folder(), Size: e.Size, Modified: e.MTime}
 	var parts []string
 	if dir := path.Dir(e.Rel); below && e.Rel != "" && dir != "." {
 		r.HasPath = true
@@ -413,14 +413,31 @@ func (p *folderPage) view() {
 		ui.Show(a.hasList, func() {
 			ui.Box().Style(s.Width(1), s.NoShrink(true), s.Background(tone.Line))
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-				ui.DynamicOn(p.sel.Get, func(r fileRow) {
+				type preview struct {
+					row   fileRow
+					first *fileShown
+				}
+				ready := ui.NewAsync(p.sel.Get, func(ctx context.Context, r fileRow) (preview, error) {
+					v := preview{row: r}
+					if r.Git != "deleted" && r.icon() == "image" {
+						first := a.firstPicture(ctx, p.r.Machine, r)
+						if ctx.Err() != nil {
+							first.picture.Close()
+							return preview{}, ctx.Err()
+						}
+						v.first = &first
+					}
+					return v, nil
+				})
+				ui.DynamicOn(func() preview { ui.IsPending(func() { ready.Get() }); return ready.Peek() }, func(v preview) {
+					r := v.row
 					if r.Path == "" {
 						column(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
 							txt("Choose a file to read it here.", font.Body, tone.Text2)
 						})
 						return
 					}
-					a.fileView(p.r.Machine, r, true)
+					a.fileView(p.r.Machine, r, true, v.first)
 				})
 			})
 		})
@@ -758,11 +775,6 @@ func (p *folderPage) foot() {
 			case !at.Known || !at.Files:
 			case at.Write:
 				a.arrowButton(fixed("Send files here"), lookPlain, func() { a.fs.show(a.sourceMenu(p.r.Machine, at.Dir)) })
-			default:
-				txt("This folder takes no files from this device.", font.Line, tone.Text2)
-				if at.Root != "" {
-					a.toReceive(p.r.Machine, "Open "+a.fs.short(p.r.Machine, at.Root), func(dir string) { a.openFiles(p.r.Machine, dir) })
-				}
 			}
 		})
 	})

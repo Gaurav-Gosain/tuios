@@ -1020,6 +1020,10 @@
         "description": "True when daemon-upgrade would start now."
       },
       {
+        "name": "needs_thing_holds",
+        "description": "If true, the new daemon must support holds on checkouts, files and phones."
+      },
+      {
         "name": "reason",
         "description": "Why it would not start. Empty when live is true."
       },

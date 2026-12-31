@@ -10,7 +10,7 @@ func TestNewChoiceColumns(t *testing.T) {
 	r := openNew(t, aPhone)
 	r.shows("web")
 	r.shows("9%")
-	open := r.box("Open Claude")
+	open := r.box("Start")
 	for _, pair := range [][2]string{{"Claude, ", "Codex, "}, {"Antigravity", "Gemini, "}, {"web, devbox", "tuios, "}, {"infra, ", "Another folder"}} {
 		l, rr := r.starts(pair[0]).Bounds, r.starts(pair[1]).Bounds
 		if l.W != rr.W || l.Y != rr.Y || l.H < 44 || rr.H < 44 || l.X != 20 || rr.X+rr.W != aPhone.w-20 || rr.X-l.X-l.W != 8 || l.Y+l.H > open.Y {
@@ -19,7 +19,7 @@ func TestNewChoiceColumns(t *testing.T) {
 	}
 	r.SetPreferences(ui.Preferences{TextScale: 2})
 	r.settle()
-	open = r.box("Open Claude")
+	open = r.box("Start")
 	location := r.starts("devbox · ~/src/web").Bounds
 	if location.H <= 0 || location.Y+location.H > open.Y || open.H < 44 || open.Y+open.H > aPhone.h-aPhone.bottom {
 		t.Fatalf("At double text size the destination is at %v and the button at %v", location, open)

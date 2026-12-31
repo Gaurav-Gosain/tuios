@@ -18,7 +18,7 @@ import (
 // machine's queue; cancel drops nothing on alpha, as it ran here.
 func TestCockpitReplyEchoOnAHost(t *testing.T) {
 	f := startGlobalFleet(t)
-	runStandInAgent(t, func(args ...string) (string, error) { return cliWithin(t, f.alpha, f.env, args...) }, "far", "0")
+	runTurnAgent(t, func(args ...string) (string, error) { return cliWithin(t, f.alpha, f.env, args...) }, "far", "0")
 	for _, args := range [][]string{
 		{"set-window", "-s", "far", "-w", "0", "--name", "far-fix"},
 		{"set-agent-state", "working", "-s", "far", "-w", "far-fix", "--harness", "claude-code"},
@@ -44,7 +44,7 @@ func TestCockpitReplyEchoOnAHost(t *testing.T) {
 	term := open()
 	sendReply(t, term, "Check the far build.")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return containsAll(s.Text(), "Check the far build.", "Queued, typed when it rests", "cancel")
+		return containsAll(s.Text(), "Check the far build.", "Waits until the agent stops work", "Remove")
 	}, uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "host-echo-missing")
 		t.Fatalf("ASSERTION: the reply to the far agent does not show as queued: %v\n%s", err, term.Snapshot())
@@ -57,14 +57,14 @@ func TestCockpitReplyEchoOnAHost(t *testing.T) {
 	_ = term.Close()
 	term = open()
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return containsAll(s.Text(), "Check the far build.", "Queued, typed when it rests")
+		return containsAll(s.Text(), "Check the far build.", "Waits until the agent stops work")
 	}, uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "host-echo-reopen-missing")
 		t.Fatalf("ASSERTION: a new client does not show the reply queued on alpha: %v\n%s", err, term.Snapshot())
 	}
 	saveCockpitFrames(t, term, "host-echo-reopened")
 
-	row, col := findText(t, term, "cancel")
+	row, col := findText(t, term, "Remove")
 	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "Check the far build.") }, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: cancel did not take the far reply away: %v\n%s", err, term.Snapshot())
@@ -73,5 +73,23 @@ func TestCockpitReplyEchoOnAHost(t *testing.T) {
 		t.Fatalf("ASSERTION: the cancelled reply is still in alpha's queue:\n%s", ls)
 	}
 	saveCockpitFrames(t, term, "host-echo-cancelled")
+	sendReply(t, term, "Review the link.")
+	waitText(t, term, "the remote queue", "Q select")
+	row, col = findText(t, term, "Edit")
+	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
+	waitText(t, term, "edit the remote message", "Edit queued message")
+	sendKeys(t, term, tuitest.End, " Start now.", tuitest.Enter)
+	waitText(t, term, "the changed message", "Review the link. Start now.", "Q select", "Write a reply.")
+	sendKeys(t, term, "Q")
+	waitText(t, term, "the remote message", "Q next", "x Remove")
+	sendKeys(t, term, "s")
+	waitText(t, term, "remote delivery", "Sent, waiting for")
+	pane, _ := cliWithin(t, f.alpha, f.env, "capture-pane", "-s", "far", "-w", "far-fix")
+	if !strings.Contains(pane, "sent: Review the link. Start now.") {
+		t.Fatal(pane)
+	}
+	if ls, _ := cliWithin(t, f.alpha, f.env, "queue", "ls", "-s", "far"); strings.Contains(ls, "Review the link.") {
+		t.Fatalf("the sent message still waits: %s", ls)
+	}
 	alive(t, term, "after the far reply echo")
 }

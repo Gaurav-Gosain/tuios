@@ -138,16 +138,20 @@ func checkDaemonUpgrade(binary string) (upgradeCheck, error) {
 		return c, err
 	}
 	var got struct {
-		Live        bool     `json:"live"`
-		Reason      string   `json:"reason"`
-		Blocked     []string `json:"blocked"`
-		CloseExited []string `json:"close_exited"`
-		Panes       int      `json:"panes"`
+		NeedsThingHolds bool     `json:"needs_thing_holds"`
+		Live            bool     `json:"live"`
+		Reason          string   `json:"reason"`
+		Blocked         []string `json:"blocked"`
+		CloseExited     []string `json:"close_exited"`
+		Panes           int      `json:"panes"`
 	}
 	if err := jsonx.Unmarshal(raw, &got); err != nil {
 		return c, errfmt.Errorf("read the daemon's answer: %w", err)
 	}
 	c.Checked, c.Live, c.Reason, c.Panes = true, got.Live, got.Reason, got.Panes
+	if c.Live && got.NeedsThingHolds && !acc.ThingHolds {
+		c.Live, c.Reason = false, session.ErrThingHolds.Error()
+	}
 	if got.Blocked != nil {
 		c.Blocked = got.Blocked
 	}

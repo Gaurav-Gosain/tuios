@@ -83,7 +83,13 @@ func (a *App) homeAlone() {
 		return a.pinned() && (w.Height-in.Top-in.Bottom < 640*a.scale() || w.Width-in.Left-in.Right < 360*a.scale())
 	}
 	a.scroll(false, func() {
-		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(16))).Children(func() {
+		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(func() float32 {
+			if a.reach.Get() == reachIdle {
+				in := safe.Get()
+				return max(16, (size.Get().Height-in.Top-in.Bottom-420*a.scale())/2)
+			}
+			return a.stepTop(16)()
+		})).Children(func() {
 			ui.DynamicOn(a.reach.Get, func(now reach) {
 				switch now {
 				case reachNone:
@@ -214,7 +220,7 @@ func (a *App) idle() {
 	}, func() string {
 		p := to.Get()
 		if p.Folder == "" {
-			return p.Machine + " is connected. Describe the work, and an agent starts on it."
+			return "Choose a folder on " + p.Machine + " for your agent. You can also open a terminal."
 		}
 		if w := at.Get(); w.machine == p.Machine && w.session != "" && a.folderOf(w.machine, w.session, "") == p.Folder {
 			return w.session + " is open on " + w.machine + ". Describe the work, and an agent starts there."

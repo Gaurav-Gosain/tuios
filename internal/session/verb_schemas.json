@@ -193,7 +193,7 @@
   },
   {
     "n": "daemon-upgrade-check",
-    "r": "live:bool;reason;blocked:[]string;close_exited:[]string;panes:int;from;handoff:int"
+    "r": "live:bool;needs_thing_holds:bool;reason;blocked:[]string;close_exited:[]string;panes:int;from;handoff:int"
   },
   {
     "n": "delegate",
@@ -798,7 +798,7 @@
   },
   {
     "n": "queue-prompt",
-    "p": "session;window;text;parts:[]object;check_images:bool;human_nonce;from;client_id;host;expect:object",
+    "p": "session;window;text;parts:[]object;check_images:bool;human_nonce;from;client_id;host;expect:object;replace_id;original",
     "r": "images:bool;id;position:int;queued:int;delivering:bool;parts:int;duplicate:bool;saved:bool;warning"
   },
   {
@@ -1240,7 +1240,7 @@
   },
   {
     "n": "steer-agent",
-    "p": "session;*window;*text",
+    "p": "session;*window;*text;queued_id;human_nonce;expect:object",
     "r": "window_id;action"
   },
   {

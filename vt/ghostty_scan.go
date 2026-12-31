@@ -67,7 +67,8 @@ type ghosttyScanner struct {
 	u8n       int
 	u8want    int
 
-	afterCSI func()
+	afterCSI    func()
+	keepHistory func() bool
 }
 
 func (s *ghosttyScanner) notePrint(b byte) {
@@ -372,8 +373,13 @@ func (s *ghosttyScanner) Scan(p []byte) {
 					s.csiState = csiInter
 				}
 			case b >= 0x40 && b <= 0x7e:
-				if s.hooks.CSI != nil && !s.overflow && s.csiState != csiIgnore {
-					s.hooks.CSI(s.csiPrefix, s.csiInter, b, s.seq)
+				if !s.overflow && s.csiState != csiIgnore {
+					if b == 'J' && s.csiPrefix == 0 && s.csiInter == 0 && s.keepHistory != nil {
+						b = s.eraseFinal()
+					}
+					if b != 0x18 && s.hooks.CSI != nil {
+						s.hooks.CSI(s.csiPrefix, s.csiInter, b, s.seq)
+					}
 				}
 				s.emit(b)
 				s.resetSeq()
@@ -618,4 +624,20 @@ func oscNumber(payload []byte) int {
 		}
 	}
 	return n
+}
+
+func (s *ghosttyScanner) eraseFinal() byte {
+	if string(s.seq) == "3;0" {
+		s.emitBytes(0x18, 0x1b, '[', '3')
+		s.seq = s.seq[:1]
+	} else if s.keepHistory() {
+		params := s.seq
+		for len(params) > 1 && params[0] == '0' {
+			params = params[1:]
+		}
+		if len(params) == 1 && params[0] == '3' {
+			return 0x18
+		}
+	}
+	return 'J'
 }

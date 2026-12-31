@@ -310,7 +310,7 @@ func (a *App) warmFonts() {
 	}
 	var all []warmItem
 	const common = "etaoinshrd"
-	samples := [...]string{common + "lcumwfgypbvkxjqzTSAC", "0123456789 .,-:/?%_+'()·", common}
+	samples := []string{common + "lcumwfgypbvkxjqzTSAC", "0123456789 .,-:/?%_+'()·", common}
 	build := func() []warmItem {
 		uiFace := func(f appui.Font, weight int, feat string) s.Attr {
 			if weight == 0 {
@@ -341,7 +341,7 @@ func (a *App) warmFonts() {
 		}
 		if a.terminalsOnly() {
 			icons := []warmIcon{{"ellipsis", 22}, {"keyboard", 20}, {"search", 22}, {"plus", 22}, {"chevron-down", 16}, {"terminal", 22}, {"maximize-2", 20}}
-			if len(a.snap.Machines) == 0 {
+			if len(a.snap.Machines) == 0 && !ui.Untrack(a.pairShows) {
 				return []warmItem{{icons: icons}}
 			}
 			return []warmItem{
@@ -351,6 +351,9 @@ func (a *App) warmFonts() {
 				{draw: uiFace(font.Header, 0, base)},
 				{icons: icons},
 			}
+		}
+		if a.reach.Peek() == reachIdle {
+			samples = samples[:2]
 		}
 		const tab = "cv11, ss01, tnum"
 		return []warmItem{
@@ -675,7 +678,30 @@ func (a *App) pickOne() {
 }
 
 func (a *App) pickHint() {
-	column(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24)).Children(func() {
-		txt("Open an agent to read its conversation.", font.Body, tone.Text2).Style(s.TextAlign(s.Center))
+	ui.DynamicOn(func() entry {
+		b := a.inbox.Get()
+		for _, rows := range [][]Row{b.Done, b.Working, b.Ready} {
+			if len(rows) > 0 {
+				e := entryOf(rows[0])
+				if e.to.Kind == routeTalk {
+					return e
+				}
+			}
+		}
+		return entry{}
+	}, func(e entry) {
+		column(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Gap(12)).Children(func() {
+			if e.key == "" {
+				txt("Open an agent to read its conversation.", font.Body, tone.Text2).Style(s.TextAlign(s.Center))
+				return
+			}
+			tile(e.harness, 48, e.lamp, tone.Pane)
+			txt(e.name, font.Sheet, tone.Text).Style(s.TextAlign(s.Center), s.MaxLines(2))
+			txt(e.where, font.Line, tone.Text2).Style(s.TextAlign(s.Center), s.MaxLines(2))
+			if e.words != "" {
+				txt(e.words, font.Body, tone.Text).Style(s.TextAlign(s.Center), s.MaxWidth(420), s.MaxLines(3))
+			}
+			button("Open conversation", lookMain, func() { a.Open(e.to, true) }).PressKey(func() string { return e.key })
+		})
 	})
 }

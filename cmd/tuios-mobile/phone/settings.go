@@ -51,8 +51,7 @@ func (a *App) settings() {
 					})
 				}
 			})
-			ui.Show(ready, a.terminalSettings)
-		}, func() { ui.Show(ready, a.deviceSettings) })
+		}, func() { ui.Show(ready, func() { a.terminalSettings(); a.deviceSettings() }) })
 	})
 }
 

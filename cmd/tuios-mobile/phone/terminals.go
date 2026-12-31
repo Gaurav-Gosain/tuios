@@ -56,6 +56,7 @@ type inputOwner interface {
 type openPane struct {
 	stopDrop func()
 	dropDue  bool
+	starting bool
 
 	Pane
 	a     *App
@@ -68,6 +69,7 @@ type openPane struct {
 type paneHealth struct {
 	err, refusal  string
 	closed        bool
+	opening       bool
 	saved         bool
 	noRetry       bool
 	notice        string
@@ -81,7 +83,12 @@ func (a *App) pane(r Route) *openPane {
 		return p
 	}
 	p := &openPane{a: a, route: r}
-	p.Pane = a.B.OpenPane(r.Machine, r.Session, r.Window, p.changed)
+	if provisional(r.Window) {
+		p.starting = true
+		p.Pane = &openingPane{term: termview.New(80, 24, termview.Palette{}, nil)}
+	} else {
+		p.Pane = a.B.OpenPane(r.Machine, r.Session, r.Window, p.changed)
+	}
 	p.state = ui.NewSignal(p.health())
 	a.term.open[k] = p
 	if post := a.post.Load(); post != nil {
@@ -115,6 +122,13 @@ func (p *openPane) repaint() {
 
 func (p *openPane) health() paneHealth {
 	h := paneHealth{err: p.Err(), closed: p.Closed()}
+	if p.starting {
+		if !provisional(p.route.Window) {
+			f := p.Term().Frame()
+			p.starting = frameText(f, 0, 0) == "" && len(f.Images) == 0 && !h.closed
+		}
+		h.opening = p.starting && h.err == ""
+	}
 	if err := p.Refusal(); err != nil {
 		h.refusal = err.Error()
 	}

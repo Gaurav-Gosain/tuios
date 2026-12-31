@@ -245,3 +245,22 @@ func TestDiagnosticDropsTheStaleMasterLine(t *testing.T) {
 		t.Fatalf("Diagnostic() = %q, want %q", got, want)
 	}
 }
+
+func TestCommandTransportClosedPipe(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := &cmdTransport{in: w, out: r}
+	_ = r.Close()
+	if _, err := tr.Write([]byte("chunk")); err != ErrLinkClosed {
+		t.Errorf("write after peer exit: %v, want ErrLinkClosed", err)
+	}
+	_ = w.Close()
+	if _, err := tr.Write([]byte("chunk")); err != ErrLinkClosed {
+		t.Errorf("write during handoff: %v, want ErrLinkClosed", err)
+	}
+	if _, err := tr.Read(make([]byte, 1)); err != ErrLinkClosed {
+		t.Errorf("read during handoff: %v, want ErrLinkClosed", err)
+	}
+}

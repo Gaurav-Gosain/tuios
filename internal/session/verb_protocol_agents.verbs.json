@@ -614,7 +614,7 @@
       },
       {
         "name": "entries",
-        "description": "id, session, window, name, at (Unix nanoseconds), by (human, shell, the queueing pane's window id, or link:HOST), from when given, preview (the first line, at most 80 characters), state (waiting, delivering, stalled, or asks for one that waits for the person in the Inbox), text (the whole message of an entry in asks, only for a caller outside every pane on this machine) and waits (why it was not typed yet, when tuios holds it) per entry, next first within each pane."
+        "description": "id, session, window, name, at (Unix nanoseconds), by (human, shell, the queueing pane's window id, or link:HOST), from when given, preview (the first line, at most 80 characters), complete (true when the preview contains the entire plain text message), state (waiting, delivering, stalled, or asks for one that waits for the person in the Inbox), text (the whole message of an entry in asks, only for a caller outside every pane on this machine) and waits (why it was not typed yet, when tuios holds it) per entry, next first within each pane."
       }
     ],
     "examples": [
@@ -726,6 +726,14 @@
       {
         "name": "expect",
         "description": "Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. The queue checks the agent and conversation again before delivery. If the pane closes or the agent leaves, the Inbox reports a failure only when the daemon knows the message is unsent."
+      },
+      {
+        "name": "replace_id",
+        "description": "Edit this waiting reply in place. Specify the pane and the human nonce. Use plain text."
+      },
+      {
+        "name": "original",
+        "description": "The original text must match the waiting reply."
       }
     ],
     "returns": [
@@ -1439,6 +1447,18 @@
       {
         "name": "text",
         "description": "One line of text with up to 16384 bytes."
+      },
+      {
+        "name": "queued_id",
+        "description": "Send this waiting reply once. The text must match. A refusal before typing leaves the reply in place."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The attached client must supply its nonce for a queued reply."
+      },
+      {
+        "name": "expect",
+        "description": "Check the agent and prompt before you send the message."
       }
     ],
     "returns": [

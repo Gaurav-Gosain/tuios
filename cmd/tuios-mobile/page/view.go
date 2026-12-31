@@ -172,7 +172,7 @@ func (v *view) block(b *block, inset float32) {
 	case paragraph:
 		if len(b.runs) == 1 && b.runs[0].pic != nil {
 			r := b.runs[0]
-			ui.Row().Style(s.Width(s.Fill), s.Justify(b.align)).Children(func() { v.picture(r.pic, r.link, inset) })
+			ui.Row().Style(s.Width(s.Fill), s.Justify(b.align)).Children(func() { v.picture(r.pic, r.link, inset, false) })
 			return
 		}
 		v.words(b, inset)
@@ -360,7 +360,7 @@ func (v *view) words(b *block, inset float32) ui.Element {
 			case r.br:
 				ui.Text("\n")
 			case r.pic != nil:
-				v.picture(r.pic, r.link, inset)
+				v.picture(r.pic, r.link, inset, true)
 			case r.look&key != 0:
 				v.key(r)
 			default:
@@ -458,7 +458,7 @@ type loaded struct {
 	err error
 }
 
-func (v *view) picture(p *picture, link string, inset float32) {
+func (v *view) picture(p *picture, link string, inset float32, inline bool) {
 	open := link
 	name := p.alt
 	if name == "" {
@@ -470,7 +470,11 @@ func (v *view) picture(p *picture, link string, inset float32) {
 			open = src
 		}
 	}
-	box := ui.Box().Label(name)
+	src := strings.ToLower(p.pick(ui.Untrack(dark)))
+	badge := inline || strings.Contains(src, "/badge") || strings.Contains(src, "shields.io/")
+	w := func() float32 { x, _ := v.slot(p, inset, badge); return x }
+	h := func() float32 { _, y := v.slot(p, inset, badge); return y }
+	box := ui.Box().Label(name).Style(s.Width(w), s.Height(h), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Center))
 	if open != "" {
 		box.OnClick(func() { v.follow(open) })
 	}
@@ -489,15 +493,13 @@ func (v *view) picture(p *picture, link string, inset float32) {
 					got.Peek().Close()
 				}
 			})
-			ui.Loading(func() { v.empty(p, name, inset) }, func() {
+			ui.Loading(func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(v.Look.Fill), s.Radius(6)) }, func() {
 				ui.DynamicOn(func() bool { return got.Get().err == nil }, func(ok bool) {
 					if !ok {
-						v.empty(p, name, inset)
+						ui.Text(name).Style(s.TextColor(v.Look.Muted), s.FontSize(v.em(0.85)), s.MaxLines(1))
 						return
 					}
 					pic := got.Peek().Picture
-					w := func() float32 { w, _ := v.fit(p, pic.Width, pic.Height, inset); return w }
-					h := func() float32 { _, h := v.fit(p, pic.Width, pic.Height, inset); return h }
 					pic.View().Fit(ui.Contain).Label(name).Style(s.Width(w), s.Height(h))
 				})
 			})
@@ -505,13 +507,14 @@ func (v *view) picture(p *picture, link string, inset float32) {
 	})
 }
 
-func (v *view) fit(p *picture, wide, high, inset float32) (float32, float32) {
+func (v *view) slot(p *picture, inset float32, badge bool) (float32, float32) {
 	room := v.width.Get().Width - inset
 	if room <= 0 {
 		room = 320
 	}
-	if wide <= 0 || high <= 0 {
-		wide, high = 1, 1
+	wide, high := room, min(room*9/16, v.em(20))
+	if badge {
+		wide, high = v.em(6), v.em(1.4)
 	}
 	at := func(l length, of float32) float32 {
 		if l.pct {
@@ -535,15 +538,6 @@ func (v *view) fit(p *picture, wide, high, inset float32) (float32, float32) {
 		w, h = room, h*room/w
 	}
 	return w, h
-}
-
-func (v *view) empty(p *picture, name string, inset float32) {
-	if p.width.v > 0 && p.height.v > 0 {
-		ui.Box().Style(s.Width(func() float32 { w, _ := v.fit(p, p.width.v, p.height.v, inset); return w }),
-			s.Height(func() float32 { _, h := v.fit(p, p.width.v, p.height.v, inset); return h }), s.Radius(6), s.Background(v.Look.Fill))
-		return
-	}
-	ui.Text(name).Style(s.TextColor(v.Look.Muted), s.FontSize(v.em(0.85)))
 }
 
 var errNoPicture = errors.New("no picture")

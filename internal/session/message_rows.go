@@ -18,6 +18,7 @@ const (
 	rowWake      = "wake"
 	rowForget    = "forget"
 	rowQueue     = "queue"
+	rowEdit      = "edit"
 	rowTyping    = "typing"
 	rowUntyped   = "untyped"
 	rowEnd       = "end"
@@ -200,6 +201,10 @@ func (s *savedMessages) apply(r *logRow) {
 			}
 		}
 		delete(s.bus.boxes, r.Session)
+	case rowEdit:
+		if r.Entry != nil {
+			s.entry(r.Entry.ID, func(p *handoffQueuePane, i int) { p.Entries[i] = *r.Entry })
+		}
 	case rowQueue:
 		s.queue(r)
 	case rowTyping, rowUntyped:

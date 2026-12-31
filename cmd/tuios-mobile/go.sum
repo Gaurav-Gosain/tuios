@@ -381,3 +381,9 @@ tuios.dev/ui v0.0.0-20261231120306-949c6f19de52 h1:YvtA0dO89PnnUkoCinNu79LOAmfum
 tuios.dev/ui v0.0.0-20261231120306-949c6f19de52/go.mod h1:44fVdFhKPzvbLLqpgl6qSGnZRUgy3DHAEC2ZtkFW+Lc=
 tuios.dev/vt v0.3.4-0.20261231120306-949c6f19de52 h1:/655Xw9QgGvkbcdvBYQhGTMlc9gk8KijLP1aC8xnLvQ=
 tuios.dev/vt v0.3.4-0.20261231120306-949c6f19de52/go.mod h1:ybIGwOT72n31yHVb2YGaSBTneLwqhqVrCHJE7CcyWbk=
+tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 h1:oGnOp4s7gfPxYoK2bIltVJIp7ZIxaavPiKnVN4z8Hmk=
+tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
+tuios.dev/ui v0.0.0-20261230194701-7ebe7b3bfa06 h1:8/v4k/0zmcpsJde6V7k+YocdnK1y4oNHf7nrdsm5GSQ=
+tuios.dev/ui v0.0.0-20261230194701-7ebe7b3bfa06/go.mod h1:44fVdFhKPzvbLLqpgl6qSGnZRUgy3DHAEC2ZtkFW+Lc=
+tuios.dev/vt v0.3.4-0.20261231120229-e8114321bee5 h1:gedmbeaFu5H6hvwDBq8NVtvhIuyTQ1agNKzxSy7EHFY=
+tuios.dev/vt v0.3.4-0.20261231120229-e8114321bee5/go.mod h1:ybIGwOT72n31yHVb2YGaSBTneLwqhqVrCHJE7CcyWbk=

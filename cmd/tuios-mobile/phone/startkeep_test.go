@@ -174,7 +174,7 @@ func TestTakeBackNeedsADevice(t *testing.T) {
 	r.a.change(func() { r.a.keepText(readerAt, "", "q7", "then the docs, please") })
 	r.settle()
 	r.a.Hooks.Keep = func(string, []byte) error { return errors.New("no space") }
-	r.tap("Take back: then the docs, please")
+	r.tap("Edit: then the docs, please")
 	r.until("the reason", func() bool { return r.HasText(notKept) })
 	if r.b.called("unqueue q7") {
 		t.Error("the message left the queue")

@@ -153,7 +153,7 @@ func homeLine(b Inbox) string {
 	if len(parts) == 0 && len(b.Ready) > 0 {
 		return strconv.Itoa(len(b.Ready)) + " ready"
 	}
-	return cmp.Or(strings.Join(parts, ", "), "0 at work")
+	return cmp.Or(strings.Join(parts, ", "), "Show agents")
 }
 
 const homeTile = 40

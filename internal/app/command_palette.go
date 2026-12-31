@@ -253,7 +253,7 @@ var paletteLayoutCommands = []paletteCommand{
 	{Category: "Session", Bind: "toggle_focus_follows_mouse", Name: "Toggle focus follows mouse"},
 	{Category: "Session", Bind: "prefix_session_switcher", Name: "Switch session"},
 	{Category: "Session", Bind: "prefix_new_task", Name: "New task"},
-	{Category: "Session", Bind: "add_machine", Name: "Add a machine"},
+	{Category: "Session", Bind: "add_machine", Name: "Add a machine", Also: "Add a host ssh remote"},
 }
 
 var paletteMachineCommands = []paletteCommand{
@@ -261,8 +261,8 @@ var paletteMachineCommands = []paletteCommand{
 	{Category: "Session", Bind: "slow_commands", Name: "Slow commands", Also: "long running shell command finished"},
 	{Category: "Session", Bind: "next_host", Name: "Next machine"},
 	{Category: "Session", Bind: "prev_host", Name: "Previous machine"},
-	{Category: "Session", Bind: "host_disconnect", Name: "Disconnect a machine", Also: "Detach a host"},
-	{Category: "Session", Bind: "host_connect", Name: "Connect a machine", Also: "Reattach a host"},
+	{Category: "Session", Bind: "host_connect", Name: "Connect a machine", Also: "host ssh remote reattach"},
+	{Category: "Session", Bind: "host_disconnect", Name: "Disconnect a machine", Also: "Detach a host ssh remote"},
 	{Category: "Session", Bind: "host_mute", Name: "Mute a machine in the Inbox"},
 	{Category: "Session", Bind: "host_unmute", Name: "Unmute a machine in the Inbox"},
 

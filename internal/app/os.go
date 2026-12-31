@@ -334,6 +334,8 @@ type OS struct {
 	SplitTargetWindowID       string                  // Window ID to split (set before AddWindow for splits)
 	pendingSplitDir           layout.PreselectionDir
 	pendingSplitTarget        string
+	paneEdits                 *paneEdits
+	restoredPanes             map[string]string
 	WindowToBSPID             map[string]int // Maps window UUID to stable BSP integer ID
 	BSPIDToWindowID           map[int]string // Reverse of WindowToBSPID: BSP integer ID to window UUID (speed-up for GetWindowByIntID)
 	NextBSPWindowID           int            // Next BSP window ID to assign (starts at 1)
@@ -1800,6 +1802,8 @@ func (m *OS) SwitchToSession(targetSession string) error {
 }
 
 func (m *OS) rebuildForSession(state *session.SessionState, savedWidth, savedHeight int) {
+	m.paneEdits = nil
+	m.restoredPanes = nil
 	m.pruneTMLViews(state)
 	for _, w := range m.Windows {
 		if w.DaemonMode && w.PTYID != "" {

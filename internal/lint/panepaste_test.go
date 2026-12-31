@@ -27,6 +27,7 @@ var writesNoPath = map[string]string{
 	"internal/app/inbox_select.go:InboxSelectType":                     "text the person pasted",
 	"internal/app/paste_buffers.go:PasteIntoFocused":                   "text the person pasted",
 	"internal/app/paste_buffers.go:PasteIntoWindow":                    "text the person pasted",
+	"internal/app/session.go:SendInputToDaemon":                        "input that a caller already wrote",
 	"internal/app/sidebar_session.go:PasteSidebarSession":              "text the person pasted",
 	"internal/app/tml.go:TMLPaste":                                     "text the person pasted",
 	"internal/app/tml_pane_view.go:paste":                              "text the person pasted",

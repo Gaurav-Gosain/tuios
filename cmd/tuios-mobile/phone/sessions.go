@@ -26,6 +26,7 @@ type stages struct {
 }
 
 type stage struct {
+	edits
 	at      Route
 	id, was string
 	over    bool
@@ -37,7 +38,7 @@ type stage struct {
 
 	tree      *Tree
 	treeSpace int
-	save      func() error
+	save      func(*Tree) error
 
 	pane, prev string
 	space      int
@@ -49,10 +50,10 @@ type stage struct {
 	err, from           string
 	rev                 int
 
-	drag       *arrange.Drag
-	finger     arrange.Point
-	pull       *arrange.Pull
-	pulledFrom float64
+	drag         *arrange.Drag
+	finger, grab arrange.Point
+	pull         *arrange.Pull
+	pulledFrom   float64
 }
 
 func (a *App) stageOf(r Route) *stage {
@@ -211,6 +212,9 @@ func (a *App) paneRow(r Route) Row {
 }
 
 func (a *App) paneName(r Route) string {
+	if st := a.stageOf(r); len(st.pending) > 0 && st.titles[r.Window] != "" {
+		return st.titles[r.Window]
+	}
 	if ag := a.paneRow(r).Agent; ag != nil && ag.Name != "" && !defaultTitle(ag.Name, r.Window) {
 		return ag.Name
 	}
@@ -296,6 +300,9 @@ func (a *App) panesMark(r Route) [2]uint64 {
 }
 
 func (a *App) readStage(st *stage) {
+	if len(st.pending) > 0 {
+		return
+	}
 	if st.busy {
 		st.again = true
 		return
@@ -328,7 +335,7 @@ func (a *App) readStage(st *stage) {
 			space = nextSpace(ws, space)
 		}
 		var tree *Tree
-		var save func() error
+		var save func(*Tree) error
 		names := map[int]string{}
 		if err == nil && len(ws) > 0 {
 			tree, save = a.layoutOf(r, ws, space, <-laid)
@@ -359,12 +366,18 @@ func (a *App) readStage(st *stage) {
 				return
 			}
 			if st.loaded && st.err == "" && st.from == r.Session && st.treeSpace == space && has(ws, st.pane) &&
-				reflect.DeepEqual(st.ws, ws) && reflect.DeepEqual(st.tree, tree) && maps.Equal(st.names, names) {
+				reflect.DeepEqual(st.ws, ws) && reflect.DeepEqual(st.tree, tree) && maps.Equal(st.names, names) && (st.save == nil) == (save == nil) {
+				st.save = save
 				return
 			}
 			a.change(func() {
 				st.err, st.loaded, st.from = "", true, r.Session
 				st.ws, st.tree, st.save, st.treeSpace, st.names = ws, tree, save, space, names
+				for local, id := range st.bound {
+					if !has(ws, id) {
+						delete(st.bound, local)
+					}
+				}
 				for _, w := range ws {
 					st.titles[w.ID] = windowTitle(w)
 					if w.ID == st.pane && st.space != w.Workspace {
@@ -423,12 +436,12 @@ type layoutRead struct {
 	err  error
 }
 
-func (a *App) layoutOf(r Route, ws []dc.WindowRow, space int, laid layoutRead) (*Tree, func() error) {
+func (a *App) layoutOf(r Route, ws []dc.WindowRow, space int, laid layoutRead) (*Tree, func(*Tree) error) {
 	tree := laid.tree
 	if laid.err == nil && slices.ContainsFunc(ws, func(w dc.WindowRow) bool {
 		return w.Workspace == space && slices.Contains(tree.Leaves(), w.ID)
 	}) {
-		return tree, func() error { return a.B.SetLayout(r.Machine, r.Session, tree) }
+		return cloneLayout(tree), func(next *Tree) error { copyRatios(tree, next); return a.B.SetLayout(r.Machine, r.Session, tree) }
 	}
 	var data struct {
 		Tree   map[string]any
@@ -454,7 +467,9 @@ func (a *App) layoutOf(r Route, ws []dc.WindowRow, space int, laid layoutRead) (
 		nodes[t] = n
 		return t
 	}
-	return parse(root), func() error {
+	tree = parse(root)
+	return cloneLayout(tree), func(next *Tree) error {
+		copyRatios(tree, next)
 		for t, n := range nodes {
 			n["split_ratio"] = t.Ratio
 		}

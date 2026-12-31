@@ -48,7 +48,7 @@ func TestPicturesAndRepliesSurviveAnUpgrade(t *testing.T) {
 	term, host := attach()
 	agents(term)
 	sendReply(t, term, reply)
-	waitText(t, term, "the queued reply", reply, "Queued, typed when it rests")
+	waitText(t, term, "the queued reply", reply, "Waits until the agent stops work")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatal(err)
 	}

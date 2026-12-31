@@ -87,18 +87,19 @@ func TestLockedFolder(t *testing.T) {
 	r.asked("open build-01 /srv/infra/modules")
 }
 
-// TestFolderThatTakesNoFiles says it before the touch, and leads to one that
-// does.
+// TestFolderThatTakesNoFiles offers another folder when the person tries to send.
 func TestFolderThatTakesNoFiles(t *testing.T) {
 	r := open(t, aPhone)
 	r.f.Access["devbox"] = files.Access{Files: true, Roots: []string{"/home/me/Downloads"}}
 	r.walk("More", "Files", "web")
-	r.shows("This folder takes no files from this device.")
+	r.hides("This folder takes no files from this device.")
 	r.hides("Send files here")
 	r.walk("More for README.md")
 	r.hides("Rename")
 	r.hides("Move to the trash")
 	r.back()
+	r.walk("More for web", "Send files here")
+	r.shows("This folder takes no files from this device.")
 	r.walk("Open ~/Downloads")
 	r.asked("open devbox /home/me/Downloads")
 }
@@ -110,7 +111,7 @@ func TestAFolderThatIsNotThere(t *testing.T) {
 	r := open(t, aPhone)
 	r.f.Access["devbox"] = files.Access{Files: true, Roots: []string{"~/Downloads/tuios"}}
 	r.f.Gone = []string{"/home/me/Downloads/tuios"}
-	r.walk("More", "Files", "web", "Open ~/Downloads/tuios")
+	r.walk("More", "Files", "web", "More for web", "Send files here", "Open ~/Downloads/tuios")
 	r.shows("This folder is not on devbox. Make it there, or open another folder.")
 	r.asked("receive devbox")
 	r.asked("open devbox /home/me/Downloads/tuios")
@@ -637,4 +638,19 @@ func TestLongFileReload(t *testing.T) {
 	set("v12", 3)
 	r.walk("More for go.mod", "Read it again")
 	check("v12")
+}
+
+func TestFailedTransferWords(t *testing.T) {
+	for _, d := range []device{aPhone, landscapeTablet} {
+		r := open(t, d)
+		task := given("failed")
+		task.For, task.Group = files.ToFolder, ""
+		task.Error, task.Code = "Verb file-stat has no parameter hold", session.ErrVerbInvalidParams
+		r.f.Set([]files.Copy{task})
+		r.walk("More", "Transfers")
+		r.sees("Update tuios and try again.")
+		r.hides("file-stat")
+		r.hides("parameter")
+		r.shows("Try again")
+	}
 }

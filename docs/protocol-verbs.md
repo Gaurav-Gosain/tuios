@@ -1309,6 +1309,7 @@ No params.
 | Result field | Type | Description |
 |---|---|---|
 | `live` | bool | True when daemon-upgrade would start now. |
+| `needs_thing_holds` | bool | If true, the new daemon must support holds on checkouts, files and phones. |
 | `reason` | string | Why it would not start. Empty when live is true. |
 | `blocked` | []string | The panes that run on another machine, as session: name (id) on host. Each one keeps an upgrade from starting. |
 | `close_exited` | []string | The exited panes on another machine. An upgrade closes them. |
@@ -3169,7 +3170,7 @@ List the messages waiting in a pane's delivery queue, or in every pane of the se
 | Result field | Type | Description |
 |---|---|---|
 | `session` | string | The session listed. |
-| `entries` | []object | id, session, window, name, at (Unix nanoseconds), by (human, shell, the queueing pane's window id, or link:HOST), from when given, preview (the first line, at most 80 characters), state (waiting, delivering, stalled, or asks for one that waits for the person in the Inbox), text (the whole message of an entry in asks, only for a caller outside every pane on this machine) and waits (why it was not typed yet, when tuios holds it) per entry, next first within each pane. |
+| `entries` | []object | id, session, window, name, at (Unix nanoseconds), by (human, shell, the queueing pane's window id, or link:HOST), from when given, preview (the first line, at most 80 characters), complete (true when the preview contains the entire plain text message), state (waiting, delivering, stalled, or asks for one that waits for the person in the Inbox), text (the whole message of an entry in asks, only for a caller outside every pane on this machine) and waits (why it was not typed yet, when tuios holds it) per entry, next first within each pane. |
 
 ```json
 {"id":1,"verb":"list-queued","params":{"session":"work","window":"build"}}
@@ -4324,6 +4325,8 @@ Queue a message for the agent in a pane, typed as a prompt once the agent has be
 | `client_id` | string |  |  | Use a random ID of at most 128 bytes. Reuse it only for the same message from the same sender to the same pane. Another message with a used ID is refused. The reply includes duplicate set to true. The daemon keeps up to 256 IDs per sender for 7 days across restarts. It keeps at most 4096 IDs in total. With host, the sender forwards the ID or creates one. Older hosts can accept the message without retry protection. |
 | `host` | string |  |  | A machine from [hosts]: queue for a pane there. This daemon passes the message to that machine's daemon over the link, where it is queued by link:THIS-MACHINE and typed. Session and window name the pane there. Only a caller outside every pane may send one; the far machine's policy for this one must allow write, and files for a block or an image. |
 | `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. The queue checks the agent and conversation again before delivery. If the pane closes or the agent leaves, the Inbox reports a failure only when the daemon knows the message is unsent. |
+| `replace_id` | string |  |  | Edit this waiting reply in place. Specify the pane and the human nonce. Use plain text. |
+| `original` | string |  |  | The original text must match the waiting reply. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -6758,6 +6761,9 @@ Send a correction during the current turn. Check the pane to see if the agent to
 | `session` | string |  |  | The session that contains the pane. |
 | `window` | string | yes |  | The name or ID of the pane. |
 | `text` | string | yes |  | One line of text with up to 16384 bytes. |
+| `queued_id` | string |  |  | Send this waiting reply once. The text must match. A refusal before typing leaves the reply in place. |
+| `human_nonce` | string |  |  | The attached client must supply its nonce for a queued reply. |
+| `expect` | object |  |  | Check the agent and prompt before you send the message. |
 
 | Result field | Type | Description |
 |---|---|---|

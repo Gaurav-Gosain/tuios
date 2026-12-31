@@ -30,14 +30,19 @@ import (
 // line up with the rows, the whole history is read line by line instead, so a
 // change in the library's output cannot shift lines.
 func (t *GhosttyTerminal) AppendScrollbackText(buf *strings.Builder) {
+	t.AppendScrollbackTextFrom(buf, 0)
+}
+
+// AppendScrollbackTextFrom appends the history from row index from.
+func (t *GhosttyTerminal) AppendScrollbackTextFrom(buf *strings.Builder, from int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.flushRestoreLocked()
-	src, from, end := t.historyRangeLocked(0, math.MaxInt)
+	src, from, end := t.historyRangeLocked(from, math.MaxInt)
 	if src == nil {
 		return
 	}
-	if text, ok := t.historyTextLocked(src, end); ok {
+	if text, ok := t.historyTextLocked(src, from, end-from); ok {
 		buf.Grow(len(text) + 1 + t.height*(t.width+1))
 		buf.WriteString(text)
 		buf.WriteByte('\n')
@@ -49,15 +54,15 @@ func (t *GhosttyTerminal) AppendScrollbackText(buf *strings.Builder) {
 	}
 }
 
-func (t *GhosttyTerminal) historyTextLocked(src *gh.Terminal, n int) (string, bool) {
+func (t *GhosttyTerminal) historyTextLocked(src *gh.Terminal, from, n int) (string, bool) {
 	if n <= 0 || t.width <= 0 {
 		return "", false
 	}
-	start, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, X: 0, Y: uint32(t.historyStart)})
+	start, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, X: 0, Y: uint32(from + t.historyStart)})
 	if err != nil || start == nil {
 		return "", false
 	}
-	end, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, X: uint16(t.width - 1), Y: uint32(t.historyStart + n - 1)})
+	end, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, X: uint16(t.width - 1), Y: uint32(from + t.historyStart + n - 1)})
 	if err != nil || end == nil {
 		return "", false
 	}
@@ -82,7 +87,7 @@ func (t *GhosttyTerminal) historyTextLocked(src *gh.Terminal, n int) (string, bo
 		if exact[i] {
 			continue
 		}
-		ref, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, Y: uint32(t.historyStart + i)})
+		ref, err := src.GridRef(gh.Point{Tag: gh.PointTagHistory, Y: uint32(from + t.historyStart + i)})
 		if err != nil || ref == nil {
 			return "", false
 		}
@@ -95,7 +100,7 @@ func (t *GhosttyTerminal) historyTextLocked(src *gh.Terminal, n int) (string, bo
 		}
 	}
 	for i := got; i < n; i++ {
-		if t.readHistoryLineLocked(src, i).String() != "" {
+		if t.readHistoryLineLocked(src, from+i).String() != "" {
 			return "", false
 		}
 		exact[i] = false
@@ -108,7 +113,7 @@ func (t *GhosttyTerminal) historyTextLocked(src *gh.Terminal, n int) (string, bo
 		if lines == nil {
 			lines = strings.Split(text, "\n")
 		}
-		lines[i] = t.readHistoryLineLocked(src, i).String()
+		lines[i] = t.readHistoryLineLocked(src, from+i).String()
 	}
 	if lines != nil {
 		text = strings.Join(lines, "\n")

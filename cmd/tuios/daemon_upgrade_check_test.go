@@ -219,3 +219,12 @@ func TestPaneCommandsUseTheLiveSession(t *testing.T) {
 		}
 	}
 }
+
+func TestUpgradeMissingBinaryKeepsPrograms(t *testing.T) {
+	serveDaemonVersion(t, "v0.14.0", 5)
+	bin := filepath.Join(t.TempDir(), "missing")
+	_, err := upgradeLive(func(string, ...any) {}, bin)
+	if err == nil || !strings.Contains(err.Error(), bin) || !strings.Contains(err.Error(), "still running") || strings.Contains(err.Error(), "\n") {
+		t.Fatalf("want one line naming the missing file and the outcome, got %v", err)
+	}
+}

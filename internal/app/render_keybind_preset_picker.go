@@ -79,10 +79,14 @@ func (m *OS) presetPickerPanel() livePickerPanel {
 			if name != config.PresetTuios && p.list.Cursor < len(p.leaders) && p.list.Cursor < len(p.about) && !p.about[p.list.Cursor].Direct {
 				menu = p.leaders[p.list.Cursor] + " ctrl+t opens the tuios keys " + name + " moved."
 			}
-			return []string{
+			lines := []string{
 				dim.Render(overlay.Truncate(loses, width)),
 				dim.Render(overlay.Truncate(menu, width)),
 			}
+			if name == "tmux" {
+				lines = append(lines, dim.Render(overlay.Truncate("Local setup reads only the prefix from tmux.", width)))
+			}
+			return lines
 		},
 	}
 }

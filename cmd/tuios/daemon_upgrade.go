@@ -175,6 +175,8 @@ func unconfirmedCode(code string) bool {
 func upgradeRefusalError(verr *session.VerbCallError) *diagnosticError {
 	what := strings.TrimSuffix(verr.Message, ".") + "."
 	switch verr.Code {
+	case session.ErrVerbDiskFull:
+		return &diagnosticError{What: what}
 	case session.ErrVerbUpgradeNotAnswered:
 		return &diagnosticError{What: what,
 			Cause: "nobody answered the dialog at an attached client in time.",
@@ -286,6 +288,10 @@ func upgradeLive(say func(string, ...any), binary string) (upgradeOutcome, error
 	acc, err := handoffAcceptsOf(binary, before.Handoff)
 	if err != nil {
 		_ = client.Close()
+		if pathErr, ok := errors.AsType[*os.PathError](err); ok {
+			why := fmt.Sprintf("The daemon is still running. Check %s (%v).", binary, pathErr.Err)
+			return o, &notLiveError{reason: why, running: true, from: before.Version, err: &diagnosticError{What: why}}
+		}
 		cause := "it is not a tuios, or a tuios from before live upgrades."
 		fix := "pass a tuios with --binary. To run another tuios, use '" + serverCommand("restart-server") + "'. It stops every program in every pane, and lists them before it asks."
 		if acc.Version != "" {
@@ -372,11 +378,13 @@ func upgradeLive(say func(string, ...any), binary string) (upgradeOutcome, error
 	}
 	if o.Recovered {
 		o.Action = upgradeActionFallback
-		return o, &diagnosticError{
-			What:  fmt.Sprintf("%s died before it was up, so the daemon was started again from %s, as pid %d (was %d).", binary, o.To, after.PID, before.PID),
-			Cause: "the new binary crashed or was killed while it took the panes over. The keeper the upgrade left holding them brought the previous binary back. The daemon log says what it saw.",
-			Fix:   "every program is still running, with the same pid. The daemon is no longer their parent: on Linux before 6.15 the exit status of a program that ends from now on is not known. Run 'tuios logs' to see what failed.",
+		failure := &diagnosticError{
+			What: fmt.Sprintf("The new daemon died before it was up. %s resumed your programs. Run 'tuios logs' for details.", o.To),
 		}
+		if runtime.GOOS == "linux" {
+			failure.Extra = []string{"On Linux before 6.15, the daemon cannot report when these programs exit with an error."}
+		}
+		return o, failure
 	}
 	if o.Fallback {
 		o.Action = upgradeActionFallback

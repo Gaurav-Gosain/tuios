@@ -47,6 +47,7 @@ func (t *GhosttyTerminal) clearHistoryLocked() {
 		t.historyFirst = nil
 	}
 	t.releaseAnchorLocked()
+	t.historyBase += int64(t.mainSbLen)
 	t.semanticMarkers.AdjustForScrollbackTrim(t.mainSbLen)
 	t.mainSbLen, t.historyStart = 0, 0
 }
@@ -56,10 +57,28 @@ func (t *GhosttyTerminal) updateHistoryLocked() {
 	if err != nil {
 		return
 	}
+	t.applyHistoryLengthLocked(int(rows), true)
+}
+
+func (t *GhosttyTerminal) updateHiddenHistoryLocked() {
+	t.dropAltHistoryLocked()
+	if t.pendingMainSbClear {
+		return
+	}
+	if src := t.altHistoryLocked(); src != nil {
+		if rows, err := src.ScrollbackRows(); err == nil {
+			t.applyHistoryLengthLocked(int(rows), false)
+		}
+	}
+}
+
+func (t *GhosttyTerminal) applyHistoryLengthLocked(n int, primary bool) {
 	if t.historyFirst != nil {
 		point, err := t.historyFirst.Point(gh.PointTagScreen)
-		t.historyFirst.Close()
-		t.historyFirst = nil
+		if primary {
+			t.historyFirst.Close()
+			t.historyFirst = nil
+		}
 		t.historyStart = 0
 		if err == nil {
 			t.historyStart = int(point.Y)
@@ -68,10 +87,18 @@ func (t *GhosttyTerminal) updateHistoryLocked() {
 			}
 		}
 	}
-	n := int(rows)
-	removed := t.historyRowsPrunedLocked(n)
+	removed := 0
+	if primary {
+		removed = t.historyRowsPrunedLocked(n)
+	}
 	start := max(0, t.historyStart-removed, n-t.scrollbackMax)
-	t.semanticMarkers.AdjustForScrollbackTrim(removed + start - t.historyStart)
+	dropped := removed + start - t.historyStart
+	if dropped > 0 && t.historyFirst != nil {
+		t.historyFirst.Close()
+		t.historyFirst = nil
+	}
+	t.historyBase += int64(dropped)
+	t.semanticMarkers.AdjustForScrollbackTrim(dropped)
 	t.historyStart = min(start, n)
 	t.mainSbLen = n - t.historyStart
 }
@@ -271,13 +298,13 @@ func (t *GhosttyTerminal) ClearScrollback() {
 
 func (t *GhosttyTerminal) setHistoryCapacityLocked(width int) {
 	n := ghosttyHistoryCapacity(t.scrollbackMax, width)
+	t.historyBatch = ghosttyHistoryBatch(t.scrollbackMax, width, n)
 	if n == t.historyCapacity {
 		return
 	}
 	t.historyCapacity = n
 	capacity := uint(n)
 	_ = t.term.SetScrollbackMaxLines(&capacity)
-	t.historyBatch = n / 6
 }
 
 func (t *GhosttyTerminal) SetScrollbackMaxLines(maxLines int) {
@@ -289,11 +316,18 @@ func (t *GhosttyTerminal) SetScrollbackMaxLines(maxLines int) {
 	if t.closed.Load() || maxLines == t.scrollbackMax {
 		return
 	}
+	end := t.historyBase + int64(t.mainSbLen)
 	t.scrollbackMax = maxLines
 	t.setHistoryCapacityLocked(t.width)
 	budget := ghosttyHistoryBytes(maxLines)
 	_ = t.term.SetScrollbackMaxBytes(&budget)
-	t.scrollbackLenLocked()
+	if t.activeAltLiveLocked() {
+		t.releaseAnchorLocked()
+		t.updateHiddenHistoryLocked()
+	} else {
+		t.updateHistoryLocked()
+	}
+	t.historyBase = end - int64(t.mainSbLen)
 	t.scrollGeneration++
 }
 
@@ -393,4 +427,11 @@ func (r ghosttyMarkReader) CellAt(x, y int) *uv.Cell {
 		out.Width = 1
 	}
 	return out
+}
+
+// SetKeepHistoryOnClear supplies the current policy for a guest's ED 3.
+func (t *GhosttyTerminal) SetKeepHistoryOnClear(keep func() bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.scanner.keepHistory = keep
 }

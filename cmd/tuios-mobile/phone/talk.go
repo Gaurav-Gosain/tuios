@@ -29,6 +29,7 @@ type talk struct {
 	lastSeen                        string
 	marks                           messageMarks
 	ignoreMomentum                  bool
+	helperRowAtOpen                 bool
 	queue                           talkQueue
 	mail                            helperMail
 	open, opens                     map[string]bool
@@ -248,7 +249,7 @@ func (a *App) readTalk(t *talk, after, before string) {
 				a.refuseTalk(t, why)
 				return
 			}
-			t.failed, t.retryAt, t.failedOn = err.Error(), a.now().Add(talkRetry), a.linkNo(r.Machine)
+			t.failed, t.retryAt, t.failedOn = refusedWords(r.Machine, "transcripts", err), a.now().Add(talkRetry), a.linkNo(r.Machine)
 			a.after(talkRetry, func() {
 				if t.failed != "" {
 					a.change(func() { t.round++ })
@@ -355,9 +356,7 @@ func whyNoTalk(r Route, err error) *whyNot {
 		return &whyNot{title: r.Title + " is closed.", body: "Its terminal is not on " + r.Machine + " now.", wait: true}
 	case "forbidden":
 		w := &whyNot{title: r.Machine + " refused to show this conversation.", grant: true}
-		if ve, ok := errors.AsType[*dc.VerbCallError](err); ok && ve.Hint != nil {
-			w.body = ve.Hint.Detail
-		}
+		w.body = "Ask for access and try again."
 		return w
 	}
 	return nil

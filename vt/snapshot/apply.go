@@ -40,6 +40,7 @@ func Apply(t vt.Terminal, state *State) error {
 		t.Resize(state.Width, state.Height)
 	}
 
+	skip := scrollbackHeld(t, state)
 	t.RestoreAltScreenMode(state.IsAltScreen)
 
 	if len(state.Modes) > 0 {
@@ -97,7 +98,6 @@ func Apply(t vt.Terminal, state *State) error {
 		t.RestoreSavedCursor(true, savedCursorFromWire(t, *sc))
 	}
 
-	skip := scrollbackHeld(t, state)
 	direct := directStyles{styles: styles}
 	if err := direct.appendHistory(t, state.PackedScrollback, skip); err != nil {
 		dropped = append(dropped, fmt.Errorf("snapshot scrollback dropped: %w", err))

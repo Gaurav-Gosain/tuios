@@ -132,3 +132,25 @@ func TestAgentRowXFromSendKeysDropsNothing(t *testing.T) {
 		t.Error("x from send-keys fell through to the rail's own action")
 	}
 }
+
+func TestSendNowPresets(t *testing.T) {
+	for _, name := range config.Presets() {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := config.ParseUserConfig([]byte("[keybindings]\npreset = \"" + name + "\"\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			o, q := replyRowOS(t)
+			o.KeybindRegistry = config.NewKeybindRegistry(cfg)
+			if o.KeybindRegistry.Action(config.TableInbox, "Q") != config.ActionInboxQueue || o.KeybindRegistry.Action(config.TableInbox, "ctrl+s") != "" {
+				t.Fatal("key conflict")
+			}
+			for _, key := range []string{"r", "h", "i", "ctrl+s"} {
+				o = pressRun(t, o, key)
+			}
+			if o.InboxReplyOpen() || q.count("steer-agent") != 1 || q.count("queue-prompt") != 0 || q.count("send-text") != 0 {
+				t.Fatal(q.verbs)
+			}
+		})
+	}
+}

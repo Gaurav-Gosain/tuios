@@ -54,6 +54,19 @@ func unknownCommandMessage(name string) string {
 	return fmt.Sprintf("unknown command %q. Run 'tuios run-command --list' for the command names, or 'tuios keybinds list' for the action names", name)
 }
 
+func (d *Daemon) answerPaneRequest(cs *connState, sess *Session, origin string, seq uint64) {
+	sess.NotePush(origin, seq)
+	cs.mu.Lock()
+	attach := cs.attachSeq
+	cs.mu.Unlock()
+	msg, err := NewMessage(MsgStateSync, &StateSyncPayload{State: sess.GetState(), TriggerType: "reconcile"})
+	if err != nil {
+		cs.drop()
+		return
+	}
+	d.queueForAttach(cs, msg, "pane reply", attach)
+}
+
 func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 	var payload ExecuteCommandPayload
 	if err := msg.ParsePayload(&payload); err != nil {
@@ -62,12 +75,29 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 
 	LogBasic("Received execute command: %s (session=%s, args=%v)", payload.CommandType, payload.SessionName, payload.Args)
 
+	paneRequest := payload.PushSeq != 0 && cs.features.Has(FeaturePaneRequests) && daemonOwnedCommands[payload.CommandType]
 	session := d.findTargetSession(cs, payload.SessionName)
+	if paneRequest {
+		session = d.manager.GetSessionByID(cs.currentSessionID())
+	}
 	if session == nil {
 		LogBasic("Execute command: session not found")
 		return d.sendCommandResult(cs, payload.RequestID, false, "session not found")
 	}
 	LogBasic("Execute command: found session %s (ID=%s)", session.Name(), session.ID)
+
+	var request string
+	var split *SplitPlacement
+	if paneRequest {
+		d.notePushOrigin(cs, session, payload.PushOrigin)
+		defer d.answerPaneRequest(cs, session, payload.PushOrigin, payload.PushSeq)
+		if payload.CommandType == "NewWindow" && len(payload.RequestID) == 36 {
+			request = payload.RequestID
+			if p := payload.Split; p != nil {
+				split = &SplitPlacement{Target: p.Target, Side: p.Side}
+			}
+		}
+	}
 
 	if payload.TapeScript == "" {
 		canonical, args, ok := resolveCommandName(payload.CommandType, payload.Args)
@@ -128,7 +158,7 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 			var win WindowState
 			if err == nil {
 				win, err = d.startWindow(d.openerOf(cs), session, NewWindowOptions{
-					FocusIfShown: true, verb: "run-command", Cwd: payload.Cwd, Workspace: payload.Workspace, TabKey: payload.TabKey,
+					openRequest: request, FocusIfShown: true, verb: "run-command", Cwd: payload.Cwd, Workspace: payload.Workspace, TabKey: payload.TabKey,
 					Name: name, Command: command, Env: newWindowEnv,
 					Cols: payload.Cols, Rows: payload.Rows,
 				}, onExit)
@@ -153,6 +183,7 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 			}
 			if err == nil {
 				data, err = d.executeDaemonCommandEnv(session, payload.CommandType, payload.Args, NewWindowOptions{
+					openRequest: request, Split: split,
 					Cwd: payload.Cwd, Workspace: payload.Workspace, Env: newWindowEnv,
 					Cols: payload.Cols, Rows: payload.Rows, keepOpen: keepOpen,
 					focusAskedBy: origin, closeAskedBy: closeBy, caller: cs, verb: "run-command",

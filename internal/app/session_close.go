@@ -210,7 +210,7 @@ func (m *OS) CloseNeedsConfirm(i int) bool {
 		return true
 	case config.ConfirmCloseBusy:
 		w := m.Windows[i]
-		return w.HasForegroundProcess() || w.ForegroundCmd != ""
+		return m.openingPane(w.ID) || w.HasForegroundProcess() || w.ForegroundCmd != ""
 	}
 	return false
 }

@@ -63,7 +63,7 @@ func TestNewWithTheKeyboardUp(t *testing.T) {
 				r.SetPreferences(ui.Preferences{TextScale: scale})
 				r.shows("web")
 				r.typing(d.keyboard)
-				start := "Open Claude"
+				start := "Start"
 				whole := func(when string) {
 					t.Helper()
 					if r.over(d.h-d.keyboard, newField, start); !r.Focused(newField) {
@@ -77,7 +77,6 @@ func TestNewWithTheKeyboardUp(t *testing.T) {
 				if !r.named("Close") {
 					t.Error("New has no Close")
 				}
-				start = "Start"
 				r.Type("Limit the login route")
 				r.settle()
 				whole("typed")
@@ -138,7 +137,7 @@ func TestNewOpensAnAgentWithoutWork(t *testing.T) {
 		if keyboard > 0 {
 			r.typing(keyboard)
 		}
-		r.tap("Open Claude")
+		r.tap("Start")
 		r.until("the agent opens", func() bool { return len(calls) == 1 })
 		r.settle()
 		if calls[0].params["cwd"] != "/home/me/src/web" || r.queued() > 0 || r.HasText("Giving it your message") || r.HasText("Gave it your message") {
@@ -206,7 +205,7 @@ func TestNewSmallKeyboardKeepsMore(t *testing.T) {
 	r.SetPreferences(ui.Preferences{TextScale: 2})
 	r.shows("web")
 	r.typing(253)
-	for _, name := range []string{"Close", "Agent: Claude", "Folder: web on devbox", "More", "Open Claude"} {
+	for _, name := range []string{"Close", "Agent: Claude", "Folder: web on devbox", "More", "Start"} {
 		node, ok := r.AccessNamed(name)
 		if !ok {
 			t.Fatalf("No control for %s", name)

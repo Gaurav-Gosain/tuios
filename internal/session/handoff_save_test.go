@@ -2,8 +2,11 @@ package session
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 )
 
@@ -68,5 +71,12 @@ func TestUpgradeCarriesUnsavedItemsAndNotes(t *testing.T) {
 	}
 	if _, base := notes.list(root, "w1"); base != "origin/main" {
 		t.Fatal("lost review base")
+	}
+}
+
+func TestUpgradeDiskFull(t *testing.T) {
+	err := upgradeRefusal(&os.PathError{Op: "open", Path: "manifest", Err: syscall.ENOSPC})
+	if err.Code != ErrVerbDiskFull || !strings.Contains(err.Message, "still running") {
+		t.Fatalf("want a disk full error that explains the outcome, got %v", err)
 	}
 }

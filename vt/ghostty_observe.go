@@ -384,44 +384,55 @@ func (t *GhosttyTerminal) observeLineShift(kind lineShiftKind, n int) {
 	if kind == shiftIndex || kind == shiftUp {
 		t.accountScrollLocked(n)
 	}
-	if t.semanticMarkers == nil || !t.semanticMarkers.nonEmpty.Load() || t.closed.Load() {
+	marks := t.semanticMarkers != nil && t.semanticMarkers.nonEmpty.Load()
+	if !marks && t.lineShift == nil || t.closed.Load() {
 		return
 	}
 	reg := t.scrollRegion
-	toHistory := reg.Min.Y == 0 && reg.Min.X == 0 && reg.Max.X >= t.width
-	if (kind == shiftIndex || kind == shiftUp) && toHistory {
+	alt := t.cachedAltScreen.Load()
+	if (kind == shiftIndex || kind == shiftUp) && !alt && reg.Min.Y == 0 && reg.Min.X == 0 && reg.Max.X >= t.width {
+		return
+	}
+	if alt && t.lineShift == nil {
 		return
 	}
 	t.scanner.flushOut()
-	if t.activeAltLiveLocked() {
-		return
-	}
-	cx, _ := t.term.CursorX()
-	cy, _ := t.term.CursorY()
-	x, y := int(cx), int(cy)
-	inCols := x >= reg.Min.X && x < reg.Max.X
-	base := t.scrollbackLenLocked()
+	first := reg.Min.Y
 	switch kind {
-	case shiftInsert, shiftDelete:
-		if !inCols || y < reg.Min.Y || y >= reg.Max.Y {
+	case shiftUp:
+		n = -n
+	case shiftDown:
+	default:
+		cx, _ := t.term.CursorX()
+		cy, _ := t.term.CursorY()
+		x, y := int(cx), int(cy)
+		if x < reg.Min.X || x >= reg.Max.X || y < reg.Min.Y || y >= reg.Max.Y {
 			return
 		}
-		if kind == shiftDelete {
-			n = -n
+		switch kind {
+		case shiftInsert, shiftDelete:
+			first = y
+			if kind == shiftDelete {
+				n = -n
+			}
+		case shiftIndex:
+			if y != reg.Max.Y-1 {
+				return
+			}
+			n = -1
+		case shiftReverseIndex:
+			if y != reg.Min.Y {
+				return
+			}
 		}
-		t.semanticMarkers.moveRows(base, y, n, reg)
-	case shiftUp:
-		t.semanticMarkers.moveRows(base, reg.Min.Y, -n, reg)
-	case shiftDown:
-		t.semanticMarkers.moveRows(base, reg.Min.Y, n, reg)
-	case shiftIndex:
-		if inCols && y == reg.Max.Y-1 {
-			t.semanticMarkers.moveRows(base, reg.Min.Y, -1, reg)
-		}
-	case shiftReverseIndex:
-		if inCols && y == reg.Min.Y {
-			t.semanticMarkers.moveRows(base, reg.Min.Y, 1, reg)
-		}
+	}
+	span := reg.Max.Y - first
+	n = max(-span, min(span, n))
+	if marks && !alt {
+		t.semanticMarkers.moveRows(t.scrollbackLenLocked(), first, n, reg)
+	}
+	if fn := t.lineShift; fn != nil {
+		t.callUnlocked(func() { fn(alt, first, n, reg) })
 	}
 }
 

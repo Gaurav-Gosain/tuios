@@ -51,7 +51,7 @@ func HandleCopyModeKey(msg tea.KeyPressMsg, o *app.OS, window *terminal.Window) 
 		return copyPipeYank(o, window, pipe)
 	}
 
-	fx := &copyModeEffects{}
+	fx := &copyModeEffects{returnMode: copyReturnMode(o)}
 	dispatchCopyModeKey(msg, copyModeAction(msg, o), window, fx, &o.Settings)
 	return fx.apply(o, window)
 }
@@ -164,10 +164,10 @@ func runCopyModeKey(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode, g
 	if action == config.ActionCopyModeExit && cm.State != terminal.CopyModeSearch && !waitingForChar(cm) {
 		cm.PendingCount = 0
 		if cm.State.InVisual() {
-			fx.yank(cm, grid, "Yanked %d chars and left copy mode", "info", s.NotificationDuration)
+			fx.yank(cm, grid, "Copied %d bytes. "+fx.exitLabel(), "info", s.NotificationDuration)
 			cm.State = terminal.CopyModeNormal
 		} else {
-			fx.ShowNotification("Left copy mode", "info", s.NotificationDuration)
+			fx.ShowNotification(fx.exitLabel(), "info", s.NotificationDuration)
 		}
 		fx.ExitCopyMode()
 		fx.action = action
@@ -194,7 +194,7 @@ func runCopyModeKey(msg tea.KeyPressMsg, action string, cm *terminal.CopyMode, g
 	if commandKey(msg) == "ctrl+c" {
 		cm.Pending = terminal.CopyPendingNone
 		fx.ExitCopyMode()
-		fx.ShowNotification("Left copy mode", "info", s.NotificationDuration)
+		fx.ShowNotification(fx.exitLabel(), "info", s.NotificationDuration)
 		return
 	}
 
@@ -270,7 +270,7 @@ func handleNormalInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 	switch keyStr {
 	case "q", "esc":
 		fx.ExitCopyMode()
-		fx.ShowNotification("Left copy mode", "info", s.NotificationDuration)
+		fx.ShowNotification(fx.exitLabel(), "info", s.NotificationDuration)
 		return
 	case "i":
 		fx.ExitCopyMode()

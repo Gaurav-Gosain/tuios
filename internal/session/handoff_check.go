@@ -4,6 +4,12 @@ import (
 	"encoding/json"
 )
 
+func (h *holdTable) needsThingHolds() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.things.list) > 0
+}
+
 func (d *Daemon) verbDaemonUpgradeCheck(cs *connState, params json.RawMessage) (any, *verbError) {
 	if verr := decodeParams(params, &struct{}{}); verr != nil {
 		return nil, verr
@@ -35,13 +41,14 @@ func (d *Daemon) verbDaemonUpgradeCheck(cs *connState, params json.RawMessage) (
 		exited = []string{}
 	}
 	return map[string]any{
-		"type":         "daemon_upgrade_check",
-		"live":         reason == "",
-		"reason":       reason,
-		"blocked":      blocked,
-		"close_exited": exited,
-		"panes":        panes,
-		"from":         d.version,
-		"handoff":      HandoffVersion,
+		"type":              "daemon_upgrade_check",
+		"needs_thing_holds": d.holds.needsThingHolds(),
+		"live":              reason == "",
+		"reason":            reason,
+		"blocked":           blocked,
+		"close_exited":      exited,
+		"panes":             panes,
+		"from":              d.version,
+		"handoff":           HandoffVersion,
 	}, nil
 }

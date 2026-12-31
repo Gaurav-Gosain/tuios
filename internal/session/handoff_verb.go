@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
@@ -83,6 +84,9 @@ func (d *Daemon) verbDaemonUpgrade(cs *connState, params json.RawMessage) (any, 
 }
 
 func upgradeRefusal(err error) *verbError {
+	if errors.Is(err, syscall.ENOSPC) {
+		return newVerbError(ErrVerbDiskFull, "The disk is full. The daemon is still running. Free disk space and retry the upgrade")
+	}
 	code := ErrVerbUpgradeRefused
 	if errors.Is(err, errHandoffBusy) {
 		code = ErrVerbBusy

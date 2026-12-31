@@ -314,6 +314,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `P` | `inbox_pin` | Agents view: pin the agent under the cursor to the top of its group, or unpin it |
 | `}` | `inbox_prompt_next` | Agents view: show the thread's next prompt at the top |
 | `{` | `inbox_prompt_prev` | Agents view: show the thread's previous prompt at the top |
+| `Q` | `inbox_queue` | Select the next waiting message. Press s to send now, e to edit or x to remove. |
 | `f5` | `inbox_refresh` | Refresh the selected conversation |
 | `tab` | `inbox_region_next` | Agents view: focus the next region: list, focus, reply, side column |
 | `shift+tab` | `inbox_region_prev` | Agents view: focus the region before |

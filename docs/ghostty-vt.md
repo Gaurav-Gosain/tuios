@@ -175,11 +175,13 @@ so that entry is gone. These differ by design and have no entry:
   bash integration and the `tuios doctor shell` lines send `redraw=last`. A
   bash prompt theme that sends its own plain `133;A` leaves one extra prompt
   row after a narrowing on the library backend.
-- The library backend does not number its history (`ScrollbackBase`) and
-  does not say where rows go (`SetReflowFunc` and `SetLineShiftFunc` are
-  no-ops). A kitty image there keeps its screen row when the alternate
-  screen scrolls, when a line is inserted or deleted, when the text scrolls
-  under a history at its limit, and on a resize that reflows.
+- The adapter tracks a history row to count page drops. It also counts rows that exceed the configured limit.
+  A resize keeps the number of the main cursor row.
+  The scanner applies `appearance.scrollback_keep_on_clear` to ED 3.
+- Kitty images follow explicit line moves and scrolling at the history limit.
+  During reflow, the adapter tracks the rows visible on the active main screen.
+  It cannot map images in older history or on the hidden main screen.
+  Automatic wrapping on the alternate screen can still move text away from its image.
 - Grapheme clustering (DEC mode 2027) is set by default on both backends,
   and RIS keeps it set. The library's own default is off, which gives a ZWJ
   family or a flag one cell per codepoint; the host terminal draws the same

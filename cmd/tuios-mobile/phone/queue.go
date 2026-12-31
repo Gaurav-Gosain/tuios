@@ -123,7 +123,7 @@ func (a *App) unqueue(t *talk, q Queued, now bool) {
 	draft := a.draft(key)
 	previous, had := a.draftTo[draft]
 	if had && draft.Peek() != "" && previous != target {
-		a.say("Clear the current draft before you take this message back.", nil)
+		a.say("Clear the current draft before you edit this message.", nil)
 		return
 	}
 	a.draftTo[draft] = target
@@ -199,13 +199,13 @@ func (a *App) deleteQueued(t *talk, q Queued) {
 		return
 	}
 	to := a.queueTarget(t.r, q)
-	a.askSure("Delete this message?", "The app has only the start of it, so it cannot give the message back.", "Delete", func() {
+	a.askSure("Remove this message?", "The app has only the start of it, so it cannot give the message back.", "Remove", func() {
 		out, err := a.cancelQueued(to, q, dc.Expect{})
 		a.later(func() {
 			a.unqueued(t, q, out)
 			switch out {
 			case queueLeft:
-				a.say("Message deleted", nil)
+				a.say("Message removed", nil)
 			case queueUnsure:
 				a.say(t.r.Machine+" did not confirm. Look at the terminal: the agent can have the message.", nil)
 			default:
@@ -416,10 +416,10 @@ func (a *App) waitingRow(t *talk, w waiting) {
 				}
 				if !w.here {
 					if !w.whole {
-						do("Delete", lookQuiet, func() { a.deleteQueued(t, w.q) })
+						do("Remove", lookQuiet, func() { a.deleteQueued(t, w.q) })
 						return
 					}
-					do("Take back", lookQuiet, func() { t.waits.Set(false); a.unqueue(t, w.q, false) })
+					do("Edit", lookQuiet, func() { t.waits.Set(false); a.unqueue(t, w.q, false) })
 					if w.now {
 						do("Send now", lookPlain, func() { t.waits.Set(false); a.unqueue(t, w.q, true) })
 					}

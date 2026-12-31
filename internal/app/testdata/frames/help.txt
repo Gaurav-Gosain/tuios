@@ -103,7 +103,7 @@
   44-88 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   89-91 w1 fg=#384737 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-12|             r                              Rename window                                nt
+12|             m                              Minimize keeps the program running           nt
   0-10 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   11-12 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   13-41 w1 fg=#93e2d5 bg=#29293d ul=- a=1 u=0 link=""
@@ -111,7 +111,7 @@
   44-88 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   89-91 w1 fg=#3a4841 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-13|             m                              Minimize window                              nt
+13|             M · ctrl+b m M                 Restore all minimized                        nt
   0-10 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   11-12 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   13-41 w1 fg=#93e2d5 bg=#29293d ul=- a=1 u=0 link=""
@@ -119,7 +119,7 @@
   44-88 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   89-91 w1 fg=#3c4949 bg=#0f0f12 ul=- a=0 u=0 link=""
   92-99 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
-14|             M · ctrl+b m M                 Restore all minimized                        nt
+14|             r                              Rename window                                nt
   0-10 w1 fg=#838589 bg=#0f0f12 ul=- a=0 u=0 link=""
   11-12 w1 fg=#fffaf1 bg=#29293d ul=- a=0 u=0 link=""
   13-41 w1 fg=#93e2d5 bg=#29293d ul=- a=1 u=0 link=""

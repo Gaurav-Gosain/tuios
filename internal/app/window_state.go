@@ -20,6 +20,7 @@ const (
 )
 
 type windowState struct {
+	Opening    map[string][][]byte               `json:"opening,omitempty"`
 	Caps       *HostCapabilities                 `json:"caps,omitempty"`
 	HostReturn string                            `json:"host_return,omitempty"`
 	LastHost   string                            `json:"last_host,omitempty"`
@@ -113,6 +114,7 @@ func (m *OS) WindowState() json.RawMessage {
 		at = *m.heldFor
 	}
 	st.Target, st.Unsent = &at, m.unsent.state()
+	st.Opening = m.pendingPaneInput()
 	for _, w := range m.Windows {
 		if loc := w.CopyLocation(); loc != nil {
 			if st.Locations == nil {
@@ -216,6 +218,7 @@ func (m *OS) TakeWindowState(raw json.RawMessage) {
 	if !m.notDrawn {
 		m.sendUnsent()
 	}
+	m.resumePaneInput(st.Opening)
 	m.putPaneScrolls(st.Panes)
 	for id, marks := range st.Marks {
 		if w := m.windowByID(id); w != nil {

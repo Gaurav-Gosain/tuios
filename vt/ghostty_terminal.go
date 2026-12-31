@@ -54,6 +54,8 @@ type GhosttyTerminal struct {
 	scrollCache        map[int]uv.Line
 	scrollCacheGen     uint64
 	mainSbLen          int
+	historyBase        int64
+	historyEpoch       uint64
 	historyStart       int
 	historyAnchor      *gh.TrackedGridRef
 	historyFirst       *gh.TrackedGridRef
@@ -120,6 +122,8 @@ type GhosttyTerminal struct {
 	kittyPlaceholderMode   KittyPlaceholderMode
 	sixelPassthroughFunc   SixelPassthroughFunc
 	sixelAdvertised        func() bool
+	lineShift              func(bool, int, int, uv.Rectangle)
+	reflow                 func(func(int) int)
 	textSizingFunc         func(rawOSC []byte, cursorX, cursorY, scale, textLen int)
 
 	restore *ghosttyRestore
@@ -138,6 +142,12 @@ func ghosttyHistoryBytes(lines int) uint {
 	const rowBudget = 4096
 	const pageReserve = 2 << 20
 	return uint(lines)*rowBudget + pageReserve
+}
+
+func ghosttyHistoryBatch(lines, width, capacity int) int {
+	const bytesPerCell = 16
+	rows := int(ghosttyHistoryBytes(lines) / uint(max(width, 1)) / bytesPerCell)
+	return max(1, min(rows, capacity)/6)
 }
 
 func ghosttyHistoryCapacity(lines, width int) int {
@@ -170,7 +180,7 @@ func newGhosttyTerminal(w, h, maxLines int) *GhosttyTerminal {
 		cellW:           defaultCellWidth,
 		cellH:           defaultCellHeight,
 		scrollbackMax:   maxLines,
-		historyBatch:    capacity / 6,
+		historyBatch:    ghosttyHistoryBatch(maxLines, w, capacity),
 		historyCapacity: capacity,
 		styleCache:      make(map[uint32]uv.Style),
 		scrollCache:     make(map[int]uv.Line),
@@ -476,6 +486,7 @@ func (t *GhosttyTerminal) ResizeWithPositions(width, height int, positions []uv.
 		return
 	}
 	t.flushRestoreLocked()
+	oldWidth := t.width
 	marks, refs := t.trackMarksLocked()
 	cells := make([]*gh.TrackedGridRef, len(positions))
 	for i, p := range positions {
@@ -483,13 +494,30 @@ func (t *GhosttyTerminal) ResizeWithPositions(width, height int, positions []uv.
 			cells[i], _ = t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(p.X), Y: uint32(t.historyStart + p.Y)})
 		}
 	}
-	main := (t.mainSbLen > 0 || t.historyStart > 0) && !t.activeAltLiveLocked()
+	main := !t.activeAltLiveLocked()
+	cursor := t.mainCursorNumberLocked()
+	top := int(t.historyBase) + t.mainSbLen
+	var screen []*gh.TrackedGridRef
+	if main && t.reflow != nil && t.width != width {
+		cy, _ := t.term.CursorY()
+		screen = make([]*gh.TrackedGridRef, min(int(cy)+1, t.height))
+		for y := range screen {
+			screen[y], _ = t.term.TrackGridRef(gh.Point{Tag: gh.PointTagActive, Y: uint32(y)})
+		}
+	}
+
 	t.releaseAnchorLocked()
 	if main {
 		t.trackHistoryStartLocked()
 	}
 	restrict := t.historyStart > 0 && (!main || width != t.width || height > t.height+t.mainSbLen)
 	if restrict {
+		if main && width == t.width && t.mainSbLen > 0 {
+			prev := gh.Point{Tag: gh.PointTagHistory, Y: uint32(t.historyStart - 1)}
+			if !ghosttyRowWrap(t.term, prev) {
+				_ = t.term.Resize(clampU16(width), clampU16(t.height+t.mainSbLen), uint32(t.cellW), uint32(t.cellH))
+			}
+		}
 		_ = t.term.SetResizePullScrollback(false)
 	}
 	if width != t.width {
@@ -503,8 +531,11 @@ func (t *GhosttyTerminal) ResizeWithPositions(width, height int, positions []uv.
 	}
 	if main {
 		t.updateHistoryLocked()
+	} else {
+		t.updateHiddenHistoryLocked()
 	}
-	t.placeMarksLocked(marks, refs)
+	t.renumberLocked(t.historyBase + cursor - t.mainCursorNumberLocked())
+	t.placeMarksLocked(marks, refs, oldWidth)
 	for i, ref := range cells {
 		positions[i].Y = -1
 		if ref != nil {
@@ -518,6 +549,7 @@ func (t *GhosttyTerminal) ResizeWithPositions(width, height int, positions []uv.
 			}
 		}
 	}
+	t.reportReflowLocked(top, screen)
 	t.bufs[0].Resize(width, height)
 	if t.bufs[1] != nil {
 		t.bufs[1].Resize(width, height)
@@ -530,12 +562,57 @@ func (t *GhosttyTerminal) ResizeWithPositions(width, height int, positions []uv.
 	t.drain(q)
 }
 
+func (t *GhosttyTerminal) reportReflowLocked(top int, screen []*gh.TrackedGridRef) {
+	if screen == nil {
+		return
+	}
+	rows := make([]int, len(screen))
+	for y, ref := range screen {
+		rows[y] = top + y
+		if ref == nil {
+			continue
+		}
+		p, err := ref.Point(gh.PointTagScreen)
+		ref.Close()
+		if err == nil {
+			rows[y] = int(t.historyBase) + int(p.Y) - t.historyStart
+		}
+	}
+	fn := t.reflow
+	t.queue(func(Callbacks) {
+		fn(func(line int) int {
+			y := line - top
+			if y < 0 {
+				return line
+			}
+			last := min(y, len(rows)-1)
+			return rows[last] + y - last
+		})
+	})
+}
+
+func (t *GhosttyTerminal) mainCursorNumberLocked() int64 {
+	top := t.historyBase + int64(t.mainSbLen)
+	if src := t.historySourceLocked(); src != nil {
+		y, _ := src.CursorY()
+		return top + int64(y)
+	}
+	return top
+}
+
 func (t *GhosttyTerminal) trackMarksLocked() ([]SemanticMarker, []*gh.TrackedGridRef) {
 	if t.semanticMarkers == nil || !t.semanticMarkers.nonEmpty.Load() || t.activeAltLiveLocked() {
 		return nil, nil
 	}
 	t.scanner.flushOut()
 	marks := t.semanticMarkers.All()
+	if len(marks) >= 32 && t.singlePlainRunLocked(marks) {
+		last := marks[len(marks)-1]
+		ref, err := t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(last.Col), Y: uint32(t.historyStart + last.AbsLine)})
+		if err == nil && ref != nil {
+			return marks, []*gh.TrackedGridRef{ref}
+		}
+	}
 	refs := make([]*gh.TrackedGridRef, len(marks))
 	for i, m := range marks {
 		ref, err := t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(max(m.Col, 0)), Y: uint32(t.historyStart + m.AbsLine)})
@@ -546,11 +623,58 @@ func (t *GhosttyTerminal) trackMarksLocked() ([]SemanticMarker, []*gh.TrackedGri
 	return marks, refs
 }
 
-func (t *GhosttyTerminal) placeMarksLocked(marks []SemanticMarker, refs []*gh.TrackedGridRef) {
+func (t *GhosttyTerminal) singlePlainRunLocked(marks []SemanticMarker) bool {
+	first, last := marks[0], marks[len(marks)-1]
+	length := (last.AbsLine-first.AbsLine)*t.width + last.Col - first.Col + 1
+	if length <= 0 || length > 1<<20 {
+		return false
+	}
+	for _, m := range marks {
+		offset := (m.AbsLine-first.AbsLine)*t.width + m.Col - first.Col
+		if m.Col < 0 || m.Col >= t.width || offset < 0 || offset >= length {
+			return false
+		}
+	}
+	start, err := t.term.GridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(first.Col), Y: uint32(t.historyStart + first.AbsLine)})
+	if err != nil || start == nil {
+		return false
+	}
+	end, err := t.term.GridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(last.Col), Y: uint32(t.historyStart + last.AbsLine)})
+	if err != nil || end == nil {
+		return false
+	}
+	f, err := gh.NewFormatter(t.term, gh.WithFormatterFormat(gh.FormatterFormatPlain),
+		gh.WithFormatterSelection(&gh.Selection{Start: *start, End: *end}), gh.WithFormatterUnwrap(true), gh.WithFormatterTrim(true))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	text, err := f.Format()
+	return err == nil && len(text) == length && asciiRunLen(text) == length
+}
+
+func (t *GhosttyTerminal) placeMarksLocked(marks []SemanticMarker, refs []*gh.TrackedGridRef, oldWidth int) {
 	if marks == nil {
 		return
 	}
 	kept := marks[:0]
+	if len(refs) == 1 && len(marks) > 1 {
+		last := marks[len(marks)-1]
+		p, err := refs[0].Point(gh.PointTagScreen)
+		refs[0].Close()
+		if err == nil {
+			end := (int(p.Y)-t.historyStart)*t.width + int(p.X)
+			for _, m := range marks {
+				pos := end - ((last.AbsLine-m.AbsLine)*oldWidth + last.Col - m.Col)
+				if pos >= 0 {
+					m.AbsLine, m.Col = pos/t.width, pos%t.width
+					kept = append(kept, m)
+				}
+			}
+		}
+		t.semanticMarkers.replace(kept)
+		return
+	}
 	for i, m := range marks {
 		ref := refs[i]
 		if ref == nil {

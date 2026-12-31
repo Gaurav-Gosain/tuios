@@ -178,7 +178,7 @@ func TestTRPRemoteThreadWithNoAttach(t *testing.T) {
 	freshLine("live1", first)
 
 	sendReply(t, term, "Check the far build.")
-	waitText(t, term, "the reply in the thread", "Queued, typed when it rests")
+	waitText(t, term, "the reply in the thread", "Waits until the agent stops work")
 	if ls := mustCLI(t, r.far, "queue", "ls", "-s", "work"); !strings.Contains(ls, "Check the far build.") {
 		t.Fatalf("ASSERTION: the reply is not in the far queue:\n%s", ls)
 	}

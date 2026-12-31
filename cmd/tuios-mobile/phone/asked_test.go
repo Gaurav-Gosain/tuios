@@ -1714,7 +1714,7 @@ func TestMailLoadsAgain(t *testing.T) {
 			}
 			r.items(letter("m1"))
 			r.openItem("m1")
-			r.until("no fault", func() bool { return r.shows("short outage") })
+			r.until("no fault", func() bool { return r.shows("Check the connection and try again.") })
 			bad.Store(false)
 			switch how {
 			case "the link":
@@ -1728,7 +1728,7 @@ func TestMailLoadsAgain(t *testing.T) {
 			case "the button":
 				r.tap("Try again")
 			}
-			r.until("the message does not load", func() bool { return r.shows("The build is green.") && !r.shows("short outage") })
+			r.until("the message does not load", func() bool { return r.shows("The build is green.") && !r.shows("Check the connection and try again.") })
 		})
 	}
 }

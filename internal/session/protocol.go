@@ -1075,6 +1075,9 @@ type TerminalStatePayload struct {
 // ExecuteCommandPayload requests execution of a tape command.
 // The command is routed to the TUI client attached to the session.
 type ExecuteCommandPayload struct {
+	PushOrigin  string
+	PushSeq     uint64
+	Split       *SplitPlacement
 	SessionName string   `json:"session_name,omitempty"` // Target session (empty = most recently active)
 	CommandType string   `json:"command_type"`           // Tape command type (e.g., "NewWindow", "SwitchWorkspace")
 	Args        []string `json:"args,omitempty"`         // Command arguments

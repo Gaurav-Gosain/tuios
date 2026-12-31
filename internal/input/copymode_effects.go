@@ -11,7 +11,22 @@ import (
 	"tuios.dev/vt"
 )
 
+func copyReturnMode(o *app.OS) string {
+	if o.Mode == app.TerminalMode {
+		return "Terminal mode"
+	}
+	return "Window mode"
+}
+
+func (fx *copyModeEffects) exitLabel() string {
+	if fx.returnMode != "" {
+		return fx.returnMode
+	}
+	return "Left copy mode"
+}
+
 type copyModeEffects struct {
+	returnMode           string
 	notifications        []copyModeNotification
 	invalidate           bool
 	exitCopyMode         bool

@@ -14,6 +14,9 @@ func (m *OS) SendsDaemonAction(action string) bool {
 	if !m.IsDaemonSession || !m.DaemonClient.DaemonActions() {
 		return false
 	}
+	if m.previewPanes() && (session.IsDirectionAction(action) || session.IsLayoutAction(action) || session.IsDaemonAction(action)) {
+		return false
+	}
 	if session.IsDirectionAction(action) {
 		return !strings.HasPrefix(action, "focus_") && !strings.HasPrefix(action, "terminal_focus_") &&
 			m.AutoTiling && m.LayoutModeName() == LayoutModeBSP && !m.SidebarFocused &&

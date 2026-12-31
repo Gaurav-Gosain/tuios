@@ -30,10 +30,13 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 		{t: "ctrl+v", fg: key, attrs: ckBold}, {t: " image   ", fg: label},
 		{t: "ctrl+j", fg: key, attrs: ckBold}, {t: " new line", fg: label}}
 	verb := "Send"
-	if replyEnterQueues(e.State) {
+	if ed := st.reply.editor; ed != nil && ed.edit != 0 {
+		verb = "Save"
+		hints = []ckSeg{{t: "esc", fg: key, attrs: ckBold}, {t: " cancel", fg: label}}
+	} else if replyEnterQueues(e.State) {
 		verb = "Queue"
 		if ed := st.reply.editor; ed == nil || len(ed.targets) == 0 {
-			hints = append([]ckSeg{{t: m.sendNowKeyName(), fg: key, attrs: ckBold}, {t: " send now   ", fg: label}}, hints...)
+			hints = append([]ckSeg{{t: "ctrl+s", fg: key, attrs: ckBold}, {t: " Send now   ", fg: label}}, hints...)
 		}
 	}
 	send := ckSeg{t: " " + overlay.EnterGlyph + " " + verb + " ", fg: chromekit.Readable(pal.Fg, pal.Card), bg: pal.Card, attrs: ckBold}
@@ -108,7 +111,9 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 	}
 	c.text(tx, y, right-24, ckSeg{t: "Reply to ", fg: label}, ckSeg{t: ed.who, fg: pal.Fg, attrs: ckBold})
 	ctx := ed.context
-	if strings.HasPrefix(ctx, "working") {
+	if ed.edit != 0 {
+		ctx = "Edit queued message"
+	} else if strings.HasPrefix(ctx, "working") {
 		ctx = "typed when it rests" + sepWord() + ctx
 	} else if replyEnterQueues(e.State) {
 		ctx = "typed when it rests"

@@ -406,9 +406,19 @@ func TestDowngradeWithActiveThingHold(t *testing.T) {
 	mustCall(t, base, "hold-thing", map[string]any{
 		"id": "request-01", "things": []string{"checkout:" + checkoutIn(t, base, "repo")}, "reason": "build",
 	})
+	mustCall(t, base, "record-pane", map[string]any{"session": sess, "window": id, "out": filepath.Join(base, "build.cast")})
+	out, err := tuiosCLI(t, base, "daemon", "upgrade", "--check", "--binary", old, "--json")
+	var check struct {
+		Live   bool   `json:"live"`
+		Reason string `json:"reason"`
+	}
+	if err != nil || json.Unmarshal([]byte(out), &check) != nil || check.Live || !strings.Contains(check.Reason, "hold") {
+		t.Errorf("the check missed the checkout hold: %v %s", err, out)
+	}
 	if _, out, err := daemonUpgrade(t, base, old); err == nil || !strings.Contains(out, "hold") {
 		t.Fatalf("expected a refusal while the checkout is held: %v %s", err, out)
 	}
+	mustCall(t, base, "stop-recording", map[string]any{"session": sess, "window": id})
 	mustCall(t, base, "hold-thing", map[string]any{"id": "request-01", "release": true})
 	switchTo(old)
 }
