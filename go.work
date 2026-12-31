@@ -42,8 +42,6 @@ replace tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 => ./glint
 
 replace tuios.dev/harness v0.0.0-20261231140216-a300dcce1e41 => ./harness
 
-replace tuios.dev/ui/chart v0.0.0-20261231142359-d2edc57cd608 => ./ui/chart
-
 replace tuios.dev/loom v0.2.3-0.20261231142441-a8d3d36e48c7 => ./loom
 
 replace tuios.dev/ui/cli v0.0.0-20261231142548-57ed682f2ace => ./ui/cli
@@ -63,3 +61,5 @@ replace tuios.dev/sketch v0.4.1-0.20261231152606-f2b63f66e84e => ./sketch
 replace tuios.dev/vt v0.3.4-0.20261231152524-551892a55ac5 => ./vt
 
 replace tuios.dev/ui v0.0.0-20261231152635-815e3c6414d7 => ./ui
+
+replace tuios.dev/ui/chart v0.0.0-20261231152736-228c4e0a3d6d => ./ui/chart
