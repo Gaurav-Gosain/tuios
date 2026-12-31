@@ -150,7 +150,7 @@ require (
 	gvisor.dev/gvisor v0.0.0-20261117040555-0303b2605d5e // indirect
 	honnef.co/go/tools v0.8.1 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
-	tuios.dev/cell v0.0.0-20261231151855-2404a8fc3ab0 // indirect
+	tuios.dev/cell v0.0.0-20261231181022-8d42e445d89e // indirect
 	tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 // indirect
 	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 // indirect
 	tuios.dev/harness v0.0.0-20261231181022-8d42e445d89e // indirect

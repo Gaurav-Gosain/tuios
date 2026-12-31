@@ -357,8 +357,8 @@ software.sslmate.com/src/go-pkcs12 v0.7.3 h1:JBQD3FDqYjTeyDAeZQklj2ar88ykBLtALlo
 software.sslmate.com/src/go-pkcs12 v0.7.3/go.mod h1:Qiz0EyvDRJjjxGyUQa2cCNZn/wMyzrRJ/qcDXOQazLI=
 tailscale.com v1.106.4 h1:ovVFRX+0ftg1mEtfiA6ZO+M3U5UGbQmZE7M9mgA4L7M=
 tailscale.com v1.106.4/go.mod h1:6EuGRqNJEPb8kqgFOFPWRc+/kOBZBMjOl/ita8NATWo=
-tuios.dev/cell v0.0.0-20261231151855-2404a8fc3ab0 h1:HVKCEvgH8qeo/Sn+vmF3iX9/cPa8al5HLIv9X1utgSQ=
-tuios.dev/cell v0.0.0-20261231151855-2404a8fc3ab0/go.mod h1:nW7f/ldI4SLGf4z4RZ85mibpFw5uDtbMHeoWrK2ne0U=
+tuios.dev/cell v0.0.0-20261231181022-8d42e445d89e h1:oclozat6W3Y31Yu+83STdbtDB+U6rqxryrmYEF2B7m8=
+tuios.dev/cell v0.0.0-20261231181022-8d42e445d89e/go.mod h1:nW7f/ldI4SLGf4z4RZ85mibpFw5uDtbMHeoWrK2ne0U=
 tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 h1:s3Ntd2ofYbSdK0n/Ap1zE4zdcZ8U1d4F39QnDdDkMEA=
 tuios.dev/cellstr v0.0.0-20261231140216-eef684835573/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
 tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 h1:WJxqVpXM9fM7zcGFTcS0+U7IMowqQhsZFf2gLf7gIBs=
