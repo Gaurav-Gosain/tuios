@@ -208,7 +208,7 @@ func (md *ckMD) runs(rs []markdown.Run, ink color.Color, attrs uint8) []ckSeg {
 			out = append(out, md.pill(r.Text, attrs|a)...)
 			continue
 		}
-		s := ckSeg{t: r.Text, fg: ink, attrs: attrs}
+		s := ckSeg{t: r.Text, fg: ink, attrs: attrs, source: true}
 		if r.Style&markdown.Strong != 0 {
 			s.attrs |= ckBold
 			if attrs&ckBold == 0 {

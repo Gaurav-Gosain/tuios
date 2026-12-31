@@ -26,6 +26,7 @@ type ckSeg struct {
 	t      string
 	fg, bg color.Color
 	attrs  uint8
+	source bool
 	link   string
 }
 
