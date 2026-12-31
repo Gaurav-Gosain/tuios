@@ -119,6 +119,10 @@ func TestTheBoardShowsTheCardLifecycle(t *testing.T) {
 	if err := term.SendKeys("c"); err != nil {
 		t.Fatal(err)
 	}
+	waitText(t, term, "the files of the commit", "Commit sends", "retry.go")
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatal(err)
+	}
 	waitText(t, term, "the commit", "Commit on t1 done")
 	if got := testutil.Git(t, here, "log", "-1", "--format=%s"); strings.TrimSpace(got) != "Fix the retry" {
 		t.Fatalf("ASSERTION: the last commit is %q, want the card's title", got)

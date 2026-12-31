@@ -75,9 +75,12 @@ func TestCopyModeReadsOldHistoryFromTheDaemon(t *testing.T) {
 				sendKeys(t, term, "/")
 				sendKeys(t, term, "HIST1500", tuitest.Enter)
 				if err := term.WaitFor(func(s tuitest.Screen) bool {
-					return strings.Contains(s.Text(), "older lines are not searched")
+					return hasHistRun(s.Text(), 1500, 1501)
 				}, uiTimeout); err != nil {
-					t.Fatalf("ASSERTION: a search that skipped old lines did not say so\n%s", term.Snapshot())
+					t.Fatalf("ASSERTION: the search did not go to an old line that only the daemon holds\n%s", term.Snapshot())
+				}
+				if strings.Contains(term.Screen().Text(), "older lines are not searched") {
+					t.Fatalf("ASSERTION: the search read every line and still says that it skipped some\n%s", term.Snapshot())
 				}
 				sendKeys(t, term, "g", "g", "V", "G", "y")
 				if err := term.WaitFor(func(s tuitest.Screen) bool {

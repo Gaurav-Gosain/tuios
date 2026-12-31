@@ -83,7 +83,7 @@ func TestSettingsAgentTokens(t *testing.T) {
 	wait("the form never opened", "Grants", "Streams", "Expires", "1h")
 	keys(tuitest.Down)
 	field("read")
-	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down)
+	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down)
 	keys(tuitest.Enter)
 	wait("a read token with no session was not refused on the page", "The token was not made", "give the token a session.")
 	if list := storeList(); !strings.Contains(list, "No agent tokens") && strings.Contains(list, "read") {
@@ -91,9 +91,9 @@ func TestSettingsAgentTokens(t *testing.T) {
 	}
 	railShot(t, term, "settings-agent-tokens-refused")
 
-	keys(tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up)
+	keys(tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up, tuitest.Up)
 	field("ui reader")
-	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down)
+	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down)
 	field("work")
 	keys(tuitest.Down, tuitest.Down, tuitest.Down)
 	wait("the cursor is not on Make", "ui reader", "work", "Make the token.")
@@ -170,7 +170,7 @@ func TestSettingsAgentTokens(t *testing.T) {
 	wait("the form never opened", "Grants", "Expires")
 	keys(tuitest.Down)
 	field("read")
-	keys(tuitest.Down, tuitest.Down, tuitest.Down)
+	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down)
 	field("work")
 	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Enter)
 	wait("the second token never showed on the page", "New token", "--token-file.")
@@ -186,7 +186,7 @@ func TestSettingsAgentTokens(t *testing.T) {
 	wait("the form never opened", "Ports", "Expires")
 	keys(tuitest.Down, tuitest.Down)
 	field("forward")
-	keys(tuitest.Down)
+	keys(tuitest.Down, tuitest.Down)
 	field("80x")
 	keys(tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Down, tuitest.Enter)
 	wait("a port that is not a number was not refused on the page", "The token was not made. Port 80x is not a number.")

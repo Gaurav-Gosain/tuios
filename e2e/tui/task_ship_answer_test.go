@@ -93,6 +93,8 @@ func TestReadyToMergeAnswerStaysWithItsCard(t *testing.T) {
 	}
 	ready("t1")
 	sendKeys(t, term, "c")
+	waitText(t, term, "the files of the commit", "Commit sends")
+	sendKeys(t, term, tuitest.Enter)
 	sendKeys(t, term, tuitest.Esc)
 	ready("t2")
 	if commits(api) != "1" {

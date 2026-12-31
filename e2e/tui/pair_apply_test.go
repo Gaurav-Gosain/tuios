@@ -52,7 +52,7 @@ func TestPairAppliesTheTableOfTheDevice(t *testing.T) {
 }
 
 // TestPairAsksWhatTheDeviceMayDo: a new phone pairs in a terminal with no
-// --allow. The person chooses one of three answers, and the phone gets that
+// --allow. The person chooses one of four answers, and the phone gets that
 // list at once. Enter and the end of the input add nothing. A y is no answer
 // here, and the question stays. A phone that pairs again keeps its list and
 // gets the short question.
@@ -62,8 +62,9 @@ func TestPairAsksWhatTheDeviceMayDo(t *testing.T) {
 	requireReal(t, "real ssh or sshd")
 	for _, tc := range []struct{ name, typed, allow string }{
 		{"everything", "1\n", "[list mail open write respond files transcripts]"},
-		{"answer agents", "y\n4\n2\n", "[list mail respond transcripts]"},
+		{"answer agents", "y\n5\n2\n", "[list mail respond transcripts]"},
 		{"only look", " 3 \n", "[list]"},
+		{"transfer files", "4\n\n", "[list files]"},
 		{"enter", "\n", ""},
 		{"end", "\x04", ""},
 	} {
