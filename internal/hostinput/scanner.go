@@ -15,6 +15,7 @@ package hostinput
 import (
 	"bytes"
 	"slices"
+	"strconv"
 	"time"
 	"unicode/utf8"
 
@@ -99,6 +100,11 @@ func (s *Scanner) Feed(now time.Time, data, out []byte) []byte {
 		case keys == 1:
 			s.lateTill = time.Time{}
 		}
+	}
+	if !s.inPaste && len(buf) == 2 && buf[0] == 0x1b && buf[1] >= '0' && buf[1] <= '9' {
+		out = append(out, "\x1b["...)
+		out = strconv.AppendInt(out, int64(buf[1]), 10)
+		return append(out, ";3u"...)
 	}
 	for len(buf) > 0 {
 		if s.inPaste {
