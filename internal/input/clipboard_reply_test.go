@@ -37,3 +37,40 @@ func TestRequestedClipboardReplyIsPasted(t *testing.T) {
 		t.Fatalf("a second reply to one request reached the pane: %q", got)
 	}
 }
+
+func TestBinaryClipboard(t *testing.T) {
+	const png = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+	for _, tc := range []struct {
+		msg     tea.Msg
+		picture bool
+	}{
+		{tea.ClipboardMsg{Content: png}, true},
+		{tea.PasteMsg{Content: png}, true},
+		{tea.ClipboardMsg{Content: "\x89PNG"}, false},
+		{tea.ClipboardMsg{Content: "raw\x00bytes"}, false},
+		{tea.ClipboardMsg{Content: "\xff\xfe"}, false},
+	} {
+		o, sent := pasteHarness(t, false)
+		o.Windows[0].ID = "pane"
+		o.SetImagePasteSeams(nil, nil, func(data []byte) (string, error) {
+			if string(data) != png {
+				t.Fatalf("saved %q", data)
+			}
+			return "/paste/test.png", nil
+		})
+		_ = o.RequestHostPaste()
+		_, cmd := HandleInput(tc.msg, o)
+		if sent.Len() != 0 || o.ClipboardContent != "" {
+			t.Errorf("binary paste reached the pane or clipboard: %q", sent.String())
+		}
+		if tc.picture {
+			if cmd == nil {
+				t.Fatal("no picture paste")
+			}
+			o.Update(cmd())
+			if got := sent.String(); got != "/paste/test.png" {
+				t.Fatalf("picture path: %q", got)
+			}
+		}
+	}
+}

@@ -5,6 +5,7 @@ package input
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -169,6 +170,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		}
 		result, cmd = handleStripTouch(msg, o)
 	case tea.PasteMsg:
+		original := msg
+		var binary string
+		msg.Content, binary = splitPaste(msg.Content, true)
 		if cmd, onTop := o.DialogPaste(msg.Content); onTop {
 			return o, cmd
 		}
@@ -187,7 +191,7 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		if cmd, taken := pasteTakenByOverlay(o, msg.Content); taken {
 			return o, cmd
 		}
-		if o.Mode == app.TerminalMode && o.QueueSwitchInput(msg) {
+		if o.Mode == app.TerminalMode && o.QueueSwitchInput(original) {
 			return o, nil
 		}
 		if o.SidebarSessionFocused() {
@@ -199,6 +203,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		if o.Mode == app.TerminalMode {
 			o.NotePaneKey()
 			o.NoteTyping("paste")
+			if binary != "" {
+				return o, o.PasteBinary(binary)
+			}
 			if msg.Content == "" {
 				return o, o.PasteImageOnEmptyPaste()
 			}
@@ -213,6 +220,8 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		if !o.ClaimPasteReply(msg.Content) {
 			return o, nil
 		}
+		var binary string
+		msg.Content, binary = splitPaste(msg.Content, false)
 		if cmd, onTop := o.DialogPaste(msg.Content); onTop {
 			return o, cmd
 		}
@@ -238,6 +247,9 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 			return o, cmd
 		}
 		if o.Mode == app.TerminalMode {
+			if binary != "" {
+				return o, o.PasteBinary(binary)
+			}
 			o.ClipboardContent = msg.Content
 			handleClipboardPaste(o)
 		}
@@ -793,4 +805,25 @@ func handleMessageViewKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.MessageViewBottom()
 	}
 	return o, nil
+}
+
+// A bracketed paste can include raw C1 controls. The terminal strips them.
+func splitPaste(s string, bracketed bool) (text, binary string) {
+	if strings.IndexByte(s, 0) >= 0 {
+		return "", s
+	}
+	if utf8.ValidString(s) {
+		return s, ""
+	}
+	if bracketed {
+		for i, r := range s {
+			if r == utf8.RuneError && s[i] >= 0xa0 {
+				if _, size := utf8.DecodeRuneInString(s[i:]); size == 1 {
+					return "", s
+				}
+			}
+		}
+		return s, ""
+	}
+	return "", s
 }
