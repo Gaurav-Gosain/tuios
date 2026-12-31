@@ -216,15 +216,33 @@ func (m *OS) navigatorLayoutChoice() string {
 // the next time the navigator opens.
 func (m *OS) NavigatorCycleLayout() {
 	nav := &m.navigator
-	before, had := m.navigatorSelectedKey()
+	r, s, had := m.navigatorTarget()
 	i := slices.Index(config.NavigatorLayouts, nav.layout)
 	nav.layout = config.NavigatorLayouts[(i+1)%len(config.NavigatorLayouts)]
 	m.navLayoutPick = nav.layout
 	nav.list.Cursor, nav.list.Scroll = 0, 0
-	switch {
-	case had && m.navigatorHasKey(before):
-		m.navigatorSelectKey(before)
-	case !m.navSearch():
+	if had {
+		if !m.navFlat() && r.Kind == navRowPane {
+			nav.expanded[s.key()] = true
+			parent := navRow{Kind: navRowWorkspace, Session: r.Session, Workspace: r.Workspace}
+			nav.expanded[m.navRowKey(parent)] = true
+		}
+		if m.navFlat() && r.Kind != navRowPane {
+			best := -1
+			for j, p := range s.Panes {
+				if r.Kind == navRowWorkspace && p.Workspace != r.Workspace {
+					continue
+				}
+				if best < 0 || p.Focused {
+					best = j
+				}
+			}
+			if best >= 0 {
+				r.Kind, r.Pane = navRowPane, best
+			}
+		}
+		m.navigatorSelectKey(m.navRowKey(r))
+	} else if !m.navSearch() {
 		m.navigatorCursorToCurrent()
 	}
 	m.MarkAllDirty()
