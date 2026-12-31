@@ -23,9 +23,6 @@ import (
 )
 
 func loadAndApplyConfig() (*config.UserConfig, *config.Settings) {
-	if interfaceFlags.ConfigPath != "" {
-		config.SetConfigOverride(interfaceFlags.ConfigPath)
-	}
 	return localclient.LoadConfig(os.Getenv, flagOverrides())
 }
 
