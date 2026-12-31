@@ -36,6 +36,7 @@ func (m *OS) a11yPaneText(t *a11y.Tree) {
 	}
 	defer w.RUnlockIO()
 	n.Text, n.Caret, n.Top = a11yScreenText(w)
+	n.TextReady = true
 	if w.IsAltScreen() || w.ScrollbackOffset > 0 || w.InCopyMode() {
 		m.a11yOut.ok = false
 		return

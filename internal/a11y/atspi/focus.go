@@ -51,7 +51,7 @@ func (b *Bridge) release(cur *a11y.Tree) bool {
 func (b *Bridge) emitText(old, cur *a11y.Tree) {
 	n, _, ok := cur.Find(cur.Focus)
 	was, _, had := old.Find(cur.Focus)
-	if !ok || !had || n.Role != a11y.RoleTerminal || n.Text == "" || was.Text == "" {
+	if !ok || !had || n.Role != a11y.RoleTerminal || !n.TextReady || !was.TextReady {
 		return
 	}
 	if n.Text != was.Text && len(cur.Output)+cur.More == 0 {
