@@ -8,7 +8,7 @@
 const SIZES = [[160, 45], [120, 36], [100, 30], [80, 24]];
 const PAGE_MS = 2000;
 const enc = new TextEncoder();
-const CLEAR = enc.encode("\x1b[?25l\x1b[H\x1b[2J");
+const CLEAR = enc.encode("\x1b[H\x1b[2J");
 const HOME = enc.encode("\x1b[H");
 const CLI = ["curl/", "wget/", "httpie/", "xh/", "powershell", "fetch"];
 
@@ -54,7 +54,7 @@ async function tour(req, env, url) {
           timer = setTimeout(step, PAGE_MS);
           return;
         }
-        c.enqueue(enc.encode(`\x1b[0m\x1b[?25h\r\n\r\nTry it live in a browser: https://${url.host}\r\nWrite TML in the playground: https://${url.host}/play\r\n\r\n`));
+        c.enqueue(enc.encode(`\x1b[0m\r\n\r\nTry it live in a browser: https://${url.host}\r\nWrite TML in the playground: https://${url.host}/play\r\n\r\n`));
         c.close();
       };
       step();
