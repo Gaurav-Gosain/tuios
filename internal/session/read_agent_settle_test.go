@@ -35,7 +35,10 @@ func TestAWaitOutlivesAPromptThatWasJustAnswered(t *testing.T) {
 				t.Fatalf("the answered prompt is %+v, want %q", last, before.id)
 			}
 			if mode == "two" {
-				eventually(t, "the next prompt ends the wait", answerSettle/2, final)
+				eventually(t, "the next prompt ends the wait", answerSettle/2, func() bool {
+					p := d.promptAnswer(ag.sess, id, waitForAnswer).Prompt
+					return p.Status == PromptAnswerAsks && p.Final
+				})
 				return
 			}
 			if final() {
