@@ -62,6 +62,7 @@ type filesSide struct {
 	want           string
 	gen            uint64
 	loading        bool
+	refreshOnError bool
 	loadingAt      time.Time
 	pageTotal      int
 	filterEdited   bool
@@ -304,6 +305,8 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	if !e.open || s == nil || msg.gen != s.gen {
 		return nil
 	}
+	refresh := s.refreshOnError
+	s.refreshOnError = false
 	if s.homeIfMissing {
 		s.homeIfMissing = false
 		if msg.l.Err != "" {
@@ -312,6 +315,10 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	}
 	s.loading = false
 	e.gen++
+	if msg.l.Err != "" && refresh && s.Dir != "" {
+		s.Err = msg.l.Err
+		return m.filesReadSide(s, s.Dir, "")
+	}
 	if msg.l.Err != "" && len(s.Entries) > 0 {
 		s.Err = msg.l.Err
 		return nil
