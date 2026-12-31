@@ -99,6 +99,29 @@ check() {
 
 split='SPLIT=./app ./session'
 # Two lanes for each picked split package, one more for the rest.
+# Pin the test to a simulated reviewed tree so a later edit can safely
+# disable reuse in CI without failing the lane test itself.
+cat >"$work/bin/git" <<'FAKE'
+#!/usr/bin/env bash
+case $1 in
+rev-parse) echo "$TEST_TREE" ;;
+status) echo "${TEST_STATUS:-}" ;;
+*) exit 1 ;;
+esac
+FAKE
+chmod +x "$work/bin/git"
+pure=github.com/Gaurav-Gosain/tuios/internal/fnv
+other=github.com/Gaurav-Gosain/tuios/internal/session
+tree=$(sed -n 's/^[[:space:]]*\[fnv\]=//p' "$here/go-test-lanes.sh")
+native=(LANE_PROFILE=native ONLY=rest SPLIT=./app)
+check reviewed 2 "${native[@]}" CACHE_PURE=true TEST_TREE="$tree" -- "$pure" "$other"
+grep -q "^-buildvcs=false .* $pure$" "$work/runs"
+grep -q "^-count=1 .* $other$" "$work/runs"
+for change in TEST_TREE=changed TEST_STATUS=dirty CACHE_PURE=false; do
+	check fresh 1 "${native[@]}" CACHE_PURE=true TEST_TREE="$tree" "$change" -- "$pure"
+	grep -q "^-count=1 .* $pure$" "$work/runs"
+done
+
 check "app only" 2 "$split" -- ./app
 check "session only" 2 "$split" -- ./session
 check "both" 4 "$split" -- ./app ./session

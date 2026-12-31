@@ -193,9 +193,49 @@ for k in "${!splitpkgs[@]}"; do
 		procs+=("$n:$!")
 	done
 done
+# Go checks the test binary and the inputs recorded by the test driver.
+# Exclude external programs, source readers, fixtures, clocks and daemons.
+# Never set CACHE_PURE for a mutation sweep or a full-suite run.
+cached=()
+if [[ ${CACHE_PURE:-} == true && $profile == native && $only == rest ]]; then
+	# Pin the entire reviewed package, including test helpers and data.
+	# New inputs require another review. A missing tree runs fresh too.
+	declare -A reviewed=(
+		[fnv]=74043536d7e36a8c042f891b788f169736aa4e07
+		[invisible]=c3f6111f587a1df13f40be62302fc3d44a68aec0
+		[keyenc]=1517cdf460e6964d903872b2658dbfc556248cee
+		[listnav]=885164036ac6138f24cb8ec4fe2687c62a63bc70
+		[multicopy]=9685dd449113885b52309ec8a9195526f390db85
+		[restartplan]=03304630acbfd622288fd390f9de33546523f3da
+		[scrollback]=3bfd517c5ddf585a0a8236f0a43f398d98a1cab4
+		[textedit]=582a2a27ac5b7a076a9a101d968c9315cf0ecde1
+	)
+	fresh=()
+	for pkg in "${restpkgs[@]}"; do
+		name=${pkg##*/}
+		if [[ $pkg == "github.com/Gaurav-Gosain/tuios/internal/$name" && -n ${reviewed[$name]:-} ]] &&
+			[[ $(git rev-parse "HEAD:internal/$name" 2>/dev/null) == "${reviewed[$name]}" ]] &&
+			[[ -z $(git status --porcelain --untracked-files=all -- "internal/$name" || echo unknown) ]]; then
+			cached+=("$pkg")
+		else
+			fresh+=("$pkg")
+		fi
+	done
+	restpkgs=("${fresh[@]}")
+fi
 if [ "${#restpkgs[@]}" -gt 0 ]; then
 	n=$((n + 1))
 	go test "${flags[@]}" "${restpkgs[@]}" >"$work/out$n" 2>&1 &
+	procs+=("$n:$!")
+fi
+
+if [ "${#cached[@]}" -gt 0 ]; then
+	n=$((n + 1))
+	cacheflags=()
+	for flag in "${flags[@]}"; do
+		[[ $flag == -count=1 ]] || cacheflags+=("$flag")
+	done
+	go test -buildvcs=false "${cacheflags[@]}" "${cached[@]}" >"$work/out$n" 2>&1 &
 	procs+=("$n:$!")
 fi
 
