@@ -204,7 +204,7 @@ func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		return nil, errors.New("trp/relay: the node key is not an ed25519 private key")
 	}
 	if len(cfg.Build) > maxBuild {
-		cfg.Build = cfg.Build[:maxBuild]
+		cfg.Build = strings.ToValidUTF8(cfg.Build[:maxBuild], "")
 	}
 	up, err := upgrade(ctx, cfg)
 	if err != nil {
