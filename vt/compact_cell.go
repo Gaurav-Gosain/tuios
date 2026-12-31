@@ -332,7 +332,7 @@ func (t *cellTables) reset() {
 
 func (t *cellTables) compact(rows [][]cell) {
 	var stackStyles [1024]uint16
-	styleMap := stackStyles[:0]
+	var styleMap []uint16
 	if len(t.styles) <= len(stackStyles) {
 		styleMap = stackStyles[:len(t.styles)]
 	} else {
