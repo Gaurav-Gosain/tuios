@@ -69,7 +69,7 @@ func TestCheckpointUndoesATurn(t *testing.T) {
 	if len(list) != 2 || list[0].N != 1 || list[1].N != 2 || list[0].Kind != "turn" || list[1].State != "done" {
 		t.Fatalf("checkpoint list = %+v, want turn checkpoints 1 and 2 ending in done", list)
 	}
-	if out := tr.ok("checkpoint", "list", "-s", "agent"); !strings.Contains(out, "Checkpoints of agent") || !strings.Contains(out, "turn 2 of the notes") {
+	if out := tr.ok("checkpoint", "list", "-s", "agent"); !strings.Contains(out, "Checkpoints of agent") || !strings.Contains(out, "turn 2 of the notes") || !strings.Contains(out, "30 days") || !strings.Contains(out, "newest 2000") {
 		t.Errorf("checkpoint list printed:\n%s", out)
 	}
 
@@ -410,5 +410,44 @@ func (tr *checkpointTranscript) waitCheckpoints(n int) {
 			tr.t.Fatalf("after turn %d the pane has %d checkpoints, want %d", n, len(list), n)
 		}
 		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// Two real daemons use the same repository. Closing one pane must leave
+// the other daemon's numbered refs usable, including by an old reader.
+func TestCheckpointCloseAcrossDaemons(t *testing.T) {
+	requireReal(t, "two daemons with separate sockets share one repository")
+	repo := testutil.GitRepo(t)
+	start := func() *checkpointTranscript {
+		base := t.TempDir()
+		killDaemon(t, base)
+		tr := newCheckpointTranscript(t, base, repo)
+		tr.ok("new", "other", "--detach")
+		tr.ok("new", "agent", "--detach")
+		tr.ok("set-agent-state", "-s", "agent", "working")
+		tr.ok("set-agent-state", "-s", "agent", "done")
+		tr.waitCheckpoints(1)
+		return tr
+	}
+	a, b := start(), start()
+	numbered := func() string {
+		return testutil.Git(t, repo, "for-each-ref", "--format=%(objectname)", "refs/tuios/checkpoints/")
+	}
+	before := strings.Fields(numbered())
+	if len(before) != 2 {
+		t.Fatalf("want two numbered refs: %v", before)
+	}
+	a.ok("kill-session", "agent")
+	left := waitTextOf(t, "the first daemon archives its pane", 20*time.Second, numbered, func(s string) bool { return len(strings.Fields(s)) == 1 })
+	archived := testutil.Git(t, repo, "for-each-ref", "--format=%(parent)", "refs/tuios/archive/")
+	if !(left == before[0] && archived == before[1] || left == before[1] && archived == before[0]) {
+		t.Fatalf("commits before %v, open %q, archived %q", before, left, archived)
+	}
+	if got := b.list(); len(got) != 1 || got[0].N != 1 {
+		t.Fatalf("the second daemon lost its checkpoint: %+v", got)
+	}
+	b.ok("checkpoint", "restore", "-s", "agent", "1")
+	if got := b.list(); len(got) != 2 || got[1].Kind != "safety" {
+		t.Fatalf("the second daemon lost its undo: %+v", got)
 	}
 }

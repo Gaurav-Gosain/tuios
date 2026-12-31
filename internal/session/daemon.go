@@ -1207,6 +1207,7 @@ func (d *Daemon) handleSessionEvent(s *Session, sessionID string, ev SessionEven
 	case ev.Type == EventWindowClosed:
 		s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleasePaneClosed) })
 		d.noteHoldPaneClosed(ev.Window)
+		d.closeCheckpoints(ev.Window)
 	case ev.Type == EventAgentState && ev.State == AgentStateNone.Name():
 		s.afterStateUnlockLocked(func() { d.releaseRemoteHolds(ev.Window, taskReleaseAgentLeft) })
 	}
@@ -1291,6 +1292,9 @@ func (d *Daemon) onSessionRenamed(s *Session, old string) {
 }
 
 func (d *Daemon) onSessionDeleted(s *Session) {
+	for id := range s.liveWindowIDs() {
+		d.closeCheckpoints(id)
+	}
 	d.noteSessionNews(s)
 	d.settleSoon()
 	d.wakes.sessionsChanged()

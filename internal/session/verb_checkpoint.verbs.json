@@ -103,6 +103,14 @@
         "description": "How many checkpoints one pane keeps: [agents.checkpoints] keep."
       },
       {
+        "name": "closed_days",
+        "description": "How many days the repository keeps checkpoints after a pane closes."
+      },
+      {
+        "name": "closed_limit",
+        "description": "The repository limit for checkpoints from closed panes. It applies after seven days."
+      },
+      {
         "name": "checkpoints",
         "description": "One entry per checkpoint: n, ref, commit, tree, head, kind (turn or safety), pane, session, turn, state, label, worktree, at (Unix nanoseconds), and skipped and skipped_count (the untracked files left out as larger than max_untracked_mb, omitted when none)."
       },

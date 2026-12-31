@@ -366,7 +366,7 @@ func TestOnlyWireGoCallsTheLibrary(t *testing.T) {
 		"(*reach.PathConn).Close":             here,
 		"(*transport.PacketTransport).Close":  here,
 	}
-	out, err := exec.CommandContext(t.Context(), "go", "list", "-export", "-deps", "-json=ImportPath,Export,GoFiles,Dir", ".").Output()
+	out, err := exec.CommandContext(t.Context(), "go", "list", "-buildvcs=false", "-export", "-deps", "-json=ImportPath,Export,GoFiles,Dir", ".").Output()
 	if err != nil {
 		t.Fatal(err)
 	}

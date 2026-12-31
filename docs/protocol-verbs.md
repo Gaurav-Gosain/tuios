@@ -2811,6 +2811,8 @@ List the checkpoints of a pane: the state of its git work tree, saved each time 
 | `worktree` | string | The root of the work tree the pane is in, symbolic links resolved. |
 | `enabled` | bool | Whether checkpoints are taken: [agents.checkpoints] enabled. |
 | `keep` | int | How many checkpoints one pane keeps: [agents.checkpoints] keep. |
+| `closed_days` | int | How many days the repository keeps checkpoints after a pane closes. |
+| `closed_limit` | int | The repository limit for checkpoints from closed panes. It applies after seven days. |
 | `checkpoints` | []object | One entry per checkpoint: n, ref, commit, tree, head, kind (turn or safety), pane, session, turn, state, label, worktree, at (Unix nanoseconds), and skipped and skipped_count (the untracked files left out as larger than max_untracked_mb, omitted when none). |
 | `untrusted` | bool | Always true: the labels are the agent's text. |
 

@@ -586,6 +586,27 @@
     "df": "50"
   },
   {
+    "p": "agents.checkpoints.closed_days",
+    "t": "int",
+    "s": "agents",
+    "d": "Keep checkpoints for this many days after a pane closes. Zero uses the default.",
+    "df": "30"
+  },
+  {
+    "p": "agents.checkpoints.closed_limit",
+    "t": "int",
+    "s": "agents",
+    "d": "Limit checkpoints from closed panes per repository. The limit starts after seven days. Zero uses the default.",
+    "df": "2000"
+  },
+  {
+    "p": "agents.checkpoints.migrate_legacy",
+    "t": "bool",
+    "s": "agents",
+    "d": "Archive checkpoints of panes that this daemon cannot see. Enable this only when one daemon uses the repository.",
+    "df": "false"
+  },
+  {
     "p": "agents.checkpoints.max_untracked_mb",
     "t": "int",
     "s": "agents",

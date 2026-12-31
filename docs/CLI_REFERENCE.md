@@ -3873,7 +3873,8 @@ tuios checkpoint restore N [-s <session>] [-w <window>] [--force] [--json]
 - `--force` (`restore`): Restore while the agent is working or waiting on a prompt
 - `--json`: Output the verb result as JSON
 
-`checkpoint list` prints one row per checkpoint: its number, the turn, the
+`checkpoint list` shows the limits for open and closed panes.
+It prints one row per checkpoint with its number, the turn, the
 agent state, the time, the commit and the label. `checkpoint diff N` shows
 what turn N changed, against the checkpoint before it. Without N it shows the
 newest. `checkpoint restore N` saves the work tree as a safety checkpoint, then

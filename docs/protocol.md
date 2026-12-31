@@ -6082,7 +6082,7 @@ Params: `session`, `window`.
 
 ```json
 {"result": {"type": "checkpoint_list", "session": "work", "window": "4be1c09a-...",
- "worktree": "/src/api", "enabled": true, "keep": 50, "untrusted": true,
+ "worktree": "/src/api", "enabled": true, "keep": 50, "closed_days": 30, "closed_limit": 2000, "untrusted": true,
  "checkpoints": [
   {"n": 1, "ref": "refs/tuios/checkpoints/4be1c09a-.../1", "commit": "e958e3b...", "tree": "9d24e28...",
    "head": "95f2766...", "kind": "turn", "pane": "4be1c09a-...", "session": "work", "turn": 1,
@@ -6093,7 +6093,9 @@ Params: `session`, `window`.
 (`completion_seq`) when the checkpoint was taken, and `head` is `HEAD` then.
 `label` is the prompt of the turn, else the line it ended with, else the
 state's message, at most 120 bytes. The answer is marked `untrusted`: the
-labels are the agent's text. `enabled` and `keep` are
+labels are the agent's text. For an archived checkpoint, `ref` names the shared archive.
+Use `commit` to read the checkpoint itself.
+The fields `enabled`, `keep`, `closed_days` and `closed_limit` come from
 `[agents.checkpoints]`. A pane without `admin` needs `read` in its own
 session and fan group. Over a link it needs `list`.
 

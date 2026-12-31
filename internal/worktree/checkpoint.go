@@ -17,7 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
-// CheckpointRefPrefix is where every checkpoint ref is kept.
+// CheckpointRefPrefix is the prefix for numbered checkpoints.
 const CheckpointRefPrefix = "refs/tuios/checkpoints/"
 
 // Kinds of checkpoint.
@@ -130,7 +130,8 @@ var checkpointEnv = []string{
 }
 
 // ListCheckpoints returns the checkpoints of pane in the repository dir is in,
-// oldest first. An empty pane lists every pane's.
+// oldest first. An empty pane lists every pane's. Read numbered refs before
+// the archive, so a concurrent move can produce a duplicate but never a gap.
 func ListCheckpoints(ctx context.Context, dir, pane string) ([]Checkpoint, error) {
 	prefix := CheckpointRefPrefix
 	if pane != "" {
@@ -157,6 +158,10 @@ func ListCheckpoints(ctx context.Context, dir, pane string) ([]Checkpoint, error
 		if ok {
 			list = append(list, cp)
 		}
+	}
+	list, err = includeArchived(ctx, dir, pane, list)
+	if err != nil {
+		return nil, err
 	}
 	sort.Slice(list, func(i, j int) bool {
 		a, b := list[i], list[j]
@@ -317,7 +322,10 @@ func SaveCheckpoint(ctx context.Context, root string, m CheckpointMeta, keep int
 	}
 	args := []string{"commit-tree", "--no-gpg-sign", tree}
 	head, headErr := HeadCommitCtx(ctx, root)
-	if headErr == nil {
+	if strings.Trim(head, "0") == "" {
+		head = ""
+	}
+	if headErr == nil && head != "" {
 		args = append(args, "-p", head)
 	}
 	msg := checkpointMessage(n, root, m)
@@ -351,13 +359,15 @@ func DeleteCheckpoints(ctx context.Context, dir string, cps []Checkpoint) error 
 	}
 	var b strings.Builder
 	for _, cp := range cps {
+		if cp.Ref == archiveRef(cp.Pane) {
+			continue
+		}
 		if !strings.HasPrefix(cp.Ref, CheckpointRefPrefix) {
 			return errfmt.Errorf("%q is not a checkpoint ref", cp.Ref)
 		}
 		fmt.Fprintf(&b, "delete %s %s\n", cp.Ref, cp.Commit)
 	}
-	_, err := runStdin(ctx, dir, nil, b.String(), "update-ref", "--no-deref", "--stdin")
-	return err
+	return deleteArchived(ctx, dir, cps, &b)
 }
 
 // DeleteCheckpointsOf removes every checkpoint taken from the work tree at

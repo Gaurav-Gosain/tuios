@@ -34,7 +34,7 @@ var tuiModules = []string{
 // without nochroma, diffview links the syntax lexers.
 func TestServerLeavesTheTUIOut(t *testing.T) {
 	root := repoRoot(t)
-	cmd := exec.Command("go", "list", "-tags", serverTags, "-deps", "-f", "{{.ImportPath}} {{join .Imports \" \"}}", "./cmd/tuios-server")
+	cmd := exec.Command("go", "list", "-buildvcs=false", "-tags", serverTags, "-deps", "-f", "{{.ImportPath}} {{join .Imports \" \"}}", "./cmd/tuios-server")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {

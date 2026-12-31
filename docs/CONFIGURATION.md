@@ -4046,6 +4046,9 @@ news = "parent"                   # parent, root or off
 [agents.checkpoints]
 enabled = true
 keep = 50
+closed_days = 30
+closed_limit = 2000
+migrate_legacy = false
 max_untracked_mb = 50
 
 [agents.presets.worker]
@@ -4166,7 +4169,15 @@ ready_timeout = 180000
 - `[agents.checkpoints]` saves the git work tree of an agent's pane each time
   the agent finishes a turn that changed a file (`tuios checkpoint`).
   `enabled` is true by default. `keep` is how many checkpoints one pane keeps:
-  50 by default, at most 1000. `max_untracked_mb` leaves an untracked file
+  50 by default, at most 1000.
+  When a pane closes, tuios archives its checkpoints for `closed_days` days (default 30).
+  Each repository keeps the newest `closed_limit` archived checkpoints (default 2000).
+  The count limit only removes checkpoints after seven days.
+  tuios checks both limits when it saves or archives checkpoints.
+  Set `migrate_legacy = true` only if this daemon owns all panes that use these repositories.
+  Other daemons can lose access to their checkpoints.
+  See [Turn checkpoints](AGENT_STATE.md#turn-checkpoints) for migration and recovery.
+  `max_untracked_mb` leaves an untracked file
   larger than this many megabytes out of a checkpoint: 50 by default, and a
   negative value means no limit. `tuios checkpoint list` names the files left
   out, and a restore does not change them. The same limit holds for
@@ -6348,10 +6359,13 @@ allow_commands = true                   # let an agent read and send its mail wi
 [agents.checkpoints]
 enabled = true
 keep = 50                               # at most 1000
+closed_days = 30
+closed_limit = 2000
+migrate_legacy = false
 max_untracked_mb = 50                   # a negative value means no limit
 ```
 
-These options are in the [option reference](config-options.md): [`agents.approvals.enabled`](config-options.md#agents.approvals.enabled), [`agents.approvals.hold_seconds`](config-options.md#agents.approvals.hold_seconds), [`agents.approvals.hold_plans`](config-options.md#agents.approvals.hold_plans), [`agents.approvals.risk.builtin`](config-options.md#agents.approvals.risk.builtin), [`agents.approvals.risk.panes_may_allow`](config-options.md#agents.approvals.risk.panes_may_allow), [`agents.approvals.risk.rule`](config-options.md#agents.approvals.risk.rule), [`agents.permissions.mode`](config-options.md#agents.permissions.mode), [`agents.permissions.grants`](config-options.md#agents.permissions.grants), [`agents.recap.mode`](config-options.md#agents.recap.mode), [`agents.recap.away`](config-options.md#agents.recap.away), [`agents.recap.test_patterns`](config-options.md#agents.recap.test_patterns), [`agents.queue.max`](config-options.md#agents.queue.max), [`agents.mail.wake`](config-options.md#agents.mail.wake), [`agents.mail.allow_commands`](config-options.md#agents.mail.allow_commands), [`agents.mail.questions_to_parent`](config-options.md#agents.mail.questions_to_parent), [`agents.mail.archive`](config-options.md#agents.mail.archive), [`agents.checkpoints.enabled`](config-options.md#agents.checkpoints.enabled), [`agents.checkpoints.keep`](config-options.md#agents.checkpoints.keep), [`agents.checkpoints.max_untracked_mb`](config-options.md#agents.checkpoints.max_untracked_mb), [`agents.presets.NAME`](config-options.md#agents.presets.NAME).
+These options are in the [option reference](config-options.md): [`agents.approvals.enabled`](config-options.md#agents.approvals.enabled), [`agents.approvals.hold_seconds`](config-options.md#agents.approvals.hold_seconds), [`agents.approvals.hold_plans`](config-options.md#agents.approvals.hold_plans), [`agents.approvals.risk.builtin`](config-options.md#agents.approvals.risk.builtin), [`agents.approvals.risk.panes_may_allow`](config-options.md#agents.approvals.risk.panes_may_allow), [`agents.approvals.risk.rule`](config-options.md#agents.approvals.risk.rule), [`agents.permissions.mode`](config-options.md#agents.permissions.mode), [`agents.permissions.grants`](config-options.md#agents.permissions.grants), [`agents.recap.mode`](config-options.md#agents.recap.mode), [`agents.recap.away`](config-options.md#agents.recap.away), [`agents.recap.test_patterns`](config-options.md#agents.recap.test_patterns), [`agents.queue.max`](config-options.md#agents.queue.max), [`agents.mail.wake`](config-options.md#agents.mail.wake), [`agents.mail.allow_commands`](config-options.md#agents.mail.allow_commands), [`agents.mail.questions_to_parent`](config-options.md#agents.mail.questions_to_parent), [`agents.mail.archive`](config-options.md#agents.mail.archive), [`agents.checkpoints.enabled`](config-options.md#agents.checkpoints.enabled), [`agents.checkpoints.keep`](config-options.md#agents.checkpoints.keep), [`agents.checkpoints.closed_days`](config-options.md#agents.checkpoints.closed_days), [`agents.checkpoints.closed_limit`](config-options.md#agents.checkpoints.closed_limit), [`agents.checkpoints.migrate_legacy`](config-options.md#agents.checkpoints.migrate_legacy), [`agents.checkpoints.max_untracked_mb`](config-options.md#agents.checkpoints.max_untracked_mb), [`agents.presets.NAME`](config-options.md#agents.presets.NAME).
 
 After turning on `approvals.enabled`, run `tuios integration install` for that harness again, so its hook is the version that waits. The grants are `read`, `write`, `fan`, `respond`, `files` and `admin`. See [What a pane may do](AGENT_STATE.md#what-a-pane-may-do).
 

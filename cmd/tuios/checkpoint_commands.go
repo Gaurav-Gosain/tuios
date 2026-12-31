@@ -112,10 +112,20 @@ func newCheckpointListCommand() *cobra.Command {
 				Window      string                `json:"window"`
 				Worktree    string                `json:"worktree"`
 				Enabled     bool                  `json:"enabled"`
+				Keep        int                   `json:"keep"`
+				ClosedDays  int                   `json:"closed_days"`
+				ClosedLimit int                   `json:"closed_limit"`
 				Checkpoints []worktree.Checkpoint `json:"checkpoints"`
 			}
 			if err := jsonx.Unmarshal(raw, &res); err != nil {
 				return errfmt.Errorf("failed to parse response: %w", err)
+			}
+			if res.ClosedDays > 0 {
+				fmt.Fprintf(os.Stdout, "Each pane keeps %d %s. After panes close, the repository keeps their checkpoints for %d %s.", res.Keep, plural.Word(res.Keep, "checkpoint", "checkpoints"), res.ClosedDays, plural.Word(res.ClosedDays, "day", "days"))
+				if res.ClosedDays > 7 {
+					fmt.Fprintf(os.Stdout, " After 7 days, it keeps the newest %d.", res.ClosedLimit)
+				}
+				fmt.Fprintln(os.Stdout)
 			}
 			return printCheckpointList(os.Stdout, res.Session, res.Window, res.Worktree, on, res.Enabled, res.Checkpoints)
 		},

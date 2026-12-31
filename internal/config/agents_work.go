@@ -189,8 +189,10 @@ func (c MailConfig) QuestionsToParentOn() bool {
 
 // Checkpoint bounds: how many checkpoints one pane keeps.
 const (
-	DefaultCheckpointKeep = 50
-	MaxCheckpointKeep     = 1000
+	DefaultCheckpointClosedDays  = 30
+	DefaultCheckpointClosedLimit = 2000
+	DefaultCheckpointKeep        = 50
+	MaxCheckpointKeep            = 1000
 )
 
 // CheckpointsConfig is the [agents.checkpoints] table.
@@ -201,6 +203,11 @@ type CheckpointsConfig struct {
 	// Keep is how many checkpoints one pane keeps. Zero means the default,
 	// 50; values past 1000 read as 1000.
 	Keep int `toml:"keep,omitempty"`
+	// ClosedDays and ClosedLimit apply across closed panes of a repository.
+	ClosedDays  int `toml:"closed_days,omitempty"`
+	ClosedLimit int `toml:"closed_limit,omitempty"`
+	// MigrateLegacy permits archiving numbered refs with no local owner.
+	MigrateLegacy bool `toml:"migrate_legacy,omitempty"`
 	// MaxUntrackedMB is the size past which an untracked file is left out
 	// of a checkpoint, in megabytes, and is not read by review, review-stage,
 	// fan compare or fan diff either. Zero means the default, 50. A negative
@@ -237,6 +244,18 @@ func (c CheckpointsConfig) KeepCount() int {
 	return c.Keep
 }
 
+// ClosedRetention returns the lifetime and count target for closed panes.
+func (c CheckpointsConfig) ClosedRetention() (days, limit int) {
+	days, limit = c.ClosedDays, c.ClosedLimit
+	if days <= 0 {
+		days = DefaultCheckpointClosedDays
+	}
+	if limit <= 0 {
+		limit = DefaultCheckpointClosedLimit
+	}
+	return days, limit
+}
+
 func validateAgentWork(cfg *UserConfig, result *ValidationResult) {
 	warn := func(field, key, msg string) {
 		result.Warnings = append(result.Warnings, ValidationError{Field: field, Key: key, Message: msg})
@@ -265,6 +284,11 @@ func validateAgentWork(cfg *UserConfig, result *ValidationResult) {
 	}
 	if n := strings.ToLower(strings.TrimSpace(cfg.Agents.Mail.News)); n != "" && n != cfg.Agents.Mail.NewsMode() {
 		warn("agents.mail", "news", fmt.Sprintf("'%s' is not a valid value (allowed: %s); read as %s", cfg.Agents.Mail.News, strings.Join(AgentNewsModes, ", "), AgentNewsParent))
+	}
+	for key, value := range map[string]int{"closed_days": cfg.Agents.Checkpoints.ClosedDays, "closed_limit": cfg.Agents.Checkpoints.ClosedLimit} {
+		if value < 0 {
+			warn("agents.checkpoints", key, "A negative value uses the default. Set a positive number.")
+		}
 	}
 	if k := cfg.Agents.Checkpoints.Keep; k < 0 || k > MaxCheckpointKeep {
 		warn("agents.checkpoints", "keep", fmt.Sprintf("%d is outside 1 to %d, so it reads as %d", k, MaxCheckpointKeep, cfg.Agents.Checkpoints.KeepCount()))

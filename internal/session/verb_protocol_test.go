@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"os"
 	"sync"
 	"testing"
 	"time"
@@ -29,6 +30,9 @@ func startTestDaemonWith(t testing.TB, cfg *DaemonConfig) (*Daemon, string) {
 	t.Cleanup(useResurrectionDir(t.TempDir()))
 
 	cfg.Version, cfg.DisableAutoRestore = "test", true
+	if cfg.Checkpoints.Enabled == nil {
+		cfg.Checkpoints.Enabled = new(false)
+	}
 	d := NewDaemon(cfg)
 	if err := d.Start(); err != nil {
 		t.Fatalf("daemon Start: %v", err)
@@ -115,11 +119,16 @@ func errCode(t *testing.T, resp map[string]any) string {
 	return code
 }
 
+var sessionTestDir, _ = os.Getwd()
+
 func makeSessionWithWindow(t *testing.T, d *Daemon, name string) *Session {
 	t.Helper()
 	sess, err := d.manager.CreateSession(name, &SessionConfig{}, 80, 24)
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
+	}
+	if dir, err := os.Getwd(); err == nil && dir == sessionTestDir && !d.checkpoints.off.Load() {
+		sess.SetStartDir(t.TempDir())
 	}
 	if _, err := sess.AddDaemonWindow("Window", nil); err != nil {
 		t.Fatalf("AddDaemonWindow: %v", err)

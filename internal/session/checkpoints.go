@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"maps"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,7 +26,10 @@ type checkpointer struct {
 	keep         atomic.Int64
 	maxUntracked atomic.Int64
 
-	gitMu sync.Mutex
+	gitMu     sync.Mutex
+	archiveMu sync.Mutex
+	config    atomic.Pointer[config.CheckpointsConfig]
+	roots     map[string]map[string]bool
 
 	mu  sync.Mutex
 	due map[string]*checkpointDue
@@ -41,6 +45,7 @@ type checkpointDue struct {
 
 // SetCheckpoints applies [agents.checkpoints].
 func (d *Daemon) SetCheckpoints(c config.CheckpointsConfig) {
+	d.checkpoints.config.Store(&c)
 	d.checkpoints.off.Store(!c.On())
 	d.checkpoints.keep.Store(int64(c.KeepCount()))
 	d.checkpoints.maxUntracked.Store(c.MaxUntrackedBytes())
@@ -151,6 +156,7 @@ func (d *Daemon) takeTurnCheckpoint(s *Session, window string, job checkpointDue
 	if verr != nil {
 		return
 	}
+	d.rememberCheckpointRoot(window, repo.root)
 	label := d.checkpointLabel(s, window, job.text)
 	ctx, cancel := context.WithTimeout(d.ctx, checkpointTimeout)
 	defer cancel()
@@ -172,6 +178,7 @@ func (d *Daemon) takeTurnCheckpoint(s *Session, window string, job checkpointDue
 		return
 	}
 	if saved {
+		d.goTracked(func() { d.maintainCheckpoints(repo.root, "") })
 		LogBasic("Checkpoint %d of window %s in %s took %s", cp.N, shortWindowID(window), repo.root, time.Since(start).Round(time.Millisecond))
 	}
 }
@@ -209,5 +216,85 @@ func (d *Daemon) dropCheckpointsOf(repoRoot, root string) {
 		LogBasic("The checkpoints of %s were not removed: %v", root, err)
 	case n > 0:
 		LogBasic("Removed %d checkpoints of %s", n, root)
+	}
+}
+
+func (d *Daemon) checkpointRetention() (worktree.CheckpointRetention, bool) {
+	cfg := d.checkpoints.config.Load()
+	if cfg == nil {
+		cfg = &config.CheckpointsConfig{}
+	}
+	days, limit := cfg.ClosedRetention()
+	return worktree.CheckpointRetention{Days: days, Limit: limit}, cfg.MigrateLegacy
+}
+
+func (d *Daemon) rememberCheckpointRoot(window, root string) {
+	c := &d.checkpoints
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.roots == nil {
+		c.roots = map[string]map[string]bool{}
+	}
+	if c.roots[window] == nil {
+		c.roots[window] = map[string]bool{}
+	}
+	c.roots[window][root] = true
+}
+
+func (d *Daemon) closeCheckpoints(window string) {
+	c := &d.checkpoints
+	c.mu.Lock()
+	job := c.due[window]
+	known := len(c.roots[window]) != 0
+	c.mu.Unlock()
+	if !known && job == nil {
+		return
+	}
+	d.goTracked(func() {
+		if job != nil {
+			select {
+			case <-job.done:
+			case <-d.ctx.Done():
+				return
+			}
+		}
+		c.mu.Lock()
+		roots := c.roots[window]
+		delete(c.roots, window)
+		c.mu.Unlock()
+		for root := range roots {
+			d.maintainCheckpoints(root, window)
+		}
+	})
+}
+
+func (d *Daemon) maintainCheckpoints(root, window string) {
+	c := &d.checkpoints
+	c.archiveMu.Lock()
+	defer c.archiveMu.Unlock()
+	if d.ctx.Err() != nil {
+		return
+	}
+	live := map[string]bool{}
+	for _, s := range d.manager.AllSessions() {
+		maps.Copy(live, s.liveWindowIDs())
+	}
+	if live[window] {
+		return
+	}
+	policy, migrate := d.checkpointRetention()
+	ctx, cancel := context.WithTimeout(d.ctx, checkpointTimeout)
+	defer cancel()
+	for attempt := 0; attempt < 3; attempt++ {
+		moved, expired, err := worktree.ArchiveCheckpoints(ctx, root, window, migrate, live, policy, time.Now())
+		if expired > 0 || moved > 0 {
+			LogBasic("Archived %d checkpoints in %s. Removed %d expired checkpoints.", moved, root, expired)
+		}
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		if attempt == 2 {
+			LogBasic("Could not update the checkpoint archive in %s. Check the repository and retry. %v", root, err)
+		}
 	}
 }

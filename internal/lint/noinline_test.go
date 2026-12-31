@@ -124,7 +124,7 @@ func TestEveryTuiosBuildReadsTheNoinlineList(t *testing.T) {
 		t.Error("tuios.nix does not build its GOFLAGS from ./scripts/noinline-packages.txt, and has no tuios:allow-build with the reason")
 	}
 
-	list := exec.Command("go", "list", "-deps", "./cmd/tuios")
+	list := exec.Command("go", "list", "-buildvcs=false", "-deps", "./cmd/tuios")
 	list.Dir = root
 	list.Env = append(os.Environ(), "GOOS=linux")
 	deps, err := list.Output()

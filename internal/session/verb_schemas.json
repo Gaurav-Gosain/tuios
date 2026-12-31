@@ -490,7 +490,7 @@
   {
     "n": "list-checkpoints",
     "p": "session;window",
-    "r": "session;window;worktree;enabled:bool;keep:int;checkpoints:[]object;untrusted:bool"
+    "r": "session;window;worktree;enabled:bool;keep:int;closed_days:int;closed_limit:int;checkpoints:[]object;untrusted:bool"
   },
   {
     "n": "list-clients",

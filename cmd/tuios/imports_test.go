@@ -36,7 +36,7 @@ func TestFuzzBinaryLinksTheFuzzer(t *testing.T) {
 
 func depsOf(t *testing.T, pkg string) map[string]bool {
 	t.Helper()
-	out, err := exec.Command("go", "list", "-deps", pkg).Output()
+	out, err := exec.Command("go", "list", "-buildvcs=false", "-deps", pkg).Output()
 	if err != nil {
 		t.Fatalf("go list -deps %s: %v", pkg, err)
 	}
@@ -49,7 +49,7 @@ func depsOf(t *testing.T, pkg string) map[string]bool {
 
 func why(t *testing.T, bad string) string {
 	t.Helper()
-	out, err := exec.Command("go", "list", "-f",
+	out, err := exec.Command("go", "list", "-buildvcs=false", "-f",
 		"{{.ImportPath}} imports {{join .Imports \" \"}}",
 		"github.com/Gaurav-Gosain/tuios/...").Output()
 	if err != nil {
@@ -80,7 +80,7 @@ func why(t *testing.T, bad string) string {
 // import of internal/overlay creeping back in.
 func TestComposerImportsNoTuiosPackage(t *testing.T) {
 	const self = "github.com/Gaurav-Gosain/tuios/internal/composer"
-	out, err := exec.Command("go", "list", "-deps", "-test", "./../../internal/composer").Output()
+	out, err := exec.Command("go", "list", "-buildvcs=false", "-deps", "-test", "./../../internal/composer").Output()
 	if err != nil {
 		t.Fatalf("go list -deps -test internal/composer: %v", err)
 	}

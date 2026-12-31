@@ -162,6 +162,8 @@ func TestPackedTablesFollowTheConstants(t *testing.T) {
 		"agents.recap.away":                   goDuration(DefaultRecapAway),
 		"agents.queue.max":                    strconv.Itoa(DefaultQueueMax),
 		"agents.mail.news":                    AgentNewsParent,
+		"agents.checkpoints.closed_days":      strconv.Itoa(DefaultCheckpointClosedDays),
+		"agents.checkpoints.closed_limit":     strconv.Itoa(DefaultCheckpointClosedLimit),
 		"agents.checkpoints.keep":             strconv.Itoa(DefaultCheckpointKeep),
 		"agents.checkpoints.max_untracked_mb": strconv.Itoa(DefaultCheckpointMaxUntrackedMB),
 		"notify.webpush.subject":              DefaultWebPushSubject,
