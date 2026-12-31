@@ -814,7 +814,7 @@ func DropUnreadableKeys(cfg *UserConfig, lc *LayeredConfig) []DroppedKey {
 			for _, key := range keys {
 				if ok, msg := normalizer.ValidateSectionKey(section.name, key); !ok {
 					dropped = append(dropped, DroppedKey{
-						File: fileOf("keybindings", section.name, action), Section: section.name,
+						File: fileOf(cfg.bindingPath(section.name, action)...), Section: section.name,
 						Action: action, Key: key, Problem: msg,
 					})
 					continue

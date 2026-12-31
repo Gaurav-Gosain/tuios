@@ -104,3 +104,35 @@ func TestFindKeyLine(t *testing.T) {
 		t.Errorf("missing entry = %d, want 0", n)
 	}
 }
+
+func TestKeysInIncludedSections(t *testing.T) {
+	dir := t.TempDir()
+	for _, kind := range []string{"modes", "menus"} {
+		src := []byte("[keybindings." + kind + ".resize.keys]\nresize_pane_left_5 = [\"h\"]\nresize_pane_right_5 = [\"h\", \"ctrl+\"]\n")
+		values, err := parseLayer(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lc := &LayeredConfig{Main: filepath.Join(dir, "config.toml"), Layers: []ConfigLayer{{Path: filepath.Join(dir, "keys.toml"), Data: src, Values: values}}}
+		cfg := loadTOML(t, string(src))
+		dropped := DropUnreadableKeys(cfg, lc)
+		if len(dropped) != 1 || dropped[0].File != "keys.toml" {
+			t.Fatalf("%s: dropped %+v", kind, dropped)
+		}
+		for i, action := range []string{"resize_pane_left_5", "resize_pane_right_5"} {
+			got := cfg.BindingSource(kind+".resize", action)
+			if got.File != "keys.toml" || got.Line != i+2 {
+				t.Errorf("%s %s: got %v", kind, action, got)
+			}
+		}
+	}
+}
+
+func TestMenuItemKeySource(t *testing.T) {
+	cfg := layeredFrom(t, `[menus.arrange]
+items = [{action="split_vertical", key="v"}]
+`)
+	if got := cfg.BindingSource("menus.arrange", "split_vertical"); got.File != "config.toml" || got.Line != 2 {
+		t.Fatalf("got %v", got)
+	}
+}
