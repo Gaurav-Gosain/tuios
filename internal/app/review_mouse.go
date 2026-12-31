@@ -156,6 +156,7 @@ func (m *OS) reviewToggleFold(h int) {
 	if e == nil || e.file == nil || h < 0 || h >= len(e.file.Hunks) {
 		return
 	}
+	r.pageSeen = reviewPageSeen{}
 	k := reviewFold{e.path, e.file.Hunks[h].Header}
 	if r.folds == nil {
 		r.folds = map[reviewFold]bool{}
